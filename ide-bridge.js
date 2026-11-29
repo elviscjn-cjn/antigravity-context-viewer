@@ -26,7 +26,11 @@ const {
   launchCliSession,
   syncPricingCatalogAsync
 } = require('./meter-collector');
-const { getSharedAccountsManager, deriveTrustedAutoSwitchQuotaContext } = require('./meter-accounts');
+const {
+  getSharedAccountsManager,
+  deriveTrustedAutoSwitchQuotaContext,
+  dispatchAccountsAction
+} = require('./meter-accounts');
 const { lookupModelDisplayLabel, getModelContextBudget } = require('./meter-core');
 const { PROJECT_VERSION, getHostCoreBuildId } = require('./modules-config');
 
@@ -110,6 +114,25 @@ const SUPPORTED_IDE_ROUTES = Object.freeze([
 const ALLOWED_IDE_BRIDGE_ROUTES = Object.freeze([
   ...SUPPORTED_IDE_ROUTES,
   ...UNSUPPORTED_IDE_ROUTES
+]);
+
+const IDE_SAFE_ACCOUNT_ACTIONS = Object.freeze([
+  'overview',
+  'detect_active',
+  'import_current',
+  'preview_tools',
+  'import_tools',
+  'oauth_login',
+  'remove',
+  'refresh_quota',
+  'ack_auto_switch_notice',
+  'stop_keepalive'
+]);
+
+const IDE_BLOCKED_ACCOUNT_ACTIONS = Object.freeze([
+  'update_auto_switch',
+  'evaluate_auto_switch',
+  'update_keepalive'
 ]);
 
 /**
@@ -748,8 +771,13 @@ function createIdeBridge(options = {}) {
     discoverLiveDaemonHubs: options.discoverLiveDaemonHubs,
     inspectProcessCommandLines: options.inspectProcessCommandLines,
     connect: options.connect,
-    getSharedAccountsManager: options.getSharedAccountsManager || getSharedAccountsManager
+    getSharedAccountsManager: options.getSharedAccountsManager || getSharedAccountsManager,
+    dispatchAccountsAction: options.dispatchAccountsAction || dispatchAccountsAction
   };
+
+  const openExternal = typeof options.openExternal === 'function' ? options.openExternal : null;
+  const confirmAccountSwitch = typeof options.confirmAccountSwitch === 'function' ? options.confirmAccountSwitch : null;
+  const restartHost = typeof options.restartHost === 'function' ? options.restartHost : null;
 
   function emitEvent(event) {
     if (!event || typeof event !== 'object') return;
@@ -973,12 +1001,82 @@ function createIdeBridge(options = {}) {
     }
 
     if (cleanRoute === '/accounts-action') {
+      const act = String(request?.action || '').trim();
+      if (IDE_BLOCKED_ACCOUNT_ACTIONS.includes(act)) {
+        return {
+          ok: false,
+          supported: false,
+          code: 'UNSUPPORTED_IN_IDE_HOST',
+          route: cleanRoute,
+          action: act,
+          error: 'IDE 扩展模式下不支持后台自动切号或实验性保活，请使用界面手动切号并重载窗口'
+        };
+      }
+
+      const origin = await resolveOriginOrDefault(request);
+      const mgr = deps.getSharedAccountsManager({
+        origin,
+        ...(openExternal ? { openExternal } : {})
+      });
+
+      if (act === 'switch') {
+        if (!restartHost) {
+          return {
+            ok: false,
+            supported: false,
+            code: 'UNSUPPORTED_IN_IDE_HOST',
+            route: cleanRoute,
+            action: act,
+            error: '当前 IDE 桥接模式未配置窗口重载钩子，请在 VS Code 扩展界面或宿主侧切换账号'
+          };
+        }
+        const targetEmail = String(request?.email || '').trim().toLowerCase();
+        if (!targetEmail) {
+          return {
+            ok: false,
+            error: '未指定目标账号邮箱',
+            overview: mgr.getOverviewState()
+          };
+        }
+        if (confirmAccountSwitch) {
+          const ovBefore = mgr.getOverviewState();
+          const confirmed = await confirmAccountSwitch({
+            email: targetEmail,
+            activeEmail: ovBefore?.activeAccountEmail || null
+          });
+          if (!confirmed) {
+            return {
+              ok: false,
+              cancelled: true,
+              reason: 'user_cancelled_restart',
+              overview: ovBefore
+            };
+          }
+        }
+        const out = await deps.dispatchAccountsAction(mgr, request, {
+          openExternal,
+          requiresClientRestart: true,
+          allowManualRestartPending: false,
+          restartClient: () => restartHost({ reason: 'account_switch', email: targetEmail })
+        });
+        if (out?.ok) {
+          emitEvent({ type: 'accounts-updated', action: act, email: targetEmail, ts: Date.now() });
+        }
+        return out;
+      }
+
+      if (IDE_SAFE_ACCOUNT_ACTIONS.includes(act)) {
+        const out = await deps.dispatchAccountsAction(mgr, request, { openExternal });
+        if (out?.ok && ['import_current', 'import_tools', 'oauth_login', 'remove', 'refresh_quota'].includes(act)) {
+          emitEvent({ type: 'accounts-updated', action: act, ts: Date.now() });
+        }
+        return out;
+      }
+
       return {
         ok: false,
-        supported: false,
-        code: 'UNSUPPORTED_IN_IDE_HOST',
-        route: cleanRoute,
-        error: 'IDE 扩展模式下不支持自动切号写盘与重启宿主，请使用插件账号面板查看额度并在宿主侧切换账号'
+        error: `未知账号操作: ${act || '(空)'}`,
+        overview: mgr.getOverviewState()
       };
     }
 
@@ -1326,6 +1424,8 @@ module.exports = {
   UNSUPPORTED_IDE_ROUTES,
   SUPPORTED_IDE_ROUTES,
   ALLOWED_IDE_BRIDGE_ROUTES,
+  IDE_SAFE_ACCOUNT_ACTIONS,
+  IDE_BLOCKED_ACCOUNT_ACTIONS,
   normalizeWorkspacePath,
   parseHubCommandLine,
   inspectProcessCommandLines,

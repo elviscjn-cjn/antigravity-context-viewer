@@ -7,9 +7,12 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const core = require('./meter-core');
+const { dispatchAccountsAction } = require('./meter-accounts');
 const {
   IDE_BRIDGE_CAPABILITIES,
   UNSUPPORTED_IDE_ROUTES,
+  IDE_SAFE_ACCOUNT_ACTIONS,
+  IDE_BLOCKED_ACCOUNT_ACTIONS,
   normalizeWorkspacePath,
   parseHubCommandLine,
   discoverIdeHubs,
@@ -581,4 +584,105 @@ test('meter-renderer.js 宿主传输层隔离: 默认桌面门禁保持不变，
     api.dispose();
     bridge.dispose();
   }
+});
+
+test('/accounts-action: 放开安全账号操作、透传 openExternal、拦截后台自动切号/保活、支持确认后切号重载', async () => {
+  const dispatched = [];
+  const restarted = [];
+  const openedUrls = [];
+  const mockOpenExternal = async url => { openedUrls.push(url); return true; };
+
+  let confirmResult = false;
+  let confirmArgs = null;
+
+  const mockMgr = {
+    getOverviewState: () => ({ activeAccountEmail: 'a@example.com', accounts: [{ email: 'a@example.com' }, { email: 'b@example.com' }] }),
+    detectCurrentActiveAccount: async () => ({ email: 'a@example.com' })
+  };
+
+  // 1. 不带 restartHost 时，switch 应被安全拒绝
+  const bridgeNoRestart = createIdeBridge({
+    openExternal: mockOpenExternal,
+    getSharedAccountsManager: () => mockMgr,
+    dispatchAccountsAction: async (mgr, payload, opts) => {
+      dispatched.push({ payload, opts });
+      return { ok: true, action: payload.action, overview: mgr.getOverviewState() };
+    }
+  });
+
+  const events = [];
+  bridgeNoRestart.subscribe(ev => events.push(ev));
+
+  for (const act of ['refresh_quota', 'import_current', 'oauth_login', 'remove']) {
+    assert.ok(IDE_SAFE_ACCOUNT_ACTIONS.includes(act));
+    const res = await bridgeNoRestart.dispatch('/accounts-action', { action: act, email: 'b@example.com' });
+    assert.equal(res.ok, true);
+    assert.equal(dispatched[dispatched.length - 1].opts.openExternal, mockOpenExternal);
+  }
+  assert.equal(events.filter(e => e.type === 'accounts-updated').length, 4);
+
+  for (const blockedAct of IDE_BLOCKED_ACCOUNT_ACTIONS) {
+    const res = await bridgeNoRestart.dispatch('/accounts-action', { action: blockedAct });
+    assert.equal(res.ok, false);
+    assert.equal(res.supported, false);
+    assert.equal(res.code, 'UNSUPPORTED_IN_IDE_HOST');
+  }
+
+  const switchBlocked = await bridgeNoRestart.dispatch('/accounts-action', { action: 'switch', email: 'b@example.com' });
+  assert.equal(switchBlocked.ok, false);
+  assert.equal(switchBlocked.supported, false);
+  assert.equal(switchBlocked.code, 'UNSUPPORTED_IN_IDE_HOST');
+  bridgeNoRestart.dispose();
+
+  // 2. 带 confirmAccountSwitch + restartHost：取消时不写盘不重启；确认后透传 restartClient 并触发 accounts-updated
+  dispatched.length = 0;
+  const bridgeWithRestart = createIdeBridge({
+    openExternal: mockOpenExternal,
+    confirmAccountSwitch: async args => { confirmArgs = args; return confirmResult; },
+    restartHost: async meta => { restarted.push(meta); return { ok: true, supported: true }; },
+    getSharedAccountsManager: () => mockMgr,
+    dispatchAccountsAction: async (mgr, payload, opts) => {
+      dispatched.push({ payload, opts });
+      if (typeof opts.restartClient === 'function') {
+        await opts.restartClient();
+      }
+      return { ok: true, restartPending: true, overview: mgr.getOverviewState() };
+    }
+  });
+  const switchEvents = [];
+  bridgeWithRestart.subscribe(ev => switchEvents.push(ev));
+
+  confirmResult = false;
+  const cancelRes = await bridgeWithRestart.dispatch('/accounts-action', { action: 'switch', email: 'B@Example.com' });
+  assert.equal(cancelRes.ok, false);
+  assert.equal(cancelRes.cancelled, true);
+  assert.equal(cancelRes.reason, 'user_cancelled_restart');
+  assert.deepEqual(confirmArgs, { email: 'b@example.com', activeEmail: 'a@example.com' });
+  assert.equal(dispatched.length, 0);
+  assert.equal(restarted.length, 0);
+
+  confirmResult = true;
+  const okSwitch = await bridgeWithRestart.dispatch('/accounts-action', { action: 'switch', email: 'B@Example.com' });
+  assert.equal(okSwitch.ok, true);
+  assert.equal(okSwitch.restartPending, true);
+  assert.equal(dispatched.length, 1);
+  assert.equal(dispatched[0].opts.requiresClientRestart, true);
+  assert.equal(dispatched[0].opts.allowManualRestartPending, false);
+  assert.deepEqual(restarted, [{ reason: 'account_switch', email: 'b@example.com' }]);
+  assert.ok(switchEvents.some(e => e.type === 'accounts-updated' && e.action === 'switch' && e.email === 'b@example.com'));
+  bridgeWithRestart.dispose();
+
+  // 3. 验证 dispatchAccountsAction 真实实现把 options.openExternal 传给 mgr.startOAuthLogin
+  let capturedLoginOpts = null;
+  const outLogin = await dispatchAccountsAction({
+    async startOAuthLogin(loginOpts) {
+      capturedLoginOpts = loginOpts;
+      await loginOpts?.openExternal?.('https://accounts.google.com/o/oauth2/auth');
+      return { ok: true };
+    },
+    getOverviewState: () => ({ activeAccountEmail: 'a@example.com', accounts: [] })
+  }, { action: 'oauth_login' }, { openExternal: mockOpenExternal });
+  assert.equal(outLogin.ok, true);
+  assert.equal(capturedLoginOpts.openExternal, mockOpenExternal);
+  assert.deepEqual(openedUrls, ['https://accounts.google.com/o/oauth2/auth']);
 });

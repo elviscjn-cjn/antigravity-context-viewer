@@ -125,14 +125,22 @@ function streamScanLanguageServerOAuthPairs(binPath) {
 
 function getHostBinaryOAuthPairs(options = {}) {
   try {
-    const { detectTargetBinary } = require('./meter-context-unlock');
-    const lsPath = typeof detectTargetBinary === 'function' ? detectTargetBinary(options.languageServerPath) : null;
-    if (lsPath) {
-      if (cachedHostOAuthPairs && cachedHostOAuthBinPath === lsPath) return cachedHostOAuthPairs;
-      const scanned = streamScanLanguageServerOAuthPairs(lsPath);
+    const { detectTargetBinary, detectCliBinary } = require('./meter-context-unlock');
+    const candidatePaths = [];
+    if (typeof detectTargetBinary === 'function') {
+      const lsPath = detectTargetBinary(options.languageServerPath);
+      if (lsPath) candidatePaths.push(lsPath);
+    }
+    if (!options.languageServerPath && typeof detectCliBinary === 'function') {
+      const cliPath = detectCliBinary();
+      if (cliPath && !candidatePaths.includes(cliPath)) candidatePaths.push(cliPath);
+    }
+    for (const binPath of candidatePaths) {
+      if (cachedHostOAuthPairs && cachedHostOAuthBinPath === binPath) return cachedHostOAuthPairs;
+      const scanned = streamScanLanguageServerOAuthPairs(binPath);
       if (scanned.length) {
         cachedHostOAuthPairs = scanned;
-        cachedHostOAuthBinPath = lsPath;
+        cachedHostOAuthBinPath = binPath;
         return scanned;
       }
     }
@@ -4283,7 +4291,12 @@ async function dispatchAccountsAction(mgr, payload = {}, options = {}) {
     case 'import_tools':
       return { ...mgr.importFromAntigravityTools(payload.emails || null), overview: mgr.getOverviewState() };
     case 'oauth_login':
-      return { ...(await mgr.startOAuthLogin()), overview: mgr.getOverviewState() };
+      return {
+        ...(await mgr.startOAuthLogin(
+          typeof options.openExternal === 'function' ? { openExternal: options.openExternal } : undefined
+        )),
+        overview: mgr.getOverviewState()
+      };
     case 'remove':
       return { ...mgr.removeAccount(payload.email), overview: mgr.getOverviewState() };
     case 'refresh_quota': {
