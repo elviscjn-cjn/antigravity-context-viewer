@@ -1,0 +1,584 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const core = require('./meter-core');
+const {
+  IDE_BRIDGE_CAPABILITIES,
+  UNSUPPORTED_IDE_ROUTES,
+  normalizeWorkspacePath,
+  parseHubCommandLine,
+  discoverIdeHubs,
+  listIdeSessions,
+  buildIdeStatusSummary,
+  createIdeBridge,
+  startIdeBridgeServer
+} = require('./ide-bridge');
+
+function createRendererVmHarness({ locationOverrides = {}, hostTransport = null, extraWindow = {}, extraSandbox = {} } = {}) {
+  const source = fs.readFileSync(path.join(__dirname, 'meter-renderer.js'), 'utf8');
+  const elements = new Map();
+  const docElements = new Map();
+  const listeners = new Map();
+  const docListeners = new Map();
+
+  const makeEl = () => {
+    const attrs = new Map();
+    const props = new Map();
+    const el = {
+      style: {
+        display: '',
+        opacity: '',
+        setProperty(k, v) { props.set(k, v); },
+        removeProperty(k) { props.delete(k); },
+        getPropertyValue(k) { return props.get(k) || ''; }
+      },
+      children: [],
+      hidden: false,
+      textContent: '',
+      get id() { return attrs.get('id') || ''; },
+      set id(v) { attrs.set('id', String(v)); if (v) docElements.set(String(v), el); },
+      get className() { return attrs.get('class') || ''; },
+      set className(v) { attrs.set('class', String(v || '')); },
+      classList: {
+        add(c) {
+          const cur = (attrs.get('class') || '').split(/\s+/).filter(Boolean);
+          if (!cur.includes(c)) cur.push(c);
+          attrs.set('class', cur.join(' '));
+        },
+        remove(c) {
+          const cur = (attrs.get('class') || '').split(/\s+/).filter(x => x && x !== c);
+          attrs.set('class', cur.join(' '));
+        },
+        contains(c) {
+          return (attrs.get('class') || '').split(/\s+/).includes(c);
+        }
+      },
+      addEventListener(type, fn) {
+        if (!listeners.has(el)) listeners.set(el, new Map());
+        listeners.get(el).set(type, fn);
+      },
+      setAttribute(k, v) {
+        attrs.set(k, String(v));
+        if (k === 'id' && v) docElements.set(String(v), el);
+      },
+      getAttribute(k) { return attrs.get(k) ?? null; },
+      removeAttribute(k) {
+        if (k === 'id') {
+          const id = attrs.get('id');
+          if (id && docElements.get(id) === el) docElements.delete(id);
+        }
+        attrs.delete(k);
+      },
+      remove() {
+        if (this.parentElement && Array.isArray(this.parentElement.children)) {
+          const idx = this.parentElement.children.indexOf(this);
+          if (idx >= 0) this.parentElement.children.splice(idx, 1);
+        }
+      },
+      appendChild(x) {
+        if (x) {
+          x.parentElement = this;
+          this.children.push(x);
+          const xId = x.id || x.getAttribute?.('id');
+          if (xId) docElements.set(xId, x);
+        }
+      },
+      querySelectorAll() { return []; },
+      replaceChildren() { this.children = []; },
+      click() { listeners.get(el)?.get('click')?.(); },
+      getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 24, right: 100, bottom: 24 }; },
+      trigger(type, ev = {}) { listeners.get(el)?.get(type)?.(ev); }
+    };
+    return el;
+  };
+
+  const host = makeEl();
+  host.attachShadow = () => ({
+    set innerHTML(_v) { },
+    getElementById(id) {
+      if (!elements.has(id)) elements.set(id, makeEl());
+      return elements.get(id);
+    }
+  });
+
+  let first = true;
+  const timers = [];
+  const sandbox = {
+    location: { protocol: 'https:', hostname: '127.0.0.1', pathname: '/c/11111111-1111-1111-1111-111111111111', search: '', ...locationOverrides },
+    document: {
+      createElement: () => {
+        if (first) { first = false; return host; }
+        return makeEl();
+      },
+      getElementById: id => docElements.get(id) || null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      documentElement: { appendChild() { } },
+      addEventListener(type, fn) {
+        if (!docListeners.has(type)) docListeners.set(type, new Set());
+        docListeners.get(type).add(fn);
+      },
+      removeEventListener(type, fn) {
+        docListeners.get(type)?.delete(fn);
+      },
+      dispatchEvent(ev) {
+        const type = ev?.type || ev;
+        for (const fn of (docListeners.get(type) || [])) fn(ev);
+      },
+      hidden: false
+    },
+    window: { ...extraWindow },
+    __AGContextMeterCore: core,
+    AbortController,
+    Date,
+    setTimeout: () => 1,
+    clearTimeout() { },
+    setInterval(cb) { timers.push(cb); return 1; },
+    clearInterval() { },
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
+    ...extraSandbox
+  };
+  if (hostTransport) {
+    sandbox.__AGContextMeterHostTransport = hostTransport;
+  }
+  sandbox.window.location = sandbox.location;
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox);
+  return {
+    sandbox,
+    elements,
+    tick: () => { for (const cb of timers) { try { cb(); } catch { } } },
+    flush: () => new Promise(resolve => setImmediate(resolve))
+  };
+}
+
+test('parseHubCommandLine & discoverIdeHubs: 识别 VS Code agy --hub 工作区并剥离 csrfToken', async () => {
+  const winCmd = 'C:\\Users\\David\\.gemini\\bin\\agy.exe --hub --hub-port=60698 --app_data_dir=antigravity "--add-dir=C:\\Users\\David\\Desktop\\Personal Documents\\plugin"';
+  const parsedWin = parseHubCommandLine(winCmd, 'win32');
+  assert.equal(parsedWin.hostKind, 'vscode');
+  assert.equal(parsedWin.hubPort, 60698);
+  assert.deepEqual(parsedWin.workspacePaths, ['c:/users/david/desktop/personal documents/plugin']);
+
+  const posixCmd = '/usr/local/bin/agy --hub --hub-port 61234 --add-dir /Users/dev/project-b';
+  const parsedPosix = parseHubCommandLine(posixCmd, 'darwin');
+  assert.equal(parsedPosix.hostKind, 'vscode');
+  assert.equal(parsedPosix.hubPort, 61234);
+  assert.deepEqual(parsedPosix.workspacePaths, ['/Users/dev/project-b']);
+
+  const deskCmd = 'C:\\Program Files\\antigravity\\language_server.exe --subclient_type hub --override_ide_name antigravity';
+  assert.equal(parseHubCommandLine(deskCmd, 'win32').hostKind, 'desktop');
+
+  const rawHubs = [
+    {
+      origin: 'https://127.0.0.1:63643',
+      httpsOrigin: 'https://127.0.0.1:63643',
+      httpOrigin: 'http://127.0.0.1:63644',
+      httpsPort: 63643,
+      httpPort: 63644,
+      pid: 1001,
+      csrfToken: 'secret-desktop-token',
+      mtimeMs: 5000
+    },
+    {
+      origin: 'https://127.0.0.1:59836',
+      httpsOrigin: 'https://127.0.0.1:59836',
+      httpOrigin: 'http://127.0.0.1:60698',
+      httpsPort: 59836,
+      httpPort: 60698,
+      pid: 2002,
+      csrfToken: 'secret-vscode-token',
+      mtimeMs: 2000
+    }
+  ];
+
+  const hubs = await discoverIdeHubs({
+    platform: 'win32',
+    workspacePath: 'C:\\Users\\David\\Desktop\\Personal Documents\\plugin\\sub',
+    discoverLiveDaemonHubs: () => rawHubs,
+    inspectProcessCommandLines: async () => new Map([
+      [1001, deskCmd],
+      [2002, winCmd]
+    ])
+  });
+
+  assert.equal(hubs.length, 2);
+  assert.equal(hubs[0].pid, 2002, '匹配当前工作区的 VS Code hub 应排在第一位');
+  assert.equal(hubs[0].hostKind, 'vscode');
+  assert.equal(hubs[0].workspaceMatched, true);
+  assert.equal(hubs[1].workspaceMatched, false);
+  for (const h of hubs) {
+    assert.equal('csrfToken' in h, false, 'discoverIdeHubs 绝不能泄露 csrfToken');
+  }
+  assert.equal(normalizeWorkspacePath('file:///C:/Users/David/Repo/', 'win32'), 'c:/users/david/repo');
+});
+
+test('listIdeSessions & buildIdeStatusSummary: 按工作区排序、支持显式 sessionId 并输出紧凑状态', async () => {
+  const mockHubs = [
+    {
+      origin: 'https://127.0.0.1:59836',
+      httpsOrigin: 'https://127.0.0.1:59836',
+      httpOrigin: 'http://127.0.0.1:60698',
+      httpsPort: 59836,
+      httpPort: 60698,
+      pid: 2002,
+      csrfToken: 'never-leak',
+      mtimeMs: 9000
+    }
+  ];
+
+  const sessIdA = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  const sessIdB = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+
+  const mockConnect = async () => ({
+    call: async (method) => {
+      assert.equal(method, 'GetAllCascadeTrajectories');
+      return {
+        trajectorySummaries: {
+          [sessIdA]: {
+            summary: 'Unrelated Repo Chat',
+            workspaces: [{ workspaceFolderAbsoluteUri: 'file:///D:/OtherRepo' }],
+            lastModifiedTime: '2026-11-29T10:00:00Z',
+            stepCount: 12,
+            status: 'IDLE'
+          },
+          [sessIdB]: {
+            summary: 'Current Workspace Chat',
+            workspaces: [{ workspaceFolderAbsoluteUri: 'file:///C:/Work/MyProject' }],
+            lastModifiedTime: '2026-11-29T08:00:00Z',
+            stepCount: 5,
+            status: 'IDLE'
+          }
+        }
+      };
+    }
+  });
+
+  const listed = await listIdeSessions({
+    platform: 'win32',
+    workspacePath: 'C:\\Work\\MyProject',
+    discoverLiveDaemonHubs: () => mockHubs,
+    inspectProcessCommandLines: async () => new Map([[2002, 'agy.exe --hub --add-dir=C:\\Work\\MyProject']]),
+    connect: mockConnect
+  });
+
+  assert.equal(listed.ok, true);
+  assert.equal(listed.connected, true);
+  assert.equal(listed.activeSessionId, sessIdB, '匹配工作区的会话优先成为活跃会话');
+  assert.equal(listed.sessions[0].workspaceMatched, true);
+  assert.equal(JSON.stringify(listed).includes('never-leak'), false);
+
+  const overrideListed = await listIdeSessions({
+    platform: 'win32',
+    workspacePath: 'C:\\Work\\MyProject',
+    sessionId: sessIdA,
+    discoverLiveDaemonHubs: () => mockHubs,
+    inspectProcessCommandLines: async () => new Map([[2002, 'agy.exe --hub --add-dir=C:\\Work\\MyProject']]),
+    connect: mockConnect
+  });
+  assert.equal(overrideListed.activeSessionId, sessIdA);
+
+  const summary = await buildIdeStatusSummary({
+    platform: 'win32',
+    workspacePath: 'C:\\Work\\MyProject',
+    discoverLiveDaemonHubs: () => mockHubs,
+    inspectProcessCommandLines: async () => new Map([[2002, 'agy.exe --hub --add-dir=C:\\Work\\MyProject']]),
+    connect: mockConnect,
+    getPluginSettings: () => ({ contextPreferences: { 'gemini-4-neon:high': { mode: 'fixed', limit: 1000000 } } }),
+    collect: async () => ({
+      workspacePath: 'C:\\Work\\MyProject',
+      latest: { model: 'gemini-4-neon:high', low: 100000, high: 100000 },
+      cascadeModelConfigs: [],
+      modelCapabilitiesById: {}
+    }),
+    fetchQuotaSnapshotFromHost: async () => ({
+      ok: true,
+      planTierSummary: 'Google AI Pro',
+      snapshot: {
+        activeStatus: 'low',
+        badgeText: '15%',
+        badgeTag: '5h',
+        syncState: 'fresh',
+        activePool: { remainingFraction: 0.15 },
+        pools: [
+          { poolKey: 'shared_gemini_main', title: 'Gemini', remainingFraction: 0.15, percentText: '15%', status: 'low', primaryBucket: { windowShort: '5h' } },
+          { poolKey: 'shared_3p_pool', title: 'Claude', remainingFraction: 0.8, percentText: '80%', status: 'available', primaryBucket: { windowShort: '5h' } }
+        ]
+      }
+    })
+  });
+
+  assert.equal(summary.connected, true);
+  assert.equal(summary.activeSessionId, sessIdB);
+  assert.equal(summary.usedTokens, 100000);
+  assert.equal(summary.limitTokens, 1000000);
+  assert.equal(summary.usagePct, 10);
+  assert.equal(summary.lowestQuotaPct, 15);
+  assert.equal(summary.lowQuotaWarning, true);
+  assert.equal(summary.quotaSummary, '15% (5h)');
+  assert.equal(summary.planTierSummary, 'Google AI Pro');
+});
+
+test('createIdeBridge().dispatch: 覆盖支持路由、脱敏 _raw、拒绝桌面专属路由及未知路由', async () => {
+  const savedCalls = [];
+  const bridge = createIdeBridge({
+    workspacePath: 'C:\\Work\\Repo',
+    discoverLiveDaemonHubs: () => [{ origin: 'https://127.0.0.1:59836', pid: 2002, csrfToken: 'tok-secret', mtimeMs: 1 }],
+    inspectProcessCommandLines: async () => new Map([[2002, 'agy.exe --hub --add-dir=C:\\Work\\Repo']]),
+    connect: async () => ({
+      call: async () => ({
+        trajectorySummaries: {
+          '11111111-1111-1111-1111-111111111111': { summary: 'Demo', lastModifiedTime: 1700000000000, stepCount: 3 }
+        }
+      })
+    }),
+    collect: async (_origin, id) => ({ conversation: id, latest: { model: 'gemini-4-neon:high', low: 1000, high: 1000 } }),
+    collectTurnState: async (_origin, id) => ({ conversation: id, status: 'IDLE' }),
+    getTokenHistoryResponse: async () => ({ ok: true, data: { totalTokens: 1234 } }),
+    fetchQuotaSnapshotFromHost: async () => ({
+      ok: true,
+      email: 'user@example.com',
+      snapshot: { pools: [] },
+      _raw: { sensitiveSecretField: 'must-be-stripped' }
+    }),
+    getPluginSettings: () => ({ panelLanguage: 'zh-CN' }),
+    savePluginSettings: (req) => {
+      savedCalls.push(req);
+      return { ok: true, settings: req };
+    },
+    syncPricingCatalogAsync: async () => ({ ok: true, updated: false }),
+    getSharedAccountsManager: () => ({
+      detectCurrentActiveAccount: async () => ({ email: 'user@example.com' }),
+      getOverviewState: () => ({ activeAccountEmail: 'user@example.com', accounts: [] }),
+      syncActiveHostQuotaSnapshot() {}
+    })
+  });
+
+  const events = [];
+  const unsub = bridge.subscribe(ev => events.push(ev));
+
+  const rt = await bridge.dispatch('/runtime-info');
+  assert.equal(rt.ok, true);
+  assert.equal(rt.backendSource, 'ide-bridge');
+  assert.deepEqual(rt.capabilities, IDE_BRIDGE_CAPABILITIES);
+  assert.equal(JSON.stringify(rt).includes('tok-secret'), false);
+
+  const scan = await bridge.dispatch('/scan', { id: '11111111-1111-1111-1111-111111111111' });
+  assert.equal(scan.ok, true);
+  assert.equal(scan.data.conversation, '11111111-1111-1111-1111-111111111111');
+  assert.equal(scan.data.backendSource, 'ide-bridge');
+
+  const turn = await bridge.dispatch('/turn-state', { id: '11111111-1111-1111-1111-111111111111' });
+  assert.equal(turn.ok, true);
+  assert.equal(turn.data.status, 'IDLE');
+
+  const hist = await bridge.dispatch('/token-history', {});
+  assert.equal(hist.ok, true);
+  assert.equal(hist.data.totalTokens, 1234);
+
+  const quota = await bridge.dispatch('/quota', {});
+  assert.equal(quota.ok, true);
+  assert.equal('_raw' in quota.data, false, '/quota 返回必须剥离 _raw');
+
+  const gotSettings = await bridge.dispatch('/get-settings', {});
+  assert.equal(gotSettings.panelLanguage, 'zh-CN');
+
+  const saved = await bridge.dispatch('/save-settings', { panelLanguage: 'en' });
+  assert.equal(saved.ok, true);
+  assert.equal(savedCalls.length, 1);
+
+  const acc = await bridge.dispatch('/accounts-overview', {});
+  assert.equal(acc.activeAccountEmail, 'user@example.com');
+
+  const pricing = await bridge.dispatch('/sync-pricing', {});
+  assert.equal(pricing.ok, true);
+
+  for (const blockedRoute of UNSUPPORTED_IDE_ROUTES) {
+    const res = await bridge.dispatch(blockedRoute, {});
+    assert.equal(res.ok, false);
+    assert.equal(res.supported, false);
+    assert.equal(res.code, 'UNSUPPORTED_IN_IDE_HOST');
+  }
+
+  const unknown = await bridge.dispatch('/not-a-real-route', {});
+  assert.equal(unknown.ok, false);
+  assert.equal(unknown.code, 'UNKNOWN_ROUTE');
+
+  assert.ok(events.some(e => e.type === 'scan-updated'));
+  assert.ok(events.some(e => e.type === 'quota-updated'));
+  assert.ok(events.some(e => e.type === 'settings-updated'));
+  unsub();
+  bridge.dispose();
+});
+
+test('startIdeBridgeServer: 校验 Token 与 Origin、响应 POST、支持 SSE 并在 close 后干净退出', async () => {
+  const bridge = createIdeBridge({
+    discoverLiveDaemonHubs: () => [],
+    getPluginSettings: () => ({ panelLanguage: 'zh-CN' })
+  });
+  const srv = await startIdeBridgeServer({ bridge, port: 0, token: 'unit-test-secret-token' });
+
+  try {
+    const postReq = (route, headers = {}, body = {}) => new Promise((resolve, reject) => {
+      const req = http.request({
+        hostname: '127.0.0.1',
+        port: srv.port,
+        path: route,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers }
+      }, res => {
+        let raw = '';
+        res.on('data', chunk => { raw += chunk; });
+        res.on('end', () => {
+          resolve({ status: res.statusCode, json: raw ? JSON.parse(raw) : null });
+        });
+      });
+      req.on('error', reject);
+      req.end(JSON.stringify(body));
+    });
+
+    // 1. 缺少或错误 Token -> 403
+    const noTok = await postReq('/runtime-info', {});
+    assert.equal(noTok.status, 403);
+    const badTok = await postReq('/runtime-info', { 'X-AG-Context-Token': 'wrong-token' });
+    assert.equal(badTok.status, 403);
+
+    // 2. 非法外部 Origin -> 403
+    const badOrigin = await postReq('/runtime-info', {
+      'X-AG-Context-Token': 'unit-test-secret-token',
+      Origin: 'https://evil.example.com'
+    });
+    assert.equal(badOrigin.status, 403);
+
+    // 3. 允许 vscode-webview Origin + 正确 Token -> 200
+    const okRt = await postReq('/runtime-info', {
+      'X-AG-Context-Token': 'unit-test-secret-token',
+      Origin: 'vscode-webview://1234abcd'
+    });
+    assert.equal(okRt.status, 200);
+    assert.equal(okRt.json.ok, true);
+    assert.equal(okRt.json.backendSource, 'ide-bridge');
+
+    const okSummary = await postReq('/ide-status-summary', {
+      'X-AG-Context-Token': 'unit-test-secret-token'
+    });
+    assert.equal(okSummary.status, 200);
+    assert.equal(okSummary.json.ok, true);
+    assert.equal(okSummary.json.connected, false);
+
+    // 4. SSE /events 流接收实时事件
+    const sseText = await new Promise((resolve, reject) => {
+      const req = http.get({
+        hostname: '127.0.0.1',
+        port: srv.port,
+        path: '/events',
+        headers: { 'X-AG-Context-Token': 'unit-test-secret-token' }
+      }, res => {
+        assert.equal(res.statusCode, 200);
+        let acc = '';
+        res.on('data', chunk => {
+          acc += chunk.toString('utf8');
+          if (acc.includes('"custom-ping"')) {
+            req.destroy();
+            resolve(acc);
+          }
+        });
+        setTimeout(() => bridge.emitEvent({ type: 'custom-ping', value: 42 }), 20);
+      });
+      req.on('error', err => {
+        if (err && err.code === 'ECONNRESET') return;
+        reject(err);
+      });
+    });
+    assert.match(sseText, /event: ready/);
+    assert.match(sseText, /event: custom-ping/);
+    assert.match(sseText, /"value":42/);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('meter-renderer.js 宿主传输层隔离: 默认桌面门禁保持不变，IDE Webview 注入 __AGContextMeterHostTransport 后完整启动', async () => {
+  // 1. 无 __AGContextMeterHostTransport 且非 127.0.0.1 时仍安全早退
+  const blockedVm = createRendererVmHarness({
+    locationOverrides: { protocol: 'vscode-webview:', hostname: 'ext-host', pathname: '/index.html' },
+    hostTransport: null
+  });
+  assert.equal(blockedVm.sandbox.__AGContextMeter, undefined);
+
+  // 2. 默认 127.0.0.1 桌面模式正常启动且 hostTransport.active === false
+  const desktopVm = createRendererVmHarness({
+    locationOverrides: { protocol: 'https:', hostname: '127.0.0.1', pathname: '/c/11111111-1111-1111-1111-111111111111' },
+    hostTransport: null
+  });
+  assert.ok(desktopVm.sandbox.__AGContextMeter);
+  assert.equal(desktopVm.sandbox.__AGContextMeter.getHostTransportStateForTest().active, false);
+  desktopVm.sandbox.__AGContextMeter.dispose();
+
+  // 3. IDE Webview 模式: 通过 __AGContextMeterHostTransport 对接 createIdeBridge
+  const activeUuid = '33333333-3333-3333-3333-333333333333';
+  const invokedRoutes = [];
+  const bridge = createIdeBridge({
+    discoverLiveDaemonHubs: () => [{ origin: 'https://127.0.0.1:59836', pid: 2002, csrfToken: 'secret', mtimeMs: 1 }],
+    inspectProcessCommandLines: async () => new Map([[2002, 'agy.exe --hub']]),
+    collect: async (_origin, id) => ({
+      version: '0.9.3',
+      conversation: id,
+      latest: { model: 'gemini-4-neon:high', low: 2048, high: 2048 },
+      session: { groups: {}, total: { chars: 1000, low: 2048, high: 2048 }, attachmentTotal: core.empty(), attachments: [], unknownFiles: 0, steps: 2 },
+      cascadeModelConfigs: [],
+      modelCapabilitiesById: {}
+    }),
+    collectTurnState: async (_origin, id) => ({ conversation: id, status: 'IDLE' }),
+    getTokenHistoryResponse: async () => ({ ok: true, data: { totalTokens: 500 } }),
+    fetchQuotaSnapshotFromHost: async () => ({ ok: true, snapshot: { pools: [] } }),
+    getPluginSettings: () => ({ panelLanguage: 'zh-CN' }),
+    getSharedAccountsManager: () => ({
+      detectCurrentActiveAccount: async () => null,
+      getOverviewState: () => ({ activeAccountEmail: null, accounts: [] }),
+      syncActiveHostQuotaSnapshot() {}
+    })
+  });
+
+  const ideVm = createRendererVmHarness({
+    locationOverrides: { protocol: 'vscode-webview:', hostname: '1234-webview', pathname: '/index.html' },
+    hostTransport: {
+      backendSource: 'ide-bridge',
+      version: '0.9.3',
+      capabilities: IDE_BRIDGE_CAPABILITIES,
+      getActiveRoute: () => ({ activeId: activeUuid, panes: [activeUuid] }),
+      invoke: async (route, body) => {
+        invokedRoutes.push({ route, body });
+        return await bridge.dispatch(route, body);
+      }
+    }
+  });
+
+  await ideVm.flush();
+  const api = ideVm.sandbox.__AGContextMeter;
+  try {
+    assert.ok(api, 'IDE Webview 模式下应成功挂载 __AGContextMeter');
+    const state = api.getHostTransportStateForTest();
+    assert.equal(state.active, true);
+    assert.equal(state.embeddedIde, true);
+    assert.equal(state.routeOverride.activeId, activeUuid);
+    assert.equal(api.getConversationScopeStateForTest().activeRoute, activeUuid);
+
+    ideVm.tick();
+    await api.refreshQuotaForTest(true);
+    await ideVm.flush();
+    assert.ok(invokedRoutes.some(r => r.route === '/scan' || r.route === '/turn-state' || r.route === '/quota'));
+
+    // 打开设置应走内置 fallback 面板而不是强挂桌面端原生设置页
+    const settingsRes = api.openContextSettingsForTest();
+    assert.equal(settingsRes.mode, 'fallback');
+  } finally {
+    api.dispose();
+    bridge.dispose();
+  }
+});

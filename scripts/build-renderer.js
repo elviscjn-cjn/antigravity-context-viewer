@@ -85,6 +85,9 @@ function buildRenderer(options = {}) {
   const crossSessionInsights = readVerifiedRendererSource(effSrcDir, 'cross-session-insights.js').trim();
   let mainTemplate = readVerifiedRendererSource(effSrcDir, 'main.js');
   if (!mainTemplate.trim()) throw new Error('Renderer entry point is empty: ' + path.join(effSrcDir, 'main.js'));
+  const hostTransportDir = fs.existsSync(path.join(effSrcDir, 'host-transport.js')) ? effSrcDir : srcDir;
+  const hostTransport = readVerifiedRendererSource(hostTransportDir, 'host-transport.js').trim();
+  if (!hostTransport) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(hostTransportDir, 'host-transport.js'));
   const effAntigravitySvgPath = path.join(effSrcDir, 'assets', 'antigravity-color.svg');
   const antigravitySvgPath = fs.existsSync(effAntigravitySvgPath) ? effAntigravitySvgPath : path.join(srcDir, 'assets', 'antigravity-color.svg');
   const antigravitySvgRaw = fs.readFileSync(antigravitySvgPath, 'utf8').trim();
@@ -111,6 +114,7 @@ function buildRenderer(options = {}) {
 
   let output = mainTemplate
     .replace('  /* @INSERT_STYLES_AND_TEMPLATE */', () => domString)
+    .replace('  /* @INSERT_HOST_TRANSPORT_MODULE */', () => hostTransport)
     .replace('  /* @INSERT_I18N_MODULE */', () => i18n)
     .replace('  /* @INSERT_BUDGET_ENGINE_MODULE */', () => budgetEngine)
     .replace('  /* @INSERT_COLORS_MODULE */', () => colors)

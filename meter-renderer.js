@@ -3,7 +3,9 @@
   const METER_DISPLAY_VERSION = '0.9.3';
 
   'use strict';
-  if ((location.protocol !== 'https:' && location.protocol !== 'http:') || location.hostname !== '127.0.0.1') return;
+  const __hasCustomHostTransport = typeof globalThis !== 'undefined'
+    && Boolean(globalThis.__AGContextMeterHostTransport && typeof globalThis.__AGContextMeterHostTransport.invoke === 'function');
+  if (!__hasCustomHostTransport && ((location.protocol !== 'https:' && location.protocol !== 'http:') || location.hostname !== '127.0.0.1')) return;
 
   const HOT_RELOAD_SCROLL_IDS = ['panel', 'panel-tokens', 'panel-quota', 'ctx-model-list', 'view-quota', 'quota-view-body'];
 
@@ -26701,6 +26703,185 @@ function formatPeriodCalendarLabel(currentPeriod) {
     layout: null, lastLayoutKey: '', lastHostFocusedRoute: null, lastActiveSideChatId: null, pinnedViewRoute: null, restoredFromCache: false
   };
   const UUID_STRICT_RE = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
+// =========================================================================
+// 宿主传输层与能力抽象 (Host Transport & Capability Abstraction)
+// 允许同一套渲染层无缝运行于 Electron 桌面端 (IPC)、VS Code Webview (postMessage)
+// 或标准 IDE/浏览器本地 HTTP+SSE 宿主，桌面端默认零侵入。
+// =========================================================================
+
+const DEFAULT_DESKTOP_HOST_CAPABILITIES = {
+  embedMode: 'desktop-overlay',
+  nativeTitlebar: true,
+  nativeSettings: true,
+  nextPrompt: true,
+  asarInstall: true,
+  chineseLocalization: true,
+  proxyNoTun: true,
+  scan: true,
+  turnState: true,
+  tokenHistory: true,
+  sessionTimeline: true,
+  quota: true,
+  recordCalls: true,
+  settings: true,
+  launchCli: true,
+  accounts: true,
+  accountAutoSwitch: true,
+  syncPricing: true,
+  checkUpdate: true,
+  applyUpdate: true,
+  contextUnlock: true,
+  enhance: true,
+  rehydrate: true,
+  modules: true,
+  restartHost: true,
+  hotReload: true
+};
+
+const HOST_TRANSPORT_ROUTE_CAPABILITY_MAP = {
+  '/scan': 'scan',
+  '/turn-state': 'turnState',
+  '/token-history': 'tokenHistory',
+  '/session-timeline': 'sessionTimeline',
+  '/quota': 'quota',
+  '/record-calls': 'recordCalls',
+  '/get-settings': 'settings',
+  '/save-settings': 'settings',
+  '/launch-cli': 'launchCli',
+  '/accounts-overview': 'accounts',
+  '/accounts-action': 'accounts',
+  '/sync-pricing': 'syncPricing',
+  '/check-update': 'checkUpdate',
+  '/apply-update': 'applyUpdate',
+  '/context-unlock-status': 'contextUnlock',
+  '/context-unlock-apply': 'contextUnlock',
+  '/context-unlock-restore': 'contextUnlock',
+  '/enhance-status': 'enhance',
+  '/enhance-apply': 'enhance',
+  '/enhance-restore': 'enhance',
+  '/restart-language-servers': 'enhance',
+  '/rehydrate-status': 'rehydrate',
+  '/rehydrate-apply': 'rehydrate',
+  '/rehydrate-disable': 'rehydrate',
+  '/rehydrate-restore': 'rehydrate',
+  '/rehydrate-install-python': 'rehydrate',
+  '/modules-status': 'modules',
+  '/toggle-module': 'modules',
+  '/test-proxy': 'modules',
+  '/restart-host': 'restartHost',
+  '/predict-next-prompt': 'nextPrompt'
+};
+
+function normalizeHostCapabilities(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...DEFAULT_DESKTOP_HOST_CAPABILITIES };
+  }
+  return { ...DEFAULT_DESKTOP_HOST_CAPABILITIES, ...raw };
+}
+
+function getActiveHostTransport() {
+  if (typeof globalThis === 'undefined') return null;
+  const transport = globalThis.__AGContextMeterHostTransport;
+  if (!transport || typeof transport !== 'object' || typeof transport.invoke !== 'function') {
+    return null;
+  }
+  return transport;
+}
+
+function hasHostTransport() {
+  return Boolean(getActiveHostTransport());
+}
+
+function getHostCapabilities() {
+  const transport = getActiveHostTransport();
+  const rawCaps = transport?.capabilities
+    || (typeof globalThis !== 'undefined' ? globalThis.__AGContextMeterHostCapabilities : null)
+    || null;
+  return normalizeHostCapabilities(rawCaps);
+}
+
+function isEmbeddedIdeHost() {
+  if (!hasHostTransport()) return false;
+  const caps = getHostCapabilities();
+  return caps.embedMode === 'ide-panel' || caps.nativeSettings === false;
+}
+
+function hasHostTransportRoute(routePath) {
+  if (!hasHostTransport()) return false;
+  const cleanRoute = String(routePath || '').trim();
+  if (!cleanRoute) return false;
+  if (
+    cleanRoute === '/runtime-info'
+    || cleanRoute === '/ide-sessions'
+    || cleanRoute === '/ide-status-summary'
+    || cleanRoute === '/open-dashboard-browser'
+  ) {
+    const caps = getHostCapabilities();
+    return cleanRoute === '/open-dashboard-browser' ? caps.openDashboardBrowser !== false : true;
+  }
+  const capKey = HOST_TRANSPORT_ROUTE_CAPABILITY_MAP[cleanRoute];
+  if (!capKey) return true;
+  return getHostCapabilities()[capKey] !== false;
+}
+
+async function invokeHostTransport(routePath, body = {}, opts = {}) {
+  const transport = getActiveHostTransport();
+  if (!transport) {
+    throw new Error('HOST_TRANSPORT_UNAVAILABLE');
+  }
+  const cleanRoute = String(routePath || '').trim();
+  if (!hasHostTransportRoute(cleanRoute)) {
+    return {
+      ok: false,
+      supported: false,
+      code: 'UNSUPPORTED_IN_IDE_HOST',
+      route: cleanRoute,
+      error: '当前 IDE 宿主模式不支持该桌面端专属功能'
+    };
+  }
+  return await transport.invoke(cleanRoute, body || {}, opts || {});
+}
+
+function getHostTransportRouteOverride() {
+  const transport = getActiveHostTransport();
+  if (!transport || typeof transport.getActiveRoute !== 'function') {
+    return null;
+  }
+  try {
+    const raw = transport.getActiveRoute();
+    if (!raw) return null;
+    if (typeof raw === 'string') {
+      const id = raw.trim();
+      return UUID_STRICT_RE.test(id) ? { activeId: id, panes: [id] } : null;
+    }
+    if (typeof raw === 'object') {
+      const panes = [];
+      const seen = new Set();
+      const rawPanes = Array.isArray(raw.panes) ? raw.panes : [];
+      for (const item of rawPanes) {
+        const id = String(item || '').trim();
+        const lower = id.toLowerCase();
+        if (UUID_STRICT_RE.test(id) && !seen.has(lower)) {
+          seen.add(lower);
+          panes.push(id);
+        }
+      }
+      const activeRaw = typeof raw.activeId === 'string' ? raw.activeId.trim() : '';
+      let activeId = null;
+      if (UUID_STRICT_RE.test(activeRaw)) {
+        activeId = panes.find(p => p.toLowerCase() === activeRaw.toLowerCase()) || activeRaw;
+        if (!seen.has(activeRaw.toLowerCase())) {
+          panes.unshift(activeId);
+        }
+      } else {
+        activeId = panes[0] || null;
+      }
+      if (!activeId && panes.length === 0) return null;
+      return { activeId, panes };
+    }
+  } catch { }
+  return null;
+}
   const SIDE_CHAT_TAB_PREFIXES = [
     { prefix: 'subagent_convo__', kind: 'subagent' },
     { prefix: 'side_question__', kind: 'side_question' },
@@ -26747,10 +26928,29 @@ function formatPeriodCalendarLabel(currentPeriod) {
       }
     }
 
+    if (panes.length === 0 && typeof getHostTransportRouteOverride === 'function') {
+      const override = getHostTransportRouteOverride();
+      if (override && Array.isArray(override.panes)) {
+        for (const tok of override.panes) {
+          const lower = String(tok || '').toLowerCase();
+          if (UUID_STRICT_RE.test(tok) && !seenPane.has(lower)) {
+            seenPane.add(lower);
+            panes.push(tok);
+          }
+        }
+      }
+    }
+
     const focusMatch = search.match(/[?&]focused=([^&#]*)/i);
     const rawFocused = focusMatch ? safeDecode(focusMatch[1]).trim() : null;
     const focusedIsBlankPane = rawFocused === '_new';
-    const focusedPaneId = (rawFocused && panes.find(id => sameRouteId(id, rawFocused))) || panes[0] || null;
+    const transportActiveId = (!rawFocused && panes.length > 0 && typeof getHostTransportRouteOverride === 'function')
+      ? getHostTransportRouteOverride()?.activeId || null
+      : null;
+    const focusedPaneId = (rawFocused && panes.find(id => sameRouteId(id, rawFocused)))
+      || (transportActiveId && panes.find(id => sameRouteId(id, transportActiveId)))
+      || panes[0]
+      || null;
 
     const sideChats = [];
     const pushSideChat = (parsed, title = '', active = false) => {
@@ -27223,10 +27423,14 @@ function formatPeriodCalendarLabel(currentPeriod) {
   };
 
   function hasLiveHttpBridge() {
+    if (typeof hasHostTransport === 'function' && hasHostTransport()) return true;
     return typeof window !== 'undefined' && Boolean(window.__AGContextMeterLive?.port && window.__AGContextMeterLive?.token);
   }
 
   function hasLiveRouteCapability(routePath) {
+    if (typeof hasHostTransport === 'function' && hasHostTransport()) {
+      return hasHostTransportRoute(routePath);
+    }
     if (!hasLiveHttpBridge()) return false;
     const caps = window.__AGContextMeterLive?.capabilities;
     if (!caps || typeof caps !== 'object') return true;
@@ -27269,6 +27473,9 @@ function formatPeriodCalendarLabel(currentPeriod) {
   }
 
   function shouldPreferLiveHost(ipcAvailable = false, routePath = '') {
+    if (typeof hasHostTransport === 'function' && hasHostTransport()) {
+      return !routePath || hasHostTransportRoute(routePath);
+    }
     if (!hasLiveHttpBridge()) return false;
     if (routePath && !hasLiveRouteCapability(routePath)) return false;
     if (!ipcAvailable) return true;
@@ -27287,6 +27494,9 @@ function formatPeriodCalendarLabel(currentPeriod) {
   }
 
   async function postLiveHttpEndpoint(routePath, body = {}, opts = {}) {
+    if (typeof hasHostTransport === 'function' && hasHostTransport()) {
+      return await invokeHostTransport(routePath, body, opts);
+    }
     const live = typeof window !== 'undefined' ? window.__AGContextMeterLive : null;
     if (!live?.port || !live?.token) {
       throw new Error('LIVE_BRIDGE_UNAVAILABLE');
@@ -27329,6 +27539,17 @@ function formatPeriodCalendarLabel(currentPeriod) {
         backendStatus.backendVersion = String(ver);
         backendStatus.ipcBackendVersion = String(ver);
       }
+    } else if (source && source !== 'none') {
+      backendStatus.liveHealthy = true;
+      backendStatus.backendSource = String(source);
+      backendStatus.hotReloadFallback = false;
+      const transportVer = typeof getActiveHostTransport === 'function' ? getActiveHostTransport()?.version : null;
+      if (ver) {
+        backendStatus.backendVersion = String(ver);
+      } else if (transportVer) {
+        backendStatus.backendVersion = String(transportVer);
+      }
+      if (payloadOrRes?.pid) backendStatus.backendPid = payloadOrRes.pid;
     }
     backendStatus.backendVersionMismatch = Boolean(
       backendStatus.backendVersion &&
@@ -27347,6 +27568,25 @@ function formatPeriodCalendarLabel(currentPeriod) {
   }
 
   async function callBackendWithPriority({ ipcCall = null, liveRoute = '', liveBody = {}, liveFetchOpts = {}, onFallback = null } = {}) {
+    if (typeof hasHostTransport === 'function' && hasHostTransport() && liveRoute) {
+      const transport = getActiveHostTransport();
+      const srcName = String(transport?.backendSource || 'ide-bridge');
+      if (typeof hasHostTransportRoute === 'function' && !hasHostTransportRoute(liveRoute)) {
+        return {
+          source: srcName,
+          result: {
+            ok: false,
+            supported: false,
+            code: 'UNSUPPORTED_IN_IDE_HOST',
+            route: liveRoute,
+            error: '当前 IDE 宿主模式不支持该桌面端专属功能'
+          }
+        };
+      }
+      const res = await invokeHostTransport(liveRoute, liveBody, liveFetchOpts);
+      syncObservedBackendMeta(srcName, res?.data || res);
+      return { source: srcName, result: res };
+    }
     const hasIpc = typeof ipcCall === 'function';
     const preferLive = shouldPreferLiveHost(hasIpc, liveRoute);
     if (preferLive && liveRoute) {
@@ -29035,6 +29275,7 @@ try {
   }
 
   function isHostMarketplaceActive() {
+    if (typeof isEmbeddedIdeHost === 'function' && isEmbeddedIdeHost()) return false;
     try {
       const locPath = String(typeof location !== 'undefined' ? (location.pathname || '') : '');
       const locHash = String(typeof location !== 'undefined' ? (location.hash || '') : '');
@@ -40907,6 +41148,7 @@ let activeCnyTimerId = null;
     const targetSectionId = resolveSettingsSectionTarget(opts);
     const hasDesktopBridge = typeof window !== 'undefined' && typeof window.contextMeterAPI === 'object' && window.contextMeterAPI !== null;
     const isStandaloneBrowser = Boolean(typeof window !== 'undefined' && window.__AG_CM_STANDALONE_BROWSER__)
+      || (typeof isEmbeddedIdeHost === 'function' && isEmbeddedIdeHost())
       || (!hasDesktopBridge && typeof location !== 'undefined' && /^https?:/i.test(String(location.protocol || '')) && !document.querySelector?.('[data-testid="settings-sidebar"], .settings-modal-container'));
 
     const applyHostOpenedSuccess = (mountRes) => {
@@ -71152,7 +71394,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '6fa9255b969466ee',
+    buildId: 'fbe15a1bacbb3d8d',
     version: METER_RENDERER_VERSION,
     ensureAlive: () => {
       if (state.disposed) return false;
@@ -71752,6 +71994,13 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     getSettingsRouteStateForTest: () => ({
       ...settingsRouteState,
       hostState: hostSettingsCtrl?.getStateForTest?.() || null
+    }),
+    getHostTransportStateForTest: () => ({
+      active: typeof hasHostTransport === 'function' ? hasHostTransport() : false,
+      embeddedIde: typeof isEmbeddedIdeHost === 'function' ? isEmbeddedIdeHost() : false,
+      capabilities: typeof getHostCapabilities === 'function' ? getHostCapabilities() : null,
+      backendSource: backendStatus.backendSource,
+      routeOverride: typeof getHostTransportRouteOverride === 'function' ? getHostTransportRouteOverride() : null
     }),
     getAccountsTabStateForTest: () => ({
       activeContextTab,
