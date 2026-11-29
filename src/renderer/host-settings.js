@@ -321,6 +321,75 @@ function createHostSettingsController(deps = {}) {
     return null;
   }
 
+  const SETTINGS_CATEGORY_LABEL_RE = /^(general|models?|browser|account|appearance|editor|customizations?|notifications?|extensions?|plugins?|mcp|shortcuts?|keybindings?|privacy|telemetry|billing|subscription|通用|应用|模型|浏览器|瀏覽器|账号|帳號|账户|帳戶|外观|外觀|编辑器|編輯器|通知|插件|扩展|擴展|快捷键|快捷鍵|隐私|隱私)$/i;
+  const SETTINGS_MODAL_LABEL_RE = /(settings|preferences|设置|設置|偏好)/i;
+  const NON_SETTINGS_DIALOG_LABEL_RE = /(search|command|quick\s*open|conversations?|switcher|搜索|对话管理|對話管理)/i;
+  const SEARCH_INPUT_HINT_RE = /(search|filter|find|conversation|command|搜索|查找|筛选|篩選|对话|對話)/i;
+
+  function hasDescendantMatching(root, predicate, maxNodes = 400) {
+    if (!root) return false;
+    const queue = Array.from(root.children || []);
+    let visited = 0;
+    while (queue.length && visited < maxNodes) {
+      const node = queue.shift();
+      if (!node || isPluginOwnedNode(node)) continue;
+      visited += 1;
+      if (predicate(node)) return true;
+      if (node.children && node.children.length) {
+        queue.push(...Array.from(node.children));
+      }
+    }
+    return false;
+  }
+
+  function isSearchOrCommandInput(node) {
+    if (!node) return false;
+    const tag = String(node.tagName || '').toUpperCase();
+    const role = String(node.getAttribute?.('role') || '').toLowerCase();
+    if (role === 'combobox' || role === 'searchbox') return true;
+    if (tag !== 'INPUT') return false;
+    const type = String(node.getAttribute?.('type') || 'text').toLowerCase();
+    return type === 'text' || type === 'search' || type === '';
+  }
+
+  function isSettingsCategoryButton(node) {
+    if (!node || isPluginOwnedNode(node)) return false;
+    if (isHostNavTestId(node)) return true;
+    const label = String(node.textContent || node.getAttribute?.('aria-label') || '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!label || label.length > 32) return false;
+    return SETTINGS_CATEGORY_LABEL_RE.test(label);
+  }
+
+  function hasExplicitSettingsMarkers(modal, browserBtn, navBtns) {
+    if (!modal) return false;
+    if (browserBtn) return true;
+    if (modal.classList?.contains?.('settings-modal-container')) return true;
+    if (String(modal.className || '').split(/\s+/).includes('settings-modal-container')) return true;
+    if (modal.querySelector?.('[data-testid="settings-sidebar"], [data-settings-content-pane="true"], .settings-content-pane')) {
+      return true;
+    }
+    if (Array.isArray(navBtns) && navBtns.some((b) => isHostNavTestId(b))) return true;
+    return false;
+  }
+
+  function isSearchOrPickerDialog(modal) {
+    if (!modal) return false;
+    const ariaLbl = String(modal.getAttribute?.('aria-label') || '');
+    if (NON_SETTINGS_DIALOG_LABEL_RE.test(ariaLbl)) return true;
+    return hasDescendantMatching(modal, (node) => {
+      const role = String(node.getAttribute?.('role') || '').toLowerCase();
+      if (role === 'combobox' || role === 'searchbox' || role === 'listbox') return true;
+      if (isSearchOrCommandInput(node)) {
+        const ph = String(node.getAttribute?.('placeholder') || '');
+        const al = String(node.getAttribute?.('aria-label') || '');
+        if (SEARCH_INPUT_HINT_RE.test(`${ph} ${al}`)) return true;
+      }
+      return false;
+    });
+  }
+
   function findHostSettingsTargets() {
     if (typeof document === 'undefined') {
       lastMountDiagnostic = 'no_document';
@@ -351,6 +420,19 @@ function createHostSettingsController(deps = {}) {
       const browserBtn = modal.querySelector?.('#settings-nav-item-Browser, [data-testid="settings-nav-item-Browser"]') || (browserById && (modal.contains?.(browserById) || browserById.parentElement?.parentElement === modal) ? browserById : null);
       const navBtns = getNavButtons(modal);
       if (!browserBtn && navBtns.length === 0) continue;
+
+      const explicitSettings = hasExplicitSettingsMarkers(modal, browserBtn, navBtns);
+      if (!explicitSettings) {
+        // Guard against mounting Context Meter nav into non-settings dialogs
+        // such as the conversation search / quick switcher popup or confirmation modals.
+        if (isSearchOrPickerDialog(modal)) continue;
+        const categoryBtns = navBtns.filter((b) => isSettingsCategoryButton(b));
+        const modalAria = String(modal.getAttribute?.('aria-label') || '');
+        if (categoryBtns.length < 2 && !(categoryBtns.length === 1 && SETTINGS_MODAL_LABEL_RE.test(modalAria))) {
+          continue;
+        }
+      }
+
       let navList = null;
       if (browserBtn) {
         const directParent = browserBtn.parentElement;
@@ -361,14 +443,19 @@ function createHostSettingsController(deps = {}) {
           navList = directParent;
         }
       } else {
-        const sampleBtn = navBtns.find((b) => /general|browser|account|浏览器|通用/i.test(String(b.textContent || b.id || b.getAttribute?.('data-testid') || ''))) || navBtns[0];
-        const directParent = sampleBtn?.parentElement;
+        const sampleBtn = navBtns.find((b) => isSettingsCategoryButton(b))
+          || (explicitSettings ? navBtns[0] : null);
+        if (!sampleBtn) continue;
+        const directParent = sampleBtn.parentElement;
         const grandParent = directParent?.parentElement;
         navList = (grandParent && getNavButtons(grandParent).length > getNavButtons(directParent).length)
           ? grandParent
           : directParent;
       }
       if (!navList) continue;
+      if (!explicitSettings && hasDescendantMatching(navList, isSearchOrCommandInput, 80)) {
+        continue;
+      }
       const anchorBtn = findBrowserAnchorButton(navList, browserBtn);
       const contentPane = findContentPane(modal, navList);
       if (!contentPane) continue;

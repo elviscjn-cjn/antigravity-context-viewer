@@ -773,3 +773,93 @@ test('Phase 7.3: 底栏开关解耦、#csb-group-status 直达与窄窗优先露
     api.dispose();
   }
 });
+
+test('Regression: 对话搜索弹窗等非设置 [role="dialog"] 不得误挂载 Context Meter 导航项', async () => {
+  const h = createHostSettingsTestHarness();
+  const api = h.sandbox.__AGContextMeter;
+  try {
+    await h.flush();
+
+    // 1. 复现 Antigravity 对话搜索弹窗（顶栏含「对话管理」下拉、筛选按钮与搜索框，下方为会话列表）
+    const searchDialog = h.createMockNode('div');
+    searchDialog.setAttribute('role', 'dialog');
+    const searchHeader = h.createMockNode('div');
+    const scopeBtn = h.createMockNode('button');
+    scopeBtn.textContent = '对话管理';
+    const filterBtn = h.createMockNode('button');
+    filterBtn.setAttribute('aria-label', 'Filter');
+    const searchInput = h.createMockNode('input');
+    searchInput.setAttribute('type', 'text');
+    searchInput.setAttribute('placeholder', 'Search conversations');
+    searchHeader.appendChild(scopeBtn);
+    searchHeader.appendChild(filterBtn);
+    searchHeader.appendChild(searchInput);
+
+    const resultsList = h.createMockNode('div');
+    resultsList.setAttribute('role', 'listbox');
+    const row1 = h.createMockNode('button');
+    row1.textContent = 'Browser';
+    const row2 = h.createMockNode('button');
+    row2.textContent = 'General';
+    resultsList.appendChild(row1);
+    resultsList.appendChild(row2);
+
+    searchDialog.appendChild(searchHeader);
+    searchDialog.appendChild(resultsList);
+    h.bodyNode.appendChild(searchDialog);
+
+    assert.equal(api.syncHostSettingsForTest(), false, '对话搜索弹窗不得触发 Context Meter 设置导航挂载');
+    assert.equal(h.bodyNode.querySelector('#ag-cm-host-settings-nav'), null, '搜索弹窗内不得出现 #ag-cm-host-settings-nav');
+
+    // 1b. 无 placeholder 且无 listbox 角色的裸搜索弹窗（即使结果行里含 "Browser"）也不得误挂载
+    searchDialog.remove();
+    const bareSearchDialog = h.createMockNode('div');
+    bareSearchDialog.setAttribute('role', 'dialog');
+    const bareHeader = h.createMockNode('div');
+    const bareScopeBtn = h.createMockNode('button');
+    bareScopeBtn.textContent = '对话管理';
+    const bareFilterBtn = h.createMockNode('button');
+    const bareInput = h.createMockNode('input');
+    bareHeader.appendChild(bareScopeBtn);
+    bareHeader.appendChild(bareFilterBtn);
+    bareHeader.appendChild(bareInput);
+    const bareList = h.createMockNode('div');
+    const bareConv = h.createMockNode('div');
+    bareConv.textContent = 'Browser issue thread';
+    bareList.appendChild(bareConv);
+    bareSearchDialog.appendChild(bareHeader);
+    bareSearchDialog.appendChild(bareList);
+    h.bodyNode.appendChild(bareSearchDialog);
+
+    assert.equal(api.syncHostSettingsForTest(), false, '无 placeholder 的搜索弹窗同样不得触发 Context Meter 挂载');
+    assert.equal(h.bodyNode.querySelector('#ag-cm-host-settings-nav'), null);
+
+    // 2. 通用确认弹窗同样不得误挂载
+    bareSearchDialog.remove();
+    const confirmDialog = h.createMockNode('div');
+    confirmDialog.setAttribute('role', 'dialog');
+    const body = h.createMockNode('div');
+    body.textContent = 'Are you sure?';
+    const footer = h.createMockNode('div');
+    const cancelBtn = h.createMockNode('button');
+    cancelBtn.textContent = 'Cancel';
+    const okBtn = h.createMockNode('button');
+    okBtn.textContent = 'Confirm';
+    footer.appendChild(cancelBtn);
+    footer.appendChild(okBtn);
+    confirmDialog.appendChild(body);
+    confirmDialog.appendChild(footer);
+    h.bodyNode.appendChild(confirmDialog);
+
+    assert.equal(api.syncHostSettingsForTest(), false, '普通确认弹窗不得触发 Context Meter 设置导航挂载');
+    assert.equal(h.bodyNode.querySelector('#ag-cm-host-settings-nav'), null);
+
+    // 3. 真正的原生设置弹窗仍能正常挂载
+    confirmDialog.remove();
+    h.mountHostSettingsModal();
+    assert.equal(api.syncHostSettingsForTest(), true, '真实设置弹窗必须继续正常挂载 Context Meter');
+    assert.ok(h.bodyNode.querySelector('#ag-cm-host-settings-nav'), '真实设置弹窗内应存在 #ag-cm-host-settings-nav');
+  } finally {
+    api.dispose();
+  }
+});
