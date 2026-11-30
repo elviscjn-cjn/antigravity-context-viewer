@@ -30709,6 +30709,24 @@ try {
       host.removeAttribute('data-topbar-hidden');
     }
 
+    if (typeof isEmbeddedIdeHost === 'function' && isEmbeddedIdeHost()) {
+      const ideMount = (typeof document.getElementById === 'function' ? document.getElementById('ag-ide-mount') : null)
+        || document.body
+        || document.documentElement;
+      if (ideMount && host.parentElement !== ideMount) {
+        try { ideMount.appendChild(host); } catch { }
+      }
+      host.setAttribute('data-dock', 'flow');
+      host.style.position = 'relative';
+      host.style.top = '';
+      host.style.right = '';
+      host.style.bottom = '';
+      syncDockPositionUi();
+      syncDockedPanelsAttribute();
+      updateResponsiveLayout(layoutMeasurementDirty);
+      return;
+    }
+
     // 辅助栏内嵌模式
     if (dockPosition === 'aux') {
       const auxEl = findAuxSidebarContainer();
@@ -48247,7 +48265,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (!insideHost) {
       closeColorPicker(true);
       if (typeof closeAllDropdowns === 'function') closeAllDropdowns();
-      const isPersistentDocked = (dockPosition === 'aux' || dockPosition === 'page') && !dockFallbackReason;
+      const isPersistentDocked = (typeof isEmbeddedIdeHost === 'function' && isEmbeddedIdeHost())
+        || ((dockPosition === 'aux' || dockPosition === 'page') && !dockFallbackReason);
       if (!isPersistentDocked) {
         toggle(false);
         syncHostStackingElevation(false);
@@ -48328,10 +48347,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (isFocusInsidePlugin()) btnColors?.focus?.();
         return;
       }
-      toggle(false);
+      if (!isEmbeddedIdeHost()) {
+        toggle(false);
+        syncHostStackingElevation(false);
+      }
       hideContextTooltip();
       closePanelPicker();
-      syncHostStackingElevation(false);
       if (isFocusInsidePlugin()) el('badge')?.focus?.();
     }
   };
@@ -71480,8 +71501,9 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: 'bcc2423448881cb7',
+    buildId: '01d2ec3099f34267',
     version: METER_RENDERER_VERSION,
+    showPanel: target => showPanel(target),
     ensureAlive: () => {
       if (state.disposed) return false;
       ensureHostDocked();

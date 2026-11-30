@@ -112,9 +112,14 @@ function createRendererVmHarness({ locationOverrides = {}, hostTransport = null,
 
   let first = true;
   const timers = [];
+  const bodyEl = makeEl();
+  bodyEl.id = 'body-root';
+  const ideMountEl = makeEl();
+  ideMountEl.id = 'ag-ide-mount';
   const sandbox = {
     location: { protocol: 'https:', hostname: '127.0.0.1', pathname: '/c/11111111-1111-1111-1111-111111111111', search: '', ...locationOverrides },
     document: {
+      body: bodyEl,
       createElement: () => {
         if (first) { first = false; return host; }
         return makeEl();
@@ -156,6 +161,9 @@ function createRendererVmHarness({ locationOverrides = {}, hostTransport = null,
   vm.runInContext(source, sandbox);
   return {
     sandbox,
+    host,
+    ideMountEl,
+    bodyEl,
     elements,
     tick: () => { for (const cb of timers) { try { cb(); } catch { } } },
     flush: () => new Promise(resolve => setImmediate(resolve))
@@ -581,6 +589,15 @@ test('meter-renderer.js 宿主传输层隔离: 默认桌面门禁保持不变，
     // 打开设置应走内置 fallback 面板而不是强挂桌面端原生设置页
     const settingsRes = api.openContextSettingsForTest();
     assert.equal(settingsRes.mode, 'fallback');
+
+    // IDE 模式下应挂载在 #ag-ide-mount 内而非 document.body，且点外部或按 Esc 不关闭主面板
+    assert.equal(ideVm.host.parentElement, ideVm.ideMountEl);
+    assert.notEqual(ideVm.host.parentElement, ideVm.bodyEl);
+    api.showPanel('context');
+    assert.equal(ideVm.elements.get('panel').hidden, false);
+    ideVm.sandbox.document.dispatchEvent({ type: 'click', composedPath: () => [] });
+    ideVm.sandbox.document.dispatchEvent({ type: 'keydown', key: 'Escape' });
+    assert.equal(ideVm.elements.get('panel').hidden, false, 'IDE 模式下点击外部和 Esc 不应关闭主面板');
   } finally {
     api.dispose();
     bridge.dispose();
