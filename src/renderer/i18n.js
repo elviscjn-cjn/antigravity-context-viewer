@@ -2139,6 +2139,36 @@ const PANEL_I18N = {
   'accounts.poolPending': { 'zh-CN': '额度暂不可用', 'zh-TW': '額度暫不可用', en: 'Quota unavailable' },
   'accounts.retryQuota': { 'zh-CN': '刷新/重试额度', 'zh-TW': '重試額度', en: 'Retry quota' },
   'accounts.reauthRequired': { 'zh-CN': '需重登授权', 'zh-TW': '需重新登入授權', en: 'Re-auth required' },
+  'accounts.loginMode.oauth': { 'zh-CN': 'OAuth 授权', 'zh-TW': 'OAuth 授權', en: 'OAuth Token' },
+  'accounts.loginMode.imported': { 'zh-CN': '已导入凭据', 'zh-TW': '已匯入憑證', en: 'Imported Token' },
+  'accounts.loginMode.hostDetected': { 'zh-CN': '宿主探测 · 无凭据', 'zh-TW': '宿主偵測 · 無憑證', en: 'Host Detected · No Token' },
+  'accounts.loginMode.oauthTip': {
+    'zh-CN': '已通过 Google OAuth 保存刷新凭据，支持独立刷新额度与一键切号',
+    'zh-TW': '已透過 Google OAuth 儲存重新整理憑證，支援獨立重新整理額度與一鍵切號',
+    en: 'OAuth refresh token saved via Google Sign-In; supports quota refresh and one-click switching.'
+  },
+  'accounts.loginMode.importedTip': {
+    'zh-CN': '已从本机客户端导入刷新凭据，支持独立刷新额度与一键切号',
+    'zh-TW': '已從本機用戶端匯入重新整理憑證，支援獨立重新整理額度與一鍵切號',
+    en: 'Refresh token imported from local client; supports quota refresh and one-click switching.'
+  },
+  'accounts.loginMode.hostDetectedTip': {
+    'zh-CN': '仅从运行中的宿主探测到邮箱，未保存 OAuth 刷新凭据；授权或导入凭据后才可一键切号',
+    'zh-TW': '僅從執行中的宿主偵測到信箱，未儲存 OAuth 重新整理憑證；授權或匯入憑證後才可一鍵切號',
+    en: 'Email auto-detected from running host without a saved OAuth refresh token. Sign in or import token to enable switching.'
+  },
+  'accounts.switchNeedAuthBtn': { 'zh-CN': '去登录授权', 'zh-TW': '去登入授權', en: 'Sign in to switch' },
+  'accounts.importActiveTokenBtn': { 'zh-CN': '导入凭据', 'zh-TW': '匯入憑證', en: 'Import Token' },
+  'accounts.importCurrentTip': {
+    'zh-CN': '从本机当前已登录的 Antigravity 导入刷新凭据，保存后可随时切回此账号',
+    'zh-TW': '從本機目前登入的 Antigravity 匯入重新整理憑證，儲存後可隨時切回此帳號',
+    en: 'Import refresh token from the currently signed-in Antigravity host so you can switch back later.'
+  },
+  'accounts.oauthAddTip': {
+    'zh-CN': '通过浏览器 Google OAuth 登录并保存刷新凭据，支持一键切号与独立刷新额度',
+    'zh-TW': '透過瀏覽器 Google OAuth 登入並儲存重新整理憑證，支援一鍵切號與獨立重新整理額度',
+    en: 'Sign in with Google OAuth in your browser to save a refresh token for one-click switching.'
+  },
   'accounts.removeBtn': { 'zh-CN': '移除账号', 'zh-TW': '移除帳號', en: 'Remove' },
   'accounts.removeModal.title': { 'zh-CN': '移除账号', 'zh-TW': '移除帳號', en: 'Remove account' },
   'accounts.removeModal.body': {

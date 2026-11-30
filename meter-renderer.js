@@ -11149,6 +11149,12 @@
       min-width: 0
     }
 
+    .quota-acct-source-pill {
+      flex-shrink: 0;
+      font-size: 9.5px;
+      padding: 1px 6px
+    }
+
     .quota-acct-email {
       font-weight: 600;
       color: var(--ag-text-primary);
@@ -23492,6 +23498,36 @@ const PANEL_I18N = {
   'accounts.poolPending': { 'zh-CN': '额度暂不可用', 'zh-TW': '額度暫不可用', en: 'Quota unavailable' },
   'accounts.retryQuota': { 'zh-CN': '刷新/重试额度', 'zh-TW': '重試額度', en: 'Retry quota' },
   'accounts.reauthRequired': { 'zh-CN': '需重登授权', 'zh-TW': '需重新登入授權', en: 'Re-auth required' },
+  'accounts.loginMode.oauth': { 'zh-CN': 'OAuth 授权', 'zh-TW': 'OAuth 授權', en: 'OAuth Token' },
+  'accounts.loginMode.imported': { 'zh-CN': '已导入凭据', 'zh-TW': '已匯入憑證', en: 'Imported Token' },
+  'accounts.loginMode.hostDetected': { 'zh-CN': '宿主探测 · 无凭据', 'zh-TW': '宿主偵測 · 無憑證', en: 'Host Detected · No Token' },
+  'accounts.loginMode.oauthTip': {
+    'zh-CN': '已通过 Google OAuth 保存刷新凭据，支持独立刷新额度与一键切号',
+    'zh-TW': '已透過 Google OAuth 儲存重新整理憑證，支援獨立重新整理額度與一鍵切號',
+    en: 'OAuth refresh token saved via Google Sign-In; supports quota refresh and one-click switching.'
+  },
+  'accounts.loginMode.importedTip': {
+    'zh-CN': '已从本机客户端导入刷新凭据，支持独立刷新额度与一键切号',
+    'zh-TW': '已從本機用戶端匯入重新整理憑證，支援獨立重新整理額度與一鍵切號',
+    en: 'Refresh token imported from local client; supports quota refresh and one-click switching.'
+  },
+  'accounts.loginMode.hostDetectedTip': {
+    'zh-CN': '仅从运行中的宿主探测到邮箱，未保存 OAuth 刷新凭据；授权或导入凭据后才可一键切号',
+    'zh-TW': '僅從執行中的宿主偵測到信箱，未儲存 OAuth 重新整理憑證；授權或匯入憑證後才可一鍵切號',
+    en: 'Email auto-detected from running host without a saved OAuth refresh token. Sign in or import token to enable switching.'
+  },
+  'accounts.switchNeedAuthBtn': { 'zh-CN': '去登录授权', 'zh-TW': '去登入授權', en: 'Sign in to switch' },
+  'accounts.importActiveTokenBtn': { 'zh-CN': '导入凭据', 'zh-TW': '匯入憑證', en: 'Import Token' },
+  'accounts.importCurrentTip': {
+    'zh-CN': '从本机当前已登录的 Antigravity 导入刷新凭据，保存后可随时切回此账号',
+    'zh-TW': '從本機目前登入的 Antigravity 匯入重新整理憑證，儲存後可隨時切回此帳號',
+    en: 'Import refresh token from the currently signed-in Antigravity host so you can switch back later.'
+  },
+  'accounts.oauthAddTip': {
+    'zh-CN': '通过浏览器 Google OAuth 登录并保存刷新凭据，支持一键切号与独立刷新额度',
+    'zh-TW': '透過瀏覽器 Google OAuth 登入並儲存重新整理憑證，支援一鍵切號與獨立重新整理額度',
+    en: 'Sign in with Google OAuth in your browser to save a refresh token for one-click switching.'
+  },
   'accounts.removeBtn': { 'zh-CN': '移除账号', 'zh-TW': '移除帳號', en: 'Remove' },
   'accounts.removeModal.title': { 'zh-CN': '移除账号', 'zh-TW': '移除帳號', en: 'Remove account' },
   'accounts.removeModal.body': {
@@ -70097,6 +70133,14 @@ function initCrossSessionInsightsControls() {
       const tBtn = el(tid);
       if (tBtn) tBtn.hidden = !hasTools;
     }
+    for (const impId of ['btn-acct-import-current', 'btn-tab-acct-import-current']) {
+      const impEl = el(impId);
+      if (impEl) impEl.title = t('accounts.importCurrentTip');
+    }
+    for (const addId of ['btn-acct-oauth-add', 'btn-tab-acct-oauth-add']) {
+      const addEl = el(addId);
+      if (addEl) addEl.title = t('accounts.oauthAddTip');
+    }
     const lr = ov.autoSwitchStatus?.lastResult;
     const rawLastErr = (lr?.ok === false && lr?.error) ? lr.error : ov.autoSwitchStatus?.lastError;
     const formatPersistedError = (raw) => {
@@ -70180,8 +70224,31 @@ function initCrossSessionInsightsControls() {
           const dispLabelEmail = preferMasked ? (acc.maskedEmail || acc.email) : acc.email;
           left.textContent = `${dispLabelEmail}${accTierLabel ? ` · ${accTierLabel}` : ''}`;
           left.title = dispLabelEmail;
+          const modePill = document.createElement('span');
+          const modeKey = !acc.hasRefreshToken
+            ? 'host_detected'
+            : (acc.authInvalid ? 'reauth_required' : (acc.source === 'oauth_login' ? 'oauth_login' : 'imported'));
+          if (modeKey === 'host_detected') {
+            modePill.className = 'key-pill pill-warn quota-acct-source-pill';
+            modePill.textContent = t('accounts.loginMode.hostDetected');
+            modePill.title = t('accounts.loginMode.hostDetectedTip');
+          } else if (modeKey === 'reauth_required') {
+            modePill.className = 'key-pill pill-warn quota-acct-source-pill';
+            modePill.textContent = t('accounts.reauthRequired');
+            modePill.title = t('accounts.loginMode.hostDetectedTip');
+          } else if (modeKey === 'oauth_login') {
+            modePill.className = 'key-pill pill-info quota-acct-source-pill';
+            modePill.textContent = t('accounts.loginMode.oauth');
+            modePill.title = t('accounts.loginMode.oauthTip');
+          } else {
+            modePill.className = 'key-pill pill-info quota-acct-source-pill';
+            modePill.textContent = t('accounts.loginMode.imported');
+            modePill.title = t('accounts.loginMode.importedTip');
+          }
+          if (modePill.dataset) modePill.dataset.loginMode = modeKey;
           const right = document.createElement('div');
           right.className = 'quota-subsec-actions';
+          right.appendChild(modePill);
           if (acc.hasRefreshToken) {
             const refBtn = document.createElement('button');
             refBtn.className = 'switch-pill-btn quota-acct-refresh-btn';
@@ -70192,18 +70259,37 @@ function initCrossSessionInsightsControls() {
             right.appendChild(refBtn);
           }
           if (acc.isActive) {
+            if (!acc.hasRefreshToken) {
+              const impBtn = document.createElement('button');
+              impBtn.className = 'switch-pill-btn quota-acct-auth-btn';
+              impBtn.type = 'button';
+              impBtn.disabled = accountsUiState.busy || Boolean(accountsUiState.removeModal?.busy);
+              impBtn.textContent = t('accounts.importActiveTokenBtn');
+              impBtn.title = t('accounts.importCurrentTip');
+              impBtn.addEventListener('click', () => void performAccountAction('import_current'));
+              right.appendChild(impBtn);
+            }
             const pill = document.createElement('span');
             pill.className = 'key-pill pill-good';
             pill.textContent = t('accounts.activeTag');
             right.appendChild(pill);
-          } else {
+          } else if (acc.hasRefreshToken && !acc.authInvalid) {
             const swBtn = document.createElement('button');
             swBtn.className = 'switch-pill-btn';
             swBtn.type = 'button';
-            swBtn.disabled = accountsUiState.busy || Boolean(accountsUiState.removeModal?.busy) || !acc.hasRefreshToken || Boolean(acc.authInvalid);
+            swBtn.disabled = accountsUiState.busy || Boolean(accountsUiState.removeModal?.busy);
             swBtn.textContent = t('accounts.switchBtn');
             swBtn.addEventListener('click', () => void performAccountAction('switch', { email: acc.email }));
             right.appendChild(swBtn);
+          } else {
+            const authBtn = document.createElement('button');
+            authBtn.className = 'switch-pill-btn quota-acct-auth-btn';
+            authBtn.type = 'button';
+            authBtn.disabled = accountsUiState.busy || Boolean(accountsUiState.removeModal?.busy);
+            authBtn.textContent = t('accounts.switchNeedAuthBtn');
+            authBtn.title = t('accounts.loginMode.hostDetectedTip');
+            authBtn.addEventListener('click', () => void performAccountAction('oauth_login'));
+            right.appendChild(authBtn);
           }
           const rmBtn = document.createElement('button');
           rmBtn.className = 'quota-acct-remove-btn';
@@ -71394,7 +71480,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: 'fbe15a1bacbb3d8d',
+    buildId: 'bcc2423448881cb7',
     version: METER_RENDERER_VERSION,
     ensureAlive: () => {
       if (state.disposed) return false;

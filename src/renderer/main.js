@@ -30039,6 +30039,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const tBtn = el(tid);
       if (tBtn) tBtn.hidden = !hasTools;
     }
+    for (const impId of ['btn-acct-import-current', 'btn-tab-acct-import-current']) {
+      const impEl = el(impId);
+      if (impEl) impEl.title = t('accounts.importCurrentTip');
+    }
+    for (const addId of ['btn-acct-oauth-add', 'btn-tab-acct-oauth-add']) {
+      const addEl = el(addId);
+      if (addEl) addEl.title = t('accounts.oauthAddTip');
+    }
     const lr = ov.autoSwitchStatus?.lastResult;
     const rawLastErr = (lr?.ok === false && lr?.error) ? lr.error : ov.autoSwitchStatus?.lastError;
     const formatPersistedError = (raw) => {
@@ -30122,8 +30130,31 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           const dispLabelEmail = preferMasked ? (acc.maskedEmail || acc.email) : acc.email;
           left.textContent = `${dispLabelEmail}${accTierLabel ? ` · ${accTierLabel}` : ''}`;
           left.title = dispLabelEmail;
+          const modePill = document.createElement('span');
+          const modeKey = !acc.hasRefreshToken
+            ? 'host_detected'
+            : (acc.authInvalid ? 'reauth_required' : (acc.source === 'oauth_login' ? 'oauth_login' : 'imported'));
+          if (modeKey === 'host_detected') {
+            modePill.className = 'key-pill pill-warn quota-acct-source-pill';
+            modePill.textContent = t('accounts.loginMode.hostDetected');
+            modePill.title = t('accounts.loginMode.hostDetectedTip');
+          } else if (modeKey === 'reauth_required') {
+            modePill.className = 'key-pill pill-warn quota-acct-source-pill';
+            modePill.textContent = t('accounts.reauthRequired');
+            modePill.title = t('accounts.loginMode.hostDetectedTip');
+          } else if (modeKey === 'oauth_login') {
+            modePill.className = 'key-pill pill-info quota-acct-source-pill';
+            modePill.textContent = t('accounts.loginMode.oauth');
+            modePill.title = t('accounts.loginMode.oauthTip');
+          } else {
+            modePill.className = 'key-pill pill-info quota-acct-source-pill';
+            modePill.textContent = t('accounts.loginMode.imported');
+            modePill.title = t('accounts.loginMode.importedTip');
+          }
+          if (modePill.dataset) modePill.dataset.loginMode = modeKey;
           const right = document.createElement('div');
           right.className = 'quota-subsec-actions';
+          right.appendChild(modePill);
           if (acc.hasRefreshToken) {
             const refBtn = document.createElement('button');
             refBtn.className = 'switch-pill-btn quota-acct-refresh-btn';
@@ -30134,18 +30165,37 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             right.appendChild(refBtn);
           }
           if (acc.isActive) {
+            if (!acc.hasRefreshToken) {
+              const impBtn = document.createElement('button');
+              impBtn.className = 'switch-pill-btn quota-acct-auth-btn';
+              impBtn.type = 'button';
+              impBtn.disabled = accountsUiState.busy || Boolean(accountsUiState.removeModal?.busy);
+              impBtn.textContent = t('accounts.importActiveTokenBtn');
+              impBtn.title = t('accounts.importCurrentTip');
+              impBtn.addEventListener('click', () => void performAccountAction('import_current'));
+              right.appendChild(impBtn);
+            }
             const pill = document.createElement('span');
             pill.className = 'key-pill pill-good';
             pill.textContent = t('accounts.activeTag');
             right.appendChild(pill);
-          } else {
+          } else if (acc.hasRefreshToken && !acc.authInvalid) {
             const swBtn = document.createElement('button');
             swBtn.className = 'switch-pill-btn';
             swBtn.type = 'button';
-            swBtn.disabled = accountsUiState.busy || Boolean(accountsUiState.removeModal?.busy) || !acc.hasRefreshToken || Boolean(acc.authInvalid);
+            swBtn.disabled = accountsUiState.busy || Boolean(accountsUiState.removeModal?.busy);
             swBtn.textContent = t('accounts.switchBtn');
             swBtn.addEventListener('click', () => void performAccountAction('switch', { email: acc.email }));
             right.appendChild(swBtn);
+          } else {
+            const authBtn = document.createElement('button');
+            authBtn.className = 'switch-pill-btn quota-acct-auth-btn';
+            authBtn.type = 'button';
+            authBtn.disabled = accountsUiState.busy || Boolean(accountsUiState.removeModal?.busy);
+            authBtn.textContent = t('accounts.switchNeedAuthBtn');
+            authBtn.title = t('accounts.loginMode.hostDetectedTip');
+            authBtn.addEventListener('click', () => void performAccountAction('oauth_login'));
+            right.appendChild(authBtn);
           }
           const rmBtn = document.createElement('button');
           rmBtn.className = 'quota-acct-remove-btn';

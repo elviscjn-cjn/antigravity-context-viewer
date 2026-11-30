@@ -41,6 +41,7 @@ function createRendererVmHarness({ locationOverrides = {}, hostTransport = null,
         getPropertyValue(k) { return props.get(k) || ''; }
       },
       children: [],
+      dataset: {},
       hidden: false,
       textContent: '',
       get id() { return attrs.get('id') || ''; },
@@ -685,4 +686,96 @@ test('/accounts-action: 放开安全账号操作、透传 openExternal、拦截�
   assert.equal(outLogin.ok, true);
   assert.equal(capturedLoginOpts.openExternal, mockOpenExternal);
   assert.deepEqual(openedUrls, ['https://accounts.google.com/o/oauth2/auth']);
+});
+
+test('accounts UI: 清晰标记三种登录凭据模式，无凭据账号提供可点击去登录授权/导入凭据按钮', async () => {
+  const actions = [];
+  const overview = {
+    activeAccountEmail: 'active-no-token@example.com',
+    accounts: [
+      {
+        email: 'active-no-token@example.com',
+        maskedEmail: 'ac***@example.com',
+        isActive: true,
+        hasRefreshToken: false,
+        source: 'client_auto_detected'
+      },
+      {
+        email: 'oauth-user@example.com',
+        maskedEmail: 'oa***@example.com',
+        isActive: false,
+        hasRefreshToken: true,
+        source: 'oauth_login'
+      },
+      {
+        email: 'imported-user@example.com',
+        maskedEmail: 'im***@example.com',
+        isActive: false,
+        hasRefreshToken: true,
+        source: 'client_import'
+      },
+      {
+        email: 'host-detected@example.com',
+        maskedEmail: 'ho***@example.com',
+        isActive: false,
+        hasRefreshToken: false,
+        source: 'client_auto_detected'
+      }
+    ]
+  };
+
+  const vm = createRendererVmHarness({
+    locationOverrides: { protocol: 'vscode-webview:', hostname: '1234-webview', pathname: '/index.html' },
+    hostTransport: {
+      backendSource: 'ide-bridge',
+      version: '0.9.3',
+      capabilities: IDE_BRIDGE_CAPABILITIES,
+      getActiveRoute: () => ({ activeId: '33333333-3333-3333-3333-333333333333', panes: [] }),
+      invoke: async (route, body) => {
+        if (route === '/accounts-overview') return overview;
+        if (route === '/accounts-action') {
+          actions.push(body);
+          return { ok: true, overview };
+        }
+        if (route === '/get-settings') return { panelLanguage: 'zh-CN' };
+        if (route === '/quota') return { ok: true, data: { snapshot: { pools: [] } } };
+        return { ok: true, data: {} };
+      }
+    }
+  });
+
+  await vm.flush();
+  const api = vm.sandbox.__AGContextMeter;
+  try {
+    vm.elements.get('btn-tab-acct-refresh')?.click();
+    await vm.flush();
+
+    const listEl = vm.elements.get('ctx-accounts-list');
+    const collectNodes = (node, out = []) => {
+      if (!node || typeof node !== 'object') return out;
+      out.push(node);
+      for (const ch of (node.children || [])) collectNodes(ch, out);
+      return out;
+    };
+    const nodes = collectNodes(listEl);
+    const pills = nodes.filter(n => String(n.className || '').includes('quota-acct-source-pill'));
+    assert.deepEqual(
+      pills.map(p => p.textContent),
+      ['宿主探测 · 无凭据', 'OAuth 授权', '已导入凭据', '宿主探测 · 无凭据']
+    );
+
+    const impBtn = nodes.find(n => n.textContent === '导入凭据');
+    const authBtn = nodes.find(n => n.textContent === '去登录授权');
+    assert.ok(impBtn && !impBtn.disabled, '活跃但无凭据账号应渲染可点击的导入凭据按钮');
+    assert.ok(authBtn && !authBtn.disabled, '非活跃且无凭据账号应渲染可点击的去登录授权按钮');
+
+    impBtn.click();
+    await vm.flush();
+    authBtn.click();
+    await vm.flush();
+    assert.equal(actions.some(a => a.action === 'import_current'), true);
+    assert.equal(actions.some(a => a.action === 'oauth_login'), true);
+  } finally {
+    api.dispose();
+  }
 });
