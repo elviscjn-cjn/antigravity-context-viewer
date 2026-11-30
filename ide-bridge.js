@@ -31,7 +31,7 @@ const {
   deriveTrustedAutoSwitchQuotaContext,
   dispatchAccountsAction
 } = require('./meter-accounts');
-const { lookupModelDisplayLabel, getModelContextBudget } = require('./meter-core');
+const { lookupModelDisplayLabel } = require('./meter-core');
 const { PROJECT_VERSION, getHostCoreBuildId } = require('./modules-config');
 
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -346,6 +346,86 @@ function sanitizePublicHub(hub) {
   };
 }
 
+function toFiniteNumberOrNull(value) {
+  if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+const LAUNCH_CLI_BRIDGE_REQUEST_KEYS = [
+  'cascadeId',
+  'sessionId',
+  'cwd',
+  'model',
+  'account',
+  'email',
+  'args',
+  'cliPath',
+  'hostBounds',
+  'dryRun',
+  'platform',
+  'stateDir',
+  'cliProfilesDir'
+];
+
+const LAUNCH_CLI_BRIDGE_RESULT_KEYS = [
+  'dryRun',
+  'code',
+  'error',
+  'cwd',
+  'cwdSource',
+  'model',
+  'account',
+  'keyringBypassed',
+  'terminal',
+  'terminalSpawned',
+  'nativePlacement',
+  'fallback',
+  'fallbackReason',
+  'cliAlive',
+  'windowLocated',
+  'isCentered',
+  'isForeground',
+  'pid'
+];
+
+function sanitizeLaunchCliBridgeRequest(rawRequest) {
+  if (!rawRequest || typeof rawRequest !== 'object') return {};
+  const safe = {};
+  for (const key of LAUNCH_CLI_BRIDGE_REQUEST_KEYS) {
+    if (rawRequest[key] !== undefined) {
+      safe[key] = rawRequest[key];
+    }
+  }
+  return safe;
+}
+
+function sanitizeLaunchCliBridgeResult(rawResult) {
+  if (!rawResult || typeof rawResult !== 'object') {
+    return { ok: false, error: '启动 Antigravity CLI 失败' };
+  }
+  const safe = {
+    ok: Boolean(rawResult.ok)
+  };
+  for (const key of LAUNCH_CLI_BRIDGE_RESULT_KEYS) {
+    if (rawResult[key] !== undefined) {
+      safe[key] = rawResult[key];
+    }
+  }
+  if (Array.isArray(rawResult.args)) {
+    safe.args = rawResult.args.filter(a => typeof a === 'string');
+  }
+  if (rawResult.modelContextPreference === null) {
+    safe.modelContextPreference = null;
+  } else if (rawResult.modelContextPreference && typeof rawResult.modelContextPreference === 'object') {
+    safe.modelContextPreference = {
+      mode: rawResult.modelContextPreference.mode ?? null,
+      limitTokens: rawResult.modelContextPreference.limitTokens ?? null
+    };
+  }
+  return safe;
+}
+
 /**
  * 探测存活的 Antigravity daemon hub，按工作区与宿主类型排序，且严格剥离 csrfToken。
  */
@@ -568,56 +648,182 @@ function resolveScanModelId(scanData) {
   return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
 }
 
+function resolveRangeObjTokens(rangeObj) {
+  if (!rangeObj || typeof rangeObj !== 'object') return null;
+  const low = toFiniteNumberOrNull(rangeObj.low);
+  const high = toFiniteNumberOrNull(rangeObj.high);
+  if (high !== null && high > 0) {
+    return (low !== null && low > 0) ? Math.round((low + high) / 2) : Math.round(high);
+  }
+  const tokens = toFiniteNumberOrNull(rangeObj.tokens);
+  if (tokens !== null && tokens >= 0) {
+    return Math.round(tokens);
+  }
+  const chars = toFiniteNumberOrNull(rangeObj.chars);
+  if (chars !== null && chars > 0) {
+    return Math.round(chars / 3.5);
+  }
+  return null;
+}
+
+function buildModelCandidateKeys(modelId, latest) {
+  const rawValues = [
+    modelId,
+    latest?.modelId,
+    latest?.modelRaw,
+    latest?.model
+  ];
+  const keys = [];
+  const seen = new Set();
+  const pushKey = raw => {
+    if (typeof raw !== 'string') return;
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    const lower = trimmed.toLowerCase();
+    const stripped = lower.replace(/^model_/, '');
+    for (const k of [trimmed, lower, stripped]) {
+      if (k && !seen.has(k)) {
+        seen.add(k);
+        keys.push(k);
+      }
+    }
+  };
+  for (const val of rawValues) pushKey(val);
+  return keys;
+}
+
 function resolveScanTokenStats(scanData, modelId, settings = {}) {
   const latest = scanData?.latest || null;
-  const sessionTotal = scanData?.session?.total || null;
-  const totalObj = (latest && Number.isFinite(Number(latest.high ?? latest.chars)))
-    ? latest
-    : sessionTotal;
+  const latestCallRecord = scanData?.latestCallRecord || null;
+
   let usedTokens = null;
-  if (totalObj) {
-    const low = Number(totalObj.low);
-    const high = Number(totalObj.high);
-    if (Number.isFinite(high) && high > 0) {
-      usedTokens = Number.isFinite(low) && low > 0 ? Math.round((low + high) / 2) : Math.round(high);
-    } else if (Number.isFinite(Number(totalObj.tokens))) {
-      usedTokens = Math.round(Number(totalObj.tokens));
-    } else if (Number.isFinite(Number(totalObj.chars)) && Number(totalObj.chars) > 0) {
-      usedTokens = Math.round(Number(totalObj.chars) / 3.5);
+  if (latest && typeof latest === 'object') {
+    const actual = toFiniteNumberOrNull(latest.actual);
+    const postCompact = toFiniteNumberOrNull(latest.postCompactEstimate);
+    const estimate = toFiniteNumberOrNull(latest.estimate);
+    const used = toFiniteNumberOrNull(latest.used);
+    if (actual !== null && actual >= 0) {
+      usedTokens = Math.round(actual);
+    } else if (postCompact !== null && postCompact >= 0) {
+      usedTokens = Math.round(postCompact);
+    } else if (estimate !== null && estimate > 0) {
+      usedTokens = Math.round(estimate);
+    } else if (used !== null && used >= 0) {
+      usedTokens = Math.round(used);
+    }
+  }
+
+  if (usedTokens === null && latestCallRecord && typeof latestCallRecord === 'object') {
+    const ctxWin = toFiniteNumberOrNull(latestCallRecord.contextWindowTokens);
+    const totalIn = latestCallRecord.hasInputCacheFields ? toFiniteNumberOrNull(latestCallRecord.totalInputTokens) : null;
+    if (ctxWin !== null && ctxWin > 0) {
+      usedTokens = Math.round(ctxWin);
+    } else if (totalIn !== null && totalIn > 0) {
+      usedTokens = Math.round(totalIn);
+    }
+  }
+
+  if (usedTokens === null) {
+    const rangeCandidates = [
+      latest && (toFiniteNumberOrNull(latest.high) !== null || toFiniteNumberOrNull(latest.tokens) !== null || toFiniteNumberOrNull(latest.chars) !== null)
+        ? latest
+        : null,
+      latest?.compacted ? scanData?.session?.postCompactActiveTotal : null,
+      scanData?.session?.total
+    ];
+    for (const cand of rangeCandidates) {
+      const val = resolveRangeObjTokens(cand);
+      if (val !== null) {
+        usedTokens = val;
+        break;
+      }
     }
   }
   let limitTokens = null;
   try {
-    const prefs = settings?.contextPreferences && typeof settings.contextPreferences === 'object'
-      ? settings.contextPreferences
-      : {};
-    const lowerModel = modelId ? String(modelId).trim().toLowerCase() : '';
-    const prefEntry = lowerModel
-      ? Object.entries(prefs).find(([k, v]) => v && typeof v === 'object' && String(k).trim().toLowerCase() === lowerModel)?.[1] || null
-      : null;
-    if (prefEntry && prefEntry.mode === 'fixed') {
-      const prefLimit = Number(prefEntry.limitTokens ?? prefEntry.limit);
-      if (Number.isFinite(prefLimit) && prefLimit > 0) {
-        limitTokens = prefLimit;
+    const hostBudgetCandidates = [
+      latest?.budget,
+      latest?.serviceLimit,
+      scanData?.preCompactLatest?.budget,
+      scanData?.preCompactLatest?.serviceLimit
+    ];
+    for (const cand of hostBudgetCandidates) {
+      const n = toFiniteNumberOrNull(cand);
+      if (n !== null && n > 0) {
+        limitTokens = n;
+        break;
       }
     }
-    if (!limitTokens && modelId && scanData?.modelCapabilitiesById && typeof scanData.modelCapabilitiesById === 'object') {
-      const cap = scanData.modelCapabilitiesById[modelId] || scanData.modelCapabilitiesById[lowerModel] || null;
-      const capMax = Number(cap?.maxTokens ?? cap?.contextWindow ?? cap?.maxContextTokens);
-      if (Number.isFinite(capMax) && capMax > 0) {
+
+    const candidateKeys = buildModelCandidateKeys(modelId, latest);
+    const candidateLowerSet = new Set(candidateKeys.map(k => k.toLowerCase()));
+
+    if (!limitTokens) {
+      const prefs = settings?.contextPreferences && typeof settings.contextPreferences === 'object'
+        ? settings.contextPreferences
+        : {};
+      const prefEntry = candidateLowerSet.size > 0
+        ? Object.entries(prefs).find(([k, v]) => {
+            if (!v || typeof v !== 'object') return false;
+            const kl = String(k).trim().toLowerCase();
+            return candidateLowerSet.has(kl) || candidateLowerSet.has(kl.replace(/^model_/, ''));
+          })?.[1] || null
+        : null;
+      if (prefEntry && prefEntry.mode === 'fixed') {
+        const prefLimit = toFiniteNumberOrNull(prefEntry.limitTokens ?? prefEntry.limit);
+        if (prefLimit !== null && prefLimit > 0) {
+          limitTokens = prefLimit;
+        }
+      }
+      if (!limitTokens && settings?.contextUnifiedPreference?.mode === 'fixed') {
+        const uniLimit = toFiniteNumberOrNull(settings.contextUnifiedPreference.limitTokens ?? settings.contextUnifiedPreference.limit);
+        if (uniLimit !== null && uniLimit > 0) {
+          limitTokens = uniLimit;
+        }
+      }
+    }
+
+    if (!limitTokens && candidateKeys.length > 0 && scanData?.modelCapabilitiesById && typeof scanData.modelCapabilitiesById === 'object') {
+      let cap = null;
+      for (const ck of candidateKeys) {
+        if (scanData.modelCapabilitiesById[ck] && typeof scanData.modelCapabilitiesById[ck] === 'object') {
+          cap = scanData.modelCapabilitiesById[ck];
+          break;
+        }
+      }
+      if (!cap) {
+        for (const [k, v] of Object.entries(scanData.modelCapabilitiesById)) {
+          if (!v || typeof v !== 'object') continue;
+          const kl = String(k).trim().toLowerCase();
+          if (candidateLowerSet.has(kl) || candidateLowerSet.has(kl.replace(/^model_/, ''))) {
+            cap = v;
+            break;
+          }
+        }
+      }
+      const capMax = toFiniteNumberOrNull(cap?.maxContextTokens ?? cap?.contextWindow ?? cap?.maxTokens);
+      if (capMax !== null && capMax > 0) {
         limitTokens = capMax;
       }
     }
-    if (!limitTokens && modelId && typeof getModelContextBudget === 'function') {
-      const budget = getModelContextBudget(modelId, scanData?.cascadeModelConfigs || null);
-      if (budget && Number.isFinite(Number(budget.maxTokens)) && Number(budget.maxTokens) > 0 && !budget.isFallback) {
-        limitTokens = Number(budget.maxTokens);
+    if (!limitTokens && candidateLowerSet.size > 0 && Array.isArray(scanData?.cascadeModelConfigs)) {
+      const matchedCfg = scanData.cascadeModelConfigs.find(cfg => {
+        if (!cfg || typeof cfg !== 'object') return false;
+        const cfgKeys = [cfg.modelId, cfg.modelOrAlias?.model, cfg.model, cfg.label]
+          .filter(v => typeof v === 'string' && v.trim())
+          .map(v => v.trim().toLowerCase());
+        return cfgKeys.some(k => candidateLowerSet.has(k) || candidateLowerSet.has(k.replace(/^model_/, '')));
+      });
+      const cfgMax = toFiniteNumberOrNull(matchedCfg?.maxContextTokens ?? matchedCfg?.contextWindow ?? matchedCfg?.maxTokens);
+      if (cfgMax !== null && cfgMax > 0) {
+        limitTokens = cfgMax;
       }
     }
   } catch { }
-  const usagePct = (Number.isFinite(usedTokens) && Number.isFinite(limitTokens) && limitTokens > 0)
+  const latestPct = toFiniteNumberOrNull(latest?.percent);
+  const usagePct = (usedTokens !== null && limitTokens !== null && limitTokens > 0)
     ? Math.min(100, Math.max(0, Math.round((usedTokens / limitTokens) * 1000) / 10))
-    : null;
+    : (latestPct !== null ? Math.min(100, Math.max(0, Math.round(latestPct * 10) / 10)) : null);
   return { usedTokens, limitTokens, usagePct };
 }
 
@@ -626,16 +832,17 @@ function summarizeQuotaSnapshot(quotaRes) {
   const pools = Array.isArray(snap?.pools) ? snap.pools : [];
   let lowestQuotaPct = null;
   for (const pool of pools) {
-    const frac = Number(pool?.remainingFraction);
-    if (Number.isFinite(frac) && frac >= 0 && frac <= 1) {
+    const frac = toFiniteNumberOrNull(pool?.remainingFraction);
+    if (frac !== null && frac >= 0 && frac <= 1) {
       const pct = Math.round(frac * 1000) / 10;
       if (lowestQuotaPct === null || pct < lowestQuotaPct) {
         lowestQuotaPct = pct;
       }
     }
   }
-  const activePoolPct = Number.isFinite(Number(snap?.activePool?.remainingFraction))
-    ? Math.round(Number(snap.activePool.remainingFraction) * 1000) / 10
+  const activeFrac = toFiniteNumberOrNull(snap?.activePool?.remainingFraction);
+  const activePoolPct = (activeFrac !== null && activeFrac >= 0 && activeFrac <= 1)
+    ? Math.round(activeFrac * 1000) / 10
     : null;
   const quotaSummary = snap?.badgeText && snap.badgeText !== '未知'
     ? (snap.badgeTag ? `${snap.badgeText} (${snap.badgeTag})` : snap.badgeText)
@@ -723,7 +930,17 @@ async function buildIdeStatusSummary(options = {}) {
   const [scanData, quotaRes] = await Promise.all([scanPromise, quotaPromise]);
   const modelId = resolveScanModelId(scanData);
   const modelLabel = modelId
-    ? ((typeof lookupModelDisplayLabel === 'function' ? lookupModelDisplayLabel(modelId) : null) || modelId)
+    ? ((typeof lookupModelDisplayLabel === 'function'
+        ? lookupModelDisplayLabel(
+            {
+              model: scanData?.latest?.model || modelId,
+              modelId: scanData?.latest?.modelId || modelId,
+              modelRaw: scanData?.latest?.modelRaw || modelId
+            },
+            scanData?.cascadeModelConfigs || [],
+            scanData?.modelCapabilitiesById || null
+          )
+        : null) || modelId)
     : null;
   const tokenStats = resolveScanTokenStats(scanData, modelId, settings);
   const quotaStats = summarizeQuotaSnapshot(quotaRes);
@@ -967,7 +1184,9 @@ function createIdeBridge(options = {}) {
     }
 
     if (cleanRoute === '/launch-cli') {
-      return await deps.launchCliSession(request);
+      const safeRequest = sanitizeLaunchCliBridgeRequest(request);
+      const rawResult = await deps.launchCliSession(safeRequest);
+      return sanitizeLaunchCliBridgeResult(rawResult);
     }
 
     if (cleanRoute === '/open-dashboard-browser') {
@@ -1433,5 +1652,6 @@ module.exports = {
   listIdeSessions,
   buildIdeStatusSummary,
   createIdeBridge,
-  startIdeBridgeServer
+  startIdeBridgeServer,
+  sanitizeLaunchCliBridgeResult
 };

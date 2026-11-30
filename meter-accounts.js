@@ -3147,7 +3147,7 @@ function createAccountsManager(options = {}) {
           }
           failStore.accountSessions = nextSessions;
         }
-        failStore.autoSwitchStatus = {
+        const nextAutoSwitchStatus = {
           ...failStore.autoSwitchStatus,
           lastResult: {
             ok: false,
@@ -3160,6 +3160,10 @@ function createAccountsManager(options = {}) {
           },
           lastError: errMsg
         };
+        if (nextAutoSwitchStatus.state === 'restarting') {
+          nextAutoSwitchStatus.state = failStore.autoSwitch?.enabled ? 'watching' : 'disabled';
+        }
+        failStore.autoSwitchStatus = nextAutoSwitchStatus;
         saveStore(failStore);
         return failStore;
       };

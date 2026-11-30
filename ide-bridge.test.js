@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
+const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 
@@ -19,7 +20,8 @@ const {
   listIdeSessions,
   buildIdeStatusSummary,
   createIdeBridge,
-  startIdeBridgeServer
+  startIdeBridgeServer,
+  sanitizeLaunchCliBridgeResult
 } = require('./ide-bridge');
 
 function createRendererVmHarness({ locationOverrides = {}, hostTransport = null, extraWindow = {}, extraSandbox = {} } = {}) {
@@ -171,11 +173,11 @@ function createRendererVmHarness({ locationOverrides = {}, hostTransport = null,
 }
 
 test('parseHubCommandLine & discoverIdeHubs: 识别 VS Code agy --hub 工作区并剥离 csrfToken', async () => {
-  const winCmd = 'C:\\Users\\David\\.gemini\\bin\\agy.exe --hub --hub-port=60698 --app_data_dir=antigravity "--add-dir=C:\\Users\\David\\Desktop\\Personal Documents\\plugin"';
+  const winCmd = 'C:\\Users\\DemoUser\\.gemini\\bin\\agy.exe --hub --hub-port=60698 --app_data_dir=antigravity "--add-dir=C:\\Users\\DemoUser\\Desktop\\Personal Documents\\plugin"';
   const parsedWin = parseHubCommandLine(winCmd, 'win32');
   assert.equal(parsedWin.hostKind, 'vscode');
   assert.equal(parsedWin.hubPort, 60698);
-  assert.deepEqual(parsedWin.workspacePaths, ['c:/users/david/desktop/personal documents/plugin']);
+  assert.deepEqual(parsedWin.workspacePaths, ['c:/users/demouser/desktop/personal documents/plugin']);
 
   const posixCmd = '/usr/local/bin/agy --hub --hub-port 61234 --add-dir /Users/dev/project-b';
   const parsedPosix = parseHubCommandLine(posixCmd, 'darwin');
@@ -211,7 +213,7 @@ test('parseHubCommandLine & discoverIdeHubs: 识别 VS Code agy --hub 工作区�
 
   const hubs = await discoverIdeHubs({
     platform: 'win32',
-    workspacePath: 'C:\\Users\\David\\Desktop\\Personal Documents\\plugin\\sub',
+    workspacePath: 'C:\\Users\\DemoUser\\Desktop\\Personal Documents\\plugin\\sub',
     discoverLiveDaemonHubs: () => rawHubs,
     inspectProcessCommandLines: async () => new Map([
       [1001, deskCmd],
@@ -795,4 +797,189 @@ test('accounts UI: 清晰标记三种登录凭据模式，无凭据账号提供�
   } finally {
     api.dispose();
   }
+});
+
+test('/launch-cli: 宿主侧保留凭据令牌，桥接响应仅返回必要公开字段', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-bridge-launch-cli-'));
+  try {
+    const stateDir = path.join(tmpDir, 'state');
+    const profilesDir = path.join(tmpDir, 'cli-profiles');
+    fs.mkdirSync(stateDir, { recursive: true });
+    const fakeCli = path.join(tmpDir, process.platform === 'win32' ? 'agy.exe' : 'agy');
+    fs.writeFileSync(fakeCli, 'stub', { mode: 0o755 });
+
+    fs.writeFileSync(path.join(stateDir, 'accounts_v1.json'), JSON.stringify({
+      version: 1,
+      accounts: {
+        'isolated_user@example.com': {
+          email: 'isolated_user@example.com',
+          credential: {
+            accessToken: 'secret-oauth-access-token-123',
+            refreshToken: 'secret-refresh-token-456'
+          }
+        }
+      }
+    }), 'utf8');
+
+    const bridge = createIdeBridge({
+      workspacePath: tmpDir,
+      discoverLiveDaemonHubs: () => []
+    });
+
+    try {
+      const res = await bridge.dispatch('/launch-cli', {
+        cliPath: fakeCli,
+        cwd: tmpDir,
+        account: 'isolated_user@example.com',
+        stateDir,
+        cliProfilesDir: profilesDir,
+        dryRun: true,
+        _inspectAppleScript: true
+      });
+      assert.equal(res.ok, true);
+      assert.equal(res.dryRun, true);
+      assert.equal(res.account, 'isolated_user@example.com');
+      assert.equal(res.keyringBypassed, true);
+      assert.equal('env' in res, false, '/launch-cli 响应不应透传 env');
+      assert.equal('shellCmd' in res, false, '/launch-cli 响应不应透传 shellCmd');
+      assert.equal('appleScript' in res, false, '/launch-cli 响应不应透传 appleScript');
+      assert.equal('isolatedDir' in res, false, '/launch-cli 响应不应透传 isolatedDir');
+      assert.equal('cliPath' in res, false, '/launch-cli 响应不应透传宿主 cliPath');
+      assert.equal('exePath' in res, false, '/launch-cli 响应不应透传宿主 exePath');
+
+      const serialized = JSON.stringify(res);
+      assert.equal(serialized.includes('secret-oauth-access-token-123'), false);
+      assert.equal(serialized.includes('secret-refresh-token-456'), false);
+      assert.equal(serialized.includes('JETSKI_OAUTH_TOKEN'), false);
+    } finally {
+      bridge.dispose();
+    }
+
+    // 校验 darwin _inspectAppleScript / 含内部字段结果在桥接清洗时被彻底剥离
+    const stripped = sanitizeLaunchCliBridgeResult({
+      ok: true,
+      dryRun: true,
+      cwd: '/tmp/ws',
+      model: 'gemini-3.8-flash-high',
+      account: 'isolated_user@example.com',
+      keyringBypassed: true,
+      terminal: 'Terminal.app',
+      shellCmd: "export JETSKI_OAUTH_TOKEN='secret-oauth-access-token-123'",
+      appleScript: 'tell application "Terminal" to do script "JETSKI_OAUTH_TOKEN=secret"',
+      env: { JETSKI_OAUTH_TOKEN: 'secret-oauth-access-token-123' },
+      isolatedDir: '/tmp/iso',
+      probeFile: '/tmp/probe',
+      cliPath: '/Applications/Antigravity.app/bin/agy',
+      exePath: '/Applications/Antigravity.app/bin/agy',
+      telemetry: { cmdPid: 99 },
+      runtimeInfo: { helperSha256: 'abc' },
+      modelContextPreference: { mode: 'fixed', limitTokens: 200000, extraInternal: 'hide' },
+      args: ['--model', 'gemini-3.8-flash-high']
+    });
+    assert.equal(stripped.ok, true);
+    assert.equal(stripped.terminal, 'Terminal.app');
+    assert.deepEqual(stripped.modelContextPreference, { mode: 'fixed', limitTokens: 200000 });
+    assert.equal(JSON.stringify(stripped).includes('secret-oauth-access-token-123'), false);
+    assert.equal('shellCmd' in stripped, false);
+    assert.equal('appleScript' in stripped, false);
+    assert.equal('env' in stripped, false);
+    assert.equal('isolatedDir' in stripped, false);
+    assert.equal('telemetry' in stripped, false);
+    assert.equal('runtimeInfo' in stripped, false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('buildIdeStatusSummary: 复用看板 latest.actual / budget 口径并保留未知额度空值', async () => {
+  const sessId = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
+  const mockHubs = [{ origin: 'https://127.0.0.1:59836', pid: 2002, csrfToken: 'secret', mtimeMs: 100 }];
+  const mockConnect = async () => ({
+    call: async () => ({
+      trajectorySummaries: {
+        [sessId]: { summary: 'Dashboard Parity', lastModifiedTime: 1700000000000, stepCount: 6 }
+      }
+    })
+  });
+
+  // 1. 真实 collect() 返回 latest.actual=100K, budget=200K，session.total 另有估算 chars=245K (约70K)
+  const summary = await buildIdeStatusSummary({
+    platform: 'win32',
+    discoverLiveDaemonHubs: () => mockHubs,
+    inspectProcessCommandLines: async () => new Map([[2002, 'agy.exe --hub']]),
+    connect: mockConnect,
+    getPluginSettings: () => ({}),
+    collect: async () => ({
+      latest: {
+        model: 'model_placeholder_m532',
+        modelId: 'model_placeholder_m532',
+        actual: 100000,
+        used: 100000,
+        budget: 200000
+      },
+      session: {
+        total: { chars: 245000, low: 50000, high: 90000 }
+      },
+      cascadeModelConfigs: [],
+      modelCapabilitiesById: {}
+    }),
+    fetchQuotaSnapshotFromHost: async () => ({
+      ok: true,
+      snapshot: {
+        activeStatus: 'unknown',
+        badgeText: '未知',
+        syncState: 'unknown',
+        activePool: { remainingFraction: null },
+        pools: [
+          { poolKey: 'shared_gemini_main', title: 'Gemini', remainingFraction: null, percentText: '未知', status: 'unknown' }
+        ]
+      }
+    })
+  });
+
+  assert.equal(summary.usedTokens, 100000, '应优先使用看板 latest.actual 100K 而非 70K');
+  assert.equal(summary.limitTokens, 200000, '应优先采信宿主确认窗口 latest.budget 200K');
+  assert.equal(summary.usagePct, 50);
+  assert.equal(summary.modelLabel, 'Gemini 4 Neon (High)');
+  assert.equal(summary.lowestQuotaPct, null, '缺失额度应保留 null 而非转换为 0%');
+  assert.equal(summary.activePoolPct, null, '缺失活跃池额度应保留 null 而非转换为 0%');
+  assert.equal(summary.quotaSummary, '未知');
+  assert.equal(summary.lowQuotaWarning, false, '未知额度不应误报低额度告警');
+
+  // 2. 压缩后口径 (actual=null, postCompactEstimate=42K) 与显式 0% 额度耗尽告警
+  const compactedSummary = await buildIdeStatusSummary({
+    platform: 'win32',
+    discoverLiveDaemonHubs: () => mockHubs,
+    inspectProcessCommandLines: async () => new Map([[2002, 'agy.exe --hub']]),
+    connect: mockConnect,
+    getPluginSettings: () => ({}),
+    collect: async () => ({
+      latest: {
+        model: 'gemini-4-neon:high',
+        actual: null,
+        compacted: true,
+        postCompactEstimate: 42000,
+        budget: 200000
+      },
+      cascadeModelConfigs: [],
+      modelCapabilitiesById: {}
+    }),
+    fetchQuotaSnapshotFromHost: async () => ({
+      ok: true,
+      snapshot: {
+        activeStatus: 'exhausted',
+        badgeText: '0%',
+        syncState: 'fresh',
+        activePool: { remainingFraction: 0 },
+        pools: [{ poolKey: 'shared_gemini_main', title: 'Gemini', remainingFraction: 0, percentText: '0%', status: 'exhausted' }]
+      }
+    })
+  });
+
+  assert.equal(compactedSummary.usedTokens, 42000);
+  assert.equal(compactedSummary.limitTokens, 200000);
+  assert.equal(compactedSummary.usagePct, 21);
+  assert.equal(compactedSummary.lowestQuotaPct, 0);
+  assert.equal(compactedSummary.activePoolPct, 0);
+  assert.equal(compactedSummary.lowQuotaWarning, true);
 });
