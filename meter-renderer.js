@@ -113185,6 +113185,20 @@ function initCrossSessionInsightsControls() {
       if (result?.data?.conversation && UUID_STRICT_RE.test(String(result.data.conversation)) && !sameRouteId(result.data.conversation, state.route)) return;
       if (!result?.ok) throw new Error(result?.error || '扫描未返回有效结果');
       state.scan = result.data; state.scanError = '';
+      if (Array.isArray(result.data.taskQuotaSnapshots) && typeof scheduleQuotaPostTurnRefresh === 'function') {
+        const latestPendingCompleted = result.data.taskQuotaSnapshots.find((s) => {
+          if (!s || s.taskStatus === 'running') return false;
+          const st5 = s.windows?.['5h']?.status;
+          const st7 = s.windows?.weekly?.status;
+          return st5 === 'pending_sync' || st7 === 'pending_sync';
+        });
+        if (latestPendingCompleted) {
+          const segEnd = Number(latestPendingCompleted.accountSegments?.at(-1)?.endedAtMs || 0);
+          if (segEnd > Number(quotaState.lastFetchedAtMs || 0)) {
+            scheduleQuotaPostTurnRefresh(segEnd);
+          }
+        }
+      }
       const scannedCpIdx = Number.isInteger(result.data.session?.lastCheckpointIndex)
         ? result.data.session.lastCheckpointIndex
         : -1;
@@ -119389,7 +119403,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: 'de9807d8008a7e95',
+    buildId: '5fbb78a8201fa99c',
     version: METER_RENDERER_VERSION,
     ensureAlive: () => {
       if (state.disposed) return false;

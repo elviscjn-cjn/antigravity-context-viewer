@@ -130,6 +130,7 @@ const sharedTaskQuotaTracker = createTaskQuotaTracker();
 const activeTaskQuotaBySession = new Map();
 const sessionTaskQuotaHistory = new Map();
 const previousTurnCallIdsBySession = new Map();
+const postTurnLocalQuotaSyncTimers = new Map();
 const { PROJECT_VERSION } = require('./modules-config');
 
 const PRICING_FEED_MODELS_DEV = 'https://models.dev/api.json';
@@ -1345,7 +1346,21 @@ async function collect(origin, id, options = {}) {
       const activeQuotaScopeKey = cachedHostUserStatus?.email ? buildAccountScopeKey(cachedHostUserStatus.email) : null;
       const turnAnchor = lastUserStepIdx >= 0 ? `user_${lastUserStepIdx}` : (latestCallId ? `call_${latestCallId}` : 'session');
       const activeTaskQuotaId = `${id}::${turnAnchor}`;
-      const rawTaskQuotaModelId = latest?.model || latestCallRecord?.modelExactId || latestCallRecord?.modelRaw || latestCallRecord?.model || latestTurnModelAttribution?.label || null;
+      const prevTurnCallIdsForModel = previousTurnCallIdsBySession.get(id) || null;
+      const currentTurnCallsForQuota = lastUserStepIdx >= 0
+        ? (recentGeneratorCalls || []).filter(rc => rc && rc.stepIndex != null && Number(rc.stepIndex) >= lastUserStepIdx)
+        : (recentGeneratorCalls || []);
+      const lastCurrentTurnCall = currentTurnCallsForQuota.length
+        ? currentTurnCallsForQuota[currentTurnCallsForQuota.length - 1]
+        : null;
+      const latestGenStep = latestCallRecord?.stepIndex ?? (latestGeneratorMeta && typeof extractGeneratorMaxStep === 'function' ? extractGeneratorMaxStep(latestGeneratorMeta) : null);
+      const latestBelongsToCurrentTurn = lastUserStepIdx < 0
+        || (latestGenStep != null
+          ? Number(latestGenStep) >= lastUserStepIdx
+          : (latestCallId && (!prevTurnCallIdsForModel || !prevTurnCallIdsForModel.has(String(latestCallId)))));
+      const rawTaskQuotaModelId = lastCurrentTurnCall
+        ? (lastCurrentTurnCall.modelExactId || lastCurrentTurnCall.modelRaw || lastCurrentTurnCall.model || null)
+        : (latestBelongsToCurrentTurn ? (latest?.model || latestCallRecord?.modelExactId || latestCallRecord?.modelRaw || latestCallRecord?.model || null) : null);
       const resolvedTaskQuotaPoolKey = rawTaskQuotaModelId && typeof getSharedQuotaGroupKey === 'function'
         ? getSharedQuotaGroupKey(rawTaskQuotaModelId)
         : null;
@@ -1401,6 +1416,35 @@ async function collect(origin, id, options = {}) {
             }
             return enriched;
           };
+          const schedulePostTurnLocalSync = (closedObs) => {
+            if (!closedObs || closedObs.taskStatus !== 'completed') return;
+            const win5h = closedObs.windows?.['5h']?.status;
+            const win7d = closedObs.windows?.weekly?.status;
+            if (win5h !== 'pending_sync' && win7d !== 'pending_sync') return;
+            if (!origin || !/^https?:\/\//i.test(String(origin))) return;
+            if (options.request || options.fetch || options.agDir || options.steps || options.mockSteps) return;
+            const originScopeKey = normalizeQuotaOriginScope({ origin });
+            const existingTimer = postTurnLocalQuotaSyncTimers.get(originScopeKey);
+            if (existingTimer) clearTimeout(existingTimer);
+            const cachedQ = cachedQuotaStateByOrigin.get(originScopeKey) || null;
+            const nowTs = Date.now();
+            const minCacheClearWait = (cachedQ && Number.isFinite(Number(cachedQ.fetchedAtMs)))
+              ? Math.max(0, Number(cachedQ.fetchedAtMs) + 15200 - nowTs)
+              : 0;
+            const delayMs = Math.min(25000, Math.max(1500, minCacheClearWait));
+            const timer = setTimeout(() => {
+              postTurnLocalQuotaSyncTimers.delete(originScopeKey);
+              void fetchQuotaSnapshotFromHost({
+                origin,
+                force: false,
+                manual: false,
+                source: 'turn_end',
+                ...(activeQuotaScopeKey ? { expectedAccountScopeKey: activeQuotaScopeKey } : {})
+              }).catch(() => null);
+            }, delayMs);
+            if (typeof timer.unref === 'function') timer.unref();
+            postTurnLocalQuotaSyncTimers.set(originScopeKey, timer);
+          };
           if (isRunningNow && typeof sharedTaskQuotaTracker.beginTask === 'function') {
             if (prevActive && prevActive.taskId !== activeTaskQuotaId && typeof sharedTaskQuotaTracker.finishTask === 'function') {
               archivePrevCallIds(prevActive);
@@ -1409,6 +1453,7 @@ async function collect(origin, id, options = {}) {
                 nowMs: scannedAt
               });
               recordHistoryObs(closedPrev, { ...prevActive, callIds: Array.from(prevActive.callIds || []) });
+              schedulePostTurnLocalSync(closedPrev);
             }
             const callIdsSet = collectTurnCallIds(prevActive && prevActive.taskId === activeTaskQuotaId ? prevActive.callIds : null);
             taskQuotaObservation = sharedTaskQuotaTracker.beginTask({
@@ -1444,13 +1489,16 @@ async function collect(origin, id, options = {}) {
                 ? sharedTaskQuotaTracker.finishTask(prevActive.taskId, { taskStatus: 'completed', nowMs: scannedAt })
                 : prevObs;
               recordHistoryObs(finalizedPrev, { ...prevActive, callIds: Array.from(prevActive.callIds || []) });
+              if (prevObs?.taskStatus === 'running') schedulePostTurnLocalSync(finalizedPrev);
             }
             const existingObs = sharedTaskQuotaTracker.getTaskObservation(activeTaskQuotaId, scannedAt);
+            let justFinishedExisting = false;
             if (existingObs && existingObs.taskStatus === 'running' && typeof sharedTaskQuotaTracker.finishTask === 'function') {
               taskQuotaObservation = sharedTaskQuotaTracker.finishTask(activeTaskQuotaId, {
                 taskStatus: 'completed',
                 nowMs: scannedAt
               });
+              justFinishedExisting = true;
             } else {
               taskQuotaObservation = existingObs;
             }
@@ -1468,6 +1516,7 @@ async function collect(origin, id, options = {}) {
                 lastCallId: cleanLatestCallId,
                 callIds: Array.from(callIdsSet)
               });
+              if (justFinishedExisting) schedulePostTurnLocalSync(taskQuotaObservation);
             }
           }
         } catch { }

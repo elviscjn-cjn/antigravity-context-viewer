@@ -483,6 +483,8 @@ test('Issues #151/#152/#153 regression wiring in renderer, collector, and i18n',
   assert.match(collectorJs, /turnAnchor\s*=\s*lastUserStepIdx\s*>=\s*0/);
   assert.match(collectorJs, /previousTurnCallIdsBySession/);
   assert.match(collectorJs, /refreshHistoryEntry/);
+  assert.match(collectorJs, /schedulePostTurnLocalSync/);
+  assert.match(collectorJs, /currentTurnCallsForQuota/);
   assert.match(mainJs, /function resolveRendererTaskPoolKey\(/);
   assert.match(mainJs, /tracker\.recordModelCall\(/);
   assert.match(mainJs, /isSettledObs\(scanObs\)/);
