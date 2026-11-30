@@ -27172,6 +27172,10 @@ const PANEL_I18N = {
   'ns.rehydrate.desc': { 'zh-CN': '压缩后自动从本地记录把最初要求、最近原话与刚改文件补回给 AI', 'zh-TW': '壓縮後自動從本機紀錄把最初要求、最近原話與剛改檔案補回給 AI', en: 'Restores initial request, recent turns, and edited files from local records after compaction' },
   'ns.enhance.desc': { 'zh-CN': '调整语言服务提示模板档位并支持恢复官方默认', 'zh-TW': '調整語言服務提示範本檔位並支援恢復官方預設', en: 'Tunes language-server prompt tiers with stock restore support' },
   'ns.enhanceTitle.desc': { 'zh-CN': '等长替换会话命名提示词，支持随时恢复英文', 'zh-TW': '等長替換工作階段命名提示詞，支援隨時恢復英文', en: 'Fixed-length slot replacement for chat naming prompt, reversible to English' },
+  'ns.enhanceTitle.statePendingApply': { 'zh-CN': '未写入 · 请点上方应用生效', 'zh-TW': '未寫入 · 請點上方套用生效', en: 'Draft · Click Apply above' },
+  'ns.enhanceTitle.stateClientUpdated': { 'zh-CN': '宿主已更新 · 待点应用重写入', 'zh-TW': '宿主已更新 · 待點套用重寫入', en: 'Host updated · Reapply needed' },
+  'ns.enhanceTitle.stateDiskMismatch': { 'zh-CN': '磁盘未同步 · 待点应用写入', 'zh-TW': '磁碟未同步 · 待點套用寫入', en: 'Out of sync · Click Apply' },
+  'ns.enhanceTitle.statePendingRestartLs': { 'zh-CN': '已写入 · 重启语言服务后生效', 'zh-TW': '已寫入 · 重啟語言服務後生效', en: 'Written · Restart LS to activate' },
   'ns.proxyEnabled.title': { 'zh-CN': '启用本地免 TUN 代理', 'zh-TW': '啟用本機免 TUN 代理', en: 'Enable No-TUN Local Proxy' },
   'ns.proxyEnabled.desc': { 'zh-CN': '无需开启系统级虚拟网卡即可接管模型请求', 'zh-TW': '無需開啟系統級虛擬網路卡即可接管模型請求', en: 'Routes model requests through local proxy without system TUN adapter' },
   'ns.proxyUrl.title': { 'zh-CN': '代理地址', 'zh-TW': '代理位址', en: 'Proxy Address' },
@@ -50705,7 +50709,7 @@ let activeCnyTimerId = null;
         const row = tb.firstElementChild || tb;
         toolbarWidths.set(tb, Number(row.clientWidth || tb.clientWidth || 0));
       }
-      const applyFooterToToolbar = (tb, turnObj, forceFallbackScope = false, paneSessionId = undefined, paneLatest = undefined) => {
+      const applyFooterToToolbar = (tb, turnObj, forceFallbackScope = false, paneSessionId = undefined, paneLatest = undefined, footerOpts = {}) => {
         const row = tb.firstElementChild || tb;
         const removeOld = () => {
           const old = row.querySelector?.('.ag-cm-turn-footer') || tb.querySelector?.('.ag-cm-turn-footer');
@@ -50792,7 +50796,7 @@ let activeCnyTimerId = null;
                 const dk = badge.__compactionDetailKey || 'compact';
                 const nextOpen = !(compactFooterExpandedState.get(dk) === true);
                 compactFooterExpandedState.set(dk, nextOpen);
-                applyFooterToToolbar(badge.__tb || tb, badge.__turnObj, badge.__forceFallback, badge.__paneSessionId, badge.__paneLatest);
+                applyFooterToToolbar(badge.__tb || tb, badge.__turnObj, badge.__forceFallback, badge.__paneSessionId, badge.__paneLatest, { isLatestTurn: Boolean(badge.__isLatestTurn) });
                 return;
               }
               const curObj = badge.__turnObj;
@@ -50802,7 +50806,7 @@ let activeCnyTimerId = null;
                 const nextScope = curScope === 'turn' ? 'request' : 'turn';
                 const k = String(badge.__scopedTurnKey || curObj.turnKey || '');
                 if (k) turnFooterScopeState.set(k, nextScope);
-                applyFooterToToolbar(badge.__tb || tb, curObj, badge.__forceFallback, badge.__paneSessionId, badge.__paneLatest);
+                applyFooterToToolbar(badge.__tb || tb, curObj, badge.__forceFallback, badge.__paneSessionId, badge.__paneLatest, { isLatestTurn: Boolean(badge.__isLatestTurn) });
               } else {
                 if (typeof openDashboardInRightPanel === 'function') void openDashboardInRightPanel();
               }
@@ -50956,7 +50960,7 @@ let activeCnyTimerId = null;
         const outCompact = hasCalcUsage ? `Out ${formatReqCompactTokens(cs.output)}` : 'Out —';
         const cacheCompact = `${t('turnFooter.cache')} ${hitStr}`;
         const taskQuotaCompact = (typeof resolveTurnTaskQuotaTag === 'function')
-          ? resolveTurnTaskQuotaTag(turnObj, sidKey)
+          ? resolveTurnTaskQuotaTag(turnObj, sidKey, { isLatestTurn: Boolean(footerOpts?.isLatestTurn) })
           : '';
 
         const rowW = toolbarWidths.has(tb) ? toolbarWidths.get(tb) : Number(row.clientWidth || tb.clientWidth || 0);
@@ -50986,6 +50990,7 @@ let activeCnyTimerId = null;
           row.prepend ? row.prepend(badge) : row.appendChild?.(badge);
         }
         badge.__turnObj = turnObj;
+        badge.__isLatestTurn = Boolean(footerOpts?.isLatestTurn);
         badge.__forceFallback = forceFallbackScope;
         badge.__paneSessionId = paneSessionId;
         badge.__paneLatest = paneLatest;
@@ -51104,8 +51109,12 @@ let activeCnyTimerId = null;
             }
             return out;
           })();
+        const latestTurnRef = turnsList.length > 0 ? turnsList[turnsList.length - 1] : null;
         for (let i = 0; i < NM; i++) {
-          applyFooterToToolbar(normalToolbars[i], matchedTurns[i] || null, false, paneSessionId, paneLatest);
+          const tObj = matchedTurns[i] || null;
+          applyFooterToToolbar(normalToolbars[i], tObj, false, paneSessionId, paneLatest, {
+            isLatestTurn: Boolean(tObj && tObj === latestTurnRef)
+          });
         }
       };
 
@@ -51144,7 +51153,7 @@ let activeCnyTimerId = null;
             applyFooterToToolbar(sideToolbars[s], {
               turnKey: `side-${latestCall.callId || 'latest'}`,
               calls: [latestCall]
-            }, true);
+            }, true, undefined, undefined, { isLatestTurn: true });
           } else {
             applyFooterToToolbar(sideToolbars[s], null);
           }
@@ -59921,7 +59930,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       } else if (isUnsupported) {
         enhanceGlobalBadge.textContent = t('enhance.status.unsupportedPlatform');
         enhanceGlobalBadge.className = 'key-pill pill-warn';
-      } else if (syncState === 'client_updated_mismatch') {
+      } else if (syncState === 'client_updated_mismatch' || Boolean(s?.clientUpdatedSinceSave)) {
         enhanceGlobalBadge.textContent = t('enhance.status.clientUpdated');
         enhanceGlobalBadge.className = 'key-pill pill-warn';
       } else if (syncState === 'saved_disk_mismatch' || syncState === 'partial_mismatch') {
@@ -60236,6 +60245,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const resolveErr = () => t('enhance.result.fail', { err: resolveSettingsErrorText(errPayload, 'msg.unknownErr') });
         showEnhancePromptResult(false, resolveErr);
         showEnhanceResultBox(false, resolveErr);
+        if (hostSettingsCtrl?.isHostPageSelected?.()) showNativeSettingsToast(resolveErr());
         await refreshEnhanceStatus(false);
       } else {
         const actualTier = [0, 1, 2, 3, 4].includes(Number(res.appliedPromptTier))
@@ -60261,6 +60271,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           });
         showEnhancePromptResult(true, resolveSuccess);
         showEnhanceResultBox(true, resolveSuccess, { needsLsRestart: needLsRestart, needsHostRestart: false });
+        if (hostSettingsCtrl?.isHostPageSelected?.()) showNativeSettingsToast(resolveSuccess());
         if (res.status) {
           applyEnhanceStatusPayload(res.status, { syncDrafts: true, forceSyncDrafts: true });
         } else {
@@ -60272,6 +60283,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const resolveErr = () => t('enhance.result.fail', { err: translateBackendText(rawErr) || t('msg.unknownErr') });
       showEnhancePromptResult(false, resolveErr);
       showEnhanceResultBox(false, resolveErr);
+      if (hostSettingsCtrl?.isHostPageSelected?.()) showNativeSettingsToast(resolveErr());
     } finally {
       isEnhanceBusy = false;
       if (btnApplyEnhancePrompt) {
@@ -83237,11 +83249,59 @@ if (typeof module !== 'undefined' && module.exports) {
         const rhPythonText = rhUnread ? t('rehydrate.status.unread') : (rh.pythonReady ? t('rehydrate.state.pythonOk', { ver: rh.pythonVersion || '3.10+' }) : (rh.pythonVersion ? t('rehydrate.state.pythonOld', { ver: rh.pythonVersion }) : t('rehydrate.state.pythonMissing')));
 
         const enhSummary = currentEnhanceStatus?.summary || currentEnhanceStatus;
-        const enhTierNum = [0, 1, 2, 3, 4].includes(Number(selectedEnhanceTier)) ? Number(selectedEnhanceTier) : (Number(enhSummary?.promptTier ?? 0));
+        const enhUnsupported = Boolean(currentEnhanceStatus && currentEnhanceStatus.supported === false);
+        const enhSyncState = enhSummary?.syncState || null;
+        const rawDiskTier = Number(enhSummary?.promptTier ?? enhSummary?.detectedTier ?? 0);
+        const actualDiskTier = [0, 1, 2, 3, 4].includes(rawDiskTier) ? rawDiskTier : 0;
+        const actualDiskTitle = Boolean(enhSummary?.chineseTitleEnabled);
+        const enhTierNum = [0, 1, 2, 3, 4].includes(Number(selectedEnhanceTier)) ? Number(selectedEnhanceTier) : actualDiskTier;
+        const enhClientUpdated = Boolean(!enhUnsupported && (enhSyncState === 'client_updated_mismatch' || enhSummary?.clientUpdatedSinceSave));
+        const enhDiskMismatch = Boolean(!enhUnsupported && (enhSyncState === 'saved_disk_mismatch' || enhSyncState === 'partial_mismatch'));
+        const enhPendingLs = Boolean(!enhUnsupported && (enhSyncState === 'pending_ls_restart' || hasPendingLsReload));
+        const hasEnhUnsavedDraft = Boolean(
+          currentEnhanceStatus
+          && !enhUnsupported
+          && ((enhanceTierDirty && Number(enhTierNum) !== actualDiskTier)
+            || (enhanceTitleDirty && Boolean(enhanceTitleDraft) !== actualDiskTitle))
+        );
+        const diskTierShort = [0, 1, 2, 3, 4].includes(actualDiskTier) ? t(`enhance.tier.${actualDiskTier}.short`) : t('enhance.status.stock');
         const enhBadgeText = !currentEnhanceStatus
           ? t('enhance.status.unread')
-          : (hasPendingLsReload ? t('enhance.status.pendingRestartLs') : ([0, 1, 2, 3, 4].includes(enhTierNum) ? t(`enhance.tier.${enhTierNum}.short`) : t('enhance.status.stock')));
-        const enhBadgeClass = (hasPendingLsReload || enhanceTierDirty || enhanceTitleDirty) ? 'is-warn' : (enhTierNum > 0 ? 'is-accent' : '');
+          : (enhUnsupported
+            ? t('enhance.status.unsupportedPlatform')
+            : (enhClientUpdated
+              ? t('enhance.status.clientUpdated')
+              : (enhDiskMismatch
+                ? t('enhance.status.diskMismatch')
+                : (enhPendingLs
+                  ? t('enhance.status.pendingRestartLs')
+                  : (hasEnhUnsavedDraft
+                    ? `${diskTierShort}${t('enhance.status.draftUnsaved')}`
+                    : diskTierShort)))));
+        const enhBadgeClass = (enhUnsupported || enhClientUpdated || enhDiskMismatch || enhPendingLs || hasEnhUnsavedDraft)
+          ? 'is-warn'
+          : (actualDiskTier > 0 ? 'is-accent' : '');
+        const enhTitleDraftDiff = Boolean(currentEnhanceStatus && !enhUnsupported && Boolean(enhanceTitleDraft) !== actualDiskTitle);
+        const enhTitleSwitchFb = isEnhanceBusy
+          ? { busy: true, tone: 'busy', text: t('enhance.btn.applyPromptBusy'), disabled: true }
+          : (!currentEnhanceStatus
+            ? { busy: false, tone: 'idle', text: '', disabled: false }
+            : (enhUnsupported
+              ? { busy: false, tone: 'warn', text: t('enhance.status.unsupportedPlatform'), disabled: true }
+              : (enhTitleDraftDiff
+                ? {
+                  busy: false,
+                  tone: 'warn',
+                  text: enhClientUpdated
+                    ? t('ns.enhanceTitle.stateClientUpdated')
+                    : (enhDiskMismatch && !enhanceTitleDirty ? t('ns.enhanceTitle.stateDiskMismatch') : t('ns.enhanceTitle.statePendingApply')),
+                  disabled: false
+                }
+                : (enhDiskMismatch
+                  ? { busy: false, tone: 'warn', text: t('ns.enhanceTitle.stateDiskMismatch'), disabled: false }
+                  : ((enhPendingLs && actualDiskTitle)
+                    ? { busy: false, tone: 'warn', text: t('ns.enhanceTitle.statePendingRestartLs'), disabled: false }
+                    : { busy: false, tone: 'idle', text: '', disabled: false })))));
 
         const proxyInputElVal = inputProxyUrl ? String(inputProxyUrl.value ?? '') : '';
         const strictUpd = recomputeStrictUpdateState();
@@ -83324,7 +83384,8 @@ if (typeof module !== 'undefined' && module.exports) {
                 tone: isHostGuardBusy ? 'busy' : (!currentHostGuardStatus ? 'warn' : 'idle'),
                 text: isHostGuardBusy ? t('prefs.saving') : (!currentHostGuardStatus ? t('ns.hostGuard.statusReading') : ''),
                 disabled: Boolean(isHostGuardBusy || !currentHostGuardStatus)
-              }
+              },
+              enhanceChineseTitle: enhTitleSwitchFb
             },
             radialTopbarDisabledHint: t('ns.radialTopbar.disabledHint'),
             radialBottombarDisabledHint: t('ns.radialBottombar.disabledHint'),
@@ -83833,10 +83894,37 @@ if (typeof module !== 'undefined' && module.exports) {
         } else if (actionName === 'enhanceApply') {
           if (btnApplyEnhancePrompt) {
             btnApplyEnhancePrompt.click();
+            showNativeSettingsToast(t('enhance.btn.applyPromptBusy'));
           } else {
-            void invokeEnhanceApi('apply', { promptTier: Number(selectedEnhanceTier), chineseTitle: Boolean(enhanceTitleDraft), restartLanguageServer: false }).then(() => refreshEnhanceStatus(true, { forceSyncDrafts: true }));
+            showNativeSettingsToast(t('enhance.btn.applyPromptBusy'));
+            const subTier = Number(selectedEnhanceTier);
+            const subTitle = Boolean(enhanceTitleDraft);
+            void (async () => {
+              try {
+                const res = await invokeEnhanceApi('apply', { promptTier: subTier, chineseTitle: subTitle, restartLanguageServer: false });
+                if (!res || !res.ok) {
+                  showNativeSettingsToast(t('enhance.result.fail', { err: resolveSettingsErrorText(res, 'msg.unknownErr') }));
+                  await refreshEnhanceStatus(false);
+                } else {
+                  const actTier = [0, 1, 2, 3, 4].includes(Number(res.appliedPromptTier)) ? Number(res.appliedPromptTier) : subTier;
+                  const actTitle = res.appliedChineseTitleEnabled !== undefined ? Boolean(res.appliedChineseTitleEnabled) : subTitle;
+                  const chg = res.changed !== false;
+                  const needLs = res.needsRestart !== undefined ? Boolean(res.needsRestart) : chg;
+                  hasPendingLsReload = needLs;
+                  enhanceTierDirty = false;
+                  enhanceTitleDirty = false;
+                  if (res.status) applyEnhanceStatusPayload(res.status, { syncDrafts: true, forceSyncDrafts: true });
+                  else await refreshEnhanceStatus(true, { forceSyncDrafts: true });
+                  showNativeSettingsToast(t((!chg && !needLs) ? 'enhance.result.alreadyApplied' : 'enhance.result.appliedNeedRestartLs', {
+                    tier: t(`enhance.tier.${actTier}.short`),
+                    title: actTitle ? t('enhance.titleState.on') : t('enhance.titleState.off')
+                  }));
+                }
+              } catch (e) {
+                showNativeSettingsToast(t('enhance.result.fail', { err: translateBackendText(e?.message) || t('msg.unknownErr') }));
+              }
+            })();
           }
-          showNativeSettingsToast(t('enhance.btn.applyPromptBusy'));
         } else if (actionName === 'enhanceRestoreAll') {
           if (!nsEnhanceRestoreArmed) {
             nsEnhanceRestoreArmed = true;
@@ -93001,13 +93089,50 @@ function initCrossSessionInsightsControls() {
   function normalizePoolKey(rawPoolKey) {
     const clean = String(rawPoolKey || '').trim().toLowerCase();
     if (!clean) return null;
-    if (clean === 'shared_gemini_main' || clean.includes('gemini-4-neon') || clean.includes('gemini-4-hydrogen') || clean.includes('gemini-4-carbon') || clean.includes('gemini-4-argon') || clean.includes('gemini-3.8-flash') || clean.includes('orchestrator')) {
+    if (
+      clean === 'shared_gemini_main'
+      || clean === 'shared_3p_pool'
+      || clean === 'shared_gemini_argon'
+      || clean === 'shared_gemini_carbon'
+    ) {
+      return clean;
+    }
+    const dashed = clean.replace(/[\s_]+/g, '-');
+    if (
+      dashed.includes('gemini-4-neon')
+      || dashed.includes('gemini-4-hydrogen')
+      || dashed.includes('gemini-4-carbon')
+      || dashed.includes('gemini-4-argon')
+      || dashed.includes('gemini-4-flash')
+      || dashed.includes('gemini-3.8-flash')
+      || dashed.includes('gemini-3.5-pro')
+      || dashed.includes('gemini-3-pro')
+      || dashed.includes('gemini-3-flash')
+      || dashed.includes('orchestrator')
+    ) {
       return 'shared_gemini_main';
     }
-    if (clean === 'shared_3p_pool' || clean.includes('claude') || clean.includes('gpt') || clean.includes('3p')) {
+    if (
+      dashed.includes('claude')
+      || dashed.includes('sonnet')
+      || dashed.includes('opus')
+      || dashed.includes('haiku')
+      || dashed.includes('gpt')
+      || dashed.includes('3p')
+    ) {
       return 'shared_3p_pool';
     }
     return clean;
+  }
+
+  function resolvePoolFromSnapshot(snap, poolKey) {
+    const pools = snap?.pools;
+    if (!pools || !poolKey) return null;
+    if (pools[poolKey]) return pools[poolKey];
+    if ((poolKey === 'shared_gemini_argon' || poolKey === 'shared_gemini_carbon') && pools.shared_gemini_main) {
+      return pools.shared_gemini_main;
+    }
+    return null;
   }
 
   /**
@@ -93192,7 +93317,7 @@ function initCrossSessionInsightsControls() {
       };
     }
 
-    const startPool = startSnap.pools[poolKey] || null;
+    const startPool = resolvePoolFromSnapshot(startSnap, poolKey);
     const startBucket = startPool?.buckets?.[windowKey] || null;
     if (startPool?.noPermission) {
       return {
@@ -93253,7 +93378,7 @@ function initCrossSessionInsightsControls() {
       };
     }
 
-    const endPool = endSnap.pools?.[poolKey] || null;
+    const endPool = resolvePoolFromSnapshot(endSnap, poolKey);
     const endBucket = endPool?.buckets?.[windowKey] || null;
     const afterRef = makeBucketSnapRef(endBucket, endSnap.fetchedAtMs);
 
@@ -93755,7 +93880,18 @@ function initCrossSessionInsightsControls() {
           : normalizeHostQuotaSnapshot(endSnapshot, { nowMs, staleThresholdMs });
         applyEndSnapshotToTask(task, normEnd, nowMs);
       } else {
-        recomputeTask(task, nowMs);
+        const segAcct = curSeg?.accountScopeKey || task.accountScopeKey || null;
+        const latestAccSnap = segAcct ? (latestSnapByAccount.get(segAcct) || null) : null;
+        if (
+          latestAccSnap
+          && latestAccSnap.isFresh
+          && latestAccSnap.fetchedAtMs >= task.endedAtMs
+          && latestAccSnap.fetchedAtMs <= task.syncWindowDeadlineMs
+        ) {
+          applyEndSnapshotToTask(task, latestAccSnap, nowMs);
+        } else {
+          recomputeTask(task, nowMs);
+        }
       }
       return task.observation;
     }
@@ -93931,6 +94067,7 @@ function initCrossSessionInsightsControls() {
     DEFAULT_STALE_SNAPSHOT_MS,
     formatQuotaWindowDisplayTag,
     normalizeWindowKey,
+    normalizePoolKey,
     maskAccountIdentity,
     normalizeHostQuotaSnapshot,
     evaluateTaskQuotaDelta,
@@ -97279,6 +97416,9 @@ function initCrossSessionInsightsControls() {
       pendingSyncTag: '待同步',
       concurrentTag: '并发',
       resetTag: '已重置',
+      reboundedTag: '已回升',
+      switchedTag: '已切号',
+      missingTag: '缺样本',
       unavailableTag: '不可用',
       cacheLabel: '缓存'
     }),
@@ -97313,6 +97453,9 @@ function initCrossSessionInsightsControls() {
       pendingSyncTag: '待同步',
       concurrentTag: '併發',
       resetTag: '已重設',
+      reboundedTag: '已回升',
+      switchedTag: '已切號',
+      missingTag: '缺樣本',
       unavailableTag: '不可用',
       cacheLabel: '快取'
     }),
@@ -97347,7 +97490,10 @@ function initCrossSessionInsightsControls() {
       pendingSyncTag: 'Syncing',
       concurrentTag: 'Shared',
       resetTag: 'Reset',
-      unavailableTag: 'N/A',
+      reboundedTag: 'Rebounded',
+      switchedTag: 'Switched',
+      missingTag: 'N/A',
+      unavailableTag: 'Unavailable',
       cacheLabel: 'Cache'
     })
   });
@@ -97567,7 +97713,10 @@ function initCrossSessionInsightsControls() {
     }
     if (status === 'pending_sync') return `${tag} ${copy.pendingSyncTag}`;
     if (status === 'concurrent_ambiguous') return `${tag} ${copy.concurrentTag}`;
-    if (status === 'reset_crossed' || status === 'rebounded') return `${tag} ${copy.resetTag}`;
+    if (status === 'reset_crossed') return `${tag} ${copy.resetTag}`;
+    if (status === 'rebounded') return `${tag} ${copy.reboundedTag}`;
+    if (status === 'account_switched') return `${tag} ${copy.switchedTag}`;
+    if (status === 'missing_start' || status === 'missing_end' || status === 'stale_snapshot') return `${tag} ${copy.missingTag}`;
     return `${tag} ${copy.unavailableTag}`;
   }
 
@@ -106270,8 +106419,19 @@ function initCrossSessionInsightsControls() {
   let reqSortDropdownCtrl = null;
   let rendererTaskQuotaTracker = null;
   const activeTaskQuotaIdByRoute = new Map();
+  const rendererTaskIdByRouteCall = new Map();
   let orbPositioningCtrl = null;
   let quotaScrollGuardCtrl = null;
+
+  function resolveRendererTaskPoolKey(rawModelId) {
+    try {
+      const coreApi = typeof window !== 'undefined' ? window.__AGContextMeterCore : null;
+      if (coreApi && typeof coreApi.getSharedQuotaGroupKey === 'function' && rawModelId) {
+        return coreApi.getSharedQuotaGroupKey(rawModelId) || null;
+      }
+    } catch { }
+    return null;
+  }
 
   function ensureRendererTaskQuotaTracker() {
     try {
@@ -106286,38 +106446,94 @@ function initCrossSessionInsightsControls() {
     try {
       const tracker = ensureRendererTaskQuotaTracker();
       if (!tracker || !payload || typeof payload !== 'object') return null;
+      const snapTs = Number(payload.fetchedAtMs || payload.snapshot?.fetchedAtMs || 0);
+      syncRendererTaskQuotaLifecycle(null, Number.isFinite(snapTs) && snapTs > 0 ? snapTs : null);
       if (typeof tracker.recordSnapshot === 'function') {
-        return tracker.recordSnapshot(payload, { nowMs: Date.now() });
+        const snapshotInput = (payload.accountScopeKey || !quotaState?.accountScopeKey)
+          ? payload
+          : { ...payload, accountScopeKey: quotaState.accountScopeKey };
+        const snap = tracker.recordSnapshot(snapshotInput, { nowMs: Date.now() });
+        if (!state.disposed && typeof renderTurnFooterStats === 'function') {
+          renderTurnFooterStats();
+        }
+        const isBusyGenerating = typeof hasActiveCompactionOrGeneration === 'function' ? hasActiveCompactionOrGeneration() : false;
+        const hasPendingScanTask = Array.isArray(state.scan?.taskQuotaSnapshots) && state.scan.taskQuotaSnapshots.some((s) => {
+          const st5 = s?.windows?.['5h']?.status;
+          const st7 = s?.windows?.weekly?.status;
+          return st5 === 'pending_sync' || st7 === 'pending_sync';
+        });
+        if (hasPendingScanTask && !state.disposed && !state.scanBusy && !isBusyGenerating && state.route && typeof scan === 'function') {
+          setTimeout(() => {
+            const busyNow = typeof hasActiveCompactionOrGeneration === 'function' ? hasActiveCompactionOrGeneration() : false;
+            if (!state.disposed && !state.scanBusy && !busyNow && state.route) {
+              void scan(state.generation, state.route, false);
+            }
+          }, 250);
+        }
+        return snap;
       }
     } catch { }
     return null;
   }
 
-  function syncRendererTaskQuotaLifecycle(routeId = null) {
+  function syncRendererTaskQuotaLifecycle(routeId = null, endNowHintMs = null) {
     try {
       const tracker = ensureRendererTaskQuotaTracker();
       if (!tracker) return null;
       const cid = String(routeId || state.route || '').trim();
       if (!cid) return null;
       const nowMs = Date.now();
-      const isActiveRun = Boolean(state.generating || state.livePendingRequest?.cascadeId === cid);
+      const scanRunning = String(state.scan?.cascadeStatus || '').toUpperCase().includes('RUNNING');
+      const streamActive = Boolean(
+        (!routeId || cid === String(state.route || '').trim())
+        && (state.turnState?.streaming || state.sessionCalls?.at(-1)?.status === 'streaming' || scanRunning)
+      );
+      const isActiveRun = Boolean(state.livePendingRequest?.cascadeId === cid || streamActive);
       const currentTaskId = activeTaskQuotaIdByRoute.get(cid) || null;
+      const rawModelId = state.latest?.model || state.selectedModelId || null;
+      const resolvedPoolKey = resolveRendererTaskPoolKey(rawModelId);
+      const latestCallStr = state.latestCallId ? String(state.latestCallId).trim() : '';
       if (isActiveRun) {
-        const nextTaskId = currentTaskId || `${cid}::${state.latestCallId || nowMs}`;
+        const existingCurObs = currentTaskId && typeof tracker.getTaskObservation === 'function'
+          ? tracker.getTaskObservation(currentTaskId, nowMs)
+          : null;
+        let nextTaskId = currentTaskId;
+        if (!existingCurObs || existingCurObs.taskStatus !== 'running') {
+          const candidateId = `${cid}::${latestCallStr || nowMs}`;
+          nextTaskId = candidateId === currentTaskId ? `${cid}::${latestCallStr || 'run'}::${nowMs}` : candidateId;
+        }
         activeTaskQuotaIdByRoute.set(cid, nextTaskId);
+        if (latestCallStr) rendererTaskIdByRouteCall.set(`${cid}::${latestCallStr}`, nextTaskId);
         if (typeof tracker.beginTask === 'function') {
-          return tracker.beginTask({
+          const startedObs = tracker.beginTask({
             taskId: nextTaskId,
             sessionId: cid,
             accountScopeKey: quotaState?.accountScopeKey || null,
-            modelId: state.latest?.model || state.selectedModelId || null,
+            poolKey: resolvedPoolKey,
+            modelId: rawModelId,
             nowMs
           });
+          if (typeof tracker.recordModelCall === 'function' && (rawModelId || resolvedPoolKey)) {
+            return tracker.recordModelCall(nextTaskId, {
+              modelId: rawModelId,
+              poolKey: resolvedPoolKey
+            }) || startedObs;
+          }
+          return startedObs;
         }
       } else if (currentTaskId && typeof tracker.getTaskObservation === 'function') {
+        if (latestCallStr) rendererTaskIdByRouteCall.set(`${cid}::${latestCallStr}`, currentTaskId);
         const obs = tracker.getTaskObservation(currentTaskId, nowMs);
         if (obs && obs.taskStatus === 'running' && typeof tracker.finishTask === 'function') {
-          return tracker.finishTask(currentTaskId, { taskStatus: 'completed', nowMs });
+          const parsedHint = Number(endNowHintMs);
+          const finishNowMs = (Number.isFinite(parsedHint) && parsedHint >= Number(obs.startedAtMs || 0) && parsedHint <= nowMs)
+            ? parsedHint
+            : nowMs;
+          const finishedObs = tracker.finishTask(currentTaskId, { taskStatus: 'completed', nowMs: finishNowMs });
+          if (typeof scheduleQuotaPostTurnRefresh === 'function') {
+            scheduleQuotaPostTurnRefresh(finishNowMs);
+          }
+          return finishedObs;
         }
         return obs;
       }
@@ -106325,16 +106541,81 @@ function initCrossSessionInsightsControls() {
     return null;
   }
 
-  function resolveTurnTaskQuotaTag(turnObj, sidKey) {
+  function resolveTurnTaskQuotaTag(turnObj, sidKey, opts = {}) {
     try {
       const tq = typeof window !== 'undefined' ? window.__AGTaskQuota : null;
       const mtb = typeof window !== 'undefined' ? window.AGMorphIndicatorToolbar : null;
       const tracker = ensureRendererTaskQuotaTracker();
       if (!tq || !tracker || !turnObj) return '';
       const cid = String(sidKey || state.route || '').trim();
-      const trackedTaskId = (cid && activeTaskQuotaIdByRoute.get(cid)) || (turnObj.turnKey ? `${cid}::${turnObj.turnKey}` : '');
-      const obs = (trackedTaskId && typeof tracker.getTaskObservation === 'function' ? tracker.getTaskObservation(trackedTaskId, Date.now()) : null)
-        || (Array.isArray(state.scan?.taskQuotaSnapshots) ? state.scan.taskQuotaSnapshots[0] : null);
+      const nowMs = Date.now();
+      const turnKeyStr = String(turnObj.turnKey || '').trim();
+      const turnCallIds = new Set(
+        (Array.isArray(turnObj.calls) ? turnObj.calls : [])
+          .map(c => String(c?.callId || '').trim())
+          .filter(Boolean)
+      );
+      const isLatestTurn = Boolean(opts?.isLatestTurn || (state.latestCallId && turnCallIds.has(String(state.latestCallId).trim())));
+      const scanSnaps = Array.isArray(state.scan?.taskQuotaSnapshots) ? state.scan.taskQuotaSnapshots : [];
+      const snapMatchesSession = (s) => !cid || !s?.sessionId || String(s.sessionId) === cid;
+
+      const isSettledObs = (candidate) => {
+        const ws = candidate?.windows ? Object.values(candidate.windows) : [];
+        return ws.some(w => w && w.status && w.status !== 'pending_sync' && w.status !== 'missing_start');
+      };
+
+      const scanObs = scanSnaps.find((s) => {
+        if (!s || !snapMatchesSession(s)) return false;
+        if (s.turnStepIndex != null && turnObj.stepIndex != null && Number(s.turnStepIndex) !== Number(turnObj.stepIndex)) {
+          return false;
+        }
+        if (s.turnStepIndex != null && turnObj.stepIndex != null && Number(s.turnStepIndex) === Number(turnObj.stepIndex)) {
+          return true;
+        }
+        if (Array.isArray(s.callIds) && s.callIds.some(id => turnCallIds.has(String(id)))) return true;
+        if (s.lastCallId && turnCallIds.has(String(s.lastCallId))) return true;
+        if (s.turnKey && turnKeyStr && String(s.turnKey) === turnKeyStr) return true;
+        if (s.taskId && cid) {
+          for (const callId of turnCallIds) {
+            if (s.taskId === `${cid}::${callId}`) return true;
+          }
+        }
+        return false;
+      }) || null;
+
+      let trackerObs = null;
+      if (typeof tracker.getTaskObservation === 'function') {
+        if (turnKeyStr) {
+          const directKeyObs = tracker.getTaskObservation(cid ? `${cid}::${turnKeyStr}` : turnKeyStr, nowMs);
+          if (directKeyObs) trackerObs = directKeyObs;
+        }
+        if (!trackerObs && cid && turnCallIds.size > 0) {
+          for (const callId of turnCallIds) {
+            const mappedTaskId = rendererTaskIdByRouteCall.get(`${cid}::${callId}`) || `${cid}::${callId}`;
+            const candidateObs = tracker.getTaskObservation(mappedTaskId, nowMs);
+            if (candidateObs) {
+              trackerObs = candidateObs;
+              break;
+            }
+          }
+        }
+        if (!trackerObs && isLatestTurn) {
+          const trackedTaskId = cid ? activeTaskQuotaIdByRoute.get(cid) : '';
+          if (trackedTaskId) {
+            trackerObs = tracker.getTaskObservation(trackedTaskId, nowMs) || null;
+          }
+        }
+      }
+
+      let obs = null;
+      if (trackerObs && scanObs) {
+        obs = (!isSettledObs(scanObs) && isSettledObs(trackerObs)) ? trackerObs : scanObs;
+      } else {
+        obs = scanObs || trackerObs || null;
+      }
+      if (!obs && isLatestTurn) {
+        obs = scanSnaps.find(snapMatchesSession) || null;
+      }
       if (!obs) return '';
       const replyId = String(turnObj.turnKey || turnObj.calls?.[turnObj.calls.length - 1]?.callId || 'reply-terminal');
       const attached = typeof tq.attachTaskQuotaToReplies === 'function'
@@ -107134,6 +107415,24 @@ function initCrossSessionInsightsControls() {
       [data-om-session-chat-hidden="true"] {
         display: none !important;
       }
+      [data-om-session-views-host="true"] {
+        display: flex !important;
+        flex-direction: column !important;
+        min-height: 0 !important;
+      }
+      [data-om-session-views-host="true"] > :not([data-testid="conversation-view"]):not([data-om-session-views-stage="true"]) {
+        flex-shrink: 0;
+      }
+      [data-om-session-views-host="true"] > [data-testid="conversation-view"] {
+        flex: 1 1 0% !important;
+        height: auto !important;
+        min-height: 0 !important;
+      }
+      [data-testid="overview-panel-host"]:has([data-om-session-tabs="true"]) > [data-testid="overview-panel-host-gutter"],
+      [data-testid="overview-panel-host"]:has([data-om-session-tabs="true"]) > [data-testid="overview-panel-host-sibling"] {
+        top: 44px !important;
+        max-height: calc(100% - 52px) !important;
+      }
       [data-om-session-tabs="true"] {
         --om-st-accent: var(--ag-host-accent, var(--primary, #3274f6));
         --om-st-bg: var(--background, #17171b);
@@ -107285,6 +107584,7 @@ function initCrossSessionInsightsControls() {
         min-width: 0;
         min-height: 0;
         width: 100%;
+        padding-right: max(var(--overview-panel-reserve, 0px), var(--overview-panel-gutter-reserve, 0px));
         position: relative;
         overflow: hidden;
         display: flex;
@@ -107815,6 +108115,9 @@ function initCrossSessionInsightsControls() {
         for (const h of Array.from(document.querySelectorAll('[data-om-session-chat-hidden]'))) {
           h.removeAttribute?.('data-om-session-chat-hidden');
         }
+        for (const hostEl of Array.from(document.querySelectorAll('[data-om-session-views-host]'))) {
+          hostEl.removeAttribute?.('data-om-session-views-host');
+        }
       }
     } catch { }
   }
@@ -107993,6 +108296,14 @@ function initCrossSessionInsightsControls() {
     }
 
     // 锚定位置：会话标题正下方、消息列表（conversation-view）正上方
+    try {
+      if (typeof document !== 'undefined') {
+        for (const oldHost of Array.from(document.querySelectorAll('[data-om-session-views-host]'))) {
+          if (oldHost !== anchor.parent) oldHost.removeAttribute?.('data-om-session-views-host');
+        }
+      }
+      anchor.parent.setAttribute?.('data-om-session-views-host', 'true');
+    } catch { }
     if (sessionTabsHostEl.parentElement !== anchor.parent || sessionTabsHostEl.nextSibling !== sessionViewsStageEl) {
       try {
         anchor.parent.insertBefore(sessionTabsHostEl, anchor.convView);
@@ -108188,8 +108499,12 @@ function initCrossSessionInsightsControls() {
   }
 
   function clearLivePendingRequestWait() {
+    const prevCid = state.livePendingRequest?.cascadeId || null;
     state.livePendingRequest = null;
     stopLiveWaitTickTimer();
+    if (!state.disposed && prevCid && typeof syncRendererTaskQuotaLifecycle === 'function') {
+      syncRendererTaskQuotaLifecycle(prevCid);
+    }
     if (!state.disposed && typeof syncFloatingOrbState === 'function') syncFloatingOrbState();
   }
   earlyDisposeHooks.push(clearLivePendingRequestWait);
@@ -112095,8 +112410,8 @@ function initCrossSessionInsightsControls() {
     if (typeof renderSessionBentoSections === 'function') renderSessionBentoSections();
     if (state.historyDrawerOpen) renderSessionTimeline();
     renderComposerStatusBar();
-    renderTurnFooterStats();
     if (typeof syncAuxQuickSwitchAndMorphToolbar === 'function') syncAuxQuickSwitchAndMorphToolbar();
+    renderTurnFooterStats();
     syncOverflowMenuMetrics?.();
   }
 
@@ -116329,13 +116644,30 @@ function initCrossSessionInsightsControls() {
     scheduleQuotaAutoRefresh(QUOTA_REFRESH_BG_MS);
   }
 
-  function scheduleQuotaPostTurnRefresh() {
+  let quotaPostTurnMinAfterMs = 0;
+  function scheduleQuotaPostTurnRefresh(minAfterMs = 0) {
     if (state.disposed) return;
+    const minTs = Number(minAfterMs) || 0;
+    if (minTs > quotaPostTurnMinAfterMs) quotaPostTurnMinAfterMs = minTs;
     if (quotaPostTurnTimer) clearTimeout(quotaPostTurnTimer);
     quotaPostTurnTimer = setTimeout(() => {
       quotaPostTurnTimer = null;
-      const elapsed = quotaState.lastFetchedAtMs ? (Date.now() - quotaState.lastFetchedAtMs) : Infinity;
-      if (!state.disposed && !quotaState.busy && elapsed > 5000) {
+      if (state.disposed) return;
+      const lastFetched = Number(quotaState.lastFetchedAtMs || 0);
+      const elapsed = lastFetched ? (Date.now() - lastFetched) : Infinity;
+      const needsPostTurn = quotaPostTurnMinAfterMs > 0 && (!lastFetched || lastFetched < quotaPostTurnMinAfterMs);
+      if (needsPostTurn || elapsed > 5000) {
+        if (quotaState.busy) {
+          quotaPostTurnTimer = setTimeout(() => {
+            quotaPostTurnTimer = null;
+            if (!state.disposed && !quotaState.busy) {
+              quotaPostTurnMinAfterMs = 0;
+              void syncQuotaFromHost(true);
+            }
+          }, 800);
+          return;
+        }
+        quotaPostTurnMinAfterMs = 0;
         void syncQuotaFromHost(true);
       }
     }, 1500);
@@ -119057,7 +119389,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '60ee68ec13ae1c6d',
+    buildId: 'de9807d8008a7e95',
     version: METER_RENDERER_VERSION,
     ensureAlive: () => {
       if (state.disposed) return false;

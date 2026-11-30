@@ -80,13 +80,50 @@
   function normalizePoolKey(rawPoolKey) {
     const clean = String(rawPoolKey || '').trim().toLowerCase();
     if (!clean) return null;
-    if (clean === 'shared_gemini_main' || clean.includes('gemini-4-neon') || clean.includes('gemini-4-hydrogen') || clean.includes('gemini-4-carbon') || clean.includes('gemini-4-argon') || clean.includes('gemini-3.8-flash') || clean.includes('orchestrator')) {
+    if (
+      clean === 'shared_gemini_main'
+      || clean === 'shared_3p_pool'
+      || clean === 'shared_gemini_argon'
+      || clean === 'shared_gemini_carbon'
+    ) {
+      return clean;
+    }
+    const dashed = clean.replace(/[\s_]+/g, '-');
+    if (
+      dashed.includes('gemini-4-neon')
+      || dashed.includes('gemini-4-hydrogen')
+      || dashed.includes('gemini-4-carbon')
+      || dashed.includes('gemini-4-argon')
+      || dashed.includes('gemini-4-flash')
+      || dashed.includes('gemini-3.8-flash')
+      || dashed.includes('gemini-3.5-pro')
+      || dashed.includes('gemini-3-pro')
+      || dashed.includes('gemini-3-flash')
+      || dashed.includes('orchestrator')
+    ) {
       return 'shared_gemini_main';
     }
-    if (clean === 'shared_3p_pool' || clean.includes('claude') || clean.includes('gpt') || clean.includes('3p')) {
+    if (
+      dashed.includes('claude')
+      || dashed.includes('sonnet')
+      || dashed.includes('opus')
+      || dashed.includes('haiku')
+      || dashed.includes('gpt')
+      || dashed.includes('3p')
+    ) {
       return 'shared_3p_pool';
     }
     return clean;
+  }
+
+  function resolvePoolFromSnapshot(snap, poolKey) {
+    const pools = snap?.pools;
+    if (!pools || !poolKey) return null;
+    if (pools[poolKey]) return pools[poolKey];
+    if ((poolKey === 'shared_gemini_argon' || poolKey === 'shared_gemini_carbon') && pools.shared_gemini_main) {
+      return pools.shared_gemini_main;
+    }
+    return null;
   }
 
   /**
@@ -271,7 +308,7 @@
       };
     }
 
-    const startPool = startSnap.pools[poolKey] || null;
+    const startPool = resolvePoolFromSnapshot(startSnap, poolKey);
     const startBucket = startPool?.buckets?.[windowKey] || null;
     if (startPool?.noPermission) {
       return {
@@ -332,7 +369,7 @@
       };
     }
 
-    const endPool = endSnap.pools?.[poolKey] || null;
+    const endPool = resolvePoolFromSnapshot(endSnap, poolKey);
     const endBucket = endPool?.buckets?.[windowKey] || null;
     const afterRef = makeBucketSnapRef(endBucket, endSnap.fetchedAtMs);
 
@@ -834,7 +871,18 @@
           : normalizeHostQuotaSnapshot(endSnapshot, { nowMs, staleThresholdMs });
         applyEndSnapshotToTask(task, normEnd, nowMs);
       } else {
-        recomputeTask(task, nowMs);
+        const segAcct = curSeg?.accountScopeKey || task.accountScopeKey || null;
+        const latestAccSnap = segAcct ? (latestSnapByAccount.get(segAcct) || null) : null;
+        if (
+          latestAccSnap
+          && latestAccSnap.isFresh
+          && latestAccSnap.fetchedAtMs >= task.endedAtMs
+          && latestAccSnap.fetchedAtMs <= task.syncWindowDeadlineMs
+        ) {
+          applyEndSnapshotToTask(task, latestAccSnap, nowMs);
+        } else {
+          recomputeTask(task, nowMs);
+        }
       }
       return task.observation;
     }
@@ -1010,6 +1058,7 @@
     DEFAULT_STALE_SNAPSHOT_MS,
     formatQuotaWindowDisplayTag,
     normalizeWindowKey,
+    normalizePoolKey,
     maskAccountIdentity,
     normalizeHostQuotaSnapshot,
     evaluateTaskQuotaDelta,

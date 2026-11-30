@@ -1202,3 +1202,30 @@ test('B9 07 左栏上下文洞察全页、会话四视角与 Orchestrator 两位
   assert.equal(card.getAttribute('data-stacked'), 'true');
   orch.destroy();
 });
+
+test('Issue #151: formatTaskQuotaWindowCompact distinguishes missing samples, switched accounts, and true unavailability', () => {
+  assert.equal(
+    morphIndicatorToolbar.formatTaskQuotaWindowCompact('5h', { status: 'missing_start' }, 'zh-CN'),
+    '5H 缺样本'
+  );
+  assert.equal(
+    morphIndicatorToolbar.formatTaskQuotaWindowCompact('weekly', { status: 'missing_end' }, 'zh-TW'),
+    '7D 缺樣本'
+  );
+  assert.equal(
+    morphIndicatorToolbar.formatTaskQuotaWindowCompact('5h', { status: 'stale_snapshot' }, 'en'),
+    '5H N/A'
+  );
+  assert.equal(
+    morphIndicatorToolbar.formatTaskQuotaWindowCompact('5h', { status: 'account_switched' }, 'zh-CN'),
+    '5H 已切号'
+  );
+  assert.equal(
+    morphIndicatorToolbar.formatTaskQuotaWindowCompact('weekly', { status: 'unavailable' }, 'zh-CN'),
+    '7D 不可用'
+  );
+  assert.equal(
+    morphIndicatorToolbar.formatTaskQuotaWindowCompact('5h', { status: 'unavailable' }, 'en'),
+    '5H Unavailable'
+  );
+});

@@ -463,3 +463,42 @@ test('P2(1) native_guide overlay re-verify callback reuses runVerifyActiveAccoun
   const matches = mainJs.match(/onVerify:\s*runVerifyActiveAccount/g) || [];
   assert.ok(matches.length >= 2, 'Both initial and retry native_guide overlays must bind onVerify: runVerifyActiveAccount');
 });
+
+test('Issues #151/#152/#153 regression wiring in renderer, collector, and i18n', () => {
+  const mainJs = readUtf8('src/renderer/main.js');
+  const collectorJs = readUtf8('meter-collector.js');
+  const i18nJs = readUtf8('src/renderer/i18n.js');
+
+  // Issue #153: session views host container enforces flex column sizing & cleans up on unmount
+  assert.match(mainJs, /\[data-om-session-views-host="true"\]\s*\{[\s\S]{0,160}display:\s*flex\s*!important;\s*[\s\S]{0,80}flex-direction:\s*column\s*!important;/);
+  assert.match(mainJs, /\[data-om-session-views-host="true"\]\s*>\s*\[data-testid="conversation-view"\]\s*\{[\s\S]{0,160}flex:\s*1\s+1\s+0%\s*!important;\s*[\s\S]{0,80}height:\s*auto\s*!important;/);
+  assert.match(mainJs, /\[data-testid="overview-panel-host"\]:has\(\[data-om-session-tabs="true"\]\)\s*>\s*\[data-testid="overview-panel-host-gutter"\]/);
+  assert.match(mainJs, /padding-right:\s*max\(var\(--overview-panel-reserve,\s*0px\),\s*var\(--overview-panel-gutter-reserve,\s*0px\)\)/);
+  assert.match(mainJs, /anchor\.parent\.setAttribute\?\.\('data-om-session-views-host',\s*'true'\)/);
+  assert.match(mainJs, /querySelectorAll\('\[data-om-session-views-host\]'\)/);
+
+  // Issue #151: collector keys task by user turn anchor, passes poolKey & records rotating calls; renderer restricts fallback to latest turn
+  assert.match(collectorJs, /getSharedQuotaGroupKey/);
+  assert.match(collectorJs, /sharedTaskQuotaTracker\.recordModelCall\(/);
+  assert.match(collectorJs, /turnAnchor\s*=\s*lastUserStepIdx\s*>=\s*0/);
+  assert.match(collectorJs, /previousTurnCallIdsBySession/);
+  assert.match(collectorJs, /refreshHistoryEntry/);
+  assert.match(mainJs, /function resolveRendererTaskPoolKey\(/);
+  assert.match(mainJs, /tracker\.recordModelCall\(/);
+  assert.match(mainJs, /isSettledObs\(scanObs\)/);
+  assert.match(mainJs, /if \(!obs && isLatestTurn\)/);
+  assert.match(mainJs, /scheduleQuotaPostTurnRefresh\(finishNowMs\)/);
+  assert.match(mainJs, /renderTurnFooterStats\(\)/);
+
+  // Issue #152: native settings badge reflects clientUpdatedSinceSave & disk mismatch and switchFeedback populates enhanceChineseTitle
+  assert.match(mainJs, /enhSyncState === 'client_updated_mismatch'\s*\|\|\s*enhSummary\?\.clientUpdatedSinceSave/);
+  assert.match(mainJs, /enhanceChineseTitle:\s*enhTitleSwitchFb/);
+  for (const key of [
+    'ns.enhanceTitle.statePendingApply',
+    'ns.enhanceTitle.stateClientUpdated',
+    'ns.enhanceTitle.stateDiskMismatch',
+    'ns.enhanceTitle.statePendingRestartLs'
+  ]) {
+    assert.ok(i18nJs.includes(`'${key}'`), `i18n.js must include ${key}`);
+  }
+});

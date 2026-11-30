@@ -17957,7 +17957,7 @@
         const row = tb.firstElementChild || tb;
         toolbarWidths.set(tb, Number(row.clientWidth || tb.clientWidth || 0));
       }
-      const applyFooterToToolbar = (tb, turnObj, forceFallbackScope = false, paneSessionId = undefined, paneLatest = undefined) => {
+      const applyFooterToToolbar = (tb, turnObj, forceFallbackScope = false, paneSessionId = undefined, paneLatest = undefined, footerOpts = {}) => {
         const row = tb.firstElementChild || tb;
         const removeOld = () => {
           const old = row.querySelector?.('.ag-cm-turn-footer') || tb.querySelector?.('.ag-cm-turn-footer');
@@ -18044,7 +18044,7 @@
                 const dk = badge.__compactionDetailKey || 'compact';
                 const nextOpen = !(compactFooterExpandedState.get(dk) === true);
                 compactFooterExpandedState.set(dk, nextOpen);
-                applyFooterToToolbar(badge.__tb || tb, badge.__turnObj, badge.__forceFallback, badge.__paneSessionId, badge.__paneLatest);
+                applyFooterToToolbar(badge.__tb || tb, badge.__turnObj, badge.__forceFallback, badge.__paneSessionId, badge.__paneLatest, { isLatestTurn: Boolean(badge.__isLatestTurn) });
                 return;
               }
               const curObj = badge.__turnObj;
@@ -18054,7 +18054,7 @@
                 const nextScope = curScope === 'turn' ? 'request' : 'turn';
                 const k = String(badge.__scopedTurnKey || curObj.turnKey || '');
                 if (k) turnFooterScopeState.set(k, nextScope);
-                applyFooterToToolbar(badge.__tb || tb, curObj, badge.__forceFallback, badge.__paneSessionId, badge.__paneLatest);
+                applyFooterToToolbar(badge.__tb || tb, curObj, badge.__forceFallback, badge.__paneSessionId, badge.__paneLatest, { isLatestTurn: Boolean(badge.__isLatestTurn) });
               } else {
                 if (typeof openDashboardInRightPanel === 'function') void openDashboardInRightPanel();
               }
@@ -18208,7 +18208,7 @@
         const outCompact = hasCalcUsage ? `Out ${formatReqCompactTokens(cs.output)}` : 'Out —';
         const cacheCompact = `${t('turnFooter.cache')} ${hitStr}`;
         const taskQuotaCompact = (typeof resolveTurnTaskQuotaTag === 'function')
-          ? resolveTurnTaskQuotaTag(turnObj, sidKey)
+          ? resolveTurnTaskQuotaTag(turnObj, sidKey, { isLatestTurn: Boolean(footerOpts?.isLatestTurn) })
           : '';
 
         const rowW = toolbarWidths.has(tb) ? toolbarWidths.get(tb) : Number(row.clientWidth || tb.clientWidth || 0);
@@ -18238,6 +18238,7 @@
           row.prepend ? row.prepend(badge) : row.appendChild?.(badge);
         }
         badge.__turnObj = turnObj;
+        badge.__isLatestTurn = Boolean(footerOpts?.isLatestTurn);
         badge.__forceFallback = forceFallbackScope;
         badge.__paneSessionId = paneSessionId;
         badge.__paneLatest = paneLatest;
@@ -18356,8 +18357,12 @@
             }
             return out;
           })();
+        const latestTurnRef = turnsList.length > 0 ? turnsList[turnsList.length - 1] : null;
         for (let i = 0; i < NM; i++) {
-          applyFooterToToolbar(normalToolbars[i], matchedTurns[i] || null, false, paneSessionId, paneLatest);
+          const tObj = matchedTurns[i] || null;
+          applyFooterToToolbar(normalToolbars[i], tObj, false, paneSessionId, paneLatest, {
+            isLatestTurn: Boolean(tObj && tObj === latestTurnRef)
+          });
         }
       };
 
@@ -18396,7 +18401,7 @@
             applyFooterToToolbar(sideToolbars[s], {
               turnKey: `side-${latestCall.callId || 'latest'}`,
               calls: [latestCall]
-            }, true);
+            }, true, undefined, undefined, { isLatestTurn: true });
           } else {
             applyFooterToToolbar(sideToolbars[s], null);
           }
@@ -27173,7 +27178,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       } else if (isUnsupported) {
         enhanceGlobalBadge.textContent = t('enhance.status.unsupportedPlatform');
         enhanceGlobalBadge.className = 'key-pill pill-warn';
-      } else if (syncState === 'client_updated_mismatch') {
+      } else if (syncState === 'client_updated_mismatch' || Boolean(s?.clientUpdatedSinceSave)) {
         enhanceGlobalBadge.textContent = t('enhance.status.clientUpdated');
         enhanceGlobalBadge.className = 'key-pill pill-warn';
       } else if (syncState === 'saved_disk_mismatch' || syncState === 'partial_mismatch') {
@@ -27488,6 +27493,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const resolveErr = () => t('enhance.result.fail', { err: resolveSettingsErrorText(errPayload, 'msg.unknownErr') });
         showEnhancePromptResult(false, resolveErr);
         showEnhanceResultBox(false, resolveErr);
+        if (hostSettingsCtrl?.isHostPageSelected?.()) showNativeSettingsToast(resolveErr());
         await refreshEnhanceStatus(false);
       } else {
         const actualTier = [0, 1, 2, 3, 4].includes(Number(res.appliedPromptTier))
@@ -27513,6 +27519,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           });
         showEnhancePromptResult(true, resolveSuccess);
         showEnhanceResultBox(true, resolveSuccess, { needsLsRestart: needLsRestart, needsHostRestart: false });
+        if (hostSettingsCtrl?.isHostPageSelected?.()) showNativeSettingsToast(resolveSuccess());
         if (res.status) {
           applyEnhanceStatusPayload(res.status, { syncDrafts: true, forceSyncDrafts: true });
         } else {
@@ -27524,6 +27531,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const resolveErr = () => t('enhance.result.fail', { err: translateBackendText(rawErr) || t('msg.unknownErr') });
       showEnhancePromptResult(false, resolveErr);
       showEnhanceResultBox(false, resolveErr);
+      if (hostSettingsCtrl?.isHostPageSelected?.()) showNativeSettingsToast(resolveErr());
     } finally {
       isEnhanceBusy = false;
       if (btnApplyEnhancePrompt) {
@@ -32742,11 +32750,59 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const rhPythonText = rhUnread ? t('rehydrate.status.unread') : (rh.pythonReady ? t('rehydrate.state.pythonOk', { ver: rh.pythonVersion || '3.10+' }) : (rh.pythonVersion ? t('rehydrate.state.pythonOld', { ver: rh.pythonVersion }) : t('rehydrate.state.pythonMissing')));
 
         const enhSummary = currentEnhanceStatus?.summary || currentEnhanceStatus;
-        const enhTierNum = [0, 1, 2, 3, 4].includes(Number(selectedEnhanceTier)) ? Number(selectedEnhanceTier) : (Number(enhSummary?.promptTier ?? 0));
+        const enhUnsupported = Boolean(currentEnhanceStatus && currentEnhanceStatus.supported === false);
+        const enhSyncState = enhSummary?.syncState || null;
+        const rawDiskTier = Number(enhSummary?.promptTier ?? enhSummary?.detectedTier ?? 0);
+        const actualDiskTier = [0, 1, 2, 3, 4].includes(rawDiskTier) ? rawDiskTier : 0;
+        const actualDiskTitle = Boolean(enhSummary?.chineseTitleEnabled);
+        const enhTierNum = [0, 1, 2, 3, 4].includes(Number(selectedEnhanceTier)) ? Number(selectedEnhanceTier) : actualDiskTier;
+        const enhClientUpdated = Boolean(!enhUnsupported && (enhSyncState === 'client_updated_mismatch' || enhSummary?.clientUpdatedSinceSave));
+        const enhDiskMismatch = Boolean(!enhUnsupported && (enhSyncState === 'saved_disk_mismatch' || enhSyncState === 'partial_mismatch'));
+        const enhPendingLs = Boolean(!enhUnsupported && (enhSyncState === 'pending_ls_restart' || hasPendingLsReload));
+        const hasEnhUnsavedDraft = Boolean(
+          currentEnhanceStatus
+          && !enhUnsupported
+          && ((enhanceTierDirty && Number(enhTierNum) !== actualDiskTier)
+            || (enhanceTitleDirty && Boolean(enhanceTitleDraft) !== actualDiskTitle))
+        );
+        const diskTierShort = [0, 1, 2, 3, 4].includes(actualDiskTier) ? t(`enhance.tier.${actualDiskTier}.short`) : t('enhance.status.stock');
         const enhBadgeText = !currentEnhanceStatus
           ? t('enhance.status.unread')
-          : (hasPendingLsReload ? t('enhance.status.pendingRestartLs') : ([0, 1, 2, 3, 4].includes(enhTierNum) ? t(`enhance.tier.${enhTierNum}.short`) : t('enhance.status.stock')));
-        const enhBadgeClass = (hasPendingLsReload || enhanceTierDirty || enhanceTitleDirty) ? 'is-warn' : (enhTierNum > 0 ? 'is-accent' : '');
+          : (enhUnsupported
+            ? t('enhance.status.unsupportedPlatform')
+            : (enhClientUpdated
+              ? t('enhance.status.clientUpdated')
+              : (enhDiskMismatch
+                ? t('enhance.status.diskMismatch')
+                : (enhPendingLs
+                  ? t('enhance.status.pendingRestartLs')
+                  : (hasEnhUnsavedDraft
+                    ? `${diskTierShort}${t('enhance.status.draftUnsaved')}`
+                    : diskTierShort)))));
+        const enhBadgeClass = (enhUnsupported || enhClientUpdated || enhDiskMismatch || enhPendingLs || hasEnhUnsavedDraft)
+          ? 'is-warn'
+          : (actualDiskTier > 0 ? 'is-accent' : '');
+        const enhTitleDraftDiff = Boolean(currentEnhanceStatus && !enhUnsupported && Boolean(enhanceTitleDraft) !== actualDiskTitle);
+        const enhTitleSwitchFb = isEnhanceBusy
+          ? { busy: true, tone: 'busy', text: t('enhance.btn.applyPromptBusy'), disabled: true }
+          : (!currentEnhanceStatus
+            ? { busy: false, tone: 'idle', text: '', disabled: false }
+            : (enhUnsupported
+              ? { busy: false, tone: 'warn', text: t('enhance.status.unsupportedPlatform'), disabled: true }
+              : (enhTitleDraftDiff
+                ? {
+                  busy: false,
+                  tone: 'warn',
+                  text: enhClientUpdated
+                    ? t('ns.enhanceTitle.stateClientUpdated')
+                    : (enhDiskMismatch && !enhanceTitleDirty ? t('ns.enhanceTitle.stateDiskMismatch') : t('ns.enhanceTitle.statePendingApply')),
+                  disabled: false
+                }
+                : (enhDiskMismatch
+                  ? { busy: false, tone: 'warn', text: t('ns.enhanceTitle.stateDiskMismatch'), disabled: false }
+                  : ((enhPendingLs && actualDiskTitle)
+                    ? { busy: false, tone: 'warn', text: t('ns.enhanceTitle.statePendingRestartLs'), disabled: false }
+                    : { busy: false, tone: 'idle', text: '', disabled: false })))));
 
         const proxyInputElVal = inputProxyUrl ? String(inputProxyUrl.value ?? '') : '';
         const strictUpd = recomputeStrictUpdateState();
@@ -32829,7 +32885,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
                 tone: isHostGuardBusy ? 'busy' : (!currentHostGuardStatus ? 'warn' : 'idle'),
                 text: isHostGuardBusy ? t('prefs.saving') : (!currentHostGuardStatus ? t('ns.hostGuard.statusReading') : ''),
                 disabled: Boolean(isHostGuardBusy || !currentHostGuardStatus)
-              }
+              },
+              enhanceChineseTitle: enhTitleSwitchFb
             },
             radialTopbarDisabledHint: t('ns.radialTopbar.disabledHint'),
             radialBottombarDisabledHint: t('ns.radialBottombar.disabledHint'),
@@ -33338,10 +33395,37 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         } else if (actionName === 'enhanceApply') {
           if (btnApplyEnhancePrompt) {
             btnApplyEnhancePrompt.click();
+            showNativeSettingsToast(t('enhance.btn.applyPromptBusy'));
           } else {
-            void invokeEnhanceApi('apply', { promptTier: Number(selectedEnhanceTier), chineseTitle: Boolean(enhanceTitleDraft), restartLanguageServer: false }).then(() => refreshEnhanceStatus(true, { forceSyncDrafts: true }));
+            showNativeSettingsToast(t('enhance.btn.applyPromptBusy'));
+            const subTier = Number(selectedEnhanceTier);
+            const subTitle = Boolean(enhanceTitleDraft);
+            void (async () => {
+              try {
+                const res = await invokeEnhanceApi('apply', { promptTier: subTier, chineseTitle: subTitle, restartLanguageServer: false });
+                if (!res || !res.ok) {
+                  showNativeSettingsToast(t('enhance.result.fail', { err: resolveSettingsErrorText(res, 'msg.unknownErr') }));
+                  await refreshEnhanceStatus(false);
+                } else {
+                  const actTier = [0, 1, 2, 3, 4].includes(Number(res.appliedPromptTier)) ? Number(res.appliedPromptTier) : subTier;
+                  const actTitle = res.appliedChineseTitleEnabled !== undefined ? Boolean(res.appliedChineseTitleEnabled) : subTitle;
+                  const chg = res.changed !== false;
+                  const needLs = res.needsRestart !== undefined ? Boolean(res.needsRestart) : chg;
+                  hasPendingLsReload = needLs;
+                  enhanceTierDirty = false;
+                  enhanceTitleDirty = false;
+                  if (res.status) applyEnhanceStatusPayload(res.status, { syncDrafts: true, forceSyncDrafts: true });
+                  else await refreshEnhanceStatus(true, { forceSyncDrafts: true });
+                  showNativeSettingsToast(t((!chg && !needLs) ? 'enhance.result.alreadyApplied' : 'enhance.result.appliedNeedRestartLs', {
+                    tier: t(`enhance.tier.${actTier}.short`),
+                    title: actTitle ? t('enhance.titleState.on') : t('enhance.titleState.off')
+                  }));
+                }
+              } catch (e) {
+                showNativeSettingsToast(t('enhance.result.fail', { err: translateBackendText(e?.message) || t('msg.unknownErr') }));
+              }
+            })();
           }
-          showNativeSettingsToast(t('enhance.btn.applyPromptBusy'));
         } else if (actionName === 'enhanceRestoreAll') {
           if (!nsEnhanceRestoreArmed) {
             nsEnhanceRestoreArmed = true;
@@ -33594,8 +33678,19 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let reqSortDropdownCtrl = null;
   let rendererTaskQuotaTracker = null;
   const activeTaskQuotaIdByRoute = new Map();
+  const rendererTaskIdByRouteCall = new Map();
   let orbPositioningCtrl = null;
   let quotaScrollGuardCtrl = null;
+
+  function resolveRendererTaskPoolKey(rawModelId) {
+    try {
+      const coreApi = typeof window !== 'undefined' ? window.__AGContextMeterCore : null;
+      if (coreApi && typeof coreApi.getSharedQuotaGroupKey === 'function' && rawModelId) {
+        return coreApi.getSharedQuotaGroupKey(rawModelId) || null;
+      }
+    } catch { }
+    return null;
+  }
 
   function ensureRendererTaskQuotaTracker() {
     try {
@@ -33610,38 +33705,94 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try {
       const tracker = ensureRendererTaskQuotaTracker();
       if (!tracker || !payload || typeof payload !== 'object') return null;
+      const snapTs = Number(payload.fetchedAtMs || payload.snapshot?.fetchedAtMs || 0);
+      syncRendererTaskQuotaLifecycle(null, Number.isFinite(snapTs) && snapTs > 0 ? snapTs : null);
       if (typeof tracker.recordSnapshot === 'function') {
-        return tracker.recordSnapshot(payload, { nowMs: Date.now() });
+        const snapshotInput = (payload.accountScopeKey || !quotaState?.accountScopeKey)
+          ? payload
+          : { ...payload, accountScopeKey: quotaState.accountScopeKey };
+        const snap = tracker.recordSnapshot(snapshotInput, { nowMs: Date.now() });
+        if (!state.disposed && typeof renderTurnFooterStats === 'function') {
+          renderTurnFooterStats();
+        }
+        const isBusyGenerating = typeof hasActiveCompactionOrGeneration === 'function' ? hasActiveCompactionOrGeneration() : false;
+        const hasPendingScanTask = Array.isArray(state.scan?.taskQuotaSnapshots) && state.scan.taskQuotaSnapshots.some((s) => {
+          const st5 = s?.windows?.['5h']?.status;
+          const st7 = s?.windows?.weekly?.status;
+          return st5 === 'pending_sync' || st7 === 'pending_sync';
+        });
+        if (hasPendingScanTask && !state.disposed && !state.scanBusy && !isBusyGenerating && state.route && typeof scan === 'function') {
+          setTimeout(() => {
+            const busyNow = typeof hasActiveCompactionOrGeneration === 'function' ? hasActiveCompactionOrGeneration() : false;
+            if (!state.disposed && !state.scanBusy && !busyNow && state.route) {
+              void scan(state.generation, state.route, false);
+            }
+          }, 250);
+        }
+        return snap;
       }
     } catch { }
     return null;
   }
 
-  function syncRendererTaskQuotaLifecycle(routeId = null) {
+  function syncRendererTaskQuotaLifecycle(routeId = null, endNowHintMs = null) {
     try {
       const tracker = ensureRendererTaskQuotaTracker();
       if (!tracker) return null;
       const cid = String(routeId || state.route || '').trim();
       if (!cid) return null;
       const nowMs = Date.now();
-      const isActiveRun = Boolean(state.generating || state.livePendingRequest?.cascadeId === cid);
+      const scanRunning = String(state.scan?.cascadeStatus || '').toUpperCase().includes('RUNNING');
+      const streamActive = Boolean(
+        (!routeId || cid === String(state.route || '').trim())
+        && (state.turnState?.streaming || state.sessionCalls?.at(-1)?.status === 'streaming' || scanRunning)
+      );
+      const isActiveRun = Boolean(state.livePendingRequest?.cascadeId === cid || streamActive);
       const currentTaskId = activeTaskQuotaIdByRoute.get(cid) || null;
+      const rawModelId = state.latest?.model || state.selectedModelId || null;
+      const resolvedPoolKey = resolveRendererTaskPoolKey(rawModelId);
+      const latestCallStr = state.latestCallId ? String(state.latestCallId).trim() : '';
       if (isActiveRun) {
-        const nextTaskId = currentTaskId || `${cid}::${state.latestCallId || nowMs}`;
+        const existingCurObs = currentTaskId && typeof tracker.getTaskObservation === 'function'
+          ? tracker.getTaskObservation(currentTaskId, nowMs)
+          : null;
+        let nextTaskId = currentTaskId;
+        if (!existingCurObs || existingCurObs.taskStatus !== 'running') {
+          const candidateId = `${cid}::${latestCallStr || nowMs}`;
+          nextTaskId = candidateId === currentTaskId ? `${cid}::${latestCallStr || 'run'}::${nowMs}` : candidateId;
+        }
         activeTaskQuotaIdByRoute.set(cid, nextTaskId);
+        if (latestCallStr) rendererTaskIdByRouteCall.set(`${cid}::${latestCallStr}`, nextTaskId);
         if (typeof tracker.beginTask === 'function') {
-          return tracker.beginTask({
+          const startedObs = tracker.beginTask({
             taskId: nextTaskId,
             sessionId: cid,
             accountScopeKey: quotaState?.accountScopeKey || null,
-            modelId: state.latest?.model || state.selectedModelId || null,
+            poolKey: resolvedPoolKey,
+            modelId: rawModelId,
             nowMs
           });
+          if (typeof tracker.recordModelCall === 'function' && (rawModelId || resolvedPoolKey)) {
+            return tracker.recordModelCall(nextTaskId, {
+              modelId: rawModelId,
+              poolKey: resolvedPoolKey
+            }) || startedObs;
+          }
+          return startedObs;
         }
       } else if (currentTaskId && typeof tracker.getTaskObservation === 'function') {
+        if (latestCallStr) rendererTaskIdByRouteCall.set(`${cid}::${latestCallStr}`, currentTaskId);
         const obs = tracker.getTaskObservation(currentTaskId, nowMs);
         if (obs && obs.taskStatus === 'running' && typeof tracker.finishTask === 'function') {
-          return tracker.finishTask(currentTaskId, { taskStatus: 'completed', nowMs });
+          const parsedHint = Number(endNowHintMs);
+          const finishNowMs = (Number.isFinite(parsedHint) && parsedHint >= Number(obs.startedAtMs || 0) && parsedHint <= nowMs)
+            ? parsedHint
+            : nowMs;
+          const finishedObs = tracker.finishTask(currentTaskId, { taskStatus: 'completed', nowMs: finishNowMs });
+          if (typeof scheduleQuotaPostTurnRefresh === 'function') {
+            scheduleQuotaPostTurnRefresh(finishNowMs);
+          }
+          return finishedObs;
         }
         return obs;
       }
@@ -33649,16 +33800,81 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return null;
   }
 
-  function resolveTurnTaskQuotaTag(turnObj, sidKey) {
+  function resolveTurnTaskQuotaTag(turnObj, sidKey, opts = {}) {
     try {
       const tq = typeof window !== 'undefined' ? window.__AGTaskQuota : null;
       const mtb = typeof window !== 'undefined' ? window.AGMorphIndicatorToolbar : null;
       const tracker = ensureRendererTaskQuotaTracker();
       if (!tq || !tracker || !turnObj) return '';
       const cid = String(sidKey || state.route || '').trim();
-      const trackedTaskId = (cid && activeTaskQuotaIdByRoute.get(cid)) || (turnObj.turnKey ? `${cid}::${turnObj.turnKey}` : '');
-      const obs = (trackedTaskId && typeof tracker.getTaskObservation === 'function' ? tracker.getTaskObservation(trackedTaskId, Date.now()) : null)
-        || (Array.isArray(state.scan?.taskQuotaSnapshots) ? state.scan.taskQuotaSnapshots[0] : null);
+      const nowMs = Date.now();
+      const turnKeyStr = String(turnObj.turnKey || '').trim();
+      const turnCallIds = new Set(
+        (Array.isArray(turnObj.calls) ? turnObj.calls : [])
+          .map(c => String(c?.callId || '').trim())
+          .filter(Boolean)
+      );
+      const isLatestTurn = Boolean(opts?.isLatestTurn || (state.latestCallId && turnCallIds.has(String(state.latestCallId).trim())));
+      const scanSnaps = Array.isArray(state.scan?.taskQuotaSnapshots) ? state.scan.taskQuotaSnapshots : [];
+      const snapMatchesSession = (s) => !cid || !s?.sessionId || String(s.sessionId) === cid;
+
+      const isSettledObs = (candidate) => {
+        const ws = candidate?.windows ? Object.values(candidate.windows) : [];
+        return ws.some(w => w && w.status && w.status !== 'pending_sync' && w.status !== 'missing_start');
+      };
+
+      const scanObs = scanSnaps.find((s) => {
+        if (!s || !snapMatchesSession(s)) return false;
+        if (s.turnStepIndex != null && turnObj.stepIndex != null && Number(s.turnStepIndex) !== Number(turnObj.stepIndex)) {
+          return false;
+        }
+        if (s.turnStepIndex != null && turnObj.stepIndex != null && Number(s.turnStepIndex) === Number(turnObj.stepIndex)) {
+          return true;
+        }
+        if (Array.isArray(s.callIds) && s.callIds.some(id => turnCallIds.has(String(id)))) return true;
+        if (s.lastCallId && turnCallIds.has(String(s.lastCallId))) return true;
+        if (s.turnKey && turnKeyStr && String(s.turnKey) === turnKeyStr) return true;
+        if (s.taskId && cid) {
+          for (const callId of turnCallIds) {
+            if (s.taskId === `${cid}::${callId}`) return true;
+          }
+        }
+        return false;
+      }) || null;
+
+      let trackerObs = null;
+      if (typeof tracker.getTaskObservation === 'function') {
+        if (turnKeyStr) {
+          const directKeyObs = tracker.getTaskObservation(cid ? `${cid}::${turnKeyStr}` : turnKeyStr, nowMs);
+          if (directKeyObs) trackerObs = directKeyObs;
+        }
+        if (!trackerObs && cid && turnCallIds.size > 0) {
+          for (const callId of turnCallIds) {
+            const mappedTaskId = rendererTaskIdByRouteCall.get(`${cid}::${callId}`) || `${cid}::${callId}`;
+            const candidateObs = tracker.getTaskObservation(mappedTaskId, nowMs);
+            if (candidateObs) {
+              trackerObs = candidateObs;
+              break;
+            }
+          }
+        }
+        if (!trackerObs && isLatestTurn) {
+          const trackedTaskId = cid ? activeTaskQuotaIdByRoute.get(cid) : '';
+          if (trackedTaskId) {
+            trackerObs = tracker.getTaskObservation(trackedTaskId, nowMs) || null;
+          }
+        }
+      }
+
+      let obs = null;
+      if (trackerObs && scanObs) {
+        obs = (!isSettledObs(scanObs) && isSettledObs(trackerObs)) ? trackerObs : scanObs;
+      } else {
+        obs = scanObs || trackerObs || null;
+      }
+      if (!obs && isLatestTurn) {
+        obs = scanSnaps.find(snapMatchesSession) || null;
+      }
       if (!obs) return '';
       const replyId = String(turnObj.turnKey || turnObj.calls?.[turnObj.calls.length - 1]?.callId || 'reply-terminal');
       const attached = typeof tq.attachTaskQuotaToReplies === 'function'
@@ -34458,6 +34674,24 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       [data-om-session-chat-hidden="true"] {
         display: none !important;
       }
+      [data-om-session-views-host="true"] {
+        display: flex !important;
+        flex-direction: column !important;
+        min-height: 0 !important;
+      }
+      [data-om-session-views-host="true"] > :not([data-testid="conversation-view"]):not([data-om-session-views-stage="true"]) {
+        flex-shrink: 0;
+      }
+      [data-om-session-views-host="true"] > [data-testid="conversation-view"] {
+        flex: 1 1 0% !important;
+        height: auto !important;
+        min-height: 0 !important;
+      }
+      [data-testid="overview-panel-host"]:has([data-om-session-tabs="true"]) > [data-testid="overview-panel-host-gutter"],
+      [data-testid="overview-panel-host"]:has([data-om-session-tabs="true"]) > [data-testid="overview-panel-host-sibling"] {
+        top: 44px !important;
+        max-height: calc(100% - 52px) !important;
+      }
       [data-om-session-tabs="true"] {
         --om-st-accent: var(--ag-host-accent, var(--primary, #3274f6));
         --om-st-bg: var(--background, #17171b);
@@ -34609,6 +34843,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         min-width: 0;
         min-height: 0;
         width: 100%;
+        padding-right: max(var(--overview-panel-reserve, 0px), var(--overview-panel-gutter-reserve, 0px));
         position: relative;
         overflow: hidden;
         display: flex;
@@ -35139,6 +35374,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         for (const h of Array.from(document.querySelectorAll('[data-om-session-chat-hidden]'))) {
           h.removeAttribute?.('data-om-session-chat-hidden');
         }
+        for (const hostEl of Array.from(document.querySelectorAll('[data-om-session-views-host]'))) {
+          hostEl.removeAttribute?.('data-om-session-views-host');
+        }
       }
     } catch { }
   }
@@ -35317,6 +35555,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
 
     // 锚定位置：会话标题正下方、消息列表（conversation-view）正上方
+    try {
+      if (typeof document !== 'undefined') {
+        for (const oldHost of Array.from(document.querySelectorAll('[data-om-session-views-host]'))) {
+          if (oldHost !== anchor.parent) oldHost.removeAttribute?.('data-om-session-views-host');
+        }
+      }
+      anchor.parent.setAttribute?.('data-om-session-views-host', 'true');
+    } catch { }
     if (sessionTabsHostEl.parentElement !== anchor.parent || sessionTabsHostEl.nextSibling !== sessionViewsStageEl) {
       try {
         anchor.parent.insertBefore(sessionTabsHostEl, anchor.convView);
@@ -35512,8 +35758,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function clearLivePendingRequestWait() {
+    const prevCid = state.livePendingRequest?.cascadeId || null;
     state.livePendingRequest = null;
     stopLiveWaitTickTimer();
+    if (!state.disposed && prevCid && typeof syncRendererTaskQuotaLifecycle === 'function') {
+      syncRendererTaskQuotaLifecycle(prevCid);
+    }
     if (!state.disposed && typeof syncFloatingOrbState === 'function') syncFloatingOrbState();
   }
   earlyDisposeHooks.push(clearLivePendingRequestWait);
@@ -39419,8 +39669,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (typeof renderSessionBentoSections === 'function') renderSessionBentoSections();
     if (state.historyDrawerOpen) renderSessionTimeline();
     renderComposerStatusBar();
-    renderTurnFooterStats();
     if (typeof syncAuxQuickSwitchAndMorphToolbar === 'function') syncAuxQuickSwitchAndMorphToolbar();
+    renderTurnFooterStats();
     syncOverflowMenuMetrics?.();
   }
 
@@ -43653,13 +43903,30 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     scheduleQuotaAutoRefresh(QUOTA_REFRESH_BG_MS);
   }
 
-  function scheduleQuotaPostTurnRefresh() {
+  let quotaPostTurnMinAfterMs = 0;
+  function scheduleQuotaPostTurnRefresh(minAfterMs = 0) {
     if (state.disposed) return;
+    const minTs = Number(minAfterMs) || 0;
+    if (minTs > quotaPostTurnMinAfterMs) quotaPostTurnMinAfterMs = minTs;
     if (quotaPostTurnTimer) clearTimeout(quotaPostTurnTimer);
     quotaPostTurnTimer = setTimeout(() => {
       quotaPostTurnTimer = null;
-      const elapsed = quotaState.lastFetchedAtMs ? (Date.now() - quotaState.lastFetchedAtMs) : Infinity;
-      if (!state.disposed && !quotaState.busy && elapsed > 5000) {
+      if (state.disposed) return;
+      const lastFetched = Number(quotaState.lastFetchedAtMs || 0);
+      const elapsed = lastFetched ? (Date.now() - lastFetched) : Infinity;
+      const needsPostTurn = quotaPostTurnMinAfterMs > 0 && (!lastFetched || lastFetched < quotaPostTurnMinAfterMs);
+      if (needsPostTurn || elapsed > 5000) {
+        if (quotaState.busy) {
+          quotaPostTurnTimer = setTimeout(() => {
+            quotaPostTurnTimer = null;
+            if (!state.disposed && !quotaState.busy) {
+              quotaPostTurnMinAfterMs = 0;
+              void syncQuotaFromHost(true);
+            }
+          }, 800);
+          return;
+        }
+        quotaPostTurnMinAfterMs = 0;
         void syncQuotaFromHost(true);
       }
     }, 1500);

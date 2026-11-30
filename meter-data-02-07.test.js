@@ -1106,3 +1106,117 @@ test('PR #134 Tier 2 + PR #132 端到端采集 + ELV-101 多实例备份上限 +
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('Issue #151: spaced/tiered model names normalize to shared_gemini_main and Argon/Carbon fall back to merged pool', () => {
+  const tq = require('./meter-task-quota');
+  assert.equal(tq.normalizePoolKey('Gemini 4 Neon'), 'shared_gemini_main');
+  assert.equal(tq.normalizePoolKey('Gemini 4 Hydrogen (XHigh)'), 'shared_gemini_main');
+  assert.equal(tq.normalizePoolKey('Gemini 3.8 Flash'), 'shared_gemini_main');
+  assert.equal(tq.normalizePoolKey('Claude 4.5 Sonnet (Thinking)'), 'shared_3p_pool');
+
+  const tracker = tq.createTaskQuotaTracker({ syncWindowMs: 60000 });
+  const t0 = 1770000000000;
+  tracker.recordSnapshot({
+    fetchedAtMs: t0,
+    syncState: 'fresh',
+    source: 'quota_summary_and_configs',
+    accountScopeKey: 'acct-151',
+    pools: [
+      {
+        poolKey: 'shared_gemini_main',
+        buckets: [
+          { windowKey: '5h', windowShort: '5h', remainingFraction: 0.90 },
+          { windowKey: 'weekly', windowShort: '7d', remainingFraction: 0.80 }
+        ]
+      }
+    ]
+  }, { nowMs: t0 });
+
+  tracker.beginTask({
+    taskId: 'neon-turn-1',
+    sessionId: 'sess-151',
+    accountScopeKey: 'acct-151',
+    modelId: 'Gemini 4 Hydrogen (XHigh)',
+    nowMs: t0 + 50
+  });
+  const finishRes = tracker.finishTask('neon-turn-1', { taskStatus: 'completed', nowMs: t0 + 1000 });
+  assert.equal(finishRes.poolKey, 'shared_gemini_main');
+
+  tracker.recordSnapshot({
+    fetchedAtMs: t0 + 1500,
+    syncState: 'fresh',
+    source: 'quota_summary_and_configs',
+    accountScopeKey: 'acct-151',
+    pools: [
+      {
+        poolKey: 'shared_gemini_main',
+        buckets: [
+          { windowKey: '5h', windowShort: '5h', remainingFraction: 0.85 },
+          { windowKey: 'weekly', windowShort: '7d', remainingFraction: 0.78 }
+        ]
+      }
+    ]
+  }, { nowMs: t0 + 1500 });
+
+  const settled = tracker.getTaskObservation('neon-turn-1', t0 + 1600);
+  assert.equal(settled.windows['5h'].status, 'observed');
+  assert.equal(settled.windows['5h'].deltaPp, 5);
+  assert.equal(settled.windows.weekly.status, 'observed');
+  assert.equal(settled.windows.weekly.deltaPp, 2);
+
+  // Merged-pool fallback when caller passes dedicated shared_gemini_carbon poolKey but host exposes shared_gemini_main
+  const normStart = tq.normalizeHostQuotaSnapshot({
+    fetchedAtMs: t0,
+    syncState: 'fresh',
+    source: 'quota_summary_and_configs',
+    accountScopeKey: 'acct-151',
+    pools: [{ poolKey: 'shared_gemini_main', buckets: [{ windowKey: '5h', remainingFraction: 0.9 }, { windowKey: 'weekly', remainingFraction: 0.8 }] }]
+  }, { nowMs: t0 });
+  const normEnd = tq.normalizeHostQuotaSnapshot({
+    fetchedAtMs: t0 + 1500,
+    syncState: 'fresh',
+    source: 'quota_summary_and_configs',
+    accountScopeKey: 'acct-151',
+    pools: [{ poolKey: 'shared_gemini_main', buckets: [{ windowKey: '5h', remainingFraction: 0.86 }, { windowKey: 'weekly', remainingFraction: 0.79 }] }]
+  }, { nowMs: t0 + 1500 });
+  const mergedObs = tq.evaluateTaskQuotaDelta({
+    startSnapshot: normStart,
+    endSnapshot: normEnd,
+    taskMeta: { taskId: 'carbon-merged', poolKey: 'shared_gemini_carbon', modelIds: ['MODEL_PLACEHOLDER_M667'], taskStatus: 'completed' },
+    nowMs: t0 + 1500
+  });
+  assert.equal(mergedObs.windows['5h'].status, 'observed');
+  assert.equal(mergedObs.windows['5h'].deltaPp, 4);
+  assert.equal(mergedObs.windows.weekly.status, 'observed');
+
+  // finishTask settles immediately when latestSnapByAccount already holds a fresh post-end snapshot
+  const trackerRace = tq.createTaskQuotaTracker({ syncWindowMs: 90000 });
+  const tStart = 1770001000000;
+  trackerRace.recordSnapshot({
+    fetchedAtMs: tStart,
+    syncState: 'fresh',
+    source: 'quota_summary_and_configs',
+    accountScopeKey: 'acct-race',
+    pools: [{ poolKey: 'shared_gemini_main', buckets: [{ windowKey: '5h', remainingFraction: 0.80 }, { windowKey: 'weekly', remainingFraction: 0.65 }] }]
+  }, { nowMs: tStart });
+  trackerRace.beginTask({
+    taskId: 'race-turn-1',
+    sessionId: 'sess-race',
+    accountScopeKey: 'acct-race',
+    modelId: 'Gemini 4 Hydrogen (XHigh)',
+    nowMs: tStart + 100
+  });
+  // Snapshot lands slightly after real completion (tStart+1000) before delayed finishTask runs with nowMs=tStart+1000
+  trackerRace.recordSnapshot({
+    fetchedAtMs: tStart + 1200,
+    syncState: 'fresh',
+    source: 'quota_summary_and_configs',
+    accountScopeKey: 'acct-race',
+    pools: [{ poolKey: 'shared_gemini_main', buckets: [{ windowKey: '5h', remainingFraction: 0.77 }, { windowKey: 'weekly', remainingFraction: 0.64 }] }]
+  }, { nowMs: tStart + 1200 });
+  const raceFinished = trackerRace.finishTask('race-turn-1', { taskStatus: 'completed', nowMs: tStart + 1000 });
+  assert.equal(raceFinished.windows['5h'].status, 'observed');
+  assert.equal(raceFinished.windows['5h'].deltaPp, 3);
+  assert.equal(raceFinished.windows.weekly.status, 'observed');
+  assert.equal(raceFinished.windows.weekly.deltaPp, 1);
+});

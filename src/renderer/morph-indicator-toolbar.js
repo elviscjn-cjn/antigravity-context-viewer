@@ -64,6 +64,9 @@
       pendingSyncTag: '待同步',
       concurrentTag: '并发',
       resetTag: '已重置',
+      reboundedTag: '已回升',
+      switchedTag: '已切号',
+      missingTag: '缺样本',
       unavailableTag: '不可用',
       cacheLabel: '缓存'
     }),
@@ -98,6 +101,9 @@
       pendingSyncTag: '待同步',
       concurrentTag: '併發',
       resetTag: '已重設',
+      reboundedTag: '已回升',
+      switchedTag: '已切號',
+      missingTag: '缺樣本',
       unavailableTag: '不可用',
       cacheLabel: '快取'
     }),
@@ -132,7 +138,10 @@
       pendingSyncTag: 'Syncing',
       concurrentTag: 'Shared',
       resetTag: 'Reset',
-      unavailableTag: 'N/A',
+      reboundedTag: 'Rebounded',
+      switchedTag: 'Switched',
+      missingTag: 'N/A',
+      unavailableTag: 'Unavailable',
       cacheLabel: 'Cache'
     })
   });
@@ -352,7 +361,10 @@
     }
     if (status === 'pending_sync') return `${tag} ${copy.pendingSyncTag}`;
     if (status === 'concurrent_ambiguous') return `${tag} ${copy.concurrentTag}`;
-    if (status === 'reset_crossed' || status === 'rebounded') return `${tag} ${copy.resetTag}`;
+    if (status === 'reset_crossed') return `${tag} ${copy.resetTag}`;
+    if (status === 'rebounded') return `${tag} ${copy.reboundedTag}`;
+    if (status === 'account_switched') return `${tag} ${copy.switchedTag}`;
+    if (status === 'missing_start' || status === 'missing_end' || status === 'stale_snapshot') return `${tag} ${copy.missingTag}`;
     return `${tag} ${copy.unavailableTag}`;
   }
 

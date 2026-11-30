@@ -127,6 +127,9 @@ const {
   attachTaskQuotaToReplies
 } = require('./meter-task-quota');
 const sharedTaskQuotaTracker = createTaskQuotaTracker();
+const activeTaskQuotaBySession = new Map();
+const sessionTaskQuotaHistory = new Map();
+const previousTurnCallIdsBySession = new Map();
 const { PROJECT_VERSION } = require('./modules-config');
 
 const PRICING_FEED_MODELS_DEV = 'https://models.dev/api.json';
@@ -1340,20 +1343,108 @@ async function collect(origin, id, options = {}) {
         })
         : null;
       const activeQuotaScopeKey = cachedHostUserStatus?.email ? buildAccountScopeKey(cachedHostUserStatus.email) : null;
-      const activeTaskQuotaId = latestCallId ? `${id}::${latestCallId}` : `${id}::session`;
+      const turnAnchor = lastUserStepIdx >= 0 ? `user_${lastUserStepIdx}` : (latestCallId ? `call_${latestCallId}` : 'session');
+      const activeTaskQuotaId = `${id}::${turnAnchor}`;
+      const rawTaskQuotaModelId = latest?.model || latestCallRecord?.modelExactId || latestCallRecord?.modelRaw || latestCallRecord?.model || latestTurnModelAttribution?.label || null;
+      const resolvedTaskQuotaPoolKey = rawTaskQuotaModelId && typeof getSharedQuotaGroupKey === 'function'
+        ? getSharedQuotaGroupKey(rawTaskQuotaModelId)
+        : null;
       let taskQuotaObservation = null;
       if (sharedTaskQuotaTracker && typeof sharedTaskQuotaTracker.getTaskObservation === 'function') {
         try {
           const isRunningNow = String(full.status || '').toUpperCase().includes('RUNNING');
+          const prevActive = activeTaskQuotaBySession.get(id) || null;
+          let sessHist = sessionTaskQuotaHistory.get(id);
+          if (!sessHist) {
+            sessHist = new Map();
+            sessionTaskQuotaHistory.set(id, sessHist);
+          }
+          let prevTurnCallIds = previousTurnCallIdsBySession.get(id);
+          if (!prevTurnCallIds) {
+            prevTurnCallIds = new Set();
+            previousTurnCallIdsBySession.set(id, prevTurnCallIds);
+          }
+          const archivePrevCallIds = (entry) => {
+            if (!entry) return;
+            if (entry.lastCallId) prevTurnCallIds.add(String(entry.lastCallId));
+            for (const cid of (entry.callIds || [])) {
+              if (cid) prevTurnCallIds.add(String(cid));
+            }
+          };
+          const collectTurnCallIds = (seedSet) => {
+            const set = seedSet instanceof Set ? new Set(seedSet) : new Set();
+            if (latestCallId && (lastUserStepIdx < 0 || !prevTurnCallIds.has(String(latestCallId)))) {
+              set.add(String(latestCallId));
+            }
+            for (const rc of (recentGeneratorCalls || [])) {
+              if (!rc?.callId) continue;
+              if (lastUserStepIdx >= 0) {
+                if (rc.stepIndex == null || Number(rc.stepIndex) < lastUserStepIdx) continue;
+              }
+              set.add(String(rc.callId));
+            }
+            return set;
+          };
+          const recordHistoryObs = (obs, meta = {}) => {
+            if (!obs || !obs.taskId) return null;
+            const enriched = {
+              ...obs,
+              turnStepIndex: meta.turnStepIndex ?? null,
+              lastCallId: meta.lastCallId || null,
+              callIds: Array.isArray(meta.callIds) ? meta.callIds : []
+            };
+            sessHist.delete(obs.taskId);
+            sessHist.set(obs.taskId, enriched);
+            while (sessHist.size > 20) {
+              const oldestKey = sessHist.keys().next().value;
+              sessHist.delete(oldestKey);
+            }
+            return enriched;
+          };
           if (isRunningNow && typeof sharedTaskQuotaTracker.beginTask === 'function') {
+            if (prevActive && prevActive.taskId !== activeTaskQuotaId && typeof sharedTaskQuotaTracker.finishTask === 'function') {
+              archivePrevCallIds(prevActive);
+              const closedPrev = sharedTaskQuotaTracker.finishTask(prevActive.taskId, {
+                taskStatus: 'completed',
+                nowMs: scannedAt
+              });
+              recordHistoryObs(closedPrev, { ...prevActive, callIds: Array.from(prevActive.callIds || []) });
+            }
+            const callIdsSet = collectTurnCallIds(prevActive && prevActive.taskId === activeTaskQuotaId ? prevActive.callIds : null);
             taskQuotaObservation = sharedTaskQuotaTracker.beginTask({
               taskId: activeTaskQuotaId,
               sessionId: id,
               accountScopeKey: activeQuotaScopeKey,
-              modelId: latest?.model || latestCallRecord?.model || null,
+              poolKey: resolvedTaskQuotaPoolKey,
+              modelId: rawTaskQuotaModelId,
               nowMs: scannedAt
             });
+            if (typeof sharedTaskQuotaTracker.recordModelCall === 'function' && (rawTaskQuotaModelId || resolvedTaskQuotaPoolKey)) {
+              taskQuotaObservation = sharedTaskQuotaTracker.recordModelCall(activeTaskQuotaId, {
+                modelId: rawTaskQuotaModelId,
+                poolKey: resolvedTaskQuotaPoolKey
+              }) || taskQuotaObservation;
+            }
+            const cleanLatestCallId = (latestCallId && (lastUserStepIdx < 0 || !prevTurnCallIds.has(String(latestCallId))))
+              ? latestCallId
+              : (prevActive?.taskId === activeTaskQuotaId ? (prevActive.lastCallId || null) : null);
+            const meta = {
+              taskId: activeTaskQuotaId,
+              turnStepIndex: lastUserStepIdx >= 0 ? lastUserStepIdx : null,
+              lastCallId: cleanLatestCallId,
+              callIds: callIdsSet
+            };
+            activeTaskQuotaBySession.set(id, meta);
+            taskQuotaObservation = recordHistoryObs(taskQuotaObservation, { ...meta, callIds: Array.from(callIdsSet) });
           } else {
+            if (prevActive && prevActive.taskId !== activeTaskQuotaId && typeof sharedTaskQuotaTracker.finishTask === 'function') {
+              archivePrevCallIds(prevActive);
+              const prevObs = sharedTaskQuotaTracker.getTaskObservation(prevActive.taskId, scannedAt);
+              const finalizedPrev = prevObs && prevObs.taskStatus === 'running'
+                ? sharedTaskQuotaTracker.finishTask(prevActive.taskId, { taskStatus: 'completed', nowMs: scannedAt })
+                : prevObs;
+              recordHistoryObs(finalizedPrev, { ...prevActive, callIds: Array.from(prevActive.callIds || []) });
+            }
             const existingObs = sharedTaskQuotaTracker.getTaskObservation(activeTaskQuotaId, scannedAt);
             if (existingObs && existingObs.taskStatus === 'running' && typeof sharedTaskQuotaTracker.finishTask === 'function') {
               taskQuotaObservation = sharedTaskQuotaTracker.finishTask(activeTaskQuotaId, {
@@ -1363,10 +1454,49 @@ async function collect(origin, id, options = {}) {
             } else {
               taskQuotaObservation = existingObs;
             }
+            const seedIds = prevActive && prevActive.taskId === activeTaskQuotaId
+              ? prevActive.callIds
+              : (sessHist.get(activeTaskQuotaId)?.callIds || null);
+            const callIdsSet = collectTurnCallIds(seedIds ? new Set(seedIds) : null);
+            activeTaskQuotaBySession.delete(id);
+            if (taskQuotaObservation) {
+              const cleanLatestCallId = (latestCallId && (lastUserStepIdx < 0 || !prevTurnCallIds.has(String(latestCallId))))
+                ? latestCallId
+                : (sessHist.get(activeTaskQuotaId)?.lastCallId || null);
+              taskQuotaObservation = recordHistoryObs(taskQuotaObservation, {
+                turnStepIndex: lastUserStepIdx >= 0 ? lastUserStepIdx : null,
+                lastCallId: cleanLatestCallId,
+                callIds: Array.from(callIdsSet)
+              });
+            }
           }
         } catch { }
       }
-      const taskQuotaSnapshots = taskQuotaObservation ? [taskQuotaObservation] : [];
+      const sessHistoryMap = sessionTaskQuotaHistory.get(id);
+      const refreshHistoryEntry = (entry) => {
+        if (!entry || !entry.taskId) return entry;
+        if (!sharedTaskQuotaTracker || typeof sharedTaskQuotaTracker.getTaskObservation !== 'function') return entry;
+        try {
+          const fresh = sharedTaskQuotaTracker.getTaskObservation(entry.taskId, scannedAt);
+          if (!fresh) return entry;
+          const merged = {
+            ...fresh,
+            turnStepIndex: entry.turnStepIndex ?? null,
+            lastCallId: entry.lastCallId || null,
+            callIds: Array.isArray(entry.callIds) ? entry.callIds : []
+          };
+          sessHistoryMap?.set?.(entry.taskId, merged);
+          return merged;
+        } catch {
+          return entry;
+        }
+      };
+      const taskQuotaSnapshots = taskQuotaObservation
+        ? [
+            taskQuotaObservation,
+            ...(sessHistoryMap ? Array.from(sessHistoryMap.values()).filter(x => x && x.taskId !== taskQuotaObservation.taskId).reverse().map(refreshHistoryEntry) : [])
+          ]
+        : (sessHistoryMap ? Array.from(sessHistoryMap.values()).reverse().map(refreshHistoryEntry) : []);
       const attachmentsDetail = (attachments || []).map((a, idx) => ({
         id: `att-${idx}`,
         name: a?.name || 'attachment',
