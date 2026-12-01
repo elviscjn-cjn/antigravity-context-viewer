@@ -30079,6 +30079,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             swBtn.className = 'switch-pill-btn';
             swBtn.type = 'button';
             swBtn.disabled = accountsUiState.busy || Boolean(accountsUiState.removeModal?.busy) || !acc.hasRefreshToken || Boolean(acc.authInvalid);
+            if (acc.authInvalid) {
+              swBtn.title = t('accounts.reauthRequired');
+            } else if (!acc.hasRefreshToken) {
+              swBtn.title = t('accounts.switchDisabledNoCred');
+            }
             swBtn.textContent = t('accounts.switchBtn');
             swBtn.addEventListener('click', () => void performAccountAction('switch', { email: acc.email }));
             right.appendChild(swBtn);
@@ -30154,7 +30159,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           const upd = (acc.quotaSnapshot && acc.lastQuotaError && acc.lastQuotaUpdatedAtMs)
             ? t('accounts.lastSnapshotTime', { time: updRaw })
             : updRaw;
-          const authNote = acc.authInvalid ? ` · ${t('accounts.reauthRequired')}` : '';
+          const authNote = acc.authInvalid
+            ? ` · ${t('accounts.reauthRequired')}`
+            : (!acc.hasRefreshToken ? ` · ${t('accounts.missingCredential')}` : '');
           const emptyPoolText = acc.lastQuotaError ? t('accounts.poolPending') : t('accounts.poolUnknown');
           metaRow.textContent = `${poolSummaries.length ? poolSummaries.join(' | ') : emptyPoolText} · ${upd}${authNote}`;
           card.appendChild(metaRow);

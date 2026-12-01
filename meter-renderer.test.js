@@ -10536,6 +10536,40 @@ test('Phase 1.3: 账号与自动切号迁入设置页专卡、移除弹窗顶层
   }
 });
 
+test('accounts card: 缺少 refresh_token 时切号按钮带禁用原因提示且卡片元信息显示未保存凭据说明', async () => {
+  const h = harness();
+  const api = h.sandbox.__AGContextMeter;
+  try {
+    api.setAccountsOverviewForTest({
+      accounts: [
+        { email: 'a@example.com', maskedEmail: 'a***@example.com', isActive: true, hasRefreshToken: true, quotaSnapshot: { pools: [] } },
+        { email: 'b@example.com', maskedEmail: 'b***@example.com', isActive: false, hasRefreshToken: false, quotaSnapshot: { pools: [] } }
+      ],
+      autoSwitch: { enabled: false, poolKey: 'shared_gemini_main', metricMode: 'remaining_pct', windowKey: '5h', thresholdPct: 10, candidates: [] },
+      autoSwitchStatus: { state: 'disabled' }
+    });
+    const list = h.elements.get('ctx-accounts-list');
+    const cards = list.children || [];
+    assert.equal(cards.length, 2);
+    const secondCard = cards[1];
+    const findNodes = (node, pred, out = []) => {
+      if (!node) return out;
+      if (pred(node)) out.push(node);
+      for (const ch of (node.children || [])) findNodes(ch, pred, out);
+      return out;
+    };
+    const swBtns = findNodes(secondCard, n => n.className === 'switch-pill-btn');
+    assert.equal(swBtns.length, 1);
+    assert.equal(swBtns[0].disabled, true);
+    assert.match(swBtns[0].title || '', /未保存登录凭据/);
+    const metaRows = findNodes(secondCard, n => n.className === 'quota-acct-meta');
+    assert.equal(metaRows.length, 1);
+    assert.match(metaRows[0].textContent || '', /未保存登录凭据/);
+  } finally {
+    api.dispose();
+  }
+});
+
 
 test('Phase 2C (PR #102 & Issue #106): 无独立菜单栏/macOS隐藏标题栏注入空白拖区且全屏径向宿主保持0x0无全屏no-drag', async () => {
   const h = harness();

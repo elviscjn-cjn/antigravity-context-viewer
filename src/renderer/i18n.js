@@ -2139,6 +2139,8 @@ const PANEL_I18N = {
   'accounts.poolPending': { 'zh-CN': '额度暂不可用', 'zh-TW': '額度暫不可用', en: 'Quota unavailable' },
   'accounts.retryQuota': { 'zh-CN': '刷新/重试额度', 'zh-TW': '重試額度', en: 'Retry quota' },
   'accounts.reauthRequired': { 'zh-CN': '需重登授权', 'zh-TW': '需重新登入授權', en: 'Re-auth required' },
+  'accounts.missingCredential': { 'zh-CN': '未保存登录凭据（请先登录添加或导入当前）', 'zh-TW': '未儲存登入憑證（請先登入新增或匯入目前帳號）', en: 'No saved credential (Sign in or Import Current first)' },
+  'accounts.switchDisabledNoCred': { 'zh-CN': '该账号未保存登录凭据，请先点击“+ 登录添加”或登录后“导入当前”', 'zh-TW': '該帳號未儲存登入憑證，請先點擊「+ 登入新增」或登入後「匯入目前帳號」', en: 'No saved login credential for this account. Use "+ Google Sign-In" or "Import Current" first.' },
   'accounts.removeBtn': { 'zh-CN': '移除账号', 'zh-TW': '移除帳號', en: 'Remove' },
   'accounts.removeModal.title': { 'zh-CN': '移除账号', 'zh-TW': '移除帳號', en: 'Remove account' },
   'accounts.removeModal.body': {
