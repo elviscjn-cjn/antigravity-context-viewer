@@ -107,6 +107,8 @@ node cli.js enhance-restore
 
 如果旧版插件目录里的 `cli.js` 不认识 `update`，请从 [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases) 下载包含该命令的插件包，解压到新目录后在该目录运行 `node cli.js watch`。插件更新与 Antigravity 客户端更新独立。macOS 签名已经损坏时，先换回官方客户端并确认定时任务可运行，再使用 `watch`。
 
+> **Windows 改盘模式自动自愈**：如果使用 `node cli.js install`（改盘模式），可通过 `node scripts/auto-recover-task.js enable` 启用事件驱动后台监听，宿主更新覆盖 `app.asar` 后自动执行预检与无损恢复并弹窗提醒重启。详见 [Windows 自动自愈指南](docs/windows-auto-recover.md)。
+
 ---
 
 ## 🧪 自动化测试 (Testing)
