@@ -3,6 +3,180 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
+const DEFAULT_MAX_CORRUPT_BACKUPS = 3;
+const quarantinedCorruptByPath = new Map();
+
+function normalizeStorageKey(filePath) {
+  const resolved = path.resolve(filePath);
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+function tryFsyncFileSync(fsImpl, filePath) {
+  if (
+    typeof fsImpl.openSync !== 'function' ||
+    typeof fsImpl.fsyncSync !== 'function' ||
+    typeof fsImpl.closeSync !== 'function'
+  ) {
+    return;
+  }
+  let fd;
+  try {
+    fd = fsImpl.openSync(filePath, 'r+');
+    fsImpl.fsyncSync(fd);
+  } catch {
+    // 部分虚拟文件系统或测试桩不支持 fsync，忽略刷盘异常
+  } finally {
+    if (fd !== undefined) {
+      try {
+        fsImpl.closeSync(fd);
+      } catch {}
+    }
+  }
+}
+
+function safeCopyFileAtomicSync(srcPath, dstPath, options = {}) {
+  const fsImpl = options.fs || fs;
+  const resolvedSrc = path.resolve(srcPath);
+  const resolvedDst = path.resolve(dstPath);
+  const dir = path.dirname(resolvedDst);
+  const baseName = path.basename(resolvedDst);
+  const rand = crypto.randomBytes(4).toString('hex');
+  const tmpPath = path.join(dir, `.${baseName}.${process.pid}.${Date.now()}.${rand}.tmp`);
+
+  try {
+    fsImpl.copyFileSync(resolvedSrc, tmpPath);
+    tryFsyncFileSync(fsImpl, tmpPath);
+    fsImpl.renameSync(tmpPath, resolvedDst);
+    return { ok: true, path: resolvedDst };
+  } catch (err) {
+    try {
+      if (fsImpl.existsSync(tmpPath)) {
+        fsImpl.unlinkSync(tmpPath);
+      }
+    } catch {}
+    return { ok: false, error: err?.message || '原子备份复制失败', path: resolvedDst };
+  }
+}
+
+function listCorruptBackupsSync(fsImpl, resolvedTarget) {
+  if (typeof fsImpl.readdirSync !== 'function') return [];
+  const dir = path.dirname(resolvedTarget);
+  const basePrefix = path.basename(resolvedTarget).replace(/\.json$/i, '') + '.corrupt.';
+  try {
+    return fsImpl
+      .readdirSync(dir)
+      .filter((name) => name.startsWith(basePrefix) && name.endsWith('.json'))
+      .sort()
+      .map((name) => path.join(dir, name));
+  } catch {
+    return [];
+  }
+}
+
+function hashFileContent(content) {
+  return crypto.createHash('sha256').update(content, 'utf8').digest('hex');
+}
+
+function quarantineCorruptFileSync(fsImpl, resolvedTarget, content, fileStat, options = {}) {
+  const maxBackups =
+    Number.isInteger(options.maxCorruptBackups) && options.maxCorruptBackups >= 0
+      ? options.maxCorruptBackups
+      : DEFAULT_MAX_CORRUPT_BACKUPS;
+  if (maxBackups === 0) return null;
+
+  const contentHash = hashFileContent(content);
+  const cacheKey = normalizeStorageKey(resolvedTarget);
+  if (!options.fs) {
+    const cached = quarantinedCorruptByPath.get(cacheKey);
+    if (
+      cached &&
+      cached.contentHash === contentHash &&
+      cached.quarantinePath &&
+      fsImpl.existsSync(cached.quarantinePath)
+    ) {
+      return cached.quarantinePath;
+    }
+  }
+
+  const existingBackups = listCorruptBackupsSync(fsImpl, resolvedTarget);
+  if (existingBackups.length > 0) {
+    const latestPath = existingBackups[existingBackups.length - 1];
+    try {
+      const latestStat = typeof fsImpl.statSync === 'function' ? fsImpl.statSync(latestPath) : null;
+      if (!fileStat || !latestStat || latestStat.size === fileStat.size) {
+        const latestContent = fsImpl.readFileSync(latestPath, 'utf8');
+        if (hashFileContent(latestContent) === contentHash) {
+          if (!options.fs) {
+            quarantinedCorruptByPath.set(cacheKey, {
+              contentHash,
+              quarantinePath: latestPath
+            });
+          }
+          return latestPath;
+        }
+      }
+    } catch {}
+  }
+
+  let quarantinePath = null;
+  try {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const baseNoExt = resolvedTarget.replace(/\.json$/i, '');
+    quarantinePath = `${baseNoExt}.corrupt.${stamp}.json`;
+    if (fsImpl.existsSync(quarantinePath)) {
+      const suffix = crypto.randomBytes(2).toString('hex');
+      quarantinePath = `${baseNoExt}.corrupt.${stamp}-${suffix}.json`;
+    }
+    fsImpl.copyFileSync(resolvedTarget, quarantinePath);
+    if (!options.fs) {
+      quarantinedCorruptByPath.set(cacheKey, {
+        contentHash,
+        quarantinePath
+      });
+    }
+  } catch {
+    return null;
+  }
+
+  try {
+    const updatedBackups = listCorruptBackupsSync(fsImpl, resolvedTarget);
+    if (updatedBackups.length > maxBackups && typeof fsImpl.unlinkSync === 'function') {
+      const toRemove = updatedBackups.slice(0, updatedBackups.length - maxBackups);
+      for (const oldPath of toRemove) {
+        try {
+          fsImpl.unlinkSync(oldPath);
+        } catch {}
+      }
+    }
+  } catch {}
+
+  return quarantinePath;
+}
+
+function tryRecoverFromBackupSync(fsImpl, options, parseErrMessage, quarantinePath) {
+  if (options.backupPath && fsImpl.existsSync(options.backupPath)) {
+    try {
+      const bakContent = fsImpl.readFileSync(options.backupPath, 'utf8');
+      if (/[^\s\0]/.test(bakContent)) {
+        const bakParsed = JSON.parse(bakContent);
+        if (!options.validate || options.validate(bakParsed)) {
+          return {
+            ok: true,
+            data: bakParsed,
+            exists: true,
+            corrupted: true,
+            recoveredFromBackup: true,
+            backupPath: options.backupPath,
+            quarantinePath,
+            error: parseErrMessage || '原始文件损坏，已从备份恢复'
+          };
+        }
+      }
+    } catch {}
+  }
+  return null;
+}
+
 /**
  * 安全保存 JSON 文件（原子重命名替换与完整性校验）
  *
@@ -59,6 +233,7 @@ function safeWriteJsonSync(targetPath, data, options = {}) {
   // 1. 写入临时文件
   try {
     fsImpl.writeFileSync(tmpPath, serialized, 'utf8');
+    tryFsyncFileSync(fsImpl, tmpPath);
   } catch (err) {
     try { if (fsImpl.existsSync(tmpPath)) fsImpl.unlinkSync(tmpPath); } catch {}
     return { ok: false, phase: 'write_temp', ...(err?.code ? { code: err.code } : {}), error: err?.message || '写入临时文件失败', path: resolved };
@@ -123,15 +298,29 @@ function safeWriteJsonSync(targetPath, data, options = {}) {
 function safeReadJsonSync(targetPath, fallbackValue = null, options = {}) {
   const fsImpl = options.fs || fs;
   if (!targetPath) {
-    return { ok: false, data: fallbackValue, exists: false, corrupted: false, error: '未指定目标路径' };
+    return {
+      ok: false,
+      data: fallbackValue,
+      exists: false,
+      corrupted: false,
+      error: '未指定目标路径'
+    };
   }
 
   const resolved = path.resolve(targetPath);
+  let fileStat = null;
   if (typeof fsImpl.statSync === 'function') {
     try {
-      const st = fsImpl.statSync(resolved);
-      if (st && typeof st.isDirectory === 'function' && st.isDirectory()) {
-        return { ok: false, data: fallbackValue, exists: true, corrupted: false, code: 'EISDIR', error: '目标路径是一个目录，无法作为文件读取' };
+      fileStat = fsImpl.statSync(resolved);
+      if (fileStat && typeof fileStat.isDirectory === 'function' && fileStat.isDirectory()) {
+        return {
+          ok: false,
+          data: fallbackValue,
+          exists: true,
+          corrupted: false,
+          code: 'EISDIR',
+          error: '目标路径是一个目录，无法作为文件读取'
+        };
       }
     } catch (statErr) {
       if (statErr && statErr.code === 'ENOENT') {
@@ -154,12 +343,23 @@ function safeReadJsonSync(targetPath, fallbackValue = null, options = {}) {
   try {
     content = fsImpl.readFileSync(resolved, 'utf8');
   } catch (err) {
-    return { ok: false, data: fallbackValue, exists: true, corrupted: false, code: err?.code, error: err?.message || '读取文件失败' };
+    return {
+      ok: false,
+      data: fallbackValue,
+      exists: true,
+      corrupted: false,
+      code: err?.code,
+      error: err?.message || '读取文件失败'
+    };
   }
 
-  if (!content.trim()) {
-    // 空文件属于内容损坏
-    return { ok: false, data: fallbackValue, exists: true, corrupted: true, error: '文件内容为空' };
+  if (!/[^\s\0]/.test(content)) {
+    // 空文件或断电产生的全零字节文件属于内容损坏，不复制为 .corrupt，优先尝试从完好备份恢复
+    const emptyErr =
+      content.length > 0 && content.includes('\0') ? '文件内容全为零字节' : '文件内容为空';
+    const recovered = tryRecoverFromBackupSync(fsImpl, options, emptyErr, null);
+    if (recovered) return recovered;
+    return { ok: false, data: fallbackValue, exists: true, corrupted: true, error: emptyErr };
   }
 
   try {
@@ -172,35 +372,19 @@ function safeReadJsonSync(targetPath, fallbackValue = null, options = {}) {
     }
     return { ok: true, data: parsed, exists: true, corrupted: false };
   } catch (parseErr) {
-    // 文件内容损坏
+    // 文件内容损坏：按内容哈希去重并限制 .corrupt 副本数量上限
     let quarantinePath = null;
     if (options.quarantineCorrupt !== false) {
-      try {
-        const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-        quarantinePath = resolved.replace(/\.json$/i, '') + `.corrupt.${stamp}.json`;
-        fsImpl.copyFileSync(resolved, quarantinePath);
-      } catch {}
+      quarantinePath = quarantineCorruptFileSync(fsImpl, resolved, content, fileStat, options);
     }
 
-    // 尝试从备用文件恢复（如果有明确备份路径）
-    if (options.backupPath && fsImpl.existsSync(options.backupPath)) {
-      try {
-        const bakContent = fsImpl.readFileSync(options.backupPath, 'utf8');
-        const bakParsed = JSON.parse(bakContent);
-        if (!options.validate || options.validate(bakParsed)) {
-          return {
-            ok: true,
-            data: bakParsed,
-            exists: true,
-            corrupted: true,
-            recoveredFromBackup: true,
-            backupPath: options.backupPath,
-            quarantinePath,
-            error: parseErr?.message || '原始文件损坏，已从备份恢复'
-          };
-        }
-      } catch {}
-    }
+    const recovered = tryRecoverFromBackupSync(
+      fsImpl,
+      options,
+      parseErr?.message || '原始文件损坏，已从备份恢复',
+      quarantinePath
+    );
+    if (recovered) return recovered;
 
     return {
       ok: false,
@@ -447,6 +631,7 @@ function withFileLockSync(targetPath, fn, timeoutOrOptions = DEFAULT_FILE_LOCK_T
 module.exports = {
   safeWriteJsonSync,
   safeReadJsonSync,
+  safeCopyFileAtomicSync,
   withFileLockSync,
   acquireSyncFileLock,
   withFileLockAsync,

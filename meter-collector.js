@@ -19,7 +19,7 @@ const origFsMethods = {
   statSync: fs.statSync,
   existsSync: fs.existsSync
 };
-const { safeWriteJsonSync, safeReadJsonSync, withFileLockSync, withFileLockAsync } = require('./meter-storage');
+const { safeWriteJsonSync, safeReadJsonSync, safeCopyFileAtomicSync, withFileLockSync, withFileLockAsync } = require('./meter-storage');
 const {
   buildCliProxyEnv,
   detectProxyConfig,
@@ -1571,6 +1571,16 @@ function quarantineSyntheticCalls(overridePathOrDir, options = {}) {
   }
 }
 
+function getBakStatSnapshot(fsImpl, bakPath) {
+  try {
+    const bakSt = fsImpl.statSync(bakPath);
+    if (bakSt && typeof bakSt.isFile === 'function' && bakSt.isFile()) {
+      return { exists: true, mtimeMs: bakSt.mtimeMs || 0, size: bakSt.size || 0 };
+    }
+  } catch {}
+  return { exists: false, mtimeMs: 0, size: 0 };
+}
+
 function loadPricingLedger(overridePathOrDir, options = {}) {
   const fsImpl = (options && options.fs) || fs;
   const p = path.resolve(getPricingLedgerPath(overridePathOrDir));
@@ -1594,14 +1604,27 @@ function loadPricingLedger(overridePathOrDir, options = {}) {
     return createUnreadableLedger(p, '账本目标路径不是普通文件', false, 'unreadable_guard', nonFileCode);
   }
 
+  const bakPath = p.replace(/\.json$/i, '') + '.bak.json';
+  const bakSnap = !options?.fs ? getBakStatSnapshot(fsImpl, bakPath) : null;
+
   if (!options?.fs) {
     const cached = ledgerCacheByPath.get(cacheKey);
-    if (cached && !cached.ledger?.__corrupted && !cached.ledger?.__unreadable && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
-      return cached.ledger;
+    if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+      if (!cached.ledger?.__corrupted && !cached.ledger?.__unreadable) {
+        return cached.ledger;
+      }
+      if (
+        cached.ledger?.__corrupted &&
+        cached.ledger?.__guardPhase === 'corrupted_guard' &&
+        bakSnap &&
+        cached.bakExists === bakSnap.exists &&
+        cached.bakMtimeMs === bakSnap.mtimeMs &&
+        cached.bakSize === bakSnap.size
+      ) {
+        return cached.ledger;
+      }
     }
   }
-
-  const bakPath = p.replace(/\.json$/i, '') + '.bak.json';
   const readRes = safeReadJsonSync(p, null, {
     fs: fsImpl,
     backupPath: bakPath,
@@ -1616,9 +1639,27 @@ function loadPricingLedger(overridePathOrDir, options = {}) {
   }
 
   if (readRes.corrupted && !readRes.recoveredFromBackup) {
-    ledgerCacheByPath.delete(cacheKey);
+    const corruptedLedger = createUnreadableLedger(
+      p,
+      readRes.error,
+      true,
+      'corrupted_guard',
+      readRes.code
+    );
+    if (!options?.fs && bakSnap) {
+      ledgerCacheByPath.set(cacheKey, {
+        ledger: corruptedLedger,
+        mtimeMs: st.mtimeMs,
+        size: st.size,
+        bakExists: bakSnap.exists,
+        bakMtimeMs: bakSnap.mtimeMs,
+        bakSize: bakSnap.size
+      });
+    } else {
+      ledgerCacheByPath.delete(cacheKey);
+    }
     // 文件存在但损坏且无备份可恢复，绝不能当作正常空数据覆盖
-    return createUnreadableLedger(p, readRes.error, true, 'corrupted_guard', readRes.code);
+    return corruptedLedger;
   }
 
   if (!readRes.ok || !readRes.data || typeof readRes.data !== 'object') {
@@ -1662,7 +1703,7 @@ function loadPricingLedger(overridePathOrDir, options = {}) {
         }
       }
       if (shouldCopyBak) {
-        fsImpl.copyFileSync(p, bakPath);
+        safeCopyFileAtomicSync(p, bakPath, { fs: fsImpl });
       }
     } catch { }
   }

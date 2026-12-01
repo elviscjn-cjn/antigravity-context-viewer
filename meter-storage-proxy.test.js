@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { safeWriteJsonSync, safeReadJsonSync } = require('./meter-storage');
+const { safeWriteJsonSync, safeReadJsonSync, safeCopyFileAtomicSync } = require('./meter-storage');
 const {
   detectProxyConfig,
   applyProxyEnvironment,
@@ -184,6 +184,109 @@ test('loadPricingLedger & recordModelCalls: 损坏文件隔离保护与拒绝空
     const recoveredLedger = loadPricingLedger(tempDir);
     assert.equal(recoveredLedger.__corrupted, undefined);
     assert.equal(recoveredLedger.calls['call-from-bak']?.outputTokens, 50);
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('safeReadJsonSync: 重复读取同一损坏文件仅生成 1 份 .corrupt 备份，且不同损坏按上限轮转', () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-corrupt-cap-'));
+  try {
+    const targetPath = path.join(tempDir, 'pricing_ledger_v1.json');
+    const bakPath = path.join(tempDir, 'pricing_ledger_v1.bak.json');
+    fs.writeFileSync(targetPath, '{ invalid json truncated...', 'utf8');
+    fs.writeFileSync(bakPath, '{ also broken bak...', 'utf8');
+
+    const res1 = safeReadJsonSync(targetPath, null, { backupPath: bakPath });
+    assert.equal(res1.ok, false);
+    assert.equal(res1.corrupted, true);
+    assert.ok(res1.quarantinePath);
+
+    for (let i = 0; i < 5; i++) {
+      const resN = safeReadJsonSync(targetPath, null, { backupPath: bakPath });
+      assert.equal(resN.ok, false);
+      assert.equal(resN.quarantinePath, res1.quarantinePath);
+    }
+    assert.equal(fs.readdirSync(tempDir).filter((f) => f.includes('.corrupt.')).length, 1);
+
+    for (let i = 1; i <= 5; i++) {
+      fs.writeFileSync(targetPath, `{ broken variant ${i}`, 'utf8');
+      safeReadJsonSync(targetPath, null, { maxCorruptBackups: 3 });
+    }
+    assert.equal(fs.readdirSync(tempDir).filter((f) => f.includes('.corrupt.')).length, 3);
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('safeReadJsonSync: 全 NUL (\\x00) 损坏文件不生成 .corrupt 副本且支持从完好 .bak 恢复', () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-nul-corrupt-'));
+  try {
+    const targetPath = path.join(tempDir, 'pricing_ledger_v1.json');
+    const bakPath = path.join(tempDir, 'pricing_ledger_v1.bak.json');
+    fs.writeFileSync(targetPath, Buffer.alloc(4096, 0));
+
+    const res1 = safeReadJsonSync(targetPath, null, { backupPath: bakPath });
+    assert.equal(res1.ok, false);
+    assert.equal(res1.corrupted, true);
+    assert.equal(fs.readdirSync(tempDir).filter((f) => f.includes('.corrupt.')).length, 0);
+
+    fs.writeFileSync(bakPath, JSON.stringify({ version: '1.0.0', calls: { ok: 1 } }), 'utf8');
+    const res2 = safeReadJsonSync(targetPath, null, { backupPath: bakPath });
+    assert.equal(res2.ok, true);
+    assert.equal(res2.recoveredFromBackup, true);
+    assert.equal(res2.data.calls.ok, 1);
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('loadPricingLedger: 主文件与 .bak 同时损坏时多次调用不膨胀 .corrupt，修复 .bak 后立即恢复', () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-dual-corrupt-'));
+  try {
+    const ledgerPath = path.join(tempDir, 'pricing_ledger_v1.json');
+    const bakPath = path.join(tempDir, 'pricing_ledger_v1.bak.json');
+    fs.writeFileSync(ledgerPath, '{ broken primary', 'utf8');
+    fs.writeFileSync(bakPath, '{ broken backup', 'utf8');
+
+    for (let i = 0; i < 5; i++) {
+      const ledger = loadPricingLedger(tempDir);
+      assert.equal(ledger.__corrupted, true);
+      assert.equal(ledger.__guardPhase, 'corrupted_guard');
+    }
+    assert.equal(fs.readdirSync(tempDir).filter((f) => f.includes('.corrupt.')).length, 1);
+
+    fs.writeFileSync(
+      bakPath,
+      JSON.stringify({ version: '1.0.0', updatedAt: '', calls: { recovered: { outputTokens: 12 } } }),
+      'utf8'
+    );
+    const recovered = loadPricingLedger(tempDir);
+    assert.equal(recovered.__corrupted, undefined);
+    assert.equal(recovered.calls.recovered?.outputTokens, 12);
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('safeCopyFileAtomicSync: 备份重命名失败时不破坏既有 .bak.json 且清理临时文件', () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-atomic-bak-'));
+  try {
+    const srcPath = path.join(tempDir, 'pricing_ledger_v1.json');
+    const bakPath = path.join(tempDir, 'pricing_ledger_v1.bak.json');
+    fs.writeFileSync(srcPath, '{"version":"2.0"}', 'utf8');
+    fs.writeFileSync(bakPath, '{"version":"1.0"}', 'utf8');
+
+    const mockFs = {
+      ...fs,
+      renameSync() {
+        throw new Error('EPERM');
+      }
+    };
+    const res = safeCopyFileAtomicSync(srcPath, bakPath, { fs: mockFs });
+    assert.equal(res.ok, false);
+    assert.equal(fs.readFileSync(bakPath, 'utf8'), '{"version":"1.0"}');
+    assert.equal(fs.readdirSync(tempDir).filter((f) => f.endsWith('.tmp')).length, 0);
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
