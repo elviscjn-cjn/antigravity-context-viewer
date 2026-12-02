@@ -210,6 +210,9 @@
   `;
 
   const AUX_NATIVE_TAB_CSS = `
+    /* Keep native tab content on the same moving edge as its slide shell. */
+    [data-testid="aux-pane-split"][data-split-three-layer-slide] > div > [data-split-sized]:has(#ag-context-meter){width:100% !important;}
+    [data-testid="aux-pane-split"][data-split-three-layer-slide] > [style*="visibility: hidden"]:has(> [data-split-sized] [data-side-panel-open="false"]):not([data-ag-ws-force-keep-open="true"]){min-width:0 !important;max-width:0 !important;flex-basis:0 !important;}
     .ag-aux-native-tab-wrap {
       position: relative;
       display: inline-flex;

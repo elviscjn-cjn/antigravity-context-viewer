@@ -1,6 +1,6 @@
 (function () {
-  const METER_VERSION = '0.9.4';
-  const METER_DISPLAY_VERSION = '0.9.4';
+  const METER_VERSION = '0.9.5';
+  const METER_DISPLAY_VERSION = '0.9.5';
 
   'use strict';
   const __hasCustomHostTransport = typeof globalThis !== 'undefined'
@@ -6670,6 +6670,9 @@
         dragCtx.targetBox.style.width = wCss;
         dragCtx.targetBox.style.maxWidth = wCss;
         dragCtx.targetBox.style.flexBasis = wCss;
+        dragCtx.targetBox.setAttribute?.('data-ag-aux-applied-width', wCss);
+        dragCtx.targetBox.setAttribute?.('data-ag-aux-applied-maxwidth', wCss);
+        dragCtx.targetBox.setAttribute?.('data-ag-aux-applied-flexbasis', wCss);
       }
     }
 
@@ -41221,7 +41224,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       contextBudget: effectiveContextBudget,
       model: modelName,
       modelLabel: modelName,
-      version: typeof METER_DISPLAY_VERSION === 'string' ? METER_DISPLAY_VERSION : 'v0.9.4'
+      version: typeof METER_DISPLAY_VERSION === 'string' ? METER_DISPLAY_VERSION : 'v0.9.5'
     };
     const mergedData = sessionViewsMockDataOverrideForTest
       ? { ...baseData, ...sessionViewsMockDataOverrideForTest }

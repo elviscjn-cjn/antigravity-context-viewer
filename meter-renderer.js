@@ -1,6 +1,6 @@
 (function () {
-  const METER_VERSION = '0.9.4';
-  const METER_DISPLAY_VERSION = '0.9.4';
+  const METER_VERSION = '0.9.5';
+  const METER_DISPLAY_VERSION = '0.9.5';
 
   'use strict';
   const __hasCustomHostTransport = typeof globalThis !== 'undefined'
@@ -21323,7 +21323,7 @@
         aria-label="Antigravity Context Meter" data-i18n-aria="panel.ctx.fullName">💬 当前会话上下文</span>
     </div>
     <div class="panel-header-actions ctx-header-actions">
-      <span id="v" class="panel-version-text">0.9.4</span>
+      <span id="v" class="panel-version-text">0.9.5</span>
       <!-- 插件面板三语言快速切换分段按钮 -->
       <div id="panel-lang-top-segmented" class="ctx-segmented ctx-lang-top-segmented" role="group" aria-label="插件面板语言"
         data-i18n-aria="settings.panelLang.aria">
@@ -23696,7 +23696,7 @@
         data-i18n="tokens.title">本机已记录用量</span>
     </div>
     <div class="panel-header-actions">
-      <span id="v-tokens" class="panel-version-text">0.9.4</span>
+      <span id="v-tokens" class="panel-version-text">0.9.5</span>
       <button id="close-tokens" class="panel-icon-btn" type="button" aria-label="收起详情"
         data-i18n-aria="header.close.aria">×</button>
     </div>
@@ -24920,7 +24920,7 @@
     <div style="display:flex;align-items:center;gap:6px">
       <span id="up-pop-title" style="font-weight:600;font-size:12px;color:var(--ag-text-primary)"
         data-i18n="update.title">🚀 检查更新</span>
-      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">0.9.4</span>
+      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">0.9.5</span>
     </div>
     <button id="btn-close-update-pop" class="panel-icon-btn" type="button"
       style="padding:1px 5px;font-size:13px">×</button>
@@ -39220,6 +39220,9 @@ try {
         dragCtx.targetBox.style.width = wCss;
         dragCtx.targetBox.style.maxWidth = wCss;
         dragCtx.targetBox.style.flexBasis = wCss;
+        dragCtx.targetBox.setAttribute?.('data-ag-aux-applied-width', wCss);
+        dragCtx.targetBox.setAttribute?.('data-ag-aux-applied-maxwidth', wCss);
+        dragCtx.targetBox.setAttribute?.('data-ag-aux-applied-flexbasis', wCss);
       }
     }
 
@@ -105993,6 +105996,9 @@ function initCrossSessionInsightsControls() {
   `;
 
   const AUX_NATIVE_TAB_CSS = `
+    /* Keep native tab content on the same moving edge as its slide shell. */
+    [data-testid="aux-pane-split"][data-split-three-layer-slide] > div > [data-split-sized]:has(#ag-context-meter){width:100% !important;}
+    [data-testid="aux-pane-split"][data-split-three-layer-slide] > [style*="visibility: hidden"]:has(> [data-split-sized] [data-side-panel-open="false"]):not([data-ag-ws-force-keep-open="true"]){min-width:0 !important;max-width:0 !important;flex-basis:0 !important;}
     .ag-aux-native-tab-wrap {
       position: relative;
       display: inline-flex;
@@ -130257,7 +130263,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       contextBudget: effectiveContextBudget,
       model: modelName,
       modelLabel: modelName,
-      version: typeof METER_DISPLAY_VERSION === 'string' ? METER_DISPLAY_VERSION : 'v0.9.4'
+      version: typeof METER_DISPLAY_VERSION === 'string' ? METER_DISPLAY_VERSION : 'v0.9.5'
     };
     const mergedData = sessionViewsMockDataOverrideForTest
       ? { ...baseData, ...sessionViewsMockDataOverrideForTest }
@@ -143515,7 +143521,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '8325f7839bc421f6',
+    buildId: 'a5c152b123da78e0',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
