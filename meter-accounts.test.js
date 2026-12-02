@@ -2244,3 +2244,47 @@ test('v0.9.2 自动切号四项额度全矩阵、精确浮点阈值与旧规则�
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('openExternalUrlWithOsFallback falls back cleanly to OS browser launcher in standalone Node (live-host)', () => {
+  const calls = [];
+  const fakeSpawn = (cmd, args, opts) => {
+    calls.push({ cmd, args, opts });
+    return { on() {}, unref() {} };
+  };
+  const oauthUrl = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=abc&state=123';
+
+  // Standalone Node (electron=null) on macOS -> `open <url>`
+  const macRes = accountsMod.openExternalUrlWithOsFallback(oauthUrl, { electron: null, platform: 'darwin', spawn: fakeSpawn });
+  assert.equal(macRes.ok, true);
+  assert.equal(macRes.method, 'os_darwin');
+  assert.deepEqual(calls[0].cmd, 'open');
+  assert.deepEqual(calls[0].args, [oauthUrl]);
+
+  // Windows -> rundll32.exe (safe with `&` query params)
+  const winRes = accountsMod.openExternalUrlWithOsFallback(oauthUrl, { electron: null, platform: 'win32', spawn: fakeSpawn });
+  assert.equal(winRes.ok, true);
+  assert.equal(winRes.method, 'os_win32');
+  assert.equal(calls[1].cmd, 'rundll32.exe');
+  assert.deepEqual(calls[1].args, ['url.dll,FileProtocolHandler', oauthUrl]);
+
+  // Linux -> xdg-open
+  const linRes = accountsMod.openExternalUrlWithOsFallback(oauthUrl, { electron: null, platform: 'linux', spawn: fakeSpawn });
+  assert.equal(linRes.ok, true);
+  assert.equal(linRes.method, 'os_linux');
+  assert.equal(calls[2].cmd, 'xdg-open');
+
+  // Electron shell takes precedence when available
+  let openedViaShell = null;
+  const elRes = accountsMod.openExternalUrlWithOsFallback(oauthUrl, {
+    electron: { shell: { openExternal: (u) => { openedViaShell = u; } } },
+    spawn: fakeSpawn
+  });
+  assert.equal(elRes.ok, true);
+  assert.equal(elRes.method, 'electron_shell');
+  assert.equal(openedViaShell, oauthUrl);
+
+  // Rejects non-http(s) protocols
+  const badRes = accountsMod.openExternalUrlWithOsFallback('file:///etc/passwd', { electron: null, spawn: fakeSpawn });
+  assert.equal(badRes.ok, false);
+  assert.equal(badRes.method, 'invalid_protocol');
+});

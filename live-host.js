@@ -734,13 +734,14 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
           return;
         }
         if (req.url === '/accounts-action') {
-          const { getSharedAccountsManager, dispatchAccountsAction } = require('./meter-accounts');
+          const { getSharedAccountsManager, dispatchAccountsAction, openExternalUrlWithOsFallback } = require('./meter-accounts');
           const targetOrigin = normalizeLoopbackOrigin(request?.origin) || reqOrigin;
           const mgr = getSharedAccountsManager({ origin: targetOrigin });
           const requiresClientRestart = compareVersions(resolveLiveHostTargetVersion(), '2.34.0') >= 0;
           const outRes = await dispatchAccountsAction(mgr, request || {}, {
             requiresClientRestart,
-            allowManualRestartPending: requiresClientRestart
+            allowManualRestartPending: requiresClientRestart,
+            openExternal: (url) => openExternalUrlWithOsFallback(url)
           });
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify(outRes));

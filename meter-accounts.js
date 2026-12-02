@@ -13,7 +13,7 @@ const http = require('http');
 const https = require('https');
 const crypto = require('crypto');
 const { URL } = require('url');
-const { execFileSync, spawnSync } = require('child_process');
+const { execFileSync, spawn, spawnSync } = require('child_process');
 
 const { getStateDir, getAppDataDir } = require('./asar-engine');
 const { buildModelQuotaSnapshot, selectPrimaryQuotaBucket, getModelPoolKey, getSharedQuotaGroupKey } = require('./meter-core');
@@ -24,6 +24,53 @@ const {
   detectProxyConfig,
   redactProxyUrl
 } = require('./meter-proxy');
+
+function openExternalUrlWithOsFallback(targetUrl, deps = {}) {
+  const urlStr = String(targetUrl || '').trim();
+  let parsed;
+  try {
+    parsed = new URL(urlStr);
+  } catch {
+    return { ok: false, method: 'invalid_url', error: 'Invalid external URL' };
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return { ok: false, method: 'invalid_protocol', error: `Unsupported protocol: ${parsed.protocol}` };
+  }
+
+  try {
+    const electronMod = deps.electron !== undefined ? deps.electron : require('electron');
+    const shell = electronMod?.shell;
+    if (shell && typeof shell.openExternal === 'function') {
+      Promise.resolve(shell.openExternal(urlStr)).catch(() => { });
+      return { ok: true, method: 'electron_shell' };
+    }
+  } catch { }
+
+  const spawnFn = typeof deps.spawn === 'function' ? deps.spawn : spawn;
+  const platform = deps.platform || process.platform;
+  if (!deps.spawn && process.env.AG_METER_TEST_MODE === '1') {
+    return { ok: false, method: 'test_mode_skipped' };
+  }
+  try {
+    let child = null;
+    if (platform === 'win32') {
+      child = spawnFn('rundll32.exe', ['url.dll,FileProtocolHandler', urlStr], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true
+      });
+    } else if (platform === 'darwin') {
+      child = spawnFn('open', [urlStr], { detached: true, stdio: 'ignore' });
+    } else {
+      child = spawnFn('xdg-open', [urlStr], { detached: true, stdio: 'ignore' });
+    }
+    child?.on?.('error', () => { });
+    child?.unref?.();
+    return { ok: true, method: `os_${platform}` };
+  } catch (err) {
+    return { ok: false, method: `os_${platform}`, error: err?.message || String(err) };
+  }
+}
 
 // 宿主官方 OAuth Client 成对非敏感摘要锚点（严禁在源码硬编码 OAuth 客户端密钥字面量，运行时按需从本机已安装的 Antigravity 二进制/环境变量读取）
 // 注意：每个 client_id 与其对应 client_secret 必须严格成对绑定，不可交叉混配
@@ -2368,10 +2415,19 @@ function createAccountsManager(options = {}) {
               if (typeof openExternal === 'function') {
                 Promise.resolve(openExternal(authUrl)).catch(() => { });
               } else {
-                try {
-                  const { shell } = require('electron');
-                  shell?.openExternal?.(authUrl);
-                } catch { }
+                const openRes = openExternalUrlWithOsFallback(authUrl);
+                if (!openRes.ok && openRes.method !== 'test_mode_skipped' && !settled) {
+                  settled = true;
+                  clearTimeout(timer);
+                  try { s.close(); } catch { }
+                  reject(attachStageErrorMeta(
+                    new Error(`无法自动打开系统浏览器进行 OAuth 授权（${openRes.error || openRes.method}）`),
+                    'browser_open',
+                    '127.0.0.1',
+                    null,
+                    null
+                  ));
+                }
               }
             });
           };
@@ -4283,7 +4339,10 @@ async function dispatchAccountsAction(mgr, payload = {}, options = {}) {
     case 'import_tools':
       return { ...mgr.importFromAntigravityTools(payload.emails || null), overview: mgr.getOverviewState() };
     case 'oauth_login':
-      return { ...(await mgr.startOAuthLogin()), overview: mgr.getOverviewState() };
+      return {
+        ...(await mgr.startOAuthLogin(typeof options.openExternal === 'function' ? { openExternal: options.openExternal } : {})),
+        overview: mgr.getOverviewState()
+      };
     case 'remove':
       return { ...mgr.removeAccount(payload.email), overview: mgr.getOverviewState() };
     case 'refresh_quota': {
@@ -4388,6 +4447,7 @@ module.exports = {
   createAccountsManager,
   getSharedAccountsManager,
   dispatchAccountsAction,
+  openExternalUrlWithOsFallback,
   fetchAccountQuotaViaCloudCode,
   fetchJsonWithProxy,
   CLOUDCODE_DAILY_URL,
