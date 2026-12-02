@@ -4,13 +4,21 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
-const { connect, normalizeLoopbackOrigin, getAppDataDir } = require('./local-api');
+const {
+  connect,
+  normalizeLoopbackOrigin,
+  parseExplicitPort,
+  getAppDataDir,
+  discoverAntigravityCdp,
+  createCdpClient
+} = require('./local-api');
 const {
   collect,
   collectTurnState,
   getTokenHistoryResponse,
   collectSessionTimelineAsync,
   fetchQuotaSnapshotFromHost,
+  evaluateSharedAutoQuotaGate,
   checkUpdateAsync,
   applyUpdateAsync,
   recordModelCallsAsync,
@@ -138,6 +146,7 @@ const ALLOWED_ROUTES = [
   '/session-timeline',
   '/quota',
   '/record-calls',
+  '/record-task-quota',
   '/get-settings',
   '/save-settings',
   '/launch-cli',
@@ -153,6 +162,10 @@ const ALLOWED_ROUTES = [
   '/rehydrate-disable',
   '/rehydrate-restore',
   '/rehydrate-install-python',
+  '/autoguard-status',
+  '/autoguard-apply',
+  '/autoguard-disable',
+  '/autoguard-restore',
   '/modules-status',
   '/toggle-module',
   '/test-proxy',
@@ -162,12 +175,27 @@ const ALLOWED_ROUTES = [
   '/accounts-action',
   '/sync-pricing',
   '/open-dashboard-browser',
+  '/predict-next-prompt',
+  '/host-guard-status',
+  '/host-guard-action',
+  '/host-theme',
+  '/host-install-path',
   '/shutdown',
   '/restart-host'
 ];
 
 const LIVE_HOST_STARTED_AT = Date.now();
 const LIVE_HOST_BUILD_ID = getHostCoreBuildId(__dirname);
+
+function hasBundledRuntimeI18nAssets(baseDir = __dirname) {
+  const root = baseDir || __dirname;
+  if (!fs.existsSync(path.join(root, 'live-i18n.js'))) return false;
+  const hasDict = fs.existsSync(path.join(root, 'i18n', 'zh-CN.json')) ||
+    fs.existsSync(path.join(root, 'src', 'i18n', 'zh-CN.json'));
+  const hasRuntime = fs.existsSync(path.join(root, 'i18n', 'i18n-runtime.js')) ||
+    fs.existsSync(path.join(root, 'src', 'i18n', 'i18n-runtime.js'));
+  return hasDict && hasRuntime;
+}
 const LIVE_CAPABILITIES = {
   scan: true,
   turnState: true,
@@ -180,13 +208,18 @@ const LIVE_CAPABILITIES = {
   contextUnlock: true,
   enhance: true,
   rehydrate: true,
+  autoguard: true,
   modules: true,
   accounts: true,
   checkUpdate: true,
   applyUpdate: true,
   restartHost: false,
   hotReload: true,
-  syncPricing: true
+  syncPricing: true,
+  predictNextPrompt: true,
+  hostGuard: true,
+  hostTheme: true,
+  hostInstallPath: true
 };
 
 function timingSafeTokenEqual(provided, expected) {
@@ -197,9 +230,33 @@ function timingSafeTokenEqual(provided, expected) {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShutdown = null, startedAt = LIVE_HOST_STARTED_AT, _applyUpdateAsync = applyUpdateAsync }) {
+function createLiveRequestHandler({
+  api,
+  secret,
+  getAllowedOrigins = null,
+  onShutdown = null,
+  startedAt = LIVE_HOST_STARTED_AT,
+  _applyUpdateAsync = applyUpdateAsync,
+  cdpPort = null,
+  rootDir = __dirname,
+  _injectRuntimeI18n = null,
+  _probeRuntimeI18n = null
+}) {
   let activeApplyUpdateCount = 0;
   let deferredShutdownRequested = false;
+  const boundCdpPort = parseExplicitPort(cdpPort);
+  const buildRuntimeI18nOpts = () => ({
+    rootDir,
+    stateDir: getStateDir(),
+    ...(boundCdpPort ? { port: boundCdpPort, strictPort: true } : {})
+  });
+  const getRuntimeI18nFns = () => {
+    const liveI18n = (_injectRuntimeI18n && _probeRuntimeI18n) ? null : require('./live-i18n');
+    return {
+      injectFn: _injectRuntimeI18n || liveI18n.injectRuntimeI18nIntoTargets,
+      probeFn: _probeRuntimeI18n || liveI18n.probeRuntimeI18nTargets
+    };
+  };
   const resolveAllowedSet = () => {
     const set = new Set();
     const addAllowed = (raw) => {
@@ -252,6 +309,15 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
       if (exceeded) return;
       try {
         const request = JSON.parse(body || '{}');
+        if (req.url === '/record-task-quota') {
+          const { mergeRendererTaskQuotaObservation } = require('./meter-collector');
+          const out = (body || '').length > 64 * 1024
+            ? { ok: false, error: 'payload_too_large' }
+            : mergeRendererTaskQuotaObservation(request && typeof request === 'object' ? request : {});
+          res.writeHead(out.ok === false ? 400 : 200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(out));
+          return;
+        }
         if (req.url === '/record-calls') {
           const calls = Array.isArray(request.calls) ? request.calls : [];
           if (calls.length > MAX_RECORD_CALLS) {
@@ -401,6 +467,34 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
           res.end(JSON.stringify(result));
           return;
         }
+        if (req.url === '/autoguard-status') {
+          const { getAutoGuardStatusAsync, sanitizeAutoGuardRendererOptions } = require('./meter-autoguard');
+          const result = await getAutoGuardStatusAsync(sanitizeAutoGuardRendererOptions(request, 'status'));
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ ok: true, data: result }));
+          return;
+        }
+        if (req.url === '/autoguard-apply') {
+          const { applyAutoGuardAsync, sanitizeAutoGuardRendererOptions } = require('./meter-autoguard');
+          const result = await applyAutoGuardAsync(sanitizeAutoGuardRendererOptions(request, 'apply'));
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(result));
+          return;
+        }
+        if (req.url === '/autoguard-disable') {
+          const { disableAutoGuardAsync, sanitizeAutoGuardRendererOptions } = require('./meter-autoguard');
+          const result = await disableAutoGuardAsync(sanitizeAutoGuardRendererOptions(request, 'disable'));
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(result));
+          return;
+        }
+        if (req.url === '/autoguard-restore') {
+          const { restoreAutoGuardAsync, sanitizeAutoGuardRendererOptions } = require('./meter-autoguard');
+          const result = await restoreAutoGuardAsync(sanitizeAutoGuardRendererOptions(request, 'restore'));
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(result));
+          return;
+        }
         if (req.url === '/test-proxy') {
           const { testProxyHealth } = require('./modules-config');
           const report = await testProxyHealth(request?.proxyUrl);
@@ -411,12 +505,27 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
         if (req.url === '/modules-status') {
           const { loadModulesConfig, inspectDiskModules } = require('./modules-config');
           const cfg = loadModulesConfig();
+          const disk = inspectDiskModules(request?.asarPath || null);
+          const runtime = buildLiveRuntimeModulesMeta(cfg, request?.asarPath || null);
+          if (!disk.chineseReady && hasBundledRuntimeI18nAssets(rootDir)) {
+            const diskZhActive = Boolean(cfg.modules?.chinese?.enabled && String(cfg.modules?.chinese?.language || '').toLowerCase() !== 'en');
+            let runtimeChineseActive = false;
+            try {
+              const { probeFn } = getRuntimeI18nFns();
+              const probeRes = await probeFn(buildRuntimeI18nOpts());
+              runtimeChineseActive = Boolean(probeRes && probeRes.chineseActiveTargets > 0);
+            } catch { }
+            runtime.chineseActive = runtimeChineseActive;
+            runtime.chineseMode = 'cdp-runtime';
+            runtime.chineseRuntimeAvailable = true;
+            runtime.chineseNeedsRestart = diskZhActive !== runtimeChineseActive;
+          }
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({
             ok: true,
             data: cfg,
-            disk: inspectDiskModules(request?.asarPath || null),
-            runtime: buildLiveRuntimeModulesMeta(cfg, request?.asarPath || null),
+            disk,
+            runtime,
             configCorrupted: Boolean(cfg.__configCorrupted),
             configError: cfg.__configError || null,
             corruptedConfigPath: cfg.__corruptedConfigPath || null
@@ -439,6 +548,81 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
             ? Boolean(disk.chineseReady)
             : (mod === 'proxy' ? Boolean(disk.proxyReady) : Boolean(disk.meterReady));
 
+          // 免改盘模式下（app.asar 未注入 chinese），若内置 CDP 运行时资产完整，支持设置面板直接实时切换与注入
+          if (mod === 'chinese' && !hasDiskCapability && hasBundledRuntimeI18nAssets(rootDir)) {
+            const nextLang = normalizeClientLanguage(extra.language, targetEnable);
+            const nextEnabled = nextLang === 'zh-CN';
+            const nextBrand = extra.brandTitle !== undefined
+              ? normalizeBrandTitle(extra.brandTitle)
+              : normalizeBrandTitle(cfg.modules.chinese?.brandTitle);
+            cfg.modules.chinese.language = nextLang;
+            cfg.modules.chinese.enabled = nextEnabled;
+            cfg.modules.chinese.brandTitle = nextBrand;
+            cfg.modules.chinese.lastUpdated = new Date().toISOString();
+            saveModulesConfig(cfg);
+
+            const { injectFn, probeFn } = getRuntimeI18nFns();
+            const runtime = buildLiveRuntimeModulesMeta(cfg, extra.asarPath || null);
+            runtime.chineseMode = 'cdp-runtime';
+            runtime.chineseRuntimeAvailable = true;
+
+            if (nextEnabled || nextBrand !== 'english') {
+              let injectRes = null;
+              try {
+                injectRes = await injectFn({
+                  ...buildRuntimeI18nOpts(),
+                  chineseConfig: { enabled: nextEnabled, language: nextLang, brandTitle: nextBrand, shouldInject: true },
+                  force: true
+                });
+              } catch (err) {
+                injectRes = { ok: false, error: err?.message || String(err) };
+              }
+              const activeNow = Boolean(injectRes?.ok && nextEnabled);
+              runtime.chineseActive = activeNow;
+              runtime.chineseNeedsRestart = injectRes?.ok ? false : Boolean(nextEnabled);
+              const msg = injectRes?.ok
+                ? (nextEnabled ? '已通过免改盘 CDP 实时启用简体中文界面，无需重启' : '已实时更新免改盘品牌标题配置，无需重启')
+                : (injectRes?.reloadRequired
+                  ? '配置已保存，当前窗口存在旧版或外部汉化运行时，请按 Cmd/Ctrl+R 刷新后生效'
+                  : '配置已保存（免改盘模式），未能通过 CDP 即时注入当前窗口，请等待 watch 自动挂载或刷新窗口生效');
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify({
+                ok: true,
+                status: 'config_toggled',
+                mode: 'cdp-runtime',
+                data: cfg,
+                disk,
+                runtime,
+                restartRequired: Boolean(runtime.chineseNeedsRestart),
+                runtimeI18n: injectRes,
+                message: msg
+              }));
+              return;
+            }
+
+            let wasActive = false;
+            try {
+              const probeRes = await probeFn(buildRuntimeI18nOpts());
+              wasActive = Boolean(probeRes && probeRes.chineseActiveTargets > 0);
+            } catch { }
+            runtime.chineseActive = wasActive;
+            runtime.chineseNeedsRestart = wasActive;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({
+              ok: true,
+              status: 'config_toggled',
+              mode: 'cdp-runtime',
+              data: cfg,
+              disk,
+              runtime,
+              restartRequired: wasActive,
+              message: wasActive
+                ? '已关闭免改盘简体中文配置，请按 Cmd/Ctrl+R 刷新或重启窗口恢复官方英文界面'
+                : '已保持官方英文界面，无需重启'
+            }));
+            return;
+          }
+
           // 在热挂载模式或未持久化注入下尝试开启未注入模块时，给出可执行的外部补装指引，不假报切换成功
           if (targetEnable && !hasDiskCapability) {
             const modLabel = mod === 'chinese' ? '汉化' : (mod === 'proxy' ? '免 TUN 代理' : '核心监控');
@@ -453,7 +637,7 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
               data: cfg,
               disk,
               runtime: buildLiveRuntimeModulesMeta(cfg, extra.asarPath || null),
-              error: `当前客户端磁盘 ASAR 未注入${modLabel}组件（或组件不完整）。请先彻底退出 Antigravity（包含系统托盘），再${cmdHint} 完成持久化注入。`,
+              error: `当前客户端磁盘 ASAR 未注入${modLabel}组件（或组件不完整）。请先完全退出 Antigravity（包含系统托盘），再${cmdHint} 完成持久化注入。`,
               restartRequired: false
             }));
             return;
@@ -523,6 +707,7 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
             backendSource: 'live-host',
             pid: process.pid,
             startedAt,
+            cdpPort: boundCdpPort || null,
             capabilities: { ...LIVE_CAPABILITIES },
             origins: Array.from(resolveAllowedSet())
           }));
@@ -672,20 +857,44 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
         if (req.url === '/quota') {
           const reqTargetOrigin = normalizeLoopbackOrigin(request?.origin) || reqOrigin;
           const targetOrigin = allowedSet.has(reqTargetOrigin) ? reqTargetOrigin : reqOrigin;
+          const safeCsrfToken = (targetOrigin === reqOrigin && typeof request?.csrfToken === 'string' && request.csrfToken.trim())
+            ? request.csrfToken.trim()
+            : undefined;
+          const fallbackOrigins = Array.from(allowedSet).filter(o => o !== targetOrigin);
           const resData = await fetchQuotaSnapshotFromHost({
             force: request.force === true,
+            manual: request.manual === true,
+            isBackground: request.isBackground === true,
+            resetKey: typeof request?.resetKey === 'string' ? request.resetKey : '',
+            enforceAutoQuotaGate: true,
+            source: typeof request?.source === 'string' ? request.source : undefined,
+            expectedAccountScopeKey: typeof request?.expectedAccountScopeKey === 'string' ? request.expectedAccountScopeKey : undefined,
             origin: targetOrigin,
             backendSource: 'live-host',
             currentModel: request.currentModel || null,
-            browsePoolKey: request.browsePoolKey || null
+            browsePoolKey: request.browsePoolKey || null,
+            ...(safeCsrfToken ? { csrfToken: safeCsrfToken } : {}),
+            allowHostOriginFallback: true,
+            fallbackOrigins
           });
           const { _raw, ...safeData } = resData || {};
+          const liveSettingsNow = typeof getPluginSettings === 'function' ? getPluginSettings() : {};
+          const autoQuotaEnabledNow = liveSettingsNow?.autoQuotaRefreshEnabled !== false;
+          const directBackupQueryEnabledNow = liveSettingsNow?.directBackupAccountQuotaQueryEnabled === true;
           let accountSyncResult = null;
+          let syncedAccountsOverview = null;
           try {
             const { getSharedAccountsManager, deriveTrustedAutoSwitchQuotaContext } = require('./meter-accounts');
             const mgr = getSharedAccountsManager({ origin: targetOrigin });
             const switchInFlight = Boolean(mgr.isSwitchInFlight?.());
-            const sourceEmail = !switchInFlight
+            const isDiscardedOrInvalidIdentity = Boolean(
+              resData?.staleDiscarded === true ||
+              resData?.accountIdentityMismatch === true ||
+              resData?.identityVerified === false ||
+              resData?.errorKind === 'account_mismatch' ||
+              resData?.errorKind === 'unverified_account'
+            );
+            const sourceEmail = (!switchInFlight && !isDiscardedOrInvalidIdentity)
               ? (resData?.email || _raw?.planStatus?.email || _raw?.userStatus?.email || _raw?.email || resData?.planStatus?.email || null)
               : null;
             const activeDetectedEmail = !switchInFlight
@@ -696,11 +905,18 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
               raw: _raw,
               activeEmail: activeDetectedEmail
             });
-            if (!switchInFlight && trustCtx.trusted && trustCtx.email && resData?.snapshot) {
+            const shouldSkipAutoSwitchEval = Boolean(
+              isDiscardedOrInvalidIdentity ||
+              trustCtx.syncState === 'stale_discarded' ||
+              trustCtx.syncState === 'account_mismatch' ||
+              trustCtx.syncState === 'unverified_account'
+            );
+            if (!switchInFlight && !shouldSkipAutoSwitchEval && trustCtx.trusted && trustCtx.email && resData?.snapshot) {
               mgr.syncActiveHostQuotaSnapshot(resData, trustCtx.email);
+              syncedAccountsOverview = mgr.getOverviewState();
             }
-            const ov = mgr.getOverviewState();
-            if (!switchInFlight && ov.autoSwitch?.enabled) {
+            const ov = syncedAccountsOverview || mgr.getOverviewState();
+            if (!switchInFlight && !shouldSkipAutoSwitchEval && ov.autoSwitch?.enabled) {
               const requiresClientRestart = compareVersions(resolveLiveHostTargetVersion(), '2.34.0') >= 0;
               const evalSyncState = trustCtx.trusted
                 ? 'fresh'
@@ -709,7 +925,15 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
                 activeEmail: trustCtx.email || activeDetectedEmail,
                 activeSnapshot: resData?.snapshot || null,
                 syncState: evalSyncState,
-                allowLiveCandidateRefresh: true,
+                autoQuotaEnabled: autoQuotaEnabledNow,
+                directBackupAccountQuotaQueryEnabled: directBackupQueryEnabledNow,
+                autoQuotaGate: (req) => evaluateSharedAutoQuotaGate({
+                  manual: false,
+                  source: req?.source || 'autoswitch_candidate_backfill',
+                  nowMs: req?.nowMs,
+                  isBackground: request?.isBackground === true
+                }),
+                allowLiveCandidateRefresh: autoQuotaEnabledNow && directBackupQueryEnabledNow,
                 isGenerating: Boolean(request?.isGenerating),
                 hasUnsavedDraft: Boolean(request?.hasUnsavedDraft),
                 requiresClientRestart,
@@ -721,7 +945,7 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
             }
           } catch { }
           res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ ok: true, data: safeData, accountSyncResult }));
+          res.end(JSON.stringify({ ok: true, data: safeData, accountSyncResult, ...(syncedAccountsOverview ? { accountsOverview: syncedAccountsOverview } : {}) }));
           return;
         }
         if (req.url === '/accounts-overview') {
@@ -729,6 +953,9 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
           const targetOrigin = normalizeLoopbackOrigin(request?.origin) || reqOrigin;
           const mgr = getSharedAccountsManager({ origin: targetOrigin });
           await mgr.detectCurrentActiveAccount();
+          if (typeof mgr.hydrateMissingAvatars === 'function') {
+            void mgr.hydrateMissingAvatars({ limit: 4, allowRemoteFetch: false }).catch(() => { });
+          }
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify(mgr.getOverviewState()));
           return;
@@ -740,7 +967,15 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
           const requiresClientRestart = compareVersions(resolveLiveHostTargetVersion(), '2.34.0') >= 0;
           const outRes = await dispatchAccountsAction(mgr, request || {}, {
             requiresClientRestart,
-            allowManualRestartPending: requiresClientRestart
+            deferRestart: request?.deferRestart === true,
+            allowManualRestartPending: true,
+            persistOnVerifyMismatch: request?.persistOnVerifyMismatch !== false,
+            fetchActiveHostSnapshot: async ({ force, manual }) => fetchQuotaSnapshotFromHost({
+              origin: targetOrigin,
+              force: Boolean(force),
+              manual: manual !== false,
+              source: manual !== false ? 'manual_account_refresh' : 'auto_poll'
+            })
           });
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify(outRes));
@@ -748,8 +983,11 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
         }
         const scanOrigin = normalizeLoopbackOrigin(request?.origin) || reqOrigin;
         const effectiveOrigin = allowedSet.has(scanOrigin) ? scanOrigin : reqOrigin;
+        const effectiveCsrfToken = (effectiveOrigin === reqOrigin && typeof request?.csrfToken === 'string' && request.csrfToken.trim())
+          ? request.csrfToken.trim()
+          : undefined;
         if (req.url === '/turn-state') {
-          const data = await collectTurnState(effectiveOrigin, request.id);
+          const data = await collectTurnState(effectiveOrigin, request.id, effectiveCsrfToken ? { csrfToken: effectiveCsrfToken } : {});
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({
             ok: true,
@@ -761,19 +999,119 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
           }));
           return;
         }
+        if (req.url === '/host-guard-status') {
+          const { getHostGuardOverview } = require('./host-guard');
+          const out = getHostGuardOverview({
+            asarPath: typeof request?.asarPath === 'string' ? request.asarPath : undefined
+          });
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ ...out, backendVersion: PROJECT_VERSION, backendSource: 'live-host' }));
+          return;
+        }
+        if (req.url === '/host-guard-action') {
+          const action = String(request?.action || '').trim().toLowerCase();
+          const { enableHostGuard, disableHostGuard, getHostGuardOverview } = require('./host-guard');
+          const { recoverHostInstallation } = require('./host-recovery');
+          let out;
+          if (action === 'enable') {
+            out = await enableHostGuard({
+              asarPath: typeof request?.asarPath === 'string' ? request.asarPath : undefined,
+              port: request?.port ? Number(request.port) : undefined,
+              liveOnly: Boolean(request?.liveOnly)
+            });
+          } else if (action === 'disable') {
+            out = await disableHostGuard({
+              asarPath: typeof request?.asarPath === 'string' ? request.asarPath : undefined
+            });
+          } else if (action === 'recover') {
+            const rec = await recoverHostInstallation({
+              asarPath: typeof request?.asarPath === 'string' ? request.asarPath : undefined,
+              noHotInject: true
+            });
+            out = { ...rec, overview: getHostGuardOverview({}) };
+          } else if (action === 'check' || action === 'status') {
+            out = { ok: true, overview: getHostGuardOverview({}) };
+          } else {
+            out = { ok: false, error: '不支持的恢复操作' };
+          }
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ ...out, backendVersion: PROJECT_VERSION, backendSource: 'live-host' }));
+          return;
+        }
+        if (req.url === '/host-theme') {
+          const { readHostThemeConfig, writeHostThemeMode } = require('./local-api');
+          const action = String(request?.action || 'get').trim().toLowerCase();
+          const out = action === 'set'
+            ? await writeHostThemeMode(request?.mode, { origin: effectiveOrigin })
+            : readHostThemeConfig();
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ ...out, backendVersion: PROJECT_VERSION, backendSource: 'live-host' }));
+          return;
+        }
+        if (req.url === '/host-install-path') {
+          const {
+            resolveAsarTarget,
+            getConfiguredCustomAsarPath,
+            saveConfiguredCustomAsarPath,
+            clearConfiguredCustomAsarPath
+          } = require('./asar-engine');
+          const action = String(request?.action || 'get').trim().toLowerCase();
+          let out;
+          if (action === 'browse') {
+            out = { ok: false, supported: false, error: '当前热挂载桥接不支持原生目录选择器，请直接输入或粘贴安装路径' };
+          } else if (action === 'set') {
+            const resSave = saveConfiguredCustomAsarPath(request?.path || '');
+            out = { ...resSave, resolved: resolveAsarTarget(null, {}) };
+          } else if (action === 'clear') {
+            const resClr = clearConfiguredCustomAsarPath();
+            out = { ...resClr, resolved: resolveAsarTarget(null, {}) };
+          } else {
+            const customPath = getConfiguredCustomAsarPath();
+            const resolved = resolveAsarTarget(null, {});
+            out = {
+              ok: true,
+              customPath: customPath || null,
+              effectiveAsarPath: resolved?.asarPath || null,
+              effectiveSource: resolved?.source || 'not_found',
+              recordedTargetMissing: Boolean(resolved?.recordedTargetMissing),
+              recordedTargetPath: resolved?.recordedTargetPath || null
+            };
+          }
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ ...out, backendVersion: PROJECT_VERSION, backendSource: 'live-host' }));
+          return;
+        }
         if (req.url === '/predict-next-prompt') {
           const settings = getPluginSettings();
-          if (settings.nextPromptEnabled !== true) {
+          if (settings.nextPromptEnabled !== true && request?.allowWhenDisabled !== true) {
             res.setHeader('Content-Type', 'application/json');
             res.end(JSON.stringify({ ok: true, abstained: true, suggestion: '', reason: 'feature_disabled', requestCount: 0 }));
             return;
           }
-          const { predictNextPromptAsync } = require('./meter-next-prompt');
+          const { predictNextPromptAsync, extractTurnsFromRawSteps } = require('./meter-next-prompt');
+          let turns = Array.isArray(request?.turns) ? request.turns : [];
+          let turnsSource = turns.length > 0 ? 'renderer_turns' : 'none';
+          const hasValidPair = turns.some(t => t && (t.role === 'user' || t.sourceType === 'user') && (t.text || t.content))
+            && turns.some(t => t && (t.role === 'assistant' || t.sourceType === 'assistant') && (t.text || t.content));
+          if (!hasValidPair && typeof request?.cascadeId === 'string' && request.cascadeId.trim()) {
+            try {
+              const tl = await collectSessionTimelineAsync(request.cascadeId.trim(), { force: true });
+              const recentTurns = Array.isArray(tl?.recentConversationTurns) && tl.recentConversationTurns.length > 0
+                ? tl.recentConversationTurns
+                : extractTurnsFromRawSteps(tl?.rawSteps || [], 8);
+              if (recentTurns.length > 0) {
+                turns = recentTurns;
+                turnsSource = Array.isArray(tl?.recentConversationTurns) && tl.recentConversationTurns.length > 0
+                  ? 'timeline_recent_turns'
+                  : 'timeline_raw_steps';
+              }
+            } catch { }
+          }
           const safeInput = {
             cascadeId: typeof request?.cascadeId === 'string' ? request.cascadeId : undefined,
             turnId: typeof request?.turnId === 'string' ? request.turnId : undefined,
             language: typeof request?.language === 'string' ? request.language : undefined,
-            turns: Array.isArray(request?.turns) ? request.turns : [],
+            turns,
             preferences: Array.isArray(request?.preferences) ? request.preferences : [],
             verificationEvidence: typeof request?.verificationEvidence === 'string' ? request.verificationEvidence : undefined,
             taskMarkdown: typeof request?.taskMarkdown === 'string' ? request.taskMarkdown : undefined
@@ -781,13 +1119,18 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
           const predRes = await predictNextPromptAsync(safeInput, {
             origin: effectiveOrigin,
             model: typeof request?.model === 'string' && request.model.trim() ? request.model.trim() : undefined,
-            allowGetModelResponseFallback: request?.allowGetModelResponseFallback === true
+            allowGetModelResponseFallback: request?.allowGetModelResponseFallback !== false
           });
           res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ ...predRes, backendVersion: PROJECT_VERSION, backendSource: 'live-host' }));
+          res.end(JSON.stringify({ ...predRes, turnsSource, backendVersion: PROJECT_VERSION, backendSource: 'live-host' }));
           return;
         }
-        const data = await collect(effectiveOrigin, request.id, { force: request.force === true });
+        const data = await collect(effectiveOrigin, request.id, {
+          force: request.force === true,
+          ...(effectiveCsrfToken ? { csrfToken: effectiveCsrfToken } : {}),
+          allowHostOriginFallback: true,
+          fallbackOrigins: Array.from(allowedSet).filter(o => o !== effectiveOrigin)
+        });
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({
           ok: true,
@@ -811,6 +1154,12 @@ function getCliArgValue(flagName) {
   return '';
 }
 
+function resolveLiveHostCdpPort(explicitPort = null) {
+  return parseExplicitPort(
+    explicitPort ?? (getCliArgValue('--cdp-port') || process.env.AG_CDP_PORT)
+  );
+}
+
 function parseInitialOriginsEnv() {
   const cliOriginsB64 = getCliArgValue('--origins-b64');
   let raw = String(process.env.AG_LIVE_ORIGINS || '').trim();
@@ -829,35 +1178,157 @@ function parseInitialOriginsEnv() {
   return Array.from(new Set(raw.split(/[,;\s]+/).map(normalizeLoopbackOrigin).filter(Boolean)));
 }
 
-function discoverCdpPageOrigins() {
-  return new Promise((resolve) => {
-    try {
-      const portFile = path.join(getAppDataDir(), 'Antigravity', 'DevToolsActivePort');
-      if (!fs.existsSync(portFile)) return resolve([]);
-      const port = Number(fs.readFileSync(portFile, 'utf8').split(/\r?\n/)[0]);
-      if (!Number.isFinite(port) || port <= 0) return resolve([]);
-      const req = http.get(`http://127.0.0.1:${port}/json/list`, { agent: false }, res => {
-        let d = '';
-        res.on('data', c => d += c);
-        res.on('end', () => {
-          try {
-            const pages = JSON.parse(d);
-            const list = Array.from(new Set(
-              (Array.isArray(pages) ? pages : [])
-                .filter(item => item && item.type === 'page' && /^https?:\/\/127\.0\.0\.1:\d+\//.test(item.url))
-                .map(item => normalizeLoopbackOrigin(item.url))
-                .filter(Boolean)
-            ));
-            resolve(list);
-          } catch { resolve([]); }
-        });
-      });
-      req.setTimeout(2000, () => { req.destroy(); resolve([]); });
-      req.on('error', () => resolve([]));
-    } catch {
-      resolve([]);
+async function inspectLiveCdpState(options = {}) {
+  const discoverFn = typeof options._discoverCdp === 'function' ? options._discoverCdp : discoverAntigravityCdp;
+  try {
+    const discovered = await discoverFn(options);
+    const pages = Array.isArray(discovered?.pages) ? discovered.pages : [];
+    const origins = Array.from(new Set(pages.map(p => normalizeLoopbackOrigin(p?.url)).filter(Boolean)));
+    return {
+      cdpPortAlive: true,
+      port: discovered?.port || parseExplicitPort(options.port) || null,
+      pages,
+      origins
+    };
+  } catch (err) {
+    if (
+      err &&
+      (err.code === 'NO_PAGE_TARGETS' || String(err.message || '').includes('未找到 Antigravity 主窗口'))
+    ) {
+      const inferredPort = err.cdpPort || parseExplicitPort(options.port) || (() => {
+        try {
+          const portFile = path.join(getAppDataDir(options), 'Antigravity', 'DevToolsActivePort');
+          if (!fs.existsSync(portFile)) return null;
+          const p = Number(fs.readFileSync(portFile, 'utf8').split(/\r?\n/)[0]);
+          return Number.isFinite(p) && p > 0 ? p : null;
+        } catch {
+          return null;
+        }
+      })();
+      if (inferredPort) {
+        return {
+          cdpPortAlive: true,
+          port: inferredPort,
+          pages: [],
+          origins: []
+        };
+      }
     }
+    return {
+      cdpPortAlive: false,
+      port: null,
+      pages: [],
+      origins: []
+    };
+  }
+}
+
+async function discoverCdpPageOrigins(options = {}) {
+  const st = await inspectLiveCdpState(options);
+  return st.origins;
+}
+
+function isExternalWatchDaemonRunning(stateDir = null) {
+  try {
+    const pidFile = path.join(stateDir || getStateDir(), 'watch.pid');
+    if (!fs.existsSync(pidFile)) return false;
+    const raw = fs.readFileSync(pidFile, 'utf8').trim();
+    if (!raw) return false;
+    const pid = raw.startsWith('{') ? Number(JSON.parse(raw)?.pid) : parseInt(raw, 10);
+    if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return false;
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function reinjectMissingCdpPagesIfNeeded(cdpState, liveSessionInfo, options = {}) {
+  if (!cdpState || !Array.isArray(cdpState.pages) || cdpState.pages.length === 0) {
+    return { checked: 0, reinjected: false };
+  }
+  const stateDir = options.stateDir || getStateDir();
+  if (!options._ignoreWatchLock && isExternalWatchDaemonRunning(stateDir)) {
+    return { checked: 0, reinjected: false, skippedReason: 'watch_active' };
+  }
+  try {
+    const { loadModulesConfig } = require('./modules-config');
+    const cfg = loadModulesConfig({ stateDir });
+    if (cfg?.modules?.meter?.enabled === false) {
+      return { checked: 0, reinjected: false, skippedReason: 'meter_disabled' };
+    }
+  } catch { }
+
+  const verifiedPageMap = options.verifiedPageMap instanceof Map ? options.verifiedPageMap : null;
+  const reverifyIntervalMs = options.reverifyIntervalMs ?? 6000;
+  const now = Date.now();
+  const cdpClientFactory = typeof options._createCdpClient === 'function' ? options._createCdpClient : createCdpClient;
+  const expectedVer = liveSessionInfo?.version || PROJECT_VERSION;
+  const expectedPort = Number(liveSessionInfo?.port || 0);
+
+  if (verifiedPageMap) {
+    const aliveIds = new Set(cdpState.pages.map(p => p?.id).filter(Boolean));
+    for (const id of Array.from(verifiedPageMap.keys())) {
+      if (!aliveIds.has(id)) verifiedPageMap.delete(id);
+    }
+  }
+
+  let needsReinject = false;
+  let checked = 0;
+  for (const page of cdpState.pages) {
+    if (!page || !page.webSocketDebuggerUrl) continue;
+    const pageId = page.id || page.webSocketDebuggerUrl;
+    const prev = verifiedPageMap ? verifiedPageMap.get(pageId) : null;
+    if (prev && prev.url === page.url && now - prev.verifiedAt < reverifyIntervalMs) {
+      continue;
+    }
+    checked += 1;
+    let client = null;
+    try {
+      client = await cdpClientFactory(page.webSocketDebuggerUrl, { timeoutMs: 2500 });
+      const mounted = await client.evaluateValue(
+        `Boolean(window.__AGContextMeter && document.getElementById("ag-context-meter") && window.__AGContextMeter.version === ${JSON.stringify(expectedVer)} && window.__AGContextMeterLive && Number(window.__AGContextMeterLive.port) === ${expectedPort})`,
+        { timeoutMs: 2500 }
+      );
+      if (mounted === true) {
+        if (verifiedPageMap) verifiedPageMap.set(pageId, { url: page.url, verifiedAt: Date.now() });
+      } else {
+        needsReinject = true;
+        break;
+      }
+    } catch {
+      // 页面尚在初始化导航中，留待下一轮检查
+    } finally {
+      if (client) {
+        try { client.close(); } catch { }
+      }
+    }
+  }
+
+  if (!needsReinject) {
+    return { checked, reinjected: false };
+  }
+
+  const hotInjectFn = typeof options._hotInject === 'function'
+    ? options._hotInject
+    : require('./install').tryHotInjectDetailed;
+  const report = await hotInjectFn({
+    ...(cdpState.port ? { port: cdpState.port } : {}),
+    stateDir,
+    bundleDir: options.bundleDir || __dirname,
+    source: 'live-host-reopen',
+    liveInfo: liveSessionInfo,
+    liveVerified: true,
+    preferLiveHost: true
   });
+  if (report?.ok && verifiedPageMap) {
+    const ts = Date.now();
+    for (const page of cdpState.pages) {
+      const pageId = page?.id || page?.webSocketDebuggerUrl;
+      if (pageId) verifiedPageMap.set(pageId, { url: page.url, verifiedAt: ts });
+    }
+  }
+  return { checked, reinjected: Boolean(report?.ok), report };
 }
 
 function probeOriginAlive(origin) {
@@ -884,6 +1355,7 @@ async function startLiveHost() {
   if (cliStateDir) {
     process.env.AG_METER_STATE_DIR = path.resolve(cliStateDir);
   }
+  const cdpPort = resolveLiveHostCdpPort();
   const envOrigins = parseInitialOriginsEnv();
   let currentOrigins = envOrigins;
   let api = null;
@@ -904,7 +1376,7 @@ async function startLiveHost() {
       ? currentOrigins
       : [api.origin, ...currentOrigins];
   } else {
-    api = await connect();
+    api = await connect(cdpPort ? { port: cdpPort, strictPort: true } : {});
     currentOrigins = Array.isArray(api.origins) && api.origins.length ? api.origins : [api.origin];
   }
   const secret = crypto.randomBytes(32).toString('hex');
@@ -915,10 +1387,14 @@ async function startLiveHost() {
     : path.join(getStateDir(), '.live-session.json');
   const hostPidRaw = Number(process.env.AG_LIVE_HOST_PID || getCliArgValue('--host-pid') || 0);
   const watchHostPid = Number.isInteger(hostPidRaw) && hostPidRaw > 0 ? hostPidRaw : null;
+  const initialCdpPort = parseExplicitPort(process.env.AG_LIVE_CDP_PORT || getCliArgValue('--cdp-port'));
+  let activeCdpPort = initialCdpPort;
 
   let checkTimer = null;
   let server = null;
   let shuttingDown = false;
+  let liveSessionInfo = null;
+  const verifiedPageMap = new Map();
   const shutdownGracefully = () => {
     if (shuttingDown) return;
     shuttingDown = true;
@@ -952,8 +1428,16 @@ async function startLiveHost() {
     secret,
     getAllowedOrigins: () => currentOrigins,
     onShutdown: shutdownGracefully,
-    startedAt: LIVE_HOST_STARTED_AT
+    startedAt: LIVE_HOST_STARTED_AT,
+    cdpPort
   }));
+
+  const persistLiveStamp = (infoObj) => {
+    fs.mkdirSync(path.dirname(stamp), { recursive: true });
+    const tmpStamp = `${stamp}.tmp-${process.pid}`;
+    fs.writeFileSync(tmpStamp, JSON.stringify(infoObj, null, 2));
+    fs.renameSync(tmpStamp, stamp);
+  };
 
   server.listen(0, '127.0.0.1', () => {
     const info = {
@@ -962,6 +1446,7 @@ async function startLiveHost() {
       pid: process.pid,
       origin: api.origin,
       origins: currentOrigins,
+      ...(cdpPort ? { cdpPort } : {}),
       version: PROJECT_VERSION,
       hostBuildId: LIVE_HOST_BUILD_ID,
       backendSource: 'live-host',
@@ -971,16 +1456,16 @@ async function startLiveHost() {
       capabilities: Object.keys(LIVE_CAPABILITIES).filter(k => LIVE_CAPABILITIES[k]),
       startedAt: LIVE_HOST_STARTED_AT
     };
-    fs.mkdirSync(path.dirname(stamp), { recursive: true });
-    const tmpStamp = `${stamp}.tmp-${process.pid}`;
-    fs.writeFileSync(tmpStamp, JSON.stringify(info, null, 2));
-    fs.renameSync(tmpStamp, stamp);
+    liveSessionInfo = info;
+    persistLiveStamp(info);
     console.log('Context Meter local bridge ready on loopback port ' + info.port);
   });
 
   let misses = 0;
+  let checkBusy = false;
   checkTimer = setInterval(async () => {
-    if (shuttingDown) return;
+    if (shuttingDown || checkBusy) return;
+    checkBusy = true;
     try {
       if (watchHostPid) {
         try { process.kill(watchHostPid, 0); } catch {
@@ -988,9 +1473,30 @@ async function startLiveHost() {
           return;
         }
       }
-      const cdpOrigins = await discoverCdpPageOrigins();
-      if (cdpOrigins.length > 0) {
-        currentOrigins = Array.from(new Set([...cdpOrigins, ...envOrigins]));
+      const cdpState = await inspectLiveCdpState(activeCdpPort ? { port: activeCdpPort } : {});
+      if (cdpState.port) {
+        activeCdpPort = cdpState.port;
+      }
+      if (cdpState.origins.length > 0) {
+        const nextOrigins = Array.from(new Set([...cdpState.origins, ...currentOrigins, ...envOrigins]));
+        const originsChanged = nextOrigins.length !== currentOrigins.length || nextOrigins.some((o, i) => o !== currentOrigins[i]);
+        currentOrigins = nextOrigins;
+        if (liveSessionInfo) {
+          liveSessionInfo = { ...liveSessionInfo, origins: currentOrigins };
+          if (originsChanged) {
+            try { persistLiveStamp(liveSessionInfo); } catch { }
+          }
+          await reinjectMissingCdpPagesIfNeeded(cdpState, liveSessionInfo, {
+            stateDir: getStateDir(),
+            bundleDir: __dirname,
+            verifiedPageMap
+          });
+        }
+        misses = 0;
+        return;
+      }
+      if (cdpState.cdpPortAlive) {
+        verifiedPageMap.clear();
         misses = 0;
         return;
       }
@@ -1003,11 +1509,13 @@ async function startLiveHost() {
       }
       throw new Error('No live Antigravity origins available');
     } catch {
-      if (++misses >= 3) {
+      if (++misses >= 6) {
         shutdownGracefully();
       }
+    } finally {
+      checkBusy = false;
     }
-  }, 10000);
+  }, 2500);
 }
 
 if (require.main === module) {
@@ -1020,6 +1528,12 @@ module.exports = {
   LIVE_HOST_BUILD_ID,
   buildLiveRuntimeModulesMeta,
   createLiveRequestHandler,
+  discoverCdpPageOrigins,
   parseInitialOriginsEnv,
+  inspectLiveCdpState,
+  discoverCdpPageOrigins,
+  isExternalWatchDaemonRunning,
+  reinjectMissingCdpPagesIfNeeded,
+  resolveLiveHostCdpPort,
   startLiveHost
 };

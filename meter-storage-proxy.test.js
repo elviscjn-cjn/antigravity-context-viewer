@@ -337,7 +337,7 @@ test('savePluginSettings & getPluginSettings: panelLanguage 白名单校验、�
 });
 
 
-test('recordModelCalls & loadPricingLedger: 显式 agDir 与默认 AG_DIR 交替写入绝不相互覆盖（A -> A+B -> A+B+C）', async () => {
+test('recordModelCalls & loadPricingLedger: 显式 agDir 与默认 AG_DIR 交替写入不相互覆盖（A -> A+B -> A+B+C）', async () => {
   const { collectTokenHistoryAsync } = require('./meter-collector');
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-ledger-interleave-'));
   const tempDir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-ledger-isolated-'));
@@ -430,7 +430,7 @@ test('recordModelCalls & loadPricingLedger: 显式 agDir 与默认 AG_DIR 交替
   }
 });
 
-test('[P1] loadPricingLedger & recordModelCalls: statSync EBUSY、readFileSync EACCES 及 stat 存在但读取返回 exists:false 时严禁空覆盖，保留 A+B 并在恢复后写入 A+B+C', () => {
+test('[P1] loadPricingLedger & recordModelCalls: statSync EBUSY、readFileSync EACCES 及 stat 存在但读取返回 exists:false 时不应空覆盖，保留 A+B 并在恢复后写入 A+B+C', () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-ledger-read-guard-'));
   const ledgerPath = path.resolve(path.join(tempDir, 'pricing_ledger_v1.json'));
   const origStatSync = fs.statSync;
@@ -702,7 +702,7 @@ test('meter-proxy & modules-config: modules.json 优先于遗留 proxy.json，�
   }
 });
 
-test('testProxyHealth: 协议/端口边界校验与 HTTP/SOCKS5 分层连通性探测（modelCallVerified 绝不虚报）', async () => {
+test('testProxyHealth: 协议/端口边界校验与 HTTP/SOCKS5 分层连通性探测（modelCallVerified 不虚报）', async () => {
   const http = require('http');
   const net = require('net');
   const { testProxyHealth } = require('./modules-config');

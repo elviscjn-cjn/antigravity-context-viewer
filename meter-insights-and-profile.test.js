@@ -1,0 +1,1549 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const insightsMod = require('./src/renderer/insights-and-views.js');
+const { createSidebarAccountController } = require('./src/renderer/sidebar-account.js');
+
+function createMockDom() {
+  const docListeners = new Map();
+  const winListeners = new Map();
+
+  function mkEl(tag) {
+    const attrs = new Map();
+    const listeners = new Map();
+    const capListeners = new Map();
+    const styleMap = new Map();
+    let _text = '';
+    let _html = '';
+    const el = {
+      tagName: String(tag || 'div').toUpperCase(),
+      nodeType: 1,
+      children: [],
+      parentElement: null,
+      hidden: false,
+      disabled: false,
+      isConnected: true,
+      title: '',
+      value: '',
+      placeholder: '',
+      type: '',
+      src: '',
+      alt: '',
+      referrerPolicy: '',
+      dataset: {},
+      ownerDocument: null,
+      style: new Proxy({}, {
+        set(t, k, v) { t[k] = String(v); styleMap.set(k, String(v)); return true; },
+        get(t, k) {
+          if (k === 'setProperty') return (p, v) => { t[p] = String(v); const c = p.replace(/-([a-z])/g, (_, x) => x.toUpperCase()); t[c] = String(v); styleMap.set(p, String(v)); };
+          if (k === 'removeProperty') return (p) => { delete t[p]; styleMap.delete(p); };
+          if (k === 'getPropertyValue') return (p) => styleMap.get(p) || t[p] || '';
+          return t[k] || '';
+        }
+      }),
+      get id() { return attrs.get('id') || ''; },
+      set id(v) { attrs.set('id', String(v || '')); },
+      get className() { return attrs.get('class') || ''; },
+      set className(v) { attrs.set('class', String(v || '')); },
+      get textContent() {
+        if (el.children.length > 0) return el.children.map((c) => c.textContent).join('');
+        return _text;
+      },
+      set textContent(v) { el.children = []; _text = String(v ?? ''); },
+      get innerHTML() { return _html; },
+      set innerHTML(v) { _html = String(v ?? ''); },
+      get firstChild() { return el.children[0] || null; },
+      get firstElementChild() { return el.children[0] || null; },
+      get nextSibling() {
+        if (!el.parentElement) return null;
+        const idx = el.parentElement.children.indexOf(el);
+        return idx >= 0 ? (el.parentElement.children[idx + 1] || null) : null;
+      },
+      get nextElementSibling() { return el.nextSibling; },
+      classList: {
+        add(...cs) { const s = new Set(el.className.split(/\s+/).filter(Boolean)); cs.forEach((c) => c && s.add(c)); el.className = [...s].join(' '); },
+        remove(...cs) { const s = new Set(el.className.split(/\s+/).filter(Boolean)); cs.forEach((c) => s.delete(c)); el.className = [...s].join(' '); },
+        toggle(c, f) { const on = f === undefined ? !this.contains(c) : Boolean(f); if (on) this.add(c); else this.remove(c); return on; },
+        contains(c) { return el.className.split(/\s+/).includes(c); }
+      },
+      setAttribute(k, v) { attrs.set(String(k), String(v)); },
+      getAttribute(k) { return attrs.has(String(k)) ? attrs.get(String(k)) : null; },
+      hasAttribute(k) { return attrs.has(String(k)); },
+      removeAttribute(k) { attrs.delete(String(k)); },
+      getBoundingClientRect() { return { left: 10, top: 680, right: 240, bottom: 720, width: 230, height: 40 }; },
+      appendChild(ch) {
+        if (!ch) return ch;
+        if (ch.parentElement) ch.remove();
+        ch.parentElement = el;
+        el.children.push(ch);
+        return ch;
+      },
+      insertBefore(ch, ref) {
+        if (!ch) return ch;
+        if (ch.parentElement) ch.remove();
+        ch.parentElement = el;
+        const idx = ref ? el.children.indexOf(ref) : -1;
+        if (idx >= 0) el.children.splice(idx, 0, ch);
+        else el.children.push(ch);
+        return ch;
+      },
+      removeChild(ch) {
+        const idx = el.children.indexOf(ch);
+        if (idx >= 0) { el.children.splice(idx, 1); ch.parentElement = null; }
+        return ch;
+      },
+      remove() { if (el.parentElement) el.parentElement.removeChild(el); },
+      contains(node) { return node === el || el.children.some((c) => c.contains(node)); },
+      matches(sel) {
+        return String(sel).split(',').map((s) => s.trim()).filter(Boolean).some((part) => {
+          if (part === '*') return true;
+          let r = part;
+          const attrRe = /\[([^\]=*^]+)(?:(\^?=|\*=)"([^"]+)")?\]/g;
+          let m;
+          while ((m = attrRe.exec(part)) !== null) {
+            const [, k, op, val] = m;
+            const actual = el.getAttribute(k);
+            if (actual === null) return false;
+            if (op === '=' && actual !== val) return false;
+            if (op === '^=' && !actual.startsWith(val)) return false;
+            if (op === '*=' && !actual.includes(val)) return false;
+            r = r.replace(m[0], '');
+          }
+          const idM = r.match(/#([\w-]+)/);
+          if (idM) { if (el.id !== idM[1]) return false; r = r.replace(idM[0], ''); }
+          for (const cm of [...r.matchAll(/\.([\w-]+)/g)]) {
+            if (!el.classList.contains(cm[1])) return false;
+            r = r.replace(cm[0], '');
+          }
+          const tagPart = r.trim();
+          if (tagPart && el.tagName.toLowerCase() !== tagPart.toLowerCase()) return false;
+          return true;
+        });
+      },
+      closest(sel) {
+        let cur = el;
+        while (cur) { if (cur.matches(sel)) return cur; cur = cur.parentElement; }
+        return null;
+      },
+      querySelectorAll(sel) {
+        const parts = String(sel).split(',').map((s) => s.trim()).filter(Boolean);
+        const result = [];
+        const seen = new Set();
+        const collectSingle = (root, simpleSel) => {
+          const list = [];
+          const walk = (n) => {
+            for (const c of n.children) { if (c.matches(simpleSel)) list.push(c); walk(c); }
+          };
+          walk(root);
+          return list;
+        };
+        for (const p of parts) {
+          const chain = p.split(/\s+/).filter(Boolean);
+          let curSet = [el];
+          for (const step of chain) {
+            const next = [];
+            for (const node of curSet) next.push(...collectSingle(node, step));
+            curSet = next;
+          }
+          for (const hit of curSet) {
+            if (!seen.has(hit)) { seen.add(hit); result.push(hit); }
+          }
+        }
+        return result;
+      },
+      querySelector(sel) { return el.querySelectorAll(sel)[0] || null; },
+      getElementById(id) { return el.querySelector(`#${id}`); },
+      addEventListener(type, fn, capture) {
+        const map = capture ? capListeners : listeners;
+        if (!map.has(type)) map.set(type, new Set());
+        map.get(type).add(fn);
+      },
+      removeEventListener(type, fn, capture) {
+        (capture ? capListeners : listeners).get(type)?.delete(fn);
+      },
+      click() {
+        if (el.disabled) return;
+        const chain = [];
+        let cur = el;
+        while (cur) { chain.unshift(cur); cur = cur.parentElement; }
+        const ev = { type: 'click', target: el, stopped: false, preventDefault() {}, stopPropagation() { this.stopped = true; } };
+        for (const fn of (docListeners.get('click:capture') || [])) fn(ev);
+        for (const node of chain) {
+          for (const fn of (node._capListeners?.get('click') || [])) fn(ev);
+          if (ev.stopped) return;
+        }
+        for (let i = chain.length - 1; i >= 0; i--) {
+          for (const fn of (chain[i]._listeners?.get('click') || [])) fn(ev);
+          if (ev.stopped) return;
+        }
+      },
+      _listeners: listeners,
+      _capListeners: capListeners
+    };
+    return el;
+  }
+
+  const head = mkEl('head');
+  const body = mkEl('body');
+  const doc = {
+    head,
+    body,
+    documentElement: body,
+    activeElement: null,
+    createElement: (tag) => { const n = mkEl(tag); n.ownerDocument = doc; return n; },
+    createElementNS: (_ns, tag) => { const n = mkEl(tag); n.ownerDocument = doc; return n; },
+    getElementById: (id) => head.getElementById(id) || body.getElementById(id),
+    querySelector: (sel) => body.querySelector(sel) || head.querySelector(sel),
+    querySelectorAll: (sel) => [...head.querySelectorAll(sel), ...body.querySelectorAll(sel)],
+    addEventListener(type, fn, capture) {
+      const k = capture ? `${type}:capture` : type;
+      if (!docListeners.has(k)) docListeners.set(k, new Set());
+      docListeners.get(k).add(fn);
+    },
+    removeEventListener(type, fn, capture) {
+      docListeners.get(capture ? `${type}:capture` : type)?.delete(fn);
+    }
+  };
+  head.ownerDocument = doc;
+  body.ownerDocument = doc;
+
+  const win = {
+    innerWidth: 1280,
+    innerHeight: 800,
+    getComputedStyle: () => ({ position: 'relative', backgroundColor: 'rgb(20, 20, 22)', fontSize: '13px', fontWeight: '400' }),
+    addEventListener(type, fn) {
+      if (!winListeners.has(type)) winListeners.set(type, new Set());
+      winListeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      winListeners.get(type)?.delete(fn);
+    },
+    dispatchEvent(ev) {
+      const set = winListeners.get(ev?.type);
+      if (!set) return false;
+      for (const fn of [...set]) fn(ev);
+      return true;
+    }
+  };
+
+  return { doc, win };
+}
+
+function buildSampleTokenData() {
+  return {
+    firstUseDate: '2026-11-18',
+    summary: {
+      grandTotalTokens: 1250000,
+      totalInputTokens: 300000,
+      totalCacheTokens: 800000,
+      totalOutputTokens: 150000,
+      totalConversations: 3
+    },
+    dailyMap: {
+      '2026-11-18': { total: 200000, input: 50000, cache: 120000, output: 30000, steps: 6 },
+      '2026-11-19': { total: 350000, input: 80000, cache: 230000, output: 40000, steps: 9 },
+      '2026-11-20': { total: 500000, input: 120000, cache: 330000, output: 50000, steps: 14 },
+      '2026-11-21': { total: 200000, input: 50000, cache: 120000, output: 30000, steps: 5 }
+    },
+    dailyMapBySource: {
+      all: {
+        '2026-11-18': { total: 200000, input: 50000, cache: 120000, output: 30000, steps: 6 },
+        '2026-11-19': { total: 350000, input: 80000, cache: 230000, output: 40000, steps: 9 },
+        '2026-11-20': { total: 500000, input: 120000, cache: 330000, output: 50000, steps: 14 },
+        '2026-11-21': { total: 200000, input: 50000, cache: 120000, output: 30000, steps: 5 }
+      },
+      desktop: {
+        '2026-11-18': { total: 150000, input: 40000, cache: 90000, output: 20000, steps: 4 },
+        '2026-11-19': { total: 250000, input: 60000, cache: 160000, output: 30000, steps: 6 },
+        '2026-11-20': { total: 400000, input: 95000, cache: 265000, output: 40000, steps: 10 },
+        '2026-11-21': { total: 150000, input: 35000, cache: 95000, output: 20000, steps: 3 }
+      },
+      cli: {
+        '2026-11-18': { total: 50000, input: 10000, cache: 30000, output: 10000, steps: 2 },
+        '2026-11-19': { total: 100000, input: 20000, cache: 70000, output: 10000, steps: 3 },
+        '2026-11-20': { total: 100000, input: 25000, cache: 65000, output: 10000, steps: 4 },
+        '2026-11-21': { total: 50000, input: 15000, cache: 25000, output: 10000, steps: 2 }
+      }
+    },
+    dailyModelMap: {
+      '2026-11-20': {
+        'gemini-3.5-pro': { total: 400000, input: 90000, cache: 270000, output: 40000 },
+        'claude-sonnet-4': { total: 100000, input: 30000, cache: 60000, output: 10000 }
+      }
+    },
+    speedRecords: [
+      { durationMs: 4200, ttftMs: 650, tps: 88.5 },
+      { durationMs: 18500, ttftMs: 920, tps: 72.1 }
+    ],
+    recentRequestLogs: [
+      { cascadeId: 's-1', date: '2026-11-20', reasoningEffort: 'high', durationMs: 18500 },
+      { cascadeId: 's-2', date: '2026-11-21', reasoningEffort: 'medium', durationMs: 4200 }
+    ],
+    referenceCost: {
+      all: {
+        totalCostUSD: 2.35,
+        matchedTier: { inputPerMillion: 1.25, cacheReadPerMillion: 0.125, outputPerMillion: 5.0 }
+      }
+    },
+    crossSessionInsights: {
+      dailyInsights: {
+        '2026-11-18': { tokens: 200000, input: 50000, cache: 120000, output: 30000, costUSD: 0.35, calls: 6, sessions: 1, cacheReadPct: 70.6 },
+        '2026-11-19': { tokens: 350000, input: 80000, cache: 230000, output: 40000, costUSD: 0.62, calls: 9, sessions: 1, cacheReadPct: 74.2 },
+        '2026-11-20': { tokens: 500000, input: 120000, cache: 330000, output: 50000, costUSD: 0.98, calls: 14, sessions: 2, cacheReadPct: 73.3 },
+        '2026-11-21': { tokens: 200000, input: 50000, cache: 120000, output: 30000, costUSD: 0.40, calls: 5, sessions: 1, cacheReadPct: 70.6 }
+      },
+      topTools: [
+        { name: 'read_file', count: 18, byDate: { '2026-11-20': 12, '2026-11-21': 6 } },
+        { name: 'edit_file', count: 9, byDate: { '2026-11-20': 6, '2026-11-21': 3 } }
+      ],
+      topSkills: [
+        { name: 'tdd', count: 4, byDate: { '2026-11-20': 3, '2026-11-21': 1 } },
+        { name: 'diagnosing-bugs', count: 2, byDate: { '2026-11-21': 2 } }
+      ],
+      topCommands: [
+        { program: 'node', count: 11, byDate: { '2026-11-21': 5 } }
+      ],
+      sessionArchives: [
+        {
+          cascadeId: 's-1',
+          title: 'Refactor Context Details View',
+          date: '2026-11-20',
+          updatedAt: 2000,
+          workspaceTag: 'AntigravityContextMeter',
+          projectId: 'proj-a',
+          modelLabel: 'gemini-3.5-pro',
+          totalTokens: 700000,
+          inputTokens: 170000,
+          cacheReadTokens: 450000,
+          outputTokens: 80000,
+          costUSD: 1.35,
+          cacheReadPct: 72.6,
+          callCount: 14,
+          source: 'desktop',
+          toolNames: ['read_file', 'edit_file'],
+          skillNames: ['tdd'],
+          commandPrograms: ['node'],
+          dayKeys: ['2026-11-20', '2026-11-21'],
+          toolCount: 18,
+          skillCount: 3,
+          commandCount: 11,
+          durationMs: 18500,
+          ttftMs: 920
+        },
+        {
+          cascadeId: 's-2',
+          title: 'CLI Token Sync Audit',
+          date: '2026-11-21',
+          updatedAt: 3000,
+          workspaceTag: 'AntigravityCLI',
+          projectId: 'proj-b',
+          modelLabel: 'claude-sonnet-4',
+          totalTokens: 350000,
+          inputTokens: 80000,
+          cacheReadTokens: 220000,
+          outputTokens: 50000,
+          costUSD: 0.65,
+          cacheReadPct: 73.3,
+          callCount: 8,
+          source: 'cli',
+          archived: true,
+          toolNames: ['diagnosing-bugs'],
+          skillNames: ['diagnosing-bugs'],
+          commandPrograms: ['node'],
+          dayKeys: ['2026-11-21'],
+          toolCount: 9,
+          skillCount: 2,
+          commandCount: 5,
+          durationMs: 4200,
+          ttftMs: 650
+        }
+      ]
+    }
+  };
+}
+
+test('1. 三语文案严格不带括号 & 导航改名为 详细上下文 / 詳細上下文 / Context Details', () => {
+  const walkStrings = (obj, pathPrefix = '') => {
+    for (const [k, v] of Object.entries(obj)) {
+      const p = pathPrefix ? `${pathPrefix}.${k}` : k;
+      if (typeof v === 'string') {
+        assert.doesNotMatch(v, /[()（）]/, `INSIGHTS_I18N.${p} 不允许包含中英文括号: ${v}`);
+      } else if (v && typeof v === 'object') {
+        walkStrings(v, p);
+      }
+    }
+  };
+  walkStrings(insightsMod.INSIGHTS_I18N);
+
+  assert.equal(insightsMod.getInsightsCopy('zh-CN').sidebarNavLabel, '详细上下文');
+  assert.equal(insightsMod.getInsightsCopy('zh-CN').pageTitle, '详细上下文');
+  assert.equal(insightsMod.getInsightsCopy('zh-TW').sidebarNavLabel, '詳細上下文');
+  assert.equal(insightsMod.getInsightsCopy('zh-TW').pageTitle, '詳細上下文');
+  assert.equal(insightsMod.getInsightsCopy('en').sidebarNavLabel, 'Context Details');
+  assert.equal(insightsMod.getInsightsCopy('en').pageTitle, 'Context Details');
+
+  // 校验 i18n.js 新增词条严格零括号
+  const i18nSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/i18n.js'), 'utf8');
+  for (const key of [
+    'sidebarAccount.openProfileHome',
+    'sidebarAccount.profileHomeMenu',
+    'contextDetails.navLabel',
+    'contextDetails.title',
+    'contextDetails.subtitle',
+    'profileHome.title',
+    'profileHome.refresh',
+    'profileHome.backToChat'
+  ]) {
+    const line = i18nSrc.split(/\r?\n/).find((l) => l.includes(`'${key}'`));
+    assert.ok(line, `i18n.js 必须包含词条 ${key}`);
+    assert.doesNotMatch(line, /[()（）]/, `i18n.js 新增词条 ${key} 严禁出现中英文括号`);
+  }
+});
+
+test('2. 热力图方向铁律：严格从左往右排列推进，第 1 列即用户最早记录起点，绝无左侧大片空灰列', () => {
+  const dailyMap = {
+    '2026-11-18': { total: 200000 },
+    '2026-11-19': { total: 350000 },
+    '2026-11-20': { total: 500000 },
+    '2026-11-21': { total: 150000 }
+  };
+  const model = insightsMod.buildLeftToRightHeatmapModel(dailyMap, {
+    firstUseDate: '2026-11-18',
+    todayStr: '2026-11-21',
+    metric: 'tokens',
+    minWeeks: 14,
+    maxWeeks: 52
+  });
+
+  assert.equal(model.direction, 'ltr');
+  assert.equal(model.earliestDate, '2026-11-18');
+  // 第 1 列必须直接包含最早活跃日期 2026-11-18，绝不能在左侧填充空周
+  const col0Dates = model.columns[0].days.map((d) => d.date);
+  assert.ok(col0Dates.includes('2026-11-18'), `第 1 列应包含起点 2026-11-18，实际为 ${col0Dates.join(',')}`);
+  assert.ok(model.columns[0].total > 0, '第 1 列必须有真实活跃数据，不能是空灰列');
+
+  // 列日期必须严格从左往右递增
+  for (let i = 1; i < model.columns.length; i++) {
+    assert.ok(
+      model.columns[i].startDate > model.columns[i - 1].startDate,
+      `第 ${i} 列起始日期必须晚于第 ${i - 1} 列`
+    );
+  }
+  // 累计序列必须严格从左往右单调不减
+  assert.ok(model.cumulativePoints.length >= 4);
+  for (let i = 1; i < model.cumulativePoints.length; i++) {
+    assert.ok(model.cumulativePoints[i].date > model.cumulativePoints[i - 1].date);
+    assert.ok(model.cumulativePoints[i].cumulativeTotal >= model.cumulativePoints[i - 1].cumulativeTotal);
+  }
+});
+
+test('3. 全页「详细上下文」接通真实本地账本（桌面 + CLI），根治全 0 空壳，z-index 严格为 20', () => {
+  const { doc, win } = createMockDom();
+  const sidebar = doc.createElement('aside');
+  const btnPlugins = doc.createElement('button');
+  btnPlugins.setAttribute('data-testid', 'plugins-button');
+  btnPlugins.textContent = 'Customizations';
+  const btnProjects = doc.createElement('button');
+  btnProjects.textContent = 'Projects';
+  sidebar.appendChild(btnPlugins);
+  sidebar.appendChild(btnProjects);
+
+  const mainArea = doc.createElement('main');
+  mainArea.setAttribute('data-testid', 'main-content');
+  doc.body.appendChild(sidebar);
+  doc.body.appendChild(mainArea);
+
+  const openedSessions = [];
+  const ctrl = insightsMod.createSidebarInsightsHostController({
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    // 模拟原 main.js 传入空 summary/sessions 的场景，验证仍能从 tokenData 完整打通
+    getInsightsData: () => ({ summary: {}, sessions: [], heatmapCells: [] }),
+    tokenData: buildSampleTokenData(),
+    liveState: { latest: { cacheHitPct: 78.5 } },
+    accountState: {
+      activeAccount: {
+        name: 'Demo',
+        email: 'demo@example.com',
+        planLabel: 'Google AI Ultra'
+      },
+      accounts: []
+    },
+    onOpenSession: (s) => openedSessions.push(s.sessionId)
+  });
+
+  assert.equal(ctrl.syncMount('zh-CN'), true);
+  // 左侧栏入口保留（原有功能），详细上下文页仍可直达
+  assert.ok(ctrl.getButtonEl(), '必须存在左侧栏详细上下文入口');
+  assert.equal(ctrl.getButtonEl().textContent, '详细上下文');
+  assert.equal(insightsMod.FULLPAGE_Z_INDEX, 20);
+  assert.match(insightsMod.SIDEBAR_INSIGHTS_HOST_CSS, /z-index:\s*20\s*!important/);
+
+  // 通过跨模块事件打开详细上下文
+  win.dispatchEvent({ type: 'ag-open-context-details' });
+  const pageEl = ctrl.getPageEl();
+  assert.ok(pageEl && !pageEl.hidden);
+
+  // 校验 6 大 KPI 全部非 0 真实数据
+  const kpiVal = (key) => pageEl.querySelector(`[data-kpi-key="${key}"] .ag-ci-kpi-val`)?.textContent;
+  assert.equal(kpiVal('sessions'), '2');
+  assert.equal(kpiVal('tokens'), '1.25M');
+  assert.equal(kpiVal('cost'), '$2.35');
+  assert.equal(kpiVal('cache'), '72.7%');
+  assert.equal(kpiVal('tools'), '27');
+  assert.notEqual(kpiVal('active'), '--');
+
+  // 自定义日期范围：控件渲染 + 应用后进入 custom 且三个预设都不高亮 + 清除回预设
+  const customWrap = pageEl.querySelector('[data-ag-ci-custom-range="true"]');
+  assert.ok(customWrap, '自定义范围控件存在');
+  const rangeInputs = pageEl.querySelectorAll('[data-range-custom="input"]');
+  assert.equal(rangeInputs.length, 2, '起止两个日期输入');
+  rangeInputs[0].value = '2026-01-05';
+  rangeInputs[1].value = '2026-01-10';
+  pageEl.querySelector('[data-range-custom="apply"]').click();
+  assert.ok(pageEl.querySelector('[data-ag-ci-custom-range="true"]'), '应用后仍显示自定义控件');
+  const pressedRanges = Array.from(pageEl.querySelectorAll('[data-range]'))
+    .filter((b) => b.getAttribute('aria-pressed') === 'true')
+    .map((b) => b.getAttribute('data-range'));
+  assert.deepEqual(pressedRanges, [], '自定义区间生效时预设胶囊全部取消高亮');
+  pageEl.querySelector('[data-range-custom="clear"]').click();
+  const restoredPressed = Array.from(pageEl.querySelectorAll('[data-range]'))
+    .filter((b) => b.getAttribute('aria-pressed') === 'true')
+    .map((b) => b.getAttribute('data-range'));
+  assert.deepEqual(restoredPressed, ['7d'], '清除后回到近 7 天');
+  pageEl.querySelector('[data-range="all"]').click();
+
+  // 校验近 7 天柱状图、从左往右热力图、会话明细可点击跳转
+  assert.ok(pageEl.querySelector('[data-ag-ci-7d-chart="true"]'));
+  assert.equal(pageEl.querySelector('[data-heatmap-direction="ltr"]')?.getAttribute('data-heatmap-direction'), 'ltr');
+
+  // 回归校验：停留在「详细上下文」时点击左栏底部账号胶囊 (#ag-sidebar-account-host) 或侧栏空白处，严禁误关全页
+  sidebar.setAttribute('data-testid', 'sidebar');
+  const acctHost = doc.createElement('div');
+  acctHost.id = 'ag-sidebar-account-host';
+  acctHost.setAttribute('data-ag-sidebar-account', 'true');
+  const acctInnerBtn = doc.createElement('button');
+  acctHost.appendChild(acctInnerBtn);
+  sidebar.appendChild(acctHost);
+  acctInnerBtn.click();
+  assert.equal(pageEl.hidden, false, '点击左下角账号胶囊展开菜单时，详细上下文全页必须保持打开在底层');
+  sidebar.click();
+  assert.equal(pageEl.hidden, false, '点击侧栏容器自身空白处时，详细上下文全页不得误关');
+
+  const firstSessionRow = pageEl.querySelector('.ag-ci-session-row');
+  assert.ok(firstSessionRow);
+  firstSessionRow.click();
+  assert.deepEqual(openedSessions, ['s-2']);
+  assert.equal(pageEl.hidden, true);
+  ctrl.destroy();
+});
+
+test('3b. 详细上下文交互闭环：工具排行点击过滤会话、热力图日期联动、筛选胶囊可清除、当前会话区块已移除', () => {
+  const { doc, win } = createMockDom();
+  const sidebar = doc.createElement('aside');
+  const btnPlugins = doc.createElement('button');
+  btnPlugins.setAttribute('data-testid', 'plugins-button');
+  btnPlugins.textContent = 'Customizations';
+  sidebar.appendChild(btnPlugins);
+  const mainArea = doc.createElement('main');
+  mainArea.setAttribute('data-testid', 'main-content');
+  doc.body.appendChild(sidebar);
+  doc.body.appendChild(mainArea);
+
+  const ctrl = insightsMod.createSidebarInsightsHostController({
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    getInsightsData: () => ({ summary: {}, sessions: [], heatmapCells: [] }),
+    tokenData: buildSampleTokenData(),
+    liveState: { latest: { cacheHitPct: 78.5 } },
+    getSessionContextSnapshot: () => ({
+      sessionTitle: 'Refactor Context Details View',
+      contextUsed: 700000,
+      contextBudget: 1000000,
+      breakdown: { items: [] },
+      contextEvents: []
+    }),
+    accountState: { activeAccount: { name: 'Demo' }, accounts: [] }
+  });
+  ctrl.syncMount('zh-CN');
+  win.__agContextMeterViews.openContextDetails();
+  const pageEl = ctrl.getPageEl();
+  assert.ok(pageEl && !pageEl.hidden);
+
+  const toolRow = pageEl.querySelector('[data-rank-kind="tools"] [data-rank-name="read_file"]');
+  assert.ok(toolRow, '工具排行必须渲染 read_file 行');
+  toolRow.click();
+  assert.ok(pageEl.querySelector('[data-rank-kind="tools"] [data-rank-name="read_file"][data-selected="true"]'), '点击工具后必须进入选中态');
+  assert.equal(pageEl.querySelectorAll('.ag-ci-session-card').length, 1, 'read_file 只应留下 s-1');
+  assert.match(pageEl.querySelector('.ag-ci-filter-chip')?.textContent || '', /read_file/);
+
+  const dayCell = pageEl.querySelector('.ag-ci-heat-cell[data-date="2026-11-21"]');
+  assert.ok(dayCell, '热力图必须包含 2026-11-21');
+  dayCell.click();
+  assert.ok(pageEl.querySelector('.ag-ci-heat-cell[data-date="2026-11-21"][data-selected="true"]'), '日期点击后必须锁定');
+  assert.equal(pageEl.querySelectorAll('.ag-ci-session-card').length, 1, '工具 + 日期联合筛选后仍只有 s-1');
+
+  const chips = [...pageEl.querySelectorAll('.ag-ci-filter-chip')];
+  assert.ok(chips.length >= 2, '应同时显示工具与日期两个筛选胶囊');
+  const toolChip = chips.find((c) => String(c.textContent || '').includes('read_file'));
+  assert.ok(toolChip, '必须存在工具筛选胶囊');
+  toolChip.click();
+  assert.ok(!pageEl.querySelector('[data-rank-kind="tools"] [data-rank-name="read_file"][data-selected="true"]'), '清除胶囊后工具筛选必须解除');
+  assert.equal(pageEl.querySelectorAll('.ag-ci-session-card').length, 2, '仅剩日期筛选时应保留 2026-11-21 当天的两个会话');
+
+  assert.equal(pageEl.querySelector('.ag-ci-current-session'), null, '详细页必须彻底移除当前会话上下文区块');
+});
+
+test('3c. 统计作用域隔离：技能/工具/命令只筛会话，Token 与耗时只跟随项目分布', () => {
+  const { doc, win } = createMockDom();
+  const sidebar = doc.createElement('aside');
+  const btnPlugins = doc.createElement('button');
+  btnPlugins.setAttribute('data-testid', 'plugins-button');
+  btnPlugins.textContent = 'Customizations';
+  sidebar.appendChild(btnPlugins);
+  const mainArea = doc.createElement('main');
+  mainArea.setAttribute('data-testid', 'main-content');
+  doc.body.appendChild(sidebar);
+  doc.body.appendChild(mainArea);
+
+  const ctrl = insightsMod.createSidebarInsightsHostController({
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    getInsightsData: () => ({ summary: {}, sessions: [], heatmapCells: [] }),
+    tokenData: buildSampleTokenData(),
+    liveState: { latest: { cacheHitPct: 78.5 } },
+    accountState: { activeAccount: { name: 'Demo' }, accounts: [] }
+  });
+  ctrl.syncMount('zh-CN');
+  win.__agContextMeterViews.openContextDetails();
+  const pageEl = ctrl.getPageEl();
+  const readStats = () => ({
+    kpi: [...pageEl.querySelectorAll('.ag-ci-kpi-val')].map((e) => e.textContent),
+    token: pageEl.querySelector('[data-om-ci-card="token-stats"] .ag-ci-donut-svg text')?.textContent,
+    timing: pageEl.querySelector('[data-om-ci-card="timing-stats"] .ag-ci-donut-svg text')?.textContent,
+    tokenLegend: [...pageEl.querySelectorAll('[data-om-ci-card="token-stats"] .ag-ci-legend-item')].map((e) => e.textContent),
+    timingLegend: [...pageEl.querySelectorAll('[data-om-ci-card="timing-stats"] .ag-ci-legend-item')].map((e) => e.textContent)
+  });
+
+  const base = readStats();
+  pageEl.querySelector('[data-rank-kind="tools"] [data-rank-name="read_file"]').click();
+  const afterTool = readStats();
+  assert.deepEqual(afterTool, base, '点击工具只筛会话，Token 统计与耗时统计必须保持项目分布作用域');
+  assert.equal(pageEl.querySelector('.ag-ci-session-count')?.textContent, '1', '点击工具后会话筛选项应生效');
+  assert.equal(pageEl.querySelector('.ag-ci-group-chip .ag-ci-group-count')?.textContent, '1', '工具筛选后项目分组“全部”计数必须跟随会话筛选');
+
+  pageEl.querySelector('[data-rank-kind="skills"] [data-rank-name="tdd"]').click();
+  assert.deepEqual(readStats(), base, '点击技能同样不得改变 Token 统计与耗时统计');
+  pageEl.querySelector('[data-rank-kind="commands"] [data-rank-name="node"]').click();
+  assert.deepEqual(readStats(), base, '点击命令同样不得改变 Token 统计与耗时统计');
+
+  const project = pageEl.querySelector('[data-rank-kind="projects"] [data-rank-name]');
+  assert.ok(project, '项目分布必须有可点击行');
+  project.click();
+  const afterProject = readStats();
+  assert.notDeepEqual(afterProject, base, '点击项目分布后 Token 统计与耗时统计必须联动');
+  assert.equal(pageEl.querySelector('.ag-ci-session-count')?.textContent, '1', '项目叠加已有筛选项后会话数仍应正确');
+});
+
+test('3d. 项目映射：会话 projectId 映射到宿主项目名，不用工作区文件夹名冒充项目', () => {
+  const { doc, win } = createMockDom();
+  const sidebar = doc.createElement('aside');
+  const btnPlugins = doc.createElement('button');
+  btnPlugins.setAttribute('data-testid', 'plugins-button');
+  btnPlugins.textContent = 'Customizations';
+  sidebar.appendChild(btnPlugins);
+  const mainArea = doc.createElement('main');
+  mainArea.setAttribute('data-testid', 'main-content');
+  doc.body.appendChild(sidebar);
+  doc.body.appendChild(mainArea);
+  for (const [id, label] of [['proj-a', '项目甲'], ['proj-b', '项目乙']]) {
+    const section = doc.createElement('div');
+    section.setAttribute('data-sidebar-section-drop-id', id);
+    const button = doc.createElement('button');
+    button.setAttribute('data-project-label', label);
+    button.textContent = label;
+    section.appendChild(button);
+    doc.body.appendChild(section);
+  }
+
+  const ctrl = insightsMod.createSidebarInsightsHostController({
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    getInsightsData: () => ({ summary: {}, sessions: [], heatmapCells: [] }),
+    tokenData: buildSampleTokenData(),
+    liveState: { latest: { cacheHitPct: 78.5 } },
+    accountState: { activeAccount: { name: 'Demo' }, accounts: [] }
+  });
+  ctrl.syncMount('zh-CN');
+  win.__agContextMeterViews.openContextDetails();
+  const pageEl = ctrl.getPageEl();
+  const projectRows = [...pageEl.querySelectorAll('[data-rank-kind="projects"] .ag-ci-rank-row')]
+    .map((row) => row.getAttribute('data-rank-name'));
+  assert.deepEqual(projectRows.sort(), ['项目乙', '项目甲'].sort(), '项目排行必须使用宿主项目名');
+  assert.equal(projectRows.includes('AntigravityContextMeter'), false, '不得用工作区文件夹名冒充项目');
+  assert.equal(projectRows.includes('AntigravityCLI'), false, '不得用工作区文件夹名冒充项目');
+  const groupLabels = [...pageEl.querySelectorAll('.ag-ci-group-chip')]
+    .map((chip) => chip.getAttribute('data-project-filter'));
+  assert.ok(groupLabels.includes('项目甲') && groupLabels.includes('项目乙'), `项目分组胶囊必须使用宿主项目名，实得 ${JSON.stringify(groupLabels)}`);
+});
+
+test('3e. 归档筛选改为主题下拉：全部会话 / 仅会话 / 仅已归档 三项真实过滤', () => {
+  const { doc, win } = createMockDom();
+  const sidebar = doc.createElement('aside');
+  const btnPlugins = doc.createElement('button');
+  btnPlugins.setAttribute('data-testid', 'plugins-button');
+  btnPlugins.textContent = 'Customizations';
+  sidebar.appendChild(btnPlugins);
+  const mainArea = doc.createElement('main');
+  mainArea.setAttribute('data-testid', 'main-content');
+  doc.body.appendChild(sidebar);
+  doc.body.appendChild(mainArea);
+
+  const ctrl = insightsMod.createSidebarInsightsHostController({
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    getInsightsData: () => ({ summary: {}, sessions: [], heatmapCells: [] }),
+    tokenData: buildSampleTokenData(),
+    liveState: { latest: { cacheHitPct: 78.5 } },
+    accountState: { activeAccount: { name: 'Demo' }, accounts: [] }
+  });
+  ctrl.syncMount('zh-CN');
+  win.__agContextMeterViews.openContextDetails();
+  const pageEl = ctrl.getPageEl();
+  const openMenu = () => {
+    const existing = doc.getElementById('ag-ci-archive-menu');
+    if (existing) return existing;
+    pageEl.querySelector('[data-archive-filter]')?.click();
+    return doc.getElementById('ag-ci-archive-menu');
+  };
+  const pick = (value) => {
+    const menu = openMenu();
+    const option = [...(menu?.querySelectorAll('[data-archive-value]') || [])]
+      .find((el) => el.getAttribute('data-archive-value') === value);
+    option?.click();
+  };
+
+  let menu = openMenu();
+  assert.ok(menu, '点击归档筛选必须打开主题下拉');
+  assert.deepEqual(
+    [...menu.querySelectorAll('[data-archive-value]')].map((el) => el.getAttribute('data-archive-value')),
+    ['all', 'active', 'archived'],
+    '下拉必须提供全部会话 / 仅会话 / 仅已归档三项'
+  );
+  pick('active');
+  assert.equal(
+    pageEl.querySelector('[data-archive-filter]')?.textContent.includes('仅会话'),
+    true,
+    `仅会话选项必须回写到主题下拉，实得 ${pageEl.querySelector('[data-archive-filter]')?.textContent}`
+  );
+  assert.equal(pageEl.querySelector('.ag-ci-session-count')?.textContent, '1', '仅会话应排除已归档会话');
+
+  pick('archived');
+  assert.equal(pageEl.querySelector('.ag-ci-session-count')?.textContent, '1', '仅已归档只保留归档会话');
+  assert.equal(pageEl.querySelector('[data-archive-filter]')?.textContent.includes('仅已归档'), true);
+
+  pick('all');
+  assert.equal(pageEl.querySelector('.ag-ci-session-count')?.textContent, '2', '全部会话恢复两条');
+});
+
+test('3f. 活跃度日期联动全部统计卡：只展示当天真实调用，项目/工具/技能/命令不写 0', () => {
+  const { doc, win } = createMockDom();
+  const sidebar = doc.createElement('aside');
+  const btnPlugins = doc.createElement('button');
+  btnPlugins.setAttribute('data-testid', 'plugins-button');
+  btnPlugins.textContent = 'Customizations';
+  sidebar.appendChild(btnPlugins);
+  const mainArea = doc.createElement('main');
+  mainArea.setAttribute('data-testid', 'main-content');
+  doc.body.appendChild(sidebar);
+  doc.body.appendChild(mainArea);
+
+  const ctrl = insightsMod.createSidebarInsightsHostController({
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    getInsightsData: () => ({ summary: {}, sessions: [], heatmapCells: [] }),
+    tokenData: buildSampleTokenData(),
+    liveState: { latest: { cacheHitPct: 78.5 } },
+    accountState: { activeAccount: { name: 'Demo' }, accounts: [] }
+  });
+  ctrl.syncMount('zh-CN');
+  win.__agContextMeterViews.openContextDetails();
+  const pageEl = ctrl.getPageEl();
+  const clickDay = (date) => {
+    const cell = pageEl.querySelector(`.ag-ci-heat-cell[data-date="${date}"]`);
+    assert.ok(cell, `缺少日期单元格 ${date}`);
+    cell.click();
+  };
+  const rowsOf = (kind) => [...pageEl.querySelectorAll(`[data-rank-kind="${kind}"] [data-rank-name]`)]
+    .map((el) => el.getAttribute('data-rank-name'));
+
+  clickDay('2026-11-20');
+  assert.equal(pageEl.querySelector('.ag-ci-session-count')?.textContent, '1', '11-20 只应有 1 个会话');
+  assert.deepEqual(rowsOf('projects'), ['AntigravityContextMeter'], '项目分布只保留当天实际使用的项目');
+  assert.deepEqual(rowsOf('tools').sort(), ['edit_file', 'read_file'], '工具卡只保留当天调用');
+  assert.deepEqual(rowsOf('skills'), ['tdd'], '技能卡只保留当天加载');
+  assert.deepEqual(rowsOf('commands'), [], '当天没有命令调用时不显示 0 行');
+  assert.ok(pageEl.querySelector('[data-ag-ci-7d-chart="true"]'), '近 7 天用量不随日期选择变化');
+
+  clickDay('2026-11-21');
+  assert.equal(pageEl.querySelector('.ag-ci-session-count')?.textContent, '2', '11-21 应恢复当天两个会话');
+  assert.deepEqual(rowsOf('projects').sort(), ['AntigravityCLI', 'AntigravityContextMeter'], '11-21 项目只显示当天使用');
+  assert.deepEqual(rowsOf('commands'), ['node'], '11-21 显示当天真实命令');
+  for (const kind of ['projects', 'tools', 'skills', 'commands']) {
+    for (const el of pageEl.querySelectorAll(`[data-rank-kind="${kind}"] [data-rank-name]`)) {
+      const value = el.querySelector('.ag-ci-tally-count')?.textContent || '';
+      assert.notEqual(String(value).trim(), '0', `${kind} 不得出现 0 值行`);
+    }
+  }
+});
+
+test('3g. 详细页与个人主页互斥：先开主页再开详细页，宿主重排后不得把主页顶到前台', () => {
+  const { doc, win } = createMockDom();
+  const sidebar = doc.createElement('aside');
+  const btnPlugins = doc.createElement('button');
+  btnPlugins.setAttribute('data-testid', 'plugins-button');
+  btnPlugins.textContent = 'Customizations';
+  sidebar.appendChild(btnPlugins);
+  const mainArea = doc.createElement('main');
+  mainArea.setAttribute('data-testid', 'main-content');
+  doc.body.appendChild(sidebar);
+  doc.body.appendChild(mainArea);
+
+  const ctrl = insightsMod.createSidebarInsightsHostController({
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    getInsightsData: () => ({ summary: {}, sessions: [], heatmapCells: [] }),
+    tokenData: buildSampleTokenData(),
+    liveState: { latest: { cacheHitPct: 78.5 } },
+    accountState: { activeAccount: { name: 'Demo' }, accounts: [] }
+  });
+  ctrl.syncMount('zh-CN');
+  win.__agContextMeterViews.openProfileHome({ subtab: 'tokens' });
+  assert.ok(doc.getElementById('ag-profile-home-page'), '个人主页应先打开');
+  win.__agContextMeterViews.openContextDetails();
+  const pageEl = ctrl.getPageEl();
+  const profileEl = doc.getElementById('ag-profile-home-page');
+  assert.equal(pageEl.hidden, false, '详细页必须处于前台');
+  assert.ok(!profileEl || profileEl.hidden === true, '打开详细页时必须撤掉个人主页，不能留在后台');
+  win.__agContextMeterViews.closeContextDetails({ viaNativeNav: true });
+});
+
+test('4. 个人 Token 用量主页：核心 5 项数据条 + 从左往右热力图三模式切换 + 全量缓存归拢 + 底部极简洞察', () => {
+  const { doc, win } = createMockDom();
+  const sidebar = doc.createElement('aside');
+  const btnPlugins = doc.createElement('button');
+  btnPlugins.setAttribute('data-testid', 'plugins-button');
+  btnPlugins.textContent = 'Customizations';
+  sidebar.appendChild(btnPlugins);
+  const mainArea = doc.createElement('main');
+  mainArea.setAttribute('data-testid', 'main-content');
+  doc.body.appendChild(sidebar);
+  doc.body.appendChild(mainArea);
+
+  const ctrl = insightsMod.createSidebarInsightsHostController({
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    tokenData: buildSampleTokenData(),
+    liveState: { latest: { cacheHitPct: 78.5 } },
+    accountState: {
+      activeAccount: {
+        name: 'Demo',
+        email: 'demo@example.com',
+        planLabel: 'Google AI Ultra',
+        profilePictureUrl: 'https://example.com/avatar.png'
+      },
+      accounts: []
+    }
+  });
+  ctrl.syncMount('zh-CN');
+
+  // 跨模块全局挂载 API 校验
+  assert.equal(typeof win.__agContextMeterViews?.openProfileHome, 'function');
+  assert.equal(typeof win.__agContextMeterViews?.closeProfileHome, 'function');
+  assert.equal(typeof win.__agContextMeterViews?.openContextDetails, 'function');
+  assert.equal(typeof win.__agContextMeterViews?.closeContextDetails, 'function');
+
+  // 通过自定义事件打开个人主页
+  win.dispatchEvent({ type: 'ag-open-profile-home', detail: { source: 'sidebar-avatar' } });
+  const profileEl = ctrl.getProfilePageEl();
+  assert.ok(profileEl && !profileEl.hidden);
+
+  // 顶部右侧仅保留刷新/返回按钮，严禁无关编辑/分享/精选作品
+  const topActions = profileEl.querySelectorAll('.ag-ph-topbar button').map((b) => b.getAttribute('data-ag-ph-action'));
+  assert.deepEqual(topActions, ['refresh', 'back']);
+
+  // 5 项核心数据胶囊条
+  const statVal = (key) => profileEl.querySelector(`[data-stat-key="${key}"] .ag-ph-stat-val`)?.textContent;
+  assert.equal(statVal('totalTokens'), '1.25M');
+  assert.equal(statVal('peakTokens'), '500.0K');
+  assert.equal(statVal('longestTask'), '18.5s');
+  assert.equal(statVal('longestStreak'), '4 天');
+
+  // 热力图严格从左往右 + 支持 每天 / 每周 / 累计总量 切换
+  const heatCard = profileEl.querySelector('[data-ag-ph-heatmap="true"]');
+  assert.equal(heatCard.getAttribute('data-heatmap-direction'), 'ltr');
+  assert.equal(heatCard.getAttribute('data-heatmap-mode'), 'daily');
+  profileEl.querySelector('[data-heat-mode="weekly"]').click();
+  assert.equal(profileEl.querySelector('[data-ag-ph-heatmap="true"]').getAttribute('data-heatmap-mode'), 'weekly');
+  assert.ok(profileEl.querySelector('[data-weekly-bars="true"]'));
+  profileEl.querySelector('[data-heat-mode="cumulative"]').click();
+  assert.equal(profileEl.querySelector('[data-ag-ph-heatmap="true"]').getAttribute('data-heatmap-mode'), 'cumulative');
+  assert.ok(profileEl.querySelector('[data-cumulative-bars="true"]'));
+
+  // 全量缓存总览
+  const cacheVal = (key) => profileEl.querySelector(`[data-cache-key="${key}"] .ag-ph-cache-val`)?.textContent;
+  assert.equal(cacheVal('globalHit'), '72.7%');
+  assert.equal(cacheVal('sessionHit'), '78.5%');
+  assert.equal(cacheVal('cacheRead'), '800.0K');
+  assert.equal(cacheVal('uncachedInput'), '300.0K');
+  assert.notEqual(cacheVal('savedUsd'), '$0.00');
+
+  // 底部极简洞察明细（非空真实指标）
+  const insightsText = profileEl.querySelector('[data-ag-ph-insights="true"]').textContent;
+  assert.match(insightsText, /gemini-3\.5-pro/);
+  assert.match(insightsText, /high 50%/);
+  assert.match(insightsText, /27/);
+
+  // 互斥：打开详细上下文时自动关闭个人主页
+  win.__agContextMeterViews.openContextDetails();
+  assert.equal(ctrl.getState().profileVisible, false);
+  assert.equal(ctrl.getState().pageVisible, true);
+  ctrl.destroy();
+});
+
+test('5. 左下角账号胶囊：顶层 Portal z-index 2147483646 防遮挡 + 头像直达个人主页 + 折叠态保切号', () => {
+  // 构造支持 ShadowRoot 的轻量 DOM 环境
+  const { doc, win } = createMockDom();
+  const attachShadowPoly = (node) => {
+    node.attachShadow = () => {
+      const sr = doc.createElement('shadow-root');
+      sr.activeElement = null;
+      node.shadowRoot = sr;
+      return sr;
+    };
+    return node;
+  };
+  const origCreate = doc.createElement;
+  doc.createElement = (tag) => {
+    const el = attachShadowPoly(origCreate(tag));
+    // 简易解析 buildTriggerMarkup / buildPopoverMarkup 中的关键 id 节点
+    let _rawHtml = '';
+    Object.defineProperty(el, 'innerHTML', {
+      get: () => _rawHtml,
+      set: (val) => {
+        _rawHtml = String(val || '');
+        el.children = [];
+        if (_rawHtml.includes('ag-sa-anchor')) {
+          const anchor = origCreate('div'); anchor.id = 'ag-sa-anchor';
+          const trig = origCreate('button'); trig.id = 'ag-sa-trigger';
+          const avBtn = origCreate('button'); avBtn.id = 'ag-sa-avatar-btn';
+          const av = origCreate('span'); av.id = 'ag-sa-avatar';
+          const avTxt = origCreate('span'); avTxt.id = 'ag-sa-avatar-text';
+          const dot = origCreate('span'); dot.id = 'ag-sa-status-dot';
+          av.appendChild(avTxt); av.appendChild(dot);
+          avBtn.appendChild(av);
+          const nm = origCreate('span'); nm.id = 'ag-sa-name';
+          const pl = origCreate('span'); pl.id = 'ag-sa-plan';
+          const sb = origCreate('span'); sb.id = 'ag-sa-sub';
+          trig.appendChild(nm); trig.appendChild(pl); trig.appendChild(sb);
+          anchor.appendChild(avBtn);
+          anchor.appendChild(trig);
+          el.appendChild(anchor);
+        } else if (_rawHtml.includes('ag-sa-popover')) {
+          const pop = origCreate('div'); pop.id = 'ag-sa-popover'; pop.hidden = true;
+          const ttl = origCreate('span'); ttl.id = 'ag-sa-pop-title';
+          const cnt = origCreate('span'); cnt.id = 'ag-sa-pop-count';
+          const list = origCreate('div'); list.id = 'ag-sa-list';
+          const pill = origCreate('div'); pill.id = 'ag-sa-hover-pill';
+          list.appendChild(pill);
+          const fb = origCreate('div'); fb.id = 'ag-sa-feedback';
+          const bProf = origCreate('button'); bProf.id = 'ag-sa-act-profile';
+          const bRef = origCreate('button'); bRef.id = 'ag-sa-act-refresh';
+          const bAdd = origCreate('button'); bAdd.id = 'ag-sa-act-add';
+          const bAcc = origCreate('button'); bAcc.id = 'ag-sa-act-accounts';
+          const bSet = origCreate('button'); bSet.id = 'ag-sa-act-settings';
+          pop.appendChild(ttl); pop.appendChild(cnt); pop.appendChild(list); pop.appendChild(fb);
+          pop.appendChild(bProf); pop.appendChild(bRef); pop.appendChild(bAdd); pop.appendChild(bAcc); pop.appendChild(bSet);
+          el.appendChild(pop);
+        }
+      }
+    });
+    return el;
+  };
+
+  const prevDoc = global.document;
+  const prevWin = global.window;
+  global.document = doc;
+  global.window = win;
+
+  try {
+    const sidebarFooter = doc.createElement('div');
+    sidebarFooter.getBoundingClientRect = () => ({ left: 0, top: 680, width: 240, height: 48 });
+    const nativeSettingsBtn = doc.createElement('button');
+    nativeSettingsBtn.setAttribute('data-testid', 'settings-button');
+    sidebarFooter.appendChild(nativeSettingsBtn);
+    doc.body.appendChild(sidebarFooter);
+
+    let profileOpenedCount = 0;
+    const profileSources = [];
+    const ctrl = createSidebarAccountController({
+      t: (k) => k,
+      getState: () => ({
+        accounts: [{ accountId: 'a1', email: 'demo@example.com', name: 'Demo', isActive: true }],
+        activeAccount: { accountId: 'a1', email: 'demo@example.com', name: 'Demo', isActive: true }
+      }),
+      onOpenProfileHome: (detail) => { profileOpenedCount += 1; profileSources.push(detail && detail.source); }
+    });
+
+    assert.equal(ctrl.start({ watchDom: false }), true);
+    const st = ctrl.getStateForTest();
+    assert.equal(st.popoverInBodyPortal, true, '上拉菜单必须挂载到 document.body 顶层 Portal');
+    assert.equal(st.popoverZIndex, 2147483646);
+    assert.ok(st.popoverZIndex > insightsMod.FULLPAGE_Z_INDEX, '账号菜单 z-index 必须严格高于全页视图');
+
+    // 兼容检查：通过原 shadowRoot 仍能查到 ag-sa-popover
+    assert.ok(ctrl.getShadowRoot().getElementById('ag-sa-popover'));
+
+    // 账号栏是并列的两个独立按钮（用户确认的设计）：
+    // 头像按钮单击只打开当前账号的个人用量页，切号菜单保持关闭；其余整块打开原有上拉切号菜单
+    const avatarBtn = ctrl.getShadowRoot().getElementById('ag-sa-avatar-btn');
+    const trigBtn = ctrl.getShadowRoot().getElementById('ag-sa-trigger');
+    assert.ok(avatarBtn && trigBtn && avatarBtn !== trigBtn, '头像与其余整块必须是两个独立元素');
+    assert.ok(!trigBtn.querySelector || !trigBtn.querySelector('#ag-sa-avatar-btn'), '头像按钮不得嵌套在切号按钮里');
+    avatarBtn.click();
+    assert.equal(profileOpenedCount, 1, '单击头像必须直达个人用量页');
+    assert.deepEqual(profileSources, ['sidebar-avatar'], '来源标记为 sidebar-avatar，用量页据此默认选中当前账号');
+    assert.equal(ctrl.getStateForTest().menuOpen, false, '点击头像时切号菜单必须保持关闭');
+
+    // 点击其余整块（昵称/套餐/邮箱/箭头/留白）打开原有上拉切号菜单，不跳转用量页
+    trigBtn.click();
+    assert.equal(ctrl.getStateForTest().menuOpen, true);
+    assert.equal(profileOpenedCount, 1, '点击其余整块不得打开用量页');
+
+    // 菜单已打开时再点头像：关闭菜单并直达用量页
+    avatarBtn.click();
+    assert.equal(profileOpenedCount, 2);
+    assert.equal(ctrl.getStateForTest().menuOpen, false);
+
+    // 菜单顶部的个人用量主页项保持可用
+    trigBtn.click();
+    const profileActBtn = ctrl.getShadowRoot().getElementById('ag-sa-act-profile');
+    assert.ok(profileActBtn, '账号上拉菜单顶部仍提供个人用量主页入口 #ag-sa-act-profile');
+    profileActBtn.click();
+    assert.equal(profileOpenedCount, 3);
+    assert.equal(ctrl.getStateForTest().menuOpen, false);
+    ctrl.closeMenu(false, true);
+
+    // 折叠为仅剩头像的紧凑模式：点击头像保留快捷切号入口不失效
+    sidebarFooter.getBoundingClientRect = () => ({ left: 0, top: 680, width: 56, height: 48 });
+    ctrl.render();
+    assert.equal(ctrl.getStateForTest().compactMode, true);
+    avatarBtn.click();
+    assert.equal(profileOpenedCount, 3, '折叠态点击头像不应劫持切号菜单（用量页计数不变）');
+    assert.equal(ctrl.getStateForTest().menuOpen, true, '折叠态点击头像应正常打开快捷切号菜单');
+
+    ctrl.dispose();
+  } finally {
+    global.document = prevDoc;
+    global.window = prevWin;
+  }
+});
+
+test('全页详细上下文「请求明细」：列表、默认带分段请求、切到无分段请求给说明', () => {
+  const { doc } = createMockDom();
+  const snapshot = {
+    sessionCalls: [
+      { stepIndex: 1, modelLabel: 'Gemini 4 Argon', inputTokens: 4000, cacheReadTokens: 4000, outputTokens: 400, durationSec: 3.2, totalTokens: 8400 },
+      { stepIndex: 2, modelLabel: 'Gemini 4 Neon', inputTokens: 5000, cacheReadTokens: 1000, outputTokens: 500, durationSec: 12.4, totalTokens: 6500 },
+      { stepIndex: 3, modelLabel: 'Gemini 4 Neon', inputTokens: 6000, cacheReadTokens: 2000, outputTokens: 700, durationSec: 7.1, totalTokens: 8700 }
+    ],
+    contextByStep: [
+      {
+        stepIndex: 1,
+        usedTokens: 8000,
+        maxTokens: 20000,
+        groups: [
+          { label: 'Chat Messages', tokens: 5000, children: [{ label: '2: USER_INPUT', tokens: 4000 }] },
+          { label: 'Skills', tokens: 3000, children: [] }
+        ]
+      },
+      { stepIndex: 2, usedTokens: 6000, maxTokens: 20000, groups: [] }
+    ]
+  };
+  const box = insightsMod.buildSessionRequestDetail(doc, snapshot, {
+    sessionReqTitle: '请求明细',
+    sessionReqNoSeg: '该请求未记录分段构成'
+  });
+  assert.ok(box, '有请求时构建成功');
+  assert.equal(box.getAttribute('data-om-ci-session-req'), 'true');
+
+  const list = box.children.find((c) => c.className.includes('ag-ci-sess-req-list'));
+  assert.ok(list, '请求列表存在');
+  assert.equal(list.children.length, 3, '三个请求各一行');
+  assert.equal(list.children[0].getAttribute('data-om-ci-session-req-step'), '3', '最新请求在最上');
+  assert.match(list.children[0].textContent, /S3/);
+  assert.match(list.children[0].textContent, /7\.1s/, '最新请求耗时格式');
+  assert.match(list.children[1].textContent, /12\.4s/, '较早请求耗时格式');
+
+  const detail = box.children.find((c) => c.getAttribute('data-om-ci-session-req-detail') === 'true');
+  assert.ok(detail, '明细区存在');
+  assert.ok(detail.querySelector('[data-om-ci-session-req-bar]'), '默认选中带官方分段的请求');
+  assert.match(detail.textContent, /Chat Messages/);
+  assert.match(detail.textContent, /USER_INPUT/);
+  assert.match(detail.textContent, /S1/);
+
+  list.children[1].click();
+  assert.equal(list.children[1].getAttribute('aria-pressed'), 'true');
+  assert.equal(list.children[0].getAttribute('aria-pressed'), 'false');
+  assert.ok(detail.querySelector('[data-om-ci-session-req-noseg]'), '切到无分段请求给说明');
+  assert.match(detail.textContent, /未记录分段构成/);
+
+  const empty = insightsMod.buildSessionRequestDetail(doc, { sessionCalls: [] }, {});
+  assert.equal(empty, null, '无请求时不构建');
+  assert.equal(insightsMod.buildSessionRequestDetail(doc, null, {}), null);
+});
+
+test('洞察页自定义日期范围：区间过滤日聚合、序列与反向区间交换', () => {
+  const dailyMap = {};
+  for (const d of ['2026-11-20', '2026-11-21', '2026-11-22', '2026-11-23', '2026-11-24']) {
+    dailyMap[d] = { total: 100, input: 60, cache: 20, output: 20, steps: 1, sessions: 1 };
+  }
+  const deps = { tokenData: { dailyMap, rawPayload: {} }, liveState: {}, accountState: {} };
+  const ledger = insightsMod.resolveUnifiedLedgerSnapshot(deps, {
+    dateRange: 'custom',
+    customStart: '2026-11-21',
+    customEnd: '2026-11-23',
+    todayStr: '2026-11-24',
+    source: 'all'
+  });
+  assert.equal(ledger.dateRange, 'custom');
+  assert.deepEqual(Object.keys(ledger.filteredDailyMap).sort(), ['2026-11-21', '2026-11-22', '2026-11-23']);
+  assert.equal(ledger.summary.totalTokens, 300);
+  assert.equal(ledger.summary.activeDaysCount, 3);
+  assert.deepEqual(ledger.dailySeriesRange.map((d) => d.date), ['2026-11-21', '2026-11-22', '2026-11-23']);
+
+  const reversed = insightsMod.resolveUnifiedLedgerSnapshot(deps, {
+    dateRange: 'custom',
+    customStart: '2026-11-23',
+    customEnd: '2026-11-21',
+    todayStr: '2026-11-24',
+    source: 'all'
+  });
+  assert.equal(reversed.summary.totalTokens, 300, '起止写反自动交换');
+  assert.deepEqual(Object.keys(reversed.filteredDailyMap).sort(), ['2026-11-21', '2026-11-22', '2026-11-23']);
+
+  const preset = insightsMod.resolveUnifiedLedgerSnapshot(deps, { dateRange: '7d', todayStr: '2026-11-24', source: 'all' });
+  assert.equal(preset.summary.totalTokens, 500, '预设区间不受自定义值影响');
+});
+
+test('个人用量按账号过滤：日统计/总量/费用随账号变化，分来源与无法归属可独立对账，全部 = 各账号之和', () => {
+  const day = (total, input, cache, output, steps, costUSD) => ({ total, tokens: total, input, cache, output, steps, calls: steps, sessions: 1, costUSD });
+  const A = 'acct_aaaaaaaaaaaaaaaa';
+  const B = 'acct_bbbbbbbbbbbbbbbb';
+  const dailyByAccount = {
+    [A]: { '2026-11-23': day(300, 100, 100, 100, 3, 0.3), '2026-11-24': day(100, 40, 30, 30, 1, 0.1) },
+    [B]: { '2026-11-24': day(200, 80, 60, 60, 2, 0.2) },
+    unattributed: { '2026-11-22': day(50, 20, 15, 15, 1, 0.05) }
+  };
+  const dailyByAccountBySource = {
+    desktop: { [A]: { '2026-11-23': day(300, 100, 100, 100, 3, 0.3) }, [B]: { '2026-11-24': day(200, 80, 60, 60, 2, 0.2) } },
+    cli: { [A]: { '2026-11-24': day(100, 40, 30, 30, 1, 0.1) }, unattributed: { '2026-11-22': day(50, 20, 15, 15, 1, 0.05) } }
+  };
+  const allDaily = {
+    '2026-11-22': { total: 50, input: 20, cache: 15, output: 15, steps: 1 },
+    '2026-11-23': { total: 300, input: 100, cache: 100, output: 100, steps: 3 },
+    '2026-11-24': { total: 300, input: 120, cache: 90, output: 90, steps: 3 }
+  };
+  const deps = {
+    tokenData: { dailyMap: allDaily, rawPayload: { crossSessionInsights: { dailyByAccount, dailyByAccountBySource } } },
+    liveState: {},
+    accountState: { accounts: [{ accountScopeKey: A, email: 'a@example.com' }], activeAccount: null }
+  };
+  const snap = (accountScope, source = 'all') => insightsMod.resolveUnifiedLedgerSnapshot(deps, { dateRange: 'all', todayStr: '2026-11-24', source, accountScope });
+
+  const all = snap('all');
+  const a = snap(A);
+  const b = snap(B);
+  const un = snap('unattributed');
+  assert.equal(all.summary.totalTokens, 650);
+  assert.equal(a.summary.totalTokens, 400);
+  assert.equal(b.summary.totalTokens, 200);
+  assert.equal(un.summary.totalTokens, 50);
+  assert.equal(a.summary.totalTokens + b.summary.totalTokens + un.summary.totalTokens, all.summary.totalTokens, '各账号之和必须等于全部');
+  assert.deepEqual(Object.keys(a.filteredDailyMap).sort(), ['2026-11-23', '2026-11-24']);
+  assert.equal(a.accountScopeApplied, A);
+  assert.equal(all.accountScopeApplied, 'all');
+  assert.ok(a.accountScopeKeys.includes(B) && a.accountScopeKeys.includes('unattributed'), '下拉可列出账本里的全部归属键');
+
+  // 账号 + 来源同时过滤取分来源聚合
+  assert.equal(snap(A, 'desktop').summary.totalTokens, 300);
+  assert.equal(snap(A, 'cli').summary.totalTokens, 100);
+  assert.equal(snap(B, 'cli').summary.totalTokens, 0, '该账号在 CLI 无用量必须为 0，不得回落到全部');
+  assert.equal(snap('unattributed', 'cli').summary.totalTokens, 50);
+
+  // 未知账号键不回落到全部
+  assert.equal(snap('acct_zzzzzzzzzzzzzzzz').summary.totalTokens, 0);
+});
+
+test('个人用量页账号范围：头像直达落在当前账号，其他入口回到全部账号，显式 accountScope 优先，且不沿用上次下拉', () => {
+  const { doc, win } = createMockDom();
+  const sidebar = doc.createElement('aside');
+  const btnPlugins = doc.createElement('button');
+  btnPlugins.setAttribute('data-testid', 'plugins-button');
+  btnPlugins.textContent = 'Customizations';
+  sidebar.appendChild(btnPlugins);
+  const mainArea = doc.createElement('main');
+  mainArea.setAttribute('data-testid', 'main-content');
+  doc.body.appendChild(sidebar);
+  doc.body.appendChild(mainArea);
+
+  const A = 'acct_aaaaaaaaaaaaaaaa';
+  const B = 'acct_bbbbbbbbbbbbbbbb';
+  const ctrl = insightsMod.createSidebarInsightsHostController({
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    tokenData: buildSampleTokenData(),
+    liveState: { latest: { cacheHitPct: 78.5 } },
+    accountState: {
+      activeAccount: { name: 'A', email: 'a@example.com', accountScopeKey: A, isActive: true },
+      accounts: [
+        { name: 'A', email: 'a@example.com', accountScopeKey: A, isActive: true },
+        { name: 'B', email: 'b@example.com', accountScopeKey: B }
+      ]
+    }
+  });
+  ctrl.syncMount('zh-CN');
+  const views = win.__agContextMeterViews;
+
+  assert.equal(views.openProfileHome({ source: 'sidebar-avatar' }).accountScope, A, '头像直达必须落在当前账号');
+  views.closeProfileHome?.({ viaNativeNav: true });
+  views.closeProfileHome?.({ viaNativeNav: true });
+  assert.equal(views.openProfileHome({ source: 'sidebar-menu' }).accountScope, A, '账号菜单里的个人用量入口同样落在当前账号');
+  views.closeProfileHome?.({ viaNativeNav: true });
+  assert.equal(views.openProfileHome({ source: 'context-details' }).accountScope, 'all', '非头像入口默认全部账号');
+  views.closeProfileHome?.({ viaNativeNav: true });
+  assert.equal(views.openProfileHome({ source: 'sidebar-avatar', accountScope: B }).accountScope, B, '显式 accountScope 优先');
+  views.closeProfileHome?.({ viaNativeNav: true });
+  assert.equal(views.openProfileHome({ source: 'context-details' }).accountScope, 'all', '不沿用上一次的账号选择');
+});
+
+test('洞察账号范围：会话列表按 accountScopeKeys 过滤（含跨账号会话），无用量账号不被全局 summary 回填', () => {
+  const A = 'acct_aaaaaaaaaaaaaaaa';
+  const B = 'acct_bbbbbbbbbbbbbbbb';
+  const day = (total) => ({ total, tokens: total, input: total, cache: 0, output: 0, steps: 1, calls: 1, sessions: 1, costUSD: 0 });
+  const deps = {
+    tokenData: {
+      dailyMap: { '2026-11-24': { total: 900, input: 900, cache: 0, output: 0, steps: 3 } },
+      summary: { grandTotalTokens: 900 },
+      rawPayload: {
+        crossSessionInsights: {
+          dailyByAccount: { [A]: { '2026-11-24': day(600) }, [B]: { '2026-11-24': day(300) }, acct_cccccccccccccccc: {} },
+          sessionArchives: [
+            { sessionId: 's-a', cascadeId: 's-a', title: 'only A', date: '2026-11-24', totalTokens: 400, accountScopeKeys: [A] },
+            { sessionId: 's-b', cascadeId: 's-b', title: 'only B', date: '2026-11-24', totalTokens: 300, accountScopeKeys: [B] },
+            { sessionId: 's-ab', cascadeId: 's-ab', title: 'A and B', date: '2026-11-24', totalTokens: 200, accountScopeKeys: [A, B] }
+          ]
+        }
+      }
+    },
+    liveState: {},
+    accountState: { accounts: [], activeAccount: null }
+  };
+  const snap = (accountScope) => insightsMod.resolveUnifiedLedgerSnapshot(deps, { dateRange: 'all', todayStr: '2026-11-24', source: 'all', accountScope, includeArchived: true });
+  const ids = (l) => l.sessions.map((s) => s.sessionId).sort();
+  assert.deepEqual(ids(snap('all')), ['s-a', 's-ab', 's-b']);
+  assert.deepEqual(ids(snap(A)), ['s-a', 's-ab']);
+  assert.deepEqual(ids(snap(B)), ['s-ab', 's-b']);
+  assert.equal(snap(A).summary.totalTokens, 600);
+  assert.equal(snap('acct_cccccccccccccccc').summary.totalTokens, 0, '零用量账号必须为 0，不得回填全局 summary 的 900');
+});
+
+test('顶栏胶囊在个人用量页与详细上下文页都隐藏（同一条规则覆盖两张全页，且禁止使用 body:has 引发全页样式失效）', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'src/renderer/insights-and-views.js'), 'utf8');
+  assert.match(src, /html\[data-om-fullpage-active="true"\] #ag-om-main-capsule-host \{ display: none !important; \}/, '两张全页打开时都必须通过 html[data-om-fullpage-active="true"] 隐藏会话顶栏胶囊 #ag-om-main-capsule-host');
+  assert.doesNotMatch(src, /body:has\(/, '禁止在主文档样式表中使用 body:has(...)，防止触发整页样式失效');
+  assert.match(src, /function syncFullpageActiveAttr\(\)[\s\S]{0,240}pageCtrl\.getState\(\)\.active \|\| profileActive/, 'syncFullpageActiveAttr 必须同时覆盖详细上下文页与个人用量页');
+});
+
+test('Token 活动热力图点击常驻、数据刷新保留并更新数字、再点收起、悬停不触发展开', () => {
+  const vm = require('node:vm');
+  const fullHmSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/heatmap.js'), 'utf8');
+  const hmSrc = fullHmSrc.slice(fullHmSrc.indexOf('const OM_PROFILE_HM_STYLE_ID'));
+  const { doc, win } = createMockDom();
+  const origCreate = doc.createElement.bind(doc);
+  const patchEl = (el) => {
+    if (!el.replaceChildren) {
+      el.replaceChildren = (...nodes) => {
+        el.children = [];
+        for (const n of nodes) {
+          if (n && n._isFrag) {
+            for (const ch of n.children.slice()) el.appendChild(ch);
+          } else if (n) {
+            el.appendChild(n);
+          }
+        }
+      };
+    }
+    if (!el.ownerDocument) el.ownerDocument = doc;
+    return el;
+  };
+  doc.createElement = (tag) => patchEl(origCreate(tag));
+  doc.createDocumentFragment = () => {
+    const frag = patchEl(origCreate('fragment'));
+    frag._isFrag = true;
+    return frag;
+  };
+  const sb = { window: win, document: doc, console, Math, Date, Map, Set, Number, String, Array, Object, Boolean, RegExp, JSON, localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } };
+  vm.createContext(sb);
+  vm.runInContext(hmSrc, sb);
+
+  const renderFn = win.renderProfileHeatmapInto;
+  assert.equal(typeof renderFn, 'function');
+
+  const mount = doc.createElement('div');
+  doc.body.appendChild(mount);
+
+  const makeData = (day19Total) => ({
+    firstUseDate: '2026-11-18',
+    todayStr: '2026-11-20',
+    dailyMap: {
+      '2026-11-18': { total: 1000, input: 600, cache: 300, output: 100, costUSD: 0.1 },
+      '2026-11-19': { total: day19Total, input: Math.round(day19Total * 0.2), cache: Math.round(day19Total * 0.7), output: Math.round(day19Total * 0.1), costUSD: 1.25 },
+      '2026-11-20': { total: 5000, input: 2000, cache: 2500, output: 500, costUSD: 0.5 }
+    }
+  });
+
+  const ctrl = renderFn(mount, makeData(20000), { lang: 'zh-CN', firstUseDate: '2026-11-18', todayStr: '2026-11-20' });
+  const fire = (node, type, ev = {}) => {
+    for (const fn of (node?._listeners?.get(type) || [])) fn({ type, target: node, ...ev });
+  };
+
+  // 1. 底部三语文案校验
+  const hoverBar = mount.querySelector('[data-om-hm-hover-bar="true"]');
+  assert.equal(hoverBar.textContent, '点击格子查看当日明细，再点一次收起');
+
+  // 2. 悬停只更新提示文字，不能打开明细
+  const grid = mount.querySelector('[data-om-hm-grid="true"]');
+  const cell19 = mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-19"]');
+  assert.ok(cell19);
+  fire(grid, 'mouseover', { target: cell19 });
+  assert.equal(mount.querySelector('[data-om-hm-day-detail="true"]'), null, '悬停不能打开明细');
+  assert.ok(hoverBar.textContent.includes('2026-11-19'), '悬停应更新底部提示文字');
+  fire(grid, 'mouseleave');
+  assert.equal(mount.querySelector('[data-om-hm-day-detail="true"]'), null, '悬停移开不能改变明细状态');
+
+  // 3. 单击展开明细，鼠标移开依然常驻
+  cell19.click();
+  assert.equal(ctrl.getSelectedDate(), '2026-11-19');
+  assert.equal(cell19.getAttribute('data-selected'), 'true');
+  assert.ok(mount.querySelector('[data-om-hm-day-detail="true"]'), '单击应展开当日明细');
+  fire(grid, 'mouseleave');
+  assert.equal(ctrl.getSelectedDate(), '2026-11-19', '鼠标移开不得清空选中状态');
+  assert.ok(mount.querySelector('[data-om-hm-day-detail="true"]'), '鼠标移开明细必须常驻');
+
+  // 4. 数据刷新后保留选中状态并更新明细数字
+  ctrl.update(makeData(55000));
+  assert.equal(ctrl.getSelectedDate(), '2026-11-19', '数据刷新后必须保留选中日期');
+  const detailAfterUpdate = mount.querySelector('[data-om-hm-day-detail="true"]');
+  assert.ok(detailAfterUpdate, '数据刷新后明细必须继续展开');
+  assert.ok(detailAfterUpdate.textContent.includes('55.0k'), '数据刷新后明细数字必须同步更新');
+
+  // 5. 单击另一格直接切换
+  const cell20 = mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-20"]');
+  cell20.click();
+  assert.equal(ctrl.getSelectedDate(), '2026-11-20');
+  assert.equal(mount.querySelector('[data-om-hm-day-detail="true"]').getAttribute('data-selected-date'), '2026-11-20');
+
+  // 6. 再次单击同一格收起
+  cell20.click();
+  assert.equal(ctrl.getSelectedDate(), null);
+  assert.equal(mount.querySelector('[data-om-hm-day-detail="true"]'), null, '再点同一格应收起明细');
+
+  // 7. 英文与繁体文案同步
+  ctrl.setLang('en');
+  assert.equal(mount.querySelector('[data-om-hm-hover-bar="true"]').textContent, 'Click a cell to see that day, click again to close');
+  ctrl.setLang('zh-TW');
+  assert.equal(mount.querySelector('[data-om-hm-hover-bar="true"]').textContent, '點擊格子查看當日明細，再點一次收起');
+  ctrl.destroy();
+});
+
+test('个人详情页点击左侧非 button 会话项与当前会话项均立刻退出详情页', () => {
+  const { doc, win } = createMockDom();
+  const sidebar = doc.createElement('aside');
+  sidebar.setAttribute('data-testid', 'left-sidebar');
+  const topNav = doc.createElement('div');
+  topNav.setAttribute('data-testid', 'sidebar-top-nav');
+  const btnPlugins = doc.createElement('button');
+  btnPlugins.setAttribute('data-testid', 'plugins-button');
+  btnPlugins.textContent = '自定义扩展';
+  topNav.appendChild(btnPlugins);
+  sidebar.appendChild(topNav);
+
+  const projSec = doc.createElement('div');
+  projSec.setAttribute('data-sidebar-section-drop-id', 'proj-1');
+  const curSess = doc.createElement('div');
+  curSess.className = 'left-nav-item active cursor-pointer';
+  curSess.setAttribute('data-session-id', 'sess-current');
+  curSess.textContent = '当前会话';
+  const otherSess = doc.createElement('div');
+  otherSess.className = 'left-nav-item cursor-pointer';
+  otherSess.setAttribute('data-session-id', 'sess-other');
+  otherSess.textContent = '另一个会话';
+  projSec.appendChild(curSess);
+  projSec.appendChild(otherSess);
+  sidebar.appendChild(projSec);
+
+  const mainArea = doc.createElement('main');
+  mainArea.setAttribute('data-testid', 'main-content');
+  doc.body.appendChild(sidebar);
+  doc.body.appendChild(mainArea);
+
+  let hostClickedSid = null;
+  curSess.addEventListener('click', () => { hostClickedSid = 'sess-current'; });
+  otherSess.addEventListener('click', () => { hostClickedSid = 'sess-other'; });
+
+  const ctrl = insightsMod.createSidebarInsightsHostController({
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    tokenData: buildSampleTokenData(),
+    liveState: { latest: { cacheHitPct: 78.5 } },
+    accountState: { activeAccount: { name: 'Demo' }, accounts: [] }
+  });
+  ctrl.syncMount('zh-CN');
+
+  // 1. 打开个人详情页 -> 点击左侧「当前会话」div，立即退出详情页且不阻断宿主事件
+  win.__agContextMeterViews.openProfileHome({ source: 'sidebar-avatar' });
+  assert.equal(ctrl.getState().profileActive, true);
+  curSess.click();
+  assert.equal(ctrl.getState().profileActive, false, '点击左侧当前会话必须退出个人详情页');
+  assert.equal(hostClickedSid, 'sess-current', '宿主原生会话点击处理不得被拦截');
+
+  // 2. 再次打开个人详情页 -> 点击左侧「另一个会话」div，立即退出详情页且宿主能打开该会话
+  win.__agContextMeterViews.openProfileHome({ source: 'sidebar-avatar' });
+  assert.equal(ctrl.getState().profileActive, true);
+  otherSess.click();
+  assert.equal(ctrl.getState().profileActive, false, '点击左侧任意会话必须退出个人详情页');
+  assert.equal(hostClickedSid, 'sess-other', '宿主原生会话点击处理不得被拦截');
+});
+
+test('公共主内容区定位 computeMainContentRect：2.37.0 .agy-sheet 严格在标题栏下沿与侧栏右侧，收起侧栏自动避让左上浮动按钮', () => {
+  const { doc, win } = createMockDom();
+  win.innerWidth = 1400;
+  win.innerHeight = 900;
+
+  const shell = doc.createElement('div');
+  shell.className = 'agy-shell';
+  const titleRow = doc.createElement('div');
+  titleRow.className = 'shrink-0 flex';
+  const titleMenu = doc.createElement('div');
+  titleMenu.setAttribute('data-testid', 'title-menu-bar');
+  titleMenu.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1400, bottom: 30, width: 1400, height: 30 });
+  titleRow.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1400, bottom: 30, width: 1400, height: 30 });
+  titleRow.appendChild(titleMenu);
+
+  const insetShell = doc.createElement('div');
+  insetShell.className = 'agy-inset-shell';
+  const split = doc.createElement('div');
+  split.setAttribute('data-testid', 'sidebar-split');
+  const sidebar = doc.createElement('aside');
+  sidebar.getBoundingClientRect = () => ({ left: 0, top: 30, right: 256, bottom: 900, width: 256, height: 870 });
+  const sheet = doc.createElement('div');
+  sheet.className = 'agy-sheet';
+  let sheetLeft = 257;
+  sheet.getBoundingClientRect = () => ({ left: sheetLeft, top: 30, right: 1400, bottom: 900, width: 1400 - sheetLeft, height: 870 });
+
+  const leftFloat = doc.createElement('div');
+  leftFloat.className = 'absolute left-0 top-0';
+  leftFloat.getBoundingClientRect = () => ({ left: 0, top: 30, right: 174, bottom: 70, width: 174, height: 40 });
+  const toggleBtn = doc.createElement('button');
+  toggleBtn.setAttribute('data-testid', 'sidebar-toggle');
+  leftFloat.appendChild(toggleBtn);
+
+  split.appendChild(sidebar);
+  split.appendChild(sheet);
+  insetShell.appendChild(split);
+  insetShell.appendChild(leftFloat);
+  shell.appendChild(titleRow);
+  shell.appendChild(insetShell);
+  doc.body.appendChild(shell);
+
+  // 1) 侧边栏展开
+  const rExpanded = insightsMod.computeMainContentRect(doc, win, sidebar);
+  assert.equal(rExpanded.source, 'agy-sheet');
+  assert.equal(rExpanded.left, 257);
+  assert.equal(rExpanded.top, 30);
+  assert.equal(rExpanded.width, 1143);
+  assert.equal(rExpanded.height, 870);
+  assert.equal(rExpanded.titleBarBottom, 30);
+  assert.equal(rExpanded.sidebarCollapsed, false);
+  assert.equal(rExpanded.floatInsetTop, 0);
+
+  // 2) 侧边栏拖动变窄到 200px
+  sheetLeft = 201;
+  const rResized = insightsMod.computeMainContentRect(doc, win, sidebar);
+  assert.equal(rResized.left, 201);
+  assert.equal(rResized.top, 30);
+  assert.equal(rResized.width, 1199);
+
+  // 3) 侧边栏收起 -> 铺满主内容区但 top 仍为 30（不盖标题栏），并识别 40px 顶部原生浮动条避让
+  sheetLeft = 0;
+  const rCollapsed = insightsMod.computeMainContentRect(doc, win, sidebar);
+  assert.equal(rCollapsed.left, 0);
+  assert.equal(rCollapsed.top, 30);
+  assert.equal(rCollapsed.width, 1400);
+  assert.equal(rCollapsed.height, 870);
+  assert.equal(rCollapsed.sidebarCollapsed, true);
+  assert.equal(rCollapsed.hasNativeSidebarToggle, true);
+  assert.equal(rCollapsed.floatInsetTop, 40);
+});
+
+test('侧边栏详细上下文按钮不固化静态主题 RGB 内联变量，切浅色后保持清晰选中态', () => {
+  const { doc, win } = createMockDom();
+  doc.body.className = 'theme-standalone theme-light';
+  const sidebar = doc.createElement('aside');
+  const newChat = doc.createElement('a');
+  newChat.setAttribute('data-testid', 'new-conversation-button');
+  newChat.className = 'agy-button bg-card border border-border text-foreground';
+  newChat.textContent = '新建会话';
+  const customBtn = doc.createElement('button');
+  customBtn.setAttribute('data-testid', 'plugins-button');
+  customBtn.className = 'agy-button text-secondary-foreground';
+  customBtn.textContent = '自定义扩展';
+  sidebar.appendChild(newChat);
+  sidebar.appendChild(customBtn);
+  doc.body.appendChild(sidebar);
+
+  const ctrl = insightsMod.createSidebarInsightsHostController({
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    tokenData: buildSampleTokenData(),
+    liveState: { latest: { cacheHitPct: 78.5 } },
+    accountState: { activeAccount: { name: 'Demo' }, accounts: [] }
+  });
+  assert.equal(ctrl.syncMount('zh-CN'), true);
+  const btn = ctrl.getButtonEl();
+  assert.ok(btn);
+  // 模拟曾从深色主题残留的静态选中变量，调用 syncMount 后应被清除，主题属性为 light 且解析出的选中前景色为深色
+  btn.style.setProperty('--ag-si-active-color', 'rgb(250, 250, 250)');
+  btn.style.setProperty('--ag-si-active-bg', 'rgba(255, 255, 255, 0.08)');
+  ctrl.syncMount('zh-CN');
+  assert.equal(btn.style.getPropertyValue('--ag-si-active-color') || '', '');
+  assert.equal(btn.style.getPropertyValue('--ag-si-active-bg') || '', '');
+  assert.equal(btn.getAttribute('data-ag-si-theme'), 'light');
+  assert.equal(btn.style.getPropertyValue('--ag-si-resolved-active-color'), '#0a0a0c');
+  assert.ok(!/\bbg-card\b/.test(btn.className), '不应继承新建会话的白底卡片类名');
+});

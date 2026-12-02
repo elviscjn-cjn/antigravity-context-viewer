@@ -19,20 +19,69 @@ const COCKPIT_WIDGET_DEFS = Object.freeze([
 ]);
 
 const COCKPIT_VALID_WIDGET_IDS = new Set(COCKPIT_WIDGET_DEFS.map(d => d.id));
-const COCKPIT_VALID_SPANS = [4, 6, 8, 12];
+const COCKPIT_VALID_SPANS = [3, 4, 6, 8, 12];
 const COCKPIT_VALID_HEIGHTS = ['compact', 'standard', 'expanded'];
-const COCKPIT_MIN_WIDTH = 200;
-const COCKPIT_MIN_HEIGHT = 180;
-const COCKPIT_MAX_HEIGHT = 680;
+const COCKPIT_MIN_WIDTH = 72;
+const COCKPIT_MIN_HEIGHT = 48;
+const COCKPIT_MAX_HEIGHT = 1600;
 const COCKPIT_FLIP_EASING = 'cubic-bezier(0.2, 1.08, 0.32, 1)';
-// 2D Skyline 自动排版参数
+// 2D 自由画布 + Skyline 自动排版参数
 const COCKPIT_SKYLINE_GAP = 10;
-const COCKPIT_SINGLE_COLUMN_BREAKPOINT = 520;
+// 按可并排卡片的最小可读宽度（~295px/列 × 2 + 10px 间距 = 600px）确定实际可用内容宽断点，配合 ±14px 滞回防断点抖动
+const COCKPIT_SINGLE_COLUMN_BREAKPOINT = 600;
+const COCKPIT_SINGLE_COLUMN_HYSTERESIS_PX = 14;
+// 适合在宽栏两列并排的常规卡片；其余如 command-audit / agent-collab / execution-trace / tech-drawer 保持跨列通栏
+const COCKPIT_AUTO_PAIRABLE_WIDGET_IDS = new Set([
+  'token-breakdown',
+  'timing-speed',
+  'overview-kpi',
+  'trend-pulse',
+  'context-inspector',
+  'context-events',
+  'file-radar',
+  'request-cost'
+]);
 const COCKPIT_ROW_SLIVER_PX = 24;
 const COCKPIT_CARD_COMPACT_MAX = 360;
 const COCKPIT_CARD_WIDE_MIN = 560;
-const COCKPIT_MAGNET_DISTANCE = 8;
-const COCKPIT_MAGNET_PREVIEW_DISTANCE = 32;
+const COCKPIT_CARD_SIZE_HYSTERESIS_PX = 10;
+const COCKPIT_MAGNET_DISTANCE = 6;
+const COCKPIT_MAGNET_PREVIEW_DISTANCE = 28;
+let cockpitLayoutTraceEnabled = false;
+const cockpitLayoutTraceLog = [];
+let cockpitLayoutApplyCount = 0;
+let cockpitLayoutLightResizeCount = 0;
+let cockpitLastSingleColumn = null;
+let cockpitLastFreeLayoutDebug = null;
+let cockpitLayoutUnsaved = false;
+let cockpitSnapUpUndoSnapshot = null;
+let cockpitSnapUpToastTimer = null;
+let cockpitSnapUpToastEl = null;
+
+function isWorkspacePaneResizingNow(grid = null) {
+  try {
+    if (typeof wsActiveDragging !== 'undefined' && wsActiveDragging) return true;
+    if (grid?.getAttribute?.('data-pane-resizing') === 'true') return true;
+    const panelEl = typeof el === 'function' ? el('panel') : null;
+    if (panelEl?.getAttribute?.('data-pane-resizing') === 'true') return true;
+    if (typeof host !== 'undefined' && host?.getAttribute?.('data-pane-resizing') === 'true') return true;
+    if (typeof document !== 'undefined' && document?.documentElement?.getAttribute?.('data-pane-resizing') === 'true') return true;
+  } catch { }
+  return false;
+}
+
+function getCockpitPerfStatsForTest() {
+  return {
+    applyCount: cockpitLayoutApplyCount,
+    lightResizeCount: cockpitLayoutLightResizeCount,
+    lastSingleColumn: cockpitLastSingleColumn
+  };
+}
+
+function resetCockpitPerfStatsForTest() {
+  cockpitLayoutApplyCount = 0;
+  cockpitLayoutLightResizeCount = 0;
+}
 
 function nearestCockpitGuide(proposals, preview = false) {
   let best = null;
@@ -122,17 +171,19 @@ const COCKPIT_PRESET_LAYOUTS = Object.freeze({
   cockpit: {
     id: 'cockpit',
     labelKey: 'session.preset.cockpit',
+    // 默认侧栏按内容编排：窄栏即下列阅读顺序单列；
+    // 宽栏由 packSidebarDefaultBoxes 排成 Token｜耗时 → 当前上下文+时间线｜浏览器（跨两张） → 事件｜文件 → 命令（通栏）→ Swarm（通栏）
     items: [
-      { id: 'overview-kpi', span: 12, height: 'standard', visible: true },
       { id: 'token-breakdown', span: 6, height: 'standard', visible: true },
       { id: 'timing-speed', span: 6, height: 'standard', visible: true },
+      { id: 'overview-kpi', span: 6, height: 'standard', visible: true },
       { id: 'trend-pulse', span: 6, height: 'standard', visible: true },
       { id: 'context-inspector', span: 6, height: 'standard', visible: true },
-      { id: 'execution-trace', span: 12, height: 'standard', visible: true },
       { id: 'context-events', span: 6, height: 'standard', visible: true },
       { id: 'file-radar', span: 6, height: 'standard', visible: true },
       { id: 'command-audit', span: 12, height: 'standard', visible: true },
       { id: 'agent-collab', span: 12, height: 'standard', visible: true },
+      { id: 'execution-trace', span: 12, height: 'standard', visible: true },
       { id: 'tech-drawer', span: 12, height: 'compact', visible: true }
     ]
   },
@@ -215,9 +266,20 @@ let stopCockpitManagerPositioning = null;
 
 const BUILTIN_COCKPIT_PRESET_IDS = Object.freeze(['cockpit', 'minimal', 'debug', 'speed_cost', 'collab']);
 
-function normalizeCockpitPresetOrder(rawOrder, customPresets = []) {
+function normalizeCockpitPresetOrder(rawOrder, customPresets = [], deletedPresetIds = []) {
+  const upg = typeof window !== 'undefined' ? window.AGPresetBoardUpgrades : null;
+  if (upg && typeof upg.normalizePresetCatalog === 'function') {
+    const cat = upg.normalizePresetCatalog({
+      presetOrder: rawOrder,
+      customPresets,
+      deletedPresetIds
+    }, BUILTIN_COCKPIT_PRESET_IDS);
+    return Array.isArray(cat?.order) ? cat.order : [];
+  }
+  const deletedSet = new Set((Array.isArray(deletedPresetIds) ? deletedPresetIds : []).map(id => String(id || '').trim()).filter(Boolean));
   const customIds = Array.isArray(customPresets) ? customPresets.map(p => String(p?.id || '').trim()).filter(Boolean) : [];
-  const validIds = new Set([...BUILTIN_COCKPIT_PRESET_IDS, ...customIds]);
+  const activeBuiltins = BUILTIN_COCKPIT_PRESET_IDS.filter(id => !deletedSet.has(id));
+  const validIds = new Set([...activeBuiltins, ...customIds]);
   const seen = new Set();
   const out = [];
   for (const rawId of (Array.isArray(rawOrder) ? rawOrder : [])) {
@@ -226,13 +288,68 @@ function normalizeCockpitPresetOrder(rawOrder, customPresets = []) {
     seen.add(pid);
     out.push(pid);
   }
-  for (const bId of BUILTIN_COCKPIT_PRESET_IDS) {
+  for (const bId of activeBuiltins) {
     if (!seen.has(bId)) { seen.add(bId); out.push(bId); }
   }
   for (const cId of customIds) {
     if (!seen.has(cId)) { seen.add(cId); out.push(cId); }
   }
   return out;
+}
+
+function normalizeCockpitFreeRect(rawRect) {
+  if (!rawRect || typeof rawRect !== 'object' || Array.isArray(rawRect)) return null;
+  const x = Number(rawRect.x);
+  const y = Number(rawRect.y);
+  const w = Number(rawRect.w);
+  const h = Number(rawRect.h);
+  const xRatio = Number(rawRect.xRatio);
+  const wRatio = Number(rawRect.wRatio);
+  const baseW = Number(rawRect.baseW);
+  const hasPixels = Number.isFinite(w) && w >= COCKPIT_MIN_WIDTH && Number.isFinite(h) && h >= COCKPIT_MIN_HEIGHT;
+  const hasRatios = Number.isFinite(wRatio) && wRatio > 0 && wRatio <= 1 && Number.isFinite(h) && h >= COCKPIT_MIN_HEIGHT;
+  if (!hasPixels && !hasRatios) return null;
+  const safeBaseW = Number.isFinite(baseW) && baseW > 0 ? Math.round(baseW) : null;
+  const safeW = hasPixels ? Math.max(COCKPIT_MIN_WIDTH, Math.round(w)) : (safeBaseW ? Math.max(COCKPIT_MIN_WIDTH, Math.round(wRatio * safeBaseW)) : COCKPIT_MIN_WIDTH);
+  const safeH = Math.max(COCKPIT_MIN_HEIGHT, Math.min(COCKPIT_MAX_HEIGHT, Math.round(h)));
+  const safeX = Number.isFinite(x) ? Math.max(0, Math.round(x)) : (safeBaseW && Number.isFinite(xRatio) ? Math.max(0, Math.round(xRatio * safeBaseW)) : 0);
+  const safeY = Number.isFinite(y) ? Math.max(0, Math.round(y)) : 0;
+  const safeXRatio = Number.isFinite(xRatio) && xRatio >= 0 && xRatio <= 1
+    ? Math.round(xRatio * 10000) / 10000
+    : (safeBaseW ? Math.round(Math.max(0, Math.min(1, safeX / safeBaseW)) * 10000) / 10000 : 0);
+  const safeWRatio = Number.isFinite(wRatio) && wRatio > 0 && wRatio <= 1
+    ? Math.round(wRatio * 10000) / 10000
+    : (safeBaseW ? Math.round(Math.max(0.04, Math.min(1, safeW / safeBaseW)) * 10000) / 10000 : 1);
+  return {
+    x: safeX,
+    y: safeY,
+    w: safeW,
+    h: safeH,
+    xRatio: safeXRatio,
+    wRatio: safeWRatio,
+    ...(safeBaseW ? { baseW: safeBaseW } : {})
+  };
+}
+
+function clampFreestyleRectForGrid(rect, containerWidth, opts = {}) {
+  const upg = typeof window !== 'undefined' ? window.AGPresetBoardUpgrades : null;
+  if (upg && typeof upg.clampFreestyleRect === 'function') {
+    return upg.clampFreestyleRect(rect, containerWidth, {
+      minWidth: COCKPIT_MIN_WIDTH,
+      minHeight: COCKPIT_MIN_HEIGHT,
+      maxHeight: COCKPIT_MAX_HEIGHT,
+      ...opts
+    });
+  }
+  const cw = Math.max(1, Math.floor(Number(containerWidth) || 0));
+  const minW = Math.min(Number(opts.minWidth) || COCKPIT_MIN_WIDTH, cw);
+  const minH = Number(opts.minHeight) || COCKPIT_MIN_HEIGHT;
+  const maxH = Number(opts.maxHeight) || COCKPIT_MAX_HEIGHT;
+  const w = Math.max(minW, Math.min(cw, Math.round(Number(rect?.w) || cw)));
+  const h = Math.max(minH, Math.min(maxH, Math.round(Number(rect?.h) || minH)));
+  const x = Math.max(0, Math.min(cw - w, Math.round(Number(rect?.x) || 0)));
+  const y = Math.max(0, Math.round(Number(rect?.y) || 0));
+  return { x, y, w, h };
 }
 
 function buildDefaultCockpitLayout(presetId = 'cockpit') {
@@ -253,6 +370,25 @@ function buildDefaultCockpitLayout(presetId = 'cockpit') {
   };
 }
 
+const LEGACY_COCKPIT_DEFAULT_ORDER = Object.freeze([
+  ['overview-kpi', 12, 'standard'], ['token-breakdown', 6, 'standard'], ['timing-speed', 6, 'standard'],
+  ['trend-pulse', 6, 'standard'], ['context-inspector', 6, 'standard'], ['execution-trace', 12, 'standard'],
+  ['context-events', 6, 'standard'], ['file-radar', 6, 'standard'], ['command-audit', 12, 'standard'],
+  ['agent-collab', 12, 'standard'], ['tech-drawer', 12, 'compact']
+]);
+function isUntouchedLegacyCockpitDefault(list) {
+  if (!Array.isArray(list) || list.length !== LEGACY_COCKPIT_DEFAULT_ORDER.length) return false;
+  return LEGACY_COCKPIT_DEFAULT_ORDER.every(([id, span, height], i) => {
+    const w = list[i];
+    if (!w || w.id !== id || Number(w.span) !== span || (w.height && w.height !== height)) return false;
+    if (w.visible === false || w.freeRect || w.customWidth === true) return false;
+    const px = Number(w.customHeightPx ?? w.heightPx);
+    if (Number.isFinite(px) && px > 0) return false;
+    const ratio = Number(w.widthRatio);
+    return !(Number.isFinite(ratio) && ratio > 0 && ratio < 0.999);
+  });
+}
+
 function normalizeCockpitLayout(raw, includePresets = true) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return buildDefaultCockpitLayout('cockpit');
@@ -261,18 +397,41 @@ function normalizeCockpitLayout(raw, includePresets = true) {
     ? raw.presetId
     : 'cockpit';
   const base = buildDefaultCockpitLayout(presetId);
+  const hasExplicitModules = Array.isArray(raw.modules);
+  const explicitModulesSet = hasExplicitModules
+    ? new Set(raw.modules.map(m => String(m || '').trim()).filter(id => COCKPIT_VALID_WIDGET_IDS.has(id)))
+    : null;
+  // 严格区分「用户主动删空 / 显式新建 0 模块空分组」与「首次初始化 / 缺失字段的旧配置」：
+  // 仅当显式声明 emptyGroup === true、userClearedAll === true 或 emptyPresetCatalog === true 时才允许 0 模块空态
+  const isExplicitEmptyGroup = Boolean(
+    raw.emptyGroup === true
+    || raw.userClearedAll === true
+    || raw.emptyPresetCatalog === true
+  );
   let srcList = Array.isArray(raw.widgets) ? raw.widgets : [];
+  // 旧版默认预设（未经用户改动的完整副本）迁移到默认侧栏编排；任何换位、改尺寸、改显隐或自由摆放都视为用户自定义，原样保留
+  if (presetId === 'cockpit' && isUntouchedLegacyCockpitDefault(srcList)) {
+    srcList = base.widgets;
+  }
   if (srcList.length === 0 && Array.isArray(raw.order) && raw.order.length > 0) {
     const hiddenSet = new Set(Array.isArray(raw.hiddenIds) ? raw.hiddenIds : []);
     srcList = raw.order.map(id => ({
       id,
       span: raw.spans?.[id],
       height: raw.heights?.[id],
-      visible: !hiddenSet.has(id),
+      visible: hasExplicitModules && (explicitModulesSet.size > 0 || isExplicitEmptyGroup)
+        ? explicitModulesSet.has(id)
+        : (isExplicitEmptyGroup ? false : !hiddenSet.has(id)),
       customHeightPx: raw.heightPx?.[id] ?? null
     }));
   }
-  if (srcList.length === 0) srcList = base.widgets;
+  if (srcList.length === 0) {
+    srcList = isExplicitEmptyGroup
+      ? base.widgets.map(w => ({ ...w, visible: false }))
+      : (hasExplicitModules && explicitModulesSet.size > 0
+        ? base.widgets.map(w => ({ ...w, visible: explicitModulesSet.has(w.id) }))
+        : base.widgets);
+  }
 
   const baseMap = new Map(base.widgets.map(w => [w.id, w]));
   const seen = new Set();
@@ -288,16 +447,21 @@ function normalizeCockpitLayout(raw, includePresets = true) {
     const customWidth = item.customWidth === true && Number.isInteger(spanNum) && spanNum >= 1 && spanNum <= 12;
     const span = customWidth || COCKPIT_VALID_SPANS.includes(spanNum) ? spanNum : fb.span;
     const height = COCKPIT_VALID_HEIGHTS.includes(item.height) ? item.height : fb.height;
-    const visible = typeof item.visible === 'boolean' ? item.visible : fb.visible;
+    const visible = typeof item.visible === 'boolean'
+      ? item.visible
+      : (hasExplicitModules && (explicitModulesSet.size > 0 || isExplicitEmptyGroup)
+        ? explicitModulesSet.has(id)
+        : (isExplicitEmptyGroup ? false : fb.visible));
     const rawPx = Number(item.customHeightPx ?? item.heightPx);
-    const customHeightPx = Number.isFinite(rawPx) && rawPx >= 100
+    const customHeightPx = Number.isFinite(rawPx) && rawPx >= COCKPIT_MIN_HEIGHT
       ? Math.max(COCKPIT_MIN_HEIGHT, Math.min(COCKPIT_MAX_HEIGHT, Math.round(rawPx)))
       : null;
-    // P1-1：自由缩放宽度必须原样保留（有限数值且落在 (0, 1]），否则重载后退回 span 推导
+    // 自由缩放宽度原样保留（有限数值且落在 (0, 1]），解除不合理的最小宽高硬锁
     const rawRatio = Number(item.widthRatio);
     const widthRatio = Number.isFinite(rawRatio) && rawRatio > 0 && rawRatio <= 1
       ? rawRatio
       : null;
+    const freeRect = normalizeCockpitFreeRect(item.freeRect);
     normalized.push({
       id,
       span,
@@ -306,22 +470,43 @@ function normalizeCockpitLayout(raw, includePresets = true) {
       customHeightPx,
       ...(customWidth ? { customWidth } : {}),
       ...(widthRatio != null ? { widthRatio } : {}),
-      ...(customHeightPx != null ? { heightPx: customHeightPx } : {})
+      ...(customHeightPx != null ? { heightPx: customHeightPx } : {}),
+      ...(freeRect ? { freeRect } : {})
     });
   }
 
   for (const fb of base.widgets) {
     if (!seen.has(fb.id)) {
+      const nextVis = hasExplicitModules && (explicitModulesSet.size > 0 || isExplicitEmptyGroup)
+        ? explicitModulesSet.has(fb.id)
+        : (isExplicitEmptyGroup ? false : fb.visible);
       const index = fb.id === 'request-cost' && presetId === 'speed_cost'
         ? normalized.findIndex(item => item.id === 'token-breakdown') : -1;
-      if (index >= 0) normalized.splice(index + 1, 0, { ...fb });
-      else normalized.push({ ...fb });
+      const entry = { ...fb, visible: nextVis };
+      if (index >= 0) normalized.splice(index + 1, 0, entry);
+      else normalized.push(entry);
     }
   }
+
+  // 防初次打开误显空态：非显式空分组 / 非用户主动清零时，若全部模块意外为 false，自动恢复该预设默认模块集
+  let visibleModules = normalized.filter(w => w.visible).map(w => w.id);
+  if (visibleModules.length === 0 && !isExplicitEmptyGroup) {
+    for (const w of normalized) {
+      const fb = baseMap.get(w.id);
+      w.visible = fb ? fb.visible !== false : true;
+    }
+    visibleModules = normalized.filter(w => w.visible).map(w => w.id);
+  }
+  const allHidden = visibleModules.length === 0;
+  const hasFreestyle = normalized.some(w => w.visible && w.freeRect);
   const result = {
     version: 1,
     presetId,
-    widgets: normalized
+    widgets: normalized,
+    modules: visibleModules,
+    layoutMode: hasFreestyle ? 'freestyle' : 'flow',
+    ...(allHidden ? { emptyGroup: true } : {}),
+    ...(allHidden && raw.userClearedAll === true ? { userClearedAll: true } : {})
   };
   if (!includePresets) return result;
   const seenPresets = new Set();
@@ -337,26 +522,84 @@ function normalizeCockpitLayout(raw, includePresets = true) {
     if (customPresets.length) result.customPresets = customPresets;
     if (seenPresets.has(raw.activeCustomId)) result.activeCustomId = raw.activeCustomId;
   }
-  result.presetOrder = normalizeCockpitPresetOrder(raw.presetOrder, customPresets);
+  const deletedPresetIds = Array.isArray(raw.deletedPresetIds)
+    ? Array.from(new Set(raw.deletedPresetIds.map(id => String(id || '').trim()).filter(id => BUILTIN_COCKPIT_PRESET_IDS.includes(id))))
+    : [];
+  if (deletedPresetIds.length) result.deletedPresetIds = deletedPresetIds;
+  result.presetOrder = normalizeCockpitPresetOrder(raw.presetOrder, customPresets, deletedPresetIds);
+  if (result.presetOrder.length === 0) {
+    result.presetId = null;
+    result.emptyPresetCatalog = true;
+  } else if (!result.activeCustomId && !result.presetOrder.includes(result.presetId)) {
+    const firstId = result.presetOrder[0];
+    if (seenPresets.has(firstId)) result.activeCustomId = firstId;
+    else result.presetId = firstId;
+  }
   return result;
 }
 
-let presetSortMode = false;
+function createPresetSixDotGripElement() {
+  const grip = document.createElement('span');
+  grip.className = 'ctx-preset-grip ag-preset-handle';
+  grip.setAttribute('aria-hidden', 'true');
+  try {
+    grip.innerHTML = '<svg width="8" height="12" viewBox="0 0 8 12" fill="currentColor" aria-hidden="true"><circle cx="2" cy="2" r="1"/><circle cx="6" cy="2" r="1"/><circle cx="2" cy="6" r="1"/><circle cx="6" cy="6" r="1"/><circle cx="2" cy="10" r="1"/><circle cx="6" cy="10" r="1"/></svg>';
+  } catch {
+    grip.textContent = '⋮⋮';
+  }
+  return grip;
+}
+
+function createPresetAddButtonElement() {
+  const btn = document.createElement('button');
+  btn.id = 'btn-ctx-preset-new-group';
+  btn.type = 'button';
+  btn.className = 'ag-preset-add-btn';
+  btn.setAttribute('data-custom-preset-action', 'new-empty-group');
+  const plus = document.createElement('span');
+  plus.className = 'ag-preset-add-plus';
+  plus.setAttribute('aria-hidden', 'true');
+  plus.textContent = '+';
+  const lbl = document.createElement('span');
+  lbl.className = 'ag-preset-add-label';
+  lbl.setAttribute('data-i18n', 'session.preset.newGroup');
+  lbl.textContent = t('session.preset.newGroup');
+  btn.appendChild?.(plus);
+  btn.appendChild?.(lbl);
+  return btn;
+}
+
+let presetDragInProgress = false;
+let lastCommittedPresetOrderAt = 0;
+
+function ensurePresetUpgradeStyleInjected() {
+  try {
+    const upg = typeof window !== 'undefined' ? window.AGPresetBoardUpgrades : null;
+    if (!upg || typeof upg.PRESET_UPGRADE_CSS !== 'string') return;
+    const rootNode = (typeof shadow !== 'undefined' && shadow) || (typeof document !== 'undefined' ? document.head : null);
+    if (!rootNode || typeof rootNode.querySelector !== 'function' || typeof document === 'undefined') return;
+    if (rootNode.querySelector('#ag-preset-board-upgrades-style')) return;
+    const st = document.createElement('style');
+    st.id = 'ag-preset-board-upgrades-style';
+    st.textContent = upg.PRESET_UPGRADE_CSS;
+    rootNode.appendChild?.(st);
+  } catch { }
+}
 
 function renderCockpitPresetsTrack(layout) {
+  if (presetDragInProgress) return;
+  ensurePresetUpgradeStyleInjected();
   const track = el('ctx-cockpit-presets-track') || el('ctx-cockpit-toolbar')?.querySelector?.('.ctx-cockpit-presets');
-  const sortToggleBtn = el('btn-ctx-preset-sort');
-  if (sortToggleBtn) {
-    sortToggleBtn.setAttribute('aria-pressed', presetSortMode ? 'true' : 'false');
-    sortToggleBtn.classList?.toggle?.('active', presetSortMode);
-    sortToggleBtn.textContent = presetSortMode ? t('session.preset.sortDone') : t('session.preset.sort');
-  }
   const activeId = layout.activeCustomId || layout.presetId;
+  const deletedPresetIds = Array.isArray(layout.deletedPresetIds) ? layout.deletedPresetIds : [];
+  const customList = Array.isArray(layout.customPresets) ? layout.customPresets : [];
+  const order = normalizeCockpitPresetOrder(layout.presetOrder, customList, deletedPresetIds);
+  const langTag = typeof currentPanelLanguage !== 'undefined'
+    ? String(currentPanelLanguage)
+    : (typeof currentLang !== 'undefined' ? String(currentLang) : (typeof lang !== 'undefined' ? String(lang) : 'zh-CN'));
   if (track) {
-    const customList = Array.isArray(layout.customPresets) ? layout.customPresets : [];
     const customMap = new Map(customList.map(c => [c.id, c]));
-    const order = normalizeCockpitPresetOrder(layout.presetOrder, customList);
-    const sig = JSON.stringify([activeId, presetSortMode, order, customList.map(c => [c.id, c.name])]);
+    const sig = JSON.stringify([langTag, activeId, order, deletedPresetIds, customList.map(c => [c.id, c.name])]);
     if (track._presetTrackSignature !== sig) {
       track._presetTrackSignature = sig;
       const builtinBtnIdMap = {
@@ -382,7 +625,6 @@ function renderCockpitPresetsTrack(layout) {
           }
         }
       }
-      track.setAttribute?.('data-sort-mode', presetSortMode ? 'true' : 'false');
       const items = [];
       for (let i = 0; i < order.length; i++) {
         const pid = order[i];
@@ -393,84 +635,222 @@ function renderCockpitPresetsTrack(layout) {
         if (!btn) {
           btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'ctx-preset-btn';
+          btn.className = 'ctx-preset-btn ctx-preset-pill ag-preset-pill';
           btn.setAttribute('data-cockpit-preset', pid);
+        } else {
+          btn.classList?.add?.('ctx-preset-btn', 'ctx-preset-pill', 'ag-preset-pill');
         }
+        const labelText = customMeta ? customMeta.name : (meta ? t(meta.labelKey) : pid);
         if (customMeta) {
-          btn.textContent = customMeta.name;
           btn.title = customMeta.name;
           btn.setAttribute?.('data-custom-preset', 'true');
         } else if (meta) {
           btn.removeAttribute?.('data-custom-preset');
-          btn.textContent = t(meta.labelKey);
+        }
+        if (typeof document.createElement === 'function' && typeof btn.replaceChildren === 'function' && btn.tagName) {
+          let labelSpan = btn.querySelector?.('.ctx-preset-label');
+          if (!labelSpan) {
+            const grip = createPresetSixDotGripElement();
+            labelSpan = document.createElement('span');
+            labelSpan.className = 'ctx-preset-label ag-preset-label';
+            btn.textContent = '';
+            btn.replaceChildren(grip, labelSpan);
+          }
+          if (meta && !customMeta) {
+            labelSpan.setAttribute?.('data-i18n', meta.labelKey);
+            btn.removeAttribute?.('data-i18n');
+          } else {
+            labelSpan.removeAttribute?.('data-i18n');
+          }
+          labelSpan.textContent = labelText;
+        } else {
+          btn.textContent = labelText;
         }
         const isAct = pid === activeId;
         btn.setAttribute?.('aria-pressed', isAct ? 'true' : 'false');
         btn.classList?.toggle?.('active', isAct);
-
-        if (presetSortMode) {
-          const wrap = document.createElement('span');
-          wrap.className = 'ctx-preset-chip-group';
-          wrap.setAttribute('data-preset-chip-id', pid);
-          const leftBtn = document.createElement('button');
-          leftBtn.type = 'button';
-          leftBtn.className = 'ctx-preset-sort-step';
-          leftBtn.setAttribute('data-preset-move', '-1');
-          leftBtn.setAttribute('data-preset-move-id', pid);
-          leftBtn.setAttribute('aria-label', t('session.preset.moveLeftAria'));
-          leftBtn.textContent = '‹';
-          leftBtn.disabled = i === 0;
-          const rightBtn = document.createElement('button');
-          rightBtn.type = 'button';
-          rightBtn.className = 'ctx-preset-sort-step';
-          rightBtn.setAttribute('data-preset-move', '1');
-          rightBtn.setAttribute('data-preset-move-id', pid);
-          rightBtn.setAttribute('aria-label', t('session.preset.moveRightAria'));
-          rightBtn.textContent = '›';
-          rightBtn.disabled = i === order.length - 1;
-          wrap.appendChild(leftBtn);
-          wrap.appendChild(btn);
-          wrap.appendChild(rightBtn);
-          items.push(wrap);
+        btn.classList?.toggle?.('is-active', isAct);
+        items.push(btn);
+      }
+      let addBtn = el('btn-ctx-preset-new-group') || track.querySelector?.('.ag-preset-add-btn');
+      if (!addBtn && typeof document.createElement === 'function') {
+        addBtn = createPresetAddButtonElement();
+      } else if (addBtn) {
+        addBtn.classList?.add?.('ag-preset-add-btn');
+        addBtn.setAttribute?.('data-custom-preset-action', 'new-empty-group');
+        const lbl = addBtn.querySelector?.('.ag-preset-add-label');
+        if (lbl) {
+          lbl.textContent = t('session.preset.newGroup');
+        } else if (typeof document.createElement === 'function' && typeof addBtn.replaceChildren === 'function' && addBtn.tagName) {
+          const plus = document.createElement('span');
+          plus.className = 'ag-preset-add-plus';
+          plus.setAttribute('aria-hidden', 'true');
+          plus.textContent = '+';
+          const nl = document.createElement('span');
+          nl.className = 'ag-preset-add-label';
+          nl.setAttribute('data-i18n', 'session.preset.newGroup');
+          nl.textContent = t('session.preset.newGroup');
+          addBtn.replaceChildren(plus, nl);
         } else {
-          items.push(btn);
+          addBtn.textContent = t('session.preset.newGroup');
         }
       }
+      if (addBtn) items.push(addBtn);
       if (typeof track.replaceChildren === 'function') {
         track.replaceChildren(...items);
       }
     }
   }
   const actions = el('ctx-custom-preset-actions');
-  if (actions) actions.hidden = !layout.activeCustomId;
+  if (actions) {
+    const upg = typeof window !== 'undefined' ? window.AGPresetBoardUpgrades : null;
+    if (upg && typeof upg.normalizePresetCatalog === 'function' && typeof upg.syncPresetActionPillsDom === 'function') {
+      const cat = upg.normalizePresetCatalog({
+        presetOrder: order,
+        customPresets: customList,
+        deletedPresetIds,
+        activeCustomId: layout.activeCustomId || null,
+        presetId: layout.presetId || null
+      }, BUILTIN_COCKPIT_PRESET_IDS);
+      upg.syncPresetActionPillsDom(actions, cat, langTag);
+    } else {
+      actions.hidden = !activeId;
+    }
+  }
 }
 
 function renderCustomCockpitPresets(layout) {
   renderCockpitPresetsTrack(layout);
 }
 
-function updateCustomCockpitPreset(action, name = '') {
+function createEmptyCustomCockpitGroup({ name = '', persist = true } = {}) {
   const layout = getCockpitLayout();
   const presets = layout.customPresets || [];
+  const deletedPresetIds = Array.isArray(layout.deletedPresetIds) ? layout.deletedPresetIds : [];
+  const curOrder = normalizeCockpitPresetOrder(layout.presetOrder, presets, deletedPresetIds);
+  const existingNames = new Set(presets.map(p => String(p?.name || '').trim()));
+  let finalName = String(name || '').replace(/[（）()]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!finalName) {
+    let seq = presets.length + 1;
+    while (seq < 999) {
+      const cand = t('session.preset.newGroupDefaultName', { n: seq });
+      if (!existingNames.has(cand)) {
+        finalName = cand;
+        break;
+      }
+      seq += 1;
+    }
+    if (!finalName) finalName = `Group ${Date.now().toString(36)}`;
+  }
+  const id = `custom-${window.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2, 8)}`;
+  const emptyWidgets = buildDefaultCockpitLayout('cockpit').widgets.map(w => ({ ...w, visible: false }));
+  const entry = {
+    id,
+    name: finalName,
+    presetId: 'cockpit',
+    widgets: emptyWidgets,
+    modules: [],
+    emptyGroup: true
+  };
+  const nextCustoms = [...presets, entry];
+  const nextOrder = normalizeCockpitPresetOrder([...curOrder, id], nextCustoms, deletedPresetIds);
+  const saved = persistCockpitLayout({
+    ...layout,
+    presetId: 'cockpit',
+    widgets: emptyWidgets,
+    modules: [],
+    emptyGroup: true,
+    activeCustomId: id,
+    customPresets: nextCustoms,
+    deletedPresetIds,
+    presetOrder: nextOrder
+  }, { persistHost: persist });
+  applyCockpitLayoutToDom();
+  return saved;
+}
+
+function updateCustomCockpitPreset(action, name = '') {
+  if (action === 'new-empty-group') {
+    return createEmptyCustomCockpitGroup({ name, persist: true });
+  }
+  const layout = getCockpitLayout();
+  const presets = layout.customPresets || [];
+  const deletedPresetIds = Array.isArray(layout.deletedPresetIds) ? layout.deletedPresetIds : [];
   const active = presets.find(item => item.id === layout.activeCustomId);
-  const curOrder = normalizeCockpitPresetOrder(layout.presetOrder, presets);
-  if (action === 'delete' && active) {
-    const nextCustoms = presets.filter(item => item !== active);
-    const nextOrder = curOrder.filter(id => id !== active.id);
-    return applyCockpitPreset('cockpit', { customPresets: nextCustoms, presetOrder: nextOrder });
+  const activeTargetId = layout.activeCustomId || layout.presetId || null;
+  const curOrder = normalizeCockpitPresetOrder(layout.presetOrder, presets, deletedPresetIds);
+  const visibleModules = (layout.widgets || []).filter(w => w.visible).map(w => w.id);
+  const emptyFlag = visibleModules.length === 0 ? { emptyGroup: true } : {};
+  if (action === 'delete' && activeTargetId) {
+    const upg = typeof window !== 'undefined' ? window.AGPresetBoardUpgrades : null;
+    if (upg && typeof upg.deletePresetFromCatalog === 'function') {
+      const delRes = upg.deletePresetFromCatalog({
+        ...layout,
+        customPresets: presets,
+        deletedPresetIds,
+        presetOrder: curOrder
+      }, activeTargetId, BUILTIN_COCKPIT_PRESET_IDS);
+      if (delRes?.changed && delRes.nextLayout) {
+        if (delRes.nextActiveId) {
+          return applyCockpitPreset(delRes.nextActiveId, {
+            customPresets: delRes.nextLayout.customPresets || [],
+            presetOrder: delRes.nextLayout.presetOrder || [],
+            deletedPresetIds: delRes.nextLayout.deletedPresetIds || []
+          });
+        }
+        const savedEmpty = persistCockpitLayout({
+          ...delRes.nextLayout,
+          widgets: buildDefaultCockpitLayout('cockpit').widgets.map(w => ({ ...w, visible: false })),
+          modules: [],
+          emptyGroup: true
+        });
+        applyCockpitLayoutToDom();
+        return savedEmpty;
+      }
+    }
+    if (active) {
+      const nextCustoms = presets.filter(item => item !== active);
+      const nextOrder = curOrder.filter(id => id !== active.id);
+      return applyCockpitPreset(nextOrder[0] || 'cockpit', { customPresets: nextCustoms, presetOrder: nextOrder, deletedPresetIds });
+    }
   }
   if (action === 'save') {
     const id = `custom-${window.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2)}`;
-    const entry = { id, name, presetId: layout.presetId, widgets: layout.widgets };
+    const entry = { id, name, presetId: layout.presetId || 'cockpit', widgets: layout.widgets, modules: visibleModules, ...emptyFlag };
     const nextCustoms = [...presets, entry];
-    const nextOrder = normalizeCockpitPresetOrder([...curOrder, id], nextCustoms);
-    persistCockpitLayout({ ...layout, activeCustomId: id, customPresets: nextCustoms, presetOrder: nextOrder });
+    const nextOrder = normalizeCockpitPresetOrder([...curOrder, id], nextCustoms, deletedPresetIds);
+    cockpitLayoutUnsaved = false;
+    dismissCockpitSnapUpToast();
+    persistCockpitLayout({ ...layout, modules: visibleModules, ...emptyFlag, activeCustomId: id, customPresets: nextCustoms, deletedPresetIds, presetOrder: nextOrder });
   } else if (active) {
-    const entry = action === 'rename' ? { ...active, name } : { ...active, widgets: layout.widgets };
-    persistCockpitLayout({ ...layout, customPresets: presets.map(item => item === active ? entry : item), presetOrder: curOrder });
+    const entry = action === 'rename'
+      ? { ...active, name }
+      : { ...active, widgets: layout.widgets, modules: visibleModules, ...emptyFlag };
+    if (action !== 'rename' && visibleModules.length > 0) delete entry.emptyGroup;
+    if (action !== 'rename') {
+      cockpitLayoutUnsaved = false;
+      dismissCockpitSnapUpToast();
+    }
+    persistCockpitLayout({ ...layout, modules: visibleModules, ...emptyFlag, customPresets: presets.map(item => item === active ? entry : item), deletedPresetIds, presetOrder: curOrder });
   }
   applyCockpitLayoutToDom();
   return getCockpitLayout();
+}
+
+function swapCockpitPresets(sourceId, targetId, { persist = true } = {}) {
+  const layout = getCockpitLayout();
+  const customs = layout.customPresets || [];
+  const order = normalizeCockpitPresetOrder(layout.presetOrder, customs).slice();
+  const fromIdx = order.indexOf(sourceId);
+  const toIdx = order.indexOf(targetId);
+  if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return layout;
+  const tmp = order[fromIdx];
+  order[fromIdx] = order[toIdx];
+  order[toIdx] = tmp;
+  lastCommittedPresetOrderAt = Date.now();
+  const saved = persistCockpitLayout({ ...layout, presetOrder: order }, { persistHost: persist });
+  renderCockpitPresetsTrack(saved);
+  return saved;
 }
 
 function reorderCockpitPresets(sourceId, targetId, insertAfter = false, { persist = true } = {}) {
@@ -480,11 +860,10 @@ function reorderCockpitPresets(sourceId, targetId, insertAfter = false, { persis
   const fromIdx = order.indexOf(sourceId);
   const toIdxOrig = order.indexOf(targetId);
   if (fromIdx < 0 || toIdxOrig < 0 || sourceId === targetId) return layout;
-  order.splice(fromIdx, 1);
-  let targetIdx = order.indexOf(targetId);
-  if (targetIdx < 0) return layout;
-  if (insertAfter) targetIdx += 1;
-  order.splice(targetIdx, 0, sourceId);
+  const tmp = order[fromIdx];
+  order[fromIdx] = order[toIdxOrig];
+  order[toIdxOrig] = tmp;
+  lastCommittedPresetOrderAt = Date.now();
   const saved = persistCockpitLayout({ ...layout, presetOrder: order }, { persistHost: persist });
   renderCockpitPresetsTrack(saved);
   return saved;
@@ -498,8 +877,10 @@ function moveCockpitPresetByOffset(presetId, offset, { persist = true } = {}) {
   const delta = Number(offset) || 0;
   const nextIdx = idx + delta;
   if (idx < 0 || delta === 0 || nextIdx < 0 || nextIdx >= order.length) return layout;
-  order.splice(idx, 1);
-  order.splice(nextIdx, 0, presetId);
+  const tmp = order[idx];
+  order[idx] = order[nextIdx];
+  order[nextIdx] = tmp;
+  lastCommittedPresetOrderAt = Date.now();
   const saved = persistCockpitLayout({ ...layout, presetOrder: order }, { persistHost: persist });
   renderCockpitPresetsTrack(saved);
   return saved;
@@ -561,10 +942,10 @@ function measureCockpitGrid(grid) {
   };
 }
 
-// 严格锁死合法吸格列数：xl 仅 4/6/8/12，wide 与 medium 仅 6/12，narrow 锁死 12 列仅调高度
+// 合法吸格列数：宽容器支持 3 列四卡同行（3×4=12），narrow 收敛为 12 列单栏
 const COCKPIT_LEGAL_SPANS = Object.freeze({
-  xl: [4, 6, 8, 12],
-  wide: [6, 12],
+  xl: [3, 4, 6, 8, 12],
+  wide: [3, 4, 6, 12],
   medium: [6, 12],
   narrow: [12],
   compact: [12],
@@ -641,16 +1022,36 @@ function applyCockpitCardWidth(card, widget, metrics) {
 // 轻量 2D Skyline 紧凑自动排版（确定性、无重叠、可单测）
 // ============================================================================
 
-/** 窄容器（< 520px）收敛为单列 100% 宽 */
-function isSkylineSingleColumn(containerWidth) {
-  return !(Number(containerWidth) >= COCKPIT_SINGLE_COLUMN_BREAKPOINT);
+/** 窄容器（< 600px）收敛为单列 100% 宽；传入 prevSingle 时应用 ±14px 滞回（586px / 614px），防止拖拽临界点加滚动条闪切 */
+function isSkylineSingleColumn(containerWidth, prevSingle = null) {
+  const w = Number(containerWidth) || 0;
+  if (prevSingle === true) {
+    return !(w >= COCKPIT_SINGLE_COLUMN_BREAKPOINT + COCKPIT_SINGLE_COLUMN_HYSTERESIS_PX);
+  }
+  if (prevSingle === false) {
+    return w < COCKPIT_SINGLE_COLUMN_BREAKPOINT - COCKPIT_SINGLE_COLUMN_HYSTERESIS_PX;
+  }
+  return !(w >= COCKPIT_SINGLE_COLUMN_BREAKPOINT);
+}
+
+/** 判定某张可并排卡片的 widthRatio 是否为历史窄栏单列下被固化为 100% 宽（span=12, widthRatio=1）的旧配置 */
+function isLegacyNarrowFullWidthLockedWidget(widget) {
+  if (!widget || widget.customWidth === true || widget.freeRect) return false;
+  if (!COCKPIT_AUTO_PAIRABLE_WIDGET_IDS.has(widget.id)) return false;
+  const ratio = Number(widget.widthRatio);
+  return Number(widget.span) === 12 && Number.isFinite(ratio) && ratio >= 0.995;
 }
 
 /** 由 widthRatio / span 解析出该卡在给定容器宽下的像素宽 */
-function resolveSkylineCardWidth(widget, containerWidth, gap = 10) {
+function resolveSkylineCardWidth(widget, containerWidth, gap = 10, singleOverride = null) {
   const container = Number(containerWidth) || 0;
   if (container <= 0) return 0;
-  if (isSkylineSingleColumn(container)) return container;
+  const single = typeof singleOverride === 'boolean' ? singleOverride : isSkylineSingleColumn(container);
+  if (single) return container;
+  // 历史窄栏单列配置把可并排卡片写入 widthRatio=1/span=12 时，宽栏解除全宽锁死以恢复自动并排
+  if (isLegacyNarrowFullWidthLockedWidget(widget)) {
+    return Math.max(COCKPIT_MIN_WIDTH, Math.min(container, Math.floor((container - gap) / 2)));
+  }
   const ratio = Number(widget?.widthRatio);
   if (Number.isFinite(ratio) && ratio > 0) {
     return Math.max(Math.min(COCKPIT_MIN_WIDTH, container), Math.min(container, Math.round(ratio * container)));
@@ -660,72 +1061,327 @@ function resolveSkylineCardWidth(widget, containerWidth, gap = 10) {
 }
 
 /**
- * Skyline 紧凑装箱：按顺序为每个盒子找「最高（y 最小）且能放下」的水平空位。
- * 候选 y 取 0 与所有已放置盒子的底边 + 间距；候选 x 取 0 与所有已放置盒子的右边缘 + 间距。
- * 结果确定性、绝不纵向重叠。
+ * 行级规整装箱：同行统一顶边与行底对齐（杜绝短卡下方悬挂空洞），下一行从上一行最大底边 + gap 开始，
+ * 支持四张卡同一行（4×3列或自由宽度）并在行尾小余量时贴齐右缘。
  */
-function packSkylineBoxes(boxes, containerWidth, gap = 10, { fillSlivers = true } = {}) {
+function packSkylineBoxes(boxes, containerWidth, gap = 10, { fillSlivers = true, equalizeRows = true, singleColumn = null } = {}) {
   const container = Number(containerWidth) || 0;
   const safeGap = Number.isFinite(Number(gap)) ? Math.max(0, Number(gap)) : 10;
   const list = Array.isArray(boxes) ? boxes : [];
-  if (container <= 0) return list.map(() => ({ x: 0, y: 0, w: 0, h: 0 }));
-  const single = isSkylineSingleColumn(container);
-  const placed = [];
-  const out = [];
-  for (const box of list) {
-    const w = single ? container : Math.max(1, Math.min(container, Math.round(Number(box?.w) || container)));
+  if (container <= 0) return list.map(() => ({ x: 0, y: 0, w: 0, h: 0, rowHeight: 0 }));
+  const single = typeof singleColumn === 'boolean' ? singleColumn : isSkylineSingleColumn(container);
+  if (single) {
+    let cursorY = 0;
+    return list.map(box => {
+      const h = Math.max(1, Math.ceil(Number(box?.h) || 0));
+      const placed = { x: 0, y: cursorY, w: container, h, rowHeight: h };
+      cursorY += h + safeGap;
+      return placed;
+    });
+  }
+
+  // 按顺序分组成行，确保同行顶边对齐、下一行严格在上一行最大底边 + safeGap 之下
+  const rows = [];
+  let curRow = [];
+  let curRowWidth = 0;
+  const out = new Array(list.length);
+
+  const flushRow = () => {
+    if (!curRow.length) return;
+    rows.push(curRow);
+    curRow = [];
+    curRowWidth = 0;
+  };
+
+  for (let i = 0; i < list.length; i++) {
+    const box = list[i];
+    const w = Math.max(1, Math.min(container, Math.round(Number(box?.w) || container)));
     const h = Math.max(1, Math.ceil(Number(box?.h) || 0));
-    const above = !single && Number.isInteger(box?.alignBelow) ? placed[box.alignBelow] : null;
-    const align = above && above.x + w <= container ? above : null;
-    const minY = align ? align.y + align.h + safeGap : 0;
-    const candidateYs = [minY];
-    for (const p of placed) candidateYs.push(p.y + p.h + safeGap);
-    const ys = Array.from(new Set(candidateYs)).sort((a, b) => a - b);
-    let chosen = null;
-    for (const y of ys) {
-      if (y < minY) continue;
-      const candidateXs = align ? [align.x] : [0];
-      if (!align) for (const p of placed) candidateXs.push(p.x + p.w + safeGap);
-      const xs = Array.from(new Set(candidateXs)).sort((a, b) => a - b);
-      for (const x of xs) {
-        if (x + w > container + 0.5) continue;
-        const collides = placed.some(p =>
-          x < p.x + p.w + safeGap - 0.01 &&
-          x + w + safeGap - 0.01 > p.x &&
-          y < p.y + p.h + safeGap - 0.01 &&
-          y + h + safeGap - 0.01 > p.y);
-        if (!collides) {
-          chosen = { x, y, w, h };
-          break;
+    const forceNewRow = Boolean(Number.isInteger(box?.alignBelow) && curRow.some(item => item.idx === box.alignBelow));
+    const needed = curRow.length === 0 ? w : (curRowWidth + safeGap + w);
+    if (curRow.length > 0 && (forceNewRow || needed > container + 0.5)) {
+      flushRow();
+    }
+    const x = curRow.length === 0 ? 0 : (curRowWidth + safeGap);
+    curRow.push({ idx: i, x, w, h });
+    curRowWidth = x + w;
+  }
+  flushRow();
+
+  let cursorY = 0;
+  for (const row of rows) {
+    const rowMaxH = row.reduce((m, item) => Math.max(m, item.h), 1);
+    if (fillSlivers && row.length > 0) {
+      const last = row[row.length - 1];
+      const rightMost = last.x + last.w;
+      const leftover = container - rightMost;
+      // 极小碎缝（< 24px）直接贴齐最右卡；多卡同行且剩余不足以再放一张卡（1~2 列内余量）按比例弹性补齐
+      if (leftover > 0.5 && leftover < COCKPIT_ROW_SLIVER_PX) {
+        last.w = Math.min(container - last.x, last.w + leftover);
+      } else if (row.length >= 2 && leftover >= COCKPIT_ROW_SLIVER_PX && leftover < COCKPIT_MIN_WIDTH) {
+        const extraEach = Math.floor(leftover / row.length);
+        let rem = leftover - extraEach * row.length;
+        let runX = 0;
+        for (let k = 0; k < row.length; k++) {
+          const add = extraEach + (k === row.length - 1 ? rem : 0);
+          row[k].x = runX;
+          row[k].w = Math.min(container - runX, row[k].w + add);
+          runX += row[k].w + safeGap;
         }
       }
-      if (chosen) break;
     }
-    if (!chosen) {
-      const maxBottom = placed.reduce((m, p) => Math.max(m, p.y + p.h + safeGap), 0);
-      chosen = { x: 0, y: maxBottom, w, h };
+    for (const item of row) {
+      out[item.idx] = {
+        x: item.x,
+        y: cursorY,
+        w: item.w,
+        h: item.h,
+        rowHeight: equalizeRows ? rowMaxH : item.h
+      };
     }
-    placed.push(chosen);
-    out.push({ ...chosen });
+    cursorY += rowMaxH + safeGap;
   }
-  // 行尾极小缝隙（< 24px）微调贴齐右缘，彻底消除自由缩放后的右侧碎缝
-  if (fillSlivers && !single) {
-    const rows = new Map();
-    for (const p of out) {
-      const key = `${p.y}`;
-      if (!rows.has(key)) rows.set(key, []);
-      rows.get(key).push(p);
+  return out;
+}
+
+/**
+ * 默认侧栏宽栏编排（双列内容关系）：
+ *   第一行  Token 统计 ｜ 耗时统计（同行顶边对齐、行底对齐）
+ *   第二段  左列：当前上下文 → 上下文时间线 ｜ 右列：上下文浏览器（跨左列两张卡的高度）
+ *   第三行  上下文事件 ｜ 文件活动
+ *   其后    命令执行、Swarm 等通栏卡依次排下
+ * boxes 与 ids 同序（ids 为卡片 id），只在默认预设且用户未改顺序时使用；缺卡时自动退化为相邻卡片对齐。
+ */
+const SIDEBAR_DEFAULT_PAIR_ROWS = Object.freeze([
+  ['token-breakdown', 'timing-speed'],
+  ['context-events', 'file-radar']
+]);
+const SIDEBAR_DEFAULT_STACK = Object.freeze({ left: ['overview-kpi', 'trend-pulse'], right: ['context-inspector'] });
+const SIDEBAR_DEFAULT_SEQUENCE = Object.freeze(['pair0', 'stack', 'pair1']);
+
+function packSidebarDefaultBoxes(boxes, ids, containerWidth, gap = 10) {
+  const container = Number(containerWidth) || 0;
+  const list = Array.isArray(boxes) ? boxes : [];
+  const out = new Array(list.length);
+  if (container <= 0 || !list.length) return list.map(() => ({ x: 0, y: 0, w: 0, h: 0, rowHeight: 0 }));
+  const indexOf = new Map((ids || []).map((id, i) => [id, i]));
+  const colW = Math.floor((container - gap) / 2);
+  const rightX = container - colW;
+  const h = (i) => Math.max(1, Math.ceil(Number(list[i]?.h) || 0));
+  const used = new Set();
+  let y = 0;
+  const placeRow = (idxs) => {
+    const present = idxs.filter(i => i !== undefined);
+    if (!present.length) return;
+    if (present.length === 1) {
+      const i = present[0];
+      out[i] = { x: 0, y, w: container, h: h(i), rowHeight: h(i) };
+      used.add(i);
+      y += h(i) + gap;
+      return;
     }
-    for (const rowBoxes of rows.values()) {
-      const rightMost = rowBoxes.reduce((m, p) => Math.max(m, p.x + p.w), 0);
-      const leftover = container - rightMost;
-      if (leftover > 0.5 && leftover < COCKPIT_ROW_SLIVER_PX) {
-        const target = rowBoxes.reduce((best, p) => (p.x + p.w === rightMost && (!best || p.w > best.w) ? p : best), null);
-        if (target) target.w = Math.min(container - target.x, target.w + leftover);
+    const rowH = Math.max(...present.map(h));
+    out[present[0]] = { x: 0, y, w: colW, h: h(present[0]), rowHeight: rowH };
+    out[present[1]] = { x: rightX, y, w: colW, h: h(present[1]), rowHeight: rowH };
+    present.forEach(i => used.add(i));
+    y += rowH + gap;
+  };
+  for (const step of SIDEBAR_DEFAULT_SEQUENCE) {
+    if (step === 'stack') {
+      const left = SIDEBAR_DEFAULT_STACK.left.map(id => indexOf.get(id)).filter(i => i !== undefined);
+      const right = SIDEBAR_DEFAULT_STACK.right.map(id => indexOf.get(id)).filter(i => i !== undefined);
+      if (!left.length && !right.length) continue;
+      if (!left.length || !right.length) { placeRow([...left, ...right].slice(0, 2)); continue; }
+      let ly = y;
+      const leftPlaced = [];
+      for (const i of left) { out[i] = { x: 0, y: ly, w: colW, h: h(i), rowHeight: h(i) }; leftPlaced.push(i); used.add(i); ly += h(i) + gap; }
+      let ry = y;
+      for (const i of right) { out[i] = { x: rightX, y: ry, w: colW, h: h(i), rowHeight: h(i) }; used.add(i); ry += h(i) + gap; }
+      const bottom = Math.max(ly, ry);
+      // 两列底边对齐：较短一列的最后一张卡拉到同一底边
+      const leftLast = leftPlaced[leftPlaced.length - 1];
+      const rightLast = right[right.length - 1];
+      if (ly < bottom) out[leftLast].rowHeight = out[leftLast].h + (bottom - ly);
+      if (ry < bottom) out[rightLast].rowHeight = out[rightLast].h + (bottom - ry);
+      y = bottom;
+      continue;
+    }
+    const pair = SIDEBAR_DEFAULT_PAIR_ROWS[step === 'pair0' ? 0 : 1].map(id => indexOf.get(id));
+    placeRow(pair);
+  }
+  for (let i = 0; i < list.length; i++) {
+    if (used.has(i)) continue;
+    out[i] = { x: 0, y, w: container, h: h(i), rowHeight: h(i) };
+    y += h(i) + gap;
+  }
+  return out;
+}
+
+/**
+ * 自定义顺序宽栏响应式装箱：严格遵循用户设置的卡片顺序，适合并排的卡片按双列自动并排，需要宽度的卡片跨列通栏；
+ * 当用户顺序中连续出现「当前上下文 + 时间线 + 上下文浏览器」三张半宽卡时，自动采用左 2 右 1 跨行底边对齐（贴合 DSH 效果）。
+ */
+function packCustomResponsiveBoxes(boxes, ids, containerWidth, gap = 10, { fillSlivers = true, equalizeRows = true } = {}) {
+  const container = Number(containerWidth) || 0;
+  const safeGap = Number.isFinite(Number(gap)) ? Math.max(0, Number(gap)) : 10;
+  const list = Array.isArray(boxes) ? boxes : [];
+  if (container <= 0 || !list.length) return list.map(() => ({ x: 0, y: 0, w: 0, h: 0, rowHeight: 0 }));
+  const idList = Array.isArray(ids) ? ids : [];
+  const halfW = Math.floor((container - safeGap) / 2);
+  const rightX = container - halfW;
+  const isHalfLike = (i) => {
+    const bw = Math.round(Number(list[i]?.w) || container);
+    return bw > 0 && bw <= halfW + 24 && bw >= halfW - 40;
+  };
+  const hOf = (i) => Math.max(1, Math.ceil(Number(list[i]?.h) || 0));
+
+  // 检查是否包含连续的 overview-kpi + trend-pulse + context-inspector 三张半宽卡
+  let stackStart = -1;
+  for (let i = 0; i <= idList.length - 3; i++) {
+    if (
+      idList[i] === 'overview-kpi'
+      && idList[i + 1] === 'trend-pulse'
+      && idList[i + 2] === 'context-inspector'
+      && isHalfLike(i) && isHalfLike(i + 1) && isHalfLike(i + 2)
+    ) {
+      stackStart = i;
+      break;
+    }
+  }
+  if (stackStart < 0) {
+    return packSkylineBoxes(list, container, safeGap, { fillSlivers, equalizeRows, singleColumn: false });
+  }
+
+  const out = new Array(list.length);
+  let cursorY = 0;
+  const placeSegment = (startIdx, endIdx) => {
+    if (endIdx <= startIdx) return;
+    const subBoxes = list.slice(startIdx, endIdx).map((b) => ({
+      ...b,
+      alignBelow: Number.isInteger(b?.alignBelow) && b.alignBelow >= startIdx && b.alignBelow < endIdx
+        ? (b.alignBelow - startIdx)
+        : null
+    }));
+    const placed = packSkylineBoxes(subBoxes, container, safeGap, { fillSlivers, equalizeRows, singleColumn: false });
+    let segMaxB = 0;
+    for (let k = 0; k < placed.length; k++) {
+      const p = placed[k];
+      out[startIdx + k] = { ...p, y: cursorY + p.y };
+      segMaxB = Math.max(segMaxB, p.y + (p.rowHeight || p.h));
+    }
+    if (segMaxB > 0) cursorY += segMaxB + safeGap;
+  };
+
+  placeSegment(0, stackStart);
+
+  // 左列叠放 overview-kpi + trend-pulse，右列 context-inspector 跨两张并底边对齐
+  const i0 = stackStart;
+  const i1 = stackStart + 1;
+  const i2 = stackStart + 2;
+  const h0 = hOf(i0);
+  const h1 = hOf(i1);
+  const h2 = hOf(i2);
+  const leftTotal = h0 + safeGap + h1;
+  const blockH = Math.max(leftTotal, h2);
+  out[i0] = { x: 0, y: cursorY, w: halfW, h: h0, rowHeight: h0 };
+  out[i1] = { x: 0, y: cursorY + h0 + safeGap, w: halfW, h: h1, rowHeight: leftTotal < blockH ? (h1 + (blockH - leftTotal)) : h1 };
+  out[i2] = { x: rightX, y: cursorY, w: halfW, h: h2, rowHeight: equalizeRows ? blockH : h2 };
+  cursorY += blockH + safeGap;
+
+  placeSegment(stackStart + 3, list.length);
+  return out;
+}
+
+/** 当前可见卡片是否仍是默认预设的侧栏编排（用户未拖动换位、未改宽度、未切自定义分组）；否则沿用通用排版，不改写用户布局 */
+function isSidebarDefaultArrangement(items) {
+  try {
+    const layout = typeof getCockpitLayout === 'function' ? getCockpitLayout() : null;
+    if (!layout || layout.presetId !== 'cockpit' || layout.activeCustomId) return false;
+    const preset = COCKPIT_PRESET_LAYOUTS.cockpit.items.map(it => it.id);
+    const visibleIds = items.map(it => it.cfg.id);
+    const expected = preset.filter(id => visibleIds.includes(id));
+    if (expected.length !== visibleIds.length || expected.some((id, i) => id !== visibleIds[i])) return false;
+    // 任何自由摆放、自定义宽度（含拖宽后记下的宽度比例）都视为用户自定义
+    return items.every(it => !it.cfg.freeRect && !it.cfg.customWidth && !(Number(it.cfg.widthRatio) > 0));
+  } catch { return false; }
+}
+
+/**
+ * 带滞回（±10px）计算卡片密度档位，防止 360px / 560px 阈值边界处因滚动条或子像素取整造成持续闪切
+ */
+function resolveCardSizeTierWithHysteresis(card, width) {
+  const prev = card?.getAttribute?.('data-card-size') || '';
+  const h = COCKPIT_CARD_SIZE_HYSTERESIS_PX;
+  if (prev === 'compact') {
+    if (width < COCKPIT_CARD_COMPACT_MAX + h) return 'compact';
+    return width < COCKPIT_CARD_WIDE_MIN ? 'regular' : 'wide';
+  }
+  if (prev === 'regular') {
+    if (width < COCKPIT_CARD_COMPACT_MAX - h) return 'compact';
+    if (width >= COCKPIT_CARD_WIDE_MIN + h) return 'wide';
+    return 'regular';
+  }
+  if (prev === 'wide') {
+    if (width < COCKPIT_CARD_COMPACT_MAX - h) return 'compact';
+    if (width < COCKPIT_CARD_WIDE_MIN - h) return 'regular';
+    return 'wide';
+  }
+  return width < COCKPIT_CARD_COMPACT_MAX
+    ? 'compact'
+    : (width < COCKPIT_CARD_WIDE_MIN ? 'regular' : 'wide');
+}
+
+/**
+ * 卡片内容完整展示所需的高度：临时去掉内联高度约束读一次自然高，随即恢复（同一同步帧内完成，不会闪）。
+ * 用作自定义拉伸的上限，避免拉出大片无内容的空白；内容展开或数据增减后重新测量即随之更新。
+ */
+function measureCockpitCardContentHeight(card, widthPx = null) {
+  if (!card || !card.style) return 0;
+  const prev = {
+    height: card.style.height,
+    minHeight: card.style.minHeight,
+    maxHeight: card.style.maxHeight,
+    width: card.style.width
+  };
+  try {
+    card.style.height = 'auto';
+    card.style.minHeight = '0px';
+    card.style.maxHeight = 'none';
+    if (Number.isFinite(widthPx) && widthPx > 0) card.style.width = `${Math.round(widthPx)}px`;
+    const h = card.offsetHeight || card.getBoundingClientRect?.()?.height || 0;
+    return Math.max(0, Math.ceil(h));
+  } catch {
+    return 0;
+  } finally {
+    card.style.height = prev.height;
+    card.style.minHeight = prev.minHeight;
+    card.style.maxHeight = prev.maxHeight;
+    card.style.width = prev.width;
+  }
+}
+
+/**
+ * 缩放开始时找出「挂在」活动卡片下方的卡片链：与上一张横向重叠、顶边紧贴其底边（网格间距 ± 容差）。
+ * 拉高时这条链整体下移、缩小时整体上移接轨；其他列或用户刻意留出间隔的卡片不在链内，保持原位。
+ */
+function resolveCockpitAttachedChain(startRect, siblings, gap = COCKPIT_SKYLINE_GAP, tolerance = 8) {
+  const xOverlap = (a, b) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5;
+  const chain = new Set();
+  const queue = [startRect];
+  const list = Array.isArray(siblings) ? siblings : [];
+  while (queue.length) {
+    const top = queue.shift();
+    const bottom = top.y + top.h;
+    for (const s of list) {
+      if (!s || chain.has(s.id) || !(s.w > 0) || !(s.h > 0)) continue;
+      if (!xOverlap(s, top)) continue;
+      if (Math.abs(s.y - (bottom + gap)) <= tolerance) {
+        chain.add(s.id);
+        queue.push(s);
       }
     }
   }
-  return out;
+  return chain;
 }
 
 function aabbOverlaps(a, b, gap = 0) {
@@ -736,12 +1392,432 @@ function aabbOverlaps(a, b, gap = 0) {
 }
 
 
-function applyCockpitLayoutToDom({ renderManager = true } = {}) {
+/**
+ * 布局卡片碰撞让位：pinnedIds 中的卡片（正在缩放或拖动的那张）保持原位，其余卡片按 y、x 顺序依次落位，
+ * 只有与已落位卡片横向重叠、且纵向距离小于 gap 时才下移到其下方 gap 处；连续碰撞会逐级传递，
+ * 双栏里横向不重叠的卡片不受影响。返回与输入同序的新矩形（不修改输入）。
+ */
+function resolveCockpitRectCollisions(rects, { pinnedIds = [], gap = COCKPIT_SKYLINE_GAP } = {}) {
+  const pinned = new Set((pinnedIds || []).filter(Boolean));
+  const out = (Array.isArray(rects) ? rects : []).map(r => ({
+    ...r,
+    x: Number(r.x) || 0,
+    y: Math.max(0, Number(r.y) || 0),
+    w: Math.max(0, Number(r.w) || 0),
+    h: Math.max(0, Number(r.h) || 0)
+  }));
+  const order = out.map((_, i) => i).sort((a, b) => {
+    const pa = pinned.has(out[a].id) ? 0 : 1;
+    const pb = pinned.has(out[b].id) ? 0 : 1;
+    if (pa !== pb) return pa - pb;
+    if (out[a].y !== out[b].y) return out[a].y - out[b].y;
+    return out[a].x - out[b].x;
+  });
+  const placed = [];
+  const xOverlap = (a, b) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5;
+  for (const idx of order) {
+    const r = out[idx];
+    if (!pinned.has(r.id) && r.w > 0 && r.h > 0) {
+      for (let guard = 0; guard < 400; guard++) {
+        let pushTo = null;
+        for (const p of placed) {
+          if (p.w <= 0 || p.h <= 0 || !xOverlap(r, p)) continue;
+          const tooClose = r.y < p.y + p.h + gap - 0.5 && p.y < r.y + r.h + gap - 0.5;
+          if (tooClose) pushTo = Math.max(pushTo ?? -Infinity, p.y + p.h + gap);
+        }
+        if (pushTo == null) break;
+        r.y = Math.ceil(pushTo);
+      }
+    }
+    placed.push(r);
+  }
+  return out;
+}
+
+/**
+ * 判断卡片节点当前是否在 DOM 中真实可见（排除 cfg.visible:false、hidden、display:none 或渐进披露 CSS 隐藏项）。
+ */
+function isCockpitCardActuallyVisible(card) {
+  if (!card) return false;
+  if (card.isConnected === false) return false;
+  if (card.hidden === true) return false;
+  if (card.getAttribute?.('data-hidden') === 'true') return false;
+  if (card.style?.display === 'none') return false;
+  try {
+    if (typeof HTMLElement !== 'undefined' && card instanceof HTMLElement && typeof window?.getComputedStyle === 'function') {
+      const cs = window.getComputedStyle(card);
+      if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+    }
+  } catch { }
+  return true;
+}
+
+/**
+ * 自由模式竖向重力压缩（一键吸附）：
+ * 按 (y, x) 升序依次把每张可见卡片往上移到最高的不与已落位卡片重叠、且竖向间距严格等于 gap 的位置；
+ * 每张卡片的 x、w、h 均原样保留不变，只修改 y。
+ */
+function snapUpFreestyleRects(rects, { gap = COCKPIT_SKYLINE_GAP } = {}) {
+  const safeGap = Number.isFinite(Number(gap)) ? Math.max(0, Number(gap)) : COCKPIT_SKYLINE_GAP;
+  const list = (Array.isArray(rects) ? rects : []).map(r => ({
+    ...r,
+    x: Number(r.x) || 0,
+    y: Math.max(0, Number(r.y) || 0),
+    w: Math.max(0, Number(r.w) || 0),
+    h: Math.max(0, Number(r.h) || 0)
+  }));
+  const order = list.map((_, i) => i).sort((a, b) => {
+    if (list[a].y !== list[b].y) return list[a].y - list[b].y;
+    if (list[a].x !== list[b].x) return list[a].x - list[b].x;
+    return a - b;
+  });
+  const placed = [];
+  const xOverlap = (a, b) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5;
+  for (const idx of order) {
+    const r = list[idx];
+    if (r.w > 0 && r.h > 0) {
+      let nextY = 0;
+      for (const p of placed) {
+        if (p.w <= 0 || p.h <= 0 || !xOverlap(r, p)) continue;
+        nextY = Math.max(nextY, p.y + p.h + safeGap);
+      }
+      r.y = Math.ceil(nextY);
+    }
+    placed.push(r);
+  }
+  return list;
+}
+
+let cockpitPrevVisibleScopeKey = null;
+let cockpitPrevActuallyVisibleIds = null;
+
+/**
+ * 卡片从隐藏（visible:false 或窄/中栏 CSS 渐进披露隐藏）重新显示时，
+ * 若其保留的旧 freeRect.y 比当前可见卡片的最大底边还大，则将其放至 maxBottom + gap，
+ * 严格保持 x、w、h 及比例字段不变，并按 (y, x) 顺序递进更新 maxBottom，防止重新撑出大片空白。
+ */
+function repositionReappearingFreestyleCards(items, prevVisibleIds, { gap = COCKPIT_SKYLINE_GAP } = {}) {
+  if (!(prevVisibleIds instanceof Set) || prevVisibleIds.size === 0) return [];
+  const safeGap = (Number.isFinite(Number(gap)) && Number(gap) > 0) ? Number(gap) : COCKPIT_SKYLINE_GAP;
+  const list = Array.isArray(items) ? items : [];
+  const stayVisible = [];
+  const reappearing = [];
+  for (const it of list) {
+    const cfg = it?.cfg || it;
+    if (!cfg || !cfg.id || !cfg.freeRect || typeof cfg.freeRect !== 'object') continue;
+    if (prevVisibleIds.has(cfg.id)) stayVisible.push(cfg);
+    else reappearing.push(cfg);
+  }
+  if (!reappearing.length || !stayVisible.length) return [];
+
+  let runningMaxBottom = 0;
+  for (const cfg of stayVisible) {
+    const y = Math.max(0, Number(cfg.freeRect.y) || 0);
+    const h = Math.max(COCKPIT_MIN_HEIGHT, Number(cfg.freeRect.h) || COCKPIT_MIN_HEIGHT);
+    if (y + h > runningMaxBottom) runningMaxBottom = y + h;
+  }
+
+  reappearing.sort((a, b) => {
+    const ay = Number(a.freeRect.y) || 0;
+    const by = Number(b.freeRect.y) || 0;
+    if (ay !== by) return ay - by;
+    return (Number(a.freeRect.x) || 0) - (Number(b.freeRect.x) || 0);
+  });
+
+  const moved = [];
+  for (const cfg of reappearing) {
+    const fr = cfg.freeRect;
+    const oldY = Math.max(0, Number(fr.y) || 0);
+    const h = Math.max(COCKPIT_MIN_HEIGHT, Number(fr.h) || COCKPIT_MIN_HEIGHT);
+    if (oldY > runningMaxBottom) {
+      const nextY = Math.ceil(runningMaxBottom + safeGap);
+      if (nextY !== oldY) {
+        cfg.freeRect = { ...fr, y: nextY };
+        moved.push({ id: cfg.id, oldY, nextY, x: fr.x, w: fr.w, h: fr.h });
+      }
+    }
+    const curY = Math.max(0, Number(cfg.freeRect.y) || 0);
+    if (curY + h > runningMaxBottom) runningMaxBottom = curY + h;
+  }
+  return moved;
+}
+
+function dismissCockpitSnapUpToast() {
+  if (cockpitSnapUpToastTimer) {
+    clearTimeout(cockpitSnapUpToastTimer);
+    cockpitSnapUpToastTimer = null;
+  }
+  if (cockpitSnapUpToastEl) {
+    cockpitSnapUpToastEl.hidden = true;
+    try { cockpitSnapUpToastEl.replaceChildren?.(); } catch { }
+  }
+}
+
+function showCockpitSnapUpToast(message, { showUndo = false, durationMs = 5000 } = {}) {
+  try {
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+    const mountRoot = (typeof shadow !== 'undefined' && shadow)
+      || el('panel')?.getRootNode?.()
+      || document.body;
+    if (!mountRoot) return;
+    if (!cockpitSnapUpToastEl || cockpitSnapUpToastEl.isConnected === false) {
+      cockpitSnapUpToastEl = document.createElement('div');
+      cockpitSnapUpToastEl.id = 'ctx-snap-up-toast';
+      cockpitSnapUpToastEl.className = 'ctx-snap-up-toast';
+      cockpitSnapUpToastEl.setAttribute('role', 'status');
+      cockpitSnapUpToastEl.setAttribute('aria-live', 'polite');
+      mountRoot.appendChild?.(cockpitSnapUpToastEl);
+    }
+    const textSpan = document.createElement('span');
+    textSpan.className = 'ctx-snap-up-toast-text';
+    textSpan.textContent = String(message || '');
+    const children = [textSpan];
+    if (showUndo) {
+      const undoBtn = document.createElement('button');
+      undoBtn.type = 'button';
+      undoBtn.className = 'ctx-snap-up-toast-undo';
+      undoBtn.setAttribute('data-cockpit-action', 'undo-snap-up');
+      undoBtn.textContent = t('session.preset.snapUpUndo');
+      undoBtn.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
+        undoSnapUpCockpitFreestyleCards();
+      });
+      children.push(undoBtn);
+    }
+    if (typeof cockpitSnapUpToastEl.replaceChildren === 'function') {
+      cockpitSnapUpToastEl.replaceChildren(...children);
+    } else {
+      cockpitSnapUpToastEl.textContent = String(message || '');
+    }
+    cockpitSnapUpToastEl.hidden = false;
+    if (cockpitSnapUpToastTimer) clearTimeout(cockpitSnapUpToastTimer);
+    cockpitSnapUpToastTimer = setTimeout(() => {
+      cockpitSnapUpToastTimer = null;
+      if (cockpitSnapUpToastEl) cockpitSnapUpToastEl.hidden = true;
+      cockpitSnapUpUndoSnapshot = null;
+    }, Math.max(1000, Number(durationMs) || 5000));
+  } catch { }
+}
+
+function syncCockpitSnapUpAndUnsavedUi(hasFreestyleCards) {
+  const snapBtn = el('btn-ctx-snap-up');
+  if (snapBtn) {
+    const enabled = Boolean(hasFreestyleCards);
+    snapBtn.hidden = !enabled;
+    snapBtn.disabled = !enabled;
+    const lbl = snapBtn.querySelector?.('[data-i18n="session.preset.snapUpBtn"]');
+    const text = t('session.preset.snapUpBtn');
+    if (lbl && lbl.textContent !== text) lbl.textContent = text;
+    snapBtn.title = t('session.preset.snapUpTitle');
+  }
+  const toolbar = el('ctx-cockpit-toolbar');
+  if (toolbar) {
+    if (cockpitLayoutUnsaved) toolbar.setAttribute?.('data-cockpit-unsaved', 'true');
+    else toolbar.removeAttribute?.('data-cockpit-unsaved');
+  }
+}
+
+function cloneCockpitFreeRectsMap(widgets) {
+  const snap = new Map();
+  for (const w of (Array.isArray(widgets) ? widgets : [])) {
+    if (!w || !w.id) continue;
+    snap.set(w.id, w.freeRect ? { ...w.freeRect } : null);
+  }
+  return snap;
+}
+
+/**
+ * 执行自由模式"一键吸附"：仅在自由模式下由用户点击按钮触发；
+ * 只修改可见卡片的 y 坐标，严格保留 x/w/h；标记未保存，不自动覆写预设，并支持 5 秒内撤销。
+ */
+function snapUpCockpitFreestyleCards({ silentToast = false } = {}) {
+  const layout = getCockpitLayout();
+  const grid = el('ctx-bento-grid');
+  const cardsById = new Map();
+  if (grid) {
+    for (const node of Array.from(grid.children || [])) {
+      const wId = node.getAttribute?.('data-widget-id');
+      if (wId) cardsById.set(wId, node);
+    }
+  }
+  const visibleFreestyleWidgets = (layout.widgets || []).filter((w) => {
+    if (!w || !w.visible || !w.freeRect || typeof w.freeRect !== 'object') return false;
+    const card = cardsById.get(w.id);
+    return card ? isCockpitCardActuallyVisible(card) : true;
+  });
+  if (!visibleFreestyleWidgets.length) {
+    return { ok: false, changed: false, reason: 'not-freestyle' };
+  }
+
+  const containerW = Math.floor((grid ? measureCockpitGrid(grid).width : 0) || visibleFreestyleWidgets[0].freeRect?.baseW || 800);
+  const gap = COCKPIT_SKYLINE_GAP;
+  const prevFreeRects = cloneCockpitFreeRectsMap(layout.widgets);
+  const prevUnsaved = cockpitLayoutUnsaved;
+
+  // 解析每张可见卡在当前容器宽度下的实际 x/y/w/h（用于精确横向重叠判断），随后仅更新 freeRect.y
+  const inputRects = visibleFreestyleWidgets.map((w) => {
+    const card = cardsById.get(w.id);
+    const resolved = resolveFreestyleCardRect(w, containerW, w.freeRect?.h || card?.__agLastNaturalH || 180)
+      || { x: Number(w.freeRect.x) || 0, y: Number(w.freeRect.y) || 0, w: Number(w.freeRect.w) || COCKPIT_MIN_WIDTH, h: Number(w.freeRect.h) || COCKPIT_MIN_HEIGHT };
+    return { id: w.id, x: resolved.x, y: resolved.y, w: resolved.w, h: resolved.h };
+  });
+  const snapped = snapUpFreestyleRects(inputRects, { gap });
+  const nextYById = new Map(snapped.map(r => [r.id, r.y]));
+
+  let changed = false;
+  const beforeTable = [];
+  const afterTable = [];
+  const nextWidgets = (layout.widgets || []).map((w) => {
+    if (!nextYById.has(w.id) || !w.freeRect) return { ...w };
+    const oldRect = { ...w.freeRect };
+    const nextY = nextYById.get(w.id);
+    if (nextY !== oldRect.y) changed = true;
+    const newRect = { ...oldRect, y: nextY };
+    beforeTable.push({ id: w.id, ...oldRect });
+    afterTable.push({ id: w.id, ...newRect });
+    return { ...w, freeRect: newRect };
+  });
+
+  cockpitSnapUpUndoSnapshot = {
+    prevFreeRects,
+    prevUnsaved,
+    createdAt: Date.now()
+  };
+  cockpitLayoutUnsaved = true;
+  // 只更新当前工作区布局，不自动写入 customPresets，等待用户手动点「保存 / 覆盖保存」
+  persistCockpitLayout({ ...layout, widgets: nextWidgets });
+  applyCockpitLayoutToDom({ renderManager: false });
+  if (!silentToast) {
+    showCockpitSnapUpToast(
+      changed ? t('session.preset.snapUpToast') : t('session.preset.snapUpNoChange'),
+      { showUndo: true, durationMs: 5000 }
+    );
+  }
+  return { ok: true, changed, beforeTable, afterTable };
+}
+
+function undoSnapUpCockpitFreestyleCards({ silentToast = false } = {}) {
+  if (!cockpitSnapUpUndoSnapshot) return { ok: false, reason: 'no-snapshot' };
+  const { prevFreeRects, prevUnsaved } = cockpitSnapUpUndoSnapshot;
+  cockpitSnapUpUndoSnapshot = null;
+  dismissCockpitSnapUpToast();
+  const layout = getCockpitLayout();
+  const restoredWidgets = (layout.widgets || []).map((w) => {
+    if (!prevFreeRects.has(w.id)) return { ...w };
+    const prev = prevFreeRects.get(w.id);
+    const copy = { ...w };
+    if (prev) copy.freeRect = { ...prev };
+    else delete copy.freeRect;
+    return copy;
+  });
+  cockpitLayoutUnsaved = Boolean(prevUnsaved);
+  persistCockpitLayout({ ...layout, widgets: restoredWidgets });
+  applyCockpitLayoutToDom({ renderManager: false });
+  if (!silentToast) {
+    showCockpitSnapUpToast(t('session.preset.snapUpUndone'), { showUndo: false, durationMs: 2200 });
+  }
+  return { ok: true };
+}
+
+function syncCardAdaptiveAttrs(card, width, height, { lightDrag = false } = {}) {
+  if (!card) return 'regular';
+  const curSize = card.getAttribute?.('data-card-size') || '';
+  const nextSize = (lightDrag && curSize) ? curSize : resolveCardSizeTierWithHysteresis(card, width);
+  if (!lightDrag && curSize !== nextSize) {
+    card.setAttribute?.('data-card-size', nextSize);
+  }
+  const upg = typeof window !== 'undefined' ? window.AGPresetBoardUpgrades : null;
+  const cls = (upg && typeof upg.classifyCardLayoutState === 'function')
+    ? upg.classifyCardLayoutState(width, height)
+    : (() => {
+      const w = Math.max(0, Number(width) || 0);
+      const h = Math.max(0, Number(height) || 0);
+      let density = 'wide';
+      if (w < 150 || h < 88) density = 'micro';
+      else if (w < 220 || h < 130) density = 'nano';
+      else if (w < 360) density = 'compact';
+      else if (w < 560) density = 'regular';
+      let shape = 'standard';
+      if (w <= 160 && h <= 120) shape = 'micro-tile';
+      else if (h <= 115 && w >= 220) shape = 'wide-strip';
+      else if (w <= 210 && h >= 220) shape = 'tall-strip';
+      return { density, shape };
+    })();
+  if (!lightDrag) {
+    if (card.getAttribute?.('data-card-density') !== cls.density) {
+      card.setAttribute?.('data-card-density', cls.density);
+    }
+    if (card.getAttribute?.('data-card-shape') !== cls.shape) {
+      card.setAttribute?.('data-card-shape', cls.shape);
+    }
+    card.classList?.toggle?.('is-card-micro', cls.density === 'micro');
+    card.classList?.toggle?.('is-card-nano', cls.density === 'nano');
+    card.classList?.toggle?.('is-card-compact', cls.density === 'compact' || cls.density === 'nano' || cls.density === 'micro');
+    card.classList?.toggle?.('is-card-wide-strip', cls.shape === 'wide-strip');
+    card.classList?.toggle?.('is-card-tall-strip', cls.shape === 'tall-strip');
+  }
+  return nextSize;
+}
+
+function resolveFreestyleCardRect(cfg, containerW, fallbackH = COCKPIT_MIN_HEIGHT) {
+  const fr = cfg?.freeRect;
+  if (!fr || typeof fr !== 'object') return null;
+  const baseW = Number(fr.baseW);
+  const sameContainer = Number.isFinite(baseW) && baseW > 0 && Math.abs(containerW - baseW) <= 2;
+  let rawW;
+  let rawX;
+  if (sameContainer && Number.isFinite(Number(fr.w))) {
+    rawW = Number(fr.w);
+    rawX = Number.isFinite(Number(fr.x)) ? Number(fr.x) : 0;
+  } else if (Number.isFinite(Number(fr.wRatio)) && Number(fr.wRatio) > 0) {
+    rawW = Math.round(Number(fr.wRatio) * containerW);
+    rawX = Number.isFinite(Number(fr.xRatio)) ? Math.round(Number(fr.xRatio) * containerW) : 0;
+  } else {
+    rawW = Number.isFinite(Number(fr.w)) ? Number(fr.w) : containerW;
+    rawX = Number.isFinite(Number(fr.x)) ? Number(fr.x) : 0;
+  }
+  const rawY = Number.isFinite(Number(fr.y)) ? Number(fr.y) : 0;
+  const rawH = Number.isFinite(Number(fr.h)) ? Number(fr.h) : Math.max(COCKPIT_MIN_HEIGHT, Number(fallbackH) || COCKPIT_MIN_HEIGHT);
+  return clampFreestyleRectForGrid({ x: rawX, y: rawY, w: rawW, h: rawH }, containerW);
+}
+
+function ensureCockpitEmptyRestoreButton() {
+  const emptyState = el('ctx-cockpit-empty-state');
+  if (!emptyState || typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+  let restoreBtn = el('btn-ctx-empty-restore-default') || emptyState.querySelector?.('#btn-ctx-empty-restore-default') || null;
+  const langTag = typeof currentPanelLanguage !== 'undefined'
+    ? String(currentPanelLanguage)
+    : (typeof currentLang !== 'undefined' ? String(currentLang) : (typeof lang !== 'undefined' ? String(lang) : 'zh-CN'));
+  const upg = typeof window !== 'undefined' ? window.AGPresetBoardUpgrades : null;
+  const label = (upg && typeof upg.formatCopy === 'function' ? upg.formatCopy(langTag, 'restoreDefaultModules') : '') || '恢复默认模块';
+  if (!restoreBtn) {
+    restoreBtn = document.createElement('button');
+    restoreBtn.id = 'btn-ctx-empty-restore-default';
+    restoreBtn.type = 'button';
+    restoreBtn.className = 'ctx-action-pill ctx-empty-restore-btn';
+    restoreBtn.setAttribute('data-cockpit-empty-action', 'restore-default');
+    const actionsWrap = emptyState.querySelector?.('.ctx-cockpit-empty-actions');
+    if (actionsWrap) actionsWrap.appendChild?.(restoreBtn);
+    else emptyState.appendChild?.(restoreBtn);
+  }
+  if (restoreBtn.textContent !== label) restoreBtn.textContent = label;
+  if (!restoreBtn._cockpitRestoreBound) {
+    restoreBtn._cockpitRestoreBound = true;
+    restoreBtn.addEventListener?.('click', (e) => {
+      e?.stopPropagation?.();
+      restoreDefaultCockpitModules({ persist: true });
+    });
+  }
+  return restoreBtn;
+}
+
+function applyCockpitLayoutToDom({ renderManager = true, lightResize = false } = {}) {
   const layout = getCockpitLayout();
   const grid = el('ctx-bento-grid');
   const toolbar = el('ctx-cockpit-toolbar');
+  const paneResizing = Boolean(lightResize || isWorkspacePaneResizingNow(grid));
 
-  if (toolbar) {
+  if (toolbar && !paneResizing) {
     renderCustomCockpitPresets(layout);
     toolbar.querySelectorAll?.('[data-cockpit-preset]')?.forEach(btn => {
       const pId = btn.getAttribute('data-cockpit-preset');
@@ -762,58 +1838,181 @@ function applyCockpitLayoutToDom({ renderManager = true } = {}) {
     if (wId) cardsById.set(wId, node);
   });
 
-  // 按最新排序重排网格子卡片 DOM 顺序并同步列宽、高度模式与显隐
-  const packItems = [];
+  // 按最新排序重排网格子卡片 DOM 顺序并同步列宽、高度模式与显隐（拖拽降载帧跳过重复写不变的静态属性与按钮文案）
+  const configuredVisibleItems = [];
+  let configuredVisibleCount = 0;
   for (let i = 0; i < layout.widgets.length; i++) {
     const cfg = layout.widgets[i];
+    if (cfg.visible) configuredVisibleCount += 1;
     const card = cardsById.get(cfg.id);
     if (!card) continue;
 
-    if (!grid.hasAttribute?.('data-widget-gesture') && grid.children?.[i] !== card) {
-      if (typeof grid.insertBefore === 'function') grid.insertBefore(card, grid.children?.[i] || null);
-      else grid.appendChild?.(card);
-    }
+    if (!paneResizing) {
+      if (!grid.hasAttribute?.('data-widget-gesture') && grid.children?.[i] !== card) {
+        if (typeof grid.insertBefore === 'function') grid.insertBefore(card, grid.children?.[i] || null);
+        else grid.appendChild?.(card);
+      }
 
-    card.hidden = !cfg.visible;
-    card.style.display = cfg.visible ? '' : 'none';
-    card.setAttribute?.('data-span', String(cfg.span));
-    card.setAttribute?.('data-height-mode', cfg.height);
-    card.classList?.remove?.('is-height-compact', 'is-height-standard', 'is-height-expanded');
-    card.classList?.add?.(`is-height-${cfg.height}`);
+      if (card.hidden !== !cfg.visible) card.hidden = !cfg.visible;
+      const nextDisp = cfg.visible ? '' : 'none';
+      if (card.style.display !== nextDisp) card.style.display = nextDisp;
+      const spanStr = String(cfg.span);
+      if (card.getAttribute?.('data-span') !== spanStr) card.setAttribute?.('data-span', spanStr);
+      if (card.getAttribute?.('data-height-mode') !== cfg.height) {
+        card.setAttribute?.('data-height-mode', cfg.height);
+        card.classList?.remove?.('is-height-compact', 'is-height-standard', 'is-height-expanded');
+        card.classList?.add?.(`is-height-${cfg.height}`);
+      }
 
-    const fixedHeight = cfg.heightPx != null ? cfg.heightPx : cfg.customHeightPx;
-    card.classList?.toggle?.('is-custom-height', fixedHeight != null);
-    if (!card.classList?.contains?.('is-resizing')) {
-      card.style.height = fixedHeight != null ? `${fixedHeight}px` : '';
-    }
+      const fixedHeight = cfg.freeRect?.h != null
+        ? cfg.freeRect.h
+        : (cfg.heightPx != null ? cfg.heightPx : cfg.customHeightPx);
+      card.classList?.toggle?.('is-custom-height', fixedHeight != null);
+      card.classList?.toggle?.('is-freestyle-card', Boolean(cfg.freeRect));
+      if (!card.classList?.contains?.('is-resizing')) {
+        const nextH = fixedHeight != null ? `${fixedHeight}px` : '';
+        if (card.style.height !== nextH) card.style.height = nextH;
+      }
 
-    const heightBtn = card.querySelector?.('[data-widget-action="cycle-height"]');
-    if (heightBtn) {
-      heightBtn.textContent = t(`session.widget.height.${cfg.height}`);
-      heightBtn.title = t('session.widget.heightTitle');
+      if (!card.__agHeightBtn) card.__agHeightBtn = card.querySelector?.('[data-widget-action="cycle-height"]') || null;
+      const heightBtn = card.__agHeightBtn;
+      if (heightBtn) {
+        const hTxt = t(`session.widget.height.${cfg.height}`);
+        if (heightBtn.textContent !== hTxt) heightBtn.textContent = hTxt;
+        heightBtn.title = t('session.widget.heightTitle');
+      }
+      if (cfg.visible) configuredVisibleItems.push({ cfg, card, fixedHeight });
+    } else if (cfg.visible) {
+      const fixedHeight = cfg.freeRect?.h != null
+        ? cfg.freeRect.h
+        : (cfg.heightPx != null ? cfg.heightPx : cfg.customHeightPx);
+      configuredVisibleItems.push({ cfg, card, fixedHeight });
     }
-    if (cfg.visible) packItems.push({ cfg, card, fixedHeight });
   }
 
-  applySkylineLayout(grid, packItems, metrics);
+  if (!paneResizing) {
+    const emptyState = el('ctx-cockpit-empty-state');
+    const isExplicitEmpty = Boolean(layout.emptyGroup || layout.userClearedAll || layout.emptyPresetCatalog);
+    const shouldShowEmpty = configuredVisibleCount === 0 && isExplicitEmpty;
+    if (emptyState) {
+      ensureCockpitEmptyRestoreButton();
+      if (emptyState.hidden !== !shouldShowEmpty) emptyState.hidden = !shouldShowEmpty;
+    }
+  }
 
-  if (renderManager) renderCockpitWidgetManagerPopover();
+  const panelRootEl = el('panel');
+  const isDefaultResponsive = Boolean(!layout.activeCustomId && layout.presetId === 'cockpit' && isSidebarDefaultArrangement(configuredVisibleItems));
+  if (panelRootEl) {
+    if (isDefaultResponsive) {
+      if (panelRootEl.getAttribute?.('data-sidebar-responsive-default') !== 'true') {
+        panelRootEl.setAttribute?.('data-sidebar-responsive-default', 'true');
+      }
+    } else if (panelRootEl.hasAttribute?.('data-sidebar-responsive-default')) {
+      panelRootEl.removeAttribute?.('data-sidebar-responsive-default');
+    }
+  }
+
+  // 在确定 data-sidebar-responsive-default 之后再过滤 DOM 真实可见卡片，排除隐藏卡、已移除卡及渐进披露 CSS 隐藏卡
+  const packItems = configuredVisibleItems.filter(it => isCockpitCardActuallyVisible(it.card));
+  const curVisibleScopeKey = String(layout.activeCustomId || layout.presetId || 'cockpit');
+  if (cockpitPrevVisibleScopeKey !== curVisibleScopeKey) {
+    cockpitPrevVisibleScopeKey = curVisibleScopeKey;
+    cockpitPrevActuallyVisibleIds = null;
+  }
+  if (cockpitPrevActuallyVisibleIds && packItems.length > 0) {
+    repositionReappearingFreestyleCards(packItems, cockpitPrevActuallyVisibleIds, { gap: metrics.gap });
+  }
+  if (packItems.length > 0) {
+    cockpitPrevActuallyVisibleIds = new Set(packItems.map(it => it.cfg.id));
+  }
+
+  const allWidgetsAudit = (layout.widgets || []).map((w) => {
+    const cardNode = cardsById.get(w.id) || null;
+    const actuallyVisible = Boolean(w.visible && cardNode && isCockpitCardActuallyVisible(cardNode));
+    return {
+      id: w.id,
+      visible: Boolean(w.visible),
+      inDom: Boolean(cardNode),
+      actuallyVisible,
+      freeRect: w.freeRect ? { ...w.freeRect } : null
+    };
+  });
+
+  const hasFreestyleVisible = packItems.some(it => it.cfg.freeRect && typeof it.cfg.freeRect === 'object');
+  if (!paneResizing) {
+    syncCockpitSnapUpAndUnsavedUi(hasFreestyleVisible);
+  }
+
+  applySkylineLayout(grid, packItems, metrics, { lightResize: paneResizing, allWidgetsAudit });
+
+  if (renderManager && !paneResizing) renderCockpitWidgetManagerPopover();
   return layout;
 }
 
+let cockpitAwaitingSizeObserver = null;
+
+function ensureCockpitAwaitingSizeObserver(grid) {
+  if (!grid || typeof ResizeObserver !== 'function') return;
+  if (cockpitAwaitingSizeObserver) {
+    try { cockpitAwaitingSizeObserver.observe(grid); } catch { }
+    return;
+  }
+  try {
+    cockpitAwaitingSizeObserver = new ResizeObserver((entries) => {
+      if (typeof state !== 'undefined' && state?.disposed) return;
+      let becameNonZero = false;
+      for (const entry of entries) {
+        const w = Math.round(entry?.contentRect?.width || entry?.target?.clientWidth || 0);
+        const h = Math.round(entry?.contentRect?.height || entry?.target?.clientHeight || 0);
+        if (w > 0 && h > 0 && entry?.target?.getAttribute?.('data-om-awaiting-size') === 'true') {
+          becameNonZero = true;
+          break;
+        }
+      }
+      if (!becameNonZero) return;
+      grid.removeAttribute?.('data-om-awaiting-size');
+      if (typeof applyCockpitLayoutToDom === 'function') {
+        applyCockpitLayoutToDom({ renderManager: false, lightResize: false });
+      }
+      if (typeof renderContextTrendCard === 'function') renderContextTrendCard({ force: true });
+      if (typeof renderSessionBentoSections === 'function') renderSessionBentoSections();
+    });
+    cockpitAwaitingSizeObserver.observe(grid);
+    if (typeof activeDisposers !== 'undefined') {
+      activeDisposers.add(() => {
+        try { cockpitAwaitingSizeObserver?.disconnect?.(); } catch { }
+        cockpitAwaitingSizeObserver = null;
+      });
+    }
+  } catch { }
+}
+
 /**
- * 落地 2D Skyline 排版：先定宽并量自然高，再装箱、写 left/top/容器总高。
- * 宽网格保留自由缩放预览的位置，单列网格在预览时同步下移后续卡片。
+ * 落地 2D 自由画布 / Skyline 排版：
+ * - 自由画布态（存在 freeRect）：准确还原并按容器宽度实时严格钳制每张卡片的 (x, y, w, h)，
+ *   支持首行及任意行并排放 2/3/4/5/N 个模块、任意合法长宽比，不强制踢到下一行或越出容器边界。
+ * - 预设自动流态（无 freeRect）：严格三阶段批量读写分离，零重叠装箱与同排对齐。
  */
-function applySkylineLayout(grid, items, metrics) {
+function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidgetsAudit = null } = {}) {
   const containerW = Math.floor(metrics?.width || 0);
   const gap = COCKPIT_SKYLINE_GAP;
-  grid.setAttribute?.('data-layout-engine', 'skyline');
+  if (grid.getAttribute?.('data-layout-engine') !== 'skyline') {
+    grid.setAttribute?.('data-layout-engine', 'skyline');
+  }
   if (!containerW || !items.length) {
-    // 容器尚未量出宽度（首屏 / 面板隐藏）时绝不落到绝对定位，否则卡片会塌成一条细缝
+    // 容器尚未量出宽度（首屏 / 面板隐藏 / display:none）时不落到绝对定位，否则卡片会塌成一条细缝
     grid.removeAttribute?.('data-layout-engine');
+    grid.removeAttribute?.('data-freestyle-active');
     if (grid.style) grid.style.height = '';
-    // 面板随后展开时宽度才会出现，这里做有限次 rAF 重试让 2D 排版真正接管
+    if (grid.getAttribute?.('data-layout-height') !== '0') {
+      grid.setAttribute?.('data-layout-height', '0');
+    }
+    if (containerW <= 0 && items.length) {
+      grid.setAttribute?.('data-om-awaiting-size', 'true');
+      ensureCockpitAwaitingSizeObserver(grid);
+    } else {
+      grid.removeAttribute?.('data-om-awaiting-size');
+    }
     const retryKey = '__agSkylineRetry';
     const attempt = Number(grid[retryKey] || 0);
     if (containerW <= 0 && items.length && attempt < 20 && typeof requestAnimationFrame === 'function') {
@@ -825,84 +2024,514 @@ function applySkylineLayout(grid, items, metrics) {
     return [];
   }
 
+  grid.removeAttribute?.('data-om-awaiting-size');
   grid.__agSkylineRetry = 0;
-  const singleColumn = isSkylineSingleColumn(containerW);
-  const sizeCard = (card, width) => {
-    card.style.width = `${width}px`;
-    card.setAttribute?.('data-card-size', width < COCKPIT_CARD_COMPACT_MAX
-      ? 'compact'
-      : (width < COCKPIT_CARD_WIDE_MIN ? 'regular' : 'wide'));
-  };
-  const measureCardHeight = (card) => {
-    // offsetHeight ignores transforms and includes borders and CSS min-height.
-    const height = card.offsetHeight || card.getBoundingClientRect?.()?.height || 0;
-    return Math.max(COCKPIT_MIN_HEIGHT, Math.ceil(height));
-  };
-  // Install widths before reading heights, so wrapping and container queries are current.
-  for (const item of items) {
-    const { cfg, card } = item;
-    item.width = resolveSkylineCardWidth(cfg, containerW, gap);
-    item.resizing = card.classList?.contains?.('is-resizing');
-    if (item.resizing) continue;
-    card.style.position = 'absolute';
-    card.style.gridColumn = '';
-    card.style.justifySelf = '';
-    sizeCard(card, item.width);
-  }
-  for (const item of items) {
-    if (item.resizing && !singleColumn) {
-      item.width = item.card.offsetWidth || item.card.getBoundingClientRect?.()?.width || item.width;
+  grid.__agLayoutApplying = true;
+  cockpitLayoutApplyCount += 1;
+  try {
+    const isLightDrag = Boolean(lightResize || isWorkspacePaneResizingNow(grid));
+    const hasFreestyleCards = items.some(it => it.cfg.freeRect && typeof it.cfg.freeRect === 'object');
+    // 全路径统一应用 ±14px 滞回：拖宽到 614px 切双列，拖窄到 586px 以下恢复单列（无论拖插件分隔条还是宿主原生分隔条）
+    const prevSingle = cockpitLastSingleColumn;
+    const singleColumn = isSkylineSingleColumn(containerW, prevSingle);
+    const colModeChanged = cockpitLastSingleColumn !== null && cockpitLastSingleColumn !== singleColumn;
+    cockpitLastSingleColumn = singleColumn;
+
+    // 自由画布 / 一键吸附后的非破坏性响应式判定：
+    // 1. 宽栏 (baseW >= 600) 下创建的自由/吸附布局拖窄到单列 (< 586px)，或窄栏保存布局在更窄容器/存在横向交错非通栏卡片时，临时收敛单列保证清晰可读；
+    // 2. 窄栏 (0 < baseW < 600) 下保存的自由/吸附布局（即使部分卡片局部手调过宽度 wRatio < 0.95）拖宽到多列 (>= 614px) 时，
+    //    只要存在被窄栏限制为全宽的可并排卡片或窄栏下存在横向交错，即按视觉顺序临时自动并排，不篡改已保存的顺序、手调尺寸与自由坐标。
+    const freestyleItemsWithRect = hasFreestyleCards
+      ? items.filter(it => it.cfg.freeRect && typeof it.cfg.freeRect === 'object')
+      : [];
+    const gestureActiveNow = Boolean(grid.getAttribute?.('data-widget-gesture'));
+    const hasNarrowFreeRectOverlap = (() => {
+      if (freestyleItemsWithRect.length < 2) return false;
+      for (let i = 0; i < freestyleItemsWithRect.length; i++) {
+        const a = freestyleItemsWithRect[i].cfg.freeRect;
+        const ax1 = Number(a?.x ?? 0);
+        const aw = Number(a?.w ?? 0);
+        const ay1 = Number(a?.y ?? 0);
+        const ah = Number(a?.h ?? 0);
+        if (!(aw > 0 && ah > 0)) continue;
+        for (let j = i + 1; j < freestyleItemsWithRect.length; j++) {
+          const b = freestyleItemsWithRect[j].cfg.freeRect;
+          const bx1 = Number(b?.x ?? 0);
+          const bw2 = Number(b?.w ?? 0);
+          const by1 = Number(b?.y ?? 0);
+          const bh = Number(b?.h ?? 0);
+          if (!(bw2 > 0 && bh > 0)) continue;
+          const overlapX = Math.min(ax1 + aw, bx1 + bw2) - Math.max(ax1, bx1);
+          const overlapY = Math.min(ay1 + ah, by1 + bh) - Math.max(ay1, by1);
+          if (overlapX > 2 && overlapY > 2) return true;
+        }
+      }
+      return false;
+    })();
+    const freestyleFromWideCollapsedToSingle = Boolean(
+      hasFreestyleCards
+      && singleColumn
+      && !gestureActiveNow
+      && freestyleItemsWithRect.length > 0
+      && (
+        freestyleItemsWithRect.some(it => {
+          const bw = Number(it.cfg.freeRect?.baseW || 0);
+          return bw >= COCKPIT_SINGLE_COLUMN_BREAKPOINT;
+        })
+        || freestyleItemsWithRect.some(it => {
+          const fr = it.cfg.freeRect;
+          const bw = Number(fr?.baseW || 0);
+          const wr = Number(fr?.wRatio ?? 1);
+          const xr = Number(fr?.xRatio ?? 0);
+          return bw > containerW + 24 && (wr < 0.95 || xr > 0.02);
+        })
+      )
+    );
+    const allSavedInNarrow = freestyleItemsWithRect.length > 0
+      && freestyleItemsWithRect.every(it => {
+        const bw = Number(it.cfg.freeRect?.baseW || 0);
+        return bw > 0 && bw < COCKPIT_SINGLE_COLUMN_BREAKPOINT;
+      });
+    const freestyleFromNarrowExpandedToMulti = Boolean(
+      hasFreestyleCards
+      && !singleColumn
+      && !gestureActiveNow
+      && allSavedInNarrow
+      && (
+        freestyleItemsWithRect.every(it => {
+          const fr = it.cfg.freeRect;
+          const wr = Number(fr?.wRatio ?? 1);
+          const xr = Number(fr?.xRatio ?? 0);
+          return wr >= 0.95 && xr <= 0.02;
+        })
+        || freestyleItemsWithRect.some(it => {
+          const fr = it.cfg.freeRect;
+          const wr = Number(fr?.wRatio ?? 1);
+          const xr = Number(fr?.xRatio ?? 0);
+          return COCKPIT_AUTO_PAIRABLE_WIDGET_IDS.has(it.cfg.id) && wr >= 0.95 && xr <= 0.02;
+        })
+        || hasNarrowFreeRectOverlap
+      )
+    );
+    const useResponsiveFreestyleFallback = freestyleFromWideCollapsedToSingle || freestyleFromNarrowExpandedToMulti;
+    grid.setAttribute?.('data-freestyle-active', hasFreestyleCards ? 'true' : 'false');
+
+    if (hasFreestyleCards && !useResponsiveFreestyleFallback) {
+      if (isLightDrag) cockpitLayoutLightResizeCount += 1;
+      const placements = new Array(items.length);
+      let seedMaxBottom = 0;
+
+      // 第一轮：先放置全部已有 freeRect 的可见自由画布卡片并严格钳制到 [0, containerW] 与 y >= 0
+      const pendingIndices = [];
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        item.resizing = Boolean(item.card.classList?.contains?.('is-resizing'));
+        const resolved = resolveFreestyleCardRect(item.cfg, containerW, item.fixedHeight || item.card.__agLastNaturalH || 180);
+        if (resolved) {
+          placements[i] = { ...resolved, rowHeight: resolved.h };
+          seedMaxBottom = Math.max(seedMaxBottom, resolved.y + resolved.h);
+        } else {
+          pendingIndices.push(i);
+        }
+      }
+
+      // 第二轮：为自由模式下新勾选加入且尚无 freeRect 的可见卡片在画布底部顺序落位
+      let cursorY = seedMaxBottom > 0 ? seedMaxBottom + gap : 0;
+      for (const idx of pendingIndices) {
+        const item = items[idx];
+        const rawW = resolveSkylineCardWidth(item.cfg, containerW, gap, false);
+        const rawH = item.fixedHeight != null
+          ? Math.max(COCKPIT_MIN_HEIGHT, Math.ceil(Number(item.fixedHeight)))
+          : Math.max(COCKPIT_MIN_HEIGHT, Math.ceil(Number(item.card.__agLastNaturalH) || item.card.offsetHeight || 180));
+        const clamped = clampFreestyleRectForGrid({ x: 0, y: cursorY, w: rawW, h: rawH }, containerW);
+        placements[idx] = { ...clamped, rowHeight: clamped.h };
+        cursorY = clamped.y + clamped.h + gap;
+      }
+
+      const gestureActive = Boolean(grid.getAttribute?.('data-widget-gesture'));
+      if (!gestureActive) {
+        const resolved = resolveCockpitRectCollisions(
+          placements.map((p, i) => (p ? { id: items[i].cfg.id, x: p.x, y: p.y, w: p.w, h: p.h } : { id: items[i].cfg.id, x: 0, y: 0, w: 0, h: 0 })),
+          { pinnedIds: [], gap }
+        );
+        for (let i = 0; i < items.length; i++) {
+          if (!placements[i]) continue;
+          if (resolved[i].y !== placements[i].y) {
+            placements[i] = { ...placements[i], y: resolved[i].y, rowHeight: placements[i].h };
+            items[i].card.setAttribute?.('data-collision-adjusted', 'true');
+          } else {
+            items[i].card.removeAttribute?.('data-collision-adjusted');
+          }
+        }
+      }
+
+      // 仅根据最终可见卡片计算 maxBottom，并记录决定 maxBottom 的卡片用于调试日志
+      let maxBottom = 0;
+      let maxBottomCardId = null;
+      let maxBottomCardRect = null;
+
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const place = placements[i];
+        if (!place) continue;
+        if (item.resizing) {
+          const curTop = Number.parseFloat(item.card.style?.top || '0') || 0;
+          const curH = Number.parseFloat(item.card.style?.height || '0') || place.h;
+          const b = Math.ceil(curTop + curH);
+          if (b >= maxBottom) {
+            maxBottom = b;
+            maxBottomCardId = item.cfg.id;
+            maxBottomCardRect = { x: place.x, y: Math.round(curTop), w: place.w, h: Math.round(curH) };
+          }
+          continue;
+        }
+        const b = place.y + place.h;
+        if (b >= maxBottom) {
+          maxBottom = b;
+          maxBottomCardId = item.cfg.id;
+          maxBottomCardRect = { x: place.x, y: place.y, w: place.w, h: place.h };
+        }
+        if (isLightDrag && item.card.getAttribute?.('data-ag-drag-offscreen') === 'true') continue;
+        if (item.card.style.position !== 'absolute') item.card.style.position = 'absolute';
+        if (item.card.style.gridColumn !== '') item.card.style.gridColumn = '';
+        if (item.card.style.justifySelf) item.card.style.justifySelf = '';
+        const leftCss = `${place.x}px`;
+        const topCss = `${place.y}px`;
+        const widthCss = `${place.w}px`;
+        const heightCss = `${place.h}px`;
+        if (item.card.style.left !== leftCss) item.card.style.left = leftCss;
+        if (item.card.style.top !== topCss) item.card.style.top = topCss;
+        if (item.card.style.width !== widthCss) item.card.style.width = widthCss;
+        if (item.card.style.height !== heightCss) item.card.style.height = heightCss;
+        if (item.card.style.minHeight) item.card.style.minHeight = '';
+        item.card.__agLastNaturalH = place.h;
+        syncCardAdaptiveAttrs(item.card, place.w, place.h, { lightDrag: isLightDrag });
+        if (!isLightDrag) {
+          if (item.card.__agSpanBtn === undefined) {
+            item.card.__agSpanBtn = item.card.querySelector?.('[data-widget-action="cycle-span"]') || null;
+          }
+          const spanBtn = item.card.__agSpanBtn;
+          if (spanBtn) {
+            const spine = Math.max(1, Math.min(12, Math.round((place.w / containerW) * 12)));
+            const label = t('session.widget.spanLabel', { n: spine });
+            if (spanBtn.textContent !== label) spanBtn.textContent = label;
+            spanBtn.title = t('session.widget.spanTitle');
+          }
+        }
+      }
+
+      // 画布高度 = 可见卡片中最大的 (y + h) 再加一个 gap，无其他额外高度
+      const finalGridHeight = maxBottom > 0 ? Math.ceil(maxBottom + gap) : 0;
+      const nextGridH = `${finalGridHeight}px`;
+      if (grid.style.height !== nextGridH) grid.style.height = nextGridH;
+      const nextHeightAttr = String(finalGridHeight);
+      if (grid.getAttribute?.('data-layout-height') !== nextHeightAttr) {
+        grid.setAttribute?.('data-layout-height', nextHeightAttr);
+      }
+      grid.__agLastAppliedWidth = containerW;
+
+      cockpitLastFreeLayoutDebug = {
+        ts: Date.now(),
+        containerW,
+        gap,
+        maxBottom,
+        gridHeight: finalGridHeight,
+        maxBottomCardId,
+        maxBottomCardRect,
+        cards: Array.isArray(allWidgetsAudit)
+          ? allWidgetsAudit
+          : items.map((it, idx) => ({
+            id: it.cfg.id,
+            visible: Boolean(it.cfg.visible),
+            inDom: true,
+            actuallyVisible: true,
+            freeRect: it.cfg.freeRect ? { ...it.cfg.freeRect } : null,
+            placed: placements[idx] ? { x: placements[idx].x, y: placements[idx].y, w: placements[idx].w, h: placements[idx].h } : null
+          }))
+      };
+      if (typeof window !== 'undefined' && window.__AG_COCKPIT_DEBUG_LAYOUT) {
+        try { console.debug('[CockpitFreeLayout]', cockpitLastFreeLayoutDebug); } catch { }
+      }
+      return placements;
     }
-    item.height = measureCardHeight(item.card);
-  }
-  const boxes = () => items.map((item, index) => ({
-    w: item.width, h: item.height,
-    alignBelow: item.cfg.id === 'request-cost' && items[index - 1]?.cfg.id === 'token-breakdown' ? index - 1 : null
-  }));
-  let placements = packSkylineBoxes(boxes(), containerW, gap);
-  const widened = [];
-  items.forEach((item, index) => {
-    const width = placements[index].w;
-    if (item.resizing || width === item.width) return;
-    item.width = width;
-    sizeCard(item.card, width);
-    widened.push(item);
-  });
-  if (widened.length) {
-    for (const item of widened) item.height = measureCardHeight(item.card);
-    placements = packSkylineBoxes(boxes(), containerW, gap, { fillSlivers: false });
-  }
-  let maxBottom = 0;
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i];
-    const place = placements[i];
-    if (!place) continue;
-    maxBottom = Math.max(maxBottom, place.y + place.h);
-    if (item.resizing && !singleColumn) continue;
-    item.card.style.left = `${place.x}px`;
-    item.card.style.top = `${place.y}px`;
-    if (item.resizing) continue;
-    // 列数按钮文案必须跟随实测宽度并走三语词条，杜绝英文界面泄漏「12列」这类硬编码
-    const spanBtn = item.card.querySelector?.('[data-widget-action="cycle-span"]');
-    if (spanBtn) {
-      const spine = Math.max(1, Math.min(12, Math.round((place.w / containerW) * 12)));
-      const label = t('session.widget.spanLabel', { n: spine });
-      if (spanBtn.textContent !== label) spanBtn.textContent = label;
-      spanBtn.title = t('session.widget.spanTitle');
+
+    // 自由画布处于响应式回退（宽栏缩窄回单列，或窄栏全宽吸附拖宽并排）时，按用户摆放的视觉顺序 (y, x) 排布，不修改已保存 freeRect
+    const activeItems = useResponsiveFreestyleFallback
+      ? [...items].sort((a, b) => {
+        const ay = Number(a.cfg.freeRect?.y ?? Number.MAX_SAFE_INTEGER);
+        const by = Number(b.cfg.freeRect?.y ?? Number.MAX_SAFE_INTEGER);
+        if (Math.abs(ay - by) > 8) return ay - by;
+        const ax = Number(a.cfg.freeRect?.x ?? 0);
+        const bx = Number(b.cfg.freeRect?.x ?? 0);
+        return ax - bx;
+      })
+      : items;
+    const useSidebarDefault = !singleColumn && !useResponsiveFreestyleFallback && isSidebarDefaultArrangement(activeItems);
+
+    if (colModeChanged && isLightDrag) {
+      // 跨断点切换列数时唤醒原屏外卡片，防止并排升入视口的卡片在松手前短暂不可见
+      for (let i = 0; i < activeItems.length; i++) {
+        activeItems[i].card.removeAttribute?.('data-ag-drag-offscreen');
+      }
+    }
+
+    // 1. 纯内存预计算最终行宽度（不触碰任何 DOM 读写）
+    const resolveFlowItemWidth = (item) => {
+      if (singleColumn) return containerW;
+      if (useResponsiveFreestyleFallback) {
+        // 窄栏全宽吸附/自由布局拖宽时，按可并排卡片语义自动并排、宽内容卡片跨列通栏
+        return COCKPIT_AUTO_PAIRABLE_WIDGET_IDS.has(item.cfg.id)
+          ? Math.max(COCKPIT_MIN_WIDTH, Math.min(containerW, Math.floor((containerW - gap) / 2)))
+          : containerW;
+      }
+      return resolveSkylineCardWidth(item.cfg, containerW, gap, singleColumn);
+    };
+    const preBoxes = activeItems.map((item, index) => {
+      const resizing = Boolean(item.card.classList?.contains?.('is-resizing'));
+      item.resizing = resizing;
+      const rawW = resizing && !singleColumn
+        ? (item.card.offsetWidth || item.card.getBoundingClientRect?.()?.width || resolveFlowItemWidth(item))
+        : resolveFlowItemWidth(item);
+      item.width = rawW;
+      return {
+        w: rawW,
+        h: COCKPIT_MIN_HEIGHT,
+        alignBelow: item.cfg.id === 'request-cost' && activeItems[index - 1]?.cfg.id === 'token-breakdown' ? index - 1 : null
+      };
+    });
+    const activeIds = activeItems.map(it => it.cfg.id);
+    const prePlacements = singleColumn
+      ? packSkylineBoxes(preBoxes, containerW, gap, { fillSlivers: true, equalizeRows: false, singleColumn: true })
+      : (useSidebarDefault
+        ? packSidebarDefaultBoxes(preBoxes, activeIds, containerW, gap)
+        : packCustomResponsiveBoxes(preBoxes, activeIds, containerW, gap, { fillSlivers: true, equalizeRows: false }));
+
+    let cardSizeChanged = false;
+    const nextCardSizes = new Array(activeItems.length);
+    for (let i = 0; i < activeItems.length; i++) {
+      const item = activeItems[i];
+      const finalW = item.resizing ? item.width : (prePlacements[i]?.w || item.width);
+      item.width = finalW;
+      const curSize = item.card.getAttribute?.('data-card-size') || '';
+      const nextSize = (isLightDrag && !colModeChanged && curSize) ? curSize : resolveCardSizeTierWithHysteresis(item.card, finalW);
+      nextCardSizes[i] = nextSize;
+      if (curSize !== nextSize) cardSizeChanged = true;
+    }
+
+    // 同列数拖拽期间零同步测高保持满帧；跨越单/双列断点那一帧实测一次自然高度，防止高度沿用旧列数造成截断或大片留白
+    const canReuseCachedHeights = isLightDrag && !colModeChanged;
+
+    if (isLightDrag) {
+      cockpitLayoutLightResizeCount += 1;
+    }
+
+    // 2. 阶段 1（纯写批次）：一次性提交所有卡片宽度、密度档位；拖拽期间跳过已冻结的屏外卡片，完全零无效重排
+    for (let i = 0; i < activeItems.length; i++) {
+      const item = activeItems[i];
+      if (item.resizing) continue;
+      if (isLightDrag && !colModeChanged && item.card.getAttribute?.('data-ag-drag-offscreen') === 'true') continue;
+      if (item.card.style.position !== 'absolute') item.card.style.position = 'absolute';
+      if (item.card.style.gridColumn !== '') item.card.style.gridColumn = '';
+      if (item.card.style.justifySelf) item.card.style.justifySelf = '';
+      const widthCss = `${item.width}px`;
+      if (item.card.style.width !== widthCss) item.card.style.width = widthCss;
+      if (useResponsiveFreestyleFallback && item.card.style.height) {
+        // 响应式回退态按内容自然高排版，避免窄栏固定高度在双列下截断或过长
+        item.card.style.height = '';
+      }
+      const nextSize = nextCardSizes[i];
+      if ((!isLightDrag || colModeChanged) && item.card.getAttribute?.('data-card-size') !== nextSize) {
+        item.card.setAttribute?.('data-card-size', nextSize);
+      }
+      if (!canReuseCachedHeights && (item.fixedHeight == null || useResponsiveFreestyleFallback) && item.card.style.minHeight) {
+        item.card.style.minHeight = '';
+      }
+    }
+
+    // 3. 阶段 2（纯读批次）：同列拖拽严格 0 次 offsetHeight 同步回流；跨断点或松手一次性精确测高
+    for (let i = 0; i < activeItems.length; i++) {
+      const item = activeItems[i];
+      if (item.resizing) {
+        const inlineH = Number.parseFloat(item.card.style?.height || '');
+        if (Number.isFinite(inlineH) && inlineH > 0) {
+          item.height = Math.max(COCKPIT_MIN_HEIGHT, Math.ceil(inlineH));
+          continue;
+        }
+      }
+      if (item.fixedHeight != null && !useResponsiveFreestyleFallback) {
+        item.height = Math.max(COCKPIT_MIN_HEIGHT, Math.ceil(Number(item.fixedHeight)));
+        item.card.__agLastNaturalH = item.height;
+        continue;
+      }
+      if (canReuseCachedHeights) {
+        const cachedH = Number(item.card.__agLastNaturalH);
+        item.height = Math.max(COCKPIT_MIN_HEIGHT, Math.ceil(Number.isFinite(cachedH) && cachedH >= COCKPIT_MIN_HEIGHT ? cachedH : COCKPIT_MIN_HEIGHT));
+        continue;
+      }
+      const measured = item.card.offsetHeight || item.card.getBoundingClientRect?.()?.height || 0;
+      const clampedH = Math.max(COCKPIT_MIN_HEIGHT, Math.ceil(measured));
+      item.height = clampedH;
+      item.card.__agLastNaturalH = clampedH;
+    }
+
+    // 4. 内存中最终装箱 + 同行统一顶边与行底对齐（纯计算，零 DOM 访问）
+    const finalBoxes = activeItems.map((item, index) => ({
+      w: item.width,
+      h: item.height,
+      alignBelow: item.cfg.id === 'request-cost' && activeItems[index - 1]?.cfg.id === 'token-breakdown' ? index - 1 : null
+    }));
+    const placements = singleColumn
+      ? packSkylineBoxes(finalBoxes, containerW, gap, { fillSlivers: false, equalizeRows: true, singleColumn: true })
+      : (useSidebarDefault
+        ? packSidebarDefaultBoxes(finalBoxes, activeIds, containerW, gap)
+        : packCustomResponsiveBoxes(finalBoxes, activeIds, containerW, gap, { fillSlivers: false, equalizeRows: true }));
+    grid.setAttribute?.('data-sidebar-default', useSidebarDefault ? 'true' : 'false');
+
+    // 5. 阶段 3（纯写批次）：签名去重与幂等 DOM 提交
+    const layoutSig = `${containerW}|${singleColumn ? '1' : 'm'}|${placements.map((p, i) => `${activeItems[i].cfg.id}:${p.x},${p.y},${p.w},${p.rowHeight || p.h},${nextCardSizes[i]}`).join(';')}`;
+    let maxBottom = 0;
+    for (let i = 0; i < activeItems.length; i++) {
+      const item = activeItems[i];
+      const place = placements[i];
+      if (!place) continue;
+      const boxH = place.rowHeight || place.h;
+      maxBottom = Math.max(maxBottom, place.y + boxH);
+      // 正在自由缩放的卡片或拖拽期屏外冻结卡片保持不动，松手统一校准
+      if (item.resizing) continue;
+      if (isLightDrag && !colModeChanged && item.card.getAttribute?.('data-ag-drag-offscreen') === 'true') continue;
+      const leftCss = `${place.x}px`;
+      const topCss = `${place.y}px`;
+      const widthCss = `${place.w}px`;
+      if (item.card.style.left !== leftCss) item.card.style.left = leftCss;
+      if (item.card.style.top !== topCss) item.card.style.top = topCss;
+      if (item.card.style.width !== widthCss) item.card.style.width = widthCss;
+      if (item.fixedHeight == null || useResponsiveFreestyleFallback) {
+        const minHCss = !singleColumn && boxH > item.height ? `${boxH}px` : '';
+        if (item.card.style.minHeight !== minHCss) item.card.style.minHeight = minHCss;
+      }
+      syncCardAdaptiveAttrs(item.card, place.w, boxH, { lightDrag: isLightDrag && !colModeChanged });
+      if (!isLightDrag) {
+        if (item.card.__agSpanBtn === undefined) {
+          item.card.__agSpanBtn = item.card.querySelector?.('[data-widget-action="cycle-span"]') || null;
+        }
+        const spanBtn = item.card.__agSpanBtn;
+        if (spanBtn) {
+          const spine = Math.max(1, Math.min(12, Math.round((place.w / containerW) * 12)));
+          const label = t('session.widget.spanLabel', { n: spine });
+          if (spanBtn.textContent !== label) spanBtn.textContent = label;
+          spanBtn.title = t('session.widget.spanTitle');
+        }
+      }
+    }
+    if (grid.style.height !== `${Math.max(0, maxBottom)}px`) {
+      grid.style.height = `${Math.max(0, maxBottom)}px`;
+    }
+    const nextHeightAttr = String(Math.max(0, maxBottom));
+    if (grid.getAttribute?.('data-layout-height') !== nextHeightAttr) {
+      grid.setAttribute?.('data-layout-height', nextHeightAttr);
+    }
+    grid.__agLastLayoutSig = layoutSig;
+    grid.__agLastAppliedWidth = containerW;
+    if (cockpitLayoutTraceEnabled) {
+      cockpitLayoutTraceLog.push({
+        ts: Date.now(),
+        containerW,
+        maxBottom,
+        lightResize: isLightDrag,
+        reusedHeights: canReuseCachedHeights,
+        cards: activeItems.map((it, idx) => ({
+          id: it.cfg.id,
+          x: placements[idx]?.x,
+          y: placements[idx]?.y,
+          w: placements[idx]?.w,
+          h: placements[idx]?.rowHeight || placements[idx]?.h,
+          heightMode: it.cfg.height,
+          cardSize: it.card.getAttribute?.('data-card-size')
+        }))
+      });
+      if (cockpitLayoutTraceLog.length > 200) cockpitLayoutTraceLog.shift();
+    }
+    return placements;
+  } finally {
+    grid.__agLayoutApplying = false;
+    // 若本次提交期间有延迟到达的容器宽度变更（如原生侧栏拖动尾帧或滚动条显隐导致 clientWidth 变化），
+    // 或超长卡片在新宽度下换行高度产生细微偏差，安排最多 1 次 rAF 终态核准，杜绝右缘裁切、留白缝与卡片重叠
+    const lightNow = Boolean(lightResize || isWorkspacePaneResizingNow(grid));
+    if (!lightNow && !grid.__agPostVerifyRaf && typeof requestAnimationFrame === 'function') {
+      const needCheck = Boolean(grid.__agPendingResizeRecheck) || (Number(grid.__agPostVerifyPass || 0) < 1);
+      if (needCheck) {
+        grid.__agPendingResizeRecheck = false;
+        grid.__agPostVerifyRaf = requestAnimationFrame(() => {
+          grid.__agPostVerifyRaf = 0;
+          if (state.disposed || grid.__agLayoutApplying || isWorkspacePaneResizingNow(grid)) return;
+          const pEl = typeof el === 'function' ? el('panel') : null;
+          if (pEl && pEl.hidden) return;
+          const curW = Math.floor(measureCockpitGrid(grid).width || 0);
+          const appliedW = Number(grid.__agLastAppliedWidth || 0);
+          let needReflow = curW > 0 && Math.abs(curW - appliedW) >= 2;
+          if (!needReflow) {
+            for (const item of items) {
+              if (!item?.card || item.resizing || item.fixedHeight != null) continue;
+              const curH = Math.ceil(item.card.offsetHeight || 0);
+              const cachedH = Number(item.card.__agLastNaturalH || 0);
+              if (curH > 0 && cachedH > 0 && Math.abs(curH - cachedH) >= 4) {
+                needReflow = true;
+                break;
+              }
+            }
+          }
+          if (needReflow) {
+            grid.__agPostVerifyPass = Number(grid.__agPostVerifyPass || 0) + 1;
+            try { applyCockpitLayoutToDom({ renderManager: false, lightResize: false }); } catch { }
+          } else {
+            grid.__agPostVerifyPass = 0;
+          }
+        });
+      } else {
+        grid.__agPostVerifyPass = 0;
+      }
     }
   }
-  grid.style.height = `${Math.max(0, maxBottom)}px`;
-  grid.setAttribute?.('data-layout-height', String(Math.max(0, maxBottom)));
-  return placements;
 }
 
-function applyCockpitPreset(presetId, { persist = true, customPresets = getCockpitLayout().customPresets, presetOrder = getCockpitLayout().presetOrder } = {}) {
+/**
+ * 分隔线拖拽松手后执行一次精确终态校准：同步宽度档位、实测全部卡片自然高并对齐行底，按需刷新趋势 SVG，同时锁定滚动条不乱跳。
+ */
+function flushCockpitLayoutAfterPaneResize() {
+  const grid = el('ctx-bento-grid');
+  const pEl = el('panel');
+  if (!grid || !pEl || pEl.hidden) return;
+  const savedScrollTop = typeof pEl.scrollTop === 'number' ? pEl.scrollTop : 0;
+  if (typeof syncContextPanelContainerWidthTier === 'function') syncContextPanelContainerWidthTier();
+  cockpitLastSingleColumn = null;
+  applyCockpitLayoutToDom({ renderManager: false, lightResize: false });
+  if (typeof activeContextTab === 'undefined' || activeContextTab === 'session') {
+    if (typeof renderContextTrendCard === 'function') renderContextTrendCard();
+  }
+  if (typeof pEl.scrollTop === 'number' && Math.abs(pEl.scrollTop - savedScrollTop) > 2) {
+    try { pEl.scrollTop = savedScrollTop; } catch { }
+  }
+}
+
+function applyCockpitPreset(presetId, { persist = true, customPresets = getCockpitLayout().customPresets, presetOrder = getCockpitLayout().presetOrder, deletedPresetIds = getCockpitLayout().deletedPresetIds } = {}) {
   const custom = customPresets?.find(item => item.id === presetId);
   const safeId = custom?.presetId || (Object.prototype.hasOwnProperty.call(COCKPIT_PRESET_LAYOUTS, presetId) ? presetId : 'cockpit');
-  const nextOrder = normalizeCockpitPresetOrder(presetOrder, customPresets);
+  const nextOrder = normalizeCockpitPresetOrder(presetOrder, customPresets, deletedPresetIds);
   const next = custom
-    ? { presetId: safeId, widgets: custom.widgets, activeCustomId: custom.id, customPresets, presetOrder: nextOrder }
-    : { ...buildDefaultCockpitLayout(safeId), customPresets, presetOrder: nextOrder };
+    ? {
+      presetId: safeId,
+      widgets: custom.widgets,
+      ...(Array.isArray(custom.modules) ? { modules: custom.modules } : {}),
+      ...(custom.emptyGroup ? { emptyGroup: true } : {}),
+      activeCustomId: custom.id,
+      customPresets,
+      deletedPresetIds,
+      presetOrder: nextOrder
+    }
+    : { ...buildDefaultCockpitLayout(safeId), customPresets, deletedPresetIds, presetOrder: nextOrder };
+  cockpitLayoutUnsaved = false;
+  cockpitSnapUpUndoSnapshot = null;
+  dismissCockpitSnapUpToast();
   persistCockpitLayout(next, { persistHost: persist });
 
   if (safeId === 'speed_cost') {
@@ -953,13 +2582,16 @@ function setCockpitWidgetSpan(widgetId, nextSpan = null) {
   const nextWidgets = cur.widgets.map(w => {
     if (w.id !== widgetId) return { ...w };
     const isXl = state.ctxWidthTier === 'xl';
-    const cyclePool = isXl ? [4, 6, 8, 12] : [6, 12];
+    const cyclePool = isXl ? [3, 4, 6, 8, 12] : [6, 12];
     let target = Number(nextSpan);
     if (!COCKPIT_VALID_SPANS.includes(target)) {
       const idx = cyclePool.indexOf(w.span);
       target = cyclePool[(idx + 1) % cyclePool.length];
     }
-    return { ...w, span: target, customWidth: false };
+    const next = { ...w, span: target, customWidth: false };
+    delete next.widthRatio;
+    delete next.freeRect;
+    return next;
   });
   const saved = persistCockpitLayout({ ...cur, widgets: nextWidgets });
   applyCockpitLayoutToDom();
@@ -978,7 +2610,12 @@ function setCockpitWidgetHeight(widgetId, nextHeight = null, customHeightPx = un
       target = COCKPIT_VALID_HEIGHTS[(idx + 1) % COCKPIT_VALID_HEIGHTS.length];
     }
     const px = customHeightPx !== undefined ? customHeightPx : null;
-    return { ...w, height: target, customHeightPx: px };
+    const next = { ...w, height: target, customHeightPx: px };
+    if (px == null) {
+      delete next.heightPx;
+      delete next.freeRect;
+    }
+    return next;
   });
   const saved = persistCockpitLayout({ ...cur, widgets: nextWidgets });
   applyCockpitLayoutToDom();
@@ -986,18 +2623,69 @@ function setCockpitWidgetHeight(widgetId, nextHeight = null, customHeightPx = un
   return saved;
 }
 
-function toggleCockpitWidgetVisibility(widgetId, forceVisible = null) {
+let cockpitManagerDeferTimer = null;
+function toggleCockpitWidgetVisibility(widgetId, forceVisible = null, { deferManagerRender = false } = {}) {
   const cur = getCockpitLayout();
   const nextWidgets = cur.widgets.map(w => {
     if (w.id !== widgetId) return { ...w };
     const nextVis = typeof forceVisible === 'boolean' ? forceVisible : !w.visible;
     return { ...w, visible: nextVis };
   });
-  if (!nextWidgets.some(w => w.visible)) {
-    const ov = nextWidgets.find(w => w.id === 'overview-kpi') || nextWidgets[0];
-    if (ov) ov.visible = true;
+  const visibleModules = nextWidgets.filter(w => w.visible).map(w => w.id);
+  const allCleared = visibleModules.length === 0;
+  const payload = {
+    ...cur,
+    widgets: nextWidgets,
+    modules: visibleModules
+  };
+  if (allCleared) {
+    payload.emptyGroup = true;
+    payload.userClearedAll = true;
+  } else {
+    delete payload.emptyGroup;
+    delete payload.userClearedAll;
   }
-  const saved = persistCockpitLayout({ ...cur, widgets: nextWidgets });
+  const saved = persistCockpitLayout(payload);
+  if (deferManagerRender) {
+    // 从模块管理勾选：先只重排卡片，让被点的胶囊开关留在原地播完弹簧回弹（约 467ms），再重绘列表同步其余行
+    applyCockpitLayoutToDom({ renderManager: false });
+    if (cockpitManagerDeferTimer) clearTimeout(cockpitManagerDeferTimer);
+    cockpitManagerDeferTimer = setTimeout(() => {
+      cockpitManagerDeferTimer = null;
+      try { applyCockpitLayoutToDom({ renderManager: true }); } catch { }
+    }, 500);
+  } else {
+    applyCockpitLayoutToDom();
+  }
+  if (typeof renderContextTrendCard === 'function') renderContextTrendCard();
+  if (typeof renderSessionBentoSections === 'function') renderSessionBentoSections();
+  if (typeof positionFloatingPanels === 'function') positionFloatingPanels();
+  return saved;
+}
+
+function restoreDefaultCockpitModules({ persist = true } = {}) {
+  const cur = getCockpitLayout();
+  const targetPreset = (cur.presetId && Object.prototype.hasOwnProperty.call(COCKPIT_PRESET_LAYOUTS, cur.presetId))
+    ? cur.presetId
+    : 'cockpit';
+  const nextDeleted = cur.emptyPresetCatalog ? [] : (Array.isArray(cur.deletedPresetIds) ? cur.deletedPresetIds : []);
+  const nextOrder = normalizeCockpitPresetOrder(
+    cur.emptyPresetCatalog ? [...BUILTIN_COCKPIT_PRESET_IDS] : cur.presetOrder,
+    cur.customPresets || [],
+    nextDeleted
+  );
+  const defaults = buildDefaultCockpitLayout(targetPreset);
+  const next = {
+    ...defaults,
+    customPresets: cur.customPresets || [],
+    deletedPresetIds: nextDeleted,
+    presetOrder: nextOrder,
+    activeCustomId: null
+  };
+  delete next.emptyGroup;
+  delete next.userClearedAll;
+  delete next.emptyPresetCatalog;
+  const saved = persistCockpitLayout(next, { persistHost: persist });
   applyCockpitLayoutToDom();
   if (typeof renderContextTrendCard === 'function') renderContextTrendCard();
   if (typeof renderSessionBentoSections === 'function') renderSessionBentoSections();
@@ -1147,7 +2835,7 @@ function renderCockpitWidgetManagerPopover() {
     chk.checked = w.visible;
     chk.setAttribute('data-mgr-widget', w.id);
     chk.addEventListener('change', () => {
-      toggleCockpitWidgetVisibility(w.id, Boolean(chk.checked));
+      toggleCockpitWidgetVisibility(w.id, Boolean(chk.checked), { deferManagerRender: true });
     });
     const nameSp = document.createElement('span');
     nameSp.textContent = t(def.titleKey);
@@ -1488,10 +3176,24 @@ function initSessionCockpitGrid() {
       updateCustomCockpitPreset(editAction, name);
       editor.hidden = true;
     });
+    const emptyOpenBtn = el('btn-ctx-empty-open-mgr');
+    if (emptyOpenBtn && !emptyOpenBtn._cockpitBound) {
+      emptyOpenBtn._cockpitBound = true;
+      emptyOpenBtn.addEventListener('click', (e) => {
+        e?.stopPropagation?.();
+        cockpitManagerOpen = true;
+        renderCockpitWidgetManagerPopover();
+      });
+    }
     toolbar.addEventListener('click', (e) => {
       const target = e?.target;
       const action = target?.closest?.('[data-custom-preset-action]')?.getAttribute('data-custom-preset-action');
       if (action) {
+        if (action === 'new-empty-group') {
+          editor && (editor.hidden = true);
+          createEmptyCustomCockpitGroup({ persist: true });
+          return;
+        }
         if (action === 'save' || action === 'rename') {
           editAction = action;
           const layout = getCockpitLayout();
@@ -1505,18 +3207,6 @@ function initSessionCockpitGrid() {
         }
         return;
       }
-      const moveBtn = target?.closest?.('[data-preset-move]');
-      if (moveBtn) {
-        const moveId = moveBtn.getAttribute('data-preset-move-id');
-        const delta = Number(moveBtn.getAttribute('data-preset-move') || 0);
-        if (moveId && delta) moveCockpitPresetByOffset(moveId, delta, { persist: true });
-        return;
-      }
-      if (target?.closest?.('#btn-ctx-preset-sort')) {
-        presetSortMode = !presetSortMode;
-        renderCockpitPresetsTrack(getCockpitLayout());
-        return;
-      }
       const presetBtn = target?.closest?.('[data-cockpit-preset]');
       if (presetBtn) {
         if (toolbar._suppressPresetClick) {
@@ -1525,6 +3215,10 @@ function initSessionCockpitGrid() {
         }
         const pid = presetBtn.getAttribute('data-cockpit-preset');
         applyCockpitPreset(pid, { persist: true });
+        return;
+      }
+      if (target?.closest?.('#btn-ctx-snap-up')) {
+        snapUpCockpitFreestyleCards();
         return;
       }
       if (target?.closest?.('#btn-ctx-widget-mgr')) {
@@ -1540,103 +3234,627 @@ function initSessionCockpitGrid() {
       }
     });
 
-    // 预设条长按指针拖拽重排 + 键盘左右方向键辅助排序
+    // 预设条 2D 点对点直接互换拖拽：严格对齐 2d.html 与本轮硬参数
+    // 5px / 140ms 激活 · 11px / 22% 内缩 · 140ms 冷却 · 250ms FLIP · 3.5deg 低通倾角 · 0.02 拉伸 · 末尾新建分组永不参与交换且不高亮
     const presetTrack = el('ctx-cockpit-presets-track') || toolbar.querySelector?.('.ctx-cockpit-presets');
+    const presetShell = el('ctx-cockpit-presets-shell') || presetTrack?.parentElement || null;
     if (presetTrack && !presetTrack._presetDragBound) {
       presetTrack._presetDragBound = true;
       let pDrag = null;
-      const clearPDrag = () => {
+      const PRESET_LONG_PRESS_MS = 140;
+      const PRESET_DRAG_THRESHOLD_PX = 5;
+      const PRESET_DEADZONE_PX = 11;
+      const PRESET_COOLDOWN_MS = 140;
+      const PRESET_FLIP_MS = 250;
+      const PRESET_MAX_TILT_DEG = 0;
+      const PRESET_POINTER_WEIGHT = 0.65;
+      const PRESET_GHOST_CENTER_WEIGHT = 0.35;
+      const PRESET_LOWPASS_KEEP = 0.72;
+      const PRESET_LOWPASS_NEW = 0.28;
+      const PRESET_MAX_STRETCH = 0;
+      const isPresetReducedMotion = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+
+      const getAddBtnNode = () => el('btn-ctx-preset-new-group') || presetTrack.querySelector?.('.ag-preset-add-btn') || null;
+      const ensureAddBtnLast = () => {
+        const addBtn = getAddBtnNode();
+        if (addBtn && presetTrack.lastElementChild !== addBtn) {
+          presetTrack.appendChild?.(addBtn);
+        }
+      };
+      const getTrackChipNodes = () => Array.from(presetTrack.children || []).filter((n) => {
+        if (!n) return false;
+        if (n.id === 'btn-ctx-preset-new-group' || n.classList?.contains?.('ag-preset-add-btn')) return false;
+        return Boolean(n.getAttribute?.('data-cockpit-preset'));
+      });
+      const getChipPresetId = (node) => node?.getAttribute?.('data-cockpit-preset') || '';
+
+      const ensurePresetGhostPortalStyle = () => {
+        try {
+          if (typeof document === 'undefined' || !document.head) return;
+          if (document.getElementById('ag-pbar-ghost-portal-style')) return;
+          const st = document.createElement('style');
+          st.id = 'ag-pbar-ghost-portal-style';
+          st.textContent = `
+            #ag-pbar-ghost-portal.ag-pbar-ghost-layer {
+              position: fixed !important;
+              inset: 0 !important;
+              pointer-events: none !important;
+              z-index: 2147483647 !important;
+              overflow: visible !important;
+              contain: none !important;
+            }
+            #ag-pbar-ghost-portal .ag-preset-drag-ghost {
+              position: fixed !important;
+              left: 0;
+              top: 0;
+              margin: 0 !important;
+              pointer-events: none !important;
+              z-index: 2147483647 !important;
+              display: inline-flex !important;
+              align-items: center !important;
+              gap: 5px !important;
+              height: 30px !important;
+              padding: 0 10px 0 7px !important;
+              border-radius: 7px !important;
+              box-sizing: border-box !important;
+              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif !important;
+              font-size: 12px !important;
+              font-weight: 500 !important;
+              line-height: 1 !important;
+              white-space: nowrap !important;
+              background: #1f1f24 !important;
+              color: #e4e4e7 !important;
+              border: 1px solid rgba(255, 255, 255, 0.22) !important;
+              box-shadow: 0 12px 30px -6px rgba(0, 0, 0, 0.55), 0 4px 12px -2px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(255, 255, 255, 0.08) !important;
+              opacity: 0.98 !important;
+              transform-origin: center center !important;
+              will-change: transform !important;
+              transition: box-shadow 140ms ease, opacity 140ms ease !important;
+            }
+            #ag-pbar-ghost-portal[data-theme="light"] .ag-preset-drag-ghost {
+              background: #ffffff !important;
+              color: #18181b !important;
+              border-color: rgba(24, 24, 27, 0.20) !important;
+              box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.20), 0 4px 10px -2px rgba(15, 23, 42, 0.10), 0 0 0 1px rgba(15, 23, 42, 0.06) !important;
+            }
+            #ag-pbar-ghost-portal .ag-preset-drag-ghost.is-dropping {
+              box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14) !important;
+              opacity: 1 !important;
+            }
+            #ag-pbar-ghost-portal .ag-preset-drag-ghost .ag-preset-grip {
+              display: inline-flex !important;
+              align-items: center !important;
+              justify-content: center !important;
+              width: 14px !important;
+              height: 20px !important;
+              flex: 0 0 14px !important;
+              color: inherit !important;
+              opacity: 0.72 !important;
+            }
+            #ag-pbar-ghost-portal .ag-preset-drag-ghost .ag-preset-label {
+              white-space: nowrap !important;
+            }
+            #ag-pbar-ghost-portal .ag-preset-drag-ghost .ctx-preset-pill-del {
+              display: none !important;
+            }
+          `;
+          document.head.appendChild(st);
+        } catch { }
+      };
+
+      const ensurePresetGhostLayer = () => {
+        const canPortalBody = Boolean(
+          typeof document !== 'undefined'
+          && document.body
+          && typeof document.body.appendChild === 'function'
+          && document.head
+          && typeof window?.getComputedStyle === 'function'
+          && host?.isConnected !== false
+        );
+        if (canPortalBody) {
+          ensurePresetGhostPortalStyle();
+          let portal = document.getElementById?.('ag-pbar-ghost-portal') || null;
+          if (!portal && typeof document.createElement === 'function') {
+            portal = document.createElement('div');
+            portal.id = 'ag-pbar-ghost-portal';
+            portal.className = 'ag-pbar-ghost-layer';
+            portal.setAttribute?.('aria-hidden', 'true');
+            document.body.appendChild(portal);
+          } else if (portal && portal.parentElement !== document.body) {
+            document.body.appendChild(portal);
+          }
+          if (portal) {
+            const themeVal = host?.getAttribute?.('data-theme') || 'dark';
+            portal.setAttribute?.('data-theme', themeVal);
+            return portal;
+          }
+        }
+        const ghostRoot = (typeof shadow !== 'undefined' && shadow) ? shadow : document.body;
+        if (!ghostRoot) return null;
+        let layer = ghostRoot.querySelector?.('.ag-pbar-ghost-layer') || null;
+        if (!layer && typeof document.createElement === 'function') {
+          layer = document.createElement('div');
+          layer.className = 'ag-pbar-ghost-layer';
+          layer.setAttribute?.('aria-hidden', 'true');
+          ghostRoot.appendChild?.(layer);
+        }
+        return layer || ghostRoot;
+      };
+
+      const triggerSwapPartnerPulse = (partnerEl) => {
+        if (!partnerEl || isPresetReducedMotion()) return;
+        partnerEl.classList?.remove?.('is-swap-partner');
+        try { void partnerEl.offsetWidth; } catch { }
+        partnerEl.classList?.add?.('is-swap-partner');
+        setTimeout(() => { partnerEl?.classList?.remove?.('is-swap-partner'); }, 440);
+      };
+
+      let shellHeightTimer = null;
+      const animatePresetShellHeight = (prevH, nextH) => {
+        if (!presetShell || !presetShell.style || Math.abs(prevH - nextH) < 1) return;
+        if (shellHeightTimer) clearTimeout(shellHeightTimer);
+        presetShell.style.transition = 'none';
+        presetShell.style.height = `${prevH}px`;
+        try { void presetShell.offsetHeight; } catch { }
+        const dur = isPresetReducedMotion() ? 100 : Math.min(260, PRESET_FLIP_MS);
+        presetShell.style.transition = `height ${dur}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+        presetShell.style.height = `${nextH}px`;
+        shellHeightTimer = setTimeout(() => {
+          if (presetShell.style) {
+            presetShell.style.height = '';
+            presetShell.style.transition = '';
+          }
+        }, dur + 30);
+      };
+
+      const flipTimers = new WeakMap();
+      const applyPresetOrderWithFLIP = (orderedIds) => {
+        const nodes = getTrackChipNodes();
+        const addBtn = getAddBtnNode();
+        const byId = new Map();
+        for (const n of nodes) {
+          const id = getChipPresetId(n);
+          if (id) byId.set(id, n);
+        }
+        const flipTargets = nodes.filter(n => !pDrag || n !== pDrag.chipEl);
+        if (addBtn) flipTargets.push(addBtn);
+
+        const reduced = isPresetReducedMotion();
+        const firstRects = new Map();
+        const prevH = presetShell?.getBoundingClientRect?.()?.height || 0;
+        if (!reduced) {
+          for (const n of flipTargets) {
+            const oldT = flipTimers.get(n);
+            if (oldT) clearTimeout(oldT);
+            if (typeof n.getBoundingClientRect === 'function') {
+              n.style.transition = 'none';
+              n.style.transform = '';
+              firstRects.set(n, n.getBoundingClientRect());
+            }
+          }
+        }
+        for (const id of orderedIds) {
+          const n = byId.get(id);
+          if (n) {
+            if (addBtn && addBtn.parentElement === presetTrack && typeof presetTrack.insertBefore === 'function') {
+              presetTrack.insertBefore(n, addBtn);
+            } else {
+              presetTrack.appendChild?.(n);
+            }
+          }
+        }
+        ensureAddBtnLast();
+        if (presetShell?.style) presetShell.style.height = '';
+        const nextH = presetShell?.getBoundingClientRect?.()?.height || 0;
+        if (prevH > 0 && nextH > 0) animatePresetShellHeight(prevH, nextH);
+
+        if (reduced || !firstRects.size) return;
+        const moved = [];
+        for (const [n, first] of firstRects.entries()) {
+          const last = n.getBoundingClientRect();
+          const dx = first.left - last.left;
+          const dy = first.top - last.top;
+          if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+            n.style.transition = 'none';
+            n.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0)`;
+            moved.push(n);
+          }
+        }
+        if (!moved.length) return;
+        try { void presetTrack.offsetHeight; } catch { }
+        const startAnim = () => {
+          for (const n of moved) {
+            n.style.transition = `transform ${PRESET_FLIP_MS}ms cubic-bezier(0.22, 1.28, 0.36, 1)`;
+            n.style.transform = 'translate3d(0, 0, 0)';
+            const timer = setTimeout(() => {
+              n.style.transition = '';
+              n.style.transform = '';
+            }, PRESET_FLIP_MS + 35);
+            flipTimers.set(n, timer);
+          }
+        };
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(startAnim);
+        else startAnim();
+      };
+
+      const hitTestFrozenHomeSlots = (hitX, hitY, homeSlots, deadzonePx = PRESET_DEADZONE_PX) => {
+        if (!Array.isArray(homeSlots) || homeSlots.length === 0) return -1;
+        for (let i = 0; i < homeSlots.length; i++) {
+          const slot = homeSlots[i];
+          const r = slot?.rect;
+          if (!r) continue;
+          const insetX = Math.min(deadzonePx, r.width * 0.22);
+          const insetY = Math.min(deadzonePx * 0.4, r.height * 0.22);
+          if (
+            hitX >= r.left + insetX
+            && hitX <= r.right - insetX
+            && hitY >= r.top + insetY
+            && hitY <= r.bottom - insetY
+          ) {
+            return slot.index !== undefined ? slot.index : i;
+          }
+        }
+        return -1;
+      };
+
+      const applyDirectSwapOrder = (targetIdx) => {
+        if (!pDrag || !pDrag.active) return;
+        if (targetIdx < 0 || targetIdx >= pDrag.baseOrder.length) return;
+        if (targetIdx === pDrag.currentTargetIndex) return;
+        const prevTargetIdx = pDrag.currentTargetIndex;
+        pDrag.currentTargetIndex = targetIdx;
+        const nextOrder = pDrag.baseOrder.slice();
+        if (targetIdx !== pDrag.originIndex) {
+          const tmp = nextOrder[pDrag.originIndex];
+          nextOrder[pDrag.originIndex] = nextOrder[targetIdx];
+          nextOrder[targetIdx] = tmp;
+        }
+        pDrag.previewOrder = nextOrder;
+        applyPresetOrderWithFLIP(nextOrder);
+        if (targetIdx !== pDrag.originIndex) {
+          triggerSwapPartnerPulse(pDrag.homeSlots?.[targetIdx]?.el);
+        } else if (prevTargetIdx !== pDrag.originIndex) {
+          triggerSwapPartnerPulse(pDrag.homeSlots?.[prevTargetIdx]?.el);
+        }
+        pDrag.lastReorderAt = Date.now();
+      };
+
+      // 挂载算法与参数供测试定向验证
+      presetTrack.__agPresetSwapApi = {
+        hitTestFrozenHomeSlots,
+        params: {
+          mode: 'swap',
+          longPressMs: PRESET_LONG_PRESS_MS,
+          dragThresholdPx: PRESET_DRAG_THRESHOLD_PX,
+          deadzonePx: PRESET_DEADZONE_PX,
+          cooldownMs: PRESET_COOLDOWN_MS,
+          flipMs: PRESET_FLIP_MS,
+          maxTiltDeg: PRESET_MAX_TILT_DEG,
+          pointerWeight: PRESET_POINTER_WEIGHT,
+          ghostCenterWeight: PRESET_GHOST_CENTER_WEIGHT,
+          lowpassKeep: PRESET_LOWPASS_KEEP,
+          lowpassNew: PRESET_LOWPASS_NEW,
+          maxStretch: PRESET_MAX_STRETCH
+        }
+      };
+
+      const isPresetImmediateEnv = () => Boolean(
+        (typeof process !== 'undefined' && process.env?.NODE_TEST_CONTEXT)
+        || typeof HTMLElement === 'undefined'
+        || !(presetTrack instanceof HTMLElement)
+      );
+
+      let activePresetDrop = null;
+      const finalizeActivePresetDropNow = () => {
+        if (activePresetDrop && typeof activePresetDrop.finalize === 'function') {
+          activePresetDrop.finalize();
+        }
+      };
+
+      const activatePresetDrag = (clientX, clientY) => {
+        if (!pDrag || pDrag.active) return;
+        if (pDrag.pressTimer) {
+          clearTimeout(pDrag.pressTimer);
+          pDrag.pressTimer = null;
+        }
+        const chipNodes = getTrackChipNodes();
+        const originIndex = chipNodes.indexOf(pDrag.chipEl);
+        const homeSlots = chipNodes.map((node, index) => {
+          const r = typeof node.getBoundingClientRect === 'function'
+            ? node.getBoundingClientRect()
+            : { left: index * 86, right: (index + 1) * 86 - 7, top: 0, bottom: 30, width: 79, height: 30 };
+          return { index, id: getChipPresetId(node), el: node, rect: r };
+        });
+        const baseOrder = homeSlots.map(s => s.id).filter(Boolean);
+        const rect = (originIndex >= 0 && homeSlots[originIndex]?.rect)
+          ? homeSlots[originIndex].rect
+          : (typeof pDrag.chipEl?.getBoundingClientRect === 'function'
+            ? pDrag.chipEl.getBoundingClientRect()
+            : { left: clientX - 24, top: clientY - 12, width: 84, height: 30 });
+
+        pDrag.armed = true;
+        pDrag.active = true;
+        presetDragInProgress = true;
+        pDrag.baseOrder = baseOrder.length === pDrag.initialOrder.length ? baseOrder : pDrag.initialOrder.slice();
+        pDrag.originIndex = originIndex >= 0 ? originIndex : Math.max(0, pDrag.baseOrder.indexOf(pDrag.presetId));
+        pDrag.currentTargetIndex = pDrag.originIndex;
+        pDrag.homeSlots = homeSlots;
+        pDrag.offsetX = clientX - rect.left;
+        pDrag.offsetY = clientY - rect.top;
+        pDrag.ghostW = rect.width > 0 ? rect.width : 84;
+        pDrag.ghostH = rect.height > 0 ? rect.height : 30;
+        pDrag.lastMoveX = clientX;
+        pDrag.smoothVx = 0;
+        pDrag.ghostX = rect.left;
+        pDrag.ghostY = rect.top;
+        try {
+          if (pDrag.pointerId != null) pDrag.chipEl?.setPointerCapture?.(pDrag.pointerId);
+        } catch { }
+        try {
+          const sel = window.getSelection?.();
+          if (sel && sel.rangeCount > 0) sel.removeAllRanges?.();
+        } catch { }
+        host?.setAttribute?.('data-preset-dragging', 'true');
+        pDrag.chipEl?.classList?.remove?.('is-jelly-settling');
+        pDrag.chipEl?.classList?.add?.('is-dragging', 'is-drag-placeholder');
+
+        const ghostLayer = ensurePresetGhostLayer();
+        if (ghostLayer && typeof document.createElement === 'function') {
+          const reduced = isPresetReducedMotion();
+          const ghost = document.createElement('div');
+          ghost.className = 'ctx-preset-drag-ghost ag-preset-drag-ghost';
+          ghost.setAttribute?.('data-preset-drag-ghost', pDrag.presetId);
+          ghost.style.width = `${pDrag.ghostW}px`;
+          ghost.style.height = `${pDrag.ghostH}px`;
+          ghost.style.zIndex = '2147483647';
+          ghost.style.pointerEvents = 'none';
+          ghost.style.transform = `translate3d(${rect.left.toFixed(2)}px, ${rect.top.toFixed(2)}px, 0)`;
+
+          const tiltWrap = document.createElement('div');
+          tiltWrap.className = 'ag-ghost-tilt';
+
+          const surface = document.createElement('div');
+          const isActivePill = Boolean(pDrag.chipEl?.classList?.contains?.('active') || pDrag.chipEl?.classList?.contains?.('is-active'));
+          surface.className = `ctx-preset-btn ctx-preset-pill ag-ghost-surface${isActivePill ? ' active is-active-style' : ''}${reduced ? ' is-reduced-lift' : ''}`;
+          const gripSpan = createPresetSixDotGripElement();
+          const lblSpan = document.createElement('span');
+          lblSpan.className = 'ctx-preset-label ag-preset-label';
+          lblSpan.textContent = String(
+            pDrag.chipEl?.querySelector?.('.ctx-preset-label')?.textContent
+            || pDrag.chipEl?.textContent
+            || ''
+          ).replace(/[‹›⋮]/g, '').trim();
+          surface.appendChild?.(gripSpan);
+          surface.appendChild?.(lblSpan);
+
+          tiltWrap.appendChild?.(surface);
+          ghost.appendChild?.(tiltWrap);
+          ghostLayer.appendChild?.(ghost);
+          if (typeof requestAnimationFrame === 'function' && !isPresetImmediateEnv()) {
+            requestAnimationFrame(() => {
+              if (surface.isConnected) surface.classList?.add?.('is-shadow-visible');
+            });
+          } else {
+            surface.classList?.add?.('is-shadow-visible');
+          }
+          pDrag.ghostEl = ghost;
+          pDrag.ghostTiltEl = tiltWrap;
+          pDrag.ghostSurfaceEl = surface;
+        }
+      };
+
+      const finishPresetDragWithDrop = ({ restoreOriginal = false, commitOrder = null } = {}) => {
         if (!pDrag) return;
-        if (pDrag.pressTimer) clearTimeout(pDrag.pressTimer);
-        if (pDrag.chipEl) pDrag.chipEl.classList?.remove?.('is-dragging');
+        const dragSnap = pDrag;
+        if (dragSnap.pressTimer) clearTimeout(dragSnap.pressTimer);
         window.removeEventListener?.('pointermove', onPMove);
         window.removeEventListener?.('pointerup', onPUp);
-        window.removeEventListener?.('pointercancel', clearPDrag);
+        window.removeEventListener?.('pointercancel', onPCancel);
+        window.removeEventListener?.('blur', onPCancel);
         window.removeEventListener?.('keydown', onPEsc, true);
         pDrag = null;
+        host?.removeAttribute?.('data-preset-dragging');
+
+        if (restoreOriginal && dragSnap.active && Array.isArray(dragSnap.baseOrder || dragSnap.initialOrder)) {
+          applyPresetOrderWithFLIP(dragSnap.baseOrder || dragSnap.initialOrder);
+        }
+
+        const commitNow = () => {
+          if (dragSnap.ghostEl) {
+            try { dragSnap.ghostEl.remove?.(); } catch { }
+          }
+          if (dragSnap.chipEl) {
+            dragSnap.chipEl.classList?.remove?.('is-dragging', 'is-drag-placeholder');
+          }
+          presetDragInProgress = false;
+          if (dragSnap.active) {
+            if (Array.isArray(commitOrder)) {
+              lastCommittedPresetOrderAt = Date.now();
+              const layout = getCockpitLayout();
+              const saved = persistCockpitLayout({ ...layout, presetOrder: commitOrder }, { persistHost: true });
+              renderCockpitPresetsTrack(saved);
+            } else if (dragSnap.presetId) {
+              renderCockpitPresetsTrack(getCockpitLayout());
+            }
+          }
+        };
+
+        if (!dragSnap.active || !dragSnap.ghostEl || isPresetImmediateEnv()) {
+          commitNow();
+          return;
+        }
+
+        const reduced = isPresetReducedMotion();
+        const dropMs = reduced ? 110 : 200;
+        const targetRect = typeof dragSnap.chipEl?.getBoundingClientRect === 'function'
+          ? dragSnap.chipEl.getBoundingClientRect()
+          : null;
+        if (!targetRect || targetRect.width <= 0) {
+          commitNow();
+          return;
+        }
+        let settled = false;
+        const finalize = () => {
+          if (settled) return;
+          settled = true;
+          if (activePresetDrop && activePresetDrop.timer) clearTimeout(activePresetDrop.timer);
+          if (activePresetDrop && activePresetDrop.finalize === finalize) activePresetDrop = null;
+          commitNow();
+        };
+        dragSnap.ghostEl.classList?.add?.('is-dropping');
+        if (reduced) dragSnap.ghostEl.classList?.add?.('is-reduced');
+        if (dragSnap.ghostTiltEl) dragSnap.ghostTiltEl.style.transform = 'rotate(0deg) scale(1, 1)';
+        dragSnap.ghostEl.style.transform = `translate3d(${targetRect.left.toFixed(2)}px, ${targetRect.top.toFixed(2)}px, 0)`;
+        const timer = setTimeout(finalize, dropMs + 25);
+        activePresetDrop = { finalize, timer };
       };
+
+      const clearPDrag = ({ restoreOriginal = false } = {}) => {
+        finalizeActivePresetDropNow();
+        finishPresetDragWithDrop({ restoreOriginal, commitOrder: null });
+      };
+      const onPCancel = () => finishPresetDragWithDrop({ restoreOriginal: true, commitOrder: null });
       const onPEsc = (ev) => {
         if (ev.key === 'Escape' && pDrag) {
           ev.preventDefault?.();
-          clearPDrag();
+          ev.stopPropagation?.();
+          finishPresetDragWithDrop({ restoreOriginal: true, commitOrder: null });
         }
       };
       const onPMove = (ev) => {
         if (!pDrag) return;
-        const dx = Math.abs((ev.clientX || 0) - pDrag.startX);
-        const dy = Math.abs((ev.clientY || 0) - pDrag.startY);
-        if (!pDrag.active && (dx > 6 || dy > 6)) {
-          if (!pDrag.armed) { clearPDrag(); return; }
-          pDrag.active = true;
-          pDrag.chipEl?.classList?.add?.('is-dragging');
+        const cx = ev.clientX || 0;
+        const cy = ev.clientY || 0;
+        const dist = Math.hypot(cx - pDrag.startX, cy - pDrag.startY);
+        if (!pDrag.active && dist > PRESET_DRAG_THRESHOLD_PX) {
+          ev.preventDefault?.();
+          activatePresetDrag(cx, cy);
         }
         if (!pDrag.active) return;
-        const btns = Array.from(presetTrack.querySelectorAll?.('[data-cockpit-preset]') || []);
-        for (const cand of btns) {
-          const cid = cand.getAttribute?.('data-cockpit-preset');
-          if (!cid || cid === pDrag.presetId || typeof cand.getBoundingClientRect !== 'function') continue;
-          const r = cand.getBoundingClientRect();
-          if ((ev.clientX || 0) >= r.left && (ev.clientX || 0) <= r.right) {
-            pDrag.targetId = cid;
-            pDrag.insertAfter = (ev.clientX || 0) >= (r.left + r.width / 2);
-            break;
+        ev.preventDefault?.();
+        const left = cx - pDrag.offsetX;
+        const top = cy - pDrag.offsetY;
+        pDrag.ghostX = left;
+        pDrag.ghostY = top;
+        const vx = cx - (pDrag.lastMoveX ?? cx);
+        pDrag.lastMoveX = cx;
+        pDrag.smoothVx = (pDrag.smoothVx || 0) * PRESET_LOWPASS_KEEP + vx * PRESET_LOWPASS_NEW;
+        if (Math.abs(pDrag.smoothVx) < 0.02) pDrag.smoothVx = 0;
+
+        if (pDrag.ghostEl) {
+          pDrag.ghostEl.style.transform = `translate3d(${left.toFixed(2)}px, ${top.toFixed(2)}px, 0)`;
+          if (pDrag.ghostTiltEl) {
+            if (!isPresetReducedMotion()) {
+              const tiltDeg = Math.max(-PRESET_MAX_TILT_DEG, Math.min(PRESET_MAX_TILT_DEG, pDrag.smoothVx * 0.35));
+              const stretch = Math.min(PRESET_MAX_STRETCH, Math.abs(pDrag.smoothVx) * 0.0014);
+              pDrag.ghostTiltEl.style.transform =
+                `rotate(${tiltDeg.toFixed(2)}deg) scale(${(1 + stretch).toFixed(4)}, ${(1 - stretch * 0.7).toFixed(4)})`;
+            } else {
+              pDrag.ghostTiltEl.style.transform = '';
+            }
           }
+        }
+        const now = Date.now();
+        if (now - (pDrag.lastReorderAt || 0) < PRESET_COOLDOWN_MS) return;
+
+        const ghostCX = left + pDrag.ghostW * 0.5;
+        const ghostCY = top + pDrag.ghostH * 0.5;
+        const trackRect = typeof presetTrack.getBoundingClientRect === 'function' ? presetTrack.getBoundingClientRect() : null;
+        const outMargin = 54;
+        const outsideTrack = Boolean(
+          trackRect && trackRect.width > 0 && trackRect.height > 0 && (
+            cx < trackRect.left - outMargin || cx > trackRect.right + outMargin
+            || cy < trackRect.top - outMargin || cy > trackRect.bottom + outMargin
+          )
+        );
+        if (outsideTrack) {
+          if (pDrag.outsideValid !== true) {
+            pDrag.outsideValid = true;
+            if (pDrag.currentTargetIndex !== pDrag.originIndex) {
+              applyDirectSwapOrder(pDrag.originIndex);
+            }
+          }
+          return;
+        }
+        pDrag.outsideValid = false;
+        const hitX = cx * PRESET_POINTER_WEIGHT + ghostCX * PRESET_GHOST_CENTER_WEIGHT;
+        const hitY = cy * PRESET_POINTER_WEIGHT + ghostCY * PRESET_GHOST_CENTER_WEIGHT;
+        const hitIdx = hitTestFrozenHomeSlots(hitX, hitY, pDrag.homeSlots, PRESET_DEADZONE_PX);
+        if (hitIdx !== -1 && hitIdx !== pDrag.currentTargetIndex) {
+          applyDirectSwapOrder(hitIdx);
         }
       };
       const onPUp = () => {
         if (!pDrag) return;
-        const { active, presetId, targetId, insertAfter } = pDrag;
-        clearPDrag();
+        const { active, baseOrder, initialOrder, previewOrder, outsideValid } = pDrag;
+        const refBase = baseOrder || initialOrder;
+        const changed = Boolean(active && !outsideValid && Array.isArray(previewOrder) && JSON.stringify(previewOrder) !== JSON.stringify(refBase));
         if (active) {
           toolbar._suppressPresetClick = true;
-          setTimeout(() => { toolbar._suppressPresetClick = false; }, 120);
-          if (targetId && targetId !== presetId) {
-            reorderCockpitPresets(presetId, targetId, insertAfter, { persist: true });
-          }
+          setTimeout(() => { toolbar._suppressPresetClick = false; }, 260);
         }
+        finishPresetDragWithDrop({
+          restoreOriginal: Boolean(active && outsideValid),
+          commitOrder: changed ? previewOrder : null
+        });
       };
       presetTrack.addEventListener?.('pointerdown', (ev) => {
         if (ev.isPrimary === false || (ev.button != null && ev.button !== 0)) return;
-        if (ev.target?.closest?.('.ctx-preset-sort-step')) return;
+        if (ev.target?.closest?.('.ag-preset-add-btn, #btn-ctx-preset-new-group')) return;
         const btn = ev.target?.closest?.('[data-cockpit-preset]');
         const pid = btn?.getAttribute?.('data-cockpit-preset');
         if (!pid) return;
         clearPDrag();
+        const layout = getCockpitLayout();
+        const curOrder = normalizeCockpitPresetOrder(layout.presetOrder, layout.customPresets || []).slice();
         pDrag = {
           presetId: pid,
-          chipEl: btn.closest?.('.ctx-preset-chip-group') || btn,
+          pointerId: ev.pointerId ?? null,
+          chipEl: btn,
           startX: ev.clientX || 0,
           startY: ev.clientY || 0,
+          offsetX: 0,
+          offsetY: 0,
+          ghostW: 84,
+          ghostH: 30,
+          ghostX: 0,
+          ghostY: 0,
+          lastMoveX: ev.clientX || 0,
+          smoothVx: 0,
+          ghostEl: null,
+          ghostTiltEl: null,
+          ghostSurfaceEl: null,
           armed: false,
           active: false,
-          targetId: null,
-          insertAfter: false,
+          outsideValid: false,
+          lastReorderAt: 0,
+          initialOrder: curOrder,
+          baseOrder: curOrder.slice(),
+          originIndex: Math.max(0, curOrder.indexOf(pid)),
+          currentTargetIndex: Math.max(0, curOrder.indexOf(pid)),
+          homeSlots: [],
+          previewOrder: curOrder.slice(),
           pressTimer: setTimeout(() => {
             if (!pDrag || pDrag.presetId !== pid) return;
-            pDrag.armed = true;
-            pDrag.active = true;
-            pDrag.chipEl?.classList?.add?.('is-dragging');
-          }, 180)
+            activatePresetDrag(pDrag.startX, pDrag.startY);
+          }, PRESET_LONG_PRESS_MS)
         };
-        window.addEventListener?.('pointermove', onPMove);
+        window.addEventListener?.('pointermove', onPMove, { passive: false });
         window.addEventListener?.('pointerup', onPUp);
-        window.addEventListener?.('pointercancel', clearPDrag);
+        window.addEventListener?.('pointercancel', onPCancel);
+        window.addEventListener?.('blur', onPCancel);
         window.addEventListener?.('keydown', onPEsc, true);
       });
       presetTrack.addEventListener?.('keydown', (ev) => {
-        if (!presetSortMode) return;
         const btn = ev.target?.closest?.('[data-cockpit-preset]');
         const pid = btn?.getAttribute?.('data-cockpit-preset');
         if (!pid) return;
-        if (ev.key === 'ArrowLeft') {
+        if (ev.key === 'Enter' || ev.key === ' ') {
           ev.preventDefault?.();
-          moveCockpitPresetByOffset(pid, -1, { persist: true });
-        } else if (ev.key === 'ArrowRight') {
-          ev.preventDefault?.();
-          moveCockpitPresetByOffset(pid, 1, { persist: true });
+          applyCockpitPreset(pid, { persist: true });
         }
       });
-      activeDisposers.add(clearPDrag);
+      activeDisposers.add(() => clearPDrag({ restoreOriginal: false }));
     }
   }
 
@@ -1651,16 +3869,59 @@ function initSessionCockpitGrid() {
 
   if (grid && !grid._cockpitBound) {
     grid._cockpitBound = true;
-    for (const card of Array.from(grid.children || [])) {
-      if (!card.querySelector?.('.ag-widget-resize-handle')) continue;
-      for (const side of ['left', 'right']) {
+    const ensureCardEightDirHandles = (card) => {
+      if (!card || !card.getAttribute?.('data-widget-id') || card._ag8DirHandlesReady) return;
+      card._ag8DirHandlesReady = true;
+      // 1. 复用或补建右下角（se）柄并标注全向属性
+      let seHandle = card.querySelector?.('.ag-widget-resize-handle:not([data-resize-edge]):not([data-resize-vertical])')
+        || card.querySelector?.('.ag-widget-resize-handle[data-resize-vertical="bottom"][data-resize-edge="right"]');
+      if (!seHandle) {
+        seHandle = document.createElement('div');
+        seHandle.className = 'ctx-widget-resize-handle ag-widget-resize-handle';
+        card.appendChild(seHandle);
+      }
+      seHandle.setAttribute('data-resize-vertical', 'bottom');
+      seHandle.setAttribute('data-resize-edge', 'right');
+      seHandle.setAttribute('data-resize-axis', 'both');
+      seHandle.setAttribute('data-resize-dir', 'se');
+      seHandle.setAttribute('aria-hidden', 'true');
+
+      // 2. 补齐其余 3 个角柄（nw / ne / sw）
+      const extraCorners = [
+        { vertical: 'top', edge: 'left', dir: 'nw' },
+        { vertical: 'top', edge: 'right', dir: 'ne' },
+        { vertical: 'bottom', edge: 'left', dir: 'sw' }
+      ];
+      for (const spec of extraCorners) {
         const grip = document.createElement('div');
         grip.className = 'ctx-widget-resize-handle ag-widget-resize-handle';
-        grip.setAttribute('data-resize-vertical', 'top');
-        grip.setAttribute('data-resize-edge', side);
+        grip.setAttribute('data-resize-vertical', spec.vertical);
+        grip.setAttribute('data-resize-edge', spec.edge);
+        grip.setAttribute('data-resize-axis', 'both');
+        grip.setAttribute('data-resize-dir', spec.dir);
         grip.setAttribute('aria-hidden', 'true');
         card.appendChild(grip);
       }
+      // 3. 补齐 4 条纯边柄（n / s 仅改高、w / e 仅改宽）
+      const edges = [
+        { axis: 'y', vertical: 'top', dir: 'n' },
+        { axis: 'y', vertical: 'bottom', dir: 's' },
+        { axis: 'x', edge: 'left', dir: 'w' },
+        { axis: 'x', edge: 'right', dir: 'e' }
+      ];
+      for (const edgeSpec of edges) {
+        const edgeEl = document.createElement('div');
+        edgeEl.className = 'ctx-widget-resize-edge ag-widget-resize-edge';
+        edgeEl.setAttribute('data-resize-axis', edgeSpec.axis);
+        edgeEl.setAttribute('data-resize-dir', edgeSpec.dir);
+        if (edgeSpec.vertical) edgeEl.setAttribute('data-resize-vertical', edgeSpec.vertical);
+        if (edgeSpec.edge) edgeEl.setAttribute('data-resize-edge', edgeSpec.edge);
+        edgeEl.setAttribute('aria-hidden', 'true');
+        card.appendChild(edgeEl);
+      }
+    };
+    for (const card of Array.from(grid.children || [])) {
+      ensureCardEightDirHandles(card);
     }
 
     grid.addEventListener('click', (e) => {
@@ -1774,26 +4035,39 @@ function initSessionCockpitGrid() {
       const sizes = new WeakMap();
       let gridWidth = null;
       let repackFrame = null;
+      let chartRedrawTimer = null;
       const observer = new ResizeObserver(entries => {
-        let changed = false;
+        // 切断反馈环：布局提交自身或拖拽分隔线期间完全由统一拖拽通道接管，但不可永久丢弃 grid 宽度变更
+        if (grid.__agLayoutApplying) {
+          if (entries.some(e => e?.target === grid)) grid.__agPendingResizeRecheck = true;
+          return;
+        }
+        if (activeDrag != null) return;
+        const paneResizing = isWorkspacePaneResizingNow(grid);
+        if (paneResizing) return;
+        let widthChanged = false;
         let needsRepack = false;
         for (const { target, contentRect } of entries) {
-          const { width, height } = contentRect;
+          const width = Math.round(contentRect.width);
+          const height = Math.round(contentRect.height);
           if (target === grid) {
-            // 宽度从 0 变为 >0（面板首次展开）时必须立刻装箱，不能只等短时 rAF 轮询
             const engineEngaged = grid.getAttribute?.('data-layout-engine') === 'skyline';
-            if (width > 0 && (width !== gridWidth || !engineEngaged)) {
+            const wasAwaitingSize = grid.getAttribute?.('data-om-awaiting-size') === 'true' || !grid.__agLastAppliedWidth;
+            if (width > 0 && (gridWidth === null || gridWidth === 0 || wasAwaitingSize || Math.abs(width - gridWidth) >= 2 || !engineEngaged)) {
               gridWidth = width;
+              widthChanged = true;
               needsRepack = true;
+              if (wasAwaitingSize) grid.removeAttribute?.('data-om-awaiting-size');
+            } else if (width === 0) {
+              gridWidth = 0;
             }
             continue;
           }
           if (!width || !height || target.classList?.contains?.('is-resizing')) continue;
-          const stamp = `${Math.round(width)}:${Math.round(height)}`;
-          if (sizes.get(target) !== stamp) {
-            sizes.set(target, stamp);
-            changed = true;
-            // 卡片自身拿到真实尺寸就说明面板已展开，必须让 Skyline 立刻接管
+          const prev = sizes.get(target);
+          if (!prev || Math.abs(prev.w - width) >= 2 || Math.abs(prev.h - height) >= 2) {
+            if (!prev || Math.abs(prev.w - width) >= 2) widthChanged = true;
+            sizes.set(target, { w: width, h: height });
             needsRepack = true;
           }
           if (grid.getAttribute?.('data-layout-engine') !== 'skyline') needsRepack = true;
@@ -1802,18 +4076,28 @@ function initSessionCockpitGrid() {
           repackFrame = requestFrame(() => {
             repackFrame = null;
             if (state.disposed || activeDrag) return;
-            const reflow = () => { applyCockpitLayoutToDom({ renderManager: false }); };
+            if (grid.__agLayoutApplying) return;
+            if (isWorkspacePaneResizingNow(grid)) return;
+            const reflow = () => { applyCockpitLayoutToDom({ renderManager: false, lightResize: false }); };
             try {
               if (isSkyline()) reflow();
               else flipLayout(visibleCards(), reflow);
             } catch { reflow(); }
           });
         }
-        if (!changed || geometryFrame != null) return;
-        geometryFrame = requestFrame(() => {
-          geometryFrame = null;
-          if (!el('panel')?.hidden) redrawCardCharts();
-        });
+        // 非插件自控拖拽（例如拖宿主原生侧栏分隔条或调整主窗口宽）时对图表重建做 180ms 尾缘防抖，避免跨断点拖动反复重建 SVG
+        if (!widthChanged) return;
+        const chartRefW = Number(grid.__agLastChartWidth || 0);
+        if (chartRefW > 0 && Math.abs((gridWidth || 0) - chartRefW) < 8) return;
+        if (chartRedrawTimer) clearTimeout(chartRedrawTimer);
+        chartRedrawTimer = setTimeout(() => {
+          chartRedrawTimer = null;
+          if (state.disposed || grid.__agLayoutApplying || isWorkspacePaneResizingNow(grid)) return;
+          if (!el('panel')?.hidden) {
+            grid.__agLastChartWidth = Number(grid.clientWidth || gridWidth || 0);
+            redrawCardCharts();
+          }
+        }, 180);
       });
       for (const card of Array.from(grid.children || [])) {
         if (card.getAttribute?.('data-widget-id')) observer.observe(card);
@@ -1823,6 +4107,7 @@ function initSessionCockpitGrid() {
         activeDisposers.add(() => {
           observer.disconnect();
           if (repackFrame != null) cancelFrame(repackFrame);
+          if (chartRedrawTimer != null) clearTimeout(chartRedrawTimer);
         });
       }
     }
@@ -1859,11 +4144,16 @@ function initSessionCockpitGrid() {
       for (const line of magnetLines.values()) line.remove();
       magnetLines.clear();
       grid.removeAttribute?.('data-gesture-height-locked');
+      clearGesturePushPreview(drag);
       if (drag.mode === 'resize') {
-        const { card, originalHeight } = drag;
+        const { card, originalHeight, originalWidth, originalLeft, originalTop } = drag;
         card.classList.remove('is-resizing');
         card.removeAttribute?.('data-resizing');
+        card.removeAttribute?.('data-height-capped');
         card.style.height = originalHeight;
+        if (originalWidth !== undefined) card.style.width = originalWidth;
+        if (originalLeft !== undefined) card.style.left = originalLeft;
+        if (originalTop !== undefined) card.style.top = originalTop;
       }
       if (drag.mode === 'reorder') {
         const c = drag.card;
@@ -1935,6 +4225,132 @@ function initSessionCockpitGrid() {
       });
     };
 
+    const readGestureSiblingRects = (activeCard) => visibleCards()
+      .filter(node => node !== activeCard)
+      .map(node => {
+        const sl = Number.parseFloat(node.style?.left);
+        const st = Number.parseFloat(node.style?.top);
+        const sw = Number.parseFloat(node.style?.width);
+        const sh = Number.parseFloat(node.style?.height);
+        const box = node.getBoundingClientRect?.();
+        const gridRect = grid.getBoundingClientRect?.() || { left: 0, top: 0 };
+        return {
+          id: node.getAttribute?.('data-widget-id') || '',
+          node,
+          x: Number.isFinite(sl) ? sl : (box ? box.left - gridRect.left : 0),
+          y: Number.isFinite(st) ? st : (box ? box.top - gridRect.top : 0),
+          w: Number.isFinite(sw) && sw > 0 ? sw : (box?.width || 0),
+          h: Number.isFinite(sh) && sh > 0 ? sh : (node.offsetHeight || box?.height || 0)
+        };
+      });
+
+    // 预览：按活动卡片的当前矩形求解，被推开的卡片用 translate 让位；返回 id → 新 y
+    const previewGestureCollisions = (drag, activeRect) => {
+      if (!drag || !activeRect) return new Map();
+      if (!drag.siblingBase) drag.siblingBase = readGestureSiblingRects(drag.card);
+      const base = drag.siblingBase;
+      // 缩放时紧贴在下方的卡片链跟随底边位移：拉高下移、调小上移接轨，保持标准间距不留空洞
+      let chainDelta = 0;
+      if (drag.mode === 'resize') {
+        if (!drag.attachedChain) {
+          drag.attachedChain = resolveCockpitAttachedChain(
+            { x: drag.gridLeft, y: drag.gridTop, w: drag.startW, h: drag.startH },
+            base,
+            COCKPIT_SKYLINE_GAP
+          );
+        }
+        chainDelta = (activeRect.y + activeRect.h) - (drag.gridTop + drag.startH);
+      }
+      const rects = [{ id: drag.widgetId, x: activeRect.x, y: activeRect.y, w: activeRect.w, h: activeRect.h }]
+        .concat(base.map(b => ({
+          id: b.id,
+          x: b.x,
+          y: drag.attachedChain?.has(b.id) ? Math.max(0, b.y + chainDelta) : b.y,
+          w: b.w,
+          h: b.h
+        })));
+      const resolved = resolveCockpitRectCollisions(rects, { pinnedIds: [drag.widgetId], gap: COCKPIT_SKYLINE_GAP });
+      const pushed = new Map();
+      let maxBottom = activeRect.y + activeRect.h;
+      for (let i = 0; i < base.length; i++) {
+        const b = base[i];
+        const r = resolved[i + 1];
+        const dy = Math.round(r.y - b.y);
+        const next = dy !== 0 ? `0px ${dy}px` : '';
+        if ((b.node.style.translate || '') !== next) {
+          // 与活动卡片同帧到位：带过渡会在拖动途中短暂重叠
+          b.node.style.transition = 'none';
+          b.node.style.translate = next;
+        }
+        if (dy !== 0) {
+          pushed.set(b.id, r.y);
+          b.node.setAttribute?.('data-collision-pushed', 'true');
+        } else {
+          b.node.removeAttribute?.('data-collision-pushed');
+        }
+        maxBottom = Math.max(maxBottom, r.y + b.h);
+      }
+      drag.pushedSiblings = pushed;
+      const curGridH = Number.parseFloat(grid.style.height || '0') || 0;
+      if (maxBottom > curGridH) grid.style.height = `${Math.ceil(maxBottom)}px`;
+      return pushed;
+    };
+
+    const clearGesturePushPreview = (drag) => {
+      for (const b of drag?.siblingBase || []) {
+        b.node.style.removeProperty?.('translate');
+        b.node.style.removeProperty?.('transition');
+        b.node.removeAttribute?.('data-collision-pushed');
+      }
+    };
+
+    // 松手：把被推开的卡片新位置写回布局（只改 y，保留各自的宽高与 x）
+    const commitGesturePushes = (layout, drag, gridW) => {
+      const pushed = drag?.pushedSiblings;
+      if (!pushed || !pushed.size || !layout || !Array.isArray(layout.widgets)) return;
+      for (const w of layout.widgets) {
+        if (!pushed.has(w.id) || !w.freeRect) continue;
+        const clamped = clampFreestyleRectForGrid({ ...w.freeRect, y: pushed.get(w.id) }, gridW);
+        w.freeRect = { ...w.freeRect, y: clamped.y };
+      }
+    };
+
+    const snapshotVisibleCardsToFreestyle = (layout, gridW, excludeId = null) => {
+      if (!layout || !Array.isArray(layout.widgets) || !(gridW > 0)) return;
+      const gridRect = grid.getBoundingClientRect?.() || { left: 0, top: 0 };
+      const byId = new Map(layout.widgets.map(w => [w.id, w]));
+      for (const node of visibleCards()) {
+        const wId = node.getAttribute?.('data-widget-id');
+        if (!wId || wId === excludeId) continue;
+        const cfg = byId.get(wId);
+        if (!cfg || !cfg.visible || cfg.freeRect) continue;
+        const box = node.getBoundingClientRect?.();
+        const styleL = Number.parseFloat(node.style?.left);
+        const styleT = Number.parseFloat(node.style?.top);
+        const styleW = Number.parseFloat(node.style?.width);
+        const styleH = Number.parseFloat(node.style?.height);
+        const rawX = Number.isFinite(styleL) ? styleL : (box ? box.left - gridRect.left : 0);
+        const rawY = Number.isFinite(styleT) ? styleT : (box ? box.top - gridRect.top : 0);
+        const rawW = Number.isFinite(styleW) && styleW > 0 ? styleW : (box?.width || gridW);
+        // 兄弟卡片按各自的自然高度落盘：默认布局里同行卡片会被 min-height 拉成等高，这只是显示对齐，
+        // 用户只拖了一张卡时不能把同行其他卡片的等高结果一起写进自定义布局
+        const naturalH = Number(node.__agLastNaturalH);
+        const rawH = Number.isFinite(styleH) && styleH > 0
+          ? styleH
+          : (Number.isFinite(naturalH) && naturalH >= COCKPIT_MIN_HEIGHT ? naturalH : (node.offsetHeight || box?.height || 180));
+        const clamped = clampFreestyleRectForGrid({ x: rawX, y: rawY, w: rawW, h: rawH }, gridW);
+        const wRatio = Math.round(clamp(clamped.w / gridW, 0.04, 1) * 10000) / 10000;
+        const xRatio = Math.round(clamp(clamped.x / gridW, 0, 1) * 10000) / 10000;
+        cfg.freeRect = { ...clamped, xRatio, wRatio, baseW: gridW };
+        // 窄栏单列态下不把兄弟卡的 widthRatio 污染为 1，防止日后解除自由态后永久锁死成满宽
+        if (!(isSkylineSingleColumn(gridW) && wRatio >= 0.98 && COCKPIT_AUTO_PAIRABLE_WIDGET_IDS.has(cfg.id))) {
+          cfg.widthRatio = wRatio;
+        }
+        cfg.heightPx = clamped.h;
+        cfg.customHeightPx = clamped.h;
+      }
+    };
+
     const startReorderSession = (card, wId, pointerEv) => {
       flipAnimations.get(card)?.cancel();
       card.classList.remove('is-settling');
@@ -1950,11 +4366,22 @@ function initSessionCockpitGrid() {
       const offsetX = startX - rect.left;
       const offsetY = startY - rect.top;
       const gridRect = grid.getBoundingClientRect();
+      const gridW = Math.floor(measureCockpitGrid(grid).width || gridRect.width || 0);
+      const startGridLeft = Math.max(0, Number.isFinite(Number.parseFloat(card.style?.left))
+        ? Number.parseFloat(card.style.left)
+        : (rect.left - gridRect.left));
+      const startGridTop = Math.max(0, Number.isFinite(Number.parseFloat(card.style?.top))
+        ? Number.parseFloat(card.style.top)
+        : (rect.top - gridRect.top));
 
+      const captureEl = activeDrag?.captureTarget || card.querySelector?.('.ctx-widget-hdr') || card;
+      if (pointerEv?.pointerId != null && captureEl && !captureEl.hasPointerCapture?.(pointerEv.pointerId)) {
+        try { captureEl.setPointerCapture?.(pointerEv.pointerId); } catch { }
+      }
       activeDrag = {
         mode: 'reorder',
         pointerId: pointerEv.pointerId,
-        captureTarget: activeDrag?.captureTarget,
+        captureTarget: captureEl,
         scroller: grid.closest?.('.ag-panel-body, #panel, .ctx-bento-grid-scroll') || grid.parentElement,
         scrolling: 0,
         card,
@@ -1967,6 +4394,12 @@ function initSessionCockpitGrid() {
         offsetY,
         originLeft: rect.left,
         originTop: rect.top,
+        startGridLeft,
+        startGridTop,
+        gridW,
+        finalLeft: startGridLeft,
+        finalTop: startGridTop,
+        hasMoved: false,
         neighbors: isSkyline() ? readMagnetNeighbors(card, gridRect) : null,
         cardW: rect.width,
         cardH: rect.height,
@@ -1986,7 +4419,7 @@ function initSessionCockpitGrid() {
       // 脱离文档流跟手浮起
       const skylineEngine = grid.getAttribute?.('data-layout-engine') === 'skyline';
       if (skylineEngine) {
-        // P0：Skyline 下卡片本身就是 position:absolute，抓起时严禁切成 fixed。
+        // P0：Skyline 下卡片本身就是 position:absolute，抓起时不要切成 fixed。
         // 切 fixed 会让坐标系突变（含 transform/contain 祖先时更严重），直接导致卡片飞出视口。
         card.style.position = 'absolute';
         card.style.zIndex = '100';
@@ -2035,26 +4468,105 @@ function initSessionCockpitGrid() {
       }
       const drag = activeDrag;
       const { x, y } = drag.pointer;
-      const { startX, startY, startW, startH, gridW, gridLeft, gridTop, fromLeft, fromTop } = drag;
+      const { startX, startY, startW, startH, gridW, gridLeft, gridTop, fromLeft, fromTop, resizeAxis = 'both' } = drag;
       const scrollAccum = drag.scrollAccum || 0;
-      // Narrow boards stay single-column during the gesture as well as on commit.
-      const horizontalDelta = fromLeft ? startX - x : x - startX;
-      let width = drag.singleColumn ? gridW
-        : clamp(startW + horizontalDelta, Math.min(COCKPIT_MIN_WIDTH, gridW), gridW);
-      const deltaY = y - startY + scrollAccum;
-      let height = clamp(Math.round(startH + (fromTop ? -deltaY : deltaY)), COCKPIT_MIN_HEIGHT, COCKPIT_MAX_HEIGHT);
-      const leftForWidth = value => fromLeft
-        ? clamp(gridLeft + startW - value, 0, Math.max(0, gridW - value))
-        : Math.min(gridLeft, Math.max(0, gridW - value));
-      const topForHeight = value => fromTop ? Math.max(0, gridTop + startH - value) : gridTop;
-      if (drag.neighbors) {
-        const guides = cockpitResizeMagnets(drag, width, height, leftForWidth(width), topForHeight(height));
-        if (guides.x?.snapped) width = guides.x.size;
-        if (guides.y?.snapped) height = guides.y.size;
-        drawMagnet('x', guides.x);
-        drawMagnet('y', guides.y);
+      const allowX = resizeAxis !== 'y';
+      const allowY = resizeAxis !== 'x';
+      const minFreeW = Math.min(COCKPIT_MIN_WIDTH, gridW);
+      const upg = typeof window !== 'undefined' ? window.AGPresetBoardUpgrades : null;
+      let width;
+      let height;
+      let anchorLeft;
+      let anchorTop;
+      if (upg && typeof upg.resolveFreeResizeGeometry === 'function') {
+        const freeGeo = upg.resolveFreeResizeGeometry(drag, { x, y }, {
+          minWidth: minFreeW,
+          minHeight: COCKPIT_MIN_HEIGHT,
+          maxHeight: COCKPIT_MAX_HEIGHT,
+          freePosition: true
+        });
+        width = freeGeo.width;
+        height = freeGeo.height;
+        anchorLeft = freeGeo.left;
+        anchorTop = freeGeo.top;
+      } else {
+        const anchorRight = clamp(Math.round(gridLeft + startW), minFreeW, gridW);
+        const anchorBottom = Math.max(COCKPIT_MIN_HEIGHT, Math.round(gridTop + startH));
+        if (allowX) {
+          if (fromLeft) {
+            width = Math.round(clamp(startW + (startX - x), minFreeW, anchorRight));
+            anchorLeft = Math.max(0, anchorRight - width);
+          } else {
+            anchorLeft = clamp(Math.round(gridLeft), 0, Math.max(0, gridW - minFreeW));
+            width = Math.round(clamp(startW + (x - startX), minFreeW, Math.max(minFreeW, gridW - anchorLeft)));
+          }
+        } else {
+          width = Math.round(clamp(startW, minFreeW, gridW));
+          anchorLeft = clamp(Math.round(gridLeft), 0, Math.max(0, gridW - width));
+        }
+        const deltaY = y - startY + scrollAccum;
+        if (allowY) {
+          if (fromTop) {
+            const maxTopH = Math.min(COCKPIT_MAX_HEIGHT, anchorBottom);
+            height = Math.round(clamp(startH - deltaY, COCKPIT_MIN_HEIGHT, maxTopH));
+            anchorTop = Math.max(0, anchorBottom - height);
+          } else {
+            anchorTop = Math.max(0, Math.round(gridTop));
+            height = Math.round(clamp(startH + deltaY, COCKPIT_MIN_HEIGHT, COCKPIT_MAX_HEIGHT));
+          }
+        } else {
+          anchorTop = Math.max(0, Math.round(gridTop));
+          height = Math.round(clamp(startH, COCKPIT_MIN_HEIGHT, COCKPIT_MAX_HEIGHT));
+        }
       }
-      const anchorLeft = leftForWidth(width);
+
+      if (drag.neighbors) {
+        const guides = cockpitResizeMagnets(drag, width, height, anchorLeft, anchorTop);
+        if (allowX && guides.x?.snapped) {
+          const snappedW = Math.round(guides.x.size);
+          if (fromLeft) {
+            const anchorRight = clamp(Math.round(gridLeft + startW), minFreeW, gridW);
+            width = clamp(snappedW, minFreeW, anchorRight);
+            anchorLeft = Math.max(0, anchorRight - width);
+          } else {
+            width = clamp(snappedW, minFreeW, Math.max(minFreeW, gridW - anchorLeft));
+          }
+        }
+        if (allowY && guides.y?.snapped) {
+          const snappedH = Math.round(guides.y.size);
+          if (fromTop) {
+            const anchorBottom = Math.max(COCKPIT_MIN_HEIGHT, Math.round(gridTop + startH));
+            height = clamp(snappedH, COCKPIT_MIN_HEIGHT, Math.min(COCKPIT_MAX_HEIGHT, anchorBottom));
+            anchorTop = Math.max(0, anchorBottom - height);
+          } else {
+            height = clamp(snappedH, COCKPIT_MIN_HEIGHT, COCKPIT_MAX_HEIGHT);
+          }
+        }
+        drawMagnet('x', allowX ? guides.x : null);
+        drawMagnet('y', allowY ? guides.y : null);
+      }
+
+      // 内容高度封顶：卡片已能完整展示全部内容时不再允许继续拉高（宽度变化导致换行时重新测量）
+      drag.heightCapped = false;
+      if (allowY) {
+        if (!(drag.contentMaxH > 0) || Math.abs(width - (drag.contentMeasuredW || 0)) > 6) {
+          drag.contentMaxH = measureCockpitCardContentHeight(drag.card, width);
+          drag.contentMeasuredW = width;
+        }
+        const capH = Math.max(COCKPIT_MIN_HEIGHT, drag.contentMaxH || 0);
+        if (drag.contentMaxH > 0 && height > capH) {
+          if (fromTop) anchorTop += height - capH;
+          height = capH;
+          drag.heightCapped = true;
+        }
+      }
+
+      // 终态硬约束边界钳制：不要任何一边越出 [0, gridW] 或负 y 坐标
+      const clamped = clampFreestyleRectForGrid({ x: anchorLeft, y: anchorTop, w: width, h: height }, gridW);
+      anchorLeft = clamped.x;
+      anchorTop = clamped.y;
+      width = clamped.w;
+      height = clamped.h;
 
       if (!resizeBadgeEl) {
         resizeBadgeEl = document.createElement('div');
@@ -2068,13 +4580,25 @@ function initSessionCockpitGrid() {
 
       drag.finalW = width;
       drag.finalH = height;
-      resizeBadgeEl.textContent = `${Math.round(width)} × ${height}px`;
+      drag.finalLeft = anchorLeft;
+      drag.finalTop = anchorTop;
+      resizeBadgeEl.textContent = `${Math.round(width)} × ${height}px${drag.heightCapped ? ` · ${t('session.widget.contentHeightCap')}` : ''}`;
+      if (drag.heightCapped) drag.card.setAttribute('data-height-capped', 'true');
+      else drag.card.removeAttribute('data-height-capped');
       positionResizeBadge(x, y);
       drag.card.style.left = `${anchorLeft}px`;
-      drag.card.style.top = `${topForHeight(height)}px`;
+      drag.card.style.top = `${anchorTop}px`;
       drag.card.style.width = `${width}px`;
       drag.card.style.height = `${height}px`;
-      if (drag.singleColumn) applyCockpitLayoutToDom({ renderManager: false });
+      syncCardAdaptiveAttrs(drag.card, width, height);
+      const curGridH = Number.parseFloat(grid.style.height || '0') || 0;
+      if (anchorTop + height > curGridH) {
+        grid.style.height = `${Math.ceil(anchorTop + height)}px`;
+      }
+      // 实时让位：拉高或拉宽时按需推开受影响的卡片，始终保留网格间距
+      if (isSkyline()) {
+        previewGestureCollisions(drag, { x: anchorLeft, y: anchorTop, w: width, h: height });
+      }
     };
 
     const updateReorderTarget = (px, py) => {
@@ -2115,7 +4639,17 @@ function initSessionCockpitGrid() {
         const offset = scroller.scrollTop - previous;
         if (isSkyline()) {
           activeDrag.originTop -= offset;
-          activeDrag.card.style.translate = `${Math.round(lastMoveX - activeDrag.offsetX - activeDrag.originLeft)}px ${Math.round(lastMoveY - activeDrag.offsetY - activeDrag.originTop)}px`;
+          const rect = grid.getBoundingClientRect();
+          const gridW = Math.max(1, Math.floor(activeDrag.gridW || rect.width || measureCockpitGrid(grid).width || 1));
+          const rawLeft = lastMoveX - activeDrag.offsetX - rect.left;
+          const rawTop = lastMoveY - activeDrag.offsetY - rect.top;
+          const clampedPos = clampFreestyleRectForGrid({ x: rawLeft, y: rawTop, w: activeDrag.cardW, h: activeDrag.cardH }, gridW);
+          activeDrag.finalLeft = clampedPos.x;
+          activeDrag.finalTop = clampedPos.y;
+          activeDrag.hasMoved = true;
+          const dx = clampedPos.x - activeDrag.startGridLeft;
+          const dy = clampedPos.y - activeDrag.startGridTop;
+          activeDrag.card.style.translate = `${Math.round(dx)}px ${Math.round(dy)}px`;
         }
         updateReorderTarget(lastMoveX, lastMoveY);
         scrollFrame = requestFrame(updateReorderScroll);
@@ -2171,7 +4705,7 @@ function initSessionCockpitGrid() {
     const onPointerMoveDoc = (ev) => {
       if (!activeDrag || ev.pointerId !== activeDrag.pointerId) return;
       // P0：面板已关闭/隐藏（网格脱离文档或零宽）或主键已松开时，立即中止手势，
-      // 绝不允许在面板消失后继续更新尺寸角标与宽高
+      // 不允许在面板消失后继续更新尺寸角标与宽高
       const buttonsReleased = ev.pointerType !== 'touch' && ev.buttons === 0;
       if (!gridIsVisible() || buttonsReleased) {
         cleanupDrag();
@@ -2179,7 +4713,7 @@ function initSessionCockpitGrid() {
       }
       clearSelectionSafe();
 
-      // 手柄移动超 3px 立即跟手浮起（零延迟）
+      // 手柄移动超 3px 立即跟手浮起（无额外延迟）
       if (activeDrag.mode === 'pending-handle') {
         const dist = Math.hypot((ev.clientX || 0) - activeDrag.startX, (ev.clientY || 0) - activeDrag.startY);
         if (dist > 3) {
@@ -2216,14 +4750,14 @@ function initSessionCockpitGrid() {
         return;
       }
 
-      // 拖拽重排
+      // 自由拖拽定位（严格容器边界钳制 + 柔和边缘磁吸对齐，不踢行不重排兄弟）
       if (activeDrag.mode === 'reorder') {
         const px = ev.clientX || 0;
         const py = ev.clientY || 0;
         const targetX = px - activeDrag.offsetX;
         const targetY = py - activeDrag.offsetY;
 
-        // 惯性形变计算
+        // 惯性微动效计算
         const now = Date.now();
         const dt = Math.max(1, now - activeDrag.lastMoveTime);
         const instVx = ((px - activeDrag.lastMoveX) / dt) * 10;
@@ -2234,35 +4768,53 @@ function initSessionCockpitGrid() {
         activeDrag.lastMoveY = py;
         activeDrag.lastMoveTime = now;
 
-        const tiltDeg = Math.max(-2.5, Math.min(2.5, activeDrag.vx * 0.4));
-        const scaleX = Math.max(0.965, Math.min(1.035, 1 + activeDrag.vy * 0.002));
-        const scaleY = Math.max(0.965, Math.min(1.035, 1 - activeDrag.vy * 0.002));
+        const tiltDeg = Math.max(-1.8, Math.min(1.8, activeDrag.vx * 0.28));
+        const scaleX = Math.max(0.98, Math.min(1.02, 1 + activeDrag.vy * 0.0014));
+        const scaleY = Math.max(0.98, Math.min(1.02, 1 - activeDrag.vy * 0.0014));
 
         if (activeDrag.card) {
-          let dx = targetX - activeDrag.originLeft;
-          let dy = targetY - activeDrag.originTop;
+          const rect = grid.getBoundingClientRect();
+          const gridW = Math.max(1, Math.floor(activeDrag.gridW || rect.width || measureCockpitGrid(grid).width || 1));
+          let left = targetX - rect.left;
+          let top = targetY - rect.top;
           if (activeDrag.neighbors) {
-            const rect = grid.getBoundingClientRect();
-            const left = targetX - rect.left;
-            const top = targetY - rect.top;
             const right = left + activeDrag.cardW;
             const bottom = top + activeDrag.cardH;
             const pairEdges = (a, b, start, end) => [a, b].flatMap(edge => [start, end].map(at => ({ at, delta: at - edge })));
-            const x = pairEdges(left, right, 0, rect.width);
+            const x = pairEdges(left, right, 0, gridW);
             const y = [{ at: 0, delta: -top }];
             for (const other of activeDrag.neighbors) {
               x.push(...pairEdges(left, right, other.x, other.x + other.w));
+              x.push({ at: other.x + other.w + COCKPIT_SKYLINE_GAP, delta: (other.x + other.w + COCKPIT_SKYLINE_GAP) - left });
+              x.push({ at: other.x - COCKPIT_SKYLINE_GAP, delta: (other.x - COCKPIT_SKYLINE_GAP) - right });
               y.push(...pairEdges(top, bottom, other.y, other.y + other.h));
+              y.push({ at: other.y + other.h + COCKPIT_SKYLINE_GAP, delta: (other.y + other.h + COCKPIT_SKYLINE_GAP) - top });
+              y.push({ at: other.y - COCKPIT_SKYLINE_GAP, delta: (other.y - COCKPIT_SKYLINE_GAP) - bottom });
             }
             const xGuide = nearestCockpitGuide(x);
             const yGuide = nearestCockpitGuide(y);
-            dx += xGuide?.delta || 0;
-            dy += yGuide?.delta || 0;
+            left += xGuide?.delta || 0;
+            top += yGuide?.delta || 0;
             drawMagnet('x', xGuide);
             drawMagnet('y', yGuide);
           }
+          // 严格容器边界钳制：拖拽期间不越出左/右/上边界
+          const clampedPos = clampFreestyleRectForGrid({ x: left, y: top, w: activeDrag.cardW, h: activeDrag.cardH }, gridW);
+          activeDrag.finalLeft = clampedPos.x;
+          activeDrag.finalTop = clampedPos.y;
+          activeDrag.hasMoved = true;
+          const dx = clampedPos.x - activeDrag.startGridLeft;
+          const dy = clampedPos.y - activeDrag.startGridTop;
           activeDrag.card.style.translate = `${Math.round(dx)}px ${Math.round(dy)}px`;
           activeDrag.card.style.transform = `rotate(${tiltDeg.toFixed(2)}deg) scale(${scaleX.toFixed(3)}, ${scaleY.toFixed(3)})`;
+          // 移动卡片遵守同一碰撞规则：落点处的卡片实时向下让位
+          if (isSkyline()) {
+            previewGestureCollisions(activeDrag, { x: clampedPos.x, y: clampedPos.y, w: activeDrag.cardW, h: activeDrag.cardH });
+          }
+          const curGridH = Number.parseFloat(grid.style.height || '0') || 0;
+          if (clampedPos.y + activeDrag.cardH > curGridH) {
+            grid.style.height = `${Math.ceil(clampedPos.y + activeDrag.cardH)}px`;
+          }
         }
 
         const scroller = activeDrag.scroller;
@@ -2319,26 +4871,43 @@ function initSessionCockpitGrid() {
           activeDrag.pointer = { x: event.clientX, y: event.clientY };
         }
         updateResizePreview();
-        const { card, widgetId, finalW, finalH, gridW, singleColumn } = activeDrag;
-        if (finalH == null) {
+        const { card, widgetId, finalW, finalH, finalLeft, finalTop, gridW, singleColumn, resizeAxis = 'both' } = activeDrag;
+        const resizeDragSnap = activeDrag;
+        if (finalH == null || finalW == null) {
           cleanupDrag();
           return;
         }
         suppressClickFromGesture(event);
         const commitResize = () => {
-          cleanupDrag({ repack: false });
           const layout = getCockpitLayout();
+          // 先在清理前锁定兄弟卡片当前坐标，防止任意缩放引起邻居被踢行或重排
+          snapshotVisibleCardsToFreestyle(layout, gridW, widgetId);
+          commitGesturePushes(layout, resizeDragSnap, gridW);
+          cleanupDrag({ repack: false });
           const widget = layout.widgets.find(item => item.id === widgetId);
           if (widget) {
-            if (!singleColumn) {
-              const ratio = clamp(finalW / gridW, 0.08, 1);
+            const clamped = clampFreestyleRectForGrid(
+              { x: finalLeft ?? 0, y: finalTop ?? 0, w: finalW, h: finalH },
+              gridW
+            );
+            const ratio = clamp(clamped.w / gridW, 0.04, 1);
+            const xRatio = clamp(clamped.x / gridW, 0, 1);
+            widget.freeRect = {
+              ...clamped,
+              xRatio: Math.round(xRatio * 10000) / 10000,
+              wRatio: Math.round(ratio * 10000) / 10000,
+              baseW: gridW
+            };
+            if (resizeAxis !== 'y') {
               widget.widthRatio = Math.round(ratio * 10000) / 10000;
               widget.span = Math.max(1, Math.min(12, Math.round(ratio * 12)));
               widget.customWidth = ratio < 0.999;
             }
-            widget.height = 'expanded';
-            widget.heightPx = Math.round(finalH);
-            widget.customHeightPx = Math.round(finalH);
+            if (resizeAxis !== 'x') {
+              widget.height = 'expanded';
+              widget.heightPx = clamped.h;
+              widget.customHeightPx = clamped.h;
+            }
             persistCockpitLayout(layout);
           }
           applyCockpitLayoutToDom();
@@ -2353,22 +4922,42 @@ function initSessionCockpitGrid() {
         if (Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
           updateReorderTarget(event.clientX, event.clientY);
         }
-        const { card, scroller, widgetId, targetId, insertAfter } = activeDrag;
-        const before = getCockpitLayout();
-        cleanupDrag({ repack: false });
-        if (reorderCockpitWidget(widgetId, targetId, insertAfter) === before) {
+        const { card, scroller, widgetId, finalLeft, finalTop, cardW, cardH, gridW, hasMoved } = activeDrag;
+        const safeGridW = Math.max(1, Math.floor(gridW || measureCockpitGrid(grid).width || 1));
+        const layout = getCockpitLayout();
+        if (isSkyline() && hasMoved) {
+          snapshotVisibleCardsToFreestyle(layout, safeGridW, widgetId);
+          commitGesturePushes(layout, activeDrag, safeGridW);
+          const widget = layout.widgets.find(item => item.id === widgetId);
+          if (widget) {
+            const clamped = clampFreestyleRectForGrid({ x: finalLeft, y: finalTop, w: cardW, h: cardH }, safeGridW);
+            const wRatio = Math.round(clamp(clamped.w / safeGridW, 0.04, 1) * 10000) / 10000;
+            const xRatio = Math.round(clamp(clamped.x / safeGridW, 0, 1) * 10000) / 10000;
+            widget.freeRect = { ...clamped, xRatio, wRatio, baseW: safeGridW };
+            widget.widthRatio = wRatio;
+            widget.heightPx = clamped.h;
+            widget.customHeightPx = clamped.h;
+            persistCockpitLayout(layout);
+          }
+          cleanupDrag({ repack: false });
           applyCockpitLayoutToDom({ renderManager: false });
         } else {
-          const rect = card.getBoundingClientRect();
-          const viewport = scroller?.getBoundingClientRect?.();
-          if (viewport) {
-            const header = hostPanel?.querySelector?.('.panel-header-bar')?.getBoundingClientRect?.();
-            const visibleTop = Math.max(viewport.top, header?.bottom ?? viewport.top);
-            if (rect.top < visibleTop) {
-              scroller.scrollTop += rect.top - visibleTop;
-            } else if (rect.bottom > viewport.bottom && rect.height <= viewport.bottom - visibleTop) {
-              scroller.scrollTop += rect.bottom - viewport.bottom;
-            }
+          const { targetId, insertAfter } = activeDrag;
+          const before = getCockpitLayout();
+          cleanupDrag({ repack: false });
+          if (reorderCockpitWidget(widgetId, targetId, insertAfter) === before) {
+            applyCockpitLayoutToDom({ renderManager: false });
+          }
+        }
+        const rect = card.getBoundingClientRect();
+        const viewport = scroller?.getBoundingClientRect?.();
+        if (viewport) {
+          const header = hostPanel?.querySelector?.('.panel-header-bar')?.getBoundingClientRect?.();
+          const visibleTop = Math.max(viewport.top, header?.bottom ?? viewport.top);
+          if (rect.top < visibleTop) {
+            scroller.scrollTop += rect.top - visibleTop;
+          } else if (rect.bottom > viewport.bottom && rect.height <= viewport.bottom - visibleTop) {
+            scroller.scrollTop += rect.bottom - viewport.bottom;
           }
         }
         return;
@@ -2381,7 +4970,11 @@ function initSessionCockpitGrid() {
       if (event.key === 'Escape') cleanupDrag();
     };
     const onPointerInterrupted = (event) => {
-      if (activeDrag?.pointerId === event.pointerId) cleanupDrag();
+      if (!activeDrag || activeDrag.pointerId !== event.pointerId) return;
+      if (event?.type === 'lostpointercapture' && event.target && activeDrag.captureTarget && event.target !== activeDrag.captureTarget) {
+        return;
+      }
+      cleanupDrag();
     };
     const onDocumentHidden = () => {
       if (document.hidden) cleanupDrag();
@@ -2421,12 +5014,11 @@ function initSessionCockpitGrid() {
       if (activeDrag || e.isPrimary === false) return;
       if (e.button !== 0 && e.pointerType === 'mouse') return;
 
-      const resizeHandle = e?.target?.closest?.('.ag-widget-resize-handle, .ctx-widget-resize-handle');
+      const resizeHandle = e?.target?.closest?.('.ag-widget-resize-handle, .ctx-widget-resize-handle, .ag-widget-resize-edge, .ctx-widget-resize-edge');
       if (resizeHandle) {
         const card = resizeHandle.closest?.('[data-widget-id]');
         const wId = card?.getAttribute?.('data-widget-id');
-        const bodyEl = card?.querySelector?.('.ctx-widget-body');
-        if (!wId || !bodyEl) return;
+        if (!wId) return;
         e.preventDefault?.();
         clearSelectionSafe();
         flipAnimations.get(card)?.cancel();
@@ -2436,25 +5028,39 @@ function initSessionCockpitGrid() {
         const gridW = Math.floor(measureCockpitGrid(grid).width);
         if (!gridW || !cardRect.width) return;
         try { resizeHandle.setPointerCapture?.(e.pointerId); } catch { }
+        const rawAxis = resizeHandle.getAttribute?.('data-resize-axis');
+        const resizeAxis = rawAxis === 'x' || rawAxis === 'y' ? rawAxis : 'both';
+        const styleL = Number.parseFloat(card.style?.left);
+        const styleT = Number.parseFloat(card.style?.top);
+        const gridLeft = Math.max(0, Number.isFinite(styleL) ? styleL : (cardRect.left - gridRect.left));
+        const gridTop = Math.max(0, Number.isFinite(styleT) ? styleT : (cardRect.top - gridRect.top));
         activeDrag = {
           mode: 'resize',
           pointerId: e.pointerId,
           captureTarget: resizeHandle,
           card,
           widgetId: wId,
+          resizeAxis,
+          resizeDir: resizeHandle.getAttribute?.('data-resize-dir') || '',
           startX: e.clientX ?? 0,
           startY: e.clientY ?? 0,
           startW: cardRect.width,
           startH: cardRect.height,
           originalHeight: card.style.height || '',
+          originalWidth: card.style.width || '',
+          originalLeft: card.style.left || '',
+          originalTop: card.style.top || '',
           gridW,
           singleColumn: isSkylineSingleColumn(gridW),
-          gridLeft: Math.max(0, cardRect.left - gridRect.left),
-          gridTop: Math.max(0, cardRect.top - gridRect.top),
+          gridLeft,
+          gridTop,
           fromLeft: resizeHandle.getAttribute?.('data-resize-edge') === 'left',
           fromTop: resizeHandle.getAttribute?.('data-resize-vertical') === 'top',
           neighbors: isSkyline() && grid.offsetWidth > 0 ? readMagnetNeighbors(card, gridRect) : null,
           finalH: null,
+          finalW: null,
+          finalLeft: gridLeft,
+          finalTop: gridTop,
           scroller: grid.closest?.('.ag-panel-body, #panel, .ctx-bento-grid-scroll') || grid.parentElement,
           scrolling: 0,
           scrollTime: null,
@@ -2485,7 +5091,7 @@ function initSessionCockpitGrid() {
         e.preventDefault?.();
         clearSelectionSafe();
         try { e.target.setPointerCapture?.(e.pointerId); } catch { }
-        // 6 点手柄：按下即待命，移动超 3px 零延迟浮起，短按不误触
+        // 6 点手柄：按下即待命，移动超 3px 无额外延迟浮起，短按不误触
         activeDrag = {
           mode: 'pending-handle',
           pointerId: e.pointerId,
@@ -2515,7 +5121,7 @@ function initSessionCockpitGrid() {
 
     // 双击缩放手柄还原预设
     grid.addEventListener('dblclick', (e) => {
-      const resizeHandle = e?.target?.closest?.('.ag-widget-resize-handle, .ctx-widget-resize-handle');
+      const resizeHandle = e?.target?.closest?.('.ag-widget-resize-handle, .ctx-widget-resize-handle, .ag-widget-resize-edge, .ctx-widget-resize-edge');
       if (resizeHandle) {
         const card = resizeHandle.closest?.('[data-widget-id]');
         const wId = card?.getAttribute?.('data-widget-id');

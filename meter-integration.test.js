@@ -734,3 +734,23 @@ test('单元测试：ensureMeterInjected 并发注入互斥与 force 合并、ge
     fs.rmSync(tmpStateDir, { recursive: true, force: true });
   }
 });
+
+test('渲染层收起菜单 CLI 按钮解耦按压反馈与启动加载态，松开即刻回弹且防重入', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'main.js'), 'utf8');
+  assert.ok(src.includes('data-pressed'), '必须支持 data-pressed 即刻按压反馈');
+  assert.ok(src.includes('pointerdown'), '必须监听 pointerdown 触发按压态');
+  assert.ok(src.includes('pointerup'), '必须监听 pointerup 立即释放按压态');
+  assert.ok(src.includes('pointercancel'), '必须监听 pointercancel 释放按压态');
+  assert.ok(src.includes('mouseleave'), '必须监听 mouseleave 释放按压态');
+  assert.ok(src.includes('blur'), '必须监听 blur 释放按压态');
+  assert.ok(src.includes('cliLaunchBusy'), '必须包含 cliLaunchBusy 防快速重复点击');
+  assert.ok(src.includes('showCliToast'), '启动失败或启动中必须提供明确可读提示');
+
+  const css = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'styles.css'), 'utf8');
+  assert.ok(css.includes('#overflow-cli-btn:active') || css.includes('[data-pressed="true"]'), '样式必须包含轻量按压缩放与高亮反馈');
+  assert.ok(!css.includes('#overflow-cli-btn[data-busy="true"]{\n      opacity:0.65;'), '不能仅将整个按钮变灰代替启动过程');
+});
+
+// ============================================================================
+// 9. 验证上下文解锁状态机与实际预算联动、只读检测无副作用
+// ============================================================================

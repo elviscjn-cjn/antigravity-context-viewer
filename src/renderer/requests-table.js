@@ -1,0 +1,2037 @@
+'use strict';
+/**
+ * 可复用请求记录表格组件 (createRequestsTable)
+ *
+ * 职责：
+ * - 独立实例化（插件面板与个人详情页各自持有实例），替代 cloneNode(true) DOM 镜像
+ * - 每个实例拥有独立状态：状态筛选、7 项排序、单行展开详情、滚动位置、分页批加载（100/批，最多 300 条）、
+ *   来源/账号范围筛选、刷新与同步价格按钮反馈（3 秒自动消失内联提示）
+ * - 直接在当前实例的 Shadow Root 内挂载 req-sort-dropdown.js，弹出菜单位于按钮正下方且可见
+ * - 宽度自适应隐藏列顺序：账号 -> 会话 -> 输出 -> 费用，任何宽度不出现横向滚动条
+ * - 定时刷新增量更新，新数据插到顶部，保留排序/筛选/展开行/滚动位置
+ */
+(function (rootScope) {
+  const MAX_RECORDS = 300;
+  const PAGE_STEP = 100;
+  const TOAST_TTL_MS = 3000;
+
+  const HIDDEN_COL_ORDER = Object.freeze(['account', 'session', 'output', 'cost']);
+  const EXTENDED_SORT_OPTIONS = Object.freeze([
+    'time_desc',
+    'time_asc',
+    'tokens_desc',
+    'cost_desc',
+    'duration_desc',
+    'speed_desc',
+    'cache_hit_asc'
+  ]);
+
+  /**
+   * 按容器实际宽度计算需要收进展开详情的列集合（严格按 账号 -> 会话 -> 输出 -> 费用 顺序）
+   * - >= 1100px: 全部 9 列显示
+   * - 960 ~ 1099px: 隐藏 账号
+   * - 820 ~ 959px (含 900px): 隐藏 账号、会话
+   * - 720 ~ 819px: 隐藏 账号、会话、输出
+   * - < 720px (含 700px): 隐藏 账号、会话、输出、费用
+   */
+  function computeResponsiveHiddenCols(widthPx) {
+    const w = Number(widthPx);
+    if (!Number.isFinite(w) || w <= 0 || w >= 1100) return [];
+    if (w >= 960) return ['account'];
+    if (w >= 820) return ['account', 'session'];
+    if (w >= 720) return ['account', 'session', 'output'];
+    return ['account', 'session', 'output', 'cost'];
+  }
+
+  /**
+   * 邮箱打码：如 alice.demo@example.com -> ali***emo
+   */
+  function maskAccountEmail(raw) {
+    const str = String(raw || '').trim();
+    if (!str) return '—';
+    const atIdx = str.indexOf('@');
+    const local = atIdx > 0 ? str.slice(0, atIdx) : str;
+    if (local.length <= 3) return `${local[0] || '*'}***`;
+    if (local.length <= 6) return `${local.slice(0, 2)}***${local.slice(-1)}`;
+    return `${local.slice(0, 3)}***${local.slice(-3)}`;
+  }
+
+  function formatCompactTokens(val) {
+    if (val == null || !Number.isFinite(Number(val))) return '—';
+    const n = Math.max(0, Number(val));
+    if (n >= 1e9) return `${(n / 1e9).toFixed(2)}B`;
+    if (n >= 1e6) return `${(n / 1e6).toFixed(2)}M`;
+    if (n >= 1000) return `${(n / 1000).toFixed(1)}K`;
+    return String(Math.round(n));
+  }
+
+  function formatExactInt(val) {
+    if (val == null || !Number.isFinite(Number(val))) return '—';
+    return Math.round(Math.max(0, Number(val))).toLocaleString('en-US');
+  }
+
+  function formatUsd3(usd) {
+    if (usd == null || !Number.isFinite(Number(usd))) return '—';
+    const v = Math.max(0, Number(usd));
+    return `$${v.toFixed(3)}`;
+  }
+
+  function formatUsdUnit(perMillion) {
+    if (perMillion == null || !Number.isFinite(Number(perMillion))) return '—';
+    const v = Math.max(0, Number(perMillion));
+    return `$${Number(v.toFixed(4))}/M`;
+  }
+
+  function formatDurationShort(sec) {
+    if (sec == null || !Number.isFinite(Number(sec)) || Number(sec) <= 0) return '—';
+    const s = Number(sec);
+    if (s >= 60) {
+      const m = Math.floor(s / 60);
+      const rem = Math.round(s % 60);
+      return `${m}分${rem}秒`;
+    }
+    if (s < 10) return `${Number(s.toFixed(1))}秒`;
+    return `${Math.round(s)}秒`;
+  }
+
+  function formatPricingUpdatedShort(isoStr) {
+    if (!isoStr) return '内置表';
+    const ts = Date.parse(isoStr);
+    if (!Number.isFinite(ts)) return String(isoStr);
+    const d = new Date(ts);
+    const pad2 = n => String(n).padStart(2, '0');
+    return `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  }
+
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function getLocalYmd(d) {
+    const dt = d instanceof Date ? d : new Date(d);
+    return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+  }
+
+  /**
+   * 格式化时间列：
+   * - 今天显示 HH:MM:SS，非今天显示 MM-DD HH:MM
+   * - provisional 时间前加 "≈"，悬停提示中标明来源
+   */
+  function formatTableTime(rec, nowDate = new Date()) {
+    const rawTs = Number(rec?.timestamp) || (rec?.created_at ? Date.parse(rec.created_at) : NaN);
+    if (!Number.isFinite(rawTs) || rawTs <= 0) {
+      return { text: '—', fullText: '—', tooltip: '', isProvisional: false, ts: 0 };
+    }
+    const d = new Date(rawTs);
+    const ymd = getLocalYmd(d);
+    const todayYmd = getLocalYmd(nowDate);
+    const hhmmss = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+    const mmddhhmm = `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    const isProv = Boolean(rec?.dateIsProvisional === true || rec?.dateSource === 'provisional');
+    const base = ymd === todayYmd ? hhmmss : mmddhhmm;
+    const text = isProv ? `≈${base}` : base;
+    const fullText = `${ymd} ${hhmmss}`;
+    const tooltip = isProv
+      ? `${fullText} · 未获取到原始请求时间，显示为本地记录时间`
+      : fullText;
+    return { text, fullText, tooltip, isProvisional: isProv, ts: rawTs };
+  }
+
+  /**
+   * 提取实际模型名、思考档位标签、以及是否需要展示小字「请求 xxx」
+   */
+  function resolveModelDisplay(rec, options = {}) {
+    const clean = (v) => {
+      const s = String(v || '').trim();
+      if (!s || s === 'unattributed' || /^model_placeholder_/i.test(s) || /^unknown$/i.test(s)) return '';
+      return s;
+    };
+    const actual = clean(rec?.modelKey) || clean(rec?.modelExactId) || clean(rec?.model) || '—';
+
+    // 提取思考档位（High / Medium / Low / Minimal / XHigh / Max）
+    let effort = clean(rec?.effort);
+    if (!effort) {
+      const probe = `${rec?.modelLabel || ''} ${rec?.model || ''} ${rec?.requestedModel || ''}`;
+      const m = probe.match(/\b(xhigh|high|medium|low|minimal|max)\b/i);
+      if (m) {
+        const raw = m[1].toLowerCase();
+        effort = raw === 'xhigh' ? 'XHigh' : (raw[0].toUpperCase() + raw.slice(1));
+      }
+    } else {
+      const low = effort.toLowerCase();
+      effort = low === 'xhigh' ? 'XHigh' : (low[0].toUpperCase() + low.slice(1));
+    }
+
+    const reqText = clean(rec?.requestedModel);
+    let requestedDiffText = '';
+    if (reqText && actual !== '—') {
+      const normFn = typeof options.normalizeModelId === 'function' ? options.normalizeModelId : null;
+      const stripEffort = (s) => String(s || '')
+        .toLowerCase()
+        .replace(/\((?:xhigh|high|medium|low|minimal|thinking|max)\)/gi, '')
+        .replace(/[\s_]+/g, '-')
+        .replace(/-(?:xhigh|high|medium|low|minimal|thinking|max)$/i, '')
+        .replace(/-+/g, '-')
+        .replace(/^-|-$/g, '');
+      const nReq = (normFn && normFn(reqText)) || stripEffort(reqText);
+      const nAct = (normFn && normFn(actual)) || stripEffort(actual);
+      if (nReq && nAct && nReq !== nAct) {
+        requestedDiffText = reqText;
+      }
+    }
+
+    return { actual, effort, requestedDiffText };
+  }
+
+  /**
+   * 动态计算单条记录的费用、单价明细及缓存节省金额
+   */
+  function computeRecordCostDetail(rec, options = {}) {
+    const inp = Math.max(0, Number(rec?.inputTokens ?? 0) || 0);
+    const cacheRead = Math.max(0, Number(rec?.cacheReadTokens ?? rec?.cacheTokens ?? 0) || 0);
+    const rawCacheWrite = rec?.cacheCreationInputTokens ?? rec?.cacheWriteTokens ?? null;
+    const hasCacheWrite = rawCacheWrite !== null && rawCacheWrite !== undefined && Number.isFinite(Number(rawCacheWrite));
+    const cacheWrite = hasCacheWrite ? Math.max(0, Number(rawCacheWrite)) : 0;
+    const outp = Math.max(0, Number(rec?.outputTokens ?? 0) || 0);
+    const thinking = Math.max(0, Number(rec?.thinkingTokens ?? 0) || 0);
+
+    const calcFn = typeof options.calculateCost === 'function' ? options.calculateCost : null;
+    let calc = null;
+    if (calcFn) {
+      try {
+        calc = calcFn({
+          ...rec,
+          inputTokens: inp,
+          cacheReadTokens: cacheRead,
+          cacheTokens: cacheRead,
+          outputTokens: outp,
+          thinkingTokens: thinking,
+          totalTokens: inp + cacheRead + outp
+        });
+      } catch {
+        calc = null;
+      }
+    }
+
+    const tier = calc?.matchedTier || null;
+    if (calc?.isPriced && Number.isFinite(Number(calc.costUSD))) {
+      const inputUnit = Number(tier?.inputPerMillion ?? 0);
+      const cacheUnit = Number(tier?.cacheReadPerMillion ?? 0);
+      const outputUnit = Number(tier?.outputPerMillion ?? 0);
+      const inputCost = (inp * inputUnit) / 1e6;
+      const cacheCost = (cacheRead * cacheUnit) / 1e6;
+      const outputCost = (outp * outputUnit) / 1e6;
+      const savedUSD = Math.max(0, (cacheRead * Math.max(0, inputUnit - cacheUnit)) / 1e6);
+      return {
+        isPriced: true,
+        costUSD: Math.max(0, Number(calc.costUSD)),
+        savedUSD,
+        inputUnit,
+        cacheUnit,
+        outputUnit,
+        inputCost,
+        cacheCost,
+        outputCost,
+        inp,
+        cacheRead,
+        cacheWrite,
+        hasCacheWrite,
+        outp,
+        thinking
+      };
+    }
+
+    if (rec?.isPriced && rec.costUSD != null && Number.isFinite(Number(rec.costUSD))) {
+      return {
+        isPriced: true,
+        costUSD: Math.max(0, Number(rec.costUSD)),
+        savedUSD: 0,
+        inputUnit: null,
+        cacheUnit: null,
+        outputUnit: null,
+        inputCost: null,
+        cacheCost: null,
+        outputCost: null,
+        inp,
+        cacheRead,
+        cacheWrite,
+        hasCacheWrite,
+        outp,
+        thinking
+      };
+    }
+
+    return {
+      isPriced: false,
+      costUSD: null,
+      savedUSD: 0,
+      inputUnit: null,
+      cacheUnit: null,
+      outputUnit: null,
+      inputCost: null,
+      cacheCost: null,
+      outputCost: null,
+      inp,
+      cacheRead,
+      cacheWrite,
+      hasCacheWrite,
+      outp,
+      thinking
+    };
+  }
+
+  function resolveCacheHitInfo(rec) {
+    const inp = Math.max(0, Number(rec?.inputTokens ?? 0) || 0);
+    const cacheRead = Math.max(0, Number(rec?.cacheReadTokens ?? rec?.cacheTokens ?? 0) || 0);
+    const totalIn = inp + cacheRead;
+    if (totalIn <= 0) {
+      return { known: false, pct: null, text: '—', tone: 'none', isZero: false };
+    }
+    const rawPct = rec?.cacheReadPct != null && Number.isFinite(Number(rec.cacheReadPct))
+      ? Math.max(0, Math.min(100, Number(rec.cacheReadPct)))
+      : (cacheRead / totalIn) * 100;
+    const rounded = Math.round(rawPct);
+    const isZero = rawPct <= 0.0001;
+    let tone = 'red';
+    if (rawPct >= 80) tone = 'green';
+    else if (rawPct >= 30) tone = 'yellow';
+    return {
+      known: true,
+      pct: rawPct,
+      text: isZero ? '0%' : `${rounded}%`,
+      tone,
+      isZero
+    };
+  }
+
+  function resolveSpeedPair(rec, options = {}) {
+    const unifiedFn = typeof options.resolveUnifiedSpeed === 'function' ? options.resolveUnifiedSpeed : null;
+    let e2e = null;
+    let stream = null;
+    if (unifiedFn) {
+      try {
+        e2e = unifiedFn(rec, { mode: 'e2e', decimals: 1, source: 'requests_table', logAnomaly: false });
+        stream = unifiedFn(rec, { mode: 'streaming', decimals: 1, source: 'requests_table', logAnomaly: false });
+      } catch { }
+    }
+    const formatUnified = (res, fallbackVal) => {
+      if (res && typeof res === 'object') {
+        if (res.isAnomaly) return { valid: false, tps: null, text: '—', tooltip: res.hoverHint || '耗时过短，速度不可靠', isAnomaly: true };
+        if (res.valid && Number.isFinite(Number(res.tps)) && Number(res.tps) > 0) {
+          const val = Number(Number(res.tps).toFixed(1));
+          return { valid: true, tps: val, text: `${val} tok/s`, tooltip: res.hoverHint || '', isAnomaly: false };
+        }
+        return { valid: false, tps: null, text: '—', tooltip: res.hoverHint || '', isAnomaly: false };
+      }
+      if (fallbackVal != null && Number.isFinite(Number(fallbackVal)) && Number(fallbackVal) > 0 && Number(fallbackVal) <= 500) {
+        const val = Number(Number(fallbackVal).toFixed(1));
+        return { valid: true, tps: val, text: `${val} tok/s`, tooltip: '', isAnomaly: false };
+      }
+      return { valid: false, tps: null, text: '—', tooltip: '', isAnomaly: false };
+    };
+
+    const outp = Math.max(0, Number(rec?.outputTokens ?? 0) || 0);
+    const dur = Number(rec?.durationSec);
+    const sDur = Number(rec?.streamingSec);
+    const fallbackE2e = (outp > 0 && Number.isFinite(dur) && dur >= 0.25) ? (outp / dur) : null;
+    const fallbackStream = (outp > 0 && Number.isFinite(sDur) && sDur >= 0.25) ? (outp / sDur) : null;
+    return {
+      e2e: formatUnified(e2e, fallbackE2e),
+      streaming: formatUnified(stream, fallbackStream)
+    };
+  }
+
+  function resolveRecordStatus(rec) {
+    const out = String(rec?.outcomeStatus || '').toLowerCase();
+    const isStreaming = rec?.status === 'streaming' || out === 'streaming';
+    if (isStreaming) return { isError: false, isStreaming: true, label: '进行中', cls: 'is-streaming' };
+    if (!rec?.error && (!out || out === 'success' || out === 'final')) {
+      return { isError: false, isStreaming: false, label: '成功', cls: 'is-ok' };
+    }
+    return { isError: true, isStreaming: false, label: '异常', cls: 'is-err' };
+  }
+
+  function getRecordKey(rec, idx = 0) {
+    if (!rec) return `row_${idx}`;
+    return String(rec.callId || `${rec.source || 'desktop'}:${rec.cascadeId || ''}:${rec.stepIndex ?? ''}:${rec.timestamp || idx}`);
+  }
+
+  const REQUESTS_TABLE_CSS = `
+    :host {
+      display: block !important;
+      position: static !important;
+      width: 100% !important;
+      min-width: 0 !important;
+      box-sizing: border-box;
+      font-family: inherit;
+      color: var(--ag-text-primary, #e8e8ed);
+    }
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+    .rt-root {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: 100%;
+      min-width: 0;
+      font-family: inherit;
+      color: var(--rt-fg, #e8e8ed);
+      --rt-fg: #e8e8ed;
+      --rt-muted: #9a9aa6;
+      --rt-sub: #7a7a88;
+      --rt-border: rgba(255, 255, 255, 0.08);
+      --rt-border-strong: rgba(255, 255, 255, 0.14);
+      --rt-surface: rgba(255, 255, 255, 0.025);
+      --rt-surface-head: #19191d;
+      --rt-surface-hover: rgba(255, 255, 255, 0.045);
+      --rt-surface-expanded: rgba(255, 255, 255, 0.035);
+      --rt-btn-bg: rgba(255, 255, 255, 0.05);
+      --rt-btn-hover: rgba(255, 255, 255, 0.10);
+      --rt-btn-active: rgba(255, 255, 255, 0.15);
+      --rt-pill-active-bg: rgba(255, 255, 255, 0.14);
+      --rt-pill-active-fg: #ffffff;
+      --rt-green: #34d399;
+      --rt-yellow: #f59e0b;
+      --rt-red: #ef4444;
+      --rt-accent: #60a5fa;
+      --rt-tag-bg: rgba(255, 255, 255, 0.08);
+      --rt-tag-fg: #c8c8d4;
+      --rt-toast-bg: #232329;
+      --rt-toast-ok: #34d399;
+      --rt-toast-err: #f87171;
+    }
+    :host([data-theme="light"]) .rt-root,
+    .rt-root[data-theme="light"] {
+      --rt-fg: #18181b;
+      --rt-muted: #52525b;
+      --rt-sub: #71717a;
+      --rt-border: rgba(24, 24, 27, 0.09);
+      --rt-border-strong: rgba(24, 24, 27, 0.16);
+      --rt-surface: #ffffff;
+      --rt-surface-head: #f7f7f9;
+      --rt-surface-hover: rgba(24, 24, 27, 0.035);
+      --rt-surface-expanded: #fafafa;
+      --rt-btn-bg: rgba(24, 24, 27, 0.04);
+      --rt-btn-hover: rgba(24, 24, 27, 0.08);
+      --rt-btn-active: rgba(24, 24, 27, 0.12);
+      --rt-pill-active-bg: #18181b;
+      --rt-pill-active-fg: #ffffff;
+      --rt-green: #16a34a;
+      --rt-yellow: #ca8a04;
+      --rt-red: #dc2626;
+      --rt-accent: #2563eb;
+      --rt-tag-bg: rgba(24, 24, 27, 0.07);
+      --rt-tag-fg: #3f3f46;
+      --rt-toast-bg: #ffffff;
+      --rt-toast-ok: #15803d;
+      --rt-toast-err: #b91c1c;
+    }
+    .rt-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+    .rt-summary {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--rt-muted);
+      font-variant-numeric: tabular-nums;
+      min-width: 0;
+    }
+    .rt-summary strong {
+      color: var(--rt-fg);
+      font-weight: 600;
+    }
+    .rt-summary-dot {
+      opacity: 0.45;
+    }
+    .rt-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+    .rt-seg {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px;
+      border-radius: 8px;
+      border: 1px solid var(--rt-border);
+      background: var(--rt-btn-bg);
+      gap: 2px;
+    }
+    .rt-seg-btn {
+      height: 22px;
+      padding: 0 9px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--rt-muted);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 120ms ease, color 120ms ease;
+    }
+    .rt-seg-btn:hover {
+      color: var(--rt-fg);
+    }
+    .rt-seg-btn[aria-pressed="true"],
+    .rt-seg-btn.is-active {
+      background: var(--rt-pill-active-bg);
+      color: var(--rt-pill-active-fg);
+    }
+    .rt-sort-slot {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      z-index: 25;
+    }
+    .rt-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 26px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--rt-border-strong);
+      background: var(--rt-btn-bg);
+      color: var(--rt-fg);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
+    }
+    .rt-btn:hover:not(:disabled) {
+      background: var(--rt-btn-hover);
+    }
+    .rt-btn:active:not(:disabled) {
+      background: var(--rt-btn-active);
+    }
+    .rt-btn:disabled {
+      opacity: 0.58;
+      cursor: not-allowed;
+    }
+    .rt-btn-icon {
+      width: 28px;
+      padding: 0;
+    }
+    .rt-refresh-svg {
+      width: 13px;
+      height: 13px;
+      display: block;
+    }
+    .rt-refresh-svg.is-spinning {
+      animation: rtSpin 0.75s linear infinite;
+    }
+    @keyframes rtSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .rt-toast-bar {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--rt-border-strong);
+      background: var(--rt-toast-bg);
+      font-size: 12px;
+      line-height: 1.35;
+      color: var(--rt-fg);
+    }
+    .rt-toast-bar.is-visible {
+      display: flex;
+    }
+    .rt-toast-bar.is-ok {
+      border-color: rgba(52, 211, 153, 0.35);
+      color: var(--rt-toast-ok);
+    }
+    .rt-toast-bar.is-err {
+      border-color: rgba(239, 68, 68, 0.4);
+      color: var(--rt-toast-err);
+    }
+    .rt-table-scroll {
+      position: relative;
+      width: 100%;
+      max-height: 580px;
+      overflow-y: auto;
+      overflow-x: hidden;
+      border-radius: 10px;
+      border: 1px solid var(--rt-border);
+      background: var(--rt-surface);
+    }
+    .rt-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-family: inherit;
+      font-size: 12px;
+      line-height: 1.3;
+    }
+    .rt-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 4;
+      height: 34px;
+      padding: 0 8px;
+      background: var(--rt-surface-head);
+      color: var(--rt-muted);
+      font-size: 11px;
+      font-weight: 500;
+      text-align: left;
+      border-bottom: 1px solid var(--rt-border);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .rt-table thead th.is-num,
+    .rt-table tbody td.is-num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    .rt-table thead th[data-col="time"] { width: 10%; }
+    .rt-table thead th[data-col="session"] { width: 15%; }
+    .rt-table thead th[data-col="model"] { width: 16%; }
+    .rt-table thead th[data-col="account"] { width: 9%; }
+    .rt-table thead th[data-col="input"] { width: 12%; }
+    .rt-table thead th[data-col="cacheHit"] { width: 10%; }
+    .rt-table thead th[data-col="output"] { width: 7%; }
+    .rt-table thead th[data-col="cost"] { width: 8%; }
+    .rt-table thead th[data-col="duration"] { width: 13%; }
+
+    /* 响应式按顺序隐藏：账号 -> 会话 -> 输出 -> 费用，并重新分配可见列宽 */
+    .rt-root[data-hide-account="1"] [data-col="account"] { display: none; }
+    .rt-root[data-hide-session="1"] [data-col="session"] { display: none; }
+    .rt-root[data-hide-output="1"] [data-col="output"] { display: none; }
+    .rt-root[data-hide-cost="1"] [data-col="cost"] { display: none; }
+
+    .rt-root[data-hide-account="1"]:not([data-hide-session="1"]) thead th[data-col="time"] { width: 11%; }
+    .rt-root[data-hide-account="1"]:not([data-hide-session="1"]) thead th[data-col="session"] { width: 17%; }
+    .rt-root[data-hide-account="1"]:not([data-hide-session="1"]) thead th[data-col="model"] { width: 19%; }
+    .rt-root[data-hide-account="1"]:not([data-hide-session="1"]) thead th[data-col="input"] { width: 14%; }
+    .rt-root[data-hide-account="1"]:not([data-hide-session="1"]) thead th[data-col="cacheHit"] { width: 11%; }
+    .rt-root[data-hide-account="1"]:not([data-hide-session="1"]) thead th[data-col="output"] { width: 7%; }
+    .rt-root[data-hide-account="1"]:not([data-hide-session="1"]) thead th[data-col="cost"] { width: 9%; }
+    .rt-root[data-hide-account="1"]:not([data-hide-session="1"]) thead th[data-col="duration"] { width: 12%; }
+
+    .rt-root[data-hide-session="1"]:not([data-hide-output="1"]) thead th[data-col="time"] { width: 13%; }
+    .rt-root[data-hide-session="1"]:not([data-hide-output="1"]) thead th[data-col="model"] { width: 22%; }
+    .rt-root[data-hide-session="1"]:not([data-hide-output="1"]) thead th[data-col="input"] { width: 17%; }
+    .rt-root[data-hide-session="1"]:not([data-hide-output="1"]) thead th[data-col="cacheHit"] { width: 13%; }
+    .rt-root[data-hide-session="1"]:not([data-hide-output="1"]) thead th[data-col="output"] { width: 9%; }
+    .rt-root[data-hide-session="1"]:not([data-hide-output="1"]) thead th[data-col="cost"] { width: 10%; }
+    .rt-root[data-hide-session="1"]:not([data-hide-output="1"]) thead th[data-col="duration"] { width: 16%; }
+
+    .rt-root[data-hide-output="1"]:not([data-hide-cost="1"]) thead th[data-col="time"] { width: 14%; }
+    .rt-root[data-hide-output="1"]:not([data-hide-cost="1"]) thead th[data-col="model"] { width: 24%; }
+    .rt-root[data-hide-output="1"]:not([data-hide-cost="1"]) thead th[data-col="input"] { width: 19%; }
+    .rt-root[data-hide-output="1"]:not([data-hide-cost="1"]) thead th[data-col="cacheHit"] { width: 15%; }
+    .rt-root[data-hide-output="1"]:not([data-hide-cost="1"]) thead th[data-col="cost"] { width: 11%; }
+    .rt-root[data-hide-output="1"]:not([data-hide-cost="1"]) thead th[data-col="duration"] { width: 17%; }
+
+    .rt-root[data-hide-cost="1"] thead th[data-col="time"] { width: 16%; }
+    .rt-root[data-hide-cost="1"] thead th[data-col="model"] { width: 25%; }
+    .rt-root[data-hide-cost="1"] thead th[data-col="input"] { width: 22%; }
+    .rt-root[data-hide-cost="1"] thead th[data-col="cacheHit"] { width: 16%; }
+    .rt-root[data-hide-cost="1"] thead th[data-col="duration"] { width: 21%; }
+
+    .rt-row {
+      cursor: pointer;
+      transition: background-color 110ms ease;
+    }
+    .rt-row td {
+      height: 42px;
+      padding: 5px 8px;
+      border-bottom: 1px solid var(--rt-border);
+      vertical-align: middle;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-family: inherit;
+    }
+    .rt-row:hover td {
+      background: var(--rt-surface-hover);
+    }
+    .rt-row.is-expanded td {
+      background: var(--rt-surface-expanded);
+      border-bottom-color: transparent;
+    }
+    .rt-row.is-cache-zero td:first-child {
+      box-shadow: inset 3px 0 0 var(--rt-red);
+    }
+    .rt-row.is-error td:first-child {
+      color: var(--rt-red);
+    }
+    .rt-time-cell {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-variant-numeric: tabular-nums;
+      max-width: 100%;
+    }
+    .rt-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 500;
+      line-height: 1.3;
+      background: var(--rt-tag-bg);
+      color: var(--rt-tag-fg);
+      flex-shrink: 0;
+    }
+    .rt-tag-cli {
+      background: rgba(96, 165, 250, 0.16);
+      color: var(--rt-accent);
+    }
+    .rt-session-link {
+      display: inline-block;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      background: none;
+      border: none;
+      padding: 0;
+      margin: 0;
+      color: var(--rt-fg);
+      font-family: inherit;
+      font-size: 12px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .rt-session-link:hover {
+      color: var(--rt-accent);
+      text-decoration: underline;
+    }
+    .rt-cell-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+    .rt-cell-stack.is-right {
+      align-items: flex-end;
+    }
+    .rt-cell-main {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--rt-fg);
+    }
+    .rt-cell-main-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .rt-cell-sub {
+      font-size: 10.5px;
+      color: var(--rt-sub);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 100%;
+      font-variant-numeric: tabular-nums;
+    }
+    .rt-muted {
+      color: var(--rt-sub);
+    }
+    .rt-cost-val {
+      color: var(--rt-green);
+      font-weight: 500;
+    }
+    .rt-cost-val.is-unpriced {
+      color: var(--rt-sub);
+      font-weight: 400;
+    }
+    .rt-cache-cell {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      width: 100%;
+    }
+    .rt-cache-bar {
+      display: block;
+      width: 36px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--rt-border-strong);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .rt-cache-fill {
+      display: block;
+      height: 100%;
+      border-radius: 999px;
+    }
+    .rt-cache-fill.is-green { background: var(--rt-green); }
+    .rt-cache-fill.is-yellow { background: var(--rt-yellow); }
+    .rt-cache-fill.is-red { background: var(--rt-red); }
+    .rt-cache-pct {
+      min-width: 30px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-weight: 500;
+    }
+    .rt-cache-pct.is-green { color: var(--rt-green); }
+    .rt-cache-pct.is-yellow { color: var(--rt-yellow); }
+    .rt-cache-pct.is-red { color: var(--rt-red); }
+
+    .rt-detail-row td {
+      padding: 10px 14px 12px;
+      background: var(--rt-surface-expanded);
+      border-bottom: 1px solid var(--rt-border-strong);
+      white-space: normal;
+      cursor: default;
+    }
+    .rt-detail-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px 16px;
+      font-size: 11.5px;
+    }
+    .rt-detail-section {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--rt-border);
+      background: var(--rt-surface);
+      min-width: 0;
+    }
+    .rt-detail-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--rt-muted);
+      margin-bottom: 2px;
+    }
+    .rt-detail-kv {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
+    }
+    .rt-detail-k {
+      color: var(--rt-sub);
+      flex-shrink: 0;
+    }
+    .rt-detail-v {
+      color: var(--rt-fg);
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .rt-detail-id-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 100%;
+      min-width: 0;
+    }
+    .rt-copy-btn {
+      padding: 1px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--rt-border-strong);
+      background: var(--rt-btn-bg);
+      color: var(--rt-fg);
+      font-family: inherit;
+      font-size: 10.5px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .rt-copy-btn:hover {
+      background: var(--rt-btn-hover);
+    }
+    .rt-detail-err {
+      margin-top: 4px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: rgba(239, 68, 68, 0.10);
+      border: 1px solid rgba(239, 68, 68, 0.28);
+      color: var(--rt-red);
+      font-size: 11px;
+      word-break: break-all;
+      white-space: pre-wrap;
+    }
+    .rt-detail-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--rt-border);
+      flex-wrap: wrap;
+    }
+    .rt-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.5px;
+      font-weight: 500;
+    }
+    .rt-status-pill.is-ok { color: var(--rt-green); }
+    .rt-status-pill.is-err { color: var(--rt-red); }
+    .rt-status-pill.is-streaming { color: var(--rt-accent); }
+    .rt-empty {
+      padding: 36px 16px;
+      text-align: center;
+      color: var(--rt-sub);
+      font-size: 12.5px;
+    }
+    .rt-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 11px;
+      color: var(--rt-sub);
+      font-variant-numeric: tabular-nums;
+      padding: 0 2px;
+    }
+  `;
+
+  /**
+   * 创建独立的请求记录表格组件实例
+   * @param {HTMLElement} container 挂载容器
+   * @param {Object} options 配置与回调
+   */
+  function createRequestsTable(container, options = {}) {
+    if (!container) return null;
+    const doc = options.document || container.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    const win = options.window || (typeof window !== 'undefined' ? window : null);
+    if (!doc) return null;
+
+    const sortMod = options.sortDropdownMod
+      || (typeof rootScope !== 'undefined' ? rootScope.AGReqSortDropdown : null)
+      || (typeof window !== 'undefined' ? window.AGReqSortDropdown : null);
+
+    // 实例私有状态（不同实例之间完全隔离）
+    const state = {
+      statusFilter: options.initialStatusFilter || 'all',
+      sortBy: options.initialSortBy || 'time_desc',
+      sourceFilter: options.source || 'all',
+      accountScope: options.accountScope || 'all',
+      expandedCallId: null,
+      loadedCount: PAGE_STEP,
+      scrollTop: 0,
+      width: Number(options.initialWidth) || 0,
+      hiddenCols: [],
+      refreshBusy: false,
+      pricingSyncBusy: false,
+      lang: options.lang || 'zh-CN',
+      theme: options.theme || 'dark',
+      maxRows: Math.min(MAX_RECORDS, Math.max(1, Number(options.maxRows) || MAX_RECORDS)),
+      disposed: false
+    };
+
+    let toastTimer = null;
+    let toastState = null; // { kind: 'ok'|'err'|'info', text: '' }
+    let latestRecords = [];
+    let latestRenderedRows = [];
+    let latestVisibleKeys = [];
+    let latestRenderedMetaSig = '';
+    let latestPricingSig = '';
+    let latestRowCount = 0;
+
+    // 独立 Shadow Root（不克隆任何既有 DOM）
+    const hostEl = doc.createElement('div');
+    hostEl.className = 'ag-requests-table-host';
+    hostEl.setAttribute('data-ag-requests-table', 'true');
+    hostEl.setAttribute('data-theme', state.theme);
+    container.appendChild(hostEl);
+
+    const shadow = typeof hostEl.attachShadow === 'function'
+      ? hostEl.attachShadow({ mode: 'open' })
+      : hostEl;
+
+    const styleEl = doc.createElement('style');
+    styleEl.textContent = REQUESTS_TABLE_CSS + (typeof AG_UI_FEEDBACK_CSS === 'string' ? ('\n' + AG_UI_FEEDBACK_CSS) : '');
+    shadow.appendChild(styleEl);
+
+    const rootEl = doc.createElement('div');
+    rootEl.className = 'rt-root';
+    rootEl.setAttribute('data-theme', state.theme);
+    shadow.appendChild(rootEl);
+
+    // 1. 顶部工具栏
+    const toolbarEl = doc.createElement('div');
+    toolbarEl.className = 'rt-toolbar';
+
+    const summaryEl = doc.createElement('div');
+    summaryEl.className = 'rt-summary';
+    summaryEl.setAttribute('data-rt-summary', 'true');
+
+    const actionsEl = doc.createElement('div');
+    actionsEl.className = 'rt-actions';
+
+    // 全部 / 成功 / 异常 筛选
+    const filterSeg = doc.createElement('div');
+    filterSeg.className = 'rt-seg';
+    filterSeg.setAttribute('role', 'group');
+    filterSeg.setAttribute('aria-label', '状态筛选');
+    const filterBtns = {};
+    for (const [fk, fl] of [['all', '全部'], ['success', '成功'], ['error', '异常']]) {
+      const btn = doc.createElement('button');
+      btn.type = 'button';
+      btn.className = 'rt-seg-btn';
+      btn.setAttribute('data-rt-filter', fk);
+      btn.setAttribute('aria-pressed', state.statusFilter === fk ? 'true' : 'false');
+      btn.textContent = fl;
+      btn.addEventListener('click', () => {
+        if (state.statusFilter === fk) return;
+        state.statusFilter = fk;
+        state.loadedCount = PAGE_STEP;
+        render({ force: true });
+      });
+      filterBtns[fk] = btn;
+      filterSeg.appendChild(btn);
+    }
+
+    // 排序下拉（直接复用 req-sort-dropdown.js，挂载在本实例 Shadow Root 内）
+    const sortSlot = doc.createElement('div');
+    sortSlot.className = 'rt-sort-slot';
+    sortSlot.setAttribute('data-rt-sort-slot', 'true');
+
+    let sortCtrl = null;
+    if (sortMod && typeof sortMod.createReqSortDropdownController === 'function') {
+      sortCtrl = sortMod.createReqSortDropdownController({
+        document: doc,
+        lang: state.lang,
+        initialSort: state.sortBy,
+        options: EXTENDED_SORT_OPTIONS,
+        onChange: (nextSort) => {
+          state.sortBy = nextSort;
+          render({ force: true });
+        }
+      });
+      sortCtrl.mount(sortSlot, shadow);
+    }
+
+    // 同步价格按钮
+    const syncPriceBtn = doc.createElement('button');
+    syncPriceBtn.type = 'button';
+    syncPriceBtn.className = 'rt-btn';
+    syncPriceBtn.setAttribute('data-rt-action', 'sync-pricing');
+    syncPriceBtn.textContent = '同步价格';
+
+    // 刷新按钮
+    const refreshBtn = doc.createElement('button');
+    refreshBtn.type = 'button';
+    refreshBtn.className = 'rt-btn rt-btn-icon';
+    refreshBtn.setAttribute('data-rt-action', 'refresh');
+    refreshBtn.setAttribute('aria-label', '刷新');
+    refreshBtn.title = '刷新';
+    const refreshSvg = createRefreshSvg(doc);
+    refreshBtn.appendChild(refreshSvg);
+
+    actionsEl.appendChild(filterSeg);
+    actionsEl.appendChild(sortSlot);
+    actionsEl.appendChild(syncPriceBtn);
+    actionsEl.appendChild(refreshBtn);
+
+    toolbarEl.appendChild(summaryEl);
+    toolbarEl.appendChild(actionsEl);
+    rootEl.appendChild(toolbarEl);
+
+    // Toast 内联提示条（3 秒自动消失，不用 alert）
+    const toastEl = doc.createElement('div');
+    toastEl.className = 'rt-toast-bar';
+    toastEl.setAttribute('role', 'status');
+    toastEl.setAttribute('aria-live', 'polite');
+    toastEl.setAttribute('data-rt-toast', 'true');
+    rootEl.appendChild(toastEl);
+
+    // 2. 表格滚动容器 + Sticky 表头 + Tbody
+    const scrollWrap = doc.createElement('div');
+    scrollWrap.className = 'rt-table-scroll';
+    scrollWrap.setAttribute('data-rt-scroll', 'true');
+
+    const tableEl = doc.createElement('table');
+    tableEl.className = 'rt-table';
+
+    const theadEl = doc.createElement('thead');
+    const headTr = doc.createElement('tr');
+    const COLUMNS = [
+      { key: 'time', label: '时间', num: false },
+      { key: 'session', label: '会话', num: false },
+      { key: 'model', label: '模型', num: false },
+      { key: 'account', label: '账号', num: false },
+      { key: 'input', label: '输入', num: true },
+      { key: 'cacheHit', label: '缓存命中', num: true },
+      { key: 'output', label: '输出', num: true },
+      { key: 'cost', label: '费用', num: true },
+      { key: 'duration', label: '耗时', num: true }
+    ];
+    for (const col of COLUMNS) {
+      const th = doc.createElement('th');
+      th.setAttribute('data-col', col.key);
+      if (col.num) th.className = 'is-num';
+      th.textContent = col.label;
+      headTr.appendChild(th);
+    }
+    theadEl.appendChild(headTr);
+    tableEl.appendChild(theadEl);
+
+    const tbodyEl = doc.createElement('tbody');
+    tbodyEl.setAttribute('data-rt-tbody', 'true');
+    tableEl.appendChild(tbodyEl);
+
+    const emptyEl = doc.createElement('div');
+    emptyEl.className = 'rt-empty';
+    emptyEl.setAttribute('data-rt-empty', 'true');
+    emptyEl.style.display = 'none';
+    emptyEl.textContent = '当前筛选条件下暂无请求记录';
+
+    scrollWrap.appendChild(tableEl);
+    scrollWrap.appendChild(emptyEl);
+    rootEl.appendChild(scrollWrap);
+
+    // 3. 底部常驻状态条（分页信息 + 价格更新与来源）
+    const footerEl = doc.createElement('div');
+    footerEl.className = 'rt-footer';
+    const pagerInfoEl = doc.createElement('span');
+    pagerInfoEl.setAttribute('data-rt-pager', 'true');
+    const pricingFootEl = doc.createElement('span');
+    pricingFootEl.setAttribute('data-rt-pricing-footer', 'true');
+    footerEl.appendChild(pagerInfoEl);
+    footerEl.appendChild(pricingFootEl);
+    rootEl.appendChild(footerEl);
+
+    function createRefreshSvg(documentObj) {
+      const NS = 'http://www.w3.org/2000/svg';
+      const svg = documentObj.createElementNS(NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 16 16');
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('stroke', 'currentColor');
+      svg.setAttribute('stroke-width', '1.6');
+      svg.setAttribute('stroke-linecap', 'round');
+      svg.setAttribute('stroke-linejoin', 'round');
+      svg.setAttribute('class', 'rt-refresh-svg');
+      svg.setAttribute('aria-hidden', 'true');
+      const p1 = documentObj.createElementNS(NS, 'path');
+      p1.setAttribute('d', 'M13.5 8a5.5 5.5 0 1 1-1.35-3.6');
+      const p2 = documentObj.createElementNS(NS, 'path');
+      p2.setAttribute('d', 'M13.5 2.5v2.8h-2.8');
+      svg.appendChild(p1);
+      svg.appendChild(p2);
+      return svg;
+    }
+
+    function showToast(kind, text) {
+      if (state.disposed) return;
+      if (toastTimer) {
+        clearTimeout(toastTimer);
+        toastTimer = null;
+      }
+      toastState = { kind, text: String(text || '') };
+      toastEl.textContent = toastState.text;
+      toastEl.className = `rt-toast-bar is-visible${kind === 'ok' ? ' is-ok' : (kind === 'err' ? ' is-err' : '')}`;
+      toastTimer = setTimeout(() => {
+        toastTimer = null;
+        toastState = null;
+        if (!state.disposed) {
+          toastEl.className = 'rt-toast-bar';
+          toastEl.textContent = '';
+        }
+      }, TOAST_TTL_MS);
+    }
+
+    function applyResponsiveWidth(widthPx) {
+      const w = Number(widthPx);
+      if (Number.isFinite(w) && w > 0) state.width = w;
+      const hidden = computeResponsiveHiddenCols(state.width);
+      const prevKey = state.hiddenCols.join(',');
+      const nextKey = hidden.join(',');
+      state.hiddenCols = hidden;
+      for (const colKey of HIDDEN_COL_ORDER) {
+        if (hidden.includes(colKey)) rootEl.setAttribute(`data-hide-${colKey}`, '1');
+        else rootEl.removeAttribute(`data-hide-${colKey}`);
+      }
+      if (prevKey !== nextKey && state.expandedCallId) {
+        const detailTd = tbodyEl.querySelector('tr.rt-detail-row td');
+        if (detailTd) detailTd.setAttribute('colspan', String(COLUMNS.length - hidden.length));
+      }
+      return hidden;
+    }
+
+    function measureWidth() {
+      const extW = typeof options.getResponsiveWidth === 'function' ? Number(options.getResponsiveWidth() || 0) : 0;
+      const rectW = typeof hostEl.getBoundingClientRect === 'function' ? Number(hostEl.getBoundingClientRect().width || 0) : 0;
+      const w = extW || rectW || Number(hostEl.clientWidth || 0) || Number(container.clientWidth || 0) || state.width;
+      if (w > 0) applyResponsiveWidth(w);
+    }
+
+    let resizeObserver = null;
+    const RO = (win && win.ResizeObserver) || (typeof ResizeObserver !== 'undefined' ? ResizeObserver : null);
+    if (typeof RO === 'function') {
+      try {
+        resizeObserver = new RO((entries) => {
+          if (state.disposed) return;
+          const extW = typeof options.getResponsiveWidth === 'function' ? Number(options.getResponsiveWidth() || 0) : 0;
+          const entryW = entries?.[0]?.contentRect?.width;
+          if (extW > 0) applyResponsiveWidth(extW);
+          else if (Number(entryW) > 0) applyResponsiveWidth(entryW);
+          else measureWidth();
+        });
+        resizeObserver.observe(hostEl);
+      } catch { }
+    }
+    measureWidth();
+
+    function getAccountInfo(rec) {
+      if (typeof options.resolveAccount === 'function') {
+        const res = options.resolveAccount(rec);
+        if (res && (res.masked || res.email)) {
+          const email = String(res.email || '').trim();
+          const masked = String(res.masked || (email ? maskAccountEmail(email) : '—')).trim() || '—';
+          return { masked, email };
+        }
+      }
+      const rawEmail = String(rec?.accountEmail || rec?.email || '').trim();
+      if (rawEmail) return { masked: maskAccountEmail(rawEmail), email: rawEmail };
+      return { masked: '—', email: '' };
+    }
+
+    function getSessionTitle(rec) {
+      const direct = String(rec?.sessionTitle || rec?.title || '').trim();
+      if (direct) return direct;
+      if (rec?.cascadeId && typeof options.getSessionTitle === 'function') {
+        const t = String(options.getSessionTitle(rec.cascadeId) || '').trim();
+        if (t) return t;
+      }
+      if (rec?.cascadeId) return `#${String(rec.cascadeId).slice(0, 8)}`;
+      return '—';
+    }
+
+    function getPricingCatalogMeta() {
+      const cat = typeof options.getPricingCatalog === 'function' ? options.getPricingCatalog() : null;
+      const sources = Array.isArray(cat?.sources) && cat.sources.length
+        ? cat.sources.join(' + ')
+        : (cat?.source || '内置参考定价');
+      const updatedText = formatPricingUpdatedShort(cat?.updatedAt);
+      const sig = `${cat?.updatedAt || ''}|${cat?.modelCount || 0}|${cat?.customCount || 0}|${sources}`;
+      return { sources, updatedText, sig, raw: cat };
+    }
+
+    function getRawRecords() {
+      if (typeof options.getRecords === 'function') {
+        const arr = options.getRecords();
+        return Array.isArray(arr) ? arr : [];
+      }
+      return Array.isArray(latestRecords) ? latestRecords : [];
+    }
+
+    function filterAndSort(records) {
+      const srcFilter = state.sourceFilter || 'all';
+      const acctScope = state.accountScope || 'all';
+      const stFilter = state.statusFilter || 'all';
+
+      const scoped = records.filter((rec) => {
+        if (!rec || typeof rec !== 'object') return false;
+        const rSrc = rec.source === 'cli' ? 'cli' : 'desktop';
+        if (srcFilter === 'desktop' && rSrc !== 'desktop') return false;
+        if (srcFilter === 'cli' && rSrc !== 'cli') return false;
+        if (acctScope === 'unattributed') {
+          if (rec.accountScopeKey) return false;
+        } else if (acctScope && acctScope !== 'all') {
+          if (rec.accountScopeKey !== acctScope) return false;
+        }
+        return true;
+      });
+
+      const statusFiltered = scoped.filter((rec) => {
+        if (stFilter === 'all') return true;
+        const st = resolveRecordStatus(rec);
+        if (stFilter === 'success') return !st.isError;
+        if (stFilter === 'error') return st.isError;
+        return true;
+      });
+
+      const costCache = new Map();
+      const getCachedCost = (r) => {
+        if (!costCache.has(r)) costCache.set(r, computeRecordCostDetail(r, options));
+        return costCache.get(r);
+      };
+
+      const sortOpts = {
+        resolveCost: (r) => getCachedCost(r).costUSD ?? 0,
+        resolveSpeed: (r) => {
+          const sp = resolveSpeedPair(r, options);
+          return sp.e2e.valid ? { e2eSortValue: sp.e2e.tps, endToEndTps: sp.e2e.tps, hasValidE2e: true } : { hasValidE2e: false, unavailable: true };
+        }
+      };
+
+      const sorted = (sortMod && typeof sortMod.sortRequestRecords === 'function')
+        ? sortMod.sortRequestRecords(statusFiltered, state.sortBy, sortOpts)
+        : statusFiltered.slice();
+
+      return {
+        rows: sorted.slice(0, state.maxRows),
+        costCache
+      };
+    }
+
+    function renderSummary(rows, costCache) {
+      let totalTokens = 0;
+      let totalInputAll = 0;
+      let totalCacheReadAll = 0;
+      let totalCost = 0;
+      let totalSaved = 0;
+
+      for (const rec of rows) {
+        const c = costCache.get(rec) || computeRecordCostDetail(rec, options);
+        totalTokens += (c.inp + c.cacheRead + c.outp);
+        totalInputAll += (c.inp + c.cacheRead);
+        totalCacheReadAll += c.cacheRead;
+        if (c.isPriced && c.costUSD != null) totalCost += c.costUSD;
+        totalSaved += c.savedUSD || 0;
+      }
+
+      const avgHitText = totalInputAll > 0 ? `${Math.round((totalCacheReadAll / totalInputAll) * 100)}%` : '—';
+      summaryEl.replaceChildren();
+      const items = [
+        [`${rows.length} 条请求`, true],
+        [`总 Token ${formatCompactTokens(totalTokens)}`, false],
+        [`平均缓存命中 ${avgHitText}`, false],
+        [`总费用 ${formatUsd3(totalCost)}`, false],
+        [`缓存节省 ${formatUsd3(totalSaved)}`, false]
+      ];
+      items.forEach(([txt, strong], idx) => {
+        if (idx > 0) {
+          const dot = doc.createElement('span');
+          dot.className = 'rt-summary-dot';
+          dot.textContent = '·';
+          summaryEl.appendChild(dot);
+        }
+        const node = doc.createElement(strong ? 'strong' : 'span');
+        node.textContent = txt;
+        summaryEl.appendChild(node);
+      });
+    }
+
+    function buildDetailRow(rec, costDetail, speedPair, timeInfo, acctInfo, pricingMeta) {
+      const tr = doc.createElement('tr');
+      tr.className = 'rt-detail-row';
+      tr.setAttribute('data-rt-detail-for', getRecordKey(rec));
+
+      const td = doc.createElement('td');
+      td.setAttribute('colspan', String(Math.max(1, COLUMNS.length - state.hiddenCols.length)));
+
+      const grid = doc.createElement('div');
+      grid.className = 'rt-detail-grid';
+
+      const makeSection = (title) => {
+        const sec = doc.createElement('div');
+        sec.className = 'rt-detail-section';
+        const h = doc.createElement('div');
+        h.className = 'rt-detail-title';
+        h.textContent = title;
+        sec.appendChild(h);
+        return sec;
+      };
+      const addKv = (sec, key, val, titleAttr = '') => {
+        const row = doc.createElement('div');
+        row.className = 'rt-detail-kv';
+        const k = doc.createElement('span');
+        k.className = 'rt-detail-k';
+        k.textContent = key;
+        const v = doc.createElement('span');
+        v.className = 'rt-detail-v';
+        v.textContent = val;
+        if (titleAttr) v.title = titleAttr;
+        row.appendChild(k);
+        row.appendChild(v);
+        sec.appendChild(row);
+        return v;
+      };
+
+      // 1. 基本信息
+      const secBase = makeSection('请求信息');
+      const idRow = doc.createElement('div');
+      idRow.className = 'rt-detail-kv';
+      const idK = doc.createElement('span');
+      idK.className = 'rt-detail-k';
+      idK.textContent = '请求 ID';
+      const idWrap = doc.createElement('span');
+      idWrap.className = 'rt-detail-id-wrap';
+      const reqIdStr = String(rec?.callId || '—');
+      const idVal = doc.createElement('span');
+      idVal.className = 'rt-detail-v';
+      idVal.textContent = reqIdStr;
+      idVal.title = reqIdStr;
+      idWrap.appendChild(idVal);
+      if (reqIdStr !== '—') {
+        const copyBtn = doc.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'rt-copy-btn';
+        copyBtn.setAttribute('data-rt-copy-id', reqIdStr);
+        copyBtn.textContent = '复制';
+        copyBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const doCopy = typeof options.copyText === 'function'
+            ? () => options.copyText(reqIdStr)
+            : () => (win?.navigator?.clipboard?.writeText ? win.navigator.clipboard.writeText(reqIdStr) : Promise.resolve());
+          Promise.resolve(doCopy()).then(() => {
+            copyBtn.textContent = '已复制';
+            setTimeout(() => { if (!state.disposed) copyBtn.textContent = '复制'; }, 1500);
+          }).catch(() => { });
+        });
+        idWrap.appendChild(copyBtn);
+      }
+      idRow.appendChild(idK);
+      idRow.appendChild(idWrap);
+      secBase.appendChild(idRow);
+
+      addKv(secBase, '完整时间', timeInfo.isProvisional ? `≈${timeInfo.fullText}` : timeInfo.fullText, timeInfo.tooltip);
+      addKv(secBase, '来源', rec?.source === 'cli' ? 'CLI' : '桌面端');
+      addKv(secBase, '账号', acctInfo.masked, acctInfo.email || acctInfo.masked);
+      addKv(secBase, '会话', getSessionTitle(rec), getSessionTitle(rec));
+      grid.appendChild(secBase);
+
+      // 2. Token 明细
+      const secTok = makeSection('Token 明细');
+      addKv(secTok, '新增输入', formatExactInt(costDetail.inp));
+      addKv(secTok, '缓存读取', formatExactInt(costDetail.cacheRead));
+      addKv(secTok, '缓存写入', costDetail.hasCacheWrite ? formatExactInt(costDetail.cacheWrite) : '—');
+      addKv(secTok, '输出', formatExactInt(costDetail.outp));
+      if (costDetail.thinking > 0) {
+        addKv(secTok, '思考', formatExactInt(costDetail.thinking));
+      }
+      grid.appendChild(secTok);
+
+      // 3. 耗时明细
+      const secTime = makeSection('耗时与速度');
+      addKv(secTime, '首字耗时', formatDurationShort(rec?.ttftSec));
+      addKv(secTime, '流式耗时', formatDurationShort(rec?.streamingSec));
+      addKv(secTime, '总耗时', formatDurationShort(rec?.durationSec));
+      addKv(secTime, '流式速度', speedPair.streaming.text, speedPair.streaming.tooltip);
+      addKv(secTime, '端到端速度', speedPair.e2e.text, speedPair.e2e.tooltip);
+      grid.appendChild(secTime);
+
+      // 4. 费用明细
+      const secCost = makeSection('费用明细');
+      addKv(
+        secCost,
+        '新增输入',
+        costDetail.isPriced && costDetail.inputUnit != null
+          ? `${formatUsdUnit(costDetail.inputUnit)} · ${formatUsd3(costDetail.inputCost)}`
+          : '—'
+      );
+      addKv(
+        secCost,
+        '缓存读取',
+        costDetail.isPriced && costDetail.cacheUnit != null
+          ? `${formatUsdUnit(costDetail.cacheUnit)} · ${formatUsd3(costDetail.cacheCost)}`
+          : '—'
+      );
+      addKv(
+        secCost,
+        '输出',
+        costDetail.isPriced && costDetail.outputUnit != null
+          ? `${formatUsdUnit(costDetail.outputUnit)} · ${formatUsd3(costDetail.outputCost)}`
+          : '—'
+      );
+      addKv(secCost, '价格来源', pricingMeta.sources);
+      addKv(secCost, '价格更新', pricingMeta.updatedText);
+      grid.appendChild(secCost);
+
+      td.appendChild(grid);
+
+      // 5. 状态 + 错误原文 + 跳到会话按钮
+      const statusInfo = resolveRecordStatus(rec);
+      if (rec?.error) {
+        const errBox = doc.createElement('div');
+        errBox.className = 'rt-detail-err';
+        errBox.setAttribute('data-rt-error-text', 'true');
+        errBox.textContent = String(rec.error);
+        td.appendChild(errBox);
+      }
+
+      const detailFooter = doc.createElement('div');
+      detailFooter.className = 'rt-detail-footer';
+      const statusPill = doc.createElement('span');
+      statusPill.className = `rt-status-pill ${statusInfo.cls}`;
+      statusPill.textContent = `状态：${statusInfo.label}`;
+      detailFooter.appendChild(statusPill);
+
+      if (rec?.cascadeId) {
+        const jumpBtn = doc.createElement('button');
+        jumpBtn.type = 'button';
+        jumpBtn.className = 'rt-btn';
+        jumpBtn.setAttribute('data-rt-jump-session', String(rec.cascadeId));
+        jumpBtn.textContent = '跳到这个会话';
+        jumpBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          if (typeof options.onOpenSession === 'function') {
+            options.onOpenSession({
+              cascadeId: rec.cascadeId,
+              sessionId: rec.cascadeId,
+              title: getSessionTitle(rec)
+            });
+          }
+        });
+        detailFooter.appendChild(jumpBtn);
+      }
+
+      td.appendChild(detailFooter);
+      tr.appendChild(td);
+      return tr;
+    }
+
+    function buildDataRow(rec, idx, costDetail, pricingMeta, nowDate) {
+      const rowKey = getRecordKey(rec, idx);
+      const tr = doc.createElement('tr');
+      const cacheInfo = resolveCacheHitInfo(rec);
+      const statusInfo = resolveRecordStatus(rec);
+      const isExpanded = state.expandedCallId === rowKey;
+      tr.className = `rt-row${cacheInfo.isZero ? ' is-cache-zero' : ''}${statusInfo.isError ? ' is-error' : ''}${isExpanded ? ' is-expanded' : ''}`;
+      tr.setAttribute('data-rt-row-key', rowKey);
+      tr.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+
+      const timeInfo = formatTableTime(rec, nowDate);
+      const modelInfo = resolveModelDisplay(rec, options);
+      const acctInfo = getAccountInfo(rec);
+      const speedPair = resolveSpeedPair(rec, options);
+      const sessionTitle = getSessionTitle(rec);
+
+      // 1. 时间
+      const tdTime = doc.createElement('td');
+      tdTime.setAttribute('data-col', 'time');
+      if (timeInfo.tooltip) tdTime.title = timeInfo.tooltip;
+      const timeWrap = doc.createElement('span');
+      timeWrap.className = 'rt-time-cell';
+      const timeTxt = doc.createElement('span');
+      timeTxt.textContent = timeInfo.text;
+      timeWrap.appendChild(timeTxt);
+      if (rec?.source === 'cli') {
+        const cliTag = doc.createElement('span');
+        cliTag.className = 'rt-tag rt-tag-cli';
+        cliTag.textContent = 'CLI';
+        timeWrap.appendChild(cliTag);
+      }
+      tdTime.appendChild(timeWrap);
+      tr.appendChild(tdTime);
+
+      // 2. 会话
+      const tdSession = doc.createElement('td');
+      tdSession.setAttribute('data-col', 'session');
+      if (rec?.cascadeId) {
+        const link = doc.createElement('button');
+        link.type = 'button';
+        link.className = 'rt-session-link';
+        link.textContent = sessionTitle;
+        link.title = sessionTitle;
+        link.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          if (typeof options.onOpenSession === 'function') {
+            options.onOpenSession({
+              cascadeId: rec.cascadeId,
+              sessionId: rec.cascadeId,
+              title: sessionTitle
+            });
+          }
+        });
+        tdSession.appendChild(link);
+      } else {
+        tdSession.className = 'rt-muted';
+        tdSession.textContent = '—';
+      }
+      tr.appendChild(tdSession);
+
+      // 3. 模型
+      const tdModel = doc.createElement('td');
+      tdModel.setAttribute('data-col', 'model');
+      const mStack = doc.createElement('div');
+      mStack.className = 'rt-cell-stack';
+      const mMain = doc.createElement('div');
+      mMain.className = 'rt-cell-main';
+      const mName = doc.createElement('span');
+      mName.className = 'rt-cell-main-text';
+      mName.textContent = modelInfo.actual;
+      mName.title = modelInfo.actual;
+      mMain.appendChild(mName);
+      if (modelInfo.effort) {
+        const effTag = doc.createElement('span');
+        effTag.className = 'rt-tag';
+        effTag.textContent = modelInfo.effort;
+        mMain.appendChild(effTag);
+      }
+      mStack.appendChild(mMain);
+      if (modelInfo.requestedDiffText) {
+        const mSub = doc.createElement('div');
+        mSub.className = 'rt-cell-sub';
+        mSub.textContent = `请求 ${modelInfo.requestedDiffText}`;
+        mSub.title = `请求 ${modelInfo.requestedDiffText}`;
+        mStack.appendChild(mSub);
+      }
+      tdModel.appendChild(mStack);
+      tr.appendChild(tdModel);
+
+      // 4. 账号
+      const tdAccount = doc.createElement('td');
+      tdAccount.setAttribute('data-col', 'account');
+      tdAccount.className = acctInfo.masked === '—' ? 'rt-muted' : '';
+      tdAccount.textContent = acctInfo.masked;
+      if (acctInfo.email) tdAccount.title = acctInfo.email;
+      tr.appendChild(tdAccount);
+
+      // 5. 输入（主数字总输入，小字 缓存 xx · 新增 xx）
+      const tdInput = doc.createElement('td');
+      tdInput.setAttribute('data-col', 'input');
+      tdInput.className = 'is-num';
+      const totalIn = costDetail.inp + costDetail.cacheRead;
+      const inStack = doc.createElement('div');
+      inStack.className = 'rt-cell-stack is-right';
+      const inMain = doc.createElement('div');
+      inMain.className = 'rt-cell-main';
+      inMain.textContent = formatCompactTokens(totalIn);
+      const inSub = doc.createElement('div');
+      inSub.className = 'rt-cell-sub';
+      inSub.textContent = `缓存 ${formatCompactTokens(costDetail.cacheRead)} · 新增 ${formatCompactTokens(costDetail.inp)}`;
+      inStack.appendChild(inMain);
+      inStack.appendChild(inSub);
+      tdInput.appendChild(inStack);
+      tr.appendChild(tdInput);
+
+      // 6. 缓存命中（小进度条 + 百分比）
+      const tdCache = doc.createElement('td');
+      tdCache.setAttribute('data-col', 'cacheHit');
+      tdCache.className = 'is-num';
+      const cWrap = doc.createElement('div');
+      cWrap.className = 'rt-cache-cell';
+      if (cacheInfo.known) {
+        const bar = doc.createElement('span');
+        bar.className = 'rt-cache-bar';
+        const fill = doc.createElement('span');
+        fill.className = `rt-cache-fill is-${cacheInfo.tone}`;
+        fill.style.width = `${Math.max(0, Math.min(100, cacheInfo.pct))}%`;
+        bar.appendChild(fill);
+        const pct = doc.createElement('span');
+        pct.className = `rt-cache-pct is-${cacheInfo.tone}`;
+        pct.textContent = cacheInfo.text;
+        cWrap.appendChild(bar);
+        cWrap.appendChild(pct);
+      } else {
+        const pct = doc.createElement('span');
+        pct.className = 'rt-muted';
+        pct.textContent = '—';
+        cWrap.appendChild(pct);
+      }
+      tdCache.appendChild(cWrap);
+      tr.appendChild(tdCache);
+
+      // 7. 输出
+      const tdOutput = doc.createElement('td');
+      tdOutput.setAttribute('data-col', 'output');
+      tdOutput.className = 'is-num';
+      tdOutput.textContent = formatCompactTokens(costDetail.outp);
+      tr.appendChild(tdOutput);
+
+      // 8. 费用
+      const tdCost = doc.createElement('td');
+      tdCost.setAttribute('data-col', 'cost');
+      tdCost.className = `is-num rt-cost-val${costDetail.isPriced ? '' : ' is-unpriced'}`;
+      tdCost.textContent = costDetail.isPriced ? formatUsd3(costDetail.costUSD) : '—';
+      tr.appendChild(tdCost);
+
+      // 9. 耗时（总耗时 + 小字 首字 xx 秒 · xx tok/s）
+      const tdDur = doc.createElement('td');
+      tdDur.setAttribute('data-col', 'duration');
+      tdDur.className = 'is-num';
+      const durStack = doc.createElement('div');
+      durStack.className = 'rt-cell-stack is-right';
+      const durMain = doc.createElement('div');
+      durMain.className = 'rt-cell-main';
+      durMain.textContent = formatDurationShort(rec?.durationSec);
+      const durSub = doc.createElement('div');
+      durSub.className = 'rt-cell-sub';
+      durSub.textContent = `首字 ${formatDurationShort(rec?.ttftSec)} · ${speedPair.e2e.text}`;
+      if (speedPair.e2e.tooltip) durSub.title = speedPair.e2e.tooltip;
+      durStack.appendChild(durMain);
+      durStack.appendChild(durSub);
+      tdDur.appendChild(durStack);
+      tr.appendChild(tdDur);
+
+      tr.addEventListener('click', () => {
+        if (state.expandedCallId === rowKey) {
+          state.expandedCallId = null;
+        } else {
+          state.expandedCallId = rowKey;
+        }
+        render({ force: true, preserveScroll: true });
+      });
+
+      const detailTr = isExpanded
+        ? buildDetailRow(rec, costDetail, speedPair, timeInfo, acctInfo, pricingMeta)
+        : null;
+
+      return { tr, detailTr, rowKey };
+    }
+
+    function updateFooter(shownCount, totalCount, pricingMeta) {
+      if (totalCount <= 0) {
+        pagerInfoEl.textContent = '显示 0 / 共 0 条';
+      } else {
+        pagerInfoEl.textContent = `显示 1-${shownCount} / 共 ${totalCount} 条`;
+      }
+      pricingFootEl.textContent = `价格更新于 ${pricingMeta.updatedText} · 来源 ${pricingMeta.sources}`;
+    }
+
+    function syncFilterButtons() {
+      for (const [fk, btn] of Object.entries(filterBtns)) {
+        const active = state.statusFilter === fk;
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        btn.classList?.toggle?.('is-active', active);
+      }
+    }
+
+    function render(opts = {}) {
+      if (state.disposed) return;
+      const savedScrollTop = opts.preserveScroll !== false ? scrollWrap.scrollTop : 0;
+      syncFilterButtons();
+
+      const raw = getRawRecords();
+      const { rows, costCache } = filterAndSort(raw);
+      latestRenderedRows = rows;
+      latestRowCount = rows.length;
+
+      const pricingMeta = getPricingCatalogMeta();
+      renderSummary(rows, costCache);
+
+      const shownCount = Math.min(rows.length, Math.min(state.maxRows, state.loadedCount));
+      const visible = rows.slice(0, shownCount);
+      const visibleKeys = visible.map((r, i) => getRecordKey(r, i));
+
+      updateFooter(shownCount, rows.length, pricingMeta);
+
+      if (!visible.length) {
+        tbodyEl.replaceChildren();
+        emptyEl.style.display = 'block';
+        latestVisibleKeys = [];
+        latestPricingSig = pricingMeta.sig;
+        return;
+      }
+      emptyEl.style.display = 'none';
+
+      const metaSig = `${state.statusFilter}|${state.sortBy}|${state.sourceFilter}|${state.accountScope}|${state.expandedCallId || ''}|${state.hiddenCols.join(',')}`;
+      const canPrependOnly = !opts.force
+        && state.sortBy === 'time_desc'
+        && metaSig === latestRenderedMetaSig
+        && pricingMeta.sig === latestPricingSig
+        && latestVisibleKeys.length > 0
+        && visibleKeys.length >= latestVisibleKeys.length;
+
+      if (canPrependOnly) {
+        // 检查旧顶部 key 在新列表里的位置：若新记录只插在顶部，则直接 insertBefore 顶部新行，保留旧 DOM 与展开状态
+        const oldFirstKey = latestVisibleKeys[0];
+        const shiftIdx = visibleKeys.indexOf(oldFirstKey);
+        if (shiftIdx === 0 && visibleKeys.length === latestVisibleKeys.length && visibleKeys.every((k, i) => k === latestVisibleKeys[i])) {
+          return;
+        }
+        if (shiftIdx > 0) {
+          const tailMatch = latestVisibleKeys
+            .slice(0, Math.min(latestVisibleKeys.length, visibleKeys.length - shiftIdx))
+            .every((k, i) => visibleKeys[shiftIdx + i] === k);
+          if (tailMatch) {
+            const nowDate = new Date();
+            const firstExisting = tbodyEl.firstChild;
+            for (let i = 0; i < shiftIdx; i++) {
+              const rec = visible[i];
+              const costDetail = costCache.get(rec) || computeRecordCostDetail(rec, options);
+              const built = buildDataRow(rec, i, costDetail, pricingMeta, nowDate);
+              tbodyEl.insertBefore(built.tr, firstExisting);
+              if (built.detailTr) tbodyEl.insertBefore(built.detailTr, firstExisting);
+            }
+            // 超出当前页上限的尾部行裁掉（不含展开行）
+            while (tbodyEl.querySelectorAll('tr.rt-row').length > visible.length) {
+              const last = tbodyEl.lastElementChild;
+              if (!last) break;
+              last.remove();
+            }
+            latestVisibleKeys = visibleKeys;
+            scrollWrap.scrollTop = savedScrollTop;
+            return;
+          }
+        }
+      }
+
+      const nowDate = new Date();
+      const frag = doc.createDocumentFragment ? doc.createDocumentFragment() : null;
+      const targetParent = frag || tbodyEl;
+      if (!frag) tbodyEl.replaceChildren();
+
+      for (let i = 0; i < visible.length; i++) {
+        const rec = visible[i];
+        const costDetail = costCache.get(rec) || computeRecordCostDetail(rec, options);
+        const built = buildDataRow(rec, i, costDetail, pricingMeta, nowDate);
+        targetParent.appendChild(built.tr);
+        if (built.detailTr) targetParent.appendChild(built.detailTr);
+      }
+
+      if (frag) {
+        tbodyEl.replaceChildren(frag);
+      }
+
+      latestVisibleKeys = visibleKeys;
+      latestRenderedMetaSig = metaSig;
+      latestPricingSig = pricingMeta.sig;
+      scrollWrap.scrollTop = savedScrollTop;
+      state.scrollTop = savedScrollTop;
+    }
+
+    // 滚动监听：保留滚动位置，触底自动加载下一批 100 条（上限 300）
+    function onTableScroll() {
+      if (state.disposed) return;
+      state.scrollTop = scrollWrap.scrollTop || 0;
+      const nearBottom = (scrollWrap.scrollTop + scrollWrap.clientHeight) >= (scrollWrap.scrollHeight - 40);
+      if (nearBottom && state.loadedCount < Math.min(state.maxRows, latestRowCount)) {
+        state.loadedCount = Math.min(state.maxRows, state.loadedCount + PAGE_STEP);
+        render({ force: true, preserveScroll: true });
+      }
+    }
+    scrollWrap.addEventListener('scroll', onTableScroll);
+
+    // 刷新按钮交互（同步进入加载态并防重复提交，完成后 3 秒结果提示）
+    async function handleRefreshClick() {
+      if (state.refreshBusy || state.disposed) return;
+      state.refreshBusy = true;
+      refreshBtn.disabled = true;
+      refreshBtn.setAttribute('aria-busy', 'true');
+      refreshBtn.setAttribute('data-ag-fb-loading', 'true');
+      refreshBtn.setAttribute('data-ag-fb-has-spinner', 'true');
+      refreshBtn.classList?.add?.('ag-fb-loading');
+      refreshSvg.classList?.add?.('is-spinning');
+      const prevKeys = new Set(getRawRecords().map((r, i) => getRecordKey(r, i)));
+      try {
+        let res = null;
+        if (typeof options.onRefresh === 'function') {
+          res = await options.onRefresh();
+        }
+        if (state.disposed) return;
+        if (res && res.ok === false) {
+          showToast('err', `刷新失败：${res.error || '未知错误'}`);
+        } else {
+          const nextRecs = getRawRecords();
+          let added = 0;
+          for (let i = 0; i < nextRecs.length; i++) {
+            if (!prevKeys.has(getRecordKey(nextRecs[i], i))) added++;
+          }
+          if (typeof res?.addedCount === 'number') added = res.addedCount;
+          render({ force: true, preserveScroll: true });
+          showToast('ok', added > 0 ? `已刷新 · 新增 ${added} 条` : '已经是最新');
+        }
+      } catch (err) {
+        if (!state.disposed) {
+          showToast('err', `刷新失败：${err?.message || String(err || '未知错误')}`);
+        }
+      } finally {
+        state.refreshBusy = false;
+        if (!state.disposed) {
+          refreshBtn.disabled = false;
+          refreshBtn.removeAttribute('aria-busy');
+          refreshBtn.removeAttribute('data-ag-fb-loading');
+          refreshBtn.removeAttribute('data-ag-fb-has-spinner');
+          refreshBtn.classList?.remove?.('ag-fb-loading');
+          refreshSvg.classList?.remove?.('is-spinning');
+        }
+      }
+    }
+    refreshBtn.addEventListener('click', () => { void handleRefreshClick(); });
+
+    // 同步价格按钮交互（同步进入加载态并防重复提交，完成后 3 秒结果提示）
+    async function handleSyncPricingClick() {
+      if (state.pricingSyncBusy || state.disposed) return;
+      state.pricingSyncBusy = true;
+      syncPriceBtn.disabled = true;
+      syncPriceBtn.setAttribute('aria-busy', 'true');
+      syncPriceBtn.setAttribute('data-ag-fb-loading', 'true');
+      syncPriceBtn.classList?.add?.('ag-fb-loading');
+      syncPriceBtn.textContent = '同步中…';
+      try {
+        let res = null;
+        if (typeof options.onSyncPricing === 'function') {
+          res = await options.onSyncPricing();
+        }
+        if (state.disposed) return;
+        if (res && res.ok === false) {
+          showToast('err', `同步价格失败：${res.error || '未知错误'}`);
+        } else {
+          const updatedCount = Number(res?.modelCount ?? res?.updatedModels ?? res?.updatedCount ?? 0);
+          // 强制重新计算全部行的费用列与汇总条
+          latestPricingSig = '';
+          render({ force: true, preserveScroll: true });
+          showToast('ok', updatedCount > 0 ? `价格已同步 · 更新了 ${updatedCount} 个模型` : '价格已是最新');
+        }
+      } catch (err) {
+        if (!state.disposed) {
+          showToast('err', `同步价格失败：${err?.message || String(err || '未知错误')}`);
+        }
+      } finally {
+        state.pricingSyncBusy = false;
+        if (!state.disposed) {
+          syncPriceBtn.disabled = false;
+          syncPriceBtn.removeAttribute('aria-busy');
+          syncPriceBtn.removeAttribute('data-ag-fb-loading');
+          syncPriceBtn.classList?.remove?.('ag-fb-loading');
+          syncPriceBtn.textContent = '同步价格';
+        }
+      }
+    }
+    syncPriceBtn.addEventListener('click', () => { void handleSyncPricingClick(); });
+
+    // 按 Esc 收起当前展开行（捕获阶段拦截，防止冒泡误关闭整个个人详情页）
+    function onKeyDown(ev) {
+      if (state.disposed) return;
+      if (ev?.key === 'Escape' && state.expandedCallId) {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        ev.stopImmediatePropagation?.();
+        state.expandedCallId = null;
+        render({ force: true, preserveScroll: true });
+      }
+    }
+    doc.addEventListener?.('keydown', onKeyDown, true);
+
+    // 初始数据
+    if (Array.isArray(options.initialRecords)) {
+      latestRecords = options.initialRecords.slice();
+    }
+    render({ force: true, preserveScroll: false });
+
+    return {
+      host: hostEl,
+      shadow,
+      root: rootEl,
+      update(next = {}) {
+        if (state.disposed) return;
+        if (Array.isArray(next.records)) latestRecords = next.records.slice();
+        if (next.source !== undefined) state.sourceFilter = String(next.source || 'all');
+        if (next.accountScope !== undefined) state.accountScope = String(next.accountScope || 'all');
+        if (next.theme) {
+          state.theme = next.theme;
+          hostEl.setAttribute('data-theme', state.theme);
+          rootEl.setAttribute('data-theme', state.theme);
+        }
+        if (next.lang && next.lang !== state.lang) {
+          state.lang = next.lang;
+          sortCtrl?.setLang?.(state.lang);
+        }
+        measureWidth();
+        render({ force: Boolean(next.force), preserveScroll: true });
+      },
+      setScope({ source, accountScope } = {}) {
+        if (state.disposed) return;
+        let changed = false;
+        if (source !== undefined && String(source || 'all') !== state.sourceFilter) {
+          state.sourceFilter = String(source || 'all');
+          changed = true;
+        }
+        if (accountScope !== undefined && String(accountScope || 'all') !== state.accountScope) {
+          state.accountScope = String(accountScope || 'all');
+          changed = true;
+        }
+        if (changed) {
+          state.loadedCount = PAGE_STEP;
+          render({ force: true, preserveScroll: false });
+        }
+      },
+      setWidth(w) {
+        return applyResponsiveWidth(w);
+      },
+      setStatusFilter(fk) {
+        if (['all', 'success', 'error'].includes(fk)) {
+          state.statusFilter = fk;
+          state.loadedCount = PAGE_STEP;
+          render({ force: true, preserveScroll: false });
+        }
+      },
+      setSortBy(sk) {
+        const next = sortMod?.normalizeReqSortKey
+          ? sortMod.normalizeReqSortKey(sk, EXTENDED_SORT_OPTIONS)
+          : (EXTENDED_SORT_OPTIONS.includes(sk) ? sk : 'time_desc');
+        state.sortBy = next;
+        sortCtrl?.selectValue?.(next, { emit: false, closeAfter: true });
+        render({ force: true, preserveScroll: true });
+      },
+      triggerRefresh: handleRefreshClick,
+      triggerSyncPricing: handleSyncPricingClick,
+      loadNextPage() {
+        if (state.loadedCount < Math.min(state.maxRows, latestRowCount)) {
+          state.loadedCount = Math.min(state.maxRows, state.loadedCount + PAGE_STEP);
+          render({ force: true, preserveScroll: true });
+        }
+      },
+      refresh: () => render({ force: true, preserveScroll: true }),
+      getState: () => ({
+        ...state,
+        hiddenCols: state.hiddenCols.slice(),
+        renderedCount: latestVisibleKeys.length,
+        totalFilteredCount: latestRowCount,
+        sortDropdownState: sortCtrl?.getState?.() || null,
+        toast: toastState ? { ...toastState } : null
+      }),
+      destroy() {
+        if (state.disposed) return;
+        state.disposed = true;
+        if (toastTimer) {
+          clearTimeout(toastTimer);
+          toastTimer = null;
+        }
+        try { resizeObserver?.disconnect?.(); } catch { }
+        try { doc.removeEventListener?.('keydown', onKeyDown, true); } catch { }
+        try { scrollWrap.removeEventListener?.('scroll', onTableScroll); } catch { }
+        try { sortCtrl?.destroy?.(); } catch { }
+        try { hostEl.remove?.(); } catch { }
+      }
+    };
+  }
+
+  const exported = {
+    MAX_RECORDS,
+    PAGE_STEP,
+    TOAST_TTL_MS,
+    HIDDEN_COL_ORDER,
+    EXTENDED_SORT_OPTIONS,
+    REQUESTS_TABLE_CSS,
+    computeResponsiveHiddenCols,
+    maskAccountEmail,
+    formatTableTime,
+    resolveModelDisplay,
+    computeRecordCostDetail,
+    resolveCacheHitInfo,
+    resolveSpeedPair,
+    createRequestsTable
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = exported;
+  }
+  if (rootScope && typeof rootScope === 'object') {
+    rootScope.AGRequestsTable = exported;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));

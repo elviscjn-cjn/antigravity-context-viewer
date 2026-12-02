@@ -174,7 +174,7 @@ function aggregateModelMapForPeriod(dailyModelMap = {}, modelMetaByKey = {}, per
 }
 
 /**
- * ELV-58: 在终端查询累计 Token 消耗，读取口径与桌面面板保持严格一致
+ * 在终端查询累计 Token 消耗，读取口径与桌面面板保持严格一致
  */
 async function queryCliUsage(options = {}) {
   const period = ['today', 'week', 'month', 'all'].includes(options.period) ? options.period : 'all';
@@ -182,7 +182,7 @@ async function queryCliUsage(options = {}) {
   const modelQuery = options.model ? String(options.model).trim() : null;
   const now = options.now instanceof Date ? options.now : new Date();
 
-  // 强制 CLI 查询只读，绝不回退写入或清理备份
+  // 强制 CLI 查询只读，不回退写入或清理备份
   const history = options._history || await collector.collectTokenHistoryAsync({
     ...options,
     force: options.force !== false,
@@ -860,7 +860,7 @@ function computeCliSessionSpeedMetrics(latestCall, dbMeta = null, nowMs = Date.n
 }
 
 /**
- * ELV-59: 独立扫描 CLI 会话状态 (脱离桌面客户端与 CDP)，区分并发多 CLI 会话
+ * 独立扫描 CLI 会话状态 (脱离桌面客户端与 CDP)，区分并发多 CLI 会话
  */
 function scanCliSessions(options = {}) {
   const home = options.homeDir || os.homedir();
@@ -1156,7 +1156,7 @@ function maskSessionId(sessionId) {
 
 /**
  * 按精确 sessionId 与可选 source ('cli' | 'desktop') 只读查询单个会话详情
- * 严格按精确 ID 匹配；找不到或非法时直接报错，绝不回退选最近活跃、目录名或第一条
+ * 严格按精确 ID 匹配；找不到或非法时直接报错，不回退选最近活跃、目录名或第一条
  */
 function getSessionDetail({ sessionId, source = null, agCliDir = null, agDir = null, stateDir = null, homeDir = null, nowMs = Date.now() } = {}) {
   const cleanSid = String(sessionId || '').trim();
@@ -1220,6 +1220,7 @@ function getSessionDetail({ sessionId, source = null, agCliDir = null, agDir = n
     const grouped = typeof core.groupSessionCallsByTurns === 'function'
       ? core.groupSessionCallsByTurns(parsed.turns || [], rawMergedCalls, {
           cascadeId: cleanSid,
+          sessionSource: srcName,
           toolExecEvents: toolInsights.toolExecEvents,
           taskEvents: toolInsights.taskEvents
         })
@@ -1346,6 +1347,7 @@ function getSessionDetail({ sessionId, source = null, agCliDir = null, agDir = n
       requestCount: gTotals ? gTotals.callCount : flatCalls.length,
       modelBreakdown: grouped.modelBreakdown || [],
       sessionTokenTotals: gTotals,
+      ...(grouped.cliReportedUsage ? { cliReportedUsage: grouped.cliReportedUsage } : {}),
       speedTokPerSec: speedInfo.speedTokPerSec,
       speedSource: speedInfo.speedSource,
       latestCallMetrics: speedInfo.latestCallMetrics,
@@ -1364,6 +1366,7 @@ function getSessionDetail({ sessionId, source = null, agCliDir = null, agDir = n
         calls: flatCalls,
         modelBreakdown: grouped.modelBreakdown || [],
         sessionTokenTotals: gTotals,
+        ...(grouped.cliReportedUsage ? { cliReportedUsage: grouped.cliReportedUsage } : {}),
         contextChangeEvents,
         contextDeltaSummary: grouped.contextDeltaSummary || null,
         timingSummary: grouped.timingSummary || null,
@@ -1418,7 +1421,7 @@ function renderCliMonitorFrame(scanResult, options = {}) {
   if (sessions.length === 0) {
     return options.compact
       ? '[AG CLI] 未发现活跃 CLI 会话 | 上下文: --% (未知)'
-      : '=== Antigravity CLI 终端监视器 (ELV-59) ===\n当前未发现 CLI 会话. 请启动 agy 后自动刷新.';
+      : '=== Antigravity CLI 终端监视器 ===\n当前未发现 CLI 会话. 请启动 agy 后自动刷新.';
   }
 
   const primary = sessions[0];

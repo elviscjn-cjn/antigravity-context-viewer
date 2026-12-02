@@ -189,7 +189,7 @@ function harness() {
   };
 }
 
-test('v0.9.1 模块二 / A: 吸附列数严格锁死合法档位，绝不出现 5 列 7 列 9 列 11 列', async () => {
+test('吸附列数严格锁死合法档位，不出现 5 列 7 列 9 列 11 列', async () => {
   const h = harness();
   const api = h.sandbox.__AGContextMeter;
   try {
@@ -197,12 +197,12 @@ test('v0.9.1 模块二 / A: 吸附列数严格锁死合法档位，绝不出现 
     await h.flush();
 
     const spans = (tier) => Array.from(api.legalCockpitSpansForTest(tier));
-    assert.deepStrictEqual(spans('xl'), [4, 6, 8, 12], 'xl 宽屏仅允许 4/6/8/12 列');
-    assert.deepStrictEqual(spans('wide'), [6, 12], 'wide 侧栏仅允许 6/12 列');
+    assert.deepStrictEqual(spans('xl'), [3, 4, 6, 8, 12], 'xl 宽屏允许 3/4/6/8/12 列，支持四卡同行且杜绝碎列');
+    assert.deepStrictEqual(spans('wide'), [3, 4, 6, 12], 'wide 宽侧栏允许 3/4/6/12 列');
     assert.deepStrictEqual(spans('medium'), [6, 12], 'medium 侧栏仅允许 6/12 列');
     assert.deepStrictEqual(spans('narrow'), [12], 'narrow 窄栏锁死 12 列仅调高度');
 
-    const legalXl = [4, 6, 8, 12];
+    const legalXl = [3, 4, 6, 8, 12];
     for (let raw = 1; raw <= 12; raw++) {
       const snapped = api.snapCockpitSpanForTest(raw, 'xl');
       assert.ok(legalXl.includes(snapped), `xl 下 ${raw} 列必须吸附到合法档位，实际 ${snapped}`);
@@ -212,7 +212,7 @@ test('v0.9.1 模块二 / A: 吸附列数严格锁死合法档位，绝不出现 
     assert.equal(api.snapCockpitSpanForTest(9, 'xl'), 8, '9 列必须吸附为 8 列');
     assert.equal(api.snapCockpitSpanForTest(11, 'xl'), 12, '11 列必须吸附为 12 列');
     for (let raw = 1; raw <= 12; raw++) {
-      assert.ok([6, 12].includes(api.snapCockpitSpanForTest(raw, 'wide')), `wide 下 ${raw} 列必须吸附到 6 或 12`);
+      assert.ok([3, 4, 6, 12].includes(api.snapCockpitSpanForTest(raw, 'wide')), `wide 下 ${raw} 列必须吸附到合法档位`);
       assert.equal(api.snapCockpitSpanForTest(raw, 'narrow'), 12, 'narrow 下任何列数都必须锁死 12 列');
     }
   } finally {
@@ -220,7 +220,7 @@ test('v0.9.1 模块二 / A: 吸附列数严格锁死合法档位，绝不出现 
   }
 });
 
-test('v0.9.1 模块二 / A: 拖拽与缩放背后的虚框/定位槽已彻底删除，零紫色零虚线零占位大字', () => {
+test('拖拽与缩放背后的虚框/定位槽已已删除，无紫色虚线和占位大字', () => {
   // v0.9.1 实机反馈：中空虚框与定位槽非常廉价，必须整体删除
   assert.equal(STYLES_SOURCE.includes('.ag-widget-resize-snap-ghost'), false, '缩放吸附虚框样式必须彻底删除');
   assert.equal(STYLES_SOURCE.includes('.ctx-widget-resize-slot'), false, '缩放定位槽样式必须彻底删除');
@@ -239,7 +239,7 @@ test('v0.9.1 模块二 / A: 拖拽与缩放背后的虚框/定位槽已彻底删
   assert.doesNotMatch(STYLES_SOURCE, /ctx-widget-resize-handle:hover\s*\{\s*background:\s*rgba\(192,\s*132,\s*252/, '严禁残留紫色悬停底框');
 });
 
-test('v0.9.1 模块二 / A: 拖动期零尺寸过渡、短促弹簧时长与精细化抓手全部落地', () => {
+test('拖动期零尺寸过渡、短促弹簧时长与精细化抓手全部落地', () => {
   // .is-resizing 同时出现在「min-height 保底」组合选择器里，这里必须取真正带绝对定位的那条规则
   const resizingRule = (STYLES_SOURCE.match(/#pane-ctx-session \.ctx-widget-card\.is-resizing\s*\{([^}]*)\}/g) || [])
     .map(block => block.replace(/^[^{]*\{/, '').replace(/\}$/, ''))
@@ -281,7 +281,7 @@ test('v0.9.1 模块二 / A: 拖动期零尺寸过渡、短促弹簧时长与精�
   assert.match(GRID_SOURCE, /pointerY < bounds\.top \+ 48/, '必须使用 48px 边缘区判定');
 });
 
-test('v0.9.1 模块二 / B: 刷新按钮三态微交互与主进度条单次轻扫全部落地', () => {
+test('刷新按钮三态微交互与主进度条单次轻扫全部落地', () => {
   const refreshBtn = TPL_SOURCE.match(/<button id="btn-ctx-session-refresh"[\s\S]*?<\/button>/)?.[0] || '';
   assert.ok(refreshBtn, '必须保留刷新按钮');
   assert.match(refreshBtn, /data-refresh-state="idle"/, '刷新按钮必须维护 data-refresh-state 初始 idle');
@@ -326,7 +326,7 @@ test('v0.9.1 模块二 / B: 刷新按钮三态微交互与主进度条单次轻�
     '失败态绝不触发扫光');
 });
 
-test('v0.9.1 模块二 / C: 原始 i18n 键泄漏修复，session.ov.cacheHitLabel 与 costLabel 三语齐全', () => {
+test('原始 i18n 键泄漏修复，session.ov.cacheHitLabel 与 costLabel 三语齐全', () => {
   const bracketRegex = /[（）\(\)]/;
   for (const key of ['session.ov.cacheHitLabel', 'session.ov.costLabel']) {
     const line = I18N_SOURCE.match(new RegExp(`'${key.replace(/\./g, '\\.')}':\\s*\\{[^}]*\\}`))?.[0] || '';

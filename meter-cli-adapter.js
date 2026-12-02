@@ -141,15 +141,23 @@ function buildAdaptedProxyScript(originalContent, companionScriptPath, binaryPat
 }
 
 /**
- * Windows 兼容处理：获取 8.3 纯短路径以彻底避免空格被 Go statusline_runner 误分词
+ * Windows 兼容处理：获取 8.3 纯短路径以完全避免空格被 Go statusline_runner 误分词
  */
 function getShortPath(targetPath) {
   if (process.platform !== 'win32' || !targetPath || !targetPath.includes(' ')) {
     return targetPath;
   }
+  // Issue #146：路径会进入 cmd.exe 命令行解析。只对真实存在的绝对路径、且不含任何 cmd 元字符时才查询 8.3 短名，
+  // 其余情况直接返回原路径（调用方会回退到 .cmd 引导脚本），杜绝 & | < > ^ % ! " 等字符被 shell 解释执行。
+  const rawPath = String(targetPath);
+  if (!path.isAbsolute(rawPath) || /["&|<>^%!`\r\n]/.test(rawPath)) return targetPath;
   try {
-    const { execSync } = require('child_process');
-    const out = execSync(`cmd.exe /c "for %I in (\"${targetPath}\") do @echo %~sI"`, {
+    if (!fs.existsSync(rawPath)) return targetPath;
+  } catch { return targetPath; }
+  try {
+    const { execFileSync } = require('child_process');
+    const out = execFileSync('cmd.exe', ['/d', '/c', `for %I in ("${rawPath}") do @echo %~sI`], {
+      windowsVerbatimArguments: true,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 2000
@@ -165,11 +173,15 @@ function getShortPath(targetPath) {
 /**
  * 生成与 agy Go 宿主 statusline_runner 深度兼容的命令：
  * 1. 优先使用无空格的正斜杠路径（若含空格则提取 Windows 8.3 短路径）；
- * 2. 严禁在外层拼接转义双引号，因为 Go statusline_runner 会将引号作为字面文件名传给 node 导致模块找不到；
+ * 2. 不要在外层拼接转义双引号，因为 Go statusline_runner 会将引号作为字面文件名传给 node 导致模块找不到；
  * 3. 若路径含空格且无法获取 8.3 短名，则生成专属 acm-statusline.cmd 引导脚本.
  */
 function buildCompatibleStatusLineCommand(cliJsPath, options = {}) {
-  const normPath = path.resolve(cliJsPath);
+  const rawInput = String(cliJsPath || '').trim();
+  const isWinDrivePath = /^[a-zA-Z]:[\\/]/.test(rawInput);
+  const normPath = isWinDrivePath && process.platform !== 'win32'
+    ? rawInput.replace(/\\/g, '/')
+    : path.resolve(rawInput);
   const shortPath = getShortPath(normPath);
   const cleanPath = shortPath.replace(/\\/g, '/');
 
@@ -231,14 +243,18 @@ function installCliAdapter(options = {}) {
 
   // 配置 ~/.gemini/antigravity-cli/settings.json 中的 statusLine
   let statusLineConfigured = false;
+  let statusLineError = null;
   const settingsPath = options.settingsPath || getCliSettingsPath(options);
   try {
     fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
     let settingsObj = {};
     if (fs.existsSync(settingsPath)) {
-      try {
-        settingsObj = JSON.parse(fs.readFileSync(settingsPath, 'utf8')) || {};
-      } catch {}
+      // Issue #146：用户 settings.json 解析失败时不能当作空对象覆盖写回（会丢失全部原有配置），直接跳过 statusLine 配置并上报原因
+      const parsedSettings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+      if (!parsedSettings || typeof parsedSettings !== 'object' || Array.isArray(parsedSettings)) {
+        throw new Error('settings.json 顶层不是 JSON 对象');
+      }
+      settingsObj = parsedSettings;
     }
     const settingsBackupPath = options.settingsBackupPath || `${settingsPath}.bak`;
     if (!fs.existsSync(settingsBackupPath) && fs.existsSync(settingsPath)) {
@@ -260,7 +276,9 @@ function installCliAdapter(options = {}) {
     };
     fs.writeFileSync(settingsPath, JSON.stringify(settingsObj, null, 2) + '\n', 'utf8');
     statusLineConfigured = true;
-  } catch {}
+  } catch (err) {
+    statusLineError = String(err?.message || err || 'unknown').slice(0, 200);
+  }
 
   return {
     ok: true,
@@ -269,6 +287,7 @@ function installCliAdapter(options = {}) {
     backupPath,
     backupCreated,
     statusLineConfigured,
+    ...(statusLineError ? { statusLineError } : {}),
     settingsPath,
     chainInfo
   };

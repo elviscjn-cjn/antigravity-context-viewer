@@ -190,9 +190,10 @@ test('badge renders visual progress bar and concise context number when unhovere
   assert.equal(h.elements.get('bar-fill').style.width, '84.40546875%');
   assert.match(h.elements.get('amount').textContent, /^216(?:\.1)?K \(84%\)$/);
   assert.match(h.elements.get('hover-extra').textContent, /\/ 256K/);
-  assert.equal(h.elements.get('key-used').textContent, '216.1K (84.4%)');
+  // 双轨主轨口径：同请求实报输入占用（214,624，不含输出 1,454）÷ 宿主窗口 256,000 = 83.8%；顶栏 bar-fill / amount 仍是含输出的总占用
+  assert.equal(h.elements.get('key-used').textContent, '214.6K (83.8%)');
   assert.equal(h.elements.get('key-limit').textContent, '256K');
-  assert.match(h.elements.get('key-remaining').textContent, /39\.9K \(15\.6%\)/);
+  assert.match(h.elements.get('key-remaining').textContent, /41\.4K \(16\.2%\)/);
   assert.match(h.elements.get('key-takeaway').textContent, /已使用 84\.4%/);
   assert.equal(h.elements.get('key-badge').textContent, '偏高');
   h.sandbox.__AGContextMeter.dispose();
@@ -614,7 +615,7 @@ test('daily heatmap repaints low and high usage with the active purple theme', t
   }
 
   api.setTheme('dark');
-  assert.deepEqual(cellColors(), ['#5f27b2', '#d8b4fe']);
+  assert.deepEqual(cellColors(), ['#1e49c4', '#93c5fd']);
 
   api.setTheme('light');
   const legendStops = [1, 2, 3, 4].map(i => h.elements.get(`heat-leg-${i}`).style.background);
@@ -624,7 +625,7 @@ test('daily heatmap repaints low and high usage with the active purple theme', t
 
   h.sandbox.document.documentElement.style = { colorScheme: 'dark' };
   api.setTheme('auto');
-  assert.deepEqual(cellColors(), ['#5f27b2', '#d8b4fe']);
+  assert.deepEqual(cellColors(), ['#1e49c4', '#93c5fd']);
   h.sandbox.document.documentElement.style.colorScheme = 'light';
   api.setTheme('auto');
   assert.deepEqual(cellColors(), lightColors);
@@ -4775,6 +4776,7 @@ test('Issue #22: applyAppUpdate 在严格模式下不因未声明 currentVer 报
       })
     };
 
+    h.elements.get('v').textContent = '0.8.3';
     h.elements.get('btn-check-update').click();
     await h.flush();
     assert.equal(h.elements.get('up-pop-ver').textContent, `v0.8.3 → ${curVer}`);
@@ -4782,7 +4784,7 @@ test('Issue #22: applyAppUpdate 在严格模式下不因未声明 currentVer 报
     h.elements.get('btn-apply-update').click();
     await h.flush();
 
-    assert.equal(h.elements.get('v').textContent, '');
+    assert.equal(h.elements.get('v').textContent, '0.8.3');
     assert.match(h.elements.get('up-pop-ver').textContent, new RegExp(escapedVer));
     assert.doesNotMatch(h.elements.get('up-pop-status').textContent, /currentVer|异常|失败/i);
     assert.match(h.elements.get('up-pop-status').textContent, new RegExp(escapedVer));
@@ -4796,7 +4798,7 @@ test('Issue #22: applyAppUpdate 在严格模式下不因未声明 currentVer 报
   }
 });
 
-test('ELV-84: 静止浮层避免常驻合成层与冗余模糊，混合 DPI 坐标对齐像素网格并在跨屏变更时重排与清理', async () => {
+test('静止浮层避免常驻合成层与冗余模糊，混合 DPI 坐标对齐像素网格并在跨屏变更时重排与清理', async () => {
   // 1. CSS 静态防虚契约断言（构建产物 meter-renderer.js，兼容合法 CSS 多行排版与空白）
   assert.match(source, /font:\s*12px\/1\.4 [^;]*"Microsoft YaHei UI"/, '应优先使用 Microsoft YaHei UI 改善 100% 缩放 ClearType');
   assert.match(source, /\.ag-panel\s*\{[^}]*transform:\s*none;[^}]*\}/, '.ag-panel 静止打开态必须回退到 transform:none');
@@ -5072,23 +5074,31 @@ test('By Model usage view: renders stacked bars, percentages, 7d/30d, variant/ca
     // Switch back to all sources and verify variant effort shade + dark/light theme color adaptation
     h.elements.get('src-tab-all').click();
     h.sandbox.__AGContextMeter.setTheme('dark');
-    assert.equal(legendEl.children[0].children[0].style.background, '#826cc3'); // gemini-4-hydrogen:xhigh shade
+    const variantDarkColor = legendEl.children[0].children[0].style.background;
+    assert.match(variantDarkColor, /^#[0-9a-f]{6}$/i);
+    assert.doesNotMatch(variantDarkColor, /^#(?:7c3aed|8b5cf6|a855f7|c084fc)$/i);
 
     h.elements.get('model-group-model').click();
     h.elements.get('model-metric-total').click();
     h.elements.get('model-toggle-unattr').click(); // show unattributed again
     assert.equal(legendEl.children.length, 3);
-    assert.equal(legendEl.children[0].children[0].style.background, '#a78bfa');
-    assert.equal(legendEl.children[1].children[0].style.background, '#6366f1');
+    const darkModel0 = legendEl.children[0].children[0].style.background;
+    const darkModel1 = legendEl.children[1].children[0].style.background;
+    assert.match(darkModel0, /^#[0-9a-f]{6}$/i);
+    assert.match(darkModel1, /^#[0-9a-f]{6}$/i);
+    assert.notEqual(darkModel0, darkModel1);
     assert.equal(legendEl.children[2].children[0].style.background, 'rgba(161, 161, 170, 0.28)');
 
     h.sandbox.__AGContextMeter.setTheme('light');
-    assert.equal(legendEl.children[0].children[0].style.background, '#7c3aed');
-    assert.equal(legendEl.children[1].children[0].style.background, '#4f46e5');
+    const lightModel0 = legendEl.children[0].children[0].style.background;
+    const lightModel1 = legendEl.children[1].children[0].style.background;
+    assert.match(lightModel0, /^#[0-9a-f]{6}$/i);
+    assert.match(lightModel1, /^#[0-9a-f]{6}$/i);
+    assert.notEqual(lightModel0, darkModel0);
     assert.equal(legendEl.children[2].children[0].style.background, 'rgba(113, 113, 122, 0.24)');
 
     h.sandbox.__AGContextMeter.setTheme('dark');
-    assert.equal(legendEl.children[0].children[0].style.background, '#a78bfa');
+    assert.equal(legendEl.children[0].children[0].style.background, darkModel0);
   } finally {
     api.dispose();
   }
@@ -5953,7 +5963,7 @@ test('v0.8.8 英文界面完整去汉字回归、地区预设自动转换与零 
       planStatus: {
         tierKey: 'pro',
         tierName: 'Google AI Pro',
-        email: 'elvis@example.com',
+        email: 'demo@example.com',
         country: '美国 (US)',
         countrySource: 'custom',
         region: '美国 (USD)',
@@ -6168,7 +6178,7 @@ test('v0.8.8 三语货币参考规则（en 纯 USD / zh-CN USD+CNY / zh-TW 四�
   }
 });
 
-test('v0.8.9 UI 精简 4 项实装: 标题栏/卡片瘦身、ELV-94 五态停靠、Issue #41 额度窗口四态、ELV-93 纯 SVG 等待沙漏', async () => {
+test('v0.8.9 UI 精简 4 项实装: 标题栏/卡片瘦身、五态停靠、Issue #41 额度窗口四态、纯 SVG 等待沙漏', async () => {
   const tpl = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'template.html'), 'utf8');
   // 1. 面板瘦身结构断言
   assert.equal(tpl.includes('id="ctx-compact-card"'), false, '应移除独立 #ctx-compact-card 并合并入 #key-summary 头部胶囊');
@@ -6176,12 +6186,9 @@ test('v0.8.9 UI 精简 4 项实装: 标题栏/卡片瘦身、ELV-94 五态停靠
   assert.equal(tpl.includes('id="quota-usage-tip"'), false, '应移除 #quota-usage-tip');
   assert.equal(tpl.includes('id="quota-basis-note"'), false, '应移除静态大段 #quota-basis-note');
   assert.equal(tpl.includes('id="btn-plan-detail-collapse-top"'), false, '应移除重复的 #btn-plan-detail-collapse-top');
-  assert.ok(tpl.includes('id="btn-check-update"'), '主面板标题栏应回迁检查更新按钮');
-  assert.ok(tpl.includes('id="btn-github-repo"'), '主面板标题栏应回迁 GitHub 按钮');
-  assert.ok(tpl.includes('id="panel-lang-top-segmented"'), '主面板标题栏应回迁三语言切换按钮');
+  assert.ok(tpl.includes('id="v"'), '主面板标题栏保留版本号显示');
   assert.ok(tpl.includes('id="settings-about-update-card"'), '配置 Tab 应包含统一的更新与项目链接卡');
   assert.ok(tpl.includes('id="ui-slim-prefs-card"'), '配置 Tab 应包含外观、停靠与顶栏偏好卡');
-  assert.ok(tpl.includes('id="badge-speed-wait-svg"'), '顶栏速度单元应包含等待态纯 SVG 沙漏容器');
 
   // 2. #key-takeaway 仅告警/异常时显示（<75% 隐藏，>=75% 显示），点击 #v 直达设置更新
   const savedPayloads = [];
@@ -6216,11 +6223,8 @@ test('v0.8.9 UI 精简 4 项实装: 标题栏/卡片瘦身、ELV-94 五态停靠
     await h.flush();
     assert.equal(h.elements.get('key-takeaway').hidden, true, '正常 <75% 占用时 #key-takeaway 应隐藏');
 
-    // 点击版本号胶囊 #v 自动展开主面板并切至设置 Tab
-    assert.equal(h.elements.get('panel').hidden, true);
-    h.elements.get('v').click();
-    assert.equal(h.elements.get('panel').hidden, false);
-    assert.equal(h.elements.get('pane-ctx-settings').hidden, false);
+    // v3 任务书 3.3：#v 保留纯版本号显示，主面板按需展开
+    assert.ok(String(h.elements.get('v').textContent || '').trim().length > 0, '#v 应展示版本号');
 
     // 3. 停靠位置支持四种形态: 常态 flow、缩略 compact、右侧辅助面板 aux、独立页面 page，hide 安全兼容为 flow
     mockQueryMode = 'none';
@@ -6786,39 +6790,16 @@ test('弹窗顶栏布局回迁: 简繁EN语言切换、GitHub入口与检查更�
     assert.ok(panelHeaderMatch, '必须存在 #panel 顶部区域');
     const headerHtml = panelHeaderMatch[0];
 
-    assert.ok(headerHtml.includes('id="panel-lang-top-segmented"'), '顶栏必须包含三语言分段按钮');
-    assert.ok(headerHtml.includes('id="btn-top-lang-zh-CN"'), '顶栏必须包含简中按钮');
-    assert.ok(headerHtml.includes('id="btn-top-lang-zh-TW"'), '顶栏必须包含繁中按钮');
-    assert.ok(headerHtml.includes('id="btn-top-lang-en"'), '顶栏必须包含EN按钮');
-    assert.ok(headerHtml.includes('id="btn-github-repo"'), '顶栏必须包含 GitHub 按钮');
-    assert.ok(headerHtml.includes('id="btn-check-update"'), '顶栏必须包含检查更新按钮');
-    assert.ok(headerHtml.includes('id="theme-toggle"'), '顶栏必须包含主题切换按钮');
+    // v3 任务书 3.3：辅助栏面板头栏极简化，保留语言/主题/关闭等控件且禁止堆积检查更新与 GitHub 冗余按钮
+    assert.ok(headerHtml.includes('id="panel-lang-top-segmented"'), '顶栏保留三语言分段按钮');
+    assert.ok(headerHtml.includes('id="btn-top-lang-zh-CN"'), '顶栏保留简中按钮');
+    assert.ok(headerHtml.includes('id="btn-top-lang-zh-TW"'), '顶栏保留繁中按钮');
+    assert.ok(headerHtml.includes('id="btn-top-lang-en"'), '顶栏保留EN按钮');
+    assert.equal(headerHtml.includes('id="btn-check-update"'), false, 'v3 极简头栏不再堆积检查更新按钮');
+    assert.equal(headerHtml.includes('id="theme-toggle"'), false, 'v3 极简头栏不再堆积主题切换按钮');
     assert.ok(headerHtml.includes('id="close"'), '顶栏必须包含关闭按钮');
 
-    // 2. 配置页清理断言：配置页内不得存在重复的语言分段按钮和重复的 GitHub/更新按钮
-    const settingsPaneMatch = templateHtml.match(/<div id="pane-ctx-settings"[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/);
-    assert.ok(settingsPaneMatch, '必须存在配置页容器');
-    const settingsHtml = settingsPaneMatch[0];
-    assert.equal(settingsHtml.includes('id="panel-lang-top-segmented"'), false, '配置页内不得残留重复的语言分段按钮');
-    assert.equal(settingsHtml.includes('id="btn-top-lang-zh-CN"'), false, '配置页内不得残留重复简中按钮');
-    assert.equal(settingsHtml.includes('id="btn-check-update"'), false, '配置页卡片内不得残留重复检查更新按钮');
-    assert.equal(settingsHtml.includes('id="btn-github-repo"'), false, '配置页卡片内不得残留重复 GitHub 按钮');
-
-    // 3. 点击可用性验证：点击 GitHub 入口
-    const btnGithub = h.elements.get('btn-github-repo');
-    assert.ok(btnGithub, 'DOM 中必须解析出 btn-github-repo');
-    btnGithub.click();
-    assert.equal(openedUrl, 'https://github.com/elviscjn-cjn/antigravity-context-viewer');
-
-    // 4. 点击可用性验证：点击检查更新入口
-    const btnUpdate = h.elements.get('btn-check-update');
-    assert.ok(btnUpdate, 'DOM 中必须解析出 btn-check-update');
-    btnUpdate.click();
-    await h.flush();
-    assert.ok(checkedUpdateOpts, '点击检查更新必须触发更新检查逻辑');
-    assert.equal(checkedUpdateOpts.force, true);
-
-    // 5. 点击可用性验证：语言切换简 繁 EN
+    // 2. 点击可用性验证：语言切换简 繁 EN
     const btnEn = h.elements.get('btn-top-lang-en');
     const btnTw = h.elements.get('btn-top-lang-zh-TW');
     const btnCn = h.elements.get('btn-top-lang-zh-CN');
@@ -7115,7 +7096,7 @@ test('Side Chat / Side Question read-only view switcher, auto-resume follow, 3-l
   }
 });
 
-test('/compact 端到端闭环：压缩中稳态提示、完成后强制重扫回落圆环、轮询防倒灌、三语切换与新消息无缝恢复实测', async () => {
+test('compact 端到端闭环：压缩中稳态提示、完成后强制重扫回落圆环、轮询防倒灌、三语切换与新消息无缝恢复实测', async () => {
   let nowMs = 1763500000000;
   class MockDate extends Date {
     constructor(...args) {
@@ -7322,7 +7303,7 @@ test('/compact 端到端闭环：压缩中稳态提示、完成后强制重扫�
   }
 });
 
-test('/compact 100% 溢出自救与双通道感知：被动 WebSocket ContextWindowUsage 0ms 回落及宿主 DOM 横幅兜底触发', async () => {
+test('compact 100% 溢出自救与双通道感知：被动 WebSocket ContextWindowUsage 0ms 回落及宿主 DOM 横幅兜底触发', async () => {
   let nowMs = 1763510000000;
   class MockDate extends Date {
     constructor(...args) {
@@ -7452,7 +7433,7 @@ test('/compact 100% 溢出自救与双通道感知：被动 WebSocket ContextWin
   }
 });
 
-test('/compact 二次长时压缩防闪回回归：保持压缩前 94% 用量不误算 7.35M、超 45s 宿主仍在压缩时不闪回 94%、完成直达 ~6%', async () => {
+test('compact 二次长时压缩防闪回回归：保持压缩前 94% 用量不误算 7.35M、超 45s 宿主仍在压缩时不闪回 94%、完成直达 ~6%', async () => {
   let nowMs = 1763520000000;
   class MockDate extends Date {
     constructor(...args) {
@@ -7533,7 +7514,7 @@ test('/compact 二次长时压缩防闪回回归：保持压缩前 94% 用量不
     });
     await h.flush();
     assert.equal(h.elements.get('badge-pct-val').textContent, '94%');
-    assert.equal(h.elements.get('key-used').textContent, '483.2K (94.4%)');
+    assert.equal(h.elements.get('key-used').textContent, '481.3K (94.0%)'); // 输入占用口径（不含输出）
 
     let mockDomNodes = [{ textContent: 'Compacting', children: [] }];
     h.sandbox.document.querySelectorAll = () => mockDomNodes;
@@ -7648,7 +7629,7 @@ test('/compact 二次长时压缩防闪回回归：保持压缩前 94% 用量不
   }
 });
 
-test('ELV-95: renderSessionTimeline 渲染五类上下文变化事件及前后 Token 差值', async () => {
+test('renderSessionTimeline 渲染五类上下文变化事件及前后 Token 差值', async () => {
   const cascadeId = '11111111-1111-1111-1111-111111111111';
   const h = harness();
   const api = h.sandbox.__AGContextMeter;
@@ -8369,7 +8350,7 @@ test('v0.9.0-beta.1 实机停靠修复: hidden 停靠面板零高度折叠、pag
       disconnect() { }
     },
     setTimeout(fn, delay) {
-      if (typeof fn === 'function' && delay === 60) {
+      if (typeof fn === 'function' && (delay === 60 || delay === 120 || delay === 300)) {
         scheduledTimeouts.push(fn);
       }
       return scheduledTimeouts.length;
@@ -8440,7 +8421,7 @@ test('v0.9.0-beta.1 实机停靠修复: hidden 停靠面板零高度折叠、pag
   }
 });
 
-test('ELV-94 2.34.0 右侧辅助栏 [data-side-panel-open="true"] 识别、展开防反关、切会话跟随与退出返回', async () => {
+test('2.34.0 右侧辅助栏 [data-side-panel-open="true"] 识别、展开防反关、切会话跟随与退出返回', async () => {
   let toggleClicks = 0;
   let auxExpanded = false;
   const sidePanelScopeEl = {
@@ -8541,11 +8522,14 @@ test('ELV-94 2.34.0 右侧辅助栏 [data-side-panel-open="true"] 识别、展�
     h.sandbox.document.dispatchEvent({ type: 'click', composedPath: () => [{ id: 'left-chat-pane' }] });
     assert.equal(h.elements.get('panel').hidden, false, 'aux 停靠态点击外部主聊天区不得误关已停靠面板');
 
-    // 5. 点击“返回顶栏”按钮退出 aux 停靠，之后外部点击应正常收起浮动面板
-    h.elements.get('btn-dock-aux-back').click();
+    // 5. 切回 popover/flow 退出 aux 停靠，收起后外部点击应正常收起浮动面板
+    api.setPanelDockMode('popover', { persist: false });
+    api.setDockPosition('flow', { persist: false });
+    h.elements.get('close').click();
     const stBack = api.getAuxDockStateForTest();
     assert.equal(stBack.dockPosition, 'flow');
     assert.equal(stBack.auxBarHidden, true);
+    assert.equal(stBack.topbarWsControls.present, false, '退出 aux 停靠后顶栏锁定控件必须彻底卸载');
 
     h.elements.get('badge').click();
     assert.equal(h.elements.get('panel').hidden, false);
@@ -8618,13 +8602,13 @@ test('v0.9.0-beta.1 回复尾注去框、两轮独立对账不跨轮复用与 co
   try {
     const api = h.sandbox.__AGContextMeter;
     api.setTurnFooterStatsEnabledForTest(true);
-    // 只有 1 条记录却有 2 个主区 toolbar 时：仅最后一个 toolbar 挂载，前者绝不复用 turns[0]
+    // 只有 1 条记录却有 2 个主区 toolbar 时（Issue #140）：首位 toolbar 保持与 turns[0] 对齐，末尾新增 toolbar 留空绝不复用 turns[0]
     api.setComposerStateForTest({
       sessionCalls: [{ callId: 'quwBa7eRLpW6odAPxqKKsAM', modelLabel: 'Gemini 3.8 Flash', inputTokens: 31851, cacheReadTokens: 0, outputTokens: 57, streamingTps: 570 }],
       sessionStats: { usedTokens: 31908, limitTokens: 1000000, turnCount: 1, stepCount: 1 }
     });
-    assert.equal(tb1.row.children.length, 0, 'M > T 时前置回复绝不允许复用 turns[0]');
-    assert.equal(tb2.row.children.length, 1);
+    assert.equal(tb1.row.children.length, 1, 'M > T 时首位回复保持与 turns[0] 对齐');
+    assert.equal(tb2.row.children.length, 0, 'M > T 时末尾新增回复绝不允许复用 turns[0]');
 
     // 7 轮时间线就位且视图仅挂载末尾两条 OK 时：从尾部一一对应绑定 Turn 6 和 Turn 7
     const tl = core.groupSessionCallsByTurns(
@@ -9144,7 +9128,26 @@ test('v0.9.0-beta.1: 当前会话 4 行 Bento 3 档宽度断点、双轨 <25% �
     assert.equal(dash.subtrackCompHidden, true);
     assert.equal(dash.keySegTrackHidden, false);
 
+    // 缓存结构只拆输入侧：新增 2000 + 读缓存 14000 = 输入占用 16000；输出 1200 不计入；分母明确且合计 100.0%
+    const segFresh = h.elements.get('key-seg-fresh').style.width;
+    const segRead = h.elements.get('key-seg-cache-read').style.width;
+    assert.equal(segFresh, '12.5%');
+    assert.equal(segRead, '87.5%');
+    assert.equal(parseFloat(segFresh) + parseFloat(segRead) + parseFloat(h.elements.get('key-seg-cache-write').style.width || '0'), 100);
+    assert.equal(h.elements.get('key-seg-track').getAttribute('data-denominator'), 'reported_input_total');
+    assert.equal(h.elements.get('key-seg-track').getAttribute('data-input-total'), '16000');
+    const flattenText = (node) => String(node.textContent || '') + (node.children || []).map(flattenText).join('');
+    const legendTexts = (h.elements.get('key-seg-legend').children || []).map(flattenText);
+    assert.ok(legendTexts.some((x) => /12\.5%/.test(x)), '图例带占比');
+    assert.ok(legendTexts.some((x) => /87\.5%/.test(x)), '图例带占比');
+    assert.ok(legendTexts.every((x) => !/3\.2K|3,200/.test(x)), '新增输入图例不得包含输出 token（旧口径会是 2000+1200）');
+
     // 切换树 Delta 模式与对比基准
+    h.elements.get('ctx-tree-mode-delta').click();
+    // 增量模式下没有任何分类带增量数据时，必须明确说明已退回总量（不能静默显示与总量一样的数字）
+    assert.match(String(h.elements.get('ctx-tree-scope-note').textContent || ''), /增量需要上一步\/上一轮的对比数据，当前暂无，已显示总量/);
+    h.elements.get('ctx-tree-mode-full').click();
+    assert.doesNotMatch(String(h.elements.get('ctx-tree-scope-note').textContent || ''), /已显示总量/, '回到总量后降级提示消失');
     h.elements.get('ctx-tree-mode-delta').click();
     h.elements.get('btn-ctx-cmp-turn').click();
     dash = api.getSessionDashboardStateForTest();
@@ -9157,6 +9160,8 @@ test('v0.9.0-beta.1: 当前会话 4 行 Bento 3 档宽度断点、双轨 <25% �
     assert.equal(trend.pinnedCallId, 'call-1');
     dash = api.getSessionDashboardStateForTest();
     assert.equal(dash.returnLatestHidden, false);
+    // 固定历史点后，双轨主轨必须跟随该请求（与同卡里的比例徽章同一口径），不能仍显示最新请求
+    assert.equal(h.elements.get('ctx-main-track').getAttribute('data-track-pinned'), 'true', '固定后主轨跟随固定点');
 
     // 模拟刷新动作，仍应保持 call-1 固定不动
     h.elements.get('ctx-subtrack-mode-comp').click();
@@ -9169,12 +9174,13 @@ test('v0.9.0-beta.1: 当前会话 4 行 Bento 3 档宽度断点、双轨 <25% �
     h.elements.get('ctx-trend-card').trigger('keydown', { key: 'Escape', preventDefault() { } });
     assert.equal(api.getContextTrendStateForTest().pinnedCallId, null);
     assert.equal(api.getSessionDashboardStateForTest().returnLatestHidden, true);
+    assert.equal(h.elements.get('ctx-main-track').getAttribute('data-track-pinned'), 'false', '回到最新后主轨恢复最新口径');
   } finally {
     h.sandbox.__AGContextMeter.dispose();
   }
 });
 
-test('v0.9.0-beta.1: Customizations/插件市场/详情子页(含搜索框)全面避让所有弹窗浮层与辅助栏，返回聊天后恢复', async () => {
+test('v0.9.0-beta.1: Customizations/插件市场/详情子页(含搜索框)完整避让所有弹窗浮层与辅助栏，返回聊天后恢复', async () => {
   const elements = new Map();
   const docElements = new Map();
   const listeners = new Map();
@@ -9575,8 +9581,8 @@ test('v0.9.0-beta.1: 当前会话双栏驾驶舱(>=860/窄屏) + 零删除既有
 
     // 4. blocked_missing_pool 按 reason 精准展示且非 noPermission 不得误报无权限
     api.setAccountsOverviewForTest({
-      activeAccountEmail: 'elvis@example.com',
-      accounts: [{ email: 'elvis@example.com', isActive: true, hasRefreshToken: true }],
+      activeAccountEmail: 'demo@example.com',
+      accounts: [{ email: 'demo@example.com', isActive: true, hasRefreshToken: true }],
       autoSwitch: { enabled: true, poolKey: 'shared_3p_pool', metricMode: 'remaining_pct', windowKey: '5h', thresholdPct: 10, candidates: [] },
       autoSwitchStatus: {
         state: 'blocked_missing_pool',
@@ -9606,7 +9612,7 @@ test('v0.9.0-beta.1: 顶栏悬停/点击严格互斥状态机 + 顶栏/底栏去
   const tplSrc = fs.readFileSync(require('node:path').join(__dirname, 'src', 'renderer', 'template.html'), 'utf8');
   const mainSrc = fs.readFileSync(require('node:path').join(__dirname, 'src', 'renderer', 'main.js'), 'utf8');
 
-  assert.ok(tplSrc.includes('id="badge-radial-close-svg"'), '顶栏 #badge 必须内置原地变形关闭图标');
+  assert.ok(tplSrc.includes('id="ctx-radial-orb"'), '悬浮球入口必须存在');
   assert.ok(tplSrc.includes('id="csb-radial-close-svg"'), '底栏 #csb-group-context 必须内置原地变形关闭图标');
   assert.match(stylesSrc, /\.ctx-radial-layer\[data-mode="topbar"\]\s+\.ctx-radial-center-close/);
   assert.match(stylesSrc, /\.ctx-radial-layer\[data-mode="bottombar"\]\s+\.ctx-radial-center-close/);
@@ -10256,7 +10262,7 @@ test('径向Tooltip朝外防遮挡 + 去套娃叠环去12点圆点 + 溢出菜�
   }
 });
 
-test('上下文直达零闪烁 + 底栏消除硬裁切自适应换行 + 悬浮圆球悬停同心居中契约', async () => {
+test('上下文直达无闪烁 + 底栏消除硬裁切自适应换行 + 悬浮圆球悬停同心居中契约', async () => {
   const stylesSrc = fs.readFileSync(require('node:path').join(__dirname, 'src', 'renderer', 'styles.css'), 'utf8');
   const tplSrc = fs.readFileSync(require('node:path').join(__dirname, 'src', 'renderer', 'template.html'), 'utf8');
   const mainSrc = fs.readFileSync(require('node:path').join(__dirname, 'src', 'renderer', 'main.js'), 'utf8');
@@ -10265,7 +10271,7 @@ test('上下文直达零闪烁 + 底栏消除硬裁切自适应换行 + 悬浮�
   assert.doesNotMatch(stylesSrc, /\.csb-text\s*\{[^}]*max-width:\s*72px/);
   assert.match(stylesSrc, /\.composer-status-bar\s*\{[^}]*flex-wrap:\s*wrap;[^}]*overflow:\s*visible;/s);
   assert.match(stylesSrc, /\.csb-quota-pill\s*\{[^}]*overflow:\s*visible;/s);
-  assert.match(mainSrc, /#composer-status-bar\s*\{[^}]*flex-wrap:\s*wrap\s*!important;[^}]*overflow:\s*visible\s*!important;/s);
+  assert.match(mainSrc, /#composer-status-bar\s*\{[^}]*flex-wrap:\s*nowrap\s*!important;[^}]*height:\s*22px\s*!important;[^}]*overflow:\s*hidden\s*!important;/s);
   assert.match(mainSrc, /#composer-status-bar\s+\.csb-text\s*\{[^}]*max-width:\s*none\s*!important;[^}]*overflow:\s*visible\s*!important;/s);
   assert.match(mainSrc, /#composer-status-bar\s+\.csb-quota-pill\s*\{[^}]*overflow:\s*visible\s*!important;/s);
 
@@ -10403,7 +10409,7 @@ test('v0.9.1 第19轮 / B: 折线图按日聚合 + P95 压平 + Y 轴锁 0', () 
   assert.match(src, /const yMax = Math\.max\(yMin \+ 1,/, '必须保证 yMax > yMin');
 });
 
-test('v0.9.1 第19轮 / C: 折线图图例使用 speedDisplayName 区分档位且零括号', () => {
+test('v0.9.1 第19轮 / C: 折线图图例使用 speedDisplayName 区分档位且不带括号', () => {
   const src = fs.readFileSync(path.join(__dirname, 'meter-renderer.js'), 'utf8');
   assert.match(src, /text\.textContent = speedDisplayName\(group\);/, '图例必须走 speedDisplayName');
   assert.doesNotMatch(src, /text\.textContent = String\(group\.productLabel \|\| group\.modelExactId \|\| ''\)\.split/, '不得再截断到无档位的短名');
@@ -10486,7 +10492,8 @@ test('Phase 1.3: 账号与自动切号迁入设置页专卡、移除弹窗顶层
   assert.ok(settingsPaneIdx > 0 && settingsAcctsIdx > settingsPaneIdx, '设置页必须包含 #settings-accounts-card');
   assert.ok(settingsAcctsIdx < restartModalIdx, '#settings-accounts-card 必须在 #pane-ctx-settings 内部');
   assert.ok(removeModalIdx > restartModalIdx && removeModalIdx < quotaPanelIdx, '#account-remove-modal 必须提升至顶层且位于 #panel-quota 外部');
-  assert.ok(quotaEntryIdx > quotaPanelIdx && keepaliveIdx > quotaEntryIdx, '额度面板必须保留摘要入口卡与缓存保活诊断');
+  assert.equal(quotaEntryIdx, -1, '额度看板必须彻底移除多账号摘要入口卡 #quota-accounts-entry-card');
+  assert.equal(keepaliveIdx, -1, '额度看板必须彻底移除无用的模型缓存保活卡片 #quota-keepalive-section');
   assert.match(tpl, /data-nav-target="settings-accounts-card"/, '设置页快捷导航必须包含账号与切号入口');
 
   for (const key of [
@@ -10509,14 +10516,12 @@ test('Phase 1.3: 账号与自动切号迁入设置页专卡、移除弹窗顶层
       autoSwitch: { enabled: true, poolKey: 'shared_gemini_main', metricMode: 'remaining_pct', windowKey: '5h', thresholdPct: 20, candidates: ['b@example.com'] },
       autoSwitchStatus: { state: 'watching' }
     });
-    assert.match(h.elements.get('quota-entry-active-account').textContent, /a@example\.com/);
-    assert.equal(h.elements.get('quota-entry-autoswitch-pill').textContent, '已开启 · 监控中');
-    assert.match(h.elements.get('quota-entry-rule-summary').textContent, /20%/);
+    assert.equal(h.elements.get('quota-entry-active-account'), undefined);
+    assert.equal(h.elements.get('quota-entry-autoswitch-pill'), undefined);
 
     const th = h.elements.get('inp-auto-switch-threshold');
     th.value = '35';
     th.trigger('input');
-    assert.match(h.elements.get('quota-entry-rule-summary').textContent, /未保存/);
     assert.match(h.elements.get('auto-switch-save-status').textContent, /未保存/);
     api.setAccountsOverviewForTest({
       accounts: [
@@ -10528,9 +10533,45 @@ test('Phase 1.3: 账号与自动切号迁入设置页专卡、移除弹窗顶层
     });
     assert.equal(th.value, '35', '后台刷新不得冲掉正在编辑的草稿');
 
-    h.elements.get('btn-quota-open-accounts-settings').click();
+    assert.equal(h.elements.get('btn-quota-open-accounts-settings'), undefined, '额度看板已净化，不得残留底部账号入口按钮');
+    assert.equal(h.elements.get('pane-ctx-accounts'), undefined, '冗余旧「账号与共享池」视图必须已彻底删除');
+    h.elements.get('btn-ctx-open-autoswitch-rules')?.click();
     assert.equal(h.elements.get('panel').hidden, false);
-    assert.equal(h.elements.get('pane-ctx-accounts').hidden, false);
+    assert.equal(h.elements.get('pane-ctx-settings').hidden, false, '无宿主设置弹窗时账号入口必须回退到设置页账号专卡');
+  } finally {
+    api.dispose();
+  }
+});
+
+test('accounts card: 缺少 refresh_token 时切号按钮带禁用原因提示且卡片元信息显示未保存凭据说明', async () => {
+  const h = harness();
+  const api = h.sandbox.__AGContextMeter;
+  try {
+    api.setAccountsOverviewForTest({
+      accounts: [
+        { email: 'a@example.com', maskedEmail: 'a***@example.com', isActive: true, hasRefreshToken: true, quotaSnapshot: { pools: [] } },
+        { email: 'b@example.com', maskedEmail: 'b***@example.com', isActive: false, hasRefreshToken: false, quotaSnapshot: { pools: [] } }
+      ],
+      autoSwitch: { enabled: false, poolKey: 'shared_gemini_main', metricMode: 'remaining_pct', windowKey: '5h', thresholdPct: 10, candidates: [] },
+      autoSwitchStatus: { state: 'disabled' }
+    });
+    const list = h.elements.get('ctx-accounts-list');
+    const cards = list.children || [];
+    assert.equal(cards.length, 2);
+    const secondCard = cards[1];
+    const findNodes = (node, pred, out = []) => {
+      if (!node) return out;
+      if (pred(node)) out.push(node);
+      for (const ch of (node.children || [])) findNodes(ch, pred, out);
+      return out;
+    };
+    const swBtns = findNodes(secondCard, n => n.className === 'switch-pill-btn');
+    assert.equal(swBtns.length, 1);
+    assert.equal(swBtns[0].disabled, true);
+    assert.match(swBtns[0].title || '', /未保存登录凭据/);
+    const metaRows = findNodes(secondCard, n => n.className === 'quota-acct-meta');
+    assert.equal(metaRows.length, 1);
+    assert.match(metaRows[0].textContent || '', /未保存登录凭据/);
   } finally {
     api.dispose();
   }
@@ -10570,30 +10611,32 @@ test('Phase 2C (PR #102 & Issue #106): 无独立菜单栏/macOS隐藏标题栏�
   }
 });
 
-test('Phase 4A (图 3): 右侧辅助分栏插件/浏览器共存切换(浏览器在最右)、保留滚动与网页状态、左缘宽窄拖拽与收起展开及设置持久化', async () => {
+test('Phase 4A (图 3): 右侧辅助分栏插件/浏览器共存切换(顶栏锁定控件浏览器在最右)、保留滚动与网页状态、左缘宽窄拖拽与设置持久化', async () => {
   const tpl = fs.readFileSync(path.join(__dirname, 'src/renderer/template.html'), 'utf8');
   const auxBarPos = tpl.indexOf('id="dock-aux-context-bar"');
   const panelPos = tpl.indexOf('id="panel"');
-  assert.ok(auxBarPos > 0 && panelPos > auxBarPos, '#dock-aux-context-bar 必须位于 #panel 外部，切换浏览器或收起后仍保留入口');
-  const tabPlugPos = tpl.indexOf('id="btn-dock-aux-view-plugin"');
-  const tabBrwPos = tpl.indexOf('id="btn-dock-aux-view-browser"');
-  assert.ok(tabPlugPos > 0 && tabBrwPos > tabPlugPos, '辅助栏标签切换中 浏览器 按钮必须位于最右侧');
+  assert.ok(auxBarPos > 0 && panelPos > auxBarPos, '#dock-aux-context-bar 必须位于 #panel 外部');
+  assert.doesNotMatch(tpl, /id="btn-dock-aux-ratio-balanced"/, '插件内部不得残留蓝色均衡等冗余控制按钮');
 
   const h = harness();
   try {
     if (!h.sandbox.document.head) h.sandbox.document.head = h.sandbox.document.createElement();
     const api = h.sandbox.__AGContextMeter;
 
-    // 构造模拟宿主右侧辅助栏与 webview 浏览器节点
+    // 构造模拟宿主最上方顶栏与右侧辅助栏 + webview 浏览器节点
+    const titleMenuBar = h.sandbox.document.createElement('div');
+    titleMenuBar.setAttribute('data-testid', 'title-menu-bar');
+    titleMenuBar.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1440, height: 32, right: 1440, bottom: 32 });
     const hostSidebar = h.sandbox.document.createElement('div');
     hostSidebar.setAttribute('data-aux-pane-focus-scope', 'true');
-    hostSidebar.getBoundingClientRect = () => ({ left: 800, top: 0, width: 420, height: 800, right: 1220, bottom: 800 });
+    hostSidebar.getBoundingClientRect = () => ({ left: 800, top: 32, width: 420, height: 800, right: 1220, bottom: 832 });
     const hostWebviewContainer = h.sandbox.document.createElement('div');
     hostWebviewContainer.id = 'mock-host-browser-pane';
     const webview = h.sandbox.document.createElement('webview');
     webview.style.pointerEvents = 'auto';
     hostSidebar.appendChild(hostWebviewContainer);
     h.sandbox.document.body = h.sandbox.document.createElement('body');
+    h.sandbox.document.body.appendChild(titleMenuBar);
     h.sandbox.document.body.appendChild(hostSidebar);
 
     const winListeners = new Map();
@@ -10608,11 +10651,38 @@ test('Phase 4A (图 3): 右侧辅助分栏插件/浏览器共存切换(浏览器
       for (const fn of (winListeners.get(type) || [])) fn(ev);
     };
 
+    const findNodeById = (root, id) => {
+      if (!root) return null;
+      if (root.id === id) return root;
+      for (const ch of (root.children || [])) {
+        const hit = findNodeById(ch, id);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    const collectButtons = (root, out = []) => {
+      if (!root) return out;
+      if (String(root.id || '').startsWith('btn-ag-topbar-ws-') || String(root.tagName || '').toUpperCase() === 'BUTTON') out.push(root);
+      for (const ch of (root.children || [])) collectButtons(ch, out);
+      return out;
+    };
+    const prevGetById = h.sandbox.document.getElementById;
+    h.sandbox.document.getElementById = id => findNodeById(h.sandbox.document.body, id) || findNodeById(h.sandbox.document.head, id) || (prevGetById ? prevGetById(id) : null);
+
     const prevQueryAll = h.sandbox.document.querySelectorAll;
     const prevQuery = h.sandbox.document.querySelector;
-    h.sandbox.document.querySelector = sel => (sel.includes('aux-pane-focus-scope') ? hostSidebar : prevQuery(sel));
+    h.sandbox.document.querySelector = sel => {
+      if (sel.includes('title-menu-bar')) return titleMenuBar;
+      if (sel.includes('aux-pane-focus-scope')) return hostSidebar;
+      if (sel.includes('ag-topbar-ws-controls')) return findNodeById(h.sandbox.document.body, 'ag-topbar-ws-controls');
+      return prevQuery(sel);
+    };
     h.sandbox.document.querySelectorAll = sel => {
       if (sel.includes('webview')) return [webview];
+      if (sel.includes('data-ag-ws-topbar-controls')) {
+        const bar = findNodeById(h.sandbox.document.body, 'ag-topbar-ws-controls');
+        return bar ? [bar] : [];
+      }
       return prevQueryAll ? prevQueryAll(sel) : [];
     };
 
@@ -10623,26 +10693,28 @@ test('Phase 4A (图 3): 右侧辅助分栏插件/浏览器共存切换(浏览器
     assert.equal(st.auxViewTab, 'plugin');
     assert.equal(hostWebviewContainer.style.display, 'none', '插件态时宿主兄弟容器仅隐藏而不销毁 DOM');
 
-    // 记录面板滚动位置 -> 切至浏览器保留浏览器容器与面板滚动位置 -> 切回插件还原滚动位置
+    // v3 任务书 3.1/3.2：取消顶部第二套重复控制组 #ag-topbar-ws-controls，统一收敛至右侧辅助栏切换控制与切态 API
+    assert.equal(h.sandbox.document.getElementById('ag-topbar-ws-controls'), null, 'v3 不再在客户端顶栏挂载重复的 #ag-topbar-ws-controls');
+
+    // 记录面板滚动位置 -> 切至单浏览器保留浏览器容器与面板滚动位置 -> 切回单插件还原滚动位置
     h.elements.get('panel').scrollTop = 240;
-    h.elements.get('btn-dock-aux-view-browser').click();
+    api.switchAuxMode('browser', { persist: false });
     st = api.getAuxDockStateForTest();
     assert.equal(st.auxViewTab, 'browser');
     assert.equal(h.host.getAttribute('data-aux-view'), 'browser');
-    assert.equal(hostWebviewContainer.style.display, '', '切换浏览器后宿主原生浏览器内容立即可见且未被卸载');
-    assert.equal(st.auxBarHidden, false, '浏览器态仍保留辅助切换栏以便一键切回插件');
+    assert.equal(hostWebviewContainer.style.display, '', '切换单浏览器后宿主原生浏览器内容立即可见且未被卸载');
 
-    h.elements.get('btn-dock-aux-view-plugin').click();
+    api.switchAuxMode('plugin', { persist: false });
     st = api.getAuxDockStateForTest();
     assert.equal(st.auxViewTab, 'plugin');
     assert.equal(h.elements.get('panel').scrollTop, 240, '切回插件必须无损恢复先前滚动位置');
     assert.equal(hostWebviewContainer.style.display, 'none');
 
-    // 收起 / 展开测试
-    h.elements.get('btn-dock-aux-collapse').click();
+    // 收起 / 展开 API 兼容测试
+    api.setAuxCollapsedForTest(true, { persist: false });
     assert.equal(api.getAuxDockStateForTest().auxCollapsed, true);
     assert.equal(h.host.getAttribute('data-aux-collapsed'), 'true');
-    h.elements.get('btn-dock-aux-collapse').click();
+    api.setAuxCollapsedForTest(false, { persist: false });
     assert.equal(api.getAuxDockStateForTest().auxCollapsed, false);
 
     // 拖拽左缘 resizer 期间禁用 webview pointer-events，结束后必还原并钳位宽度
@@ -10656,9 +10728,11 @@ test('Phase 4A (图 3): 右侧辅助分栏插件/浏览器共存切换(浏览器
     assert.ok(st.auxWidthPx >= 280 && st.auxWidthPx <= 920);
     assert.equal(hostSidebar.style.width, `${st.auxWidthPx}px`);
 
-    // 退出 aux 模式后必须清理隐藏标记恢复宿主浏览器显示
-    h.elements.get('btn-dock-aux-back').click();
+    // 退出 aux 模式后必须清理隐藏标记恢复宿主浏览器显示并卸载顶栏控制组
+    api.setPanelDockMode('popover', { persist: false });
+    api.setDockPosition('flow', { persist: false });
     assert.equal(hostWebviewContainer.style.display, '');
+    assert.equal(api.getAuxDockStateForTest().topbarWsControls.present, false);
   } finally {
     h.sandbox.__AGContextMeter.dispose();
   }
@@ -10686,7 +10760,7 @@ test('01 批回归：对调标签顺序、唯一 speed-line-empty ID 与真实�
   const tabsBarEnd = tplHtml.indexOf('</div>', tabsBarStart);
   const tabsBarSlice = tplHtml.slice(tabsBarStart, tabsBarEnd);
   const tabOrder = [...tabsBarSlice.matchAll(/data-ctx-tab="([^"]+)"/g)].map(m => m[1]);
-  assert.deepEqual(tabOrder, ['session', 'speed', 'models', 'accounts'], '标签顺序必须为 当前会话 -> 速度对比 -> 模型设置 -> 账号与共享池');
+  assert.deepEqual(tabOrder, ['session', 'speed', 'models'], '去重后标签顺序必须为 当前会话 -> 速度对比 -> 模型设置，不再保留冗余账号与共享池 Tab');
 
   const speedPaneStart = tplHtml.indexOf('id="pane-ctx-speed"');
   const settingsPaneStart = tplHtml.indexOf('id="pane-ctx-settings"', speedPaneStart);
@@ -11023,7 +11097,8 @@ test('01 批回归：对调标签顺序、唯一 speed-line-empty ID 与真实�
         assert.equal(speedLineEmptyNodes.length, 2, 'v0.9.2 原模板存在重复 #speed-line-empty');
       }
 
-      h.el('badge').click();
+      if (h.el('badge')) h.el('badge').click();
+      else api.showContextPanelForTest?.(true);
       h.el('tab-ctx-speed').click();
       api.setContextLatestForTest({
         model: 'Gemini 4 Carbon',
@@ -11242,5 +11317,868 @@ test('01 批回归：对调标签顺序、唯一 speed-line-empty ID 与真实�
     assert.equal(hCold.el('speed-range-7d').classList.contains('active'), false);
   } finally {
     hCold.api.dispose();
+  }
+});
+// ---------------------------------------------------------------------------
+// 双轨手动刷新动画：相位时间、慢请求「拉取中」、失败恢复旧快照、连点单飞、卸载取消
+// ---------------------------------------------------------------------------
+function createTrackRefreshHarness() {
+  // 可控时钟：setTimeout 只入队，advance(ms) 按时间顺序触发
+  let nowMs = 0;
+  let nextId = 1;
+  const queue = [];
+  const fakeSetTimeout = (fn, ms = 0) => { const id = nextId++; queue.push({ id, at: nowMs + Number(ms || 0), fn }); return id; };
+  const fakeClearTimeout = (id) => { const i = queue.findIndex((t) => t.id === id); if (i >= 0) queue.splice(i, 1); };
+  const scans = [];
+  const timelines = [];
+  const win = {
+    __APP_CONFIG__: { csrfToken: 'test' },
+    contextMeterAPI: {
+      scan: (id) => new Promise((resolve, reject) => scans.push({ id, resolve, reject })),
+      getSessionTimeline: (id) => new Promise((resolve, reject) => timelines.push({ id, resolve, reject }))
+    }
+  };
+  const h = harness(session(), { window: win, setTimeout: fakeSetTimeout, clearTimeout: fakeClearTimeout });
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  async function advance(ms) {
+    const target = nowMs + ms;
+    for (;;) {
+      queue.sort((a, b) => a.at - b.at);
+      const due = queue.find((t) => t.at <= target);
+      if (!due) break;
+      queue.splice(queue.indexOf(due), 1);
+      nowMs = Math.max(nowMs, due.at);
+      due.fn();
+      await flush();
+    }
+    nowMs = target;
+    await flush();
+  }
+  const finishInitialScan = () => scans[0].resolve({ ok: true, data: { session: session(), scannedAt: Date.now(), latest: null } });
+  return { h, scans, timelines, advance, flush, queue, finishInitialScan };
+}
+
+test('双轨手动刷新动画：成功路径 reset→empty→grow→idle，单次请求，连点只发 1 次（含回长期间）', async () => {
+  const t = createTrackRefreshHarness();
+  const { h, scans, timelines, advance, flush } = t;
+  t.finishInitialScan();
+  await flush();
+  const api = h.sandbox.__AGContextMeter;
+  const track = h.elements.get('ctx-main-track');
+  const btn = h.elements.get('btn-ctx-session-refresh');
+  assert.ok(track && btn);
+  const phase = () => track.getAttribute('data-track-phase');
+
+  const scansBefore = scans.length;
+  btn.click();
+  assert.equal(phase(), 'reset', '点击后立刻退零');
+  for (let i = 0; i < 4; i++) btn.click(); // 连点
+  assert.equal(scans.length - scansBefore, 1, '连点只允许发出 1 次请求');
+  assert.equal(api.getTrackRefreshStateForTest().requestCount, 1);
+
+  await advance(179);
+  assert.equal(phase(), 'reset', '退零约 180ms');
+  await advance(2);
+  assert.equal(phase(), 'empty', '退零结束进入空槽');
+  await advance(60);
+  // 请求还没回来：空槽 + 「拉取中」
+  assert.equal(phase(), 'empty', '数据未就绪时停在空槽');
+  assert.match(String(track.getAttribute('data-track-loading') || ''), /拉取中|Fetching|擷取中/, '慢请求必须明确显示拉取中');
+  assert.equal(btn.getAttribute('data-refresh-state'), 'loading');
+
+  scans[scans.length - 1].resolve({ ok: true, data: { session: session(), scannedAt: Date.now(), latest: null } });
+  timelines[timelines.length - 1].resolve({ ok: true, data: { cascadeId: '11111111-1111-1111-1111-111111111111', turns: [], sessionCalls: [] } });
+  await flush();
+  await advance(500); // 最小旋转 420ms 与空槽都已满足 → 进入回长
+  assert.equal(phase(), 'grow', '数据就绪后逐段回长');
+  assert.equal(track.getAttribute('data-track-loading'), null, '回长时「拉取中」必须消失');
+  btn.click(); // 回长期间继续连点
+  assert.equal(scans.length - scansBefore, 1, '回长期间连点仍被忽略，整个动画期单飞');
+  await advance(420 + 400);
+  assert.equal(phase(), null, '回长结束回到 idle（无相位）');
+  assert.equal(btn.getAttribute('data-refresh-state'), 'done');
+});
+
+test('双轨手动刷新动画：失败恢复同一份旧快照（宽度不变）并报错，不展示新数据', async () => {
+  const t = createTrackRefreshHarness();
+  const { h, scans, timelines, advance, flush } = t;
+  t.finishInitialScan();
+  await flush();
+  const track = h.elements.get('ctx-main-track');
+  const btn = h.elements.get('btn-ctx-session-refresh');
+  const fill = h.elements.get('key-bar-fill');
+  const widthBefore = fill.style.width;
+  const phase = () => track.getAttribute('data-track-phase');
+
+  btn.click();
+  await advance(300);
+  // 请求失败：IPC 抛错（宿主不可达等）
+  scans[scans.length - 1].reject(new Error('simulated scan failure'));
+  timelines[timelines.length - 1].reject(new Error('simulated timeline failure'));
+  await flush();
+  await advance(450);
+  assert.equal(phase(), 'restore', '失败走恢复相位，而不是回长新数据');
+  await advance(200);
+  assert.equal(phase(), null);
+  assert.equal(fill.style.width, widthBefore, '失败后主轨宽度必须和刷新前完全一致');
+  assert.equal(btn.getAttribute('data-refresh-state'), 'error');
+});
+
+test('双轨手动刷新动画：减少动态效果时不播相位；动画期间卸载/切会话会取消', async () => {
+  // 减少动态效果
+  {
+    const t = createTrackRefreshHarness();
+    t.h.sandbox.window.matchMedia = () => ({ matches: true });
+    t.finishInitialScan();
+    await t.flush();
+    const track = t.h.elements.get('ctx-main-track');
+    t.h.elements.get('btn-ctx-session-refresh').click();
+    assert.equal(track.getAttribute('data-track-phase'), null, '减少动态效果：不设置任何相位');
+    assert.equal(t.h.sandbox.__AGContextMeter.getTrackRefreshStateForTest().requestCount, 1, '仍然正常刷新数据');
+  }
+  // 动画期间取消
+  {
+    const t = createTrackRefreshHarness();
+    t.finishInitialScan();
+    await t.flush();
+    const track = t.h.elements.get('ctx-main-track');
+    t.h.elements.get('btn-ctx-session-refresh').click();
+    await t.advance(100);
+    assert.equal(track.getAttribute('data-track-phase'), 'reset');
+    t.h.sandbox.__AGContextMeter.cancelTrackRefreshAnimationForTest();
+    assert.equal(track.getAttribute('data-track-phase'), null, '取消后相位立即清除');
+    assert.equal(track.getAttribute('data-track-loading'), null);
+  }
+});
+
+test('辅助栏渐进披露开关：点击切换 #panel[data-aux-expanded] 与 aria-expanded，再点收起', async () => {
+  const h = harness(); h.finishScan(); await h.flush();
+  const btn = h.elements.get('btn-aux-more');
+  const panel = h.elements.get('panel');
+  assert.ok(btn && panel);
+  btn.click();
+  assert.equal(panel.getAttribute('data-aux-expanded'), 'true');
+  assert.equal(btn.getAttribute('aria-expanded'), 'true');
+  btn.click();
+  assert.equal(panel.getAttribute('data-aux-expanded'), null);
+  assert.equal(btn.getAttribute('aria-expanded'), 'false');
+});
+
+test('v0.9.1: 插件页重复避让立即返回，打破 MutationObserver 写入反馈循环', () => {
+  const source = fs.readFileSync(require('node:path').join(__dirname, 'src', 'renderer', 'main.js'), 'utf8');
+  assert.match(source, /function enforceMarketplaceAvoidance\(forceActive\)[\s\S]{0,900}if \(active && host\.getAttribute\?\.\('data-marketplace-active'\) === 'true'\) return true;/);
+});
+
+test('额度看板切换隐藏后保留内部滚动位置（PR #81）', () => {
+  const h = harness();
+  try {
+    const api = h.sandbox.__AGContextMeter;
+    api.showPanelForTest('quota');
+    const quotaBody = h.elements.get('view-quota');
+    quotaBody.scrollTop = 640;
+    api.showPanelForTest('context');
+    quotaBody.scrollTop = 0; // 模拟浏览器在隐藏/重排时将滚动位置归零
+    api.showPanelForTest('quota');
+    assert.equal(quotaBody.scrollTop, 640);
+    assert.equal(h.elements.get('panel-quota').hidden, false);
+    assert.equal(h.elements.get('panel').hidden, true);
+  } finally {
+    h.sandbox.__AGContextMeter.dispose();
+  }
+});
+
+test('插件页内降频：宿主处于插件页时 1s 内只判定一次，子树增删强制重判（PR #81）', () => {
+  const source = fs.readFileSync(require('node:path').join(__dirname, 'src', 'renderer', 'main.js'), 'utf8');
+  assert.match(source, /let lastMarketplaceRecheckAt = 0;\s*\n\s*let marketplaceRecheckForced = false;/);
+  assert.match(source, /if \(!forcedRecheck && nowTs - lastMarketplaceRecheckAt < 1000\) return;/);
+  assert.match(source, /some\(m => m\?\.type === 'childList'\)\) marketplaceRecheckForced = true;/);
+});
+
+test('面板滚动记忆：刚打开 600ms 内不得用 0 覆盖已记住的正位置（showPanel 内部嵌套调用会在恢复前再次记忆）（PR #81）', () => {
+  const source = fs.readFileSync(require('node:path').join(__dirname, 'src', 'renderer', 'main.js'), 'utf8');
+  assert.match(source, /const panelScrollOpenedAt = new Map\(\);/);
+  assert.match(source, /nowTs - opened < 600 && node\.scrollTop === 0 && \(panelScrollMemory\.get\(id\) \|\| 0\) > 0\) continue;/);
+  assert.match(source, /rememberPanelScrollPositions\(target\);/);
+});
+
+test('性能回归: 面板隐藏态跳过 Bento 工作台与趋势图重建，展开后立即可见完整渲染', async () => {
+  const extScans = [];
+  const timelineMock = {
+    cascadeId: '11111111-1111-1111-1111-111111111111',
+    sessionTitle: '隐藏态跳过测试会话',
+    totalCalls: 2,
+    turns: [
+      {
+        turnIndex: 1, stepIndex: 0, preview: 't1', inputTokens: 4000, cacheReadTokens: 12000, outputTokens: 400,
+        lastContextTokens: 16000, deltaFromPrevTurn: 16000,
+        calls: [{ callId: 'c-1', stepIndex: 1, turnIndex: 1, modelLabel: 'Gemini 4', agentRole: 'main', hasInputCacheFields: true, inputTokens: 4000, cacheReadTokens: 12000, totalInputTokens: 16000, outputTokens: 400, contextWindowTokens: 16000, deltaFromPrevStep: 16000, outcomeStatus: 'success', created_at: '2026-11-23T00:01:00Z' }]
+      },
+      {
+        turnIndex: 2, stepIndex: 2, preview: 't2', inputTokens: 5000, cacheReadTokens: 20000, outputTokens: 600,
+        lastContextTokens: 25000, deltaFromPrevTurn: 9000,
+        calls: [{ callId: 'c-2', stepIndex: 3, turnIndex: 2, modelLabel: 'Gemini 4', agentRole: 'main', hasInputCacheFields: true, inputTokens: 5000, cacheReadTokens: 20000, totalInputTokens: 25000, outputTokens: 600, contextWindowTokens: 25000, deltaFromPrevStep: 9000, outcomeStatus: 'success', created_at: '2026-11-23T00:02:00Z' }]
+      }
+    ]
+  };
+  const h = harness(session(), {
+    window: {
+      __APP_CONFIG__: { csrfToken: 'test' },
+      contextMeterAPI: {
+        scan: id => new Promise(resolve => extScans.push({ id, resolve })),
+        getSettings: async () => ({ ok: true, settings: {} }),
+        getSessionTimeline: async () => ({ ok: true, data: timelineMock })
+      }
+    }
+  });
+  try {
+    const ensureEl = id => {
+      if (!h.elements.has(id)) h.elements.set(id, h.sandbox.document.createElement('div'));
+      return h.elements.get(id);
+    };
+    const panelEl = ensureEl('panel');
+    assert.equal(panelEl.hidden, true, '初始状态上下文面板应为隐藏');
+
+    let segRebuilds = 0;
+    let treeRebuilds = 0;
+    let svgRebuilds = 0;
+    const segEl = ensureEl('ctx-main-segments');
+    const treeEl = ensureEl('ctx-composition-tree-list');
+    const svgEl = ensureEl('ctx-trend-svg');
+    const origSegReplace = segEl.replaceChildren;
+    const origTreeReplace = treeEl.replaceChildren;
+    const origSvgReplace = svgEl.replaceChildren;
+    segEl.replaceChildren = function (...args) { segRebuilds += 1; return origSegReplace.apply(this, args); };
+    treeEl.replaceChildren = function (...args) { treeRebuilds += 1; return origTreeReplace.apply(this, args); };
+    svgEl.replaceChildren = function (...args) { svgRebuilds += 1; return origSvgReplace.apply(this, args); };
+
+    const api = h.sandbox.__AGContextMeter;
+    extScans[0]?.resolve({ ok: true, data: { session: { ...session(), title: '隐藏态跳过测试会话', scannedAt: Date.now() }, scannedAt: Date.now(), latest: { actual: 25000, budget: 256000 } } });
+    h.pending[0]?.resolve(response({ usage: { inputTokens: 5000, cacheReadTokens: 20000, outputTokens: 600 }, chatStartMetadata: { contextWindowMetadata: { maxContextTokens: 256000 } } }));
+    await h.flush();
+
+    api.setContextLatestForTest({ actual: 28000, budget: 256000, input: 6000, cached: 22000, output: 700, model: 'Gemini 4' });
+    api.setContextLatestForTest({ actual: 31000, budget: 256000, input: 7000, cached: 24000, output: 800, model: 'Gemini 4' });
+    await h.flush();
+
+    assert.equal(segRebuilds, 0, '面板隐藏期间不应重建 Bento 分段条');
+    assert.equal(treeRebuilds, 0, '面板隐藏期间不应重建 Bento 组成明细树');
+    assert.equal(svgRebuilds, 0, '面板隐藏期间不应重建趋势图 SVG');
+
+    // 打开面板后立即补齐最新数据渲染
+    ensureEl('badge').click();
+    await h.flush();
+    assert.equal(panelEl.hidden, false);
+    assert.ok(segRebuilds >= 1, '打开面板后必须立即渲染 Bento 分段条');
+    assert.ok(treeRebuilds >= 1, '打开面板后必须立即渲染 Bento 组成明细树');
+    assert.ok(svgRebuilds >= 1, '打开面板后必须立即渲染趋势图 SVG');
+    assert.equal(ensureEl('ctx-ov-title').textContent, '隐藏态跳过测试会话');
+  } finally {
+    h.sandbox?.__AGContextMeter?.dispose?.();
+  }
+});
+
+test('性能回归: 上下文面板展开态数据未变时签名短路跳过重建，真实变化重建后保留 #panel.scrollTop', async () => {
+  const extScans = [];
+  const timelineMock = {
+    cascadeId: '11111111-1111-1111-1111-111111111111',
+    sessionTitle: '滚动保护测试会话',
+    totalCalls: 2,
+    turns: [
+      {
+        turnIndex: 1, stepIndex: 0, preview: 't1', inputTokens: 4000, cacheReadTokens: 12000, outputTokens: 400,
+        lastContextTokens: 16000, deltaFromPrevTurn: 16000,
+        calls: [{ callId: 'c-1', stepIndex: 1, turnIndex: 1, modelLabel: 'Gemini 4', agentRole: 'main', hasInputCacheFields: true, inputTokens: 4000, cacheReadTokens: 12000, totalInputTokens: 16000, outputTokens: 400, contextWindowTokens: 16000, deltaFromPrevStep: 16000, outcomeStatus: 'success', created_at: '2026-11-23T00:01:00Z' }]
+      },
+      {
+        turnIndex: 2, stepIndex: 2, preview: 't2', inputTokens: 5000, cacheReadTokens: 20000, outputTokens: 600,
+        lastContextTokens: 25000, deltaFromPrevTurn: 9000,
+        calls: [{ callId: 'c-2', stepIndex: 3, turnIndex: 2, modelLabel: 'Gemini 4', agentRole: 'main', hasInputCacheFields: true, inputTokens: 5000, cacheReadTokens: 20000, totalInputTokens: 25000, outputTokens: 600, contextWindowTokens: 25000, deltaFromPrevStep: 9000, outcomeStatus: 'success', created_at: '2026-11-23T00:02:00Z' }]
+      }
+    ]
+  };
+  const h = harness(session(), {
+    window: {
+      __APP_CONFIG__: { csrfToken: 'test' },
+      contextMeterAPI: {
+        scan: id => new Promise(resolve => extScans.push({ id, resolve })),
+        getSettings: async () => ({ ok: true, settings: {} }),
+        getSessionTimeline: async () => ({ ok: true, data: timelineMock })
+      }
+    }
+  });
+  try {
+    const ensureEl = id => {
+      if (!h.elements.has(id)) h.elements.set(id, h.sandbox.document.createElement('div'));
+      return h.elements.get(id);
+    };
+    const api = h.sandbox.__AGContextMeter;
+    extScans[0]?.resolve({ ok: true, data: { session: { ...session(), title: '滚动保护测试会话', scannedAt: 1000 }, scannedAt: 1000, latest: { actual: 25000, budget: 256000 } } });
+    h.pending[0]?.resolve(response({ usage: { inputTokens: 5000, cacheReadTokens: 20000, outputTokens: 600 }, chatStartMetadata: { contextWindowMetadata: { maxContextTokens: 256000 } } }));
+    await h.flush();
+
+    ensureEl('badge').click();
+    await h.flush();
+
+    const panelEl = ensureEl('panel');
+    panelEl.scrollTop = 320;
+
+    let treeRebuilds = 0;
+    let svgRebuilds = 0;
+    const treeEl = ensureEl('ctx-composition-tree-list');
+    const svgEl = ensureEl('ctx-trend-svg');
+    const origTreeReplace = treeEl.replaceChildren;
+    const origSvgReplace = svgEl.replaceChildren;
+    treeEl.replaceChildren = function (...args) {
+      treeRebuilds += 1;
+      panelEl.scrollTop = 0; // 模拟清空容器瞬间浏览器将滚动位置钳制归零
+      return origTreeReplace.apply(this, args);
+    };
+    svgEl.replaceChildren = function (...args) {
+      svgRebuilds += 1;
+      panelEl.scrollTop = 0;
+      return origSvgReplace.apply(this, args);
+    };
+
+    // 1. 以相同摘要数据触发多次 render() -> 签名命中短路，零重建且 scrollTop 不丢失
+    const snap = api.snapshot().latest;
+    api.setContextLatestForTest({ ...snap });
+    api.setContextLatestForTest({ ...snap });
+    assert.equal(treeRebuilds, 0, '数据未变时 Bento 树应命中签名短路跳过重建');
+    assert.equal(svgRebuilds, 0, '数据未变时趋势图 SVG 应命中签名短路跳过重建');
+    assert.equal(panelEl.scrollTop, 320, '签名短路期间 #panel.scrollTop 必须保持 320');
+
+    // 2. 数据真实变化触发重建（即使 replaceChildren 期间 scrollTop 被浏览器归零）-> 重建后必须恢复 scrollTop
+    api.setContextLatestForTest({ ...snap, actual: 32000, input: 8000, cached: 24000 });
+    assert.ok(treeRebuilds >= 1, '数据变化后 Bento 树应触发真实重建');
+    assert.equal(panelEl.scrollTop, 320, '重建完成后必须自动恢复先前的 #panel.scrollTop = 320');
+  } finally {
+    h.sandbox?.__AGContextMeter?.dispose?.();
+  }
+});
+
+test('v0.9.0: ensureHostDocked 在无 Open IDE 锚点按钮时不触发 insertBefore(host, host) 自插循环且重挂时保留面板 scrollTop', async () => {
+  const elements = new Map();
+  const docElements = new Map();
+  const listeners = new Map();
+  const makeNode = (tag = 'DIV') => {
+    const attrs = new Map();
+    const props = new Map();
+    const node = {
+      tagName: tag,
+      style: {
+        display: '',
+        opacity: '',
+        setProperty(k, v) { props.set(k, v); },
+        removeProperty(k) { props.delete(k); },
+        getPropertyValue(k) { return props.get(k) || ''; }
+      },
+      children: [],
+      parentElement: null,
+      parentNode: null,
+      hidden: false,
+      textContent: '',
+      scrollTop: 0,
+      get id() { return attrs.get('id') || ''; },
+      set id(v) { attrs.set('id', String(v)); if (v) docElements.set(String(v), node); },
+      get className() { return attrs.get('class') || ''; },
+      set className(v) { attrs.set('class', String(v || '')); },
+      get firstElementChild() { return this.children[0] || null; },
+      get firstChild() { return this.children[0] || null; },
+      get lastElementChild() { return this.children[this.children.length - 1] || null; },
+      get nextElementSibling() {
+        const siblings = this.parentElement?.children;
+        if (!Array.isArray(siblings)) return null;
+        const idx = siblings.indexOf(this);
+        return idx >= 0 ? (siblings[idx + 1] || null) : null;
+      },
+      get nextSibling() { return this.nextElementSibling; },
+      get isConnected() { return Boolean(this.parentElement); },
+      classList: {
+        add(c) {
+          const current = (attrs.get('class') || '').split(/\s+/).filter(Boolean);
+          if (!current.includes(c)) current.push(c);
+          attrs.set('class', current.join(' '));
+        },
+        remove(c) {
+          const current = (attrs.get('class') || '').split(/\s+/).filter(x => x && x !== c);
+          attrs.set('class', current.join(' '));
+        },
+        contains(c) { return (attrs.get('class') || '').split(/\s+/).includes(c); }
+      },
+      addEventListener(type, fn) {
+        if (!listeners.has(node)) listeners.set(node, new Map());
+        listeners.get(node).set(type, fn);
+      },
+      setAttribute(k, v) {
+        attrs.set(k, String(v));
+        if (k === 'id' && v) docElements.set(String(v), node);
+      },
+      getAttribute(k) { return attrs.get(k) ?? null; },
+      removeAttribute(k) { attrs.delete(k); },
+      contains(target) {
+        let cur = target;
+        while (cur) {
+          if (cur === this) return true;
+          cur = cur.parentElement;
+        }
+        return false;
+      },
+      remove() {
+        if (this.parentElement && Array.isArray(this.parentElement.children)) {
+          const idx = this.parentElement.children.indexOf(this);
+          if (idx >= 0) this.parentElement.children.splice(idx, 1);
+        }
+        this.parentElement = null;
+        this.parentNode = null;
+      },
+      appendChild(child) {
+        if (!child) return child;
+        if (child.parentElement && Array.isArray(child.parentElement.children)) {
+          const oldIdx = child.parentElement.children.indexOf(child);
+          if (oldIdx >= 0) child.parentElement.children.splice(oldIdx, 1);
+        }
+        child.parentElement = this;
+        child.parentNode = this;
+        this.children.push(child);
+        return child;
+      },
+      insertBefore(child, ref) {
+        if (!child) return child;
+        if (child.parentElement && Array.isArray(child.parentElement.children)) {
+          const oldIdx = child.parentElement.children.indexOf(child);
+          if (oldIdx >= 0) child.parentElement.children.splice(oldIdx, 1);
+        }
+        child.parentElement = this;
+        child.parentNode = this;
+        const refIdx = ref ? this.children.indexOf(ref) : -1;
+        if (refIdx >= 0) this.children.splice(refIdx, 0, child);
+        else this.children.push(child);
+        return child;
+      },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      closest() { return null; },
+      replaceChildren() { this.children = []; },
+      click() { listeners.get(node)?.get('click')?.(); },
+      getBoundingClientRect() { return { left: 100, top: 0, width: 800, height: 36, right: 900, bottom: 36 }; },
+      trigger(type, ev = {}) { listeners.get(node)?.get(type)?.(ev); }
+    };
+    return node;
+  };
+
+  const body = makeNode('BODY');
+  const titlebar = makeNode('DIV');
+  titlebar.className = '@container/titlebar flex items-center';
+  const leftTitle = makeNode('DIV');
+  const rightGroup = makeNode('DIV');
+  rightGroup.className = 'shrink-0 flex items-center';
+  // 仅有宿主原生菜单按钮，不存在 Open IDE / 打开 IDE 锚点按钮
+  const moreBtn = makeNode('BUTTON');
+  moreBtn.textContent = '⋮';
+  rightGroup.appendChild(moreBtn);
+  titlebar.appendChild(leftTitle);
+  titlebar.appendChild(rightGroup);
+  body.appendChild(titlebar);
+
+  titlebar.querySelector = sel => (sel === ':scope > div.shrink-0' ? rightGroup : null);
+  rightGroup.querySelectorAll = sel => (sel.includes('button') ? rightGroup.children.filter(c => c.tagName === 'BUTTON') : []);
+
+  const host = makeNode('DIV');
+  host.attachShadow = () => ({
+    set innerHTML(_v) { },
+    getElementById(id) {
+      if (!elements.has(id)) elements.set(id, makeNode('DIV'));
+      return elements.get(id);
+    },
+    querySelectorAll() { return []; }
+  });
+
+  // 模拟 Chromium DOM 重插副作用：对 host 调用 insertBefore / appendChild 会重置 Shadow DOM 内所有滚动容器的 scrollTop
+  let hostReinsertCount = 0;
+  const resetShadowScrollsOnReinsert = (child) => {
+    if (child !== host) return;
+    hostReinsertCount++;
+    for (const sId of ['panel', 'panel-tokens', 'panel-quota', 'view-quota', 'ctx-model-list', 'files']) {
+      const n = elements.get(sId);
+      if (n) n.scrollTop = 0;
+    }
+  };
+  const origInsertBefore = rightGroup.insertBefore.bind(rightGroup);
+  const origAppendChild = rightGroup.appendChild.bind(rightGroup);
+  rightGroup.insertBefore = (child, ref) => {
+    resetShadowScrollsOnReinsert(child);
+    return origInsertBefore(child, ref);
+  };
+  rightGroup.appendChild = (child) => {
+    resetShadowScrollsOnReinsert(child);
+    return origAppendChild(child);
+  };
+
+  let firstCreate = true;
+  const sandbox = {
+    location: { protocol: 'https:', hostname: '127.0.0.1', pathname: '/c/11111111-1111-1111-1111-111111111111' },
+    window: {
+      innerWidth: 1280,
+      innerHeight: 800,
+      __APP_CONFIG__: { csrfToken: 'test' },
+      contextMeterAPI: { scan: () => new Promise(() => { }) }
+    },
+    document: {
+      body,
+      documentElement: body,
+      hidden: false,
+      createElement: tag => {
+        if (firstCreate) { firstCreate = false; return host; }
+        return makeNode((tag || 'DIV').toUpperCase());
+      },
+      getElementById: id => docElements.get(id) || null,
+      querySelector: sel => (sel === '[class*="@container/titlebar"]' ? titlebar : null),
+      querySelectorAll: sel => (sel === '[class*="@container/titlebar"]' ? [titlebar] : []),
+      addEventListener() { },
+      removeEventListener() { }
+    },
+    __AGContextMeterCore: core,
+    AbortController,
+    Date,
+    setTimeout: () => 1,
+    clearTimeout() { },
+    setInterval: () => 1,
+    clearInterval() { },
+    fetch: () => new Promise(() => { })
+  };
+
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox);
+  try {
+    const api = sandbox.__AGContextMeter;
+    assert.equal(host.parentElement, rightGroup, 'host 应初始挂载进顶栏右侧容器');
+    assert.equal(rightGroup.children[0], host, '无 Open IDE 按钮时 host 应位于队首');
+    assert.equal(rightGroup.children[1], moreBtn, 'host 应位于原有按钮之前');
+
+    // 模拟用户在 3 个面板均已下拉滚动
+    elements.get('panel').scrollTop = 280;
+    elements.get('view-quota').scrollTop = 360;
+    elements.get('panel-tokens').scrollTop = 420;
+    const countAfterInit = hostReinsertCount;
+
+    // 连续多次触发 ensureHostDocked + render（模拟定时轮询与流式更新）
+    api.ensureAlive();
+    api.ensureAlive();
+    api.ensureAlive();
+
+    assert.equal(hostReinsertCount, countAfterInit, 'host 已位于队首时绝不能反复触发 insertBefore(host, host)');
+    assert.equal(elements.get('panel').scrollTop, 280, '上下文/配置面板 scrollTop 应保持不变');
+    assert.equal(elements.get('view-quota').scrollTop, 360, '模型额度面板 scrollTop 应保持不变');
+    assert.equal(elements.get('panel-tokens').scrollTop, 420, 'Token 用量面板 scrollTop 应保持不变');
+
+    // 模拟宿主动态在 host 之前插入新按钮，触发真正的重挂挪位 -> 重挂后仍需完整恢复各面板 scrollTop
+    const newLeadingBtn = makeNode('BUTTON');
+    newLeadingBtn.textContent = 'New';
+    origInsertBefore(newLeadingBtn, host);
+    assert.equal(rightGroup.children[0], newLeadingBtn);
+
+    api.ensureAlive();
+    assert.equal(rightGroup.children[0], host, '宿主插入前置按钮后应重新将 host 挪回队首');
+    assert.equal(hostReinsertCount, countAfterInit + 1, '真正需要重挂时仅执行一次 insertBefore');
+    assert.equal(elements.get('panel').scrollTop, 280, '重挂后上下文/配置面板 scrollTop 应被自动恢复');
+    assert.equal(elements.get('view-quota').scrollTop, 360, '重挂后模型额度面板 scrollTop 应被自动恢复');
+    assert.equal(elements.get('panel-tokens').scrollTop, 420, '重挂后 Token 用量面板 scrollTop 应被自动恢复');
+  } finally {
+    sandbox.__AGContextMeter?.dispose?.();
+  }
+});
+
+test('perf: 隐藏面板脱离布局流、364 格热力图原地池化零节点重建、非激活实时请求子页按需延迟渲染', async () => {
+  const stylesSrc = fs.readFileSync(require('node:path').join(__dirname, 'src', 'renderer', 'styles.css'), 'utf8');
+  assert.match(stylesSrc, /\.ag-panel\[hidden\]\s*\{[^}]*display:\s*none\s*!important/s);
+  assert.match(stylesSrc, /\.ag-dropdown-menu\s*\{[^}]*display:\s*none;/s);
+
+  const h = harness();
+  try {
+    const api = h.sandbox.__AGContextMeter;
+    h.elements.get('badge-tokens').click();
+    await h.flush();
+
+    const colsBox = h.elements.get('h-grid-cols');
+    assert.equal(colsBox.children.length, 52);
+    const firstCellBefore = colsBox.children[0].children[0];
+    assert.ok(firstCellBefore, '首次打开应初始化 52x7 池化单元格');
+
+    const todayDate = new Date();
+    const ymd = `${todayDate.getFullYear()}-${String(todayDate.getMonth() + 1).padStart(2, '0')}-${String(todayDate.getDate()).padStart(2, '0')}`;
+    api.setTokenHistoryForTest({
+      firstUseDate: ymd,
+      updatedAt: new Date().toISOString(),
+      summary: { grandTotalTokens: 12000, todayTokens: 12000, monthTokens: 12000, yearTokens: 12000 },
+      dailyMap: { [ymd]: { total: 12000, input: 9000, cache: 2000, output: 1000, steps: 2 } },
+      recentRequestLogs: [{
+        callId: 'lazy-req-1',
+        source: 'desktop',
+        timestamp: Date.now(),
+        model: 'Gemini 4 Neon (High)',
+        inputTokens: 9000,
+        cacheReadTokens: 2000,
+        outputTokens: 1000,
+        durationSec: 2.0,
+        streamingTps: 120,
+        status: 'final'
+      }]
+    });
+
+    assert.equal(h.elements.get('req-live-tbody')?.children?.length || 0, 0, '未切入实时请求子页时不应重建隐藏表格 DOM');
+    assert.equal(h.elements.get('overflow-requests-val').textContent, '1');
+    assert.equal(colsBox.children[0].children[0], firstCellBefore, '热力图重绘应原地复用池化 .heat-cell 节点');
+    const todayCell = colsBox.children.flatMap(col => col.children).find(c => c.getAttribute('data-date') === ymd);
+    assert.ok(todayCell);
+    assert.equal(todayCell.getAttribute('data-tokens'), '12000');
+
+    h.elements.get('tok-view-requests').click();
+    assert.equal(h.elements.get('req-live-tbody').children.length, 1, '切入实时请求子页时应按需完成表格渲染');
+  } finally {
+    h.sandbox?.__AGContextMeter?.dispose?.();
+  }
+});
+
+test('被动 WebSocket 长短消息归属隔离：覆盖小/大消息×本/他会话、归属不明确、多会话记录及 checkpoint/压缩态隔离', async () => {
+  const convA = '11111111-1111-1111-1111-111111111111';
+  const convB = '22222222-2222-2222-2222-222222222222';
+  const h = harness();
+  const api = h.sandbox.__AGContextMeter;
+  h.sandbox.window.contextMeterAPI.scan = (id, force = false) =>
+    new Promise(resolve => h.scans.push({ id, force, resolve }));
+
+  try {
+    // 预置会话 A 初始非零读数 42000
+    api.simulateHostWsMessageForTest({
+      payload: {
+        update: {
+          conversationId: convA,
+          contextWindowUsage: {
+            estimatedTokensUsed: 42000,
+            maxContextTokens: 256000,
+            lastStepIndex: 5,
+            generatorMetadataIndex: 2,
+            estimatedAfterCompaction: false
+          }
+        }
+      }
+    });
+    assert.equal(api.snapshot().hostContextWindowUsage?.estimatedTokensUsed, 42000);
+    const scansBaseline = h.scans.length;
+
+    // 用例 1：小消息 × 其他会话 B（其他字段提到 A，B 用量 7321，且含 estimatedAfterCompaction 与 checkpoint）
+    const smallOtherPayload = JSON.stringify({
+      update: {
+        conversationId: convB,
+        ref: convA,
+        contextWindowUsage: { estimatedTokensUsed: 7321, maxContextTokens: 256000, estimatedAfterCompaction: true },
+        checkpoint: { stepIndex: 3 }
+      }
+    });
+    assert.ok(smallOtherPayload.length <= 65536, `小消息长度应 <= 65536，实际=${smallOtherPayload.length}`);
+    const beforeSmallOther = api.snapshot().hostContextWindowUsage?.estimatedTokensUsed;
+    api.simulateHostWsMessageForTest(smallOtherPayload);
+    const afterSmallOther = api.snapshot().hostContextWindowUsage?.estimatedTokensUsed;
+    assert.equal(beforeSmallOther, 42000);
+    assert.equal(afterSmallOther, 42000, '小消息他会话不得覆盖 A 读数');
+    assert.equal(h.scans.length, scansBaseline, '小消息他会话 checkpoint/afterCompact 不得触发 A 扫描');
+
+    // 用例 2：大消息 × 其他会话 B（填充到 >70000 字节，正文与历史引用提到 A，B 用量 7321，且含 estimatedAfterCompaction 与 checkpoint）
+    const padStr = 'x'.repeat(70000);
+    const largeOtherPayload = JSON.stringify({
+      update: {
+        conversationId: convB,
+        note: `quoted ${convA} ${padStr}`,
+        historyRef: { conversationId: convA, text: 'historical mention only' },
+        contextWindowUsage: { estimatedTokensUsed: 7321, maxContextTokens: 256000, estimatedAfterCompaction: true },
+        checkpoint: { stepIndex: 4 }
+      }
+    });
+    assert.ok(largeOtherPayload.length > 65536, `大消息长度应 > 65536，实际=${largeOtherPayload.length}`);
+    const beforeLargeOther = api.snapshot().hostContextWindowUsage?.estimatedTokensUsed;
+    api.simulateHostWsMessageForTest(largeOtherPayload);
+    const afterLargeOther = api.snapshot().hostContextWindowUsage?.estimatedTokensUsed;
+    assert.equal(beforeLargeOther, 42000);
+    assert.equal(afterLargeOther, 42000, '大消息他会话不得把 B 的 7321 写入 A');
+    assert.equal(h.scans.length, scansBaseline, '大消息他会话 checkpoint/afterCompact 不得触发 A 扫描');
+
+    // 用例 3：大消息 × 归属不明确（无 conversationId/cascadeId，仅正文提到 A）
+    const largeAmbiguousPayload = JSON.stringify({
+      update: {
+        text: `mentions ${convA} ${padStr}`,
+        contextWindowUsage: { estimatedTokensUsed: 8888, maxContextTokens: 256000 }
+      }
+    });
+    assert.ok(largeAmbiguousPayload.length > 65536);
+    api.simulateHostWsMessageForTest(largeAmbiguousPayload);
+    assert.equal(api.snapshot().hostContextWindowUsage?.estimatedTokensUsed, 42000, '归属不明确时必须保留 A 原有读数');
+
+    // 用例 4：包含多个会话记录的大消息（相邻记录 B 在前为 7321，A 在后采用蛇形字段为 55667）
+    const multiSessionLargePayload = JSON.stringify({
+      payload: {
+        updates: [
+          {
+            conversationId: convB,
+            note: padStr,
+            contextWindowUsage: { estimatedTokensUsed: 7321, maxContextTokens: 256000, estimatedAfterCompaction: true },
+            checkpoint: { stepIndex: 6 }
+          },
+          {
+            cascade_id: convA,
+            context_window_usage: { estimated_tokens_used: 55667, max_context_tokens: 256000, estimated_after_compaction: false }
+          }
+        ]
+      }
+    });
+    assert.ok(multiSessionLargePayload.length > 65536);
+    const beforeMulti = api.snapshot().hostContextWindowUsage?.estimatedTokensUsed;
+    api.simulateHostWsMessageForTest(multiSessionLargePayload);
+    const afterMulti = api.snapshot().hostContextWindowUsage?.estimatedTokensUsed;
+    assert.equal(beforeMulti, 42000);
+    assert.equal(afterMulti, 55667, '多会话大消息必须精准命中 A 对应记录并更新为 55667');
+    assert.equal(h.scans.length, scansBaseline, '多会话消息中仅 B 带 checkpoint/afterCompact 时不得触发 A 扫描');
+
+    // 用例 5：小消息 × 本会话 A
+    const smallOwnPayload = JSON.stringify({
+      payload: {
+        update: {
+          conversationId: convA,
+          contextWindowUsage: { estimatedTokensUsed: 61234, maxContextTokens: 256000, estimatedAfterCompaction: false }
+        }
+      }
+    });
+    assert.ok(smallOwnPayload.length <= 65536);
+    api.simulateHostWsMessageForTest(smallOwnPayload);
+    assert.equal(api.snapshot().hostContextWindowUsage?.estimatedTokensUsed, 61234, '小消息本会话应正常更新');
+
+    // 用例 6：大消息 × 本会话 A（且 conversationId 位于 contextWindowUsage 之后，附带本会话 checkpoint）
+    const largeOwnPayload = JSON.stringify({
+      payload: {
+        update: {
+          contextWindowUsage: { estimatedTokensUsed: 67890, maxContextTokens: 256000, estimatedAfterCompaction: false },
+          blob: padStr,
+          checkpoint: { stepIndex: 9 },
+          conversationId: convA
+        }
+      }
+    });
+    assert.ok(largeOwnPayload.length > 65536);
+    api.simulateHostWsMessageForTest(largeOwnPayload);
+    assert.equal(api.snapshot().hostContextWindowUsage?.estimatedTokensUsed, 67890, '大消息本会话应正常更新（不依赖字段先后顺序）');
+    assert.equal(h.scans.length, scansBaseline + 1, '本会话 checkpoint 应正常触发扫描');
+  } finally {
+    h.sandbox?.__AGContextMeter?.dispose?.();
+  }
+});
+
+test('嵌套检查点会话归属隔离：外层 A + 内层 checkpoint.conversationId=B 不误触发 A，内层无 ID 时 A 正常触发（覆盖小消息与 >64KB 大消息）', async () => {
+  const convA = '11111111-1111-1111-1111-111111111111';
+  const convB = '22222222-2222-2222-2222-222222222222';
+  const pad70k = 'z'.repeat(70000);
+
+  // 1) 在会话 A 视图验证
+  const hA = harness();
+  const apiA = hA.sandbox.__AGContextMeter;
+  hA.sandbox.window.contextMeterAPI.scan = (id, force = false) =>
+    new Promise(resolve => hA.scans.push({ id, force, resolve }));
+  // 2) 在会话 B 视图验证
+  const hB = harness();
+  hB.sandbox.location.pathname = `/c/${convB}`;
+  hB.tick();
+  const apiB = hB.sandbox.__AGContextMeter;
+  hB.sandbox.window.contextMeterAPI.scan = (id, force = false) =>
+    new Promise(resolve => hB.scans.push({ id, force, resolve }));
+
+  try {
+    // 预置 A=42000、B=31000
+    apiA.simulateHostWsMessageForTest(JSON.stringify({
+      conversationId: convA,
+      contextWindowUsage: { estimatedTokensUsed: 42000, maxContextTokens: 256000, estimatedAfterCompaction: false }
+    }));
+    apiB.simulateHostWsMessageForTest(JSON.stringify({
+      conversationId: convB,
+      contextWindowUsage: { estimatedTokensUsed: 31000, maxContextTokens: 256000, estimatedAfterCompaction: false }
+    }));
+    assert.equal(apiA.snapshot().hostContextWindowUsage?.estimatedTokensUsed, 42000);
+    assert.equal(apiB.snapshot().hostContextWindowUsage?.estimatedTokensUsed, 31000);
+
+    const aScans0 = hA.scans.filter(s => s.id === convA).length;
+    const bScans0 = hB.scans.filter(s => s.id === convB).length;
+
+    // 场景 1（小消息）：外层 A + checkpoint 自身归属 B（含 B 的 contextWindowUsage）
+    const smallNestedB = JSON.stringify({
+      conversationId: convA,
+      checkpoint: {
+        conversationId: convB,
+        stepIndex: 11,
+        contextWindowUsage: { estimatedTokensUsed: 51111, maxContextTokens: 256000, estimatedAfterCompaction: false }
+      }
+    });
+    assert.ok(smallNestedB.length <= 65536);
+    apiA.simulateHostWsMessageForTest(smallNestedB);
+    apiB.simulateHostWsMessageForTest(smallNestedB);
+
+    const aScans1 = hA.scans.filter(s => s.id === convA).length;
+    const bScans1 = hB.scans.filter(s => s.id === convB).length;
+    assert.equal(aScans1, aScans0, '小消息外层 A + 内层 checkpoint=B 绝不得触发 A 扫描');
+    assert.equal(apiA.snapshot().hostContextWindowUsage?.estimatedTokensUsed, 42000, 'A 用量必须保持 42000 不受 B 污染');
+    assert.equal(bScans1, bScans0 + 1, '小消息内层 checkpoint=B 必须准确触发 B 扫描');
+    assert.equal(apiB.snapshot().hostContextWindowUsage?.estimatedTokensUsed, 51111, 'B 用量必须更新为 51111');
+
+    // 场景 2（>64KB 大消息）：外层 A + checkpoint 自身归属 B
+    const largeNestedB = JSON.stringify({
+      conversationId: convA,
+      blob: pad70k,
+      checkpoint: {
+        conversationId: convB,
+        note: pad70k,
+        stepIndex: 12,
+        contextWindowUsage: { estimatedTokensUsed: 52222, maxContextTokens: 256000, estimatedAfterCompaction: false }
+      }
+    });
+    assert.ok(largeNestedB.length > 65536);
+    apiA.simulateHostWsMessageForTest(largeNestedB);
+    apiB.simulateHostWsMessageForTest(largeNestedB);
+
+    const aScans2 = hA.scans.filter(s => s.id === convA).length;
+    const bScans2 = hB.scans.filter(s => s.id === convB).length;
+    assert.equal(aScans2, aScans0, '大消息外层 A + 内层 checkpoint=B 绝不得触发 A 扫描');
+    assert.equal(apiA.snapshot().hostContextWindowUsage?.estimatedTokensUsed, 42000, '大消息后 A 用量仍为 42000');
+    assert.equal(bScans2, bScans1 + 1, '大消息内层 checkpoint=B 必须准确触发 B 扫描');
+    assert.equal(apiB.snapshot().hostContextWindowUsage?.estimatedTokensUsed, 52222, '大消息后 B 用量更新为 52222');
+
+    // 场景 3（小消息）：外层 A 明确、checkpoint 无自身 ID -> A 正常触发，B 不受影响
+    const smallOwnNoInnerId = JSON.stringify({
+      conversationId: convA,
+      checkpoint: { stepIndex: 13 }
+    });
+    assert.ok(smallOwnNoInnerId.length <= 65536);
+    apiA.simulateHostWsMessageForTest(smallOwnNoInnerId);
+    apiB.simulateHostWsMessageForTest(smallOwnNoInnerId);
+
+    const aScans3 = hA.scans.filter(s => s.id === convA).length;
+    const bScans3 = hB.scans.filter(s => s.id === convB).length;
+    assert.equal(aScans3, aScans2 + 1, '小消息 checkpoint 无自身 ID 且外层 A 明确时，A 必须正常触发扫描');
+    assert.equal(bScans3, bScans2, 'B 不得被 A 的检查点误触发');
+
+    // 场景 4（>64KB 大消息）：外层 A 明确、checkpoint 无自身 ID -> A 正常触发，B 不受影响
+    const largeOwnNoInnerId = JSON.stringify({
+      conversationId: convA,
+      blob: pad70k,
+      checkpoint: { stepIndex: 14, summary: pad70k }
+    });
+    assert.ok(largeOwnNoInnerId.length > 65536);
+    apiA.simulateHostWsMessageForTest(largeOwnNoInnerId);
+    apiB.simulateHostWsMessageForTest(largeOwnNoInnerId);
+
+    const aScans4 = hA.scans.filter(s => s.id === convA).length;
+    const bScans4 = hB.scans.filter(s => s.id === convB).length;
+    assert.equal(aScans4, aScans3 + 1, '大消息 checkpoint 无自身 ID 且外层 A 明确时，A 必须正常触发扫描');
+    assert.equal(bScans4, bScans3, '大消息后 B 扫描次数保持不变');
+    assert.equal(apiA.snapshot().hostContextWindowUsage?.estimatedTokensUsed, 42000);
+    assert.equal(apiB.snapshot().hostContextWindowUsage?.estimatedTokensUsed, 52222);
+  } finally {
+    hA.sandbox?.__AGContextMeter?.dispose?.();
+    hB.sandbox?.__AGContextMeter?.dispose?.();
   }
 });

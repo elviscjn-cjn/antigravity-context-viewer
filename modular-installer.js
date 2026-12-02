@@ -126,9 +126,12 @@ try {
   }
 
   let _chromiumProxy = null;
+  let _noProxyChromium = '';
   if (_proxyUrl) {
     _proxyUrl = _normalizeUrl(_proxyUrl);
     _chromiumProxy = _proxyUrl.replace(/^socks5h:\\/\\//i, 'socks5://');
+    // Chromium 的 proxy-bypass-list / proxyBypassRules 使用分号分隔，不能沿用 NO_PROXY 的逗号写法
+    _noProxyChromium = String(_noProxy || '').replace(/,/g, ';');
     for (const _k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']) {
       process.env[_k] = _proxyUrl;
     }
@@ -144,8 +147,8 @@ try {
     if (_electron && _electron.app && _electron.app.commandLine) {
       try {
         _electron.app.commandLine.appendSwitch('proxy-server', _chromiumProxy);
-        if (_noProxy) {
-          _electron.app.commandLine.appendSwitch('proxy-bypass-list', _noProxy);
+        if (_noProxyChromium) {
+          _electron.app.commandLine.appendSwitch('proxy-bypass-list', _noProxyChromium);
         }
       } catch {}
     }
@@ -155,7 +158,7 @@ try {
         if (_sess && typeof _sess.setProxy === 'function') {
           _sess.setProxy({
             proxyRules: _chromiumProxy,
-            proxyBypassRules: _noProxy
+            proxyBypassRules: _noProxyChromium
           }).catch(() => {});
         }
       } catch {}
@@ -212,6 +215,7 @@ function generateMeterUtilsCode() {
     storageFallback: `\n${storageFallbackLine}`,
     menuBarOption: `\n        autoHideMenuBar: true,`,
     windowLoadHook: `${TAGS.METER_UTILS_START}\n${hookLine}${TAGS.METER_UTILS_END}\n`,
+    hubUrlGuard: `\n    try { url = await require("./meter-main").resolveStaleHubUrlBeforeLoad(url); } catch {}`,
     focusHook: `\n        try { require("./meter-main").installContextMeter(wins[0]); require("./meter-main").ensureMeterInjected(wins[0], { force: true }); } catch {}`,
     createHook: `\n        try { require("./meter-main").installContextMeter(_mWin); require("./meter-main").ensureMeterInjected(_mWin, { force: true }); } catch {}`
   };
@@ -289,7 +293,7 @@ try {
     if (_agDecPromise && typeof _agDecPromise.catch === "function") { _agDecPromise.catch(function(){}); }
   }
 } catch (_agDecErr) {}
-electron_1.contextBridge.exposeInMainWorld("contextMeterAPI", { getRuntimeInfo: () => electron_1.ipcRenderer.invoke("context-meter:runtime-info"), scan: (id, force) => electron_1.ipcRenderer.invoke("context-meter:scan", id, force === true), getTurnState: (id) => electron_1.ipcRenderer.invoke("context-meter:turn-state", id), getTokenHistory: (force, knownRevision, knownAccountKey) => electron_1.ipcRenderer.invoke("context-meter:token-history", force === true, typeof knownRevision === "string" ? knownRevision : null, typeof knownAccountKey === "string" ? knownAccountKey : null), getSessionTimeline: (id, opts) => electron_1.ipcRenderer.invoke("context-meter:session-timeline", id, opts), getQuota: (opts) => electron_1.ipcRenderer.invoke("context-meter:get-quota", opts), syncOverlay: (opts) => electron_1.ipcRenderer.invoke("context-meter:sync-overlay", opts), recordCalls: (calls) => electron_1.ipcRenderer.invoke("context-meter:record-calls", calls), getSettings: (opts) => electron_1.ipcRenderer.invoke("context-meter:get-settings", opts), saveSettings: (payload) => electron_1.ipcRenderer.invoke("context-meter:save-settings", payload), launchCli: (opts) => electron_1.ipcRenderer.invoke("context-meter:launch-cli", opts), checkUpdate: (opts) => electron_1.ipcRenderer.invoke("context-meter:check-update", opts), applyUpdate: (opts) => electron_1.ipcRenderer.invoke("context-meter:apply-update", opts), openExternal: (url) => electron_1.ipcRenderer.invoke("context-meter:open-external", url), getContextUnlockStatus: (opts) => electron_1.ipcRenderer.invoke("context-meter:context-unlock-status", opts), applyContextUnlock: (opts) => electron_1.ipcRenderer.invoke("context-meter:context-unlock-apply", opts), restoreContextUnlock: (opts) => electron_1.ipcRenderer.invoke("context-meter:context-unlock-restore", opts), restartHost: () => electron_1.ipcRenderer.invoke("context-meter:restart-host"), getEnhanceStatus: (opts) => electron_1.ipcRenderer.invoke("context-meter:enhance-status", opts), applyEnhancePatch: (payload) => electron_1.ipcRenderer.invoke("context-meter:enhance-apply", payload), restoreAllEnhance: (opts) => electron_1.ipcRenderer.invoke("context-meter:enhance-restore", opts), restartLanguageServers: () => electron_1.ipcRenderer.invoke("context-meter:restart-language-servers"), getRehydrateStatus: () => electron_1.ipcRenderer.invoke("context-meter:rehydrate-status"), applyRehydrate: () => electron_1.ipcRenderer.invoke("context-meter:rehydrate-apply"), disableRehydrate: () => electron_1.ipcRenderer.invoke("context-meter:rehydrate-disable"), restoreRehydrate: (opts) => electron_1.ipcRenderer.invoke("context-meter:rehydrate-restore", opts && opts.force === true ? { force: true } : {}), installRehydratePython: (opts) => electron_1.ipcRenderer.invoke("context-meter:rehydrate-install-python", opts), getModulesStatus: () => electron_1.ipcRenderer.invoke("context-meter:modules-status"), toggleModule: (name, enable, opts) => electron_1.ipcRenderer.invoke("context-meter:toggle-module", name, enable, opts), testProxy: (url) => electron_1.ipcRenderer.invoke("context-meter:test-proxy", url), getAccountsOverview: () => electron_1.ipcRenderer.invoke("context-meter:accounts-overview"), accountsAction: (payload) => electron_1.ipcRenderer.invoke("context-meter:accounts-action", payload), syncPricing: (opts) => electron_1.ipcRenderer.invoke("context-meter:sync-pricing", opts), openDashboardBrowser: (opts) => electron_1.ipcRenderer.invoke("context-meter:open-dashboard-browser", opts), predictNextPrompt: (payload) => electron_1.ipcRenderer.invoke("context-meter:predict-next-prompt", payload) });
+electron_1.contextBridge.exposeInMainWorld("contextMeterAPI", { getRuntimeInfo: () => electron_1.ipcRenderer.invoke("context-meter:runtime-info"), getAutoGuardStatus: () => electron_1.ipcRenderer.invoke("context-meter:autoguard-status"), applyAutoGuard: (opts) => electron_1.ipcRenderer.invoke("context-meter:autoguard-apply", opts), disableAutoGuard: () => electron_1.ipcRenderer.invoke("context-meter:autoguard-disable"), restoreAutoGuard: (opts) => electron_1.ipcRenderer.invoke("context-meter:autoguard-restore", opts && opts.force === true ? { force: true } : {}), probeDiag: (payload) => electron_1.ipcRenderer.invoke("context-meter:diag-probe", payload), scan: (id, force) => electron_1.ipcRenderer.invoke("context-meter:scan", id, force === true), getTurnState: (id) => electron_1.ipcRenderer.invoke("context-meter:turn-state", id), getTokenHistory: (force, knownRevision, knownAccountKey) => electron_1.ipcRenderer.invoke("context-meter:token-history", force === true, typeof knownRevision === "string" ? knownRevision : null, typeof knownAccountKey === "string" ? knownAccountKey : null), getSessionTimeline: (id, opts) => electron_1.ipcRenderer.invoke("context-meter:session-timeline", id, opts), getQuota: (opts) => electron_1.ipcRenderer.invoke("context-meter:get-quota", opts), syncOverlay: (opts) => electron_1.ipcRenderer.invoke("context-meter:sync-overlay", opts), recordCalls: (calls) => electron_1.ipcRenderer.invoke("context-meter:record-calls", calls), recordTaskQuota: (payload) => electron_1.ipcRenderer.invoke("context-meter:record-task-quota", payload), getSettings: (opts) => electron_1.ipcRenderer.invoke("context-meter:get-settings", opts), saveSettings: (payload) => electron_1.ipcRenderer.invoke("context-meter:save-settings", payload), launchCli: (opts) => electron_1.ipcRenderer.invoke("context-meter:launch-cli", opts), checkUpdate: (opts) => electron_1.ipcRenderer.invoke("context-meter:check-update", opts), applyUpdate: (opts) => electron_1.ipcRenderer.invoke("context-meter:apply-update", opts), openExternal: (url) => electron_1.ipcRenderer.invoke("context-meter:open-external", url), getContextUnlockStatus: (opts) => electron_1.ipcRenderer.invoke("context-meter:context-unlock-status", opts), applyContextUnlock: (opts) => electron_1.ipcRenderer.invoke("context-meter:context-unlock-apply", opts), restoreContextUnlock: (opts) => electron_1.ipcRenderer.invoke("context-meter:context-unlock-restore", opts), restartHost: () => electron_1.ipcRenderer.invoke("context-meter:restart-host"), getEnhanceStatus: (opts) => electron_1.ipcRenderer.invoke("context-meter:enhance-status", opts), applyEnhancePatch: (payload) => electron_1.ipcRenderer.invoke("context-meter:enhance-apply", payload), restoreAllEnhance: (opts) => electron_1.ipcRenderer.invoke("context-meter:enhance-restore", opts), restartLanguageServers: () => electron_1.ipcRenderer.invoke("context-meter:restart-language-servers"), getRehydrateStatus: () => electron_1.ipcRenderer.invoke("context-meter:rehydrate-status"), applyRehydrate: () => electron_1.ipcRenderer.invoke("context-meter:rehydrate-apply"), disableRehydrate: () => electron_1.ipcRenderer.invoke("context-meter:rehydrate-disable"), restoreRehydrate: (opts) => electron_1.ipcRenderer.invoke("context-meter:rehydrate-restore", opts && opts.force === true ? { force: true } : {}), installRehydratePython: (opts) => electron_1.ipcRenderer.invoke("context-meter:rehydrate-install-python", opts), getModulesStatus: () => electron_1.ipcRenderer.invoke("context-meter:modules-status"), toggleModule: (name, enable, opts) => electron_1.ipcRenderer.invoke("context-meter:toggle-module", name, enable, opts), testProxy: (url) => electron_1.ipcRenderer.invoke("context-meter:test-proxy", url), getAccountsOverview: () => electron_1.ipcRenderer.invoke("context-meter:accounts-overview"), accountsAction: (payload) => electron_1.ipcRenderer.invoke("context-meter:accounts-action", payload), syncPricing: (opts) => electron_1.ipcRenderer.invoke("context-meter:sync-pricing", opts), openDashboardBrowser: (opts) => electron_1.ipcRenderer.invoke("context-meter:open-dashboard-browser", opts), predictNextPrompt: (payload) => electron_1.ipcRenderer.invoke("context-meter:predict-next-prompt", payload), getHostGuardStatus: (opts) => electron_1.ipcRenderer.invoke("context-meter:host-guard-status", opts), hostGuardAction: (payload) => electron_1.ipcRenderer.invoke("context-meter:host-guard-action", payload), hostTheme: (payload) => electron_1.ipcRenderer.invoke("context-meter:host-theme", payload), hostInstallPath: (payload) => electron_1.ipcRenderer.invoke("context-meter:host-install-path", payload) });
 ${TAGS.METER_PRELOAD_END}\n`;
 }
 
@@ -385,16 +389,16 @@ ${TAGS.CHINESE_END}\n`;
 /**
  * 原位手术刀清洗 utils.js
  * 规则：
- * 1. 优先通过成对标记精准删除 Proxy 与 Meter 注入；
+ * 1. 优先通过成对标记准确删除 Proxy 与 Meter 注入；
  * 2. 对历史无标记的代码执行严格白名单特征清洗；
- * 3. 绝不盲目基于缩进或 titleBarStyle 猜测删除无关代码；
+ * 3. 不盲目基于缩进或 titleBarStyle 猜测删除无关代码；
  * 4. 必须验证最终 JS 语法合法性。
  */
 function cleanUtilsSource(source) {
   if (!source || typeof source !== 'string') return source;
   let code = source;
 
-  // 1. 精准移除成对标记内容
+  // 1. 准确移除成对标记内容
   const proxyRegex = new RegExp(`\\r?\\n?[ \\t]*${TAGS.PROXY_START}[\\s\\S]*?${TAGS.PROXY_END}\\r?\\n?`, 'g');
   code = code.replace(proxyRegex, '\n');
 
@@ -408,6 +412,7 @@ function cleanUtilsSource(source) {
     .replace(/\s*try\s*\{\s*require\("\.\/meter-main"\)\.ensureProxyEnvironment\(env\);\s*\}\s*catch\s*\{\}\r?\n?/g, '')
     .replace('\n' + storageFallbackLine, '')
     .replace(/[ \t]*require\("\.\/meter-main"\)\.installContextMeter\(win\);?[ \t]*\r?\n?/g, '')
+    .replace(/\n?[ \t]*try[ \t]*\{[ \t]*url[ \t]*=[ \t]*await[ \t]*require\("\.\/meter-main"\)\.resolveStaleHubUrlBeforeLoad\(url\);[ \t]*\}[ \t]*catch[ \t]*\{[ \t]*\}[ \t]*\r?\n?/g, '')
     .replace(/\n\s*try\s*\{\s*require\("\.\/meter-main"\)\.installContextMeter\(wins\[0\]\);[\s\S]*?\}\s*catch\s*\{\}/g, '')
     .replace(/const _mWin = createWindow\(`\$\{constants_1\.WINDOW_ORIGIN\}:\$\{port\}\/`\);\s*\n\s*try\s*\{\s*require\("\.\/meter-main"\)\.installContextMeter\(_mWin\);[\s\S]*?\}\s*catch\s*\{\}/g, 'createWindow(`${constants_1.WINDOW_ORIGIN}:${port}/`);');
 
@@ -518,7 +523,7 @@ function inspectWindowLoadAnchors(cleanUtils) {
   }
 
   // Pass 2: 仅当无 legacy/loadHubWindowUrl 命中时，限定在 createWindow 函数体内查找 void/await win.loadURL(url);
-  // 绝不全局匹配，防止误命中 loadHubWindowUrl / invokeWindowLoadUrl 等辅助函数内的 await win.loadURL(...)。
+  // 不全局匹配，防止误命中 loadHubWindowUrl / invokeWindowLoadUrl 等辅助函数内的 await win.loadURL(...)。
   const span = extractCreateWindowSpan(cleanUtils);
   if (span) {
     const body = cleanUtils.slice(span.start, span.end);
@@ -573,7 +578,8 @@ function diagnoseCleanStructure(cleanUtils) {
   if (
     cleanUtils.includes('installContextMeter') ||
     cleanUtils.includes(TAGS.PROXY_START) ||
-    cleanUtils.includes(TAGS.METER_UTILS_START)
+    cleanUtils.includes(TAGS.METER_UTILS_START) ||
+    cleanUtils.includes('resolveStaleHubUrlBeforeLoad')
   ) {
     return { ok: false, stage: 'residual_plugin_trace', reason: '清洗后仍残留旧版插件注入标记' };
   }

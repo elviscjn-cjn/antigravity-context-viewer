@@ -378,7 +378,7 @@ test('2. 卸载还原全矩阵：缺失备份原位剥离、损坏备份默认�
   }
 });
 
-test('3. 更新器真实代理隧道：HTTP CONNECT / SOCKS5(RFC1928) / bypassList 重定向重判 / 失败绝不直连 / 截断流拒绝', async () => {
+test('3. 更新器真实代理隧道：HTTP CONNECT / SOCKS5(RFC1928) / bypassList 重定向重判 / 失败不直连 / 截断流拒绝', async () => {
   const sb = makeTempSandbox('ag-v085-net-');
   const { key, cert } = createSelfSignedLocalhostCert();
   const payloadZip = Buffer.from('PK\x03\x04MOCK_UPDATE_ZIP_BYTES_FOR_V085_VALIDATION');
@@ -890,7 +890,7 @@ test('5. 汉化切回一致状态不误报重启、live-host 缺 meter 错误正
   }
 });
 
-test('6. Worker 异常/超时不永久卡死或永久禁用 & 多子进程并发写入账本零丢失零损坏', async () => {
+test('6. Worker 异常/超时不永久卡死或永久禁用 & 多子进程并发写入账本不丢失不损坏', async () => {
   const sb = makeTempSandbox('ag-v085-conc-');
   try {
     // A. Unlock Worker 超时卡死 & 后继恢复

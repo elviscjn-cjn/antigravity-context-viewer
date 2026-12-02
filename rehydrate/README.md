@@ -24,7 +24,7 @@
    - 查看当前状态：`node cli.js rehydrate-status`
    - 启用 Hook：`node cli.js rehydrate:enable`
    - 停用 Hook（保留脚本）：`node cli.js rehydrate:disable`
-   - 彻底移除 Hook 条目并清理脚本：`node cli.js rehydrate:remove`
+   - 移除 Hook 条目并清理脚本：`node cli.js rehydrate:remove`
    - 也可通过 `node cli.js restore --all` 随其它外部增强配置一并还原。
 3. **手动配置 `hooks.json`**
    - 在 `~/.gemini/config/hooks.json` 的 `PreInvocation` 列表中加入钩子命令。

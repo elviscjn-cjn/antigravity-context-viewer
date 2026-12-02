@@ -247,7 +247,29 @@
     const pct = f * 100;
     if (pct < 0.1) return '<0.1%';
     if (pct < 1) return `${pct.toFixed(1)}%`;
+    if (pct > 10 && pct < 10.5) {
+      const oneDec = pct.toFixed(1);
+      if (oneDec !== '10.0') return `${oneDec}%`;
+      return `${Number(pct.toFixed(2))}%`;
+    }
     return `${Math.round(pct)}%`;
+  }
+
+  /**
+   * 全插件可见周期缩写统一映射为 5H / 7D / 24H，保持内部 windowKey / windowShort 协议不变
+   */
+  function formatQuotaWindowDisplayTag(raw) {
+    if (raw && typeof raw === 'object') {
+      return formatQuotaWindowDisplayTag(raw.windowDisplay || raw.windowShort || raw.windowKey || raw.window || '');
+    }
+    const clean = String(raw || '').trim();
+    if (!clean) return '';
+    const low = clean.toLowerCase();
+    if (low === '5h') return '5H';
+    if (low === '7d' || low === 'weekly') return '7D';
+    if (low === '24h' || low === 'daily') return '24H';
+    if (/^\d+[hdw]$/i.test(clean)) return clean.toUpperCase();
+    return clean;
   }
 
   function formatQuotaResetMeta(resetTimeIso, nowMs = Date.now()) {
@@ -287,21 +309,25 @@
         resetTimeIso,
         resetAtMs: parsedMs,
         resetTimeText,
-        countdownText: '已到重置时间（待确认）',
+        countdownText: '已到重置时间 · 待确认',
         countdownMs: 0,
         isResetPassed: true
       };
     }
-    const totalSec = Math.ceil(diffMs / 1000);
-    const days = Math.floor(totalSec / 86400);
-    const hours = Math.floor((totalSec % 86400) / 3600);
-    const mins = Math.floor((totalSec % 3600) / 60);
-    const secs = totalSec % 60;
+    // 与 Antigravity 官方客户端倒计时口径一致：>= 60s 时按分钟向下取整，避免边界差 1 分钟
     let countdownText;
-    if (days > 0) countdownText = `${days}天${hours}小时`;
-    else if (hours > 0) countdownText = `${hours}小时${mins}分`;
-    else if (mins > 0) countdownText = `${mins}分`;
-    else countdownText = `${Math.max(1, secs)}秒`;
+    if (diffMs >= 60000) {
+      const totalMins = Math.floor(diffMs / 60000);
+      const days = Math.floor(totalMins / 1440);
+      const hours = Math.floor((totalMins % 1440) / 60);
+      const mins = totalMins % 60;
+      if (days > 0) countdownText = `${days}天${hours}小时`;
+      else if (hours > 0) countdownText = `${hours}小时${mins}分`;
+      else countdownText = `${mins}分`;
+    } else {
+      const secs = Math.max(1, Math.ceil(diffMs / 1000));
+      countdownText = `${secs}秒`;
+    }
     return {
       hasResetTime: true,
       resetTimeIso,
@@ -313,13 +339,23 @@
     };
   }
 
-  const DECORATIVE_BADGE_TAG_RE = /^(new|beta|preview|alpha|experimental|recommended|updated|hot|popular|最新|预览|預覽|推荐|推薦)$/i;
+  const DECORATIVE_BADGE_TAG_RE = /^(new|beta|preview|alpha|experimental|recommended|updated|hot|popular|最新|新建|预览|預覽|推荐|推薦)$/i;
 
   /**
    * 判断模型角标文本是否仅为装饰性标签，不能作为不可用或故障原因
    */
   function isDecorativeBadgeTagTitle(tagTitle) {
     return typeof tagTitle === 'string' && DECORATIVE_BADGE_TAG_RE.test(tagTitle.trim());
+  }
+
+  /**
+   * 规范化模型装饰标签文案：将「新建」与 New 统一为 NEW，其余装饰标签保留去空白原文
+   */
+  function normalizeDecorativeBadgeTagTitle(tagTitle) {
+    if (!isDecorativeBadgeTagTitle(tagTitle)) return null;
+    const trimmed = String(tagTitle).trim();
+    if (/^(?:new|新建)$/i.test(trimmed)) return 'NEW';
+    return trimmed;
   }
 
   /**
@@ -386,14 +422,16 @@
 
   function classifyModelQuotaAvailability(config, planStatus = null) {
     if (!config || typeof config !== 'object') {
-      return { noPermission: false, unavailable: false, reason: null, noticeTitle: null, noticeText: null };
+      return { noPermission: false, unavailable: false, reason: null, noticeTitle: null, noticeText: null, decorativeBadgeTag: null };
     }
     const tagTitle = typeof config.tagTitle === 'string' ? config.tagTitle.trim() : '';
     const tagDesc = typeof config.tagDescription === 'string' ? config.tagDescription.trim() : '';
     const isTagUnavailable = /^(unavailable|disabled|不可用|无权限|無權限)$/i.test(tagTitle) || /unavailable|disabled|不可用|无权限|無權限/i.test(tagTitle);
     const isDecorativeBadgeTag = isDecorativeBadgeTagTitle(tagTitle);
+    const decorativeBadgeTag = isDecorativeBadgeTag ? normalizeDecorativeBadgeTagTitle(tagTitle) : null;
     const isExplicitNoticeTag = /^notice$/i.test(tagTitle);
-    const isTagNotice = !isTagUnavailable && (Boolean(tagDesc) || isExplicitNoticeTag || (Boolean(tagTitle) && !isDecorativeBadgeTag));
+    // 装饰标签（如 New / 新建）附带的模型介绍文案不作为 Notice 告警；真实下线、Notice 与无权限各自保留
+    const isTagNotice = !isTagUnavailable && !isDecorativeBadgeTag && (Boolean(tagDesc) || isExplicitNoticeTag || Boolean(tagTitle));
 
     let tierBlocked = false;
     let tierReason = null;
@@ -443,7 +481,8 @@
       unavailable: explicitlyDisabled,
       reason: explicitlyDisabled ? unavailabilityReason : null,
       noticeTitle: (noticeText && (isTagNotice || hasConfigNotice)) ? (tagTitle || 'Notice') : null,
-      noticeText: noticeText || null
+      noticeText: noticeText || null,
+      decorativeBadgeTag
     };
   }
 
@@ -458,7 +497,7 @@
     const targetLower = rawStr.trim().toLowerCase();
     const targetStripped = targetLower.replace(/^model_/, '');
 
-    // 1. 优先精准匹配 modelId / modelOrAlias.model / model / label（兼容 MODEL_ 前缀）
+    // 1. 优先按条件匹配 modelId / modelOrAlias.model / model / label（兼容 MODEL_ 前缀）
     let matched = cascadeModelConfigs.find(c => {
       if (!c || typeof c !== 'object') return false;
       const cands = [c.modelId, c.modelOrAlias?.model, c.model, c.label]
@@ -675,6 +714,83 @@
     };
   }
 
+  /**
+   * 双轨主轨填充口径：同一请求的实报输入占用（输入 + 写缓存 + 读缓存，不含输出）÷ 宿主上报的可用窗口。
+   * - 只有「实报」且窗口有效时才有比例；估算 / 缺失一律 known=false，不画成 0%（真 0 与未知分开）。
+   * - fillPct 封顶 100 供图形使用；ratioPct 保留实值（可超过 100）供文字使用。
+   * - 配置预算、累计 Token、可见估算是另外的口径，不参与此比例。
+   */
+  function computeMainTrackFill(latest) {
+    const d = latest && typeof latest === 'object' ? latest : {};
+    const windowTokens = Number(d.budget) > 0 ? Number(d.budget) : (Number(d.serviceLimit) > 0 ? Number(d.serviceLimit) : null);
+    const inputTokens = d.input != null && Number.isFinite(Number(d.input)) ? Math.max(0, Number(d.input)) : null;
+    const reported = d.actual != null && !d.estimated;
+    if (!reported || inputTokens === null || windowTokens === null) {
+      return { known: false, fillPct: null, ratioPct: null, inputTokens, windowTokens, overflow: false, reason: !reported ? 'not_reported' : (windowTokens === null ? 'no_window' : 'no_input') };
+    }
+    const raw = (inputTokens / windowTokens) * 100;
+    return {
+      known: true,
+      fillPct: Math.min(100, Math.max(0, raw)),
+      ratioPct: Number(raw.toFixed(1)),
+      inputTokens,
+      windowTokens,
+      overflow: raw > 100,
+      reason: null
+    };
+  }
+
+  /**
+   * Compute Prompt Cache Hit Rate from uncached input tokens and cache read tokens.
+   * Formula: cacheReadTokens / (uncachedInput + cacheReadTokens) * 100.
+   * Returns hitRate === null when total prompt tokens <= 0.
+   */
+  function calculateCacheHitStats(uncachedInput, cacheReadTokens) {
+    const fresh = Number(uncachedInput);
+    const cached = Number(cacheReadTokens);
+    const safeFresh = Number.isFinite(fresh) && fresh > 0 ? fresh : 0;
+    const safeCached = Number.isFinite(cached) && cached > 0 ? cached : 0;
+    const totalPrompt = safeFresh + safeCached;
+    if (totalPrompt <= 0) {
+      return {
+        uncachedInput: 0,
+        cacheReadTokens: 0,
+        totalPromptTokens: 0,
+        hitRate: null
+      };
+    }
+    return {
+      uncachedInput: safeFresh,
+      cacheReadTokens: safeCached,
+      totalPromptTokens: totalPrompt,
+      hitRate: (safeCached / totalPrompt) * 100
+    };
+  }
+
+  /**
+   * Aggregate Prompt Cache Hit Rate across call/daily records whose
+   * input/inputTokens represent uncached prompt tokens and cache/cacheTokens/cacheReadTokens
+   * represent cache-read tokens.
+   */
+  function summarizeCacheHitRecords(records) {
+    if (!Array.isArray(records) || !records.length) {
+      return calculateCacheHitStats(0, 0);
+    }
+    let fresh = 0;
+    let cached = 0;
+    for (const r of records) {
+      if (!r || typeof r !== 'object') continue;
+      const hasUncached = r.uncachedInput != null;
+      const inp = Number(r.uncachedInput ?? r.inputTokens ?? r.input ?? 0);
+      const cacheCreate = hasUncached ? 0 : Number(r.cacheWriteTokens ?? r.cacheCreationInputTokens ?? r.cacheWriteInputTokens ?? 0);
+      const cap = Number(r.cacheReadTokens ?? r.cacheTokens ?? r.cached ?? r.cache ?? 0);
+      if (Number.isFinite(inp) && inp > 0) fresh += inp;
+      if (Number.isFinite(cacheCreate) && cacheCreate > 0) fresh += cacheCreate;
+      if (Number.isFinite(cap) && cap > 0) cached += cap;
+    }
+    return calculateCacheHitStats(fresh, cached);
+  }
+
   function summarize(metadata, options = {}) {
     const m = metadata?.chatModel;
     if (!m) return null;
@@ -714,8 +830,6 @@
     const budget = number(context?.maxContextTokens) || prevContext?.budget || null;
 
     // 计算生成耗时与输出速度 (Tokens Per Second)，区分早期 warming 与已稳态 streamingTps
-    const MIN_SETTLED_STREAM_SEC = 0.45;
-    const MIN_SETTLED_STREAM_TOKENS = 12;
     const ttft = parseDurationSec(m.timeToFirstToken);
     const streamingSec = parseDurationSec(m.streamingDuration);
     const duration = (ttft !== null && streamingSec !== null) ? (ttft + streamingSec) : (ttft ?? streamingSec ?? null);
@@ -727,22 +841,32 @@
     if (output && streamingSec && streamingSec > 0) {
       streamingTps = Number((output / streamingSec).toFixed(1));
     }
-    const isSettledStream = Boolean(output && streamingSec !== null && (
-      streamingSec >= MIN_SETTLED_STREAM_SEC || (streamingSec > 0.05 && output >= MIN_SETTLED_STREAM_TOKENS)
-    ));
+    const isSettledStream = Boolean(output && streamingSec !== null && streamingSec >= MIN_SETTLED_STREAM_SEC);
     const isWarming = Boolean(output && output > 0 && !isSettledStream && (
       streamingSec === null || streamingSec < MIN_SETTLED_STREAM_SEC
     ));
     const speedPhase = isWarming ? 'warming' : (isSettledStream || tps !== null ? 'settled' : 'idle');
+    const unifiedSpeed = computeUnifiedDisplaySpeed({
+      outputTokens: output,
+      ttftSec: ttft,
+      streamingSec,
+      durationSec: duration,
+      tps,
+      streamingTps,
+      isSettledStream,
+      isWarmingStream: isWarming,
+      callId: m.responseId || null
+    }, { mode: 'streaming', source: 'summarize', logAnomaly: false });
     const speedInputTokens = hasInput ? ((input || 0) + (cacheWrite || 0) + (cached || 0)) : null;
-    const speedExp = (!error && output != null && ttft != null && duration != null && streamingTps != null)
+    const safeStreamForScore = (isSettledStream && streamingTps != null && streamingTps <= MAX_REASONABLE_TPS) ? streamingTps : null;
+    const speedExp = (!error && output != null && ttft != null && duration != null && safeStreamForScore != null)
       ? calculateExperienceScore({
         outputTokens: output,
         totalInputTokens: speedInputTokens,
         ttftSec: ttft,
         streamingSec,
         totalDurationSec: duration,
-        streamSpeed: streamingTps
+        streamSpeed: safeStreamForScore
       })
       : { available: false, score: null, grade: null, ruleVersion: ELV91_SCORE_RULE_VERSION };
     const speed = (tps !== null || duration !== null || output !== null || ttft !== null) ? {
@@ -750,8 +874,13 @@
       streamingTps,
       streamSpeed: streamingTps,
       phase: speedPhase,
+      isSettledStream,
       isWarmingStream: isWarming,
-      displayTps: speedPhase === 'warming' ? null : (streamingTps ?? tps ?? null),
+      displayTps: speedPhase === 'warming' ? null : (unifiedSpeed.valid ? unifiedSpeed.tps : null),
+      displayKind: unifiedSpeed.actualKind,
+      degradedToE2e: unifiedSpeed.degradedToE2e,
+      isSpeedAnomaly: unifiedSpeed.isAnomaly,
+      speedAnomalyHint: unifiedSpeed.hoverHint || null,
       duration: duration !== null ? Number(duration.toFixed(2)) : null,
       ttft: ttft !== null ? Number(ttft.toFixed(2)) : null,
       streamingSec: streamingSec !== null ? Number(streamingSec.toFixed(2)) : null,
@@ -980,7 +1109,7 @@
     let postCheckpointText = empty();
     let postCheckpointMediaRefs = new Map();
     const skip = new Set(['metadata', 'userConfig', 'lastUserConfig', 'userAgentSpec', 'activeUserState', 'thinkingSignature', 'thumbnail', 'inlineData', 'media', 'modelUsage', 'tokenUsage', 'mendelExperimentIds']);
-    // 直接按与原 content()+measure() 等价的逻辑流式累计 chars/bytes/cjk，避免分配巨型中间拼接字符串
+    // 直接按与原 content+measure 等价的逻辑流式累计 chars/bytes/cjk，避免分配巨型中间拼接字符串
     const toolAcc = { chars: 0, bytes: 0, cjk: 0 };
     function recordPostCheckpointMedia(uriKey) {
       if (lastCheckpointIndex >= 0 && uriKey) {
@@ -1368,7 +1497,14 @@
     const estimatedTotalMedian = items
       .filter(it => !it.overlapped)
       .reduce((acc, it) => acc + it.median, 0);
-    const denomForUsed = (actualTokens !== null && actualTokens > 0) ? actualTokens : estimatedTotalMedian;
+    const estimateExceedsActual = actualTokens !== null && actualTokens > 0 && estimatedTotalMedian > actualTokens;
+    // 估算总量超出实报窗口时，估算分类占比严格以估算自身总量为分母，杜绝 1144.1% 跨口径百分比
+    const denomForUsed = (actualTokens !== null && actualTokens > 0 && !estimateExceedsActual)
+      ? actualTokens
+      : estimatedTotalMedian;
+    const pctDenomSource = (actualTokens !== null && actualTokens > 0 && !estimateExceedsActual)
+      ? 'actual'
+      : (estimatedTotalMedian > 0 ? 'estimate' : 'none');
     for (const it of items) {
       it.pct = estimatedTotalMedian > 0 ? Math.round((it.median / estimatedTotalMedian) * 1000) / 10 : 0;
       it.pctOfUsed = denomForUsed > 0 ? Math.round((it.median / denomForUsed) * 1000) / 10 : 0;
@@ -1379,9 +1515,11 @@
       : 0;
     const coverageScope = (actualTokens !== null && estimatedTotalMedian === 0)
       ? 'host_only'
-      : (targetStep !== null && !stepBounded && estimatedTotalMedian > 0)
-        ? 'session_approx'
-        : (unaccountedTokens > 0 ? 'partial_estimate' : (estimatedTotalMedian > 0 ? 'estimated_visible' : 'unavailable'));
+      : (estimateExceedsActual
+        ? 'estimate_exceeds_actual'
+        : ((targetStep !== null && !stepBounded && estimatedTotalMedian > 0)
+          ? 'session_approx'
+          : (unaccountedTokens > 0 ? 'partial_estimate' : (estimatedTotalMedian > 0 ? 'estimated_visible' : 'unavailable'))));
 
     const rawSlices = Array.isArray(session?.sequentialSlices) ? session.sequentialSlices : [];
     let sequentialSlices = rawSlices;
@@ -1421,6 +1559,9 @@
       actualTokens,
       budgetTokens,
       unaccountedTokens,
+      estimateExceedsActual,
+      pctDenomSource,
+      usedDenom: denomForUsed,
       diffTokens: (actualTokens !== null && estimatedTotalMedian > 0) ? (actualTokens - estimatedTotalMedian) : null,
       coverageScope,
       stepScope: targetStep !== null ? (stepBounded ? 'step_bounded' : 'session_approx') : 'session_full',
@@ -1430,7 +1571,7 @@
   }
 
   /**
-   * 命令行敏感凭据脱敏与单行摘要提取（用于文件/命令活动审计，绝不暴露明文密钥或 Token）
+   * 命令行敏感凭据脱敏与单行摘要提取（用于文件/命令活动审计，不暴露明文密钥或 Token）
    */
   function sanitizeCommandPreview(cmdText, maxLen = 160) {
     let clean = String(cmdText || '').replace(/\r?\n+/g, ' ; ').replace(/\s+/g, ' ').trim();
@@ -1611,7 +1752,7 @@
   }
 
   /**
-   * ELV-95: 从会话步骤与模型调用记录中识别五类上下文变化事件及变化前后 Token：
+   * 从会话步骤与模型调用记录中识别五类上下文变化事件及变化前后 Token：
    * - compaction: 上下文压缩（成功 checkpoint）
    * - prune: 裁剪上下文（显式 prune 步骤或无检查点时的上下文显著缩水）
    * - inject: 上下文注入（systemMessage / injectSteps / Post-Compact 恢复 / 大块文件附件）
@@ -3131,7 +3272,7 @@
     // 尝试点号与连字符互换（如 claude-sonnet-4.6 <-> claude-sonnet-4-6）
     if (base.includes('.')) pushUnique(base.replace(/\./g, '-'));
     if (/(?:^|-)(\d+)-(\d+)(?=-|$)/.test(base)) pushUnique(base.replace(/(\d+)-(\d+)/g, '$1.$2'));
-    // 尝试剥离尾部档位词或 8 位日期后缀 / -latest / -preview（绝不剥离独立补丁版本号如 -5-5-1）
+    // 尝试剥离尾部档位词或 8 位日期后缀 / -latest / -preview（不剥离独立补丁版本号如 -5-5-1）
     for (const c of [...candidates]) {
       pushUnique(c.replace(/-(?:low|medium|high|xhigh|minimal|thinking)$/i, ''));
       pushUnique(c.replace(/-\d{8}$/, ''));
@@ -3258,7 +3399,7 @@
     const stripModelPrefix = (v) => String(v || '').trim().toLowerCase().replace(/^model_/, '');
 
     if (Array.isArray(cascadeModelConfigs) && cascadeModelConfigs.length) {
-      // 1. 优先按准确 ID 精确匹配（兼容 Protobuf MODEL_ 前缀，绝不受 label 文本影响）
+      // 1. 优先按准确 ID 精确匹配（兼容 Protobuf MODEL_ 前缀，不受 label 文本影响）
       for (const cand of idCandidates) {
         const candLower = cand.toLowerCase();
         const candStripped = stripModelPrefix(cand);
@@ -3359,7 +3500,7 @@
   /**
    * 核对 MODEL_PLACEHOLDER_* 原始 ID 与客户端配置/可用模型表的可靠映射关系：
    * 分别输出 rawPlaceholderId、stableModelId、displayName 与 effort；
-   * 严禁把未映射的原始占位 ID 直接冒充为已验证的实际路由模型。
+   * 不要把未映射的原始占位 ID 直接冒充为已验证的实际路由模型。
    */
   function resolvePlaceholderModelInfo(rawInput, cascadeModelConfigs = [], availableModels = null) {
     const rawStr = typeof rawInput === 'string'
@@ -3615,6 +3756,235 @@
   /**
    * 判定单条记录是否为有效的实测速度样本
    */
+  // =========================================================================
+  // Issue #166：统一速度计算函数、短流式自动降级端到端与异常上限防护
+  // =========================================================================
+  const MIN_SETTLED_STREAM_SEC = 0.45;
+  const MAX_REASONABLE_TPS = 1500;
+  const SPEED_ANOMALY_HOVER_HINT = '耗时过短，速度不可靠';
+  const speedAnomalyLogs = [];
+  const speedAnomalyLoggedKeys = new Set();
+
+  function getSpeedAnomalyHoverHint(lang = 'zh-CN') {
+    if (lang === 'en') return 'Duration too short, speed unreliable';
+    if (lang === 'zh-TW') return '耗時過短，速度不可靠';
+    return SPEED_ANOMALY_HOVER_HINT;
+  }
+
+  function recordSpeedAnomalyLog(entry) {
+    if (!entry || typeof entry !== 'object') return;
+    const dedupKey = [
+      entry.callId || '',
+      entry.outputTokens ?? '',
+      entry.ttftSec ?? '',
+      entry.streamingSec ?? '',
+      entry.durationSec ?? '',
+      entry.mode || ''
+    ].join('|');
+    if (speedAnomalyLoggedKeys.has(dedupKey)) return;
+    speedAnomalyLoggedKeys.add(dedupKey);
+    if (speedAnomalyLoggedKeys.size > 400) {
+      const firstKey = speedAnomalyLoggedKeys.values().next().value;
+      if (firstKey !== undefined) speedAnomalyLoggedKeys.delete(firstKey);
+    }
+    speedAnomalyLogs.push(entry);
+    if (speedAnomalyLogs.length > 200) {
+      speedAnomalyLogs.splice(0, speedAnomalyLogs.length - 200);
+    }
+    if (entry.emitConsole !== false && typeof console !== 'undefined' && typeof console.warn === 'function') {
+      try {
+        console.warn(
+          `[ContextMeter][SpeedAnomaly] 速度超合理上限 (> ${MAX_REASONABLE_TPS} tok/s)，已判异常并显示 — | ` +
+          `outputTokens=${entry.outputTokens} ttftSec=${entry.ttftSec} streamingSec=${entry.streamingSec} durationSec=${entry.durationSec} computedTps=${entry.computedTps} source=${entry.source}`
+        );
+      } catch { }
+    }
+  }
+
+  function getSpeedAnomalyLogs() {
+    return speedAnomalyLogs.slice();
+  }
+
+  function resetSpeedAnomalyLogsForTest() {
+    speedAnomalyLogs.length = 0;
+    speedAnomalyLoggedKeys.clear();
+  }
+
+  function parseOptionalNonNegNum(val) {
+    if (val === undefined || val === null || val === '') return null;
+    const n = Number(val);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  }
+
+  function parseOptionalPosNum(val) {
+    if (val === undefined || val === null || val === '') return null;
+    const n = Number(val);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+
+  /**
+   * 全仓库唯一统一速度计算函数（Issue #166）：
+   * 1) 流式口径下若 streamingSec < 0.45 或 isSettledStream === false，自动改用端到端速度 output / (ttft + streaming) 并标注「端到端」；
+   * 2) 端到端速度也算不出来时返回 displayText: '—'；
+   * 3) 任何算出的速度 > 1500 tok/s 一律判为异常，返回 tps: null, displayText: '—', hoverHint: '耗时过短，速度不可靠'，并记一条带原始四值的日志。
+   */
+  function computeUnifiedDisplaySpeed(sample, options = {}) {
+    const lang = options.lang || 'zh-CN';
+    const isEn = lang === 'en';
+    const isTw = lang === 'zh-TW';
+    const requestedMode = normalizeSpeedDisplayMode(options.mode || 'streaming');
+    const decimals = Number.isInteger(options.decimals) ? Math.max(0, Math.min(2, options.decimals)) : 1;
+    const source = String(options.source || 'display');
+    const shouldLog = options.logAnomaly !== false;
+
+    const e2eTag = isEn ? 'End-to-End' : (isTw ? '端到端' : '端到端');
+    const streamTag = isEn ? 'Streaming' : (isTw ? '累計串流' : '累计流式');
+    const anomalyHint = getSpeedAnomalyHoverHint(lang);
+
+    if (!sample || typeof sample !== 'object') {
+      return {
+        valid: false,
+        tps: null,
+        rawTps: null,
+        displayText: '—',
+        compactText: '',
+        actualKind: requestedMode === 'e2e' ? 'e2e' : 'streaming',
+        kindLabel: requestedMode === 'e2e' ? e2eTag : streamTag,
+        degradedToE2e: false,
+        isAnomaly: false,
+        hoverHint: '',
+        reason: 'missing_sample',
+        raw: { outputTokens: null, ttftSec: null, streamingSec: null, durationSec: null }
+      };
+    }
+
+    const outputTokens = parseOptionalNonNegNum(sample.outputTokens ?? sample.output);
+    const ttftSec = parseOptionalNonNegNum(sample.ttftSec ?? sample.ttft);
+    const streamingSec = parseOptionalNonNegNum(sample.streamingSec);
+    const rawDurationSec = parseOptionalPosNum(sample.durationSec ?? sample.totalDurationSec ?? sample.duration);
+    const summedDurationSec = (ttftSec !== null && streamingSec !== null && (ttftSec + streamingSec) > 0)
+      ? (ttftSec + streamingSec)
+      : null;
+    const durationSec = summedDurationSec ?? rawDurationSec ?? (streamingSec !== null && streamingSec > 0 ? streamingSec : null);
+
+    const raw = {
+      outputTokens,
+      ttftSec,
+      streamingSec,
+      durationSec
+    };
+
+    const providedStreamTps = parseOptionalPosNum(sample.streamingTps ?? sample.streamSpeed);
+    const providedE2eTps = parseOptionalPosNum(sample.tps ?? sample.overallTps);
+
+    const computedStreamTps = (outputTokens !== null && outputTokens > 0 && streamingSec !== null && streamingSec > 0)
+      ? (outputTokens / streamingSec)
+      : providedStreamTps;
+    const computedE2eTps = (outputTokens !== null && outputTokens > 0 && durationSec !== null && durationSec > 0)
+      ? (outputTokens / durationSec)
+      : providedE2eTps;
+
+    const explicitUnsettled = sample.isSettledStream === false || sample.isWarmingStream === true || sample.phase === 'warming';
+    const hasShortStreamSec = streamingSec !== null && streamingSec < MIN_SETTLED_STREAM_SEC;
+    const isSettledStream = !explicitUnsettled && !hasShortStreamSec && (
+      streamingSec !== null ? streamingSec >= MIN_SETTLED_STREAM_SEC : (computedStreamTps !== null)
+    );
+
+    const formatTpsNum = (val) => Number(val.toFixed(decimals));
+    const buildAnomaly = (computedTps, actualKind, degradedToE2e) => {
+      if (shouldLog) {
+        recordSpeedAnomalyLog({
+          atMs: Date.now(),
+          atIso: new Date().toISOString(),
+          callId: sample.callId || null,
+          source,
+          mode: requestedMode,
+          actualKind,
+          outputTokens,
+          ttftSec,
+          streamingSec,
+          durationSec,
+          computedTps: Number(computedTps.toFixed(1)),
+          emitConsole: options.emitConsole !== false
+        });
+      }
+      return {
+        valid: false,
+        tps: null,
+        rawTps: computedTps,
+        displayText: '—',
+        compactText: '—',
+        actualKind,
+        kindLabel: actualKind === 'e2e' ? e2eTag : streamTag,
+        degradedToE2e: Boolean(degradedToE2e),
+        isAnomaly: true,
+        hoverHint: anomalyHint,
+        reason: 'exceeds_max_reasonable_tps',
+        raw
+      };
+    };
+
+    const buildUnavailable = (actualKind, degradedToE2e) => ({
+      valid: false,
+      tps: null,
+      rawTps: null,
+      displayText: '—',
+      compactText: '',
+      actualKind,
+      kindLabel: actualKind === 'e2e' ? e2eTag : streamTag,
+      degradedToE2e: Boolean(degradedToE2e),
+      isAnomaly: false,
+      hoverHint: '',
+      reason: 'uncalculable',
+      raw
+    });
+
+    const buildValid = (rawVal, actualKind, degradedToE2e) => {
+      const rounded = formatTpsNum(rawVal);
+      const txt = `${decimals === 0 ? Math.round(rawVal) : rounded} tok/s`;
+      return {
+        valid: true,
+        tps: rounded,
+        rawTps: rawVal,
+        displayText: txt,
+        compactText: txt,
+        actualKind,
+        kindLabel: actualKind === 'e2e' ? e2eTag : streamTag,
+        degradedToE2e: Boolean(degradedToE2e),
+        isAnomaly: false,
+        hoverHint: '',
+        reason: degradedToE2e ? 'degraded_short_stream_to_e2e' : 'ok',
+        raw
+      };
+    };
+
+    // 模式 1：用户明确选择端到端口径
+    if (requestedMode === 'e2e') {
+      if (computedE2eTps === null) return buildUnavailable('e2e', false);
+      if (computedE2eTps > MAX_REASONABLE_TPS) return buildAnomaly(computedE2eTps, 'e2e', false);
+      return buildValid(computedE2eTps, 'e2e', false);
+    }
+
+    // 模式 2：默认流式口径
+    // 2a) streamingSec < 0.45 或 isSettledStream === false：不使用流式速度，自动改用端到端速度并标注「端到端」
+    const isExplicitShortOrUnsettled = Boolean(explicitUnsettled || hasShortStreamSec);
+    if (!isSettledStream || computedStreamTps === null) {
+      if (computedE2eTps === null) {
+        return buildUnavailable('e2e', isExplicitShortOrUnsettled);
+      }
+      if (computedE2eTps > MAX_REASONABLE_TPS) {
+        return buildAnomaly(computedE2eTps, 'e2e', isExplicitShortOrUnsettled);
+      }
+      return buildValid(computedE2eTps, 'e2e', isExplicitShortOrUnsettled);
+    }
+
+    // 2c) 合理上限校验：超过 1500 tok/s 一律判异常，显示「—」并悬停提示「耗时过短，速度不可靠」
+    if (computedStreamTps > MAX_REASONABLE_TPS) {
+      return buildAnomaly(computedStreamTps, 'streaming', false);
+    }
+    return buildValid(computedStreamTps, 'streaming', false);
+  }
+
   function isValidSpeedSample(call) {
     if (!call || typeof call !== 'object') return false;
     if (call.status !== 'final') return false;
@@ -3623,15 +3993,300 @@
     const dur = Number(call.durationSec);
     if (!Number.isFinite(out) || out <= 0) return false;
     if (!Number.isFinite(dur) || dur <= 0) return false;
+    // Issue #166：排除端到端速度超过 1500 tok/s 的异常样本，避免拉高历史平均速度与速度对比页
+    const e2eTps = out / dur;
+    if (!Number.isFinite(e2eTps) || e2eTps > MAX_REASONABLE_TPS) return false;
+    if (call.tps != null && Number.isFinite(Number(call.tps)) && Number(call.tps) > MAX_REASONABLE_TPS) return false;
     return true;
   }
 
   /**
-   * 逐条请求速率统一口径：保留原始小数耗时精度，解除 < 0.2s 有效流式样本限制，并标明不可计算原因
+   * 实时请求逐条表速度口径与详情流式拆解：
+   * - 默认速度列与排序严格采用「端到端速度」= 输出 Token ÷ 实际派发至结束的未舍入总秒数（含首字等待），不拿流式峰值兜底
+   * - 流式速度单独放入 streamingDetail 供单条请求详情展示，极短窗口 (<0.2s) 标「短样本」及原始时长
+   * - 批量到达、缺起止事件、粗粒度计时或段不匹配按可信度标 observed / unavailable
    */
-  function resolveRequestRowSpeed(rec) {
+  function resolveRequestTableSpeed(rec) {
     if (!rec || typeof rec !== 'object') {
-      return { calculable: false, speed: null, rawSpeed: null, source: 'unavailable', reasonCode: 'missing_record', isShortStream: false };
+      return {
+        calculable: false,
+        speed: null,
+        rawSpeed: null,
+        sortValue: null,
+        source: 'unavailable',
+        reasonCode: 'missing_record',
+        rawDurationSec: null,
+        durationSource: 'missing',
+        outputTokens: 0,
+        streamingDetail: {
+          calculable: false,
+          speed: null,
+          rawSpeed: null,
+          reliability: 'unavailable',
+          isShortStream: false,
+          rawStreamingSec: null,
+          outputCountSource: 'missing',
+          streamingDurationSource: 'missing',
+          reasonCode: 'missing_record'
+        }
+      };
+    }
+
+    const outp = Math.max(0, Number(rec.outputTokens ?? 0) || 0);
+    const isStreaming = rec.status === 'streaming' || String(rec.outcomeStatus || '').toLowerCase() === 'streaming';
+    const dispatchedAtMs = Number.isFinite(Number(rec.dispatchedAtMs)) && Number(rec.dispatchedAtMs) > 0 ? Number(rec.dispatchedAtMs) : null;
+    const completedAtMs = Number.isFinite(Number(rec.completedAtMs)) && Number(rec.completedAtMs) > 0 ? Number(rec.completedAtMs) : null;
+    const firstTokenAtMs = Number.isFinite(Number(rec.firstTokenAtMs)) && Number(rec.firstTokenAtMs) > 0 ? Number(rec.firstTokenAtMs) : null;
+    const ttftRaw = rec.ttftSec != null && Number.isFinite(Number(rec.ttftSec)) && Number(rec.ttftSec) >= 0 ? Number(rec.ttftSec) : null;
+    const sSecRaw = rec.streamingSec != null && Number.isFinite(Number(rec.streamingSec)) && Number(rec.streamingSec) >= 0 ? Number(rec.streamingSec) : null;
+    const explicitRawDur = rec.rawDurationSec != null && Number.isFinite(Number(rec.rawDurationSec)) && Number(rec.rawDurationSec) > 0
+      ? Number(rec.rawDurationSec)
+      : null;
+    const durField = rec.durationSec != null && Number.isFinite(Number(rec.durationSec)) && Number(rec.durationSec) > 0
+      ? Number(rec.durationSec)
+      : null;
+
+    // 优先使用未舍入的派发至完成原始时长，其次使用 ttftSec + streamingSec，再次使用原始 durationSec
+    let rawDurationSec = null;
+    let durationSource = 'missing';
+    if (rec.untrustedTiming === true || rec.timingUnlinked === true) {
+      rawDurationSec = null;
+      durationSource = 'unlinked';
+    } else if (dispatchedAtMs !== null && completedAtMs !== null && completedAtMs > dispatchedAtMs) {
+      rawDurationSec = (completedAtMs - dispatchedAtMs) / 1000;
+      durationSource = 'dispatch_to_complete_timestamps';
+    } else if (explicitRawDur !== null) {
+      rawDurationSec = explicitRawDur;
+      durationSource = 'raw_duration_field';
+    } else if (ttftRaw !== null && sSecRaw !== null && (ttftRaw + sSecRaw) > 0) {
+      rawDurationSec = ttftRaw + sSecRaw;
+      durationSource = 'ttft_plus_streaming';
+    } else if (durField !== null) {
+      rawDurationSec = durField;
+      durationSource = 'duration_field';
+    }
+
+    const outputCountSource = rec.outputCountSource || (rec.isEstimated ? 'estimated_output' : (outp > 0 ? 'host_usage_output_tokens' : 'missing'));
+    const rawStreamSecFromTs = (firstTokenAtMs !== null && completedAtMs !== null && completedAtMs > firstTokenAtMs)
+      ? (completedAtMs - firstTokenAtMs) / 1000
+      : null;
+    const effectiveStreamSec = rawStreamSecFromTs !== null ? rawStreamSecFromTs : sSecRaw;
+    const streamingDurationSource = rec.streamingDurationSource
+      || (rawStreamSecFromTs !== null ? 'first_to_last_token_timestamps' : (sSecRaw !== null ? 'host_streaming_duration' : 'missing'));
+
+    const timingGranularityMs = Number.isFinite(Number(rec.timingGranularityMs)) ? Number(rec.timingGranularityMs) : null;
+    const isCoarseTiming = timingGranularityMs !== null && timingGranularityMs >= 500;
+    const segmentMismatch = rec.segmentMismatch === true || rec.outputDurationMismatch === true;
+    const isBatchArrival = Boolean(
+      rec.batchArrival === true
+      || (effectiveStreamSec !== null && effectiveStreamSec <= 0)
+      || (effectiveStreamSec === null && ttftRaw !== null && rawDurationSec !== null && rawDurationSec <= ttftRaw)
+    );
+
+    let streamingDetail;
+    if (isStreaming) {
+      streamingDetail = {
+        calculable: false,
+        speed: null,
+        rawSpeed: null,
+        reliability: 'in_progress',
+        isShortStream: false,
+        rawStreamingSec: effectiveStreamSec,
+        outputCountSource,
+        streamingDurationSource,
+        reasonCode: 'in_progress'
+      };
+    } else if (outp <= 0) {
+      streamingDetail = {
+        calculable: false,
+        speed: null,
+        rawSpeed: null,
+        reliability: 'unavailable',
+        isShortStream: false,
+        rawStreamingSec: effectiveStreamSec,
+        outputCountSource,
+        streamingDurationSource,
+        reasonCode: 'no_output_tokens'
+      };
+    } else if (rec.untrustedTiming === true || rec.timingUnlinked === true || segmentMismatch) {
+      streamingDetail = {
+        calculable: false,
+        speed: null,
+        rawSpeed: null,
+        reliability: 'unavailable',
+        isShortStream: false,
+        rawStreamingSec: effectiveStreamSec,
+        outputCountSource,
+        streamingDurationSource,
+        reasonCode: segmentMismatch ? 'segment_mismatch' : 'unlinked_timing'
+      };
+    } else if (isBatchArrival) {
+      streamingDetail = {
+        calculable: false,
+        speed: null,
+        rawSpeed: null,
+        reliability: 'unavailable',
+        isShortStream: false,
+        rawStreamingSec: effectiveStreamSec,
+        outputCountSource,
+        streamingDurationSource,
+        reasonCode: 'batch_arrival_non_streaming'
+      };
+    } else if (effectiveStreamSec === null || effectiveStreamSec <= 0) {
+      streamingDetail = {
+        calculable: false,
+        speed: null,
+        rawSpeed: null,
+        reliability: 'unavailable',
+        isShortStream: false,
+        rawStreamingSec: null,
+        outputCountSource,
+        streamingDurationSource,
+        reasonCode: 'missing_streaming_duration'
+      };
+    } else {
+      const rawStreamSpeed = outp / effectiveStreamSec;
+      const isShortStream = effectiveStreamSec < 0.2;
+      let reliability = 'measured';
+      let detailReason = null;
+      if (isShortStream) {
+        reliability = 'short_sample';
+        detailReason = 'short_streaming_window';
+      } else if (isCoarseTiming || rec.isObservedOnly === true) {
+        reliability = 'observed';
+        detailReason = isCoarseTiming ? 'coarse_timing_granularity' : 'observed_only';
+      }
+      streamingDetail = {
+        calculable: true,
+        speed: Number(rawStreamSpeed.toFixed(1)),
+        rawSpeed: rawStreamSpeed,
+        reliability,
+        isShortStream,
+        rawStreamingSec: effectiveStreamSec,
+        outputCountSource,
+        streamingDurationSource,
+        reasonCode: detailReason
+      };
+    }
+
+    if (isStreaming) {
+      return {
+        calculable: false,
+        hasValidE2e: false,
+        speed: null,
+        endToEndTps: null,
+        rawSpeed: null,
+        sortValue: null,
+        e2eSortValue: null,
+        source: 'streaming_live',
+        status: 'in_progress',
+        reasonCode: outp > 0 ? 'in_progress' : 'awaiting_first_token',
+        rawDurationSec,
+        durationSource,
+        outputTokens: outp,
+        streamingDetail
+      };
+    }
+
+    if (outp <= 0) {
+      return {
+        calculable: false,
+        hasValidE2e: false,
+        speed: null,
+        endToEndTps: null,
+        rawSpeed: null,
+        sortValue: null,
+        e2eSortValue: null,
+        source: 'unavailable',
+        status: 'unavailable',
+        reasonCode: 'no_output_tokens',
+        rawDurationSec,
+        durationSource,
+        outputTokens: 0,
+        streamingDetail
+      };
+    }
+
+    if (rawDurationSec === null || rawDurationSec <= 0 || segmentMismatch) {
+      return {
+        calculable: false,
+        hasValidE2e: false,
+        speed: null,
+        endToEndTps: null,
+        rawSpeed: null,
+        sortValue: null,
+        e2eSortValue: null,
+        source: 'unavailable',
+        status: 'unavailable',
+        reasonCode: segmentMismatch ? 'segment_mismatch' : (durationSource === 'unlinked' ? 'unlinked_timing' : 'missing_trusted_duration'),
+        rawDurationSec,
+        durationSource,
+        outputTokens: outp,
+        streamingDetail
+      };
+    }
+
+    const rawE2e = outp / rawDurationSec;
+    const roundedE2e = Number(rawE2e.toFixed(1));
+    return {
+      calculable: true,
+      hasValidE2e: true,
+      speed: roundedE2e,
+      endToEndTps: roundedE2e,
+      rawSpeed: rawE2e,
+      sortValue: rawE2e,
+      e2eSortValue: rawE2e,
+      source: 'e2e',
+      status: isCoarseTiming ? 'observed' : 'measured',
+      reasonCode: isCoarseTiming ? 'coarse_timing_granularity' : null,
+      rawDurationSec,
+      durationSource,
+      outputTokens: outp,
+      streamingDetail
+    };
+  }
+
+  /**
+   * 实时请求表「端到端速度」排序比较器：
+   * - 进行中置顶
+   * - 有效端到端样本按未舍入 rawSpeed 降序，与表格默认速度列共用同一未舍入值
+   * - 无有效输出或缺少可信起止时长的记录统一排在所有有效样本之后
+   */
+  function compareRequestRowsByE2eSpeed(a, b) {
+    const aLive = (a?.status === 'streaming' || String(a?.outcomeStatus || '').toLowerCase() === 'streaming') ? 1 : 0;
+    const bLive = (b?.status === 'streaming' || String(b?.outcomeStatus || '').toLowerCase() === 'streaming') ? 1 : 0;
+    if (bLive !== aLive) return bLive - aLive;
+    const sa = resolveRequestTableSpeed(a);
+    const sb = resolveRequestTableSpeed(b);
+    if (sb.calculable !== sa.calculable) return sb.calculable ? 1 : -1;
+    if (sa.calculable && sb.calculable) {
+      const diff = sb.sortValue - sa.sortValue;
+      if (Math.abs(diff) > 1e-12) return diff > 0 ? 1 : -1;
+    }
+    const tb = Number(b?.timestamp) || 0;
+    const ta = Number(a?.timestamp) || 0;
+    if (tb !== ta) return tb - ta;
+    return String(b?.callId || '').localeCompare(String(a?.callId || ''));
+  }
+
+  /**
+   * 逐条请求速率统一口径：默认保留向后兼容流式优先口径，传 { mode: 'e2e' } 返回实时请求表端到端速度；同时附带 e2e 与 streamingDetail
+   */
+  function resolveRequestRowSpeed(rec, opts = {}) {
+    if (opts && opts.mode === 'e2e') {
+      return resolveRequestTableSpeed(rec);
+    }
+    const tableInfo = resolveRequestTableSpeed(rec);
+    const attachE2eMeta = (obj) => ({
+      ...obj,
+      hasValidE2e: Boolean(tableInfo.hasValidE2e),
+      endToEndTps: tableInfo.endToEndTps ?? null,
+      e2eSortValue: tableInfo.e2eSortValue ?? null,
+      e2e: tableInfo,
+      streamingDetail: tableInfo.streamingDetail
+    });
+    if (!rec || typeof rec !== 'object') {
+      return attachE2eMeta({ calculable: false, speed: null, rawSpeed: null, source: 'unavailable', reasonCode: 'missing_record', isShortStream: false });
     }
     const outp = Math.max(0, Number(rec.outputTokens ?? 0) || 0);
     const isStreaming = rec.status === 'streaming' || String(rec.outcomeStatus || '').toLowerCase() === 'streaming';
@@ -3642,7 +4297,7 @@
     const tpsRaw = rec.tps != null && Number.isFinite(Number(rec.tps)) && Number(rec.tps) > 0 ? Number(rec.tps) : null;
 
     if (outp <= 0) {
-      return {
+      return attachE2eMeta({
         calculable: false,
         speed: null,
         rawSpeed: null,
@@ -3651,13 +4306,13 @@
         isShortStream: false,
         streamingSec: sSecRaw,
         durationSec: durRaw
-      };
+      });
     }
 
     if (sTpsRaw !== null && !(sSecRaw !== null && sSecRaw <= 0)) {
       const exactRaw = (sSecRaw !== null && sSecRaw > 0) ? (outp / sSecRaw) : sTpsRaw;
       const calcVal = (sSecRaw !== null && sSecRaw > 0) ? exactRaw : sTpsRaw;
-      return {
+      return attachE2eMeta({
         calculable: true,
         speed: Number(calcVal.toFixed(1)),
         rawSpeed: calcVal,
@@ -3666,12 +4321,12 @@
         isShortStream: sSecRaw !== null && sSecRaw < 0.2,
         streamingSec: sSecRaw,
         durationSec: durRaw
-      };
+      });
     }
 
     if (sSecRaw !== null && sSecRaw > 0) {
       const calcRaw = outp / sSecRaw;
-      return {
+      return attachE2eMeta({
         calculable: true,
         speed: Number(calcRaw.toFixed(1)),
         rawSpeed: calcRaw,
@@ -3680,11 +4335,11 @@
         isShortStream: sSecRaw < 0.2,
         streamingSec: sSecRaw,
         durationSec: durRaw
-      };
+      });
     }
 
     if ((sSecRaw !== null && sSecRaw <= 0) || (sSecRaw === null && ttftRaw !== null && durRaw !== null && durRaw <= ttftRaw)) {
-      return {
+      return attachE2eMeta({
         calculable: false,
         speed: null,
         rawSpeed: null,
@@ -3693,11 +4348,11 @@
         isShortStream: false,
         streamingSec: sSecRaw,
         durationSec: durRaw
-      };
+      });
     }
 
     if (durRaw === null || durRaw <= 0) {
-      return {
+      return attachE2eMeta({
         calculable: false,
         speed: null,
         rawSpeed: null,
@@ -3706,12 +4361,12 @@
         isShortStream: false,
         streamingSec: sSecRaw,
         durationSec: durRaw
-      };
+      });
     }
 
     if (!isStreaming && sSecRaw === null && tpsRaw !== null && outp >= 20) {
       const calcOverall = durRaw > 0 ? (outp / durRaw) : tpsRaw;
-      return {
+      return attachE2eMeta({
         calculable: true,
         speed: Number(calcOverall.toFixed(1)),
         rawSpeed: calcOverall,
@@ -3720,10 +4375,10 @@
         isShortStream: false,
         streamingSec: null,
         durationSec: durRaw
-      };
+      });
     }
 
-    return {
+    return attachE2eMeta({
       calculable: false,
       speed: null,
       rawSpeed: null,
@@ -3732,22 +4387,28 @@
       isShortStream: false,
       streamingSec: sSecRaw,
       durationSec: durRaw
-    };
+    });
   }
 
   /**
-   * 汇总当前会话的平均生成速度（与 ELV-91 纯流式口径对齐：优先累计输出 / 累计流式耗时，缺失流式耗时时回退整体平均）
+   * 汇总当前会话的平均/峰值/最近生成速度（与纯流式口径对齐，同时保留端到端全套指标供 #114/#130 切换）
    */
   function summarizeSessionSpeed(sessionCalls, fallbackSpeed = null) {
     let count = 0;
     let totalOutputTokens = 0;
     let totalDurationSec = 0;
     let singleOverallTps = null;
+    let peakOverallTps = null;
+    let recentOverallTps = null;
+    let recentOverallAtMs = null;
 
     let streamCount = 0;
     let totalStreamTokens = 0;
     let totalStreamingSec = 0;
     let singleStreamTps = null;
+    let peakStreamTps = null;
+    let recentStreamTps = null;
+    let recentStreamAtMs = null;
 
     const list = Array.isArray(sessionCalls) ? sessionCalls : [];
     for (let i = 0; i < list.length; i++) {
@@ -3755,21 +4416,40 @@
       if (!isValidSpeedSample(c)) continue;
       const out = Number(c.outputTokens);
       const dur = Number(c.durationSec);
+      const ts = Number.isFinite(Number(c.timestamp)) && Number(c.timestamp) > 0 ? Number(c.timestamp) : null;
+      const sampleOverall = out / dur;
       count += 1;
       totalOutputTokens += out;
       totalDurationSec += dur;
       if (count === 1) singleOverallTps = c.tps;
+      if (peakOverallTps === null || sampleOverall > peakOverallTps) peakOverallTps = sampleOverall;
+      if (recentOverallAtMs === null || ts === null || ts >= recentOverallAtMs) {
+        recentOverallTps = sampleOverall;
+        recentOverallAtMs = ts ?? recentOverallAtMs;
+      }
 
       let sSec = Number(c.streamingSec);
       const sTps = Number(c.streamingTps ?? c.streamSpeed);
-      if ((!Number.isFinite(sSec) || sSec < 0.05) && Number.isFinite(sTps) && sTps > 0) {
+      if ((!Number.isFinite(sSec) || sSec < MIN_SETTLED_STREAM_SEC) && Number.isFinite(sTps) && sTps > 0 && sTps <= MAX_REASONABLE_TPS && (c.streamingSec === undefined || c.streamingSec === null)) {
         sSec = out / sTps;
       }
-      if (Number.isFinite(sSec) && sSec >= 0.05) {
-        streamCount += 1;
-        totalStreamTokens += out;
-        totalStreamingSec += sSec;
-        if (streamCount === 1) singleStreamTps = (Number.isFinite(sTps) && sTps > 0) ? sTps : null;
+      const isSampleStreamSettled = c.isSettledStream !== false && Number.isFinite(sSec) && sSec >= MIN_SETTLED_STREAM_SEC;
+      if (isSampleStreamSettled) {
+        const sampleStream = (Number.isFinite(sTps) && sTps > 0 && !(Number.isFinite(Number(c.streamingSec)) && Number(c.streamingSec) >= MIN_SETTLED_STREAM_SEC))
+          ? sTps
+          : (out / sSec);
+        // Issue #166：排除 > 1500 tok/s 异常流式样本，防止拉高会话历史均值
+        if (Number.isFinite(sampleStream) && sampleStream > 0 && sampleStream <= MAX_REASONABLE_TPS) {
+          streamCount += 1;
+          totalStreamTokens += out;
+          totalStreamingSec += sSec;
+          if (streamCount === 1) singleStreamTps = (Number.isFinite(sTps) && sTps > 0 && sTps <= MAX_REASONABLE_TPS) ? sTps : null;
+          if (peakStreamTps === null || sampleStream > peakStreamTps) peakStreamTps = sampleStream;
+          if (recentStreamAtMs === null || ts === null || ts >= recentStreamAtMs) {
+            recentStreamTps = sampleStream;
+            recentStreamAtMs = ts ?? recentStreamAtMs;
+          }
+        }
       }
     }
 
@@ -3787,9 +4467,15 @@
         avgTps: avgStreamTps ?? avgOverallTps,
         avgStreamTps,
         avgOverallTps,
+        peakStreamTps: peakStreamTps !== null ? Number(peakStreamTps.toFixed(1)) : null,
+        peakOverallTps: peakOverallTps !== null ? Number(peakOverallTps.toFixed(1)) : null,
+        recentStreamTps: recentStreamTps !== null ? Number(recentStreamTps.toFixed(1)) : null,
+        recentOverallTps: recentOverallTps !== null ? Number(recentOverallTps.toFixed(1)) : null,
+        recentSampleAtMs: recentStreamAtMs ?? recentOverallAtMs ?? null,
         count,
         streamCount,
         totalOutputTokens,
+        totalStreamTokens: streamCount > 0 ? totalStreamTokens : 0,
         totalDurationSec: Number(totalDurationSec.toFixed(2)),
         totalStreamingSec: totalStreamingSec >= 0.05 ? Number(totalStreamingSec.toFixed(2)) : null,
         isFallback: false
@@ -3797,30 +4483,153 @@
     }
 
     if (fallbackSpeed && !fallbackSpeed.isSampleSparse) {
-      const fbStreamTps = Number(fallbackSpeed.streamSpeed ?? fallbackSpeed.streamingTps);
-      const fbOverallTps = Number(fallbackSpeed.overallTps ?? fallbackSpeed.tps);
-      const fbHeadline = (Number.isFinite(fbStreamTps) && fbStreamTps > 0)
-        ? Number(fbStreamTps.toFixed(1))
-        : ((Number.isFinite(fbOverallTps) && fbOverallTps > 0) ? Number(fbOverallTps.toFixed(1)) : null);
+      const fbUnifiedStream = computeUnifiedDisplaySpeed(fallbackSpeed, { mode: 'streaming', source: 'session_avg_fallback', logAnomaly: false });
+      const fbUnifiedE2e = computeUnifiedDisplaySpeed(fallbackSpeed, { mode: 'e2e', source: 'session_avg_fallback', logAnomaly: false });
+      const cleanStream = (fbUnifiedStream.valid && fbUnifiedStream.actualKind === 'streaming') ? fbUnifiedStream.tps : null;
+      const cleanOverall = fbUnifiedE2e.valid ? fbUnifiedE2e.tps : null;
+      const fbHeadline = cleanStream ?? cleanOverall;
       if (fbHeadline !== null) {
         const fbOut = Number(fallbackSpeed.outputTokens);
         const fbDur = Number(fallbackSpeed.totalDurationSec ?? fallbackSpeed.durationSec ?? fallbackSpeed.duration);
         const fbStreamSec = Number(fallbackSpeed.streamingSec);
         return {
           avgTps: fbHeadline,
-          avgStreamTps: (Number.isFinite(fbStreamTps) && fbStreamTps > 0) ? Number(fbStreamTps.toFixed(1)) : null,
-          avgOverallTps: (Number.isFinite(fbOverallTps) && fbOverallTps > 0) ? Number(fbOverallTps.toFixed(1)) : null,
+          avgStreamTps: cleanStream,
+          avgOverallTps: cleanOverall,
+          peakStreamTps: cleanStream,
+          peakOverallTps: cleanOverall,
+          recentStreamTps: cleanStream,
+          recentOverallTps: cleanOverall,
+          recentSampleAtMs: Number.isFinite(Number(fallbackSpeed.timestamp)) ? Number(fallbackSpeed.timestamp) : null,
           count: 1,
-          streamCount: (Number.isFinite(fbStreamTps) && fbStreamTps > 0) ? 1 : 0,
+          streamCount: cleanStream !== null ? 1 : 0,
           totalOutputTokens: Number.isFinite(fbOut) && fbOut > 0 ? fbOut : 0,
+          totalStreamTokens: (cleanStream !== null && Number.isFinite(fbOut) && fbOut > 0) ? fbOut : 0,
           totalDurationSec: Number.isFinite(fbDur) && fbDur > 0 ? Number(fbDur.toFixed(2)) : null,
-          totalStreamingSec: Number.isFinite(fbStreamSec) && fbStreamSec >= 0.05 ? Number(fbStreamSec.toFixed(2)) : null,
+          totalStreamingSec: Number.isFinite(fbStreamSec) && fbStreamSec >= MIN_SETTLED_STREAM_SEC ? Number(fbStreamSec.toFixed(2)) : null,
           isFallback: true
         };
       }
     }
 
     return null;
+  }
+
+  function normalizeSpeedDisplayMode(mode) {
+    const raw = typeof mode === 'string' ? mode.trim().toLowerCase() : '';
+    return raw === 'e2e' ? 'e2e' : 'stream';
+  }
+
+  /**
+   * PR #130 / #114: 根据速度显示口径（stream/streaming 纯流式 / e2e 端到端）解析会话均速与单步主/辅对照指标
+   */
+  function resolveSpeedDisplayMetrics(avgSp, evalRes, mode = 'stream') {
+    const normalizedMode = normalizeSpeedDisplayMode(mode);
+    const isOkTps = (v) => v != null && Number.isFinite(Number(v)) && Number(v) > 0 && Number(v) <= MAX_REASONABLE_TPS;
+    const hasAvgStream = isOkTps(avgSp?.avgStreamTps);
+    const hasAvgOverall = isOkTps(avgSp?.avgOverallTps);
+    const fallbackAvg = isOkTps(avgSp?.avgTps) ? Number(avgSp.avgTps) : null;
+
+    let sessionPrimaryTps = null;
+    let sessionSecondaryTps = null;
+    let sessionPrimaryKind = normalizedMode;
+    if (normalizedMode === 'e2e') {
+      if (hasAvgOverall) {
+        sessionPrimaryTps = Number(avgSp.avgOverallTps);
+        sessionSecondaryTps = hasAvgStream ? Number(avgSp.avgStreamTps) : null;
+        sessionPrimaryKind = 'e2e';
+      } else if (hasAvgStream) {
+        sessionPrimaryTps = Number(avgSp.avgStreamTps);
+        sessionSecondaryTps = null;
+        sessionPrimaryKind = 'stream';
+      } else if (fallbackAvg !== null) {
+        sessionPrimaryTps = fallbackAvg;
+        sessionPrimaryKind = 'e2e';
+      }
+    } else if (hasAvgStream) {
+      sessionPrimaryTps = Number(avgSp.avgStreamTps);
+      sessionSecondaryTps = hasAvgOverall ? Number(avgSp.avgOverallTps) : null;
+      sessionPrimaryKind = 'stream';
+    } else if (hasAvgOverall) {
+      sessionPrimaryTps = Number(avgSp.avgOverallTps);
+      sessionSecondaryTps = null;
+      sessionPrimaryKind = 'e2e';
+    } else if (fallbackAvg !== null) {
+      sessionPrimaryTps = fallbackAvg;
+      sessionPrimaryKind = 'stream';
+    }
+
+    const hasStepStream = isOkTps(evalRes?.streamSpeed);
+    const hasStepOverall = isOkTps(evalRes?.overallTps);
+    let stepPrimaryTps = null;
+    let stepSecondaryTps = null;
+    let stepPrimaryKind = normalizedMode;
+    if (normalizedMode === 'e2e') {
+      if (hasStepOverall) {
+        stepPrimaryTps = Number(evalRes.overallTps);
+        stepSecondaryTps = hasStepStream ? Number(evalRes.streamSpeed) : null;
+        stepPrimaryKind = 'e2e';
+      } else if (hasStepStream) {
+        stepPrimaryTps = Number(evalRes.streamSpeed);
+        stepSecondaryTps = null;
+        stepPrimaryKind = 'stream';
+      }
+    } else if (hasStepStream) {
+      stepPrimaryTps = Number(evalRes.streamSpeed);
+      stepSecondaryTps = hasStepOverall ? Number(evalRes.overallTps) : null;
+      stepPrimaryKind = 'stream';
+    } else if (hasStepOverall) {
+      stepPrimaryTps = Number(evalRes.overallTps);
+      stepSecondaryTps = null;
+      stepPrimaryKind = 'e2e';
+    }
+
+    return {
+      mode: normalizedMode,
+      sessionPrimaryTps,
+      sessionSecondaryTps,
+      sessionPrimaryKind,
+      stepPrimaryTps,
+      stepSecondaryTps,
+      stepPrimaryKind
+    };
+  }
+
+  /**
+   * 按口径提取单次调用展示速率（统一经由 computeUnifiedDisplaySpeed，短流式降级端到端、超 1500 判异常返回 null）
+   */
+  function pickCallDisplayTps(call, mode = 'stream') {
+    if (!call || typeof call !== 'object') return null;
+    const res = computeUnifiedDisplaySpeed(call, { mode, source: 'pickCallDisplayTps', logAnomaly: false });
+    return res.valid ? res.tps : null;
+  }
+
+  /**
+   * 按同一速度口径 ('streaming' | 'e2e') 提取平均 / 峰值 / 最近三项指标，不要混用口径
+   */
+  function resolveSessionSpeedByMode(summary, mode = 'streaming') {
+    const useE2e = mode === 'e2e';
+    if (!summary || typeof summary !== 'object') {
+      return { mode: useE2e ? 'e2e' : 'streaming', avg: null, peak: null, recent: null, sampleCount: 0, recentSampleAtMs: null };
+    }
+    if (useE2e) {
+      return {
+        mode: 'e2e',
+        avg: summary.avgOverallTps ?? null,
+        peak: summary.peakOverallTps ?? null,
+        recent: summary.recentOverallTps ?? null,
+        sampleCount: Number(summary.count || 0),
+        recentSampleAtMs: summary.recentSampleAtMs ?? null
+      };
+    }
+    return {
+      mode: 'streaming',
+      avg: summary.avgStreamTps ?? null,
+      peak: summary.peakStreamTps ?? null,
+      recent: summary.recentStreamTps ?? null,
+      sampleCount: Number(summary.streamCount || 0),
+      recentSampleAtMs: summary.recentSampleAtMs ?? null
+    };
   }
 
   function computeMedian(values) {
@@ -3920,6 +4729,12 @@
         durationSec,
         outputTokens,
         inputTokens: inVal,
+        // PR #37：纯流式速率与缓存命中基础字段
+        streamingTps: (c.streamingTps != null && Number.isFinite(Number(c.streamingTps)) && Number(c.streamingTps) > 0)
+          ? Number(c.streamingTps)
+          : (streamingVal != null && streamingVal > 0 && outputTokens > 0 ? Number((outputTokens / streamingVal).toFixed(1)) : null),
+        uncachedInputTokens: c.inputTokens != null && Number(c.inputTokens) > 0 ? Number(c.inputTokens) : 0,
+        cacheHitTokens: Number(c.cacheReadTokens ?? c.cacheTokens) > 0 ? Number(c.cacheReadTokens ?? c.cacheTokens) : 0,
         origin: c.origin === 'speed-test' ? 'speed-test' : 'chat'
       });
     }
@@ -3939,6 +4754,20 @@
       const inList = recent.map(r => r.inputTokens).filter(v => v !== null && v > 0);
       const medIn = inList.length ? computeMedian(inList) : null;
 
+      const settledStreamVals = recent
+        .filter(r => r.streamingTps != null
+          && r.streamingTps <= MAX_REASONABLE_TPS
+          && (r.streamingSec != null ? r.streamingSec >= MIN_SETTLED_STREAM_SEC : r.outputTokens >= 12))
+        .map(r => r.streamingTps);
+      const streamVals = settledStreamVals.length
+        ? settledStreamVals
+        : recent.map(r => r.streamingTps).filter(v => v != null && v <= MAX_REASONABLE_TPS);
+      const medStreamingTps = streamVals.length ? computeMedian(streamVals) : null;
+      const speedCacheHit = calculateCacheHitStats(
+        recent.reduce((acc, r) => acc + (r.uncachedInputTokens || 0), 0),
+        recent.reduce((acc, r) => acc + (r.cacheHitTokens || 0), 0)
+      );
+
       const tsList = recent.map(r => r.ts).filter(t => t > 0);
       const minTs = tsList.length ? Math.min(...tsList) : null;
       const maxTs = tsList.length ? Math.max(...tsList) : null;
@@ -3956,6 +4785,8 @@
         count: recent.length,
         lowSample: recent.length < 3,
         medianTps: medTps !== null ? Number(medTps.toFixed(1)) : null,
+        medianStreamingTps: medStreamingTps !== null ? Number(medStreamingTps.toFixed(1)) : null,
+        cacheHitRate: speedCacheHit.hitRate,
         medianTtft: medTtft !== null ? Number(medTtft.toFixed(2)) : null,
         medianDuration: medDur !== null ? Number(medDur.toFixed(2)) : null,
         medianOutputTokens: medOut !== null ? Math.round(medOut) : null,
@@ -4347,7 +5178,7 @@
     };
     const costCalc = calculateRequestApiCost(reqObj);
 
-    // 解析实测速度字段（绝不补零或估算缺失速度）
+    // 解析实测速度字段（不补零或估算缺失速度）
     const ttftSecRaw = parseDurationSec(cm.timeToFirstToken) ?? (row.ttftSec !== undefined && row.ttftSec !== null && Number.isFinite(Number(row.ttftSec)) && Number(row.ttftSec) >= 0 ? Number(row.ttftSec) : null);
     const streamingSecRaw = parseDurationSec(cm.streamingDuration) ?? (row.streamingSec !== undefined && row.streamingSec !== null && Number.isFinite(Number(row.streamingSec)) && Number(row.streamingSec) >= 0 ? Number(row.streamingSec) : null);
     let durationSecRaw = null;
@@ -4391,6 +5222,8 @@
       callId,
       source,
       cascadeId,
+      // PR #37：保留 executionId 供同轮费用 / 耗时聚合
+      ...(row.executionId || cm.executionId ? { executionId: String(row.executionId || cm.executionId) } : {}),
       stepIndex,
       ...(reqModelMeta.text ? { requestedModel: reqModelMeta.text } : {}),
       ...(reqModelMeta.rawId && reqModelMeta.rawId !== reqModelMeta.text ? { requestedModelRaw: reqModelMeta.rawId } : {}),
@@ -5466,7 +6299,11 @@
     }
 
     let actualPricePaid = null;
-    let officialPriceMonthly = tierSpec?.officialPriceUSD ?? rawLive?.officialPriceMonthly ?? cachedLive?.officialPriceMonthly ?? null;
+    // 生效档位（可能来自自定义覆盖）与实时识别档位不一致时，不能回退到实时档位的价格：
+    // 例如覆盖为 Ultra（参考价为区间、无单一美元价）而实时为 Pro 时，旧写法会把 Pro 的 $19.99 当成 Ultra 的官方价。
+    const liveTierMatchesEffective = tierSpecKey === 'unknown' || liveTierSpecKey === 'unknown' || liveTierSpecKey === tierSpecKey;
+    let officialPriceMonthly = tierSpec?.officialPriceUSD
+      ?? (liveTierMatchesEffective ? (rawLive?.officialPriceMonthly ?? cachedLive?.officialPriceMonthly ?? null) : null);
     const matchedRegionPreset = findRegionPreset(region);
     let rawCur = (effectiveCustom?.subscriptionCurrency || effectiveCustom?.currency) ? String(effectiveCustom.subscriptionCurrency || effectiveCustom.currency).trim().toUpperCase() : '';
     if (rawCur === 'NTD') rawCur = 'TWD';
@@ -5747,6 +6584,10 @@
     let totalOutputTokens = 0;
     let totalCacheTokens = 0;
     let todayTokens = 0;
+    let todayInputTokens = 0;
+    let todayCacheTokens = 0;
+    let yearInputTokens = 0;
+    let yearCacheTokens = 0;
     let monthTokens = 0;
     let yearTokens = 0;
     let currentMonthInput = 0;
@@ -5761,7 +6602,11 @@
       totalOutputTokens += rec.output;
       totalCacheTokens += rec.cache;
 
-      if (k === todayStr) todayTokens += rec.total;
+      if (k === todayStr) {
+        todayTokens += rec.total;
+        todayInputTokens += rec.input;
+        todayCacheTokens += rec.cache;
+      }
       if (k.startsWith(currentMonthPrefix)) {
         monthTokens += rec.total;
         currentMonthInput += rec.input;
@@ -5770,6 +6615,8 @@
       }
       if (k.startsWith(currentYearPrefix)) {
         yearTokens += rec.total;
+        yearInputTokens += rec.input;
+        yearCacheTokens += rec.cache;
       }
     }
 
@@ -5780,6 +6627,10 @@
       if (Number(rawSum.totalOutputTokens) > totalOutputTokens) totalOutputTokens = Number(rawSum.totalOutputTokens);
       if (Number(rawSum.totalCacheTokens) > totalCacheTokens) totalCacheTokens = Number(rawSum.totalCacheTokens);
       if (Number(rawSum.grandTotalTokens) > grandTotalTokens) grandTotalTokens = Number(rawSum.grandTotalTokens);
+      if (Number(rawSum.todayInputTokens) > todayInputTokens) todayInputTokens = Number(rawSum.todayInputTokens);
+      if (Number(rawSum.todayCacheTokens) > todayCacheTokens) todayCacheTokens = Number(rawSum.todayCacheTokens);
+      if (Number(rawSum.yearInputTokens) > yearInputTokens) yearInputTokens = Number(rawSum.yearInputTokens);
+      if (Number(rawSum.yearCacheTokens) > yearCacheTokens) yearCacheTokens = Number(rawSum.yearCacheTokens);
       if (Number(rawSum.currentMonthInput) > currentMonthInput) currentMonthInput = Number(rawSum.currentMonthInput);
       if (Number(rawSum.currentMonthOutput) > currentMonthOutput) currentMonthOutput = Number(rawSum.currentMonthOutput);
       if (Number(rawSum.currentMonthCache) > currentMonthCache) currentMonthCache = Number(rawSum.currentMonthCache);
@@ -5842,6 +6693,10 @@
       totalOutputTokens,
       totalCacheTokens,
       todayTokens,
+      todayInputTokens,
+      todayCacheTokens,
+      yearInputTokens,
+      yearCacheTokens,
       monthTokens,
       yearTokens,
       currentMonthInput,
@@ -6714,14 +7569,20 @@
   }
 
   /**
-   * 计算指定日期集合的聚合费用与指标
+   * 计算指定日期集合的聚合费用与指标（统一单一权威口径：
+   * 优先直接累加逐请求精确模型+长上下文分档 costUSD，仅对缺失逐请求精确值的历史残余日回退参考模型估算）
    * @param {Object} dailyMap - 每日记录映射
    * @param {string[]} dateKeys - 参与统计的日期键列表 (YYYY-MM-DD)
-   * @param {string} [modelKey='gemini-3.8-flash'] - 参考模型标识
-   * @param {Object} [options={}] - 配置参数 (mode, pricingDate, todayStr)
+   * @param {string} [modelKey='gemini-3.8-flash'] - 参考模型标识（仅残余日回退使用）
+   * @param {Object} [options={}] - 配置参数 (mode, pricingDate, todayStr, dailyInsights, forceReferenceModel)
    */
-  function calculateIntervalCost(dailyMap = {}, dateKeys = [], modelKey = 'gemini-3.8-flash', options = {}) {
-    const todayStr = options.todayStr || (new Date().toISOString().slice(0, 10));
+  function calculateIntervalCost(dailyMap = {}, dateKeys = [], modelKey = 'gemini-3.8-flash', options = {}, dailyInsightsArg = null) {
+    const opts = (options && typeof options === 'object') ? options : {};
+    const todayStr = opts.todayStr || (new Date().toISOString().slice(0, 10));
+    const dailyInsights = (opts.dailyInsights && typeof opts.dailyInsights === 'object')
+      ? opts.dailyInsights
+      : ((dailyInsightsArg && typeof dailyInsightsArg === 'object') ? dailyInsightsArg : null);
+    const forceReferenceModel = opts.forceReferenceModel === true;
     let totalTokens = 0;
     let inputTokens = 0;
     let cacheTokens = 0;
@@ -6729,6 +7590,8 @@
     let totalCostUSD = 0;
     let pastDays = 0;
     let activeDays = 0;
+    let exactCostDays = 0;
+    let fallbackCostDays = 0;
 
     for (const key of dateKeys) {
       const isFuture = key > todayStr;
@@ -6736,21 +7599,46 @@
         pastDays++;
       }
       const rec = dailyMap[key];
-      if (rec && rec.total > 0) {
+      const insightRec = dailyInsights ? dailyInsights[key] : null;
+      const dayTotal = Number(rec?.total ?? insightRec?.tokens ?? 0);
+      if ((rec && rec.total > 0) || dayTotal > 0) {
         activeDays++;
-        totalTokens += rec.total;
-        inputTokens += (rec.input || 0);
-        cacheTokens += (rec.cache || 0);
-        outputTokens += (rec.output || 0);
+        totalTokens += dayTotal;
+        inputTokens += Number(rec?.input ?? insightRec?.input ?? 0);
+        cacheTokens += Number(rec?.cache ?? insightRec?.cache ?? 0);
+        outputTokens += Number(rec?.output ?? insightRec?.output ?? 0);
 
-        const cost = getDailyModelCost(rec, key, modelKey, options);
-        totalCostUSD += cost.costUSD;
+        const insightCostRaw = insightRec && Number.isFinite(Number(insightRec.costUSD)) && Number(insightRec.costUSD) > 0
+          ? Number(insightRec.costUSD)
+          : null;
+        const recCostRaw = rec && Number.isFinite(Number(rec.costUSD)) && Number(rec.costUSD) > 0
+          ? Number(rec.costUSD)
+          : null;
+        const exactDayCost = !forceReferenceModel ? (insightCostRaw ?? recCostRaw) : null;
+
+        if (exactDayCost !== null) {
+          totalCostUSD += exactDayCost;
+          exactCostDays++;
+        } else {
+          const fallbackRec = rec || {
+            input: Number(insightRec?.input || 0),
+            cache: Number(insightRec?.cache || 0),
+            output: Number(insightRec?.output || 0),
+            total: dayTotal
+          };
+          const cost = getDailyModelCost(fallbackRec, key, modelKey, opts);
+          totalCostUSD += cost.costUSD;
+          fallbackCostDays++;
+        }
       }
     }
 
     const safePastDays = Math.max(1, pastDays);
     const dailyAverageUSD = Number((totalCostUSD / safePastDays).toFixed(4));
     const activeDailyAverageUSD = activeDays > 0 ? Number((totalCostUSD / activeDays).toFixed(4)) : 0;
+    const costSource = exactCostDays > 0
+      ? (fallbackCostDays > 0 ? 'hybrid_exact' : 'per_request_exact')
+      : 'reference_fallback';
 
     return {
       totalTokens,
@@ -6761,8 +7649,22 @@
       pastDays,
       activeDays,
       dailyAverageUSD,
-      activeDailyAverageUSD
+      activeDailyAverageUSD,
+      exactCostDays,
+      fallbackCostDays,
+      costSource
     };
+  }
+
+  /**
+   * 全插件统一区间估价入口：确保详细上下文、跨会话洞察与个人主页对同一账本区间输出同一美元金额。
+   */
+  function calculateUnifiedIntervalCost(dailyMap = {}, dateKeys = [], options = {}) {
+    const keys = Array.isArray(dateKeys) && dateKeys.length
+      ? dateKeys
+      : Object.keys(dailyMap || {}).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
+    const modelKey = options.modelKey || 'gemini-3.8-flash';
+    return calculateIntervalCost(dailyMap, keys, modelKey, options);
   }
 
   /**
@@ -7000,7 +7902,7 @@
   /**
    * 聚合账号下各共享额度池、产品档位与当前会话模型额度状态（纯函数）
    * 严格区分：available / low / exhausted / no_permission / stale / error / unknown
-   * 绝不把网络错误判为耗尽，绝不把 Notice 标记判为权限不足，绝不伪造重置倒计时或强行推算剩余 Token。
+   * 不把网络错误判为耗尽，不把 Notice 标记判为权限不足，不伪造重置倒计时或强行推算剩余 Token。
    */
   function buildModelQuotaSnapshot(input = {}) {
     const nowMs = Number.isFinite(Number(input.nowMs)) ? Number(input.nowMs) : Date.now();
@@ -7043,6 +7945,7 @@
           isExhausted: parsedFrac.isExhausted,
           fractionSource: parsedFrac.source,
           hasResetTime: resetMeta.hasResetTime,
+          resetTime: resetMeta.resetTimeIso,
           resetTimeIso: resetMeta.resetTimeIso,
           resetAtMs: resetMeta.resetAtMs,
           resetTimeText: resetMeta.resetTimeText,
@@ -7051,12 +7954,28 @@
         };
       });
 
-      const title = String(g.displayName || g.name || g.groupId || `配额组 ${idx + 1}`).trim();
+      const title = String(g.displayName || g.display_name || g.name || g.groupId || `配额组 ${idx + 1}`).trim();
       let sharedKey = null;
-      const joinedHints = [g.groupId, title, desc, ...explicitModelNames].filter(Boolean).join(' ').toLowerCase();
-      if (joinedHints.includes('3p') || joinedHints.includes('claude') || joinedHints.includes('gpt-oss')) {
+      const titleLower = title.toLowerCase();
+      const bucketHints = buckets.map(b => `${b.bucketId || ''} ${b.windowLabel || ''}`).join(' ').toLowerCase();
+      const joinedHints = [g.groupId, title, desc, bucketHints, ...explicitModelNames].filter(Boolean).join(' ').toLowerCase();
+      const isDedicatedArgonTitle = (titleLower.includes('argon') || bucketHints.includes('argon'))
+        && !titleLower.includes('hydrogen')
+        && !titleLower.includes('neon')
+        && !titleLower.includes('flash')
+        && !explicitModelNames.some(n => /hydrogen|neon|flash/i.test(n));
+      const isDedicatedCarbonTitle = (titleLower.includes('carbon') || bucketHints.includes('carbon'))
+        && !titleLower.includes('hydrogen')
+        && !titleLower.includes('neon')
+        && !titleLower.includes('flash')
+        && !explicitModelNames.some(n => /hydrogen|neon|flash/i.test(n));
+      if (isDedicatedArgonTitle) {
+        sharedKey = 'shared_gemini_argon';
+      } else if (isDedicatedCarbonTitle) {
+        sharedKey = 'shared_gemini_carbon';
+      } else if (joinedHints.includes('3p') || joinedHints.includes('claude') || joinedHints.includes('gpt-oss') || joinedHints.includes('gpt')) {
         sharedKey = 'shared_3p_pool';
-      } else if (joinedHints.includes('hydrogen') || joinedHints.includes('neon') || joinedHints.includes('flash')) {
+      } else if (joinedHints.includes('hydrogen') || joinedHints.includes('neon') || joinedHints.includes('flash') || titleLower.includes('gemini') || bucketHints.includes('gemini')) {
         sharedKey = 'shared_gemini_main';
       } else if (joinedHints.includes('argon')) {
         sharedKey = 'shared_gemini_argon';
@@ -7140,7 +8059,9 @@
           unavailabilityReason: null,
           noticeTitle: null,
           noticeText: null,
+          decorativeBadgeTag: null,
           hasResetTime: false,
+          resetTime: null,
           resetTimeIso: null,
           resetAtMs: null,
           resetTimeText: null,
@@ -7166,6 +8087,9 @@
       if (avail.noticeText && !prod.noticeText) {
         prod.noticeTitle = avail.noticeTitle;
         prod.noticeText = avail.noticeText;
+      }
+      if (avail.decorativeBadgeTag && !prod.decorativeBadgeTag) {
+        prod.decorativeBadgeTag = avail.decorativeBadgeTag;
       }
 
       // 合并 config.quotaInfo
@@ -7219,6 +8143,7 @@
           noPermission: false,
           unavailabilityReason: null,
           hasResetTime: false,
+          resetTime: null,
           resetTimeIso: null,
           resetAtMs: null,
           resetTimeText: null,
@@ -7252,6 +8177,7 @@
         unavailabilityReason: prod.unavailabilityReason,
         noticeTitle: prod.noticeTitle,
         noticeText: prod.noticeText,
+        decorativeBadgeTag: prod.decorativeBadgeTag || null,
         remainingFraction: prod.remainingFraction,
         percentText: prod.percentText,
         isExhausted: prod.isExhausted
@@ -7307,16 +8233,19 @@
         }
         if (validFracs.length > 0 || earliestReset) {
           const minFrac = validFracs.length > 0 ? Math.min(...validFracs) : null;
+          const isArgonFallback = pool.poolKey === 'shared_gemini_argon';
           pool.buckets.push({
             bucketId: 'config-primary',
-            windowKey: pool.poolKey === 'shared_gemini_argon' ? 'weekly' : 'quota',
-            windowShort: pool.poolKey === 'shared_gemini_argon' ? '7d' : '',
-            windowLabel: pool.poolKey === 'shared_gemini_argon' ? '每周限额' : '当前主限额',
+            windowKey: isArgonFallback ? 'weekly' : 'quota',
+            windowShort: isArgonFallback ? '7d' : '',
+            windowLabel: isArgonFallback ? '每周限额' : '额度（来源不完整）',
+            isIncompleteSource: !isArgonFallback,
             remainingFraction: minFrac,
             percentText: formatQuotaPercentText(minFrac),
             isExhausted: minFrac === 0,
             fractionSource: validFracs.length > 0 ? 'client_config' : 'missing',
             hasResetTime: Boolean(earliestReset?.hasResetTime),
+            resetTime: earliestReset?.resetTimeIso || null,
             resetTimeIso: earliestReset?.resetTimeIso || null,
             resetAtMs: earliestReset?.resetAtMs || null,
             resetTimeText: earliestReset?.resetTimeText || null,
@@ -7335,6 +8264,7 @@
         pool.percentText = pb.percentText;
         pool.isExhausted = pb.isExhausted;
         pool.hasResetTime = pb.hasResetTime;
+        pool.resetTime = pb.resetTimeIso || pb.resetTime || null;
         pool.resetTimeIso = pb.resetTimeIso;
         pool.resetAtMs = pb.resetAtMs;
         pool.resetTimeText = pb.resetTimeText;
@@ -7353,6 +8283,7 @@
       } else if (pb) {
         pool.primaryBucket = pb;
         pool.hasResetTime = pb.hasResetTime;
+        pool.resetTime = pb.resetTimeIso || pb.resetTime || null;
         pool.resetTimeIso = pb.resetTimeIso;
         pool.resetAtMs = pb.resetAtMs;
         pool.resetTimeText = pb.resetTimeText;
@@ -7439,12 +8370,40 @@
     const anyResetPassed = pools.some(p => p.isResetPassed && p.remainingFraction === 0);
     const ageMs = fetchedAtMs !== null ? Math.max(0, nowMs - fetchedAtMs) : null;
     const isAgeExpired = ageMs !== null && ageMs > staleThresholdMs;
+    const isPoolIncompleteSource = (p) => Boolean(p && !p.noPermission && (
+      p.sourceType === 'model_configs_only'
+      || (Array.isArray(p.buckets) && p.buckets.length > 0 && p.buckets.every(b =>
+        String(b?.windowKey || '').toLowerCase() === 'quota'
+        || b?.fractionSource === 'client_config'
+        || Boolean(b?.isIncompleteSource)
+      ))
+    ));
+    const activeDataPools = pools.filter(p => p && !p.noPermission && (p.remainingFraction !== null || (Array.isArray(p.buckets) && p.buckets.length > 0)));
+    const geminiMainPool = activeDataPools.find(p => p.poolKey === 'shared_gemini_main') || null;
+    const hasIncompleteQuotaPool = hasAnyPoolData && (
+      Boolean(fetchMeta.summaryMissing)
+      || (geminiMainPool ? isPoolIncompleteSource(geminiMainPool) : (activeDataPools.length > 0 && activeDataPools.every(isPoolIncompleteSource)))
+    );
+    const reqPoolKey = typeof fetchMeta.requiredPoolKey === 'string' ? fetchMeta.requiredPoolKey.trim() : '';
+    const reqWindowKey = typeof fetchMeta.requiredWindowKey === 'string' ? fetchMeta.requiredWindowKey.trim().toLowerCase() : '';
+    const missingRequiredWindow = Boolean(reqPoolKey && reqWindowKey && (() => {
+      const tp = pools.find(p => p && p.poolKey === reqPoolKey && !p.noPermission);
+      if (!tp) return true;
+      const bkts = Array.isArray(tp.buckets) ? tp.buckets.filter(Boolean) : [];
+      return !bkts.some(b =>
+        String(b?.windowShort || '').toLowerCase() === reqWindowKey
+        || String(b?.windowKey || '').toLowerCase() === reqWindowKey
+        || (reqWindowKey === '7d' && b?.windowKey === 'weekly')
+      );
+    })());
 
     let syncState = 'unknown';
     if (!hasAnyPoolData && lastError) {
       syncState = 'error';
     } else if (hasAnyPoolData && (lastError || isAgeExpired || anyResetPassed)) {
       syncState = 'stale';
+    } else if (hasAnyPoolData && (fetchedAtMs === null || hasIncompleteQuotaPool || missingRequiredWindow)) {
+      syncState = 'incomplete';
     } else if (hasAnyPoolData) {
       syncState = 'fresh';
     } else {
@@ -7463,7 +8422,7 @@
       }
     }
 
-    // 6. 顶栏与概览裁决（严禁仅凭网络错误显示耗尽；不只是颜色表达）
+    // 6. 顶栏与概览裁决（不要仅凭网络错误显示耗尽；不只是颜色表达）
     let activeStatus = 'unknown';
     let activeStatusLabel = '未知';
     let badgeText = '未知';
@@ -8410,7 +9369,7 @@
         invalidationReason = 'external_divergence';
       }
 
-      // 方法 B（次选）：必须同时具备周期起点覆盖证明 + 本机足量消耗 (>=3,000) + 无异常偏移，绝不单凭 resetAt - windowMs 强行反推
+      // 方法 B（次选）：必须同时具备周期起点覆盖证明 + 本机足量消耗 (>=3,000) + 无异常偏移，不单凭 resetAt - windowMs 强行反推
       const usedFrac = 1 - frac;
       if (usedFrac >= 0.03 && !externalDivergence && !divergenceInCycle) {
         if (hasFullCycleCoverage) {
@@ -8472,7 +9431,7 @@
       isReliable = true;
       finalReason = null;
     } else if (hasAnyInvalidation) {
-      // 检测到外部消耗或异常失真：绝不按正常有效校准展示；无独立有效历史基线时强制置空，存在时降级标为不可靠参考
+      // 检测到外部消耗或异常失真：不按正常有效校准展示；无独立有效历史基线时强制置空，存在时降级标为不可靠参考
       if (priorIndependentTotal !== null && !isCalibrationExpired) {
         estRemainingTokens = Math.max(0, Math.round(priorIndependentTotal * frac));
         estTotalTokensOut = Math.round(priorIndependentTotal);
@@ -8666,6 +9625,10 @@
       if (u.hostname === 'agy-rehydrate.pages.dev') {
         const pathname = u.pathname.replace(/\/+$/, '');
         return pathname === '';
+      }
+      if (u.hostname === 'antigravity.google') {
+        const pathname = u.pathname.replace(/\/+$/, '');
+        return pathname === '/support' || pathname.startsWith('/support/');
       }
       return false;
     } catch {
@@ -9188,7 +10151,7 @@
     const hasCap = !explicitMissing && rawCap !== undefined && rawCap !== null && Number.isFinite(Number(rawCap));
     const hasOut = rawOut !== undefined && rawOut !== null && Number.isFinite(Number(rawOut));
 
-    // 当记录完全没有任何输入或缓存字段时，绝不将缺失伪造为 0
+    // 当记录完全没有任何输入或缓存字段时，不将缺失伪造为 0
     if (!hasInp && !hasCap) {
       const rawTot = rec.totalTokens ?? rec.total;
       const totVal = rawTot !== undefined && rawTot !== null && Number.isFinite(Number(rawTot)) ? Math.max(0, Number(rawTot)) : null;
@@ -9269,7 +10232,7 @@
 
   /**
    * 按可靠分母总量加权汇总缓存读取占比与请求缓存命中占比。
-   * - cacheReadPct：sum(cacheRead) / sum(totalInput)，绝不直接平均每条百分比。
+   * - cacheReadPct：sum(cacheRead) / sum(totalInput)，不直接平均每条百分比。
    * - requestHitPct：命中缓存请求数 / 可评估请求数（仅当分母 > 0 时有效）。
    */
   function summarizeCacheReadStats(records = []) {
@@ -9603,8 +10566,27 @@
   }
 
   /**
+   * PR #132: 对齐 agy CLI 报告总量（input + output），与包含缓存读取的处理总量分开展示
+   */
+  function summarizeCliReportedUsage(calls, cascadeId) {
+    const usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, totalTokens: 0 };
+    let hasUsage = false;
+    for (const call of (Array.isArray(calls) ? calls : [])) {
+      if (!call || call.cascadeId !== cascadeId || call.source !== 'cli') continue;
+      if (call.inputTokens == null && (call.totalTokens || 0) > (call.outputTokens || 0)) return null;
+      if (call.inputTokens == null && call.outputTokens == null) continue;
+      hasUsage = true;
+      usage.inputTokens += call.inputTokens || 0;
+      usage.outputTokens += call.outputTokens || 0;
+      usage.cacheReadTokens += call.cacheReadTokens || 0;
+    }
+    usage.totalTokens = usage.inputTokens + usage.outputTokens;
+    return hasUsage ? usage : null;
+  }
+
+  /**
    * 按用户轮次（Turn）将当前会话主代理调用与可验证的子代理调用分组汇总。
-   * 绝不凭时间接近猜测父子归属：未关联到父步骤的子代理调用放入独立 unlinkedSubagentCalls 列表。
+   * 不凭时间接近猜测父子归属：未关联到父步骤的子代理调用放入独立 unlinkedSubagentCalls 列表。
    */
   function groupSessionCallsByTurns(turnMarkers = [], calls = [], options = {}) {
     const cascadeId = options.cascadeId || null;
@@ -9662,7 +10644,7 @@
       const modelSrc = nextModelRank > prevModelRank ? next : prev;
       const altModelSrc = modelSrc === next ? prev : next;
 
-      // 时间戳保护：非 provisional 的真实 transcript/created_at 优先，绝不被 provisional 浏览时间戳覆盖
+      // 时间戳保护：非 provisional 的真实 transcript/created_at 优先，不被 provisional 浏览时间戳覆盖
       let timeSrc = prev;
       if (!prev.timestamp && next.timestamp) timeSrc = next;
       else if (prev.dateIsProvisional && !next.dateIsProvisional && next.timestamp) timeSrc = next;
@@ -9731,7 +10713,7 @@
       };
     };
 
-    // 1. 归一化全部调用并用两级无损去重器消除跨源重复（同时绝不吞并同 step 的不同真实重试调用）
+    // 1. 归一化全部调用并用两级无损去重器消除跨源重复（同时不吞并同 step 的不同真实重试调用）
     const dedupMap = new Map();
     const dupSeqMap = new Map();
     for (const raw of (Array.isArray(calls) ? calls : [])) {
@@ -10321,8 +11303,42 @@
       return Array.isArray(list) && list.some(x => x && x.agentRole === 'subagent');
     }
 
-    // 汇总主子 Agent 家族 · 按去重后的 allCalls 计算，主代理与子代理严格分离、绝不重复计入
+    // 汇总主子 Agent 家族 · 按去重后的 allCalls 计算，主代理与子代理严格分离、不重复计入
+    // 子智能体使用自身最近可信记录及自身模型真实容量分母，不要借用主窗口 sessionBudgetHint
     const sessionBudgetHint = Number(options.budgetTokens) > 0 ? Number(options.budgetTokens) : null;
+    const fleetCascadeConfigs = Array.isArray(options.cascadeModelConfigs) ? options.cascadeModelConfigs : [];
+    const fleetAvailableModels = options.availableModels && typeof options.availableModels === 'object' ? options.availableModels : null;
+    const lookupModelMaxTokens = (modelCandidates = []) => {
+      const cleanCands = modelCandidates
+        .filter(v => typeof v === 'string' && v.trim())
+        .map(v => v.trim().toLowerCase());
+      if (!cleanCands.length) return null;
+      const strippedCands = cleanCands.map(v => v.replace(/^model_/, ''));
+      for (const cfg of fleetCascadeConfigs) {
+        if (!cfg || typeof cfg !== 'object') continue;
+        const cap = Number(cfg.maxTokens ?? cfg.max_tokens ?? cfg.contextWindowTokens ?? cfg.serviceLimit);
+        if (!Number.isFinite(cap) || cap <= 0) continue;
+        const cfgKeys = [cfg.modelId, cfg.model, cfg.modelOrAlias?.model, cfg.modelOrAlias?.alias, cfg.label, cfg.modelDisplayName]
+          .filter(v => typeof v === 'string' && v.trim())
+          .map(v => v.trim().toLowerCase());
+        if (cfgKeys.some(k => cleanCands.includes(k) || strippedCands.includes(k.replace(/^model_/, '')))) {
+          return cap;
+        }
+      }
+      if (fleetAvailableModels) {
+        for (const [k, v] of Object.entries(fleetAvailableModels)) {
+          const cap = Number(v?.maxTokens ?? v?.max_tokens ?? v?.contextWindowTokens);
+          if (!Number.isFinite(cap) || cap <= 0) continue;
+          const kLow = String(k || '').trim().toLowerCase();
+          const dLow = String(v?.displayName || v?.label || '').trim().toLowerCase();
+          if (cleanCands.includes(kLow) || strippedCands.includes(kLow.replace(/^model_/, '')) || (dLow && cleanCands.includes(dLow))) {
+            return cap;
+          }
+        }
+      }
+      return null;
+    };
+
     const initAgentStats = (meta = {}) => ({
       ...meta,
       callCount: 0,
@@ -10336,6 +11352,9 @@
       costUSD: 0,
       latestContextTokens: 0,
       latestTimestamp: 0,
+      latestCallBudgetTokens: null,
+      latestModelCandidates: [],
+      validSpeedCalls: [],
       hasError: false,
       hasRunning: false,
       modelsSet: new Set(),
@@ -10346,8 +11365,29 @@
       const cap = Number(acc.cacheReadTokens || 0);
       const outp = Number(acc.outputTokens || 0);
       const tok = Math.max(1, inp + cap + outp);
+      const totalInput = inp + cap;
+      const cacheHitPct = totalInput > 0 ? Number(((cap / totalInput) * 100).toFixed(1)) : null;
       const ctxUsed = Number(acc.latestContextTokens || 0);
-      const ctxPct = (sessionBudgetHint && ctxUsed > 0) ? Math.min(100, Number(((ctxUsed / sessionBudgetHint) * 100).toFixed(1))) : null;
+      const isMainAgent = acc.role === 'main';
+      let ownBudgetTokens = null;
+      let contextBudgetSource = 'unknown';
+      if (Number.isFinite(Number(acc.latestCallBudgetTokens)) && Number(acc.latestCallBudgetTokens) > 0) {
+        ownBudgetTokens = Number(acc.latestCallBudgetTokens);
+        contextBudgetSource = 'call_record';
+      } else {
+        const fromConfig = lookupModelMaxTokens(acc.latestModelCandidates);
+        if (fromConfig !== null && fromConfig > 0) {
+          ownBudgetTokens = fromConfig;
+          contextBudgetSource = 'model_capability';
+        } else if (isMainAgent && sessionBudgetHint !== null) {
+          ownBudgetTokens = sessionBudgetHint;
+          contextBudgetSource = 'session_budget_hint';
+        }
+      }
+      const ctxPct = (ownBudgetTokens && ownBudgetTokens > 0 && ctxUsed > 0)
+        ? Math.min(100, Number(((ctxUsed / ownBudgetTokens) * 100).toFixed(1)))
+        : null;
+      const spdSummary = summarizeSessionSpeed(acc.validSpeedCalls);
       return {
         ...acc,
         modelLabel: Array.from(acc.modelsSet)[0] || '',
@@ -10360,8 +11400,13 @@
         durationSec: Number(acc.totalDurationSec.toFixed(2)),
         costUSD: Number(acc.costUSD.toFixed(4)),
         stepCount: acc.stepIndices.size || acc.callCount,
+        cacheHitPct,
+        avgStreamTps: spdSummary?.avgStreamTps ?? null,
+        avgOverallTps: spdSummary?.avgOverallTps ?? null,
+        speedSampleCount: spdSummary?.count ?? 0,
         contextUsedTokens: ctxUsed,
-        contextBudgetTokens: sessionBudgetHint,
+        contextBudgetTokens: ownBudgetTokens,
+        contextBudgetSource,
         contextPct: ctxPct,
         status: acc.hasRunning ? 'running' : (acc.hasError ? 'failed' : 'completed'),
         compositionRatios: {
@@ -10371,7 +11416,10 @@
         },
         stepIndices: undefined,
         modelsSet: undefined,
-        modelStatsMap: undefined
+        modelStatsMap: undefined,
+        latestCallBudgetTokens: undefined,
+        latestModelCandidates: undefined,
+        validSpeedCalls: undefined
       };
     };
     const mainAcc = initAgentStats({ role: 'main', agentId: cascadeId || 'main' });
@@ -10390,6 +11438,7 @@
         acc.streamingSec += Number(c.streamingSec || 0);
         const dur = Number(c.durationSec ?? ((Number(c.ttftSec) || 0) + (Number(c.streamingSec) || 0)));
         if (Number.isFinite(dur) && dur > 0) acc.totalDurationSec += dur;
+        if (isValidSpeedSample(c)) acc.validSpeedCalls.push(c);
         if (Number.isFinite(Number(c.costUSD))) {
           acc.costUSD += Number(c.costUSD);
         } else {
@@ -10398,11 +11447,20 @@
         }
         const tsNum = Number(c.timestamp || 0);
         const ctxTok = Number(c.contextWindowTokens ?? ((Number(c.inputTokens) || 0) + (Number(c.cacheReadTokens) || 0)));
+        const callBudgetCand = Number(c.contextBudgetTokens ?? c.serviceLimit ?? c.modelMaxTokens ?? c.maxTokens);
+        const callModelCands = [c.modelExactId, c.stableModelId, c.rawModelId, c.model, c.modelLabel, c.attributedModelLabel].filter(Boolean);
         if (ctxTok > 0 && tsNum >= acc.latestTimestamp) {
           acc.latestTimestamp = tsNum;
           acc.latestContextTokens = ctxTok;
+          if (Number.isFinite(callBudgetCand) && callBudgetCand > 0) acc.latestCallBudgetTokens = callBudgetCand;
+          if (callModelCands.length) acc.latestModelCandidates = callModelCands;
         } else if (ctxTok > 0 && acc.latestContextTokens === 0) {
           acc.latestContextTokens = ctxTok;
+          if (Number.isFinite(callBudgetCand) && callBudgetCand > 0) acc.latestCallBudgetTokens = callBudgetCand;
+          if (callModelCands.length) acc.latestModelCandidates = callModelCands;
+        } else if (acc.latestModelCandidates.length === 0 && callModelCands.length) {
+          acc.latestModelCandidates = callModelCands;
+          if (Number.isFinite(callBudgetCand) && callBudgetCand > 0 && !acc.latestCallBudgetTokens) acc.latestCallBudgetTokens = callBudgetCand;
         }
         if (c.status === 'streaming') acc.hasRunning = true;
         if (c.error || c.outcomeStatus === 'failed') acc.hasError = true;
@@ -10616,6 +11674,8 @@
     };
 
     const overallCacheSummary = summarizeCacheReadStats(allCalls);
+    // PR #132: agy reports input + output; existing processed totals include cache reads.
+    const cliReportedUsage = options.sessionSource === 'cli' ? summarizeCliReportedUsage(allCalls, cascadeId) : null;
     return {
       cascadeId,
       turns: resultTurns,
@@ -10625,6 +11685,7 @@
       subagentCallsCount: totalSubAll,
       modelBreakdown,
       sessionTokenTotals,
+      ...(cliReportedUsage ? { cliReportedUsage } : {}),
       cacheSummary: overallCacheSummary,
       contextDeltaSummary,
       timingSummary,
@@ -10634,7 +11695,7 @@
   }
 
   /**
-   * ELV-98: 基于规范化会话时间线构建上下文总量 / 增量 Δ 趋势序列，明确区分服务端真实用量与本地估算口径
+   * 基于规范化会话时间线构建上下文总量 / 增量 Δ 趋势序列，明确区分服务端真实用量与本地估算口径
    */
   function buildContextTrendSeries(timeline, options = {}) {
     const mode = options.mode === 'delta' ? 'delta' : 'total';
@@ -10976,6 +12037,30 @@
    * @param {Object} usage 用量对象 { inputTokens, freshInputTokens, cacheCreationInputTokens, cacheReadTokens, cacheTokens, outputTokens, actual }
    * @param {number} limitTokens 预算上限
    */
+  /**
+   * 副轨「缓存结构」：只拆输入侧（新增输入 / 写缓存 / 读缓存），分母 = 同请求实报输入占用，各段合计 100.0%。
+   * - 输出 token 不计入（旧的 computeContextSegments 把输出并进了「新增输入」，且分母是窗口）。
+   * - 写缓存字段缺失时 hasCacheWrite=false，不假装为 0；读写缓存各算各的，不重复计入。
+   * - 用最大余数法取整，保证 1 位小数的占比之和恰为 100.0。
+   */
+  function computeCacheStructure(usage = {}) {
+    const num = (v) => (v !== null && v !== undefined && Number.isFinite(Number(v)) ? Math.max(0, Number(v)) : null);
+    const fresh = num(usage?.freshInputTokens ?? usage?.inputTokens ?? usage?.input_tokens) || 0;
+    const rawWrite = num(usage?.cacheCreationInputTokens ?? usage?.cache_creation_input_tokens ?? usage?.cacheWriteTokens);
+    const write = rawWrite || 0;
+    const read = num(usage?.cacheReadTokens ?? usage?.cacheTokens ?? usage?.cache_read_tokens) || 0;
+    const total = fresh + write + read;
+    const base = { freshInputTokens: fresh, cacheWriteTokens: write, cacheReadTokens: read, hasCacheWrite: rawWrite !== null, inputTotalTokens: total, denominator: 'reported_input_total' };
+    if (total <= 0) return { ...base, known: false, freshPct: 0, cacheWritePct: 0, cacheReadPct: 0 };
+    const parts = [['fresh', fresh], ['write', write], ['read', read]];
+    const raw = parts.map(([k, v]) => ({ k, exact: (v / total) * 1000 }));
+    const floors = raw.map((r) => ({ ...r, base: Math.floor(r.exact), frac: r.exact - Math.floor(r.exact) }));
+    let left = 1000 - floors.reduce((acc, r) => acc + r.base, 0);
+    floors.slice().sort((x, y) => y.frac - x.frac).forEach((r) => { if (left > 0 && parts.find(([k]) => k === r.k)[1] > 0) { r.base += 1; left -= 1; } });
+    const pct = Object.fromEntries(floors.map((r) => [r.k, r.base / 10]));
+    return { ...base, known: true, freshPct: pct.fresh, cacheWritePct: pct.write, cacheReadPct: pct.read };
+  }
+
   function computeContextSegments(usage = {}, limitTokens = 0) {
     const cap = Number.isFinite(Number(limitTokens)) && Number(limitTokens) > 0 ? Number(limitTokens) : 0;
     const rawCacheWrite = usage?.cacheCreationInputTokens ?? usage?.cache_creation_input_tokens ?? null;
@@ -11018,8 +12103,8 @@
   }
 
   // =========================================================================
-  // ELV-91: 生成体验面板（纯流式速度 7 档 / TTFT 7 档 / 总耗时 7 档 / E 指数 6 档 / 三阶段）
-  // 最高采用依据：ELV-91 维护者指定终极版与 Gemini 11 页会话最终决策（左闭右开区间）
+  // 生成体验面板（纯流式速度 7 档 / TTFT 7 档 / 总耗时 7 档 / E 指数 6 档 / 三阶段）
+  // 区间判定统一采用左闭右开
   // =========================================================================
 
   const ELV91_SCORE_RULE_VERSION = 'elv91-v1';
@@ -11071,7 +12156,7 @@
       color: '#DC2626',
       severity: 'critical',
       glyph: '✕',
-      title: { 'zh-CN': '彻底停滞', 'zh-TW': '徹底停滯', en: 'Stalled' },
+      title: { 'zh-CN': '基本停滞', 'zh-TW': '基本停滯', en: 'Stalled' },
       comment: {
         'zh-CN': '按帧播放. 每秒连 1 个字都憋不出来. 别耽误干活了. 这边建议先去隔壁开个 Claude、Codex 或豆包救救急吧.',
         'zh-TW': '逐幀播放. 每秒連 1 個字都憋不出來. 別耽誤工作了. 這邊建議先去隔壁開個 Claude、Codex 或豆包應急吧.',
@@ -11167,9 +12252,9 @@
       glyph: '⚡',
       title: { 'zh-CN': '秒回响应', 'zh-TW': '秒回回應', en: 'Instant First Token' },
       comment: {
-        'zh-CN': '几乎零延迟. 回车刚按下去就开始往外蹦字了.',
-        'zh-TW': '幾乎零延遲. 剛送出就開始往外蹦字了.',
-        en: 'Near-zero startup latency; tokens begin immediately.'
+        'zh-CN': '几乎无延迟. 回车刚按下去就开始往外蹦字了.',
+        'zh-TW': '幾乎無延遲. 剛送出就開始往外蹦字了.',
+        en: 'Minimal startup latency; tokens begin immediately.'
       }
     },
     {
@@ -11486,7 +12571,7 @@
 
   /**
    * 评估流式输出稳定性（必须同时满足采样点数 >= 15、纯流式耗时 > 2.0s 且真实间隔 CV <= 0.65）。
-   * 若缺少实际间隔波动数据，严禁凭直觉或流式均速给出平稳勾选。
+   * 若缺少实际间隔波动数据，不要凭直觉或流式均速给出平稳勾选。
    */
   function computeStreamStability(input = {}) {
     if (input && (input.isSyntheticPoll === true || input.sampleSource === 'poll' || input.sampleSource === 'synthetic')) {
@@ -11556,7 +12641,7 @@
   }
 
   /**
-   * 计算 ELV-91 综合体验指数 E ∈ [0, 100]（Weber-Fechner + Hill Log-Logistic + Cobb-Douglas）。
+   * 计算综合体验指数 E ∈ [0, 100]（Weber-Fechner + Hill Log-Logistic + Cobb-Douglas）。
    * 若缺少必需指标或满足极端小样本门槛（outputTokens < 15 && totalDurationSec < 2），不强行补造分数。
    */
   function calculateExperienceScore(input = {}, lang = 'zh-CN') {
@@ -11646,7 +12731,7 @@
   }
 
   /**
-   * ELV-91 三阶段生成体验综合判定器。
+   * 三阶段生成体验综合判定器。
    * 覆盖：等待首字(waiting) / 流式生成中(streaming) / 已完成(final) / 异常(canceled, failed, exceeded, network, idle)。
    * 严格执行：左闭右开区间、TTFT > 30s 木桶优先警示、样本不足与缺失兜底、真实间隔方差平稳判定、防错因/重连承诺。
    */
@@ -11678,9 +12763,37 @@
       streamSpeed = Number((outputTokens / streamingSec).toFixed(1));
     }
 
-    const overallTps = (input.overallTps !== undefined && input.overallTps !== null && Number.isFinite(Number(input.overallTps)) && Number(input.overallTps) > 0)
+    const rawStreamSpeedUnclamped = streamSpeed;
+    const rawOverallTpsUnclamped = (input.overallTps !== undefined && input.overallTps !== null && Number.isFinite(Number(input.overallTps)) && Number(input.overallTps) > 0)
       ? Number(Number(input.overallTps).toFixed(1))
       : ((outputTokens !== null && outputTokens > 0 && totalDurationSec !== null && totalDurationSec > 0) ? Number((outputTokens / totalDurationSec).toFixed(1)) : null);
+
+    // Issue #166：统一速度计算函数防护，任何 > 1500 tok/s 速度不透出显示
+    const unifiedStreamCheck = computeUnifiedDisplaySpeed({
+      outputTokens,
+      ttftSec,
+      streamingSec,
+      durationSec: totalDurationSec,
+      streamingTps: rawStreamSpeedUnclamped,
+      tps: rawOverallTpsUnclamped,
+      isSettledStream: input.isSettledStream,
+      callId: input.callId || null
+    }, { mode: 'streaming', lang, source: 'evaluateGenerationExperience', logAnomaly: false });
+    const unifiedE2eCheck = computeUnifiedDisplaySpeed({
+      outputTokens,
+      ttftSec,
+      streamingSec,
+      durationSec: totalDurationSec,
+      tps: rawOverallTpsUnclamped,
+      callId: input.callId || null
+    }, { mode: 'e2e', lang, source: 'evaluateGenerationExperience', logAnomaly: false });
+
+    streamSpeed = (rawStreamSpeedUnclamped !== null && rawStreamSpeedUnclamped <= MAX_REASONABLE_TPS)
+      ? rawStreamSpeedUnclamped
+      : null;
+    const overallTps = unifiedE2eCheck.valid ? unifiedE2eCheck.tps : null;
+    const isSpeedAnomaly = Boolean(unifiedStreamCheck.isAnomaly || unifiedE2eCheck.isAnomaly);
+    const speedAnomalyHint = isSpeedAnomaly ? getSpeedAnomalyHoverHint(lang) : '';
 
     const ttftRatioPct = (ttftSec !== null && totalDurationSec !== null && totalDurationSec > 0)
       ? Number((Math.min(100, Math.max(0, (ttftSec / totalDurationSec) * 100))).toFixed(1))
@@ -11762,7 +12875,7 @@
       };
     }
 
-    // 异常 / 取消 / 空闲状态处理（绝不制造评分或速率）
+    // 异常 / 取消 / 空闲状态处理（不制造评分或速率）
     if (phase === 'idle') {
       return {
         phase: 'idle',
@@ -11897,7 +13010,7 @@
     const isShortStreamOnly = !lowStreamTokens && shortStreamTime;
     const isSampleSparse = lowStreamTokens || shortStreamTime;
     const isReliableSpeed = !(isSampleSparse || hasMissingSpeed);
-    const shortWindowEstimateSpeed = (isSampleSparse && streamSpeed !== null) ? streamSpeed : null;
+    const shortWindowEstimateSpeed = (isSampleSparse && streamSpeed !== null && streamSpeed <= MAX_REASONABLE_TPS) ? streamSpeed : null;
 
     let evalColor = '#9CA3AF';
     let evalSeverity = 'neutral';
@@ -12027,6 +13140,9 @@
     return {
       phase,
       scoreRuleVersion: ELV91_SCORE_RULE_VERSION,
+      isSpeedAnomaly,
+      speedAnomalyHint,
+      unifiedSpeed: unifiedStreamCheck,
       badge: {
         text: mainBadgeText,
         color: mainBadgeColor,
@@ -12154,7 +13270,1102 @@
     };
   }
 
-  const api = {
+  /**
+   * 压缩终态单调保护：已确认的 completed 不被迟到 cancelled / failed / working 覆写；
+   * 仅在明确 isNewTask 且 taskKey 变化时开启新代次；允许晚到可信完成证据纠正非用户主动取消的 cancelled / waiting_checkpoint。
+   */
+  function reconcileCompactionTerminalState(prevRecord, incomingPatch = {}, nowMs = Date.now()) {
+    const workingPhases = new Set(['accepted', 'compacting', 'waiting_checkpoint', 'rehydrating']);
+    const terminalPhases = new Set(['completed', 'cancelled', 'failed']);
+    const prev = (prevRecord && typeof prevRecord === 'object') ? { ...prevRecord } : null;
+    const patch = (incomingPatch && typeof incomingPatch === 'object') ? { ...incomingPatch } : {};
+    const nextPhase = patch.phase !== undefined ? patch.phase : (prev?.phase || 'idle');
+    const isNewTask = patch.isNewTask === true && (!prev || !patch.taskKey || patch.taskKey !== prev.taskKey);
+
+    if (prev && !isNewTask) {
+      if (prev.phase === 'completed') {
+        if (nextPhase !== 'completed') return { record: prev, ignored: true, reason: 'completed_terminal_protected' };
+        if (patch.allowMetricsEnrich !== true) return { record: prev, ignored: true, reason: 'already_completed' };
+      }
+      if (terminalPhases.has(prev.phase) && workingPhases.has(nextPhase)) {
+        return { record: prev, ignored: true, reason: 'settled_task_ignores_working' };
+      }
+      if (prev.phase === 'cancelled' && prev.terminalConfirmedBy === 'user_cancel' && nextPhase === 'completed' && patch.allowCorrection !== true) {
+        return { record: prev, ignored: true, reason: 'user_cancel_preserved' };
+      }
+    }
+
+    const cleanPatch = { ...patch };
+    delete cleanPatch.isNewTask;
+    delete cleanPatch.allowCorrection;
+    delete cleanPatch.allowMetricsEnrich;
+
+    const merged = {
+      ...(prev || {}),
+      ...cleanPatch,
+      phase: nextPhase,
+      updatedAtMs: nowMs
+    };
+    if (Number.isFinite(Number(merged.beforeTokens)) && Number(merged.beforeTokens) > 0
+      && Number.isFinite(Number(merged.afterTokens)) && Number(merged.afterTokens) >= 0) {
+      const rel = Math.max(0, Number(merged.beforeTokens) - Number(merged.afterTokens));
+      merged.releasedTokens = rel;
+      merged.releasedPct = Number(((rel / Number(merged.beforeTokens)) * 100).toFixed(1));
+    }
+    if (terminalPhases.has(nextPhase)) {
+      if (!(Number(merged.completedAtMs) > 0)) merged.completedAtMs = nowMs;
+      merged.settledTaskKey = merged.taskKey || prev?.taskKey || null;
+    } else if (isNewTask) {
+      merged.completedAtMs = null;
+      merged.settledTaskKey = null;
+      merged.terminalConfirmedBy = null;
+    }
+    return { record: merged, ignored: false, reason: null };
+  }
+
+  /**
+   * 汇总会话已确认压缩完成次数 (#34)：
+   * - 按 taskKey / checkpointIndexAfter 去重，严格排除 cancelled / failed / working
+   * - 区分完整历史 (full) 与局部裁剪历史 (partial)，检查点数不自动等同成功压缩次数
+   */
+  function summarizeSessionCompactions({ records = [], checkpoints = [], hasFullHistory = false } = {}) {
+    const seenKeys = new Set();
+    const completedItems = [];
+    let cancelledCount = 0;
+    let failedCount = 0;
+
+    for (const r of (Array.isArray(records) ? records : [])) {
+      if (!r || typeof r !== 'object') continue;
+      if (r.phase === 'cancelled') { cancelledCount += 1; continue; }
+      if (r.phase === 'failed') { failedCount += 1; continue; }
+      if (r.phase !== 'completed') continue;
+      const dedupeKey = r.checkpointIndexAfter != null && Number.isInteger(Number(r.checkpointIndexAfter))
+        ? `cp:${Number(r.checkpointIndexAfter)}`
+        : (r.taskKey ? `task:${String(r.taskKey)}` : null);
+      if (dedupeKey && seenKeys.has(dedupeKey)) continue;
+      if (dedupeKey) seenKeys.add(dedupeKey);
+      completedItems.push(r);
+    }
+
+    for (const cp of (Array.isArray(checkpoints) ? checkpoints : [])) {
+      if (!cp || typeof cp !== 'object') continue;
+      if (cp.completed !== true && cp.confirmed !== true) continue;
+      const cpIdx = Number.isInteger(Number(cp.checkpointIndex ?? cp.index)) ? Number(cp.checkpointIndex ?? cp.index) : null;
+      const dedupeKey = cpIdx !== null ? `cp:${cpIdx}` : (cp.eventId ? `ev:${cp.eventId}` : null);
+      if (!dedupeKey || seenKeys.has(dedupeKey)) continue;
+      seenKeys.add(dedupeKey);
+      completedItems.push({
+        taskKey: cp.eventId || dedupeKey,
+        phase: 'completed',
+        checkpointIndexAfter: cpIdx,
+        beforeTokens: cp.beforeTokens ?? null,
+        afterTokens: cp.afterTokens ?? null,
+        completedAtMs: cp.completedAtMs ?? cp.timestamp ?? null
+      });
+    }
+
+    return {
+      completedCount: completedItems.length,
+      cancelledCount,
+      failedCount,
+      isCompleteHistory: Boolean(hasFullHistory),
+      coverage: hasFullHistory ? 'full' : 'partial',
+      items: completedItems
+    };
+  }
+
+  /**
+   * 回复尾标模型归属解析 (含 Neon Medium M533 映射、加权防末尾辅助子调用挤掉主模型、真实回退与多模型保留)
+   */
+  function resolveTurnFooterModelAttribution(calls = [], options = {}) {
+    const list = Array.isArray(calls) ? calls.filter(Boolean) : [];
+    const isTurnAggregate = options.isTurnAggregate !== false && list.length > 1;
+    const cascadeConfigs = Array.isArray(options.cascadeModelConfigs) ? options.cascadeModelConfigs : [];
+    const availableModels = options.availableModels || null;
+
+    const resolveSingle = (c) => {
+      if (!c || typeof c !== 'object') return { label: '', rawId: '', source: 'missing' };
+      const direct = String(c.attributedModelLabel || c.modelLabel || '').trim();
+      if (direct && !/^(未知|未知模型|unknown|unknown model)$/i.test(direct) && !/^model_placeholder_/i.test(direct)) {
+        return { label: direct, rawId: String(c.modelExactId || c.model || ''), source: 'direct_label' };
+      }
+      const ph = resolvePlaceholderModelInfo(c, cascadeConfigs, availableModels);
+      if (ph?.displayName && !/^(未知|未知模型|unknown|unknown model)$/i.test(ph.displayName)) {
+        return { label: ph.displayName, rawId: ph.rawId || ph.rawPlaceholderId || '', source: ph.mappingSource || 'placeholder_map' };
+      }
+      const candidates = [c.modelExactId, c.stableModelId, c.rawModelId, c.modelRaw, c.model, c.chatModel?.modelDisplayName, c.chatModel?.responseModel, c.chatModel?.model]
+        .filter(v => typeof v === 'string' && v.trim());
+      for (const cand of candidates) {
+        const clean = cand.trim();
+        if (/^(未知|未知模型|unknown|unknown model)$/i.test(clean)) continue;
+        for (const lk of buildLookupKeysForModel(clean)) {
+          if (MODEL_USAGE_ID_FALLBACK_LABELS[lk]) {
+            return { label: MODEL_USAGE_ID_FALLBACK_LABELS[lk], rawId: clean, source: 'fallback_label_map' };
+          }
+        }
+        const bucket = resolveModelUsageBucket({ model: clean }, cascadeConfigs, availableModels);
+        if (bucket?.isAttributed && bucket.variantLabel) {
+          return { label: bucket.variantLabel, rawId: clean, source: 'usage_bucket' };
+        }
+        if (!/^model_placeholder_/i.test(clean) && !/^m\d+$/i.test(clean)) {
+          return { label: clean, rawId: clean, source: 'raw_model_id' };
+        }
+      }
+      return { label: '', rawId: candidates[0] || '', source: 'unresolved' };
+    };
+
+    if (!list.length) {
+      return { label: '未知模型', models: [], isMixed: false, hasFallback: false, unknownReason: '本轮无可用请求记录', source: 'empty' };
+    }
+
+    if (!isTurnAggregate) {
+      const target = list[list.length - 1];
+      const one = resolveSingle(target);
+      const reqText = String(target.requestedModel || '').trim();
+      const hasFallback = Boolean(reqText && one.label && reqText.toLowerCase() !== one.label.toLowerCase());
+      if (one.label) {
+        return { label: one.label, models: [one.label], isMixed: false, hasFallback, unknownReason: '', source: one.source };
+      }
+      return {
+        label: '未知模型',
+        models: [],
+        isMixed: false,
+        hasFallback: false,
+        unknownReason: one.rawId ? `未识别模型 ID · ${one.rawId}` : '该请求未返回可靠模型标识',
+        source: 'unresolved'
+      };
+    }
+
+    const weightByModel = new Map();
+    let missingCount = 0;
+    let hasFallback = false;
+    for (const c of list) {
+      const res = resolveSingle(c);
+      if (!res.label) {
+        missingCount += 1;
+        continue;
+      }
+      const reqText = String(c.requestedModel || '').trim();
+      if (reqText && reqText.toLowerCase() !== res.label.toLowerCase()) hasFallback = true;
+      const weight = Math.max(1, Number(c.outputTokens || 0) * 4 + Number(c.totalTokens || 0));
+      weightByModel.set(res.label, (weightByModel.get(res.label) || 0) + weight);
+    }
+    const sortedModels = Array.from(weightByModel.entries()).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+    if (sortedModels.length === 1) {
+      return {
+        label: sortedModels[0],
+        models: sortedModels,
+        isMixed: false,
+        hasFallback,
+        unknownReason: missingCount > 0 ? `另有 ${missingCount} 条辅助子调用缺模型字段` : '',
+        source: 'weighted_single'
+      };
+    }
+    if (sortedModels.length > 1) {
+      const lastCallModel = resolveSingle(list[list.length - 1]).label || sortedModels[0];
+      return {
+        label: `多模型 · ${sortedModels[0]} · ${sortedModels.length}模型`,
+        models: sortedModels,
+        lastCallModel,
+        isMixed: true,
+        hasFallback,
+        unknownReason: '',
+        source: 'weighted_multi'
+      };
+    }
+    return {
+      label: '未知模型',
+      models: [],
+      isMixed: false,
+      hasFallback: false,
+      unknownReason: '本轮全部请求均缺少可核验模型标识',
+      source: 'unresolved'
+    };
+  }
+
+  /**
+   * Issue #140: 稳定对齐 DOM 回复工具栏与会话轮次列表。
+   * 当 M > T（例如新回复 B 的工具栏已渲染，但时间线仍滞后在上一轮 A）时，
+   * 不将 turns[0] 尾移错挂到最新工具栏；仅保留已有稳定归属或从头部顺序连续匹配的轮次，
+   * 尾部未回填的工具栏返回 null，待迟到回填到达后再准确填充对应回复。
+   */
+  function alignTurnFootersWithTurns(toolbarMetaList = [], turnsList = [], options = {}) {
+    const metas = Array.isArray(toolbarMetaList) ? toolbarMetaList : [];
+    const turns = Array.isArray(turnsList) ? turnsList : [];
+    const M = metas.length;
+    const T = turns.length;
+    const result = new Array(M).fill(null);
+    if (M === 0 || T === 0) return result;
+
+    const boundTurnKeys = new Set();
+    if (M <= T) {
+      // DOM 仅挂载末尾 M 条已生成回复时，从时间线尾部一对一精确对齐
+      const offset = T - M;
+      for (let i = 0; i < M; i++) {
+        const tr = turns[offset + i];
+        const k = tr?.turnKey ? String(tr.turnKey) : '';
+        if (!tr || (k && boundTurnKeys.has(k))) continue;
+        if (k) boundTurnKeys.add(k);
+        result[i] = tr;
+      }
+      return result;
+    }
+
+    // M > T：优先保持同一会话内已有稳定 DOM 绑定，避免时间线滞后时清空已归属回复或错挂到新回复
+    const targetSid = String(options.sessionId || '').trim();
+    const turnsByKey = new Map();
+    for (const tr of turns) {
+      const k = tr?.turnKey ? String(tr.turnKey) : '';
+      if (k && !turnsByKey.has(k)) turnsByKey.set(k, tr);
+    }
+
+    let preservedCount = 0;
+    for (let i = 0; i < M; i++) {
+      const meta = metas[i];
+      if (!meta || typeof meta !== 'object') continue;
+      const existingKey = String(meta.existingTurnKey || '').trim();
+      const existingSid = String(meta.existingSessionId || '').trim();
+      if (!existingKey) continue;
+      if (targetSid && existingSid && existingSid !== targetSid) continue;
+      const matched = turnsByKey.get(existingKey);
+      if (!matched || boundTurnKeys.has(existingKey)) continue;
+      boundTurnKeys.add(existingKey);
+      result[i] = matched;
+      preservedCount += 1;
+    }
+
+    // 兼容无权威时间线的纯 fallback 兜底（且无既有稳定绑定、无未入时间线的后续调用）：尾部单点对齐且不污染前置回复
+    if (options.turnsSource === 'fallback' && preservedCount === 0 && !options.hasUnmappedLaterCalls) {
+      const startIdx = M - T;
+      for (let i = startIdx; i < M; i++) {
+        const tr = turns[i - startIdx];
+        const k = tr?.turnKey ? String(tr.turnKey) : '';
+        if (!tr || (k && boundTurnKeys.has(k))) continue;
+        if (k) boundTurnKeys.add(k);
+        result[i] = tr;
+      }
+      return result;
+    }
+
+    // 剩余未绑定轮次仅在头部起始连续（turnIndex 从 1/0 开始或尚未出现矛盾绑定）时从前向后对齐，
+    // 尾部新到达的工具栏（i >= T）保持 null，不复用上一轮模型与 Token。
+    const firstTurnIdx = Number(turns[0]?.turnIndex);
+    const startsFromHead = !Number.isFinite(firstTurnIdx) || firstTurnIdx <= 1;
+    if (startsFromHead) {
+      let nextTurnCursor = 0;
+      for (let i = 0; i < M && nextTurnCursor < T; i++) {
+        if (result[i]) {
+          const boundIdx = turns.indexOf(result[i]);
+          if (boundIdx >= nextTurnCursor) nextTurnCursor = boundIdx + 1;
+          continue;
+        }
+        while (nextTurnCursor < T) {
+          const cand = turns[nextTurnCursor];
+          const k = cand?.turnKey ? String(cand.turnKey) : '';
+          nextTurnCursor += 1;
+          if (!cand || (k && boundTurnKeys.has(k))) continue;
+          if (k) boundTurnKeys.add(k);
+          result[i] = cand;
+          break;
+        }
+      }
+    } else if (preservedCount === 0) {
+      // 既无已有稳定绑定又无法确认起始轮次时，全部留空待权威时间线回填，不猜测尾移
+      return result;
+    }
+
+    return result;
+  }
+
+  /**
+   * 图三「本机已记录用量」与模型时间线统一口径聚合：
+   * - 同一日期范围、账号与来源筛选贯穿请求卡、Token 卡、费用卡与模型时间线
+   * - 费用均值分母仅计实际纳入估价请求数；模型成功率分母仅计确定成功或错误结局请求，无样本为 null 中性态
+   */
+  function buildUsageOverviewReconciliation(calls = [], filters = {}) {
+    const startDate = typeof filters.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(filters.startDate) ? filters.startDate : null;
+    const endDate = typeof filters.endDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(filters.endDate) ? filters.endDate : null;
+    const accountScopeKey = filters.accountScopeKey || 'all';
+    const sourceFilter = filters.source || 'all';
+
+    const matched = [];
+    const seenIds = new Set();
+    for (const c of (Array.isArray(calls) ? calls : [])) {
+      if (!c || typeof c !== 'object') continue;
+      const cid = c.callId ? String(c.callId) : null;
+      if (cid && seenIds.has(cid)) continue;
+      if (cid) seenIds.add(cid);
+
+      const dKey = typeof c.date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(c.date)
+        ? c.date.slice(0, 10)
+        : (Number.isFinite(Number(c.timestamp)) && Number(c.timestamp) > 0 ? formatLocalDateStr(new Date(Number(c.timestamp))) : null);
+      if (startDate && (!dKey || dKey < startDate)) continue;
+      if (endDate && (!dKey || dKey > endDate)) continue;
+
+      const cSrc = c.source === 'cli' ? 'cli' : 'desktop';
+      if (sourceFilter !== 'all' && cSrc !== sourceFilter) continue;
+
+      const cAcct = (typeof c.accountScopeKey === 'string' && c.accountScopeKey.trim() && c.accountAttributionConfidence !== 'unattributed')
+        ? c.accountScopeKey.trim()
+        : null;
+      if (accountScopeKey === 'unattributed') {
+        if (cAcct !== null) continue;
+      } else if (accountScopeKey !== 'all') {
+        if (cAcct !== accountScopeKey) continue;
+      }
+      matched.push({ ...c, _resolvedDate: dKey || 'unknown' });
+    }
+
+    const reqCard = { total: 0, success: 0, error: 0, canceled: 0, streaming: 0, unknown: 0 };
+    const tokCard = { grandTotal: 0, uncachedInput: 0, cacheRead: 0, totalInput: 0, output: 0, inputIncludesCache: true, cacheHitPct: null };
+    const costCard = { totalCostUSD: 0, pricedCount: 0, unpricedCount: 0, avgCostUSD: null };
+    const dailyBuckets = {};
+    const modelTimeline = {};
+
+    for (const c of matched) {
+      reqCard.total += 1;
+      const rawOut = String(c.outcomeStatus || '').toLowerCase();
+      let bucketOutcome = 'unknown';
+      if (c.status === 'streaming' || rawOut === 'streaming') bucketOutcome = 'streaming';
+      else if (rawOut === 'canceled' || rawOut === 'cancelled') bucketOutcome = 'canceled';
+      else if (c.error || ['failed', 'error', 'exceeded', 'rate_limited', 'quota_exhausted', 'network', 'service_unavailable', 'auth_error'].includes(rawOut)) bucketOutcome = 'error';
+      else if (rawOut === 'success' || rawOut === 'final' || (!rawOut && c.status === 'final')) bucketOutcome = 'success';
+      reqCard[bucketOutcome] += 1;
+
+      const inp = Math.max(0, Number(c.inputTokens || 0));
+      const cr = Math.max(0, Number(c.cacheReadTokens ?? c.cacheTokens ?? 0));
+      const outp = Math.max(0, Number(c.outputTokens || 0));
+      const tot = inp + cr + outp;
+      tokCard.uncachedInput += inp;
+      tokCard.cacheRead += cr;
+      tokCard.totalInput += (inp + cr);
+      tokCard.output += outp;
+      tokCard.grandTotal += tot;
+
+      let priced = Boolean(c.isPriced && Number.isFinite(Number(c.costUSD)));
+      let costVal = priced ? Number(c.costUSD) : 0;
+      if (!priced && tot > 0 && c.model) {
+        const calc = calculateRequestApiCost(c);
+        if (calc?.isPriced && Number.isFinite(Number(calc.costUSD))) {
+          priced = true;
+          costVal = Number(calc.costUSD);
+        }
+      }
+      if (priced) {
+        costCard.pricedCount += 1;
+        costCard.totalCostUSD += costVal;
+      } else {
+        costCard.unpricedCount += 1;
+      }
+
+      const dKey = c._resolvedDate;
+      if (!dailyBuckets[dKey]) {
+        dailyBuckets[dKey] = { date: dKey, requests: 0, tokens: 0, costUSD: 0, pricedCount: 0 };
+      }
+      dailyBuckets[dKey].requests += 1;
+      dailyBuckets[dKey].tokens += tot;
+      if (priced) {
+        dailyBuckets[dKey].costUSD += costVal;
+        dailyBuckets[dKey].pricedCount += 1;
+      }
+
+      const mKey = String(c.modelLabel || c.attributedModelLabel || c.modelExactId || c.model || '未知模型').trim();
+      if (!modelTimeline[mKey]) modelTimeline[mKey] = { model: mKey, total: 0, success: 0, error: 0, canceled: 0, streaming: 0, unknown: 0, decidedCount: 0, successRatePct: null, byDate: {} };
+      const mt = modelTimeline[mKey];
+      mt.total += 1;
+      mt[bucketOutcome] += 1;
+      if (!mt.byDate[dKey]) mt.byDate[dKey] = { date: dKey, total: 0, success: 0, error: 0, canceled: 0, streaming: 0, unknown: 0, decidedCount: 0, successRatePct: null };
+      mt.byDate[dKey].total += 1;
+      mt.byDate[dKey][bucketOutcome] += 1;
+    }
+
+    tokCard.cacheHitPct = tokCard.totalInput > 0 ? Number(((tokCard.cacheRead / tokCard.totalInput) * 100).toFixed(1)) : null;
+    costCard.totalCostUSD = Number(costCard.totalCostUSD.toFixed(6));
+    costCard.avgCostUSD = costCard.pricedCount > 0 ? Number((costCard.totalCostUSD / costCard.pricedCount).toFixed(6)) : null;
+
+    for (const d of Object.values(dailyBuckets)) {
+      d.costUSD = Number(d.costUSD.toFixed(6));
+    }
+    for (const mt of Object.values(modelTimeline)) {
+      mt.decidedCount = mt.success + mt.error;
+      mt.successRatePct = mt.decidedCount > 0 ? Number(((mt.success / mt.decidedCount) * 100).toFixed(1)) : null;
+      for (const bd of Object.values(mt.byDate)) {
+        bd.decidedCount = bd.success + bd.error;
+        bd.successRatePct = bd.decidedCount > 0 ? Number(((bd.success / bd.decidedCount) * 100).toFixed(1)) : null;
+      }
+    }
+
+    return {
+      filters: { startDate, endDate, accountScopeKey, source: sourceFilter },
+      isLocalRequestRecordOnly: true,
+      requests: reqCard,
+      tokens: tokCard,
+      cost: costCard,
+      dailyBuckets,
+      modelTimeline
+    };
+  }
+
+  /**
+   * Orchestrator 角色与交接事件严格提取器：
+   * - 配置只说明计划模型，不凭 Hydrogen、模型名、先后时间或下拉选项推断历史分工
+   * - 仅当 sessionCalls / trajectoryEvents 存在可核验的显式角色或交接字段时才输出运行分工、交接与各角色统计
+   * - 否则返回 configured_only / unrecorded，UI 展示已配置模型及「运行分工未记录」
+   */
+  function extractOrchestratorTelemetry({ cascadeModelConfigs = [], sessionCalls = [], trajectoryEvents = [] } = {}) {
+    const cfgs = Array.isArray(cascadeModelConfigs) ? cascadeModelConfigs : [];
+    const orchConfigs = cfgs.filter(c => c && (
+      /orchestrator/i.test(String(c.label || c.modelId || c.model || ''))
+      || c.orchestratorRole
+      || c.plannerModel
+      || c.executorModel
+    ));
+    let configuredPlannerModel = null;
+    let configuredExecutorModel = null;
+    for (const c of orchConfigs) {
+      if (!configuredPlannerModel && c.plannerModel) configuredPlannerModel = String(c.plannerModel);
+      if (!configuredExecutorModel && c.executorModel) configuredExecutorModel = String(c.executorModel);
+    }
+
+    const calls = Array.isArray(sessionCalls) ? sessionCalls : [];
+    const events = Array.isArray(trajectoryEvents) ? trajectoryEvents : [];
+    const seenCallIds = new Set();
+    const roleStats = {
+      planner: { role: 'planner', configuredModel: configuredPlannerModel, runtimeRecorded: false, callCount: 0, totalTokens: 0, durationSec: 0, costUSD: 0, activeIntervals: [], models: [] },
+      executor: { role: 'executor', configuredModel: configuredExecutorModel, runtimeRecorded: false, callCount: 0, totalTokens: 0, durationSec: 0, costUSD: 0, activeIntervals: [], models: [] }
+    };
+    const roleModelSets = { planner: new Set(), executor: new Set() };
+    const handoffs = [];
+    const unattributedCalls = [];
+
+    for (const c of calls) {
+      if (!c || typeof c !== 'object') continue;
+      const cid = String(c.callId || c.responseId || '').trim();
+      if (cid && seenCallIds.has(cid)) continue;
+      if (cid) seenCallIds.add(cid);
+
+      const rawRole = String(c.orchestratorRole || c.verifiedOrchestratorRole || '').trim().toLowerCase();
+      if (rawRole !== 'planner' && rawRole !== 'executor') {
+        unattributedCalls.push(cid || null);
+        continue;
+      }
+      const bucket = roleStats[rawRole];
+      bucket.runtimeRecorded = true;
+      bucket.callCount += 1;
+      bucket.totalTokens += Number(c.totalTokens || ((Number(c.inputTokens || 0) + Number(c.cacheReadTokens || 0) + Number(c.outputTokens || 0))));
+      const dur = Number(c.durationSec || 0);
+      if (Number.isFinite(dur) && dur > 0) bucket.durationSec += dur;
+      if (Number.isFinite(Number(c.costUSD))) bucket.costUSD += Number(c.costUSD);
+      const mLbl = String(c.modelLabel || c.modelExactId || c.model || '').trim();
+      if (mLbl) roleModelSets[rawRole].add(mLbl);
+      const stMs = Number(c.startedAtMs ?? c.timestamp);
+      const enMs = Number(c.completedAtMs ?? (Number.isFinite(stMs) && dur > 0 ? stMs + dur * 1000 : NaN));
+      if (Number.isFinite(stMs) && Number.isFinite(enMs) && enMs >= stMs) {
+        bucket.activeIntervals.push([stMs, enMs]);
+      }
+    }
+
+    const seenHandoffIds = new Set();
+    for (const ev of events) {
+      if (!ev || typeof ev !== 'object') continue;
+      const fromR = String(ev.fromRole || '').trim().toLowerCase();
+      const toR = String(ev.toRole || '').trim().toLowerCase();
+      if (!((fromR === 'planner' && toR === 'executor') || (fromR === 'executor' && toR === 'planner'))) continue;
+      const evId = String(ev.eventId || `${fromR}->${toR}:${ev.stepIndex ?? ''}:${ev.timestamp ?? ''}`);
+      if (seenHandoffIds.has(evId)) continue;
+      seenHandoffIds.add(evId);
+      handoffs.push({
+        eventId: evId,
+        fromRole: fromR,
+        toRole: toR,
+        actionLabel: String(ev.actionLabel || ev.summary || '').trim(),
+        stepIndex: ev.stepIndex ?? null,
+        timestamp: Number.isFinite(Number(ev.timestamp)) ? Number(ev.timestamp) : null
+      });
+    }
+    handoffs.sort((a, b) => (Number(a.timestamp || 0) - Number(b.timestamp || 0)) || (Number(a.stepIndex || 0) - Number(b.stepIndex || 0)));
+
+    let hasRoleOverlap = false;
+    for (const [pStart, pEnd] of roleStats.planner.activeIntervals) {
+      for (const [eStart, eEnd] of roleStats.executor.activeIntervals) {
+        if (pStart < eEnd && eStart < pEnd) { hasRoleOverlap = true; break; }
+      }
+      if (hasRoleOverlap) break;
+    }
+
+    for (const rKey of ['planner', 'executor']) {
+      roleStats[rKey].models = Array.from(roleModelSets[rKey]);
+      roleStats[rKey].durationSec = Number(roleStats[rKey].durationSec.toFixed(2));
+      roleStats[rKey].costUSD = Number(roleStats[rKey].costUSD.toFixed(6));
+    }
+
+    const normalizedEvents = handoffs.map(h => ({
+      eventId: h.eventId,
+      traceEventId: h.eventId,
+      role: h.fromRole,
+      type: 'handoff',
+      from: h.fromRole,
+      to: h.toRole,
+      summary: h.actionLabel,
+      stepIndex: h.stepIndex,
+      timestamp: h.timestamp
+    }));
+    const plannerBusy = calls.some(c => c && String(c.orchestratorRole || c.verifiedOrchestratorRole || '').toLowerCase() === 'planner' && c.status === 'streaming');
+    const executorBusy = calls.some(c => c && String(c.orchestratorRole || c.verifiedOrchestratorRole || '').toLowerCase() === 'executor' && c.status === 'streaming');
+
+    const runtimeRecorded = roleStats.planner.runtimeRecorded || roleStats.executor.runtimeRecorded || handoffs.length > 0;
+    const hasConfig = orchConfigs.length > 0 || Boolean(configuredPlannerModel || configuredExecutorModel);
+    const status = runtimeRecorded ? 'recorded' : (hasConfig ? 'configured_only' : 'unrecorded');
+
+    return {
+      status,
+      runtimeRecorded,
+      hasConfig,
+      hasRoleOverlap,
+      plannerBusy,
+      executorBusy,
+      configuredPresets: orchConfigs.map(c => ({ modelId: c.modelId || c.model || null, label: c.label || null })),
+      roles: roleStats,
+      handoffs,
+      events: normalizedEvents,
+      unattributedCallCount: unattributedCalls.length
+    };
+  }
+
+  // =========================================================================
+  // Issue #164：
+  // 全局统一自动查额度开关、每轮实时统计（60s 最小间隔）、默认禁止插件直查 Google 内部接口
+  // =========================================================================
+  const VALID_AUTO_QUOTA_INTERVAL_MINUTES = Object.freeze([15, 30, 60]);
+  const DEFAULT_AUTO_QUOTA_ENABLED = true;
+  const DEFAULT_AUTO_QUOTA_INTERVAL_MIN = 15;
+  const MIN_AUTO_QUOTA_BG_INTERVAL_MIN = 30;
+  const DEFAULT_PER_TURN_QUOTA_STATS_ENABLED = true;
+  const DEFAULT_DIRECT_BACKUP_QUOTA_QUERY_ENABLED = false;
+  const PER_TURN_QUOTA_MIN_INTERVAL_MS = 60 * 1000;
+  const PER_TURN_BASELINE_MAX_AGE_MS = 120 * 1000;
+  const PER_TURN_AUTO_QUOTA_SOURCES = Object.freeze([
+    'pre_turn',
+    'pre_turn_composer_input',
+    'pre_turn_submit',
+    'pre_turn_composer_focus',
+    'turn_end',
+    'post_turn'
+  ]);
+  const PER_TURN_AUTO_QUOTA_SOURCE_SET = new Set(PER_TURN_AUTO_QUOTA_SOURCES);
+  const CACHE_ONLY_AUTO_QUOTA_SOURCES = Object.freeze([
+    'topbar_badge_cycle'
+  ]);
+  const CACHE_ONLY_AUTO_QUOTA_SOURCE_SET = new Set(CACHE_ONLY_AUTO_QUOTA_SOURCES);
+
+  /**
+   * 规范化自动查询额度设置，禁止任何低于 15 分钟的空闲间隔。
+   */
+  function normalizeAutoQuotaSettings(raw = {}) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const enabled = src.autoQuotaRefreshEnabled !== undefined
+      ? Boolean(src.autoQuotaRefreshEnabled)
+      : (src.enabled !== undefined ? Boolean(src.enabled) : DEFAULT_AUTO_QUOTA_ENABLED);
+    const rawMin = Number(src.autoQuotaRefreshIntervalMin ?? src.intervalMin ?? DEFAULT_AUTO_QUOTA_INTERVAL_MIN);
+    const intervalMin = VALID_AUTO_QUOTA_INTERVAL_MINUTES.includes(rawMin)
+      ? rawMin
+      : DEFAULT_AUTO_QUOTA_INTERVAL_MIN;
+    const perTurnQuotaStatsEnabled = src.perTurnQuotaStatsEnabled !== undefined
+      ? Boolean(src.perTurnQuotaStatsEnabled)
+      : DEFAULT_PER_TURN_QUOTA_STATS_ENABLED;
+    const directBackupAccountQuotaQueryEnabled = src.directBackupAccountQuotaQueryEnabled !== undefined
+      ? Boolean(src.directBackupAccountQuotaQueryEnabled)
+      : DEFAULT_DIRECT_BACKUP_QUOTA_QUERY_ENABLED;
+    return {
+      enabled,
+      intervalMin,
+      autoQuotaRefreshEnabled: enabled,
+      autoQuotaRefreshIntervalMin: intervalMin,
+      perTurnQuotaStatsEnabled,
+      directBackupAccountQuotaQueryEnabled
+    };
+  }
+
+  /**
+   * 计算统一关卡生效的最短间隔：前台 >= 设定值（默认 15 分钟），后台 >= max(30 分钟, 设定值)。
+   */
+  function resolveAutoQuotaMinIntervalMs(intervalMin = DEFAULT_AUTO_QUOTA_INTERVAL_MIN, isBackground = false) {
+    const norm = normalizeAutoQuotaSettings({ intervalMin }).intervalMin;
+    const effectiveMin = isBackground ? Math.max(MIN_AUTO_QUOTA_BG_INTERVAL_MIN, norm) : Math.max(DEFAULT_AUTO_QUOTA_INTERVAL_MIN, norm);
+    return effectiveMin * 60 * 1000;
+  }
+
+  function isPerTurnAutoQuotaSource(source) {
+    const s = String(source || '').trim().toLowerCase();
+    if (!s) return false;
+    return PER_TURN_AUTO_QUOTA_SOURCE_SET.has(s) || s.startsWith('pre_turn_') || s.startsWith('post_turn');
+  }
+
+  function isCacheOnlyAutoQuotaSource(source) {
+    const s = String(source || '').trim().toLowerCase();
+    if (!s) return false;
+    return CACHE_ONLY_AUTO_QUOTA_SOURCE_SET.has(s);
+  }
+
+  /**
+   * 创建全局唯一自动查询额度关卡：所有非手动额度查询均须经由此处判定。
+   * - 空闲自动轮询：受 15/30/60 分钟（后台 >=30 分钟）统一限速；
+   * - 对话前后（pre_turn / post_turn / turn_end）：受「自动查询额度」总开关 +「每轮额度统计」双开关控制，
+   *   开启时不受 15 分钟限制，但两次刷新之间至少间隔 60 秒（走官方 language_server）；关闭时改走本地估算。
+   */
+  function createAutoQuotaGate(initialSettings = {}) {
+    let settings = normalizeAutoQuotaSettings(initialSettings);
+    let lastAutoQueryAtMs = 0;
+    let lastTurnQueryAtMs = 0;
+    let lastManualQueryAtMs = 0;
+    const consumedResetKeys = new Set();
+    const requestLog = [];
+    const MAX_LOG = 240;
+
+    const pushLog = (entry) => {
+      requestLog.push(entry);
+      if (requestLog.length > MAX_LOG) {
+        requestLog.splice(0, requestLog.length - MAX_LOG);
+      }
+    };
+
+    const evaluate = (req = {}, consume = false) => {
+      const nowMs = Number.isFinite(Number(req.nowMs)) ? Number(req.nowMs) : Date.now();
+      const manual = req.manual === true;
+      const source = String(req.source || (manual ? 'manual_refresh' : 'auto_poll')).trim() || 'auto_poll';
+      const isBackground = Boolean(req.isBackground);
+      const resetKey = req.resetKey ? String(req.resetKey).trim() : '';
+      const channel = String(req.channel || 'language_server').trim() || 'language_server';
+      const directGoogleApi = Boolean(req.directGoogleApi);
+      const eff = normalizeAutoQuotaSettings({
+        enabled: req.enabled !== undefined ? req.enabled : settings.enabled,
+        intervalMin: req.intervalMin !== undefined ? req.intervalMin : settings.intervalMin,
+        perTurnQuotaStatsEnabled: req.perTurnQuotaStatsEnabled !== undefined
+          ? req.perTurnQuotaStatsEnabled
+          : settings.perTurnQuotaStatsEnabled,
+        directBackupAccountQuotaQueryEnabled: req.directBackupAccountQuotaQueryEnabled !== undefined
+          ? req.directBackupAccountQuotaQueryEnabled
+          : settings.directBackupAccountQuotaQueryEnabled
+      });
+
+      if (manual) {
+        if (consume) {
+          lastManualQueryAtMs = nowMs;
+          pushLog({
+            atMs: nowMs,
+            atIso: new Date(nowMs).toISOString(),
+            source,
+            manual: true,
+            isBackground,
+            channel,
+            directGoogleApi,
+            allowed: true,
+            reason: 'manual'
+          });
+        }
+        return {
+          allowed: true,
+          manual: true,
+          source,
+          channel,
+          directGoogleApi,
+          reason: 'manual',
+          enabled: eff.enabled,
+          perTurnQuotaStatsEnabled: eff.perTurnQuotaStatsEnabled,
+          intervalMin: eff.intervalMin,
+          minIntervalMs: 0,
+          retryAfterMs: 0,
+          nextAllowedAtMs: nowMs,
+          useCacheOnly: false
+        };
+      }
+
+      if (!eff.enabled) {
+        const res = {
+          allowed: false,
+          manual: false,
+          source,
+          channel,
+          directGoogleApi,
+          reason: 'auto_quota_disabled',
+          enabled: false,
+          perTurnQuotaStatsEnabled: eff.perTurnQuotaStatsEnabled,
+          intervalMin: eff.intervalMin,
+          minIntervalMs: resolveAutoQuotaMinIntervalMs(eff.intervalMin, isBackground),
+          retryAfterMs: Infinity,
+          nextAllowedAtMs: null,
+          useCacheOnly: true
+        };
+        if (consume) {
+          pushLog({
+            atMs: nowMs,
+            atIso: new Date(nowMs).toISOString(),
+            source,
+            manual: false,
+            isBackground,
+            channel,
+            directGoogleApi,
+            allowed: false,
+            reason: res.reason
+          });
+        }
+        return res;
+      }
+
+      if (isPerTurnAutoQuotaSource(source)) {
+        if (!eff.perTurnQuotaStatsEnabled) {
+          const res = {
+            allowed: false,
+            manual: false,
+            source,
+            channel,
+            directGoogleApi,
+            reason: 'per_turn_stats_disabled',
+            enabled: true,
+            perTurnQuotaStatsEnabled: false,
+            intervalMin: eff.intervalMin,
+            minIntervalMs: PER_TURN_QUOTA_MIN_INTERVAL_MS,
+            retryAfterMs: 0,
+            nextAllowedAtMs: null,
+            useCacheOnly: true
+          };
+          if (consume) {
+            pushLog({
+              atMs: nowMs,
+              atIso: new Date(nowMs).toISOString(),
+              source,
+              manual: false,
+              isBackground,
+              channel,
+              directGoogleApi,
+              allowed: false,
+              reason: res.reason
+            });
+          }
+          return res;
+        }
+        const lastAnyRefreshAtMs = Math.max(lastTurnQueryAtMs, lastAutoQueryAtMs, lastManualQueryAtMs);
+        if (lastAnyRefreshAtMs > 0 && (nowMs - lastAnyRefreshAtMs) < PER_TURN_QUOTA_MIN_INTERVAL_MS) {
+          const retryAfterMs = Math.max(0, PER_TURN_QUOTA_MIN_INTERVAL_MS - (nowMs - lastAnyRefreshAtMs));
+          const res = {
+            allowed: false,
+            manual: false,
+            source,
+            channel,
+            directGoogleApi,
+            reason: 'per_turn_rate_limited',
+            enabled: true,
+            perTurnQuotaStatsEnabled: true,
+            intervalMin: eff.intervalMin,
+            minIntervalMs: PER_TURN_QUOTA_MIN_INTERVAL_MS,
+            retryAfterMs,
+            nextAllowedAtMs: lastAnyRefreshAtMs + PER_TURN_QUOTA_MIN_INTERVAL_MS,
+            useCacheOnly: true
+          };
+          if (consume) {
+            pushLog({
+              atMs: nowMs,
+              atIso: new Date(nowMs).toISOString(),
+              source,
+              manual: false,
+              isBackground,
+              channel,
+              directGoogleApi,
+              allowed: false,
+              reason: res.reason,
+              retryAfterMs
+            });
+          }
+          return res;
+        }
+        if (consume) {
+          lastTurnQueryAtMs = nowMs;
+          pushLog({
+            atMs: nowMs,
+            atIso: new Date(nowMs).toISOString(),
+            source,
+            manual: false,
+            isBackground,
+            channel,
+            directGoogleApi,
+            allowed: true,
+            reason: 'per_turn_allowed',
+            minIntervalMs: PER_TURN_QUOTA_MIN_INTERVAL_MS
+          });
+        }
+        return {
+          allowed: true,
+          manual: false,
+          source,
+          channel,
+          directGoogleApi,
+          reason: 'per_turn_allowed',
+          enabled: true,
+          perTurnQuotaStatsEnabled: true,
+          intervalMin: eff.intervalMin,
+          minIntervalMs: PER_TURN_QUOTA_MIN_INTERVAL_MS,
+          retryAfterMs: 0,
+          nextAllowedAtMs: nowMs + PER_TURN_QUOTA_MIN_INTERVAL_MS,
+          useCacheOnly: false
+        };
+      }
+
+      if (isCacheOnlyAutoQuotaSource(source)) {
+        const res = {
+          allowed: false,
+          manual: false,
+          source,
+          channel,
+          directGoogleApi,
+          reason: 'source_cache_only',
+          enabled: true,
+          perTurnQuotaStatsEnabled: eff.perTurnQuotaStatsEnabled,
+          intervalMin: eff.intervalMin,
+          minIntervalMs: resolveAutoQuotaMinIntervalMs(eff.intervalMin, isBackground),
+          retryAfterMs: 0,
+          nextAllowedAtMs: lastAutoQueryAtMs > 0 ? (lastAutoQueryAtMs + resolveAutoQuotaMinIntervalMs(eff.intervalMin, isBackground)) : nowMs,
+          useCacheOnly: true
+        };
+        if (consume) {
+          pushLog({
+            atMs: nowMs,
+            atIso: new Date(nowMs).toISOString(),
+            source,
+            manual: false,
+            isBackground,
+            channel,
+            directGoogleApi,
+            allowed: false,
+            reason: res.reason
+          });
+        }
+        return res;
+      }
+
+      if (source === 'reset_timer' && resetKey && consumedResetKeys.has(resetKey)) {
+        const res = {
+          allowed: false,
+          manual: false,
+          source,
+          channel,
+          directGoogleApi,
+          reason: 'reset_requery_exhausted',
+          enabled: true,
+          perTurnQuotaStatsEnabled: eff.perTurnQuotaStatsEnabled,
+          intervalMin: eff.intervalMin,
+          minIntervalMs: resolveAutoQuotaMinIntervalMs(eff.intervalMin, isBackground),
+          retryAfterMs: 0,
+          nextAllowedAtMs: null,
+          useCacheOnly: true
+        };
+        if (consume) {
+          pushLog({
+            atMs: nowMs,
+            atIso: new Date(nowMs).toISOString(),
+            source,
+            manual: false,
+            isBackground,
+            channel,
+            directGoogleApi,
+            allowed: false,
+            reason: res.reason
+          });
+        }
+        return res;
+      }
+
+      const minIntervalMs = resolveAutoQuotaMinIntervalMs(eff.intervalMin, isBackground);
+      if (lastAutoQueryAtMs > 0 && (nowMs - lastAutoQueryAtMs) < minIntervalMs) {
+        const retryAfterMs = Math.max(0, minIntervalMs - (nowMs - lastAutoQueryAtMs));
+        const res = {
+          allowed: false,
+          manual: false,
+          source,
+          channel,
+          directGoogleApi,
+          reason: 'rate_limited',
+          enabled: true,
+          perTurnQuotaStatsEnabled: eff.perTurnQuotaStatsEnabled,
+          intervalMin: eff.intervalMin,
+          minIntervalMs,
+          retryAfterMs,
+          nextAllowedAtMs: lastAutoQueryAtMs + minIntervalMs,
+          useCacheOnly: true
+        };
+        if (consume) {
+          pushLog({
+            atMs: nowMs,
+            atIso: new Date(nowMs).toISOString(),
+            source,
+            manual: false,
+            isBackground,
+            channel,
+            directGoogleApi,
+            allowed: false,
+            reason: res.reason,
+            retryAfterMs
+          });
+        }
+        return res;
+      }
+
+      if (consume) {
+        lastAutoQueryAtMs = nowMs;
+        if (source === 'reset_timer' && resetKey) {
+          consumedResetKeys.add(resetKey);
+          if (consumedResetKeys.size > 64) {
+            const firstKey = consumedResetKeys.values().next().value;
+            if (firstKey !== undefined) consumedResetKeys.delete(firstKey);
+          }
+        }
+        pushLog({
+          atMs: nowMs,
+          atIso: new Date(nowMs).toISOString(),
+          source,
+          manual: false,
+          isBackground,
+          channel,
+          directGoogleApi,
+          allowed: true,
+          reason: 'auto_allowed',
+          minIntervalMs
+        });
+      }
+      return {
+        allowed: true,
+        manual: false,
+        source,
+        channel,
+        directGoogleApi,
+        reason: 'auto_allowed',
+        enabled: true,
+        perTurnQuotaStatsEnabled: eff.perTurnQuotaStatsEnabled,
+        intervalMin: eff.intervalMin,
+        minIntervalMs,
+        retryAfterMs: 0,
+        nextAllowedAtMs: nowMs + minIntervalMs,
+        useCacheOnly: false
+      };
+    };
+
+    return {
+      updateSettings(patch = {}) {
+        settings = normalizeAutoQuotaSettings({
+          enabled: patch.autoQuotaRefreshEnabled !== undefined
+            ? patch.autoQuotaRefreshEnabled
+            : (patch.enabled !== undefined ? patch.enabled : settings.enabled),
+          intervalMin: patch.autoQuotaRefreshIntervalMin !== undefined
+            ? patch.autoQuotaRefreshIntervalMin
+            : (patch.intervalMin !== undefined ? patch.intervalMin : settings.intervalMin),
+          perTurnQuotaStatsEnabled: patch.perTurnQuotaStatsEnabled !== undefined
+            ? patch.perTurnQuotaStatsEnabled
+            : settings.perTurnQuotaStatsEnabled,
+          directBackupAccountQuotaQueryEnabled: patch.directBackupAccountQuotaQueryEnabled !== undefined
+            ? patch.directBackupAccountQuotaQueryEnabled
+            : settings.directBackupAccountQuotaQueryEnabled
+        });
+        return { ...settings };
+      },
+      getSettings() {
+        return { ...settings };
+      },
+      peek(req = {}) {
+        return evaluate(req, false);
+      },
+      checkAndConsume(req = {}) {
+        return evaluate(req, true);
+      },
+      recordAutoSuccess(nowMs = Date.now()) {
+        if (Number.isFinite(Number(nowMs)) && Number(nowMs) > lastAutoQueryAtMs) {
+          lastAutoQueryAtMs = Number(nowMs);
+        }
+      },
+      getState() {
+        return {
+          ...settings,
+          lastAutoQueryAtMs,
+          lastTurnQueryAtMs,
+          lastManualQueryAtMs,
+          consumedResetCount: consumedResetKeys.size,
+          logCount: requestLog.length
+        };
+      },
+      getLog() {
+        return requestLog.slice();
+      },
+      reset(nextSettings) {
+        if (nextSettings && typeof nextSettings === 'object') {
+          settings = normalizeAutoQuotaSettings(nextSettings);
+        }
+        lastAutoQueryAtMs = 0;
+        lastTurnQueryAtMs = 0;
+        lastManualQueryAtMs = 0;
+        consumedResetKeys.clear();
+        requestLog.length = 0;
+      }
+    };
+  }
+
+  /**
+   * 将额度采样时间格式化为相对数据时间（如「刚刚」「15 分钟前」「2 小时前」）。
+   */
+  function formatQuotaDataAgeText(fetchedAtMs, nowMs = Date.now(), lang = 'zh-CN') {
+    const ts = Number(fetchedAtMs);
+    const now = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+    if (!Number.isFinite(ts) || ts <= 0) return '';
+    const diffMs = Math.max(0, now - ts);
+    const isEn = lang === 'en';
+    const isTw = lang === 'zh-TW';
+    if (diffMs < 60000) {
+      return isEn ? 'Just now' : (isTw ? '剛剛' : '刚刚');
+    }
+    const mins = Math.floor(diffMs / 60000);
+    if (mins < 60) {
+      return isEn ? `${mins} min ago` : (isTw ? `${mins} 分鐘前` : `${mins} 分钟前`);
+    }
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) {
+      return isEn ? `${hrs} hr ago` : (isTw ? `${hrs} 小時前` : `${hrs} 小时前`);
+    }
+    const days = Math.floor(hrs / 24);
+    return isEn ? `${days} d ago` : `${days} 天前`;
+  }
+
+    const api = {
+    MIN_SETTLED_STREAM_SEC,
+    MAX_REASONABLE_TPS,
+    SPEED_ANOMALY_HOVER_HINT,
+    getSpeedAnomalyHoverHint,
+    computeUnifiedDisplaySpeed,
+    getSpeedAnomalyLogs,
+    resetSpeedAnomalyLogsForTest,
+    VALID_AUTO_QUOTA_INTERVAL_MINUTES,
+    DEFAULT_AUTO_QUOTA_ENABLED,
+    DEFAULT_AUTO_QUOTA_INTERVAL_MIN,
+    MIN_AUTO_QUOTA_BG_INTERVAL_MIN,
+    DEFAULT_PER_TURN_QUOTA_STATS_ENABLED,
+    DEFAULT_DIRECT_BACKUP_QUOTA_QUERY_ENABLED,
+    PER_TURN_QUOTA_MIN_INTERVAL_MS,
+    PER_TURN_BASELINE_MAX_AGE_MS,
+    PER_TURN_AUTO_QUOTA_SOURCES,
+    CACHE_ONLY_AUTO_QUOTA_SOURCES,
+    normalizeAutoQuotaSettings,
+    resolveAutoQuotaMinIntervalMs,
+    isPerTurnAutoQuotaSource,
+    isCacheOnlyAutoQuotaSource,
+    createAutoQuotaGate,
+    formatQuotaDataAgeText,
+    formatQuotaWindowDisplayTag,
+    resolveRequestTableSpeed,
+    compareRequestRowsByE2eSpeed,
+    resolveSessionSpeedByMode,
+    reconcileCompactionTerminalState,
+    summarizeSessionCompactions,
+    resolveTurnFooterModelAttribution,
+    alignTurnFootersWithTurns,
+    summarizeCliReportedUsage,
+    buildUsageOverviewReconciliation,
+    extractOrchestratorTelemetry,
     summarize,
     classifyRequestError,
     resolveModelQuota,
@@ -12166,6 +14377,7 @@
     formatQuotaResetMeta,
     classifyModelQuotaAvailability,
     isDecorativeBadgeTagTitle,
+    normalizeDecorativeBadgeTagTitle,
     selectPrimaryQuotaBucket,
     resolveQuotaWindowBucketPair,
     buildModelQuotaSnapshot,
@@ -12202,6 +14414,8 @@
     mergeTimeIntervals,
     formatCompactDurationSec,
     summarizeTurnTiming,
+    calculateCacheHitStats,
+    summarizeCacheHitRecords,
     GEMINI_PRICING_TABLE,
     setDynamicPricingCatalog,
     setCustomPricingCatalog,
@@ -12231,6 +14445,8 @@
     getModelChartColor,
     summarizeModelUsageWindow,
     normalizeCallInputCacheTokens,
+    computeMainTrackFill,
+    computeCacheStructure,
     computeCacheReadStats,
     summarizeCacheReadStats,
     summarizeDailyMapCacheStats,
@@ -12258,6 +14474,9 @@
     isValidSpeedSample,
     resolveRequestRowSpeed,
     summarizeSessionSpeed,
+    normalizeSpeedDisplayMode,
+    resolveSpeedDisplayMetrics,
+    pickCallDisplayTps,
     computeMedian,
     summarizeSpeedByModel,
     parseSpeedDateRange,
@@ -12288,6 +14507,7 @@
     computeCumulativeStripSummary,
     getDailyModelCost,
     calculateIntervalCost,
+    calculateUnifiedIntervalCost,
     clearDailyCostCache,
     parseSemver,
     compareVersions,

@@ -1,0 +1,68 @@
+{
+  "description": "Allowlist for scripts/check-clean.js. Every entry must document why the match is legitimate.",
+  "fileAllowlist": [
+    {
+      "path": "scripts/check-clean.js",
+      "reason": "Scanner implementation itself contains the keyword regex patterns being checked."
+    },
+    {
+      "path": "scripts/check-clean-whitelist.json",
+      "reason": "Allowlist definition file documenting allowed patterns and examples."
+    },
+    {
+      "path": "i18n/zh-CN.json",
+      "reason": "Upstream Antigravity-Chinese-Localization dictionary kept verbatim from upstream releases."
+    },
+    {
+      "path": "src/i18n/zh-CN.json",
+      "reason": "Source copy of upstream Antigravity-Chinese-Localization dictionary kept verbatim."
+    }
+  ],
+  "patternAllowlist": [
+    {
+      "id": "official-repo-url",
+      "regex": "https?://github\\.com/elviscjn-cjn/antigravity-context-viewer(?:/[^\\s)'\"<>]*)?",
+      "reason": "Official public GitHub repository URL for this project."
+    },
+    {
+      "id": "official-github-handle",
+      "regex": "(?:github\\.com/|@)elviscjn-cjn\\b",
+      "reason": "Project maintainer public GitHub handle used in attribution and release links."
+    },
+    {
+      "id": "macos-launchagent-label",
+      "regex": "com\\.elviscjn\\.antigravity-context-meter",
+      "reason": "Stable macOS LaunchAgent bundle identifier; changing it would orphan existing user autostart plists."
+    },
+    {
+      "id": "handshake-dsh",
+      "regex": "\\bdsh\\b",
+      "reason": "Protocol handshake / layout identifier containing 'dsh' required for runtime compatibility."
+    },
+    {
+      "id": "model-name-claude",
+      "regex": "\\bClaude(?:\\s+[\\d.]+(?:\\s+(?:Sonnet|Opus|Haiku))?)?\\b",
+      "reason": "Official third-party AI model name supported by Antigravity."
+    },
+    {
+      "id": "windows-system-dotnet-csc",
+      "regex": "C:\\\\Windows\\\\Microsoft\\.NET\\\\Framework(?:64)?\\\\v4\\.0\\.30319\\\\csc\\.exe",
+      "reason": "Standard Windows .NET Framework compiler path used when building cli-window-helper.exe from source."
+    },
+    {
+      "id": "generic-install-path-placeholder",
+      "regex": "F:\\\\\\\\?Apps\\\\\\\\?Antigravity",
+      "reason": "Generic non-personal example path shown as an input placeholder in Settings."
+    },
+    {
+      "id": "test-negative-path-guard",
+      "regex": "includes\\('D:\\\\\\\\AI_plugin'\\)",
+      "reason": "Security unit test asserting that installer scripts do not contain hardcoded developer machine paths."
+    },
+    {
+      "id": "generic-browser-binary-paths",
+      "regex": "C:\\\\\\\\?Program Files(?: \\(x86\\))?\\\\\\\\?(?:Google|Microsoft)",
+      "reason": "Standard Windows browser installation paths used by local browser test fixtures."
+    }
+  ]
+}

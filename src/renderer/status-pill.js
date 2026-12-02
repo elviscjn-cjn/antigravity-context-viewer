@@ -1,0 +1,1074 @@
+// =========================================================================
+// 模块: 每会话状态胶囊 (Expressive Status Pill · 9态动效 + 顶层选单 + 一键安全归档)
+// =========================================================================
+const AGStatusPill = (function () {
+  'use strict';
+
+  const STATUS_ORDER = Object.freeze([
+    'draft',
+    'todo',
+    'in_progress',
+    'in_review',
+    'completed',
+    'shipped',
+    'canceled',
+    'paused',
+    'blocked'
+  ]);
+
+  const STATUS_LABELS = Object.freeze({
+    'zh-CN': Object.freeze({
+      draft: '草稿',
+      todo: '待办',
+      in_progress: '进行中',
+      in_review: '待确认',
+      completed: '已完成',
+      shipped: '已交付',
+      canceled: '已取消',
+      paused: '已暂停',
+      blocked: '已阻塞'
+    }),
+    'zh-TW': Object.freeze({
+      draft: '草稿',
+      todo: '待辦',
+      in_progress: '進行中',
+      in_review: '待確認',
+      completed: '已完成',
+      shipped: '已交付',
+      canceled: '已取消',
+      paused: '已暫停',
+      blocked: '已阻塞'
+    }),
+    en: Object.freeze({
+      draft: 'Draft',
+      todo: 'To do',
+      in_progress: 'In progress',
+      in_review: 'In review',
+      completed: 'Completed',
+      shipped: 'Shipped',
+      canceled: 'Canceled',
+      paused: 'Paused',
+      blocked: 'Blocked'
+    })
+  });
+
+  const UI_COPY = Object.freeze({
+    'zh-CN': Object.freeze({
+      pillTitle: '单击切换下一个状态（右键打开菜单）',
+      menuTriggerTitle: '选择会话状态或归档',
+      menuTitle: '会话状态',
+      archiveBtn: '归档当前会话',
+      archiveDone: '已归档当前会话',
+      archiveFail: '未找到宿主归档入口',
+      archiving: '正在归档…',
+      ariaPrefix: '会话状态：'
+    }),
+    'zh-TW': Object.freeze({
+      pillTitle: '單擊切換下一個狀態（右鍵開啟選單）',
+      menuTriggerTitle: '選擇工作階段狀態或封存',
+      menuTitle: '工作階段狀態',
+      archiveBtn: '封存目前工作階段',
+      archiveDone: '已封存目前工作階段',
+      archiveFail: '未找到宿主封存入口',
+      archiving: '正在封存…',
+      ariaPrefix: '工作階段狀態：'
+    }),
+    en: Object.freeze({
+      pillTitle: 'Click to cycle next status (right-click for menu)',
+      menuTriggerTitle: 'Choose status or archive',
+      menuTitle: 'Session Status',
+      archiveBtn: 'Archive conversation',
+      archiveDone: 'Conversation archived',
+      archiveFail: 'Native archive action unavailable',
+      archiving: 'Archiving…',
+      ariaPrefix: 'Session status: '
+    })
+  });
+
+  function resolvePillLang(langPref, pluginLang) {
+    const pref = String(langPref || 'auto').trim().toLowerCase();
+    if (pref === 'en' || pref.startsWith('en-')) return 'en';
+    if (pref === 'zh-tw' || pref === 'zh_tw') return 'zh-TW';
+    if (pref === 'zh' || pref === 'zh-cn' || pref === 'zh_cn') return 'zh-CN';
+    const pl = String(pluginLang || 'zh-CN').trim().toLowerCase();
+    if (pl.startsWith('en')) return 'en';
+    if (pl.includes('tw') || pl.includes('hk') || pl.includes('hant')) return 'zh-TW';
+    return 'zh-CN';
+  }
+
+  function normalizeStatus(status) {
+    if (typeof status === 'string' && STATUS_ORDER.includes(status)) return status;
+    return 'draft';
+  }
+
+  function getStatusLabel(status, langKey) {
+    const norm = normalizeStatus(status);
+    const dict = STATUS_LABELS[langKey] || STATUS_LABELS['zh-CN'];
+    return dict[norm] || STATUS_LABELS.en[norm] || norm;
+  }
+
+  function buildFaceSvgInner(svgSize = 15) {
+    return `
+      <svg class="ag-status-pill-svg" viewBox="0 0 24 24" width="${svgSize}" height="${svgSize}" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle class="ag-status-pill-ring ag-status-pill-ring-fill" cx="12" cy="12" r="9.5"></circle>
+        <circle class="ag-status-pill-ring ag-status-pill-ring-dashed" cx="12" cy="12" r="9" stroke-width="1.85" stroke-linecap="round" stroke-dasharray="3.2 3.1"></circle>
+        <circle class="ag-status-pill-ring ag-status-pill-ring-solid" cx="12" cy="12" r="9" stroke-width="1.85"></circle>
+        <g class="ag-status-pill-progress-group">
+          <circle class="ag-status-pill-ring ag-status-pill-ring-track" cx="12" cy="12" r="9" stroke-width="1.85"></circle>
+          <circle class="ag-status-pill-ring ag-status-pill-ring-arc" cx="12" cy="12" r="9" stroke-width="1.95" stroke-linecap="round"></circle>
+        </g>
+        <g class="ag-status-pill-face ag-status-pill-face-draft">
+          <path class="ag-status-pill-stroke" d="M8.1 11.4C8.45 12.15 9.55 12.15 9.9 11.4" stroke-width="1.45" stroke-linecap="round"></path>
+          <path class="ag-status-pill-stroke" d="M14.1 11.4C14.45 12.15 15.55 12.15 15.9 11.4" stroke-width="1.45" stroke-linecap="round"></path>
+          <path class="ag-status-pill-stroke" d="M10.9 14.9H13.1" stroke-width="1.4" stroke-linecap="round"></path>
+        </g>
+        <g class="ag-status-pill-face ag-status-pill-face-todo">
+          <circle class="ag-status-pill-dot ag-status-pill-eye-left" cx="9.2" cy="10.8" r="1.15"></circle>
+          <circle class="ag-status-pill-dot ag-status-pill-eye-right" cx="14.8" cy="10.8" r="1.15"></circle>
+          <path class="ag-status-pill-stroke" d="M9.8 14.1C10.5 15.1 13.5 15.1 14.2 14.1" stroke-width="1.45" stroke-linecap="round"></path>
+        </g>
+        <g class="ag-status-pill-face ag-status-pill-face-in-progress">
+          <circle class="ag-status-pill-dot ag-status-pill-eye-left" cx="9.2" cy="10.8" r="1.15"></circle>
+          <circle class="ag-status-pill-dot ag-status-pill-eye-right" cx="14.8" cy="10.8" r="1.15"></circle>
+          <path class="ag-status-pill-stroke" d="M10.1 14.1C10.8 14.95 13.2 14.95 13.9 14.1" stroke-width="1.45" stroke-linecap="round"></path>
+        </g>
+        <g class="ag-status-pill-face ag-status-pill-face-in-review">
+          <g class="ag-status-pill-review-eyes">
+            <circle class="ag-status-pill-dot" cx="9.5" cy="10.6" r="1.15"></circle>
+            <circle class="ag-status-pill-dot" cx="15.1" cy="10.6" r="1.15"></circle>
+          </g>
+          <path class="ag-status-pill-stroke" d="M10.8 14.5C11.5 14.85 12.6 14.85 13.3 14.5" stroke-width="1.4" stroke-linecap="round"></path>
+        </g>
+        <g class="ag-status-pill-face ag-status-pill-face-completed">
+          <path class="ag-status-pill-inverse-stroke" d="M7.9 11.4C8.4 10.3 9.7 10.3 10.2 11.4" stroke-width="1.55" stroke-linecap="round"></path>
+          <path class="ag-status-pill-inverse-stroke" d="M13.8 11.4C14.3 10.3 15.6 10.3 16.1 11.4" stroke-width="1.55" stroke-linecap="round"></path>
+          <path class="ag-status-pill-inverse-stroke" d="M9.6 14.0C10.45 15.35 13.55 15.35 14.4 14.0" stroke-width="1.55" stroke-linecap="round"></path>
+        </g>
+        <g class="ag-status-pill-face ag-status-pill-face-shipped">
+          <path class="ag-status-pill-inverse-fill" d="M9.05 12.25C9.05 12.25 7.2 11.15 7.2 9.95C7.2 9.25 7.72 8.75 8.32 8.75C8.68 8.75 8.93 8.95 9.05 9.2C9.17 8.95 9.42 8.75 9.78 8.75C10.38 8.75 10.9 9.25 10.9 9.95C10.9 11.15 9.05 12.25 9.05 12.25Z"></path>
+          <path class="ag-status-pill-inverse-fill" d="M14.95 12.25C14.95 12.25 13.1 11.15 13.1 9.95C13.1 9.25 13.62 8.75 14.22 8.75C14.58 8.75 14.83 8.95 14.95 9.2C15.07 8.95 15.32 8.75 15.68 8.75C16.28 8.75 16.8 9.25 16.8 9.95C16.8 11.15 14.95 12.25 14.95 12.25Z"></path>
+          <path class="ag-status-pill-inverse-stroke" d="M9.8 14.3C10.6 15.4 13.4 15.4 14.2 14.3" stroke-width="1.5" stroke-linecap="round"></path>
+        </g>
+        <g class="ag-status-pill-face ag-status-pill-face-canceled">
+          <path class="ag-status-pill-stroke" d="M8.0 11.6C8.45 12.3 9.55 12.3 10.0 11.6" stroke-width="1.45" stroke-linecap="round"></path>
+          <path class="ag-status-pill-stroke" d="M14.0 11.6C14.45 12.3 15.55 12.3 16.0 11.6" stroke-width="1.45" stroke-linecap="round"></path>
+          <path class="ag-status-pill-stroke" d="M10.7 14.8H13.3" stroke-width="1.4" stroke-linecap="round"></path>
+        </g>
+        <g class="ag-status-pill-face ag-status-pill-face-paused">
+          <circle class="ag-status-pill-dot ag-status-pill-eye-left" cx="9.2" cy="10.9" r="1.15"></circle>
+          <circle class="ag-status-pill-dot ag-status-pill-eye-right" cx="14.8" cy="10.9" r="1.15"></circle>
+          <path class="ag-status-pill-stroke" d="M10.2 14.6H13.8" stroke-width="1.45" stroke-linecap="round"></path>
+        </g>
+        <g class="ag-status-pill-face ag-status-pill-face-blocked">
+          <circle class="ag-status-pill-dot" cx="9.2" cy="10.6" r="1.15"></circle>
+          <circle class="ag-status-pill-dot" cx="14.8" cy="10.6" r="1.15"></circle>
+          <path class="ag-status-pill-stroke" d="M9.8 15.1C10.55 14.0 13.45 14.0 14.2 15.1" stroke-width="1.45" stroke-linecap="round"></path>
+        </g>
+      </svg>
+    `;
+  }
+
+  // 与参考样式完全一致的状态配色与圆环表情动效（遵循 7B 禁用紫色字面量规范）
+  const SHARED_STATUS_TOKEN_CSS = `
+    .ag-status-pill-scope {
+      --ag-status-pill-bg: #1e1e22;
+      --ag-status-pill-text: #ececef;
+      --ag-status-pill-accent: #c8c8d0;
+      --ag-status-pill-border: rgba(255, 255, 255, 0.1);
+      --ag-status-pill-hover-overlay: rgba(255, 255, 255, 0.08);
+      --ag-status-pill-track: rgba(255, 255, 255, 0.16);
+      --ag-status-pill-inverse: #ffffff;
+      --ag-status-pill-focus-ring: rgb(167, 139, 250);
+    }
+    .ag-status-pill-scope[data-status="draft"] {
+      --ag-status-pill-bg: rgba(255, 255, 255, 0.06);
+      --ag-status-pill-text: #c8c8d0;
+      --ag-status-pill-accent: #8a8a94;
+      --ag-status-pill-border: rgba(255, 255, 255, 0.1);
+    }
+    .ag-status-pill-scope[data-status="todo"] {
+      --ag-status-pill-bg: color-mix(in srgb, rgb(167, 139, 250) 16%, #18181b);
+      --ag-status-pill-text: #d8c8ff;
+      --ag-status-pill-accent: rgb(167, 139, 250);
+      --ag-status-pill-border: rgba(167, 139, 250, 0.28);
+    }
+    .ag-status-pill-scope[data-status="in_progress"] {
+      --ag-status-pill-bg: color-mix(in srgb, #fb923c 16%, #18181b);
+      --ag-status-pill-text: #fdba74;
+      --ag-status-pill-accent: #fb923c;
+      --ag-status-pill-border: rgba(251, 146, 60, 0.28);
+      --ag-status-pill-track: rgba(251, 146, 60, 0.24);
+    }
+    .ag-status-pill-scope[data-status="in_review"] {
+      --ag-status-pill-bg: color-mix(in srgb, #60a5fa 16%, #18181b);
+      --ag-status-pill-text: #93c5fd;
+      --ag-status-pill-accent: #60a5fa;
+      --ag-status-pill-border: rgba(96, 165, 250, 0.28);
+      --ag-status-pill-track: rgba(96, 165, 250, 0.24);
+    }
+    .ag-status-pill-scope[data-status="completed"] {
+      --ag-status-pill-bg: color-mix(in srgb, #22c55e 16%, #18181b);
+      --ag-status-pill-text: #86efac;
+      --ag-status-pill-accent: #16a34a;
+      --ag-status-pill-border: rgba(34, 197, 94, 0.28);
+      --ag-status-pill-inverse: #ffffff;
+    }
+    .ag-status-pill-scope[data-status="shipped"] {
+      --ag-status-pill-bg: color-mix(in srgb, #ec4899 16%, #18181b);
+      --ag-status-pill-text: #f9a8d4;
+      --ag-status-pill-accent: #db2777;
+      --ag-status-pill-border: rgba(236, 72, 153, 0.28);
+      --ag-status-pill-inverse: #ffffff;
+    }
+    .ag-status-pill-scope[data-status="canceled"] {
+      --ag-status-pill-bg: rgba(138, 138, 148, 0.14);
+      --ag-status-pill-text: #c8c8d0;
+      --ag-status-pill-accent: #8a8a94;
+      --ag-status-pill-border: rgba(255, 255, 255, 0.08);
+    }
+    .ag-status-pill-scope[data-status="paused"] {
+      --ag-status-pill-bg: color-mix(in srgb, #f59e0b 16%, #18181b);
+      --ag-status-pill-text: #fcd34d;
+      --ag-status-pill-accent: #f59e0b;
+      --ag-status-pill-border: rgba(245, 158, 11, 0.28);
+    }
+    .ag-status-pill-scope[data-status="blocked"] {
+      --ag-status-pill-bg: color-mix(in srgb, #ef4444 16%, #18181b);
+      --ag-status-pill-text: #fca5a5;
+      --ag-status-pill-accent: #ef4444;
+      --ag-status-pill-border: rgba(239, 68, 68, 0.28);
+    }
+    .ag-status-pill-scope[data-theme="light"] {
+      --ag-status-pill-hover-overlay: rgba(15, 23, 42, 0.04);
+      --ag-status-pill-focus-ring: rgb(124, 58, 237);
+    }
+    .ag-status-pill-scope[data-theme="light"][data-status="draft"] {
+      --ag-status-pill-bg: #f3f3f5;
+      --ag-status-pill-text: #27272a;
+      --ag-status-pill-accent: #6b6b73;
+      --ag-status-pill-border: rgba(39, 39, 42, 0.08);
+    }
+    .ag-status-pill-scope[data-theme="light"][data-status="todo"] {
+      --ag-status-pill-bg: #efeafe;
+      --ag-status-pill-text: #4c1d95;
+      --ag-status-pill-accent: rgb(124, 58, 237);
+      --ag-status-pill-border: rgba(124, 58, 237, 0.14);
+    }
+    .ag-status-pill-scope[data-theme="light"][data-status="in_progress"] {
+      --ag-status-pill-bg: #fce9da;
+      --ag-status-pill-text: #9a3412;
+      --ag-status-pill-accent: #d97736;
+      --ag-status-pill-border: rgba(217, 119, 54, 0.16);
+      --ag-status-pill-track: rgba(217, 119, 54, 0.24);
+    }
+    .ag-status-pill-scope[data-theme="light"][data-status="in_review"] {
+      --ag-status-pill-bg: #e6f0ff;
+      --ag-status-pill-text: #1e3a8a;
+      --ag-status-pill-accent: #2563eb;
+      --ag-status-pill-border: rgba(37, 99, 235, 0.16);
+      --ag-status-pill-track: rgba(37, 99, 235, 0.22);
+    }
+    .ag-status-pill-scope[data-theme="light"][data-status="completed"] {
+      --ag-status-pill-bg: #e2f5ea;
+      --ag-status-pill-text: #14532d;
+      --ag-status-pill-accent: #16803d;
+      --ag-status-pill-border: rgba(22, 128, 61, 0.16);
+      --ag-status-pill-inverse: #ffffff;
+    }
+    .ag-status-pill-scope[data-theme="light"][data-status="shipped"] {
+      --ag-status-pill-bg: #fce7f1;
+      --ag-status-pill-text: #831843;
+      --ag-status-pill-accent: #c8286b;
+      --ag-status-pill-border: rgba(200, 40, 107, 0.16);
+      --ag-status-pill-inverse: #ffffff;
+    }
+    .ag-status-pill-scope[data-theme="light"][data-status="canceled"] {
+      --ag-status-pill-bg: #f1f1f3;
+      --ag-status-pill-text: #27272a;
+      --ag-status-pill-accent: #6e6a75;
+      --ag-status-pill-border: rgba(39, 39, 42, 0.08);
+    }
+    .ag-status-pill-scope[data-theme="light"][data-status="paused"] {
+      --ag-status-pill-bg: #fdf1c8;
+      --ag-status-pill-text: #78350f;
+      --ag-status-pill-accent: #9a6700;
+      --ag-status-pill-border: rgba(154, 103, 0, 0.16);
+    }
+    .ag-status-pill-scope[data-theme="light"][data-status="blocked"] {
+      --ag-status-pill-bg: #fde4e2;
+      --ag-status-pill-text: #991b1b;
+      --ag-status-pill-accent: #dc2626;
+      --ag-status-pill-border: rgba(220, 38, 38, 0.16);
+    }
+    .ag-status-pill-svg { display: block; overflow: visible; transform-origin: center; }
+    .ag-status-pill-ring { opacity: 0; transform-origin: 12px 12px; transition: opacity 220ms ease, stroke 260ms ease, fill 260ms ease; }
+    .ag-status-pill-ring-fill { fill: var(--ag-status-pill-accent); stroke: none; }
+    .ag-status-pill-ring-dashed, .ag-status-pill-ring-solid { fill: none; stroke: var(--ag-status-pill-accent); }
+    .ag-status-pill-progress-group { opacity: 0; transform-origin: 12px 12px; transition: opacity 220ms ease; }
+    .ag-status-pill-ring-track { opacity: 1; fill: none; stroke: var(--ag-status-pill-track); }
+    .ag-status-pill-ring-arc {
+      opacity: 1; fill: none; stroke: var(--ag-status-pill-accent);
+      stroke-dasharray: 56.55; stroke-dashoffset: 56.55;
+      transform: rotate(-90deg); transform-origin: 12px 12px;
+      transition: stroke-dashoffset 440ms cubic-bezier(0.22, 1, 0.36, 1), stroke 260ms ease;
+    }
+    .ag-status-pill-stroke { fill: none; stroke: var(--ag-status-pill-accent); transition: stroke 260ms ease; }
+    .ag-status-pill-dot { fill: var(--ag-status-pill-accent); transform-origin: center; transform-box: fill-box; transition: fill 260ms ease; }
+    .ag-status-pill-inverse-stroke { fill: none; stroke: var(--ag-status-pill-inverse); }
+    .ag-status-pill-inverse-fill { fill: var(--ag-status-pill-inverse); }
+    .ag-status-pill-scope[data-status="draft"] .ag-status-pill-ring-dashed { opacity: 1; }
+    .ag-status-pill-scope[data-status="todo"] .ag-status-pill-ring-solid,
+    .ag-status-pill-scope[data-status="canceled"] .ag-status-pill-ring-solid,
+    .ag-status-pill-scope[data-status="paused"] .ag-status-pill-ring-solid,
+    .ag-status-pill-scope[data-status="blocked"] .ag-status-pill-ring-solid { opacity: 1; }
+    .ag-status-pill-scope[data-status="in_progress"] .ag-status-pill-progress-group { opacity: 1; }
+    .ag-status-pill-scope[data-status="in_progress"] .ag-status-pill-ring-arc { stroke-dashoffset: 27; }
+    .ag-status-pill-scope[data-status="in_review"] .ag-status-pill-progress-group { opacity: 1; }
+    .ag-status-pill-scope[data-status="in_review"] .ag-status-pill-ring-arc { stroke-dashoffset: 14; }
+    .ag-status-pill-scope[data-status="completed"] .ag-status-pill-ring-fill,
+    .ag-status-pill-scope[data-status="shipped"] .ag-status-pill-ring-fill { opacity: 1; }
+    .ag-status-pill-face { opacity: 0; pointer-events: none; transform-origin: 12px 12px; transition: opacity 180ms ease; }
+    .ag-status-pill-scope[data-status="draft"] .ag-status-pill-face-draft,
+    .ag-status-pill-scope[data-status="todo"] .ag-status-pill-face-todo,
+    .ag-status-pill-scope[data-status="in_progress"] .ag-status-pill-face-in-progress,
+    .ag-status-pill-scope[data-status="in_review"] .ag-status-pill-face-in-review,
+    .ag-status-pill-scope[data-status="completed"] .ag-status-pill-face-completed,
+    .ag-status-pill-scope[data-status="shipped"] .ag-status-pill-face-shipped,
+    .ag-status-pill-scope[data-status="canceled"] .ag-status-pill-face-canceled,
+    .ag-status-pill-scope[data-status="paused"] .ag-status-pill-face-paused,
+    .ag-status-pill-scope[data-status="blocked"] .ag-status-pill-face-blocked { opacity: 1; }
+  `;
+
+  const PILL_CSS = `
+    :host {
+      all: initial;
+      display: inline-flex;
+      align-items: center;
+      vertical-align: middle;
+      margin-left: 6px;
+      flex-shrink: 0;
+      -webkit-app-region: no-drag;
+      app-region: no-drag;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    * { box-sizing: border-box; }
+    ${SHARED_STATUS_TOKEN_CSS}
+    .ag-status-pill-host { display: inline-flex; align-items: center; }
+    .ag-status-pill-shell {
+      position: relative;
+      display: inline-flex;
+      align-items: stretch;
+      height: 24px;
+      margin: 0;
+      padding: 0;
+      border: 1px solid var(--ag-status-pill-border);
+      border-radius: 8px;
+      background-color: var(--ag-status-pill-bg);
+      color: var(--ag-status-pill-text);
+      overflow: hidden;
+      user-select: none;
+      transition:
+        width 420ms cubic-bezier(0.34, 1.48, 0.64, 1),
+        background-color 240ms ease,
+        border-color 240ms ease,
+        color 200ms ease,
+        box-shadow 180ms ease;
+    }
+    .ag-status-pill-shell:has(:focus-visible) { box-shadow: 0 0 0 2px var(--ag-status-pill-focus-ring); }
+    .ag-status-pill-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 5px;
+      height: 100%;
+      padding: 0 6px 0 6px;
+      margin: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      cursor: pointer;
+      user-select: none;
+      outline: none;
+      transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease;
+    }
+    .ag-status-pill-btn:hover { background: var(--ag-status-pill-hover-overlay); }
+    .ag-status-pill-btn:active { transform: scale(0.965); }
+    .ag-status-pill-btn:focus-visible,
+    .ag-status-pill-caret-btn:focus-visible { outline: 2px solid var(--ag-status-pill-focus-ring); outline-offset: -2px; }
+    .ag-status-pill-caret-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 100%;
+      padding: 0;
+      margin: 0;
+      border: 0;
+      border-left: 1px solid var(--ag-status-pill-border);
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+      user-select: none;
+      outline: none;
+      flex-shrink: 0;
+      transition: background-color 140ms ease;
+    }
+    .ag-status-pill-caret-btn:hover { background: var(--ag-status-pill-hover-overlay); }
+    .ag-status-pill-caret-btn:active { background: var(--ag-status-pill-hover-overlay); }
+    .ag-status-pill-icon-wrap { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .ag-status-pill-label-wrap { display: inline-flex; align-items: center; overflow: hidden; }
+    .ag-status-pill-label { display: inline-block; line-height: 1.15; }
+    .ag-status-pill-caret {
+      display: inline-flex; align-items: center; justify-content: center; opacity: 0.66;
+      transition: transform 180ms ease, opacity 150ms ease;
+    }
+    .ag-status-pill-caret-btn:hover .ag-status-pill-caret { opacity: 0.95; }
+    .ag-status-pill-host[data-menu-open="true"] .ag-status-pill-caret { transform: rotate(180deg); opacity: 0.95; }
+    .ag-status-pill-host[data-animated="true"].ag-status-pill-is-morphing .ag-status-pill-label {
+      animation: ag-status-pill-label-in 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .ag-status-pill-host[data-animated="true"].ag-status-pill-is-morphing .ag-status-pill-svg {
+      animation: ag-status-pill-icon-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    }
+    .ag-status-pill-host[data-animated="true"][data-status="blocked"].ag-status-pill-is-morphing .ag-status-pill-svg {
+      animation: ag-status-pill-blocked-shake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+    .ag-status-pill-host[data-animated="true"][data-status="draft"] .ag-status-pill-ring-dashed { animation: ag-status-pill-spin-slow 16s linear infinite; }
+    .ag-status-pill-host[data-animated="true"][data-status="todo"] .ag-status-pill-eye-left,
+    .ag-status-pill-host[data-animated="true"][data-status="todo"] .ag-status-pill-eye-right { animation: ag-status-pill-blink 4.2s ease-in-out infinite; }
+    .ag-status-pill-host[data-animated="true"][data-status="in_progress"] .ag-status-pill-progress-group { animation: ag-status-pill-spin-medium 3.4s linear infinite; }
+    .ag-status-pill-host[data-animated="true"][data-status="in_review"] .ag-status-pill-review-eyes { animation: ag-status-pill-curious-look 3.2s ease-in-out infinite; }
+    .ag-status-pill-host[data-animated="true"][data-status="completed"] .ag-status-pill-face-completed { animation: ag-status-pill-happy-bob 2.6s ease-in-out infinite; }
+    .ag-status-pill-host[data-animated="true"][data-status="shipped"] .ag-status-pill-face-shipped { animation: ag-status-pill-heart-pulse 2.2s ease-in-out infinite; }
+    .ag-status-pill-host[data-animated="true"][data-status="paused"] .ag-status-pill-svg { animation: ag-status-pill-breathe 3.6s ease-in-out infinite; }
+    @keyframes ag-status-pill-label-in {
+      0% { opacity: 0; transform: translateY(4px); filter: blur(2px); }
+      100% { opacity: 1; transform: translateY(0); filter: blur(0); }
+    }
+    @keyframes ag-status-pill-icon-pop {
+      0% { transform: scale(0.76) rotate(-8deg); }
+      60% { transform: scale(1.08) rotate(3deg); }
+      100% { transform: scale(1) rotate(0deg); }
+    }
+    @keyframes ag-status-pill-blocked-shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-2px); }
+      40% { transform: translateX(2px); }
+      60% { transform: translateX(-1.5px); }
+      80% { transform: translateX(1px); }
+    }
+    @keyframes ag-status-pill-spin-slow { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes ag-status-pill-spin-medium { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes ag-status-pill-blink { 0%, 44%, 50%, 100% { transform: scaleY(1); } 47% { transform: scaleY(0.15); } }
+    @keyframes ag-status-pill-curious-look {
+      0%, 100% { transform: translate(0, 0); }
+      30%, 48% { transform: translate(0.9px, -0.4px); }
+      68%, 82% { transform: translate(-0.8px, 0.2px); }
+    }
+    @keyframes ag-status-pill-happy-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.9px); } }
+    @keyframes ag-status-pill-heart-pulse { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.07); } 70% { transform: scale(0.98); } }
+    @keyframes ag-status-pill-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(0.96); } }
+    @media (prefers-reduced-motion: reduce) {
+      .ag-status-pill-btn, .ag-status-pill-ring, .ag-status-pill-ring-arc, .ag-status-pill-face { transition: none !important; }
+      .ag-status-pill-host *, .ag-status-pill-host *::before, .ag-status-pill-host *::after { animation: none !important; }
+    }
+  `;
+
+  const MENU_CSS = `
+    :host {
+      all: initial;
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 2147483640;
+      pointer-events: none;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    * { box-sizing: border-box; }
+    ${SHARED_STATUS_TOKEN_CSS}
+    .ag-sp-menu {
+      position: fixed;
+      min-width: 196px;
+      padding: 6px;
+      border-radius: 12px;
+      background: #1d1d21;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.56), 0 2px 8px rgba(0, 0, 0, 0.34);
+      color: #f4f4f6;
+      pointer-events: auto;
+      transform-origin: top left;
+      animation: agSpMenuIn 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .ag-sp-menu[data-theme="light"] {
+      background: #ffffff;
+      border: 1px solid rgba(15, 23, 42, 0.12);
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.08);
+      color: #18181b;
+    }
+    .ag-sp-menu-hdr {
+      padding: 4px 8px 6px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #9ca3af;
+      letter-spacing: 0.02em;
+    }
+    .ag-sp-menu[data-theme="light"] .ag-sp-menu-hdr { color: #6b7280; }
+    .ag-sp-list { display: flex; flex-direction: column; gap: 2px; }
+    .ag-sp-item {
+      display: flex; align-items: center; gap: 8px; width: 100%;
+      padding: 6px 8px; border: 0; border-radius: 8px;
+      background: transparent; color: inherit; cursor: pointer;
+      font-family: inherit; font-size: 12.5px; font-weight: 500; text-align: left;
+      transition: background-color 120ms ease;
+    }
+    .ag-sp-item:hover { background: rgba(255, 255, 255, 0.08); }
+    .ag-sp-menu[data-theme="light"] .ag-sp-item:hover { background: rgba(15, 23, 42, 0.05); }
+    .ag-sp-item[aria-selected="true"] { background: rgba(255, 255, 255, 0.11); font-weight: 600; }
+    .ag-sp-menu[data-theme="light"] .ag-sp-item[aria-selected="true"] { background: rgba(15, 23, 42, 0.07); }
+    .ag-sp-item-label { flex: 1; }
+    .ag-sp-check { width: 14px; height: 14px; opacity: 0; color: #60a5fa; flex-shrink: 0; }
+    .ag-sp-menu[data-theme="light"] .ag-sp-check { color: #2563eb; }
+    .ag-sp-item[aria-selected="true"] .ag-sp-check { opacity: 1; }
+    .ag-sp-sep { height: 1px; margin: 6px 4px; background: rgba(255, 255, 255, 0.09); }
+    .ag-sp-menu[data-theme="light"] .ag-sp-sep { background: rgba(15, 23, 42, 0.09); }
+    .ag-sp-archive-btn {
+      display: flex; align-items: center; gap: 8px; width: 100%;
+      padding: 7px 8px; border: 0; border-radius: 8px;
+      background: transparent; color: #f59e0b; cursor: pointer;
+      font-family: inherit; font-size: 12.5px; font-weight: 500; text-align: left;
+      transition: background-color 120ms ease, opacity 120ms ease;
+    }
+    .ag-sp-menu[data-theme="light"] .ag-sp-archive-btn { color: #b45309; }
+    .ag-sp-archive-btn:hover:not(:disabled) { background: rgba(245, 158, 11, 0.12); }
+    .ag-sp-archive-btn:disabled { opacity: 0.55; cursor: wait; }
+    .ag-sp-feedback {
+      margin: 4px 6px 2px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      line-height: 1.35;
+      background: rgba(255, 255, 255, 0.06);
+      color: #d4d4d8;
+    }
+    .ag-sp-menu[data-theme="light"] .ag-sp-feedback {
+      background: rgba(15, 23, 42, 0.05);
+      color: #3f3f46;
+    }
+    .ag-sp-feedback[data-tone="ok"] { color: #34d399; }
+    .ag-sp-menu[data-theme="light"] .ag-sp-feedback[data-tone="ok"] { color: #059669; }
+    .ag-sp-feedback[data-tone="err"] { color: #f87171; }
+    .ag-sp-menu[data-theme="light"] .ag-sp-feedback[data-tone="err"] { color: #dc2626; }
+    @keyframes agSpMenuIn {
+      from { opacity: 0; transform: translateY(-4px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ag-sp-menu { animation: none !important; }
+    }
+  `;
+
+  function animatePillWidth(button, previousWidth, isAnimated) {
+    if (!button) return;
+    if (!isAnimated || !previousWidth || previousWidth <= 0 || typeof button.getBoundingClientRect !== 'function') {
+      button.style.width = '';
+      return;
+    }
+    button.style.width = 'auto';
+    const targetWidth = Math.ceil(button.getBoundingClientRect().width);
+    if (!targetWidth || Math.abs(targetWidth - previousWidth) < 1) {
+      button.style.width = '';
+      return;
+    }
+    button.style.width = `${previousWidth}px`;
+    void button.offsetWidth;
+    button.style.width = `${targetWidth}px`;
+  }
+
+  function createSessionStatusPillController(opts = {}) {
+    const doc = opts.document || document;
+    const win = opts.window || window;
+
+    let currentSessionId = '';
+    let currentStatus = 'draft';
+    let currentTheme = opts.theme === 'light' ? 'light' : 'dark';
+    let currentLangKey = resolvePillLang(opts.langPref, opts.pluginLang);
+    let menuOpen = false;
+    let disposed = false;
+    let morphTimer = null;
+    let widthTimer = null;
+    let feedbackTimer = null;
+
+    const hostEl = doc.createElement('div');
+    hostEl.id = 'ag-session-status-pill-host';
+    hostEl.setAttribute('data-ag-ws-owned', 'true');
+    hostEl.setAttribute('data-ag-status-pill', 'true');
+    const sr = hostEl.attachShadow ? hostEl.attachShadow({ mode: 'open' }) : hostEl;
+    const st = doc.createElement('style');
+    st.textContent = PILL_CSS;
+    sr.appendChild(st);
+
+    const rootBox = doc.createElement('div');
+    rootBox.id = 'ag-status-pill-root';
+    rootBox.className = 'ag-status-pill-host ag-status-pill-scope';
+    rootBox.setAttribute('data-status', currentStatus);
+    rootBox.setAttribute('data-theme', currentTheme);
+    rootBox.setAttribute('data-animated', 'true');
+    rootBox.setAttribute('data-menu-open', 'false');
+
+    const shellEl = doc.createElement('div');
+    shellEl.id = 'ag-status-pill-shell';
+    shellEl.className = 'ag-status-pill-shell';
+
+    const btn = doc.createElement('button');
+    btn.id = 'ag-status-pill-button';
+    btn.type = 'button';
+    btn.className = 'ag-status-pill-btn';
+    btn.setAttribute('data-ag-status-pill-cycle', 'true');
+    btn.setAttribute('aria-live', 'polite');
+
+    const iconWrap = doc.createElement('span');
+    iconWrap.className = 'ag-status-pill-icon-wrap';
+    iconWrap.setAttribute('aria-hidden', 'true');
+    iconWrap.innerHTML = buildFaceSvgInner(15);
+
+    const labelWrap = doc.createElement('span');
+    labelWrap.className = 'ag-status-pill-label-wrap';
+    const labelSpan = doc.createElement('span');
+    labelSpan.id = 'ag-status-pill-label';
+    labelSpan.className = 'ag-status-pill-label';
+    labelSpan.textContent = getStatusLabel(currentStatus, currentLangKey);
+    labelWrap.appendChild(labelSpan);
+
+    btn.appendChild(iconWrap);
+    btn.appendChild(labelWrap);
+
+    const caretBtn = doc.createElement('button');
+    caretBtn.id = 'ag-status-pill-caret-btn';
+    caretBtn.type = 'button';
+    caretBtn.className = 'ag-status-pill-caret-btn';
+    caretBtn.setAttribute('data-ag-status-pill-menu-trigger', 'true');
+    caretBtn.setAttribute('aria-haspopup', 'menu');
+    caretBtn.setAttribute('aria-expanded', 'false');
+
+    const caretSpan = doc.createElement('span');
+    caretSpan.className = 'ag-status-pill-caret';
+    caretSpan.setAttribute('aria-hidden', 'true');
+    caretSpan.innerHTML = '<svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6 7.5 9 4.5"/></svg>';
+    caretBtn.appendChild(caretSpan);
+
+    shellEl.appendChild(btn);
+    shellEl.appendChild(caretBtn);
+    rootBox.appendChild(shellEl);
+    sr.appendChild(rootBox);
+
+    let menuHost = null;
+    let menuSr = null;
+    let menuCard = null;
+    let menuFeedbackEl = null;
+    let menuRenderedLang = '';
+    let lastVisualSig = '';
+    let menuOptionEls = [];
+
+    function isReducedMotion() {
+      try { return Boolean(win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches); } catch { return false; }
+    }
+
+    function patchMenuSelectionAndTheme() {
+      if (!menuCard) return;
+      if (menuCard.getAttribute('data-theme') !== currentTheme) {
+        menuCard.setAttribute('data-theme', currentTheme);
+      }
+      for (const item of menuOptionEls) {
+        if (!item) continue;
+        const stKey = item.getAttribute('data-status');
+        const nextSel = stKey === currentStatus ? 'true' : 'false';
+        if (item.getAttribute('aria-selected') !== nextSel) {
+          item.setAttribute('aria-selected', nextSel);
+        }
+        if (item.getAttribute('data-theme') !== currentTheme) {
+          item.setAttribute('data-theme', currentTheme);
+        }
+      }
+    }
+
+    function applyStatusVisual(nextStatus, { animate = true } = {}) {
+      const clean = normalizeStatus(nextStatus);
+      const copy = UI_COPY[currentLangKey] || UI_COPY['zh-CN'];
+      const nextLabel = getStatusLabel(clean, currentLangKey);
+      const animated = animate && !isReducedMotion();
+      const visualSig = `${clean}|${currentTheme}|${currentLangKey}|${nextLabel}`;
+      if (visualSig === lastVisualSig && !animate) {
+        return;
+      }
+      const changed = clean !== currentStatus || labelSpan.textContent !== nextLabel;
+      const prevW = changed && animate && typeof shellEl.getBoundingClientRect === 'function'
+        ? Math.ceil(shellEl.getBoundingClientRect().width)
+        : 0;
+
+      currentStatus = clean;
+      lastVisualSig = visualSig;
+      if (rootBox.getAttribute('data-status') !== clean) rootBox.setAttribute('data-status', clean);
+      if (rootBox.getAttribute('data-theme') !== currentTheme) rootBox.setAttribute('data-theme', currentTheme);
+      const animStr = animated ? 'true' : 'false';
+      if (rootBox.getAttribute('data-animated') !== animStr) rootBox.setAttribute('data-animated', animStr);
+      if (btn.title !== copy.pillTitle) btn.title = copy.pillTitle;
+      const nextAria = `${copy.ariaPrefix}${nextLabel}`;
+      if (btn.getAttribute('aria-label') !== nextAria) btn.setAttribute('aria-label', nextAria);
+      if (caretBtn.title !== copy.menuTriggerTitle) caretBtn.title = copy.menuTriggerTitle;
+      if (caretBtn.getAttribute('aria-label') !== copy.menuTriggerTitle) caretBtn.setAttribute('aria-label', copy.menuTriggerTitle);
+      if (labelSpan.textContent !== nextLabel) labelSpan.textContent = nextLabel;
+
+      if (changed) {
+        animatePillWidth(shellEl, prevW, animated);
+        if (morphTimer) { clearTimeout(morphTimer); morphTimer = null; }
+        if (widthTimer) { clearTimeout(widthTimer); widthTimer = null; }
+        if (animated) {
+          rootBox.classList.remove('ag-status-pill-is-morphing');
+          void rootBox.offsetWidth;
+          rootBox.classList.add('ag-status-pill-is-morphing');
+          morphTimer = setTimeout(() => {
+            rootBox.classList.remove('ag-status-pill-is-morphing');
+            morphTimer = null;
+          }, 460);
+          widthTimer = setTimeout(() => {
+            shellEl.style.width = '';
+            widthTimer = null;
+          }, 480);
+        } else {
+          rootBox.classList.remove('ag-status-pill-is-morphing');
+        }
+      }
+      if (menuOpen) {
+        // 避免无意义重建 menuCard.innerHTML 导致快速频闪与 hover 丢帧：语言一致时仅原地同步选中态与主题
+        if (menuRenderedLang === currentLangKey && menuOptionEls.length === STATUS_ORDER.length) {
+          patchMenuSelectionAndTheme();
+        } else {
+          renderMenuItems();
+        }
+      }
+    }
+
+    function positionMenu() {
+      if (!menuCard || !menuOpen) return;
+      const rect = shellEl.getBoundingClientRect ? shellEl.getBoundingClientRect() : { left: 200, bottom: 64, width: 80, height: 24 };
+      const vw = win.innerWidth || 1280;
+      const vh = win.innerHeight || 800;
+      const cardRect = menuCard.getBoundingClientRect ? menuCard.getBoundingClientRect() : { width: 200, height: 340 };
+      const menuW = Math.max(196, Math.round(cardRect.width || 200));
+      const menuH = Math.round(cardRect.height || 340);
+      let left = Math.round(rect.left);
+      if (left + menuW > vw - 10) left = Math.max(10, vw - menuW - 10);
+      left = Math.max(10, left);
+      let top = Math.round(rect.bottom + 6);
+      if (top + menuH > vh - 12 && rect.top - menuH - 6 > 8) {
+        top = Math.round(rect.top - menuH - 6);
+      }
+      menuCard.style.left = `${left}px`;
+      menuCard.style.top = `${top}px`;
+    }
+
+    function showMenuFeedback(text, tone = 'info', autoCloseMs = 0) {
+      if (!menuFeedbackEl) return;
+      menuFeedbackEl.textContent = String(text || '');
+      menuFeedbackEl.setAttribute('data-tone', tone);
+      menuFeedbackEl.hidden = !text;
+      if (feedbackTimer) { clearTimeout(feedbackTimer); feedbackTimer = null; }
+      if (autoCloseMs > 0) {
+        feedbackTimer = setTimeout(() => {
+          feedbackTimer = null;
+          closeMenu();
+        }, autoCloseMs);
+      }
+    }
+
+    function renderMenuItems() {
+      if (!menuCard) return;
+      const copy = UI_COPY[currentLangKey] || UI_COPY['zh-CN'];
+      menuCard.setAttribute('data-theme', currentTheme);
+      menuCard.innerHTML = '';
+      menuRenderedLang = currentLangKey;
+      menuOptionEls = [];
+
+      const hdr = doc.createElement('div');
+      hdr.className = 'ag-sp-menu-hdr';
+      hdr.textContent = copy.menuTitle;
+      menuCard.appendChild(hdr);
+
+      const list = doc.createElement('div');
+      list.className = 'ag-sp-list';
+      list.setAttribute('role', 'listbox');
+
+      for (const stKey of STATUS_ORDER) {
+        const item = doc.createElement('button');
+        item.type = 'button';
+        item.className = 'ag-sp-item ag-status-pill-scope';
+        item.setAttribute('role', 'option');
+        item.setAttribute('data-status-option', stKey);
+        item.setAttribute('data-status', stKey);
+        item.setAttribute('data-theme', currentTheme);
+        item.setAttribute('aria-selected', stKey === currentStatus ? 'true' : 'false');
+        menuOptionEls.push(item);
+
+        const ico = doc.createElement('span');
+        ico.className = 'ag-status-pill-icon-wrap';
+        ico.setAttribute('aria-hidden', 'true');
+        ico.innerHTML = buildFaceSvgInner(16);
+
+        const lbl = doc.createElement('span');
+        lbl.className = 'ag-sp-item-label';
+        lbl.textContent = getStatusLabel(stKey, currentLangKey);
+
+        const chk = doc.createElement('span');
+        chk.className = 'ag-sp-check';
+        chk.setAttribute('aria-hidden', 'true');
+        chk.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 6.5 11.5 12.5 5"/></svg>';
+
+        item.appendChild(ico);
+        item.appendChild(lbl);
+        item.appendChild(chk);
+        item.addEventListener('click', (ev) => {
+          ev.stopPropagation?.();
+          selectStatus(stKey, 'menu');
+          closeMenu();
+        });
+        list.appendChild(item);
+      }
+      menuCard.appendChild(list);
+
+      const sep = doc.createElement('div');
+      sep.className = 'ag-sp-sep';
+      menuCard.appendChild(sep);
+
+      const archBtn = doc.createElement('button');
+      archBtn.id = 'ag-sp-archive-btn';
+      archBtn.type = 'button';
+      archBtn.className = 'ag-sp-archive-btn';
+      archBtn.setAttribute('data-ag-sp-archive', 'true');
+      archBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="3" rx="0.8"/><path d="M3.2 5.5v7.2a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1V5.5"/><path d="M6.4 8.5h3.2"/></svg>';
+      const archLbl = doc.createElement('span');
+      archLbl.textContent = copy.archiveBtn;
+      archBtn.appendChild(archLbl);
+      archBtn.addEventListener('click', async (ev) => {
+        ev.stopPropagation?.();
+        if (archBtn.disabled) return;
+        archBtn.disabled = true;
+        showMenuFeedback(copy.archiving, 'info');
+        try {
+          const res = typeof opts.onArchive === 'function' ? await opts.onArchive(currentSessionId) : { ok: false };
+          if (res?.ok) {
+            showMenuFeedback(res.message || copy.archiveDone, 'ok', 900);
+          } else {
+            archBtn.disabled = false;
+            showMenuFeedback(res?.message || copy.archiveFail, 'err');
+          }
+        } catch (err) {
+          archBtn.disabled = false;
+          showMenuFeedback(err?.message || copy.archiveFail, 'err');
+        }
+      });
+      menuCard.appendChild(archBtn);
+
+      menuFeedbackEl = doc.createElement('div');
+      menuFeedbackEl.id = 'ag-sp-feedback';
+      menuFeedbackEl.className = 'ag-sp-feedback';
+      menuFeedbackEl.hidden = true;
+      menuCard.appendChild(menuFeedbackEl);
+    }
+
+    function openMenu() {
+      if (disposed || menuOpen) return;
+      menuOpen = true;
+      rootBox.setAttribute('data-menu-open', 'true');
+      caretBtn.setAttribute('aria-expanded', 'true');
+      if (!menuHost || !menuHost.isConnected) {
+        menuHost = doc.createElement('div');
+        menuHost.id = 'ag-status-pill-menu-host';
+        menuHost.setAttribute('data-ag-ws-owned', 'true');
+        menuSr = menuHost.attachShadow ? menuHost.attachShadow({ mode: 'open' }) : menuHost;
+        const mStyle = doc.createElement('style');
+        mStyle.textContent = MENU_CSS;
+        menuSr.appendChild(mStyle);
+        menuCard = doc.createElement('div');
+        menuCard.className = 'ag-sp-menu';
+        menuCard.setAttribute('role', 'menu');
+        menuSr.appendChild(menuCard);
+        (doc.body || doc.documentElement)?.appendChild?.(menuHost);
+        menuRenderedLang = '';
+        menuOptionEls = [];
+      }
+      if (menuRenderedLang !== currentLangKey || menuOptionEls.length !== STATUS_ORDER.length) {
+        renderMenuItems();
+      } else {
+        patchMenuSelectionAndTheme();
+      }
+      menuHost.hidden = false;
+      positionMenu();
+      try { doc.addEventListener('pointerdown', onOutsidePointerDown, true); } catch { }
+      try { doc.addEventListener('keydown', onMenuKeyDown, true); } catch { }
+    }
+
+    function closeMenu() {
+      if (!menuOpen && !menuHost) return;
+      menuOpen = false;
+      rootBox.setAttribute('data-menu-open', 'false');
+      caretBtn.setAttribute('aria-expanded', 'false');
+      if (menuHost) menuHost.hidden = true;
+      if (feedbackTimer) { clearTimeout(feedbackTimer); feedbackTimer = null; }
+      try { doc.removeEventListener('pointerdown', onOutsidePointerDown, true); } catch { }
+      try { doc.removeEventListener('keydown', onMenuKeyDown, true); } catch { }
+    }
+
+    function onOutsidePointerDown(ev) {
+      if (!menuOpen) return;
+      const path = typeof ev.composedPath === 'function' ? ev.composedPath() : [ev.target];
+      if (path.includes(hostEl) || (menuHost && path.includes(menuHost))) return;
+      closeMenu();
+    }
+
+    function onMenuKeyDown(ev) {
+      if (ev.key === 'Escape' && menuOpen) {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        closeMenu();
+        caretBtn.focus?.();
+      }
+    }
+
+    function selectStatus(nextStatus, source = 'api') {
+      const clean = normalizeStatus(nextStatus);
+      const changed = clean !== currentStatus;
+      applyStatusVisual(clean, { animate: true });
+      if (changed && typeof opts.onStatusChange === 'function') {
+        try { opts.onStatusChange(clean, currentSessionId, source); } catch { }
+      }
+      return clean;
+    }
+
+    function cycleNextStatus(source = 'click', delta = 1) {
+      const idx = STATUS_ORDER.indexOf(currentStatus);
+      const step = Number(delta) < 0 ? -1 : 1;
+      const next = STATUS_ORDER[(idx + step + STATUS_ORDER.length) % STATUS_ORDER.length];
+      return selectStatus(next, source);
+    }
+
+    // 单击主区直接循环切换到下一个状态，保留流畅变形动效；右键可快捷打开下拉栏
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation?.();
+      cycleNextStatus('click', 1);
+    });
+    btn.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      if (menuOpen) closeMenu();
+      else openMenu();
+    });
+    btn.addEventListener('keydown', (ev) => {
+      if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
+        ev.preventDefault?.();
+        cycleNextStatus('keyboard', ev.key === 'ArrowRight' ? 1 : -1);
+      } else if (ev.key === 'ArrowDown') {
+        ev.preventDefault?.();
+        openMenu();
+      } else if (ev.key === 'Escape' && menuOpen) {
+        ev.preventDefault?.();
+        closeMenu();
+      }
+    });
+    // 单击右侧下拉箭头展开/收起全部 9 态与归档菜单
+    caretBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation?.();
+      if (menuOpen) closeMenu();
+      else openMenu();
+    });
+    caretBtn.addEventListener('keydown', (ev) => {
+      if (ev.key === 'ArrowDown' || ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault?.();
+        if (menuOpen) closeMenu();
+        else openMenu();
+      } else if (ev.key === 'Escape' && menuOpen) {
+        ev.preventDefault?.();
+        closeMenu();
+      }
+    });
+    shellEl.addEventListener('transitionend', (ev) => {
+      if (ev.target === shellEl && ev.propertyName === 'width') shellEl.style.width = '';
+    });
+
+    function sync(patch = {}) {
+      if (disposed) return;
+      const nextSid = patch.sessionId !== undefined ? String(patch.sessionId || '') : currentSessionId;
+      const nextTheme = (patch.theme === 'light' || patch.theme === 'dark') ? patch.theme : currentTheme;
+      const nextLangKey = (patch.langPref !== undefined || patch.pluginLang !== undefined)
+        ? resolvePillLang(patch.langPref ?? opts.langPref, patch.pluginLang ?? opts.pluginLang)
+        : currentLangKey;
+      const nextSt = patch.status !== undefined ? normalizeStatus(patch.status) : currentStatus;
+      const unchanged = nextSid === currentSessionId
+        && nextTheme === currentTheme
+        && nextLangKey === currentLangKey
+        && nextSt === currentStatus
+        && lastVisualSig !== '';
+      if (unchanged) return;
+      currentSessionId = nextSid;
+      currentTheme = nextTheme;
+      currentLangKey = nextLangKey;
+      const shouldAnim = Boolean(patch.animate && nextSt !== currentStatus);
+      applyStatusVisual(nextSt, { animate: shouldAnim });
+      if (menuOpen) positionMenu();
+    }
+
+    function destroy() {
+      disposed = true;
+      closeMenu();
+      if (morphTimer) clearTimeout(morphTimer);
+      if (widthTimer) clearTimeout(widthTimer);
+      try { menuHost?.remove?.(); } catch { }
+      try { hostEl.remove?.(); } catch { }
+      menuHost = null;
+      menuSr = null;
+      menuCard = null;
+      menuOptionEls = [];
+      menuRenderedLang = '';
+    }
+
+    return {
+      host: hostEl,
+      sync,
+      openMenu,
+      closeMenu,
+      selectStatus,
+      cycleNextStatus,
+      getState: () => ({
+        sessionId: currentSessionId,
+        status: currentStatus,
+        theme: currentTheme,
+        lang: currentLangKey,
+        menuOpen,
+        label: labelSpan.textContent
+      }),
+      getMenuHost: () => menuHost,
+      destroy
+    };
+  }
+
+  return {
+    STATUS_ORDER,
+    STATUS_LABELS,
+    UI_COPY,
+    resolvePillLang,
+    normalizeStatus,
+    getStatusLabel,
+    createSessionStatusPillController
+  };
+})();
+if (typeof window !== 'undefined') window.AGStatusPill = AGStatusPill;
+if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPill;

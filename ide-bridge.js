@@ -1,0 +1,1662 @@
+'use strict';
+/**
+ * 通用本地 IDE 桥接层 (ide-bridge.js)
+ * 职责：
+ * 1. 自动探测 VS Code (`agy --hub`)、Antigravity 桌面端 / IDE 等本地运行实例，并按工作区路径精确匹配；
+ * 2. 提供仅使用标准库的本地状态摘要、会话列表与统一路由分发（供 VS Code Extension Host 同进程调用）；
+ * 3. 提供严格绑定 127.0.0.1 的 HTTP POST + SSE 本地服务（供 JetBrains / 浏览器等其他 IDE 复用）。
+ */
+
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const crypto = require('crypto');
+const { execFile } = require('child_process');
+const localApi = require('./local-api');
+const {
+  collect,
+  collectTurnState,
+  getTokenHistoryResponse,
+  collectSessionTimelineAsync,
+  fetchQuotaSnapshotFromHost,
+  checkUpdateAsync,
+  recordModelCallsAsync,
+  getPluginSettings,
+  savePluginSettings,
+  launchCliSession,
+  syncPricingCatalogAsync
+} = require('./meter-collector');
+const {
+  getSharedAccountsManager,
+  deriveTrustedAutoSwitchQuotaContext,
+  dispatchAccountsAction
+} = require('./meter-accounts');
+const { lookupModelDisplayLabel } = require('./meter-core');
+const { PROJECT_VERSION, getHostCoreBuildId } = require('./modules-config');
+
+const MAX_BODY_BYTES = 1024 * 1024;
+const MAX_RECORD_CALLS = 500;
+const PROCESS_INSPECT_TIMEOUT_MS = 2500;
+const LOOPBACK_ORIGIN_RE = /^https?:\/\/(?:127\.0\.0\.1|localhost):\d+$/i;
+const VSCODE_WEBVIEW_ORIGIN_RE = /^vscode-webview:\/\/[^/?#]+$/i;
+
+const IDE_BRIDGE_CAPABILITIES = Object.freeze({
+  embedMode: 'ide-panel',
+  nativeTitlebar: false,
+  nativeSettings: false,
+  nextPrompt: false,
+  asarInstall: false,
+  chineseLocalization: false,
+  proxyNoTun: false,
+  scan: true,
+  turnState: true,
+  tokenHistory: true,
+  sessionTimeline: true,
+  quota: true,
+  recordCalls: true,
+  settings: true,
+  launchCli: true,
+  accounts: true,
+  accountAutoSwitch: false,
+  syncPricing: true,
+  checkUpdate: true,
+  applyUpdate: false,
+  contextUnlock: false,
+  enhance: false,
+  rehydrate: false,
+  modules: false,
+  restartHost: false,
+  hotReload: false,
+  openDashboardBrowser: true
+});
+
+const UNSUPPORTED_IDE_ROUTES = Object.freeze([
+  '/modules-status',
+  '/toggle-module',
+  '/test-proxy',
+  '/context-unlock-status',
+  '/context-unlock-apply',
+  '/context-unlock-restore',
+  '/enhance-status',
+  '/enhance-apply',
+  '/enhance-restore',
+  '/restart-language-servers',
+  '/rehydrate-status',
+  '/rehydrate-apply',
+  '/rehydrate-disable',
+  '/rehydrate-restore',
+  '/rehydrate-install-python',
+  '/apply-update',
+  '/restart-host',
+  '/predict-next-prompt'
+]);
+
+const SUPPORTED_IDE_ROUTES = Object.freeze([
+  '/runtime-info',
+  '/ide-sessions',
+  '/ide-status-summary',
+  '/scan',
+  '/turn-state',
+  '/session-timeline',
+  '/token-history',
+  '/quota',
+  '/record-calls',
+  '/get-settings',
+  '/save-settings',
+  '/accounts-overview',
+  '/accounts-action',
+  '/sync-pricing',
+  '/check-update',
+  '/launch-cli',
+  '/open-dashboard-browser'
+]);
+
+const ALLOWED_IDE_BRIDGE_ROUTES = Object.freeze([
+  ...SUPPORTED_IDE_ROUTES,
+  ...UNSUPPORTED_IDE_ROUTES
+]);
+
+const IDE_SAFE_ACCOUNT_ACTIONS = Object.freeze([
+  'overview',
+  'detect_active',
+  'import_current',
+  'preview_tools',
+  'import_tools',
+  'oauth_login',
+  'remove',
+  'refresh_quota',
+  'ack_auto_switch_notice',
+  'stop_keepalive'
+]);
+
+const IDE_BLOCKED_ACCOUNT_ACTIONS = Object.freeze([
+  'update_auto_switch',
+  'evaluate_auto_switch',
+  'update_keepalive'
+]);
+
+/**
+ * 归一化工作区路径用于跨平台（含 Windows 大小写与斜杠差异）比较。
+ */
+function normalizeWorkspacePath(rawPath, platform = process.platform) {
+  if (typeof rawPath !== 'string') return '';
+  let val = rawPath.trim();
+  if (!val) return '';
+  if (val.startsWith('file://')) {
+    try {
+      const u = new URL(val);
+      val = decodeURIComponent(u.pathname || '');
+      if (platform === 'win32' && /^\/[A-Za-z]:/.test(val)) {
+        val = val.slice(1);
+      }
+    } catch { }
+  }
+  if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+    val = val.slice(1, -1).trim();
+  }
+  if (!val) return '';
+  val = val.replace(/\\/g, '/');
+  if (val.length > 1 && !/^[A-Za-z]:\/$/.test(val)) {
+    val = val.replace(/\/+$/, '');
+  }
+  return platform === 'win32' ? val.toLowerCase() : val;
+}
+
+function tokenizeCommandLine(cmdLine) {
+  const str = String(cmdLine || '').trim();
+  if (!str) return [];
+  const tokens = [];
+  let cur = '';
+  let quote = '';
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (quote) {
+      if (ch === quote) {
+        quote = '';
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (/\s/.test(ch)) {
+      if (cur) {
+        tokens.push(cur);
+        cur = '';
+      }
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur) tokens.push(cur);
+  return tokens;
+}
+
+/**
+ * 从进程命令行中提取宿主类型（vscode/desktop/ide/unknown）、端口及工作区路径列表。
+ */
+function parseHubCommandLine(cmdLine, platform = process.platform) {
+  const tokens = tokenizeCommandLine(cmdLine);
+  const workspacePaths = [];
+  const seen = new Set();
+  const pushWorkspace = raw => {
+    const norm = normalizeWorkspacePath(raw, platform);
+    if (norm && !seen.has(norm)) {
+      seen.add(norm);
+      workspacePaths.push(norm);
+    }
+  };
+
+  let hubPort = null;
+  let hasHubFlag = false;
+  let subclientType = '';
+  let overrideIdeName = '';
+
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    const lower = tok.toLowerCase();
+    if (lower === '--hub') {
+      hasHubFlag = true;
+    } else if (lower.startsWith('--hub-port=')) {
+      const p = Number(tok.slice('--hub-port='.length));
+      if (Number.isInteger(p) && p >= 1 && p <= 65535) hubPort = p;
+    } else if (lower === '--hub-port' && i + 1 < tokens.length) {
+      const p = Number(tokens[++i]);
+      if (Number.isInteger(p) && p >= 1 && p <= 65535) hubPort = p;
+    } else if (lower.startsWith('--add-dir=')) {
+      pushWorkspace(tok.slice('--add-dir='.length));
+    } else if (lower === '--add-dir' && i + 1 < tokens.length) {
+      pushWorkspace(tokens[++i]);
+    } else if (lower.startsWith('--workspace=')) {
+      pushWorkspace(tok.slice('--workspace='.length));
+    } else if (lower === '--workspace' && i + 1 < tokens.length) {
+      pushWorkspace(tokens[++i]);
+    } else if (lower.startsWith('--subclient_type=')) {
+      subclientType = tok.slice('--subclient_type='.length).toLowerCase();
+    } else if (lower === '--subclient_type' && i + 1 < tokens.length) {
+      subclientType = String(tokens[++i] || '').toLowerCase();
+    } else if (lower.startsWith('--override_ide_name=')) {
+      overrideIdeName = tok.slice('--override_ide_name='.length).toLowerCase();
+    } else if (lower === '--override_ide_name' && i + 1 < tokens.length) {
+      overrideIdeName = String(tokens[++i] || '').toLowerCase();
+    }
+  }
+
+  const rawLower = String(cmdLine || '').toLowerCase();
+  let hostKind = 'unknown';
+  if (/antigravity[\s_-]*ide/i.test(rawLower)) {
+    hostKind = 'ide';
+  } else if (/(?:^|[\\/])agy(?:\.exe)?\b/i.test(tokens[0] || rawLower) && hasHubFlag) {
+    hostKind = 'vscode';
+  } else if (rawLower.includes('language_server') && (subclientType === 'hub' || overrideIdeName === 'antigravity')) {
+    hostKind = 'desktop';
+  }
+
+  return {
+    hostKind,
+    hubPort,
+    workspacePaths
+  };
+}
+
+function isWorkspacePathMatch(targetWorkspaceNorm, candidateNorm) {
+  if (!targetWorkspaceNorm || !candidateNorm) return false;
+  if (targetWorkspaceNorm === candidateNorm) return true;
+  const withSlash = p => (p.endsWith('/') ? p : `${p}/`);
+  return withSlash(targetWorkspaceNorm).startsWith(withSlash(candidateNorm))
+    || withSlash(candidateNorm).startsWith(withSlash(targetWorkspaceNorm));
+}
+
+/**
+ * 按 PID 批量只读查询本地进程命令行，失败时安全降级为空 Map，不抛异常。
+ */
+async function inspectProcessCommandLines(pids = [], options = {}) {
+  if (typeof options?.inspectProcessCommandLines === 'function') {
+    const injected = await options.inspectProcessCommandLines(pids);
+    return injected instanceof Map ? injected : new Map(Object.entries(injected || {}).map(([k, v]) => [Number(k), String(v || '')]));
+  }
+  const cleanPids = Array.from(new Set((Array.isArray(pids) ? pids : []).map(Number).filter(n => Number.isInteger(n) && n > 0)));
+  const out = new Map();
+  if (cleanPids.length === 0) return out;
+
+  const platform = options?.platform || process.platform;
+  const timeoutMs = Number.isFinite(Number(options?.timeoutMs)) ? Number(options.timeoutMs) : PROCESS_INSPECT_TIMEOUT_MS;
+
+  if (platform === 'win32') {
+    const filter = cleanPids.map(pid => `ProcessId=${pid}`).join(' OR ');
+    const psScript = `Get-CimInstance Win32_Process -Filter "${filter}" | Select-Object ProcessId, CommandLine | ConvertTo-Json -Compress`;
+    return await new Promise(resolve => {
+      execFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', psScript],
+        { timeout: timeoutMs, windowsHide: true, maxBuffer: 512 * 1024 },
+        (err, stdout) => {
+          if (!err && stdout && stdout.trim()) {
+            try {
+              const parsed = JSON.parse(stdout.trim());
+              const rows = Array.isArray(parsed) ? parsed : [parsed];
+              for (const row of rows) {
+                const pid = Number(row?.ProcessId);
+                if (Number.isInteger(pid) && typeof row?.CommandLine === 'string' && row.CommandLine.trim()) {
+                  out.set(pid, row.CommandLine.trim());
+                }
+              }
+            } catch { }
+          }
+          resolve(out);
+        }
+      );
+    });
+  }
+
+  return await new Promise(resolve => {
+    execFile(
+      'ps',
+      ['-o', 'pid=,args=', '-p', cleanPids.join(',')],
+      { timeout: timeoutMs, maxBuffer: 512 * 1024 },
+      (err, stdout) => {
+        if (!err && stdout) {
+          for (const line of stdout.split(/\r?\n/)) {
+            const m = line.match(/^\s*(\d+)\s+(.*)$/);
+            if (m) {
+              const pid = Number(m[1]);
+              if (Number.isInteger(pid) && m[2]) out.set(pid, m[2].trim());
+            }
+          }
+        }
+        resolve(out);
+      }
+    );
+  });
+}
+
+function sanitizePublicHub(hub) {
+  if (!hub || typeof hub !== 'object') return null;
+  return {
+    origin: hub.origin || null,
+    httpsOrigin: hub.httpsOrigin || null,
+    httpOrigin: hub.httpOrigin || null,
+    httpsPort: hub.httpsPort ?? null,
+    httpPort: hub.httpPort ?? null,
+    pid: hub.pid ?? null,
+    mtimeMs: Number(hub.mtimeMs) || 0,
+    hostKind: hub.hostKind || 'unknown',
+    hubPort: hub.hubPort ?? null,
+    workspacePaths: Array.isArray(hub.workspacePaths) ? [...hub.workspacePaths] : [],
+    workspaceMatched: Boolean(hub.workspaceMatched)
+  };
+}
+
+function toFiniteNumberOrNull(value) {
+  if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+const LAUNCH_CLI_BRIDGE_REQUEST_KEYS = [
+  'cascadeId',
+  'sessionId',
+  'cwd',
+  'model',
+  'account',
+  'email',
+  'args',
+  'cliPath',
+  'hostBounds',
+  'dryRun',
+  'platform',
+  'stateDir',
+  'cliProfilesDir'
+];
+
+const LAUNCH_CLI_BRIDGE_RESULT_KEYS = [
+  'dryRun',
+  'code',
+  'error',
+  'cwd',
+  'cwdSource',
+  'model',
+  'account',
+  'keyringBypassed',
+  'terminal',
+  'terminalSpawned',
+  'nativePlacement',
+  'fallback',
+  'fallbackReason',
+  'cliAlive',
+  'windowLocated',
+  'isCentered',
+  'isForeground',
+  'pid'
+];
+
+function sanitizeLaunchCliBridgeRequest(rawRequest) {
+  if (!rawRequest || typeof rawRequest !== 'object') return {};
+  const safe = {};
+  for (const key of LAUNCH_CLI_BRIDGE_REQUEST_KEYS) {
+    if (rawRequest[key] !== undefined) {
+      safe[key] = rawRequest[key];
+    }
+  }
+  return safe;
+}
+
+function sanitizeLaunchCliBridgeResult(rawResult) {
+  if (!rawResult || typeof rawResult !== 'object') {
+    return { ok: false, error: '启动 Antigravity CLI 失败' };
+  }
+  const safe = {
+    ok: Boolean(rawResult.ok)
+  };
+  for (const key of LAUNCH_CLI_BRIDGE_RESULT_KEYS) {
+    if (rawResult[key] !== undefined) {
+      safe[key] = rawResult[key];
+    }
+  }
+  if (Array.isArray(rawResult.args)) {
+    safe.args = rawResult.args.filter(a => typeof a === 'string');
+  }
+  if (rawResult.modelContextPreference === null) {
+    safe.modelContextPreference = null;
+  } else if (rawResult.modelContextPreference && typeof rawResult.modelContextPreference === 'object') {
+    safe.modelContextPreference = {
+      mode: rawResult.modelContextPreference.mode ?? null,
+      limitTokens: rawResult.modelContextPreference.limitTokens ?? null
+    };
+  }
+  return safe;
+}
+
+/**
+ * 探测存活的 Antigravity daemon hub，按工作区与宿主类型排序，且严格剥离 csrfToken。
+ */
+async function discoverIdeHubs(options = {}) {
+  const discoverFn = typeof options?.discoverLiveDaemonHubs === 'function'
+    ? options.discoverLiveDaemonHubs
+    : localApi.discoverLiveDaemonHubs;
+  const rawHubs = discoverFn(options) || [];
+  if (!Array.isArray(rawHubs) || rawHubs.length === 0) return [];
+
+  const platform = options?.platform || process.platform;
+  const targetWorkspaceNorm = normalizeWorkspacePath(options?.workspacePath || '', platform);
+  const preferredHostKind = typeof options?.preferredHostKind === 'string' ? options.preferredHostKind.trim().toLowerCase() : 'vscode';
+
+  const pids = rawHubs.map(h => Number(h?.pid)).filter(n => Number.isInteger(n) && n > 0);
+  const cmdMap = options?.skipProcessInspection === true
+    ? new Map()
+    : await inspectProcessCommandLines(pids, options);
+
+  const enriched = rawHubs.map(h => {
+    const cmdLine = typeof h?.commandLine === 'string' ? h.commandLine : (cmdMap.get(Number(h?.pid)) || '');
+    const parsedCmd = cmdLine
+      ? parseHubCommandLine(cmdLine, platform)
+      : { hostKind: h?.hostKind || 'unknown', hubPort: null, workspacePaths: Array.isArray(h?.workspacePaths) ? h.workspacePaths.map(p => normalizeWorkspacePath(p, platform)).filter(Boolean) : [] };
+    const workspacePaths = parsedCmd.workspacePaths;
+    const workspaceMatched = Boolean(
+      targetWorkspaceNorm && workspacePaths.some(wp => isWorkspacePathMatch(targetWorkspaceNorm, wp))
+    );
+    return sanitizePublicHub({
+      ...h,
+      hostKind: parsedCmd.hostKind !== 'unknown' ? parsedCmd.hostKind : (h?.hostKind || 'unknown'),
+      hubPort: parsedCmd.hubPort,
+      workspacePaths,
+      workspaceMatched
+    });
+  }).filter(Boolean);
+
+  enriched.sort((a, b) => {
+    if (a.workspaceMatched !== b.workspaceMatched) return a.workspaceMatched ? -1 : 1;
+    if (preferredHostKind) {
+      const aPref = a.hostKind === preferredHostKind;
+      const bPref = b.hostKind === preferredHostKind;
+      if (aPref !== bPref) return aPref ? -1 : 1;
+    }
+    return (b.mtimeMs - a.mtimeMs) || ((b.httpsPort || 0) - (a.httpsPort || 0));
+  });
+
+  return enriched;
+}
+
+function parseTimestampMs(raw) {
+  if (raw === undefined || raw === null || raw === '') return 0;
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    return raw > 1e12 ? raw : (raw > 1e9 ? raw * 1000 : raw);
+  }
+  const n = Number(raw);
+  if (Number.isFinite(n) && n > 0) {
+    return n > 1e12 ? n : (n > 1e9 ? n * 1000 : n);
+  }
+  const parsed = Date.parse(String(raw));
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function extractSummaryWorkspacePath(summary, platform = process.platform) {
+  if (!summary || typeof summary !== 'object') return '';
+  const direct = summary.workspacePath || summary.workspace || summary.cwd || '';
+  if (typeof direct === 'string' && direct.trim()) {
+    return normalizeWorkspacePath(direct, platform);
+  }
+  const workspaces = Array.isArray(summary.workspaces) ? summary.workspaces : [];
+  for (const ws of workspaces) {
+    const candidate = typeof ws === 'string'
+      ? ws
+      : (ws?.workspaceFolderAbsoluteUri || ws?.workspaceUri || ws?.uri || ws?.path || ws?.cwd || '');
+    const norm = normalizeWorkspacePath(candidate, platform);
+    if (norm) return norm;
+  }
+  return '';
+}
+
+function getSummaryRawWorkspacePath(summary) {
+  if (!summary || typeof summary !== 'object') return null;
+  if (typeof summary.workspacePath === 'string' && summary.workspacePath.trim()) return summary.workspacePath.trim();
+  const workspaces = Array.isArray(summary.workspaces) ? summary.workspaces : [];
+  for (const ws of workspaces) {
+    const raw = typeof ws === 'string'
+      ? ws
+      : (ws?.workspaceFolderAbsoluteUri || ws?.workspaceUri || ws?.uri || ws?.path || ws?.cwd || '');
+    if (typeof raw === 'string' && raw.trim()) return raw.trim();
+  }
+  return null;
+}
+
+/**
+ * 列出当前匹配 IDE Hub 的所有会话，并按工作区匹配度与最近活跃时间选出默认活跃会话。
+ */
+async function listIdeSessions(options = {}) {
+  const platform = options?.platform || process.platform;
+  const targetWorkspaceNorm = normalizeWorkspacePath(options?.workspacePath || '', platform);
+  const hubs = await discoverIdeHubs(options);
+
+  let targetHub = null;
+  let targetOrigin = null;
+  if (options?.origin) {
+    const safeOrigin = localApi.normalizeLoopbackOrigin(options.origin);
+    if (!safeOrigin) {
+      return {
+        ok: false,
+        connected: false,
+        error: '非法的本地回环服务地址',
+        hubs,
+        activeOrigin: null,
+        activeSessionId: null,
+        sessions: []
+      };
+    }
+    targetOrigin = safeOrigin;
+    targetHub = hubs.find(h => h.origin === safeOrigin || h.httpsOrigin === safeOrigin || h.httpOrigin === safeOrigin) || null;
+  } else {
+    targetHub = hubs[0] || null;
+    targetOrigin = targetHub?.origin || null;
+  }
+
+  if (!targetOrigin) {
+    return {
+      ok: true,
+      connected: false,
+      hubs,
+      activeOrigin: null,
+      activeSessionId: null,
+      sessions: []
+    };
+  }
+
+  const connector = typeof options?.connect === 'function' ? options.connect : localApi.connect;
+  try {
+    const connectOpts = {
+      origin: targetOrigin,
+      ...(options?.daemonDir ? { daemonDir: options.daemonDir } : {}),
+      ...(options?.homeDir ? { homeDir: options.homeDir } : {}),
+      ...(typeof options?.isPidAlive === 'function' ? { isPidAlive: options.isPidAlive } : {}),
+      ...(options?.authBootstrap !== undefined ? { authBootstrap: options.authBootstrap } : {}),
+      ...(options?.allowDaemonFallback !== undefined ? { allowDaemonFallback: options.allowDaemonFallback } : {})
+    };
+    const api = await connector(connectOpts);
+    const trajRes = await api.call('GetAllCascadeTrajectories', {});
+    const summaries = trajRes?.trajectorySummaries && typeof trajRes.trajectorySummaries === 'object'
+      ? trajRes.trajectorySummaries
+      : {};
+
+    const sessions = Object.entries(summaries).map(([id, summary]) => {
+      const wsNorm = extractSummaryWorkspacePath(summary, platform);
+      const rawWs = getSummaryRawWorkspacePath(summary);
+      const workspaceMatched = Boolean(targetWorkspaceNorm && wsNorm && isWorkspacePathMatch(targetWorkspaceNorm, wsNorm));
+      const lastModifiedMs = Math.max(
+        parseTimestampMs(summary?.lastModifiedTime),
+        parseTimestampMs(summary?.updatedAt),
+        parseTimestampMs(summary?.createdTime),
+        parseTimestampMs(summary?.lastStepTime)
+      );
+      return {
+        id,
+        title: String(summary?.summary || summary?.title || `Session ${id.slice(0, 8)}`).trim(),
+        workspacePath: rawWs,
+        workspaceNormalized: wsNorm || null,
+        workspaceMatched,
+        lastModifiedMs,
+        stepCount: Number(summary?.stepCount || 0) || 0,
+        status: summary?.status || null,
+        origin: targetOrigin,
+        hostKind: targetHub?.hostKind || 'unknown'
+      };
+    });
+
+    sessions.sort((a, b) => {
+      if (a.workspaceMatched !== b.workspaceMatched) return a.workspaceMatched ? -1 : 1;
+      return (b.lastModifiedMs - a.lastModifiedMs) || a.id.localeCompare(b.id);
+    });
+
+    const explicitId = typeof options?.sessionId === 'string' ? options.sessionId.trim() : '';
+    let activeSessionId = null;
+    if (explicitId) {
+      const matched = sessions.find(s => s.id.toLowerCase() === explicitId.toLowerCase());
+      activeSessionId = matched ? matched.id : explicitId;
+    } else {
+      activeSessionId = sessions[0]?.id || null;
+    }
+
+    return {
+      ok: true,
+      connected: true,
+      hubs,
+      activeOrigin: targetOrigin,
+      activeHostKind: targetHub?.hostKind || 'unknown',
+      activeSessionId,
+      sessions
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      connected: false,
+      error: err?.message || String(err || '连接 Antigravity 本地服务失败'),
+      hubs,
+      activeOrigin: targetOrigin,
+      activeHostKind: targetHub?.hostKind || 'unknown',
+      activeSessionId: null,
+      sessions: []
+    };
+  }
+}
+
+function resolveScanModelId(scanData) {
+  if (!scanData || typeof scanData !== 'object') return null;
+  const raw = scanData.latest?.model
+    || scanData.latestCallRecord?.model
+    || (Array.isArray(scanData.recentGeneratorCalls) && scanData.recentGeneratorCalls.length
+      ? scanData.recentGeneratorCalls[scanData.recentGeneratorCalls.length - 1]?.model
+      : null)
+    || null;
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+}
+
+function resolveRangeObjTokens(rangeObj) {
+  if (!rangeObj || typeof rangeObj !== 'object') return null;
+  const low = toFiniteNumberOrNull(rangeObj.low);
+  const high = toFiniteNumberOrNull(rangeObj.high);
+  if (high !== null && high > 0) {
+    return (low !== null && low > 0) ? Math.round((low + high) / 2) : Math.round(high);
+  }
+  const tokens = toFiniteNumberOrNull(rangeObj.tokens);
+  if (tokens !== null && tokens >= 0) {
+    return Math.round(tokens);
+  }
+  const chars = toFiniteNumberOrNull(rangeObj.chars);
+  if (chars !== null && chars > 0) {
+    return Math.round(chars / 3.5);
+  }
+  return null;
+}
+
+function buildModelCandidateKeys(modelId, latest) {
+  const rawValues = [
+    modelId,
+    latest?.modelId,
+    latest?.modelRaw,
+    latest?.model
+  ];
+  const keys = [];
+  const seen = new Set();
+  const pushKey = raw => {
+    if (typeof raw !== 'string') return;
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    const lower = trimmed.toLowerCase();
+    const stripped = lower.replace(/^model_/, '');
+    for (const k of [trimmed, lower, stripped]) {
+      if (k && !seen.has(k)) {
+        seen.add(k);
+        keys.push(k);
+      }
+    }
+  };
+  for (const val of rawValues) pushKey(val);
+  return keys;
+}
+
+function resolveScanTokenStats(scanData, modelId, settings = {}) {
+  const latest = scanData?.latest || null;
+  const latestCallRecord = scanData?.latestCallRecord || null;
+
+  let usedTokens = null;
+  if (latest && typeof latest === 'object') {
+    const actual = toFiniteNumberOrNull(latest.actual);
+    const postCompact = toFiniteNumberOrNull(latest.postCompactEstimate);
+    const estimate = toFiniteNumberOrNull(latest.estimate);
+    const used = toFiniteNumberOrNull(latest.used);
+    if (actual !== null && actual >= 0) {
+      usedTokens = Math.round(actual);
+    } else if (postCompact !== null && postCompact >= 0) {
+      usedTokens = Math.round(postCompact);
+    } else if (estimate !== null && estimate > 0) {
+      usedTokens = Math.round(estimate);
+    } else if (used !== null && used >= 0) {
+      usedTokens = Math.round(used);
+    }
+  }
+
+  if (usedTokens === null && latestCallRecord && typeof latestCallRecord === 'object') {
+    const ctxWin = toFiniteNumberOrNull(latestCallRecord.contextWindowTokens);
+    const totalIn = latestCallRecord.hasInputCacheFields ? toFiniteNumberOrNull(latestCallRecord.totalInputTokens) : null;
+    if (ctxWin !== null && ctxWin > 0) {
+      usedTokens = Math.round(ctxWin);
+    } else if (totalIn !== null && totalIn > 0) {
+      usedTokens = Math.round(totalIn);
+    }
+  }
+
+  if (usedTokens === null) {
+    const rangeCandidates = [
+      latest && (toFiniteNumberOrNull(latest.high) !== null || toFiniteNumberOrNull(latest.tokens) !== null || toFiniteNumberOrNull(latest.chars) !== null)
+        ? latest
+        : null,
+      latest?.compacted ? scanData?.session?.postCompactActiveTotal : null,
+      scanData?.session?.total
+    ];
+    for (const cand of rangeCandidates) {
+      const val = resolveRangeObjTokens(cand);
+      if (val !== null) {
+        usedTokens = val;
+        break;
+      }
+    }
+  }
+  let limitTokens = null;
+  try {
+    const hostBudgetCandidates = [
+      latest?.budget,
+      latest?.serviceLimit,
+      scanData?.preCompactLatest?.budget,
+      scanData?.preCompactLatest?.serviceLimit
+    ];
+    for (const cand of hostBudgetCandidates) {
+      const n = toFiniteNumberOrNull(cand);
+      if (n !== null && n > 0) {
+        limitTokens = n;
+        break;
+      }
+    }
+
+    const candidateKeys = buildModelCandidateKeys(modelId, latest);
+    const candidateLowerSet = new Set(candidateKeys.map(k => k.toLowerCase()));
+
+    if (!limitTokens) {
+      const prefs = settings?.contextPreferences && typeof settings.contextPreferences === 'object'
+        ? settings.contextPreferences
+        : {};
+      const prefEntry = candidateLowerSet.size > 0
+        ? Object.entries(prefs).find(([k, v]) => {
+            if (!v || typeof v !== 'object') return false;
+            const kl = String(k).trim().toLowerCase();
+            return candidateLowerSet.has(kl) || candidateLowerSet.has(kl.replace(/^model_/, ''));
+          })?.[1] || null
+        : null;
+      if (prefEntry && prefEntry.mode === 'fixed') {
+        const prefLimit = toFiniteNumberOrNull(prefEntry.limitTokens ?? prefEntry.limit);
+        if (prefLimit !== null && prefLimit > 0) {
+          limitTokens = prefLimit;
+        }
+      }
+      if (!limitTokens && settings?.contextUnifiedPreference?.mode === 'fixed') {
+        const uniLimit = toFiniteNumberOrNull(settings.contextUnifiedPreference.limitTokens ?? settings.contextUnifiedPreference.limit);
+        if (uniLimit !== null && uniLimit > 0) {
+          limitTokens = uniLimit;
+        }
+      }
+    }
+
+    if (!limitTokens && candidateKeys.length > 0 && scanData?.modelCapabilitiesById && typeof scanData.modelCapabilitiesById === 'object') {
+      let cap = null;
+      for (const ck of candidateKeys) {
+        if (scanData.modelCapabilitiesById[ck] && typeof scanData.modelCapabilitiesById[ck] === 'object') {
+          cap = scanData.modelCapabilitiesById[ck];
+          break;
+        }
+      }
+      if (!cap) {
+        for (const [k, v] of Object.entries(scanData.modelCapabilitiesById)) {
+          if (!v || typeof v !== 'object') continue;
+          const kl = String(k).trim().toLowerCase();
+          if (candidateLowerSet.has(kl) || candidateLowerSet.has(kl.replace(/^model_/, ''))) {
+            cap = v;
+            break;
+          }
+        }
+      }
+      const capMax = toFiniteNumberOrNull(cap?.maxContextTokens ?? cap?.contextWindow ?? cap?.maxTokens);
+      if (capMax !== null && capMax > 0) {
+        limitTokens = capMax;
+      }
+    }
+    if (!limitTokens && candidateLowerSet.size > 0 && Array.isArray(scanData?.cascadeModelConfigs)) {
+      const matchedCfg = scanData.cascadeModelConfigs.find(cfg => {
+        if (!cfg || typeof cfg !== 'object') return false;
+        const cfgKeys = [cfg.modelId, cfg.modelOrAlias?.model, cfg.model, cfg.label]
+          .filter(v => typeof v === 'string' && v.trim())
+          .map(v => v.trim().toLowerCase());
+        return cfgKeys.some(k => candidateLowerSet.has(k) || candidateLowerSet.has(k.replace(/^model_/, '')));
+      });
+      const cfgMax = toFiniteNumberOrNull(matchedCfg?.maxContextTokens ?? matchedCfg?.contextWindow ?? matchedCfg?.maxTokens);
+      if (cfgMax !== null && cfgMax > 0) {
+        limitTokens = cfgMax;
+      }
+    }
+  } catch { }
+  const latestPct = toFiniteNumberOrNull(latest?.percent);
+  const usagePct = (usedTokens !== null && limitTokens !== null && limitTokens > 0)
+    ? Math.min(100, Math.max(0, Math.round((usedTokens / limitTokens) * 1000) / 10))
+    : (latestPct !== null ? Math.min(100, Math.max(0, Math.round(latestPct * 10) / 10)) : null);
+  return { usedTokens, limitTokens, usagePct };
+}
+
+function summarizeQuotaSnapshot(quotaRes) {
+  const snap = quotaRes?.snapshot || null;
+  const pools = Array.isArray(snap?.pools) ? snap.pools : [];
+  let lowestQuotaPct = null;
+  for (const pool of pools) {
+    const frac = toFiniteNumberOrNull(pool?.remainingFraction);
+    if (frac !== null && frac >= 0 && frac <= 1) {
+      const pct = Math.round(frac * 1000) / 10;
+      if (lowestQuotaPct === null || pct < lowestQuotaPct) {
+        lowestQuotaPct = pct;
+      }
+    }
+  }
+  const activeFrac = toFiniteNumberOrNull(snap?.activePool?.remainingFraction);
+  const activePoolPct = (activeFrac !== null && activeFrac >= 0 && activeFrac <= 1)
+    ? Math.round(activeFrac * 1000) / 10
+    : null;
+  const quotaSummary = snap?.badgeText && snap.badgeText !== '未知'
+    ? (snap.badgeTag ? `${snap.badgeText} (${snap.badgeTag})` : snap.badgeText)
+    : (lowestQuotaPct !== null ? `${lowestQuotaPct}%` : '未知');
+  const lowQuotaWarning = Boolean(
+    snap?.activeStatus === 'exhausted'
+    || snap?.activeStatus === 'low'
+    || (lowestQuotaPct !== null && lowestQuotaPct <= 20)
+  );
+  return {
+    quotaSummary,
+    activePoolPct,
+    lowestQuotaPct,
+    lowQuotaWarning,
+    syncState: snap?.syncState || 'unknown',
+    planTierSummary: quotaRes?.planTierSummary || null,
+    pools: pools.map(p => ({
+      poolKey: p.poolKey || null,
+      title: p.title || null,
+      percentText: p.percentText || null,
+      remainingFraction: p.remainingFraction ?? null,
+      status: p.status || 'unknown',
+      countdownText: p.countdownText || null,
+      windowShort: p.primaryBucket?.windowShort || null
+    }))
+  };
+}
+
+/**
+ * 构建供 IDE 状态栏（如 VS Code StatusBarItem）渲染的紧凑状态摘要。
+ */
+async function buildIdeStatusSummary(options = {}) {
+  const listFn = typeof options?.listIdeSessions === 'function' ? options.listIdeSessions : listIdeSessions;
+  const collectFn = typeof options?.collect === 'function' ? options.collect : collect;
+  const quotaFn = typeof options?.fetchQuotaSnapshotFromHost === 'function'
+    ? options.fetchQuotaSnapshotFromHost
+    : fetchQuotaSnapshotFromHost;
+  const settingsFn = typeof options?.getPluginSettings === 'function' ? options.getPluginSettings : getPluginSettings;
+
+  const sessionListing = await listFn(options);
+  const activeOrigin = sessionListing.activeOrigin || null;
+  const activeSessionId = sessionListing.activeSessionId || null;
+  const activeSession = (sessionListing.sessions || []).find(s => s.id === activeSessionId) || null;
+  const settings = settingsFn() || {};
+
+  if (!activeOrigin) {
+    return {
+      ok: true,
+      connected: false,
+      activeOrigin: null,
+      activeHostKind: null,
+      activeSessionId: null,
+      sessionTitle: null,
+      workspacePath: options?.workspacePath || null,
+      model: null,
+      modelLabel: null,
+      usedTokens: null,
+      limitTokens: null,
+      usagePct: null,
+      quotaSummary: '未连接',
+      activePoolPct: null,
+      lowestQuotaPct: null,
+      lowQuotaWarning: false,
+      planTierSummary: null,
+      pools: [],
+      sessionCount: 0,
+      backendVersion: PROJECT_VERSION,
+      updatedAtMs: Date.now()
+    };
+  }
+
+  const scanPromise = activeSessionId
+    ? Promise.resolve(collectFn(activeOrigin, activeSessionId, { force: options?.force === true })).catch(() => null)
+    : Promise.resolve(null);
+  const quotaPromise = Promise.resolve(quotaFn({
+    force: options?.force === true,
+    origin: activeOrigin,
+    backendSource: 'ide-bridge',
+    ...(options?.connect ? { connect: options.connect } : {}),
+    ...(options?.daemonDir ? { daemonDir: options.daemonDir } : {}),
+    ...(options?.homeDir ? { homeDir: options.homeDir } : {}),
+    ...(typeof options?.isPidAlive === 'function' ? { isPidAlive: options.isPidAlive } : {})
+  })).catch(() => null);
+
+  const [scanData, quotaRes] = await Promise.all([scanPromise, quotaPromise]);
+  const modelId = resolveScanModelId(scanData);
+  const modelLabel = modelId
+    ? ((typeof lookupModelDisplayLabel === 'function'
+        ? lookupModelDisplayLabel(
+            {
+              model: scanData?.latest?.model || modelId,
+              modelId: scanData?.latest?.modelId || modelId,
+              modelRaw: scanData?.latest?.modelRaw || modelId
+            },
+            scanData?.cascadeModelConfigs || [],
+            scanData?.modelCapabilitiesById || null
+          )
+        : null) || modelId)
+    : null;
+  const tokenStats = resolveScanTokenStats(scanData, modelId, settings);
+  const quotaStats = summarizeQuotaSnapshot(quotaRes);
+
+  return {
+    ok: true,
+    connected: Boolean(sessionListing.connected),
+    activeOrigin,
+    activeHostKind: sessionListing.activeHostKind || null,
+    activeSessionId,
+    sessionTitle: activeSession?.title || null,
+    workspacePath: scanData?.workspacePath || activeSession?.workspacePath || options?.workspacePath || null,
+    model: modelId,
+    modelLabel,
+    ...tokenStats,
+    ...quotaStats,
+    sessionCount: Array.isArray(sessionListing.sessions) ? sessionListing.sessions.length : 0,
+    backendVersion: PROJECT_VERSION,
+    updatedAtMs: Date.now()
+  };
+}
+
+/**
+ * 创建统一本地 IDE 桥接实例（同时支持同进程 dispatch 调用与订阅事件推送）。
+ */
+function createIdeBridge(options = {}) {
+  const startedAt = Date.now();
+  const buildId = getHostCoreBuildId(__dirname);
+  const subscribers = new Set();
+  const defaultWorkspacePath = typeof options?.workspacePath === 'string' ? options.workspacePath : null;
+  const preferredHostKind = typeof options?.preferredHostKind === 'string' ? options.preferredHostKind : 'vscode';
+
+  const deps = {
+    collect: options.collect || collect,
+    collectTurnState: options.collectTurnState || collectTurnState,
+    getTokenHistoryResponse: options.getTokenHistoryResponse || getTokenHistoryResponse,
+    collectSessionTimelineAsync: options.collectSessionTimelineAsync || collectSessionTimelineAsync,
+    fetchQuotaSnapshotFromHost: options.fetchQuotaSnapshotFromHost || fetchQuotaSnapshotFromHost,
+    checkUpdateAsync: options.checkUpdateAsync || checkUpdateAsync,
+    recordModelCallsAsync: options.recordModelCallsAsync || recordModelCallsAsync,
+    getPluginSettings: options.getPluginSettings || getPluginSettings,
+    savePluginSettings: options.savePluginSettings || savePluginSettings,
+    launchCliSession: options.launchCliSession || launchCliSession,
+    syncPricingCatalogAsync: options.syncPricingCatalogAsync || syncPricingCatalogAsync,
+    discoverLiveDaemonHubs: options.discoverLiveDaemonHubs,
+    inspectProcessCommandLines: options.inspectProcessCommandLines,
+    connect: options.connect,
+    getSharedAccountsManager: options.getSharedAccountsManager || getSharedAccountsManager,
+    dispatchAccountsAction: options.dispatchAccountsAction || dispatchAccountsAction
+  };
+
+  const openExternal = typeof options.openExternal === 'function' ? options.openExternal : null;
+  const confirmAccountSwitch = typeof options.confirmAccountSwitch === 'function' ? options.confirmAccountSwitch : null;
+  const restartHost = typeof options.restartHost === 'function' ? options.restartHost : null;
+
+  function emitEvent(event) {
+    if (!event || typeof event !== 'object') return;
+    for (const fn of Array.from(subscribers)) {
+      try {
+        fn(event);
+      } catch { }
+    }
+  }
+
+  function subscribe(listener) {
+    if (typeof listener !== 'function') return () => {};
+    subscribers.add(listener);
+    return () => subscribers.delete(listener);
+  }
+
+  function resolveEffectiveOrigin(requestedOrigin, fallbackOrigin = null) {
+    if (requestedOrigin) {
+      const safe = localApi.normalizeLoopbackOrigin(requestedOrigin);
+      if (!safe) return null;
+      return safe;
+    }
+    return fallbackOrigin || null;
+  }
+
+  async function resolveOriginOrDefault(request = {}) {
+    const explicit = resolveEffectiveOrigin(request?.origin);
+    if (explicit) return explicit;
+    const hubs = await discoverIdeHubs({
+      workspacePath: request?.workspacePath ?? defaultWorkspacePath,
+      preferredHostKind: request?.preferredHostKind ?? preferredHostKind,
+      discoverLiveDaemonHubs: deps.discoverLiveDaemonHubs,
+      inspectProcessCommandLines: deps.inspectProcessCommandLines,
+      daemonDir: options.daemonDir,
+      homeDir: options.homeDir,
+      isPidAlive: options.isPidAlive
+    });
+    return hubs[0]?.origin || null;
+  }
+
+  async function dispatch(routePath, rawBody = {}, ctx = {}) {
+    const cleanRoute = String(routePath || '').trim();
+    const request = rawBody && typeof rawBody === 'object' ? rawBody : {};
+
+    if (UNSUPPORTED_IDE_ROUTES.includes(cleanRoute)) {
+      return {
+        ok: false,
+        supported: false,
+        code: 'UNSUPPORTED_IN_IDE_HOST',
+        route: cleanRoute,
+        error: '当前 IDE 宿主模式不支持该桌面端专属功能'
+      };
+    }
+
+    if (cleanRoute === '/runtime-info') {
+      const hubs = await discoverIdeHubs({
+        workspacePath: request?.workspacePath ?? defaultWorkspacePath,
+        preferredHostKind,
+        discoverLiveDaemonHubs: deps.discoverLiveDaemonHubs,
+        inspectProcessCommandLines: deps.inspectProcessCommandLines,
+        daemonDir: options.daemonDir,
+        homeDir: options.homeDir,
+        isPidAlive: options.isPidAlive
+      });
+      return {
+        ok: true,
+        backendVersion: PROJECT_VERSION,
+        hostBuildId: buildId,
+        backendSource: 'ide-bridge',
+        pid: process.pid,
+        startedAt,
+        capabilities: { ...IDE_BRIDGE_CAPABILITIES },
+        origins: hubs.map(h => h.origin).filter(Boolean),
+        hubs
+      };
+    }
+
+    if (cleanRoute === '/ide-sessions') {
+      return await listIdeSessions({
+        workspacePath: request?.workspacePath ?? defaultWorkspacePath,
+        preferredHostKind: request?.preferredHostKind ?? preferredHostKind,
+        origin: request?.origin,
+        sessionId: request?.sessionId,
+        discoverLiveDaemonHubs: deps.discoverLiveDaemonHubs,
+        inspectProcessCommandLines: deps.inspectProcessCommandLines,
+        connect: deps.connect,
+        daemonDir: options.daemonDir,
+        homeDir: options.homeDir,
+        isPidAlive: options.isPidAlive
+      });
+    }
+
+    if (cleanRoute === '/ide-status-summary') {
+      return await buildIdeStatusSummary({
+        workspacePath: request?.workspacePath ?? defaultWorkspacePath,
+        preferredHostKind: request?.preferredHostKind ?? preferredHostKind,
+        origin: request?.origin,
+        sessionId: request?.sessionId,
+        force: request?.force === true,
+        discoverLiveDaemonHubs: deps.discoverLiveDaemonHubs,
+        inspectProcessCommandLines: deps.inspectProcessCommandLines,
+        connect: deps.connect,
+        collect: deps.collect,
+        fetchQuotaSnapshotFromHost: deps.fetchQuotaSnapshotFromHost,
+        getPluginSettings: deps.getPluginSettings,
+        daemonDir: options.daemonDir,
+        homeDir: options.homeDir,
+        isPidAlive: options.isPidAlive
+      });
+    }
+
+    if (cleanRoute === '/get-settings') {
+      return deps.getPluginSettings(request);
+    }
+
+    if (cleanRoute === '/save-settings') {
+      const result = deps.savePluginSettings(request);
+      emitEvent({ type: 'settings-updated', ts: Date.now() });
+      return result;
+    }
+
+    if (cleanRoute === '/token-history') {
+      return await deps.getTokenHistoryResponse({
+        force: request?.force === true,
+        knownRevision: request?.knownRevision,
+        knownAccountKey: request?.knownAccountKey
+      });
+    }
+
+    if (cleanRoute === '/record-calls') {
+      const calls = Array.isArray(request.calls) ? request.calls : [];
+      if (calls.length > MAX_RECORD_CALLS) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: `单次入账记录数超出上限（最多 ${MAX_RECORD_CALLS} 条）`
+        };
+      }
+      let recOpts = {};
+      try {
+        const mgr = deps.getSharedAccountsManager({ origin: await resolveOriginOrDefault(request) });
+        const ov = mgr.getOverviewState();
+        const activeEmail = ov?.activeAccountEmail || null;
+        const sessions = Array.isArray(ov?.accountSessions) ? ov.accountSessions : [];
+        const openSess = activeEmail
+          ? sessions.slice().reverse().find(s => String(s.email).toLowerCase() === String(activeEmail).toLowerCase() && s.endAtMs == null)
+          : null;
+        recOpts = {
+          accountSessions: sessions,
+          ...(activeEmail ? {
+            confirmedAccountEmail: activeEmail,
+            liveConfirmedAccount: {
+              email: activeEmail,
+              verifiedAtMs: openSess?.lastVerifiedAtMs || Date.now(),
+              sessionStartMs: openSess?.startAtMs || Date.now()
+            }
+          } : {})
+        };
+      } catch { }
+      const resCall = await deps.recordModelCallsAsync(calls, recOpts);
+      if (resCall && typeof resCall === 'object' && resCall.ok === false) {
+        return {
+          ok: false,
+          statusCode: 500,
+          changed: false,
+          error: resCall.error || '入账落盘失败',
+          ...(resCall.phase ? { phase: resCall.phase } : {}),
+          ...(resCall.code ? { code: resCall.code } : {})
+        };
+      }
+      const changed = (resCall && typeof resCall === 'object') ? !!resCall.changed : !!resCall;
+      if (changed) emitEvent({ type: 'usage-recorded', ts: Date.now() });
+      return { ok: true, changed };
+    }
+
+    if (cleanRoute === '/sync-pricing') {
+      return await deps.syncPricingCatalogAsync({ force: request?.force !== false });
+    }
+
+    if (cleanRoute === '/check-update') {
+      return await deps.checkUpdateAsync({
+        force: request?.force === true,
+        allowBetaUpdates: typeof request?.allowBetaUpdates === 'boolean' ? request.allowBetaUpdates : undefined,
+        currentVersion: PROJECT_VERSION,
+        liveOnly: true
+      });
+    }
+
+    if (cleanRoute === '/launch-cli') {
+      const safeRequest = sanitizeLaunchCliBridgeRequest(request);
+      const rawResult = await deps.launchCliSession(safeRequest);
+      return sanitizeLaunchCliBridgeResult(rawResult);
+    }
+
+    if (cleanRoute === '/open-dashboard-browser') {
+      const { startCliUiServer } = require('./meter-cli-ui');
+      const rawSid = typeof request?.sessionId === 'string' ? request.sessionId.trim() : '';
+      const cleanSid = (rawSid && !/[/\\]|\.\./.test(rawSid)) ? rawSid : '';
+      const rawSrc = typeof request?.source === 'string' ? request.source.trim().toLowerCase() : 'desktop';
+      const cleanSrc = (rawSrc === 'cli' || rawSrc === 'desktop') ? rawSrc : 'desktop';
+      const srv = await startCliUiServer({ host: '127.0.0.1', port: 0, open: request?.openExternal === true });
+      const baseUrl = srv?.baseUrl || srv?.url || `http://127.0.0.1:${srv?.port || 56780}`;
+      const dashboardUrl = cleanSid
+        ? `${baseUrl}/?sessionId=${encodeURIComponent(cleanSid)}&source=${encodeURIComponent(cleanSrc)}`
+        : baseUrl;
+      return {
+        ok: true,
+        baseUrl,
+        url: dashboardUrl,
+        port: srv?.port || null,
+        pid: srv?.pid || null,
+        sessionId: cleanSid || null,
+        source: cleanSrc,
+        openedExternal: request?.openExternal === true
+      };
+    }
+
+    if (cleanRoute === '/accounts-overview') {
+      const origin = await resolveOriginOrDefault(request);
+      const mgr = deps.getSharedAccountsManager({ origin });
+      await mgr.detectCurrentActiveAccount();
+      return mgr.getOverviewState();
+    }
+
+    if (cleanRoute === '/accounts-action') {
+      const act = String(request?.action || '').trim();
+      if (IDE_BLOCKED_ACCOUNT_ACTIONS.includes(act)) {
+        return {
+          ok: false,
+          supported: false,
+          code: 'UNSUPPORTED_IN_IDE_HOST',
+          route: cleanRoute,
+          action: act,
+          error: 'IDE 扩展模式下不支持后台自动切号或实验性保活，请使用界面手动切号并重载窗口'
+        };
+      }
+
+      const origin = await resolveOriginOrDefault(request);
+      const mgr = deps.getSharedAccountsManager({
+        origin,
+        ...(openExternal ? { openExternal } : {})
+      });
+
+      if (act === 'switch') {
+        if (!restartHost) {
+          return {
+            ok: false,
+            supported: false,
+            code: 'UNSUPPORTED_IN_IDE_HOST',
+            route: cleanRoute,
+            action: act,
+            error: '当前 IDE 桥接模式未配置窗口重载钩子，请在 VS Code 扩展界面或宿主侧切换账号'
+          };
+        }
+        const targetEmail = String(request?.email || '').trim().toLowerCase();
+        if (!targetEmail) {
+          return {
+            ok: false,
+            error: '未指定目标账号邮箱',
+            overview: mgr.getOverviewState()
+          };
+        }
+        if (confirmAccountSwitch) {
+          const ovBefore = mgr.getOverviewState();
+          const confirmed = await confirmAccountSwitch({
+            email: targetEmail,
+            activeEmail: ovBefore?.activeAccountEmail || null
+          });
+          if (!confirmed) {
+            return {
+              ok: false,
+              cancelled: true,
+              reason: 'user_cancelled_restart',
+              overview: ovBefore
+            };
+          }
+        }
+        const out = await deps.dispatchAccountsAction(mgr, request, {
+          openExternal,
+          requiresClientRestart: true,
+          allowManualRestartPending: false,
+          restartClient: () => restartHost({ reason: 'account_switch', email: targetEmail })
+        });
+        if (out?.ok) {
+          emitEvent({ type: 'accounts-updated', action: act, email: targetEmail, ts: Date.now() });
+        }
+        return out;
+      }
+
+      if (IDE_SAFE_ACCOUNT_ACTIONS.includes(act)) {
+        const out = await deps.dispatchAccountsAction(mgr, request, { openExternal });
+        if (out?.ok && ['import_current', 'import_tools', 'oauth_login', 'remove', 'refresh_quota'].includes(act)) {
+          emitEvent({ type: 'accounts-updated', action: act, ts: Date.now() });
+        }
+        return out;
+      }
+
+      return {
+        ok: false,
+        error: `未知账号操作: ${act || '(空)'}`,
+        overview: mgr.getOverviewState()
+      };
+    }
+
+    if (cleanRoute === '/quota') {
+      const origin = await resolveOriginOrDefault(request);
+      if (!origin) {
+        return {
+          ok: false,
+          error: '未检测到运行中的 Antigravity 本地服务'
+        };
+      }
+      const resData = await deps.fetchQuotaSnapshotFromHost({
+        force: request?.force === true,
+        manual: request?.manual === true,
+        isBackground: request?.isBackground === true,
+        resetKey: typeof request?.resetKey === 'string' ? request.resetKey : '',
+        enforceAutoQuotaGate: true,
+        source: typeof request?.source === 'string' ? request.source : undefined,
+        origin,
+        backendSource: 'ide-bridge',
+        currentModel: request?.currentModel || null,
+        browsePoolKey: request?.browsePoolKey || null,
+        ...(deps.connect ? { connect: deps.connect } : {}),
+        ...(options.daemonDir ? { daemonDir: options.daemonDir } : {}),
+        ...(options.homeDir ? { homeDir: options.homeDir } : {}),
+        ...(typeof options.isPidAlive === 'function' ? { isPidAlive: options.isPidAlive } : {})
+      });
+      const { _raw, ...safeData } = resData || {};
+      try {
+        const mgr = deps.getSharedAccountsManager({ origin });
+        const sourceEmail = resData?.email || _raw?.planStatus?.email || _raw?.userStatus?.email || _raw?.email || null;
+        const activeDetectedEmail = sourceEmail || (await mgr.detectCurrentActiveAccount())?.email || null;
+        const trustCtx = deriveTrustedAutoSwitchQuotaContext({
+          res: resData,
+          raw: _raw,
+          activeEmail: activeDetectedEmail
+        });
+        if (trustCtx.trusted && trustCtx.email && resData?.snapshot) {
+          mgr.syncActiveHostQuotaSnapshot(resData, trustCtx.email);
+        }
+      } catch { }
+      emitEvent({ type: 'quota-updated', origin, ts: Date.now() });
+      return {
+        ok: true,
+        data: {
+          ...safeData,
+          backendVersion: PROJECT_VERSION,
+          backendSource: 'ide-bridge'
+        },
+        accountSyncResult: null
+      };
+    }
+
+    if (cleanRoute === '/session-timeline') {
+      const origin = await resolveOriginOrDefault(request);
+      if (!origin) {
+        return { ok: false, error: '未检测到运行中的 Antigravity 本地服务' };
+      }
+      const opts = request?.options && typeof request.options === 'object' ? request.options : request;
+      const safeOpts = {
+        origin,
+        force: opts?.force === true,
+        ...(Array.isArray(opts?.liveSteps) ? { liveSteps: opts.liveSteps } : {}),
+        ...(Array.isArray(opts?.liveCalls) ? { liveCalls: opts.liveCalls } : {}),
+        ...(Array.isArray(opts?.cascadeModelConfigs) ? { cascadeModelConfigs: opts.cascadeModelConfigs } : {}),
+        ...(opts?.userStatus && typeof opts.userStatus === 'object' ? { userStatus: opts.userStatus } : {})
+      };
+      const data = await deps.collectSessionTimelineAsync(request?.id || '', safeOpts);
+      return {
+        ok: true,
+        data: {
+          ...(data || {}),
+          backendVersion: PROJECT_VERSION,
+          backendSource: 'ide-bridge'
+        }
+      };
+    }
+
+    if (cleanRoute === '/turn-state') {
+      const origin = await resolveOriginOrDefault(request);
+      if (!origin) {
+        return { ok: false, error: '未检测到运行中的 Antigravity 本地服务' };
+      }
+      const data = await deps.collectTurnState(origin, request?.id || '');
+      return {
+        ok: true,
+        data: {
+          ...(data || {}),
+          backendVersion: PROJECT_VERSION,
+          backendSource: 'ide-bridge'
+        }
+      };
+    }
+
+    if (cleanRoute === '/scan') {
+      const origin = await resolveOriginOrDefault(request);
+      if (!origin) {
+        return { ok: false, error: '未检测到运行中的 Antigravity 本地服务' };
+      }
+      const data = await deps.collect(origin, request?.id || '', { force: request?.force === true });
+      emitEvent({ type: 'scan-updated', origin, sessionId: request?.id || null, ts: Date.now() });
+      return {
+        ok: true,
+        data: {
+          ...(data || {}),
+          backendVersion: PROJECT_VERSION,
+          backendSource: 'ide-bridge'
+        }
+      };
+    }
+
+    return {
+      ok: false,
+      statusCode: 404,
+      code: 'UNKNOWN_ROUTE',
+      route: cleanRoute,
+      error: `未知的桥接路由: ${cleanRoute}`
+    };
+  }
+
+  function dispose() {
+    subscribers.clear();
+  }
+
+  return {
+    capabilities: { ...IDE_BRIDGE_CAPABILITIES },
+    dispatch,
+    subscribe,
+    emitEvent,
+    dispose
+  };
+}
+
+function timingSafeTokenEqual(provided, expected) {
+  if (typeof provided !== 'string' || typeof expected !== 'string' || !expected) return false;
+  const bufA = Buffer.from(provided, 'utf8');
+  const bufB = Buffer.from(expected, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function isAllowedBridgeOrigin(rawOrigin, extraAllowedOrigins = []) {
+  if (!rawOrigin) return true;
+  const trimmed = String(rawOrigin).trim();
+  if (!trimmed) return true;
+  if (LOOPBACK_ORIGIN_RE.test(trimmed) || VSCODE_WEBVIEW_ORIGIN_RE.test(trimmed)) return true;
+  if (Array.isArray(extraAllowedOrigins) && extraAllowedOrigins.includes(trimmed)) return true;
+  return false;
+}
+
+function extractRequestToken(req, urlObj) {
+  const headerToken = req.headers['x-ag-context-token'];
+  if (typeof headerToken === 'string' && headerToken.trim()) {
+    return headerToken.trim();
+  }
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === 'string' && authHeader.toLowerCase().startsWith('bearer ')) {
+    return authHeader.slice(7).trim();
+  }
+  if (req.method === 'GET' && urlObj?.searchParams) {
+    const qToken = urlObj.searchParams.get('token');
+    if (typeof qToken === 'string' && qToken.trim()) {
+      return qToken.trim();
+    }
+  }
+  return '';
+}
+
+/**
+ * 启动仅监听 127.0.0.1 的本地 IDE 桥接 HTTP + SSE 服务（供多 IDE/Webview 接入）。
+ */
+async function startIdeBridgeServer(options = {}) {
+  const bridge = options.bridge || createIdeBridge(options);
+  const ownsBridge = !options.bridge;
+  const token = (typeof options.token === 'string' && options.token.trim())
+    ? options.token.trim()
+    : crypto.randomBytes(32).toString('hex');
+  const port = Number.isInteger(Number(options.port)) && Number(options.port) >= 0 ? Number(options.port) : 0;
+  const allowedOrigins = Array.isArray(options.allowedOrigins) ? options.allowedOrigins : [];
+  const sseClients = new Set();
+
+  const sendSseEvent = (res, eventName, payload) => {
+    try {
+      if (eventName) res.write(`event: ${eventName}\n`);
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    } catch { }
+  };
+
+  const unsubscribe = bridge.subscribe(event => {
+    for (const res of Array.from(sseClients)) {
+      sendSseEvent(res, event?.type || 'message', event);
+    }
+  });
+
+  const keepAliveTimer = setInterval(() => {
+    for (const res of Array.from(sseClients)) {
+      try {
+        res.write(': keepalive\n\n');
+      } catch {
+        sseClients.delete(res);
+      }
+    }
+  }, 25000);
+  if (typeof keepAliveTimer.unref === 'function') keepAliveTimer.unref();
+
+  const server = http.createServer(async (req, res) => {
+    const rawOrigin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+    if (rawOrigin && !isAllowedBridgeOrigin(rawOrigin, allowedOrigins)) {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: false, error: '不允许的请求来源' }));
+      return;
+    }
+    if (rawOrigin) {
+      res.setHeader('Access-Control-Allow-Origin', rawOrigin);
+      res.setHeader('Access-Control-Allow-Private-Network', 'true');
+      res.setHeader('Vary', 'Origin');
+    }
+
+    if (req.method === 'OPTIONS') {
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-AG-Context-Token, Authorization');
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+
+    let urlObj;
+    try {
+      urlObj = new URL(req.url || '/', 'http://127.0.0.1');
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: false, error: '非法请求地址' }));
+      return;
+    }
+
+    const reqToken = extractRequestToken(req, urlObj);
+    if (!timingSafeTokenEqual(reqToken, token)) {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: false, error: '本地桥接鉴权失败' }));
+      return;
+    }
+
+    if (req.method === 'GET' && urlObj.pathname === '/events') {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive'
+      });
+      sseClients.add(res);
+      sendSseEvent(res, 'ready', { ok: true, backendVersion: PROJECT_VERSION, ts: Date.now() });
+      req.on('close', () => {
+        sseClients.delete(res);
+      });
+      return;
+    }
+
+    if (req.method !== 'POST' || !ALLOWED_IDE_BRIDGE_ROUTES.includes(urlObj.pathname)) {
+      res.writeHead(req.method === 'POST' ? 404 : 405, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: false, error: '不支持的路由或请求方法' }));
+      return;
+    }
+
+    let body = '';
+    let bodyBytes = 0;
+    let exceeded = false;
+    req.on('data', chunk => {
+      bodyBytes += chunk.length;
+      if (bodyBytes > MAX_BODY_BYTES) {
+        exceeded = true;
+        res.writeHead(413, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: '请求体积超出限制（最大 1MB）' }));
+        req.destroy();
+        return;
+      }
+      body += chunk;
+    });
+
+    req.on('end', async () => {
+      if (exceeded) return;
+      try {
+        const payload = body ? JSON.parse(body) : {};
+        const result = await bridge.dispatch(urlObj.pathname, payload, { origin: rawOrigin || null });
+        const statusCode = Number.isInteger(result?.statusCode) ? result.statusCode : 200;
+        const cleanResult = (result && typeof result === 'object' && 'statusCode' in result)
+          ? (({ statusCode: _omit, ...rest }) => rest)(result)
+          : result;
+        res.writeHead(statusCode, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(cleanResult));
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: err?.message || '内部处理异常' }));
+      }
+    });
+  });
+
+  await new Promise((resolve, reject) => {
+    const onErr = err => {
+      server.removeListener('listening', onListen);
+      reject(err);
+    };
+    const onListen = () => {
+      server.removeListener('error', onErr);
+      resolve();
+    };
+    server.once('error', onErr);
+    server.once('listening', onListen);
+    server.listen(port, '127.0.0.1');
+  });
+
+  const addr = server.address();
+  const actualPort = typeof addr === 'object' && addr ? addr.port : port;
+  const baseUrl = `http://127.0.0.1:${actualPort}`;
+
+  let closed = false;
+  async function close() {
+    if (closed) return;
+    closed = true;
+    clearInterval(keepAliveTimer);
+    try { unsubscribe(); } catch { }
+    for (const res of Array.from(sseClients)) {
+      try { res.end(); } catch { }
+    }
+    sseClients.clear();
+    if (ownsBridge) {
+      try { bridge.dispose(); } catch { }
+    }
+    await new Promise(resolve => {
+      try {
+        server.close(() => resolve());
+        if (typeof server.closeAllConnections === 'function') {
+          server.closeAllConnections();
+        }
+      } catch {
+        resolve();
+      }
+    });
+  }
+
+  return {
+    port: actualPort,
+    baseUrl,
+    token,
+    bridge,
+    close
+  };
+}
+
+module.exports = {
+  IDE_BRIDGE_CAPABILITIES,
+  UNSUPPORTED_IDE_ROUTES,
+  SUPPORTED_IDE_ROUTES,
+  ALLOWED_IDE_BRIDGE_ROUTES,
+  IDE_SAFE_ACCOUNT_ACTIONS,
+  IDE_BLOCKED_ACCOUNT_ACTIONS,
+  normalizeWorkspacePath,
+  parseHubCommandLine,
+  inspectProcessCommandLines,
+  discoverIdeHubs,
+  listIdeSessions,
+  buildIdeStatusSummary,
+  createIdeBridge,
+  startIdeBridgeServer,
+  sanitizeLaunchCliBridgeResult
+};

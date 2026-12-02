@@ -5,7 +5,7 @@
 // getContextUnlockStatus: (opts) => electron_1.ipcRenderer.invoke("context-meter:context-unlock-status", opts)
 // applyContextUnlock: (opts) => electron_1.ipcRenderer.invoke("context-meter:context-unlock-apply", opts)
 // restoreContextUnlock: (opts) => electron_1.ipcRenderer.invoke("context-meter:context-unlock-restore", opts)
-// restartHost: () => electron_1.ipcRenderer.invoke("context-meter:restart-host")
+// restartHost:  => electron_1.ipcRenderer.invoke("context-meter:restart-host")
 // additions: 'asar-engine.js', 'local-api.js', 'meter-context-unlock.js'
 const fs = require('fs');
 const os = require('os');
@@ -13,7 +13,7 @@ const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
 const { loadAsarEngine, builtinAsar, collectUnpackedPaths, getStateDir, getAppDataDir, isIsolatedTestPath, findAsarPath } = require('./asar-engine');
-const { inspectMacAsarIntegrity } = require('./macos-binary-utils');
+const { inspectMacAsarIntegrity, resignMacAppBundleIfNeeded, logMacBundleResignResult } = require('./macos-binary-utils');
 const { discoverAntigravityCdp, createCdpClient } = require('./local-api');
 const { loadModulesConfig, saveModulesConfig, acquireFileLock, getHostCoreBuildId } = require('./modules-config');
 const {
@@ -117,6 +117,9 @@ async function shutdownLiveHostGracefully(liveInfo) {
       return { ok: true, method: 'http_shutdown', pid: liveInfo.pid };
     }
   }
+  if (Number(liveInfo.pid) === process.pid) {
+    return { ok: false, reason: 'self_pid', pid: liveInfo.pid };
+  }
   try {
     process.kill(liveInfo.pid, 0);
     process.kill(liveInfo.pid);
@@ -140,7 +143,7 @@ async function tryHotInjectDetailed(options = {}) {
   try {
     const appData = getAppDataDir(options);
 
-    // 严格安全隔离门禁：若处于测试模式且未显式指定隔离路径或显式测试端口，严禁连接真实宿主机 DevTools 端口！
+    // 严格安全隔离门禁：若处于测试模式且未显式指定隔离路径或显式测试端口，不要连接真实宿主机 DevTools 端口！
     if ((process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test') && !options.port && !options.appDataDir) {
       if (!isIsolatedTestPath(appData)) {
         report.reason = 'test_mode_isolated';
@@ -169,14 +172,15 @@ async function tryHotInjectDetailed(options = {}) {
       return report;
     }
 
+    const bundleRoot = options.bundleDir ? path.resolve(options.bundleDir) : __dirname;
     let pkgVersion = null;
     try {
-      pkgVersion = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || null;
+      pkgVersion = JSON.parse(fs.readFileSync(path.join(bundleRoot, 'package.json'), 'utf8')).version || null;
     } catch { }
     const stateDir = options.stateDir || getStateDir();
     const livePath = fs.existsSync(path.join(stateDir, '.live-session.json'))
       ? path.join(stateDir, '.live-session.json')
-      : path.join(__dirname, '.live-session.json');
+      : path.join(bundleRoot, '.live-session.json');
     let liveInfo = options.liveInfo || (fs.existsSync(livePath) ? JSON.parse(fs.readFileSync(livePath, 'utf8')) : null);
     let liveProbeOk = Boolean(options.liveVerified);
     if (liveInfo && !liveProbeOk) {
@@ -194,7 +198,7 @@ async function tryHotInjectDetailed(options = {}) {
     }
 
     const bundle = ['meter-core.js', 'meter-renderer.js']
-      .map(f => fs.readFileSync(path.join(__dirname, f), 'utf8'))
+      .map(f => fs.readFileSync(path.join(bundleRoot, f), 'utf8'))
       .join('\n');
 
     let cachedSettings = null;
@@ -348,10 +352,17 @@ async function install(options = {}) {
       );
     }
     if (macIntegrity.patchRisk === 'unknown_signature' && !options.silent) {
-      console.warn(`⚠️ [macOS 预检] ${macIntegrity.reason}`);
+      console.warn(`macOS 预检提醒: ${macIntegrity.reason}`);
     }
   }
   const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getStateDir();
+  if (
+    process.env.AG_METER_TEST_MODE === '1' &&
+    options.allowNonIsolatedInTest !== true &&
+    (!isIsolatedTestPath(stateDir) || !isIsolatedTestPath(installed))
+  ) {
+    throw new Error(`测试模式禁止写入非隔离安装目标或状态目录: stateDir=${stateDir}, target=${installed}`);
+  }
   let sourceArchive = installed;
   let previousManifest = null;
   const manifestPath = path.join(stateDir, 'installation.json');
@@ -368,7 +379,7 @@ async function install(options = {}) {
   const fileLock = acquireFileLock(installed);
 
   try {
-    // 1. 若用户显式传入了 --backup 参数，严格校验其对应关系，不合规立即明确报错，绝不静默回退
+    // 1. 若用户显式传入了 --backup 参数，严格校验其对应关系，不合规立即明确报错，不静默回退
     if (explicitBackup !== undefined && explicitBackup !== null) {
       const resolvedBackup = path.resolve(String(explicitBackup).trim());
       if (!fs.existsSync(resolvedBackup) || !fs.statSync(resolvedBackup).isFile()) {
@@ -396,10 +407,10 @@ async function install(options = {}) {
         throw new Error('指定的 --backup 文件的 dist/utils.js 缺少标准宿主标记或语法校验未通过。');
       }
       sourceArchive = resolvedBackup;
-      console.log(`[Installation] 已校验并选用显式指定的备份文件 (${path.basename(resolvedBackup)}) 作为打包基底。`);
+      console.log(`已校验并使用指定的备份文件 (${path.basename(resolvedBackup)}) 作为打包基底。`);
     }
 
-    // 2. 基底选择与原位精准解构自愈（未显式指定 --backup 时执行）
+    // 2. 基底选择与原位原位移除自愈（未显式指定 --backup 时执行）
     let inPlaceCleanedUtils = null;
     let inPlaceCleanedPreload = null;
 
@@ -450,7 +461,7 @@ async function install(options = {}) {
           inPlaceCleanedUtils = potentialCleanUtils;
           inPlaceCleanedPreload = potentialCleanPreload;
           sourceArchive = installed;
-          console.log('[Installation] 当前 ASAR 包含旧补丁痕迹，已通过原位解构精准移除插件挂载，并完整保留宿主现有修改与构建内容。');
+          console.log('检测到旧补丁记录，已原位移除旧插件挂载并保留宿主原有修改与构建内容。');
         } else {
           // 原位清洗未通过标准结构校验（例如 utils.js 源码被外部严重破坏），回退检查本地合规原版备份
           let matchedBackup = null;
@@ -472,7 +483,7 @@ async function install(options = {}) {
                 } catch { }
                 if (bVer && targetHostVer && bVer === targetHostVer && bClean) {
                   sourceArchive = matchedBackup;
-                  console.log(`[Installation] 已安全采信与当前宿主版本 (v${bVer}) 匹配的原版备份 (${path.basename(matchedBackup)}) 作为基底重新安装。`);
+                  console.log(`已使用与当前宿主版本 (v${bVer}) 匹配的原版备份 (${path.basename(matchedBackup)}) 重新安装。`);
                 }
               }
             }
@@ -574,8 +585,10 @@ async function install(options = {}) {
       // 若用户或测试显式传入 pureMeterOnly: true 或 --pure-meter-only，则仅注入上下文监控
       const isPureMeterOnly = Boolean(options.pureMeterOnly || process.argv.includes('--pure-meter-only'));
 
-      // 模块 A: Proxy NoTun (免 TUN 代理组件注入)
-      const shouldInjectProxy = !isPureMeterOnly && (modulesConfig.modules.proxy.enabled || options.injectProxy === true);
+      // 模块 A: Proxy NoTun (免 TUN 代理组件注入；遵守三模块严格独立隔离与显式关闭清洗红线)
+      const shouldInjectProxy = !isPureMeterOnly && options.injectProxy !== false && (
+        modulesConfig.modules.proxy.enabled || options.injectProxy === true
+      );
       if (shouldInjectProxy) {
         const proxyCode = generateProxyUtilsCode(modulesConfig.modules.proxy);
         finalUtils = proxyCode + '\n' + finalUtils;
@@ -589,6 +602,12 @@ async function install(options = {}) {
           .replace('function setupNodeWrapper(env) {', () => `function setupNodeWrapper(env) {${meterUtils.nodeWrapperHook}`)
           .replace("titleBarStyle: 'hidden',", () => `titleBarStyle: 'hidden',${meterUtils.menuBarOption}`);
         finalUtils = injectWindowLoadHook(finalUtils, meterUtils.windowLoadHook);
+
+        // 冷启动旧 Hub 端口保护：在宿主 invokeWindowLoadUrl 内先等待语言服务新端口就绪
+        const hubGuardSig = 'async function invokeWindowLoadUrl(win, url) {';
+        if (finalUtils.split(hubGuardSig).length === 2 && !finalUtils.includes('resolveStaleHubUrlBeforeLoad')) {
+          finalUtils = finalUtils.replace(hubGuardSig, () => hubGuardSig + meterUtils.hubUrlGuard);
+        }
 
         const createWinSig = 'function createWindow(url, storageManager, options) {';
         if (finalUtils.includes(createWinSig) && !finalUtils.includes('__agDefaultStorageManager')) {
@@ -656,8 +675,11 @@ async function install(options = {}) {
         'modules-config.js',
         'modular-installer.js',
         'host-recovery.js',
+        'host-guard.js',
+        'autostart.js',
         'install.js',
         'restore.js',
+        'live-i18n.js',
         'meter-main.js',
         'meter-core.js',
         'meter-renderer.js',
@@ -672,7 +694,9 @@ async function install(options = {}) {
         'meter-context-unlock.js',
         'meter-enhance.js',
         'meter-rehydrate.js',
+        'meter-autoguard.js',
         'meter-accounts.js',
+        'meter-task-quota.js',
         'meter-next-prompt.js',
         'macos-binary-utils.js',
         'local-api.js',
@@ -726,6 +750,19 @@ async function install(options = {}) {
         fs.copyFileSync(rehydrateSrcP, path.join(rehydrateDstDir, 'rehydrate_after_compact.py'));
       }
 
+      // 拷贝 Auto Guard PreToolUse Hook 脚本至 ASAR 内部，确保客户端面板可直接离线部署与校验
+      const autoguardSrcCandidates = [
+        path.join(__dirname, 'autoguard', 'auto_guard_hook.js'),
+        path.join(__dirname, 'dist', 'autoguard', 'auto_guard_hook.js'),
+        path.join(__dirname, '..', 'autoguard', 'auto_guard_hook.js')
+      ];
+      const autoguardSrcP = autoguardSrcCandidates.find(p => fs.existsSync(p));
+      if (autoguardSrcP) {
+        const autoguardDstDir = path.join(staging, 'dist', 'autoguard');
+        fs.mkdirSync(autoguardDstDir, { recursive: true });
+        fs.copyFileSync(autoguardSrcP, path.join(autoguardDstDir, 'auto_guard_hook.js'));
+      }
+
       fs.writeFileSync(path.join(staging, 'dist', 'meter-manifest.json'), JSON.stringify({
         version: pkgVersion,
         hostVersion: version,
@@ -748,6 +785,7 @@ async function install(options = {}) {
         'dist/i18n/zh-CN.json',
         'dist/i18n/i18n-runtime.js',
         'dist/rehydrate/rehydrate_after_compact.py',
+        'dist/autoguard/auto_guard_hook.js',
         ...additions.map(f => 'dist/' + f)
       ].map(p => path.normalize(p));
       for (const file of originalEntries) {
@@ -763,6 +801,7 @@ async function install(options = {}) {
           allowedChanges.includes(name) ||
           name.startsWith('dist' + path.sep + 'i18n' + path.sep) ||
           name.startsWith('dist' + path.sep + 'rehydrate' + path.sep) ||
+          name.startsWith('dist' + path.sep + 'autoguard' + path.sep) ||
           name.startsWith('dist' + path.sep + 'assets' + path.sep);
         if (!isAllowed) {
           if (!before.unpacked) {
@@ -804,6 +843,28 @@ async function install(options = {}) {
         };
       }
 
+      const prevTargets = (previousManifest?.targets && typeof previousManifest.targets === 'object')
+        ? { ...previousManifest.targets }
+        : {};
+      const patchedSha256 = sha(fs.readFileSync(packed));
+      const nowInstalledIso = new Date().toISOString();
+      prevTargets[targetKey] = {
+        targetKey,
+        installed,
+        version,
+        meterVersion: pkgVersion,
+        backup,
+        previousInstalledBackup,
+        previousInstalledSha256,
+        originalSha256: origSha,
+        patchedSha256,
+        backupsByVersion: prevBackupsByVersion,
+        installedAt: nowInstalledIso,
+        updatedAt: nowInstalledIso,
+        uninstalled: false,
+        restoredAt: null
+      };
+
       const manifest = {
         meterVersion: pkgVersion,
         version,
@@ -814,13 +875,16 @@ async function install(options = {}) {
         previousInstalledBackup,
         previousInstalledSha256,
         originalSha256: origSha,
-        patchedSha256: sha(fs.readFileSync(packed)),
+        patchedSha256,
         originalFilesVerified: verified,
         added: additions.map(f => 'dist/' + f),
         modified: ['dist/utils.js', 'dist/preload.js'],
-        installedAt: new Date().toISOString(),
+        installedAt: nowInstalledIso,
+        uninstalled: false,
+        restoredAt: null,
         enabledModules: Object.entries(modulesConfig.modules).filter(([, v]) => v.enabled).map(([k]) => k),
         backupsByVersion: prevBackupsByVersion,
+        targets: prevTargets,
         ...(macIntegrity.isMacAppBundle ? { macAsarIntegrity: macIntegrity } : {})
       };
 
@@ -888,7 +952,7 @@ async function install(options = {}) {
           }
         }
 
-        // 12. 同步部署 CLI 辅助定位程序（仅限 Windows 平台部署 cli-window-helper.exe，严禁写入 macOS/Linux 应用包）
+        // 12. 同步部署 CLI 辅助定位程序（仅在 Windows 平台写入 cli-window-helper.exe，不写入 macOS/Linux 应用包）
         let helperSha = null;
         let builtHelperTempDir = null;
         const effectiveHelperPlatform = options._platform || process.platform;
@@ -946,6 +1010,18 @@ async function install(options = {}) {
         manifest.helperSha256 = helperSha;
         manifest.verifiedAt = new Date().toISOString();
 
+        const macResign = resignMacAppBundleIfNeeded(installed, macIntegrity, {
+          _platform: options._platform,
+          _existsSync: options._existsSync,
+          _execFileSync: options._execFileSync,
+          skipMacResign: options.skipMacResign,
+          codesignBin: options.codesignBin
+        });
+        if (macResign.attempted) {
+          manifest.macResign = macResign;
+          logMacBundleResignResult(macResign, { silent: options.silent });
+        }
+
         fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
         replacedManifest = true;
         saveModulesConfig(modulesConfig, { stateDir });
@@ -972,9 +1048,9 @@ async function install(options = {}) {
               if (priorManifestBytes) fs.writeFileSync(manifestPath, priorManifestBytes);
               else fs.rmSync(manifestPath, { force: true });
             }
-            console.error(`[Failure-Rollback] 安装过程异常中断，已自动从改写前快照还原目标文件: ${installed}`);
+            console.error(`安装过程异常中断，已自动从改写前快照还原目标文件: ${installed}`);
           } catch (rollbackErr) {
-            console.error(`[Fatal Rollback Error] 快照回滚失败: ${rollbackErr.message}`);
+            console.error(`快照回滚失败: ${rollbackErr.message}`);
           }
         }
         throw err;
@@ -989,11 +1065,19 @@ async function install(options = {}) {
   }
 }
 
+const _rendererBuildCache = new Map();
+const _watchBundleBuildCache = new Map();
+
 function getRendererBuildId(filePath = null) {
   try {
     const p = filePath || path.join(__dirname, 'meter-renderer.js');
-    if (!fs.existsSync(p)) return null;
-    return sha(fs.readFileSync(p)).slice(0, 12);
+    const st = fs.statSync(p);
+    const statSig = `${st.size}:${st.mtimeMs}`;
+    const cached = _rendererBuildCache.get(p);
+    if (cached && cached.statSig === statSig) return cached.hash;
+    const hash = sha(fs.readFileSync(p)).slice(0, 12);
+    _rendererBuildCache.set(p, { statSig, hash });
+    return hash;
   } catch {
     return null;
   }
@@ -1002,12 +1086,28 @@ function getRendererBuildId(filePath = null) {
 function getWatchBundleBuildId(baseDir = null) {
   try {
     const root = baseDir || __dirname;
-    const h = crypto.createHash('sha256');
-    for (const f of ['meter-core.js', 'meter-renderer.js', 'live-host.js', 'host-recovery.js', 'meter-collector.js', 'meter-storage.js', 'meter-proxy.js', 'meter-cli-launcher.js', 'meter-cli-monitor.js', 'meter-cli-adapter.js', 'meter-cli-companion.js', 'meter-cli-ui.js', 'meter-context-unlock.js', 'meter-enhance.js', 'meter-rehydrate.js', 'meter-accounts.js', 'meter-next-prompt.js', 'macos-binary-utils.js', 'local-api.js', 'modules-config.js', 'asar-engine.js', 'package.json']) {
+    const files = ['meter-core.js', 'meter-renderer.js', 'live-host.js', 'live-i18n.js', 'host-recovery.js', 'host-guard.js', 'autostart.js', 'meter-collector.js', 'meter-storage.js', 'meter-proxy.js', 'meter-cli-launcher.js', 'meter-cli-monitor.js', 'meter-cli-adapter.js', 'meter-cli-companion.js', 'meter-cli-ui.js', 'meter-context-unlock.js', 'meter-enhance.js', 'meter-rehydrate.js', 'meter-autoguard.js', 'meter-accounts.js', 'meter-task-quota.js', 'meter-next-prompt.js', 'macos-binary-utils.js', 'local-api.js', 'modules-config.js', 'asar-engine.js', 'package.json'];
+    const statParts = [];
+    const existingPaths = [];
+    for (const f of files) {
       const p = path.join(root, f);
-      if (fs.existsSync(p)) h.update(f + ':').update(fs.readFileSync(p));
+      try {
+        const st = fs.statSync(p);
+        statParts.push(`${f}:${st.size}:${st.mtimeMs}`);
+        existingPaths.push([f, p]);
+      } catch { }
     }
-    return h.digest('hex').slice(0, 12);
+    const statSig = statParts.join('|');
+    const cached = _watchBundleBuildCache.get(root);
+    if (cached && cached.statSig === statSig) return cached.hash;
+
+    const h = crypto.createHash('sha256');
+    for (const [f, p] of existingPaths) {
+      h.update(f + ':').update(fs.readFileSync(p));
+    }
+    const hash = h.digest('hex').slice(0, 12);
+    _watchBundleBuildCache.set(root, { statSig, hash });
+    return hash;
   } catch {
     return null;
   }

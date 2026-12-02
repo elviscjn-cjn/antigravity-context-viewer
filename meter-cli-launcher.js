@@ -232,7 +232,7 @@ public static class CliWindowPlacement {
             int targetX = workArea.Left + (workWidth - finalW) / 2;
             int targetY = workArea.Top + (workHeight - finalH) / 2;
 
-            // 边界绝对保护（绝不出屏或压进任务栏）
+            // 边界保护（避免超出屏幕或遮挡任务栏）
             if (targetX < workArea.Left) targetX = workArea.Left;
             if (targetX + finalW > workArea.Right) targetX = workArea.Right - finalW;
             if (targetY < workArea.Top) targetY = workArea.Top;
@@ -420,6 +420,61 @@ function resolveCliExecutable(customCliPath, options = {}) {
 
   const candidates = [];
   if (env.AG_CLI_PATH) candidates.push({ p: env.AG_CLI_PATH, src: 'env_AG_CLI_PATH' });
+  // 优先从已配置的自定义 Antigravity 安装目录探测内嵌 CLI（Issue #109 / #116 / #113 / PR #137）
+  let resolvedInstallRoot = null;
+  try {
+    const {
+      resolveAsarTarget,
+      deriveHostResourcesDirFromAsar,
+      normalizeAsarPathCandidate,
+      getSavedCustomAsarPath
+    } = require('./asar-engine');
+    const explicitInstall = options.customInstallPath || options.asarPath || env.AG_ASAR_PATH || null;
+    let asarFile = null;
+    if (explicitInstall) {
+      asarFile = normalizeAsarPathCandidate(String(explicitInstall));
+    } else {
+      asarFile = getSavedCustomAsarPath({
+        stateDir: options.stateDir,
+        homeDir: home,
+        agDir: options.agDir
+      });
+      if (!asarFile) {
+        const resolvedAsar = resolveAsarTarget(null, {
+          stateDir: options.stateDir,
+          homeDir: home,
+          agDir: options.agDir,
+          platform,
+          env,
+          useRecordedManifest: options.useRecordedManifest !== false,
+          disableSystemProbe: Boolean(options.homeDir || options.macAppRoots)
+        });
+        if (resolvedAsar?.ok && resolvedAsar.asarPath) asarFile = resolvedAsar.asarPath;
+      }
+    }
+    if (asarFile) {
+      const derived = deriveHostResourcesDirFromAsar(asarFile);
+      if (derived?.resourcesDir) {
+        const parentRes = derived.resourcesDir;
+        const upDir = derived.installDir;
+        resolvedInstallRoot = path.basename(upDir).toLowerCase() === 'contents' ? path.dirname(upDir) : upDir;
+        if (platform === 'win32') {
+          candidates.push(
+            { p: path.join(resolvedInstallRoot, 'bin', 'agy.exe'), src: 'custom_install_bin_exe' },
+            { p: path.join(resolvedInstallRoot, 'bin', 'agy.cmd'), src: 'custom_install_bin_cmd' },
+            { p: path.join(parentRes, 'bin', 'agy.exe'), src: 'custom_install_res_bin_exe' },
+            { p: path.join(parentRes, 'app', 'bin', 'agy.exe'), src: 'custom_install_app_bin_exe' }
+          );
+        } else if (platform !== 'darwin') {
+          candidates.push(
+            { p: path.join(resolvedInstallRoot, 'bin', 'agy'), src: 'custom_install_root_bin' },
+            { p: path.join(parentRes, 'app', 'bin', 'agy'), src: 'custom_install_app_bin' },
+            { p: path.join(parentRes, 'bin', 'agy'), src: 'custom_install_res_bin' }
+          );
+        }
+      }
+    }
+  } catch {}
   if (platform === 'win32') {
     candidates.push(
       { p: path.join(home, '.gemini', 'antigravity', 'bin', 'agy.exe'), src: 'gemini_bin_exe' },
@@ -434,7 +489,7 @@ function resolveCliExecutable(customCliPath, options = {}) {
     );
   } else if (platform === 'darwin') {
     const appRoots = Array.isArray(options.macAppRoots)
-      ? options.macAppRoots
+      ? [...options.macAppRoots]
       : [
           '/Applications/Antigravity.app',
           path.join(home, 'Applications', 'Antigravity.app'),
@@ -443,6 +498,9 @@ function resolveCliExecutable(customCliPath, options = {}) {
           '/Applications/Google Antigravity.app',
           path.join(home, 'Applications', 'Google Antigravity.app')
         ];
+    if (resolvedInstallRoot && !appRoots.includes(resolvedInstallRoot)) {
+      appRoots.unshift(resolvedInstallRoot);
+    }
     for (const appRoot of appRoots) {
       candidates.push(
         { p: path.join(appRoot, 'Contents', 'Resources', 'app', 'bin', 'agy'), src: 'mac_app_bin' },
@@ -772,7 +830,7 @@ async function resolveCliAccountProfile(accountQuery, options = {}) {
     };
     fs.writeFileSync(tokenFile, JSON.stringify(tokenPayload, null, 2), 'utf8');
 
-    // 写入 keyring-marker 标记，彻底强制禁用系统 OS Keyring 读写，回退纯文件存储
+    // 写入 keyring-marker 标记，完全强制禁用系统 OS Keyring 读写，回退纯文件存储
     const markerFile = path.join(isolatedDir, 'keyring-marker-disabled');
     fs.writeFileSync(markerFile, '1', 'utf8');
 
@@ -955,7 +1013,7 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
           helperArgs.push('--owner', resolvedOwnerHwnd);
         }
 
-        // 纯异步非阻塞调用，绝不挂起 Electron 主事件循环
+        // 纯异步非阻塞调用，不挂起 Electron 主事件循环
         const helperResult = await new Promise((resolve) => {
           execFile(helperExe, helperArgs, {
             cwd,
@@ -1042,7 +1100,7 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
             };
           }
 
-          // 终端已成功创建，但窗口定位或前台激活未完全达标：严禁盲目降级重试弹新窗口！
+          // 终端已成功创建，但窗口定位或前台激活未完全达标：不要盲目降级重试弹新窗口！
           return {
             ok: false,
             code: 'WINDOW_PLACEMENT_PARTIAL',
@@ -1103,7 +1161,7 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
         };
       }
 
-      // 未找到 helper 时的兜底降级方案：纯异步 spawn cmd.exe（绝不使用 spawnSync 阻塞主进程）
+      // 未找到 helper 时的兜底降级方案：纯异步 spawn cmd.exe（不使用 spawnSync 阻塞主进程）
       const child = spawnFn('cmd.exe', ['/d', '/k', runnerBat], {
         cwd,
         env,

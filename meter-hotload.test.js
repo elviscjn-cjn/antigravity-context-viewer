@@ -673,7 +673,7 @@ test('热加载 2：接口存在但后台仍旧版 & live-host 失败回退旧 I
   }
 });
 
-test('热加载 3：重复热注入保持幂等、彻底清理旧定时器、无缝保留未保存设置草稿与滚动位置', async () => {
+test('热加载 3：重复热注入保持幂等、完全清理旧定时器、无缝保留未保存设置草稿与滚动位置', async () => {
   const h = createHotloadDomSandbox({
     contextMeterAPI: {
       getQuota: async () => ({
@@ -915,7 +915,7 @@ test('热加载 5：应用内更新免 CDP 多窗口热加载闭环与失败安�
   }
 });
 
-test('更新下载稳定性与脱敏诊断：瞬态 ETIMEDOUT 触发有限次干净流重试成功、全失败附脱敏路由、代理凭据绝不泄露', async () => {
+test('更新下载稳定性与脱敏诊断：瞬态 ETIMEDOUT 触发有限次干净流重试成功、全失败附脱敏路由、代理凭据不泄露', async () => {
   const { dir, stateDir } = createIsolatedEnvDir('ag-upd-retry-');
   try {
     await withStateDir(stateDir, async () => {
@@ -1331,7 +1331,7 @@ test('热加载 12：build-renderer 检测到 truncated for diff preview 时立�
     for (const f of [
       'styles.css', 'template.html', 'colors.js', 'i18n.js', 'context-budget-engine.js',
       'dropdown.js', 'dashboard-grid.js', 'next-prompt.js', 'context-settings-ui.js', 'host-settings.js',
-      'trend-pulse.js', 'context-inspector.js',
+      'trend-pulse.js', 'context-inspector.js', 'quota-board.js',
       'execution-trace.js', 'agent-collab-hub.js', 'audit-widgets.js', 'cross-session-insights.js', 'heatmap.js'
     ]) {
       fs.copyFileSync(path.join(__dirname, 'src', 'renderer', f), path.join(tmpSrc, f));
@@ -1404,5 +1404,125 @@ test('热加载 10：live-host /runtime-info 返回 hostBuildId 且 cli 同版�
     assert.notEqual(res?.reused, true, '同版本不同 hostBuildId 时绝不能直接复用旧 live-host 内存进程');
   } finally {
     fs.rmSync(tmpState, { recursive: true, force: true });
+  }
+});
+
+test('热加载 11：仅更新 meter-task-quota.js 时 hostCore 与 watchBundle 构建标识同步变化并触发单次自重载，文件未变时不反复重载', async () => {
+  const { getHostCoreBuildId } = require('./modules-config');
+  const { getWatchBundleBuildId } = require('./install');
+  const cli = require('./cli');
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-quota-buildid-'));
+  try {
+    const fakeRepo = path.join(tmpRoot, 'repo');
+    const stateDir = path.join(tmpRoot, 'state');
+    fs.mkdirSync(fakeRepo, { recursive: true });
+    fs.mkdirSync(stateDir, { recursive: true });
+
+    const copyList = [
+      'cli.js', 'install.js', 'restore.js', 'live-host.js', 'live-i18n.js',
+      'host-recovery.js', 'host-guard.js', 'autostart.js', 'local-api.js',
+      'meter-core.js', 'meter-renderer.js', 'meter-collector.js', 'meter-storage.js',
+      'meter-proxy.js', 'meter-cli-launcher.js', 'meter-cli-monitor.js',
+      'meter-cli-adapter.js', 'meter-cli-companion.js', 'meter-cli-ui.js',
+      'meter-context-unlock.js', 'meter-enhance.js', 'meter-rehydrate.js',
+      'meter-autoguard.js', 'meter-accounts.js', 'meter-task-quota.js',
+      'meter-next-prompt.js', 'macos-binary-utils.js', 'modules-config.js',
+      'asar-engine.js', 'package.json'
+    ];
+    for (const f of copyList) {
+      fs.copyFileSync(path.join(__dirname, f), path.join(fakeRepo, f));
+    }
+
+    const hostBefore = getHostCoreBuildId(fakeRepo);
+    const bundleBefore = getWatchBundleBuildId(fakeRepo);
+    assert.match(hostBefore, /^[0-9a-f]{12}$/);
+    assert.match(bundleBefore, /^[0-9a-f]{12}$/);
+    // 文件未变时连续查询保持稳定
+    assert.equal(getHostCoreBuildId(fakeRepo), hostBefore);
+    assert.equal(getWatchBundleBuildId(fakeRepo), bundleBefore);
+
+    // 1. 文件未变化时，守护进程多轮轮询不会触发自重载
+    let unchangedReloadCount = 0;
+    const steadyRes = await cli.runWatchDaemon({
+      bundleDir: fakeRepo,
+      stateDir,
+      silent: true,
+      handleSignals: false,
+      autoBootstrapHost: false,
+      selfReloadOnHostChange: true,
+      maxCycles: 3,
+      pollIntervalMs: 5,
+      startupPollMs: 5,
+      startupTimeoutMs: 300,
+      _discoverWindow: async () => ({ running: false, pageFound: false }),
+      _spawnSelfReload: () => {
+        unchangedReloadCount++;
+        return { unref() {} };
+      }
+    });
+    assert.equal(steadyRes.selfReloaded, false, '文件未变化时不应触发自重载');
+    assert.equal(unchangedReloadCount, 0, '文件未变化时不应产生重载子进程');
+
+    // 2. 仅更新 meter-task-quota.js 后，两个构建标识都应更新，且守护进程触发一次自重载
+    const quotaPath = path.join(fakeRepo, 'meter-task-quota.js');
+    let mutated = false;
+    let changedReloadCount = 0;
+    const reloadRes = await cli.runWatchDaemon({
+      bundleDir: fakeRepo,
+      stateDir,
+      silent: true,
+      handleSignals: false,
+      autoBootstrapHost: false,
+      selfReloadOnHostChange: true,
+      maxCycles: 4,
+      pollIntervalMs: 5,
+      startupPollMs: 5,
+      startupTimeoutMs: 300,
+      _discoverWindow: async () => {
+        if (!mutated) {
+          mutated = true;
+          fs.appendFileSync(quotaPath, '\n// quota-build-bump\n', 'utf8');
+        }
+        return { running: false, pageFound: false };
+      },
+      _spawnSelfReload: () => {
+        changedReloadCount++;
+        return { unref() {} };
+      }
+    });
+    const hostAfter = getHostCoreBuildId(fakeRepo);
+    const bundleAfter = getWatchBundleBuildId(fakeRepo);
+    assert.notEqual(hostAfter, hostBefore, '仅修改 meter-task-quota.js 后 getHostCoreBuildId 应变化');
+    assert.notEqual(bundleAfter, bundleBefore, '仅修改 meter-task-quota.js 后 getWatchBundleBuildId 应变化');
+    assert.equal(reloadRes.selfReloaded, true, '仅修改 meter-task-quota.js 后守护进程应触发自重载');
+    assert.equal(reloadRes.exitReason, 'host_bundle_reloaded');
+    assert.equal(changedReloadCount, 1, '单次变更应只触发一次自重载');
+
+    // 3. 新版本稳定后再次运行多轮轮询，不会反复触发重载
+    let postReloadCount = 0;
+    const postSteadyRes = await cli.runWatchDaemon({
+      bundleDir: fakeRepo,
+      stateDir,
+      silent: true,
+      handleSignals: false,
+      autoBootstrapHost: false,
+      selfReloadOnHostChange: true,
+      maxCycles: 3,
+      pollIntervalMs: 5,
+      startupPollMs: 5,
+      startupTimeoutMs: 300,
+      _discoverWindow: async () => ({ running: false, pageFound: false }),
+      _spawnSelfReload: () => {
+        postReloadCount++;
+        return { unref() {} };
+      }
+    });
+    assert.equal(postSteadyRes.selfReloaded, false, '更新稳定后再次轮询不应反复重载');
+    assert.equal(postReloadCount, 0);
+    assert.equal(getHostCoreBuildId(fakeRepo), hostAfter);
+    assert.equal(getWatchBundleBuildId(fakeRepo), bundleAfter);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });

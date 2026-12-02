@@ -197,7 +197,7 @@ async function runIsolatedVerification() {
 
   try {
     // -------------------------------------------------------------
-    // 阶段一：0.8.2 主进程首次检查更新
+    // 0.8.2 主进程首次检查更新
     // -------------------------------------------------------------
     console.log('\n[阶段一] 0.8.2 主进程首次执行更新检测 (模拟用户点击“检查更新”)...');
     const check1 = await checkUpdateAsync({
@@ -214,7 +214,7 @@ async function runIsolatedVerification() {
     assert.equal(check1.latestVersion, '0.8.3');
 
     // -------------------------------------------------------------
-    // 阶段二：模拟调用 applyUpdateAsync 执行安装并写入磁盘
+    // 模拟调用 applyUpdateAsync 执行安装并写入磁盘
     // -------------------------------------------------------------
     console.log('\n[阶段二] 触发更新安装入口 (从本地更新源下载并安装 0.8.3)...');
     
@@ -256,21 +256,21 @@ async function runIsolatedVerification() {
     assert.equal(applyRes.installedVersion, '0.8.3', '安装返回的已装版本必须是 0.8.3');
 
     // -------------------------------------------------------------
-    // 阶段三：核心实测——不重启主进程，再次执行检查更新
+    // 核心实测——不重启主进程，再次执行检查更新
     // -------------------------------------------------------------
     console.log('\n[阶段三] 核心验证：主进程不重启 (内存仍为 0.8.2)，立即再次检查更新...');
     const check2 = await checkUpdateAsync({
       currentVersion: '0.8.2', // 真实模拟：主进程未完全重启，运行时变量依然是 0.8.2
       asarPath: isolateAsar,
       installationJsonPath: isolateInstJson,
-      force: false, // 模拟正常二次打开面板或自然周期触发（非 force，检验旧缓存是否彻底失效）
+      force: false, // 模拟正常二次打开面板或自然周期触发（非 force，检验旧缓存是否完全失效）
       _requestGithubUrl: localSourceFetcher
     });
 
     console.log(`  -> 二次检测结果: ok=${check2.ok}, hasUpdate=${check2.hasUpdate}, installedVersion=${check2.installedVersion}, diskPendingRestart=${check2.diskPendingRestart}`);
     
     // 断言 1: 不得重复提示有更新
-    assert.equal(check2.hasUpdate, false, '【关键断言通过】更新安装完成后，二次检查严禁继续提示有新版本！');
+    assert.equal(check2.hasUpdate, false, '更新安装完成后，二次检查不应继续提示有新版本');
     
     // 断言 2: 准确识别磁盘实际已装版本
     assert.equal(check2.installedVersion, '0.8.3', '【关键断言通过】准确识别磁盘已更新至 0.8.3');
@@ -279,7 +279,7 @@ async function runIsolatedVerification() {
     assert.equal(check2.diskPendingRestart, true, '【关键断言通过】准确判定磁盘版本高于当前运行版本，提示待重启');
 
     // -------------------------------------------------------------
-    // 阶段四：验证完全重启后的状态自愈表现
+    // 验证完全重启后的状态自愈表现
     // -------------------------------------------------------------
     console.log('\n[阶段四] 验证完全重启后 (主进程运行版本与磁盘对齐为 0.8.3)...');
     const check3 = await checkUpdateAsync({
@@ -295,7 +295,7 @@ async function runIsolatedVerification() {
     assert.equal(check3.diskPendingRestart, false, '重启后版本完全一致，不再出现待重启提示，直接展示最新');
 
     console.log('\n============================================================');
-    console.log('✅ 【隔离实测全项通过】0.8.2 更新器已彻底消除安装后的重复更新提示死锁！');
+    console.log('隔离测试全部通过：更新器不再在安装后重复提示更新。');
     console.log('============================================================\n');
   } finally {
     if (originalStateDir !== undefined) process.env.AG_METER_STATE_DIR = originalStateDir;

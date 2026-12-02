@@ -1,0 +1,1066 @@
+  // =========================================================================
+  // 菜单行主题开关：粒子形变日夜开关（深色 · 跟随系统 · 浅色 三档）
+  // 移植自设计素材：
+  //   轨道 / 圆角方形滑块 / 纯 GPU 合成层流光边框，
+  //   generateMoonPoints / generateSunPoints 圆角方块点阵、initParticles 配对与打散参数、renderParticles 打散曲线。
+  // 调色板贴合宿主客户端：轨道 / 滑块 / 描边 / 点阵 / 光晕全部取自宿主的菜单行背景与
+  //   --background / --foreground / --border / --primary，中间档「跟随系统」直接落在客户端自身背景色上。
+  // 整页换肤交给宿主的 View Transition 交叉淡化（main.js 编排），本控件在交叉淡化期间挂起绘制，
+  //   不再逐帧插值整屏色层，避免切换时全屏重绘。
+  // =========================================================================
+  const AGThemeTriSwitch = (function () {
+    const TRACK_W = 236;
+    const TRACK_H = 118;
+    const THUMB_W = 102;
+    const THUMB_H = 98;
+    const TRAVEL_PX = 114;
+    const CANVAS_CSS = 72;
+    const DURATION_MS = 460;
+    const ZOOM = 0.22;
+    // 档位：0 = 深色（左，弯月）· 0.5 = 跟随系统（中，电脑）· 1 = 浅色（右，太阳）
+    const STOPS = { dark: 0, auto: 0.5, light: 1 };
+    const ORDER = ['dark', 'auto', 'light'];
+    const DAY_GLOW = { c1: [255, 183, 3], c2: [255, 132, 0], core: [255, 245, 214] };
+    const NIGHT_GLOW = { c1: [165, 180, 252], c2: [99, 102, 241], core: [255, 255, 255] };
+    const FALLBACK_HOST_DARK = {
+      surface: [27, 27, 29, 1], bg: [24, 24, 24, 1], fg: [255, 255, 255, 1],
+      border: [255, 255, 255, 0.1], accent: [120, 73, 209, 1], isLight: false
+    };
+    const FALLBACK_HOST_LIGHT = {
+      surface: [244, 244, 245, 1], bg: [255, 255, 255, 1], fg: [24, 24, 27, 1],
+      border: [0, 0, 0, 0.1], accent: [50, 116, 246, 1], isLight: true
+    };
+    const FALLBACK_HOST = FALLBACK_HOST_DARK;
+
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    const lerpRGB = (c0, c1, t) => [0, 1, 2].map(i => Math.round(lerp(c0[i], c1[i], t)));
+    const css = (rgb, a = 1) => (a < 1 ? `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a.toFixed(3)})` : `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`);
+    const mixRGB = (a, b, t) => lerpRGB(a, b, clamp(t, 0, 1));
+    const relLum = (rgb) => {
+      const ch = (v) => { const c = clamp(v, 0, 255) / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+      return 0.2126 * ch(rgb[0]) + 0.7152 * ch(rgb[1]) + 0.0722 * ch(rgb[2]);
+    };
+    // 沿黑 / 白方向把颜色压到目标亮度，保留宿主色相
+    const withLum = (rgb, target) => {
+      const cur = relLum(rgb);
+      const tgt = clamp(target, 0, 1);
+      if (Math.abs(cur - tgt) < 0.004) return [rgb[0], rgb[1], rgb[2]];
+      const dir = tgt < cur ? [0, 0, 0] : [255, 255, 255];
+      let lo = 0, hi = 1;
+      for (let i = 0; i < 14; i++) {
+        const t = (lo + hi) / 2;
+        const l = relLum(mixRGB(rgb, dir, t));
+        if (dir[0] === 0 ? l > tgt : l < tgt) lo = t; else hi = t;
+      }
+      return mixRGB(rgb, dir, (lo + hi) / 2);
+    };
+    const tri = (lo, mid, hi, p) => (p <= 0.5 ? lerp(lo, mid, p * 2) : lerp(mid, hi, (p - 0.5) * 2));
+    const triRGB = (lo, mid, hi, p) => (p <= 0.5 ? lerpRGB(lo, mid, p * 2) : lerpRGB(mid, hi, (p - 0.5) * 2));
+
+    function hslToRgbArr(h, s, l) {
+      const hn = ((h % 360) + 360) % 360;
+      const sn = clamp(s, 0, 100) / 100;
+      const ln = clamp(l, 0, 100) / 100;
+      const c = (1 - Math.abs(2 * ln - 1)) * sn;
+      const x = c * (1 - Math.abs(((hn / 60) % 2) - 1));
+      const m = ln - c / 2;
+      let r1 = 0, g1 = 0, b1 = 0;
+      if (hn < 60) { r1 = c; g1 = x; }
+      else if (hn < 120) { r1 = x; g1 = c; }
+      else if (hn < 180) { g1 = c; b1 = x; }
+      else if (hn < 240) { g1 = x; b1 = c; }
+      else if (hn < 300) { r1 = x; b1 = c; }
+      else { r1 = c; b1 = x; }
+      return [
+        clamp(Math.round((r1 + m) * 255), 0, 255),
+        clamp(Math.round((g1 + m) * 255), 0, 255),
+        clamp(Math.round((b1 + m) * 255), 0, 255)
+      ];
+    }
+
+    /**
+     * 解析常见 CSS 颜色字符串为 [r, g, b, a]，自动丢弃完全透明值（如 rgba(0, 0, 0, 0)），
+     * 避免把未设背景色的透明容器误判为纯黑色。
+     */
+    function parseColor(raw) {
+      if (!raw || typeof raw !== 'string') return null;
+      const s = raw.trim().toLowerCase();
+      if (!s || s === 'transparent' || s === 'none') return null;
+      if (s[0] === '#') {
+        const hex = s.slice(1);
+        const expand = (h) => h.split('').map(c => parseInt(c + c, 16));
+        if (hex.length === 3 || hex.length === 4) {
+          const v = expand(hex);
+          if (v.some(n => !Number.isFinite(n))) return null;
+          const a = hex.length === 4 ? v[3] / 255 : 1;
+          if (a <= 0.01) return null;
+          return [v[0], v[1], v[2], a];
+        }
+        if (hex.length === 6 || hex.length === 8) {
+          const v = [0, 1, 2].map(i => parseInt(hex.slice(i * 2, i * 2 + 2), 16));
+          if (v.some(n => !Number.isFinite(n))) return null;
+          const a = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1;
+          if (a <= 0.01) return null;
+          return [v[0], v[1], v[2], a];
+        }
+        return null;
+      }
+      const srgbMatch = s.match(/^color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+%?))?\s*\)$/);
+      if (srgbMatch) {
+        const a = srgbMatch[4] == null ? 1 : (srgbMatch[4].slice(-1) === '%' ? parseFloat(srgbMatch[4]) / 100 : parseFloat(srgbMatch[4]));
+        if (!Number.isFinite(a) || a <= 0.01) return null;
+        return [srgbMatch[1], srgbMatch[2], srgbMatch[3]].map((v) => clamp(Math.round(parseFloat(v) * 255), 0, 255)).concat(clamp(a, 0, 1));
+      }
+      const rgbMatch = s.match(/^rgba?\(([^)]+)\)$/);
+      if (rgbMatch) {
+        const parts = rgbMatch[1].replace(/\//g, ' ').split(/[\s,]+/).filter(Boolean);
+        const nums = parts.slice(0, 3).map(parseFloat);
+        const aRaw = parts[3];
+        const a = aRaw == null ? 1 : (aRaw.slice(-1) === '%' ? parseFloat(aRaw) / 100 : parseFloat(aRaw));
+        if (nums.some(n => !Number.isFinite(n)) || !Number.isFinite(a) || a <= 0.01) return null;
+        return [clamp(Math.round(nums[0]), 0, 255), clamp(Math.round(nums[1]), 0, 255), clamp(Math.round(nums[2]), 0, 255), clamp(a, 0, 1)];
+      }
+      const hslMatch = s.match(/^hsla?\(([^)]+)\)$/);
+      if (hslMatch) {
+        const parts = hslMatch[1].replace(/\//g, ' ').split(/[\s,]+/).filter(Boolean);
+        if (parts.length < 3) return null;
+        const h = parseFloat(parts[0]);
+        const sat = parseFloat(parts[1]);
+        const lig = parseFloat(parts[2]);
+        const aRaw = parts[3];
+        const a = aRaw == null ? 1 : (aRaw.slice(-1) === '%' ? parseFloat(aRaw) / 100 : parseFloat(aRaw));
+        if (![h, sat, lig, a].every(Number.isFinite) || a <= 0.01) return null;
+        const rgb = hslToRgbArr(h, sat, lig);
+        return [rgb[0], rgb[1], rgb[2], clamp(a, 0, 1)];
+      }
+      return null;
+    }
+
+    function resolveCssColorWithProbe(raw, doc, win) {
+      const direct = parseColor(raw);
+      if (direct) return direct;
+      if (!raw || typeof raw !== 'string') return null;
+      const trimmed = raw.trim();
+      if (!trimmed || /^transparent$/i.test(trimmed) || /^none$/i.test(trimmed)) return null;
+      try {
+        if (!doc || !win || typeof win.getComputedStyle !== 'function' || typeof doc.createElement !== 'function') return null;
+        const container = doc.body || doc.documentElement;
+        if (!container || typeof container.appendChild !== 'function') return null;
+        let probe = doc.__agTriColorProbe;
+        if (!probe || !probe.isConnected) {
+          probe = doc.createElement('div');
+          probe.setAttribute?.('data-ag-ws-owned', 'true');
+          probe.setAttribute?.('aria-hidden', 'true');
+          probe.style.cssText = 'position:fixed;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;z-index:-1;';
+          container.appendChild(probe);
+          doc.__agTriColorProbe = probe;
+        }
+        probe.style.color = '';
+        probe.style.color = trimmed;
+        const computed = win.getComputedStyle(probe)?.color || '';
+        return parseColor(computed);
+      } catch {
+        return null;
+      }
+    }
+
+    function inferHostThemeLight(doc, win, opts = {}) {
+      const mode = opts?.mode;
+      if (mode === 'light') return true;
+      if (mode === 'dark') return false;
+      const eff = opts?.effective;
+      if (eff === 'light') return true;
+      if (eff === 'dark') return false;
+      try {
+        const root = doc?.documentElement;
+        const body = doc?.body;
+        const attrVals = [
+          root?.getAttribute?.('data-theme'),
+          root?.getAttribute?.('data-agy-theme'),
+          root?.getAttribute?.('data-color-scheme'),
+          body?.getAttribute?.('data-theme'),
+          body?.getAttribute?.('data-agy-theme'),
+          body?.getAttribute?.('data-color-scheme')
+        ].map(v => String(v || '').trim().toLowerCase());
+        if (attrVals.some(v => v === 'light')) return true;
+        if (attrVals.some(v => v === 'dark')) return false;
+        if (body?.classList?.contains('theme-light') || body?.classList?.contains('light') || root?.classList?.contains('light') || body?.classList?.contains('vscode-light')) return true;
+        if (body?.classList?.contains('theme-dark') || body?.classList?.contains('dark') || root?.classList?.contains('dark') || body?.classList?.contains('vscode-dark')) return false;
+        const csScheme = String(root?.style?.colorScheme || body?.style?.colorScheme || '').trim().toLowerCase();
+        if (csScheme === 'light') return true;
+        if (csScheme === 'dark') return false;
+        if (typeof win?.matchMedia === 'function') {
+          return Boolean(win.matchMedia('(prefers-color-scheme: light)')?.matches);
+        }
+      } catch { }
+      return null;
+    }
+
+    // 读取宿主客户端的真实配色：沿祖先链向上查找首个非透明标题栏底色，并兼容 oklch/hsl/color-mix 等现代 CSS 变量
+    function readHostTokens(hostEl, opts = {}) {
+      const doc = opts.document || (hostEl && hostEl.ownerDocument) || (typeof document !== 'undefined' ? document : null);
+      const win = opts.window || (doc && doc.defaultView) || (typeof window !== 'undefined' ? window : null);
+      const styleOf = (el) => { try { return el && win && typeof win.getComputedStyle === 'function' ? win.getComputedStyle(el) : null; } catch { return null; } };
+      const rootStyle = styleOf(doc && doc.documentElement);
+      const bodyStyle = styleOf(doc && doc.body);
+      const readVar = (name) => {
+        try {
+          const fromRoot = rootStyle?.getPropertyValue?.(name)?.trim() || '';
+          if (fromRoot) return fromRoot;
+          return bodyStyle?.getPropertyValue?.(name)?.trim() || '';
+        } catch { return ''; }
+      };
+      const pick = (...candidates) => {
+        for (const raw of candidates) {
+          const parsed = resolveCssColorWithProbe(raw, doc, win);
+          if (parsed && parsed[3] > 0.05) return parsed;
+        }
+        return null;
+      };
+      // 沿挂载父节点向上找第一个真正有背景色（非透明）的祖先元素，避免透明菜单行被误读为纯黑
+      let ancestorSurface = null;
+      try {
+        let cur = hostEl && hostEl.parentElement;
+        let depth = 0;
+        while (cur && cur !== doc?.body && cur !== doc?.documentElement && depth < 6) {
+          const st = styleOf(cur);
+          const parsed = parseColor(st?.backgroundColor);
+          if (parsed && parsed[3] > 0.05) {
+            ancestorSurface = parsed;
+            break;
+          }
+          cur = cur.parentElement;
+          depth += 1;
+        }
+      } catch { }
+      const rawSurface = ancestorSurface || pick(readVar('--sidebar'), bodyStyle?.backgroundColor, rootStyle?.backgroundColor, readVar('--background'));
+      const rawBg = pick(bodyStyle?.backgroundColor, rootStyle?.backgroundColor, readVar('--background')) || rawSurface;
+      const hintedLight = inferHostThemeLight(doc, win, opts);
+      let isLight;
+      if (opts?.mode === 'light') {
+        isLight = true;
+      } else if (opts?.mode === 'dark') {
+        isLight = false;
+      } else if (opts?.effective === 'light' || opts?.effective === 'dark') {
+        isLight = opts.effective === 'light';
+      } else if (rawBg) {
+        isLight = relLum(rawBg) > 0.5;
+      } else if (rawSurface) {
+        isLight = relLum(rawSurface) > 0.5;
+      } else if (hintedLight !== null) {
+        isLight = hintedLight;
+      } else {
+        isLight = false;
+      }
+      const fb = isLight ? FALLBACK_HOST_LIGHT : FALLBACK_HOST_DARK;
+      const surface = rawSurface ? rawSurface.slice() : fb.surface.slice();
+      const bg = rawBg ? rawBg.slice() : fb.bg.slice();
+      const fg = pick(readVar('--foreground'), bodyStyle?.color, rootStyle?.color) || fb.fg.slice();
+      const border = resolveCssColorWithProbe(readVar('--border'), doc, win) || fb.border.slice();
+      const accent = pick(readVar('--primary'), readVar('--accent'), readVar('--ag-accent')) || fb.accent.slice();
+      return { surface, bg, fg, border, accent, isLight };
+    }
+
+    // 三档调色板：夜 = 压暗的宿主色，中 = 与当前标题栏明暗协调的宿主色，日 = 柔和提亮的浅色凹槽
+    function buildStops(t) {
+      const surface = t.surface;
+      const accent = t.accent;
+      const isLight = Boolean(t.isLight);
+      const surfaceLum = relLum(surface);
+      // 护栏：跟随系统（中间档）必须与当前有效明暗一致，杜绝浅色标题栏上出现黑块或深色标题栏上出现白块
+      const alignedSurface = (isLight && surfaceLum <= 0.5)
+        ? FALLBACK_HOST_LIGHT.surface
+        : (!isLight && surfaceLum > 0.5 ? FALLBACK_HOST_DARK.surface : surface);
+      const alignedLum = relLum(alignedSurface);
+      const darkBase = surfaceLum <= 0.5 ? surface : FALLBACK_HOST_DARK.surface;
+      const lightBase = surfaceLum > 0.5 ? surface : FALLBACK_HOST_LIGHT.surface;
+      const lightBaseLum = relLum(lightBase);
+
+      const nightTrack = withLum(darkBase, Math.min(0.014, relLum(darkBase) * 0.65));
+      const midTrack = isLight
+        ? withLum(alignedSurface, clamp(alignedLum - 0.08, 0.78, 0.87))
+        : withLum(alignedSurface, clamp(alignedLum * 0.72, 0.012, 0.032));
+      const dayTrack = withLum(lightBase, clamp(lightBaseLum - 0.06, 0.80, 0.89));
+
+      const nightThumb = withLum(nightTrack, 0.062);
+      const midThumb = isLight
+        ? withLum(midTrack, 0.995)
+        : withLum(midTrack, clamp(relLum(midTrack) + 0.042, 0.062, 0.115));
+      const dayThumb = withLum(dayTrack, 0.995);
+
+      const glowNightC1 = mixRGB(NIGHT_GLOW.c1, accent, 0.22);
+      const glowNightC2 = mixRGB(NIGHT_GLOW.c2, accent, 0.22);
+      const glowMidC1 = withLum(accent, isLight ? 0.56 : 0.62);
+      const glowMidC2 = [accent[0], accent[1], accent[2]];
+      const glowMidCore = withLum(accent, 0.96);
+      const glowDayC1 = mixRGB(DAY_GLOW.c1, accent, 0.16);
+      const glowDayC2 = mixRGB(DAY_GLOW.c2, accent, 0.16);
+      return {
+        track: [nightTrack, midTrack, dayTrack],
+        thumb: [nightThumb, midThumb, dayThumb],
+        glowC1: [glowNightC1, glowMidC1, glowDayC1],
+        glowC2: [glowNightC2, glowMidC2, glowDayC2],
+        glowCore: [NIGHT_GLOW.core, glowMidCore, DAY_GLOW.core],
+        accent: [mixRGB(accent, [108, 140, 255], 0.5), accent, mixRGB(accent, [255, 159, 28], 0.35)],
+        rim: [0.09, isLight ? 0.18 : 0.2, 0.2],
+        insetDark: [0.68, isLight ? 0.07 : 0.42, 0.06],
+        insetLight: [0.05, isLight ? 0.65 : 0.06, 0.78],
+        outA: [0.55, isLight ? 0.08 : 0.32, 0.08],
+        outB: [0.4, isLight ? 0.05 : 0.2, 0.05],
+        thumbAlpha1: [0.88, 0.98, 0.99],
+        thumbAlpha2: [0.84, 0.95, 0.97],
+        innerHl: [0.26, isLight ? 0.92 : 0.32, 0.95],
+        thumbShadow: [0.55, isLight ? 0.12 : 0.32, 0.12]
+      };
+    }
+
+    function paletteAt(stops, p) {
+      const track = triRGB(stops.track[0], stops.track[1], stops.track[2], p);
+      const thumb = triRGB(stops.thumb[0], stops.thumb[1], stops.thumb[2], p);
+      const rimRgb = relLum(track) < 0.5 ? mixRGB(track, [255, 255, 255], 0.55) : mixRGB(track, [0, 0, 0], 0.3);
+      return {
+        track,
+        thumb,
+        thumb2: mixRGB(thumb, track, 0.34),
+        border: css(rimRgb, tri(stops.rim[0], stops.rim[1], stops.rim[2], p)),
+        shadowIn: `inset 0 4px 12px rgba(0,0,0,${tri(stops.insetDark[0], stops.insetDark[1], stops.insetDark[2], p).toFixed(3)}), inset 0 -2px 6px rgba(255,255,255,${tri(stops.insetLight[0], stops.insetLight[1], stops.insetLight[2], p).toFixed(3)})`,
+        shadowOut: `0 16px 38px rgba(0,0,0,${tri(stops.outA[0], stops.outA[1], stops.outA[2], p).toFixed(3)}), 0 2px 6px rgba(0,0,0,${tri(stops.outB[0], stops.outB[1], stops.outB[2], p).toFixed(3)})`,
+        thumbAlpha1: tri(stops.thumbAlpha1[0], stops.thumbAlpha1[1], stops.thumbAlpha1[2], p),
+        thumbAlpha2: tri(stops.thumbAlpha2[0], stops.thumbAlpha2[1], stops.thumbAlpha2[2], p),
+        innerHl: tri(stops.innerHl[0], stops.innerHl[1], stops.innerHl[2], p),
+        thumbShadow: `0 10px 26px rgba(0,0,0,${tri(stops.thumbShadow[0], stops.thumbShadow[1], stops.thumbShadow[2], p).toFixed(3)})`,
+        glowC1: triRGB(stops.glowC1[0], stops.glowC1[1], stops.glowC1[2], p),
+        glowC2: triRGB(stops.glowC2[0], stops.glowC2[1], stops.glowC2[2], p),
+        glowCore: triRGB(stops.glowCore[0], stops.glowCore[1], stops.glowCore[2], p),
+        accent: triRGB(stops.accent[0], stops.accent[1], stops.accent[2], p),
+        // 点阵色按滑块亮度取反，保证三档都有对比
+        dot: lerpRGB([255, 255, 255], [24, 24, 30], clamp((relLum(thumb) - 0.28) / 0.3, 0, 1))
+      };
+    }
+
+    function generateMoonPoints() {
+      const pts = [];
+      const step = 3.9;
+      for (let gy = -5; gy <= 5; gy++) {
+        for (let gx = -5; gx <= 5; gx++) {
+          const distOuter = Math.hypot(gx + 0.5, gy - 0.3);
+          const distInner = Math.hypot(gx - 2.0, gy + 1.4);
+          if (distOuter <= 4.35 && distInner >= 3.45) pts.push({ x: gx * step - 2, y: gy * step + 1, size: 1.42, isStar: false });
+        }
+      }
+      [
+        { x: 11.5, y: -12.5, size: 1.35 }, { x: 11.5, y: -16.0, size: 1.05 }, { x: 11.5, y: -9.0, size: 1.05 },
+        { x: 8.0, y: -12.5, size: 1.05 }, { x: 15.0, y: -12.5, size: 1.05 }, { x: 3.5, y: -17.5, size: 0.95 }, { x: 18.0, y: -4.5, size: 0.95 }
+      ].forEach(s => pts.push({ ...s, isStar: true }));
+      return pts;
+    }
+
+    function generateSunPoints() {
+      const pts = [];
+      const step = 3.7;
+      for (let gy = -2; gy <= 2; gy++) {
+        for (let gx = -2; gx <= 2; gx++) {
+          if (Math.abs(gx) === 2 && Math.abs(gy) === 2) continue;
+          pts.push({ x: gx * step, y: gy * step, size: 1.38 });
+        }
+      }
+      [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(([dx, dy]) => {
+        for (let k = 1; k <= 3; k++) { const d = 11.8 + k * 3.7; pts.push({ x: dx * d, y: dy * d, size: k === 3 ? 1.05 : 1.28 }); }
+      });
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([dx, dy]) => {
+        for (let k = 1; k <= 2; k++) { const d = (10.5 + k * 3.6) * 0.7071; pts.push({ x: dx * d, y: dy * d, size: k === 2 ? 1.0 : 1.22 }); }
+      });
+      return pts;
+    }
+
+    // 跟随系统：同样的圆角方块点阵画一台显示器（屏幕外框 + 底座）
+    function generateMonitorPoints() {
+      const pts = [];
+      const step = 3.8;
+      for (let gx = -4; gx <= 4; gx++) {
+        for (let gy = -4; gy <= 1; gy++) {
+          const edge = gx === -4 || gx === 4 || gy === -4 || gy === 1;
+          if (edge) pts.push({ x: gx * step, y: gy * step - 2, size: 1.38 });
+        }
+      }
+      pts.push({ x: 0, y: 2 * step - 2, size: 1.3 }, { x: 0, y: 3 * step - 2, size: 1.3 });
+      for (let gx = -2; gx <= 2; gx++) pts.push({ x: gx * step, y: 3.9 * step - 2, size: 1.3 });
+      return pts;
+    }
+
+    function pairParticles(fromPts, toPts, seedStart) {
+      const sortByAngle = (arr) => arr.slice().sort((a, b) => Math.atan2(a.y, a.x) - Math.atan2(b.y, b.x));
+      const a = sortByAngle(fromPts);
+      const b = sortByAngle(toPts);
+      const maxLen = Math.max(a.length, b.length);
+      let seed = seedStart;
+      const rand = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+      const out = [];
+      for (let i = 0; i < maxLen; i++) {
+        const m = a[i % a.length];
+        const s = b[i % b.length];
+        out.push({
+          x0: m.x, y0: m.y, size0: m.size, isStar: Boolean(m.isStar), ghost0: i >= a.length,
+          x1: s.x, y1: s.y, size1: s.size, ghost1: i >= b.length,
+          burstAngle: rand() * Math.PI * 2, burstRadius: 10 + rand() * 20, swirl: (rand() - 0.5) * 2.4,
+          phase: rand() * Math.PI * 2, twinkleSpeed: 0.0025 + rand() * 0.003
+        });
+      }
+      return out;
+    }
+
+    const MOON = generateMoonPoints();
+    const MONITOR = generateMonitorPoints();
+    const SUN = generateSunPoints();
+    const SEGMENTS = [pairParticles(MOON, MONITOR, 42), pairParticles(MONITOR, SUN, 42)];
+
+    // =====================================================================
+    // 换肤罩层（main.js 编排）的两处关键修复
+    // 1. 矩形底框根因：旧实现用 clip-path: path(evenodd, 大矩形 + 胶囊矩形扣洞) 从全屏罩层里
+    //    硬边挖出一个矩形洞。切换瞬间洞内仍是切换前的页面底色（实测 RGB(31,31,31) / RGB(244,244,244)），
+    //    洞外已被罩层刷成目标底色，于是胶囊外围闪出一个 71 帧（1.18s）的矩形方框，
+    //    并且每次拖动预览都会重写一次 path 造成整屏 1920x1080 重新裁剪 → 卡顿。
+    //    现在改成「内切椭圆 + 羽化」的软洞遮罩：遮罩由径向渐变生成，几何上不存在任何矩形边，
+    //    且按矩形签名缓存，拖动时不再反复重建。
+    // 2. 罩层底色改为跟随宿主真实底色推出来的目标明度，避免罩层淡出时页面跳色。
+    // =====================================================================
+    const WASH_HOLE_FEATHER_PX = 10;
+    // 软洞内透明核心占内切椭圆半径的比例：0..CORE 完全不盖住光斑，CORE..1 羽化过渡，
+    // 1 以外（即胶囊圆角矩形之外）罩层完全不透明 —— 于是胶囊外围不存在任何未被罩住的底色，
+    // 也就不可能出现矩形方框，同时中心那片仍是「开关本体可见」的柔和光斑。
+    const WASH_HOLE_CORE_RATIO = 0.62;
+
+    function buildWashHoleMask(rect = {}, opts = {}) {
+      const width = Number(rect.width);
+      const height = Number(rect.height);
+      if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+        return { maskImage: '', webkitMaskImage: '', available: false };
+      }
+      const left = Number(rect.left) || 0;
+      const top = Number(rect.top) || 0;
+      const coreRatio = clamp(Number(opts.coreRatio) || WASH_HOLE_CORE_RATIO, 0.2, 0.95);
+      const cx = left + width / 2;
+      const cy = top + height / 2;
+      // 内切椭圆：外缘严格落在胶囊圆角矩形内部（不留任何露底的矩形带）
+      const atLeastPx = (v) => Math.max(3, Number(v) || 3);
+      const rx = atLeastPx(width / 2 - 0.5);
+      const ry = atLeastPx(height / 2 - 0.5);
+      const innerPct = Number((coreRatio * 100).toFixed(2));
+      const image = `radial-gradient(ellipse ${rx.toFixed(2)}px ${ry.toFixed(2)}px at ${cx.toFixed(2)}px ${cy.toFixed(2)}px, transparent 0, transparent ${innerPct}%, #000 100%)`;
+      return {
+        maskImage: image,
+        webkitMaskImage: image,
+        available: true,
+        centerX: Number(cx.toFixed(2)),
+        centerY: Number(cy.toFixed(2)),
+        radiusX: Number(rx.toFixed(2)),
+        radiusY: Number(ry.toFixed(2)),
+        signature: `${width.toFixed(1)}x${height.toFixed(1)}@${left.toFixed(1)},${top.toFixed(1)}`
+      };
+    }
+
+    // 由宿主真实底色推出目标明暗的罩层底色（保留宿主角，去掉硬编码 #f7f7f8 / #181818 的跳色）
+    function resolveWashBackgroundForTarget(hostEl, targetEff) {
+      const fallback = targetEff === 'light' ? '#f7f7f8' : '#181818';
+      try {
+        const doc = (hostEl && hostEl.ownerDocument) || (typeof document !== 'undefined' ? document : null);
+        const win = (doc && doc.defaultView) || (typeof window !== 'undefined' ? window : null);
+        if (!doc || !win || typeof win.getComputedStyle !== 'function') return fallback;
+        const rootStyle = doc.documentElement ? win.getComputedStyle(doc.documentElement) : null;
+        const bodyStyle = doc.body ? win.getComputedStyle(doc.body) : null;
+        const hostStyle = hostEl && hostEl !== doc.body && hostEl !== doc.documentElement ? win.getComputedStyle(hostEl) : null;
+        const candidates = [
+          hostStyle?.backgroundColor,
+          rootStyle?.getPropertyValue?.('--sidebar')?.trim(),
+          bodyStyle?.backgroundColor,
+          rootStyle?.backgroundColor,
+          rootStyle?.getPropertyValue?.('--background')?.trim()
+        ];
+        let base = null;
+        for (const raw of candidates) {
+          const parsed = parseColor(raw);
+          if (parsed && parsed[3] > 0.05) { base = parsed; break; }
+        }
+        if (!base) return fallback;
+        const rgb = withLum(base, targetEff === 'light' ? 0.955 : 0.012);
+        return css(rgb);
+      } catch {
+        return fallback;
+      }
+    }
+
+    // p ∈ [0,1]：前半段 弯月→电脑，后半段 电脑→太阳；每段两端准确聚焦、中点打散
+    function renderParticles(ctx, p, now, dotRgb) {
+      const size = CANVAS_CSS;
+      ctx.clearRect(0, 0, size, size);
+      const seg = p <= 0.5 ? 0 : 1;
+      const t = seg === 0 ? clamp(p * 2, 0, 1) : clamp((p - 0.5) * 2, 0, 1);
+      const scatter = Math.sin(t * Math.PI);
+      const easeT = easeInOutCubic(t);
+      const dot = Array.isArray(dotRgb) ? dotRgb : lerpRGB([255, 255, 255], [24, 24, 30], clamp((p - 0.5) * 2, 0, 1));
+      const nightGlowAlpha = Math.max(0, 1 - p * 1.45);
+      // 夜间光晕：逐点 shadowBlur 是这块画布最贵的部分（每个点一次模糊），改成画布整体的 CSS drop-shadow，量化后只在变化时写
+      const glowKey = nightGlowAlpha > 0.02 ? Math.round(nightGlowAlpha * 20) : 0;
+      const cvs = ctx.canvas;
+      if (cvs && cvs.__agGlowKey !== glowKey) {
+        cvs.__agGlowKey = glowKey;
+        const ga = glowKey / 20;
+        cvs.style.filter = glowKey ? `drop-shadow(0 0 ${(2.2 * ga).toFixed(2)}px ${css(NIGHT_GLOW.c1, 0.85 * ga)})` : 'none';
+      }
+      ctx.save();
+      // 同一透明度档的点合并成一条路径一次填充，避免每点一次 beginPath / fill / 颜色字符串
+      const buckets = new Map();
+      for (const pt of SEGMENTS[seg]) {
+        const bx = lerp(pt.x0, pt.x1, easeT);
+        const by = lerp(pt.y0, pt.y1, easeT);
+        const angle = pt.burstAngle + pt.swirl * scatter;
+        const x = size / 2 + bx + Math.cos(angle) * pt.burstRadius * scatter + Math.cos(now * 0.0022 + pt.phase) * 2.2 * scatter;
+        const y = size / 2 + by + Math.sin(angle) * pt.burstRadius * scatter + Math.sin(now * 0.0026 + pt.phase) * 2.2 * scatter;
+        // 缩到菜单行尺寸后点阵偏细，点径放大 1.3 倍保持可辨认
+        const r = lerp(pt.size0, pt.size1, easeT) * (1 - 0.16 * scatter) * 1.3;
+        let alpha = 1;
+        if (pt.ghost0) alpha *= clamp(t * 2.2, 0, 1);
+        if (pt.ghost1) alpha *= clamp((1 - t) * 2.2, 0, 1);
+        if (pt.isStar && seg === 0 && t < 0.35) alpha *= lerp(0.58 + 0.42 * Math.sin(now * pt.twinkleSpeed + pt.phase), 1, t / 0.35);
+        if (alpha <= 0.02) continue;
+        const key = Math.min(20, Math.max(1, Math.round(alpha * 20)));
+        let list = buckets.get(key);
+        if (!list) { list = []; buckets.set(key, list); }
+        list.push(x, y, r);
+      }
+      const hasRoundRect = typeof ctx.roundRect === 'function';
+      for (const [key, list] of buckets) {
+        ctx.fillStyle = css(dot, key / 20);
+        ctx.beginPath();
+        for (let i = 0; i < list.length; i += 3) {
+          const x = list[i], y = list[i + 1], r = list[i + 2];
+          if (hasRoundRect) ctx.roundRect(x - r, y - r, r * 2, r * 2, r * 0.55);
+          else ctx.rect(x - r, y - r, r * 2, r * 2);
+        }
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    const STYLE = `
+      :host { all: initial; display: inline-flex; align-items: center; margin-left: 8px; -webkit-app-region: no-drag; app-region: no-drag;
+        width: ${Math.round(TRACK_W * ZOOM)}px; height: ${Math.round(TRACK_H * ZOOM)}px;
+        background: transparent; border: none; contain: none; }
+      .wrap { zoom: ${ZOOM}; position: relative; display: inline-flex; user-select: none; touch-action: none; background: transparent; }
+      .track { position: relative; width: ${TRACK_W}px; height: ${TRACK_H}px; border-radius: 42px; background: var(--track-bg);
+        box-shadow: var(--track-shadow-in), var(--track-shadow-out); border: 1px solid var(--track-border); cursor: pointer; outline: none; box-sizing: border-box;
+        transition: background-color 180ms ease, border-color 180ms ease; }
+      .track:focus-visible { box-shadow: var(--track-shadow-in), var(--track-shadow-out), 0 0 0 10px var(--accent-hex); }
+      .anchor { position: absolute; top: 10px; left: 10px; width: ${THUMB_W}px; height: ${THUMB_H}px; will-change: transform; pointer-events: none; background: transparent; }
+      .bloom { position: absolute; inset: -14px; border-radius: 40px; pointer-events: none; z-index: 1; filter: blur(12px); opacity: .7; overflow: hidden; }
+      .bloom::before { content: ""; position: absolute; inset: -45%;
+        background: conic-gradient(from 132deg, transparent 0deg, transparent 165deg, var(--glow-c2) 230deg, var(--glow-c1) 285deg, var(--glow-core) 318deg, var(--glow-c1) 340deg, transparent 360deg); }
+      .halo { position: absolute; inset: -3px; border-radius: 31px; z-index: 2; filter: blur(5px); opacity: .9; overflow: hidden; }
+      .halo::before { content: ""; position: absolute; inset: -55%;
+        background: conic-gradient(from 132deg, transparent 0deg, transparent 185deg, var(--glow-c2) 245deg, var(--glow-c1) 292deg, var(--glow-core) 322deg, var(--glow-c1) 342deg, transparent 360deg); }
+      .crisp { position: absolute; inset: -1.5px; border-radius: 29.5px; padding: 2.2px; z-index: 5; pointer-events: none; overflow: hidden;
+        -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+      .crisp::before { content: ""; position: absolute; inset: -55%;
+        background: conic-gradient(from 132deg, rgba(255,255,255,.08) 0deg, rgba(255,255,255,.08) 195deg, var(--glow-c2) 252deg, var(--glow-c1) 295deg, var(--glow-core) 324deg, #FFFFFF 336deg, var(--glow-c1) 348deg, rgba(255,255,255,.08) 360deg); }
+      .body { position: relative; width: 100%; height: 100%; border-radius: 28px; z-index: 3; overflow: hidden; display: flex; align-items: center; justify-content: center;
+        background: linear-gradient(145deg, var(--thumb-bg-1) 0%, var(--thumb-bg-2) 100%);
+        box-shadow: var(--thumb-shadow), inset 0 1.5px 1px var(--thumb-inner-hl), inset 0 -1.5px 4px rgba(0,0,0,.12);
+        transition: transform .18s cubic-bezier(.22,1,.36,1); }
+      .wrap.is-dragging .body { transform: scale(.97); }
+      .reflect { position: absolute; inset: 0; border-radius: 28px; opacity: .22; filter: blur(6px); pointer-events: none; overflow: hidden; }
+      .reflect::before { content: ""; position: absolute; inset: -55%;
+        background: conic-gradient(from 132deg, transparent 0deg, transparent 210deg, var(--glow-c1) 315deg, transparent 360deg); }
+      .track:hover .bloom::before, .track:hover .halo::before, .track:hover .crisp::before, .track:hover .reflect::before,
+      .wrap.is-dragging .bloom::before, .wrap.is-dragging .halo::before, .wrap.is-dragging .crisp::before, .wrap.is-dragging .reflect::before,
+      :host([data-transitioning="true"]) .bloom::before, :host([data-transitioning="true"]) .halo::before,
+      :host([data-transitioning="true"]) .crisp::before, :host([data-transitioning="true"]) .reflect::before {
+        will-change: transform;
+        animation: agTriGlowSpin 3.6s linear infinite;
+      }
+      @keyframes agTriGlowSpin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .bloom::before, .halo::before, .crisp::before, .reflect::before { animation: none !important; }
+      }
+      canvas { position: relative; z-index: 4; width: ${CANVAS_CSS}px; height: ${CANVAS_CSS}px; display: block; }
+    `;
+
+    function mount(opts = {}) {
+      const doc = opts.document || document;
+      const win = opts.window || window;
+      const hostEl = doc.createElement('div');
+      hostEl.id = 'ag-theme-tri-switch-host';
+      hostEl.setAttribute('data-ag-ws-owned', 'true');
+      hostEl.setAttribute('data-ag-theme-tri-switch', 'true');
+      const sr = hostEl.attachShadow ? hostEl.attachShadow({ mode: 'open' }) : hostEl;
+      const st = doc.createElement('style');
+      st.textContent = STYLE;
+      sr.appendChild(st);
+      const wrap = doc.createElement('div');
+      wrap.className = 'wrap';
+      const track = doc.createElement('div');
+      track.className = 'track';
+      track.setAttribute('role', 'slider');
+      track.setAttribute('tabindex', '0');
+      track.setAttribute('aria-valuemin', '0');
+      track.setAttribute('aria-valuemax', '2');
+      track.setAttribute('aria-label', opts.labels?.group || 'Theme');
+      const anchor = doc.createElement('div');
+      anchor.className = 'anchor';
+      const mk = (cls) => { const n = doc.createElement('div'); n.className = cls; return n; };
+      const body = mk('body');
+      body.appendChild(mk('reflect'));
+      const canvas = doc.createElement('canvas');
+      body.appendChild(canvas);
+      anchor.append(mk('bloom'), mk('halo'), body, mk('crisp'));
+      track.appendChild(anchor);
+      wrap.appendChild(track);
+      sr.appendChild(wrap);
+      const ctx = canvas.getContext && canvas.getContext('2d');
+      const setupCanvas = () => {
+        const dpr = Math.min(win.devicePixelRatio || 1, 2.5);
+        canvas.width = Math.round(CANVAS_CSS * dpr);
+        canvas.height = Math.round(CANVAS_CSS * dpr);
+        if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      };
+      setupCanvas();
+
+      const s = { progress: 0.5, mode: 'auto', animating: false, from: 0.5, to: 0.5, startAt: 0, dragging: false, hasDragged: false, dragX: 0, dragP: 0,
+        glowAngle: 132, glowVelocity: 0.22, rafId: 0, pending: null, suspended: false, suspendedAt: 0, applied: false, lastFrameTs: 0, lastCanvasTs: 0, lastAngleWrite: 0,
+        stops: null, paletteTimer: 0, schemeSyncTimers: [], hostObserver: null, ancestorObserver: null, mediaCleanup: null,
+        paletteBucket: -1, thumbAnim: null, animElapsedAtSuspend: 0, lastEffective: null };
+      const now = () => (win.performance || Date).now();
+      const reducedMotion = () => { try { return Boolean(win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches); } catch { return false; } };
+      const systemEffective = () => { try { return win.matchMedia?.('(prefers-color-scheme: light)')?.matches ? 'light' : 'dark'; } catch { return 'dark'; } };
+      const effectiveOf = (mode, overrideEffective = null) => {
+        if (mode === 'light') return 'light';
+        if (mode === 'dark') return 'dark';
+        if (overrideEffective === 'light' || overrideEffective === 'dark') return overrideEffective;
+        try {
+          const fromHost = opts.getEffective?.();
+          if (fromHost === 'light' || fromHost === 'dark') return fromHost;
+        } catch { }
+        return systemEffective();
+      };
+      const computeCurrentStops = (overrideEffective = null) => {
+        const eff = effectiveOf(s.mode, overrideEffective);
+        const tokens = readHostTokens(hostEl, { document: doc, window: win, mode: s.mode, effective: eff });
+        return { stops: buildStops(tokens), eff };
+      };
+      s.stops = buildStops(readHostTokens(hostEl, { document: doc, window: win, mode: s.mode, effective: effectiveOf(s.mode) }));
+
+      // 宿主配色刷新：主题变化后重算三档调色板（低频、去抖，不在换肤动画中途做布局读取）
+      const refreshHostPalette = (force = false, overrideEffective = null) => {
+        if ((s.suspended || s.animating || s.dragging) && !force) return;
+        try {
+          const { stops, eff } = computeCurrentStops(overrideEffective);
+          s.stops = stops;
+          s.lastEffective = eff;
+          hostEl.setAttribute('data-effective', eff);
+          s.paletteBucket = -1;
+          const pal = applySwitchAtProgress(s.progress, { force: true });
+          if (ctx) renderParticles(ctx, s.progress, now(), pal.dot);
+        } catch { }
+      };
+      const schedulePaletteRefresh = (delayMs = 140, overrideEffective = null) => {
+        if (s.paletteTimer) return;
+        s.paletteTimer = win.setTimeout(() => {
+          s.paletteTimer = 0;
+          if (s.animating || s.dragging) {
+            schedulePaletteRefresh(140, overrideEffective);
+            return;
+          }
+          refreshHostPalette(false, overrideEffective);
+        }, Math.max(0, Number(delayMs) || 0));
+      };
+      const clearSchemeSyncTimers = () => {
+        for (const tid of s.schemeSyncTimers) {
+          try { win.clearTimeout(tid); } catch { }
+        }
+        s.schemeSyncTimers.length = 0;
+      };
+
+      // 滑块位移走合成线程（WAAPI transform）：宿主换肤卡住主线程的那 ~350-500ms 里，
+      // 旧实现靠 rAF 逐帧写 transform，会整段冻住再单帧跳跃；现在位移不受主线程阻塞影响。
+      const THUMB_EASING = 'cubic-bezier(.645,.045,.355,1)'; // 与 easeInOutCubic 对齐
+      const readThumbProgress = () => {
+        try {
+          if (!s.thumbAnim) return s.progress;
+          const cs = win.getComputedStyle(anchor);
+          const raw = String(cs?.transform || '');
+          const m = raw.match(/matrix(?:3d)?\(([^)]+)\)/);
+          if (m) {
+            const parts = m[1].split(',').map(Number);
+            const tx = parts.length >= 16 ? parts[12] : parts[4];
+            if (Number.isFinite(tx)) return clamp(tx / TRAVEL_PX, 0, 1);
+          }
+          if (raw === 'none') return s.progress;
+        } catch { }
+        return s.progress;
+      };
+      const stopThumbAnimation = (commitProgress = null) => {
+        const anim = s.thumbAnim;
+        s.thumbAnim = null;
+        if (anim) { try { anim.cancel(); } catch { } }
+        if (commitProgress != null) {
+          try { anchor.style.transform = `translate3d(${(clamp(commitProgress, 0, 1) * TRAVEL_PX).toFixed(2)}px, 0, 0)`; } catch { }
+        }
+      };
+      const startThumbAnimation = (fromP, toP, durationMs) => {
+        if (!anchor || typeof anchor.animate !== 'function') { stopThumbAnimation(toP); return false; }
+        try {
+          stopThumbAnimation();
+          const anim = anchor.animate(
+            [
+              { transform: `translate3d(${(clamp(fromP, 0, 1) * TRAVEL_PX).toFixed(2)}px, 0, 0)` },
+              { transform: `translate3d(${(clamp(toP, 0, 1) * TRAVEL_PX).toFixed(2)}px, 0, 0)` }
+            ],
+            { duration: Math.max(1, Math.round(durationMs)), easing: THUMB_EASING, fill: 'forwards' }
+          );
+          s.thumbAnim = anim;
+          const settle = () => {
+            if (s.thumbAnim !== anim) return;
+            s.thumbAnim = null;
+            try { anim.cancel(); } catch { }
+            try { anchor.style.transform = `translate3d(${(clamp(toP, 0, 1) * TRAVEL_PX).toFixed(2)}px, 0, 0)`; } catch { }
+          };
+          if (typeof anim.finished?.then === 'function') anim.finished.then(settle, () => { });
+          else anim.onfinish = settle;
+          return true;
+        } catch {
+          stopThumbAnimation(toP);
+          return false;
+        }
+      };
+
+      // 每帧重写 ~12 个自定义属性会让三层 blur 锥形渐变整块重新栅格化（高刷屏卡顿主因）。
+      // 将色温量化成 8% 一档（共 ~12 档），叠加轨道原生 CSS 过渡，重栅格化开销降到最低且色温连续。
+      const PALETTE_QUANT_STEP = 0.08;
+      const applyPaletteAt = (p, force = false) => {
+        const clamped = clamp(p, 0, 1);
+        const bucket = Math.round(clamped / PALETTE_QUANT_STEP);
+        if (!force && bucket === s.paletteBucket) return paletteAt(s.stops, clamped);
+        s.paletteBucket = bucket;
+        const pal = paletteAt(s.stops, clamped);
+        const set = (k, v) => hostEl.style.setProperty(k, v);
+        set('--glow-c1', css(pal.glowC1));
+        set('--glow-c2', css(pal.glowC2));
+        set('--glow-core', css(pal.glowCore));
+        set('--accent-hex', css(pal.accent));
+        set('--track-bg', css(pal.track));
+        set('--track-border', pal.border);
+        set('--track-shadow-in', pal.shadowIn);
+        set('--track-shadow-out', pal.shadowOut);
+        set('--thumb-bg-1', css(pal.thumb, pal.thumbAlpha1));
+        set('--thumb-bg-2', css(pal.thumb2, pal.thumbAlpha2));
+        set('--thumb-inner-hl', `rgba(255,255,255,${pal.innerHl.toFixed(3)})`);
+        set('--thumb-shadow', pal.thumbShadow);
+        return pal;
+      };
+
+      const applySwitchAtProgress = (p, opts = {}) => {
+        const pal = applyPaletteAt(p, Boolean(opts.force));
+        // 合成线程动画接管期间不再逐帧写 transform，避免与 WAAPI 抢同一属性造成抖动
+        if (!s.thumbAnim) {
+          try { anchor.style.transform = `translate3d(${(clamp(p, 0, 1) * TRAVEL_PX).toFixed(2)}px, 0, 0)`; } catch { }
+        }
+        return pal;
+      };
+
+      const reflectStatic = (mode, overrideEffective = null) => {
+        s.mode = mode;
+        const idx = ORDER.indexOf(mode);
+        track.setAttribute('aria-valuenow', String(Math.max(0, idx)));
+        const label = opts.labels?.[mode] || mode;
+        track.setAttribute('aria-valuetext', label);
+        track.title = `${opts.labels?.group || ''} · ${label}`;
+        hostEl.setAttribute('data-mode', mode);
+        const eff = effectiveOf(mode, overrideEffective);
+        s.lastEffective = eff;
+        hostEl.setAttribute('data-effective', eff);
+      };
+
+      // 按需绘制：流光已改为纯 CSS 合成层 rotate 动画，主线程 rAF 仅在滑块切态动画或拖动期间运行，静止态严格 0 rAF、0 CSS 变量写入。
+      const frame = (ts) => {
+        s.rafId = 0;
+        if (s.suspended || !hostEl.isConnected) return;
+        s.lastFrameTs = ts;
+        let progressDirty = false;
+        if (s.animating && !s.dragging) {
+          const rawT = clamp((ts - s.startAt) / DURATION_MS, 0, 1);
+          const nextProgress = lerp(s.from, s.to, easeInOutCubic(rawT));
+          progressDirty = Math.abs(nextProgress - s.progress) > 0.0003;
+          s.progress = nextProgress;
+          if (rawT >= 1) {
+            s.progress = s.to;
+            progressDirty = true;
+            s.animating = false;
+            if (!s.applied && s.pending) { s.applied = true; s.pending(); }
+            s.pending = null;
+            hostEl.removeAttribute('data-transitioning');
+          }
+        }
+        if (progressDirty || s.dragging) {
+          if (s.dragging && s.hasDragged) { try { opts.onDragProgress?.(s.progress, s.mode); } catch { } }
+          const isTerminal = !s.animating && !s.dragging;
+          const pal = applySwitchAtProgress(s.progress, { force: isTerminal });
+          // 高刷屏（240Hz/500Hz）下将 2D Canvas 点阵节流到约 60fps，WAAPI 滑块位移仍走全刷新率合成线程
+          if (ctx && (isTerminal || !s.lastCanvasTs || (ts - s.lastCanvasTs) >= 15)) {
+            s.lastCanvasTs = ts;
+            renderParticles(ctx, s.progress, ts, pal.dot);
+          }
+        }
+        if (s.animating || s.dragging) s.rafId = win.requestAnimationFrame(frame);
+      };
+      const kick = () => { if (!s.rafId && !s.suspended && (s.animating || s.dragging)) s.rafId = win.requestAnimationFrame(frame); };
+
+      // 宿主整页换肤期间暂停本控件绘制，避免与宿主整窗重绘抢主线程；
+      // 暂停时把合成线程上的滑块动画也一起「定格」，恢复后从同一位置续走，不让滑块与色温进度错位。
+      const suspend = () => {
+        if (s.suspended) return;
+        s.suspended = true;
+        s.suspendedAt = now();
+        s.animElapsedAtSuspend = clamp(s.suspendedAt - s.startAt, 0, DURATION_MS);
+        if (s.animating) {
+          const p = readThumbProgress();
+          s.progress = p;
+          stopThumbAnimation(p);
+        }
+        try { win.cancelAnimationFrame?.(s.rafId); } catch { }
+        s.rafId = 0;
+      };
+      const resume = () => {
+        if (!s.suspended) return;
+        s.suspended = false;
+        const pausedMs = Math.max(0, now() - s.suspendedAt);
+        if (s.animating) {
+          // 时间轴整体后移暂停时长，滑块与点阵从暂停位置继续
+          s.startAt += pausedMs;
+          startThumbAnimation(s.progress, s.to, Math.max(1, DURATION_MS - clamp(s.animElapsedAtSuspend || 0, 0, DURATION_MS)));
+        }
+        s.lastFrameTs = 0;
+        refreshHostPalette(true);
+        const pal = applySwitchAtProgress(s.progress);
+        if (ctx) renderParticles(ctx, s.progress, now(), pal.dot);
+        kick();
+      };
+
+      // 选中档位立即交给宿主侧换肤：整窗底色随滑块位移连续渐变，控件自身继续逐帧绘制（不挂起、不等快照）
+      const runSceneTransition = (mode) => {
+        let result = null;
+        try { result = opts.onSelect?.(mode); } catch { }
+        if (result && typeof result.then === 'function') {
+          result.then(() => refreshHostPalette(true), () => refreshHostPalette(true));
+        }
+        return result;
+      };
+
+      const choose = (mode) => {
+        if (!ORDER.includes(mode)) return;
+        const prevEff = s.lastEffective;
+        reflectStatic(mode);
+        if (mode === 'auto' && s.lastEffective !== prevEff && !s.animating) {
+          try { s.stops = computeCurrentStops().stops; } catch { }
+        }
+        if (reducedMotion()) {
+          stopThumbAnimation(STOPS[mode]);
+          s.animating = false;
+          s.progress = STOPS[mode];
+          s.paletteBucket = -1;
+          const pal = applySwitchAtProgress(s.progress, { force: true });
+          if (ctx) renderParticles(ctx, s.progress, now(), pal.dot);
+          runSceneTransition(mode);
+          return;
+        }
+        // 快速连点 / 滑动中再点：从滑块当前视觉位置接着走，不回跳或抽搐
+        s.from = clamp(readThumbProgress(), 0, 1);
+        s.progress = s.from;
+        s.to = STOPS[mode];
+        s.startAt = now();
+        s.animating = true;
+        s.applied = true;
+        s.pending = null;
+        s.glowVelocity = s.to > s.from ? 2.8 : -2.8;
+        hostEl.setAttribute('data-transitioning', 'true');
+        s.paletteBucket = -1;
+        startThumbAnimation(s.from, s.to, DURATION_MS);
+        runSceneTransition(mode);
+        kick();
+      };
+      const nearestMode = (p) => (p < 0.25 ? 'dark' : (p > 0.75 ? 'light' : 'auto'));
+
+      track.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        // 拖动接管：先把合成线程上的滑块动画定格在当前视觉位置，避免两只手同时写 transform
+        if (s.thumbAnim) {
+          const visual = readThumbProgress();
+          stopThumbAnimation(visual);
+          s.progress = visual;
+          s.animating = false;
+        }
+        s.dragging = true;
+        s.hasDragged = false;
+        s.dragX = e.clientX;
+        s.dragP = s.progress;
+        wrap.classList.add('is-dragging');
+        try { track.setPointerCapture(e.pointerId); } catch { }
+        kick();
+      });
+      track.addEventListener('pointermove', (e) => {
+        if (!s.dragging) return;
+        const dx = (e.clientX - s.dragX) / ZOOM;
+        if (Math.abs(dx) > 4 / ZOOM * 0.5) s.hasDragged = true;
+        if (s.hasDragged) {
+          const prev = s.progress;
+          s.progress = clamp(s.dragP + dx / TRAVEL_PX, 0, 1);
+          s.glowAngle = (s.glowAngle + (s.progress - prev) * 180) % 360;
+          kick();
+        }
+      });
+      const endDrag = (e) => {
+        if (!s.dragging) return;
+        s.dragging = false;
+        wrap.classList.remove('is-dragging');
+        try { if (track.hasPointerCapture(e.pointerId)) track.releasePointerCapture(e.pointerId); } catch { }
+        if (s.hasDragged) {
+          const next = nearestMode(s.progress);
+          if (next === s.mode) { try { opts.onDragCancel?.(); } catch { } }
+          choose(next);
+          return;
+        }
+        // 点击：按点击位置落在轨道的左 / 中 / 右区域选择档位
+        const r = track.getBoundingClientRect();
+        const ratio = r.width > 0 ? clamp((e.clientX - r.left) / r.width, 0, 1) : 0.5;
+        choose(ratio < 1 / 3 ? 'dark' : (ratio > 2 / 3 ? 'light' : 'auto'));
+      };
+      track.addEventListener('pointerup', endDrag);
+      track.addEventListener('pointercancel', endDrag);
+      track.addEventListener('keydown', (e) => {
+        const idx = ORDER.indexOf(s.mode);
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); choose(ORDER[Math.max(0, idx - 1)]); }
+        else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); choose(ORDER[Math.min(ORDER.length - 1, idx + 1)]); }
+        else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); choose(ORDER[(idx + 1) % ORDER.length]); }
+      });
+
+      const initial = opts.getMode?.() || 'auto';
+      reflectStatic(initial);
+      s.progress = STOPS[initial] ?? 0.5;
+      try { s.stops = computeCurrentStops().stops; } catch { }
+      const bootPal = applySwitchAtProgress(s.progress, { force: true });
+      if (ctx) renderParticles(ctx, s.progress, now(), bootPal.dot);
+
+      const THEME_OBSERVE_ATTRS = ['class', 'style', 'data-theme', 'data-agy-theme', 'data-color-scheme', 'data-mode'];
+      const observeAncestors = () => {
+        try {
+          s.ancestorObserver?.disconnect?.();
+          s.ancestorObserver = null;
+          if (!hostEl.parentElement || typeof win.MutationObserver !== 'function') return;
+          const ancObs = new win.MutationObserver(() => schedulePaletteRefresh(60));
+          let cur = hostEl.parentElement;
+          let depth = 0;
+          while (cur && cur !== doc.body && cur !== doc.documentElement && depth < 4) {
+            ancObs.observe(cur, { attributes: true, attributeFilter: THEME_OBSERVE_ATTRS });
+            cur = cur.parentElement;
+            depth += 1;
+          }
+          s.ancestorObserver = ancObs;
+        } catch { }
+      };
+
+      // 宿主主题变化（原生设置页 / 系统深浅色）后重新贴合配色；首次挂载后再读一次（此时已插入菜单行）
+      try {
+        s.hostObserver = new win.MutationObserver(() => schedulePaletteRefresh(60));
+        if (doc.body) s.hostObserver.observe(doc.body, { attributes: true, attributeFilter: THEME_OBSERVE_ATTRS });
+        if (doc.documentElement) s.hostObserver.observe(doc.documentElement, { attributes: true, attributeFilter: THEME_OBSERVE_ATTRS });
+        if (typeof win.matchMedia === 'function') {
+          const mql = win.matchMedia('(prefers-color-scheme: light)');
+          const onScheme = () => {
+            if (s.mode !== 'auto') return;
+            // 系统深浅色变化瞬间立即以最新系统明暗重绘开关，随后短延迟再校对一次宿主真实标题栏色相
+            const sysEff = systemEffective();
+            refreshHostPalette(true, sysEff);
+            clearSchemeSyncTimers();
+            for (const delayMs of [160, 420]) {
+              const tid = win.setTimeout(() => {
+                if (s.mode !== 'auto' || s.suspended) return;
+                refreshHostPalette(true, systemEffective());
+              }, delayMs);
+              s.schemeSyncTimers.push(tid);
+            }
+          };
+          if (typeof mql?.addEventListener === 'function') { mql.addEventListener('change', onScheme); s.mediaCleanup = () => { try { mql.removeEventListener('change', onScheme); } catch { } }; }
+          else if (typeof mql?.addListener === 'function') { mql.addListener(onScheme); s.mediaCleanup = () => { try { mql.removeListener(onScheme); } catch { } }; }
+          // 减少动态效果开关变化时立即重新起流 / 停流
+          const rmql = win.matchMedia('(prefers-reduced-motion: reduce)');
+          const onReduced = () => { schedulePaletteRefresh(60); kick(); };
+          if (typeof rmql?.addEventListener === 'function') rmql.addEventListener('change', onReduced);
+          else if (typeof rmql?.addListener === 'function') rmql.addListener(onReduced);
+          const prevCleanup = s.mediaCleanup;
+          s.mediaCleanup = () => {
+            try { prevCleanup?.(); } catch { }
+            try { rmql?.removeEventListener?.('change', onReduced); rmql?.removeListener?.(onReduced); } catch { }
+          };
+        }
+      } catch { }
+      win.setTimeout(() => {
+        observeAncestors();
+        if (!s.suspended) { refreshHostPalette(true); }
+      }, 0);
+
+      return {
+        host: hostEl,
+        sync(mode, effective = null) {
+          if (s.animating || s.dragging || hostEl.getAttribute('data-transitioning') === 'true' || !ORDER.includes(mode)) return;
+          const nextEff = effectiveOf(mode, effective);
+          if (mode === s.mode) {
+            if (nextEff !== s.lastEffective) {
+              refreshHostPalette(true, nextEff);
+            }
+            return;
+          }
+          reflectStatic(mode, nextEff);
+          s.progress = STOPS[mode];
+          refreshHostPalette(true, nextEff);
+        },
+        refreshPalette: refreshHostPalette,
+        choose,
+        suspend,
+        resume,
+        isBusy: () => s.animating || s.dragging,
+        isSuspended: () => Boolean(s.suspended),
+        getState: () => ({ mode: s.mode, effective: s.lastEffective || effectiveOf(s.mode), progress: Number(s.progress.toFixed(4)), animating: Boolean(s.animating), dragging: Boolean(s.dragging), suspended: Boolean(s.suspended), thumbAnimating: Boolean(s.thumbAnim) }),
+        destroy() {
+          try { win.cancelAnimationFrame?.(s.rafId); } catch { }
+          try { stopThumbAnimation(); } catch { }
+          try { s.paletteTimer && win.clearTimeout(s.paletteTimer); } catch { }
+          try { clearSchemeSyncTimers(); } catch { }
+          try { s.hostObserver?.disconnect?.(); } catch { }
+          try { s.ancestorObserver?.disconnect?.(); } catch { }
+          try { s.mediaCleanup?.(); } catch { }
+          try { hostEl.remove(); } catch { }
+        }
+      };
+    }
+
+    return {
+      mount,
+      generateMoonPoints,
+      generateSunPoints,
+      generateMonitorPoints,
+      renderParticles,
+      parseColor,
+      readHostTokens,
+      paletteAt,
+      buildStops,
+      buildWashHoleMask,
+      resolveWashBackgroundForTarget,
+      WASH_HOLE_FEATHER_PX,
+      STOPS,
+      ORDER
+    };
+  })();
+  if (typeof window !== 'undefined') window.AGThemeTriSwitch = AGThemeTriSwitch;

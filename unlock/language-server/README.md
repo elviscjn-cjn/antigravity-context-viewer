@@ -55,7 +55,7 @@ python unlock/language-server/patch-language_server.py --mode 256k   # 完全还
 
 版本适应：按**字节模式**匹配不写死偏移（脚本跨 197,971,968 与 197,992,960 字节两个
 版本实测命中）；CONST 形状多候选时以 default 站点做 ±8KB 锚点收窄，仍不唯一则中止
-并提示先还原备份，绝不乱改。
+并提示先还原备份，不会盲目覆盖。
 
 ## Gate 3B：为什么 512K/983K 档要一起打
 

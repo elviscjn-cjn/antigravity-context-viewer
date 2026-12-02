@@ -110,9 +110,13 @@ test('CLI 启动链路适配器: 解析、备份、增强生成与原样恢复�
     assert.ok(updatedSettings.statusLine.command.includes('statusline'));
     assert.equal(updatedSettings.statusLine.command.startsWith('node "'), false, '命令绝不能包含外层转义引号，防止 Go statusline_runner 误当成文件名');
 
-    const testNoSpaces = buildCompatibleStatusLineCommand('D:/my-tools/cli.js');
-    assert.equal(testNoSpaces, 'node D:/my-tools/cli.js statusline');
+    const cliJsPath = path.join(path.parse(tmpDir).root, 'my-tools', 'cli.js');
+    const testNoSpaces = buildCompatibleStatusLineCommand(cliJsPath);
+    assert.equal(testNoSpaces, `node ${cliJsPath.replace(/\\/g, '/')} statusline`);
     assert.equal(testNoSpaces.includes('"'), false);
+    if (process.platform !== 'win32') {
+      assert.equal(buildCompatibleStatusLineCommand('/opt/my-tools/cli.js'), 'node /opt/my-tools/cli.js statusline');
+    }
 
     // 4. 状态检查验证
     const st = statusCliAdapter({ proxyScript, settingsPath });
@@ -220,7 +224,7 @@ test('CLI 终端伴随监视守护: PID 绑定注册、同目录防串线与未�
   }
 });
 
-test('Step 7.1: 无代理原脚本适配与无 .bak 还原绝不注入硬编码 127.0.0.1:7897 或 D:\\agy\\bin\\agy.exe', () => {
+test('Step 7.1: 无代理原脚本适配与无 .bak 还原不注入硬编码 127.0.0.1:7897 或 D:\\agy\\bin\\agy.exe', () => {
   const tmpDir = makeTempDir('acm-adapter-noproxy-');
   try {
     const proxyDir = path.join(tmpDir, 'proxy-bin');
@@ -253,6 +257,56 @@ test('Step 7.1: 无代理原脚本适配与无 .bak 还原绝不注入硬编码 
     assert.equal(restoredContent.includes('D:\\agy\\bin\\agy.exe'), false, '无 .bak 还原不得硬编码 D:\\agy\\bin\\agy.exe');
     assert.ok(restoredContent.includes(path.resolve(rawBinary)));
     assert.equal(isScriptAdapted(restoredContent), false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Issue #146 安全回归: getShortPath 遇到 cmd 元字符或非绝对路径时原样返回，不拼进 shell 执行', () => {
+  const { getShortPath } = require('./meter-cli-adapter');
+  const src = fs.readFileSync(path.join(__dirname, 'meter-cli-adapter.js'), 'utf8');
+  const fnSrc = src.slice(src.indexOf('function getShortPath('), src.indexOf('function buildCompatibleStatusLineCommand('));
+  assert.doesNotMatch(fnSrc, /\bexecSync\(/, 'getShortPath 不得再用 execSync 拼接整条 shell 命令');
+  assert.ok(fnSrc.includes('["&|<>^%!`'), '必须拒绝含 cmd 元字符的路径');
+  const B = String.fromCharCode(92);
+  for (const bad of [
+    'C:' + B + 'Program Files & calc',
+    'C:' + B + 'Program Files' + B + '" & calc & "',
+    'C:' + B + 'Dir With %PATH% Var',
+    'C:' + B + 'Dir | whoami',
+    'relative path'
+  ]) {
+    assert.equal(getShortPath(bad), bad, `危险或相对路径必须原样返回: ${bad}`);
+  }
+  if (process.platform === 'win32' && fs.existsSync('C:' + B + 'Program Files')) {
+    const short = getShortPath('C:' + B + 'Program Files');
+    assert.ok(!short.includes(' '), '真实存在的含空格绝对路径仍应解析为 8.3 短名');
+  }
+});
+
+test('Issue #146 回归: 用户 settings.json 损坏时 installCliAdapter 不得以空对象覆盖写回，并上报 statusLineError', () => {
+  const { installCliAdapter } = require('./meter-cli-adapter');
+  const tmpDir = makeTempDir('acm-adapter-corrupt-');
+  try {
+    const proxyDir = path.join(tmpDir, 'proxy-bin');
+    const binDir = path.join(tmpDir, 'bin');
+    fs.mkdirSync(proxyDir, { recursive: true });
+    fs.mkdirSync(binDir, { recursive: true });
+    const proxyScript = path.join(proxyDir, 'agy.cmd');
+    const rawBinary = path.join(binDir, 'agy.exe');
+    const companionScript = path.join(tmpDir, 'meter-cli-companion.js');
+    const settingsPath = path.join(tmpDir, 'settings.json');
+    fs.writeFileSync(proxyScript, ['@echo off', `"${rawBinary}" %*`, 'exit /b %errorlevel%'].join('\r\n'), 'utf8');
+    fs.writeFileSync(rawBinary, 'mock-binary', 'utf8');
+    fs.writeFileSync(companionScript, '// mock companion', 'utf8');
+    const corrupt = '{ "model": "Gemini 4 Hydrogen", "mcpServers": { "a": 1 }, ';
+    fs.writeFileSync(settingsPath, corrupt, 'utf8');
+
+    const res = installCliAdapter({ proxyScript, rawBinary, companionPath: companionScript, settingsPath });
+    assert.equal(res.ok, true);
+    assert.equal(res.statusLineConfigured, false);
+    assert.ok(res.statusLineError, '解析失败必须上报 statusLineError');
+    assert.equal(fs.readFileSync(settingsPath, 'utf8'), corrupt, '损坏的用户配置必须原样保留，不得被覆盖');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

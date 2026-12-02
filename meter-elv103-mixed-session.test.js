@@ -16,7 +16,7 @@ function makeTempDir(prefix = 'acm-elv103-') {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
-test('ELV-103 1: 中途换模型、Orchestrator 各变体与模型未知按实际执行模型独立分桶且与会话总量恒等', async () => {
+test('1: 中途换模型、Orchestrator 各变体与模型未知按实际执行模型独立分桶且与会话总量恒等', async () => {
   const cascadeId = '11111111-2222-4333-8444-555555555555';
   const turns = [
     { stepIndex: 0, timestamp: Date.parse('2026-11-20T10:00:00Z'), preview: 'Mixed models round 1' },
@@ -198,7 +198,7 @@ test('ELV-103 1: 中途换模型、Orchestrator 各变体与模型未知按实�
   assert.equal(costRes.modelKey, 'gemini-4-carbon');
 });
 
-test('ELV-103 2: 跨源重复 (bot-*/RPC/#step + Orchestrator M667 双记) 严格消重、同 step 真重试不误合并且三端统一', async () => {
+test('2: 跨源重复 (bot-*/RPC/#step + Orchestrator M667 双记) 严格消重、同 step 真重试不误合并且三端统一', async () => {
   const tmpDir = makeTempDir('acm-elv103-xsrc-');
   const agDir = path.join(tmpDir, 'antigravity');
   const agCliDir = path.join(tmpDir, 'antigravity-cli');

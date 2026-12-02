@@ -1554,7 +1554,7 @@ test('加固回归：0 字节新建 .db 安全跳过不建锁 + 超过 200 条�
   }
 });
 
-test('输入栏状态条与 5 行卡片：三组信息、精确千分位、缓存命中率公式、三语与 ELV-64 商城避让', async () => {
+test('输入栏状态条与 5 行卡片：三组信息、精确千分位、缓存命中率公式、三语与商城避让', async () => {
   const h = createV089DomSandbox();
   try {
     // 1. 注入 5 轮 83 步调用数据，未缓存 144,035，缓存读取 12,306,944，输出 85,595，速度 213 tok/s，上下文 22%
@@ -2086,5 +2086,223 @@ test('Phase 3 (图 5): requestedModel 占位符映射、回退路由保留、短
     }
   } finally {
     fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+test('gen_metadata 官方 usage 与 context_window_metadata 真实分段解码', () => {
+  const child = (label, tokens) => encodeLenField(5, Buffer.concat([
+    encodeLenField(1, label),
+    encodeVarintField(3, tokens)
+  ]));
+  const group = (label, tokens, children) => encodeLenField(1, Buffer.concat([
+    encodeLenField(1, label),
+    encodeVarintField(4, tokens),
+    ...children
+  ]));
+  const breakdown = Buffer.concat([
+    group('System Prompt', 3000, [child('identity', 99)]),
+    group('Chat Messages', 9000, [child('7: USER_INPUT', 4000), child('8: PLANNER_RESPONSE', 5000)])
+  ]);
+  const cwm = Buffer.concat([
+    encodeVarintField(1, 32000),
+    encodeVarintField(2, 512000),
+    encodeLenField(3, breakdown)
+  ]);
+  const usage = Buffer.concat([
+    encodeVarintField(2, 1000),
+    encodeVarintField(3, 200),
+    encodeVarintField(5, 800),
+    encodeVarintField(9, 50),
+    encodeVarintField(10, 180)
+  ]);
+  const meta = Buffer.concat([
+    encodeLenField(4, usage),
+    encodeLenField(9, encodeLenField(10, cwm)),
+    encodeLenField(19, 'gemini-4-hydrogen')
+  ]);
+  const blob = Buffer.concat([encodeLenField(1, meta), encodeVarintField(2, 7)]);
+
+  const entries = collector.extractStepMetaFromGenMetadataBlob(blob);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].stepIndex, 7);
+  assert.deepEqual(entries[0].usage, {
+    inputTokens: 1000,
+    outputTokens: 200,
+    cacheReadTokens: 800,
+    thinkingTokens: 50,
+    responseTokens: 180
+  });
+  assert.equal(entries[0].context.usedTokens, 32000);
+  assert.equal(entries[0].context.maxTokens, 512000);
+  assert.equal(entries[0].context.groupTokens, 12000);
+  assert.equal(entries[0].context.groups.length, 2);
+  assert.equal(entries[0].context.groups[0].label, 'System Prompt');
+  assert.equal(entries[0].context.groups[0].tokens, 3000);
+  assert.deepEqual(entries[0].context.groups[0].children, [{ label: 'identity', tokens: 99 }]);
+  assert.deepEqual(entries[0].context.groups[1].children.map(c => c.label), ['7: USER_INPUT', '8: PLANNER_RESPONSE']);
+});
+
+test('selectStepContexts 仅保留最近步, 旧步裁掉子项但保留分组总量', () => {
+  const map = new Map();
+  for (let i = 1; i <= 60; i += 1) {
+    map.set(i, {
+      stepIndex: i,
+      context: {
+        usedTokens: 1000 + i,
+        maxTokens: 512000,
+        groupTokens: 500,
+        groups: [
+          { label: 'Tools', tokens: 300, children: [{ label: 'read_file', tokens: 300 }] },
+          { label: 'Skills', tokens: 200, children: [] }
+        ]
+      }
+    });
+  }
+  const list = collector.selectStepContexts(map, { childSteps: 40 });
+  assert.equal(list.length, 60);
+  assert.equal(list[0].stepIndex, 1);
+  assert.equal(list[59].stepIndex, 60);
+  assert.equal(list.find(x => x.stepIndex === 20).groups[0].children.length, 0, '第 20 步超出子项窗口');
+  assert.equal(list.find(x => x.stepIndex === 20).groups[0].tokens, 300, '旧步仍保留分组总量');
+  assert.equal(list.find(x => x.stepIndex === 21).groups[0].children.length, 1, '第 21 步进入子项窗口');
+  assert.equal(list.find(x => x.stepIndex === 60).groups[0].children[0].label, 'read_file');
+
+  const capped = collector.selectStepContexts(map, { maxSteps: 10, childSteps: 5 });
+  assert.equal(capped.length, 10);
+  assert.equal(capped[0].stepIndex, 51);
+  assert.equal(capped[4].groups[0].children.length, 0);
+  assert.equal(capped[5].groups[0].children.length, 1);
+  assert.equal(capped[9].groups[0].children.length, 1);
+  assert.deepEqual(collector.selectStepContexts(null), []);
+  assert.deepEqual(collector.selectStepContexts(new Map([[1, { context: null }]])), []);
+});
+
+test('perf: collectTokenHistoryAsync 稳定 revision 指纹、构建哈希 stat 缓存与 collectTurnState 轻量摘要快速通道', async () => {
+  const os = require('node:os');
+  const http = require('node:http');
+  const collector = require('./meter-collector');
+  const { getHostCoreBuildId } = require('./modules-config');
+  const { getRendererBuildId, getWatchBundleBuildId } = require('./install');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-perf-pipe-'));
+  let srv = null;
+  try {
+    // 1. 构建哈希 stat 门禁缓存与文件修改即时失效
+    const fakeRepo = path.join(tmpDir, 'repo');
+    fs.mkdirSync(fakeRepo, { recursive: true });
+    const fakeRenderer = path.join(fakeRepo, 'meter-renderer.js');
+    const fakePkg = path.join(fakeRepo, 'package.json');
+    fs.writeFileSync(fakeRenderer, '/* v1 */', 'utf8');
+    fs.writeFileSync(fakePkg, '{"version":"0.9.0"}', 'utf8');
+    const rId1 = getRendererBuildId(fakeRenderer);
+    const rId2 = getRendererBuildId(fakeRenderer);
+    const hId1 = getHostCoreBuildId(fakeRepo);
+    const bId1 = getWatchBundleBuildId(fakeRepo);
+    assert.equal(rId1, rId2);
+    fs.writeFileSync(fakeRenderer, '/* v2-updated-length */', 'utf8');
+    fs.writeFileSync(fakePkg, '{"version":"0.9.0","x":1}', 'utf8');
+    assert.notEqual(getRendererBuildId(fakeRenderer), rId1, '渲染文件变更后 getRendererBuildId 必须立即更新');
+    assert.notEqual(getHostCoreBuildId(fakeRepo), hId1, '核心文件变更后 getHostCoreBuildId 必须立即更新');
+    assert.notEqual(getWatchBundleBuildId(fakeRepo), bId1, '监听包文件变更后 getWatchBundleBuildId 必须立即更新');
+
+    // 2. collectTokenHistoryAsync 稳定 revision 指纹
+    const agDir = path.join(tmpDir, 'ag');
+    const cliDir = path.join(tmpDir, 'cli');
+    const stateDir = path.join(tmpDir, 'state');
+    const convId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    const logDir = path.join(agDir, 'brain', convId, '.system_generated', 'logs');
+    fs.mkdirSync(logDir, { recursive: true });
+    fs.mkdirSync(path.join(agDir, 'conversations'), { recursive: true });
+    fs.mkdirSync(path.join(cliDir, 'conversations'), { recursive: true });
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(path.join(agDir, 'conversations', `${convId}.pb`), 'pb-perf');
+    const tIso1 = new Date(Date.now() - 120000).toISOString();
+    const tIso2 = new Date(Date.now() - 60000).toISOString();
+    fs.writeFileSync(path.join(logDir, 'transcript.jsonl'), JSON.stringify({
+      step_index: 1,
+      callId: 'perf-call-1',
+      model: 'Gemini 4 Neon (High)',
+      input_tokens: 1000,
+      cache_read_tokens: 500,
+      output_tokens: 200,
+      status: 'DONE',
+      created_at: tIso1
+    }) + '\n');
+
+    const hist1 = await collector.collectTokenHistoryAsync({ force: true, agDir, agCliDir: cliDir, stateDir, skipWslDiscovery: true });
+    const hist2 = await collector.collectTokenHistoryAsync({ force: true, agDir, agCliDir: cliDir, stateDir, skipWslDiscovery: true });
+    assert.equal(hist1.summary.grandTotalTokens, 1700);
+    assert.match(String(hist1.revision || ''), /^[0-9a-f]{16}$/);
+    assert.equal(hist1.revision, hist2.revision, '用量未变化时 revision 必须严格幂等');
+
+    fs.appendFileSync(path.join(logDir, 'transcript.jsonl'), JSON.stringify({
+      step_index: 2,
+      callId: 'perf-call-2',
+      model: 'Gemini 4 Neon (High)',
+      input_tokens: 1200,
+      cache_read_tokens: 600,
+      output_tokens: 300,
+      status: 'DONE',
+      created_at: tIso2
+    }) + '\n');
+    collector.transcriptFileCache.clear();
+    const hist3 = await collector.collectTokenHistoryAsync({ force: true, agDir, agCliDir: cliDir, stateDir, skipWslDiscovery: true });
+    assert.notEqual(hist3.revision, hist1.revision, '新增调用后 revision 必须变化');
+
+    // 3. collectTurnState 优先走 GetAllCascadeTrajectories 摘要快通，零调用全量 GetCascadeTrajectory
+    let fullTrajectoryCalls = 0;
+    const turnId = '11111111-2222-4333-8444-555555555555';
+    srv = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', c => (body += c));
+      req.on('end', () => {
+        res.setHeader('Content-Type', 'application/json');
+        if (req.url === '/') {
+          res.end('<script>window.__APP_CONFIG__={"csrfToken":"tok-perf-test"};</script>');
+          return;
+        }
+        if (req.url.endsWith('/GetCascadeTrajectory')) {
+          fullTrajectoryCalls += 1;
+          res.end(JSON.stringify({ status: 'CASCADE_RUN_STATUS_IDLE', numTotalSteps: 2, numTotalGeneratorMetadata: 1 }));
+          return;
+        }
+        if (req.url.endsWith('/GetAllCascadeTrajectories')) {
+          res.end(JSON.stringify({
+            trajectorySummaries: {
+              [turnId]: { status: 'CASCADE_RUN_STATUS_RUNNING', stepCount: 2, lastUserInputStepIndex: 0 }
+            }
+          }));
+          return;
+        }
+        if (req.url.endsWith('/GetCascadeTrajectorySteps')) {
+          res.end(JSON.stringify({
+            steps: [
+              { userInput: { userResponse: 'hi' }, metadata: { createdAt: '2026-11-23T06:00:00.000Z' } },
+              { plannerResponse: { response: 'ok' }, metadata: { createdAt: '2026-11-23T06:00:02.000Z' } }
+            ]
+          }));
+          return;
+        }
+        if (req.url.endsWith('/GetCascadeTrajectoryGeneratorMetadata')) {
+          res.end(JSON.stringify({
+            generatorMetadata: [{
+              stepIndices: [1],
+              chatModel: { usage: { model: 'MODEL_PLACEHOLDER_M535', inputTokens: 500, outputTokens: 80 } }
+            }]
+          }));
+          return;
+        }
+        res.end('{}');
+      });
+    });
+    await new Promise(resolve => srv.listen(0, '127.0.0.1', resolve));
+    const origin = `http://127.0.0.1:${srv.address().port}`;
+    const ts = await collector.collectTurnState(origin, turnId);
+    assert.equal(fullTrajectoryCalls, 0, 'GetAllCascadeTrajectories 可用时不应拉取全量 GetCascadeTrajectory');
+    assert.equal(ts.numTotalSteps, 2);
+    assert.equal(ts.cascadeStatus, 'CASCADE_RUN_STATUS_RUNNING');
+  } finally {
+    if (srv) await new Promise(resolve => srv.close(resolve));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

@@ -4,9 +4,12 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const vm = require('node:vm');
 
 const core = require('./meter-core');
+const collector = require('./meter-collector');
+const contextSettingsUi = require('./src/renderer/context-settings-ui');
 const RENDERER_SOURCE = fs.readFileSync(path.join(__dirname, 'meter-renderer.js'), 'utf8');
 
 function createSpeedUiHarness(opts = {}) {
@@ -69,6 +72,14 @@ function createSpeedUiHarness(opts = {}) {
           if (xId) docElements.set(xId, x);
         }
       },
+      prepend(x) {
+        if (x) {
+          x.parentElement = node;
+          node.children.unshift(x);
+          const xId = x.id || x.getAttribute?.('id');
+          if (xId) docElements.set(xId, x);
+        }
+      },
       contains(target) {
         if (target === node) return true;
         return node.children.some(c => c.contains?.(target));
@@ -78,7 +89,14 @@ function createSpeedUiHarness(opts = {}) {
         node.children = [];
         for (const it of items) node.appendChild(it);
       },
+      querySelector(sel) {
+        if (sel === '.ag-cm-turn-footer') {
+          return node.children.find(c => (c.className || '').split(/\s+/).includes('ag-cm-turn-footer')) || null;
+        }
+        return null;
+      },
       querySelectorAll() { return []; },
+      get firstElementChild() { return node.children[0] || null; },
       click() { listeners.get(node)?.get('click')?.(); },
       getBoundingClientRect() { return { left: 100, top: 100, width: 120, height: 24, right: 220, bottom: 124 }; },
       trigger(type, ev = {}) { listeners.get(node)?.get(type)?.(ev); }
@@ -100,12 +118,35 @@ function createSpeedUiHarness(opts = {}) {
     querySelectorAll() { return []; }
   });
 
+  const tbMain = opts.withTurnToolbar ? (() => {
+    const tb = makeEl();
+    const row = makeEl();
+    row.clientWidth = 600;
+    tb.clientWidth = 600;
+    tb.setAttribute('data-testid', 'cascade-system-message-toolbar');
+    tb.appendChild(row);
+    return { tb, row };
+  })() : null;
+  const lStore = opts.localStorageMap || new Map();
+
   let first = true;
   const sandbox = {
     location: { protocol: 'https:', hostname: '127.0.0.1', pathname: '/c/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' },
+    localStorage: {
+      getItem: k => (lStore.has(k) ? lStore.get(k) : null),
+      setItem: (k, v) => { lStore.set(k, String(v)); },
+      removeItem: k => { lStore.delete(k); }
+    },
     document: {
       createElement: () => { if (first) { first = false; return host; } return makeEl(); },
       getElementById: id => docElements.get(id) || null,
+      querySelectorAll: sel => {
+        if (tbMain && sel && sel.includes('cascade-system-message-toolbar')) return [tbMain.tb];
+        if (tbMain && sel && sel.includes('.ag-cm-turn-footer')) {
+          return tbMain.row.children.filter(c => (c.className || '').split(/\s+/).includes('ag-cm-turn-footer'));
+        }
+        return [];
+      },
       documentElement: { appendChild() { } },
       addEventListener() { },
       removeEventListener() { },
@@ -115,7 +156,9 @@ function createSpeedUiHarness(opts = {}) {
       __APP_CONFIG__: { csrfToken: 'test-csrf' },
       contextMeterAPI: {
         scan: async () => { opts.onScan?.(); return { ok: true, data: { session: null, scannedAt: Date.now() } }; },
-        getTokenHistory: async () => { opts.onGetTokenHistory?.(); return { ok: true, dailyMap: {} }; }
+        getTokenHistory: async () => { opts.onGetTokenHistory?.(); return { ok: true, dailyMap: {} }; },
+        ...(opts.getSettings ? { getSettings: opts.getSettings } : {}),
+        ...(opts.saveSettings ? { saveSettings: opts.saveSettings } : {})
       }
     },
     matchMedia: () => ({ matches: false }),
@@ -134,11 +177,13 @@ function createSpeedUiHarness(opts = {}) {
   return {
     sandbox,
     elements,
+    tbMain,
+    lStore,
     api: sandbox.__AGContextMeter
   };
 }
 
-test('ELV-91 1: 原截图长等待案例独立复算与木桶规则回归（TTFT 138.65s / 总耗时 141.99s / 输出 433 / 流速 129.6）', () => {
+test('1: 原截图长等待案例独立复算与木桶规则回归（TTFT 138.65s / 总耗时 141.99s / 输出 433 / 流速 129.6）', () => {
   const res = core.evaluateGenerationExperience({
     phase: 'final',
     ttftSec: 138.65,
@@ -178,9 +223,9 @@ test('ELV-91 1: 原截图长等待案例独立复算与木桶规则回归（TTFT
   assert.equal(streamingRes.badge.text, '漫长煎熬 · 后续极快');
 });
 
-test('ELV-91 2: 四维分档精确边界（1/10/30/80/180/300 tok/s, TTFT 600s, 总时长 3600s, E 小数边界）', () => {
+test('2: 四维分档精确边界（1/10/30/80/180/300 tok/s, TTFT 600s, 总时长 3600s, E 小数边界）', () => {
   // 纯流式 7 档左闭右开边界
-  assert.equal(core.classifyStreamSpeedTier(0.6).title, '彻底停滞');
+  assert.equal(core.classifyStreamSpeedTier(0.6).title, '基本停滞');
   assert.equal(core.classifyStreamSpeedTier(0.6).color, '#DC2626');
   assert.match(core.classifyStreamSpeedTier(0.6).comment, /Claude.*Codex.*豆包/);
   assert.doesNotMatch(core.classifyStreamSpeedTier(0.6).comment, /OpenAI/);
@@ -228,7 +273,7 @@ test('ELV-91 2: 四维分档精确边界（1/10/30/80/180/300 tok/s, TTFT 600s, 
   assert.equal(core.classifyEfficiencyGrade(19.9).grade, 'F');
 });
 
-test('ELV-91 3: 人性化分秒舍入进位、真实体量调节核对与典型五场景', () => {
+test('3: 人性化分秒舍入进位、真实体量调节核对与典型五场景', () => {
   assert.equal(core.formatHumanDuration(59.6, 'zh-CN'), '59.6s');
   assert.equal(core.formatHumanDuration(59.96, 'zh-CN'), '1 分 0 秒');
   assert.equal(core.formatHumanDuration(138.65, 'zh-CN'), '2 分 19 秒');
@@ -290,7 +335,7 @@ test('ELV-91 3: 人性化分秒舍入进位、真实体量调节核对与典型�
   assert.ok(heavyScoreWithIn.score > heavyScoreNoIn.score, '输入体量参与 N_work 应进一步提高大型重构耗时宽容度');
 });
 
-test('ELV-91 4: 防造假护栏（极小分母不造速度、缺指标不补造 E 分、样本少分开且英文不混中文）', () => {
+test('4: 防造假护栏（极小分母不造速度、缺指标不补造 E 分、样本少分开且英文不混中文）', () => {
   // ttft === duration（streamingSec === 0）且无 streamSpeed：不得除以 0.01 造假高速
   const zeroStreamDur = core.evaluateGenerationExperience({
     phase: 'final',
@@ -343,7 +388,7 @@ test('ELV-91 4: 防造假护栏（极小分母不造速度、缺指标不补造 
   }
 });
 
-test('ELV-91 5: UI 面板三阶段展示、闪电颜色联动、最新卡片/时间线 E 评分及规则版本号接入', async () => {
+test('5: UI 面板三阶段展示、闪电颜色联动、最新卡片/时间线 E 评分及规则版本号接入', async () => {
   const h = createSpeedUiHarness();
   try {
     // 1. 阶段一等待：动态变色及闪电同步（测试沙箱模拟等待状态）
@@ -405,7 +450,7 @@ test('ELV-91 5: UI 面板三阶段展示、闪电颜色联动、最新卡片/时
   }
 });
 
-test('ELV-91 6: 等待期定时轻量刷新与会话切换不触发全量历史扫描', async () => {
+test('6: 等待期定时轻量刷新与会话切换不触发全量历史扫描', async () => {
   let scanCount = 0;
   let historyScanCount = 0;
   const intervalFns = [];
@@ -447,7 +492,7 @@ test('ELV-91 6: 等待期定时轻量刷新与会话切换不触发全量历史�
   }
 });
 
-test('ELV-91 7: 短窗口样本统一显示短样本（349 tok / 4.19s / 3.89s / 0.30s -> ~1150 tok/s）、不报错说字太少且保留短窗口对照', async () => {
+test('7: 短窗口样本统一显示短样本（349 tok / 4.19s / 3.89s / 0.30s -> ~1150 tok/s）、不报错说字太少且保留短窗口对照', async () => {
   const shortCase = core.evaluateGenerationExperience({
     phase: 'final',
     outputTokens: 349,
@@ -507,7 +552,7 @@ test('ELV-91 7: 短窗口样本统一显示短样本（349 tok / 4.19s / 3.89s /
   }
 });
 
-test('ELV-91 8: 模型重复档位去重、MODEL_PLACEHOLDER_M525 映射与未映射未知处理、假轮询平稳拒绝及 5h/7d 确定性主窗口选择', () => {
+test('8: 模型重复档位去重、MODEL_PLACEHOLDER_M525 映射与未映射未知处理、假轮询平稳拒绝及 5h/7d 确定性主窗口选择', () => {
   // 1. 防止 Gemini 4 Hydrogen (High) (High) 重复档位
   const splitRes = core.splitModelDisplayAndEffort('Gemini 4 Hydrogen (High) (High)', 'High');
   assert.equal(splitRes.baseLabel, 'Gemini 4 Hydrogen');
@@ -573,7 +618,7 @@ test('ELV-91 8: 模型重复档位去重、MODEL_PLACEHOLDER_M525 映射与未�
   assert.equal(tighterSel.selectionReason, 'tighter_window');
 });
 
-test('ELV-91 9 (PR #63): 当前会话平均生成速度聚合、顶栏均速显示及卡片双指标并行展示', async () => {
+test('9 (PR #63): 当前会话平均生成速度聚合、顶栏均速显示及卡片双指标并行展示', async () => {
   // 1. summarizeSessionSpeed 累计输出 / 累计流式耗时优先（过滤未完成/估算/合成样本，缺失流式耗时回退整体耗时）
   const mixedSummary = core.summarizeSessionSpeed([
     { callId: 'c1', status: 'final', outputTokens: 200, streamingSec: 2.0, streamingTps: 100, durationSec: 3.0 },
@@ -778,6 +823,428 @@ test('Phase 3 (图 5): 移除拆解冗余按钮、保留诊断评分、requested
     const noOutUi = h.api.resolveReqSpeedDisplayForTest({ outputTokens: 0, durationSec: 1.2, status: 'final' });
     assert.equal(noOutUi.text, '—');
     assert.match(noOutUi.tooltip, /无有效输出/);
+  } finally {
+    h.api.dispose();
+  }
+});
+
+test('PR #130 & #114: 纯流式 vs 端到端统计口径对齐 (totalStreamTokens 同样本分子分母、stream/streaming 兼容、请求表默认端到端)', () => {
+  // 1. 混合样本：1 条含流式窗口 + 1 条仅含端到端耗时，totalStreamTokens 仅统计参与流式分母的同批样本
+  const mixedSummary = core.summarizeSessionSpeed([
+    { callId: 's1', status: 'final', outputTokens: 200, streamingSec: 2.0, streamingTps: 100, durationSec: 4.0 },
+    { callId: 's2', status: 'final', outputTokens: 600, durationSec: 6.0 }
+  ]);
+  assert.equal(mixedSummary.count, 2);
+  assert.equal(mixedSummary.streamCount, 1);
+  assert.equal(mixedSummary.totalOutputTokens, 800);
+  assert.equal(mixedSummary.totalStreamTokens, 200, 'totalStreamTokens 必须与 totalStreamingSec 使用同一批流式样本');
+  assert.equal(mixedSummary.totalStreamingSec, 2);
+  assert.equal(mixedSummary.avgStreamTps, 100);
+  assert.equal(mixedSummary.avgOverallTps, 80);
+
+  // 2. fallback 分支同样输出 totalStreamTokens
+  const fbSummary = core.summarizeSessionSpeed([], { outputTokens: 300, streamingSec: 3.0, streamSpeed: 100, overallTps: 60, durationSec: 5.0 });
+  assert.equal(fbSummary.totalStreamTokens, 300);
+  assert.equal(fbSummary.avgStreamTps, 100);
+  assert.equal(fbSummary.avgOverallTps, 60);
+
+  // 3. normalizeSpeedDisplayMode 兼容 'stream' 与旧偏好 'streaming'
+  assert.equal(core.normalizeSpeedDisplayMode('stream'), 'stream');
+  assert.equal(core.normalizeSpeedDisplayMode('streaming'), 'stream');
+  assert.equal(core.normalizeSpeedDisplayMode('e2e'), 'e2e');
+  assert.equal(core.normalizeSpeedDisplayMode('unknown'), 'stream');
+
+  // 4. resolveSpeedDisplayMetrics 与 pickCallDisplayTps
+  const evalMock = { streamSpeed: 150, overallTps: 120 };
+  const streamMetrics = core.resolveSpeedDisplayMetrics(mixedSummary, evalMock, 'streaming');
+  assert.equal(streamMetrics.mode, 'stream');
+  assert.equal(streamMetrics.sessionPrimaryTps, 100);
+  assert.equal(streamMetrics.sessionSecondaryTps, 80);
+  assert.equal(streamMetrics.stepPrimaryTps, 150);
+  assert.equal(streamMetrics.stepSecondaryTps, 120);
+
+  const e2eMetrics = core.resolveSpeedDisplayMetrics(mixedSummary, evalMock, 'e2e');
+  assert.equal(e2eMetrics.mode, 'e2e');
+  assert.equal(e2eMetrics.sessionPrimaryTps, 80);
+  assert.equal(e2eMetrics.sessionSecondaryTps, 100);
+  assert.equal(e2eMetrics.stepPrimaryTps, 120);
+  assert.equal(e2eMetrics.stepSecondaryTps, 150);
+
+  const sampleCall = { tps: 120, streamingTps: 150 };
+  assert.equal(core.pickCallDisplayTps(sampleCall, 'stream'), 150);
+  assert.equal(core.pickCallDisplayTps(sampleCall, 'streaming'), 150);
+  assert.equal(core.pickCallDisplayTps(sampleCall, 'e2e'), 120);
+
+  // 5. 实时请求表行速度 (resolveRequestTableSpeed / resolveRequestRowSpeed mode:'e2e') 独立保持默认端到端 (e2e)
+  const rowSpd = core.resolveRequestRowSpeed({ outputTokens: 200, streamingSec: 2.0, durationSec: 4.0, status: 'final' }, { mode: 'e2e' });
+  assert.equal(rowSpd.source, 'e2e');
+  assert.equal(rowSpd.endToEndTps, 50);
+  assert.equal(rowSpd.streamingDetail.speed, 100);
+});
+
+test('Issue #114: 速度显示口径切换 (纯流式 vs 端到端含首字)、分子分母对齐、持久化与原生设置集成', async () => {
+  // 1. Core: totalStreamTokens 与 resolveSpeedDisplayMetrics / pickCallDisplayTps
+  const mixedSummary = core.summarizeSessionSpeed([
+    { callId: 's1', status: 'final', outputTokens: 200, streamingSec: 2.0, streamingTps: 100, durationSec: 3.0 },
+    { callId: 's2', status: 'final', outputTokens: 600, streamingSec: 4.0, streamingTps: 150, durationSec: 5.0 },
+    { callId: 's3', status: 'final', outputTokens: 400, durationSec: 4.0 }
+  ]);
+  assert.equal(mixedSummary.count, 3);
+  assert.equal(mixedSummary.streamCount, 2);
+  assert.equal(mixedSummary.totalOutputTokens, 1200);
+  assert.equal(mixedSummary.totalStreamTokens, 800);
+  assert.equal(mixedSummary.totalStreamingSec, 6);
+  assert.equal(mixedSummary.totalDurationSec, 12);
+  assert.equal(mixedSummary.avgStreamTps, 133.3);
+  assert.equal(mixedSummary.avgOverallTps, 100);
+
+  const evalSample = { streamSpeed: 150, overallTps: 120 };
+  const streamMetrics = core.resolveSpeedDisplayMetrics(mixedSummary, evalSample, 'stream');
+  assert.equal(streamMetrics.mode, 'stream');
+  assert.equal(streamMetrics.sessionPrimaryTps, 133.3);
+  assert.equal(streamMetrics.sessionSecondaryTps, 100);
+  assert.equal(streamMetrics.stepPrimaryTps, 150);
+  assert.equal(streamMetrics.stepSecondaryTps, 120);
+
+  const e2eMetrics = core.resolveSpeedDisplayMetrics(mixedSummary, evalSample, 'e2e');
+  assert.equal(e2eMetrics.mode, 'e2e');
+  assert.equal(e2eMetrics.sessionPrimaryTps, 100);
+  assert.equal(e2eMetrics.sessionSecondaryTps, 133.3);
+  assert.equal(e2eMetrics.stepPrimaryTps, 120);
+  assert.equal(e2eMetrics.stepSecondaryTps, 150);
+
+  assert.equal(core.normalizeSpeedDisplayMode('e2e'), 'e2e');
+  assert.equal(core.normalizeSpeedDisplayMode('unknown'), 'stream');
+  assert.equal(core.pickCallDisplayTps({ streamingTps: 150, tps: 120 }, 'stream'), 150);
+  assert.equal(core.pickCallDisplayTps({ streamingTps: 150, tps: 120 }, 'e2e'), 120);
+  assert.equal(core.pickCallDisplayTps({ tps: 95 }, 'stream'), 95);
+
+  // 2. Collector 持久化与非法值保护
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-speed-mode-'));
+  try {
+    const defSettings = collector.getPluginSettings({ targetDir: tmpDir });
+    assert.equal(defSettings.speedDisplayMode, 'streaming'); // 工作树统一词汇：streaming（PR #130 为 stream，采集端两者均接受）
+
+    const saveRes = collector.savePluginSettings({ speedDisplayMode: 'e2e' }, { targetDir: tmpDir });
+    assert.equal(saveRes.ok, true);
+    assert.equal(collector.getPluginSettings({ targetDir: tmpDir }).speedDisplayMode, 'e2e');
+
+    collector.savePluginSettings({ speedDisplayMode: 'invalid_mode' }, { targetDir: tmpDir });
+    assert.equal(collector.getPluginSettings({ targetDir: tmpDir }).speedDisplayMode, 'e2e');
+
+    collector.savePluginSettings({ speedDisplayMode: 'streaming' }, { targetDir: tmpDir });
+    assert.equal(collector.getPluginSettings({ targetDir: tmpDir }).speedDisplayMode, 'streaming');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+});
+
+test('Issue #114 渲染端口径联动（PR #130）', async () => {
+  const savedPayloads = [];
+  const h = createSpeedUiHarness({
+    withTurnToolbar: true,
+    saveSettings: async (payload) => {
+      savedPayloads.push(payload);
+      return { ok: true };
+    }
+  });
+  try {
+    h.api.setSessionCallsForTest([
+      {
+        callId: 'm1',
+        attributedModelLabel: 'Gemini 4 Neon',
+        inputTokens: 1000,
+        outputTokens: 200,
+        ttftSec: 1.0,
+        streamingSec: 2.0,
+        durationSec: 3.0,
+        tps: 66.7,
+        streamingTps: 100.0,
+        status: 'final',
+        timestamp: 1700000001000
+      },
+      {
+        callId: 'm2',
+        attributedModelLabel: 'Gemini 4 Neon',
+        inputTokens: 1200,
+        outputTokens: 600,
+        ttftSec: 1.0,
+        streamingSec: 4.0,
+        durationSec: 5.0,
+        tps: 120.0,
+        streamingTps: 150.0,
+        status: 'final',
+        timestamp: 1700000002000
+      }
+    ], { replace: true });
+    h.api.setContextLatestForTest({
+      actual: 1800,
+      speed: {
+        tps: 120.0,
+        streamingTps: 150.0,
+        streamingSec: '4.00',
+        duration: '5.0',
+        ttft: '1.0',
+        outputTokens: 600,
+        phase: 'final',
+        status: 'final'
+      }
+    });
+
+    // 默认 stream 口径（旧顶栏 speed-amount / badge-speed 已随右上角胶囊下线，不再断言）
+    assert.equal(h.api.getSpeedDisplayMode(), 'stream');
+    assert.equal(h.elements.get('overflow-speed-val').textContent, '133.3 tok/s');
+    assert.equal(h.elements.get('speed-avg-val').textContent, '133.3 tok/s');
+    assert.equal(h.elements.get('speed-val').textContent, '150 tok/s');
+    assert.equal(h.elements.get('speed-avg-label').textContent, '会话纯流式均速');
+    assert.equal(h.elements.get('speed-val-label').textContent, '本步纯流式');
+    assert.match(h.tbMain.row.children[0].textContent, /150 tok\/s/);
+
+    // 切换为端到端口径 (e2e)
+    h.api.setSpeedDisplayMode('e2e', { persist: true });
+    assert.equal(h.api.getSpeedDisplayMode(), 'e2e');
+    assert.equal(h.lStore.get('ag_speed_display_mode'), 'e2e');
+    assert.ok(savedPayloads.some(p => p && p.speedDisplayMode === 'e2e'));
+
+    assert.equal(h.elements.get('overflow-speed-val').textContent, '100 tok/s');
+    assert.equal(h.elements.get('speed-avg-val').textContent, '100 tok/s');
+    assert.equal(h.elements.get('speed-val').textContent, '120 tok/s');
+    assert.equal(h.elements.get('speed-avg-label').textContent, '会话端到端均速');
+    assert.equal(h.elements.get('speed-val-label').textContent, '本步端到端');
+    assert.match(h.elements.get('speed-takeaway').textContent, /端到端均速 100 tok\/s（共 2 步）/);
+    assert.match(h.elements.get('speed-avg-val').title, /100 tok\/s.*纯流式 133\.3 tok\/s.*共 2 步.*累计 800 tokens \/ 8s/);
+    assert.match(h.tbMain.row.children[0].textContent, /120 tok\/s/);
+    assert.match(h.elements.get('csb-speed-text').textContent, /120 tok\/s/);
+
+    // 切换英文：零中文字符且单位为 step(s)
+    await h.api.setPanelLanguage('en', { persist: false });
+    assert.equal(h.elements.get('speed-avg-label').textContent, 'Session E2E Avg');
+    assert.equal(h.elements.get('speed-val-label').textContent, 'Step E2E');
+    assert.doesNotMatch(h.elements.get('speed-avg-val').title, /[\u4e00-\u9fff]/);
+  } finally {
+    h.api.dispose();
+  }
+
+  // 4. 冷启动从宿主配置恢复 speedDisplayMode = 'e2e'
+  const hCold = createSpeedUiHarness({
+    getSettings: async () => ({ ok: true, speedDisplayMode: 'e2e', uiPreferences: { speedDisplayMode: 'e2e' } })
+  });
+  try {
+    await new Promise(r => setImmediate(r));
+    await new Promise(r => setImmediate(r));
+    assert.equal(hCold.api.getSpeedDisplayMode(), 'e2e');
+  } finally {
+    hCold.api.dispose();
+  }
+
+  // 5. 原生宿主设置页 (context-settings-ui.js) 分段开关渲染与点击回调
+  const nsHtml = contextSettingsUi.buildNativeSettingsPageHtml();
+  assert.match(nsHtml, /data-ag-ns-seg="speedDisplayMode"/);
+  assert.match(nsHtml, /data-val="stream"/);
+  assert.match(nsHtml, /data-val="e2e"/);
+
+  const nsMkBtn = (val) => {
+    const cls = new Set(['ag-ns-seg-btn']);
+    const attrs = new Map([['data-val', val]]);
+    return {
+      disabled: false,
+      classList: {
+        toggle(c, on) { if (on) cls.add(c); else cls.delete(c); },
+        contains(c) { return cls.has(c); }
+      },
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.get(k) ?? null; },
+      closest(sel) { return sel === '.ag-ns-seg-btn' ? this : null; }
+    };
+  };
+  const btnStream = nsMkBtn('stream');
+  const btnE2e = nsMkBtn('e2e');
+  let segClickHandler = null;
+  const nsSegGroup = {
+    getAttribute(k) { return k === 'data-ag-ns-seg' ? 'speedDisplayMode' : null; },
+    addEventListener(ev, fn) { if (ev === 'click') segClickHandler = fn; },
+    contains(b) { return b === btnStream || b === btnE2e; },
+    querySelectorAll(sel) { return sel === '.ag-ns-seg-btn' ? [btnStream, btnE2e] : []; }
+  };
+  const nsContainer = {
+    dataset: {},
+    querySelectorAll(sel) { return sel === '[data-ag-ns-seg]' ? [nsSegGroup] : []; },
+    querySelector() { return null; },
+    addEventListener() { }
+  };
+  const nsRoot = { getElementById(id) { return id === 'ag-ns-root' ? nsContainer : null; } };
+  const nsChanges = [];
+  contextSettingsUi.initContextSettingsUI(nsRoot, {
+    onChange: (k, v) => nsChanges.push([k, v])
+  });
+  contextSettingsUi.renderContextSettingsUI(nsRoot, { settings: { speedDisplayMode: 'e2e' } });
+  assert.equal(btnE2e.classList.contains('is-active'), true);
+  assert.equal(btnE2e.getAttribute('aria-checked'), 'true');
+  assert.equal(btnStream.classList.contains('is-active'), false);
+  segClickHandler({ target: btnStream });
+  assert.deepEqual(nsChanges, [['speedDisplayMode', 'stream']]);
+
+  const tplHtml = fs.readFileSync(path.join(__dirname, 'src/renderer/template.html'), 'utf8');
+  assert.match(tplHtml, /id="row-speed-display-mode"/);
+  assert.match(tplHtml, /id="speed-mode-segmented"/);
+  assert.match(tplHtml, /data-speed-display-mode="e2e"/);
+});
+
+test('(Issue #166): 统一速度计算函数、短流式自动降级端到端、>1500 tok/s 异常拦截与日志、历史均值与对比页剔除异常样本', () => {
+  core.resetSpeedAnomalyLogsForTest();
+  assert.equal(core.MIN_SETTLED_STREAM_SEC, 0.45);
+  assert.equal(core.MAX_REASONABLE_TPS, 1500);
+  assert.equal(core.SPEED_ANOMALY_HOVER_HINT, '耗时过短，速度不可靠');
+
+  // 1) 复现 issue #166: outputTokens=1682, streamingSec=0.07（约 24028.6 / 24179 tok/s）
+  // 1a) 无 ttftSec（总耗时 0.07s）：端到端也 > 1500 -> 判异常显示「—」，悬停提示「耗时过短，速度不可靠」，日志记录四个原始值
+  const anom = core.computeUnifiedDisplaySpeed({
+    callId: 't7MO-issue166-lsQg',
+    outputTokens: 1682,
+    ttftSec: null,
+    streamingSec: 0.07,
+    durationSec: 0.07,
+    streamingTps: 24028.6,
+    tps: 24028.6
+  }, { mode: 'streaming', source: 'unit_test_issue166', emitConsole: false });
+  assert.equal(anom.valid, false);
+  assert.equal(anom.isAnomaly, true);
+  assert.equal(anom.tps, null);
+  assert.equal(anom.displayText, '—');
+  assert.equal(anom.hoverHint, '耗时过短，速度不可靠');
+
+  const logs = core.getSpeedAnomalyLogs();
+  assert.equal(logs.length, 1, '异常速度必须写入 1 条日志');
+  assert.equal(logs[0].outputTokens, 1682);
+  assert.equal(logs[0].ttftSec, null);
+  assert.equal(logs[0].streamingSec, 0.07);
+  assert.equal(logs[0].durationSec, 0.07);
+
+  // 1b) 有 ttftSec=2.5（总耗时 2.57s）：streamingSec < 0.45 自动降级端到端 = 1682 / 2.57 ≈ 654.5 tok/s（<= 1500），不出现 >1500
+  const degraded166 = core.computeUnifiedDisplaySpeed({
+    callId: 't7MO-issue166-e2e-lsQg',
+    outputTokens: 1682,
+    ttftSec: 2.5,
+    streamingSec: 0.07,
+    durationSec: 2.57,
+    streamingTps: 24028.6
+  }, { mode: 'streaming', source: 'unit_test_issue166_e2e', emitConsole: false });
+  assert.equal(degraded166.valid, true);
+  assert.equal(degraded166.isAnomaly, false);
+  assert.equal(degraded166.degradedToE2e, true);
+  assert.equal(degraded166.actualKind, 'e2e');
+  assert.equal(degraded166.kindLabel, '端到端');
+  assert.ok(degraded166.tps > 600 && degraded166.tps <= 1500);
+
+  // 2) streamingSec=0.2, ttft=1.0, outputTokens=200 -> 降级端到端 200 / 1.2 ≈ 166.7（约 167 tok/s）并标注「端到端」
+  const shortDegrade = core.computeUnifiedDisplaySpeed({
+    outputTokens: 200,
+    ttftSec: 1.0,
+    streamingSec: 0.2,
+    durationSec: 1.2
+  }, { mode: 'streaming', decimals: 0, emitConsole: false });
+  assert.equal(shortDegrade.valid, true);
+  assert.equal(shortDegrade.degradedToE2e, true);
+  assert.equal(shortDegrade.actualKind, 'e2e');
+  assert.equal(shortDegrade.kindLabel, '端到端');
+  assert.equal(shortDegrade.tps, 167);
+  assert.equal(shortDegrade.displayText, '167 tok/s');
+
+  // 2b) 端到端也算不出来时显示「—」
+  const uncalc = core.computeUnifiedDisplaySpeed({
+    outputTokens: 0,
+    ttftSec: null,
+    streamingSec: 0.1,
+    durationSec: null
+  }, { mode: 'streaming', emitConsole: false });
+  assert.equal(uncalc.valid, false);
+  assert.equal(uncalc.isAnomaly, false);
+  assert.equal(uncalc.displayText, '—');
+
+  // 3) 正常请求（streamingSec >= 0.45）在流式口径下与修改前完全一致
+  const normal = core.computeUnifiedDisplaySpeed({
+    outputTokens: 160,
+    ttftSec: 1.0,
+    streamingSec: 2.0,
+    durationSec: 3.0,
+    streamingTps: 80.0,
+    tps: 53.3
+  }, { mode: 'streaming', decimals: 1, emitConsole: false });
+  assert.equal(normal.valid, true);
+  assert.equal(normal.actualKind, 'streaming');
+  assert.equal(normal.degradedToE2e, false);
+  assert.equal(normal.tps, 80);
+  assert.equal(normal.displayText, '80 tok/s');
+
+  // 4) 历史平均速度与速度对比页排除异常样本：混入 1 条 24179 tok/s 异常样本后与不混入完全一致
+  const nowTs = Date.now();
+  const baseCalls = [
+    { callId: 'ok-1', status: 'final', model: 'Gemini 4 Neon', modelExactId: 'gemini-4-neon', outputTokens: 200, ttftSec: 1.0, streamingSec: 2.0, durationSec: 3.0, streamingTps: 100, tps: 66.7, timestamp: nowTs - 60000 },
+    { callId: 'ok-2', status: 'final', model: 'Gemini 4 Neon', modelExactId: 'gemini-4-neon', outputTokens: 600, ttftSec: 1.0, streamingSec: 4.0, durationSec: 5.0, streamingTps: 150, tps: 120.0, timestamp: nowTs - 30000 }
+  ];
+  const anomalyCall = {
+    callId: 't7MO-anom-lsQg',
+    status: 'final',
+    model: 'Gemini 4 Neon',
+    modelExactId: 'gemini-4-neon',
+    outputTokens: 1682,
+    ttftSec: 0,
+    streamingSec: 0.07,
+    durationSec: 0.07,
+    streamingTps: 24028.6,
+    tps: 24028.6,
+    timestamp: nowTs - 10000
+  };
+  const avgClean = core.summarizeSessionSpeed(baseCalls);
+  const avgMixed = core.summarizeSessionSpeed([...baseCalls, anomalyCall]);
+  assert.equal(avgMixed.count, avgClean.count, '异常样本必须被历史均速排除');
+  assert.equal(avgMixed.avgStreamTps, avgClean.avgStreamTps, '混入异常样本后流式均速必须不变');
+  assert.equal(avgMixed.avgOverallTps, avgClean.avgOverallTps, '混入异常样本后端到端均速必须不变');
+
+  const cmpClean = core.summarizeSpeedByModel(baseCalls, { nowMs: nowTs });
+  const cmpMixed = core.summarizeSpeedByModel([...baseCalls, anomalyCall], { nowMs: nowTs });
+  assert.equal(cmpMixed[0].count, cmpClean[0].count, '速度对比页必须排除异常样本');
+  assert.equal(cmpMixed[0].medianTps, cmpClean[0].medianTps);
+  assert.equal(cmpMixed[0].medianStreamingTps, cmpClean[0].medianStreamingTps);
+
+  // 5) summarize() 与 evaluateGenerationExperience() 也不透出 > 1500 tok/s
+  const evalAnom = core.evaluateGenerationExperience({
+    phase: 'final',
+    outputTokens: 1682,
+    ttftSec: 0,
+    streamingSec: 0.07,
+    totalDurationSec: 0.07,
+    streamSpeed: 24179,
+    overallTps: 24179
+  }, 'zh-CN');
+  assert.equal(evalAnom.streamSpeed, null);
+  assert.equal(evalAnom.overallTps, null);
+  assert.equal(evalAnom.isSpeedAnomaly, true);
+  assert.equal(evalAnom.speedAnomalyHint, '耗时过短，速度不可靠');
+
+  // 6) 渲染层测试：异常请求在顶栏/速度卡片/拆解卡片绝不出现 > 1500
+  const h = createSpeedUiHarness();
+  try {
+    h.api.setSessionCallsForTest([anomalyCall]);
+    h.api.setSpeedEvaluationForTest({
+      phase: 'final',
+      outputTokens: 1682,
+      ttftSec: 0,
+      streamingSec: 0.07,
+      totalDurationSec: 0.07,
+      streamSpeed: 24179,
+      overallTps: 24179
+    }, { openBreakdown: true });
+    const spValText = h.elements.get('speed-val')?.textContent || '';
+    const spAmtText = h.elements.get('speed-amount')?.textContent || '';
+    const breakdownText = (h.elements.get('speed-breakdown-grid')?.children || [])
+      .map(c => `${c.children[0]?.textContent || ''}:${c.children[1]?.textContent || ''}`).join(' | ');
+    assert.doesNotMatch(spValText, /24179|24028/, '速度卡片绝不能显示 >1500 异常数字');
+    assert.doesNotMatch(spAmtText, /24179|24028/, '顶栏速度徽章绝不能显示 >1500 异常数字');
+    assert.doesNotMatch(breakdownText, /24179|24028/, '拆解卡片绝不能显示 >1500 异常数字');
+    assert.equal(spValText, '—');
+    assert.equal(h.elements.get('speed-val')?.title, '耗时过短，速度不可靠');
   } finally {
     h.api.dispose();
   }

@@ -65,7 +65,7 @@ function initDropdownController(cfg) {
   }
 
   /**
-   * 仅调整下拉菜单自身 scrollTop，严禁调用会穿透滚动外层面板的 scrollIntoView。
+   * 仅调整下拉菜单自身 scrollTop，不要调用会穿透滚动外层面板的 scrollIntoView。
    */
   function scrollChildNearestInContainer(scrollBox, childEl) {
     if (!scrollBox || !childEl) return;
@@ -250,6 +250,10 @@ function initDropdownController(cfg) {
 
         renderedItemMap.set(opt.value, { itemEl, extraEl });
 
+        itemEl.addEventListener('mousedown', (e) => {
+          e?.preventDefault?.();
+          e?.stopPropagation?.();
+        });
         itemEl.addEventListener('click', (e) => {
           e?.stopPropagation?.();
           selectOption(opt);
@@ -258,7 +262,7 @@ function initDropdownController(cfg) {
         listContainer.appendChild(itemEl);
       });
 
-      // 仅在主动展开菜单时，将当前选中项滚动到下拉列表自身可视区域（绝不触发祖先面板滚动）
+      // 仅在主动展开菜单时，将当前选中项滚动到下拉列表自身可视区域（不触发祖先面板滚动）
       if (listOpts.scrollSelected === true) {
         listScrollTimer = setTimeout(() => {
           listScrollTimer = null;
@@ -418,7 +422,7 @@ function initDropdownController(cfg) {
       label.title = label.textContent || '';
       const nextAria = cfg.getAriaLabel ? cfg.getAriaLabel() : (linkedSelect?.getAttribute?.('aria-label') || cfg.ariaLabel);
       if (nextAria) trigger.setAttribute?.('aria-label', nextAria);
-      // 关闭态仅在选项结构/选中项变化时静态同步菜单（scrollSelected: false 绝不触发滚动），避免轮询无意义重建或抢滚动
+      // 关闭态仅在选项结构/选中项变化时静态同步菜单（scrollSelected: false 不触发滚动），避免轮询无意义重建或抢滚动
       if (!hasClass(wrap, 'is-open')) {
         const langTag = typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN';
         const optsSig = `${langTag}|${val || ''}|` + opts.map(o => `${o.value || ''}:${o.label || ''}:${o.displayRight || ''}:${o.badgeText || ''}:${o.isGroupHeader ? 1 : 0}`).join(';');
@@ -605,9 +609,13 @@ function closeOpenRegionDropdowns() {
 
 // 统一控制 AI Pro 详情面板展开与收回（手动按钮、切换预估费用、关闭面板共用同一套清理逻辑）
 function setPlanDetailExpanded(expanded, options = {}) {
-  const next = Boolean(expanded) && activeTokenView === 'tokens';
-  planDetailExpanded = next;
   const card = el('plan-detail-card');
+  const inPortal = Boolean(card && card.closest?.('.ag-ph-plan-portal-body'));
+  if (inPortal && options.ignoreWhenInPortal) {
+    return planDetailExpanded;
+  }
+  const next = Boolean(expanded) && (inPortal || activeTokenView === 'tokens');
+  planDetailExpanded = next;
   const btn = el('btn-plan-detail-toggle');
   const form = el('plan-custom-form');
 
@@ -883,7 +891,7 @@ function applyDirectRegionSelection(regionItem) {
   let cycle = '月付';
 
   if (currentPriceMode === 'custom') {
-    // 自定义实付模式：切换国家严格保留用户此前设置的实付金额与币种，绝不静默覆盖
+    // 自定义实付模式：切换国家严格保留用户此前设置的实付金额与币种，不静默覆盖
     isZero = Boolean(prevCustom.isZeroExtraCost || prevCustom.actualPricePaid === 0);
     curCode = prevCustom.subscriptionCurrency || prevCustom.currency || regionItem.currency;
     curSymbol = core?.CURRENCY_SYMBOLS?.[curCode] || '$';
@@ -964,7 +972,7 @@ function applyDirectRegionSelection(regionItem) {
   void persistSettingsToHost({ email, customPlan: customObj });
 }
 
-// 用户单独修改「账号所在地区」：仅修改本地记录，绝不影响订阅国家、订阅币种或订阅金额
+// 用户单独修改「账号所在地区」：仅修改本地记录，不影响订阅国家、订阅币种或订阅金额
 function applyDirectCountrySelection(newCountryVal) {
   ++userActionSeq;
   const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
@@ -1315,12 +1323,14 @@ if (typeof document !== 'undefined' && document.addEventListener) {
 }
 
 // 套餐详情卡片展开与收回（统一单入口 #btn-plan-detail-toggle 与底部 #btn-plan-detail-collapse）
-el('btn-plan-detail-toggle')?.addEventListener('click', () => {
+el('btn-plan-detail-toggle')?.addEventListener('click', (ev) => {
+  ev?.stopPropagation?.();
   const card = el('plan-detail-card');
   const currentlyHidden = !card || card.style.display === 'none' || !card.style.display;
   setPlanDetailExpanded(currentlyHidden);
 });
-el('btn-plan-detail-collapse')?.addEventListener('click', () => {
+el('btn-plan-detail-collapse')?.addEventListener('click', (ev) => {
+  ev?.stopPropagation?.();
   setPlanDetailExpanded(false);
 });
 
@@ -1442,9 +1452,15 @@ function initNativeSelectDropdown(selectId, opts = {}) {
       return items;
     },
     onSelect: (opt) => {
+      const legacyOpt = sel.querySelector?.('option[value=""][disabled]');
+      const hadVisibleLegacy = Boolean(legacyOpt && !legacyOpt.hidden);
+      if (legacyOpt && opt.value) legacyOpt.hidden = true;
+      const prevVal = sel.value;
       sel.value = opt.value;
-      if (typeof Event !== 'undefined') sel.dispatchEvent?.(new Event('change', { bubbles: true }));
-      else sel.dispatchEvent?.({ type: 'change', target: sel });
+      if (prevVal !== opt.value || hadVisibleLegacy) {
+        if (typeof Event !== 'undefined') sel.dispatchEvent?.(new Event('change', { bubbles: true }));
+        else sel.dispatchEvent?.({ type: 'change', target: sel });
+      }
     }
   });
 

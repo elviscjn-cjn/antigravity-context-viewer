@@ -662,7 +662,7 @@ test('3. 异常防护：损坏 hooks.json fail-closed、Python 版本不足、�
   }
 });
 
-test('4. 测试模式强制路径隔离守卫：绝不解析到真实用户 ~/.gemini/config', () => {
+test('4. 测试模式强制路径隔离守卫：不解析到真实用户 ~/.gemini/config', () => {
   const realConfigDir = path.join(os.homedir(), '.gemini', 'config');
   const prevEnvDir = process.env.AG_METER_GEMINI_CONFIG_DIR;
   delete process.env.AG_METER_GEMINI_CONFIG_DIR;
@@ -928,7 +928,7 @@ test('7. 安全边界 (P1 #1)：主进程 IPC 与选项白名单完全丢弃渲�
   }
 });
 
-test('8. 独立 Hook 保护 (P1 #2)：默认恢复绝不误删用户独立部署的 Hook，并可退回接管前自定义状态', () => {
+test('8. 独立 Hook 保护 (P1 #2)：默认恢复不误删用户独立部署的 Hook，并可退回接管前自定义状态', () => {
   const env = createTmpIsolatedEnv('ag-rehydrate-unmanaged-');
   const prevStateDir = process.env.AG_METER_STATE_DIR;
   process.env.AG_METER_STATE_DIR = env.stateDir;
@@ -1015,7 +1015,7 @@ test('8. 独立 Hook 保护 (P1 #2)：默认恢复绝不误删用户独立部署
   }
 });
 
-test('9. 备份与基线一致性边界（1 个 P1 + 2 个 P2）：双版本零丢失、失败重试基线保留与缺失备份中止还原', () => {
+test('9. 备份与基线一致性边界（1 个 P1 + 2 个 P2）：双版本无丢失、失败重试基线保留与缺失备份中止还原', () => {
   const prevStateDir = process.env.AG_METER_STATE_DIR;
   const mockPy = () => ({ ok: true, command: 'python', executable: 'python', version: '3.12' });
 
@@ -1327,11 +1327,14 @@ test('10. v0.8.7 集成对齐：modules.json 损坏 fail-closed 保护 & 同版�
 
 test('11. POSIX 词法 PATH 解析（保留 Homebrew 符号链接不落入 Cellar）、ok:true 探测缓存与 skipPythonProbe 验证', async () => {
   const childProcess = require('node:child_process');
+  const origExistsSync = fs.existsSync;
   const origStatSync = fs.statSync;
   const origAccessSync = fs.accessSync;
   const origRealpathSync = fs.realpathSync;
   const origExecFileSync = childProcess.execFileSync;
   const origExecFile = childProcess.execFile;
+  const prevPython = process.env.AG_METER_PYTHON;
+  delete process.env.AG_METER_PYTHON;
 
   const fakeBrewBin = '/tmp/ag-mock-brew-991/homebrew/bin';
   const fakeBrewPy = `${fakeBrewBin}/python3`;
@@ -1343,6 +1346,19 @@ test('11. POSIX 词法 PATH 解析（保留 Homebrew 符号链接不落入 Cella
   let mockProbeOutput = `3.12|${fakeCellarPy}\n`;
 
   try {
+    fs.existsSync = (target, ...rest) => {
+      const s = String(target);
+      if (
+        s === '/opt/homebrew/bin/python3' ||
+        s === '/usr/local/bin/python3' ||
+        s === '/usr/bin/python3' ||
+        s.endsWith('/runtimes/python/bin/python3') ||
+        s.endsWith('/dependencies/python/bin/python3')
+      ) {
+        return false;
+      }
+      return origExistsSync.call(fs, target, ...rest);
+    };
     fs.statSync = (target, ...rest) => {
       const s = String(target);
       if (s === 'python3' || s === 'node_modules/.bin/python3' || s === fakeBrewPy || s === fakeCellarPy) {
@@ -1419,6 +1435,19 @@ test('11. POSIX 词法 PATH 解析（保留 Homebrew 符号链接不落入 Cella
     assert.equal(winRes.ok, true);
     assert.equal(winRes.command, 'python');
 
+    // 4b. darwin 下即使宿主机存在 /opt/homebrew/bin/python3 固定路径，也必须保留该词法符号链接而非 Cellar 路径
+    fs.existsSync = (target, ...rest) => {
+      if (String(target) === '/opt/homebrew/bin/python3') return true;
+      if (String(target) === '/usr/local/bin/python3' || String(target) === '/usr/bin/python3') return false;
+      return origExistsSync.call(fs, target, ...rest);
+    };
+    rehydrate.clearPythonProbeCache();
+    mockProbeOutput = `3.12|${fakeCellarPy}\n`;
+    const brewFixedRes = rehydrate.resolvePython310({ platform: 'darwin', envPath: mockEnvPath });
+    assert.equal(brewFixedRes.ok, true);
+    assert.equal(brewFixedRes.command, '/opt/homebrew/bin/python3');
+    assert.equal(brewFixedRes.command.includes('Cellar'), false);
+
     // 5. restoreRehydrate / restoreRehydrateAsync 支持 skipPythonProbe: true（零次探测调用）
     const env = createTmpIsolatedEnv('ag-rh-skip-probe-');
     const prevStateDir = process.env.AG_METER_STATE_DIR;
@@ -1469,6 +1498,9 @@ test('11. POSIX 词法 PATH 解析（保留 Homebrew 符号链接不落入 Cella
       env.cleanup();
     }
   } finally {
+    if (prevPython !== undefined) process.env.AG_METER_PYTHON = prevPython;
+    else delete process.env.AG_METER_PYTHON;
+    fs.existsSync = origExistsSync;
     fs.statSync = origStatSync;
     fs.accessSync = origAccessSync;
     fs.realpathSync = origRealpathSync;

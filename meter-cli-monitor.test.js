@@ -14,7 +14,7 @@ const launcher = require('./meter-cli-launcher');
 const cliMonitor = require('./meter-cli-monitor');
 const { registerMeterIpcHandlers } = require('./meter-main');
 
-test('ELV-58: node cli.js usage 口径与面板 collectTokenHistoryAsync 严格对账且严格只读', async () => {
+test('node cli.js usage 口径与面板 collectTokenHistoryAsync 严格对账且严格只读', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-elv58-usage-'));
   const agDir = path.join(tmpDir, 'ag');
   const cliDir = path.join(tmpDir, 'cli');
@@ -196,7 +196,7 @@ test('ELV-58: node cli.js usage 口径与面板 collectTokenHistoryAsync 严格�
   }
 });
 
-test('ELV-59 & CLI 上下文隔离: 多 CLI 并发会话区分、按模型自定义上下文立即保存/重启生效边界与监视器常驻退出', async () => {
+test('& CLI 上下文隔离: 多 CLI 并发会话区分、按模型自定义上下文立即保存/重启生效边界与监视器常驻退出', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-elv59-mon-'));
   const agDir = path.join(tmpDir, 'ag');
   const cliDir = path.join(tmpDir, 'cli');
@@ -322,7 +322,7 @@ test('ELV-59 & CLI 上下文隔离: 多 CLI 并发会话区分、按模型自定
   }
 });
 
-test('ELV-33: 双路径启动验证 (PowerShell 直启 wrapper 与插件 IPC 入口) 及按模型多会话环境隔离', async () => {
+test('双路径启动验证 (PowerShell 直启 wrapper 与插件 IPC 入口) 及按模型多会话环境隔离', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-elv33-dual-'));
   const binDir = path.join(tmpDir, 'proxy-bin');
   const realBinDir = path.join(tmpDir, 'real-bin');

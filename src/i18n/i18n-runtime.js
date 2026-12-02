@@ -719,14 +719,25 @@
     };
   }
 
-  if (root && root.__AGY_I18N_INITIALIZED__) return;
+  if (root && root.__AGY_I18N_INITIALIZED__) {
+    if (typeof root.__AGY_I18N_HOT_UPDATE__ === 'function') {
+      root.__AGY_I18N_HOT_UPDATE__(
+        root.__AGY_I18N_DATA__ || root.__AGY_I18N_DICT__,
+        root.__AGY_I18N_CONFIG__
+      );
+    }
+    return;
+  }
   if (root) root.__AGY_I18N_INITIALIZED__ = true;
 
   var doc = root ? (root.document || (typeof document !== 'undefined' ? document : null)) : null;
 
   var I18N_DATA = (root && (root.__AGY_I18N_DATA__ || root.__AGY_I18N_DICT__)) || { exact: {}, patterns: [] };
   var I18N_CONFIG = (root && root.__AGY_I18N_CONFIG__) || { enabled: true, language: 'zh-CN', brandTitle: 'english' };
-  var i18nEnabled = I18N_CONFIG.enabled !== false && I18N_CONFIG.language !== 'en';
+  function isI18nEnabled() {
+    var cfg = (root && root.__AGY_I18N_CONFIG__) || I18N_CONFIG;
+    return Boolean(cfg && cfg.enabled !== false && cfg.language !== 'en');
+  }
   function getBrandTitleMode() {
     var cfg = (root && root.__AGY_I18N_CONFIG__) || I18N_CONFIG;
     if (cfg && (cfg.brandTitle === 'hidden' || cfg.brandTitle === 'translated')) {
@@ -784,8 +795,31 @@
   var PROTECTED_ID_SET = {
     'context-meter-root': 1,
     'ag-context-meter': 1,
+    'ag-context-meter-radial-host': 1,
+    'ag-context-meter-modal-host': 1,
+    'ag-cm-host-settings-nav': 1,
+    'ag-cm-host-settings-page': 1,
+    'ag-cm-host-settings-accounts-nav': 1,
+    'ag-cm-host-settings-compact-nav': 1,
+    'ag-cm-host-accounts-page': 1,
     'ag-composer-status-bar': 1,
-    'token-five-line-card': 1
+    'token-five-line-card': 1,
+    'ag-context-insights-page': 1,
+    'ag-profile-home-page': 1,
+    'ag-sidebar-insights-btn': 1,
+    'ag-sidebar-detailed-context-btn': 1,
+    'ag-om-session-tabs-root': 1,
+    'ag-om-session-views-root': 1,
+    'ag-sidebar-account-host': 1,
+    'ag-sidebar-account-popover-host': 1,
+    'ag-sidebar-account-popover': 1,
+    'ag-session-status-pill-host': 1,
+    'ag-status-pill-menu-host': 1,
+    'ag-theme-tri-switch-host': 1,
+    'ag-ci-hover-tip': 1,
+    'ag-themed-select-menu': 1,
+    'ag-ci-archive-menu': 1,
+    'cli-launch-toast': 1
   };
 
   var PROTECTED_TESTID_PATTERNS = [
@@ -834,6 +868,87 @@
     'Git Diff': 1, 'Git 差异': 1
   };
 
+  // Issue #118：工具执行步骤独立短动作标签白名单（仅允许在非正文/非代码/非思考链/非输入的短标签节点生效）
+  var TOOL_STEP_ACTION_EXACT = {
+    Ran: 1, Running: 1,
+    Analyzed: 1, Analyzing: 1,
+    Edited: 1, Editing: 1,
+    Viewed: 1, Viewing: 1,
+    Searched: 1, Searching: 1,
+    Explored: 1, Exploring: 1,
+    Read: 1, Reading: 1,
+    Wrote: 1, Writing: 1,
+    Created: 1, Creating: 1,
+    Deleted: 1, Deleting: 1,
+    Updated: 1, Updating: 1,
+    Listed: 1, Listing: 1,
+    Opened: 1, Opening: 1,
+    Checked: 1, Checking: 1,
+    Found: 1,
+    Thought: 1, Thinking: 1,
+    Completed: 1, Finished: 1, Failed: 1, Cancelled: 1, Canceled: 1,
+    'Ran command': 1, 'Ran background command': 1, 'Edited file': 1,
+    'Viewed file': 1, 'Analyzed file': 1, 'Searched files': 1
+  };
+  var TOOL_STEP_ACTION_RE = /^(?:Thought for \d+(?:\.\d+)?\s*(?:s|sec|secs|second|seconds|m|min|mins|minute|minutes)|Thinking for \d+(?:\.\d+)?\s*(?:s|sec|secs|m|min)|Ran background command|Ran command|Edited|Analyzed|Viewed|Searched|Explored|Running|Analyzing|Editing|Viewing|Searching|Exploring)$/i;
+  var TOOL_STEP_PATH_OR_CODE_RE = /[\/\\`{}()[\];=<>]|\.[a-z0-9]{1,5}\b/i;
+
+  function isSafeToolStepActionLabel(el) {
+    if (!el || el.nodeType !== 1) return false;
+    var tag = el.tagName ? String(el.tagName).toUpperCase() : '';
+    if (tag !== 'SPAN' && tag !== 'BUTTON' && tag !== 'DIV' && tag !== 'LABEL') return false;
+    // 仅允许纯文本叶子或单层文本包装节点，避免命中复合内容容器
+    if (el.children && el.children.length > 0) return false;
+    var txt = (el.textContent || '').trim();
+    if (!txt || txt.length > 48) return false;
+    if (TOOL_STEP_PATH_OR_CODE_RE.test(txt)) return false;
+    if (!Object.prototype.hasOwnProperty.call(TOOL_STEP_ACTION_EXACT, txt) && !TOOL_STEP_ACTION_RE.test(txt)) {
+      return false;
+    }
+    // 严格核查祖先：不要位于 Markdown、代码、用户输入、思考链正文、终端/工具输出或段落列表内
+    var cur = el;
+    var steps = 0;
+    var insideToolOrAssistant = false;
+    while (cur && steps < 32) {
+      if (cur.nodeType === 1) {
+        if (hasProtectedCoreOwnMarkers(cur, true)) return false;
+        var cTag = cur.tagName ? String(cur.tagName).toUpperCase() : '';
+        if (cur !== el && (
+          cTag === 'P' || cTag === 'LI' || cTag === 'ARTICLE' || cTag === 'BLOCKQUOTE' ||
+          cTag === 'TABLE' || cTag === 'THEAD' || cTag === 'TBODY' || cTag === 'TR' || cTag === 'TD' || cTag === 'TH' || cTag === 'CAPTION' ||
+          cTag === 'H1' || cTag === 'H2' || cTag === 'H3' || cTag === 'H4' || cTag === 'H5' || cTag === 'H6' ||
+          cTag === 'STRONG' || cTag === 'EM' || cTag === 'B' || cTag === 'I'
+        )) {
+          return false;
+        }
+        var dtid = cur.getAttribute ? (cur.getAttribute('data-testid') || '') : '';
+        var dRole = cur.getAttribute ? (cur.getAttribute('data-role') || '') : '';
+        if (dtid === 'mcp-tool-step' || dRole === 'assistant' || (dtid && /tool|step|action/i.test(dtid))) {
+          insideToolOrAssistant = true;
+        }
+        if (dRole === 'user' || dtid === 'user-message-content') return false;
+        var cls = typeof cur.className === 'string' ? cur.className : '';
+        if (cls && (IGNORED_CLASS_CS_RE.test(cls) || PROTECTED_CLASS_CI_RE.test(cls))) {
+          return false;
+        }
+      }
+      cur = cur.parentElement || cur.parentNode;
+      if (doc && cur === doc.body) break;
+      steps++;
+    }
+    return insideToolOrAssistant;
+  }
+
+  function isAssistantOrToolStepScopeNode(cur) {
+    if (!cur || cur.nodeType !== 1 || !cur.getAttribute) return false;
+    var dRole = cur.getAttribute('data-role') || '';
+    var dtid = cur.getAttribute('data-testid') || '';
+    if (dRole === 'assistant' || dtid === 'mcp-tool-step') {
+      return !hasProtectedCoreOwnMarkers(cur, true);
+    }
+    return false;
+  }
+
   var TRANSLATABLE_ATTRS = ['title', 'placeholder', 'aria-label', 'data-tooltip', 'alt', 'aria-description'];
 
   function isModelSelectorBoundary(elem) {
@@ -861,6 +976,15 @@
     if (checkInputSelf && (tag === 'INPUT' || tag === 'TEXTAREA')) return true;
     if (cur.id && PROTECTED_ID_SET[cur.id]) return true;
     if (cur.hasAttribute && (
+        cur.hasAttribute('data-ag-plugin-i18n') ||
+        cur.hasAttribute('data-ag-ws-owned') ||
+        cur.hasAttribute('data-om-detailed-context-page') ||
+        cur.hasAttribute('data-om-profile-home-page') ||
+        cur.hasAttribute('data-om-session-tabs-root') ||
+        cur.hasAttribute('data-om-session-views-root') ||
+        cur.hasAttribute('data-om-session-tabs') ||
+        cur.hasAttribute('data-om-main-capsule-host') ||
+        cur.hasAttribute('data-ag-sidebar-insights') ||
         cur.hasAttribute('data-markdown-root') ||
         cur.hasAttribute('data-markdown-virtualized') ||
         cur.hasAttribute('data-markdown-block-index') ||
@@ -873,6 +997,12 @@
       return true;
     }
     if (cur.getAttribute) {
+      // Issue #147：用户自定义的项目 / 工作区名称（侧栏项目头、顶部面包屑 Project 段）属于用户数据，不按词典翻译
+      var tidP = cur.getAttribute('data-testid');
+      if (tidP === 'project-header' ||
+          (tidP === 'breadcrumb-segment' && /^Project:/i.test(String(cur.getAttribute('aria-label') || '')))) {
+        return true;
+      }
       if (cur.getAttribute('data-testid') === 'user-message-content' ||
           cur.getAttribute('data-testid') === 'code-gutter' ||
           cur.getAttribute('data-testid') === 'code-gutter-diff' ||
@@ -977,14 +1107,16 @@
     return false;
   }
 
-  // 返回状态：0 = 放行；1 = 忽略；2 = 处于安全白名单控制条内放行
+  // 返回状态：0 = 放行；1 = 忽略；2 = 处于安全白名单控制条内放行；3 = 处于 assistant/tool-step 仅允许扫描内部白名单动作标签
   function inspectIgnoreState(el) {
     if (!el || el.nodeType !== 1) return 0;
+    if (isSafeToolStepActionLabel(el)) return 2;
     var cur = el;
     var depth = 0;
     var menuOpt = null;
     var inSafeBar = false;
     var inProtected = false;
+    var inAssistantScope = false;
     while (cur && depth < 64) {
       if (cur.nodeType === 1) {
         if (hasProtectedCoreOwnMarkers(cur, cur !== el)) return 1;
@@ -995,7 +1127,11 @@
           inSafeBar = true;
         }
         if (!inProtected && hasProtectedNodeOwnMarkers(cur)) {
-          inProtected = true;
+          if (isAssistantOrToolStepScopeNode(cur)) {
+            inAssistantScope = true;
+          } else {
+            inProtected = true;
+          }
         }
       }
       cur = cur.parentElement || cur.parentNode;
@@ -1008,12 +1144,16 @@
       return inSafeBar ? 2 : 0;
     }
     if (inSafeBar) return 2;
-    return inProtected ? 1 : 0;
+    if (inProtected) return 1;
+    return inAssistantScope ? 3 : 0;
   }
 
-  function resolveOwnIgnoreState(el, ancestorSafeBar) {
-    if (!el || el.nodeType !== 1) return ancestorSafeBar ? 2 : 0;
+  function resolveOwnIgnoreState(el, ancestorState) {
+    var ancestorSafeBar = ancestorState === 2;
+    var ancestorAssistantScope = ancestorState === 3;
+    if (!el || el.nodeType !== 1) return ancestorSafeBar ? 2 : (ancestorAssistantScope ? 3 : 0);
     if (hasProtectedCoreOwnMarkers(el, false)) return 1;
+    if (isSafeToolStepActionLabel(el)) return 2;
     if (el.getAttribute && el.getAttribute('data-testid') === 'menu-option-label') {
       var optTxt = (el.innerText || el.textContent || '').trim();
       if (!Object.prototype.hasOwnProperty.call(MENTION_CATEGORIES, optTxt)) return 1;
@@ -1021,8 +1161,11 @@
     }
     var safeNow = ancestorSafeBar || isSafeActionBarNode(el);
     if (safeNow) return 2;
-    if (hasProtectedNodeOwnMarkers(el)) return 1;
-    return 0;
+    if (hasProtectedNodeOwnMarkers(el)) {
+      if (isAssistantOrToolStepScopeNode(el)) return 3;
+      return 1;
+    }
+    return ancestorAssistantScope ? 3 : 0;
   }
 
   var ignoreElementCache = typeof WeakMap === 'function' ? new WeakMap() : null;
@@ -1031,15 +1174,46 @@
     '#ag-context-meter',
     '#context-meter-root',
     '#ag-context-meter-radial-host',
+    '#ag-context-meter-modal-host',
     '[data-ag-radial-top-layer]',
+    '[data-ag-modal-top-layer]',
+    '[data-ag-plugin-i18n]',
+    '[data-ag-ws-owned="true"]',
+    '#ag-cm-host-settings-nav',
+    '#ag-cm-host-settings-page',
+    '#ag-cm-host-settings-accounts-nav',
+    '#ag-cm-host-settings-compact-nav',
+    '#ag-cm-host-accounts-page',
     '#ag-composer-status-bar',
     '#token-five-line-card',
-    '#cli-launch-toast'
+    '#cli-launch-toast',
+    '#ag-context-insights-page',
+    '[data-om-detailed-context-page]',
+    '#ag-profile-home-page',
+    '[data-om-profile-home-page]',
+    '#ag-sidebar-insights-btn',
+    '#ag-sidebar-detailed-context-btn',
+    '[data-ag-sidebar-insights]',
+    '[data-testid="ag-detailed-context-nav"]',
+    '#ag-om-session-tabs-root',
+    '[data-om-session-tabs-root]',
+    '[data-om-session-tabs]',
+    '#ag-om-session-views-root',
+    '[data-om-session-views-root]',
+    '[data-om-main-capsule-host]',
+    '#ag-sidebar-account-host',
+    '#ag-sidebar-account-popover-host',
+    '#ag-sidebar-account-popover',
+    '[data-om-account-popover]',
+    '#ag-ci-hover-tip',
+    '#ag-themed-select-menu',
+    '#ag-ci-archive-menu',
+    '.ag-cm-turn-footer'
   ];
 
   /**
-   * PR #90：插件自有节点判定（宿主层 + 顶层径向挂载 + 底栏状态条）。
-   * 命中后悬停入口立即返回，不再触发任何翻译扫描。
+   * PR #90：插件自有节点判定（宿主层 + 顶层径向挂载 + 底栏状态条 + 全页/四视角/侧栏导航）。
+   * 命中后悬停入口与 MutationObserver 立即返回，绝不将插件英文 UI 误译为中文。
    */
   function isPluginOwnedNode(el) {
     if (!el || el.nodeType !== 1) return false;
@@ -1049,7 +1223,7 @@
       if (cur.id && PROTECTED_ID_SET[cur.id]) return true;
       if (cur.hasAttribute) {
         try {
-          if (cur.hasAttribute('data-ag-radial-top-layer')) return true;
+          if (cur.hasAttribute('data-ag-radial-top-layer') || cur.hasAttribute('data-ag-plugin-i18n') || cur.hasAttribute('data-ag-ws-owned')) return true;
         } catch (e) { }
       }
       cur = cur.parentElement || cur.parentNode;
@@ -1083,11 +1257,13 @@
     }
   }
 
-  function shouldIgnoreElement(el) {    if (!el || el.nodeType !== 1) return false;
+  function shouldIgnoreElement(el) {
+    if (!el || el.nodeType !== 1) return false;
     if (ignoreElementCache && ignoreElementCache.has(el)) {
       return ignoreElementCache.get(el);
     }
-    var res = inspectIgnoreState(el) === 1;
+    var st = inspectIgnoreState(el);
+    var res = st === 1 || st === 3;
     if (ignoreElementCache && (res === true || el.isConnected === true)) {
       ignoreElementCache.set(el, res);
     }
@@ -1101,24 +1277,23 @@
     return rawTitle;
   }
 
-  function applyBrandTitleToText(trimmed, parentEl) {
+  function isBrandTitleLocation(trimmed, parentEl) {
     if (
       trimmed !== 'Antigravity' &&
       trimmed !== 'Google Antigravity' &&
       trimmed !== '反重力' &&
       trimmed !== 'Google 反重力'
     ) {
-      return null;
+      return false;
     }
-    var mode = getBrandTitleMode();
-    if (!parentEl || !parentEl.tagName) return null;
+    if (!parentEl || !parentEl.tagName) return false;
     var tag = parentEl.tagName;
-    if (tag === 'CODE' || tag === 'PRE' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SCRIPT' || tag === 'STYLE') return null;
+    if (tag === 'CODE' || tag === 'PRE' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SCRIPT' || tag === 'STYLE') return false;
 
     if (parentEl.closest) {
       try {
         if (parentEl.closest('p, pre, code, blockquote, [class*="message"], [class*="chat"], [class*="content"], [class*="markdown"], [class*="artifact"]')) {
-          return null;
+          return false;
         }
       } catch (e) { }
     }
@@ -1139,7 +1314,7 @@
       }
     } catch (e) { }
 
-    var isTitleOrDragBar = Boolean(
+    return Boolean(
       isExactBrandItem ||
       isTopLeftViewport ||
       cls.indexOf('window-title') !== -1 ||
@@ -1153,9 +1328,11 @@
         '.window-title, .titlebar-container, .part.titlebar, .titlebar-left, .titlebar-center, .titlebar-right, .titlebar, [class*="titlebar"], [class*="top-bar"], [class*="app-bar"], [class*="sidebar-header"], [style*="-webkit-app-region: drag"], [style*="-webkit-app-region:drag"]'
       ))
     );
+  }
 
-    if (!isTitleOrDragBar) return null;
-
+  function applyBrandTitleToText(trimmed, parentEl) {
+    if (!isBrandTitleLocation(trimmed, parentEl)) return null;
+    var mode = getBrandTitleMode();
     if (trimmed === 'Antigravity' || trimmed === 'Google Antigravity') {
       if (mode === 'hidden') return '';
       if (mode === 'translated') return trimmed === 'Google Antigravity' ? 'Google 反重力' : '反重力';
@@ -1251,7 +1428,11 @@
       return;
     }
 
-    if (!i18nEnabled) {
+    if (isBrandTitleLocation(trimmed, parent)) {
+      node._agyIsBrandNode = true;
+    }
+
+    if (!isI18nEnabled()) {
       node._agyOriginal = original;
       return;
     }
@@ -1306,11 +1487,25 @@
     }
     var ignoreState = ancestorState === undefined
       ? inspectIgnoreState(el)
-      : resolveOwnIgnoreState(el, ancestorState === 2);
+      : resolveOwnIgnoreState(el, ancestorState);
     if (ignoreState === 1) return;
     if (scanId) el._agyScanId = scanId;
 
-    if (i18nEnabled && el.getAttribute && el.getAttribute('data-testid') === 'plan-command-fyi-alert') {
+    // Issue #118：在受保护的 assistant / mcp-tool-step 作用域内 (ignoreState === 3)，
+    // 严格跳过当前节点自身的文本与属性翻译，仅有限下钻定位独立白名单工具动作标签与安全控制条
+    if (ignoreState === 3) {
+      var scopedChild = el.firstChild;
+      while (scopedChild) {
+        if (scopedChild.nodeType === 1) {
+          translateElement(scopedChild, scanId, 3, budget);
+        }
+        scopedChild = scopedChild.nextSibling;
+      }
+      return;
+    }
+
+    var enabledNow = isI18nEnabled();
+    if (enabledNow && el.getAttribute && el.getAttribute('data-testid') === 'plan-command-fyi-alert') {
       var alertSpan = el.querySelector ? el.querySelector('span') : null;
       if (alertSpan && !alertSpan._agyAlertDone) {
         var alertChild = alertSpan.firstChild;
@@ -1325,7 +1520,7 @@
       }
     }
 
-    if (i18nEnabled) {
+    if (enabledNow) {
       for (var i = 0; i < TRANSLATABLE_ATTRS.length; i++) {
         var attr = TRANSLATABLE_ATTRS[i];
         if (el.hasAttribute && el.hasAttribute(attr)) {
@@ -1346,14 +1541,14 @@
       }
     }
 
-    // 表单输入控件只翻译上述属性，绝不遍历其内部文本或子节点
+    // 表单输入控件只翻译上述属性，不遍历其内部文本或子节点
     var elTagUpper = el.tagName ? String(el.tagName).toUpperCase() : '';
     if (elTagUpper === 'INPUT' || elTagUpper === 'TEXTAREA') {
       return;
     }
 
     // 空状态多节点混合残片收敛 (如 "No 自动化 yet" -> "暂无自动化")
-    if (i18nEnabled && el.childNodes && el.childNodes.length >= 2 && el.childNodes.length <= 5) {
+    if (enabledNow && el.childNodes && el.childNodes.length >= 2 && el.childNodes.length <= 5) {
       var leafTexts = [];
       var allSimple = true;
       for (var li = 0; li < el.childNodes.length; li++) {
@@ -1390,7 +1585,7 @@
     }
 
     var first = el.firstChild;
-    if (i18nEnabled && first && first.nextSibling) {
+    if (enabledNow && first && first.nextSibling) {
       var allText = true;
       var cur = first;
       while (cur) {
@@ -1462,7 +1657,8 @@
       if (child.nodeType === 3) {
         translateTextNode(child, true);
       } else if (child.nodeType === 1) {
-        translateElement(child, scanId, ignoreState, budget);
+        if (scanId || budget) translateElement(child, scanId, ignoreState, budget);
+        else enqueueNode(child);
       }
       child = child.nextSibling;
     }
@@ -1499,6 +1695,63 @@
     reconnectObserver();
   }
 
+  function clearCachedScanMarks(rootEl) {
+    if (!rootEl) return;
+    var clearNode = function (node) {
+      if (!node) return;
+      if (node.nodeType === 3) {
+        delete node._agyOriginal;
+      } else if (node.nodeType === 1) {
+        for (var i = 0; i < TRANSLATABLE_ATTRS.length; i++) {
+          delete node[MARK_ATTR + '_' + TRANSLATABLE_ATTRS[i]];
+        }
+      }
+    };
+    if (doc && typeof doc.createTreeWalker === 'function' && typeof NodeFilter !== 'undefined') {
+      var mask = (NodeFilter.SHOW_TEXT || 4) | (NodeFilter.SHOW_ELEMENT || 1);
+      var walker = doc.createTreeWalker(rootEl, mask);
+      var cur;
+      while ((cur = walker.nextNode())) {
+        clearNode(cur);
+      }
+      return;
+    }
+    var stack = [rootEl];
+    while (stack.length > 0) {
+      var node = stack.pop();
+      clearNode(node);
+      if (node && node.childNodes && node.childNodes.length) {
+        for (var j = node.childNodes.length - 1; j >= 0; j--) {
+          stack.push(node.childNodes[j]);
+        }
+      }
+    }
+  }
+
+  function reloadRuntimeState(nextData, nextConfig) {
+    if (nextConfig && typeof nextConfig === 'object') {
+      I18N_CONFIG = nextConfig;
+      if (root) {
+        root.__AGY_I18N_CONFIG__ = nextConfig;
+        root.__AGY_CHINESE_CONFIG__ = nextConfig;
+      }
+    }
+    if (nextData && typeof nextData === 'object') {
+      I18N_DATA = nextData;
+      defaultEngine = createI18nEngine(I18N_DATA);
+      translateSingleUnit = defaultEngine.translate;
+      if (root) {
+        root.__AGY_I18N_DATA__ = nextData;
+        root.__AGY_TRANSLATE_UNIT__ = translateSingleUnit;
+        root.__AGY_CACHE__ = defaultEngine.cache;
+      }
+    }
+    if (doc && doc.documentElement) {
+      clearCachedScanMarks(doc.documentElement);
+      safeFullScan();
+    }
+  }
+
   var pendingNodes = [];
   var pendingNodeSet = typeof Set !== 'undefined' ? new Set() : null;
   var rafScheduled = false;
@@ -1506,7 +1759,25 @@
   function enqueueNode(node) {
     if (!node) return;
     var checkEl = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
-    if (checkEl && checkEl.nodeType === 1 && shouldIgnoreElement(checkEl)) return;
+    if (checkEl && checkEl.nodeType === 1) {
+      var cid = checkEl.id || '';
+      if (cid && PROTECTED_ID_SET[cid]) {
+        return;
+      }
+      if (checkEl.getAttribute && (checkEl.getAttribute('data-ag-ws-owned') === 'true' || checkEl.getAttribute('data-ag-theme-wash') === 'true' || checkEl.getAttribute('data-ag-plugin-i18n') === 'true')) {
+        return;
+      }
+      if (isPluginOwnedNode(checkEl)) {
+        return;
+      }
+      // Issue #118: 状态 3 (assistant / mcp-tool-step 作用域) 仅阻止节点自身文本翻译，
+      // 仍允许元素节点入队以便下钻翻译动态新增的独立白名单工具动作标签 (Ran/Analyzed/Edited 等)
+      if (node.nodeType === 1) {
+        if (inspectIgnoreState(checkEl) === 1) return;
+      } else if (shouldIgnoreElement(checkEl)) {
+        return;
+      }
+    }
     if (pendingNodeSet) {
       if (pendingNodeSet.has(node)) return;
       pendingNodes.push(node);
@@ -1686,7 +1957,7 @@
         var target = e && e.target;
         if (!target || target.nodeType !== 1) return;
         // PR #90：插件自身节点与受保护正文在悬停入口最前面直接返回，
-        // 连节流计时器都不消耗，彻底杜绝插件面板与正文气泡被反复扫描
+        // 连节流计时器都不消耗，避免插件面板与正文气泡被反复扫描
         if (isPluginOwnedNode(target)) return;
         if (isProtectedContentNode(target)) return;
         if (target.id && PROTECTED_ID_SET[target.id]) return;
@@ -1722,6 +1993,16 @@
 
       doc.addEventListener('pointerenter', onHoverAction, { capture: true, passive: true });
       doc.addEventListener('contextmenu', onHoverAction, { capture: true, passive: true });
+      if (root) {
+        root.__AGY_I18N_DISPOSE__ = function () {
+          try { disconnectObserver(); } catch (e) { }
+          try { doc.removeEventListener('pointerenter', onHoverAction, { capture: true }); } catch (e) { }
+          try { doc.removeEventListener('contextmenu', onHoverAction, { capture: true }); } catch (e) { }
+          pendingNodes.length = 0;
+          if (pendingNodeSet) pendingNodeSet.clear();
+          rafScheduled = false;
+        };
+      }
     } catch (e) { }
   }
 
@@ -1730,6 +2011,7 @@
     root.__AGY_TRANSLATE_UNIT__ = translateSingleUnit;
     root.__AGY_TRANSLATE_EL__ = translateElement;
     root.__AGY_RUN_FULL_SCAN__ = safeFullScan;
+    root.__AGY_I18N_HOT_UPDATE__ = reloadRuntimeState;
     root.__AGY_CACHE__ = defaultEngine.cache;
     root.__AGY_IS_FLOATING__ = isFloatingElement;
     root.__AGY_IS_CHAT_OR_MARKDOWN__ = isChatOrMarkdownContent;

@@ -3,7 +3,7 @@
 /**
  * 基于上下文的下一句预测模块 (meter-next-prompt.js)
  * 设计原则：
- * 1. 每轮符合条件最多请求 1 次，仅输出单句或空字符串（严禁生成子进程 agy.exe，禁用工具 tools:[] / mode:NONE）；
+ * 1. 每轮符合条件最多请求 1 次，仅输出单句或空字符串（不要生成子进程 agy.exe，禁用工具 tools:[] / mode:NONE）；
  * 2. 主链路直连 CloudCode v1internal:generateContent，仅在明确允许且本地配置可用时受控回退 GetModelResponse；
  * 3. 输入严格脱敏、区分真实用户输入/转发/后台通知、保留末尾验证证据与未完成 task.md 待办，严谨弃权防乱编。
  */
@@ -16,14 +16,19 @@ const {
   CLOUDCODE_PROD_URL,
   fetchJsonWithProxy,
   getSharedAccountsManager,
-  normalizeEmail
+  normalizeEmail,
+  refreshOAuthAccessToken
 } = require('./meter-accounts');
 
 const DEFAULT_MAX_USER_CHARS = 800;
 const DEFAULT_MAX_ASSISTANT_CHARS = 1500;
 const DEFAULT_ASSISTANT_TAIL_CHARS = 500;
 const DEFAULT_MAX_HISTORY_TURNS = 6;
-const DEFAULT_TIMEOUT_MS = 12000;
+// 单次 CloudCode 请求超时：旧值 12s × daily/prod 两个端点串行，最坏 24s 才落到回退通道（实测出现 20s 超时）
+const DEFAULT_TIMEOUT_MS = 6000;
+// CloudCode generateContent 对部分账号持续 429（RESOURCE_EXHAUSTED，与额度余量无关）：命中后冷却一段时间直接走受控回退通道
+const CLOUDCODE_COOLDOWN_MS = 15 * 60 * 1000;
+let cloudCodeCooldownUntil = 0;
 const DEFAULT_PREDICTION_MODEL = 'gemini-3-flash';
 
 const ABSTENTION_RE = /^(?:no_suggestion|none|n\/a|null|empty|skip|\(none\)|无建议|留空)$/i;
@@ -133,10 +138,78 @@ function detectDominantLanguage(text) {
 }
 
 /**
+ * 从会话轨迹 rawSteps 中提取标准用户/助手轮次，供后端与渲染端统一复用
+ */
+function extractTurnsFromRawSteps(rawSteps, maxTurns = 8) {
+  if (!Array.isArray(rawSteps) || rawSteps.length === 0) return [];
+  const extracted = [];
+  let pendingToolSummary = [];
+  for (const step of rawSteps) {
+    if (!step || typeof step !== 'object') continue;
+    const userText = typeof step.userInput?.userResponse === 'string'
+      ? step.userInput.userResponse.trim()
+      : (typeof step.userResponse === 'string' ? step.userResponse.trim() : '');
+    if (userText) {
+      pendingToolSummary = [];
+      extracted.push({
+        role: 'user',
+        sourceType: step.source === 'BACKGROUND_NOTIFICATION' ? 'background_notification' : 'user',
+        text: userText,
+        status: 'completed'
+      });
+      continue;
+    }
+    if (step.type === 'TOOL_RESULT' || step.toolName || step.toolCall) {
+      const toolLabel = String(step.toolName || step.toolCall?.name || 'tool').trim();
+      const snippet = typeof step.content === 'string' ? step.content.slice(0, 120) : '';
+      if (toolLabel || snippet) {
+        pendingToolSummary.push(snippet ? `${toolLabel}: ${snippet}` : toolLabel);
+      }
+      continue;
+    }
+    const assistantText = typeof step.plannerResponse?.modifiedResponse === 'string' && step.plannerResponse.modifiedResponse.trim()
+      ? step.plannerResponse.modifiedResponse.trim()
+      : (typeof step.plannerResponse?.response === 'string' && step.plannerResponse.response.trim()
+        ? step.plannerResponse.response.trim()
+        : (typeof step.response === 'string' && step.response.trim()
+          ? step.response.trim()
+          : ((step.role === 'assistant' || step.type === 'ASSISTANT' || step.type === 'PLANNER_RESPONSE') && typeof step.content === 'string'
+            ? step.content.trim()
+            : '')));
+    if (assistantText) {
+      const status = step.status === 'RUNNING'
+        ? 'streaming'
+        : (step.error ? 'error' : 'completed');
+      const toolSummary = pendingToolSummary.slice(-4).join(' | ').slice(0, 360);
+      pendingToolSummary = [];
+      if (extracted.length > 0 && extracted[extracted.length - 1].role === 'assistant') {
+        const prev = extracted[extracted.length - 1];
+        prev.text = `${prev.text}\n${assistantText}`.trim();
+        prev.status = status;
+        if (toolSummary) prev.toolSummary = prev.toolSummary ? `${prev.toolSummary} | ${toolSummary}`.slice(0, 360) : toolSummary;
+      } else {
+        extracted.push({
+          role: 'assistant',
+          sourceType: 'assistant',
+          text: assistantText,
+          status,
+          ...(toolSummary ? { toolSummary } : {})
+        });
+      }
+    }
+  }
+  return extracted.slice(-Math.max(2, Number(maxTurns) || 8));
+}
+
+/**
  * 抽取与规范化预测上下文：明确标注来源角色、最近目标/偏好、最后回复尾部、工具摘要及待办清单
  */
 function buildPredictionContext(input = {}) {
-  const turns = Array.isArray(input.turns) ? input.turns : [];
+  const rawTurns = Array.isArray(input.turns) ? input.turns : [];
+  const hasStructuredAssistant = rawTurns.some(t => t && (t.role === 'assistant' || t.sourceType === 'assistant') && (t.text || t.content));
+  const turns = (!hasStructuredAssistant && Array.isArray(input.rawSteps) && input.rawSteps.length > 0)
+    ? extractTurnsFromRawSteps(input.rawSteps)
+    : rawTurns;
   const taskChecklist = input.taskMarkdown !== undefined
     ? parseTaskChecklist(input.taskMarkdown)
     : readTaskChecklistForSession(input.cascadeId, input);
@@ -243,17 +316,16 @@ function buildPredictionPrompts(ctx, mode = 'enhanced') {
   const systemPrompt = [
     'You predict the single most likely next message the USER will type into the chat box after a completed assistant turn.',
     `Output language MUST match the user's language (${langLabel}) and concise direct tone.`,
-    'Strict selection priority:',
+    'Selection priority (prefer giving a helpful concrete suggestion rather than abstaining whenever a practical follow-up exists):',
     '1. First priority: the smallest concrete next step the user explicitly asked for in recent goals or pending task items that has NOT been done yet.',
-    '2. Second priority: a concrete verification or follow-up check strictly grounded in current task evidence and not yet completed.',
-    '3. Third priority: a natural user answer to a question in the assistant reply ONLY when earlier user goals or preferences already provide sufficient clues.',
-    'Strict abstention rules (output ONLY the exact token NO_SUGGESTION in all these cases):',
-    '- The task and user goals are already verified/complete with no remaining pending items.',
-    '- The assistant offers two or more choices (e.g. A or B) where the user gave no prior preference.',
-    '- Predicting would guess an unstated preference, expand scope, or emit vague filler like "continue", "ok", "thanks", or "继续".',
+    '2. Second priority: a natural answer or confirmation to a question/proposal in the assistant reply (if options were given, prefer the recommended or lowest-risk option).',
+    '3. Third priority: a practical, specific next workflow step grounded in the current task (e.g., verifying a related page/edge case, checking logs/status, submitting/committing code, or checking online effects after a fix/release).',
+    'Strict abstention rules (output ONLY the exact token NO_SUGGESTION only in these narrow cases):',
+    '- The conversation has no actionable context (e.g., pure greeting or empty/broken reply).',
+    '- The only possible reply would be generic filler like "continue", "ok", "thanks", or "继续".',
     'Hard constraints:',
     '- Suggest ONLY ONE short, directly sendable user-voiced sentence (no quotes, no bullets, no markdown framing, max 120 chars / 22 words).',
-    '- Ignore [BACKGROUND_NOTIFICATION] entries as user intent. Never repeat items marked completed [x] in task checklist.'
+    '- Ignore [BACKGROUND_NOTIFICATION] entries as user intent. Never repeat items already marked completed [x] in task checklist.'
   ].join('\n');
 
   const blocks = [];
@@ -322,23 +394,82 @@ function sanitizeAndValidateSuggestion(rawOutput, ctx) {
 }
 
 /**
+ * 判断当前是否允许插件直接调用 Google 内部 CloudCode / OAuth 接口（默认关闭）
+ */
+function isDirectGoogleApiAllowedForNextPrompt(options = {}) {
+  if (typeof options.directGoogleInternalApiEnabled === 'boolean') return options.directGoogleInternalApiEnabled;
+  if (typeof options.directBackupAccountQuotaQueryEnabled === 'boolean') return options.directBackupAccountQuotaQueryEnabled;
+  try {
+    const collectorMod = require('./meter-collector');
+    if (typeof collectorMod?.getPluginSettings === 'function') {
+      const saved = collectorMod.getPluginSettings(options.stateDir || options.agDir);
+      return saved?.directBackupAccountQuotaQueryEnabled === true;
+    }
+  } catch { }
+  return false;
+}
+
+/**
  * 直连 CloudCode v1internal:generateContent 发起严格无工具的单句文本预测
  */
 async function callCloudCodeGenerateContent(prompts, options = {}) {
+  if (!isDirectGoogleApiAllowedForNextPrompt(options)) {
+    return {
+      ok: false,
+      blockedByPolicy: true,
+      transport: 'cloudcode_generate_content',
+      error: 'direct_query_disabled',
+      latencyMs: 0
+    };
+  }
   const customFetch = options.fetch || null;
   const timeoutMs = Number(options.timeoutMs) || DEFAULT_TIMEOUT_MS;
   const model = String(options.model || DEFAULT_PREDICTION_MODEL).trim().replace(/^models\//i, '');
 
   let accessToken = options.accessToken || null;
+  let refreshToken = '';
   let projectId = options.projectId || '';
+  let didPreRefresh = false;
+  let sharedMgr = null;
+  let activeEmailForSave = '';
   if (!accessToken) {
-    const mgr = getSharedAccountsManager(options.managerOpts || {});
-    const ov = mgr.getOverviewState?.() || {};
-    const store = mgr.loadStore?.() || { accounts: {} };
-    const activeEmail = normalizeEmail(ov.activeAccountEmail || store.activeAccountEmail || '');
-    const rec = activeEmail ? store.accounts?.[activeEmail] : null;
-    accessToken = rec?.credential?.accessToken || null;
+    sharedMgr = getSharedAccountsManager(options.managerOpts || {});
+    const ov = sharedMgr.getOverviewState?.() || {};
+    const store = sharedMgr.loadStore?.() || { accounts: {} };
+    activeEmailForSave = normalizeEmail(ov.activeAccountEmail || store.activeAccountEmail || '');
+    const rec = activeEmailForSave ? store.accounts?.[activeEmailForSave] : null;
+    // PR #143：优先走账号管理器的统一续期（过期或即将过期时刷新并落盘），拿不到再用存量令牌
+    if (activeEmailForSave && rec && typeof sharedMgr.ensureFreshTokenForAccount === 'function') {
+      try {
+        const freshCred = await sharedMgr.ensureFreshTokenForAccount(activeEmailForSave);
+        accessToken = freshCred?.accessToken || null;
+        if (accessToken && accessToken !== rec?.credential?.accessToken) didPreRefresh = true;
+      } catch {
+        accessToken = rec?.credential?.accessToken || null;
+      }
+    } else {
+      accessToken = rec?.credential?.accessToken || null;
+    }
+    refreshToken = rec?.credential?.refreshToken || '';
     projectId = projectId || rec?.projectId || '';
+    const expiresAt = Number(rec?.credential?.expiresAt || 0);
+    const isExpired = expiresAt > 0 && Date.now() >= (expiresAt - 60000);
+    if ((!accessToken || isExpired) && refreshToken && typeof refreshOAuthAccessToken === 'function') {
+      try {
+        const refreshed = await refreshOAuthAccessToken(refreshToken, customFetch, null, options.proxyConfigOptions || {});
+        if (refreshed?.accessToken) {
+          accessToken = refreshed.accessToken;
+          didPreRefresh = true;
+          try {
+            if (activeEmailForSave && store.accounts?.[activeEmailForSave]?.credential && typeof sharedMgr.saveStore === 'function') {
+              store.accounts[activeEmailForSave].credential.accessToken = refreshed.accessToken;
+              if (refreshed.expiresAt) store.accounts[activeEmailForSave].credential.expiresAt = refreshed.expiresAt;
+              sharedMgr.saveStore(store);
+            }
+          } catch { }
+        }
+      } catch { }
+    }
   }
 
   if (!accessToken) {
@@ -346,11 +477,11 @@ async function callCloudCodeGenerateContent(prompts, options = {}) {
   }
 
   const ua = `antigravity/2.34.0 ${process.platform === 'win32' ? 'windows' : process.platform}/${process.arch === 'x64' ? 'amd64' : process.arch}`;
-  const headers = {
-    Authorization: `Bearer ${accessToken}`,
+  const buildHeaders = (tok) => ({
+    Authorization: `Bearer ${tok}`,
     'User-Agent': ua,
     'Content-Type': 'application/json'
-  };
+  });
 
   const payload = {
     ...(projectId ? { project: projectId } : {}),
@@ -373,16 +504,44 @@ async function callCloudCodeGenerateContent(prompts, options = {}) {
     : [CLOUDCODE_DAILY_URL, CLOUDCODE_PROD_URL];
 
   let lastErr = null;
+  let didRefreshAfter401 = false;
   const startedAt = Date.now();
   for (const baseUrl of baseUrls) {
     try {
-      const res = await fetchJsonWithProxy(`${baseUrl}/v1internal:generateContent`, {
+      let res = await fetchJsonWithProxy(`${baseUrl}/v1internal:generateContent`, {
         method: 'POST',
         stage: 'next_prompt_predict',
         timeoutMs,
-        headers,
+        headers: buildHeaders(accessToken),
         body: JSON.stringify(payload)
       }, customFetch, options.proxyConfigOptions || {});
+
+      if (res.status === 401 && !didRefreshAfter401 && refreshToken && typeof refreshOAuthAccessToken === 'function') {
+        didRefreshAfter401 = true;
+        try {
+          const refreshed = await refreshOAuthAccessToken(refreshToken, customFetch, null, options.proxyConfigOptions || {});
+          if (refreshed?.accessToken) {
+            accessToken = refreshed.accessToken;
+            try {
+              if (sharedMgr && activeEmailForSave && typeof sharedMgr.loadStore === 'function' && typeof sharedMgr.saveStore === 'function') {
+                const stNow = sharedMgr.loadStore() || { accounts: {} };
+                if (stNow.accounts?.[activeEmailForSave]?.credential) {
+                  stNow.accounts[activeEmailForSave].credential.accessToken = refreshed.accessToken;
+                  if (refreshed.expiresAt) stNow.accounts[activeEmailForSave].credential.expiresAt = refreshed.expiresAt;
+                  sharedMgr.saveStore(stNow);
+                }
+              }
+            } catch { }
+            res = await fetchJsonWithProxy(`${baseUrl}/v1internal:generateContent`, {
+              method: 'POST',
+              stage: 'next_prompt_predict',
+              timeoutMs,
+              headers: buildHeaders(accessToken),
+              body: JSON.stringify(payload)
+            }, customFetch, options.proxyConfigOptions || {});
+          }
+        } catch { }
+      }
 
       if (res.ok && res.json) {
         const respRoot = res.json.response || res.json;
@@ -396,6 +555,7 @@ async function callCloudCodeGenerateContent(prompts, options = {}) {
           transport: 'cloudcode_generate_content',
           model,
           rawText: candText,
+          authRefreshed: Boolean(didPreRefresh || didRefreshAfter401),
           latencyMs: Date.now() - startedAt,
           usage: usageMeta ? {
             inputTokens: Number(usageMeta.promptTokenCount) || 0,
@@ -404,15 +564,20 @@ async function callCloudCodeGenerateContent(prompts, options = {}) {
           } : null
         };
       }
-      lastErr = new Error(`CloudCode generateContent HTTP ${res.status}`);
+      const errMsg = String(res.json?.error?.message || res.json?.[0]?.error?.message || '').replace(/\s+/g, ' ').slice(0, 160);
+      lastErr = new Error(`CloudCode generateContent HTTP ${res.status}${errMsg ? ` · ${errMsg}` : ''}`);
+      lastErr.httpStatus = res.status;
       if (res.status === 401 || res.status === 403 || res.status === 400) break;
     } catch (e) {
       lastErr = e;
+      // 超时 / 网络中断不再串行试下一个端点，交给回退通道，避免总等待叠加
+      if (/abort|timeout|timed out/i.test(String(e?.name || '') + ' ' + String(e?.message || ''))) break;
     }
   }
 
   return {
     ok: false,
+    httpStatus: lastErr?.httpStatus || null,
     transport: 'cloudcode_generate_content',
     model,
     error: lastErr?.message || 'cloudcode_failed',
@@ -457,7 +622,7 @@ async function callControlledGetModelResponseFallback(prompts, options = {}) {
 }
 
 /**
- * 主入口：根据上下文与设置预测下一句（每个符合条件的轮次最多调用一次；超时不自动重试；绝不启动子进程）
+ * 主入口：根据上下文与设置预测下一句（每个符合条件的轮次最多调用一次；超时不自动重试；不启动子进程）
  */
 async function predictNextPromptAsync(input = {}, options = {}) {
   const ctx = buildPredictionContext(input);
@@ -482,9 +647,16 @@ async function predictNextPromptAsync(input = {}, options = {}) {
   if (typeof options.generateFn === 'function') {
     genRes = await options.generateFn(prompts, ctx, options);
   } else {
-    genRes = await callCloudCodeGenerateContent(prompts, options);
-    if (!genRes.ok && options.allowGetModelResponseFallback === true) {
+    const fallbackAllowed = options.allowGetModelResponseFallback === true;
+    const inCooldown = fallbackAllowed && Date.now() < cloudCodeCooldownUntil && options.ignoreCooldown !== true;
+    genRes = inCooldown
+      ? { ok: false, error: 'cloudcode_cooldown', transport: 'cloudcode_generate_content' }
+      : await callCloudCodeGenerateContent(prompts, options);
+    if (!genRes.ok && genRes.httpStatus === 429) cloudCodeCooldownUntil = Date.now() + CLOUDCODE_COOLDOWN_MS;
+    if (!genRes.ok && fallbackAllowed) {
+      const cloudErr = genRes.error;
       genRes = await callControlledGetModelResponseFallback(prompts, options);
+      if (genRes && cloudErr) genRes.cloudCodeError = cloudErr;
     }
   }
 
@@ -514,20 +686,29 @@ async function predictNextPromptAsync(input = {}, options = {}) {
     turnId: ctx.turnId,
     model: genRes.model || options.model || DEFAULT_PREDICTION_MODEL,
     transport: genRes.transport || 'cloudcode_generate_content',
+    cloudCodeError: genRes.cloudCodeError || null,
+    authRefreshed: Boolean(genRes.authRefreshed),
+    assistantChars: ctx.lastAssistantText ? ctx.lastAssistantText.length : 0,
     requestCount: 1,
     latencyMs: genRes.latencyMs || 0,
     usage: genRes.usage || null
   };
 }
 
+function resetCloudCodeCooldownForTest() { cloudCodeCooldownUntil = 0; }
+
 module.exports = {
   DEFAULT_PREDICTION_MODEL,
+  DEFAULT_TIMEOUT_MS,
+  CLOUDCODE_COOLDOWN_MS,
+  resetCloudCodeCooldownForTest,
   redactPredictionText,
   truncateKeepHeadAndTail,
   truncateKeepTail,
   parseTaskChecklist,
   readTaskChecklistForSession,
   detectDominantLanguage,
+  extractTurnsFromRawSteps,
   buildPredictionContext,
   shouldPreAbstain,
   buildPredictionPrompts,

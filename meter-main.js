@@ -35,6 +35,7 @@ const {
   syncPricingCatalogAsync
 } = require('./meter-collector');
 const { isValidExternalUrl, compareVersions } = require('./meter-core');
+const { normalizeLoopbackOrigin } = require('./local-api');
 
 function isHostVersionAtLeast(targetVersion = '2.34.0') {
   try {
@@ -58,13 +59,16 @@ const MAIN_CAPABILITIES = {
   contextUnlock: true,
   enhance: true,
   rehydrate: true,
+  autoguard: true,
   modules: true,
   accounts: true,
   checkUpdate: true,
   applyUpdate: true,
   restartHost: true,
   hotReload: true,
-  syncPricing: true
+  syncPricing: true,
+  hostTheme: true,
+  hostInstallPath: true
 };
 
 const {
@@ -322,6 +326,7 @@ function getMeterSource() {
     const msg = String(fatalErr && fatalErr.stack ? fatalErr.stack : fatalErr);
     console.error('[Context Meter Fatal Init Error]:', msg);
     try { window.__AGContextMeterFatalError = msg; } catch {}
+    try { window.__AGContextMeterActiveHost?.__agForceDispose?.(); } catch {}
     return false;
   }
 })();`;
@@ -330,17 +335,143 @@ function getMeterSource() {
   }
 }
 
+function isLoopbackHostname(hostname) {
+  return hostname === '127.0.0.1' || hostname === 'localhost';
+}
+
 function isLocalMainFrameSender(event) {
   try {
     const rawUrl = event?.senderFrame?.url || event?.sender?.getURL?.() || '';
     const url = new URL(rawUrl);
     const portNum = url.port ? Number(url.port) : (url.protocol === 'https:' ? 443 : (url.protocol === 'http:' ? 80 : 0));
-    if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.hostname !== '127.0.0.1' || !Number.isInteger(portNum) || portNum < 1 || portNum > 65535) return null;
+    if ((url.protocol !== 'https:' && url.protocol !== 'http:') || !isLoopbackHostname(url.hostname) || !Number.isInteger(portNum) || portNum < 1 || portNum > 65535) return null;
     if (event.senderFrame && event.sender?.mainFrame && event.senderFrame !== event.sender.mainFrame) return null;
     return url;
   } catch {
     return null;
   }
+}
+
+async function readRendererCsrfTokenFromSender(sender, expectedOrigin) {
+  if (!sender || sender.isDestroyed?.() || typeof sender.executeJavaScript !== 'function' || !expectedOrigin) {
+    return null;
+  }
+  try {
+    const curUrl = typeof sender.getURL === 'function' ? String(sender.getURL() || '') : '';
+    if (curUrl) {
+      const curOrigin = new URL(curUrl).origin;
+      if (curOrigin !== expectedOrigin) return null;
+    }
+  } catch {
+    return null;
+  }
+  const script = `(() => {
+    try {
+      if (window.location && window.location.origin !== ${JSON.stringify(expectedOrigin)}) return '';
+      const cfg = window.__APP_CONFIG__;
+      const direct = typeof cfg?.csrfToken === 'string' ? cfg.csrfToken.trim() : '';
+      if (direct) return direct;
+      for (const store of [window.localStorage, window.sessionStorage]) {
+        try {
+          const v = String(store?.getItem?.('agy_session_csrf_token') || '').trim();
+          if (v) return v;
+        } catch {}
+      }
+      return '';
+    } catch { return ''; }
+  })()`;
+  try {
+    const res = await Promise.race([
+      sender.executeJavaScript(script, true),
+      new Promise(resolve => setTimeout(() => resolve(''), 1000))
+    ]);
+    const clean = typeof res === 'string' ? res.trim() : '';
+    return clean || null;
+  } catch {
+    return null;
+  }
+}
+
+function createSenderCsrfResolver(event, expectedOrigin) {
+  const sender = event?.sender;
+  if (!sender || sender.isDestroyed?.() || typeof sender.executeJavaScript !== 'function' || !expectedOrigin) {
+    return undefined;
+  }
+  return async (targetOrigin) => {
+    if (targetOrigin && targetOrigin !== expectedOrigin) return null;
+    return readRendererCsrfTokenFromSender(sender, expectedOrigin);
+  };
+}
+
+function createSenderQuotaRpcFetcher(event, expectedOrigin) {
+  const sender = event?.sender;
+  if (!sender || sender.isDestroyed?.() || typeof sender.executeJavaScript !== 'function' || !expectedOrigin) {
+    return undefined;
+  }
+  return async (targetOrigin) => {
+    if (targetOrigin && targetOrigin !== expectedOrigin) return null;
+    if (sender.isDestroyed?.()) return null;
+    try {
+      const curUrl = typeof sender.getURL === 'function' ? String(sender.getURL() || '') : '';
+      if (curUrl && new URL(curUrl).origin !== expectedOrigin) return null;
+    } catch {
+      return null;
+    }
+    const script = `(async () => {
+      try {
+        if (window.location && window.location.origin !== ${JSON.stringify(expectedOrigin)}) return null;
+        if (typeof fetch !== 'function') return null;
+        const cfg = window.__APP_CONFIG__;
+        let csrf = typeof cfg?.csrfToken === 'string' ? cfg.csrfToken.trim() : '';
+        if (!csrf) {
+          for (const store of [window.localStorage, window.sessionStorage]) {
+            try {
+              const v = String(store?.getItem?.('agy_session_csrf_token') || '').trim();
+              if (v) { csrf = v; break; }
+            } catch {}
+          }
+        }
+        const headers = { 'Content-Type': 'application/json', 'Connect-Protocol-Version': '1' };
+        if (csrf) headers['x-codeium-csrf-token'] = csrf;
+        const callRpc = async (method) => {
+          const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+          const timer = ctrl ? setTimeout(() => ctrl.abort(), 10000) : null;
+          try {
+            const resp = await fetch('/exa.language_server_pb.LanguageServerService/' + method, {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers,
+              body: '{}',
+              ...(ctrl ? { signal: ctrl.signal } : {})
+            });
+            if (!resp || !resp.ok) return null;
+            return await resp.json();
+          } catch {
+            return null;
+          } finally {
+            if (timer) clearTimeout(timer);
+          }
+        };
+        const [userStatusRes, quotaSummaryRes] = await Promise.all([
+          callRpc('GetUserStatus'),
+          callRpc('RetrieveUserQuotaSummary')
+        ]);
+        if (!userStatusRes && !quotaSummaryRes) return null;
+        return { userStatusRes: userStatusRes || null, quotaSummaryRes: quotaSummaryRes || null };
+      } catch {
+        return null;
+      }
+    })()`;
+    try {
+      const out = await Promise.race([
+        sender.executeJavaScript(script, true),
+        new Promise(resolve => setTimeout(() => resolve(null), 12000))
+      ]);
+      return (out && typeof out === 'object') ? out : null;
+    } catch {
+      return null;
+    }
+  };
 }
 
 function resolveTargetWindow(sender) {
@@ -359,6 +490,178 @@ function resolveTargetWindow(sender) {
   return null;
 }
 
+const CAPTURED_CSRF_MAX_ENTRIES = 64;
+const capturedCsrfByOrigin = new Map();
+const capturedCsrfBySession = new WeakMap();
+const csrfCaptureBoundSessions = new WeakSet();
+
+function extractCsrfHeaderValue(requestHeaders) {
+  if (!requestHeaders || typeof requestHeaders !== 'object') return '';
+  for (const [key, val] of Object.entries(requestHeaders)) {
+    if (String(key || '').toLowerCase() !== 'x-codeium-csrf-token') continue;
+    if (Array.isArray(val)) {
+      const first = val.find(item => typeof item === 'string' && item.trim());
+      return first ? first.trim() : '';
+    }
+    return typeof val === 'string' ? val.trim() : '';
+  }
+  return '';
+}
+
+function recordCapturedCsrfToken(rawUrlOrOrigin, rawToken, ses = null) {
+  const safeOrigin = normalizeLoopbackOrigin(rawUrlOrOrigin);
+  const token = typeof rawToken === 'string' ? rawToken.trim() : '';
+  if (!safeOrigin || !token) return false;
+  if (capturedCsrfByOrigin.has(safeOrigin)) capturedCsrfByOrigin.delete(safeOrigin);
+  capturedCsrfByOrigin.set(safeOrigin, token);
+  while (capturedCsrfByOrigin.size > CAPTURED_CSRF_MAX_ENTRIES) {
+    const oldest = capturedCsrfByOrigin.keys().next().value;
+    capturedCsrfByOrigin.delete(oldest);
+  }
+  if (ses && typeof ses === 'object') {
+    let sesMap = capturedCsrfBySession.get(ses);
+    if (!sesMap) {
+      sesMap = new Map();
+      capturedCsrfBySession.set(ses, sesMap);
+    }
+    if (sesMap.has(safeOrigin)) sesMap.delete(safeOrigin);
+    sesMap.set(safeOrigin, token);
+    while (sesMap.size > CAPTURED_CSRF_MAX_ENTRIES) {
+      const oldest = sesMap.keys().next().value;
+      sesMap.delete(oldest);
+    }
+  }
+  return true;
+}
+
+function getCapturedCsrfToken(rawOrigin, ses = null) {
+  const safeOrigin = normalizeLoopbackOrigin(rawOrigin);
+  if (!safeOrigin) return null;
+  if (ses && typeof ses === 'object') {
+    const sesToken = capturedCsrfBySession.get(ses)?.get(safeOrigin);
+    if (sesToken) return sesToken;
+  }
+  return capturedCsrfByOrigin.get(safeOrigin) || null;
+}
+
+function clearCapturedCsrfToken(rawOrigin, ses = null) {
+  const safeOrigin = normalizeLoopbackOrigin(rawOrigin);
+  if (!safeOrigin) return;
+  if (ses && typeof ses === 'object') {
+    capturedCsrfBySession.get(ses)?.delete(safeOrigin);
+  }
+  capturedCsrfByOrigin.delete(safeOrigin);
+}
+
+/**
+ * 为指定 Electron Session 注册被动、只读的回环请求 x-codeium-csrf-token 捕获。
+ * 优先使用只读无阻塞的 webRequest.onSendHeaders，避免覆盖宿主或扩展已注册的 onBeforeSendHeaders / onBeforeRequest 监听器。
+ */
+function attachSessionCsrfCapture(ses) {
+  if (!ses || typeof ses !== 'object' || csrfCaptureBoundSessions.has(ses)) return false;
+  const webRequest = ses.webRequest;
+  if (!webRequest || typeof webRequest !== 'object') return false;
+  const filter = { urls: ['http://127.0.0.1:*/*', 'https://127.0.0.1:*/*'] };
+  const handleHeaders = (details) => {
+    try {
+      const token = extractCsrfHeaderValue(details?.requestHeaders);
+      if (token) {
+        recordCapturedCsrfToken(details?.url, token, ses);
+      }
+    } catch { }
+  };
+  try {
+    if (typeof webRequest.onSendHeaders === 'function') {
+      webRequest.onSendHeaders(filter, handleHeaders);
+      csrfCaptureBoundSessions.add(ses);
+      return true;
+    }
+    if (typeof webRequest.onBeforeSendHeaders === 'function') {
+      webRequest.onBeforeSendHeaders(filter, (details, callback) => {
+        handleHeaders(details);
+        if (typeof callback === 'function') callback({ cancel: false });
+      });
+      csrfCaptureBoundSessions.add(ses);
+      return true;
+    }
+  } catch { }
+  return false;
+}
+
+function isRemoteSenderSession(sender) {
+  if (!sender || typeof sender !== 'object') return false;
+  if (sender.__isRemoteSession === true) return true;
+  try {
+    const wb = require('./remote/windowBackends');
+    if (typeof wb.remoteBackendOf === 'function' && wb.remoteBackendOf(sender)) return true;
+  } catch { }
+  try {
+    const rws = require('./remote/remoteWindowSecurity');
+    if (typeof rws.isRemoteContents === 'function' && rws.isRemoteContents(sender)) return true;
+  } catch { }
+  try {
+    const electron = require('electron');
+    const defaultSes = electron?.session?.defaultSession;
+    if (sender.session && defaultSes && sender.session !== defaultSes) return true;
+  } catch { }
+  return false;
+}
+
+async function readRendererCsrfTokenFromSender(sender, expectedOrigin) {
+  const safeOrigin = normalizeLoopbackOrigin(expectedOrigin);
+  if (!safeOrigin || !sender || sender.isDestroyed?.() || typeof sender.executeJavaScript !== 'function') {
+    return null;
+  }
+  try {
+    const senderUrl = typeof sender.getURL === 'function' ? sender.getURL() : '';
+    if (senderUrl) {
+      const senderOrigin = normalizeLoopbackOrigin(senderUrl);
+      if (senderOrigin && senderOrigin !== safeOrigin) return null;
+    }
+    const token = await Promise.race([
+      sender.executeJavaScript(
+        '(() => { try { const direct = typeof window.__APP_CONFIG__?.csrfToken === "string" ? window.__APP_CONFIG__.csrfToken.trim() : ""; if (direct) return direct; return String(window.localStorage?.getItem?.("agy_session_csrf_token") || "").trim(); } catch { return ""; } })()',
+        true
+      ),
+      new Promise(resolve => setTimeout(() => resolve(''), 500))
+    ]);
+    const trimmed = typeof token === 'string' ? token.trim() : '';
+    return trimmed || null;
+  } catch {
+    return null;
+  }
+}
+
+function buildSenderOriginAuthOptions(event, origin) {
+  const sender = event?.sender || null;
+  const senderSession = sender?.session || null;
+  if (senderSession) {
+    attachSessionCsrfCapture(senderSession);
+  }
+  const safeOrigin = normalizeLoopbackOrigin(origin);
+  const useSessionFetch = Boolean(
+    safeOrigin &&
+    senderSession &&
+    typeof senderSession.fetch === 'function' &&
+    isRemoteSenderSession(sender)
+  );
+  return {
+    getCapturedCsrfToken: (targetOrigin) => getCapturedCsrfToken(targetOrigin, senderSession),
+    onCapturedCsrfRejected: (targetOrigin) => clearCapturedCsrfToken(targetOrigin, senderSession),
+    refreshCapturedCsrfToken: async (targetOrigin) => {
+      const existing = getCapturedCsrfToken(targetOrigin, senderSession);
+      if (existing) return existing;
+      const fromRenderer = await readRendererCsrfTokenFromSender(sender, targetOrigin);
+      if (fromRenderer) {
+        recordCapturedCsrfToken(targetOrigin, fromRenderer, senderSession);
+        return fromRenderer;
+      }
+      return null;
+    },
+    ...(useSessionFetch ? { sessionFetch: (u, init) => senderSession.fetch(u, init) } : {})
+  };
+}
+
 let registered = false;
 let isAppQuitting = false;
 const boundWindows = new WeakSet();
@@ -367,6 +670,7 @@ const injectionTimers = new WeakMap();
 const inFlightInjections = new WeakMap();
 const pendingForceInjections = new WeakMap();
 const wcProbeTimers = new WeakMap();
+const lastOverlayHeightByWin = new WeakMap();
 
 function setAppQuitting(val = true) {
   isAppQuitting = Boolean(val);
@@ -549,7 +853,7 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
       };
     }
 
-    // 若用户是关闭一个原本就未注入的模块，直接同步配置（只改目标语言，绝不覆盖原有品牌选择）
+    // 若用户是关闭一个原本就未注入的模块，直接同步配置（只改目标语言，不覆盖原有品牌选择）
     if (!targetEnable && !(moduleName === 'chinese' && extraOpts?.brandTitle && extraOpts.brandTitle !== 'english')) {
       cfg.modules[moduleName].enabled = false;
       if (moduleName === 'chinese') {
@@ -665,7 +969,7 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
       data: cfg,
       disk,
       runtime: buildRuntimeModulesMeta(cfg, extraOpts?.asarPath),
-      error: `当前客户端磁盘 ASAR 未注入${modLabel}组件（或组件不完整）。${detailSuffix}请先从系统托盘/菜单彻底退出 Antigravity（仅点关闭按钮可能后台驻留锁定 app.asar），然后${cmdHint} 完成注入后再重启。`,
+      error: `当前客户端磁盘 ASAR 未注入${modLabel}组件（或组件不完整）。${detailSuffix}请先从系统托盘/菜单完全退出 Antigravity（仅点关闭按钮可能后台驻留锁定 app.asar），然后${cmdHint} 完成注入后再重启。`,
       restartRequired: false
     };
   } catch (e) {
@@ -674,6 +978,8 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
   }
 }
 
+let hostRestartInFlight = false;
+
 async function handleRestartHost(event, options = {}) {
   const url = isLocalMainFrameSender(event);
   if (!url) throw new Error('仅允许本机主聊天窗口');
@@ -681,13 +987,19 @@ async function handleRestartHost(event, options = {}) {
   if (!targetApp || typeof targetApp.relaunch !== 'function' || typeof targetApp.quit !== 'function') {
     return { ok: true, supported: false };
   }
+  const useGlobalGuard = !options?.appOverride;
+  if (useGlobalGuard && hostRestartInFlight) {
+    return { ok: true, supported: true, duplicate: true };
+  }
   const args = Array.isArray(options?.args)
     ? options.args
     : (Array.isArray(process.argv) ? process.argv.slice(1) : []);
   const delayMs = Number.isFinite(Number(options?.delayMs)) ? Number(options.delayMs) : 80;
   try {
+    if (useGlobalGuard) hostRestartInFlight = true;
     targetApp.relaunch({ args });
   } catch (error) {
+    if (useGlobalGuard) hostRestartInFlight = false;
     return { ok: false, supported: true, error: error.message };
   }
   const triggerRestart = () => {
@@ -713,12 +1025,23 @@ async function handleRestartHost(event, options = {}) {
 function registerIpcOnce() {
   if (registered || !ipcMain) return;
   registered = true;
+  try {
+    const electron = require('electron');
+    if (electron?.session?.defaultSession) {
+      attachSessionCsrfCapture(electron.session.defaultSession);
+    }
+  } catch { }
   registerMeterIpcHandlers(ipcMain);
 }
 
 /** 注册 Meter 全部 IPC 通道（支持单元测试注入独立 ipcTarget） */
 function registerMeterIpcHandlers(ipcMain) {
   if (!ipcMain) return;
+
+  ipcMain.handle('context-meter:diag-probe', async (event, payload) => {
+    try { logDiagnostic('swarm:probe', payload && typeof payload === 'object' ? payload : {}); } catch { }
+    return { ok: true };
+  });
 
   ipcMain.handle('context-meter:runtime-info', async (event) => {
     const url = isLocalMainFrameSender(event);
@@ -732,15 +1055,47 @@ function registerMeterIpcHandlers(ipcMain) {
   ipcMain.handle('context-meter:scan', async (event, id, force) => {
     const url = isLocalMainFrameSender(event);
     if (!url) throw new Error('仅允许本机主聊天窗口');
-    try { return { ok: true, data: await collect(url.origin, id, { force: force === true, supersedePrevious: true }) }; }
-    catch (e) { return { ok: false, error: e.message }; }
+    try {
+      const senderAuthOpts = buildSenderOriginAuthOptions(event, url.origin);
+      // PR #134：渲染端 CSRF 解析与跨窗口回环回退，与 #148 的被动捕获凭据并存
+      const resolveCsrfToken = createSenderCsrfResolver(event, url.origin);
+      const fallbackOrigins = getActiveHubWindowOrigins().filter(o => o !== url.origin);
+      return {
+        ok: true,
+        data: await collect(url.origin, id, {
+          force: force === true,
+          supersedePrevious: true,
+          ...senderAuthOpts,
+          ...(resolveCsrfToken ? { resolveCsrfToken } : {}),
+          allowHostOriginFallback: true,
+          fallbackOrigins
+        })
+      };
+    } catch (e) { return { ok: false, error: e.message }; }
   });
 
   ipcMain.handle('context-meter:turn-state', async (event, id) => {
     const url = isLocalMainFrameSender(event);
     if (!url) throw new Error('仅允许本机主聊天窗口');
-    try { return { ok: true, data: await collectTurnState(url.origin, id) }; }
-    catch (e) { return { ok: false, error: e.message }; }
+    try {
+      const senderAuthOpts = buildSenderOriginAuthOptions(event, url.origin);
+      const resolveCsrfToken = createSenderCsrfResolver(event, url.origin);
+      return { ok: true, data: await collectTurnState(url.origin, id, { ...senderAuthOpts, ...(resolveCsrfToken ? { resolveCsrfToken } : {}) }) };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
+
+  // 渲染层逐轮额度观测回传（只接收已结算窗口，不覆盖后端结算结果，落盘前走白名单脱敏）
+  ipcMain.handle('context-meter:record-task-quota', async (event, payload) => {
+    const url = isLocalMainFrameSender(event);
+    if (!url) throw new Error('仅允许本机主聊天窗口');
+    try {
+      const safe = payload && typeof payload === 'object' ? payload : {};
+      if (JSON.stringify(safe).length > 64 * 1024) return { ok: false, error: 'payload_too_large' };
+      const { mergeRendererTaskQuotaObservation } = require('./meter-collector');
+      return mergeRendererTaskQuotaObservation(safe);
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
   });
 
   ipcMain.handle('context-meter:record-calls', async (event, calls) => {
@@ -803,9 +1158,11 @@ function registerMeterIpcHandlers(ipcMain) {
     if (!url) throw new Error('仅允许本机主聊天窗口');
     try {
       const opts = options && typeof options === 'object' ? options : {};
+      const senderAuthOpts = buildSenderOriginAuthOptions(event, url.origin);
       const safeOpts = {
         origin: url.origin,
         force: opts.force === true,
+        ...senderAuthOpts,
         ...(Array.isArray(opts.liveSteps) ? { liveSteps: opts.liveSteps } : {}),
         ...(Array.isArray(opts.liveCalls) ? { liveCalls: opts.liveCalls } : {}),
         ...(Array.isArray(opts.cascadeModelConfigs) ? { cascadeModelConfigs: opts.cascadeModelConfigs } : {}),
@@ -823,21 +1180,51 @@ function registerMeterIpcHandlers(ipcMain) {
     if (!url) throw new Error('仅允许本机主聊天窗口');
     try {
       const collector = require('./meter-collector');
+      const senderAuthOpts = buildSenderOriginAuthOptions(event, url.origin);
+      const resolveCsrfToken = createSenderCsrfResolver(event, url.origin);
+      const rendererRpcFetcher = createSenderQuotaRpcFetcher(event, url.origin);
+      const fallbackOrigins = getActiveHubWindowOrigins().filter(o => o !== url.origin);
       const opts = {
         force: options === true || options?.force === true,
+        manual: options?.manual === true,
+        isBackground: options?.isBackground === true,
+        resetKey: typeof options?.resetKey === 'string' ? options.resetKey : '',
+        enforceAutoQuotaGate: true,
+        source: typeof options?.source === 'string' ? options.source : undefined,
+        expectedAccountScopeKey: typeof options?.expectedAccountScopeKey === 'string' ? options.expectedAccountScopeKey : undefined,
         currentModel: typeof options?.currentModel === 'string' ? options.currentModel : null,
         browsePoolKey: typeof options?.browsePoolKey === 'string' ? options.browsePoolKey : null,
         origin: url.origin,
-        backendSource: 'electron-ipc'
+        backendSource: 'electron-ipc',
+        ...senderAuthOpts,
+        ...(resolveCsrfToken ? { resolveCsrfToken } : {}),
+        ...(rendererRpcFetcher ? { rendererRpcFetcher } : {}),
+        allowHostOriginFallback: true,
+        fallbackOrigins
       };
       const res = await collector.fetchQuotaSnapshotFromHost(opts);
       const { _raw, ...safePayload } = res || {};
+      const pluginSettingsNow = typeof collector.getPluginSettings === 'function' ? collector.getPluginSettings() : {};
+      const autoQuotaEnabledNow = pluginSettingsNow?.autoQuotaRefreshEnabled !== false;
+      const directBackupQueryEnabledNow = pluginSettingsNow?.directBackupAccountQuotaQueryEnabled === true;
       let accountSyncResult = null;
+      let syncedAccountsOverview = null;
       try {
         const { getSharedAccountsManager, deriveTrustedAutoSwitchQuotaContext } = require('./meter-accounts');
-        const mgr = getSharedAccountsManager({ origin: url.origin, getLiveOrigins: getActiveHubWindowOrigins });
+        const mgr = getSharedAccountsManager({
+          origin: url.origin,
+          getLiveOrigins: getActiveHubWindowOrigins,
+          ...(resolveCsrfToken ? { resolveCsrfToken } : {})
+        });
         const switchInFlight = Boolean(mgr.isSwitchInFlight?.());
-        const sourceEmail = !switchInFlight
+        const isDiscardedOrInvalidIdentity = Boolean(
+          res?.staleDiscarded === true ||
+          res?.accountIdentityMismatch === true ||
+          res?.identityVerified === false ||
+          res?.errorKind === 'account_mismatch' ||
+          res?.errorKind === 'unverified_account'
+        );
+        const sourceEmail = (!switchInFlight && !isDiscardedOrInvalidIdentity)
           ? (res?.email || _raw?.planStatus?.email || _raw?.userStatus?.email || _raw?.email || res?.planStatus?.email || null)
           : null;
         const activeDetectedEmail = !switchInFlight
@@ -848,11 +1235,18 @@ function registerMeterIpcHandlers(ipcMain) {
           raw: _raw,
           activeEmail: activeDetectedEmail
         });
-        if (!switchInFlight && trustCtx.trusted && trustCtx.email && res?.snapshot) {
+        const shouldSkipAutoSwitchEval = Boolean(
+          isDiscardedOrInvalidIdentity ||
+          trustCtx.syncState === 'stale_discarded' ||
+          trustCtx.syncState === 'account_mismatch' ||
+          trustCtx.syncState === 'unverified_account'
+        );
+        if (!switchInFlight && !shouldSkipAutoSwitchEval && trustCtx.trusted && trustCtx.email && res?.snapshot) {
           mgr.syncActiveHostQuotaSnapshot(res, trustCtx.email);
+          syncedAccountsOverview = mgr.getOverviewState();
         }
-        const ov = mgr.getOverviewState();
-        if (!switchInFlight && ov.autoSwitch?.enabled) {
+        const ov = syncedAccountsOverview || mgr.getOverviewState();
+        if (!switchInFlight && !shouldSkipAutoSwitchEval && ov.autoSwitch?.enabled) {
           const requiresClientRestart = isHostVersionAtLeast('2.34.0');
           const openWindowCount = countOpenHostWindows();
           const hasRestartApi = typeof app?.relaunch === 'function' && typeof app?.quit === 'function';
@@ -909,7 +1303,15 @@ function registerMeterIpcHandlers(ipcMain) {
             activeEmail: expectedActiveEmail,
             activeSnapshot: res?.snapshot || null,
             syncState: evalSyncState,
-            allowLiveCandidateRefresh: true,
+            autoQuotaEnabled: autoQuotaEnabledNow,
+            directBackupAccountQuotaQueryEnabled: directBackupQueryEnabledNow,
+            autoQuotaGate: (req) => collector.evaluateSharedAutoQuotaGate({
+              manual: false,
+              source: req?.source || 'autoswitch_candidate_backfill',
+              nowMs: req?.nowMs,
+              isBackground: options?.isBackground === true
+            }),
+            allowLiveCandidateRefresh: autoQuotaEnabledNow && directBackupQueryEnabledNow,
             isGenerating: isGeneratingNow,
             hasUnsavedDraft,
             openWindowCount,
@@ -976,7 +1378,7 @@ function registerMeterIpcHandlers(ipcMain) {
           }
         }
       } catch { }
-      return { ok: true, data: safePayload, accountSyncResult };
+      return { ok: true, data: safePayload, accountSyncResult, ...(syncedAccountsOverview ? { accountsOverview: syncedAccountsOverview } : {}) };
     } catch (e) {
       return { ok: false, error: e.message };
     }
@@ -1197,6 +1599,50 @@ function registerMeterIpcHandlers(ipcMain) {
     }
   });
 
+  ipcMain.handle('context-meter:autoguard-status', async (event, options) => {
+    const url = isLocalMainFrameSender(event);
+    if (!url) throw new Error('仅允许本机主聊天窗口');
+    try {
+      const { getAutoGuardStatusAsync, sanitizeAutoGuardRendererOptions } = require('./meter-autoguard');
+      return { ok: true, data: await getAutoGuardStatusAsync(sanitizeAutoGuardRendererOptions(options, 'status')) };
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  });
+
+  ipcMain.handle('context-meter:autoguard-apply', async (event, options) => {
+    const url = isLocalMainFrameSender(event);
+    if (!url) throw new Error('仅允许本机主聊天窗口');
+    try {
+      const { applyAutoGuardAsync, sanitizeAutoGuardRendererOptions } = require('./meter-autoguard');
+      return await applyAutoGuardAsync(sanitizeAutoGuardRendererOptions(options, 'apply'));
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  });
+
+  ipcMain.handle('context-meter:autoguard-disable', async (event, options) => {
+    const url = isLocalMainFrameSender(event);
+    if (!url) throw new Error('仅允许本机主聊天窗口');
+    try {
+      const { disableAutoGuardAsync, sanitizeAutoGuardRendererOptions } = require('./meter-autoguard');
+      return await disableAutoGuardAsync(sanitizeAutoGuardRendererOptions(options, 'disable'));
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  });
+
+  ipcMain.handle('context-meter:autoguard-restore', async (event, options) => {
+    const url = isLocalMainFrameSender(event);
+    if (!url) throw new Error('仅允许本机主聊天窗口');
+    try {
+      const { restoreAutoGuardAsync, sanitizeAutoGuardRendererOptions } = require('./meter-autoguard');
+      return await restoreAutoGuardAsync(sanitizeAutoGuardRendererOptions(options, 'restore'));
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  });
+
   ipcMain.handle('context-meter:restart-host', handleRestartHost);
 
   if (typeof ipcMain.on === 'function') {
@@ -1294,9 +1740,21 @@ function registerMeterIpcHandlers(ipcMain) {
     if (!url) throw new Error('仅允许本机主聊天窗口');
     try {
       const { getSharedAccountsManager } = require('./meter-accounts');
-      const mgr = getSharedAccountsManager({ origin: url.origin, getLiveOrigins: getActiveHubWindowOrigins });
+      const resolveCsrfToken = createSenderCsrfResolver(event, url.origin);
+      const mgr = getSharedAccountsManager({
+        origin: url.origin,
+        getLiveOrigins: getActiveHubWindowOrigins,
+        ...(resolveCsrfToken ? { resolveCsrfToken } : {})
+      });
       await mgr.detectCurrentActiveAccount();
-      return mgr.getOverviewState();
+      // 仅同步本地已缓存安全 Data URI，不在被动概览读取时发起任何远程头像/OAuth/UserInfo 网络请求
+      if (typeof mgr.hydrateMissingAvatars === 'function') {
+        void mgr.hydrateMissingAvatars({ limit: 4, allowRemoteFetch: false }).catch(() => { });
+      }
+      return {
+        ...mgr.getOverviewState(),
+        openWindowCount: Math.max(1, getActiveHubWindowOrigins().length)
+      };
     } catch (e) {
       return { ok: false, error: e.message };
     }
@@ -1306,30 +1764,36 @@ function registerMeterIpcHandlers(ipcMain) {
     const url = isLocalMainFrameSender(event);
     if (!url) throw new Error('仅允许本机主聊天窗口');
     try {
+      const collector = require('./meter-collector');
       const { getSharedAccountsManager, dispatchAccountsAction } = require('./meter-accounts');
-      const mgr = getSharedAccountsManager({ origin: url.origin, getLiveOrigins: getActiveHubWindowOrigins });
-      let restartClient;
+      const resolveCsrfToken = createSenderCsrfResolver(event, url.origin);
+      const mgr = getSharedAccountsManager({
+        origin: url.origin,
+        getLiveOrigins: getActiveHubWindowOrigins,
+        ...(resolveCsrfToken ? { resolveCsrfToken } : {})
+      });
+      const openWindowCount = Math.max(1, getActiveHubWindowOrigins().length);
       const requiresClientRestart = isHostVersionAtLeast('2.34.0');
-      if (payload?.action === 'switch' && requiresClientRestart
-        && typeof app?.relaunch === 'function' && typeof app?.quit === 'function') {
-        const { dialog } = require('electron');
-        const zh = /^zh/i.test(app.getLocale?.() || '');
-        const result = await dialog.showMessageBox({
-          type: 'question',
-          buttons: zh ? ['切换并重启', '取消'] : ['Switch and restart', 'Cancel'],
-          defaultId: 1,
-          cancelId: 1,
-          message: zh ? '切换账号需要重新启动 Antigravity' : 'Restart Antigravity to switch accounts'
-        });
-        if (result.response !== 0) {
-          return { ok: false, cancelled: true, reason: 'user_cancelled_restart', overview: mgr.getOverviewState() };
-        }
-        restartClient = () => handleRestartHost(event);
-      }
+      const hasRestartApi = typeof app?.relaunch === 'function' && typeof app?.quit === 'function';
+      const deferRestart = payload?.deferRestart === true;
+      const canAutoRestart = Boolean(requiresClientRestart && hasRestartApi);
+      const restartClient = (!deferRestart && canAutoRestart)
+        ? () => handleRestartHost(event)
+        : undefined;
       return await dispatchAccountsAction(mgr, payload || {}, {
         restartClient,
         requiresClientRestart,
-        allowManualRestartPending: requiresClientRestart && !restartClient
+        canAutoRestart,
+        deferRestart,
+        allowManualRestartPending: true,
+        persistOnVerifyMismatch: payload?.persistOnVerifyMismatch !== false,
+        fetchActiveHostSnapshot: async ({ force, manual }) => collector.fetchQuotaSnapshotFromHost({
+          origin: url.origin,
+          force: Boolean(force),
+          manual: manual !== false,
+          source: manual !== false ? 'manual_account_refresh' : 'auto_poll'
+        }),
+        openWindowCount
       });
     } catch (e) {
       return { ok: false, error: e.message };
@@ -1386,29 +1850,164 @@ function registerMeterIpcHandlers(ipcMain) {
     }
   });
 
+  ipcMain.handle('context-meter:host-guard-status', async (event, options) => {
+    const url = isLocalMainFrameSender(event);
+    if (!url) throw new Error('仅允许本机主聊天窗口');
+    try {
+      const { getHostGuardOverview } = require('./host-guard');
+      return getHostGuardOverview(options || {});
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  });
+
+  ipcMain.handle('context-meter:host-guard-action', async (event, payload = {}) => {
+    const url = isLocalMainFrameSender(event);
+    if (!url) throw new Error('仅允许本机主聊天窗口');
+    try {
+      const action = String(payload?.action || '').trim().toLowerCase();
+      const { enableHostGuard, disableHostGuard, getHostGuardOverview } = require('./host-guard');
+      const { recoverHostInstallation } = require('./host-recovery');
+      if (action === 'enable') {
+        return await enableHostGuard({
+          asarPath: typeof payload?.asarPath === 'string' ? payload.asarPath : undefined,
+          port: payload?.port ? Number(payload.port) : undefined,
+          liveOnly: Boolean(payload?.liveOnly)
+        });
+      }
+      if (action === 'disable') {
+        return await disableHostGuard({
+          asarPath: typeof payload?.asarPath === 'string' ? payload.asarPath : undefined
+        });
+      }
+      if (action === 'recover') {
+        const rec = await recoverHostInstallation({
+          asarPath: typeof payload?.asarPath === 'string' ? payload.asarPath : undefined,
+          noHotInject: true
+        });
+        return { ...rec, overview: getHostGuardOverview({}) };
+      }
+      if (action === 'check' || action === 'status') {
+        return { ok: true, overview: getHostGuardOverview({}) };
+      }
+      return { ok: false, error: '不支持的恢复操作' };
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  });
+
+  ipcMain.handle('context-meter:host-theme', async (event, payload = {}) => {
+    const url = isLocalMainFrameSender(event);
+    if (!url) throw new Error('仅允许本机主聊天窗口');
+    try {
+      const { readHostThemeConfig, writeHostThemeMode } = require('./local-api');
+      const action = String(payload?.action || 'get').trim().toLowerCase();
+      if (action === 'set') {
+        return await writeHostThemeMode(payload?.mode, { origin: url.origin });
+      }
+      return readHostThemeConfig();
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  });
+
+  ipcMain.handle('context-meter:host-install-path', async (event, payload = {}) => {
+    const url = isLocalMainFrameSender(event);
+    if (!url) throw new Error('仅允许本机主聊天窗口');
+    try {
+      const {
+        resolveAsarTarget,
+        getConfiguredCustomAsarPath,
+        saveConfiguredCustomAsarPath,
+        clearConfiguredCustomAsarPath,
+        inspectCustomAsarPath
+      } = require('./asar-engine');
+      const action = String(payload?.action || 'get').trim().toLowerCase();
+      if (action === 'browse') {
+        const { dialog } = require('electron');
+        const targetWin = resolveTargetWindow(event.sender);
+        if (!dialog || typeof dialog.showOpenDialog !== 'function') {
+          return { ok: false, supported: false, error: '当前环境不支持目录选择对话框，请直接填写路径' };
+        }
+        const pickRes = await dialog.showOpenDialog(targetWin || undefined, {
+          title: '选择 Antigravity 安装目录或 app.asar',
+          properties: ['openDirectory', 'openFile'],
+          filters: [{ name: 'Antigravity ASAR / App', extensions: ['asar', 'exe', 'app'] }]
+        });
+        if (!pickRes || pickRes.canceled || !Array.isArray(pickRes.filePaths) || !pickRes.filePaths[0]) {
+          return { ok: false, cancelled: true };
+        }
+        const picked = pickRes.filePaths[0];
+        const inspected = inspectCustomAsarPath(picked);
+        return { ...inspected, selectedPath: picked };
+      }
+      if (action === 'set') {
+        const res = saveConfiguredCustomAsarPath(payload?.path || '');
+        const resolved = resolveAsarTarget(null, {});
+        return { ...res, resolved };
+      }
+      if (action === 'clear') {
+        const res = clearConfiguredCustomAsarPath();
+        const resolved = resolveAsarTarget(null, {});
+        return { ...res, resolved };
+      }
+      const customPath = getConfiguredCustomAsarPath();
+      const resolved = resolveAsarTarget(null, {});
+      return {
+        ok: true,
+        customPath: customPath || null,
+        effectiveAsarPath: resolved?.asarPath || null,
+        effectiveSource: resolved?.source || 'not_found',
+        recordedTargetMissing: Boolean(resolved?.recordedTargetMissing),
+        recordedTargetPath: resolved?.recordedTargetPath || null
+      };
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  });
+
   ipcMain.handle('context-meter:predict-next-prompt', async (event, payload = {}) => {
     const url = isLocalMainFrameSender(event);
     if (!url) throw new Error('仅允许本机主聊天窗口');
     try {
       const settings = getPluginSettings();
-      if (settings.nextPromptEnabled !== true) {
+      if (settings.nextPromptEnabled !== true && payload?.allowWhenDisabled !== true) {
         return { ok: true, abstained: true, suggestion: '', reason: 'feature_disabled', requestCount: 0 };
       }
-      const { predictNextPromptAsync } = require('./meter-next-prompt');
+      const { predictNextPromptAsync, extractTurnsFromRawSteps } = require('./meter-next-prompt');
+      let turns = Array.isArray(payload?.turns) ? payload.turns : [];
+      let turnsSource = turns.length > 0 ? 'renderer_turns' : 'none';
+      const hasValidPair = turns.some(t => t && (t.role === 'user' || t.sourceType === 'user') && (t.text || t.content))
+        && turns.some(t => t && (t.role === 'assistant' || t.sourceType === 'assistant') && (t.text || t.content));
+      if (!hasValidPair && typeof payload?.cascadeId === 'string' && payload.cascadeId.trim()) {
+        try {
+          const tl = await collectSessionTimelineAsync(payload.cascadeId.trim(), { force: true });
+          const recentTurns = Array.isArray(tl?.recentConversationTurns) && tl.recentConversationTurns.length > 0
+            ? tl.recentConversationTurns
+            : extractTurnsFromRawSteps(tl?.rawSteps || [], 8);
+          if (recentTurns.length > 0) {
+            turns = recentTurns;
+            turnsSource = Array.isArray(tl?.recentConversationTurns) && tl.recentConversationTurns.length > 0
+              ? 'timeline_recent_turns'
+              : 'timeline_raw_steps';
+          }
+        } catch { }
+      }
       const safeInput = {
         cascadeId: typeof payload?.cascadeId === 'string' ? payload.cascadeId : undefined,
         turnId: typeof payload?.turnId === 'string' ? payload.turnId : undefined,
         language: typeof payload?.language === 'string' ? payload.language : undefined,
-        turns: Array.isArray(payload?.turns) ? payload.turns : [],
+        turns,
         preferences: Array.isArray(payload?.preferences) ? payload.preferences : [],
         verificationEvidence: typeof payload?.verificationEvidence === 'string' ? payload.verificationEvidence : undefined,
         taskMarkdown: typeof payload?.taskMarkdown === 'string' ? payload.taskMarkdown : undefined
       };
-      return await predictNextPromptAsync(safeInput, {
+      const out = await predictNextPromptAsync(safeInput, {
         origin: url.origin,
         model: typeof payload?.model === 'string' && payload.model.trim() ? payload.model.trim() : undefined,
-        allowGetModelResponseFallback: payload?.allowGetModelResponseFallback === true
+        allowGetModelResponseFallback: payload?.allowGetModelResponseFallback !== false
       });
+      return { ...out, turnsSource };
     } catch (e) {
       return { ok: false, abstained: true, suggestion: '', error: e.message };
     }
@@ -1435,11 +2034,11 @@ function getWindowWebContents(win) {
   try {
     const children = win.contentView?.children;
     if (Array.isArray(children)) {
-      // 优先：明确匹配本地主聊天服务地址 (http:// 或 https://127.0.0.1:<port>/)
+      // 优先：明确匹配本地主聊天服务地址 (http:// 或 https://127.0.0.1:<port>/ 或 localhost)
       for (const child of children) {
         if (child?.webContents && !child.webContents.isDestroyed?.()) {
           const url = child.webContents.getURL?.() || '';
-          if (/^https?:\/\/127\.0\.0\.1:\d+\//.test(url)) return child.webContents;
+          if (/^https?:\/\/(?:127\.0\.0\.1|localhost):\d+\//i.test(url)) return child.webContents;
         }
       }
       // 次优：若正在加载中尚未完成导航，排除明确的 data: 遮罩页 (curtainView)
@@ -1462,7 +2061,7 @@ function getActiveHubWindowOrigins() {
   const pushUrl = (rawUrl) => {
     if (!rawUrl || typeof rawUrl !== 'string') return;
     try {
-      const m = rawUrl.trim().match(/^https?:\/\/127\.0\.0\.1:\d+/i);
+      const m = rawUrl.trim().match(/^https?:\/\/(?:127\.0\.0\.1|localhost):\d+/i);
       if (!m) return;
       const o = new URL(rawUrl.trim()).origin;
       if (o && !origins.includes(o)) origins.push(o);
@@ -1509,7 +2108,7 @@ function countOpenHostWindows() {
       const wc = getWindowWebContents(win);
       if (wc && !wc.isDestroyed?.()) {
         const url = String(wc.getURL?.() || '').trim();
-        if (url && !/^https?:\/\/127\.0\.0\.1:\d+/i.test(url)) return;
+        if (url && !/^https?:\/\/(?:127\.0\.0\.1|localhost):\d+/i.test(url)) return;
         const wcId = wc.id;
         if (wcId != null) {
           if (seenWcIds.has(wcId)) return;
@@ -1545,7 +2144,9 @@ function syncWindowOverlayHeight(win) {
     // 严格遵循宿主原生 30px 默认高度（DEFAULT_TITLE_BAR_OVERLAY_HEIGHT），避免写死 40px 产生右上角大黑块色差
     const baseH = 30;
     const targetH = Math.max(26, Math.min(48, Math.round(baseH * (Number.isFinite(zf) && zf > 0 ? zf : 1))));
+    if (lastOverlayHeightByWin.get(win) === targetH) return;
     win.setTitleBarOverlay({ height: targetH });
+    lastOverlayHeightByWin.set(win, targetH);
   } catch { }
 }
 
@@ -1568,7 +2169,7 @@ async function runEnsureMeterInjected(win, options = {}) {
       return false;
     }
     const url = wc.getURL?.() || '';
-    if (!/^https?:\/\/127\.0\.0\.1:\d+\//.test(url)) {
+    if (!/^https?:\/\/(?:127\.0\.0\.1|localhost):\d+\//i.test(url)) {
       const attempt = Number(options.attempt || 0);
       const delays = [300, 600, 1000, 1500, 2500];
       if (attempt < delays.length && win && !win.isDestroyed?.()) {
@@ -1586,11 +2187,21 @@ async function runEnsureMeterInjected(win, options = {}) {
     syncWindowOverlayHeight(win);
 
     if (!options.force) {
+      const nowAliveCheck = Date.now();
+      const lastAliveAt = wc.__agLastAliveConfirmedAt || 0;
+      const lastAliveUrl = wc.__agLastAliveOrigin || '';
+      const curOrigin = (() => { try { return new URL(url).origin; } catch { return ''; } })();
+      // 页面内 SPA 路由切换与高频 focus 事件在同源刚确认存活后 3000ms 内跳过重复 executeJavaScript，避免切换会话阻塞渲染帧
+      if (options.softEvent && lastAliveAt > 0 && (nowAliveCheck - lastAliveAt) < 3000 && curOrigin && curOrigin === lastAliveUrl) {
+        return true;
+      }
       try {
         const alive = await wc.executeJavaScript(
           'Boolean(window.__AGContextMeter && document.getElementById("ag-context-meter") && (window.__AGContextMeter.ensureAlive ? window.__AGContextMeter.ensureAlive() : true))'
         );
         if (alive === true) {
+          wc.__agLastAliveConfirmedAt = Date.now();
+          wc.__agLastAliveOrigin = curOrigin;
           logDiagnostic('inject:alive_already', { wcId: wc.id, url: url.slice(0, 32) });
           return true;
         }
@@ -1677,20 +2288,21 @@ exports.installContextMeter = function (win) {
 
   if (!boundWindows.has(win)) {
     boundWindows.add(win);
-    if (process.platform === 'win32') {
+    const ensureHiddenMenuBar = () => {
+      if (process.platform !== 'win32') return;
       try {
-        if (typeof win.setMenuBarVisibility === 'function') win.setMenuBarVisibility(false);
-        win.autoHideMenuBar = true;
-      } catch { }
-    }
-    const onWinVisibleOrActive = () => {
-      if (process.platform === 'win32') {
-        try {
-          if (typeof win.setMenuBarVisibility === 'function') win.setMenuBarVisibility(false);
+        if (typeof win.setMenuBarVisibility === 'function' && (typeof win.isMenuBarVisible !== 'function' || win.isMenuBarVisible() !== false)) {
+          win.setMenuBarVisibility(false);
+        }
+        if (win.autoHideMenuBar !== true) {
           win.autoHideMenuBar = true;
-        } catch { }
-      }
-      void ensureMeterInjected(win, { force: false });
+        }
+      } catch { }
+    };
+    ensureHiddenMenuBar();
+    const onWinVisibleOrActive = () => {
+      ensureHiddenMenuBar();
+      void ensureMeterInjected(win, { force: false, softEvent: true });
     };
     win.on?.('show', onWinVisibleOrActive);
     win.on?.('restore', onWinVisibleOrActive);
@@ -1712,6 +2324,7 @@ exports.installContextMeter = function (win) {
   const bindToWc = (wc) => {
     if (!wc || boundWebContents.has(wc)) return;
     boundWebContents.add(wc);
+    attachSessionCsrfCapture(wc.session);
     logDiagnostic('bind:wc_attached', { wcId: wc.id, url: wc.getURL?.()?.slice(0, 32) });
 
     wc.on('did-finish-load', () => {
@@ -1728,7 +2341,7 @@ exports.installContextMeter = function (win) {
     });
     wc.on('did-navigate-in-page', () => {
       logDiagnostic('event:did-navigate-in-page', { wcId: wc.id });
-      void ensureMeterInjected(win, { force: false });
+      void ensureMeterInjected(win, { force: false, softEvent: true });
     });
     wc.on('zoom-changed', () => syncWindowOverlayHeight(win));
     wc.on('console-message', function (event) {
@@ -1878,7 +2491,7 @@ function shouldInterceptWindowClose(win, options = {}) {
     );
     return remainingVisible.length === 0;
   } catch {
-    // 发生任何异常时绝不默认隐藏，确保安全放行
+    // 发生任何异常时不默认隐藏，确保安全放行
     return false;
   }
 }
@@ -1965,7 +2578,7 @@ async function tryInAppHotReloadAfterUpdate(updateRes, options = {}) {
     const wc = getWindowWebContents(w);
     if (!wc || wc.isDestroyed?.() || typeof wc.executeJavaScript !== 'function') continue;
     const rawUrl = wc.getURL?.() || '';
-    if (!/^https?:\/\/127\.0\.0\.1:\d+\//.test(rawUrl)) continue;
+    if (!/^https?:\/\/(?:127\.0\.0\.1|localhost):\d+\//i.test(rawUrl)) continue;
     try {
       activeTargets.push({ win: w, wc, origin: new URL(rawUrl).origin });
     } catch { }
@@ -2193,7 +2806,102 @@ true;`;
   };
 }
 
+// ---------------------------------------------------------------------------
+// 冷启动旧 Hub 端口保护：宿主在窗口加载时会先用到上一次会话遗留的 127.0.0.1 端口，
+// 该端口通常已随语言服务退出而失效；直接加载会立刻失败。这里在真正 loadURL 之前探测端口，
+// 失效时等待本次启动的语言服务就绪并把 URL 重定向到新端口，避免第一次启动空白闪退。
+// ---------------------------------------------------------------------------
+function isLoopbackHubUrlLike(value) {
+  try {
+    const parsed = new URL(String(value || ''));
+    if (parsed.protocol !== 'https:') return false;
+    const host = String(parsed.hostname || '').toLowerCase();
+    if (!['127.0.0.1', 'localhost', '::1', '[::1]'].includes(host)) return false;
+    const port = Number(parsed.port);
+    return Number.isInteger(port) && port > 0;
+  } catch {
+    return false;
+  }
+}
+
+function probeLoopbackPort(host, port, timeoutMs = 400) {
+  return new Promise((resolve) => {
+    let settled = false;
+    let socket = null;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      try { socket?.destroy(); } catch { }
+      resolve(ok);
+    };
+    try {
+      socket = require('node:net').connect({ host, port });
+      socket.setTimeout(Math.max(120, Number(timeoutMs) || 400));
+      socket.once('connect', () => finish(true));
+      socket.once('timeout', () => finish(false));
+      socket.once('error', () => finish(false));
+    } catch {
+      finish(false);
+    }
+  });
+}
+
+async function resolveStaleHubUrlBeforeLoad(rawUrl) {
+  const url = String(rawUrl || '');
+  if (!url || !isLoopbackHubUrlLike(url)) return rawUrl;
+  let target = null;
+  try {
+    target = new URL(url);
+  } catch {
+    return rawUrl;
+  }
+  const stalePort = Number(target.port);
+  let authBootstrap = null;
+  try {
+    authBootstrap = require('./authBootstrap');
+  } catch {
+    authBootstrap = null;
+  }
+  const readActivePort = () => {
+    try {
+      const port = authBootstrap && typeof authBootstrap.getActiveLsPort === 'function'
+        ? Number(authBootstrap.getActiveLsPort())
+        : 0;
+      return Number.isInteger(port) && port > 0 ? port : 0;
+    } catch {
+      return 0;
+    }
+  };
+  const rebase = (nextPort) => {
+    try {
+      target.port = String(nextPort);
+      return target.toString();
+    } catch {
+      return rawUrl;
+    }
+  };
+  const activeNow = readActivePort();
+  if (activeNow > 0 && activeNow !== stalePort) {
+    return rebase(activeNow);
+  }
+  if (await probeLoopbackPort(target.hostname, stalePort)) return rawUrl;
+  const startedAt = Date.now();
+  const deadline = startedAt + 12000;
+  while (Date.now() < deadline) {
+    const nextPort = readActivePort();
+    if (nextPort > 0 && nextPort !== stalePort) {
+      try {
+        console.log(`[HubReadyGuard] stale hub port ${stalePort} -> ${nextPort} after ${Date.now() - startedAt}ms`);
+      } catch { }
+      return rebase(nextPort);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  return rawUrl;
+}
+
 exports.MAIN_CAPABILITIES = MAIN_CAPABILITIES;
+exports.resolveStaleHubUrlBeforeLoad = resolveStaleHubUrlBeforeLoad;
 exports.tryInAppHotReloadAfterUpdate = tryInAppHotReloadAfterUpdate;
 exports.handleModulesStatus = handleModulesStatus;
 exports.handleToggleModule = handleToggleModule;
@@ -2210,3 +2918,8 @@ exports.getMeterSource = getMeterSource;
 exports.clearMeterSourceCacheForTest = clearMeterSourceCacheForTest;
 exports.logDiagnostic = logDiagnostic;
 exports.flushDiagnosticLogsForTest = flushDiagnosticLogsForTest;
+exports.attachSessionCsrfCapture = attachSessionCsrfCapture;
+exports.recordCapturedCsrfToken = recordCapturedCsrfToken;
+exports.getCapturedCsrfToken = getCapturedCsrfToken;
+exports.clearCapturedCsrfToken = clearCapturedCsrfToken;
+exports.buildSenderOriginAuthOptions = buildSenderOriginAuthOptions;

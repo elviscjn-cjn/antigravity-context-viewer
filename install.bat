@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 
 if not exist "%~dp0cli.js" (
-  echo [ERROR] Please extract the zip archive completely before running install.bat!
+  echo Error: Please extract the zip archive before running install.bat.
   pause
   exit /b 1
 )
@@ -38,7 +38,7 @@ for /d %%D in ("%LOCALAPPDATA%\OpenAI\Codex\runtimes\cua_node\*") do (
 )
 if defined NODE_EXE goto :FOUND_NODE
 
-echo [ERROR] Neither Node.js nor Antigravity was detected on this machine.
+echo Error: Neither Node.js nor Antigravity was detected on this machine.
 echo Please make sure Antigravity or Node.js is installed.
 pause
 exit /b 1
@@ -47,7 +47,7 @@ exit /b 1
 call "%NODE_EXE%" cli.js install %*
 if errorlevel 1 (
   echo.
-  echo [Notice] Installation exited with code %errorlevel%.
+  echo Installation exited with code %errorlevel%.
 )
 echo.
 pause

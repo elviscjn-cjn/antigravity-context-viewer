@@ -9,7 +9,7 @@ const crypto = require('crypto');
  * 核心设计准则：
  * 1. 同目录唯一临时文件写入，确保在同一文件系统分区下进行原子替换
  * 2. 写入临时文件后执行替换前校验（JSON 解析与自定义业务校验）
- * 3. 使用 renameSync 进行替换；替换失败时保留原文件，严禁退回直接覆盖或先删除后重命名
+ * 3. 使用 renameSync 进行替换；替换失败时保留原文件，不要退回直接覆盖或先删除后重命名
  * 4. 临时文件清理异常不得覆盖原始 rename 错误
  * 5. 替换后进行读回校验，区分替换前失败与替换后校验失败
  * 6. 不承诺跨多文件全局事务原子性，明确单文件安全替换边界
@@ -84,7 +84,7 @@ function safeWriteJsonSync(targetPath, data, options = {}) {
     fsImpl.renameSync(tmpPath, resolved);
   } catch (renameErr) {
     // 替换失败时保留原文件。禁止退回覆盖目标文件，也禁止先删除目标文件再重命名
-    // 尝试清理临时文件，但临时文件清理的异常绝不能覆盖原始 rename 错误
+    // 尝试清理临时文件，但临时文件清理的异常不能覆盖原始 rename 错误
     try {
       if (fsImpl.existsSync(tmpPath)) {
         fsImpl.unlinkSync(tmpPath);
@@ -115,6 +115,53 @@ function safeWriteJsonSync(targetPath, data, options = {}) {
     path: resolved,
     bytesWritten: Buffer.byteLength(serialized, 'utf8')
   };
+}
+
+const CORRUPT_KEEP_COUNT = 3;
+const CORRUPT_KEEP_TOTAL_BYTES = 64 * 1024 * 1024;
+
+/**
+ * 有界损坏隔离（#154）：同内容只保留一份，按份数和总体积滚动清理。
+ * 返回已有或新建的隔离副本路径；超出体积上限的单文件不再复制。
+ */
+function quarantineCorruptCopy(fsImpl, resolved, content, options = {}) {
+  const keepCount = Number.isInteger(options.corruptKeepCount) ? options.corruptKeepCount : CORRUPT_KEEP_COUNT;
+  const keepBytes = Number.isFinite(options.corruptKeepBytes) ? options.corruptKeepBytes : CORRUPT_KEEP_TOTAL_BYTES;
+  const dir = path.dirname(resolved);
+  const base = path.basename(resolved).replace(/\.json$/i, '');
+  const prefix = `${base}.corrupt.`;
+  const size = Buffer.byteLength(content, 'utf8');
+  const entries = [];
+  for (const name of fsImpl.readdirSync(dir)) {
+    if (!name.startsWith(prefix) || !name.endsWith('.json')) continue;
+    const full = path.join(dir, name);
+    try {
+      const st = fsImpl.statSync(full);
+      if (st.isFile()) entries.push({ full, size: st.size, mtimeMs: st.mtimeMs });
+    } catch {}
+  }
+  // 同体积再比对内容，已有相同副本则复用，不重复写盘
+  for (const e of entries) {
+    if (e.size !== size) continue;
+    try {
+      if (fsImpl.readFileSync(e.full, 'utf8') === content) return e.full;
+    } catch {}
+  }
+  if (size > keepBytes) return null;
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const target = path.join(dir, `${prefix}${stamp}.json`);
+  fsImpl.copyFileSync(resolved, target);
+  entries.push({ full: target, size, mtimeMs: Date.now() + 1 });
+  entries.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  let total = 0;
+  entries.forEach((e, i) => {
+    total += e.size;
+    if (e.full === target) return;
+    if (i >= keepCount || total > keepBytes) {
+      try { fsImpl.unlinkSync(e.full); } catch {}
+    }
+  });
+  return target;
 }
 
 /**
@@ -176,9 +223,7 @@ function safeReadJsonSync(targetPath, fallbackValue = null, options = {}) {
     let quarantinePath = null;
     if (options.quarantineCorrupt !== false) {
       try {
-        const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-        quarantinePath = resolved.replace(/\.json$/i, '') + `.corrupt.${stamp}.json`;
-        fsImpl.copyFileSync(resolved, quarantinePath);
+        quarantinePath = quarantineCorruptCopy(fsImpl, resolved, content, options);
       } catch {}
     }
 
@@ -381,7 +426,7 @@ function normalizeLockOptions(timeoutOrOptions = DEFAULT_FILE_LOCK_TIMEOUT_MS) {
 }
 
 /**
- * 跨进程文件互斥锁（异步非阻塞版本，使用事件循环定时器退避，绝不阻塞主进程）
+ * 跨进程文件互斥锁（异步非阻塞版本，使用事件循环定时器退避，不阻塞主进程）
  */
 async function acquireFileLockAsync(targetPath, timeoutOrOptions = DEFAULT_FILE_LOCK_TIMEOUT_MS) {
   const opts = normalizeLockOptions(timeoutOrOptions);

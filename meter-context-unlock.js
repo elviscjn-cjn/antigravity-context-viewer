@@ -257,7 +257,7 @@ function sha256File(filePath) {
 /**
  * 探测本机 Antigravity 桌面端 language_server 二进制路径
  */
-function detectTargetBinary(customPath) {
+function detectTargetBinary(customPath, options = {}) {
   if (customPath) {
     const resolved = path.resolve(customPath);
     if (fs.existsSync(resolved)) return resolved;
@@ -266,6 +266,19 @@ function detectTargetBinary(customPath) {
 
   const home = os.homedir();
   const candidates = [];
+
+  // 优先复用自定义/已记录的 Antigravity 安装目录（Issue #109 / #116 / #113）
+  try {
+    const { resolveAsarTarget, deriveHostResourcesDirFromAsar } = require('./asar-engine');
+    const resolvedAsar = resolveAsarTarget(null, { stateDir: options.stateDir });
+    if (resolvedAsar?.ok && resolvedAsar.asarPath) {
+      const derived = deriveHostResourcesDirFromAsar(resolvedAsar.asarPath);
+      if (derived?.resourcesDir) {
+        const binName = process.platform === 'win32' ? 'language_server.exe' : 'language_server';
+        candidates.push(path.join(derived.resourcesDir, 'bin', binName));
+      }
+    }
+  } catch {}
 
   if (process.platform === 'win32') {
     const localAppData = process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
@@ -960,7 +973,7 @@ function checkSerializerGate(buf, arch) {
 }
 
 /**
- * 格式化配置同步用上下文标签（与 PR #3 / PR #4 约定一致，绝不把 dynamic 误标成 983040）
+ * 格式化配置同步用上下文标签（与 PR #3 / PR #4 约定一致，不把 dynamic 误标成 983040）
  */
 function formatSyncContextLabel(mode, limitTokens) {
   if (mode === 'default' || !mode) return null;
@@ -981,7 +994,7 @@ function formatSyncContextLabel(mode, limitTokens) {
 function syncExternalContextConfigs(mode, limitTokens, options = {}) {
   const shouldWrite = options.syncConfigFiles === true || Boolean(options.homeDir);
   if (!shouldWrite) return [];
-  // 测试或隔离上下文中若未显式提供隔离 homeDir，严禁回落写入用户真实主目录
+  // 测试或隔离上下文中若未显式提供隔离 homeDir，不要回落写入用户真实主目录
   const isIsolated = Boolean(
     options.backupDir ||
     options.targetPath ||
@@ -1030,8 +1043,8 @@ function syncExternalContextConfigs(mode, limitTokens, options = {}) {
     }
   }
 
-  // PR #3 context-mode.json 状态桥接（与 patch-language_server.py 对齐使用 getStateDir()）：
-  // 清晰记录 mode（default/fixed/dynamic）与数值，绝不将 dynamic 误写为 983040
+  // PR #3 context-mode.json 状态桥接（与 patch-language_server.py 对齐使用 getStateDir）：
+  // 清晰记录 mode（default/fixed/dynamic）与数值，不将 dynamic 误写为 983040
   try {
     const stateDir = options.stateDir || (options.homeDir ? path.join(options.homeDir, '.gemini', 'antigravity') : getStateDir());
     const modeFile = path.join(stateDir, 'context-mode.json');
@@ -1225,7 +1238,7 @@ function checkFileWriteLock(filePath) {
 
 /**
  * 纯异步获取运行中 language_server 进程的详细信息（PID、路径、启动时间毫秒）
- * 包含：并发去重 (In-flight Promise 复用)、2.5s 短期缓存、3000ms 超时控制，绝不阻塞主进程事件循环
+ * 包含：并发去重 (In-flight Promise 复用)、2.5s 短期缓存、3000ms 超时控制，不阻塞主进程事件循环
  */
 async function getRunningLanguageServerInfoAsync(targetPath, forceRefresh = false) {
   const now = Date.now();
@@ -1376,7 +1389,7 @@ async function getRunningLanguageServerInfoAsync(targetPath, forceRefresh = fals
 }
 
 /**
- * 同步快速获取进程状态（优先使用短期缓存或仅检查文件锁，绝不发起同步 powershell 阻塞主进程）
+ * 同步快速获取进程状态（优先使用短期缓存或仅检查文件锁，不发起同步 powershell 阻塞主进程）
  */
 function getRunningLanguageServerInfo(targetPath, forceRefresh = false) {
   const now = Date.now();
@@ -1467,7 +1480,7 @@ function synthesizeAnalysisStatus(options = {}) {
   );
 
   let restartDetected = null;
-  // 必须确证目标进程路径匹配，绝不能仅凭存在某个新启动的同名进程就判定加载了本次修改后的二进制
+  // 必须确证目标进程路径匹配，不能仅凭存在某个新启动的同名进程就判定加载了本次修改后的二进制
   if (isProcPathMatched && proc?.startTimeMs && effectivePatchTimeMs > 0) {
     restartDetected = (proc.startTimeMs >= effectivePatchTimeMs - 1500);
   }
@@ -2185,7 +2198,7 @@ function normalizeUnlockTargetOptions(options = {}) {
 }
 
 /**
- * 安全解析写入/恢复目标二进制路径：测试/隔离上下文或拼错路径字段名时严禁回退系统安装目录
+ * 安全解析写入/恢复目标二进制路径：测试/隔离上下文或拼错路径字段名时不要回退系统安装目录
  */
 function resolveUnlockTargetPath(options = {}) {
   const typoKey = ['binPath', 'binaryPath', 'filePath', 'path', 'target'].find(
@@ -2234,7 +2247,7 @@ function applyUnlock(options = {}) {
     return {
       ok: false,
       code: 'PLATFORM_UNSUPPORTED',
-      error: `当前平台 (${process.platform}) 暂未通过安全写入与签名验证验收，已自动拦截写入操作，确保客户端稳定。`
+      error: `当前平台 (${process.platform}) 暂未通过安全写入与签名验证，已自动拦截写入操作，确保客户端稳定。`
     };
   }
 
@@ -2718,7 +2731,7 @@ async function applyUnlockAsync(options = {}) {
     return {
       ok: false,
       code: 'PLATFORM_UNSUPPORTED',
-      error: `当前平台 (${process.platform}) 暂未通过安全写入与签名验证验收，已自动拦截写入操作，确保客户端稳定。`
+      error: `当前平台 (${process.platform}) 暂未通过安全写入与签名验证，已自动拦截写入操作，确保客户端稳定。`
     };
   }
 

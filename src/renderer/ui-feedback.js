@@ -1,0 +1,468 @@
+/**
+ * 统一界面交互反馈公共模块 (ui-feedback.js)
+ *
+ * 职责：
+ * 1. 提供全插件统一的交互反馈公共 CSS（悬停手型与亮度、纯 CSS :active 按压反馈、
+ *    :focus-visible 焦点框、禁用态灰显与禁止光标、加载态旋转、拖拽态半透明投影、3 秒 Toast）；
+ * 2. 提供公共异步按钮反馈函数 runWithFeedback(button, asyncFn, opts)，
+ *    确保所有异步按钮在 100ms 内进入加载与防重复点击状态，完成后弹出 3 秒自动消失的结果提示，
+ *    失败后恢复按钮可点击并写明原因；
+ * 3. 可同时注入到宿主 Light DOM 与各独立 Shadow DOM，避免每个按钮和视图各写一套。
+ */
+const {
+  AG_UI_FEEDBACK_STYLE_ID,
+  AG_UI_FEEDBACK_CSS,
+  ensureUiFeedbackStyles,
+  showFeedbackToast,
+  runWithFeedback
+} = (function () {
+  'use strict';
+
+  const AG_UI_FEEDBACK_STYLE_ID = 'ag-ui-feedback-common-style';
+  const GLOBAL_TOAST_ID = 'ag-global-feedback-toast';
+
+  const INTERACTIVE_BASE_SEL = [
+    'button',
+    'a[href]',
+    'summary',
+    '[role="button"]',
+    '[role="tab"]',
+    '[role="menuitem"]',
+    '[role="switch"]',
+    '[role="option"]',
+    '[role="combobox"]',
+    'select',
+    'input[type="checkbox"]',
+    'input[type="radio"]',
+    '[data-ag-interactive="true"]',
+    '.ag-dropdown-trigger',
+    '.ag-dropdown-item',
+    '.ag-ns-dd-trigger',
+    '.ag-ns-dd-item',
+    '.ag-ph-select-trigger',
+    '.ag-ci-select-trigger',
+    '.ag-ts-opt',
+    '.ag-ci-menu-option',
+    '.ag-ci-heat-cell',
+    '.ag-ci-tally-row',
+    '.ag-ci-session-card',
+    '.ag-ci-filter-chip',
+    '.ag-ci-group-chip',
+    '.ag-ci-pager-btn',
+    '.ag-ph-heat-cell',
+    '.ag-ph-tab',
+    '.ag-ph-btn',
+    '.ag-ph-pill',
+    '.rt-btn',
+    '.rt-seg-btn',
+    '.rt-pill',
+    '.rt-sort-th',
+    '.rt-row',
+    '.rsd-trigger',
+    '.rsd-option',
+    '.om-st-tab',
+    '.om-st-more-btn',
+    '.om-st-more-item',
+    '.plan-summary-price-badge',
+    '.quota-help-btn',
+    '#heat-legend-scale',
+    '.dial-wrapper',
+    '.ctx-trend-quick-row',
+    '.ctx-widget-drag-handle',
+    '.ag-widget-drag-handle',
+    '.ctx-widget-resize-handle',
+    '.ag-widget-resize-handle',
+    '.ctx-widget-resize-edge',
+    '.ag-widget-resize-edge',
+    'svg rect[style*="cursor"]',
+    'svg circle[style*="cursor"]',
+    'rect[data-step-idx]',
+    'circle[data-step-idx]',
+    '.om-trace-bar',
+    'svg rect',
+    'svg circle',
+    '.heat-cell',
+    '.heat-dot',
+    '.heat-day-cell',
+    '.color-swatch',
+    '.color-pill',
+    '.swatch-btn',
+    '.ag-ns-row.is-switch-row',
+    '.ag-ac-icon-btn',
+    '.ag-ac-id-email-btn',
+    '.ag-ns-btn',
+    '.ag-ns-seg-btn',
+    '.ag-ns-switch',
+    '.ag-ns-theme-orb',
+    '.ag-ns-color-item',
+    '.ag-ns-cand-chip',
+    '.ag-cm-host-nav-item',
+    '.ctx-tab-btn',
+    '.switch-pill-btn',
+    '.save-default-btn',
+    '.panel-icon-btn',
+    '.ctx-action-pill',
+    '.ctx-seg-btn',
+    '.tl-filter-chip',
+    '.ctx-widget-ctrl-btn',
+    '.tfl-action-link',
+    '[data-ag-turn-footer-btn]'
+  ];
+
+  function prefixSelectors(sels, suffix, scopePrefix = '') {
+    return sels.map((s) => `${scopePrefix}${s}${suffix}`).join(',\n');
+  }
+
+  function buildFeedbackCss(scopePrefix = '') {
+    const hoverTargets = prefixSelectors(INTERACTIVE_BASE_SEL, ':hover:not(:disabled):not([aria-disabled="true"])', scopePrefix);
+    const activeTargets = prefixSelectors(
+      INTERACTIVE_BASE_SEL.filter((s) => !s.includes('resize') && !s.includes('ag-ns-row.is-switch-row') && !s.startsWith('svg ') && s !== '.rt-row'),
+      ':active:not(:disabled):not([aria-disabled="true"])',
+      scopePrefix
+    );
+    const activeSubtleTargets = [
+      `${scopePrefix}.ag-ns-row.is-switch-row:active:not([data-switch-disabled="true"])`,
+      `${scopePrefix}.ctx-widget-resize-edge:active`,
+      `${scopePrefix}.ag-widget-resize-edge:active`,
+      `${scopePrefix}.ctx-widget-resize-handle:active`,
+      `${scopePrefix}.ag-widget-resize-handle:active`,
+      `${scopePrefix}.rt-row:active`,
+      `${scopePrefix}svg rect:active`,
+      `${scopePrefix}svg circle:active`
+    ].join(',\n');
+    const focusTargets = prefixSelectors(
+      [...INTERACTIVE_BASE_SEL, 'input', 'textarea'],
+      ':focus-visible',
+      scopePrefix
+    );
+    const disabledTargets = prefixSelectors(INTERACTIVE_BASE_SEL, ':disabled', scopePrefix)
+      + ',\n' + prefixSelectors(INTERACTIVE_BASE_SEL, '[aria-disabled="true"]', scopePrefix);
+
+    return `
+/* UI Feedback Common Rules */
+@keyframes agFbSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes agFbToastIn {
+  from { opacity: 0; transform: translate3d(-50%, 6px, 0); }
+  to { opacity: 1; transform: translate3d(-50%, 0, 0); }
+}
+${hoverTargets} {
+  cursor: pointer;
+  filter: brightness(1.06);
+  transition: transform 80ms cubic-bezier(0.2, 0, 0, 1), filter 110ms ease, background-color 110ms ease, border-color 110ms ease, opacity 110ms ease;
+}
+${scopePrefix}.ctx-widget-drag-handle:hover,
+${scopePrefix}.ag-widget-drag-handle:hover {
+  cursor: grab;
+}
+${scopePrefix}.ctx-widget-drag-handle:active,
+${scopePrefix}.ag-widget-drag-handle:active {
+  cursor: grabbing;
+}
+${activeTargets} {
+  transform: scale(0.97);
+  filter: brightness(0.92);
+  transition: transform 65ms ease, filter 65ms ease;
+}
+${activeSubtleTargets} {
+  filter: brightness(0.92);
+  transition: filter 65ms ease;
+}
+${scopePrefix}#quota-basis-help {
+  cursor: pointer !important;
+}
+${focusTargets} {
+  outline: 2px solid var(--ag-host-accent, var(--primary, #4f8cff));
+  outline-offset: 2px;
+}
+${disabledTargets} {
+  opacity: 0.45 !important;
+  cursor: not-allowed !important;
+  filter: grayscale(0.25);
+}
+${scopePrefix}.ag-fb-loading,
+${scopePrefix}[data-ag-fb-loading="true"] {
+  cursor: progress !important;
+  pointer-events: none;
+  opacity: 0.78;
+}
+${scopePrefix}.ag-fb-loading:not([data-ag-fb-has-spinner="true"])::before,
+${scopePrefix}[data-ag-fb-loading="true"]:not([data-ag-fb-has-spinner="true"])::before {
+  content: "";
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 5px;
+  border-radius: 50%;
+  border: 1.6px solid currentColor;
+  border-right-color: transparent;
+  vertical-align: -1.5px;
+  animation: agFbSpin 0.65s linear infinite;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+${scopePrefix}[data-ag-dragging="true"],
+${scopePrefix}.is-dragging,
+${scopePrefix}.dragging,
+${scopePrefix}[data-resize-active="true"] {
+  opacity: 0.78 !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38) !important;
+}
+#${GLOBAL_TOAST_ID},
+.ag-fb-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translate3d(-50%, 0, 0);
+  z-index: 2147483645;
+  max-width: min(440px, calc(100vw - 32px));
+  padding: 8px 14px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(24, 24, 28, 0.94);
+  color: #f4f4f6;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+  font-size: 12px;
+  line-height: 1.45;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+  pointer-events: none;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+  animation: agFbToastIn 140ms ease both;
+  transition: opacity 180ms ease;
+}
+#${GLOBAL_TOAST_ID}[data-tone="ok"],
+.ag-fb-toast[data-tone="ok"] {
+  border-color: rgba(34, 197, 94, 0.42);
+}
+#${GLOBAL_TOAST_ID}[data-tone="err"],
+.ag-fb-toast[data-tone="err"] {
+  border-color: rgba(239, 68, 68, 0.52);
+  color: #fecaca;
+}
+#${GLOBAL_TOAST_ID}.is-leaving,
+.ag-fb-toast.is-leaving {
+  opacity: 0;
+}
+#${GLOBAL_TOAST_ID}[hidden],
+.ag-fb-toast[hidden] {
+  display: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  ${activeTargets} { transform: none; }
+}
+`.trim();
+  }
+
+  // Shadow DOM 内部无须前缀，Light DOM 限定在插件所有容器下，避免影响 Antigravity 原生页面按钮
+  const LIGHT_SCOPES = [
+    '#ag-context-insights-page ',
+    '#ag-profile-home-page ',
+    '#ag-themed-select-menu ',
+    '#ag-ci-archive-menu ',
+    '#ag-direct-api-guard-modal ',
+    '#ag-om-session-tabs-host ',
+    '#ag-topbar-ws-controls ',
+    '#composer-status-bar ',
+    '[data-om-session-views-stage="true"] ',
+    '[data-om-session-view] ',
+    '[data-ag-turn-footer="true"] '
+  ];
+
+  const AG_UI_FEEDBACK_CSS = buildFeedbackCss('');
+
+  function buildLightDomFeedbackCss() {
+    const parts = [];
+    for (const sc of LIGHT_SCOPES) {
+      parts.push(buildFeedbackCss(sc));
+    }
+    // 宿主设置左侧栏我们插入的 3 个导航项
+    parts.push(`
+.ag-cm-host-nav-item:hover:not(:disabled) { cursor: pointer; filter: brightness(1.06); }
+.ag-cm-host-nav-item:active:not(:disabled) { transform: scale(0.97); filter: brightness(0.92); transition: transform 65ms ease, filter 65ms ease; }
+.ag-cm-host-nav-item:focus-visible { outline: 2px solid var(--ag-host-accent, var(--primary, #4f8cff)); outline-offset: 2px; }
+    `.trim());
+    return parts.join('\n');
+  }
+
+  function ensureUiFeedbackStyles(rootOrDoc) {
+    try {
+      const target = rootOrDoc || (typeof document !== 'undefined' ? document : null);
+      if (!target) return null;
+      const isDoc = target.nodeType === 9;
+      const parent = isDoc ? (target.head || target.documentElement) : target;
+      if (!parent || typeof parent.appendChild !== 'function') return null;
+      const existing = isDoc
+        ? (typeof target.getElementById === 'function' ? target.getElementById(AG_UI_FEEDBACK_STYLE_ID) : null)
+        : (typeof target.querySelector === 'function' ? target.querySelector(`#${AG_UI_FEEDBACK_STYLE_ID}`) : null);
+      if (existing) return existing;
+      if (!isDoc && typeof target.querySelector === 'function') {
+        const baseStyle = target.querySelector('style');
+        if (baseStyle && typeof baseStyle.textContent === 'string' && !baseStyle.textContent.includes('/* UI Feedback Common Rules */')) {
+          baseStyle.textContent += '\n' + AG_UI_FEEDBACK_CSS;
+          return baseStyle;
+        }
+      }
+      const docObj = isDoc ? target : (target.ownerDocument || (typeof document !== 'undefined' ? document : null));
+      if (!docObj || typeof docObj.createElement !== 'function') return null;
+      // 避免向精简模拟 ShadowRoot（无真实 head/querySelector 支持）额外 appendChild 干扰子节点计数
+      if (!isDoc && typeof target.querySelector !== 'function') return null;
+      const st = docObj.createElement('style');
+      st.id = AG_UI_FEEDBACK_STYLE_ID;
+      st.textContent = isDoc ? buildLightDomFeedbackCss() : AG_UI_FEEDBACK_CSS;
+      parent.appendChild(st);
+      return st;
+    } catch {
+      return null;
+    }
+  }
+
+  function showFeedbackToast(message, opts = {}) {
+    try {
+      const msg = String(message || '').trim();
+      if (!msg) return null;
+      const durationMs = Number(opts.durationMs) > 0 ? Number(opts.durationMs) : 3000;
+      const tone = opts.tone || 'ok';
+      const docObj = opts.document || (opts.root?.ownerDocument) || (typeof document !== 'undefined' ? document : null);
+      if (!docObj || typeof docObj.createElement !== 'function') return null;
+      ensureUiFeedbackStyles(docObj);
+      let toastEl = typeof docObj.getElementById === 'function' ? docObj.getElementById(GLOBAL_TOAST_ID) : null;
+      if (!toastEl) {
+        toastEl = docObj.createElement('div');
+        toastEl.id = GLOBAL_TOAST_ID;
+        toastEl.className = 'ag-fb-toast';
+        toastEl.setAttribute('role', 'status');
+        toastEl.setAttribute('aria-live', 'polite');
+        toastEl.setAttribute('data-ag-no-drag-surface', 'true');
+        (docObj.body || docObj.documentElement)?.appendChild?.(toastEl);
+      }
+      toastEl.textContent = msg;
+      toastEl.setAttribute('data-tone', tone);
+      toastEl.classList?.remove?.('is-leaving');
+      toastEl.hidden = false;
+      if (toastEl._agFbLeaveTimer) clearTimeout(toastEl._agFbLeaveTimer);
+      if (toastEl._agFbHideTimer) clearTimeout(toastEl._agFbHideTimer);
+      toastEl._agFbLeaveTimer = setTimeout(() => {
+        toastEl.classList?.add?.('is-leaving');
+      }, Math.max(200, durationMs - 200));
+      toastEl._agFbHideTimer = setTimeout(() => {
+        toastEl.hidden = true;
+        toastEl.classList?.remove?.('is-leaving');
+      }, durationMs);
+      return toastEl;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * 统一异步按钮交互反馈封装：
+   * - 同步（<100ms）进入加载态并禁用防重入；
+   * - 执行 asyncFn；
+   * - 完成后弹出 3 秒自动消失的结果提示（成功 / 无变化 / 失败原因）；
+   * - 失败或完成后恢复按钮原始文案与可点击状态。
+   */
+  async function runWithFeedback(button, asyncFn, opts = {}) {
+    if (typeof asyncFn !== 'function') return { ok: false, error: 'missing_async_fn' };
+    if (button && (button.dataset?.agFbBusy === '1' || button.getAttribute?.('data-ag-fb-loading') === 'true')) {
+      return { ok: false, busy: true };
+    }
+    const prevDisabled = button ? Boolean(button.disabled) : false;
+    const prevText = button ? String(button.textContent || '') : '';
+    const hasCustomLoadingText = typeof opts.loadingText === 'string' && opts.loadingText.length > 0;
+    const preserveChildren = opts.preserveChildren === true || (button && button.children && button.children.length > 0 && !hasCustomLoadingText);
+    const toastFn = typeof opts.showToast === 'function'
+      ? opts.showToast
+      : (msg, tone) => showFeedbackToast(msg, { tone, durationMs: opts.toastDurationMs || 3000, root: opts.toastRoot || button });
+
+    if (button) {
+      try {
+        if (button.dataset) button.dataset.agFbBusy = '1';
+        button.disabled = true;
+        button.setAttribute?.('aria-busy', 'true');
+        button.setAttribute?.('data-ag-fb-loading', 'true');
+        button.classList?.add?.('ag-fb-loading');
+        if (button.querySelector?.('.is-spinning')) {
+          button.setAttribute?.('data-ag-fb-has-spinner', 'true');
+        }
+        if (hasCustomLoadingText && !preserveChildren) {
+          button.textContent = opts.loadingText;
+        }
+      } catch { }
+    }
+
+    try {
+      const res = await asyncFn();
+      if (res && res.ok === false) {
+        const reason = String(res.error || res.message || '操作未完成').trim();
+        const errMsg = opts.errorPrefix ? `${opts.errorPrefix}：${reason}` : reason;
+        if (!opts.silent) toastFn(errMsg, 'err');
+        if (typeof opts.onError === 'function') {
+          try { opts.onError(res); } catch { }
+        }
+        return res;
+      }
+      if (!opts.silent) {
+        let msg = '';
+        if (typeof opts.successText === 'function') {
+          msg = String(opts.successText(res) || '').trim();
+        } else if (res && res.unchanged && opts.unchangedText) {
+          msg = String(opts.unchangedText);
+        } else if (typeof opts.successText === 'string' && opts.successText) {
+          msg = opts.successText;
+        } else if (res && typeof res.message === 'string' && res.message.trim()) {
+          msg = res.message.trim();
+        } else {
+          msg = '已完成';
+        }
+        if (msg) toastFn(msg, 'ok');
+      }
+      if (typeof opts.onSuccess === 'function') {
+        try { opts.onSuccess(res); } catch { }
+      }
+      return res === undefined ? { ok: true } : res;
+    } catch (err) {
+      const reason = String(err?.message || err || '未知错误').trim();
+      const errMsg = opts.errorPrefix ? `${opts.errorPrefix}：${reason}` : reason;
+      if (!opts.silent) toastFn(errMsg, 'err');
+      if (typeof opts.onError === 'function') {
+        try { opts.onError(err); } catch { }
+      }
+      return { ok: false, error: reason };
+    } finally {
+      if (button) {
+        try {
+          if (button.dataset) delete button.dataset.agFbBusy;
+          button.disabled = opts.keepDisabledOnFinish === true ? true : prevDisabled;
+          button.removeAttribute?.('aria-busy');
+          button.removeAttribute?.('data-ag-fb-loading');
+          button.removeAttribute?.('data-ag-fb-has-spinner');
+          button.classList?.remove?.('ag-fb-loading');
+          if (hasCustomLoadingText && !preserveChildren) {
+            button.textContent = prevText;
+          }
+        } catch { }
+      }
+    }
+  }
+
+  return {
+    AG_UI_FEEDBACK_STYLE_ID,
+    AG_UI_FEEDBACK_CSS,
+    ensureUiFeedbackStyles,
+    showFeedbackToast,
+    runWithFeedback
+  };
+})();
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    AG_UI_FEEDBACK_STYLE_ID,
+    AG_UI_FEEDBACK_CSS,
+    ensureUiFeedbackStyles,
+    showFeedbackToast,
+    runWithFeedback
+  };
+}

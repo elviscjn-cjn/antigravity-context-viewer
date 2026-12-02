@@ -3,8 +3,8 @@
 /**
  * Antigravity Context Meter - CLI 终端伴随监视守护模块 (meter-cli-companion.js)
  * 伴随 agy 终端会话运行，实时在控制台窗口标题栏刷新当前会话上下文读数
- * 精准绑定当前终端对应的会话，绑定未建立时显示等待提示，绝不借用其他会话读数
- * 当 agy 进程退出或被中断时，自动清理并恢复原控制台标题，绝不残留孤儿进程
+ * 准确绑定当前终端对应的会话，绑定未建立时显示等待提示，不借用其他会话读数
+ * 当 agy 进程退出或被中断时，自动清理并恢复原控制台标题，不残留孤儿进程
  */
 
 const fs = require('fs');
@@ -140,10 +140,10 @@ function parseCompanionArgs(argv = process.argv.slice(2)) {
 }
 
 /**
- * 精准绑定当前终端专属会话：
+ * 准确绑定当前终端专属会话：
  * 1. 优先通过 PID 注册表查找属于 targetPid 的绑定会话；
  * 2. 查找在当前进程启动时间 (startTime) 之后激活且属于当前工作区的会话；
- * 3. 绑定尚未建立时严格返回 null，绝不借用其他会话的数字！
+ * 3. 绑定尚未建立时严格返回 null，不借用其他会话的数字！
  */
 function resolveSessionForCwd(scan, cwd, options = {}) {
   if (!scan || !Array.isArray(scan.sessions) || scan.sessions.length === 0) {
@@ -184,14 +184,14 @@ function resolveSessionForCwd(scan, cwd, options = {}) {
     }
   }
 
-  // 严格安全保护：绑定尚未建立时返回 null，绝不随意回退到 scan.sessions[0]！
+  // 严格安全保护：绑定尚未建立时返回 null，不随意回退到 scan.sessions[0]！
   return null;
 }
 
 function runCompanion(options = {}) {
   const opts = { ...parseCompanionArgs(), ...options };
 
-  // 若以 --run 模式执行，则作为主控包装器启动目标二进制，精准托管生命周期
+  // 若以 --run 模式执行，则作为主控包装器启动目标二进制，准确托管生命周期
   if (opts.runTarget) {
     return runAsWrapper(opts);
   }
@@ -296,7 +296,7 @@ function runAsWrapper(opts) {
 
   child.on('error', (err) => {
     cleanup();
-    console.error('❌ 启动 agy 失败:', err.message);
+    console.error('启动 agy 失败:', err.message);
     process.exit(1);
   });
 
@@ -374,7 +374,7 @@ function runAsWatcher(opts) {
   tick();
 
   if (!opts.once) {
-    // 保持事件循环活跃：绝不调用 unref()，确保持续跨周期轮询
+    // 保持事件循环活跃：不调用 unref，确保持续跨周期轮询
     timer = setInterval(tick, opts.interval);
 
     process.on('SIGINT', () => { cleanup(); process.exit(0); });

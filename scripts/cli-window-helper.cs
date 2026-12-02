@@ -272,7 +272,7 @@ public class Program {
                     return false;
                 }
 
-                // 优先 2：新出现且具备严谨的进程树血缘关联（绝不仅凭新窗口盲目认领）
+                // 优先 2：新出现且具有明确进程树关联的窗口（不盲目认领无关新窗口）
                 if (!existingHwnds.Contains(hWnd) && targetHwnd == IntPtr.Zero) {
                     if (IsProcessTreeRelated(pid, (uint)launchedPid)) {
                         targetHwnd = hWnd;
@@ -344,7 +344,7 @@ public class Program {
         // 6. 撤销 TOPMOST，变为普通顶层窗口（允许后续被其他正常窗口遮挡）
         bool swp2 = SetWindowPos(targetHwnd, HWND_NOTOPMOST, targetX, targetY, finalW, finalH, SWP_SHOWWINDOW);
 
-        // 7. 强力激活前台与键盘输入焦点
+        // 7. 激活前台窗口与键盘输入焦点
         ForceForeground(targetHwnd, targetPid);
 
         // 8. 测量实际位置与中心偏差

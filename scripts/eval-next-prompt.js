@@ -500,7 +500,7 @@ function formatMarkdownReport(report) {
 if (require.main === module) {
   const args = process.argv.slice(2);
   const live = args.includes('--live');
-  const outDir = 'D:\\Downloads\\AntigravityContextMeter_v0.9.2_PR缺陷修复与新功能验收\\phase6_next_prompt';
+  const outDir = process.env.AG_EVAL_OUT_DIR || path.join(require('node:os').tmpdir(), 'ag-eval-next-prompt');
   runEvaluation({ live }).then(report => {
     fs.mkdirSync(outDir, { recursive: true });
     const jsonPath = path.join(outDir, 'eval-report.json');

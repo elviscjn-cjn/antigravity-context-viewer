@@ -322,9 +322,27 @@ function resolveTargetBinaries(options = {}) {
 
   const localAppData = options.localAppData || process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
 
-  const desktopPath = path.join(localAppData, 'Programs', 'antigravity', 'resources', 'bin', 'language_server.exe');
+  let customResDir = null;
+  if (!hasIsolationSignal || options.asarPath) {
+    try {
+      const { resolveAsarTarget, deriveHostResourcesDirFromAsar } = require('./asar-engine');
+      const resolvedAsar = resolveAsarTarget(options.asarPath || null, { stateDir: options.stateDir, disableSystemProbe: hasIsolationSignal });
+      if (resolvedAsar?.ok && resolvedAsar.asarPath) {
+        customResDir = deriveHostResourcesDirFromAsar(resolvedAsar.asarPath)?.resourcesDir || null;
+      }
+    } catch {}
+  }
+
+  const customDesktopPath = customResDir ? path.join(customResDir, 'bin', 'language_server.exe') : null;
+  const customIdeExtPath = customResDir ? path.join(customResDir, 'app', 'extensions', 'antigravity', 'bin', 'language_server_windows_x64.exe') : null;
+
+  const desktopPath = (customDesktopPath && fs.existsSync(customDesktopPath))
+    ? customDesktopPath
+    : path.join(localAppData, 'Programs', 'antigravity', 'resources', 'bin', 'language_server.exe');
   const standalonePath = resolveStandaloneAgyPath(localAppData, home, 'win32');
-  const ideExtPath = path.join(localAppData, 'Programs', 'antigravity', 'resources', 'app', 'extensions', 'antigravity', 'bin', 'language_server_windows_x64.exe');
+  const ideExtPath = (customIdeExtPath && fs.existsSync(customIdeExtPath))
+    ? customIdeExtPath
+    : path.join(localAppData, 'Programs', 'antigravity', 'resources', 'app', 'extensions', 'antigravity', 'bin', 'language_server_windows_x64.exe');
 
   const targets = [
     { id: 'desktop', label: 'Antigravity 桌面端内核 (language_server)', path: desktopPath },
@@ -1189,7 +1207,7 @@ function isPathUnderRoots(exePath, roots) {
   });
 }
 
-/** 收集当前进程的所有祖先 PID，重启时绝不误杀自己所在的终端或宿主链 */
+/** 收集当前进程的所有祖先 PID，重启时不误杀自己所在的终端或宿主链 */
 function collectAncestorPids() {
   const ancestors = new Set();
   let pid = process.ppid;
@@ -1252,7 +1270,7 @@ function terminateWindowsPid(pid) {
     });
     return true;
   } catch {
-    // 优雅关闭失败再强制结束同一个 PID，绝不扩大到映像名
+    // 优雅关闭失败再强制结束同一个 PID，不扩大到映像名
     try {
       execFileSync('taskkill.exe', ['/F', '/PID', String(pid)], {
         encoding: 'utf8',
@@ -1426,6 +1444,10 @@ function saveSavedEnhancePreference(pref, options = {}) {
   }
   try {
     const cfg = loadModulesConfig(options);
+    // Issue #141 防护：配置文件损坏/瞬时读失败时不以默认值覆盖写回，避免意外清空 proxy/chinese 启用状态与 proxyUrl
+    if (!cfg || cfg.__configCorrupted) {
+      return false;
+    }
     const prev = cfg.modules.enhance || {};
     const mergedBuilds = Object.assign({}, prev.targetBuilds || {}, pref.targetBuilds || {});
     cfg.modules.enhance = {
@@ -1844,7 +1866,7 @@ function validateEnhanceApplyInputs(payload = {}, options = {}) {
     return { ok: false, error: `无效的中文标题补丁参数: ${payload.chineseTitle}` };
   }
 
-  // 若携带 contextMode 或 contextLimitTokens，统一通过 contextUnlock 引擎应用，绝不再维护第二套竞争上下文门禁
+  // 若携带 contextMode 或 contextLimitTokens，统一通过 contextUnlock 引擎应用，不再维护第二套竞争上下文门禁
   const hasContextRequest = payload.contextMode !== undefined && payload.contextMode !== null && payload.contextMode !== '';
   const restartRequested = payload.restartLanguageServer === true;
   if (promptTier === null && chineseTitle === null && !hasContextRequest && !restartRequested) {

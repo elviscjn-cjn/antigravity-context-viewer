@@ -120,7 +120,7 @@ test('上游词典合并一致性、版权署名及 2.34.0 核心界面翻译与
   assert.ok(noticeDoc.includes('Permission is hereby granted, free of charge'));
   assert.ok(readmeZh.includes('aabbWei') && readmeZh.includes('antigravity-cn-community'));
   assert.ok(readmeEn.includes('aabbWei') && readmeEn.includes('antigravity-cn-community'));
-  assert.ok(relNotes.includes(creditZh));
+  assert.ok(/Antigravity 界面汉化基于 Antigravity-Chinese-Localization[，.]\s*感谢 aabbWei 与 antigravity-cn-community 贡献者/.test(relNotes));
   assert.ok(pkgScript.includes("'THIRD_PARTY_NOTICES.md'"));
 
   const engine = createI18nEngine(dict);
@@ -161,6 +161,21 @@ test('上游词典合并一致性、版权署名及 2.34.0 核心界面翻译与
   assert.equal(engine.translate('Installed'), '已安装');
   assert.equal(engine.translate('Chat Settings'), '对话设置');
   assert.equal(engine.translate('Terminal Commands'), '终端命令权限');
+});
+
+test('性能回归：汉化启动后仅增量监听，不再每 15 秒全树扫描', () => {
+  const rtSrc = fs.readFileSync(path.join(ROOT_DIR, 'i18n', 'i18n-runtime.js'), 'utf8');
+  assert.match(rtSrc, /function startObserver\(\)[\s\S]*?safeFullScan\(\);/);
+  assert.doesNotMatch(rtSrc, /setInterval\(scheduleIdleScan,\s*15000\)/);
+  assert.doesNotMatch(rtSrc, /function scheduleIdleScan\(/);
+});
+
+test('性能回归：页面切换新增的大子树按 6ms 分片翻译，不递归阻塞', () => {
+  const rtSrc = fs.readFileSync(path.join(ROOT_DIR, 'i18n', 'i18n-runtime.js'), 'utf8');
+  // 工作树的等价实现带预算参数：有预算/扫描号时同步翻译，否则入队按时间片处理
+  assert.match(rtSrc, /if \(scanId \|\| budget\) translateElement\(child, scanId, ignoreState, budget\);\s*else enqueueNode\(child\);/);
+  assert.match(rtSrc, /getNow\(\) - startMs\) >= 6/);
+  assert.doesNotMatch(rtSrc, /pendingNodes\.length < 500/);
 });
 
 test('Issue #58 物理隔离矩阵: UI 控件与思考药丸汉化，正文/Markdown/代码块/用户输入/终端与工具输出/插件自身全保留原文', () => {
@@ -436,4 +451,302 @@ test('性能回归: 3000+ 节点模拟设置弹窗 O(N) 单趟翻译 <50ms 且 p
     fn({ target: nav });
   }
   assert.equal(untouchedTxt.nodeValue, 'Save', 'pointerenter 落在大型容器时禁止重扫整棵大子树');
+});
+
+test('Issue #118 & #58 回归: 工具调用短动作词白名单 (Ran/Analyzed/Edited) 汉化且正文/代码/用户输入不应误译', () => {
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'i18n', 'zh-CN.json'), 'utf8'));
+  const rtSrc = fs.readFileSync(path.join(ROOT_DIR, 'i18n', 'i18n-runtime.js'), 'utf8');
+  const d = makeMockDom();
+  const toolStep = d.el('div', { attrs: { 'data-testid': 'mcp-tool-step' } });
+  const ranSpan = d.el('span'); const tRan = d.text('Ran'); ranSpan.appendChild(tRan);
+  const analyzedSpan = d.el('span'); const tAnalyzed = d.text('Analyzed'); analyzedSpan.appendChild(tAnalyzed);
+  const editedSpan = d.el('span'); const tEdited = d.text('Edited'); editedSpan.appendChild(tEdited);
+  const codeBlock = d.el('code'); const tCodeRan = d.text('Ran'); codeBlock.appendChild(tCodeRan);
+  const prosePara = d.el('p'); const tProseAnalyzed = d.text('Analyzed'); prosePara.appendChild(tProseAnalyzed);
+  toolStep.appendChild(ranSpan);
+  toolStep.appendChild(analyzedSpan);
+  toolStep.appendChild(editedSpan);
+  toolStep.appendChild(codeBlock);
+  toolStep.appendChild(prosePara);
+  d.body.appendChild(toolStep);
+
+  const userMsg = d.el('div', { attrs: { 'data-testid': 'user-message-content' } });
+  const userSpan = d.el('span'); const tUserEdited = d.text('Edited'); userSpan.appendChild(tUserEdited);
+  userMsg.appendChild(userSpan);
+  d.body.appendChild(userMsg);
+
+  const sandbox = {
+    window: {
+      __AGY_I18N_CONFIG__: { enabled: true, language: 'zh-CN', brandTitle: 'english' },
+      __AGY_I18N_DATA__: dict
+    },
+    document: { documentElement: d.body, body: d.body, readyState: 'complete' },
+    setTimeout: () => 1,
+    clearTimeout() {},
+    setInterval: () => 1
+  };
+  sandbox.window.document = sandbox.document;
+  vm.runInNewContext(rtSrc, sandbox);
+  sandbox.window.__AGY_RUN_FULL_SCAN__();
+
+  assert.notEqual(tRan.nodeValue, 'Ran', '工具步骤短动作词 Ran 必须汉化');
+  assert.notEqual(tAnalyzed.nodeValue, 'Analyzed', '工具步骤短动作词 Analyzed 必须汉化');
+  assert.notEqual(tEdited.nodeValue, 'Edited', '工具步骤短动作词 Edited 必须汉化');
+  assert.equal(tCodeRan.nodeValue, 'Ran', '代码块内 Ran 严禁误翻译');
+  assert.equal(tProseAnalyzed.nodeValue, 'Analyzed', '正文段落内 Analyzed 严禁误翻译');
+  assert.equal(tUserEdited.nodeValue, 'Edited', '用户输入内 Edited 严禁误翻译');
+});
+
+test('Issue #118 动态流式插入 + PR #81/#90 回归: MutationObserver 增量翻译工具动作标签、双份运行一致与 __AGY_I18N_DISPOSE__', () => {
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'i18n', 'zh-CN.json'), 'utf8'));
+  const rtSrc = fs.readFileSync(path.join(ROOT_DIR, 'i18n', 'i18n-runtime.js'), 'utf8');
+  const srcRt = fs.readFileSync(path.join(ROOT_DIR, 'src', 'i18n', 'i18n-runtime.js'), 'utf8');
+  assert.equal(rtSrc, srcRt, 'i18n/i18n-runtime.js 与 src/i18n/i18n-runtime.js 必须逐字节一致');
+  assert.doesNotMatch(rtSrc, /setInterval\(scheduleIdleScan,\s*15000\)/, 'PR #81: 严禁保留 15 秒全树扫描定时器');
+  assert.match(rtSrc, /getNow\(\)\s*-\s*startMs\)\s*>=\s*6/, 'PR #81/#90: 保留 6ms 分片预算');
+
+  const d = makeMockDom();
+  let observerCb = null;
+  const rafQueue = [];
+  const docMock = {
+    documentElement: d.body,
+    body: d.body,
+    readyState: 'complete',
+    addEventListener() {},
+    removeEventListener() {}
+  };
+  const sandbox = {
+    window: {
+      __AGY_I18N_CONFIG__: { enabled: true, language: 'zh-CN', brandTitle: 'english' },
+      __AGY_I18N_DATA__: dict,
+      requestAnimationFrame(fn) { rafQueue.push(fn); return rafQueue.length; },
+      MutationObserver: class {
+        constructor(cb) { observerCb = cb; }
+        observe() {}
+        disconnect() {}
+      }
+    },
+    document: docMock,
+    performance,
+    setTimeout: () => 1,
+    clearTimeout() {},
+    setInterval: () => 1
+  };
+  sandbox.window.document = docMock;
+  vm.runInNewContext(rtSrc, sandbox);
+  assert.equal(typeof sandbox.window.__AGY_I18N_DISPOSE__, 'function', 'PR #90: 必须暴露 __AGY_I18N_DISPOSE__ 清理钩子');
+
+  // 模拟流式对话中 MutationObserver 动态追加 mcp-tool-step 与 assistant 容器
+  const dynamicStep = d.el('div', { attrs: { 'data-testid': 'mcp-tool-step' } });
+  const spanViewed = d.el('span'); const tViewed = d.text('Viewed'); spanViewed.appendChild(tViewed);
+  const spanSearched = d.el('span'); const tSearched = d.text('Searched'); spanSearched.appendChild(tSearched);
+  const spanFile = d.el('span'); const tFile = d.text('Ran.ts'); spanFile.appendChild(tFile);
+  const mdBody = d.el('div', { className: 'markdown-body' });
+  const mdSpan = d.el('span'); const tMd = d.text('Plane Trajectory Planning'); mdSpan.appendChild(tMd);
+  mdBody.appendChild(mdSpan);
+  dynamicStep.appendChild(spanViewed);
+  dynamicStep.appendChild(spanSearched);
+  dynamicStep.appendChild(spanFile);
+  dynamicStep.appendChild(mdBody);
+  d.body.appendChild(dynamicStep);
+
+  observerCb([{ type: 'childList', addedNodes: [dynamicStep] }]);
+  while (rafQueue.length > 0) rafQueue.shift()();
+
+  assert.notEqual(tViewed.nodeValue, 'Viewed', '动态插入的工具步骤短动作词 Viewed 必须经 MutationObserver 汉化');
+  assert.notEqual(tSearched.nodeValue, 'Searched', '动态插入的工具步骤短动作词 Searched 必须经 MutationObserver 汉化');
+  assert.equal(tFile.nodeValue, 'Ran.ts', '文件名 Ran.ts 严禁误译');
+  assert.equal(tMd.nodeValue, 'Plane Trajectory Planning', 'Issue #58 正文容器严禁误译');
+
+  sandbox.window.__AGY_I18N_DISPOSE__();
+});
+
+test('Antigravity 2.34.0 虚拟化 Markdown 与气泡属性隔离及非品牌词零同步回流回归校验', () => {
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'i18n', 'zh-CN.json'), 'utf8'));
+  const runtimeCode = fs.readFileSync(path.join(ROOT_DIR, 'i18n', 'i18n-runtime.js'), 'utf8');
+  const srcRuntimeCode = fs.readFileSync(path.join(ROOT_DIR, 'src', 'i18n', 'i18n-runtime.js'), 'utf8');
+  assert.equal(runtimeCode, srcRuntimeCode, 'i18n 与 src/i18n 运行时脚本必须保持一致');
+
+  const d = makeMockDom();
+  let rectCalls = 0;
+
+  const uiBtn = d.el('button', { attrs: { 'data-testid': 'settings-button' } });
+  const uiText = d.text('Settings');
+  uiBtn.appendChild(uiText);
+  uiBtn.getBoundingClientRect = () => {
+    rectCalls++;
+    return { width: 60, height: 24, top: 10, left: 20 };
+  };
+
+  // Antigravity 2.34.0 真实结构：无 .markdown-body/.prose，使用 data-bubble-side="agent" + data-quotable + data-markdown-root
+  const agentBubble = d.el('div', { attrs: { 'data-bubble-side': 'agent', 'data-step-index': '1' } });
+  const quotableWrap = d.el('div', { attrs: { 'data-quotable': '' } });
+  const mdRoot = d.el('div', { attrs: { 'data-markdown-root': '', 'data-markdown-virtualized': 'true' } });
+  const mdBlock = d.el('div', { attrs: { 'data-markdown-block-index': '0' } });
+  const mdPara = d.el('p');
+  const mdReplyText = d.text('Settings and Clear cache in Workspace');
+  mdPara.appendChild(mdReplyText);
+  mdBlock.appendChild(mdPara);
+  mdRoot.appendChild(mdBlock);
+  quotableWrap.appendChild(mdRoot);
+  agentBubble.appendChild(quotableWrap);
+
+  // 用户消息气泡内的操作栏白名单按钮仍应放行汉化
+  const userBubble = d.el('div', { attrs: { 'data-bubble-side': 'user' } });
+  const userActions = d.el('div', { attrs: { 'data-testid': 'user-message-actions' } });
+  const actionBtn = d.el('button');
+  const actionText = d.text('Copy');
+  actionBtn.appendChild(actionText);
+  userActions.appendChild(actionBtn);
+  userBubble.appendChild(userActions);
+
+  d.body.appendChild(uiBtn);
+  d.body.appendChild(agentBubble);
+  d.body.appendChild(userBubble);
+
+  const winObj = {
+    __AGY_I18N_DATA__: dict,
+    __AGY_I18N_CONFIG__: { enabled: true, language: 'zh-CN', brandTitle: 'english' },
+    document: { documentElement: d.body, body: d.body, readyState: 'complete' },
+    setTimeout: () => 1,
+    clearTimeout() {},
+    setInterval: () => 1,
+    Map,
+    Set,
+    WeakMap
+  };
+  winObj.window = winObj;
+  winObj.globalThis = winObj;
+
+  vm.runInNewContext(runtimeCode, winObj);
+
+  assert.equal(uiText.nodeValue, '设置', '壳层 UI 按钮正常汉化');
+  assert.equal(mdReplyText.nodeValue, 'Settings and Clear cache in Workspace', '2.34.0 虚拟化 Markdown 与助手气泡正文必须严格隔离保持原文');
+  assert.equal(actionText.nodeValue, '复制', '气泡内白名单操作栏按钮仍保持正常汉化');
+  assert.equal(rectCalls, 0, '非品牌词节点不得触发 getBoundingClientRect 强制同步回流');
+});
+
+test('perf: 鼠标划过 #ag-context-meter 或受保护 Markdown 正文块时首行短路，零触发 50ms 浮层扫描定时器', () => {
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'i18n', 'zh-CN.json'), 'utf8'));
+  const runtimeCode = fs.readFileSync(path.join(ROOT_DIR, 'i18n', 'i18n-runtime.js'), 'utf8');
+  let scheduledTimers = 0;
+  const docListeners = new Map();
+  const d = makeMockDom();
+  const mdBlock = d.el('div', { attrs: { 'data-markdown-root': 'true' } });
+  const meterHost = d.el('div', { id: 'ag-context-meter' });
+  d.body.appendChild(mdBlock);
+  d.body.appendChild(meterHost);
+
+  const winObj = {
+    __AGY_I18N_DATA__: dict,
+    __AGY_I18N_CONFIG__: { enabled: true, language: 'zh-CN', brandTitle: 'english' },
+    document: {
+      documentElement: d.body,
+      body: d.body,
+      readyState: 'complete',
+      addEventListener: (ev, fn) => docListeners.set(ev, fn),
+      removeEventListener: (ev) => docListeners.delete(ev),
+      querySelectorAll: () => []
+    },
+    setTimeout: () => { scheduledTimers += 1; return 1; },
+    clearTimeout() {},
+    Map,
+    Set,
+    WeakMap
+  };
+  winObj.window = winObj;
+  winObj.globalThis = winObj;
+  vm.runInNewContext(runtimeCode, winObj);
+
+  const beforeHover = scheduledTimers;
+  const hoverFn = docListeners.get('pointerenter');
+  assert.equal(typeof hoverFn, 'function');
+  hoverFn({ target: meterHost });
+  hoverFn({ target: mdBlock });
+  assert.equal(scheduledTimers, beforeHover, '悬浮在插件宿主或受保护正文块上不得注册 50ms 全局浮层扫描定时器');
+});
+
+test('Issue #147 回归: 侧栏项目头与面包屑 Project 段里的用户自定义项目名不被词典翻译，普通 UI 文案照常汉化', () => {
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'i18n', 'zh-CN.json'), 'utf8'));
+  const rtSrc = fs.readFileSync(path.join(ROOT_DIR, 'i18n', 'i18n-runtime.js'), 'utf8');
+  const d = makeMockDom();
+  const headerBtn = d.el('button', { attrs: { 'data-testid': 'project-header' } });
+  const headerSpan = d.el('span'); const tHeader = d.text('General'); headerSpan.appendChild(tHeader);
+  headerBtn.appendChild(headerSpan);
+  d.body.appendChild(headerBtn);
+  const crumb = d.el('a', { attrs: { 'data-testid': 'breadcrumb-segment', 'aria-label': 'Project: General' } });
+  const crumbSpan = d.el('span'); const tCrumb = d.text('General'); crumbSpan.appendChild(tCrumb);
+  crumb.appendChild(crumbSpan);
+  d.body.appendChild(crumb);
+  const uiBtn = d.el('button', { attrs: { 'data-testid': 'settings-button' } });
+  const tUi = d.text('Settings'); uiBtn.appendChild(tUi);
+  d.body.appendChild(uiBtn);
+
+  const sandbox = {
+    window: {
+      __AGY_I18N_CONFIG__: { enabled: true, language: 'zh-CN', brandTitle: 'english' },
+      __AGY_I18N_DATA__: dict
+    },
+    document: { documentElement: d.body, body: d.body, readyState: 'complete' },
+    setTimeout: () => 1,
+    clearTimeout() {},
+    setInterval: () => 1
+  };
+  sandbox.window.document = sandbox.document;
+  vm.runInNewContext(rtSrc, sandbox);
+  sandbox.window.__AGY_RUN_FULL_SCAN__();
+
+  assert.equal(tHeader.nodeValue, 'General', '侧栏项目头中的项目名必须保持原文');
+  assert.equal(tCrumb.nodeValue, 'General', '面包屑 Project 段中的项目名必须保持原文');
+  assert.notEqual(tUi.nodeValue, 'Settings', '普通 UI 文案仍需汉化');
+});
+
+test('Issue #118/#58 回归: 表格/标题/正文内英语词组（如 Plane Trajectory Planning (Table 3)）不局部误译，工具步骤动作标签正常翻译', () => {
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'i18n', 'zh-CN.json'), 'utf8'));
+  const rtSrc = fs.readFileSync(path.join(ROOT_DIR, 'i18n', 'i18n-runtime.js'), 'utf8');
+  assert.equal(
+    rtSrc,
+    fs.readFileSync(path.join(ROOT_DIR, 'src', 'i18n', 'i18n-runtime.js'), 'utf8'),
+    'src/i18n/i18n-runtime.js 与 i18n/i18n-runtime.js 必须保持逐字节同步'
+  );
+  const d = makeMockDom();
+  const h3 = d.el('h3'); const tH3Plan = d.text('Planning'); h3.appendChild(tH3Plan);
+  const th = d.el('th'); const tThPlan = d.text('Planning'); th.appendChild(tThPlan);
+  const strong = d.el('strong'); const tStrongPlan = d.text('Planning'); strong.appendChild(tStrongPlan);
+  const msgSpan = d.el('span'); const tFullPhrase = d.text('Plane Trajectory Planning (Table 3)'); msgSpan.appendChild(tFullPhrase);
+  const assistantBox = d.el('div', { attrs: { 'data-role': 'assistant' } });
+  assistantBox.appendChild(h3);
+  assistantBox.appendChild(th);
+  assistantBox.appendChild(strong);
+  assistantBox.appendChild(msgSpan);
+  d.body.appendChild(assistantBox);
+
+  // 工具步骤卡片中的 Ran / Analyzed 动作标签应正常翻译
+  const toolStep = d.el('div', { attrs: { 'data-testid': 'mcp-tool-step' } });
+  const actionSpan = d.el('span'); const tRan = d.text('Ran'); actionSpan.appendChild(tRan);
+  const analyzedSpan = d.el('span'); const tAnalyzed = d.text('Analyzed'); analyzedSpan.appendChild(tAnalyzed);
+  toolStep.appendChild(actionSpan);
+  toolStep.appendChild(analyzedSpan);
+  d.body.appendChild(toolStep);
+
+  const sandbox = {
+    window: {
+      __AGY_I18N_CONFIG__: { enabled: true, language: 'zh-CN', brandTitle: 'english' },
+      __AGY_I18N_DATA__: dict
+    },
+    document: { documentElement: d.body, body: d.body, readyState: 'complete' },
+    setTimeout: () => 1,
+    clearTimeout() {},
+    setInterval: () => 1
+  };
+  sandbox.window.document = sandbox.document;
+  vm.runInNewContext(rtSrc, sandbox);
+  sandbox.window.__AGY_RUN_FULL_SCAN__();
+
+  assert.equal(tH3Plan.nodeValue, 'Planning');
+  assert.equal(tThPlan.nodeValue, 'Planning');
+  assert.equal(tStrongPlan.nodeValue, 'Planning');
+  assert.equal(tFullPhrase.nodeValue, 'Plane Trajectory Planning (Table 3)');
+  assert.equal(tRan.nodeValue, '已运行');
+  assert.equal(tAnalyzed.nodeValue, '已分析');
 });

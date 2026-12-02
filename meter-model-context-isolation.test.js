@@ -90,7 +90,7 @@ function concatBytes(...chunks) {
   return out;
 }
 
-test('ELV-41 1: 真实 ConnectRPC 5-byte JSON 与压缩帧防护 + WebSocket Lcc 帧编解码', () => {
+test('1: 真实 ConnectRPC 5-byte JSON 与压缩帧防护 + WebSocket Lcc 帧编解码', () => {
   const flashKey = groupModelProduct(SAMPLE_CATALOG[0]).productKey;
   const opus46Key = groupModelProduct(SAMPLE_CATALOG[1]).productKey;
   const prefs = {
@@ -187,7 +187,7 @@ test('ELV-41 1: 真实 ConnectRPC 5-byte JSON 与压缩帧防护 + WebSocket Lcc
   assert.equal(txStart.passthrough, true);
 });
 
-test('ELV-41 2: 二进制 Protobuf 精确使用真实字段号 (5 -> 2 -> 5)，并无损保留其余字段与动态清除', () => {
+test('2: 二进制 Protobuf 精确使用真实字段号 (5 -> 2 -> 5)，并无损保留其余字段与动态清除', () => {
   // 构造真实 SendUserCascadeMessageRequest 二进制：
   // 1: cascade_id = "conv-bin-1"
   // 5: cascade_config -> 1: planner_config(1: plan_model = 1037), 3: executor_config(opaque 保留字节)
@@ -262,7 +262,7 @@ test('ELV-41 2: 二进制 Protobuf 精确使用真实字段号 (5 -> 2 -> 5)，�
   assert.equal(metaAfter.existingContextWindow, '512K');
 });
 
-test('ELV-41 3: 面板正在查看模型与外发请求隔离、缺模型不猜测透传、Client $typeName 兼容', () => {
+test('3: 面板正在查看模型与外发请求隔离、缺模型不猜测透传、Client $typeName 兼容', () => {
   const prefs = {
     'product:google:gemini-3.8-flash': { mode: 'fixed', limitTokens: 512000 },
     'product:anthropic:claude-opus-4-6-thinking': { mode: 'fixed', limitTokens: 600000 }
@@ -324,7 +324,7 @@ test('ELV-41 3: 面板正在查看模型与外发请求隔离、缺模型不猜�
   assert.equal(protoJsReq.cascadeConfig.checkpointConfig.maxTokenLimit, undefined);
 });
 
-test('ELV-41 4: 因果状态机：并发会话隔离、旧快照不可伪造确认、发送失败/超时/已知上限与未知不一致准确区分', () => {
+test('4: 因果状态机：并发会话隔离、旧快照不可伪造确认、发送失败/超时/已知上限与未知不一致准确区分', () => {
   let fakeNow = 10000;
   const tracker = engine.createContextBudgetTracker({
     confirmTimeoutMs: 45000,
@@ -490,7 +490,7 @@ test('ELV-41 4: 因果状态机：并发会话隔离、旧快照不可伪造确�
   assert.equal(evalTimeout.status, 'timeout_unconfirmed');
 });
 
-test('ELV-41 5: 冷启动 preload 注入的主世界客户端装饰器链式兼容、防重包装与错误回传', async () => {
+test('5: 冷启动 preload 注入的主世界客户端装饰器链式兼容、防重包装与错误回传', async () => {
   const preloadCode = installer.generateMeterPreloadCode();
   assert.ok(preloadCode.includes('webFrame.executeJavaScript'), 'preload 必须在 contextIsolation 下注入主世界脚本');
   assert.ok(installer.validateSyntax(preloadCode, 'dist/preload.js'));
@@ -561,7 +561,7 @@ test('ELV-41 5: 冷启动 preload 注入的主世界客户端装饰器链式兼�
   assert.equal(hookOutcomes.at(-1).ok, false);
 });
 
-test('ELV-41 6: 存储层 contextScopeMode 与 contextUnifiedPreference 隔离持久化与升级平滑迁移', () => {
+test('6: 存储层 contextScopeMode 与 contextUnifiedPreference 隔离持久化与升级平滑迁移', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-meter-scope-iso-'));
   try {
     const defSettings = collector.getPluginSettings({ agDir: tmpDir });
@@ -593,7 +593,7 @@ test('ELV-41 6: 存储层 contextScopeMode 与 contextUnifiedPreference 隔离�
   }
 });
 
-test('ELV-43 7: sanitizeCascadeModelConfig 保留 Carbon/Argon/Hydrogen Unavailable 状态与枚举前缀对齐', () => {
+test('7: sanitizeCascadeModelConfig 保留 Carbon/Argon/Hydrogen Unavailable 状态与枚举前缀对齐', () => {
   const sanitizedCatalog = SAMPLE_CATALOG.map(collector.sanitizeCascadeModelConfig);
   const carbon = sanitizedCatalog.find(c => c.label === 'Carbon');
   const argon = sanitizedCatalog.find(c => c.label === 'Argon');
@@ -620,7 +620,7 @@ test('ELV-43 7: sanitizeCascadeModelConfig 保留 Carbon/Argon/Hydrogen Unavaila
   assert.notEqual(groupModelProduct(sanitizedCatalog[1]).productKey, groupModelProduct(sanitizedCatalog[5]).productKey);
 });
 
-test('ELV-43 8: 已构建的 meter-renderer.js 端到端集成（DOM 排除、WebSocket 拦截、历史模型不覆盖当前模型）', async () => {
+test('8: 已构建的 meter-renderer.js 端到端集成（DOM 排除、WebSocket 拦截、历史模型不覆盖当前模型）', async () => {
   const rendererCode = fs.readFileSync(path.join(__dirname, 'meter-renderer.js'), 'utf8');
 
   const createEl = (tag, extra = {}) => {
@@ -1781,7 +1781,7 @@ test('v0.8.3 回归 16: plugin.json 与 package.json 版本统一，且原位卸
   assert.ok(restoreSrc.includes("'meter-enhance.js'"), 'restore.js additions 必须包含 meter-enhance.js 避免原位卸载残留');
 });
 
-test('ELV-81 回归: http://127.0.0.1 Mac 窗口正常挂载、__AGContextMeterSettings 冷启动恢复与防慢返回覆盖及跨冷启动持久化', async () => {
+test('回归: http://127.0.0.1 Mac 窗口正常挂载、__AGContextMeterSettings 冷启动恢复与防慢返回覆盖及跨冷启动持久化', async () => {
   const rendererCode = fs.readFileSync(path.join(__dirname, 'meter-renderer.js'), 'utf8');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-elv81-state-'));
   try {

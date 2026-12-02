@@ -16,7 +16,14 @@ const http = require('http');
 const crypto = require('crypto');
 const readline = require('readline');
 const { spawn, execFileSync } = require('child_process');
-const { loadAsarEngine, getStateDir, getAppDataDir, isIsolatedTestPath } = require('./asar-engine');
+const {
+  loadAsarEngine,
+  getStateDir,
+  getAppDataDir,
+  isIsolatedTestPath,
+  resolveAsarTarget,
+  computeAsarTargetKey
+} = require('./asar-engine');
 const { inspectMacAsarIntegrity } = require('./macos-binary-utils');
 const { discoverAntigravityCdp, createCdpClient, parseExplicitPort, normalizeLoopbackOrigin, HANS_CANDIDATE_PORTS } = require('./local-api');
 const {
@@ -37,6 +44,14 @@ const { compareVersions } = require('./meter-core');
 const { PROJECT_VERSION } = require('./modules-config');
 const { redactProxyUrl } = require('./meter-proxy');
 const { analyzeBinary, analyzeBinaryAsync, applyUnlock, restoreUnlock, detectCliBinary, AUTHOR_INFO } = require('./meter-context-unlock');
+const {
+  isAllowedPluginIframeUrl,
+  buildEmptyRuntimeI18nProbe,
+  resolveRuntimeChineseConfig,
+  buildRuntimeI18nBundle,
+  injectRuntimeI18nIntoTargets,
+  probeRuntimeI18nTargets
+} = require('./live-i18n');
 
 const asar = loadAsarEngine();
 
@@ -259,6 +274,11 @@ function resolveAntigravityHostTarget(customPath = null, options = {}) {
   return { platform, asarPath, appBundlePath: null, execPath };
 }
 
+function formatDirectMacCdpLaunchCommand(target = null, port = DEFAULT_MANUAL_CDP_PORT) {
+  const exe = target?.execPath || '/Applications/Antigravity.app/Contents/MacOS/Antigravity';
+  return `"${exe}" --remote-debugging-port=${port}`;
+}
+
 function formatManualCdpLaunchCommand(target = null, port = DEFAULT_MANUAL_CDP_PORT) {
   const platform = target?.platform || process.platform;
   if (platform === 'darwin') {
@@ -283,7 +303,7 @@ function buildManualCdpRestartGuidance(customPath = null, options = {}) {
     port,
     command: cmd,
     lines: [
-      '⚠️ 检测到 Antigravity 客户端正在运行，但未开启 CDP 远程调试端口（v2.33.0+ 默认关闭）。',
+      '检测到 Antigravity 客户端正在运行，但未开启 CDP 远程调试端口（v2.33.0+ 默认关闭）。',
       '   为避免中断当前会话与未保存状态，插件不会自动结束您的客户端进程。',
       '   请手动完全退出 Antigravity（macOS 按 Cmd + Q / Windows 右键托盘退出），然后使用以下命令重新启动：',
       `   ${cmd}`,
@@ -438,21 +458,54 @@ async function launchAntigravityHostWithCdp(target, port, options = {}) {
     throw new Error('未找到 Antigravity 客户端安装路径');
   }
   const cleanEnv = buildCleanHostLaunchEnv(options.env || process.env);
-  if (target.platform === 'darwin' && target.appBundlePath) {
-    execFileSync('open', ['-a', target.appBundlePath, '--args', `--remote-debugging-port=${port}`], {
-      stdio: 'ignore',
-      timeout: 10000,
-      env: cleanEnv
-    });
-    return;
+  const cdpArg = `--remote-debugging-port=${port}`;
+  if (target.platform === 'darwin') {
+    // Issue #111: macOS 上 `open -a --args` 在部分场景会丢失参数或复用已有实例，优先直接拉起可执行二进制
+    if (target.execPath && fs.existsSync(target.execPath) && options.preferOpenCommand !== true) {
+      const child = spawn(target.execPath, [cdpArg], {
+        detached: true,
+        stdio: 'ignore',
+        env: cleanEnv
+      });
+      child.unref();
+      return { launchMethod: 'direct_binary', execPath: target.execPath, args: [cdpArg], pid: child.pid || null };
+    }
+    if (target.appBundlePath) {
+      execFileSync('open', ['-n', '-a', target.appBundlePath, '--args', cdpArg], {
+        stdio: 'ignore',
+        timeout: 10000,
+        env: cleanEnv
+      });
+      return { launchMethod: 'open_bundle', appBundlePath: target.appBundlePath, args: [cdpArg], pid: null };
+    }
   }
-  const child = spawn(target.execPath, [`--remote-debugging-port=${port}`], {
+  const child = spawn(target.execPath, [cdpArg], {
     detached: true,
     stdio: 'ignore',
     windowsHide: false,
     env: cleanEnv
   });
   child.unref();
+  return { launchMethod: 'direct_binary', execPath: target.execPath, args: [cdpArg], pid: child.pid || null };
+}
+
+async function activateAntigravityHostWindow(target, options = {}) {
+  if (options && typeof options._activateHost === 'function') {
+    return options._activateHost(target);
+  }
+  if (process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test') {
+    throw new Error('Test mode blocks activating real Antigravity host');
+  }
+  if (!target || target.platform !== 'darwin' || !target.appBundlePath) {
+    return false;
+  }
+  const cleanEnv = buildCleanHostLaunchEnv(options.env || process.env);
+  execFileSync('open', ['-a', target.appBundlePath], {
+    stdio: 'ignore',
+    timeout: 10000,
+    env: cleanEnv
+  });
+  return true;
 }
 
 async function quitAntigravityHostGracefully(target, customPath = null, options = {}) {
@@ -554,7 +607,7 @@ async function confirmInteractiveRelaunch(options = {}) {
     });
     rl.on('close', () => finish(false));
     rl.question(
-      '⚠️ 检测到 Antigravity 正在运行但未开启 CDP 调试端口（v2.33.0+ 默认关闭）。\n是否自动优雅重启客户端并挂载看板？[Y/n] ',
+      '检测到 Antigravity 正在运行但未开启 CDP 调试端口（v2.33.0+ 默认关闭）。\n是否自动重启客户端并挂载看板？[Y/n] ',
       answer => {
         const normalized = String(answer || '').trim().toLowerCase();
         finish(normalized === '' || normalized === 'y' || normalized === 'yes');
@@ -597,13 +650,51 @@ async function ensureLiveWindowAvailable(customPath = null, cdpOptions = {}, opt
     return { ok: true, live: initial, action: 'connected', port: initial.cdpPort };
   }
   if (initial && initial.running && initial.cdpEnabled !== false && !initial.pageFound) {
-    const readyFromExistingPort = await waitForLiveWindowReady(cdpOptions, {
+    let targetForActivate = null;
+    try {
+      targetForActivate = resolveAntigravityHostTarget(customPath, options);
+    } catch {}
+    const effectivePlatform = targetForActivate?.platform || options.platform || process.platform;
+    const canActivateMacDock = Boolean(
+      options.autoLaunch !== false &&
+      effectivePlatform === 'darwin' &&
+      (typeof options._activateHost === 'function' || targetForActivate?.appBundlePath)
+    );
+    const probeOptsExisting = {
+      ...cdpOptions,
+      ...(initial.cdpPort && !cdpOptions.port ? { port: initial.cdpPort } : {})
+    };
+    const readyFromExistingPort = await waitForLiveWindowReady(probeOptsExisting, {
       ...options,
-      launchTimeoutMs: options.pageReadyTimeoutMs ?? 5000
+      launchTimeoutMs: options.pageReadyTimeoutMs ?? (canActivateMacDock ? 800 : 5000)
     });
     if (readyFromExistingPort) {
-      return { ok: true, live: readyFromExistingPort, action: 'connected', port: readyFromExistingPort.cdpPort };
+      return { ok: true, live: readyFromExistingPort, action: 'connected', port: readyFromExistingPort.cdpPort || initial.cdpPort };
     }
+    if (canActivateMacDock) {
+      if (!options.silent) {
+        console.log('检测到 Antigravity 已在后台驻留但暂无打开窗口，正在唤醒主窗口...');
+      }
+      try {
+        await activateAntigravityHostWindow(targetForActivate, options);
+        const readyAfterActivate = await waitForLiveWindowReady(probeOptsExisting, options);
+        if (readyAfterActivate) {
+          return {
+            ok: true,
+            live: readyAfterActivate,
+            action: 'activated',
+            port: readyAfterActivate.cdpPort || initial.cdpPort
+          };
+        }
+      } catch {}
+    }
+    return {
+      ok: false,
+      reason: 'no_open_window',
+      manualCmd: null,
+      port: initial.cdpPort || cdpOptions.port || null,
+      live: initial
+    };
   }
 
   let target = null;
@@ -644,7 +735,7 @@ async function ensureLiveWindowAvailable(customPath = null, cdpOptions = {}, opt
       return { ok: false, reason: 'host_not_found', manualCmd, port: launchPort };
     }
     if (!options.silent) {
-      console.log(`🚀 未检测到运行中的 Antigravity，正在带调试端口 (${launchPort}) 启动客户端...`);
+      console.log(`未检测到运行中的 Antigravity，正在带调试端口 (${launchPort}) 启动客户端...`);
     }
     await launchAntigravityHostWithCdp(target, launchPort, options);
     const readyLive = await waitForLiveWindowReady(probeOpts, options);
@@ -668,7 +759,7 @@ async function ensureLiveWindowAvailable(customPath = null, cdpOptions = {}, opt
     return { ok: false, reason: 'host_not_found', manualCmd, port: launchPort };
   }
   if (!options.silent) {
-    console.log(`🔄 正在优雅退出 Antigravity 并带调试端口 (${launchPort}) 重新启动...`);
+    console.log(`正在退出 Antigravity 并带调试端口 (${launchPort}) 重新启动...`);
   }
   const quitOk = await quitAntigravityHostGracefully(target, customPath, options);
   if (!quitOk) {
@@ -773,9 +864,12 @@ async function queryLiveWindow(options = {}) {
     }
     const discovered = await discoverAntigravityCdp(options);
     const matchedTargets = Array.isArray(discovered.pages) ? discovered.pages : [];
+    const pluginIframes = (Array.isArray(discovered.allPages) ? discovered.allPages : [])
+      .filter(p => p && p.type === 'iframe' && isAllowedPluginIframeUrl(p.url, options))
+      .map(p => ({ id: p.id || null, url: p.url, hasWs: Boolean(p.webSocketDebuggerUrl) }));
     const target = discovered.page || matchedTargets[0];
     const port = discovered.port;
-    if (!target) return { running: true, cdpEnabled: true, cdpPort: port, pageFound: false, origins: [] };
+    if (!target) return { running: true, cdpEnabled: true, cdpPort: port, pageFound: false, origins: [], pluginIframes, pluginIframeCount: pluginIframes.length };
     const origin = normalizeLoopbackOrigin(target.url) || new URL(target.url).origin;
     const origins = Array.from(new Set(matchedTargets.map(p => normalizeLoopbackOrigin(p.url)).filter(Boolean)));
     const lightProbe = Boolean(options.lightProbe);
@@ -815,15 +909,66 @@ async function queryLiveWindow(options = {}) {
           effectiveBackendVersion: backendStatus?.backendVersion || quotaState?.state?.collectorVersion || ipcRuntimeInfo?.backendVersion || null,
           badgeText: root?.getElementById('amount')?.textContent || null,
           route: s?.route || null,
-          latest: s?.latest || null
+          latest: s?.latest || null,
+          runtimeI18nActive: Boolean(window.__AGY_I18N_INITIALIZED__),
+          runtimeI18nMode: window.__AGY_RUNTIME_I18N_META__?.mode || null,
+          runtimeI18nBuildHash: window.__AGY_RUNTIME_I18N_META__?.buildHash || null,
+          runtimeI18nConfigSig: window.__AGY_RUNTIME_I18N_META__?.configSig || null
         };
       })()`, { timeoutMs: 4000 });
-      return { running: true, cdpEnabled: true, cdpPort: port, pageFound: true, origin, origins, windowCount: matchedTargets.length, ...(status || {}) };
+      return { running: true, cdpEnabled: true, cdpPort: port, pageFound: true, origin, origins, windowCount: matchedTargets.length, pluginIframes, pluginIframeCount: pluginIframes.length, ...(status || {}) };
     } finally {
       client.close();
     }
   } catch (e) {
     const cdpFree = discoverHostOriginsWithoutCdp(options);
+    const isNoPageTargets = Boolean(
+      e &&
+      (e.code === 'NO_PAGE_TARGETS' || String(e.message || '').includes('未找到 Antigravity 主窗口'))
+    );
+    if (isNoPageTargets) {
+      const explicitPort = parseExplicitPort(options.port ?? process.env.AG_CDP_PORT);
+      let inferredPort = e.cdpPort || explicitPort || null;
+      let inferredFromPortFile = Boolean(e.fromDevToolsPortFile);
+      if (!inferredPort) {
+        try {
+          const portFile = path.join(getAppDataDir(options), 'Antigravity', 'DevToolsActivePort');
+          if (fs.existsSync(portFile)) {
+            const p = parseExplicitPort(fs.readFileSync(portFile, 'utf8').split(/\r?\n/)[0]);
+            if (p) {
+              inferredPort = p;
+              inferredFromPortFile = true;
+            }
+          }
+        } catch {}
+      }
+      if (inferredPort) {
+        let hostConfirmed = Boolean(
+          (explicitPort && explicitPort === inferredPort) ||
+          inferredFromPortFile ||
+          cdpFree.runningWithoutCdp
+        );
+        if (!hostConfirmed) {
+          try {
+            hostConfirmed = await isAntigravityHostRunning(options.customPath || null, options);
+          } catch {}
+        }
+        if (hostConfirmed) {
+          return {
+            running: true,
+            cdpEnabled: true,
+            cdpPort: inferredPort,
+            pageFound: false,
+            windowCount: 0,
+            origin: cdpFree.origins[0] || null,
+            origins: cdpFree.origins,
+            discoverySource: inferredFromPortFile ? 'devtools_port' : (cdpFree.discoverySource || 'cdp_port'),
+            reason: 'no_page_targets',
+            error: e.message
+          };
+        }
+      }
+    }
     if (cdpFree.runningWithoutCdp) {
       return {
         running: true,
@@ -912,14 +1057,15 @@ async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
   if (!live.running || !live.pageFound) {
     return { needed: false, ready: false, reason: 'no_running_window', liveInfo: null, previousLiveInfo: null };
   }
+  const bundleRoot = options.bundleDir ? path.resolve(options.bundleDir) : __dirname;
   let currentPkgVersion = null;
   try {
-    currentPkgVersion = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || null;
+    currentPkgVersion = JSON.parse(fs.readFileSync(path.join(bundleRoot, 'package.json'), 'utf8')).version || null;
   } catch {}
 
   const stateDir = options.stateDir || getStateDir();
   const statePath = path.join(stateDir, '.live-session.json');
-  const legacyPath = path.join(__dirname, '.live-session.json');
+  const legacyPath = path.join(bundleRoot, '.live-session.json');
   const liveSessionPath = fs.existsSync(statePath) ? statePath : legacyPath;
 
   let existingInfo = null;
@@ -933,7 +1079,7 @@ async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
     ? live.origins
     : (live.origin ? [live.origin] : []);
 
-  // 绝不能因 hasIpcBridge && hasQuotaIpcBridge 为真就跳过后台版本检查：
+  // 不能因 hasIpcBridge && hasQuotaIpcBridge 为真就跳过后台版本检查：
   // 只有确认 Electron 主进程 IPC 后台本身已是目标版本且无旧 live-host 残留时，才无需外置 live-host。
   const electronIpcAligned = Boolean(
     live.hasIpcBridge &&
@@ -961,16 +1107,20 @@ async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
     return expectedOrigins.every(o => covered.has(o));
   };
 
-  const expectedHostBuildId = getHostCoreBuildId(__dirname);
+  const expectedHostBuildId = getHostCoreBuildId(bundleRoot);
+  const bridgeCdpPort = parseExplicitPort(liveSnapshot?.cdpPort ?? options.port ?? process.env.AG_CDP_PORT);
   if (existingInfo && existingInfo.pid) {
     const info = existingInfo;
     let pidAlive = false;
     try { process.kill(info.pid, 0); pidAlive = true; } catch {}
     const infoBuildMatch = !expectedHostBuildId || !info.hostBuildId || info.hostBuildId === expectedHostBuildId;
-    if (pidAlive && coversAllOrigins(info) && info.hasQuota && (!currentPkgVersion || info.version === currentPkgVersion) && infoBuildMatch) {
+    const infoCdpPort = parseExplicitPort(info.cdpPort);
+    const cdpPortMatch = !bridgeCdpPort || infoCdpPort === bridgeCdpPort;
+    if (pidAlive && coversAllOrigins(info) && info.hasQuota && (!currentPkgVersion || info.version === currentPkgVersion) && infoBuildMatch && cdpPortMatch) {
       const probe = await probeFn(info, expectedOrigins[0]);
       const probeBuildMatch = !expectedHostBuildId || !probe?.hostBuildId || probe?.hostBuildId === expectedHostBuildId;
-      if (probe && probe.ok && hasRehydrateCapability(probe.capabilities) && (!currentPkgVersion || probe.backendVersion === currentPkgVersion) && probeBuildMatch) {
+      const probeCdpPortMatch = !bridgeCdpPort || !probe?.cdpPort || parseExplicitPort(probe.cdpPort) === bridgeCdpPort;
+      if (probe && probe.ok && hasRehydrateCapability(probe.capabilities) && (!currentPkgVersion || probe.backendVersion === currentPkgVersion) && probeBuildMatch && probeCdpPortMatch) {
         return {
           needed: true,
           ready: true,
@@ -984,7 +1134,7 @@ async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
     }
   }
 
-  // 安全平滑启动新版 live-host：先写入 staging stamp 并验证 /runtime-info 健康，验证通过前绝不毁掉旧连接
+  // 安全平滑启动新版 live-host：先写入 staging stamp 并验证 /runtime-info 健康，验证通过前不毁掉旧连接
   const stagingStamp = path.join(stateDir, `.live-session.staging.${process.pid}.${Date.now()}.json`);
   try {
     fs.mkdirSync(stateDir, { recursive: true });
@@ -992,23 +1142,34 @@ async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
   } catch {}
 
   const liveRuntimeScript = path.join(stateDir, 'live-runtime', 'live-host.js');
+  const effectiveBundleSourceDir = process.env.AG_BUNDLE_SOURCE_DIR || options.bundleDir || __dirname;
   // 在从临时解压目录安装或升级前先同步持久化 live-runtime，避免触发进程删除临时目录后影响后台按需加载
   let syncedRuntimeDir = null;
   try {
-    syncedRuntimeDir = syncLiveRuntimeBundle(__dirname, { version: currentPkgVersion, stateDir });
+    syncedRuntimeDir = syncLiveRuntimeBundle(bundleRoot, {
+      version: currentPkgVersion,
+      stateDir,
+      bundleDir: effectiveBundleSourceDir
+    });
   } catch {}
   const hostEntryScript = (syncedRuntimeDir && fs.existsSync(liveRuntimeScript))
     ? liveRuntimeScript
-    : (fs.existsSync(liveRuntimeScript) && !__dirname.toLowerCase().includes(os.tmpdir().toLowerCase())
+    : (fs.existsSync(liveRuntimeScript) && !bundleRoot.toLowerCase().includes(os.tmpdir().toLowerCase())
       ? liveRuntimeScript
-      : path.join(__dirname, 'live-host.js'));
+      : path.join(bundleRoot, 'live-host.js'));
 
+  const knownCdpPort = parseExplicitPort(live.cdpPort ?? options.port ?? process.env.AG_CDP_PORT);
   const childEnv = {
     ...process.env,
     ...(options.stateDir ? { AG_METER_STATE_DIR: stateDir } : {}),
     ...(options.appDataDir ? { APPDATA: options.appDataDir } : {}),
+    ...(effectiveBundleSourceDir && path.resolve(effectiveBundleSourceDir) !== path.resolve(path.dirname(liveRuntimeScript))
+      ? { AG_BUNDLE_SOURCE_DIR: effectiveBundleSourceDir }
+      : {}),
+    ...(bridgeCdpPort ? { AG_CDP_PORT: String(bridgeCdpPort) } : {}),
     AG_LIVE_STAMP_PATH: stagingStamp,
-    ...(expectedOrigins.length ? { AG_LIVE_ORIGINS: JSON.stringify(expectedOrigins) } : {})
+    ...(expectedOrigins.length ? { AG_LIVE_ORIGINS: JSON.stringify(expectedOrigins) } : {}),
+    ...(knownCdpPort ? { AG_LIVE_CDP_PORT: String(knownCdpPort) } : {})
   };
   delete childEnv.ELECTRON_RUN_AS_NODE;
 
@@ -1018,6 +1179,7 @@ async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
   const hostArgs = [hostEntryScript, '--stamp', stagingStamp];
   if (originsB64) hostArgs.push('--origins-b64', originsB64);
   if (options.stateDir) hostArgs.push('--state-dir', stateDir);
+  if (knownCdpPort) hostArgs.push('--cdp-port', String(knownCdpPort));
 
   let spawnedChild = null;
   let spawnedPid = null;
@@ -1174,7 +1336,7 @@ async function tryAutoRecoverBeforeLaunch(customPath = null, options = {}, conte
     }
     if (inspected.preflight?.blocked) {
       if (!options.silent) {
-        console.log(`⚠️ [自愈拦截:${contextLabel}] ${inspected.preflight.guidance}`);
+        console.log(`恢复检查已拦截 (${contextLabel}): ${inspected.preflight.guidance}`);
       }
       return { ok: false, action: 'blocked', reason: inspected.preflight.reason, inspected };
     }
@@ -1184,9 +1346,9 @@ async function tryAutoRecoverBeforeLaunch(customPath = null, options = {}, conte
       noHotInject: true
     });
     if (res.ok && res.changed && !options.silent) {
-      console.log(`✅ [自愈恢复:${contextLabel}] 检测到宿主更新覆盖 (v${res.hostVersion})，已备份新版并自动恢复已启用的插件配置`);
+      console.log(`检测到宿主更新覆盖 (v${res.hostVersion})，已备份新版并自动恢复已启用的插件配置 (${contextLabel})`);
     } else if (res.action === 'locked' && !options.silent) {
-      console.log(`⚠️ [自愈跳过:${contextLabel}] ${res.error}`);
+      console.log(`已跳过自动恢复 (${contextLabel}): ${res.error}`);
     }
     return res;
   } catch (e) {
@@ -1222,17 +1384,27 @@ async function runWatchDaemon(options = {}) {
   const startupHostBuildId = getHostCoreBuildId(rootDir);
   const startedAtIso = new Date().toISOString();
 
+  const isPersistent = Boolean(options.persistent);
+  const hostGuard = isPersistent ? require('./host-guard') : null;
+  const targetResolved = isPersistent
+    ? resolveAsarTarget(options.customPath || null, { stateDir, platform: options.platform || process.platform })
+    : null;
+  const targetKey = targetResolved?.targetKey
+    || (options.customPath ? computeAsarTargetKey(path.resolve(String(options.customPath))) : 'default');
+  const guardTracker = isPersistent ? hostGuard.createGuardTracker() : null;
+  let guardRecoveryCount = 0;
+  let lastGuardTick = null;
+
   const discoverFn = typeof options._discoverWindow === 'function'
     ? options._discoverWindow
     : () => queryLiveWindow({ ...options, lightProbe: true });
 
-  if (!options._discoverWindow && !options._ensureLiveWindow && !options._hotInject && options.autoRecover !== false) {
-    await tryAutoRecoverBeforeLaunch(options.customPath || null, { ...options, stateDir }, 'watch');
-  }
-
-  // 1. 单实例 PID 互斥锁与陈旧守护进程接管检查
+  // 1. 单实例 PID 互斥锁与陈旧守护进程接管检查（严格先拿锁再做恢复，消除并行竞争）
   let replacedPid = null;
-  const existingLock = readWatchLockInfo(stateDir);
+  const existingTargetLock = isPersistent ? hostGuard.readTargetGuardLock(stateDir, targetKey) : null;
+  const existingLock = (existingTargetLock && existingTargetLock.pid && isPidAliveForUser(existingTargetLock.pid))
+    ? { format: 'json', ...existingTargetLock }
+    : (isPersistent && options.customPath ? null : readWatchLockInfo(stateDir));
   const existingPid = existingLock ? existingLock.pid : null;
   if (existingPid && existingPid !== process.pid && isPidAliveForUser(existingPid)) {
     const takeoverOpts = {
@@ -1246,7 +1418,7 @@ async function runWatchDaemon(options = {}) {
     };
     if (shouldTakeOverWatchLock(existingLock, takeoverOpts)) {
       if (!options.silent) {
-        console.log(`🔄 [Watch] 检测到旧版或异源守护进程 (PID ${existingPid})，正在安全接管...`);
+        console.log(`检测到旧版或异源守护进程 (PID ${existingPid})，正在接管...`);
       }
       await terminateProcessGracefully(existingPid, 2000);
       await stopLiveBridge({ stateDir });
@@ -1254,7 +1426,7 @@ async function runWatchDaemon(options = {}) {
       await new Promise(r => setTimeout(r, 60));
       replacedPid = existingPid;
     } else {
-      if (options.autoBootstrapHost) {
+      if (options.autoBootstrapHost && !isPersistent) {
         const curSnap = await discoverFn();
         if (!curSnap || !curSnap.running || !curSnap.pageFound) {
           await ensureLiveWindowAvailable(options.customPath || null, options, {
@@ -1264,7 +1436,7 @@ async function runWatchDaemon(options = {}) {
         }
       }
       if (!options.silent) {
-        console.log(`ℹ️ [Watch] 已有运行中的守护进程 (PID ${existingPid})，本次实例自动退出。`);
+        console.log(`已有运行中的守护进程 (PID ${existingPid})，本次实例自动退出。`);
       }
       return { ok: true, alreadyRunning: true, pid: existingPid };
     }
@@ -1273,28 +1445,51 @@ async function runWatchDaemon(options = {}) {
   fs.mkdirSync(stateDir, { recursive: true });
   const persistWatchLockAndMeta = () => {
     const rendererMtimeMs = getRendererMtimeMs();
-    fs.writeFileSync(pidPath, JSON.stringify({
-      pid: process.pid,
-      script: expectedScript,
-      version: expectedVersion,
-      repo: expectedRepo,
-      buildId: activeBundleBuildId,
-      rendererBuildId: activeRendererBuildId
-    }) + '\n', 'utf8');
-    fs.writeFileSync(metaPath, JSON.stringify({
-      pid: process.pid,
-      script: expectedScript,
-      version: expectedVersion,
-      repo: expectedRepo,
-      buildId: activeBundleBuildId,
-      rendererBuildId: activeRendererBuildId,
-      hostBuildId: startupHostBuildId,
-      rendererMtimeMs,
-      startedAt: startedAtIso,
-      updatedAt: new Date().toISOString()
-    }, null, 2) + '\n', 'utf8');
+    if (!isPersistent || !options.customPath) {
+      fs.writeFileSync(pidPath, JSON.stringify({
+        pid: process.pid,
+        script: expectedScript,
+        version: expectedVersion,
+        repo: expectedRepo,
+        buildId: activeBundleBuildId,
+        rendererBuildId: activeRendererBuildId,
+        mode: isPersistent ? 'persistent' : 'watch',
+        targetKey
+      }) + '\n', 'utf8');
+      fs.writeFileSync(metaPath, JSON.stringify({
+        pid: process.pid,
+        script: expectedScript,
+        version: expectedVersion,
+        repo: expectedRepo,
+        buildId: activeBundleBuildId,
+        rendererBuildId: activeRendererBuildId,
+        hostBuildId: startupHostBuildId,
+        rendererMtimeMs,
+        mode: isPersistent ? 'persistent' : 'watch',
+        targetKey,
+        startedAt: startedAtIso,
+        updatedAt: new Date().toISOString()
+      }, null, 2) + '\n', 'utf8');
+    }
+    if (isPersistent && hostGuard) {
+      hostGuard.writeTargetGuardLock(stateDir, targetKey, {
+        pid: process.pid,
+        targetPath: targetResolved?.asarPath || options.customPath || null,
+        mode: 'persistent',
+        script: expectedScript,
+        version: expectedVersion,
+        repo: expectedRepo,
+        buildId: activeBundleBuildId,
+        startedAt: startedAtIso
+      });
+    }
   };
   persistWatchLockAndMeta();
+
+  // 拿锁后再执行启动前自愈预检，避免多个并发 watch 实例竞争修改 ASAR
+  if (!isPersistent && !options._discoverWindow && !options._ensureLiveWindow && !options._hotInject && options.autoRecover !== false) {
+    await tryAutoRecoverBeforeLaunch(options.customPath || null, { ...options, stateDir }, 'watch');
+  }
 
   const startupTimeoutMs = options.startupTimeoutMs ?? Number(process.env.AG_WATCH_STARTUP_TIMEOUT_MS || 60000);
   const startupPollMs = options.startupPollMs ?? Number(process.env.AG_WATCH_STARTUP_POLL_MS || 1000);
@@ -1339,6 +1534,9 @@ async function runWatchDaemon(options = {}) {
         if (fs.existsSync(pidPath)) fs.unlinkSync(pidPath);
         if (fs.existsSync(metaPath)) fs.unlinkSync(metaPath);
       }
+      if (isPersistent && hostGuard) {
+        hostGuard.releaseTargetGuardLock(stateDir, targetKey, process.pid);
+      }
     } catch {}
   };
 
@@ -1346,6 +1544,7 @@ async function runWatchDaemon(options = {}) {
   let windowEverSeen = false;
   let consecutiveMisses = 0;
   let injectedCount = 0;
+  let runtimeI18nInjectedCount = 0;
   let disposedCount = 0;
   let cycles = 0;
   let exitReason = 'stopped';
@@ -1353,16 +1552,23 @@ async function runWatchDaemon(options = {}) {
   let cdpPromptCount = 0;
   let warnedMissingCdp = false;
   let prefetchedLive = null;
+  const seenPluginIframes = new Map();
+  const i18nFailureState = new Map();
+  const iframeReverifyIntervalMs = Number.isFinite(options.iframeReverifyIntervalMs) ? options.iframeReverifyIntervalMs : 15000;
+  const i18nRetryBaseMs = Number.isFinite(options.i18nRetryBaseMs) ? options.i18nRetryBaseMs : Math.max(pollIntervalMs, 1000);
 
   const ensureBridgeFn = typeof options._ensureBridge === 'function'
-    ? options._ensureBridge
-    : (liveSnap) => ensureLiveBridgeIfNeeded(liveSnap, { ...options, stateDir });
+    ? (liveSnap) => options._ensureBridge(liveSnap, { ...options, stateDir, bundleDir: rootDir })
+    : (liveSnap) => ensureLiveBridgeIfNeeded(liveSnap, { ...options, stateDir, bundleDir: rootDir });
   const hotInjectFn = typeof options._hotInject === 'function'
-    ? options._hotInject
-    : (injectOpts) => tryHotInjectDetailed({ ...options, ...injectOpts, stateDir });
+    ? (injectOpts) => options._hotInject({ ...options, ...injectOpts, stateDir, bundleDir: rootDir })
+    : (injectOpts) => tryHotInjectDetailed({ ...options, ...injectOpts, stateDir, bundleDir: rootDir });
   const hotDisposeFn = typeof options._hotDispose === 'function'
     ? options._hotDispose
     : () => tryHotDispose(options);
+  const injectRuntimeI18nFn = typeof options._injectRuntimeI18n === 'function'
+    ? options._injectRuntimeI18n
+    : (i18nOpts) => injectRuntimeI18nIntoTargets({ ...options, ...i18nOpts, stateDir });
 
   if (options.autoBootstrapHost) {
     const bootstrapped = await ensureLiveWindowAvailable(options.customPath || null, options, {
@@ -1373,7 +1579,7 @@ async function runWatchDaemon(options = {}) {
       prefetchedLive = bootstrapped.live;
     } else if (!bootstrapped.ok && bootstrapped.reason === 'port_occupied') {
       if (!options.silent) {
-        console.error(`❌ [Watch] ${bootstrapped.error || 'CDP 端口被占用'}`);
+        console.error(`守护进程启动失败: ${bootstrapped.error || 'CDP 端口被占用'}`);
       }
       exitReason = 'port_occupied';
       if (options.handleSignals !== false) {
@@ -1398,8 +1604,8 @@ async function runWatchDaemon(options = {}) {
       cdpPromptCount++;
       if (!options.silent) {
         const portArg = options.port ? ` --port ${options.port}` : '';
-        console.warn('⚠️ [Watch] 检测到 Antigravity 正在运行但未开启 CDP 调试端口（v2.33.0+ 默认关闭）。');
-        console.warn(`   👉 可在外部终端运行 node cli.js watch${portArg} --relaunch 一键重开守护，或手动退出客户端后执行: ${bootstrapped.manualCmd}`);
+        console.warn('检测到 Antigravity 正在运行但未开启 CDP 调试端口（v2.33.0+ 默认关闭）。');
+        console.warn(`请在外部终端运行 node cli.js watch${portArg} --relaunch 重启守护，或手动退出客户端后执行: ${bootstrapped.manualCmd}`);
       }
     }
   }
@@ -1424,13 +1630,18 @@ async function runWatchDaemon(options = {}) {
           (!isTestEnv && options.selfReloadOnHostChange !== false && maxCycles === Infinity);
         if (shouldSelfReload) {
           if (!options.silent) {
-            console.log(`🔄 [Watch] 检测到核心宿主脚本已更新 (${startupHostBuildId} -> ${currentHostBuildId})，正在热重启守护进程...`);
+            console.log(`检测到核心宿主脚本已更新 (${startupHostBuildId} -> ${currentHostBuildId})，正在重启守护进程...`);
           }
           await stopLiveBridge({ stateDir });
           cleanupLockfile();
           const reloadArgs = [stagedScript || expectedScript, 'watch', '--no-launch'];
+          if (isPersistent) reloadArgs.push('--persistent', '--silent');
+          if (options.liveOnly) reloadArgs.push('--live-only');
           if (options.port) reloadArgs.push('--port', String(options.port));
           if (options.customPath) reloadArgs.push('--path', options.customPath);
+          if (options.stateDir) reloadArgs.push('--state-dir', stateDir);
+          if (options.chinese === true) reloadArgs.push('--chinese');
+          else if (options.chinese === false) reloadArgs.push('--no-chinese');
           const reloadSpawner = options._spawnSelfReload || spawn;
           const child = reloadSpawner(process.execPath, reloadArgs, {
             detached: true,
@@ -1451,11 +1662,58 @@ async function runWatchDaemon(options = {}) {
         persistWatchLockAndMeta();
       }
 
+      if (isPersistent && hostGuard) {
+        lastGuardTick = await hostGuard.evaluateGuardTick({
+          stateDir,
+          customPath: options.customPath || null,
+          platform: options.platform || process.platform,
+          liveOnly: Boolean(options.liveOnly),
+          debounceStableChecks: options.debounceStableChecks ?? 2,
+          tracker: guardTracker,
+          _resolveTarget: options._resolveTarget,
+          _statFile: options._statFile,
+          _inspectRecovery: options._inspectRecovery,
+          _recoverHost: options._recoverHost,
+          _isHostRunning: options._isHostRunning,
+          _existsSync: options._existsSync,
+          _readFileSync: options._readFileSync,
+          _execFileSync: options._execFileSync
+        });
+        if (lastGuardTick?.action === 'recovered') {
+          guardRecoveryCount++;
+        }
+      }
+
       const live = prefetchedLive || await discoverFn();
       prefetchedLive = null;
       const hasWindow = Boolean(live && live.running && live.pageFound);
+      const hostResidentWithoutWindow = Boolean(
+        live &&
+        live.running &&
+        live.cdpEnabled === true &&
+        !live.pageFound
+      );
 
       if (!hasWindow) {
+        if (isPersistent) {
+          // 常驻模式：窗口关闭后释放本地桥接但不退出，持续静默等待下一次宿主启动或官方更新
+          if (hostResidentWithoutWindow) {
+            consecutiveMisses = 0;
+          } else if (windowEverSeen) {
+            consecutiveMisses++;
+            if (consecutiveMisses >= maxConsecutiveMisses) {
+              await stopLiveBridge({ stateDir });
+              windowEverSeen = false;
+              consecutiveMisses = 0;
+            }
+          }
+          if (cycles >= maxCycles) {
+            exitReason = 'max_cycles';
+            break;
+          }
+          await sleep(pollIntervalMs);
+          continue;
+        }
         if (live && live.running && live.cdpEnabled === false && !cdpRestartPrompted && !warnedMissingCdp) {
           cdpRestartPrompted = true;
           cdpPromptCount++;
@@ -1467,7 +1725,7 @@ async function runWatchDaemon(options = {}) {
           }
         }
         if (!windowEverSeen) {
-          if (!warnedMissingCdp && !(live && live.running && live.cdpEnabled === false)) {
+          if (!hostResidentWithoutWindow && !warnedMissingCdp && !(live && live.running && live.cdpEnabled === false)) {
             const hostRunning = await isAntigravityHostRunning(options.customPath || null, options);
             if (hostRunning) {
               warnedMissingCdp = true;
@@ -1479,22 +1737,40 @@ async function runWatchDaemon(options = {}) {
                 const portHint = options.port || DEFAULT_LAUNCH_CDP_PORT;
                 const portArg = options.port ? ` --port ${options.port}` : '';
                 const manualCmd = formatManualCdpLaunchCommand(target, portHint);
-                console.warn('⚠️ [Watch] 检测到 Antigravity 正在运行但未开启 CDP 调试端口（v2.33.0+ 默认关闭）。');
-                console.warn(`   👉 可在外部终端运行 node cli.js watch${portArg} --relaunch 一键重开守护，或手动退出客户端后执行: ${manualCmd}`);
+                console.warn('检测到 Antigravity 正在运行但未开启 CDP 调试端口（v2.33.0+ 默认关闭）。');
+                console.warn(`请在外部终端运行 node cli.js watch${portArg} --relaunch 重启守护，或手动退出客户端后执行: ${manualCmd}`);
               }
             }
           }
-          if (Date.now() - startedAt >= startupTimeoutMs) {
+          if (!hostResidentWithoutWindow && Date.now() - startedAt >= startupTimeoutMs) {
             exitReason = (live && live.running && live.cdpEnabled === false) ? 'cdp_not_enabled' : 'startup_timeout';
+            break;
+          }
+          if (cycles >= maxCycles) {
+            exitReason = 'max_cycles';
             break;
           }
           await sleep(startupPollMs);
           continue;
         }
 
+        if (hostResidentWithoutWindow) {
+          consecutiveMisses = 0;
+          if (cycles >= maxCycles) {
+            exitReason = 'max_cycles';
+            break;
+          }
+          await sleep(Math.min(pollIntervalMs, 1000));
+          continue;
+        }
+
         consecutiveMisses++;
         if (consecutiveMisses >= maxConsecutiveMisses) {
           exitReason = 'window_closed';
+          break;
+        }
+        if (cycles >= maxCycles) {
+          exitReason = 'max_cycles';
           break;
         }
         await sleep(pollIntervalMs);
@@ -1507,9 +1783,10 @@ async function runWatchDaemon(options = {}) {
       consecutiveMisses = 0;
 
       let meterEnabled = true;
+      let modCfgSnapshot = null;
       try {
-        const cfg = loadModulesConfig({ stateDir });
-        if (cfg?.modules?.meter?.enabled === false) {
+        modCfgSnapshot = loadModulesConfig({ stateDir });
+        if (modCfgSnapshot?.modules?.meter?.enabled === false) {
           meterEnabled = false;
         }
       } catch {}
@@ -1568,6 +1845,108 @@ async function runWatchDaemon(options = {}) {
         }
       }
 
+      const canRunRuntimeI18n = typeof options._injectRuntimeI18n === 'function' || !options._discoverWindow || Boolean(options.port);
+      if (canRunRuntimeI18n) {
+        const i18nCfg = resolveRuntimeChineseConfig({
+          stateDir,
+          modulesConfig: modCfgSnapshot,
+          ...(typeof options.chinese === 'boolean' ? { enabled: options.chinese } : {})
+        });
+        if (i18nCfg.shouldInject) {
+          const i18nBundle = buildRuntimeI18nBundle({ rootDir, chineseConfig: i18nCfg });
+          const expectedIframeSig = `${i18nBundle.buildHash}|${i18nBundle.configSig}`;
+          const pluginIframes = Array.isArray(live.pluginIframes) ? live.pluginIframes : [];
+          const activeIframeKeys = new Set();
+          for (const pf of pluginIframes) {
+            const key = pf.id || pf.url;
+            if (key) activeIframeKeys.add(key);
+          }
+          for (const key of seenPluginIframes.keys()) {
+            if (!activeIframeKeys.has(key)) seenPluginIframes.delete(key);
+          }
+          for (const key of i18nFailureState.keys()) {
+            if (key !== '__main__' && !activeIframeKeys.has(key)) i18nFailureState.delete(key);
+          }
+          if (!live.runtimeI18nActive) {
+            seenPluginIframes.clear();
+            i18nFailureState.delete('__main__');
+          }
+
+          const nowMs = Date.now();
+          const isReadyForRetry = (key) => {
+            const st = i18nFailureState.get(key);
+            if (!st) return true;
+            if (st.reloadRequiredSig === expectedIframeSig) return false;
+            return nowMs >= st.nextRetryAt;
+          };
+          const recordFailure = (key, reloadRequired) => {
+            const prev = i18nFailureState.get(key) || { count: 0, nextRetryAt: 0, reloadRequiredSig: null };
+            const count = prev.count + 1;
+            const delay = Math.min(30000, i18nRetryBaseMs * Math.pow(2, Math.min(count - 1, 4)));
+            i18nFailureState.set(key, {
+              count,
+              nextRetryAt: Date.now() + delay,
+              reloadRequiredSig: reloadRequired ? expectedIframeSig : prev.reloadRequiredSig
+            });
+          };
+
+          const rawMainNeeds = Boolean(
+            !live.runtimeI18nActive ||
+            live.runtimeI18nBuildHash !== i18nBundle.buildHash ||
+            live.runtimeI18nConfigSig !== i18nBundle.configSig
+          );
+          const mainNeedsI18n = rawMainNeeds && isReadyForRetry('__main__');
+          const iframeNeedsI18n = pluginIframes.some(pf => {
+            if (pf.hasWs === false) return false;
+            const key = pf.id || pf.url;
+            if (!key || !isReadyForRetry(key)) return false;
+            const seen = seenPluginIframes.get(key);
+            if (!seen) return true;
+            if (seen.sig !== expectedIframeSig || seen.url !== (pf.url || '')) return true;
+            return (nowMs - seen.checkedAt) >= iframeReverifyIntervalMs;
+          });
+
+          if (mainNeedsI18n || iframeNeedsI18n) {
+            try {
+              const i18nRes = await injectRuntimeI18nFn({
+                rootDir,
+                chineseConfig: i18nCfg,
+                port: live.cdpPort || options.port
+              });
+              if (i18nRes && typeof i18nRes.injectedCount === 'number') {
+                runtimeI18nInjectedCount += i18nRes.injectedCount;
+              }
+              const targetResults = Array.isArray(i18nRes?.targets) ? i18nRes.targets : [];
+              if (targetResults.length > 0) {
+                for (const t of targetResults) {
+                  const key = t.type === 'page' ? '__main__' : (t.id || t.url);
+                  if (t.ok) {
+                    if (t.type === 'iframe' && key) {
+                      seenPluginIframes.set(key, {
+                        sig: expectedIframeSig,
+                        url: t.url || '',
+                        checkedAt: Date.now()
+                      });
+                    }
+                    if (key) i18nFailureState.delete(key);
+                  } else if (key) {
+                    if (t.type === 'iframe') seenPluginIframes.delete(key);
+                    recordFailure(key, Boolean(t.reloadRequired));
+                  }
+                }
+              } else if (!i18nRes?.ok && !i18nRes?.skipped) {
+                recordFailure('__main__', Boolean(i18nRes?.reloadRequired));
+              }
+            } catch {
+              recordFailure('__main__', false);
+            }
+          }
+        } else {
+          seenPluginIframes.clear();
+          i18nFailureState.clear();
+        }
+      }
+
       if (cycles >= maxCycles) {
         exitReason = 'max_cycles';
         break;
@@ -1594,9 +1973,13 @@ async function runWatchDaemon(options = {}) {
     exitReason,
     cycles,
     injectedCount,
+    runtimeI18nInjectedCount,
     disposedCount,
     cdpPromptCount,
-    selfReloaded
+    selfReloaded,
+    persistent: isPersistent,
+    guardRecoveryCount,
+    lastGuardTick
   };
 }
 
@@ -1631,29 +2014,46 @@ async function stopWatchDaemon(options = {}) {
 }
 
 async function cmdStatus(customPath, cdpOptions = {}) {
+  const effectiveStateDir = cdpOptions.stateDir || getStateDir();
   let asarPath = null;
+  let targetSource = 'not_found';
+  let targetKey = null;
+  let recordedTargetMissing = false;
   let version = null;
   let asarPatched = false;
   let diskVersion = null;
+  let diskRendererBuildId = null;
   let pluginVersion = null;
   try {
     pluginVersion = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || null;
   } catch {}
   try {
-    asarPath = findAsarPath(customPath);
-    version = JSON.parse(extractAsarFile(asarPath, 'package.json').toString('utf8')).version;
-    const utilsSource = extractAsarFile(asarPath, 'dist/utils.js').toString('utf8');
-    asarPatched = utilsSource.includes('installContextMeter(win)');
-    try {
-      const manifestRaw = extractAsarFile(asarPath, 'dist/meter-manifest.json');
-      const mObj = JSON.parse(manifestRaw.toString('utf8'));
-      if (mObj?.version) diskVersion = mObj.version;
-    } catch {}
-    if (!diskVersion && asarPatched) {
-      const mPath = path.join(getStateDir(), 'installation.json');
-      if (fs.existsSync(mPath)) {
-        const inst = JSON.parse(fs.readFileSync(mPath, 'utf8'));
-        if (inst?.meterVersion) diskVersion = inst.meterVersion;
+    const resolved = resolveAsarTarget(customPath, { stateDir: effectiveStateDir });
+    targetSource = resolved.source || 'not_found';
+    targetKey = resolved.targetKey || null;
+    recordedTargetMissing = Boolean(resolved.recordedTargetMissing);
+    if (resolved.ok && resolved.asarPath) {
+      asarPath = resolved.asarPath;
+      version = JSON.parse(extractAsarFile(asarPath, 'package.json').toString('utf8')).version;
+      const utilsSource = extractAsarFile(asarPath, 'dist/utils.js').toString('utf8');
+      asarPatched = utilsSource.includes('installContextMeter(win)');
+      if (asarPatched) {
+        try {
+          const rBuf = extractAsarFile(asarPath, 'dist/meter-renderer.js');
+          diskRendererBuildId = crypto.createHash('sha256').update(rBuf).digest('hex').slice(0, 16);
+        } catch {}
+      }
+      try {
+        const manifestRaw = extractAsarFile(asarPath, 'dist/meter-manifest.json');
+        const mObj = JSON.parse(manifestRaw.toString('utf8'));
+        if (mObj?.version) diskVersion = mObj.version;
+      } catch {}
+      if (!diskVersion && asarPatched) {
+        const mPath = path.join(effectiveStateDir, 'installation.json');
+        if (fs.existsSync(mPath)) {
+          const inst = JSON.parse(fs.readFileSync(mPath, 'utf8'));
+          if (inst?.meterVersion) diskVersion = inst.meterVersion;
+        }
       }
     }
   } catch {}
@@ -1668,40 +2068,64 @@ async function cmdStatus(customPath, cdpOptions = {}) {
   }
   let liveSessionInfo = null;
   try {
-    const lp = path.join(getStateDir(), '.live-session.json');
+    const lp = path.join(effectiveStateDir, '.live-session.json');
     if (fs.existsSync(lp)) {
       const raw = JSON.parse(fs.readFileSync(lp, 'utf8'));
       liveSessionInfo = { port: raw.port, pid: raw.pid, version: raw.version, backendSource: raw.backendSource || 'live-host', origins: raw.origins || (raw.origin ? [raw.origin] : []) };
     }
   } catch {}
-  const watchPid = readWatchPid();
+  const watchPid = readWatchPid(effectiveStateDir);
   const py = resolvePython();
+  let runtimeI18n = null;
+  try {
+    runtimeI18n = live?.cdpEnabled
+      ? await probeRuntimeI18nTargets({ ...cdpOptions, stateDir: effectiveStateDir, port: live.cdpPort || cdpOptions.port })
+      : buildEmptyRuntimeI18nProbe({ stateDir: effectiveStateDir });
+  } catch {}
   let hostRecovery = null;
+  let hostGuardOverview = null;
   try {
     const { inspectHostRecoveryState } = require('./host-recovery');
-    const rec = inspectHostRecoveryState({ asarPath: asarPath || customPath, stateDir: cdpOptions.stateDir || getStateDir(), ...cdpOptions });
+    const rec = inspectHostRecoveryState({ asarPath: asarPath || customPath, stateDir: effectiveStateDir, ...cdpOptions });
     hostRecovery = {
       state: rec.state,
       needsRecovery: Boolean(rec.needsRecovery),
       reason: rec.reason || null,
+      hostRecordedVersion: rec.manifestVersion || null,
+      hostDiskVersion: rec.hostVersion || null,
+      targetSource: rec.targetSource || targetSource,
+      targetKey: rec.targetKey || targetKey,
       preflightBlocked: Boolean(rec.preflight?.blocked),
       preflightReason: rec.preflight?.reason || null,
       guidance: rec.preflight?.guidance || null,
       backupsByVersionCount: Object.keys(rec.backupsByVersion || {}).length
     };
   } catch {}
+  try {
+    const { getHostGuardOverview } = require('./host-guard');
+    hostGuardOverview = getHostGuardOverview({ asarPath: asarPath || customPath, stateDir: effectiveStateDir, ...cdpOptions });
+  } catch {}
+  const effectiveWatcherPid = (watchPid && isPidAliveForUser(watchPid))
+    ? watchPid
+    : (hostGuardOverview?.daemonRunning ? hostGuardOverview.daemonPid : null);
   const report = {
     pluginVersion,
     diskVersion: diskVersion || null,
+    diskRendererBuildId,
     asarPath,
+    targetSource,
+    targetKey,
+    recordedTargetMissing,
     antigravityVersion: version,
     asarPatched,
     ...(macAsarIntegrity ? { macAsarIntegrity } : {}),
     ...(hostRecovery ? { hostRecovery } : {}),
-    watcherRunning: Boolean(watchPid && isPidAliveForUser(watchPid)),
-    watcherPid: (watchPid && isPidAliveForUser(watchPid)) ? watchPid : null,
+    ...(hostGuardOverview ? { hostGuard: hostGuardOverview } : {}),
+    watcherRunning: Boolean(effectiveWatcherPid),
+    watcherPid: effectiveWatcherPid,
     versions: {
       diskVersion: diskVersion || null,
+      diskRendererBuildId,
       rendererVersion: live.version || null,
       ipcBackendVersion: live.ipcBackendVersion || null,
       liveHostVersion: liveSessionInfo?.version || null,
@@ -1710,6 +2134,7 @@ async function cmdStatus(customPath, cdpOptions = {}) {
     },
     liveSession: liveSessionInfo,
     liveWindow: live,
+    ...(runtimeI18n ? { runtimeI18n } : {}),
     pythonAttachmentScanner: py || 'unavailable (optional)'
   };
   console.log(JSON.stringify(report, null, 2));
@@ -1721,7 +2146,7 @@ async function cmdCheck(customPath, cdpOptions = {}) {
   try {
     pluginVersion = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || 'unknown';
   } catch {}
-  console.log(`🔍 [Antigravity 对话上下文查看器 v${pluginVersion}] 正在执行环境预检...`);
+  console.log(`Antigravity 对话上下文查看器 v${pluginVersion}: 正在执行环境预检...`);
   console.log(`  - Node.js 运行时: ${process.version} (${process.execPath})`);
   let asarPath = null;
   try {
@@ -1729,7 +2154,7 @@ async function cmdCheck(customPath, cdpOptions = {}) {
     const version = JSON.parse(asar.extractFile(asarPath, 'package.json').toString('utf8')).version;
     console.log(`  - Antigravity 路径: ${asarPath} (v${version})`);
   } catch (e) {
-    console.error(`  ❌ Antigravity 路径探测失败: ${e.message}`);
+    console.error(`  Antigravity 路径探测失败: ${e.message}`);
     process.exitCode = 1;
     return;
   }
@@ -1747,9 +2172,9 @@ async function cmdCheck(customPath, cdpOptions = {}) {
     const rec = inspectHostRecoveryState({ asarPath, stateDir: cdpOptions.stateDir || getStateDir(), ...cdpOptions });
     const recLabel = rec.state === 'healthy'
       ? '正常'
-      : (rec.state === 'not_installed' ? '未安装（全新宿主）' : `⚠️ 需要恢复 (${rec.state}: ${rec.reason})`);
-    console.log(`  - 宿主覆盖/恢复探测 (ELV-105): ${recLabel}`);
-    console.log(`  - 入口结构与语法预检: ${rec.preflight?.structureValid ? '✅ 通过' : `❌ 未通过 (${rec.preflight?.structureStage || rec.preflight?.reason || 'unknown'})`}`);
+      : (rec.state === 'not_installed' ? '未安装（全新宿主）' : `需要恢复 (${rec.state}: ${rec.reason})`);
+    console.log(`  - 宿主覆盖/恢复探测: ${recLabel}`);
+    console.log(`  - 入口结构与语法预检: ${rec.preflight?.structureValid ? '通过' : `未通过 (${rec.preflight?.structureStage || rec.preflight?.reason || 'unknown'})`}`);
     if (rec.needsRecovery && !rec.preflight?.blocked) {
       console.log('    建议执行: node cli.js recover');
     } else if (rec.preflight?.blocked) {
@@ -1758,12 +2183,12 @@ async function cmdCheck(customPath, cdpOptions = {}) {
     }
   } catch (e) {
     hasPreflightBlocker = true;
-    console.error(`  ❌ 宿主结构预检异常: ${e?.message || e}`);
+    console.error(`  宿主结构预检异常: ${e?.message || e}`);
   }
   const queryFn = typeof cdpOptions._queryLiveWindow === 'function' ? cdpOptions._queryLiveWindow : queryLiveWindow;
   const live = await queryFn(cdpOptions);
   if (live.running && live.cdpEnabled !== false) {
-    console.log(`  - 运行中窗口 CDP 状态: 已连接 (端口 ${live.cdpPort})`);
+    console.log(`  - 运行中窗口 CDP 状态: 已连接 (端口 ${live.cdpPort}${live.pageFound ? '' : '，当前暂无打开的主窗口'})`);
   } else {
     const procRunning = await isAntigravityHostRunning(customPath, cdpOptions);
     const hostRunning = procRunning || Boolean(live.running && live.cdpEnabled === false && live.discoverySource !== 'daemon_hub');
@@ -1779,14 +2204,19 @@ async function cmdCheck(customPath, cdpOptions = {}) {
     }
   }
   if (hasPreflightBlocker) {
-    console.error('❌ 环境预检未通过，当前目标存在写前拦截条件，请按上方提示处理（勿直接改盘）。');
+    console.error('环境预检未通过，当前目标存在写前拦截条件，请按上方提示处理（勿直接改盘）。');
     process.exitCode = 1;
     return;
   }
-  console.log('✅ 环境预检通过！');
+  console.log('环境预检通过。');
 }
 
 async function cmdLive(customPath = null, cdpOptions = {}, options = {}) {
+  const bundleRoot = options.bundleDir ? path.resolve(options.bundleDir) : __dirname;
+  let meterVersion = null;
+  try {
+    meterVersion = JSON.parse(fs.readFileSync(path.join(bundleRoot, 'package.json'), 'utf8')).version || null;
+  } catch {}
   if (!options._queryLiveWindow && !options._ensureLiveWindow && !options._hotInject && options.autoRecover !== false) {
     await tryAutoRecoverBeforeLaunch(customPath, cdpOptions, 'live');
   }
@@ -1796,6 +2226,20 @@ async function cmdLive(customPath = null, cdpOptions = {}, options = {}) {
     ...options
   });
   if (!ensured.ok) {
+    if (options.quietNoWindow || process.env.AG_QUIET_NO_WINDOW === '1') {
+      if (process.env.AG_EMIT_INSTALL_META === '1') {
+        console.log('__AG_INSTALL_META__=' + JSON.stringify({
+          meterVersion,
+          liveInjected: false,
+          backendHotReloaded: false,
+          backendVersion: null,
+          backendSource: null,
+          liveHostPid: null,
+          reason: ensured.reason || 'no_running_window'
+        }));
+      }
+      return { ok: false, skipped: true, reason: ensured.reason || 'no_running_window', manualCmd: ensured.manualCmd || null };
+    }
     const portArg = cdpOptions.port ? ` --port ${cdpOptions.port}` : '';
     if (ensured.reason === 'port_occupied') {
       throw new Error(ensured.error || `指定的 CDP 端口 (${ensured.port}) 已被其他进程占用`);
@@ -1823,7 +2267,9 @@ async function cmdLive(customPath = null, cdpOptions = {}, options = {}) {
 
   const effectiveCdpOptions = {
     ...cdpOptions,
-    ...(ensured.port && !cdpOptions.port ? { port: ensured.port } : {})
+    ...(ensured.port && !cdpOptions.port ? { port: ensured.port } : {}),
+    ...(options.stateDir ? { stateDir: options.stateDir } : {}),
+    ...(options.bundleDir ? { bundleDir: bundleRoot } : {})
   };
   const ensureBridgeFn = typeof options._ensureBridge === 'function' ? options._ensureBridge : ensureLiveBridgeIfNeeded;
   const hotInjectFn = typeof options._hotInject === 'function' ? options._hotInject : tryHotInjectDetailed;
@@ -1833,7 +2279,7 @@ async function cmdLive(customPath = null, cdpOptions = {}, options = {}) {
   try {
     report = await hotInjectFn({
       ...effectiveCdpOptions,
-      source: 'cli-live',
+      source: options.source || (process.env.AG_EMIT_INSTALL_META === '1' ? 'cli-live-update' : 'cli-live'),
       liveInfo: bridgePrep.liveInfo || null,
       liveVerified: Boolean(bridgePrep.ready && bridgePrep.liveInfo),
       preferLiveHost: Boolean(bridgePrep.ready && bridgePrep.backendSource === 'live-host'),
@@ -1847,13 +2293,254 @@ async function cmdLive(customPath = null, cdpOptions = {}, options = {}) {
     await rollbackPreparedLiveBridge(bridgePrep);
     throw new Error('未检测到运行中的 Antigravity 主窗口，请先打开 Antigravity 或使用 node cli.js watch。');
   }
-  if (bridgePrep.previousLiveInfo) {
+  const deferKillPid = Number(process.env.AG_DEFER_KILL_LIVE_HOST_PID || 0);
+  if (bridgePrep.previousLiveInfo && (!deferKillPid || Number(bridgePrep.previousLiveInfo.pid) !== deferKillPid)) {
     await shutdownLiveHostGracefully(bridgePrep.previousLiveInfo);
   }
-  if (!options.silent) {
-    console.log(`✅ 已通过 CDP 热注入当前运行的 ${report.injectedCount}/${report.windowCount} 个 Antigravity 窗口！`);
+  let runtimeI18nReport = null;
+  const canRunRuntimeI18n = typeof options._injectRuntimeI18n === 'function' || !options._hotInject;
+  if (canRunRuntimeI18n) {
+    const i18nCfg = resolveRuntimeChineseConfig({
+      stateDir: options.stateDir,
+      ...(typeof options.chinese === 'boolean' ? { enabled: options.chinese } : {})
+    });
+    if (i18nCfg.shouldInject) {
+      const injectFn = typeof options._injectRuntimeI18n === 'function'
+        ? options._injectRuntimeI18n
+        : injectRuntimeI18nIntoTargets;
+      runtimeI18nReport = await injectFn({
+        ...effectiveCdpOptions,
+        stateDir: options.stateDir,
+        chineseConfig: i18nCfg
+      });
+    }
   }
-  return { ...report, action: ensured.action, port: ensured.port };
+  if (!options.silent) {
+    console.log(`已通过 CDP 热注入当前运行的 ${report.injectedCount}/${report.windowCount} 个 Antigravity 窗口。`);
+    if (runtimeI18nReport?.ok && runtimeI18nReport.targetCount > 0) {
+      console.log(`已同步通过 CDP 注入运行时简体中文界面 (${runtimeI18nReport.injectedCount} 新注入 / ${runtimeI18nReport.skippedCount} 已激活，共 ${runtimeI18nReport.targetCount} 个目标)`);
+    }
+  }
+  const reportBackendVersion = report.backendVersion || bridgePrep.backendVersion || meterVersion;
+  const reportBackendSource = report.backendSource || bridgePrep.backendSource || null;
+  const backendAligned = Boolean(meterVersion ? reportBackendVersion === meterVersion : bridgePrep.ready);
+  if (process.env.AG_EMIT_INSTALL_META === '1') {
+    console.log('__AG_INSTALL_META__=' + JSON.stringify({
+      meterVersion,
+      liveInjected: true,
+      backendHotReloaded: backendAligned,
+      backendVersion: reportBackendVersion,
+      backendSource: reportBackendSource,
+      liveHostPid: bridgePrep.liveInfo?.pid || null
+    }));
+  }
+  return { ...report, ...(runtimeI18nReport ? { runtimeI18n: runtimeI18nReport } : {}), action: ensured.action, port: ensured.port, backendVersion: reportBackendVersion, backendSource: reportBackendSource };
+}
+
+/**
+ * 在线检查并执行免改盘热更新或持久化自更新（整合 PR #93，感谢 Nymph-Beta）：
+ * - --check / --check-only 严格只读不下载安装
+ * - 免改盘模式自动校验下载、暂存 live-runtime，并按需平滑热挂载 (--live) 或拉起新版守护 (--watch)
+ */
+async function cmdUpdate(customPath = null, cdpOptions = {}, options = {}) {
+  const { checkUpdateAsync, applyUpdateAsync } = require('./meter-collector');
+  const checkFn = typeof options._checkUpdate === 'function' ? options._checkUpdate : checkUpdateAsync;
+  const applyFn = typeof options._applyUpdate === 'function' ? options._applyUpdate : applyUpdateAsync;
+  const checkOnly = Boolean(options.checkOnly);
+  const wantJson = Boolean(options.json);
+  const silent = Boolean(options.silent);
+
+  let targetMode = null;
+  if (options.wantInstall) {
+    targetMode = 'install';
+  } else if (options.wantLive || options.wantWatch) {
+    targetMode = 'live';
+  } else {
+    let diskPatched = false;
+    let macBlocked = false;
+    try {
+      const inspectFn = options._inspectDiskModules || require('./modules-config').inspectDiskModules;
+      const disk = inspectFn(customPath || null);
+      diskPatched = Boolean(disk && (disk.meter || disk.chinese || disk.proxy));
+      const asarToCheck = disk?.asarPath || customPath || null;
+      if (asarToCheck && ((options.platform || process.platform) === 'darwin') && !options.forceMacAsar) {
+        const macInfo = inspectMacAsarIntegrity(asarToCheck);
+        macBlocked = Boolean(macInfo && macInfo.isMacAppBundle && macInfo.hasAsarIntegrity === true);
+      }
+    } catch {}
+    targetMode = (diskPatched && !macBlocked) ? 'install' : 'live';
+  }
+
+  const checkOpts = {
+    force: true,
+    ...(targetMode === 'live' ? { liveOnly: true } : {}),
+    ...(customPath ? { asarPath: customPath } : {}),
+    ...(options.stateDir ? { stateDir: options.stateDir } : {}),
+    ...(options.agDir ? { agDir: options.agDir } : {}),
+    ...(options.beta === true ? { allowBetaUpdates: true } : {}),
+    ...(options._requestGithubUrl ? { _requestGithubUrl: options._requestGithubUrl } : {}),
+    ...(options._inspectDiskModules ? { _inspectDiskModules: options._inspectDiskModules } : {})
+  };
+  const chk = await checkFn(checkOpts);
+  if (!chk || chk.ok === false) {
+    throw new Error(chk?.error || '检查官方更新失败');
+  }
+
+  if (checkOnly) {
+    if (wantJson) {
+      console.log(JSON.stringify(chk, null, 2));
+    } else if (!silent) {
+      if (chk.hasUpdate) {
+        console.log(`发现新版本: v${chk.currentVersion} -> v${chk.latestVersion} (${chk.htmlUrl || ''})`);
+        if (chk.releaseNotes) {
+          console.log('--- 更新摘要 ---');
+          console.log(chk.releaseNotes);
+        }
+      } else {
+        console.log(`当前已是最新版本 (v${chk.installedVersion || chk.currentVersion})`);
+      }
+    }
+    return chk;
+  }
+
+  if (!chk.hasUpdate) {
+    const activeVer = chk.installedVersion || chk.currentVersion;
+    if (!wantJson && !silent) {
+      console.log(`当前已是最新版本 (v${activeVer})`);
+    }
+    let followUp = null;
+    if (options.wantLive) {
+      followUp = await cmdLive(customPath, cdpOptions, {
+        autoLaunch: !options.noLaunch,
+        relaunch: Boolean(options.relaunch),
+        silent: wantJson || silent,
+        ...(options.stateDir ? { stateDir: options.stateDir } : {}),
+        ...(options._liveOpts || {})
+      });
+    } else if (options.wantWatch) {
+      followUp = await runWatchDaemon({
+        ...cdpOptions,
+        customPath,
+        ...(options.stateDir ? { stateDir: options.stateDir } : {}),
+        autoBootstrapHost: !options.noLaunch,
+        autoLaunch: !options.noLaunch,
+        relaunch: Boolean(options.relaunch),
+        silent: wantJson || silent,
+        ...(options._watchOpts || {})
+      });
+    }
+    const out = { ok: true, upToDate: true, mode: targetMode, version: activeVer, followUp };
+    if (wantJson) console.log(JSON.stringify(out, null, 2));
+    return out;
+  }
+
+  if (!wantJson && !silent) {
+    console.log(`发现新版本 v${chk.currentVersion} -> v${chk.latestVersion} (${targetMode === 'live' ? '免改盘模式' : '持久化安装模式'})，正在下载并校验 SHA-256...`);
+  }
+  const applyRes = await applyFn({
+    version: chk.latestVersion,
+    currentVersion: chk.currentVersion,
+    allowBetaUpdates: Boolean(options.beta || chk.allowBetaUpdates || chk.prerelease),
+    prerelease: Boolean(chk.prerelease),
+    mode: targetMode,
+    liveOnly: targetMode === 'live',
+    targetPath: customPath || undefined,
+    stateDir: options.stateDir || undefined,
+    agDir: options.agDir || undefined,
+    bundleDir: options.bundleDir || __dirname,
+    cdpPort: cdpOptions.port || undefined,
+    autoLaunch: Boolean(options.wantLive && !options.noLaunch),
+    relaunch: Boolean(options.relaunch),
+    skipLiveReload: Boolean(options.wantWatch || options.skipLiveReload),
+    forceMacAsar: Boolean(options.forceMacAsar),
+    allowIntegrityOverride: Boolean(options.forceMacAsar),
+    ...(options._requestGithubUrl ? { _requestGithubUrl: options._requestGithubUrl } : {}),
+    ...(options._extractZip ? { _extractZip: options._extractZip } : {}),
+    ...(options._spawn ? { _spawn: options._spawn } : {})
+  });
+
+  if (!applyRes || !applyRes.ok) {
+    throw new Error(applyRes?.error || '更新安装失败');
+  }
+
+  const stagedInfo = targetMode === 'live'
+    ? getStagedLiveRuntime(options.stateDir ? { stateDir: options.stateDir } : {})
+    : null;
+  const resolvedLiveRuntimeDir = applyRes.liveRuntimeDir || stagedInfo?.dir || null;
+
+  let liveFollowUp = null;
+  if (targetMode === 'live' && !options.wantWatch && !options.skipLiveReload && !applyRes.liveInjected && (options.wantLive || options._liveOpts)) {
+    try {
+      liveFollowUp = await cmdLive(customPath, cdpOptions, {
+        autoLaunch: Boolean(options.wantLive && !options.noLaunch),
+        relaunch: Boolean(options.relaunch),
+        quietNoWindow: !options.wantLive,
+        silent: wantJson || silent,
+        source: 'cli-live-update',
+        ...(options.stateDir ? { stateDir: options.stateDir } : {}),
+        ...(resolvedLiveRuntimeDir ? { bundleDir: resolvedLiveRuntimeDir } : {}),
+        ...(options._liveOpts || {})
+      });
+    } catch (liveErr) {
+      if (options.wantLive) throw liveErr;
+    }
+  }
+
+  const effectiveLiveInjected = Boolean(applyRes.liveInjected || liveFollowUp?.ok);
+  if (!wantJson && !silent) {
+    if (applyRes.mode === 'live' || targetMode === 'live') {
+      console.log(`已下载校验并暂存免改盘运行时至 v${applyRes.version}`);
+      if (applyRes.bundleSynced && applyRes.bundleDir) {
+        console.log(`   - 本地独立发行包已同步更新: ${applyRes.bundleDir}`);
+      } else if (applyRes.bundleSkippedReason === 'git_worktree') {
+        console.log('   - 检测到当前位于 Git 源码仓库，已保护工作区源码不被覆盖（仅同步 live-runtime）');
+      }
+      if (!options.wantWatch) {
+        if (effectiveLiveInjected) {
+          console.log(`   - 运行中窗口热刷新: 界面与后台已即时切换至 v${applyRes.version}`);
+        } else {
+          console.log('   - 运行中窗口热刷新: 当前未检测到开启 CDP 的窗口（由 watch 自动切换，或运行 node cli.js live 加载新版）');
+        }
+      }
+    } else {
+      console.log(`已完成持久化升级至 v${applyRes.version}${effectiveLiveInjected ? '（运行中窗口已即时生效）' : '（重启客户端后完整生效）'}`);
+    }
+  }
+
+  let watchResult = null;
+  if (options.wantWatch) {
+    const nextBundleDir = (applyRes.bundleSynced && applyRes.bundleDir)
+      ? applyRes.bundleDir
+      : (resolvedLiveRuntimeDir || undefined);
+    const nextWatchScript = (nextBundleDir && fs.existsSync(path.join(nextBundleDir, 'cli.js')))
+      ? path.join(nextBundleDir, 'cli.js')
+      : undefined;
+    watchResult = await runWatchDaemon({
+      ...cdpOptions,
+      customPath,
+      ...(options.stateDir ? { stateDir: options.stateDir } : {}),
+      ...(nextBundleDir ? { bundleDir: nextBundleDir } : {}),
+      ...(nextWatchScript ? { watchScript: nextWatchScript } : {}),
+      ...(applyRes.version ? { expectedVersion: applyRes.version } : {}),
+      autoBootstrapHost: !options.noLaunch,
+      autoLaunch: !options.noLaunch,
+      relaunch: Boolean(options.relaunch),
+      silent: wantJson || silent,
+      ...(options._watchOpts || {})
+    });
+  }
+
+  const finalOut = {
+    ...applyRes,
+    mode: applyRes.mode || targetMode,
+    liveInjected: effectiveLiveInjected,
+    ...(resolvedLiveRuntimeDir && !applyRes.liveRuntimeDir ? { liveRuntimeDir: resolvedLiveRuntimeDir } : {}),
+    upToDate: false,
+    ...(liveFollowUp ? { liveFollowUp } : {}),
+    ...(watchResult ? { watchResult } : {})
+  };
+  if (wantJson) console.log(JSON.stringify(finalOut, null, 2));
+  return finalOut;
 }
 
 async function runLiveCommand(cdpOptions = {}, customPath = null) {
@@ -1920,16 +2607,18 @@ const CLI_BOOLEAN_FLAGS = new Set([
   '--force', '--all', '--cli', '--no-cli-sync', '--no-sync', '--previous', '--in-place', '--no-shortcut',
   '--today', '--week', '--month', '--json', '--compact', '--once', '--dry-run',
   '--clear', '--sync-cli-settings', '--no-open', '--relaunch', '--no-launch', '--force-mac-asar', '--disk-only',
-  '--check-only', '--beta', '--silent'
+  '--check', '--check-only', '--beta', '--live', '--watch', '--install', '--quiet-no-window', '--silent', '--persistent', '--live-only', '--no-daemon', '--no-autostart', '--chinese', '--no-chinese'
 ]);
 
 const CLI_KNOWN_COMMANDS = new Set([
   'install', 'update', 'recover', 'live', 'watch', 'stop-watch', 'restore', 'uninstall',
   'autostart-status', 'autostart:enable', 'autostart:disable',
+  'guard-status', 'guard:enable', 'guard:disable',
   'install-cli', 'restore-cli', 'status-cli',
   'unlock-status', 'unlock', 'unlock-restore',
   'enhance-status', 'enhance', 'enhance-restore',
   'rehydrate-status', 'rehydrate:enable', 'rehydrate:disable', 'rehydrate:remove', 'rehydrate:install-python',
+  'autoguard-status', 'autoguard:enable', 'autoguard:disable', 'autoguard:remove',
   'modules', 'chinese:enable', 'chinese:disable',
   'proxy:enable', 'proxy:disable', 'proxy:set', 'proxy:test', 'proxy:launch', 'proxy:launcher',
   'usage', 'monitor', 'launch-cli', 'context-set', 'context-status',
@@ -1956,18 +2645,23 @@ function printUsage() {
                                             配置 CLI 按模型自定义上下文偏好
   node cli.js context-status [--model <id>] [--json]
                                             查看 CLI 按模型上下文偏好与二进制门禁状态
-  node cli.js watch [--port <port>] [--relaunch] [--no-launch]  免改盘后台守护模式（未启动则自动拉起，关闭后自动退出）
+  node cli.js watch [--port <port>] [--relaunch] [--no-launch] [--persistent] [--live-only] [--chinese]  免改盘或常驻恢复守护模式
   node cli.js stop-watch                    停止正在运行的 watch 守护进程与本地桥接服务
+  node cli.js guard-status [--path <app.asar>] [--json]  查看宿主更新后自动恢复常驻状态与边界
+  node cli.js guard:enable [--path <app.asar>] [--port <port>] [--live-only]  一次性启用宿主更新常驻守护与静默登录自启
+  node cli.js guard:disable [--path <app.asar>]  停用宿主更新常驻守护并清理登录自启与后台进程
   node cli.js autostart-status              查看登录自启状态 · macOS LaunchAgent 与 Windows Run 键
   node cli.js autostart:enable [--port <port>]   写入登录自启项，登录后自动执行 watch 免改盘挂载
   node cli.js autostart:disable             移除登录自启项 · 不影响当前正在运行的 watch
-  node cli.js live [--port <port>] [--relaunch] [--no-launch]   免改盘 CDP 热挂载（未开启调试端口时支持自动拉起/重开）
-  node cli.js update [--check-only] [--beta] [--json]          检查或下载免改盘更新，供 live / watch 加载
-  node cli.js install [--path <app.asar>] [--force-mac-asar]    一键持久化安装并热注入当前运行窗口
+  node cli.js live [--port <port>] [--relaunch] [--no-launch] [--chinese]   免改盘 CDP 热挂载（未开启调试端口时支持自动拉起/重开）
+  node cli.js update [--check] [--beta] [--live|--watch|--install] [--json]  在线检查并校验更新（免改盘同步热刷新，不误改 Git 仓库）
+  node cli.js chinese:enable [--live]       开启客户端简体中文界面（--live 或 macOS 签名保护下自动走 CDP 免改盘注入）
+  node cli.js chinese:disable [--live]      关闭客户端简体中文界面（免改盘模式下刷新或重启窗口恢复英文）
+  node cli.js install [--path <app.asar>] [--force-mac-asar]    持久化安装并热注入当前运行窗口
   node cli.js recover [--path <app.asar>] [--check-only] [--json]  检测并在宿主更新覆盖后自动备份恢复插件配置
   node cli.js status [--port <port>]        查看安装状态与当前对话实时上下文用量
   node cli.js check [--port <port>]         执行前置环境健康检查
-  node cli.js restore [--all]               一键无损卸载并恢复备份 (--all 含还原内核增强)
+  node cli.js restore [--all]               卸载并恢复备份 (--all 含还原内核增强)
   node cli.js proxy:launch [url] [--bypass <list>] [--port <cdp>]  免改盘直接以本地代理启动 Antigravity（不改 app.asar，跨版本可用）
   node cli.js proxy:launcher [url] [--no-shortcut]   生成独立免 TUN 启动器（Windows 默认附桌面快捷方式）
   node cli.js unlock-status [--cli] [--path <bin>]  检查桌面端与 agy CLI 上下文调整状态
@@ -1975,15 +2669,20 @@ function printUsage() {
   node cli.js unlock-restore [--cli] [--path <bin>] 恢复官方原版二进制
   node cli.js enhance-status                检查系统提示词精简与中文标题内核状态
   node cli.js enhance [--tier 0-4] [--title on|off] [--context default|512k|900k|dynamic] [--lang zh-CN|en] [--brand english|hidden|translated]
-  node cli.js enhance-restore               一键还原系统提示词、英文标题与默认上下文
+  node cli.js enhance-restore               还原系统提示词、英文标题与默认上下文
   node cli.js rehydrate-status              检查「改善 AGY 有损压缩」与 Python 3.10+ 状态
   node cli.js rehydrate:enable              开启「改善 AGY 有损压缩」(写入 hooks.json)
   node cli.js rehydrate:disable             停用「改善 AGY 有损压缩」(保留脚本与其他配置)
-  node cli.js rehydrate:remove              卸载移除「改善 AGY 有损压缩」并清理脚本`);
+  node cli.js rehydrate:remove              卸载移除「改善 AGY 有损压缩」并清理脚本
+  node cli.js autoguard-status              检查「Auto 智能审批护栏 (Win10 可用)」状态
+  node cli.js autoguard:enable [--mode smart|strict_auto|guard_only]
+                                            开启 Auto 智能审批 PreToolUse Hook 与输入栏选项
+  node cli.js autoguard:disable             停用 Auto 智能审批 (保留脚本与其他配置)
+  node cli.js autoguard:remove              卸载移除 Auto 智能审批并清理 Hook 脚本`);
 }
 
 /**
- * 严格解析 CLI 参数：遇到 --help / -h 或任何未知命令/未知参数时立即返回帮助状态与非 0 退出码，绝不回落至 install 写盘或热注入。
+ * 严格解析 CLI 参数：遇到 --help / -h 或任何未知命令/未知参数时立即返回帮助状态与非 0 退出码，不回落至 install 写盘或热注入。
  */
 function parseCliArgs(args = []) {
   let cmd = null;
@@ -2030,7 +2729,7 @@ async function main() {
   const parsedArgs = parseCliArgs(args);
   if (parsedArgs.showHelp) {
     if (parsedArgs.unknownArg) {
-      console.error(`❌ 未知或无效参数: ${parsedArgs.unknownArg}`);
+      console.error(`未知或无效参数: ${parsedArgs.unknownArg}`);
     }
     printUsage();
     process.exitCode = parsedArgs.exitCode || 1;
@@ -2058,7 +2757,16 @@ async function main() {
   if (portIdx >= 0 && !explicitPort) {
     throw new Error(`无效的 --port 参数: ${args[portIdx + 1]}`);
   }
-  const cdpOptions = explicitPort ? { port: explicitPort, strictPort: true } : {};
+  const stateDirIdx = args.indexOf('--state-dir');
+  const customStateDir = stateDirIdx >= 0 ? args[stateDirIdx + 1] : null;
+  const resolvedStateDir = customStateDir ? path.resolve(customStateDir) : null;
+  if (resolvedStateDir && !process.env.AG_METER_STATE_DIR) {
+    process.env.AG_METER_STATE_DIR = resolvedStateDir;
+  }
+  const cdpOptions = {
+    ...(explicitPort ? { port: explicitPort, strictPort: true } : {}),
+    ...(resolvedStateDir ? { stateDir: resolvedStateDir } : {})
+  };
   const isForce = args.includes('--force');
   const isRelaunch = args.includes('--relaunch');
   const isNoLaunch = args.includes('--no-launch');
@@ -2083,14 +2791,14 @@ async function main() {
     console.log(`- 运行状态: [${st.statusText || st.status}] ${st.details || st.reason || ''}`);
     if (st.scopeNotice) console.log(`- 作用范围: ${st.scopeNotice}`);
     if (st.backupInfo) {
-      console.log(`- 备份文件: ${st.backupInfo.backupPath}${st.backupStaleReason ? ` (⚠️ ${st.backupStaleReason})` : ''}`);
+      console.log(`- 备份文件: ${st.backupInfo.backupPath}${st.backupStaleReason ? ` (${st.backupStaleReason})` : ''}`);
     }
     console.log(`- ${st.author?.credit || AUTHOR_INFO.credit} (${st.author?.url || AUTHOR_INFO.url})`);
   };
 
   if (cmd === 'install') {
     const meterVersion = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version;
-    console.log(`🚀 [Antigravity 对话上下文查看器 v${meterVersion}] 正在安装上下文可视化组件...`);
+    console.log(`Antigravity 对话上下文查看器 v${meterVersion}: 正在安装上下文可视化组件...`);
     const diskOnly = args.includes('--disk-only') || process.env.AG_EMIT_INSTALL_META === '1';
     const liveBefore = diskOnly ? {} : await queryLiveWindow(cdpOptions);
     const bridgePrep = diskOnly ? {} : await ensureLiveBridgeIfNeeded(liveBefore, cdpOptions);
@@ -2135,34 +2843,40 @@ async function main() {
       liveBefore.running &&
       liveBefore.hasIpcBridge
     );
-    console.log(`✅ 插件 v${manifest.meterVersion} 安装完成 (Antigravity 宿主 v${manifest.version})`);
-    console.log(`✅ ASAR 持久化注入完成: ${manifest.installed} (校验 ${manifest.originalFilesVerified} 个原文件)`);
+    console.log(`插件 v${manifest.meterVersion} 安装完成 (Antigravity 宿主 v${manifest.version})`);
+    console.log(`ASAR 持久化注入完成: ${manifest.installed} (校验 ${manifest.originalFilesVerified} 个原文件)`);
     const { loadModulesConfig, inspectDiskModules } = require('./modules-config');
     const cfg = loadModulesConfig();
+    if (cfg?.modules?.hostGuard?.enabled === true) {
+      try {
+        const { refreshHostGuardAfterUpgrade } = require('./host-guard');
+        await refreshHostGuardAfterUpgrade({ asarPath: manifest.installed });
+      } catch {}
+    }
     const disk = inspectDiskModules(manifest.installed);
-    console.log('📦 模块状态分层报告:');
-    console.log('   - ⚡ 上下文与 Token 监控:');
+    console.log('模块状态报告:');
+    console.log('   - 上下文与 Token 监控:');
     console.log(`     * 配置状态: [配置: ${cfg.modules.meter.enabled ? '已开启' : '已关闭'}]`);
-    console.log(`     * 磁盘注入: ${disk.meter ? '✅ 已注入' : '⚪ 未注入'} (磁盘版本 v${manifest.meterVersion})`);
+    console.log(`     * 磁盘注入: ${disk.meter ? '已注入' : '未注入'} (磁盘版本 v${manifest.meterVersion})`);
     if (manifest.liveInjected && backendAligned) {
-      console.log(`     * 运行中加载: ✅ 界面与后台已同步热加载为 v${meterVersion} (${reportBackendSource === 'live-host' ? '外置 Live-Host 接管，无需重启' : 'Electron IPC 已对齐，无需重启'})`);
+      console.log(`     * 运行中加载: 界面与后台已同步热加载为 v${meterVersion} (${reportBackendSource === 'live-host' ? '外置 Live-Host 接管，无需重启' : 'Electron IPC 已对齐，无需重启'})`);
     } else if (manifest.liveInjected) {
-      console.log(`     * 运行中加载: ⚠️ 界面已热挂载为 v${meterVersion}，但当前后台仍为旧版 (${reportBackendVersion || liveBefore.version || '未知'}，请重启客户端以加载新版主进程模块)`);
+      console.log(`     * 运行中加载: 界面已热挂载为 v${meterVersion}，但当前后台仍为旧版 (${reportBackendVersion || liveBefore.version || '未知'}，请重启客户端以加载新版主进程模块)`);
     } else {
-      console.log('     * 运行中加载: ⏳ 未连接到支持热挂载的运行中窗口（如客户端未使用调试端口启动），请重启客户端后生效');
+      console.log('     * 运行中加载: 未连接到支持热挂载的运行中窗口（如客户端未使用调试端口启动），请重启客户端后生效');
     }
 
-    console.log('   - 🇨🇳 客户端界面汉化 (桌面客户端):');
+    console.log('   - 客户端界面汉化 (桌面客户端):');
     console.log(`     * 配置状态: [配置: ${cfg.modules.chinese.enabled ? '已开启' : '已关闭'}]`);
-    console.log(`     * 磁盘组件: ${disk.chineseReady ? '✅ 已注入（支持配置门禁与离线切换）' : (disk.chinese ? '⚠️ 磁盘注入不完整' : '⚪ 未注入')}`);
-    console.log(`     * 生效说明: ${cfg.modules.chinese.enabled ? '⏳ 重启 Antigravity 客户端后加载中文' : '⚪ 默认保持官方原生英文，可在客户端面板中随时开启并重启生效'}`);
+    console.log(`     * 磁盘组件: ${disk.chineseReady ? '已注入（支持配置门禁与离线切换）' : (disk.chinese ? '磁盘注入不完整' : '未注入')}`);
+    console.log(`     * 生效说明: ${cfg.modules.chinese.enabled ? '重启 Antigravity 客户端后加载中文' : '默认保持官方原生英文，可在客户端面板中随时开启并重启生效'}`);
 
-    console.log('   - 🌐 免 TUN 网络直连 (本地代理):');
+    console.log('   - 免 TUN 网络直连 (本地代理):');
     console.log(`     * 配置状态: [配置: ${cfg.modules.proxy.enabled ? '已开启' : '已关闭'}] (代理: ${redactProxyUrl(cfg.modules.proxy.proxyUrl) || '未配置'})`);
-    console.log(`     * 磁盘组件: ${disk.proxyReady ? '✅ 已注入（支持 Session 代理与环境变量拦截）' : (disk.proxy ? '⚠️ 磁盘注入不完整' : '⚪ 未注入')}`);
-    console.log(`     * 生效说明: ${cfg.modules.proxy.enabled ? '🔍 需通过 node cli.js proxy:test 测试连通性' : '⚪ 跟随系统默认网络栈，可在客户端面板中随时配置并开启'}`);
+    console.log(`     * 磁盘组件: ${disk.proxyReady ? '已注入（支持 Session 代理与环境变量拦截）' : (disk.proxy ? '磁盘注入不完整' : '未注入')}`);
+    console.log(`     * 生效说明: ${cfg.modules.proxy.enabled ? '需通过 node cli.js proxy:test 测试连通性' : '跟随系统默认网络栈，可在客户端面板中随时配置并开启'}`);
     console.log(`     * 模型请求验证: 待通过真实在线会话验证 (分层标定，未发送请求前不宣称生效)`);
-    console.log(`✅ 运行中窗口热挂载状态: ${manifest.liveInjected ? (backendAligned ? '已即时生效（无需重启）' : '界面已挂载但后台需重启对齐') : '将在下次启动 Antigravity 时自动生效'}`);
+    console.log(`运行中窗口热挂载状态: ${manifest.liveInjected ? (backendAligned ? '已即时生效（无需重启）' : '界面已挂载但后台需重启对齐') : '将在下次启动 Antigravity 时自动生效'}`);
     if (process.env.AG_EMIT_INSTALL_META === '1') {
       console.log('__AG_INSTALL_META__=' + JSON.stringify({
         meterVersion: manifest.meterVersion,
@@ -2176,14 +2890,12 @@ async function main() {
     }
   } else if (cmd === 'recover') {
     const { recoverHostInstallation } = require('./host-recovery');
-    const stateDirIdx = args.indexOf('--state-dir');
-    const customStateDir = stateDirIdx >= 0 ? args[stateDirIdx + 1] : null;
     const isCheckOnly = args.includes('--check-only');
     const wantJson = args.includes('--json');
     const isSilent = args.includes('--silent');
     const res = await recoverHostInstallation({
       asarPath: customPath,
-      stateDir: customStateDir || undefined,
+      stateDir: resolvedStateDir || undefined,
       checkOnly: isCheckOnly,
       force: isForce,
       forceMacAsar: isForceMacAsar,
@@ -2194,21 +2906,21 @@ async function main() {
     } else if (!isSilent) {
       if (isCheckOnly) {
         const st = res.inspected || {};
-        console.log(`🔍 [ELV-105 自愈诊断] 状态: ${st.state || 'unknown'} | 宿主: v${st.hostVersion || 'unknown'} | 需要恢复: ${st.needsRecovery ? '是' : '否'}`);
+        console.log(`恢复状态检查: ${st.state || 'unknown'} | 宿主: v${st.hostVersion || 'unknown'} | 需要恢复: ${st.needsRecovery ? '是' : '否'}`);
         if (st.preflight?.blocked) {
-          console.log(`⚠️ 写前预检拦截 (${st.preflight.reason}): ${st.preflight.guidance}`);
+          console.log(`写入前预检拦截 (${st.preflight.reason}): ${st.preflight.guidance}`);
         }
       } else if (res.action === 'recovered') {
-        console.log(`✅ [ELV-105 自愈恢复] 已恢复宿主 v${res.hostVersion} 上的插件与模块配置 (源状态: ${res.previousState})`);
+        console.log(`已恢复宿主 v${res.hostVersion} 上的插件与模块配置 (原状态: ${res.previousState})`);
         if (res.versionBackupPath) console.log(`   - 版本备份: ${res.versionBackupPath}`);
       } else if (res.action === 'noop') {
-        console.log('✅ [ELV-105 自愈恢复] 当前安装完整健康，无需变更 (noop)。');
+        console.log('当前安装状态正常，无需变更。');
       } else if (res.action === 'blocked') {
-        console.error(`❌ [ELV-105 写前拦截] ${res.guidance || res.reason}`);
+        console.error(`写入前检查未通过: ${res.guidance || res.reason}`);
       } else if (res.action === 'locked') {
-        console.error(`⚠️ [ELV-105 文件被占用] ${res.error}`);
+        console.error(`目标文件被占用，请退出 Antigravity 后重试: ${res.error}`);
       } else {
-        console.log(`ℹ️ [ELV-105 自愈] ${res.action}: ${res.reason || res.error || ''}`);
+        console.log(`恢复执行结果 (${res.action}): ${res.reason || res.error || ''}`);
       }
     }
     if (isCheckOnly) {
@@ -2217,149 +2929,282 @@ async function main() {
       process.exitCode = 1;
     }
   } else if (cmd === 'update') {
-    const { checkUpdateAsync, applyUpdateAsync } = require('./meter-collector');
-    const flags = { liveOnly: true, ...(args.includes('--beta') ? { allowBetaUpdates: true } : {}) };
-    const release = await checkUpdateAsync({ ...flags, force: true });
-    if (!release.ok) throw new Error(release.error || '检查更新失败');
-    const checkedOnly = args.includes('--check-only') || !release.hasUpdate;
-    const result = checkedOnly ? release : await applyUpdateAsync({
-      ...flags, version: release.latestVersion, allowBetaUpdates: release.allowBetaUpdates || release.prerelease
+    const stateDirIdx = args.indexOf('--state-dir');
+    const customStateDir = stateDirIdx >= 0 ? args[stateDirIdx + 1] : null;
+    await cmdUpdate(customPath, cdpOptions, {
+      checkOnly: args.includes('--check') || args.includes('--check-only'),
+      beta: args.includes('--beta'),
+      wantLive: args.includes('--live'),
+      wantWatch: args.includes('--watch'),
+      wantInstall: args.includes('--install'),
+      relaunch: isRelaunch,
+      noLaunch: isNoLaunch,
+      forceMacAsar: isForceMacAsar,
+      json: args.includes('--json'),
+      silent: args.includes('--silent'),
+      stateDir: customStateDir || undefined
     });
-    if (!result.ok) throw new Error(result.error || '免改盘更新失败');
-    if (args.includes('--json')) console.log(JSON.stringify(result, null, 2));
-    else if (result.liveStaged) console.log(`已下载并验证 v${result.version}。由 watch 自动切换，或运行 node cli.js live 加载。`);
-    else if (result.hasUpdate) console.log(`发现可用版本 v${result.latestVersion}`);
-    else console.log(`已是最新版本 v${result.installedVersion}`);
   } else if (cmd === 'live') {
+    const chineseOpt = args.includes('--chinese') ? true : (args.includes('--no-chinese') ? false : undefined);
     await cmdLive(customPath, cdpOptions, {
       relaunch: isRelaunch,
       autoRecover: getStagedLiveRuntime()?.dir !== __dirname,
-      autoLaunch: !isNoLaunch
+      autoLaunch: !isNoLaunch,
+      quietNoWindow: args.includes('--quiet-no-window'),
+      ...(typeof chineseOpt === 'boolean' ? { chinese: chineseOpt } : {})
     });
   } else if (cmd === 'watch') {
-    console.log('👀 [Antigravity 对话上下文查看器] 免改盘守护模式启动中（不修改 app.asar，保留官方原始签名）...');
+    const isPersistent = args.includes('--persistent');
+    const isLiveOnly = args.includes('--live-only');
+    const isSilent = args.includes('--silent');
+    const chineseOpt = args.includes('--chinese') ? true : (args.includes('--no-chinese') ? false : undefined);
+    const stateDirIdx = args.indexOf('--state-dir');
+    const customStateDir = stateDirIdx >= 0 ? args[stateDirIdx + 1] : null;
+    if (!isSilent) {
+      console.log(
+        isPersistent
+          ? 'Antigravity 对话上下文查看器: 宿主更新常驻守护模式启动中...'
+          : 'Antigravity 对话上下文查看器: 免改盘守护模式启动中（不修改 app.asar，保留官方原始签名）...'
+      );
+    }
     const res = await runWatchDaemon({
       ...cdpOptions,
       customPath,
+      ...(customStateDir ? { stateDir: customStateDir } : {}),
+      persistent: isPersistent,
+      liveOnly: isLiveOnly,
+      silent: isSilent,
       autoRecover: getStagedLiveRuntime()?.dir !== __dirname,
-      autoBootstrapHost: !isNoLaunch,
-      autoLaunch: !isNoLaunch,
-      relaunch: isRelaunch
+      autoBootstrapHost: isPersistent ? false : !isNoLaunch,
+      autoLaunch: isPersistent ? false : !isNoLaunch,
+      relaunch: isPersistent ? false : isRelaunch,
+      ...(typeof chineseOpt === 'boolean' ? { chinese: chineseOpt } : {})
     });
-    if (!res.alreadyRunning && !res.selfReloaded) {
-      console.log(`👋 守护模式已停止 (${res.exitReason})，已清理临时桥接状态。`);
+    if (!isSilent && !res.alreadyRunning && !res.selfReloaded) {
+      console.log(`守护模式已停止 (${res.exitReason})，已清理临时桥接状态。`);
+    }
+  } else if (cmd === 'guard-status' || cmd === 'guard:enable' || cmd === 'guard:disable') {
+    const { getHostGuardOverview, enableHostGuard, disableHostGuard } = require('./host-guard');
+    const stateDirIdx = args.indexOf('--state-dir');
+    const customStateDir = stateDirIdx >= 0 ? args[stateDirIdx + 1] : null;
+    const wantJson = args.includes('--json');
+    const isLiveOnly = args.includes('--live-only');
+    const noDaemon = args.includes('--no-daemon');
+    const noAutostart = args.includes('--no-autostart');
+    if (cmd === 'guard:enable') {
+      const res = await enableHostGuard({
+        asarPath: customPath,
+        stateDir: customStateDir || undefined,
+        port: cdpOptions.port,
+        liveOnly: isLiveOnly,
+        spawnDaemon: !noDaemon,
+        registerAutostart: !noAutostart
+      });
+      if (wantJson) {
+        console.log(JSON.stringify(res, null, 2));
+      } else if (!res.ok) {
+        console.error(`宿主更新常驻守护启用失败: ${res.error || res.action}`);
+      } else {
+        console.log(`已启用宿主更新常驻守护 · 模式: ${res.overview?.mode} · 目标: ${res.overview?.targetPath || '待识别'}`);
+        console.log(`   - 持久化运行包: ${res.runtime?.cliPath}`);
+        console.log(`   - 登录自启注册: ${res.overview?.autostartRegistered ? '已注册' : '未注册'} · ${res.overview?.autostartKind || 'none'}`);
+        console.log(`   - 后台守护进程: ${res.daemon?.pid ? `PID ${res.daemon.pid}` : (res.overview?.daemonRunning ? `PID ${res.overview.daemonPid}` : '待登录或手动启动')}`);
+        console.log(`   - 支持边界: ${res.overview?.supportBoundary?.note || ''}`);
+      }
+      if (!res.ok) process.exitCode = 1;
+    } else if (cmd === 'guard:disable') {
+      const res = await disableHostGuard({
+        asarPath: customPath,
+        stateDir: customStateDir || undefined
+      });
+      if (wantJson) {
+        console.log(JSON.stringify(res, null, 2));
+      } else {
+        console.log(`已停用宿主更新常驻守护并清理登录自启与后台进程`);
+      }
+    } else {
+      const overview = getHostGuardOverview({
+        asarPath: customPath,
+        stateDir: customStateDir || undefined
+      });
+      if (wantJson) {
+        console.log(JSON.stringify(overview, null, 2));
+      } else {
+        console.log(`宿主更新常驻恢复状态: ${overview.enabled ? '已启用' : '未启用'} · 当前状态: ${overview.status}`);
+        console.log(`   - 目标路径: ${overview.targetPath || '未检测到'} · 来源: ${overview.targetSource}`);
+        console.log(`   - 宿主版本: 记录 v${overview.hostRecordedVersion || '未知'} / 磁盘 v${overview.hostDiskVersion || '未知'}`);
+        console.log(`   - 磁盘补丁: ${overview.diskPatched ? '已注入' : '未注入'} · renderer=${overview.diskRendererBuildId || '无'}`);
+        console.log(`   - 后台守护: ${overview.daemonRunning ? `运行中 PID ${overview.daemonPid}` : '未运行'} · 登录自启: ${overview.autostartRegistered ? '已注册' : '未注册'}`);
+        if (overview.waitingReason) console.log(`   - 等待原因: ${overview.waitingReason}`);
+        if (overview.lastRecovery) console.log(`   - 上次恢复: ${overview.lastRecovery.ok ? '成功' : '失败'} @ ${overview.lastRecovery.at} · v${overview.lastRecovery.hostVersion || '未知'}`);
+        console.log(`   - 脱敏日志: ${overview.logPath}`);
+      }
     }
   } else if (cmd === 'stop-watch') {
-    const res = await stopWatchDaemon();
+    const res = await stopWatchDaemon(resolvedStateDir ? { stateDir: resolvedStateDir } : {});
     if (res.watchStopped || res.liveBridgeStopped) {
-      console.log(`✅ 已停止守护进程与本地桥接服务 (watch: ${res.watchStopped ? res.watchPid : '未运行'}, live-host: ${res.liveBridgeStopped ? res.liveBridgePid : '未运行'})`);
+      console.log(`已停止守护进程与本地桥接服务 (watch: ${res.watchStopped ? res.watchPid : '未运行'}, live-host: ${res.liveBridgeStopped ? res.liveBridgePid : '未运行'})`);
     } else {
-      console.log('ℹ️ 当前没有正在运行的 watch 或 live-host 进程。');
+      console.log('当前没有正在运行的 watch 或 live-host 进程。');
     }
   } else if (cmd === 'autostart-status' || cmd === 'autostart:enable' || cmd === 'autostart:disable') {
     const { getAutostartStatus, enableAutostart, disableAutostart } = require('./autostart');
-    const autostartOptions = { port: cdpOptions.port };
+    const isPersistent = args.includes('--persistent');
+    const isLiveOnly = args.includes('--live-only');
+    const autostartOptions = {
+      port: cdpOptions.port,
+      persistent: isPersistent,
+      noLaunch: isPersistent || isNoLaunch,
+      silent: isPersistent || args.includes('--silent'),
+      liveOnly: isLiveOnly,
+      customPath: customPath || undefined
+    };
     if (cmd === 'autostart:enable') {
       const res = await enableAutostart(autostartOptions);
       if (!res.ok) {
-        console.error(`❌ 登录自启写入失败: ${res.reason || res.kind}`);
+        console.error(`登录自启写入失败: ${res.reason || res.kind}`);
         process.exitCode = 1;
       } else if (res.action === 'already_enabled') {
-        console.log(`ℹ️ 登录自启已存在，未做改动: ${res.command}`);
+        console.log(`登录自启已存在，未做改动: ${res.command}`);
       } else {
-        console.log(`✅ 已写入登录自启 · ${res.action}: ${res.file || 'HKCU Run 键'}`);
+        console.log(`已写入登录自启 · ${res.action}: ${res.file || 'HKCU Run 键'}`);
         console.log(`   命令: ${res.command}`);
-        if (res.warning) console.log(`   ⚠️ ${res.warning}`);
+        if (res.warning) console.log(`   提示: ${res.warning}`);
         console.log('   提示: 下次登录会自动执行 watch；本会话如需立即生效，在外部终端运行 node cli.js watch。');
       }
     } else if (cmd === 'autostart:disable') {
       const res = await disableAutostart(autostartOptions);
       if (!res.ok) {
-        console.error(`❌ 登录自启移除失败: ${res.reason || res.kind}`);
+        console.error(`登录自启移除失败: ${res.reason || res.kind}`);
         process.exitCode = 1;
       } else if (res.action === 'already_disabled') {
-        console.log('ℹ️ 当前没有登录自启项，无需移除。');
+        console.log('当前没有登录自启项，无需移除。');
       } else {
-        console.log(`✅ 已移除登录自启: ${res.file || 'HKCU Run 键'}`);
+        console.log(`已移除登录自启: ${res.file || 'HKCU Run 键'}`);
       }
     } else {
       const res = getAutostartStatus(autostartOptions);
       if (!res.supported) {
-        console.log(`ℹ️ ${res.reason}`);
+        console.log(`${res.reason}`);
       } else {
-        console.log(`🔎 登录自启状态: ${res.enabled ? '已启用' : '未启用'} · ${res.kind}`);
+        console.log(`登录自启状态: ${res.enabled ? '已启用' : '未启用'} · ${res.kind}`);
         if (res.file) console.log(`   - 配置位置: ${res.file}`);
         if (res.command) console.log(`   - 命令: ${res.command}`);
       }
     }
   } else if (cmd === 'restore' || cmd === 'uninstall') {
     const restoreAll = args.includes('--all');
-    const res = await restore({ path: customPath, force: isForce, ...cdpOptions });
-    // 卸载时同步移除登录自启，避免登录后拉起已不存在的 watch
-    if (!customPath) {
-      await stopWatchDaemon();
+    const stateDirIdx = args.indexOf('--state-dir');
+    const customStateDir = stateDirIdx >= 0 ? args[stateDirIdx + 1] : null;
+    const res = await restore({ path: customPath, force: isForce, allowIntegrityOverride: isForceMacAsar, ...(customStateDir ? { stateDir: customStateDir } : {}), ...cdpOptions });
+    // 卸载时同步移除常驻守护与登录自启（含 --path 命中当前受管目标），避免卸载后被常驻守护再次自动恢复
+    const effectiveStateDir = customStateDir || getStateDir();
+    let shouldDisableGlobalGuard = !customPath;
+    if (customPath && res?.restored) {
+      try {
+        const { loadModulesConfig } = require('./modules-config');
+        const { normalizeTargetPathForCompare } = require('./asar-engine');
+        const cfg = loadModulesConfig({ stateDir: effectiveStateDir });
+        const guardTarget = cfg?.modules?.hostGuard?.targetPath;
+        if (!guardTarget || normalizeTargetPathForCompare(guardTarget) === normalizeTargetPathForCompare(res.restored)) {
+          shouldDisableGlobalGuard = true;
+        }
+      } catch {
+        shouldDisableGlobalGuard = true;
+      }
+    }
+    if (shouldDisableGlobalGuard) {
+      try {
+        const { disableHostGuard } = require('./host-guard');
+        await disableHostGuard({ stateDir: effectiveStateDir, asarPath: res?.restored || customPath || undefined });
+      } catch {}
+      await stopWatchDaemon({ stateDir: effectiveStateDir });
       try {
         const { disableAutostart } = require('./autostart');
         const aRes = await disableAutostart({});
         if (!aRes.ok && aRes.supported !== false) {
-          console.warn(`⚠️ 登录自启清理失败: ${aRes.reason || aRes.error || '请检查登录项'}`);
+          console.warn(`登录自启清理失败: ${aRes.reason || aRes.error || '请检查登录项'}`);
         } else if (aRes.ok && aRes.action === 'disabled') {
-          console.log(`✅ 已同步移除登录自启: ${aRes.file || 'HKCU Run 键'}`);
+          console.log(`已同步移除登录自启: ${aRes.file || 'HKCU Run 键'}`);
         }
       } catch (error) {
-        console.warn(`⚠️ 登录自启清理失败: ${error.message}`);
+        console.warn(`登录自启清理失败: ${error.message}`);
       }
+    } else if (res?.restored) {
+      try {
+        const { readTargetGuardLock, writeTargetGuardState, releaseTargetGuardLock } = require('./host-guard');
+        const targetKey = computeAsarTargetKey(res.restored);
+        const lock = readTargetGuardLock(effectiveStateDir, targetKey);
+        if (lock?.pid && lock.pid !== process.pid && isPidAliveForUser(lock.pid)) {
+          await terminateProcessGracefully(lock.pid, 2000);
+          releaseTargetGuardLock(effectiveStateDir, targetKey, lock.pid);
+        }
+        writeTargetGuardState(effectiveStateDir, targetKey, {
+          status: 'disabled',
+          waitingReason: 'uninstalled_by_user',
+          daemonPid: null
+        });
+      } catch {}
     }
-    console.log(`✅ 已完成卸载还原: ${res.restored}`);
+    console.log(`已完成卸载还原: ${res.restored}`);
     if (restoreAll) {
       try {
         const { restoreAllEnhance } = require('./meter-enhance');
         const eRes = restoreAllEnhance({});
         if (eRes.ok) {
-          console.log('✅ 已同步恢复内核系统提示词、中文标题及上下文默认状态！');
+          console.log('已同步恢复内核系统提示词、中文标题及上下文默认状态。');
         } else {
-          console.log(`⚠️  内核还原部分未执行: ${eRes.error}`);
+          console.log(`内核还原部分未执行: ${eRes.error}`);
         }
       } catch (e) {
-        console.log(`⚠️  内核还原异常: ${e.message}`);
+        console.log(`内核还原异常: ${e.message}`);
       }
       try {
         const { restoreCliAdapter } = require('./meter-cli-adapter');
         const cRes = restoreCliAdapter({});
         if (cRes.ok && cRes.scriptRestored) {
-          console.log('✅ 已同步恢复 CLI 代理启动脚本与终端状态行配置！');
+          console.log('已同步恢复 CLI 代理启动脚本与终端状态行配置。');
         }
       } catch (e) {
-        console.log(`⚠️  CLI 适配还原异常: ${e.message}`);
+        console.log(`CLI 适配还原异常: ${e.message}`);
+      }
+      try {
+        const { restoreAutoGuard } = require('./meter-autoguard');
+        const gRes = restoreAutoGuard({});
+        if (gRes.ok && gRes.changed) {
+          console.log('已同步恢复 Auto 智能审批 Hook 配置。');
+        }
+      } catch (e) {
+        console.log(`Auto Guard 还原异常: ${e.message}`);
       }
     }
-    console.log('📦 模块清理与运行时状态说明:');
-    console.log(`   - 磁盘处理方式: ${res.inPlaceCleaned ? '原位手术刀精准解构（保留宿主第三方修改）' : '官方原版备份整包还原'}`);
+    console.log('模块清理与运行时状态说明:');
+    console.log(`   - 磁盘处理方式: ${res.inPlaceCleaned ? '原位移除插件挂载（保留宿主其他修改）' : '官方原版备份整包还原'}`);
     console.log('   - 磁盘清理状态:');
-    console.log('     * ⚡ 上下文与 Token 监控: 磁盘代码已移除');
-    console.log('     * 🇨🇳 客户端界面汉化: 磁盘注入已移除');
-    console.log('     * 🌐 免 TUN 网络直连: 磁盘代理拦截已移除');
+    console.log('     * 上下文与 Token 监控: 磁盘代码已移除');
+    console.log('     * 客户端界面汉化: 磁盘注入已移除');
+    console.log('     * 免 TUN 网络直连: 磁盘代理拦截已移除');
     console.log('   - 运行中残留与重启说明:');
-    console.log(`     * 上下文监控: ${res.hotDisposed ? '已通过 CDP 即时销毁运行实例' : '运行实例需重启客户端彻底清理'}`);
-    console.log('     * 界面汉化: 运行中已渲染 DOM 受客户端页面内存缓存影响，需完全重启客户端彻底恢复纯净英文');
-    console.log('     * 代理环境: 运行中进程已加载的 process.env 环境变量与 Electron session 代理无法即时热撤销，必须完全重启客户端以彻底退出代理环境');
+    console.log(`     * 上下文监控: ${res.hotDisposed ? '已通过 CDP 即时销毁运行实例' : '运行实例需重启客户端以清理'}`);
+    console.log('     * 界面汉化: 运行中已渲染 DOM 受客户端页面内存缓存影响，需完全重启客户端以恢复英文界面');
+    console.log('     * 代理环境: 运行中进程已加载的 process.env 环境变量与 Electron session 代理无法即时热撤销，需完全重启客户端以退出代理环境');
   } else if (cmd === 'unlock-status') {
     const explicitTarget = resolveUnlockCliOrCustomTarget();
     if (explicitTarget) {
       const header = isCliTarget && !customPath
-        ? '🔍 正在检测 Antigravity CLI (agy) 上下文调整状态...'
-        : '🔍 正在检测 Antigravity 后端上下文调整状态...';
+        ? '正在检测 Antigravity CLI (agy) 上下文调整状态...'
+        : '正在检测 Antigravity 后端上下文调整状态...';
       const st = await analyzeBinaryAsync(explicitTarget);
       printUnlockStatusBlock(st, header);
     } else {
       const st = await analyzeBinaryAsync(null);
-      printUnlockStatusBlock(st, '🔍 正在检测 Antigravity 后端上下文调整状态...');
+      printUnlockStatusBlock(st, '正在检测 Antigravity 后端上下文调整状态...');
       const cliBin = detectCliBinary(null);
       if (cliBin && (!st.targetPath || path.resolve(cliBin) !== path.resolve(st.targetPath))) {
         const cliSt = await analyzeBinaryAsync(cliBin);
         console.log('');
-        printUnlockStatusBlock(cliSt, '🔍 检测到 Antigravity CLI (agy) 独立可执行文件:');
-        console.log('  💡 可通过 `node cli.js unlock --cli --mode ...` / `unlock-restore --cli` 单独管理 CLI');
+        printUnlockStatusBlock(cliSt, '检测到 Antigravity CLI (agy) 独立可执行文件:');
+        console.log('  可通过 `node cli.js unlock --cli --mode ...` / `unlock-restore --cli` 单独管理 CLI');
       }
     }
   } else if (cmd === 'unlock') {
@@ -2369,27 +3214,27 @@ async function main() {
     const limitVal = limitIdx >= 0 ? args[limitIdx + 1] : undefined;
     const noCliSync = args.includes('--no-cli-sync') || args.includes('--no-sync');
     const targetBin = resolveUnlockCliOrCustomTarget();
-    console.log(`⚡ 正在执行 ${isCliTarget && !customPath ? 'Antigravity CLI (agy)' : 'Antigravity 后端'}上下文长度调整...`);
-    console.log(`ℹ ${AUTHOR_INFO.credit} (${AUTHOR_INFO.url})`);
-    console.log(`⚠️  ${AUTHOR_INFO.disclaimer}`);
+    console.log(`正在执行 ${isCliTarget && !customPath ? 'Antigravity CLI (agy)' : 'Antigravity 后端'}上下文长度调整...`);
+    console.log(`${AUTHOR_INFO.credit} (${AUTHOR_INFO.url})`);
+    console.log(`提示: ${AUTHOR_INFO.disclaimer}`);
     const res = applyUnlock({ targetPath: targetBin, mode: modeVal, limitTokens: limitVal, syncConfigFiles: true, syncCliConfigs: !noCliSync });
     if (!res.ok) {
       throw new Error(res.error);
     }
-    console.log(`✅ ${res.message || '调整完成！'}`);
+    console.log(`${res.message || '调整完成。'}`);
     if (res.warnings?.length) {
-      for (const w of res.warnings) console.log(`⚠️  ${w}`);
+      for (const w of res.warnings) console.log(`提示: ${w}`);
     }
-    if (res.backupPath) console.log(`📁 原版备份已安全保存至: ${res.backupPath}`);
+    if (res.backupPath) console.log(`原版备份已保存至: ${res.backupPath}`);
   } else if (cmd === 'unlock-restore') {
     const noCliSync = args.includes('--no-cli-sync') || args.includes('--no-sync');
     const targetBin = resolveUnlockCliOrCustomTarget();
-    console.log(`🔄 正在恢复 ${isCliTarget && !customPath ? 'Antigravity CLI (agy)' : 'Antigravity 官方原版'}二进制...`);
+    console.log(`正在恢复 ${isCliTarget && !customPath ? 'Antigravity CLI (agy)' : 'Antigravity 官方原版'}二进制...`);
     const res = restoreUnlock({ targetPath: targetBin, syncConfigFiles: true, syncCliConfigs: !noCliSync });
     if (!res.ok) {
       throw new Error(res.error);
     }
-    console.log(`✅ ${res.message || '恢复完成！'}`);
+    console.log(`${res.message || '恢复完成。'}`);
   } else if (cmd === 'enhance-status') {
     const { getEnhanceStatus } = require('./meter-enhance');
     const st = getEnhanceStatus();
@@ -2419,7 +3264,7 @@ async function main() {
       }
       cfg.modules.chinese.lastUpdated = new Date().toISOString();
       saveModulesConfig(cfg);
-      console.log(`✅ 已更新界面语言/品牌配置: language=${cfg.modules.chinese.language}, brandTitle=${cfg.modules.chinese.brandTitle}（重启客户端后生效）`);
+      console.log(`已更新界面语言/品牌配置: language=${cfg.modules.chinese.language}, brandTitle=${cfg.modules.chinese.brandTitle}（重启客户端后生效）`);
     }
     if (tierVal !== undefined || titleVal !== undefined || ctxVal !== undefined) {
       const res = applyEnhancePatch({
@@ -2430,17 +3275,17 @@ async function main() {
       });
       if (!res.ok) throw new Error(res.error);
       for (const l of (res.logs || [])) console.log('  ', l);
-      console.log('✅ 内核增强应用完成！');
+      console.log('内核增强应用完成。');
     }
   } else if (cmd === 'enhance-restore') {
     const { restoreAllEnhance } = require('./meter-enhance');
     const res = restoreAllEnhance({});
     if (!res.ok) throw new Error(res.error);
-    console.log('✅ 已还原官方原版系统提示词、英文会话标题与默认上下文上限！');
+    console.log('已还原官方原版系统提示词、英文会话标题与默认上下文上限。');
   } else if (cmd === 'rehydrate-status') {
     const { getRehydrateStatus } = require('./meter-rehydrate');
     const st = getRehydrateStatus();
-    console.log('🩹 改善 AGY 有损压缩 (Post-Compact Rehydration):');
+    console.log('改善 AGY 有损压缩 (Post-Compact Rehydration):');
     console.log(`   - 状态: ${st.status}`);
     console.log(`   - Hook 注册: ${st.hookRegistered ? '已注册' : '未注册'}`);
     console.log(`   - 恢复脚本: ${st.scriptInstalled ? '已部署' : '未部署'}`);
@@ -2449,22 +3294,51 @@ async function main() {
     const { applyRehydrate } = require('./meter-rehydrate');
     const res = applyRehydrate();
     if (!res.ok) throw new Error(res.error);
-    console.log('✅ 已成功开启「改善 AGY 有损压缩」！');
+    console.log('已开启「改善 AGY 有损压缩」。');
   } else if (cmd === 'rehydrate:disable') {
     const { disableRehydrate } = require('./meter-rehydrate');
     const res = disableRehydrate();
     if (!res.ok) throw new Error(res.error);
-    console.log('⏸️ 已成功停用「改善 AGY 有损压缩」！');
+    console.log('已停用「改善 AGY 有损压缩」。');
   } else if (cmd === 'rehydrate:remove') {
     const { restoreRehydrate } = require('./meter-rehydrate');
     const res = restoreRehydrate({ force: true });
     if (!res.ok) throw new Error(res.error);
-    console.log('🗑️ 已成功卸载移除「改善 AGY 有损压缩」！');
+    console.log('已卸载移除「改善 AGY 有损压缩」。');
   } else if (cmd === 'rehydrate:install-python') {
     const { installPythonRuntimeAsync } = require('./meter-rehydrate');
     const res = await installPythonRuntimeAsync();
     if (!res.ok) throw new Error(res.error);
-    console.log(`✅ Python 运行环境就绪: Python ${res.python?.version || '3.10+'} (${res.python?.executable || res.python?.command || ''})`);
+    console.log(`Python 运行环境就绪: Python ${res.python?.version || '3.10+'} (${res.python?.executable || res.python?.command || ''})`);
+  } else if (cmd === 'autoguard-status') {
+    const { getAutoGuardStatus } = require('./meter-autoguard');
+    const st = getAutoGuardStatus();
+    if (args.includes('--json')) {
+      console.log(JSON.stringify(st, null, 2));
+    } else {
+      console.log('Auto 智能审批护栏 (Win10 可用):');
+      console.log(`   - 状态: ${st.status} (模式: ${st.mode})`);
+      console.log(`   - Hook 注册: ${st.hookRegistered ? '已注册' : '未注册'}`);
+      console.log(`   - Hook 脚本: ${st.scriptInstalled ? '已部署' : '未部署'}`);
+      console.log(`   - Node 运行时: ${st.nodeReady ? `就绪 (${st.nodeVersion || '可用'})` : '未就绪'}`);
+    }
+  } else if (cmd === 'autoguard:enable') {
+    const { applyAutoGuard } = require('./meter-autoguard');
+    const modeIdx = args.indexOf('--mode');
+    const modeVal = modeIdx >= 0 ? args[modeIdx + 1] : undefined;
+    const res = applyAutoGuard(modeVal ? { mode: modeVal } : {});
+    if (!res.ok) throw new Error(res.error);
+    console.log(`已开启 Auto 智能审批护栏 (模式: ${res.status?.mode || 'smart'})。`);
+  } else if (cmd === 'autoguard:disable') {
+    const { disableAutoGuard } = require('./meter-autoguard');
+    const res = disableAutoGuard();
+    if (!res.ok) throw new Error(res.error);
+    console.log('已停用 Auto 智能审批护栏。');
+  } else if (cmd === 'autoguard:remove') {
+    const { restoreAutoGuard } = require('./meter-autoguard');
+    const res = restoreAutoGuard({ force: true });
+    if (!res.ok) throw new Error(res.error);
+    console.log('已卸载移除 Auto 智能审批护栏。');
   } else if (cmd === 'modules') {
     const { loadModulesConfig, detectAndMigrateLegacyConfigs } = require('./modules-config');
     const cfg = loadModulesConfig();
@@ -2476,45 +3350,122 @@ async function main() {
       asarPreload = asar.extractFile(asarPath, 'dist/preload.js').toString('utf8');
     } catch {}
 
-    console.log('📦 [Antigravity 统一模块状态总览]');
+    console.log('Antigravity 统一模块状态总览:');
     console.log('1. 上下文与 Token 监控 (ContextMeter):');
-    console.log(`   - 配置状态: ${cfg.modules.meter.enabled ? '🟢 已启用' : '⚪ 已禁用'}`);
-    console.log(`   - 磁盘注入: ${asarUtils.includes('installContextMeter') ? '✅ 已注入' : '⚪ 未注入'}`);
+    console.log(`   - 配置状态: ${cfg.modules.meter.enabled ? '已启用' : '已禁用'}`);
+    console.log(`   - 磁盘注入: ${asarUtils.includes('installContextMeter') ? '已注入' : '未注入'}`);
 
     console.log('2. 客户端界面汉化 (Chinese Desktop):');
-    console.log(`   - 配置状态: ${cfg.modules.chinese.enabled ? '🟢 已启用' : '⚪ 已禁用'}`);
-    console.log(`   - 磁盘注入: ${asarPreload.includes('Antigravity Chinese Localization') ? '✅ 已注入' : '⚪ 未注入'}`);
+    console.log(`   - 配置状态: ${cfg.modules.chinese.enabled ? '已启用' : '已禁用'}`);
+    console.log(`   - 磁盘注入: ${asarPreload.includes('Antigravity Chinese Localization') ? '已注入' : '未注入'}`);
     if (cfg.modules.chinese.migratedFrom) {
       console.log(`   - 迁移来源: ${cfg.modules.chinese.migratedFrom}`);
     }
 
     console.log('3. 免 TUN 网络直连 (ProxyNoTun):');
-    console.log(`   - 配置状态: ${cfg.modules.proxy.enabled ? '🟢 已启用' : '⚪ 已禁用'}`);
+    console.log(`   - 配置状态: ${cfg.modules.proxy.enabled ? '已启用' : '已禁用'}`);
     console.log(`   - 代理地址: ${cfg.modules.proxy.proxyUrl || '未配置'}`);
     console.log(`   - 绕过列表: ${cfg.modules.proxy.bypassList || '默认'}`);
-    console.log(`   - 磁盘注入: ${asarUtils.includes('Antigravity Proxy NoTun') ? '✅ 已注入' : '⚪ 未注入'}`);
+    console.log(`   - 磁盘注入: ${asarUtils.includes('Antigravity Proxy NoTun') ? '已注入' : '未注入'}`);
     if (cfg.modules.proxy.migratedFrom) {
       console.log(`   - 迁移来源: ${cfg.modules.proxy.migratedFrom}`);
     }
   } else if (cmd === 'chinese:enable' || cmd === 'chinese:disable') {
     const { loadModulesConfig, saveModulesConfig } = require('./modules-config');
-    const cfg = loadModulesConfig();
+    const stateOpt = resolvedStateDir ? { stateDir: resolvedStateDir } : {};
+    const cfg = loadModulesConfig(stateOpt);
     const enable = cmd === 'chinese:enable';
-    cfg.modules.chinese.enabled = enable;
-    cfg.modules.chinese.language = enable ? 'zh-CN' : 'en';
-    cfg.modules.chinese.lastUpdated = new Date().toISOString();
-    saveModulesConfig(cfg);
-    await install({ path: customPath, modules: { chinese: { enabled: enable, language: cfg.modules.chinese.language } } });
-    console.log(`✅ 客户端界面汉化模块已${enable ? '开启' : '关闭'}并完成 ASAR 注入同步！`);
+    const nextLang = enable ? 'zh-CN' : 'en';
+    const nextUpdatedAt = new Date().toISOString();
+
+    let useRuntimeOnly = args.includes('--live');
+    let fallbackNotice = null;
+    if (!useRuntimeOnly && process.platform === 'darwin' && !isForceMacAsar) {
+      try {
+        const targetAsar = findAsarPath(customPath);
+        const macIntegrity = inspectMacAsarIntegrity(targetAsar);
+        if (macIntegrity.isMacAppBundle) {
+          if (macIntegrity.patchRisk === 'blocked_integrity') {
+            useRuntimeOnly = true;
+            fallbackNotice = '检测到 macOS ElectronAsarIntegrity 保护，已自动切换为免改盘 CDP 运行时模式（不修改 app.asar）。';
+          } else if (macIntegrity.patchRisk === 'blocked_signature') {
+            useRuntimeOnly = true;
+            fallbackNotice = '检测到 macOS 官方应用签名保护，已自动切换为免改盘 CDP 运行时模式（不修改 app.asar）。';
+          } else if (macIntegrity.patchRisk === 'unknown_signature') {
+            useRuntimeOnly = true;
+            fallbackNotice = '未能读取完整 macOS 签名/完整性信息，为保护应用包完整性已自动切换为免改盘 CDP 运行时模式（不修改 app.asar）。';
+          }
+        }
+      } catch {
+        if (!customPath) {
+          try {
+            const liveProbe = await queryLiveWindow(cdpOptions);
+            if (liveProbe?.running && liveProbe.cdpEnabled !== false) {
+              useRuntimeOnly = true;
+              fallbackNotice = '未定位到默认安装路径但检测到运行中的 CDP 窗口，已自动切换为免改盘 CDP 运行时模式。';
+            }
+          } catch {}
+        }
+      }
+    }
+
+    if (useRuntimeOnly) {
+      if (fallbackNotice) console.log(fallbackNotice);
+      cfg.modules.chinese.enabled = enable;
+      cfg.modules.chinese.language = nextLang;
+      cfg.modules.chinese.lastUpdated = nextUpdatedAt;
+      saveModulesConfig(cfg, stateOpt);
+      if (enable) {
+        const liveRes = await injectRuntimeI18nIntoTargets({ ...cdpOptions, force: true });
+        if (liveRes.ok) {
+          console.log(`已开启简体中文配置并立即通过 CDP 注入 ${liveRes.targetCount} 个运行中目标（未修改 app.asar）。`);
+        } else if (liveRes.reloadRequired) {
+          console.log('已保存简体中文配置（免改盘模式）。检测到窗口存在旧版或外部汉化运行时，请刷新窗口（Cmd/Ctrl+R）后生效。');
+        } else {
+          console.log('已保存简体中文配置（免改盘模式）。请运行 `node cli.js watch` 或 `node cli.js live` 启动/挂载客户端即可生效。');
+        }
+      } else {
+        console.log('已关闭简体中文配置（未修改 app.asar）。请刷新（Cmd/Ctrl+R）或重启客户端恢复官方英文界面。');
+      }
+    } else {
+      await install({
+        path: customPath,
+        ...(resolvedStateDir ? { stateDir: resolvedStateDir } : {}),
+        allowIntegrityOverride: isForceMacAsar,
+        modules: { chinese: { enabled: enable, language: nextLang, lastUpdated: nextUpdatedAt } }
+      });
+      if (enable) {
+        const liveRes = await injectRuntimeI18nIntoTargets({ ...cdpOptions, force: true });
+        if (liveRes.ok && liveRes.targetCount > 0) {
+          console.log(`已同步通过 CDP 注入当前运行的 ${liveRes.targetCount} 个目标。`);
+        }
+      }
+      console.log(`客户端界面汉化模块已${enable ? '开启' : '关闭'}并完成 ASAR 注入同步。`);
+    }
   } else if (cmd === 'proxy:enable' || cmd === 'proxy:disable') {
     const { loadModulesConfig, saveModulesConfig } = require('./modules-config');
     const cfg = loadModulesConfig();
     const enable = cmd === 'proxy:enable';
+    const proxyUrlFlagIdx = args.indexOf('--proxy-url');
+    const rawFlagUrl = proxyUrlFlagIdx >= 0 ? String(args[proxyUrlFlagIdx + 1] || '').trim() : '';
+    let resolvedProxyUrl = null;
+    if (enable && rawFlagUrl) {
+      const { parseAndValidateProxyUrl } = require('./meter-proxy');
+      const check = parseAndValidateProxyUrl(rawFlagUrl);
+      if (!check.ok) {
+        throw new Error(check.error || '代理地址格式错误，需包含有效协议(http/https/socks5)与端口(1-65535)');
+      }
+      resolvedProxyUrl = check.value;
+      cfg.modules.proxy.proxyUrl = resolvedProxyUrl;
+    }
     cfg.modules.proxy.enabled = enable;
     cfg.modules.proxy.lastUpdated = new Date().toISOString();
     saveModulesConfig(cfg);
-    await install({ path: customPath, modules: { proxy: { enabled: enable } } });
-    console.log(`✅ 免 TUN 网络直连模块已${enable ? '开启' : '关闭'}并完成 ASAR 注入同步！`);
+    await install({
+      path: customPath,
+      modules: { proxy: { enabled: enable, ...(resolvedProxyUrl ? { proxyUrl: resolvedProxyUrl } : {}) } }
+    });
+    console.log(`免 TUN 网络直连模块已${enable ? '开启' : '关闭'}并完成 ASAR 注入同步。`);
   } else if (cmd === 'proxy:set') {
     const rawUrl = args[1] && !args[1].startsWith('-') ? args[1] : args[2];
     if (!rawUrl) throw new Error('请提供有效的代理地址，例如: node cli.js proxy:set http://127.0.0.1:7890');
@@ -2532,18 +3483,18 @@ async function main() {
     if (cfg.modules.proxy.enabled) {
       await install({ path: customPath, modules: { proxy: { proxyUrl: newUrl } } });
     }
-    console.log(`✅ 代理地址已更新为: ${newUrl}`);
+    console.log(`代理地址已更新为: ${newUrl}`);
   } else if (cmd === 'proxy:test') {
     const { loadModulesConfig, testProxyHealth } = require('./modules-config');
     const cfg = loadModulesConfig();
     const urlToTest = args[1] && !args[1].startsWith('-') ? args[1] : cfg.modules.proxy.proxyUrl;
-    console.log(`🔍 正在分层检测代理地址连通性: ${urlToTest}...`);
+    console.log(`正在分层检测代理地址连通性: ${urlToTest}...`);
     const r = await testProxyHealth(urlToTest);
-    console.log(`  - 1. 配置格式验证: ${r.configValid ? '✅ 合法' : '❌ 错误'}`);
-    console.log(`  - 2. 本地代理端口: ${r.proxyReachable ? '✅ 可连接' : '❌ 无法连接'}`);
-    console.log(`  - 3. 实际网络连通: ${r.internetReachable ? '✅ 可访问公网' : '⚠️ 无法访问公网 (可能节点无境外连接)'}`);
+    console.log(`  - 1. 配置格式验证: ${r.configValid ? '合法' : '错误'}`);
+    console.log(`  - 2. 本地代理端口: ${r.proxyReachable ? '可连接' : '无法连接'}`);
+    console.log(`  - 3. 实际网络连通: ${r.internetReachable ? '可访问公网' : '无法访问公网 (可能节点无境外连接)'}`);
     console.log(`  - 4. 真实模型请求: 待通过真实在线会话验证 (分层标定)`);
-    if (r.error) console.log(`  ⚠️ 诊断提示: ${r.error}`);
+    if (r.error) console.log(`  原因说明: ${r.error}`);
   } else if (cmd === 'proxy:launch' || cmd === 'proxy:launcher') {
     const {
       resolveAntigravityExecutable,
@@ -2585,7 +3536,7 @@ async function main() {
         windowsHide: false
       });
       child.unref();
-      console.log(`✅ 已免改盘启动 Antigravity (PID: ${child.pid || 'unknown'})`);
+      console.log(`已免改盘启动 Antigravity (PID: ${child.pid || 'unknown'})`);
       console.log(`   - 可执行文件: ${exePath}`);
       console.log(`   - 本地代理: ${redactProxyUrl(spec.proxyUrl)}`);
       console.log('   - 说明: 不修改 app.asar，Antigravity 自动升级后依然可用。');
@@ -2599,7 +3550,7 @@ async function main() {
         createShortcut: !args.includes('--no-shortcut'),
         recoverCliPath: path.join(__dirname, 'cli.js')
       });
-      console.log('✅ 已生成独立免 TUN 启动器（零改 app.asar，跨客户端升级有效）：');
+      console.log('已生成独立免 TUN 启动器（不修改 app.asar，跨客户端升级有效）：');
       console.log(`   - 启动脚本: ${res.launcherPath}`);
       if (res.shortcutPath) console.log(`   - 桌面快捷方式: ${res.shortcutPath}`);
       console.log(`   - 目标程序: ${res.exePath}`);
@@ -2665,7 +3616,7 @@ async function main() {
     const detectRes = resolveCliExecutable(cliPathArg);
     if (!detectRes.ok) {
       if (wantJson) console.log(JSON.stringify(detectRes, null, 2));
-      else console.error(`❌ ${detectRes.error}`);
+      else console.error(`${detectRes.error}`);
       process.exitCode = 1;
       return;
     }
@@ -2681,12 +3632,12 @@ async function main() {
       console.log(JSON.stringify(launchRes, null, 2));
     } else if (launchRes.ok) {
       const accLabel = launchRes.account ? `, 独立账号: ${launchRes.account}` : '';
-      console.log(`✅ CLI ${dryRun ? '预检' : '启动'}成功: ${launchRes.cliPath} (工作区: ${launchRes.cwd}, 模型: ${launchRes.model}${accLabel})`);
+      console.log(`CLI ${dryRun ? '预检' : '启动'}成功: ${launchRes.cliPath} (工作区: ${launchRes.cwd}, 模型: ${launchRes.model}${accLabel})`);
       if (launchRes.isolatedDir) {
         console.log(`   凭据隔离: ${launchRes.isolatedDir} (已隔离系统 Keyring，互不覆盖)`);
       }
     } else {
-      console.error(`❌ CLI 启动失败: ${launchRes.error}`);
+      console.error(`CLI 启动失败: ${launchRes.error}`);
     }
     if (!launchRes.ok) process.exitCode = 1;
   } else if (cmd === 'context-set') {
@@ -2714,10 +3665,10 @@ async function main() {
     if (wantJson) {
       console.log(JSON.stringify(res, null, 2));
     } else if (res.ok) {
-      console.log(`✅ 已立即保存模型 ${res.model} 的 CLI 上下文偏好 (${res.mode}${res.limitTokens ? `: ${res.limitTokens}` : ''}).`);
+      console.log(`已立即保存模型 ${res.model} 的 CLI 上下文偏好 (${res.mode}${res.limitTokens ? `: ${res.limitTokens}` : ''}).`);
       console.log(`   生效时机: ${res.effectiveTiming.explanation}`);
     } else {
-      console.error(`❌ 保存失败: ${res.error}`);
+      console.error(`保存失败: ${res.error}`);
     }
     if (!res.ok) process.exitCode = 1;
   } else if (cmd === 'context-status') {
@@ -2752,7 +3703,7 @@ async function main() {
     if (wantJson) {
       console.log(JSON.stringify(report, null, 2));
     } else {
-      console.log(`🔍 CLI 上下文状态 | 二进制: ${cliBin || '未检测到'}${cliGate ? ` (${cliGate.status}, Gate3A=${cliGate.gate3a?.limit ?? '动态'})` : ''}`);
+      console.log(`CLI 上下文状态 | 二进制: ${cliBin || '未检测到'}${cliGate ? ` (${cliGate.status}, Gate3A=${cliGate.gate3a?.limit ?? '动态'})` : ''}`);
       if (resolved) {
         console.log(`   模型 ${resolved.model}: 有效上限=${resolved.limitTokens ?? '未知'} (来源: ${resolved.budgetSource})`);
       }
@@ -2769,10 +3720,10 @@ async function main() {
       stateDir: stateDirArg
     });
     if (srv.reused) {
-      console.log(`🌐 [Antigravity CLI 看板] 已复用运行中实例: ${srv.url} (PID: ${srv.pid})`);
+      console.log(`Antigravity CLI 看板已复用运行中实例: ${srv.url} (PID: ${srv.pid})`);
     } else {
-      console.log(`🚀 [Antigravity CLI 看板] 已启动 (仅监听 127.0.0.1): ${srv.url} (PID: ${srv.pid})`);
-      console.log('   💡 脱离 Antigravity 桌面端也能独立运行与实时监控并发多 CLI 会话. 按 Ctrl+C 退出.');
+      console.log(`Antigravity CLI 看板已启动 (仅监听 127.0.0.1): ${srv.url} (PID: ${srv.pid})`);
+      console.log('   可脱离 Antigravity 桌面端独立运行，实时监控并发多 CLI 会话. 按 Ctrl+C 退出.');
       await new Promise(() => {});
     }
   } else if (cmd === 'statusline') {
@@ -2785,7 +3736,7 @@ async function main() {
     const pidArg = args.includes('--target-pid') ? Number(args[args.indexOf('--target-pid') + 1]) : process.ppid;
     const companionPidEnv = Number(process.env.AG_METER_COMPANION_PID || 0);
 
-    // 尝试非阻塞检查 stdin 是否传入了 JSON 数据 (例如 StatusLineData)，绝不使用同步阻塞 readFileSync(0)
+    // 尝试非阻塞检查 stdin 是否传入了 JSON 数据 (例如 StatusLineData)，不使用同步阻塞 readFileSync(0)
     let stdinSessionId = null;
     let stdinModel = null;
     let stdinCwd = null;
@@ -2879,7 +3830,7 @@ async function main() {
       }
     }
 
-    // 5. 严格防串线约束：若绑定尚未建立，保持 currentSession = null，显示等待当前会话，严禁借用其他会话数字
+    // 5. 严格防串线约束：若绑定尚未建立，保持 currentSession = null，显示等待当前会话，不要借用其他会话数字
     const line = formatCliStatusLine(currentSession);
     process.stdout.write(line + '\n');
   } else if (cmd === 'install-cli' || (cmd === 'install' && isCliTarget)) {
@@ -2889,7 +3840,7 @@ async function main() {
     if (!res.ok) {
       throw new Error(res.error || 'CLI 终端常驻适配安装失败');
     }
-    console.log(`✅ [Antigravity CLI 常驻监控] 安装成功:`);
+    console.log(`Antigravity CLI 常驻监控安装成功:`);
     console.log(`   - 代理入口脚本: ${res.proxyScript} (已备份至 ${path.basename(res.backupPath)})`);
     console.log(`   - 状态行联动: ${res.statusLineConfigured ? `已注入 ${res.settingsPath}` : '未配置'}`);
     console.log(`   - 终端生效: 普通 CMD / PowerShell 直接输入 agy 即可在窗口标题栏与状态行实时常驻显示上下文！`);
@@ -2900,13 +3851,13 @@ async function main() {
     if (!res.ok) {
       throw new Error(res.error || 'CLI 终端常驻适配还原失败');
     }
-    console.log(`✅ [Antigravity CLI 常驻监控] 已无损还原:`);
+    console.log(`Antigravity CLI 常驻监控已还原:`);
     console.log(`   - 代理脚本还原: ${res.scriptRestored ? '已恢复官方原版/备份' : '无需变更'}`);
     console.log(`   - 状态行配置还原: ${res.statusLineRestored ? '已清理 settings.json' : '未配置'}`);
   } else if (cmd === 'status-cli') {
     const { statusCliAdapter } = require('./meter-cli-adapter');
     const st = statusCliAdapter();
-    console.log(`🔍 [Antigravity CLI 启动链路与监控状态]`);
+    console.log(`Antigravity CLI 启动链路与监控状态:`);
     console.log(`   - 代理入口: ${st.proxyScript || '未检测到'}`);
     console.log(`   - 常驻监视状态: ${st.isAdapted ? '已挂接伴随监视' : '未挂接'}`);
     console.log(`   - 原版备份存在: ${st.backupExists ? '是' : '否'}`);
@@ -2929,7 +3880,7 @@ async function main() {
 
 if (require.main === module) {
   main().catch(error => {
-    console.error('❌ 执行失败:', error.message);
+    console.error('执行失败:', error.message);
     process.exitCode = 1;
   });
 }
@@ -2942,14 +3893,18 @@ module.exports = {
   discoverHostOriginsWithoutCdp,
   buildManualCdpRestartGuidance,
   formatManualCdpLaunchCommand,
+  formatDirectMacCdpLaunchCommand,
+  terminateProcessGracefully,
   runLiveCommand,
   cmdLive,
+  cmdUpdate,
   ensureLiveWindowAvailable,
   isRunningInsideAntigravitySession,
   resolveAntigravityHostTarget,
   isAntigravityHostRunning,
   pickAvailableCdpPort,
   launchAntigravityHostWithCdp,
+  activateAntigravityHostWindow,
   quitAntigravityHostGracefully,
   confirmInteractiveRelaunch,
   waitForLiveWindowReady,

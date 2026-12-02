@@ -38,6 +38,7 @@ test('Phase 6 backend: CloudCode tools:[] + mode:NONE、不启动子进程、输
   }, {
     accessToken: 'ya29.fake_access_token_value',
     projectId: 'proj-test-123',
+    directGoogleInternalApiEnabled: true,
     fetch: customFetch
   });
 
@@ -269,9 +270,23 @@ test('Phase 6 UI: 默认关闭、8 项门禁、Tab 仅填入草稿不自动发�
     });
     pendingResolve({ ok: true, suggestion: '发一条消息，确认能收到回复', model: 'gemini-3-flash' });
     await p2;
+    // 候选返回后：只显示浅色建议与左侧「Tab 填入」，不播放点阵、不写入草稿
+    const shownState = api.getNextPromptStateForTest();
+    assert.equal(shownState.ghostHidden, false);
+    assert.equal(shownState.tabHintVisible, true, '建议左侧必须显示「Tab 填入」提示');
+    assert.equal(shownState.particleRunning, false, '候选返回时不得播放点阵');
+    assert.equal(shownState.accepting, false);
+    assert.equal(edA.textContent, '', '按 Tab 前候选不得写入草稿');
     sandbox.document.dispatchEvent({ type: 'keydown', key: 'Tab', target: edA, preventDefault() {} });
+    if (api.getNextPromptStateForTest().accepting) {
+      // 点阵组字进行中：草稿仍为空；再按一次 Tab 立即落成草稿
+      assert.equal(edA.textContent, '', '组字完成前不得提前写入草稿');
+      assert.equal(api.getNextPromptStateForTest().tabHintVisible, false, '按 Tab 后隐藏提示');
+      sandbox.document.dispatchEvent({ type: 'keydown', key: 'Tab', target: edA, preventDefault() {} });
+    }
     assert.equal(edA.textContent, '发一条消息，确认能收到回复');
     assert.equal(api.getNextPromptStateForTest().ghostHidden, true);
+    assert.equal(api.getNextPromptStateForTest().accepting, false);
 
     // 3. 验收场景 4：主会话预测请求在途，切到支线且支线已有草稿时，迟到结果被丢弃且支线草稿不被覆盖
     edA.textContent = '';
@@ -294,4 +309,107 @@ test('Phase 6 UI: 默认关闭、8 项门禁、Tab 仅填入草稿不自动发�
   } finally {
     api.dispose();
   }
+});
+
+test('#143 live 模式：/predict-next-prompt 必须在 ALLOWED_ROUTES 白名单内（否则 403），账号管理器暴露令牌刷新', () => {
+  const live = require('./live-host');
+  assert.ok(live.ALLOWED_ROUTES.includes('/predict-next-prompt'), 'live-host 必须放行 /predict-next-prompt');
+  const accounts = require('./meter-accounts');
+  const mgr = accounts.getSharedAccountsManager({});
+  assert.equal(typeof mgr.ensureFreshTokenForAccount, 'function');
+});
+
+test('B 点阵粒子组字（素材 a_b.html 方案 B · 弧线涌入）：分词、逐词时间表、点阵山峰、贝塞尔落点；减少动态效果不播放', () => {
+  const P = require('./src/renderer/next-prompt-particles');
+  // 分词：英文按单词带标点，中文 1~2 字语块并吸收紧邻标点，保留空格与换行
+  const en = P.tokenizeText('Remind me to call Maya, then' + String.fromCharCode(10) + 'book a table.').filter(t => t.type === 'token').map(t => t.text);
+  assert.deepEqual(en, ['Remind', 'me', 'to', 'call', 'Maya,', 'then', 'book', 'a', 'table.']);
+  const zh = P.tokenizeText('明天上午提醒我，再订桌。').filter(t => t.type === 'token').map(t => t.text);
+  assert.ok(zh.every(t => t.replace(/[，。]/g, '').length <= 2), '中文按 1~2 字语块');
+  assert.equal(zh.join(''), '明天上午提醒我，再订桌。');
+  assert.deepEqual(P.tokenizeText('   '), []);
+  // 时间表：首词在山峰升起后起飞、单调递增、组字窗口封顶；逗号后停顿更长
+  const sch = P.buildTokenSchedule(['Remind', 'me', 'to', 'call', 'Maya,', 'then', 'book']);
+  assert.equal(sch.starts[0], P.PREP_SEC);
+  for (let i = 1; i < sch.starts.length; i++) assert.ok(sch.starts[i] > sch.starts[i - 1]);
+  assert.ok(sch.assembleSec <= P.MAX_ASSEMBLE_SEC);
+  assert.ok((sch.starts[5] - sch.starts[4]) > (sch.starts[4] - sch.starts[3]), '逗号后停顿');
+  const long = P.buildTokenSchedule(Array.from({ length: 80 }, (_, i) => 'w' + i));
+  assert.equal(long.assembleSec, P.MAX_ASSEMBLE_SEC, '长建议组字窗口封顶');
+  assert.ok(sch.totalSec > sch.starts[sch.starts.length - 1] + P.FLIGHT_SEC, '最后一词落定后才结束');
+  // 点阵山峰：峰顶最高、两端渐隐为 0、随峰心漂移
+  const peak = P.sampleEmitterHeightAt(0.5, 0.5, 0, 40);
+  assert.ok(peak > P.sampleEmitterHeightAt(0.3, 0.5, 0, 40));
+  assert.equal(P.sampleEmitterHeightAt(0.02, 0.5, 0, 40), 0);
+  assert.equal(P.sampleEmitterHeightAt(0.98, 0.5, 0, 40), 0);
+  assert.ok(P.sampleEmitterHeightAt(0.62, 0.62, 0, 40) > P.sampleEmitterHeightAt(0.62, 0.4, 0, 40));
+  // 贝塞尔：起止点精确
+  const p = { x0: 10, y0: 90, c1x: 20, c1y: 10, c2x: 60, c2y: 5, tx: 80, ty: 20 };
+  assert.deepEqual(P.bezierAt(p, 0), { x: 10, y: 90 });
+  assert.deepEqual(P.bezierAt(p, 1), { x: 80, y: 20 });
+
+  // 减少动态效果：不播放，文字直接可见（返回 null）
+  const pending = { classList: { removed: [], remove(c) { this.removed.push(c); }, add() {} } };
+  const res = P.startParticleCompose({
+    document: { getElementById: () => null, createElement: () => ({}), head: null },
+    window: { matchMedia: () => ({ matches: true }) },
+    ghostEl: { getBoundingClientRect: () => ({ left: 0, top: 0 }) },
+    textEl: pending,
+    text: '继续验证'
+  });
+  assert.equal(res, null);
+  assert.deepEqual(pending.classList.removed, ['ag-np-particle-pending'], '减少动态效果时必须立即显示真实文字');
+});
+
+test('B 点阵：进入组字态不做 opacity 过渡（不先闪现真实文字），揭示时才淡入', () => {
+  const P = require('./src/renderer/next-prompt-particles');
+  assert.match(P.PARTICLE_CSS, /\.ag-np-ghost-text\.ag-np-particle-pending \{ opacity: 0; transition: none;/);
+  assert.match(P.PARTICLE_CSS, /\.ag-np-ghost-text \{ transition: opacity 220ms ease; \}/);
+});
+
+test('下一句：模型用目录别名；Tab 先组字后写入；写入只走一条通道，不因异步编辑器读回为空而重复插入', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'next-prompt.js'), 'utf8');
+  // 模型：宿主只认 MODEL_* 别名
+  assert.match(src, /function resolveNextPromptModelAlias\(\)/);
+  assert.match(src, /\/\^MODEL_\/\.test\(alias\)/);
+  assert.match(src, /model: opts\.model \|\| resolveNextPromptModelAlias\(\)/);
+  // 展示不播点阵；Tab 才组字
+  const renderAt = src.indexOf('function renderNextPromptGhost(');
+  const renderBody = src.slice(renderAt, src.indexOf('function extractTurnsFromVisibleConversationDom', renderAt));
+  assert.doesNotMatch(renderBody, /startParticleCompose/);
+  assert.match(src, /beginAcceptNextPrompt\(comp\);/);
+  assert.match(src, /onDone: \(\) => \{\s*if \(nextPromptState\.accepting !== acc\) return;/);
+  // 写入：execCommand 成功或事件被编辑器接收就停止
+  assert.match(src, /if \(!applied\) \{\s*try \{\s*if \(typeof ClipboardEvent === 'function'/);
+  assert.match(src, /applied = pasteEv\.defaultPrevented;/);
+  assert.match(src, /applied = biEv\.defaultPrevented;/);
+  assert.doesNotMatch(src, /if \(!applied \|\| readEditorDraftText\(editor\)\.trim\(\) !== text\)/);
+});
+
+test('下一句预测：采用 PR #143 提示词（倾向给出可执行建议、只在无上下文或只能说空话时弃权）；CloudCode 429 后冷却直接走回退，超时不串行叠加', async () => {
+  const np = require('./meter-next-prompt');
+  const { systemPrompt } = np.buildPredictionPrompts({ language: 'zh-CN', recentGoals: [], preferences: [], taskChecklist: { completed: [], inProgress: [], pending: [] }, olderTurns: [], lastUserText: 'x', lastAssistantText: 'y' }, 'enhanced');
+  assert.match(systemPrompt, /prefer giving a helpful concrete suggestion rather than abstaining/);
+  assert.match(systemPrompt, /NO_SUGGESTION only in these narrow cases/);
+  assert.doesNotMatch(systemPrompt, /offers two or more choices/);
+  assert.ok(np.DEFAULT_TIMEOUT_MS <= 6000, '单次 CloudCode 超时不超过 6s');
+
+  np.resetCloudCodeCooldownForTest();
+  let cloudCalls = 0;
+  const fakeFetch = async () => { cloudCalls += 1; return { ok: false, status: 429, text: async () => JSON.stringify({ error: { message: 'Resource has been exhausted' } }) }; };
+  let fbCalls = 0;
+  const connect = async () => ({ call: async () => { fbCalls += 1; return { response: '把卡片高度上限再实测一遍' }; } });
+  const input = { cascadeId: 'c', turnId: 't', turns: [{ role: 'user', sourceType: 'user', text: '修一下卡片', status: 'completed' }, { role: 'assistant', sourceType: 'assistant', text: '已修复卡片高度上限。', status: 'completed' }] };
+  const opts = { fetch: fakeFetch, accessToken: 'tok', projectId: 'p', directGoogleInternalApiEnabled: true, allowGetModelResponseFallback: true, connect };
+  const r1 = await np.predictNextPromptAsync(input, opts);
+  assert.equal(r1.suggestion, '把卡片高度上限再实测一遍');
+  assert.equal(r1.transport, 'get_model_response_fallback');
+  assert.match(String(r1.cloudCodeError), /429/);
+  const afterFirst = cloudCalls;
+  assert.ok(afterFirst >= 1);
+  const r2 = await np.predictNextPromptAsync(input, opts);
+  assert.equal(r2.suggestion, '把卡片高度上限再实测一遍');
+  assert.equal(cloudCalls, afterFirst, '冷却期内不再请求 CloudCode');
+  assert.equal(fbCalls, 2);
+  np.resetCloudCodeCooldownForTest();
 });

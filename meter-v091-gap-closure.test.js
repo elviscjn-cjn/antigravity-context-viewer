@@ -348,7 +348,7 @@ test('v0.9.1 发布 / P1-2: 账号切换即使 revision 相同也必须绕过 un
   }
 });
 
-test('v0.9.1 P0 / A: 尺寸角标全局单例，ResizeObserver 重排绝不创建角标', async () => {
+test('尺寸角标全局单例，ResizeObserver 重排不创建角标', async () => {
   const h = harness();
   const api = h.sandbox.__AGContextMeter;
   try {
@@ -366,7 +366,7 @@ test('v0.9.1 P0 / A: 尺寸角标全局单例，ResizeObserver 重排绝不创�
   }
 });
 
-test('v0.9.1 P0 / B: 缩放拖动全程只有 1 个角标，松手后归零；拖拽卡片保持可见在视口内', async () => {
+test('缩放拖动全程只有 1 个角标，松手后归零；拖拽卡片保持可见在视口内', async () => {
   const h = harness();
   const api = h.sandbox.__AGContextMeter;
   try {

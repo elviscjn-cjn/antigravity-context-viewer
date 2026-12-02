@@ -9,7 +9,7 @@
  * 2. 以 fail-closed 方式安全读写 ~/.gemini/config/hooks.json 中的 "post-compact-rehydrate" 条目，
  *    严格保留用户其他已有 Hook（如 herdr 等）；
  * 3. 探测 Python 3.10+ 运行环境并生成跨平台兼容的 Hook 调用命令；
- * 4. 在测试模式下强制隔离路径，绝不触碰真实宿主环境配置。
+ * 4. 在测试模式下强制隔离路径，不触碰真实宿主环境配置。
  */
 
 const fs = require('fs');
@@ -224,9 +224,19 @@ function resolvePosixCommandInPath(cmdName, envPath = process.env.PATH) {
 }
 
 function formatResolvedPythonResult(cand, parsed, resolvedPosix, targetPlatform) {
-  const command = targetPlatform !== 'win32' && cand.preferBare
-    ? (resolvedPosix || parsed.executable || cand.command)
-    : (cand.preferBare ? cand.command : (parsed.executable || cand.command));
+  let command;
+  if (targetPlatform !== 'win32') {
+    if (cand.preferBare) {
+      command = resolvedPosix || parsed.executable || cand.command;
+    } else if (typeof cand.command === 'string' && cand.command.startsWith('/')) {
+      // 保留词法符号链接路径（如 /opt/homebrew/bin/python3），不落入版本化 Cellar 真实路径
+      command = cand.command;
+    } else {
+      command = parsed.executable || cand.command;
+    }
+  } else {
+    command = cand.preferBare ? cand.command : (parsed.executable || cand.command);
+  }
   return {
     ok: true,
     command,
@@ -902,7 +912,7 @@ function executeRestoreRehydrate(options = {}, pyInfo) {
     ? modState.preexistingScriptBackupPath
     : `${deployedScriptPath}.pre-plugin.bak`;
 
-  // 分支 1：非显式卸载下若未曾由本插件接管托管，绝不删除或覆盖用户独立部署的 Hook 与脚本
+  // 分支 1：非显式卸载下若未曾由本插件接管托管，不删除或覆盖用户独立部署的 Hook 与脚本
   if (!forceRemove && !isManaged) {
     if (modState.enabled !== false) {
       writeRehydrateModuleState({
@@ -929,7 +939,7 @@ function executeRestoreRehydrate(options = {}, pyInfo) {
     };
   }
 
-  // 分支 2：默认恢复（如「全部恢复官方默认」 / restore --all），精准退回插件接管前状态
+  // 分支 2：默认恢复（如「全部恢复官方默认」 / restore --all），准确退回插件接管前状态
   if (!forceRemove) {
     const needsPreScriptRestore = Boolean(modState.hadPreexistingScript && modState.preexistingScriptBackupPath);
     if (needsPreScriptRestore) {

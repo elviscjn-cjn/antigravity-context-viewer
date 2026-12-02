@@ -510,3 +510,28 @@ test('Google AI Ultra 套餐预设模式与多语言下不误套 Pro $19.99 与 
     api.dispose();
   }
 });
+
+test('档位覆盖与实时档位不一致时，官方参考价不得回退到实时档位的价格（Ultra 覆盖 + 实时 Pro 不能显示 $19.99）', () => {
+  const liveProWithPrice = {
+    status: 'identified',
+    tierKey: 'pro',
+    tierName: 'Google AI Pro',
+    planName: 'Google AI Pro',
+    multiplier: 1,
+    officialPriceMonthly: 19.99,
+    email: 'tier.mismatch@example.com'
+  };
+  const overridden = core.resolveEffectivePlanStatus(liveProWithPrice, { planTierOverride: 'ultra' }, { currentEmail: 'tier.mismatch@example.com' });
+  assert.equal(overridden.tierKey, 'ultra');
+  assert.notEqual(overridden.officialPriceMonthly, 19.99, 'Ultra 覆盖下不得把 Pro 的 19.99 当作官方参考价');
+  assert.equal(overridden.officialPriceMonthly, null, 'Ultra 参考价是区间，没有单一美元价');
+
+  // 实时档位与生效档位一致时仍沿用实时价格
+  const same = core.resolveEffectivePlanStatus(liveProWithPrice, null, { currentEmail: 'tier.mismatch@example.com' });
+  assert.equal(same.tierKey, 'pro');
+  assert.equal(same.officialPriceMonthly, 19.99);
+
+  // 覆盖为 Pro 与实时 Pro 一致：价格保持
+  const sameOverride = core.resolveEffectivePlanStatus(liveProWithPrice, { planTierOverride: 'pro' }, { currentEmail: 'tier.mismatch@example.com' });
+  assert.equal(sameOverride.officialPriceMonthly, 19.99);
+});

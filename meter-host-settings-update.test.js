@@ -533,10 +533,12 @@ test('Phase 7.1: 宿主原生设置融合单实例挂载、无损切换与恢复
     const pageEl = h.docElements.get('ag-cm-host-settings-page');
     assert.equal(pageEl.hidden, false);
 
-    // 双向实时同步 1：在宿主设置专页切换 下一句预测 -> 插件面板复选框同步改变并保存
+    // 双向实时同步 1：在宿主设置专页切换 下一句预测（总开关默认关闭时先弹风险确认框，确认后两开关同步开启）
     const hsSwNext = h.docElements.get('ag-ns-sw-nextPromptEnabled');
     assert.ok(hsSwNext, '必须渲染 #ag-ns-sw-nextPromptEnabled');
     hsSwNext.click();
+    const dqConfirmOk = h.docElements.get('ag-ns-dq-confirm-ok');
+    if (dqConfirmOk) dqConfirmOk.click();
     assert.equal(h.elements.get('chk-next-prompt-enabled').checked, true);
     assert.equal(api.getUpdateStateForTest().nextPromptEnabled, true);
     assert.equal(hsSwNext.getAttribute('aria-checked'), 'true');
@@ -730,7 +732,7 @@ test('Phase 7.2: live-host HTTP /apply-update 与 /shutdown 并发防早退保�
   }
 });
 
-test('Phase 7.3: 底栏开关解耦、#csb-group-status 直达与窄窗优先露出 + 新增三语零括号检验', async () => {
+test('Phase 7.3: 底栏开关解耦、#csb-group-status 直达与窄窗优先露出 + 新增三语不带括号检验', async () => {
   // 1. 静态检查: #composer-status-bar 初始 hidden 且 Shadow DOM 严格隐身（防 Issue #101 顶栏泄露）
   assert.match(TPL_SOURCE, /<div id="composer-status-bar" class="composer-status-bar" data-dock="composer" hidden>/);
   assert.match(STYLES_SOURCE, /:host #composer-status-bar,\s*\.composer-status-bar\[hidden\]\s*\{\s*display:\s*none !important;/);
@@ -769,6 +771,268 @@ test('Phase 7.3: 底栏开关解耦、#csb-group-status 直达与窄窗优先露
     statusBtn.click();
     assert.equal(h.elements.get('panel-tokens').hidden, false, '#csb-group-status 点击必须直达实时请求与用量面板');
     assert.equal(h.elements.get('token-five-line-card').hidden, true, '必须保持 token-five-line-card 隐藏契约');
+  } finally {
+    api.dispose();
+  }
+});
+
+
+test('Issue #124: 普通 [role="dialog"] 提示弹窗与单一按钮确认框不得被误注入宿主设置导航', async () => {
+  const h = createHostSettingsTestHarness({ initialBackendVersion: '0.9.3' });
+  const api = h.sandbox.__AGContextMeter;
+  try {
+    await h.flush();
+
+    // 1. 复现归档会话后右下角出现的 Conversation Archived [role="dialog"] 提示条（含 × 关闭与 Undo）
+    const toast = h.createMockNode('div');
+    toast.setAttribute('role', 'dialog');
+    const toastHeader = h.createMockNode('div');
+    const toastTitle = h.createMockNode('span');
+    toastTitle.textContent = 'Conversation Archived';
+    const toastClose = h.createMockNode('button');
+    toastClose.textContent = '×';
+    toastHeader.appendChild(toastTitle);
+    toastHeader.appendChild(toastClose);
+    const toastBody = h.createMockNode('div');
+    toastBody.textContent = 'View archived in the sidebar';
+    const toastUndo = h.createMockNode('button');
+    toastUndo.textContent = 'Undo';
+    toast.appendChild(toastHeader);
+    toast.appendChild(toastBody);
+    toast.appendChild(toastUndo);
+    h.bodyNode.appendChild(toast);
+
+    assert.equal(api.syncHostSettingsForTest(), false, '归档提示弹窗不得匹配为宿主设置弹窗');
+    assert.equal(h.docElements.get('ag-cm-host-settings-nav'), undefined, '不得挂载 #ag-cm-host-settings-nav');
+    assert.equal(toastHeader.children.length, 2, '归档提示头部子节点数量必须保持不变');
+
+    // 2. 仅包含单个关键词的普通确认框（如 Cancel + Remove Account）同样不得误挂载
+    toast.remove();
+    const confirmDlg = h.createMockNode('div');
+    confirmDlg.setAttribute('role', 'dialog');
+    const confirmActions = h.createMockNode('div');
+    const btnCancel = h.createMockNode('button');
+    btnCancel.textContent = 'Cancel';
+    const btnRemoveAcc = h.createMockNode('button');
+    btnRemoveAcc.textContent = 'Remove Account';
+    confirmActions.appendChild(btnCancel);
+    confirmActions.appendChild(btnRemoveAcc);
+    const confirmMsg = h.createMockNode('div');
+    confirmMsg.textContent = 'Are you sure?';
+    confirmDlg.appendChild(confirmActions);
+    confirmDlg.appendChild(confirmMsg);
+    h.bodyNode.appendChild(confirmDlg);
+
+    assert.equal(api.syncHostSettingsForTest(), false, '仅有单个关键词按钮的普通 [role="dialog"] 不得误挂载');
+    assert.equal(h.docElements.get('ag-cm-host-settings-nav'), undefined);
+
+    // 3. 无 .settings-modal-container / settings-nav-item-* 但包含 >= 2 个设置分类导航的真实设置 [role="dialog"] 仍可正常挂载
+    confirmDlg.remove();
+    const genericSettingsDlg = h.createMockNode('div');
+    genericSettingsDlg.setAttribute('role', 'dialog');
+    genericSettingsDlg.getBoundingClientRect = () => ({ left: 200, top: 80, width: 900, height: 600, right: 1100, bottom: 680 });
+    const navWrap = h.createMockNode('div');
+    const navBtn1 = h.createMockNode('button');
+    navBtn1.textContent = 'General';
+    const navBtn2 = h.createMockNode('button');
+    navBtn2.textContent = 'Appearance';
+    navWrap.appendChild(navBtn1);
+    navWrap.appendChild(navBtn2);
+    const pane = h.createMockNode('div');
+    pane.textContent = 'Settings Content';
+    genericSettingsDlg.appendChild(navWrap);
+    genericSettingsDlg.appendChild(pane);
+    h.bodyNode.appendChild(genericSettingsDlg);
+
+    assert.equal(api.syncHostSettingsForTest(), true, '具备 >= 2 个真实设置分类导航的 [role="dialog"] 仍应正常挂载');
+    assert.ok(h.docElements.get('ag-cm-host-settings-nav'), '应成功挂载 #ag-cm-host-settings-nav');
+  } finally {
+    api.dispose();
+  }
+});
+
+
+test('Regression: 对话搜索弹窗等非设置 [role="dialog"] 不得误挂载 Context Meter 导航项', async () => {
+  const h = createHostSettingsTestHarness();
+  const api = h.sandbox.__AGContextMeter;
+  try {
+    await h.flush();
+
+    // 1. 复现 Antigravity 对话搜索弹窗（顶栏含「对话管理」下拉、筛选按钮与搜索框，下方为会话列表）
+    const searchDialog = h.createMockNode('div');
+    searchDialog.setAttribute('role', 'dialog');
+    const searchHeader = h.createMockNode('div');
+    const scopeBtn = h.createMockNode('button');
+    scopeBtn.textContent = '对话管理';
+    const filterBtn = h.createMockNode('button');
+    filterBtn.setAttribute('aria-label', 'Filter');
+    const searchInput = h.createMockNode('input');
+    searchInput.setAttribute('type', 'text');
+    searchInput.setAttribute('placeholder', 'Search conversations');
+    searchHeader.appendChild(scopeBtn);
+    searchHeader.appendChild(filterBtn);
+    searchHeader.appendChild(searchInput);
+
+    const resultsList = h.createMockNode('div');
+    resultsList.setAttribute('role', 'listbox');
+    const row1 = h.createMockNode('button');
+    row1.textContent = 'Browser';
+    const row2 = h.createMockNode('button');
+    row2.textContent = 'General';
+    resultsList.appendChild(row1);
+    resultsList.appendChild(row2);
+
+    searchDialog.appendChild(searchHeader);
+    searchDialog.appendChild(resultsList);
+    h.bodyNode.appendChild(searchDialog);
+
+    assert.equal(api.syncHostSettingsForTest(), false, '对话搜索弹窗不得触发 Context Meter 设置导航挂载');
+    assert.equal(h.bodyNode.querySelector('#ag-cm-host-settings-nav'), null, '搜索弹窗内不得出现 #ag-cm-host-settings-nav');
+
+    // 1b. 无 placeholder 且无 listbox 角色的裸搜索弹窗（即使结果行里含 "Browser"）也不得误挂载
+    searchDialog.remove();
+    const bareSearchDialog = h.createMockNode('div');
+    bareSearchDialog.setAttribute('role', 'dialog');
+    const bareHeader = h.createMockNode('div');
+    const bareScopeBtn = h.createMockNode('button');
+    bareScopeBtn.textContent = '对话管理';
+    const bareFilterBtn = h.createMockNode('button');
+    const bareInput = h.createMockNode('input');
+    bareHeader.appendChild(bareScopeBtn);
+    bareHeader.appendChild(bareFilterBtn);
+    bareHeader.appendChild(bareInput);
+    const bareList = h.createMockNode('div');
+    const bareConv = h.createMockNode('div');
+    bareConv.textContent = 'Browser issue thread';
+    bareList.appendChild(bareConv);
+    bareSearchDialog.appendChild(bareHeader);
+    bareSearchDialog.appendChild(bareList);
+    h.bodyNode.appendChild(bareSearchDialog);
+
+    assert.equal(api.syncHostSettingsForTest(), false, '无 placeholder 的搜索弹窗同样不得触发 Context Meter 挂载');
+    assert.equal(h.bodyNode.querySelector('#ag-cm-host-settings-nav'), null);
+
+    // 2. 通用确认弹窗同样不得误挂载
+    bareSearchDialog.remove();
+    const confirmDialog = h.createMockNode('div');
+    confirmDialog.setAttribute('role', 'dialog');
+    const body = h.createMockNode('div');
+    body.textContent = 'Are you sure?';
+    const footer = h.createMockNode('div');
+    const cancelBtn = h.createMockNode('button');
+    cancelBtn.textContent = 'Cancel';
+    const okBtn = h.createMockNode('button');
+    okBtn.textContent = 'Confirm';
+    footer.appendChild(cancelBtn);
+    footer.appendChild(okBtn);
+    confirmDialog.appendChild(body);
+    confirmDialog.appendChild(footer);
+    h.bodyNode.appendChild(confirmDialog);
+
+    assert.equal(api.syncHostSettingsForTest(), false, '普通确认弹窗不得触发 Context Meter 设置导航挂载');
+    assert.equal(h.bodyNode.querySelector('#ag-cm-host-settings-nav'), null);
+
+    // 3. 真正的原生设置弹窗仍能正常挂载
+    confirmDialog.remove();
+    h.mountHostSettingsModal();
+    assert.equal(api.syncHostSettingsForTest(), true, '真实设置弹窗必须继续正常挂载 Context Meter');
+    assert.ok(h.bodyNode.querySelector('#ag-cm-host-settings-nav'), '真实设置弹窗内应存在 #ag-cm-host-settings-nav');
+  } finally {
+    api.dispose();
+  }
+});
+
+
+test('Issue #124: 普通 [role="dialog"] 归档提示与确认弹窗不被误注入 Context Meter，真实设置弹窗仍正常挂载', async () => {
+  const h = createHostSettingsTestHarness();
+  const api = h.sandbox.__AGContextMeter;
+  try {
+    await h.flush();
+
+    // 1. 归档通知气泡 [role="dialog"]（含标题行 × 关闭按钮与底部“撤销”按钮）
+    const toast = h.createMockNode('div');
+    toast.setAttribute('role', 'dialog');
+    const toastHeader = h.createMockNode('div');
+    const toastTitle = h.createMockNode('span');
+    toastTitle.textContent = 'Conversation Archived';
+    const closeBtn = h.createMockNode('button');
+    closeBtn.textContent = '×';
+    toastHeader.appendChild(toastTitle);
+    toastHeader.appendChild(closeBtn);
+    const toastBody = h.createMockNode('div');
+    toastBody.textContent = 'View archived in the sidebar.';
+    const undoBtn = h.createMockNode('button');
+    undoBtn.textContent = '撤销';
+    toastBody.appendChild(undoBtn);
+    toast.appendChild(toastHeader);
+    toast.appendChild(toastBody);
+    h.bodyNode.appendChild(toast);
+
+    // 2. 普通确认弹窗 [role="dialog"]（含“继续”与“取消”按钮）
+    const confirmDialog = h.createMockNode('div');
+    confirmDialog.setAttribute('role', 'dialog');
+    const confirmContent = h.createMockNode('div');
+    confirmContent.textContent = 'Confirm action?';
+    const confirmActions = h.createMockNode('div');
+    const continueBtn = h.createMockNode('button');
+    continueBtn.textContent = '继续';
+    const cancelBtn = h.createMockNode('button');
+    cancelBtn.textContent = '取消';
+    confirmActions.appendChild(continueBtn);
+    confirmActions.appendChild(cancelBtn);
+    confirmDialog.appendChild(confirmContent);
+    confirmDialog.appendChild(confirmActions);
+    h.bodyNode.appendChild(confirmDialog);
+
+    api.syncHostSettingsForTest();
+    assert.equal(h.docElements.get('ag-cm-host-settings-nav'), undefined, '普通 [role="dialog"] 不得挂载 Context Meter 导航项');
+    assert.equal(toastHeader.children.length, 2, '归档提示标题行不得被注入额外按钮');
+    assert.equal(confirmActions.children.length, 2, '确认弹窗按钮栏不得被注入额外按钮');
+
+    // 3. 打开真正的宿主设置弹窗后，Context Meter 仍能正常挂载到设置侧栏
+    h.mountHostSettingsModal();
+    api.syncHostSettingsForTest();
+    assert.ok(h.docElements.get('ag-cm-host-settings-nav'), '真实宿主设置弹窗必须正常挂载 Context Meter 导航项');
+  } finally {
+    api.dispose();
+  }
+});
+
+
+test('底栏挂载防呆: 不得误插进横排分栏右侧且错位后可自愈重挂', async () => {
+  const h = createHostSettingsTestHarness();
+  const api = h.sandbox.__AGContextMeter;
+  try {
+    await h.flush();
+    const csbBar = h.elements.get('composer-status-bar');
+    assert.ok(csbBar, 'composer-status-bar 应存在');
+
+    // 模拟已错位挂在左右分栏（flex-direction: row）的聊天主栏右侧
+    const rowSplit = { tagName: 'DIV', style: { display: 'flex', flexDirection: 'row' }, children: [] };
+    const chatColumn = {
+      tagName: 'DIV',
+      parentElement: rowSplit,
+      closest: () => null,
+      querySelector: (sel) => (String(sel).includes('textarea') ? { tagName: 'TEXTAREA' } : null),
+      getBoundingClientRect: () => ({ height: 860 })
+    };
+    rowSplit.children = [chatColumn, csbBar];
+    csbBar.parentElement = rowSplit;
+    Object.defineProperty(csbBar, 'isConnected', { value: true, configurable: true });
+    Object.defineProperty(csbBar, 'previousElementSibling', { get: () => chatColumn, configurable: true });
+    csbBar.hidden = false;
+
+    const origGetComputedStyle = h.sandbox.getComputedStyle;
+    h.sandbox.getComputedStyle = (node) => {
+      if (node === rowSplit) return { display: 'flex', flexDirection: 'row' };
+      if (node && node.style) return node.style;
+      return origGetComputedStyle ? origGetComputedStyle(node) : {};
+    };
+    h.sandbox.window.innerHeight = 900;
+
+    // 没有真实输入框控件时，短路不应放行错位，应自动隐藏防止悬在右侧
+    api.ensureComposerStatusBarMountedForTest();
+    assert.equal(csbBar.hidden, true, '处于横排分栏右侧时不得短路放行，应隐藏待重挂');
   } finally {
     api.dispose();
   }

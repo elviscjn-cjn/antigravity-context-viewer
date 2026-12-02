@@ -8,7 +8,7 @@ const net = require('net');
 const crypto = require('crypto');
 const { getAppDataDir, isIsolatedTestPath } = require('./asar-engine');
 
-const LOOPBACK_ORIGIN_RE = /^https?:\/\/127\.0\.0\.1:(\d+)$/;
+const LOOPBACK_ORIGIN_RE = /^https?:\/\/(?:127\.0\.0\.1|localhost):(\d+)$/i;
 
 /**
  * 常用本地调试候选端口（兼容 antigravity-hans / 手动 --remote-debugging-port 启动场景）
@@ -93,12 +93,52 @@ function getCandidateCdpPorts(options = {}) {
   return ports;
 }
 
-function request(url, body, token, timeoutMs = 20000) {
+async function requestViaSessionFetch(sessionFetch, url, body, token, timeoutMs = 20000) {
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  let timer = null;
+  if (controller && timeoutMs > 0) {
+    timer = setTimeout(() => controller.abort(new Error('Local API timeout')), timeoutMs);
+  }
+  try {
+    const res = await sessionFetch(url, {
+      method: body ? 'POST' : 'GET',
+      headers: body
+        ? {
+            'Content-Type': 'application/json',
+            'Connect-Protocol-Version': '1',
+            'x-codeium-csrf-token': token
+          }
+        : {},
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      ...(controller ? { signal: controller.signal } : {})
+    });
+    const text = typeof res?.text === 'function' ? await res.text() : '';
+    const status = Number(res?.status);
+    if (status === 200) return text;
+    throw new Error(`HTTP ${status}: ${String(text || '').slice(0, 200)}`);
+  } catch (err) {
+    if (err && (err.name === 'AbortError' || /Local API timeout/i.test(String(err.message || '')))) {
+      throw new Error('Local API timeout');
+    }
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+const _keepAliveHttpsAgent = new https.Agent({ keepAlive: true, maxSockets: 8, rejectUnauthorized: false });
+const _keepAliveHttpAgent = new http.Agent({ keepAlive: true, maxSockets: 8 });
+
+function request(url, body, token, timeoutMs = 20000, requestOptions = null) {
+  if (typeof requestOptions?.sessionFetch === 'function') {
+    return requestViaSessionFetch(requestOptions.sessionFetch, url, body, token, timeoutMs);
+  }
   return new Promise((resolve, reject) => {
-    const req = (url.startsWith('https:') ? https : http).request(
+    const isHttps = url.startsWith('https:');
+    const req = (isHttps ? https : http).request(
       url,
       {
-        agent: false,
+        agent: isHttps ? _keepAliveHttpsAgent : _keepAliveHttpAgent,
         rejectUnauthorized: false,
         method: body ? 'POST' : 'GET',
         headers: body
@@ -212,11 +252,17 @@ async function discoverAntigravityCdp(options = {}) {
 
   const timeoutMs = options.timeoutMs || 1500;
   let anyPortResponded = false;
+  let firstRespondedPort = null;
+  let devToolsRespondedPort = null;
 
   for (const port of candidatePorts) {
     try {
       const allPages = await fetchJsonList(port, timeoutMs);
       anyPortResponded = true;
+      if (!firstRespondedPort) firstRespondedPort = port;
+      if (portFileInfo.valid && port === portFileInfo.port) {
+        devToolsRespondedPort = port;
+      }
       const matchedPages = allPages.filter(
         item => item && item.type === 'page' && Boolean(normalizeLoopbackOrigin(item.url))
       );
@@ -262,7 +308,11 @@ async function discoverAntigravityCdp(options = {}) {
   }
 
   if (anyPortResponded) {
-    throw new Error('未找到 Antigravity 主窗口，请等待窗口加载后重试');
+    const err = new Error('未找到 Antigravity 主窗口，请等待窗口加载后重试');
+    err.code = 'NO_PAGE_TARGETS';
+    err.cdpPort = devToolsRespondedPort || firstRespondedPort;
+    err.fromDevToolsPortFile = Boolean(devToolsRespondedPort);
+    throw err;
   }
   if (portFileInfo.exists && !portFileInfo.valid) {
     throw new Error('Antigravity 本地连接信息无效，请重新打开客户端');
@@ -271,7 +321,7 @@ async function discoverAntigravityCdp(options = {}) {
 }
 
 /**
- * 零依赖 RFC 6455 WebSocket 客户端（不发送 Origin 头，仅允许连接本机回环地址，兼容未开启 --remote-allow-origins=* 的 Electron CDP）
+ * 仅使用标准库 RFC 6455 WebSocket 客户端（不发送 Origin 头，仅允许连接本机回环地址，兼容未开启 --remote-allow-origins=* 的 Electron CDP）
  */
 function connectCdpWebSocket(wsUrl, options = {}) {
   return new Promise((resolve, reject) => {
@@ -445,7 +495,7 @@ function connectCdpWebSocket(wsUrl, options = {}) {
     };
 
     socket.on('connect', () => {
-      // 严禁附带 Origin 请求头，防止未加 --remote-allow-origins=* 时被 Chromium 拒绝返回 403
+      // 不要附带 Origin 请求头，防止未加 --remote-allow-origins=* 时被 Chromium 拒绝返回 403
       const reqLines = [
         `GET ${reqPath} HTTP/1.1`,
         `Host: ${host}:${port}`,
@@ -599,7 +649,7 @@ function defaultIsPidAlive(pid) {
 }
 
 /**
- * 扫描本地 ~/.gemini/antigravity/daemon/hub_*.json，返回存活进程对应的回环原点与 CSRF 凭据（按最新修改时间排序）。
+ * 扫描本地 ~/.gemini/antigravity/daemon/hub_*.json 与 ls_*.json，返回存活进程对应的回环原点与 CSRF 凭据（按最新修改时间排序，同时间优先 hub_）。
  * 测试隔离环境下除非显式提供 daemonDir / homeDir，否则拒绝读取宿主机真实 daemon 目录。
  */
 function discoverLiveDaemonHubs(options = {}) {
@@ -614,7 +664,9 @@ function discoverLiveDaemonHubs(options = {}) {
     if (!fs.existsSync(daemonDir)) return out;
     const files = fs.readdirSync(daemonDir);
     for (const name of files) {
-      if (!/^hub_.*\.json$/i.test(name)) continue;
+      const isHubFile = /^hub_.*\.json$/i.test(name);
+      const isLsFile = /^ls_.*\.json$/i.test(name);
+      if (!isHubFile && !isLsFile) continue;
       const filePath = path.join(daemonDir, name);
       try {
         const st = fs.statSync(filePath);
@@ -641,12 +693,13 @@ function discoverLiveDaemonHubs(options = {}) {
           csrfToken,
           pid,
           filePath,
+          kind: isHubFile ? 'hub' : 'ls',
           mtimeMs: Number(st.mtimeMs) || 0
         });
       } catch {}
     }
   } catch {}
-  out.sort((a, b) => (b.mtimeMs - a.mtimeMs) || ((b.httpsPort || 0) - (a.httpsPort || 0)));
+  out.sort((a, b) => (b.mtimeMs - a.mtimeMs) || ((b.kind === 'hub' ? 1 : 0) - (a.kind === 'hub' ? 1 : 0)) || ((b.httpsPort || 0) - (a.httpsPort || 0)));
   return out;
 }
 
@@ -692,27 +745,41 @@ function loadHostAuthBootstrap(options = {}) {
   return { origin: activeOrigin, csrfToken: token };
 }
 
+function isSameLoopbackEndpoint(rawOriginA, rawOriginB) {
+  const normA = normalizeLoopbackOrigin(rawOriginA);
+  const normB = normalizeLoopbackOrigin(rawOriginB);
+  if (!normA || !normB) return false;
+  if (normA === normB) return true;
+  try {
+    const uA = new URL(normA);
+    const uB = new URL(normB);
+    return uA.protocol === uB.protocol && uA.port === uB.port;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 在请求原点与当前宿主 Language Server 回环原点严格一致时，返回主进程内存中的 CSRF Token。
- * 绝不跨端口或对非回环地址返回凭据，也不落盘或打印日志。
+ * 不跨端口或对非回环地址返回凭据，也不落盘或打印日志。
  */
 function resolveAuthBootstrapForOrigin(rawOrigin, options = {}) {
   const safeOrigin = normalizeLoopbackOrigin(rawOrigin);
   if (!safeOrigin) return null;
   const auth = loadHostAuthBootstrap(options);
-  if (!auth || auth.origin !== safeOrigin) return null;
+  if (!auth || !isSameLoopbackEndpoint(auth.origin, safeOrigin)) return null;
   return auth.csrfToken;
 }
 
 /**
- * 从存活的 daemon/hub_*.json 中按精确回环原点匹配 CSRF Token。
+ * 从存活的 daemon/hub_*.json 与 ls_*.json 中按精确回环端口匹配 CSRF Token。
  */
 function resolveDaemonHubForOrigin(rawOrigin, options = {}) {
   const safeOrigin = normalizeLoopbackOrigin(rawOrigin);
   if (!safeOrigin) return null;
   const hubs = discoverLiveDaemonHubs(options);
   for (const hub of hubs) {
-    if (hub.httpsOrigin === safeOrigin || hub.httpOrigin === safeOrigin) {
+    if (isSameLoopbackEndpoint(hub.httpsOrigin, safeOrigin) || isSameLoopbackEndpoint(hub.httpOrigin, safeOrigin)) {
       return hub.csrfToken;
     }
   }
@@ -720,12 +787,43 @@ function resolveDaemonHubForOrigin(rawOrigin, options = {}) {
 }
 
 /**
- * 为指定回环原点解析非 HTML 来源的 Antigravity 2.34.0+ 本地 CSRF Token（优先主进程 authBootstrap，其次精确匹配的存活 daemon/hub_*.json）。
+ * 从主进程被动捕获的运行时回环请求头缓存中解析对应 origin 的 CSRF Token。
+ * 严格限制仅对合法的 127.0.0.1 回环原点返回凭据，避免跨端口或非回环地址泄露。
+ */
+function resolveCapturedCsrfForOrigin(rawOrigin, options = {}) {
+  const safeOrigin = normalizeLoopbackOrigin(rawOrigin);
+  if (!safeOrigin || !options || typeof options !== 'object') return null;
+  if (typeof options.getCapturedCsrfToken === 'function') {
+    try {
+      const dynamicToken = String(options.getCapturedCsrfToken(safeOrigin) || '').trim();
+      if (dynamicToken) return dynamicToken;
+    } catch {}
+  }
+  if (typeof options.capturedCsrfToken === 'string') {
+    const staticToken = options.capturedCsrfToken.trim();
+    if (staticToken) {
+      if (options.capturedCsrfOrigin !== undefined && options.capturedCsrfOrigin !== null) {
+        const expectedOrigin = normalizeLoopbackOrigin(options.capturedCsrfOrigin);
+        if (expectedOrigin !== safeOrigin) return null;
+      }
+      return staticToken;
+    }
+  }
+  return null;
+}
+
+/**
+ * 为指定回环原点解析非 HTML 来源的 Antigravity 2.34.0+ 本地/SSH CSRF Token（优先主进程 authBootstrap，其次精确匹配的存活 daemon/hub_*.json，最后运行时被动捕获的同源请求头 Token）。
  */
 function resolveOriginCsrfToken(rawOrigin, options = {}) {
   const safeOrigin = normalizeLoopbackOrigin(rawOrigin);
   if (!safeOrigin) return null;
-  return resolveAuthBootstrapForOrigin(safeOrigin, options) || resolveDaemonHubForOrigin(safeOrigin, options) || null;
+  return (
+    resolveAuthBootstrapForOrigin(safeOrigin, options) ||
+    resolveDaemonHubForOrigin(safeOrigin, options) ||
+    resolveCapturedCsrfForOrigin(safeOrigin, options) ||
+    null
+  );
 }
 
 async function extractAppConfigViaCdp(page) {
@@ -737,7 +835,7 @@ async function extractAppConfigViaCdp(page) {
       'Runtime.evaluate',
       {
         expression:
-          '(() => { try { const cfg = window.__APP_CONFIG__; const direct = typeof cfg?.csrfToken === "string" ? cfg.csrfToken.trim() : ""; let stored = ""; try { stored = String(window.localStorage?.getItem?.("agy_session_csrf_token") || "").trim(); } catch {} if (!cfg && !stored) return null; return { hasConfig: Boolean(cfg || stored), csrfToken: direct || stored }; } catch (e) { return null; } })()',
+          '(() => { try { const cfg = window.__APP_CONFIG__; const direct = typeof cfg?.csrfToken === "string" ? cfg.csrfToken.trim() : ""; let stored = ""; try { stored = String(window.localStorage?.getItem?.("agy_session_csrf_token") || "").trim(); } catch {} if (!stored) { try { stored = String(window.sessionStorage?.getItem?.("agy_session_csrf_token") || "").trim(); } catch {} } if (!cfg && !stored) return null; return { hasConfig: Boolean(cfg || stored), csrfToken: direct || stored }; } catch (e) { return null; } })()',
         returnByValue: true
       },
       3000
@@ -760,13 +858,16 @@ async function connectOrigin(rawOrigin, page = null, origins = null, extraMeta =
     throw new Error('非法的本机回环页面地址');
   }
   const mergedMeta = { ...(extraMeta || {}), ...(options || {}) };
+  const requestOpts = typeof mergedMeta.sessionFetch === 'function'
+    ? { sessionFetch: mergedMeta.sessionFetch }
+    : null;
 
-  const resolveAuth = async () => {
+  const resolveAuth = async (resolveOpts = {}) => {
     let hasConfig = false;
     let token = '';
     let htmlFetchErr = null;
     try {
-      const html = await request(origin + '/');
+      const html = await request(origin + '/', null, null, 20000, requestOpts);
       const config = html.match(/window\.__APP_CONFIG__\s*=\s*(\{.*?\})\s*;/s);
       if (config) {
         hasConfig = true;
@@ -787,6 +888,7 @@ async function connectOrigin(rawOrigin, page = null, origins = null, extraMeta =
     }
 
     const canUseHostAuthFallback = !htmlFetchErr || /^HTTP 40[13]\b/.test(String(htmlFetchErr.message || ''));
+    const canUseExplicitOriginAuth = canUseHostAuthFallback || /^HTTP 404\b/.test(String(htmlFetchErr?.message || ''));
     if (!token && canUseHostAuthFallback) {
       const bootstrapToken = resolveAuthBootstrapForOrigin(origin, mergedMeta);
       if (bootstrapToken) {
@@ -800,6 +902,36 @@ async function connectOrigin(rawOrigin, page = null, origins = null, extraMeta =
         token = daemonToken;
         hasConfig = true;
       }
+    }
+    if (!token && canUseHostAuthFallback) {
+      const capturedToken = resolveCapturedCsrfForOrigin(origin, mergedMeta);
+      if (capturedToken) {
+        token = capturedToken;
+        hasConfig = true;
+      }
+    }
+    if ((!token || resolveOpts.forceRefresh === true) && canUseHostAuthFallback && typeof mergedMeta.refreshCapturedCsrfToken === 'function') {
+      try {
+        const refreshedCaptured = String((await mergedMeta.refreshCapturedCsrfToken(origin)) || '').trim();
+        if (refreshedCaptured) {
+          token = refreshedCaptured;
+          hasConfig = true;
+        }
+      } catch {}
+    }
+    if (!token && canUseExplicitOriginAuth && typeof mergedMeta.resolveCsrfToken === 'function') {
+      try {
+        const resolvedToken = await mergedMeta.resolveCsrfToken(origin);
+        const cleanResolved = typeof resolvedToken === 'string' ? resolvedToken.trim() : '';
+        if (cleanResolved) {
+          token = cleanResolved;
+          hasConfig = true;
+        }
+      } catch {}
+    }
+    if (!token && canUseExplicitOriginAuth && typeof mergedMeta.csrfToken === 'string' && mergedMeta.csrfToken.trim()) {
+      token = mergedMeta.csrfToken.trim();
+      hasConfig = true;
     }
 
     if (!hasConfig && !token && htmlFetchErr) {
@@ -825,16 +957,19 @@ async function connectOrigin(rawOrigin, page = null, origins = null, extraMeta =
     call: async (method, body) => {
       const endpoint = `${origin}/exa.language_server_pb.LanguageServerService/${method}`;
       try {
-        return JSON.parse(await request(endpoint, body, activeToken));
+        return JSON.parse(await request(endpoint, body, activeToken, 20000, requestOpts));
       } catch (err) {
         if (/^HTTP 40[13]\b/.test(String(err?.message || ''))) {
+          if (typeof mergedMeta.onCapturedCsrfRejected === 'function') {
+            try { mergedMeta.onCapturedCsrfRejected(origin); } catch {}
+          }
           let refreshed = '';
           try {
-            refreshed = await resolveAuth();
+            refreshed = await resolveAuth({ forceRefresh: true });
           } catch {}
           if (refreshed && refreshed !== activeToken) {
             activeToken = refreshed;
-            return JSON.parse(await request(endpoint, body, activeToken));
+            return JSON.parse(await request(endpoint, body, activeToken, 20000, requestOpts));
           }
         }
         throw err;
@@ -908,13 +1043,149 @@ async function connect(options = {}) {
   throw cdpErr || new Error('Antigravity 本地连接信息尚未就绪，请稍后重试');
 }
 
+const HOST_THEME_ENUM_MAP = Object.freeze({
+  auto: { enumName: 'THEME_MODE_INHERIT', enumCode: 1, mode: 'auto' },
+  inherit: { enumName: 'THEME_MODE_INHERIT', enumCode: 1, mode: 'auto' },
+  light: { enumName: 'THEME_MODE_LIGHT', enumCode: 2, mode: 'light' },
+  dark: { enumName: 'THEME_MODE_DARK', enumCode: 3, mode: 'dark' }
+});
+
+function normalizeHostThemeValue(raw) {
+  if (raw === 2 || raw === '2' || raw === 'light' || raw === 'THEME_MODE_LIGHT') {
+    return HOST_THEME_ENUM_MAP.light;
+  }
+  if (raw === 3 || raw === '3' || raw === 'dark' || raw === 'THEME_MODE_DARK') {
+    return HOST_THEME_ENUM_MAP.dark;
+  }
+  return HOST_THEME_ENUM_MAP.auto;
+}
+
+function getHostConfigJsonPath(options = {}) {
+  if (options && typeof options.configPath === 'string' && options.configPath.trim()) {
+    return path.resolve(options.configPath.trim());
+  }
+  const home = (options && options.homeDir) || os.homedir();
+  return path.join(home, '.gemini', 'config', 'config.json');
+}
+
+/**
+ * 读取 Antigravity 宿主权威深浅模式与自定义强调色种子 (~/.gemini/config/config.json)
+ */
+function readHostThemeConfig(options = {}) {
+  const cfgPath = getHostConfigJsonPath(options);
+  try {
+    if (!fs.existsSync(cfgPath)) {
+      return {
+        ok: true,
+        exists: false,
+        configPath: cfgPath,
+        mode: 'auto',
+        rawThemeMode: 'THEME_MODE_INHERIT',
+        accentDark: null,
+        accentLight: null
+      };
+    }
+    const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    const us = parsed && typeof parsed.userSettings === 'object' ? parsed.userSettings : {};
+    const norm = normalizeHostThemeValue(us.themeMode);
+    return {
+      ok: true,
+      exists: true,
+      configPath: cfgPath,
+      mode: norm.mode,
+      rawThemeMode: typeof us.themeMode === 'string' ? us.themeMode : norm.enumName,
+      accentDark: typeof us.customThemeSeedsDark?.primary === 'string' ? us.customThemeSeedsDark.primary : null,
+      accentLight: typeof us.customThemeSeedsLight?.primary === 'string' ? us.customThemeSeedsLight.primary : null
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      exists: fs.existsSync(cfgPath),
+      configPath: cfgPath,
+      mode: 'auto',
+      rawThemeMode: null,
+      error: err?.message || '读取宿主主题配置失败'
+    };
+  }
+}
+
+/**
+ * 通过 Antigravity 宿主权威 LanguageServerService/JetboxWriteState RPC 同步整个客户端深浅模式。
+ * 写入成功后回读 config.json 校验；若当前语言服务不可达则明确返回失败，不静默假成功。
+ */
+async function writeHostThemeMode(targetMode, options = {}) {
+  const key = String(targetMode || '').trim().toLowerCase();
+  const spec = HOST_THEME_ENUM_MAP[key];
+  if (!spec) {
+    return { ok: false, reason: 'invalid_theme_mode', error: `不支持的主题模式: ${targetMode}` };
+  }
+  const before = readHostThemeConfig(options);
+  const callRpc = async (body) => {
+    if (typeof options._callRpc === 'function') {
+      return await options._callRpc('JetboxWriteState', body);
+    }
+    const api = await connect({
+      ...(options.origin ? { origin: options.origin } : {}),
+      ...(options.port ? { port: options.port } : {})
+    });
+    return await api.call('JetboxWriteState', body);
+  };
+
+  let rpcErr = null;
+  let rpcRes = null;
+  try {
+    rpcRes = await callRpc({
+      userConfig: {
+        userSettings: {
+          themeMode: spec.enumName
+        }
+      }
+    });
+  } catch (e1) {
+    try {
+      rpcRes = await callRpc({
+        userConfig: {
+          userSettings: {
+            themeMode: spec.enumCode
+          }
+        }
+      });
+    } catch (e2) {
+      rpcErr = e2 || e1;
+    }
+  }
+  if (rpcErr) {
+    return {
+      ok: false,
+      reason: 'host_theme_rpc_failed',
+      mode: before.mode,
+      previousMode: before.mode,
+      targetMode: spec.mode,
+      error: rpcErr?.message || '同步宿主主题失败'
+    };
+  }
+  const after = readHostThemeConfig(options);
+  return {
+    ok: true,
+    mode: after.ok && after.exists ? after.mode : spec.mode,
+    targetMode: spec.mode,
+    enumName: spec.enumName,
+    previousMode: before.mode,
+    verifiedOnDisk: Boolean(after.ok && after.exists && after.mode === spec.mode),
+    rpcResult: rpcRes || {}
+  };
+}
+
 module.exports = {
   connect,
   connectOrigin,
+  loadHostAuthBootstrap,
   resolveOriginCsrfToken,
   resolveAuthBootstrapForOrigin,
   resolveDaemonHubForOrigin,
+  resolveCapturedCsrfForOrigin,
   discoverLiveDaemonHubs,
+  isSameLoopbackEndpoint,
   normalizeLoopbackOrigin,
   parseExplicitPort,
   getAppDataDir,
@@ -923,5 +1194,9 @@ module.exports = {
   discoverAntigravityCdp,
   connectCdpWebSocket,
   createCdpClient,
-  HANS_CANDIDATE_PORTS
+  HANS_CANDIDATE_PORTS,
+  HOST_THEME_ENUM_MAP,
+  normalizeHostThemeValue,
+  readHostThemeConfig,
+  writeHostThemeMode
 };

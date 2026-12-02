@@ -78,7 +78,7 @@
   }
 
   // =========================================================================
-  // 1. Protobuf Binary Wire 编解码器（零依赖精准读写 SendUserCascadeMessageRequest）
+  // 1. Protobuf Binary Wire 编解码器（仅使用标准库准确读写 SendUserCascadeMessageRequest）
   //    真实 Schema 核验结果：
   //    - SendUserCascadeMessageRequest: 1 = cascade_id (string), 5 = cascade_config (CascadeConfig)
   //    - CascadeConfig: 1 = planner_config (CascadePlannerConfig), 2 = checkpoint_config (CheckpointConfig)
@@ -504,8 +504,8 @@
   // =========================================================================
 
   /**
-   * 严格解析底座解锁/运行策略状态，将“磁盘检测模式”与“当前运行态确认状态”彻底分离
-   * 绝不将 null / partial / pending_restart / runtime_unconfirmed 当作已运行的 dynamic 或 256K
+   * 严格解析底座解锁/运行策略状态，将“磁盘检测模式”与“当前运行态确认状态”完全分离
+   * 不将 null / partial / pending_restart / runtime_unconfirmed 当作已运行的 dynamic 或 256K
    */
   function resolveRuntimeUnlockPolicy(unlockStatus) {
     if (!unlockStatus || typeof unlockStatus !== 'object') {
@@ -529,7 +529,7 @@
       ? unlockStatus.runtimeEvidence
       : null;
 
-    // 1. 解析磁盘/配置态策略（读取真实 fixed 固定值，绝不一律退化为 256,000）
+    // 1. 解析磁盘/配置态策略（读取真实 fixed 固定值，不一律退化为 256,000）
     let diskMode = 'unknown';
     let diskLimitTokens = null;
     const rawConfMode = unlockStatus.configuredMode;
@@ -765,7 +765,7 @@
 
   /**
    * 评估当前输入/预设在对应模型能力与当前客户端运行策略下的合法性及可采纳值
-   * 绝不静默篡改用户数值并报成功，也不混淆模型能力上限与客户端策略上限
+   * 不静默篡改用户数值并报成功，也不混淆模型能力上限与客户端策略上限
    */
   function evaluateLimitInput(rawVal, capSummary = null, unlockStatus = null, serviceLimit = null) {
     const rawStr = typeof rawVal === 'number' ? String(rawVal) : String(rawVal ?? '').trim().replace(/[,\s_]/g, '');
@@ -876,7 +876,7 @@
 
   /**
    * 统一预算模式下，为每个模型预测当前运行策略下的可采纳结果
-   * 严格区分“预测值”与“运行已确认”，绝不把未知/待重启/default/fixed 错判为 exact
+   * 严格区分“预测值”与“运行已确认”，不把未知/待重启/default/fixed 错判为 exact
    */
   function projectUnifiedBudgetForProducts(unifiedPref, products = [], unlockStatus = null, modelCapabilitiesById = null) {
     const mode = unifiedPref?.mode || 'default';
@@ -1084,7 +1084,7 @@
   }
 
   // =========================================================================
-  // 3. 请求模型提取（严禁回退至插件配置面板选中项或全局历史快照）
+  // 3. 请求模型提取（不要回退至插件配置面板选中项或全局历史快照）
   // =========================================================================
 
   function matchConfigByCandidate(candidate, knownConfigs) {
@@ -1327,7 +1327,7 @@
       return { modified: true, appliedMode: 'fixed', sentLimitTokens: policy.limitTokens };
     }
 
-    // dynamic 或 default：必须清除任何残留固定阈值，绝不保留上一次遗留的 fixed 值
+    // dynamic 或 default：必须清除任何残留固定阈值，不保留上一次遗留的 fixed 值
     let cleared = false;
     if (payload.cascadeConfig?.checkpointConfig && payload.cascadeConfig.checkpointConfig.maxTokenLimit !== undefined) {
       delete payload.cascadeConfig.checkpointConfig.maxTokenLimit;
@@ -1596,7 +1596,7 @@
       }
 
       const baseline = getBaselineForScope(convoId, productKey);
-      // 严禁在诊断追踪中落盘任何用户对话内容或凭证信息，仅保留结构化预算追踪字段
+      // 不要在诊断追踪中落盘任何用户对话内容或凭证信息，仅保留结构化预算追踪字段
       const sanitizedPrefSnapshot = info.prefSnapshot && typeof info.prefSnapshot === 'object'
         ? {
           mode: info.prefSnapshot.mode || 'default',
@@ -1653,7 +1653,7 @@
     }
 
     /**
-     * 记录后端真实观测，绝不在旧快照上用 Date.now() 刷新 ts
+     * 记录后端真实观测，不在旧快照上用 Date.now 刷新 ts
      */
     function recordObservation(obsInput = {}) {
       const convoId = obsInput.convoId || obsInput.cascadeId || null;
@@ -1669,7 +1669,7 @@
       const stepCount = Number.isFinite(Number(obsInput.stepCount)) ? Number(obsInput.stepCount) : -1;
       const explicitTs = Number(obsInput.ts || 0);
 
-      // 判定是否为“新步骤 / 新响应”，而非同一快照反复轮询（绝不因 poll 时间戳增加而推进旧快照 ts）
+      // 判定是否为“新步骤 / 新响应”，而非同一快照反复轮询（不因 poll 时间戳增加而推进旧快照 ts）
       const sameCall = callId ? prev?.callId === callId : prev?.callId === null;
       const sameStep = stepCount === prev?.stepCount;
       const downgradedMissingCall = Boolean(

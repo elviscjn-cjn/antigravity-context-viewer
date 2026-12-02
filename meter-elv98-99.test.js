@@ -321,7 +321,7 @@ function createElv9899Harness({ storageMap = new Map(), settingsResponse = null,
   };
 }
 
-test('ELV-98: meter-core buildContextTrendSeries 支持总量/增量、逐调用/逐轮、口径标识与截断计数', () => {
+test('meter-core buildContextTrendSeries 支持总量/增量、逐调用/逐轮、口径标识与截断计数', () => {
   const timeline = core.groupSessionCallsByTurns([
     { stepIndex: 0, text: 'First user prompt' },
     { stepIndex: 2, text: 'Second user prompt' }
@@ -380,7 +380,7 @@ test('ELV-98: meter-core buildContextTrendSeries 支持总量/增量、逐调用
   assert.equal(trunc.points[0].stepIndex, 8);
 });
 
-test('ELV-99: meter-collector defaultViewPrefs 9 字段清洗、磁盘往返与 savedHeatView 互不覆盖', () => {
+test('meter-collector defaultViewPrefs 9 字段清洗、磁盘往返与 savedHeatView 互不覆盖', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-elv99-collector-'));
   try {
     const def = collector.getPluginSettings(dir);
@@ -439,7 +439,7 @@ test('ELV-99: meter-collector defaultViewPrefs 9 字段清洗、磁盘往返与 
   }
 });
 
-test('ELV-98 + ELV-99: 趋势图点击联动步明细、时间线与请求日志排序、设为默认保存及模拟冷启动恢复与 en 零 CJK', async () => {
+test('趋势图点击联动步明细、时间线与请求日志排序、设为默认保存及模拟冷启动恢复与 en 零 CJK', async () => {
   const tl = core.groupSessionCallsByTurns([
     { stepIndex: 0, text: 'Prompt 1' },
     { stepIndex: 3, text: 'Prompt 2' },
@@ -603,7 +603,7 @@ test('ELV-98 + ELV-99: 趋势图点击联动步明细、时间线与请求日志
   }
 });
 
-test('ELV-99: 首次恢复完成后打开 Token 面板触发后台 syncTokenHistoryFromHost 不得覆盖尚未设为默认的临时视图', async () => {
+test('首次恢复完成后打开 Token 面板触发后台 syncTokenHistoryFromHost 不得覆盖尚未设为默认的临时视图', async () => {
   const diskDefaults = { ...collector.DEFAULT_VIEW_PREFS };
   let settingsCalls = 0;
   const h = createElv9899Harness({

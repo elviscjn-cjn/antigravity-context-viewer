@@ -240,40 +240,42 @@ function createTestHarness(options = {}) {
   };
 }
 
-test('0.8.3 修复验证 1: 四 Tab 导航布局、平级配置页与 setting 英文统一', async () => {
+test('三 Tab 去重导航布局、平级配置页与 setting 英文统一', async () => {
   const h = createTestHarness();
   const api = h.api;
 
-  // 1. 验证存在 4 个平级 Tab
+  // 1. 验证存在 3 个平级 Tab 且冗余「账号与共享池」已彻底移除
   const btnSession = h.elements.get('tab-ctx-session');
   const btnModels = h.elements.get('tab-ctx-models');
   const btnSpeed = h.elements.get('tab-ctx-speed');
   const btnAccounts = h.elements.get('tab-ctx-accounts');
-  assert.ok(btnSession && btnModels && btnSpeed && btnAccounts, '必须同时存在 4 个平级 Tab');
+  assert.ok(btnSession && btnModels && btnSpeed, '必须同时存在 3 个平级 Tab');
+  assert.equal(btnAccounts, undefined, '冗余旧「账号与共享池」Tab 必须已移除');
+  assert.equal(h.elements.get('pane-ctx-accounts'), undefined, '冗余旧「账号与共享池」Pane 必须已移除');
 
-  // 2. 检查第四标签三语「账号与共享池」及配置降级标题三语
+  // 2. 检查三语文案保留与统一
   api.setPanelLanguage('zh-CN');
-  assert.equal(api.translateForTest('tab.accounts'), '账号与共享池', '简体中文必须显示「账号与共享池」');
+  assert.equal(api.translateForTest('tab.accounts'), '账号与共享池', '简体中文必须保留兼容词条');
   assert.equal(api.translateForTest('tab.settings'), '配置', '简体中文必须保留「配置」');
   api.setPanelLanguage('zh-TW');
-  assert.equal(api.translateForTest('tab.accounts'), '帳號與共享池', '繁體中文必须显示「帳號與共享池」');
+  assert.equal(api.translateForTest('tab.accounts'), '帳號與共享池', '繁體中文必须保留兼容词条');
   assert.equal(api.translateForTest('tab.settings'), '配置', '繁體中文必须严格显示「配置」，不生造异体词');
 
   // 3. 检查英文模式下标签名称
   api.setPanelLanguage('en');
-  assert.equal(api.translateForTest('tab.accounts'), 'Accounts & Pools', '英文必须显示「Accounts & Pools」');
+  assert.equal(api.translateForTest('tab.accounts'), 'Accounts & Pools', '英文必须保留兼容词条');
   assert.equal(api.translateForTest('tab.settings'), 'setting', '英文必须严格显示「setting」');
 
-  // 4. 点击第四标签 -> 正确切换到账号与共享池分页，主导航 tabs bar 保持平级可见
-  btnAccounts.click();
+  // 4. 点击模型设置标签 -> 正确切换，主导航 tabs bar 保持平级可见
+  btnModels.click();
   const st = api.getContextPreferencesState();
-  assert.equal(st.activeContextTab, 'accounts', '当前活动 Tab 应为 accounts');
-  assert.equal(h.elements.get('pane-ctx-accounts').hidden, false, '账号与共享池页应显示');
-  assert.equal(h.elements.get('ctx-tabs-bar').hidden, false, '主导航栏在四 Tab 架构下必须保持平级可见');
+  assert.equal(st.activeContextTab, 'models', '当前活动 Tab 应为 models');
+  assert.equal(h.elements.get('pane-ctx-models').hidden, false, '模型设置页应显示');
+  assert.equal(h.elements.get('ctx-tabs-bar').hidden, false, '主导航栏在三 Tab 架构下必须保持平级可见');
   h.api.dispose();
 });
 
-test('0.8.3 修复验证 2: 顶部三语言「简｜繁｜EN」分段按钮即时切换与持久化', async () => {
+test('顶部三语言「简｜繁｜EN」分段按钮即时切换与持久化', async () => {
   const h = createTestHarness();
   const api = h.api;
 
@@ -304,7 +306,7 @@ test('0.8.3 修复验证 2: 顶部三语言「简｜繁｜EN」分段按钮即�
   h.api.dispose();
 });
 
-test('0.8.3 修复验证 3: 居中统一模态重启弹窗、立即可见、绝不顺带保存草稿', async () => {
+test('居中统一模态重启弹窗、立即可见、不顺带保存草稿', async () => {
   const h = createTestHarness();
   const modal = h.elements.get('global-restart-modal');
   const btnModalCancel = h.elements.get('btn-modal-restart-cancel');
@@ -350,7 +352,7 @@ test('0.8.3 修复验证 3: 居中统一模态重启弹窗、立即可见、绝�
   h.api.dispose();
 });
 
-test('0.8.3 修复验证 4: 品牌三态逻辑仅针对左上角品牌文字，不修改 document.title', async () => {
+test('品牌三态逻辑仅针对左上角品牌文字，不修改 document.title', async () => {
   // 导入运行时核心脚本进行单元测试
   const runtimeCode = fs.readFileSync(path.join(__dirname, 'src', 'i18n', 'i18n-runtime.js'), 'utf8');
   const root = {
@@ -420,7 +422,7 @@ test('0.8.3 修复验证 4: 品牌三态逻辑仅针对左上角品牌文字，�
   assert.equal(applyBrand('Antigravity', mockDesktopClientBrand), null, 'english 模式下桌面客户端左上角应返回 null 保持原文本');
 });
 
-test('0.8.3 修复验证 5: 订阅二级菜单英文与繁体无中文残留（正常付费、月付、折合）', async () => {
+test('订阅二级菜单英文与繁体无中文残留（正常付费、月付、折合）', async () => {
   const h = createTestHarness();
   const api = h.api;
 
@@ -470,7 +472,7 @@ test('0.8.3 修复验证 5: 订阅二级菜单英文与繁体无中文残留（�
   h.api.dispose();
 });
 
-test('0.8.3 修复验证 6: 「回答与工具使用规则」主标题、两层说明与客观证据承诺', async () => {
+test('「回答与工具使用规则」主标题、两层说明与客观证据承诺', async () => {
   const h = createTestHarness();
   const api = h.api;
 
@@ -1762,7 +1764,7 @@ test('SPA history.pushState 切换路由在微任务内立即清除旧会话显�
   }
 });
 
-test('ELV-47 & ELV-60: 禁用汉化但开品牌不误报重启恢复英文；组件不完整识别与切换重启引导；字典含};不误判缺失', async () => {
+test('禁用汉化但开品牌不误报重启恢复英文；组件不完整识别与切换重启引导；字典含};不误判缺失', async () => {
   const vm = require('vm');
   const os = require('os');
   const fs = require('fs');
@@ -1835,7 +1837,7 @@ test('ELV-47 & ELV-60: 禁用汉化但开品牌不误报重启恢复英文；组
   });
   try {
     await new Promise(r => setTimeout(r, 560));
-    assert.equal(h2.elements.get('chinese-badge').textContent, '⚪ 已关闭 (官方英文)');
+    assert.equal(h2.elements.get('chinese-badge').textContent, '当前是英语客户端');
   } finally {
     h2.api.dispose();
   }
@@ -1873,7 +1875,7 @@ test('ELV-47 & ELV-60: 禁用汉化但开品牌不误报重启恢复英文；组
   }
 });
 
-test('ELV-44 & ELV-61 & ELV-62: 代理配置优先隔离不回落旧 proxy.json、强制覆盖污染 env、Webview Session 同步及真实启动快照隔离', async () => {
+test('代理配置优先隔离不回落旧 proxy.json、强制覆盖污染 env、Webview Session 同步及真实启动快照隔离', async () => {
   const vm = require('vm');
   const os = require('os');
   const fs = require('fs');
@@ -1984,7 +1986,7 @@ test('ELV-44 & ELV-61 & ELV-62: 代理配置优先隔离不回落旧 proxy.json�
   }
 });
 
-test('ELV-44 & ELV-62: bootProxySnapshot 严禁未注入即虚报 active，部分注入 ASAR 返回明确原因与外部可执行指引', async () => {
+test('bootProxySnapshot 不应未注入即虚报 active，部分注入 ASAR 返回明确原因与外部可执行指引', async () => {
   const os = require('os');
   const fs = require('fs');
   const path = require('path');
@@ -2051,7 +2053,7 @@ test('ELV-44 & ELV-62: bootProxySnapshot 严禁未注入即虚报 active，部�
   }
 });
 
-test('ELV-47 & ELV-60: Electron 沙箱隔离且侧边栏含中文项目名时，不误判英文宿主为已汉化，切换汉化准确提示待重启', async () => {
+test('Electron 沙箱隔离且侧边栏含中文项目名时，不误判英文宿主为已汉化，切换汉化准确提示待重启', async () => {
   // 模拟 Electron contextIsolation 隔离场景：Main World 读不到 __AGY_I18N_CONFIG__，但主进程返回 runtime.chineseActive=false
   let mockChineseEnabled = false;
   const h = createTestHarness({
@@ -2105,12 +2107,12 @@ test('ELV-47 & ELV-60: Electron 沙箱隔离且侧边栏含中文项目名时，
   });
   try {
     await new Promise(r => setTimeout(r, 560));
-    assert.equal(h.elements.get('chinese-badge').textContent, '⚪ 已关闭 (官方英文)', '英文宿主不能受隔离上下文影响误报待重启恢复英文');
+    assert.equal(h.elements.get('chinese-badge').textContent, '当前是英语客户端', '英文宿主不能受隔离上下文影响误报待重启恢复英文');
 
     // 在英文宿主中开启简体中文，重启前必须提示待重启，不能提前误报已翻译生效
     h.elements.get('btn-toggle-chinese-module').click();
     await new Promise(r => setTimeout(r, 50));
-    assert.equal(h.elements.get('chinese-badge').textContent, '⏳ 待重启客户端生效');
+    assert.equal(h.elements.get('chinese-badge').textContent, '待重启应用中文');
   } finally {
     h.api.dispose();
   }

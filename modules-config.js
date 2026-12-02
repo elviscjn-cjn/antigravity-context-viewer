@@ -98,6 +98,29 @@ const DEFAULT_CONFIG = {
       hadPreexistingScript: false,
       preexistingScriptBackupPath: null,
       lastUpdated: null
+    },
+    autoguard: {
+      enabled: false,
+      managed: false,
+      baselineCaptured: false,
+      mode: 'smart',
+      protectOutsideWorkspace: true,
+      hadPreexistingHook: false,
+      preexistingHook: null,
+      hadPreexistingScript: false,
+      preexistingScriptBackupPath: null,
+      lastUpdated: null
+    },
+    hostGuard: {
+      enabled: false,
+      mode: 'auto',
+      targetPath: null,
+      cdpPort: null,
+      lastUpdated: null
+    },
+    hostInstall: {
+      customPath: null,
+      lastUpdated: null
     }
   }
 };
@@ -118,6 +141,9 @@ function normalizeClientLanguage(val, enabledHint) {
 }
 
 function resolveModulesStateDir(options = {}) {
+  if (options && typeof options.configPath === 'string' && options.configPath.trim()) {
+    return path.dirname(path.resolve(options.configPath.trim()));
+  }
   if (options && typeof options.stateDir === 'string' && options.stateDir.trim()) {
     return path.resolve(options.stateDir.trim());
   }
@@ -125,6 +151,9 @@ function resolveModulesStateDir(options = {}) {
 }
 
 function getModulesConfigPath(options = {}) {
+  if (options && typeof options.configPath === 'string' && options.configPath.trim()) {
+    return path.resolve(options.configPath.trim());
+  }
   return path.join(resolveModulesStateDir(options), 'modules.json');
 }
 
@@ -143,15 +172,16 @@ function detectAndMigrateLegacyConfigs(options = {}) {
       ? path.join(home, 'Library', 'Application Support')
       : (process.env.XDG_STATE_HOME || path.join(home, '.local', 'state'));
 
-  // 隔离 stateDir 且未显式指定 localAppData/homeDir 时，禁止误扫宿主机真实旧配置
+  // 隔离 stateDir/configPath 且未显式指定 localAppData/homeDir 时，禁止误扫宿主机真实旧配置
+  const explicitTargetDir = options && typeof options.configPath === 'string' && options.configPath.trim()
+    ? path.dirname(path.resolve(options.configPath.trim()))
+    : (options && typeof options.stateDir === 'string' && options.stateDir.trim() ? options.stateDir : '');
   if (
-    options &&
-    typeof options.stateDir === 'string' &&
-    options.stateDir.trim() &&
+    explicitTargetDir &&
     options.localAppData === undefined &&
     options.homeDir === undefined &&
     options.allowLegacyMigration !== true &&
-    isIsolatedTestPath(options.stateDir) &&
+    isIsolatedTestPath(explicitTargetDir) &&
     !isIsolatedTestPath(localApp)
   ) {
     return { proxy: null, chinese: null };
@@ -180,7 +210,7 @@ function detectAndMigrateLegacyConfigs(options = {}) {
     }
   }
 
-  // 2. 检查独立版 AntigravityChinese 配置与明确开启状态（仅残留目录或 enabled!==true 绝不默认开启）
+  // 2. 检查独立版 AntigravityChinese 配置与明确开启状态（仅残留目录或 enabled!==true 不默认开启）
   const legacyZhConfigPath = path.join(localApp, 'AntigravityChinese', 'config.json');
   const legacyZhInstallPath = path.join(localApp, 'AntigravityChinese', 'installation.json');
   let legacyChineseFound = null;
@@ -222,14 +252,35 @@ function validateModulesSchema(parsed) {
   if (!isPlainObject(parsed)) return { ok: false, error: '配置文件根节点必须是 JSON 对象' };
   if (!isPlainObject(parsed.modules)) return { ok: false, error: '配置文件缺少有效的 modules 对象' };
   const mods = parsed.modules;
-  for (const key of ['meter', 'chinese', 'proxy', 'enhance', 'rehydrate']) {
+  for (const key of ['meter', 'chinese', 'proxy', 'enhance', 'rehydrate', 'hostGuard', 'hostInstall', 'autoguard']) {
     if (mods[key] !== undefined && !isPlainObject(mods[key])) {
       return { ok: false, error: `配置文件中 modules.${key} 字段格式非法` };
+    }
+  }
+  if (mods.hostInstall) {
+    if (mods.hostInstall.customPath !== undefined && mods.hostInstall.customPath !== null && typeof mods.hostInstall.customPath !== 'string') {
+      return { ok: false, error: '配置文件中 modules.hostInstall.customPath 必须为字符串' };
+    }
+  }
+  if (mods.hostGuard) {
+    if (mods.hostGuard.enabled !== undefined && typeof mods.hostGuard.enabled !== 'boolean') {
+      return { ok: false, error: '配置文件中 modules.hostGuard.enabled 必须为布尔值' };
+    }
+    if (mods.hostGuard.targetPath !== undefined && mods.hostGuard.targetPath !== null && typeof mods.hostGuard.targetPath !== 'string') {
+      return { ok: false, error: '配置文件中 modules.hostGuard.targetPath 必须为字符串' };
     }
   }
   if (mods.rehydrate) {
     if (mods.rehydrate.enabled !== undefined && typeof mods.rehydrate.enabled !== 'boolean') {
       return { ok: false, error: '配置文件中 modules.rehydrate.enabled 必须为布尔值' };
+    }
+  }
+  if (mods.autoguard) {
+    if (mods.autoguard.enabled !== undefined && typeof mods.autoguard.enabled !== 'boolean') {
+      return { ok: false, error: '配置文件中 modules.autoguard.enabled 必须为布尔值' };
+    }
+    if (mods.autoguard.mode !== undefined && typeof mods.autoguard.mode !== 'string') {
+      return { ok: false, error: '配置文件中 modules.autoguard.mode 必须为字符串' };
     }
   }
   if (mods.proxy) {
@@ -311,6 +362,21 @@ function loadModulesConfig(options = {}) {
         DEFAULT_CONFIG.modules.rehydrate,
         parsed.modules.rehydrate || {}
       );
+      current.modules.hostGuard = Object.assign(
+        {},
+        DEFAULT_CONFIG.modules.hostGuard,
+        parsed.modules.hostGuard || {}
+      );
+      current.modules.hostInstall = Object.assign(
+        {},
+        DEFAULT_CONFIG.modules.hostInstall,
+        parsed.modules.hostInstall || {}
+      );
+      current.modules.autoguard = Object.assign(
+        {},
+        DEFAULT_CONFIG.modules.autoguard,
+        parsed.modules.autoguard || {}
+      );
       return current;
     } catch (e) {
       return attachConfigCorruptionMeta(
@@ -341,6 +407,13 @@ function loadModulesConfig(options = {}) {
  */
 function saveModulesConfig(cfg, options = {}) {
   const cfgPath = getModulesConfigPath(options);
+  if (
+    process.env.AG_METER_TEST_MODE === '1' &&
+    options.allowNonIsolatedInTest !== true &&
+    !isIsolatedTestPath(cfgPath)
+  ) {
+    throw new Error(`测试模式禁止写入非隔离模块配置路径: ${cfgPath}`);
+  }
   fs.mkdirSync(path.dirname(cfgPath), { recursive: true });
   if (fs.existsSync(cfgPath)) {
     try {
@@ -808,18 +881,37 @@ function inspectDiskModules(customPath = null, options = {}) {
   return result;
 }
 
+const _hostCoreBuildCache = new Map();
+
 /**
  * 计算后台核心运行文件组合的 SHA-256 指纹（12 位 hex），用于同版本不同构建热重载识别。
+ * 通过各文件 size+mtimeMs 快速命中缓存，避免守护进程每 3 秒重复读取并哈希数 MB 源码。
  */
 function getHostCoreBuildId(baseDir = null) {
   try {
     const root = baseDir || __dirname;
-    const h = crypto.createHash('sha256');
-    for (const f of ['cli.js', 'install.js', 'restore.js', 'live-host.js', 'host-recovery.js', 'local-api.js', 'meter-collector.js', 'meter-storage.js', 'meter-proxy.js', 'meter-cli-launcher.js', 'meter-context-unlock.js', 'meter-enhance.js', 'macos-binary-utils.js', 'modules-config.js', 'asar-engine.js', 'package.json']) {
+    const files = ['cli.js', 'install.js', 'restore.js', 'live-host.js', 'live-i18n.js', 'host-recovery.js', 'local-api.js', 'meter-collector.js', 'meter-storage.js', 'meter-proxy.js', 'meter-cli-launcher.js', 'meter-context-unlock.js', 'meter-enhance.js', 'meter-task-quota.js', 'macos-binary-utils.js', 'modules-config.js', 'asar-engine.js', 'package.json'];
+    const statParts = [];
+    const existingPaths = [];
+    for (const f of files) {
       const p = path.join(root, f);
-      if (fs.existsSync(p)) h.update(f + ':').update(fs.readFileSync(p));
+      try {
+        const st = fs.statSync(p);
+        statParts.push(`${f}:${st.size}:${st.mtimeMs}`);
+        existingPaths.push([f, p]);
+      } catch { }
     }
-    return h.digest('hex').slice(0, 12);
+    const statSig = statParts.join('|');
+    const cached = _hostCoreBuildCache.get(root);
+    if (cached && cached.statSig === statSig) return cached.hash;
+
+    const h = crypto.createHash('sha256');
+    for (const [f, p] of existingPaths) {
+      h.update(f + ':').update(fs.readFileSync(p));
+    }
+    const hash = h.digest('hex').slice(0, 12);
+    _hostCoreBuildCache.set(root, { statSig, hash });
+    return hash;
   } catch {
     return null;
   }

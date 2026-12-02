@@ -348,7 +348,7 @@ test('异步增强链路：状态缓存失效、并发串行锁、冷启动恢�
   }
 });
 
-test('多目标部分失败时诚实返回 partialOk 与逐项目标错误信息，绝不笼统报成功', async () => {
+test('多目标部分失败时诚实返回 partialOk 与逐项目标错误信息，不笼统报成功', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-enhance-partial-'));
   const bakDir = path.join(tmpDir, 'bak');
   const stateDir = path.join(tmpDir, 'state');

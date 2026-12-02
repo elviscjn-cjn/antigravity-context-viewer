@@ -5,8 +5,8 @@
  *
  * 核心设计：
  * 1. 真实 Windows 硬件级系统指针：开启 Per-Monitor DPI Aware V2 + 1ms 高精度时钟，基于 Stopwatch 与五阶 Minimum-Jerk 生物力学缓动曲线驱动 240Hz 平滑轨迹，方便 Recordly 捕捉真实指针与自动缩放。
- * 2. 双点实测闭环校准 + 实时归位微调：在准备阶段利用真实鼠标移动与浏览器 mousemove 事件反解精确的屏幕-视口线性映射；每次点击/悬停到达后实时校验误差并微调至 0 像素偏差，彻底兼容任意系统 DPI 缩放与 Electron 页面 Zoom。
- * 3. 智能按需平滑滚动：同时检测元素在 window 视口及面板内部滚动容器中的可见性；已在可视区内绝不调用 scrollIntoView（零页面跳动）；需滚动时等待滚动动画完全停稳后再锁定坐标。
+ * 2. 双点实测闭环校准 + 实时归位微调：在准备阶段利用真实鼠标移动与浏览器 mousemove 事件反解精确的屏幕-视口线性映射；每次点击/悬停到达后实时校验误差并微调至 0 像素偏差，完全兼容任意系统 DPI 缩放与 Electron 页面 Zoom。
+ * 3. 智能按需平滑滚动：同时检测元素在 window 视口及面板内部滚动容器中的可见性；已在可视区内不调用 scrollIntoView（零页面跳动）；需滚动时等待滚动动画完全停稳后再锁定坐标。
  * 4. 拒绝隐藏 DOM click 代点：正式演示完全依靠真实硬件鼠标点击触发，点击前检查可见性与遮挡，点击后轮询真实业务状态满足即继续，区分「等待界面就绪」与「观众阅读停留」。
  * 5. 完整覆盖 9 大场景，每步均展示「操作 + 实际结果」，并在结束后完整恢复用户的国家、订阅、颜色预设与主题等持久化设置。
  */
@@ -823,7 +823,7 @@ async function main() {
 
   await installDemoPrivacy();
 
-  // 彻底重置所有面板、抽屉、弹窗与滚动位置至初始干净构图
+  // 完全重置所有面板、抽屉、弹窗与滚动位置至初始干净构图
   async function resetPanelsClean() {
     await evaluate(`
       (() => {
@@ -916,7 +916,7 @@ async function main() {
     calibOriginY = vpInit.screenY > -1000 ? vpInit.screenY : 0;
   }
 
-  // 双点实测闭环校准：移动真实系统指针至窗口内两个测试点，根据浏览器收到的真实 mousemove 反解零误差映射
+  // 双点实测闭环校准：移动真实系统指针至窗口内两个测试点，根据浏览器收到的真实 mousemove 反解无误差映射
   if (hasDesktopCursor) {
     const c1X = Math.round(vpInit.innerWidth * 0.35);
     const c1Y = Math.round(vpInit.innerHeight * 0.35);
@@ -1004,7 +1004,7 @@ async function main() {
 
   /**
    * 获取元素在视口与屏幕上的精确坐标
-   * - 若元素已在视口及滚动父容器的可视范围内：绝不调用 scrollIntoView（彻底消除页面跳动）
+   * - 若元素已在视口及滚动父容器的可视范围内：不调用 scrollIntoView（消除页面跳动）
    * - 若元素在可视范围外：平滑滚动至可视区，并等待元素位置完全稳定后再返回坐标
    */
   async function getElementScreenPoint(selector, options = {}) {
@@ -1130,7 +1130,7 @@ async function main() {
     let pt = await getElementScreenPoint(selector, { offsetX, offsetY, scrollBlock });
     await mouse.move(pt.physX, pt.physY, moveMs);
 
-    // 布局变化或动画过渡后二次确认位置，并利用 __realMouseProbe 进行闭环零误差对齐
+    // 布局变化或动画过渡后二次确认位置，并利用 __realMouseProbe 进行闭环无误差对齐
     const checkAndHome = await evaluate(`
       (() => {
         const sr = document.getElementById('ag-context-meter')?.shadowRoot;
@@ -1273,7 +1273,7 @@ async function main() {
   }
 
   /**
-   * 真实系统鼠标左键点击并验证业务结果 (严禁隐藏 DOM click 冒充)
+   * 真实系统鼠标左键点击并验证业务结果 (不要隐藏 DOM click 冒充)
    */
   async function realClick(selector, options = {}) {
     const {

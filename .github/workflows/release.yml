@@ -1,9 +1,7 @@
 name: Release
 
 on:
-  push:
-    tags:
-      - "v*"
+  # 仅允许手动触发，避免推送正式版本标签时自动创建/覆写 GitHub Release
   workflow_dispatch:
 
 permissions:

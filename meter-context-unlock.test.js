@@ -218,7 +218,7 @@ test('状态检测：原版未解锁判定 (not_patched)', () => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-test('状态检测：静态打补丁但进程未运行时严禁误报 verified_active，判定为 patched_runtime_unconfirmed', () => {
+test('状态检测：静态打补丁但进程未运行时不应误报 verified_active，判定为 patched_runtime_unconfirmed', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unlock-test-'));
   const testFile = path.join(tmpDir, 'mock_server.exe');
   fs.writeFileSync(testFile, createMockGoBinary({ isPatched: true }));
@@ -234,7 +234,7 @@ test('状态检测：静态打补丁但进程未运行时严禁误报 verified_a
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-test('状态检测：仅观察到大于 256K 预算时绝不误判为真实请求已验证', () => {
+test('状态检测：仅观察到大于 256K 预算时不误判为真实请求已验证', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unlock-verified-'));
   const testFile = path.join(tmpDir, 'mock_server.exe');
   fs.writeFileSync(testFile, createMockGoBinary({ isPatched: true }));
@@ -383,7 +383,7 @@ test('runtime context unlock preserves host ASAR module resolution', () => {
   assert.match(installer.slice(installer.indexOf('const additions = [')), /'asar-engine\.js'/);
 });
 
-test('旧二进制清理机制：精准匹配 .old_*、保留无关文件与回滚保护', () => {
+test('旧二进制清理机制：准确匹配 .old_*、保留无关文件与回滚保护', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unlock-clean-'));
   try {
     const targetName = 'language_server.exe';

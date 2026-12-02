@@ -133,7 +133,7 @@ function getProxyCandidatePaths(customPath = null, options = {}) {
     ? path.join(home, 'AppData', 'Local')
     : platform === 'darwin'
       ? path.join(home, 'Library', 'Application Support')
-      : (env.XDG_CONFIG_HOME || path.join(home, '.config')));
+      : (env.XDG_STATE_HOME || path.join(home, '.local', 'state')));
 
   // 统一配置中心 modules.json 优先级高于历史遗留的 proxy.json，避免关闭免 TUN 后被旧文件重新激活
   candidates.push(
@@ -141,6 +141,16 @@ function getProxyCandidatePaths(customPath = null, options = {}) {
     path.join(localBase, 'AntigravityContextMeter', 'proxy.json'),
     path.join(localBase, 'AntigravityProxyNoTun', 'config.json')
   );
+  if (platform !== 'win32' && platform !== 'darwin') {
+    const xdgConfigBase = env.XDG_CONFIG_HOME || path.join(home, '.config');
+    if (xdgConfigBase !== localBase) {
+      candidates.push(
+        path.join(xdgConfigBase, 'AntigravityContextMeter', 'modules.json'),
+        path.join(xdgConfigBase, 'AntigravityContextMeter', 'proxy.json'),
+        path.join(xdgConfigBase, 'AntigravityProxyNoTun', 'config.json')
+      );
+    }
+  }
 
   return candidates;
 }
@@ -230,7 +240,7 @@ function detectProxyConfig(options = {}) {
         noProxy
       };
     } catch (e) {
-      // 统一配置 modules.json 存在但损坏时 fail-closed，绝不滑落去加载历史 proxy.json
+      // 统一配置 modules.json 存在但损坏时 fail-closed，不滑落去加载历史 proxy.json
       if (path.basename(cfgPath) === 'modules.json') {
         return { detected: true, enabled: false, configPath: cfgPath, parseError: e?.message || 'parse_error' };
       }
@@ -310,7 +320,7 @@ function buildCliProxyEnv(baseEnv = process.env, options = {}) {
 }
 
 /**
- * 判断主机名是否为本机回环地址，确保本机回调与本地服务绝不误经远端代理。
+ * 判断主机名是否为本机回环地址，确保本机回调与本地服务不误经远端代理。
  */
 function isLoopbackHost(hostname) {
   const h = String(hostname || '').trim().replace(/^\[|\]$/g, '').toLowerCase();
@@ -567,8 +577,8 @@ function sanitizeDiagnosticErrorText(err) {
 
 /**
  * 基于插件代理配置发起通用 HTTP/HTTPS 请求（不依赖 Electron C++ 启动期冻结的 NODE_USE_ENV_PROXY）。
- * - 本机回环地址始终直连，绝不误走远端代理；
- * - 外部地址在插件代理启用时严格经由 HTTP CONNECT / SOCKS5 隧道，隧道失败立即报错，绝不静默降级。
+ * - 本机回环地址始终直连，不误走远端代理；
+ * - 外部地址在插件代理启用时严格经由 HTTP CONNECT / SOCKS5 隧道，隧道失败立即报错，不静默降级。
  */
 function requestWithProxyTunnel(urlStr, options = {}) {
   return new Promise((resolve, reject) => {
@@ -660,7 +670,7 @@ function requestWithProxyTunnel(urlStr, options = {}) {
         }
         const transport = isHttps ? https : http;
         if (tunnelSocket) {
-          // 严禁与 agent: false 混用 createConnection（Node.js 传入 agent: false 时会构造默认 Agent 从而忽略 options.createConnection 并回退直连 DNS）
+          // 不要与 agent: false 混用 createConnection（Node.js 传入 agent: false 时会构造默认 Agent 从而忽略 options.createConnection 并回退直连 DNS）
           const tunnelAgent = new transport.Agent({ keepAlive: false });
           tunnelAgent.createConnection = () => {
             tunnelConsumed = true;
