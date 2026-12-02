@@ -1459,6 +1459,21 @@
   if (radialHost) radialHost.__agForceDispose = earlyForceDispose;
   activeDisposers.add(earlyForceDispose);
 
+  function findTopRightHostTitlebar(candidates) {
+    if (!Array.isArray(candidates) || !candidates.length) return null;
+    let best = null, bestTop = Infinity, bestRight = -Infinity;
+    for (const node of candidates) {
+      const rect = node?.getBoundingClientRect?.();
+      if (!rect || (rect.width <= 0 && rect.height <= 0)) continue;
+      const top = Number.isFinite(rect.top) ? rect.top : 0;
+      const right = Number.isFinite(rect.right) ? rect.right : 0;
+      if (!best || top < bestTop - 4 || (Math.abs(top - bestTop) <= 4 && right > bestRight)) {
+        best = node; bestTop = top; bestRight = right;
+      }
+    }
+    return best || candidates[0] || null;
+  }
+
   function findHostTitlebar() {
     try {
       if (typeof document.querySelector !== 'function') return null;
@@ -1466,18 +1481,62 @@
         ? Array.from(document.querySelectorAll('[class*="@container/titlebar"]'))
         : [];
       if (candidates.length > 1) {
-        // 多窗格下优先停靠最右上角窗格顶栏，避免被夹在分割线或下层窗格
-        let best = null, bestTop = Infinity, bestRight = -Infinity;
-        for (const node of candidates) {
-          const rect = node?.getBoundingClientRect?.();
-          if (!rect || (rect.width <= 0 && rect.height <= 0)) continue;
-          const top = Number.isFinite(rect.top) ? rect.top : 0;
-          const right = Number.isFinite(rect.right) ? rect.right : 0;
-          if (!best || top < bestTop - 4 || (Math.abs(top - bestTop) <= 4 && right > bestRight)) {
-            best = node; bestTop = top; bestRight = right;
+        const layout = state.layout || parseConversationLayout();
+        const targetPaneId = (
+          state.pinnedViewRoute && layout?.panes?.some(p => sameRouteId(p, state.pinnedViewRoute))
+            ? state.pinnedViewRoute
+            : null
+        ) || (!layout?.focusedIsBlankPane ? layout?.focusedPaneId : null) || state.route || null;
+
+        const isVisibleCandidate = (node) => {
+          if (!node || !candidates.includes(node)) return false;
+          if (typeof node.getBoundingClientRect !== 'function') return true;
+          const rect = node.getBoundingClientRect();
+          return Boolean(rect && (rect.width > 0 || rect.height > 0));
+        };
+
+        // 优先 1：精确 DOM 归属匹配（通过目标窗格的关闭按钮或窗格容器反查所属顶栏）
+        if (targetPaneId) {
+          const pane = findNativePane(targetPaneId);
+          const byClose = pane?.close?.closest?.('[class*="@container/titlebar"]');
+          if (isVisibleCandidate(byClose)) return byClose;
+          const byContainer = pane?.container?.querySelector?.('[class*="@container/titlebar"]');
+          if (isVisibleCandidate(byContainer)) return byContainer;
+        }
+
+        // 优先 2：空白分屏 _new 激活元素匹配
+        if (layout?.focusedIsBlankPane && document.activeElement) {
+          const activePaneTitlebar = document.activeElement.closest?.('[data-pane-id]')?.querySelector?.('[class*="@container/titlebar"]');
+          if (isVisibleCandidate(activePaneTitlebar)) return activePaneTitlebar;
+        }
+
+        // 优先 3：等数阅读顺序索引匹配（可见顶栏数量与分屏窗格数一致时按视觉坐标顺序对齐）
+        if (targetPaneId && Array.isArray(layout?.panes) && layout.panes.length > 1) {
+          const visibleCandidates = candidates.filter(node => {
+            const rect = node?.getBoundingClientRect?.();
+            return rect && (rect.width > 0 || rect.height > 0);
+          });
+          if (visibleCandidates.length === layout.panes.length) {
+            visibleCandidates.sort((a, b) => {
+              const ra = a.getBoundingClientRect();
+              const rb = b.getBoundingClientRect();
+              const topA = Number.isFinite(ra.top) ? ra.top : 0;
+              const topB = Number.isFinite(rb.top) ? rb.top : 0;
+              if (Math.abs(topA - topB) > 4) return topA - topB;
+              const leftA = Number.isFinite(ra.left) ? ra.left : 0;
+              const leftB = Number.isFinite(rb.left) ? rb.left : 0;
+              return leftA - leftB;
+            });
+            const paneIdx = layout.panes.findIndex(p => sameRouteId(p, targetPaneId));
+            if (paneIdx >= 0 && paneIdx < visibleCandidates.length) {
+              return visibleCandidates[paneIdx];
+            }
           }
         }
-        if (best) return best;
+
+        // 回退：保持停靠最右上角窗格顶栏
+        const topRight = findTopRightHostTitlebar(candidates);
+        if (topRight) return topRight;
       }
       if (candidates.length === 1) return candidates[0];
 
@@ -1646,16 +1705,30 @@
       }
 
       // 主对话区顶栏若处于窗口最顶行（无独立菜单栏，top < 20）且靠最右边，需同步避让系统控制按钮及右侧独立浮动簇
+      // 分屏多顶栏下始终按最右上角顶栏计算 WCO 留白，且仅对该顶栏生效，避免误伤左侧窗格
       let titlebarWcoPad = 0;
-      const titlebar = findHostTitlebar();
-      if (titlebar?.getBoundingClientRect) {
-        const tbRect = titlebar.getBoundingClientRect();
+      const wcoCandidates = typeof document.querySelectorAll === 'function'
+        ? Array.from(document.querySelectorAll('[class*="@container/titlebar"]') || [])
+        : [];
+      const wcoTitlebar = (wcoCandidates.length > 1 ? findTopRightHostTitlebar(wcoCandidates) : wcoCandidates[0]) || findHostTitlebar();
+      const useScopedWcoSelector = Boolean(wcoCandidates.length > 1 && wcoTitlebar);
+      for (const cand of wcoCandidates) {
+        try {
+          if (useScopedWcoSelector && cand === wcoTitlebar) {
+            cand.setAttribute?.('data-ag-wco-rightmost', 'true');
+          } else {
+            cand.removeAttribute?.('data-ag-wco-rightmost');
+          }
+        } catch { }
+      }
+      if (wcoTitlebar?.getBoundingClientRect) {
+        const tbRect = wcoTitlebar.getBoundingClientRect();
         const vw = (typeof window !== 'undefined' && window.innerWidth) || 0;
         if (tbRect.height > 0 && tbRect.top < 20 && (vw <= 0 || tbRect.right >= vw - 16)) {
-          const baseWco = computeWindowControlsWidth(titlebar);
+          const baseWco = computeWindowControlsWidth(wcoTitlebar);
           if (baseWco > 0) {
             titlebarWcoPad = baseWco;
-            if (topRight && topRight !== titlebar && !titlebar.contains?.(topRight) && topRight.getBoundingClientRect) {
+            if (topRight && topRight !== wcoTitlebar && !wcoTitlebar.contains?.(topRight) && topRight.getBoundingClientRect) {
               const trRect = topRight.getBoundingClientRect();
               if (trRect.width > 0 && trRect.top < 20 && vw > 0 && trRect.left < vw) {
                 titlebarWcoPad = Math.max(titlebarWcoPad, Math.ceil(vw - trRect.left) + 6);
@@ -1692,7 +1765,9 @@
           '  padding-right: calc(var(--right-cluster-width, 140px) - 4px) !important;',
           '}',
           titlebarWcoPad > 0 ? [
-            '[class*="@container/titlebar"] {',
+            useScopedWcoSelector
+              ? '[class*="@container/titlebar"][data-ag-wco-rightmost="true"] {'
+              : '[class*="@container/titlebar"] {',
             `  padding-right: ${titlebarWcoPad}px !important;`,
             '}'
           ].join('\n') : '',
@@ -31005,11 +31080,19 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         state.historyDrawerOpen = true;
       }
       hideContextTooltip(); renderFiles(state.scan?.session || null); render();
+      if ((dockPosition === 'flow' || dockPosition === 'compact' || Boolean(dockFallbackReason)) && !findHostTitlebar()?.contains?.(host)) {
+        layoutMeasurementDirty = true;
+        ensureHostDocked();
+      }
       syncAuxContextBar();
       if (keepAuxOpen && id && activeContextTab === 'session' && !state.timelineLoading) {
         void fetchSessionTimeline(id, { force: true });
       }
     } else if (layoutChanged) {
+      if ((dockPosition === 'flow' || dockPosition === 'compact' || Boolean(dockFallbackReason)) && !findHostTitlebar()?.contains?.(host)) {
+        layoutMeasurementDirty = true;
+        ensureHostDocked();
+      }
       renderConversationScopeUI(true);
       syncAuxContextBar();
     }

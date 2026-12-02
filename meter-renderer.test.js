@@ -11244,3 +11244,117 @@ test('01 批回归：对调标签顺序、唯一 speed-line-empty ID 与真实�
     hCold.api.dispose();
   }
 });
+
+test('分屏双会话下 Context Viewer 顶栏跟随聚焦窗格与锁定视图，并在无 pane-id 时按视觉坐标对齐', async () => {
+  const A = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  const B = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+
+  const makeMockTitlebar = (id, rect) => {
+    const tb = {
+      id, isConnected: true, children: [], attrs: new Map(),
+      getBoundingClientRect: () => rect,
+      setAttribute(k, v) { this.attrs.set(k, String(v)); },
+      getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; },
+      removeAttribute(k) { this.attrs.delete(k); },
+      appendChild(c) {
+        if (!c) return;
+        if (c.parentElement && c.parentElement !== this && Array.isArray(c.parentElement.children)) {
+          c.parentElement.children = c.parentElement.children.filter(x => x !== c);
+        }
+        c.parentElement = this;
+        if (!this.children.includes(c)) this.children.push(c);
+      },
+      insertBefore(c, ref) {
+        if (!c) return;
+        if (c.parentElement && c.parentElement !== this && Array.isArray(c.parentElement.children)) {
+          c.parentElement.children = c.parentElement.children.filter(x => x !== c);
+        }
+        c.parentElement = this;
+        this.children = this.children.filter(x => x !== c);
+        const idx = ref ? this.children.indexOf(ref) : -1;
+        if (idx >= 0) this.children.splice(idx, 0, c);
+        else this.children.unshift(c);
+      },
+      contains(c) { return this.children.includes(c); },
+      querySelector: () => null,
+      querySelectorAll: () => []
+    };
+    return tb;
+  };
+
+  const tbLeft = makeMockTitlebar('tb-left', { top: 0, left: 0, right: 600, width: 600, height: 40 });
+  const tbRight = makeMockTitlebar('tb-right', { top: 0, left: 600, right: 1200, width: 600, height: 40 });
+
+  const makeMockPane = (paneId, cascadeId, titlebar) => {
+    const closeBtn = {
+      closest(sel) {
+        if (sel === '[class*="@container/titlebar"]') return titlebar;
+        if (sel === '[data-pane-id]') return paneContainer;
+        return null;
+      }
+    };
+    const paneContainer = {
+      getAttribute(k) { return k === 'data-pane-id' ? paneId : null; },
+      closest(sel) { return sel === '[data-pane-id]' ? this : null; },
+      querySelector(sel) { return sel === '[class*="@container/titlebar"]' ? titlebar : null; },
+      querySelectorAll(sel) { return sel === '[data-testid="close-pane-button"]' ? [closeBtn] : []; }
+    };
+    const convView = {
+      getAttribute(k) { return k === 'data-cascade-id' ? cascadeId : null; },
+      closest(sel) { return sel === '[data-pane-id]' ? paneContainer : null; }
+    };
+    return { paneContainer, convView };
+  };
+
+  const paneA = makeMockPane('pane-left', A, tbLeft);
+  const paneB = makeMockPane('pane-right', B, tbRight);
+  let enablePaneDom = true;
+
+  const h = harness(session(), {
+    document: {
+      createElement: () => null, getElementById: () => null, documentElement: { appendChild() { } },
+      addEventListener() { }, removeEventListener() { }, hidden: false,
+      querySelectorAll: (sel) => {
+        if (sel === '[class*="@container/titlebar"]') return [tbRight, tbLeft];
+        if (sel === '[data-testid="conversation-view"][data-cascade-id]') return enablePaneDom ? [paneA.convView, paneB.convView] : [];
+        return [];
+      },
+      querySelector: (sel) => (sel === '[class*="@container/titlebar"]' ? tbRight : null)
+    }
+  });
+  const api = h.sandbox.__AGContextMeter;
+  const hostEl = h.host;
+  try {
+    // 1. 双窗格聚焦左窗格 A 时停靠左顶栏
+    h.sandbox.location.pathname = `/c/${A}+${B}`;
+    h.sandbox.location.search = `?focused=${A}`;
+    h.tick();
+    assert.equal(api.findHostTitlebarForTest(), tbLeft);
+    assert.equal(tbLeft.contains(hostEl), true);
+    assert.equal(tbRight.contains(hostEl), false);
+
+    // 2. 切换焦点到右窗格 B 并 tick 后自动迁移到右顶栏
+    h.sandbox.location.search = `?focused=${B}`;
+    h.tick();
+    assert.equal(api.findHostTitlebarForTest(), tbRight);
+    assert.equal(tbRight.contains(hostEl), true);
+    assert.equal(tbLeft.contains(hostEl), false);
+
+    // 3. 在多会话胶囊中点击锁定左会话 A 后迁回左顶栏
+    const pills = h.elements.get('ctx-scope-pills')?.children || [];
+    assert.equal(pills.length, 2);
+    pills[0].click();
+    assert.equal(api.findHostTitlebarForTest(), tbLeft);
+    assert.equal(tbLeft.contains(hostEl), true);
+    assert.equal(tbRight.contains(hostEl), false);
+
+    // 4. 无 [data-pane-id] 时按视觉阅读顺序索引对齐（乱序返回 [tbRight, tbLeft] 仍能按 left 坐标对齐）
+    enablePaneDom = false;
+    assert.equal(api.findHostTitlebarForTest(), tbLeft);
+    pills[1].click();
+    assert.equal(api.findHostTitlebarForTest(), tbRight);
+    assert.equal(tbRight.contains(hostEl), true);
+  } finally {
+    api.dispose();
+  }
+});
