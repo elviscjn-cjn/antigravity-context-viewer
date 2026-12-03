@@ -1657,11 +1657,11 @@ test('个人主页 Token 活动五档视图恢复：同一账本与 v0.9.3/meter
   weekBars[0].click();
   assert.ok(mount.querySelector('[data-om-hm-week-detail="true"]'), '点击周柱应展开该周 7 日明细');
 
-  // 3. 每月视图：12 月 31 格 + 上月导航切到 11 月 30 格
+  // 3. 每月视图：12 月脉冲波形 31 天交互节点 + 上月导航切到 11 月 30 天交互节点
   ctrl.setRange('month');
-  assert.equal(mount.querySelectorAll('[data-om-hm-cell="true"]').length, 31);
+  assert.equal(mount.querySelectorAll('[data-om-hm-month-day]').length, 31);
   mount.querySelector('[data-om-hm-nav="prev"]').click();
-  assert.equal(mount.querySelectorAll('[data-om-hm-cell="true"]').length, 30);
+  assert.equal(mount.querySelectorAll('[data-om-hm-month-day]').length, 30);
 
   // 4. 今年视图：12 个月气泡 + 点击展开月明细
   ctrl.setRange('year');
@@ -1873,4 +1873,340 @@ test('侧栏挂载回退至 before-projects 时不插入项目水平标题行内
   };
   assert.equal(ctrl.syncMount('zh-CN'), true);
   assert.equal(insertCount, 0, '稳定归位后应命中快速返回，不再重复移动 DOM 节点');
+});
+
+test('个人主页每月三视图与五套色阶方向修复：三视图切换持久化、翻页不残留锁定、真实数据一致性、量级刻度、窄宽适配、五套预设亮度递减与零泄露', () => {
+  const vm = require('node:vm');
+  const core = require('./meter-core');
+  const hmFull = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'heatmap.js'), 'utf8');
+  const hmSrc = hmFull.slice(hmFull.indexOf('const OM_PROFILE_HM_STYLE_ID'));
+  const i18nSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'i18n.js'), 'utf8');
+  const colorsSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'colors.js'), 'utf8');
+  const builtSrc = fs.readFileSync(path.join(__dirname, 'meter-renderer.js'), 'utf8');
+
+  // 0. 原型路径与文件名零泄露检查 + 新增三语文案零中英文括号检查
+  for (const [label, content] of [
+    ['heatmap.js', hmFull],
+    ['i18n.js', i18nSrc],
+    ['colors.js', colorsSrc],
+    ['meter-renderer.js', builtSrc]
+  ]) {
+    assert.equal(/contextmeter\.html/i.test(content), false, `${label} 不得泄露原型文件名`);
+    assert.equal(/D:\\Desktop/i.test(content), false, `${label} 不得泄露原型绝对路径`);
+  }
+  const monthI18nMatches = i18nSrc.matchAll(/'profile\.month\.[^']+':\s*\{[^\n]+\}/g);
+  let checkedMonthKeys = 0;
+  for (const m of monthI18nMatches) {
+    checkedMonthKeys += 1;
+    assert.equal(/[()（）]/.test(m[0]), false, `月度新增三语文案不得包含中英文括号: ${m[0]}`);
+  }
+  assert.ok(checkedMonthKeys >= 40, 'i18n.js 必须包含完整的 profile.month.* 三语文案');
+
+  function makeSandbox(stageWidth = 720, initialStore = {}) {
+    const { doc, win } = createMockDom();
+    const origCreate = doc.createElement.bind(doc);
+    const patchEl = (el) => {
+      const extraListeners = new Map();
+      const origAdd = el.addEventListener.bind(el);
+      el.addEventListener = (type, fn, cap) => {
+        if (!extraListeners.has(type)) extraListeners.set(type, new Set());
+        extraListeners.get(type).add(fn);
+        return origAdd(type, fn, cap);
+      };
+      el.dispatchEvent = (ev) => {
+        const set = extraListeners.get(ev?.type);
+        if (!set) return false;
+        for (const fn of [...set]) fn(ev);
+        return true;
+      };
+      const origAppend = el.appendChild.bind(el);
+      el.appendChild = (n) => {
+        if (n && n._isFrag) {
+          const moved = n.children.slice();
+          n.children = [];
+          for (const ch of moved) origAppend(ch);
+          return n;
+        }
+        return origAppend(n);
+      };
+      el.replaceChildren = (...nodes) => {
+        el.children = [];
+        for (const n of nodes) {
+          if (n && n._isFrag) {
+            const moved = n.children.slice();
+            n.children = [];
+            for (const ch of moved) origAppend(ch);
+          } else if (n) origAppend(n);
+        }
+      };
+      el.getRootNode = () => doc;
+      el.getBoundingClientRect = () => ({ width: stageWidth, height: 240, top: 0, left: 0, right: stageWidth, bottom: 240 });
+      return el;
+    };
+    doc.createElement = (tag) => patchEl(origCreate(tag));
+    doc.createElementNS = (_ns, tag) => patchEl(origCreate(tag));
+    doc.createTextNode = (txt) => ({ nodeType: 3, textContent: String(txt || ''), children: [] });
+    doc.createDocumentFragment = () => {
+      const frag = patchEl(origCreate('fragment'));
+      frag._isFrag = true;
+      return frag;
+    };
+    const lsStore = new Map(Object.entries(initialStore));
+    const sb = {
+      window: win,
+      document: doc,
+      globalThis: { __AGContextMeterCore: core },
+      console, Math, Date, Map, Set, Number, String, Array, Object, Boolean, RegExp, JSON,
+      localStorage: {
+        getItem: (k) => (lsStore.has(k) ? lsStore.get(k) : null),
+        setItem: (k, v) => lsStore.set(k, String(v)),
+        removeItem: (k) => lsStore.delete(k)
+      }
+    };
+    vm.createContext(sb);
+    vm.runInContext(hmSrc, sb);
+    return { doc, win, sb, lsStore };
+  }
+
+  // 1. 损坏持久化配置兜底 + 首次默认（脉冲波形 + 量级刻度）
+  const { doc, win, sb, lsStore } = makeSandbox(720, {
+    ag_om_profile_month_prefs_v1: '{bad-json'
+  });
+  const mount = doc.createElement('div');
+  doc.body.appendChild(mount);
+
+  const ledger = {
+    firstUseDate: '2026-10-01',
+    todayStr: '2026-12-10',
+    dailyMap: {
+      '2026-10-05': { total: 1200000, input: 200000, cache: 900000, output: 100000, costUSD: 0.42 },
+      '2026-11-01': { total: 420, input: 300, cache: 0, output: 120, costUSD: 0.0007 },
+      '2026-11-08': { total: 0, input: 0, cache: 0, output: 0, costUSD: 0 },
+      '2026-11-14': { total: 186400000, input: 5200000, cache: 179100000, output: 2100000, costUSD: 24.68 },
+      '2026-11-19': { total: 53800000, input: 2200000, cache: 51000000, output: 600000, costUSD: 7.51 },
+      '2026-12-02': { total: 24500000, input: 1400000, cache: 22800000, output: 300000, costUSD: 3.74 },
+      '2026-12-06': { total: 96000000, input: 3600000, cache: 91200000, output: 1200000, costUSD: 13.68 },
+      '2026-12-10': { total: 42700000, input: 2100000, cache: 40000000, output: 600000, costUSD: 6.62 }
+    }
+  };
+
+  const ctrl = win.renderProfileHeatmapInto(mount, ledger, {
+    lang: 'zh-CN',
+    theme: 'dark',
+    range: 'month',
+    firstUseDate: '2026-10-01',
+    todayStr: '2026-12-10'
+  });
+
+  // 默认脉冲波形 + 量级刻度 + 当月今日信标 + 未来日不画活动杆
+  assert.equal(ctrl.getState().monthView, 'pulse');
+  assert.equal(ctrl.getState().monthScaleMode, 'hybrid');
+  const pulseSvg = mount.querySelector('[data-om-hm-pulse-svg="true"]');
+  assert.ok(pulseSvg);
+  assert.equal(pulseSvg.getAttribute('data-elapsed-count'), '10', '当月 12/10 应仅绘制前 10 天已过日波形');
+  assert.ok(mount.querySelector('[data-om-hm-today-beacon="2026-12-10"]'), '当月必须渲染今日呼吸信标');
+  assert.ok(mount.querySelector('[data-om-hm-future-track="true"]'), '当月剩余未来日期绘制虚线轨迹');
+  assert.equal(mount.querySelector('[data-om-hm-pulse-stem="2026-12-15"]'), null, '未来日期不得绘制活动脉冲杆');
+
+  // 叠加累计线开关 & 线性比例切换 + 持久化校验
+  mount.querySelector('[data-om-hm-month-toggle="cumulative"]').click();
+  assert.equal(ctrl.getState().monthShowCumulative, true);
+  assert.ok(mount.querySelector('[data-om-hm-cum-line="true"]'), '开启叠加累计线后必须渲染累计线');
+
+  mount.querySelector('[data-om-hm-month-scale-btn="linear"]').click();
+  assert.equal(ctrl.getState().monthScaleMode, 'linear');
+  assert.equal(mount.querySelector('[data-om-hm-month-shell="true"]').getAttribute('data-month-total'), String(24500000 + 96000000 + 42700000), '切线性比例不得改变月度统计数值');
+  const savedPrefs = JSON.parse(lsStore.get('ag_om_profile_month_prefs_v1'));
+  assert.equal(savedPrefs.scaleMode, 'linear');
+  assert.equal(savedPrefs.showCumulative, true);
+
+  // 点击 2026-12-06 锁定并检查三视图同一日数据一致性
+  mount.querySelector('[data-om-hm-month-day="2026-12-06"]').click();
+  assert.equal(ctrl.getSelectedDate(), '2026-12-06');
+  const pulseDayNode = mount.querySelector('[data-om-hm-month-day="2026-12-06"]');
+  const pulseTokens = pulseDayNode.getAttribute('data-tokens');
+  const pulseCost = pulseDayNode.getAttribute('data-cost-usd');
+  const detailTextPulse = mount.querySelector('[data-om-hm-day-detail="true"]').textContent;
+
+  // 切到周际山脊 -> 同一天数值与明细一致，支持自然周对齐 / 连续 7 天组
+  mount.querySelector('[data-om-hm-month-view-btn="ridgeline"]').click();
+  assert.equal(ctrl.getState().monthView, 'ridgeline');
+  const ridgeDayNode = mount.querySelector('[data-om-hm-month-day="2026-12-06"]');
+  assert.equal(ridgeDayNode.getAttribute('data-tokens'), pulseTokens);
+  assert.equal(ridgeDayNode.getAttribute('data-cost-usd'), pulseCost);
+  assert.equal(mount.querySelector('[data-om-hm-day-detail="true"]').textContent, detailTextPulse);
+  assert.ok(mount.querySelectorAll('[data-om-hm-ridge-spark="true"]').length >= 1, '宽容器山脊右侧应展示迷你占比条');
+  mount.querySelector('[data-om-hm-month-align-btn="rolling"]').click();
+  assert.equal(ctrl.getState().monthAlignMonSun, false);
+  assert.equal(mount.querySelector('[data-om-hm-ridge-svg="true"]').getAttribute('data-align-mode'), 'rolling');
+
+  // 切到月相刻盘 -> 同一天数值、中央 HUD 与 Top 3 峰值日一致
+  mount.querySelector('[data-om-hm-month-view-btn="dial"]').click();
+  assert.equal(ctrl.getState().monthView, 'dial');
+  const dialDayNode = mount.querySelector('[data-om-hm-month-day="2026-12-06"]');
+  assert.equal(dialDayNode.getAttribute('data-tokens'), pulseTokens);
+  assert.equal(dialDayNode.getAttribute('data-cost-usd'), pulseCost);
+  assert.equal(mount.querySelector('[data-om-hm-dial-hud="true"]').getAttribute('data-hud-date'), '2026-12-06');
+  assert.equal(mount.querySelectorAll('[data-om-hm-peak-day]').length, 3);
+  assert.equal(mount.querySelectorAll('[data-om-hm-peak-day]')[0].getAttribute('data-om-hm-peak-day'), '2026-12-06');
+
+  // 上下月翻页：不重置月度偏好，但必须清除上个月锁定日期，历史月不出现今日信标
+  mount.querySelector('[data-om-hm-nav="prev"]').click(); // -> 2026-11
+  assert.equal(ctrl.getState().monthOffset, -1);
+  assert.equal(ctrl.getState().monthView, 'dial', '翻月不得重置视图偏好');
+  assert.equal(ctrl.getState().monthScaleMode, 'linear', '翻月不得重置刻度偏好');
+  assert.equal(ctrl.getState().monthAlignMonSun, false, '翻月不得重置山脊分组偏好');
+  assert.equal(ctrl.getSelectedDate(), null, '翻月不得残留上个月锁定的日期');
+  assert.equal(mount.querySelector('[data-om-hm-today-beacon]'), null, '历史月不得绘制今日信标');
+
+  // 翻到 2026-10（仅 1 天活跃记录，低用量月 <= 10M）：Top 3 仅渲染 1 条，切回量级刻度启用轻度包络 10M
+  mount.querySelector('[data-om-hm-nav="prev"]').click(); // -> 2026-10
+  mount.querySelector('[data-om-hm-month-scale-btn="hybrid"]').click();
+  assert.equal(mount.querySelectorAll('[data-om-hm-peak-day]').length, 1, '有效活跃日不足 3 天时按实际数量展示');
+  assert.ok(mount.querySelector('[data-om-hm-month-envelope="true"]').textContent.includes('10M'), '轻度使用月应使用 10M 轻度包络');
+
+  // 量级刻度数学验证（百位 ~ 亿级严格单调，轻度月 1.82M 不过冲到 100%）
+  const scaleMixed = sb.omHmGetScaleContext([
+    { isFuture: false, tokens: 420 },
+    { isFuture: false, tokens: 1820000 },
+    { isFuture: false, tokens: 186400000 }
+  ], 'hybrid', 'zh-CN');
+  assert.equal(scaleMixed.isLightEnvelope, false);
+  assert.ok(scaleMixed.map(420) > 0 && scaleMixed.map(420) < scaleMixed.map(1820000));
+  assert.ok(scaleMixed.map(1820000) < scaleMixed.map(186400000));
+  assert.ok(scaleMixed.map(186400000) < 1);
+  const scaleLight = sb.omHmGetScaleContext([{ isFuture: false, tokens: 1820000 }], 'hybrid', 'zh-CN');
+  assert.equal(scaleLight.isLightEnvelope, true);
+  assert.ok(scaleLight.map(1820000) > 0.5 && scaleLight.map(1820000) < 0.72, '1.82M 在 10M 轻度包络中应位于合理中段而非满格');
+
+  // 整月无数据空态
+  ctrl.update({ firstUseDate: '2026-09-01', todayStr: '2026-12-10', dailyMap: {} }, { range: 'month', firstUseDate: '2026-09-01', todayStr: '2026-12-10' });
+  assert.ok(mount.querySelector('[data-om-hm-month-empty="true"]'), '整月无数据时应展示空态');
+
+  // 重新实例化验证持久化恢复
+  ctrl.destroy();
+  const mount2 = doc.createElement('div');
+  doc.body.appendChild(mount2);
+  const ctrl2 = win.renderProfileHeatmapInto(mount2, ledger, { lang: 'zh-CN', theme: 'light', range: 'month', firstUseDate: '2026-10-01', todayStr: '2026-12-10' });
+  assert.equal(ctrl2.getState().monthView, 'dial');
+  assert.equal(ctrl2.getState().monthScaleMode, 'hybrid');
+  assert.equal(ctrl2.getState().monthShowCumulative, true);
+  assert.equal(ctrl2.getState().monthAlignMonSun, false);
+  ctrl2.destroy();
+
+  // 2. 窄容器适配（< 560px）：山脊右侧仅留周总额（无迷你占比条），刻盘为上下布局 stacked
+  const narrowEnv = makeSandbox(500);
+  const nMount = narrowEnv.doc.createElement('div');
+  narrowEnv.doc.body.appendChild(nMount);
+  const nCtrl = narrowEnv.win.renderProfileHeatmapInto(nMount, ledger, {
+    lang: 'zh-CN', theme: 'dark', range: 'month', monthView: 'ridgeline', firstUseDate: '2026-10-01', todayStr: '2026-12-10'
+  });
+  assert.equal(nMount.querySelector('[data-om-hm-month-shell="true"]').getAttribute('data-narrow'), 'true');
+  assert.ok(nMount.querySelectorAll('[data-om-hm-ridge-total="true"]').length >= 1, '窄容器山脊应保留周总额');
+  assert.equal(nMount.querySelectorAll('[data-om-hm-ridge-spark="true"]').length, 0, '窄容器山脊不得显示迷你占比条');
+  nMount.querySelector('[data-om-hm-month-view-btn="dial"]').click();
+  assert.equal(nMount.querySelector('[data-om-hm-dial-layout]').getAttribute('data-om-hm-dial-layout'), 'stacked', '窄容器刻盘必须改为上下布局');
+  nCtrl.destroy();
+
+  // 3. 五套热力图预设在深浅主题下有效色档相对亮度严格单调递减（低用量浅 -> 峰值深）+ 自定义色恢复
+  const lum = (hex) => {
+    const clean = hex.replace('#', '');
+    const [r, g, b] = [0, 2, 4].map(i => parseInt(clean.slice(i, i + 2), 16) / 255)
+      .map(v => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  for (const presetName of ['purple', 'yellow', 'green', 'blue', 'red']) {
+    for (const themeMode of ['dark', 'light']) {
+      const envP = makeSandbox(720);
+      const pm = envP.doc.createElement('div');
+      envP.doc.body.appendChild(pm);
+      const pCtrl = envP.win.renderProfileHeatmapInto(pm, ledger, {
+        lang: 'zh-CN', theme: themeMode, range: 'day', firstUseDate: '2026-10-01', todayStr: '2026-12-10'
+      });
+      pm.querySelector('[data-om-hm-palette-toggle="true"]').click();
+      pm.querySelector(`[data-om-hm-preset="${presetName}"]`).click();
+      const scale = pCtrl.getState().effectiveScale;
+      const lums = scale.slice(1).map(lum);
+      for (let i = 1; i < lums.length; i++) {
+        assert.ok(lums[i] < lums[i - 1], `${presetName}/${themeMode} 档位 ${i + 1} 应比档位 ${i} 更深: ${scale.join(' -> ')}`);
+      }
+      // 同一月份低/高用量日格子与图例同色
+      const lowCell = pm.querySelector('[data-om-hm-cell="true"][data-date="2026-11-01"]');
+      const highCell = pm.querySelector('[data-om-hm-cell="true"][data-date="2026-11-14"]');
+      assert.equal(lowCell.getAttribute('data-level'), '1');
+      assert.equal(highCell.getAttribute('data-level'), '4');
+      assert.equal(lowCell.getAttribute('data-heat-color'), pm.querySelector('[data-om-hm-legend-lvl="1"]').style.background);
+      assert.equal(highCell.getAttribute('data-heat-color'), pm.querySelector('[data-om-hm-legend-lvl="4"]').style.background);
+      assert.ok(lum(highCell.getAttribute('data-heat-color')) < lum(lowCell.getAttribute('data-heat-color')));
+      // 自定义覆盖保留 & 恢复预设回到正确方向
+      const inp4 = pm.querySelector('[data-om-hm-input="heatLvl4"]');
+      inp4.value = '#112233';
+      inp4.dispatchEvent({ type: 'input', target: inp4 });
+      assert.equal(pCtrl.getState().effectiveScale[4], '#112233');
+      pm.querySelector('[data-om-hm-reset-lvls="true"]').click();
+      assert.equal(pCtrl.getState().effectiveScale[4], scale[4], '恢复预设后应回到新的深色峰值');
+      pCtrl.destroy();
+    }
+  }
+
+  // 4. 每月三视图主色：默认跟随热力色阶主色 + 支持单独自定义与一键恢复跟随 + 其他视图不显示月度配色按钮
+  const colorEnv = makeSandbox(720);
+  const cMount = colorEnv.doc.createElement('div');
+  colorEnv.doc.body.appendChild(cMount);
+  const cCtrl = colorEnv.win.renderProfileHeatmapInto(cMount, ledger, {
+    lang: 'zh-CN', theme: 'dark', range: 'month', firstUseDate: '2026-10-01', todayStr: '2026-12-10'
+  });
+  // 默认蓝预设深色 -> 跟随第 3 档 #3b82f6
+  assert.equal(cCtrl.getState().monthColorMode, 'follow');
+  assert.equal(cCtrl.getState().monthAccentColor, '#3b82f6');
+  assert.equal(cMount.querySelector('[data-om-hm-month-shell="true"]').getAttribute('data-om-hm-month-color'), '#3b82f6');
+  assert.equal(cMount.querySelector('[data-om-hm-month-shell="true"]').getAttribute('data-om-hm-month-color-mode'), 'follow');
+  assert.ok(cMount.querySelector('[data-om-hm-month-color-btn="true"]'), '每月视图底部应显示月度配色按钮');
+  assert.equal(cMount.querySelector('[data-om-hm-month-color-reset="true"]'), null, '跟随态不显示额外恢复跟随按钮');
+
+  // 展开色阶抽屉并切到绿色预设 -> 每月主色自动跟随绿色第 3 档 #22c55e
+  cMount.querySelector('[data-om-hm-palette-toggle="true"]').click();
+  assert.ok(cMount.querySelector('[data-om-hm-month-color-row="true"]'), '每月视图抽屉顶部应显示月度图表主色行');
+  cMount.querySelector('[data-om-hm-preset="green"]').click();
+  assert.equal(cCtrl.getState().monthColorMode, 'follow');
+  assert.equal(cCtrl.getState().monthAccentColor, '#22c55e');
+  assert.equal(cMount.querySelector('[data-om-hm-month-shell="true"]').getAttribute('data-om-hm-month-color'), '#22c55e');
+
+  // 切浅色主题 -> 自动跟随绿色浅色第 4 档 #16a34a
+  cCtrl.update(ledger, { theme: 'light', range: 'month', firstUseDate: '2026-10-01', todayStr: '2026-12-10' });
+  assert.equal(cCtrl.getState().monthColorMode, 'follow');
+  assert.equal(cCtrl.getState().monthAccentColor, '#16a34a');
+
+  // 为每月单独自定义颜色 #ff6600 -> 切换为 custom 模式，不影响热力格色阶，且翻月/切预设均保持独立色
+  const mInp = cMount.querySelector('[data-om-hm-input="monthAccent"]');
+  mInp.value = '#ff6600';
+  mInp.dispatchEvent({ type: 'input', target: mInp });
+  assert.equal(cCtrl.getState().monthColorMode, 'custom');
+  assert.equal(cCtrl.getState().monthAccentColor, '#ff6600');
+  assert.equal(cMount.querySelector('[data-om-hm-month-shell="true"]').getAttribute('data-om-hm-month-color'), '#ff6600');
+  assert.ok(cMount.querySelector('[data-om-hm-month-color-reset="true"]'), '单独自定义态底部应显示快捷恢复跟随按钮');
+  cMount.querySelector('[data-om-hm-preset="yellow"]').click();
+  assert.equal(cCtrl.getState().monthColorMode, 'custom', '切换格子预设不得抹掉月度独立自定义色');
+  assert.equal(cCtrl.getState().monthAccentColor, '#ff6600');
+
+  // 重新实例化验证月度自定义色持久化
+  cCtrl.destroy();
+  const cMount2 = colorEnv.doc.createElement('div');
+  colorEnv.doc.body.appendChild(cMount2);
+  const cCtrl2 = colorEnv.win.renderProfileHeatmapInto(cMount2, ledger, {
+    lang: 'zh-CN', theme: 'dark', range: 'month', firstUseDate: '2026-10-01', todayStr: '2026-12-10'
+  });
+  assert.equal(cCtrl2.getState().monthColorMode, 'custom');
+  assert.equal(cCtrl2.getState().monthAccentColor, '#ff6600');
+
+  // 点击底部「跟随色阶」按钮 -> 立即恢复跟随当前热力色阶
+  cMount2.querySelector('[data-om-hm-month-color-reset="true"]').click();
+  assert.equal(cCtrl2.getState().monthColorMode, 'follow');
+  assert.equal(cCtrl2.getState().monthAccentColor, '#3b82f6');
+
+  // 切到每天视图 -> 隐藏月度专属配色控件
+  cCtrl2.setRange('day');
+  assert.equal(cMount2.querySelector('[data-om-hm-month-color-btn="true"]'), null, '非每月视图不得显示月度配色按钮');
+  assert.equal(cMount2.querySelector('[data-om-hm-month-color-row="true"]'), null, '非每月视图抽屉不得显示月度配色行');
+  cCtrl2.destroy();
 });

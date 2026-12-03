@@ -9,6 +9,7 @@ const COLOR_SLOTS = {
   speedText: '--ag-custom-speed',
   tokenTotal: '--ag-custom-token-total',
   tokenAccent: '--ag-custom-token-accent',
+  monthAccent: '--ag-custom-month-accent',
   heatLow: '--ag-custom-heat-low',
   heatHigh: '--ag-custom-heat-high',
   heatLvl0: '--ag-custom-heat-lvl-0',
@@ -39,6 +40,7 @@ const customColors = {
   speedText: '',
   tokenTotal: '',
   tokenAccent: '',
+  monthAccent: '',
   heatLow: '',
   heatHigh: '',
   heatLvl0: '',
@@ -57,23 +59,23 @@ let heatPreset = 'blue';
 
 const HEAT_PRESETS = {
   purple: {
-    dark: ['#27272a', '#3f1e6b', '#652ab7', '#9053f8', '#c084fc'],
-    light: ['#e4e4e7', '#e9d5ff', '#c084fc', '#9333ea', '#6b21a8']
+    dark: ['#27272a', '#c084fc', '#9053f8', '#652ab7', '#4c1d95'], // HEAT_PRESETS purple dark palette
+    light: ['#e4e4e7', '#e9d5ff', '#c084fc', '#9333ea', '#6b21a8'] // HEAT_PRESETS purple light palette
   },
   yellow: {
-    dark: ['#27272a', '#713f12', '#a16207', '#eab308', '#fde047'],
+    dark: ['#27272a', '#fde047', '#eab308', '#ca8a04', '#92400e'],
     light: ['#e4e4e7', '#fef08a', '#facc15', '#ca8a04', '#854d0e']
   },
   green: {
-    dark: ['#27272a', '#14532d', '#15803d', '#22c55e', '#86efac'],
+    dark: ['#27272a', '#86efac', '#22c55e', '#15803d', '#166534'],
     light: ['#e4e4e7', '#bbf7d0', '#4ade80', '#16a34a', '#14532d']
   },
   blue: {
-    dark: ['#27272a', '#1e3a8a', '#1d4ed8', '#3b82f6', '#93c5fd'],
+    dark: ['#27272a', '#93c5fd', '#3b82f6', '#1d4ed8', '#1e40af'],
     light: ['#e4e4e7', '#bfdbfe', '#60a5fa', '#2563eb', '#1e3a8a']
   },
   red: {
-    dark: ['#27272a', '#7f1d1d', '#b91c1c', '#ef4444', '#fca5a5'],
+    dark: ['#27272a', '#fca5a5', '#f87171', '#dc2626', '#991b1b'],
     light: ['#e4e4e7', '#fecaca', '#f87171', '#dc2626', '#7f1d1d']
   }
 };
@@ -443,6 +445,10 @@ function getDefaultSlotColor(slotKey) {
     case 'speedText': return isLight ? '#0284c7' : '#38bdf8';
     case 'tokenTotal': return resolveHostAccentColor() || (isLight ? '#1d4ed8' : '#60a5fa');
     case 'tokenAccent': return resolveHostAccentColor() || (isLight ? '#2563eb' : '#60a5fa');
+    case 'monthAccent': {
+      const effScale = getEffectiveHeatmapScale();
+      return effScale[isLight ? 3 : 2] || effScale[2] || effScale[4] || resolveHostAccentColor() || (isLight ? '#2563eb' : '#3b82f6');
+    }
     case 'heatLow': return presetScale[0];
     case 'heatHigh': return presetScale[4];
     case 'heatLvl0': return baseScale[0];
@@ -485,10 +491,19 @@ function applyHeatmapPalette() {
   try {
     const group = el('heat-preset-group');
     if (group?.querySelectorAll) {
+      const isLightNow = resolveTheme() === 'light';
       const btns = group.querySelectorAll('[data-heat-preset]');
       for (const btn of btns) {
         const pName = btn.getAttribute('data-heat-preset');
         btn.setAttribute('data-active', String(!hasCustomHeat && pName === heatPreset));
+        const pDef = HEAT_PRESETS[pName];
+        const previewScale = pDef ? (isLightNow ? pDef.light : pDef.dark) : null;
+        if (previewScale && btn.querySelectorAll) {
+          const dots = btn.querySelectorAll('.heat-preset-dots i');
+          for (let di = 0; di < dots.length && di < previewScale.length; di++) {
+            dots[di].style.background = previewScale[di];
+          }
+        }
       }
     }
   } catch { }
@@ -519,6 +534,8 @@ function syncSwatchAndResetButtons() {
         resetBtn.textContent = val ? t('colors.btn.restore') : t('colors.btn.preset');
       } else if (key === 'heatLow' || key === 'heatHigh') {
         resetBtn.textContent = val ? t('colors.btn.restorePreset') : t('colors.btn.preset');
+      } else if (key === 'monthAccent') {
+        resetBtn.textContent = val ? t('profile.month.colorFollowShort') : t('profile.month.colorFollowHeat');
       } else {
         resetBtn.textContent = val ? t('colors.btn.restoreDefault') : t('cp.followTheme');
       }
@@ -1702,7 +1719,9 @@ function openColorPicker(slotKey, anchorEl = null, labelText = '') {
   if (lbl) lbl.textContent = labelText ? `· ${labelText}` : `· ${slotKey}`;
   const cpResetBtn = el('cp-reset-slot');
   if (cpResetBtn) {
-    cpResetBtn.textContent = slotKey.startsWith('heat') ? t('colors.resetLevel') : t('colors.followTheme');
+    cpResetBtn.textContent = slotKey === 'monthAccent'
+      ? t('profile.month.colorFollowHeat')
+      : (slotKey.startsWith('heat') ? t('colors.resetLevel') : t('colors.followTheme'));
   }
   const startHex = getEffectiveSlotColor(slotKey);
   const rgb = hexToRgb(startHex) || { r: 50, g: 116, b: 246 };

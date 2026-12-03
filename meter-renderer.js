@@ -1229,10 +1229,10 @@
 
       --ag-heat-bg: var(--ag-unified-bg);
       --ag-heat-lvl-0: #27272a;
-      --ag-heat-lvl-1: #1e3a8a;
-      --ag-heat-lvl-2: #1d4ed8;
-      --ag-heat-lvl-3: #3b82f6;
-      --ag-heat-lvl-4: #93c5fd;
+      --ag-heat-lvl-1: #93c5fd;
+      --ag-heat-lvl-2: #3b82f6;
+      --ag-heat-lvl-3: #1d4ed8;
+      --ag-heat-lvl-4: #1e40af;
       --ag-heat-outline: #ffffff;
 
       --ag-pop-bg: var(--ag-unified-bg);
@@ -1870,10 +1870,10 @@
 
       --ag-heat-bg: var(--ag-unified-bg);
       --ag-heat-lvl-0: #e4e4e7;
-      --ag-heat-lvl-1: #dbeafe;
-      --ag-heat-lvl-2: #93c5fd;
-      --ag-heat-lvl-3: #3b82f6;
-      --ag-heat-lvl-4: #1d4ed8;
+      --ag-heat-lvl-1: #bfdbfe;
+      --ag-heat-lvl-2: #60a5fa;
+      --ag-heat-lvl-3: #2563eb;
+      --ag-heat-lvl-4: #1e3a8a;
       --ag-heat-outline: #18181b;
 
       --ag-scrollbar-thumb: rgba(0, 0, 0, 0.16);
@@ -24700,34 +24700,34 @@
             <span style="font-size:11px;color:var(--ag-text-secondary);font-weight:500"
               data-i18n="tokens.heat.presetLabel">5 档色阶预设：</span>
             <div class="heat-preset-group" id="heat-preset-group">
-              <button class="heat-preset-btn" type="button" data-heat-preset="purple" data-active="true">
-                <span class="heat-preset-dots"><i style="background:#27272a"></i><i style="background:#3f1e6b"></i><i
-                    style="background:#652ab7"></i><i style="background:#9053f8"></i><i
-                    style="background:#c084fc"></i></span>
+              <button class="heat-preset-btn" type="button" data-heat-preset="purple" data-active="false">
+                <span class="heat-preset-dots"><i style="background:#27272a"></i><i style="background:#c084fc"></i><i
+                    style="background:#9053f8"></i><i style="background:#652ab7"></i><i
+                    style="background:#4c1d95"></i></span>
                 <span data-i18n="tokens.heat.presetPurple">紫色系</span>
               </button>
               <button class="heat-preset-btn" type="button" data-heat-preset="yellow" data-active="false">
-                <span class="heat-preset-dots"><i style="background:#27272a"></i><i style="background:#713f12"></i><i
-                    style="background:#a16207"></i><i style="background:#eab308"></i><i
-                    style="background:#fde047"></i></span>
+                <span class="heat-preset-dots"><i style="background:#27272a"></i><i style="background:#fde047"></i><i
+                    style="background:#eab308"></i><i style="background:#ca8a04"></i><i
+                    style="background:#92400e"></i></span>
                 <span data-i18n="tokens.heat.presetYellow">黄色系</span>
               </button>
               <button class="heat-preset-btn" type="button" data-heat-preset="green" data-active="false">
-                <span class="heat-preset-dots"><i style="background:#27272a"></i><i style="background:#14532d"></i><i
-                    style="background:#15803d"></i><i style="background:#22c55e"></i><i
-                    style="background:#86efac"></i></span>
+                <span class="heat-preset-dots"><i style="background:#27272a"></i><i style="background:#86efac"></i><i
+                    style="background:#22c55e"></i><i style="background:#15803d"></i><i
+                    style="background:#166534"></i></span>
                 <span data-i18n="tokens.heat.presetGreen">绿色系</span>
               </button>
-              <button class="heat-preset-btn" type="button" data-heat-preset="blue" data-active="false">
-                <span class="heat-preset-dots"><i style="background:#27272a"></i><i style="background:#1e3a8a"></i><i
-                    style="background:#1d4ed8"></i><i style="background:#3b82f6"></i><i
-                    style="background:#93c5fd"></i></span>
+              <button class="heat-preset-btn" type="button" data-heat-preset="blue" data-active="true">
+                <span class="heat-preset-dots"><i style="background:#27272a"></i><i style="background:#93c5fd"></i><i
+                    style="background:#3b82f6"></i><i style="background:#1d4ed8"></i><i
+                    style="background:#1e40af"></i></span>
                 <span data-i18n="tokens.heat.presetBlue">蓝色系</span>
               </button>
               <button class="heat-preset-btn" type="button" data-heat-preset="red" data-active="false">
-                <span class="heat-preset-dots"><i style="background:#27272a"></i><i style="background:#7f1d1d"></i><i
-                    style="background:#b91c1c"></i><i style="background:#ef4444"></i><i
-                    style="background:#fca5a5"></i></span>
+                <span class="heat-preset-dots"><i style="background:#27272a"></i><i style="background:#fca5a5"></i><i
+                    style="background:#f87171"></i><i style="background:#dc2626"></i><i
+                    style="background:#991b1b"></i></span>
                 <span data-i18n="tokens.heat.presetRed">红色系</span>
               </button>
             </div>
@@ -24755,7 +24755,7 @@
               <div class="heat-lvl-item">
                 <span class="heat-lvl-lbl" data-i18n="tokens.heat.lvl1">2档 · 低</span>
                 <div class="color-item-ctrls">
-                  <input id="color-heatLvl1" class="color-picker" type="color" value="#3f1e6b" aria-label="热力图第2档颜色"
+                  <input id="color-heatLvl1" class="color-picker" type="color" value="#93c5fd" aria-label="热力图第2档颜色"
                     data-i18n-aria-label="tokens.heat.lvl1Aria" />
                   <button id="swatch-heatLvl1" class="color-swatch-btn" type="button" data-color-slot="heatLvl1"
                     data-color-label="色阶第 2 档（低用量）" data-i18n-color-label="tokens.heat.lvl1Swatch"></button>
@@ -24766,7 +24766,7 @@
               <div class="heat-lvl-item">
                 <span class="heat-lvl-lbl" data-i18n="tokens.heat.lvl2">3档 · 中</span>
                 <div class="color-item-ctrls">
-                  <input id="color-heatLvl2" class="color-picker" type="color" value="#652ab7" aria-label="热力图第3档颜色"
+                  <input id="color-heatLvl2" class="color-picker" type="color" value="#3b82f6" aria-label="热力图第3档颜色"
                     data-i18n-aria-label="tokens.heat.lvl2Aria" />
                   <button id="swatch-heatLvl2" class="color-swatch-btn" type="button" data-color-slot="heatLvl2"
                     data-color-label="色阶第 3 档（中等用量）" data-i18n-color-label="tokens.heat.lvl2Swatch"></button>
@@ -24777,7 +24777,7 @@
               <div class="heat-lvl-item">
                 <span class="heat-lvl-lbl" data-i18n="tokens.heat.lvl3">4档 · 高</span>
                 <div class="color-item-ctrls">
-                  <input id="color-heatLvl3" class="color-picker" type="color" value="#9053f8" aria-label="热力图第4档颜色"
+                  <input id="color-heatLvl3" class="color-picker" type="color" value="#1d4ed8" aria-label="热力图第4档颜色"
                     data-i18n-aria-label="tokens.heat.lvl3Aria" />
                   <button id="swatch-heatLvl3" class="color-swatch-btn" type="button" data-color-slot="heatLvl3"
                     data-color-label="色阶第 4 档（高用量）" data-i18n-color-label="tokens.heat.lvl3Swatch"></button>
@@ -24788,7 +24788,7 @@
               <div class="heat-lvl-item">
                 <span class="heat-lvl-lbl" data-i18n="tokens.heat.lvl4">5档 · 多/峰</span>
                 <div class="color-item-ctrls">
-                  <input id="color-heatLvl4" class="color-picker" type="color" value="#3274f6" aria-label="热力图第5档颜色"
+                  <input id="color-heatLvl4" class="color-picker" type="color" value="#1e40af" aria-label="热力图第5档颜色"
                     data-i18n-aria-label="tokens.heat.lvl4Aria" />
                   <button id="swatch-heatLvl4" class="color-swatch-btn" type="button" data-color-slot="heatLvl4"
                     data-color-label="色阶第 5 档（多/峰值用量）" data-i18n-color-label="tokens.heat.lvl4Swatch"></button>
@@ -24814,7 +24814,7 @@
             <div class="color-item">
               <span class="color-item-lbl" data-i18n="tokens.heat.highEnd">色阶「多」端颜色（自动插值）</span>
               <div class="color-item-ctrls">
-                <input id="color-heatHigh" class="color-picker" type="color" value="#3274f6" aria-label="热力图多端颜色"
+                <input id="color-heatHigh" class="color-picker" type="color" value="#1e40af" aria-label="热力图多端颜色"
                   data-i18n-aria-label="tokens.heat.highEndAria" />
                 <button id="swatch-heatHigh" class="color-swatch-btn" type="button" data-color-slot="heatHigh"
                   data-color-label="热力图「多」端颜色" data-i18n-color-label="tokens.heat.highEndSwatch"></button>
@@ -29194,7 +29194,72 @@ const PANEL_I18N = {
   'aux.mount.retrying': { 'zh-CN': '正在尝试重新挂载，第 {attempt} 次，共 {max} 次…', 'zh-TW': '正在嘗試重新掛載，第 {attempt} 次，共 {max} 次…', en: 'Remounting panel, attempt {attempt} of {max}…' },
   'aux.mount.failedTitle': { 'zh-CN': '右侧面板内容加载失败', 'zh-TW': '右側面板內容載入失敗', en: 'Right panel failed to load' },
   'aux.mount.failedDesc': { 'zh-CN': '已自动尝试重建 3 次仍未能恢复显示，请点击下方按钮重新挂载面板', 'zh-TW': '已自動嘗試重建 3 次仍未能恢復顯示，請點擊下方按鈕重新掛載面板', en: 'Automatic recovery failed after 3 attempts. Click below to remount the panel' },
-  'aux.mount.retryBtn': { 'zh-CN': '重新挂载', 'zh-TW': '重新掛載', en: 'Retry Mount' }
+  'aux.mount.retryBtn': { 'zh-CN': '重新挂载', 'zh-TW': '重新掛載', en: 'Retry Mount' },
+  'profile.month.viewPulse': { 'zh-CN': '脉冲波形', 'zh-TW': '脈衝波形', en: 'Pulse Wave' },
+  'profile.month.viewRidgeline': { 'zh-CN': '周际山脊', 'zh-TW': '週際山脊', en: 'Weekly Ridge' },
+  'profile.month.viewDial': { 'zh-CN': '月相刻盘', 'zh-TW': '月相刻盤', en: 'Lunar Dial' },
+  'profile.month.scaleHybrid': { 'zh-CN': '量级刻度', 'zh-TW': '量級刻度', en: 'Magnitude Scale' },
+  'profile.month.scaleLinear': { 'zh-CN': '线性比例', 'zh-TW': '線性比例', en: 'Linear Scale' },
+  'profile.month.toggleCumulative': { 'zh-CN': '叠加累计线', 'zh-TW': '疊加累計線', en: 'Cumulative Line' },
+  'profile.month.alignNaturalWeek': { 'zh-CN': '自然周对齐', 'zh-TW': '自然週對齊', en: 'Calendar Weeks' },
+  'profile.month.alignRolling7': { 'zh-CN': '连续 7 天组', 'zh-TW': '連續 7 天組', en: '7-Day Groups' },
+  'profile.month.dialHint': { 'zh-CN': '悬停或点击刻度与峰值日联动中央读数', 'zh-TW': '懸停或點擊刻度與峰值日聯動中央讀數', en: 'Hover or click rays and peaks to inspect' },
+  'profile.month.hoverHintPulse': { 'zh-CN': '悬停查看当日构成，点击锁定并展开明细', 'zh-TW': '懸停檢視當日構成，點擊鎖定並展開明細', en: 'Hover to preview day, click to pin details' },
+  'profile.month.hoverHintRidgeline': { 'zh-CN': '悬停高亮整周并对比同星期，点击有效日期查看明细', 'zh-TW': '懸停高亮整週並對比同星期，點擊有效日期檢視明細', en: 'Hover to focus week and weekday peers, click day for details' },
+  'profile.month.hoverHintDial': { 'zh-CN': '悬停或点击刻度与峰值日联动中央读数与明细', 'zh-TW': '懸停或點擊刻度與峰值日聯動中央讀數與明細', en: 'Hover or click rays and peak rows to sync HUD and details' },
+  'profile.month.monthTotal': { 'zh-CN': '本月总消耗', 'zh-TW': '本月總消耗', en: 'Monthly Total' },
+  'profile.month.activeDaysFmt': { 'zh-CN': '{active}/{elapsed} 天活跃', 'zh-TW': '{active}/{elapsed} 天活躍', en: '{active}/{elapsed} active days' },
+  'profile.month.todayShort': { 'zh-CN': '今', 'zh-TW': '今', en: 'Now' },
+  'profile.month.avgShortFmt': { 'zh-CN': '均 {val}', 'zh-TW': '均 {val}', en: 'Avg {val}' },
+  'profile.month.sumShortFmt': { 'zh-CN': '累计 {val}', 'zh-TW': '累計 {val}', en: 'Sum {val}' },
+  'profile.month.pinnedFmt': { 'zh-CN': '已锁定 {date}', 'zh-TW': '已鎖定 {date}', en: 'Pinned {date}' },
+  'profile.month.unpinHint': { 'zh-CN': '点击解除锁定', 'zh-TW': '點擊解除鎖定', en: 'Click to unpin' },
+  'profile.month.futureDate': { 'zh-CN': '未来日期', 'zh-TW': '未來日期', en: 'Future date' },
+  'profile.month.futureHint': { 'zh-CN': '尚未到来，不绘制活动曲线', 'zh-TW': '尚未到來，不繪製活動曲線', en: 'Upcoming date, no activity plotted' },
+  'profile.month.futureWeek': { 'zh-CN': '未来周', 'zh-TW': '未來週', en: 'Upcoming' },
+  'profile.month.noRecord': { 'zh-CN': '无记录', 'zh-TW': '無記錄', en: 'No record' },
+  'profile.month.zeroUsage': { 'zh-CN': '零用量', 'zh-TW': '零用量', en: 'Zero usage' },
+  'profile.month.vsAvgFmt': { 'zh-CN': '{sign}{pct}% 对比日均', 'zh-TW': '{sign}{pct}% 對比日均', en: '{sign}{pct}% vs daily avg' },
+  'profile.month.cumToDay': { 'zh-CN': '截至当日累计', 'zh-TW': '截至當日累計', en: 'Month cumulative' },
+  'profile.month.sameWeekdayFmt': { 'zh-CN': '对比同星期 · {count} 周均值 {val}', 'zh-TW': '對比同星期 · {count} 週均值 {val}', en: 'Same weekday · {count}w avg {val}' },
+  'profile.month.firstActiveWeekday': { 'zh-CN': '本月同星期首次活跃', 'zh-TW': '本月同星期首次活躍', en: 'First active occurrence' },
+  'profile.month.peakDistTitle': { 'zh-CN': '高峰时段分布', 'zh-TW': '高峰時段分佈', en: 'Peak Distribution' },
+  'profile.month.weekdayVsWeekend': { 'zh-CN': '工作日对比周末', 'zh-TW': '工作日對比週末', en: 'Weekday vs Weekend' },
+  'profile.month.weekdayLabel': { 'zh-CN': '工作日', 'zh-TW': '工作日', en: 'Weekday' },
+  'profile.month.weekendLabel': { 'zh-CN': '周末', 'zh-TW': '週末', en: 'Weekend' },
+  'profile.month.topPeaksTitle': { 'zh-CN': 'Top 3 峰值日', 'zh-TW': 'Top 3 峰值日', en: 'Top 3 Peak Days' },
+  'profile.month.topPeaksHint': { 'zh-CN': '点击联动刻盘', 'zh-TW': '點擊聯動刻盤', en: 'Click to sync dial' },
+  'profile.month.noActiveRecords': { 'zh-CN': '本月暂无活跃记录', 'zh-TW': '本月暫無活躍記錄', en: 'No active days this month' },
+  'profile.month.emptyTitle': { 'zh-CN': '本月暂无 Token 消耗记录', 'zh-TW': '本月暫無 Token 消耗記錄', en: 'No token usage recorded this month' },
+  'profile.month.emptySub': { 'zh-CN': '可切换上下月份查看历史趋势', 'zh-TW': '可切換上下月份檢視歷史趨勢', en: 'Use previous or next month to browse history' },
+  'profile.month.sharePrefix': { 'zh-CN': '占比', 'zh-TW': '佔比', en: 'Share' },
+  'profile.month.cachePrefix': { 'zh-CN': '缓存', 'zh-TW': '快取', en: 'Cache' },
+  'profile.month.uncachedPrefix': { 'zh-CN': '未缓存输入', 'zh-TW': '未快取輸入', en: 'Uncached input' },
+  'profile.month.outputPrefix': { 'zh-CN': '输出', 'zh-TW': '輸出', en: 'Output' },
+  'profile.month.costPrefix': { 'zh-CN': 'API 参考金额', 'zh-TW': 'API 參考金額', en: 'API Reference' },
+  'profile.month.envelopeLight': { 'zh-CN': '轻度包络 10M', 'zh-TW': '輕度包絡 10M', en: 'Light envelope 10M' },
+  'profile.month.envelopeHeavyFmt': { 'zh-CN': '全局包络 {val}', 'zh-TW': '全域包絡 {val}', en: 'Global envelope {val}' },
+  'profile.month.envelopeLinearFmt': { 'zh-CN': '线性上限 {val}', 'zh-TW': '線性上限 {val}', en: 'Linear cap {val}' },
+  'profile.month.legendPulse': { 'zh-CN': '当日脉冲', 'zh-TW': '當日脈衝', en: 'Daily pulse' },
+  'profile.month.legendZero': { 'zh-CN': '零消耗', 'zh-TW': '零消耗', en: 'Zero usage' },
+  'profile.month.legendFuture': { 'zh-CN': '未来日期', 'zh-TW': '未來日期', en: 'Future date' },
+  'profile.month.legendAvg': { 'zh-CN': '月日均线', 'zh-TW': '月日均線', en: 'Monthly daily avg' },
+  'profile.month.legendLatestWeek': { 'zh-CN': '最新活跃周', 'zh-TW': '最新活躍週', en: 'Latest active week' },
+  'profile.month.legendPastWeeks': { 'zh-CN': '历史周叠影', 'zh-TW': '歷史週疊影', en: 'Earlier weeks' },
+  'profile.month.legendDialStart': { 'zh-CN': '12 点方向顺时针起算 1 日', 'zh-TW': '12 點方向順時針起算 1 日', en: 'Day 1 starts clockwise near 12 o clock' },
+  'profile.month.weekdays': { 'zh-CN': '周日,周一,周二,周三,周四,周五,周六', 'zh-TW': '週日,週一,週二,週三,週四,週五,週六', en: 'Sun,Mon,Tue,Wed,Thu,Fri,Sat' },
+  'profile.month.rollingDays': { 'zh-CN': '第1日,第2日,第3日,第4日,第5日,第6日,第7日', 'zh-TW': '第1日,第2日,第3日,第4日,第5日,第6日,第7日', en: 'Day 1,Day 2,Day 3,Day 4,Day 5,Day 6,Day 7' },
+  'profile.month.dateShortFmt': { 'zh-CN': '{m}月{d}日', 'zh-TW': '{m}月{d}日', en: '{m}/{d}' },
+  'profile.month.openViewBtn': { 'zh-CN': '查看该月视图', 'zh-TW': '檢視該月視圖', en: 'Open Monthly View' },
+  'profile.month.scaleLabelLow': { 'zh-CN': '低', 'zh-TW': '低', en: 'Low' },
+  'profile.month.scaleLabelPeak': { 'zh-CN': '峰', 'zh-TW': '峰', en: 'Peak' },
+  'profile.month.colorBtn': { 'zh-CN': '月度配色', 'zh-TW': '月度配色', en: 'Month Color' },
+  'profile.month.colorTitle': { 'zh-CN': '月度图表主色', 'zh-TW': '月度圖表主色', en: 'Monthly Chart Color' },
+  'profile.month.colorFollowHeat': { 'zh-CN': '跟随热力色阶', 'zh-TW': '跟隨熱力色階', en: 'Follow Heatmap' },
+  'profile.month.colorFollowShort': { 'zh-CN': '跟随色阶', 'zh-TW': '跟隨色階', en: 'Follow' },
+  'profile.month.colorCustomBadge': { 'zh-CN': '已自定义', 'zh-TW': '已自訂', en: 'Custom' },
+  'profile.month.colorBtnTipFollow': { 'zh-CN': '当前跟随热力色阶主色，点击为每月单独配色', 'zh-TW': '目前跟隨熱力色階主色，點擊為每月單獨配色', en: 'Following heatmap color, click to set custom monthly color' },
+  'profile.month.colorBtnTipCustom': { 'zh-CN': '已为每月单独配色，点击修改或点击右侧按钮恢复跟随', 'zh-TW': '已為每月單獨配色，點擊修改或點擊右側按鈕恢復跟隨', en: 'Custom monthly color active, click to edit or reset to follow heatmap' }
 };
 
 function t(key, vars = null) {
@@ -33009,6 +33074,7 @@ const COLOR_SLOTS = {
   speedText: '--ag-custom-speed',
   tokenTotal: '--ag-custom-token-total',
   tokenAccent: '--ag-custom-token-accent',
+  monthAccent: '--ag-custom-month-accent',
   heatLow: '--ag-custom-heat-low',
   heatHigh: '--ag-custom-heat-high',
   heatLvl0: '--ag-custom-heat-lvl-0',
@@ -33039,6 +33105,7 @@ const customColors = {
   speedText: '',
   tokenTotal: '',
   tokenAccent: '',
+  monthAccent: '',
   heatLow: '',
   heatHigh: '',
   heatLvl0: '',
@@ -33057,23 +33124,23 @@ let heatPreset = 'blue';
 
 const HEAT_PRESETS = {
   purple: {
-    dark: ['#27272a', '#3f1e6b', '#652ab7', '#9053f8', '#c084fc'],
-    light: ['#e4e4e7', '#e9d5ff', '#c084fc', '#9333ea', '#6b21a8']
+    dark: ['#27272a', '#c084fc', '#9053f8', '#652ab7', '#4c1d95'], // HEAT_PRESETS purple dark palette
+    light: ['#e4e4e7', '#e9d5ff', '#c084fc', '#9333ea', '#6b21a8'] // HEAT_PRESETS purple light palette
   },
   yellow: {
-    dark: ['#27272a', '#713f12', '#a16207', '#eab308', '#fde047'],
+    dark: ['#27272a', '#fde047', '#eab308', '#ca8a04', '#92400e'],
     light: ['#e4e4e7', '#fef08a', '#facc15', '#ca8a04', '#854d0e']
   },
   green: {
-    dark: ['#27272a', '#14532d', '#15803d', '#22c55e', '#86efac'],
+    dark: ['#27272a', '#86efac', '#22c55e', '#15803d', '#166534'],
     light: ['#e4e4e7', '#bbf7d0', '#4ade80', '#16a34a', '#14532d']
   },
   blue: {
-    dark: ['#27272a', '#1e3a8a', '#1d4ed8', '#3b82f6', '#93c5fd'],
+    dark: ['#27272a', '#93c5fd', '#3b82f6', '#1d4ed8', '#1e40af'],
     light: ['#e4e4e7', '#bfdbfe', '#60a5fa', '#2563eb', '#1e3a8a']
   },
   red: {
-    dark: ['#27272a', '#7f1d1d', '#b91c1c', '#ef4444', '#fca5a5'],
+    dark: ['#27272a', '#fca5a5', '#f87171', '#dc2626', '#991b1b'],
     light: ['#e4e4e7', '#fecaca', '#f87171', '#dc2626', '#7f1d1d']
   }
 };
@@ -33443,6 +33510,10 @@ function getDefaultSlotColor(slotKey) {
     case 'speedText': return isLight ? '#0284c7' : '#38bdf8';
     case 'tokenTotal': return resolveHostAccentColor() || (isLight ? '#1d4ed8' : '#60a5fa');
     case 'tokenAccent': return resolveHostAccentColor() || (isLight ? '#2563eb' : '#60a5fa');
+    case 'monthAccent': {
+      const effScale = getEffectiveHeatmapScale();
+      return effScale[isLight ? 3 : 2] || effScale[2] || effScale[4] || resolveHostAccentColor() || (isLight ? '#2563eb' : '#3b82f6');
+    }
     case 'heatLow': return presetScale[0];
     case 'heatHigh': return presetScale[4];
     case 'heatLvl0': return baseScale[0];
@@ -33485,10 +33556,19 @@ function applyHeatmapPalette() {
   try {
     const group = el('heat-preset-group');
     if (group?.querySelectorAll) {
+      const isLightNow = resolveTheme() === 'light';
       const btns = group.querySelectorAll('[data-heat-preset]');
       for (const btn of btns) {
         const pName = btn.getAttribute('data-heat-preset');
         btn.setAttribute('data-active', String(!hasCustomHeat && pName === heatPreset));
+        const pDef = HEAT_PRESETS[pName];
+        const previewScale = pDef ? (isLightNow ? pDef.light : pDef.dark) : null;
+        if (previewScale && btn.querySelectorAll) {
+          const dots = btn.querySelectorAll('.heat-preset-dots i');
+          for (let di = 0; di < dots.length && di < previewScale.length; di++) {
+            dots[di].style.background = previewScale[di];
+          }
+        }
       }
     }
   } catch { }
@@ -33519,6 +33599,8 @@ function syncSwatchAndResetButtons() {
         resetBtn.textContent = val ? t('colors.btn.restore') : t('colors.btn.preset');
       } else if (key === 'heatLow' || key === 'heatHigh') {
         resetBtn.textContent = val ? t('colors.btn.restorePreset') : t('colors.btn.preset');
+      } else if (key === 'monthAccent') {
+        resetBtn.textContent = val ? t('profile.month.colorFollowShort') : t('profile.month.colorFollowHeat');
       } else {
         resetBtn.textContent = val ? t('colors.btn.restoreDefault') : t('cp.followTheme');
       }
@@ -34702,7 +34784,9 @@ function openColorPicker(slotKey, anchorEl = null, labelText = '') {
   if (lbl) lbl.textContent = labelText ? `· ${labelText}` : `· ${slotKey}`;
   const cpResetBtn = el('cp-reset-slot');
   if (cpResetBtn) {
-    cpResetBtn.textContent = slotKey.startsWith('heat') ? t('colors.resetLevel') : t('colors.followTheme');
+    cpResetBtn.textContent = slotKey === 'monthAccent'
+      ? t('profile.month.colorFollowHeat')
+      : (slotKey.startsWith('heat') ? t('colors.resetLevel') : t('colors.followTheme'));
   }
   const startHex = getEffectiveSlotColor(slotKey);
   const rgb = hexToRgb(startHex) || { r: 50, g: 116, b: 246 };
@@ -72473,31 +72557,477 @@ var cumLockedKey = null;
 // =========================================================================
 
 const OM_PROFILE_HM_STYLE_ID = 'ag-om-profile-heatmap-style';
-const OM_PROFILE_HM_STYLE_VER = 'v0.9.5-5range-v093-palette-1';
+const OM_PROFILE_HM_STYLE_VER = 'v0.9.6-month-color-custom-1';
 const OM_PROFILE_HM_STORAGE_KEY = 'ag_om_profile_hm_levels_v1';
+const OM_PROFILE_MONTH_PREFS_KEY = 'ag_om_profile_month_prefs_v1';
 
 const OM_HM_FALLBACK_PRESETS = {
   purple: {
-    dark: ['#27272a', '#3f1e6b', '#652ab7', '#9053f8', '#c084fc'],
+    dark: ['#27272a', '#c084fc', '#9053f8', '#652ab7', '#4c1d95'],
     light: ['#e4e4e7', '#e9d5ff', '#c084fc', '#9333ea', '#6b21a8']
   },
   yellow: {
-    dark: ['#27272a', '#713f12', '#a16207', '#eab308', '#fde047'],
+    dark: ['#27272a', '#fde047', '#eab308', '#ca8a04', '#92400e'],
     light: ['#e4e4e7', '#fef08a', '#facc15', '#ca8a04', '#854d0e']
   },
   green: {
-    dark: ['#27272a', '#14532d', '#15803d', '#22c55e', '#86efac'],
+    dark: ['#27272a', '#86efac', '#22c55e', '#15803d', '#166534'],
     light: ['#e4e4e7', '#bbf7d0', '#4ade80', '#16a34a', '#14532d']
   },
   blue: {
-    dark: ['#27272a', '#1e3a8a', '#1d4ed8', '#3b82f6', '#93c5fd'],
+    dark: ['#27272a', '#93c5fd', '#3b82f6', '#1d4ed8', '#1e40af'],
     light: ['#e4e4e7', '#bfdbfe', '#60a5fa', '#2563eb', '#1e3a8a']
   },
   red: {
-    dark: ['#27272a', '#7f1d1d', '#b91c1c', '#ef4444', '#fca5a5'],
+    dark: ['#27272a', '#fca5a5', '#f87171', '#dc2626', '#991b1b'],
     light: ['#e4e4e7', '#fecaca', '#f87171', '#dc2626', '#7f1d1d']
   }
 };
+
+const OM_PROFILE_MONTH_VALID_VIEWS = new Set(['pulse', 'ridgeline', 'dial']);
+const OM_PROFILE_MONTH_VALID_SCALES = new Set(['hybrid', 'linear']);
+
+const OM_PROFILE_MONTH_I18N_FALLBACK = {
+  'profile.month.viewPulse': { 'zh-CN': '脉冲波形', 'zh-TW': '脈衝波形', en: 'Pulse Wave' },
+  'profile.month.viewRidgeline': { 'zh-CN': '周际山脊', 'zh-TW': '週際山脊', en: 'Weekly Ridge' },
+  'profile.month.viewDial': { 'zh-CN': '月相刻盘', 'zh-TW': '月相刻盤', en: 'Lunar Dial' },
+  'profile.month.scaleHybrid': { 'zh-CN': '量级刻度', 'zh-TW': '量級刻度', en: 'Magnitude Scale' },
+  'profile.month.scaleLinear': { 'zh-CN': '线性比例', 'zh-TW': '線性比例', en: 'Linear Scale' },
+  'profile.month.toggleCumulative': { 'zh-CN': '叠加累计线', 'zh-TW': '疊加累計線', en: 'Cumulative Line' },
+  'profile.month.alignNaturalWeek': { 'zh-CN': '自然周对齐', 'zh-TW': '自然週對齊', en: 'Calendar Weeks' },
+  'profile.month.alignRolling7': { 'zh-CN': '连续 7 天组', 'zh-TW': '連續 7 天組', en: '7-Day Groups' },
+  'profile.month.dialHint': { 'zh-CN': '悬停或点击刻度与峰值日联动中央读数', 'zh-TW': '懸停或點擊刻度與峰值日聯動中央讀數', en: 'Hover or click rays and peaks to inspect' },
+  'profile.month.hoverHintPulse': { 'zh-CN': '悬停查看当日构成，点击锁定并展开明细', 'zh-TW': '懸停檢視當日構成，點擊鎖定並展開明細', en: 'Hover to preview day, click to pin details' },
+  'profile.month.hoverHintRidgeline': { 'zh-CN': '悬停高亮整周并对比同星期，点击有效日期查看明细', 'zh-TW': '懸停高亮整週並對比同星期，點擊有效日期檢視明細', en: 'Hover to focus week and weekday peers, click day for details' },
+  'profile.month.hoverHintDial': { 'zh-CN': '悬停或点击刻度与峰值日联动中央读数与明细', 'zh-TW': '懸停或點擊刻度與峰值日聯動中央讀數與明細', en: 'Hover or click rays and peak rows to sync HUD and details' },
+  'profile.month.monthTotal': { 'zh-CN': '本月总消耗', 'zh-TW': '本月總消耗', en: 'Monthly Total' },
+  'profile.month.activeDaysFmt': { 'zh-CN': '{active}/{elapsed} 天活跃', 'zh-TW': '{active}/{elapsed} 天活躍', en: '{active}/{elapsed} active days' },
+  'profile.month.todayShort': { 'zh-CN': '今', 'zh-TW': '今', en: 'Now' },
+  'profile.month.avgShortFmt': { 'zh-CN': '均 {val}', 'zh-TW': '均 {val}', en: 'Avg {val}' },
+  'profile.month.sumShortFmt': { 'zh-CN': '累计 {val}', 'zh-TW': '累計 {val}', en: 'Sum {val}' },
+  'profile.month.pinnedFmt': { 'zh-CN': '已锁定 {date}', 'zh-TW': '已鎖定 {date}', en: 'Pinned {date}' },
+  'profile.month.unpinHint': { 'zh-CN': '点击解除锁定', 'zh-TW': '點擊解除鎖定', en: 'Click to unpin' },
+  'profile.month.futureDate': { 'zh-CN': '未来日期', 'zh-TW': '未來日期', en: 'Future date' },
+  'profile.month.futureHint': { 'zh-CN': '尚未到来，不绘制活动曲线', 'zh-TW': '尚未到來，不繪製活動曲線', en: 'Upcoming date, no activity plotted' },
+  'profile.month.futureWeek': { 'zh-CN': '未来周', 'zh-TW': '未來週', en: 'Upcoming' },
+  'profile.month.noRecord': { 'zh-CN': '无记录', 'zh-TW': '無記錄', en: 'No record' },
+  'profile.month.zeroUsage': { 'zh-CN': '零用量', 'zh-TW': '零用量', en: 'Zero usage' },
+  'profile.month.vsAvgFmt': { 'zh-CN': '{sign}{pct}% 对比日均', 'zh-TW': '{sign}{pct}% 對比日均', en: '{sign}{pct}% vs daily avg' },
+  'profile.month.cumToDay': { 'zh-CN': '截至当日累计', 'zh-TW': '截至當日累計', en: 'Month cumulative' },
+  'profile.month.sameWeekdayFmt': { 'zh-CN': '对比同星期 · {count} 周均值 {val}', 'zh-TW': '對比同星期 · {count} 週均值 {val}', en: 'Same weekday · {count}w avg {val}' },
+  'profile.month.firstActiveWeekday': { 'zh-CN': '本月同星期首次活跃', 'zh-TW': '本月同星期首次活躍', en: 'First active occurrence' },
+  'profile.month.peakDistTitle': { 'zh-CN': '高峰时段分布', 'zh-TW': '高峰時段分佈', en: 'Peak Distribution' },
+  'profile.month.weekdayVsWeekend': { 'zh-CN': '工作日对比周末', 'zh-TW': '工作日對比週末', en: 'Weekday vs Weekend' },
+  'profile.month.weekdayLabel': { 'zh-CN': '工作日', 'zh-TW': '工作日', en: 'Weekday' },
+  'profile.month.weekendLabel': { 'zh-CN': '周末', 'zh-TW': '週末', en: 'Weekend' },
+  'profile.month.topPeaksTitle': { 'zh-CN': 'Top 3 峰值日', 'zh-TW': 'Top 3 峰值日', en: 'Top 3 Peak Days' },
+  'profile.month.topPeaksHint': { 'zh-CN': '点击联动刻盘', 'zh-TW': '點擊聯動刻盤', en: 'Click to sync dial' },
+  'profile.month.noActiveRecords': { 'zh-CN': '本月暂无活跃记录', 'zh-TW': '本月暫無活躍記錄', en: 'No active days this month' },
+  'profile.month.emptyTitle': { 'zh-CN': '本月暂无 Token 消耗记录', 'zh-TW': '本月暫無 Token 消耗記錄', en: 'No token usage recorded this month' },
+  'profile.month.emptySub': { 'zh-CN': '可切换上下月份查看历史趋势', 'zh-TW': '可切換上下月份檢視歷史趨勢', en: 'Use previous or next month to browse history' },
+  'profile.month.sharePrefix': { 'zh-CN': '占比', 'zh-TW': '佔比', en: 'Share' },
+  'profile.month.cachePrefix': { 'zh-CN': '缓存', 'zh-TW': '快取', en: 'Cache' },
+  'profile.month.uncachedPrefix': { 'zh-CN': '未缓存输入', 'zh-TW': '未快取輸入', en: 'Uncached input' },
+  'profile.month.outputPrefix': { 'zh-CN': '输出', 'zh-TW': '輸出', en: 'Output' },
+  'profile.month.costPrefix': { 'zh-CN': 'API 参考金额', 'zh-TW': 'API 參考金額', en: 'API Reference' },
+  'profile.month.envelopeLight': { 'zh-CN': '轻度包络 10M', 'zh-TW': '輕度包絡 10M', en: 'Light envelope 10M' },
+  'profile.month.envelopeHeavyFmt': { 'zh-CN': '全局包络 {val}', 'zh-TW': '全域包絡 {val}', en: 'Global envelope {val}' },
+  'profile.month.envelopeLinearFmt': { 'zh-CN': '线性上限 {val}', 'zh-TW': '線性上限 {val}', en: 'Linear cap {val}' },
+  'profile.month.legendPulse': { 'zh-CN': '当日脉冲', 'zh-TW': '當日脈衝', en: 'Daily pulse' },
+  'profile.month.legendZero': { 'zh-CN': '零消耗', 'zh-TW': '零消耗', en: 'Zero usage' },
+  'profile.month.legendFuture': { 'zh-CN': '未来日期', 'zh-TW': '未來日期', en: 'Future date' },
+  'profile.month.legendAvg': { 'zh-CN': '月日均线', 'zh-TW': '月日均線', en: 'Monthly daily avg' },
+  'profile.month.legendLatestWeek': { 'zh-CN': '最新活跃周', 'zh-TW': '最新活躍週', en: 'Latest active week' },
+  'profile.month.legendPastWeeks': { 'zh-CN': '历史周叠影', 'zh-TW': '歷史週疊影', en: 'Earlier weeks' },
+  'profile.month.legendDialStart': { 'zh-CN': '12 点方向顺时针起算 1 日', 'zh-TW': '12 點方向順時針起算 1 日', en: 'Day 1 starts clockwise near 12 o clock' },
+  'profile.month.weekdays': { 'zh-CN': '周日,周一,周二,周三,周四,周五,周六', 'zh-TW': '週日,週一,週二,週三,週四,週五,週六', en: 'Sun,Mon,Tue,Wed,Thu,Fri,Sat' },
+  'profile.month.rollingDays': { 'zh-CN': '第1日,第2日,第3日,第4日,第5日,第6日,第7日', 'zh-TW': '第1日,第2日,第3日,第4日,第5日,第6日,第7日', en: 'Day 1,Day 2,Day 3,Day 4,Day 5,Day 6,Day 7' },
+  'profile.month.dateShortFmt': { 'zh-CN': '{m}月{d}日', 'zh-TW': '{m}月{d}日', en: '{m}/{d}' },
+  'profile.month.openViewBtn': { 'zh-CN': '查看该月视图', 'zh-TW': '檢視該月視圖', en: 'Open Monthly View' },
+  'profile.month.scaleLabelLow': { 'zh-CN': '低', 'zh-TW': '低', en: 'Low' },
+  'profile.month.scaleLabelPeak': { 'zh-CN': '峰', 'zh-TW': '峰', en: 'Peak' },
+  'profile.month.colorBtn': { 'zh-CN': '月度配色', 'zh-TW': '月度配色', en: 'Month Color' },
+  'profile.month.colorTitle': { 'zh-CN': '月度图表主色', 'zh-TW': '月度圖表主色', en: 'Monthly Chart Color' },
+  'profile.month.colorFollowHeat': { 'zh-CN': '跟随热力色阶', 'zh-TW': '跟隨熱力色階', en: 'Follow Heatmap' },
+  'profile.month.colorFollowShort': { 'zh-CN': '跟随色阶', 'zh-TW': '跟隨色階', en: 'Follow' },
+  'profile.month.colorCustomBadge': { 'zh-CN': '已自定义', 'zh-TW': '已自訂', en: 'Custom' },
+  'profile.month.colorBtnTipFollow': { 'zh-CN': '当前跟随热力色阶主色，点击为每月单独配色', 'zh-TW': '目前跟隨熱力色階主色，點擊為每月單獨配色', en: 'Following heatmap color, click to set custom monthly color' },
+  'profile.month.colorBtnTipCustom': { 'zh-CN': '已为每月单独配色，点击修改或点击右侧按钮恢复跟随', 'zh-TW': '已為每月單獨配色，點擊修改或點擊右側按鈕恢復跟隨', en: 'Custom monthly color active, click to edit or reset to follow heatmap' }
+};
+
+function omHmMonthT(lang, key, vars = null) {
+  const normLang = omHmResolveLang(lang);
+  const dict = (typeof PANEL_I18N === 'object' && PANEL_I18N && PANEL_I18N[key])
+    ? PANEL_I18N[key]
+    : OM_PROFILE_MONTH_I18N_FALLBACK[key];
+  let tpl = dict ? (dict[normLang] ?? dict['zh-CN'] ?? key) : key;
+  if (vars && typeof vars === 'object') {
+    tpl = omHmFmtTpl(tpl, vars);
+  }
+  return tpl;
+}
+
+function omHmLoadMonthPrefs() {
+  const defaults = {
+    view: 'pulse',
+    scaleMode: 'hybrid',
+    showCumulative: false,
+    alignMonSun: true,
+    accentColor: ''
+  };
+  try {
+    if (typeof localStorage === 'undefined') return defaults;
+    const raw = localStorage.getItem(OM_PROFILE_MONTH_PREFS_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return defaults;
+    const parsedAccent = omHmNormalizeColorToHex(parsed.accentColor);
+    return {
+      view: OM_PROFILE_MONTH_VALID_VIEWS.has(parsed.view) ? parsed.view : defaults.view,
+      scaleMode: OM_PROFILE_MONTH_VALID_SCALES.has(parsed.scaleMode) ? parsed.scaleMode : defaults.scaleMode,
+      showCumulative: typeof parsed.showCumulative === 'boolean' ? parsed.showCumulative : defaults.showCumulative,
+      alignMonSun: typeof parsed.alignMonSun === 'boolean' ? parsed.alignMonSun : defaults.alignMonSun,
+      accentColor: parsedAccent || ''
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+function omHmSaveMonthPrefs(prefs) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const payload = {
+      view: OM_PROFILE_MONTH_VALID_VIEWS.has(prefs?.view) ? prefs.view : 'pulse',
+      scaleMode: OM_PROFILE_MONTH_VALID_SCALES.has(prefs?.scaleMode) ? prefs.scaleMode : 'hybrid',
+      showCumulative: Boolean(prefs?.showCumulative),
+      alignMonSun: prefs?.alignMonSun !== false,
+      accentColor: omHmNormalizeColorToHex(prefs?.accentColor) || ''
+    };
+    localStorage.setItem(OM_PROFILE_MONTH_PREFS_KEY, JSON.stringify(payload));
+  } catch { }
+}
+
+function omHmMonthFormatTokens(v, compactInt = false) {
+  if (v === null || v === undefined) return '—';
+  const num = Number(v);
+  if (!Number.isFinite(num) || num <= 0) return '0';
+  if (num >= 1e9) return (num / 1e9).toFixed(2).replace(/\.?0+$/, '') + 'B';
+  if (num >= 1e6) {
+    const n = num / 1e6;
+    if (compactInt && Math.abs(n - Math.round(n)) < 0.01) return Math.round(n) + 'M';
+    return (n >= 100 ? n.toFixed(1) : n.toFixed(2)).replace(/\.?0+$/, '') + 'M';
+  }
+  if (num >= 1e3) {
+    const n = num / 1e3;
+    if (compactInt && Math.abs(n - Math.round(n)) < 0.01) return Math.round(n) + 'K';
+    return (n >= 100 ? n.toFixed(0) : n.toFixed(1)).replace(/\.?0+$/, '') + 'K';
+  }
+  return Math.round(num).toLocaleString('en-US');
+}
+
+function omHmGetScaleContext(days, scaleMode, lang) {
+  const elapsed = (days || []).filter(d => !d.isFuture);
+  const maxVal = Math.max(0, ...elapsed.map(d => d.tokens || 0));
+
+  if (scaleMode === 'linear') {
+    const ceiling = maxVal > 0 ? maxVal : 1;
+    const mid = ceiling / 2;
+    return {
+      mode: 'linear',
+      ceiling,
+      isLightEnvelope: false,
+      envelopeLabel: omHmMonthT(lang, 'profile.month.envelopeLinearFmt', { val: omHmMonthFormatTokens(ceiling, true) }),
+      ticks: maxVal > 0 ? [
+        { value: ceiling, label: omHmMonthFormatTokens(ceiling, true), norm: 1.0 },
+        { value: mid, label: omHmMonthFormatTokens(mid, true), norm: 0.5 }
+      ] : [],
+      map: (v) => {
+        const val = Number(v) || 0;
+        if (val <= 0) return 0;
+        return Math.min(1, val / ceiling);
+      }
+    };
+  }
+
+  // 混合量级刻度：f(V) = 0.35 * logComponent + 0.65 * pow(0.42) 与双层全局包络
+  const isLightEnvelope = maxVal <= 10000000;
+  const Vref = isLightEnvelope ? 10000000 : Math.max(450000000, maxVal * 1.06);
+  const logMin = 1;
+  const logMax = Math.log10(Vref);
+
+  const mapHybrid = (v) => {
+    const val = Number(v) || 0;
+    if (val <= 0) return 0;
+    const logComp = Math.max(0, Math.min(1, (Math.log10(Math.max(val, 10)) - logMin) / (logMax - logMin)));
+    const powComp = Math.max(0, Math.min(1, Math.pow(val / Vref, 0.42)));
+    return Math.min(1, 0.35 * logComp + 0.65 * powComp);
+  };
+
+  const tickValues = isLightEnvelope
+    ? [10000, 100000, 1000000, 10000000]
+    : (Vref > 600000000
+      ? [100000, 10000000, 100000000, Vref]
+      : [10000, 1000000, 10000000, 100000000]);
+
+  const ticks = tickValues.map(tv => ({
+    value: tv,
+    label: omHmMonthFormatTokens(tv, true),
+    norm: mapHybrid(tv)
+  }));
+
+  return {
+    mode: 'hybrid',
+    ceiling: Vref,
+    isLightEnvelope,
+    envelopeLabel: isLightEnvelope
+      ? omHmMonthT(lang, 'profile.month.envelopeLight')
+      : omHmMonthT(lang, 'profile.month.envelopeHeavyFmt', { val: omHmMonthFormatTokens(Vref, true) }),
+    ticks,
+    map: mapHybrid
+  };
+}
+
+/**
+ * Fritsch-Carlson 单调三次样条 SVG 路径生成，保证平滑且不出现过冲或低于基线。
+ */
+function omHmMonotoneSplinePath(points) {
+  if (!Array.isArray(points) || !points.length) return '';
+  if (points.length === 1) return `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`;
+  if (points.length === 2) {
+    return `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)} L ${points[1].x.toFixed(2)} ${points[1].y.toFixed(2)}`;
+  }
+
+  const n = points.length;
+  const d = [];
+  const m = new Array(n).fill(0);
+
+  for (let i = 0; i < n - 1; i++) {
+    const dx = points[i + 1].x - points[i].x;
+    const dy = points[i + 1].y - points[i].y;
+    d.push(dx === 0 ? 0 : dy / dx);
+  }
+
+  m[0] = d[0];
+  m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i++) {
+    if (d[i - 1] * d[i] <= 0) m[i] = 0;
+    else m[i] = (d[i - 1] + d[i]) / 2;
+  }
+
+  for (let i = 0; i < n - 1; i++) {
+    if (Math.abs(d[i]) < 1e-9) {
+      m[i] = 0;
+      m[i + 1] = 0;
+    } else {
+      const a = m[i] / d[i];
+      const b = m[i + 1] / d[i];
+      const s = a * a + b * b;
+      if (s > 9) {
+        const t = 3 / Math.sqrt(s);
+        m[i] = t * a * d[i];
+        m[i + 1] = t * b * d[i];
+      }
+    }
+  }
+
+  let pathStr = `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = points[i];
+    const p1 = points[i + 1];
+    const dx = (p1.x - p0.x) / 3;
+    const cp1x = p0.x + dx;
+    const cp1y = p0.y + m[i] * dx;
+    const cp2x = p1.x - dx;
+    const cp2y = p1.y - m[i + 1] * dx;
+    pathStr += ` C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`;
+  }
+  return pathStr;
+}
+
+function omHmGroupDaysIntoWeeks(days, alignMonSun) {
+  const weeks = [];
+  if (alignMonSun) {
+    let currentSlots = new Array(7).fill(null);
+    for (const d of days) {
+      if (d.monIndex === 0 && currentSlots.some(Boolean)) {
+        weeks.push(currentSlots);
+        currentSlots = new Array(7).fill(null);
+      }
+      currentSlots[d.monIndex] = d;
+    }
+    if (currentSlots.some(Boolean)) weeks.push(currentSlots);
+  } else {
+    for (let i = 0; i < days.length; i += 7) {
+      const slice = days.slice(i, i + 7);
+      const slots = new Array(7).fill(null);
+      slice.forEach((d, idx) => { slots[idx] = d; });
+      weeks.push(slots);
+    }
+  }
+  return weeks.map((slots, idx) => {
+    const validDays = slots.filter(Boolean);
+    const first = validDays[0];
+    const last = validDays[validDays.length - 1];
+    const elapsed = validDays.filter(d => !d.isFuture);
+    const total = elapsed.reduce((acc, d) => acc + (d.tokens || 0), 0);
+    const isAllFuture = elapsed.length === 0;
+    const hasToday = validDays.some(d => d.isToday);
+    const rangeLabel = first && last
+      ? (first.day === last.day ? `${first.month}/${first.day}` : `${first.month}/${first.day}-${last.month}/${last.day}`)
+      : '';
+    return {
+      weekNum: idx + 1,
+      slots,
+      rangeLabel,
+      total,
+      isAllFuture,
+      hasToday,
+      elapsedCount: elapsed.length
+    };
+  });
+}
+
+function omHmComputeMonthStats(days) {
+  const elapsed = (days || []).filter(d => !d.isFuture);
+  const active = elapsed.filter(d => (d.tokens || 0) > 0);
+  const totalTokens = elapsed.reduce((acc, d) => acc + (d.tokens || 0), 0);
+  const totalCost = elapsed.reduce((acc, d) => acc + (d.costUSD || 0), 0);
+  const totalInput = elapsed.reduce((acc, d) => acc + (d.input || 0), 0);
+  const totalCache = elapsed.reduce((acc, d) => acc + (d.cache || 0), 0);
+  const totalOutput = elapsed.reduce((acc, d) => acc + (d.output || 0), 0);
+  const dailyAvg = elapsed.length > 0 ? totalTokens / elapsed.length : 0;
+
+  let peakDay = null;
+  for (const d of elapsed) {
+    if ((d.tokens || 0) > 0 && (!peakDay || d.tokens > peakDay.tokens)) peakDay = d;
+  }
+
+  const cacheDenom = totalInput + totalCache;
+  const cacheRate = cacheDenom > 0 ? (totalCache / cacheDenom) * 100 : 0;
+  const top3 = active.slice().sort((a, b) => (b.tokens - a.tokens) || (a.day - b.day)).slice(0, 3);
+
+  let weekdayTokens = 0;
+  let weekendTokens = 0;
+  let weekdayCount = 0;
+  let weekendCount = 0;
+  for (const d of elapsed) {
+    if (d.isWeekend) {
+      weekendTokens += d.tokens || 0;
+      weekendCount += 1;
+    } else {
+      weekdayTokens += d.tokens || 0;
+      weekdayCount += 1;
+    }
+  }
+
+  return {
+    elapsedCount: elapsed.length,
+    activeCount: active.length,
+    totalTokens,
+    totalCost,
+    totalInput,
+    totalCache,
+    totalOutput,
+    dailyAvg,
+    peakDay,
+    cacheRate,
+    top3,
+    weekdayTokens,
+    weekendTokens,
+    weekdayAvg: weekdayCount > 0 ? weekdayTokens / weekdayCount : 0,
+    weekendAvg: weekendCount > 0 ? weekendTokens / weekendCount : 0
+  };
+}
+
+function omHmHexToRgbTuple(hex) {
+  const clean = String(hex || '').trim().replace(/^#/, '');
+  if (!/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(clean)) return { r: 50, g: 116, b: 246 };
+  const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean;
+  const n = parseInt(full, 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+
+function omHmRelativeLuminance(hex) {
+  const { r, g, b } = omHmHexToRgbTuple(hex);
+  const lin = [r, g, b].map(v => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+}
+
+function omHmPickContrastText(bgHex) {
+  const lum = omHmRelativeLuminance(bgHex);
+  const whiteContrast = 1.05 / (lum + 0.05);
+  const darkContrast = (lum + 0.05) / 0.056;
+  return whiteContrast >= darkContrast ? '#ffffff' : '#111115';
+}
+
+function omHmNormalizeColorToHex(raw) {
+  if (!raw || typeof raw !== 'string') return '';
+  if (typeof normalizeHex === 'function') {
+    const h = normalizeHex(raw);
+    if (h) return h;
+  }
+  const s = raw.trim();
+  if (/^#[0-9a-f]{6}$/i.test(s)) return s.toLowerCase();
+  if (/^#[0-9a-f]{3}$/i.test(s)) {
+    return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`.toLowerCase();
+  }
+  const m = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (m) {
+    const to2 = v => Math.max(0, Math.min(255, Number(v) || 0)).toString(16).padStart(2, '0');
+    return `#${to2(m[1])}${to2(m[2])}${to2(m[3])}`;
+  }
+  return '';
+}
+
+function omHmResolveDynamicAccent(containerEl, wrapEl, isLight) {
+  const fallback = isLight ? '#2563eb' : '#3274f6';
+  try {
+    if (typeof customColors === 'object' && customColors && customColors.tokenAccent) {
+      const c = omHmNormalizeColorToHex(customColors.tokenAccent);
+      if (c) return c;
+    }
+  } catch { }
+  try {
+    if (typeof resolveHostAccentColor === 'function') {
+      const h = omHmNormalizeColorToHex(resolveHostAccentColor());
+      if (h) return h;
+    }
+  } catch { }
+  try {
+    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+      const target = wrapEl || containerEl || document.documentElement;
+      if (target) {
+        const cs = window.getComputedStyle(target);
+        for (const prop of ['--om-hm-accent', '--ag-host-accent', '--primary', '--accent']) {
+          const val = omHmNormalizeColorToHex(cs.getPropertyValue(prop));
+          if (val) return val;
+        }
+      }
+    }
+  } catch { }
+  return fallback;
+}
+
+/**
+ * 解析月度三视图主色：优先采用月度单独自定义色，否则自动跟随当前热力色阶的代表色。
+ * 深色主题取第 3 档（索引 2）以保持暗底清晰明度，浅色主题取第 4 档（索引 3）以保持浅底饱和度。
+ */
+function omHmResolveMonthAccent(effectiveScale, customMonthColor, containerEl, wrapEl, isLight) {
+  const customHex = omHmNormalizeColorToHex(customMonthColor);
+  if (customHex) return { color: customHex, mode: 'custom' };
+  if (Array.isArray(effectiveScale) && effectiveScale.length >= 5) {
+    const picked = omHmNormalizeColorToHex(effectiveScale[isLight ? 3 : 2])
+      || omHmNormalizeColorToHex(effectiveScale[2])
+      || omHmNormalizeColorToHex(effectiveScale[3])
+      || omHmNormalizeColorToHex(effectiveScale[4]);
+    if (picked) return { color: picked, mode: 'follow' };
+  }
+  return { color: omHmResolveDynamicAccent(containerEl, wrapEl, isLight), mode: 'follow' };
+}
 
 const OM_HM_PRESET_ORDER = ['purple', 'yellow', 'green', 'blue', 'red'];
 
@@ -72575,7 +73105,7 @@ const OM_PROFILE_HM_I18N = {
     weekActiveDays: '活跃天数',
     weekDaysList: '本周 7 日拆解（点击跳转至每天视图）',
     monthDetailTitle: '月度明细',
-    monthOpenView: '查看该月网格',
+    monthOpenView: '查看该月视图',
     summaryTotalPrefix: '区间合计',
     summaryCostPrefix: '预估费用',
     summaryDailyAvgPrefix: '折合每天',
@@ -72673,7 +73203,7 @@ const OM_PROFILE_HM_I18N = {
     weekActiveDays: '活躍天數',
     weekDaysList: '本週 7 日拆解（點擊跳轉至每天視圖）',
     monthDetailTitle: '月度明細',
-    monthOpenView: '檢視該月網格',
+    monthOpenView: '檢視該月視圖',
     summaryTotalPrefix: '區間合計',
     summaryCostPrefix: '預估費用',
     summaryDailyAvgPrefix: '折合每天',
@@ -72771,7 +73301,7 @@ const OM_PROFILE_HM_I18N = {
     weekActiveDays: 'Active Days',
     weekDaysList: '7-Day Breakdown (click a day to jump to Daily view)',
     monthDetailTitle: 'Monthly Breakdown',
-    monthOpenView: 'Open Monthly Grid',
+    monthOpenView: 'Open Monthly View',
     summaryTotalPrefix: 'Range Total',
     summaryCostPrefix: 'Estimated Cost',
     summaryDailyAvgPrefix: 'Daily Avg',
@@ -73196,14 +73726,25 @@ function omHmEnsureStyles(containerEl) {
       --om-hm-border: var(--border, rgba(148, 163, 184, 0.22));
       --om-hm-text: var(--foreground, #ececef);
       --om-hm-muted: var(--muted-foreground, #94a3b8);
-      --om-hm-lvl-0: rgba(148, 163, 184, 0.16);
-      --om-hm-lvl-1: color-mix(in srgb, var(--om-hm-accent) 28%, transparent);
-      --om-hm-lvl-2: color-mix(in srgb, var(--om-hm-accent) 50%, transparent);
-      --om-hm-lvl-3: color-mix(in srgb, var(--om-hm-accent) 76%, transparent);
-      --om-hm-lvl-4: var(--om-hm-accent);
+      --om-hm-lvl-0: #27272a;
+      --om-hm-lvl-1: color-mix(in srgb, var(--om-hm-accent) 42%, #ffffff);
+      --om-hm-lvl-2: color-mix(in srgb, var(--om-hm-accent) 72%, #ffffff);
+      --om-hm-lvl-3: var(--om-hm-accent);
+      --om-hm-lvl-4: color-mix(in srgb, var(--om-hm-accent) 68%, #0f172a);
       --om-hm-outline: #ffffff;
       --om-hm-cell-num: rgba(255, 255, 255, 0.92);
       --om-hm-cell-num-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+      --om-hm-m-card: var(--card, #141418);
+      --om-hm-m-inset: rgba(255, 255, 255, 0.03);
+      --om-hm-m-elev: rgba(255, 255, 255, 0.065);
+      --om-hm-m-hover: rgba(255, 255, 255, 0.11);
+      --om-hm-m-grid: rgba(255, 255, 255, 0.075);
+      --om-hm-m-future: rgba(255, 255, 255, 0.18);
+      --om-hm-m-zero: #3a3a46;
+      --om-hm-m-faint: #5c5c6b;
+      --om-hm-m-tip-bg: rgba(18, 18, 24, 0.96);
+      --om-hm-m-tip-shadow: 0 12px 30px -6px rgba(0, 0, 0, 0.68);
+      --om-hm-m-btn-active-bg: #1e1e26;
       display: flex;
       flex-direction: column;
       gap: 10px;
@@ -73219,14 +73760,25 @@ function omHmEnsureStyles(containerEl) {
       --om-hm-border: var(--border, rgba(15, 23, 42, 0.14));
       --om-hm-text: var(--foreground, #18181b);
       --om-hm-muted: var(--muted-foreground, #64748b);
-      --om-hm-lvl-0: rgba(15, 23, 42, 0.085);
-      --om-hm-lvl-1: color-mix(in srgb, var(--om-hm-accent) 24%, #ffffff);
-      --om-hm-lvl-2: color-mix(in srgb, var(--om-hm-accent) 48%, #ffffff);
-      --om-hm-lvl-3: color-mix(in srgb, var(--om-hm-accent) 74%, #ffffff);
-      --om-hm-lvl-4: var(--om-hm-accent);
+      --om-hm-lvl-0: #e4e4e7;
+      --om-hm-lvl-1: color-mix(in srgb, var(--om-hm-accent) 26%, #ffffff);
+      --om-hm-lvl-2: color-mix(in srgb, var(--om-hm-accent) 52%, #ffffff);
+      --om-hm-lvl-3: var(--om-hm-accent);
+      --om-hm-lvl-4: color-mix(in srgb, var(--om-hm-accent) 68%, #0f172a);
       --om-hm-outline: #18181b;
       --om-hm-cell-num: #18181b;
       --om-hm-cell-num-shadow: none;
+      --om-hm-m-card: var(--card, #ffffff);
+      --om-hm-m-inset: rgba(15, 23, 42, 0.032);
+      --om-hm-m-elev: rgba(15, 23, 42, 0.055);
+      --om-hm-m-hover: rgba(15, 23, 42, 0.085);
+      --om-hm-m-grid: rgba(15, 23, 42, 0.08);
+      --om-hm-m-future: rgba(15, 23, 42, 0.2);
+      --om-hm-m-zero: #cbd5e1;
+      --om-hm-m-faint: #94a3b8;
+      --om-hm-m-tip-bg: rgba(255, 255, 255, 0.97);
+      --om-hm-m-tip-shadow: 0 10px 26px -6px rgba(15, 23, 42, 0.16);
+      --om-hm-m-btn-active-bg: #ffffff;
     }
     .om-hm-header {
       display: flex;
@@ -73327,9 +73879,11 @@ function omHmEnsureStyles(containerEl) {
       padding: 6px 4px 4px;
       box-sizing: border-box;
     }
-    .om-hm-stage.is-cum-active {
+    .om-hm-stage.is-cum-active,
+    .om-hm-stage.is-month-active {
       overflow: visible;
-      padding: 4px 0 2px;
+      overflow-x: hidden;
+      padding: 2px 0 2px;
     }
     /* 1. 每天：52x7 经典点阵热力图 */
     .om-hm-daily-shell {
@@ -73364,6 +73918,9 @@ function omHmEnsureStyles(containerEl) {
     .om-hm-cell[data-level="2"] { background: var(--om-hm-lvl-2); }
     .om-hm-cell[data-level="3"] { background: var(--om-hm-lvl-3); }
     .om-hm-cell[data-level="4"] { background: var(--om-hm-lvl-4); }
+    .om-hm-wrap[data-theme="dark"] .om-hm-cell:not([data-level="0"]) {
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+    }
     .om-hm-cell.is-future { opacity: 0.36; }
     .om-hm-cell.is-unactivated { opacity: 0.34; }
     .om-hm-cell.is-today {
@@ -73492,34 +74049,533 @@ function omHmEnsureStyles(containerEl) {
       white-space: nowrap;
       transform: translateX(-15%);
     }
-    /* 3. 每月：自适应方形日历矩阵 */
-    .om-hm-monthly-box {
+    /* 3. 每月：三态月度视图（脉冲波形 / 周际山脊 / 月相刻盘） */
+    .om-hm-month-shell {
       width: 100%;
-      min-height: 104px;
+      min-width: 0;
+      max-width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-sizing: border-box;
+      overflow-x: hidden;
+    }
+    .om-hm-month-toolbar {
       display: flex;
       align-items: center;
-      justify-content: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px 8px;
+      width: 100%;
+      min-width: 0;
       box-sizing: border-box;
     }
-    .om-hm-month-grid {
-      display: grid;
-      width: 100%;
-      align-content: center;
-      justify-content: center;
+    .om-hm-month-toolbar-left,
+    .om-hm-month-toolbar-right {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      min-width: 0;
+      max-width: 100%;
     }
-    .om-hm-month-cell {
+    .om-hm-m-seg-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 8px;
+      border: 1px solid var(--om-hm-border);
+      background: var(--om-hm-m-elev);
+      max-width: 100%;
+      flex-wrap: wrap;
+    }
+    .om-hm-m-seg-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--om-hm-text);
+      opacity: 0.78;
+      border-radius: 6px;
+      padding: 3px 9px;
+      font-size: 11.5px;
+      font-weight: 500;
+      line-height: 1.35;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+    }
+    .om-hm-m-seg-btn:hover {
+      opacity: 1;
+    }
+    .om-hm-m-seg-btn.is-active {
+      opacity: 1;
+      background: var(--om-hm-m-btn-active-bg);
+      color: var(--om-hm-text);
+      border-color: var(--om-hm-accent);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+    }
+    .om-hm-m-toggle {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--om-hm-border);
+      background: var(--om-hm-m-elev);
+      color: var(--om-hm-text);
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 1.3;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 140ms ease, background-color 140ms ease;
+    }
+    .om-hm-m-toggle:hover {
+      border-color: var(--om-hm-accent);
+    }
+    .om-hm-m-toggle.is-active {
+      border-color: var(--om-hm-accent);
+      background: color-mix(in srgb, var(--om-hm-accent) 16%, var(--om-hm-m-btn-active-bg));
+      color: var(--om-hm-text);
+      font-weight: 600;
+    }
+    .om-hm-m-toggle-dot {
+      width: 6.5px;
+      height: 6.5px;
+      border-radius: 999px;
+      background: var(--om-hm-m-faint);
+      flex-shrink: 0;
+      transition: background-color 140ms ease;
+    }
+    .om-hm-m-toggle.is-active .om-hm-m-toggle-dot {
+      background: var(--om-hm-accent);
+    }
+    .om-hm-m-dial-hint {
+      font-size: 11px;
+      color: var(--om-hm-muted);
+      line-height: 1.35;
+    }
+    .om-hm-m-stage {
+      position: relative;
+      width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
+      border-radius: 10px;
+      border: 1px solid var(--om-hm-border);
+      background: var(--om-hm-m-inset);
+      padding: 8px 8px 6px;
+      overflow: hidden;
+    }
+    .om-hm-m-svg {
+      width: 100%;
+      max-width: 100%;
+      height: auto;
+      display: block;
+      user-select: none;
+    }
+    .om-hm-m-pinned-pill {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      z-index: 12;
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--om-hm-accent);
+      background: var(--om-hm-m-btn-active-bg);
+      color: var(--om-hm-text);
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+    }
+    .om-hm-m-pinned-pill[hidden] {
+      display: none;
+    }
+    .om-hm-m-pinned-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--om-hm-accent);
+    }
+    .om-hm-m-tooltip {
+      position: absolute;
+      z-index: 20;
+      pointer-events: none;
+      min-width: 184px;
+      max-width: 248px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--om-hm-border);
+      background: var(--om-hm-m-tip-bg);
+      box-shadow: var(--om-hm-m-tip-shadow);
+      color: var(--om-hm-text);
+      font-size: 11px;
+      line-height: 1.4;
+      opacity: 0;
+      transform: translateY(3px);
+      transition: opacity 110ms ease, transform 110ms ease;
+      box-sizing: border-box;
+    }
+    .om-hm-m-tooltip.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .om-hm-m-tip-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 4px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .om-hm-m-tip-main {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 5px;
+      margin-bottom: 5px;
+      border-bottom: 1px solid var(--om-hm-border);
+      font-variant-numeric: tabular-nums;
+    }
+    .om-hm-m-tip-val {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--om-hm-text);
+    }
+    .om-hm-m-tip-sub {
+      font-size: 10.5px;
+      color: var(--om-hm-muted);
+    }
+    .om-hm-m-tip-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 3px 10px;
+      font-variant-numeric: tabular-nums;
+    }
+    .om-hm-m-tip-kv {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      min-width: 0;
+    }
+    .om-hm-m-tip-k {
+      color: var(--om-hm-muted);
+      white-space: nowrap;
+    }
+    .om-hm-m-tip-v {
+      color: var(--om-hm-text);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .om-hm-m-tip-extra {
+      margin-top: 5px;
+      padding-top: 5px;
+      border-top: 1px solid var(--om-hm-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 10.5px;
+      color: var(--om-hm-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    @keyframes omHmBeaconPulse {
+      0% { transform: scale(1); opacity: 0.78; }
+      70% { transform: scale(2.35); opacity: 0; }
+      100% { transform: scale(2.35); opacity: 0; }
+    }
+    .om-hm-m-today-ring {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: omHmBeaconPulse 2.2s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+    }
+    .om-hm-m-ridge-group {
+      transition: opacity 150ms ease;
+    }
+    .om-hm-m-ridge-group.is-dimmed {
+      opacity: 0.26;
+    }
+    .om-hm-m-dial-layout {
+      display: grid;
+      grid-template-columns: minmax(220px, 1fr) minmax(220px, 1fr);
+      gap: 12px;
+      align-items: center;
+      width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
+    }
+    .om-hm-month-shell.is-narrow .om-hm-m-dial-layout {
+      grid-template-columns: 1fr;
+    }
+    .om-hm-m-dial-left {
       display: flex;
       align-items: center;
       justify-content: center;
-      border-radius: 4px;
+      min-width: 0;
     }
-    .om-hm-month-cell-num {
-      font-size: 10px;
-      font-weight: 600;
-      color: var(--om-hm-cell-num);
-      text-shadow: var(--om-hm-cell-num-shadow);
+    .om-hm-m-dial-wrap {
+      position: relative;
+      width: 248px;
+      max-width: 100%;
+      aspect-ratio: 1 / 1;
+    }
+    .om-hm-month-shell.is-narrow .om-hm-m-dial-wrap {
+      width: 228px;
+    }
+    .om-hm-m-dial-hud {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
       pointer-events: none;
+      padding: 24px 18px;
+      box-sizing: border-box;
       font-variant-numeric: tabular-nums;
+    }
+    .om-hm-m-dial-hud-lbl {
+      font-size: 9.5px;
+      color: var(--om-hm-muted);
+      line-height: 1.3;
+    }
+    .om-hm-m-dial-hud-val {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--om-hm-text);
+      line-height: 1.15;
+      margin-top: 2px;
+    }
+    .om-hm-m-dial-hud-sub {
+      font-size: 9.2px;
+      color: var(--om-hm-muted);
+      margin-top: 3px;
+      line-height: 1.3;
+    }
+    .om-hm-m-dial-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+    .om-hm-m-dist-card,
+    .om-hm-m-peaks-card {
+      padding: 9px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--om-hm-border);
+      background: var(--om-hm-m-card);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+      box-sizing: border-box;
+    }
+    .om-hm-m-card-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--om-hm-text);
+    }
+    .om-hm-m-card-sub {
+      font-size: 10px;
+      font-weight: 500;
+      color: var(--om-hm-muted);
+      white-space: nowrap;
+    }
+    .om-hm-m-dist-bar {
+      display: flex;
+      width: 100%;
+      height: 7px;
+      border-radius: 999px;
+      overflow: hidden;
+      gap: 2px;
+      background: var(--om-hm-m-elev);
+    }
+    .om-hm-m-dist-seg {
+      height: 100%;
+      transition: width 220ms ease;
+    }
+    .om-hm-m-dist-rows {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 4px 10px;
+      font-size: 10.5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .om-hm-m-dist-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--om-hm-text);
+      min-width: 0;
+    }
+    .om-hm-m-dist-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+    .om-hm-m-peaks-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .om-hm-m-peak-row {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: var(--om-hm-m-inset);
+      color: var(--om-hm-text);
+      cursor: pointer;
+      box-sizing: border-box;
+      font-variant-numeric: tabular-nums;
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }
+    .om-hm-m-peak-row:hover,
+    .om-hm-m-peak-row.is-active {
+      background: var(--om-hm-m-hover);
+      border-color: var(--om-hm-accent);
+    }
+    .om-hm-m-peak-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .om-hm-m-peak-rank {
+      width: 17px;
+      height: 17px;
+      border-radius: 5px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+      flex-shrink: 0;
+      background: var(--om-hm-m-elev);
+      color: var(--om-hm-text);
+    }
+    .om-hm-m-peak-info {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+    .om-hm-m-peak-date {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--om-hm-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .om-hm-m-peak-bar-track {
+      width: 72px;
+      height: 3.5px;
+      border-radius: 999px;
+      background: var(--om-hm-m-elev);
+      overflow: hidden;
+    }
+    .om-hm-m-peak-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+    }
+    .om-hm-m-peak-right {
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .om-hm-m-peak-val {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--om-hm-text);
+    }
+    .om-hm-m-peak-share {
+      font-size: 10px;
+      color: var(--om-hm-muted);
+    }
+    .om-hm-m-empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      min-height: 156px;
+      padding: 18px 12px;
+      text-align: center;
+      border-radius: 8px;
+      border: 1px dashed var(--om-hm-border);
+      background: var(--om-hm-surface);
+    }
+    .om-hm-m-empty-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--om-hm-text);
+    }
+    .om-hm-m-empty-sub {
+      font-size: 11px;
+      color: var(--om-hm-muted);
+    }
+    .om-hm-m-legend-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      font-size: 10.5px;
+      color: var(--om-hm-muted);
+      padding-top: 2px;
+    }
+    .om-hm-m-legend-items {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+    }
+    .om-hm-m-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .om-hm-m-envelope-badge {
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      border: 1px solid var(--om-hm-border);
+      background: var(--om-hm-surface);
+      color: var(--om-hm-muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .om-hm-month-shell.is-narrow .om-hm-m-seg-btn {
+      padding: 3px 7px;
+      font-size: 11px;
+    }
+    .om-hm-month-shell.is-narrow .om-hm-m-toggle {
+      padding: 3px 7px;
+      font-size: 10.5px;
     }
     /* 4. 今年：12 个月 SVG 气泡图 + 右侧同心参考环 */
     .om-hm-yearly-box {
@@ -73983,6 +75039,53 @@ function omHmEnsureStyles(containerEl) {
       border: 1px solid var(--om-hm-border);
       background: var(--om-hm-surface);
     }
+    .om-hm-month-color-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .om-hm-month-color-btn[data-mode="custom"] {
+      border-color: var(--om-hm-month-btn-accent, var(--om-hm-accent));
+      color: var(--om-hm-text);
+    }
+    .om-hm-month-color-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      flex-shrink: 0;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+    }
+    .om-hm-month-color-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 7px 9px;
+      border-radius: 7px;
+      background: var(--om-hm-bg);
+      border: 1px solid var(--om-hm-border);
+    }
+    .om-hm-month-color-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+    .om-hm-month-color-tag {
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      border: 1px solid var(--om-hm-border);
+      color: var(--om-hm-muted);
+      background: var(--om-hm-surface);
+      white-space: nowrap;
+    }
+    .om-hm-month-color-tag[data-mode="custom"] {
+      color: var(--om-hm-text);
+      border-color: var(--om-hm-month-btn-accent, var(--om-hm-accent));
+    }
     .om-hm-preset-bar {
       display: flex;
       align-items: center;
@@ -74282,6 +75385,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     ? opts.selectedDate.trim()
     : null;
   const initNav = opts.navState && typeof opts.navState === 'object' ? opts.navState : {};
+  const initMonthPrefs = omHmLoadMonthPrefs();
   const st = {
     lang: omHmResolveLang(opts.lang),
     range: validRanges.includes(opts.range) ? opts.range : 'day',
@@ -74291,6 +75395,13 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     pageOffset: Number.isFinite(Number(initNav.pageOffset)) ? Math.min(0, Math.trunc(Number(initNav.pageOffset))) : 0,
     monthOffset: Number.isFinite(Number(initNav.monthOffset)) ? Math.min(0, Math.trunc(Number(initNav.monthOffset))) : 0,
     yearOffset: Number.isFinite(Number(initNav.yearOffset)) ? Math.min(0, Math.trunc(Number(initNav.yearOffset))) : 0,
+    monthView: OM_PROFILE_MONTH_VALID_VIEWS.has(opts.monthView) ? opts.monthView : initMonthPrefs.view,
+    monthScaleMode: OM_PROFILE_MONTH_VALID_SCALES.has(opts.monthScaleMode) ? opts.monthScaleMode : initMonthPrefs.scaleMode,
+    monthShowCumulative: typeof opts.monthShowCumulative === 'boolean' ? opts.monthShowCumulative : initMonthPrefs.showCumulative,
+    monthAlignMonSun: typeof opts.monthAlignMonSun === 'boolean' ? opts.monthAlignMonSun : initMonthPrefs.alignMonSun,
+    monthAccentColor: omHmNormalizeColorToHex(opts.monthAccentColor) || initMonthPrefs.accentColor || '',
+    instanceUid: `omhm${Math.random().toString(36).slice(2, 8)}`,
+    onMonthSelectionChange: null,
     cumLockedKey: typeof initNav.cumLockedKey === 'string' ? initNav.cumLockedKey : null,
     cumHoveredKey: null,
     cumExpandedWeekKey: typeof initNav.cumExpandedWeekKey === 'string' ? initNav.cumExpandedWeekKey : null,
@@ -74309,8 +75420,19 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     dayByDate: new Map(),
     lastContainerWidth: 0,
     resizeObserver: null,
-    paletteEventCleanup: null
+    paletteEventCleanup: null,
+    keydownCleanup: null
   };
+
+  function persistMonthPrefs() {
+    omHmSaveMonthPrefs({
+      view: st.monthView,
+      scaleMode: st.monthScaleMode,
+      showCumulative: st.monthShowCumulative,
+      alignMonSun: st.monthAlignMonSun,
+      accentColor: st.monthAccentColor
+    });
+  }
 
   // 若宿主已接入 colors.js 单一数据源，将旧简化版保存的 5 档颜色平滑迁入主配置
   const hasHostColorEngine = () => (
@@ -74374,6 +75496,12 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
   }
 
   function getSlotCustomValue(slotKey) {
+    if (slotKey === 'monthAccent') {
+      if (hasHostColorEngine() && Object.prototype.hasOwnProperty.call(customColors, 'monthAccent')) {
+        return omHmNormalizeColorToHex(customColors.monthAccent) || '';
+      }
+      return omHmNormalizeColorToHex(st.monthAccentColor) || '';
+    }
     if (hasHostColorEngine()) {
       return String(customColors[slotKey] || '').trim();
     }
@@ -74441,6 +75569,10 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
   }
 
   function resolveEffectiveSlotHex(slotKey, isLight) {
+    if (slotKey === 'monthAccent') {
+      const effScale = resolveEffectiveScale(isLight);
+      return omHmResolveMonthAccent(effScale, getSlotCustomValue('monthAccent'), containerEl, wrap, isLight).color;
+    }
     const customVal = getSlotCustomValue(slotKey);
     if (customVal) return customVal;
     const presetScale = resolvePresetScale(isLight);
@@ -74469,6 +75601,17 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
   function applySlotColorChange(slotKey, value) {
     const raw = value ? String(value).trim() : '';
+    if (slotKey === 'monthAccent') {
+      const normHex = raw ? (omHmNormalizeColorToHex(raw) || '') : '';
+      st.monthAccentColor = normHex;
+      persistMonthPrefs();
+      if (hasHostColorEngine() && Object.prototype.hasOwnProperty.call(customColors, 'monthAccent')) {
+        setCustomColor('monthAccent', normHex);
+        return;
+      }
+      syncPaletteUiInPlace();
+      return;
+    }
     if (hasHostColorEngine()) {
       setCustomColor(slotKey, raw);
       const eff = resolveEffectiveScale(omHmDetectLightTheme(containerEl, st.opts.theme));
@@ -74560,8 +75703,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         }
       }
     }
-    // 若当前在每周 / 今年 / 累计视图，内联填充色需重绘以跟随新色阶
-    if (st.range === 'week' || st.range === 'year' || st.range === 'all') {
+    // 若当前在每周 / 每月 / 今年 / 累计视图，内联填充色或强调色需重绘以同步
+    if (st.range === 'week' || st.range === 'month' || st.range === 'year' || st.range === 'all') {
       renderAll();
       return;
     }
@@ -74843,9 +75986,17 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     prevBtn.textContent = '‹';
     prevBtn.disabled = !win.canPrev;
     prevBtn.addEventListener('click', () => {
-      if (st.range === 'month') st.monthOffset -= 1;
-      else if (st.range === 'year') st.yearOffset -= 1;
-      else st.pageOffset -= 1;
+      if (st.range === 'month') {
+        st.monthOffset -= 1;
+        if (st.selectedDate !== null) {
+          st.selectedDate = null;
+          st.opts.onSelectDate?.(null, null);
+        }
+      } else if (st.range === 'year') {
+        st.yearOffset -= 1;
+      } else {
+        st.pageOffset -= 1;
+      }
       notifyNavState();
       renderAll();
     });
@@ -74862,9 +76013,19 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     nextBtn.textContent = '›';
     nextBtn.disabled = !win.canNext;
     nextBtn.addEventListener('click', () => {
-      if (st.range === 'month') { if (st.monthOffset < 0) st.monthOffset += 1; }
-      else if (st.range === 'year') { if (st.yearOffset < 0) st.yearOffset += 1; }
-      else { if (st.pageOffset < 0) st.pageOffset += 1; }
+      if (st.range === 'month') {
+        if (st.monthOffset < 0) {
+          st.monthOffset += 1;
+          if (st.selectedDate !== null) {
+            st.selectedDate = null;
+            st.opts.onSelectDate?.(null, null);
+          }
+        }
+      } else if (st.range === 'year') {
+        if (st.yearOffset < 0) st.yearOffset += 1;
+      } else {
+        if (st.pageOffset < 0) st.pageOffset += 1;
+      }
       notifyNavState();
       renderAll();
     });
@@ -74916,20 +76077,30 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     const hoverBar = doc.createElement('span');
     hoverBar.className = 'om-hm-meta';
     hoverBar.setAttribute('data-om-hm-hover-bar', 'true');
+    const monthHoverHint = st.monthView === 'ridgeline'
+      ? omHmMonthT(st.lang, 'profile.month.hoverHintRidgeline')
+      : (st.monthView === 'dial'
+        ? omHmMonthT(st.lang, 'profile.month.hoverHintDial')
+        : omHmMonthT(st.lang, 'profile.month.hoverHintPulse'));
     const defaultHoverText = st.range === 'week'
       ? copy.hoverHintWeek
-      : (st.range === 'year' ? copy.hoverHintYear : (st.range === 'all' ? copy.hoverHintAll : copy.hoverHint));
+      : (st.range === 'month'
+        ? monthHoverHint
+        : (st.range === 'year' ? copy.hoverHintYear : (st.range === 'all' ? copy.hoverHintAll : copy.hoverHint)));
     hoverBar.textContent = defaultHoverText;
 
     const detailSlot = doc.createElement('div');
     detailSlot.setAttribute('data-om-hm-detail-slot', 'true');
 
     const cellByDate = new Map();
+    st.onMonthSelectionChange = null;
 
     const renderDayDetailInPlace = () => {
       detailSlot.replaceChildren();
       if (!st.selectedDate || (st.range !== 'day' && st.range !== 'month')) return;
       const selDay = ensureDayRecord(st.selectedDate);
+      const isFutureSel = selDay.date > win.todayKey;
+      const hasRawRecord = Boolean(norm.merged[selDay.date]);
       const detail = doc.createElement('section');
       detail.className = 'om-hm-day-detail';
       detail.setAttribute('data-om-hm-day-detail', 'true');
@@ -74938,7 +76109,14 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       const dHdr = doc.createElement('div');
       dHdr.className = 'om-hm-detail-hdr';
       const dTitle = doc.createElement('strong');
-      dTitle.textContent = selDay.total > 0 ? selDay.date : `${selDay.date} · ${copy.detailEmptyDay}`;
+      if (isFutureSel) {
+        dTitle.textContent = `${selDay.date} · ${omHmMonthT(st.lang, 'profile.month.futureDate')}`;
+      } else if (selDay.total > 0) {
+        dTitle.textContent = selDay.date;
+      } else {
+        const zeroTag = hasRawRecord ? omHmMonthT(st.lang, 'profile.month.zeroUsage') : copy.detailEmptyDay;
+        dTitle.textContent = `${selDay.date} · ${zeroTag}`;
+      }
       const closeBtn = doc.createElement('button');
       closeBtn.type = 'button';
       closeBtn.className = 'om-hm-btn';
@@ -75020,15 +76198,18 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         cEl.setAttribute('data-selected', active ? 'true' : 'false');
         cEl.setAttribute('aria-pressed', active ? 'true' : 'false');
       }
+      if (typeof st.onMonthSelectionChange === 'function') {
+        try { st.onMonthSelectionChange(st.selectedDate); } catch { }
+      }
       renderDayDetailInPlace();
       const detailRec = st.selectedDate ? ensureDayRecord(st.selectedDate) : null;
       st.opts.onSelectDate?.(st.selectedDate, detailRec);
     };
     st.syncSelectionInPlace = syncSelectionInPlace;
 
-    // 2. 主绘图舞台（按五档分别恢复 v0.9.3 专属图形与交互）
+    // 2. 主绘图舞台（每天 / 每周 / 今年 / 累计保持既有视图，每月升级为三视图）
     const stageEl = doc.createElement('div');
-    stageEl.className = `om-hm-stage${st.range === 'all' ? ' is-cum-active' : ''}`;
+    stageEl.className = `om-hm-stage${st.range === 'all' ? ' is-cum-active' : ''}${st.range === 'month' ? ' is-month-active' : ''}`;
     stageEl.setAttribute('data-om-hm-stage', st.range);
 
     let summaryDateKeys = [];
@@ -75374,72 +76555,61 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       stageEl.appendChild(weeklyWrap);
       renderWeekDetail();
     } else if (st.range === 'month') {
-      // ===== 档位 3：每月（自然月自适应方形网格 + 日期数字 + 点击当日明细） =====
-      const box = doc.createElement('div');
-      box.className = 'om-hm-monthly-box';
-      box.setAttribute('data-om-hm-monthly', 'true');
+      // ===== 档位 3：每月（三态月度视图：脉冲波形 / 周际山脊 / 月相刻盘） =====
+      const isMonthNarrow = stageW < 560;
+      const monthAccentInfo = omHmResolveMonthAccent(effectiveScale, getSlotCustomValue('monthAccent'), containerEl, wrap, isLight);
+      const accentColor = monthAccentInfo.color;
+      const monthColorMode = monthAccentInfo.mode;
+      const accentRgb = omHmHexToRgbTuple(accentColor);
+      const accentRgbStr = `${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}`;
+      const accentOnSolid = omHmPickContrastText(accentColor);
+      const weekdayLabels = omHmMonthT(st.lang, 'profile.month.weekdays').split(',');
+      const monFirstLabels = [
+        weekdayLabels[1] || 'Mon',
+        weekdayLabels[2] || 'Tue',
+        weekdayLabels[3] || 'Wed',
+        weekdayLabels[4] || 'Thu',
+        weekdayLabels[5] || 'Fri',
+        weekdayLabels[6] || 'Sat',
+        weekdayLabels[0] || 'Sun'
+      ];
+      const rollingDayLabels = omHmMonthT(st.lang, 'profile.month.rollingDays').split(',');
 
       const daysInMonth = new Date(win.targetYear, win.targetMonth + 1, 0).getDate();
-      const W = Math.max(240, stageW - 24);
-      const H = isNarrow ? 132 : 104;
-      const gap = 5;
-      let bestR = 1;
-      let bestC = daysInMonth;
-      let bestS = 0;
-      for (let r = 1; r <= 7; r++) {
-        const c = Math.ceil(daysInMonth / r);
-        const s = Math.min((W - (c - 1) * gap) / c, (H - (r - 1) * gap) / r);
-        if (s > bestS) { bestS = s; bestR = r; bestC = c; }
-      }
-      bestS = Math.max(16, Math.floor(bestS));
-      const showDayNum = bestS >= 20;
-
-      const grid = doc.createElement('div');
-      grid.className = 'om-hm-month-grid';
-      grid.setAttribute('data-om-hm-grid', 'true');
-      grid.style.gridTemplateColumns = `repeat(${bestC}, ${bestS}px)`;
-      grid.style.gridAutoRows = `${bestS}px`;
-      grid.style.gap = `${gap}px`;
-
+      const monthDays = [];
       for (let day = 1; day <= daysInMonth; day++) {
-        const d = new Date(win.targetYear, win.targetMonth, day);
-        const k = omHmFormatYmd(d);
+        const dt = new Date(win.targetYear, win.targetMonth, day);
+        const k = omHmFormatYmd(dt);
         summaryDateKeys.push(k);
-        const isFuture = d.getTime() > win.today.getTime();
+        const isFuture = k > win.todayKey;
         const isToday = k === win.todayKey;
+        const hasRecord = Boolean(norm.merged[k]);
         const rec = ensureDayRecord(k);
-        const isUnactivated = !isFuture && rec.total === 0 && Boolean(win.firstStr && k < win.firstStr);
-        const lvl = omHmResolveLvl(rec.total);
-        const isSel = st.selectedDate === k;
-
-        const cell = doc.createElement('button');
-        cell.type = 'button';
-        cell.className = `om-hm-cell om-hm-month-cell${isFuture ? ' is-future' : ''}${isUnactivated ? ' is-unactivated' : ''}${isToday ? ' is-today' : ''}`;
-        cell.style.width = `${bestS}px`;
-        cell.style.height = `${bestS}px`;
-        cell.setAttribute('data-om-hm-cell', 'true');
-        cell.setAttribute('data-date', k);
-        cell.setAttribute('data-level', String(lvl));
-        cell.setAttribute('data-tokens', String(rec.total));
-        cell.setAttribute('data-selected', isSel ? 'true' : 'false');
-        cell.setAttribute('aria-pressed', isSel ? 'true' : 'false');
-        cell.setAttribute('data-heat-color', effectiveScale[lvl] || '');
-        cell.title = `${k} · ${omHmShortTok(rec.total)} Tokens · ${omHmFormatUsd(rec.costUSD)}`;
-        if (showDayNum) {
-          const numSpan = doc.createElement('span');
-          numSpan.className = 'om-hm-month-cell-num';
-          numSpan.textContent = String(day);
-          cell.appendChild(numSpan);
-        }
-        cell.addEventListener('mouseenter', () => {
-          hoverBar.textContent = `${k} · ${omHmShortTok(rec.total)} tok · ${omHmFormatUsd(rec.costUSD)}`;
+        const jsDay = dt.getDay();
+        const monIndex = (jsDay + 6) % 7;
+        const cacheDenom = rec.input + rec.cache;
+        const cacheRate = !isFuture && rec.total > 0 && cacheDenom > 0
+          ? (rec.cache / cacheDenom) * 100
+          : null;
+        monthDays.push({
+          day,
+          date: k,
+          year: win.targetYear,
+          month: win.targetMonth + 1,
+          jsDay,
+          monIndex,
+          weekday: weekdayLabels[jsDay] || String(jsDay),
+          isWeekend: jsDay === 0 || jsDay === 6,
+          isFuture,
+          isToday,
+          hasRecord,
+          tokens: isFuture ? null : rec.total,
+          input: isFuture ? null : rec.input,
+          cache: isFuture ? null : rec.cache,
+          output: isFuture ? null : rec.output,
+          cacheRate,
+          costUSD: isFuture ? null : rec.costUSD
         });
-        cell.addEventListener('mouseleave', () => { hoverBar.textContent = copy.hoverHint; });
-        cell.addEventListener('click', () => {
-          syncSelectionInPlace(st.selectedDate === k ? null : k);
-        });
-        cellByDate.set(k, cell);
-        grid.appendChild(cell);
       }
 
       if (st.selectedDate && !summaryDateKeys.includes(st.selectedDate)) {
@@ -75447,9 +76617,1648 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         st.opts.onSelectDate?.(null, null);
       }
 
-      box.appendChild(grid);
-      stageEl.appendChild(box);
-      renderDayDetailInPlace();
+      const monthStats = omHmComputeMonthStats(monthDays);
+      const scaleCtx = omHmGetScaleContext(monthDays, st.monthScaleMode, st.lang);
+
+      const shell = doc.createElement('div');
+      shell.className = `om-hm-month-shell${isMonthNarrow ? ' is-narrow' : ''}`;
+      shell.style.setProperty('--om-hm-accent', accentColor);
+      shell.setAttribute('data-om-hm-monthly', 'true');
+      shell.setAttribute('data-om-hm-month-shell', 'true');
+      shell.setAttribute('data-om-hm-month-view', st.monthView);
+      shell.setAttribute('data-om-hm-month-scale', st.monthScaleMode);
+      shell.setAttribute('data-om-hm-month-color', accentColor);
+      shell.setAttribute('data-om-hm-month-color-mode', monthColorMode);
+      shell.setAttribute('data-narrow', isMonthNarrow ? 'true' : 'false');
+      shell.setAttribute('data-month-total', String(monthStats.totalTokens));
+
+      // 3.1 紧凑月度专属控制栏（仅在「每月」显示）
+      const toolbar = doc.createElement('div');
+      toolbar.className = 'om-hm-month-toolbar';
+      toolbar.setAttribute('data-om-hm-month-toolbar', 'true');
+
+      const tbLeft = doc.createElement('div');
+      tbLeft.className = 'om-hm-month-toolbar-left';
+      const viewGroup = doc.createElement('div');
+      viewGroup.className = 'om-hm-m-seg-group';
+      viewGroup.setAttribute('role', 'tablist');
+      const viewDefs = [
+        ['pulse', omHmMonthT(st.lang, 'profile.month.viewPulse')],
+        ['ridgeline', omHmMonthT(st.lang, 'profile.month.viewRidgeline')],
+        ['dial', omHmMonthT(st.lang, 'profile.month.viewDial')]
+      ];
+      for (const [vk, vlbl] of viewDefs) {
+        const vb = doc.createElement('button');
+        vb.type = 'button';
+        vb.className = `om-hm-m-seg-btn${st.monthView === vk ? ' is-active' : ''}`;
+        vb.setAttribute('role', 'tab');
+        vb.setAttribute('aria-selected', st.monthView === vk ? 'true' : 'false');
+        vb.setAttribute('data-om-hm-month-view-btn', vk);
+        vb.textContent = vlbl;
+        vb.addEventListener('click', () => {
+          if (st.monthView === vk) return;
+          st.monthView = vk;
+          persistMonthPrefs();
+          renderAll();
+        });
+        viewGroup.appendChild(vb);
+      }
+      tbLeft.appendChild(viewGroup);
+
+      const tbRight = doc.createElement('div');
+      tbRight.className = 'om-hm-month-toolbar-right';
+
+      const scaleGroup = doc.createElement('div');
+      scaleGroup.className = 'om-hm-m-seg-group';
+      scaleGroup.setAttribute('role', 'group');
+      const scaleDefs = [
+        ['hybrid', omHmMonthT(st.lang, 'profile.month.scaleHybrid')],
+        ['linear', omHmMonthT(st.lang, 'profile.month.scaleLinear')]
+      ];
+      for (const [sk, slbl] of scaleDefs) {
+        const sb = doc.createElement('button');
+        sb.type = 'button';
+        sb.className = `om-hm-m-seg-btn${st.monthScaleMode === sk ? ' is-active' : ''}`;
+        sb.setAttribute('aria-pressed', st.monthScaleMode === sk ? 'true' : 'false');
+        sb.setAttribute('data-om-hm-month-scale-btn', sk);
+        sb.textContent = slbl;
+        sb.addEventListener('click', () => {
+          if (st.monthScaleMode === sk) return;
+          st.monthScaleMode = sk;
+          persistMonthPrefs();
+          renderAll();
+        });
+        scaleGroup.appendChild(sb);
+      }
+      tbRight.appendChild(scaleGroup);
+
+      if (st.monthView === 'pulse') {
+        const cumBtn = doc.createElement('button');
+        cumBtn.type = 'button';
+        cumBtn.className = `om-hm-m-toggle${st.monthShowCumulative ? ' is-active' : ''}`;
+        cumBtn.setAttribute('aria-pressed', st.monthShowCumulative ? 'true' : 'false');
+        cumBtn.setAttribute('data-om-hm-month-toggle', 'cumulative');
+        const dot = doc.createElement('span');
+        dot.className = 'om-hm-m-toggle-dot';
+        const txt = doc.createElement('span');
+        txt.textContent = omHmMonthT(st.lang, 'profile.month.toggleCumulative');
+        cumBtn.appendChild(dot);
+        cumBtn.appendChild(txt);
+        cumBtn.addEventListener('click', () => {
+          st.monthShowCumulative = !st.monthShowCumulative;
+          persistMonthPrefs();
+          renderAll();
+        });
+        tbRight.appendChild(cumBtn);
+      } else if (st.monthView === 'ridgeline') {
+        const alignGroup = doc.createElement('div');
+        alignGroup.className = 'om-hm-m-seg-group';
+        alignGroup.setAttribute('role', 'group');
+        const alignDefs = [
+          [true, 'natural', omHmMonthT(st.lang, 'profile.month.alignNaturalWeek')],
+          [false, 'rolling', omHmMonthT(st.lang, 'profile.month.alignRolling7')]
+        ];
+        for (const [aVal, aKey, aLbl] of alignDefs) {
+          const ab = doc.createElement('button');
+          ab.type = 'button';
+          ab.className = `om-hm-m-seg-btn${st.monthAlignMonSun === aVal ? ' is-active' : ''}`;
+          ab.setAttribute('aria-pressed', st.monthAlignMonSun === aVal ? 'true' : 'false');
+          ab.setAttribute('data-om-hm-month-align-btn', aKey);
+          ab.textContent = aLbl;
+          ab.addEventListener('click', () => {
+            if (st.monthAlignMonSun === aVal) return;
+            st.monthAlignMonSun = aVal;
+            persistMonthPrefs();
+            renderAll();
+          });
+          alignGroup.appendChild(ab);
+        }
+        tbRight.appendChild(alignGroup);
+      } else {
+        const hintEl = doc.createElement('span');
+        hintEl.className = 'om-hm-m-dial-hint';
+        hintEl.textContent = omHmMonthT(st.lang, 'profile.month.dialHint');
+        tbRight.appendChild(hintEl);
+      }
+
+      toolbar.appendChild(tbLeft);
+      toolbar.appendChild(tbRight);
+      shell.appendChild(toolbar);
+
+      // 3.2 空月状态（整月无任何已过日用量）
+      if (monthStats.totalTokens <= 0) {
+        const emptyBox = doc.createElement('div');
+        emptyBox.className = 'om-hm-m-empty';
+        emptyBox.setAttribute('data-om-hm-month-empty', 'true');
+        const et = doc.createElement('div');
+        et.className = 'om-hm-m-empty-title';
+        et.textContent = omHmMonthT(st.lang, 'profile.month.emptyTitle');
+        const es = doc.createElement('div');
+        es.className = 'om-hm-m-empty-sub';
+        es.textContent = omHmMonthT(st.lang, 'profile.month.emptySub');
+        emptyBox.appendChild(et);
+        emptyBox.appendChild(es);
+        shell.appendChild(emptyBox);
+        stageEl.appendChild(shell);
+        renderDayDetailInPlace();
+      } else {
+        const mStage = doc.createElement('div');
+        mStage.className = 'om-hm-m-stage';
+        mStage.setAttribute('data-om-hm-month-stage', st.monthView);
+
+        const tipEl = doc.createElement('div');
+        tipEl.className = 'om-hm-m-tooltip';
+        tipEl.setAttribute('data-om-hm-month-tooltip', 'true');
+
+        const pinnedPill = doc.createElement('button');
+        pinnedPill.type = 'button';
+        pinnedPill.className = 'om-hm-m-pinned-pill';
+        pinnedPill.setAttribute('data-om-hm-month-pinned', 'true');
+        pinnedPill.hidden = true;
+        pinnedPill.title = omHmMonthT(st.lang, 'profile.month.unpinHint');
+        const pDot = doc.createElement('span');
+        pDot.className = 'om-hm-m-pinned-dot';
+        const pTxt = doc.createElement('span');
+        const pClose = doc.createElement('span');
+        pClose.textContent = '×';
+        pinnedPill.appendChild(pDot);
+        pinnedPill.appendChild(pTxt);
+        pinnedPill.appendChild(pClose);
+        pinnedPill.addEventListener('click', () => {
+          syncSelectionInPlace(null);
+        });
+
+        const hideMonthTooltip = () => {
+          tipEl.classList.remove('is-visible');
+        };
+
+        const positionMonthTooltip = (pxX, pxY) => {
+          const stageRect = mStage.getBoundingClientRect ? mStage.getBoundingClientRect() : { width: 640, height: 240 };
+          const sW = stageRect.width > 80 ? stageRect.width : 640;
+          const sH = stageRect.height > 80 ? stageRect.height : 240;
+          const tipW = tipEl.offsetWidth || 212;
+          const tipH = tipEl.offsetHeight || 116;
+          let left = pxX + 12;
+          if (left + tipW > sW - 6) left = pxX - tipW - 12;
+          left = Math.max(6, Math.min(sW - tipW - 6, left));
+          let top = pxY - tipH * 0.45;
+          top = Math.max(6, Math.min(sH - tipH - 6, top));
+          tipEl.style.left = `${left.toFixed(1)}px`;
+          tipEl.style.top = `${top.toFixed(1)}px`;
+        };
+
+        const fillDayTooltip = (dayObj, extraLeft = '', extraRight = '') => {
+          tipEl.replaceChildren();
+          const dateShort = omHmMonthT(st.lang, 'profile.month.dateShortFmt', { m: dayObj.month, d: dayObj.day });
+          const hdrRow = doc.createElement('div');
+          hdrRow.className = 'om-hm-m-tip-hdr';
+          const hdrTitle = doc.createElement('span');
+          hdrTitle.textContent = `${dateShort} · ${dayObj.weekday}`;
+          hdrRow.appendChild(hdrTitle);
+          if (dayObj.isToday) {
+            const tg = doc.createElement('span');
+            tg.textContent = omHmMonthT(st.lang, 'profile.month.todayShort');
+            tg.style.cssText = `padding:1px 5px;border-radius:4px;font-size:9.5px;background:${accentColor};color:${accentOnSolid};`;
+            hdrRow.appendChild(tg);
+          } else if (dayObj.isFuture) {
+            const fg = doc.createElement('span');
+            fg.textContent = omHmMonthT(st.lang, 'profile.month.futureDate');
+            fg.className = 'om-hm-m-tip-sub';
+            hdrRow.appendChild(fg);
+          }
+          tipEl.appendChild(hdrRow);
+
+          if (dayObj.isFuture) {
+            const fBody = doc.createElement('div');
+            fBody.className = 'om-hm-m-tip-sub';
+            fBody.textContent = omHmMonthT(st.lang, 'profile.month.futureHint');
+            tipEl.appendChild(fBody);
+            return;
+          }
+
+          const tokens = dayObj.tokens || 0;
+          const mainRow = doc.createElement('div');
+          mainRow.className = 'om-hm-m-tip-main';
+          const mainVal = doc.createElement('span');
+          mainVal.className = 'om-hm-m-tip-val';
+          mainVal.textContent = `${omHmShortTok(tokens)} Tokens`;
+          const mainSub = doc.createElement('span');
+          mainSub.className = 'om-hm-m-tip-sub';
+          if (tokens === 0) {
+            mainSub.textContent = dayObj.hasRecord
+              ? omHmMonthT(st.lang, 'profile.month.zeroUsage')
+              : omHmMonthT(st.lang, 'profile.month.noRecord');
+          } else {
+            const vsAvg = monthStats.dailyAvg > 0 ? ((tokens - monthStats.dailyAvg) / monthStats.dailyAvg) * 100 : 0;
+            mainSub.textContent = omHmMonthT(st.lang, 'profile.month.vsAvgFmt', {
+              sign: vsAvg >= 0 ? '+' : '',
+              pct: Math.round(vsAvg)
+            });
+          }
+          mainRow.appendChild(mainVal);
+          mainRow.appendChild(mainSub);
+          tipEl.appendChild(mainRow);
+
+          const kvGrid = doc.createElement('div');
+          kvGrid.className = 'om-hm-m-tip-grid';
+          const cacheStr = dayObj.cacheRate !== null
+            ? `${omHmShortTok(dayObj.cache)} · ${dayObj.cacheRate.toFixed(1)}%`
+            : '0 · 0%';
+          const rows = [
+            [omHmMonthT(st.lang, 'profile.month.cachePrefix'), cacheStr],
+            [omHmMonthT(st.lang, 'profile.month.costPrefix'), omHmFormatUsd(dayObj.costUSD)],
+            [omHmMonthT(st.lang, 'profile.month.uncachedPrefix'), omHmShortTok(dayObj.input)],
+            [omHmMonthT(st.lang, 'profile.month.outputPrefix'), omHmShortTok(dayObj.output)]
+          ];
+          for (const [kTxt, vTxt] of rows) {
+            const kv = doc.createElement('div');
+            kv.className = 'om-hm-m-tip-kv';
+            const kEl = doc.createElement('span');
+            kEl.className = 'om-hm-m-tip-k';
+            kEl.textContent = kTxt;
+            const vEl = doc.createElement('span');
+            vEl.className = 'om-hm-m-tip-v';
+            vEl.textContent = vTxt;
+            kv.appendChild(kEl);
+            kv.appendChild(vEl);
+            kvGrid.appendChild(kv);
+          }
+          tipEl.appendChild(kvGrid);
+
+          if (extraLeft || extraRight) {
+            const ex = doc.createElement('div');
+            ex.className = 'om-hm-m-tip-extra';
+            const exL = doc.createElement('span');
+            exL.textContent = extraLeft;
+            const exR = doc.createElement('span');
+            exR.className = 'om-hm-m-tip-v';
+            exR.textContent = extraRight;
+            ex.appendChild(exL);
+            ex.appendChild(exR);
+            tipEl.appendChild(ex);
+          }
+        };
+
+        const updatePinnedPill = (dateStr) => {
+          if (dateStr && st.monthView !== 'dial') {
+            pTxt.textContent = omHmMonthT(st.lang, 'profile.month.pinnedFmt', { date: dateStr });
+            pinnedPill.hidden = false;
+          } else {
+            pinnedPill.hidden = true;
+          }
+        };
+
+        const syncHoverBarForDay = (dayObj) => {
+          if (!dayObj) {
+            hoverBar.textContent = monthHoverHint;
+            return;
+          }
+          if (dayObj.isFuture) {
+            hoverBar.textContent = `${dayObj.date} · ${omHmMonthT(st.lang, 'profile.month.futureDate')}`;
+            return;
+          }
+          const cacheDisp = dayObj.cacheRate !== null ? `${dayObj.cacheRate.toFixed(1)}%` : '0%';
+          hoverBar.textContent = `${dayObj.date} · ${omHmShortTok(dayObj.tokens)} Tokens · ${omHmMonthT(st.lang, 'profile.month.cachePrefix')} ${cacheDisp} · ${omHmFormatUsd(dayObj.costUSD)}`;
+        };
+
+        if (st.monthView === 'pulse') {
+          // ----- 子视图 1：脉冲波形 -----
+          const W = isMonthNarrow ? 500 : 716;
+          const H = isMonthNarrow ? 226 : 244;
+          const pad = { top: 26, right: isMonthNarrow ? 56 : 64, bottom: 28, left: 14 };
+          const plotW = W - pad.left - pad.right;
+          const plotH = H - pad.top - pad.bottom;
+          const baseY = pad.top + plotH;
+          const stepX = plotW / Math.max(1, monthDays.length - 1);
+          const xOf = (idx) => pad.left + idx * stepX;
+          const yOfVal = (v) => baseY - scaleCtx.map(v) * (plotH - 8);
+
+          const elapsedDays = monthDays.filter(d => !d.isFuture);
+          const elapsedPts = elapsedDays.map((d, idx) => ({
+            day: d,
+            idx,
+            x: xOf(idx),
+            y: yOfVal(d.tokens || 0)
+          }));
+
+          const linePath = omHmMonotoneSplinePath(elapsedPts);
+          const lastPt = elapsedPts[elapsedPts.length - 1] || null;
+          const areaPath = elapsedPts.length
+            ? `${linePath} L ${lastPt.x.toFixed(2)} ${baseY.toFixed(2)} L ${elapsedPts[0].x.toFixed(2)} ${baseY.toFixed(2)} Z`
+            : '';
+
+          let cumPts = [];
+          let cumPath = '';
+          if (st.monthShowCumulative && monthStats.totalTokens > 0) {
+            let running = 0;
+            cumPts = elapsedDays.map((d, idx) => {
+              running += d.tokens || 0;
+              return {
+                x: xOf(idx),
+                y: baseY - (running / monthStats.totalTokens) * (plotH - 12),
+                cum: running
+              };
+            });
+            cumPath = omHmMonotoneSplinePath(cumPts);
+          }
+
+          const svg = createSvgNode('svg');
+          svg.setAttribute('class', 'om-hm-m-svg');
+          svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+          svg.setAttribute('data-om-hm-pulse-svg', 'true');
+          svg.setAttribute('data-elapsed-count', String(elapsedDays.length));
+          svg.setAttribute('role', 'img');
+          svg.setAttribute('aria-label', omHmMonthT(st.lang, 'profile.month.viewPulse'));
+
+          const gradId = `${st.instanceUid}-pulse-grad`;
+          const defs = createSvgNode('defs');
+          const lg = createSvgNode('linearGradient');
+          lg.setAttribute('id', gradId);
+          lg.setAttribute('x1', '0');
+          lg.setAttribute('y1', '0');
+          lg.setAttribute('x2', '0');
+          lg.setAttribute('y2', '1');
+          for (const [off, op] of [
+            ['0%', isLight ? '0.26' : '0.32'],
+            ['68%', '0.07'],
+            ['100%', '0.01']
+          ]) {
+            const stop = createSvgNode('stop');
+            stop.setAttribute('offset', off);
+            stop.setAttribute('stop-color', accentColor);
+            stop.setAttribute('stop-opacity', op);
+            lg.appendChild(stop);
+          }
+          defs.appendChild(lg);
+          svg.appendChild(defs);
+
+          // 参考刻度线
+          for (const tk of scaleCtx.ticks) {
+            const ty = baseY - tk.norm * (plotH - 8);
+            const gLine = createSvgNode('line');
+            gLine.setAttribute('x1', String(pad.left));
+            gLine.setAttribute('y1', ty.toFixed(1));
+            gLine.setAttribute('x2', String(W - pad.right + 4));
+            gLine.setAttribute('y2', ty.toFixed(1));
+            gLine.setAttribute('stroke', 'var(--om-hm-m-grid)');
+            gLine.setAttribute('stroke-width', '1');
+            svg.appendChild(gLine);
+
+            const tLbl = createSvgNode('text');
+            tLbl.setAttribute('x', String(W - pad.right + 8));
+            tLbl.setAttribute('y', (ty + 3.5).toFixed(1));
+            tLbl.setAttribute('fill', 'var(--om-hm-muted)');
+            tLbl.setAttribute('font-size', '9.5');
+            tLbl.textContent = tk.label;
+            svg.appendChild(tLbl);
+          }
+
+          // 已过实线基线 & 未来虚线基线
+          const elapsedBase = createSvgNode('line');
+          elapsedBase.setAttribute('x1', String(pad.left));
+          elapsedBase.setAttribute('y1', baseY.toFixed(1));
+          elapsedBase.setAttribute('x2', (lastPt ? lastPt.x : pad.left).toFixed(1));
+          elapsedBase.setAttribute('y2', baseY.toFixed(1));
+          elapsedBase.setAttribute('stroke', 'var(--om-hm-border)');
+          elapsedBase.setAttribute('stroke-width', '1');
+          svg.appendChild(elapsedBase);
+
+          if (elapsedDays.length < monthDays.length) {
+            const fStart = lastPt ? lastPt.x + stepX * 0.5 : pad.left;
+            const fLine = createSvgNode('line');
+            fLine.setAttribute('x1', fStart.toFixed(1));
+            fLine.setAttribute('y1', baseY.toFixed(1));
+            fLine.setAttribute('x2', xOf(monthDays.length - 1).toFixed(1));
+            fLine.setAttribute('y2', baseY.toFixed(1));
+            fLine.setAttribute('stroke', 'var(--om-hm-m-future)');
+            fLine.setAttribute('stroke-width', '1.2');
+            fLine.setAttribute('stroke-dasharray', '3 4');
+            fLine.setAttribute('data-om-hm-future-track', 'true');
+            svg.appendChild(fLine);
+          }
+
+          // 月日均虚线
+          if (monthStats.dailyAvg > 0) {
+            const avgY = yOfVal(monthStats.dailyAvg);
+            const avgLine = createSvgNode('line');
+            avgLine.setAttribute('x1', String(pad.left));
+            avgLine.setAttribute('y1', avgY.toFixed(1));
+            avgLine.setAttribute('x2', String(W - pad.right + 4));
+            avgLine.setAttribute('y2', avgY.toFixed(1));
+            avgLine.setAttribute('stroke', accentColor);
+            avgLine.setAttribute('stroke-width', '1');
+            avgLine.setAttribute('stroke-dasharray', '3 3');
+            avgLine.setAttribute('stroke-opacity', '0.52');
+            avgLine.setAttribute('data-om-hm-avg-line', 'true');
+            svg.appendChild(avgLine);
+
+            const avgBadgeG = createSvgNode('g');
+            avgBadgeG.setAttribute('transform', `translate(${(W - pad.right + 5).toFixed(1)}, ${(avgY - 8).toFixed(1)})`);
+            const avgRect = createSvgNode('rect');
+            avgRect.setAttribute('width', String(pad.right - 6));
+            avgRect.setAttribute('height', '16');
+            avgRect.setAttribute('rx', '4');
+            avgRect.setAttribute('fill', `rgba(${accentRgbStr}, ${isLight ? '0.12' : '0.18'})`);
+            avgRect.setAttribute('stroke', accentColor);
+            avgRect.setAttribute('stroke-opacity', '0.45');
+            avgRect.setAttribute('stroke-width', '0.8');
+            const avgTxt = createSvgNode('text');
+            avgTxt.setAttribute('x', String((pad.right - 6) / 2));
+            avgTxt.setAttribute('y', '11');
+            avgTxt.setAttribute('text-anchor', 'middle');
+            avgTxt.setAttribute('fill', 'var(--om-hm-text)');
+            avgTxt.setAttribute('font-size', '8.5');
+            avgTxt.textContent = omHmMonthT(st.lang, 'profile.month.avgShortFmt', { val: omHmMonthFormatTokens(monthStats.dailyAvg, true) });
+            avgBadgeG.appendChild(avgRect);
+            avgBadgeG.appendChild(avgTxt);
+            svg.appendChild(avgBadgeG);
+          }
+
+          // 面积填充与主描边（仅覆盖已过日）
+          if (areaPath) {
+            const areaEl = createSvgNode('path');
+            areaEl.setAttribute('d', areaPath);
+            areaEl.setAttribute('fill', `url(#${gradId})`);
+            areaEl.setAttribute('data-om-hm-pulse-area', 'true');
+            svg.appendChild(areaEl);
+          }
+          if (linePath) {
+            const strokeEl = createSvgNode('path');
+            strokeEl.setAttribute('d', linePath);
+            strokeEl.setAttribute('fill', 'none');
+            strokeEl.setAttribute('stroke', accentColor);
+            strokeEl.setAttribute('stroke-width', '2');
+            strokeEl.setAttribute('stroke-linecap', 'round');
+            strokeEl.setAttribute('stroke-linejoin', 'round');
+            strokeEl.setAttribute('data-om-hm-pulse-line', 'true');
+            svg.appendChild(strokeEl);
+          }
+
+          // 叠加累计线（仅覆盖已过日）
+          if (st.monthShowCumulative && cumPath && cumPts.length) {
+            const cumLineEl = createSvgNode('path');
+            cumLineEl.setAttribute('d', cumPath);
+            cumLineEl.setAttribute('fill', 'none');
+            cumLineEl.setAttribute('stroke', 'var(--om-hm-muted)');
+            cumLineEl.setAttribute('stroke-width', '1.4');
+            cumLineEl.setAttribute('stroke-dasharray', '4 3');
+            cumLineEl.setAttribute('stroke-opacity', '0.82');
+            cumLineEl.setAttribute('data-om-hm-cum-line', 'true');
+            svg.appendChild(cumLineEl);
+
+            const cLast = cumPts[cumPts.length - 1];
+            const cDot = createSvgNode('circle');
+            cDot.setAttribute('cx', cLast.x.toFixed(1));
+            cDot.setAttribute('cy', cLast.y.toFixed(1));
+            cDot.setAttribute('r', '3.2');
+            cDot.setAttribute('fill', 'var(--om-hm-text)');
+            cDot.setAttribute('stroke', 'var(--om-hm-m-card)');
+            cDot.setAttribute('stroke-width', '1.2');
+            svg.appendChild(cDot);
+          }
+
+          // 逐日脉冲杆与节点
+          monthDays.forEach((d, idx) => {
+            const cx = xOf(idx);
+            if (d.isFuture) {
+              const fDot = createSvgNode('circle');
+              fDot.setAttribute('cx', cx.toFixed(1));
+              fDot.setAttribute('cy', baseY.toFixed(1));
+              fDot.setAttribute('r', '1.5');
+              fDot.setAttribute('fill', 'var(--om-hm-m-faint)');
+              fDot.setAttribute('opacity', '0.6');
+              fDot.setAttribute('data-om-hm-future-dot', d.date);
+              svg.appendChild(fDot);
+              return;
+            }
+            if (!d.tokens || d.tokens <= 0) {
+              const zDot = createSvgNode('circle');
+              zDot.setAttribute('cx', cx.toFixed(1));
+              zDot.setAttribute('cy', baseY.toFixed(1));
+              zDot.setAttribute('r', '2.2');
+              zDot.setAttribute('fill', 'var(--om-hm-m-zero)');
+              svg.appendChild(zDot);
+              return;
+            }
+            const cy = yOfVal(d.tokens);
+            const normV = scaleCtx.map(d.tokens);
+            const r = 2.2 + normV * 2.2;
+            const stem = createSvgNode('line');
+            stem.setAttribute('x1', cx.toFixed(1));
+            stem.setAttribute('y1', baseY.toFixed(1));
+            stem.setAttribute('x2', cx.toFixed(1));
+            stem.setAttribute('y2', (cy + r).toFixed(1));
+            stem.setAttribute('stroke', accentColor);
+            stem.setAttribute('stroke-width', '1.25');
+            stem.setAttribute('stroke-opacity', (0.24 + normV * 0.44).toFixed(2));
+            stem.setAttribute('stroke-linecap', 'round');
+            stem.setAttribute('data-om-hm-pulse-stem', d.date);
+            svg.appendChild(stem);
+
+            const dot = createSvgNode('circle');
+            dot.setAttribute('cx', cx.toFixed(1));
+            dot.setAttribute('cy', cy.toFixed(1));
+            dot.setAttribute('r', r.toFixed(2));
+            dot.setAttribute('fill', accentColor);
+            dot.setAttribute('stroke', 'var(--om-hm-m-card)');
+            dot.setAttribute('stroke-width', '1.25');
+            svg.appendChild(dot);
+          });
+
+          // 今日呼吸信标（仅在当月渲染）
+          const todayIdx = monthDays.findIndex(d => d.isToday);
+          if (todayIdx >= 0) {
+            const tx = xOf(todayIdx);
+            const ty = yOfVal(monthDays[todayIdx].tokens || 0);
+            const todayG = createSvgNode('g');
+            todayG.setAttribute('data-om-hm-today-beacon', monthDays[todayIdx].date);
+
+            const tLine = createSvgNode('line');
+            tLine.setAttribute('x1', tx.toFixed(1));
+            tLine.setAttribute('y1', String(pad.top - 4));
+            tLine.setAttribute('x2', tx.toFixed(1));
+            tLine.setAttribute('y2', baseY.toFixed(1));
+            tLine.setAttribute('stroke', accentColor);
+            tLine.setAttribute('stroke-width', '1');
+            tLine.setAttribute('stroke-dasharray', '2.5 3');
+            tLine.setAttribute('stroke-opacity', '0.6');
+            todayG.appendChild(tLine);
+
+            const ring = createSvgNode('circle');
+            ring.setAttribute('class', 'om-hm-m-today-ring');
+            ring.setAttribute('cx', tx.toFixed(1));
+            ring.setAttribute('cy', ty.toFixed(1));
+            ring.setAttribute('r', '5');
+            ring.setAttribute('fill', 'none');
+            ring.setAttribute('stroke', accentColor);
+            ring.setAttribute('stroke-width', '1.4');
+            todayG.appendChild(ring);
+
+            const coreDot = createSvgNode('circle');
+            coreDot.setAttribute('cx', tx.toFixed(1));
+            coreDot.setAttribute('cy', ty.toFixed(1));
+            coreDot.setAttribute('r', '4');
+            coreDot.setAttribute('fill', accentColor);
+            coreDot.setAttribute('stroke', 'var(--om-hm-m-card)');
+            coreDot.setAttribute('stroke-width', '1.5');
+            todayG.appendChild(coreDot);
+
+            const badgeW = st.lang === 'en' ? 30 : 20;
+            const badgeX = Math.max(pad.left, Math.min(W - pad.right - badgeW, tx - badgeW / 2));
+            const badgeG = createSvgNode('g');
+            badgeG.setAttribute('transform', `translate(${badgeX.toFixed(1)}, ${(pad.top - 19).toFixed(1)})`);
+            const bRect = createSvgNode('rect');
+            bRect.setAttribute('width', String(badgeW));
+            bRect.setAttribute('height', '15');
+            bRect.setAttribute('rx', '4');
+            bRect.setAttribute('fill', accentColor);
+            const bTxt = createSvgNode('text');
+            bTxt.setAttribute('x', String(badgeW / 2));
+            bTxt.setAttribute('y', '10.6');
+            bTxt.setAttribute('text-anchor', 'middle');
+            bTxt.setAttribute('fill', accentOnSolid);
+            bTxt.setAttribute('font-size', '9');
+            bTxt.setAttribute('font-weight', '600');
+            bTxt.textContent = omHmMonthT(st.lang, 'profile.month.todayShort');
+            badgeG.appendChild(bRect);
+            badgeG.appendChild(bTxt);
+            todayG.appendChild(badgeG);
+
+            svg.appendChild(todayG);
+          }
+
+          // 动态悬停十字准线
+          const chG = createSvgNode('g');
+          chG.style.opacity = '0';
+          chG.style.pointerEvents = 'none';
+          const chLine = createSvgNode('line');
+          chLine.setAttribute('x1', '0');
+          chLine.setAttribute('y1', String(pad.top - 4));
+          chLine.setAttribute('x2', '0');
+          chLine.setAttribute('y2', baseY.toFixed(1));
+          chLine.setAttribute('stroke', 'var(--om-hm-muted)');
+          chLine.setAttribute('stroke-width', '1');
+          chLine.setAttribute('stroke-dasharray', '2 2');
+          const chHalo = createSvgNode('circle');
+          chHalo.setAttribute('cx', '0');
+          chHalo.setAttribute('cy', '0');
+          chHalo.setAttribute('r', '7.5');
+          chHalo.setAttribute('fill', accentColor);
+          chHalo.setAttribute('fill-opacity', '0.22');
+          const chDot = createSvgNode('circle');
+          chDot.setAttribute('cx', '0');
+          chDot.setAttribute('cy', '0');
+          chDot.setAttribute('r', '4.2');
+          chDot.setAttribute('fill', accentColor);
+          chDot.setAttribute('stroke', 'var(--om-hm-m-card)');
+          chDot.setAttribute('stroke-width', '1.6');
+          chG.appendChild(chLine);
+          chG.appendChild(chHalo);
+          chG.appendChild(chDot);
+          svg.appendChild(chG);
+
+          // X 轴日期刻度
+          const xLabelSet = new Set([1, 5, 10, 15, 20, 25, monthDays.length]);
+          monthDays.forEach((d, idx) => {
+            if (!xLabelSet.has(d.day)) return;
+            const xl = createSvgNode('text');
+            xl.setAttribute('x', xOf(idx).toFixed(1));
+            xl.setAttribute('y', String(H - 8));
+            xl.setAttribute('text-anchor', 'middle');
+            xl.setAttribute('fill', d.isFuture ? 'var(--om-hm-m-faint)' : (d.isToday ? accentColor : 'var(--om-hm-muted)'));
+            xl.setAttribute('font-size', '9.5');
+            xl.textContent = String(d.day);
+            svg.appendChild(xl);
+          });
+
+          const highlightPulseDay = (dayObj, showTip = true) => {
+            if (!dayObj) {
+              chG.style.opacity = '0';
+              hideMonthTooltip();
+              return;
+            }
+            const idx = dayObj.day - 1;
+            const cx = xOf(idx);
+            const cy = dayObj.isFuture ? baseY : yOfVal(dayObj.tokens || 0);
+            chLine.setAttribute('x1', cx.toFixed(1));
+            chLine.setAttribute('x2', cx.toFixed(1));
+            chHalo.setAttribute('cx', cx.toFixed(1));
+            chHalo.setAttribute('cy', cy.toFixed(1));
+            chHalo.setAttribute('opacity', dayObj.isFuture ? '0' : '1');
+            chDot.setAttribute('cx', cx.toFixed(1));
+            chDot.setAttribute('cy', cy.toFixed(1));
+            chDot.setAttribute('fill', (dayObj.isFuture || !dayObj.tokens) ? 'var(--om-hm-muted)' : accentColor);
+            chG.style.opacity = '1';
+
+            if (showTip) {
+              let exL = '';
+              let exR = '';
+              if (st.monthShowCumulative && !dayObj.isFuture && cumPts[idx]) {
+                exL = omHmMonthT(st.lang, 'profile.month.cumToDay');
+                exR = omHmShortTok(cumPts[idx].cum);
+              }
+              fillDayTooltip(dayObj, exL, exR);
+              tipEl.classList.add('is-visible');
+              const svgRect = svg.getBoundingClientRect ? svg.getBoundingClientRect() : { width: W, height: H, left: 0, top: 0 };
+              const stageRect = mStage.getBoundingClientRect ? mStage.getBoundingClientRect() : { left: 0, top: 0 };
+              const pxX = (cx / W) * (svgRect.width || W) + ((svgRect.left || 0) - (stageRect.left || 0));
+              const pxY = (cy / H) * (svgRect.height || H) + ((svgRect.top || 0) - (stageRect.top || 0));
+              positionMonthTooltip(pxX, pxY);
+            }
+          };
+
+          // 逐日交互命中列
+          monthDays.forEach((d, idx) => {
+            const cx = xOf(idx);
+            const hit = createSvgNode('rect');
+            hit.setAttribute('x', (cx - stepX / 2).toFixed(1));
+            hit.setAttribute('y', String(pad.top - 8));
+            hit.setAttribute('width', Math.max(8, stepX).toFixed(1));
+            hit.setAttribute('height', String(plotH + 22));
+            hit.setAttribute('fill', 'transparent');
+            hit.style.cursor = 'pointer';
+            hit.setAttribute('data-om-hm-month-day', d.date);
+            hit.setAttribute('data-date', d.date);
+            hit.setAttribute('data-tokens', String(d.tokens ?? 0));
+            hit.setAttribute('data-cost-usd', String(d.costUSD ?? 0));
+            hit.setAttribute('data-future', d.isFuture ? 'true' : 'false');
+            hit.addEventListener('mouseenter', () => {
+              highlightPulseDay(d, true);
+              syncHoverBarForDay(d);
+            });
+            hit.addEventListener('click', () => {
+              if (d.isFuture) return;
+              syncSelectionInPlace(st.selectedDate === d.date ? null : d.date);
+            });
+            svg.appendChild(hit);
+          });
+
+          svg.addEventListener('mouseleave', () => {
+            const pinnedObj = st.selectedDate ? monthDays.find(x => x.date === st.selectedDate) : null;
+            if (pinnedObj) {
+              highlightPulseDay(pinnedObj, false);
+              hideMonthTooltip();
+              syncHoverBarForDay(pinnedObj);
+            } else {
+              highlightPulseDay(null, false);
+              syncHoverBarForDay(null);
+            }
+          });
+
+          st.onMonthSelectionChange = (nextDate) => {
+            updatePinnedPill(nextDate);
+            const targetObj = nextDate ? monthDays.find(x => x.date === nextDate) : null;
+            highlightPulseDay(targetObj, false);
+            hideMonthTooltip();
+            syncHoverBarForDay(targetObj);
+          };
+
+          mStage.appendChild(pinnedPill);
+          mStage.appendChild(svg);
+          mStage.appendChild(tipEl);
+
+          if (st.selectedDate) {
+            const initObj = monthDays.find(x => x.date === st.selectedDate);
+            if (initObj) {
+              updatePinnedPill(st.selectedDate);
+              highlightPulseDay(initObj, false);
+            }
+          }
+        } else if (st.monthView === 'ridgeline') {
+          // ----- 子视图 2：周际山脊 -----
+          const weeks = omHmGroupDaysIntoWeeks(monthDays, st.monthAlignMonSun);
+          const maxWeekTotal = Math.max(1, ...weeks.map(w => w.total));
+          let latestElapsedIdx = weeks.length - 1;
+          for (let i = weeks.length - 1; i >= 0; i--) {
+            if (!weeks[i].isAllFuture) { latestElapsedIdx = i; break; }
+          }
+
+          const W = isMonthNarrow ? 480 : 716;
+          const rowPitch = weeks.length > 5 ? 38 : 44;
+          const ridgeHeight = isMonthNarrow ? 42 : 50;
+          const topPad = 42;
+          const bottomPad = 26;
+          const H = topPad + Math.max(0, weeks.length - 1) * rowPitch + bottomPad + 12;
+
+          const leftColW = isMonthNarrow ? 82 : 104;
+          const rightColW = isMonthNarrow ? 64 : 112;
+          const plotLeft = leftColW;
+          const plotRight = W - rightColW;
+          const plotW = Math.max(180, plotRight - plotLeft);
+          const colStep = plotW / 6;
+          const colX = (cIdx) => plotLeft + cIdx * colStep;
+          const xHeaders = st.monthAlignMonSun ? monFirstLabels : rollingDayLabels;
+
+          const weekdayPeers = {};
+          for (const d of monthDays) {
+            if (!d.isFuture) {
+              if (!weekdayPeers[d.weekday]) weekdayPeers[d.weekday] = [];
+              weekdayPeers[d.weekday].push(d);
+            }
+          }
+
+          const svg = createSvgNode('svg');
+          svg.setAttribute('class', 'om-hm-m-svg');
+          svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+          svg.setAttribute('data-om-hm-ridge-svg', 'true');
+          svg.setAttribute('data-align-mode', st.monthAlignMonSun ? 'natural' : 'rolling');
+          svg.setAttribute('role', 'img');
+          svg.setAttribute('aria-label', omHmMonthT(st.lang, 'profile.month.viewRidgeline'));
+
+          // 垂直列参考线与星期表头
+          xHeaders.forEach((lbl, cIdx) => {
+            const x = colX(cIdx);
+            const gLine = createSvgNode('line');
+            gLine.setAttribute('x1', x.toFixed(1));
+            gLine.setAttribute('y1', String(topPad - 20));
+            gLine.setAttribute('x2', x.toFixed(1));
+            gLine.setAttribute('y2', String(H - bottomPad + 2));
+            gLine.setAttribute('stroke', 'var(--om-hm-m-grid)');
+            gLine.setAttribute('stroke-width', '1');
+            svg.appendChild(gLine);
+
+            const isWknd = st.monthAlignMonSun && (cIdx === 5 || cIdx === 6);
+            const hTxt = createSvgNode('text');
+            hTxt.setAttribute('x', x.toFixed(1));
+            hTxt.setAttribute('y', String(H - 7));
+            hTxt.setAttribute('text-anchor', 'middle');
+            hTxt.setAttribute('fill', isWknd ? 'var(--om-hm-text)' : 'var(--om-hm-muted)');
+            hTxt.setAttribute('font-size', isMonthNarrow ? '9.5' : '10.5');
+            hTxt.setAttribute('font-weight', '500');
+            hTxt.textContent = lbl;
+            svg.appendChild(hTxt);
+          });
+
+          const ridgeGroups = [];
+          const hitByDate = new Map();
+
+          weeks.forEach((w, wIdx) => {
+            const baseY = topPad + wIdx * rowPitch + 8;
+            const isLatest = wIdx === latestElapsedIdx;
+            const gradId = `${st.instanceUid}-ridge-grad-${wIdx}`;
+
+            const grp = createSvgNode('g');
+            grp.setAttribute('class', 'om-hm-m-ridge-group');
+            grp.setAttribute('data-om-hm-ridge-week', String(wIdx));
+            grp.setAttribute('data-week-total', String(w.total));
+
+            const defs = createSvgNode('defs');
+            const lg = createSvgNode('linearGradient');
+            lg.setAttribute('id', gradId);
+            lg.setAttribute('x1', '0');
+            lg.setAttribute('y1', '0');
+            lg.setAttribute('x2', '0');
+            lg.setAttribute('y2', '1');
+            const st0 = createSvgNode('stop');
+            st0.setAttribute('offset', '0%');
+            st0.setAttribute('stop-color', accentColor);
+            st0.setAttribute('stop-opacity', isLatest ? (isLight ? '0.34' : '0.42') : (isLight ? '0.16' : '0.22'));
+            const st1 = createSvgNode('stop');
+            st1.setAttribute('offset', '100%');
+            st1.setAttribute('stop-color', accentColor);
+            st1.setAttribute('stop-opacity', '0.02');
+            lg.appendChild(st0);
+            lg.appendChild(st1);
+            defs.appendChild(lg);
+            grp.appendChild(defs);
+
+            const bLine = createSvgNode('line');
+            bLine.setAttribute('x1', String(plotLeft - 6));
+            bLine.setAttribute('y1', baseY.toFixed(1));
+            bLine.setAttribute('x2', String(plotRight + 6));
+            bLine.setAttribute('y2', baseY.toFixed(1));
+            bLine.setAttribute('stroke', 'var(--om-hm-m-grid)');
+            bLine.setAttribute('stroke-width', '1');
+            grp.appendChild(bLine);
+
+            const elapsedPts = [];
+            let lastElapsedSlotIdx = -1;
+            let firstFutureSlotIdx = -1;
+            let lastValidSlotIdx = -1;
+
+            w.slots.forEach((d, cIdx) => {
+              if (!d) return;
+              lastValidSlotIdx = cIdx;
+              if (!d.isFuture) {
+                const normV = scaleCtx.map(d.tokens || 0);
+                elapsedPts.push({ cIdx, day: d, x: colX(cIdx), y: baseY - normV * ridgeHeight });
+                lastElapsedSlotIdx = cIdx;
+              } else if (firstFutureSlotIdx === -1) {
+                firstFutureSlotIdx = cIdx;
+              }
+            });
+
+            if (elapsedPts.length === 1) {
+              const p = elapsedPts[0];
+              const spread = isMonthNarrow ? 16 : 22;
+              const lx = Math.max(plotLeft - 6, p.x - spread);
+              const rx = Math.min(plotRight + 6, p.x + spread);
+              const bellPath = `M ${lx.toFixed(1)} ${baseY.toFixed(1)} C ${(lx + spread * 0.45).toFixed(1)} ${baseY.toFixed(1)}, ${(p.x - spread * 0.35).toFixed(1)} ${p.y.toFixed(1)}, ${p.x.toFixed(1)} ${p.y.toFixed(1)} C ${(p.x + spread * 0.35).toFixed(1)} ${p.y.toFixed(1)}, ${(rx - spread * 0.45).toFixed(1)} ${baseY.toFixed(1)}, ${rx.toFixed(1)} ${baseY.toFixed(1)}`;
+              const aEl = createSvgNode('path');
+              aEl.setAttribute('d', `${bellPath} Z`);
+              aEl.setAttribute('fill', `url(#${gradId})`);
+              const lEl = createSvgNode('path');
+              lEl.setAttribute('d', bellPath);
+              lEl.setAttribute('fill', 'none');
+              lEl.setAttribute('stroke', accentColor);
+              lEl.setAttribute('stroke-width', isLatest ? '2' : '1.45');
+              lEl.setAttribute('stroke-opacity', isLatest ? '1' : '0.64');
+              grp.appendChild(aEl);
+              grp.appendChild(lEl);
+            } else if (elapsedPts.length > 1) {
+              const pathStr = omHmMonotoneSplinePath(elapsedPts);
+              const firstP = elapsedPts[0];
+              const lastP = elapsedPts[elapsedPts.length - 1];
+              const aEl = createSvgNode('path');
+              aEl.setAttribute('d', `${pathStr} L ${lastP.x.toFixed(1)} ${baseY.toFixed(1)} L ${firstP.x.toFixed(1)} ${baseY.toFixed(1)} Z`);
+              aEl.setAttribute('fill', `url(#${gradId})`);
+              const lEl = createSvgNode('path');
+              lEl.setAttribute('d', pathStr);
+              lEl.setAttribute('fill', 'none');
+              lEl.setAttribute('stroke', accentColor);
+              lEl.setAttribute('stroke-width', isLatest ? '2' : '1.45');
+              lEl.setAttribute('stroke-opacity', isLatest ? '1' : '0.62');
+              lEl.setAttribute('stroke-linecap', 'round');
+              grp.appendChild(aEl);
+              grp.appendChild(lEl);
+            }
+
+            if (w.isAllFuture) {
+              const firstSlot = w.slots.findIndex(Boolean);
+              if (firstSlot >= 0) {
+                const fLine = createSvgNode('line');
+                fLine.setAttribute('x1', colX(firstSlot).toFixed(1));
+                fLine.setAttribute('y1', baseY.toFixed(1));
+                fLine.setAttribute('x2', colX(lastValidSlotIdx).toFixed(1));
+                fLine.setAttribute('y2', baseY.toFixed(1));
+                fLine.setAttribute('stroke', 'var(--om-hm-m-future)');
+                fLine.setAttribute('stroke-width', '1.2');
+                fLine.setAttribute('stroke-dasharray', '3 4');
+                grp.appendChild(fLine);
+              }
+            } else if (firstFutureSlotIdx >= 0 && lastElapsedSlotIdx >= 0) {
+              const fLine = createSvgNode('line');
+              fLine.setAttribute('x1', colX(lastElapsedSlotIdx).toFixed(1));
+              fLine.setAttribute('y1', baseY.toFixed(1));
+              fLine.setAttribute('x2', colX(lastValidSlotIdx).toFixed(1));
+              fLine.setAttribute('y2', baseY.toFixed(1));
+              fLine.setAttribute('stroke', 'var(--om-hm-m-future)');
+              fLine.setAttribute('stroke-width', '1.2');
+              fLine.setAttribute('stroke-dasharray', '3 4');
+              grp.appendChild(fLine);
+            }
+
+            // 节点与点击命中区
+            w.slots.forEach((d, cIdx) => {
+              if (!d) return;
+              const cx = colX(cIdx);
+              const cy = d.isFuture ? baseY : (baseY - scaleCtx.map(d.tokens || 0) * ridgeHeight);
+
+              if (d.isFuture) {
+                const fDot = createSvgNode('circle');
+                fDot.setAttribute('cx', cx.toFixed(1));
+                fDot.setAttribute('cy', baseY.toFixed(1));
+                fDot.setAttribute('r', '1.7');
+                fDot.setAttribute('fill', 'var(--om-hm-m-faint)');
+                fDot.setAttribute('opacity', '0.55');
+                grp.appendChild(fDot);
+              } else {
+                const normV = scaleCtx.map(d.tokens || 0);
+                const r = d.tokens > 0 ? (2.3 + normV * 2.1) : 2.1;
+                if (d.isToday) {
+                  const tRing = createSvgNode('circle');
+                  tRing.setAttribute('class', 'om-hm-m-today-ring');
+                  tRing.setAttribute('cx', cx.toFixed(1));
+                  tRing.setAttribute('cy', cy.toFixed(1));
+                  tRing.setAttribute('r', '4.8');
+                  tRing.setAttribute('fill', 'none');
+                  tRing.setAttribute('stroke', accentColor);
+                  tRing.setAttribute('stroke-width', '1.3');
+                  tRing.setAttribute('data-om-hm-today-beacon', d.date);
+                  grp.appendChild(tRing);
+                }
+                if (st.selectedDate === d.date) {
+                  const pHalo = createSvgNode('circle');
+                  pHalo.setAttribute('cx', cx.toFixed(1));
+                  pHalo.setAttribute('cy', cy.toFixed(1));
+                  pHalo.setAttribute('r', '7.2');
+                  pHalo.setAttribute('fill', accentColor);
+                  pHalo.setAttribute('fill-opacity', '0.24');
+                  grp.appendChild(pHalo);
+                }
+                const dot = createSvgNode('circle');
+                dot.setAttribute('cx', cx.toFixed(1));
+                dot.setAttribute('cy', cy.toFixed(1));
+                dot.setAttribute('r', r.toFixed(2));
+                dot.setAttribute('fill', d.tokens > 0 ? accentColor : 'var(--om-hm-m-zero)');
+                dot.setAttribute('fill-opacity', d.tokens > 0 ? (isLatest ? '1' : '0.82') : '1');
+                dot.setAttribute('stroke', 'var(--om-hm-m-card)');
+                dot.setAttribute('stroke-width', '1.25');
+                grp.appendChild(dot);
+              }
+
+              const hit = createSvgNode('circle');
+              hit.setAttribute('cx', cx.toFixed(1));
+              hit.setAttribute('cy', cy.toFixed(1));
+              hit.setAttribute('r', isMonthNarrow ? '13' : '16');
+              hit.setAttribute('fill', 'transparent');
+              hit.style.cursor = 'pointer';
+              hit.setAttribute('data-om-hm-month-day', d.date);
+              hit.setAttribute('data-date', d.date);
+              hit.setAttribute('data-week-idx', String(wIdx));
+              hit.setAttribute('data-tokens', String(d.tokens ?? 0));
+              hit.setAttribute('data-cost-usd', String(d.costUSD ?? 0));
+              hit.setAttribute('data-future', d.isFuture ? 'true' : 'false');
+              hitByDate.set(d.date, { hit, wIdx, dayObj: d, cx, cy });
+              grp.appendChild(hit);
+            });
+
+            // 左侧周编号与日期范围
+            const leftG = createSvgNode('g');
+            leftG.setAttribute('transform', `translate(6, ${baseY.toFixed(1)})`);
+            if (w.hasToday) {
+              const td = createSvgNode('circle');
+              td.setAttribute('cx', '3');
+              td.setAttribute('cy', '-3.5');
+              td.setAttribute('r', '2.5');
+              td.setAttribute('fill', accentColor);
+              leftG.appendChild(td);
+            }
+            const wNumTxt = createSvgNode('text');
+            wNumTxt.setAttribute('x', w.hasToday ? '9' : '0');
+            wNumTxt.setAttribute('y', '0');
+            wNumTxt.setAttribute('fill', w.isAllFuture ? 'var(--om-hm-m-faint)' : (isLatest ? 'var(--om-hm-text)' : 'var(--om-hm-muted)'));
+            wNumTxt.setAttribute('font-size', isMonthNarrow ? '10' : '10.5');
+            wNumTxt.setAttribute('font-weight', isLatest ? '600' : '500');
+            wNumTxt.textContent = `W${w.weekNum}`;
+            leftG.appendChild(wNumTxt);
+
+            const wRangeTxt = createSvgNode('text');
+            wRangeTxt.setAttribute('x', w.hasToday ? (isMonthNarrow ? '27' : '29') : (isMonthNarrow ? '19' : '21'));
+            wRangeTxt.setAttribute('y', '0');
+            wRangeTxt.setAttribute('fill', 'var(--om-hm-muted)');
+            wRangeTxt.setAttribute('font-size', isMonthNarrow ? '8.5' : '9.5');
+            wRangeTxt.textContent = w.rangeLabel;
+            leftG.appendChild(wRangeTxt);
+            grp.appendChild(leftG);
+
+            // 右侧周总额与迷你占比条（窄宽 < 560px 仅留周总额）
+            const rightG = createSvgNode('g');
+            rightG.setAttribute('transform', `translate(${(plotRight + 10).toFixed(1)}, ${baseY.toFixed(1)})`);
+            if (w.isAllFuture) {
+              const futTxt = createSvgNode('text');
+              futTxt.setAttribute('x', '0');
+              futTxt.setAttribute('y', '0');
+              futTxt.setAttribute('fill', 'var(--om-hm-m-faint)');
+              futTxt.setAttribute('font-size', '9.5');
+              futTxt.textContent = omHmMonthT(st.lang, 'profile.month.futureWeek');
+              rightG.appendChild(futTxt);
+            } else {
+              const totTxt = createSvgNode('text');
+              totTxt.setAttribute('x', isMonthNarrow ? '46' : '46');
+              totTxt.setAttribute('y', '0');
+              totTxt.setAttribute('text-anchor', 'end');
+              totTxt.setAttribute('fill', isLatest ? 'var(--om-hm-text)' : 'var(--om-hm-muted)');
+              totTxt.setAttribute('font-size', isMonthNarrow ? '10' : '10.5');
+              totTxt.setAttribute('font-weight', isLatest ? '600' : '500');
+              totTxt.setAttribute('data-om-hm-ridge-total', 'true');
+              totTxt.textContent = omHmMonthFormatTokens(w.total);
+              rightG.appendChild(totTxt);
+
+              if (!isMonthNarrow) {
+                const sparkMaxW = 42;
+                const sparkW = Math.max(w.total > 0 ? 3 : 0, (w.total / maxWeekTotal) * sparkMaxW);
+                const track = createSvgNode('rect');
+                track.setAttribute('x', '52');
+                track.setAttribute('y', '-6');
+                track.setAttribute('width', String(sparkMaxW));
+                track.setAttribute('height', '4.8');
+                track.setAttribute('rx', '2.4');
+                track.setAttribute('fill', 'var(--om-hm-m-elev)');
+                track.setAttribute('data-om-hm-ridge-spark', 'true');
+                const bar = createSvgNode('rect');
+                bar.setAttribute('x', '52');
+                bar.setAttribute('y', '-6');
+                bar.setAttribute('width', sparkW.toFixed(1));
+                bar.setAttribute('height', '4.8');
+                bar.setAttribute('rx', '2.4');
+                bar.setAttribute('fill', accentColor);
+                bar.setAttribute('fill-opacity', isLatest ? '0.95' : '0.55');
+                rightG.appendChild(track);
+                rightG.appendChild(bar);
+              }
+            }
+            grp.appendChild(rightG);
+
+            svg.appendChild(grp);
+            ridgeGroups.push(grp);
+          });
+
+          const focusRidge = (wIdx, dayObj, cx, cy, showTip = true) => {
+            ridgeGroups.forEach((g, idx) => {
+              if (idx === wIdx) g.classList.remove('is-dimmed');
+              else g.classList.add('is-dimmed');
+            });
+            if (!dayObj) return;
+            syncHoverBarForDay(dayObj);
+            if (!showTip) return;
+
+            let exL = '';
+            let exR = '';
+            if (!dayObj.isFuture) {
+              const peers = (weekdayPeers[dayObj.weekday] || []).filter(p => p.date !== dayObj.date);
+              if (peers.length > 0) {
+                const peerAvg = peers.reduce((a, b) => a + (b.tokens || 0), 0) / peers.length;
+                const diffPct = peerAvg > 0 ? Math.round(((dayObj.tokens - peerAvg) / peerAvg) * 100) : null;
+                exL = omHmMonthT(st.lang, 'profile.month.sameWeekdayFmt', {
+                  count: peers.length,
+                  val: omHmMonthFormatTokens(peerAvg, true)
+                });
+                exR = diffPct !== null
+                  ? `${diffPct >= 0 ? '+' : ''}${diffPct}%`
+                  : omHmMonthT(st.lang, 'profile.month.firstActiveWeekday');
+              }
+            }
+            fillDayTooltip(dayObj, exL, exR);
+            tipEl.classList.add('is-visible');
+            const svgRect = svg.getBoundingClientRect ? svg.getBoundingClientRect() : { width: W, height: H, left: 0, top: 0 };
+            const stageRect = mStage.getBoundingClientRect ? mStage.getBoundingClientRect() : { left: 0, top: 0 };
+            const pxX = (cx / W) * (svgRect.width || W) + ((svgRect.left || 0) - (stageRect.left || 0));
+            const pxY = (cy / H) * (svgRect.height || H) + ((svgRect.top || 0) - (stageRect.top || 0));
+            positionMonthTooltip(pxX, pxY);
+          };
+
+          const clearRidgeFocus = () => {
+            ridgeGroups.forEach(g => g.classList.remove('is-dimmed'));
+            hideMonthTooltip();
+            syncHoverBarForDay(null);
+          };
+
+          for (const entry of hitByDate.values()) {
+            entry.hit.addEventListener('mouseenter', () => {
+              focusRidge(entry.wIdx, entry.dayObj, entry.cx, entry.cy, true);
+            });
+            entry.hit.addEventListener('click', () => {
+              if (entry.dayObj.isFuture) return;
+              syncSelectionInPlace(st.selectedDate === entry.dayObj.date ? null : entry.dayObj.date);
+            });
+          }
+
+          svg.addEventListener('mouseleave', () => {
+            const pinned = st.selectedDate ? hitByDate.get(st.selectedDate) : null;
+            if (pinned) {
+              focusRidge(pinned.wIdx, pinned.dayObj, pinned.cx, pinned.cy, false);
+              hideMonthTooltip();
+            } else {
+              clearRidgeFocus();
+            }
+          });
+
+          st.onMonthSelectionChange = (nextDate) => {
+            updatePinnedPill(nextDate);
+            const target = nextDate ? hitByDate.get(nextDate) : null;
+            if (target) focusRidge(target.wIdx, target.dayObj, target.cx, target.cy, false);
+            else clearRidgeFocus();
+          };
+
+          mStage.appendChild(pinnedPill);
+          mStage.appendChild(svg);
+          mStage.appendChild(tipEl);
+
+          if (st.selectedDate && hitByDate.has(st.selectedDate)) {
+            const initEntry = hitByDate.get(st.selectedDate);
+            updatePinnedPill(st.selectedDate);
+            focusRidge(initEntry.wIdx, initEntry.dayObj, initEntry.cx, initEntry.cy, false);
+          }
+        } else {
+          // ----- 子视图 3：月相刻盘 -----
+          const size = 296;
+          const cx = size / 2;
+          const cy = size / 2;
+          const rInner = 68;
+          const rMaxLen = 50;
+          const rOuterTick = rInner + rMaxLen + 8;
+          const startDeg = -84;
+          const totalSweep = 342;
+          const angleForIdx = (idx) => ((startDeg + (idx / Math.max(1, monthDays.length - 1)) * totalSweep) * Math.PI) / 180;
+
+          const dialLayout = doc.createElement('div');
+          dialLayout.className = 'om-hm-m-dial-layout';
+          dialLayout.setAttribute('data-om-hm-dial-layout', isMonthNarrow ? 'stacked' : 'split');
+
+          const dialLeft = doc.createElement('div');
+          dialLeft.className = 'om-hm-m-dial-left';
+          const dialWrap = doc.createElement('div');
+          dialWrap.className = 'om-hm-m-dial-wrap';
+
+          const svg = createSvgNode('svg');
+          svg.setAttribute('class', 'om-hm-m-svg');
+          svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+          svg.setAttribute('data-om-hm-dial-svg', 'true');
+          svg.setAttribute('data-sweep-deg', String(totalSweep));
+          svg.setAttribute('role', 'img');
+          svg.setAttribute('aria-label', omHmMonthT(st.lang, 'profile.month.viewDial'));
+
+          const outerBezel = createSvgNode('circle');
+          outerBezel.setAttribute('cx', String(cx));
+          outerBezel.setAttribute('cy', String(cy));
+          outerBezel.setAttribute('r', String(rOuterTick - 2));
+          outerBezel.setAttribute('fill', 'none');
+          outerBezel.setAttribute('stroke', 'var(--om-hm-m-grid)');
+          outerBezel.setAttribute('stroke-width', '1');
+          svg.appendChild(outerBezel);
+
+          const innerDisk = createSvgNode('circle');
+          innerDisk.setAttribute('cx', String(cx));
+          innerDisk.setAttribute('cy', String(cy));
+          innerDisk.setAttribute('r', String(rInner));
+          innerDisk.setAttribute('fill', 'var(--om-hm-m-card)');
+          innerDisk.setAttribute('stroke', 'var(--om-hm-border)');
+          innerDisk.setAttribute('stroke-width', '1.2');
+          svg.appendChild(innerDisk);
+
+          for (const tk of scaleCtx.ticks.slice(0, 3)) {
+            const rr = rInner + tk.norm * rMaxLen;
+            const rCircle = createSvgNode('circle');
+            rCircle.setAttribute('cx', String(cx));
+            rCircle.setAttribute('cy', String(cy));
+            rCircle.setAttribute('r', rr.toFixed(1));
+            rCircle.setAttribute('fill', 'none');
+            rCircle.setAttribute('stroke', 'var(--om-hm-m-grid)');
+            rCircle.setAttribute('stroke-width', '1');
+            rCircle.setAttribute('stroke-dasharray', '2 3');
+            svg.appendChild(rCircle);
+          }
+
+          const innerGlow = createSvgNode('circle');
+          innerGlow.setAttribute('cx', String(cx));
+          innerGlow.setAttribute('cy', String(cy));
+          innerGlow.setAttribute('r', String(rInner - 3));
+          innerGlow.setAttribute('fill', 'none');
+          innerGlow.setAttribute('stroke', accentColor);
+          innerGlow.setAttribute('stroke-width', '1.5');
+          innerGlow.setAttribute('stroke-opacity', '0');
+          svg.appendChild(innerGlow);
+
+          const dialLabelDays = new Set([1, 5, 10, 15, 20, 25, 30]);
+          if (monthDays.length === 31) dialLabelDays.add(31);
+
+          const rayGroups = [];
+          monthDays.forEach((d, idx) => {
+            const ang = angleForIdx(idx);
+            const cos = Math.cos(ang);
+            const sin = Math.sin(ang);
+            const x1 = cx + cos * rInner;
+            const y1 = cy + sin * rInner;
+
+            const g = createSvgNode('g');
+            g.style.cursor = 'pointer';
+            g.setAttribute('data-om-hm-month-day', d.date);
+            g.setAttribute('data-date', d.date);
+            g.setAttribute('data-tokens', String(d.tokens ?? 0));
+            g.setAttribute('data-cost-usd', String(d.costUSD ?? 0));
+            g.setAttribute('data-future', d.isFuture ? 'true' : 'false');
+
+            if (d.isFuture) {
+              const fRay = createSvgNode('line');
+              fRay.setAttribute('x1', x1.toFixed(1));
+              fRay.setAttribute('y1', y1.toFixed(1));
+              fRay.setAttribute('x2', (cx + cos * (rInner + 6)).toFixed(1));
+              fRay.setAttribute('y2', (cy + sin * (rInner + 6)).toFixed(1));
+              fRay.setAttribute('stroke', 'var(--om-hm-m-future)');
+              fRay.setAttribute('stroke-width', '1.5');
+              fRay.setAttribute('stroke-linecap', 'round');
+              fRay.setAttribute('stroke-dasharray', '1.5 2.5');
+              g.appendChild(fRay);
+            } else if (!d.tokens || d.tokens <= 0) {
+              const zDot = createSvgNode('circle');
+              zDot.setAttribute('cx', (cx + cos * (rInner + 3)).toFixed(1));
+              zDot.setAttribute('cy', (cy + sin * (rInner + 3)).toFixed(1));
+              zDot.setAttribute('r', '2');
+              zDot.setAttribute('fill', 'var(--om-hm-m-zero)');
+              g.appendChild(zDot);
+            } else {
+              const normV = scaleCtx.map(d.tokens);
+              const len = Math.max(5.5, normV * rMaxLen);
+              const x2 = cx + cos * (rInner + len);
+              const y2 = cy + sin * (rInner + len);
+              const ray = createSvgNode('line');
+              ray.setAttribute('x1', x1.toFixed(1));
+              ray.setAttribute('y1', y1.toFixed(1));
+              ray.setAttribute('x2', x2.toFixed(1));
+              ray.setAttribute('y2', y2.toFixed(1));
+              ray.setAttribute('stroke', accentColor);
+              ray.setAttribute('stroke-opacity', (0.36 + normV * 0.64).toFixed(2));
+              ray.setAttribute('stroke-width', (2.7 + normV * 2.1).toFixed(2));
+              ray.setAttribute('stroke-linecap', 'round');
+              ray.setAttribute('data-om-hm-dial-ray', d.date);
+              g.appendChild(ray);
+
+              if (d.isToday) {
+                const tRing = createSvgNode('circle');
+                tRing.setAttribute('class', 'om-hm-m-today-ring');
+                tRing.setAttribute('cx', x2.toFixed(1));
+                tRing.setAttribute('cy', y2.toFixed(1));
+                tRing.setAttribute('r', '4.4');
+                tRing.setAttribute('fill', 'none');
+                tRing.setAttribute('stroke', accentColor);
+                tRing.setAttribute('stroke-width', '1.2');
+                tRing.setAttribute('data-om-hm-today-beacon', d.date);
+                const tTip = createSvgNode('circle');
+                tTip.setAttribute('cx', x2.toFixed(1));
+                tTip.setAttribute('cy', y2.toFixed(1));
+                tTip.setAttribute('r', '3.1');
+                tTip.setAttribute('fill', 'var(--om-hm-m-card)');
+                tTip.setAttribute('stroke', accentColor);
+                tTip.setAttribute('stroke-width', '1.7');
+                g.appendChild(tRing);
+                g.appendChild(tTip);
+              }
+            }
+
+            if (dialLabelDays.has(d.day) && !(monthDays.length === 31 && d.day === 30)) {
+              const fillCol = d.isFuture ? 'var(--om-hm-m-faint)' : (d.isToday ? accentColor : 'var(--om-hm-muted)');
+              const tickL = createSvgNode('line');
+              tickL.setAttribute('x1', (cx + cos * (rOuterTick - 2)).toFixed(1));
+              tickL.setAttribute('y1', (cy + sin * (rOuterTick - 2)).toFixed(1));
+              tickL.setAttribute('x2', (cx + cos * (rOuterTick + 2)).toFixed(1));
+              tickL.setAttribute('y2', (cy + sin * (rOuterTick + 2)).toFixed(1));
+              tickL.setAttribute('stroke', fillCol);
+              tickL.setAttribute('stroke-width', '1');
+              g.appendChild(tickL);
+
+              const tLbl = createSvgNode('text');
+              tLbl.setAttribute('x', (cx + cos * (rOuterTick + 10)).toFixed(1));
+              tLbl.setAttribute('y', (cy + sin * (rOuterTick + 10) + 3.2).toFixed(1));
+              tLbl.setAttribute('text-anchor', 'middle');
+              tLbl.setAttribute('fill', fillCol);
+              tLbl.setAttribute('font-size', '9.2');
+              tLbl.textContent = String(d.day);
+              g.appendChild(tLbl);
+            }
+
+            const hitRay = createSvgNode('line');
+            hitRay.setAttribute('x1', (cx + cos * (rInner - 4)).toFixed(1));
+            hitRay.setAttribute('y1', (cy + sin * (rInner - 4)).toFixed(1));
+            hitRay.setAttribute('x2', (cx + cos * (rOuterTick + 4)).toFixed(1));
+            hitRay.setAttribute('y2', (cy + sin * (rOuterTick + 4)).toFixed(1));
+            hitRay.setAttribute('stroke', 'transparent');
+            hitRay.setAttribute('stroke-width', '11');
+            g.appendChild(hitRay);
+
+            svg.appendChild(g);
+            rayGroups.push({ g, dayObj: d });
+          });
+
+          const hudEl = doc.createElement('div');
+          hudEl.className = 'om-hm-m-dial-hud';
+          hudEl.setAttribute('data-om-hm-dial-hud', 'true');
+
+          dialWrap.appendChild(svg);
+          dialWrap.appendChild(hudEl);
+          dialLeft.appendChild(dialWrap);
+          dialLayout.appendChild(dialLeft);
+
+          // 右侧：高峰时段分布 + Top 3 峰值日
+          const dialPanel = doc.createElement('div');
+          dialPanel.className = 'om-hm-m-dial-panel';
+
+          const totalWW = monthStats.weekdayTokens + monthStats.weekendTokens;
+          const wkdayPct = totalWW > 0 ? Math.round((monthStats.weekdayTokens / totalWW) * 100) : 0;
+          const wkndPct = totalWW > 0 ? (100 - wkdayPct) : 0;
+
+          const distCard = doc.createElement('div');
+          distCard.className = 'om-hm-m-dist-card';
+          distCard.setAttribute('data-om-hm-dial-dist', 'true');
+
+          const distHdr = doc.createElement('div');
+          distHdr.className = 'om-hm-m-card-hdr';
+          const distTitle = doc.createElement('span');
+          distTitle.textContent = omHmMonthT(st.lang, 'profile.month.peakDistTitle');
+          const distSub = doc.createElement('span');
+          distSub.className = 'om-hm-m-card-sub';
+          distSub.textContent = omHmMonthT(st.lang, 'profile.month.weekdayVsWeekend');
+          distHdr.appendChild(distTitle);
+          distHdr.appendChild(distSub);
+          distCard.appendChild(distHdr);
+
+          const distBar = doc.createElement('div');
+          distBar.className = 'om-hm-m-dist-bar';
+          const segWd = doc.createElement('div');
+          segWd.className = 'om-hm-m-dist-seg';
+          segWd.style.width = `${wkdayPct}%`;
+          segWd.style.background = accentColor;
+          const segWe = doc.createElement('div');
+          segWe.className = 'om-hm-m-dist-seg';
+          segWe.style.width = `${wkndPct}%`;
+          segWe.style.background = `rgba(${accentRgbStr}, 0.36)`;
+          distBar.appendChild(segWd);
+          distBar.appendChild(segWe);
+          distCard.appendChild(distBar);
+
+          const distRows = doc.createElement('div');
+          distRows.className = 'om-hm-m-dist-rows';
+          for (const [label, pct, tok, bgCol] of [
+            [omHmMonthT(st.lang, 'profile.month.weekdayLabel'), wkdayPct, monthStats.weekdayTokens, accentColor],
+            [omHmMonthT(st.lang, 'profile.month.weekendLabel'), wkndPct, monthStats.weekendTokens, `rgba(${accentRgbStr}, 0.38)`]
+          ]) {
+            const item = doc.createElement('span');
+            item.className = 'om-hm-m-dist-item';
+            const dot = doc.createElement('span');
+            dot.className = 'om-hm-m-dist-dot';
+            dot.style.background = bgCol;
+            const txt = doc.createElement('span');
+            txt.textContent = `${label} ${pct}% · ${omHmMonthFormatTokens(tok, true)}`;
+            item.appendChild(dot);
+            item.appendChild(txt);
+            distRows.appendChild(item);
+          }
+          distCard.appendChild(distRows);
+          dialPanel.appendChild(distCard);
+
+          const peaksCard = doc.createElement('div');
+          peaksCard.className = 'om-hm-m-peaks-card';
+          peaksCard.setAttribute('data-om-hm-dial-peaks', 'true');
+          const peaksHdr = doc.createElement('div');
+          peaksHdr.className = 'om-hm-m-card-hdr';
+          const peaksTitle = doc.createElement('span');
+          peaksTitle.textContent = omHmMonthT(st.lang, 'profile.month.topPeaksTitle');
+          const peaksSub = doc.createElement('span');
+          peaksSub.className = 'om-hm-m-card-sub';
+          peaksSub.textContent = omHmMonthT(st.lang, 'profile.month.topPeaksHint');
+          peaksHdr.appendChild(peaksTitle);
+          peaksHdr.appendChild(peaksSub);
+          peaksCard.appendChild(peaksHdr);
+
+          const peaksList = doc.createElement('div');
+          peaksList.className = 'om-hm-m-peaks-list';
+          const peakRowRefs = [];
+          const peakMax = monthStats.top3.length ? monthStats.top3[0].tokens : 1;
+
+          if (monthStats.top3.length) {
+            monthStats.top3.forEach((pd, rankIdx) => {
+              const rowBtn = doc.createElement('button');
+              rowBtn.type = 'button';
+              rowBtn.className = `om-hm-m-peak-row${st.selectedDate === pd.date ? ' is-active' : ''}`;
+              rowBtn.setAttribute('data-om-hm-peak-day', pd.date);
+              rowBtn.setAttribute('data-tokens', String(pd.tokens));
+              rowBtn.setAttribute('data-cost-usd', String(pd.costUSD));
+
+              const left = doc.createElement('div');
+              left.className = 'om-hm-m-peak-left';
+              const rank = doc.createElement('span');
+              rank.className = 'om-hm-m-peak-rank';
+              if (rankIdx === 0) {
+                rank.style.background = accentColor;
+                rank.style.color = accentOnSolid;
+              }
+              rank.textContent = String(rankIdx + 1);
+
+              const info = doc.createElement('div');
+              info.className = 'om-hm-m-peak-info';
+              const dateEl = doc.createElement('div');
+              dateEl.className = 'om-hm-m-peak-date';
+              const shortDate = omHmMonthT(st.lang, 'profile.month.dateShortFmt', { m: pd.month, d: pd.day });
+              dateEl.textContent = `${shortDate} · ${pd.weekday}`;
+              const track = doc.createElement('div');
+              track.className = 'om-hm-m-peak-bar-track';
+              const fill = doc.createElement('div');
+              fill.className = 'om-hm-m-peak-bar-fill';
+              fill.style.width = `${Math.max(8, Math.round((pd.tokens / peakMax) * 100))}%`;
+              fill.style.background = accentColor;
+              fill.style.opacity = String(Math.max(0.45, 1 - rankIdx * 0.22));
+              track.appendChild(fill);
+              info.appendChild(dateEl);
+              info.appendChild(track);
+              left.appendChild(rank);
+              left.appendChild(info);
+
+              const right = doc.createElement('div');
+              right.className = 'om-hm-m-peak-right';
+              const valEl = doc.createElement('div');
+              valEl.className = 'om-hm-m-peak-val';
+              valEl.textContent = omHmShortTok(pd.tokens);
+              const shareEl = doc.createElement('div');
+              shareEl.className = 'om-hm-m-peak-share';
+              const sharePct = monthStats.totalTokens > 0 ? ((pd.tokens / monthStats.totalTokens) * 100).toFixed(1) : '0.0';
+              shareEl.textContent = `${sharePct}% · ${omHmFormatUsd(pd.costUSD)}`;
+              right.appendChild(valEl);
+              right.appendChild(shareEl);
+
+              rowBtn.appendChild(left);
+              rowBtn.appendChild(right);
+              peaksList.appendChild(rowBtn);
+              peakRowRefs.push({ btn: rowBtn, dayObj: pd });
+            });
+          } else {
+            const noP = doc.createElement('div');
+            noP.className = 'om-hm-m-card-sub';
+            noP.textContent = omHmMonthT(st.lang, 'profile.month.noActiveRecords');
+            peaksList.appendChild(noP);
+          }
+
+          peaksCard.appendChild(peaksList);
+          dialPanel.appendChild(peaksCard);
+          dialLayout.appendChild(dialPanel);
+          mStage.appendChild(dialLayout);
+
+          const renderCenterHud = (dateStr) => {
+            hudEl.replaceChildren();
+            if (!dateStr) {
+              innerGlow.setAttribute('stroke-opacity', '0');
+              rayGroups.forEach(item => { item.g.style.opacity = '1'; });
+              peakRowRefs.forEach(r => r.btn.classList.remove('is-active'));
+              hudEl.setAttribute('data-hud-date', '');
+              const l1 = doc.createElement('div');
+              l1.className = 'om-hm-m-dial-hud-lbl';
+              l1.textContent = omHmMonthT(st.lang, 'profile.month.monthTotal');
+              const v1 = doc.createElement('div');
+              v1.className = 'om-hm-m-dial-hud-val';
+              v1.textContent = omHmShortTok(monthStats.totalTokens);
+              const s1 = doc.createElement('div');
+              s1.className = 'om-hm-m-dial-hud-sub';
+              s1.textContent = omHmMonthT(st.lang, 'profile.month.activeDaysFmt', {
+                active: monthStats.activeCount,
+                elapsed: monthStats.elapsedCount
+              });
+              hudEl.appendChild(l1);
+              hudEl.appendChild(v1);
+              hudEl.appendChild(s1);
+              return;
+            }
+
+            const d = monthDays.find(x => x.date === dateStr);
+            if (!d) return;
+            hudEl.setAttribute('data-hud-date', d.date);
+            innerGlow.setAttribute('stroke-opacity', d.isFuture ? '0.18' : '0.68');
+            rayGroups.forEach(item => {
+              item.g.style.opacity = item.dayObj.date === d.date ? '1' : '0.28';
+            });
+            peakRowRefs.forEach(r => {
+              r.btn.classList.toggle('is-active', r.dayObj.date === d.date);
+            });
+
+            const shortDate = omHmMonthT(st.lang, 'profile.month.dateShortFmt', { m: d.month, d: d.day });
+            const l1 = doc.createElement('div');
+            l1.className = 'om-hm-m-dial-hud-lbl';
+            l1.textContent = `${shortDate} · ${d.weekday}`;
+            hudEl.appendChild(l1);
+
+            if (d.isFuture) {
+              const v1 = doc.createElement('div');
+              v1.className = 'om-hm-m-dial-hud-val';
+              v1.style.fontSize = '13px';
+              v1.textContent = omHmMonthT(st.lang, 'profile.month.futureDate');
+              const s1 = doc.createElement('div');
+              s1.className = 'om-hm-m-dial-hud-sub';
+              s1.textContent = omHmMonthT(st.lang, 'profile.month.noRecord');
+              hudEl.appendChild(v1);
+              hudEl.appendChild(s1);
+              return;
+            }
+
+            const sharePct = monthStats.totalTokens > 0 ? ((d.tokens / monthStats.totalTokens) * 100).toFixed(1) : '0.0';
+            const cacheDisp = d.cacheRate !== null ? `${d.cacheRate.toFixed(0)}%` : '0%';
+            const v1 = doc.createElement('div');
+            v1.className = 'om-hm-m-dial-hud-val';
+            v1.textContent = omHmShortTok(d.tokens);
+            const s1 = doc.createElement('div');
+            s1.className = 'om-hm-m-dial-hud-sub';
+            s1.textContent = `${omHmMonthT(st.lang, 'profile.month.sharePrefix')} ${sharePct}% · ${omHmFormatUsd(d.costUSD)}`;
+            const s2 = doc.createElement('div');
+            s2.className = 'om-hm-m-dial-hud-sub';
+            s2.textContent = `${omHmMonthT(st.lang, 'profile.month.cachePrefix')} ${cacheDisp}`;
+            hudEl.appendChild(v1);
+            hudEl.appendChild(s1);
+            hudEl.appendChild(s2);
+          };
+
+          rayGroups.forEach(({ g, dayObj }) => {
+            g.addEventListener('mouseenter', () => {
+              renderCenterHud(dayObj.date);
+              syncHoverBarForDay(dayObj);
+            });
+            g.addEventListener('click', () => {
+              if (dayObj.isFuture) return;
+              syncSelectionInPlace(st.selectedDate === dayObj.date ? null : dayObj.date);
+            });
+          });
+
+          svg.addEventListener('mouseleave', () => {
+            renderCenterHud(st.selectedDate);
+            const pinnedObj = st.selectedDate ? monthDays.find(x => x.date === st.selectedDate) : null;
+            syncHoverBarForDay(pinnedObj);
+          });
+
+          peakRowRefs.forEach(({ btn, dayObj }) => {
+            btn.addEventListener('mouseenter', () => {
+              renderCenterHud(dayObj.date);
+              syncHoverBarForDay(dayObj);
+            });
+            btn.addEventListener('mouseleave', () => {
+              renderCenterHud(st.selectedDate);
+              const pinnedObj = st.selectedDate ? monthDays.find(x => x.date === st.selectedDate) : null;
+              syncHoverBarForDay(pinnedObj);
+            });
+            btn.addEventListener('click', () => {
+              syncSelectionInPlace(st.selectedDate === dayObj.date ? null : dayObj.date);
+            });
+          });
+
+          st.onMonthSelectionChange = (nextDate) => {
+            renderCenterHud(nextDate);
+            const targetObj = nextDate ? monthDays.find(x => x.date === nextDate) : null;
+            syncHoverBarForDay(targetObj);
+          };
+
+          renderCenterHud(st.selectedDate);
+        }
+
+        shell.appendChild(mStage);
+
+        // 3.3 紧凑底部图例与量级包络标识
+        const mLegBar = doc.createElement('div');
+        mLegBar.className = 'om-hm-m-legend-bar';
+        const mLegLeft = doc.createElement('div');
+        mLegLeft.className = 'om-hm-m-legend-items';
+        const addLeg = (dotStyle, label) => {
+          const sp = doc.createElement('span');
+          sp.className = 'om-hm-m-legend-item';
+          const sw = doc.createElement('span');
+          sw.style.cssText = dotStyle;
+          const tx = doc.createElement('span');
+          tx.textContent = label;
+          sp.appendChild(sw);
+          sp.appendChild(tx);
+          mLegLeft.appendChild(sp);
+        };
+        if (st.monthView === 'pulse') {
+          addLeg(`display:inline-block;width:10px;height:2.5px;border-radius:99px;background:${accentColor};`, omHmMonthT(st.lang, 'profile.month.legendPulse'));
+          addLeg('display:inline-block;width:7px;height:7px;border-radius:99px;background:var(--om-hm-m-zero);', omHmMonthT(st.lang, 'profile.month.legendZero'));
+          addLeg('display:inline-block;width:12px;height:0;border-top:1.5px dashed var(--om-hm-m-future);', omHmMonthT(st.lang, 'profile.month.legendFuture'));
+          addLeg(`display:inline-block;width:12px;height:0;border-top:1.5px dashed ${accentColor};`, omHmMonthT(st.lang, 'profile.month.legendAvg'));
+        } else if (st.monthView === 'ridgeline') {
+          addLeg(`display:inline-block;width:10px;height:7px;border-radius:2px;background:${accentColor};`, omHmMonthT(st.lang, 'profile.month.legendLatestWeek'));
+          addLeg(`display:inline-block;width:10px;height:7px;border-radius:2px;background:${accentColor};opacity:0.35;`, omHmMonthT(st.lang, 'profile.month.legendPastWeeks'));
+          addLeg('display:inline-block;width:12px;height:0;border-top:1.5px dashed var(--om-hm-m-future);', omHmMonthT(st.lang, 'profile.month.legendFuture'));
+        } else {
+          addLeg(`display:inline-block;width:7px;height:7px;border-radius:99px;background:${accentColor};`, omHmMonthT(st.lang, 'profile.month.legendDialStart'));
+          addLeg('display:inline-block;width:7px;height:7px;border-radius:99px;background:var(--om-hm-m-zero);', omHmMonthT(st.lang, 'profile.month.legendZero'));
+          addLeg('display:inline-block;width:12px;height:0;border-top:1.5px dashed var(--om-hm-m-future);', omHmMonthT(st.lang, 'profile.month.legendFuture'));
+        }
+
+        const envBadge = doc.createElement('span');
+        envBadge.className = 'om-hm-m-envelope-badge';
+        envBadge.setAttribute('data-om-hm-month-envelope', 'true');
+        envBadge.textContent = scaleCtx.envelopeLabel;
+
+        mLegBar.appendChild(mLegLeft);
+        mLegBar.appendChild(envBadge);
+        shell.appendChild(mLegBar);
+
+        stageEl.appendChild(shell);
+        renderDayDetailInPlace();
+      }
     } else if (st.range === 'year') {
       // ===== 档位 4：今年（12 个月 SVG 气泡图 + 右侧同心参考环 + 点击展开月明细） =====
       const box = doc.createElement('div');
@@ -76301,6 +79110,63 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     footRight.appendChild(legend);
 
     if (st.opts.showPaletteEditor !== false) {
+      if (st.range === 'month') {
+        const monthCustomVal = getSlotCustomValue('monthAccent');
+        const monthEffInfo = omHmResolveMonthAccent(effectiveScale, monthCustomVal, containerEl, wrap, isLight);
+        const monthColorTitle = omHmMonthT(st.lang, 'profile.month.colorTitle');
+
+        const hiddenMonthInp = doc.createElement('input');
+        hiddenMonthInp.type = 'color';
+        hiddenMonthInp.className = 'om-hm-color-input-hidden';
+        hiddenMonthInp.setAttribute('data-om-hm-input', 'monthAccent');
+        hiddenMonthInp.value = monthEffInfo.color;
+        hiddenMonthInp.setAttribute('aria-label', monthColorTitle);
+        hiddenMonthInp.addEventListener('input', () => applySlotColorChange('monthAccent', hiddenMonthInp.value));
+        hiddenMonthInp.addEventListener('change', () => applySlotColorChange('monthAccent', hiddenMonthInp.value));
+        footRight.appendChild(hiddenMonthInp);
+
+        const monthColorBtn = doc.createElement('button');
+        monthColorBtn.type = 'button';
+        monthColorBtn.className = 'om-hm-btn om-hm-month-color-btn';
+        monthColorBtn.setAttribute('data-om-hm-month-color-btn', 'true');
+        monthColorBtn.setAttribute('data-color-slot', 'monthAccent');
+        monthColorBtn.setAttribute('data-color-label', monthColorTitle);
+        monthColorBtn.setAttribute('data-mode', monthEffInfo.mode);
+        monthColorBtn.setAttribute('data-color', monthEffInfo.color);
+        monthColorBtn.style.setProperty('--om-hm-month-btn-accent', monthEffInfo.color);
+        monthColorBtn.title = omHmMonthT(
+          st.lang,
+          monthEffInfo.mode === 'custom' ? 'profile.month.colorBtnTipCustom' : 'profile.month.colorBtnTipFollow'
+        );
+        const colorDot = doc.createElement('span');
+        colorDot.className = 'om-hm-month-color-dot';
+        colorDot.style.background = monthEffInfo.color;
+        const colorBtnTxt = doc.createElement('span');
+        colorBtnTxt.textContent = omHmMonthT(st.lang, 'profile.month.colorBtn');
+        monthColorBtn.appendChild(colorDot);
+        monthColorBtn.appendChild(colorBtnTxt);
+        monthColorBtn.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          openSlotPickerFromProfile('monthAccent', monthColorBtn, monthColorTitle, hiddenMonthInp);
+        });
+        footRight.appendChild(monthColorBtn);
+
+        if (monthEffInfo.mode === 'custom') {
+          const monthFollowBtn = doc.createElement('button');
+          monthFollowBtn.type = 'button';
+          monthFollowBtn.className = 'om-hm-reset-btn color-reset-btn';
+          monthFollowBtn.setAttribute('data-om-hm-month-color-reset', 'true');
+          monthFollowBtn.setAttribute('data-mode', 'custom');
+          monthFollowBtn.textContent = omHmMonthT(st.lang, 'profile.month.colorFollowShort');
+          monthFollowBtn.title = omHmMonthT(st.lang, 'profile.month.colorFollowHeat');
+          monthFollowBtn.addEventListener('click', (ev) => {
+            ev?.stopPropagation?.();
+            applySlotColorChange('monthAccent', '');
+          });
+          footRight.appendChild(monthFollowBtn);
+        }
+      }
+
       const palBtn = doc.createElement('button');
       palBtn.type = 'button';
       palBtn.className = 'om-hm-btn';
@@ -76331,6 +79197,80 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       const editor = doc.createElement('div');
       editor.className = 'om-hm-palette-editor';
       editor.setAttribute('data-om-hm-palette-editor', 'true');
+
+      // 5.0 每月三视图专属主色行（默认跟随热力色阶，也支持独立选色）
+      if (st.range === 'month') {
+        const monthCustomVal = getSlotCustomValue('monthAccent');
+        const monthEffInfo = omHmResolveMonthAccent(effectiveScale, monthCustomVal, containerEl, wrap, isLight);
+        const monthColorTitle = omHmMonthT(st.lang, 'profile.month.colorTitle');
+
+        const mColorBar = doc.createElement('div');
+        mColorBar.className = 'om-hm-month-color-bar';
+        mColorBar.setAttribute('data-om-hm-month-color-row', 'true');
+        mColorBar.setAttribute('data-mode', monthEffInfo.mode);
+
+        const mMeta = doc.createElement('div');
+        mMeta.className = 'om-hm-month-color-meta';
+        const mLbl = doc.createElement('span');
+        mLbl.className = 'om-hm-preset-lbl';
+        mLbl.textContent = monthColorTitle;
+        const mTag = doc.createElement('span');
+        mTag.className = 'om-hm-month-color-tag';
+        mTag.setAttribute('data-mode', monthEffInfo.mode);
+        mTag.style.setProperty('--om-hm-month-btn-accent', monthEffInfo.color);
+        mTag.textContent = omHmMonthT(
+          st.lang,
+          monthEffInfo.mode === 'custom' ? 'profile.month.colorCustomBadge' : 'profile.month.colorFollowHeat'
+        );
+        mMeta.appendChild(mLbl);
+        mMeta.appendChild(mTag);
+
+        const mCtrls = doc.createElement('div');
+        mCtrls.className = 'om-hm-color-ctrls';
+
+        const mInp = doc.createElement('input');
+        mInp.type = 'color';
+        mInp.className = 'om-hm-color-input-hidden';
+        mInp.setAttribute('data-om-hm-input', 'monthAccent-drawer');
+        mInp.value = monthEffInfo.color;
+        mInp.setAttribute('aria-label', monthColorTitle);
+        mInp.addEventListener('input', () => applySlotColorChange('monthAccent', mInp.value));
+        mInp.addEventListener('change', () => applySlotColorChange('monthAccent', mInp.value));
+
+        const mSw = doc.createElement('button');
+        mSw.type = 'button';
+        mSw.className = 'om-hm-swatch-btn color-swatch-btn';
+        mSw.setAttribute('data-om-hm-swatch', 'monthAccent');
+        mSw.setAttribute('data-color-slot', 'monthAccent');
+        mSw.setAttribute('data-color-label', monthColorTitle);
+        mSw.style.setProperty('--swatch-color', monthEffInfo.color);
+        mSw.style.background = monthEffInfo.color;
+        mSw.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          openSlotPickerFromProfile('monthAccent', mSw, monthColorTitle, mInp);
+        });
+
+        const mReset = doc.createElement('button');
+        mReset.type = 'button';
+        mReset.className = 'om-hm-reset-btn color-reset-btn';
+        mReset.setAttribute('data-om-hm-reset-slot', 'monthAccent');
+        mReset.setAttribute('data-mode', monthEffInfo.mode === 'custom' ? 'custom' : 'auto');
+        mReset.textContent = omHmMonthT(
+          st.lang,
+          monthEffInfo.mode === 'custom' ? 'profile.month.colorFollowShort' : 'profile.month.colorFollowHeat'
+        );
+        mReset.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          applySlotColorChange('monthAccent', '');
+        });
+
+        mCtrls.appendChild(mInp);
+        mCtrls.appendChild(mSw);
+        mCtrls.appendChild(mReset);
+        mColorBar.appendChild(mMeta);
+        mColorBar.appendChild(mCtrls);
+        editor.appendChild(mColorBar);
+      }
 
       // 5.1 五套预设色阶条（紫、黄、绿、蓝、红）
       const presetBar = doc.createElement('div');
@@ -76540,13 +79480,15 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     wrap.replaceChildren(frag);
   }
 
-  // 容器宽度变化时响应式重绘（适配窄窗 <460px、每月方格计算、今年 SVG 气泡宽度）
+  // 容器宽度变化时响应式重绘（适配窄窗 <560px 与 <460px、每月三视图、今年 SVG 气泡宽度）
   if (typeof ResizeObserver === 'function') {
     try {
       st.resizeObserver = new ResizeObserver(() => {
         if (st.disposed) return;
         const nextW = resolveStageWidth();
-        if (Math.abs(nextW - st.lastContainerWidth) >= 24 || (nextW < 460) !== (st.lastContainerWidth < 460)) {
+        const crossed460 = (nextW < 460) !== (st.lastContainerWidth < 460);
+        const crossed560 = (nextW < 560) !== (st.lastContainerWidth < 560);
+        if (Math.abs(nextW - st.lastContainerWidth) >= 24 || crossed460 || crossed560) {
           st.lastContainerWidth = nextW;
           if (st.range === 'month' || st.range === 'year' || st.range === 'all' || st.range === 'week') {
             renderAll();
@@ -76555,6 +79497,20 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       });
       st.resizeObserver.observe(wrap);
     } catch { }
+  }
+
+  // 键盘 Esc 解除月度视图锁定日期
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    const onMonthKeydown = (ev) => {
+      if (st.disposed) return;
+      if (ev && ev.key === 'Escape' && st.range === 'month' && st.selectedDate) {
+        if (typeof st.syncSelectionInPlace === 'function') st.syncSelectionInPlace(null);
+      }
+    };
+    window.addEventListener('keydown', onMonthKeydown);
+    st.keydownCleanup = () => {
+      try { window.removeEventListener('keydown', onMonthKeydown); } catch { }
+    };
   }
 
   function update(nextData, nextOpts = {}) {
@@ -76654,6 +79610,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
   }
 
   function getState() {
+    const isLight = omHmDetectLightTheme(containerEl, st.opts.theme);
+    const effScale = resolveEffectiveScale(isLight);
+    const monthAccentInfo = omHmResolveMonthAccent(effScale, getSlotCustomValue('monthAccent'), containerEl, wrap, isLight);
     return {
       range: st.range,
       selectedDate: st.selectedDate,
@@ -76662,10 +79621,16 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       pageOffset: st.pageOffset,
       monthOffset: st.monthOffset,
       yearOffset: st.yearOffset,
+      monthView: st.monthView,
+      monthScaleMode: st.monthScaleMode,
+      monthShowCumulative: st.monthShowCumulative,
+      monthAlignMonSun: st.monthAlignMonSun,
+      monthAccentColor: monthAccentInfo.color,
+      monthColorMode: monthAccentInfo.mode,
       cumLockedKey: st.cumLockedKey,
       heatPreset: getCurrentPresetName(),
       paletteOpen: st.paletteOpen,
-      effectiveScale: resolveEffectiveScale(omHmDetectLightTheme(containerEl, st.opts.theme))
+      effectiveScale: effScale
     };
   }
 
@@ -76676,6 +79641,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     st.resizeObserver = null;
     try { st.paletteEventCleanup?.(); } catch { }
     st.paletteEventCleanup = null;
+    try { st.keydownCleanup?.(); } catch { }
+    st.keydownCleanup = null;
     if (containerEl.__omProfileHmCtrl === handle) {
       delete containerEl.__omProfileHmCtrl;
     }
@@ -150153,7 +153120,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '2d76ddb70d55dccf',
+    buildId: '70e117c323597d01',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

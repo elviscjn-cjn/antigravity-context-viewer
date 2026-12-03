@@ -574,7 +574,7 @@ test('custom background color (panelBg), custom Color Picker HEX->RGB/HSL sync, 
   // Heatmap 5-stop preset switching
   api.setHeatPreset('green');
   assert.equal(api.getHeatPreset(), 'green');
-  assert.equal(h.host.style.getPropertyValue('--ag-heat-lvl-4'), '#86efac');
+  assert.equal(h.host.style.getPropertyValue('--ag-heat-lvl-4'), '#166534');
 
   // Heatmap 2-endpoint custom interpolation (low = blue #1d4ed8, high = red #ef4444)
   api.setCustomColor('heatLow', '#1d4ed8');
@@ -615,7 +615,7 @@ test('daily heatmap repaints low and high usage with the active purple theme', t
   }
 
   api.setTheme('dark');
-  assert.deepEqual(cellColors(), ['#1e49c4', '#93c5fd']);
+  assert.deepEqual(cellColors(), ['#5194f8', '#1e40af']);
 
   api.setTheme('light');
   const legendStops = [1, 2, 3, 4].map(i => h.elements.get(`heat-leg-${i}`).style.background);
@@ -625,7 +625,7 @@ test('daily heatmap repaints low and high usage with the active purple theme', t
 
   h.sandbox.document.documentElement.style = { colorScheme: 'dark' };
   api.setTheme('auto');
-  assert.deepEqual(cellColors(), ['#1e49c4', '#93c5fd']);
+  assert.deepEqual(cellColors(), ['#5194f8', '#1e40af']);
   h.sandbox.document.documentElement.style.colorScheme = 'light';
   api.setTheme('auto');
   assert.deepEqual(cellColors(), lightColors);
@@ -695,7 +695,7 @@ test('5 heatmap levels (heatLvl0..4) support per-cell independent custom colors,
   api.setHeatPreset('green');
   assert.equal(api.getHeatPreset(), 'green');
   const greenBase = Array.from(api.getHeatPalette());
-  assert.equal(greenBase[4], '#86efac');
+  assert.equal(greenBase[4], '#166534');
   assert.equal(h.elements.get('heat-leg-2').getAttribute('data-custom'), 'false');
 
   // Layer single-cell override on level 3 (heatLvl2 = bright orange #f97316) over green preset
