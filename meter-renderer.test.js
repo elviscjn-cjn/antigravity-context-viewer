@@ -12263,6 +12263,24 @@ test('Issue #173: WCO 留白扣除宿主已有右偏移/原生 spacer/paddingRig
     };
     api.syncWindowControlsOverlayForTest();
     assert.match(fixEl.textContent, /padding-right:\s*138px\s*!important/, '超宽容器不得将主标题栏推到屏幕中间');
+
+    // 6. 宿主 v2.37+ 在 titlebar 内层子容器预留右留白（titlebar 自身 paddingRight=0，但最右原生按钮 right=1254 <= 1256）-> 不再重复注入 padding-right
+    const rightBtn = h.sandbox.document.createElement();
+    rightBtn.tagName = 'BUTTON';
+    rightBtn.getBoundingClientRect = () => ({ top: 6, left: 1226, right: 1254, bottom: 34, width: 28, height: 28 });
+    tb.querySelectorAll = sel => (sel.includes('button') ? [rightBtn] : []);
+    h.sandbox.document.querySelector = sel => {
+      if (sel.includes('toggle-aux-sidebar')) return cOffset.auxToggle;
+      if (sel.includes('@container/titlebar')) return tb;
+      return null;
+    };
+    api.syncWindowControlsOverlayForTest();
+    assert.doesNotMatch(fixEl.textContent, /\[class\*="@container\/titlebar"\]\s*\{\s*padding-right:/, '内层最右原生按钮已避让 ◫ 与 WCO 时不得重复注入 padding-right');
+
+    // 7. 内层子容器仅避让原生 WCO（最右按钮 right=1296，离右边 144px < 184px）-> 仅补足 40px 差额，不整段叠加 184px
+    rightBtn.getBoundingClientRect = () => ({ top: 6, left: 1268, right: 1296, bottom: 34, width: 28, height: 28 });
+    api.syncWindowControlsOverlayForTest();
+    assert.match(fixEl.textContent, /padding-right:\s*40px\s*!important/, '内层留白不足时应只补足 40px 差额（184-144）');
   } finally {
     api.dispose();
   }

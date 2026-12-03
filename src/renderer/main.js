@@ -2537,6 +2537,36 @@
     };
   }
 
+  function getRightmostVisibleContentEdge(container, excludeEl = null) {
+    if (!container || typeof container.querySelectorAll !== 'function') return null;
+    try {
+      const candidates = container.querySelectorAll('button, [role="button"], a, input, [role="tab"]');
+      if (!candidates || candidates.length === 0) return null;
+      let maxRight = null;
+      for (const node of candidates) {
+        if (!node || node.hidden) continue;
+        if (excludeEl && (node === excludeEl || excludeEl.contains?.(node))) continue;
+        if (node.id === 'ag-wco-spacer' || node.id === 'ag-context-meter') continue;
+        if (node.getAttribute?.('aria-hidden') === 'true') continue;
+        if (node.closest?.('#ag-wco-spacer, #ag-context-meter, [data-om-main-capsule-host], [data-ag-ws-owned], [aria-hidden="true"]')) {
+          continue;
+        }
+        try {
+          const cs = typeof window?.getComputedStyle === 'function' ? window.getComputedStyle(node) : null;
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) continue;
+        } catch { }
+        const r = node.getBoundingClientRect?.();
+        if (!r || !(r.width > 0 && r.height > 0)) continue;
+        if (maxRight === null || r.right > maxRight) {
+          maxRight = r.right;
+        }
+      }
+      return maxRight;
+    } catch {
+      return null;
+    }
+  }
+
   // 动态计算右上角原生窗口控制区（Minimize / Maximize / Close）还需补充的独占宽度（CSS px）
   function computeWindowControlsWidth(topRight, options = {}) {
     if (!topRight) return 0;
@@ -2595,12 +2625,20 @@
         const tbRect = titlebar.getBoundingClientRect();
         const vw = (typeof window !== 'undefined' && window.innerWidth) || 0;
         if (tbRect.height > 0 && tbRect.top < 20 && (vw <= 0 || tbRect.right >= vw - 16)) {
+          const fixSheet = existingFixStyleEl?.sheet || null;
           let prevDisabled = null;
-          if (existingFixStyleEl && 'disabled' in existingFixStyleEl) {
+          let disableTarget = null;
+          if (fixSheet && 'disabled' in fixSheet) {
+            disableTarget = fixSheet;
+            prevDisabled = fixSheet.disabled;
+            fixSheet.disabled = true;
+          } else if (existingFixStyleEl && 'disabled' in existingFixStyleEl) {
+            disableTarget = existingFixStyleEl;
             prevDisabled = existingFixStyleEl.disabled;
             existingFixStyleEl.disabled = true;
           }
           let tbExisting = { rightInset: 0, spacerWidth: 0, paddingRight: 0, total: 0 };
+          let maxContentRight = null;
           let rawWco = 0;
           try {
             const plat = (typeof navigator !== 'undefined' && navigator.platform) || '';
@@ -2608,9 +2646,13 @@
               rawWco = getRawWindowControlsWidth();
             }
             tbExisting = getExistingRightClearance(titlebar, { includeComputedPadding: true });
+            if (vw > 0) {
+              const excludeCluster = topRight && topRight !== titlebar && !titlebar.contains?.(topRight) ? topRight : null;
+              maxContentRight = getRightmostVisibleContentEdge(titlebar, excludeCluster);
+            }
           } finally {
-            if (existingFixStyleEl && prevDisabled !== null) {
-              existingFixStyleEl.disabled = prevDisabled;
+            if (disableTarget && prevDisabled !== null) {
+              disableTarget.disabled = prevDisabled;
             }
           }
           if (rawWco > 0) {
@@ -2628,9 +2670,17 @@
                 neededRightClearance = Math.max(neededRightClearance, Math.ceil(vw - trRect.left) + 6);
               }
             }
-            const remainingAfterEdgeAndSpacers = Math.max(0, neededRightClearance - tbExisting.rightInset - tbExisting.spacerWidth);
-            if (remainingAfterEdgeAndSpacers > tbExisting.paddingRight) {
-              titlebarWcoPad = remainingAfterEdgeAndSpacers;
+            if (maxContentRight !== null && vw > 0) {
+              const nativeContentClearance = Math.max(0, Math.round(vw - maxContentRight));
+              const shortfall = neededRightClearance - nativeContentClearance;
+              if (shortfall > 0) {
+                titlebarWcoPad = tbExisting.paddingRight + shortfall;
+              }
+            } else {
+              const remainingAfterEdgeAndSpacers = Math.max(0, neededRightClearance - tbExisting.rightInset - tbExisting.spacerWidth);
+              if (remainingAfterEdgeAndSpacers > tbExisting.paddingRight) {
+                titlebarWcoPad = remainingAfterEdgeAndSpacers;
+              }
             }
           }
         }
