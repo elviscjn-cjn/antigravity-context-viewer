@@ -2846,9 +2846,33 @@ function probeLoopbackPort(host, port, timeoutMs = 400) {
   });
 }
 
-async function resolveStaleHubUrlBeforeLoad(rawUrl) {
+function isRemoteHubWindow(win, options = {}) {
+  if (!win || typeof win !== 'object') return false;
+  if (win.__isRemoteWindow === true || win.__isRemoteSession === true) return true;
+  const wb = options.windowBackends || (() => {
+    try { return require('./remote/windowBackends'); } catch { return null; }
+  })();
+  if (wb && typeof wb === 'object') {
+    try {
+      if (typeof wb.remoteBackendOfWindow === 'function' && wb.remoteBackendOfWindow(win)) {
+        return true;
+      }
+      if (!win.isDestroyed?.() && typeof wb.isLocalAppWindow === 'function' && wb.isLocalAppWindow(win) === false) {
+        return true;
+      }
+    } catch { }
+  }
+  const wc = typeof options.getWebContents === 'function'
+    ? options.getWebContents(win)
+    : getWindowWebContents(win);
+  if (wc && isRemoteSenderSession(wc)) return true;
+  return false;
+}
+
+async function resolveStaleHubUrlBeforeLoad(rawUrl, win = null, options = {}) {
   const url = String(rawUrl || '');
   if (!url || !isLoopbackHubUrlLike(url)) return rawUrl;
+  if (isRemoteHubWindow(win, options)) return rawUrl;
   let target = null;
   try {
     target = new URL(url);
@@ -2856,11 +2880,13 @@ async function resolveStaleHubUrlBeforeLoad(rawUrl) {
     return rawUrl;
   }
   const stalePort = Number(target.port);
-  let authBootstrap = null;
-  try {
-    authBootstrap = require('./authBootstrap');
-  } catch {
-    authBootstrap = null;
+  let authBootstrap = options.authBootstrap || null;
+  if (!authBootstrap) {
+    try {
+      authBootstrap = require('./authBootstrap');
+    } catch {
+      authBootstrap = null;
+    }
   }
   const readActivePort = () => {
     try {
@@ -2880,14 +2906,18 @@ async function resolveStaleHubUrlBeforeLoad(rawUrl) {
       return rawUrl;
     }
   };
+  const probeFn = typeof options.probePort === 'function' ? options.probePort : probeLoopbackPort;
+  if (await probeFn(target.hostname, stalePort)) return rawUrl;
   const activeNow = readActivePort();
   if (activeNow > 0 && activeNow !== stalePort) {
     return rebase(activeNow);
   }
-  if (await probeLoopbackPort(target.hostname, stalePort)) return rawUrl;
   const startedAt = Date.now();
-  const deadline = startedAt + 12000;
+  const timeoutMs = Number.isFinite(Number(options.waitTimeoutMs)) ? Number(options.waitTimeoutMs) : 12000;
+  const pollIntervalMs = Number.isFinite(Number(options.pollIntervalMs)) ? Number(options.pollIntervalMs) : 200;
+  const deadline = startedAt + timeoutMs;
   while (Date.now() < deadline) {
+    if (win && typeof win.isDestroyed === 'function' && win.isDestroyed()) return rawUrl;
     const nextPort = readActivePort();
     if (nextPort > 0 && nextPort !== stalePort) {
       try {
@@ -2895,7 +2925,7 @@ async function resolveStaleHubUrlBeforeLoad(rawUrl) {
       } catch { }
       return rebase(nextPort);
     }
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
   }
   return rawUrl;
 }

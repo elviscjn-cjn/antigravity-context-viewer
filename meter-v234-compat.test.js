@@ -1459,3 +1459,74 @@ test('macOS --force-mac-asar 安装与还原后按需自动 ad-hoc 重签并复�
   assert.match(resFailed.error, /permission denied/);
   assert.match(resFailed.manualCmd, /codesign --force --sign - --preserve-metadata=entitlements/);
 });
+
+test('resolveStaleHubUrlBeforeLoad 放行已存活端口与远程 SSH 窗口，仅对失效本地冷启动端口重定向，且清洗兼容新旧签名', async () => {
+  const { resolveStaleHubUrlBeforeLoad } = require('./meter-main');
+  const { generateMeterUtilsCode, verifyCleanStructure } = require('./modular-installer');
+  const localAuth = { getActiveLsPort: () => 59737 };
+
+  // 1. 目标端口已经在监听（如 SSH 转发端口），即使与本地 activeLsPort 不同也必须保持原样
+  const liveSshUrl = 'https://127.0.0.1:40825/#t=fbb08';
+  assert.equal(
+    await resolveStaleHubUrlBeforeLoad(liveSshUrl, null, {
+      authBootstrap: localAuth,
+      probePort: async (_host, port) => port === 40825
+    }),
+    liveSshUrl
+  );
+
+  // 2. 远程 SSH 窗口即使隧道端口尚未开始监听，也不得被改写为本地 LS 端口
+  const remoteWin = { isDestroyed: () => false };
+  assert.equal(
+    await resolveStaleHubUrlBeforeLoad(liveSshUrl, remoteWin, {
+      authBootstrap: localAuth,
+      windowBackends: {
+        remoteBackendOfWindow: (w) => (w === remoteWin ? { kind: 'ssh' } : undefined),
+        isLocalAppWindow: (w) => w !== remoteWin
+      },
+      probePort: async () => false
+    }),
+    liveSshUrl
+  );
+
+  const remoteWcWin = { isDestroyed: () => false };
+  assert.equal(
+    await resolveStaleHubUrlBeforeLoad(liveSshUrl, remoteWcWin, {
+      authBootstrap: localAuth,
+      windowBackends: {},
+      getWebContents: () => ({ __isRemoteSession: true }),
+      probePort: async () => false
+    }),
+    liveSshUrl
+  );
+
+  // 3. 本地冷启动遗留的失效端口，仍正常重定向到当前本地 LS 端口
+  const staleLocalUrl = 'https://127.0.0.1:49999/c/abc';
+  assert.equal(
+    await resolveStaleHubUrlBeforeLoad(staleLocalUrl, { isDestroyed: () => false }, {
+      authBootstrap: localAuth,
+      windowBackends: { isLocalAppWindow: () => true },
+      getWebContents: () => null,
+      probePort: async () => false
+    }),
+    'https://127.0.0.1:59737/c/abc'
+  );
+
+  // 4. hubUrlGuard 传入 (url, win)，且 cleanUtilsSource 能同时清洗新旧两种签名
+  const guardCode = generateMeterUtilsCode().hubUrlGuard;
+  assert.ok(guardCode.includes('resolveStaleHubUrlBeforeLoad(url, win)'));
+  const legacyUtils = `"use strict";
+function setupNodeWrapper(env) { return env; }
+async function invokeWindowLoadUrl(win, url) {
+    try { url = await require("./meter-main").resolveStaleHubUrlBeforeLoad(url); } catch {}
+    await win.loadURL(url);
+}
+function createWindow(url) {
+    void win.loadURL(url);
+    return win;
+}`;
+  const modernUtils = legacyUtils.replace('resolveStaleHubUrlBeforeLoad(url)', 'resolveStaleHubUrlBeforeLoad(url, win)');
+  assert.equal(verifyCleanStructure(cleanUtilsSource(legacyUtils)), true);
+  assert.equal(verifyCleanStructure(cleanUtilsSource(modernUtils)), true);
+  assert.equal(cleanUtilsSource(modernUtils).includes('resolveStaleHubUrlBeforeLoad'), false);
+});
