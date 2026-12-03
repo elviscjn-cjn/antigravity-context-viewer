@@ -2473,8 +2473,72 @@
     }
   }
 
-  // 动态计算右上角原生窗口控制区（Minimize / Maximize / Close）独占宽度（CSS px）
-  function computeWindowControlsWidth(topRight) {
+  function getRawWindowControlsWidth() {
+    const vw = (typeof window !== 'undefined' && window.innerWidth) || 0;
+    // 优先 1: 标准 WCO 接口 navigator.windowControlsOverlay
+    const wco = typeof navigator !== 'undefined' ? navigator.windowControlsOverlay : null;
+    if (wco?.visible && typeof wco.getTitlebarAreaRect === 'function') {
+      const rect = wco.getTitlebarAreaRect();
+      if (rect && rect.width > 0 && vw > 0 && rect.width < vw) {
+        return Math.max(0, Math.ceil(vw - rect.right));
+      }
+    }
+    // 优先 2: 根据 Electron titleBarOverlay 几何规格（Windows 3 颗原生控制按钮共 138 OS DIP）与实时缩放比动态换算
+    let zoomFactor = 1;
+    if (typeof window !== 'undefined') {
+      const nativeZoom = window.electronNative?.getZoomLevel?.();
+      if (typeof nativeZoom === 'number' && nativeZoom >= 0.25 && nativeZoom <= 5) {
+        zoomFactor = nativeZoom;
+      } else if (window.outerWidth > 0 && window.innerWidth > 0) {
+        const ratio = window.outerWidth / window.innerWidth;
+        if (ratio >= 0.25 && ratio <= 5) zoomFactor = ratio;
+      }
+    }
+    return Math.ceil(138 / zoomFactor);
+  }
+
+  function getExistingRightClearance(el, options = {}) {
+    if (!el) return { rightInset: 0, spacerWidth: 0, paddingRight: 0, total: 0 };
+    const vw = (typeof window !== 'undefined' && window.innerWidth) || 0;
+    let rightInset = 0;
+    if (vw > 0 && el.getBoundingClientRect) {
+      const r = el.getBoundingClientRect();
+      if (r && r.right > 0 && r.right < vw) {
+        rightInset = Math.max(0, Math.round(vw - r.right));
+      }
+    }
+    let spacerWidth = 0;
+    if (el.querySelectorAll) {
+      const spacers = el.querySelectorAll('div[aria-hidden="true"]');
+      for (const sp of spacers) {
+        if (sp.id !== 'ag-wco-spacer' && sp.getBoundingClientRect) {
+          spacerWidth += Math.round(sp.getBoundingClientRect().width || parseFloat(sp.style?.width) || 0);
+        }
+      }
+    }
+    let paddingRight = 0;
+    if (options.includeComputedPadding !== false) {
+      try {
+        if (typeof window?.getComputedStyle === 'function') {
+          const cs = window.getComputedStyle(el);
+          const pr = parseFloat(cs?.paddingRight);
+          if (Number.isFinite(pr) && pr > 0) paddingRight = Math.round(pr);
+        } else if (el.style?.paddingRight) {
+          const pr = parseFloat(el.style.paddingRight);
+          if (Number.isFinite(pr) && pr > 0) paddingRight = Math.round(pr);
+        }
+      } catch { }
+    }
+    return {
+      rightInset,
+      spacerWidth,
+      paddingRight,
+      total: rightInset + spacerWidth + paddingRight
+    };
+  }
+
+  // 动态计算右上角原生窗口控制区（Minimize / Maximize / Close）还需补充的独占宽度（CSS px）
+  function computeWindowControlsWidth(topRight, options = {}) {
     if (!topRight) return 0;
     try {
       const plat = (typeof navigator !== 'undefined' && navigator.platform) || '';
@@ -2484,37 +2548,9 @@
         // 若顶部已单独渲染菜单栏（top >= 20），则 40px 工具栏不在窗口顶边，无需重复留白
         if (tr.height > 0 && tr.top >= 20) return 0;
       }
-      const vw = (typeof window !== 'undefined' && window.innerWidth) || 0;
-      // 优先 1: 标准 WCO 接口 navigator.windowControlsOverlay
-      const wco = typeof navigator !== 'undefined' ? navigator.windowControlsOverlay : null;
-      if (wco?.visible && typeof wco.getTitlebarAreaRect === 'function') {
-        const rect = wco.getTitlebarAreaRect();
-        if (rect && rect.width > 0 && vw > 0 && rect.width < vw) {
-          return Math.max(0, Math.ceil(vw - rect.right));
-        }
-      }
-      // 优先 2: 根据 Electron titleBarOverlay 几何规格（Windows 3 颗原生控制按钮共 138 OS DIP）与实时缩放比动态换算
-      let zoomFactor = 1;
-      if (typeof window !== 'undefined') {
-        const nativeZoom = window.electronNative?.getZoomLevel?.();
-        if (typeof nativeZoom === 'number' && nativeZoom >= 0.25 && nativeZoom <= 5) {
-          zoomFactor = nativeZoom;
-        } else if (window.outerWidth > 0 && window.innerWidth > 0) {
-          const ratio = window.outerWidth / window.innerWidth;
-          if (ratio >= 0.25 && ratio <= 5) zoomFactor = ratio;
-        }
-      }
-      const rawCssWidth = Math.ceil(138 / zoomFactor);
-      let existingSpacerWidth = 0;
-      if (topRight?.querySelectorAll) {
-        const spacers = topRight.querySelectorAll('div[aria-hidden="true"]');
-        for (const sp of spacers) {
-          if (sp.id !== 'ag-wco-spacer' && sp.getBoundingClientRect) {
-            existingSpacerWidth += Math.round(sp.getBoundingClientRect().width || parseFloat(sp.style?.width) || 0);
-          }
-        }
-      }
-      return Math.max(0, rawCssWidth - existingSpacerWidth);
+      const rawCssWidth = getRawWindowControlsWidth();
+      const existing = getExistingRightClearance(topRight, options);
+      return Math.max(0, rawCssWidth - existing.total);
     } catch {
       return 98;
     }
@@ -2554,18 +2590,47 @@
       // 主对话区顶栏若处于窗口最顶行（无独立菜单栏，top < 20）且靠最右边，需同步避让系统控制按钮及右侧独立浮动簇
       let titlebarWcoPad = 0;
       const titlebar = findHostTitlebar();
+      const existingFixStyleEl = typeof document.getElementById === 'function' ? document.getElementById('ag-topbar-host-fix') : null;
       if (titlebar?.getBoundingClientRect) {
         const tbRect = titlebar.getBoundingClientRect();
         const vw = (typeof window !== 'undefined' && window.innerWidth) || 0;
         if (tbRect.height > 0 && tbRect.top < 20 && (vw <= 0 || tbRect.right >= vw - 16)) {
-          const baseWco = computeWindowControlsWidth(titlebar);
-          if (baseWco > 0) {
-            titlebarWcoPad = baseWco;
-            if (topRight && topRight !== titlebar && !titlebar.contains?.(topRight) && topRight.getBoundingClientRect) {
+          let prevDisabled = null;
+          if (existingFixStyleEl && 'disabled' in existingFixStyleEl) {
+            prevDisabled = existingFixStyleEl.disabled;
+            existingFixStyleEl.disabled = true;
+          }
+          let tbExisting = { rightInset: 0, spacerWidth: 0, paddingRight: 0, total: 0 };
+          let rawWco = 0;
+          try {
+            const plat = (typeof navigator !== 'undefined' && navigator.platform) || '';
+            if (!/^Mac|iPhone|iPad/i.test(plat)) {
+              rawWco = getRawWindowControlsWidth();
+            }
+            tbExisting = getExistingRightClearance(titlebar, { includeComputedPadding: true });
+          } finally {
+            if (existingFixStyleEl && prevDisabled !== null) {
+              existingFixStyleEl.disabled = prevDisabled;
+            }
+          }
+          if (rawWco > 0) {
+            let neededRightClearance = rawWco;
+            if (
+              topRight &&
+              topRight !== titlebar &&
+              !titlebar.contains?.(topRight) &&
+              !topRight.contains?.(titlebar) &&
+              topRight.getBoundingClientRect
+            ) {
               const trRect = topRight.getBoundingClientRect();
-              if (trRect.width > 0 && trRect.top < 20 && vw > 0 && trRect.left < vw) {
-                titlebarWcoPad = Math.max(titlebarWcoPad, Math.ceil(vw - trRect.left) + 6);
+              const isCompactCluster = trRect.width > 0 && trRect.width <= 320 && (vw <= 0 || (vw - trRect.left) <= rawWco + 220);
+              if (isCompactCluster && trRect.top < 20 && vw > 0 && trRect.left < vw && trRect.left < tbRect.right) {
+                neededRightClearance = Math.max(neededRightClearance, Math.ceil(vw - trRect.left) + 6);
               }
+            }
+            const remainingAfterEdgeAndSpacers = Math.max(0, neededRightClearance - tbExisting.rightInset - tbExisting.spacerWidth);
+            if (remainingAfterEdgeAndSpacers > tbExisting.paddingRight) {
+              titlebarWcoPad = remainingAfterEdgeAndSpacers;
             }
           }
         }

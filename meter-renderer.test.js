@@ -12182,3 +12182,88 @@ test('嵌套检查点会话归属隔离：外层 A + 内层 checkpoint.conversat
     hB.sandbox?.__AGContextMeter?.dispose?.();
   }
 });
+
+test('Issue #173: WCO 留白扣除宿主已有右偏移/原生 spacer/paddingRight 且拒绝宽容器推偏主标题栏', () => {
+  const h = harness();
+  const api = h.sandbox.__AGContextMeter;
+  try {
+    if (!h.sandbox.document.head) {
+      h.sandbox.document.head = h.sandbox.document.createElement();
+    }
+    h.sandbox.window.innerWidth = 1440;
+    h.sandbox.window.outerWidth = 1440;
+    h.sandbox.navigator = {
+      platform: 'Win32',
+      windowControlsOverlay: {
+        visible: true,
+        getTitlebarAreaRect: () => ({ left: 0, top: 0, right: 1302, bottom: 40, width: 1302, height: 40 })
+      }
+    };
+
+    const makeCluster = (rect, extra = {}) => {
+      const cluster = h.sandbox.document.createElement();
+      cluster.className = 'absolute right-0 z-50 flex items-center shrink-0';
+      cluster.style.top = '0px';
+      if (extra.paddingRight) cluster.style.paddingRight = extra.paddingRight;
+      cluster.getBoundingClientRect = () => rect;
+      const auxToggle = h.sandbox.document.createElement();
+      auxToggle.setAttribute('data-testid', 'toggle-aux-sidebar');
+      auxToggle.closest = sel => (sel.includes('absolute.right-0') ? cluster : null);
+      cluster.querySelector = sel => (sel.includes('toggle-aux-sidebar') ? auxToggle : null);
+      if (extra.nativeSpacerWidth) {
+        const nativeSp = h.sandbox.document.createElement();
+        nativeSp.setAttribute('aria-hidden', 'true');
+        nativeSp.style.width = `${extra.nativeSpacerWidth}px`;
+        nativeSp.getBoundingClientRect = () => ({ width: extra.nativeSpacerWidth, height: 40, top: 0, left: 1302, right: 1440, bottom: 40 });
+        cluster.appendChild(nativeSp);
+        cluster.querySelectorAll = sel => (sel.includes('aria-hidden') ? [nativeSp] : []);
+      } else {
+        cluster.querySelectorAll = () => [];
+      }
+      return { cluster, auxToggle };
+    };
+
+    // 1. WCO visible 且宿主 topRight 已自带右偏移（right=1302，离 1440 已有 138px）-> 不再追加 #ag-wco-spacer
+    const cOffset = makeCluster({ top: 0, left: 1262, right: 1302, bottom: 40, width: 40, height: 40 });
+    assert.equal(api.computeWindowControlsWidthForTest(cOffset.cluster), 0, '宿主已预留 138px 右偏移时应返回 0');
+
+    // 2. WCO visible 且宿主 topRight 已含原生 spacer 或 paddingRight -> 同样扣除，不双重留白
+    const cNativeSpacer = makeCluster({ top: 0, left: 1262, right: 1440, bottom: 40, width: 178, height: 40 }, { nativeSpacerWidth: 138 });
+    assert.equal(api.computeWindowControlsWidthForTest(cNativeSpacer.cluster), 0, 'WCO visible 分支也必须扣除宿主原生 spacer');
+
+    const cNativePad = makeCluster({ top: 0, left: 1262, right: 1440, bottom: 40, width: 178, height: 40 }, { paddingRight: '138px' });
+    assert.equal(api.computeWindowControlsWidthForTest(cNativePad.cluster), 0, '宿主已有 paddingRight=138px 时应返回 0');
+
+    // 3. 紧凑 topRight（已右偏 138px）+ 零原生 padding 主标题栏 -> 无 #ag-wco-spacer，主标题栏仅留 184px（贴紧 ◫ 左侧 6px）
+    const tb = h.sandbox.document.createElement();
+    tb.className = 'flex w-full min-w-0 select-none items-center justify-between overflow-hidden @container/titlebar';
+    tb.getBoundingClientRect = () => ({ top: 0, left: 256, right: 1440, bottom: 40, width: 1184, height: 40 });
+    h.sandbox.document.querySelector = sel => {
+      if (sel.includes('toggle-aux-sidebar')) return cOffset.auxToggle;
+      if (sel.includes('@container/titlebar')) return tb;
+      return null;
+    };
+    api.syncWindowControlsOverlayForTest();
+    assert.equal(h.sandbox.document.getElementById('ag-wco-spacer'), null, '已避让 WCO 的 topRight 不得插入 #ag-wco-spacer');
+    const fixEl = h.sandbox.document.getElementById('ag-topbar-host-fix');
+    assert.match(fixEl.textContent, /padding-right:\s*184px\s*!important/, '主标题栏应刚好避让紧凑 topRight (1440-1262+6=184px)');
+
+    // 4. 若主标题栏原生已有足够 paddingRight (190px >= 184px) -> 不再注入覆盖规则
+    tb.style.paddingRight = '190px';
+    api.syncWindowControlsOverlayForTest();
+    assert.doesNotMatch(fixEl.textContent, /\[class\*="@container\/titlebar"\]\s*\{\s*padding-right:/, '原生 padding-right 已足够时不注入覆盖规则');
+
+    // 5. 若 topRight 误命中超宽容器（width=520px, left=920）-> 拒绝放大 titlebarWcoPad，保持仅避让原生 WCO 138px
+    tb.style.paddingRight = '';
+    const cWide = makeCluster({ top: 0, left: 920, right: 1440, bottom: 40, width: 520, height: 40 });
+    h.sandbox.document.querySelector = sel => {
+      if (sel.includes('toggle-aux-sidebar')) return cWide.auxToggle;
+      if (sel.includes('@container/titlebar')) return tb;
+      return null;
+    };
+    api.syncWindowControlsOverlayForTest();
+    assert.match(fixEl.textContent, /padding-right:\s*138px\s*!important/, '超宽容器不得将主标题栏推到屏幕中间');
+  } finally {
+    api.dispose();
+  }
+});
