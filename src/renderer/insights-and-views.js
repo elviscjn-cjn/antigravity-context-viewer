@@ -4842,6 +4842,7 @@
     let profileHeatmapMode = 'daily';
     let profileHeatmapRange = 'day';
     let profileHeatmapSelectedDate = null;
+    let profileHeatmapNavState = { pageOffset: 0, monthOffset: 0, yearOffset: 0 };
     let lastProfileRenderSig = '';
     let profileHeatmapCtrl = null;
     let profileCacheRecordsCtrl = null;
@@ -5084,6 +5085,9 @@
       const nextVal = isLight ? 'light' : 'dark';
       if (pg.getAttribute?.('data-ag-page-theme') !== nextVal) {
         pg.setAttribute('data-ag-page-theme', nextVal);
+        if (pg === profileEl && profileHeatmapCtrl && typeof profileHeatmapCtrl.update === 'function') {
+          try { profileHeatmapCtrl.update(undefined, { theme: nextVal }); } catch { }
+        }
       }
     }
 
@@ -8318,12 +8322,19 @@
               todayStr: ledger.todayStr
             }, {
               lang,
+              theme: profileEl?.getAttribute?.('data-ag-page-theme') || undefined,
               range: profileHeatmapRange,
               selectedDate: profileHeatmapSelectedDate,
+              navState: profileHeatmapNavState,
               firstUseDate: ledger.firstUseDate,
               todayStr: ledger.todayStr,
               showPaletteEditor: true,
               onSelectDate: (nextDate) => { profileHeatmapSelectedDate = nextDate || null; },
+              onNavChange: (nextNav) => {
+                if (nextNav && typeof nextNav === 'object') {
+                  profileHeatmapNavState = { ...profileHeatmapNavState, ...nextNav };
+                }
+              },
               onRangeChange: (nextRange) => {
                 profileHeatmapRange = nextRange;
                 profileHeatmapSelectedDate = null;

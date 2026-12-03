@@ -17,6 +17,7 @@ function createSidebarAccountController(deps = {}) {
     onRefreshActive = null,
     onAddAccount = null,
     onOpenAccountsPage = null,
+    onOpenQuotaBoard = null,
     onOpenNativeSettings = null,
     onOpenSupportUrl = null,
     onMenuOpen = null,
@@ -25,6 +26,7 @@ function createSidebarAccountController(deps = {}) {
 
   const HOST_ID = 'ag-sidebar-account-host';
   const POPOVER_HOST_ID = 'ag-sidebar-account-popover-host';
+  const QUOTA_PORTAL_HOST_ID = 'ag-sidebar-quota-portal-host';
   const POPOVER_Z_INDEX = 2147483646;
   const ORIG_HIDDEN_ATTR = 'data-ag-orig-settings-hidden';
   const ORIG_DISPLAY_ATTR = 'data-ag-orig-settings-display';
@@ -35,6 +37,8 @@ function createSidebarAccountController(deps = {}) {
   let shadowRoot = null;
   let popoverHostEl = null;
   let popoverShadowRoot = null;
+  let quotaPortalHostEl = null;
+  let quotaPortalShadowRoot = null;
   let origSettingsBtn = null;
   let origHiddenByUs = false;
   let observer = null;
@@ -43,6 +47,11 @@ function createSidebarAccountController(deps = {}) {
   let closeAnimTimer = null;
   let menuOpen = false;
   let isClosing = false;
+  let quotaCardOpen = false;
+  let hoveredQuotaArc = null;
+  let lastDualQuota = null;
+  let lastPlanInfo = { text: '', fullText: '', isUltra: false, unknown: true };
+  let lastLang = 'zh-CN';
   let switchingEmail = null;
   let refreshingActive = false;
   let lastActionFeedback = '';
@@ -102,28 +111,181 @@ function createSidebarAccountController(deps = {}) {
     return false;
   }
 
-  function normalizePlanBadge(acc) {
-    const code = String(acc?.tierCode || '').trim().toUpperCase();
+  function normalizePlanBadge(acc, quotaView = null) {
+    const code = String(acc?.tierCode || quotaView?.planTierKey || '').trim().toUpperCase();
     const raw = String(
       acc?.planLabel
       || acc?.tierName
       || acc?.tierId
       || (typeof acc?.userTier === 'string' ? acc.userTier : acc?.userTier?.name || acc?.userTier?.id || '')
+      || quotaView?.planTierName
       || ''
     ).trim();
     if (code === 'ULTRA' || raw.toLowerCase().includes('ultra')) {
-      return { text: 'Google AI Ultra', isUltra: true, unknown: false };
+      return { text: 'Google AI Ultra', fullText: 'Google AI Ultra', isUltra: true, unknown: false };
     }
     if (code === 'PRO' || raw.toLowerCase().includes('pro')) {
-      return { text: 'Google AI Pro', isUltra: false, unknown: false };
+      // 用户侧栏胶囊右侧空间紧凑，Google AI Pro 精简显示为 Pro，账号信息与详情卡保留完整套餐名
+      return { text: 'Pro', fullText: 'Google AI Pro', isUltra: false, unknown: false };
     }
     if (code === 'FREE' || raw.toLowerCase().includes('free') || raw.toLowerCase().includes('standard')) {
-      return { text: 'Free', isUltra: false, unknown: false };
+      return { text: 'Free', fullText: 'Free', isUltra: false, unknown: false };
     }
     if (!raw || raw === '未知' || /^unknown$/i.test(raw)) {
-      return { text: t('sidebarAccount.planUnknown'), isUltra: false, unknown: true };
+      const unk = t('sidebarAccount.planUnknown');
+      return { text: unk, fullText: unk, isUltra: false, unknown: true };
     }
-    return { text: raw, isUltra: false, unknown: false };
+    return { text: raw, fullText: raw, isUltra: false, unknown: false };
+  }
+
+  /**
+   * 复用并增强 PR #180 双窗口配额解析：
+   * 1. 优先匹配当前聚焦会话模型所属额度池，若缺失再回退至主池并显式标注 isFallbackPool，不冒充当前模型余额；
+   * 2. 单周期缺数据时独立保留另一周期有效值，缺失项以 null 表示「未知」；
+   * 3. 仅当存在同义可靠实时 credits 来源（非估算）时输出 credits 字段，否则为 null 并在 UI 省略。
+   */
+  function resolveDualWindowQuota(acc, quotaView) {
+    const empty = {
+      hasAny: false,
+      pct5h: null,
+      pctWeekly: null,
+      poolKey: '',
+      poolTitle: '',
+      currentModelLabel: String(quotaView?.currentModel?.productLabel || ''),
+      currentModelPoolKey: String(quotaView?.currentModel?.poolKey || ''),
+      isFallbackPool: false,
+      reset5h: '',
+      resetWeekly: '',
+      reset5hTime: '',
+      resetWeeklyTime: '',
+      fetchedAtMs: Number(quotaView?.fetchedAtMs || acc?.lastQuotaUpdatedAtMs || 0) || null,
+      credits: null
+    };
+    if (!acc) return empty;
+    const livePools = Array.isArray(quotaView?.pools) ? quotaView.pools.filter(Boolean) : [];
+    const accPools = Array.isArray(acc?.quotaSnapshot?.pools) ? acc.quotaSnapshot.pools.filter(Boolean) : [];
+    const pools = livePools.length > 0 ? livePools : accPools;
+    if (pools.length === 0) return empty;
+
+    const curPoolKey = quotaView?.currentModel?.poolKey || null;
+    const matchedCurPool = curPoolKey ? (pools.find((p) => p?.poolKey === curPoolKey) || null) : null;
+    const fallbackPool = pools.find((p) => p?.poolKey === 'shared_gemini_main') || pools[0] || null;
+    const pool = matchedCurPool || fallbackPool || null;
+    const isFallbackPool = Boolean(!matchedCurPool && pool && (curPoolKey || !quotaView?.currentModel?.poolKey));
+    if (!pool || pool.noPermission) {
+      return {
+        ...empty,
+        poolKey: String(pool?.poolKey || ''),
+        poolTitle: String(pool?.title || pool?.poolName || ''),
+        isFallbackPool
+      };
+    }
+
+    const buckets = Array.isArray(pool.buckets) ? pool.buckets.filter(Boolean) : [];
+    const match5h = (b) => {
+      const wk = String(b?.windowKey || '').toLowerCase();
+      const ws = String(b?.windowShort || '').toLowerCase();
+      const bid = String(b?.bucketId || '').toLowerCase();
+      return wk === '5h' || ws === '5h' || bid.includes('5h');
+    };
+    const matchWeekly = (b) => {
+      const wk = String(b?.windowKey || '').toLowerCase();
+      const ws = String(b?.windowShort || '').toLowerCase();
+      const bid = String(b?.bucketId || '').toLowerCase();
+      return wk === 'weekly' || ws === '7d' || bid.includes('weekly') || bid.includes('7d');
+    };
+    const b5h = buckets.find(match5h) || null;
+    const bWeekly = buckets.find(matchWeekly) || null;
+    const parsePct = (bucket) => {
+      const raw = bucket?.remainingFraction;
+      if (raw === null || raw === undefined || !Number.isFinite(Number(raw))) return null;
+      return Math.max(0, Math.min(100, Math.round(Number(raw) * 1000) / 10));
+    };
+    const pct5h = parsePct(b5h);
+    const pctWeekly = parsePct(bWeekly);
+
+    // 仅在宿主提供真实非估算 Credits 余额时提取，否则保持 null 并在卡片中省略
+    let credits = null;
+    const rawCredits = quotaView?.credits || acc?.quotaSnapshot?.credits || null;
+    if (rawCredits && typeof rawCredits === 'object' && rawCredits.isEstimate !== true) {
+      const avail = Number(rawCredits.remaining ?? rawCredits.available);
+      if (Number.isFinite(avail) && avail >= 0) {
+        credits = {
+          remaining: avail,
+          unit: String(rawCredits.unit || 'credits')
+        };
+      }
+    }
+
+    return {
+      hasAny: pct5h !== null || pctWeekly !== null,
+      pct5h,
+      pctWeekly,
+      poolKey: String(pool.poolKey || ''),
+      poolTitle: String(pool.title || pool.poolName || ''),
+      currentModelLabel: String(quotaView?.currentModel?.productLabel || ''),
+      currentModelPoolKey: String(curPoolKey || ''),
+      isFallbackPool,
+      reset5h: String(b5h?.countdownText || b5h?.resetTimeText || ''),
+      resetWeekly: String(bWeekly?.countdownText || bWeekly?.resetTimeText || ''),
+      reset5hTime: String(b5h?.resetTimeText || ''),
+      resetWeeklyTime: String(bWeekly?.resetTimeText || ''),
+      fetchedAtMs: Number(quotaView?.fetchedAtMs || acc?.lastQuotaUpdatedAtMs || 0) || null,
+      credits
+    };
+  }
+
+  function getQuotaUiStrings(lang) {
+    const l = String(lang || lastLang || 'zh-CN');
+    if (l === 'en') {
+      return {
+        ringAria: 'Model quota',
+        arc5hLabel: '5-hour',
+        arcWeeklyLabel: 'Weekly',
+        row5hTitle: '5-hour limit',
+        rowWeeklyTitle: 'Weekly limit',
+        creditsTitle: 'Credits',
+        manageUsage: 'Manage usage',
+        unknown: 'Unknown',
+        sourcePrefix: 'Usage source: ',
+        fallbackPoolPrefix: 'Showing pool: ',
+        resetPrefix: 'Resets ',
+        leftFmt: (n) => `${n}% left`,
+        tipFmt: (label, pct) => pct === null ? `${label} · Unknown` : `${label} · ${pct}% left`
+      };
+    }
+    if (l === 'zh-TW') {
+      return {
+        ringAria: '模型額度',
+        arc5hLabel: '5 小時',
+        arcWeeklyLabel: '每週',
+        row5hTitle: '5 小時額度',
+        rowWeeklyTitle: '每週額度',
+        creditsTitle: '點數餘額',
+        manageUsage: '管理用量',
+        unknown: '未知',
+        sourcePrefix: '額度來源：',
+        fallbackPoolPrefix: '目前顯示額度池：',
+        resetPrefix: '重置 ',
+        leftFmt: (n) => `剩餘 ${n}%`,
+        tipFmt: (label, pct) => pct === null ? `${label} · 未知` : `${label} · 剩餘 ${pct}%`
+      };
+    }
+    return {
+      ringAria: '模型额度',
+      arc5hLabel: '5 小时',
+      arcWeeklyLabel: '每周',
+      row5hTitle: '5 小时额度',
+      rowWeeklyTitle: '每周额度',
+      creditsTitle: '可用点数',
+      manageUsage: '管理用量',
+      unknown: '未知',
+      sourcePrefix: '额度来源：',
+      fallbackPoolPrefix: '当前显示额度池：',
+      resetPrefix: '重置 ',
+      leftFmt: (n) => `剩余 ${n}%`,
+      tipFmt: (label, pct) => pct === null ? `${label} · 未知` : `${label} · 剩余 ${pct}%`
+    };
   }
 
   function resolveCompactQuotaHint(acc) {
@@ -169,12 +331,16 @@ function createSidebarAccountController(deps = {}) {
 
   function isPluginOwned(node) {
     if (!node) return false;
-    if (node.id === HOST_ID || node.id === POPOVER_HOST_ID || node.id === 'ag-context-meter' || node.id === 'ag-context-meter-radial-host' || node.id === 'ag-context-meter-modal-host') return true;
-    return Boolean(typeof node.closest === 'function' && node.closest(`#${HOST_ID}, #${POPOVER_HOST_ID}, #ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host`));
+    if (node.id === HOST_ID || node.id === POPOVER_HOST_ID || node.id === QUOTA_PORTAL_HOST_ID || node.id === 'ag-context-meter' || node.id === 'ag-context-meter-radial-host' || node.id === 'ag-context-meter-modal-host') return true;
+    return Boolean(typeof node.closest === 'function' && node.closest(`#${HOST_ID}, #${POPOVER_HOST_ID}, #${QUOTA_PORTAL_HOST_ID}, #ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host`));
   }
 
   function getPopEl(id) {
-    return popoverShadowRoot?.getElementById?.(id) || shadowRoot?.getElementById?.(id) || null;
+    return popoverShadowRoot?.getElementById?.(id) || quotaPortalShadowRoot?.getElementById?.(id) || shadowRoot?.getElementById?.(id) || null;
+  }
+
+  function getQuotaEl(id) {
+    return quotaPortalShadowRoot?.getElementById?.(id) || shadowRoot?.getElementById?.(id) || null;
   }
 
   function popQuery(sel) {
@@ -333,6 +499,17 @@ function createSidebarAccountController(deps = {}) {
   --sa-ok: #22c55e;
   --sa-warn: #f59e0b;
   --sa-danger: #ef4444;
+  --sa-quota-remain: #e4e4e7;
+  --sa-quota-remain-active: #ffffff;
+  --sa-quota-used: rgba(255, 255, 255, 0.22);
+  --sa-quota-diamond: rgba(255, 255, 255, 0.36);
+  --sa-quota-diamond-active: rgba(255, 255, 255, 0.68);
+  --sa-quota-ring-hover-bg: rgba(255, 255, 255, 0.10);
+  --sa-quota-ring-open-bg: rgba(255, 255, 255, 0.14);
+  --sa-quota-card-bg: rgba(28, 28, 31, 0.96);
+  --sa-quota-card-border: rgba(255, 255, 255, 0.12);
+  --sa-quota-card-hover: rgba(255, 255, 255, 0.085);
+  --sa-quota-tip-bg: rgba(34, 34, 38, 0.96);
   --sa-ring-border: #18181b;
   --sa-motion-open: 280ms;
   --sa-motion-close: 195ms;
@@ -364,6 +541,17 @@ function createSidebarAccountController(deps = {}) {
   --sa-ok: #16a34a;
   --sa-warn: #d97706;
   --sa-danger: #dc2626;
+  --sa-quota-remain: #27272a;
+  --sa-quota-remain-active: #09090b;
+  --sa-quota-used: rgba(24, 24, 27, 0.16);
+  --sa-quota-diamond: rgba(24, 24, 27, 0.28);
+  --sa-quota-diamond-active: rgba(24, 24, 27, 0.58);
+  --sa-quota-ring-hover-bg: rgba(0, 0, 0, 0.065);
+  --sa-quota-ring-open-bg: rgba(0, 0, 0, 0.10);
+  --sa-quota-card-bg: rgba(255, 255, 255, 0.97);
+  --sa-quota-card-border: rgba(9, 9, 11, 0.11);
+  --sa-quota-card-hover: rgba(9, 9, 11, 0.06);
+  --sa-quota-tip-bg: rgba(255, 255, 255, 0.98);
   --sa-ring-border: #ffffff;
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -443,16 +631,49 @@ function createSidebarAccountController(deps = {}) {
   box-shadow: 0 0 0 3px var(--sa-ring-alpha);
 }
 :host([data-compact="true"]) .sa-row {
+  flex-direction: column;
   justify-content: center;
+  align-items: center;
   padding: 2px;
-  gap: 0;
+  gap: 5px;
+}
+:host([data-compact="true"]) .sa-avatar-btn {
+  order: 2;
 }
 :host([data-compact="true"]) .sa-trigger {
-  display: none !important;
+  order: 1;
+  flex: 0 0 auto;
+  padding: 0;
+  gap: 0;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transform: none !important;
+  pointer-events: none;
 }
-:host([data-compact="true"]) .sa-meta,
+:host([data-compact="true"]) .sa-meta {
+  overflow: visible;
+  align-items: center;
+  justify-content: center;
+}
+:host([data-compact="true"]) .sa-name-row {
+  gap: 0;
+  justify-content: center;
+}
+:host([data-compact="true"]) .sa-name,
+:host([data-compact="true"]) .sa-plan,
+:host([data-compact="true"]) .sa-sub,
 :host([data-compact="true"]) .sa-chevron {
   display: none !important;
+}
+:host([data-compact="true"]) .sa-quota-ring-btn {
+  pointer-events: auto;
+  width: 28px;
+  height: 28px;
+}
+:host([data-compact="true"]) .sa-quota-ring-svg {
+  width: 22px;
+  height: 22px;
 }
 
 .sa-avatar {
@@ -542,6 +763,251 @@ function createSidebarAccountController(deps = {}) {
 .sa-plan.is-ultra {
   background: var(--sa-ultra-bg);
   color: var(--sa-ultra-text);
+}
+/* 双弧模型额度圆环按钮（展开态紧贴套餐徽章右侧，折叠态位于头像上方，对齐 Codex 录屏视觉与交互） */
+.sa-quota-ring-btn {
+  appearance: none;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sa-quota-remain);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  outline: none;
+  position: relative;
+  vertical-align: middle;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+.sa-quota-ring-btn[hidden] {
+  display: none !important;
+}
+.sa-quota-ring-btn:hover {
+  background: var(--sa-quota-ring-hover-bg);
+}
+.sa-quota-ring-btn:active {
+  transform: scale(0.93);
+}
+.sa-quota-ring-btn[aria-expanded="true"] {
+  background: var(--sa-quota-ring-open-bg);
+  border-color: var(--sa-border);
+}
+.sa-quota-ring-btn:focus-visible {
+  border-color: var(--sa-accent);
+  box-shadow: 0 0 0 2.5px var(--sa-ring-alpha);
+}
+.sa-quota-ring-svg {
+  width: 19px;
+  height: 19px;
+  display: block;
+  overflow: visible;
+  shape-rendering: geometricPrecision;
+}
+.sa-quota-arc-hit {
+  stroke: transparent;
+  stroke-width: 6.5;
+  stroke-linecap: round;
+  fill: none;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.sa-quota-arc-track {
+  stroke: var(--sa-quota-used);
+  stroke-width: 2.05;
+  stroke-linecap: round;
+  fill: none;
+  pointer-events: none;
+  transition: stroke-dasharray 220ms ease, stroke-dashoffset 220ms ease, opacity 160ms ease;
+}
+.sa-quota-arc-fill {
+  stroke: var(--sa-quota-remain);
+  stroke-width: 2.05;
+  stroke-linecap: round;
+  fill: none;
+  pointer-events: none;
+  transition: stroke-dasharray 220ms ease, stroke 140ms ease, opacity 160ms ease;
+}
+.sa-quota-ring-btn[data-hover-arc="5h"] #ag-sa-quota-5h-fill {
+  stroke: var(--sa-quota-remain-active);
+}
+.sa-quota-ring-btn[data-hover-arc="5h"] #ag-sa-quota-week-fill,
+.sa-quota-ring-btn[data-hover-arc="5h"] #ag-sa-quota-week-track {
+  opacity: 0.55;
+}
+.sa-quota-ring-btn[data-hover-arc="weekly"] #ag-sa-quota-week-fill {
+  stroke: var(--sa-quota-remain-active);
+}
+.sa-quota-ring-btn[data-hover-arc="weekly"] #ag-sa-quota-5h-fill,
+.sa-quota-ring-btn[data-hover-arc="weekly"] #ag-sa-quota-5h-track {
+  opacity: 0.55;
+}
+.sa-quota-ring-btn[data-state="unknown"] .sa-quota-arc-track {
+  opacity: 0.48;
+}
+.sa-quota-center-diamond {
+  fill: var(--sa-quota-diamond);
+  pointer-events: none;
+  transition: fill 160ms ease, opacity 160ms ease;
+}
+.sa-quota-ring-btn:hover .sa-quota-center-diamond,
+.sa-quota-ring-btn[aria-expanded="true"] .sa-quota-center-diamond {
+  fill: var(--sa-quota-diamond-active);
+}
+
+/* 自绘单行分弧短提示（顶层 Portal 渲染，脱离侧栏 overflow 裁切） */
+.sa-quota-tip {
+  position: fixed;
+  z-index: ${POPOVER_Z_INDEX};
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--sa-quota-tip-bg);
+  border: 1px solid var(--sa-quota-card-border);
+  box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.36), 0 2px 6px rgba(0, 0, 0, 0.18);
+  color: var(--sa-text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  user-select: none;
+  backdrop-filter: blur(16px) saturate(1.3);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+}
+.sa-quota-tip[hidden] { display: none !important; }
+
+/* Codex 风格双弧额度详情卡（顶层 Portal 渲染，靠近圆环、整行悬停反馈、管理用量入口） */
+.sa-quota-card {
+  position: fixed;
+  z-index: ${POPOVER_Z_INDEX};
+  width: 248px;
+  max-width: calc(100vw - 16px);
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--sa-quota-card-bg);
+  border: 1px solid var(--sa-quota-card-border);
+  box-shadow: 0 16px 40px -10px rgba(0, 0, 0, 0.45), 0 4px 12px -2px rgba(0, 0, 0, 0.22);
+  color: var(--sa-text);
+  pointer-events: auto;
+  user-select: none;
+  backdrop-filter: blur(22px) saturate(1.4);
+  -webkit-backdrop-filter: blur(22px) saturate(1.4);
+  transform-origin: bottom left;
+}
+.sa-quota-card[hidden] { display: none !important; }
+.sa-quota-card-head {
+  padding: 6px 10px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sa-quota-card-title {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--sa-text-muted);
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sa-quota-card-sub {
+  font-size: 10.5px;
+  color: var(--sa-text-muted);
+  opacity: 0.88;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sa-quota-card-sub[hidden] { display: none !important; }
+.sa-quota-card-sep {
+  height: 1px;
+  background: var(--sa-border);
+  margin: 4px 4px;
+}
+.sa-quota-card-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sa-quota-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  transition: background-color 120ms ease;
+}
+.sa-quota-card-row:hover {
+  background: var(--sa-quota-card-hover);
+}
+.sa-quota-card-row[hidden] { display: none !important; }
+.sa-quota-card-row-left {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.sa-quota-card-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--sa-text);
+  line-height: 1.3;
+}
+.sa-quota-card-reset {
+  font-size: 10.5px;
+  color: var(--sa-text-muted);
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.sa-quota-card-reset[hidden] { display: none !important; }
+.sa-quota-card-val {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--sa-text-sec);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.sa-quota-card-val[data-tone="warn"] { color: var(--sa-warn); }
+.sa-quota-card-val[data-tone="danger"] { color: var(--sa-danger); }
+.sa-quota-card-action {
+  appearance: none;
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sa-text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 120ms ease, transform 120ms ease;
+}
+.sa-quota-card-action:hover {
+  background: var(--sa-quota-card-hover);
+}
+.sa-quota-card-action:active {
+  transform: scale(0.985);
+}
+.sa-quota-card-action:focus-visible {
+  outline: 2px solid var(--sa-accent-border);
+  outline-offset: -2px;
+  background: var(--sa-quota-card-hover);
 }
 .sa-sub {
   font-size: 11px;
@@ -939,7 +1405,7 @@ function createSidebarAccountController(deps = {}) {
   .sa-trigger, .sa-chevron, .sa-unfold-path, .sa-popover, .sa-hover-pill,
   .sa-opt, .sa-action, .sa-anim-item-reveal, .sa-anim-dock-up,
   .sa-anim-trigger-settle, .sa-anim-check-draw, .sa-anim-check-glow,
-  .sa-action.is-spinning svg {
+  .sa-action.is-spinning svg, .sa-quota-ring-btn, .sa-quota-arc-fill, .sa-quota-arc-track {
     transition: none !important;
     animation: none !important;
     filter: none !important;
@@ -958,11 +1424,22 @@ function createSidebarAccountController(deps = {}) {
       <span id="ag-sa-status-dot" class="sa-status-dot" data-tone="muted"></span>
     </span>
   </button>
-  <button id="ag-sa-trigger" class="sa-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="ag-sa-popover">
+  <div id="ag-sa-trigger" class="sa-trigger" role="button" tabindex="0" aria-haspopup="menu" aria-expanded="false" aria-controls="ag-sa-popover">
     <span class="sa-meta">
       <span class="sa-name-row">
         <span id="ag-sa-name" class="sa-name">--</span>
         <span id="ag-sa-plan" class="sa-plan">--</span>
+        <button id="ag-sa-quota-ring" class="sa-quota-ring-btn" type="button" aria-label="模型额度" aria-haspopup="dialog" aria-expanded="false" data-state="unknown" hidden>
+          <svg class="sa-quota-ring-svg" viewBox="0 0 20 20" width="20" height="20" fill="none" shape-rendering="geometricPrecision" aria-hidden="true">
+            <path id="ag-sa-quota-5h-hit" class="sa-quota-arc-hit" data-quota-arc="5h" d="M 5.53 3.85 A 7.6 7.6 0 0 1 14.47 3.85"/>
+            <path id="ag-sa-quota-5h-track" class="sa-quota-arc-track" data-quota-arc="5h" d="M 5.53 3.85 A 7.6 7.6 0 0 1 14.47 3.85" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="0"/>
+            <path id="ag-sa-quota-5h-fill" class="sa-quota-arc-fill" data-quota-arc="5h" d="M 5.53 3.85 A 7.6 7.6 0 0 1 14.47 3.85" pathLength="100" stroke-dasharray="0 100" stroke-dashoffset="0"/>
+            <path id="ag-sa-quota-week-hit" class="sa-quota-arc-hit" data-quota-arc="weekly" d="M 16.45 5.97 A 7.6 7.6 0 1 1 3.55 5.97"/>
+            <path id="ag-sa-quota-week-track" class="sa-quota-arc-track" data-quota-arc="weekly" d="M 16.45 5.97 A 7.6 7.6 0 1 1 3.55 5.97" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="0"/>
+            <path id="ag-sa-quota-week-fill" class="sa-quota-arc-fill" data-quota-arc="weekly" d="M 16.45 5.97 A 7.6 7.6 0 1 1 3.55 5.97" pathLength="100" stroke-dasharray="0 100" stroke-dashoffset="0"/>
+            <rect id="ag-sa-quota-center" class="sa-quota-center-diamond" x="8.35" y="8.35" width="3.3" height="3.3" rx="0.65" transform="rotate(45 10 10)"/>
+          </svg>
+        </button>
       </span>
       <span id="ag-sa-sub" class="sa-sub">--</span>
     </span>
@@ -972,8 +1449,46 @@ function createSidebarAccountController(deps = {}) {
         <path class="sa-unfold-path" d="M7 14l5 5 5-5"/>
       </svg>
     </span>
-  </button>
   </div>
+  </div>
+</div>`.trim();
+  }
+
+  function buildQuotaPortalMarkup() {
+    return `
+<div id="ag-sa-quota-tooltip" class="sa-quota-tip" role="tooltip" hidden></div>
+<div id="ag-sa-quota-card" class="sa-quota-card" role="dialog" aria-label="模型额度详情" hidden>
+  <div class="sa-quota-card-head">
+    <div id="ag-sa-quota-card-title" class="sa-quota-card-title">--</div>
+    <div id="ag-sa-quota-card-sub" class="sa-quota-card-sub" hidden></div>
+  </div>
+  <div class="sa-quota-card-sep" aria-hidden="true"></div>
+  <div class="sa-quota-card-rows">
+    <div id="ag-sa-quota-row-5h" class="sa-quota-card-row" data-window="5h">
+      <div class="sa-quota-card-row-left">
+        <span id="ag-sa-quota-lbl-5h" class="sa-quota-card-label">5 小时额度</span>
+        <span id="ag-sa-quota-reset-5h" class="sa-quota-card-reset" hidden></span>
+      </div>
+      <span id="ag-sa-quota-val-5h" class="sa-quota-card-val">--</span>
+    </div>
+    <div id="ag-sa-quota-row-week" class="sa-quota-card-row" data-window="weekly">
+      <div class="sa-quota-card-row-left">
+        <span id="ag-sa-quota-lbl-week" class="sa-quota-card-label">每周额度</span>
+        <span id="ag-sa-quota-reset-week" class="sa-quota-card-reset" hidden></span>
+      </div>
+      <span id="ag-sa-quota-val-week" class="sa-quota-card-val">--</span>
+    </div>
+    <div id="ag-sa-quota-row-credits" class="sa-quota-card-row" data-window="credits" hidden>
+      <div class="sa-quota-card-row-left">
+        <span id="ag-sa-quota-lbl-credits" class="sa-quota-card-label">可用点数</span>
+      </div>
+      <span id="ag-sa-quota-val-credits" class="sa-quota-card-val">--</span>
+    </div>
+  </div>
+  <div class="sa-quota-card-sep" aria-hidden="true"></div>
+  <button id="ag-sa-quota-manage-btn" class="sa-quota-card-action" type="button">
+    <span id="ag-sa-quota-manage-lbl">管理用量</span>
+  </button>
 </div>`.trim();
   }
 
@@ -1154,6 +1669,8 @@ function createSidebarAccountController(deps = {}) {
       ensureHostCreated();
     }
     if (!shadowRoot) return false;
+    closeQuotaCard(false);
+    hideQuotaTooltip();
     if (closeAnimTimer) {
       clearTimeout(closeAnimTimer);
       closeAnimTimer = null;
@@ -1300,6 +1817,258 @@ function createSidebarAccountController(deps = {}) {
       if (popoverHostEl) {
         try { syncThemeTarget(popoverHostEl); } catch { }
       }
+      if (quotaPortalHostEl) {
+        try { syncThemeTarget(quotaPortalHostEl); } catch { }
+      }
+    }
+  }
+
+  function detectQuotaArcFromEvent(ev, ringBtn) {
+    const directArc = ev?.target?.getAttribute?.('data-quota-arc')
+      || ev?.target?.closest?.('[data-quota-arc]')?.getAttribute?.('data-quota-arc');
+    if (directArc === '5h' || directArc === 'weekly') return directArc;
+    try {
+      const rect = ringBtn?.getBoundingClientRect?.();
+      if (rect && rect.width > 0 && rect.height > 0 && Number.isFinite(Number(ev?.clientX)) && Number.isFinite(Number(ev?.clientY))) {
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const dx = Number(ev.clientX) - cx;
+        const dy = Number(ev.clientY) - cy;
+        // 12 点钟方向为 0deg，上弧覆盖 [-52deg, +52deg]，其余区域归下弧，实现全区域零死区平滑跨弧切换
+        const deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
+        return Math.abs(deg) <= 52 ? '5h' : 'weekly';
+      }
+    } catch { }
+    return '5h';
+  }
+
+  function formatQuotaTipText(arcKey) {
+    const s = getQuotaUiStrings(lastLang);
+    const dq = lastDualQuota || { pct5h: null, pctWeekly: null };
+    if (arcKey === 'weekly') {
+      const pct = dq.pctWeekly === null ? null : Math.round(dq.pctWeekly);
+      return s.tipFmt(s.arcWeeklyLabel, pct);
+    }
+    const pct = dq.pct5h === null ? null : Math.round(dq.pct5h);
+    return s.tipFmt(s.arc5hLabel, pct);
+  }
+
+  function positionQuotaTooltip() {
+    const tip = getQuotaEl('ag-sa-quota-tooltip');
+    const ringBtn = shadowRoot?.getElementById?.('ag-sa-quota-ring');
+    if (!tip || tip.hidden || !ringBtn) return;
+    try {
+      const r = ringBtn.getBoundingClientRect?.();
+      if (!r || (r.width <= 0 && r.height <= 0)) return;
+      const vw = (typeof window !== 'undefined' && window.innerWidth) || 1280;
+      const vh = (typeof window !== 'undefined' && window.innerHeight) || 800;
+      const tipW = tip.offsetWidth || 136;
+      const tipH = tip.offsetHeight || 28;
+      let left = Math.round(r.right + 10);
+      let top = Math.round(r.top + r.height / 2 - tipH / 2);
+      if (left + tipW > vw - 8) {
+        left = Math.max(8, Math.round(r.left - tipW - 10));
+      }
+      if (top < 8) top = 8;
+      if (top + tipH > vh - 8) top = Math.max(8, vh - tipH - 8);
+      tip.style.left = `${left}px`;
+      tip.style.top = `${top}px`;
+    } catch { }
+  }
+
+  function showQuotaTooltip(arcKey) {
+    if (disposed || quotaCardOpen || menuOpen) return;
+    const ringBtn = shadowRoot?.getElementById?.('ag-sa-quota-ring');
+    if (!ringBtn || ringBtn.hidden) return;
+    const tip = getQuotaEl('ag-sa-quota-tooltip');
+    if (!tip) return;
+    const nextArc = arcKey === 'weekly' ? 'weekly' : '5h';
+    hoveredQuotaArc = nextArc;
+    ringBtn.setAttribute('data-hover-arc', nextArc);
+    if (quotaPortalHostEl && document.body && quotaPortalHostEl.parentElement !== document.body) {
+      try { document.body.appendChild(quotaPortalHostEl); } catch { }
+    }
+    if (quotaPortalHostEl) quotaPortalHostEl.hidden = false;
+    syncTheme();
+    tip.textContent = formatQuotaTipText(nextArc);
+    tip.setAttribute('data-arc', nextArc);
+    tip.hidden = false;
+    positionQuotaTooltip();
+  }
+
+  function hideQuotaTooltip() {
+    hoveredQuotaArc = null;
+    const ringBtn = shadowRoot?.getElementById?.('ag-sa-quota-ring');
+    ringBtn?.removeAttribute?.('data-hover-arc');
+    const tip = getQuotaEl('ag-sa-quota-tooltip');
+    if (tip) {
+      tip.hidden = true;
+      tip.removeAttribute?.('data-arc');
+    }
+    if (!quotaCardOpen && quotaPortalHostEl) {
+      quotaPortalHostEl.hidden = true;
+    }
+  }
+
+  function syncQuotaCardContent() {
+    const s = getQuotaUiStrings(lastLang);
+    const dq = lastDualQuota || {
+      pct5h: null,
+      pctWeekly: null,
+      poolTitle: '',
+      isFallbackPool: false,
+      reset5h: '',
+      resetWeekly: '',
+      credits: null
+    };
+    const titleEl = getQuotaEl('ag-sa-quota-card-title');
+    const subEl = getQuotaEl('ag-sa-quota-card-sub');
+    const lbl5h = getQuotaEl('ag-sa-quota-lbl-5h');
+    const reset5h = getQuotaEl('ag-sa-quota-reset-5h');
+    const val5h = getQuotaEl('ag-sa-quota-val-5h');
+    const lblWk = getQuotaEl('ag-sa-quota-lbl-week');
+    const resetWk = getQuotaEl('ag-sa-quota-reset-week');
+    const valWk = getQuotaEl('ag-sa-quota-val-week');
+    const rowCredits = getQuotaEl('ag-sa-quota-row-credits');
+    const lblCredits = getQuotaEl('ag-sa-quota-lbl-credits');
+    const valCredits = getQuotaEl('ag-sa-quota-val-credits');
+    const manageLbl = getQuotaEl('ag-sa-quota-manage-lbl');
+
+    const planTitle = lastPlanInfo?.fullText || lastPlanInfo?.text || s.unknown;
+    if (titleEl) {
+      titleEl.textContent = `${s.sourcePrefix}${planTitle}`;
+      titleEl.title = titleEl.textContent;
+    }
+    if (subEl) {
+      if (dq.isFallbackPool && dq.poolTitle) {
+        subEl.textContent = `${s.fallbackPoolPrefix}${dq.poolTitle}`;
+        subEl.hidden = false;
+      } else if (dq.poolTitle) {
+        subEl.textContent = dq.currentModelLabel && dq.currentModelLabel !== dq.poolTitle
+          ? `${dq.currentModelLabel} · ${dq.poolTitle}`
+          : dq.poolTitle;
+        subEl.hidden = false;
+      } else {
+        subEl.textContent = '';
+        subEl.hidden = true;
+      }
+    }
+    if (lbl5h) lbl5h.textContent = s.row5hTitle;
+    if (reset5h) {
+      const rTxt = dq.reset5h || dq.reset5hTime || '';
+      reset5h.textContent = rTxt ? `${s.resetPrefix}${rTxt}` : '';
+      reset5h.hidden = !rTxt;
+    }
+    if (val5h) {
+      if (dq.pct5h === null) {
+        val5h.textContent = s.unknown;
+        val5h.removeAttribute('data-tone');
+      } else {
+        const n = Math.round(dq.pct5h);
+        val5h.textContent = s.leftFmt(n);
+        if (n <= 15) val5h.setAttribute('data-tone', 'danger');
+        else if (n <= 30) val5h.setAttribute('data-tone', 'warn');
+        else val5h.removeAttribute('data-tone');
+      }
+    }
+    if (lblWk) lblWk.textContent = s.rowWeeklyTitle;
+    if (resetWk) {
+      const rTxt = dq.resetWeekly || dq.resetWeeklyTime || '';
+      resetWk.textContent = rTxt ? `${s.resetPrefix}${rTxt}` : '';
+      resetWk.hidden = !rTxt;
+    }
+    if (valWk) {
+      if (dq.pctWeekly === null) {
+        valWk.textContent = s.unknown;
+        valWk.removeAttribute('data-tone');
+      } else {
+        const n = Math.round(dq.pctWeekly);
+        valWk.textContent = s.leftFmt(n);
+        if (n <= 15) valWk.setAttribute('data-tone', 'danger');
+        else if (n <= 30) valWk.setAttribute('data-tone', 'warn');
+        else valWk.removeAttribute('data-tone');
+      }
+    }
+    if (rowCredits) {
+      if (dq.credits && Number.isFinite(Number(dq.credits.remaining))) {
+        rowCredits.hidden = false;
+        if (lblCredits) lblCredits.textContent = s.creditsTitle;
+        if (valCredits) valCredits.textContent = `${dq.credits.remaining} ${dq.credits.unit || 'credits'}`;
+      } else {
+        rowCredits.hidden = true;
+      }
+    }
+    if (manageLbl) manageLbl.textContent = s.manageUsage;
+  }
+
+  function positionQuotaCard() {
+    const card = getQuotaEl('ag-sa-quota-card');
+    const ringBtn = shadowRoot?.getElementById?.('ag-sa-quota-ring');
+    if (!card || card.hidden || !ringBtn) return;
+    try {
+      const r = ringBtn.getBoundingClientRect?.();
+      const hostR = hostEl?.getBoundingClientRect?.();
+      const vw = (typeof window !== 'undefined' && window.innerWidth) || 1280;
+      const vh = (typeof window !== 'undefined' && window.innerHeight) || 800;
+      const cardW = Math.min(248, Math.max(210, vw - 16));
+      card.style.width = `${cardW}px`;
+      const cardH = card.offsetHeight > 0 ? card.offsetHeight : 186;
+
+      let left;
+      let bottom;
+      if (compactMode) {
+        // 折叠态对照 Codex 录屏：在圆环右侧展开，底部贴齐圆环附近，完全不受窄侧栏 overflow 裁切
+        left = r && r.width > 0 ? Math.round(r.right + 10) : 56;
+        bottom = r && r.height > 0 ? Math.max(8, Math.round(vh - r.bottom)) : 12;
+      } else {
+        // 展开态：贴在侧栏内侧、圆环正上方附近展开
+        const anchorLeft = hostR && hostR.width > 0 ? Math.round(hostR.left) : (r ? Math.round(r.left) : 8);
+        left = anchorLeft;
+        bottom = r && r.height > 0 ? Math.max(8, Math.round(vh - r.top + 8)) : 56;
+      }
+      if (left + cardW > vw - 8) left = Math.max(8, vw - cardW - 8);
+      if (left < 8) left = 8;
+      if (vh - bottom - cardH < 8) {
+        bottom = Math.max(8, Math.min(bottom, vh - cardH - 8));
+      }
+      card.style.left = `${left}px`;
+      card.style.bottom = `${bottom}px`;
+      card.style.top = 'auto';
+    } catch { }
+  }
+
+  function openQuotaCard() {
+    if (disposed) return false;
+    const ringBtn = shadowRoot?.getElementById?.('ag-sa-quota-ring');
+    if (!ringBtn || ringBtn.hidden) return false;
+    const card = getQuotaEl('ag-sa-quota-card');
+    if (!card) return false;
+    if (menuOpen) closeMenu(false, true);
+    hideQuotaTooltip();
+    quotaCardOpen = true;
+    ringBtn.setAttribute('aria-expanded', 'true');
+    if (quotaPortalHostEl && document.body && quotaPortalHostEl.parentElement !== document.body) {
+      try { document.body.appendChild(quotaPortalHostEl); } catch { }
+    }
+    if (quotaPortalHostEl) quotaPortalHostEl.hidden = false;
+    syncTheme();
+    syncQuotaCardContent();
+    card.hidden = false;
+    positionQuotaCard();
+    return true;
+  }
+
+  function closeQuotaCard(restoreFocus = false) {
+    quotaCardOpen = false;
+    const ringBtn = shadowRoot?.getElementById?.('ag-sa-quota-ring');
+    ringBtn?.setAttribute?.('aria-expanded', 'false');
+    const card = getQuotaEl('ag-sa-quota-card');
+    if (card) card.hidden = true;
+    if (!hoveredQuotaArc && quotaPortalHostEl) {
+      quotaPortalHostEl.hidden = true;
+    }
+    if (restoreFocus && ringBtn && typeof ringBtn.focus === 'function') {
+      try { ringBtn.focus({ preventScroll: true }); } catch { ringBtn.focus(); }
     }
   }
 
@@ -1401,8 +2170,14 @@ function createSidebarAccountController(deps = {}) {
     const switchedAccount = Boolean(lastActiveAccountId && activeIdNow && lastActiveAccountId !== activeIdNow);
     lastActiveAccountId = activeIdNow;
 
+    const quotaView = st.quotaView || null;
+    if (st.lang) lastLang = String(st.lang);
+    const dualQuota = resolveDualWindowQuota(activeAcc, quotaView);
+    lastDualQuota = dualQuota;
+
     const sig = JSON.stringify({
       menuOpen,
+      quotaCardOpen,
       switchingEmail,
       hideEmail,
       busy,
@@ -1411,6 +2186,18 @@ function createSidebarAccountController(deps = {}) {
       lastActionFeedback,
       lastActionTone,
       lang: t('sidebarAccount.quickSwitch'),
+      uiLang: lastLang,
+      dualQuota: [
+        dualQuota.hasAny,
+        dualQuota.pct5h,
+        dualQuota.pctWeekly,
+        dualQuota.poolKey,
+        dualQuota.poolTitle,
+        dualQuota.isFallbackPool,
+        dualQuota.reset5h,
+        dualQuota.resetWeekly,
+        dualQuota.credits ? `${dualQuota.credits.remaining}:${dualQuota.credits.unit}` : ''
+      ],
       active: activeAcc ? [activeAcc.accountId || activeAcc.email, activeAcc.name, activeAcc.email, activeAcc.maskedEmail, activeAcc.planLabel || activeAcc.tierName, activeAcc.profilePictureUrl ? activeAcc.profilePictureUrl.slice(0, 48) : '', activeAcc.suspended, activeAcc.authInvalid] : null,
       list: accounts.map((a) => [a.accountId || a.email, a.isActive, a.name, a.email, a.maskedEmail, a.planLabel || a.tierName, a.profilePictureUrl ? a.profilePictureUrl.slice(0, 48) : '', a.suspended, a.authInvalid, a.lastQuotaUpdatedAtMs, resolveCompactQuotaHint(a).text])
     });
@@ -1423,12 +2210,18 @@ function createSidebarAccountController(deps = {}) {
     const statusDot = shadowRoot.getElementById('ag-sa-status-dot');
     const nameEl = shadowRoot.getElementById('ag-sa-name');
     const planEl = shadowRoot.getElementById('ag-sa-plan');
+    const quotaRingEl = shadowRoot.getElementById('ag-sa-quota-ring');
+    const arc5hFill = shadowRoot.getElementById('ag-sa-quota-5h-fill');
+    const arc5hTrack = shadowRoot.getElementById('ag-sa-quota-5h-track');
+    const arcWeekFill = shadowRoot.getElementById('ag-sa-quota-week-fill');
+    const arcWeekTrack = shadowRoot.getElementById('ag-sa-quota-week-track');
     const subEl = shadowRoot.getElementById('ag-sa-sub');
 
     const activeDisplayEmail = formatAccountEmailForDisplay(activeAcc, hideEmail);
     const dispName = activeAcc?.name || activeDisplayEmail || t('sidebarAccount.unsigned');
     const dispSub = activeAcc ? activeDisplayEmail : t('sidebarAccount.clickToSignIn');
-    const planInfo = activeAcc ? normalizePlanBadge(activeAcc) : { text: '', isUltra: false, unknown: true };
+    const planInfo = activeAcc ? normalizePlanBadge(activeAcc, quotaView) : { text: '', fullText: '', isUltra: false, unknown: true };
+    lastPlanInfo = planInfo;
 
     renderAvatarNode(avatarEl, avatarTxt, activeAcc);
     const avatarBtnEl = shadowRoot.getElementById('ag-sa-avatar-btn');
@@ -1443,7 +2236,7 @@ function createSidebarAccountController(deps = {}) {
         // 紧凑模式：头像按钮承担切号菜单入口
         avatarBtnEl.setAttribute('aria-label', `${t('sidebarAccount.triggerAria')} ${dispName}`);
         avatarBtnEl.setAttribute('aria-haspopup', 'menu');
-        avatarBtnEl.title = `${dispName}${planInfo.text ? ` · ${planInfo.text}` : ''}`;
+        avatarBtnEl.title = `${dispName}${planInfo.fullText ? ` · ${planInfo.fullText}` : ''}`;
         avatarBtnEl.removeAttribute?.('data-om-profile-entry');
       } else {
         avatarBtnEl.setAttribute('aria-label', profileHint);
@@ -1460,12 +2253,81 @@ function createSidebarAccountController(deps = {}) {
     if (planEl) {
       planEl.hidden = !planInfo.text;
       planEl.textContent = planInfo.text;
+      planEl.title = planInfo.fullText || planInfo.text;
       planEl.className = `sa-plan${planInfo.isUltra ? ' is-ultra' : ''}`;
+    }
+    if (quotaRingEl) {
+      const qStrings = getQuotaUiStrings(lastLang);
+      // 已退出账号时隐藏双弧额度环，并同步收起短提示与详情卡
+      quotaRingEl.hidden = !activeAcc;
+      if (!activeAcc) {
+        if (quotaCardOpen) closeQuotaCard(false);
+        if (hoveredQuotaArc) hideQuotaTooltip();
+      }
+      quotaRingEl.setAttribute('data-state', dualQuota.hasAny ? 'ready' : 'unknown');
+      quotaRingEl.setAttribute('data-5h-pct', dualQuota.pct5h === null ? '' : String(Math.round(dualQuota.pct5h)));
+      quotaRingEl.setAttribute('data-week-pct', dualQuota.pctWeekly === null ? '' : String(Math.round(dualQuota.pctWeekly)));
+      quotaRingEl.setAttribute('data-pool-key', dualQuota.poolKey || '');
+      quotaRingEl.setAttribute('data-pool-title', dualQuota.poolTitle || '');
+      quotaRingEl.setAttribute('aria-label', qStrings.ringAria);
+      // 移除原生 title，确保分弧悬停只呈现自绘短提示，绝不与浏览器原生 title 重叠
+      quotaRingEl.removeAttribute?.('title');
+      const applyArc = (fillNode, trackNode, pctVal) => {
+        if (pctVal === null) {
+          if (trackNode) {
+            trackNode.setAttribute?.('stroke-dasharray', '100 100');
+            trackNode.setAttribute?.('stroke-dashoffset', '0');
+            if (trackNode.style) trackNode.style.opacity = '0.45';
+          }
+          if (fillNode) {
+            fillNode.setAttribute?.('stroke-dasharray', '0 100');
+            if (fillNode.style) fillNode.style.opacity = '0';
+          }
+          return;
+        }
+        const remain = Math.max(0, Math.min(100, pctVal));
+        const used = Math.max(0, 100 - remain);
+        // 复用 PR #180 的分段绘制算法：轨道仅绘 [remain, 100]，杜绝低 DPI 边缘抗锯齿透底
+        if (trackNode) {
+          if (used <= 0.1) {
+            trackNode.setAttribute?.('stroke-dasharray', '0 100');
+            trackNode.setAttribute?.('stroke-dashoffset', '0');
+            if (trackNode.style) trackNode.style.opacity = '0';
+          } else {
+            trackNode.setAttribute?.('stroke-dasharray', `${used.toFixed(1)} 100`);
+            trackNode.setAttribute?.('stroke-dashoffset', `${(-remain).toFixed(1)}`);
+            if (trackNode.style) trackNode.style.opacity = '1';
+          }
+        }
+        if (fillNode) {
+          if (remain <= 0.1) {
+            fillNode.setAttribute?.('stroke-dasharray', '0 100');
+            if (fillNode.style) fillNode.style.opacity = '0';
+          } else {
+            fillNode.setAttribute?.('stroke-dasharray', `${remain.toFixed(1)} 100`);
+            if (fillNode.style) fillNode.style.opacity = '1';
+          }
+        }
+      };
+      applyArc(arc5hFill, arc5hTrack, dualQuota.pct5h);
+      applyArc(arcWeekFill, arcWeekTrack, dualQuota.pctWeekly);
+      if (hoveredQuotaArc && !quotaCardOpen && activeAcc) {
+        const tip = getQuotaEl('ag-sa-quota-tooltip');
+        if (tip && !tip.hidden) {
+          tip.textContent = formatQuotaTipText(hoveredQuotaArc);
+          positionQuotaTooltip();
+        }
+      }
+      if (quotaCardOpen && activeAcc) {
+        syncQuotaCardContent();
+        positionQuotaCard();
+      }
     }
     if (subEl) subEl.textContent = dispSub;
     if (trig) {
-      trig.title = `${dispName}${planInfo.text ? ` · ${planInfo.text}` : ''}`;
-      trig.setAttribute('aria-label', `${t('sidebarAccount.triggerAria')} ${dispName}`);
+      // 不在触发器上挂会压住自绘短提示的原生 title，仅保留完整无障碍名称
+      trig.removeAttribute?.('title');
+      trig.setAttribute('aria-label', `${t('sidebarAccount.triggerAria')} ${dispName}${planInfo.fullText ? ` · ${planInfo.fullText}` : ''}`);
     }
     if (switchedAccount) {
       playSwitchDockAnimation();
@@ -1683,11 +2545,13 @@ function createSidebarAccountController(deps = {}) {
 
     const trig = shadowRoot.getElementById('ag-sa-trigger');
     trig?.addEventListener('click', (ev) => {
+      if (ev?.target?.closest?.('#ag-sa-quota-ring')) return;
       ev?.stopPropagation?.();
       if (menuOpen) closeMenu(false);
       else openMenu();
     });
     trig?.addEventListener('keydown', (ev) => {
+      if (ev?.target?.closest?.('#ag-sa-quota-ring')) return;
       if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'ArrowUp') {
         ev.preventDefault?.();
         if (menuOpen && ev.key === ' ') closeMenu(false);
@@ -1700,6 +2564,72 @@ function createSidebarAccountController(deps = {}) {
       } else if (ev.key === 'Escape' && menuOpen) {
         ev.preventDefault?.();
         closeMenu(true);
+      }
+    });
+
+    // 双弧模型额度圆环：分弧悬停实时切换短提示（零网络请求）+ 单击展开/收起详情卡（阻断冒泡不触切号）
+    const quotaRingBtn = shadowRoot.getElementById('ag-sa-quota-ring');
+    if (quotaRingBtn) {
+      const onRingPointerMove = (ev) => {
+        if (quotaCardOpen || menuOpen) return;
+        const arc = detectQuotaArcFromEvent(ev, quotaRingBtn);
+        if (arc !== hoveredQuotaArc) {
+          showQuotaTooltip(arc);
+        } else {
+          positionQuotaTooltip();
+        }
+      };
+      quotaRingBtn.addEventListener('pointerenter', onRingPointerMove);
+      quotaRingBtn.addEventListener('pointermove', onRingPointerMove);
+      quotaRingBtn.addEventListener('mouseenter', onRingPointerMove);
+      quotaRingBtn.addEventListener('mousemove', onRingPointerMove);
+      quotaRingBtn.addEventListener('pointerleave', () => { hideQuotaTooltip(); });
+      quotaRingBtn.addEventListener('mouseleave', () => { hideQuotaTooltip(); });
+      quotaRingBtn.addEventListener('focus', () => {
+        if (!quotaCardOpen && !menuOpen) showQuotaTooltip('5h');
+      });
+      quotaRingBtn.addEventListener('blur', () => { hideQuotaTooltip(); });
+      quotaRingBtn.addEventListener('pointerdown', (ev) => { ev?.stopPropagation?.(); });
+      quotaRingBtn.addEventListener('mousedown', (ev) => { ev?.stopPropagation?.(); });
+      quotaRingBtn.addEventListener('click', (ev) => {
+        ev?.preventDefault?.();
+        ev?.stopPropagation?.();
+        if (quotaCardOpen) closeQuotaCard(false);
+        else openQuotaCard();
+      });
+      quotaRingBtn.addEventListener('keydown', (ev) => {
+        ev?.stopPropagation?.();
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault?.();
+          if (quotaCardOpen) closeQuotaCard(false);
+          else openQuotaCard();
+        } else if (ev.key === 'Escape' && quotaCardOpen) {
+          ev.preventDefault?.();
+          closeQuotaCard(true);
+        }
+      });
+    }
+
+    const quotaCardEl = getQuotaEl('ag-sa-quota-card');
+    quotaCardEl?.addEventListener('pointerdown', (ev) => { ev?.stopPropagation?.(); });
+    quotaCardEl?.addEventListener('click', (ev) => { ev?.stopPropagation?.(); });
+    quotaCardEl?.addEventListener('keydown', (ev) => {
+      if (quotaCardOpen && ev.key === 'Escape') {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        closeQuotaCard(true);
+      }
+    });
+
+    const manageBtn = getQuotaEl('ag-sa-quota-manage-btn');
+    manageBtn?.addEventListener('click', (ev) => {
+      ev?.preventDefault?.();
+      ev?.stopPropagation?.();
+      closeQuotaCard(false);
+      if (typeof onOpenQuotaBoard === 'function') {
+        try { onOpenQuotaBoard(); } catch { }
+      } else if (typeof onOpenAccountsPage === 'function') {
+        try { onOpenAccountsPage(); } catch { }
       }
     });
 
@@ -1819,8 +2749,9 @@ function createSidebarAccountController(deps = {}) {
     });
   }
 
-  function installPortalQueryDelegation(baseSr, portalSr) {
-    if (!baseSr || !portalSr || baseSr.__agSaPortalDelegated) return;
+  function installPortalQueryDelegation(baseSr, extraRoots) {
+    const roots = (Array.isArray(extraRoots) ? extraRoots : [extraRoots]).filter(Boolean);
+    if (!baseSr || !roots.length || baseSr.__agSaPortalDelegated) return;
     baseSr.__agSaPortalDelegated = true;
     try {
       const origGetById = typeof baseSr.getElementById === 'function' ? baseSr.getElementById.bind(baseSr) : null;
@@ -1829,22 +2760,41 @@ function createSidebarAccountController(deps = {}) {
       if (origGetById) {
         Object.defineProperty(baseSr, 'getElementById', {
           configurable: true,
-          value: (id) => origGetById(id) || portalSr.getElementById?.(id) || null
+          value: (id) => {
+            const local = origGetById(id);
+            if (local) return local;
+            for (const pr of roots) {
+              const found = pr.getElementById?.(id);
+              if (found) return found;
+            }
+            return null;
+          }
         });
       }
       if (origQs) {
         Object.defineProperty(baseSr, 'querySelector', {
           configurable: true,
-          value: (sel) => origQs(sel) || portalSr.querySelector?.(sel) || null
+          value: (sel) => {
+            const local = origQs(sel);
+            if (local) return local;
+            for (const pr of roots) {
+              const found = pr.querySelector?.(sel);
+              if (found) return found;
+            }
+            return null;
+          }
         });
       }
       if (origQsa) {
         Object.defineProperty(baseSr, 'querySelectorAll', {
           configurable: true,
           value: (sel) => {
-            const a = Array.from(origQsa(sel) || []);
-            const b = Array.from(portalSr.querySelectorAll?.(sel) || []);
-            return b.length ? a.concat(b) : a;
+            let out = Array.from(origQsa(sel) || []);
+            for (const pr of roots) {
+              const extra = Array.from(pr.querySelectorAll?.(sel) || []);
+              if (extra.length) out = out.concat(extra);
+            }
+            return out;
           }
         });
       }
@@ -1855,6 +2805,9 @@ function createSidebarAccountController(deps = {}) {
     if (hostEl && shadowRoot) {
       if (popoverHostEl && document.body && popoverHostEl.parentElement !== document.body) {
         try { document.body.appendChild(popoverHostEl); } catch { }
+      }
+      if (quotaPortalHostEl && document.body && quotaPortalHostEl.parentElement !== document.body) {
+        try { document.body.appendChild(quotaPortalHostEl); } catch { }
       }
       return true;
     }
@@ -1878,6 +2831,10 @@ function createSidebarAccountController(deps = {}) {
     if (existingPortal) {
       try { existingPortal.remove(); } catch { }
     }
+    const existingQuotaPortal = document.getElementById?.(QUOTA_PORTAL_HOST_ID);
+    if (existingQuotaPortal) {
+      try { existingQuotaPortal.remove(); } catch { }
+    }
     const popHost = document.createElement('div');
     popHost.id = POPOVER_HOST_ID;
     popHost.setAttribute('data-ag-sidebar-account-popover', 'true');
@@ -1885,6 +2842,7 @@ function createSidebarAccountController(deps = {}) {
     popHost.hidden = true;
     popHost.style.cssText = `position:fixed;inset:0;width:0;height:0;overflow:visible;pointer-events:none;z-index:${POPOVER_Z_INDEX};`;
     const popSr = typeof popHost.attachShadow === 'function' ? popHost.attachShadow({ mode: 'open' }) : null;
+    const delegatedRoots = [];
     if (popSr) {
       const popSt = document.createElement('style');
       popSt.textContent = sharedCss;
@@ -1897,13 +2855,44 @@ function createSidebarAccountController(deps = {}) {
       }
       popoverHostEl = popHost;
       popoverShadowRoot = popSr;
-      installPortalQueryDelegation(sr, popSr);
+      delegatedRoots.push(popSr);
     } else {
       const fallbackWrap = document.createElement('div');
       fallbackWrap.innerHTML = buildPopoverMarkup();
       while (fallbackWrap.firstChild) sr.appendChild(fallbackWrap.firstChild);
       popoverHostEl = null;
       popoverShadowRoot = null;
+    }
+
+    // 独立双弧短提示与详情卡顶层 Portal：避免与切号菜单 hidden 生命周期互相干扰，且永远不受侧栏 overflow 裁切
+    const qPortalHost = document.createElement('div');
+    qPortalHost.id = QUOTA_PORTAL_HOST_ID;
+    qPortalHost.setAttribute('data-ag-sidebar-quota-portal', 'true');
+    qPortalHost.hidden = true;
+    qPortalHost.style.cssText = `position:fixed;inset:0;width:0;height:0;overflow:visible;pointer-events:none;z-index:${POPOVER_Z_INDEX};`;
+    const qPortalSr = typeof qPortalHost.attachShadow === 'function' ? qPortalHost.attachShadow({ mode: 'open' }) : null;
+    if (qPortalSr) {
+      const qSt = document.createElement('style');
+      qSt.textContent = sharedCss;
+      const qWrap = document.createElement('div');
+      qWrap.innerHTML = buildQuotaPortalMarkup();
+      qPortalSr.appendChild(qSt);
+      while (qWrap.firstChild) qPortalSr.appendChild(qWrap.firstChild);
+      if (document.body) {
+        try { document.body.appendChild(qPortalHost); } catch { }
+      }
+      quotaPortalHostEl = qPortalHost;
+      quotaPortalShadowRoot = qPortalSr;
+      delegatedRoots.push(qPortalSr);
+    } else {
+      const qFallbackWrap = document.createElement('div');
+      qFallbackWrap.innerHTML = buildQuotaPortalMarkup();
+      while (qFallbackWrap.firstChild) sr.appendChild(qFallbackWrap.firstChild);
+      quotaPortalHostEl = null;
+      quotaPortalShadowRoot = null;
+    }
+    if (delegatedRoots.length) {
+      installPortalQueryDelegation(sr, delegatedRoots);
     }
 
     hostEl = node;
@@ -1965,6 +2954,8 @@ function createSidebarAccountController(deps = {}) {
           if (disposed) return;
           updateCompactAttr();
           if (menuOpen) positionPopover();
+          if (quotaCardOpen) positionQuotaCard();
+          if (hoveredQuotaArc) positionQuotaTooltip();
         });
         resizeObserver.observe(hostEl.parentElement);
       } catch { }
@@ -1980,6 +2971,12 @@ function createSidebarAccountController(deps = {}) {
     }, 80);
   }
 
+  function onWindowResize() {
+    if (menuOpen) positionPopover();
+    if (quotaCardOpen) positionQuotaCard();
+    if (hoveredQuotaArc) positionQuotaTooltip();
+  }
+
   function start(opts = {}) {
     if (disposed) return false;
     const ok = syncMount();
@@ -1993,8 +2990,14 @@ function createSidebarAccountController(deps = {}) {
           else openMenu(hostAcctBtn);
           return;
         }
-        if (!menuOpen) return;
         const path = typeof ev.composedPath === 'function' ? ev.composedPath() : [];
+        if (quotaCardOpen) {
+          const ringBtn = shadowRoot?.getElementById?.('ag-sa-quota-ring');
+          const inRing = Boolean(ringBtn && (path.includes(ringBtn) || ev.target === ringBtn || ringBtn.contains?.(ev.target)));
+          const inCard = Boolean(quotaPortalHostEl && (path.includes(quotaPortalHostEl) || ev.target === quotaPortalHostEl));
+          if (!inRing && !inCard) closeQuotaCard(false);
+        }
+        if (!menuOpen) return;
         if (hostEl && (path.includes(hostEl) || ev.target === hostEl)) return;
         if (popoverHostEl && (path.includes(popoverHostEl) || ev.target === popoverHostEl)) return;
         closeMenu(false);
@@ -2003,13 +3006,18 @@ function createSidebarAccountController(deps = {}) {
     }
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function' && !keydownHandler) {
       keydownHandler = (ev) => {
+        if (quotaCardOpen && ev.key === 'Escape') {
+          ev.preventDefault?.();
+          closeQuotaCard(true);
+          return;
+        }
         if (menuOpen && ev.key === 'Escape') {
           ev.preventDefault?.();
           closeMenu(true);
         }
       };
       window.addEventListener('keydown', keydownHandler, true);
-      window.addEventListener('resize', positionPopover);
+      window.addEventListener('resize', onWindowResize);
     }
     if (opts.watchDom !== false && typeof MutationObserver === 'function' && typeof document !== 'undefined' && !observer) {
       const target = document.body || document.documentElement;
@@ -2042,6 +3050,8 @@ function createSidebarAccountController(deps = {}) {
       lastFocusBeforeDispose = Boolean(hostEl && (ae === hostEl || hostEl.contains?.(ae)));
     } catch { lastFocusBeforeDispose = false; }
     closeMenu(false, true);
+    closeQuotaCard(false);
+    hideQuotaTooltip();
     if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
     if (closeAnimTimer) { clearTimeout(closeAnimTimer); closeAnimTimer = null; }
     try { observer?.disconnect?.(); } catch { }
@@ -2054,16 +3064,19 @@ function createSidebarAccountController(deps = {}) {
     }
     if (keydownHandler && typeof window !== 'undefined') {
       try { window.removeEventListener('keydown', keydownHandler, true); } catch { }
-      try { window.removeEventListener('resize', positionPopover); } catch { }
+      try { window.removeEventListener('resize', onWindowResize); } catch { }
       keydownHandler = null;
     }
     restoreNativeSettingsButton(lastFocusBeforeDispose);
     try { hostEl?.remove?.(); } catch { }
     try { popoverHostEl?.remove?.(); } catch { }
+    try { quotaPortalHostEl?.remove?.(); } catch { }
     hostEl = null;
     shadowRoot = null;
     popoverHostEl = null;
     popoverShadowRoot = null;
+    quotaPortalHostEl = null;
+    quotaPortalShadowRoot = null;
     origSettingsBtn = null;
     mountedOk = false;
   }
@@ -2074,22 +3087,32 @@ function createSidebarAccountController(deps = {}) {
     syncMount,
     scheduleSync,
     syncTheme,
-    render: () => render(true),
+    render: (force = true) => render(force),
     openMenu,
     closeMenu,
+    openQuotaCard,
+    closeQuotaCard,
+    showQuotaTooltip,
+    hideQuotaTooltip,
     triggerNativeSettingsOpen,
     triggerProfileHomeOpen,
     getHostElement: () => hostEl,
     getShadowRoot: () => shadowRoot,
     getPopoverHostElement: () => popoverHostEl,
     getPopoverShadowRoot: () => popoverShadowRoot,
+    getQuotaPortalHostElement: () => quotaPortalHostEl,
+    getQuotaPortalShadowRoot: () => quotaPortalShadowRoot,
     getStateForTest: () => ({
       disposed,
       mounted: mountedOk,
       menuOpen,
       isClosing,
+      quotaCardOpen,
+      hoveredQuotaArc,
+      dualQuota: lastDualQuota,
       compactMode,
       popoverInBodyPortal: Boolean(popoverHostEl && typeof document !== 'undefined' && popoverHostEl.parentElement === document.body),
+      quotaPortalInBody: Boolean(quotaPortalHostEl && typeof document !== 'undefined' && quotaPortalHostEl.parentElement === document.body),
       popoverZIndex: POPOVER_Z_INDEX,
       origSettingsHidden: Boolean(origSettingsBtn && (origSettingsBtn.hidden || origSettingsBtn.getAttribute?.(ORIG_HIDDEN_ATTR) === 'true')),
       hasOrigSettingsBtn: Boolean(origSettingsBtn),

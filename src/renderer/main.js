@@ -1,6 +1,6 @@
 (function () {
-  const METER_VERSION = '0.9.5';
-  const METER_DISPLAY_VERSION = '0.9.5';
+  const METER_VERSION = '0.9.6';
+  const METER_DISPLAY_VERSION = '0.9.6';
 
   'use strict';
   const __hasCustomHostTransport = typeof globalThis !== 'undefined'
@@ -450,6 +450,8 @@
     return t('quota.age.dayAgo', { n: Math.floor(hrs / 24) });
   }
 
+  let pendingAutoQuotaPersistPromise = null;
+
   function setAutoQuotaSettingsUnified(patch = {}, opts = {}) {
     if (patch.enabled !== undefined || patch.autoQuotaRefreshEnabled !== undefined) {
       autoQuotaRefreshEnabled = Boolean(patch.autoQuotaRefreshEnabled !== undefined ? patch.autoQuotaRefreshEnabled : patch.enabled);
@@ -489,7 +491,7 @@
     }
     if (opts.persist !== false) {
       try {
-        void saveSettingsPayloadBridge?.({
+        const saveTask = saveSettingsPayloadBridge?.({
           autoQuotaRefreshEnabled,
           autoQuotaRefreshIntervalMin,
           perTurnQuotaStatsEnabled,
@@ -501,6 +503,14 @@
             directBackupAccountQuotaQueryEnabled
           }
         });
+        if (saveTask && typeof saveTask.then === 'function') {
+          const tracked = Promise.resolve(saveTask)
+            .catch(() => null)
+            .finally(() => {
+              if (pendingAutoQuotaPersistPromise === tracked) pendingAutoQuotaPersistPromise = null;
+            });
+          pendingAutoQuotaPersistPromise = tracked;
+        }
       } catch { }
     }
     try { renderQuotaBoard?.(Date.now(), { animate: false }); } catch { }
@@ -579,6 +589,37 @@
       return saved === 'high' ? 'high' : 'standard';
     } catch { return 'standard'; }
   })();
+  // Issue #181：五槽位胶囊读数字号（8–14px，默认 10px），完全独立于底栏与回复尾标字号
+  const DEFAULT_CAPSULE_METRIC_FONT_SIZE = 10;
+  function normalizeCapsuleMetricFontSize(raw) {
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= 8 && n <= 14) return Math.round(n);
+    return DEFAULT_CAPSULE_METRIC_FONT_SIZE;
+  }
+  let capsuleMetricFontSize = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_capsule_metric_font_size') : null;
+      return saved != null && saved !== '' ? normalizeCapsuleMetricFontSize(saved) : DEFAULT_CAPSULE_METRIC_FONT_SIZE;
+    } catch { return DEFAULT_CAPSULE_METRIC_FONT_SIZE; }
+  })();
+  function setCapsuleMetricFontSize(rawPx, opts = {}) {
+    const nextPx = normalizeCapsuleMetricFontSize(rawPx);
+    const changed = nextPx !== capsuleMetricFontSize;
+    capsuleMetricFontSize = nextPx;
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem('ag_capsule_metric_font_size', String(capsuleMetricFontSize));
+    } catch { }
+    if (changed && opts.persist !== false) {
+      void saveSettingsPayloadBridge?.({ uiPreferences: { capsuleMetricFontSize } });
+    }
+    if (mainCapsuleRenderSnapshot && topbarMorphToolbarCtrl) {
+      mainCapsuleRenderSnapshot = { ...mainCapsuleRenderSnapshot, metricFontSizePx: capsuleMetricFontSize };
+      try { topbarMorphToolbarCtrl.render(mainCapsuleRenderSnapshot); } catch { }
+    } else if (typeof syncTopbarUsageChrome === 'function') {
+      try { syncTopbarUsageChrome(); } catch { }
+    }
+    return capsuleMetricFontSize;
+  }
   function setAttrIfChanged(node, name, value) {
     if (!node || typeof node.setAttribute !== 'function') return false;
     const next = String(value);
@@ -756,6 +797,16 @@
       return saved === 'false' ? false : true;
     } catch { return true; }
   })();
+  const VALID_TOPBAR_USAGE_STYLES = ['capsule', 'classic', 'off'];
+  let topbarUsageStyle = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_topbar_usage_style') : null;
+      if (VALID_TOPBAR_USAGE_STYLES.includes(saved)) return saved;
+    } catch { }
+    return mainCapsuleEnabled ? 'capsule' : 'classic';
+  })();
+  if (topbarUsageStyle === 'capsule') mainCapsuleEnabled = true;
+  else mainCapsuleEnabled = false;
   let mainCapsuleUserExpandedWhileAuxOpen = false;
   let mainCapsuleRenderSnapshot = null;
   let mainCapsuleWidthOverrideForTest = null;
@@ -765,6 +816,11 @@
   let mainCapsuleHostEl = null;
   const MAIN_CAPSULE_FLAT_MIN_WIDTH_PX = 760;
   let mainCapsuleShadow = null;
+  let classicTopbarHostEl = null;
+  let classicTopbarShadow = null;
+  let classicTopbarMountedOnce = false;
+  const CLASSIC_QUOTA_RING_ANCHOR = 'classic-quota-ring';
+  let activePickerAnchorEl = null;
   let mainCapsuleResizeObserver = null;
   let mainCapsuleObservedPane = null;
   let mainCapsuleLastAnchorKind = '';
@@ -925,11 +981,8 @@
     } catch { }
     return list.includes(legacyStyle);
   };
-  // 旧顶栏径向展开（点旧顶栏圆环展开扇形）随旧入口一并下线；汇总菜单改为悬停额度圆环展开
-  let radialTopbarEnabled = (() => {
-    try { if (typeof localStorage !== 'undefined') localStorage.removeItem('ag_radial_topbar_enabled'); } catch { }
-    return false;
-  })();
+  // 经典顶栏上下文圆环径向展开独立开关（ag_radial_topbar_enabled），与底栏径向展开相互独立
+  let radialTopbarEnabled = readRadialSwitchPref('ag_radial_topbar_enabled', legacyQuickMenuStyle, ['topbar']);
   let radialBottombarEnabled = readRadialSwitchPref('ag_radial_bottombar_enabled', legacyQuickMenuStyle, ['bottombar']);
   let radialOrbHidden = (() => {
     try {
@@ -986,6 +1039,7 @@
   host.setAttribute('data-layout', 'wide');
   host.setAttribute('data-dock', dockPosition);
   host.setAttribute('data-topbar-mode', topbarMode);
+  host.setAttribute('data-topbar-usage-style', topbarUsageStyle);
   host.setAttribute('data-panel-dock-mode', panelDockMode);
   host.setAttribute('data-aux-coexist-mode', auxCoexistMode);
   host.setAttribute('data-cli-color-mode', cliIconColorMode);
@@ -2365,6 +2419,21 @@
   activeDisposers.add(earlyForceDispose);
   activeDisposers.add(() => hideTurnFooterHoverCardImmediate());
 
+  function findTopRightHostTitlebar(candidates) {
+    if (!Array.isArray(candidates) || !candidates.length) return null;
+    let best = null, bestTop = Infinity, bestRight = -Infinity;
+    for (const node of candidates) {
+      const rect = node?.getBoundingClientRect?.();
+      if (!rect || (rect.width <= 0 && rect.height <= 0)) continue;
+      const top = Number.isFinite(rect.top) ? rect.top : 0;
+      const right = Number.isFinite(rect.right) ? rect.right : 0;
+      if (!best || top < bestTop - 4 || (Math.abs(top - bestTop) <= 4 && right > bestRight)) {
+        best = node; bestTop = top; bestRight = right;
+      }
+    }
+    return best || candidates[0] || null;
+  }
+
   function findHostTitlebar() {
     try {
       if (typeof document.querySelector !== 'function') return null;
@@ -2372,29 +2441,75 @@
         ? Array.from(document.querySelectorAll('[class*="@container/titlebar"]'))
         : [];
       if (candidates.length > 1) {
-        // 多窗格下优先停靠最右上角窗格顶栏，避免被夹在分割线或下层窗格
-        let best = null, bestTop = Infinity, bestRight = -Infinity;
-        for (const node of candidates) {
-          const rect = node?.getBoundingClientRect?.();
-          if (!rect || (rect.width <= 0 && rect.height <= 0)) continue;
-          const top = Number.isFinite(rect.top) ? rect.top : 0;
-          const right = Number.isFinite(rect.right) ? rect.right : 0;
-          if (!best || top < bestTop - 4 || (Math.abs(top - bestTop) <= 4 && right > bestRight)) {
-            best = node; bestTop = top; bestRight = right;
+        const layout = state.layout || parseConversationLayout();
+        const lockedOrPinned = state.pinnedViewRoute || state.lockedSessionId || null;
+        const targetPaneId = (
+          lockedOrPinned && layout?.panes?.some(p => sameRouteId(p, lockedOrPinned))
+            ? lockedOrPinned
+            : null
+        ) || (!layout?.focusedIsBlankPane ? layout?.focusedPaneId : null) || state.route || null;
+
+        const isVisibleCandidate = (node) => {
+          if (!node || !candidates.includes(node)) return false;
+          if (typeof node.getBoundingClientRect !== 'function') return true;
+          const rect = node.getBoundingClientRect();
+          return Boolean(rect && (rect.width > 0 || rect.height > 0));
+        };
+
+        // 优先 1：精确 DOM 归属匹配（通过目标窗格的关闭按钮或窗格容器反查所属顶栏）
+        if (targetPaneId) {
+          const pane = findNativePane(targetPaneId);
+          const byClose = pane?.close?.closest?.('[class*="@container/titlebar"]');
+          if (isVisibleCandidate(byClose)) return byClose;
+          const byContainer = pane?.container?.querySelector?.('[class*="@container/titlebar"]');
+          if (isVisibleCandidate(byContainer)) return byContainer;
+        }
+
+        // 优先 2：空白分屏 _new 激活元素匹配
+        if (layout?.focusedIsBlankPane && document.activeElement) {
+          const activePaneTitlebar = document.activeElement.closest?.('[data-pane-id]')?.querySelector?.('[class*="@container/titlebar"]');
+          if (isVisibleCandidate(activePaneTitlebar)) return activePaneTitlebar;
+        }
+
+        // 优先 3：等数阅读顺序索引匹配（无 data-pane-id 且可见顶栏数与分屏窗格数一致时按视觉坐标对齐）
+        if (targetPaneId && Array.isArray(layout?.panes) && layout.panes.length > 1) {
+          const visibleCandidates = candidates.filter(node => {
+            const rect = node?.getBoundingClientRect?.();
+            return rect && (rect.width > 0 || rect.height > 0);
+          });
+          if (visibleCandidates.length === layout.panes.length) {
+            visibleCandidates.sort((a, b) => {
+              const ra = a.getBoundingClientRect();
+              const rb = b.getBoundingClientRect();
+              const topA = Number.isFinite(ra.top) ? ra.top : 0;
+              const topB = Number.isFinite(rb.top) ? rb.top : 0;
+              if (Math.abs(topA - topB) > 4) return topA - topB;
+              const leftA = Number.isFinite(ra.left) ? ra.left : 0;
+              const leftB = Number.isFinite(rb.left) ? rb.left : 0;
+              return leftA - leftB;
+            });
+            const paneIdx = layout.panes.findIndex(p => sameRouteId(p, targetPaneId));
+            if (paneIdx >= 0 && paneIdx < visibleCandidates.length) {
+              return visibleCandidates[paneIdx];
+            }
           }
         }
-        if (best) return best;
+
+        // 回退：保持停靠最右上角窗格顶栏
+        const topRight = findTopRightHostTitlebar(candidates);
+        if (topRight) return topRight;
       }
       if (candidates.length === 1) return candidates[0];
 
       const byClass = document.querySelector('[class*="@container/titlebar"]');
       if (byClass) return byClass;
 
-      // 回退方案：通过 "打开 IDE" / "Open IDE" 按钮反查其所属标题栏容器
+      // 回退方案：通过 "打开 IDE" / "Open IDE" / "安装 IDE" / "Install IDE" 按钮反查其所属标题栏容器
       const allBtns = Array.from(document.querySelectorAll('button, a, [role="button"]') || []);
       const ideBtn = allBtns.find(b => {
         const text = (b?.textContent || '').trim();
-        return text === 'Open IDE' || text === '打开 IDE' || text.includes('Open IDE') || text.includes('打开 IDE');
+        return /^(打开\s*IDE|Open\s*IDE|開啟\s*IDE|安装\s*IDE|Install\s*IDE|安裝\s*IDE)$/i.test(text)
+          || text.includes('Open IDE') || text.includes('打开 IDE') || text.includes('Install IDE') || text.includes('安装 IDE');
       });
       if (ideBtn) {
         const bar = ideBtn.closest('header, nav, [class*="titlebar"], [class*="toolbar"], div.flex.items-center');
@@ -2445,15 +2560,29 @@
   function findTopRightCluster() {
     try {
       if (typeof document.querySelector !== 'function') return null;
-      // 1. 优先从右侧栏切换按钮向上寻找最近的顶栏容器
-      const auxToggle = document.querySelector('[data-testid="toggle-aux-sidebar"]');
-      if (auxToggle?.closest) {
+      // 1. 优先从所有可见的右侧栏切换按钮向上寻找最近的顶栏容器（避免侧边提问/辅助栏开关残留隐藏节点误命中）
+      const auxToggles = typeof document.querySelectorAll === 'function'
+        ? Array.from(document.querySelectorAll('[data-testid="toggle-aux-sidebar"]') || [])
+        : [];
+      const firstToggle = document.querySelector('[data-testid="toggle-aux-sidebar"]');
+      if (firstToggle && !auxToggles.includes(firstToggle)) auxToggles.unshift(firstToggle);
+      for (const auxToggle of auxToggles) {
+        if (!auxToggle || auxToggle.hidden || !auxToggle.closest) continue;
+        // 跳过 display:none / visibility:hidden / 宽高为 0 的隐藏残留按钮，防止侧边提问关闭后误命中旧容器
+        try {
+          const cs = typeof window?.getComputedStyle === 'function' ? window.getComputedStyle(auxToggle) : null;
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) continue;
+          if (typeof auxToggle.getBoundingClientRect === 'function') {
+            const ar = auxToggle.getBoundingClientRect();
+            if (ar && ar.width === 0 && ar.height === 0) continue;
+          }
+        } catch { }
         // 先尝试带 top-0 的经典结构（Antigravity 1.x）
         let cluster = auxToggle.closest('div.absolute.right-0.top-0');
-        if (cluster && isTopRightToolbarCluster(cluster)) return cluster;
+        if (cluster && !cluster.hidden && isTopRightToolbarCluster(cluster)) return cluster;
         // 兼容 Antigravity 2.x（top: 0px 写在内联 style，class 无 top-0）
         cluster = auxToggle.closest('div.absolute.right-0');
-        if (cluster && isTopRightToolbarCluster(cluster)) return cluster;
+        if (cluster && !cluster.hidden && isTopRightToolbarCluster(cluster)) return cluster;
       }
 
       // 2. 备用安全探测：当 auxToggle 尚未挂载或被动态卸载时，精确匹配顶栏容器
@@ -2465,7 +2594,7 @@
       ];
       for (const sel of selectors) {
         const el = document.querySelector(sel);
-        if (el && isTopRightToolbarCluster(el)) return el;
+        if (el && !el.hidden && isTopRightToolbarCluster(el)) return el;
       }
       return null;
     } catch {
@@ -2473,8 +2602,102 @@
     }
   }
 
-  // 动态计算右上角原生窗口控制区（Minimize / Maximize / Close）独占宽度（CSS px）
-  function computeWindowControlsWidth(topRight) {
+  function getRawWindowControlsWidth() {
+    const vw = (typeof window !== 'undefined' && window.innerWidth) || 0;
+    // 优先 1: 标准 WCO 接口 navigator.windowControlsOverlay
+    const wco = typeof navigator !== 'undefined' ? navigator.windowControlsOverlay : null;
+    if (wco?.visible && typeof wco.getTitlebarAreaRect === 'function') {
+      const rect = wco.getTitlebarAreaRect();
+      if (rect && rect.width > 0 && vw > 0 && rect.width < vw) {
+        return Math.max(0, Math.ceil(vw - rect.right));
+      }
+    }
+    // 优先 2: 根据 Electron titleBarOverlay 几何规格（Windows 3 颗原生控制按钮共 138 OS DIP）与实时缩放比动态换算
+    let zoomFactor = 1;
+    if (typeof window !== 'undefined') {
+      const nativeZoom = window.electronNative?.getZoomLevel?.();
+      if (typeof nativeZoom === 'number' && nativeZoom >= 0.25 && nativeZoom <= 5) {
+        zoomFactor = nativeZoom;
+      } else if (window.outerWidth > 0 && window.innerWidth > 0) {
+        const ratio = window.outerWidth / window.innerWidth;
+        if (ratio >= 0.25 && ratio <= 5) zoomFactor = ratio;
+      }
+    }
+    return Math.ceil(138 / zoomFactor);
+  }
+
+  function getExistingRightClearance(el, options = {}) {
+    if (!el) return { rightInset: 0, spacerWidth: 0, paddingRight: 0, total: 0 };
+    const vw = (typeof window !== 'undefined' && window.innerWidth) || 0;
+    let rightInset = 0;
+    if (vw > 0 && el.getBoundingClientRect) {
+      const r = el.getBoundingClientRect();
+      if (r && r.right > 0 && r.right < vw) {
+        rightInset = Math.max(0, Math.round(vw - r.right));
+      }
+    }
+    let spacerWidth = 0;
+    if (el.querySelectorAll) {
+      const spacers = el.querySelectorAll('div[aria-hidden="true"]');
+      for (const sp of spacers) {
+        if (sp.id !== 'ag-wco-spacer' && sp.getBoundingClientRect) {
+          spacerWidth += Math.round(sp.getBoundingClientRect().width || parseFloat(sp.style?.width) || 0);
+        }
+      }
+    }
+    let paddingRight = 0;
+    if (options.includeComputedPadding !== false) {
+      try {
+        if (typeof window?.getComputedStyle === 'function') {
+          const cs = window.getComputedStyle(el);
+          const pr = parseFloat(cs?.paddingRight);
+          if (Number.isFinite(pr) && pr > 0) paddingRight = Math.round(pr);
+        } else if (el.style?.paddingRight) {
+          const pr = parseFloat(el.style.paddingRight);
+          if (Number.isFinite(pr) && pr > 0) paddingRight = Math.round(pr);
+        }
+      } catch { }
+    }
+    return {
+      rightInset,
+      spacerWidth,
+      paddingRight,
+      total: rightInset + spacerWidth + paddingRight
+    };
+  }
+
+  function getRightmostVisibleContentEdge(container, excludeEl = null) {
+    if (!container || typeof container.querySelectorAll !== 'function') return null;
+    try {
+      const candidates = container.querySelectorAll('button, [role="button"], a, input, [role="tab"]');
+      if (!candidates || candidates.length === 0) return null;
+      let maxRight = null;
+      for (const node of candidates) {
+        if (!node || node.hidden) continue;
+        if (excludeEl && (node === excludeEl || excludeEl.contains?.(node))) continue;
+        if (node.id === 'ag-wco-spacer' || node.id === 'ag-context-meter') continue;
+        if (node.getAttribute?.('aria-hidden') === 'true') continue;
+        if (node.closest?.('#ag-wco-spacer, #ag-context-meter, [data-om-main-capsule-host], [data-ag-ws-owned], [aria-hidden="true"]')) {
+          continue;
+        }
+        try {
+          const cs = typeof window?.getComputedStyle === 'function' ? window.getComputedStyle(node) : null;
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) continue;
+        } catch { }
+        const r = node.getBoundingClientRect?.();
+        if (!r || !(r.width > 0 && r.height > 0)) continue;
+        if (maxRight === null || r.right > maxRight) {
+          maxRight = r.right;
+        }
+      }
+      return maxRight;
+    } catch {
+      return null;
+    }
+  }
+
+  // 动态计算右上角原生窗口控制区（Minimize / Maximize / Close）还需补充的独占宽度（CSS px）
+  function computeWindowControlsWidth(topRight, options = {}) {
     if (!topRight) return 0;
     try {
       const plat = (typeof navigator !== 'undefined' && navigator.platform) || '';
@@ -2484,46 +2707,30 @@
         // 若顶部已单独渲染菜单栏（top >= 20），则 40px 工具栏不在窗口顶边，无需重复留白
         if (tr.height > 0 && tr.top >= 20) return 0;
       }
-      const vw = (typeof window !== 'undefined' && window.innerWidth) || 0;
-      // 优先 1: 标准 WCO 接口 navigator.windowControlsOverlay
-      const wco = typeof navigator !== 'undefined' ? navigator.windowControlsOverlay : null;
-      if (wco?.visible && typeof wco.getTitlebarAreaRect === 'function') {
-        const rect = wco.getTitlebarAreaRect();
-        if (rect && rect.width > 0 && vw > 0 && rect.width < vw) {
-          return Math.max(0, Math.ceil(vw - rect.right));
-        }
-      }
-      // 优先 2: 根据 Electron titleBarOverlay 几何规格（Windows 3 颗原生控制按钮共 138 OS DIP）与实时缩放比动态换算
-      let zoomFactor = 1;
-      if (typeof window !== 'undefined') {
-        const nativeZoom = window.electronNative?.getZoomLevel?.();
-        if (typeof nativeZoom === 'number' && nativeZoom >= 0.25 && nativeZoom <= 5) {
-          zoomFactor = nativeZoom;
-        } else if (window.outerWidth > 0 && window.innerWidth > 0) {
-          const ratio = window.outerWidth / window.innerWidth;
-          if (ratio >= 0.25 && ratio <= 5) zoomFactor = ratio;
-        }
-      }
-      const rawCssWidth = Math.ceil(138 / zoomFactor);
-      let existingSpacerWidth = 0;
-      if (topRight?.querySelectorAll) {
-        const spacers = topRight.querySelectorAll('div[aria-hidden="true"]');
-        for (const sp of spacers) {
-          if (sp.id !== 'ag-wco-spacer' && sp.getBoundingClientRect) {
-            existingSpacerWidth += Math.round(sp.getBoundingClientRect().width || parseFloat(sp.style?.width) || 0);
-          }
-        }
-      }
-      return Math.max(0, rawCssWidth - existingSpacerWidth);
+      const rawCssWidth = getRawWindowControlsWidth();
+      const existing = getExistingRightClearance(topRight, options);
+      return Math.max(0, rawCssWidth - existing.total);
     } catch {
       return 98;
     }
   }
 
+  let lastWcoMetrics = {
+    rawWco: 0,
+    topRightExistingTotal: 0,
+    wcoWidth: 0,
+    titlebarExistingPaddingRight: 0,
+    nativeContentClearance: null,
+    neededRightClearance: 0,
+    titlebarWcoPad: 0,
+    scopedMultiPane: false
+  };
+
   function syncWindowControlsOverlay() {
     if (state.disposed) return;
     try {
       const topRight = findTopRightCluster();
+      const topRightExisting = topRight ? getExistingRightClearance(topRight) : { rightInset: 0, spacerWidth: 0, paddingRight: 0, total: 0 };
       const wcoWidth = computeWindowControlsWidth(topRight);
       const spacer = typeof document.getElementById === 'function' ? document.getElementById('ag-wco-spacer') : null;
       if (topRight && typeof document.createElement === 'function' && wcoWidth > 0) {
@@ -2551,28 +2758,114 @@
         }
       }
 
-      // 主对话区顶栏若处于窗口最顶行（无独立菜单栏，top < 20）且靠最右边，需同步避让系统控制按钮及右侧独立浮动簇
+      // 主对话区顶栏若处于窗口最顶行（无独立菜单栏，top < 20）且靠最右边，需同步避让系统控制按钮及右侧独立浮动簇；
+      // 分屏多顶栏下始终按最右上角顶栏计算 WCO 留白，且仅对该顶栏生效，清除其他旧窗格留白标记。
       let titlebarWcoPad = 0;
-      const titlebar = findHostTitlebar();
-      if (titlebar?.getBoundingClientRect) {
-        const tbRect = titlebar.getBoundingClientRect();
+      let rawWco = 0;
+      let tbExisting = { rightInset: 0, spacerWidth: 0, paddingRight: 0, total: 0 };
+      let nativeContentClearance = null;
+      let neededRightClearance = 0;
+
+      const wcoCandidates = typeof document.querySelectorAll === 'function'
+        ? Array.from(document.querySelectorAll('[class*="@container/titlebar"]') || [])
+        : [];
+      const visibleWcoCandidates = wcoCandidates.filter(cand => {
+        if (!cand || cand.hidden) return false;
+        if (typeof cand.getBoundingClientRect !== 'function') return true;
+        const r = cand.getBoundingClientRect();
+        return Boolean(r && (r.width > 0 || r.height > 0));
+      });
+      const wcoTitlebar = (visibleWcoCandidates.length > 1
+        ? findTopRightHostTitlebar(visibleWcoCandidates)
+        : visibleWcoCandidates[0]) || findHostTitlebar();
+      const useScopedWcoSelector = Boolean(visibleWcoCandidates.length > 1 && wcoTitlebar);
+      for (const cand of wcoCandidates) {
+        try {
+          if (useScopedWcoSelector && cand === wcoTitlebar) {
+            cand.setAttribute?.('data-ag-wco-rightmost', 'true');
+          } else {
+            cand.removeAttribute?.('data-ag-wco-rightmost');
+          }
+        } catch { }
+      }
+
+      const existingFixStyleEl = typeof document.getElementById === 'function' ? document.getElementById('ag-topbar-host-fix') : null;
+      if (wcoTitlebar?.getBoundingClientRect) {
+        const tbRect = wcoTitlebar.getBoundingClientRect();
         const vw = (typeof window !== 'undefined' && window.innerWidth) || 0;
         if (tbRect.height > 0 && tbRect.top < 20 && (vw <= 0 || tbRect.right >= vw - 16)) {
-          const baseWco = computeWindowControlsWidth(titlebar);
-          if (baseWco > 0) {
-            titlebarWcoPad = baseWco;
-            if (topRight && topRight !== titlebar && !titlebar.contains?.(topRight) && topRight.getBoundingClientRect) {
+          const fixSheet = existingFixStyleEl?.sheet || null;
+          let prevDisabled = null;
+          let disableTarget = null;
+          if (fixSheet && 'disabled' in fixSheet) {
+            disableTarget = fixSheet;
+            prevDisabled = fixSheet.disabled;
+            fixSheet.disabled = true;
+          } else if (existingFixStyleEl && 'disabled' in existingFixStyleEl) {
+            disableTarget = existingFixStyleEl;
+            prevDisabled = existingFixStyleEl.disabled;
+            existingFixStyleEl.disabled = true;
+          }
+          let maxContentRight = null;
+          try {
+            const plat = (typeof navigator !== 'undefined' && navigator.platform) || '';
+            if (!/^Mac|iPhone|iPad/i.test(plat)) {
+              rawWco = getRawWindowControlsWidth();
+            }
+            tbExisting = getExistingRightClearance(wcoTitlebar, { includeComputedPadding: true });
+            if (vw > 0) {
+              const excludeCluster = topRight && topRight !== wcoTitlebar && !wcoTitlebar.contains?.(topRight) ? topRight : null;
+              maxContentRight = getRightmostVisibleContentEdge(wcoTitlebar, excludeCluster);
+            }
+          } finally {
+            if (disableTarget && prevDisabled !== null) {
+              disableTarget.disabled = prevDisabled;
+            }
+          }
+          if (rawWco > 0) {
+            neededRightClearance = rawWco;
+            if (
+              topRight &&
+              topRight !== wcoTitlebar &&
+              !wcoTitlebar.contains?.(topRight) &&
+              !topRight.contains?.(wcoTitlebar) &&
+              topRight.getBoundingClientRect
+            ) {
               const trRect = topRight.getBoundingClientRect();
-              if (trRect.width > 0 && trRect.top < 20 && vw > 0 && trRect.left < vw) {
-                titlebarWcoPad = Math.max(titlebarWcoPad, Math.ceil(vw - trRect.left) + 6);
+              const isCompactCluster = trRect.width > 0 && trRect.width <= 320 && (vw <= 0 || (vw - trRect.left) <= rawWco + 220);
+              if (isCompactCluster && trRect.top < 20 && vw > 0 && trRect.left < vw && trRect.left < tbRect.right) {
+                neededRightClearance = Math.max(neededRightClearance, Math.ceil(vw - trRect.left) + 6);
+              }
+            }
+            if (maxContentRight !== null && vw > 0) {
+              nativeContentClearance = Math.max(0, Math.round(vw - maxContentRight));
+              const shortfall = neededRightClearance - nativeContentClearance;
+              if (shortfall > 0) {
+                titlebarWcoPad = tbExisting.paddingRight + shortfall;
+              }
+            } else {
+              const remainingAfterEdgeAndSpacers = Math.max(0, neededRightClearance - tbExisting.rightInset - tbExisting.spacerWidth);
+              if (remainingAfterEdgeAndSpacers > tbExisting.paddingRight) {
+                titlebarWcoPad = remainingAfterEdgeAndSpacers;
               }
             }
           }
         }
       }
 
+      lastWcoMetrics = {
+        rawWco,
+        topRightExistingTotal: topRightExisting.total,
+        wcoWidth,
+        titlebarExistingPaddingRight: tbExisting.paddingRight,
+        nativeContentClearance,
+        neededRightClearance,
+        titlebarWcoPad,
+        scopedMultiPane: useScopedWcoSelector
+      };
+
       if (typeof document.head !== 'undefined' && document.head && typeof document.createElement === 'function') {
-        let styleEl = typeof document.getElementById === 'function' ? document.getElementById('ag-topbar-host-fix') : null;
+        let styleEl = existingFixStyleEl;
         if (!styleEl) {
           styleEl = document.createElement('style');
           styleEl.id = 'ag-topbar-host-fix';
@@ -2598,7 +2891,9 @@
           '  padding-right: calc(var(--right-cluster-width, 140px) - 4px) !important;',
           '}',
           titlebarWcoPad > 0 ? [
-            '[class*="@container/titlebar"] {',
+            useScopedWcoSelector
+              ? '[class*="@container/titlebar"][data-ag-wco-rightmost="true"] {'
+              : '[class*="@container/titlebar"] {',
             `  padding-right: ${titlebarWcoPad}px !important;`,
             '}'
           ].join('\n') : '',
@@ -2649,6 +2944,7 @@
             '#ag-ci-archive-menu:not([hidden]), #ag-ci-archive-menu:not([hidden]) *,',
             '#ag-topbar-ws-controls:not([hidden]), #ag-topbar-ws-controls:not([hidden]) *,',
             '#ag-om-main-capsule-host:not([hidden]), #ag-om-main-capsule-host:not([hidden]) *,',
+            '#ag-classic-topbar-strip-host:not([hidden]), #ag-classic-topbar-strip-host:not([hidden]) *,',
             '#ag-om-session-tabs-host:not([hidden]), #ag-om-session-tabs-host:not([hidden]) *,',
             '#ag-om-aux-quick-switch-host:not([hidden]), #ag-om-aux-quick-switch-host:not([hidden]) *,',
             '#ag-session-status-pill-host:not([hidden]), #ag-session-status-pill-host:not([hidden]) *,',
@@ -10007,6 +10303,7 @@
       if (typeof localStorage !== 'undefined') localStorage.setItem('ag_cli_icon_color_mode', next);
     } catch { }
     applyCliIconColorPrefs();
+    if (typeof syncClassicTopbarHostAppearance === 'function') syncClassicTopbarHostAppearance();
     syncAuxQuickSwitchAndMorphToolbar?.();
     if (opts.persist !== false && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
       void saveSettingsPayloadBridge({ cliIconColorMode: next, uiPreferences: { cliIconColorMode: next, cliIconCustomColor } });
@@ -10916,15 +11213,15 @@
       const csbScopedCss = `
         #composer-status-bar {
           display: flex !important;
-          flex-wrap: nowrap !important;
+          flex-wrap: wrap !important;
           align-items: center !important;
-          justify-content: flex-end !important;
+          justify-content: safe flex-end !important;
           vertical-align: middle !important;
           flex-shrink: 0 !important;
           position: relative !important;
           min-height: 22px !important;
-          height: 22px !important;
-          max-height: 22px !important;
+          height: auto !important;
+          max-height: none !important;
           box-sizing: border-box !important;
           border: none !important;
           background: transparent !important;
@@ -10932,7 +11229,7 @@
           backdrop-filter: none !important;
           -webkit-backdrop-filter: none !important;
           padding: 0 !important;
-          margin: 2px 0 0 auto !important; width: fit-content !important; max-width: 100% !important; overflow: hidden !important;
+          margin: 2px 0 0 0 !important; width: 100% !important; max-width: 100% !important; overflow: hidden !important;
           row-gap: 2px !important;
           column-gap: 4px !important;
           font-family: inherit !important;
@@ -10953,6 +11250,7 @@
           padding: 0 5px !important;
           gap: 3px !important;
           flex-shrink: 0 !important;
+          min-width: 0 !important;
           max-width: 100% !important;
           box-sizing: border-box !important;
           border: none !important;
@@ -11290,11 +11588,19 @@
         #composer-status-bar[data-csb-width="tight"] .csb-quota-win[data-secondary="true"] {
           display: none !important;
         }
-        :root[data-pane-resizing="true"] #composer-status-bar,
-        #composer-status-bar[data-csb-width="tight"] {
+        :root[data-pane-resizing="true"] #composer-status-bar {
           flex-wrap: nowrap !important;
+          justify-content: flex-start !important;
           height: 22px !important;
           max-height: 22px !important;
+          overflow: hidden !important;
+        }
+        /* Issue #171：窄宽 tight 下仍允许自然换行与 safe flex-end，保留用户选定的放大字号并彻底杜绝左端绿点与「就绪」被挤出左边界 */
+        #composer-status-bar[data-csb-width="tight"] {
+          flex-wrap: wrap !important;
+          justify-content: safe flex-end !important;
+          height: auto !important;
+          max-height: none !important;
           overflow: hidden !important;
         }
       `;
@@ -11409,7 +11715,7 @@
         :root[data-ag-bar-font-scale="large"] #composer-status-bar,
         #composer-status-bar[data-font-scale="large"],
         :root[data-ag-bar-font-scale="large"] .ag-csb-pane-clone,
-        .ag-csb-pane-clone[data-font-scale="large"] { font-size: 13.5px !important; height: 26px !important; max-height: 26px !important; min-height: 26px !important; }
+        .ag-csb-pane-clone[data-font-scale="large"] { font-size: 13.5px !important; min-height: 26px !important; height: auto !important; max-height: none !important; row-gap: 3px !important; }
         :root[data-ag-bar-font-scale="large"] #composer-status-bar .csb-pill,
         #composer-status-bar[data-font-scale="large"] .csb-pill,
         :root[data-ag-bar-font-scale="large"] .ag-csb-pane-clone .csb-pill,
@@ -12326,21 +12632,24 @@
         }
       } catch { }
 
-      // 在 targetContainer 内部寻找原生 ⋮ 和 打开 IDE 按钮
+      // 在 targetContainer 内部寻找原生 ⋮ 和 打开/安装 IDE 按钮；缺失 IDE 按钮时复用右侧操作组兜底锚点
       let anchorBtn = null;
       try {
         const btns = Array.from(targetContainer.querySelectorAll('button, a, [role="button"]'));
         const openIdeBtn = btns.find(b => {
           const text = (b.textContent || '').trim();
-          return text === 'Open IDE' || text === '打开 IDE' || text.includes('Open IDE') || text.includes('打开 IDE');
+          return text === 'Open IDE' || text === '打开 IDE' || text === 'Install IDE' || text === '安装 IDE'
+            || text.includes('Open IDE') || text.includes('打开 IDE') || text.includes('Install IDE') || text.includes('安装 IDE');
         });
         if (openIdeBtn) {
           const prevBtn = openIdeBtn.previousElementSibling;
           if (prevBtn && prevBtn !== host && prevBtn.tagName === 'BUTTON') {
             anchorBtn = prevBtn; // 锚定在原生 ⋮ 的紧左侧
           } else {
-            anchorBtn = openIdeBtn; // 紧贴在打开 IDE 前面
+            anchorBtn = openIdeBtn; // 紧贴在打开/安装 IDE 前面
           }
+        } else if (typeof findFallbackHeaderActionButton === 'function') {
+          anchorBtn = findFallbackHeaderActionButton(titlebar);
         }
       } catch { }
 
@@ -12702,6 +13011,13 @@
         tip.setAttribute('data-placement', 'bottom');
       }
       top = snapToDevicePixel(Math.max(6, Math.min(vh - tipH - 6, top)));
+      if (topbarUsageStyle === 'classic' && tip.getAttribute('data-placement') === 'bottom') {
+        const tabsBarEl = document.querySelector?.('[data-om-session-tabs="true"]');
+        const tabsRect = tabsBarEl?.getBoundingClientRect?.();
+        if (tabsRect && tabsRect.height > 0 && tabsRect.height < 80 && tabsRect.bottom > top && tabsRect.top < top + tipH) {
+          top = snapToDevicePixel(Math.min(vh - tipH - 6, tabsRect.bottom + 6));
+        }
+      }
 
       let left = bRect.left + bRect.width / 2 - tipW / 2;
       const om = el('overflow-menu');
@@ -12725,6 +13041,10 @@
     if (enforceMarketplaceAvoidance()) return;
     const tip = el('context-tooltip');
     if (!tip || isAnyPanelOpen()) return;
+    if (topbarUsageStyle === 'classic') {
+      if (host?.hidden) host.hidden = false;
+      syncHostStackingElevation(true);
+    }
     state.tooltipOpen = true;
     tip.setAttribute('data-visible', 'true');
     positionContextTooltip();
@@ -12735,6 +13055,9 @@
     if (!tip) return;
     state.tooltipOpen = false;
     tip.setAttribute('data-visible', 'false');
+    if (topbarUsageStyle === 'classic' && !isAnyPanelOpen()) {
+      syncHostStackingElevation(false);
+    }
   }
 
   let elevatedStackAncestor = null;
@@ -12855,10 +13178,13 @@
       let hRect = canReuseSnap ? _anchorGeomSnap.hRect : null;
       if (!hRect) {
         const capRect = mainCapsuleHostEl?.isConnected ? mainCapsuleHostEl.getBoundingClientRect?.() : null;
+        const classicRect = classicTopbarHostEl?.isConnected ? classicTopbarHostEl.getBoundingClientRect?.() : null;
         const rawHRect = host.getBoundingClientRect();
         hRect = (rawHRect && (rawHRect.width > 0 || rawHRect.height > 0))
           ? rawHRect
-          : (capRect && (capRect.width > 0 || capRect.height > 0) ? capRect : rawHRect);
+          : (capRect && (capRect.width > 0 || capRect.height > 0)
+            ? capRect
+            : (classicRect && (classicRect.width > 0 || classicRect.height > 0) ? classicRect : rawHRect));
         if (isRealDom && hRect && (hRect.width > 0 || hRect.height > 0)) {
           _anchorGeomSnap = { vw, vh, dock: effectiveDockNow, at: now, hRect, byId: new Map() };
         }
@@ -12869,13 +13195,15 @@
 
       const getAnchorRectCached = (anchorBtn) => {
         if (!anchorBtn || !anchorBtn.getBoundingClientRect) return null;
+        const isClassicNode = Boolean(classicTopbarShadow && anchorBtn.getRootNode?.() === classicTopbarShadow);
         const aId = anchorBtn.id || '';
-        if (isRealDom && aId && _anchorGeomSnap.byId.has(aId)) {
-          return _anchorGeomSnap.byId.get(aId);
+        const cacheKey = isClassicNode ? `classic:${aId}` : aId;
+        if (isRealDom && !isClassicNode && cacheKey && _anchorGeomSnap.byId.has(cacheKey)) {
+          return _anchorGeomSnap.byId.get(cacheKey);
         }
         const r = anchorBtn.getBoundingClientRect();
-        if (isRealDom && aId && r && (r.width > 0 || r.height > 0)) {
-          _anchorGeomSnap.byId.set(aId, r);
+        if (isRealDom && !isClassicNode && cacheKey && r && (r.width > 0 || r.height > 0)) {
+          _anchorGeomSnap.byId.set(cacheKey, r);
         }
         return r;
       };
@@ -12899,13 +13227,14 @@
         panelEl.style.position = '';
         const isCsbAnchor = Boolean(anchorBtn?.id?.startsWith?.('csb-'));
         const isCapsuleAnchor = anchorBtn?.getRootNode?.() === mainCapsuleShadow;
+        const isClassicAnchor = Boolean(classicTopbarShadow && anchorBtn?.getRootNode?.() === classicTopbarShadow);
         const isOrbAnchor = Boolean(
           anchorBtn?.id === 'ctx-radial-orb'
           || anchorBtn?.id?.startsWith?.('radial-')
           || (state.orbLinkedPanel && panelEl.id !== 'overflow-menu')
         );
         const anchorRect = getAnchorRectCached(anchorBtn);
-        const bRect = (anchorRect && anchorBtn !== host && (isCsbAnchor || isOrbAnchor || isCapsuleAnchor || anchorRect.right > hRect.left))
+        const bRect = (anchorRect && anchorBtn !== host && (isCsbAnchor || isOrbAnchor || isCapsuleAnchor || isClassicAnchor || anchorRect.right > hRect.left))
           ? anchorRect
           : hRect;
         const dpr = getEffectiveDpr();
@@ -12947,7 +13276,10 @@
           const tabsEl = sessionTabsHostEl?.isConnected ? sessionTabsHostEl : null;
           const tr = tabsEl && !tabsEl.hidden ? tabsEl.getBoundingClientRect() : null;
           // 额度圆环的悬停汇总菜单紧贴圆环展开（悬停期间临时覆盖，移开即收），不下推到横条之下
-          const ringHoverMenu = isPickerMenu && isCapsuleAnchor && activePickerAnchorId === 'capsule-quota-ring';
+          const ringHoverMenu = isPickerMenu && (
+            (isCapsuleAnchor && activePickerAnchorId === 'capsule-quota-ring')
+            || (isClassicAnchor && (activePickerAnchorId === CLASSIC_QUOTA_RING_ANCHOR || activePickerAnchorId === 'badge-quota'))
+          );
           if (tr && tr.width > 0 && tr.height > 0 && !(isPickerMenu && openAbove) && !ringHoverMenu && top < tr.bottom + 6) {
             top = snapToDevicePixel(tr.bottom + 6);
           }
@@ -13006,8 +13338,11 @@
       if (!targetPanelId || targetPanelId === 'panel-quota') placePanel(el('panel-quota'), 460, el(activeQuotaAnchorId) || capsuleQuota || capAnchor || el('badge-quota'));
       if (!targetPanelId || targetPanelId === 'panel-tokens') placePanel(el('panel-tokens'), 730, el(activeTokensAnchorId) || capAnchor || el('badge-tokens'));
       if (!targetPanelId || targetPanelId === 'overflow-menu') {
-        placePanel(el('overflow-menu'), 220, (activePickerAnchorId === 'capsule-quota-ring' ? capsuleQuota : null)
-          || el(activePickerAnchorId || 'badge-overflow') || el('badge-overflow'));
+        const pickerAnchorNode = (typeof resolvePanelPickerAnchorEl === 'function' ? resolvePanelPickerAnchorEl() : null)
+          || (activePickerAnchorId === 'capsule-quota-ring' ? capsuleQuota : null)
+          || el(activePickerAnchorId || 'badge-overflow')
+          || el('badge-overflow');
+        placePanel(el('overflow-menu'), 220, pickerAnchorNode);
       }
       if (!targetPanelId) positionColorPickerPopover();
       if ((!targetPanelId || targetPanelId === 'panel') && !el('panel')?.hidden && typeof syncContextPanelContainerWidthTier === 'function') {
@@ -13537,6 +13872,7 @@
       ensureHostDocked();
       dockedInAuxJustRan = dockPosition === 'aux' && !dockFallbackReason && host.getAttribute?.('data-dock') === 'aux';
     }
+    try { syncWindowControlsOverlay(); } catch { }
     if (dockPosition === 'aux' && !dockFallbackReason && auxViewTab !== 'browser' && isPluginAuxContentExpectedVisible()) {
       const hChk = inspectAuxMountHealth();
       if (!hChk.healthy && !auxSelfHealState.active && !auxSelfHealState.fallbackVisible) {
@@ -14799,6 +15135,35 @@
   let suppressFocusPickerUntil = 0;
   let lastPickerHoverOpen = { anchorId: '', ts: 0 };
 
+  function getClassicQuotaRingEl() {
+    try {
+      if (!classicTopbarHostEl || !classicTopbarHostEl.isConnected || classicTopbarHostEl.hidden) return null;
+      return classicTopbarShadow?.getElementById?.('badge-quota') || null;
+    } catch { return null; }
+  }
+
+  function getClassicContextBadgeEl() {
+    try {
+      if (!classicTopbarHostEl || !classicTopbarHostEl.isConnected || classicTopbarHostEl.hidden) return null;
+      return classicTopbarShadow?.getElementById?.('badge') || null;
+    } catch { return null; }
+  }
+
+  function resolvePanelPickerAnchorEl() {
+    if (activePickerAnchorEl && activePickerAnchorEl.isConnected !== false) {
+      return activePickerAnchorEl;
+    }
+    let anchorIdNow = 'badge-overflow';
+    try { anchorIdNow = activePickerAnchorId || 'badge-overflow'; } catch { }
+    if (anchorIdNow === CLASSIC_QUOTA_RING_ANCHOR || (topbarUsageStyle === 'classic' && anchorIdNow === 'badge-quota')) {
+      return getClassicQuotaRingEl() || el('badge-quota');
+    }
+    if (anchorIdNow === 'capsule-quota-ring') {
+      return getCapsuleQuotaRingEl();
+    }
+    return el(anchorIdNow) || el('badge-overflow');
+  }
+
   function canOpenPickerOnFocus(elm) {
     if (Date.now() < suppressFocusPickerUntil) return false;
     if (typeof elm?.matches === 'function') {
@@ -14853,6 +15218,9 @@
     const pOverflow = el('overflow-menu');
     if (pOverflow) pOverflow.hidden = true;
     el('badge-overflow')?.setAttribute('aria-expanded', 'false');
+    activePickerAnchorEl?.removeAttribute?.('data-picker-open');
+    getClassicQuotaRingEl()?.removeAttribute?.('data-picker-open');
+    activePickerAnchorEl = null;
     for (const tid of ['badge-quota', 'badge', 'badge-overflow', 'badge-dock-wake']) {
       el(tid)?.removeAttribute?.('data-picker-open');
     }
@@ -14914,27 +15282,39 @@
     const pOverflow = el('overflow-menu');
     if (!pOverflow) return;
     if (anchorId) activePickerAnchorId = anchorId;
+    activePickerAnchorEl = (opts?.anchorEl && opts.anchorEl.isConnected !== false) ? opts.anchorEl : null;
+    if (!activePickerAnchorEl && (activePickerAnchorId === CLASSIC_QUOTA_RING_ANCHOR || (topbarUsageStyle === 'classic' && activePickerAnchorId === 'badge-quota'))) {
+      activePickerAnchorEl = getClassicQuotaRingEl();
+    }
     if (opts && opts.viaHover) {
       lastPickerHoverOpen = { anchorId: activePickerAnchorId, ts: Date.now() };
     } else {
       lastPickerHoverOpen = { anchorId: '', ts: 0 };
     }
+    if (host && host.hidden && (activePickerAnchorId === CLASSIC_QUOTA_RING_ANCHOR || activePickerAnchorId === CAPSULE_QUOTA_RING_ANCHOR || topbarUsageStyle === 'classic')) {
+      host.hidden = false;
+    }
     syncOverflowMenuMetrics?.();
     syncRadialOrbHiddenUi?.();
     syncPanelPickerActiveState();
-    positionFloatingPanels();
     pOverflow.hidden = false;
+    pOverflow._lastPlacedGeomKey = null;
+    positionFloatingPanels();
     pOverflow.setAttribute?.('data-anchor', activePickerAnchorId);
     el('badge-overflow')?.setAttribute('aria-expanded', activePickerAnchorId === 'badge-overflow' ? 'true' : 'false');
     for (const tid of ['badge-quota', 'badge', 'badge-overflow', 'badge-dock-wake']) {
       const btn = el(tid);
       if (btn) {
-        if (tid === activePickerAnchorId) btn.setAttribute?.('data-picker-open', 'true');
+        if (tid === activePickerAnchorId || (activePickerAnchorId === CLASSIC_QUOTA_RING_ANCHOR && tid === 'badge-quota')) btn.setAttribute?.('data-picker-open', 'true');
         else btn.removeAttribute?.('data-picker-open');
       }
     }
+    activePickerAnchorEl?.setAttribute?.('data-picker-open', 'true');
     syncHostStackingElevation(true);
-    syncRingMenuTabsYield(activePickerAnchorId === CAPSULE_QUOTA_RING_ANCHOR);
+    const isRingHoverAnchor = activePickerAnchorId === CAPSULE_QUOTA_RING_ANCHOR
+      || activePickerAnchorId === CLASSIC_QUOTA_RING_ANCHOR
+      || (topbarUsageStyle === 'classic' && activePickerAnchorId === 'badge-quota');
+    syncRingMenuTabsYield(isRingHoverAnchor);
   }
 
   // 胶囊沙漏 / 速度表点击直达：打开上下文面板「当前会话」，显出「耗时与速度」卡片并把对应指标（首字延迟 / 本轮纯流式速率）滚到视野中央、闪一下
@@ -15016,34 +15396,80 @@
       closePanelPicker();
       return;
     }
+    const useClassicFloatingPopover = Boolean(
+      topbarUsageStyle === 'classic'
+      && typeof isAuxPluginSurfaceVisible === 'function'
+      && !isAuxPluginSurfaceVisible()
+      && (dockPosition === 'aux' || dockPosition === 'page')
+    );
+    const prepareClassicFloatingTarget = (panelKind, panelId, anchorId) => {
+      if (!useClassicFloatingPopover) return false;
+      ensureCapsuleAndPanelRefinementStyle?.();
+      for (const id of ['panel', 'panel-quota', 'panel-tokens']) {
+        const pNode = el(id);
+        if (pNode) {
+          if (id === panelId) pNode.setAttribute?.('data-capsule-floating', 'true');
+          else pNode.removeAttribute?.('data-capsule-floating');
+        }
+      }
+      host.setAttribute?.('data-capsule-popover', 'true');
+      host.hidden = false;
+      if (panelKind === 'quota') activeQuotaAnchorId = anchorId;
+      else if (panelKind === 'tokens') activeTokensAnchorId = anchorId;
+      else activeContextAnchorId = anchorId;
+      showPanel(panelKind, { capsulePopover: true, immediate: true });
+      positionFloatingPanels();
+      return true;
+    };
     if (target === 'quota') {
-      activeQuotaAnchorId = resolvePickerTargetAnchor('badge-quota');
-      showPanel('quota');
+      const aId = resolvePickerTargetAnchor('badge-quota');
+      if (!prepareClassicFloatingTarget('quota', 'panel-quota', aId)) {
+        activeQuotaAnchorId = aId;
+        showPanel('quota');
+      }
     } else if (target === 'context') {
-      openContextSessionPanel(resolvePickerTargetAnchor('badge'), {
-        toggleWhenSameAnchor: false,
-        historyDrawerOpen: false
-      });
+      const aId = resolvePickerTargetAnchor('badge');
+      state.historyDrawerOpen = false;
+      if (typeof switchContextTab === 'function') switchContextTab('session');
+      if (!prepareClassicFloatingTarget('context', 'panel', aId)) {
+        openContextSessionPanel(aId, {
+          toggleWhenSameAnchor: false,
+          historyDrawerOpen: false
+        });
+      }
       renderSessionTimeline?.();
     } else if (target === 'context_detail') {
-      activeContextAnchorId = resolvePickerTargetAnchor('badge');
+      const aId = resolvePickerTargetAnchor('badge');
       state.historyDrawerOpen = true;
       switchContextTab('session');
-      showPanel('context');
+      if (!prepareClassicFloatingTarget('context', 'panel', aId)) {
+        activeContextAnchorId = aId;
+        showPanel('context');
+      }
       renderSessionTimeline?.();
       if (state.route && !state.timelineLoading && typeof fetchSessionTimeline === 'function') {
         void fetchSessionTimeline(state.route, { force: !state.sessionTimeline });
       }
     } else if (target === 'speed') {
-      activeContextAnchorId = resolvePickerTargetAnchor('badge-speed');
+      const aId = resolvePickerTargetAnchor('badge-speed');
       switchContextTab('speed');
-      showPanel('context');
+      if (!prepareClassicFloatingTarget('context', 'panel', aId)) {
+        activeContextAnchorId = aId;
+        showPanel('context');
+      }
     } else if (target === 'tokens') {
-      activeTokensAnchorId = resolvePickerTargetAnchor('badge-tokens');
+      const aId = resolvePickerTargetAnchor('badge-tokens');
       if (typeof switchTokenView === 'function') switchTokenView('tokens');
-      showPanel('tokens');
+      if (!prepareClassicFloatingTarget('tokens', 'panel-tokens', aId)) {
+        activeTokensAnchorId = aId;
+        showPanel('tokens');
+      }
     } else if (target === 'requests' || target === 'cache') {
-      openRequestsLivePanel(resolvePickerTargetAnchor('badge-tokens'), { toggleWhenSameAnchor: false });
+      const aId = resolvePickerTargetAnchor('badge-tokens');
+      if (typeof switchTokenView === 'function') switchTokenView('requests');
+      if (!prepareClassicFloatingTarget('tokens', 'panel-tokens', aId)) {
+        openRequestsLivePanel(aId, { toggleWhenSameAnchor: false });
+      }
     }
     closePanelPicker();
   }
@@ -15126,6 +15552,9 @@
       showPanel('none');
     } else {
       activeTokensAnchorId = anchorId || 'badge-tokens';
+      if (typeof window?.__agContextMeterViews?.openProfileHome === 'function' && profileHomeEnabled) {
+        activeTokenView = 'tokens';
+      }
       showPanel('tokens');
     }
   }
@@ -16038,7 +16467,7 @@
     let anchorEl = anchorNode;
     if (!anchorEl) {
       anchorEl = effectiveMode === 'topbar'
-        ? el('badge')
+        ? (getClassicContextBadgeEl() || el('badge'))
         : (effectiveMode === 'bottombar' ? el('csb-group-context') : el('ctx-radial-orb'));
     }
     const { width: vw, height: vh } = getViewportSizeSafe();
@@ -16101,7 +16530,10 @@
   function closeRadialMenu(immediate = false) {
     const layer = el('ctx-radial-layer');
     const orb = el('ctx-radial-orb');
-    const bCtx = el('badge');
+    const bCtx = state.radialAnchorEl && state.radialAnchorMode === 'topbar'
+      ? state.radialAnchorEl
+      : (getClassicContextBadgeEl() || el('badge'));
+    const bCtxFallback = el('badge');
     const cCtx = el('csb-group-context');
     if (state.radialCloseTimer) {
       clearTimeout(state.radialCloseTimer);
@@ -16112,12 +16544,16 @@
       state.radialAlignTimer = null;
     }
     state.radialMenuOpen = false;
+    state.radialAnchorEl = null;
     if (orb) orb.setAttribute?.('aria-expanded', 'false');
     bCtx?.removeAttribute?.('data-radial-open');
+    if (bCtxFallback && bCtxFallback !== bCtx) bCtxFallback.removeAttribute?.('data-radial-open');
+    getClassicContextBadgeEl()?.removeAttribute?.('data-radial-open');
     cCtx?.removeAttribute?.('data-radial-open');
     const panelEl = el('panel');
     const ctxPanelOpen = Boolean(panelEl && !panelEl.hidden);
     if (bCtx) bCtx.setAttribute?.('aria-expanded', String(ctxPanelOpen && activeContextAnchorId === 'badge'));
+    if (bCtxFallback && bCtxFallback !== bCtx) bCtxFallback.setAttribute?.('aria-expanded', String(ctxPanelOpen && activeContextAnchorId === 'badge'));
     if (cCtx) cCtx.setAttribute?.('aria-expanded', String(ctxPanelOpen && activeContextAnchorId === 'csb-group-context'));
     const syncRadialElevationOnClose = () => {
       syncHostStackingElevation(Boolean(isAnyPanelOpen() || (el('overflow-menu') && !el('overflow-menu').hidden) || state.radialMenuOpen));
@@ -16186,9 +16622,13 @@
     ensureRadialHostAtBodyEnd();
 
     const effectiveMode = mode === 'classic' ? 'floating' : mode;
+    const resolvedAnchorNode = anchorNode
+      || (effectiveMode === 'topbar' ? (getClassicContextBadgeEl() || el('badge'))
+        : (effectiveMode === 'bottombar' ? el('csb-group-context') : el('ctx-radial-orb')));
     state.radialAnchorMode = effectiveMode;
+    state.radialAnchorEl = resolvedAnchorNode || null;
     const orb = el('ctx-radial-orb');
-    const bCtx = el('badge');
+    const bCtx = effectiveMode === 'topbar' ? (resolvedAnchorNode || getClassicContextBadgeEl() || el('badge')) : (getClassicContextBadgeEl() || el('badge'));
     const cCtx = el('csb-group-context');
     if (orb) {
       orb.classList?.add?.('has-interacted');
@@ -16207,7 +16647,7 @@
       cCtx?.removeAttribute?.('data-radial-open');
     }
 
-    applyRadialLayoutToDom(effectiveMode, anchorNode);
+    applyRadialLayoutToDom(effectiveMode, resolvedAnchorNode);
 
     layer.hidden = false;
     layer.setAttribute?.('data-state', 'entering');
@@ -16215,7 +16655,7 @@
 
     const realignAnchor = () => {
       if (!state.disposed && state.radialMenuOpen && (effectiveMode === 'topbar' || effectiveMode === 'bottombar')) {
-        applyRadialLayoutToDom(effectiveMode, anchorNode);
+        applyRadialLayoutToDom(effectiveMode, resolvedAnchorNode);
       }
     };
 
@@ -19912,6 +20352,40 @@
       if (oReq) {
         const callN = Array.isArray(state.sessionCalls) ? state.sessionCalls.length : 0;
         oReq.textContent = callN > 0 ? String(callN) : '--';
+      }
+      // 同步额度行、速度行与累计 Token 行（只读已有快照，绝不触发额外额度刷新）
+      const oQuota = el('overflow-quota-val');
+      if (oQuota && lastComputedQuotaView) {
+        const qv = lastComputedQuotaView;
+        const useDual = quotaBadgeWindowMode === 'both'
+          && state.layoutMode !== 'compact'
+          && Array.isArray(qv.badge?.dualBuckets)
+          && qv.badge.dualBuckets.length === 2;
+        const dispTxt = useDual
+          ? qv.badge.dualBuckets.map(b => b.text).join(' / ')
+          : (qv.badge?.fraction != null && qv.activeStatus !== 'exhausted' && qv.activeStatus !== 'no_permission' && qv.activeStatus !== 'error'
+            ? (qv.badge?.text || '--')
+            : (el('quota-badge-val')?.textContent || qv.badge?.text || '--'));
+        const qTagNode = el('quota-badge-tag');
+        const dispTag = (!useDual && qTagNode && !qTagNode.hidden) ? (qTagNode.textContent || '') : (!useDual ? (qv.badge?.tag || '') : '');
+        const cleanDispTag = (dispTag && dispTag !== dispTxt) ? dispTag : '';
+        oQuota.textContent = cleanDispTag ? `${dispTxt} · ${cleanDispTag}` : dispTxt;
+      }
+      const oSpeed = el('overflow-speed-val');
+      if (oSpeed) {
+        const curSpeedTxt = String(el('speed-amount')?.textContent || '').trim();
+        if (curSpeedTxt) oSpeed.textContent = curSpeedTxt;
+      }
+      const oTok = el('overflow-tokens-val');
+      if (oTok) {
+        const totalTok = Number(
+          ANTIGRAVITY_TOKEN_DATA?.summary?.grandTotalTokens
+          || ANTIGRAVITY_TOKEN_DATA?.summary?.totalTokens
+          || state.tokenHistory?.summary?.grandTotalTokens
+          || state.tokenHistory?.summary?.totalTokens
+          || 0
+        );
+        if (totalTok > 0) oTok.textContent = formatClassicTokensCompact(totalTok);
       }
     } catch { }
   }
@@ -28727,7 +29201,12 @@
     const pop = el('color-picker-popover');
     if (!pop || typeof document === 'undefined' || !document.body) return;
     const settingsModalOpenNow = Boolean(hostSettingsModalOpen || document.querySelector?.('.settings-modal-container'));
-    if (!settingsModalOpenNow) {
+    const profilePageEl = document.getElementById?.('ag-profile-home-page');
+    const profileHomeOpenNow = Boolean(
+      (profilePageEl && !profilePageEl.hidden)
+      || document.documentElement?.getAttribute?.('data-om-fullpage-active') === 'true'
+    );
+    if (!settingsModalOpenNow && !profileHomeOpenNow) {
       if (modalTopShadow && pop.parentNode === modalTopShadow && shadow) {
         try { shadow.appendChild?.(pop); } catch { }
       }
@@ -33714,7 +34193,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const hitTriggerOrMenu = ['overflow-menu', 'badge', 'badge-quota', 'badge-overflow', 'badge-dock-wake'].some((id) => {
       const node = el(id);
       return Boolean(node && (path.includes(node) || (e?.target && node.contains?.(e.target))));
-    });
+    }) || Boolean(activePickerAnchorEl && (path.includes(activePickerAnchorEl) || (e?.target && activePickerAnchorEl.contains?.(e.target))))
+      || Boolean(getClassicQuotaRingEl() && (path.includes(getClassicQuotaRingEl()) || (e?.target && getClassicQuotaRingEl().contains?.(e.target))));
     if (!hitTriggerOrMenu) {
       closePanelPicker();
     }
@@ -33725,7 +34205,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const hitRadial = ['ctx-radial-layer', 'ctx-radial-orb', 'badge', 'csb-group-context'].some((id) => {
       const node = el(id);
       return Boolean(node && (path.includes(node) || (e?.target && node.contains?.(e.target))));
-    });
+    }) || Boolean(state.radialAnchorEl && (path.includes(state.radialAnchorEl) || (e?.target && state.radialAnchorEl.contains?.(e.target))))
+      || Boolean(getClassicContextBadgeEl() && (path.includes(getClassicContextBadgeEl()) || (e?.target && getClassicContextBadgeEl().contains?.(e.target))));
     if (!hitRadial) closeRadialMenu(false);
   };
   if (typeof shadow?.addEventListener === 'function') {
@@ -33745,12 +34226,24 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       (hsHost && (path.includes(hsHost) || e?.target === hsHost || hsHost.contains?.(e?.target)))
       || (hsRoot && (path.includes(hsRoot) || hsRoot.contains?.(e?.target)))
     );
+    const insideClassicTopbar = Boolean(
+      classicTopbarHostEl && (path.includes(classicTopbarHostEl) || e?.target === classicTopbarHostEl || classicTopbarHostEl.contains?.(e?.target))
+    ) || Boolean(classicTopbarShadow && path.includes(classicTopbarShadow));
+    const insideProfilePaletteTrigger = Boolean(
+      e?.target?.closest?.('[data-om-hm-palette-editor], [data-om-hm-legend], [data-om-hm-swatch], [data-om-hm-legend-lvl], [data-color-slot]')
+      || path.some?.(n => n?.hasAttribute?.('data-om-hm-palette-editor') || n?.hasAttribute?.('data-om-hm-legend') || n?.hasAttribute?.('data-om-hm-swatch') || n?.hasAttribute?.('data-om-hm-legend-lvl'))
+    );
+    const insideSidebarQuotaPortal = Boolean(
+      path.some?.(n => n?.id === 'ag-sidebar-quota-portal-host' || n?.getAttribute?.('data-ag-sidebar-quota-portal') === 'true')
+    );
     const insideHost = path.includes(host)
       || Boolean(radialHost && path.includes(radialHost))
       || Boolean(modalTopHost && (path.includes(modalTopHost) || path.includes(modalTopShadow)))
+      || insideClassicTopbar
+      || insideSidebarQuotaPortal
       || insideHostSettings;
     if (!insideHost) {
-      closeColorPicker(true);
+      if (!insideProfilePaletteTrigger) closeColorPicker(true);
       if (typeof closeAllDropdowns === 'function') closeAllDropdowns();
       const isPersistentDocked = (typeof isEmbeddedIdeHost === 'function' && isEmbeddedIdeHost())
         || ((dockPosition === 'aux' || dockPosition === 'page') && !dockFallbackReason);
@@ -34050,7 +34543,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   function applyTokenHistoryPayload(payload, { renderTokenSubview = false } = {}) {
     if (!payload || typeof payload !== 'object') return false;
     const incomingScope = payload.accountScopeKey || (payload.planStatus?.email ? String(payload.planStatus.email).trim().toLowerCase() : null);
-    if (payload.isAccountSwitched || (incomingScope && typeof handleQuotaAccountSwitch === 'function' && handleQuotaAccountSwitch(incomingScope))) {
+    // 仅来自本窗口实时语言服务校验的身份（accountScopeVerified !== false）允许驱动额度作用域切换，
+    // 防止双开客户端时共享磁盘 archiveV2 的其他账号旧记录污染当前窗口 quotaState.accountScopeKey
+    const canSwitchQuotaScope = payload.accountScopeVerified !== false;
+    if (canSwitchQuotaScope && (payload.isAccountSwitched || (incomingScope && typeof handleQuotaAccountSwitch === 'function' && handleQuotaAccountSwitch(incomingScope)))) {
       if (typeof handleQuotaAccountSwitch === 'function') handleQuotaAccountSwitch(incomingScope || null, { forceRefresh: true });
     }
     if (payload.loading) {
@@ -34819,6 +35315,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_footer_contrast', footerContrast); } catch { }
           }
           if (barPrefsChanged) applyBarTypographyAndContrastPrefs();
+          const savedCapFont = settingsRes.capsuleMetricFontSize ?? p.capsuleMetricFontSize;
+          if (savedCapFont !== undefined && savedCapFont !== null) {
+            setCapsuleMetricFontSize(savedCapFont, { persist: false });
+          }
           syncCompactPreferencesControls();
         }
         if (settingsRes.uiPreferences?.restartVerification && typeof settingsRes.uiPreferences.restartVerification === 'object') {
@@ -34898,8 +35398,21 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           auxLayoutShortcut = normalizeAuxLayoutShortcut(savedAuxLayoutShortcut);
         }
         const savedMainCapsule = settingsRes.mainCapsuleEnabled ?? settingsRes.uiPreferences?.mainCapsuleEnabled;
-        if (savedMainCapsule !== undefined) {
+        const savedTopbarUsageStyle = settingsRes.topbarUsageStyle || settingsRes.uiPreferences?.topbarUsageStyle;
+        if (VALID_TOPBAR_USAGE_STYLES.includes(savedTopbarUsageStyle)) {
+          topbarUsageStyle = savedTopbarUsageStyle;
+          mainCapsuleEnabled = topbarUsageStyle === 'capsule';
+          host.setAttribute('data-topbar-usage-style', topbarUsageStyle);
+          try {
+            if (typeof localStorage !== 'undefined') {
+              localStorage.setItem('ag_topbar_usage_style', topbarUsageStyle);
+              localStorage.setItem('ag_main_capsule_enabled', mainCapsuleEnabled ? 'true' : 'false');
+            }
+          } catch { }
+        } else if (savedMainCapsule !== undefined) {
           mainCapsuleEnabled = savedMainCapsule !== false;
+          topbarUsageStyle = mainCapsuleEnabled ? 'capsule' : 'classic';
+          host.setAttribute('data-topbar-usage-style', topbarUsageStyle);
           try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_main_capsule_enabled', mainCapsuleEnabled ? 'true' : 'false'); } catch { }
         }
         const savedSessionFourViews = settingsRes.sessionFourViewsEnabled ?? settingsRes.uiPreferences?.sessionFourViewsEnabled;
@@ -34992,13 +35505,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           if (typeof localStorage !== 'undefined') localStorage.removeItem('ag_aux_manual_collapsed_panes');
         } catch { }
         lastMultiSessionSyncSig = '';
-        // 旧配置迁移：顶栏入口形态 / 隐藏顶栏 / 顶栏径向 / 停靠时收起顶栏 已删除，残留值回写为中性默认，不再生效
+        // 旧配置迁移：顶栏入口形态 / 隐藏顶栏 / 停靠时收起顶栏 已删除，残留值回写为中性默认；radialTopbarEnabled 保留供经典顶栏独立使用
         const legacyTopbarResidue = (savedTopbarMode && savedTopbarMode !== 'full')
           || (settingsRes.hideTopbar ?? settingsRes.uiPreferences?.hideTopbar) === true
-          || (settingsRes.radialTopbarEnabled ?? settingsRes.uiPreferences?.radialTopbarEnabled) === true
           || (settingsRes.autoHideTopbarOnDockedPanel ?? settingsRes.uiPreferences?.autoHideTopbarOnDockedPanel) === true;
         if (legacyTopbarResidue && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
-          void saveSettingsPayloadBridge({ topbarMode: 'full', hideTopbar: false, radialTopbarEnabled: false, autoHideTopbarOnDockedPanel: false });
+          void saveSettingsPayloadBridge({ topbarMode: 'full', hideTopbar: false, autoHideTopbarOnDockedPanel: false });
         }
         if (savedPanelDockMode && VALID_PANEL_DOCK_MODES.includes(savedPanelDockMode)) {
           setPanelDockMode(savedPanelDockMode, { persist: false });
@@ -35048,8 +35560,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           return null;
         })();
         const legacyStyle = VALID_QUICK_MENU_STYLES.includes(savedQuickMenuStyle) ? savedQuickMenuStyle : null;
-        void savedTopbarEnabled;
-        radialTopbarEnabled = false;
+        radialTopbarEnabled = savedTopbarEnabled !== null ? savedTopbarEnabled : legacyStyle === 'topbar';
         radialBottombarEnabled = savedBottombarEnabled !== null ? savedBottombarEnabled : legacyStyle === 'bottombar';
         const orbEnabledResolved = (() => {
           if (savedOrbEnabled !== null) return savedOrbEnabled;
@@ -36970,6 +37481,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const normRef = String(refreshedEmail || '').trim().toLowerCase();
     const normAct = String(activeAcc.email || '').trim().toLowerCase();
     if (normRef && normAct && normRef !== normAct) return;
+    if (activeAcc.accountScopeKey && activeAcc.accountScopeKey !== 'anonymous' && !quotaState.accountScopeKey) {
+      quotaState.accountScopeKey = activeAcc.accountScopeKey;
+    }
     quotaState.snapshot = activeAcc.quotaSnapshot;
     quotaState.lastSuccessAtMs = activeAcc.lastQuotaUpdatedAtMs || Date.now();
     quotaState.lastFetchedAtMs = Date.now();
@@ -37194,6 +37708,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const busyMsg = t('sidebarAccount.busyBlocked');
       showNativeSettingsToast(busyMsg);
       return { ok: false, busy: true, error: busyMsg };
+    }
+    // 若用户刚刚开启直连开关，先等待配置落盘完成，避免后端 oauth_login 抢跑读到旧值
+    if (pendingAutoQuotaPersistPromise) {
+      try { await pendingAutoQuotaPersistPromise; } catch { }
     }
     accountSwitchOverlayCtrl?.show?.({
       phase: 'switching',
@@ -37486,6 +38004,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             cliIconColorMode,
             topbarMode,
             mainCapsuleEnabled: Boolean(mainCapsuleEnabled),
+            topbarUsageStyle,
             sessionFourViewsEnabled: Boolean(sessionFourViewsEnabled),
             profileHomeEnabled: Boolean(profileHomeEnabled),
             sessionStatusPillEnabled: Boolean(sessionStatusPillEnabled),
@@ -37507,6 +38026,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             directBackupAccountQuotaQueryEnabled: Boolean(directBackupAccountQuotaQueryEnabled),
             barFontScale,
             footerContrast,
+            capsuleMetricFontSize,
             nextPromptEnabled: Boolean(nextPromptEnabled),
             autoCompactEnabled: Boolean(autoCompactEnabled),
             autoCompactThreshold: Number(autoCompactThreshold || 85),
@@ -37755,6 +38275,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_bar_font_scale', barFontScale); } catch { }
             if (changed) {
               applyBarTypographyAndContrastPrefs();
+              syncComposerStatusBarWidth(true);
               void saveSettingsPayloadBridge?.({ uiPreferences: { barFontScale } });
               renderComposerStatusBar();
               renderTurnFooterStats();
@@ -37793,6 +38314,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (key === 'auxCoexistMode') { setAuxCoexistMode(value, { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'auxLayoutShortcut') { setAuxLayoutShortcut(value, { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'mainCapsuleEnabled') { setMainCapsuleEnabled(Boolean(value), { persist: true }); syncHostSettingsUi(); return; }
+        if (key === 'topbarUsageStyle') { setTopbarUsageStyle(value, { persist: true }); syncHostSettingsUi(); return; }
+        if (key === 'capsuleMetricFontSize') { setCapsuleMetricFontSize(value, { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'sessionFourViewsEnabled') { setSessionFourViewsEnabled(Boolean(value), { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'profileHomeEnabled') { setProfileHomeEnabled(Boolean(value), { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'sessionStatusPillEnabled') { void setSessionStatusPillEnabled(Boolean(value), { persist: true }); syncHostSettingsUi(); return; }
@@ -37833,6 +38356,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             next: Boolean(value),
             prev,
             checkboxEl: el('chk-radial-topbar-enabled'),
+            localStorageKey: 'ag_radial_topbar_enabled',
             statusId: '',
             onApplyState: (val) => { setRadialTopbarEnabled(val, { persist: false }); },
             onUiSync: () => { syncHostSettingsUi(); }
@@ -38364,9 +38888,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const ov = accountsUiState.overview || { accounts: [] };
         const accts = Array.isArray(ov.accounts) ? ov.accounts : [];
         const activeAcc = accts.find(a => a && a.isActive) || null;
+        // quotaState 在文件后半段初始化，启动瞬间需避免 TDZ 引用错误
+        let liveQuotaView = lastComputedQuotaView || null;
+        if (!liveQuotaView) {
+          try { liveQuotaView = quotaState?.snapshot || null; } catch { }
+        }
         return {
           accounts: accts,
           activeAccount: activeAcc,
+          quotaView: liveQuotaView,
+          lang: typeof currentPanelLanguage === 'string' ? currentPanelLanguage : 'zh-CN',
           busy: Boolean(accountsUiState.busy),
           hideEmail: Boolean(hideAccountEmail),
           feedback: accountsUiState.feedback || '',
@@ -38378,6 +38909,40 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       onRefreshActive: () => refreshAccountQuotaWithMotion(null, { isActive: true, fromSidebar: true }),
       onAddAccount: () => triggerOAuthAddAccount({ source: 'sidebar' }),
       onOpenAccountsPage: () => openPluginAccountsTab(),
+      onOpenQuotaBoard: () => {
+        try {
+          if (typeof window?.__agContextMeterViews?.closeFullPageViews === 'function') {
+            window.__agContextMeterViews.closeFullPageViews();
+          } else if (typeof insightsHostCtrl?.closeAll === 'function') {
+            insightsHostCtrl.closeAll();
+          }
+        } catch { }
+        if (typeof isAuxPluginSurfaceVisible === 'function' && isAuxPluginSurfaceVisible()) {
+          showPanel('quota');
+          return true;
+        }
+        if (dockPosition === 'aux' || dockPosition === 'page') {
+          ensureCapsuleAndPanelRefinementStyle?.();
+          for (const id of ['panel', 'panel-quota', 'panel-tokens']) {
+            const pNode = el(id);
+            if (pNode) {
+              if (id === 'panel-quota') pNode.setAttribute?.('data-capsule-floating', 'true');
+              else pNode.removeAttribute?.('data-capsule-floating');
+            }
+          }
+          host.setAttribute?.('data-capsule-popover', 'true');
+          host.hidden = false;
+          activeQuotaAnchorId = 'badge-quota';
+          showPanel('quota', { capsulePopover: true, immediate: true });
+          positionFloatingPanels();
+          return true;
+        }
+        activeQuotaAnchorId = 'badge-quota';
+        host.hidden = false;
+        showPanel('quota');
+        positionFloatingPanels();
+        return true;
+      },
       onOpenNativeSettings: (origBtn) => {
         if (origBtn && typeof origBtn.click === 'function') return false;
         return false;
@@ -39375,7 +39940,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             ? isReducedMotionPreferred()
             : Boolean(window?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)
         };
-        mountOrUpdateMainCapsule(mtbMod, sharedSnapshot, langTag, scopeKeyNow);
+        if (topbarUsageStyle === 'classic') {
+          unmountMainCapsule();
+          mountOrUpdateClassicTopbarStrip(sharedSnapshot);
+        } else if (topbarUsageStyle === 'capsule') {
+          unmountClassicTopbarStrip();
+          mountOrUpdateMainCapsule(mtbMod, sharedSnapshot, langTag, scopeKeyNow);
+        } else {
+          unmountMainCapsule();
+          unmountClassicTopbarStrip();
+        }
       }
     } catch { }
   }
@@ -39390,21 +39964,101 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return false;
   }
 
+  function isValidSessionHeaderCandidate(node, convView = null) {
+    if (!node || node.hidden) return false;
+    if (isNodeInsideAuxOrSystemControls(node)) return false;
+    if (node.closest?.('[data-testid="title-menu-bar"]')) return false;
+    // 排除插件自有挂载容器
+    if (
+      node.hasAttribute?.('data-om-session-tabs')
+      || node.hasAttribute?.('data-om-session-views-stage')
+      || node.hasAttribute?.('data-ag-ws-owned')
+      || node.hasAttribute?.('data-om-main-capsule-host')
+      || node.id === 'ag-om-session-tabs-host'
+      || node.id === 'ag-om-main-capsule-host'
+      || node.id === 'ag-classic-topbar-strip-host'
+      || node.id === 'ag-session-status-pill-host'
+      || node.id === 'ag-context-meter'
+      || node.id === 'ag-wco-spacer'
+    ) {
+      return false;
+    }
+    // 排除无障碍隐藏节点与第三方氛围/光效装饰层（如 Obsidian Prism .ag-cs-conv-aura-host / .ag-cs-ripple-host）
+    if (node.getAttribute?.('aria-hidden') === 'true') return false;
+    const cls = String(node.className || '');
+    if (/(?:^|\s)(?:ag-cs-conv-aura-host|ag-cs-ripple-host|ag-cs-ambient|ag-prism-aura)(?:\s|$)/i.test(cls)) {
+      return false;
+    }
+    const testId = String(node.getAttribute?.('data-testid') || '').toLowerCase();
+    const tag = String(node.tagName || '').toUpperCase();
+    const role = String(node.getAttribute?.('role') || '').toLowerCase();
+    const hasExplicitHeaderSemantic = (
+      testId === 'conversation-header'
+      || cls.includes('conv-header')
+      || cls.includes('@container/titlebar')
+      || tag === 'HEADER'
+      || role === 'banner'
+      || Boolean(node.querySelector?.('[data-testid="breadcrumb-segment"], [data-testid="pane-titlebar-toolbar"]'))
+    );
+    try {
+      const cs = typeof getComputedStyle === 'function' ? getComputedStyle(node) : null;
+      const inlinePos = String(node.style?.position || '').toLowerCase();
+      const pos = String(cs?.position || inlinePos || '').toLowerCase();
+      const pointerEvents = String(cs?.pointerEvents || node.style?.pointerEvents || '').toLowerCase();
+      if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+      if (pointerEvents === 'none' && !hasExplicitHeaderSemantic) return false;
+      // 第三方绝对/固定定位浮层（例如贴底定位的氛围层、水印层、悬浮工具层）不得冒充会话顶栏
+      if ((pos === 'absolute' || pos === 'fixed') && !hasExplicitHeaderSemantic) {
+        const inlineBottom = String(node.style?.bottom || '').trim();
+        const inlineTop = String(node.style?.top || '').trim();
+        if (inlineBottom !== '' && inlineBottom !== 'auto') return false;
+        const rect = node.getBoundingClientRect?.();
+        const convRect = convView?.getBoundingClientRect?.();
+        if (rect && convRect && convRect.height > 0) {
+          if (rect.top > convRect.top + 80) return false;
+          if (rect.height > 120) return false;
+        } else if (!inlineTop || parseFloat(inlineTop) > 40) {
+          return false;
+        }
+      }
+      if (!hasExplicitHeaderSemantic && convView && node.getBoundingClientRect && convView.getBoundingClientRect) {
+        const rect = node.getBoundingClientRect();
+        const convRect = convView.getBoundingClientRect();
+        if (rect && convRect && rect.height > 0 && convRect.height > 0 && rect.top >= convRect.top + 80) {
+          return false;
+        }
+      }
+    } catch { }
+    return true;
+  }
+
+  function findValidPreviousHeaderSibling(convView) {
+    if (!convView) return null;
+    let cur = convView.previousElementSibling;
+    let guard = 0;
+    while (cur && guard < 16) {
+      if (isValidSessionHeaderCandidate(cur, convView)) return cur;
+      cur = cur.previousElementSibling;
+      guard += 1;
+    }
+    return null;
+  }
+
   function isOpenIdeButton(btn) {
     if (!btn || btn.hidden) return false;
     // 先做纯属性/文本轻量判定，避免对长会话数百个无关按钮调用 getComputedStyle 引发全页样式重算
     const cls = String(btn.className || '');
     const testId = String(btn.getAttribute?.('data-testid') || '').toLowerCase();
-    let matched = cls.includes('native-open-ide-btn') || testId.includes('open-ide');
+    let matched = cls.includes('native-open-ide-btn') || testId.includes('open-ide') || testId.includes('install-ide');
     if (!matched) {
       const rawTxt = String(btn.textContent || '');
       if (rawTxt.length <= 24) {
         const label = rawTxt.replace(/\s+/g, ' ').trim();
-        if (label && /^(打开\s*IDE|Open\s*IDE|開啟\s*IDE)$/i.test(label)) matched = true;
+        if (label && /^(打开\s*IDE|Open\s*IDE|開啟\s*IDE|安装\s*IDE|Install\s*IDE|安裝\s*IDE)$/i.test(label)) matched = true;
       }
       if (!matched) {
         const ariaOrTitle = String(btn.getAttribute?.('aria-label') || btn.getAttribute?.('title') || '').replace(/\s+/g, ' ').trim();
-        if (ariaOrTitle && /^(打开\s*IDE|Open\s*IDE|開啟\s*IDE)$/i.test(ariaOrTitle)) matched = true;
+        if (ariaOrTitle && /^(打开\s*IDE|Open\s*IDE|開啟\s*IDE|安装\s*IDE|Install\s*IDE|安裝\s*IDE)$/i.test(ariaOrTitle)) matched = true;
       }
     }
     if (!matched) return false;
@@ -39416,75 +40070,232 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return true;
   }
 
+  function isUsableNativeHeaderActionButton(btn) {
+    if (!btn || btn.hidden) return false;
+    const tag = String(btn.tagName || '').toUpperCase();
+    const role = String(btn.getAttribute?.('role') || '').toLowerCase();
+    if (tag !== 'BUTTON' && role !== 'button') return false;
+    if (isNodeInsideAuxOrSystemControls(btn)) return false;
+    const testId = String(btn.getAttribute?.('data-testid') || '').toLowerCase();
+    if (testId === 'toggle-aux-sidebar') return false;
+    if (btn.id === 'ag-wco-spacer' || btn.id === 'ag-context-meter') return false;
+    if (btn.getAttribute?.('aria-hidden') === 'true') return false;
+    if (btn.closest?.('[data-ag-ws-owned], [data-om-main-capsule-host], #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-context-meter, #ag-session-status-pill-host, #ag-topbar-ws-controls, #ag-theme-tri-switch-host, #ag-om-session-tabs-host, [aria-hidden="true"], .ag-cs-conv-aura-host, .ag-cs-ripple-host')) {
+      return false;
+    }
+    try {
+      const cs = typeof getComputedStyle === 'function' ? getComputedStyle(btn) : null;
+      if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+    } catch { }
+    return true;
+  }
+
+  function findFallbackHeaderActionButton(headerEl) {
+    if (!headerEl || typeof headerEl.querySelectorAll !== 'function') return null;
+    if (isNodeInsideAuxOrSystemControls(headerEl)) return null;
+
+    // 1. 优先宿主显式工具栏容器 [data-testid="pane-titlebar-toolbar"]
+    const toolbars = Array.from(headerEl.querySelectorAll('[data-testid="pane-titlebar-toolbar"]'))
+      .filter((tb) => !isNodeInsideAuxOrSystemControls(tb));
+    for (const tb of toolbars) {
+      const tbBtns = Array.from(tb.querySelectorAll('button, [role="button"]')).filter(isUsableNativeHeaderActionButton);
+      if (tbBtns.length > 0) return tbBtns[0];
+    }
+
+    // 2. 沿单子包装层下探（最多 3 层）找到左右分栏行，取最右侧非插件子分组内的首个原生按钮（如 ⋮）
+    let row = headerEl;
+    for (let depth = 0; depth < 3; depth += 1) {
+      const rawChildren = Array.from(row.children || []).filter((ch) => (
+        ch
+        && !ch.hidden
+        && ch.getAttribute?.('aria-hidden') !== 'true'
+        && ch.getAttribute?.('data-ag-ws-owned') == null
+        && ch.getAttribute?.('data-om-main-capsule-host') == null
+        && ch.id !== 'ag-om-main-capsule-host'
+        && ch.id !== 'ag-context-meter'
+      ));
+      if (rawChildren.length === 1) {
+        const onlyChild = rawChildren[0];
+        const tag = String(onlyChild.tagName || '').toUpperCase();
+        const role = String(onlyChild.getAttribute?.('role') || '').toLowerCase();
+        if (tag !== 'BUTTON' && role !== 'button') {
+          row = onlyChild;
+          continue;
+        }
+      }
+      if (rawChildren.length >= 2) {
+        for (let i = rawChildren.length - 1; i >= 1; i -= 1) {
+          const group = rawChildren[i];
+          if (isUsableNativeHeaderActionButton(group)) {
+            let firstRunIdx = i;
+            while (firstRunIdx > 1 && isUsableNativeHeaderActionButton(rawChildren[firstRunIdx - 1])) {
+              firstRunIdx -= 1;
+            }
+            return rawChildren[firstRunIdx];
+          }
+          const groupBtns = Array.from(group.querySelectorAll?.('button, [role="button"]') || [])
+            .filter(isUsableNativeHeaderActionButton);
+          if (groupBtns.length > 0) return groupBtns[0];
+        }
+      }
+      break;
+    }
+
+    // 3. 几何兜底：若布局扁平且可获取有效坐标，取位于顶栏右半区、与最右原生按钮同父级的最左侧按钮
+    const allNativeBtns = Array.from(headerEl.querySelectorAll('button, [role="button"]'))
+      .filter(isUsableNativeHeaderActionButton);
+    if (allNativeBtns.length === 0) return null;
+    const headerRect = headerEl.getBoundingClientRect?.();
+    if (headerRect && headerRect.width > 0) {
+      const rightHalfCutoff = headerRect.left + headerRect.width * 0.45;
+      const measured = allNativeBtns
+        .map((btn) => ({ btn, rect: btn.getBoundingClientRect?.() }))
+        .filter(({ rect }) => rect && rect.width > 0 && rect.height > 0 && rect.left >= rightHalfCutoff);
+      if (measured.length > 0) {
+        measured.sort((a, b) => a.rect.left - b.rect.left);
+        const rightmostParent = measured[measured.length - 1].btn.parentElement;
+        const sameGroup = measured.filter(({ btn }) => btn.parentElement === rightmostParent);
+        return (sameGroup[0] || measured[0]).btn;
+      }
+    }
+    return null;
+  }
+
+  function prioritizeFocusedHeaderList(headers, focusedPaneEl, preferredTitlebar) {
+    if (!Array.isArray(headers) || headers.length <= 1) return headers;
+    const list = headers.slice();
+    const matchIdx = list.findIndex(h => (
+      (preferredTitlebar && (h === preferredTitlebar || preferredTitlebar.contains?.(h) || h.contains?.(preferredTitlebar)))
+      || (focusedPaneEl && (focusedPaneEl === h || focusedPaneEl.contains?.(h)))
+    ));
+    if (matchIdx > 0) {
+      list.unshift(...list.splice(matchIdx, 1));
+    }
+    return list;
+  }
+
   function findMainSessionHeaderCapsuleAnchor() {
     if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return null;
+    const focusedPaneEl = (() => {
+      try {
+        return discoverVisibleSessionPanes().find(pane => pane.isFocused)?.paneEl || null;
+      } catch {
+        return null;
+      }
+    })();
+    const preferredTitlebar = (() => {
+      try { return findHostTitlebar(); } catch { return null; }
+    })();
+
+    const rawConvHeaders = Array.from(document.querySelectorAll('[data-testid="conversation-header"], .conv-header'))
+      .filter((h) => !isNodeInsideAuxOrSystemControls(h) && !h.closest?.('[data-testid="title-menu-bar"]'));
+    const rawContainerBars = Array.from(document.querySelectorAll('[class*="@container/titlebar"]'))
+      .filter((h) => !isNodeInsideAuxOrSystemControls(h));
+    const isMultiHeaderDom = rawConvHeaders.length > 1 || rawContainerBars.length > 1;
+
+    const cachedMatchesCurrentFocus = (() => {
+      if (!cachedMainCapsuleAnchor || !isMultiHeaderDom) return true;
+      const ch = cachedMainCapsuleAnchor.headerEl;
+      if (!ch) return false;
+      if (preferredTitlebar && (ch === preferredTitlebar || preferredTitlebar.contains?.(ch) || ch.contains?.(preferredTitlebar))) {
+        return true;
+      }
+      if (focusedPaneEl && (focusedPaneEl === ch || focusedPaneEl.contains?.(ch))) {
+        return true;
+      }
+      if (!focusedPaneEl && !preferredTitlebar) return true;
+      return false;
+    })();
+
     if (
       cachedMainCapsuleAnchor
-      && cachedMainCapsuleAnchor.openIdeBtn?.isConnected
+      && cachedMainCapsuleAnchor.refNode?.isConnected
       && cachedMainCapsuleAnchor.parent?.isConnected
-      && cachedMainCapsuleAnchor.openIdeBtn.parentElement === cachedMainCapsuleAnchor.parent
-      && !cachedMainCapsuleAnchor.openIdeBtn.hidden
+      && cachedMainCapsuleAnchor.refNode.parentElement === cachedMainCapsuleAnchor.parent
+      && !cachedMainCapsuleAnchor.refNode.hidden
       && !isNodeInsideAuxOrSystemControls(cachedMainCapsuleAnchor.parent)
-      && (cachedMainCapsuleAnchor.kind !== 'conversation-header' || document.querySelectorAll('[data-testid="conversation-header"], .conv-header').length <= 1)
+      && cachedMatchesCurrentFocus
+      && (
+        !cachedMainCapsuleAnchor.isFallback
+        || !Array.from(cachedMainCapsuleAnchor.headerEl?.querySelectorAll?.('button, [role="button"]') || []).some(isOpenIdeButton)
+      )
     ) {
       return cachedMainCapsuleAnchor;
     }
-    const buildAnchor = (openIdeBtn, headerEl, kind) => {
-      if (!openIdeBtn || !openIdeBtn.parentElement) return null;
-      const parent = openIdeBtn.parentElement;
+    const buildAnchor = (anchorBtn, headerEl, kind, isFallback = false) => {
+      if (!anchorBtn || !anchorBtn.parentElement) return null;
+      const parent = anchorBtn.parentElement;
       if (isNodeInsideAuxOrSystemControls(parent) || isNodeInsideAuxOrSystemControls(headerEl)) return null;
-      const mainPaneEl = headerEl?.closest?.('.left-session-slot, #left-session-slot, [data-testid="conversation-pane"]')
+      const mainPaneEl = headerEl?.closest?.('.left-session-slot, #left-session-slot, [data-testid="conversation-pane"], [data-pane-id]')
         || headerEl?.parentElement
         || headerEl;
-      const res = { headerEl: headerEl || parent, mainPaneEl, parent, refNode: openIdeBtn, openIdeBtn, kind };
+      const res = {
+        headerEl: headerEl || parent,
+        mainPaneEl,
+        parent,
+        refNode: anchorBtn,
+        openIdeBtn: anchorBtn,
+        kind,
+        isFallback
+      };
       cachedMainCapsuleAnchor = res;
       return res;
     };
 
-    // Priority 1: 主会话区顶栏 [data-testid="conversation-header"] / .conv-header（排除窗口顶栏与辅助栏）
-    const convHeaders = Array.from(document.querySelectorAll('[data-testid="conversation-header"], .conv-header'))
-      .filter((h) => !isNodeInsideAuxOrSystemControls(h) && !h.closest?.('[data-testid="title-menu-bar"]'));
-    if (convHeaders.length > 1) {
-      const focusedPane = discoverVisibleSessionPanes().find(pane => pane.isFocused)?.paneEl;
-      const focusedHeader = focusedPane && convHeaders.find(header => focusedPane.contains(header));
-      if (focusedHeader) convHeaders.unshift(...convHeaders.splice(convHeaders.indexOf(focusedHeader), 1));
-    }
+    // Priority 1: 主会话区顶栏 [data-testid="conversation-header"] / .conv-header（分屏下聚焦窗格优先）
+    const convHeaders = prioritizeFocusedHeaderList(rawConvHeaders, focusedPaneEl, preferredTitlebar);
     for (const h of convHeaders) {
       const btns = Array.from(h.querySelectorAll('button, [role="button"]'));
       const ideBtn = btns.find(isOpenIdeButton);
       if (ideBtn) return buildAnchor(ideBtn, h, 'conversation-header');
     }
 
-    // Priority 1b: [data-testid="conversation-view"] 的前置兄弟顶栏
-    const convViews = Array.from(document.querySelectorAll('[data-testid="conversation-view"]'))
+    // Priority 1b: [data-testid="conversation-view"] 的合法前置兄弟顶栏（跳过装饰层/插件节点，聚焦窗格优先）
+    const rawConvViews = Array.from(document.querySelectorAll('[data-testid="conversation-view"]'))
       .filter((v) => !isNodeInsideAuxOrSystemControls(v));
+    const convViews = prioritizeFocusedHeaderList(rawConvViews, focusedPaneEl, null);
+    const convViewHeaderSibs = [];
     for (const v of convViews) {
-      const sib = v.previousElementSibling;
+      const sib = findValidPreviousHeaderSibling(v);
       if (sib && !isNodeInsideAuxOrSystemControls(sib) && !sib.closest?.('[data-testid="title-menu-bar"]')) {
+        convViewHeaderSibs.push(sib);
         const ideBtn = Array.from(sib.querySelectorAll('button, [role="button"]')).find(isOpenIdeButton);
         if (ideBtn) return buildAnchor(ideBtn, sib, 'conversation-header-sibling');
       }
     }
 
-    // Priority 2: 容器化顶栏 [class*="@container/titlebar"]（辅助栏外部）
-    const containerBars = Array.from(document.querySelectorAll('[class*="@container/titlebar"]'))
-      .filter((h) => !isNodeInsideAuxOrSystemControls(h));
+    // Priority 2: 容器化顶栏 [class*="@container/titlebar"]（分屏下聚焦窗格/目标顶栏优先）
+    const containerBars = prioritizeFocusedHeaderList(rawContainerBars, focusedPaneEl, preferredTitlebar);
     for (const h of containerBars) {
       const ideBtn = Array.from(h.querySelectorAll('button, [role="button"]')).find(isOpenIdeButton);
       if (ideBtn) return buildAnchor(ideBtn, h, 'container-titlebar');
     }
 
-    // Priority 3: 兜底查找非辅助栏、非系统窗口按钮的可见 Open IDE / 打开 IDE 按钮（优先非 title-menu-bar）
+    // Priority 3: 兜底查找非辅助栏、非系统窗口按钮的可见 Open IDE / Install IDE 按钮（优先非 title-menu-bar）
     const allButtons = Array.from(document.querySelectorAll('button, [role="button"]')).filter(isOpenIdeButton);
     const nonTitleBarBtn = allButtons.find((b) => !b.closest?.('[data-testid="title-menu-bar"]'));
     if (nonTitleBarBtn) {
-      const hdr = nonTitleBarBtn.closest?.('header, [role="banner"], .conv-header') || nonTitleBarBtn.parentElement;
+      const hdr = nonTitleBarBtn.closest?.('header, [role="banner"], .conv-header, [class*="@container/titlebar"]') || nonTitleBarBtn.parentElement;
       return buildAnchor(nonTitleBarBtn, hdr, 'open-ide-fallback');
     }
     if (allButtons.length > 0) {
       const tbBtn = allButtons[0];
       const hdr = tbBtn.closest?.('[data-testid="title-menu-bar"], header') || tbBtn.parentElement;
       return buildAnchor(tbBtn, hdr, 'titlebar-fallback');
+    }
+
+    // Priority 4 (Issue #172 + 分屏聚焦): 无 Open IDE / Install IDE 按钮时，锚定到目标会话顶栏右侧原生操作按钮组（如 ⋮ / ≡）紧左侧
+    for (const h of convHeaders) {
+      const fallbackBtn = findFallbackHeaderActionButton(h);
+      if (fallbackBtn) return buildAnchor(fallbackBtn, h, 'conversation-header-toolbar-fallback', true);
+    }
+    for (const sib of convViewHeaderSibs) {
+      const fallbackBtn = findFallbackHeaderActionButton(sib);
+      if (fallbackBtn) return buildAnchor(fallbackBtn, sib, 'conversation-header-sibling-toolbar-fallback', true);
+    }
+    for (const h of containerBars) {
+      const fallbackBtn = findFallbackHeaderActionButton(h);
+      if (fallbackBtn) return buildAnchor(fallbackBtn, h, 'container-titlebar-toolbar-fallback', true);
     }
     return null;
   }
@@ -39571,11 +40382,1109 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     } catch { }
   }
 
+  function unmountClassicTopbarStrip() {
+    // 卸载经典顶栏时彻底清理其关联的浮层与延迟计时器，确保切回五槽位胶囊后零残留
+    try {
+      if (activePickerAnchorId === CLASSIC_QUOTA_RING_ANCHOR
+        || activePickerAnchorId === 'badge-quota'
+        || (activePickerAnchorEl && classicTopbarShadow && activePickerAnchorEl.getRootNode?.() === classicTopbarShadow)) {
+        closePanelPicker();
+      } else {
+        cancelClosePanelPicker();
+      }
+    } catch { }
+    try {
+      if ((state.radialMenuOpen || state.radialClosing) && state.radialAnchorMode === 'topbar') {
+        closeRadialMenu(true);
+      } else if (state.radialAnchorEl && classicTopbarShadow && state.radialAnchorEl.getRootNode?.() === classicTopbarShadow) {
+        state.radialAnchorEl = null;
+      }
+    } catch { }
+    try { hideContextTooltip?.(); } catch { }
+    if (classicTopbarShadow) {
+      try { elPortalRoots.delete(classicTopbarShadow); } catch { }
+    }
+    try { classicTopbarHostEl?.remove?.(); } catch { }
+    classicTopbarHostEl = null;
+    classicTopbarShadow = null;
+    classicTopbarMountedOnce = false;
+    try {
+      if (typeof document !== 'undefined') {
+        for (const orphan of Array.from(document.querySelectorAll('[data-ag-classic-topbar-strip]'))) {
+          orphan.remove?.();
+        }
+      }
+    } catch { }
+  }
+
+  function formatClassicTokensCompact(n) {
+    const v = Number(n);
+    if (!Number.isFinite(v) || v <= 0) return '--';
+    if (v >= 1e9) return `${(v / 1e9).toFixed(2)}B`;
+    if (v >= 1e6) return `${(v / 1e6).toFixed(1)}M`;
+    if (v >= 1e3) return `${(v / 1e3).toFixed(1)}K`;
+    return String(Math.round(v));
+  }
+
+  /**
+   * 经典顶栏专属面板打开适配（写在经典组件一侧，绝不修改五槽位胶囊逻辑）：
+   * 辅助栏插件面可见时走原版切换；不可见时以独立浮层精准锚定在经典按钮下方。
+   */
+  function openClassicAnchoredPanel(kind, anchorId) {
+    if (enforceMarketplaceAvoidance()) {
+      showPanel('none');
+      return false;
+    }
+    if (kind === 'tokens') {
+      if (typeof window?.__agContextMeterViews?.openProfileHome === 'function' && profileHomeEnabled) {
+        const pTok = el('panel-tokens');
+        if (pTok) pTok.hidden = true;
+        activeTokenView = 'tokens';
+        const res = openPersonalProfileHome({ trigger: anchorId || 'badge-tokens', source: 'classic-topbar', subtab: 'tokens' });
+        return Boolean(res?.handled);
+      }
+      if (isAuxPluginSurfaceVisible()) {
+        toggleTokens?.(anchorId || 'badge-tokens');
+        return true;
+      }
+    }
+    if (isAuxPluginSurfaceVisible()) {
+      if (kind === 'quota') toggleQuota?.(anchorId || 'badge-quota');
+      else if (kind === 'context' || kind === 'speed') {
+        openContextSessionPanel(anchorId || (kind === 'speed' ? 'badge-speed' : 'badge'), { toggleWhenSameAnchor: true });
+      } else {
+        toggleTokens?.(anchorId || 'badge-tokens');
+      }
+      return true;
+    }
+    const targetKind = kind === 'speed' ? 'context' : kind;
+    const panelId = targetKind === 'quota' ? 'panel-quota' : (targetKind === 'tokens' ? 'panel-tokens' : 'panel');
+    const targetPanel = el(panelId);
+    const sameAnchor = targetKind === 'quota'
+      ? activeQuotaAnchorId === (anchorId || 'badge-quota')
+      : (targetKind === 'tokens'
+        ? activeTokensAnchorId === (anchorId || 'badge-tokens')
+        : activeContextAnchorId === (anchorId || 'badge'));
+    const alreadyOpen = targetPanel && !targetPanel.hidden && !targetPanel.classList?.contains?.('is-leaving') && sameAnchor;
+    if (alreadyOpen) {
+      showPanel('none');
+      return false;
+    }
+    ensureCapsuleAndPanelRefinementStyle();
+    for (const id of ['panel', 'panel-quota', 'panel-tokens']) {
+      const pNode = el(id);
+      if (pNode) {
+        if (id === panelId) pNode.setAttribute?.('data-capsule-floating', 'true');
+        else pNode.removeAttribute?.('data-capsule-floating');
+      }
+    }
+    host.setAttribute?.('data-capsule-popover', 'true');
+    host.hidden = false;
+    if (targetKind === 'quota') {
+      activeQuotaAnchorId = anchorId || 'badge-quota';
+    } else if (targetKind === 'tokens') {
+      activeTokensAnchorId = anchorId || 'badge-tokens';
+    } else {
+      activeContextAnchorId = anchorId || (kind === 'speed' ? 'badge-speed' : 'badge');
+      switchContextTab('session');
+    }
+    showPanel(targetKind, { capsulePopover: true, immediate: true });
+    positionFloatingPanels();
+    return true;
+  }
+
+  function syncClassicTopbarHostAppearance() {
+    if (!classicTopbarHostEl) return;
+    const themeAttr = host.getAttribute?.('data-theme')
+      || (document.documentElement?.getAttribute?.('data-theme') === 'light' ? 'light' : 'dark');
+    const isLight = themeAttr === 'light';
+    classicTopbarHostEl.setAttribute('data-theme', isLight ? 'light' : 'dark');
+    const panelTone = host.getAttribute?.('data-panel-tone');
+    if (panelTone) classicTopbarHostEl.setAttribute('data-panel-tone', panelTone);
+    else classicTopbarHostEl.removeAttribute('data-panel-tone');
+
+    const occupancy = host.getAttribute?.('data-occupancy') || 'normal';
+    classicTopbarHostEl.setAttribute('data-occupancy', occupancy);
+    const compacting = host.getAttribute?.('data-compacting') || 'false';
+    classicTopbarHostEl.setAttribute('data-compacting', compacting);
+    const winActive = host.getAttribute?.('data-window-active');
+    if (winActive) classicTopbarHostEl.setAttribute('data-window-active', winActive);
+    else classicTopbarHostEl.removeAttribute('data-window-active');
+
+    // 同步自定义颜色与宿主强调色 CSS 变量到经典顶栏 Shadow Host
+    const cssVars = [
+      '--ag-host-accent',
+      '--ag-custom-ring-used',
+      '--ag-custom-ring-track',
+      '--ag-custom-context-text',
+      '--ag-custom-speed',
+      '--ag-custom-token-total',
+      '--ag-custom-token-accent',
+      '--ag-custom-cli-icon'
+    ];
+    for (const vName of cssVars) {
+      const val = host.style?.getPropertyValue?.(vName)
+        || document.documentElement?.style?.getPropertyValue?.(vName)
+        || '';
+      if (val) classicTopbarHostEl.style.setProperty(vName, val);
+      else classicTopbarHostEl.style.removeProperty(vName);
+    }
+    if (typeof customColors === 'object' && customColors?.cliIcon) {
+      classicTopbarHostEl.style.setProperty('--ag-custom-cli-icon', customColors.cliIcon);
+    } else if (typeof cliIconCustomColor === 'string' && cliIconCustomColor) {
+      classicTopbarHostEl.style.setProperty('--ag-custom-cli-icon', cliIconCustomColor);
+    }
+
+    const cliBtn = classicTopbarShadow?.getElementById?.('badge-cli');
+    if (cliBtn) {
+      const cliMode = typeof cliIconColorMode === 'string' && cliIconColorMode ? cliIconColorMode : 'accent';
+      cliBtn.setAttribute('data-cli-color-mode', cliMode);
+    }
+  }
+
+  /**
+   * 还原 v0.9.3 原版经典顶栏五项组件：
+   * #badge-quota | #badge | #badge-speed | #badge-tokens | #badge-cli
+   * 复用 v0.9.3 template.html + styles.css + 原版更新函数，仅在「经典」模式下挂载于主会话顶栏锚点，
+   * 与五槽位胶囊完全互斥隔离。
+   */
+  function mountOrUpdateClassicTopbarStrip(sharedSnapshot) {
+    if (topbarUsageStyle !== 'classic' || state.disposed || isHostMarketplaceActive()) {
+      unmountClassicTopbarStrip();
+      return;
+    }
+    const anchor = findMainSessionHeaderCapsuleAnchor();
+    if (!anchor || !anchor.parent || !anchor.refNode) {
+      unmountClassicTopbarStrip();
+      return;
+    }
+    let justCreated = false;
+    if (!classicTopbarHostEl || !classicTopbarShadow) {
+      unmountClassicTopbarStrip();
+      justCreated = true;
+      classicTopbarHostEl = document.createElement('div');
+      classicTopbarHostEl.id = 'ag-classic-topbar-strip-host';
+      classicTopbarHostEl.setAttribute('data-ag-classic-topbar-strip', 'true');
+      classicTopbarHostEl.setAttribute('data-ag-ws-owned', 'true');
+      classicTopbarHostEl.style.cssText = 'display:inline-flex;align-items:center;gap:2px;height:28px;flex:0 0 auto;min-width:0;max-width:none;margin-right:4px;position:relative;z-index:20;vertical-align:middle;-webkit-app-region:no-drag;user-select:none;';
+      classicTopbarShadow = typeof classicTopbarHostEl.attachShadow === 'function'
+        ? classicTopbarHostEl.attachShadow({ mode: 'open' })
+        : classicTopbarHostEl;
+      const st = document.createElement('style');
+      // 1:1 迁移自 v0.9.3 src/renderer/styles.css 经典顶栏五项组件局部样式
+      st.textContent = `
+        :host {
+          display: inline-flex;
+          align-items: center;
+          gap: 2px;
+          height: 28px;
+          flex-shrink: 0;
+          vertical-align: middle;
+          font: 12px/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+          -webkit-app-region: no-drag;
+          user-select: none;
+          --ag-toolbar-fg: var(--secondary-foreground, #b8b8c0);
+          --ag-toolbar-fg-hover: var(--foreground, #ececef);
+          --ag-toolbar-bg: transparent;
+          --ag-toolbar-bg-hover: var(--secondary, rgba(255, 255, 255, 0.08));
+          --ag-toolbar-bg-active: var(--secondary, rgba(255, 255, 255, 0.12));
+          --ag-toolbar-border-focus: var(--primary, rgba(128, 128, 128, 0.45));
+          --ag-ring-track-default: rgba(255, 255, 255, 0.20);
+          --ag-ring-used-default: #e6e6eb;
+          --ag-ring-warn: #f59e0b;
+          --ag-ring-danger: #ef4444;
+          --ag-context-text-default: #ececef;
+          --ag-speed-default: #b8b8c0;
+          --ag-token-total-default: #b8b8c0;
+          --ag-token-accent-default: #a78bfa;
+          --ag-text-primary: #ececef;
+          --ag-text-secondary: #c8c8d0;
+          --ag-text-muted: #8a8a94;
+          color-scheme: dark;
+          color: var(--ag-text-primary);
+        }
+        :host([data-theme="light"]),
+        :host([data-panel-tone="light"]) {
+          --ag-toolbar-fg: #52525b;
+          --ag-toolbar-fg-hover: #18181b;
+          --ag-toolbar-bg: transparent;
+          --ag-toolbar-bg-hover: rgba(0, 0, 0, 0.06);
+          --ag-toolbar-bg-active: rgba(0, 0, 0, 0.10);
+          --ag-toolbar-border-focus: rgba(0, 0, 0, 0.35);
+          --ag-ring-track-default: rgba(0, 0, 0, 0.18);
+          --ag-ring-used-default: #18181b;
+          --ag-ring-warn: #d97706;
+          --ag-ring-danger: #dc2626;
+          --ag-context-text-default: #18181b;
+          --ag-speed-default: #52525b;
+          --ag-token-total-default: #52525b;
+          --ag-token-accent-default: #7c3aed;
+          --ag-text-primary: #18181b;
+          --ag-text-secondary: #3f3f46;
+          --ag-text-muted: #71717a;
+          color-scheme: light;
+          color: var(--ag-text-primary);
+        }
+        :host([hidden]) { display: none !important; }
+        .ag-classic-strip {
+          display: inline-flex;
+          align-items: center;
+          gap: 2px;
+          height: 28px;
+          -webkit-app-region: no-drag;
+        }
+        .sr-only {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          padding: 0;
+          margin: -1px;
+          overflow: hidden;
+          clip: rect(0, 0, 0, 0);
+          white-space: nowrap;
+          border: 0;
+        }
+        button {
+          font: inherit;
+          cursor: pointer;
+        }
+        .ag-unit {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          height: 28px;
+          padding: 0 7px;
+          border-radius: 8px;
+          border: 1px solid transparent;
+          background: transparent;
+          color: var(--ag-toolbar-fg);
+          white-space: nowrap;
+          font-variant-numeric: tabular-nums;
+          font-size: 12px;
+          font-weight: 500;
+          letter-spacing: -0.01em;
+          gap: 4px;
+          -webkit-app-region: no-drag;
+          pointer-events: auto;
+          position: relative;
+          z-index: 2;
+          isolation: isolate;
+          transition: color .14s ease, opacity .14s ease;
+          flex-shrink: 0;
+        }
+        .ag-unit > * {
+          position: relative;
+          z-index: 1;
+        }
+        .ag-unit::before {
+          content: '';
+          position: absolute;
+          inset: 3px 2px;
+          border-radius: 6px;
+          border: 1px solid transparent;
+          background: transparent;
+          pointer-events: none;
+          z-index: 0;
+          transition: background-color .14s ease, border-color .14s ease, opacity .14s ease;
+        }
+        .ag-unit:hover,
+        .ag-unit:focus-visible,
+        .ag-unit[aria-expanded="true"] {
+          background: transparent;
+          color: var(--ag-toolbar-fg-hover);
+        }
+        .ag-unit:hover::before {
+          background: rgba(255, 255, 255, 0.075);
+        }
+        .ag-unit:focus-visible {
+          outline: 1.5px solid var(--ag-toolbar-border-focus);
+          outline-offset: -1px;
+        }
+        .ag-unit:focus-visible::before,
+        .ag-unit[aria-expanded="true"]::before {
+          background: rgba(255, 255, 255, 0.11);
+          border-color: rgba(255, 255, 255, 0.10);
+        }
+        .ag-unit:active {
+          background: transparent;
+        }
+        .ag-unit:active::before {
+          background: rgba(255, 255, 255, 0.14);
+        }
+        :host([data-theme="light"]) .ag-unit:hover::before,
+        :host([data-panel-tone="light"]) .ag-unit:hover::before {
+          background: rgba(0, 0, 0, 0.05);
+        }
+        :host([data-theme="light"]) .ag-unit:focus-visible::before,
+        :host([data-theme="light"]) .ag-unit[aria-expanded="true"]::before,
+        :host([data-panel-tone="light"]) .ag-unit:focus-visible::before,
+        :host([data-panel-tone="light"]) .ag-unit[aria-expanded="true"]::before {
+          background: rgba(0, 0, 0, 0.085);
+          border-color: rgba(0, 0, 0, 0.09);
+        }
+        :host([data-theme="light"]) .ag-unit:active::before,
+        :host([data-panel-tone="light"]) .ag-unit:active::before {
+          background: rgba(0, 0, 0, 0.12);
+        }
+        :host([data-window-active="false"]) .ag-unit {
+          opacity: 0.78;
+        }
+        :host([data-window-active="false"]) .ag-unit:hover,
+        :host([data-window-active="false"]) .ag-unit:focus-visible {
+          opacity: 1;
+        }
+
+        /* 单元 0: 模型额度圆环入口 */
+        #badge-quota.ag-unit-quota {
+          width: auto;
+          min-width: 28px;
+          height: 28px;
+          padding: 0 5px 0 4px;
+          gap: 3px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          color: var(--ag-toolbar-fg);
+        }
+        .quota-ring-svg {
+          width: 18px;
+          height: 18px;
+          display: block;
+          flex-shrink: 0;
+          overflow: visible;
+        }
+        .quota-ring-track {
+          stroke: var(--ag-custom-ring-track, var(--ag-ring-track-default));
+        }
+        .quota-ring-fill {
+          stroke: #22c55e;
+          transition: stroke-dashoffset .22s cubic-bezier(0.22, 1, 0.36, 1), stroke .18s ease, opacity .15s ease;
+        }
+        .quota-ring-pace-dot {
+          fill: #ffffff;
+          stroke: rgba(15, 23, 42, 0.85);
+          stroke-width: 0.8;
+          pointer-events: none;
+          transition: cx .2s ease, cy .2s ease;
+        }
+        .quota-ring-pace-dot[hidden] { display: none !important; }
+        :host([data-theme="light"]) .quota-ring-pace-dot,
+        :host([data-panel-tone="light"]) .quota-ring-pace-dot {
+          fill: #0f172a;
+          stroke: rgba(255, 255, 255, 0.92);
+        }
+        #badge-quota[data-quota-state="available"] .quota-ring-fill { stroke: #22c55e; }
+        #badge-quota[data-quota-state="low"] .quota-ring-fill { stroke: #f59e0b; }
+        #badge-quota[data-quota-state="available"][data-quota-pace-tier="1"] .quota-ring-fill,
+        #badge-quota[data-quota-state="low"][data-quota-pace-tier="1"] .quota-ring-fill { stroke: var(--ag-pace-1, #22c55e); }
+        #badge-quota[data-quota-state="available"][data-quota-pace-tier="2"] .quota-ring-fill,
+        #badge-quota[data-quota-state="low"][data-quota-pace-tier="2"] .quota-ring-fill { stroke: var(--ag-pace-2, #34d399); }
+        #badge-quota[data-quota-state="available"][data-quota-pace-tier="3"] .quota-ring-fill,
+        #badge-quota[data-quota-state="low"][data-quota-pace-tier="3"] .quota-ring-fill { stroke: var(--ag-pace-3, #f59e0b); }
+        #badge-quota[data-quota-state="available"][data-quota-pace-tier="4"] .quota-ring-fill,
+        #badge-quota[data-quota-state="low"][data-quota-pace-tier="4"] .quota-ring-fill { stroke: var(--ag-pace-4, #ef4444); }
+        :host([data-theme="light"]) #badge-quota,
+        :host([data-panel-tone="light"]) #badge-quota {
+          --ag-pace-1: #16a34a;
+          --ag-pace-2: #10b981;
+          --ag-pace-3: #d97706;
+          --ag-pace-4: #dc2626;
+        }
+        #badge-quota[data-quota-state="exhausted"] .quota-ring-fill { stroke: #ef4444; }
+        #badge-quota[data-quota-state="no_permission"] .quota-ring-fill { stroke: #a855f7; }
+        #badge-quota[data-quota-state="stale"] .quota-ring-fill { stroke: #eab308; opacity: 0.8; }
+        #badge-quota[data-quota-state="error"] .quota-ring-fill { stroke: #f97316; }
+        #badge-quota[data-quota-state="unknown"] .quota-ring-fill { stroke: var(--ag-text-muted); opacity: 0.65; }
+        .quota-badge-metric {
+          display: inline-flex;
+          align-items: flex-start;
+          line-height: 1;
+          gap: 1px;
+        }
+        .quota-badge-val {
+          font-size: 11.5px;
+          font-weight: 600;
+          font-variant-numeric: tabular-nums;
+          color: var(--ag-text-primary);
+          white-space: nowrap;
+          line-height: 1.05;
+          min-width: 0;
+          text-align: left;
+        }
+        #badge-quota[data-quota-state="exhausted"] .quota-badge-val { color: #f87171; }
+        #badge-quota[data-quota-state="error"] .quota-badge-val { color: #fb923c; }
+        #badge-quota[data-quota-state="no_permission"] .quota-badge-val { color: #c084fc; }
+        :host([data-theme="light"]) #badge-quota[data-quota-state="exhausted"] .quota-badge-val { color: #dc2626; }
+        :host([data-theme="light"]) #badge-quota[data-quota-state="error"] .quota-badge-val { color: #ea580c; }
+        :host([data-theme="light"]) #badge-quota[data-quota-state="no_permission"] .quota-badge-val { color: #7e22ce; }
+        .quota-badge-tag {
+          font-size: 8.5px;
+          font-weight: 700;
+          padding: 0;
+          margin-left: 1px;
+          margin-top: -1px;
+          border: none;
+          border-radius: 0;
+          background: transparent;
+          color: var(--ag-text-secondary);
+          line-height: 1;
+          letter-spacing: -0.02em;
+          white-space: nowrap;
+          opacity: 0.82;
+          font-variant-numeric: tabular-nums;
+        }
+        .quota-badge-tag[hidden] { display: none !important; }
+        .quota-badge-dual {
+          display: inline-flex;
+          flex-direction: column;
+          justify-content: center;
+          align-items: flex-start;
+          gap: 1px;
+          line-height: 1;
+          font-variant-numeric: tabular-nums;
+        }
+        .quota-badge-dual[hidden] { display: none !important; }
+        .quota-dual-line {
+          font-size: 9px;
+          font-weight: 600;
+          line-height: 1.05;
+          white-space: nowrap;
+          color: var(--ag-text-primary);
+        }
+        .quota-dual-line.is-secondary {
+          color: var(--ag-text-secondary);
+          font-weight: 500;
+        }
+
+        /* 单元 1: 上下文小圆环入口 */
+        #badge.ag-unit-ring {
+          width: auto !important;
+          min-width: 28px;
+          height: 28px;
+          padding: 0 6px 0 4px;
+          gap: 3px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          transition: width 180ms ease, min-width 180ms ease, height 180ms ease, padding 180ms ease, gap 180ms ease, border-radius 180ms ease, color 180ms ease, opacity 180ms ease;
+        }
+        .ag-ring-morph-wrap {
+          position: relative;
+          width: 18px;
+          height: 18px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+        .ring-svg {
+          width: 18px;
+          height: 18px;
+          display: block;
+          flex-shrink: 0;
+          overflow: visible;
+          transition: opacity 180ms ease, transform 240ms cubic-bezier(0.22, 1.25, 0.36, 1);
+        }
+        .ag-ring-close-svg {
+          position: absolute;
+          inset: 0;
+          margin: auto;
+          opacity: 0;
+          transform: rotate(0deg) scale(0.5);
+          pointer-events: none;
+          color: var(--ag-toolbar-fg-hover, #ececef);
+          transition: opacity 180ms ease, transform 260ms cubic-bezier(0.22, 1.25, 0.36, 1);
+        }
+        /* v0.9.3 经典顶栏上下文圆环径向展开中心关闭态：原地收缩为 26px 正圆并旋现关闭叉号 */
+        #badge.ag-unit-ring[data-radial-open="true"] {
+          width: 26px !important;
+          min-width: 26px !important;
+          height: 26px !important;
+          padding: 0 !important;
+          gap: 0 !important;
+          border-radius: 50% !important;
+          color: var(--ag-toolbar-fg-hover);
+        }
+        #badge.ag-unit-ring[data-radial-open="true"]::before {
+          inset: 0 !important;
+          border-radius: 50% !important;
+          background: rgba(255, 255, 255, 0.13);
+          border-color: rgba(255, 255, 255, 0.16);
+        }
+        :host([data-theme="light"]) #badge.ag-unit-ring[data-radial-open="true"]::before,
+        :host([data-panel-tone="light"]) #badge.ag-unit-ring[data-radial-open="true"]::before {
+          background: rgba(0, 0, 0, 0.085);
+          border-color: rgba(0, 0, 0, 0.12);
+        }
+        #badge.ag-unit-ring[data-radial-open="true"] #badge-pct-val,
+        #badge.ag-unit-ring[data-radial-open="true"] #badge-scope-tag {
+          max-width: 0 !important;
+          opacity: 0 !important;
+          padding: 0 !important;
+          margin: 0 !important;
+          border-width: 0 !important;
+          overflow: hidden !important;
+          pointer-events: none !important;
+        }
+        #badge.ag-unit-ring[data-radial-open="true"] .ring-svg {
+          opacity: 0;
+          transform: scale(0.55) rotate(45deg);
+        }
+        #badge.ag-unit-ring[data-radial-open="true"] .ag-ring-close-svg {
+          opacity: 1;
+          transform: rotate(45deg) scale(1);
+        }
+        .ring-track {
+          stroke: var(--ag-custom-ring-track, var(--ag-ring-track-default));
+        }
+        .ring-fill {
+          stroke: var(--ag-custom-ring-used, var(--ag-ring-used-default));
+          transition: stroke-dasharray .22s ease, opacity .15s ease;
+        }
+        :host([data-occupancy="warn"]) .ring-fill { stroke: var(--ag-ring-warn); }
+        :host([data-occupancy="danger"]) .ring-fill { stroke: var(--ag-ring-danger); }
+        @keyframes agCompactRingPulse {
+          0%, 100% { opacity: 1; }
+          50% { opacity: 0.36; }
+        }
+        :host([data-compacting="true"]) .ring-fill {
+          animation: agCompactRingPulse 1.2s ease-in-out infinite;
+        }
+        :host([data-compacting="true"]) #badge-pct-val { color: #60a5fa; }
+        :host([data-theme="light"][data-compacting="true"]) #badge-pct-val { color: #2563eb; }
+        .badge-pct-val {
+          font-size: 11.5px;
+          font-weight: 600;
+          font-variant-numeric: tabular-nums;
+          color: var(--ag-custom-context-text, var(--ag-context-text-default));
+          padding-left: 2px;
+          max-width: 80px;
+          overflow: hidden;
+          white-space: nowrap;
+        }
+        .badge-scope-tag {
+          font-size: 9px;
+          font-weight: 600;
+          line-height: 1.15;
+          padding: 1px 4px;
+          margin-left: 3px;
+          border-radius: 4px;
+          border: 1px solid rgba(105, 192, 255, 0.34);
+          background: rgba(105, 192, 255, 0.12);
+          color: var(--ag-text-secondary);
+          max-width: 80px;
+          overflow: hidden;
+          white-space: nowrap;
+          font-variant-numeric: tabular-nums;
+        }
+        .badge-scope-tag[hidden] { display: none !important; }
+        .badge-scope-tag[data-scope-locked="true"] {
+          border-color: rgba(250, 173, 20, 0.45);
+          background: rgba(250, 173, 20, 0.14);
+          color: #fadb14;
+        }
+        :host([data-theme="light"]) .badge-scope-tag {
+          border-color: rgba(24, 144, 255, 0.3);
+          background: rgba(24, 144, 255, 0.08);
+          color: #096dd9;
+        }
+        :host([data-theme="light"]) .badge-scope-tag[data-scope-locked="true"] {
+          border-color: rgba(212, 136, 6, 0.4);
+          background: #fffbe6;
+          color: #ad6800;
+        }
+
+        /* 单元 2: 输出速度 + 等待态纯 SVG 沙漏 */
+        #badge-speed {
+          color: var(--ag-custom-speed, var(--ag-speed-default));
+          min-width: 54px;
+          justify-content: flex-start;
+        }
+        #badge-speed:hover,
+        #badge-speed:focus-visible,
+        #badge-speed[aria-expanded="true"] {
+          color: var(--ag-custom-speed, var(--ag-toolbar-fg-hover));
+        }
+        #badge-speed[data-speed-phase="waiting"] {
+          min-width: 28px;
+          justify-content: center;
+          padding: 0 5px;
+        }
+        #badge-speed[data-speed-phase="waiting"] #badge-speed-icon,
+        #badge-speed[data-speed-phase="waiting"] #speed-amount {
+          display: none !important;
+        }
+        .speed-icon {
+          width: 13px;
+          height: 13px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+          opacity: 0.88;
+          font-size: 11.5px;
+          line-height: 1;
+        }
+        #speed-amount {
+          font-variant-numeric: tabular-nums;
+          display: inline-block;
+          min-width: 32px;
+          text-align: left;
+          color: inherit;
+        }
+        .speed-wait-svg {
+          width: 14px;
+          height: 14px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+        .speed-wait-svg[hidden] { display: none !important; }
+        .ag-hourglass-svg {
+          display: block;
+          width: 14px;
+          height: 14px;
+          transform-origin: center;
+          animation: ag-hourglass-flip 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+          will-change: transform;
+        }
+        .ag-hourglass-sand-top {
+          transform-origin: 7px 6.5px;
+          animation: ag-hg-top-drain 1.8s linear infinite;
+        }
+        .ag-hourglass-sand-bot {
+          transform-origin: 7px 11.5px;
+          animation: ag-hg-bot-fill 1.8s linear infinite;
+        }
+        .ag-hourglass-stream {
+          animation: ag-hg-stream 1.8s linear infinite;
+        }
+        @keyframes ag-hourglass-flip {
+          0%, 68% { transform: rotate(0deg); }
+          88%, 100% { transform: rotate(180deg); }
+        }
+        @keyframes ag-hg-top-drain {
+          0% { transform: scaleY(1); opacity: 0.95; }
+          68%, 100% { transform: scaleY(0.12); opacity: 0.35; }
+        }
+        @keyframes ag-hg-bot-fill {
+          0% { transform: scaleY(0.15); opacity: 0.4; }
+          68%, 100% { transform: scaleY(1); opacity: 0.95; }
+        }
+        @keyframes ag-hg-stream {
+          0%, 66% { opacity: 0.9; transform: translateY(0); }
+          70%, 100% { opacity: 0; transform: translateY(1px); }
+        }
+
+        /* 单元 3: 累计 Token 用量 */
+        #badge-tokens {
+          color: var(--ag-custom-token-total, var(--ag-token-total-default));
+          min-width: 68px;
+          justify-content: flex-start;
+        }
+        #badge-tokens:hover,
+        #badge-tokens:focus-visible,
+        #badge-tokens[aria-expanded="true"] {
+          color: var(--ag-custom-token-total, var(--ag-toolbar-fg-hover));
+        }
+        .token-fire-dot {
+          width: 13px;
+          height: 13px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          color: var(--ag-custom-token-accent, var(--ag-token-accent-default));
+          flex-shrink: 0;
+          opacity: 0.95;
+        }
+        #token-amount {
+          font-variant-numeric: tabular-nums;
+          display: inline-block;
+          min-width: 38px;
+          text-align: left;
+          color: inherit;
+        }
+
+        /* 单元 4: 一键启动 CLI 按钮 */
+        #badge-cli {
+          color: var(--ag-toolbar-fg);
+          min-width: 44px;
+          padding: 0 6px;
+          gap: 3px;
+          justify-content: center;
+          transition: transform 0.08s cubic-bezier(0.2, 0, 0, 1), background-color 0.12s ease, opacity 0.12s ease;
+          user-select: none;
+          -webkit-user-select: none;
+        }
+        #badge-cli:hover,
+        #badge-cli:focus-visible {
+          color: var(--ag-toolbar-fg-hover);
+        }
+        #badge-cli:active,
+        #badge-cli[data-pressed="true"] {
+          transform: scale(0.92);
+          background: rgba(127, 127, 127, 0.16);
+        }
+        #badge-cli[data-busy="true"] {
+          cursor: wait;
+          pointer-events: none;
+        }
+        #badge-cli[data-busy="true"] .cli-icon {
+          animation: ag-cli-pulse 0.8s ease-in-out infinite alternate;
+        }
+        @keyframes ag-cli-pulse {
+          0% { transform: scale(0.9); opacity: 0.6; }
+          100% { transform: scale(1.15); opacity: 1; }
+        }
+        .cli-icon {
+          font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+          font-size: 10.5px;
+          font-weight: 700;
+          color: var(--ag-custom-token-accent, var(--ag-token-accent-default));
+          line-height: 1;
+          display: inline-block;
+          transition: transform 0.15s ease;
+        }
+        #badge-cli[data-cli-color-mode="mono"] .cli-icon { color: #ffffff !important; }
+        :host([data-theme="light"]) #badge-cli[data-cli-color-mode="mono"] .cli-icon,
+        :host([data-panel-tone="light"]) #badge-cli[data-cli-color-mode="mono"] .cli-icon { color: #18181b !important; }
+        #badge-cli[data-cli-color-mode="custom"] .cli-icon { color: var(--ag-custom-cli-icon, var(--ag-token-accent-default)) !important; }
+      `;
+
+      // 1:1 复刻自 v0.9.3 src/renderer/template.html 开头五项 DOM + SVG
+      const strip = document.createElement('div');
+      strip.className = 'ag-classic-strip';
+      strip.setAttribute('data-classic-strip', 'true');
+      strip.innerHTML = `
+        <button id="badge-quota" class="ag-unit ag-unit-quota" type="button" aria-label="${t('badge.quota.aria')}" aria-expanded="false" data-quota-state="unknown" title="${t('quota.panel.aria')}">
+          <svg id="quota-ring-svg" class="quota-ring-svg" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+            <circle id="quota-ring-track" class="quota-ring-track" cx="9" cy="9" r="6.5" fill="none" stroke-width="2.1"></circle>
+            <circle id="quota-ring-fill" class="quota-ring-fill" cx="9" cy="9" r="6.5" fill="none" stroke-width="2.1" stroke-linecap="round" transform="rotate(-90 9 9)" stroke-dasharray="10 30.84" stroke-dashoffset="0"></circle>
+            <circle id="quota-ring-pace-dot" class="quota-ring-pace-dot" cx="9" cy="2.5" r="1.45" hidden></circle>
+          </svg>
+          <span class="quota-badge-metric">
+            <span id="quota-badge-val" class="quota-badge-val">${t('quota.state.unknown')}</span>
+            <span id="quota-badge-tag" class="quota-badge-tag" hidden></span>
+            <span id="quota-badge-dual" class="quota-badge-dual" hidden></span>
+          </span>
+        </button>
+        <button id="badge" class="ag-unit ag-unit-ring" type="button" aria-label="${t('badge.aria')}" aria-describedby="context-tooltip" aria-expanded="false">
+          <span class="ag-ring-morph-wrap">
+            <svg id="ring-svg" class="ring-svg" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+              <circle id="ring-track" class="ring-track" cx="9" cy="9" r="6.5" fill="none" stroke-width="2.1"></circle>
+              <circle id="ring-fill" class="ring-fill" cx="9" cy="9" r="6.5" fill="none" stroke-width="2.1" stroke-linecap="round" transform="rotate(-90 9 9)" stroke-dasharray="3.2 4.97"></circle>
+            </svg>
+            <svg id="badge-radial-close-svg" class="ag-ring-close-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+          </span>
+          <span id="badge-pct-val" class="badge-pct-val">--%</span>
+          <span id="badge-scope-tag" class="badge-scope-tag" hidden></span>
+          <div id="bar-wrap" class="sr-only" aria-hidden="true"><div id="bar-fill" class="meter-bar-fill"></div></div>
+          <span id="amount" class="sr-only">${t('badge.reading')}</span>
+          <span id="hover-wrap" class="sr-only"><span id="hover-extra"></span></span>
+        </button>
+        <button id="badge-speed" class="ag-unit" type="button" aria-label="${t('badge.speed.aria')}" aria-expanded="false">
+          <span id="badge-speed-icon" class="speed-icon" aria-hidden="true">⚡</span>
+          <span id="badge-speed-wait-svg" class="speed-wait-svg" hidden aria-hidden="true">
+            <svg class="ag-hourglass-svg" viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3.2 2.2h7.6M3.2 11.8h7.6M4 2.2c0 2.5 3 4.2 3 4.8s-3 2.3-3 4.8M10 2.2c0 2.5-3 4.2-3 4.8s3 2.3 3 4.8" opacity="0.88" />
+              <path class="ag-hourglass-sand-top" d="M4.8 3.2h4.4L7 6.1z" fill="currentColor" stroke="none" />
+              <line class="ag-hourglass-stream" x1="7" y1="6.7" x2="7" y2="9.4" stroke-dasharray="1 1.2" stroke-width="1.2" />
+              <path class="ag-hourglass-sand-bot" d="M4.8 11.1h4.4L7 8.4z" fill="currentColor" stroke="none" />
+            </svg>
+          </span>
+          <span id="speed-amount">-- tok/s</span>
+          <span id="speed-hover-extra" class="sr-only"></span>
+        </button>
+        <button id="badge-tokens" class="ag-unit" type="button" aria-label="${t('badge.tokens.aria')}" aria-expanded="false" title="${t('badge.tokensTitle')}">
+          <span class="token-fire-dot" aria-hidden="true"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13V9M8 13V4M13 13V7"></path></svg></span>
+          <span id="token-amount">--</span>
+          <span id="token-hover-extra" class="sr-only"></span>
+        </button>
+        <button id="badge-cli" class="ag-unit" type="button" aria-label="${t('badge.cli.aria')}" title="${t('badge.cli.title')}">
+          <span class="cli-icon" aria-hidden="true">&gt;_</span>
+          <span id="cli-label">CLI</span>
+        </button>
+      `;
+
+      // 绑定 v0.9.3 原版五项交互（点击、悬停、右键、额度环悬停八项列表、上下文环顶部径向展开）
+      const bQuotaEl = strip.querySelector('#badge-quota');
+      const bCtxEl = strip.querySelector('#badge');
+      const bSpeedEl = strip.querySelector('#badge-speed');
+      const bTokEl = strip.querySelector('#badge-tokens');
+      const bCliEl = strip.querySelector('#badge-cli');
+
+      bQuotaEl?.addEventListener('mouseenter', () => {
+        if (state.radialMenuOpen || state.radialClosing) return;
+        hideContextTooltip();
+        openPanelPicker(CLASSIC_QUOTA_RING_ANCHOR, { viaHover: true, anchorEl: bQuotaEl });
+      });
+      bQuotaEl?.addEventListener('mouseleave', (ev) => {
+        const rel = ev?.relatedTarget;
+        const om = el('overflow-menu');
+        if (rel && om && (rel === om || om.contains?.(rel))) return;
+        scheduleClosePanelPicker(220);
+      });
+      bQuotaEl?.addEventListener('focus', () => {
+        if (!canOpenPickerOnFocus(bQuotaEl)) return;
+        if (state.radialMenuOpen || state.radialClosing) return;
+        hideContextTooltip();
+        openPanelPicker(CLASSIC_QUOTA_RING_ANCHOR, { anchorEl: bQuotaEl });
+      });
+      bQuotaEl?.addEventListener('blur', () => {
+        scheduleClosePanelPicker(160);
+      });
+      bQuotaEl?.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
+        if (ev?.altKey || ev?.detail === 0) {
+          ev?.preventDefault?.();
+          closePanelPicker();
+          openClassicAnchoredPanel('quota', 'badge-quota');
+          return;
+        }
+        cycleQuotaBadgeWindowMode?.();
+        try { renderQuotaBoard?.(Date.now(), { animate: true }); } catch { }
+        try { syncOverflowMenuMetrics?.(); } catch { }
+      });
+      bQuotaEl?.addEventListener('contextmenu', (ev) => {
+        ev?.preventDefault?.();
+        ev?.stopPropagation?.();
+        closePanelPicker();
+        openClassicAnchoredPanel('quota', 'badge-quota');
+      });
+
+      bCtxEl?.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
+        hideContextTooltip();
+        // 与额度环八项列表的交接：先清掉延迟关闭定时器并立即收起列表，杜绝旧计时器误关或两浮层重叠
+        cancelClosePanelPicker();
+        closePanelPicker();
+        if (radialTopbarEnabled) {
+          toggleRadialMenu('topbar', bCtxEl);
+          return;
+        }
+        openClassicAnchoredPanel('context', 'badge');
+      });
+      bCtxEl?.addEventListener('mouseenter', () => {
+        if (state.radialMenuOpen && state.radialAnchorMode === 'topbar') return;
+        if (!isAnyPanelOpen()) showContextTooltip();
+      });
+      bCtxEl?.addEventListener('mouseleave', () => {
+        hideContextTooltip();
+      });
+      bCtxEl?.addEventListener('focus', () => {
+        if (state.radialMenuOpen && state.radialAnchorMode === 'topbar') return;
+        if (!isAnyPanelOpen()) showContextTooltip();
+      });
+      bCtxEl?.addEventListener('blur', () => {
+        hideContextTooltip();
+      });
+
+      bSpeedEl?.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
+        openClassicAnchoredPanel('speed', 'badge-speed');
+      });
+
+      bTokEl?.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
+        openClassicAnchoredPanel('tokens', 'badge-tokens');
+      });
+
+      if (bCliEl) {
+        const releaseCliPress = () => { bCliEl.removeAttribute('data-pressed'); };
+        bCliEl.addEventListener('pointerdown', () => { bCliEl.setAttribute('data-pressed', 'true'); });
+        bCliEl.addEventListener('pointerup', releaseCliPress);
+        bCliEl.addEventListener('pointercancel', releaseCliPress);
+        bCliEl.addEventListener('mouseleave', releaseCliPress);
+        bCliEl.addEventListener('blur', releaseCliPress);
+        bCliEl.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          releaseCliPress();
+          void triggerLaunchCli?.();
+        });
+      }
+
+      classicTopbarShadow.appendChild(st);
+      classicTopbarShadow.appendChild(strip);
+      elPortalRoots.add(classicTopbarShadow);
+
+      const cleanupClassic = () => { unmountClassicTopbarStrip(); };
+      activeDisposers.add(cleanupClassic);
+      earlyDisposeHooks.push(cleanupClassic);
+    }
+
+    const movedHostAnchor = classicTopbarHostEl.parentElement !== anchor.parent || classicTopbarHostEl.nextSibling !== anchor.refNode;
+    if (movedHostAnchor) {
+      try { anchor.parent.insertBefore(classicTopbarHostEl, anchor.refNode); } catch { }
+      // 分屏切焦点后锚点迁移：若顶部浮层正在展开，立即按新位置重算几何避免错位
+      try {
+        if (state.radialMenuOpen && state.radialAnchorMode === 'topbar') {
+          applyRadialLayoutToDom('topbar', classicTopbarShadow.getElementById?.('badge') || null);
+        }
+        const om = el('overflow-menu');
+        if (om && !om.hidden && (activePickerAnchorId === CLASSIC_QUOTA_RING_ANCHOR || activePickerAnchorId === 'badge-quota')) {
+          om._lastPlacedGeomKey = null;
+          positionFloatingPanels('overflow-menu');
+          syncRingMenuTabsYield(true);
+        }
+      } catch { }
+    }
+    const fullPageActive = document.documentElement?.getAttribute?.('data-om-fullpage-active') === 'true';
+    classicTopbarHostEl.hidden = fullPageActive;
+    classicTopbarHostEl.style.display = fullPageActive ? 'none' : 'inline-flex';
+
+    syncClassicTopbarHostAppearance();
+
+    // 同步五项真实数据（优先复用原版渲染管线，并对首次挂载/未就绪态做无损兜底）
+    if (justCreated || !classicTopbarMountedOnce) {
+      classicTopbarMountedOnce = true;
+      try { renderQuotaBoard?.(Date.now(), { animate: false }); } catch { }
+      try { syncSpeedBadgeText?.(); } catch { }
+      try { render?.(); } catch { }
+    } else {
+      try { renderQuotaBoard?.(Date.now(), { animate: false }); } catch { }
+      try { syncSpeedBadgeText?.(); } catch { }
+    }
+
+    // 1. 额度兜底同步（若原版 renderQuotaBoard 尚无额度快照但 sharedSnapshot 有有效值）
+    const qValEl = classicTopbarShadow.getElementById?.('quota-badge-val');
+    const qTagEl = classicTopbarShadow.getElementById?.('quota-badge-tag');
+    const qFillEl = classicTopbarShadow.getElementById?.('quota-ring-fill');
+    const bQuotaNode = classicTopbarShadow.getElementById?.('badge-quota');
+    if (bQuotaNode && bQuotaNode.getAttribute('data-quota-state') === 'unknown' && sharedSnapshot) {
+      const use7d = sharedSnapshot.quotaWindowMode === 'weekly' || sharedSnapshot.quotaWindowMode === '7d';
+      const qObj = use7d ? (sharedSnapshot.quota7d || sharedSnapshot.quota5h) : (sharedSnapshot.quota5h || sharedSnapshot.quota7d);
+      const qFrac = qObj?.remainingFraction != null ? Number(qObj.remainingFraction) : null;
+      if (qFrac != null && Number.isFinite(qFrac)) {
+        const clamped = Math.max(0, Math.min(1, qFrac));
+        bQuotaNode.setAttribute('data-quota-state', clamped <= 0 ? 'exhausted' : (clamped <= 0.2 ? 'low' : 'available'));
+        if (qValEl) qValEl.textContent = `${Math.round(clamped * 100)}%`;
+        if (qTagEl) {
+          qTagEl.textContent = use7d ? '7d' : '5h';
+          qTagEl.hidden = false;
+        }
+        if (qFillEl) {
+          qFillEl.setAttribute('stroke-dasharray', `${RING_CIRCUMFERENCE.toFixed(2)} ${RING_CIRCUMFERENCE.toFixed(2)}`);
+          qFillEl.setAttribute('stroke-dashoffset', (RING_CIRCUMFERENCE * (1 - clamped)).toFixed(2));
+        }
+      }
+    }
+
+    // 2. 上下文兜底同步（若刚挂载且尚未经过 render() 写入百分比）
+    const pctEl = classicTopbarShadow.getElementById?.('badge-pct-val');
+    const ringFillEl = classicTopbarShadow.getElementById?.('ring-fill');
+    if (pctEl && pctEl.textContent === '--%' && sharedSnapshot) {
+      const used = Number(sharedSnapshot.contextUsed);
+      const budget = Number(sharedSnapshot.contextBudget);
+      if (Number.isFinite(used) && used >= 0 && Number.isFinite(budget) && budget > 0) {
+        const ctxPct = Math.max(0, Math.min(100, (used / budget) * 100));
+        pctEl.textContent = `${Math.round(ctxPct)}%`;
+        if (ringFillEl) {
+          if (ctxPct <= 0) {
+            ringFillEl.setAttribute('stroke-dasharray', `0 ${RING_CIRCUMFERENCE.toFixed(2)}`);
+            ringFillEl.style.opacity = '0';
+          } else {
+            const arcLen = Math.max(1.8, (ctxPct / 100) * RING_CIRCUMFERENCE);
+            ringFillEl.setAttribute('stroke-dasharray', `${arcLen.toFixed(2)} ${RING_CIRCUMFERENCE.toFixed(2)}`);
+            ringFillEl.style.opacity = '1';
+          }
+        }
+      }
+    }
+
+    // 3. 速度兜底同步（保持原版 renderSpeedExperienceInPlace 等待态沙漏与真实口径）
+    const sValEl = classicTopbarShadow.getElementById?.('speed-amount');
+    const bSpeedNode = classicTopbarShadow.getElementById?.('badge-speed');
+    if (sValEl && bSpeedNode && bSpeedNode.getAttribute('data-speed-phase') !== 'waiting') {
+      const curTxt = String(sValEl.textContent || '').trim();
+      const snapTps = Number(sharedSnapshot?.tps);
+      if ((curTxt === '-- tok/s' || curTxt === '--' || !curTxt) && Number.isFinite(snapTps) && snapTps > 0) {
+        sValEl.textContent = `${Math.round(snapTps)} tok/s`;
+      }
+    }
+
+    // 4. 累计 Token 同步（严格沿用 v0.9.3 #badge-tokens 同口径：ANTIGRAVITY_TOKEN_DATA.summary.grandTotalTokens）
+    const totalTok = Number(
+      ANTIGRAVITY_TOKEN_DATA?.summary?.grandTotalTokens
+      || ANTIGRAVITY_TOKEN_DATA?.summary?.totalTokens
+      || state.tokenHistory?.summary?.grandTotalTokens
+      || state.tokenHistory?.summary?.totalTokens
+      || 0
+    );
+    const tValEl = classicTopbarShadow.getElementById?.('token-amount');
+    if (tValEl) {
+      tValEl.textContent = totalTok > 0 ? formatClassicTokensCompact(totalTok) : '--';
+    }
+    const bTokNode = classicTopbarShadow.getElementById?.('badge-tokens');
+    if (bTokNode) {
+      const todayTok = Number(ANTIGRAVITY_TOKEN_DATA?.summary?.todayTokens || 0);
+      const baseTitle = t('badge.tokensTitle');
+      bTokNode.title = todayTok > 0
+        ? `${baseTitle}${t('tokens.badge.today', { val: formatClassicTokensCompact(todayTok) })}`
+        : baseTitle;
+    }
+
+    // 5. 同步展开态 aria-expanded（确保切换后高亮态与当前打开面板/径向菜单一致）
+    const pContextOpen = Boolean(el('panel') && !el('panel').hidden && !el('panel').classList?.contains?.('is-leaving'));
+    const pQuotaOpen = Boolean(el('panel-quota') && !el('panel-quota').hidden && !el('panel-quota').classList?.contains?.('is-leaving'));
+    const pTokensOpen = Boolean(el('panel-tokens') && !el('panel-tokens').hidden && !el('panel-tokens').classList?.contains?.('is-leaving'));
+    const topRadialOpen = Boolean(state.radialMenuOpen && state.radialAnchorMode === 'topbar');
+    classicTopbarShadow.getElementById?.('badge-quota')?.setAttribute('aria-expanded', String(pQuotaOpen));
+    classicTopbarShadow.getElementById?.('badge')?.setAttribute('aria-expanded', String(topRadialOpen || (pContextOpen && activeContextAnchorId === 'badge')));
+    classicTopbarShadow.getElementById?.('badge-speed')?.setAttribute('aria-expanded', String(pContextOpen && activeContextAnchorId === 'badge-speed'));
+    classicTopbarShadow.getElementById?.('badge-tokens')?.setAttribute('aria-expanded', String(pTokensOpen));
+  }
+
+  function setTopbarUsageStyle(style, opts = {}) {
+    const next = VALID_TOPBAR_USAGE_STYLES.includes(style) ? style : 'capsule';
+    topbarUsageStyle = next;
+    mainCapsuleEnabled = next === 'capsule';
+    host.setAttribute('data-topbar-usage-style', next);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('ag_topbar_usage_style', next);
+        localStorage.setItem('ag_main_capsule_enabled', mainCapsuleEnabled ? 'true' : 'false');
+      }
+    } catch { }
+    if (next === 'capsule') {
+      unmountClassicTopbarStrip();
+      syncAuxQuickSwitchAndMorphToolbar();
+    } else if (next === 'classic') {
+      unmountMainCapsule();
+      isTopbarHidden = false;
+      host.removeAttribute?.('data-topbar-hidden');
+      host.removeAttribute?.('data-morph-topbar');
+      syncAuxQuickSwitchAndMorphToolbar();
+      try { render(); } catch { }
+    } else {
+      unmountMainCapsule();
+      unmountClassicTopbarStrip();
+    }
+    try { renderContextSettingsUI?.(); } catch { }
+    try { hostSettingsCtrl?.sync?.(); } catch { }
+    if (opts.persist !== false && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
+      void saveSettingsPayloadBridge({
+        topbarUsageStyle: next,
+        mainCapsuleEnabled,
+        uiPreferences: { topbarUsageStyle: next, mainCapsuleEnabled }
+      });
+    }
+    return topbarUsageStyle;
+  }
+
   function setMainCapsuleEnabled(enabled, opts = {}) {
     const next = Boolean(enabled);
     mainCapsuleEnabled = next;
+    topbarUsageStyle = next ? 'capsule' : (topbarUsageStyle === 'classic' ? 'classic' : 'off');
+    host.setAttribute('data-topbar-usage-style', topbarUsageStyle);
     try {
-      if (typeof localStorage !== 'undefined') localStorage.setItem('ag_main_capsule_enabled', next ? 'true' : 'false');
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('ag_main_capsule_enabled', next ? 'true' : 'false');
+        localStorage.setItem('ag_topbar_usage_style', topbarUsageStyle);
+      }
     } catch { }
     if (!next) {
       unmountMainCapsule();
@@ -39587,7 +41496,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (opts.persist !== false && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
       void saveSettingsPayloadBridge({
         mainCapsuleEnabled: next,
-        uiPreferences: { mainCapsuleEnabled: next }
+        topbarUsageStyle,
+        uiPreferences: { mainCapsuleEnabled: next, topbarUsageStyle }
       });
     }
     return mainCapsuleEnabled;
@@ -39893,6 +41803,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     mainCapsuleRenderSnapshot = {
       ...finalSnapshot,
       layoutMode: finalSnapshot.layoutMode || capsuleLayoutMode,
+      metricFontSizePx: finalSnapshot.metricFontSizePx != null ? finalSnapshot.metricFontSizePx : capsuleMetricFontSize,
       auxViewerVisible: !fullPageActive,
       mainSessionWidthPx,
       containerWidth: mainSessionWidthPx,
@@ -40636,10 +42547,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const convView = convViews.find((v) => v.getAttribute('data-focused') === 'true') || convViews[0];
     const parent = convView.parentElement;
     if (!parent || isNodeInsideAuxOrSystemControls(parent)) return null;
-    const headerEl = parent.querySelector?.(':scope > [data-testid="conversation-header"], :scope > .conv-header')
-      || (convView.previousElementSibling && !convView.previousElementSibling.hasAttribute?.('data-om-session-tabs') && !convView.previousElementSibling.hasAttribute?.('data-om-session-views-stage')
-        ? convView.previousElementSibling
-        : null);
+    const directHeader = parent.querySelector?.(':scope > [data-testid="conversation-header"], :scope > .conv-header, :scope > [class*="@container/titlebar"]');
+    const headerEl = (directHeader && isValidSessionHeaderCandidate(directHeader, convView))
+      ? directHeader
+      : findValidPreviousHeaderSibling(convView);
     const cascadeAttr = String(convView.getAttribute('data-cascade-id') || '').trim();
     const activeNavItem = document.querySelector?.('.left-nav-item.active[data-session-id]');
     const navSessionId = String(activeNavItem?.getAttribute?.('data-session-id') || '').trim();
@@ -41230,7 +43141,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       contextBudget: effectiveContextBudget,
       model: modelName,
       modelLabel: modelName,
-      version: typeof METER_DISPLAY_VERSION === 'string' ? METER_DISPLAY_VERSION : 'v0.9.5'
+      version: typeof METER_DISPLAY_VERSION === 'string' ? METER_DISPLAY_VERSION : 'v0.9.6'
     };
     const mergedData = sessionViewsMockDataOverrideForTest
       ? { ...baseData, ...sessionViewsMockDataOverrideForTest }
@@ -42024,14 +43935,30 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return null;
     try {
       const anchor = findSessionFourViewsAnchor();
-      if (anchor?.headerEl && anchor.headerEl.isConnected && !isNodeInsideAuxOrSystemControls(anchor.headerEl)) {
+      if (
+        anchor?.headerEl
+        && anchor.headerEl.isConnected
+        && !isNodeInsideAuxOrSystemControls(anchor.headerEl)
+        && isValidSessionHeaderCandidate(anchor.headerEl, anchor.convView)
+      ) {
         return anchor.headerEl;
+      }
+      const preferredBar = findHostTitlebar();
+      if (
+        preferredBar
+        && preferredBar.isConnected
+        && !isNodeInsideAuxOrSystemControls(preferredBar)
+        && isValidSessionHeaderCandidate(preferredBar, anchor?.convView || null)
+        && (!preferredBar.getBoundingClientRect || preferredBar.getBoundingClientRect().height > 0)
+      ) {
+        return preferredBar;
       }
       const candidates = Array.from(document.querySelectorAll(
         '[data-testid="conversation-header"], .conv-header, [class*="@container/titlebar"]'
       ));
       for (const h of candidates) {
         if (!h || !h.isConnected || isNodeInsideAuxOrSystemControls(h)) continue;
+        if (!isValidSessionHeaderCandidate(h, anchor?.convView || null)) continue;
         if (h.getBoundingClientRect && h.getBoundingClientRect().height <= 0) continue;
         return h;
       }
@@ -42542,6 +44469,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       occupancy = 'warn';
     }
     host.setAttribute('data-occupancy', occupancy);
+    if (typeof syncClassicTopbarHostAppearance === 'function') syncClassicTopbarHostAppearance();
 
     // 1. 圆环进度与未知容量状态表达（未知容量不画成 0% 或 100%）
     if (ringFill) {
@@ -50324,9 +52252,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (!hostWidth && typeof window !== 'undefined' && Number.isFinite(Number(window.innerWidth)) && Number(window.innerWidth) > 0) {
       hostWidth = Number(window.innerWidth);
     }
-    const mode = hostWidth > 0 && hostWidth < 500
+    const tightCutoff = barFontScale === 'large' ? 620 : 500;
+    const narrowCutoff = barFontScale === 'large' ? 840 : 680;
+    const mode = hostWidth > 0 && hostWidth < tightCutoff
       ? 'tight'
-      : (hostWidth > 0 && hostWidth < 680 ? 'narrow' : 'normal');
+      : (hostWidth > 0 && hostWidth < narrowCutoff ? 'narrow' : 'normal');
     setQuotaAttrIfChanged(csbBar, 'data-csb-width', mode);
     lastCsbWidthLayoutSig = lastHostLayoutSignature;
     lastCsbWidthParent = curParent;
@@ -51112,6 +53042,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     renderComposerQuotaSummary(view, nowMs);
     scheduleQuotaResetConfirmIfNeeded(view, nowMs);
     renderAccountsTabPoolsSection(view, nowMs, { shouldAnimate, renderQuotaModelChips });
+    // 配额或当前模型池刷新时按签名脏检查同步侧栏双弧用量圆环与已打开详情卡
+    try { sidebarAccountCtrl?.render?.(false); } catch { }
   }
 
   function renderAccountPoolWindowSummary(container, pool, opts = {}) {
@@ -54209,14 +56141,25 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         hostLayoutDomDirty = false;
       }
       render();
+      if ((dockPosition === 'flow' || dockPosition === 'compact' || Boolean(dockFallbackReason)) && !findHostTitlebar()?.contains?.(host)) {
+        layoutMeasurementDirty = true;
+        ensureHostDocked();
+      }
       syncAuxContextBar();
+      try { syncWindowControlsOverlay(); } catch { }
       try { syncSessionStatusPill(); } catch { }
       if (keepAuxOpen && id && activeContextTab === 'session' && !state.timelineLoading) {
         void fetchSessionTimeline(id, { force: true });
       }
     } else if (layoutChanged) {
+      if ((dockPosition === 'flow' || dockPosition === 'compact' || Boolean(dockFallbackReason)) && !findHostTitlebar()?.contains?.(host)) {
+        layoutMeasurementDirty = true;
+        ensureHostDocked();
+      }
       renderConversationScopeUI(true);
       syncAuxContextBar();
+      try { syncWindowControlsOverlay(); } catch { }
+      try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
     }
     if (!document.hidden && !(typeof isThemeTransitionActive !== 'undefined' && isThemeTransitionActive)) {
       if (id) checkHostDomCompactionSignals();
@@ -54576,6 +56519,9 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     findTopRightClusterForTest: () => findTopRightCluster(),
     syncWindowControlsOverlayForTest: () => syncWindowControlsOverlay(),
     computeWindowControlsWidthForTest: el => computeWindowControlsWidth(el),
+    getWcoMetricsForTest: () => ({ ...lastWcoMetrics }),
+    findSessionFourViewsAnchorForTest: () => findSessionFourViewsAnchor(),
+    findMainConversationHeaderForTest: () => findMainConversationHeaderElement(),
     getContextPreferencesState: () => ({
       activeSessionModelKey,
       activeSessionProductKey,
@@ -54983,6 +56929,10 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     getCliIconColorMode: () => cliIconColorMode,
     setMainCapsuleEnabled: (enabled, opts = {}) => setMainCapsuleEnabled(enabled, opts),
     getMainCapsuleEnabled: () => mainCapsuleEnabled,
+    setCapsuleMetricFontSizeForTest: (px, opts = {}) => setCapsuleMetricFontSize(px, opts),
+    getCapsuleMetricFontSizeForTest: () => capsuleMetricFontSize,
+    setTopbarUsageStyle: (style, opts = {}) => setTopbarUsageStyle(style, opts),
+    getTopbarUsageStyle: () => topbarUsageStyle,
     getMainCapsuleState: () => {
       const tbState = topbarMorphToolbarCtrl?.getState?.() || null;
       const hostConnected = Boolean(mainCapsuleHostEl && mainCapsuleHostEl.isConnected);

@@ -645,11 +645,15 @@ test('备用账号重置后显示 ≈ 已重置、刷新给出提示、开启直
     });
     assert.equal(sentHeaders.length, beforeLen, '开启直接查询后自动补查仍必须受任务 7 统一关卡限速');
 
-    // 4. 校验 RELEASE_NOTES.md 与三语 i18n
+    // 4. 校验 RELEASE_NOTES.md、风控提示与三语 i18n
+    const pkgMeta = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
     const rn = fs.readFileSync(path.join(__dirname, 'RELEASE_NOTES.md'), 'utf8');
-    assert.match(rn, /# v0\.9\.4/);
-    assert.match(rn, /允许插件直接请求 Google 接口（有封号风险）/);
-    assert.match(rn, /设置 → 账号与额度/);
+    const escapedVer = String(pkgMeta.version || '').replace(/\./g, '\\.');
+    assert.match(rn, new RegExp(`# v${escapedVer}`));
+    assert.match(rn, /English/i);
+    const settingsUiSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
+    assert.match(settingsUiSrc, /允许插件直接请求 Google 接口（有封号风险）/);
+    assert.match(settingsUiSrc, /账号与额度/);
     const i18nSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'i18n.js'), 'utf8');
     for (const key of ['ns.perTurnQuota.title', 'ns.perTurnQuota.desc', 'ns.directBackupQuota.title', 'ns.directBackupQuota.desc', 'accounts.backupAssumedReset', 'accounts.backupRefreshNeedDirect', 'accounts.autoSwitchBackupNote']) {
       assert.ok(i18nSrc.includes(`'${key}'`), `i18n 必须包含三语键 ${key}`);
@@ -989,5 +993,59 @@ test('备用账号重置时间已过时，无论直查开关开启还是关闭�
     } finally {
       try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { }
     }
+  }
+});
+
+test('生产目录分离场景（AG_DIR 与 AG_METER_STATE_DIR 不同）开启直连开关后 startOAuthLogin 正确放行，关闭后正确拦截', async () => {
+  const agDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-direct-agdir-'));
+  const meterStateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-direct-statedir-'));
+  const prevAgDir = process.env.AG_DIR;
+  const prevStateDir = process.env.AG_METER_STATE_DIR;
+  process.env.AG_DIR = agDir;
+  process.env.AG_METER_STATE_DIR = meterStateDir;
+  try {
+    // 1. 模拟生产环境：savePluginSettings() 写入 AG_DIR/custom_plan_v1.json，而 meterStateDir 下无配置文件
+    const saveOn = collector.savePluginSettings({
+      directBackupAccountQuotaQueryEnabled: true,
+      uiPreferences: { directBackupAccountQuotaQueryEnabled: true }
+    });
+    assert.equal(saveOn.ok, true);
+    assert.equal(fs.existsSync(path.join(agDir, 'custom_plan_v1.json')), true);
+    assert.equal(fs.existsSync(path.join(meterStateDir, 'custom_plan_v1.json')), false);
+
+    let openedAuthUrl = '';
+    // 2. 模拟生产环境调用方式（不显式传 stateDir，由默认 getStateDir() -> AG_METER_STATE_DIR 解析）
+    const mgr = accountsMod.createAccountsManager({
+      oauthClientId: 'test-client-id',
+      oauthClientSecret: 'test-client-secret',
+      openExternal: (url) => {
+        openedAuthUrl = String(url || '');
+        setTimeout(() => { mgr.cancelOAuthLogin(); }, 20);
+        return true;
+      }
+    });
+
+    const onRes = await mgr.startOAuthLogin({ timeoutMs: 2000 });
+    assert.notEqual(onRes.blockedByPolicy, true, '开启直连开关后不得再被 direct_query_disabled 拦截');
+    assert.notEqual(onRes.reason, 'direct_query_disabled');
+    assert.match(openedAuthUrl, /^https:\/\/accounts\.google\.com\/o\/oauth2\/(?:v2\/)?auth\?/);
+
+    // 3. 关闭开关后，重新拦截
+    const saveOff = collector.savePluginSettings({
+      directBackupAccountQuotaQueryEnabled: false,
+      uiPreferences: { directBackupAccountQuotaQueryEnabled: false }
+    });
+    assert.equal(saveOff.ok, true);
+    const offRes = await mgr.startOAuthLogin({ timeoutMs: 2000 });
+    assert.equal(offRes.ok, false);
+    assert.equal(offRes.blockedByPolicy, true);
+    assert.equal(offRes.reason, 'direct_query_disabled');
+  } finally {
+    if (prevAgDir === undefined) delete process.env.AG_DIR;
+    else process.env.AG_DIR = prevAgDir;
+    if (prevStateDir === undefined) delete process.env.AG_METER_STATE_DIR;
+    else process.env.AG_METER_STATE_DIR = prevStateDir;
+    try { fs.rmSync(agDir, { recursive: true, force: true }); } catch { }
+    try { fs.rmSync(meterStateDir, { recursive: true, force: true }); } catch { }
   }
 });

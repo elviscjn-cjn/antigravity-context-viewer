@@ -53,6 +53,11 @@ const {
       auxLayoutShortcutAria: '设置布局切换全局快捷键',
       mainCapsuleTitle: '主窗五槽位胶囊',
       mainCapsuleDesc: '在主窗会话头打开 IDE 左侧显示五槽位指标胶囊，关闭后完全回到原生界面',
+      topbarUsageStyleTitle: '右上角用量呈现',
+      topbarUsageStyleDesc: '在五槽位图标胶囊与 v0.9.3 经典数字条（额度 · 上下文 · 速率 · 总量 · CLI）间直接切换',
+      topbarUsageStyleCapsule: '五槽位胶囊',
+      topbarUsageStyleClassic: '经典数字条',
+      topbarUsageStyleOff: '隐藏',
       sessionFourViewsTitle: '会话内四视角切换',
       sessionFourViewsDesc: '在主会话标题下方显示对话、轨迹、上下文与 swarm 标签条，关闭后完全回到原生界面',
       profileHomeTitle: '个人 Token 用量主页',
@@ -82,6 +87,11 @@ const {
       auxLayoutShortcutAria: '設定版面切換全域快捷鍵',
       mainCapsuleTitle: '主視窗五槽位膠囊',
       mainCapsuleDesc: '在主視窗工作階段頂部開啟 IDE 左側顯示五槽位指標膠囊，關閉後完全回到原生介面',
+      topbarUsageStyleTitle: '右上角用量呈現',
+      topbarUsageStyleDesc: '在五槽位圖示膠囊與 v0.9.3 經典數字列（額度 · 上下文 · 速率 · 總量 · CLI）間直接切換',
+      topbarUsageStyleCapsule: '五槽位膠囊',
+      topbarUsageStyleClassic: '經典數字列',
+      topbarUsageStyleOff: '隱藏',
       sessionFourViewsTitle: '工作階段四視角切換',
       sessionFourViewsDesc: '在主工作階段標題下方顯示對話、軌跡、上下文與編隊頁籤列，關閉後完全回到原生介面',
       profileHomeTitle: '個人 Token 用量主頁',
@@ -111,6 +121,11 @@ const {
       auxLayoutShortcutAria: 'Configure global layout toggle shortcut',
       mainCapsuleTitle: 'Main window 5-slot capsule',
       mainCapsuleDesc: 'Show the 5-slot metrics capsule next to Open IDE in the session header; turn off to restore native UI',
+      topbarUsageStyleTitle: 'Top-right usage style',
+      topbarUsageStyleDesc: 'Switch between the 5-slot icon capsule and the classic v0.9.3 numeric bar (quota · context · speed · total · CLI)',
+      topbarUsageStyleCapsule: '5-Slot Capsule',
+      topbarUsageStyleClassic: 'Classic Bar',
+      topbarUsageStyleOff: 'Hidden',
       sessionFourViewsTitle: 'Session four-view tabs',
       sessionFourViewsDesc: 'Show Chat, Trace, Context and Squad tabs below the session header; turn off to restore native UI',
       profileHomeTitle: 'Personal Token Usage Home',
@@ -697,6 +712,94 @@ svg[hidden] {
 .ag-ns-btn:disabled {
   opacity: 0.48;
   cursor: not-allowed;
+}
+.ag-ns-px-control {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.ag-ns-px-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  min-height: 36px;
+  border-radius: 10px;
+  background: var(--ag-ns-bg-seg, rgba(128,128,128,0.12));
+  border: 1px solid var(--ag-ns-border-subtle, rgba(128,128,128,0.2));
+}
+.ag-ns-px-preview-slot {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 44px;
+  padding: 2px 4px;
+}
+.ag-ns-px-preview-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ag-ns-text-secondary);
+  line-height: 1;
+}
+.ag-ns-px-preview-val {
+  display: inline-block;
+  font-size: var(--ag-ns-cap-preview-px, 10px);
+  line-height: 1;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--ag-ns-text-primary);
+  transform: none;
+}
+.ag-ns-px-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px;
+  border-radius: 8px;
+  background: var(--ag-ns-bg-seg, rgba(128,128,128,0.12));
+  border: 1px solid var(--ag-ns-border-subtle, rgba(128,128,128,0.2));
+}
+.ag-ns-px-step-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ag-ns-text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ag-ns-px-step-btn:hover:not(:disabled) { background: var(--ag-ns-bg-btn-hover, rgba(128,128,128,0.18)); }
+.ag-ns-px-step-btn:disabled { opacity: 0.38; cursor: not-allowed; }
+.ag-ns-px-input {
+  width: 40px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: var(--ag-ns-text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+}
+.ag-ns-px-input::-webkit-inner-spin-button,
+.ag-ns-px-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.ag-ns-px-unit {
+  font-size: 11.5px;
+  color: var(--ag-ns-text-secondary);
+  margin-right: 2px;
 }
 
 .ag-ns-btn-danger:hover {
@@ -2106,6 +2209,65 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-ns-row-topbar-usage-style" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-topbarUsageStyle" class="ag-ns-row-title">右上角用量呈现</div>
+          <div id="ag-ns-desc-topbarUsageStyle" class="ag-ns-row-desc">在五槽位图标胶囊与 v0.9.3 经典数字条（额度 · 上下文 · 速率 · 总量 · CLI）间直接切换</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-topbarUsageStyle" aria-describedby="ag-ns-desc-topbarUsageStyle" data-ag-ns-seg="topbarUsageStyle">
+            <button type="button" id="ag-ns-btn-topbar-usage-capsule" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="capsule" data-value="capsule">五槽位胶囊</button>
+            <button type="button" id="ag-ns-btn-topbar-usage-classic" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="classic" data-value="classic">经典数字条</button>
+            <button type="button" id="ag-ns-btn-topbar-usage-off" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="off" data-value="off">隐藏</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-capsule-metric-font-size" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-capsuleMetricFontSize" class="ag-ns-row-title">五槽位胶囊读数字号</div>
+          <div id="ag-ns-desc-capsuleMetricFontSize" class="ag-ns-row-desc">独立调节五槽位胶囊中生成速度（tok/s）与首字等待时间（TTFT）的实际像素字号（8–14px），保留图标在上、数字在下，不影响底栏与回复尾标</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-px-control">
+            <div id="ag-ns-capsule-font-preview" class="ag-ns-px-preview" aria-label="五槽位胶囊字号即时预览" style="--ag-ns-cap-preview-px: 10px;">
+              <span class="ag-ns-px-preview-slot">
+                <span class="ag-ns-px-preview-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17a8 8 0 1 1 14 0"/><path d="M12 13l4-4"/></svg>
+                </span>
+                <span id="ag-ns-cap-preview-speed" class="ag-ns-px-preview-val">84 tok/s</span>
+              </span>
+              <span class="ag-ns-px-preview-slot">
+                <span class="ag-ns-px-preview-icon" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12"/><path d="M6 22h12"/><path d="M7 2v4l5 6-5 6v4"/><path d="M17 2v4l-5 6 5 6v4"/></svg>
+                </span>
+                <span id="ag-ns-cap-preview-ttft" class="ag-ns-px-preview-val">1.2s</span>
+              </span>
+            </div>
+            <div class="ag-ns-px-stepper" role="group" aria-labelledby="ag-ns-title-capsuleMetricFontSize">
+              <button type="button" id="ag-ns-btn-capsule-font-dec" class="ag-ns-px-step-btn" aria-label="减小五槽位胶囊读数字号">−</button>
+              <input type="number" id="ag-ns-input-capsuleMetricFontSize" class="ag-ns-px-input" min="8" max="14" step="1" value="10" aria-labelledby="ag-ns-title-capsuleMetricFontSize" />
+              <span class="ag-ns-px-unit">px</span>
+              <button type="button" id="ag-ns-btn-capsule-font-inc" class="ag-ns-px-step-btn" aria-label="增大五槽位胶囊读数字号">+</button>
+            </div>
+            <button type="button" id="ag-ns-btn-capsule-font-reset" class="ag-ns-btn">恢复默认</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-radial-topbar" class="ag-ns-row is-switch-row" data-switch-row="radialTopbar">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-radialTopbar" class="ag-ns-row-title" data-i18n="settings.radial.topbar.title">顶栏径向展开</div>
+          <div id="ag-ns-radialTopbar-desc" class="ag-ns-row-desc" data-i18n="ns.radialTopbar.desc">点击顶栏上下文圆环原地收缩为正圆并向下展开 180° 扇形</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-radialTopbar" class="ag-ns-switch-state" data-ag-ns-sw-status="radialTopbar" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-radialTopbar" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="radialTopbar" aria-labelledby="ag-ns-title-radialTopbar" aria-describedby="ag-ns-radialTopbar-desc"></button>
+          </div>
+        </div>
+      </div>
+
       <div id="ag-ns-row-session-four-views-enabled" class="ag-ns-row is-switch-row" data-switch-row="sessionFourViewsEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-sessionFourViewsEnabled" class="ag-ns-row-title">会话内四视角切换</div>
@@ -3498,6 +3660,89 @@ svg[hidden] {
       })(shortcutResetBtns[srIdx]);
     }
 
+    // Issue #181：五槽位胶囊读数字号（8–14px）步进、直输、即时预览与恢复默认
+    var syncCapsuleFontButtonsState = function (clampedPx, decBtn, incBtn, resetBtn) {
+      if (decBtn) {
+        var decDisabled = clampedPx <= 8;
+        decBtn.disabled = decDisabled;
+        if (decDisabled) {
+          decBtn.setAttribute('data-disabled-hint', '已达最小字号 8px');
+          decBtn.title = '已达最小字号 8px';
+        } else {
+          decBtn.removeAttribute('data-disabled-hint');
+          decBtn.title = '减小五槽位胶囊读数字号';
+        }
+      }
+      if (incBtn) {
+        var incDisabled = clampedPx >= 14;
+        incBtn.disabled = incDisabled;
+        if (incDisabled) {
+          incBtn.setAttribute('data-disabled-hint', '已达最大字号 14px');
+          incBtn.title = '已达最大字号 14px';
+        } else {
+          incBtn.removeAttribute('data-disabled-hint');
+          incBtn.title = '增大五槽位胶囊读数字号';
+        }
+      }
+      if (resetBtn) {
+        var resetDisabled = clampedPx === 10;
+        resetBtn.disabled = resetDisabled;
+        if (resetDisabled) {
+          resetBtn.setAttribute('data-disabled-hint', '当前已是默认字号 10px');
+          resetBtn.title = '当前已是默认字号 10px';
+        } else {
+          resetBtn.removeAttribute('data-disabled-hint');
+          resetBtn.title = '恢复默认（10px）';
+        }
+      }
+    };
+    var capFontInp = byId(root, 'ag-ns-input-capsuleMetricFontSize');
+    var capFontDec = byId(root, 'ag-ns-btn-capsule-font-dec');
+    var capFontInc = byId(root, 'ag-ns-btn-capsule-font-inc');
+    var capFontReset = byId(root, 'ag-ns-btn-capsule-font-reset');
+    var capFontPreview = byId(root, 'ag-ns-capsule-font-preview');
+    var applyCapsuleFontUiAndEmit = function (rawPx, sourceEl, evType) {
+      var n = Number(rawPx);
+      if (!Number.isFinite(n)) n = 10;
+      var clamped = Math.max(8, Math.min(14, Math.round(n)));
+      if (capFontInp) capFontInp.value = String(clamped);
+      syncCapsuleFontButtonsState(clamped, capFontDec, capFontInc, capFontReset);
+      if (capFontPreview && capFontPreview.style) {
+        capFontPreview.style.setProperty('--ag-ns-cap-preview-px', clamped + 'px');
+      }
+      if (typeof cbs.onChange === 'function') {
+        cbs.onChange('capsuleMetricFontSize', clamped, { sourceEl: sourceEl, eventType: evType });
+      }
+    };
+    if (capFontInp) {
+      capFontInp.addEventListener('input', function () {
+        var v = Number(capFontInp.value);
+        if (Number.isFinite(v) && v >= 8 && v <= 14) {
+          applyCapsuleFontUiAndEmit(v, capFontInp, 'input');
+        }
+      });
+      capFontInp.addEventListener('change', function () {
+        applyCapsuleFontUiAndEmit(capFontInp.value, capFontInp, 'change');
+      });
+    }
+    if (capFontDec) {
+      capFontDec.addEventListener('click', function () {
+        var cur = Number(capFontInp ? capFontInp.value : 10);
+        applyCapsuleFontUiAndEmit((Number.isFinite(cur) ? cur : 10) - 1, capFontDec, 'dec');
+      });
+    }
+    if (capFontInc) {
+      capFontInc.addEventListener('click', function () {
+        var cur = Number(capFontInp ? capFontInp.value : 10);
+        applyCapsuleFontUiAndEmit((Number.isFinite(cur) ? cur : 10) + 1, capFontInc, 'inc');
+      });
+    }
+    if (capFontReset) {
+      capFontReset.addEventListener('click', function () {
+        applyCapsuleFontUiAndEmit(10, capFontReset, 'reset');
+      });
+    }
+
     var toggleColorsBtn = byId(root, 'ag-ns-toggle-colors');
     var toggleColorsLabel = byId(root, 'ag-ns-toggle-colors-label');
     var colorsBody = byId(root, 'ag-ns-colors-body');
@@ -3655,7 +3900,7 @@ svg[hidden] {
     }
 
     // #127 / #164 派生禁用态：顶栏隐藏禁用顶栏径向、底栏关闭禁用底栏径向、自动查询额度关闭禁用间隔分段
-    var topbarHidden = settings.topbarMode === 'hidden';
+    var topbarHidden = settings.topbarMode === 'hidden' || settings.topbarUsageStyle === 'off';
     var composerOff = settings.showComposerBar === false;
     var autoQuotaOff = settings.autoQuotaRefreshEnabled === false;
     var intervalRow = container.querySelector ? container.querySelector('#ag-ns-row-autoQuotaRefreshIntervalMin') : null;
@@ -3733,6 +3978,35 @@ svg[hidden] {
     var proxyInput = byId(root, 'ag-ns-input-proxyUrl');
     if (proxyInput && typeof settings.proxyUrl === 'string' && root.activeElement !== proxyInput) {
       if (proxyInput.value !== settings.proxyUrl) proxyInput.value = settings.proxyUrl;
+    }
+
+    // Issue #181：同步五槽位胶囊读数字号控件与预览
+    var capFontPxRaw = Number(settings.capsuleMetricFontSize);
+    var capFontPx = Number.isFinite(capFontPxRaw) ? Math.max(8, Math.min(14, Math.round(capFontPxRaw))) : 10;
+    var capFontInpSync = byId(root, 'ag-ns-input-capsuleMetricFontSize');
+    if (capFontInpSync && root.activeElement !== capFontInpSync && capFontInpSync.value !== String(capFontPx)) {
+      capFontInpSync.value = String(capFontPx);
+    }
+    var capFontDecSync = byId(root, 'ag-ns-btn-capsule-font-dec');
+    var capFontIncSync = byId(root, 'ag-ns-btn-capsule-font-inc');
+    var capFontResetSync = byId(root, 'ag-ns-btn-capsule-font-reset');
+    var applyDisabledStateSync = function (btn, isDis, disHint, enTitle) {
+      if (!btn) return;
+      btn.disabled = isDis;
+      if (isDis) {
+        btn.setAttribute('data-disabled-hint', disHint);
+        btn.title = disHint;
+      } else {
+        btn.removeAttribute('data-disabled-hint');
+        btn.title = enTitle;
+      }
+    };
+    applyDisabledStateSync(capFontDecSync, capFontPx <= 8, '已达最小字号 8px', '减小五槽位胶囊读数字号');
+    applyDisabledStateSync(capFontIncSync, capFontPx >= 14, '已达最大字号 14px', '增大五槽位胶囊读数字号');
+    applyDisabledStateSync(capFontResetSync, capFontPx === 10, '当前已是默认字号 10px', '恢复默认（10px）');
+    var capFontPreviewSync = byId(root, 'ag-ns-capsule-font-preview');
+    if (capFontPreviewSync && capFontPreviewSync.style) {
+      capFontPreviewSync.style.setProperty('--ag-ns-cap-preview-px', capFontPx + 'px');
     }
 
     var installPathInput = byId(root, 'ag-ns-input-hostInstallPath');
@@ -3835,6 +4109,11 @@ svg[hidden] {
     setTextById('ag-ns-btn-reset-auxLayoutShortcut', extraCopy.auxLayoutShortcutReset);
     setTextById('ag-ns-title-mainCapsuleEnabled', extraCopy.mainCapsuleTitle);
     setTextById('ag-ns-desc-mainCapsuleEnabled', extraCopy.mainCapsuleDesc);
+    setTextById('ag-ns-title-topbarUsageStyle', extraCopy.topbarUsageStyleTitle);
+    setTextById('ag-ns-desc-topbarUsageStyle', extraCopy.topbarUsageStyleDesc);
+    setTextById('ag-ns-btn-topbar-usage-capsule', extraCopy.topbarUsageStyleCapsule);
+    setTextById('ag-ns-btn-topbar-usage-classic', extraCopy.topbarUsageStyleClassic);
+    setTextById('ag-ns-btn-topbar-usage-off', extraCopy.topbarUsageStyleOff);
     setTextById('ag-ns-title-sessionFourViewsEnabled', extraCopy.sessionFourViewsTitle);
     setTextById('ag-ns-desc-sessionFourViewsEnabled', extraCopy.sessionFourViewsDesc);
     setTextById('ag-ns-title-profileHomeEnabled', extraCopy.profileHomeTitle);
