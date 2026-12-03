@@ -1,6 +1,6 @@
 (function () {
-  const METER_VERSION = '0.9.7';
-  const METER_DISPLAY_VERSION = '0.9.7';
+  const METER_VERSION = '0.9.8';
+  const METER_DISPLAY_VERSION = '0.9.8';
 
   'use strict';
   const __hasCustomHostTransport = typeof globalThis !== 'undefined'
@@ -43216,7 +43216,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       contextBudget: effectiveContextBudget,
       model: modelName,
       modelLabel: modelName,
-      version: typeof METER_DISPLAY_VERSION === 'string' ? METER_DISPLAY_VERSION : 'v0.9.7'
+      version: typeof METER_DISPLAY_VERSION === 'string' ? METER_DISPLAY_VERSION : 'v0.9.8'
     };
     const mergedData = sessionViewsMockDataOverrideForTest
       ? { ...baseData, ...sessionViewsMockDataOverrideForTest }
