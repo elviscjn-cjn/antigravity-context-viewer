@@ -492,27 +492,28 @@
     let persistPromise = Promise.resolve({ ok: true });
     if (opts.persist !== false) {
       try {
-        const saveTask = saveSettingsPayloadBridge?.({
-          autoQuotaRefreshEnabled,
-          autoQuotaRefreshIntervalMin,
-          perTurnQuotaStatsEnabled,
-          directBackupAccountQuotaQueryEnabled,
-          uiPreferences: {
+        const saveTask = typeof saveSettingsPayloadBridge === 'function'
+          ? saveSettingsPayloadBridge({
             autoQuotaRefreshEnabled,
             autoQuotaRefreshIntervalMin,
             perTurnQuotaStatsEnabled,
-            directBackupAccountQuotaQueryEnabled
-          }
-        });
-        if (saveTask && typeof saveTask.then === 'function') {
-          const tracked = Promise.resolve(saveTask)
-            .catch((err) => ({ ok: false, error: err?.message || t('msg.unknownErr') }))
-            .finally(() => {
-              if (pendingAutoQuotaPersistPromise === tracked) pendingAutoQuotaPersistPromise = null;
-            });
-          pendingAutoQuotaPersistPromise = tracked;
-          persistPromise = tracked;
-        }
+            directBackupAccountQuotaQueryEnabled,
+            uiPreferences: {
+              autoQuotaRefreshEnabled,
+              autoQuotaRefreshIntervalMin,
+              perTurnQuotaStatsEnabled,
+              directBackupAccountQuotaQueryEnabled
+            }
+          })
+          : { ok: false, error: t('msg.noHostBridge') };
+        const tracked = Promise.resolve(saveTask)
+          .then((res) => (res && typeof res === 'object' ? res : { ok: false, error: t('msg.unknownErr') }))
+          .catch((err) => ({ ok: false, error: err?.message || t('msg.unknownErr') }))
+          .finally(() => {
+            if (pendingAutoQuotaPersistPromise === tracked) pendingAutoQuotaPersistPromise = null;
+          });
+        pendingAutoQuotaPersistPromise = tracked;
+        persistPromise = tracked;
       } catch (err) {
         persistPromise = Promise.resolve({ ok: false, error: err?.message || t('msg.unknownErr') });
       }
@@ -17670,7 +17671,16 @@
         onConfirm: () => {
           void (async () => {
             const saved = setAutoQuotaSettingsUnified({ directBackupAccountQuotaQueryEnabled: true }, { persist: true });
-            try { await saved?.persistPromise; } catch { }
+            let persistRes = null;
+            try { persistRes = await saved?.persistPromise; } catch (err) { persistRes = { ok: false, error: err?.message || t('msg.unknownErr') }; }
+            if (!persistRes || persistRes.ok !== true) {
+              setAutoQuotaSettingsUnified({ directBackupAccountQuotaQueryEnabled: false }, { persist: false });
+              if (chk) chk.checked = false;
+              const reason = translateBackendText(persistRes?.error || t('msg.unknownErr'));
+              showNativeSettingsToast(t('prefs.saveError', { reason }));
+              syncHostSettingsUi();
+              return;
+            }
             await setNextPromptEnabledState(true, { persist: true });
           })();
         },
@@ -36440,6 +36450,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     let actionsEl = null;
     let openNativeBtnEl = null;
     let verifyBtnEl = null;
+    let retryBtnEl = null;
     let laterBtnEl = null;
     let dismissTimer = null;
     let stateObj = {
@@ -36451,6 +36462,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       detail: '',
       canOpenNative: false,
       canVerify: false,
+      canRetry: false,
       canCancel: false,
       canRestartLater: false
     };
@@ -36537,6 +36549,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         verifyBtn.className = 'ag-sw-btn';
         verifyBtn.hidden = true;
 
+        const retryBtn = document.createElement('button');
+        retryBtn.id = 'ag-account-switch-retry';
+        retryBtn.type = 'button';
+        retryBtn.className = 'ag-sw-btn is-primary';
+        retryBtn.hidden = true;
+
         const laterBtn = document.createElement('button');
         laterBtn.id = 'ag-account-switch-cancel';
         laterBtn.type = 'button';
@@ -36545,6 +36563,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
         actions.appendChild(openNativeBtn);
         actions.appendChild(verifyBtn);
+        actions.appendChild(retryBtn);
         actions.appendChild(laterBtn);
 
         body.appendChild(title);
@@ -36569,6 +36588,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         actionsEl = actions;
         openNativeBtnEl = openNativeBtn;
         verifyBtnEl = verifyBtn;
+        retryBtnEl = retryBtn;
         laterBtnEl = laterBtn;
         syncHostSettingsThemeAttrs(ovHost);
         return true;
@@ -36597,6 +36617,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       clearTimers();
       const canOpenNative = Boolean(opts.canOpenNative && typeof opts.onOpenNative === 'function');
       const canVerify = Boolean(opts.canVerify && typeof opts.onVerify === 'function');
+      const canRetry = Boolean(typeof opts.onRetry === 'function');
       const canCancel = Boolean((opts.canCancel || opts.canRestartLater) && typeof (opts.onCancel || opts.onRestartLater) === 'function');
       stateObj = {
         visible: true,
@@ -36607,6 +36628,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         detail: String(opts.detail || ''),
         canOpenNative,
         canVerify,
+        canRetry,
         canCancel,
         canRestartLater: false
       };
@@ -36642,13 +36664,18 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         verifyBtnEl.hidden = !canVerify;
         verifyBtnEl.onclick = canVerify ? (ev) => { ev?.stopPropagation?.(); opts.onVerify(); } : null;
       }
+      if (retryBtnEl) {
+        retryBtnEl.textContent = opts.retryLabel || t('quota.retry');
+        retryBtnEl.hidden = !canRetry;
+        retryBtnEl.onclick = canRetry ? (ev) => { ev?.stopPropagation?.(); opts.onRetry(); } : null;
+      }
       if (laterBtnEl) {
         const cancelCb = opts.onCancel || opts.onRestartLater;
         laterBtnEl.textContent = opts.cancelLabel || t('accountsPage.switchOverlayCancel');
         laterBtnEl.hidden = !canCancel;
         laterBtnEl.onclick = canCancel ? (ev) => { ev?.stopPropagation?.(); cancelCb(); } : null;
       }
-      if (actionsEl) actionsEl.hidden = !(canOpenNative || canVerify || canCancel);
+      if (actionsEl) actionsEl.hidden = !(canOpenNative || canVerify || canRetry || canCancel);
       cardEl.classList.add('is-open');
       if (opts.autoDismissMs && opts.autoDismissMs > 0) {
         dismissTimer = setTimeout(() => hide(), opts.autoDismissMs);
@@ -36663,6 +36690,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         phase: 'idle',
         canOpenNative: false,
         canVerify: false,
+        canRetry: false,
         canCancel: false,
         canRestartLater: false
       };
@@ -36671,7 +36699,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         cardEl.hidden = true;
       }
       if (actionsEl) actionsEl.hidden = true;
-      for (const b of [openNativeBtnEl, verifyBtnEl, laterBtnEl]) {
+      for (const b of [openNativeBtnEl, verifyBtnEl, retryBtnEl, laterBtnEl]) {
         if (b) { b.hidden = true; b.onclick = null; }
       }
     }
@@ -36689,6 +36717,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       actionsEl = null;
       openNativeBtnEl = null;
       verifyBtnEl = null;
+      retryBtnEl = null;
       laterBtnEl = null;
     }
 
@@ -37697,6 +37726,35 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   async function triggerOAuthAddAccount(opts = {}) {
+    const showDirectSaveError = (persistRes, retryFn) => {
+      const reason = translateBackendText(persistRes?.error || t('msg.unknownErr'));
+      const errMsg = t('prefs.saveError', { reason });
+      accountSwitchOverlayCtrl?.show?.({
+        phase: 'error',
+        title: t('accountsPage.btnAddAccount'),
+        detail: errMsg,
+        canCancel: true,
+        onCancel: () => accountSwitchOverlayCtrl?.hide?.(),
+        onRetry: retryFn,
+        autoDismissMs: 0
+      });
+      showNativeSettingsToast(errMsg);
+      return { ok: false, saveFailed: true, error: errMsg };
+    };
+    const enableDirectAndStartOAuth = async () => {
+      const saved = setAutoQuotaSettingsUnified({ directBackupAccountQuotaQueryEnabled: true }, { persist: true });
+      let persistRes = null;
+      try {
+        persistRes = await saved?.persistPromise;
+      } catch (err) {
+        persistRes = { ok: false, error: err?.message || t('msg.unknownErr') };
+      }
+      if (!persistRes || persistRes.ok !== true) {
+        setAutoQuotaSettingsUnified({ directBackupAccountQuotaQueryEnabled: false }, { persist: false });
+        return showDirectSaveError(persistRes, () => { void enableDirectAndStartOAuth(); });
+      }
+      return triggerOAuthAddAccount({ ...opts, afterDirectConfirm: true });
+    };
     if (!directBackupAccountQuotaQueryEnabled && !opts.afterDirectConfirm) {
       openTopLayerDirectApiModal({
         mode: 'add_account_blocked',
@@ -37707,11 +37765,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           })();
         },
         onConfirm: () => {
-          void (async () => {
-            const saved = setAutoQuotaSettingsUnified({ directBackupAccountQuotaQueryEnabled: true }, { persist: true });
-            try { await saved?.persistPromise; } catch { }
-            await triggerOAuthAddAccount({ ...opts, afterDirectConfirm: true });
-          })();
+          void enableDirectAndStartOAuth();
         }
       });
       return { ok: false, blockedByPolicy: true, reason: 'direct_query_disabled' };
@@ -37721,9 +37775,18 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       showNativeSettingsToast(busyMsg);
       return { ok: false, busy: true, error: busyMsg };
     }
-    // 若用户刚刚开启直连开关，先等待配置落盘完成，避免后端 oauth_login 抢跑读到旧值
+    // 若用户刚刚开启直连开关，先等待配置落盘完成，按配置接口真实成功/失败结果决定是否继续
     if (pendingAutoQuotaPersistPromise) {
-      try { await pendingAutoQuotaPersistPromise; } catch { }
+      let pendingRes = null;
+      try {
+        pendingRes = await pendingAutoQuotaPersistPromise;
+      } catch (err) {
+        pendingRes = { ok: false, error: err?.message || t('msg.unknownErr') };
+      }
+      if (!pendingRes || pendingRes.ok !== true) {
+        setAutoQuotaSettingsUnified({ directBackupAccountQuotaQueryEnabled: false }, { persist: false });
+        return showDirectSaveError(pendingRes, () => { void enableDirectAndStartOAuth(); });
+      }
     }
     accountSwitchOverlayCtrl?.show?.({
       phase: 'switching',

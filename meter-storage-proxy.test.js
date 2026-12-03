@@ -1115,7 +1115,8 @@ test('Linux resolveAntigravityExecutable 自动发现 ~/.local/opt/antigravity* 
     fs.writeFileSync(newExe, 'new');
 
     const detected = resolveAntigravityExecutable({ platform: 'linux', homeDir: tmpHome });
-    assert.equal(detected, newExe);
+    assert.ok(detected);
+    assert.equal(path.resolve(detected), path.resolve(newExe));
   } finally {
     fs.rmSync(tmpHome, { recursive: true, force: true });
   }

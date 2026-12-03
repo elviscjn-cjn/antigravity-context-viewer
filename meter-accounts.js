@@ -1361,13 +1361,20 @@ function createDefaultSystemCredentialStore(dirs = {}) {
   const disableOsKeyring = Boolean(dirs.disableOsKeyring);
   const spawnSyncImpl = typeof dirs.spawnSync === 'function' ? dirs.spawnSync : spawnSync;
   const linuxSecretBackend = dirs.linuxSecretBackend || null;
+  const hasExplicitHome = Boolean(dirs.homeDir);
+  const isolateEnvAppData = dirs.isolateEnvAppData !== undefined
+    ? Boolean(dirs.isolateEnvAppData)
+    : hasExplicitHome;
   const homeDir = dirs.homeDir || os.homedir();
+  const envAppDataDir = platform === 'win32'
+    ? String(process.env.APPDATA || '').trim()
+    : (platform === 'darwin' ? '' : String(process.env.XDG_CONFIG_HOME || '').trim());
   const appDataDir = dirs.appDataDir || (
     platform === 'win32'
-      ? ((!dirs.homeDir && process.env.APPDATA) || path.join(homeDir, 'AppData', 'Roaming'))
+      ? ((!isolateEnvAppData && envAppDataDir) || path.join(homeDir, 'AppData', 'Roaming'))
       : (platform === 'darwin'
         ? path.join(homeDir, 'Library', 'Application Support')
-        : ((!dirs.homeDir && process.env.XDG_CONFIG_HOME) || path.join(homeDir, '.config')))
+        : ((!isolateEnvAppData && envAppDataDir) || path.join(homeDir, '.config')))
   );
   const desktopDbPath = dirs.desktopDbPath || path.join(appDataDir, 'Antigravity', 'User', 'globalStorage', 'state.vscdb');
   const ideDbPath = dirs.ideDbPath || path.join(appDataDir, 'Antigravity IDE', 'User', 'globalStorage', 'state.vscdb');
@@ -1382,7 +1389,7 @@ function createDefaultSystemCredentialStore(dirs = {}) {
     },
 
     readWindowsSystemCredential() {
-      if (platform !== 'win32') return null;
+      if (platform !== 'win32' || disableOsKeyring) return null;
       const script = `${WIN_CREDMGR_PS_PREFIX}\n$v = [AgCredMan]::ReadUtf8('gemini:antigravity')\nif ($null -ne $v) { [Console]::Out.Write($v) }\n`;
       const res = spawnSyncImpl('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '-'], {
         input: script,
@@ -1395,7 +1402,7 @@ function createDefaultSystemCredentialStore(dirs = {}) {
     },
 
     writeWindowsSystemCredential(payloadObj) {
-      if (platform !== 'win32') return { ok: false, skipped: true };
+      if (platform !== 'win32' || disableOsKeyring) return { ok: false, skipped: true };
       const jsonStr = typeof payloadObj === 'string' ? payloadObj : JSON.stringify(payloadObj);
       const b64 = Buffer.from(jsonStr, 'utf8').toString('base64');
       const script = `${WIN_CREDMGR_PS_PREFIX}\n$raw = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64}'))\n$ok = [AgCredMan]::WriteUtf8('gemini:antigravity', 'antigravity', $raw)\nif (-not $ok) { exit 2 }\n`;
@@ -1411,7 +1418,7 @@ function createDefaultSystemCredentialStore(dirs = {}) {
     },
 
     readMacKeychainCredential() {
-      if (platform !== 'darwin') return null;
+      if (platform !== 'darwin' || disableOsKeyring) return null;
       try {
         const out = execFileSync('/usr/bin/security', ['find-generic-password', '-s', 'gemini', '-a', 'antigravity', '-w'], { encoding: 'utf8', timeout: 4000 }).trim();
         return parseKeyringSecretString(out);
@@ -1421,7 +1428,7 @@ function createDefaultSystemCredentialStore(dirs = {}) {
     },
 
     writeMacKeychainCredential(payloadObj) {
-      if (platform !== 'darwin') return { ok: false, skipped: true };
+      if (platform !== 'darwin' || disableOsKeyring) return { ok: false, skipped: true };
       try {
         const jsonStr = typeof payloadObj === 'string' ? payloadObj : JSON.stringify(payloadObj);
         const encoded = `go-keyring-base64:${Buffer.from(jsonStr, 'utf8').toString('base64')}`;
@@ -1573,10 +1580,10 @@ function createDefaultSystemCredentialStore(dirs = {}) {
       }
 
       const stepResults = {};
-      if (platform === 'win32') {
+      if (platform === 'win32' && !disableOsKeyring) {
         stepResults.osCred = this.writeWindowsSystemCredential(systemPayload);
         if (!stepResults.osCred.ok) return { ok: false, stage: 'windows_credmgr', ...stepResults };
-      } else if (platform === 'darwin') {
+      } else if (platform === 'darwin' && !disableOsKeyring) {
         stepResults.osCred = this.writeMacKeychainCredential(systemPayload);
         if (!stepResults.osCred.ok) return { ok: false, stage: 'macos_keychain', ...stepResults };
       } else if (platform === 'linux' && !disableOsKeyring) {
@@ -1636,9 +1643,9 @@ function createDefaultSystemCredentialStore(dirs = {}) {
     restoreSnapshot(snap) {
       if (!snap || typeof snap !== 'object') return { ok: false, error: '无有效回滚快照' };
       try {
-        if (platform === 'win32' && snap.winCred) {
+        if (platform === 'win32' && !disableOsKeyring && snap.winCred) {
           this.writeWindowsSystemCredential(snap.winCred);
-        } else if (platform === 'darwin' && snap.macCred) {
+        } else if (platform === 'darwin' && !disableOsKeyring && snap.macCred) {
           this.writeMacKeychainCredential(snap.macCred);
         } else if (platform === 'linux' && !disableOsKeyring && snap.linuxCred) {
           this.writeLinuxSecretCredential(snap.linuxCred);
@@ -2622,11 +2629,13 @@ function createAccountsManager(options = {}) {
       : undefined
   );
   const autoIsolateHome = !options.homeDir && Boolean(explicitStateDir && isTempIsolatedDir(explicitStateDir));
+  const hasExplicitHomeDir = Boolean(options.homeDir);
   const homeDir = options.homeDir || (autoIsolateHome ? path.join(stateDir, '_isolated_home') : os.homedir());
   const resolvedAppDataDir = options.appDataDir || (autoIsolateHome ? path.join(stateDir, '_isolated_appdata') : undefined);
   const credStore = options.credentialStore || createDefaultSystemCredentialStore({
     platform: options.platform,
-    homeDir,
+    homeDir: (hasExplicitHomeDir || autoIsolateHome) ? homeDir : undefined,
+    isolateEnvAppData: hasExplicitHomeDir || autoIsolateHome,
     appDataDir: resolvedAppDataDir,
     desktopDbPath: options.desktopDbPath,
     ideDbPath: options.ideDbPath,
@@ -5229,8 +5238,23 @@ function createAccountsManager(options = {}) {
     try { return JSON.parse(raw); } catch { return fallback; }
   }
 
-  function extractCredentialFromSnapshot(snap) {
+  function resolveSameSourceEmail(primaryEmail, secondaryEmail) {
+    const a = normalizeEmail(primaryEmail || '');
+    const b = normalizeEmail(secondaryEmail || '');
+    if (a && b && a !== b) {
+      return { email: '', conflicting: true };
+    }
+    return { email: a || b, conflicting: false };
+  }
+
+  /**
+   * 从切换前快照提取同源且身份可验证的凭据。
+   * 严禁跨来源混拼 token 与邮箱（例如桌面数据库显示 A 而系统密钥环属于 C），
+   * 身份不明或同源/桌面双源身份矛盾时返回 null 并跳过补存。
+   */
+  function extractCredentialFromSnapshot(snap, expectedEmail = '') {
     if (!snap || typeof snap !== 'object') return null;
+    const normExpected = normalizeEmail(expectedEmail || '');
     const osCred = snap.winCred || snap.macCred || snap.linuxCred || null;
     const dbRows = snap.desktopDbRows && typeof snap.desktopDbRows === 'object' ? snap.desktopDbRows : {};
     const dbTok = parseUnifiedOAuthTokenTopicBase64(dbRows['antigravityUnifiedStateSync.oauthToken']);
@@ -5238,14 +5262,64 @@ function createAccountsManager(options = {}) {
     const cliCreds = parseJsonStringSafe(snap.oauthCredsRaw, null);
     const ga = parseJsonStringSafe(snap.googleAccountsRaw, null);
 
-    const accessToken = osCred?.token?.access_token || dbTok?.accessToken || cliCreds?.access_token || '';
-    const refreshToken = osCred?.token?.refresh_token || dbTok?.refreshToken || cliCreds?.refresh_token || '';
-    const idToken = osCred?.id_token || dbTok?.idToken || cliCreds?.id_token || '';
-    const expiresAt = osCred?.token?.expiry
-      || (dbTok?.expirySeconds ? new Date(dbTok.expirySeconds * 1000).toISOString() : null)
-      || (cliCreds?.expiry_date ? new Date(cliCreds.expiry_date).toISOString() : null);
-    const email = normalizeEmail(dbUser?.email || decodeJwtEmail(idToken) || osCred?.id_token_email || ga?.active || '');
-    return { email, accessToken, refreshToken, idToken, expiresAt };
+    const osIdentity = resolveSameSourceEmail(decodeJwtEmail(osCred?.id_token), osCred?.id_token_email);
+    const osSource = {
+      source: 'os_keyring',
+      email: osIdentity.email,
+      conflicting: osIdentity.conflicting,
+      accessToken: osCred?.token?.access_token || '',
+      refreshToken: osCred?.token?.refresh_token || '',
+      idToken: osCred?.id_token || '',
+      expiresAt: osCred?.token?.expiry || null
+    };
+
+    const dbIdentity = resolveSameSourceEmail(decodeJwtEmail(dbTok?.idToken), dbUser?.email);
+    const dbSource = {
+      source: 'desktop_db',
+      email: dbIdentity.email,
+      conflicting: dbIdentity.conflicting,
+      accessToken: dbTok?.accessToken || '',
+      refreshToken: dbTok?.refreshToken || '',
+      idToken: dbTok?.idToken || '',
+      expiresAt: dbTok?.expirySeconds ? new Date(dbTok.expirySeconds * 1000).toISOString() : null
+    };
+
+    const cliIdentity = resolveSameSourceEmail(decodeJwtEmail(cliCreds?.id_token), ga?.active);
+    const cliSource = {
+      source: 'cli_creds',
+      email: cliIdentity.email,
+      conflicting: cliIdentity.conflicting,
+      accessToken: cliCreds?.access_token || '',
+      refreshToken: cliCreds?.refresh_token || '',
+      idToken: cliCreds?.id_token || '',
+      expiresAt: cliCreds?.expiry_date ? new Date(cliCreds.expiry_date).toISOString() : null
+    };
+
+    // 桌面双源（系统密钥环与 state.vscdb）若报出不同账号，说明处于跨号脏态，均不可作为补存依据
+    const desktopIdentityConflict = Boolean(
+      osSource.conflicting ||
+      dbSource.conflicting ||
+      (osSource.email && dbSource.email && osSource.email !== dbSource.email)
+    );
+
+    const candidates = [
+      ...(desktopIdentityConflict ? [] : [osSource, dbSource]),
+      ...(cliSource.conflicting ? [] : [cliSource])
+    ];
+
+    for (const cand of candidates) {
+      if (!cand.refreshToken || !cand.email) continue;
+      if (normExpected && cand.email !== normExpected) continue;
+      return {
+        source: cand.source,
+        email: cand.email,
+        accessToken: cand.accessToken,
+        refreshToken: cand.refreshToken,
+        idToken: cand.idToken,
+        expiresAt: cand.expiresAt
+      };
+    }
+    return null;
   }
 
   // =========================================================================
@@ -5400,11 +5474,11 @@ function createAccountsManager(options = {}) {
             const preserveStore = loadStore();
             const prevRec = preserveStore.accounts[normPrevActive];
             if (prevRec && !prevRec.credential?.refreshToken) {
-              const preserved = extractCredentialFromSnapshot(preSnap);
+              const preserved = extractCredentialFromSnapshot(preSnap, normPrevActive);
               if (
                 preserved?.refreshToken &&
-                preserved.refreshToken !== freshCred?.refreshToken &&
-                (!preserved.email || preserved.email === normPrevActive)
+                preserved.email === normPrevActive &&
+                preserved.refreshToken !== freshCred?.refreshToken
               ) {
                 prevRec.credential = {
                   accessToken: preserved.accessToken || prevRec.credential?.accessToken || '',
@@ -6718,7 +6792,13 @@ function createAccountsManager(options = {}) {
   }
 
   return {
-    getPaths: () => ({ storePath, switchLockPath, keepaliveLockPath, avatarsDir }),
+    getPaths: () => ({
+      storePath,
+      switchLockPath,
+      keepaliveLockPath,
+      avatarsDir,
+      ...(typeof credStore?.getPaths === 'function' ? credStore.getPaths() : {})
+    }),
     loadStore,
     saveStore,
     getOverviewState,

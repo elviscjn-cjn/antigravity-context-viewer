@@ -1214,6 +1214,16 @@ function parseLinuxPsOutput(stdout, options = {}) {
   return procs;
 }
 
+function isLinuxCliBinaryPath(rawPath) {
+  if (!rawPath) return false;
+  try {
+    const resolved = path.posix.resolve(String(rawPath).replace(/\\/g, '/'));
+    return path.posix.basename(resolved).toLowerCase() === 'agy';
+  } catch {
+    return false;
+  }
+}
+
 function isExactLinuxLanguageServerProcess(procPathOrCmd, knownTargetPaths = [], includeCli = false) {
   const raw = extractLinuxCommandExecutable(procPathOrCmd);
   if (!raw) return false;
@@ -1221,6 +1231,10 @@ function isExactLinuxLanguageServerProcess(procPathOrCmd, knownTargetPaths = [],
   try {
     resolved = path.posix.resolve(raw.replace(/\\/g, '/'));
   } catch {
+    return false;
+  }
+  // 当 includeCli 为 false 时（如切号重启语言服务），即使 agy 绝对路径命中已知路径也必须严格排除
+  if (!includeCli && isLinuxCliBinaryPath(resolved)) {
     return false;
   }
   if (Array.isArray(knownTargetPaths) && knownTargetPaths.length > 0) {
@@ -1277,8 +1291,11 @@ function listLinuxProcessesAsync() {
 }
 
 function collectKnownLinuxTargetPaths(options = {}) {
+  const includeCli = options?.includeCli !== false;
   try {
-    return resolveTargetBinaries({ ...options, platform: 'linux' }).map((t) => t.path).filter(Boolean);
+    return resolveTargetBinaries({ ...options, platform: 'linux' })
+      .filter((t) => t && t.path && (includeCli || (t.id !== 'cli' && !isLinuxCliBinaryPath(t.path))))
+      .map((t) => t.path);
   } catch {
     return [];
   }
@@ -1291,8 +1308,8 @@ function checkLanguageServerRunning() {
   }
   if (process.platform === 'linux') {
     const procs = listLinuxProcessesSync();
-    const knownPaths = collectKnownLinuxTargetPaths();
-    return procs.some((p) => isExactLinuxLanguageServerProcess(p.path, knownPaths));
+    const knownPaths = collectKnownLinuxTargetPaths({ includeCli: true });
+    return procs.some((p) => isExactLinuxLanguageServerProcess(p.path, knownPaths, true));
   }
   if (process.platform !== 'win32') return false;
   try {
@@ -1338,7 +1355,7 @@ async function checkLanguageServerRunningAsync(options = {}) {
     const procs = await listLinuxProcessesAsync();
     const knownPaths = targets.map((t) => t.path);
     for (const p of procs) {
-      if (isExactLinuxLanguageServerProcess(p.path, knownPaths)) {
+      if (isExactLinuxLanguageServerProcess(p.path, knownPaths, true)) {
         running = true;
         if (p.startTimeMs && (!earliestStartMs || p.startTimeMs < earliestStartMs)) {
           earliestStartMs = p.startTimeMs;
@@ -1402,7 +1419,7 @@ function isPathUnderRoots(exePath, roots) {
 }
 
 /** 收集当前进程的所有祖先 PID，重启时不误杀自己所在的终端或宿主链 */
-function collectAncestorPids() {
+function collectAncestorPids(platform = process.platform) {
   const ancestors = new Set();
   let pid = process.ppid;
   let guard = 0;
@@ -1410,11 +1427,22 @@ function collectAncestorPids() {
     ancestors.add(pid);
     let next = 0;
     try {
-      const out = execFileSync('powershell.exe', [
-        '-NoProfile', '-Command',
-        `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").ParentProcessId`
-      ], { encoding: 'utf8', timeout: 4000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
-      next = Number(String(out || '').trim()) || 0;
+      if (platform === 'linux') {
+        if (process.platform === 'linux') {
+          const statRaw = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+          const closeIdx = statRaw.lastIndexOf(')');
+          if (closeIdx > 0) {
+            const fields = statRaw.slice(closeIdx + 2).trim().split(/\s+/);
+            next = Number(fields[1]) || 0;
+          }
+        }
+      } else if (platform === 'win32' && process.platform === 'win32') {
+        const out = execFileSync('powershell.exe', [
+          '-NoProfile', '-Command',
+          `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").ParentProcessId`
+        ], { encoding: 'utf8', timeout: 4000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+        next = Number(String(out || '').trim()) || 0;
+      }
     } catch { next = 0; }
     if (!next || ancestors.has(next)) break;
     pid = next;
@@ -1481,14 +1509,17 @@ function terminateWindowsPid(pid) {
 
 function killMatchedLinuxProcesses(procs, options = {}) {
   const includeCli = options?.includeCli !== false;
-  const knownPaths = collectKnownLinuxTargetPaths(options);
-  const ancestors = collectAncestorPids();
+  const knownPaths = Array.isArray(options?.knownPaths)
+    ? options.knownPaths
+    : collectKnownLinuxTargetPaths({ ...options, includeCli });
+  const ancestors = collectAncestorPids('linux');
+  const killFn = typeof options?._kill === 'function' ? options._kill : (pid, sig) => process.kill(pid, sig);
   const killed = [];
   for (const p of procs) {
     if (!p || p.pid === process.pid || ancestors.has(p.pid)) continue;
     if (isExactLinuxLanguageServerProcess(p.path, knownPaths, includeCli)) {
       try {
-        process.kill(p.pid, 'SIGTERM');
+        killFn(p.pid, 'SIGTERM');
         killed.push(`${path.basename(p.path)}#${p.pid}`);
       } catch {}
     }
@@ -1498,8 +1529,9 @@ function killMatchedLinuxProcesses(procs, options = {}) {
 }
 
 function restartLanguageServers(options = {}) {
+  const platform = options?.platform || process.platform;
   const includeCli = options?.includeCli !== false;
-  if (process.platform === 'darwin') {
+  if (platform === 'darwin') {
     const procs = listMacProcessesSync();
     const killed = [];
     for (const p of procs) {
@@ -1513,10 +1545,13 @@ function restartLanguageServers(options = {}) {
     lsProcCache = { ts: 0, running: false, startTimeMs: null };
     return { ok: true, killed };
   }
-  if (process.platform === 'linux') {
-    return killMatchedLinuxProcesses(listLinuxProcessesSync(), options);
+  if (platform === 'linux') {
+    const procs = typeof options?._listLinuxProcessesSync === 'function'
+      ? options._listLinuxProcessesSync()
+      : listLinuxProcessesSync();
+    return killMatchedLinuxProcesses(procs, options);
   }
-  if (process.platform !== 'win32') {
+  if (platform !== 'win32') {
     return { ok: false, killed: [], error: '仅支持 Windows / macOS / Linux 平台重启后台语言服务' };
   }
   const images = includeCli
@@ -1534,8 +1569,9 @@ function restartLanguageServers(options = {}) {
 }
 
 async function restartLanguageServersAsync(options = {}) {
+  const platform = options?.platform || process.platform;
   const includeCli = options?.includeCli !== false;
-  if (process.platform === 'darwin') {
+  if (platform === 'darwin') {
     const procs = await listMacProcessesAsync();
     const killed = [];
     for (const p of procs) {
@@ -1549,10 +1585,13 @@ async function restartLanguageServersAsync(options = {}) {
     lsProcCache = { ts: 0, running: false, startTimeMs: null };
     return { ok: true, killed };
   }
-  if (process.platform === 'linux') {
-    return killMatchedLinuxProcesses(await listLinuxProcessesAsync(), options);
+  if (platform === 'linux') {
+    const procs = typeof options?._listLinuxProcessesAsync === 'function'
+      ? await options._listLinuxProcessesAsync()
+      : await listLinuxProcessesAsync();
+    return killMatchedLinuxProcesses(procs, options);
   }
-  if (process.platform !== 'win32') {
+  if (platform !== 'win32') {
     return { ok: false, killed: [], error: '仅支持 Windows / macOS / Linux 平台重启后台语言服务' };
   }
   const images = includeCli

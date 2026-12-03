@@ -3969,3 +3969,268 @@ test('切号前从 preSnap 自动补存原账号缺失的 refreshToken 并校验
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('PR #184 回归 1: 切号补存凭据严格同源校验（桌面库 A 与密钥环 C 不串存、身份不明跳过补存、身份确认为 A 正常补存）', async () => {
+  const { DatabaseSync } = require('node:sqlite');
+  const tmpRoot = makeTempDir('acm-pr184-preserve-source-');
+  const futureIso = new Date(Date.now() + 3600000).toISOString();
+  const futureSec = Math.floor((Date.now() + 3600000) / 1000);
+
+  function seedDesktopStateDb(dbPath, entries) {
+    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+    const db = new DatabaseSync(dbPath);
+    try {
+      db.exec('CREATE TABLE IF NOT EXISTS ItemTable (key TEXT PRIMARY KEY, value TEXT)');
+      const stmt = db.prepare('INSERT OR REPLACE INTO ItemTable (key, value) VALUES (?, ?)');
+      for (const [k, v] of Object.entries(entries)) {
+        stmt.run(k, v);
+      }
+    } finally {
+      db.close();
+    }
+  }
+
+  function setupSwitchFixture(subName, { dbEntries = null, keyring = null } = {}) {
+    const stateDir = path.join(tmpRoot, `state-${subName}`);
+    const homeDir = path.join(tmpRoot, `home-${subName}`);
+    const desktopDbPath = path.join(homeDir, '.config', 'Antigravity', 'User', 'globalStorage', 'state.vscdb');
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.mkdirSync(homeDir, { recursive: true });
+    if (dbEntries) {
+      seedDesktopStateDb(desktopDbPath, dbEntries);
+    }
+    let currentKeyring = keyring ? JSON.parse(JSON.stringify(keyring)) : null;
+    let hostEmail = 'a@example.com';
+    const mgr = accountsMod.createAccountsManager({
+      platform: 'linux',
+      stateDir,
+      homeDir,
+      desktopDbPath,
+      linuxSecretBackend: {
+        read: () => currentKeyring,
+        write: (rawJson) => {
+          currentKeyring = JSON.parse(rawJson);
+          return { ok: true, backend: 'mock' };
+        }
+      },
+      getHostUserStatus: async () => ({ email: hostEmail }),
+      restartLanguageServers: async () => {
+        hostEmail = String(currentKeyring?.id_token_email || '').trim().toLowerCase();
+        return { ok: true };
+      }
+    });
+    mgr.addAccountWithCredential({ email: 'b@example.com', accessToken: 'b-acc', refreshToken: 'b-ref', expiresAt: futureIso });
+    const store = mgr.loadStore();
+    store.activeAccountEmail = 'a@example.com';
+    store.accounts['a@example.com'] = {
+      email: 'a@example.com',
+      accountScopeKey: `acct_a_${subName}`,
+      name: 'Account A',
+      source: 'client_auto_detected',
+      credential: { accessToken: '', refreshToken: '', expiresAt: null, idToken: '' },
+      authInvalid: false,
+      authError: null
+    };
+    mgr.saveStore(store);
+    return mgr;
+  }
+
+  try {
+    // 1) 桌面数据库显示 A 而系统密钥环属于 C：从 A 切到 B 时，C 的凭据绝不能写入 A
+    const mgrMismatch = setupSwitchFixture('db-a-keyring-c', {
+      dbEntries: {
+        'antigravityUnifiedStateSync.userStatus': accountsMod.buildUnifiedUserStatusTopicBase64({ email: 'a@example.com', name: 'Account A' })
+      },
+      keyring: {
+        token: { access_token: 'c-acc', token_type: 'Bearer', refresh_token: 'c-ref', expiry: futureIso },
+        auth_method: 'consumer',
+        id_token_email: 'c@example.com'
+      }
+    });
+    const resMismatch = await mgrMismatch.switchActiveAccount('b@example.com', { skipTokenRefresh: true });
+    assert.equal(resMismatch.ok, true);
+    assert.equal(mgrMismatch.loadStore().accounts['a@example.com'].credential.refreshToken, '', '桌面库 A 与密钥环 C 冲突时不得把 C 凭据写入 A');
+
+    // 1b) 桌面数据库有 A（含 token 与 userStatus）但系统密钥环明确属于 C：桌面双源身份矛盾，同样不得写入错误凭据
+    const mgrDualConflict = setupSwitchFixture('dual-conflict', {
+      dbEntries: {
+        'antigravityUnifiedStateSync.userStatus': accountsMod.buildUnifiedUserStatusTopicBase64({ email: 'a@example.com', name: 'Account A' }),
+        'antigravityUnifiedStateSync.oauthToken': accountsMod.buildUnifiedOAuthTokenTopicBase64({
+          accessToken: 'a-db-acc',
+          refreshToken: 'a-db-ref',
+          expirySeconds: futureSec
+        })
+      },
+      keyring: {
+        token: { access_token: 'c-acc', token_type: 'Bearer', refresh_token: 'c-ref', expiry: futureIso },
+        auth_method: 'consumer',
+        id_token_email: 'c@example.com'
+      }
+    });
+    const resDualConflict = await mgrDualConflict.switchActiveAccount('b@example.com', { skipTokenRefresh: true });
+    assert.equal(resDualConflict.ok, true);
+    assert.equal(mgrDualConflict.loadStore().accounts['a@example.com'].credential.refreshToken, '', '桌面双源身份矛盾时应保守跳过补存');
+
+    // 2) 身份不明时跳过补存（密钥环仅含 token 无任何邮箱/id_token，即使桌面 DB 显示 A 也不得跨源借用身份）
+    const mgrUnknown = setupSwitchFixture('unknown-identity', {
+      dbEntries: {
+        'antigravityUnifiedStateSync.userStatus': accountsMod.buildUnifiedUserStatusTopicBase64({ email: 'a@example.com', name: 'Account A' })
+      },
+      keyring: {
+        token: { access_token: 'anon-acc', token_type: 'Bearer', refresh_token: 'anon-ref', expiry: futureIso },
+        auth_method: 'consumer'
+      }
+    });
+    const resUnknown = await mgrUnknown.switchActiveAccount('b@example.com', { skipTokenRefresh: true });
+    assert.equal(resUnknown.ok, true);
+    assert.equal(mgrUnknown.loadStore().accounts['a@example.com'].credential.refreshToken, '', '身份不明时必须跳过补存');
+
+    // 3) 身份确认为 A 时仍可正常补存（且随后能直接切回 A）
+    const mgrVerifiedA = setupSwitchFixture('verified-a', {
+      dbEntries: {
+        'antigravityUnifiedStateSync.userStatus': accountsMod.buildUnifiedUserStatusTopicBase64({ email: 'a@example.com', name: 'Account A' })
+      },
+      keyring: {
+        token: { access_token: 'a-acc', token_type: 'Bearer', refresh_token: 'a-ref', expiry: futureIso },
+        auth_method: 'consumer',
+        id_token_email: 'a@example.com'
+      }
+    });
+    const resToB = await mgrVerifiedA.switchActiveAccount('b@example.com', { skipTokenRefresh: true });
+    assert.equal(resToB.ok, true);
+    assert.equal(mgrVerifiedA.loadStore().accounts['a@example.com'].credential.refreshToken, 'a-ref', '身份确认为 A 时应正常补存');
+    const resBackA = await mgrVerifiedA.switchActiveAccount('a@example.com', { skipTokenRefresh: true });
+    assert.equal(resBackA.ok, true);
+    assert.equal(mgrVerifiedA.loadStore().activeAccountEmail, 'a@example.com');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('PR #184 回归 3: 生产入口 createAccountsManager 保留 Windows APPDATA 与 Linux XDG_CONFIG_HOME 并维持测试隔离目录生效', async () => {
+  const { DatabaseSync } = require('node:sqlite');
+  const tmpRoot = makeTempDir('acm-pr184-db-paths-');
+  const futureSec = Math.floor((Date.now() + 3600000) / 1000);
+  const prevStateEnv = process.env.AG_METER_STATE_DIR;
+  const prevAppData = process.env.APPDATA;
+  const prevXdg = process.env.XDG_CONFIG_HOME;
+
+  function writeRealStateDb(dbPath, email, refreshToken) {
+    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+    const db = new DatabaseSync(dbPath);
+    try {
+      db.exec('CREATE TABLE IF NOT EXISTS ItemTable (key TEXT PRIMARY KEY, value TEXT)');
+      const stmt = db.prepare('INSERT OR REPLACE INTO ItemTable (key, value) VALUES (?, ?)');
+      stmt.run('antigravityUnifiedStateSync.userStatus', accountsMod.buildUnifiedUserStatusTopicBase64({ email, name: email }));
+      stmt.run('antigravityUnifiedStateSync.oauthToken', accountsMod.buildUnifiedOAuthTokenTopicBase64({
+        accessToken: `${refreshToken}-acc`,
+        refreshToken,
+        expirySeconds: futureSec
+      }));
+    } finally {
+      db.close();
+    }
+  }
+
+  try {
+    // 1) Windows 生产入口重定向 APPDATA：断言解析及实际访问的 state.vscdb 路径
+    const winProdStateDir = path.join(tmpRoot, 'prod-state-win');
+    const redirectedAppData = path.join(tmpRoot, 'redirected-roaming');
+    const expectedWinDb = path.join(redirectedAppData, 'Antigravity', 'User', 'globalStorage', 'state.vscdb');
+    writeRealStateDb(expectedWinDb, 'win-redirected@example.com', 'win-ref-1');
+    process.env.AG_METER_STATE_DIR = winProdStateDir;
+    process.env.APPDATA = redirectedAppData;
+
+    const winProdMgr = accountsMod.createAccountsManager({
+      platform: 'win32',
+      disableOsKeyring: true
+    });
+    assert.equal(winProdMgr.getPaths().desktopDbPath, expectedWinDb);
+    assert.equal(
+      winProdMgr.getPaths().ideDbPath,
+      path.join(redirectedAppData, 'Antigravity IDE', 'User', 'globalStorage', 'state.vscdb')
+    );
+    const winImported = await winProdMgr.importFromCurrentClient();
+    assert.equal(winImported.ok, true);
+    assert.equal(winImported.account?.email, 'win-redirected@example.com');
+    assert.equal(winProdMgr.loadStore().accounts['win-redirected@example.com']?.credential?.refreshToken, 'win-ref-1');
+
+    // 2) Linux 生产入口自定义 XDG_CONFIG_HOME：断言解析及实际访问的 state.vscdb 路径
+    const linuxProdStateDir = path.join(tmpRoot, 'prod-state-linux');
+    const customXdg = path.join(tmpRoot, 'custom-xdg-config');
+    const expectedLinuxDb = path.join(customXdg, 'Antigravity', 'User', 'globalStorage', 'state.vscdb');
+    writeRealStateDb(expectedLinuxDb, 'linux-xdg@example.com', 'linux-ref-1');
+    process.env.AG_METER_STATE_DIR = linuxProdStateDir;
+    process.env.XDG_CONFIG_HOME = customXdg;
+
+    const linuxProdMgr = accountsMod.createAccountsManager({
+      platform: 'linux',
+      disableOsKeyring: true
+    });
+    assert.equal(linuxProdMgr.getPaths().desktopDbPath, expectedLinuxDb);
+    assert.equal(
+      linuxProdMgr.getPaths().ideDbPath,
+      path.join(customXdg, 'Antigravity IDE', 'User', 'globalStorage', 'state.vscdb')
+    );
+    const linuxImported = await linuxProdMgr.importFromCurrentClient();
+    assert.equal(linuxImported.ok, true);
+    assert.equal(linuxImported.account?.email, 'linux-xdg@example.com');
+    assert.equal(linuxProdMgr.loadStore().accounts['linux-xdg@example.com']?.credential?.refreshToken, 'linux-ref-1');
+
+    // 3) 显式指定的测试隔离目录仍生效（不被环境变量 APPDATA / XDG_CONFIG_HOME 穿透）
+    const isolatedStateDir = path.join(tmpRoot, 'isolated-state');
+    const explicitHomeDir = path.join(tmpRoot, 'explicit-home');
+    const explicitAppDataDir = path.join(tmpRoot, 'explicit-appdata');
+    const explicitDbPath = path.join(tmpRoot, 'explicit-db', 'state.vscdb');
+    fs.mkdirSync(isolatedStateDir, { recursive: true });
+    fs.mkdirSync(explicitHomeDir, { recursive: true });
+
+    const autoIsoWinMgr = accountsMod.createAccountsManager({
+      platform: 'win32',
+      stateDir: isolatedStateDir,
+      disableOsKeyring: true
+    });
+    assert.equal(
+      autoIsoWinMgr.getPaths().desktopDbPath,
+      path.join(isolatedStateDir, '_isolated_appdata', 'Antigravity', 'User', 'globalStorage', 'state.vscdb')
+    );
+
+    const explicitHomeLinuxMgr = accountsMod.createAccountsManager({
+      platform: 'linux',
+      stateDir: isolatedStateDir,
+      homeDir: explicitHomeDir,
+      disableOsKeyring: true
+    });
+    assert.equal(
+      explicitHomeLinuxMgr.getPaths().desktopDbPath,
+      path.join(explicitHomeDir, '.config', 'Antigravity', 'User', 'globalStorage', 'state.vscdb')
+    );
+
+    const explicitAppDataMgr = accountsMod.createAccountsManager({
+      platform: 'win32',
+      stateDir: isolatedStateDir,
+      appDataDir: explicitAppDataDir,
+      disableOsKeyring: true
+    });
+    assert.equal(
+      explicitAppDataMgr.getPaths().desktopDbPath,
+      path.join(explicitAppDataDir, 'Antigravity', 'User', 'globalStorage', 'state.vscdb')
+    );
+
+    const explicitDbMgr = accountsMod.createAccountsManager({
+      platform: 'linux',
+      stateDir: isolatedStateDir,
+      desktopDbPath: explicitDbPath,
+      disableOsKeyring: true
+    });
+    assert.equal(explicitDbMgr.getPaths().desktopDbPath, explicitDbPath);
+  } finally {
+    if (prevStateEnv === undefined) delete process.env.AG_METER_STATE_DIR;
+    else process.env.AG_METER_STATE_DIR = prevStateEnv;
+    if (prevAppData === undefined) delete process.env.APPDATA;
+    else process.env.APPDATA = prevAppData;
+    if (prevXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = prevXdg;
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
