@@ -5219,6 +5219,30 @@ function createAccountsManager(options = {}) {
     }
   }
 
+  function parseJsonStringSafe(raw, fallback = null) {
+    if (!raw || typeof raw !== 'string') return fallback;
+    try { return JSON.parse(raw); } catch { return fallback; }
+  }
+
+  function extractCredentialFromSnapshot(snap) {
+    if (!snap || typeof snap !== 'object') return null;
+    const osCred = snap.winCred || snap.macCred || snap.linuxCred || null;
+    const dbRows = snap.desktopDbRows && typeof snap.desktopDbRows === 'object' ? snap.desktopDbRows : {};
+    const dbTok = parseUnifiedOAuthTokenTopicBase64(dbRows['antigravityUnifiedStateSync.oauthToken']);
+    const dbUser = parseUnifiedUserStatusTopicBase64(dbRows['antigravityUnifiedStateSync.userStatus']);
+    const cliCreds = parseJsonStringSafe(snap.oauthCredsRaw, null);
+    const ga = parseJsonStringSafe(snap.googleAccountsRaw, null);
+
+    const accessToken = osCred?.token?.access_token || dbTok?.accessToken || cliCreds?.access_token || '';
+    const refreshToken = osCred?.token?.refresh_token || dbTok?.refreshToken || cliCreds?.refresh_token || '';
+    const idToken = osCred?.id_token || dbTok?.idToken || cliCreds?.id_token || '';
+    const expiresAt = osCred?.token?.expiry
+      || (dbTok?.expirySeconds ? new Date(dbTok.expirySeconds * 1000).toISOString() : null)
+      || (cliCreds?.expiry_date ? new Date(cliCreds.expiry_date).toISOString() : null);
+    const email = normalizeEmail(dbUser?.email || decodeJwtEmail(idToken) || osCred?.id_token_email || ga?.active || '');
+    return { email, accessToken, refreshToken, idToken, expiresAt };
+  }
+
   // =========================================================================
   // 真实客户端切号执行引擎 + 生效校验 + 失败回滚
   // =========================================================================
@@ -5362,6 +5386,35 @@ function createAccountsManager(options = {}) {
 
         // 4. 保存切换前系统凭据快照用于失败回滚（仅在确认切换生效后才切割账本活跃时段）
         preSnap = credStore.captureSnapshot();
+
+        // 4b. 若切换前活跃账号尚未保存 refreshToken（例如仅 client_auto_detected 入列），
+        //     在覆盖系统凭据前从 preSnap 自动补存原账号凭据（严格校验邮箱与 Token 归属），避免切走后无法切回
+        const normPrevActive = normalizeEmail(preActiveEmail || '');
+        if (normPrevActive && normPrevActive !== cleanTarget) {
+          try {
+            const preserveStore = loadStore();
+            const prevRec = preserveStore.accounts[normPrevActive];
+            if (prevRec && !prevRec.credential?.refreshToken) {
+              const preserved = extractCredentialFromSnapshot(preSnap);
+              if (
+                preserved?.refreshToken &&
+                preserved.refreshToken !== freshCred?.refreshToken &&
+                (!preserved.email || preserved.email === normPrevActive)
+              ) {
+                prevRec.credential = {
+                  accessToken: preserved.accessToken || prevRec.credential?.accessToken || '',
+                  refreshToken: preserved.refreshToken,
+                  expiresAt: preserved.expiresAt || prevRec.credential?.expiresAt || null,
+                  idToken: preserved.idToken || prevRec.credential?.idToken || ''
+                };
+                if (!prevRec.oauthClientKey) prevRec.oauthClientKey = 'antigravity_default';
+                prevRec.authInvalid = false;
+                prevRec.authError = null;
+                saveStore(preserveStore);
+              }
+            }
+          } catch { }
+        }
 
         // 5. 原子同步写入 OS 共享凭据、Desktop/IDE state.vscdb 及 CLI ~/.gemini
         const writeRes = credStore.applyCredential({

@@ -3858,3 +3858,114 @@ test('Linux 凭据存储默认路径、secret-tool / python3 Secret Service 读�
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('切号前从 preSnap 自动补存原账号缺失的 refreshToken 并校验跨号隔离，支持直接双向切回', async () => {
+  const tmpRoot = makeTempDir('acm-preserve-presnap-');
+  const fakeHome = path.join(tmpRoot, 'home');
+  const stateDir = path.join(tmpRoot, 'state');
+  fs.mkdirSync(fakeHome, { recursive: true });
+  fs.mkdirSync(stateDir, { recursive: true });
+  try {
+    const futureIso = new Date(Date.now() + 3600000).toISOString();
+    let keyringPayload = {
+      token: { access_token: 'a-acc', token_type: 'Bearer', refresh_token: 'a-ref', expiry: futureIso },
+      auth_method: 'consumer',
+      id_token_email: 'a@example.com'
+    };
+    let hostEmail = 'a@example.com';
+    const mgr = accountsMod.createAccountsManager({
+      platform: 'linux',
+      stateDir,
+      homeDir: fakeHome,
+      linuxSecretBackend: {
+        read: () => keyringPayload,
+        write: (rawJson) => {
+          keyringPayload = JSON.parse(rawJson);
+          return { ok: true, backend: 'mock' };
+        }
+      },
+      getHostUserStatus: async () => ({ email: hostEmail }),
+      restartLanguageServers: async () => {
+        hostEmail = normalizeMockEmailFromKeyring(keyringPayload);
+        return { ok: true };
+      }
+    });
+    function normalizeMockEmailFromKeyring(p) {
+      return String(p?.id_token_email || '').trim().toLowerCase();
+    }
+
+    // 1) a@example.com 以 client_auto_detected 入列（无 refreshToken），b@example.com 已带 refreshToken
+    mgr.addAccountWithCredential({ email: 'b@example.com', accessToken: 'b-acc', refreshToken: 'b-ref', expiresAt: futureIso });
+    const seedStore = mgr.loadStore();
+    seedStore.activeAccountEmail = 'a@example.com';
+    seedStore.accounts['a@example.com'] = {
+      email: 'a@example.com',
+      accountScopeKey: 'acct_a',
+      name: 'Account A',
+      source: 'client_auto_detected',
+      credential: { accessToken: '', refreshToken: '', expiresAt: null, idToken: '' },
+      authInvalid: false,
+      authError: null
+    };
+    mgr.saveStore(seedStore);
+
+    // 2) a -> b 切号：应在覆盖密钥环前自动把 a-ref 补存进 a@example.com
+    const swToB = await mgr.switchActiveAccount('b@example.com', { skipTokenRefresh: true });
+    assert.equal(swToB.ok, true);
+    assert.equal(swToB.email, 'b@example.com');
+    const afterBStore = mgr.loadStore();
+    assert.equal(afterBStore.activeAccountEmail, 'b@example.com');
+    assert.equal(afterBStore.accounts['a@example.com'].credential.refreshToken, 'a-ref');
+
+    // 3) 直接 b -> a 切回：不再报「缺少可切换凭据」
+    const swBackA = await mgr.switchActiveAccount('a@example.com', { skipTokenRefresh: true });
+    assert.equal(swBackA.ok, true);
+    assert.equal(swBackA.email, 'a@example.com');
+    assert.equal(mgr.loadStore().activeAccountEmail, 'a@example.com');
+
+    // 4) 跨号防护：若 preActiveEmail 缺失 refreshToken 但 preSnap 中是 c@example.com 的凭据，不得串号污染 a@example.com
+    const guardStateDir = path.join(tmpRoot, 'state-guard');
+    fs.mkdirSync(guardStateDir, { recursive: true });
+    let cKeyring = {
+      token: { access_token: 'c-acc', token_type: 'Bearer', refresh_token: 'c-ref', expiry: futureIso },
+      auth_method: 'consumer',
+      id_token_email: 'c@example.com'
+    };
+    let guardHostEmail = 'a@example.com';
+    const guardMgr = accountsMod.createAccountsManager({
+      platform: 'linux',
+      stateDir: guardStateDir,
+      homeDir: path.join(tmpRoot, 'home-guard'),
+      linuxSecretBackend: {
+        read: () => cKeyring,
+        write: (rawJson) => {
+          cKeyring = JSON.parse(rawJson);
+          return { ok: true, backend: 'mock' };
+        }
+      },
+      getHostUserStatus: async () => ({ email: guardHostEmail }),
+      restartLanguageServers: async () => {
+        guardHostEmail = normalizeMockEmailFromKeyring(cKeyring);
+        return { ok: true };
+      }
+    });
+    guardMgr.addAccountWithCredential({ email: 'b@example.com', accessToken: 'b-acc', refreshToken: 'b-ref', expiresAt: futureIso });
+    const gStore = guardMgr.loadStore();
+    gStore.activeAccountEmail = 'a@example.com';
+    gStore.accounts['a@example.com'] = {
+      email: 'a@example.com',
+      accountScopeKey: 'acct_a_guard',
+      name: 'Account A',
+      source: 'client_auto_detected',
+      credential: { accessToken: '', refreshToken: '', expiresAt: null, idToken: '' },
+      authInvalid: false,
+      authError: null
+    };
+    guardMgr.saveStore(gStore);
+    const swGuard = await guardMgr.switchActiveAccount('b@example.com', { skipTokenRefresh: true });
+    assert.equal(swGuard.ok, true);
+    assert.equal(guardMgr.loadStore().accounts['a@example.com'].credential.refreshToken, '');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
