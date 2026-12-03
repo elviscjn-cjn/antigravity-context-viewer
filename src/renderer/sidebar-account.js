@@ -112,18 +112,68 @@ function createSidebarAccountController(deps = {}) {
       || ''
     ).trim();
     if (code === 'ULTRA' || raw.toLowerCase().includes('ultra')) {
-      return { text: 'Google AI Ultra', isUltra: true, unknown: false };
+      return { text: 'Google AI Ultra', fullText: 'Google AI Ultra', isUltra: true, unknown: false };
     }
     if (code === 'PRO' || raw.toLowerCase().includes('pro')) {
-      return { text: 'Google AI Pro', isUltra: false, unknown: false };
+      // 用户侧栏胶囊右侧空间紧凑，Google AI Pro 精简显示为 Pro
+      return { text: 'Pro', fullText: 'Google AI Pro', isUltra: false, unknown: false };
     }
     if (code === 'FREE' || raw.toLowerCase().includes('free') || raw.toLowerCase().includes('standard')) {
-      return { text: 'Free', isUltra: false, unknown: false };
+      return { text: 'Free', fullText: 'Free', isUltra: false, unknown: false };
     }
     if (!raw || raw === '未知' || /^unknown$/i.test(raw)) {
-      return { text: t('sidebarAccount.planUnknown'), isUltra: false, unknown: true };
+      const unk = t('sidebarAccount.planUnknown');
+      return { text: unk, fullText: unk, isUltra: false, unknown: true };
     }
-    return { text: raw, isUltra: false, unknown: false };
+    return { text: raw, fullText: raw, isUltra: false, unknown: false };
+  }
+
+  function resolveDualWindowQuota(acc, quotaView) {
+    // 优先采用当前会话选中模型所属的配额池，回退至当前账号主模型池
+    const livePools = Array.isArray(quotaView?.pools) ? quotaView.pools.filter(Boolean) : [];
+    const accPools = Array.isArray(acc?.quotaSnapshot?.pools) ? acc.quotaSnapshot.pools.filter(Boolean) : [];
+    const pools = livePools.length > 0 ? livePools : accPools;
+    if (pools.length === 0) {
+      return { hasAny: false, pct5h: null, pctWeekly: null, poolTitle: '', reset5h: '', resetWeekly: '' };
+    }
+    const curPoolKey = quotaView?.currentModel?.poolKey || null;
+    const pool = (curPoolKey && pools.find((p) => p?.poolKey === curPoolKey))
+      || pools.find((p) => p?.poolKey === 'shared_gemini_main')
+      || pools[0]
+      || null;
+    if (!pool || pool.noPermission) {
+      return { hasAny: false, pct5h: null, pctWeekly: null, poolTitle: String(pool?.title || ''), reset5h: '', resetWeekly: '' };
+    }
+    const buckets = Array.isArray(pool.buckets) ? pool.buckets.filter(Boolean) : [];
+    const match5h = (b) => {
+      const wk = String(b?.windowKey || '').toLowerCase();
+      const ws = String(b?.windowShort || '').toLowerCase();
+      const bid = String(b?.bucketId || '').toLowerCase();
+      return wk === '5h' || ws === '5h' || bid.includes('5h');
+    };
+    const matchWeekly = (b) => {
+      const wk = String(b?.windowKey || '').toLowerCase();
+      const ws = String(b?.windowShort || '').toLowerCase();
+      const bid = String(b?.bucketId || '').toLowerCase();
+      return wk === 'weekly' || ws === '7d' || bid.includes('weekly') || bid.includes('7d');
+    };
+    const b5h = buckets.find(match5h) || null;
+    const bWeekly = buckets.find(matchWeekly) || null;
+    const parsePct = (bucket) => {
+      const raw = bucket?.remainingFraction;
+      if (raw === null || raw === undefined || !Number.isFinite(Number(raw))) return null;
+      return Math.max(0, Math.min(100, Math.round(Number(raw) * 1000) / 10));
+    };
+    const pct5h = parsePct(b5h);
+    const pctWeekly = parsePct(bWeekly);
+    return {
+      hasAny: pct5h !== null || pctWeekly !== null,
+      pct5h,
+      pctWeekly,
+      poolTitle: String(pool.title || pool.poolName || ''),
+      reset5h: String(b5h?.countdownText || b5h?.resetTimeText || ''),
+      resetWeekly: String(bWeekly?.countdownText || bWeekly?.resetTimeText || '')
+    };
   }
 
   function resolveCompactQuotaHint(acc) {
@@ -333,6 +383,8 @@ function createSidebarAccountController(deps = {}) {
   --sa-ok: #22c55e;
   --sa-warn: #f59e0b;
   --sa-danger: #ef4444;
+  --sa-quota-remain: #22c55e;
+  --sa-quota-used: #4b5563;
   --sa-ring-border: #18181b;
   --sa-motion-open: 280ms;
   --sa-motion-close: 195ms;
@@ -364,6 +416,8 @@ function createSidebarAccountController(deps = {}) {
   --sa-ok: #16a34a;
   --sa-warn: #d97706;
   --sa-danger: #dc2626;
+  --sa-quota-remain: #16a34a;
+  --sa-quota-used: #52525b;
   --sa-ring-border: #ffffff;
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -542,6 +596,43 @@ function createSidebarAccountController(deps = {}) {
 .sa-plan.is-ultra {
   background: var(--sa-ultra-bg);
   color: var(--sa-ultra-text);
+}
+/* 双弧模型用量圆环：1:1 整数像素对齐 + geometricPrecision + 圆润端帽，消除低 DPI 锯齿与叠色杂边 */
+.sa-quota-ring {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+}
+.sa-quota-ring[hidden] {
+  display: none !important;
+}
+.sa-quota-ring-svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+  overflow: visible;
+  shape-rendering: geometricPrecision;
+}
+.sa-quota-arc-track {
+  stroke: var(--sa-quota-used);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  fill: none;
+  transition: stroke-dasharray 240ms ease, stroke-dashoffset 240ms ease, opacity 180ms ease;
+}
+.sa-quota-arc-fill {
+  stroke: var(--sa-quota-remain);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  fill: none;
+  transition: stroke-dasharray 240ms ease, opacity 180ms ease;
+}
+.sa-quota-ring[data-state="unknown"] .sa-quota-arc-track {
+  opacity: 0.45;
 }
 .sa-sub {
   font-size: 11px;
@@ -939,7 +1030,7 @@ function createSidebarAccountController(deps = {}) {
   .sa-trigger, .sa-chevron, .sa-unfold-path, .sa-popover, .sa-hover-pill,
   .sa-opt, .sa-action, .sa-anim-item-reveal, .sa-anim-dock-up,
   .sa-anim-trigger-settle, .sa-anim-check-draw, .sa-anim-check-glow,
-  .sa-action.is-spinning svg {
+  .sa-action.is-spinning svg, .sa-quota-arc-fill, .sa-quota-arc-track {
     transition: none !important;
     animation: none !important;
     filter: none !important;
@@ -963,6 +1054,14 @@ function createSidebarAccountController(deps = {}) {
       <span class="sa-name-row">
         <span id="ag-sa-name" class="sa-name">--</span>
         <span id="ag-sa-plan" class="sa-plan">--</span>
+        <span id="ag-sa-quota-ring" class="sa-quota-ring" data-state="unknown" aria-hidden="true">
+          <svg class="sa-quota-ring-svg" viewBox="0 0 20 20" width="20" height="20" fill="none" shape-rendering="geometricPrecision">
+            <path id="ag-sa-quota-5h-track" class="sa-quota-arc-track" d="M 6.67 3.17 A 7.6 7.6 0 0 1 13.33 3.17" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="0"/>
+            <path id="ag-sa-quota-5h-fill" class="sa-quota-arc-fill" d="M 6.67 3.17 A 7.6 7.6 0 0 1 13.33 3.17" pathLength="100" stroke-dasharray="0 100" stroke-dashoffset="0"/>
+            <path id="ag-sa-quota-week-track" class="sa-quota-arc-track" d="M 16.45 5.97 A 7.6 7.6 0 1 1 3.55 5.97" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="0"/>
+            <path id="ag-sa-quota-week-fill" class="sa-quota-arc-fill" d="M 16.45 5.97 A 7.6 7.6 0 1 1 3.55 5.97" pathLength="100" stroke-dasharray="0 100" stroke-dashoffset="0"/>
+          </svg>
+        </span>
       </span>
       <span id="ag-sa-sub" class="sa-sub">--</span>
     </span>
@@ -1401,6 +1500,8 @@ function createSidebarAccountController(deps = {}) {
     const switchedAccount = Boolean(lastActiveAccountId && activeIdNow && lastActiveAccountId !== activeIdNow);
     lastActiveAccountId = activeIdNow;
 
+    const dualQuota = resolveDualWindowQuota(activeAcc, st.quotaView || null);
+
     const sig = JSON.stringify({
       menuOpen,
       switchingEmail,
@@ -1411,6 +1512,7 @@ function createSidebarAccountController(deps = {}) {
       lastActionFeedback,
       lastActionTone,
       lang: t('sidebarAccount.quickSwitch'),
+      dualQuota: [dualQuota.hasAny, dualQuota.pct5h, dualQuota.pctWeekly, dualQuota.poolTitle, dualQuota.reset5h, dualQuota.resetWeekly],
       active: activeAcc ? [activeAcc.accountId || activeAcc.email, activeAcc.name, activeAcc.email, activeAcc.maskedEmail, activeAcc.planLabel || activeAcc.tierName, activeAcc.profilePictureUrl ? activeAcc.profilePictureUrl.slice(0, 48) : '', activeAcc.suspended, activeAcc.authInvalid] : null,
       list: accounts.map((a) => [a.accountId || a.email, a.isActive, a.name, a.email, a.maskedEmail, a.planLabel || a.tierName, a.profilePictureUrl ? a.profilePictureUrl.slice(0, 48) : '', a.suspended, a.authInvalid, a.lastQuotaUpdatedAtMs, resolveCompactQuotaHint(a).text])
     });
@@ -1423,12 +1525,17 @@ function createSidebarAccountController(deps = {}) {
     const statusDot = shadowRoot.getElementById('ag-sa-status-dot');
     const nameEl = shadowRoot.getElementById('ag-sa-name');
     const planEl = shadowRoot.getElementById('ag-sa-plan');
+    const quotaRingEl = shadowRoot.getElementById('ag-sa-quota-ring');
+    const arc5hFill = shadowRoot.getElementById('ag-sa-quota-5h-fill');
+    const arc5hTrack = shadowRoot.getElementById('ag-sa-quota-5h-track');
+    const arcWeekFill = shadowRoot.getElementById('ag-sa-quota-week-fill');
+    const arcWeekTrack = shadowRoot.getElementById('ag-sa-quota-week-track');
     const subEl = shadowRoot.getElementById('ag-sa-sub');
 
     const activeDisplayEmail = formatAccountEmailForDisplay(activeAcc, hideEmail);
     const dispName = activeAcc?.name || activeDisplayEmail || t('sidebarAccount.unsigned');
     const dispSub = activeAcc ? activeDisplayEmail : t('sidebarAccount.clickToSignIn');
-    const planInfo = activeAcc ? normalizePlanBadge(activeAcc) : { text: '', isUltra: false, unknown: true };
+    const planInfo = activeAcc ? normalizePlanBadge(activeAcc) : { text: '', fullText: '', isUltra: false, unknown: true };
 
     renderAvatarNode(avatarEl, avatarTxt, activeAcc);
     const avatarBtnEl = shadowRoot.getElementById('ag-sa-avatar-btn');
@@ -1443,7 +1550,7 @@ function createSidebarAccountController(deps = {}) {
         // 紧凑模式：头像按钮承担切号菜单入口
         avatarBtnEl.setAttribute('aria-label', `${t('sidebarAccount.triggerAria')} ${dispName}`);
         avatarBtnEl.setAttribute('aria-haspopup', 'menu');
-        avatarBtnEl.title = `${dispName}${planInfo.text ? ` · ${planInfo.text}` : ''}`;
+        avatarBtnEl.title = `${dispName}${planInfo.fullText ? ` · ${planInfo.fullText}` : ''}`;
         avatarBtnEl.removeAttribute?.('data-om-profile-entry');
       } else {
         avatarBtnEl.setAttribute('aria-label', profileHint);
@@ -1460,11 +1567,65 @@ function createSidebarAccountController(deps = {}) {
     if (planEl) {
       planEl.hidden = !planInfo.text;
       planEl.textContent = planInfo.text;
+      planEl.title = planInfo.fullText || planInfo.text;
       planEl.className = `sa-plan${planInfo.isUltra ? ' is-ultra' : ''}`;
+    }
+    if (quotaRingEl) {
+      // 未登录时隐藏双弧用量环；已登录时始终渲染（无数据呈暗灰占位）
+      quotaRingEl.hidden = !activeAcc;
+      quotaRingEl.setAttribute('data-state', dualQuota.hasAny ? 'ready' : 'unknown');
+      quotaRingEl.setAttribute('data-5h-pct', dualQuota.pct5h === null ? '' : String(Math.round(dualQuota.pct5h)));
+      quotaRingEl.setAttribute('data-week-pct', dualQuota.pctWeekly === null ? '' : String(Math.round(dualQuota.pctWeekly)));
+      const applyArc = (fillNode, trackNode, pctVal) => {
+        if (pctVal === null) {
+          if (trackNode) {
+            trackNode.setAttribute?.('stroke-dasharray', '100 100');
+            trackNode.setAttribute?.('stroke-dashoffset', '0');
+            if (trackNode.style) trackNode.style.opacity = '0.45';
+          }
+          if (fillNode) {
+            fillNode.setAttribute?.('stroke-dasharray', '0 100');
+            if (fillNode.style) fillNode.style.opacity = '0';
+          }
+          return;
+        }
+        const remain = Math.max(0, Math.min(100, pctVal));
+        const used = Math.max(0, 100 - remain);
+        // 已使用轨道仅绘制 [remain, 100] 区间，避免深灰底轨在绿色圆弧边缘透出抗锯齿杂边
+        if (trackNode) {
+          if (used <= 0.1) {
+            trackNode.setAttribute?.('stroke-dasharray', '0 100');
+            trackNode.setAttribute?.('stroke-dashoffset', '0');
+            if (trackNode.style) trackNode.style.opacity = '0';
+          } else {
+            trackNode.setAttribute?.('stroke-dasharray', `${used.toFixed(1)} 100`);
+            trackNode.setAttribute?.('stroke-dashoffset', `${(-remain).toFixed(1)}`);
+            if (trackNode.style) trackNode.style.opacity = '1';
+          }
+        }
+        if (fillNode) {
+          if (remain <= 0.1) {
+            fillNode.setAttribute?.('stroke-dasharray', '0 100');
+            if (fillNode.style) fillNode.style.opacity = '0';
+          } else {
+            fillNode.setAttribute?.('stroke-dasharray', `${remain.toFixed(1)} 100`);
+            if (fillNode.style) fillNode.style.opacity = '1';
+          }
+        }
+      };
+      applyArc(arc5hFill, arc5hTrack, dualQuota.pct5h);
+      applyArc(arcWeekFill, arcWeekTrack, dualQuota.pctWeekly);
+      const txt5h = dualQuota.pct5h === null ? '--' : `${Math.round(dualQuota.pct5h)}%${dualQuota.reset5h ? ` (${dualQuota.reset5h})` : ''}`;
+      const txtWk = dualQuota.pctWeekly === null ? '--' : `${Math.round(dualQuota.pctWeekly)}%${dualQuota.resetWeekly ? ` (${dualQuota.resetWeekly})` : ''}`;
+      const poolNote = dualQuota.poolTitle ? ` (${dualQuota.poolTitle})` : '';
+      quotaRingEl.title = `模型用量${poolNote} · 5h 剩余 ${txt5h} · 周剩余 ${txtWk}`;
     }
     if (subEl) subEl.textContent = dispSub;
     if (trig) {
-      trig.title = `${dispName}${planInfo.text ? ` · ${planInfo.text}` : ''}`;
+      const qTip5h = dualQuota.pct5h === null ? '' : `5h ${Math.round(dualQuota.pct5h)}%`;
+      const qTipWk = dualQuota.pctWeekly === null ? '' : `周 ${Math.round(dualQuota.pctWeekly)}%`;
+      const qTipAll = [qTip5h, qTipWk].filter(Boolean).join(' / ');
+      trig.title = `${dispName}${planInfo.fullText ? ` · ${planInfo.fullText}` : ''}${qTipAll ? ` · ${qTipAll}` : ''}`;
       trig.setAttribute('aria-label', `${t('sidebarAccount.triggerAria')} ${dispName}`);
     }
     if (switchedAccount) {
@@ -2074,7 +2235,7 @@ function createSidebarAccountController(deps = {}) {
     syncMount,
     scheduleSync,
     syncTheme,
-    render: () => render(true),
+    render: (force = true) => render(force),
     openMenu,
     closeMenu,
     triggerNativeSettingsOpen,

@@ -38361,9 +38361,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const ov = accountsUiState.overview || { accounts: [] };
         const accts = Array.isArray(ov.accounts) ? ov.accounts : [];
         const activeAcc = accts.find(a => a && a.isActive) || null;
+        // quotaState 在文件后半段初始化，启动瞬间需避免 TDZ 引用错误
+        let liveQuotaView = lastComputedQuotaView || null;
+        if (!liveQuotaView) {
+          try { liveQuotaView = quotaState?.snapshot || null; } catch { }
+        }
         return {
           accounts: accts,
           activeAccount: activeAcc,
+          quotaView: liveQuotaView,
           busy: Boolean(accountsUiState.busy),
           hideEmail: Boolean(hideAccountEmail),
           feedback: accountsUiState.feedback || '',
@@ -51106,6 +51112,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     renderComposerQuotaSummary(view, nowMs);
     scheduleQuotaResetConfirmIfNeeded(view, nowMs);
     renderAccountsTabPoolsSection(view, nowMs, { shouldAnimate, renderQuotaModelChips });
+    // 配额或当前模型池刷新时按签名脏检查同步侧栏双弧用量圆环
+    try { sidebarAccountCtrl?.render?.(false); } catch { }
   }
 
   function renderAccountPoolWindowSummary(container, pool, opts = {}) {
