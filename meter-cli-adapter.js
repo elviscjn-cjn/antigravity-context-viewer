@@ -103,14 +103,88 @@ function isScriptAdapted(content) {
 }
 
 /**
- * 生成增强版代理脚本，保留原代理设置与退出码，无缝挂接伴随监视
+ * 检测文件是否为原生二进制（Mach-O / ELF / PE 或前 4KB 含 NUL 字节），
+ * 防止把原生可执行文件当作 UTF-8 脚本读改导致损坏（Issue #144）。
  */
-function buildAdaptedProxyScript(originalContent, companionScriptPath, binaryPath) {
+function isLikelyBinaryFile(filePath) {
+  try {
+    const fd = fs.openSync(filePath, 'r');
+    try {
+      const buf = Buffer.alloc(4096);
+      const n = fs.readSync(fd, buf, 0, buf.length, 0);
+      if (n <= 0) return false;
+      if (n >= 4) {
+        const magicBE = buf.readUInt32BE(0);
+        // Mach-O 32/64/Fat (BE/LE)
+        if (
+          magicBE === 0xFEEDFACE || magicBE === 0xFEEDFACF
+          || magicBE === 0xCEFAEDFE || magicBE === 0xCFFAEDFE
+          || magicBE === 0xCAFEBABE || magicBE === 0xBEBAFECA
+        ) {
+          return true;
+        }
+        // ELF (\x7fELF)
+        if (buf[0] === 0x7F && buf[1] === 0x45 && buf[2] === 0x4C && buf[3] === 0x46) {
+          return true;
+        }
+        // Windows PE (MZ)
+        if (buf[0] === 0x4D && buf[1] === 0x5A) {
+          return true;
+        }
+      }
+      for (let i = 0; i < n; i++) {
+        if (buf[i] === 0x00) return true;
+      }
+      return false;
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return false;
+  }
+}
+
+function shellQuotePosix(val) {
+  return `'${String(val || '').replace(/'/g, `'\\''`)}'`;
+}
+
+/**
+ * 生成增强版代理脚本，按平台区分 Windows .cmd/.bat 与 POSIX #!/bin/sh，
+ * 保留原代理设置与退出码，无缝挂接伴随监视。
+ */
+function buildAdaptedProxyScript(originalContent, companionScriptPath, binaryPath, options = {}) {
+  const platform = options.platform || process.platform;
   const normCompanion = path.resolve(companionScriptPath);
-  let targetBin = binaryPath ? `"${path.resolve(binaryPath)}"` : null;
+  const resolvedBin = binaryPath ? path.resolve(binaryPath) : null;
+
+  if (platform !== 'win32') {
+    const lines = String(originalContent || '').split(/\r?\n/);
+    const proxyLines = [];
+    let detectedTarget = resolvedBin;
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (/^(export\s+)?(HTTP_PROXY|HTTPS_PROXY|ALL_PROXY|NO_PROXY)=/i.test(trimmed)) {
+        proxyLines.push(line);
+      } else if (!detectedTarget && /^exec\s+/.test(trimmed) && !trimmed.includes('meter-cli-companion.js')) {
+        const m = trimmed.match(/^exec\s+(?:"([^"]+)"|'([^']+)'|(\S+))/);
+        const cand = m && (m[1] || m[2] || m[3]);
+        if (cand && cand !== 'node') detectedTarget = cand;
+      }
+    }
+    const targetArg = detectedTarget ? shellQuotePosix(detectedTarget) : 'agy';
+    return [
+      '#!/bin/sh',
+      '# Antigravity Context Meter - Enhanced POSIX Proxy Wrapper with Context Companion',
+      ...proxyLines,
+      `exec node ${shellQuotePosix(normCompanion)} --run ${targetArg} "$@"`,
+      ''
+    ].join('\n');
+  }
+
+  let targetBin = resolvedBin ? `"${resolvedBin}"` : null;
 
   // 分析原脚本中的代理配置行与目标执行行，若存在则原样继承；无代理时不强行注入固定本机端口
-  const lines = originalContent.split(/\r?\n/);
+  const lines = String(originalContent || '').split(/\r?\n/);
   const proxyLines = [];
   for (const line of lines) {
     const trimmed = line.trim();
@@ -228,18 +302,142 @@ function installCliAdapter(options = {}) {
     };
   }
 
-  const rawBinary = chainInfo.rawBinary || chainInfo.binScript || null;
-  const originalContent = fs.readFileSync(proxyScript, 'utf8');
+  const platform = options.platform || process.platform;
+  const resolvedProxy = path.resolve(proxyScript);
+  let rawBinary = chainInfo.rawBinary || chainInfo.binScript || null;
+  const isBinaryProxy = isLikelyBinaryFile(resolvedProxy);
+
+  if (isBinaryProxy && platform === 'win32') {
+    return {
+      ok: false,
+      code: 'BINARY_PROXY_UNSUPPORTED',
+      error: `目标文件是原生二进制程序（${resolvedProxy}），为避免破坏可执行文件已拒绝改写；请通过 .cmd/.bat 代理脚本或仅启用 settings.json 的 statusLine`
+    };
+  }
 
   let backupCreated = false;
-  const backupPath = options.backupPath || `${proxyScript}.bak`;
+  const backupPath = options.backupPath || `${resolvedProxy}.bak`;
   if (!fs.existsSync(backupPath)) {
-    fs.writeFileSync(backupPath, originalContent, 'utf8');
+    // 严格字节级拷贝，杜绝 UTF-8 文本往返破坏原生 Mach-O/ELF 二进制备份（Issue #144）
+    fs.copyFileSync(resolvedProxy, backupPath);
     backupCreated = true;
   }
 
-  const adaptedContent = buildAdaptedProxyScript(originalContent, companionPath, rawBinary);
-  fs.writeFileSync(proxyScript, adaptedContent, 'utf8');
+  let relocatedRealBinary = null;
+  let originalContent = '';
+  if (isBinaryProxy) {
+    // macOS / Linux 下 agy 本身即为原生二进制：将真实二进制旁置为 agy.real，wrapper 通过 --run 指向 agy.real 绝不递归自身
+    relocatedRealBinary = options.realBinaryPath || `${resolvedProxy}.real`;
+    if (!fs.existsSync(relocatedRealBinary)) {
+      fs.copyFileSync(resolvedProxy, relocatedRealBinary);
+      try {
+        const st = fs.statSync(resolvedProxy);
+        fs.chmodSync(relocatedRealBinary, st.mode || 0o755);
+      } catch {}
+    }
+    rawBinary = relocatedRealBinary;
+  } else {
+    originalContent = fs.readFileSync(resolvedProxy, 'utf8');
+    // 防止 --run 指回 wrapper 自身造成无限递归
+    if (rawBinary && path.resolve(rawBinary) === resolvedProxy) {
+      const siblingReal = options.realBinaryPath || `${resolvedProxy}.real`;
+      if (fs.existsSync(siblingReal)) {
+        rawBinary = siblingReal;
+      } else {
+        rawBinary = null;
+      }
+    }
+  }
+
+  if (rawBinary && path.resolve(rawBinary) === resolvedProxy) {
+    return {
+      ok: false,
+      code: 'SELF_RECURSIVE_TARGET',
+      error: `检测到 --run 目标与入口路径相同（${resolvedProxy}），已阻止自我递归改写`
+    };
+  }
+
+  const adaptedContent = buildAdaptedProxyScript(originalContent, companionPath, rawBinary, { platform });
+  if (platform !== 'win32' && adaptedContent.includes('@echo off')) {
+    return {
+      ok: false,
+      code: 'INVALID_PLATFORM_WRAPPER',
+      error: '非 Windows 平台禁止写入 Windows 批处理 wrapper'
+    };
+  }
+
+  const rollbackWrapper = () => {
+    try {
+      if (fs.existsSync(backupPath)) {
+        fs.copyFileSync(backupPath, resolvedProxy);
+      } else if (relocatedRealBinary && fs.existsSync(relocatedRealBinary)) {
+        fs.copyFileSync(relocatedRealBinary, resolvedProxy);
+      }
+      if (relocatedRealBinary && fs.existsSync(relocatedRealBinary)) {
+        try { fs.unlinkSync(relocatedRealBinary); } catch {}
+      }
+    } catch {}
+  };
+
+  try {
+    fs.writeFileSync(resolvedProxy, adaptedContent, 'utf8');
+    if (platform !== 'win32') {
+      try { fs.chmodSync(resolvedProxy, 0o755); } catch {}
+    }
+  } catch (writeErr) {
+    rollbackWrapper();
+    return {
+      ok: false,
+      code: 'WRAPPER_WRITE_FAILED',
+      rolledBack: true,
+      error: String(writeErr?.message || writeErr)
+    };
+  }
+
+  // 写入后轻量自检：验证 wrapper 格式与目标有效，或执行调用方/原生 --version 自检，失败立即自动回滚（Issue #144）
+  let selfCheckOk = true;
+  let selfCheckError = '';
+  try {
+    if (typeof options._selfCheck === 'function') {
+      const checkRes = options._selfCheck({ proxyScript: resolvedProxy, rawBinary, adaptedContent, platform });
+      if (checkRes === false || (checkRes && checkRes.ok === false)) {
+        selfCheckOk = false;
+        selfCheckError = String(checkRes?.error || 'wrapper 自检失败');
+      }
+    } else if (!options.skipSelfCheck) {
+      if (platform !== 'win32') {
+        if (!adaptedContent.startsWith('#!/bin/sh\n') || adaptedContent.includes('@echo off')) {
+          selfCheckOk = false;
+          selfCheckError = 'POSIX wrapper 缺少合法 #!/bin/sh 头部';
+        } else if (rawBinary && path.resolve(rawBinary) === resolvedProxy) {
+          selfCheckOk = false;
+          selfCheckError = 'wrapper 目标指向自身';
+        } else if (process.platform !== 'win32' && isBinaryProxy) {
+          // 在真实 macOS/Linux 宿主机上对旁置原生二进制做真实 --version 冒烟校验
+          execFileSync(resolvedProxy, ['--version'], {
+            encoding: 'utf8',
+            timeout: 5000,
+            stdio: ['ignore', 'pipe', 'pipe']
+          });
+        }
+      }
+    }
+  } catch (err) {
+    selfCheckOk = false;
+    selfCheckError = String(err?.message || err || 'wrapper 自检执行失败').slice(0, 240);
+  }
+
+  if (!selfCheckOk) {
+    rollbackWrapper();
+    return {
+      ok: false,
+      code: 'SELF_CHECK_FAILED',
+      rolledBack: true,
+      error: `安装后自检失败并已自动回滚: ${selfCheckError}`,
+      proxyScript: resolvedProxy,
+      backupPath
+    };
+  }
 
   // 配置 ~/.gemini/antigravity-cli/settings.json 中的 statusLine
   let statusLineConfigured = false;
@@ -307,28 +505,57 @@ function restoreCliAdapter(options = {}) {
     };
   }
 
+  const platform = options.platform || process.platform;
   const backupPath = options.backupPath || `${proxyScript}.bak`;
+  const realBinaryPath = options.realBinaryPath || `${proxyScript}.real`;
   let scriptRestored = false;
   if (fs.existsSync(backupPath)) {
     fs.copyFileSync(backupPath, proxyScript);
+    if (platform !== 'win32') {
+      try { fs.chmodSync(proxyScript, 0o755); } catch {}
+    }
+    if (fs.existsSync(realBinaryPath)) {
+      try { fs.unlinkSync(realBinaryPath); } catch {}
+    }
     scriptRestored = true;
-  } else {
-    // 若没有 .bak 文件但当前脚本已被适配，则剥离伴随包装并原样保留代理与目标二进制路径
-    const cur = fs.existsSync(proxyScript) ? fs.readFileSync(proxyScript, 'utf8') : '';
+  } else if (fs.existsSync(realBinaryPath)) {
+    fs.copyFileSync(realBinaryPath, proxyScript);
+    if (platform !== 'win32') {
+      try { fs.chmodSync(proxyScript, 0o755); } catch {}
+    }
+    try { fs.unlinkSync(realBinaryPath); } catch {}
+    scriptRestored = true;
+  } else if (fs.existsSync(proxyScript) && !isLikelyBinaryFile(proxyScript)) {
+    // 若没有 .bak/.real 文件但当前脚本已被适配，则按平台剥离伴随包装并原样保留代理与目标路径
+    const cur = fs.readFileSync(proxyScript, 'utf8');
     if (isScriptAdapted(cur)) {
       const curLines = cur.split(/\r?\n/);
-      const keptProxy = curLines.filter(l => /^set\s+["']?(HTTP_PROXY|HTTPS_PROXY|ALL_PROXY|NO_PROXY)/i.test(l.trim()));
-      const runMatch = cur.match(/--run\s+("[^"]+"|\S+)\s+%\*/i);
-      const cleanTarget = (runMatch && runMatch[1]) ? runMatch[1] : 'agy.exe';
-      const cleanScript = [
-        '@echo off',
-        'setlocal',
-        ...keptProxy,
-        `${cleanTarget} %*`,
-        'exit /b %errorlevel%',
-        ''
-      ].join('\r\n');
-      fs.writeFileSync(proxyScript, cleanScript, 'utf8');
+      if (platform !== 'win32') {
+        const keptProxy = curLines.filter(l => /^(export\s+)?(HTTP_PROXY|HTTPS_PROXY|ALL_PROXY|NO_PROXY)=/i.test(l.trim()));
+        const runMatch = cur.match(/--run\s+('[^']+'|"[^"]+"|\S+)/);
+        const cleanTarget = (runMatch && runMatch[1]) ? runMatch[1] : 'agy';
+        const cleanScript = [
+          '#!/bin/sh',
+          ...keptProxy,
+          `exec ${cleanTarget} "$@"`,
+          ''
+        ].join('\n');
+        fs.writeFileSync(proxyScript, cleanScript, 'utf8');
+        try { fs.chmodSync(proxyScript, 0o755); } catch {}
+      } else {
+        const keptProxy = curLines.filter(l => /^set\s+["']?(HTTP_PROXY|HTTPS_PROXY|ALL_PROXY|NO_PROXY)/i.test(l.trim()));
+        const runMatch = cur.match(/--run\s+("[^"]+"|\S+)\s+%\*/i);
+        const cleanTarget = (runMatch && runMatch[1]) ? runMatch[1] : 'agy.exe';
+        const cleanScript = [
+          '@echo off',
+          'setlocal',
+          ...keptProxy,
+          `${cleanTarget} %*`,
+          'exit /b %errorlevel%',
+          ''
+        ].join('\r\n');
+        fs.writeFileSync(proxyScript, cleanScript, 'utf8');
+      }
       scriptRestored = true;
     }
   }
@@ -376,8 +603,10 @@ function statusCliAdapter(options = {}) {
   let isAdapted = false;
   let backupExists = false;
   if (proxyScript && fs.existsSync(proxyScript)) {
-    const content = fs.readFileSync(proxyScript, 'utf8');
-    isAdapted = isScriptAdapted(content);
+    if (!isLikelyBinaryFile(proxyScript)) {
+      const content = fs.readFileSync(proxyScript, 'utf8');
+      isAdapted = isScriptAdapted(content);
+    }
     backupExists = fs.existsSync(`${proxyScript}.bak`);
   }
 
@@ -406,6 +635,7 @@ module.exports = {
   resolveAgyLaunchChain,
   getCliSettingsPath,
   isScriptAdapted,
+  isLikelyBinaryFile,
   buildAdaptedProxyScript,
   installCliAdapter,
   restoreCliAdapter,

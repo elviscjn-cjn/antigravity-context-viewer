@@ -996,6 +996,17 @@ async function connect(options = {}) {
     }
     return connectOrigin(explicitOrigin, null, [explicitOrigin], options);
   }
+  // 未显式指定 origin 且未指定显式 CDP 端口时，Electron 主进程内优先使用同进程 authBootstrap，
+  // 防止本机同时运行另一个带 CDP 端口的客户端实例劫持当前进程的语言服务连接
+  const hasExplicitPort = Boolean(parseExplicitPort(options?.port ?? process.env.AG_CDP_PORT));
+  if (!hasExplicitPort && options?.strictPort !== true) {
+    const bootstrapAuth = loadHostAuthBootstrap(options);
+    if (bootstrapAuth && bootstrapAuth.origin) {
+      try {
+        return await connectOrigin(bootstrapAuth.origin, null, [bootstrapAuth.origin], options);
+      } catch {}
+    }
+  }
   let cdpInfo = null;
   let cdpErr = null;
   try {

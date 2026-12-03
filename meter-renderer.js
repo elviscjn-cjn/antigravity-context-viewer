@@ -1,6 +1,6 @@
 (function () {
-  const METER_VERSION = '0.9.5';
-  const METER_DISPLAY_VERSION = '0.9.5';
+  const METER_VERSION = '0.9.6';
+  const METER_DISPLAY_VERSION = '0.9.6';
 
   'use strict';
   const __hasCustomHostTransport = typeof globalThis !== 'undefined'
@@ -450,6 +450,8 @@
     return t('quota.age.dayAgo', { n: Math.floor(hrs / 24) });
   }
 
+  let pendingAutoQuotaPersistPromise = null;
+
   function setAutoQuotaSettingsUnified(patch = {}, opts = {}) {
     if (patch.enabled !== undefined || patch.autoQuotaRefreshEnabled !== undefined) {
       autoQuotaRefreshEnabled = Boolean(patch.autoQuotaRefreshEnabled !== undefined ? patch.autoQuotaRefreshEnabled : patch.enabled);
@@ -489,7 +491,7 @@
     }
     if (opts.persist !== false) {
       try {
-        void saveSettingsPayloadBridge?.({
+        const saveTask = saveSettingsPayloadBridge?.({
           autoQuotaRefreshEnabled,
           autoQuotaRefreshIntervalMin,
           perTurnQuotaStatsEnabled,
@@ -501,6 +503,14 @@
             directBackupAccountQuotaQueryEnabled
           }
         });
+        if (saveTask && typeof saveTask.then === 'function') {
+          const tracked = Promise.resolve(saveTask)
+            .catch(() => null)
+            .finally(() => {
+              if (pendingAutoQuotaPersistPromise === tracked) pendingAutoQuotaPersistPromise = null;
+            });
+          pendingAutoQuotaPersistPromise = tracked;
+        }
       } catch { }
     }
     try { renderQuotaBoard?.(Date.now(), { animate: false }); } catch { }
@@ -579,6 +589,37 @@
       return saved === 'high' ? 'high' : 'standard';
     } catch { return 'standard'; }
   })();
+  // Issue #181：五槽位胶囊读数字号（8–14px，默认 10px），完全独立于底栏与回复尾标字号
+  const DEFAULT_CAPSULE_METRIC_FONT_SIZE = 10;
+  function normalizeCapsuleMetricFontSize(raw) {
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= 8 && n <= 14) return Math.round(n);
+    return DEFAULT_CAPSULE_METRIC_FONT_SIZE;
+  }
+  let capsuleMetricFontSize = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_capsule_metric_font_size') : null;
+      return saved != null && saved !== '' ? normalizeCapsuleMetricFontSize(saved) : DEFAULT_CAPSULE_METRIC_FONT_SIZE;
+    } catch { return DEFAULT_CAPSULE_METRIC_FONT_SIZE; }
+  })();
+  function setCapsuleMetricFontSize(rawPx, opts = {}) {
+    const nextPx = normalizeCapsuleMetricFontSize(rawPx);
+    const changed = nextPx !== capsuleMetricFontSize;
+    capsuleMetricFontSize = nextPx;
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem('ag_capsule_metric_font_size', String(capsuleMetricFontSize));
+    } catch { }
+    if (changed && opts.persist !== false) {
+      void saveSettingsPayloadBridge?.({ uiPreferences: { capsuleMetricFontSize } });
+    }
+    if (mainCapsuleRenderSnapshot && topbarMorphToolbarCtrl) {
+      mainCapsuleRenderSnapshot = { ...mainCapsuleRenderSnapshot, metricFontSizePx: capsuleMetricFontSize };
+      try { topbarMorphToolbarCtrl.render(mainCapsuleRenderSnapshot); } catch { }
+    } else if (typeof syncTopbarUsageChrome === 'function') {
+      try { syncTopbarUsageChrome(); } catch { }
+    }
+    return capsuleMetricFontSize;
+  }
   function setAttrIfChanged(node, name, value) {
     if (!node || typeof node.setAttribute !== 'function') return false;
     const next = String(value);
@@ -756,6 +797,16 @@
       return saved === 'false' ? false : true;
     } catch { return true; }
   })();
+  const VALID_TOPBAR_USAGE_STYLES = ['capsule', 'classic', 'off'];
+  let topbarUsageStyle = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_topbar_usage_style') : null;
+      if (VALID_TOPBAR_USAGE_STYLES.includes(saved)) return saved;
+    } catch { }
+    return mainCapsuleEnabled ? 'capsule' : 'classic';
+  })();
+  if (topbarUsageStyle === 'capsule') mainCapsuleEnabled = true;
+  else mainCapsuleEnabled = false;
   let mainCapsuleUserExpandedWhileAuxOpen = false;
   let mainCapsuleRenderSnapshot = null;
   let mainCapsuleWidthOverrideForTest = null;
@@ -765,6 +816,11 @@
   let mainCapsuleHostEl = null;
   const MAIN_CAPSULE_FLAT_MIN_WIDTH_PX = 760;
   let mainCapsuleShadow = null;
+  let classicTopbarHostEl = null;
+  let classicTopbarShadow = null;
+  let classicTopbarMountedOnce = false;
+  const CLASSIC_QUOTA_RING_ANCHOR = 'classic-quota-ring';
+  let activePickerAnchorEl = null;
   let mainCapsuleResizeObserver = null;
   let mainCapsuleObservedPane = null;
   let mainCapsuleLastAnchorKind = '';
@@ -925,11 +981,8 @@
     } catch { }
     return list.includes(legacyStyle);
   };
-  // 旧顶栏径向展开（点旧顶栏圆环展开扇形）随旧入口一并下线；汇总菜单改为悬停额度圆环展开
-  let radialTopbarEnabled = (() => {
-    try { if (typeof localStorage !== 'undefined') localStorage.removeItem('ag_radial_topbar_enabled'); } catch { }
-    return false;
-  })();
+  // 经典顶栏上下文圆环径向展开独立开关（ag_radial_topbar_enabled），与底栏径向展开相互独立
+  let radialTopbarEnabled = readRadialSwitchPref('ag_radial_topbar_enabled', legacyQuickMenuStyle, ['topbar']);
   let radialBottombarEnabled = readRadialSwitchPref('ag_radial_bottombar_enabled', legacyQuickMenuStyle, ['bottombar']);
   let radialOrbHidden = (() => {
     try {
@@ -986,6 +1039,7 @@
   host.setAttribute('data-layout', 'wide');
   host.setAttribute('data-dock', dockPosition);
   host.setAttribute('data-topbar-mode', topbarMode);
+  host.setAttribute('data-topbar-usage-style', topbarUsageStyle);
   host.setAttribute('data-panel-dock-mode', panelDockMode);
   host.setAttribute('data-aux-coexist-mode', auxCoexistMode);
   host.setAttribute('data-cli-color-mode', cliIconColorMode);
@@ -1228,7 +1282,10 @@
     }
 
     :host([data-topbar-hidden="true"]) .ag-unit:not(#badge-dock-wake),
-    :host([data-topbar-mode="hidden"]) .ag-unit:not(#badge-dock-wake) {
+    :host([data-topbar-mode="hidden"]) .ag-unit:not(#badge-dock-wake),
+    :host([data-topbar-usage-style="off"]) .ag-unit:not(#badge-dock-wake),
+    :host([data-topbar-usage-style="classic"]) #badge-overflow,
+    :host([data-topbar-usage-style="classic"]) #badge-dock-wake {
       display: none !important;
     }
 
@@ -14611,7 +14668,7 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      justify-content: flex-end;
+      justify-content: safe flex-end;
       row-gap: 2px;
       column-gap: 4px;
       font-family: inherit, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -21323,7 +21380,7 @@
         aria-label="Antigravity Context Meter" data-i18n-aria="panel.ctx.fullName">💬 当前会话上下文</span>
     </div>
     <div class="panel-header-actions ctx-header-actions">
-      <span id="v" class="panel-version-text">0.9.5</span>
+      <span id="v" class="panel-version-text">0.9.6</span>
       <!-- 插件面板三语言快速切换分段按钮 -->
       <div id="panel-lang-top-segmented" class="ctx-segmented ctx-lang-top-segmented" role="group" aria-label="插件面板语言"
         data-i18n-aria="settings.panelLang.aria">
@@ -23696,7 +23753,7 @@
         data-i18n="tokens.title">本机已记录用量</span>
     </div>
     <div class="panel-header-actions">
-      <span id="v-tokens" class="panel-version-text">0.9.5</span>
+      <span id="v-tokens" class="panel-version-text">0.9.6</span>
       <button id="close-tokens" class="panel-icon-btn" type="button" aria-label="收起详情"
         data-i18n-aria="header.close.aria">×</button>
     </div>
@@ -24639,7 +24696,7 @@
               <button class="heat-preset-btn" type="button" data-heat-preset="purple" data-active="true">
                 <span class="heat-preset-dots"><i style="background:#27272a"></i><i style="background:#3f1e6b"></i><i
                     style="background:#652ab7"></i><i style="background:#9053f8"></i><i
-                    style="background:#818cf8"></i></span>
+                    style="background:#c084fc"></i></span>
                 <span data-i18n="tokens.heat.presetPurple">紫色系</span>
               </button>
               <button class="heat-preset-btn" type="button" data-heat-preset="yellow" data-active="false">
@@ -24920,7 +24977,7 @@
     <div style="display:flex;align-items:center;gap:6px">
       <span id="up-pop-title" style="font-weight:600;font-size:12px;color:var(--ag-text-primary)"
         data-i18n="update.title">🚀 检查更新</span>
-      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">0.9.5</span>
+      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">0.9.6</span>
     </div>
     <button id="btn-close-update-pop" class="panel-icon-btn" type="button"
       style="padding:1px 5px;font-size:13px">×</button>
@@ -32982,13 +33039,9 @@ const customColors = {
 let heatPreset = 'blue';
 
 const HEAT_PRESETS = {
-  blue: {
-    dark: ['#27272a', '#1e3a8a', '#1d4ed8', '#3b82f6', '#93c5fd'],
-    light: ['#e4e4e7', '#bfdbfe', '#60a5fa', '#2563eb', '#1e3a8a']
-  },
   purple: {
-    dark: ['#27272a', '#1e3a8a', '#1d4ed8', '#3b82f6', '#93c5fd'],
-    light: ['#e4e4e7', '#bfdbfe', '#60a5fa', '#2563eb', '#1e3a8a']
+    dark: ['#27272a', '#3f1e6b', '#652ab7', '#9053f8', '#c084fc'],
+    light: ['#e4e4e7', '#e9d5ff', '#c084fc', '#9333ea', '#6b21a8']
   },
   yellow: {
     dark: ['#27272a', '#713f12', '#a16207', '#eab308', '#fde047'],
@@ -32997,6 +33050,10 @@ const HEAT_PRESETS = {
   green: {
     dark: ['#27272a', '#14532d', '#15803d', '#22c55e', '#86efac'],
     light: ['#e4e4e7', '#bbf7d0', '#4ade80', '#16a34a', '#14532d']
+  },
+  blue: {
+    dark: ['#27272a', '#1e3a8a', '#1d4ed8', '#3b82f6', '#93c5fd'],
+    light: ['#e4e4e7', '#bfdbfe', '#60a5fa', '#2563eb', '#1e3a8a']
   },
   red: {
     dark: ['#27272a', '#7f1d1d', '#b91c1c', '#ef4444', '#fca5a5'],
@@ -33017,6 +33074,21 @@ try {
   }
   const savedPreset = typeof localStorage !== 'undefined' && localStorage.getItem(HEAT_PRESET_STORAGE_KEY);
   if (savedPreset && HEAT_PRESETS[savedPreset]) heatPreset = savedPreset;
+  // 兼容个人用量主页旧简化版保存的 5 档自定义色阶（仅当主配置无任何热力图自定义色时迁入）
+  const hasMainHeatCustom = Boolean(
+    customColors.heatLow || customColors.heatHigh ||
+    customColors.heatLvl0 || customColors.heatLvl1 || customColors.heatLvl2 || customColors.heatLvl3 || customColors.heatLvl4
+  );
+  if (!hasMainHeatCustom && typeof localStorage !== 'undefined') {
+    const legacyProfileLvls = localStorage.getItem('ag_om_profile_hm_levels_v1');
+    if (legacyProfileLvls) {
+      const arr = JSON.parse(legacyProfileLvls);
+      if (Array.isArray(arr) && arr.length === 5 && arr.every(c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c))) {
+        for (let i = 0; i < 5; i++) customColors[`heatLvl${i}`] = arr[i];
+        localStorage.setItem(COLOR_STORAGE_KEY, JSON.stringify({ ...customColors, heatPreset }));
+      }
+    }
+  }
 } catch { }
 
 function saveCustomColors() {
@@ -33024,6 +33096,7 @@ function saveCustomColors() {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(COLOR_STORAGE_KEY, JSON.stringify({ ...customColors, heatPreset }));
       localStorage.setItem(HEAT_PRESET_STORAGE_KEY, heatPreset);
+      localStorage.removeItem('ag_om_profile_hm_levels_v1');
     }
   } catch { }
 }
@@ -33306,14 +33379,16 @@ function resolveTheme() {
   return getSystemTheme();
 }
 
-function getPresetHeatmapScale() {
-  const isLight = resolveTheme() === 'light';
+function getPresetHeatmapScale(themeOverride) {
+  const isLight = themeOverride === 'light'
+    ? true
+    : (themeOverride === 'dark' ? false : resolveTheme() === 'light');
   const presetObj = HEAT_PRESETS[heatPreset] || HEAT_PRESETS.blue;
   return (isLight ? presetObj.light : presetObj.dark).slice();
 }
 
-function getBaseHeatmapScale() {
-  const base = getPresetHeatmapScale();
+function getBaseHeatmapScale(themeOverride) {
+  const base = getPresetHeatmapScale(themeOverride);
   const lowCustom = normalizeHex(customColors.heatLow);
   const highCustom = normalizeHex(customColors.heatHigh);
   if (lowCustom || highCustom) {
@@ -33330,8 +33405,8 @@ function getBaseHeatmapScale() {
   return base;
 }
 
-function getEffectiveHeatmapScale() {
-  const scale = getBaseHeatmapScale();
+function getEffectiveHeatmapScale(themeOverride) {
+  const scale = getBaseHeatmapScale(themeOverride);
   for (let i = 0; i < 5; i++) {
     const lvlCustom = normalizeHex(customColors[`heatLvl${i}`]);
     if (lvlCustom) scale[i] = lvlCustom;
@@ -33398,6 +33473,13 @@ function applyHeatmapPalette() {
         const pName = btn.getAttribute('data-heat-preset');
         btn.setAttribute('data-active', String(!hasCustomHeat && pName === heatPreset));
       }
+    }
+  } catch { }
+  try {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('ag-heatmap-palette-change', {
+        detail: { scale: scale.slice(), heatPreset, hasCustomHeat }
+      }));
     }
   } catch { }
 }
@@ -33525,6 +33607,9 @@ function applyCustomColors() {
   refreshActiveChartViews();
   try {
     if (typeof syncQuotaBoardSurfaceTheme === 'function') syncQuotaBoardSurfaceTheme();
+  } catch { }
+  try {
+    if (typeof syncClassicTopbarHostAppearance === 'function') syncClassicTopbarHostAppearance();
   } catch { }
   try {
     if (typeof syncHostSettingsUi === 'function') syncHostSettingsUi();
@@ -34251,6 +34336,9 @@ function applyTheme(opts = {}) {
     if (typeof syncQuotaBoardSurfaceTheme === 'function') syncQuotaBoardSurfaceTheme();
   } catch { }
   try {
+    if (typeof syncClassicTopbarHostAppearance === 'function') syncClassicTopbarHostAppearance();
+  } catch { }
+  try {
     if (typeof menuBarThemeSwitch !== 'undefined' && menuBarThemeSwitch?.host?.isConnected && !menuBarThemeSwitch.isBusy?.()) {
       menuBarThemeSwitch.refreshPalette?.(true, activeTheme);
     }
@@ -34915,6 +35003,21 @@ try {
   activeDisposers.add(earlyForceDispose);
   activeDisposers.add(() => hideTurnFooterHoverCardImmediate());
 
+  function findTopRightHostTitlebar(candidates) {
+    if (!Array.isArray(candidates) || !candidates.length) return null;
+    let best = null, bestTop = Infinity, bestRight = -Infinity;
+    for (const node of candidates) {
+      const rect = node?.getBoundingClientRect?.();
+      if (!rect || (rect.width <= 0 && rect.height <= 0)) continue;
+      const top = Number.isFinite(rect.top) ? rect.top : 0;
+      const right = Number.isFinite(rect.right) ? rect.right : 0;
+      if (!best || top < bestTop - 4 || (Math.abs(top - bestTop) <= 4 && right > bestRight)) {
+        best = node; bestTop = top; bestRight = right;
+      }
+    }
+    return best || candidates[0] || null;
+  }
+
   function findHostTitlebar() {
     try {
       if (typeof document.querySelector !== 'function') return null;
@@ -34922,29 +35025,75 @@ try {
         ? Array.from(document.querySelectorAll('[class*="@container/titlebar"]'))
         : [];
       if (candidates.length > 1) {
-        // 多窗格下优先停靠最右上角窗格顶栏，避免被夹在分割线或下层窗格
-        let best = null, bestTop = Infinity, bestRight = -Infinity;
-        for (const node of candidates) {
-          const rect = node?.getBoundingClientRect?.();
-          if (!rect || (rect.width <= 0 && rect.height <= 0)) continue;
-          const top = Number.isFinite(rect.top) ? rect.top : 0;
-          const right = Number.isFinite(rect.right) ? rect.right : 0;
-          if (!best || top < bestTop - 4 || (Math.abs(top - bestTop) <= 4 && right > bestRight)) {
-            best = node; bestTop = top; bestRight = right;
+        const layout = state.layout || parseConversationLayout();
+        const lockedOrPinned = state.pinnedViewRoute || state.lockedSessionId || null;
+        const targetPaneId = (
+          lockedOrPinned && layout?.panes?.some(p => sameRouteId(p, lockedOrPinned))
+            ? lockedOrPinned
+            : null
+        ) || (!layout?.focusedIsBlankPane ? layout?.focusedPaneId : null) || state.route || null;
+
+        const isVisibleCandidate = (node) => {
+          if (!node || !candidates.includes(node)) return false;
+          if (typeof node.getBoundingClientRect !== 'function') return true;
+          const rect = node.getBoundingClientRect();
+          return Boolean(rect && (rect.width > 0 || rect.height > 0));
+        };
+
+        // 优先 1：精确 DOM 归属匹配（通过目标窗格的关闭按钮或窗格容器反查所属顶栏）
+        if (targetPaneId) {
+          const pane = findNativePane(targetPaneId);
+          const byClose = pane?.close?.closest?.('[class*="@container/titlebar"]');
+          if (isVisibleCandidate(byClose)) return byClose;
+          const byContainer = pane?.container?.querySelector?.('[class*="@container/titlebar"]');
+          if (isVisibleCandidate(byContainer)) return byContainer;
+        }
+
+        // 优先 2：空白分屏 _new 激活元素匹配
+        if (layout?.focusedIsBlankPane && document.activeElement) {
+          const activePaneTitlebar = document.activeElement.closest?.('[data-pane-id]')?.querySelector?.('[class*="@container/titlebar"]');
+          if (isVisibleCandidate(activePaneTitlebar)) return activePaneTitlebar;
+        }
+
+        // 优先 3：等数阅读顺序索引匹配（无 data-pane-id 且可见顶栏数与分屏窗格数一致时按视觉坐标对齐）
+        if (targetPaneId && Array.isArray(layout?.panes) && layout.panes.length > 1) {
+          const visibleCandidates = candidates.filter(node => {
+            const rect = node?.getBoundingClientRect?.();
+            return rect && (rect.width > 0 || rect.height > 0);
+          });
+          if (visibleCandidates.length === layout.panes.length) {
+            visibleCandidates.sort((a, b) => {
+              const ra = a.getBoundingClientRect();
+              const rb = b.getBoundingClientRect();
+              const topA = Number.isFinite(ra.top) ? ra.top : 0;
+              const topB = Number.isFinite(rb.top) ? rb.top : 0;
+              if (Math.abs(topA - topB) > 4) return topA - topB;
+              const leftA = Number.isFinite(ra.left) ? ra.left : 0;
+              const leftB = Number.isFinite(rb.left) ? rb.left : 0;
+              return leftA - leftB;
+            });
+            const paneIdx = layout.panes.findIndex(p => sameRouteId(p, targetPaneId));
+            if (paneIdx >= 0 && paneIdx < visibleCandidates.length) {
+              return visibleCandidates[paneIdx];
+            }
           }
         }
-        if (best) return best;
+
+        // 回退：保持停靠最右上角窗格顶栏
+        const topRight = findTopRightHostTitlebar(candidates);
+        if (topRight) return topRight;
       }
       if (candidates.length === 1) return candidates[0];
 
       const byClass = document.querySelector('[class*="@container/titlebar"]');
       if (byClass) return byClass;
 
-      // 回退方案：通过 "打开 IDE" / "Open IDE" 按钮反查其所属标题栏容器
+      // 回退方案：通过 "打开 IDE" / "Open IDE" / "安装 IDE" / "Install IDE" 按钮反查其所属标题栏容器
       const allBtns = Array.from(document.querySelectorAll('button, a, [role="button"]') || []);
       const ideBtn = allBtns.find(b => {
         const text = (b?.textContent || '').trim();
-        return text === 'Open IDE' || text === '打开 IDE' || text.includes('Open IDE') || text.includes('打开 IDE');
+        return /^(打开\s*IDE|Open\s*IDE|開啟\s*IDE|安装\s*IDE|Install\s*IDE|安裝\s*IDE)$/i.test(text)
+          || text.includes('Open IDE') || text.includes('打开 IDE') || text.includes('Install IDE') || text.includes('安装 IDE');
       });
       if (ideBtn) {
         const bar = ideBtn.closest('header, nav, [class*="titlebar"], [class*="toolbar"], div.flex.items-center');
@@ -34995,15 +35144,29 @@ try {
   function findTopRightCluster() {
     try {
       if (typeof document.querySelector !== 'function') return null;
-      // 1. 优先从右侧栏切换按钮向上寻找最近的顶栏容器
-      const auxToggle = document.querySelector('[data-testid="toggle-aux-sidebar"]');
-      if (auxToggle?.closest) {
+      // 1. 优先从所有可见的右侧栏切换按钮向上寻找最近的顶栏容器（避免侧边提问/辅助栏开关残留隐藏节点误命中）
+      const auxToggles = typeof document.querySelectorAll === 'function'
+        ? Array.from(document.querySelectorAll('[data-testid="toggle-aux-sidebar"]') || [])
+        : [];
+      const firstToggle = document.querySelector('[data-testid="toggle-aux-sidebar"]');
+      if (firstToggle && !auxToggles.includes(firstToggle)) auxToggles.unshift(firstToggle);
+      for (const auxToggle of auxToggles) {
+        if (!auxToggle || auxToggle.hidden || !auxToggle.closest) continue;
+        // 跳过 display:none / visibility:hidden / 宽高为 0 的隐藏残留按钮，防止侧边提问关闭后误命中旧容器
+        try {
+          const cs = typeof window?.getComputedStyle === 'function' ? window.getComputedStyle(auxToggle) : null;
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) continue;
+          if (typeof auxToggle.getBoundingClientRect === 'function') {
+            const ar = auxToggle.getBoundingClientRect();
+            if (ar && ar.width === 0 && ar.height === 0) continue;
+          }
+        } catch { }
         // 先尝试带 top-0 的经典结构（Antigravity 1.x）
         let cluster = auxToggle.closest('div.absolute.right-0.top-0');
-        if (cluster && isTopRightToolbarCluster(cluster)) return cluster;
+        if (cluster && !cluster.hidden && isTopRightToolbarCluster(cluster)) return cluster;
         // 兼容 Antigravity 2.x（top: 0px 写在内联 style，class 无 top-0）
         cluster = auxToggle.closest('div.absolute.right-0');
-        if (cluster && isTopRightToolbarCluster(cluster)) return cluster;
+        if (cluster && !cluster.hidden && isTopRightToolbarCluster(cluster)) return cluster;
       }
 
       // 2. 备用安全探测：当 auxToggle 尚未挂载或被动态卸载时，精确匹配顶栏容器
@@ -35015,7 +35178,7 @@ try {
       ];
       for (const sel of selectors) {
         const el = document.querySelector(sel);
-        if (el && isTopRightToolbarCluster(el)) return el;
+        if (el && !el.hidden && isTopRightToolbarCluster(el)) return el;
       }
       return null;
     } catch {
@@ -35023,8 +35186,102 @@ try {
     }
   }
 
-  // 动态计算右上角原生窗口控制区（Minimize / Maximize / Close）独占宽度（CSS px）
-  function computeWindowControlsWidth(topRight) {
+  function getRawWindowControlsWidth() {
+    const vw = (typeof window !== 'undefined' && window.innerWidth) || 0;
+    // 优先 1: 标准 WCO 接口 navigator.windowControlsOverlay
+    const wco = typeof navigator !== 'undefined' ? navigator.windowControlsOverlay : null;
+    if (wco?.visible && typeof wco.getTitlebarAreaRect === 'function') {
+      const rect = wco.getTitlebarAreaRect();
+      if (rect && rect.width > 0 && vw > 0 && rect.width < vw) {
+        return Math.max(0, Math.ceil(vw - rect.right));
+      }
+    }
+    // 优先 2: 根据 Electron titleBarOverlay 几何规格（Windows 3 颗原生控制按钮共 138 OS DIP）与实时缩放比动态换算
+    let zoomFactor = 1;
+    if (typeof window !== 'undefined') {
+      const nativeZoom = window.electronNative?.getZoomLevel?.();
+      if (typeof nativeZoom === 'number' && nativeZoom >= 0.25 && nativeZoom <= 5) {
+        zoomFactor = nativeZoom;
+      } else if (window.outerWidth > 0 && window.innerWidth > 0) {
+        const ratio = window.outerWidth / window.innerWidth;
+        if (ratio >= 0.25 && ratio <= 5) zoomFactor = ratio;
+      }
+    }
+    return Math.ceil(138 / zoomFactor);
+  }
+
+  function getExistingRightClearance(el, options = {}) {
+    if (!el) return { rightInset: 0, spacerWidth: 0, paddingRight: 0, total: 0 };
+    const vw = (typeof window !== 'undefined' && window.innerWidth) || 0;
+    let rightInset = 0;
+    if (vw > 0 && el.getBoundingClientRect) {
+      const r = el.getBoundingClientRect();
+      if (r && r.right > 0 && r.right < vw) {
+        rightInset = Math.max(0, Math.round(vw - r.right));
+      }
+    }
+    let spacerWidth = 0;
+    if (el.querySelectorAll) {
+      const spacers = el.querySelectorAll('div[aria-hidden="true"]');
+      for (const sp of spacers) {
+        if (sp.id !== 'ag-wco-spacer' && sp.getBoundingClientRect) {
+          spacerWidth += Math.round(sp.getBoundingClientRect().width || parseFloat(sp.style?.width) || 0);
+        }
+      }
+    }
+    let paddingRight = 0;
+    if (options.includeComputedPadding !== false) {
+      try {
+        if (typeof window?.getComputedStyle === 'function') {
+          const cs = window.getComputedStyle(el);
+          const pr = parseFloat(cs?.paddingRight);
+          if (Number.isFinite(pr) && pr > 0) paddingRight = Math.round(pr);
+        } else if (el.style?.paddingRight) {
+          const pr = parseFloat(el.style.paddingRight);
+          if (Number.isFinite(pr) && pr > 0) paddingRight = Math.round(pr);
+        }
+      } catch { }
+    }
+    return {
+      rightInset,
+      spacerWidth,
+      paddingRight,
+      total: rightInset + spacerWidth + paddingRight
+    };
+  }
+
+  function getRightmostVisibleContentEdge(container, excludeEl = null) {
+    if (!container || typeof container.querySelectorAll !== 'function') return null;
+    try {
+      const candidates = container.querySelectorAll('button, [role="button"], a, input, [role="tab"]');
+      if (!candidates || candidates.length === 0) return null;
+      let maxRight = null;
+      for (const node of candidates) {
+        if (!node || node.hidden) continue;
+        if (excludeEl && (node === excludeEl || excludeEl.contains?.(node))) continue;
+        if (node.id === 'ag-wco-spacer' || node.id === 'ag-context-meter') continue;
+        if (node.getAttribute?.('aria-hidden') === 'true') continue;
+        if (node.closest?.('#ag-wco-spacer, #ag-context-meter, [data-om-main-capsule-host], [data-ag-ws-owned], [aria-hidden="true"]')) {
+          continue;
+        }
+        try {
+          const cs = typeof window?.getComputedStyle === 'function' ? window.getComputedStyle(node) : null;
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) continue;
+        } catch { }
+        const r = node.getBoundingClientRect?.();
+        if (!r || !(r.width > 0 && r.height > 0)) continue;
+        if (maxRight === null || r.right > maxRight) {
+          maxRight = r.right;
+        }
+      }
+      return maxRight;
+    } catch {
+      return null;
+    }
+  }
+
+  // 动态计算右上角原生窗口控制区（Minimize / Maximize / Close）还需补充的独占宽度（CSS px）
+  function computeWindowControlsWidth(topRight, options = {}) {
     if (!topRight) return 0;
     try {
       const plat = (typeof navigator !== 'undefined' && navigator.platform) || '';
@@ -35034,46 +35291,30 @@ try {
         // 若顶部已单独渲染菜单栏（top >= 20），则 40px 工具栏不在窗口顶边，无需重复留白
         if (tr.height > 0 && tr.top >= 20) return 0;
       }
-      const vw = (typeof window !== 'undefined' && window.innerWidth) || 0;
-      // 优先 1: 标准 WCO 接口 navigator.windowControlsOverlay
-      const wco = typeof navigator !== 'undefined' ? navigator.windowControlsOverlay : null;
-      if (wco?.visible && typeof wco.getTitlebarAreaRect === 'function') {
-        const rect = wco.getTitlebarAreaRect();
-        if (rect && rect.width > 0 && vw > 0 && rect.width < vw) {
-          return Math.max(0, Math.ceil(vw - rect.right));
-        }
-      }
-      // 优先 2: 根据 Electron titleBarOverlay 几何规格（Windows 3 颗原生控制按钮共 138 OS DIP）与实时缩放比动态换算
-      let zoomFactor = 1;
-      if (typeof window !== 'undefined') {
-        const nativeZoom = window.electronNative?.getZoomLevel?.();
-        if (typeof nativeZoom === 'number' && nativeZoom >= 0.25 && nativeZoom <= 5) {
-          zoomFactor = nativeZoom;
-        } else if (window.outerWidth > 0 && window.innerWidth > 0) {
-          const ratio = window.outerWidth / window.innerWidth;
-          if (ratio >= 0.25 && ratio <= 5) zoomFactor = ratio;
-        }
-      }
-      const rawCssWidth = Math.ceil(138 / zoomFactor);
-      let existingSpacerWidth = 0;
-      if (topRight?.querySelectorAll) {
-        const spacers = topRight.querySelectorAll('div[aria-hidden="true"]');
-        for (const sp of spacers) {
-          if (sp.id !== 'ag-wco-spacer' && sp.getBoundingClientRect) {
-            existingSpacerWidth += Math.round(sp.getBoundingClientRect().width || parseFloat(sp.style?.width) || 0);
-          }
-        }
-      }
-      return Math.max(0, rawCssWidth - existingSpacerWidth);
+      const rawCssWidth = getRawWindowControlsWidth();
+      const existing = getExistingRightClearance(topRight, options);
+      return Math.max(0, rawCssWidth - existing.total);
     } catch {
       return 98;
     }
   }
 
+  let lastWcoMetrics = {
+    rawWco: 0,
+    topRightExistingTotal: 0,
+    wcoWidth: 0,
+    titlebarExistingPaddingRight: 0,
+    nativeContentClearance: null,
+    neededRightClearance: 0,
+    titlebarWcoPad: 0,
+    scopedMultiPane: false
+  };
+
   function syncWindowControlsOverlay() {
     if (state.disposed) return;
     try {
       const topRight = findTopRightCluster();
+      const topRightExisting = topRight ? getExistingRightClearance(topRight) : { rightInset: 0, spacerWidth: 0, paddingRight: 0, total: 0 };
       const wcoWidth = computeWindowControlsWidth(topRight);
       const spacer = typeof document.getElementById === 'function' ? document.getElementById('ag-wco-spacer') : null;
       if (topRight && typeof document.createElement === 'function' && wcoWidth > 0) {
@@ -35101,28 +35342,114 @@ try {
         }
       }
 
-      // 主对话区顶栏若处于窗口最顶行（无独立菜单栏，top < 20）且靠最右边，需同步避让系统控制按钮及右侧独立浮动簇
+      // 主对话区顶栏若处于窗口最顶行（无独立菜单栏，top < 20）且靠最右边，需同步避让系统控制按钮及右侧独立浮动簇；
+      // 分屏多顶栏下始终按最右上角顶栏计算 WCO 留白，且仅对该顶栏生效，清除其他旧窗格留白标记。
       let titlebarWcoPad = 0;
-      const titlebar = findHostTitlebar();
-      if (titlebar?.getBoundingClientRect) {
-        const tbRect = titlebar.getBoundingClientRect();
+      let rawWco = 0;
+      let tbExisting = { rightInset: 0, spacerWidth: 0, paddingRight: 0, total: 0 };
+      let nativeContentClearance = null;
+      let neededRightClearance = 0;
+
+      const wcoCandidates = typeof document.querySelectorAll === 'function'
+        ? Array.from(document.querySelectorAll('[class*="@container/titlebar"]') || [])
+        : [];
+      const visibleWcoCandidates = wcoCandidates.filter(cand => {
+        if (!cand || cand.hidden) return false;
+        if (typeof cand.getBoundingClientRect !== 'function') return true;
+        const r = cand.getBoundingClientRect();
+        return Boolean(r && (r.width > 0 || r.height > 0));
+      });
+      const wcoTitlebar = (visibleWcoCandidates.length > 1
+        ? findTopRightHostTitlebar(visibleWcoCandidates)
+        : visibleWcoCandidates[0]) || findHostTitlebar();
+      const useScopedWcoSelector = Boolean(visibleWcoCandidates.length > 1 && wcoTitlebar);
+      for (const cand of wcoCandidates) {
+        try {
+          if (useScopedWcoSelector && cand === wcoTitlebar) {
+            cand.setAttribute?.('data-ag-wco-rightmost', 'true');
+          } else {
+            cand.removeAttribute?.('data-ag-wco-rightmost');
+          }
+        } catch { }
+      }
+
+      const existingFixStyleEl = typeof document.getElementById === 'function' ? document.getElementById('ag-topbar-host-fix') : null;
+      if (wcoTitlebar?.getBoundingClientRect) {
+        const tbRect = wcoTitlebar.getBoundingClientRect();
         const vw = (typeof window !== 'undefined' && window.innerWidth) || 0;
         if (tbRect.height > 0 && tbRect.top < 20 && (vw <= 0 || tbRect.right >= vw - 16)) {
-          const baseWco = computeWindowControlsWidth(titlebar);
-          if (baseWco > 0) {
-            titlebarWcoPad = baseWco;
-            if (topRight && topRight !== titlebar && !titlebar.contains?.(topRight) && topRight.getBoundingClientRect) {
+          const fixSheet = existingFixStyleEl?.sheet || null;
+          let prevDisabled = null;
+          let disableTarget = null;
+          if (fixSheet && 'disabled' in fixSheet) {
+            disableTarget = fixSheet;
+            prevDisabled = fixSheet.disabled;
+            fixSheet.disabled = true;
+          } else if (existingFixStyleEl && 'disabled' in existingFixStyleEl) {
+            disableTarget = existingFixStyleEl;
+            prevDisabled = existingFixStyleEl.disabled;
+            existingFixStyleEl.disabled = true;
+          }
+          let maxContentRight = null;
+          try {
+            const plat = (typeof navigator !== 'undefined' && navigator.platform) || '';
+            if (!/^Mac|iPhone|iPad/i.test(plat)) {
+              rawWco = getRawWindowControlsWidth();
+            }
+            tbExisting = getExistingRightClearance(wcoTitlebar, { includeComputedPadding: true });
+            if (vw > 0) {
+              const excludeCluster = topRight && topRight !== wcoTitlebar && !wcoTitlebar.contains?.(topRight) ? topRight : null;
+              maxContentRight = getRightmostVisibleContentEdge(wcoTitlebar, excludeCluster);
+            }
+          } finally {
+            if (disableTarget && prevDisabled !== null) {
+              disableTarget.disabled = prevDisabled;
+            }
+          }
+          if (rawWco > 0) {
+            neededRightClearance = rawWco;
+            if (
+              topRight &&
+              topRight !== wcoTitlebar &&
+              !wcoTitlebar.contains?.(topRight) &&
+              !topRight.contains?.(wcoTitlebar) &&
+              topRight.getBoundingClientRect
+            ) {
               const trRect = topRight.getBoundingClientRect();
-              if (trRect.width > 0 && trRect.top < 20 && vw > 0 && trRect.left < vw) {
-                titlebarWcoPad = Math.max(titlebarWcoPad, Math.ceil(vw - trRect.left) + 6);
+              const isCompactCluster = trRect.width > 0 && trRect.width <= 320 && (vw <= 0 || (vw - trRect.left) <= rawWco + 220);
+              if (isCompactCluster && trRect.top < 20 && vw > 0 && trRect.left < vw && trRect.left < tbRect.right) {
+                neededRightClearance = Math.max(neededRightClearance, Math.ceil(vw - trRect.left) + 6);
+              }
+            }
+            if (maxContentRight !== null && vw > 0) {
+              nativeContentClearance = Math.max(0, Math.round(vw - maxContentRight));
+              const shortfall = neededRightClearance - nativeContentClearance;
+              if (shortfall > 0) {
+                titlebarWcoPad = tbExisting.paddingRight + shortfall;
+              }
+            } else {
+              const remainingAfterEdgeAndSpacers = Math.max(0, neededRightClearance - tbExisting.rightInset - tbExisting.spacerWidth);
+              if (remainingAfterEdgeAndSpacers > tbExisting.paddingRight) {
+                titlebarWcoPad = remainingAfterEdgeAndSpacers;
               }
             }
           }
         }
       }
 
+      lastWcoMetrics = {
+        rawWco,
+        topRightExistingTotal: topRightExisting.total,
+        wcoWidth,
+        titlebarExistingPaddingRight: tbExisting.paddingRight,
+        nativeContentClearance,
+        neededRightClearance,
+        titlebarWcoPad,
+        scopedMultiPane: useScopedWcoSelector
+      };
+
       if (typeof document.head !== 'undefined' && document.head && typeof document.createElement === 'function') {
-        let styleEl = typeof document.getElementById === 'function' ? document.getElementById('ag-topbar-host-fix') : null;
+        let styleEl = existingFixStyleEl;
         if (!styleEl) {
           styleEl = document.createElement('style');
           styleEl.id = 'ag-topbar-host-fix';
@@ -35148,7 +35475,9 @@ try {
           '  padding-right: calc(var(--right-cluster-width, 140px) - 4px) !important;',
           '}',
           titlebarWcoPad > 0 ? [
-            '[class*="@container/titlebar"] {',
+            useScopedWcoSelector
+              ? '[class*="@container/titlebar"][data-ag-wco-rightmost="true"] {'
+              : '[class*="@container/titlebar"] {',
             `  padding-right: ${titlebarWcoPad}px !important;`,
             '}'
           ].join('\n') : '',
@@ -35199,6 +35528,7 @@ try {
             '#ag-ci-archive-menu:not([hidden]), #ag-ci-archive-menu:not([hidden]) *,',
             '#ag-topbar-ws-controls:not([hidden]), #ag-topbar-ws-controls:not([hidden]) *,',
             '#ag-om-main-capsule-host:not([hidden]), #ag-om-main-capsule-host:not([hidden]) *,',
+            '#ag-classic-topbar-strip-host:not([hidden]), #ag-classic-topbar-strip-host:not([hidden]) *,',
             '#ag-om-session-tabs-host:not([hidden]), #ag-om-session-tabs-host:not([hidden]) *,',
             '#ag-om-aux-quick-switch-host:not([hidden]), #ag-om-aux-quick-switch-host:not([hidden]) *,',
             '#ag-session-status-pill-host:not([hidden]), #ag-session-status-pill-host:not([hidden]) *,',
@@ -42557,6 +42887,7 @@ try {
       if (typeof localStorage !== 'undefined') localStorage.setItem('ag_cli_icon_color_mode', next);
     } catch { }
     applyCliIconColorPrefs();
+    if (typeof syncClassicTopbarHostAppearance === 'function') syncClassicTopbarHostAppearance();
     syncAuxQuickSwitchAndMorphToolbar?.();
     if (opts.persist !== false && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
       void saveSettingsPayloadBridge({ cliIconColorMode: next, uiPreferences: { cliIconColorMode: next, cliIconCustomColor } });
@@ -43466,15 +43797,15 @@ try {
       const csbScopedCss = `
         #composer-status-bar {
           display: flex !important;
-          flex-wrap: nowrap !important;
+          flex-wrap: wrap !important;
           align-items: center !important;
-          justify-content: flex-end !important;
+          justify-content: safe flex-end !important;
           vertical-align: middle !important;
           flex-shrink: 0 !important;
           position: relative !important;
           min-height: 22px !important;
-          height: 22px !important;
-          max-height: 22px !important;
+          height: auto !important;
+          max-height: none !important;
           box-sizing: border-box !important;
           border: none !important;
           background: transparent !important;
@@ -43482,7 +43813,7 @@ try {
           backdrop-filter: none !important;
           -webkit-backdrop-filter: none !important;
           padding: 0 !important;
-          margin: 2px 0 0 auto !important; width: fit-content !important; max-width: 100% !important; overflow: hidden !important;
+          margin: 2px 0 0 0 !important; width: 100% !important; max-width: 100% !important; overflow: hidden !important;
           row-gap: 2px !important;
           column-gap: 4px !important;
           font-family: inherit !important;
@@ -43503,6 +43834,7 @@ try {
           padding: 0 5px !important;
           gap: 3px !important;
           flex-shrink: 0 !important;
+          min-width: 0 !important;
           max-width: 100% !important;
           box-sizing: border-box !important;
           border: none !important;
@@ -43840,11 +44172,19 @@ try {
         #composer-status-bar[data-csb-width="tight"] .csb-quota-win[data-secondary="true"] {
           display: none !important;
         }
-        :root[data-pane-resizing="true"] #composer-status-bar,
-        #composer-status-bar[data-csb-width="tight"] {
+        :root[data-pane-resizing="true"] #composer-status-bar {
           flex-wrap: nowrap !important;
+          justify-content: flex-start !important;
           height: 22px !important;
           max-height: 22px !important;
+          overflow: hidden !important;
+        }
+        /* Issue #171：窄宽 tight 下仍允许自然换行与 safe flex-end，保留用户选定的放大字号并彻底杜绝左端绿点与「就绪」被挤出左边界 */
+        #composer-status-bar[data-csb-width="tight"] {
+          flex-wrap: wrap !important;
+          justify-content: safe flex-end !important;
+          height: auto !important;
+          max-height: none !important;
           overflow: hidden !important;
         }
       `;
@@ -43959,7 +44299,7 @@ try {
         :root[data-ag-bar-font-scale="large"] #composer-status-bar,
         #composer-status-bar[data-font-scale="large"],
         :root[data-ag-bar-font-scale="large"] .ag-csb-pane-clone,
-        .ag-csb-pane-clone[data-font-scale="large"] { font-size: 13.5px !important; height: 26px !important; max-height: 26px !important; min-height: 26px !important; }
+        .ag-csb-pane-clone[data-font-scale="large"] { font-size: 13.5px !important; min-height: 26px !important; height: auto !important; max-height: none !important; row-gap: 3px !important; }
         :root[data-ag-bar-font-scale="large"] #composer-status-bar .csb-pill,
         #composer-status-bar[data-font-scale="large"] .csb-pill,
         :root[data-ag-bar-font-scale="large"] .ag-csb-pane-clone .csb-pill,
@@ -44876,21 +45216,24 @@ try {
         }
       } catch { }
 
-      // 在 targetContainer 内部寻找原生 ⋮ 和 打开 IDE 按钮
+      // 在 targetContainer 内部寻找原生 ⋮ 和 打开/安装 IDE 按钮；缺失 IDE 按钮时复用右侧操作组兜底锚点
       let anchorBtn = null;
       try {
         const btns = Array.from(targetContainer.querySelectorAll('button, a, [role="button"]'));
         const openIdeBtn = btns.find(b => {
           const text = (b.textContent || '').trim();
-          return text === 'Open IDE' || text === '打开 IDE' || text.includes('Open IDE') || text.includes('打开 IDE');
+          return text === 'Open IDE' || text === '打开 IDE' || text === 'Install IDE' || text === '安装 IDE'
+            || text.includes('Open IDE') || text.includes('打开 IDE') || text.includes('Install IDE') || text.includes('安装 IDE');
         });
         if (openIdeBtn) {
           const prevBtn = openIdeBtn.previousElementSibling;
           if (prevBtn && prevBtn !== host && prevBtn.tagName === 'BUTTON') {
             anchorBtn = prevBtn; // 锚定在原生 ⋮ 的紧左侧
           } else {
-            anchorBtn = openIdeBtn; // 紧贴在打开 IDE 前面
+            anchorBtn = openIdeBtn; // 紧贴在打开/安装 IDE 前面
           }
+        } else if (typeof findFallbackHeaderActionButton === 'function') {
+          anchorBtn = findFallbackHeaderActionButton(titlebar);
         }
       } catch { }
 
@@ -45252,6 +45595,13 @@ try {
         tip.setAttribute('data-placement', 'bottom');
       }
       top = snapToDevicePixel(Math.max(6, Math.min(vh - tipH - 6, top)));
+      if (topbarUsageStyle === 'classic' && tip.getAttribute('data-placement') === 'bottom') {
+        const tabsBarEl = document.querySelector?.('[data-om-session-tabs="true"]');
+        const tabsRect = tabsBarEl?.getBoundingClientRect?.();
+        if (tabsRect && tabsRect.height > 0 && tabsRect.height < 80 && tabsRect.bottom > top && tabsRect.top < top + tipH) {
+          top = snapToDevicePixel(Math.min(vh - tipH - 6, tabsRect.bottom + 6));
+        }
+      }
 
       let left = bRect.left + bRect.width / 2 - tipW / 2;
       const om = el('overflow-menu');
@@ -45275,6 +45625,10 @@ try {
     if (enforceMarketplaceAvoidance()) return;
     const tip = el('context-tooltip');
     if (!tip || isAnyPanelOpen()) return;
+    if (topbarUsageStyle === 'classic') {
+      if (host?.hidden) host.hidden = false;
+      syncHostStackingElevation(true);
+    }
     state.tooltipOpen = true;
     tip.setAttribute('data-visible', 'true');
     positionContextTooltip();
@@ -45285,6 +45639,9 @@ try {
     if (!tip) return;
     state.tooltipOpen = false;
     tip.setAttribute('data-visible', 'false');
+    if (topbarUsageStyle === 'classic' && !isAnyPanelOpen()) {
+      syncHostStackingElevation(false);
+    }
   }
 
   let elevatedStackAncestor = null;
@@ -45405,10 +45762,13 @@ try {
       let hRect = canReuseSnap ? _anchorGeomSnap.hRect : null;
       if (!hRect) {
         const capRect = mainCapsuleHostEl?.isConnected ? mainCapsuleHostEl.getBoundingClientRect?.() : null;
+        const classicRect = classicTopbarHostEl?.isConnected ? classicTopbarHostEl.getBoundingClientRect?.() : null;
         const rawHRect = host.getBoundingClientRect();
         hRect = (rawHRect && (rawHRect.width > 0 || rawHRect.height > 0))
           ? rawHRect
-          : (capRect && (capRect.width > 0 || capRect.height > 0) ? capRect : rawHRect);
+          : (capRect && (capRect.width > 0 || capRect.height > 0)
+            ? capRect
+            : (classicRect && (classicRect.width > 0 || classicRect.height > 0) ? classicRect : rawHRect));
         if (isRealDom && hRect && (hRect.width > 0 || hRect.height > 0)) {
           _anchorGeomSnap = { vw, vh, dock: effectiveDockNow, at: now, hRect, byId: new Map() };
         }
@@ -45419,13 +45779,15 @@ try {
 
       const getAnchorRectCached = (anchorBtn) => {
         if (!anchorBtn || !anchorBtn.getBoundingClientRect) return null;
+        const isClassicNode = Boolean(classicTopbarShadow && anchorBtn.getRootNode?.() === classicTopbarShadow);
         const aId = anchorBtn.id || '';
-        if (isRealDom && aId && _anchorGeomSnap.byId.has(aId)) {
-          return _anchorGeomSnap.byId.get(aId);
+        const cacheKey = isClassicNode ? `classic:${aId}` : aId;
+        if (isRealDom && !isClassicNode && cacheKey && _anchorGeomSnap.byId.has(cacheKey)) {
+          return _anchorGeomSnap.byId.get(cacheKey);
         }
         const r = anchorBtn.getBoundingClientRect();
-        if (isRealDom && aId && r && (r.width > 0 || r.height > 0)) {
-          _anchorGeomSnap.byId.set(aId, r);
+        if (isRealDom && !isClassicNode && cacheKey && r && (r.width > 0 || r.height > 0)) {
+          _anchorGeomSnap.byId.set(cacheKey, r);
         }
         return r;
       };
@@ -45449,13 +45811,14 @@ try {
         panelEl.style.position = '';
         const isCsbAnchor = Boolean(anchorBtn?.id?.startsWith?.('csb-'));
         const isCapsuleAnchor = anchorBtn?.getRootNode?.() === mainCapsuleShadow;
+        const isClassicAnchor = Boolean(classicTopbarShadow && anchorBtn?.getRootNode?.() === classicTopbarShadow);
         const isOrbAnchor = Boolean(
           anchorBtn?.id === 'ctx-radial-orb'
           || anchorBtn?.id?.startsWith?.('radial-')
           || (state.orbLinkedPanel && panelEl.id !== 'overflow-menu')
         );
         const anchorRect = getAnchorRectCached(anchorBtn);
-        const bRect = (anchorRect && anchorBtn !== host && (isCsbAnchor || isOrbAnchor || isCapsuleAnchor || anchorRect.right > hRect.left))
+        const bRect = (anchorRect && anchorBtn !== host && (isCsbAnchor || isOrbAnchor || isCapsuleAnchor || isClassicAnchor || anchorRect.right > hRect.left))
           ? anchorRect
           : hRect;
         const dpr = getEffectiveDpr();
@@ -45497,7 +45860,10 @@ try {
           const tabsEl = sessionTabsHostEl?.isConnected ? sessionTabsHostEl : null;
           const tr = tabsEl && !tabsEl.hidden ? tabsEl.getBoundingClientRect() : null;
           // 额度圆环的悬停汇总菜单紧贴圆环展开（悬停期间临时覆盖，移开即收），不下推到横条之下
-          const ringHoverMenu = isPickerMenu && isCapsuleAnchor && activePickerAnchorId === 'capsule-quota-ring';
+          const ringHoverMenu = isPickerMenu && (
+            (isCapsuleAnchor && activePickerAnchorId === 'capsule-quota-ring')
+            || (isClassicAnchor && (activePickerAnchorId === CLASSIC_QUOTA_RING_ANCHOR || activePickerAnchorId === 'badge-quota'))
+          );
           if (tr && tr.width > 0 && tr.height > 0 && !(isPickerMenu && openAbove) && !ringHoverMenu && top < tr.bottom + 6) {
             top = snapToDevicePixel(tr.bottom + 6);
           }
@@ -45556,8 +45922,11 @@ try {
       if (!targetPanelId || targetPanelId === 'panel-quota') placePanel(el('panel-quota'), 460, el(activeQuotaAnchorId) || capsuleQuota || capAnchor || el('badge-quota'));
       if (!targetPanelId || targetPanelId === 'panel-tokens') placePanel(el('panel-tokens'), 730, el(activeTokensAnchorId) || capAnchor || el('badge-tokens'));
       if (!targetPanelId || targetPanelId === 'overflow-menu') {
-        placePanel(el('overflow-menu'), 220, (activePickerAnchorId === 'capsule-quota-ring' ? capsuleQuota : null)
-          || el(activePickerAnchorId || 'badge-overflow') || el('badge-overflow'));
+        const pickerAnchorNode = (typeof resolvePanelPickerAnchorEl === 'function' ? resolvePanelPickerAnchorEl() : null)
+          || (activePickerAnchorId === 'capsule-quota-ring' ? capsuleQuota : null)
+          || el(activePickerAnchorId || 'badge-overflow')
+          || el('badge-overflow');
+        placePanel(el('overflow-menu'), 220, pickerAnchorNode);
       }
       if (!targetPanelId) positionColorPickerPopover();
       if ((!targetPanelId || targetPanelId === 'panel') && !el('panel')?.hidden && typeof syncContextPanelContainerWidthTier === 'function') {
@@ -46087,6 +46456,7 @@ try {
       ensureHostDocked();
       dockedInAuxJustRan = dockPosition === 'aux' && !dockFallbackReason && host.getAttribute?.('data-dock') === 'aux';
     }
+    try { syncWindowControlsOverlay(); } catch { }
     if (dockPosition === 'aux' && !dockFallbackReason && auxViewTab !== 'browser' && isPluginAuxContentExpectedVisible()) {
       const hChk = inspectAuxMountHealth();
       if (!hChk.healthy && !auxSelfHealState.active && !auxSelfHealState.fallbackVisible) {
@@ -47346,6 +47716,35 @@ try {
   let suppressFocusPickerUntil = 0;
   let lastPickerHoverOpen = { anchorId: '', ts: 0 };
 
+  function getClassicQuotaRingEl() {
+    try {
+      if (!classicTopbarHostEl || !classicTopbarHostEl.isConnected || classicTopbarHostEl.hidden) return null;
+      return classicTopbarShadow?.getElementById?.('badge-quota') || null;
+    } catch { return null; }
+  }
+
+  function getClassicContextBadgeEl() {
+    try {
+      if (!classicTopbarHostEl || !classicTopbarHostEl.isConnected || classicTopbarHostEl.hidden) return null;
+      return classicTopbarShadow?.getElementById?.('badge') || null;
+    } catch { return null; }
+  }
+
+  function resolvePanelPickerAnchorEl() {
+    if (activePickerAnchorEl && activePickerAnchorEl.isConnected !== false) {
+      return activePickerAnchorEl;
+    }
+    let anchorIdNow = 'badge-overflow';
+    try { anchorIdNow = activePickerAnchorId || 'badge-overflow'; } catch { }
+    if (anchorIdNow === CLASSIC_QUOTA_RING_ANCHOR || (topbarUsageStyle === 'classic' && anchorIdNow === 'badge-quota')) {
+      return getClassicQuotaRingEl() || el('badge-quota');
+    }
+    if (anchorIdNow === 'capsule-quota-ring') {
+      return getCapsuleQuotaRingEl();
+    }
+    return el(anchorIdNow) || el('badge-overflow');
+  }
+
   function canOpenPickerOnFocus(elm) {
     if (Date.now() < suppressFocusPickerUntil) return false;
     if (typeof elm?.matches === 'function') {
@@ -47400,6 +47799,9 @@ try {
     const pOverflow = el('overflow-menu');
     if (pOverflow) pOverflow.hidden = true;
     el('badge-overflow')?.setAttribute('aria-expanded', 'false');
+    activePickerAnchorEl?.removeAttribute?.('data-picker-open');
+    getClassicQuotaRingEl()?.removeAttribute?.('data-picker-open');
+    activePickerAnchorEl = null;
     for (const tid of ['badge-quota', 'badge', 'badge-overflow', 'badge-dock-wake']) {
       el(tid)?.removeAttribute?.('data-picker-open');
     }
@@ -47461,27 +47863,39 @@ try {
     const pOverflow = el('overflow-menu');
     if (!pOverflow) return;
     if (anchorId) activePickerAnchorId = anchorId;
+    activePickerAnchorEl = (opts?.anchorEl && opts.anchorEl.isConnected !== false) ? opts.anchorEl : null;
+    if (!activePickerAnchorEl && (activePickerAnchorId === CLASSIC_QUOTA_RING_ANCHOR || (topbarUsageStyle === 'classic' && activePickerAnchorId === 'badge-quota'))) {
+      activePickerAnchorEl = getClassicQuotaRingEl();
+    }
     if (opts && opts.viaHover) {
       lastPickerHoverOpen = { anchorId: activePickerAnchorId, ts: Date.now() };
     } else {
       lastPickerHoverOpen = { anchorId: '', ts: 0 };
     }
+    if (host && host.hidden && (activePickerAnchorId === CLASSIC_QUOTA_RING_ANCHOR || activePickerAnchorId === CAPSULE_QUOTA_RING_ANCHOR || topbarUsageStyle === 'classic')) {
+      host.hidden = false;
+    }
     syncOverflowMenuMetrics?.();
     syncRadialOrbHiddenUi?.();
     syncPanelPickerActiveState();
-    positionFloatingPanels();
     pOverflow.hidden = false;
+    pOverflow._lastPlacedGeomKey = null;
+    positionFloatingPanels();
     pOverflow.setAttribute?.('data-anchor', activePickerAnchorId);
     el('badge-overflow')?.setAttribute('aria-expanded', activePickerAnchorId === 'badge-overflow' ? 'true' : 'false');
     for (const tid of ['badge-quota', 'badge', 'badge-overflow', 'badge-dock-wake']) {
       const btn = el(tid);
       if (btn) {
-        if (tid === activePickerAnchorId) btn.setAttribute?.('data-picker-open', 'true');
+        if (tid === activePickerAnchorId || (activePickerAnchorId === CLASSIC_QUOTA_RING_ANCHOR && tid === 'badge-quota')) btn.setAttribute?.('data-picker-open', 'true');
         else btn.removeAttribute?.('data-picker-open');
       }
     }
+    activePickerAnchorEl?.setAttribute?.('data-picker-open', 'true');
     syncHostStackingElevation(true);
-    syncRingMenuTabsYield(activePickerAnchorId === CAPSULE_QUOTA_RING_ANCHOR);
+    const isRingHoverAnchor = activePickerAnchorId === CAPSULE_QUOTA_RING_ANCHOR
+      || activePickerAnchorId === CLASSIC_QUOTA_RING_ANCHOR
+      || (topbarUsageStyle === 'classic' && activePickerAnchorId === 'badge-quota');
+    syncRingMenuTabsYield(isRingHoverAnchor);
   }
 
   // 胶囊沙漏 / 速度表点击直达：打开上下文面板「当前会话」，显出「耗时与速度」卡片并把对应指标（首字延迟 / 本轮纯流式速率）滚到视野中央、闪一下
@@ -47563,34 +47977,80 @@ try {
       closePanelPicker();
       return;
     }
+    const useClassicFloatingPopover = Boolean(
+      topbarUsageStyle === 'classic'
+      && typeof isAuxPluginSurfaceVisible === 'function'
+      && !isAuxPluginSurfaceVisible()
+      && (dockPosition === 'aux' || dockPosition === 'page')
+    );
+    const prepareClassicFloatingTarget = (panelKind, panelId, anchorId) => {
+      if (!useClassicFloatingPopover) return false;
+      ensureCapsuleAndPanelRefinementStyle?.();
+      for (const id of ['panel', 'panel-quota', 'panel-tokens']) {
+        const pNode = el(id);
+        if (pNode) {
+          if (id === panelId) pNode.setAttribute?.('data-capsule-floating', 'true');
+          else pNode.removeAttribute?.('data-capsule-floating');
+        }
+      }
+      host.setAttribute?.('data-capsule-popover', 'true');
+      host.hidden = false;
+      if (panelKind === 'quota') activeQuotaAnchorId = anchorId;
+      else if (panelKind === 'tokens') activeTokensAnchorId = anchorId;
+      else activeContextAnchorId = anchorId;
+      showPanel(panelKind, { capsulePopover: true, immediate: true });
+      positionFloatingPanels();
+      return true;
+    };
     if (target === 'quota') {
-      activeQuotaAnchorId = resolvePickerTargetAnchor('badge-quota');
-      showPanel('quota');
+      const aId = resolvePickerTargetAnchor('badge-quota');
+      if (!prepareClassicFloatingTarget('quota', 'panel-quota', aId)) {
+        activeQuotaAnchorId = aId;
+        showPanel('quota');
+      }
     } else if (target === 'context') {
-      openContextSessionPanel(resolvePickerTargetAnchor('badge'), {
-        toggleWhenSameAnchor: false,
-        historyDrawerOpen: false
-      });
+      const aId = resolvePickerTargetAnchor('badge');
+      state.historyDrawerOpen = false;
+      if (typeof switchContextTab === 'function') switchContextTab('session');
+      if (!prepareClassicFloatingTarget('context', 'panel', aId)) {
+        openContextSessionPanel(aId, {
+          toggleWhenSameAnchor: false,
+          historyDrawerOpen: false
+        });
+      }
       renderSessionTimeline?.();
     } else if (target === 'context_detail') {
-      activeContextAnchorId = resolvePickerTargetAnchor('badge');
+      const aId = resolvePickerTargetAnchor('badge');
       state.historyDrawerOpen = true;
       switchContextTab('session');
-      showPanel('context');
+      if (!prepareClassicFloatingTarget('context', 'panel', aId)) {
+        activeContextAnchorId = aId;
+        showPanel('context');
+      }
       renderSessionTimeline?.();
       if (state.route && !state.timelineLoading && typeof fetchSessionTimeline === 'function') {
         void fetchSessionTimeline(state.route, { force: !state.sessionTimeline });
       }
     } else if (target === 'speed') {
-      activeContextAnchorId = resolvePickerTargetAnchor('badge-speed');
+      const aId = resolvePickerTargetAnchor('badge-speed');
       switchContextTab('speed');
-      showPanel('context');
+      if (!prepareClassicFloatingTarget('context', 'panel', aId)) {
+        activeContextAnchorId = aId;
+        showPanel('context');
+      }
     } else if (target === 'tokens') {
-      activeTokensAnchorId = resolvePickerTargetAnchor('badge-tokens');
+      const aId = resolvePickerTargetAnchor('badge-tokens');
       if (typeof switchTokenView === 'function') switchTokenView('tokens');
-      showPanel('tokens');
+      if (!prepareClassicFloatingTarget('tokens', 'panel-tokens', aId)) {
+        activeTokensAnchorId = aId;
+        showPanel('tokens');
+      }
     } else if (target === 'requests' || target === 'cache') {
-      openRequestsLivePanel(resolvePickerTargetAnchor('badge-tokens'), { toggleWhenSameAnchor: false });
+      const aId = resolvePickerTargetAnchor('badge-tokens');
+      if (typeof switchTokenView === 'function') switchTokenView('requests');
+      if (!prepareClassicFloatingTarget('tokens', 'panel-tokens', aId)) {
+        openRequestsLivePanel(aId, { toggleWhenSameAnchor: false });
+      }
     }
     closePanelPicker();
   }
@@ -48585,7 +49045,7 @@ try {
     let anchorEl = anchorNode;
     if (!anchorEl) {
       anchorEl = effectiveMode === 'topbar'
-        ? el('badge')
+        ? (getClassicContextBadgeEl() || el('badge'))
         : (effectiveMode === 'bottombar' ? el('csb-group-context') : el('ctx-radial-orb'));
     }
     const { width: vw, height: vh } = getViewportSizeSafe();
@@ -48648,7 +49108,10 @@ try {
   function closeRadialMenu(immediate = false) {
     const layer = el('ctx-radial-layer');
     const orb = el('ctx-radial-orb');
-    const bCtx = el('badge');
+    const bCtx = state.radialAnchorEl && state.radialAnchorMode === 'topbar'
+      ? state.radialAnchorEl
+      : (getClassicContextBadgeEl() || el('badge'));
+    const bCtxFallback = el('badge');
     const cCtx = el('csb-group-context');
     if (state.radialCloseTimer) {
       clearTimeout(state.radialCloseTimer);
@@ -48659,12 +49122,16 @@ try {
       state.radialAlignTimer = null;
     }
     state.radialMenuOpen = false;
+    state.radialAnchorEl = null;
     if (orb) orb.setAttribute?.('aria-expanded', 'false');
     bCtx?.removeAttribute?.('data-radial-open');
+    if (bCtxFallback && bCtxFallback !== bCtx) bCtxFallback.removeAttribute?.('data-radial-open');
+    getClassicContextBadgeEl()?.removeAttribute?.('data-radial-open');
     cCtx?.removeAttribute?.('data-radial-open');
     const panelEl = el('panel');
     const ctxPanelOpen = Boolean(panelEl && !panelEl.hidden);
     if (bCtx) bCtx.setAttribute?.('aria-expanded', String(ctxPanelOpen && activeContextAnchorId === 'badge'));
+    if (bCtxFallback && bCtxFallback !== bCtx) bCtxFallback.setAttribute?.('aria-expanded', String(ctxPanelOpen && activeContextAnchorId === 'badge'));
     if (cCtx) cCtx.setAttribute?.('aria-expanded', String(ctxPanelOpen && activeContextAnchorId === 'csb-group-context'));
     const syncRadialElevationOnClose = () => {
       syncHostStackingElevation(Boolean(isAnyPanelOpen() || (el('overflow-menu') && !el('overflow-menu').hidden) || state.radialMenuOpen));
@@ -48733,9 +49200,13 @@ try {
     ensureRadialHostAtBodyEnd();
 
     const effectiveMode = mode === 'classic' ? 'floating' : mode;
+    const resolvedAnchorNode = anchorNode
+      || (effectiveMode === 'topbar' ? (getClassicContextBadgeEl() || el('badge'))
+        : (effectiveMode === 'bottombar' ? el('csb-group-context') : el('ctx-radial-orb')));
     state.radialAnchorMode = effectiveMode;
+    state.radialAnchorEl = resolvedAnchorNode || null;
     const orb = el('ctx-radial-orb');
-    const bCtx = el('badge');
+    const bCtx = effectiveMode === 'topbar' ? (resolvedAnchorNode || getClassicContextBadgeEl() || el('badge')) : (getClassicContextBadgeEl() || el('badge'));
     const cCtx = el('csb-group-context');
     if (orb) {
       orb.classList?.add?.('has-interacted');
@@ -48754,7 +49225,7 @@ try {
       cCtx?.removeAttribute?.('data-radial-open');
     }
 
-    applyRadialLayoutToDom(effectiveMode, anchorNode);
+    applyRadialLayoutToDom(effectiveMode, resolvedAnchorNode);
 
     layer.hidden = false;
     layer.setAttribute?.('data-state', 'entering');
@@ -48762,7 +49233,7 @@ try {
 
     const realignAnchor = () => {
       if (!state.disposed && state.radialMenuOpen && (effectiveMode === 'topbar' || effectiveMode === 'bottombar')) {
-        applyRadialLayoutToDom(effectiveMode, anchorNode);
+        applyRadialLayoutToDom(effectiveMode, resolvedAnchorNode);
       }
     };
 
@@ -54466,6 +54937,40 @@ let activeCnyTimerId = null;
       if (oReq) {
         const callN = Array.isArray(state.sessionCalls) ? state.sessionCalls.length : 0;
         oReq.textContent = callN > 0 ? String(callN) : '--';
+      }
+      // 同步额度行、速度行与累计 Token 行（只读已有快照，绝不触发额外额度刷新）
+      const oQuota = el('overflow-quota-val');
+      if (oQuota && lastComputedQuotaView) {
+        const qv = lastComputedQuotaView;
+        const useDual = quotaBadgeWindowMode === 'both'
+          && state.layoutMode !== 'compact'
+          && Array.isArray(qv.badge?.dualBuckets)
+          && qv.badge.dualBuckets.length === 2;
+        const dispTxt = useDual
+          ? qv.badge.dualBuckets.map(b => b.text).join(' / ')
+          : (qv.badge?.fraction != null && qv.activeStatus !== 'exhausted' && qv.activeStatus !== 'no_permission' && qv.activeStatus !== 'error'
+            ? (qv.badge?.text || '--')
+            : (el('quota-badge-val')?.textContent || qv.badge?.text || '--'));
+        const qTagNode = el('quota-badge-tag');
+        const dispTag = (!useDual && qTagNode && !qTagNode.hidden) ? (qTagNode.textContent || '') : (!useDual ? (qv.badge?.tag || '') : '');
+        const cleanDispTag = (dispTag && dispTag !== dispTxt) ? dispTag : '';
+        oQuota.textContent = cleanDispTag ? `${dispTxt} · ${cleanDispTag}` : dispTxt;
+      }
+      const oSpeed = el('overflow-speed-val');
+      if (oSpeed) {
+        const curSpeedTxt = String(el('speed-amount')?.textContent || '').trim();
+        if (curSpeedTxt) oSpeed.textContent = curSpeedTxt;
+      }
+      const oTok = el('overflow-tokens-val');
+      if (oTok) {
+        const totalTok = Number(
+          ANTIGRAVITY_TOKEN_DATA?.summary?.grandTotalTokens
+          || ANTIGRAVITY_TOKEN_DATA?.summary?.totalTokens
+          || state.tokenHistory?.summary?.grandTotalTokens
+          || state.tokenHistory?.summary?.totalTokens
+          || 0
+        );
+        if (totalTok > 0) oTok.textContent = formatClassicTokensCompact(totalTok);
       }
     } catch { }
   }
@@ -63281,7 +63786,12 @@ let activeCnyTimerId = null;
     const pop = el('color-picker-popover');
     if (!pop || typeof document === 'undefined' || !document.body) return;
     const settingsModalOpenNow = Boolean(hostSettingsModalOpen || document.querySelector?.('.settings-modal-container'));
-    if (!settingsModalOpenNow) {
+    const profilePageEl = document.getElementById?.('ag-profile-home-page');
+    const profileHomeOpenNow = Boolean(
+      (profilePageEl && !profilePageEl.hidden)
+      || document.documentElement?.getAttribute?.('data-om-fullpage-active') === 'true'
+    );
+    if (!settingsModalOpenNow && !profileHomeOpenNow) {
       if (modalTopShadow && pop.parentNode === modalTopShadow && shadow) {
         try { shadow.appendChild?.(pop); } catch { }
       }
@@ -68268,7 +68778,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const hitTriggerOrMenu = ['overflow-menu', 'badge', 'badge-quota', 'badge-overflow', 'badge-dock-wake'].some((id) => {
       const node = el(id);
       return Boolean(node && (path.includes(node) || (e?.target && node.contains?.(e.target))));
-    });
+    }) || Boolean(activePickerAnchorEl && (path.includes(activePickerAnchorEl) || (e?.target && activePickerAnchorEl.contains?.(e.target))))
+      || Boolean(getClassicQuotaRingEl() && (path.includes(getClassicQuotaRingEl()) || (e?.target && getClassicQuotaRingEl().contains?.(e.target))));
     if (!hitTriggerOrMenu) {
       closePanelPicker();
     }
@@ -68279,7 +68790,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const hitRadial = ['ctx-radial-layer', 'ctx-radial-orb', 'badge', 'csb-group-context'].some((id) => {
       const node = el(id);
       return Boolean(node && (path.includes(node) || (e?.target && node.contains?.(e.target))));
-    });
+    }) || Boolean(state.radialAnchorEl && (path.includes(state.radialAnchorEl) || (e?.target && state.radialAnchorEl.contains?.(e.target))))
+      || Boolean(getClassicContextBadgeEl() && (path.includes(getClassicContextBadgeEl()) || (e?.target && getClassicContextBadgeEl().contains?.(e.target))));
     if (!hitRadial) closeRadialMenu(false);
   };
   if (typeof shadow?.addEventListener === 'function') {
@@ -68299,12 +68811,24 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       (hsHost && (path.includes(hsHost) || e?.target === hsHost || hsHost.contains?.(e?.target)))
       || (hsRoot && (path.includes(hsRoot) || hsRoot.contains?.(e?.target)))
     );
+    const insideClassicTopbar = Boolean(
+      classicTopbarHostEl && (path.includes(classicTopbarHostEl) || e?.target === classicTopbarHostEl || classicTopbarHostEl.contains?.(e?.target))
+    ) || Boolean(classicTopbarShadow && path.includes(classicTopbarShadow));
+    const insideProfilePaletteTrigger = Boolean(
+      e?.target?.closest?.('[data-om-hm-palette-editor], [data-om-hm-legend], [data-om-hm-swatch], [data-om-hm-legend-lvl], [data-color-slot]')
+      || path.some?.(n => n?.hasAttribute?.('data-om-hm-palette-editor') || n?.hasAttribute?.('data-om-hm-legend') || n?.hasAttribute?.('data-om-hm-swatch') || n?.hasAttribute?.('data-om-hm-legend-lvl'))
+    );
+    const insideSidebarQuotaPortal = Boolean(
+      path.some?.(n => n?.id === 'ag-sidebar-quota-portal-host' || n?.getAttribute?.('data-ag-sidebar-quota-portal') === 'true')
+    );
     const insideHost = path.includes(host)
       || Boolean(radialHost && path.includes(radialHost))
       || Boolean(modalTopHost && (path.includes(modalTopHost) || path.includes(modalTopShadow)))
+      || insideClassicTopbar
+      || insideSidebarQuotaPortal
       || insideHostSettings;
     if (!insideHost) {
-      closeColorPicker(true);
+      if (!insideProfilePaletteTrigger) closeColorPicker(true);
       if (typeof closeAllDropdowns === 'function') closeAllDropdowns();
       const isPersistentDocked = (typeof isEmbeddedIdeHost === 'function' && isEmbeddedIdeHost())
         || ((dockPosition === 'aux' || dockPosition === 'page') && !dockFallbackReason);
@@ -68604,7 +69128,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   function applyTokenHistoryPayload(payload, { renderTokenSubview = false } = {}) {
     if (!payload || typeof payload !== 'object') return false;
     const incomingScope = payload.accountScopeKey || (payload.planStatus?.email ? String(payload.planStatus.email).trim().toLowerCase() : null);
-    if (payload.isAccountSwitched || (incomingScope && typeof handleQuotaAccountSwitch === 'function' && handleQuotaAccountSwitch(incomingScope))) {
+    // 仅来自本窗口实时语言服务校验的身份（accountScopeVerified !== false）允许驱动额度作用域切换，
+    // 防止双开客户端时共享磁盘 archiveV2 的其他账号旧记录污染当前窗口 quotaState.accountScopeKey
+    const canSwitchQuotaScope = payload.accountScopeVerified !== false;
+    if (canSwitchQuotaScope && (payload.isAccountSwitched || (incomingScope && typeof handleQuotaAccountSwitch === 'function' && handleQuotaAccountSwitch(incomingScope)))) {
       if (typeof handleQuotaAccountSwitch === 'function') handleQuotaAccountSwitch(incomingScope || null, { forceRefresh: true });
     }
     if (payload.loading) {
@@ -69373,6 +69900,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_footer_contrast', footerContrast); } catch { }
           }
           if (barPrefsChanged) applyBarTypographyAndContrastPrefs();
+          const savedCapFont = settingsRes.capsuleMetricFontSize ?? p.capsuleMetricFontSize;
+          if (savedCapFont !== undefined && savedCapFont !== null) {
+            setCapsuleMetricFontSize(savedCapFont, { persist: false });
+          }
           syncCompactPreferencesControls();
         }
         if (settingsRes.uiPreferences?.restartVerification && typeof settingsRes.uiPreferences.restartVerification === 'object') {
@@ -69452,8 +69983,21 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           auxLayoutShortcut = normalizeAuxLayoutShortcut(savedAuxLayoutShortcut);
         }
         const savedMainCapsule = settingsRes.mainCapsuleEnabled ?? settingsRes.uiPreferences?.mainCapsuleEnabled;
-        if (savedMainCapsule !== undefined) {
+        const savedTopbarUsageStyle = settingsRes.topbarUsageStyle || settingsRes.uiPreferences?.topbarUsageStyle;
+        if (VALID_TOPBAR_USAGE_STYLES.includes(savedTopbarUsageStyle)) {
+          topbarUsageStyle = savedTopbarUsageStyle;
+          mainCapsuleEnabled = topbarUsageStyle === 'capsule';
+          host.setAttribute('data-topbar-usage-style', topbarUsageStyle);
+          try {
+            if (typeof localStorage !== 'undefined') {
+              localStorage.setItem('ag_topbar_usage_style', topbarUsageStyle);
+              localStorage.setItem('ag_main_capsule_enabled', mainCapsuleEnabled ? 'true' : 'false');
+            }
+          } catch { }
+        } else if (savedMainCapsule !== undefined) {
           mainCapsuleEnabled = savedMainCapsule !== false;
+          topbarUsageStyle = mainCapsuleEnabled ? 'capsule' : 'classic';
+          host.setAttribute('data-topbar-usage-style', topbarUsageStyle);
           try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_main_capsule_enabled', mainCapsuleEnabled ? 'true' : 'false'); } catch { }
         }
         const savedSessionFourViews = settingsRes.sessionFourViewsEnabled ?? settingsRes.uiPreferences?.sessionFourViewsEnabled;
@@ -69546,13 +70090,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           if (typeof localStorage !== 'undefined') localStorage.removeItem('ag_aux_manual_collapsed_panes');
         } catch { }
         lastMultiSessionSyncSig = '';
-        // 旧配置迁移：顶栏入口形态 / 隐藏顶栏 / 顶栏径向 / 停靠时收起顶栏 已删除，残留值回写为中性默认，不再生效
+        // 旧配置迁移：顶栏入口形态 / 隐藏顶栏 / 停靠时收起顶栏 已删除，残留值回写为中性默认；radialTopbarEnabled 保留供经典顶栏独立使用
         const legacyTopbarResidue = (savedTopbarMode && savedTopbarMode !== 'full')
           || (settingsRes.hideTopbar ?? settingsRes.uiPreferences?.hideTopbar) === true
-          || (settingsRes.radialTopbarEnabled ?? settingsRes.uiPreferences?.radialTopbarEnabled) === true
           || (settingsRes.autoHideTopbarOnDockedPanel ?? settingsRes.uiPreferences?.autoHideTopbarOnDockedPanel) === true;
         if (legacyTopbarResidue && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
-          void saveSettingsPayloadBridge({ topbarMode: 'full', hideTopbar: false, radialTopbarEnabled: false, autoHideTopbarOnDockedPanel: false });
+          void saveSettingsPayloadBridge({ topbarMode: 'full', hideTopbar: false, autoHideTopbarOnDockedPanel: false });
         }
         if (savedPanelDockMode && VALID_PANEL_DOCK_MODES.includes(savedPanelDockMode)) {
           setPanelDockMode(savedPanelDockMode, { persist: false });
@@ -69602,8 +70145,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           return null;
         })();
         const legacyStyle = VALID_QUICK_MENU_STYLES.includes(savedQuickMenuStyle) ? savedQuickMenuStyle : null;
-        void savedTopbarEnabled;
-        radialTopbarEnabled = false;
+        radialTopbarEnabled = savedTopbarEnabled !== null ? savedTopbarEnabled : legacyStyle === 'topbar';
         radialBottombarEnabled = savedBottombarEnabled !== null ? savedBottombarEnabled : legacyStyle === 'bottombar';
         const orbEnabledResolved = (() => {
           if (savedOrbEnabled !== null) return savedOrbEnabled;
@@ -71890,27 +72432,99 @@ var cumLockedKey = null;
 
 
 // =========================================================================
-// 个人 Token 用量主页左起自然日点阵热力图引擎 (renderProfileHeatmapInto)
+// 个人 Token 用量主页五档热力图引擎 (renderProfileHeatmapInto)
+// 完整恢复 v0.9.3 每天 / 每周 / 每月 / 今年 / 累计总量 五档视图、导航、统计与交互，
+// 并接入当前个人主页账本、浅深色主题变量与 5 档色阶自定义。
 // =========================================================================
 
 const OM_PROFILE_HM_STYLE_ID = 'ag-om-profile-heatmap-style';
+const OM_PROFILE_HM_STYLE_VER = 'v0.9.5-5range-v093-palette-1';
 const OM_PROFILE_HM_STORAGE_KEY = 'ag_om_profile_hm_levels_v1';
+
+const OM_HM_FALLBACK_PRESETS = {
+  purple: {
+    dark: ['#27272a', '#3f1e6b', '#652ab7', '#9053f8', '#c084fc'],
+    light: ['#e4e4e7', '#e9d5ff', '#c084fc', '#9333ea', '#6b21a8']
+  },
+  yellow: {
+    dark: ['#27272a', '#713f12', '#a16207', '#eab308', '#fde047'],
+    light: ['#e4e4e7', '#fef08a', '#facc15', '#ca8a04', '#854d0e']
+  },
+  green: {
+    dark: ['#27272a', '#14532d', '#15803d', '#22c55e', '#86efac'],
+    light: ['#e4e4e7', '#bbf7d0', '#4ade80', '#16a34a', '#14532d']
+  },
+  blue: {
+    dark: ['#27272a', '#1e3a8a', '#1d4ed8', '#3b82f6', '#93c5fd'],
+    light: ['#e4e4e7', '#bfdbfe', '#60a5fa', '#2563eb', '#1e3a8a']
+  },
+  red: {
+    dark: ['#27272a', '#7f1d1d', '#b91c1c', '#ef4444', '#fca5a5'],
+    light: ['#e4e4e7', '#fecaca', '#f87171', '#dc2626', '#7f1d1d']
+  }
+};
+
+const OM_HM_PRESET_ORDER = ['purple', 'yellow', 'green', 'blue', 'red'];
+
+function omHmFallbackInterpolateHex(hexA, hexB, t) {
+  const parse = (h) => {
+    const clean = String(h || '').trim().replace(/^#/, '');
+    if (!/^[0-9a-f]{6}$/i.test(clean)) return null;
+    const n = parseInt(clean, 16);
+    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+  };
+  const a = parse(hexA) || { r: 39, g: 39, b: 42 };
+  const b = parse(hexB) || { r: 50, g: 116, b: 246 };
+  const ratio = Math.max(0, Math.min(1, Number(t) || 0));
+  const to2 = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+  return `#${to2(a.r + (b.r - a.r) * ratio)}${to2(a.g + (b.g - a.g) * ratio)}${to2(a.b + (b.b - a.b) * ratio)}`;
+}
 
 const OM_PROFILE_HM_I18N = {
   'zh-CN': {
     title: 'Token 活动',
     firstUsePrefix: '首次使用',
+    firstUseNone: '首次使用：--',
     rangeDay: '每天',
     rangeWeek: '每周',
     rangeMonth: '每月',
     rangeYear: '今年',
     rangeAll: '累计总量',
+    navPrevTitle: '查看更早区间',
+    navNextTitle: '查看更新区间',
     less: '少',
     more: '多',
     hoverHint: '点击格子查看当日明细，再点一次收起',
+    hoverHintWeek: '点击周柱查看该周 7 日明细，再点一次收起',
+    hoverHintYear: '点击月份气泡查看该月明细并可跳转月视图',
+    hoverHintAll: '点击分段或日期刻度锁定详情，支持联动定位到每天',
     paletteBtn: '色阶自定义',
     paletteReset: '恢复默认',
     paletteLevelPrefix: '档位',
+    palettePresetLabel: '5 档色阶预设：',
+    presetPurple: '紫色系',
+    presetYellow: '黄色系',
+    presetGreen: '绿色系',
+    presetBlue: '蓝色系',
+    presetRed: '红色系',
+    paletteCustomTitle: '5 档逐格独立自定义（点击任意一格或图例「少 ▢▢▢▢▢ 多」单独调色，可设 5 种不同颜色）：',
+    paletteResetLvls: '恢复 5 档预设',
+    paletteLvlLabels: ['1档 · 少/无', '2档 · 低', '3档 · 中', '4档 · 高', '5档 · 多/峰'],
+    paletteLvlSwatchLabels: [
+      '色阶第 1 档（少/无用量）',
+      '色阶第 2 档（低用量）',
+      '色阶第 3 档（中等用量）',
+      '色阶第 4 档（高用量）',
+      '色阶第 5 档（多/峰值用量）'
+    ],
+    paletteLegendTitle: '点击任一色块单独修改该档位颜色',
+    paletteBtnPreset: '预设',
+    paletteBtnRestore: '恢复',
+    paletteBtnRestorePreset: '恢复预设',
+    paletteLowEnd: '色阶「少」端颜色（自动插值）',
+    paletteHighEnd: '色阶「多」端颜色（自动插值）',
+    paletteLowEndSwatch: '热力图「少」端颜色',
+    paletteHighEndSwatch: '热力图「多」端颜色',
     detailTotal: '总用量',
     detailInput: '新输入未缓存',
     detailCache: '缓存读取',
@@ -71921,24 +72535,94 @@ const OM_PROFILE_HM_I18N = {
     detailNoModels: '暂无分模型明细',
     detailEmptyDay: '当日无使用记录',
     detailClose: '关闭',
-    summaryDaysSuffix: '天活跃',
+    weekDetailTitle: '周明细',
+    weekDailyAvg: '周日均',
+    weekActiveDays: '活跃天数',
+    weekDaysList: '本周 7 日拆解（点击跳转至每天视图）',
+    monthDetailTitle: '月度明细',
+    monthOpenView: '查看该月网格',
     summaryTotalPrefix: '区间合计',
-    summaryCostPrefix: '预估费用'
+    summaryCostPrefix: '预估费用',
+    summaryDailyAvgPrefix: '折合每天',
+    summaryActiveAvgPrefix: '活跃日均',
+    summaryDaysSuffix: '天活跃',
+    todayBadge: '（今天）',
+    firstUseBadge: '（首次使用）',
+    futureTip: '未来日期',
+    unactivatedTip: '尚未开始使用',
+    yearToTodayFmt: '{y}年（至今）',
+    yearFmt: '{y}年',
+    monthFmt: '{y}年{m}月',
+    peakBadge: '峰值',
+    cumRulerLabel: '跨账号量级尺 (10M – 100B)',
+    cumZeroVal: '0 Tokens',
+    cumBelowMin: '< 10M（当前 {val}）',
+    cumAboveMax: '> 100B（当前 {val}）',
+    cumEmptyTitle: '当前区间暂无 Token 消耗记录',
+    cumEmptySub: '区间共 {days} 天，活跃 0 天',
+    cumDaysMeta: '{start}–{end} · 共 {total} 天',
+    cumRecordShort: '记录不足 7 天（{total} 天）',
+    cumActiveMeta: '活跃 {active} 天 · 零用量 {zero} 天',
+    cumPeakSpan: '{range} 占 {pct}%',
+    cumWeekGroupHint: '按周聚合（共 {n} 周）',
+    cumWeekSum: '当周合计',
+    cumDayDelta: '当日新增',
+    cumTotalLbl: '截至累计',
+    cumShareLbl: '占比',
+    cumConcLine: '{start}–{end}（{n}天）贡献了 {pct}% 用量',
+    cumConcInsufficient: '记录少于 7 天，暂不统计集中窗口',
+    cumPeakWeek: '峰值周 {range}：{val}（{pct}%）',
+    cumPeakDay: '峰值日 {date}：{val}（{pct}%）',
+    cumExpandDays: '展开 {n} 天',
+    cumCollapseDays: '收起逐日',
+    cumLocateDaily: '定位到每天',
+    cumClearLock: '取消锁定',
+    cumZeroDayBadge: '0'
   },
   'zh-TW': {
     title: 'Token 活動',
     firstUsePrefix: '首次使用',
+    firstUseNone: '首次使用：--',
     rangeDay: '每天',
     rangeWeek: '每週',
     rangeMonth: '每月',
     rangeYear: '今年',
     rangeAll: '累計總量',
+    navPrevTitle: '檢視更早區間',
+    navNextTitle: '檢視更新區間',
     less: '少',
     more: '多',
     hoverHint: '點擊格子查看當日明細，再點一次收起',
+    hoverHintWeek: '點擊週柱查看該週 7 日明細，再點一次收起',
+    hoverHintYear: '點擊月份氣泡查看該月明細並可跳轉月視圖',
+    hoverHintAll: '點擊分段或日期刻度鎖定詳情，支援聯動定位到每天',
     paletteBtn: '色階自訂',
     paletteReset: '恢復預設',
     paletteLevelPrefix: '檔位',
+    palettePresetLabel: '5 檔色階預設：',
+    presetPurple: '紫色系',
+    presetYellow: '黃色系',
+    presetGreen: '綠色系',
+    presetBlue: '藍色系',
+    presetRed: '紅色系',
+    paletteCustomTitle: '5 檔逐格獨立自訂（點擊任意一格或圖例「少 ▢▢▢▢▢ 多」單獨調色，可設 5 種不同顏色）：',
+    paletteResetLvls: '恢復 5 檔預設',
+    paletteLvlLabels: ['1檔 · 少/無', '2檔 · 低', '3檔 · 中', '4檔 · 高', '5檔 · 多/峰'],
+    paletteLvlSwatchLabels: [
+      '色階第 1 檔（少/無用量）',
+      '色階第 2 檔（低用量）',
+      '色階第 3 檔（中等用量）',
+      '色階第 4 檔（高用量）',
+      '色階第 5 檔（多/峰值用量）'
+    ],
+    paletteLegendTitle: '點擊任一色塊單獨修改該檔位顏色',
+    paletteBtnPreset: '預設',
+    paletteBtnRestore: '恢復',
+    paletteBtnRestorePreset: '恢復預設',
+    paletteLowEnd: '色階「少」端顏色（自動插值）',
+    paletteHighEnd: '色階「多」端顏色（自動插值）',
+    paletteLowEndSwatch: '熱力圖「少」端顏色',
+    paletteHighEndSwatch: '熱力圖「多」端顏色',
     detailTotal: '總用量',
     detailInput: '新輸入未快取',
     detailCache: '快取讀取',
@@ -71949,24 +72633,94 @@ const OM_PROFILE_HM_I18N = {
     detailNoModels: '暫無依模型明細',
     detailEmptyDay: '當日無使用記錄',
     detailClose: '關閉',
-    summaryDaysSuffix: '天活躍',
+    weekDetailTitle: '週明細',
+    weekDailyAvg: '週日均',
+    weekActiveDays: '活躍天數',
+    weekDaysList: '本週 7 日拆解（點擊跳轉至每天視圖）',
+    monthDetailTitle: '月度明細',
+    monthOpenView: '檢視該月網格',
     summaryTotalPrefix: '區間合計',
-    summaryCostPrefix: '預估費用'
+    summaryCostPrefix: '預估費用',
+    summaryDailyAvgPrefix: '折合每天',
+    summaryActiveAvgPrefix: '活躍日均',
+    summaryDaysSuffix: '天活躍',
+    todayBadge: '（今天）',
+    firstUseBadge: '（首次使用）',
+    futureTip: '未來日期',
+    unactivatedTip: '尚未開始使用',
+    yearToTodayFmt: '{y}年（至今）',
+    yearFmt: '{y}年',
+    monthFmt: '{y}年{m}月',
+    peakBadge: '峰值',
+    cumRulerLabel: '跨帳號量級尺 (10M – 100B)',
+    cumZeroVal: '0 Tokens',
+    cumBelowMin: '< 10M（目前 {val}）',
+    cumAboveMax: '> 100B（目前 {val}）',
+    cumEmptyTitle: '目前區間尚無 Token 消耗記錄',
+    cumEmptySub: '區間共 {days} 天，活躍 0 天',
+    cumDaysMeta: '{start}–{end} · 共 {total} 天',
+    cumRecordShort: '記錄不足 7 天（{total} 天）',
+    cumActiveMeta: '活躍 {active} 天 · 零用量 {zero} 天',
+    cumPeakSpan: '{range} 佔 {pct}%',
+    cumWeekGroupHint: '按週彙總（共 {n} 週）',
+    cumWeekSum: '當週合計',
+    cumDayDelta: '當日新增',
+    cumTotalLbl: '截至累計',
+    cumShareLbl: '佔比',
+    cumConcLine: '{start}–{end}（{n}天）貢獻了 {pct}% 用量',
+    cumConcInsufficient: '記錄少於 7 天，暫不統計集中視窗',
+    cumPeakWeek: '峰值週 {range}：{val}（{pct}%）',
+    cumPeakDay: '峰值日 {date}：{val}（{pct}%）',
+    cumExpandDays: '展開 {n} 天',
+    cumCollapseDays: '收起逐日',
+    cumLocateDaily: '定位到每天',
+    cumClearLock: '取消鎖定',
+    cumZeroDayBadge: '0'
   },
   en: {
     title: 'Token Activity',
     firstUsePrefix: 'First Use',
+    firstUseNone: 'First Use: --',
     rangeDay: 'Daily',
     rangeWeek: 'Weekly',
     rangeMonth: 'Monthly',
     rangeYear: 'This Year',
     rangeAll: 'Cumulative',
+    navPrevTitle: 'Previous window',
+    navNextTitle: 'Next window',
     less: 'Less',
     more: 'More',
     hoverHint: 'Click a cell to see that day, click again to close',
+    hoverHintWeek: 'Click a weekly bar to inspect its 7-day breakdown',
+    hoverHintYear: 'Click a month bubble to inspect or open that month',
+    hoverHintAll: 'Click a strip segment or date tick to lock details',
     paletteBtn: 'Scale Colors',
     paletteReset: 'Reset',
     paletteLevelPrefix: 'Level',
+    palettePresetLabel: '5-Stop Presets:',
+    presetPurple: 'Purple',
+    presetYellow: 'Yellow',
+    presetGreen: 'Green',
+    presetBlue: 'Blue',
+    presetRed: 'Red',
+    paletteCustomTitle: 'Per-Level Custom Colors (click any stop or legend swatch to edit):',
+    paletteResetLvls: 'Reset 5-Stop Preset',
+    paletteLvlLabels: ['L1 · Less/0', 'L2 · Low', 'L3 · Mid', 'L4 · High', 'L5 · Peak'],
+    paletteLvlSwatchLabels: [
+      'Heatmap Stop 1 (Less / 0)',
+      'Heatmap Stop 2 (Low)',
+      'Heatmap Stop 3 (Medium)',
+      'Heatmap Stop 4 (High)',
+      'Heatmap Stop 5 (More / Peak)'
+    ],
+    paletteLegendTitle: 'Click any legend swatch to customize that level',
+    paletteBtnPreset: 'Preset',
+    paletteBtnRestore: 'Restore',
+    paletteBtnRestorePreset: 'Reset Preset',
+    paletteLowEnd: 'Scale "Less" Endpoint (Auto-Interpolate)',
+    paletteHighEnd: 'Scale "More" Endpoint (Auto-Interpolate)',
+    paletteLowEndSwatch: 'Heatmap "Less" Endpoint',
+    paletteHighEndSwatch: 'Heatmap "More" Endpoint',
     detailTotal: 'Total Tokens',
     detailInput: 'Uncached Input',
     detailCache: 'Cache Read',
@@ -71977,11 +72731,55 @@ const OM_PROFILE_HM_I18N = {
     detailNoModels: 'No per-model records',
     detailEmptyDay: 'No usage recorded on this day',
     detailClose: 'Close',
-    summaryDaysSuffix: 'active days',
+    weekDetailTitle: 'Weekly Breakdown',
+    weekDailyAvg: 'Daily Avg',
+    weekActiveDays: 'Active Days',
+    weekDaysList: '7-Day Breakdown (click a day to jump to Daily view)',
+    monthDetailTitle: 'Monthly Breakdown',
+    monthOpenView: 'Open Monthly Grid',
     summaryTotalPrefix: 'Range Total',
-    summaryCostPrefix: 'Estimated Cost'
+    summaryCostPrefix: 'Estimated Cost',
+    summaryDailyAvgPrefix: 'Daily Avg',
+    summaryActiveAvgPrefix: 'Active Day Avg',
+    summaryDaysSuffix: 'active days',
+    todayBadge: ' (Today)',
+    firstUseBadge: ' (First Use)',
+    futureTip: 'Future date',
+    unactivatedTip: 'Before first use',
+    yearToTodayFmt: '{y} (YTD)',
+    yearFmt: '{y}',
+    monthFmt: '{y}-{m}',
+    peakBadge: 'Peak',
+    cumRulerLabel: 'Cross-Account Log Ruler (10M – 100B)',
+    cumZeroVal: '0 Tokens',
+    cumBelowMin: '< 10M ({val})',
+    cumAboveMax: '> 100B ({val})',
+    cumEmptyTitle: 'No token usage recorded in this window',
+    cumEmptySub: '{days} days in window, 0 active days',
+    cumDaysMeta: '{start}–{end} · {total}d',
+    cumRecordShort: 'Short history ({total}d < 7d)',
+    cumActiveMeta: '{active} active · {zero} zero days',
+    cumPeakSpan: '{range} ({pct}%)',
+    cumWeekGroupHint: 'Grouped by week ({n}w)',
+    cumWeekSum: 'Week Total',
+    cumDayDelta: 'Daily Delta',
+    cumTotalLbl: 'Cumulative',
+    cumShareLbl: 'Share',
+    cumConcLine: '{start}–{end} ({n}d) accounted for {pct}% of usage',
+    cumConcInsufficient: 'Under 7 days recorded; concentration window omitted',
+    cumPeakWeek: 'Peak week {range}: {val} ({pct}%)',
+    cumPeakDay: 'Peak day {date}: {val} ({pct}%)',
+    cumExpandDays: 'Expand {n} days',
+    cumCollapseDays: 'Collapse days',
+    cumLocateDaily: 'Locate in Daily',
+    cumClearLock: 'Clear Lock',
+    cumZeroDayBadge: '0'
   }
 };
+
+function omHmFmtTpl(tpl, vars = {}) {
+  return String(tpl || '').replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined ? String(vars[k]) : ''));
+}
 
 function omHmResolveLang(lang) {
   const raw = String(lang || (typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN') || 'zh-CN').toLowerCase();
@@ -71995,6 +72793,19 @@ function omHmFormatYmd(dt) {
   const m = String(dt.getMonth() + 1).padStart(2, '0');
   const d = String(dt.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+function omHmFormatDotYmd(dt) {
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}.${m}.${d}`;
+}
+
+function omHmFormatShortDot(ymd) {
+  const parts = String(ymd || '').split('-');
+  if (parts.length !== 3) return String(ymd || '');
+  return `${parts[1]}.${parts[2]}`;
 }
 
 function omHmParseYmd(str) {
@@ -72017,11 +72828,268 @@ function omHmShortTok(n) {
   return String(Math.round(v));
 }
 
+function omHmCompactTick(n) {
+  const v = Number(n || 0);
+  if (v >= 1e9) return `${parseFloat((v / 1e9).toFixed(2))}B`;
+  if (v >= 1e6) return `${parseFloat((v / 1e6).toFixed(1))}M`;
+  if (v >= 1e3) return `${parseFloat((v / 1e3).toFixed(0))}K`;
+  return String(Math.round(v));
+}
+
 function omHmFormatUsd(val) {
   const v = Number(val || 0);
   if (!Number.isFinite(v) || v <= 0) return '$0.00';
   if (v < 0.01) return `$${v.toFixed(4)}`;
   return `$${v.toFixed(2)}`;
+}
+
+function omHmResolveLvl(tokens) {
+  const v = Number(tokens || 0);
+  if (!(v > 0)) return 0;
+  if (v < 3e6) return 1;
+  if (v < 15e6) return 2;
+  if (v < 60e6) return 3;
+  return 4;
+}
+
+function omHmResolveWeeklyLvl(tokens, maxVal) {
+  const v = Number(tokens || 0);
+  if (!(v > 0)) return 0;
+  if (v < 10e6) return 1;
+  if (v < 60e6) return 2;
+  if (v < 250e6) return 3;
+  return maxVal > 0 && v < maxVal * 0.2 ? 2 : 4;
+}
+
+// 独立沙箱无 __AGContextMeterCore 时的等价算法兜底（与 meter-core.js 完全同公式）
+function omHmFallbackResolveScaleEnvelope(windowMax, mode = 'yearly') {
+  const maxVal = Math.max(0, Number(windowMax) || 0);
+  if (mode === 'weekly') {
+    if (maxVal <= 400e3) return { mode: 'weekly', tier: '400K', label: '400K', anchor: 400e3, hCap: 0.38, overflow: false, overflowThreshold: 2e9, refTicks: [40e3, 400e3] };
+    if (maxVal <= 4e6) return { mode: 'weekly', tier: '4M', label: '4M', anchor: 4e6, hCap: 0.52, overflow: false, overflowThreshold: 2e9, refTicks: [400e3, 4e6] };
+    if (maxVal <= 40e6) return { mode: 'weekly', tier: '40M', label: '40M', anchor: 40e6, hCap: 0.68, overflow: false, overflowThreshold: 2e9, refTicks: [4e6, 40e6] };
+    if (maxVal <= 400e6) return { mode: 'weekly', tier: '400M', label: '400M', anchor: 400e6, hCap: 0.84, overflow: false, overflowThreshold: 2e9, refTicks: [4e6, 40e6, 400e6] };
+    if (maxVal <= 2e9) return { mode: 'weekly', tier: '2B', label: '2B', anchor: 2e9, hCap: 1.0, overflow: false, overflowThreshold: 2e9, refTicks: [4e6, 40e6, 400e6, 2e9] };
+    return { mode: 'weekly', tier: '2B+', label: '2B+', anchor: 2e9, hCap: 1.0, overflow: true, overflowThreshold: 2e9, refTicks: [4e6, 40e6, 400e6, 2e9] };
+  }
+  if (maxVal <= 100e3) return { mode: 'yearly', tier: '100K', label: '100K', anchor: 100e3, dCap: 24, hCap: 0.38, overflow: false, overflowThreshold: 1e9, refRings: [100e3] };
+  if (maxVal <= 1e6) return { mode: 'yearly', tier: '1M', label: '1M', anchor: 1e6, dCap: 32, hCap: 0.52, overflow: false, overflowThreshold: 1e9, refRings: [100e3, 1e6] };
+  if (maxVal <= 10e6) return { mode: 'yearly', tier: '10M', label: '10M', anchor: 10e6, dCap: 40, hCap: 0.68, overflow: false, overflowThreshold: 1e9, refRings: [1e6, 10e6] };
+  if (maxVal <= 100e6) return { mode: 'yearly', tier: '100M', label: '100M', anchor: 100e6, dCap: 49, hCap: 0.84, overflow: false, overflowThreshold: 1e9, refRings: [1e6, 10e6, 100e6] };
+  if (maxVal <= 1e9) return { mode: 'yearly', tier: '1B', label: '1B', anchor: 1e9, dCap: 58, hCap: 1.0, overflow: false, overflowThreshold: 1e9, refRings: [1e6, 10e6, 100e6, 1e9] };
+  return { mode: 'yearly', tier: '1B+', label: '1B+', anchor: 1e9, dCap: 58, hCap: 1.0, overflow: true, overflowThreshold: 1e9, refRings: [1e6, 10e6, 100e6, 1e9] };
+}
+
+function omHmFallbackPiecewiseScale(value, anchors, minSize, zeroSize) {
+  const v = Number(value) || 0;
+  if (v <= 0) return { size: zeroSize, response: 0, overflow: false };
+  const first = anchors[0];
+  const last = anchors[anchors.length - 1];
+  if (v <= first.anchor) {
+    const t = Math.pow(Math.max(0, v / first.anchor), 0.5);
+    const size = minSize + (first.size - minSize) * t;
+    return { size, response: size / last.size, overflow: false };
+  }
+  if (v >= last.anchor) {
+    return { size: last.size, response: 1, overflow: v > last.anchor };
+  }
+  for (let i = 0; i < anchors.length - 1; i++) {
+    const a = anchors[i];
+    const b = anchors[i + 1];
+    if (v <= b.anchor) {
+      const logT = (Math.log10(v) - Math.log10(a.anchor)) / (Math.log10(b.anchor) - Math.log10(a.anchor));
+      const size = a.size + (b.size - a.size) * Math.max(0, Math.min(1, logT));
+      return { size, response: size / last.size, overflow: false };
+    }
+  }
+  return { size: last.size, response: 1, overflow: false };
+}
+
+function omHmFallbackMapBarHeightPx(value, env, chartHeightPx = 96, opts = {}) {
+  const v = Number(value) || 0;
+  const minPx = Number.isFinite(Number(opts.minPx)) ? Number(opts.minPx) : 3.0;
+  if (v <= 0) return { height: 0, response: 0, overflow: false };
+  const anchors = [
+    { anchor: 400e3, size: Math.max(minPx, 0.38 * chartHeightPx) },
+    { anchor: 4e6, size: Math.max(minPx, 0.52 * chartHeightPx) },
+    { anchor: 40e6, size: Math.max(minPx, 0.68 * chartHeightPx) },
+    { anchor: 400e6, size: Math.max(minPx, 0.84 * chartHeightPx) },
+    { anchor: 2e9, size: Math.max(minPx, 1.0 * chartHeightPx) }
+  ];
+  const r = omHmFallbackPiecewiseScale(v, anchors, minPx, 0);
+  return { height: r.size, response: r.response, overflow: r.overflow };
+}
+
+function omHmFallbackMapBubbleDiameter(value) {
+  const v = Number(value) || 0;
+  if (v <= 0) return { diameter: 5.0, radius: 2.5, response: 0, overflow: false };
+  const anchors = [
+    { anchor: 100e3, size: 24 },
+    { anchor: 1e6, size: 32 },
+    { anchor: 10e6, size: 40 },
+    { anchor: 100e6, size: 49 },
+    { anchor: 1e9, size: 58 }
+  ];
+  const r = omHmFallbackPiecewiseScale(v, anchors, 8.0, 5.0);
+  return { diameter: r.size, radius: r.size / 2, response: r.response, overflow: r.overflow };
+}
+
+function omHmFallbackLogRuler(totalTokens) {
+  const v = Math.max(0, Number(totalTokens) || 0);
+  const ticks = [
+    { value: 10e6, label: '10M', pct: 0 },
+    { value: 100e6, label: '100M', pct: 25 },
+    { value: 1e9, label: '1B', pct: 50 },
+    { value: 10e9, label: '10B', pct: 75 },
+    { value: 100e9, label: '100B', pct: 100 }
+  ];
+  if (v <= 0) return { status: 'zero', pct: 0, value: 0, ticks };
+  if (v < 10e6) return { status: 'below_min', pct: 0, value: v, ticks };
+  if (v > 100e9) return { status: 'above_max', pct: 100, value: v, ticks };
+  const pct = Math.max(0, Math.min(100, ((Math.log10(v) - 7) / 4) * 100));
+  return { status: 'in_range', pct, value: v, ticks };
+}
+
+function omHmFallbackCumSummary(dailyMap, startYmd, endYmd) {
+  const map = dailyMap || {};
+  const sDt = omHmParseYmd(startYmd);
+  const eDt = omHmParseYmd(endYmd);
+  if (!sDt || !eDt || eDt.getTime() < sDt.getTime()) {
+    return {
+      startDate: startYmd || '', endDate: endYmd || '', totalDays: 0, activeDays: 0, zeroDays: 0,
+      intervalTotal: 0, grouping: 'daily', dailyEntries: [], segments: [], topPeaks: [],
+      mergedPeakSpans: [], peakDay: null, peakWeek: null, concentration: null,
+      concentrationOmittedReason: 'empty', ruler: omHmFallbackLogRuler(0)
+    };
+  }
+  const sMs = Date.UTC(sDt.getFullYear(), sDt.getMonth(), sDt.getDate());
+  const eMs = Date.UTC(eDt.getFullYear(), eDt.getMonth(), eDt.getDate());
+  const totalDays = Math.floor((eMs - sMs) / 86400000) + 1;
+  const dailyEntries = [];
+  let intervalTotal = 0;
+  let activeDays = 0;
+  for (let i = 0; i < totalDays; i++) {
+    const dObj = new Date(sMs + i * 86400000);
+    const dk = `${dObj.getUTCFullYear()}-${String(dObj.getUTCMonth() + 1).padStart(2, '0')}-${String(dObj.getUTCDate()).padStart(2, '0')}`;
+    const rec = map[dk];
+    const tokens = Math.max(0, Number(rec?.total) || 0);
+    const input = Math.max(0, Number(rec?.input) || 0);
+    const cache = Math.max(0, Number(rec?.cache) || 0);
+    const output = Math.max(0, Number(rec?.output) || 0);
+    intervalTotal += tokens;
+    if (tokens > 0) activeDays += 1;
+    dailyEntries.push({
+      idx: i, key: dk, date: dk, dayNumber: i + 1, tokens, input, cache, output,
+      isZero: tokens === 0, cumulativeTokens: intervalTotal, sharePct: 0
+    });
+  }
+  let peakDay = null;
+  dailyEntries.forEach(d => {
+    d.sharePct = intervalTotal > 0 ? (d.tokens / intervalTotal) * 100 : 0;
+    if (d.tokens > 0 && (!peakDay || d.tokens > peakDay.tokens)) {
+      peakDay = { date: d.date, tokens: d.tokens, sharePct: d.sharePct, dayNumber: d.dayNumber };
+    }
+  });
+  const zeroDays = totalDays - activeDays;
+  const grouping = totalDays > 90 ? 'weekly' : 'daily';
+  const rawItems = [];
+  if (grouping === 'daily') {
+    dailyEntries.forEach((d, idx) => {
+      rawItems.push({
+        idx, key: d.date, startDate: d.date, endDate: d.date, daysCount: 1,
+        dayNumber: d.dayNumber, tokens: d.tokens, cumulativeTokens: d.cumulativeTokens,
+        sharePct: d.sharePct, isZero: d.isZero, weekIdx: Math.floor(idx / 7), days: [d]
+      });
+    });
+  } else {
+    const weekCount = Math.ceil(totalDays / 7);
+    for (let w = 0; w < weekCount; w++) {
+      const slice = dailyEntries.slice(w * 7, Math.min((w + 1) * 7, totalDays));
+      const weekTokens = slice.reduce((s, x) => s + x.tokens, 0);
+      const lastDay = slice[slice.length - 1];
+      rawItems.push({
+        idx: w, key: slice[0].date, startDate: slice[0].date, endDate: lastDay.date,
+        daysCount: slice.length, dayNumber: w + 1, tokens: weekTokens,
+        cumulativeTokens: lastDay.cumulativeTokens,
+        sharePct: intervalTotal > 0 ? (weekTokens / intervalTotal) * 100 : 0,
+        isZero: weekTokens === 0, weekIdx: w, days: slice
+      });
+    }
+  }
+  let peakWeek = null;
+  if (grouping === 'weekly') {
+    rawItems.forEach(wItem => {
+      if (wItem.tokens > 0 && (!peakWeek || wItem.tokens > peakWeek.tokens)) {
+        peakWeek = { startDate: wItem.startDate, endDate: wItem.endDate, tokens: wItem.tokens, sharePct: wItem.sharePct };
+      }
+    });
+  }
+  const itemCount = rawItems.length;
+  let accPct = 0;
+  const segments = rawItems.map((item, idx) => {
+    const equidistantPct = itemCount <= 1 ? 50 : ((idx + 0.5) / itemCount) * 100;
+    const widthPct = intervalTotal > 0 && item.tokens > 0 ? (item.tokens / intervalTotal) * 100 : 0;
+    const startPct = accPct;
+    accPct += widthPct;
+    const centerPct = widthPct > 0 ? startPct + widthPct / 2 : equidistantPct;
+    return { ...item, equidistantPct, stripWidthPct: widthPct, stripStartPct: startPct, stripEndPct: accPct, stripCenterPct: centerPct, isPeak: false, peakRank: 0 };
+  });
+  const topPeaks = segments.filter(s => s.tokens > 0).slice().sort((a, b) => (b.tokens - a.tokens) || (a.idx - b.idx)).slice(0, 3);
+  topPeaks.forEach((p, rankIdx) => { segments[p.idx].isPeak = true; segments[p.idx].peakRank = rankIdx + 1; });
+  const mergedPeakSpans = [];
+  for (const seg of topPeaks.slice().sort((a, b) => a.idx - b.idx)) {
+    const last = mergedPeakSpans[mergedPeakSpans.length - 1];
+    if (last && seg.idx === last._lastIdx + 1) {
+      last.endDate = seg.endDate;
+      last.tokens += seg.tokens;
+      last.sharePct = intervalTotal > 0 ? (last.tokens / intervalTotal) * 100 : 0;
+      last.count += 1;
+      last.isMerged = true;
+      last.itemKeys.push(seg.key);
+      last._lastIdx = seg.idx;
+    } else {
+      mergedPeakSpans.push({
+        startDate: seg.startDate, endDate: seg.endDate, tokens: seg.tokens, sharePct: seg.sharePct,
+        count: 1, isMerged: false, itemKeys: [seg.key], _lastIdx: seg.idx
+      });
+    }
+  }
+  let concentration = null;
+  let concentrationOmittedReason = null;
+  if (intervalTotal <= 0) {
+    concentrationOmittedReason = 'empty';
+  } else if (totalDays < 7) {
+    concentrationOmittedReason = 'insufficient_days';
+  } else {
+    const target = intervalTotal * 0.5;
+    let best = null;
+    let l = 0;
+    let run = 0;
+    for (let r = 0; r < dailyEntries.length; r++) {
+      run += dailyEntries[r].tokens;
+      while (l <= r && run - dailyEntries[l].tokens >= target) {
+        run -= dailyEntries[l].tokens;
+        l += 1;
+      }
+      if (run >= target) {
+        const len = r - l + 1;
+        if (!best || len < best.daysCount || (len === best.daysCount && l < best._l)) {
+          best = { startDate: dailyEntries[l].date, endDate: dailyEntries[r].date, daysCount: len, tokens: run, sharePct: (run / intervalTotal) * 100, _l: l };
+        }
+      }
+    }
+    if (best) {
+      const { _l, ...clean } = best;
+      concentration = clean;
+    }
+  }
+  return {
+    startDate: startYmd, endDate: endYmd, totalDays, activeDays, zeroDays, intervalTotal,
+    grouping, dailyEntries, segments, topPeaks,
+    mergedPeakSpans: mergedPeakSpans.map(({ _lastIdx, ...rest }) => rest),
+    peakDay, peakWeek, concentration, concentrationOmittedReason,
+    ruler: omHmFallbackLogRuler(intervalTotal)
+  };
 }
 
 function omHmLoadSavedLevels() {
@@ -72045,49 +73113,97 @@ function omHmSaveLevels(levels) {
   } catch { }
 }
 
+function omHmDetectLightTheme(containerEl, optsTheme) {
+  if (optsTheme === 'light') return true;
+  if (optsTheme === 'dark') return false;
+  try {
+    const pageEl = containerEl?.closest?.('[data-ag-page-theme]');
+    const pageAttr = pageEl?.getAttribute?.('data-ag-page-theme');
+    if (pageAttr === 'light') return true;
+    if (pageAttr === 'dark') return false;
+  } catch { }
+  try {
+    if (typeof resolveEffectiveTheme === 'function') {
+      return resolveEffectiveTheme() === 'light';
+    }
+  } catch { }
+  try {
+    const doc = containerEl?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    const deAttr = String(doc?.documentElement?.getAttribute?.('data-theme') || doc?.body?.getAttribute?.('data-theme') || '').toLowerCase();
+    if (deAttr === 'light') return true;
+    if (deAttr === 'dark') return false;
+    const cls = `${doc?.documentElement?.className || ''} ${doc?.body?.className || ''}`.toLowerCase();
+    if (cls.includes('light') && !cls.includes('dark')) return true;
+  } catch { }
+  return false;
+}
+
 function omHmEnsureStyles(containerEl) {
   if (!containerEl) return;
   const doc = containerEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
   if (!doc) return;
   const root = typeof containerEl.getRootNode === 'function' ? containerEl.getRootNode() : doc;
   const target = root && root.nodeType === 11 ? root : (doc.head || containerEl);
-  if (!target || target.querySelector?.(`#${OM_PROFILE_HM_STYLE_ID}`)) return;
-  const st = doc.createElement('style');
-  st.id = OM_PROFILE_HM_STYLE_ID;
-  st.setAttribute('data-om-view-style', 'profile-heatmap');
+  if (!target) return;
+  let st = target.querySelector?.(`#${OM_PROFILE_HM_STYLE_ID}`) || null;
+  if (st && st.getAttribute?.('data-om-style-ver') === OM_PROFILE_HM_STYLE_VER) return;
+  if (!st) {
+    st = doc.createElement('style');
+    st.id = OM_PROFILE_HM_STYLE_ID;
+    st.setAttribute('data-om-view-style', 'profile-heatmap');
+  }
+  st.setAttribute('data-om-style-ver', OM_PROFILE_HM_STYLE_VER);
   st.textContent = `
     .om-hm-wrap {
       --om-hm-accent: var(--ag-host-accent, var(--primary, #3274f6));
       --om-hm-bg: var(--card, rgba(255, 255, 255, 0.035));
-      --om-hm-surface: rgba(148, 163, 184, 0.08);
-      --om-hm-border: var(--border, rgba(148, 163, 184, 0.2));
+      --om-hm-surface: rgba(148, 163, 184, 0.09);
+      --om-hm-border: var(--border, rgba(148, 163, 184, 0.22));
       --om-hm-text: var(--foreground, #ececef);
       --om-hm-muted: var(--muted-foreground, #94a3b8);
       --om-hm-lvl-0: rgba(148, 163, 184, 0.16);
-      --om-hm-lvl-1: color-mix(in srgb, var(--om-hm-accent) 26%, transparent);
-      --om-hm-lvl-2: color-mix(in srgb, var(--om-hm-accent) 48%, transparent);
-      --om-hm-lvl-3: color-mix(in srgb, var(--om-hm-accent) 74%, transparent);
+      --om-hm-lvl-1: color-mix(in srgb, var(--om-hm-accent) 28%, transparent);
+      --om-hm-lvl-2: color-mix(in srgb, var(--om-hm-accent) 50%, transparent);
+      --om-hm-lvl-3: color-mix(in srgb, var(--om-hm-accent) 76%, transparent);
       --om-hm-lvl-4: var(--om-hm-accent);
+      --om-hm-outline: #ffffff;
+      --om-hm-cell-num: rgba(255, 255, 255, 0.92);
+      --om-hm-cell-num-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
       width: 100%;
       min-width: 0;
       box-sizing: border-box;
       color: var(--om-hm-text);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
     }
+    .om-hm-wrap[data-theme="light"],
+    [data-ag-page-theme="light"] .om-hm-wrap {
+      --om-hm-surface: rgba(15, 23, 42, 0.045);
+      --om-hm-border: var(--border, rgba(15, 23, 42, 0.14));
+      --om-hm-text: var(--foreground, #18181b);
+      --om-hm-muted: var(--muted-foreground, #64748b);
+      --om-hm-lvl-0: rgba(15, 23, 42, 0.085);
+      --om-hm-lvl-1: color-mix(in srgb, var(--om-hm-accent) 24%, #ffffff);
+      --om-hm-lvl-2: color-mix(in srgb, var(--om-hm-accent) 48%, #ffffff);
+      --om-hm-lvl-3: color-mix(in srgb, var(--om-hm-accent) 74%, #ffffff);
+      --om-hm-lvl-4: var(--om-hm-accent);
+      --om-hm-outline: #18181b;
+      --om-hm-cell-num: #18181b;
+      --om-hm-cell-num-shadow: none;
+    }
     .om-hm-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px 12px;
       flex-wrap: wrap;
     }
     .om-hm-title-group {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       flex-wrap: wrap;
       min-width: 0;
     }
@@ -72095,6 +73211,43 @@ function omHmEnsureStyles(containerEl) {
       font-size: 14px;
       font-weight: 600;
       color: var(--om-hm-text);
+      white-space: nowrap;
+    }
+    .om-hm-first-badge {
+      font-size: 11px;
+      color: var(--om-hm-muted);
+      background: var(--om-hm-surface);
+      border: 1px solid var(--om-hm-border);
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .om-hm-win-nav {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      color: var(--om-hm-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .om-hm-nav-btn {
+      appearance: none;
+      border: 1px solid var(--om-hm-border);
+      background: var(--om-hm-surface);
+      color: var(--om-hm-text);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-size: 11px;
+      line-height: 1.3;
+      cursor: pointer;
+    }
+    .om-hm-nav-btn:hover:not(:disabled) {
+      border-color: var(--om-hm-accent);
+    }
+    .om-hm-nav-btn:disabled {
+      opacity: 0.35;
+      cursor: default;
     }
     .om-hm-meta {
       font-size: 11.5px;
@@ -72104,7 +73257,7 @@ function omHmEnsureStyles(containerEl) {
     .om-hm-ranges {
       display: inline-flex;
       align-items: center;
-      gap: 3px;
+      gap: 2px;
       padding: 2px;
       border-radius: 999px;
       border: 1px solid var(--om-hm-border);
@@ -72121,6 +73274,7 @@ function omHmEnsureStyles(containerEl) {
       font-size: 11.5px;
       font-weight: 500;
       cursor: pointer;
+      white-space: nowrap;
       transition: background-color 140ms ease, color 140ms ease;
     }
     .om-hm-range-btn:hover {
@@ -72131,89 +73285,604 @@ function omHmEnsureStyles(containerEl) {
       color: var(--om-hm-text);
       font-weight: 600;
     }
-    .om-hm-scroll {
+    .om-hm-stage {
       width: 100%;
       overflow-x: auto;
       overflow-y: hidden;
-      padding: 4px 2px 6px;
+      padding: 6px 4px 4px;
       box-sizing: border-box;
     }
-    .om-hm-matrix {
+    .om-hm-stage.is-cum-active {
+      overflow: visible;
+      padding: 4px 0 2px;
+    }
+    /* 1. 每天：52x7 经典点阵热力图 */
+    .om-hm-daily-shell {
       display: inline-flex;
-      align-items: flex-end;
-      gap: 5px;
+      flex-direction: column;
       min-width: max-content;
     }
-    .om-hm-day-col {
+    .om-hm-grid-cols {
+      display: flex;
+      gap: 3px;
+    }
+    .om-hm-week-col {
       display: flex;
       flex-direction: column;
-      align-items: center;
-      gap: 4px;
+      gap: 3px;
     }
     .om-hm-cell {
       appearance: none;
-      border: 1px solid transparent;
-      padding: 2px;
+      border: 0;
+      padding: 0;
       margin: 0;
-      width: 16px;
-      min-height: 16px;
-      border-radius: 5px;
+      width: 11px;
+      height: 11px;
+      border-radius: 2.5px;
       background: var(--om-hm-lvl-0);
       cursor: pointer;
-      display: flex;
-      flex-direction: column-reverse;
-      align-items: center;
-      justify-content: center;
-      gap: 2px;
       box-sizing: border-box;
-      transition: transform 110ms ease, border-color 110ms ease, box-shadow 110ms ease;
-    }
-    .om-hm-cell:is(:hover, :focus-visible) {
-      transform: translateY(-1px);
-      border-color: color-mix(in srgb, var(--om-hm-accent) 65%, var(--om-hm-text));
+      transition: transform 110ms ease, outline-color 110ms ease, box-shadow 110ms ease;
     }
     .om-hm-cell[data-level="0"] { background: var(--om-hm-lvl-0); }
     .om-hm-cell[data-level="1"] { background: var(--om-hm-lvl-1); }
     .om-hm-cell[data-level="2"] { background: var(--om-hm-lvl-2); }
     .om-hm-cell[data-level="3"] { background: var(--om-hm-lvl-3); }
     .om-hm-cell[data-level="4"] { background: var(--om-hm-lvl-4); }
-    .om-hm-cell[data-selected="true"] {
-      border-color: var(--om-hm-text);
-      box-shadow: 0 0 0 2px var(--om-hm-accent);
-      transform: translateY(-1px);
+    .om-hm-cell.is-future { opacity: 0.36; }
+    .om-hm-cell.is-unactivated { opacity: 0.34; }
+    .om-hm-cell.is-today {
+      outline: 1.5px solid var(--om-hm-accent);
+      outline-offset: 0.5px;
     }
-    .om-hm-dots-stack {
+    .om-hm-cell.is-cum-linked {
+      outline: 2px solid #e879f9;
+      outline-offset: 1px;
+      transform: scale(1.24);
+      z-index: 6;
+      box-shadow: 0 0 8px rgba(232, 121, 249, 0.7);
+    }
+    .om-hm-cell:is(:hover, :focus-visible) {
+      transform: scale(1.25);
+      z-index: 5;
+      outline: 1.5px solid var(--om-hm-outline);
+    }
+    .om-hm-cell[data-selected="true"] {
+      outline: 2px solid var(--om-hm-outline);
+      box-shadow: 0 0 0 2px var(--om-hm-accent);
+      transform: scale(1.2);
+      z-index: 6;
+    }
+    .om-hm-months {
+      position: relative;
+      height: 18px;
+      margin-top: 5px;
+      font-size: 10.5px;
+      color: var(--om-hm-muted);
+      overflow: hidden;
+    }
+    .om-hm-month-item {
+      position: absolute;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    /* 2. 每周：52 周量级柱状图 + 参考线 + 底部日期标签 */
+    .om-hm-weekly-wrap {
+      width: 100%;
+      min-width: 340px;
       display: flex;
-      flex-direction: column-reverse;
-      gap: 2px;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .om-hm-weekly-box {
+      position: relative;
+      display: flex;
+      height: 112px;
+      align-items: flex-end;
+      gap: 3px;
+      border-bottom: 1px solid var(--om-hm-border);
+      padding: 8px 38px 3px 0;
+      box-sizing: border-box;
+    }
+    .om-hm-w-col {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      padding: 0;
+      margin: 0;
+      flex: 1;
+      height: 100%;
+      display: flex;
+      align-items: flex-end;
+      cursor: pointer;
+      position: relative;
+      z-index: 1;
+    }
+    .om-hm-w-fill {
+      position: relative;
+      width: 100%;
+      border-radius: 2.5px 2.5px 0 0;
+      background: var(--om-hm-lvl-0);
+      transition: height 180ms ease, filter 120ms ease;
+    }
+    .om-hm-w-fill.is-empty {
+      height: 1px !important;
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 0;
+    }
+    .om-hm-w-fill.is-overflow::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 2px;
+      background: #e879f9;
+      box-shadow: 0 -1px 6px rgba(232, 121, 249, 0.65);
+    }
+    .om-hm-w-col:is(:hover, :focus-visible) .om-hm-w-fill:not(.is-empty) {
+      filter: brightness(1.16);
+    }
+    .om-hm-w-col[data-selected="true"] .om-hm-w-fill {
+      outline: 1.5px solid var(--om-hm-outline);
+      box-shadow: 0 0 0 1.5px var(--om-hm-accent);
+    }
+    .om-hm-w-ref-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      border-top: 1px dashed rgba(148, 163, 184, 0.25);
+      pointer-events: none;
+    }
+    .om-hm-w-ref-lbl {
+      position: absolute;
+      right: 0;
+      top: -10px;
+      font-size: 9px;
+      color: var(--om-hm-muted);
+      font-variant-numeric: tabular-nums;
+      opacity: 0.85;
+    }
+    .om-hm-weekly-axis {
+      position: relative;
+      height: 16px;
+      padding-right: 38px;
+      font-size: 10px;
+      color: var(--om-hm-muted);
+      font-variant-numeric: tabular-nums;
+      overflow: hidden;
+    }
+    .om-hm-weekly-axis-lbl {
+      position: absolute;
+      white-space: nowrap;
+      transform: translateX(-15%);
+    }
+    /* 3. 每月：自适应方形日历矩阵 */
+    .om-hm-monthly-box {
+      width: 100%;
+      min-height: 104px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+    }
+    .om-hm-month-grid {
+      display: grid;
+      width: 100%;
+      align-content: center;
+      justify-content: center;
+    }
+    .om-hm-month-cell {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 4px;
+    }
+    .om-hm-month-cell-num {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--om-hm-cell-num);
+      text-shadow: var(--om-hm-cell-num-shadow);
+      pointer-events: none;
+      font-variant-numeric: tabular-nums;
+    }
+    /* 4. 今年：12 个月 SVG 气泡图 + 右侧同心参考环 */
+    .om-hm-yearly-box {
+      width: 100%;
+      min-height: 108px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+    }
+    .om-hm-yearly-svg {
+      width: 100%;
+      height: 108px;
+      display: block;
+      overflow: visible;
+    }
+    .om-hm-yearly-bubble-group {
+      cursor: pointer;
+    }
+    .om-hm-yearly-bubble-group:hover circle.bubble-main {
+      filter: brightness(1.14);
+    }
+    /* 5. 累计总量：专属摘要头 + 跨账号对数量级尺 + 比例时间带 */
+    .om-hm-cum-root {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .om-hm-cum-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+    }
+    .om-hm-cum-head-left {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 6px 10px;
+    }
+    .om-hm-cum-total-big {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--om-hm-text);
+      letter-spacing: -0.3px;
+      font-variant-numeric: tabular-nums;
+    }
+    .om-hm-cum-head-cost {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--om-hm-accent);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .om-hm-cum-ruler-card {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: var(--om-hm-surface);
+      border: 1px solid var(--om-hm-border);
+    }
+    .om-hm-cum-ruler-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10.5px;
+      color: var(--om-hm-muted);
+      gap: 6px;
+    }
+    .om-hm-cum-ruler-badge {
+      font-weight: 600;
+      color: var(--om-hm-text);
+      font-variant-numeric: tabular-nums;
+    }
+    .om-hm-cum-ruler-badge.is-below-min { color: #eab308; }
+    .om-hm-cum-ruler-badge.is-above-max { color: #e879f9; }
+    .om-hm-cum-ruler-badge.is-zero { color: var(--om-hm-muted); }
+    .om-hm-cum-ruler-track-wrap {
+      position: relative;
+      height: 28px;
+      margin: 2px 8px 0;
+    }
+    .om-hm-cum-ruler-track {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 10px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.25);
+    }
+    .om-hm-cum-ruler-tick {
+      position: absolute;
+      top: 7px;
+      width: 1px;
+      height: 10px;
+      background: rgba(148, 163, 184, 0.55);
+      transform: translateX(-0.5px);
+    }
+    .om-hm-cum-ruler-tick-lbl {
+      position: absolute;
+      top: 13px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 9.5px;
+      color: var(--om-hm-muted);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .om-hm-cum-ruler-tick[data-edge="start"] .om-hm-cum-ruler-tick-lbl { left: 0; transform: none; }
+    .om-hm-cum-ruler-tick[data-edge="end"] .om-hm-cum-ruler-tick-lbl { left: auto; right: 0; transform: none; }
+    .om-hm-cum-ruler-marker {
+      position: absolute;
+      top: 0;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
       align-items: center;
       pointer-events: none;
     }
-    .om-hm-dot-pip {
-      width: 12px;
-      height: 12px;
-      border-radius: 4px;
-      background: var(--om-hm-lvl-0);
-      transition: background-color 120ms ease;
+    .om-hm-cum-ruler-tri {
+      width: 0;
+      height: 0;
+      border-left: 5px solid transparent;
+      border-right: 5px solid transparent;
+      border-top: 7px solid var(--om-hm-accent);
+      filter: drop-shadow(0 0 4px color-mix(in srgb, var(--om-hm-accent) 65%, transparent));
     }
-    .om-hm-cell--codex {
-      width: auto;
-      height: auto;
-      padding: 3px;
-      background: transparent !important;
-      border-radius: 6px;
+    .om-hm-cum-ruler-marker.is-below-min .om-hm-cum-ruler-tri { border-top-color: #eab308; filter: none; }
+    .om-hm-cum-ruler-marker.is-above-max .om-hm-cum-ruler-tri { border-top-color: #e879f9; filter: drop-shadow(0 0 6px rgba(232, 121, 249, 0.85)); }
+    .om-hm-cum-ruler-marker.is-zero { opacity: 0.45; }
+    .om-hm-cum-strip-section {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
     }
-    .om-hm-cell--codex[data-selected="true"] {
-      background: color-mix(in srgb, var(--om-hm-accent) 14%, transparent) !important;
+    .om-hm-cum-peak-chips {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      min-height: 18px;
     }
-    .om-hm-axis-lbl {
-      font-size: 9.5px;
-      color: var(--om-hm-muted);
+    .om-hm-cum-peak-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10.5px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--om-hm-accent) 14%, transparent);
+      border: 1px solid color-mix(in srgb, var(--om-hm-accent) 34%, transparent);
+      color: var(--om-hm-text);
+      cursor: pointer;
       font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-      height: 13px;
-      line-height: 13px;
     }
+    .om-hm-cum-peak-chip:hover,
+    .om-hm-cum-peak-chip.is-active {
+      background: color-mix(in srgb, var(--om-hm-accent) 26%, transparent);
+      border-color: var(--om-hm-accent);
+    }
+    .om-hm-cum-group-hint {
+      margin-left: auto;
+      font-size: 10px;
+      color: var(--om-hm-muted);
+    }
+    .om-hm-cum-strip {
+      display: flex;
+      width: 100%;
+      height: 28px;
+      border-radius: 6px;
+      overflow: hidden;
+      background: var(--om-hm-surface);
+      border: 1px solid var(--om-hm-border);
+      box-sizing: border-box;
+    }
+    .om-hm-cum-seg {
+      position: relative;
+      height: 100%;
+      min-width: 1px;
+      border: 0;
+      padding: 0;
+      margin: 0;
+      cursor: pointer;
+      box-sizing: border-box;
+      border-right: 1px solid rgba(15, 23, 42, 0.28);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      transition: filter 120ms ease, opacity 120ms ease;
+      outline: none;
+    }
+    .om-hm-wrap[data-theme="light"] .om-hm-cum-seg,
+    [data-ag-page-theme="light"] .om-hm-cum-seg {
+      border-right: 1px solid rgba(255, 255, 255, 0.55);
+    }
+    .om-hm-cum-seg:last-child { border-right: 0; }
+    .om-hm-cum-seg-lbl {
+      font-size: 9.5px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.94);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+      white-space: nowrap;
+      padding: 0 3px;
+      pointer-events: none;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .om-hm-cum-seg.is-peak { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45); }
+    .om-hm-cum-seg:hover,
+    .om-hm-cum-seg:focus-visible { filter: brightness(1.14); z-index: 2; box-shadow: inset 0 0 0 1.5px #ffffff; }
+    .om-hm-cum-seg.is-active { filter: brightness(1.2); z-index: 3; box-shadow: inset 0 0 0 1.5px #e879f9; }
+    .om-hm-cum-seg.is-dimmed { opacity: 0.42; }
+    .om-hm-cum-connectors-svg {
+      width: 100%;
+      height: 18px;
+      display: block;
+      overflow: visible;
+    }
+    .om-hm-cum-conn-line {
+      stroke: rgba(148, 163, 184, 0.34);
+      stroke-width: 1;
+      fill: none;
+      transition: stroke 120ms ease, stroke-width 120ms ease;
+    }
+    .om-hm-cum-conn-line.is-active {
+      stroke: #e879f9;
+      stroke-width: 1.8;
+    }
+    .om-hm-cum-axis-row {
+      position: relative;
+      width: 100%;
+      height: 26px;
+    }
+    .om-hm-cum-axis-slot {
+      position: absolute;
+      top: 0;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      cursor: pointer;
+      padding: 0 2px;
+      border: 0;
+      background: transparent;
+      color: var(--om-hm-muted);
+      outline: none;
+    }
+    .om-hm-cum-axis-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.65);
+      margin-top: 2px;
+      transition: transform 120ms ease, background-color 120ms ease;
+    }
+    .om-hm-cum-axis-dot.is-peak { width: 5px; height: 5px; background: var(--om-hm-accent); }
+    .om-hm-cum-axis-slot:is(:hover, :focus-visible, .is-active) .om-hm-cum-axis-dot {
+      transform: scale(1.6);
+      background: #e879f9;
+    }
+    .om-hm-cum-axis-zero {
+      font-size: 9px;
+      line-height: 10px;
+      font-weight: 700;
+      color: var(--om-hm-muted);
+      margin-top: -1px;
+    }
+    .om-hm-cum-axis-slot:is(:hover, :focus-visible, .is-active) .om-hm-cum-axis-zero { color: #e879f9; }
+    .om-hm-cum-axis-lbl {
+      font-size: 9px;
+      color: var(--om-hm-muted);
+      white-space: nowrap;
+      margin-top: 3px;
+      font-variant-numeric: tabular-nums;
+    }
+    .om-hm-cum-conclusion {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 12px;
+      font-size: 11px;
+      color: var(--om-hm-text);
+      padding: 6px 9px;
+      border-radius: 7px;
+      background: color-mix(in srgb, var(--om-hm-accent) 8%, transparent);
+      border: 1px solid color-mix(in srgb, var(--om-hm-accent) 22%, transparent);
+    }
+    .om-hm-cum-conclusion.is-insufficient {
+      color: var(--om-hm-muted);
+      background: var(--om-hm-surface);
+      border-color: var(--om-hm-border);
+    }
+    .om-hm-cum-inspector {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--om-hm-surface);
+      border: 1px solid color-mix(in srgb, var(--om-hm-accent) 42%, var(--om-hm-border));
+      font-size: 11.5px;
+    }
+    .om-hm-cum-insp-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .om-hm-cum-insp-metrics {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      font-variant-numeric: tabular-nums;
+      color: var(--om-hm-muted);
+    }
+    .om-hm-cum-insp-metrics strong { color: var(--om-hm-text); }
+    .om-hm-cum-insp-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .om-hm-cum-week-days {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+      gap: 5px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--om-hm-border);
+    }
+    .om-hm-cum-day-btn {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 7px;
+      border-radius: 5px;
+      border: 1px solid var(--om-hm-border);
+      background: var(--om-hm-bg);
+      color: var(--om-hm-muted);
+      font-size: 10.5px;
+      cursor: pointer;
+      font-variant-numeric: tabular-nums;
+    }
+    .om-hm-cum-day-btn:hover,
+    .om-hm-cum-day-btn.is-active {
+      border-color: var(--om-hm-accent);
+      color: var(--om-hm-text);
+      background: color-mix(in srgb, var(--om-hm-accent) 12%, transparent);
+    }
+    .om-hm-cum-empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 18px 12px;
+      border-radius: 8px;
+      background: var(--om-hm-surface);
+      border: 1px dashed var(--om-hm-border);
+      text-align: center;
+    }
+    .om-hm-cum-empty-title { font-size: 12.5px; font-weight: 600; color: var(--om-hm-text); }
+    .om-hm-cum-empty-sub { font-size: 11px; color: var(--om-hm-muted); }
+    .om-hm-cum-root.is-narrow .om-hm-cum-connectors-svg,
+    .om-hm-cum-root.is-narrow .om-hm-cum-axis-row,
+    .om-hm-cum-root.is-narrow .om-hm-cum-seg-lbl,
+    .om-hm-cum-root.is-narrow .om-hm-cum-ruler-tick[data-mid="true"] .om-hm-cum-ruler-tick-lbl {
+      display: none;
+    }
+    /* 汇总条 & 底部工具栏 & 色阶编辑器 & 明细卡片 */
+    .om-hm-summary-bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: var(--om-hm-surface);
+      border: 1px solid var(--om-hm-border);
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .om-hm-sum-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .om-hm-sum-lbl { color: var(--om-hm-muted); }
+    .om-hm-sum-val { font-weight: 600; color: var(--om-hm-text); }
     .om-hm-footer {
       display: flex;
       align-items: center;
@@ -72229,10 +73898,29 @@ function omHmEnsureStyles(containerEl) {
       gap: 4px;
     }
     .om-hm-legend-swatch {
+      appearance: none;
       width: 11px;
       height: 11px;
-      border-radius: 3px;
+      padding: 0;
+      margin: 0;
+      border-radius: 2.5px;
+      border: 1px solid var(--om-hm-border);
+      background: var(--om-hm-lvl-0);
       display: inline-block;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+    }
+    .om-hm-legend-swatch:hover,
+    .om-hm-legend-swatch:focus-visible {
+      transform: scale(1.32);
+      z-index: 2;
+      border-color: var(--om-hm-text);
+      box-shadow: 0 0 0 1px var(--om-hm-text);
+      outline: none;
+    }
+    .om-hm-legend-swatch[data-custom="true"] {
+      border-color: var(--om-hm-text);
     }
     .om-hm-btn {
       appearance: none;
@@ -72243,35 +73931,181 @@ function omHmEnsureStyles(containerEl) {
       padding: 3px 9px;
       font-size: 11px;
       cursor: pointer;
+      transition: border-color 120ms ease, background-color 120ms ease;
     }
-    .om-hm-btn:hover {
+    .om-hm-btn:hover { border-color: var(--om-hm-accent); }
+    .om-hm-btn[aria-expanded="true"] {
       border-color: var(--om-hm-accent);
+      background: color-mix(in srgb, var(--om-hm-accent) 14%, var(--om-hm-surface));
     }
+    /* v0.9.3 原版热力图色阶自定义抽屉 */
     .om-hm-palette-editor {
       display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-      padding: 8px 10px;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px 12px;
       border-radius: 8px;
       border: 1px solid var(--om-hm-border);
       background: var(--om-hm-surface);
     }
-    .om-hm-palette-item {
+    .om-hm-preset-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .om-hm-preset-lbl {
+      font-size: 11px;
+      color: var(--om-hm-muted);
+      font-weight: 500;
+    }
+    .om-hm-preset-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .om-hm-preset-btn {
+      appearance: none;
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      font-size: 11px;
-      color: var(--om-hm-muted);
-    }
-    .om-hm-color-input {
-      width: 24px;
-      height: 20px;
-      padding: 0;
+      padding: 4px 8px;
+      border-radius: 6px;
       border: 1px solid var(--om-hm-border);
-      border-radius: 4px;
-      background: transparent;
+      background: var(--om-hm-bg);
+      color: var(--om-hm-muted);
+      font-size: 11px;
       cursor: pointer;
+      transition: border-color 120ms ease, color 120ms ease, background-color 120ms ease;
+    }
+    .om-hm-preset-btn:hover {
+      color: var(--om-hm-text);
+      border-color: color-mix(in srgb, var(--om-hm-text) 35%, var(--om-hm-border));
+    }
+    .om-hm-preset-btn[data-active="true"] {
+      color: var(--om-hm-text);
+      border-color: var(--om-hm-accent);
+      font-weight: 600;
+      background: color-mix(in srgb, var(--om-hm-accent) 12%, var(--om-hm-bg));
+    }
+    .om-hm-preset-dots {
+      display: inline-flex;
+      gap: 2px;
+    }
+    .om-hm-preset-dots i {
+      width: 7px;
+      height: 7px;
+      border-radius: 1.5px;
+      display: inline-block;
+    }
+    .om-hm-lvl-custom-bar {
+      padding: 8px 9px;
+      border-radius: 7px;
+      background: var(--om-hm-bg);
+      border: 1px solid var(--om-hm-border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .om-hm-lvl-custom-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .om-hm-lvl-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(126px, 1fr));
+      gap: 6px;
+    }
+    .om-hm-lvl-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      padding: 5px 7px;
+      border-radius: 6px;
+      background: var(--om-hm-surface);
+      border: 1px solid var(--om-hm-border);
+    }
+    .om-hm-lvl-lbl {
+      font-size: 10.5px;
+      color: var(--om-hm-muted);
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .om-hm-color-ctrls {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .om-hm-swatch-btn {
+      appearance: none;
+      width: 22px;
+      height: 18px;
+      padding: 0;
+      border-radius: 4px;
+      border: 1px solid var(--om-hm-border);
+      background: var(--swatch-color, #3b82f6);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 110ms ease, border-color 110ms ease, box-shadow 110ms ease;
+    }
+    .om-hm-swatch-btn:hover,
+    .om-hm-swatch-btn:focus-visible {
+      transform: scale(1.08);
+      border-color: var(--om-hm-text);
+      box-shadow: 0 0 0 1px var(--om-hm-text);
+      outline: none;
+    }
+    .om-hm-reset-btn {
+      appearance: none;
+      border: 1px solid var(--om-hm-border);
+      background: var(--om-hm-bg);
+      color: var(--om-hm-muted);
+      border-radius: 5px;
+      padding: 2px 6px;
+      font-size: 10px;
+      line-height: 1.35;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 120ms ease, color 120ms ease;
+    }
+    .om-hm-reset-btn:hover {
+      color: var(--om-hm-text);
+      border-color: var(--om-hm-accent);
+    }
+    .om-hm-reset-btn[data-mode="custom"] {
+      color: var(--om-hm-text);
+      border-color: var(--om-hm-accent);
+    }
+    .om-hm-endpoint-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 6px;
+    }
+    .om-hm-endpoint-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: var(--om-hm-bg);
+      border: 1px solid var(--om-hm-border);
+    }
+    .om-hm-color-input-hidden {
+      position: absolute;
+      width: 0;
+      height: 0;
+      opacity: 0;
+      pointer-events: none;
     }
     .om-hm-day-detail {
       border-radius: 10px;
@@ -72287,6 +74121,7 @@ function omHmEnsureStyles(containerEl) {
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+      flex-wrap: wrap;
     }
     .om-hm-detail-grid {
       display: grid;
@@ -72299,10 +74134,7 @@ function omHmEnsureStyles(containerEl) {
       background: var(--om-hm-surface);
       border: 1px solid var(--om-hm-border);
     }
-    .om-hm-detail-k {
-      font-size: 10.5px;
-      color: var(--om-hm-muted);
-    }
+    .om-hm-detail-k { font-size: 10.5px; color: var(--om-hm-muted); }
     .om-hm-detail-v {
       font-size: 14px;
       font-weight: 700;
@@ -72324,7 +74156,7 @@ function omHmEnsureStyles(containerEl) {
       font-variant-numeric: tabular-nums;
     }
   `;
-  target.appendChild(st);
+  if (!st.parentNode) target.appendChild(st);
 }
 
 function omHmNormalizePayload(data, opts = {}) {
@@ -72377,7 +74209,7 @@ function omHmNormalizePayload(data, opts = {}) {
 
   const explicitFirst = String(src.firstUseDate || opts.firstUseDate || '').trim();
   const validExplicitFirst = /^\d{4}-\d{2}-\d{2}$/.test(explicitFirst) && explicitFirst <= todayStr ? explicitFirst : '';
-  let earliestDate = earliestActive || validExplicitFirst || todayStr;
+  let earliestDate = earliestActive || validExplicitFirst || '';
   if (validExplicitFirst && earliestActive && validExplicitFirst < earliestActive) {
     earliestDate = validExplicitFirst;
   }
@@ -72387,14 +74219,16 @@ function omHmNormalizePayload(data, opts = {}) {
     dailyInsights,
     dailyModelMap,
     modelMetaByKey,
-    earliestDate,
+    earliestDate: earliestDate || todayStr,
+    hasFirstUse: Boolean(earliestDate),
     todayStr
   };
 }
 
 /**
- * 统一契约：渲染严格从左往右、自然日列粒度的个人主页 Token 活动热力图。
- * 第一列永远代表最早有记录日期，最后一列永远代表今天；支持五档视图、色阶自定义与全格点击锁定当日明细。
+ * 统一契约：渲染个人主页五档「Token 活动」热力图（每天 / 每周 / 每月 / 今年 / 累计总量），
+ * 完整恢复 v0.9.3 五档图形、日期换算、翻页导航、区间合计、跨账号对数量级尺与比例时间带，
+ * 同时保留色阶自定义与原地点击明细交互。
  */
 function renderProfileHeatmapInto(containerEl, data, opts = {}) {
   if (!containerEl) return null;
@@ -72412,19 +74246,64 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
   const initSelectedDate = (typeof opts.selectedDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(opts.selectedDate.trim()))
     ? opts.selectedDate.trim()
     : null;
+  const initNav = opts.navState && typeof opts.navState === 'object' ? opts.navState : {};
   const st = {
     lang: omHmResolveLang(opts.lang),
     range: validRanges.includes(opts.range) ? opts.range : 'day',
     selectedDate: initSelectedDate,
-    paletteOpen: false,
+    selectedWeekStart: typeof initNav.selectedWeekStart === 'string' ? initNav.selectedWeekStart : null,
+    selectedMonthKey: typeof initNav.selectedMonthKey === 'string' ? initNav.selectedMonthKey : null,
+    pageOffset: Number.isFinite(Number(initNav.pageOffset)) ? Math.min(0, Math.trunc(Number(initNav.pageOffset))) : 0,
+    monthOffset: Number.isFinite(Number(initNav.monthOffset)) ? Math.min(0, Math.trunc(Number(initNav.monthOffset))) : 0,
+    yearOffset: Number.isFinite(Number(initNav.yearOffset)) ? Math.min(0, Math.trunc(Number(initNav.yearOffset))) : 0,
+    cumLockedKey: typeof initNav.cumLockedKey === 'string' ? initNav.cumLockedKey : null,
+    cumHoveredKey: null,
+    cumExpandedWeekKey: typeof initNav.cumExpandedWeekKey === 'string' ? initNav.cumExpandedWeekKey : null,
+    cumLinkedDailyDate: typeof initNav.cumLinkedDailyDate === 'string' ? initNav.cumLinkedDailyDate : null,
+    paletteOpen: Boolean(initNav.paletteOpen),
+    fallbackPreset: 'blue',
+    fallbackHeatLow: '',
+    fallbackHeatHigh: '',
+    fallbackHeatLvls: ['', '', '', '', ''],
     customLevels: Array.isArray(opts.customLevels) && opts.customLevels.length === 5
       ? opts.customLevels.slice()
       : (Array.isArray(data?.customLevels) && data.customLevels.length === 5 ? data.customLevels.slice() : omHmLoadSavedLevels()),
     data: data || {},
     opts: { ...opts },
     disposed: false,
-    dayByDate: new Map()
+    dayByDate: new Map(),
+    lastContainerWidth: 0,
+    resizeObserver: null,
+    paletteEventCleanup: null
   };
+
+  // 若宿主已接入 colors.js 单一数据源，将旧简化版保存的 5 档颜色平滑迁入主配置
+  const hasHostColorEngine = () => (
+    typeof getEffectiveHeatmapScale === 'function'
+    && typeof setHeatPreset === 'function'
+    && typeof setCustomColor === 'function'
+    && typeof customColors === 'object'
+    && customColors !== null
+  );
+
+  if (Array.isArray(st.customLevels) && st.customLevels.length === 5) {
+    if (hasHostColorEngine()) {
+      const hasMainHeat = Boolean(
+        customColors.heatLow || customColors.heatHigh ||
+        customColors.heatLvl0 || customColors.heatLvl1 || customColors.heatLvl2 || customColors.heatLvl3 || customColors.heatLvl4
+      );
+      if (!hasMainHeat) {
+        for (let i = 0; i < 5; i++) {
+          customColors[`heatLvl${i}`] = st.customLevels[i];
+        }
+        try { if (typeof saveCustomColors === 'function') saveCustomColors(); } catch { }
+        try { if (typeof applyCustomColors === 'function') applyCustomColors(); } catch { }
+      }
+      st.customLevels = null;
+    } else {
+      st.fallbackHeatLvls = st.customLevels.slice();
+    }
+  }
 
   const wrap = doc.createElement('div');
   wrap.className = 'om-hm-wrap';
@@ -72432,16 +74311,266 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
   wrap.setAttribute('data-heatmap-direction', 'ltr');
   containerEl.replaceChildren(wrap);
 
-  function applyCustomLevelVars() {
+  function notifyNavState() {
+    st.opts.onNavChange?.({
+      pageOffset: st.pageOffset,
+      monthOffset: st.monthOffset,
+      yearOffset: st.yearOffset,
+      selectedWeekStart: st.selectedWeekStart,
+      selectedMonthKey: st.selectedMonthKey,
+      cumLockedKey: st.cumLockedKey,
+      cumExpandedWeekKey: st.cumExpandedWeekKey,
+      cumLinkedDailyDate: st.cumLinkedDailyDate,
+      paletteOpen: st.paletteOpen
+    });
+  }
+
+  function getActivePresetMap() {
+    if (typeof HEAT_PRESETS === 'object' && HEAT_PRESETS) return HEAT_PRESETS;
+    return OM_HM_FALLBACK_PRESETS;
+  }
+
+  function getCurrentPresetName() {
+    const map = getActivePresetMap();
+    if (hasHostColorEngine() && typeof heatPreset === 'string' && map[heatPreset]) {
+      return heatPreset;
+    }
+    return map[st.fallbackPreset] ? st.fallbackPreset : 'blue';
+  }
+
+  function getSlotCustomValue(slotKey) {
+    if (hasHostColorEngine()) {
+      return String(customColors[slotKey] || '').trim();
+    }
+    if (slotKey === 'heatLow') return st.fallbackHeatLow || '';
+    if (slotKey === 'heatHigh') return st.fallbackHeatHigh || '';
+    if (slotKey.startsWith('heatLvl')) {
+      const idx = Number(slotKey.slice(7));
+      return Number.isInteger(idx) && idx >= 0 && idx < 5 ? (st.fallbackHeatLvls[idx] || '') : '';
+    }
+    return '';
+  }
+
+  function hasAnyHeatCustomization() {
+    return Boolean(
+      getSlotCustomValue('heatLow')
+      || getSlotCustomValue('heatHigh')
+      || getSlotCustomValue('heatLvl0')
+      || getSlotCustomValue('heatLvl1')
+      || getSlotCustomValue('heatLvl2')
+      || getSlotCustomValue('heatLvl3')
+      || getSlotCustomValue('heatLvl4')
+    );
+  }
+
+  function resolvePresetScale(isLight) {
+    const map = getActivePresetMap();
+    const pName = getCurrentPresetName();
+    const pObj = map[pName] || map.blue || OM_HM_FALLBACK_PRESETS.blue;
+    return (isLight ? pObj.light : pObj.dark).slice();
+  }
+
+  function resolveBaseScale(isLight) {
+    if (hasHostColorEngine() && typeof getBaseHeatmapScale === 'function') {
+      try {
+        return getBaseHeatmapScale(isLight ? 'light' : 'dark').slice();
+      } catch { }
+    }
+    const base = resolvePresetScale(isLight);
+    const lowC = getSlotCustomValue('heatLow');
+    const highC = getSlotCustomValue('heatHigh');
+    if (lowC || highC) {
+      const c0 = lowC || base[0];
+      const c4 = highC || base[4];
+      const interp = typeof interpolateHex === 'function' ? interpolateHex : omHmFallbackInterpolateHex;
+      return [c0, interp(c0, c4, 0.25), interp(c0, c4, 0.5), interp(c0, c4, 0.75), c4];
+    }
+    return base;
+  }
+
+  function resolveEffectiveScale(isLight) {
+    if (hasHostColorEngine()) {
+      try {
+        return getEffectiveHeatmapScale(isLight ? 'light' : 'dark').slice();
+      } catch { }
+    }
     if (Array.isArray(st.customLevels) && st.customLevels.length === 5) {
-      for (let i = 0; i < 5; i++) {
-        wrap.style.setProperty(`--om-hm-lvl-${i}`, st.customLevels[i]);
-      }
-    } else {
-      for (let i = 0; i < 5; i++) {
-        wrap.style.removeProperty(`--om-hm-lvl-${i}`);
+      return st.customLevels.slice();
+    }
+    const scale = resolveBaseScale(isLight);
+    for (let i = 0; i < 5; i++) {
+      const c = st.fallbackHeatLvls[i];
+      if (c) scale[i] = c;
+    }
+    return scale;
+  }
+
+  function resolveEffectiveSlotHex(slotKey, isLight) {
+    const customVal = getSlotCustomValue(slotKey);
+    if (customVal) return customVal;
+    const presetScale = resolvePresetScale(isLight);
+    const baseScale = resolveBaseScale(isLight);
+    if (slotKey === 'heatLow') return presetScale[0];
+    if (slotKey === 'heatHigh') return presetScale[4];
+    if (slotKey.startsWith('heatLvl')) {
+      const idx = Number(slotKey.slice(7));
+      if (Number.isInteger(idx) && idx >= 0 && idx < 5) return baseScale[idx];
+    }
+    return baseScale[4];
+  }
+
+  function applyCustomLevelVars(isLightOverride) {
+    const isLight = typeof isLightOverride === 'boolean'
+      ? isLightOverride
+      : omHmDetectLightTheme(containerEl, st.opts.theme);
+    const scale = resolveEffectiveScale(isLight);
+    for (let i = 0; i < 5; i++) {
+      wrap.style.setProperty(`--om-hm-lvl-${i}`, scale[i]);
+      wrap.style.setProperty(`--ag-heat-lvl-${i}`, scale[i]);
+      try { containerEl.style?.setProperty?.(`--ag-heat-lvl-${i}`, scale[i]); } catch { }
+    }
+    return scale;
+  }
+
+  function applySlotColorChange(slotKey, value) {
+    const raw = value ? String(value).trim() : '';
+    if (hasHostColorEngine()) {
+      setCustomColor(slotKey, raw);
+      const eff = resolveEffectiveScale(omHmDetectLightTheme(containerEl, st.opts.theme));
+      st.opts.onCustomLevelsChange?.(hasAnyHeatCustomization() ? eff.slice() : null);
+      return;
+    }
+    if (slotKey === 'heatLow') {
+      st.fallbackHeatLow = raw;
+      if (raw) st.fallbackHeatLvls[0] = '';
+    } else if (slotKey === 'heatHigh') {
+      st.fallbackHeatHigh = raw;
+      if (raw) st.fallbackHeatLvls[4] = '';
+    } else if (slotKey.startsWith('heatLvl')) {
+      const idx = Number(slotKey.slice(7));
+      if (Number.isInteger(idx) && idx >= 0 && idx < 5) {
+        st.fallbackHeatLvls[idx] = raw;
       }
     }
+    st.customLevels = null;
+    const isLight = omHmDetectLightTheme(containerEl, st.opts.theme);
+    const eff = resolveEffectiveScale(isLight);
+    omHmSaveLevels(hasAnyHeatCustomization() ? eff : null);
+    applyCustomLevelVars(isLight);
+    st.opts.onCustomLevelsChange?.(hasAnyHeatCustomization() ? eff.slice() : null);
+    syncPaletteUiInPlace();
+  }
+
+  function applyPresetChange(presetName) {
+    const map = getActivePresetMap();
+    if (!map[presetName]) return;
+    if (hasHostColorEngine()) {
+      setHeatPreset(presetName);
+      st.opts.onCustomLevelsChange?.(null);
+      return;
+    }
+    st.fallbackPreset = presetName;
+    st.fallbackHeatLow = '';
+    st.fallbackHeatHigh = '';
+    st.fallbackHeatLvls = ['', '', '', '', ''];
+    st.customLevels = null;
+    omHmSaveLevels(null);
+    const isLight = omHmDetectLightTheme(containerEl, st.opts.theme);
+    applyCustomLevelVars(isLight);
+    st.opts.onCustomLevelsChange?.(null);
+    syncPaletteUiInPlace();
+  }
+
+  function applyResetAllHeatLevels() {
+    if (hasHostColorEngine() && typeof resetHeatmapLevels === 'function') {
+      resetHeatmapLevels();
+      st.opts.onCustomLevelsChange?.(null);
+      return;
+    }
+    st.fallbackHeatLow = '';
+    st.fallbackHeatHigh = '';
+    st.fallbackHeatLvls = ['', '', '', '', ''];
+    st.customLevels = null;
+    omHmSaveLevels(null);
+    const isLight = omHmDetectLightTheme(containerEl, st.opts.theme);
+    applyCustomLevelVars(isLight);
+    st.opts.onCustomLevelsChange?.(null);
+    syncPaletteUiInPlace();
+  }
+
+  function syncPaletteUiInPlace() {
+    if (st.disposed) return;
+    const isLight = omHmDetectLightTheme(containerEl, st.opts.theme);
+    const scale = applyCustomLevelVars(isLight);
+    const copy = OM_PROFILE_HM_I18N[st.lang] || OM_PROFILE_HM_I18N['zh-CN'];
+    const pName = getCurrentPresetName();
+    const hasCustom = hasAnyHeatCustomization();
+
+    // 同步图例 5 格
+    for (let l = 0; l < 5; l++) {
+      const legBtn = wrap.querySelector?.(`[data-om-hm-legend-lvl="${l}"]`);
+      if (legBtn) {
+        legBtn.style.background = scale[l];
+        legBtn.style.setProperty('--swatch-color', scale[l]);
+        legBtn.setAttribute('data-custom', String(Boolean(getSlotCustomValue(`heatLvl${l}`))));
+      }
+    }
+    // 同步日/月热力格 data-heat-color 标注（视觉色直接吃 --om-hm-lvl-0..4）
+    const allCells = wrap.querySelectorAll?.('[data-om-hm-cell="true"]');
+    if (allCells) {
+      for (const cEl of allCells) {
+        const lvl = Number(cEl.getAttribute?.('data-level') || 0);
+        if (lvl >= 0 && lvl < 5) {
+          cEl.setAttribute('data-heat-color', scale[lvl]);
+        }
+      }
+    }
+    // 若当前在每周 / 今年 / 累计视图，内联填充色需重绘以跟随新色阶
+    if (st.range === 'week' || st.range === 'year' || st.range === 'all') {
+      renderAll();
+      return;
+    }
+    // 同步抽屉内预设激活态、7 个色块与恢复按钮（不销毁 DOM，防止选色器锚点丢失）
+    const editor = wrap.querySelector?.('[data-om-hm-palette-editor="true"]');
+    if (!editor) return;
+    const presetBtns = editor.querySelectorAll?.('[data-om-hm-preset]') || [];
+    for (const btn of presetBtns) {
+      const key = btn.getAttribute('data-om-hm-preset');
+      btn.setAttribute('data-active', String(!hasCustom && key === pName));
+    }
+    const resetAllBtn = editor.querySelector?.('[data-om-hm-reset-lvls="true"]');
+    if (resetAllBtn) resetAllBtn.setAttribute('data-mode', hasCustom ? 'custom' : 'auto');
+
+    for (const slotKey of ['heatLvl0', 'heatLvl1', 'heatLvl2', 'heatLvl3', 'heatLvl4', 'heatLow', 'heatHigh']) {
+      const val = getSlotCustomValue(slotKey);
+      const eff = resolveEffectiveSlotHex(slotKey, isLight);
+      const sw = editor.querySelector?.(`[data-om-hm-swatch="${slotKey}"]`);
+      if (sw) {
+        sw.style.setProperty('--swatch-color', eff);
+        sw.style.background = eff;
+      }
+      const inp = editor.querySelector?.(`[data-om-hm-input="${slotKey}"]`);
+      if (inp) inp.value = eff;
+      const rBtn = editor.querySelector?.(`[data-om-hm-reset-slot="${slotKey}"]`);
+      if (rBtn) {
+        rBtn.setAttribute('data-mode', val ? 'custom' : 'auto');
+        if (slotKey === 'heatLow' || slotKey === 'heatHigh') {
+          rBtn.textContent = val ? copy.paletteBtnRestorePreset : copy.paletteBtnPreset;
+        } else {
+          rBtn.textContent = val ? copy.paletteBtnRestore : copy.paletteBtnPreset;
+        }
+      }
+    }
+  }
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    const onExternalPaletteChange = () => {
+      if (!st.disposed) syncPaletteUiInPlace();
+    };
+    window.addEventListener('ag-heatmap-palette-change', onExternalPaletteChange);
+    st.paletteEventCleanup = () => {
+      try { window.removeEventListener('ag-heatmap-palette-change', onExternalPaletteChange); } catch { }
+    };
   }
 
   function computeDayCost(dayRec, dateStr, norm) {
@@ -72452,7 +74581,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const calc = calculateIntervalCost(
           { [dateStr]: dayRec },
           [dateStr],
-          'gemini-3.8-flash',
+          (typeof activeCostModel !== 'undefined' && activeCostModel) ? activeCostModel : 'gemini-3.8-flash',
           { todayStr: norm.todayStr, dailyInsights: norm.dailyInsights }
         );
         return Number(calc?.totalCostUSD || 0);
@@ -72461,89 +74590,200 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     return 0;
   }
 
-  function buildRangeDates(norm) {
-    const todayDt = omHmParseYmd(norm.todayStr) || new Date();
-    const earliestDt = omHmParseYmd(norm.earliestDate) || todayDt;
-    let startDt = earliestDt;
-
-    if (st.range === 'week') {
-      const wStart = omHmAddDays(todayDt, -6);
-      startDt = wStart > earliestDt ? wStart : earliestDt;
-    } else if (st.range === 'month') {
-      const mStart = omHmAddDays(todayDt, -29);
-      startDt = mStart > earliestDt ? mStart : earliestDt;
-    } else if (st.range === 'year') {
-      const yStart = new Date(todayDt.getFullYear(), 0, 1);
-      startDt = yStart > earliestDt ? yStart : earliestDt;
+  function computeRangeStats(dateKeys, norm) {
+    let totalTokens = 0;
+    let totalCostUSD = 0;
+    let activeDays = 0;
+    const todayStr = norm.todayStr;
+    let elapsedDays = 0;
+    for (const dk of dateKeys) {
+      if (dk <= todayStr) elapsedDays += 1;
+      const rec = norm.merged[dk];
+      if (rec && rec.total > 0) {
+        totalTokens += rec.total;
+        totalCostUSD += computeDayCost(rec, dk, norm);
+        activeDays += 1;
+      }
     }
-    // day 与 all 均严格从 earliestDt（首次使用日）起自然延展至今日
-
-    const dates = [];
-    let cur = new Date(startDt.getFullYear(), startDt.getMonth(), startDt.getDate());
-    const endMs = todayDt.getTime();
-    let guard = 0;
-    while (cur.getTime() <= endMs && guard < 1500) {
-      dates.push(omHmFormatYmd(cur));
-      cur = omHmAddDays(cur, 1);
-      guard++;
-    }
-    if (!dates.length) dates.push(norm.todayStr);
-    return dates;
+    const denom = Math.max(1, elapsedDays || dateKeys.length);
+    return {
+      totalTokens,
+      totalCostUSD,
+      activeDays,
+      elapsedDays: denom,
+      dailyAverageUSD: totalCostUSD / denom,
+      activeDailyAverageUSD: activeDays > 0 ? totalCostUSD / activeDays : 0
+    };
   }
 
-  function computeLevel(val, maxVal) {
-    if (!(val > 0) || !(maxVal > 0)) return 0;
-    const ratio = val / maxVal;
-    if (ratio >= 0.72) return 4;
-    if (ratio >= 0.44) return 3;
-    if (ratio >= 0.2) return 2;
-    return 1;
+  function computeWindow(norm, copy) {
+    const today = omHmParseYmd(norm.todayStr) || new Date();
+    const firstDate = omHmParseYmd(norm.earliestDate) || today;
+    const totalDays = 52 * 7; // 与 v0.9.3 computeTimelineWindow 一致：52 周 = 364 天
+    const elapsedDays = Math.max(0, Math.floor((today.getTime() - firstDate.getTime()) / 86400000)) + 1;
+
+    let winStart;
+    let winEnd;
+    let canPrev = false;
+    let canNext = false;
+
+    if (elapsedDays <= totalDays) {
+      st.pageOffset = 0;
+      winStart = new Date(firstDate.getFullYear(), firstDate.getMonth(), firstDate.getDate());
+      winEnd = omHmAddDays(winStart, totalDays - 1);
+    } else {
+      const latestStart = omHmAddDays(today, -(totalDays - 1));
+      const stepDays = 26 * 7;
+      let candidateStart = omHmAddDays(latestStart, st.pageOffset * stepDays);
+      if (candidateStart.getTime() <= firstDate.getTime()) {
+        candidateStart = new Date(firstDate.getFullYear(), firstDate.getMonth(), firstDate.getDate());
+        const maxBackSteps = -Math.ceil((latestStart.getTime() - firstDate.getTime()) / (stepDays * 86400000));
+        if (st.pageOffset < maxBackSteps) st.pageOffset = maxBackSteps;
+      }
+      winStart = candidateStart;
+      winEnd = omHmAddDays(winStart, totalDays - 1);
+      canPrev = winStart.getTime() > firstDate.getTime();
+      canNext = st.pageOffset < 0;
+    }
+
+    let rangeText = `${omHmFormatDotYmd(winStart)} – ${omHmFormatDotYmd(winEnd)}`;
+    let targetYear = today.getFullYear();
+    let targetMonth = today.getMonth();
+
+    if (st.range === 'month') {
+      const targetMonthDate = new Date(today.getFullYear(), today.getMonth() + st.monthOffset, 1);
+      targetYear = targetMonthDate.getFullYear();
+      targetMonth = targetMonthDate.getMonth();
+      const targetMonthKey = targetYear * 12 + targetMonth;
+      const firstMonthKey = firstDate.getFullYear() * 12 + firstDate.getMonth();
+      if (targetMonthKey < firstMonthKey) {
+        st.monthOffset = firstMonthKey - (today.getFullYear() * 12 + today.getMonth());
+        const clamped = new Date(today.getFullYear(), today.getMonth() + st.monthOffset, 1);
+        targetYear = clamped.getFullYear();
+        targetMonth = clamped.getMonth();
+      }
+      canPrev = (targetYear * 12 + targetMonth) > firstMonthKey;
+      canNext = st.monthOffset < 0;
+      const mDisp = st.lang === 'en' ? String(targetMonth + 1).padStart(2, '0') : String(targetMonth + 1);
+      rangeText = omHmFmtTpl(copy.monthFmt, { y: targetYear, m: mDisp });
+    } else if (st.range === 'year') {
+      const thisY = today.getFullYear();
+      targetYear = thisY + st.yearOffset;
+      const firstY = firstDate.getFullYear();
+      if (targetYear < firstY) {
+        st.yearOffset = firstY - thisY;
+        targetYear = firstY;
+      }
+      canPrev = targetYear > firstY;
+      canNext = st.yearOffset < 0;
+      rangeText = targetYear === thisY
+        ? omHmFmtTpl(copy.yearToTodayFmt, { y: targetYear })
+        : omHmFmtTpl(copy.yearFmt, { y: targetYear });
+    } else if (st.range === 'all') {
+      const activeEnd = winEnd.getTime() > today.getTime() ? today : winEnd;
+      rangeText = `${omHmFormatDotYmd(winStart)} – ${omHmFormatDotYmd(activeEnd)}`;
+    }
+
+    return {
+      today,
+      todayKey: norm.todayStr,
+      firstStr: norm.hasFirstUse ? norm.earliestDate : '',
+      firstDate,
+      winStart,
+      winEnd,
+      activeEnd: winEnd.getTime() > today.getTime() ? today : winEnd,
+      totalDays,
+      targetYear,
+      targetMonth,
+      canPrev,
+      canNext,
+      rangeText
+    };
+  }
+
+  function resolveStageWidth() {
+    try {
+      const r = wrap.getBoundingClientRect?.() || containerEl.getBoundingClientRect?.();
+      if (r && Number.isFinite(r.width) && r.width > 160) {
+        st.lastContainerWidth = Math.floor(r.width);
+        return st.lastContainerWidth;
+      }
+    } catch { }
+    return st.lastContainerWidth > 160 ? st.lastContainerWidth : 680;
+  }
+
+  function createSvgNode(tag) {
+    if (doc && typeof doc.createElementNS === 'function') {
+      return doc.createElementNS('http://www.w3.org/2000/svg', tag);
+    }
+    return doc.createElement(tag);
+  }
+
+  function resolveSeriesColor(tokens, mode, lvl, scaleOverride = null) {
+    const scale = Array.isArray(scaleOverride) && scaleOverride.length === 5
+      ? scaleOverride
+      : resolveEffectiveScale(omHmDetectLightTheme(containerEl, st.opts.theme));
+    const idx = Math.max(0, Math.min(4, Number(lvl) || 0));
+    if (tokens > 0 && idx > 0) return scale[idx];
+    return scale[0] || `var(--om-hm-lvl-${idx})`;
+  }
+
+  function locateDayInDaily(ymd) {
+    if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return;
+    const norm = omHmNormalizePayload(st.data, st.opts);
+    const targetDt = omHmParseYmd(ymd);
+    const todayDt = omHmParseYmd(norm.todayStr) || new Date();
+    const firstDt = omHmParseYmd(norm.earliestDate) || todayDt;
+    // 若历史超过一年且目标日不在当前页，自动算出包含该日的半年度分页偏移
+    const elapsedDays = Math.max(0, Math.floor((todayDt.getTime() - firstDt.getTime()) / 86400000)) + 1;
+    if (elapsedDays > 364 && targetDt) {
+      const latestStart = omHmAddDays(todayDt, -363);
+      if (targetDt.getTime() < latestStart.getTime()) {
+        const stepDays = 26 * 7;
+        const diffDays = Math.ceil((latestStart.getTime() - targetDt.getTime()) / 86400000);
+        st.pageOffset = -Math.ceil(diffDays / stepDays);
+      } else {
+        st.pageOffset = 0;
+      }
+    }
+    st.cumLinkedDailyDate = ymd;
+    st.range = 'day';
+    st.selectedDate = ymd;
+    st.opts.onRangeChange?.('day');
+    st.opts.onSelectDate?.(ymd, st.dayByDate.get(ymd) || norm.merged[ymd] || null);
+    notifyNavState();
+    renderAll();
   }
 
   function renderAll() {
     if (st.disposed) return;
-    applyCustomLevelVars();
+    const isLight = omHmDetectLightTheme(containerEl, st.opts.theme);
+    wrap.setAttribute('data-theme', isLight ? 'light' : 'dark');
+    const effectiveScale = applyCustomLevelVars(isLight);
+
     const copy = OM_PROFILE_HM_I18N[st.lang] || OM_PROFILE_HM_I18N['zh-CN'];
     const norm = omHmNormalizePayload(st.data, st.opts);
-    const dates = buildRangeDates(norm);
+    const win = computeWindow(norm, copy);
+    const core = (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterCore) ? globalThis.__AGContextMeterCore : {};
+    const stageW = resolveStageWidth();
+    const isNarrow = stageW < 460;
 
     st.dayByDate.clear();
-    let runningCum = 0;
-    const series = dates.map((dk, idx) => {
+    const ensureDayRecord = (dk) => {
+      if (st.dayByDate.has(dk)) return st.dayByDate.get(dk);
       const base = norm.merged[dk] || { date: dk, total: 0, input: 0, cache: 0, output: 0, costUSD: 0, calls: 0, sessions: 0 };
-      const costUSD = computeDayCost(base, dk, norm);
-      runningCum += base.total;
-      const rec = {
-        ...base,
-        colIndex: idx,
-        costUSD,
-        cumulativeTokens: runningCum
-      };
+      const rec = { ...base, costUSD: computeDayCost(base, dk, norm) };
       st.dayByDate.set(dk, rec);
       return rec;
-    });
-
-    // 数据刷新后，如果已选中的日期仍在当前日期序列中则保留并刷新数字，否则才清空选中状态
-    if (st.selectedDate && !st.dayByDate.has(st.selectedDate)) {
-      st.selectedDate = null;
-      st.opts.onSelectDate?.(null, null);
-    }
-
-    const metricMax = st.range === 'all'
-      ? Math.max(1, runningCum)
-      : Math.max(1, ...series.map(d => d.total));
-
-    const activeDaysCount = series.filter(d => d.total > 0).length;
-    const rangeTokens = series.reduce((s, d) => s + d.total, 0);
-    const rangeCost = series.reduce((s, d) => s + d.costUSD, 0);
+    };
 
     wrap.setAttribute('data-om-hm-active-range', st.range);
-    wrap.setAttribute('data-earliest-date', dates[0] || norm.earliestDate);
-    wrap.setAttribute('data-today-date', dates[dates.length - 1] || norm.todayStr);
+    wrap.setAttribute('data-earliest-date', norm.earliestDate);
+    wrap.setAttribute('data-today-date', norm.todayStr);
 
     const frag = doc.createDocumentFragment();
 
-    // 1. 顶栏：标题 + 首次使用日期 + 5 档视图切换（每天 / 每周 / 每月 / 今年 / 累计总量）
+    // 1. 顶栏：标题 + 首次使用徽章 + 区间翻页导航 + 5 档切换胶囊
     const hdr = doc.createElement('div');
     hdr.className = 'om-hm-header';
 
@@ -72552,11 +74792,55 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     const titleEl = doc.createElement('div');
     titleEl.className = 'om-hm-title';
     titleEl.textContent = copy.title;
-    const metaEl = doc.createElement('span');
-    metaEl.className = 'om-hm-meta';
-    metaEl.textContent = `${copy.firstUsePrefix} ${norm.earliestDate} · ${dates[0]} → ${dates[dates.length - 1]}`;
+
+    const firstBadge = doc.createElement('span');
+    firstBadge.className = 'om-hm-first-badge';
+    firstBadge.setAttribute('data-om-hm-first-use', 'true');
+    firstBadge.textContent = norm.hasFirstUse ? `${copy.firstUsePrefix} ${norm.earliestDate}` : copy.firstUseNone;
+
+    const winNav = doc.createElement('div');
+    winNav.className = 'om-hm-win-nav';
+    const prevBtn = doc.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'om-hm-nav-btn';
+    prevBtn.setAttribute('data-om-hm-nav', 'prev');
+    prevBtn.title = copy.navPrevTitle;
+    prevBtn.textContent = '‹';
+    prevBtn.disabled = !win.canPrev;
+    prevBtn.addEventListener('click', () => {
+      if (st.range === 'month') st.monthOffset -= 1;
+      else if (st.range === 'year') st.yearOffset -= 1;
+      else st.pageOffset -= 1;
+      notifyNavState();
+      renderAll();
+    });
+
+    const rangeLbl = doc.createElement('span');
+    rangeLbl.setAttribute('data-om-hm-win-range', 'true');
+    rangeLbl.textContent = win.rangeText;
+
+    const nextBtn = doc.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'om-hm-nav-btn';
+    nextBtn.setAttribute('data-om-hm-nav', 'next');
+    nextBtn.title = copy.navNextTitle;
+    nextBtn.textContent = '›';
+    nextBtn.disabled = !win.canNext;
+    nextBtn.addEventListener('click', () => {
+      if (st.range === 'month') { if (st.monthOffset < 0) st.monthOffset += 1; }
+      else if (st.range === 'year') { if (st.yearOffset < 0) st.yearOffset += 1; }
+      else { if (st.pageOffset < 0) st.pageOffset += 1; }
+      notifyNavState();
+      renderAll();
+    });
+
+    winNav.appendChild(prevBtn);
+    winNav.appendChild(rangeLbl);
+    winNav.appendChild(nextBtn);
+
     titleGrp.appendChild(titleEl);
-    titleGrp.appendChild(metaEl);
+    titleGrp.appendChild(firstBadge);
+    titleGrp.appendChild(winNav);
 
     const rangeWrap = doc.createElement('div');
     rangeWrap.className = 'om-hm-ranges';
@@ -72584,44 +74868,33 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           st.opts.onSelectDate?.(null, null);
         }
         st.opts.onRangeChange?.(rk);
+        notifyNavState();
         renderAll();
       });
       rangeWrap.appendChild(btn);
     }
-
     hdr.appendChild(titleGrp);
     hdr.appendChild(rangeWrap);
     frag.appendChild(hdr);
 
-    // 2. 左起自然日点阵矩阵（每列 = 1 个自然日，首列最早，末列今天，Codex 柔和圆角点阵）
-    const scrollEl = doc.createElement('div');
-    scrollEl.className = 'om-hm-scroll';
-    const matrixEl = doc.createElement('div');
-    matrixEl.className = 'om-hm-matrix';
-    matrixEl.setAttribute('data-om-hm-grid', 'true');
-    matrixEl.setAttribute('data-col-count', String(series.length));
-
-    let lastMonthTag = '';
+    // 底部提示栏与原地明细槽位
     const hoverBar = doc.createElement('span');
     hoverBar.className = 'om-hm-meta';
     hoverBar.setAttribute('data-om-hm-hover-bar', 'true');
-    hoverBar.textContent = copy.hoverHint;
+    const defaultHoverText = st.range === 'week'
+      ? copy.hoverHintWeek
+      : (st.range === 'year' ? copy.hoverHintYear : (st.range === 'all' ? copy.hoverHintAll : copy.hoverHint));
+    hoverBar.textContent = defaultHoverText;
 
-    const cellByDate = new Map();
     const detailSlot = doc.createElement('div');
     detailSlot.setAttribute('data-om-hm-detail-slot', 'true');
 
+    const cellByDate = new Map();
+
     const renderDayDetailInPlace = () => {
       detailSlot.replaceChildren();
-      if (!st.selectedDate) return;
-      const selDay = st.dayByDate.get(st.selectedDate) || {
-        date: st.selectedDate,
-        total: 0,
-        input: 0,
-        cache: 0,
-        output: 0,
-        costUSD: 0
-      };
+      if (!st.selectedDate || (st.range !== 'day' && st.range !== 'month')) return;
+      const selDay = ensureDayRecord(st.selectedDate);
       const detail = doc.createElement('section');
       detail.className = 'om-hm-day-detail';
       detail.setAttribute('data-om-hm-day-detail', 'true');
@@ -72636,9 +74909,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       closeBtn.className = 'om-hm-btn';
       closeBtn.setAttribute('data-om-hm-detail-close', 'true');
       closeBtn.textContent = copy.detailClose;
-      closeBtn.addEventListener('click', () => {
-        syncSelectionInPlace(null);
-      });
+      closeBtn.addEventListener('click', () => { syncSelectionInPlace(null); });
       dHdr.appendChild(dTitle);
       dHdr.appendChild(closeBtn);
       detail.appendChild(dHdr);
@@ -72703,133 +74974,1290 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         noM.textContent = copy.detailNoModels;
         detail.appendChild(noM);
       }
-
       detailSlot.appendChild(detail);
     };
 
     const syncSelectionInPlace = (nextDate) => {
       st.selectedDate = nextDate || null;
+      if (!st.selectedDate) st.cumLinkedDailyDate = null;
       for (const [dk, cEl] of cellByDate.entries()) {
         const active = st.selectedDate === dk;
         cEl.setAttribute('data-selected', active ? 'true' : 'false');
         cEl.setAttribute('aria-pressed', active ? 'true' : 'false');
       }
       renderDayDetailInPlace();
-      const detailRec = st.selectedDate ? (st.dayByDate.get(st.selectedDate) || null) : null;
+      const detailRec = st.selectedDate ? ensureDayRecord(st.selectedDate) : null;
       st.opts.onSelectDate?.(st.selectedDate, detailRec);
     };
     st.syncSelectionInPlace = syncSelectionInPlace;
 
-    for (const day of series) {
-      const col = doc.createElement('div');
-      col.className = 'om-hm-day-col';
-      col.setAttribute('data-om-hm-col', String(day.colIndex));
+    // 2. 主绘图舞台（按五档分别恢复 v0.9.3 专属图形与交互）
+    const stageEl = doc.createElement('div');
+    stageEl.className = `om-hm-stage${st.range === 'all' ? ' is-cum-active' : ''}`;
+    stageEl.setAttribute('data-om-hm-stage', st.range);
 
-      const metricVal = st.range === 'all' ? day.cumulativeTokens : day.total;
-      const lvl = day.total > 0 ? computeLevel(metricVal, metricMax) : 0;
-      const isSel = st.selectedDate === day.date;
+    let summaryDateKeys = [];
+    const shortMonthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-      const cell = doc.createElement('button');
-      cell.type = 'button';
-      cell.className = 'om-hm-cell om-hm-cell--codex';
-      cell.setAttribute('data-om-hm-cell', 'true');
-      cell.setAttribute('data-date', day.date);
-      cell.setAttribute('data-col-index', String(day.colIndex));
-      cell.setAttribute('data-level', String(lvl));
-      cell.setAttribute('data-selected', isSel ? 'true' : 'false');
-      cell.setAttribute('data-has-data', day.total > 0 ? 'true' : 'false');
-      cell.setAttribute('aria-pressed', isSel ? 'true' : 'false');
-      cell.title = `${day.date} · ${omHmShortTok(day.total)} tok · ${omHmFormatUsd(day.costUSD)}`;
-      cell.addEventListener('click', (ev) => {
-        if (ev && ev.__omHmCellHandled) return;
-        if (ev) ev.__omHmCellHandled = true;
-        const nextDate = st.selectedDate === day.date ? null : day.date;
-        syncSelectionInPlace(nextDate);
-      });
-      cellByDate.set(day.date, cell);
+    if (st.range === 'day') {
+      // ===== 档位 1：每天（52 周 × 7 行经典网格） =====
+      const dailyShell = doc.createElement('div');
+      dailyShell.className = 'om-hm-daily-shell';
+      const colsBox = doc.createElement('div');
+      colsBox.className = 'om-hm-grid-cols';
+      colsBox.setAttribute('data-om-hm-grid', 'true');
+      colsBox.setAttribute('data-col-count', '52');
+      const monthsBox = doc.createElement('div');
+      monthsBox.className = 'om-hm-months';
 
-      // Codex 风格 5 格柔和圆角点阵柱（下往上点亮，直观表达强度同时整列可点无死区）
-      const stack = doc.createElement('span');
-      stack.className = 'om-hm-dots-stack';
-      const litPips = day.total > 0 ? Math.max(1, lvl + 1) : 0;
-      for (let p = 0; p < 5; p++) {
-        const pip = doc.createElement('span');
-        pip.className = 'om-hm-dot-pip';
-        if (p < litPips) {
-          const pipLvl = Math.min(4, Math.max(1, p + 1));
-          pip.style.background = `var(--om-hm-lvl-${pipLvl})`;
-        } else {
-          pip.style.background = 'var(--om-hm-lvl-0)';
+      const list = [];
+      for (let i = 0; i < win.totalDays; i++) {
+        const d = omHmAddDays(win.winStart, i);
+        const key = omHmFormatYmd(d);
+        const isFuture = d.getTime() > win.today.getTime();
+        const rec = ensureDayRecord(key);
+        const isUnactivated = !isFuture && rec.total === 0 && Boolean(win.firstStr && key < win.firstStr);
+        list.push({ date: d, key, rec, isFuture, isToday: key === win.todayKey, isUnactivated });
+        summaryDateKeys.push(key);
+      }
+
+      if (st.selectedDate && !list.some(x => x.key === st.selectedDate)) {
+        st.selectedDate = null;
+        st.opts.onSelectDate?.(null, null);
+      }
+
+      const monthMarkers = [];
+      let lastM = -1;
+      let lastCol = -10;
+
+      for (let c = 0; c < 52; c++) {
+        const col = doc.createElement('div');
+        col.className = 'om-hm-week-col';
+        col.setAttribute('data-week-col', String(c));
+        const slice = list.slice(c * 7, (c + 1) * 7);
+        const mNum = slice[0].date.getMonth() + 1;
+        if (mNum !== lastM) {
+          if (c - lastCol >= 3 && 52 - c >= 2) {
+            monthMarkers.push({ month: mNum, colIdx: c });
+            lastCol = c;
+          }
+          lastM = mNum;
         }
-        stack.appendChild(pip);
-      }
-      cell.appendChild(stack);
 
-      const mTag = day.date.slice(0, 7);
-      const axis = doc.createElement('span');
-      axis.className = 'om-hm-axis-lbl';
-      if (day.colIndex === 0 || mTag !== lastMonthTag || day.colIndex === series.length - 1) {
-        axis.textContent = day.date.slice(5);
-        lastMonthTag = mTag;
+        for (let rIdx = 0; rIdx < 7; rIdx++) {
+          const item = slice[rIdx];
+          const lvl = omHmResolveLvl(item.rec.total);
+          const isSel = st.selectedDate === item.key;
+          const isLinked = Boolean(st.cumLinkedDailyDate && item.key === st.cumLinkedDailyDate);
+          const cell = doc.createElement('button');
+          cell.type = 'button';
+          cell.className = `om-hm-cell${item.isFuture ? ' is-future' : ''}${item.isUnactivated ? ' is-unactivated' : ''}${item.isToday ? ' is-today' : ''}${isLinked ? ' is-cum-linked' : ''}`;
+          cell.setAttribute('data-om-hm-cell', 'true');
+          cell.setAttribute('data-date', item.key);
+          cell.setAttribute('data-level', String(lvl));
+          cell.setAttribute('data-tokens', String(item.rec.total));
+          cell.setAttribute('data-selected', isSel ? 'true' : 'false');
+          cell.setAttribute('data-has-data', item.rec.total > 0 ? 'true' : 'false');
+          cell.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+          const statusSuffix = item.isToday ? copy.todayBadge : (item.key === win.firstStr ? copy.firstUseBadge : '');
+          cell.title = item.rec.total > 0
+            ? `${item.key}${statusSuffix} · ${omHmShortTok(item.rec.total)} Tokens · ${omHmFormatUsd(item.rec.costUSD)}`
+            : `${item.key}${statusSuffix} · ${item.isFuture ? copy.futureTip : (item.isUnactivated ? copy.unactivatedTip : '0 Tokens')}`;
+          // 统一读取与图例同源的 --om-hm-lvl-0..4 最终色阶，确保每档热力格与图例色值严格一致
+          cell.setAttribute('data-heat-color', effectiveScale[lvl] || '');
+          cell.addEventListener('click', (ev) => {
+            if (ev && ev.__omHmCellHandled) return;
+            if (ev) ev.__omHmCellHandled = true;
+            syncSelectionInPlace(st.selectedDate === item.key ? null : item.key);
+          });
+          cellByDate.set(item.key, cell);
+          col.appendChild(cell);
+        }
+        colsBox.appendChild(col);
+      }
+
+      monthMarkers.forEach(mm => {
+        const lbl = doc.createElement('span');
+        lbl.className = 'om-hm-month-item';
+        lbl.style.left = `${mm.colIdx * 14}px`;
+        lbl.textContent = st.lang === 'en' ? (shortMonthsEn[mm.month - 1] || String(mm.month)) : `${mm.month}月`;
+        monthsBox.appendChild(lbl);
+      });
+
+      colsBox.addEventListener('click', (ev) => {
+        if (ev && ev.__omHmCellHandled) return;
+        const targetCell = ev?.target?.closest?.('[data-om-hm-cell="true"]');
+        if (!targetCell) return;
+        const dk = targetCell.getAttribute('data-date');
+        if (!dk) return;
+        if (ev) ev.__omHmCellHandled = true;
+        syncSelectionInPlace(st.selectedDate === dk ? null : dk);
+      });
+      const updateHovered = (ev) => {
+        const targetCell = ev?.target?.closest?.('[data-om-hm-cell="true"]');
+        if (!targetCell) return;
+        const dk = targetCell.getAttribute('data-date');
+        if (!dk) return;
+        const d = ensureDayRecord(dk);
+        hoverBar.textContent = `${d.date} · ${omHmShortTok(d.total)} tok · ${omHmFormatUsd(d.costUSD)}`;
+      };
+      const resetHovered = () => { hoverBar.textContent = copy.hoverHint; };
+      colsBox.addEventListener('mouseover', updateHovered);
+      colsBox.addEventListener('focusin', updateHovered);
+      colsBox.addEventListener('mouseleave', resetHovered);
+      colsBox.addEventListener('focusout', resetHovered);
+
+      dailyShell.appendChild(colsBox);
+      dailyShell.appendChild(monthsBox);
+      stageEl.appendChild(dailyShell);
+      renderDayDetailInPlace();
+    } else if (st.range === 'week') {
+      // ===== 档位 2：每周（52 周柱状图 + 量级参考线 + 日期轴 + 点击展开周 7 日明细） =====
+      const weeklyWrap = doc.createElement('div');
+      weeklyWrap.className = 'om-hm-weekly-wrap';
+      const box = doc.createElement('div');
+      box.className = 'om-hm-weekly-box';
+      box.setAttribute('data-om-hm-weekly', 'true');
+      const axisBox = doc.createElement('div');
+      axisBox.className = 'om-hm-weekly-axis';
+      axisBox.setAttribute('data-om-hm-weekly-axis', 'true');
+
+      const todayTs = win.today.getTime();
+      const weeksData = [];
+      let maxWeekTokens = 0;
+
+      for (let c = 0; c < 52; c++) {
+        let sum = 0;
+        let costSum = 0;
+        let activeDays = 0;
+        const weekDays = [];
+        let sDate = null;
+        let eDate = null;
+        for (let r = 0; r < 7; r++) {
+          const d = omHmAddDays(win.winStart, c * 7 + r);
+          const k = omHmFormatYmd(d);
+          if (!sDate) sDate = d;
+          eDate = d;
+          summaryDateKeys.push(k);
+          const rec = ensureDayRecord(k);
+          sum += rec.total;
+          costSum += rec.costUSD;
+          if (rec.total > 0) activeDays += 1;
+          weekDays.push({ date: k, rec, isFuture: d.getTime() > todayTs });
+        }
+        const isFutureWeek = Boolean(sDate && sDate.getTime() > todayTs && sum === 0);
+        if (!isFutureWeek && sum > maxWeekTokens) maxWeekTokens = sum;
+        weeksData.push({
+          idx: c,
+          sum,
+          costSum,
+          activeDays,
+          sDate,
+          eDate,
+          startKey: omHmFormatYmd(sDate),
+          endKey: omHmFormatYmd(eDate),
+          days: weekDays,
+          isFutureWeek
+        });
+      }
+
+      if (st.selectedWeekStart && !weeksData.some(w => w.startKey === st.selectedWeekStart)) {
+        st.selectedWeekStart = null;
+      }
+
+      const chartPxHeight = 96;
+      const env = typeof core.resolveScaleEnvelope === 'function'
+        ? core.resolveScaleEnvelope(maxWeekTokens, 'weekly')
+        : omHmFallbackResolveScaleEnvelope(maxWeekTokens, 'weekly');
+      box.setAttribute('data-scale-tier', env.tier || '');
+
+      const ticks = Array.isArray(env.refTicks) ? env.refTicks : [];
+      const lastTickVal = ticks.length ? ticks[ticks.length - 1] : 0;
+      const visibleTicks = ticks.length > 3 ? [ticks[0], ticks[ticks.length - 2], lastTickVal] : ticks;
+      visibleTicks.forEach(tickVal => {
+        if (!(tickVal > 0)) return;
+        const tickRes = typeof core.mapBarHeightPx === 'function'
+          ? core.mapBarHeightPx(tickVal, env, chartPxHeight, { minPx: 3.0, scaleKind: 'weekly' })
+          : omHmFallbackMapBarHeightPx(tickVal, env, chartPxHeight, { minPx: 3.0 });
+        const line = doc.createElement('div');
+        line.className = 'om-hm-w-ref-line';
+        line.style.bottom = `${(3 + tickRes.height).toFixed(2)}px`;
+        const lbl = doc.createElement('span');
+        lbl.className = 'om-hm-w-ref-lbl';
+        const isCeilingOverflow = Boolean(env.overflow && tickVal === lastTickVal);
+        lbl.textContent = isCeilingOverflow ? `${omHmCompactTick(tickVal)}+` : omHmCompactTick(tickVal);
+        line.appendChild(lbl);
+        box.appendChild(line);
+      });
+
+      const weekColMap = new Map();
+      const renderWeekDetail = () => {
+        detailSlot.replaceChildren();
+        if (!st.selectedWeekStart) return;
+        const w = weeksData.find(x => x.startKey === st.selectedWeekStart);
+        if (!w) return;
+        const detail = doc.createElement('section');
+        detail.className = 'om-hm-day-detail';
+        detail.setAttribute('data-om-hm-week-detail', 'true');
+        detail.setAttribute('data-week-start', w.startKey);
+
+        const dHdr = doc.createElement('div');
+        dHdr.className = 'om-hm-detail-hdr';
+        const dTitle = doc.createElement('strong');
+        dTitle.textContent = `${copy.weekDetailTitle} · ${w.startKey} – ${w.endKey}`;
+        const closeBtn = doc.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'om-hm-btn';
+        closeBtn.textContent = copy.detailClose;
+        closeBtn.addEventListener('click', () => {
+          st.selectedWeekStart = null;
+          for (const [wk, elBtn] of weekColMap.entries()) elBtn.setAttribute('data-selected', 'false');
+          notifyNavState();
+          renderWeekDetail();
+        });
+        dHdr.appendChild(dTitle);
+        dHdr.appendChild(closeBtn);
+        detail.appendChild(dHdr);
+
+        const statGrid = doc.createElement('div');
+        statGrid.className = 'om-hm-detail-grid';
+        for (const [k, v] of [
+          [copy.detailTotal, omHmShortTok(w.sum)],
+          [copy.detailCost, omHmFormatUsd(w.costSum)],
+          [copy.weekDailyAvg, omHmFormatUsd(w.costSum / 7)],
+          [copy.weekActiveDays, `${w.activeDays} / 7`]
+        ]) {
+          const sb = doc.createElement('div');
+          sb.className = 'om-hm-detail-stat';
+          const ke = doc.createElement('div');
+          ke.className = 'om-hm-detail-k';
+          ke.textContent = k;
+          const ve = doc.createElement('div');
+          ve.className = 'om-hm-detail-v';
+          ve.textContent = v;
+          sb.appendChild(ke);
+          sb.appendChild(ve);
+          statGrid.appendChild(sb);
+        }
+        detail.appendChild(statGrid);
+
+        const listTitle = doc.createElement('div');
+        listTitle.className = 'om-hm-detail-k';
+        listTitle.textContent = copy.weekDaysList;
+        detail.appendChild(listTitle);
+
+        const dayGrid = doc.createElement('div');
+        dayGrid.className = 'om-hm-cum-week-days';
+        w.days.forEach(dItem => {
+          const btn = doc.createElement('button');
+          btn.type = 'button';
+          btn.className = 'om-hm-cum-day-btn';
+          btn.setAttribute('data-day-date', dItem.date);
+          const lSpan = doc.createElement('span');
+          lSpan.textContent = dItem.date;
+          const rSpan = doc.createElement('span');
+          const pct = w.sum > 0 && dItem.rec.total > 0 ? ` (${((dItem.rec.total / w.sum) * 100).toFixed(0)}%)` : '';
+          rSpan.textContent = dItem.rec.total > 0 ? `${omHmShortTok(dItem.rec.total)}${pct}` : '0';
+          btn.appendChild(lSpan);
+          btn.appendChild(rSpan);
+          btn.addEventListener('click', () => locateDayInDaily(dItem.date));
+          dayGrid.appendChild(btn);
+        });
+        detail.appendChild(dayGrid);
+        detailSlot.appendChild(detail);
+      };
+
+      let lastAxisMonth = -1;
+      let lastAxisIdx = -10;
+      const minWeekGap = isNarrow ? 8 : 4;
+
+      weeksData.forEach((w, idx) => {
+        const col = doc.createElement('button');
+        col.type = 'button';
+        col.className = 'om-hm-w-col';
+        col.setAttribute('data-om-hm-week-bar', 'true');
+        col.setAttribute('data-week-start', w.startKey);
+        col.setAttribute('data-week-end', w.endKey);
+        col.setAttribute('data-tokens', String(w.sum));
+        col.setAttribute('data-active-days', String(w.activeDays));
+        col.setAttribute('data-selected', st.selectedWeekStart === w.startKey ? 'true' : 'false');
+        const rangeLabel = `${omHmFormatDotYmd(w.sDate)} - ${w.eDate.getMonth() + 1}.${w.eDate.getDate()}`;
+        col.title = w.sum > 0
+          ? `${rangeLabel} · ${omHmShortTok(w.sum)} Tokens · ${omHmFormatUsd(w.costSum)}`
+          : `${rangeLabel} · ${w.isFutureWeek ? copy.futureTip : '0 Tokens'}`;
+
+        const fill = doc.createElement('div');
+        if (w.sum <= 0 || w.isFutureWeek) {
+          fill.className = 'om-hm-w-fill is-empty';
+          fill.style.height = '1px';
+        } else {
+          const barRes = typeof core.mapBarHeightPx === 'function'
+            ? core.mapBarHeightPx(w.sum, env, chartPxHeight, { minPx: 3.0, scaleKind: 'weekly' })
+            : omHmFallbackMapBarHeightPx(w.sum, env, chartPxHeight, { minPx: 3.0 });
+          fill.className = `om-hm-w-fill${barRes.overflow ? ' is-overflow' : ''}`;
+          fill.style.height = `${barRes.height.toFixed(2)}px`;
+          const wLvl = omHmResolveWeeklyLvl(w.sum, maxWeekTokens);
+          fill.style.backgroundColor = resolveSeriesColor(w.sum, 'weekly', wLvl);
+        }
+        col.appendChild(fill);
+
+        const onEnter = () => {
+          hoverBar.textContent = `${rangeLabel} · ${omHmShortTok(w.sum)} tok · ${omHmFormatUsd(w.costSum)} (${w.activeDays}/7)`;
+        };
+        const onLeave = () => { hoverBar.textContent = copy.hoverHintWeek; };
+        col.addEventListener('mouseenter', onEnter);
+        col.addEventListener('focus', onEnter);
+        col.addEventListener('mouseleave', onLeave);
+        col.addEventListener('blur', onLeave);
+        col.addEventListener('click', () => {
+          st.selectedWeekStart = st.selectedWeekStart === w.startKey ? null : w.startKey;
+          for (const [wk, elBtn] of weekColMap.entries()) {
+            elBtn.setAttribute('data-selected', st.selectedWeekStart === wk ? 'true' : 'false');
+          }
+          notifyNavState();
+          renderWeekDetail();
+        });
+        weekColMap.set(w.startKey, col);
+        box.appendChild(col);
+
+        const mNum = w.sDate.getMonth() + 1;
+        if (idx === 0 || (mNum !== lastAxisMonth && idx - lastAxisIdx >= minWeekGap && 52 - idx >= 2)) {
+          const ax = doc.createElement('span');
+          ax.className = 'om-hm-weekly-axis-lbl';
+          ax.style.left = `${((idx + 0.5) / 52) * 100}%`;
+          ax.textContent = idx === 0
+            ? omHmFormatShortDot(w.startKey)
+            : (st.lang === 'en' ? (shortMonthsEn[mNum - 1] || String(mNum)) : `${mNum}月`);
+          axisBox.appendChild(ax);
+          lastAxisMonth = mNum;
+          lastAxisIdx = idx;
+        }
+      });
+
+      weeklyWrap.appendChild(box);
+      weeklyWrap.appendChild(axisBox);
+      stageEl.appendChild(weeklyWrap);
+      renderWeekDetail();
+    } else if (st.range === 'month') {
+      // ===== 档位 3：每月（自然月自适应方形网格 + 日期数字 + 点击当日明细） =====
+      const box = doc.createElement('div');
+      box.className = 'om-hm-monthly-box';
+      box.setAttribute('data-om-hm-monthly', 'true');
+
+      const daysInMonth = new Date(win.targetYear, win.targetMonth + 1, 0).getDate();
+      const W = Math.max(240, stageW - 24);
+      const H = isNarrow ? 132 : 104;
+      const gap = 5;
+      let bestR = 1;
+      let bestC = daysInMonth;
+      let bestS = 0;
+      for (let r = 1; r <= 7; r++) {
+        const c = Math.ceil(daysInMonth / r);
+        const s = Math.min((W - (c - 1) * gap) / c, (H - (r - 1) * gap) / r);
+        if (s > bestS) { bestS = s; bestR = r; bestC = c; }
+      }
+      bestS = Math.max(16, Math.floor(bestS));
+      const showDayNum = bestS >= 20;
+
+      const grid = doc.createElement('div');
+      grid.className = 'om-hm-month-grid';
+      grid.setAttribute('data-om-hm-grid', 'true');
+      grid.style.gridTemplateColumns = `repeat(${bestC}, ${bestS}px)`;
+      grid.style.gridAutoRows = `${bestS}px`;
+      grid.style.gap = `${gap}px`;
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const d = new Date(win.targetYear, win.targetMonth, day);
+        const k = omHmFormatYmd(d);
+        summaryDateKeys.push(k);
+        const isFuture = d.getTime() > win.today.getTime();
+        const isToday = k === win.todayKey;
+        const rec = ensureDayRecord(k);
+        const isUnactivated = !isFuture && rec.total === 0 && Boolean(win.firstStr && k < win.firstStr);
+        const lvl = omHmResolveLvl(rec.total);
+        const isSel = st.selectedDate === k;
+
+        const cell = doc.createElement('button');
+        cell.type = 'button';
+        cell.className = `om-hm-cell om-hm-month-cell${isFuture ? ' is-future' : ''}${isUnactivated ? ' is-unactivated' : ''}${isToday ? ' is-today' : ''}`;
+        cell.style.width = `${bestS}px`;
+        cell.style.height = `${bestS}px`;
+        cell.setAttribute('data-om-hm-cell', 'true');
+        cell.setAttribute('data-date', k);
+        cell.setAttribute('data-level', String(lvl));
+        cell.setAttribute('data-tokens', String(rec.total));
+        cell.setAttribute('data-selected', isSel ? 'true' : 'false');
+        cell.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+        cell.setAttribute('data-heat-color', effectiveScale[lvl] || '');
+        cell.title = `${k} · ${omHmShortTok(rec.total)} Tokens · ${omHmFormatUsd(rec.costUSD)}`;
+        if (showDayNum) {
+          const numSpan = doc.createElement('span');
+          numSpan.className = 'om-hm-month-cell-num';
+          numSpan.textContent = String(day);
+          cell.appendChild(numSpan);
+        }
+        cell.addEventListener('mouseenter', () => {
+          hoverBar.textContent = `${k} · ${omHmShortTok(rec.total)} tok · ${omHmFormatUsd(rec.costUSD)}`;
+        });
+        cell.addEventListener('mouseleave', () => { hoverBar.textContent = copy.hoverHint; });
+        cell.addEventListener('click', () => {
+          syncSelectionInPlace(st.selectedDate === k ? null : k);
+        });
+        cellByDate.set(k, cell);
+        grid.appendChild(cell);
+      }
+
+      if (st.selectedDate && !summaryDateKeys.includes(st.selectedDate)) {
+        st.selectedDate = null;
+        st.opts.onSelectDate?.(null, null);
+      }
+
+      box.appendChild(grid);
+      stageEl.appendChild(box);
+      renderDayDetailInPlace();
+    } else if (st.range === 'year') {
+      // ===== 档位 4：今年（12 个月 SVG 气泡图 + 右侧同心参考环 + 点击展开月明细） =====
+      const box = doc.createElement('div');
+      box.className = 'om-hm-yearly-box';
+      box.setAttribute('data-om-hm-yearly', 'true');
+
+      const W = Math.max(320, stageW - 20);
+      const H = 108;
+      const thisYear = win.today.getFullYear();
+      const thisMonth = win.today.getMonth();
+      const firstYm = win.firstStr ? win.firstStr.slice(0, 7) : '';
+
+      const monthsData = [];
+      let maxMonthTokens = 0;
+
+      for (let m = 0; m < 12; m++) {
+        const daysCount = new Date(win.targetYear, m + 1, 0).getDate();
+        let mTokens = 0;
+        let mCost = 0;
+        let mActiveDays = 0;
+        const mDates = [];
+        for (let d = 1; d <= daysCount; d++) {
+          const dateObj = new Date(win.targetYear, m, d);
+          const k = omHmFormatYmd(dateObj);
+          mDates.push(k);
+          summaryDateKeys.push(k);
+          const rec = ensureDayRecord(k);
+          if (rec.total > 0) {
+            mTokens += rec.total;
+            mCost += rec.costUSD;
+            mActiveDays += 1;
+          }
+        }
+        const isCurrent = (win.targetYear === thisYear && m === thisMonth);
+        const isFuture = (win.targetYear > thisYear || (win.targetYear === thisYear && m > thisMonth));
+        const ym = `${win.targetYear}-${String(m + 1).padStart(2, '0')}`;
+        const isUnactivated = !isFuture && mTokens === 0 && Boolean(firstYm && ym < firstYm);
+        if (!isFuture && mTokens > maxMonthTokens) maxMonthTokens = mTokens;
+        monthsData.push({
+          ym,
+          monthIndex: m,
+          monthName: st.lang === 'en' ? (shortMonthsEn[m] || String(m + 1)) : `${m + 1}月`,
+          tokens: mTokens,
+          costUSD: mCost,
+          activeDays: mActiveDays,
+          daysCount,
+          dates: mDates,
+          isCurrent,
+          isFuture,
+          isUnactivated
+        });
+      }
+
+      const env = typeof core.resolveScaleEnvelope === 'function'
+        ? core.resolveScaleEnvelope(maxMonthTokens, 'yearly')
+        : omHmFallbackResolveScaleEnvelope(maxMonthTokens, 'yearly');
+      box.setAttribute('data-scale-tier', env.tier || '');
+
+      const svg = createSvgNode('svg');
+      svg.setAttribute('class', 'om-hm-yearly-svg');
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+      svg.setAttribute('width', String(W));
+      svg.setAttribute('height', String(H));
+
+      const refZoneW = Math.min(72, Math.max(54, Math.round(W * 0.11)));
+      const monthsWidth = Math.max(220, W - refZoneW);
+      const colW = monthsWidth / 12;
+      const cy = 44;
+      const labelY = H - 8;
+
+      const nonFutureTokens = monthsData.filter(x => !x.isFuture).map(x => x.tokens);
+      const allowPeak = typeof core.shouldShowYearlyPeakBadge === 'function'
+        ? core.shouldShowYearlyPeakBadge(nonFutureTokens)
+        : (nonFutureTokens.filter(v => v > 0).length >= 2 && Math.max(0, ...nonFutureTokens) >= 10e6);
+
+      let rawPeakIdx = -1;
+      let peakTokens = 0;
+      monthsData.forEach(item => {
+        if (!item.isFuture && item.tokens > peakTokens) {
+          peakTokens = item.tokens;
+          rawPeakIdx = item.monthIndex;
+        }
+      });
+      const peakMonthIndex = allowPeak ? rawPeakIdx : -1;
+
+      const refGroup = createSvgNode('g');
+      refGroup.setAttribute('class', 'yearly-ref-rings');
+      const refCx = monthsWidth + refZoneW / 2;
+      const ringsList = Array.isArray(env.refRings) && env.refRings.length ? env.refRings : [env.anchor];
+      ringsList.forEach(ringVal => {
+        const rInfo = typeof core.mapBubbleDiameter === 'function'
+          ? core.mapBubbleDiameter(ringVal, env)
+          : omHmFallbackMapBubbleDiameter(ringVal);
+        const ringCircle = createSvgNode('circle');
+        ringCircle.setAttribute('cx', String(refCx));
+        ringCircle.setAttribute('cy', String(cy));
+        ringCircle.setAttribute('r', rInfo.radius.toFixed(2));
+        ringCircle.setAttribute('fill', 'none');
+        ringCircle.setAttribute('stroke', 'rgba(148,163,184,0.32)');
+        ringCircle.setAttribute('stroke-width', '1');
+        ringCircle.setAttribute('stroke-dasharray', '2,2');
+        refGroup.appendChild(ringCircle);
+      });
+      const refCaption = createSvgNode('text');
+      refCaption.setAttribute('x', String(refCx));
+      refCaption.setAttribute('y', String(labelY));
+      refCaption.setAttribute('text-anchor', 'middle');
+      refCaption.setAttribute('font-size', '9.5');
+      refCaption.setAttribute('fill', 'var(--om-hm-muted)');
+      refCaption.textContent = env.label || '';
+      refGroup.appendChild(refCaption);
+      svg.appendChild(refGroup);
+
+      const renderMonthDetail = () => {
+        detailSlot.replaceChildren();
+        if (!st.selectedMonthKey) return;
+        const mItem = monthsData.find(x => x.ym === st.selectedMonthKey);
+        if (!mItem) return;
+        const detail = doc.createElement('section');
+        detail.className = 'om-hm-day-detail';
+        detail.setAttribute('data-om-hm-month-detail', 'true');
+        detail.setAttribute('data-month-key', mItem.ym);
+
+        const dHdr = doc.createElement('div');
+        dHdr.className = 'om-hm-detail-hdr';
+        const dTitle = doc.createElement('strong');
+        dTitle.textContent = `${copy.monthDetailTitle} · ${mItem.ym}`;
+        const actWrap = doc.createElement('div');
+        actWrap.style.cssText = 'display:flex;align-items:center;gap:6px;';
+        if (!mItem.isFuture) {
+          const jumpBtn = doc.createElement('button');
+          jumpBtn.type = 'button';
+          jumpBtn.className = 'om-hm-btn';
+          jumpBtn.textContent = copy.monthOpenView;
+          jumpBtn.addEventListener('click', () => {
+            const targetMonthOffset = (win.targetYear - thisYear) * 12 + (mItem.monthIndex - thisMonth);
+            st.monthOffset = Math.min(0, targetMonthOffset);
+            st.range = 'month';
+            st.selectedDate = null;
+            st.opts.onRangeChange?.('month');
+            notifyNavState();
+            renderAll();
+          });
+          actWrap.appendChild(jumpBtn);
+        }
+        const closeBtn = doc.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'om-hm-btn';
+        closeBtn.textContent = copy.detailClose;
+        closeBtn.addEventListener('click', () => {
+          st.selectedMonthKey = null;
+          notifyNavState();
+          renderMonthDetail();
+        });
+        actWrap.appendChild(closeBtn);
+        dHdr.appendChild(dTitle);
+        dHdr.appendChild(actWrap);
+        detail.appendChild(dHdr);
+
+        const statGrid = doc.createElement('div');
+        statGrid.className = 'om-hm-detail-grid';
+        for (const [k, v] of [
+          [copy.detailTotal, omHmShortTok(mItem.tokens)],
+          [copy.detailCost, omHmFormatUsd(mItem.costUSD)],
+          [copy.weekDailyAvg, omHmFormatUsd(mItem.costUSD / Math.max(1, mItem.daysCount))],
+          [copy.weekActiveDays, `${mItem.activeDays} / ${mItem.daysCount}`]
+        ]) {
+          const sb = doc.createElement('div');
+          sb.className = 'om-hm-detail-stat';
+          const ke = doc.createElement('div');
+          ke.className = 'om-hm-detail-k';
+          ke.textContent = k;
+          const ve = doc.createElement('div');
+          ve.className = 'om-hm-detail-v';
+          ve.textContent = v;
+          sb.appendChild(ke);
+          sb.appendChild(ve);
+          statGrid.appendChild(sb);
+        }
+        detail.appendChild(statGrid);
+        detailSlot.appendChild(detail);
+      };
+
+      monthsData.forEach((item, idx) => {
+        const cx = colW * idx + colW / 2;
+        const g = createSvgNode('g');
+        g.setAttribute('class', 'om-hm-yearly-bubble-group');
+        g.setAttribute('data-om-hm-year-month', item.ym);
+        g.setAttribute('data-month', String(item.monthIndex + 1));
+        g.setAttribute('data-tokens', String(item.tokens));
+
+        const hitRect = createSvgNode('rect');
+        hitRect.setAttribute('x', String(colW * idx));
+        hitRect.setAttribute('y', '0');
+        hitRect.setAttribute('width', String(colW));
+        hitRect.setAttribute('height', String(H));
+        hitRect.setAttribute('fill', 'transparent');
+        g.appendChild(hitRect);
+
+        let radius = 2.5;
+        let fillCol = 'var(--om-hm-lvl-0)';
+        let isOverflow = false;
+        if (item.isFuture) {
+          radius = 8.0;
+          fillCol = 'transparent';
+        } else if (item.tokens > 0) {
+          const bInfo = typeof core.mapBubbleDiameter === 'function'
+            ? core.mapBubbleDiameter(item.tokens, env)
+            : omHmFallbackMapBubbleDiameter(item.tokens);
+          radius = bInfo.radius;
+          isOverflow = Boolean(bInfo.overflow);
+          const mLvl = omHmResolveLvl(item.tokens / 5);
+          fillCol = resolveSeriesColor(item.tokens, 'yearly', Math.max(1, mLvl));
+        }
+
+        if (isOverflow) {
+          const glowRing = createSvgNode('circle');
+          glowRing.setAttribute('cx', String(cx));
+          glowRing.setAttribute('cy', String(cy));
+          glowRing.setAttribute('r', (radius + 2.5).toFixed(2));
+          glowRing.setAttribute('fill', 'none');
+          glowRing.setAttribute('stroke', '#E879F9');
+          glowRing.setAttribute('stroke-width', '2');
+          glowRing.setAttribute('opacity', '0.88');
+          g.appendChild(glowRing);
+        }
+
+        const circle = createSvgNode('circle');
+        circle.setAttribute('class', 'bubble-main');
+        circle.setAttribute('cx', String(cx));
+        circle.setAttribute('cy', String(cy));
+        circle.setAttribute('r', radius.toFixed(2));
+        circle.setAttribute('data-diameter', (radius * 2).toFixed(2));
+        circle.setAttribute('fill', fillCol);
+        if (item.isUnactivated) circle.setAttribute('opacity', '0.35');
+        circle.setAttribute('stroke', item.isFuture
+          ? (isLight ? '#94a3b8' : '#52525b')
+          : (item.monthIndex === peakMonthIndex ? 'var(--om-hm-text)' : (isLight ? 'rgba(15,23,42,0.12)' : 'rgba(255,255,255,0.14)')));
+        circle.setAttribute('stroke-width', item.monthIndex === peakMonthIndex ? '2' : '1');
+        if (item.isFuture) circle.setAttribute('stroke-dasharray', '2,2');
+        g.appendChild(circle);
+
+        if (item.isCurrent) {
+          const activeRing = createSvgNode('circle');
+          activeRing.setAttribute('cx', String(cx));
+          activeRing.setAttribute('cy', String(cy));
+          activeRing.setAttribute('r', (radius + 3.5).toFixed(2));
+          activeRing.setAttribute('fill', 'none');
+          activeRing.setAttribute('stroke', 'var(--om-hm-accent)');
+          activeRing.setAttribute('stroke-width', '1.5');
+          activeRing.setAttribute('stroke-dasharray', '3,3');
+          g.appendChild(activeRing);
+        }
+
+        if (item.monthIndex === peakMonthIndex && item.tokens > 0) {
+          const peakBadge = createSvgNode('text');
+          peakBadge.setAttribute('x', String(cx));
+          peakBadge.setAttribute('y', String(Math.max(9, cy - radius - 4)));
+          peakBadge.setAttribute('text-anchor', 'middle');
+          peakBadge.setAttribute('font-size', '8.5');
+          peakBadge.setAttribute('font-weight', '600');
+          peakBadge.setAttribute('fill', 'var(--om-hm-accent)');
+          peakBadge.textContent = copy.peakBadge;
+          g.appendChild(peakBadge);
+        }
+
+        const text = createSvgNode('text');
+        text.setAttribute('x', String(cx));
+        text.setAttribute('y', String(labelY));
+        text.setAttribute('text-anchor', 'middle');
+        text.setAttribute('font-size', colW < 34 ? '8.5' : '10');
+        text.setAttribute('fill', item.isCurrent ? 'var(--om-hm-text)' : 'var(--om-hm-muted)');
+        text.setAttribute('font-weight', item.isCurrent ? '600' : '400');
+        text.textContent = item.monthName;
+        g.appendChild(text);
+
+        g.addEventListener('mouseenter', () => {
+          hoverBar.textContent = `${item.ym} · ${omHmShortTok(item.tokens)} tok · ${omHmFormatUsd(item.costUSD)} (${item.activeDays}/${item.daysCount})`;
+        });
+        g.addEventListener('mouseleave', () => { hoverBar.textContent = copy.hoverHintYear; });
+        g.addEventListener('click', () => {
+          st.selectedMonthKey = st.selectedMonthKey === item.ym ? null : item.ym;
+          notifyNavState();
+          renderMonthDetail();
+        });
+
+        svg.appendChild(g);
+      });
+
+      box.appendChild(svg);
+      stageEl.appendChild(box);
+      renderMonthDetail();
+    } else if (st.range === 'all') {
+      // ===== 档位 5：累计总量（v0.9.3 专属摘要 + 跨账号对数量级尺 + 比例时间带） =====
+      const startKey = omHmFormatYmd(win.winStart);
+      const endKey = omHmFormatYmd(win.activeEnd);
+      const summary = typeof core.computeCumulativeStripSummary === 'function'
+        ? core.computeCumulativeStripSummary(norm.merged, startKey, endKey)
+        : omHmFallbackCumSummary(norm.merged, startKey, endKey);
+
+      summaryDateKeys = summary.dailyEntries.map(d => d.date);
+      const rangeStats = computeRangeStats(summaryDateKeys, norm);
+
+      if (st.cumLockedKey && !summary.segments.some(s => s.key === st.cumLockedKey)) {
+        st.cumLockedKey = null;
+        st.cumExpandedWeekKey = null;
+      }
+      if (st.cumHoveredKey && !summary.segments.some(s => s.key === st.cumHoveredKey)) {
+        st.cumHoveredKey = null;
+      }
+
+      const rootEl = doc.createElement('div');
+      rootEl.className = `om-hm-cum-root${isNarrow ? ' is-narrow' : ''}`;
+      rootEl.setAttribute('data-om-hm-cum', 'true');
+      rootEl.setAttribute('data-grouping', summary.grouping);
+      rootEl.setAttribute('data-total-days', String(summary.totalDays));
+      rootEl.setAttribute('data-interval-total', String(summary.intervalTotal));
+
+      // 5.1 顶部专属摘要行
+      const headRow = doc.createElement('div');
+      headRow.className = 'om-hm-cum-head';
+      const headLeft = doc.createElement('div');
+      headLeft.className = 'om-hm-cum-head-left';
+      const totalBig = doc.createElement('span');
+      totalBig.className = 'om-hm-cum-total-big';
+      totalBig.setAttribute('data-om-hm-cum-total', String(summary.intervalTotal));
+      totalBig.textContent = `${omHmShortTok(summary.intervalTotal)} Tokens`;
+      totalBig.title = `${summary.intervalTotal.toLocaleString()} Tokens`;
+
+      const metaText = doc.createElement('span');
+      metaText.className = 'om-hm-meta';
+      const rangeTxt = omHmFmtTpl(copy.cumDaysMeta, {
+        start: omHmFormatShortDot(summary.startDate),
+        end: omHmFormatShortDot(summary.endDate),
+        total: summary.totalDays
+      });
+      const activeTxt = omHmFmtTpl(copy.cumActiveMeta, { active: summary.activeDays, zero: summary.zeroDays });
+      metaText.textContent = summary.totalDays < 7
+        ? `${rangeTxt} · ${omHmFmtTpl(copy.cumRecordShort, { total: summary.totalDays })} · ${activeTxt}`
+        : `${rangeTxt} · ${activeTxt}`;
+      headLeft.appendChild(totalBig);
+      headLeft.appendChild(metaText);
+
+      const headCost = doc.createElement('span');
+      headCost.className = 'om-hm-cum-head-cost';
+      headCost.textContent = omHmFormatUsd(rangeStats.totalCostUSD);
+      headRow.appendChild(headLeft);
+      headRow.appendChild(headCost);
+      rootEl.appendChild(headRow);
+
+      // 5.2 跨账号对数量级尺 (10M / 100M / 1B / 10B / 100B)
+      const rulerCard = doc.createElement('div');
+      rulerCard.className = 'om-hm-cum-ruler-card';
+      rulerCard.setAttribute('data-om-hm-cum-ruler', 'true');
+      rulerCard.setAttribute('data-ruler-status', summary.ruler.status);
+
+      const rulerTop = doc.createElement('div');
+      rulerTop.className = 'om-hm-cum-ruler-top';
+      const rulerLbl = doc.createElement('span');
+      rulerLbl.textContent = copy.cumRulerLabel;
+      const rulerBadge = doc.createElement('span');
+      rulerBadge.className = 'om-hm-cum-ruler-badge';
+      if (summary.ruler.status === 'zero') {
+        rulerBadge.classList.add('is-zero');
+        rulerBadge.textContent = copy.cumZeroVal;
+      } else if (summary.ruler.status === 'below_min') {
+        rulerBadge.classList.add('is-below-min');
+        rulerBadge.textContent = omHmFmtTpl(copy.cumBelowMin, { val: omHmShortTok(summary.intervalTotal) });
+      } else if (summary.ruler.status === 'above_max') {
+        rulerBadge.classList.add('is-above-max');
+        rulerBadge.textContent = omHmFmtTpl(copy.cumAboveMax, { val: omHmShortTok(summary.intervalTotal) });
       } else {
-        axis.textContent = '';
+        rulerBadge.textContent = omHmShortTok(summary.intervalTotal);
+      }
+      rulerTop.appendChild(rulerLbl);
+      rulerTop.appendChild(rulerBadge);
+      rulerCard.appendChild(rulerTop);
+
+      const rulerWrap = doc.createElement('div');
+      rulerWrap.className = 'om-hm-cum-ruler-track-wrap';
+      const rulerTrack = doc.createElement('div');
+      rulerTrack.className = 'om-hm-cum-ruler-track';
+      rulerWrap.appendChild(rulerTrack);
+
+      (summary.ruler.ticks || []).forEach((tk, idx, arr) => {
+        const tickEl = doc.createElement('div');
+        tickEl.className = 'om-hm-cum-ruler-tick';
+        tickEl.style.left = `${tk.pct}%`;
+        if (idx === 0) tickEl.setAttribute('data-edge', 'start');
+        else if (idx === arr.length - 1) tickEl.setAttribute('data-edge', 'end');
+        if (idx === 1 || idx === 3) tickEl.setAttribute('data-mid', 'true');
+        const tickLbl = doc.createElement('span');
+        tickLbl.className = 'om-hm-cum-ruler-tick-lbl';
+        tickLbl.textContent = tk.label;
+        tickEl.appendChild(tickLbl);
+        rulerWrap.appendChild(tickEl);
+      });
+
+      const marker = doc.createElement('div');
+      marker.className = `om-hm-cum-ruler-marker${summary.ruler.status === 'below_min' ? ' is-below-min' : ''}${summary.ruler.status === 'above_max' ? ' is-above-max' : ''}${summary.ruler.status === 'zero' ? ' is-zero' : ''}`;
+      marker.style.left = `${summary.ruler.pct.toFixed(2)}%`;
+      marker.setAttribute('data-ruler-pct', summary.ruler.pct.toFixed(2));
+      marker.setAttribute('data-ruler-status', summary.ruler.status);
+      const tri = doc.createElement('div');
+      tri.className = 'om-hm-cum-ruler-tri';
+      marker.appendChild(tri);
+      rulerWrap.appendChild(marker);
+      rulerCard.appendChild(rulerWrap);
+      rootEl.appendChild(rulerCard);
+
+      // 5.3 空态或比例时间带
+      if (summary.intervalTotal <= 0) {
+        const emptyBox = doc.createElement('div');
+        emptyBox.className = 'om-hm-cum-empty';
+        emptyBox.setAttribute('data-om-hm-cum-empty', 'true');
+        const et = doc.createElement('div');
+        et.className = 'om-hm-cum-empty-title';
+        et.textContent = copy.cumEmptyTitle;
+        const es = doc.createElement('div');
+        es.className = 'om-hm-cum-empty-sub';
+        es.textContent = omHmFmtTpl(copy.cumEmptySub, { days: summary.totalDays });
+        emptyBox.appendChild(et);
+        emptyBox.appendChild(es);
+        rootEl.appendChild(emptyBox);
+      } else {
+        const stripSection = doc.createElement('div');
+        stripSection.className = 'om-hm-cum-strip-section';
+
+        const peakChipsRow = doc.createElement('div');
+        peakChipsRow.className = 'om-hm-cum-peak-chips';
+        summary.mergedPeakSpans.forEach(sp => {
+          const chip = doc.createElement('button');
+          chip.type = 'button';
+          chip.className = `om-hm-cum-peak-chip${st.cumLockedKey && sp.itemKeys.includes(st.cumLockedKey) ? ' is-active' : ''}`;
+          const rStr = sp.startDate === sp.endDate
+            ? omHmFormatShortDot(sp.startDate)
+            : `${omHmFormatShortDot(sp.startDate)}–${omHmFormatShortDot(sp.endDate)}`;
+          chip.textContent = omHmFmtTpl(copy.cumPeakSpan, {
+            range: rStr,
+            pct: sp.sharePct >= 10 ? sp.sharePct.toFixed(0) : sp.sharePct.toFixed(1)
+          });
+          chip.addEventListener('click', () => {
+            const firstKey = sp.itemKeys[0];
+            st.cumLockedKey = st.cumLockedKey === firstKey ? null : firstKey;
+            if (summary.grouping === 'weekly') st.cumExpandedWeekKey = st.cumLockedKey;
+            notifyNavState();
+            renderAll();
+          });
+          peakChipsRow.appendChild(chip);
+        });
+        if (summary.grouping === 'weekly') {
+          const grpHint = doc.createElement('span');
+          grpHint.className = 'om-hm-cum-group-hint';
+          grpHint.textContent = omHmFmtTpl(copy.cumWeekGroupHint, { n: summary.segments.length });
+          peakChipsRow.appendChild(grpHint);
+        }
+        stripSection.appendChild(peakChipsRow);
+
+        const stripEl = doc.createElement('div');
+        stripEl.className = 'om-hm-cum-strip';
+        stripEl.setAttribute('data-om-hm-cum-strip', 'true');
+
+        const connSvg = createSvgNode('svg');
+        connSvg.setAttribute('class', 'om-hm-cum-connectors-svg');
+        connSvg.setAttribute('viewBox', '0 0 1000 18');
+        connSvg.setAttribute('preserveAspectRatio', 'none');
+
+        const axisRow = doc.createElement('div');
+        axisRow.className = 'om-hm-cum-axis-row';
+        axisRow.setAttribute('data-om-hm-cum-axis', 'true');
+
+        const segPalette = effectiveScale.slice(1);
+
+        const segNodeMap = new Map();
+        const axisNodeMap = new Map();
+        const connNodeMap = new Map();
+
+        const syncCumActive = () => {
+          const focusKey = st.cumHoveredKey || st.cumLockedKey || null;
+          summary.segments.forEach(s => {
+            const se = segNodeMap.get(s.key);
+            const ae = axisNodeMap.get(s.key);
+            const le = connNodeMap.get(s.key);
+            const isAct = Boolean(focusKey && s.key === focusKey);
+            const isDim = Boolean(focusKey && s.key !== focusKey);
+            if (se) {
+              if (isAct) se.classList.add('is-active'); else se.classList.remove('is-active');
+              if (isDim) se.classList.add('is-dimmed'); else se.classList.remove('is-dimmed');
+            }
+            if (ae) {
+              if (isAct) ae.classList.add('is-active'); else ae.classList.remove('is-active');
+            }
+            if (le) {
+              le.setAttribute('class', isAct ? 'om-hm-cum-conn-line is-active' : 'om-hm-cum-conn-line');
+            }
+          });
+        };
+
+        let activeBarIdx = 0;
+        let lastShownLblPct = -999;
+        const totalSegs = summary.segments.length;
+
+        summary.segments.forEach((seg, sIdx) => {
+          const isAct = Boolean((st.cumHoveredKey || st.cumLockedKey) === seg.key);
+          const dateTitle = seg.startDate === seg.endDate
+            ? seg.startDate
+            : `${seg.startDate} – ${seg.endDate} (${seg.daysCount}d)`;
+          const deltaLbl = summary.grouping === 'weekly' ? copy.cumWeekSum : copy.cumDayDelta;
+
+          if (seg.tokens > 0 && seg.stripWidthPct > 0) {
+            const segBtn = doc.createElement('button');
+            segBtn.type = 'button';
+            segBtn.className = `om-hm-cum-seg${seg.isPeak ? ' is-peak' : ''}${isAct ? ' is-active' : ''}`;
+            segBtn.style.width = `${seg.stripWidthPct.toFixed(6)}%`;
+            segBtn.style.backgroundColor = seg.isPeak
+              ? effectiveScale[4]
+              : segPalette[(seg.weekIdx * 2 + (activeBarIdx % 2)) % segPalette.length];
+            segBtn.setAttribute('data-om-hm-cum-seg', 'true');
+            segBtn.setAttribute('data-cum-key', seg.key);
+            segBtn.setAttribute('data-tokens', String(seg.tokens));
+            segBtn.setAttribute('data-width-pct', seg.stripWidthPct.toFixed(4));
+            segBtn.title = `${dateTitle} · ${deltaLbl}: +${omHmShortTok(seg.tokens)} (${seg.sharePct.toFixed(1)}%) · ${copy.cumTotalLbl}: ${omHmShortTok(seg.cumulativeTokens)}`;
+
+            if (!isNarrow && seg.stripWidthPct >= 10) {
+              const lbl = doc.createElement('span');
+              lbl.className = 'om-hm-cum-seg-lbl';
+              lbl.textContent = seg.isPeak
+                ? `${omHmFormatShortDot(seg.startDate)} ${seg.sharePct.toFixed(0)}%`
+                : omHmFormatShortDot(seg.startDate);
+              segBtn.appendChild(lbl);
+            }
+
+            const onEnter = () => {
+              st.cumHoveredKey = seg.key;
+              syncCumActive();
+              hoverBar.textContent = `${dateTitle} · +${omHmShortTok(seg.tokens)} (${seg.sharePct.toFixed(1)}%) · ${copy.cumTotalLbl} ${omHmShortTok(seg.cumulativeTokens)}`;
+            };
+            const onLeave = () => {
+              if (st.cumHoveredKey === seg.key) st.cumHoveredKey = null;
+              syncCumActive();
+              hoverBar.textContent = copy.hoverHintAll;
+            };
+            segBtn.addEventListener('mouseenter', onEnter);
+            segBtn.addEventListener('focus', onEnter);
+            segBtn.addEventListener('mouseleave', onLeave);
+            segBtn.addEventListener('blur', onLeave);
+            segBtn.addEventListener('click', () => {
+              st.cumLockedKey = st.cumLockedKey === seg.key ? null : seg.key;
+              st.cumExpandedWeekKey = st.cumLockedKey && summary.grouping === 'weekly' ? st.cumLockedKey : null;
+              notifyNavState();
+              renderAll();
+            });
+            stripEl.appendChild(segBtn);
+            segNodeMap.set(seg.key, segBtn);
+            activeBarIdx += 1;
+
+            const connLine = createSvgNode('line');
+            connLine.setAttribute('class', `om-hm-cum-conn-line${isAct ? ' is-active' : ''}`);
+            connLine.setAttribute('x1', (seg.stripCenterPct * 10).toFixed(2));
+            connLine.setAttribute('y1', '0');
+            connLine.setAttribute('x2', (seg.equidistantPct * 10).toFixed(2));
+            connLine.setAttribute('y2', '18');
+            connSvg.appendChild(connLine);
+            connNodeMap.set(seg.key, connLine);
+          }
+
+          const slotBtn = doc.createElement('button');
+          slotBtn.type = 'button';
+          slotBtn.className = `om-hm-cum-axis-slot${seg.isZero ? ' is-zero' : ''}${isAct ? ' is-active' : ''}`;
+          slotBtn.style.left = `${seg.equidistantPct.toFixed(4)}%`;
+          slotBtn.setAttribute('data-cum-key', seg.key);
+          if (seg.isZero) slotBtn.setAttribute('data-zero', 'true');
+          slotBtn.title = `${seg.startDate}: ${seg.isZero ? '0 Tokens' : omHmShortTok(seg.tokens)}`;
+
+          if (seg.isZero) {
+            const zm = doc.createElement('span');
+            zm.className = 'om-hm-cum-axis-zero';
+            zm.textContent = '✕';
+            slotBtn.appendChild(zm);
+          } else {
+            const dot = doc.createElement('span');
+            dot.className = `om-hm-cum-axis-dot${seg.isPeak ? ' is-peak' : ''}`;
+            slotBtn.appendChild(dot);
+          }
+
+          const isFirst = sIdx === 0;
+          const isLast = sIdx === totalSegs - 1;
+          const canPlaceMid = !isFirst && !isLast && (seg.equidistantPct - lastShownLblPct >= 14) && (100 - seg.equidistantPct >= 11);
+          if (isFirst || isLast || (canPlaceMid && (seg.isZero || seg.isPeak))) {
+            const lbl = doc.createElement('span');
+            lbl.className = 'om-hm-cum-axis-lbl';
+            lbl.textContent = seg.isZero ? `${omHmFormatShortDot(seg.startDate)}(0)` : omHmFormatShortDot(seg.startDate);
+            slotBtn.appendChild(lbl);
+            lastShownLblPct = seg.equidistantPct;
+          }
+
+          const onAxisEnter = () => {
+            st.cumHoveredKey = seg.key;
+            syncCumActive();
+            hoverBar.textContent = `${dateTitle} · ${seg.isZero ? '0 Tokens' : `+${omHmShortTok(seg.tokens)} (${seg.sharePct.toFixed(1)}%)`}`;
+          };
+          const onAxisLeave = () => {
+            if (st.cumHoveredKey === seg.key) st.cumHoveredKey = null;
+            syncCumActive();
+            hoverBar.textContent = copy.hoverHintAll;
+          };
+          slotBtn.addEventListener('mouseenter', onAxisEnter);
+          slotBtn.addEventListener('focus', onAxisEnter);
+          slotBtn.addEventListener('mouseleave', onAxisLeave);
+          slotBtn.addEventListener('blur', onAxisLeave);
+          slotBtn.addEventListener('click', () => {
+            st.cumLockedKey = st.cumLockedKey === seg.key ? null : seg.key;
+            st.cumExpandedWeekKey = st.cumLockedKey && summary.grouping === 'weekly' ? st.cumLockedKey : null;
+            notifyNavState();
+            renderAll();
+          });
+          axisRow.appendChild(slotBtn);
+          axisNodeMap.set(seg.key, slotBtn);
+        });
+
+        stripSection.appendChild(stripEl);
+        stripSection.appendChild(connSvg);
+        stripSection.appendChild(axisRow);
+        rootEl.appendChild(stripSection);
+
+        // 5.4 结论行
+        const concRow = doc.createElement('div');
+        concRow.className = `om-hm-cum-conclusion${summary.concentrationOmittedReason === 'insufficient_days' ? ' is-insufficient' : ''}`;
+        const concParts = [];
+        if (summary.concentration) {
+          concParts.push(omHmFmtTpl(copy.cumConcLine, {
+            start: omHmFormatShortDot(summary.concentration.startDate),
+            end: omHmFormatShortDot(summary.concentration.endDate),
+            n: summary.concentration.daysCount,
+            pct: summary.concentration.sharePct.toFixed(1)
+          }));
+        } else if (summary.concentrationOmittedReason === 'insufficient_days') {
+          concParts.push(copy.cumConcInsufficient);
+        }
+        if (summary.grouping === 'weekly' && summary.peakWeek) {
+          concParts.push(omHmFmtTpl(copy.cumPeakWeek, {
+            range: `${omHmFormatShortDot(summary.peakWeek.startDate)}–${omHmFormatShortDot(summary.peakWeek.endDate)}`,
+            val: omHmShortTok(summary.peakWeek.tokens),
+            pct: summary.peakWeek.sharePct.toFixed(1)
+          }));
+        } else if (summary.peakDay) {
+          concParts.push(omHmFmtTpl(copy.cumPeakDay, {
+            date: omHmFormatShortDot(summary.peakDay.date),
+            val: omHmShortTok(summary.peakDay.tokens),
+            pct: summary.peakDay.sharePct.toFixed(1)
+          }));
+        }
+        concRow.textContent = concParts.join(' · ');
+        rootEl.appendChild(concRow);
+
+        // 5.5 锁定段检视条（含周展开与联动「定位到每天」）
+        const lockedSeg = st.cumLockedKey ? summary.segments.find(s => s.key === st.cumLockedKey) : null;
+        if (lockedSeg) {
+          const insp = doc.createElement('div');
+          insp.className = 'om-hm-cum-inspector';
+          insp.setAttribute('data-om-hm-cum-inspector', 'true');
+
+          const inspTop = doc.createElement('div');
+          inspTop.className = 'om-hm-cum-insp-top';
+          const metrics = doc.createElement('div');
+          metrics.className = 'om-hm-cum-insp-metrics';
+          const titleDate = lockedSeg.startDate === lockedSeg.endDate
+            ? lockedSeg.startDate
+            : `${lockedSeg.startDate} – ${lockedSeg.endDate}`;
+          const deltaLbl = summary.grouping === 'weekly' ? copy.cumWeekSum : copy.cumDayDelta;
+          for (const piece of [
+            { strong: titleDate },
+            { lbl: `${deltaLbl}: `, strong: `+${omHmShortTok(lockedSeg.tokens)}` },
+            { lbl: `${copy.cumShareLbl}: `, strong: `${lockedSeg.sharePct.toFixed(1)}%` },
+            { lbl: `${copy.cumTotalLbl}: `, strong: omHmShortTok(lockedSeg.cumulativeTokens) }
+          ]) {
+            const sp = doc.createElement('span');
+            if (piece.lbl) sp.appendChild(doc.createTextNode(piece.lbl));
+            const stEl = doc.createElement('strong');
+            stEl.textContent = piece.strong;
+            sp.appendChild(stEl);
+            metrics.appendChild(sp);
+          }
+
+          const actions = doc.createElement('div');
+          actions.className = 'om-hm-cum-insp-actions';
+          if (summary.grouping === 'weekly' && lockedSeg.days.length > 0) {
+            const isExp = st.cumExpandedWeekKey === lockedSeg.key;
+            const expBtn = doc.createElement('button');
+            expBtn.type = 'button';
+            expBtn.className = 'om-hm-btn';
+            expBtn.textContent = isExp ? copy.cumCollapseDays : omHmFmtTpl(copy.cumExpandDays, { n: lockedSeg.days.length });
+            expBtn.addEventListener('click', () => {
+              st.cumExpandedWeekKey = isExp ? null : lockedSeg.key;
+              notifyNavState();
+              renderAll();
+            });
+            actions.appendChild(expBtn);
+          }
+
+          const locBtn = doc.createElement('button');
+          locBtn.type = 'button';
+          locBtn.className = 'om-hm-btn';
+          locBtn.setAttribute('data-om-hm-cum-locate', 'true');
+          locBtn.textContent = copy.cumLocateDaily;
+          locBtn.addEventListener('click', () => {
+            const targetDay = lockedSeg.days && lockedSeg.days.length
+              ? lockedSeg.days.slice().sort((a, b) => b.tokens - a.tokens)[0].date
+              : lockedSeg.startDate;
+            locateDayInDaily(targetDay);
+          });
+          actions.appendChild(locBtn);
+
+          const clrBtn = doc.createElement('button');
+          clrBtn.type = 'button';
+          clrBtn.className = 'om-hm-btn';
+          clrBtn.textContent = copy.cumClearLock;
+          clrBtn.addEventListener('click', () => {
+            st.cumLockedKey = null;
+            st.cumExpandedWeekKey = null;
+            notifyNavState();
+            renderAll();
+          });
+          actions.appendChild(clrBtn);
+
+          inspTop.appendChild(metrics);
+          inspTop.appendChild(actions);
+          insp.appendChild(inspTop);
+
+          if (summary.grouping === 'weekly' && st.cumExpandedWeekKey === lockedSeg.key && lockedSeg.days.length > 0) {
+            const daysList = doc.createElement('div');
+            daysList.className = 'om-hm-cum-week-days';
+            lockedSeg.days.forEach(dayObj => {
+              const dayBtn = doc.createElement('button');
+              dayBtn.type = 'button';
+              dayBtn.className = `om-hm-cum-day-btn${st.cumLinkedDailyDate === dayObj.date ? ' is-active' : ''}`;
+              dayBtn.setAttribute('data-day-date', dayObj.date);
+              const lD = doc.createElement('span');
+              lD.textContent = omHmFormatShortDot(dayObj.date);
+              const rD = doc.createElement('span');
+              rD.textContent = dayObj.tokens > 0
+                ? `${omHmShortTok(dayObj.tokens)} (${dayObj.sharePct.toFixed(1)}%)`
+                : copy.cumZeroDayBadge;
+              dayBtn.appendChild(lD);
+              dayBtn.appendChild(rD);
+              dayBtn.addEventListener('click', () => locateDayInDaily(dayObj.date));
+              daysList.appendChild(dayBtn);
+            });
+            insp.appendChild(daysList);
+          }
+          rootEl.appendChild(insp);
+        }
       }
 
-      col.appendChild(cell);
-      col.appendChild(axis);
-      matrixEl.appendChild(col);
+      stageEl.appendChild(rootEl);
     }
 
-    // 事件委托在网格根上：原地更新选中态与当日明细，不销毁格子 DOM 引用与焦点
-    matrixEl.addEventListener('click', (ev) => {
-      if (ev && ev.__omHmCellHandled) return;
-      const targetCell = ev?.target?.closest?.('[data-om-hm-cell="true"]');
-      if (!targetCell) return;
-      const dateStr = targetCell.getAttribute('data-date');
-      if (!dateStr) return;
-      if (ev) ev.__omHmCellHandled = true;
-      const nextDate = st.selectedDate === dateStr ? null : dateStr;
-      syncSelectionInPlace(nextDate);
-    });
-    const updateHoveredDay = (ev) => {
-      const targetCell = ev?.target?.closest?.('[data-om-hm-cell="true"]');
-      if (!targetCell) return;
-      const dk = targetCell.getAttribute('data-date');
-      const d = dk ? st.dayByDate.get(dk) : null;
-      if (d) {
-        hoverBar.textContent = `${d.date} · ${omHmShortTok(d.total)} tok · ${omHmFormatUsd(d.costUSD)}`;
-      }
+    frag.appendChild(stageEl);
+
+    // 3. 区间汇总栏（与 v0.9.3 updateSummaryBar 一致；累计视图隐藏重复的总量与费用）
+    const sumStats = computeRangeStats(summaryDateKeys, norm);
+    const sumBar = doc.createElement('div');
+    sumBar.className = 'om-hm-summary-bar';
+    sumBar.setAttribute('data-om-hm-summary', 'true');
+    sumBar.setAttribute('data-summary-tokens', String(sumStats.totalTokens));
+    sumBar.setAttribute('data-summary-active-days', String(sumStats.activeDays));
+
+    const addSumItem = (lbl, val, attrName) => {
+      const it = doc.createElement('span');
+      it.className = 'om-hm-sum-item';
+      if (attrName) it.setAttribute(attrName, 'true');
+      const lEl = doc.createElement('span');
+      lEl.className = 'om-hm-sum-lbl';
+      lEl.textContent = `${lbl}:`;
+      const vEl = doc.createElement('span');
+      vEl.className = 'om-hm-sum-val';
+      vEl.textContent = val;
+      it.appendChild(lEl);
+      it.appendChild(vEl);
+      sumBar.appendChild(it);
     };
-    const resetHoveredDay = () => { hoverBar.textContent = copy.hoverHint; };
-    matrixEl.addEventListener('mouseover', updateHoveredDay);
-    matrixEl.addEventListener('focusin', updateHoveredDay);
-    matrixEl.addEventListener('mouseleave', resetHoveredDay);
-    matrixEl.addEventListener('focusout', resetHoveredDay);
+    if (st.range !== 'all') {
+      addSumItem(copy.summaryTotalPrefix, `${omHmShortTok(sumStats.totalTokens)} Tokens`, 'data-om-hm-sum-tokens');
+      addSumItem(copy.summaryCostPrefix, omHmFormatUsd(sumStats.totalCostUSD), 'data-om-hm-sum-cost');
+    }
+    addSumItem(copy.summaryDailyAvgPrefix, omHmFormatUsd(sumStats.dailyAverageUSD), 'data-om-hm-sum-daily-avg');
+    addSumItem(copy.summaryActiveAvgPrefix, `${omHmFormatUsd(sumStats.activeDailyAverageUSD)} (${sumStats.activeDays} ${copy.summaryDaysSuffix})`, 'data-om-hm-sum-active-avg');
+    frag.appendChild(sumBar);
 
-    scrollEl.appendChild(matrixEl);
-    frag.appendChild(scrollEl);
-
-    // 3. 底部汇总 + 悬浮提示 + 5 档图例 + 色阶自定义入口
+    // 4. 底部交互提示 + 5 档图例 + 色阶自定义入口
     const foot = doc.createElement('div');
     foot.className = 'om-hm-footer';
     const footLeft = doc.createElement('div');
     footLeft.style.cssText = 'display:flex;align-items:center;gap:12px;flex-wrap:wrap;';
-    const sumSpan = doc.createElement('span');
-    sumSpan.textContent = `${copy.summaryTotalPrefix} ${omHmShortTok(rangeTokens)} · ${copy.summaryCostPrefix} ${omHmFormatUsd(rangeCost)} · ${activeDaysCount} ${copy.summaryDaysSuffix}`;
-    footLeft.appendChild(sumSpan);
     footLeft.appendChild(hoverBar);
+
+    const openSlotPickerFromProfile = (slotKey, anchorNode, labelText, fallbackInputEl = null) => {
+      if (typeof openColorPicker === 'function') {
+        openColorPicker(slotKey, anchorNode, labelText);
+        return;
+      }
+      if (fallbackInputEl && typeof fallbackInputEl.click === 'function') {
+        fallbackInputEl.click();
+      }
+    };
 
     const footRight = doc.createElement('div');
     footRight.style.cssText = 'display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;';
     const legend = doc.createElement('span');
     legend.className = 'om-hm-legend';
+    legend.setAttribute('data-om-hm-legend', 'true');
+    legend.title = copy.paletteLegendTitle;
     const lessTxt = doc.createElement('span');
     lessTxt.textContent = copy.less;
     legend.appendChild(lessTxt);
     for (let l = 0; l < 5; l++) {
-      const sw = doc.createElement('span');
-      sw.className = 'om-hm-legend-swatch';
-      sw.style.background = `var(--om-hm-lvl-${l})`;
+      const slotKey = `heatLvl${l}`;
+      const sw = doc.createElement('button');
+      sw.type = 'button';
+      sw.className = 'om-hm-legend-swatch heat-leg-swatch';
+      sw.setAttribute('data-om-hm-legend-lvl', String(l));
+      sw.setAttribute('data-color-slot', slotKey);
+      sw.setAttribute('data-custom', String(Boolean(getSlotCustomValue(slotKey))));
+      const lvlLabel = (copy.paletteLvlSwatchLabels && copy.paletteLvlSwatchLabels[l]) || `${copy.paletteLevelPrefix} ${l + 1}`;
+      sw.setAttribute('data-color-label', lvlLabel);
+      sw.title = `${lvlLabel} · ${copy.paletteLegendTitle}`;
+      sw.style.background = effectiveScale[l];
+      sw.style.setProperty('--swatch-color', effectiveScale[l]);
+      sw.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
+        if (!st.paletteOpen) {
+          st.paletteOpen = true;
+          notifyNavState();
+          renderAll();
+          const swInEditor = wrap.querySelector?.(`[data-om-hm-swatch="${slotKey}"]`) || wrap.querySelector?.(`[data-om-hm-legend-lvl="${l}"]`) || sw;
+          const inpInEditor = wrap.querySelector?.(`[data-om-hm-input="${slotKey}"]`) || null;
+          openSlotPickerFromProfile(slotKey, swInEditor, lvlLabel, inpInEditor);
+          return;
+        }
+        const swInEditor = wrap.querySelector?.(`[data-om-hm-swatch="${slotKey}"]`) || sw;
+        const inpInEditor = wrap.querySelector?.(`[data-om-hm-input="${slotKey}"]`) || null;
+        openSlotPickerFromProfile(slotKey, swInEditor, lvlLabel, inpInEditor);
+      });
       legend.appendChild(sw);
     }
     const moreTxt = doc.createElement('span');
@@ -72842,9 +76270,15 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       palBtn.type = 'button';
       palBtn.className = 'om-hm-btn';
       palBtn.setAttribute('data-om-hm-palette-toggle', 'true');
+      palBtn.setAttribute('aria-expanded', st.paletteOpen ? 'true' : 'false');
       palBtn.textContent = copy.paletteBtn;
-      palBtn.addEventListener('click', () => {
+      palBtn.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
         st.paletteOpen = !st.paletteOpen;
+        notifyNavState();
+        if (!st.paletteOpen && typeof closeColorPicker === 'function') {
+          try { closeColorPicker(true); } catch { }
+        }
         renderAll();
       });
       footRight.appendChild(palBtn);
@@ -72854,54 +76288,238 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     foot.appendChild(footRight);
     frag.appendChild(foot);
 
-    // 4. 可折叠 5 档色阶自定义面板
+    // 5. v0.9.3 原版热力图调色抽屉（5 档预设 + 5 档逐格独立选色 + 单档/整组恢复 + 「少/多」两端自动插值）
     if (st.paletteOpen) {
-      const defaults = ['#27272a', '#1d4ed8', '#2563eb', '#3b82f6', '#60a5fa'];
-      const curLvls = Array.isArray(st.customLevels) && st.customLevels.length === 5 ? st.customLevels : defaults;
+      const presetMap = getActivePresetMap();
+      const activePresetName = getCurrentPresetName();
+      const hasCustom = hasAnyHeatCustomization();
       const editor = doc.createElement('div');
       editor.className = 'om-hm-palette-editor';
       editor.setAttribute('data-om-hm-palette-editor', 'true');
-      for (let i = 0; i < 5; i++) {
-        const item = doc.createElement('label');
-        item.className = 'om-hm-palette-item';
-        const lbl = doc.createElement('span');
-        lbl.textContent = `${copy.paletteLevelPrefix} ${i}`;
-        const inp = doc.createElement('input');
-        inp.type = 'color';
-        inp.className = 'om-hm-color-input';
-        inp.value = curLvls[i];
-        inp.addEventListener('input', () => {
-          const next = (Array.isArray(st.customLevels) && st.customLevels.length === 5 ? st.customLevels : defaults).slice();
-          next[i] = inp.value;
-          st.customLevels = next;
-          omHmSaveLevels(next);
-          applyCustomLevelVars();
-          st.opts.onCustomLevelsChange?.(next.slice());
+
+      // 5.1 五套预设色阶条（紫、黄、绿、蓝、红）
+      const presetBar = doc.createElement('div');
+      presetBar.className = 'om-hm-preset-bar';
+      const presetLbl = doc.createElement('span');
+      presetLbl.className = 'om-hm-preset-lbl';
+      presetLbl.textContent = copy.palettePresetLabel;
+      const presetGroup = doc.createElement('div');
+      presetGroup.className = 'om-hm-preset-group';
+      presetGroup.setAttribute('data-om-hm-preset-group', 'true');
+
+      const presetNameI18n = {
+        purple: copy.presetPurple,
+        yellow: copy.presetYellow,
+        green: copy.presetGreen,
+        blue: copy.presetBlue,
+        red: copy.presetRed
+      };
+      for (const pKey of OM_HM_PRESET_ORDER) {
+        const pDef = presetMap[pKey] || OM_HM_FALLBACK_PRESETS[pKey];
+        if (!pDef) continue;
+        const pBtn = doc.createElement('button');
+        pBtn.type = 'button';
+        pBtn.className = 'om-hm-preset-btn heat-preset-btn';
+        pBtn.setAttribute('data-om-hm-preset', pKey);
+        pBtn.setAttribute('data-heat-preset', pKey);
+        pBtn.setAttribute('data-active', String(!hasCustom && activePresetName === pKey));
+
+        const dots = doc.createElement('span');
+        dots.className = 'om-hm-preset-dots heat-preset-dots';
+        const previewScale = (isLight ? pDef.light : pDef.dark) || pDef.dark;
+        for (let di = 0; di < 5; di++) {
+          const dot = doc.createElement('i');
+          dot.style.background = previewScale[di];
+          dots.appendChild(dot);
+        }
+        const nameSpan = doc.createElement('span');
+        nameSpan.textContent = presetNameI18n[pKey] || pKey;
+        pBtn.appendChild(dots);
+        pBtn.appendChild(nameSpan);
+        pBtn.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          applyPresetChange(pKey);
         });
-        item.appendChild(lbl);
-        item.appendChild(inp);
-        editor.appendChild(item);
+        presetGroup.appendChild(pBtn);
       }
-      const resetBtn = doc.createElement('button');
-      resetBtn.type = 'button';
-      resetBtn.className = 'om-hm-btn';
-      resetBtn.textContent = copy.paletteReset;
-      resetBtn.addEventListener('click', () => {
-        st.customLevels = null;
-        omHmSaveLevels(null);
-        applyCustomLevelVars();
-        st.opts.onCustomLevelsChange?.(null);
-        renderAll();
+      presetBar.appendChild(presetLbl);
+      presetBar.appendChild(presetGroup);
+      editor.appendChild(presetBar);
+
+      // 5.2 五档逐格独立自定义网格 + 整组恢复按钮
+      const lvlBar = doc.createElement('div');
+      lvlBar.className = 'om-hm-lvl-custom-bar';
+      const lvlHdr = doc.createElement('div');
+      lvlHdr.className = 'om-hm-lvl-custom-hdr';
+      const lvlHdrLbl = doc.createElement('span');
+      lvlHdrLbl.className = 'om-hm-preset-lbl';
+      lvlHdrLbl.textContent = copy.paletteCustomTitle;
+      const resetAllBtn = doc.createElement('button');
+      resetAllBtn.type = 'button';
+      resetAllBtn.className = 'om-hm-reset-btn color-reset-btn';
+      resetAllBtn.setAttribute('data-om-hm-reset-lvls', 'true');
+      resetAllBtn.setAttribute('data-mode', hasCustom ? 'custom' : 'auto');
+      resetAllBtn.textContent = copy.paletteResetLvls;
+      resetAllBtn.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
+        applyResetAllHeatLevels();
+        if (typeof closeColorPicker === 'function') {
+          try { closeColorPicker(false); } catch { }
+        }
       });
-      editor.appendChild(resetBtn);
+      lvlHdr.appendChild(lvlHdrLbl);
+      lvlHdr.appendChild(resetAllBtn);
+      lvlBar.appendChild(lvlHdr);
+
+      const lvlGrid = doc.createElement('div');
+      lvlGrid.className = 'om-hm-lvl-grid';
+      lvlGrid.setAttribute('data-om-hm-lvl-grid', 'true');
+
+      for (let i = 0; i < 5; i++) {
+        const slotKey = `heatLvl${i}`;
+        const customVal = getSlotCustomValue(slotKey);
+        const effHex = resolveEffectiveSlotHex(slotKey, isLight);
+        const lvlLabel = (copy.paletteLvlLabels && copy.paletteLvlLabels[i]) || `${copy.paletteLevelPrefix} ${i + 1}`;
+        const swatchLabel = (copy.paletteLvlSwatchLabels && copy.paletteLvlSwatchLabels[i]) || lvlLabel;
+
+        const item = doc.createElement('div');
+        item.className = 'om-hm-lvl-item';
+        const lbl = doc.createElement('span');
+        lbl.className = 'om-hm-lvl-lbl';
+        lbl.textContent = lvlLabel;
+
+        const ctrls = doc.createElement('div');
+        ctrls.className = 'om-hm-color-ctrls';
+
+        const hiddenInp = doc.createElement('input');
+        hiddenInp.type = 'color';
+        hiddenInp.className = 'om-hm-color-input-hidden';
+        hiddenInp.setAttribute('data-om-hm-input', slotKey);
+        hiddenInp.value = effHex;
+        hiddenInp.setAttribute('aria-label', swatchLabel);
+        hiddenInp.addEventListener('input', () => applySlotColorChange(slotKey, hiddenInp.value));
+        hiddenInp.addEventListener('change', () => applySlotColorChange(slotKey, hiddenInp.value));
+
+        const swBtn = doc.createElement('button');
+        swBtn.type = 'button';
+        swBtn.className = 'om-hm-swatch-btn color-swatch-btn';
+        swBtn.setAttribute('data-om-hm-swatch', slotKey);
+        swBtn.setAttribute('data-color-slot', slotKey);
+        swBtn.setAttribute('data-color-label', swatchLabel);
+        swBtn.style.setProperty('--swatch-color', effHex);
+        swBtn.style.background = effHex;
+        swBtn.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          openSlotPickerFromProfile(slotKey, swBtn, swatchLabel, hiddenInp);
+        });
+
+        const resetBtn = doc.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'om-hm-reset-btn color-reset-btn';
+        resetBtn.setAttribute('data-om-hm-reset-slot', slotKey);
+        resetBtn.setAttribute('data-mode', customVal ? 'custom' : 'auto');
+        resetBtn.textContent = customVal ? copy.paletteBtnRestore : copy.paletteBtnPreset;
+        resetBtn.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          applySlotColorChange(slotKey, '');
+        });
+
+        ctrls.appendChild(hiddenInp);
+        ctrls.appendChild(swBtn);
+        ctrls.appendChild(resetBtn);
+        item.appendChild(lbl);
+        item.appendChild(ctrls);
+        lvlGrid.appendChild(item);
+      }
+      lvlBar.appendChild(lvlGrid);
+      editor.appendChild(lvlBar);
+
+      // 5.3 「少 / 多」两端自动插值行
+      const endpointGrid = doc.createElement('div');
+      endpointGrid.className = 'om-hm-endpoint-grid';
+      endpointGrid.setAttribute('data-om-hm-endpoints', 'true');
+      const endpointDefs = [
+        { slotKey: 'heatLow', lbl: copy.paletteLowEnd, swatchLabel: copy.paletteLowEndSwatch },
+        { slotKey: 'heatHigh', lbl: copy.paletteHighEnd, swatchLabel: copy.paletteHighEndSwatch }
+      ];
+      for (const ep of endpointDefs) {
+        const customVal = getSlotCustomValue(ep.slotKey);
+        const effHex = resolveEffectiveSlotHex(ep.slotKey, isLight);
+
+        const row = doc.createElement('div');
+        row.className = 'om-hm-endpoint-item';
+        const lbl = doc.createElement('span');
+        lbl.className = 'om-hm-lvl-lbl';
+        lbl.textContent = ep.lbl;
+
+        const ctrls = doc.createElement('div');
+        ctrls.className = 'om-hm-color-ctrls';
+
+        const hiddenInp = doc.createElement('input');
+        hiddenInp.type = 'color';
+        hiddenInp.className = 'om-hm-color-input-hidden';
+        hiddenInp.setAttribute('data-om-hm-input', ep.slotKey);
+        hiddenInp.value = effHex;
+        hiddenInp.setAttribute('aria-label', ep.swatchLabel);
+        hiddenInp.addEventListener('input', () => applySlotColorChange(ep.slotKey, hiddenInp.value));
+        hiddenInp.addEventListener('change', () => applySlotColorChange(ep.slotKey, hiddenInp.value));
+
+        const swBtn = doc.createElement('button');
+        swBtn.type = 'button';
+        swBtn.className = 'om-hm-swatch-btn color-swatch-btn';
+        swBtn.setAttribute('data-om-hm-swatch', ep.slotKey);
+        swBtn.setAttribute('data-color-slot', ep.slotKey);
+        swBtn.setAttribute('data-color-label', ep.swatchLabel);
+        swBtn.style.setProperty('--swatch-color', effHex);
+        swBtn.style.background = effHex;
+        swBtn.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          openSlotPickerFromProfile(ep.slotKey, swBtn, ep.swatchLabel, hiddenInp);
+        });
+
+        const resetBtn = doc.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'om-hm-reset-btn color-reset-btn';
+        resetBtn.setAttribute('data-om-hm-reset-slot', ep.slotKey);
+        resetBtn.setAttribute('data-mode', customVal ? 'custom' : 'auto');
+        resetBtn.textContent = customVal ? copy.paletteBtnRestorePreset : copy.paletteBtnPreset;
+        resetBtn.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          applySlotColorChange(ep.slotKey, '');
+        });
+
+        ctrls.appendChild(hiddenInp);
+        ctrls.appendChild(swBtn);
+        ctrls.appendChild(resetBtn);
+        row.appendChild(lbl);
+        row.appendChild(ctrls);
+        endpointGrid.appendChild(row);
+      }
+      editor.appendChild(endpointGrid);
       frag.appendChild(editor);
     }
 
-    // 5. 选中日期的当日明细槽位（原地更新，不销毁格子 DOM）
-    renderDayDetailInPlace();
+    // 6. 明细槽位（每天/每月：当日明细；每周：周 7 日明细；今年：月度明细）
     frag.appendChild(detailSlot);
 
     wrap.replaceChildren(frag);
+  }
+
+  // 容器宽度变化时响应式重绘（适配窄窗 <460px、每月方格计算、今年 SVG 气泡宽度）
+  if (typeof ResizeObserver === 'function') {
+    try {
+      st.resizeObserver = new ResizeObserver(() => {
+        if (st.disposed) return;
+        const nextW = resolveStageWidth();
+        if (Math.abs(nextW - st.lastContainerWidth) >= 24 || (nextW < 460) !== (st.lastContainerWidth < 460)) {
+          st.lastContainerWidth = nextW;
+          if (st.range === 'month' || st.range === 'year' || st.range === 'all' || st.range === 'week') {
+            renderAll();
+          }
+        }
+      });
+      st.resizeObserver.observe(wrap);
+    } catch { }
   }
 
   function update(nextData, nextOpts = {}) {
@@ -72937,6 +76555,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       st.opts.onSelectDate?.(null, null);
     }
     st.opts.onRangeChange?.(rangeKey);
+    notifyNavState();
     renderAll();
   }
 
@@ -72962,23 +76581,66 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
   function setCustomLevels(levels) {
     if (st.disposed) return;
+    if (hasHostColorEngine()) {
+      if (Array.isArray(levels) && levels.length === 5) {
+        for (let i = 0; i < 5; i++) customColors[`heatLvl${i}`] = levels[i];
+        try { if (typeof saveCustomColors === 'function') saveCustomColors(); } catch { }
+        try { if (typeof applyCustomColors === 'function') applyCustomColors(); } catch { }
+      } else {
+        applyResetAllHeatLevels();
+      }
+      renderAll();
+      return;
+    }
     if (Array.isArray(levels) && levels.length === 5) {
       st.customLevels = levels.slice();
+      st.fallbackHeatLvls = levels.slice();
       omHmSaveLevels(st.customLevels);
     } else {
       st.customLevels = null;
+      st.fallbackHeatLow = '';
+      st.fallbackHeatHigh = '';
+      st.fallbackHeatLvls = ['', '', '', '', ''];
       omHmSaveLevels(null);
     }
     renderAll();
   }
 
   function getCustomLevels() {
-    return st.customLevels ? st.customLevels.slice() : null;
+    if (hasHostColorEngine()) {
+      return hasAnyHeatCustomization()
+        ? resolveEffectiveScale(omHmDetectLightTheme(containerEl, st.opts.theme)).slice()
+        : null;
+    }
+    if (st.customLevels) return st.customLevels.slice();
+    return hasAnyHeatCustomization()
+      ? resolveEffectiveScale(omHmDetectLightTheme(containerEl, st.opts.theme)).slice()
+      : null;
+  }
+
+  function getState() {
+    return {
+      range: st.range,
+      selectedDate: st.selectedDate,
+      selectedWeekStart: st.selectedWeekStart,
+      selectedMonthKey: st.selectedMonthKey,
+      pageOffset: st.pageOffset,
+      monthOffset: st.monthOffset,
+      yearOffset: st.yearOffset,
+      cumLockedKey: st.cumLockedKey,
+      heatPreset: getCurrentPresetName(),
+      paletteOpen: st.paletteOpen,
+      effectiveScale: resolveEffectiveScale(omHmDetectLightTheme(containerEl, st.opts.theme))
+    };
   }
 
   function destroy() {
     if (st.disposed) return;
     st.disposed = true;
+    try { st.resizeObserver?.disconnect?.(); } catch { }
+    st.resizeObserver = null;
+    try { st.paletteEventCleanup?.(); } catch { }
+    st.paletteEventCleanup = null;
     if (containerEl.__omProfileHmCtrl === handle) {
       delete containerEl.__omProfileHmCtrl;
     }
@@ -72992,6 +76654,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     clearSelection,
     setCustomLevels,
     getCustomLevels,
+    getState,
     destroy
   };
 
@@ -79173,6 +82836,11 @@ const {
       auxLayoutShortcutAria: '设置布局切换全局快捷键',
       mainCapsuleTitle: '主窗五槽位胶囊',
       mainCapsuleDesc: '在主窗会话头打开 IDE 左侧显示五槽位指标胶囊，关闭后完全回到原生界面',
+      topbarUsageStyleTitle: '右上角用量呈现',
+      topbarUsageStyleDesc: '在五槽位图标胶囊与 v0.9.3 经典数字条（额度 · 上下文 · 速率 · 总量 · CLI）间直接切换',
+      topbarUsageStyleCapsule: '五槽位胶囊',
+      topbarUsageStyleClassic: '经典数字条',
+      topbarUsageStyleOff: '隐藏',
       sessionFourViewsTitle: '会话内四视角切换',
       sessionFourViewsDesc: '在主会话标题下方显示对话、轨迹、上下文与 swarm 标签条，关闭后完全回到原生界面',
       profileHomeTitle: '个人 Token 用量主页',
@@ -79202,6 +82870,11 @@ const {
       auxLayoutShortcutAria: '設定版面切換全域快捷鍵',
       mainCapsuleTitle: '主視窗五槽位膠囊',
       mainCapsuleDesc: '在主視窗工作階段頂部開啟 IDE 左側顯示五槽位指標膠囊，關閉後完全回到原生介面',
+      topbarUsageStyleTitle: '右上角用量呈現',
+      topbarUsageStyleDesc: '在五槽位圖示膠囊與 v0.9.3 經典數字列（額度 · 上下文 · 速率 · 總量 · CLI）間直接切換',
+      topbarUsageStyleCapsule: '五槽位膠囊',
+      topbarUsageStyleClassic: '經典數字列',
+      topbarUsageStyleOff: '隱藏',
       sessionFourViewsTitle: '工作階段四視角切換',
       sessionFourViewsDesc: '在主工作階段標題下方顯示對話、軌跡、上下文與編隊頁籤列，關閉後完全回到原生介面',
       profileHomeTitle: '個人 Token 用量主頁',
@@ -79231,6 +82904,11 @@ const {
       auxLayoutShortcutAria: 'Configure global layout toggle shortcut',
       mainCapsuleTitle: 'Main window 5-slot capsule',
       mainCapsuleDesc: 'Show the 5-slot metrics capsule next to Open IDE in the session header; turn off to restore native UI',
+      topbarUsageStyleTitle: 'Top-right usage style',
+      topbarUsageStyleDesc: 'Switch between the 5-slot icon capsule and the classic v0.9.3 numeric bar (quota · context · speed · total · CLI)',
+      topbarUsageStyleCapsule: '5-Slot Capsule',
+      topbarUsageStyleClassic: 'Classic Bar',
+      topbarUsageStyleOff: 'Hidden',
       sessionFourViewsTitle: 'Session four-view tabs',
       sessionFourViewsDesc: 'Show Chat, Trace, Context and Squad tabs below the session header; turn off to restore native UI',
       profileHomeTitle: 'Personal Token Usage Home',
@@ -79817,6 +83495,94 @@ svg[hidden] {
 .ag-ns-btn:disabled {
   opacity: 0.48;
   cursor: not-allowed;
+}
+.ag-ns-px-control {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.ag-ns-px-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  min-height: 36px;
+  border-radius: 10px;
+  background: var(--ag-ns-bg-seg, rgba(128,128,128,0.12));
+  border: 1px solid var(--ag-ns-border-subtle, rgba(128,128,128,0.2));
+}
+.ag-ns-px-preview-slot {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 44px;
+  padding: 2px 4px;
+}
+.ag-ns-px-preview-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ag-ns-text-secondary);
+  line-height: 1;
+}
+.ag-ns-px-preview-val {
+  display: inline-block;
+  font-size: var(--ag-ns-cap-preview-px, 10px);
+  line-height: 1;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--ag-ns-text-primary);
+  transform: none;
+}
+.ag-ns-px-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px;
+  border-radius: 8px;
+  background: var(--ag-ns-bg-seg, rgba(128,128,128,0.12));
+  border: 1px solid var(--ag-ns-border-subtle, rgba(128,128,128,0.2));
+}
+.ag-ns-px-step-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ag-ns-text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ag-ns-px-step-btn:hover:not(:disabled) { background: var(--ag-ns-bg-btn-hover, rgba(128,128,128,0.18)); }
+.ag-ns-px-step-btn:disabled { opacity: 0.38; cursor: not-allowed; }
+.ag-ns-px-input {
+  width: 40px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: var(--ag-ns-text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+}
+.ag-ns-px-input::-webkit-inner-spin-button,
+.ag-ns-px-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.ag-ns-px-unit {
+  font-size: 11.5px;
+  color: var(--ag-ns-text-secondary);
+  margin-right: 2px;
 }
 
 .ag-ns-btn-danger:hover {
@@ -81226,6 +84992,65 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-ns-row-topbar-usage-style" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-topbarUsageStyle" class="ag-ns-row-title">右上角用量呈现</div>
+          <div id="ag-ns-desc-topbarUsageStyle" class="ag-ns-row-desc">在五槽位图标胶囊与 v0.9.3 经典数字条（额度 · 上下文 · 速率 · 总量 · CLI）间直接切换</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-topbarUsageStyle" aria-describedby="ag-ns-desc-topbarUsageStyle" data-ag-ns-seg="topbarUsageStyle">
+            <button type="button" id="ag-ns-btn-topbar-usage-capsule" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="capsule" data-value="capsule">五槽位胶囊</button>
+            <button type="button" id="ag-ns-btn-topbar-usage-classic" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="classic" data-value="classic">经典数字条</button>
+            <button type="button" id="ag-ns-btn-topbar-usage-off" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="off" data-value="off">隐藏</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-capsule-metric-font-size" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-capsuleMetricFontSize" class="ag-ns-row-title">五槽位胶囊读数字号</div>
+          <div id="ag-ns-desc-capsuleMetricFontSize" class="ag-ns-row-desc">独立调节五槽位胶囊中生成速度（tok/s）与首字等待时间（TTFT）的实际像素字号（8–14px），保留图标在上、数字在下，不影响底栏与回复尾标</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-px-control">
+            <div id="ag-ns-capsule-font-preview" class="ag-ns-px-preview" aria-label="五槽位胶囊字号即时预览" style="--ag-ns-cap-preview-px: 10px;">
+              <span class="ag-ns-px-preview-slot">
+                <span class="ag-ns-px-preview-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17a8 8 0 1 1 14 0"/><path d="M12 13l4-4"/></svg>
+                </span>
+                <span id="ag-ns-cap-preview-speed" class="ag-ns-px-preview-val">84 tok/s</span>
+              </span>
+              <span class="ag-ns-px-preview-slot">
+                <span class="ag-ns-px-preview-icon" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12"/><path d="M6 22h12"/><path d="M7 2v4l5 6-5 6v4"/><path d="M17 2v4l-5 6 5 6v4"/></svg>
+                </span>
+                <span id="ag-ns-cap-preview-ttft" class="ag-ns-px-preview-val">1.2s</span>
+              </span>
+            </div>
+            <div class="ag-ns-px-stepper" role="group" aria-labelledby="ag-ns-title-capsuleMetricFontSize">
+              <button type="button" id="ag-ns-btn-capsule-font-dec" class="ag-ns-px-step-btn" aria-label="减小五槽位胶囊读数字号">−</button>
+              <input type="number" id="ag-ns-input-capsuleMetricFontSize" class="ag-ns-px-input" min="8" max="14" step="1" value="10" aria-labelledby="ag-ns-title-capsuleMetricFontSize" />
+              <span class="ag-ns-px-unit">px</span>
+              <button type="button" id="ag-ns-btn-capsule-font-inc" class="ag-ns-px-step-btn" aria-label="增大五槽位胶囊读数字号">+</button>
+            </div>
+            <button type="button" id="ag-ns-btn-capsule-font-reset" class="ag-ns-btn">恢复默认</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-radial-topbar" class="ag-ns-row is-switch-row" data-switch-row="radialTopbar">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-radialTopbar" class="ag-ns-row-title" data-i18n="settings.radial.topbar.title">顶栏径向展开</div>
+          <div id="ag-ns-radialTopbar-desc" class="ag-ns-row-desc" data-i18n="ns.radialTopbar.desc">点击顶栏上下文圆环原地收缩为正圆并向下展开 180° 扇形</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-radialTopbar" class="ag-ns-switch-state" data-ag-ns-sw-status="radialTopbar" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-radialTopbar" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="radialTopbar" aria-labelledby="ag-ns-title-radialTopbar" aria-describedby="ag-ns-radialTopbar-desc"></button>
+          </div>
+        </div>
+      </div>
+
       <div id="ag-ns-row-session-four-views-enabled" class="ag-ns-row is-switch-row" data-switch-row="sessionFourViewsEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-sessionFourViewsEnabled" class="ag-ns-row-title">会话内四视角切换</div>
@@ -82618,6 +86443,89 @@ svg[hidden] {
       })(shortcutResetBtns[srIdx]);
     }
 
+    // Issue #181：五槽位胶囊读数字号（8–14px）步进、直输、即时预览与恢复默认
+    var syncCapsuleFontButtonsState = function (clampedPx, decBtn, incBtn, resetBtn) {
+      if (decBtn) {
+        var decDisabled = clampedPx <= 8;
+        decBtn.disabled = decDisabled;
+        if (decDisabled) {
+          decBtn.setAttribute('data-disabled-hint', '已达最小字号 8px');
+          decBtn.title = '已达最小字号 8px';
+        } else {
+          decBtn.removeAttribute('data-disabled-hint');
+          decBtn.title = '减小五槽位胶囊读数字号';
+        }
+      }
+      if (incBtn) {
+        var incDisabled = clampedPx >= 14;
+        incBtn.disabled = incDisabled;
+        if (incDisabled) {
+          incBtn.setAttribute('data-disabled-hint', '已达最大字号 14px');
+          incBtn.title = '已达最大字号 14px';
+        } else {
+          incBtn.removeAttribute('data-disabled-hint');
+          incBtn.title = '增大五槽位胶囊读数字号';
+        }
+      }
+      if (resetBtn) {
+        var resetDisabled = clampedPx === 10;
+        resetBtn.disabled = resetDisabled;
+        if (resetDisabled) {
+          resetBtn.setAttribute('data-disabled-hint', '当前已是默认字号 10px');
+          resetBtn.title = '当前已是默认字号 10px';
+        } else {
+          resetBtn.removeAttribute('data-disabled-hint');
+          resetBtn.title = '恢复默认（10px）';
+        }
+      }
+    };
+    var capFontInp = byId(root, 'ag-ns-input-capsuleMetricFontSize');
+    var capFontDec = byId(root, 'ag-ns-btn-capsule-font-dec');
+    var capFontInc = byId(root, 'ag-ns-btn-capsule-font-inc');
+    var capFontReset = byId(root, 'ag-ns-btn-capsule-font-reset');
+    var capFontPreview = byId(root, 'ag-ns-capsule-font-preview');
+    var applyCapsuleFontUiAndEmit = function (rawPx, sourceEl, evType) {
+      var n = Number(rawPx);
+      if (!Number.isFinite(n)) n = 10;
+      var clamped = Math.max(8, Math.min(14, Math.round(n)));
+      if (capFontInp) capFontInp.value = String(clamped);
+      syncCapsuleFontButtonsState(clamped, capFontDec, capFontInc, capFontReset);
+      if (capFontPreview && capFontPreview.style) {
+        capFontPreview.style.setProperty('--ag-ns-cap-preview-px', clamped + 'px');
+      }
+      if (typeof cbs.onChange === 'function') {
+        cbs.onChange('capsuleMetricFontSize', clamped, { sourceEl: sourceEl, eventType: evType });
+      }
+    };
+    if (capFontInp) {
+      capFontInp.addEventListener('input', function () {
+        var v = Number(capFontInp.value);
+        if (Number.isFinite(v) && v >= 8 && v <= 14) {
+          applyCapsuleFontUiAndEmit(v, capFontInp, 'input');
+        }
+      });
+      capFontInp.addEventListener('change', function () {
+        applyCapsuleFontUiAndEmit(capFontInp.value, capFontInp, 'change');
+      });
+    }
+    if (capFontDec) {
+      capFontDec.addEventListener('click', function () {
+        var cur = Number(capFontInp ? capFontInp.value : 10);
+        applyCapsuleFontUiAndEmit((Number.isFinite(cur) ? cur : 10) - 1, capFontDec, 'dec');
+      });
+    }
+    if (capFontInc) {
+      capFontInc.addEventListener('click', function () {
+        var cur = Number(capFontInp ? capFontInp.value : 10);
+        applyCapsuleFontUiAndEmit((Number.isFinite(cur) ? cur : 10) + 1, capFontInc, 'inc');
+      });
+    }
+    if (capFontReset) {
+      capFontReset.addEventListener('click', function () {
+        applyCapsuleFontUiAndEmit(10, capFontReset, 'reset');
+      });
+    }
+
     var toggleColorsBtn = byId(root, 'ag-ns-toggle-colors');
     var toggleColorsLabel = byId(root, 'ag-ns-toggle-colors-label');
     var colorsBody = byId(root, 'ag-ns-colors-body');
@@ -82775,7 +86683,7 @@ svg[hidden] {
     }
 
     // #127 / #164 派生禁用态：顶栏隐藏禁用顶栏径向、底栏关闭禁用底栏径向、自动查询额度关闭禁用间隔分段
-    var topbarHidden = settings.topbarMode === 'hidden';
+    var topbarHidden = settings.topbarMode === 'hidden' || settings.topbarUsageStyle === 'off';
     var composerOff = settings.showComposerBar === false;
     var autoQuotaOff = settings.autoQuotaRefreshEnabled === false;
     var intervalRow = container.querySelector ? container.querySelector('#ag-ns-row-autoQuotaRefreshIntervalMin') : null;
@@ -82853,6 +86761,35 @@ svg[hidden] {
     var proxyInput = byId(root, 'ag-ns-input-proxyUrl');
     if (proxyInput && typeof settings.proxyUrl === 'string' && root.activeElement !== proxyInput) {
       if (proxyInput.value !== settings.proxyUrl) proxyInput.value = settings.proxyUrl;
+    }
+
+    // Issue #181：同步五槽位胶囊读数字号控件与预览
+    var capFontPxRaw = Number(settings.capsuleMetricFontSize);
+    var capFontPx = Number.isFinite(capFontPxRaw) ? Math.max(8, Math.min(14, Math.round(capFontPxRaw))) : 10;
+    var capFontInpSync = byId(root, 'ag-ns-input-capsuleMetricFontSize');
+    if (capFontInpSync && root.activeElement !== capFontInpSync && capFontInpSync.value !== String(capFontPx)) {
+      capFontInpSync.value = String(capFontPx);
+    }
+    var capFontDecSync = byId(root, 'ag-ns-btn-capsule-font-dec');
+    var capFontIncSync = byId(root, 'ag-ns-btn-capsule-font-inc');
+    var capFontResetSync = byId(root, 'ag-ns-btn-capsule-font-reset');
+    var applyDisabledStateSync = function (btn, isDis, disHint, enTitle) {
+      if (!btn) return;
+      btn.disabled = isDis;
+      if (isDis) {
+        btn.setAttribute('data-disabled-hint', disHint);
+        btn.title = disHint;
+      } else {
+        btn.removeAttribute('data-disabled-hint');
+        btn.title = enTitle;
+      }
+    };
+    applyDisabledStateSync(capFontDecSync, capFontPx <= 8, '已达最小字号 8px', '减小五槽位胶囊读数字号');
+    applyDisabledStateSync(capFontIncSync, capFontPx >= 14, '已达最大字号 14px', '增大五槽位胶囊读数字号');
+    applyDisabledStateSync(capFontResetSync, capFontPx === 10, '当前已是默认字号 10px', '恢复默认（10px）');
+    var capFontPreviewSync = byId(root, 'ag-ns-capsule-font-preview');
+    if (capFontPreviewSync && capFontPreviewSync.style) {
+      capFontPreviewSync.style.setProperty('--ag-ns-cap-preview-px', capFontPx + 'px');
     }
 
     var installPathInput = byId(root, 'ag-ns-input-hostInstallPath');
@@ -82955,6 +86892,11 @@ svg[hidden] {
     setTextById('ag-ns-btn-reset-auxLayoutShortcut', extraCopy.auxLayoutShortcutReset);
     setTextById('ag-ns-title-mainCapsuleEnabled', extraCopy.mainCapsuleTitle);
     setTextById('ag-ns-desc-mainCapsuleEnabled', extraCopy.mainCapsuleDesc);
+    setTextById('ag-ns-title-topbarUsageStyle', extraCopy.topbarUsageStyleTitle);
+    setTextById('ag-ns-desc-topbarUsageStyle', extraCopy.topbarUsageStyleDesc);
+    setTextById('ag-ns-btn-topbar-usage-capsule', extraCopy.topbarUsageStyleCapsule);
+    setTextById('ag-ns-btn-topbar-usage-classic', extraCopy.topbarUsageStyleClassic);
+    setTextById('ag-ns-btn-topbar-usage-off', extraCopy.topbarUsageStyleOff);
     setTextById('ag-ns-title-sessionFourViewsEnabled', extraCopy.sessionFourViewsTitle);
     setTextById('ag-ns-desc-sessionFourViewsEnabled', extraCopy.sessionFourViewsDesc);
     setTextById('ag-ns-title-profileHomeEnabled', extraCopy.profileHomeTitle);
@@ -88212,6 +92154,7 @@ function createSidebarAccountController(deps = {}) {
     onRefreshActive = null,
     onAddAccount = null,
     onOpenAccountsPage = null,
+    onOpenQuotaBoard = null,
     onOpenNativeSettings = null,
     onOpenSupportUrl = null,
     onMenuOpen = null,
@@ -88220,6 +92163,7 @@ function createSidebarAccountController(deps = {}) {
 
   const HOST_ID = 'ag-sidebar-account-host';
   const POPOVER_HOST_ID = 'ag-sidebar-account-popover-host';
+  const QUOTA_PORTAL_HOST_ID = 'ag-sidebar-quota-portal-host';
   const POPOVER_Z_INDEX = 2147483646;
   const ORIG_HIDDEN_ATTR = 'data-ag-orig-settings-hidden';
   const ORIG_DISPLAY_ATTR = 'data-ag-orig-settings-display';
@@ -88230,6 +92174,8 @@ function createSidebarAccountController(deps = {}) {
   let shadowRoot = null;
   let popoverHostEl = null;
   let popoverShadowRoot = null;
+  let quotaPortalHostEl = null;
+  let quotaPortalShadowRoot = null;
   let origSettingsBtn = null;
   let origHiddenByUs = false;
   let observer = null;
@@ -88238,6 +92184,11 @@ function createSidebarAccountController(deps = {}) {
   let closeAnimTimer = null;
   let menuOpen = false;
   let isClosing = false;
+  let quotaCardOpen = false;
+  let hoveredQuotaArc = null;
+  let lastDualQuota = null;
+  let lastPlanInfo = { text: '', fullText: '', isUltra: false, unknown: true };
+  let lastLang = 'zh-CN';
   let switchingEmail = null;
   let refreshingActive = false;
   let lastActionFeedback = '';
@@ -88297,28 +92248,181 @@ function createSidebarAccountController(deps = {}) {
     return false;
   }
 
-  function normalizePlanBadge(acc) {
-    const code = String(acc?.tierCode || '').trim().toUpperCase();
+  function normalizePlanBadge(acc, quotaView = null) {
+    const code = String(acc?.tierCode || quotaView?.planTierKey || '').trim().toUpperCase();
     const raw = String(
       acc?.planLabel
       || acc?.tierName
       || acc?.tierId
       || (typeof acc?.userTier === 'string' ? acc.userTier : acc?.userTier?.name || acc?.userTier?.id || '')
+      || quotaView?.planTierName
       || ''
     ).trim();
     if (code === 'ULTRA' || raw.toLowerCase().includes('ultra')) {
-      return { text: 'Google AI Ultra', isUltra: true, unknown: false };
+      return { text: 'Google AI Ultra', fullText: 'Google AI Ultra', isUltra: true, unknown: false };
     }
     if (code === 'PRO' || raw.toLowerCase().includes('pro')) {
-      return { text: 'Google AI Pro', isUltra: false, unknown: false };
+      // 用户侧栏胶囊右侧空间紧凑，Google AI Pro 精简显示为 Pro，账号信息与详情卡保留完整套餐名
+      return { text: 'Pro', fullText: 'Google AI Pro', isUltra: false, unknown: false };
     }
     if (code === 'FREE' || raw.toLowerCase().includes('free') || raw.toLowerCase().includes('standard')) {
-      return { text: 'Free', isUltra: false, unknown: false };
+      return { text: 'Free', fullText: 'Free', isUltra: false, unknown: false };
     }
     if (!raw || raw === '未知' || /^unknown$/i.test(raw)) {
-      return { text: t('sidebarAccount.planUnknown'), isUltra: false, unknown: true };
+      const unk = t('sidebarAccount.planUnknown');
+      return { text: unk, fullText: unk, isUltra: false, unknown: true };
     }
-    return { text: raw, isUltra: false, unknown: false };
+    return { text: raw, fullText: raw, isUltra: false, unknown: false };
+  }
+
+  /**
+   * 复用并增强 PR #180 双窗口配额解析：
+   * 1. 优先匹配当前聚焦会话模型所属额度池，若缺失再回退至主池并显式标注 isFallbackPool，不冒充当前模型余额；
+   * 2. 单周期缺数据时独立保留另一周期有效值，缺失项以 null 表示「未知」；
+   * 3. 仅当存在同义可靠实时 credits 来源（非估算）时输出 credits 字段，否则为 null 并在 UI 省略。
+   */
+  function resolveDualWindowQuota(acc, quotaView) {
+    const empty = {
+      hasAny: false,
+      pct5h: null,
+      pctWeekly: null,
+      poolKey: '',
+      poolTitle: '',
+      currentModelLabel: String(quotaView?.currentModel?.productLabel || ''),
+      currentModelPoolKey: String(quotaView?.currentModel?.poolKey || ''),
+      isFallbackPool: false,
+      reset5h: '',
+      resetWeekly: '',
+      reset5hTime: '',
+      resetWeeklyTime: '',
+      fetchedAtMs: Number(quotaView?.fetchedAtMs || acc?.lastQuotaUpdatedAtMs || 0) || null,
+      credits: null
+    };
+    if (!acc) return empty;
+    const livePools = Array.isArray(quotaView?.pools) ? quotaView.pools.filter(Boolean) : [];
+    const accPools = Array.isArray(acc?.quotaSnapshot?.pools) ? acc.quotaSnapshot.pools.filter(Boolean) : [];
+    const pools = livePools.length > 0 ? livePools : accPools;
+    if (pools.length === 0) return empty;
+
+    const curPoolKey = quotaView?.currentModel?.poolKey || null;
+    const matchedCurPool = curPoolKey ? (pools.find((p) => p?.poolKey === curPoolKey) || null) : null;
+    const fallbackPool = pools.find((p) => p?.poolKey === 'shared_gemini_main') || pools[0] || null;
+    const pool = matchedCurPool || fallbackPool || null;
+    const isFallbackPool = Boolean(!matchedCurPool && pool && (curPoolKey || !quotaView?.currentModel?.poolKey));
+    if (!pool || pool.noPermission) {
+      return {
+        ...empty,
+        poolKey: String(pool?.poolKey || ''),
+        poolTitle: String(pool?.title || pool?.poolName || ''),
+        isFallbackPool
+      };
+    }
+
+    const buckets = Array.isArray(pool.buckets) ? pool.buckets.filter(Boolean) : [];
+    const match5h = (b) => {
+      const wk = String(b?.windowKey || '').toLowerCase();
+      const ws = String(b?.windowShort || '').toLowerCase();
+      const bid = String(b?.bucketId || '').toLowerCase();
+      return wk === '5h' || ws === '5h' || bid.includes('5h');
+    };
+    const matchWeekly = (b) => {
+      const wk = String(b?.windowKey || '').toLowerCase();
+      const ws = String(b?.windowShort || '').toLowerCase();
+      const bid = String(b?.bucketId || '').toLowerCase();
+      return wk === 'weekly' || ws === '7d' || bid.includes('weekly') || bid.includes('7d');
+    };
+    const b5h = buckets.find(match5h) || null;
+    const bWeekly = buckets.find(matchWeekly) || null;
+    const parsePct = (bucket) => {
+      const raw = bucket?.remainingFraction;
+      if (raw === null || raw === undefined || !Number.isFinite(Number(raw))) return null;
+      return Math.max(0, Math.min(100, Math.round(Number(raw) * 1000) / 10));
+    };
+    const pct5h = parsePct(b5h);
+    const pctWeekly = parsePct(bWeekly);
+
+    // 仅在宿主提供真实非估算 Credits 余额时提取，否则保持 null 并在卡片中省略
+    let credits = null;
+    const rawCredits = quotaView?.credits || acc?.quotaSnapshot?.credits || null;
+    if (rawCredits && typeof rawCredits === 'object' && rawCredits.isEstimate !== true) {
+      const avail = Number(rawCredits.remaining ?? rawCredits.available);
+      if (Number.isFinite(avail) && avail >= 0) {
+        credits = {
+          remaining: avail,
+          unit: String(rawCredits.unit || 'credits')
+        };
+      }
+    }
+
+    return {
+      hasAny: pct5h !== null || pctWeekly !== null,
+      pct5h,
+      pctWeekly,
+      poolKey: String(pool.poolKey || ''),
+      poolTitle: String(pool.title || pool.poolName || ''),
+      currentModelLabel: String(quotaView?.currentModel?.productLabel || ''),
+      currentModelPoolKey: String(curPoolKey || ''),
+      isFallbackPool,
+      reset5h: String(b5h?.countdownText || b5h?.resetTimeText || ''),
+      resetWeekly: String(bWeekly?.countdownText || bWeekly?.resetTimeText || ''),
+      reset5hTime: String(b5h?.resetTimeText || ''),
+      resetWeeklyTime: String(bWeekly?.resetTimeText || ''),
+      fetchedAtMs: Number(quotaView?.fetchedAtMs || acc?.lastQuotaUpdatedAtMs || 0) || null,
+      credits
+    };
+  }
+
+  function getQuotaUiStrings(lang) {
+    const l = String(lang || lastLang || 'zh-CN');
+    if (l === 'en') {
+      return {
+        ringAria: 'Model quota',
+        arc5hLabel: '5-hour',
+        arcWeeklyLabel: 'Weekly',
+        row5hTitle: '5-hour limit',
+        rowWeeklyTitle: 'Weekly limit',
+        creditsTitle: 'Credits',
+        manageUsage: 'Manage usage',
+        unknown: 'Unknown',
+        sourcePrefix: 'Usage source: ',
+        fallbackPoolPrefix: 'Showing pool: ',
+        resetPrefix: 'Resets ',
+        leftFmt: (n) => `${n}% left`,
+        tipFmt: (label, pct) => pct === null ? `${label} · Unknown` : `${label} · ${pct}% left`
+      };
+    }
+    if (l === 'zh-TW') {
+      return {
+        ringAria: '模型額度',
+        arc5hLabel: '5 小時',
+        arcWeeklyLabel: '每週',
+        row5hTitle: '5 小時額度',
+        rowWeeklyTitle: '每週額度',
+        creditsTitle: '點數餘額',
+        manageUsage: '管理用量',
+        unknown: '未知',
+        sourcePrefix: '額度來源：',
+        fallbackPoolPrefix: '目前顯示額度池：',
+        resetPrefix: '重置 ',
+        leftFmt: (n) => `剩餘 ${n}%`,
+        tipFmt: (label, pct) => pct === null ? `${label} · 未知` : `${label} · 剩餘 ${pct}%`
+      };
+    }
+    return {
+      ringAria: '模型额度',
+      arc5hLabel: '5 小时',
+      arcWeeklyLabel: '每周',
+      row5hTitle: '5 小时额度',
+      rowWeeklyTitle: '每周额度',
+      creditsTitle: '可用点数',
+      manageUsage: '管理用量',
+      unknown: '未知',
+      sourcePrefix: '额度来源：',
+      fallbackPoolPrefix: '当前显示额度池：',
+      resetPrefix: '重置 ',
+      leftFmt: (n) => `剩余 ${n}%`,
+      tipFmt: (label, pct) => pct === null ? `${label} · 未知` : `${label} · 剩余 ${pct}%`
+    };
   }
 
   function resolveCompactQuotaHint(acc) {
@@ -88364,12 +92468,16 @@ function createSidebarAccountController(deps = {}) {
 
   function isPluginOwned(node) {
     if (!node) return false;
-    if (node.id === HOST_ID || node.id === POPOVER_HOST_ID || node.id === 'ag-context-meter' || node.id === 'ag-context-meter-radial-host' || node.id === 'ag-context-meter-modal-host') return true;
-    return Boolean(typeof node.closest === 'function' && node.closest(`#${HOST_ID}, #${POPOVER_HOST_ID}, #ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host`));
+    if (node.id === HOST_ID || node.id === POPOVER_HOST_ID || node.id === QUOTA_PORTAL_HOST_ID || node.id === 'ag-context-meter' || node.id === 'ag-context-meter-radial-host' || node.id === 'ag-context-meter-modal-host') return true;
+    return Boolean(typeof node.closest === 'function' && node.closest(`#${HOST_ID}, #${POPOVER_HOST_ID}, #${QUOTA_PORTAL_HOST_ID}, #ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host`));
   }
 
   function getPopEl(id) {
-    return popoverShadowRoot?.getElementById?.(id) || shadowRoot?.getElementById?.(id) || null;
+    return popoverShadowRoot?.getElementById?.(id) || quotaPortalShadowRoot?.getElementById?.(id) || shadowRoot?.getElementById?.(id) || null;
+  }
+
+  function getQuotaEl(id) {
+    return quotaPortalShadowRoot?.getElementById?.(id) || shadowRoot?.getElementById?.(id) || null;
   }
 
   function popQuery(sel) {
@@ -88528,6 +92636,17 @@ function createSidebarAccountController(deps = {}) {
   --sa-ok: #22c55e;
   --sa-warn: #f59e0b;
   --sa-danger: #ef4444;
+  --sa-quota-remain: #e4e4e7;
+  --sa-quota-remain-active: #ffffff;
+  --sa-quota-used: rgba(255, 255, 255, 0.22);
+  --sa-quota-diamond: rgba(255, 255, 255, 0.36);
+  --sa-quota-diamond-active: rgba(255, 255, 255, 0.68);
+  --sa-quota-ring-hover-bg: rgba(255, 255, 255, 0.10);
+  --sa-quota-ring-open-bg: rgba(255, 255, 255, 0.14);
+  --sa-quota-card-bg: rgba(28, 28, 31, 0.96);
+  --sa-quota-card-border: rgba(255, 255, 255, 0.12);
+  --sa-quota-card-hover: rgba(255, 255, 255, 0.085);
+  --sa-quota-tip-bg: rgba(34, 34, 38, 0.96);
   --sa-ring-border: #18181b;
   --sa-motion-open: 280ms;
   --sa-motion-close: 195ms;
@@ -88559,6 +92678,17 @@ function createSidebarAccountController(deps = {}) {
   --sa-ok: #16a34a;
   --sa-warn: #d97706;
   --sa-danger: #dc2626;
+  --sa-quota-remain: #27272a;
+  --sa-quota-remain-active: #09090b;
+  --sa-quota-used: rgba(24, 24, 27, 0.16);
+  --sa-quota-diamond: rgba(24, 24, 27, 0.28);
+  --sa-quota-diamond-active: rgba(24, 24, 27, 0.58);
+  --sa-quota-ring-hover-bg: rgba(0, 0, 0, 0.065);
+  --sa-quota-ring-open-bg: rgba(0, 0, 0, 0.10);
+  --sa-quota-card-bg: rgba(255, 255, 255, 0.97);
+  --sa-quota-card-border: rgba(9, 9, 11, 0.11);
+  --sa-quota-card-hover: rgba(9, 9, 11, 0.06);
+  --sa-quota-tip-bg: rgba(255, 255, 255, 0.98);
   --sa-ring-border: #ffffff;
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -88638,16 +92768,49 @@ function createSidebarAccountController(deps = {}) {
   box-shadow: 0 0 0 3px var(--sa-ring-alpha);
 }
 :host([data-compact="true"]) .sa-row {
+  flex-direction: column;
   justify-content: center;
+  align-items: center;
   padding: 2px;
-  gap: 0;
+  gap: 5px;
+}
+:host([data-compact="true"]) .sa-avatar-btn {
+  order: 2;
 }
 :host([data-compact="true"]) .sa-trigger {
-  display: none !important;
+  order: 1;
+  flex: 0 0 auto;
+  padding: 0;
+  gap: 0;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transform: none !important;
+  pointer-events: none;
 }
-:host([data-compact="true"]) .sa-meta,
+:host([data-compact="true"]) .sa-meta {
+  overflow: visible;
+  align-items: center;
+  justify-content: center;
+}
+:host([data-compact="true"]) .sa-name-row {
+  gap: 0;
+  justify-content: center;
+}
+:host([data-compact="true"]) .sa-name,
+:host([data-compact="true"]) .sa-plan,
+:host([data-compact="true"]) .sa-sub,
 :host([data-compact="true"]) .sa-chevron {
   display: none !important;
+}
+:host([data-compact="true"]) .sa-quota-ring-btn {
+  pointer-events: auto;
+  width: 28px;
+  height: 28px;
+}
+:host([data-compact="true"]) .sa-quota-ring-svg {
+  width: 22px;
+  height: 22px;
 }
 
 .sa-avatar {
@@ -88737,6 +92900,251 @@ function createSidebarAccountController(deps = {}) {
 .sa-plan.is-ultra {
   background: var(--sa-ultra-bg);
   color: var(--sa-ultra-text);
+}
+/* 双弧模型额度圆环按钮（展开态紧贴套餐徽章右侧，折叠态位于头像上方，对齐 Codex 录屏视觉与交互） */
+.sa-quota-ring-btn {
+  appearance: none;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sa-quota-remain);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  outline: none;
+  position: relative;
+  vertical-align: middle;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+.sa-quota-ring-btn[hidden] {
+  display: none !important;
+}
+.sa-quota-ring-btn:hover {
+  background: var(--sa-quota-ring-hover-bg);
+}
+.sa-quota-ring-btn:active {
+  transform: scale(0.93);
+}
+.sa-quota-ring-btn[aria-expanded="true"] {
+  background: var(--sa-quota-ring-open-bg);
+  border-color: var(--sa-border);
+}
+.sa-quota-ring-btn:focus-visible {
+  border-color: var(--sa-accent);
+  box-shadow: 0 0 0 2.5px var(--sa-ring-alpha);
+}
+.sa-quota-ring-svg {
+  width: 19px;
+  height: 19px;
+  display: block;
+  overflow: visible;
+  shape-rendering: geometricPrecision;
+}
+.sa-quota-arc-hit {
+  stroke: transparent;
+  stroke-width: 6.5;
+  stroke-linecap: round;
+  fill: none;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.sa-quota-arc-track {
+  stroke: var(--sa-quota-used);
+  stroke-width: 2.05;
+  stroke-linecap: round;
+  fill: none;
+  pointer-events: none;
+  transition: stroke-dasharray 220ms ease, stroke-dashoffset 220ms ease, opacity 160ms ease;
+}
+.sa-quota-arc-fill {
+  stroke: var(--sa-quota-remain);
+  stroke-width: 2.05;
+  stroke-linecap: round;
+  fill: none;
+  pointer-events: none;
+  transition: stroke-dasharray 220ms ease, stroke 140ms ease, opacity 160ms ease;
+}
+.sa-quota-ring-btn[data-hover-arc="5h"] #ag-sa-quota-5h-fill {
+  stroke: var(--sa-quota-remain-active);
+}
+.sa-quota-ring-btn[data-hover-arc="5h"] #ag-sa-quota-week-fill,
+.sa-quota-ring-btn[data-hover-arc="5h"] #ag-sa-quota-week-track {
+  opacity: 0.55;
+}
+.sa-quota-ring-btn[data-hover-arc="weekly"] #ag-sa-quota-week-fill {
+  stroke: var(--sa-quota-remain-active);
+}
+.sa-quota-ring-btn[data-hover-arc="weekly"] #ag-sa-quota-5h-fill,
+.sa-quota-ring-btn[data-hover-arc="weekly"] #ag-sa-quota-5h-track {
+  opacity: 0.55;
+}
+.sa-quota-ring-btn[data-state="unknown"] .sa-quota-arc-track {
+  opacity: 0.48;
+}
+.sa-quota-center-diamond {
+  fill: var(--sa-quota-diamond);
+  pointer-events: none;
+  transition: fill 160ms ease, opacity 160ms ease;
+}
+.sa-quota-ring-btn:hover .sa-quota-center-diamond,
+.sa-quota-ring-btn[aria-expanded="true"] .sa-quota-center-diamond {
+  fill: var(--sa-quota-diamond-active);
+}
+
+/* 自绘单行分弧短提示（顶层 Portal 渲染，脱离侧栏 overflow 裁切） */
+.sa-quota-tip {
+  position: fixed;
+  z-index: ${POPOVER_Z_INDEX};
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--sa-quota-tip-bg);
+  border: 1px solid var(--sa-quota-card-border);
+  box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.36), 0 2px 6px rgba(0, 0, 0, 0.18);
+  color: var(--sa-text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  user-select: none;
+  backdrop-filter: blur(16px) saturate(1.3);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+}
+.sa-quota-tip[hidden] { display: none !important; }
+
+/* Codex 风格双弧额度详情卡（顶层 Portal 渲染，靠近圆环、整行悬停反馈、管理用量入口） */
+.sa-quota-card {
+  position: fixed;
+  z-index: ${POPOVER_Z_INDEX};
+  width: 248px;
+  max-width: calc(100vw - 16px);
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--sa-quota-card-bg);
+  border: 1px solid var(--sa-quota-card-border);
+  box-shadow: 0 16px 40px -10px rgba(0, 0, 0, 0.45), 0 4px 12px -2px rgba(0, 0, 0, 0.22);
+  color: var(--sa-text);
+  pointer-events: auto;
+  user-select: none;
+  backdrop-filter: blur(22px) saturate(1.4);
+  -webkit-backdrop-filter: blur(22px) saturate(1.4);
+  transform-origin: bottom left;
+}
+.sa-quota-card[hidden] { display: none !important; }
+.sa-quota-card-head {
+  padding: 6px 10px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sa-quota-card-title {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--sa-text-muted);
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sa-quota-card-sub {
+  font-size: 10.5px;
+  color: var(--sa-text-muted);
+  opacity: 0.88;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sa-quota-card-sub[hidden] { display: none !important; }
+.sa-quota-card-sep {
+  height: 1px;
+  background: var(--sa-border);
+  margin: 4px 4px;
+}
+.sa-quota-card-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sa-quota-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  transition: background-color 120ms ease;
+}
+.sa-quota-card-row:hover {
+  background: var(--sa-quota-card-hover);
+}
+.sa-quota-card-row[hidden] { display: none !important; }
+.sa-quota-card-row-left {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.sa-quota-card-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--sa-text);
+  line-height: 1.3;
+}
+.sa-quota-card-reset {
+  font-size: 10.5px;
+  color: var(--sa-text-muted);
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.sa-quota-card-reset[hidden] { display: none !important; }
+.sa-quota-card-val {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--sa-text-sec);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.sa-quota-card-val[data-tone="warn"] { color: var(--sa-warn); }
+.sa-quota-card-val[data-tone="danger"] { color: var(--sa-danger); }
+.sa-quota-card-action {
+  appearance: none;
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sa-text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 120ms ease, transform 120ms ease;
+}
+.sa-quota-card-action:hover {
+  background: var(--sa-quota-card-hover);
+}
+.sa-quota-card-action:active {
+  transform: scale(0.985);
+}
+.sa-quota-card-action:focus-visible {
+  outline: 2px solid var(--sa-accent-border);
+  outline-offset: -2px;
+  background: var(--sa-quota-card-hover);
 }
 .sa-sub {
   font-size: 11px;
@@ -89134,7 +93542,7 @@ function createSidebarAccountController(deps = {}) {
   .sa-trigger, .sa-chevron, .sa-unfold-path, .sa-popover, .sa-hover-pill,
   .sa-opt, .sa-action, .sa-anim-item-reveal, .sa-anim-dock-up,
   .sa-anim-trigger-settle, .sa-anim-check-draw, .sa-anim-check-glow,
-  .sa-action.is-spinning svg {
+  .sa-action.is-spinning svg, .sa-quota-ring-btn, .sa-quota-arc-fill, .sa-quota-arc-track {
     transition: none !important;
     animation: none !important;
     filter: none !important;
@@ -89153,11 +93561,22 @@ function createSidebarAccountController(deps = {}) {
       <span id="ag-sa-status-dot" class="sa-status-dot" data-tone="muted"></span>
     </span>
   </button>
-  <button id="ag-sa-trigger" class="sa-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="ag-sa-popover">
+  <div id="ag-sa-trigger" class="sa-trigger" role="button" tabindex="0" aria-haspopup="menu" aria-expanded="false" aria-controls="ag-sa-popover">
     <span class="sa-meta">
       <span class="sa-name-row">
         <span id="ag-sa-name" class="sa-name">--</span>
         <span id="ag-sa-plan" class="sa-plan">--</span>
+        <button id="ag-sa-quota-ring" class="sa-quota-ring-btn" type="button" aria-label="模型额度" aria-haspopup="dialog" aria-expanded="false" data-state="unknown" hidden>
+          <svg class="sa-quota-ring-svg" viewBox="0 0 20 20" width="20" height="20" fill="none" shape-rendering="geometricPrecision" aria-hidden="true">
+            <path id="ag-sa-quota-5h-hit" class="sa-quota-arc-hit" data-quota-arc="5h" d="M 5.53 3.85 A 7.6 7.6 0 0 1 14.47 3.85"/>
+            <path id="ag-sa-quota-5h-track" class="sa-quota-arc-track" data-quota-arc="5h" d="M 5.53 3.85 A 7.6 7.6 0 0 1 14.47 3.85" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="0"/>
+            <path id="ag-sa-quota-5h-fill" class="sa-quota-arc-fill" data-quota-arc="5h" d="M 5.53 3.85 A 7.6 7.6 0 0 1 14.47 3.85" pathLength="100" stroke-dasharray="0 100" stroke-dashoffset="0"/>
+            <path id="ag-sa-quota-week-hit" class="sa-quota-arc-hit" data-quota-arc="weekly" d="M 16.45 5.97 A 7.6 7.6 0 1 1 3.55 5.97"/>
+            <path id="ag-sa-quota-week-track" class="sa-quota-arc-track" data-quota-arc="weekly" d="M 16.45 5.97 A 7.6 7.6 0 1 1 3.55 5.97" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="0"/>
+            <path id="ag-sa-quota-week-fill" class="sa-quota-arc-fill" data-quota-arc="weekly" d="M 16.45 5.97 A 7.6 7.6 0 1 1 3.55 5.97" pathLength="100" stroke-dasharray="0 100" stroke-dashoffset="0"/>
+            <rect id="ag-sa-quota-center" class="sa-quota-center-diamond" x="8.35" y="8.35" width="3.3" height="3.3" rx="0.65" transform="rotate(45 10 10)"/>
+          </svg>
+        </button>
       </span>
       <span id="ag-sa-sub" class="sa-sub">--</span>
     </span>
@@ -89167,8 +93586,46 @@ function createSidebarAccountController(deps = {}) {
         <path class="sa-unfold-path" d="M7 14l5 5 5-5"/>
       </svg>
     </span>
-  </button>
   </div>
+  </div>
+</div>`.trim();
+  }
+
+  function buildQuotaPortalMarkup() {
+    return `
+<div id="ag-sa-quota-tooltip" class="sa-quota-tip" role="tooltip" hidden></div>
+<div id="ag-sa-quota-card" class="sa-quota-card" role="dialog" aria-label="模型额度详情" hidden>
+  <div class="sa-quota-card-head">
+    <div id="ag-sa-quota-card-title" class="sa-quota-card-title">--</div>
+    <div id="ag-sa-quota-card-sub" class="sa-quota-card-sub" hidden></div>
+  </div>
+  <div class="sa-quota-card-sep" aria-hidden="true"></div>
+  <div class="sa-quota-card-rows">
+    <div id="ag-sa-quota-row-5h" class="sa-quota-card-row" data-window="5h">
+      <div class="sa-quota-card-row-left">
+        <span id="ag-sa-quota-lbl-5h" class="sa-quota-card-label">5 小时额度</span>
+        <span id="ag-sa-quota-reset-5h" class="sa-quota-card-reset" hidden></span>
+      </div>
+      <span id="ag-sa-quota-val-5h" class="sa-quota-card-val">--</span>
+    </div>
+    <div id="ag-sa-quota-row-week" class="sa-quota-card-row" data-window="weekly">
+      <div class="sa-quota-card-row-left">
+        <span id="ag-sa-quota-lbl-week" class="sa-quota-card-label">每周额度</span>
+        <span id="ag-sa-quota-reset-week" class="sa-quota-card-reset" hidden></span>
+      </div>
+      <span id="ag-sa-quota-val-week" class="sa-quota-card-val">--</span>
+    </div>
+    <div id="ag-sa-quota-row-credits" class="sa-quota-card-row" data-window="credits" hidden>
+      <div class="sa-quota-card-row-left">
+        <span id="ag-sa-quota-lbl-credits" class="sa-quota-card-label">可用点数</span>
+      </div>
+      <span id="ag-sa-quota-val-credits" class="sa-quota-card-val">--</span>
+    </div>
+  </div>
+  <div class="sa-quota-card-sep" aria-hidden="true"></div>
+  <button id="ag-sa-quota-manage-btn" class="sa-quota-card-action" type="button">
+    <span id="ag-sa-quota-manage-lbl">管理用量</span>
+  </button>
 </div>`.trim();
   }
 
@@ -89349,6 +93806,8 @@ function createSidebarAccountController(deps = {}) {
       ensureHostCreated();
     }
     if (!shadowRoot) return false;
+    closeQuotaCard(false);
+    hideQuotaTooltip();
     if (closeAnimTimer) {
       clearTimeout(closeAnimTimer);
       closeAnimTimer = null;
@@ -89495,6 +93954,258 @@ function createSidebarAccountController(deps = {}) {
       if (popoverHostEl) {
         try { syncThemeTarget(popoverHostEl); } catch { }
       }
+      if (quotaPortalHostEl) {
+        try { syncThemeTarget(quotaPortalHostEl); } catch { }
+      }
+    }
+  }
+
+  function detectQuotaArcFromEvent(ev, ringBtn) {
+    const directArc = ev?.target?.getAttribute?.('data-quota-arc')
+      || ev?.target?.closest?.('[data-quota-arc]')?.getAttribute?.('data-quota-arc');
+    if (directArc === '5h' || directArc === 'weekly') return directArc;
+    try {
+      const rect = ringBtn?.getBoundingClientRect?.();
+      if (rect && rect.width > 0 && rect.height > 0 && Number.isFinite(Number(ev?.clientX)) && Number.isFinite(Number(ev?.clientY))) {
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const dx = Number(ev.clientX) - cx;
+        const dy = Number(ev.clientY) - cy;
+        // 12 点钟方向为 0deg，上弧覆盖 [-52deg, +52deg]，其余区域归下弧，实现全区域零死区平滑跨弧切换
+        const deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
+        return Math.abs(deg) <= 52 ? '5h' : 'weekly';
+      }
+    } catch { }
+    return '5h';
+  }
+
+  function formatQuotaTipText(arcKey) {
+    const s = getQuotaUiStrings(lastLang);
+    const dq = lastDualQuota || { pct5h: null, pctWeekly: null };
+    if (arcKey === 'weekly') {
+      const pct = dq.pctWeekly === null ? null : Math.round(dq.pctWeekly);
+      return s.tipFmt(s.arcWeeklyLabel, pct);
+    }
+    const pct = dq.pct5h === null ? null : Math.round(dq.pct5h);
+    return s.tipFmt(s.arc5hLabel, pct);
+  }
+
+  function positionQuotaTooltip() {
+    const tip = getQuotaEl('ag-sa-quota-tooltip');
+    const ringBtn = shadowRoot?.getElementById?.('ag-sa-quota-ring');
+    if (!tip || tip.hidden || !ringBtn) return;
+    try {
+      const r = ringBtn.getBoundingClientRect?.();
+      if (!r || (r.width <= 0 && r.height <= 0)) return;
+      const vw = (typeof window !== 'undefined' && window.innerWidth) || 1280;
+      const vh = (typeof window !== 'undefined' && window.innerHeight) || 800;
+      const tipW = tip.offsetWidth || 136;
+      const tipH = tip.offsetHeight || 28;
+      let left = Math.round(r.right + 10);
+      let top = Math.round(r.top + r.height / 2 - tipH / 2);
+      if (left + tipW > vw - 8) {
+        left = Math.max(8, Math.round(r.left - tipW - 10));
+      }
+      if (top < 8) top = 8;
+      if (top + tipH > vh - 8) top = Math.max(8, vh - tipH - 8);
+      tip.style.left = `${left}px`;
+      tip.style.top = `${top}px`;
+    } catch { }
+  }
+
+  function showQuotaTooltip(arcKey) {
+    if (disposed || quotaCardOpen || menuOpen) return;
+    const ringBtn = shadowRoot?.getElementById?.('ag-sa-quota-ring');
+    if (!ringBtn || ringBtn.hidden) return;
+    const tip = getQuotaEl('ag-sa-quota-tooltip');
+    if (!tip) return;
+    const nextArc = arcKey === 'weekly' ? 'weekly' : '5h';
+    hoveredQuotaArc = nextArc;
+    ringBtn.setAttribute('data-hover-arc', nextArc);
+    if (quotaPortalHostEl && document.body && quotaPortalHostEl.parentElement !== document.body) {
+      try { document.body.appendChild(quotaPortalHostEl); } catch { }
+    }
+    if (quotaPortalHostEl) quotaPortalHostEl.hidden = false;
+    syncTheme();
+    tip.textContent = formatQuotaTipText(nextArc);
+    tip.setAttribute('data-arc', nextArc);
+    tip.hidden = false;
+    positionQuotaTooltip();
+  }
+
+  function hideQuotaTooltip() {
+    hoveredQuotaArc = null;
+    const ringBtn = shadowRoot?.getElementById?.('ag-sa-quota-ring');
+    ringBtn?.removeAttribute?.('data-hover-arc');
+    const tip = getQuotaEl('ag-sa-quota-tooltip');
+    if (tip) {
+      tip.hidden = true;
+      tip.removeAttribute?.('data-arc');
+    }
+    if (!quotaCardOpen && quotaPortalHostEl) {
+      quotaPortalHostEl.hidden = true;
+    }
+  }
+
+  function syncQuotaCardContent() {
+    const s = getQuotaUiStrings(lastLang);
+    const dq = lastDualQuota || {
+      pct5h: null,
+      pctWeekly: null,
+      poolTitle: '',
+      isFallbackPool: false,
+      reset5h: '',
+      resetWeekly: '',
+      credits: null
+    };
+    const titleEl = getQuotaEl('ag-sa-quota-card-title');
+    const subEl = getQuotaEl('ag-sa-quota-card-sub');
+    const lbl5h = getQuotaEl('ag-sa-quota-lbl-5h');
+    const reset5h = getQuotaEl('ag-sa-quota-reset-5h');
+    const val5h = getQuotaEl('ag-sa-quota-val-5h');
+    const lblWk = getQuotaEl('ag-sa-quota-lbl-week');
+    const resetWk = getQuotaEl('ag-sa-quota-reset-week');
+    const valWk = getQuotaEl('ag-sa-quota-val-week');
+    const rowCredits = getQuotaEl('ag-sa-quota-row-credits');
+    const lblCredits = getQuotaEl('ag-sa-quota-lbl-credits');
+    const valCredits = getQuotaEl('ag-sa-quota-val-credits');
+    const manageLbl = getQuotaEl('ag-sa-quota-manage-lbl');
+
+    const planTitle = lastPlanInfo?.fullText || lastPlanInfo?.text || s.unknown;
+    if (titleEl) {
+      titleEl.textContent = `${s.sourcePrefix}${planTitle}`;
+      titleEl.title = titleEl.textContent;
+    }
+    if (subEl) {
+      if (dq.isFallbackPool && dq.poolTitle) {
+        subEl.textContent = `${s.fallbackPoolPrefix}${dq.poolTitle}`;
+        subEl.hidden = false;
+      } else if (dq.poolTitle) {
+        subEl.textContent = dq.currentModelLabel && dq.currentModelLabel !== dq.poolTitle
+          ? `${dq.currentModelLabel} · ${dq.poolTitle}`
+          : dq.poolTitle;
+        subEl.hidden = false;
+      } else {
+        subEl.textContent = '';
+        subEl.hidden = true;
+      }
+    }
+    if (lbl5h) lbl5h.textContent = s.row5hTitle;
+    if (reset5h) {
+      const rTxt = dq.reset5h || dq.reset5hTime || '';
+      reset5h.textContent = rTxt ? `${s.resetPrefix}${rTxt}` : '';
+      reset5h.hidden = !rTxt;
+    }
+    if (val5h) {
+      if (dq.pct5h === null) {
+        val5h.textContent = s.unknown;
+        val5h.removeAttribute('data-tone');
+      } else {
+        const n = Math.round(dq.pct5h);
+        val5h.textContent = s.leftFmt(n);
+        if (n <= 15) val5h.setAttribute('data-tone', 'danger');
+        else if (n <= 30) val5h.setAttribute('data-tone', 'warn');
+        else val5h.removeAttribute('data-tone');
+      }
+    }
+    if (lblWk) lblWk.textContent = s.rowWeeklyTitle;
+    if (resetWk) {
+      const rTxt = dq.resetWeekly || dq.resetWeeklyTime || '';
+      resetWk.textContent = rTxt ? `${s.resetPrefix}${rTxt}` : '';
+      resetWk.hidden = !rTxt;
+    }
+    if (valWk) {
+      if (dq.pctWeekly === null) {
+        valWk.textContent = s.unknown;
+        valWk.removeAttribute('data-tone');
+      } else {
+        const n = Math.round(dq.pctWeekly);
+        valWk.textContent = s.leftFmt(n);
+        if (n <= 15) valWk.setAttribute('data-tone', 'danger');
+        else if (n <= 30) valWk.setAttribute('data-tone', 'warn');
+        else valWk.removeAttribute('data-tone');
+      }
+    }
+    if (rowCredits) {
+      if (dq.credits && Number.isFinite(Number(dq.credits.remaining))) {
+        rowCredits.hidden = false;
+        if (lblCredits) lblCredits.textContent = s.creditsTitle;
+        if (valCredits) valCredits.textContent = `${dq.credits.remaining} ${dq.credits.unit || 'credits'}`;
+      } else {
+        rowCredits.hidden = true;
+      }
+    }
+    if (manageLbl) manageLbl.textContent = s.manageUsage;
+  }
+
+  function positionQuotaCard() {
+    const card = getQuotaEl('ag-sa-quota-card');
+    const ringBtn = shadowRoot?.getElementById?.('ag-sa-quota-ring');
+    if (!card || card.hidden || !ringBtn) return;
+    try {
+      const r = ringBtn.getBoundingClientRect?.();
+      const hostR = hostEl?.getBoundingClientRect?.();
+      const vw = (typeof window !== 'undefined' && window.innerWidth) || 1280;
+      const vh = (typeof window !== 'undefined' && window.innerHeight) || 800;
+      const cardW = Math.min(248, Math.max(210, vw - 16));
+      card.style.width = `${cardW}px`;
+      const cardH = card.offsetHeight > 0 ? card.offsetHeight : 186;
+
+      let left;
+      let bottom;
+      if (compactMode) {
+        // 折叠态对照 Codex 录屏：在圆环右侧展开，底部贴齐圆环附近，完全不受窄侧栏 overflow 裁切
+        left = r && r.width > 0 ? Math.round(r.right + 10) : 56;
+        bottom = r && r.height > 0 ? Math.max(8, Math.round(vh - r.bottom)) : 12;
+      } else {
+        // 展开态：贴在侧栏内侧、圆环正上方附近展开
+        const anchorLeft = hostR && hostR.width > 0 ? Math.round(hostR.left) : (r ? Math.round(r.left) : 8);
+        left = anchorLeft;
+        bottom = r && r.height > 0 ? Math.max(8, Math.round(vh - r.top + 8)) : 56;
+      }
+      if (left + cardW > vw - 8) left = Math.max(8, vw - cardW - 8);
+      if (left < 8) left = 8;
+      if (vh - bottom - cardH < 8) {
+        bottom = Math.max(8, Math.min(bottom, vh - cardH - 8));
+      }
+      card.style.left = `${left}px`;
+      card.style.bottom = `${bottom}px`;
+      card.style.top = 'auto';
+    } catch { }
+  }
+
+  function openQuotaCard() {
+    if (disposed) return false;
+    const ringBtn = shadowRoot?.getElementById?.('ag-sa-quota-ring');
+    if (!ringBtn || ringBtn.hidden) return false;
+    const card = getQuotaEl('ag-sa-quota-card');
+    if (!card) return false;
+    if (menuOpen) closeMenu(false, true);
+    hideQuotaTooltip();
+    quotaCardOpen = true;
+    ringBtn.setAttribute('aria-expanded', 'true');
+    if (quotaPortalHostEl && document.body && quotaPortalHostEl.parentElement !== document.body) {
+      try { document.body.appendChild(quotaPortalHostEl); } catch { }
+    }
+    if (quotaPortalHostEl) quotaPortalHostEl.hidden = false;
+    syncTheme();
+    syncQuotaCardContent();
+    card.hidden = false;
+    positionQuotaCard();
+    return true;
+  }
+
+  function closeQuotaCard(restoreFocus = false) {
+    quotaCardOpen = false;
+    const ringBtn = shadowRoot?.getElementById?.('ag-sa-quota-ring');
+    ringBtn?.setAttribute?.('aria-expanded', 'false');
+    const card = getQuotaEl('ag-sa-quota-card');
+    if (card) card.hidden = true;
+    if (!hoveredQuotaArc && quotaPortalHostEl) {
+      quotaPortalHostEl.hidden = true;
+    }
+    if (restoreFocus && ringBtn && typeof ringBtn.focus === 'function') {
+      try { ringBtn.focus({ preventScroll: true }); } catch { ringBtn.focus(); }
     }
   }
 
@@ -89596,8 +94307,14 @@ function createSidebarAccountController(deps = {}) {
     const switchedAccount = Boolean(lastActiveAccountId && activeIdNow && lastActiveAccountId !== activeIdNow);
     lastActiveAccountId = activeIdNow;
 
+    const quotaView = st.quotaView || null;
+    if (st.lang) lastLang = String(st.lang);
+    const dualQuota = resolveDualWindowQuota(activeAcc, quotaView);
+    lastDualQuota = dualQuota;
+
     const sig = JSON.stringify({
       menuOpen,
+      quotaCardOpen,
       switchingEmail,
       hideEmail,
       busy,
@@ -89606,6 +94323,18 @@ function createSidebarAccountController(deps = {}) {
       lastActionFeedback,
       lastActionTone,
       lang: t('sidebarAccount.quickSwitch'),
+      uiLang: lastLang,
+      dualQuota: [
+        dualQuota.hasAny,
+        dualQuota.pct5h,
+        dualQuota.pctWeekly,
+        dualQuota.poolKey,
+        dualQuota.poolTitle,
+        dualQuota.isFallbackPool,
+        dualQuota.reset5h,
+        dualQuota.resetWeekly,
+        dualQuota.credits ? `${dualQuota.credits.remaining}:${dualQuota.credits.unit}` : ''
+      ],
       active: activeAcc ? [activeAcc.accountId || activeAcc.email, activeAcc.name, activeAcc.email, activeAcc.maskedEmail, activeAcc.planLabel || activeAcc.tierName, activeAcc.profilePictureUrl ? activeAcc.profilePictureUrl.slice(0, 48) : '', activeAcc.suspended, activeAcc.authInvalid] : null,
       list: accounts.map((a) => [a.accountId || a.email, a.isActive, a.name, a.email, a.maskedEmail, a.planLabel || a.tierName, a.profilePictureUrl ? a.profilePictureUrl.slice(0, 48) : '', a.suspended, a.authInvalid, a.lastQuotaUpdatedAtMs, resolveCompactQuotaHint(a).text])
     });
@@ -89618,12 +94347,18 @@ function createSidebarAccountController(deps = {}) {
     const statusDot = shadowRoot.getElementById('ag-sa-status-dot');
     const nameEl = shadowRoot.getElementById('ag-sa-name');
     const planEl = shadowRoot.getElementById('ag-sa-plan');
+    const quotaRingEl = shadowRoot.getElementById('ag-sa-quota-ring');
+    const arc5hFill = shadowRoot.getElementById('ag-sa-quota-5h-fill');
+    const arc5hTrack = shadowRoot.getElementById('ag-sa-quota-5h-track');
+    const arcWeekFill = shadowRoot.getElementById('ag-sa-quota-week-fill');
+    const arcWeekTrack = shadowRoot.getElementById('ag-sa-quota-week-track');
     const subEl = shadowRoot.getElementById('ag-sa-sub');
 
     const activeDisplayEmail = formatAccountEmailForDisplay(activeAcc, hideEmail);
     const dispName = activeAcc?.name || activeDisplayEmail || t('sidebarAccount.unsigned');
     const dispSub = activeAcc ? activeDisplayEmail : t('sidebarAccount.clickToSignIn');
-    const planInfo = activeAcc ? normalizePlanBadge(activeAcc) : { text: '', isUltra: false, unknown: true };
+    const planInfo = activeAcc ? normalizePlanBadge(activeAcc, quotaView) : { text: '', fullText: '', isUltra: false, unknown: true };
+    lastPlanInfo = planInfo;
 
     renderAvatarNode(avatarEl, avatarTxt, activeAcc);
     const avatarBtnEl = shadowRoot.getElementById('ag-sa-avatar-btn');
@@ -89638,7 +94373,7 @@ function createSidebarAccountController(deps = {}) {
         // 紧凑模式：头像按钮承担切号菜单入口
         avatarBtnEl.setAttribute('aria-label', `${t('sidebarAccount.triggerAria')} ${dispName}`);
         avatarBtnEl.setAttribute('aria-haspopup', 'menu');
-        avatarBtnEl.title = `${dispName}${planInfo.text ? ` · ${planInfo.text}` : ''}`;
+        avatarBtnEl.title = `${dispName}${planInfo.fullText ? ` · ${planInfo.fullText}` : ''}`;
         avatarBtnEl.removeAttribute?.('data-om-profile-entry');
       } else {
         avatarBtnEl.setAttribute('aria-label', profileHint);
@@ -89655,12 +94390,81 @@ function createSidebarAccountController(deps = {}) {
     if (planEl) {
       planEl.hidden = !planInfo.text;
       planEl.textContent = planInfo.text;
+      planEl.title = planInfo.fullText || planInfo.text;
       planEl.className = `sa-plan${planInfo.isUltra ? ' is-ultra' : ''}`;
+    }
+    if (quotaRingEl) {
+      const qStrings = getQuotaUiStrings(lastLang);
+      // 已退出账号时隐藏双弧额度环，并同步收起短提示与详情卡
+      quotaRingEl.hidden = !activeAcc;
+      if (!activeAcc) {
+        if (quotaCardOpen) closeQuotaCard(false);
+        if (hoveredQuotaArc) hideQuotaTooltip();
+      }
+      quotaRingEl.setAttribute('data-state', dualQuota.hasAny ? 'ready' : 'unknown');
+      quotaRingEl.setAttribute('data-5h-pct', dualQuota.pct5h === null ? '' : String(Math.round(dualQuota.pct5h)));
+      quotaRingEl.setAttribute('data-week-pct', dualQuota.pctWeekly === null ? '' : String(Math.round(dualQuota.pctWeekly)));
+      quotaRingEl.setAttribute('data-pool-key', dualQuota.poolKey || '');
+      quotaRingEl.setAttribute('data-pool-title', dualQuota.poolTitle || '');
+      quotaRingEl.setAttribute('aria-label', qStrings.ringAria);
+      // 移除原生 title，确保分弧悬停只呈现自绘短提示，绝不与浏览器原生 title 重叠
+      quotaRingEl.removeAttribute?.('title');
+      const applyArc = (fillNode, trackNode, pctVal) => {
+        if (pctVal === null) {
+          if (trackNode) {
+            trackNode.setAttribute?.('stroke-dasharray', '100 100');
+            trackNode.setAttribute?.('stroke-dashoffset', '0');
+            if (trackNode.style) trackNode.style.opacity = '0.45';
+          }
+          if (fillNode) {
+            fillNode.setAttribute?.('stroke-dasharray', '0 100');
+            if (fillNode.style) fillNode.style.opacity = '0';
+          }
+          return;
+        }
+        const remain = Math.max(0, Math.min(100, pctVal));
+        const used = Math.max(0, 100 - remain);
+        // 复用 PR #180 的分段绘制算法：轨道仅绘 [remain, 100]，杜绝低 DPI 边缘抗锯齿透底
+        if (trackNode) {
+          if (used <= 0.1) {
+            trackNode.setAttribute?.('stroke-dasharray', '0 100');
+            trackNode.setAttribute?.('stroke-dashoffset', '0');
+            if (trackNode.style) trackNode.style.opacity = '0';
+          } else {
+            trackNode.setAttribute?.('stroke-dasharray', `${used.toFixed(1)} 100`);
+            trackNode.setAttribute?.('stroke-dashoffset', `${(-remain).toFixed(1)}`);
+            if (trackNode.style) trackNode.style.opacity = '1';
+          }
+        }
+        if (fillNode) {
+          if (remain <= 0.1) {
+            fillNode.setAttribute?.('stroke-dasharray', '0 100');
+            if (fillNode.style) fillNode.style.opacity = '0';
+          } else {
+            fillNode.setAttribute?.('stroke-dasharray', `${remain.toFixed(1)} 100`);
+            if (fillNode.style) fillNode.style.opacity = '1';
+          }
+        }
+      };
+      applyArc(arc5hFill, arc5hTrack, dualQuota.pct5h);
+      applyArc(arcWeekFill, arcWeekTrack, dualQuota.pctWeekly);
+      if (hoveredQuotaArc && !quotaCardOpen && activeAcc) {
+        const tip = getQuotaEl('ag-sa-quota-tooltip');
+        if (tip && !tip.hidden) {
+          tip.textContent = formatQuotaTipText(hoveredQuotaArc);
+          positionQuotaTooltip();
+        }
+      }
+      if (quotaCardOpen && activeAcc) {
+        syncQuotaCardContent();
+        positionQuotaCard();
+      }
     }
     if (subEl) subEl.textContent = dispSub;
     if (trig) {
-      trig.title = `${dispName}${planInfo.text ? ` · ${planInfo.text}` : ''}`;
-      trig.setAttribute('aria-label', `${t('sidebarAccount.triggerAria')} ${dispName}`);
+      // 不在触发器上挂会压住自绘短提示的原生 title，仅保留完整无障碍名称
+      trig.removeAttribute?.('title');
+      trig.setAttribute('aria-label', `${t('sidebarAccount.triggerAria')} ${dispName}${planInfo.fullText ? ` · ${planInfo.fullText}` : ''}`);
     }
     if (switchedAccount) {
       playSwitchDockAnimation();
@@ -89878,11 +94682,13 @@ function createSidebarAccountController(deps = {}) {
 
     const trig = shadowRoot.getElementById('ag-sa-trigger');
     trig?.addEventListener('click', (ev) => {
+      if (ev?.target?.closest?.('#ag-sa-quota-ring')) return;
       ev?.stopPropagation?.();
       if (menuOpen) closeMenu(false);
       else openMenu();
     });
     trig?.addEventListener('keydown', (ev) => {
+      if (ev?.target?.closest?.('#ag-sa-quota-ring')) return;
       if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'ArrowUp') {
         ev.preventDefault?.();
         if (menuOpen && ev.key === ' ') closeMenu(false);
@@ -89895,6 +94701,72 @@ function createSidebarAccountController(deps = {}) {
       } else if (ev.key === 'Escape' && menuOpen) {
         ev.preventDefault?.();
         closeMenu(true);
+      }
+    });
+
+    // 双弧模型额度圆环：分弧悬停实时切换短提示（零网络请求）+ 单击展开/收起详情卡（阻断冒泡不触切号）
+    const quotaRingBtn = shadowRoot.getElementById('ag-sa-quota-ring');
+    if (quotaRingBtn) {
+      const onRingPointerMove = (ev) => {
+        if (quotaCardOpen || menuOpen) return;
+        const arc = detectQuotaArcFromEvent(ev, quotaRingBtn);
+        if (arc !== hoveredQuotaArc) {
+          showQuotaTooltip(arc);
+        } else {
+          positionQuotaTooltip();
+        }
+      };
+      quotaRingBtn.addEventListener('pointerenter', onRingPointerMove);
+      quotaRingBtn.addEventListener('pointermove', onRingPointerMove);
+      quotaRingBtn.addEventListener('mouseenter', onRingPointerMove);
+      quotaRingBtn.addEventListener('mousemove', onRingPointerMove);
+      quotaRingBtn.addEventListener('pointerleave', () => { hideQuotaTooltip(); });
+      quotaRingBtn.addEventListener('mouseleave', () => { hideQuotaTooltip(); });
+      quotaRingBtn.addEventListener('focus', () => {
+        if (!quotaCardOpen && !menuOpen) showQuotaTooltip('5h');
+      });
+      quotaRingBtn.addEventListener('blur', () => { hideQuotaTooltip(); });
+      quotaRingBtn.addEventListener('pointerdown', (ev) => { ev?.stopPropagation?.(); });
+      quotaRingBtn.addEventListener('mousedown', (ev) => { ev?.stopPropagation?.(); });
+      quotaRingBtn.addEventListener('click', (ev) => {
+        ev?.preventDefault?.();
+        ev?.stopPropagation?.();
+        if (quotaCardOpen) closeQuotaCard(false);
+        else openQuotaCard();
+      });
+      quotaRingBtn.addEventListener('keydown', (ev) => {
+        ev?.stopPropagation?.();
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault?.();
+          if (quotaCardOpen) closeQuotaCard(false);
+          else openQuotaCard();
+        } else if (ev.key === 'Escape' && quotaCardOpen) {
+          ev.preventDefault?.();
+          closeQuotaCard(true);
+        }
+      });
+    }
+
+    const quotaCardEl = getQuotaEl('ag-sa-quota-card');
+    quotaCardEl?.addEventListener('pointerdown', (ev) => { ev?.stopPropagation?.(); });
+    quotaCardEl?.addEventListener('click', (ev) => { ev?.stopPropagation?.(); });
+    quotaCardEl?.addEventListener('keydown', (ev) => {
+      if (quotaCardOpen && ev.key === 'Escape') {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        closeQuotaCard(true);
+      }
+    });
+
+    const manageBtn = getQuotaEl('ag-sa-quota-manage-btn');
+    manageBtn?.addEventListener('click', (ev) => {
+      ev?.preventDefault?.();
+      ev?.stopPropagation?.();
+      closeQuotaCard(false);
+      if (typeof onOpenQuotaBoard === 'function') {
+        try { onOpenQuotaBoard(); } catch { }
+      } else if (typeof onOpenAccountsPage === 'function') {
+        try { onOpenAccountsPage(); } catch { }
       }
     });
 
@@ -90014,8 +94886,9 @@ function createSidebarAccountController(deps = {}) {
     });
   }
 
-  function installPortalQueryDelegation(baseSr, portalSr) {
-    if (!baseSr || !portalSr || baseSr.__agSaPortalDelegated) return;
+  function installPortalQueryDelegation(baseSr, extraRoots) {
+    const roots = (Array.isArray(extraRoots) ? extraRoots : [extraRoots]).filter(Boolean);
+    if (!baseSr || !roots.length || baseSr.__agSaPortalDelegated) return;
     baseSr.__agSaPortalDelegated = true;
     try {
       const origGetById = typeof baseSr.getElementById === 'function' ? baseSr.getElementById.bind(baseSr) : null;
@@ -90024,22 +94897,41 @@ function createSidebarAccountController(deps = {}) {
       if (origGetById) {
         Object.defineProperty(baseSr, 'getElementById', {
           configurable: true,
-          value: (id) => origGetById(id) || portalSr.getElementById?.(id) || null
+          value: (id) => {
+            const local = origGetById(id);
+            if (local) return local;
+            for (const pr of roots) {
+              const found = pr.getElementById?.(id);
+              if (found) return found;
+            }
+            return null;
+          }
         });
       }
       if (origQs) {
         Object.defineProperty(baseSr, 'querySelector', {
           configurable: true,
-          value: (sel) => origQs(sel) || portalSr.querySelector?.(sel) || null
+          value: (sel) => {
+            const local = origQs(sel);
+            if (local) return local;
+            for (const pr of roots) {
+              const found = pr.querySelector?.(sel);
+              if (found) return found;
+            }
+            return null;
+          }
         });
       }
       if (origQsa) {
         Object.defineProperty(baseSr, 'querySelectorAll', {
           configurable: true,
           value: (sel) => {
-            const a = Array.from(origQsa(sel) || []);
-            const b = Array.from(portalSr.querySelectorAll?.(sel) || []);
-            return b.length ? a.concat(b) : a;
+            let out = Array.from(origQsa(sel) || []);
+            for (const pr of roots) {
+              const extra = Array.from(pr.querySelectorAll?.(sel) || []);
+              if (extra.length) out = out.concat(extra);
+            }
+            return out;
           }
         });
       }
@@ -90050,6 +94942,9 @@ function createSidebarAccountController(deps = {}) {
     if (hostEl && shadowRoot) {
       if (popoverHostEl && document.body && popoverHostEl.parentElement !== document.body) {
         try { document.body.appendChild(popoverHostEl); } catch { }
+      }
+      if (quotaPortalHostEl && document.body && quotaPortalHostEl.parentElement !== document.body) {
+        try { document.body.appendChild(quotaPortalHostEl); } catch { }
       }
       return true;
     }
@@ -90073,6 +94968,10 @@ function createSidebarAccountController(deps = {}) {
     if (existingPortal) {
       try { existingPortal.remove(); } catch { }
     }
+    const existingQuotaPortal = document.getElementById?.(QUOTA_PORTAL_HOST_ID);
+    if (existingQuotaPortal) {
+      try { existingQuotaPortal.remove(); } catch { }
+    }
     const popHost = document.createElement('div');
     popHost.id = POPOVER_HOST_ID;
     popHost.setAttribute('data-ag-sidebar-account-popover', 'true');
@@ -90080,6 +94979,7 @@ function createSidebarAccountController(deps = {}) {
     popHost.hidden = true;
     popHost.style.cssText = `position:fixed;inset:0;width:0;height:0;overflow:visible;pointer-events:none;z-index:${POPOVER_Z_INDEX};`;
     const popSr = typeof popHost.attachShadow === 'function' ? popHost.attachShadow({ mode: 'open' }) : null;
+    const delegatedRoots = [];
     if (popSr) {
       const popSt = document.createElement('style');
       popSt.textContent = sharedCss;
@@ -90092,13 +94992,44 @@ function createSidebarAccountController(deps = {}) {
       }
       popoverHostEl = popHost;
       popoverShadowRoot = popSr;
-      installPortalQueryDelegation(sr, popSr);
+      delegatedRoots.push(popSr);
     } else {
       const fallbackWrap = document.createElement('div');
       fallbackWrap.innerHTML = buildPopoverMarkup();
       while (fallbackWrap.firstChild) sr.appendChild(fallbackWrap.firstChild);
       popoverHostEl = null;
       popoverShadowRoot = null;
+    }
+
+    // 独立双弧短提示与详情卡顶层 Portal：避免与切号菜单 hidden 生命周期互相干扰，且永远不受侧栏 overflow 裁切
+    const qPortalHost = document.createElement('div');
+    qPortalHost.id = QUOTA_PORTAL_HOST_ID;
+    qPortalHost.setAttribute('data-ag-sidebar-quota-portal', 'true');
+    qPortalHost.hidden = true;
+    qPortalHost.style.cssText = `position:fixed;inset:0;width:0;height:0;overflow:visible;pointer-events:none;z-index:${POPOVER_Z_INDEX};`;
+    const qPortalSr = typeof qPortalHost.attachShadow === 'function' ? qPortalHost.attachShadow({ mode: 'open' }) : null;
+    if (qPortalSr) {
+      const qSt = document.createElement('style');
+      qSt.textContent = sharedCss;
+      const qWrap = document.createElement('div');
+      qWrap.innerHTML = buildQuotaPortalMarkup();
+      qPortalSr.appendChild(qSt);
+      while (qWrap.firstChild) qPortalSr.appendChild(qWrap.firstChild);
+      if (document.body) {
+        try { document.body.appendChild(qPortalHost); } catch { }
+      }
+      quotaPortalHostEl = qPortalHost;
+      quotaPortalShadowRoot = qPortalSr;
+      delegatedRoots.push(qPortalSr);
+    } else {
+      const qFallbackWrap = document.createElement('div');
+      qFallbackWrap.innerHTML = buildQuotaPortalMarkup();
+      while (qFallbackWrap.firstChild) sr.appendChild(qFallbackWrap.firstChild);
+      quotaPortalHostEl = null;
+      quotaPortalShadowRoot = null;
+    }
+    if (delegatedRoots.length) {
+      installPortalQueryDelegation(sr, delegatedRoots);
     }
 
     hostEl = node;
@@ -90160,6 +95091,8 @@ function createSidebarAccountController(deps = {}) {
           if (disposed) return;
           updateCompactAttr();
           if (menuOpen) positionPopover();
+          if (quotaCardOpen) positionQuotaCard();
+          if (hoveredQuotaArc) positionQuotaTooltip();
         });
         resizeObserver.observe(hostEl.parentElement);
       } catch { }
@@ -90175,6 +95108,12 @@ function createSidebarAccountController(deps = {}) {
     }, 80);
   }
 
+  function onWindowResize() {
+    if (menuOpen) positionPopover();
+    if (quotaCardOpen) positionQuotaCard();
+    if (hoveredQuotaArc) positionQuotaTooltip();
+  }
+
   function start(opts = {}) {
     if (disposed) return false;
     const ok = syncMount();
@@ -90188,8 +95127,14 @@ function createSidebarAccountController(deps = {}) {
           else openMenu(hostAcctBtn);
           return;
         }
-        if (!menuOpen) return;
         const path = typeof ev.composedPath === 'function' ? ev.composedPath() : [];
+        if (quotaCardOpen) {
+          const ringBtn = shadowRoot?.getElementById?.('ag-sa-quota-ring');
+          const inRing = Boolean(ringBtn && (path.includes(ringBtn) || ev.target === ringBtn || ringBtn.contains?.(ev.target)));
+          const inCard = Boolean(quotaPortalHostEl && (path.includes(quotaPortalHostEl) || ev.target === quotaPortalHostEl));
+          if (!inRing && !inCard) closeQuotaCard(false);
+        }
+        if (!menuOpen) return;
         if (hostEl && (path.includes(hostEl) || ev.target === hostEl)) return;
         if (popoverHostEl && (path.includes(popoverHostEl) || ev.target === popoverHostEl)) return;
         closeMenu(false);
@@ -90198,13 +95143,18 @@ function createSidebarAccountController(deps = {}) {
     }
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function' && !keydownHandler) {
       keydownHandler = (ev) => {
+        if (quotaCardOpen && ev.key === 'Escape') {
+          ev.preventDefault?.();
+          closeQuotaCard(true);
+          return;
+        }
         if (menuOpen && ev.key === 'Escape') {
           ev.preventDefault?.();
           closeMenu(true);
         }
       };
       window.addEventListener('keydown', keydownHandler, true);
-      window.addEventListener('resize', positionPopover);
+      window.addEventListener('resize', onWindowResize);
     }
     if (opts.watchDom !== false && typeof MutationObserver === 'function' && typeof document !== 'undefined' && !observer) {
       const target = document.body || document.documentElement;
@@ -90237,6 +95187,8 @@ function createSidebarAccountController(deps = {}) {
       lastFocusBeforeDispose = Boolean(hostEl && (ae === hostEl || hostEl.contains?.(ae)));
     } catch { lastFocusBeforeDispose = false; }
     closeMenu(false, true);
+    closeQuotaCard(false);
+    hideQuotaTooltip();
     if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
     if (closeAnimTimer) { clearTimeout(closeAnimTimer); closeAnimTimer = null; }
     try { observer?.disconnect?.(); } catch { }
@@ -90249,16 +95201,19 @@ function createSidebarAccountController(deps = {}) {
     }
     if (keydownHandler && typeof window !== 'undefined') {
       try { window.removeEventListener('keydown', keydownHandler, true); } catch { }
-      try { window.removeEventListener('resize', positionPopover); } catch { }
+      try { window.removeEventListener('resize', onWindowResize); } catch { }
       keydownHandler = null;
     }
     restoreNativeSettingsButton(lastFocusBeforeDispose);
     try { hostEl?.remove?.(); } catch { }
     try { popoverHostEl?.remove?.(); } catch { }
+    try { quotaPortalHostEl?.remove?.(); } catch { }
     hostEl = null;
     shadowRoot = null;
     popoverHostEl = null;
     popoverShadowRoot = null;
+    quotaPortalHostEl = null;
+    quotaPortalShadowRoot = null;
     origSettingsBtn = null;
     mountedOk = false;
   }
@@ -90269,22 +95224,32 @@ function createSidebarAccountController(deps = {}) {
     syncMount,
     scheduleSync,
     syncTheme,
-    render: () => render(true),
+    render: (force = true) => render(force),
     openMenu,
     closeMenu,
+    openQuotaCard,
+    closeQuotaCard,
+    showQuotaTooltip,
+    hideQuotaTooltip,
     triggerNativeSettingsOpen,
     triggerProfileHomeOpen,
     getHostElement: () => hostEl,
     getShadowRoot: () => shadowRoot,
     getPopoverHostElement: () => popoverHostEl,
     getPopoverShadowRoot: () => popoverShadowRoot,
+    getQuotaPortalHostElement: () => quotaPortalHostEl,
+    getQuotaPortalShadowRoot: () => quotaPortalShadowRoot,
     getStateForTest: () => ({
       disposed,
       mounted: mountedOk,
       menuOpen,
       isClosing,
+      quotaCardOpen,
+      hoveredQuotaArc,
+      dualQuota: lastDualQuota,
       compactMode,
       popoverInBodyPortal: Boolean(popoverHostEl && typeof document !== 'undefined' && popoverHostEl.parentElement === document.body),
+      quotaPortalInBody: Boolean(quotaPortalHostEl && typeof document !== 'undefined' && quotaPortalHostEl.parentElement === document.body),
       popoverZIndex: POPOVER_Z_INDEX,
       origSettingsHidden: Boolean(origSettingsBtn && (origSettingsBtn.hidden || origSettingsBtn.getAttribute?.(ORIG_HIDDEN_ATTR) === 'true')),
       hasOrigSettingsBtn: Boolean(origSettingsBtn),
@@ -91456,6 +96421,9 @@ if (typeof module !== 'undefined' && module.exports) {
     const normRef = String(refreshedEmail || '').trim().toLowerCase();
     const normAct = String(activeAcc.email || '').trim().toLowerCase();
     if (normRef && normAct && normRef !== normAct) return;
+    if (activeAcc.accountScopeKey && activeAcc.accountScopeKey !== 'anonymous' && !quotaState.accountScopeKey) {
+      quotaState.accountScopeKey = activeAcc.accountScopeKey;
+    }
     quotaState.snapshot = activeAcc.quotaSnapshot;
     quotaState.lastSuccessAtMs = activeAcc.lastQuotaUpdatedAtMs || Date.now();
     quotaState.lastFetchedAtMs = Date.now();
@@ -91680,6 +96648,10 @@ if (typeof module !== 'undefined' && module.exports) {
       const busyMsg = t('sidebarAccount.busyBlocked');
       showNativeSettingsToast(busyMsg);
       return { ok: false, busy: true, error: busyMsg };
+    }
+    // 若用户刚刚开启直连开关，先等待配置落盘完成，避免后端 oauth_login 抢跑读到旧值
+    if (pendingAutoQuotaPersistPromise) {
+      try { await pendingAutoQuotaPersistPromise; } catch { }
     }
     accountSwitchOverlayCtrl?.show?.({
       phase: 'switching',
@@ -91972,6 +96944,7 @@ if (typeof module !== 'undefined' && module.exports) {
             cliIconColorMode,
             topbarMode,
             mainCapsuleEnabled: Boolean(mainCapsuleEnabled),
+            topbarUsageStyle,
             sessionFourViewsEnabled: Boolean(sessionFourViewsEnabled),
             profileHomeEnabled: Boolean(profileHomeEnabled),
             sessionStatusPillEnabled: Boolean(sessionStatusPillEnabled),
@@ -91993,6 +96966,7 @@ if (typeof module !== 'undefined' && module.exports) {
             directBackupAccountQuotaQueryEnabled: Boolean(directBackupAccountQuotaQueryEnabled),
             barFontScale,
             footerContrast,
+            capsuleMetricFontSize,
             nextPromptEnabled: Boolean(nextPromptEnabled),
             autoCompactEnabled: Boolean(autoCompactEnabled),
             autoCompactThreshold: Number(autoCompactThreshold || 85),
@@ -92241,6 +97215,7 @@ if (typeof module !== 'undefined' && module.exports) {
             try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_bar_font_scale', barFontScale); } catch { }
             if (changed) {
               applyBarTypographyAndContrastPrefs();
+              syncComposerStatusBarWidth(true);
               void saveSettingsPayloadBridge?.({ uiPreferences: { barFontScale } });
               renderComposerStatusBar();
               renderTurnFooterStats();
@@ -92279,6 +97254,8 @@ if (typeof module !== 'undefined' && module.exports) {
         if (key === 'auxCoexistMode') { setAuxCoexistMode(value, { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'auxLayoutShortcut') { setAuxLayoutShortcut(value, { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'mainCapsuleEnabled') { setMainCapsuleEnabled(Boolean(value), { persist: true }); syncHostSettingsUi(); return; }
+        if (key === 'topbarUsageStyle') { setTopbarUsageStyle(value, { persist: true }); syncHostSettingsUi(); return; }
+        if (key === 'capsuleMetricFontSize') { setCapsuleMetricFontSize(value, { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'sessionFourViewsEnabled') { setSessionFourViewsEnabled(Boolean(value), { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'profileHomeEnabled') { setProfileHomeEnabled(Boolean(value), { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'sessionStatusPillEnabled') { void setSessionStatusPillEnabled(Boolean(value), { persist: true }); syncHostSettingsUi(); return; }
@@ -92319,6 +97296,7 @@ if (typeof module !== 'undefined' && module.exports) {
             next: Boolean(value),
             prev,
             checkboxEl: el('chk-radial-topbar-enabled'),
+            localStorageKey: 'ag_radial_topbar_enabled',
             statusId: '',
             onApplyState: (val) => { setRadialTopbarEnabled(val, { persist: false }); },
             onUiSync: () => { syncHostSettingsUi(); }
@@ -92850,9 +97828,16 @@ if (typeof module !== 'undefined' && module.exports) {
         const ov = accountsUiState.overview || { accounts: [] };
         const accts = Array.isArray(ov.accounts) ? ov.accounts : [];
         const activeAcc = accts.find(a => a && a.isActive) || null;
+        // quotaState 在文件后半段初始化，启动瞬间需避免 TDZ 引用错误
+        let liveQuotaView = lastComputedQuotaView || null;
+        if (!liveQuotaView) {
+          try { liveQuotaView = quotaState?.snapshot || null; } catch { }
+        }
         return {
           accounts: accts,
           activeAccount: activeAcc,
+          quotaView: liveQuotaView,
+          lang: typeof currentPanelLanguage === 'string' ? currentPanelLanguage : 'zh-CN',
           busy: Boolean(accountsUiState.busy),
           hideEmail: Boolean(hideAccountEmail),
           feedback: accountsUiState.feedback || '',
@@ -92864,6 +97849,40 @@ if (typeof module !== 'undefined' && module.exports) {
       onRefreshActive: () => refreshAccountQuotaWithMotion(null, { isActive: true, fromSidebar: true }),
       onAddAccount: () => triggerOAuthAddAccount({ source: 'sidebar' }),
       onOpenAccountsPage: () => openPluginAccountsTab(),
+      onOpenQuotaBoard: () => {
+        try {
+          if (typeof window?.__agContextMeterViews?.closeFullPageViews === 'function') {
+            window.__agContextMeterViews.closeFullPageViews();
+          } else if (typeof insightsHostCtrl?.closeAll === 'function') {
+            insightsHostCtrl.closeAll();
+          }
+        } catch { }
+        if (typeof isAuxPluginSurfaceVisible === 'function' && isAuxPluginSurfaceVisible()) {
+          showPanel('quota');
+          return true;
+        }
+        if (dockPosition === 'aux' || dockPosition === 'page') {
+          ensureCapsuleAndPanelRefinementStyle?.();
+          for (const id of ['panel', 'panel-quota', 'panel-tokens']) {
+            const pNode = el(id);
+            if (pNode) {
+              if (id === 'panel-quota') pNode.setAttribute?.('data-capsule-floating', 'true');
+              else pNode.removeAttribute?.('data-capsule-floating');
+            }
+          }
+          host.setAttribute?.('data-capsule-popover', 'true');
+          host.hidden = false;
+          activeQuotaAnchorId = 'badge-quota';
+          showPanel('quota', { capsulePopover: true, immediate: true });
+          positionFloatingPanels();
+          return true;
+        }
+        activeQuotaAnchorId = 'badge-quota';
+        host.hidden = false;
+        showPanel('quota');
+        positionFloatingPanels();
+        return true;
+      },
       onOpenNativeSettings: (origBtn) => {
         if (origBtn && typeof origBtn.click === 'function') return false;
         return false;
@@ -111462,7 +116481,10 @@ function initCrossSessionInsightsControls() {
       --ag-mtb-dur-pill: calc(190ms * var(--ag-mtb-speed-mult));
       --ag-mtb-dur-flip: calc(220ms * var(--ag-mtb-speed-mult));
 
-      --ag-mtb-micro-scale: 0.727;
+      --ag-mtb-micro-scale: 1;
+      --ag-mtb-micro-font-size: 10px;
+      --ag-mtb-metric-icon-size: 17px;
+      --ag-mtb-micro-wrap-h: 12px;
 
       --ag-mtb-surface: var(--ag-unified-bg, var(--ag-bg-card, #181818));
       --ag-mtb-border: var(--ag-border-card, rgba(255, 255, 255, 0.09));
@@ -111502,13 +116524,16 @@ function initCrossSessionInsightsControls() {
       box-sizing: border-box;
     }
     .ag-v2-mtb-root[data-label-size="xs"] {
-      --ag-mtb-micro-scale: 0.636;
+      --ag-mtb-micro-scale: 1;
+      --ag-mtb-micro-font-size: 9px;
     }
     .ag-v2-mtb-root[data-label-size="sm"] {
-      --ag-mtb-micro-scale: 0.727;
+      --ag-mtb-micro-scale: 1;
+      --ag-mtb-micro-font-size: 10px;
     }
     .ag-v2-mtb-root[data-label-size="md"] {
-      --ag-mtb-micro-scale: 0.818;
+      --ag-mtb-micro-scale: 1;
+      --ag-mtb-micro-font-size: 11px;
     }
     .ag-v2-mtb-root[data-compact="true"] {
       --ag-mtb-height: 36px;
@@ -111640,7 +116665,7 @@ function initCrossSessionInsightsControls() {
     .ag-v2-mtb-slot[data-slot="cli"] {
       transition: background-color 140ms ease, color 150ms ease, transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .ag-v2-mtb-slot[data-slot="cli"]:active {
+    .ag-v2-mtb-root .ag-v2-mtb-slot[data-slot="cli"]:active:not(:disabled):not([aria-disabled="true"]) {
       transform: scale(0.92);
     }
     .ag-v2-mtb-slot[data-slot="cli"][data-cli-color-mode="accent"] {
@@ -111825,6 +116850,10 @@ function initCrossSessionInsightsControls() {
     .ag-v2-mtb-close-btn:active {
       background: var(--ag-mtb-btn-active);
     }
+    /* 保留定位位移，避免 ui-feedback 的 button:active { transform: scale(0.97) } 覆盖 translateY(-50%) */
+    .ag-v2-mtb-root .ag-v2-mtb-group[data-open="true"] button.ag-v2-mtb-close-btn:active:not(:disabled):not([aria-disabled="true"]) {
+      transform: translateY(-50%) scale(0.97);
+    }
     .ag-v2-mtb-close-svg {
       width: 13px;
       height: 13px;
@@ -111900,6 +116929,9 @@ function initCrossSessionInsightsControls() {
     .ag-v2-mtb-group[data-open="false"] .ag-v2-mtb-sub-btn[data-active="true"]:active {
       background: var(--ag-mtb-btn-active);
     }
+    .ag-v2-mtb-root .ag-v2-mtb-group[data-open="false"] button.ag-v2-mtb-sub-btn[data-active="true"]:active:not(:disabled):not([aria-disabled="true"]) {
+      transform: translateX(0px) scale(0.97);
+    }
     .ag-v2-mtb-group[data-open="true"] .ag-v2-mtb-sub-btn {
       opacity: 1;
       pointer-events: auto;
@@ -111911,6 +116943,12 @@ function initCrossSessionInsightsControls() {
         opacity calc(210ms * var(--ag-mtb-speed-mult)) ease calc(25ms * var(--ag-mtb-speed-mult)),
         background-color 140ms ease,
         color 160ms ease;
+    }
+    /* 高于 ui-feedback button:active 的优先级，按住期间保持 translateX 槽位不回弹到 left:0 */
+    .ag-v2-mtb-root .ag-v2-mtb-group[data-open="true"] button.ag-v2-mtb-sub-btn:active:not(:disabled):not([aria-disabled="true"]) {
+      transform: translateX(
+        calc(var(--ag-mtb-close-offset) + var(--ag-mtb-idx, 0) * var(--ag-mtb-step))
+      ) scale(0.97);
     }
     .ag-v2-mtb-group[data-open="true"] .ag-v2-mtb-sub-btn[data-active="false"]:hover {
       background: var(--ag-mtb-btn-hover);
@@ -111978,6 +117016,11 @@ function initCrossSessionInsightsControls() {
         calc(var(--ag-mtb-idx, 0) * (var(--ag-mtb-slot) + var(--ag-mtb-gap)))
       ) scale(1);
     }
+    .ag-v2-mtb-root[data-layout="flat"] .ag-v2-mtb-group--flat-able button.ag-v2-mtb-sub-btn:active:not(:disabled):not([aria-disabled="true"]) {
+      transform: translateX(
+        calc(var(--ag-mtb-idx, 0) * (var(--ag-mtb-slot) + var(--ag-mtb-gap)))
+      ) scale(0.97);
+    }
 
     /* 平铺时沙漏与速度表共用一个槽位，严格互斥：等待首字只出沙漏计时，开始输出换速度表，空闲停在最后一个状态 */
     .ag-v2-mtb-root[data-layout="flat"] #ag-v2-mtb-group-ttft {
@@ -111988,8 +117031,15 @@ function initCrossSessionInsightsControls() {
       transform: translateX(0) scale(1);
       transition: opacity 180ms ease, transform 220ms var(--ag-mtb-ease-morph, ease), visibility 0s linear 0s;
     }
+    .ag-v2-mtb-root[data-layout="flat"] #ag-v2-mtb-group-ttft button#ag-v2-mtb-tool-ttft:active:not(:disabled):not([aria-disabled="true"]),
+    .ag-v2-mtb-root[data-layout="flat"] #ag-v2-mtb-group-ttft button#ag-v2-mtb-tool-tok-speed:active:not(:disabled):not([aria-disabled="true"]) {
+      transform: translateX(0) scale(0.97);
+    }
     .ag-v2-mtb-root[data-layout="flat"] #ag-v2-mtb-group-ttft #ag-v2-mtb-tool-account-switch {
       transform: translateX(calc(var(--ag-mtb-slot) + var(--ag-mtb-gap))) scale(1);
+    }
+    .ag-v2-mtb-root[data-layout="flat"] #ag-v2-mtb-group-ttft button#ag-v2-mtb-tool-account-switch:active:not(:disabled):not([aria-disabled="true"]) {
+      transform: translateX(calc(var(--ag-mtb-slot) + var(--ag-mtb-gap))) scale(0.97);
     }
     .ag-v2-mtb-root[data-layout="flat"][data-status-slot="ttft"] #ag-v2-mtb-group-ttft #ag-v2-mtb-tool-tok-speed,
     .ag-v2-mtb-root[data-layout="flat"][data-status-slot="tok-speed"] #ag-v2-mtb-group-ttft #ag-v2-mtb-tool-ttft {
@@ -112012,28 +117062,30 @@ function initCrossSessionInsightsControls() {
       height: 20px;
     }
     .ag-v2-mtb-sub-btn--metric {
-      justify-content: flex-start;
-      padding-top: 2px;
+      justify-content: center;
+      gap: 1px;
+      padding: 1px 2px;
+      overflow: visible;
     }
     .ag-v2-mtb-icon-box {
-      width: 19px;
-      height: 19px;
+      width: var(--ag-mtb-metric-icon-size, 17px);
+      height: var(--ag-mtb-metric-icon-size, 17px);
       display: inline-flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
     }
     .ag-v2-mtb-svg--hg {
-      width: 18px;
-      height: 18px;
+      width: calc(var(--ag-mtb-metric-icon-size, 17px) - 1px);
+      height: calc(var(--ag-mtb-metric-icon-size, 17px) - 1px);
       transform-origin: center center;
       transform: rotate(calc(var(--ag-mtb-hg-turns, 0) * 180deg));
       transition: transform var(--ag-mtb-dur-flip) var(--ag-mtb-ease-flip);
       will-change: transform;
     }
     .ag-v2-mtb-svg--gauge {
-      width: 19px;
-      height: 19px;
+      width: var(--ag-mtb-metric-icon-size, 17px);
+      height: var(--ag-mtb-metric-icon-size, 17px);
       overflow: visible;
     }
     .ag-v2-mtb-needle-core {
@@ -112045,23 +117097,24 @@ function initCrossSessionInsightsControls() {
       align-items: center;
       justify-content: center;
       width: 100%;
-      height: 10px;
-      margin-top: -1px;
+      height: var(--ag-mtb-micro-wrap-h, 12px);
+      min-height: var(--ag-mtb-micro-font-size, 10px);
+      margin-top: 0;
       overflow: visible;
       pointer-events: none;
     }
     .ag-v2-mtb-micro-text {
       display: inline-block;
-      font-size: 11px;
+      font-size: var(--ag-mtb-micro-font-size, 10px);
       line-height: 1;
       font-weight: 600;
       letter-spacing: -0.01em;
       white-space: nowrap;
       font-variant-numeric: tabular-nums;
-      color: var(--ag-mtb-text-secondary);
-      transform: scale(var(--ag-mtb-micro-scale));
+      color: var(--ag-mtb-text-primary);
+      transform: none;
       transform-origin: center center;
-      transition: color 160ms ease;
+      transition: color 160ms ease, font-size 120ms ease;
     }
     .ag-v2-mtb-root[data-ttft-running="true"] #ag-v2-mtb-ttft-label {
       color: var(--ag-mtb-text-primary);
@@ -113040,6 +118093,38 @@ function initCrossSessionInsightsControls() {
       rootEl.setAttribute('data-label-size', data.labelSize);
     }
 
+    // Issue #181：按用户选定的实际像素字号渲染五槽位胶囊读数（tok/s 与 TTFT），无非整数倍 scale 缩放发虚，
+    // 同时动态调整上下堆叠图标尺寸、微文本行高、胶囊高度与槽位宽度，避免调大字号后底部或左右被裁切
+    const hasCustomMetricPx = data.metricFontSizePx !== undefined && data.metricFontSizePx !== null && Number.isFinite(Number(data.metricFontSizePx));
+    const effectiveMetricPx = hasCustomMetricPx
+      ? clamp(Math.round(Number(data.metricFontSizePx)), 8, 14)
+      : (st.metricFontSizePx || (st.labelSize === 'xs' ? 9 : (st.labelSize === 'md' ? 11 : 10)));
+    st.metricFontSizePx = effectiveMetricPx;
+    rootEl.setAttribute('data-metric-font-size', String(effectiveMetricPx));
+    rootEl.style?.setProperty?.('--ag-mtb-micro-scale', '1');
+    rootEl.style?.setProperty?.('--ag-mtb-micro-font-size', `${effectiveMetricPx}px`);
+    const iconPx = effectiveMetricPx <= 10 ? 17 : (effectiveMetricPx <= 12 ? 15 : 14);
+    const microWrapH = effectiveMetricPx + 2;
+    rootEl.style?.setProperty?.('--ag-mtb-metric-icon-size', `${iconPx}px`);
+    rootEl.style?.setProperty?.('--ag-mtb-micro-wrap-h', `${microWrapH}px`);
+    const tierForGeom = (typeof data.widthTier === 'string' && ['full', 'compact-labels', 'merged', 'minimal'].includes(data.widthTier))
+      ? data.widthTier
+      : (rootEl.getAttribute('data-width-tier') || 'full');
+    const isNarrowTier = tierForGeom !== 'full' || data.compact === true || rootEl.getAttribute('data-compact') === 'true';
+    const baseHeightPx = isNarrowTier ? 34 : 36;
+    const minHeightForStack = iconPx + microWrapH + 10;
+    const computedHeightPx = Math.max(baseHeightPx, minHeightForStack);
+    const baseSlotPx = isNarrowTier ? 34 : 42;
+    const extraSlotPx = effectiveMetricPx > 10 ? (effectiveMetricPx - 10) * 5 : 0;
+    const computedSlotPx = baseSlotPx + extraSlotPx;
+    if (effectiveMetricPx > 10 || computedHeightPx > baseHeightPx) {
+      rootEl.style?.setProperty?.('--ag-mtb-height', `${computedHeightPx}px`);
+      rootEl.style?.setProperty?.('--ag-mtb-slot', `${computedSlotPx}px`);
+    } else {
+      rootEl.style?.removeProperty?.('--ag-mtb-height');
+      rootEl.style?.removeProperty?.('--ag-mtb-slot');
+    }
+
     if (typeof data.speedMultiplier === 'number' && Number.isFinite(data.speedMultiplier)) {
       const nextMult = clamp(data.speedMultiplier, 0.25, 5);
       st.speedMult = nextMult;
@@ -113580,6 +118665,7 @@ function initCrossSessionInsightsControls() {
       renderMorphToolbarUI(rootEl, {
         layoutMode: snapshot.layoutMode === 'flat' ? 'flat' : 'submenu',
         labelSize: snapshot.labelSize || undefined,
+        metricFontSizePx: snapshot.metricFontSizePx,
         speedMultiplier: typeof snapshot.speedMultiplier === 'number' ? snapshot.speedMultiplier : 1,
         reducedMotion: typeof snapshot.reducedMotion === 'boolean' ? snapshot.reducedMotion : undefined,
         compact,
@@ -113654,6 +118740,7 @@ function initCrossSessionInsightsControls() {
           layoutMode: u.layoutMode || 'submenu',
           speedMultiplier: u.speedMultiplier ?? 1,
           labelSize: u.labelSize || 'sm',
+          metricFontSizePx: rootEl?.getAttribute?.('data-metric-font-size') ? Number(rootEl.getAttribute('data-metric-font-size')) : 10,
           activeScopeKey,
           activeQuotaWindow,
           statusPinMode,
@@ -114672,11 +119759,11 @@ function initCrossSessionInsightsControls() {
   //   不再逐帧插值整屏色层，避免切换时全屏重绘。
   // =========================================================================
   const AGThemeTriSwitch = (function () {
-    const TRACK_W = 236;
+    const TRACK_W = 372;
     const TRACK_H = 118;
     const THUMB_W = 102;
     const THUMB_H = 98;
-    const TRAVEL_PX = 114;
+    const TRAVEL_PX = 250;
     const CANVAS_CSS = 72;
     const DURATION_MS = 460;
     const ZOOM = 0.22;
@@ -115208,15 +120295,21 @@ function initCrossSessionInsightsControls() {
     }
 
     const STYLE = `
-      :host { all: initial; display: inline-flex; align-items: center; margin-left: 8px; -webkit-app-region: no-drag; app-region: no-drag;
+      :host { all: initial; display: inline-flex; align-items: center; flex-shrink: 0; margin-left: 8px; -webkit-app-region: no-drag; app-region: no-drag;
         width: ${Math.round(TRACK_W * ZOOM)}px; height: ${Math.round(TRACK_H * ZOOM)}px;
         background: transparent; border: none; contain: none; }
       .wrap { zoom: ${ZOOM}; position: relative; display: inline-flex; user-select: none; touch-action: none; background: transparent; }
-      .track { position: relative; width: ${TRACK_W}px; height: ${TRACK_H}px; border-radius: 42px; background: var(--track-bg);
+      .track { position: relative; width: ${TRACK_W}px; height: ${TRACK_H}px; border-radius: 44px; background: var(--track-bg);
         box-shadow: var(--track-shadow-in), var(--track-shadow-out); border: 1px solid var(--track-border); cursor: pointer; outline: none; box-sizing: border-box;
         transition: background-color 180ms ease, border-color 180ms ease; }
       .track:focus-visible { box-shadow: var(--track-shadow-in), var(--track-shadow-out), 0 0 0 10px var(--accent-hex); }
-      .anchor { position: absolute; top: 10px; left: 10px; width: ${THUMB_W}px; height: ${THUMB_H}px; will-change: transform; pointer-events: none; background: transparent; }
+      .stop-hints { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); align-items: center; padding: 0 10px; pointer-events: none; z-index: 0; }
+      .stop-hint { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--stop-hint-color, rgba(148,163,184,0.72)); opacity: 0.72;
+        transition: opacity 180ms ease, color 180ms ease; }
+      .stop-hint[data-active="true"] { opacity: 0; }
+      .stop-hint svg { width: 44px; height: 44px; display: block; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+      .track:hover .stop-hint:not([data-active="true"]) { opacity: 0.92; }
+      .anchor { position: absolute; top: 10px; left: 10px; width: ${THUMB_W}px; height: ${THUMB_H}px; z-index: 2; will-change: transform; pointer-events: none; background: transparent; }
       .bloom { position: absolute; inset: -14px; border-radius: 40px; pointer-events: none; z-index: 1; filter: blur(12px); opacity: .7; overflow: hidden; }
       .bloom::before { content: ""; position: absolute; inset: -45%;
         background: conic-gradient(from 132deg, transparent 0deg, transparent 165deg, var(--glow-c2) 230deg, var(--glow-c1) 285deg, var(--glow-core) 318deg, var(--glow-c1) 340deg, transparent 360deg); }
@@ -115272,6 +120365,24 @@ function initCrossSessionInsightsControls() {
       track.setAttribute('aria-valuemin', '0');
       track.setAttribute('aria-valuemax', '2');
       track.setAttribute('aria-label', opts.labels?.group || 'Theme');
+      const stopHints = doc.createElement('div');
+      stopHints.className = 'stop-hints';
+      stopHints.setAttribute('aria-hidden', 'true');
+      const stopHintNodes = {};
+      const STOP_HINT_ICONS = {
+        dark: '<svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+        auto: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/></svg>',
+        light: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77"/></svg>'
+      };
+      for (const stopKey of ORDER) {
+        const hint = doc.createElement('span');
+        hint.className = 'stop-hint';
+        hint.setAttribute('data-stop', stopKey);
+        hint.innerHTML = STOP_HINT_ICONS[stopKey];
+        stopHints.appendChild(hint);
+        stopHintNodes[stopKey] = hint;
+      }
+      track.appendChild(stopHints);
       const anchor = doc.createElement('div');
       anchor.className = 'anchor';
       const mk = (cls) => { const n = doc.createElement('div'); n.className = cls; return n; };
@@ -115422,6 +120533,8 @@ function initCrossSessionInsightsControls() {
         set('--thumb-bg-2', css(pal.thumb2, pal.thumbAlpha2));
         set('--thumb-inner-hl', `rgba(255,255,255,${pal.innerHl.toFixed(3)})`);
         set('--thumb-shadow', pal.thumbShadow);
+        const hintColor = relLum(pal.track) > 0.35 ? 'rgba(24,24,27,0.58)' : 'rgba(226,232,240,0.68)';
+        set('--stop-hint-color', hintColor);
         return pal;
       };
 
@@ -115442,6 +120555,9 @@ function initCrossSessionInsightsControls() {
         track.setAttribute('aria-valuetext', label);
         track.title = `${opts.labels?.group || ''} · ${label}`;
         hostEl.setAttribute('data-mode', mode);
+        for (const k of ORDER) {
+          stopHintNodes[k]?.setAttribute?.('data-active', k === mode ? 'true' : 'false');
+        }
         const eff = effectiveOf(mode, overrideEffective);
         s.lastEffective = eff;
         hostEl.setAttribute('data-effective', eff);
@@ -115722,6 +120838,12 @@ function initCrossSessionInsightsControls() {
       buildWashHoleMask,
       resolveWashBackgroundForTarget,
       WASH_HOLE_FEATHER_PX,
+      TRACK_W,
+      TRACK_H,
+      THUMB_W,
+      THUMB_H,
+      TRAVEL_PX,
+      ZOOM,
       STOPS,
       ORDER
     };
@@ -122714,6 +127836,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     let profileHeatmapMode = 'daily';
     let profileHeatmapRange = 'day';
     let profileHeatmapSelectedDate = null;
+    let profileHeatmapNavState = { pageOffset: 0, monthOffset: 0, yearOffset: 0 };
     let lastProfileRenderSig = '';
     let profileHeatmapCtrl = null;
     let profileCacheRecordsCtrl = null;
@@ -122956,6 +128079,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       const nextVal = isLight ? 'light' : 'dark';
       if (pg.getAttribute?.('data-ag-page-theme') !== nextVal) {
         pg.setAttribute('data-ag-page-theme', nextVal);
+        if (pg === profileEl && profileHeatmapCtrl && typeof profileHeatmapCtrl.update === 'function') {
+          try { profileHeatmapCtrl.update(undefined, { theme: nextVal }); } catch { }
+        }
       }
     }
 
@@ -126190,12 +131316,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
               todayStr: ledger.todayStr
             }, {
               lang,
+              theme: profileEl?.getAttribute?.('data-ag-page-theme') || undefined,
               range: profileHeatmapRange,
               selectedDate: profileHeatmapSelectedDate,
+              navState: profileHeatmapNavState,
               firstUseDate: ledger.firstUseDate,
               todayStr: ledger.todayStr,
               showPaletteEditor: true,
               onSelectDate: (nextDate) => { profileHeatmapSelectedDate = nextDate || null; },
+              onNavChange: (nextNav) => {
+                if (nextNav && typeof nextNav === 'object') {
+                  profileHeatmapNavState = { ...profileHeatmapNavState, ...nextNav };
+                }
+              },
               onRangeChange: (nextRange) => {
                 profileHeatmapRange = nextRange;
                 profileHeatmapSelectedDate = null;
@@ -128411,7 +133544,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
             ? isReducedMotionPreferred()
             : Boolean(window?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)
         };
-        mountOrUpdateMainCapsule(mtbMod, sharedSnapshot, langTag, scopeKeyNow);
+        if (topbarUsageStyle === 'classic') {
+          unmountMainCapsule();
+          mountOrUpdateClassicTopbarStrip(sharedSnapshot);
+        } else if (topbarUsageStyle === 'capsule') {
+          unmountClassicTopbarStrip();
+          mountOrUpdateMainCapsule(mtbMod, sharedSnapshot, langTag, scopeKeyNow);
+        } else {
+          unmountMainCapsule();
+          unmountClassicTopbarStrip();
+        }
       }
     } catch { }
   }
@@ -128426,21 +133568,101 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     return false;
   }
 
+  function isValidSessionHeaderCandidate(node, convView = null) {
+    if (!node || node.hidden) return false;
+    if (isNodeInsideAuxOrSystemControls(node)) return false;
+    if (node.closest?.('[data-testid="title-menu-bar"]')) return false;
+    // 排除插件自有挂载容器
+    if (
+      node.hasAttribute?.('data-om-session-tabs')
+      || node.hasAttribute?.('data-om-session-views-stage')
+      || node.hasAttribute?.('data-ag-ws-owned')
+      || node.hasAttribute?.('data-om-main-capsule-host')
+      || node.id === 'ag-om-session-tabs-host'
+      || node.id === 'ag-om-main-capsule-host'
+      || node.id === 'ag-classic-topbar-strip-host'
+      || node.id === 'ag-session-status-pill-host'
+      || node.id === 'ag-context-meter'
+      || node.id === 'ag-wco-spacer'
+    ) {
+      return false;
+    }
+    // 排除无障碍隐藏节点与第三方氛围/光效装饰层（如 Obsidian Prism .ag-cs-conv-aura-host / .ag-cs-ripple-host）
+    if (node.getAttribute?.('aria-hidden') === 'true') return false;
+    const cls = String(node.className || '');
+    if (/(?:^|\s)(?:ag-cs-conv-aura-host|ag-cs-ripple-host|ag-cs-ambient|ag-prism-aura)(?:\s|$)/i.test(cls)) {
+      return false;
+    }
+    const testId = String(node.getAttribute?.('data-testid') || '').toLowerCase();
+    const tag = String(node.tagName || '').toUpperCase();
+    const role = String(node.getAttribute?.('role') || '').toLowerCase();
+    const hasExplicitHeaderSemantic = (
+      testId === 'conversation-header'
+      || cls.includes('conv-header')
+      || cls.includes('@container/titlebar')
+      || tag === 'HEADER'
+      || role === 'banner'
+      || Boolean(node.querySelector?.('[data-testid="breadcrumb-segment"], [data-testid="pane-titlebar-toolbar"]'))
+    );
+    try {
+      const cs = typeof getComputedStyle === 'function' ? getComputedStyle(node) : null;
+      const inlinePos = String(node.style?.position || '').toLowerCase();
+      const pos = String(cs?.position || inlinePos || '').toLowerCase();
+      const pointerEvents = String(cs?.pointerEvents || node.style?.pointerEvents || '').toLowerCase();
+      if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+      if (pointerEvents === 'none' && !hasExplicitHeaderSemantic) return false;
+      // 第三方绝对/固定定位浮层（例如贴底定位的氛围层、水印层、悬浮工具层）不得冒充会话顶栏
+      if ((pos === 'absolute' || pos === 'fixed') && !hasExplicitHeaderSemantic) {
+        const inlineBottom = String(node.style?.bottom || '').trim();
+        const inlineTop = String(node.style?.top || '').trim();
+        if (inlineBottom !== '' && inlineBottom !== 'auto') return false;
+        const rect = node.getBoundingClientRect?.();
+        const convRect = convView?.getBoundingClientRect?.();
+        if (rect && convRect && convRect.height > 0) {
+          if (rect.top > convRect.top + 80) return false;
+          if (rect.height > 120) return false;
+        } else if (!inlineTop || parseFloat(inlineTop) > 40) {
+          return false;
+        }
+      }
+      if (!hasExplicitHeaderSemantic && convView && node.getBoundingClientRect && convView.getBoundingClientRect) {
+        const rect = node.getBoundingClientRect();
+        const convRect = convView.getBoundingClientRect();
+        if (rect && convRect && rect.height > 0 && convRect.height > 0 && rect.top >= convRect.top + 80) {
+          return false;
+        }
+      }
+    } catch { }
+    return true;
+  }
+
+  function findValidPreviousHeaderSibling(convView) {
+    if (!convView) return null;
+    let cur = convView.previousElementSibling;
+    let guard = 0;
+    while (cur && guard < 16) {
+      if (isValidSessionHeaderCandidate(cur, convView)) return cur;
+      cur = cur.previousElementSibling;
+      guard += 1;
+    }
+    return null;
+  }
+
   function isOpenIdeButton(btn) {
     if (!btn || btn.hidden) return false;
     // 先做纯属性/文本轻量判定，避免对长会话数百个无关按钮调用 getComputedStyle 引发全页样式重算
     const cls = String(btn.className || '');
     const testId = String(btn.getAttribute?.('data-testid') || '').toLowerCase();
-    let matched = cls.includes('native-open-ide-btn') || testId.includes('open-ide');
+    let matched = cls.includes('native-open-ide-btn') || testId.includes('open-ide') || testId.includes('install-ide');
     if (!matched) {
       const rawTxt = String(btn.textContent || '');
       if (rawTxt.length <= 24) {
         const label = rawTxt.replace(/\s+/g, ' ').trim();
-        if (label && /^(打开\s*IDE|Open\s*IDE|開啟\s*IDE)$/i.test(label)) matched = true;
+        if (label && /^(打开\s*IDE|Open\s*IDE|開啟\s*IDE|安装\s*IDE|Install\s*IDE|安裝\s*IDE)$/i.test(label)) matched = true;
       }
       if (!matched) {
         const ariaOrTitle = String(btn.getAttribute?.('aria-label') || btn.getAttribute?.('title') || '').replace(/\s+/g, ' ').trim();
-        if (ariaOrTitle && /^(打开\s*IDE|Open\s*IDE|開啟\s*IDE)$/i.test(ariaOrTitle)) matched = true;
+        if (ariaOrTitle && /^(打开\s*IDE|Open\s*IDE|開啟\s*IDE|安装\s*IDE|Install\s*IDE|安裝\s*IDE)$/i.test(ariaOrTitle)) matched = true;
       }
     }
     if (!matched) return false;
@@ -128452,75 +133674,232 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     return true;
   }
 
+  function isUsableNativeHeaderActionButton(btn) {
+    if (!btn || btn.hidden) return false;
+    const tag = String(btn.tagName || '').toUpperCase();
+    const role = String(btn.getAttribute?.('role') || '').toLowerCase();
+    if (tag !== 'BUTTON' && role !== 'button') return false;
+    if (isNodeInsideAuxOrSystemControls(btn)) return false;
+    const testId = String(btn.getAttribute?.('data-testid') || '').toLowerCase();
+    if (testId === 'toggle-aux-sidebar') return false;
+    if (btn.id === 'ag-wco-spacer' || btn.id === 'ag-context-meter') return false;
+    if (btn.getAttribute?.('aria-hidden') === 'true') return false;
+    if (btn.closest?.('[data-ag-ws-owned], [data-om-main-capsule-host], #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-context-meter, #ag-session-status-pill-host, #ag-topbar-ws-controls, #ag-theme-tri-switch-host, #ag-om-session-tabs-host, [aria-hidden="true"], .ag-cs-conv-aura-host, .ag-cs-ripple-host')) {
+      return false;
+    }
+    try {
+      const cs = typeof getComputedStyle === 'function' ? getComputedStyle(btn) : null;
+      if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+    } catch { }
+    return true;
+  }
+
+  function findFallbackHeaderActionButton(headerEl) {
+    if (!headerEl || typeof headerEl.querySelectorAll !== 'function') return null;
+    if (isNodeInsideAuxOrSystemControls(headerEl)) return null;
+
+    // 1. 优先宿主显式工具栏容器 [data-testid="pane-titlebar-toolbar"]
+    const toolbars = Array.from(headerEl.querySelectorAll('[data-testid="pane-titlebar-toolbar"]'))
+      .filter((tb) => !isNodeInsideAuxOrSystemControls(tb));
+    for (const tb of toolbars) {
+      const tbBtns = Array.from(tb.querySelectorAll('button, [role="button"]')).filter(isUsableNativeHeaderActionButton);
+      if (tbBtns.length > 0) return tbBtns[0];
+    }
+
+    // 2. 沿单子包装层下探（最多 3 层）找到左右分栏行，取最右侧非插件子分组内的首个原生按钮（如 ⋮）
+    let row = headerEl;
+    for (let depth = 0; depth < 3; depth += 1) {
+      const rawChildren = Array.from(row.children || []).filter((ch) => (
+        ch
+        && !ch.hidden
+        && ch.getAttribute?.('aria-hidden') !== 'true'
+        && ch.getAttribute?.('data-ag-ws-owned') == null
+        && ch.getAttribute?.('data-om-main-capsule-host') == null
+        && ch.id !== 'ag-om-main-capsule-host'
+        && ch.id !== 'ag-context-meter'
+      ));
+      if (rawChildren.length === 1) {
+        const onlyChild = rawChildren[0];
+        const tag = String(onlyChild.tagName || '').toUpperCase();
+        const role = String(onlyChild.getAttribute?.('role') || '').toLowerCase();
+        if (tag !== 'BUTTON' && role !== 'button') {
+          row = onlyChild;
+          continue;
+        }
+      }
+      if (rawChildren.length >= 2) {
+        for (let i = rawChildren.length - 1; i >= 1; i -= 1) {
+          const group = rawChildren[i];
+          if (isUsableNativeHeaderActionButton(group)) {
+            let firstRunIdx = i;
+            while (firstRunIdx > 1 && isUsableNativeHeaderActionButton(rawChildren[firstRunIdx - 1])) {
+              firstRunIdx -= 1;
+            }
+            return rawChildren[firstRunIdx];
+          }
+          const groupBtns = Array.from(group.querySelectorAll?.('button, [role="button"]') || [])
+            .filter(isUsableNativeHeaderActionButton);
+          if (groupBtns.length > 0) return groupBtns[0];
+        }
+      }
+      break;
+    }
+
+    // 3. 几何兜底：若布局扁平且可获取有效坐标，取位于顶栏右半区、与最右原生按钮同父级的最左侧按钮
+    const allNativeBtns = Array.from(headerEl.querySelectorAll('button, [role="button"]'))
+      .filter(isUsableNativeHeaderActionButton);
+    if (allNativeBtns.length === 0) return null;
+    const headerRect = headerEl.getBoundingClientRect?.();
+    if (headerRect && headerRect.width > 0) {
+      const rightHalfCutoff = headerRect.left + headerRect.width * 0.45;
+      const measured = allNativeBtns
+        .map((btn) => ({ btn, rect: btn.getBoundingClientRect?.() }))
+        .filter(({ rect }) => rect && rect.width > 0 && rect.height > 0 && rect.left >= rightHalfCutoff);
+      if (measured.length > 0) {
+        measured.sort((a, b) => a.rect.left - b.rect.left);
+        const rightmostParent = measured[measured.length - 1].btn.parentElement;
+        const sameGroup = measured.filter(({ btn }) => btn.parentElement === rightmostParent);
+        return (sameGroup[0] || measured[0]).btn;
+      }
+    }
+    return null;
+  }
+
+  function prioritizeFocusedHeaderList(headers, focusedPaneEl, preferredTitlebar) {
+    if (!Array.isArray(headers) || headers.length <= 1) return headers;
+    const list = headers.slice();
+    const matchIdx = list.findIndex(h => (
+      (preferredTitlebar && (h === preferredTitlebar || preferredTitlebar.contains?.(h) || h.contains?.(preferredTitlebar)))
+      || (focusedPaneEl && (focusedPaneEl === h || focusedPaneEl.contains?.(h)))
+    ));
+    if (matchIdx > 0) {
+      list.unshift(...list.splice(matchIdx, 1));
+    }
+    return list;
+  }
+
   function findMainSessionHeaderCapsuleAnchor() {
     if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return null;
+    const focusedPaneEl = (() => {
+      try {
+        return discoverVisibleSessionPanes().find(pane => pane.isFocused)?.paneEl || null;
+      } catch {
+        return null;
+      }
+    })();
+    const preferredTitlebar = (() => {
+      try { return findHostTitlebar(); } catch { return null; }
+    })();
+
+    const rawConvHeaders = Array.from(document.querySelectorAll('[data-testid="conversation-header"], .conv-header'))
+      .filter((h) => !isNodeInsideAuxOrSystemControls(h) && !h.closest?.('[data-testid="title-menu-bar"]'));
+    const rawContainerBars = Array.from(document.querySelectorAll('[class*="@container/titlebar"]'))
+      .filter((h) => !isNodeInsideAuxOrSystemControls(h));
+    const isMultiHeaderDom = rawConvHeaders.length > 1 || rawContainerBars.length > 1;
+
+    const cachedMatchesCurrentFocus = (() => {
+      if (!cachedMainCapsuleAnchor || !isMultiHeaderDom) return true;
+      const ch = cachedMainCapsuleAnchor.headerEl;
+      if (!ch) return false;
+      if (preferredTitlebar && (ch === preferredTitlebar || preferredTitlebar.contains?.(ch) || ch.contains?.(preferredTitlebar))) {
+        return true;
+      }
+      if (focusedPaneEl && (focusedPaneEl === ch || focusedPaneEl.contains?.(ch))) {
+        return true;
+      }
+      if (!focusedPaneEl && !preferredTitlebar) return true;
+      return false;
+    })();
+
     if (
       cachedMainCapsuleAnchor
-      && cachedMainCapsuleAnchor.openIdeBtn?.isConnected
+      && cachedMainCapsuleAnchor.refNode?.isConnected
       && cachedMainCapsuleAnchor.parent?.isConnected
-      && cachedMainCapsuleAnchor.openIdeBtn.parentElement === cachedMainCapsuleAnchor.parent
-      && !cachedMainCapsuleAnchor.openIdeBtn.hidden
+      && cachedMainCapsuleAnchor.refNode.parentElement === cachedMainCapsuleAnchor.parent
+      && !cachedMainCapsuleAnchor.refNode.hidden
       && !isNodeInsideAuxOrSystemControls(cachedMainCapsuleAnchor.parent)
-      && (cachedMainCapsuleAnchor.kind !== 'conversation-header' || document.querySelectorAll('[data-testid="conversation-header"], .conv-header').length <= 1)
+      && cachedMatchesCurrentFocus
+      && (
+        !cachedMainCapsuleAnchor.isFallback
+        || !Array.from(cachedMainCapsuleAnchor.headerEl?.querySelectorAll?.('button, [role="button"]') || []).some(isOpenIdeButton)
+      )
     ) {
       return cachedMainCapsuleAnchor;
     }
-    const buildAnchor = (openIdeBtn, headerEl, kind) => {
-      if (!openIdeBtn || !openIdeBtn.parentElement) return null;
-      const parent = openIdeBtn.parentElement;
+    const buildAnchor = (anchorBtn, headerEl, kind, isFallback = false) => {
+      if (!anchorBtn || !anchorBtn.parentElement) return null;
+      const parent = anchorBtn.parentElement;
       if (isNodeInsideAuxOrSystemControls(parent) || isNodeInsideAuxOrSystemControls(headerEl)) return null;
-      const mainPaneEl = headerEl?.closest?.('.left-session-slot, #left-session-slot, [data-testid="conversation-pane"]')
+      const mainPaneEl = headerEl?.closest?.('.left-session-slot, #left-session-slot, [data-testid="conversation-pane"], [data-pane-id]')
         || headerEl?.parentElement
         || headerEl;
-      const res = { headerEl: headerEl || parent, mainPaneEl, parent, refNode: openIdeBtn, openIdeBtn, kind };
+      const res = {
+        headerEl: headerEl || parent,
+        mainPaneEl,
+        parent,
+        refNode: anchorBtn,
+        openIdeBtn: anchorBtn,
+        kind,
+        isFallback
+      };
       cachedMainCapsuleAnchor = res;
       return res;
     };
 
-    // Priority 1: 主会话区顶栏 [data-testid="conversation-header"] / .conv-header（排除窗口顶栏与辅助栏）
-    const convHeaders = Array.from(document.querySelectorAll('[data-testid="conversation-header"], .conv-header'))
-      .filter((h) => !isNodeInsideAuxOrSystemControls(h) && !h.closest?.('[data-testid="title-menu-bar"]'));
-    if (convHeaders.length > 1) {
-      const focusedPane = discoverVisibleSessionPanes().find(pane => pane.isFocused)?.paneEl;
-      const focusedHeader = focusedPane && convHeaders.find(header => focusedPane.contains(header));
-      if (focusedHeader) convHeaders.unshift(...convHeaders.splice(convHeaders.indexOf(focusedHeader), 1));
-    }
+    // Priority 1: 主会话区顶栏 [data-testid="conversation-header"] / .conv-header（分屏下聚焦窗格优先）
+    const convHeaders = prioritizeFocusedHeaderList(rawConvHeaders, focusedPaneEl, preferredTitlebar);
     for (const h of convHeaders) {
       const btns = Array.from(h.querySelectorAll('button, [role="button"]'));
       const ideBtn = btns.find(isOpenIdeButton);
       if (ideBtn) return buildAnchor(ideBtn, h, 'conversation-header');
     }
 
-    // Priority 1b: [data-testid="conversation-view"] 的前置兄弟顶栏
-    const convViews = Array.from(document.querySelectorAll('[data-testid="conversation-view"]'))
+    // Priority 1b: [data-testid="conversation-view"] 的合法前置兄弟顶栏（跳过装饰层/插件节点，聚焦窗格优先）
+    const rawConvViews = Array.from(document.querySelectorAll('[data-testid="conversation-view"]'))
       .filter((v) => !isNodeInsideAuxOrSystemControls(v));
+    const convViews = prioritizeFocusedHeaderList(rawConvViews, focusedPaneEl, null);
+    const convViewHeaderSibs = [];
     for (const v of convViews) {
-      const sib = v.previousElementSibling;
+      const sib = findValidPreviousHeaderSibling(v);
       if (sib && !isNodeInsideAuxOrSystemControls(sib) && !sib.closest?.('[data-testid="title-menu-bar"]')) {
+        convViewHeaderSibs.push(sib);
         const ideBtn = Array.from(sib.querySelectorAll('button, [role="button"]')).find(isOpenIdeButton);
         if (ideBtn) return buildAnchor(ideBtn, sib, 'conversation-header-sibling');
       }
     }
 
-    // Priority 2: 容器化顶栏 [class*="@container/titlebar"]（辅助栏外部）
-    const containerBars = Array.from(document.querySelectorAll('[class*="@container/titlebar"]'))
-      .filter((h) => !isNodeInsideAuxOrSystemControls(h));
+    // Priority 2: 容器化顶栏 [class*="@container/titlebar"]（分屏下聚焦窗格/目标顶栏优先）
+    const containerBars = prioritizeFocusedHeaderList(rawContainerBars, focusedPaneEl, preferredTitlebar);
     for (const h of containerBars) {
       const ideBtn = Array.from(h.querySelectorAll('button, [role="button"]')).find(isOpenIdeButton);
       if (ideBtn) return buildAnchor(ideBtn, h, 'container-titlebar');
     }
 
-    // Priority 3: 兜底查找非辅助栏、非系统窗口按钮的可见 Open IDE / 打开 IDE 按钮（优先非 title-menu-bar）
+    // Priority 3: 兜底查找非辅助栏、非系统窗口按钮的可见 Open IDE / Install IDE 按钮（优先非 title-menu-bar）
     const allButtons = Array.from(document.querySelectorAll('button, [role="button"]')).filter(isOpenIdeButton);
     const nonTitleBarBtn = allButtons.find((b) => !b.closest?.('[data-testid="title-menu-bar"]'));
     if (nonTitleBarBtn) {
-      const hdr = nonTitleBarBtn.closest?.('header, [role="banner"], .conv-header') || nonTitleBarBtn.parentElement;
+      const hdr = nonTitleBarBtn.closest?.('header, [role="banner"], .conv-header, [class*="@container/titlebar"]') || nonTitleBarBtn.parentElement;
       return buildAnchor(nonTitleBarBtn, hdr, 'open-ide-fallback');
     }
     if (allButtons.length > 0) {
       const tbBtn = allButtons[0];
       const hdr = tbBtn.closest?.('[data-testid="title-menu-bar"], header') || tbBtn.parentElement;
       return buildAnchor(tbBtn, hdr, 'titlebar-fallback');
+    }
+
+    // Priority 4 (Issue #172 + 分屏聚焦): 无 Open IDE / Install IDE 按钮时，锚定到目标会话顶栏右侧原生操作按钮组（如 ⋮ / ≡）紧左侧
+    for (const h of convHeaders) {
+      const fallbackBtn = findFallbackHeaderActionButton(h);
+      if (fallbackBtn) return buildAnchor(fallbackBtn, h, 'conversation-header-toolbar-fallback', true);
+    }
+    for (const sib of convViewHeaderSibs) {
+      const fallbackBtn = findFallbackHeaderActionButton(sib);
+      if (fallbackBtn) return buildAnchor(fallbackBtn, sib, 'conversation-header-sibling-toolbar-fallback', true);
+    }
+    for (const h of containerBars) {
+      const fallbackBtn = findFallbackHeaderActionButton(h);
+      if (fallbackBtn) return buildAnchor(fallbackBtn, h, 'container-titlebar-toolbar-fallback', true);
     }
     return null;
   }
@@ -128607,11 +133986,1108 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     } catch { }
   }
 
+  function unmountClassicTopbarStrip() {
+    // 卸载经典顶栏时彻底清理其关联的浮层与延迟计时器，确保切回五槽位胶囊后零残留
+    try {
+      if (activePickerAnchorId === CLASSIC_QUOTA_RING_ANCHOR
+        || activePickerAnchorId === 'badge-quota'
+        || (activePickerAnchorEl && classicTopbarShadow && activePickerAnchorEl.getRootNode?.() === classicTopbarShadow)) {
+        closePanelPicker();
+      } else {
+        cancelClosePanelPicker();
+      }
+    } catch { }
+    try {
+      if ((state.radialMenuOpen || state.radialClosing) && state.radialAnchorMode === 'topbar') {
+        closeRadialMenu(true);
+      } else if (state.radialAnchorEl && classicTopbarShadow && state.radialAnchorEl.getRootNode?.() === classicTopbarShadow) {
+        state.radialAnchorEl = null;
+      }
+    } catch { }
+    try { hideContextTooltip?.(); } catch { }
+    if (classicTopbarShadow) {
+      try { elPortalRoots.delete(classicTopbarShadow); } catch { }
+    }
+    try { classicTopbarHostEl?.remove?.(); } catch { }
+    classicTopbarHostEl = null;
+    classicTopbarShadow = null;
+    classicTopbarMountedOnce = false;
+    try {
+      if (typeof document !== 'undefined') {
+        for (const orphan of Array.from(document.querySelectorAll('[data-ag-classic-topbar-strip]'))) {
+          orphan.remove?.();
+        }
+      }
+    } catch { }
+  }
+
+  function formatClassicTokensCompact(n) {
+    const v = Number(n);
+    if (!Number.isFinite(v) || v <= 0) return '--';
+    if (v >= 1e9) return `${(v / 1e9).toFixed(2)}B`;
+    if (v >= 1e6) return `${(v / 1e6).toFixed(1)}M`;
+    if (v >= 1e3) return `${(v / 1e3).toFixed(1)}K`;
+    return String(Math.round(v));
+  }
+
+  /**
+   * 经典顶栏专属面板打开适配（写在经典组件一侧，绝不修改五槽位胶囊逻辑）：
+   * 辅助栏插件面可见时走原版切换；不可见时以独立浮层精准锚定在经典按钮下方。
+   */
+  function openClassicAnchoredPanel(kind, anchorId) {
+    if (enforceMarketplaceAvoidance()) {
+      showPanel('none');
+      return false;
+    }
+    if (kind === 'tokens') {
+      if (typeof window?.__agContextMeterViews?.openProfileHome === 'function' && profileHomeEnabled) {
+        const pTok = el('panel-tokens');
+        if (pTok) pTok.hidden = true;
+        const res = openPersonalProfileHome({ trigger: anchorId || 'badge-tokens', source: 'classic-topbar' });
+        return Boolean(res?.handled);
+      }
+      if (isAuxPluginSurfaceVisible()) {
+        toggleTokens?.(anchorId || 'badge-tokens');
+        return true;
+      }
+    }
+    if (isAuxPluginSurfaceVisible()) {
+      if (kind === 'quota') toggleQuota?.(anchorId || 'badge-quota');
+      else if (kind === 'context' || kind === 'speed') {
+        openContextSessionPanel(anchorId || (kind === 'speed' ? 'badge-speed' : 'badge'), { toggleWhenSameAnchor: true });
+      } else {
+        toggleTokens?.(anchorId || 'badge-tokens');
+      }
+      return true;
+    }
+    const targetKind = kind === 'speed' ? 'context' : kind;
+    const panelId = targetKind === 'quota' ? 'panel-quota' : (targetKind === 'tokens' ? 'panel-tokens' : 'panel');
+    const targetPanel = el(panelId);
+    const sameAnchor = targetKind === 'quota'
+      ? activeQuotaAnchorId === (anchorId || 'badge-quota')
+      : (targetKind === 'tokens'
+        ? activeTokensAnchorId === (anchorId || 'badge-tokens')
+        : activeContextAnchorId === (anchorId || 'badge'));
+    const alreadyOpen = targetPanel && !targetPanel.hidden && !targetPanel.classList?.contains?.('is-leaving') && sameAnchor;
+    if (alreadyOpen) {
+      showPanel('none');
+      return false;
+    }
+    ensureCapsuleAndPanelRefinementStyle();
+    for (const id of ['panel', 'panel-quota', 'panel-tokens']) {
+      const pNode = el(id);
+      if (pNode) {
+        if (id === panelId) pNode.setAttribute?.('data-capsule-floating', 'true');
+        else pNode.removeAttribute?.('data-capsule-floating');
+      }
+    }
+    host.setAttribute?.('data-capsule-popover', 'true');
+    host.hidden = false;
+    if (targetKind === 'quota') {
+      activeQuotaAnchorId = anchorId || 'badge-quota';
+    } else if (targetKind === 'tokens') {
+      activeTokensAnchorId = anchorId || 'badge-tokens';
+    } else {
+      activeContextAnchorId = anchorId || (kind === 'speed' ? 'badge-speed' : 'badge');
+      switchContextTab('session');
+    }
+    showPanel(targetKind, { capsulePopover: true, immediate: true });
+    positionFloatingPanels();
+    return true;
+  }
+
+  function syncClassicTopbarHostAppearance() {
+    if (!classicTopbarHostEl) return;
+    const themeAttr = host.getAttribute?.('data-theme')
+      || (document.documentElement?.getAttribute?.('data-theme') === 'light' ? 'light' : 'dark');
+    const isLight = themeAttr === 'light';
+    classicTopbarHostEl.setAttribute('data-theme', isLight ? 'light' : 'dark');
+    const panelTone = host.getAttribute?.('data-panel-tone');
+    if (panelTone) classicTopbarHostEl.setAttribute('data-panel-tone', panelTone);
+    else classicTopbarHostEl.removeAttribute('data-panel-tone');
+
+    const occupancy = host.getAttribute?.('data-occupancy') || 'normal';
+    classicTopbarHostEl.setAttribute('data-occupancy', occupancy);
+    const compacting = host.getAttribute?.('data-compacting') || 'false';
+    classicTopbarHostEl.setAttribute('data-compacting', compacting);
+    const winActive = host.getAttribute?.('data-window-active');
+    if (winActive) classicTopbarHostEl.setAttribute('data-window-active', winActive);
+    else classicTopbarHostEl.removeAttribute('data-window-active');
+
+    // 同步自定义颜色与宿主强调色 CSS 变量到经典顶栏 Shadow Host
+    const cssVars = [
+      '--ag-host-accent',
+      '--ag-custom-ring-used',
+      '--ag-custom-ring-track',
+      '--ag-custom-context-text',
+      '--ag-custom-speed',
+      '--ag-custom-token-total',
+      '--ag-custom-token-accent',
+      '--ag-custom-cli-icon'
+    ];
+    for (const vName of cssVars) {
+      const val = host.style?.getPropertyValue?.(vName)
+        || document.documentElement?.style?.getPropertyValue?.(vName)
+        || '';
+      if (val) classicTopbarHostEl.style.setProperty(vName, val);
+      else classicTopbarHostEl.style.removeProperty(vName);
+    }
+    if (typeof customColors === 'object' && customColors?.cliIcon) {
+      classicTopbarHostEl.style.setProperty('--ag-custom-cli-icon', customColors.cliIcon);
+    } else if (typeof cliIconCustomColor === 'string' && cliIconCustomColor) {
+      classicTopbarHostEl.style.setProperty('--ag-custom-cli-icon', cliIconCustomColor);
+    }
+
+    const cliBtn = classicTopbarShadow?.getElementById?.('badge-cli');
+    if (cliBtn) {
+      const cliMode = typeof cliIconColorMode === 'string' && cliIconColorMode ? cliIconColorMode : 'accent';
+      cliBtn.setAttribute('data-cli-color-mode', cliMode);
+    }
+  }
+
+  /**
+   * 还原 v0.9.3 原版经典顶栏五项组件：
+   * #badge-quota | #badge | #badge-speed | #badge-tokens | #badge-cli
+   * 复用 v0.9.3 template.html + styles.css + 原版更新函数，仅在「经典」模式下挂载于主会话顶栏锚点，
+   * 与五槽位胶囊完全互斥隔离。
+   */
+  function mountOrUpdateClassicTopbarStrip(sharedSnapshot) {
+    if (topbarUsageStyle !== 'classic' || state.disposed || isHostMarketplaceActive()) {
+      unmountClassicTopbarStrip();
+      return;
+    }
+    const anchor = findMainSessionHeaderCapsuleAnchor();
+    if (!anchor || !anchor.parent || !anchor.refNode) {
+      unmountClassicTopbarStrip();
+      return;
+    }
+    let justCreated = false;
+    if (!classicTopbarHostEl || !classicTopbarShadow) {
+      unmountClassicTopbarStrip();
+      justCreated = true;
+      classicTopbarHostEl = document.createElement('div');
+      classicTopbarHostEl.id = 'ag-classic-topbar-strip-host';
+      classicTopbarHostEl.setAttribute('data-ag-classic-topbar-strip', 'true');
+      classicTopbarHostEl.setAttribute('data-ag-ws-owned', 'true');
+      classicTopbarHostEl.style.cssText = 'display:inline-flex;align-items:center;gap:2px;height:28px;flex:0 0 auto;min-width:0;max-width:none;margin-right:4px;position:relative;z-index:20;vertical-align:middle;-webkit-app-region:no-drag;user-select:none;';
+      classicTopbarShadow = typeof classicTopbarHostEl.attachShadow === 'function'
+        ? classicTopbarHostEl.attachShadow({ mode: 'open' })
+        : classicTopbarHostEl;
+      const st = document.createElement('style');
+      // 1:1 迁移自 v0.9.3 src/renderer/styles.css 经典顶栏五项组件局部样式
+      st.textContent = `
+        :host {
+          display: inline-flex;
+          align-items: center;
+          gap: 2px;
+          height: 28px;
+          flex-shrink: 0;
+          vertical-align: middle;
+          font: 12px/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+          -webkit-app-region: no-drag;
+          user-select: none;
+          --ag-toolbar-fg: var(--secondary-foreground, #b8b8c0);
+          --ag-toolbar-fg-hover: var(--foreground, #ececef);
+          --ag-toolbar-bg: transparent;
+          --ag-toolbar-bg-hover: var(--secondary, rgba(255, 255, 255, 0.08));
+          --ag-toolbar-bg-active: var(--secondary, rgba(255, 255, 255, 0.12));
+          --ag-toolbar-border-focus: var(--primary, rgba(128, 128, 128, 0.45));
+          --ag-ring-track-default: rgba(255, 255, 255, 0.20);
+          --ag-ring-used-default: #e6e6eb;
+          --ag-ring-warn: #f59e0b;
+          --ag-ring-danger: #ef4444;
+          --ag-context-text-default: #ececef;
+          --ag-speed-default: #b8b8c0;
+          --ag-token-total-default: #b8b8c0;
+          --ag-token-accent-default: #a78bfa;
+          --ag-text-primary: #ececef;
+          --ag-text-secondary: #c8c8d0;
+          --ag-text-muted: #8a8a94;
+          color-scheme: dark;
+          color: var(--ag-text-primary);
+        }
+        :host([data-theme="light"]),
+        :host([data-panel-tone="light"]) {
+          --ag-toolbar-fg: #52525b;
+          --ag-toolbar-fg-hover: #18181b;
+          --ag-toolbar-bg: transparent;
+          --ag-toolbar-bg-hover: rgba(0, 0, 0, 0.06);
+          --ag-toolbar-bg-active: rgba(0, 0, 0, 0.10);
+          --ag-toolbar-border-focus: rgba(0, 0, 0, 0.35);
+          --ag-ring-track-default: rgba(0, 0, 0, 0.18);
+          --ag-ring-used-default: #18181b;
+          --ag-ring-warn: #d97706;
+          --ag-ring-danger: #dc2626;
+          --ag-context-text-default: #18181b;
+          --ag-speed-default: #52525b;
+          --ag-token-total-default: #52525b;
+          --ag-token-accent-default: #7c3aed;
+          --ag-text-primary: #18181b;
+          --ag-text-secondary: #3f3f46;
+          --ag-text-muted: #71717a;
+          color-scheme: light;
+          color: var(--ag-text-primary);
+        }
+        :host([hidden]) { display: none !important; }
+        .ag-classic-strip {
+          display: inline-flex;
+          align-items: center;
+          gap: 2px;
+          height: 28px;
+          -webkit-app-region: no-drag;
+        }
+        .sr-only {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          padding: 0;
+          margin: -1px;
+          overflow: hidden;
+          clip: rect(0, 0, 0, 0);
+          white-space: nowrap;
+          border: 0;
+        }
+        button {
+          font: inherit;
+          cursor: pointer;
+        }
+        .ag-unit {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          height: 28px;
+          padding: 0 7px;
+          border-radius: 8px;
+          border: 1px solid transparent;
+          background: transparent;
+          color: var(--ag-toolbar-fg);
+          white-space: nowrap;
+          font-variant-numeric: tabular-nums;
+          font-size: 12px;
+          font-weight: 500;
+          letter-spacing: -0.01em;
+          gap: 4px;
+          -webkit-app-region: no-drag;
+          pointer-events: auto;
+          position: relative;
+          z-index: 2;
+          isolation: isolate;
+          transition: color .14s ease, opacity .14s ease;
+          flex-shrink: 0;
+        }
+        .ag-unit > * {
+          position: relative;
+          z-index: 1;
+        }
+        .ag-unit::before {
+          content: '';
+          position: absolute;
+          inset: 3px 2px;
+          border-radius: 6px;
+          border: 1px solid transparent;
+          background: transparent;
+          pointer-events: none;
+          z-index: 0;
+          transition: background-color .14s ease, border-color .14s ease, opacity .14s ease;
+        }
+        .ag-unit:hover,
+        .ag-unit:focus-visible,
+        .ag-unit[aria-expanded="true"] {
+          background: transparent;
+          color: var(--ag-toolbar-fg-hover);
+        }
+        .ag-unit:hover::before {
+          background: rgba(255, 255, 255, 0.075);
+        }
+        .ag-unit:focus-visible {
+          outline: 1.5px solid var(--ag-toolbar-border-focus);
+          outline-offset: -1px;
+        }
+        .ag-unit:focus-visible::before,
+        .ag-unit[aria-expanded="true"]::before {
+          background: rgba(255, 255, 255, 0.11);
+          border-color: rgba(255, 255, 255, 0.10);
+        }
+        .ag-unit:active {
+          background: transparent;
+        }
+        .ag-unit:active::before {
+          background: rgba(255, 255, 255, 0.14);
+        }
+        :host([data-theme="light"]) .ag-unit:hover::before,
+        :host([data-panel-tone="light"]) .ag-unit:hover::before {
+          background: rgba(0, 0, 0, 0.05);
+        }
+        :host([data-theme="light"]) .ag-unit:focus-visible::before,
+        :host([data-theme="light"]) .ag-unit[aria-expanded="true"]::before,
+        :host([data-panel-tone="light"]) .ag-unit:focus-visible::before,
+        :host([data-panel-tone="light"]) .ag-unit[aria-expanded="true"]::before {
+          background: rgba(0, 0, 0, 0.085);
+          border-color: rgba(0, 0, 0, 0.09);
+        }
+        :host([data-theme="light"]) .ag-unit:active::before,
+        :host([data-panel-tone="light"]) .ag-unit:active::before {
+          background: rgba(0, 0, 0, 0.12);
+        }
+        :host([data-window-active="false"]) .ag-unit {
+          opacity: 0.78;
+        }
+        :host([data-window-active="false"]) .ag-unit:hover,
+        :host([data-window-active="false"]) .ag-unit:focus-visible {
+          opacity: 1;
+        }
+
+        /* 单元 0: 模型额度圆环入口 */
+        #badge-quota.ag-unit-quota {
+          width: auto;
+          min-width: 28px;
+          height: 28px;
+          padding: 0 5px 0 4px;
+          gap: 3px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          color: var(--ag-toolbar-fg);
+        }
+        .quota-ring-svg {
+          width: 18px;
+          height: 18px;
+          display: block;
+          flex-shrink: 0;
+          overflow: visible;
+        }
+        .quota-ring-track {
+          stroke: var(--ag-custom-ring-track, var(--ag-ring-track-default));
+        }
+        .quota-ring-fill {
+          stroke: #22c55e;
+          transition: stroke-dashoffset .22s cubic-bezier(0.22, 1, 0.36, 1), stroke .18s ease, opacity .15s ease;
+        }
+        .quota-ring-pace-dot {
+          fill: #ffffff;
+          stroke: rgba(15, 23, 42, 0.85);
+          stroke-width: 0.8;
+          pointer-events: none;
+          transition: cx .2s ease, cy .2s ease;
+        }
+        .quota-ring-pace-dot[hidden] { display: none !important; }
+        :host([data-theme="light"]) .quota-ring-pace-dot,
+        :host([data-panel-tone="light"]) .quota-ring-pace-dot {
+          fill: #0f172a;
+          stroke: rgba(255, 255, 255, 0.92);
+        }
+        #badge-quota[data-quota-state="available"] .quota-ring-fill { stroke: #22c55e; }
+        #badge-quota[data-quota-state="low"] .quota-ring-fill { stroke: #f59e0b; }
+        #badge-quota[data-quota-state="available"][data-quota-pace-tier="1"] .quota-ring-fill,
+        #badge-quota[data-quota-state="low"][data-quota-pace-tier="1"] .quota-ring-fill { stroke: var(--ag-pace-1, #22c55e); }
+        #badge-quota[data-quota-state="available"][data-quota-pace-tier="2"] .quota-ring-fill,
+        #badge-quota[data-quota-state="low"][data-quota-pace-tier="2"] .quota-ring-fill { stroke: var(--ag-pace-2, #34d399); }
+        #badge-quota[data-quota-state="available"][data-quota-pace-tier="3"] .quota-ring-fill,
+        #badge-quota[data-quota-state="low"][data-quota-pace-tier="3"] .quota-ring-fill { stroke: var(--ag-pace-3, #f59e0b); }
+        #badge-quota[data-quota-state="available"][data-quota-pace-tier="4"] .quota-ring-fill,
+        #badge-quota[data-quota-state="low"][data-quota-pace-tier="4"] .quota-ring-fill { stroke: var(--ag-pace-4, #ef4444); }
+        :host([data-theme="light"]) #badge-quota,
+        :host([data-panel-tone="light"]) #badge-quota {
+          --ag-pace-1: #16a34a;
+          --ag-pace-2: #10b981;
+          --ag-pace-3: #d97706;
+          --ag-pace-4: #dc2626;
+        }
+        #badge-quota[data-quota-state="exhausted"] .quota-ring-fill { stroke: #ef4444; }
+        #badge-quota[data-quota-state="no_permission"] .quota-ring-fill { stroke: #a855f7; }
+        #badge-quota[data-quota-state="stale"] .quota-ring-fill { stroke: #eab308; opacity: 0.8; }
+        #badge-quota[data-quota-state="error"] .quota-ring-fill { stroke: #f97316; }
+        #badge-quota[data-quota-state="unknown"] .quota-ring-fill { stroke: var(--ag-text-muted); opacity: 0.65; }
+        .quota-badge-metric {
+          display: inline-flex;
+          align-items: flex-start;
+          line-height: 1;
+          gap: 1px;
+        }
+        .quota-badge-val {
+          font-size: 11.5px;
+          font-weight: 600;
+          font-variant-numeric: tabular-nums;
+          color: var(--ag-text-primary);
+          white-space: nowrap;
+          line-height: 1.05;
+          min-width: 0;
+          text-align: left;
+        }
+        #badge-quota[data-quota-state="exhausted"] .quota-badge-val { color: #f87171; }
+        #badge-quota[data-quota-state="error"] .quota-badge-val { color: #fb923c; }
+        #badge-quota[data-quota-state="no_permission"] .quota-badge-val { color: #c084fc; }
+        :host([data-theme="light"]) #badge-quota[data-quota-state="exhausted"] .quota-badge-val { color: #dc2626; }
+        :host([data-theme="light"]) #badge-quota[data-quota-state="error"] .quota-badge-val { color: #ea580c; }
+        :host([data-theme="light"]) #badge-quota[data-quota-state="no_permission"] .quota-badge-val { color: #7e22ce; }
+        .quota-badge-tag {
+          font-size: 8.5px;
+          font-weight: 700;
+          padding: 0;
+          margin-left: 1px;
+          margin-top: -1px;
+          border: none;
+          border-radius: 0;
+          background: transparent;
+          color: var(--ag-text-secondary);
+          line-height: 1;
+          letter-spacing: -0.02em;
+          white-space: nowrap;
+          opacity: 0.82;
+          font-variant-numeric: tabular-nums;
+        }
+        .quota-badge-tag[hidden] { display: none !important; }
+        .quota-badge-dual {
+          display: inline-flex;
+          flex-direction: column;
+          justify-content: center;
+          align-items: flex-start;
+          gap: 1px;
+          line-height: 1;
+          font-variant-numeric: tabular-nums;
+        }
+        .quota-badge-dual[hidden] { display: none !important; }
+        .quota-dual-line {
+          font-size: 9px;
+          font-weight: 600;
+          line-height: 1.05;
+          white-space: nowrap;
+          color: var(--ag-text-primary);
+        }
+        .quota-dual-line.is-secondary {
+          color: var(--ag-text-secondary);
+          font-weight: 500;
+        }
+
+        /* 单元 1: 上下文小圆环入口 */
+        #badge.ag-unit-ring {
+          width: auto !important;
+          min-width: 28px;
+          height: 28px;
+          padding: 0 6px 0 4px;
+          gap: 3px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          transition: width 180ms ease, min-width 180ms ease, height 180ms ease, padding 180ms ease, gap 180ms ease, border-radius 180ms ease, color 180ms ease, opacity 180ms ease;
+        }
+        .ag-ring-morph-wrap {
+          position: relative;
+          width: 18px;
+          height: 18px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+        .ring-svg {
+          width: 18px;
+          height: 18px;
+          display: block;
+          flex-shrink: 0;
+          overflow: visible;
+          transition: opacity 180ms ease, transform 240ms cubic-bezier(0.22, 1.25, 0.36, 1);
+        }
+        .ag-ring-close-svg {
+          position: absolute;
+          inset: 0;
+          margin: auto;
+          opacity: 0;
+          transform: rotate(0deg) scale(0.5);
+          pointer-events: none;
+          color: var(--ag-toolbar-fg-hover, #ececef);
+          transition: opacity 180ms ease, transform 260ms cubic-bezier(0.22, 1.25, 0.36, 1);
+        }
+        /* v0.9.3 经典顶栏上下文圆环径向展开中心关闭态：原地收缩为 26px 正圆并旋现关闭叉号 */
+        #badge.ag-unit-ring[data-radial-open="true"] {
+          width: 26px !important;
+          min-width: 26px !important;
+          height: 26px !important;
+          padding: 0 !important;
+          gap: 0 !important;
+          border-radius: 50% !important;
+          color: var(--ag-toolbar-fg-hover);
+        }
+        #badge.ag-unit-ring[data-radial-open="true"]::before {
+          inset: 0 !important;
+          border-radius: 50% !important;
+          background: rgba(255, 255, 255, 0.13);
+          border-color: rgba(255, 255, 255, 0.16);
+        }
+        :host([data-theme="light"]) #badge.ag-unit-ring[data-radial-open="true"]::before,
+        :host([data-panel-tone="light"]) #badge.ag-unit-ring[data-radial-open="true"]::before {
+          background: rgba(0, 0, 0, 0.085);
+          border-color: rgba(0, 0, 0, 0.12);
+        }
+        #badge.ag-unit-ring[data-radial-open="true"] #badge-pct-val,
+        #badge.ag-unit-ring[data-radial-open="true"] #badge-scope-tag {
+          max-width: 0 !important;
+          opacity: 0 !important;
+          padding: 0 !important;
+          margin: 0 !important;
+          border-width: 0 !important;
+          overflow: hidden !important;
+          pointer-events: none !important;
+        }
+        #badge.ag-unit-ring[data-radial-open="true"] .ring-svg {
+          opacity: 0;
+          transform: scale(0.55) rotate(45deg);
+        }
+        #badge.ag-unit-ring[data-radial-open="true"] .ag-ring-close-svg {
+          opacity: 1;
+          transform: rotate(45deg) scale(1);
+        }
+        .ring-track {
+          stroke: var(--ag-custom-ring-track, var(--ag-ring-track-default));
+        }
+        .ring-fill {
+          stroke: var(--ag-custom-ring-used, var(--ag-ring-used-default));
+          transition: stroke-dasharray .22s ease, opacity .15s ease;
+        }
+        :host([data-occupancy="warn"]) .ring-fill { stroke: var(--ag-ring-warn); }
+        :host([data-occupancy="danger"]) .ring-fill { stroke: var(--ag-ring-danger); }
+        @keyframes agCompactRingPulse {
+          0%, 100% { opacity: 1; }
+          50% { opacity: 0.36; }
+        }
+        :host([data-compacting="true"]) .ring-fill {
+          animation: agCompactRingPulse 1.2s ease-in-out infinite;
+        }
+        :host([data-compacting="true"]) #badge-pct-val { color: #60a5fa; }
+        :host([data-theme="light"][data-compacting="true"]) #badge-pct-val { color: #2563eb; }
+        .badge-pct-val {
+          font-size: 11.5px;
+          font-weight: 600;
+          font-variant-numeric: tabular-nums;
+          color: var(--ag-custom-context-text, var(--ag-context-text-default));
+          padding-left: 2px;
+          max-width: 80px;
+          overflow: hidden;
+          white-space: nowrap;
+        }
+        .badge-scope-tag {
+          font-size: 9px;
+          font-weight: 600;
+          line-height: 1.15;
+          padding: 1px 4px;
+          margin-left: 3px;
+          border-radius: 4px;
+          border: 1px solid rgba(105, 192, 255, 0.34);
+          background: rgba(105, 192, 255, 0.12);
+          color: var(--ag-text-secondary);
+          max-width: 80px;
+          overflow: hidden;
+          white-space: nowrap;
+          font-variant-numeric: tabular-nums;
+        }
+        .badge-scope-tag[hidden] { display: none !important; }
+        .badge-scope-tag[data-scope-locked="true"] {
+          border-color: rgba(250, 173, 20, 0.45);
+          background: rgba(250, 173, 20, 0.14);
+          color: #fadb14;
+        }
+        :host([data-theme="light"]) .badge-scope-tag {
+          border-color: rgba(24, 144, 255, 0.3);
+          background: rgba(24, 144, 255, 0.08);
+          color: #096dd9;
+        }
+        :host([data-theme="light"]) .badge-scope-tag[data-scope-locked="true"] {
+          border-color: rgba(212, 136, 6, 0.4);
+          background: #fffbe6;
+          color: #ad6800;
+        }
+
+        /* 单元 2: 输出速度 + 等待态纯 SVG 沙漏 */
+        #badge-speed {
+          color: var(--ag-custom-speed, var(--ag-speed-default));
+          min-width: 54px;
+          justify-content: flex-start;
+        }
+        #badge-speed:hover,
+        #badge-speed:focus-visible,
+        #badge-speed[aria-expanded="true"] {
+          color: var(--ag-custom-speed, var(--ag-toolbar-fg-hover));
+        }
+        #badge-speed[data-speed-phase="waiting"] {
+          min-width: 28px;
+          justify-content: center;
+          padding: 0 5px;
+        }
+        #badge-speed[data-speed-phase="waiting"] #badge-speed-icon,
+        #badge-speed[data-speed-phase="waiting"] #speed-amount {
+          display: none !important;
+        }
+        .speed-icon {
+          width: 13px;
+          height: 13px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+          opacity: 0.88;
+          font-size: 11.5px;
+          line-height: 1;
+        }
+        #speed-amount {
+          font-variant-numeric: tabular-nums;
+          display: inline-block;
+          min-width: 32px;
+          text-align: left;
+          color: inherit;
+        }
+        .speed-wait-svg {
+          width: 14px;
+          height: 14px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+        .speed-wait-svg[hidden] { display: none !important; }
+        .ag-hourglass-svg {
+          display: block;
+          width: 14px;
+          height: 14px;
+          transform-origin: center;
+          animation: ag-hourglass-flip 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+          will-change: transform;
+        }
+        .ag-hourglass-sand-top {
+          transform-origin: 7px 6.5px;
+          animation: ag-hg-top-drain 1.8s linear infinite;
+        }
+        .ag-hourglass-sand-bot {
+          transform-origin: 7px 11.5px;
+          animation: ag-hg-bot-fill 1.8s linear infinite;
+        }
+        .ag-hourglass-stream {
+          animation: ag-hg-stream 1.8s linear infinite;
+        }
+        @keyframes ag-hourglass-flip {
+          0%, 68% { transform: rotate(0deg); }
+          88%, 100% { transform: rotate(180deg); }
+        }
+        @keyframes ag-hg-top-drain {
+          0% { transform: scaleY(1); opacity: 0.95; }
+          68%, 100% { transform: scaleY(0.12); opacity: 0.35; }
+        }
+        @keyframes ag-hg-bot-fill {
+          0% { transform: scaleY(0.15); opacity: 0.4; }
+          68%, 100% { transform: scaleY(1); opacity: 0.95; }
+        }
+        @keyframes ag-hg-stream {
+          0%, 66% { opacity: 0.9; transform: translateY(0); }
+          70%, 100% { opacity: 0; transform: translateY(1px); }
+        }
+
+        /* 单元 3: 累计 Token 用量 */
+        #badge-tokens {
+          color: var(--ag-custom-token-total, var(--ag-token-total-default));
+          min-width: 68px;
+          justify-content: flex-start;
+        }
+        #badge-tokens:hover,
+        #badge-tokens:focus-visible,
+        #badge-tokens[aria-expanded="true"] {
+          color: var(--ag-custom-token-total, var(--ag-toolbar-fg-hover));
+        }
+        .token-fire-dot {
+          width: 13px;
+          height: 13px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          color: var(--ag-custom-token-accent, var(--ag-token-accent-default));
+          flex-shrink: 0;
+          opacity: 0.95;
+        }
+        #token-amount {
+          font-variant-numeric: tabular-nums;
+          display: inline-block;
+          min-width: 38px;
+          text-align: left;
+          color: inherit;
+        }
+
+        /* 单元 4: 一键启动 CLI 按钮 */
+        #badge-cli {
+          color: var(--ag-toolbar-fg);
+          min-width: 44px;
+          padding: 0 6px;
+          gap: 3px;
+          justify-content: center;
+          transition: transform 0.08s cubic-bezier(0.2, 0, 0, 1), background-color 0.12s ease, opacity 0.12s ease;
+          user-select: none;
+          -webkit-user-select: none;
+        }
+        #badge-cli:hover,
+        #badge-cli:focus-visible {
+          color: var(--ag-toolbar-fg-hover);
+        }
+        #badge-cli:active,
+        #badge-cli[data-pressed="true"] {
+          transform: scale(0.92);
+          background: rgba(127, 127, 127, 0.16);
+        }
+        #badge-cli[data-busy="true"] {
+          cursor: wait;
+          pointer-events: none;
+        }
+        #badge-cli[data-busy="true"] .cli-icon {
+          animation: ag-cli-pulse 0.8s ease-in-out infinite alternate;
+        }
+        @keyframes ag-cli-pulse {
+          0% { transform: scale(0.9); opacity: 0.6; }
+          100% { transform: scale(1.15); opacity: 1; }
+        }
+        .cli-icon {
+          font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+          font-size: 10.5px;
+          font-weight: 700;
+          color: var(--ag-custom-token-accent, var(--ag-token-accent-default));
+          line-height: 1;
+          display: inline-block;
+          transition: transform 0.15s ease;
+        }
+        #badge-cli[data-cli-color-mode="mono"] .cli-icon { color: #ffffff !important; }
+        :host([data-theme="light"]) #badge-cli[data-cli-color-mode="mono"] .cli-icon,
+        :host([data-panel-tone="light"]) #badge-cli[data-cli-color-mode="mono"] .cli-icon { color: #18181b !important; }
+        #badge-cli[data-cli-color-mode="custom"] .cli-icon { color: var(--ag-custom-cli-icon, var(--ag-token-accent-default)) !important; }
+      `;
+
+      // 1:1 复刻自 v0.9.3 src/renderer/template.html 开头五项 DOM + SVG
+      const strip = document.createElement('div');
+      strip.className = 'ag-classic-strip';
+      strip.setAttribute('data-classic-strip', 'true');
+      strip.innerHTML = `
+        <button id="badge-quota" class="ag-unit ag-unit-quota" type="button" aria-label="${t('badge.quota.aria')}" aria-expanded="false" data-quota-state="unknown" title="${t('quota.panel.aria')}">
+          <svg id="quota-ring-svg" class="quota-ring-svg" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+            <circle id="quota-ring-track" class="quota-ring-track" cx="9" cy="9" r="6.5" fill="none" stroke-width="2.1"></circle>
+            <circle id="quota-ring-fill" class="quota-ring-fill" cx="9" cy="9" r="6.5" fill="none" stroke-width="2.1" stroke-linecap="round" transform="rotate(-90 9 9)" stroke-dasharray="10 30.84" stroke-dashoffset="0"></circle>
+            <circle id="quota-ring-pace-dot" class="quota-ring-pace-dot" cx="9" cy="2.5" r="1.45" hidden></circle>
+          </svg>
+          <span class="quota-badge-metric">
+            <span id="quota-badge-val" class="quota-badge-val">${t('quota.state.unknown')}</span>
+            <span id="quota-badge-tag" class="quota-badge-tag" hidden></span>
+            <span id="quota-badge-dual" class="quota-badge-dual" hidden></span>
+          </span>
+        </button>
+        <button id="badge" class="ag-unit ag-unit-ring" type="button" aria-label="${t('badge.aria')}" aria-describedby="context-tooltip" aria-expanded="false">
+          <span class="ag-ring-morph-wrap">
+            <svg id="ring-svg" class="ring-svg" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+              <circle id="ring-track" class="ring-track" cx="9" cy="9" r="6.5" fill="none" stroke-width="2.1"></circle>
+              <circle id="ring-fill" class="ring-fill" cx="9" cy="9" r="6.5" fill="none" stroke-width="2.1" stroke-linecap="round" transform="rotate(-90 9 9)" stroke-dasharray="3.2 4.97"></circle>
+            </svg>
+            <svg id="badge-radial-close-svg" class="ag-ring-close-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+          </span>
+          <span id="badge-pct-val" class="badge-pct-val">--%</span>
+          <span id="badge-scope-tag" class="badge-scope-tag" hidden></span>
+          <div id="bar-wrap" class="sr-only" aria-hidden="true"><div id="bar-fill" class="meter-bar-fill"></div></div>
+          <span id="amount" class="sr-only">${t('badge.reading')}</span>
+          <span id="hover-wrap" class="sr-only"><span id="hover-extra"></span></span>
+        </button>
+        <button id="badge-speed" class="ag-unit" type="button" aria-label="${t('badge.speed.aria')}" aria-expanded="false">
+          <span id="badge-speed-icon" class="speed-icon" aria-hidden="true">⚡</span>
+          <span id="badge-speed-wait-svg" class="speed-wait-svg" hidden aria-hidden="true">
+            <svg class="ag-hourglass-svg" viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3.2 2.2h7.6M3.2 11.8h7.6M4 2.2c0 2.5 3 4.2 3 4.8s-3 2.3-3 4.8M10 2.2c0 2.5-3 4.2-3 4.8s3 2.3 3 4.8" opacity="0.88" />
+              <path class="ag-hourglass-sand-top" d="M4.8 3.2h4.4L7 6.1z" fill="currentColor" stroke="none" />
+              <line class="ag-hourglass-stream" x1="7" y1="6.7" x2="7" y2="9.4" stroke-dasharray="1 1.2" stroke-width="1.2" />
+              <path class="ag-hourglass-sand-bot" d="M4.8 11.1h4.4L7 8.4z" fill="currentColor" stroke="none" />
+            </svg>
+          </span>
+          <span id="speed-amount">-- tok/s</span>
+          <span id="speed-hover-extra" class="sr-only"></span>
+        </button>
+        <button id="badge-tokens" class="ag-unit" type="button" aria-label="${t('badge.tokens.aria')}" aria-expanded="false" title="${t('badge.tokensTitle')}">
+          <span class="token-fire-dot" aria-hidden="true"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13V9M8 13V4M13 13V7"></path></svg></span>
+          <span id="token-amount">--</span>
+          <span id="token-hover-extra" class="sr-only"></span>
+        </button>
+        <button id="badge-cli" class="ag-unit" type="button" aria-label="${t('badge.cli.aria')}" title="${t('badge.cli.title')}">
+          <span class="cli-icon" aria-hidden="true">&gt;_</span>
+          <span id="cli-label">CLI</span>
+        </button>
+      `;
+
+      // 绑定 v0.9.3 原版五项交互（点击、悬停、右键、额度环悬停八项列表、上下文环顶部径向展开）
+      const bQuotaEl = strip.querySelector('#badge-quota');
+      const bCtxEl = strip.querySelector('#badge');
+      const bSpeedEl = strip.querySelector('#badge-speed');
+      const bTokEl = strip.querySelector('#badge-tokens');
+      const bCliEl = strip.querySelector('#badge-cli');
+
+      bQuotaEl?.addEventListener('mouseenter', () => {
+        if (state.radialMenuOpen || state.radialClosing) return;
+        hideContextTooltip();
+        openPanelPicker(CLASSIC_QUOTA_RING_ANCHOR, { viaHover: true, anchorEl: bQuotaEl });
+      });
+      bQuotaEl?.addEventListener('mouseleave', (ev) => {
+        const rel = ev?.relatedTarget;
+        const om = el('overflow-menu');
+        if (rel && om && (rel === om || om.contains?.(rel))) return;
+        scheduleClosePanelPicker(220);
+      });
+      bQuotaEl?.addEventListener('focus', () => {
+        if (!canOpenPickerOnFocus(bQuotaEl)) return;
+        if (state.radialMenuOpen || state.radialClosing) return;
+        hideContextTooltip();
+        openPanelPicker(CLASSIC_QUOTA_RING_ANCHOR, { anchorEl: bQuotaEl });
+      });
+      bQuotaEl?.addEventListener('blur', () => {
+        scheduleClosePanelPicker(160);
+      });
+      bQuotaEl?.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
+        if (ev?.altKey || ev?.detail === 0) {
+          ev?.preventDefault?.();
+          closePanelPicker();
+          openClassicAnchoredPanel('quota', 'badge-quota');
+          return;
+        }
+        cycleQuotaBadgeWindowMode?.();
+        try { renderQuotaBoard?.(Date.now(), { animate: true }); } catch { }
+        try { syncOverflowMenuMetrics?.(); } catch { }
+      });
+      bQuotaEl?.addEventListener('contextmenu', (ev) => {
+        ev?.preventDefault?.();
+        ev?.stopPropagation?.();
+        closePanelPicker();
+        openClassicAnchoredPanel('quota', 'badge-quota');
+      });
+
+      bCtxEl?.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
+        hideContextTooltip();
+        // 与额度环八项列表的交接：先清掉延迟关闭定时器并立即收起列表，杜绝旧计时器误关或两浮层重叠
+        cancelClosePanelPicker();
+        closePanelPicker();
+        if (radialTopbarEnabled) {
+          toggleRadialMenu('topbar', bCtxEl);
+          return;
+        }
+        openClassicAnchoredPanel('context', 'badge');
+      });
+      bCtxEl?.addEventListener('mouseenter', () => {
+        if (state.radialMenuOpen && state.radialAnchorMode === 'topbar') return;
+        if (!isAnyPanelOpen()) showContextTooltip();
+      });
+      bCtxEl?.addEventListener('mouseleave', () => {
+        hideContextTooltip();
+      });
+      bCtxEl?.addEventListener('focus', () => {
+        if (state.radialMenuOpen && state.radialAnchorMode === 'topbar') return;
+        if (!isAnyPanelOpen()) showContextTooltip();
+      });
+      bCtxEl?.addEventListener('blur', () => {
+        hideContextTooltip();
+      });
+
+      bSpeedEl?.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
+        openClassicAnchoredPanel('speed', 'badge-speed');
+      });
+
+      bTokEl?.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
+        openClassicAnchoredPanel('tokens', 'badge-tokens');
+      });
+
+      if (bCliEl) {
+        const releaseCliPress = () => { bCliEl.removeAttribute('data-pressed'); };
+        bCliEl.addEventListener('pointerdown', () => { bCliEl.setAttribute('data-pressed', 'true'); });
+        bCliEl.addEventListener('pointerup', releaseCliPress);
+        bCliEl.addEventListener('pointercancel', releaseCliPress);
+        bCliEl.addEventListener('mouseleave', releaseCliPress);
+        bCliEl.addEventListener('blur', releaseCliPress);
+        bCliEl.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          releaseCliPress();
+          void triggerLaunchCli?.();
+        });
+      }
+
+      classicTopbarShadow.appendChild(st);
+      classicTopbarShadow.appendChild(strip);
+      elPortalRoots.add(classicTopbarShadow);
+
+      const cleanupClassic = () => { unmountClassicTopbarStrip(); };
+      activeDisposers.add(cleanupClassic);
+      earlyDisposeHooks.push(cleanupClassic);
+    }
+
+    const movedHostAnchor = classicTopbarHostEl.parentElement !== anchor.parent || classicTopbarHostEl.nextSibling !== anchor.refNode;
+    if (movedHostAnchor) {
+      try { anchor.parent.insertBefore(classicTopbarHostEl, anchor.refNode); } catch { }
+      // 分屏切焦点后锚点迁移：若顶部浮层正在展开，立即按新位置重算几何避免错位
+      try {
+        if (state.radialMenuOpen && state.radialAnchorMode === 'topbar') {
+          applyRadialLayoutToDom('topbar', classicTopbarShadow.getElementById?.('badge') || null);
+        }
+        const om = el('overflow-menu');
+        if (om && !om.hidden && (activePickerAnchorId === CLASSIC_QUOTA_RING_ANCHOR || activePickerAnchorId === 'badge-quota')) {
+          om._lastPlacedGeomKey = null;
+          positionFloatingPanels('overflow-menu');
+          syncRingMenuTabsYield(true);
+        }
+      } catch { }
+    }
+    const fullPageActive = document.documentElement?.getAttribute?.('data-om-fullpage-active') === 'true';
+    classicTopbarHostEl.hidden = fullPageActive;
+    classicTopbarHostEl.style.display = fullPageActive ? 'none' : 'inline-flex';
+
+    syncClassicTopbarHostAppearance();
+
+    // 同步五项真实数据（优先复用原版渲染管线，并对首次挂载/未就绪态做无损兜底）
+    if (justCreated || !classicTopbarMountedOnce) {
+      classicTopbarMountedOnce = true;
+      try { renderQuotaBoard?.(Date.now(), { animate: false }); } catch { }
+      try { syncSpeedBadgeText?.(); } catch { }
+      try { render?.(); } catch { }
+    } else {
+      try { renderQuotaBoard?.(Date.now(), { animate: false }); } catch { }
+      try { syncSpeedBadgeText?.(); } catch { }
+    }
+
+    // 1. 额度兜底同步（若原版 renderQuotaBoard 尚无额度快照但 sharedSnapshot 有有效值）
+    const qValEl = classicTopbarShadow.getElementById?.('quota-badge-val');
+    const qTagEl = classicTopbarShadow.getElementById?.('quota-badge-tag');
+    const qFillEl = classicTopbarShadow.getElementById?.('quota-ring-fill');
+    const bQuotaNode = classicTopbarShadow.getElementById?.('badge-quota');
+    if (bQuotaNode && bQuotaNode.getAttribute('data-quota-state') === 'unknown' && sharedSnapshot) {
+      const use7d = sharedSnapshot.quotaWindowMode === 'weekly' || sharedSnapshot.quotaWindowMode === '7d';
+      const qObj = use7d ? (sharedSnapshot.quota7d || sharedSnapshot.quota5h) : (sharedSnapshot.quota5h || sharedSnapshot.quota7d);
+      const qFrac = qObj?.remainingFraction != null ? Number(qObj.remainingFraction) : null;
+      if (qFrac != null && Number.isFinite(qFrac)) {
+        const clamped = Math.max(0, Math.min(1, qFrac));
+        bQuotaNode.setAttribute('data-quota-state', clamped <= 0 ? 'exhausted' : (clamped <= 0.2 ? 'low' : 'available'));
+        if (qValEl) qValEl.textContent = `${Math.round(clamped * 100)}%`;
+        if (qTagEl) {
+          qTagEl.textContent = use7d ? '7d' : '5h';
+          qTagEl.hidden = false;
+        }
+        if (qFillEl) {
+          qFillEl.setAttribute('stroke-dasharray', `${RING_CIRCUMFERENCE.toFixed(2)} ${RING_CIRCUMFERENCE.toFixed(2)}`);
+          qFillEl.setAttribute('stroke-dashoffset', (RING_CIRCUMFERENCE * (1 - clamped)).toFixed(2));
+        }
+      }
+    }
+
+    // 2. 上下文兜底同步（若刚挂载且尚未经过 render() 写入百分比）
+    const pctEl = classicTopbarShadow.getElementById?.('badge-pct-val');
+    const ringFillEl = classicTopbarShadow.getElementById?.('ring-fill');
+    if (pctEl && pctEl.textContent === '--%' && sharedSnapshot) {
+      const used = Number(sharedSnapshot.contextUsed);
+      const budget = Number(sharedSnapshot.contextBudget);
+      if (Number.isFinite(used) && used >= 0 && Number.isFinite(budget) && budget > 0) {
+        const ctxPct = Math.max(0, Math.min(100, (used / budget) * 100));
+        pctEl.textContent = `${Math.round(ctxPct)}%`;
+        if (ringFillEl) {
+          if (ctxPct <= 0) {
+            ringFillEl.setAttribute('stroke-dasharray', `0 ${RING_CIRCUMFERENCE.toFixed(2)}`);
+            ringFillEl.style.opacity = '0';
+          } else {
+            const arcLen = Math.max(1.8, (ctxPct / 100) * RING_CIRCUMFERENCE);
+            ringFillEl.setAttribute('stroke-dasharray', `${arcLen.toFixed(2)} ${RING_CIRCUMFERENCE.toFixed(2)}`);
+            ringFillEl.style.opacity = '1';
+          }
+        }
+      }
+    }
+
+    // 3. 速度兜底同步（保持原版 renderSpeedExperienceInPlace 等待态沙漏与真实口径）
+    const sValEl = classicTopbarShadow.getElementById?.('speed-amount');
+    const bSpeedNode = classicTopbarShadow.getElementById?.('badge-speed');
+    if (sValEl && bSpeedNode && bSpeedNode.getAttribute('data-speed-phase') !== 'waiting') {
+      const curTxt = String(sValEl.textContent || '').trim();
+      const snapTps = Number(sharedSnapshot?.tps);
+      if ((curTxt === '-- tok/s' || curTxt === '--' || !curTxt) && Number.isFinite(snapTps) && snapTps > 0) {
+        sValEl.textContent = `${Math.round(snapTps)} tok/s`;
+      }
+    }
+
+    // 4. 累计 Token 同步（严格沿用 v0.9.3 #badge-tokens 同口径：ANTIGRAVITY_TOKEN_DATA.summary.grandTotalTokens）
+    const totalTok = Number(
+      ANTIGRAVITY_TOKEN_DATA?.summary?.grandTotalTokens
+      || ANTIGRAVITY_TOKEN_DATA?.summary?.totalTokens
+      || state.tokenHistory?.summary?.grandTotalTokens
+      || state.tokenHistory?.summary?.totalTokens
+      || 0
+    );
+    const tValEl = classicTopbarShadow.getElementById?.('token-amount');
+    if (tValEl) {
+      tValEl.textContent = totalTok > 0 ? formatClassicTokensCompact(totalTok) : '--';
+    }
+    const bTokNode = classicTopbarShadow.getElementById?.('badge-tokens');
+    if (bTokNode) {
+      const todayTok = Number(ANTIGRAVITY_TOKEN_DATA?.summary?.todayTokens || 0);
+      const baseTitle = t('badge.tokensTitle');
+      bTokNode.title = todayTok > 0
+        ? `${baseTitle}${t('tokens.badge.today', { val: formatClassicTokensCompact(todayTok) })}`
+        : baseTitle;
+    }
+
+    // 5. 同步展开态 aria-expanded（确保切换后高亮态与当前打开面板/径向菜单一致）
+    const pContextOpen = Boolean(el('panel') && !el('panel').hidden && !el('panel').classList?.contains?.('is-leaving'));
+    const pQuotaOpen = Boolean(el('panel-quota') && !el('panel-quota').hidden && !el('panel-quota').classList?.contains?.('is-leaving'));
+    const pTokensOpen = Boolean(el('panel-tokens') && !el('panel-tokens').hidden && !el('panel-tokens').classList?.contains?.('is-leaving'));
+    const topRadialOpen = Boolean(state.radialMenuOpen && state.radialAnchorMode === 'topbar');
+    classicTopbarShadow.getElementById?.('badge-quota')?.setAttribute('aria-expanded', String(pQuotaOpen));
+    classicTopbarShadow.getElementById?.('badge')?.setAttribute('aria-expanded', String(topRadialOpen || (pContextOpen && activeContextAnchorId === 'badge')));
+    classicTopbarShadow.getElementById?.('badge-speed')?.setAttribute('aria-expanded', String(pContextOpen && activeContextAnchorId === 'badge-speed'));
+    classicTopbarShadow.getElementById?.('badge-tokens')?.setAttribute('aria-expanded', String(pTokensOpen));
+  }
+
+  function setTopbarUsageStyle(style, opts = {}) {
+    const next = VALID_TOPBAR_USAGE_STYLES.includes(style) ? style : 'capsule';
+    topbarUsageStyle = next;
+    mainCapsuleEnabled = next === 'capsule';
+    host.setAttribute('data-topbar-usage-style', next);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('ag_topbar_usage_style', next);
+        localStorage.setItem('ag_main_capsule_enabled', mainCapsuleEnabled ? 'true' : 'false');
+      }
+    } catch { }
+    if (next === 'capsule') {
+      unmountClassicTopbarStrip();
+      syncAuxQuickSwitchAndMorphToolbar();
+    } else if (next === 'classic') {
+      unmountMainCapsule();
+      isTopbarHidden = false;
+      host.removeAttribute?.('data-topbar-hidden');
+      host.removeAttribute?.('data-morph-topbar');
+      syncAuxQuickSwitchAndMorphToolbar();
+      try { render(); } catch { }
+    } else {
+      unmountMainCapsule();
+      unmountClassicTopbarStrip();
+    }
+    try { renderContextSettingsUI?.(); } catch { }
+    try { hostSettingsCtrl?.sync?.(); } catch { }
+    if (opts.persist !== false && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
+      void saveSettingsPayloadBridge({
+        topbarUsageStyle: next,
+        mainCapsuleEnabled,
+        uiPreferences: { topbarUsageStyle: next, mainCapsuleEnabled }
+      });
+    }
+    return topbarUsageStyle;
+  }
+
   function setMainCapsuleEnabled(enabled, opts = {}) {
     const next = Boolean(enabled);
     mainCapsuleEnabled = next;
+    topbarUsageStyle = next ? 'capsule' : (topbarUsageStyle === 'classic' ? 'classic' : 'off');
+    host.setAttribute('data-topbar-usage-style', topbarUsageStyle);
     try {
-      if (typeof localStorage !== 'undefined') localStorage.setItem('ag_main_capsule_enabled', next ? 'true' : 'false');
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('ag_main_capsule_enabled', next ? 'true' : 'false');
+        localStorage.setItem('ag_topbar_usage_style', topbarUsageStyle);
+      }
     } catch { }
     if (!next) {
       unmountMainCapsule();
@@ -128623,7 +135099,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     if (opts.persist !== false && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
       void saveSettingsPayloadBridge({
         mainCapsuleEnabled: next,
-        uiPreferences: { mainCapsuleEnabled: next }
+        topbarUsageStyle,
+        uiPreferences: { mainCapsuleEnabled: next, topbarUsageStyle }
       });
     }
     return mainCapsuleEnabled;
@@ -128926,6 +135403,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     mainCapsuleRenderSnapshot = {
       ...finalSnapshot,
       layoutMode: finalSnapshot.layoutMode || capsuleLayoutMode,
+      metricFontSizePx: finalSnapshot.metricFontSizePx != null ? finalSnapshot.metricFontSizePx : capsuleMetricFontSize,
       auxViewerVisible: !fullPageActive,
       mainSessionWidthPx,
       containerWidth: mainSessionWidthPx,
@@ -129669,10 +136147,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     const convView = convViews.find((v) => v.getAttribute('data-focused') === 'true') || convViews[0];
     const parent = convView.parentElement;
     if (!parent || isNodeInsideAuxOrSystemControls(parent)) return null;
-    const headerEl = parent.querySelector?.(':scope > [data-testid="conversation-header"], :scope > .conv-header')
-      || (convView.previousElementSibling && !convView.previousElementSibling.hasAttribute?.('data-om-session-tabs') && !convView.previousElementSibling.hasAttribute?.('data-om-session-views-stage')
-        ? convView.previousElementSibling
-        : null);
+    const directHeader = parent.querySelector?.(':scope > [data-testid="conversation-header"], :scope > .conv-header, :scope > [class*="@container/titlebar"]');
+    const headerEl = (directHeader && isValidSessionHeaderCandidate(directHeader, convView))
+      ? directHeader
+      : findValidPreviousHeaderSibling(convView);
     const cascadeAttr = String(convView.getAttribute('data-cascade-id') || '').trim();
     const activeNavItem = document.querySelector?.('.left-nav-item.active[data-session-id]');
     const navSessionId = String(activeNavItem?.getAttribute?.('data-session-id') || '').trim();
@@ -130263,7 +136741,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       contextBudget: effectiveContextBudget,
       model: modelName,
       modelLabel: modelName,
-      version: typeof METER_DISPLAY_VERSION === 'string' ? METER_DISPLAY_VERSION : 'v0.9.5'
+      version: typeof METER_DISPLAY_VERSION === 'string' ? METER_DISPLAY_VERSION : 'v0.9.6'
     };
     const mergedData = sessionViewsMockDataOverrideForTest
       ? { ...baseData, ...sessionViewsMockDataOverrideForTest }
@@ -131057,14 +137535,30 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return null;
     try {
       const anchor = findSessionFourViewsAnchor();
-      if (anchor?.headerEl && anchor.headerEl.isConnected && !isNodeInsideAuxOrSystemControls(anchor.headerEl)) {
+      if (
+        anchor?.headerEl
+        && anchor.headerEl.isConnected
+        && !isNodeInsideAuxOrSystemControls(anchor.headerEl)
+        && isValidSessionHeaderCandidate(anchor.headerEl, anchor.convView)
+      ) {
         return anchor.headerEl;
+      }
+      const preferredBar = findHostTitlebar();
+      if (
+        preferredBar
+        && preferredBar.isConnected
+        && !isNodeInsideAuxOrSystemControls(preferredBar)
+        && isValidSessionHeaderCandidate(preferredBar, anchor?.convView || null)
+        && (!preferredBar.getBoundingClientRect || preferredBar.getBoundingClientRect().height > 0)
+      ) {
+        return preferredBar;
       }
       const candidates = Array.from(document.querySelectorAll(
         '[data-testid="conversation-header"], .conv-header, [class*="@container/titlebar"]'
       ));
       for (const h of candidates) {
         if (!h || !h.isConnected || isNodeInsideAuxOrSystemControls(h)) continue;
+        if (!isValidSessionHeaderCandidate(h, anchor?.convView || null)) continue;
         if (h.getBoundingClientRect && h.getBoundingClientRect().height <= 0) continue;
         return h;
       }
@@ -131575,6 +138069,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       occupancy = 'warn';
     }
     host.setAttribute('data-occupancy', occupancy);
+    if (typeof syncClassicTopbarHostAppearance === 'function') syncClassicTopbarHostAppearance();
 
     // 1. 圆环进度与未知容量状态表达（未知容量不画成 0% 或 100%）
     if (ringFill) {
@@ -139357,9 +145852,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     if (!hostWidth && typeof window !== 'undefined' && Number.isFinite(Number(window.innerWidth)) && Number(window.innerWidth) > 0) {
       hostWidth = Number(window.innerWidth);
     }
-    const mode = hostWidth > 0 && hostWidth < 500
+    const tightCutoff = barFontScale === 'large' ? 620 : 500;
+    const narrowCutoff = barFontScale === 'large' ? 840 : 680;
+    const mode = hostWidth > 0 && hostWidth < tightCutoff
       ? 'tight'
-      : (hostWidth > 0 && hostWidth < 680 ? 'narrow' : 'normal');
+      : (hostWidth > 0 && hostWidth < narrowCutoff ? 'narrow' : 'normal');
     setQuotaAttrIfChanged(csbBar, 'data-csb-width', mode);
     lastCsbWidthLayoutSig = lastHostLayoutSignature;
     lastCsbWidthParent = curParent;
@@ -140145,6 +146642,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     renderComposerQuotaSummary(view, nowMs);
     scheduleQuotaResetConfirmIfNeeded(view, nowMs);
     renderAccountsTabPoolsSection(view, nowMs, { shouldAnimate, renderQuotaModelChips });
+    // 配额或当前模型池刷新时按签名脏检查同步侧栏双弧用量圆环与已打开详情卡
+    try { sidebarAccountCtrl?.render?.(false); } catch { }
   }
 
   function renderAccountPoolWindowSummary(container, pool, opts = {}) {
@@ -143242,14 +149741,25 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         hostLayoutDomDirty = false;
       }
       render();
+      if ((dockPosition === 'flow' || dockPosition === 'compact' || Boolean(dockFallbackReason)) && !findHostTitlebar()?.contains?.(host)) {
+        layoutMeasurementDirty = true;
+        ensureHostDocked();
+      }
       syncAuxContextBar();
+      try { syncWindowControlsOverlay(); } catch { }
       try { syncSessionStatusPill(); } catch { }
       if (keepAuxOpen && id && activeContextTab === 'session' && !state.timelineLoading) {
         void fetchSessionTimeline(id, { force: true });
       }
     } else if (layoutChanged) {
+      if ((dockPosition === 'flow' || dockPosition === 'compact' || Boolean(dockFallbackReason)) && !findHostTitlebar()?.contains?.(host)) {
+        layoutMeasurementDirty = true;
+        ensureHostDocked();
+      }
       renderConversationScopeUI(true);
       syncAuxContextBar();
+      try { syncWindowControlsOverlay(); } catch { }
+      try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
     }
     if (!document.hidden && !(typeof isThemeTransitionActive !== 'undefined' && isThemeTransitionActive)) {
       if (id) checkHostDomCompactionSignals();
@@ -143521,7 +150031,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: 'a5c152b123da78e0',
+    buildId: '85d31fe6302895b3',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
@@ -143609,6 +150119,9 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     findTopRightClusterForTest: () => findTopRightCluster(),
     syncWindowControlsOverlayForTest: () => syncWindowControlsOverlay(),
     computeWindowControlsWidthForTest: el => computeWindowControlsWidth(el),
+    getWcoMetricsForTest: () => ({ ...lastWcoMetrics }),
+    findSessionFourViewsAnchorForTest: () => findSessionFourViewsAnchor(),
+    findMainConversationHeaderForTest: () => findMainConversationHeaderElement(),
     getContextPreferencesState: () => ({
       activeSessionModelKey,
       activeSessionProductKey,
@@ -144016,6 +150529,10 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     getCliIconColorMode: () => cliIconColorMode,
     setMainCapsuleEnabled: (enabled, opts = {}) => setMainCapsuleEnabled(enabled, opts),
     getMainCapsuleEnabled: () => mainCapsuleEnabled,
+    setCapsuleMetricFontSizeForTest: (px, opts = {}) => setCapsuleMetricFontSize(px, opts),
+    getCapsuleMetricFontSizeForTest: () => capsuleMetricFontSize,
+    setTopbarUsageStyle: (style, opts = {}) => setTopbarUsageStyle(style, opts),
+    getTopbarUsageStyle: () => topbarUsageStyle,
     getMainCapsuleState: () => {
       const tbState = topbarMorphToolbarCtrl?.getState?.() || null;
       const hostConnected = Boolean(mainCapsuleHostEl && mainCapsuleHostEl.isConnected);

@@ -426,7 +426,10 @@
       --ag-mtb-dur-pill: calc(190ms * var(--ag-mtb-speed-mult));
       --ag-mtb-dur-flip: calc(220ms * var(--ag-mtb-speed-mult));
 
-      --ag-mtb-micro-scale: 0.727;
+      --ag-mtb-micro-scale: 1;
+      --ag-mtb-micro-font-size: 10px;
+      --ag-mtb-metric-icon-size: 17px;
+      --ag-mtb-micro-wrap-h: 12px;
 
       --ag-mtb-surface: var(--ag-unified-bg, var(--ag-bg-card, #181818));
       --ag-mtb-border: var(--ag-border-card, rgba(255, 255, 255, 0.09));
@@ -466,13 +469,16 @@
       box-sizing: border-box;
     }
     .ag-v2-mtb-root[data-label-size="xs"] {
-      --ag-mtb-micro-scale: 0.636;
+      --ag-mtb-micro-scale: 1;
+      --ag-mtb-micro-font-size: 9px;
     }
     .ag-v2-mtb-root[data-label-size="sm"] {
-      --ag-mtb-micro-scale: 0.727;
+      --ag-mtb-micro-scale: 1;
+      --ag-mtb-micro-font-size: 10px;
     }
     .ag-v2-mtb-root[data-label-size="md"] {
-      --ag-mtb-micro-scale: 0.818;
+      --ag-mtb-micro-scale: 1;
+      --ag-mtb-micro-font-size: 11px;
     }
     .ag-v2-mtb-root[data-compact="true"] {
       --ag-mtb-height: 36px;
@@ -604,7 +610,7 @@
     .ag-v2-mtb-slot[data-slot="cli"] {
       transition: background-color 140ms ease, color 150ms ease, transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .ag-v2-mtb-slot[data-slot="cli"]:active {
+    .ag-v2-mtb-root .ag-v2-mtb-slot[data-slot="cli"]:active:not(:disabled):not([aria-disabled="true"]) {
       transform: scale(0.92);
     }
     .ag-v2-mtb-slot[data-slot="cli"][data-cli-color-mode="accent"] {
@@ -789,6 +795,10 @@
     .ag-v2-mtb-close-btn:active {
       background: var(--ag-mtb-btn-active);
     }
+    /* 保留定位位移，避免 ui-feedback 的 button:active { transform: scale(0.97) } 覆盖 translateY(-50%) */
+    .ag-v2-mtb-root .ag-v2-mtb-group[data-open="true"] button.ag-v2-mtb-close-btn:active:not(:disabled):not([aria-disabled="true"]) {
+      transform: translateY(-50%) scale(0.97);
+    }
     .ag-v2-mtb-close-svg {
       width: 13px;
       height: 13px;
@@ -864,6 +874,9 @@
     .ag-v2-mtb-group[data-open="false"] .ag-v2-mtb-sub-btn[data-active="true"]:active {
       background: var(--ag-mtb-btn-active);
     }
+    .ag-v2-mtb-root .ag-v2-mtb-group[data-open="false"] button.ag-v2-mtb-sub-btn[data-active="true"]:active:not(:disabled):not([aria-disabled="true"]) {
+      transform: translateX(0px) scale(0.97);
+    }
     .ag-v2-mtb-group[data-open="true"] .ag-v2-mtb-sub-btn {
       opacity: 1;
       pointer-events: auto;
@@ -875,6 +888,12 @@
         opacity calc(210ms * var(--ag-mtb-speed-mult)) ease calc(25ms * var(--ag-mtb-speed-mult)),
         background-color 140ms ease,
         color 160ms ease;
+    }
+    /* 高于 ui-feedback button:active 的优先级，按住期间保持 translateX 槽位不回弹到 left:0 */
+    .ag-v2-mtb-root .ag-v2-mtb-group[data-open="true"] button.ag-v2-mtb-sub-btn:active:not(:disabled):not([aria-disabled="true"]) {
+      transform: translateX(
+        calc(var(--ag-mtb-close-offset) + var(--ag-mtb-idx, 0) * var(--ag-mtb-step))
+      ) scale(0.97);
     }
     .ag-v2-mtb-group[data-open="true"] .ag-v2-mtb-sub-btn[data-active="false"]:hover {
       background: var(--ag-mtb-btn-hover);
@@ -942,6 +961,11 @@
         calc(var(--ag-mtb-idx, 0) * (var(--ag-mtb-slot) + var(--ag-mtb-gap)))
       ) scale(1);
     }
+    .ag-v2-mtb-root[data-layout="flat"] .ag-v2-mtb-group--flat-able button.ag-v2-mtb-sub-btn:active:not(:disabled):not([aria-disabled="true"]) {
+      transform: translateX(
+        calc(var(--ag-mtb-idx, 0) * (var(--ag-mtb-slot) + var(--ag-mtb-gap)))
+      ) scale(0.97);
+    }
 
     /* 平铺时沙漏与速度表共用一个槽位，严格互斥：等待首字只出沙漏计时，开始输出换速度表，空闲停在最后一个状态 */
     .ag-v2-mtb-root[data-layout="flat"] #ag-v2-mtb-group-ttft {
@@ -952,8 +976,15 @@
       transform: translateX(0) scale(1);
       transition: opacity 180ms ease, transform 220ms var(--ag-mtb-ease-morph, ease), visibility 0s linear 0s;
     }
+    .ag-v2-mtb-root[data-layout="flat"] #ag-v2-mtb-group-ttft button#ag-v2-mtb-tool-ttft:active:not(:disabled):not([aria-disabled="true"]),
+    .ag-v2-mtb-root[data-layout="flat"] #ag-v2-mtb-group-ttft button#ag-v2-mtb-tool-tok-speed:active:not(:disabled):not([aria-disabled="true"]) {
+      transform: translateX(0) scale(0.97);
+    }
     .ag-v2-mtb-root[data-layout="flat"] #ag-v2-mtb-group-ttft #ag-v2-mtb-tool-account-switch {
       transform: translateX(calc(var(--ag-mtb-slot) + var(--ag-mtb-gap))) scale(1);
+    }
+    .ag-v2-mtb-root[data-layout="flat"] #ag-v2-mtb-group-ttft button#ag-v2-mtb-tool-account-switch:active:not(:disabled):not([aria-disabled="true"]) {
+      transform: translateX(calc(var(--ag-mtb-slot) + var(--ag-mtb-gap))) scale(0.97);
     }
     .ag-v2-mtb-root[data-layout="flat"][data-status-slot="ttft"] #ag-v2-mtb-group-ttft #ag-v2-mtb-tool-tok-speed,
     .ag-v2-mtb-root[data-layout="flat"][data-status-slot="tok-speed"] #ag-v2-mtb-group-ttft #ag-v2-mtb-tool-ttft {
@@ -976,28 +1007,30 @@
       height: 20px;
     }
     .ag-v2-mtb-sub-btn--metric {
-      justify-content: flex-start;
-      padding-top: 2px;
+      justify-content: center;
+      gap: 1px;
+      padding: 1px 2px;
+      overflow: visible;
     }
     .ag-v2-mtb-icon-box {
-      width: 19px;
-      height: 19px;
+      width: var(--ag-mtb-metric-icon-size, 17px);
+      height: var(--ag-mtb-metric-icon-size, 17px);
       display: inline-flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
     }
     .ag-v2-mtb-svg--hg {
-      width: 18px;
-      height: 18px;
+      width: calc(var(--ag-mtb-metric-icon-size, 17px) - 1px);
+      height: calc(var(--ag-mtb-metric-icon-size, 17px) - 1px);
       transform-origin: center center;
       transform: rotate(calc(var(--ag-mtb-hg-turns, 0) * 180deg));
       transition: transform var(--ag-mtb-dur-flip) var(--ag-mtb-ease-flip);
       will-change: transform;
     }
     .ag-v2-mtb-svg--gauge {
-      width: 19px;
-      height: 19px;
+      width: var(--ag-mtb-metric-icon-size, 17px);
+      height: var(--ag-mtb-metric-icon-size, 17px);
       overflow: visible;
     }
     .ag-v2-mtb-needle-core {
@@ -1009,23 +1042,24 @@
       align-items: center;
       justify-content: center;
       width: 100%;
-      height: 10px;
-      margin-top: -1px;
+      height: var(--ag-mtb-micro-wrap-h, 12px);
+      min-height: var(--ag-mtb-micro-font-size, 10px);
+      margin-top: 0;
       overflow: visible;
       pointer-events: none;
     }
     .ag-v2-mtb-micro-text {
       display: inline-block;
-      font-size: 11px;
+      font-size: var(--ag-mtb-micro-font-size, 10px);
       line-height: 1;
       font-weight: 600;
       letter-spacing: -0.01em;
       white-space: nowrap;
       font-variant-numeric: tabular-nums;
-      color: var(--ag-mtb-text-secondary);
-      transform: scale(var(--ag-mtb-micro-scale));
+      color: var(--ag-mtb-text-primary);
+      transform: none;
       transform-origin: center center;
-      transition: color 160ms ease;
+      transition: color 160ms ease, font-size 120ms ease;
     }
     .ag-v2-mtb-root[data-ttft-running="true"] #ag-v2-mtb-ttft-label {
       color: var(--ag-mtb-text-primary);
@@ -2004,6 +2038,38 @@
       rootEl.setAttribute('data-label-size', data.labelSize);
     }
 
+    // Issue #181：按用户选定的实际像素字号渲染五槽位胶囊读数（tok/s 与 TTFT），无非整数倍 scale 缩放发虚，
+    // 同时动态调整上下堆叠图标尺寸、微文本行高、胶囊高度与槽位宽度，避免调大字号后底部或左右被裁切
+    const hasCustomMetricPx = data.metricFontSizePx !== undefined && data.metricFontSizePx !== null && Number.isFinite(Number(data.metricFontSizePx));
+    const effectiveMetricPx = hasCustomMetricPx
+      ? clamp(Math.round(Number(data.metricFontSizePx)), 8, 14)
+      : (st.metricFontSizePx || (st.labelSize === 'xs' ? 9 : (st.labelSize === 'md' ? 11 : 10)));
+    st.metricFontSizePx = effectiveMetricPx;
+    rootEl.setAttribute('data-metric-font-size', String(effectiveMetricPx));
+    rootEl.style?.setProperty?.('--ag-mtb-micro-scale', '1');
+    rootEl.style?.setProperty?.('--ag-mtb-micro-font-size', `${effectiveMetricPx}px`);
+    const iconPx = effectiveMetricPx <= 10 ? 17 : (effectiveMetricPx <= 12 ? 15 : 14);
+    const microWrapH = effectiveMetricPx + 2;
+    rootEl.style?.setProperty?.('--ag-mtb-metric-icon-size', `${iconPx}px`);
+    rootEl.style?.setProperty?.('--ag-mtb-micro-wrap-h', `${microWrapH}px`);
+    const tierForGeom = (typeof data.widthTier === 'string' && ['full', 'compact-labels', 'merged', 'minimal'].includes(data.widthTier))
+      ? data.widthTier
+      : (rootEl.getAttribute('data-width-tier') || 'full');
+    const isNarrowTier = tierForGeom !== 'full' || data.compact === true || rootEl.getAttribute('data-compact') === 'true';
+    const baseHeightPx = isNarrowTier ? 34 : 36;
+    const minHeightForStack = iconPx + microWrapH + 10;
+    const computedHeightPx = Math.max(baseHeightPx, minHeightForStack);
+    const baseSlotPx = isNarrowTier ? 34 : 42;
+    const extraSlotPx = effectiveMetricPx > 10 ? (effectiveMetricPx - 10) * 5 : 0;
+    const computedSlotPx = baseSlotPx + extraSlotPx;
+    if (effectiveMetricPx > 10 || computedHeightPx > baseHeightPx) {
+      rootEl.style?.setProperty?.('--ag-mtb-height', `${computedHeightPx}px`);
+      rootEl.style?.setProperty?.('--ag-mtb-slot', `${computedSlotPx}px`);
+    } else {
+      rootEl.style?.removeProperty?.('--ag-mtb-height');
+      rootEl.style?.removeProperty?.('--ag-mtb-slot');
+    }
+
     if (typeof data.speedMultiplier === 'number' && Number.isFinite(data.speedMultiplier)) {
       const nextMult = clamp(data.speedMultiplier, 0.25, 5);
       st.speedMult = nextMult;
@@ -2544,6 +2610,7 @@
       renderMorphToolbarUI(rootEl, {
         layoutMode: snapshot.layoutMode === 'flat' ? 'flat' : 'submenu',
         labelSize: snapshot.labelSize || undefined,
+        metricFontSizePx: snapshot.metricFontSizePx,
         speedMultiplier: typeof snapshot.speedMultiplier === 'number' ? snapshot.speedMultiplier : 1,
         reducedMotion: typeof snapshot.reducedMotion === 'boolean' ? snapshot.reducedMotion : undefined,
         compact,
@@ -2618,6 +2685,7 @@
           layoutMode: u.layoutMode || 'submenu',
           speedMultiplier: u.speedMultiplier ?? 1,
           labelSize: u.labelSize || 'sm',
+          metricFontSizePx: rootEl?.getAttribute?.('data-metric-font-size') ? Number(rootEl.getAttribute('data-metric-font-size')) : 10,
           activeScopeKey,
           activeQuotaWindow,
           statusPinMode,

@@ -9,11 +9,11 @@
   //   不再逐帧插值整屏色层，避免切换时全屏重绘。
   // =========================================================================
   const AGThemeTriSwitch = (function () {
-    const TRACK_W = 236;
+    const TRACK_W = 372;
     const TRACK_H = 118;
     const THUMB_W = 102;
     const THUMB_H = 98;
-    const TRAVEL_PX = 114;
+    const TRAVEL_PX = 250;
     const CANVAS_CSS = 72;
     const DURATION_MS = 460;
     const ZOOM = 0.22;
@@ -545,15 +545,21 @@
     }
 
     const STYLE = `
-      :host { all: initial; display: inline-flex; align-items: center; margin-left: 8px; -webkit-app-region: no-drag; app-region: no-drag;
+      :host { all: initial; display: inline-flex; align-items: center; flex-shrink: 0; margin-left: 8px; -webkit-app-region: no-drag; app-region: no-drag;
         width: ${Math.round(TRACK_W * ZOOM)}px; height: ${Math.round(TRACK_H * ZOOM)}px;
         background: transparent; border: none; contain: none; }
       .wrap { zoom: ${ZOOM}; position: relative; display: inline-flex; user-select: none; touch-action: none; background: transparent; }
-      .track { position: relative; width: ${TRACK_W}px; height: ${TRACK_H}px; border-radius: 42px; background: var(--track-bg);
+      .track { position: relative; width: ${TRACK_W}px; height: ${TRACK_H}px; border-radius: 44px; background: var(--track-bg);
         box-shadow: var(--track-shadow-in), var(--track-shadow-out); border: 1px solid var(--track-border); cursor: pointer; outline: none; box-sizing: border-box;
         transition: background-color 180ms ease, border-color 180ms ease; }
       .track:focus-visible { box-shadow: var(--track-shadow-in), var(--track-shadow-out), 0 0 0 10px var(--accent-hex); }
-      .anchor { position: absolute; top: 10px; left: 10px; width: ${THUMB_W}px; height: ${THUMB_H}px; will-change: transform; pointer-events: none; background: transparent; }
+      .stop-hints { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); align-items: center; padding: 0 10px; pointer-events: none; z-index: 0; }
+      .stop-hint { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--stop-hint-color, rgba(148,163,184,0.72)); opacity: 0.72;
+        transition: opacity 180ms ease, color 180ms ease; }
+      .stop-hint[data-active="true"] { opacity: 0; }
+      .stop-hint svg { width: 44px; height: 44px; display: block; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+      .track:hover .stop-hint:not([data-active="true"]) { opacity: 0.92; }
+      .anchor { position: absolute; top: 10px; left: 10px; width: ${THUMB_W}px; height: ${THUMB_H}px; z-index: 2; will-change: transform; pointer-events: none; background: transparent; }
       .bloom { position: absolute; inset: -14px; border-radius: 40px; pointer-events: none; z-index: 1; filter: blur(12px); opacity: .7; overflow: hidden; }
       .bloom::before { content: ""; position: absolute; inset: -45%;
         background: conic-gradient(from 132deg, transparent 0deg, transparent 165deg, var(--glow-c2) 230deg, var(--glow-c1) 285deg, var(--glow-core) 318deg, var(--glow-c1) 340deg, transparent 360deg); }
@@ -609,6 +615,24 @@
       track.setAttribute('aria-valuemin', '0');
       track.setAttribute('aria-valuemax', '2');
       track.setAttribute('aria-label', opts.labels?.group || 'Theme');
+      const stopHints = doc.createElement('div');
+      stopHints.className = 'stop-hints';
+      stopHints.setAttribute('aria-hidden', 'true');
+      const stopHintNodes = {};
+      const STOP_HINT_ICONS = {
+        dark: '<svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+        auto: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/></svg>',
+        light: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77"/></svg>'
+      };
+      for (const stopKey of ORDER) {
+        const hint = doc.createElement('span');
+        hint.className = 'stop-hint';
+        hint.setAttribute('data-stop', stopKey);
+        hint.innerHTML = STOP_HINT_ICONS[stopKey];
+        stopHints.appendChild(hint);
+        stopHintNodes[stopKey] = hint;
+      }
+      track.appendChild(stopHints);
       const anchor = doc.createElement('div');
       anchor.className = 'anchor';
       const mk = (cls) => { const n = doc.createElement('div'); n.className = cls; return n; };
@@ -759,6 +783,8 @@
         set('--thumb-bg-2', css(pal.thumb2, pal.thumbAlpha2));
         set('--thumb-inner-hl', `rgba(255,255,255,${pal.innerHl.toFixed(3)})`);
         set('--thumb-shadow', pal.thumbShadow);
+        const hintColor = relLum(pal.track) > 0.35 ? 'rgba(24,24,27,0.58)' : 'rgba(226,232,240,0.68)';
+        set('--stop-hint-color', hintColor);
         return pal;
       };
 
@@ -779,6 +805,9 @@
         track.setAttribute('aria-valuetext', label);
         track.title = `${opts.labels?.group || ''} · ${label}`;
         hostEl.setAttribute('data-mode', mode);
+        for (const k of ORDER) {
+          stopHintNodes[k]?.setAttribute?.('data-active', k === mode ? 'true' : 'false');
+        }
         const eff = effectiveOf(mode, overrideEffective);
         s.lastEffective = eff;
         hostEl.setAttribute('data-effective', eff);
@@ -1059,6 +1088,12 @@
       buildWashHoleMask,
       resolveWashBackgroundForTarget,
       WASH_HOLE_FEATHER_PX,
+      TRACK_W,
+      TRACK_H,
+      THUMB_W,
+      THUMB_H,
+      TRAVEL_PX,
+      ZOOM,
       STOPS,
       ORDER
     };

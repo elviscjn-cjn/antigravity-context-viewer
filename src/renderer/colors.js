@@ -56,13 +56,9 @@ const customColors = {
 let heatPreset = 'blue';
 
 const HEAT_PRESETS = {
-  blue: {
-    dark: ['#27272a', '#1e3a8a', '#1d4ed8', '#3b82f6', '#93c5fd'],
-    light: ['#e4e4e7', '#bfdbfe', '#60a5fa', '#2563eb', '#1e3a8a']
-  },
   purple: {
-    dark: ['#27272a', '#1e3a8a', '#1d4ed8', '#3b82f6', '#93c5fd'],
-    light: ['#e4e4e7', '#bfdbfe', '#60a5fa', '#2563eb', '#1e3a8a']
+    dark: ['#27272a', '#3f1e6b', '#652ab7', '#9053f8', '#c084fc'],
+    light: ['#e4e4e7', '#e9d5ff', '#c084fc', '#9333ea', '#6b21a8']
   },
   yellow: {
     dark: ['#27272a', '#713f12', '#a16207', '#eab308', '#fde047'],
@@ -71,6 +67,10 @@ const HEAT_PRESETS = {
   green: {
     dark: ['#27272a', '#14532d', '#15803d', '#22c55e', '#86efac'],
     light: ['#e4e4e7', '#bbf7d0', '#4ade80', '#16a34a', '#14532d']
+  },
+  blue: {
+    dark: ['#27272a', '#1e3a8a', '#1d4ed8', '#3b82f6', '#93c5fd'],
+    light: ['#e4e4e7', '#bfdbfe', '#60a5fa', '#2563eb', '#1e3a8a']
   },
   red: {
     dark: ['#27272a', '#7f1d1d', '#b91c1c', '#ef4444', '#fca5a5'],
@@ -91,6 +91,21 @@ try {
   }
   const savedPreset = typeof localStorage !== 'undefined' && localStorage.getItem(HEAT_PRESET_STORAGE_KEY);
   if (savedPreset && HEAT_PRESETS[savedPreset]) heatPreset = savedPreset;
+  // 兼容个人用量主页旧简化版保存的 5 档自定义色阶（仅当主配置无任何热力图自定义色时迁入）
+  const hasMainHeatCustom = Boolean(
+    customColors.heatLow || customColors.heatHigh ||
+    customColors.heatLvl0 || customColors.heatLvl1 || customColors.heatLvl2 || customColors.heatLvl3 || customColors.heatLvl4
+  );
+  if (!hasMainHeatCustom && typeof localStorage !== 'undefined') {
+    const legacyProfileLvls = localStorage.getItem('ag_om_profile_hm_levels_v1');
+    if (legacyProfileLvls) {
+      const arr = JSON.parse(legacyProfileLvls);
+      if (Array.isArray(arr) && arr.length === 5 && arr.every(c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c))) {
+        for (let i = 0; i < 5; i++) customColors[`heatLvl${i}`] = arr[i];
+        localStorage.setItem(COLOR_STORAGE_KEY, JSON.stringify({ ...customColors, heatPreset }));
+      }
+    }
+  }
 } catch { }
 
 function saveCustomColors() {
@@ -98,6 +113,7 @@ function saveCustomColors() {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(COLOR_STORAGE_KEY, JSON.stringify({ ...customColors, heatPreset }));
       localStorage.setItem(HEAT_PRESET_STORAGE_KEY, heatPreset);
+      localStorage.removeItem('ag_om_profile_hm_levels_v1');
     }
   } catch { }
 }
@@ -380,14 +396,16 @@ function resolveTheme() {
   return getSystemTheme();
 }
 
-function getPresetHeatmapScale() {
-  const isLight = resolveTheme() === 'light';
+function getPresetHeatmapScale(themeOverride) {
+  const isLight = themeOverride === 'light'
+    ? true
+    : (themeOverride === 'dark' ? false : resolveTheme() === 'light');
   const presetObj = HEAT_PRESETS[heatPreset] || HEAT_PRESETS.blue;
   return (isLight ? presetObj.light : presetObj.dark).slice();
 }
 
-function getBaseHeatmapScale() {
-  const base = getPresetHeatmapScale();
+function getBaseHeatmapScale(themeOverride) {
+  const base = getPresetHeatmapScale(themeOverride);
   const lowCustom = normalizeHex(customColors.heatLow);
   const highCustom = normalizeHex(customColors.heatHigh);
   if (lowCustom || highCustom) {
@@ -404,8 +422,8 @@ function getBaseHeatmapScale() {
   return base;
 }
 
-function getEffectiveHeatmapScale() {
-  const scale = getBaseHeatmapScale();
+function getEffectiveHeatmapScale(themeOverride) {
+  const scale = getBaseHeatmapScale(themeOverride);
   for (let i = 0; i < 5; i++) {
     const lvlCustom = normalizeHex(customColors[`heatLvl${i}`]);
     if (lvlCustom) scale[i] = lvlCustom;
@@ -472,6 +490,13 @@ function applyHeatmapPalette() {
         const pName = btn.getAttribute('data-heat-preset');
         btn.setAttribute('data-active', String(!hasCustomHeat && pName === heatPreset));
       }
+    }
+  } catch { }
+  try {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('ag-heatmap-palette-change', {
+        detail: { scale: scale.slice(), heatPreset, hasCustomHeat }
+      }));
     }
   } catch { }
 }
@@ -599,6 +624,9 @@ function applyCustomColors() {
   refreshActiveChartViews();
   try {
     if (typeof syncQuotaBoardSurfaceTheme === 'function') syncQuotaBoardSurfaceTheme();
+  } catch { }
+  try {
+    if (typeof syncClassicTopbarHostAppearance === 'function') syncClassicTopbarHostAppearance();
   } catch { }
   try {
     if (typeof syncHostSettingsUi === 'function') syncHostSettingsUi();
@@ -1323,6 +1351,9 @@ function applyTheme(opts = {}) {
   if (themeChanged) refreshActiveChartViews();
   try {
     if (typeof syncQuotaBoardSurfaceTheme === 'function') syncQuotaBoardSurfaceTheme();
+  } catch { }
+  try {
+    if (typeof syncClassicTopbarHostAppearance === 'function') syncClassicTopbarHostAppearance();
   } catch { }
   try {
     if (typeof menuBarThemeSwitch !== 'undefined' && menuBarThemeSwitch?.host?.isConnected && !menuBarThemeSwitch.isBusy?.()) {

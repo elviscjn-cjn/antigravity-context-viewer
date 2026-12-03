@@ -215,7 +215,7 @@ function generateMeterUtilsCode() {
     storageFallback: `\n${storageFallbackLine}`,
     menuBarOption: `\n        autoHideMenuBar: true,`,
     windowLoadHook: `${TAGS.METER_UTILS_START}\n${hookLine}${TAGS.METER_UTILS_END}\n`,
-    hubUrlGuard: `\n    try { url = await require("./meter-main").resolveStaleHubUrlBeforeLoad(url); } catch {}`,
+    hubUrlGuard: `\n    try { url = await require("./meter-main").resolveStaleHubUrlBeforeLoad(url, win); } catch {}`,
     focusHook: `\n        try { require("./meter-main").installContextMeter(wins[0]); require("./meter-main").ensureMeterInjected(wins[0], { force: true }); } catch {}`,
     createHook: `\n        try { require("./meter-main").installContextMeter(_mWin); require("./meter-main").ensureMeterInjected(_mWin, { force: true }); } catch {}`
   };
@@ -412,7 +412,7 @@ function cleanUtilsSource(source) {
     .replace(/\s*try\s*\{\s*require\("\.\/meter-main"\)\.ensureProxyEnvironment\(env\);\s*\}\s*catch\s*\{\}\r?\n?/g, '')
     .replace('\n' + storageFallbackLine, '')
     .replace(/[ \t]*require\("\.\/meter-main"\)\.installContextMeter\(win\);?[ \t]*\r?\n?/g, '')
-    .replace(/\n?[ \t]*try[ \t]*\{[ \t]*url[ \t]*=[ \t]*await[ \t]*require\("\.\/meter-main"\)\.resolveStaleHubUrlBeforeLoad\(url\);[ \t]*\}[ \t]*catch[ \t]*\{[ \t]*\}[ \t]*\r?\n?/g, '')
+    .replace(/\n?[ \t]*try[ \t]*\{[ \t]*url[ \t]*=[ \t]*await[ \t]*require\("\.\/meter-main"\)\.resolveStaleHubUrlBeforeLoad\([^)]*\);[ \t]*\}[ \t]*catch[ \t]*\{[ \t]*\}[ \t]*\r?\n?/g, '')
     .replace(/\n\s*try\s*\{\s*require\("\.\/meter-main"\)\.installContextMeter\(wins\[0\]\);[\s\S]*?\}\s*catch\s*\{\}/g, '')
     .replace(/const _mWin = createWindow\(`\$\{constants_1\.WINDOW_ORIGIN\}:\$\{port\}\/`\);\s*\n\s*try\s*\{\s*require\("\.\/meter-main"\)\.installContextMeter\(_mWin\);[\s\S]*?\}\s*catch\s*\{\}/g, 'createWindow(`${constants_1.WINDOW_ORIGIN}:${port}/`);');
 

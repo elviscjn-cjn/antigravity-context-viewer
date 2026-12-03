@@ -517,7 +517,7 @@ test('主题三态开关：主线程被阻塞 300ms 时滑块位移仍按时间�
         rafTicksAfterBlock: ticksAfterBlock,
         xBefore,
         xAfterFrame,
-        travelPx: 114,
+        travelPx: window.AGThemeTriSwitch?.TRAVEL_PX || 250,
         finalState: ctrl.getState(),
         startX: before
       };
@@ -537,7 +537,7 @@ test('主题三态开关：主线程被阻塞 300ms 时滑块位移仍按时间�
   console.log(`[theme-block] ${diag} | final=${JSON.stringify(res.finalState)}`);
   // 阻塞 300ms 后仅放行 2 帧：动画时间轴必须一次性追平，滑块视觉位置同步推进（不丢时间、不按帧数跳跃）
   assert.ok(timeAdvance != null && timeAdvance >= 300, `动画时间轴必须不受主线程阻塞影响：${diag}`);
-  assert.ok(xAdvance >= 114 * 0.2, `滑块视觉位置必须在阻塞结束后同步追平：${diag}`);
+  assert.ok(xAdvance >= (res.travelPx || 250) * 0.2, `滑块视觉位置必须在阻塞结束后同步追平：${diag}`);
   assert.equal(res.finalState.animating, false);
   assert.equal(res.finalState.thumbAnimating, false);
   assert.ok(Math.abs(res.finalState.progress - 1) < 0.001, `最终必须精确落在浅色档：${res.finalState.progress}`);
@@ -555,7 +555,7 @@ test('主题三态开关：连续快速切换（深 → 浅 → 深 → 跟随�
       await new Promise(r => setTimeout(r, 1400));
       const frames = fx.frames;
       const facts = fx.readSurfaceFacts();
-      return { frames, facts, hostBounds: ctrl.host.getBoundingClientRect().toJSON ? ctrl.host.getBoundingClientRect().toJSON() : null };
+      return { frames, facts, travelPx: window.AGThemeTriSwitch?.TRAVEL_PX || 250, hostBounds: ctrl.host.getBoundingClientRect().toJSON ? ctrl.host.getBoundingClientRect().toJSON() : null };
     })()`);
   });
   if (res.skipped) {
@@ -565,7 +565,7 @@ test('主题三态开关：连续快速切换（深 → 浅 → 深 → 跟随�
   const frames = res.frames.filter(f => f.thumbX != null);
   assert.ok(frames.length > 60, `采样帧数不足：${frames.length}`);
   // 动画期间单帧跳变不得超过总行程 35%（旧实现单帧 25→66px = 36% 且中间 0 帧）
-  const travel = 114;
+  const travel = res.travelPx || 250;
   let maxJump = 0;
   let maxGap = 0;
   for (let i = 1; i < frames.length; i++) {
@@ -862,6 +862,337 @@ test('主题三态开关：6 种客户端×系统组合均与标题栏协调（�
       await new Promise(r => setTimeout(r, 40));
     }
     assert.ok(lightMs >= 0 && lightMs < 1000, `深→浅必须在 1 秒内跟随变化：elapsed=${lightMs}ms metrics=${JSON.stringify(mLight)}`);
+    cdp.close();
+  } finally {
+    try { proc.kill(); } catch { }
+    await new Promise(r => setTimeout(r, 150));
+    try { server.close(); } catch { }
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { }
+  }
+});
+
+test('7. Issue #179: 加宽三态主题开关真实尺寸(约82x26px)、三档直点、拖动换算与窄窗不挤压原生菜单', async (t) => {
+  const browserPath = findBrowserExecutable();
+  if (!browserPath) {
+    t.skip('未检测到本机 Chrome/Edge，跳过真实 Chromium 浏览器验收');
+    return;
+  }
+
+  const html = `<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #181818; color: #f4f4f5; font: 13px/1.4 sans-serif; }
+  #menubar {
+    display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 8px;
+    background: #1b1b1d; width: 100%; overflow: hidden;
+  }
+  #menubar .menu-btn { flex-shrink: 0; height: 22px; padding: 0 8px; white-space: nowrap; }
+  #host-slot { display: inline-flex; align-items: center; flex-shrink: 0; margin-left: auto; }
+</style>
+</head>
+<body>
+  <div id="menubar">
+    <button class="menu-btn" id="m-file">File</button>
+    <button class="menu-btn" id="m-edit">Edit</button>
+    <button class="menu-btn" id="m-view">View</button>
+    <div id="host-slot"></div>
+  </div>
+  <script src="/theme-tri-switch.js"></script>
+<script>
+(function () {
+  window.__mode = 'dark';
+  window.__modeEvents = [];
+  window.__sw = window.AGThemeTriSwitch.mount({
+    document,
+    window,
+    labels: { group: 'Theme', light: 'Light', auto: 'System', dark: 'Dark' },
+    getMode: () => window.__mode,
+    getEffective: () => (window.__mode === 'light' ? 'light' : 'dark'),
+    onSelect: (m) => { window.__mode = m; window.__modeEvents.push(m); },
+    onDragProgress: () => {},
+    onDragCancel: () => {}
+  });
+  document.getElementById('host-slot').appendChild(window.__sw.host);
+  window.__sw7Ready = true;
+})();
+</script>
+</body>
+</html>`;
+
+  const server = http.createServer((req, res) => {
+    if (String(req.url || '/') === '/theme-tri-switch.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(SWITCH_MODULE);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(html);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const debugPort = 32000 + Math.floor(Math.random() * 8000);
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-tri7-'));
+  const proc = spawn(browserPath, [
+    '--headless=new', '--no-first-run', '--no-default-browser-check',
+    '--disable-extensions', '--hide-scrollbars', '--force-device-scale-factor=1',
+    `--remote-debugging-port=${debugPort}`, `--user-data-dir=${userDataDir}`,
+    '--window-size=360,120', `http://127.0.0.1:${port}/`
+  ], { stdio: 'ignore', windowsHide: true });
+
+  try {
+    const targets = await waitForJson(`http://127.0.0.1:${debugPort}/json/list`, 12000);
+    const pageTarget = targets.find(x => x.type === 'page' && x.webSocketDebuggerUrl);
+    assert.ok(pageTarget);
+    const cdp = new CdpClient(pageTarget.webSocketDebuggerUrl);
+    await cdp.connect();
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      if (await cdp.evaluate('Boolean(window.__sw7Ready)').catch(() => false)) break;
+      await new Promise(r => setTimeout(r, 60));
+    }
+
+    const layout = await cdp.evaluate(`(() => {
+      const hostRect = window.__sw.host.getBoundingClientRect();
+      const trackRect = window.__sw.host.shadowRoot.querySelector('.track').getBoundingClientRect();
+      const menus = ['m-file', 'm-edit', 'm-view'].map(id => {
+        const r = document.getElementById(id).getBoundingClientRect();
+        return { id, left: r.left, right: r.right, width: r.width };
+      });
+      const mbRect = document.getElementById('menubar').getBoundingClientRect();
+      const staticIcons = window.__sw.host.shadowRoot.querySelectorAll('.stop-hint').length;
+      return {
+        host: { width: hostRect.width, height: hostRect.height, left: hostRect.left, right: hostRect.right },
+        track: { width: trackRect.width, height: trackRect.height, left: trackRect.left, top: trackRect.top },
+        menubar: { width: mbRect.width, height: mbRect.height },
+        menus,
+        staticIcons
+      };
+    })()`);
+
+    assert.ok(layout.host.width >= 78 && layout.host.width <= 88, `加宽后开关实际宽度应约 82px，实测 ${layout.host.width}`);
+    assert.ok(layout.host.height >= 24 && layout.host.height <= 28, `开关高度应保持约 26px 不撑高菜单栏，实测 ${layout.host.height}`);
+    assert.equal(layout.staticIcons, 3, '轨道底层必须含 3 枚静态档位轮廓图标使三态一眼可辨');
+    assert.ok(layout.menus[2].right < layout.host.left, `360px 窄窗下不得挤压原生菜单: viewRight=${layout.menus[2].right}, switchLeft=${layout.host.left}`);
+    assert.ok(layout.host.right <= layout.menubar.width + 1, '360px 窄窗下开关不得溢出菜单栏');
+
+    const cy = layout.track.top + layout.track.height / 2;
+    const xDark = layout.track.left + layout.track.width * 0.16;
+    const xAuto = layout.track.left + layout.track.width * 0.50;
+    const xLight = layout.track.left + layout.track.width * 0.84;
+
+    const clickAt = async (x, y) => {
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+      await new Promise(r => setTimeout(r, 25));
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+      await new Promise(r => setTimeout(r, 80));
+    };
+
+    // 三档直点：light -> auto -> dark
+    await clickAt(xLight, cy);
+    assert.equal(await cdp.evaluate('window.__mode'), 'light', '点击右侧应直达浅色');
+    await clickAt(xAuto, cy);
+    assert.equal(await cdp.evaluate('window.__mode'), 'auto', '点击中间应直达跟随系统');
+    await clickAt(xDark, cy);
+    assert.equal(await cdp.evaluate('window.__mode'), 'dark', '点击左侧应直达深色');
+
+    // 真实鼠标拖动换算：dark -> light -> auto
+    const dragFromTo = async (x0, x1) => {
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: x0, y: cy, button: 'left', clickCount: 1 });
+      for (let i = 1; i <= 6; i++) {
+        const xi = x0 + ((x1 - x0) * i) / 6;
+        await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: xi, y: cy, buttons: 1 });
+        await new Promise(r => setTimeout(r, 15));
+      }
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x1, y: cy, button: 'left', clickCount: 1 });
+      await new Promise(r => setTimeout(r, 80));
+    };
+    await dragFromTo(xDark, xLight);
+    assert.equal(await cdp.evaluate('window.__mode'), 'light', '拖动到右侧应换算为浅色');
+    await dragFromTo(xLight, xAuto);
+    assert.equal(await cdp.evaluate('window.__mode'), 'auto', '拖动到中间应换算为跟随系统');
+    console.log(`[tri-switch-179] host=${layout.host.width.toFixed(1)}x${layout.host.height.toFixed(1)}px track=${layout.track.width.toFixed(1)}x${layout.track.height.toFixed(1)}px viewRight=${layout.menus[2].right.toFixed(1)} switchLeft=${layout.host.left.toFixed(1)}`);
+
+    cdp.close();
+  } finally {
+    try { proc.kill(); } catch { }
+    await new Promise(r => setTimeout(r, 150));
+    try { server.close(); } catch { }
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { }
+  }
+});
+
+test('8. PR #176: 真实鼠标按住第 4 槽子项 120ms 不跳回起点、单次触发并打开预期页面（含关闭按钮与扁平布局）', async (t) => {
+  const browserPath = findBrowserExecutable();
+  if (!browserPath) {
+    t.skip('未检测到本机 Chrome/Edge，跳过真实 Chromium 浏览器验收');
+    return;
+  }
+
+  const uiFeedbackMod = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'ui-feedback.js'), 'utf8');
+  const morphMod = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'morph-indicator-toolbar.js'), 'utf8');
+  const html = `<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body { margin: 0; padding: 24px; background: #181818; color: #f4f4f5; }
+  #cap-host { display: inline-flex; align-items: center; }
+</style>
+</head>
+<body>
+  <div id="cap-host"></div>
+  <script src="/ui-feedback.js"></script>
+  <script src="/morph-indicator-toolbar.js"></script>
+<script>
+(function () {
+  const host = document.getElementById('cap-host');
+  const shadow = host.attachShadow({ mode: 'open' });
+  if (typeof window.__AGUiFeedback?.ensureUiFeedbackStyles === 'function') {
+    window.__AGUiFeedback.ensureUiFeedbackStyles(shadow);
+  }
+  window.__actions = [];
+  window.__toggles = [];
+  const ctrl = window.AGMorphIndicatorToolbar.createMorphIndicatorToolbarController({
+    document,
+    lang: 'zh-CN',
+    onAction: (slotId, meta) => { window.__actions.push({ slotId, toolId: meta?.toolId || slotId }); },
+    onSubToolSelect: (groupId, toolId) => { window.__actions.push({ sub: true, groupId, toolId }); },
+    onGroupToggle: (groupId, isOpen) => { window.__toggles.push({ groupId, isOpen }); }
+  });
+  const root = ctrl.mount(shadow);
+  ctrl.render({
+    scopeKey: 's1',
+    auxViewerVisible: true,
+    quota5h: { remainingFraction: 0.92 },
+    quota7d: { remainingFraction: 0.85 },
+    contextUsed: 12000,
+    contextBudget: 200000,
+    tps: 55,
+    mainSessionWidthPx: 900
+  });
+  window.__mtbShadow = shadow;
+  window.__mtbRoot = root;
+  window.__mtbCtrl = ctrl;
+  window.__mtbReady = true;
+})();
+</script>
+</body>
+</html>`;
+
+  const server = http.createServer((req, res) => {
+    const u = String(req.url || '/');
+    if (u === '/ui-feedback.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(uiFeedbackMod);
+      return;
+    }
+    if (u === '/morph-indicator-toolbar.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(morphMod);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(html);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const debugPort = 34000 + Math.floor(Math.random() * 8000);
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-mtb176-'));
+  const proc = spawn(browserPath, [
+    '--headless=new', '--no-first-run', '--no-default-browser-check',
+    '--disable-extensions', '--hide-scrollbars', '--force-device-scale-factor=1',
+    `--remote-debugging-port=${debugPort}`, `--user-data-dir=${userDataDir}`,
+    '--window-size=900,260', `http://127.0.0.1:${port}/`
+  ], { stdio: 'ignore', windowsHide: true });
+
+  try {
+    const targets = await waitForJson(`http://127.0.0.1:${debugPort}/json/list`, 12000);
+    const pageTarget = targets.find(x => x.type === 'page' && x.webSocketDebuggerUrl);
+    assert.ok(pageTarget);
+    const cdp = new CdpClient(pageTarget.webSocketDebuggerUrl);
+    await cdp.connect();
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      if (await cdp.evaluate('Boolean(window.__mtbReady)').catch(() => false)) break;
+      await new Promise(r => setTimeout(r, 60));
+    }
+
+    const getRect = (sel) => cdp.evaluate(`(() => {
+      const el = window.__mtbShadow.querySelector(${JSON.stringify(sel)});
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height, cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+    })()`);
+
+    const holdAndRelease = async (sel, holdMs = 120) => {
+      const before = await getRect(sel);
+      assert.ok(before && before.width > 0, `元素 ${sel} 必须可见`);
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: before.cx, y: before.cy });
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: before.cx, y: before.cy, button: 'left', clickCount: 1 });
+      await new Promise(r => setTimeout(r, Math.round(holdMs / 2)));
+      const mid = await getRect(sel);
+      await new Promise(r => setTimeout(r, holdMs - Math.round(holdMs / 2)));
+      const endHold = await getRect(sel);
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: before.cx, y: before.cy, button: 'left', clickCount: 1 });
+      await new Promise(r => setTimeout(r, 80));
+      return { before, mid, endHold };
+    };
+
+    // 1. 点击第 4 槽（stats-group）展开子菜单
+    const statsBeforeExpand = await getRect('#ag-v2-mtb-tool-stats-bars');
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: statsBeforeExpand.cx, y: statsBeforeExpand.cy, button: 'left', clickCount: 1 });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: statsBeforeExpand.cx, y: statsBeforeExpand.cy, button: 'left', clickCount: 1 });
+    await new Promise(r => setTimeout(r, 320));
+
+    const isOpen = await cdp.evaluate('window.__mtbShadow.querySelector("#ag-v2-mtb-group-stats").getAttribute("data-open")');
+    assert.equal(isOpen, 'true', '第 4 槽必须已展开');
+    await cdp.evaluate('window.__actions = [];');
+
+    // 2. 用真实鼠标按住展开后的第 4 槽子项（如 #ag-v2-mtb-tool-usage-home）120ms 再松开
+    const subSel = await cdp.evaluate(`(() => {
+      const btns = Array.from(window.__mtbShadow.querySelectorAll('#ag-v2-mtb-group-stats .ag-v2-mtb-sub-btn'));
+      const nonFirst = btns[btns.length - 1];
+      return nonFirst ? '#' + nonFirst.id : null;
+    })()`);
+    assert.ok(subSel, '第 4 槽必须包含可点击的展开子项');
+    const subHold = await holdAndRelease(subSel, 120);
+    const driftMid = Math.hypot(subHold.mid.cx - subHold.before.cx, subHold.mid.cy - subHold.before.cy);
+    const driftEnd = Math.hypot(subHold.endHold.cx - subHold.before.cx, subHold.endHold.cy - subHold.before.cy);
+    assert.ok(driftMid < 2.5 && driftEnd < 2.5, `按住第 4 槽子项 120ms 期间中心不得跳回起点: before=(${subHold.before.cx.toFixed(1)},${subHold.before.cy.toFixed(1)}), mid=(${subHold.mid.cx.toFixed(1)},${subHold.mid.cy.toFixed(1)}), end=(${subHold.endHold.cx.toFixed(1)},${subHold.endHold.cy.toFixed(1)})`);
+
+    const subActions = await cdp.evaluate('window.__actions.filter(x => x.sub === true)');
+    assert.equal(subActions.length, 1, `松开后第 4 槽子项点击必须只触发 1 次，实测 ${JSON.stringify(subActions)}`);
+
+    // 3. 再次展开并验证关闭按钮按住 120ms 中心不跳回起点且单次收起
+    const s2 = await getRect('#ag-v2-mtb-group-stats .ag-v2-mtb-sub-btn[data-active="true"]') || await getRect('#ag-v2-mtb-tool-stats-bars');
+    if (await cdp.evaluate('window.__mtbShadow.querySelector("#ag-v2-mtb-group-stats").getAttribute("data-open")') !== 'true') {
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: s2.cx, y: s2.cy, button: 'left', clickCount: 1 });
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: s2.cx, y: s2.cy, button: 'left', clickCount: 1 });
+      await new Promise(r => setTimeout(r, 320));
+    }
+    const closeHold = await holdAndRelease('#ag-v2-mtb-group-stats .ag-v2-mtb-close-btn', 120);
+    const closeDrift = Math.hypot(closeHold.endHold.cx - closeHold.before.cx, closeHold.endHold.cy - closeHold.before.cy);
+    assert.ok(closeDrift < 2.5, `按住关闭按钮 120ms 中心不得位移: drift=${closeDrift.toFixed(2)}px`);
+    await new Promise(r => setTimeout(r, 150));
+    assert.equal(await cdp.evaluate('window.__mtbShadow.querySelector("#ag-v2-mtb-group-stats").getAttribute("data-open")'), 'false', '松开关闭按钮后应正常收起');
+
+    // 4. 扁平布局下按住扁平化平铺子项（#ag-v2-mtb-tool-account-switch）120ms 同样不漂移、单次触发
+    await cdp.evaluate(`window.__mtbCtrl.render({
+      scopeKey: 's1', auxViewerVisible: true, layoutMode: 'flat',
+      quota5h: { remainingFraction: 0.92 }, quota7d: { remainingFraction: 0.85 },
+      contextUsed: 12000, contextBudget: 200000, tps: 55, mainSessionWidthPx: 900
+    }); window.__actions = [];`);
+    await new Promise(r => setTimeout(r, 140));
+    const flatHold = await holdAndRelease('#ag-v2-mtb-tool-account-switch', 120);
+    const flatDrift = Math.hypot(flatHold.endHold.cx - flatHold.before.cx, flatHold.endHold.cy - flatHold.before.cy);
+    assert.ok(flatDrift < 2.5, `扁平布局按住子项 120ms 中心不得漂移: drift=${flatDrift.toFixed(2)}px`);
+    const flatActions = await cdp.evaluate('window.__actions.filter(x => !x.sub)');
+    assert.equal(flatActions.length, 1, `扁平布局松开后点击应只触发 1 次，实测 ${JSON.stringify(flatActions)}`);
+    console.log(`[morph-176] sub=${subSel} before=(${subHold.before.cx.toFixed(1)},${subHold.before.cy.toFixed(1)}) mid=(${subHold.mid.cx.toFixed(1)},${subHold.mid.cy.toFixed(1)}) end=(${subHold.endHold.cx.toFixed(1)},${subHold.endHold.cy.toFixed(1)}) closeDrift=${closeDrift.toFixed(2)}px flatDrift=${flatDrift.toFixed(2)}px flatAction=${flatActions[0]?.slotId}`);
+
     cdp.close();
   } finally {
     try { proc.kill(); } catch { }

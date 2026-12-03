@@ -1547,3 +1547,269 @@ test('侧边栏详细上下文按钮不固化静态主题 RGB 内联变量，切
   assert.equal(btn.style.getPropertyValue('--ag-si-resolved-active-color'), '#0a0a0c');
   assert.ok(!/\bbg-card\b/.test(btn.className), '不应继承新建会话的白底卡片类名');
 });
+
+test('个人主页 Token 活动五档视图恢复：同一账本与 v0.9.3/meter-core 数值严格一致，覆盖切档、导航、浅深主题、色阶、零用量与短历史', () => {
+  const vm = require('node:vm');
+  const core = require('./meter-core');
+  const hmFull = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'heatmap.js'), 'utf8');
+  const hmStart = hmFull.indexOf('const OM_PROFILE_HM_STYLE_ID');
+  assert.ok(hmStart > 0);
+  const hmSrc = hmFull.slice(hmStart);
+
+  const { doc, win } = createMockDom();
+  const origCreate = doc.createElement.bind(doc);
+  const patchEl = (el) => {
+    const extraListeners = new Map();
+    const origAdd = el.addEventListener.bind(el);
+    el.addEventListener = (type, fn, cap) => {
+      if (!extraListeners.has(type)) extraListeners.set(type, new Set());
+      extraListeners.get(type).add(fn);
+      return origAdd(type, fn, cap);
+    };
+    el.dispatchEvent = (ev) => {
+      const set = extraListeners.get(ev?.type);
+      if (!set) return false;
+      for (const fn of [...set]) fn(ev);
+      return true;
+    };
+    const origAppend = el.appendChild.bind(el);
+    el.appendChild = (n) => {
+      if (n && n._isFrag) {
+        const moved = n.children.slice();
+        n.children = [];
+        for (const ch of moved) origAppend(ch);
+        return n;
+      }
+      return origAppend(n);
+    };
+    el.replaceChildren = (...nodes) => {
+      el.children = [];
+      for (const n of nodes) {
+        if (n && n._isFrag) {
+          const moved = n.children.slice();
+          n.children = [];
+          for (const ch of moved) origAppend(ch);
+        } else if (n) origAppend(n);
+      }
+    };
+    el.getRootNode = () => doc;
+    el.getBoundingClientRect = () => ({ width: 720, height: 120, top: 0, left: 0, right: 720, bottom: 120 });
+    return el;
+  };
+  doc.createElement = (tag) => patchEl(origCreate(tag));
+  doc.createElementNS = (_ns, tag) => patchEl(origCreate(tag));
+  doc.createTextNode = (txt) => ({ nodeType: 3, textContent: String(txt || ''), children: [] });
+  doc.createDocumentFragment = () => {
+    const frag = patchEl(origCreate('fragment'));
+    frag._isFrag = true;
+    return frag;
+  };
+  const lsStore = new Map();
+  const sb = {
+    window: win,
+    document: doc,
+    globalThis: { __AGContextMeterCore: core },
+    console, Math, Date, Map, Set, Number, String, Array, Object, Boolean, RegExp, JSON,
+    localStorage: {
+      getItem: (k) => (lsStore.has(k) ? lsStore.get(k) : null),
+      setItem: (k, v) => lsStore.set(k, String(v)),
+      removeItem: (k) => lsStore.delete(k)
+    }
+  };
+  vm.createContext(sb);
+  vm.runInContext(hmSrc, sb);
+
+  const renderFn = win.renderProfileHeatmapInto;
+  const mount = doc.createElement('div');
+  doc.body.appendChild(mount);
+
+  const ledger = {
+    firstUseDate: '2026-11-10',
+    todayStr: '2026-12-03',
+    dailyMap: {
+      '2026-11-10': { total: 4200000, input: 1000000, cache: 2800000, output: 400000, costUSD: 2.1 },
+      '2026-11-12': { total: 18500000, input: 3000000, cache: 14000000, output: 1500000, costUSD: 8.5 },
+      '2026-11-15': { total: 65000000, input: 12000000, cache: 48000000, output: 5000000, costUSD: 28.4 },
+      '2026-11-28': { total: 12300000, input: 2300000, cache: 9000000, output: 1000000, costUSD: 5.2 },
+      '2026-12-03': { total: 9800000, input: 1800000, cache: 7200000, output: 800000, costUSD: 4.1 }
+    }
+  };
+  const expectedCum = core.computeCumulativeStripSummary(ledger.dailyMap, '2026-11-10', '2026-12-03');
+  const expectedWeek0 = 4200000 + 18500000 + 65000000; // 2026-11-10..2026-11-16 共 7 天
+
+  const ctrl = renderFn(mount, ledger, { lang: 'zh-CN', theme: 'light', firstUseDate: '2026-11-10', todayStr: '2026-12-03' });
+
+  // 1. 每天视图：52 周 × 7 行 = 364 格，浅色主题生效，单日数值精确
+  assert.equal(mount.querySelector('[data-om-profile-heatmap="true"]').getAttribute('data-theme'), 'light');
+  assert.equal(mount.querySelectorAll('[data-om-hm-cell="true"]').length, 364);
+  const c15 = mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-15"]');
+  assert.equal(c15.getAttribute('data-tokens'), '65000000');
+  assert.equal(c15.getAttribute('data-level'), '4');
+
+  // 2. 每周视图：52 根周柱 + 日期轴 + 首周合计严格等于 87,700,000 + 点击展开 7 日明细
+  ctrl.setRange('week');
+  const weekBars = mount.querySelectorAll('[data-om-hm-week-bar="true"]');
+  assert.equal(weekBars.length, 52);
+  assert.equal(weekBars[0].getAttribute('data-week-start'), '2026-11-10');
+  assert.equal(weekBars[0].getAttribute('data-tokens'), String(expectedWeek0));
+  assert.ok(mount.querySelector('[data-om-hm-weekly-axis="true"]').children.length >= 2, '每周视图必须有日期/月份标签');
+  assert.equal(mount.querySelector('[data-om-hm-summary="true"]').getAttribute('data-summary-tokens'), String(expectedCum.intervalTotal));
+  weekBars[0].click();
+  assert.ok(mount.querySelector('[data-om-hm-week-detail="true"]'), '点击周柱应展开该周 7 日明细');
+
+  // 3. 每月视图：12 月 31 格 + 上月导航切到 11 月 30 格
+  ctrl.setRange('month');
+  assert.equal(mount.querySelectorAll('[data-om-hm-cell="true"]').length, 31);
+  mount.querySelector('[data-om-hm-nav="prev"]').click();
+  assert.equal(mount.querySelectorAll('[data-om-hm-cell="true"]').length, 30);
+
+  // 4. 今年视图：12 个月气泡 + 点击展开月明细
+  ctrl.setRange('year');
+  const yearMonths = mount.querySelectorAll('[data-om-hm-year-month]');
+  assert.equal(yearMonths.length, 12);
+  assert.equal(yearMonths[10].getAttribute('data-tokens'), String(4200000 + 18500000 + 65000000 + 12300000));
+  assert.equal(yearMonths[11].getAttribute('data-tokens'), '9800000');
+
+  // 5. 累计总量视图：专属摘要总量、跨账号对数量级尺与比例时间带与 meter-core 完全一致
+  ctrl.setRange('all');
+  const cumRoot = mount.querySelector('[data-om-hm-cum="true"]');
+  assert.ok(cumRoot);
+  assert.equal(cumRoot.getAttribute('data-interval-total'), String(expectedCum.intervalTotal));
+  const ruler = mount.querySelector('[data-om-hm-cum-ruler="true"]');
+  assert.equal(ruler.getAttribute('data-ruler-status'), expectedCum.ruler.status);
+  assert.ok(mount.querySelectorAll('[data-om-hm-cum-seg="true"]').length === 5);
+
+  // 6. 5 档色阶自定义持久化保留
+  const custom = ['#111111', '#222222', '#333333', '#444444', '#555555'];
+  ctrl.setCustomLevels(custom);
+  assert.deepEqual(ctrl.getCustomLevels(), custom);
+
+  // 7. 零用量与短历史 (< 7 天) 边界不崩溃
+  ctrl.update({ firstUseDate: '2026-12-01', todayStr: '2026-12-03', dailyMap: {} }, { firstUseDate: '2026-12-01', todayStr: '2026-12-03', range: 'all', theme: 'dark' });
+  assert.ok(mount.querySelector('[data-om-hm-cum-empty="true"]'), '零用量应渲染空态');
+  assert.equal(mount.querySelector('[data-om-profile-heatmap="true"]').getAttribute('data-theme'), 'dark');
+  ctrl.destroy();
+});
+
+test('个人主页热力图 v0.9.3 调色器：五套预设、逐档自定义、图例同色、两端插值与恢复预设', () => {
+  const vm = require('node:vm');
+  const core = require('./meter-core');
+  const hmFull = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'heatmap.js'), 'utf8');
+  const hmSrc = hmFull.slice(hmFull.indexOf('const OM_PROFILE_HM_STYLE_ID'));
+
+  const { doc, win } = createMockDom();
+  const origCreate = doc.createElement.bind(doc);
+  const patchEl = (el) => {
+    const extraListeners = new Map();
+    const origAdd = el.addEventListener.bind(el);
+    el.addEventListener = (type, fn, cap) => {
+      if (!extraListeners.has(type)) extraListeners.set(type, new Set());
+      extraListeners.get(type).add(fn);
+      return origAdd(type, fn, cap);
+    };
+    el.dispatchEvent = (ev) => {
+      const set = extraListeners.get(ev?.type);
+      if (!set) return false;
+      for (const fn of [...set]) fn(ev);
+      return true;
+    };
+    const origAppend = el.appendChild.bind(el);
+    el.appendChild = (n) => {
+      if (n && n._isFrag) {
+        const moved = n.children.slice();
+        n.children = [];
+        for (const ch of moved) origAppend(ch);
+        return n;
+      }
+      return origAppend(n);
+    };
+    el.replaceChildren = (...nodes) => {
+      el.children = [];
+      for (const n of nodes) {
+        if (n && n._isFrag) {
+          const moved = n.children.slice();
+          n.children = [];
+          for (const ch of moved) origAppend(ch);
+        } else if (n) origAppend(n);
+      }
+    };
+    el.getRootNode = () => doc;
+    el.getBoundingClientRect = () => ({ width: 720, height: 120, top: 0, left: 0, right: 720, bottom: 120 });
+    return el;
+  };
+  doc.createElement = (tag) => patchEl(origCreate(tag));
+  doc.createElementNS = (_ns, tag) => patchEl(origCreate(tag));
+  doc.createTextNode = (txt) => ({ nodeType: 3, textContent: String(txt || ''), children: [] });
+  doc.createDocumentFragment = () => {
+    const frag = patchEl(origCreate('fragment'));
+    frag._isFrag = true;
+    return frag;
+  };
+  const lsStore = new Map();
+  const sb = {
+    window: win,
+    document: doc,
+    globalThis: { __AGContextMeterCore: core },
+    console, Math, Date, Map, Set, Number, String, Array, Object, Boolean, RegExp, JSON,
+    localStorage: {
+      getItem: (k) => (lsStore.has(k) ? lsStore.get(k) : null),
+      setItem: (k, v) => lsStore.set(k, String(v)),
+      removeItem: (k) => lsStore.delete(k)
+    }
+  };
+  vm.createContext(sb);
+  vm.runInContext(hmSrc, sb);
+
+  const mount = doc.createElement('div');
+  doc.body.appendChild(mount);
+  const ledger = {
+    firstUseDate: '2026-11-10',
+    todayStr: '2026-12-03',
+    dailyMap: {
+      '2026-11-10': { total: 1200000 },
+      '2026-11-12': { total: 8000000 },
+      '2026-11-14': { total: 30000000 },
+      '2026-11-15': { total: 90000000 }
+    }
+  };
+  const ctrl = win.renderProfileHeatmapInto(mount, ledger, { lang: 'zh-CN', theme: 'light', firstUseDate: '2026-11-10', todayStr: '2026-12-03' });
+  const wrap = mount.querySelector('[data-om-profile-heatmap="true"]');
+
+  // 展开 v0.9.3 调色抽屉：五套预设齐全
+  mount.querySelector('[data-om-hm-palette-toggle="true"]').click();
+  const presets = mount.querySelectorAll('[data-om-hm-preset]');
+  assert.deepEqual(presets.map(p => p.getAttribute('data-om-hm-preset')), ['purple', 'yellow', 'green', 'blue', 'red']);
+
+  // 切到紫色预设 -> 验证真紫色（非蓝）且图例与热力格同源变量一致
+  mount.querySelector('[data-om-hm-preset="purple"]').click();
+  assert.equal(wrap.style.getPropertyValue('--om-hm-lvl-4'), '#6b21a8');
+  assert.equal(mount.querySelector('[data-om-hm-legend-lvl="4"]').style.background, '#6b21a8');
+  assert.equal(mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-15"]').getAttribute('data-heat-color'), '#6b21a8');
+
+  // 切到蓝色预设再单改 4 档（heatLvl3）-> 图例、编辑器色块、对应档热力格同色
+  mount.querySelector('[data-om-hm-preset="blue"]').click();
+  const inp3 = mount.querySelector('[data-om-hm-input="heatLvl3"]');
+  inp3.value = '#ff2d55';
+  inp3.dispatchEvent({ type: 'input', target: inp3 });
+  assert.equal(wrap.style.getPropertyValue('--om-hm-lvl-3'), '#ff2d55');
+  assert.equal(mount.querySelector('[data-om-hm-legend-lvl="3"]').style.background, '#ff2d55');
+  assert.equal(mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-14"]').getAttribute('data-heat-color'), '#ff2d55');
+
+  // 点击恢复 5 档预设 -> 回到蓝色浅色预设
+  mount.querySelector('[data-om-hm-reset-lvls="true"]').click();
+  assert.equal(wrap.style.getPropertyValue('--om-hm-lvl-3'), '#2563eb');
+  assert.equal(mount.querySelector('[data-om-hm-legend-lvl="3"]').style.background, '#2563eb');
+
+  // 两端自动插值
+  const inpLow = mount.querySelector('[data-om-hm-input="heatLow"]');
+  const inpHigh = mount.querySelector('[data-om-hm-input="heatHigh"]');
+  inpLow.value = '#000000';
+  inpLow.dispatchEvent({ type: 'input', target: inpLow });
+  inpHigh.value = '#ffffff';
+  inpHigh.dispatchEvent({ type: 'input', target: inpHigh });
+  assert.equal(wrap.style.getPropertyValue('--om-hm-lvl-0'), '#000000');
+  assert.equal(wrap.style.getPropertyValue('--om-hm-lvl-2'), '#808080');
+  assert.equal(wrap.style.getPropertyValue('--om-hm-lvl-4'), '#ffffff');
+
+  ctrl.destroy();
+});
