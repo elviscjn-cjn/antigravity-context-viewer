@@ -5612,8 +5612,14 @@ function getPluginSettings(options = {}) {
     if (legacyHigh === true || String(legacyHigh || '').trim().toLowerCase() === 'high') return 'high';
     return 'standard';
   };
+  const resolveCapsuleMetricFontSize = (rawVal) => {
+    const n = Number(rawVal);
+    if (Number.isFinite(n) && n >= 8 && n <= 14) return Math.round(n);
+    return 10;
+  };
   const resolvedBarFontScale = resolveBarFontScale(uiPrefs.barFontScale, uiPrefs.composerStatusFontSize);
   const resolvedFooterContrast = resolveFooterContrast(uiPrefs.footerContrast, uiPrefs.turnFooterHighContrast);
+  const resolvedCapsuleMetricFontSize = resolveCapsuleMetricFontSize(uiPrefs.capsuleMetricFontSize);
   return {
     ok: true,
     customPlan,
@@ -5671,6 +5677,7 @@ function getPluginSettings(options = {}) {
     speedDisplayMode: uiPrefs.speedDisplayMode === 'e2e' ? 'e2e' : (uiPrefs.speedDisplayMode === 'stream' ? 'stream' : (uiPrefs.speedDisplayMode === 'streaming' ? 'streaming' : 'streaming')),
     barFontScale: resolvedBarFontScale,
     footerContrast: resolvedFooterContrast,
+    capsuleMetricFontSize: resolvedCapsuleMetricFontSize,
     panelLanguage: hasExplicitPanelLanguage ? uiPrefs.panelLanguage : 'zh-CN',
     panelLanguageExplicit: hasExplicitPanelLanguage,
     showTurnFooterStats: uiPrefs.showTurnFooterStats !== false,
@@ -5911,6 +5918,16 @@ function savePluginSettings(payload = {}, options = {}) {
   } else if (typeof payload.turnFooterHighContrast === 'boolean') {
     topLevelUiPrefs.footerContrast = payload.turnFooterHighContrast ? 'high' : 'standard';
   }
+  if (payload.capsuleMetricFontSize !== undefined) {
+    if (payload.capsuleMetricFontSize === null) {
+      topLevelUiPrefs.capsuleMetricFontSize = 10;
+    } else {
+      const capFs = Number(payload.capsuleMetricFontSize);
+      if (Number.isFinite(capFs) && capFs >= 8 && capFs <= 14) {
+        topLevelUiPrefs.capsuleMetricFontSize = Math.round(capFs);
+      }
+    }
+  }
   if (typeof payload.panelLanguage === 'string' && validPanelLanguages.has(payload.panelLanguage)) {
     topLevelUiPrefs.panelLanguage = payload.panelLanguage;
   }
@@ -6092,6 +6109,18 @@ function savePluginSettings(payload = {}, options = {}) {
     }
     if (incomingUiPrefs.footerContrast !== undefined && !validFooterContrasts.has(incomingUiPrefs.footerContrast)) {
       delete incomingUiPrefs.footerContrast;
+    }
+    if (incomingUiPrefs.capsuleMetricFontSize !== undefined) {
+      if (incomingUiPrefs.capsuleMetricFontSize === null) {
+        incomingUiPrefs.capsuleMetricFontSize = 10;
+      } else {
+        const capFs = Number(incomingUiPrefs.capsuleMetricFontSize);
+        if (Number.isFinite(capFs) && capFs >= 8 && capFs <= 14) {
+          incomingUiPrefs.capsuleMetricFontSize = Math.round(capFs);
+        } else {
+          delete incomingUiPrefs.capsuleMetricFontSize;
+        }
+      }
     }
     if (incomingUiPrefs.defaultViewPrefs && !topLevelUiPrefs.defaultViewPrefs) {
       incomingUiPrefs.defaultViewPrefs = sanitizeDefaultViewPrefs(incomingUiPrefs.defaultViewPrefs, incomingUiPrefs.savedHeatView || settings.uiPreferences?.savedHeatView);
@@ -6727,6 +6756,7 @@ async function fetchQuotaSnapshotFromHost(options = {}) {
     let forceRefreshFallback = false;
     let getUserStatusMs = null;
     let retrieveQuotaSummaryMs = null;
+    let connectedOrigin = options.origin ? normalizeLoopbackOrigin(options.origin) : null;
 
     if (options.error) {
       const classified = classifyQuotaFetchError(options.error);
@@ -6764,6 +6794,7 @@ async function fetchQuotaSnapshotFromHost(options = {}) {
         }
         const runPairWithConnectOpts = async (cOpts) => {
           const api = await connector(Object.keys(cOpts).length ? cOpts : undefined);
+          if (api?.origin) connectedOrigin = api.origin;
           const callUserStatus = async () => {
             const t0 = Date.now();
             try {
@@ -7138,6 +7169,7 @@ async function fetchQuotaSnapshotFromHost(options = {}) {
         backendVersion: PROJECT_VERSION,
         backendSource,
         originScope,
+        connectedOrigin,
         requestSource,
         fetchSeq,
         forceRefreshSent,
@@ -7332,6 +7364,7 @@ async function fetchQuotaSnapshotFromHost(options = {}) {
       backendVersion: PROJECT_VERSION,
       backendSource,
       originScope,
+      connectedOrigin,
       requestSource,
       fetchSeq,
       forceRefreshSent,
@@ -7450,6 +7483,12 @@ async function fetchUserStatusFromHost(options = {}) {
     try {
       const connectOpts = buildBaseConnectOpts();
       if (options.origin) connectOpts.origin = options.origin;
+      if (typeof options.capturedCsrfToken === 'string' && options.capturedCsrfToken.trim()) connectOpts.capturedCsrfToken = options.capturedCsrfToken.trim();
+      if (options.capturedCsrfOrigin !== undefined) connectOpts.capturedCsrfOrigin = options.capturedCsrfOrigin;
+      if (typeof options.getCapturedCsrfToken === 'function') connectOpts.getCapturedCsrfToken = options.getCapturedCsrfToken;
+      if (typeof options.refreshCapturedCsrfToken === 'function') connectOpts.refreshCapturedCsrfToken = options.refreshCapturedCsrfToken;
+      if (typeof options.onCapturedCsrfRejected === 'function') connectOpts.onCapturedCsrfRejected = options.onCapturedCsrfRejected;
+      if (typeof options.sessionFetch === 'function') connectOpts.sessionFetch = options.sessionFetch;
       if (typeof options.csrfToken === 'string' && options.csrfToken.trim()) connectOpts.csrfToken = options.csrfToken.trim();
       if (typeof options.resolveCsrfToken === 'function') connectOpts.resolveCsrfToken = options.resolveCsrfToken;
       fetched = await fetchStatusWithConnectOpts(connectOpts);
@@ -8396,7 +8435,8 @@ function getEffectiveScanScopeKey(options = {}) {
   const wslFlag = options.includeWsl === false || process.env.AG_DISABLE_WSL_SCAN === '1'
     ? 'wsl=0'
     : (options.includeWsl === true ? 'wsl=1' : 'wsl=auto');
-  const parts = [agDir, agCliDir, wslFlag, ...extraDesk, ...extraCli, ...wslRoots];
+  const originTag = options.origin ? `origin=${normalizeLoopbackOrigin(options.origin) || String(options.origin).trim()}` : '';
+  const parts = [agDir, agCliDir, wslFlag, ...(originTag ? [originTag] : []), ...extraDesk, ...extraCli, ...wslRoots];
   return process.platform === 'win32'
     ? parts.map(p => p.toLowerCase()).join('|')
     : parts.join('|');
@@ -11591,6 +11631,7 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
     schemaVersion: PROJECT_VERSION,
     version: PROJECT_VERSION,
     accountScopeKey: currentAccountKey ? buildAccountScopeKey(currentAccountKey) : null,
+    accountScopeVerified: Boolean(!livePlanStatusFromArchive && livePlanStatus?.email),
     currentAccountEmail: currentAccountKey || null,
     usageByAccount: accountUsageBreakdown.byAccount,
     unattributedUsage: accountUsageBreakdown.unattributed,
@@ -11801,8 +11842,39 @@ function shouldSkipTokenHistoryRefresh({ force, knownRevision, revision, knownAc
   return true;
 }
 
-async function getTokenHistoryResponse({ force = false, knownRevision, knownAccountKey } = {}) {
-  const data = await collectTokenHistoryAsync({ force });
+async function getTokenHistoryResponse({
+  force = false,
+  knownRevision,
+  knownAccountKey,
+  origin,
+  csrfToken,
+  resolveCsrfToken,
+  capturedCsrfToken,
+  capturedCsrfOrigin,
+  getCapturedCsrfToken,
+  refreshCapturedCsrfToken,
+  onCapturedCsrfRejected,
+  sessionFetch,
+  authBootstrap,
+  allowDaemonFallback,
+  allowHostOriginFallback
+} = {}) {
+  const collectOpts = {
+    force,
+    ...(origin ? { origin } : {}),
+    ...(csrfToken ? { csrfToken } : {}),
+    ...(typeof resolveCsrfToken === 'function' ? { resolveCsrfToken } : {}),
+    ...(capturedCsrfToken ? { capturedCsrfToken } : {}),
+    ...(capturedCsrfOrigin !== undefined ? { capturedCsrfOrigin } : {}),
+    ...(typeof getCapturedCsrfToken === 'function' ? { getCapturedCsrfToken } : {}),
+    ...(typeof refreshCapturedCsrfToken === 'function' ? { refreshCapturedCsrfToken } : {}),
+    ...(typeof onCapturedCsrfRejected === 'function' ? { onCapturedCsrfRejected } : {}),
+    ...(typeof sessionFetch === 'function' ? { sessionFetch } : {}),
+    ...(authBootstrap !== undefined ? { authBootstrap } : {}),
+    ...(allowDaemonFallback !== undefined ? { allowDaemonFallback } : {}),
+    ...(allowHostOriginFallback !== undefined ? { allowHostOriginFallback } : {})
+  };
+  const data = await collectTokenHistoryAsync(collectOpts);
   const accountKey = data?.accountKey ? String(data.accountKey) : null;
   if (shouldSkipTokenHistoryRefresh({
     force,

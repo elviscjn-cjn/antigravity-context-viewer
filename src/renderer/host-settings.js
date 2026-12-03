@@ -2314,29 +2314,31 @@ function createHostSettingsController(deps = {}) {
           }
           return { ok: false, mode: 'fallback', reason: 'host_page_presentation_failed' };
         }
-        if (typeof opts.onResolved === 'function') {
-          const mySeq = ++pendingOpenSeq;
-          const startedAt = Date.now();
-          const pollWait = () => {
-            if (disposed || mySeq !== pendingOpenSeq) return;
-            if (syncModalMount()) {
-              const ok = activateHostPage(opts);
-              if (ok && verifyHostPagePresented()) {
-                clearPendingOpenWaiter();
-                opts.onResolved({ ok: true, mode: 'host', reason: lastMountDiagnostic });
-                return;
-              }
-            }
-            if (Date.now() - startedAt >= 650) {
+        const mySeq = ++pendingOpenSeq;
+        const startedAt = Date.now();
+        const pollWait = () => {
+          if (disposed || mySeq !== pendingOpenSeq) return;
+          if (syncModalMount()) {
+            const ok = activateHostPage(opts);
+            if (ok && verifyHostPagePresented()) {
               clearPendingOpenWaiter();
-              opts.onResolved({ ok: false, mode: 'fallback', reason: lastMountDiagnostic || 'host_settings_modal_timeout' });
+              if (typeof opts.onResolved === 'function') {
+                opts.onResolved({ ok: true, mode: 'host', reason: lastMountDiagnostic });
+              }
               return;
             }
-            pendingOpenTimer = setTimeout(pollWait, 25);
-          };
-          pendingOpenTimer = setTimeout(pollWait, 20);
-          return { ok: false, pending: true, mode: 'host_opening', reason: 'awaiting_host_modal_mount' };
-        }
+          }
+          if (Date.now() - startedAt >= 650) {
+            clearPendingOpenWaiter();
+            if (typeof opts.onResolved === 'function') {
+              opts.onResolved({ ok: false, mode: 'fallback', reason: lastMountDiagnostic || 'host_settings_modal_timeout' });
+            }
+            return;
+          }
+          pendingOpenTimer = setTimeout(pollWait, 25);
+        };
+        pendingOpenTimer = setTimeout(pollWait, 20);
+        return { ok: false, pending: true, mode: 'host_opening', reason: 'awaiting_host_modal_mount' };
       }
     }
     return { ok: false, mode: 'fallback', reason: lastMountDiagnostic || 'host_settings_unavailable' };

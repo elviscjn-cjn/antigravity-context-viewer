@@ -1483,3 +1483,234 @@ test('Linux resolveAsarTarget 自动发现 ~/.local/opt/antigravity* 并按版�
     fs.rmSync(tmpHome, { recursive: true, force: true });
   }
 });
+
+test('PR #174: resolveStaleHubUrlBeforeLoad 放行已存活端口与远程 SSH 窗口，仅对失效本地冷启动端口重定向，且重复安装不叠加 guard', async () => {
+  const { resolveStaleHubUrlBeforeLoad } = require('./meter-main');
+  const { generateMeterUtilsCode, cleanUtilsSource, verifyCleanStructure } = require('./modular-installer');
+  const localAuth = { getActiveLsPort: () => 59737 };
+
+  // 1. 目标端口已经在监听（如 SSH 转发端口），即使与本地 activeLsPort 不同也必须保持原样
+  const liveSshUrl = 'https://127.0.0.1:40825/#t=fbb08';
+  assert.equal(
+    await resolveStaleHubUrlBeforeLoad(liveSshUrl, null, {
+      authBootstrap: localAuth,
+      probePort: async (_host, port) => port === 40825
+    }),
+    liveSshUrl
+  );
+
+  // 2. 远程 SSH 窗口即使隧道端口尚未开始监听，也不得被改写为本地 LS 端口
+  const remoteWin = { isDestroyed: () => false };
+  assert.equal(
+    await resolveStaleHubUrlBeforeLoad(liveSshUrl, remoteWin, {
+      authBootstrap: localAuth,
+      windowBackends: {
+        remoteBackendOfWindow: (w) => (w === remoteWin ? { kind: 'ssh' } : undefined),
+        isLocalAppWindow: (w) => w !== remoteWin
+      },
+      probePort: async () => false
+    }),
+    liveSshUrl
+  );
+
+  const remoteWcWin = { isDestroyed: () => false };
+  assert.equal(
+    await resolveStaleHubUrlBeforeLoad(liveSshUrl, remoteWcWin, {
+      authBootstrap: localAuth,
+      windowBackends: {},
+      getWebContents: () => ({ __isRemoteSession: true }),
+      probePort: async () => false
+    }),
+    liveSshUrl
+  );
+
+  // 3. 本地冷启动遗留的失效端口，仍正常重定向到当前本地 LS 端口
+  const staleLocalUrl = 'https://127.0.0.1:49999/c/abc';
+  assert.equal(
+    await resolveStaleHubUrlBeforeLoad(staleLocalUrl, { isDestroyed: () => false }, {
+      authBootstrap: localAuth,
+      windowBackends: { isLocalAppWindow: () => true },
+      getWebContents: () => null,
+      probePort: async () => false
+    }),
+    'https://127.0.0.1:59737/c/abc'
+  );
+
+  // 4. hubUrlGuard 传入 (url, win)，cleanUtilsSource 兼容新旧签名，重复 patchUtilsSource 不叠加 guard
+  const guardCode = generateMeterUtilsCode().hubUrlGuard;
+  assert.ok(guardCode.includes('resolveStaleHubUrlBeforeLoad(url, win)'));
+  const rawUtils = `"use strict";
+function setupNodeWrapper(env) { return env; }
+async function invokeWindowLoadUrl(win, url) {
+    await win.loadURL(url);
+}
+function createWindow(url) {
+    const win = new BrowserWindow({ show: false });
+    void win.loadURL(url);
+    return win;
+}`;
+  const legacyUtils = rawUtils.replace('    await win.loadURL(url);', '    try { url = await require("./meter-main").resolveStaleHubUrlBeforeLoad(url); } catch {}\n    await win.loadURL(url);');
+  const modernUtils = rawUtils.replace('    await win.loadURL(url);', '    try { url = await require("./meter-main").resolveStaleHubUrlBeforeLoad(url, win); } catch {}\n    await win.loadURL(url);');
+  assert.equal(verifyCleanStructure(cleanUtilsSource(legacyUtils)), true);
+  assert.equal(verifyCleanStructure(cleanUtilsSource(modernUtils)), true);
+  assert.equal(cleanUtilsSource(modernUtils).includes('resolveStaleHubUrlBeforeLoad'), false);
+
+  const applyGuardInstallPass = (src) => {
+    let cleaned = cleanUtilsSource(src);
+    const hubGuardSig = 'async function invokeWindowLoadUrl(win, url) {';
+    if (cleaned.split(hubGuardSig).length === 2 && !cleaned.includes('resolveStaleHubUrlBeforeLoad')) {
+      cleaned = cleaned.replace(hubGuardSig, () => hubGuardSig + guardCode);
+    }
+    return cleaned;
+  };
+  const patchedOnce = applyGuardInstallPass(legacyUtils);
+  const patchedTwice = applyGuardInstallPass(patchedOnce);
+  const guardMatchesOnce = patchedOnce.match(/resolveStaleHubUrlBeforeLoad\(/g) || [];
+  const guardMatchesTwice = patchedTwice.match(/resolveStaleHubUrlBeforeLoad\(/g) || [];
+  assert.equal(guardMatchesOnce.length, 1, '首次升级安装应只保留 1 个新版 guard');
+  assert.equal(guardMatchesTwice.length, 1, '重复安装不得叠加 guard');
+  assert.ok(patchedTwice.includes('resolveStaleHubUrlBeforeLoad(url, win)'));
+});
+
+test('双客户端并发运行隔离：同进程 authBootstrap 优先于全局 CDP，token-history 与 get-quota 按 origin 严格隔离且保留账号一致性校验', async (t) => {
+  const http = require('http');
+  const localApi = require('./local-api');
+  const { registerMeterIpcHandlers } = require('./meter-main');
+
+  const startMockLs = (email, frac5h) => new Promise((resolve) => {
+    const srv = http.createServer((req, res) => {
+      if (req.url === '/') {
+        res.writeHead(200, { 'Content-Type': 'text/html' });
+        res.end('<script>window.__APP_CONFIG__ = {"csrfToken":""};</script>');
+        return;
+      }
+      if (req.url.includes('GetUserStatus')) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          userStatus: {
+            email,
+            userTier: { id: 'g1-pro-tier', name: 'Google AI Pro' },
+            cascadeModelConfigData: {
+              clientModelConfigs: [{
+                label: 'Gemini 4 Neon',
+                modelOrAlias: { model: 'MODEL_PLACEHOLDER_M532' },
+                quotaInfo: { remainingFraction: frac5h, resetTime: '2026-12-03T23:00:00Z' }
+              }]
+            }
+          }
+        }));
+        return;
+      }
+      if (req.url.includes('RetrieveUserQuotaSummary')) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          response: {
+            groups: [{
+              groupId: 'shared_gemini_main',
+              quotas: [{ windowDurationSeconds: 18000, remainingFraction: frac5h, resetTime: '2026-12-03T23:00:00Z' }]
+            }]
+          }
+        }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end('{}');
+    });
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      resolve({ srv, origin: `http://127.0.0.1:${addr.port}` });
+    });
+  });
+
+  const lsA = await startMockLs('alice-client-a@example.com', 0.82);
+  const lsB = await startMockLs('bob-client-b@example.com', 0.34);
+  t.after(() => { try { lsA.srv.close(); } catch {} try { lsB.srv.close(); } catch {} });
+
+  // 1. localApi.connect 无 origin 时，同进程 authBootstrap(A) 必须优先于跨进程全局 CDP/daemon(B)
+  const apiOwn = await localApi.connect({
+    authBootstrap: { getActiveLsBaseUrl: () => lsA.origin, getActiveLsCsrfToken: () => 'tok-a' },
+    allowDaemonFallback: false
+  });
+  assert.equal(apiOwn.origin, lsA.origin, 'Electron 主进程无 origin 调用必须优先连接自身 authBootstrap');
+
+  // 2. 双客户端同时调用 fetchQuotaSnapshotFromHost：各自按 origin 隔离刷新成功，不串号，且显式错账号仍严格拦截
+  collector.resetQuotaHostCacheForTest();
+  const [resA, resB] = await Promise.all([
+    collector.fetchQuotaSnapshotFromHost({
+      force: true,
+      manual: true,
+      origin: lsA.origin,
+      csrfToken: 'tok-a',
+      authBootstrap: { getActiveLsBaseUrl: () => lsA.origin, getActiveLsCsrfToken: () => 'tok-a' },
+      allowDaemonFallback: false,
+      allowHostOriginFallback: false
+    }),
+    collector.fetchQuotaSnapshotFromHost({
+      force: true,
+      manual: true,
+      origin: lsB.origin,
+      csrfToken: 'tok-b',
+      authBootstrap: { getActiveLsBaseUrl: () => lsB.origin, getActiveLsCsrfToken: () => 'tok-b' },
+      allowDaemonFallback: false,
+      allowHostOriginFallback: false
+    })
+  ]);
+  assert.equal(resA.ok, true);
+  assert.equal(resA.email, 'alice-client-a@example.com');
+  assert.equal(resA.connectedOrigin, lsA.origin);
+  assert.equal(resB.ok, true);
+  assert.equal(resB.email, 'bob-client-b@example.com');
+  assert.equal(resB.connectedOrigin, lsB.origin);
+
+  // 保留账号一致性校验：向 A 端点传入 B 的 expectedAccountScopeKey 必须仍触发 account_mismatch
+  const mismatchRes = await collector.fetchQuotaSnapshotFromHost({
+    force: true,
+    manual: true,
+    origin: lsA.origin,
+    csrfToken: 'tok-a',
+    expectedAccountScopeKey: resB.accountScopeKey,
+    authBootstrap: { getActiveLsBaseUrl: () => lsA.origin, getActiveLsCsrfToken: () => 'tok-a' },
+    allowDaemonFallback: false,
+    allowHostOriginFallback: false
+  });
+  assert.equal(mismatchRes.ok, false);
+  assert.equal(mismatchRes.errorKind, 'account_mismatch');
+  assert.equal(mismatchRes.accountIdentityMismatch, true);
+  assert.equal(mismatchRes.connectedOrigin, lsA.origin);
+
+  // 3. meter-main IPC context-meter:token-history 与 getTokenHistoryResponse 严格透传窗口 origin 且按 origin 隔离
+  const mainSrc = fs.readFileSync(path.join(__dirname, 'meter-main.js'), 'utf8');
+  assert.ok(mainSrc.includes("ipcMain.handle('context-meter:token-history'"));
+  assert.ok(mainSrc.includes('origin: url.origin,') && mainSrc.includes('allowDaemonFallback: isRemoteSenderSession(event?.sender)'),
+    'context-meter:token-history IPC 必须透传当前请求窗口 origin 并禁用本机跨进程 daemon 回退');
+  const tmpAgA = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-dual-a-'));
+  const tmpAgB = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-dual-b-'));
+  t.after(() => { try { fs.rmSync(tmpAgA, { recursive: true, force: true }); } catch {} try { fs.rmSync(tmpAgB, { recursive: true, force: true }); } catch {} });
+  const histA = await collector.collectTokenHistoryAsync({
+    force: true,
+    agDir: tmpAgA,
+    agCliDir: tmpAgA,
+    skipWsl: true,
+    disableWorker: true,
+    origin: lsA.origin,
+    csrfToken: 'tok-a',
+    allowDaemonFallback: false,
+    allowHostOriginFallback: false
+  });
+  const histB = await collector.collectTokenHistoryAsync({
+    force: true,
+    agDir: tmpAgB,
+    agCliDir: tmpAgB,
+    skipWsl: true,
+    disableWorker: true,
+    origin: lsB.origin,
+    csrfToken: 'tok-b',
+    allowDaemonFallback: false,
+    allowHostOriginFallback: false
+  });
+  assert.equal(histA.currentAccountEmail, 'alice-client-a@example.com');
+  assert.equal(histA.accountScopeVerified, true);
+  assert.equal(histB.currentAccountEmail, 'bob-client-b@example.com');
+  assert.equal(histB.accountScopeVerified, true);
+  assert.notEqual(histA.accountScopeKey, histB.accountScopeKey, '双客户端不同账号的 token-history 作用域必须严格隔离');
+});

@@ -311,3 +311,86 @@ test('Issue #146 回归: 用户 settings.json 损坏时 installCliAdapter 不得
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Issue #144 回归（临时夹具）: macOS 原生 Mach-O agy 二进制字节级备份、POSIX wrapper 指向 agy.real 不自递归、自检失败自动回滚、无损还原', () => {
+  const crypto = require('node:crypto');
+  const { installCliAdapter, restoreCliAdapter, isLikelyBinaryFile } = require('./meter-cli-adapter');
+  const tmpDir = makeTempDir('acm-adapter-macos-bin-');
+  const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+  try {
+    const binDir = path.join(tmpDir, 'local-bin');
+    fs.mkdirSync(binDir, { recursive: true });
+    const agyBin = path.join(binDir, 'agy');
+    const companionScript = path.join(tmpDir, 'meter-cli-companion.js');
+    const settingsPath = path.join(tmpDir, 'settings.json');
+    fs.writeFileSync(companionScript, '// mock companion\n', 'utf8');
+
+    // 构造带合法 Mach-O 64-bit LE 魔数 + 不可解码 UTF-8 字节 + NUL 的模拟原生二进制
+    const machOBuf = Buffer.concat([
+      Buffer.from([0xCF, 0xFA, 0xED, 0xFE, 0x0C, 0x00, 0x00, 0x01]),
+      Buffer.from([0xFF, 0xFE, 0x80, 0x00, 0xC3, 0x28, 0xA0, 0xA1, 0x00, 0x00]),
+      Buffer.alloc(256, 0xAB)
+    ]);
+    fs.writeFileSync(agyBin, machOBuf);
+    const origSha = sha(machOBuf);
+    assert.equal(isLikelyBinaryFile(agyBin), true, '应准确识别 Mach-O 二进制');
+
+    // 1. 模拟 Windows 误命中二进制：直接拒绝改写，原文件零改动
+    const winReject = installCliAdapter({
+      proxyScript: agyBin,
+      rawBinary: agyBin,
+      companionPath: companionScript,
+      settingsPath,
+      platform: 'win32'
+    });
+    assert.equal(winReject.ok, false);
+    assert.equal(winReject.code, 'BINARY_PROXY_UNSUPPORTED');
+    assert.equal(sha(fs.readFileSync(agyBin)), origSha);
+
+    // 2. 模拟 macOS 自检失败：必须自动字节级回滚且不破坏原二进制
+    const failRes = installCliAdapter({
+      proxyScript: agyBin,
+      rawBinary: agyBin,
+      companionPath: companionScript,
+      settingsPath,
+      platform: 'darwin',
+      _selfCheck: () => ({ ok: false, error: 'mock --version failed' })
+    });
+    assert.equal(failRes.ok, false);
+    assert.equal(failRes.code, 'SELF_CHECK_FAILED');
+    assert.equal(failRes.rolledBack, true);
+    assert.equal(sha(fs.readFileSync(agyBin)), origSha, '自检失败必须字节级回滚原 Mach-O 二进制');
+    assert.equal(fs.existsSync(`${agyBin}.real`), false, '回滚后应清理旁置 .real 副本');
+
+    // 3. 模拟 macOS 正常安装：备份 SHA-256 逐字节一致，wrapper 为 POSIX #!/bin/sh 且 --run 指向 agy.real（不递归自身、不含 @echo off）
+    const okRes = installCliAdapter({
+      proxyScript: agyBin,
+      rawBinary: agyBin,
+      companionPath: companionScript,
+      settingsPath,
+      platform: 'darwin',
+      _selfCheck: ({ rawBinary }) => ({ ok: Boolean(rawBinary && rawBinary.endsWith('.real')) })
+    });
+    assert.equal(okRes.ok, true);
+    const bakBuf = fs.readFileSync(`${agyBin}.bak`);
+    const realBuf = fs.readFileSync(`${agyBin}.real`);
+    assert.equal(bakBuf.length, machOBuf.length, 'agy.bak 字节长度必须与原二进制完全一致');
+    assert.equal(sha(bakBuf), origSha, 'agy.bak 必须通过 copyFileSync 无损备份');
+    assert.equal(sha(realBuf), origSha, 'agy.real 必须与原二进制字节一致');
+
+    const wrapperTxt = fs.readFileSync(agyBin, 'utf8');
+    assert.ok(wrapperTxt.startsWith('#!/bin/sh\n'), 'macOS 必须生成 POSIX #!/bin/sh wrapper');
+    assert.equal(wrapperTxt.includes('@echo off'), false, 'macOS 绝不得写入 Windows .bat 内容');
+    assert.ok(wrapperTxt.includes('--run'), 'wrapper 必须包含 --run');
+    assert.ok(wrapperTxt.includes(`${path.resolve(agyBin)}.real`), 'wrapper --run 必须指向 agy.real，禁止递归指向自身');
+
+    // 4. 无损还原：从 .bak 字节级还原原 Mach-O 并清理 agy.real
+    const restRes = restoreCliAdapter({ proxyScript: agyBin, settingsPath, platform: 'darwin' });
+    assert.equal(restRes.ok, true);
+    assert.equal(restRes.scriptRestored, true);
+    assert.equal(sha(fs.readFileSync(agyBin)), origSha, '还原后 agy 必须与原 Mach-O 逐字节一致');
+    assert.equal(fs.existsSync(`${agyBin}.real`), false, '还原后应移除 agy.real');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

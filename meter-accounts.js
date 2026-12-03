@@ -2611,7 +2611,16 @@ function isTempIsolatedDir(dirPath) {
 
 function createAccountsManager(options = {}) {
   const explicitStateDir = options.stateDir || options.storageDir || '';
-  const stateDir = explicitStateDir || getStateDir();
+  const defaultStateDir = getStateDir();
+  const stateDir = explicitStateDir || defaultStateDir;
+  // 插件主配置 custom_plan_v1.json 存放在 AG_DIR / ~/.gemini/antigravity/，
+  // 而 stateDir 默认位于 %LOCALAPPDATA%/AntigravityContextMeter；
+  // 仅当调用方显式指定了 agDir/targetDir 或非默认隔离 stateDir（如单元测试临时目录）时覆盖配置目录
+  const pluginSettingsDir = options.agDir || options.targetDir || (
+    explicitStateDir && path.resolve(explicitStateDir) !== path.resolve(defaultStateDir)
+      ? explicitStateDir
+      : undefined
+  );
   const autoIsolateHome = !options.homeDir && Boolean(explicitStateDir && isTempIsolatedDir(explicitStateDir));
   const homeDir = options.homeDir || (autoIsolateHome ? path.join(stateDir, '_isolated_home') : os.homedir());
   const resolvedAppDataDir = options.appDataDir || (autoIsolateHome ? path.join(stateDir, '_isolated_appdata') : undefined);
@@ -2808,13 +2817,9 @@ function createAccountsManager(options = {}) {
       return options.directQueryEnabled;
     }
     try {
-      const collectorMod = require('./meter-collector');
+      const collectorMod = collector || require('./meter-collector');
       if (typeof collectorMod?.getPluginSettings === 'function') {
-        const settingsDir = options.agDir
-          || (explicitStateDir && (isTempIsolatedDir(explicitStateDir) || fs.existsSync(path.join(explicitStateDir, 'custom_plan_v1.json')))
-            ? explicitStateDir
-            : undefined);
-        const saved = collectorMod.getPluginSettings(settingsDir);
+        const saved = collectorMod.getPluginSettings(pluginSettingsDir);
         return saved?.directBackupAccountQuotaQueryEnabled === true;
       }
     } catch { }
@@ -6100,14 +6105,14 @@ function createAccountsManager(options = {}) {
       const shouldUseSharedGate = opts.enforceAutoQuotaGate === true || typeof options.fetch !== 'function';
       if (shouldUseSharedGate) {
         try {
-          const collectorMod = require('./meter-collector');
+          const collectorMod = collector || require('./meter-collector');
           if (typeof collectorMod?.evaluateSharedAutoQuotaGate === 'function') {
             gate = (req) => collectorMod.evaluateSharedAutoQuotaGate({
               manual: false,
               source: req.source || 'autoswitch_candidate_backfill',
               nowMs: req.nowMs,
               isBackground: Boolean(opts.isBackground)
-            }, { stateDir });
+            }, pluginSettingsDir ? { stateDir: pluginSettingsDir } : {});
           }
         } catch { }
       }
@@ -6944,11 +6949,19 @@ function getSharedAccountsManager(opts = {}) {
             });
           }
         } catch { }
-        const hubBackups = discoverDaemonHubOrigins({
-          daemonDir: localRuntime.daemonDir,
-          homeDir: localRuntime.homeDir,
-          isPidAlive: localRuntime.isPidAlive
-        });
+        const hasOwnProcessTarget = Boolean(
+          localRuntime.currentOrigin ||
+          liveOrigins.length > 0 ||
+          (bootstrapAuth?.origin && bootstrapAuth?.csrfToken)
+        );
+        // 当已明确拥有当前窗口 origin 或同进程主窗口/authBootstrap 时，不跨进程扫其他客户端的 daemon/hub_*.json，避免双开串号
+        const hubBackups = (hasOwnProcessTarget && localRuntime.daemonDir === undefined && localRuntime.homeDir === undefined)
+          ? []
+          : discoverDaemonHubOrigins({
+            daemonDir: localRuntime.daemonDir,
+            homeDir: localRuntime.homeDir,
+            isPidAlive: localRuntime.isPidAlive
+          });
 
         if (callOpts?.force) {
           for (const lo of liveOrigins) pushCandidate(lo, '', 'electron_window');

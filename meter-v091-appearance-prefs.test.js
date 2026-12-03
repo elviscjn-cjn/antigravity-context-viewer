@@ -398,8 +398,7 @@ test('旧 4 选 1 单选与旧反向隐藏字段无损迁移 + 冷重载持久�
     hTop.finishScan();
     await hTop.flush();
     const st = hTop.sandbox.__AGContextMeter.getRadialMenuStateForTest();
-    // 顶栏径向展开已随旧顶栏入口下线：旧 topbar 值不再开启它（汇总菜单改为悬停额度圆环展开）
-    assert.equal(st.radialTopbarEnabled, false, '旧 topbar 值不再开启已下线的顶栏径向');
+    assert.equal(st.radialTopbarEnabled, true, '旧 topbar 值必须迁移为顶栏径向开启');
     assert.equal(st.radialOrbEnabled, false);
     assert.equal(st.radialBottombarEnabled, false);
   } finally {
@@ -456,10 +455,9 @@ test('旧 4 选 1 单选与旧反向隐藏字段无损迁移 + 冷重载持久�
     await hReload.flush();
     const st = hReload.sandbox.__AGContextMeter.getRadialMenuStateForTest();
     assert.equal(st.radialOrbEnabled, true, '冷重载后悬浮圆环开关必须恢复');
-    // 顶栏径向已下线：历史残留的开启值被清除，不再生效
-    assert.equal(st.radialTopbarEnabled, false, '已下线的顶栏径向不随残留值恢复');
+    assert.equal(st.radialTopbarEnabled, true, '冷重载后顶栏径向开关必须恢复');
     assert.equal(st.radialBottombarEnabled, true, '冷重载后底栏径向开关必须恢复');
-    assert.equal(hReload.host.getAttribute('data-radial-modes'), 'orb bottombar');
+    assert.equal(hReload.host.getAttribute('data-radial-modes'), 'orb topbar bottombar');
   } finally {
     hReload.sandbox.__AGContextMeter.dispose();
   }
@@ -493,4 +491,57 @@ test('新增三语词条不带括号零禁用词，且分组小标题三语齐�
   // 可见按钮文案不得残留旧的重复入口长句，仅允许 aria 无障碍名保留完整表述
   assert.equal(I18N_SOURCE.includes("'settings.dock.openRightBtn': { 'zh-CN': '在右侧打开当前会话'"), false,
     '可见按钮文案必须收口为短标签');
+});
+
+test('Issue #181: 五槽位胶囊自定义读数字号独立持久化、实际像素字号渲染与无 scale 缩放', async () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const collector = require('./meter-collector');
+  const mtbSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/morph-indicator-toolbar.js'), 'utf8');
+  const settingsUiSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/context-settings-ui.js'), 'utf8');
+
+  // 1. 源码验证：移除非整数倍 transform: scale(...)，改用 --ag-mtb-micro-font-size 与 transform: none
+  assert.ok(mtbSrc.includes('font-size: var(--ag-mtb-micro-font-size, 10px);'), '五槽位胶囊读数必须直接按实际字号变量渲染');
+  assert.ok(mtbSrc.includes('transform: none;'), '五槽位胶囊读数必须移除非整数倍 scale 缩放');
+  assert.ok(settingsUiSrc.includes('id="ag-ns-row-capsule-metric-font-size"'), '设置页必须提供独立的五槽位胶囊读数字号行');
+  assert.ok(settingsUiSrc.includes('id="ag-ns-btn-capsule-font-reset"'), '设置页必须提供恢复默认按钮');
+
+  // 2. 持久化与独立性验证：修改 capsuleMetricFontSize 不影响 barFontScale，重启读取保持一致
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cap-font-'));
+  try {
+    const defSettings = collector.getPluginSettings({ agDir: tmpDir });
+    assert.equal(defSettings.capsuleMetricFontSize, 10, '默认胶囊读数字号应为 10px');
+    assert.equal(defSettings.barFontScale, 'standard');
+
+    collector.savePluginSettings({ uiPreferences: { capsuleMetricFontSize: 13 } }, { agDir: tmpDir });
+    const after13 = collector.getPluginSettings({ agDir: tmpDir });
+    assert.equal(after13.capsuleMetricFontSize, 13, '13px 设置必须持久化保存');
+    assert.equal(after13.barFontScale, 'standard', '修改胶囊字号不得影响底栏与回复尾标字号');
+
+    // 恢复默认（10px）
+    collector.savePluginSettings({ uiPreferences: { capsuleMetricFontSize: 10 } }, { agDir: tmpDir });
+    const afterReset = collector.getPluginSettings({ agDir: tmpDir });
+    assert.equal(afterReset.capsuleMetricFontSize, 10, '恢复默认必须回到 10px');
+
+    // 渲染层状态读写、重启恢复与独立性
+    const seed = { ag_capsule_metric_font_size: '12', ag_bar_font_scale: 'large' };
+    const h = harness(seed);
+    try {
+      h.finishScan();
+      await h.flush();
+      const api = h.sandbox.__AGContextMeter;
+      assert.equal(api.getCapsuleMetricFontSizeForTest(), 12, '冷启动应从持久化配置恢复 12px');
+      api.setCapsuleMetricFontSizeForTest(14, { persist: false });
+      assert.equal(api.getCapsuleMetricFontSizeForTest(), 14);
+      assert.equal(h.sandbox.localStorage.getItem('ag_capsule_metric_font_size'), '14');
+      assert.equal(h.sandbox.localStorage.getItem('ag_bar_font_scale'), 'large', '修改胶囊字号不得改写底栏字号');
+      api.setCapsuleMetricFontSizeForTest(10, { persist: false });
+      assert.equal(api.getCapsuleMetricFontSizeForTest(), 10);
+    } finally {
+      h.sandbox.__AGContextMeter.dispose();
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

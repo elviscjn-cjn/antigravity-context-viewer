@@ -3398,6 +3398,23 @@
         }
       }
 
+      if (kind === 'before-projects' && !useRowWrapper && grandParent && directParent !== sidebarRoot) {
+        const directTag = String(directParent.tagName || '').toUpperCase();
+        const directMatches = officialNavBtns.filter((b) => b.parentElement === directParent).length;
+        const docRef = targetNode.ownerDocument || sidebarRoot;
+        if (
+          directMatches === 0
+          && directTag !== 'ASIDE'
+          && directTag !== 'NAV'
+          && grandParent !== docRef?.body
+          && grandParent !== docRef?.documentElement
+        ) {
+          parent = grandParent;
+          referenceRow = directParent;
+          insertBefore = directParent;
+        }
+      }
+
       return {
         parent,
         insertBefore,
@@ -4825,6 +4842,7 @@
     let profileHeatmapMode = 'daily';
     let profileHeatmapRange = 'day';
     let profileHeatmapSelectedDate = null;
+    let profileHeatmapNavState = { pageOffset: 0, monthOffset: 0, yearOffset: 0 };
     let lastProfileRenderSig = '';
     let profileHeatmapCtrl = null;
     let profileCacheRecordsCtrl = null;
@@ -5067,6 +5085,9 @@
       const nextVal = isLight ? 'light' : 'dark';
       if (pg.getAttribute?.('data-ag-page-theme') !== nextVal) {
         pg.setAttribute('data-ag-page-theme', nextVal);
+        if (pg === profileEl && profileHeatmapCtrl && typeof profileHeatmapCtrl.update === 'function') {
+          try { profileHeatmapCtrl.update(undefined, { theme: nextVal }); } catch { }
+        }
       }
     }
 
@@ -8301,12 +8322,19 @@
               todayStr: ledger.todayStr
             }, {
               lang,
+              theme: profileEl?.getAttribute?.('data-ag-page-theme') || undefined,
               range: profileHeatmapRange,
               selectedDate: profileHeatmapSelectedDate,
+              navState: profileHeatmapNavState,
               firstUseDate: ledger.firstUseDate,
               todayStr: ledger.todayStr,
               showPaletteEditor: true,
               onSelectDate: (nextDate) => { profileHeatmapSelectedDate = nextDate || null; },
+              onNavChange: (nextNav) => {
+                if (nextNav && typeof nextNav === 'object') {
+                  profileHeatmapNavState = { ...profileHeatmapNavState, ...nextNav };
+                }
+              },
               onRangeChange: (nextRange) => {
                 profileHeatmapRange = nextRange;
                 profileHeatmapSelectedDate = null;
@@ -9001,11 +9029,13 @@
         && boundSidebarContainer
         && boundSidebarContainer.isConnected
         && lastAnchor?.parent?.isConnected
+        && lastAnchor?.anchorKind === 'after-customizations'
         && !pageCtrl.getState().active
         && !profileActive
       ) {
         return true;
       }
+      const prevAnchorKind = lastAnchor?.anchorKind || '';
       lastSyncMountThemeSig = themeSigNow;
       if (nextLang) {
         lang = resolvedNextLang;
@@ -9094,10 +9124,16 @@
           }
           mountNode = sidebarRowEl;
         } else {
+          if (sidebarRowEl && sidebarRowEl !== sidebarBtnEl) {
+            try { sidebarRowEl.remove?.(); } catch { }
+          }
           sidebarRowEl = sidebarBtnEl;
         }
 
-        if (mountNode.parentElement !== anchor.parent) {
+        const needsReinsert = mountNode.parentElement !== anchor.parent
+          || (anchor.insertBefore && anchor.insertBefore !== mountNode && mountNode.nextSibling !== anchor.insertBefore)
+          || (anchor.anchorKind === 'after-customizations' && prevAnchorKind !== 'after-customizations');
+        if (needsReinsert) {
           if (typeof anchor.parent.insertBefore === 'function') {
             anchor.parent.insertBefore(mountNode, anchor.insertBefore || null);
           } else {

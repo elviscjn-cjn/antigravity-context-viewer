@@ -825,7 +825,18 @@ function createLiveRequestHandler({
           return;
         }
         if (req.url === '/token-history') {
-          const result = await getTokenHistoryResponse({ force: request.force === true, knownRevision: request.knownRevision, knownAccountKey: request.knownAccountKey });
+          const reqTargetOrigin = normalizeLoopbackOrigin(request?.origin) || reqOrigin;
+          const targetOrigin = allowedSet.has(reqTargetOrigin) ? reqTargetOrigin : reqOrigin;
+          const safeCsrfToken = (targetOrigin === reqOrigin && typeof request?.csrfToken === 'string' && request.csrfToken.trim())
+            ? request.csrfToken.trim()
+            : undefined;
+          const result = await getTokenHistoryResponse({
+            force: request.force === true,
+            knownRevision: request.knownRevision,
+            knownAccountKey: request.knownAccountKey,
+            ...(targetOrigin ? { origin: targetOrigin } : {}),
+            ...(safeCsrfToken ? { csrfToken: safeCsrfToken } : {})
+          });
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify(result));
           return;

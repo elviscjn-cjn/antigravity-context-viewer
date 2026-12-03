@@ -1007,13 +1007,26 @@ test('真 Chromium CDP 全闭环：底栏账号胶囊、#123/#124/#106、Accent 
       await new Promise((r) => setTimeout(r, 240));
       const nameAfterSwitch = sr.getElementById('ag-sa-name').textContent.trim();
       const planAfterSwitch = sr.getElementById('ag-sa-plan').textContent.trim();
+      const quotaRingEl = sr.getElementById('ag-sa-quota-ring');
+      const arc5hFill = sr.getElementById('ag-sa-quota-5h-fill');
+      const arcWeekFill = sr.getElementById('ag-sa-quota-week-fill');
+      const dualRingInfo = {
+        exists: Boolean(quotaRingEl && arc5hFill && arcWeekFill),
+        hidden: Boolean(quotaRingEl?.hidden),
+        d5h: arc5hFill?.getAttribute?.('d') || '',
+        dWeek: arcWeekFill?.getAttribute?.('d') || '',
+        dash5h: arc5hFill?.getAttribute?.('stroke-dasharray') || '',
+        dashWeek: arcWeekFill?.getAttribute?.('stroke-dasharray') || '',
+        hasNativeTitle: Boolean(quotaRingEl?.getAttribute?.('title'))
+      };
 
-      // 侧栏折叠窄宽验证纯头像态
+      // 侧栏折叠窄宽验证：头像与双弧环共存
       const sidebarEl = document.getElementById('host-sidebar');
       sidebarEl.classList.add('collapsed');
       api.syncSidebarAccountForTest?.();
       await new Promise((r) => setTimeout(r, 80));
       const compactAttr = saHost.getAttribute('data-compact');
+      const compactRingVisible = Boolean(quotaRingEl && !quotaRingEl.hidden && getComputedStyle(quotaRingEl).display !== 'none');
       sidebarEl.classList.remove('collapsed');
       api.syncSidebarAccountForTest?.();
 
@@ -1039,7 +1052,9 @@ test('真 Chromium CDP 全闭环：底栏账号胶囊、#123/#124/#106、Accent 
         confirmRemoved,
         nameAfterSwitch,
         planAfterSwitch,
+        dualRingInfo,
         compactAttr,
+        compactRingVisible,
         nativeSettingsOpens: window.__hostState.nativeSettingsOpens,
         settingsModalVisible: !document.getElementById('real-settings-backdrop').hidden
       };
@@ -1060,8 +1075,14 @@ test('真 Chromium CDP 全闭环：底栏账号胶囊、#123/#124/#106、Accent 
     assert.equal(sidebarCheck.activeAfterCancel, 'Demo Ultra', '登录取消必须保留原账号');
     assert.equal(sidebarCheck.confirmRemoved, true, '快捷切号菜单必须移除多余的底部二次确认条，支持单击直切');
     assert.equal(sidebarCheck.nameAfterSwitch, 'Dev Pro', '宿主确认切号后胶囊名称必须同步更新');
-    assert.equal(sidebarCheck.planAfterSwitch, 'Google AI Pro', '宿主确认切号后胶囊套餐必须同步更新');
-    assert.equal(sidebarCheck.compactAttr, 'true', '侧栏折叠窄宽必须切换为头像入口态');
+    assert.equal(sidebarCheck.planAfterSwitch, 'Pro', '宿主确认切号后 Google AI Pro 胶囊套餐必须精简显示为 Pro');
+    assert.equal(sidebarCheck.dualRingInfo.exists, true, 'Pro 标签右侧必须渲染双弧模型用量圆环');
+    assert.equal(sidebarCheck.dualRingInfo.hidden, false, '已登录状态下双弧模型用量圆环必须可见');
+    assert.equal(sidebarCheck.dualRingInfo.hasNativeTitle, false, '双弧圆环不得挂原生 title 与自绘短提示重叠');
+    assert.ok(sidebarCheck.dualRingInfo.d5h.includes('A 7.6 7.6 0 0 1'), '上圆弧必须为 5h 劣弧');
+    assert.ok(sidebarCheck.dualRingInfo.dWeek.includes('A 7.6 7.6 0 1 1'), '下圆弧必须为周用量优弧');
+    assert.equal(sidebarCheck.compactAttr, 'true', '侧栏折叠窄宽必须切换为紧凑态');
+    assert.equal(sidebarCheck.compactRingVisible, true, '侧栏折叠窄宽时双弧圆环必须仍可见可操作');
     assert.ok(sidebarCheck.nativeSettingsOpens >= 1, '菜单「设置」与原生登录指引必须打开原生 Settings');
     assert.equal(sidebarCheck.settingsModalVisible, true);
 

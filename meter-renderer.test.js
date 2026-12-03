@@ -10271,7 +10271,7 @@ test('上下文直达无闪烁 + 底栏消除硬裁切自适应换行 + 悬浮�
   assert.doesNotMatch(stylesSrc, /\.csb-text\s*\{[^}]*max-width:\s*72px/);
   assert.match(stylesSrc, /\.composer-status-bar\s*\{[^}]*flex-wrap:\s*wrap;[^}]*overflow:\s*visible;/s);
   assert.match(stylesSrc, /\.csb-quota-pill\s*\{[^}]*overflow:\s*visible;/s);
-  assert.match(mainSrc, /#composer-status-bar\s*\{[^}]*flex-wrap:\s*nowrap\s*!important;[^}]*height:\s*22px\s*!important;[^}]*overflow:\s*hidden\s*!important;/s);
+  assert.match(mainSrc, /#composer-status-bar\s*\{[^}]*flex-wrap:\s*wrap\s*!important;[^}]*height:\s*auto\s*!important;[^}]*overflow:\s*hidden\s*!important;/s);
   assert.match(mainSrc, /#composer-status-bar\s+\.csb-text\s*\{[^}]*max-width:\s*none\s*!important;[^}]*overflow:\s*visible\s*!important;/s);
   assert.match(mainSrc, /#composer-status-bar\s+\.csb-quota-pill\s*\{[^}]*overflow:\s*visible\s*!important;/s);
 
@@ -12181,4 +12181,432 @@ test('嵌套检查点会话归属隔离：外层 A + 内层 checkpoint.conversat
     hA.sandbox?.__AGContextMeter?.dispose?.();
     hB.sandbox?.__AGContextMeter?.dispose?.();
   }
+});
+
+test('顶栏组合回归 (#169+#178+#177): 分屏聚焦/锁定/无pane-id对齐、右窗格无IDE按钮仅挂一套胶囊、WCO精准扣减与清除旧窗格留白', async () => {
+  const A = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  const B = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+
+  const makeEl = (doc, tag = 'DIV') => {
+    const n = doc.createElement();
+    n.tagName = tag;
+    n.isConnected = true;
+    n.insertBefore = (child, ref) => {
+      if (child.parentElement && Array.isArray(child.parentElement.children)) {
+        child.parentElement.children = child.parentElement.children.filter(x => x !== child);
+      }
+      child.parentElement = n;
+      child.isConnected = true;
+      n.children = n.children.filter(x => x !== child);
+      const idx = ref ? n.children.indexOf(ref) : -1;
+      if (idx >= 0) n.children.splice(idx, 0, child);
+      else n.children.push(child);
+      return child;
+    };
+    Object.defineProperty(n, 'nextSibling', {
+      get() {
+        if (!n.parentElement) return null;
+        const idx = n.parentElement.children.indexOf(n);
+        return idx >= 0 ? (n.parentElement.children[idx + 1] || null) : null;
+      }
+    });
+    n.contains = (target) => {
+      let cur = target;
+      while (cur) {
+        if (cur === n) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    };
+    n.closest = (sel) => {
+      let cur = n;
+      while (cur) {
+        const s = String(sel || '');
+        if (s.includes('@container/titlebar') && String(cur.className || '').includes('@container/titlebar')) return cur;
+        if (s.includes('data-pane-id') && cur.getAttribute?.('data-pane-id') != null) return cur;
+        if (s.includes('data-ag-ws-owned') && cur.getAttribute?.('data-ag-ws-owned') != null) return cur;
+        if (s.includes('data-om-main-capsule-host') && cur.getAttribute?.('data-om-main-capsule-host') != null) return cur;
+        if (s.includes('#ag-session-status-pill-host') && cur.id === 'ag-session-status-pill-host') return cur;
+        if (s.includes('absolute.right-0') && String(cur.className || '').includes('absolute') && String(cur.className || '').includes('right-0')) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    };
+    n.querySelectorAll = (sel) => {
+      const out = [];
+      const walk = (node) => {
+        for (const ch of node.children || []) {
+          const s = String(sel || '');
+          const t = String(ch.tagName || '').toUpperCase();
+          if (s.includes('@container/titlebar') && String(ch.className || '').includes('@container/titlebar')) out.push(ch);
+          else if (s.includes('close-pane-button') && ch.getAttribute?.('data-testid') === 'close-pane-button') out.push(ch);
+          else if (s.includes('pane-titlebar-toolbar') && ch.getAttribute?.('data-testid') === 'pane-titlebar-toolbar') out.push(ch);
+          else if (s.includes('aria-hidden') && ch.getAttribute?.('aria-hidden') === 'true') out.push(ch);
+          else if (s.includes('button') && (t === 'BUTTON' || ch.getAttribute?.('role') === 'button')) out.push(ch);
+          walk(ch);
+        }
+      };
+      walk(n);
+      return out;
+    };
+    n.querySelector = (sel) => n.querySelectorAll(sel)[0] || null;
+    return n;
+  };
+
+  const h = harness(session());
+  const api = h.sandbox.__AGContextMeter;
+  const doc = h.sandbox.document;
+  if (!doc.head) doc.head = makeEl(doc, 'HEAD');
+  h.sandbox.window.innerWidth = 1440;
+  h.sandbox.window.outerWidth = 1440;
+  h.sandbox.navigator = {
+    platform: 'Win32',
+    windowControlsOverlay: {
+      visible: true,
+      getTitlebarAreaRect: () => ({ left: 0, top: 0, right: 1302, bottom: 40, width: 1302, height: 40 })
+    }
+  };
+
+  const makeSplitPane = (paneId, cascadeId, rect, withIdeBtn) => {
+    const pane = makeEl(doc, 'DIV');
+    pane.setAttribute('data-pane-id', paneId);
+    const tb = makeEl(doc, 'DIV');
+    tb.id = `tb-${paneId}`;
+    tb.className = 'flex w-full min-w-0 select-none items-center justify-between @container/titlebar';
+    tb.getBoundingClientRect = () => rect;
+    const leftGrp = makeEl(doc, 'DIV');
+    const titleSpan = makeEl(doc, 'SPAN');
+    titleSpan.textContent = paneId;
+    leftGrp.appendChild(titleSpan);
+    const rightGrp = makeEl(doc, 'DIV');
+    rightGrp.className = 'flex items-center shrink-0';
+    const moreBtn = makeEl(doc, 'BUTTON');
+    moreBtn.setAttribute('aria-label', 'More actions');
+    moreBtn.textContent = '⋮';
+    moreBtn.getBoundingClientRect = () => ({ top: 8, left: rect.right - 216, right: rect.right - 192, bottom: 32, width: 24, height: 24 });
+    const closeBtn = makeEl(doc, 'BUTTON');
+    closeBtn.setAttribute('data-testid', 'close-pane-button');
+    closeBtn.getBoundingClientRect = () => ({ top: 8, left: rect.right - 208, right: rect.right - 184, bottom: 32, width: 24, height: 24 });
+    rightGrp.appendChild(moreBtn);
+    rightGrp.appendChild(closeBtn);
+    if (withIdeBtn) {
+      const ideBtn = makeEl(doc, 'BUTTON');
+      ideBtn.textContent = 'Install IDE';
+      ideBtn.getBoundingClientRect = () => ({ top: 8, left: rect.right - 230, right: rect.right - 170, bottom: 32, width: 60, height: 24 });
+      rightGrp.appendChild(ideBtn);
+    }
+    tb.appendChild(leftGrp);
+    tb.appendChild(rightGrp);
+
+    const convView = makeEl(doc, 'DIV');
+    convView.setAttribute('data-testid', 'conversation-view');
+    convView.setAttribute('data-cascade-id', cascadeId);
+    pane.appendChild(tb);
+    pane.appendChild(convView);
+    return { pane, tb, rightGrp, moreBtn, closeBtn, convView };
+  };
+
+  const left = makeSplitPane('pane-left', A, { top: 0, left: 0, right: 720, bottom: 40, width: 720, height: 40 }, false);
+  const right = makeSplitPane('pane-right', B, { top: 0, left: 720, right: 1440, bottom: 40, width: 720, height: 40 }, false);
+  let enablePaneDom = true;
+  let allMountedCapsules = [];
+
+  // 紧凑 topRight 已自带 138px 右偏移 -> computeWindowControlsWidth 必须返回 0
+  const topRight = makeEl(doc, 'DIV');
+  topRight.className = 'absolute right-0 z-50 flex items-center shrink-0';
+  topRight.style.top = '0px';
+  topRight.getBoundingClientRect = () => ({ top: 0, left: 1262, right: 1302, bottom: 40, width: 40, height: 40 });
+  const auxToggle = makeEl(doc, 'BUTTON');
+  auxToggle.setAttribute('data-testid', 'toggle-aux-sidebar');
+  topRight.appendChild(auxToggle);
+
+  doc.querySelectorAll = (sel) => {
+    const s = String(sel || '');
+    if (s.includes('data-om-main-capsule-host')) {
+      return allMountedCapsules.filter(x => x.isConnected);
+    }
+    if (s.includes('@container/titlebar')) return [right.tb, left.tb];
+    if (s.includes('[data-testid="conversation-view"][data-cascade-id]')) {
+      return enablePaneDom ? [left.convView, right.convView] : [];
+    }
+    if (s.includes('toggle-aux-sidebar')) return [auxToggle];
+    if (s.includes('button')) return [...left.tb.querySelectorAll('button'), ...right.tb.querySelectorAll('button')];
+    return [];
+  };
+  doc.querySelector = (sel) => {
+    const s = String(sel || '');
+    if (s.includes('toggle-aux-sidebar')) return auxToggle;
+    if (s.includes('@container/titlebar')) return right.tb;
+    return null;
+  };
+  h.sandbox.window.AGMorphIndicatorToolbar = {
+    createMorphIndicatorToolbarController() {
+      let mounted = false;
+      return {
+        mount() { mounted = true; return makeEl(doc, 'DIV'); },
+        render() {},
+        setRetracted() {},
+        closeAll() {},
+        destroy() { mounted = false; },
+        getState() { return { mounted, widthTier: 'full', retracted: false, statusPinMode: 'auto' }; }
+      };
+    }
+  };
+
+  try {
+    // 1. 宿主已留 138px -> WCO 新增留白必须为 0
+    assert.equal(api.computeWindowControlsWidthForTest(topRight), 0, '宿主已留 138px 时插件新增留白应为 0');
+
+    // 2. 分屏聚焦右窗格 B 且无 IDE 按钮：顶栏与胶囊均跟到右侧，且全局只挂一套胶囊，点击后焦点仍在右侧
+    h.sandbox.location.pathname = `/c/${A}+${B}`;
+    h.sandbox.location.search = `?focused=${B}`;
+    h.tick();
+    assert.equal(api.findHostTitlebarForTest(), right.tb);
+    api.syncMainCapsuleForTest();
+    const stRight = api.getMainCapsuleState();
+    assert.equal(stRight.mounted, true);
+    assert.equal(stRight.anchorKind, 'container-titlebar-toolbar-fallback');
+    const capIdx = right.rightGrp.children.findIndex(c => c.id === 'ag-om-main-capsule-host');
+    const menuIdx = right.rightGrp.children.indexOf(right.moreBtn);
+    assert.ok(capIdx >= 0 && capIdx === menuIdx - 1, '右窗格聚焦+无IDE按钮时胶囊必须挂在右窗格 ⋮ 紧左侧');
+    assert.equal(left.rightGrp.children.some(c => c.id === 'ag-om-main-capsule-host'), false, '左窗格不得重复挂载第二套胶囊');
+    assert.equal(h.sandbox.location.search, `?focused=${B}`, '胶囊挂载与交互不得抢走右窗格焦点');
+
+    // 3a. 宿主已留 138px 时：新增留白为 0，不额外注入 titlebar padding-right
+    api.syncWindowControlsOverlayForTest();
+    assert.equal(right.tb.getAttribute('data-ag-wco-rightmost'), 'true');
+    assert.equal(left.tb.getAttribute('data-ag-wco-rightmost'), null);
+    const fixStyleZero = doc.getElementById('ag-topbar-host-fix');
+    assert.doesNotMatch(fixStyleZero.textContent, /\[class\*="@container\/titlebar"\]\[data-ag-wco-rightmost="true"\]\s*\{[^}]*padding-right/);
+
+    // 3b. 宿主未预留控件区（按钮紧贴右边缘 1436）且双分屏时：仅最右顶栏注入精准留白，不误伤左窗格
+    topRight.getBoundingClientRect = () => ({ top: 0, left: 1400, right: 1440, bottom: 40, width: 40, height: 40 });
+    right.closeBtn.getBoundingClientRect = () => ({ top: 8, left: 1412, right: 1436, bottom: 32, width: 24, height: 24 });
+    assert.equal(api.computeWindowControlsWidthForTest(topRight), 138);
+    api.syncWindowControlsOverlayForTest();
+    const fixStylePad = doc.getElementById('ag-topbar-host-fix');
+    assert.match(fixStylePad.textContent, /\[class\*="@container\/titlebar"\]\[data-ag-wco-rightmost="true"\]/);
+    assert.ok(api.getWcoMetricsForTest().titlebarWcoPad > 0);
+
+    // 4. 锁定左窗格 A 后顶栏跟随到左窗格；无 data-pane-id 时按视觉坐标对齐
+    const pills = h.elements.get('ctx-scope-pills')?.children || [];
+    assert.equal(pills.length, 2);
+    pills[0].click();
+    assert.equal(api.findHostTitlebarForTest(), left.tb);
+    enablePaneDom = false;
+    assert.equal(api.findHostTitlebarForTest(), left.tb, '无 data-pane-id 时应按视觉坐标 left 升序对齐左窗格');
+    pills[1].click();
+    assert.equal(api.findHostTitlebarForTest(), right.tb, '无 data-pane-id 时应按视觉坐标 left 升序对齐右窗格');
+  } finally {
+    api.dispose();
+  }
+});
+
+test('Issue #173 (Prism 等价夹具): 状态胶囊锚点跳过 aria-hidden 氛围层与第三方定位层，正常命中会话标题栏', () => {
+  const h = harness(session());
+  const api = h.sandbox.__AGContextMeter;
+  const doc = h.sandbox.document;
+  try {
+    const makeNode = (tag = 'DIV') => {
+      const n = doc.createElement();
+      n.tagName = tag;
+      n.isConnected = true;
+      n.closest = () => null;
+      n.querySelector = () => null;
+      n.querySelectorAll = () => [];
+      return n;
+    };
+
+    const parent = makeNode('DIV');
+    const realTitlebar = makeNode('DIV');
+    realTitlebar.id = 'real-session-titlebar';
+    realTitlebar.className = 'flex items-center justify-between @container/titlebar';
+    realTitlebar.getBoundingClientRect = () => ({ top: 0, left: 260, right: 1440, bottom: 40, width: 1180, height: 40 });
+
+    // 1. 第三方无障碍隐藏氛围层（Obsidian Prism .ag-cs-conv-aura-host，贴底 32%）
+    const prismAura = makeNode('DIV');
+    prismAura.className = 'ag-cs-conv-aura-host';
+    prismAura.setAttribute('aria-hidden', 'true');
+    prismAura.style.position = 'absolute';
+    prismAura.style.bottom = '0px';
+    prismAura.getBoundingClientRect = () => ({ top: 560, left: 260, right: 1440, bottom: 820, width: 1180, height: 260 });
+
+    // 2. 第三方绝对定位浮层（无 aria-hidden，贴底定位）
+    const thirdPartyOverlay = makeNode('DIV');
+    thirdPartyOverlay.className = 'third-party-floating-widget';
+    thirdPartyOverlay.style.position = 'absolute';
+    thirdPartyOverlay.style.bottom = '12px';
+    thirdPartyOverlay.getBoundingClientRect = () => ({ top: 680, left: 280, right: 520, bottom: 760, width: 240, height: 80 });
+
+    const convView = makeNode('DIV');
+    convView.setAttribute('data-testid', 'conversation-view');
+    convView.setAttribute('data-cascade-id', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+    convView.getBoundingClientRect = () => ({ top: 40, left: 260, right: 1440, bottom: 820, width: 1180, height: 780 });
+
+    // 挂载顺序：realTitlebar -> thirdPartyOverlay -> prismAura -> convView
+    parent.appendChild(realTitlebar);
+    parent.appendChild(thirdPartyOverlay);
+    parent.appendChild(prismAura);
+    parent.appendChild(convView);
+    const linkSiblings = (arr) => {
+      for (let i = 0; i < arr.length; i++) {
+        arr[i].previousElementSibling = i > 0 ? arr[i - 1] : null;
+        arr[i].nextElementSibling = i < arr.length - 1 ? arr[i + 1] : null;
+      }
+    };
+    linkSiblings(parent.children);
+
+    doc.querySelectorAll = (sel) => {
+      const s = String(sel || '');
+      if (s.includes('conversation-view')) return [convView];
+      if (s.includes('@container/titlebar')) return [realTitlebar];
+      return [];
+    };
+
+    const anchor = api.findSessionFourViewsAnchorForTest();
+    assert.ok(anchor, '应返回会话四视角锚点');
+    assert.equal(anchor.headerEl, realTitlebar, '必须跳过 prismAura 和 thirdPartyOverlay，回溯命中真实标题栏');
+    assert.notEqual(anchor.headerEl, prismAura, '绝不得把 .ag-cs-conv-aura-host 误判为会话标题栏');
+    assert.notEqual(anchor.headerEl, thirdPartyOverlay, '绝不得把第三方绝对定位浮层误判为会话标题栏');
+    assert.equal(api.findMainConversationHeaderForTest(), realTitlebar, '主会话头必须解析到真实标题栏');
+
+    // 验证当 parent 下无合法兄弟时（只有装饰层），安全回退到 @container/titlebar
+    parent.children = [prismAura, thirdPartyOverlay, convView];
+    linkSiblings(parent.children);
+    const anchorOnlyDecor = api.findSessionFourViewsAnchorForTest();
+    assert.equal(anchorOnlyDecor.headerEl, null, '前置兄弟全为装饰层时 headerEl 应返回 null 交由顶栏兜底');
+    assert.equal(api.findMainConversationHeaderForTest(), realTitlebar, '兜底必须准确命中真实 @container/titlebar');
+  } finally {
+    api.dispose();
+  }
+});
+
+test('Issue #171: 右上角经典数字条切换、四视角关闭入口、底栏放大字号防溢出换行', () => {
+  const h = harness(session());
+  const api = h.sandbox.__AGContextMeter;
+  try {
+    // 1. 默认五槽位胶囊 -> 切 classic 经典数字条 -> 切 off 隐藏
+    assert.equal(api.getTopbarUsageStyle(), 'capsule');
+    api.setTopbarUsageStyle('classic', { persist: false });
+    assert.equal(api.getTopbarUsageStyle(), 'classic');
+    assert.equal(api.getMainCapsuleEnabled(), false);
+    assert.equal(h.host.getAttribute('data-topbar-usage-style'), 'classic');
+    assert.equal(h.host.getAttribute('data-morph-topbar'), null, '经典数字条模式不得残留 data-morph-topbar 隐藏 .ag-unit');
+
+    api.setTopbarUsageStyle('off', { persist: false });
+    assert.equal(api.getTopbarUsageStyle(), 'off');
+    assert.equal(h.host.getAttribute('data-topbar-usage-style'), 'off');
+
+    // 2. 四视角标签关闭入口有效
+    api.setSessionFourViewsEnabled(false, { persist: false });
+    assert.equal(api.getSessionFourViewsEnabled(), false);
+    api.setSessionFourViewsEnabled(true, { persist: false });
+    assert.equal(api.getSessionFourViewsEnabled(), true);
+
+    // 3. 底栏样式允许换行防裁切（放大字号下不再固定 nowrap + height:26px 向左裁切「就绪」）
+    const csbStyle = h.sandbox.document.getElementById('ag-csb-host-styles')?.textContent || '';
+    if (csbStyle) {
+      assert.match(csbStyle, /#composer-status-bar\s*\{[^}]*flex-wrap:\s*wrap\s*!important/s);
+      assert.match(csbStyle, /#composer-status-bar\[data-font-scale="large"\][^{]*\{[^}]*height:\s*auto\s*!important/s);
+    }
+  } finally {
+    api.dispose();
+  }
+});
+
+test('经典顶栏 v0.9.3 原版组件还原：五项 SVG/DOM 结构、与五槽位胶囊互斥切换及无 Open IDE 按钮兜底', () => {
+  const srcMain = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'main.js'), 'utf8');
+  const startIdx = srcMain.indexOf('function mountOrUpdateClassicTopbarStrip(');
+  const endIdx = srcMain.indexOf('function setTopbarUsageStyle(', startIdx);
+  assert.ok(startIdx > 0 && endIdx > startIdx, 'mountOrUpdateClassicTopbarStrip 必须存在');
+  const slice = srcMain.slice(startIdx, endIdx);
+  // 校验复用了 v0.9.3 五项原版节点与 SVG，且不含旧图二大按钮 class
+  for (const token of [
+    'id="badge-quota"', 'id="quota-ring-svg"', 'id="quota-ring-fill"', 'id="quota-badge-val"', 'id="quota-badge-tag"',
+    'id="badge"', 'id="ring-svg"', 'id="ring-track"', 'id="ring-fill"', 'id="badge-pct-val"', 'id="bar-wrap" class="sr-only"',
+    'id="badge-speed"', 'id="badge-speed-icon"', 'id="badge-speed-wait-svg"', 'id="speed-amount"',
+    'id="badge-tokens"', 'class="token-fire-dot"', 'id="token-amount"',
+    'id="badge-cli"', 'class="cli-icon"', 'id="cli-label"',
+    'triggerLaunchCli'
+  ]) {
+    assert.ok(slice.includes(token), `经典顶栏必须包含 v0.9.3 原版标识: ${token}`);
+  }
+  assert.ok(!slice.includes('data-classic-qdot') && !slice.includes('data-classic-cbar'), '不得残留图二的简化描边按钮实现');
+
+  // 验证五槽位胶囊 -> 经典 -> 五槽位胶囊 切换状态互斥与经典样式隔离
+  const h = harness(session());
+  const api = h.sandbox.__AGContextMeter;
+  try {
+    assert.equal(api.getTopbarUsageStyle(), 'capsule');
+    api.setTopbarUsageStyle('classic', { persist: false });
+    assert.equal(api.getTopbarUsageStyle(), 'classic');
+    assert.equal(api.getMainCapsuleEnabled(), false);
+    assert.equal(h.host.getAttribute('data-topbar-usage-style'), 'classic');
+    api.setTopbarUsageStyle('capsule', { persist: false });
+    assert.equal(api.getTopbarUsageStyle(), 'capsule');
+    assert.equal(api.getMainCapsuleEnabled(), true);
+    assert.equal(h.host.getAttribute('data-topbar-usage-style'), 'capsule');
+  } finally {
+    api.dispose();
+  }
+});
+
+test('经典顶栏双入口交互与侧栏双弧额度环回归：顶底径向开关独立、八项列表互斥与侧栏状态一致性', () => {
+  const srcMain = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'main.js'), 'utf8');
+  const srcSettings = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
+  const srcSidebar = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'sidebar-account.js'), 'utf8');
+
+  // 1. 经典顶栏源码校验：额度环悬停打开八项列表（传实际节点）、上下文环遵循 radialTopbarEnabled 分支与交接清理
+  assert.ok(srcMain.includes('openPanelPicker(CLASSIC_QUOTA_RING_ANCHOR, { viaHover: true, anchorEl: bQuotaEl })'), '经典额度环悬停必须传入实际节点打开八项列表');
+  assert.ok(srcMain.includes("toggleRadialMenu('topbar', bCtxEl)"), '经典上下文环必须沿用 v0.9.3 分支传入实际圆环节点');
+  assert.ok(srcMain.includes('ag-ns-sw-radialTopbar') || srcSettings.includes('ag-ns-sw-radialTopbar'), '设置页必须保留独立的顶栏径向展开开关');
+
+  // 2. 顶部开/底部关 与 顶部关/底部开 独立性校验
+  const store = new Map();
+  const mockLs = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+    removeItem: (k) => { store.delete(k); }
+  };
+  const h = harness(session(), { localStorage: mockLs });
+  const api = h.sandbox.__AGContextMeter;
+  try {
+    api.setTopbarUsageStyle('classic', { persist: false });
+    api.setRadialTopbarEnabledForTest(true, { persist: true });
+    api.setRadialBottombarEnabledForTest(false, { persist: true });
+    let rs = api.getRadialMenuStateForTest();
+    assert.equal(rs.radialTopbarEnabled, true, '顶部开时 radialTopbarEnabled 必须为 true');
+    assert.equal(rs.radialBottombarEnabled, false, '底部关时 radialBottombarEnabled 必须为 false');
+    assert.equal(store.get('ag_radial_topbar_enabled'), 'true');
+    assert.equal(store.get('ag_radial_bottombar_enabled'), 'false');
+
+    api.setRadialTopbarEnabledForTest(false, { persist: true });
+    api.setRadialBottombarEnabledForTest(true, { persist: true });
+    rs = api.getRadialMenuStateForTest();
+    assert.equal(rs.radialTopbarEnabled, false, '顶部关时 radialTopbarEnabled 必须为 false');
+    assert.equal(rs.radialBottombarEnabled, true, '底部开时 radialBottombarEnabled 必须为 true');
+    assert.equal(store.get('ag_radial_topbar_enabled'), 'false');
+    assert.equal(store.get('ag_radial_bottombar_enabled'), 'true');
+
+    // 切回五槽位胶囊后清理顶部径向浮层，不残留
+    api.setRadialTopbarEnabledForTest(true, { persist: false });
+    api.openRadialMenuForTest('topbar', h.elements.get('badge'));
+    assert.equal(api.getRadialMenuStateForTest().open, true);
+    api.setTopbarUsageStyle('capsule', { persist: false });
+    assert.equal(api.getRadialMenuStateForTest().open, false, '切回五槽位胶囊后顶部径向浮层必须自动清理');
+  } finally {
+    api.dispose();
+  }
+
+  // 3. 侧栏双弧额度环独立模块验证：分弧提示、详情卡、回退池标注、单周期未知、无 Credits 省略、退出隐藏
+  const { createSidebarAccountController } = require('./src/renderer/sidebar-account.js');
+  assert.ok(typeof createSidebarAccountController === 'function');
+  assert.ok(srcSidebar.includes('ag-sidebar-quota-portal-host'), '侧栏双弧短提示与详情卡必须挂载于独立顶层 Portal 避免 overflow 裁切');
+  assert.ok(srcSidebar.includes('ag-sa-quota-manage-btn'), '详情卡必须包含管理用量入口按钮');
+  assert.ok(srcSidebar.includes('isFallbackPool'), '侧栏双弧数据解析必须显式追踪并标注回退额度池');
+
+  // 4. Issue #171 底栏放大字号 + tight 宽度允许换行与 safe flex-end，及 token-history 未校验归档不污染 accountScopeKey
+  assert.ok(srcMain.includes('justify-content: safe flex-end !important;'), '底栏必须使用 safe flex-end 防止极端窄窗向左侧越界裁切就绪状态');
+  assert.ok(srcMain.includes('#composer-status-bar[data-csb-width="tight"] {\n          flex-wrap: wrap !important;'), 'tight 模式下仍须允许换行并保持自动高度');
+  assert.ok(srcMain.includes('const canSwitchQuotaScope = payload.accountScopeVerified !== false;'), '共享磁盘未校验归档邮箱不得篡改当前窗口 quotaState.accountScopeKey');
 });
