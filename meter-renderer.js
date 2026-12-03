@@ -1,6 +1,6 @@
 (function () {
-  const METER_VERSION = '0.9.6';
-  const METER_DISPLAY_VERSION = '0.9.6';
+  const METER_VERSION = '0.9.7';
+  const METER_DISPLAY_VERSION = '0.9.7';
 
   'use strict';
   const __hasCustomHostTransport = typeof globalThis !== 'undefined'
@@ -21380,7 +21380,7 @@
         aria-label="Antigravity Context Meter" data-i18n-aria="panel.ctx.fullName">💬 当前会话上下文</span>
     </div>
     <div class="panel-header-actions ctx-header-actions">
-      <span id="v" class="panel-version-text">0.9.6</span>
+      <span id="v" class="panel-version-text">0.9.7</span>
       <!-- 插件面板三语言快速切换分段按钮 -->
       <div id="panel-lang-top-segmented" class="ctx-segmented ctx-lang-top-segmented" role="group" aria-label="插件面板语言"
         data-i18n-aria="settings.panelLang.aria">
@@ -23753,7 +23753,7 @@
         data-i18n="tokens.title">本机已记录用量</span>
     </div>
     <div class="panel-header-actions">
-      <span id="v-tokens" class="panel-version-text">0.9.6</span>
+      <span id="v-tokens" class="panel-version-text">0.9.7</span>
       <button id="close-tokens" class="panel-icon-btn" type="button" aria-label="收起详情"
         data-i18n-aria="header.close.aria">×</button>
     </div>
@@ -24977,7 +24977,7 @@
     <div style="display:flex;align-items:center;gap:6px">
       <span id="up-pop-title" style="font-weight:600;font-size:12px;color:var(--ag-text-primary)"
         data-i18n="update.title">🚀 检查更新</span>
-      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">0.9.6</span>
+      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">0.9.7</span>
     </div>
     <button id="btn-close-update-pop" class="panel-icon-btn" type="button"
       style="padding:1px 5px;font-size:13px">×</button>
@@ -136778,7 +136778,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       contextBudget: effectiveContextBudget,
       model: modelName,
       modelLabel: modelName,
-      version: typeof METER_DISPLAY_VERSION === 'string' ? METER_DISPLAY_VERSION : 'v0.9.6'
+      version: typeof METER_DISPLAY_VERSION === 'string' ? METER_DISPLAY_VERSION : 'v0.9.7'
     };
     const mergedData = sessionViewsMockDataOverrideForTest
       ? { ...baseData, ...sessionViewsMockDataOverrideForTest }
@@ -150068,7 +150068,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '22ce4e2c3554c0c0',
+    buildId: '48443e76e341cdb8',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
