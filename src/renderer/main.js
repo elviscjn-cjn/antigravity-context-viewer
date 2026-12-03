@@ -39392,16 +39392,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     // 先做纯属性/文本轻量判定，避免对长会话数百个无关按钮调用 getComputedStyle 引发全页样式重算
     const cls = String(btn.className || '');
     const testId = String(btn.getAttribute?.('data-testid') || '').toLowerCase();
-    let matched = cls.includes('native-open-ide-btn') || testId.includes('open-ide');
+    let matched = cls.includes('native-open-ide-btn') || testId.includes('open-ide') || testId.includes('install-ide');
     if (!matched) {
       const rawTxt = String(btn.textContent || '');
       if (rawTxt.length <= 24) {
         const label = rawTxt.replace(/\s+/g, ' ').trim();
-        if (label && /^(打开\s*IDE|Open\s*IDE|開啟\s*IDE)$/i.test(label)) matched = true;
+        if (label && /^(打开\s*IDE|Open\s*IDE|開啟\s*IDE|安装\s*IDE|Install\s*IDE|安裝\s*IDE)$/i.test(label)) matched = true;
       }
       if (!matched) {
         const ariaOrTitle = String(btn.getAttribute?.('aria-label') || btn.getAttribute?.('title') || '').replace(/\s+/g, ' ').trim();
-        if (ariaOrTitle && /^(打开\s*IDE|Open\s*IDE|開啟\s*IDE)$/i.test(ariaOrTitle)) matched = true;
+        if (ariaOrTitle && /^(打开\s*IDE|Open\s*IDE|開啟\s*IDE|安装\s*IDE|Install\s*IDE|安裝\s*IDE)$/i.test(ariaOrTitle)) matched = true;
       }
     }
     if (!matched) return false;
@@ -39413,27 +39413,130 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return true;
   }
 
+  function isUsableNativeHeaderActionButton(btn) {
+    if (!btn || btn.hidden) return false;
+    const tag = String(btn.tagName || '').toUpperCase();
+    const role = String(btn.getAttribute?.('role') || '').toLowerCase();
+    if (tag !== 'BUTTON' && role !== 'button') return false;
+    if (isNodeInsideAuxOrSystemControls(btn)) return false;
+    const testId = String(btn.getAttribute?.('data-testid') || '').toLowerCase();
+    if (testId === 'toggle-aux-sidebar') return false;
+    if (btn.id === 'ag-wco-spacer' || btn.id === 'ag-context-meter') return false;
+    if (btn.getAttribute?.('aria-hidden') === 'true') return false;
+    if (btn.closest?.('[data-ag-ws-owned], [data-om-main-capsule-host], #ag-om-main-capsule-host, #ag-context-meter, #ag-session-status-pill-host, #ag-topbar-ws-controls, #ag-theme-tri-switch-host, #ag-om-session-tabs-host, [aria-hidden="true"]')) {
+      return false;
+    }
+    try {
+      const cs = typeof getComputedStyle === 'function' ? getComputedStyle(btn) : null;
+      if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+    } catch { }
+    return true;
+  }
+
+  function findFallbackHeaderActionButton(headerEl) {
+    if (!headerEl || typeof headerEl.querySelectorAll !== 'function') return null;
+    if (isNodeInsideAuxOrSystemControls(headerEl)) return null;
+
+    // 1. 优先宿主显式工具栏容器 [data-testid="pane-titlebar-toolbar"]
+    const toolbars = Array.from(headerEl.querySelectorAll('[data-testid="pane-titlebar-toolbar"]'))
+      .filter((tb) => !isNodeInsideAuxOrSystemControls(tb));
+    for (const tb of toolbars) {
+      const tbBtns = Array.from(tb.querySelectorAll('button, [role="button"]')).filter(isUsableNativeHeaderActionButton);
+      if (tbBtns.length > 0) return tbBtns[0];
+    }
+
+    // 2. 沿单子包装层下探（最多 3 层）找到左右分栏行，取最右侧非插件子分组内的首个原生按钮（如 ⋮）
+    let row = headerEl;
+    for (let depth = 0; depth < 3; depth += 1) {
+      const rawChildren = Array.from(row.children || []).filter((ch) => (
+        ch
+        && !ch.hidden
+        && ch.getAttribute?.('aria-hidden') !== 'true'
+        && ch.getAttribute?.('data-ag-ws-owned') == null
+        && ch.getAttribute?.('data-om-main-capsule-host') == null
+        && ch.id !== 'ag-om-main-capsule-host'
+        && ch.id !== 'ag-context-meter'
+      ));
+      if (rawChildren.length === 1) {
+        const onlyChild = rawChildren[0];
+        const tag = String(onlyChild.tagName || '').toUpperCase();
+        const role = String(onlyChild.getAttribute?.('role') || '').toLowerCase();
+        if (tag !== 'BUTTON' && role !== 'button') {
+          row = onlyChild;
+          continue;
+        }
+      }
+      if (rawChildren.length >= 2) {
+        for (let i = rawChildren.length - 1; i >= 1; i -= 1) {
+          const group = rawChildren[i];
+          if (isUsableNativeHeaderActionButton(group)) {
+            let firstRunIdx = i;
+            while (firstRunIdx > 1 && isUsableNativeHeaderActionButton(rawChildren[firstRunIdx - 1])) {
+              firstRunIdx -= 1;
+            }
+            return rawChildren[firstRunIdx];
+          }
+          const groupBtns = Array.from(group.querySelectorAll?.('button, [role="button"]') || [])
+            .filter(isUsableNativeHeaderActionButton);
+          if (groupBtns.length > 0) return groupBtns[0];
+        }
+      }
+      break;
+    }
+
+    // 3. 几何兜底：若布局扁平且可获取有效坐标，取位于顶栏右半区、与最右原生按钮同父级的最左侧按钮
+    const allNativeBtns = Array.from(headerEl.querySelectorAll('button, [role="button"]'))
+      .filter(isUsableNativeHeaderActionButton);
+    if (allNativeBtns.length === 0) return null;
+    const headerRect = headerEl.getBoundingClientRect?.();
+    if (headerRect && headerRect.width > 0) {
+      const rightHalfCutoff = headerRect.left + headerRect.width * 0.45;
+      const measured = allNativeBtns
+        .map((btn) => ({ btn, rect: btn.getBoundingClientRect?.() }))
+        .filter(({ rect }) => rect && rect.width > 0 && rect.height > 0 && rect.left >= rightHalfCutoff);
+      if (measured.length > 0) {
+        measured.sort((a, b) => a.rect.left - b.rect.left);
+        const rightmostParent = measured[measured.length - 1].btn.parentElement;
+        const sameGroup = measured.filter(({ btn }) => btn.parentElement === rightmostParent);
+        return (sameGroup[0] || measured[0]).btn;
+      }
+    }
+    return null;
+  }
+
   function findMainSessionHeaderCapsuleAnchor() {
     if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return null;
     if (
       cachedMainCapsuleAnchor
-      && cachedMainCapsuleAnchor.openIdeBtn?.isConnected
+      && cachedMainCapsuleAnchor.refNode?.isConnected
       && cachedMainCapsuleAnchor.parent?.isConnected
-      && cachedMainCapsuleAnchor.openIdeBtn.parentElement === cachedMainCapsuleAnchor.parent
-      && !cachedMainCapsuleAnchor.openIdeBtn.hidden
+      && cachedMainCapsuleAnchor.refNode.parentElement === cachedMainCapsuleAnchor.parent
+      && !cachedMainCapsuleAnchor.refNode.hidden
       && !isNodeInsideAuxOrSystemControls(cachedMainCapsuleAnchor.parent)
       && (cachedMainCapsuleAnchor.kind !== 'conversation-header' || document.querySelectorAll('[data-testid="conversation-header"], .conv-header').length <= 1)
+      && (
+        !cachedMainCapsuleAnchor.isFallback
+        || !Array.from(cachedMainCapsuleAnchor.headerEl?.querySelectorAll?.('button, [role="button"]') || []).some(isOpenIdeButton)
+      )
     ) {
       return cachedMainCapsuleAnchor;
     }
-    const buildAnchor = (openIdeBtn, headerEl, kind) => {
-      if (!openIdeBtn || !openIdeBtn.parentElement) return null;
-      const parent = openIdeBtn.parentElement;
+    const buildAnchor = (anchorBtn, headerEl, kind, isFallback = false) => {
+      if (!anchorBtn || !anchorBtn.parentElement) return null;
+      const parent = anchorBtn.parentElement;
       if (isNodeInsideAuxOrSystemControls(parent) || isNodeInsideAuxOrSystemControls(headerEl)) return null;
       const mainPaneEl = headerEl?.closest?.('.left-session-slot, #left-session-slot, [data-testid="conversation-pane"]')
         || headerEl?.parentElement
         || headerEl;
-      const res = { headerEl: headerEl || parent, mainPaneEl, parent, refNode: openIdeBtn, openIdeBtn, kind };
+      const res = {
+        headerEl: headerEl || parent,
+        mainPaneEl,
+        parent,
+        refNode: anchorBtn,
+        openIdeBtn: anchorBtn,
+        kind,
+        isFallback
+      };
       cachedMainCapsuleAnchor = res;
       return res;
     };
@@ -39455,9 +39558,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     // Priority 1b: [data-testid="conversation-view"] 的前置兄弟顶栏
     const convViews = Array.from(document.querySelectorAll('[data-testid="conversation-view"]'))
       .filter((v) => !isNodeInsideAuxOrSystemControls(v));
+    const convViewHeaderSibs = [];
     for (const v of convViews) {
       const sib = v.previousElementSibling;
       if (sib && !isNodeInsideAuxOrSystemControls(sib) && !sib.closest?.('[data-testid="title-menu-bar"]')) {
+        convViewHeaderSibs.push(sib);
         const ideBtn = Array.from(sib.querySelectorAll('button, [role="button"]')).find(isOpenIdeButton);
         if (ideBtn) return buildAnchor(ideBtn, sib, 'conversation-header-sibling');
       }
@@ -39471,7 +39576,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (ideBtn) return buildAnchor(ideBtn, h, 'container-titlebar');
     }
 
-    // Priority 3: 兜底查找非辅助栏、非系统窗口按钮的可见 Open IDE / 打开 IDE 按钮（优先非 title-menu-bar）
+    // Priority 3: 兜底查找非辅助栏、非系统窗口按钮的可见 Open IDE / Install IDE 按钮（优先非 title-menu-bar）
     const allButtons = Array.from(document.querySelectorAll('button, [role="button"]')).filter(isOpenIdeButton);
     const nonTitleBarBtn = allButtons.find((b) => !b.closest?.('[data-testid="title-menu-bar"]'));
     if (nonTitleBarBtn) {
@@ -39482,6 +39587,20 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const tbBtn = allButtons[0];
       const hdr = tbBtn.closest?.('[data-testid="title-menu-bar"], header') || tbBtn.parentElement;
       return buildAnchor(tbBtn, hdr, 'titlebar-fallback');
+    }
+
+    // Priority 4 (Issue #172): 未安装独立 Antigravity IDE（无 Open IDE / Install IDE 按钮）时，锚定到主会话顶栏右侧原生操作按钮组（如 ⋮ / ≡）紧左侧
+    for (const h of convHeaders) {
+      const fallbackBtn = findFallbackHeaderActionButton(h);
+      if (fallbackBtn) return buildAnchor(fallbackBtn, h, 'conversation-header-toolbar-fallback', true);
+    }
+    for (const sib of convViewHeaderSibs) {
+      const fallbackBtn = findFallbackHeaderActionButton(sib);
+      if (fallbackBtn) return buildAnchor(fallbackBtn, sib, 'conversation-header-sibling-toolbar-fallback', true);
+    }
+    for (const h of containerBars) {
+      const fallbackBtn = findFallbackHeaderActionButton(h);
+      if (fallbackBtn) return buildAnchor(fallbackBtn, h, 'container-titlebar-toolbar-fallback', true);
     }
     return null;
   }

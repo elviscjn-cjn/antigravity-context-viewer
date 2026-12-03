@@ -12182,3 +12182,131 @@ test('嵌套检查点会话归属隔离：外层 A + 内层 checkpoint.conversat
     hB.sandbox?.__AGContextMeter?.dispose?.();
   }
 });
+
+test('Issue #172: 未安装独立 IDE（无 Open IDE 按钮）时 5 槽位胶囊回退锚定到顶栏右侧操作按钮组前，并在 Install IDE 出现后自动切换', () => {
+  const h = harness();
+  const api = h.sandbox.__AGContextMeter;
+  try {
+    const makeNode = (tag = 'DIV') => {
+      const n = h.sandbox.document.createElement();
+      n.tagName = tag;
+      n.isConnected = true;
+      n.insertBefore = (child, ref) => {
+        if (child.parentElement && Array.isArray(child.parentElement.children)) {
+          const oldIdx = child.parentElement.children.indexOf(child);
+          if (oldIdx >= 0) child.parentElement.children.splice(oldIdx, 1);
+        }
+        child.parentElement = n;
+        child.isConnected = true;
+        const idx = ref ? n.children.indexOf(ref) : -1;
+        if (idx >= 0) n.children.splice(idx, 0, child);
+        else n.children.push(child);
+        return child;
+      };
+      Object.defineProperty(n, 'nextSibling', {
+        get() {
+          if (!n.parentElement) return null;
+          const idx = n.parentElement.children.indexOf(n);
+          return idx >= 0 ? (n.parentElement.children[idx + 1] || null) : null;
+        }
+      });
+      n.closest = (sel) => {
+        let cur = n;
+        while (cur) {
+          const s = String(sel || '');
+          if (s.includes('data-ag-ws-owned') && cur.getAttribute?.('data-ag-ws-owned') != null) return cur;
+          if (s.includes('data-om-main-capsule-host') && cur.getAttribute?.('data-om-main-capsule-host') != null) return cur;
+          if (s.includes('#ag-session-status-pill-host') && cur.id === 'ag-session-status-pill-host') return cur;
+          cur = cur.parentElement;
+        }
+        return null;
+      };
+      n.querySelectorAll = (sel) => {
+        const out = [];
+        const walk = (node) => {
+          for (const ch of node.children || []) {
+            const s = String(sel || '');
+            const tagName = String(ch.tagName || '').toUpperCase();
+            if (s.includes('button') && (tagName === 'BUTTON' || ch.getAttribute?.('role') === 'button')) {
+              out.push(ch);
+            } else if (s.includes('pane-titlebar-toolbar') && ch.getAttribute?.('data-testid') === 'pane-titlebar-toolbar') {
+              out.push(ch);
+            }
+            walk(ch);
+          }
+        };
+        walk(n);
+        return out;
+      };
+      return n;
+    };
+
+    const titlebar = makeNode('DIV');
+    titlebar.className = 'flex w-full min-w-0 select-none items-center justify-between @container/titlebar';
+    const leftGroup = makeNode('DIV');
+    const statusPillHost = makeNode('DIV');
+    statusPillHost.id = 'ag-session-status-pill-host';
+    statusPillHost.setAttribute('data-ag-ws-owned', 'true');
+    const statusBtn = makeNode('BUTTON');
+    statusBtn.textContent = '草稿';
+    statusPillHost.appendChild(statusBtn);
+    leftGroup.appendChild(statusPillHost);
+
+    const rightGroup = makeNode('DIV');
+    rightGroup.className = 'flex items-center shrink-0';
+    const moreBtn = makeNode('BUTTON');
+    moreBtn.setAttribute('aria-label', 'More actions');
+    moreBtn.textContent = '⋮';
+    const outlineBtn = makeNode('BUTTON');
+    outlineBtn.setAttribute('aria-label', 'Toggle outline');
+    outlineBtn.textContent = '≡';
+    rightGroup.appendChild(moreBtn);
+    rightGroup.appendChild(outlineBtn);
+
+    titlebar.appendChild(leftGroup);
+    titlebar.appendChild(rightGroup);
+
+    h.sandbox.document.querySelectorAll = (sel) => {
+      const s = String(sel || '');
+      if (s.includes('@container/titlebar')) return [titlebar];
+      if (s.includes('button')) return titlebar.querySelectorAll('button, [role="button"]');
+      return [];
+    };
+    h.sandbox.window.AGMorphIndicatorToolbar = {
+      createMorphIndicatorToolbarController() {
+        let mounted = false;
+        let lastSnapshot = null;
+        return {
+          mount() { mounted = true; return makeNode('DIV'); },
+          render(snap) { lastSnapshot = snap; },
+          setRetracted() { },
+          closeAll() { },
+          destroy() { mounted = false; },
+          getState() { return { mounted, widthTier: 'full', retracted: false, statusPinMode: 'auto', lastSnapshot }; }
+        };
+      }
+    };
+
+    // 1. 无 Open IDE / Install IDE 时，回退锚定到右侧按钮组首位（⋮ 紧左侧），不误挂左侧状态胶囊
+    api.syncMainCapsuleForTest();
+    const st1 = api.getMainCapsuleState();
+    assert.equal(st1.mounted, true, '无 Open IDE 按钮时 5 槽位胶囊仍必须成功挂载');
+    assert.equal(st1.anchorKind, 'container-titlebar-toolbar-fallback');
+    assert.equal(rightGroup.children[0].id, 'ag-om-main-capsule-host', '胶囊必须插入右侧操作组 ⋮ 的紧左侧');
+    assert.equal(rightGroup.children[1], moreBtn);
+
+    // 2. 后续出现 Install IDE 按钮时，回退缓存自动失效并优先锚定在 Install IDE 紧左侧
+    const installIdeBtn = makeNode('BUTTON');
+    installIdeBtn.textContent = 'Install IDE';
+    rightGroup.appendChild(installIdeBtn);
+    api.syncMainCapsuleForTest();
+    const st2 = api.getMainCapsuleState();
+    assert.equal(st2.mounted, true);
+    assert.equal(st2.anchorKind, 'container-titlebar', 'Install IDE 按钮出现后应切换为主 IDE 锚点');
+    const capsuleIdx = rightGroup.children.findIndex(c => c.id === 'ag-om-main-capsule-host');
+    const installIdx = rightGroup.children.indexOf(installIdeBtn);
+    assert.equal(capsuleIdx + 1, installIdx, '胶囊应紧贴在 Install IDE 按钮左侧');
+  } finally {
+    api.dispose();
+  }
+});
