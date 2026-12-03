@@ -1,6 +1,9 @@
 # v0.9.6
 
-[English](#v096-english)
+**简体中文** · [English](#v096-en)
+
+<details open>
+<summary><b>简体中文</b></summary>
 
 ### 五槽位胶囊与界面布局优化
 
@@ -26,9 +29,10 @@
 
 Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
----
+</details>
 
-## v0.9.6 English
+<details id="v096-en">
+<summary><b>English</b></summary>
 
 ### 5-Slot Capsule & Layout Improvements
 
@@ -51,3 +55,7 @@ Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 
 - Added native binary detection in the CLI proxy adapter to avoid overwriting native executables or corrupting backups on non-Windows platforms ([Issue #144](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/144)).
 
 Thanks to [@zhao33079-zhao](https://github.com/zhao33079-zhao), [@Leo-John233](https://github.com/Leo-John233), [@JacyWang1128](https://github.com/JacyWang1128), [@Boyi-Yu](https://github.com/Boyi-Yu), [@feizaodemon](https://github.com/feizaodemon), [@lautumn1990](https://github.com/lautumn1990), [@mbzmr](https://github.com/mbzmr), and [@wyl2607](https://github.com/wyl2607) for their PRs and issue reports.
+
+Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and the antigravity-cn-community contributors.
+
+</details>
