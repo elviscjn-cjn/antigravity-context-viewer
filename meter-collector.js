@@ -5545,6 +5545,86 @@ function sanitizeSessionCockpitLayout(raw, includePresets = true) {
   return result;
 }
 
+const COMPOSER_GLOW_PRESET_WEIGHTS = Object.freeze({
+  video: Object.freeze({ blue: 54, green: 18, yellow: 9, red: 19 }),
+  cool: Object.freeze({ blue: 62, green: 16, yellow: 7, red: 15 }),
+  sparkle: Object.freeze({ blue: 46, green: 20, yellow: 14, red: 20 })
+});
+
+const COMPOSER_GLOW_DEFAULTS = Object.freeze({
+  enabled: true,
+  disableHalo: false,
+  style: 'comet',
+  trigger: 'has-text',
+  typingPulse: true,
+  colorPreset: 'video',
+  weights: Object.freeze({ blue: 54, green: 18, yellow: 9, red: 19 }),
+  periodSec: 3.8,
+  arcRatio: 0.74,
+  lineWidth: 1.7,
+  glowIntensity: 0.92
+});
+
+function sanitizeComposerGlowPrefs(raw) {
+  const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+  const validStyles = new Set(['comet', 'ring', 'breathe']);
+  const validTriggers = new Set(['on-send', 'has-text', 'on-focus', 'always']);
+  const validPresets = new Set(['video', 'cool', 'sparkle', 'custom']);
+  const clampNum = (val, min, max, fallback, decimals) => {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    const c = Math.min(max, Math.max(min, n));
+    const f = Math.pow(10, decimals);
+    return Math.round(c * f) / f;
+  };
+  let colorPreset = validPresets.has(src.colorPreset) ? src.colorPreset : COMPOSER_GLOW_DEFAULTS.colorPreset;
+  let rawW = (src.weights && typeof src.weights === 'object' && !Array.isArray(src.weights)) ? src.weights : null;
+  if (!rawW && colorPreset !== 'custom' && COMPOSER_GLOW_PRESET_WEIGHTS[colorPreset]) {
+    rawW = { ...COMPOSER_GLOW_PRESET_WEIGHTS[colorPreset] };
+  }
+  const wOut = { blue: 0, green: 0, yellow: 0, red: 0 };
+  let sum = 0;
+  if (rawW) {
+    for (const k of ['blue', 'green', 'yellow', 'red']) {
+      const v = Number(rawW[k]);
+      if (Number.isFinite(v) && v >= 0) {
+        wOut[k] = Math.round(Math.min(100, v) * 100) / 100;
+        sum += wOut[k];
+      }
+    }
+  }
+  let usedFallback = false;
+  if (!Number.isFinite(sum) || sum <= 0) {
+    usedFallback = true;
+    Object.assign(wOut, COMPOSER_GLOW_PRESET_WEIGHTS.video);
+  }
+  if (usedFallback) {
+    colorPreset = 'video';
+  } else if (colorPreset !== 'custom') {
+    const matched = ['video', 'cool', 'sparkle'].find((pk) => {
+      const p = COMPOSER_GLOW_PRESET_WEIGHTS[pk];
+      return Math.abs(wOut.blue - p.blue) < 0.01
+        && Math.abs(wOut.green - p.green) < 0.01
+        && Math.abs(wOut.yellow - p.yellow) < 0.01
+        && Math.abs(wOut.red - p.red) < 0.01;
+    }) || 'custom';
+    if (matched !== colorPreset) colorPreset = matched;
+  }
+  return {
+    enabled: typeof src.enabled === 'boolean' ? src.enabled : COMPOSER_GLOW_DEFAULTS.enabled,
+    disableHalo: typeof src.disableHalo === 'boolean' ? src.disableHalo : COMPOSER_GLOW_DEFAULTS.disableHalo,
+    style: validStyles.has(src.style) ? src.style : COMPOSER_GLOW_DEFAULTS.style,
+    trigger: validTriggers.has(src.trigger) ? src.trigger : COMPOSER_GLOW_DEFAULTS.trigger,
+    typingPulse: typeof src.typingPulse === 'boolean' ? src.typingPulse : COMPOSER_GLOW_DEFAULTS.typingPulse,
+    colorPreset,
+    weights: wOut,
+    periodSec: clampNum(src.periodSec, 1.8, 12.0, COMPOSER_GLOW_DEFAULTS.periodSec, 1),
+    arcRatio: clampNum(src.arcRatio, 0.15, 0.85, COMPOSER_GLOW_DEFAULTS.arcRatio, 2),
+    lineWidth: clampNum(src.lineWidth, 1.0, 4.0, COMPOSER_GLOW_DEFAULTS.lineWidth, 1),
+    glowIntensity: clampNum(src.glowIntensity, 0.0, 2.0, COMPOSER_GLOW_DEFAULTS.glowIntensity, 2)
+  };
+}
+
 function getPluginSettings(options = {}) {
   const targetDir = typeof options === 'string'
     ? options
@@ -5567,6 +5647,7 @@ function getPluginSettings(options = {}) {
     ? { x: Math.round(Number(uiPrefs.radialOrbPos.x)), y: Math.round(Number(uiPrefs.radialOrbPos.y)) }
     : null;
   const sessionCockpitLayout = sanitizeSessionCockpitLayout(uiPrefs.sessionCockpitLayout) || null;
+  const composerGlow = sanitizeComposerGlowPrefs(uiPrefs.composerGlow);
 
   // 正交双字段及无损旧字段映射
   const resolvedTopbarMode = (() => {
@@ -5599,6 +5680,7 @@ function getPluginSettings(options = {}) {
     return legacyQuickMenuStyle === 'floating';
   })();
   const validBarFontScales = new Set(['compact', 'standard', 'large']);
+  const validComposerBarAligns = new Set(['center', 'right', 'spread']);
   const validFooterContrasts = new Set(['standard', 'high']);
   const resolveBarFontScale = (rawVal, legacySize) => {
     if (typeof rawVal === 'string' && validBarFontScales.has(rawVal)) return rawVal;
@@ -5606,6 +5688,10 @@ function getPluginSettings(options = {}) {
     if (ls === 'small' || ls === 'sm' || ls === 'compact') return 'compact';
     if (ls === 'large' || ls === 'lg' || ls === 'big') return 'large';
     return 'standard';
+  };
+  const resolveComposerBarAlign = (rawVal) => {
+    if (typeof rawVal === 'string' && validComposerBarAligns.has(rawVal)) return rawVal;
+    return 'center';
   };
   const resolveFooterContrast = (rawVal, legacyHigh) => {
     if (typeof rawVal === 'string' && validFooterContrasts.has(rawVal)) return rawVal;
@@ -5618,6 +5704,7 @@ function getPluginSettings(options = {}) {
     return 10;
   };
   const resolvedBarFontScale = resolveBarFontScale(uiPrefs.barFontScale, uiPrefs.composerStatusFontSize);
+  const resolvedComposerBarAlign = resolveComposerBarAlign(uiPrefs.composerBarAlign);
   const resolvedFooterContrast = resolveFooterContrast(uiPrefs.footerContrast, uiPrefs.turnFooterHighContrast);
   const resolvedCapsuleMetricFontSize = resolveCapsuleMetricFontSize(uiPrefs.capsuleMetricFontSize);
   return {
@@ -5630,6 +5717,7 @@ function getPluginSettings(options = {}) {
     savedHeatView: uiPrefs.savedHeatView || defaultViewPrefs.heatView,
     defaultViewPrefs,
     sessionCockpitLayout,
+    composerGlow,
     autoCheckUpdate: uiPrefs.autoCheckUpdate === true,
     allowBetaUpdates: uiPrefs.allowBetaUpdates === true,
     dockPosition: validDockPositions.has(uiPrefs.dockPosition) ? uiPrefs.dockPosition : 'flow',
@@ -5676,6 +5764,7 @@ function getPluginSettings(options = {}) {
     customInstallPath: typeof uiPrefs.customInstallPath === 'string' ? uiPrefs.customInstallPath : '',
     speedDisplayMode: uiPrefs.speedDisplayMode === 'e2e' ? 'e2e' : (uiPrefs.speedDisplayMode === 'stream' ? 'stream' : (uiPrefs.speedDisplayMode === 'streaming' ? 'streaming' : 'streaming')),
     barFontScale: resolvedBarFontScale,
+    composerBarAlign: resolvedComposerBarAlign,
     footerContrast: resolvedFooterContrast,
     capsuleMetricFontSize: resolvedCapsuleMetricFontSize,
     panelLanguage: hasExplicitPanelLanguage ? uiPrefs.panelLanguage : 'zh-CN',
@@ -5904,6 +5993,7 @@ function savePluginSettings(payload = {}, options = {}) {
     }
   }
   const validBarFontScales = new Set(['compact', 'standard', 'large']);
+  const validComposerBarAligns = new Set(['center', 'right', 'spread']);
   const validFooterContrasts = new Set(['standard', 'high']);
   if (typeof payload.barFontScale === 'string' && validBarFontScales.has(payload.barFontScale)) {
     topLevelUiPrefs.barFontScale = payload.barFontScale;
@@ -5912,6 +6002,9 @@ function savePluginSettings(payload = {}, options = {}) {
     if (ls === 'small' || ls === 'sm' || ls === 'compact') topLevelUiPrefs.barFontScale = 'compact';
     else if (ls === 'large' || ls === 'lg' || ls === 'big') topLevelUiPrefs.barFontScale = 'large';
     else if (ls === 'standard' || ls === 'normal' || ls === 'medium') topLevelUiPrefs.barFontScale = 'standard';
+  }
+  if (typeof payload.composerBarAlign === 'string' && validComposerBarAligns.has(payload.composerBarAlign)) {
+    topLevelUiPrefs.composerBarAlign = payload.composerBarAlign;
   }
   if (typeof payload.footerContrast === 'string' && validFooterContrasts.has(payload.footerContrast)) {
     topLevelUiPrefs.footerContrast = payload.footerContrast;
@@ -6060,6 +6153,23 @@ function savePluginSettings(payload = {}, options = {}) {
       topLevelUiPrefs.sessionCockpitLayout = null;
     }
   }
+  const rawComposerGlow = payload.composerGlow !== undefined
+    ? payload.composerGlow
+    : payload.uiPreferences?.composerGlow;
+  if (rawComposerGlow !== undefined) {
+    if (rawComposerGlow === null) {
+      topLevelUiPrefs.composerGlow = sanitizeComposerGlowPrefs(COMPOSER_GLOW_DEFAULTS);
+    } else if (rawComposerGlow && typeof rawComposerGlow === 'object' && !Array.isArray(rawComposerGlow)) {
+      const mergedGlow = {
+        ...(settings.uiPreferences?.composerGlow && typeof settings.uiPreferences.composerGlow === 'object' ? settings.uiPreferences.composerGlow : {}),
+        ...rawComposerGlow,
+        ...(rawComposerGlow.weights && typeof rawComposerGlow.weights === 'object' && !Array.isArray(rawComposerGlow.weights)
+          ? { weights: { ...rawComposerGlow.weights } }
+          : {})
+      };
+      topLevelUiPrefs.composerGlow = sanitizeComposerGlowPrefs(mergedGlow);
+    }
+  }
   const incomingUiPrefs = (payload.uiPreferences && typeof payload.uiPreferences === 'object' && !Array.isArray(payload.uiPreferences))
     ? { ...payload.uiPreferences, ...topLevelUiPrefs }
     : (Object.keys(topLevelUiPrefs).length > 0 ? topLevelUiPrefs : null);
@@ -6106,6 +6216,53 @@ function savePluginSettings(payload = {}, options = {}) {
     }
     if (incomingUiPrefs.barFontScale !== undefined && !validBarFontScales.has(incomingUiPrefs.barFontScale)) {
       delete incomingUiPrefs.barFontScale;
+    }
+    if (incomingUiPrefs.composerBarAlign !== undefined && !validComposerBarAligns.has(incomingUiPrefs.composerBarAlign)) {
+      delete incomingUiPrefs.composerBarAlign;
+    }
+    if (incomingUiPrefs.heatPreset !== undefined) {
+      const validHeatPresets = new Set(['purple', 'yellow', 'green', 'blue', 'red']);
+      if (typeof incomingUiPrefs.heatPreset !== 'string' || !validHeatPresets.has(incomingUiPrefs.heatPreset)) {
+        delete incomingUiPrefs.heatPreset;
+      }
+    }
+    if (incomingUiPrefs.customColors !== undefined) {
+      if (incomingUiPrefs.customColors && typeof incomingUiPrefs.customColors === 'object' && !Array.isArray(incomingUiPrefs.customColors)) {
+        const allowedColorKeys = new Set([
+          'panelBg', 'ringUsed', 'ringTrack', 'contextText', 'speedText',
+          'tokenTotal', 'tokenAccent', 'monthAccent', 'heatLow', 'heatHigh',
+          'heatLvl0', 'heatLvl1', 'heatLvl2', 'heatLvl3', 'heatLvl4',
+          'poolGem7d', 'poolGem5h', 'poolShared7d', 'poolShared5h', 'fxGlow', 'fxPulse'
+        ]);
+        const cleanedColors = {};
+        for (const [ck, cv] of Object.entries(incomingUiPrefs.customColors)) {
+          if (!allowedColorKeys.has(ck) || typeof cv !== 'string') continue;
+          const trimmed = cv.trim();
+          if (trimmed === '' || /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(trimmed)) {
+            cleanedColors[ck] = trimmed;
+          }
+        }
+        incomingUiPrefs.customColors = cleanedColors;
+      } else {
+        delete incomingUiPrefs.customColors;
+      }
+    }
+    if (incomingUiPrefs.profileMonthPrefs !== undefined) {
+      if (incomingUiPrefs.profileMonthPrefs && typeof incomingUiPrefs.profileMonthPrefs === 'object' && !Array.isArray(incomingUiPrefs.profileMonthPrefs)) {
+        const pm = incomingUiPrefs.profileMonthPrefs;
+        const validViews = new Set(['pulse', 'ridge', 'lunar']);
+        const validScales = new Set(['hybrid', 'linear']);
+        const accentRaw = typeof pm.accentColor === 'string' ? pm.accentColor.trim() : '';
+        incomingUiPrefs.profileMonthPrefs = {
+          view: validViews.has(pm.view) ? pm.view : 'pulse',
+          scaleMode: validScales.has(pm.scaleMode) ? pm.scaleMode : 'hybrid',
+          showCumulative: Boolean(pm.showCumulative),
+          alignMonSun: pm.alignMonSun !== false,
+          accentColor: /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(accentRaw) ? accentRaw : ''
+        };
+      } else {
+        delete incomingUiPrefs.profileMonthPrefs;
+      }
     }
     if (incomingUiPrefs.footerContrast !== undefined && !validFooterContrasts.has(incomingUiPrefs.footerContrast)) {
       delete incomingUiPrefs.footerContrast;
@@ -15215,6 +15372,8 @@ module.exports = {
   DEFAULT_VIEW_PREFS,
   sanitizeDefaultViewPrefs,
   sanitizeSessionCockpitLayout,
+  COMPOSER_GLOW_DEFAULTS,
+  sanitizeComposerGlowPrefs,
   sanitizeContextPreferenceEntry,
   resolveCliExecutable,
   resolveCliWorkspace,

@@ -80,19 +80,88 @@ const HEAT_PRESETS = {
   }
 };
 
-try {
-  const rawColors = typeof localStorage !== 'undefined' && localStorage.getItem(COLOR_STORAGE_KEY);
-  if (rawColors) {
-    const parsed = JSON.parse(rawColors);
-    for (const k of Object.keys(COLOR_SLOTS)) {
-      if (typeof parsed?.[k] === 'string') customColors[k] = parsed[k];
+let customColorsUserEditSeq = 0;
+let customColorsPersistTimer = null;
+
+function syncColorsToLocalStorageCache() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(COLOR_STORAGE_KEY, JSON.stringify({ ...customColors, heatPreset }));
+      localStorage.setItem(HEAT_PRESET_STORAGE_KEY, heatPreset);
+      localStorage.removeItem('ag_om_profile_hm_levels_v1');
+      // 同步 4 个额度池自定义色到独立本地键，避免重启换端口后额度池配色丢失
+      const poolOverrides = {};
+      for (const [slotKey, paletteId] of Object.entries(POOL_SLOT_TO_PALETTE)) {
+        const hex = normalizeHex(customColors[slotKey]);
+        if (hex) poolOverrides[paletteId] = hex.toUpperCase();
+      }
+      if (Object.keys(poolOverrides).length > 0) {
+        localStorage.setItem('ag-quota-pool-colors', JSON.stringify(poolOverrides));
+      }
     }
-    if (typeof parsed?.heatPreset === 'string' && HEAT_PRESETS[parsed.heatPreset]) {
-      heatPreset = parsed.heatPreset;
+  } catch { }
+}
+
+function flushPersistCustomColorsToHost() {
+  if (customColorsPersistTimer) {
+    clearTimeout(customColorsPersistTimer);
+    customColorsPersistTimer = null;
+  }
+  const snapshotColors = { ...customColors };
+  const snapshotPreset = heatPreset;
+  try {
+    if (typeof window !== 'undefined' && window.__AGContextMeterSettings && typeof window.__AGContextMeterSettings === 'object') {
+      if (!window.__AGContextMeterSettings.uiPreferences || typeof window.__AGContextMeterSettings.uiPreferences !== 'object') {
+        window.__AGContextMeterSettings.uiPreferences = {};
+      }
+      window.__AGContextMeterSettings.uiPreferences.customColors = snapshotColors;
+      window.__AGContextMeterSettings.uiPreferences.heatPreset = snapshotPreset;
+    }
+  } catch { }
+  try {
+    if (typeof saveSettingsPayloadBridge === 'function') {
+      void saveSettingsPayloadBridge({
+        uiPreferences: {
+          customColors: snapshotColors,
+          heatPreset: snapshotPreset
+        }
+      });
+    }
+  } catch { }
+}
+
+try {
+  // 优先读取宿主启动注入的硬盘持久化配置，防止 Antigravity 冷重启换随机端口后 localStorage 丢失导致回退蓝色
+  const bootUiPrefs = (typeof window !== 'undefined' && window.__AGContextMeterSettings?.uiPreferences)
+    || (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterSettings?.uiPreferences)
+    || null;
+  let hydratedFromBoot = false;
+  if (bootUiPrefs && typeof bootUiPrefs === 'object') {
+    if (bootUiPrefs.customColors && typeof bootUiPrefs.customColors === 'object') {
+      for (const k of Object.keys(COLOR_SLOTS)) {
+        if (typeof bootUiPrefs.customColors[k] === 'string') customColors[k] = bootUiPrefs.customColors[k];
+      }
+      hydratedFromBoot = true;
+    }
+    if (typeof bootUiPrefs.heatPreset === 'string' && HEAT_PRESETS[bootUiPrefs.heatPreset]) {
+      heatPreset = bootUiPrefs.heatPreset;
+      hydratedFromBoot = true;
     }
   }
-  const savedPreset = typeof localStorage !== 'undefined' && localStorage.getItem(HEAT_PRESET_STORAGE_KEY);
-  if (savedPreset && HEAT_PRESETS[savedPreset]) heatPreset = savedPreset;
+  if (!hydratedFromBoot) {
+    const rawColors = typeof localStorage !== 'undefined' && localStorage.getItem(COLOR_STORAGE_KEY);
+    if (rawColors) {
+      const parsed = JSON.parse(rawColors);
+      for (const k of Object.keys(COLOR_SLOTS)) {
+        if (typeof parsed?.[k] === 'string') customColors[k] = parsed[k];
+      }
+      if (typeof parsed?.heatPreset === 'string' && HEAT_PRESETS[parsed.heatPreset]) {
+        heatPreset = parsed.heatPreset;
+      }
+    }
+    const savedPreset = typeof localStorage !== 'undefined' && localStorage.getItem(HEAT_PRESET_STORAGE_KEY);
+    if (savedPreset && HEAT_PRESETS[savedPreset]) heatPreset = savedPreset;
+  }
   // 兼容个人用量主页旧简化版保存的 5 档自定义色阶（仅当主配置无任何热力图自定义色时迁入）
   const hasMainHeatCustom = Boolean(
     customColors.heatLow || customColors.heatHigh ||
@@ -110,21 +179,47 @@ try {
   }
 } catch { }
 
-function saveCustomColors() {
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(COLOR_STORAGE_KEY, JSON.stringify({ ...customColors, heatPreset }));
-      localStorage.setItem(HEAT_PRESET_STORAGE_KEY, heatPreset);
-      localStorage.removeItem('ag_om_profile_hm_levels_v1');
-    }
-  } catch { }
+function saveCustomColors(opts = {}) {
+  customColorsUserEditSeq += 1;
+  syncColorsToLocalStorageCache();
+  if (opts && opts.persist === false) return;
+  if (opts && opts.immediate === true) {
+    flushPersistCustomColorsToHost();
+    return;
+  }
+  if (customColorsPersistTimer) clearTimeout(customColorsPersistTimer);
+  customColorsPersistTimer = setTimeout(() => {
+    customColorsPersistTimer = null;
+    flushPersistCustomColorsToHost();
+  }, 150);
 }
 
 function restoreAppearancePreferences(prefs) {
   if (!prefs || typeof prefs !== 'object') return;
-  if (prefs.customColors && typeof prefs.customColors === 'object') {
-    for (const key of Object.keys(COLOR_SLOTS)) customColors[key] = normalizeHex(prefs.customColors[key]) || '';
-    if (HEAT_PRESETS[prefs.heatPreset]) heatPreset = prefs.heatPreset;
+  const allowOverwriteColors = customColorsUserEditSeq === 0;
+  let colorsChanged = false;
+  if (allowOverwriteColors) {
+    if (prefs.customColors && typeof prefs.customColors === 'object') {
+      for (const key of Object.keys(COLOR_SLOTS)) customColors[key] = normalizeHex(prefs.customColors[key]) || '';
+      colorsChanged = true;
+    }
+    if (typeof prefs.heatPreset === 'string' && HEAT_PRESETS[prefs.heatPreset]) {
+      heatPreset = prefs.heatPreset;
+      colorsChanged = true;
+    }
+  }
+  if (prefs.profileMonthPrefs && typeof prefs.profileMonthPrefs === 'object') {
+    try {
+      if (typeof localStorage !== 'undefined' && typeof OM_PROFILE_MONTH_PREFS_KEY === 'string') {
+        const existingMonth = localStorage.getItem(OM_PROFILE_MONTH_PREFS_KEY);
+        if (!existingMonth) {
+          localStorage.setItem(OM_PROFILE_MONTH_PREFS_KEY, JSON.stringify(prefs.profileMonthPrefs));
+        }
+      }
+    } catch { }
+  }
+  if (colorsChanged) {
+    syncColorsToLocalStorageCache();
     applyCustomColors();
   }
   if (['auto', 'light', 'dark'].includes(prefs.themeMode) && prefs.themeMode !== currentThemeMode) {
@@ -757,8 +852,8 @@ function setCustomColor(key, value) {
   if (key === 'heatLow' && norm) customColors.heatLvl0 = '';
   if (key === 'heatHigh' && norm) customColors.heatLvl4 = '';
   const poolPaletteId = POOL_SLOT_TO_PALETTE[key];
+  saveCustomColors();
   if (!poolPaletteId) {
-    saveCustomColors();
     applyCustomColors();
   }
   if (poolPaletteId) {
@@ -786,7 +881,7 @@ function setHeatPreset(presetName) {
   for (let i = 0; i < 5; i++) {
     customColors[`heatLvl${i}`] = '';
   }
-  saveCustomColors();
+  saveCustomColors({ immediate: true });
   applyCustomColors();
 }
 
@@ -799,14 +894,14 @@ function resetHeatmapLevels() {
       if (typeof syncHostSettingsThemeAttrs === 'function') syncHostSettingsThemeAttrs();
     } catch {}
   }
-  saveCustomColors();
+  saveCustomColors({ immediate: true });
   applyCustomColors();
 }
 
 function resetCustomColors() {
   for (const key of Object.keys(COLOR_SLOTS)) customColors[key] = '';
   heatPreset = 'blue';
-  saveCustomColors();
+  saveCustomColors({ immediate: true });
   applyCustomColors();
 }
 

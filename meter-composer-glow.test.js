@@ -1,0 +1,1247 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const ROOT = __dirname;
+const composerGlowMod = require('./src/renderer/composer-glow.js');
+const settingsUi = require('./src/renderer/context-settings-ui.js');
+const collector = require('./meter-collector.js');
+
+/* ----------------------------------------------------------------------
+   轻量可编程 DOM 与 Mock WebGL 环境，用于精准验证生命周期、交互、帧计数与导航
+   ---------------------------------------------------------------------- */
+function createMockElement(tagName, ownerDoc) {
+  const listeners = new Map();
+  const attrs = new Map();
+  const classes = new Set();
+  const styleMap = new Map();
+
+  const styleProxy = new Proxy({}, {
+    get(_target, prop) {
+      if (prop === 'setProperty') {
+        return (k, v) => { styleMap.set(String(k), String(v)); };
+      }
+      if (prop === 'getPropertyValue') {
+        return (k) => styleMap.get(String(k)) || '';
+      }
+      if (prop === 'removeProperty') {
+        return (k) => { styleMap.delete(String(k)); };
+      }
+      return styleMap.get(String(prop)) || '';
+    },
+    set(_target, prop, val) {
+      styleMap.set(String(prop), String(val));
+      return true;
+    }
+  });
+
+  const el = {
+    nodeType: 1,
+    tagName: String(tagName || 'DIV').toUpperCase(),
+    ownerDocument: ownerDoc,
+    parentElement: null,
+    children: [],
+    hidden: false,
+    disabled: false,
+    tabIndex: -1,
+    scrollTop: 0,
+    width: 0,
+    height: 0,
+    value: '',
+    _textContent: '',
+    _innerHTML: '',
+    _rect: { left: 120, top: 620, width: 640, height: 96, right: 760, bottom: 716 },
+    style: styleProxy,
+    get id() { return attrs.get('id') || ''; },
+    set id(v) { attrs.set('id', String(v || '')); },
+    get className() { return Array.from(classes).join(' '); },
+    set className(v) {
+      classes.clear();
+      String(v || '').split(/\s+/).filter(Boolean).forEach((c) => classes.add(c));
+    },
+    classList: {
+      add(...cs) { cs.forEach((c) => classes.add(c)); },
+      remove(...cs) { cs.forEach((c) => classes.delete(c)); },
+      contains(c) { return classes.has(c); },
+      toggle(c, force) {
+        if (force === undefined) {
+          if (classes.has(c)) { classes.delete(c); return false; }
+          classes.add(c); return true;
+        }
+        if (force) classes.add(c); else classes.delete(c);
+        return Boolean(force);
+      }
+    },
+    get isConnected() {
+      let cur = el;
+      while (cur) {
+        if (cur === ownerDoc.documentElement || cur === ownerDoc.body || cur === ownerDoc.head) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    },
+    get textContent() {
+      if (el.children.length === 0) return el._textContent;
+      return el._textContent + el.children.map((c) => c.textContent).join('');
+    },
+    set textContent(v) {
+      el._textContent = String(v ?? '');
+      el.children = [];
+    },
+    get innerHTML() { return el._innerHTML; },
+    set innerHTML(v) {
+      el._innerHTML = String(v ?? '');
+      if (el._innerHTML.includes('<span class="ag-hs-nav-label"')) {
+        const sp = createMockElement('span', ownerDoc);
+        sp.className = 'ag-hs-nav-label';
+        const m = el._innerHTML.match(/>([^<]*)<\/span>/);
+        sp.textContent = m ? m[1] : '';
+        el.children = [sp];
+        sp.parentElement = el;
+      }
+    },
+    get firstElementChild() { return el.children[0] || null; },
+    get lastElementChild() { return el.children[el.children.length - 1] || null; },
+    get nextElementSibling() {
+      if (!el.parentElement) return null;
+      const idx = el.parentElement.children.indexOf(el);
+      return idx >= 0 ? (el.parentElement.children[idx + 1] || null) : null;
+    },
+    get previousElementSibling() {
+      if (!el.parentElement) return null;
+      const idx = el.parentElement.children.indexOf(el);
+      return idx > 0 ? (el.parentElement.children[idx - 1] || null) : null;
+    },
+    setAttribute(k, v) { attrs.set(String(k), String(v)); },
+    getAttribute(k) { return attrs.has(String(k)) ? attrs.get(String(k)) : null; },
+    hasAttribute(k) { return attrs.has(String(k)); },
+    removeAttribute(k) { attrs.delete(String(k)); },
+    appendChild(child) {
+      if (!child) return child;
+      if (child.parentElement) child.remove();
+      child.parentElement = el;
+      el.children.push(child);
+      return child;
+    },
+    insertBefore(child, ref) {
+      if (!child) return child;
+      if (child.parentElement) child.remove();
+      child.parentElement = el;
+      const idx = ref ? el.children.indexOf(ref) : -1;
+      if (idx >= 0) el.children.splice(idx, 0, child);
+      else el.children.push(child);
+      return child;
+    },
+    after(node) {
+      if (!el.parentElement || !node) return;
+      if (node.parentElement) node.remove();
+      node.parentElement = el.parentElement;
+      const idx = el.parentElement.children.indexOf(el);
+      el.parentElement.children.splice(idx + 1, 0, node);
+    },
+    remove() {
+      if (!el.parentElement) return;
+      const idx = el.parentElement.children.indexOf(el);
+      if (idx >= 0) el.parentElement.children.splice(idx, 1);
+      el.parentElement = null;
+    },
+    contains(other) {
+      let cur = other;
+      while (cur) {
+        if (cur === el) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    },
+    matches(sel) {
+      return sel.split(',').some((part) => {
+        const s = part.trim();
+        if (!s) return false;
+        if (s.startsWith('#')) return el.id === s.slice(1);
+        if (s.startsWith('.')) return classes.has(s.slice(1));
+        if (s.startsWith('[') && s.endsWith(']')) {
+          const inner = s.slice(1, -1);
+          const eqIdx = inner.indexOf('=');
+          if (eqIdx === -1) return attrs.has(inner);
+          const kRaw = inner.slice(0, eqIdx).trim();
+          const op = kRaw.endsWith('*') ? '*=' : (kRaw.endsWith('^') ? '^=' : '=');
+          const key = op === '=' ? kRaw : kRaw.slice(0, -1);
+          let valRaw = inner.slice(eqIdx + 1).trim();
+          const ci = /\s+i$/.test(valRaw);
+          valRaw = valRaw.replace(/\s+i$/, '').replace(/^["']|["']$/g, '');
+          const actual = attrs.get(key);
+          if (actual == null) return false;
+          const a = ci ? actual.toLowerCase() : actual;
+          const b = ci ? valRaw.toLowerCase() : valRaw;
+          if (op === '*=') return a.includes(b);
+          if (op === '^=') return a.startsWith(b);
+          return a === b;
+        }
+        const tagMatch = s.match(/^([a-zA-Z0-9_-]+)(.*)$/);
+        if (tagMatch) {
+          const tagOk = el.tagName === tagMatch[1].toUpperCase();
+          if (!tagOk) return false;
+          if (!tagMatch[2]) return true;
+          return el.matches(tagMatch[2]);
+        }
+        return false;
+      });
+    },
+    closest(sel) {
+      let cur = el;
+      while (cur) {
+        if (typeof cur.matches === 'function' && cur.matches(sel)) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    },
+    querySelectorAll(sel) {
+      const out = [];
+      const walk = (node) => {
+        for (const ch of node.children || []) {
+          if (ch.matches && ch.matches(sel)) out.push(ch);
+          walk(ch);
+        }
+      };
+      walk(el);
+      return out;
+    },
+    querySelector(sel) {
+      return el.querySelectorAll(sel)[0] || null;
+    },
+    getBoundingClientRect() {
+      return { ...el._rect };
+    },
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      listeners.get(type)?.delete(fn);
+    },
+    dispatchEvent(ev) {
+      const eventObj = ev || {};
+      if (!eventObj.target) eventObj.target = el;
+      const set = listeners.get(eventObj.type);
+      if (set) {
+        for (const fn of Array.from(set)) fn(eventObj);
+      }
+      return true;
+    },
+    click() {
+      el.dispatchEvent({ type: 'click', target: el, preventDefault() { }, stopPropagation() { } });
+    }
+  };
+  return el;
+}
+
+function createMockEnv(opts = {}) {
+  let rafSeq = 1;
+  const rafQueue = new Map();
+  let nowMs = 1000;
+  let glDrawCalls = 0;
+
+  const doc = {
+    hidden: false,
+    visibilityState: 'visible',
+    activeElement: null,
+    _listeners: new Map(),
+    createElement(tag) { return createMockElement(tag, doc); },
+    getElementById(id) {
+      return doc.documentElement.querySelector(`#${id}`);
+    },
+    querySelector(sel) { return doc.documentElement.querySelector(sel); },
+    querySelectorAll(sel) { return doc.documentElement.querySelectorAll(sel); },
+    addEventListener(type, fn) {
+      if (!doc._listeners.has(type)) doc._listeners.set(type, new Set());
+      doc._listeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) { doc._listeners.get(type)?.delete(fn); },
+    dispatchEvent(ev) {
+      const set = doc._listeners.get(ev.type);
+      if (set) for (const fn of Array.from(set)) fn(ev);
+    }
+  };
+  doc.documentElement = createMockElement('html', doc);
+  doc.head = createMockElement('head', doc);
+  doc.body = createMockElement('body', doc);
+  doc.documentElement.appendChild(doc.head);
+  doc.documentElement.appendChild(doc.body);
+
+  const win = {
+    innerWidth: 1440,
+    innerHeight: 900,
+    devicePixelRatio: opts.dpr || 1.25,
+    _listeners: new Map(),
+    getComputedStyle(el) {
+      return {
+        display: el.style.display || 'block',
+        visibility: 'visible',
+        opacity: '1',
+        borderTopLeftRadius: el.style.borderRadius || '22px',
+        borderRadius: el.style.borderRadius || '22px',
+        backgroundColor: el.style.backgroundColor || 'rgb(32, 32, 34)',
+        borderTopWidth: '1px'
+      };
+    },
+    matchMedia() {
+      return { matches: Boolean(opts.reducedMotion), addEventListener() { }, removeEventListener() { } };
+    },
+    requestAnimationFrame(cb) {
+      const id = rafSeq++;
+      rafQueue.set(id, cb);
+      return id;
+    },
+    cancelAnimationFrame(id) {
+      rafQueue.delete(id);
+    },
+    addEventListener(type, fn) {
+      if (!win._listeners.has(type)) win._listeners.set(type, new Set());
+      win._listeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) { win._listeners.get(type)?.delete(fn); }
+  };
+
+  const makeMockGl = () => ({
+    VERTEX_SHADER: 1,
+    FRAGMENT_SHADER: 2,
+    COMPILE_STATUS: 3,
+    LINK_STATUS: 4,
+    ARRAY_BUFFER: 5,
+    STATIC_DRAW: 6,
+    FLOAT: 7,
+    COLOR_BUFFER_BIT: 8,
+    TRIANGLES: 9,
+    isContextLost: () => false,
+    createShader: () => ({}),
+    shaderSource() { },
+    compileShader() { },
+    getShaderParameter: () => true,
+    deleteShader() { },
+    createProgram: () => ({}),
+    attachShader() { },
+    linkProgram() { },
+    getProgramParameter: () => true,
+    useProgram() { },
+    deleteProgram() { },
+    createBuffer: () => ({}),
+    bindBuffer() { },
+    bufferData() { },
+    deleteBuffer() { },
+    getAttribLocation: () => 0,
+    enableVertexAttribArray() { },
+    vertexAttribPointer() { },
+    getUniformLocation: (_p, name) => ({ name }),
+    viewport() { },
+    clearColor() { },
+    clear() { },
+    uniform2f() { },
+    uniform1f() { },
+    uniform4f() { },
+    drawArrays() { glDrawCalls += 1; }
+  });
+
+  const stepFrames = (count, dtMs = 16.67) => {
+    for (let i = 0; i < count; i += 1) {
+      nowMs += dtMs;
+      const batch = Array.from(rafQueue.entries());
+      rafQueue.clear();
+      for (const [, cb] of batch) cb(nowMs);
+    }
+  };
+
+  return {
+    doc,
+    win,
+    makeMockGl,
+    stepFrames,
+    getPendingRafCount: () => rafQueue.size,
+    getGlDrawCalls: () => glDrawCalls,
+    getNow: () => nowMs
+  };
+}
+
+function buildComposerFixture(doc, opts = {}) {
+  const wrap = doc.createElement('div');
+  const shell = doc.createElement('div');
+  shell.className = 'surface-composer';
+  shell.style.borderRadius = '22px';
+  shell.style.backgroundColor = 'rgb(32, 32, 34)';
+
+  const editor = doc.createElement('div');
+  editor.setAttribute('data-lexical-editor', 'true');
+  editor.setAttribute('contenteditable', 'true');
+  editor.textContent = opts.initialText || '';
+
+  const sendBtn = doc.createElement('button');
+  sendBtn.setAttribute('data-testid', 'send-button');
+  sendBtn.setAttribute('aria-label', opts.sendAria || 'Send message (Enter)');
+  sendBtn.disabled = Boolean(opts.sendDisabled);
+
+  shell.appendChild(editor);
+  shell.appendChild(sendBtn);
+
+  const statusBar = doc.createElement('div');
+  statusBar.id = opts.statusBarId || 'composer-status-bar';
+  if (opts.statusBarClass) statusBar.className = opts.statusBarClass;
+
+  wrap.appendChild(shell);
+  wrap.appendChild(statusBar);
+  doc.body.appendChild(wrap);
+  return { wrap, shell, editor, sendBtn, statusBar };
+}
+
+/* ----------------------------------------------------------------------
+   1. 配置迁移、夹紧、预设、归一化与后端持久化测试
+   ---------------------------------------------------------------------- */
+test('composerGlow 配置迁移、枚举校验与边界夹紧', () => {
+  const migrated = composerGlowMod.normalizeComposerGlowConfig({ style: 'ring' });
+  assert.equal(migrated.enabled, true);
+  assert.equal(migrated.disableHalo, false);
+  assert.equal(migrated.style, 'ring');
+  assert.equal(migrated.trigger, 'has-text');
+  assert.equal(migrated.typingPulse, true);
+  assert.equal(migrated.colorPreset, 'video');
+  assert.deepEqual(migrated.weights, { blue: 54, green: 18, yellow: 9, red: 19 });
+  assert.equal(migrated.periodSec, 3.8);
+  assert.equal(migrated.arcRatio, 0.74);
+  assert.equal(migrated.lineWidth, 1.7);
+  assert.equal(migrated.glowIntensity, 0.92);
+
+  const clamped = composerGlowMod.normalizeComposerGlowConfig({
+    enabled: 'yes',
+    disableHalo: 'yes',
+    style: 'invalid-style',
+    trigger: 'bogus',
+    typingPulse: 'no',
+    colorPreset: 'unknown',
+    weights: { blue: -10, green: 0, yellow: NaN, red: 0 },
+    periodSec: 99,
+    arcRatio: 0.01,
+    lineWidth: 9.5,
+    glowIntensity: -0.5
+  });
+  assert.equal(clamped.enabled, true);
+  assert.equal(clamped.disableHalo, false);
+  assert.equal(clamped.style, 'comet');
+  assert.equal(clamped.trigger, 'has-text');
+  assert.equal(clamped.typingPulse, true);
+  assert.equal(clamped.colorPreset, 'video');
+  assert.deepEqual(clamped.weights, { blue: 54, green: 18, yellow: 9, red: 19 });
+  assert.equal(clamped.periodSec, 12.0);
+  assert.equal(clamped.arcRatio, 0.15);
+  assert.equal(clamped.lineWidth, 4.0);
+  assert.equal(clamped.glowIntensity, 0.0);
+
+  // 允许合法 0.0 及低外晕微光与去除光晕布尔项
+  const lineOnly = composerGlowMod.normalizeComposerGlowConfig({
+    disableHalo: true,
+    glowIntensity: 0.08
+  });
+  assert.equal(lineOnly.disableHalo, true);
+  assert.equal(lineOnly.glowIntensity, 0.08);
+
+  const lowerClamped = composerGlowMod.normalizeComposerGlowConfig({
+    periodSec: 0.2,
+    arcRatio: 0.99,
+    lineWidth: 0.1,
+    glowIntensity: 9.9
+  });
+  assert.equal(lowerClamped.periodSec, 1.8);
+  assert.equal(lowerClamped.arcRatio, 0.85);
+  assert.equal(lowerClamped.lineWidth, 1.0);
+  assert.equal(lowerClamped.glowIntensity, 2.0);
+});
+
+test('三套色彩预设、权重归一化一致性、全零回退与持久化不覆盖其他偏好', () => {
+  assert.deepEqual(composerGlowMod.COMPOSER_GLOW_PRESETS.video, { blue: 54, green: 18, yellow: 9, red: 19 });
+  assert.deepEqual(composerGlowMod.COMPOSER_GLOW_PRESETS.cool, { blue: 62, green: 16, yellow: 7, red: 15 });
+  assert.deepEqual(composerGlowMod.COMPOSER_GLOW_PRESETS.sparkle, { blue: 46, green: 20, yellow: 14, red: 20 });
+
+  // 手动权重切为 custom，归一化 fractions 与 percents 同源且百分比之和为 100
+  const customCfg = composerGlowMod.normalizeComposerGlowConfig({
+    colorPreset: 'cool',
+    weights: { blue: 30, green: 30, yellow: 30, red: 30 }
+  });
+  assert.equal(customCfg.colorPreset, 'custom');
+  const norm = composerGlowMod.normalizeComposerGlowWeights(customCfg.weights);
+  assert.equal(norm.usedFallback, false);
+  assert.equal(norm.percents.blue + norm.percents.green + norm.percents.yellow + norm.percents.red, 100);
+  assert.equal(norm.percents.blue, 25);
+  assert.ok(Math.abs(norm.fractions.blue - 0.25) < 1e-6);
+
+  // 总和为零安全回退
+  const zeroNorm = composerGlowMod.normalizeComposerGlowWeights({ blue: 0, green: 0, yellow: 0, red: 0 });
+  assert.equal(zeroNorm.usedFallback, true);
+  assert.deepEqual(zeroNorm.weights, { blue: 54, green: 18, yellow: 9, red: 19 });
+
+  // 后端持久化保存 composerGlow 不覆盖其他偏好，恢复默认仅重置 composerGlow
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-glow-prefs-'));
+  try {
+    const save1 = collector.savePluginSettings({
+      panelLanguage: 'en',
+      barFontScale: 'large',
+      composerGlow: {
+        style: 'breathe',
+        trigger: 'always',
+        colorPreset: 'sparkle',
+        weights: { blue: 46, green: 20, yellow: 14, red: 20 },
+        periodSec: 6.5,
+        arcRatio: 0.42
+      }
+    }, tmpDir);
+    assert.equal(save1.ok, true);
+
+    const loaded1 = collector.getPluginSettings(tmpDir);
+    assert.equal(loaded1.panelLanguage, 'en');
+    assert.equal(loaded1.barFontScale, 'large');
+    assert.equal(loaded1.composerGlow.style, 'breathe');
+    assert.equal(loaded1.composerGlow.trigger, 'always');
+    assert.equal(loaded1.composerGlow.colorPreset, 'sparkle');
+    assert.equal(loaded1.composerGlow.periodSec, 6.5);
+    assert.equal(loaded1.composerGlow.arcRatio, 0.42);
+
+    // 仅重置 composerGlow，其他偏好保持原样
+    const save2 = collector.savePluginSettings({ composerGlow: null }, tmpDir);
+    assert.equal(save2.ok, true);
+    const loaded2 = collector.getPluginSettings(tmpDir);
+    assert.equal(loaded2.panelLanguage, 'en');
+    assert.equal(loaded2.barFontScale, 'large');
+    assert.equal(loaded2.composerGlow.style, 'comet');
+    assert.equal(loaded2.composerGlow.trigger, 'has-text');
+    assert.equal(loaded2.composerGlow.arcRatio, 0.74);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+/* ----------------------------------------------------------------------
+   2. 四种触发时机、空闲停帧与重新唤醒、减弱动效
+   ---------------------------------------------------------------------- */
+test('四种触发时机与非激活态平滑淡出至 opacity <= 0.001 后停止 rAF', () => {
+  const env = createMockEnv();
+  const { shell, editor } = buildComposerFixture(env.doc, { initialText: '' });
+
+  const ctrl = composerGlowMod.createComposerGlowController({
+    document: env.doc,
+    window: env.win,
+    initialConfig: { enabled: true, trigger: 'has-text', style: 'comet' },
+    canvasContextFactory: () => env.makeMockGl()
+  });
+  ctrl.start();
+  assert.equal(ctrl.getInstanceCount(), 1);
+
+  // has-text 无字空闲：不应持续调度 rAF
+  env.stepFrames(5);
+  ctrl.resetMetrics();
+  env.stepFrames(30);
+  const idleMetrics = ctrl.getMetrics();
+  assert.equal(idleMetrics.rafRunning, false);
+  assert.equal(idleMetrics.rafCallbackCount, 0);
+  assert.equal(idleMetrics.drawCount, 0);
+
+  // 输入文字唤醒
+  editor.textContent = 'hello';
+  shell.dispatchEvent({ type: 'input', target: editor });
+  assert.equal(ctrl.getMetrics().rafRunning, true);
+  env.stepFrames(10);
+  assert.ok(ctrl.getMetrics().drawCount >= 5);
+
+  // 清空文字后允许平滑淡出，到达 <= 0.001 后停帧
+  editor.textContent = '';
+  shell.dispatchEvent({ type: 'input', target: editor });
+  env.stepFrames(180, 16.67);
+  assert.equal(ctrl.getMetrics().rafRunning, false);
+  ctrl.resetMetrics();
+  env.stepFrames(30);
+  assert.equal(ctrl.getMetrics().rafCallbackCount, 0);
+  assert.equal(ctrl.getMetrics().drawCount, 0);
+
+  // on-focus 聚焦唤醒
+  ctrl.setConfig({ ...ctrl.getConfig(), trigger: 'on-focus' });
+  env.doc.activeElement = editor;
+  shell.dispatchEvent({ type: 'focusin', target: editor });
+  assert.equal(ctrl.getMetrics().rafRunning, true);
+  env.stepFrames(5);
+  assert.ok(ctrl.getMetrics().drawCount > 0);
+
+  // always 常驻
+  env.doc.activeElement = null;
+  ctrl.setConfig({ ...ctrl.getConfig(), trigger: 'always' });
+  assert.equal(ctrl.getMetrics().rafRunning, true);
+  env.stepFrames(5);
+  assert.ok(ctrl.getMetrics().drawCount > 0);
+
+  // 打开设置弹层时：常驻流光保持亮起，非常驻模式则立即停帧
+  ctrl.setHostOverlayHidden(true);
+  assert.equal(ctrl.getMetrics().rafRunning, true);
+  ctrl.setConfig({ ...ctrl.getConfig(), trigger: 'has-text' });
+  assert.equal(ctrl.getMetrics().rafRunning, false);
+  ctrl.resetMetrics();
+  env.stepFrames(15);
+  assert.equal(ctrl.getMetrics().rafCallbackCount, 0);
+  assert.equal(ctrl.getMetrics().drawCount, 0);
+  ctrl.setConfig({ ...ctrl.getConfig(), trigger: 'always' });
+  assert.equal(ctrl.getMetrics().rafRunning, true);
+  ctrl.setHostOverlayHidden(false);
+
+  // 悬浮底栏/右上角圆环导致宿主 div.relative.z-0 抬升至 40 时，流光层 z-index 保持高于宿主且持续旋转
+  const styleTag = env.doc.getElementById('ag-composer-glow-styles');
+  assert.ok(styleTag && styleTag.textContent.includes('var(--ag-cg-z-index, 43)'));
+  const canvasEl = ctrl.getInstancesForTest()[0].getCanvas();
+  assert.ok(Number(canvasEl.style.getPropertyValue('--ag-cg-z-index') || 43) >= 43);
+  const phaseBeforeHover = ctrl.getMetrics().instances[0].phase;
+  env.stepFrames(6, 16.67);
+  assert.notEqual(ctrl.getMetrics().instances[0].phase, phaseBeforeHover);
+
+  // 切离对话全屏视图时隐藏，切回后立刻恢复
+  ctrl.setChatViewHidden(true);
+  assert.equal(ctrl.getMetrics().rafRunning, false);
+  ctrl.setChatViewHidden(false);
+  assert.equal(ctrl.getMetrics().rafRunning, true);
+
+  // document.hidden 立即停帧
+  env.doc.hidden = true;
+  env.doc.visibilityState = 'hidden';
+  env.doc.dispatchEvent({ type: 'visibilitychange' });
+  assert.equal(ctrl.getMetrics().rafRunning, false);
+  ctrl.resetMetrics();
+  env.stepFrames(20);
+  assert.equal(ctrl.getMetrics().rafCallbackCount, 0);
+
+  // 恢复可见后唤醒
+  env.doc.hidden = false;
+  env.doc.visibilityState = 'visible';
+  env.doc.dispatchEvent({ type: 'visibilitychange' });
+  assert.equal(ctrl.getMetrics().rafRunning, true);
+
+  // 关闭总开关立即停帧
+  ctrl.setConfig({ ...ctrl.getConfig(), enabled: false });
+  assert.equal(ctrl.getMetrics().rafRunning, false);
+  ctrl.resetMetrics();
+  env.stepFrames(20);
+  assert.equal(ctrl.getMetrics().rafCallbackCount, 0);
+  assert.equal(ctrl.getMetrics().drawCount, 0);
+
+  // 减弱动效：静态柔和微光收敛后停帧
+  ctrl.setConfig({ ...ctrl.getConfig(), enabled: true, trigger: 'always' });
+  ctrl.setReducedMotionForTest(true);
+  env.stepFrames(80, 16.67);
+  assert.equal(ctrl.getMetrics().rafRunning, false);
+  ctrl.resetMetrics();
+  env.stepFrames(30, 16.67);
+  assert.equal(ctrl.getMetrics().rafCallbackCount, 0);
+  assert.equal(ctrl.getMetrics().drawCount, 0);
+
+  ctrl.dispose();
+});
+
+/* ----------------------------------------------------------------------
+   3. 真实发送快捷键、输入法防误触、空输入/禁用拦截、去重与不改写宿主事件
+   ---------------------------------------------------------------------- */
+test('真实发送快捷键跟随宿主偏好、输入法组合态防误触与同次发送去重', () => {
+  const env = createMockEnv();
+  const { shell, editor, sendBtn } = buildComposerFixture(env.doc, {
+    initialText: '',
+    sendAria: 'Send message (Enter)'
+  });
+
+  const ctrl = composerGlowMod.createComposerGlowController({
+    document: env.doc,
+    window: env.win,
+    initialConfig: { enabled: true, trigger: 'on-send' },
+    canvasContextFactory: () => env.makeMockGl()
+  });
+  ctrl.start();
+
+  let prevented = false;
+  let stopped = false;
+  const makeKeyEv = (overrides = {}) => ({
+    type: 'keydown',
+    key: 'Enter',
+    shiftKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    isComposing: false,
+    keyCode: 13,
+    target: editor,
+    preventDefault() { prevented = true; },
+    stopPropagation() { stopped = true; },
+    ...overrides
+  });
+
+  // 空输入不触发
+  shell.dispatchEvent(makeKeyEv());
+  assert.equal(ctrl.getMetrics().instances[0].sendActive, false);
+
+  // 有内容但 Shift+Enter 换行不触发
+  editor.textContent = '测试消息';
+  shell.dispatchEvent(makeKeyEv({ shiftKey: true }));
+  assert.equal(ctrl.getMetrics().instances[0].sendActive, false);
+
+  // 输入法组合态与候选词确认不触发
+  shell.dispatchEvent({ type: 'compositionstart', target: editor });
+  shell.dispatchEvent(makeKeyEv({ isComposing: true }));
+  assert.equal(ctrl.getMetrics().instances[0].sendActive, false);
+  shell.dispatchEvent(makeKeyEv({ keyCode: 229 }));
+  assert.equal(ctrl.getMetrics().instances[0].sendActive, false);
+  shell.dispatchEvent({ type: 'compositionend', target: editor });
+  // 刚结束组合态 70ms 窗口内的 Enter 也不误触发
+  shell.dispatchEvent(makeKeyEv());
+  assert.equal(ctrl.getMetrics().instances[0].sendActive, false);
+
+  // 发送按钮禁用时不触发
+  sendBtn.disabled = true;
+  sendBtn.click();
+  assert.equal(ctrl.getMetrics().instances[0].sendActive, false);
+  sendBtn.disabled = false;
+
+  // 切换宿主偏好为 Ctrl+Enter：纯 Enter 不触发，Ctrl+Enter 触发且不改写宿主事件
+  sendBtn.setAttribute('aria-label', 'Send message (Ctrl+Enter)');
+  ctrl.setHostSendKeyModeForTest('ctrl-enter');
+  // 推进时间跨过 compositionend grace 期
+  const realPerfNow = performance.now;
+  let fakeNow = realPerfNow.call(performance) + 500;
+  performance.now = () => fakeNow;
+  try {
+    shell.dispatchEvent(makeKeyEv({ ctrlKey: false }));
+    assert.equal(ctrl.getMetrics().instances[0].sendActive, false);
+
+    shell.dispatchEvent(makeKeyEv({ ctrlKey: true }));
+    assert.equal(ctrl.getMetrics().instances[0].sendActive, true);
+    assert.equal(prevented, false);
+    assert.equal(stopped, false);
+
+    // 同一次发送紧接着收到 submit 与 click，应去重只播放一次
+    const firstWakeCount = ctrl.getMetrics().wakeCount;
+    shell.dispatchEvent({ type: 'submit', target: shell });
+    sendBtn.click();
+    assert.equal(ctrl.getMetrics().wakeCount, firstWakeCount);
+  } finally {
+    performance.now = realPerfNow;
+  }
+
+  ctrl.dispose();
+});
+
+/* ----------------------------------------------------------------------
+   4. WebGL 上下文丢失转入 CSS 兜底与恢复 + 互斥渲染层验证
+   ---------------------------------------------------------------------- */
+test('WebGL 获取失败或 webglcontextlost 切入纯 CSS 兜底，恢复后沿用当前配置和主题且互斥渲染', () => {
+  const env = createMockEnv();
+  const { shell, editor } = buildComposerFixture(env.doc, { initialText: 'hello' });
+
+  // 1) 上下文创建失败直接走 CSS 兜底
+  const ctrlFail = composerGlowMod.createComposerGlowController({
+    document: env.doc,
+    window: env.win,
+    initialConfig: { enabled: true, trigger: 'always' },
+    canvasContextFactory: () => null
+  });
+  ctrlFail.start();
+  env.stepFrames(5);
+  const stFail = ctrlFail.getMetrics().instances[0];
+  assert.equal(stFail.engine, 'css-fallback');
+  assert.equal(stFail.canvasDisplay, 'none');
+  assert.equal(stFail.fallbackDisplay, 'block');
+  assert.equal(stFail.fallbackAnimState, 'running');
+  ctrlFail.dispose();
+
+  // 2) WebGL 正常运行 -> 丢失 -> 恢复
+  let lightTheme = false;
+  const ctrl = composerGlowMod.createComposerGlowController({
+    document: env.doc,
+    window: env.win,
+    initialConfig: { enabled: true, trigger: 'always', style: 'ring' },
+    getIsLightTheme: () => lightTheme,
+    canvasContextFactory: () => env.makeMockGl()
+  });
+  ctrl.start();
+  env.stepFrames(5);
+  let st = ctrl.getMetrics().instances[0];
+  assert.equal(st.engine, 'webgl');
+  assert.equal(st.canvasDisplay, 'block');
+  assert.equal(st.fallbackDisplay, 'none');
+
+  // 丢失上下文并切换为浅色主题
+  lightTheme = true;
+  ctrl.notifyThemeChange();
+  ctrl.simulateContextLostForTest();
+  env.stepFrames(5);
+  st = ctrl.getMetrics().instances[0];
+  assert.equal(st.engine, 'css-fallback');
+  assert.equal(st.canvasDisplay, 'none');
+  assert.equal(st.fallbackDisplay, 'block');
+  assert.equal(st.theme, 'light');
+
+  // 恢复上下文后恢复 WebGL 并隐藏 CSS 兜底，且保留浅色主题与配置
+  ctrl.simulateContextRestoredForTest();
+  env.stepFrames(5);
+  st = ctrl.getMetrics().instances[0];
+  assert.equal(st.engine, 'webgl');
+  assert.equal(st.canvasDisplay, 'block');
+  assert.equal(st.fallbackDisplay, 'none');
+  assert.equal(st.theme, 'light');
+  assert.equal(ctrl.getConfig().style, 'ring');
+
+  // 卸载清理所有节点与样式
+  ctrl.dispose();
+  assert.equal(env.doc.querySelectorAll('[data-ag-composer-glow]').length, 0);
+  assert.equal(env.doc.getElementById('ag-composer-glow-styles'), null);
+});
+
+/* ----------------------------------------------------------------------
+   5. 独立设置页位置、切换高亮、唯一入口、控件联动与 Context Meter 主页零重复
+   ---------------------------------------------------------------------- */
+test('独立设置页位于账号与额度之后、项目列表之前，开关/切换/切语言唯一，且控件行为符合规范', () => {
+  const hostSettingsSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'host-settings.js'), 'utf8');
+  const env = createMockEnv();
+
+  // 构造模拟原生设置弹窗：包含 Browser 锚点与项目列表分组
+  const modal = env.doc.createElement('div');
+  modal.className = 'settings-modal-container';
+  modal.setAttribute('role', 'dialog');
+  const splitRow = env.doc.createElement('div');
+  splitRow.className = 'relative flex w-full h-full';
+  const sidebar = env.doc.createElement('div');
+  sidebar.setAttribute('data-testid', 'settings-sidebar');
+  const listRoot = env.doc.createElement('div');
+  const settingsGroup = env.doc.createElement('div');
+  const browserWrap = env.doc.createElement('div');
+  browserWrap.className = 'relative group/nav-item mx-2';
+  const browserBtn = env.doc.createElement('button');
+  browserBtn.id = 'settings-nav-item-Browser';
+  browserBtn.setAttribute('data-testid', 'settings-nav-item-Browser');
+  browserBtn.textContent = '浏览器';
+  browserWrap.appendChild(browserBtn);
+  settingsGroup.appendChild(browserWrap);
+
+  const projectsGroup = env.doc.createElement('div');
+  projectsGroup.id = 'native-projects-section';
+  projectsGroup.textContent = '项目列表';
+
+  listRoot.appendChild(settingsGroup);
+  listRoot.appendChild(projectsGroup);
+  sidebar.appendChild(listRoot);
+
+  const rightPane = env.doc.createElement('div');
+  rightPane.setAttribute('data-settings-content-pane', 'true');
+  const nativeBody = env.doc.createElement('div');
+  nativeBody.id = 'native-general-body';
+  rightPane.appendChild(nativeBody);
+
+  splitRow.appendChild(sidebar);
+  splitRow.appendChild(rightPane);
+  modal.appendChild(splitRow);
+  env.doc.body.appendChild(modal);
+
+  let lang = 'zh-CN';
+  const dict = {
+    'zh-CN': {
+      'hostSettings.navLabel': 'Context Meter',
+      'compactProgress.navLabel': '压缩进度',
+      'accountsPage.navLabel': '账号与额度',
+      'composerGlow.navLabel': '输入框流光',
+      'composerGlow.advanced.expand': '展开参数',
+      'composerGlow.advanced.collapse': '收起参数'
+    },
+    en: {
+      'hostSettings.navLabel': 'Context Meter',
+      'compactProgress.navLabel': 'Compaction Progress',
+      'accountsPage.navLabel': 'Accounts & Quota',
+      'composerGlow.navLabel': 'Composer Glow',
+      'composerGlow.advanced.expand': 'Expand',
+      'composerGlow.advanced.collapse': 'Collapse'
+    }
+  };
+  const t = (k) => dict[lang][k] || k;
+
+  let glowCfg = composerGlowMod.createDefaultComposerGlowConfig();
+
+  const sandbox = {
+    document: env.doc,
+    window: env.win,
+    AGComposerGlow: composerGlowMod,
+    buildNativeSettingsPageCss: settingsUi.buildNativeSettingsPageCss,
+    buildNativeSettingsPageHtml: settingsUi.buildNativeSettingsPageHtml,
+    buildCompactionProgressPageHtml: settingsUi.buildCompactionProgressPageHtml,
+    buildHostAccountsPageHtml: settingsUi.buildHostAccountsPageHtml,
+    buildComposerGlowPageHtml: settingsUi.buildComposerGlowPageHtml,
+    initComposerGlowPage: settingsUi.initComposerGlowPage,
+    renderComposerGlowPage: settingsUi.renderComposerGlowPage,
+    console,
+    setTimeout,
+    clearTimeout,
+    Promise
+  };
+  vm.runInNewContext(`${hostSettingsSrc}\nthis.__create = createHostSettingsController;`, sandbox);
+
+  const ctrl = sandbox.__create({
+    t,
+    getComposerGlowSnapshot: () => ({ config: { ...glowCfg, weights: { ...glowCfg.weights } }, lang }),
+    onComposerGlowChange: (patch) => {
+      glowCfg = composerGlowMod.normalizeComposerGlowConfig({ ...glowCfg, ...patch });
+      ctrl.renderPage();
+    },
+    onComposerGlowReset: () => {
+      glowCfg = composerGlowMod.createDefaultComposerGlowConfig();
+      ctrl.renderPage();
+    }
+  });
+
+  ctrl.syncModalMount();
+  const st1 = ctrl.getStateForTest();
+  assert.equal(st1.glowNavMounted, true);
+  assert.equal(st1.glowNavCountInDoc, 1);
+
+  // 核对顺序：浏览器 -> Context Meter -> 压缩进度 -> 账号与额度 -> 输入框流光，且整组在「项目列表」之前
+  const navOrder = settingsGroup.children.map((row) => row.firstElementChild?.id || row.id);
+  assert.deepEqual(navOrder, [
+    'settings-nav-item-Browser',
+    'ag-cm-host-settings-nav',
+    'ag-cm-host-settings-compact-nav',
+    'ag-cm-host-settings-accounts-nav',
+    'ag-cm-host-settings-glow-nav'
+  ]);
+  assert.equal(settingsGroup.nextElementSibling, projectsGroup);
+
+  // 点击输入框流光页并核对选中态
+  ctrl.activateHostPage({ page: 'composer-glow' });
+  const st2 = ctrl.getStateForTest();
+  assert.equal(st2.activeCustomPage, 'composer-glow');
+  assert.equal(st2.glowPageHidden, false);
+  assert.equal(st2.pageHidden, true);
+  assert.equal(env.doc.getElementById('ag-cm-host-settings-glow-nav').getAttribute('data-active'), 'true');
+
+  // 切换语言 + 反复开关设置后入口依然唯一且文案同步
+  lang = 'en';
+  ctrl.renderPage();
+  assert.equal(env.doc.getElementById('ag-cm-host-settings-glow-nav').textContent.trim(), 'Composer Glow');
+  modal.hidden = true;
+  ctrl.syncModalMount();
+  modal.hidden = false;
+  ctrl.syncModalMount();
+  assert.equal(ctrl.getStateForTest().glowNavCountInDoc, 1);
+
+  // 检查 Context Meter 主页 HTML 不包含输入框流光控件
+  const mainPageHtml = settingsUi.buildNativeSettingsPageHtml();
+  assert.equal(mainPageHtml.includes('ag-cg-'), false);
+  assert.equal(mainPageHtml.includes('composerGlow'), false);
+
+  // 检查独立设置页 HTML：默认收起高级参数、布尔开关旁无「已开启/已关闭」、无硬编码紫色
+  const glowHtml = settingsUi.buildComposerGlowPageHtml();
+  assert.ok(glowHtml.includes('id="ag-cg-advanced-body" class="ag-ns-collapse-body" hidden'));
+  assert.equal(glowHtml.includes('已开启'), false);
+  assert.equal(glowHtml.includes('已关闭'), false);
+  assert.equal(/#(?:7849d1|8b5cf6|a855f7|9333ea|7c3aed)/i.test(glowHtml), false);
+
+  // 验证 arcRatio 在非 comet 模式禁用且切回 comet 保留原值，总开关关闭禁用子控件
+  const glowCss = settingsUi.buildNativeSettingsPageCss();
+  assert.ok(glowCss.includes('var(--ag-ns-accent, var(--primary'));
+
+  ctrl.dispose();
+});
+
+test('设置页子控件交互（预设回填、手动切 custom、arcRatio 保留、总开关禁用保留取值）与分屏独立实例隔离', () => {
+  const env = createMockEnv();
+  const root = env.doc.createElement('div');
+  const idMap = new Map();
+  const makeNode = (tag, id, attrs = {}) => {
+    const n = env.doc.createElement(tag);
+    if (id) { n.id = id; idMap.set(id, n); }
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    return n;
+  };
+  root.getElementById = (id) => idMap.get(id) || null;
+
+  const swEnabled = makeNode('button', 'ag-cg-sw-enabled', { 'aria-checked': 'true', 'data-ag-cg-switch': 'enabled' });
+  const swDisableHalo = makeNode('button', 'ag-cg-sw-disable-halo', { 'aria-checked': 'false', 'data-ag-cg-switch': 'disableHalo' });
+  const swTyping = makeNode('button', 'ag-cg-sw-typing-pulse', { 'aria-checked': 'true', 'data-ag-cg-switch': 'typingPulse' });
+  const segStyle = makeNode('div', 'seg-style', { 'data-ag-cg-seg': 'style' });
+  const btnComet = makeNode('button', 'ag-cg-style-comet', { 'data-val': 'comet' });
+  const btnRing = makeNode('button', 'ag-cg-style-ring', { 'data-val': 'ring' });
+  segStyle.appendChild(btnComet);
+  segStyle.appendChild(btnRing);
+
+  const segPreset = makeNode('div', 'seg-preset', { 'data-ag-cg-seg': 'colorPreset' });
+  const btnVideo = makeNode('button', 'ag-cg-preset-video', { 'data-val': 'video' });
+  const btnCool = makeNode('button', 'ag-cg-preset-cool', { 'data-val': 'cool' });
+  const btnSparkle = makeNode('button', 'ag-cg-preset-sparkle', { 'data-val': 'sparkle' });
+  const btnCustom = makeNode('button', 'ag-cg-preset-custom', { 'data-val': 'custom' });
+  [btnVideo, btnCool, btnSparkle, btnCustom].forEach((b) => segPreset.appendChild(b));
+
+  const wBlue = makeNode('input', 'ag-cg-weight-blue', { 'data-ag-cg-weight': 'blue' });
+  const wGreen = makeNode('input', 'ag-cg-weight-green', { 'data-ag-cg-weight': 'green' });
+  const wYellow = makeNode('input', 'ag-cg-weight-yellow', { 'data-ag-cg-weight': 'yellow' });
+  const wRed = makeNode('input', 'ag-cg-weight-red', { 'data-ag-cg-weight': 'red' });
+  const pBlue = makeNode('span', 'ag-cg-pct-blue');
+  const pGreen = makeNode('span', 'ag-cg-pct-green');
+  const pYellow = makeNode('span', 'ag-cg-pct-yellow');
+  const pRed = makeNode('span', 'ag-cg-pct-red');
+  const arcInp = makeNode('input', 'ag-cg-arc', { 'data-ag-cg-slider': 'arcRatio' });
+  const arcVal = makeNode('span', 'ag-cg-val-arc');
+  const periodInp = makeNode('input', 'ag-cg-period', { 'data-ag-cg-slider': 'periodSec' });
+  const periodVal = makeNode('span', 'ag-cg-val-period');
+  const lwInp = makeNode('input', 'ag-cg-line-width', { 'data-ag-cg-slider': 'lineWidth' });
+  const intInp = makeNode('input', 'ag-cg-intensity', { 'data-ag-cg-slider': 'glowIntensity' });
+  const resetBtn = makeNode('button', 'ag-cg-btn-reset');
+  const specBar = makeNode('div', 'ag-cg-spectrum-preview');
+
+  [swEnabled, swDisableHalo, swTyping, segStyle, segPreset, wBlue, wGreen, wYellow, wRed, pBlue, pGreen, pYellow, pRed, arcInp, arcVal, periodInp, periodVal, lwInp, intInp, resetBtn, specBar].forEach((n) => root.appendChild(n));
+
+  let cfg = composerGlowMod.createDefaultComposerGlowConfig();
+  const render = () => settingsUi.renderComposerGlowPage(root, { config: cfg });
+  settingsUi.initComposerGlowPage(root, {
+    onPatch(patch) {
+      cfg = composerGlowMod.normalizeComposerGlowConfig({
+        ...cfg,
+        ...patch,
+        ...(patch.weights ? { weights: { ...cfg.weights, ...patch.weights } } : {})
+      });
+      render();
+    },
+    onReset() {
+      cfg = composerGlowMod.createDefaultComposerGlowConfig();
+      render();
+    }
+  });
+  render();
+
+  // 点击冷调克制预设：回填 62/16/7/15
+  btnCool.click();
+  assert.equal(cfg.colorPreset, 'cool');
+  assert.equal(wBlue.value, '62');
+  assert.equal(wGreen.value, '16');
+  assert.equal(wYellow.value, '7');
+  assert.equal(wRed.value, '15');
+  assert.equal(pBlue.textContent, '62%');
+
+  // 手动改蓝权重为 20：切为 custom 且百分比同步归一化
+  wBlue.value = '20';
+  wBlue.dispatchEvent({ type: 'input', target: wBlue });
+  assert.equal(cfg.colorPreset, 'custom');
+  const sumPct = parseInt(pBlue.textContent, 10) + parseInt(pGreen.textContent, 10) + parseInt(pYellow.textContent, 10) + parseInt(pRed.textContent, 10);
+  assert.equal(sumPct, 100);
+
+  // 调整 arcRatio = 0.45，切到 ring 后禁用，再切回 comet 保留 0.45
+  arcInp.value = '0.45';
+  arcInp.dispatchEvent({ type: 'input', target: arcInp });
+  assert.equal(cfg.arcRatio, 0.45);
+  btnRing.click();
+  assert.equal(arcInp.disabled, true);
+  assert.equal(cfg.arcRatio, 0.45);
+  btnComet.click();
+  assert.equal(arcInp.disabled, false);
+  assert.equal(cfg.arcRatio, 0.45);
+
+  // 开启去除光晕：禁用外晕强度滑块并保留原值，关闭后恢复可用
+  intInp.value = '0.35';
+  intInp.dispatchEvent({ type: 'input', target: intInp });
+  assert.equal(cfg.glowIntensity, 0.35);
+  swDisableHalo.click();
+  assert.equal(cfg.disableHalo, true);
+  assert.equal(intInp.disabled, true);
+  assert.equal(cfg.glowIntensity, 0.35);
+  swDisableHalo.click();
+  assert.equal(cfg.disableHalo, false);
+  assert.equal(intInp.disabled, false);
+  assert.equal(cfg.glowIntensity, 0.35);
+
+  // 关闭总开关：禁用子控件并保留原值
+  swEnabled.click();
+  assert.equal(cfg.enabled, false);
+  assert.equal(swDisableHalo.disabled, true);
+  assert.equal(btnRing.disabled, true);
+  assert.equal(wBlue.disabled, true);
+  assert.equal(periodInp.disabled, true);
+  assert.equal(swTyping.disabled, true);
+  assert.equal(cfg.arcRatio, 0.45);
+  assert.equal(cfg.colorPreset, 'custom');
+
+  // 重新开启并恢复默认
+  swEnabled.click();
+  assert.equal(cfg.enabled, true);
+  assert.equal(cfg.arcRatio, 0.45);
+  resetBtn.click();
+  assert.equal(cfg.colorPreset, 'video');
+  assert.equal(cfg.arcRatio, 0.74);
+
+  // 分屏双输入框独立响应互不串扰
+  const f1 = buildComposerFixture(env.doc, { statusBarId: 'composer-status-bar' });
+  const f2 = buildComposerFixture(env.doc, { statusBarId: 'csb-clone-2', statusBarClass: 'ag-csb-pane-clone' });
+  f1.shell._rect = { left: 40, top: 600, width: 500, height: 90, right: 540, bottom: 690 };
+  f2.shell._rect = { left: 600, top: 600, width: 500, height: 90, right: 1100, bottom: 690 };
+
+  const ctrl = composerGlowMod.createComposerGlowController({
+    document: env.doc,
+    window: env.win,
+    initialConfig: { enabled: true, trigger: 'has-text' },
+    canvasContextFactory: () => env.makeMockGl()
+  });
+  ctrl.start();
+  assert.equal(ctrl.getInstanceCount(), 2);
+
+  f1.editor.textContent = '左窗格文字';
+  f1.shell.dispatchEvent({ type: 'input', target: f1.editor });
+  env.stepFrames(15);
+  const stBoth = ctrl.getMetrics().instances;
+  assert.equal(stBoth[0].hasText, true);
+  assert.ok(stBoth[0].visibility > 0.3);
+  assert.equal(stBoth[1].hasText, false);
+  assert.equal(stBoth[1].visibility, 0);
+  ctrl.dispose();
+
+  // 实时预览渲染器：激活时渲染，支持发送冲刺，离页/关闭立即停帧
+  const prevStage = env.doc.createElement('div');
+  const prevShell = env.doc.createElement('div');
+  prevStage._rect = { left: 0, top: 0, width: 640, height: 156, right: 640, bottom: 156 };
+  prevShell._rect = { left: 68, top: 40, width: 504, height: 76, right: 572, bottom: 116 };
+  prevStage.appendChild(prevShell);
+  env.doc.body.appendChild(prevStage);
+  const preview = composerGlowMod.createComposerGlowPreview(prevStage, prevShell, {
+    document: env.doc,
+    window: env.win,
+    initialConfig: { enabled: true, disableHalo: false, glowIntensity: 0.25 },
+    canvasContextFactory: () => env.makeMockGl()
+  });
+  preview.setActive(true);
+  env.stepFrames(5);
+  assert.equal(preview.getMetrics().rafRunning, true);
+  assert.ok(preview.getMetrics().drawCount >= 3);
+  assert.equal(preview.triggerSendBurst(), true);
+  preview.setConfig({ enabled: true, disableHalo: true, glowIntensity: 0.25 });
+  assert.equal(preview.getMetrics().disableHalo, true);
+  preview.setActive(false);
+  const drawsBeforeIdle = preview.getMetrics().drawCount;
+  env.stepFrames(15);
+  assert.equal(preview.getMetrics().rafRunning, false);
+  assert.equal(preview.getMetrics().drawCount, drawsBeforeIdle);
+  preview.dispose();
+
+  // 检查 Google 预设命名已更新
+  const glowHtmlCheck = settingsUi.buildComposerGlowPageHtml();
+  assert.ok(glowHtmlCheck.includes('>Google</button>'));
+  assert.ok(glowHtmlCheck.includes('id="ag-cg-preview-stage"'));
+  assert.ok(glowHtmlCheck.includes('id="ag-cg-sw-disable-halo"'));
+  assert.equal(glowHtmlCheck.includes('视频原味'), false);
+});
+
+/* ----------------------------------------------------------------------
+   6. 三语零括号检查 & 构建产物无原稿路径泄露检查
+   ---------------------------------------------------------------------- */
+test('三语 composerGlow 可见文案不含中英文括号且构建产物无原型路径泄露', () => {
+  const i18nSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'i18n.js'), 'utf8');
+  const keyRe = /'(composerGlow\.[^']+)':\s*\{\s*'zh-CN':\s*'([^']*)',\s*'zh-TW':\s*'([^']*)',\s*en:\s*'([^']*)'\s*\}/g;
+  let match;
+  let count = 0;
+  while ((match = keyRe.exec(i18nSrc)) !== null) {
+    count += 1;
+    const [, key, zhCn, zhTw, en] = match;
+    for (const [locale, txt] of [['zh-CN', zhCn], ['zh-TW', zhTw], ['en', en]]) {
+      assert.ok(txt.trim().length > 0, `${key} [${locale}] 不能为空`);
+      assert.equal(/[()（）]/.test(txt), false, `${key} [${locale}] 不得含中英文括号: ${txt}`);
+    }
+  }
+  assert.ok(count >= 30, `composerGlow 三语条目数量应充足，实测 ${count}`);
+
+  const builtRenderer = fs.readFileSync(path.join(ROOT, 'meter-renderer.js'), 'utf8');
+  const modSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'composer-glow.js'), 'utf8');
+  for (const [name, content] of [['meter-renderer.js', builtRenderer], ['src/renderer/composer-glow.js', modSrc]]) {
+    assert.equal(/googledesign\.html/i.test(content), false, `${name} 不得包含原稿文件名`);
+    assert.equal(/D:\\Desktop|D:\/Desktop|设计稿|codex-clipboard/i.test(content), false, `${name} 不得包含本机原型路径`);
+  }
+  assert.ok(builtRenderer.includes('AGComposerGlow'));
+  assert.ok(builtRenderer.includes('sdRoundedBox'));
+  assert.ok(builtRenderer.includes('sampleDiffusedLight'));
+  assert.ok(builtRenderer.includes('buildComposerGlowPageHtml'));
+});
+
+test('底栏对齐方式 composerBarAlign 支持居中、靠右、铺开持久化校验与设置页控件', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-csb-align-'));
+  try {
+    // 默认居中
+    const defPrefs = collector.getPluginSettings(tmpDir);
+    assert.equal(defPrefs.composerBarAlign, 'center');
+
+    // 保存靠右、铺开与非法值拦截
+    assert.equal(collector.savePluginSettings({ uiPreferences: { composerBarAlign: 'right' } }, tmpDir).ok, true);
+    assert.equal(collector.getPluginSettings(tmpDir).composerBarAlign, 'right');
+
+    assert.equal(collector.savePluginSettings({ composerBarAlign: 'spread' }, tmpDir).ok, true);
+    assert.equal(collector.getPluginSettings(tmpDir).composerBarAlign, 'spread');
+
+    assert.equal(collector.savePluginSettings({ uiPreferences: { composerBarAlign: 'invalid-align' } }, tmpDir).ok, true);
+    assert.equal(collector.getPluginSettings(tmpDir).composerBarAlign, 'spread');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  const mainHtml = settingsUi.buildNativeSettingsPageHtml();
+  assert.ok(mainHtml.includes('data-ag-ns-seg="composerBarAlign"'));
+  assert.ok(mainHtml.includes('data-val="center"'));
+  assert.ok(mainHtml.includes('data-val="right"'));
+  assert.ok(mainHtml.includes('data-val="spread"'));
+
+  const builtRenderer = fs.readFileSync(path.join(ROOT, 'meter-renderer.js'), 'utf8');
+  assert.ok(builtRenderer.includes('#composer-status-bar[data-align="center"]'));
+  assert.ok(builtRenderer.includes('#composer-status-bar[data-align="spread"]'));
+});
+
+test('个人 Token 用量配色 heatPreset/customColors 与月度视图偏好 profileMonthPrefs 走后端持久化不随重启换端口回退蓝色', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-color-persist-'));
+  try {
+    const saveRes = collector.savePluginSettings({
+      uiPreferences: {
+        heatPreset: 'purple',
+        customColors: {
+          heatLvl1: '#c084fc',
+          heatLvl4: '#4c1d95',
+          monthAccent: '#a855f7',
+          bogusKey: '#ffffff',
+          heatLvl2: 'javascript:alert(1)'
+        },
+        profileMonthPrefs: {
+          view: 'ridge',
+          scaleMode: 'linear',
+          showCumulative: true,
+          alignMonSun: false,
+          accentColor: '#ec4899'
+        }
+      }
+    }, tmpDir);
+    assert.equal(saveRes.ok, true);
+
+    const loaded = collector.getPluginSettings(tmpDir);
+    assert.equal(loaded.uiPreferences.heatPreset, 'purple');
+    assert.equal(loaded.uiPreferences.customColors.heatLvl1, '#c084fc');
+    assert.equal(loaded.uiPreferences.customColors.heatLvl4, '#4c1d95');
+    assert.equal(loaded.uiPreferences.customColors.monthAccent, '#a855f7');
+    assert.equal(loaded.uiPreferences.customColors.bogusKey, undefined);
+    assert.equal(loaded.uiPreferences.customColors.heatLvl2, undefined);
+    assert.deepEqual(loaded.uiPreferences.profileMonthPrefs, {
+      view: 'ridge',
+      scaleMode: 'linear',
+      showCumulative: true,
+      alignMonSun: false,
+      accentColor: '#ec4899'
+    });
+
+    // 非法 heatPreset 应被拦截不覆盖有效配置
+    const badRes = collector.savePluginSettings({
+      uiPreferences: { heatPreset: 'neon-invalid' }
+    }, tmpDir);
+    assert.equal(badRes.ok, true);
+    assert.equal(collector.getPluginSettings(tmpDir).uiPreferences.heatPreset, 'purple');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  const builtRenderer = fs.readFileSync(path.join(ROOT, 'meter-renderer.js'), 'utf8');
+  assert.ok(builtRenderer.includes('flushPersistCustomColorsToHost'));
+  assert.ok(builtRenderer.includes('profileMonthPrefs'));
+});

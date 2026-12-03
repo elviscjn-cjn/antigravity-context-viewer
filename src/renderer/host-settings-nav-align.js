@@ -18,7 +18,8 @@
   const HOST_SETTINGS_NAV_IDS = Object.freeze([
     'ag-cm-host-settings-nav',
     'ag-cm-host-settings-compact-nav',
-    'ag-cm-host-settings-accounts-nav'
+    'ag-cm-host-settings-accounts-nav',
+    'ag-cm-host-settings-glow-nav'
   ]);
 
   function isNativeNavBtnSelected(btn) {
@@ -121,9 +122,10 @@
       if (token === '${NAV_ID}') return 'ag-cm-host-settings-nav';
       if (token === '${NAV_COMPACT_ID}') return 'ag-cm-host-settings-compact-nav';
       if (token === '${NAV_ACCOUNTS_ID}') return 'ag-cm-host-settings-accounts-nav';
+      if (token === '${NAV_GLOW_ID}') return 'ag-cm-host-settings-glow-nav';
       return 'ag-cm-placeholder';
     });
-    const activeBlockRe = /#ag-cm-host-settings-(?:nav|compact-nav|accounts-nav)\[data-active="true"\][^{]*\{([^}]*)\}/g;
+    const activeBlockRe = /#ag-cm-host-settings-(?:nav|compact-nav|accounts-nav|glow-nav)\[data-active="true"\][^{]*\{([^}]*)\}/g;
     let m;
     while ((m = activeBlockRe.exec(normalized)) !== null) {
       if (/font-weight\s*:\s*(?:[6-9]\d\d|bold|bolder)/i.test(m[1])) {

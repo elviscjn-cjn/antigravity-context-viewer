@@ -1654,10 +1654,16 @@ function omHmLoadMonthPrefs() {
     accentColor: ''
   };
   try {
-    if (typeof localStorage === 'undefined') return defaults;
-    const raw = localStorage.getItem(OM_PROFILE_MONTH_PREFS_KEY);
-    if (!raw) return defaults;
-    const parsed = JSON.parse(raw);
+    let parsed = null;
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(OM_PROFILE_MONTH_PREFS_KEY) : null;
+    if (raw) {
+      parsed = JSON.parse(raw);
+    } else {
+      const bootPm = (typeof window !== 'undefined' && window.__AGContextMeterSettings?.uiPreferences?.profileMonthPrefs)
+        || (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterSettings?.uiPreferences?.profileMonthPrefs)
+        || null;
+      if (bootPm && typeof bootPm === 'object') parsed = bootPm;
+    }
     if (!parsed || typeof parsed !== 'object') return defaults;
     const parsedAccent = omHmNormalizeColorToHex(parsed.accentColor);
     return {
@@ -1674,7 +1680,6 @@ function omHmLoadMonthPrefs() {
 
 function omHmSaveMonthPrefs(prefs) {
   try {
-    if (typeof localStorage === 'undefined') return;
     const payload = {
       view: OM_PROFILE_MONTH_VALID_VIEWS.has(prefs?.view) ? prefs.view : 'pulse',
       scaleMode: OM_PROFILE_MONTH_VALID_SCALES.has(prefs?.scaleMode) ? prefs.scaleMode : 'hybrid',
@@ -1682,7 +1687,18 @@ function omHmSaveMonthPrefs(prefs) {
       alignMonSun: prefs?.alignMonSun !== false,
       accentColor: omHmNormalizeColorToHex(prefs?.accentColor) || ''
     };
-    localStorage.setItem(OM_PROFILE_MONTH_PREFS_KEY, JSON.stringify(payload));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(OM_PROFILE_MONTH_PREFS_KEY, JSON.stringify(payload));
+    }
+    if (typeof window !== 'undefined' && window.__AGContextMeterSettings && typeof window.__AGContextMeterSettings === 'object') {
+      if (!window.__AGContextMeterSettings.uiPreferences || typeof window.__AGContextMeterSettings.uiPreferences !== 'object') {
+        window.__AGContextMeterSettings.uiPreferences = {};
+      }
+      window.__AGContextMeterSettings.uiPreferences.profileMonthPrefs = payload;
+    }
+    if (typeof saveSettingsPayloadBridge === 'function') {
+      void saveSettingsPayloadBridge({ uiPreferences: { profileMonthPrefs: payload } });
+    }
   } catch { }
 }
 

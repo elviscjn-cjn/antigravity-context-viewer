@@ -16,6 +16,9 @@ const {
   buildHostAccountsPageHtml,
   initHostAccountsPage,
   renderHostAccountsPage,
+  buildComposerGlowPageHtml,
+  initComposerGlowPage,
+  renderComposerGlowPage,
   beginAccountQuotaRefreshMotion,
   completeAccountQuotaRefreshMotion,
   buildAccountQuotaBarsSpec,
@@ -2056,6 +2059,310 @@ svg[hidden] {
     justify-content: space-between;
   }
 }
+
+/* 输入框流光独立设置页专属控件样式（强调色统一走 --ag-ns-accent / --primary） */
+.ag-cg-preview-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 156px;
+  padding: 40px 44px;
+  margin-bottom: 18px;
+  border-radius: 14px;
+  border: 1px solid var(--ag-ns-border-card);
+  background: var(--ag-ns-bg-card);
+  overflow: hidden;
+  box-sizing: border-box;
+  isolation: isolate;
+}
+.ag-cg-preview-stage[data-theme="dark"] {
+  background: #141518;
+}
+.ag-cg-preview-stage[data-theme="light"] {
+  background: #f5f6f8;
+}
+.ag-cg-preview-head {
+  position: absolute;
+  top: 10px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  z-index: 4;
+  pointer-events: none;
+}
+.ag-cg-preview-badge {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ag-ns-text-muted);
+  letter-spacing: 0.02em;
+}
+.ag-cg-preview-test-btn {
+  pointer-events: auto;
+  appearance: none;
+  border: 1px solid var(--ag-ns-border-control);
+  background: var(--ag-ns-bg-seg-track);
+  color: var(--ag-ns-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+.ag-cg-preview-test-btn:hover:not(:disabled) {
+  color: var(--ag-ns-text-primary);
+  border-color: var(--ag-ns-accent, var(--primary, #3274f6));
+}
+.ag-cg-preview-test-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ag-cg-preview-shell {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 504px;
+  min-height: 76px;
+  padding: 12px 14px 10px;
+  border-radius: 18px;
+  border: 1px solid var(--ag-ns-border-control);
+  background: var(--ag-ns-bg-content);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  box-sizing: border-box;
+}
+.ag-cg-preview-stage[data-theme="dark"] .ag-cg-preview-shell {
+  background: #1f2024;
+  border-color: rgba(255, 255, 255, 0.09);
+}
+.ag-cg-preview-stage[data-theme="light"] .ag-cg-preview-shell {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.10);
+}
+.ag-cg-preview-placeholder {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ag-ns-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ag-cg-preview-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ag-cg-preview-meta {
+  font-size: 11px;
+  color: var(--ag-ns-text-muted);
+  opacity: 0.82;
+}
+.ag-cg-preview-send {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ag-ns-accent, var(--primary, #3274f6));
+  color: #ffffff;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 120ms ease, opacity 120ms ease;
+}
+.ag-cg-preview-send:hover:not(:disabled) {
+  transform: scale(1.06);
+}
+.ag-cg-preview-send:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ag-cg-preview-canvas {
+  position: absolute !important;
+  pointer-events: none !important;
+  user-select: none !important;
+  z-index: 3 !important;
+  mix-blend-mode: screen;
+}
+.ag-cg-preview-canvas[data-theme="light"] {
+  mix-blend-mode: normal;
+}
+.ag-cg-preview-fallback {
+  position: absolute !important;
+  pointer-events: none !important;
+  user-select: none !important;
+  box-sizing: border-box !important;
+  z-index: 3 !important;
+  overflow: visible !important;
+}
+.ag-cg-preview-fallback .ag-composer-glow-fallback-ring,
+.ag-cg-preview-fallback .ag-composer-glow-fallback-halo {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-sizing: border-box;
+}
+.ag-cg-preview-fallback .ag-composer-glow-fallback-ring {
+  padding: var(--ag-cg-line-width, 1.7px);
+  background: var(--ag-cg-conic);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+.ag-cg-preview-fallback .ag-composer-glow-fallback-halo {
+  inset: -8px;
+  padding: 10px;
+  border-radius: calc(var(--ag-cg-radius, 18px) + 8px);
+  background: var(--ag-cg-conic);
+  filter: blur(var(--ag-cg-halo-blur, 12px));
+  opacity: var(--ag-cg-halo-opacity, 0.56);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+.ag-cg-preview-fallback[data-theme="dark"] .ag-composer-glow-fallback-ring,
+.ag-cg-preview-fallback[data-theme="dark"] .ag-composer-glow-fallback-halo {
+  mix-blend-mode: screen;
+}
+.ag-cg-preview-fallback[data-theme="light"] .ag-composer-glow-fallback-ring,
+.ag-cg-preview-fallback[data-theme="light"] .ag-composer-glow-fallback-halo {
+  mix-blend-mode: normal;
+}
+.ag-cg-preview-fallback[data-anim-state="running"] .ag-composer-glow-fallback-ring,
+.ag-cg-preview-fallback[data-anim-state="running"] .ag-composer-glow-fallback-halo {
+  animation: ag-cg-spin var(--ag-cg-period, 3.8s) linear infinite;
+}
+.ag-cg-preview-fallback[data-anim-state="paused"] .ag-composer-glow-fallback-ring,
+.ag-cg-preview-fallback[data-anim-state="paused"] .ag-composer-glow-fallback-halo,
+.ag-cg-preview-fallback[data-reduced-motion="true"] .ag-composer-glow-fallback-ring,
+.ag-cg-preview-fallback[data-reduced-motion="true"] .ag-composer-glow-fallback-halo {
+  animation: none !important;
+}
+@keyframes ag-cg-spin {
+  to { --ag-cg-angle: 360deg; }
+}
+.ag-cg-spectrum-bar {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  border: 1px solid var(--ag-ns-border-control);
+  background: linear-gradient(90deg, #EA4335 0%, #EA4335 17%, #FBBC05 28%, #34A853 46%, #4285F4 52%, #5D9BFF 76%, #4285F4 100%);
+  transition: opacity 150ms ease;
+}
+.ag-cg-section-disabled {
+  opacity: 0.52;
+}
+.ag-cg-slider-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+  width: 100%;
+}
+.ag-cg-slider-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.ag-cg-slider-field.is-disabled {
+  opacity: 0.48;
+}
+.ag-cg-slider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ag-ns-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.ag-cg-color-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+.ag-cg-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.ag-cg-val {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ag-ns-text-primary);
+  font-variant-numeric: tabular-nums;
+  flex: 0 0 46px;
+  min-width: 46px;
+  text-align: right;
+  white-space: nowrap;
+}
+.ag-cg-range-wrap {
+  display: inline-flex;
+  flex-wrap: nowrap !important;
+  align-items: center;
+  gap: 10px;
+  width: 224px;
+  min-width: 210px;
+}
+.ag-cg-range-wrap .ag-cg-range {
+  flex: 1 1 150px;
+  min-width: 110px;
+  width: auto;
+}
+.ag-cg-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--ag-ns-bg-seg-track);
+  outline: none;
+  cursor: pointer;
+  accent-color: var(--ag-ns-accent, var(--primary, #3274f6));
+}
+.ag-cg-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ag-ns-accent, var(--primary, #3274f6));
+  border: 2px solid var(--ag-ns-bg-content);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+.ag-cg-range:not(:disabled)::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+.ag-cg-range:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.ag-cg-seg-btn:disabled,
+.ag-ns-seg-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.52;
+}
+@media (max-width: 720px) {
+  .ag-cg-slider-grid { grid-template-columns: 1fr; }
+  .ag-cg-range-wrap { width: 100%; min-width: 0; }
+}
 ` + (typeof AG_UI_FEEDBACK_CSS === 'string' ? ('\n' + AG_UI_FEEDBACK_CSS) : '');
   }
 
@@ -2451,6 +2758,20 @@ svg[hidden] {
           <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-speedDisplayMode" aria-describedby="ag-ns-desc-speedDisplayMode" data-ag-ns-seg="speedDisplayMode">
             <button type="button" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="stream" data-i18n="ns.speedMode.streaming">累计流式</button>
             <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="e2e" data-i18n="ns.speedMode.e2e">端到端</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-composerBarAlign" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-composerBarAlign" class="ag-ns-row-title" data-i18n="ns.composerBarAlign.title">底栏对齐方式</div>
+          <div id="ag-ns-desc-composerBarAlign" class="ag-ns-row-desc" data-i18n="ns.composerBarAlign.desc">设置输入框下方状态条的水平排布方式，支持居中、靠右或左右均匀铺开</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-composerBarAlign" aria-describedby="ag-ns-desc-composerBarAlign" data-ag-ns-seg="composerBarAlign">
+            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="spread" data-i18n="ns.composerBarAlign.spread">铺开</button>
+            <button type="button" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="center" data-i18n="ns.composerBarAlign.center">居中</button>
+            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="right" data-i18n="ns.composerBarAlign.right">靠右</button>
           </div>
         </div>
       </div>
@@ -3910,6 +4231,15 @@ svg[hidden] {
       var intBtns = intervalRow.querySelectorAll ? intervalRow.querySelectorAll('.ag-ns-seg-btn') : [];
       for (var ib = 0; ib < intBtns.length; ib++) {
         intBtns[ib].disabled = autoQuotaOff;
+      }
+    }
+    var alignRow = container.querySelector ? container.querySelector('#ag-ns-row-composerBarAlign') : null;
+    if (alignRow) {
+      alignRow.setAttribute('data-switch-disabled', composerOff ? 'true' : 'false');
+      alignRow.style.opacity = composerOff ? '0.52' : '';
+      var alignBtns = alignRow.querySelectorAll ? alignRow.querySelectorAll('.ag-ns-seg-btn') : [];
+      for (var ab = 0; ab < alignBtns.length; ab++) {
+        alignBtns[ab].disabled = composerOff;
       }
     }
 
@@ -6768,6 +7098,634 @@ svg[hidden] {
     if (data.toastMessage) showToast(root, data.toastMessage);
   }
 
+  /* =========================================================
+   * 输入框流光独立设置页 (Composer Glow Settings Page)
+   * 对齐 672px 内容宽度、透明融底、左文右控与宿主 --primary 强调色
+   * ========================================================= */
+  function resolveComposerGlowHelper() {
+    if (typeof window !== 'undefined' && window.AGComposerGlow) return window.AGComposerGlow;
+    if (typeof globalThis !== 'undefined' && globalThis.AGComposerGlow) return globalThis.AGComposerGlow;
+    return null;
+  }
+
+  function normalizeGlowConfigLocal(raw) {
+    var helper = resolveComposerGlowHelper();
+    if (helper && typeof helper.normalizeComposerGlowConfig === 'function') {
+      return helper.normalizeComposerGlowConfig(raw);
+    }
+    var src = (raw && typeof raw === 'object') ? raw : {};
+    var defW = { blue: 54, green: 18, yellow: 9, red: 19 };
+    return {
+      enabled: typeof src.enabled === 'boolean' ? src.enabled : true,
+      disableHalo: typeof src.disableHalo === 'boolean' ? src.disableHalo : false,
+      style: ['comet', 'ring', 'breathe'].includes(src.style) ? src.style : 'comet',
+      trigger: ['on-send', 'has-text', 'on-focus', 'always'].includes(src.trigger) ? src.trigger : 'has-text',
+      typingPulse: typeof src.typingPulse === 'boolean' ? src.typingPulse : true,
+      colorPreset: ['video', 'cool', 'sparkle', 'custom'].includes(src.colorPreset) ? src.colorPreset : 'video',
+      weights: (src.weights && typeof src.weights === 'object') ? { ...defW, ...src.weights } : { ...defW },
+      periodSec: Number.isFinite(Number(src.periodSec)) ? Math.min(12, Math.max(1.8, Number(src.periodSec))) : 3.8,
+      arcRatio: Number.isFinite(Number(src.arcRatio)) ? Math.min(0.85, Math.max(0.15, Number(src.arcRatio))) : 0.74,
+      lineWidth: Number.isFinite(Number(src.lineWidth)) ? Math.min(4, Math.max(1, Number(src.lineWidth))) : 1.7,
+      glowIntensity: Number.isFinite(Number(src.glowIntensity)) ? Math.min(2, Math.max(0.0, Number(src.glowIntensity))) : 0.92
+    };
+  }
+
+  function normalizeGlowWeightsLocal(rawWeights) {
+    var helper = resolveComposerGlowHelper();
+    if (helper && typeof helper.normalizeComposerGlowWeights === 'function') {
+      return helper.normalizeComposerGlowWeights(rawWeights);
+    }
+    var w = rawWeights && typeof rawWeights === 'object' ? rawWeights : { blue: 54, green: 18, yellow: 9, red: 19 };
+    var b = Math.max(0, Number(w.blue) || 0);
+    var g = Math.max(0, Number(w.green) || 0);
+    var y = Math.max(0, Number(w.yellow) || 0);
+    var r = Math.max(0, Number(w.red) || 0);
+    var sum = b + g + y + r;
+    if (sum <= 0) { b = 54; g = 18; y = 9; r = 19; sum = 100; }
+    return {
+      weights: { blue: b, green: g, yellow: y, red: r },
+      fractions: { blue: b / sum, green: g / sum, yellow: y / sum, red: r / sum },
+      percents: {
+        blue: Math.round((b / sum) * 100),
+        green: Math.round((g / sum) * 100),
+        yellow: Math.round((y / sum) * 100),
+        red: Math.round((r / sum) * 100)
+      }
+    };
+  }
+
+  function buildGlowSpectrumCssLocal(rawWeights) {
+    var helper = resolveComposerGlowHelper();
+    if (helper && typeof helper.buildSpectrumGradientCss === 'function') {
+      return helper.buildSpectrumGradientCss(rawWeights);
+    }
+    var n = normalizeGlowWeightsLocal(rawWeights).fractions;
+    var pR = Math.round(n.red * 1000) / 10;
+    var pY = Math.round((n.red + n.yellow) * 1000) / 10;
+    var pG = Math.round((n.red + n.yellow + n.green) * 1000) / 10;
+    return 'linear-gradient(90deg, #EA4335 0%, #EA4335 ' + Math.max(0, pR - 1.5) + '%, #FBBC05 ' + pY + '%, #34A853 ' + pG + '%, #4285F4 ' + Math.min(100, pG + 4) + '%, #5D9BFF ' + Math.min(100, Math.round((pG + n.blue * 55) * 10) / 10) + '%, #4285F4 100%)';
+  }
+
+  function buildComposerGlowPageHtml() {
+    return `
+<section id="ag-cg-root" class="ag-ns-page" aria-label="输入框流光">
+  <header class="ag-ns-header">
+    <div class="ag-ns-title-wrap">
+      <h1 id="ag-cg-title" class="ag-ns-title" data-i18n="composerGlow.heading">输入框流光</h1>
+      <p id="ag-cg-subtitle" class="ag-ns-subtitle" data-i18n="composerGlow.subtitle">在聊天输入框边缘渲染四色环绕流光与发送加速收束效果</p>
+    </div>
+  </header>
+
+  <div id="ag-cg-preview-stage" class="ag-cg-preview-stage" data-theme="dark">
+    <div class="ag-cg-preview-head">
+      <span class="ag-cg-preview-badge" data-i18n="composerGlow.preview.label">实时预览</span>
+      <button type="button" id="ag-cg-preview-test-btn" class="ag-cg-preview-test-btn" data-i18n="composerGlow.preview.sendTest">测试发送</button>
+    </div>
+    <div id="ag-cg-preview-shell" class="ag-cg-preview-shell">
+      <div id="ag-cg-preview-placeholder" class="ag-cg-preview-placeholder" data-i18n="composerGlow.preview.placeholder">输入任何问题，实时预览四色流光与外晕效果</div>
+      <div class="ag-cg-preview-toolbar">
+        <span class="ag-cg-preview-meta">Antigravity</span>
+        <button type="button" id="ag-cg-preview-send" class="ag-cg-preview-send" aria-label="测试发送">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="ag-cg-group-basic" class="ag-ns-group">
+    <h2 class="ag-ns-group-title" data-i18n="composerGlow.group.basic">基础设置</h2>
+    <div class="ag-ns-card">
+      <div class="ag-ns-row is-switch-row" data-ag-cg-switch-row="enabled">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" data-i18n="composerGlow.enabled.title">启用输入框流光</div>
+          <div class="ag-ns-row-desc" data-i18n="composerGlow.enabled.desc">开启后在聊天输入框边缘显示四色流光，关闭后立即停止渲染并保留当前参数</div>
+        </div>
+        <div class="ag-ns-control">
+          <button type="button" id="ag-cg-sw-enabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-cg-switch="enabled" aria-label="启用输入框流光"></button>
+        </div>
+      </div>
+
+      <div id="ag-cg-row-disable-halo" class="ag-ns-row is-switch-row" data-ag-cg-switch-row="disableHalo" data-ag-cg-subcontrol-row="true">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" data-i18n="composerGlow.disableHalo.title">去除光晕</div>
+          <div class="ag-ns-row-desc" data-i18n="composerGlow.disableHalo.desc">隐藏外围柔和光晕，仅保留边缘四色光线线条</div>
+        </div>
+        <div class="ag-ns-control">
+          <button type="button" id="ag-cg-sw-disable-halo" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-cg-switch="disableHalo" aria-label="去除光晕"></button>
+        </div>
+      </div>
+
+      <div id="ag-cg-row-style" class="ag-ns-row" data-ag-cg-subcontrol-row="true">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" data-i18n="composerGlow.style.title">光效样式</div>
+          <div class="ag-ns-row-desc" data-i18n="composerGlow.style.desc">选择光带沿输入框边界环绕与呼吸的呈现形态</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" data-ag-cg-seg="style">
+            <button type="button" id="ag-cg-style-comet" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="comet" data-i18n="composerGlow.style.comet">流光彗星</button>
+            <button type="button" id="ag-cg-style-ring" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="ring" data-i18n="composerGlow.style.ring">整圈流光</button>
+            <button type="button" id="ag-cg-style-breathe" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="breathe" data-i18n="composerGlow.style.breathe">轻呼吸光晕</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-cg-row-trigger" class="ag-ns-row" data-ag-cg-subcontrol-row="true">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" data-i18n="composerGlow.trigger.title">触发时机</div>
+          <div class="ag-ns-row-desc" data-i18n="composerGlow.trigger.desc">控制光效在常态下何时显现，非激活状态淡出后自动停止帧调度</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" data-ag-cg-seg="trigger">
+            <button type="button" id="ag-cg-trigger-on-send" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="on-send" data-i18n="composerGlow.trigger.onSend">仅发送时</button>
+            <button type="button" id="ag-cg-trigger-has-text" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="has-text" data-i18n="composerGlow.trigger.hasText">有字待发时</button>
+            <button type="button" id="ag-cg-trigger-on-focus" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="on-focus" data-i18n="composerGlow.trigger.onFocus">输入框聚焦时</button>
+            <button type="button" id="ag-cg-trigger-always" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="always" data-i18n="composerGlow.trigger.always">常驻流光</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-cg-row-preset" class="ag-ns-row ag-ns-row-stack" data-ag-cg-subcontrol-row="true">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="composerGlow.preset.title">色彩预设</div>
+            <div class="ag-ns-row-desc" data-i18n="composerGlow.preset.desc">切换蓝绿黄红四色占比方案，手动调节权重后自动转为自定义</div>
+          </div>
+          <div class="ag-ns-control">
+            <div class="ag-ns-seg" role="radiogroup" data-ag-cg-seg="colorPreset">
+              <button type="button" id="ag-cg-preset-video" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="video" data-i18n="composerGlow.preset.video">Google</button>
+              <button type="button" id="ag-cg-preset-cool" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="cool" data-i18n="composerGlow.preset.cool">冷调克制</button>
+              <button type="button" id="ag-cg-preset-sparkle" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="sparkle" data-i18n="composerGlow.preset.sparkle">四角星原标</button>
+              <button type="button" id="ag-cg-preset-custom" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="custom" data-i18n="composerGlow.preset.custom">自定义</button>
+            </div>
+          </div>
+        </div>
+        <div id="ag-cg-spectrum-preview" class="ag-cg-spectrum-bar" aria-hidden="true"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="ag-cg-group-advanced" class="ag-ns-group">
+    <div class="ag-ns-card">
+      <div class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" data-i18n="composerGlow.advanced.title">高级光学与配色参数</div>
+          <div class="ag-ns-row-desc" data-i18n="composerGlow.advanced.desc">展开调节四色权重、环绕周期、光带占比、灯丝线宽、外晕强度与打字微脉冲</div>
+        </div>
+        <div class="ag-ns-control">
+          <button type="button" id="ag-cg-toggle-advanced" class="ag-ns-btn" aria-expanded="false" aria-controls="ag-cg-advanced-body">
+            <span id="ag-cg-toggle-advanced-label" data-i18n="composerGlow.advanced.expand">展开参数</span>
+            <svg class="ag-ns-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="ag-cg-advanced-body" class="ag-ns-collapse-body" hidden>
+        <div class="ag-ns-row ag-ns-row-stack" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="composerGlow.weights.title">四色权重配比</div>
+            <div class="ag-ns-row-desc" data-i18n="composerGlow.weights.desc">蓝绿黄红按比例实时归一化，右侧百分比与实际着色器保持一致</div>
+          </div>
+          <div class="ag-cg-slider-grid">
+            <div class="ag-cg-slider-field" data-ag-cg-weight-field="blue">
+              <div class="ag-cg-slider-head">
+                <span class="ag-cg-color-label"><span class="ag-cg-swatch" style="background:#4285F4"></span><span data-i18n="composerGlow.color.blue">谷歌蓝</span></span>
+                <span id="ag-cg-pct-blue" class="ag-cg-val">54%</span>
+              </div>
+              <input type="range" id="ag-cg-weight-blue" class="ag-cg-range" data-ag-cg-weight="blue" min="0" max="100" step="1" value="54" />
+            </div>
+
+            <div class="ag-cg-slider-field" data-ag-cg-weight-field="green">
+              <div class="ag-cg-slider-head">
+                <span class="ag-cg-color-label"><span class="ag-cg-swatch" style="background:#34A853"></span><span data-i18n="composerGlow.color.green">谷歌绿</span></span>
+                <span id="ag-cg-pct-green" class="ag-cg-val">18%</span>
+              </div>
+              <input type="range" id="ag-cg-weight-green" class="ag-cg-range" data-ag-cg-weight="green" min="0" max="100" step="1" value="18" />
+            </div>
+
+            <div class="ag-cg-slider-field" data-ag-cg-weight-field="yellow">
+              <div class="ag-cg-slider-head">
+                <span class="ag-cg-color-label"><span class="ag-cg-swatch" style="background:#FBBC05"></span><span data-i18n="composerGlow.color.yellow">谷歌黄</span></span>
+                <span id="ag-cg-pct-yellow" class="ag-cg-val">9%</span>
+              </div>
+              <input type="range" id="ag-cg-weight-yellow" class="ag-cg-range" data-ag-cg-weight="yellow" min="0" max="100" step="1" value="9" />
+            </div>
+
+            <div class="ag-cg-slider-field" data-ag-cg-weight-field="red">
+              <div class="ag-cg-slider-head">
+                <span class="ag-cg-color-label"><span class="ag-cg-swatch" style="background:#EA4335"></span><span data-i18n="composerGlow.color.red">谷歌红</span></span>
+                <span id="ag-cg-pct-red" class="ag-cg-val">19%</span>
+              </div>
+              <input type="range" id="ag-cg-weight-red" class="ag-cg-range" data-ag-cg-weight="red" min="0" max="100" step="1" value="19" />
+            </div>
+          </div>
+        </div>
+
+        <div class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="composerGlow.period.title">环绕周期</div>
+            <div class="ag-ns-row-desc" data-i18n="composerGlow.period.desc">光带沿输入框完整环绕一圈所需时间，范围 1.8 至 12.0 秒</div>
+          </div>
+          <div class="ag-ns-control ag-cg-range-wrap">
+            <input type="range" id="ag-cg-period" class="ag-cg-range" data-ag-cg-slider="periodSec" min="1.8" max="12.0" step="0.1" value="3.8" />
+            <span id="ag-cg-val-period" class="ag-cg-val">3.8s</span>
+          </div>
+        </div>
+
+        <div id="ag-cg-row-arc" class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="composerGlow.arc.title">光带占比</div>
+            <div class="ag-ns-row-desc" data-i18n="composerGlow.arc.desc">彗星光带覆盖周长的比例，仅流光彗星样式生效，切回时保留原值</div>
+          </div>
+          <div class="ag-ns-control ag-cg-range-wrap">
+            <input type="range" id="ag-cg-arc" class="ag-cg-range" data-ag-cg-slider="arcRatio" min="0.15" max="0.85" step="0.01" value="0.74" />
+            <span id="ag-cg-val-arc" class="ag-cg-val">74%</span>
+          </div>
+        </div>
+
+        <div class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="composerGlow.lineWidth.title">灯丝线宽</div>
+            <div class="ag-ns-row-desc" data-i18n="composerGlow.lineWidth.desc">输入框边缘高光灯丝芯的粗细，范围 1.0 至 4.0 像素</div>
+          </div>
+          <div class="ag-ns-control ag-cg-range-wrap">
+            <input type="range" id="ag-cg-line-width" class="ag-cg-range" data-ag-cg-slider="lineWidth" min="1.0" max="4.0" step="0.1" value="1.7" />
+            <span id="ag-cg-val-line-width" class="ag-cg-val">1.7px</span>
+          </div>
+        </div>
+
+        <div id="ag-cg-row-intensity" class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="composerGlow.intensity.title">外晕强度</div>
+            <div class="ag-ns-row-desc" data-i18n="composerGlow.intensity.desc">控制外围光晕亮度与扩散范围，调低收紧贴边，设为 0 仅保留光线，范围 0.0 至 2.0 倍</div>
+          </div>
+          <div class="ag-ns-control ag-cg-range-wrap">
+            <input type="range" id="ag-cg-intensity" class="ag-cg-range" data-ag-cg-slider="glowIntensity" min="0.0" max="2.0" step="0.02" value="0.92" />
+            <span id="ag-cg-val-intensity" class="ag-cg-val">0.92x</span>
+          </div>
+        </div>
+
+        <div class="ag-ns-row is-switch-row" data-ag-cg-switch-row="typingPulse" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="composerGlow.typingPulse.title">打字微脉冲</div>
+            <div class="ag-ns-row-desc" data-i18n="composerGlow.typingPulse.desc">键入内容时为流光叠加轻微提速与柔光呼吸反馈</div>
+          </div>
+          <div class="ag-ns-control">
+            <button type="button" id="ag-cg-sw-typing-pulse" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-cg-switch="typingPulse" aria-label="打字微脉冲"></button>
+          </div>
+        </div>
+
+        <div class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0 4px;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="composerGlow.reset.title">恢复默认参数</div>
+            <div class="ag-ns-row-desc" data-i18n="composerGlow.reset.desc">仅将输入框流光各项参数恢复为初始默认值，不影响其他插件设置</div>
+          </div>
+          <div class="ag-ns-control">
+            <button type="button" id="ag-cg-btn-reset" class="ag-ns-btn" data-i18n="composerGlow.reset.btn">恢复默认参数</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="ag-cg-toast" class="ag-ns-toast" role="status" aria-live="polite" hidden></div>
+</section>`;
+  }
+
+  function initComposerGlowPage(root, handlers) {
+    if (!root) return;
+    var container = byId(root, 'ag-cg-root') || root;
+    if (container.__agCgInitialized) return;
+    container.__agCgInitialized = true;
+
+    var onPatch = typeof handlers?.onPatch === 'function' ? handlers.onPatch : function () { };
+    var onReset = typeof handlers?.onReset === 'function' ? handlers.onReset : function () { };
+
+    var readCurrentWeightsFromDom = function () {
+      var out = {};
+      for (var i = 0; i < 4; i++) {
+        var k = ['blue', 'green', 'yellow', 'red'][i];
+        var inp = byId(root, 'ag-cg-weight-' + k);
+        out[k] = inp ? Number(inp.value) : 0;
+      }
+      return out;
+    };
+
+    var swEnabled = byId(root, 'ag-cg-sw-enabled');
+    var swDisableHalo = byId(root, 'ag-cg-sw-disable-halo');
+    var toggleSwitch = function (btn, key) {
+      if (!btn || btn.disabled) return;
+      var nextVal = btn.getAttribute('aria-checked') !== 'true';
+      var patch = {};
+      patch[key] = nextVal;
+      onPatch(patch);
+    };
+    if (swEnabled) {
+      swEnabled.addEventListener('click', function (e) {
+        e.stopPropagation();
+        toggleSwitch(swEnabled, 'enabled');
+      });
+    }
+    if (swDisableHalo) {
+      swDisableHalo.addEventListener('click', function (e) {
+        e.stopPropagation();
+        toggleSwitch(swDisableHalo, 'disableHalo');
+      });
+    }
+    var swTyping = byId(root, 'ag-cg-sw-typing-pulse');
+    if (swTyping) {
+      swTyping.addEventListener('click', function (e) {
+        e.stopPropagation();
+        toggleSwitch(swTyping, 'typingPulse');
+      });
+    }
+
+    var switchRows = root.querySelectorAll ? Array.from(root.querySelectorAll('[data-ag-cg-switch-row]')) : [];
+    for (var sr = 0; sr < switchRows.length; sr++) {
+      (function (rowEl) {
+        rowEl.addEventListener('click', function (e) {
+          if (e.target && e.target.closest && e.target.closest('button, input, select')) return;
+          var key = rowEl.getAttribute('data-ag-cg-switch-row');
+          var btn = key === 'enabled' ? swEnabled : (key === 'disableHalo' ? swDisableHalo : swTyping);
+          toggleSwitch(btn, key);
+        });
+      })(switchRows[sr]);
+    }
+
+    // 实时预览舞台挂载同源着色器渲染器，支持测试发送冲刺
+    var previewStage = byId(root, 'ag-cg-preview-stage');
+    var previewShell = byId(root, 'ag-cg-preview-shell');
+    var helper = resolveComposerGlowHelper();
+    if (previewStage && previewShell && helper && typeof helper.createComposerGlowPreview === 'function') {
+      try {
+        container.__agCgPreviewCtrl = helper.createComposerGlowPreview(previewStage, previewShell, {
+          document: previewStage.ownerDocument || (typeof document !== 'undefined' ? document : null),
+          window: (typeof window !== 'undefined' ? window : null)
+        });
+      } catch {
+        container.__agCgPreviewCtrl = null;
+      }
+    }
+    var triggerPreviewSend = function () {
+      try { container.__agCgPreviewCtrl?.triggerSendBurst?.(); } catch { }
+    };
+    var previewTestBtn = byId(root, 'ag-cg-preview-test-btn');
+    var previewSendBtn = byId(root, 'ag-cg-preview-send');
+    if (previewTestBtn) previewTestBtn.addEventListener('click', triggerPreviewSend);
+    if (previewSendBtn) previewSendBtn.addEventListener('click', triggerPreviewSend);
+
+    var segGroups = root.querySelectorAll ? Array.from(root.querySelectorAll('[data-ag-cg-seg]')) : [];
+    for (var sg = 0; sg < segGroups.length; sg++) {
+      (function (groupEl) {
+        var propName = groupEl.getAttribute('data-ag-cg-seg');
+        var btns = groupEl.querySelectorAll ? Array.from(groupEl.querySelectorAll('button[data-val]')) : [];
+        for (var bi = 0; bi < btns.length; bi++) {
+          (function (btn) {
+            btn.addEventListener('click', function () {
+              if (btn.disabled) return;
+              var val = btn.getAttribute('data-val');
+              if (!val) return;
+              if (propName === 'colorPreset') {
+                var helper = resolveComposerGlowHelper();
+                var presets = helper?.COMPOSER_GLOW_PRESETS || {
+                  video: { blue: 54, green: 18, yellow: 9, red: 19 },
+                  cool: { blue: 62, green: 16, yellow: 7, red: 15 },
+                  sparkle: { blue: 46, green: 20, yellow: 14, red: 20 }
+                };
+                if (presets[val]) {
+                  for (var pkIdx = 0; pkIdx < 4; pkIdx++) {
+                    var pk = ['blue', 'green', 'yellow', 'red'][pkIdx];
+                    var wInp = byId(root, 'ag-cg-weight-' + pk);
+                    if (wInp) wInp.value = String(presets[val][pk]);
+                  }
+                  onPatch({ colorPreset: val, weights: { ...presets[val] } });
+                } else if (val === 'custom') {
+                  onPatch({ colorPreset: 'custom', weights: readCurrentWeightsFromDom() });
+                }
+              } else {
+                var patch = {};
+                patch[propName] = val;
+                onPatch(patch);
+              }
+            });
+          })(btns[bi]);
+        }
+      })(segGroups[sg]);
+    }
+
+    var advBtn = byId(root, 'ag-cg-toggle-advanced');
+    var advBody = byId(root, 'ag-cg-advanced-body');
+    var advLbl = byId(root, 'ag-cg-toggle-advanced-label');
+    if (advBtn && advBody) {
+      advBtn.addEventListener('click', function () {
+        var nextOpen = Boolean(advBody.hidden);
+        advBody.hidden = !nextOpen;
+        advBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+        if (advLbl) {
+          var expandTxt = advBtn.getAttribute('data-label-expand') || '展开参数';
+          var collapseTxt = advBtn.getAttribute('data-label-collapse') || '收起参数';
+          advLbl.textContent = nextOpen ? collapseTxt : expandTxt;
+        }
+      });
+    }
+
+    var weightInputs = root.querySelectorAll ? Array.from(root.querySelectorAll('input[data-ag-cg-weight]')) : [];
+    for (var wi = 0; wi < weightInputs.length; wi++) {
+      (function (inp) {
+        var handleWeightInput = function () {
+          if (inp.disabled) return;
+          var nextWeights = readCurrentWeightsFromDom();
+          onPatch({ colorPreset: 'custom', weights: nextWeights });
+        };
+        inp.addEventListener('input', handleWeightInput);
+        inp.addEventListener('change', handleWeightInput);
+      })(weightInputs[wi]);
+    }
+
+    var opticalInputs = root.querySelectorAll ? Array.from(root.querySelectorAll('input[data-ag-cg-slider]')) : [];
+    for (var oi = 0; oi < opticalInputs.length; oi++) {
+      (function (inp) {
+        var key = inp.getAttribute('data-ag-cg-slider');
+        var handleOptInput = function () {
+          if (inp.disabled) return;
+          var val = Number(inp.value);
+          if (!Number.isFinite(val)) return;
+          var patch = {};
+          patch[key] = val;
+          onPatch(patch);
+        };
+        inp.addEventListener('input', handleOptInput);
+        inp.addEventListener('change', handleOptInput);
+      })(opticalInputs[oi]);
+    }
+
+    var resetBtn = byId(root, 'ag-cg-btn-reset');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', function () {
+        if (resetBtn.disabled) return;
+        onReset();
+      });
+    }
+  }
+
+  function renderComposerGlowPage(root, data) {
+    if (!root) return;
+    var container = byId(root, 'ag-cg-root') || root;
+    var cfg = normalizeGlowConfigLocal(data?.config || data || {});
+    var normW = normalizeGlowWeightsLocal(cfg.weights);
+    var disabledAll = !cfg.enabled;
+    var isComet = cfg.style === 'comet';
+
+    var swEnabled = byId(root, 'ag-cg-sw-enabled');
+    if (swEnabled) {
+      swEnabled.setAttribute('aria-checked', cfg.enabled ? 'true' : 'false');
+      swEnabled.classList?.toggle?.('is-on', cfg.enabled);
+    }
+
+    var swDisableHalo = byId(root, 'ag-cg-sw-disable-halo');
+    if (swDisableHalo) {
+      swDisableHalo.setAttribute('aria-checked', cfg.disableHalo ? 'true' : 'false');
+      swDisableHalo.classList?.toggle?.('is-on', cfg.disableHalo);
+      swDisableHalo.disabled = disabledAll;
+    }
+
+    var swTyping = byId(root, 'ag-cg-sw-typing-pulse');
+    if (swTyping) {
+      swTyping.setAttribute('aria-checked', cfg.typingPulse ? 'true' : 'false');
+      swTyping.classList?.toggle?.('is-on', cfg.typingPulse);
+      swTyping.disabled = disabledAll;
+    }
+
+    var subRows = root.querySelectorAll ? Array.from(root.querySelectorAll('[data-ag-cg-subcontrol-row="true"]')) : [];
+    for (var rIdx = 0; rIdx < subRows.length; rIdx++) {
+      var rowEl = subRows[rIdx];
+      rowEl.classList?.toggle?.('ag-cg-section-disabled', disabledAll);
+      var swKey = rowEl.getAttribute('data-ag-cg-switch-row');
+      if (swKey === 'typingPulse' || swKey === 'disableHalo') {
+        rowEl.setAttribute('data-switch-disabled', disabledAll ? 'true' : 'false');
+      }
+    }
+
+    var syncSeg = function (propName, activeVal) {
+      var seg = root.querySelector ? root.querySelector('[data-ag-cg-seg="' + propName + '"]') : null;
+      if (!seg) return;
+      var btns = seg.querySelectorAll ? Array.from(seg.querySelectorAll('button[data-val]')) : [];
+      for (var i = 0; i < btns.length; i++) {
+        var b = btns[i];
+        var isAct = b.getAttribute('data-val') === activeVal;
+        b.classList?.toggle?.('is-active', isAct);
+        b.setAttribute('aria-checked', isAct ? 'true' : 'false');
+        b.disabled = disabledAll;
+      }
+    };
+    syncSeg('style', cfg.style);
+    syncSeg('trigger', cfg.trigger);
+    syncSeg('colorPreset', cfg.colorPreset);
+
+    var specBar = byId(root, 'ag-cg-spectrum-preview');
+    if (specBar && specBar.style) {
+      specBar.style.background = buildGlowSpectrumCssLocal(cfg.weights);
+    }
+
+    var keys = ['blue', 'green', 'yellow', 'red'];
+    for (var kIdx = 0; kIdx < keys.length; kIdx++) {
+      var ck = keys[kIdx];
+      var inp = byId(root, 'ag-cg-weight-' + ck);
+      var pctEl = byId(root, 'ag-cg-pct-' + ck);
+      if (inp) {
+        if (root.activeElement !== inp) inp.value = String(cfg.weights[ck]);
+        inp.disabled = disabledAll;
+      }
+      if (pctEl) pctEl.textContent = normW.percents[ck] + '%';
+    }
+
+    var periodInp = byId(root, 'ag-cg-period');
+    var periodVal = byId(root, 'ag-cg-val-period');
+    if (periodInp) {
+      if (root.activeElement !== periodInp) periodInp.value = String(cfg.periodSec);
+      periodInp.disabled = disabledAll;
+    }
+    if (periodVal) periodVal.textContent = cfg.periodSec.toFixed(1) + 's';
+
+    var arcRow = byId(root, 'ag-cg-row-arc');
+    var arcInp = byId(root, 'ag-cg-arc');
+    var arcVal = byId(root, 'ag-cg-val-arc');
+    var arcDisabled = disabledAll || !isComet;
+    if (arcRow) arcRow.classList?.toggle?.('ag-cg-section-disabled', arcDisabled);
+    if (arcInp) {
+      if (root.activeElement !== arcInp) arcInp.value = String(cfg.arcRatio);
+      arcInp.disabled = arcDisabled;
+    }
+    if (arcVal) arcVal.textContent = Math.round(cfg.arcRatio * 100) + '%';
+
+    var lwInp = byId(root, 'ag-cg-line-width');
+    var lwVal = byId(root, 'ag-cg-val-line-width');
+    if (lwInp) {
+      if (root.activeElement !== lwInp) lwInp.value = String(cfg.lineWidth);
+      lwInp.disabled = disabledAll;
+    }
+    if (lwVal) lwVal.textContent = cfg.lineWidth.toFixed(1) + 'px';
+
+    var intRow = byId(root, 'ag-cg-row-intensity');
+    var intInp = byId(root, 'ag-cg-intensity');
+    var intVal = byId(root, 'ag-cg-val-intensity');
+    var intDisabled = disabledAll || cfg.disableHalo;
+    if (intRow) intRow.classList?.toggle?.('ag-cg-section-disabled', intDisabled);
+    if (intInp) {
+      if (root.activeElement !== intInp) intInp.value = String(cfg.glowIntensity);
+      intInp.disabled = intDisabled;
+    }
+    if (intVal) intVal.textContent = cfg.glowIntensity.toFixed(2) + 'x';
+
+    // 同步实时预览舞台主题、配置与启停态
+    var previewStage = byId(root, 'ag-cg-preview-stage');
+    var previewTestBtn = byId(root, 'ag-cg-preview-test-btn');
+    var previewSendBtn = byId(root, 'ag-cg-preview-send');
+    var isLightTheme = typeof data?.isLightTheme === 'boolean'
+      ? data.isLightTheme
+      : (previewStage?.getAttribute?.('data-theme') === 'light');
+    if (previewStage) {
+      previewStage.setAttribute('data-theme', isLightTheme ? 'light' : 'dark');
+    }
+    if (previewTestBtn) previewTestBtn.disabled = disabledAll;
+    if (previewSendBtn) previewSendBtn.disabled = disabledAll;
+    var previewCtrl = container?.__agCgPreviewCtrl || null;
+    if (previewCtrl) {
+      previewCtrl.setIsLightTheme(isLightTheme);
+      previewCtrl.setConfig(cfg);
+      if (typeof data?.previewActive === 'boolean') {
+        previewCtrl.setActive(data.previewActive);
+      }
+    }
+
+    var resetBtn = byId(root, 'ag-cg-btn-reset');
+    if (resetBtn) resetBtn.disabled = disabledAll;
+
+    var advBtn = byId(root, 'ag-cg-toggle-advanced');
+    var advBody = byId(root, 'ag-cg-advanced-body');
+    var advLbl = byId(root, 'ag-cg-toggle-advanced-label');
+    if (advBtn && data?.labels) {
+      if (data.labels.expand) advBtn.setAttribute('data-label-expand', data.labels.expand);
+      if (data.labels.collapse) advBtn.setAttribute('data-label-collapse', data.labels.collapse);
+      if (advLbl && advBody) {
+        advLbl.textContent = advBody.hidden ? (data.labels.expand || advLbl.textContent) : (data.labels.collapse || advLbl.textContent);
+      }
+    }
+
+    if (data?.toastMessage) {
+      var cgToast = byId(root, 'ag-cg-toast');
+      if (cgToast) {
+        cgToast.textContent = String(data.toastMessage);
+        cgToast.hidden = false;
+        if (cgToast._agCgToastTimer) clearTimeout(cgToast._agCgToastTimer);
+        cgToast._agCgToastTimer = setTimeout(function () { cgToast.hidden = true; }, 2400);
+      }
+    }
+  }
+
   return {
     buildNativeSettingsPageCss,
     buildNativeSettingsPageHtml,
@@ -6778,6 +7736,9 @@ svg[hidden] {
     buildHostAccountsPageHtml,
     initHostAccountsPage,
     renderHostAccountsPage,
+    buildComposerGlowPageHtml,
+    initComposerGlowPage,
+    renderComposerGlowPage,
     beginAccountQuotaRefreshMotion,
     completeAccountQuotaRefreshMotion,
     buildAccountQuotaBarsSpec,
@@ -6795,6 +7756,9 @@ if (typeof module !== 'undefined' && module.exports) {
     buildHostAccountsPageHtml,
     initHostAccountsPage,
     renderHostAccountsPage,
+    buildComposerGlowPageHtml,
+    initComposerGlowPage,
+    renderComposerGlowPage,
     beginAccountQuotaRefreshMotion,
     completeAccountQuotaRefreshMotion,
     buildAccountQuotaBarsSpec,

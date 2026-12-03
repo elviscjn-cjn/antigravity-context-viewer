@@ -1,6 +1,6 @@
 (function () {
-  const METER_VERSION = '0.9.8';
-  const METER_DISPLAY_VERSION = '0.9.8';
+  const METER_VERSION = '0.9.9';
+  const METER_DISPLAY_VERSION = '0.9.9';
 
   'use strict';
   const __hasCustomHostTransport = typeof globalThis !== 'undefined'
@@ -110,7 +110,7 @@
         } catch { }
       });
       // 同步清理旧实例遗留的自有辅助容器与遮罩属性，防止热重载后残留 visibility:hidden 导致纯黑内容区
-      document.querySelectorAll('[data-om-aux-stage], [data-om-aux-fallback-host], #ag-aux-native-tab-wrap').forEach(node => {
+      document.querySelectorAll('[data-om-aux-stage], [data-om-aux-fallback-host], #ag-aux-native-tab-wrap, [data-ag-composer-glow], #ag-composer-glow-styles').forEach(node => {
         try { node.remove?.(); } catch { }
       });
       document.querySelectorAll('[data-ag-aux-native-occluded="true"]').forEach(node => {
@@ -590,6 +590,12 @@
       return ['compact', 'standard', 'large'].includes(saved) ? saved : 'standard';
     } catch { return 'standard'; }
   })();
+  let composerBarAlign = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_composer_bar_align') : null;
+      return ['center', 'right', 'spread'].includes(saved) ? saved : 'center';
+    } catch { return 'center'; }
+  })();
   let footerContrast = (() => {
     try {
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_footer_contrast') : null;
@@ -658,20 +664,23 @@
   let lastAppliedBarTypographySig = '';
   function applyBarTypographyAndContrastPrefs(opts = {}) {
     try {
-      const nextSig = `${barFontScale}|${footerContrast}`;
+      const nextSig = `${barFontScale}|${footerContrast}|${composerBarAlign}`;
       const force = Boolean(opts && opts.force);
       const docRoot = typeof document !== 'undefined' ? document.documentElement : null;
       if (docRoot) {
         setAttrIfChanged(docRoot, 'data-ag-bar-font-scale', barFontScale);
+        setAttrIfChanged(docRoot, 'data-ag-composer-bar-align', composerBarAlign);
         setAttrIfChanged(docRoot, 'data-ag-footer-contrast', footerContrast);
       }
       if (host) {
         setAttrIfChanged(host, 'data-ag-bar-font-scale', barFontScale);
+        setAttrIfChanged(host, 'data-ag-composer-bar-align', composerBarAlign);
         setAttrIfChanged(host, 'data-ag-footer-contrast', footerContrast);
       }
       const csb = typeof el === 'function' ? el('composer-status-bar') : null;
       if (csb) {
         setAttrIfChanged(csb, 'data-font-scale', barFontScale);
+        setAttrIfChanged(csb, 'data-align', composerBarAlign);
         setAttrIfChanged(csb, 'data-contrast', footerContrast);
       }
       if (!force && nextSig === lastAppliedBarTypographySig) return;
@@ -679,6 +688,7 @@
       if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
         for (const cloneBar of document.querySelectorAll('.ag-csb-pane-clone')) {
           setAttrIfChanged(cloneBar, 'data-font-scale', barFontScale);
+          setAttrIfChanged(cloneBar, 'data-align', composerBarAlign);
           setAttrIfChanged(cloneBar, 'data-contrast', footerContrast);
         }
         for (const footerEl of document.querySelectorAll('.ag-cm-turn-footer')) {
@@ -21387,7 +21397,7 @@
         aria-label="Antigravity Context Meter" data-i18n-aria="panel.ctx.fullName">💬 当前会话上下文</span>
     </div>
     <div class="panel-header-actions ctx-header-actions">
-      <span id="v" class="panel-version-text">0.9.8</span>
+      <span id="v" class="panel-version-text">0.9.9</span>
       <!-- 插件面板三语言快速切换分段按钮 -->
       <div id="panel-lang-top-segmented" class="ctx-segmented ctx-lang-top-segmented" role="group" aria-label="插件面板语言"
         data-i18n-aria="settings.panelLang.aria">
@@ -23760,7 +23770,7 @@
         data-i18n="tokens.title">本机已记录用量</span>
     </div>
     <div class="panel-header-actions">
-      <span id="v-tokens" class="panel-version-text">0.9.8</span>
+      <span id="v-tokens" class="panel-version-text">0.9.9</span>
       <button id="close-tokens" class="panel-icon-btn" type="button" aria-label="收起详情"
         data-i18n-aria="header.close.aria">×</button>
     </div>
@@ -24984,7 +24994,7 @@
     <div style="display:flex;align-items:center;gap:6px">
       <span id="up-pop-title" style="font-weight:600;font-size:12px;color:var(--ag-text-primary)"
         data-i18n="update.title">🚀 检查更新</span>
-      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">0.9.8</span>
+      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">0.9.9</span>
     </div>
     <button id="btn-close-update-pop" class="panel-icon-btn" type="button"
       style="padding:1px 5px;font-size:13px">×</button>
@@ -25954,6 +25964,17 @@ if (typeof module !== 'undefined' && module.exports) {
     try {
       if (!targetNode && typeof pushThemeToNativeSwarmFrame === 'function') {
         pushThemeToNativeSwarmFrame();
+      }
+      if (!targetNode && typeof composerGlowCtrl !== 'undefined' && composerGlowCtrl && typeof composerGlowCtrl.notifyThemeChange === 'function') {
+        composerGlowCtrl.notifyThemeChange();
+      }
+      if (!targetNode && typeof hostSettingsCtrl !== 'undefined' && hostSettingsCtrl && typeof hostSettingsCtrl.getComposerGlowPageRoot === 'function') {
+        const cgRoot = hostSettingsCtrl.getComposerGlowPageRoot();
+        const isLightNow = isLightWorkspaceThemeNow();
+        const stage = cgRoot?.getElementById?.('ag-cg-preview-stage') || cgRoot?.querySelector?.('#ag-cg-preview-stage') || null;
+        if (stage) stage.setAttribute('data-theme', isLightNow ? 'light' : 'dark');
+        const rootSec = cgRoot?.getElementById?.('ag-cg-root') || cgRoot?.querySelector?.('#ag-cg-root') || null;
+        rootSec?.__agCgPreviewCtrl?.setIsLightTheme?.(isLightNow);
       }
     } catch { }
   };
@@ -29008,6 +29029,11 @@ const PANEL_I18N = {
   'ns.barFontScale.compact': { 'zh-CN': '紧凑', 'zh-TW': '緊湊', en: 'Compact' },
   'ns.barFontScale.standard': { 'zh-CN': '标准', 'zh-TW': '標準', en: 'Standard' },
   'ns.barFontScale.large': { 'zh-CN': '放大', 'zh-TW': '放大', en: 'Large' },
+  'ns.composerBarAlign.title': { 'zh-CN': '底栏对齐方式', 'zh-TW': '底欄對齊方式', en: 'Bottom bar alignment' },
+  'ns.composerBarAlign.desc': { 'zh-CN': '设置输入框下方状态条的水平排布方式，支持居中、靠右或左右均匀铺开', 'zh-TW': '設定輸入框下方狀態列的水平排布方式，支援置中、靠右或左右均勻鋪開', en: 'Choose how status items align under the composer: centered, right-aligned, or spread evenly' },
+  'ns.composerBarAlign.center': { 'zh-CN': '居中', 'zh-TW': '置中', en: 'Center' },
+  'ns.composerBarAlign.right': { 'zh-CN': '靠右', 'zh-TW': '靠右', en: 'Right' },
+  'ns.composerBarAlign.spread': { 'zh-CN': '铺开', 'zh-TW': '鋪開', en: 'Spread' },
   'ns.footerContrast.title': { 'zh-CN': '回复尾标对比度', 'zh-TW': '回覆尾標對比度', en: 'Reply footer contrast' },
   'ns.footerContrast.desc': { 'zh-CN': '浅色高分屏下可切换增强对比度以提升可读性', 'zh-TW': '淺色高分屏下可切換增強對比度以提升可讀性', en: 'Boost reply footer contrast for light themes and high-DPI displays' },
   'ns.footerContrast.standard': { 'zh-CN': '标准', 'zh-TW': '標準', en: 'Standard' },
@@ -29123,6 +29149,61 @@ const PANEL_I18N = {
   'accountsPage.poolArgonWeekly': { 'zh-CN': 'Gemini 4 Argon 周配额', 'zh-TW': 'Gemini 4 Argon 週配額', en: 'Gemini 4 Argon Weekly' },
   'accountsPage.poolCarbonWeekly': { 'zh-CN': 'Gemini 4 Carbon 周配额', 'zh-TW': 'Gemini 4 Carbon 週配額', en: 'Gemini 4 Carbon Weekly' },
   'accountsPage.quotaIncompleteLabel': { 'zh-CN': '额度（来源不完整）', 'zh-TW': '額度（來源不完整）', en: 'Quota (incomplete source)' },
+
+  // 输入框流光独立设置页三语可见文案，不含任何中英文括号
+  'composerGlow.navLabel': { 'zh-CN': '输入框流光', 'zh-TW': '輸入框流光', en: 'Composer Glow' },
+  'composerGlow.heading': { 'zh-CN': '输入框流光', 'zh-TW': '輸入框流光', en: 'Composer Glow' },
+  'composerGlow.subtitle': { 'zh-CN': '在聊天输入框边缘渲染四色环绕流光与发送加速收束效果', 'zh-TW': '在聊天輸入框邊緣渲染四色環繞流光與傳送加速收束效果', en: 'Render a four-color ambient border glow and send burst around the chat composer' },
+  'composerGlow.group.basic': { 'zh-CN': '基础设置', 'zh-TW': '基礎設定', en: 'General' },
+  'composerGlow.enabled.title': { 'zh-CN': '启用输入框流光', 'zh-TW': '啟用輸入框流光', en: 'Enable composer glow' },
+  'composerGlow.enabled.desc': { 'zh-CN': '开启后在聊天输入框边缘显示四色流光，关闭后立即停止渲染并保留当前参数', 'zh-TW': '開啟後在聊天輸入框邊緣顯示四色流光，關閉後立即停止渲染並保留目前參數', en: 'Show four-color glow around the chat composer; turning off stops rendering while preserving parameters' },
+  'composerGlow.style.title': { 'zh-CN': '光效样式', 'zh-TW': '光效樣式', en: 'Glow style' },
+  'composerGlow.style.desc': { 'zh-CN': '选择光带沿输入框边界环绕与呼吸的呈现形态', 'zh-TW': '選擇光帶沿輸入框邊界環繞與呼吸的呈現形態', en: 'Choose how the light wraps and breathes along the composer border' },
+  'composerGlow.style.comet': { 'zh-CN': '流光彗星', 'zh-TW': '流光彗星', en: 'Comet' },
+  'composerGlow.style.ring': { 'zh-CN': '整圈流光', 'zh-TW': '整圈流光', en: 'Full Ring' },
+  'composerGlow.style.breathe': { 'zh-CN': '轻呼吸光晕', 'zh-TW': '輕呼吸光暈', en: 'Soft Breathe' },
+  'composerGlow.trigger.title': { 'zh-CN': '触发时机', 'zh-TW': '觸發時機', en: 'Trigger mode' },
+  'composerGlow.trigger.desc': { 'zh-CN': '控制光效在常态下何时显现，非激活状态淡出后自动停止帧调度', 'zh-TW': '控制光效在常態下何時顯現，非啟用狀態淡出後自動停止幀排程', en: 'Control when the glow stays visible; inactive states fade out and pause animation frames' },
+  'composerGlow.trigger.onSend': { 'zh-CN': '仅发送时', 'zh-TW': '僅傳送時', en: 'On Send' },
+  'composerGlow.trigger.hasText': { 'zh-CN': '有字待发时', 'zh-TW': '有字待發時', en: 'Has Text' },
+  'composerGlow.trigger.onFocus': { 'zh-CN': '输入框聚焦时', 'zh-TW': '輸入框聚焦時', en: 'On Focus' },
+  'composerGlow.trigger.always': { 'zh-CN': '常驻流光', 'zh-TW': '常駐流光', en: 'Always On' },
+  'composerGlow.preset.title': { 'zh-CN': '色彩预设', 'zh-TW': '色彩預設', en: 'Color preset' },
+  'composerGlow.preset.desc': { 'zh-CN': '切换蓝绿黄红四色占比方案，手动调节权重后自动转为自定义', 'zh-TW': '切換藍綠黃紅四色占比方案，手動調節權重後自動轉為自訂', en: 'Switch four-color balance presets; adjusting any weight switches to custom' },
+  'composerGlow.preset.video': { 'zh-CN': 'Google', 'zh-TW': 'Google', en: 'Google' },
+  'composerGlow.preset.cool': { 'zh-CN': '冷调克制', 'zh-TW': '冷調克制', en: 'Cool Restraint' },
+  'composerGlow.preset.sparkle': { 'zh-CN': '四角星原标', 'zh-TW': '四角星原標', en: 'Sparkle Original' },
+  'composerGlow.preset.custom': { 'zh-CN': '自定义', 'zh-TW': '自訂', en: 'Custom' },
+  'composerGlow.disableHalo.title': { 'zh-CN': '去除光晕', 'zh-TW': '去除光暈', en: 'Remove outer halo' },
+  'composerGlow.disableHalo.desc': { 'zh-CN': '隐藏外围柔和光晕，仅保留边缘四色光线线条', 'zh-TW': '隱藏外圍柔和光暈，僅保留邊緣四色光線線條', en: 'Hide the soft outer bloom and keep only the crisp border light line' },
+  'composerGlow.preview.label': { 'zh-CN': '实时预览', 'zh-TW': '即時預覽', en: 'Live preview' },
+  'composerGlow.preview.placeholder': { 'zh-CN': '输入任何问题，实时预览四色流光与外晕效果', 'zh-TW': '輸入任何問題，即時預覽四色流光與外暈效果', en: 'Ask anything to preview the live four-color border glow' },
+  'composerGlow.preview.sendTest': { 'zh-CN': '测试发送', 'zh-TW': '測試傳送', en: 'Test send' },
+  'composerGlow.preview.disabledHint': { 'zh-CN': '输入框流光已关闭', 'zh-TW': '輸入框流光已關閉', en: 'Composer glow is off' },
+  'composerGlow.advanced.title': { 'zh-CN': '高级光学与配色参数', 'zh-TW': '進階光學與配色參數', en: 'Advanced optics and color tuning' },
+  'composerGlow.advanced.desc': { 'zh-CN': '展开调节四色权重、环绕周期、光带占比、灯丝线宽、外晕强度与打字微脉冲', 'zh-TW': '展開調節四色權重、環繞週期、光帶占比、燈絲線寬、外暈強度與打字微脈衝', en: 'Expand to tune color weights, cycle period, arc ratio, line width, glow intensity and typing pulse' },
+  'composerGlow.advanced.expand': { 'zh-CN': '展开参数', 'zh-TW': '展開參數', en: 'Expand' },
+  'composerGlow.advanced.collapse': { 'zh-CN': '收起参数', 'zh-TW': '收起參數', en: 'Collapse' },
+  'composerGlow.weights.title': { 'zh-CN': '四色权重配比', 'zh-TW': '四色權重配比', en: 'Four-color weight balance' },
+  'composerGlow.weights.desc': { 'zh-CN': '蓝绿黄红按比例实时归一化，右侧百分比与实际着色器保持一致', 'zh-TW': '藍綠黃紅依比例即時歸一化，右側百分比與實際著色器保持一致', en: 'Blue, green, yellow and red normalize together in real time across preview and shader' },
+  'composerGlow.color.blue': { 'zh-CN': '谷歌蓝', 'zh-TW': '谷歌藍', en: 'Google Blue' },
+  'composerGlow.color.green': { 'zh-CN': '谷歌绿', 'zh-TW': '谷歌綠', en: 'Google Green' },
+  'composerGlow.color.yellow': { 'zh-CN': '谷歌黄', 'zh-TW': '谷歌黃', en: 'Google Yellow' },
+  'composerGlow.color.red': { 'zh-CN': '谷歌红', 'zh-TW': '谷歌紅', en: 'Google Red' },
+  'composerGlow.period.title': { 'zh-CN': '环绕周期', 'zh-TW': '環繞週期', en: 'Cycle period' },
+  'composerGlow.period.desc': { 'zh-CN': '光带沿输入框完整环绕一圈所需时间，范围 1.8 至 12.0 秒', 'zh-TW': '光帶沿輸入框完整環繞一圈所需時間，範圍 1.8 至 12.0 秒', en: 'Duration for one full loop around the composer, from 1.8 to 12.0 seconds' },
+  'composerGlow.arc.title': { 'zh-CN': '光带占比', 'zh-TW': '光帶占比', en: 'Arc coverage' },
+  'composerGlow.arc.desc': { 'zh-CN': '彗星光带覆盖周长的比例，仅流光彗星样式生效，切回时保留原值', 'zh-TW': '彗星光帶覆蓋周長的比例，僅流光彗星樣式生效，切回時保留原值', en: 'Perimeter share covered by the comet arc; active in Comet style and preserved when switching' },
+  'composerGlow.lineWidth.title': { 'zh-CN': '灯丝线宽', 'zh-TW': '燈絲線寬', en: 'Filament width' },
+  'composerGlow.lineWidth.desc': { 'zh-CN': '输入框边缘高光灯丝芯的粗细，范围 1.0 至 4.0 像素', 'zh-TW': '輸入框邊緣高光燈絲芯的粗細，範圍 1.0 至 4.0 像素', en: 'Core filament thickness along the border, from 1.0 to 4.0 px' },
+  'composerGlow.intensity.title': { 'zh-CN': '外晕强度', 'zh-TW': '外暈強度', en: 'Glow intensity' },
+  'composerGlow.intensity.desc': { 'zh-CN': '控制外围光晕亮度与扩散范围，调低收紧贴边，设为 0 仅保留光线，范围 0.0 至 2.0 倍', 'zh-TW': '控制外圍光暈亮度與擴散範圍，調低收緊貼邊，設為 0 僅保留光線，範圍 0.0 至 2.0 倍', en: 'Control outer halo strength and spread from 0.0x to 2.0x; set to 0 for line only' },
+  'composerGlow.typingPulse.title': { 'zh-CN': '打字微脉冲', 'zh-TW': '打字微脈衝', en: 'Typing pulse' },
+  'composerGlow.typingPulse.desc': { 'zh-CN': '键入内容时为流光叠加轻微提速与柔光呼吸反馈', 'zh-TW': '鍵入內容時為流光疊加輕微提速與柔光呼吸回饋', en: 'Add a subtle speed and glow lift while typing in the composer' },
+  'composerGlow.reset.title': { 'zh-CN': '恢复默认参数', 'zh-TW': '恢復預設參數', en: 'Reset defaults' },
+  'composerGlow.reset.desc': { 'zh-CN': '仅将输入框流光各项参数恢复为初始默认值，不影响其他插件设置', 'zh-TW': '僅將輸入框流光各項參數恢復為初始預設值，不影響其他外掛設定', en: 'Restore only composer glow parameters to defaults without changing other preferences' },
+  'composerGlow.reset.btn': { 'zh-CN': '恢复默认参数', 'zh-TW': '恢復預設參數', en: 'Reset to Defaults' },
+  'composerGlow.reset.done': { 'zh-CN': '已恢复输入框流光默认参数', 'zh-TW': '已恢復輸入框流光預設參數', en: 'Composer glow defaults restored' },
   'accountsPage.weeklyShort': { 'zh-CN': '周配额', 'zh-TW': '週配額', en: 'Weekly' },
   'accountsPage.refreshing': { 'zh-CN': '正在刷新配额…', 'zh-TW': '正在重新整理配額…', en: 'Refreshing quota…' },
   'accountsPage.refreshDone': { 'zh-CN': '配额已更新', 'zh-TW': '配額已更新', en: 'Quota updated' },
@@ -33145,19 +33226,88 @@ const HEAT_PRESETS = {
   }
 };
 
-try {
-  const rawColors = typeof localStorage !== 'undefined' && localStorage.getItem(COLOR_STORAGE_KEY);
-  if (rawColors) {
-    const parsed = JSON.parse(rawColors);
-    for (const k of Object.keys(COLOR_SLOTS)) {
-      if (typeof parsed?.[k] === 'string') customColors[k] = parsed[k];
+let customColorsUserEditSeq = 0;
+let customColorsPersistTimer = null;
+
+function syncColorsToLocalStorageCache() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(COLOR_STORAGE_KEY, JSON.stringify({ ...customColors, heatPreset }));
+      localStorage.setItem(HEAT_PRESET_STORAGE_KEY, heatPreset);
+      localStorage.removeItem('ag_om_profile_hm_levels_v1');
+      // 同步 4 个额度池自定义色到独立本地键，避免重启换端口后额度池配色丢失
+      const poolOverrides = {};
+      for (const [slotKey, paletteId] of Object.entries(POOL_SLOT_TO_PALETTE)) {
+        const hex = normalizeHex(customColors[slotKey]);
+        if (hex) poolOverrides[paletteId] = hex.toUpperCase();
+      }
+      if (Object.keys(poolOverrides).length > 0) {
+        localStorage.setItem('ag-quota-pool-colors', JSON.stringify(poolOverrides));
+      }
     }
-    if (typeof parsed?.heatPreset === 'string' && HEAT_PRESETS[parsed.heatPreset]) {
-      heatPreset = parsed.heatPreset;
+  } catch { }
+}
+
+function flushPersistCustomColorsToHost() {
+  if (customColorsPersistTimer) {
+    clearTimeout(customColorsPersistTimer);
+    customColorsPersistTimer = null;
+  }
+  const snapshotColors = { ...customColors };
+  const snapshotPreset = heatPreset;
+  try {
+    if (typeof window !== 'undefined' && window.__AGContextMeterSettings && typeof window.__AGContextMeterSettings === 'object') {
+      if (!window.__AGContextMeterSettings.uiPreferences || typeof window.__AGContextMeterSettings.uiPreferences !== 'object') {
+        window.__AGContextMeterSettings.uiPreferences = {};
+      }
+      window.__AGContextMeterSettings.uiPreferences.customColors = snapshotColors;
+      window.__AGContextMeterSettings.uiPreferences.heatPreset = snapshotPreset;
+    }
+  } catch { }
+  try {
+    if (typeof saveSettingsPayloadBridge === 'function') {
+      void saveSettingsPayloadBridge({
+        uiPreferences: {
+          customColors: snapshotColors,
+          heatPreset: snapshotPreset
+        }
+      });
+    }
+  } catch { }
+}
+
+try {
+  // 优先读取宿主启动注入的硬盘持久化配置，防止 Antigravity 冷重启换随机端口后 localStorage 丢失导致回退蓝色
+  const bootUiPrefs = (typeof window !== 'undefined' && window.__AGContextMeterSettings?.uiPreferences)
+    || (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterSettings?.uiPreferences)
+    || null;
+  let hydratedFromBoot = false;
+  if (bootUiPrefs && typeof bootUiPrefs === 'object') {
+    if (bootUiPrefs.customColors && typeof bootUiPrefs.customColors === 'object') {
+      for (const k of Object.keys(COLOR_SLOTS)) {
+        if (typeof bootUiPrefs.customColors[k] === 'string') customColors[k] = bootUiPrefs.customColors[k];
+      }
+      hydratedFromBoot = true;
+    }
+    if (typeof bootUiPrefs.heatPreset === 'string' && HEAT_PRESETS[bootUiPrefs.heatPreset]) {
+      heatPreset = bootUiPrefs.heatPreset;
+      hydratedFromBoot = true;
     }
   }
-  const savedPreset = typeof localStorage !== 'undefined' && localStorage.getItem(HEAT_PRESET_STORAGE_KEY);
-  if (savedPreset && HEAT_PRESETS[savedPreset]) heatPreset = savedPreset;
+  if (!hydratedFromBoot) {
+    const rawColors = typeof localStorage !== 'undefined' && localStorage.getItem(COLOR_STORAGE_KEY);
+    if (rawColors) {
+      const parsed = JSON.parse(rawColors);
+      for (const k of Object.keys(COLOR_SLOTS)) {
+        if (typeof parsed?.[k] === 'string') customColors[k] = parsed[k];
+      }
+      if (typeof parsed?.heatPreset === 'string' && HEAT_PRESETS[parsed.heatPreset]) {
+        heatPreset = parsed.heatPreset;
+      }
+    }
+    const savedPreset = typeof localStorage !== 'undefined' && localStorage.getItem(HEAT_PRESET_STORAGE_KEY);
+    if (savedPreset && HEAT_PRESETS[savedPreset]) heatPreset = savedPreset;
+  }
   // 兼容个人用量主页旧简化版保存的 5 档自定义色阶（仅当主配置无任何热力图自定义色时迁入）
   const hasMainHeatCustom = Boolean(
     customColors.heatLow || customColors.heatHigh ||
@@ -33175,21 +33325,47 @@ try {
   }
 } catch { }
 
-function saveCustomColors() {
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(COLOR_STORAGE_KEY, JSON.stringify({ ...customColors, heatPreset }));
-      localStorage.setItem(HEAT_PRESET_STORAGE_KEY, heatPreset);
-      localStorage.removeItem('ag_om_profile_hm_levels_v1');
-    }
-  } catch { }
+function saveCustomColors(opts = {}) {
+  customColorsUserEditSeq += 1;
+  syncColorsToLocalStorageCache();
+  if (opts && opts.persist === false) return;
+  if (opts && opts.immediate === true) {
+    flushPersistCustomColorsToHost();
+    return;
+  }
+  if (customColorsPersistTimer) clearTimeout(customColorsPersistTimer);
+  customColorsPersistTimer = setTimeout(() => {
+    customColorsPersistTimer = null;
+    flushPersistCustomColorsToHost();
+  }, 150);
 }
 
 function restoreAppearancePreferences(prefs) {
   if (!prefs || typeof prefs !== 'object') return;
-  if (prefs.customColors && typeof prefs.customColors === 'object') {
-    for (const key of Object.keys(COLOR_SLOTS)) customColors[key] = normalizeHex(prefs.customColors[key]) || '';
-    if (HEAT_PRESETS[prefs.heatPreset]) heatPreset = prefs.heatPreset;
+  const allowOverwriteColors = customColorsUserEditSeq === 0;
+  let colorsChanged = false;
+  if (allowOverwriteColors) {
+    if (prefs.customColors && typeof prefs.customColors === 'object') {
+      for (const key of Object.keys(COLOR_SLOTS)) customColors[key] = normalizeHex(prefs.customColors[key]) || '';
+      colorsChanged = true;
+    }
+    if (typeof prefs.heatPreset === 'string' && HEAT_PRESETS[prefs.heatPreset]) {
+      heatPreset = prefs.heatPreset;
+      colorsChanged = true;
+    }
+  }
+  if (prefs.profileMonthPrefs && typeof prefs.profileMonthPrefs === 'object') {
+    try {
+      if (typeof localStorage !== 'undefined' && typeof OM_PROFILE_MONTH_PREFS_KEY === 'string') {
+        const existingMonth = localStorage.getItem(OM_PROFILE_MONTH_PREFS_KEY);
+        if (!existingMonth) {
+          localStorage.setItem(OM_PROFILE_MONTH_PREFS_KEY, JSON.stringify(prefs.profileMonthPrefs));
+        }
+      }
+    } catch { }
+  }
+  if (colorsChanged) {
+    syncColorsToLocalStorageCache();
     applyCustomColors();
   }
   if (['auto', 'light', 'dark'].includes(prefs.themeMode) && prefs.themeMode !== currentThemeMode) {
@@ -33822,8 +33998,8 @@ function setCustomColor(key, value) {
   if (key === 'heatLow' && norm) customColors.heatLvl0 = '';
   if (key === 'heatHigh' && norm) customColors.heatLvl4 = '';
   const poolPaletteId = POOL_SLOT_TO_PALETTE[key];
+  saveCustomColors();
   if (!poolPaletteId) {
-    saveCustomColors();
     applyCustomColors();
   }
   if (poolPaletteId) {
@@ -33851,7 +34027,7 @@ function setHeatPreset(presetName) {
   for (let i = 0; i < 5; i++) {
     customColors[`heatLvl${i}`] = '';
   }
-  saveCustomColors();
+  saveCustomColors({ immediate: true });
   applyCustomColors();
 }
 
@@ -33864,14 +34040,14 @@ function resetHeatmapLevels() {
       if (typeof syncHostSettingsThemeAttrs === 'function') syncHostSettingsThemeAttrs();
     } catch {}
   }
-  saveCustomColors();
+  saveCustomColors({ immediate: true });
   applyCustomColors();
 }
 
 function resetCustomColors() {
   for (const key of Object.keys(COLOR_SLOTS)) customColors[key] = '';
   heatPreset = 'blue';
-  saveCustomColors();
+  saveCustomColors({ immediate: true });
   applyCustomColors();
 }
 
@@ -43900,7 +44076,7 @@ try {
           display: flex !important;
           flex-wrap: wrap !important;
           align-items: center !important;
-          justify-content: safe flex-end !important;
+          justify-content: safe center !important;
           vertical-align: middle !important;
           flex-shrink: 0 !important;
           position: relative !important;
@@ -44280,13 +44456,30 @@ try {
           max-height: 22px !important;
           overflow: hidden !important;
         }
-        /* Issue #171：窄宽 tight 下仍允许自然换行与 safe flex-end，保留用户选定的放大字号并彻底杜绝左端绿点与「就绪」被挤出左边界 */
+        /* Issue #171：窄宽 tight 下仍允许自然换行与安全对齐，保留用户选定的放大字号并彻底杜绝左端绿点与「就绪」被挤出左边界 */
         #composer-status-bar[data-csb-width="tight"] {
           flex-wrap: wrap !important;
-          justify-content: safe flex-end !important;
+          justify-content: safe center !important;
           height: auto !important;
           max-height: none !important;
           overflow: hidden !important;
+        }
+        /* 底栏对齐方式：居中 / 靠右 / 左右均匀铺开 */
+        #composer-status-bar[data-align="center"],
+        #composer-status-bar[data-csb-width="tight"][data-align="center"] {
+          justify-content: safe center !important;
+        }
+        #composer-status-bar[data-align="right"],
+        #composer-status-bar[data-csb-width="tight"][data-align="right"] {
+          justify-content: safe flex-end !important;
+        }
+        #composer-status-bar[data-align="spread"] {
+          justify-content: space-between !important;
+          padding: 0 4px !important;
+        }
+        #composer-status-bar[data-csb-width="tight"][data-align="spread"] {
+          justify-content: space-between !important;
+          padding: 0 2px !important;
         }
       `;
       const csbCloneCss = csbScopedCss.replace(/#composer-status-bar\b/g, '.ag-csb-pane-clone');
@@ -45020,11 +45213,12 @@ try {
         return [];
       }
       ensureComposerStatusBarStyles();
-      const nextTypographySig = `${barFontScale}|${footerContrast}`;
+      const nextTypographySig = `${barFontScale}|${footerContrast}|${composerBarAlign}`;
       if (lastAppliedBarTypographySig !== nextTypographySig) {
         applyBarTypographyAndContrastPrefs();
       } else {
         setAttrIfChanged(csbBar, 'data-font-scale', barFontScale);
+        setAttrIfChanged(csbBar, 'data-align', composerBarAlign);
         setAttrIfChanged(csbBar, 'data-contrast', footerContrast);
       }
 
@@ -45066,6 +45260,7 @@ try {
           setAttrIfChanged(cloneBar, 'data-ag-csb-pane-key', pane.paneKey);
           setAttrIfChanged(cloneBar, 'data-ag-csb-session-id', pane.sessionId || '');
           setAttrIfChanged(cloneBar, 'data-font-scale', barFontScale || 'standard');
+          setAttrIfChanged(cloneBar, 'data-align', composerBarAlign || 'center');
           setAttrIfChanged(cloneBar, 'data-contrast', footerContrast || 'standard');
           if (pane.composerEl.nextElementSibling !== cloneBar) {
             pane.composerEl.after?.(cloneBar);
@@ -45137,6 +45332,12 @@ try {
     } catch (e) {
       console.warn('[Context Meter CSB Mount Warning]:', e);
       return [];
+    } finally {
+      try {
+        if (typeof composerGlowCtrl !== 'undefined' && composerGlowCtrl && typeof composerGlowCtrl.syncTargets === 'function') {
+          composerGlowCtrl.syncTargets();
+        }
+      } catch { }
     }
   }
 
@@ -45799,6 +46000,9 @@ try {
       }
       const tabsRoot = sessionTabsOverlayRootEl;
       if (tabsRoot && tabsRoot.style) tabsRoot.style.zIndex = String(CONTEXT_PANEL_STACK_LEVEL + 1);
+      if (typeof composerGlowCtrl !== 'undefined' && composerGlowCtrl && typeof composerGlowCtrl.setChatViewHidden === 'function') {
+        composerGlowCtrl.setChatViewHidden(activeSessionViewTab !== 'chat');
+      }
     } catch { }
   }
 
@@ -70013,6 +70217,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             barPrefsChanged = true;
             try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_bar_font_scale', barFontScale); } catch { }
           }
+          if (['center', 'right', 'spread'].includes(p.composerBarAlign) && p.composerBarAlign !== composerBarAlign) {
+            composerBarAlign = p.composerBarAlign;
+            barPrefsChanged = true;
+            try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_composer_bar_align', composerBarAlign); } catch { }
+          }
           if ((p.footerContrast === 'high' || p.footerContrast === 'standard') && p.footerContrast !== footerContrast) {
             footerContrast = p.footerContrast;
             barPrefsChanged = true;
@@ -70343,6 +70552,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (savedCockpitLayout && typeof persistCockpitLayout === 'function') {
           persistCockpitLayout(savedCockpitLayout, { persistHost: false });
           if (typeof applyCockpitLayoutToDom === 'function') applyCockpitLayoutToDom();
+        }
+        const savedComposerGlow = settingsRes.composerGlow || settingsRes.uiPreferences?.composerGlow;
+        if (savedComposerGlow && typeof applyComposerGlowConfig === 'function' && composerGlowUserEditSeq === 0) {
+          applyComposerGlowConfig(savedComposerGlow, { persist: false, broadcast: false, fromHostRestore: true });
         }
         hasCompletedStartupRestore = true;
       } else {
@@ -72676,10 +72889,16 @@ function omHmLoadMonthPrefs() {
     accentColor: ''
   };
   try {
-    if (typeof localStorage === 'undefined') return defaults;
-    const raw = localStorage.getItem(OM_PROFILE_MONTH_PREFS_KEY);
-    if (!raw) return defaults;
-    const parsed = JSON.parse(raw);
+    let parsed = null;
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(OM_PROFILE_MONTH_PREFS_KEY) : null;
+    if (raw) {
+      parsed = JSON.parse(raw);
+    } else {
+      const bootPm = (typeof window !== 'undefined' && window.__AGContextMeterSettings?.uiPreferences?.profileMonthPrefs)
+        || (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterSettings?.uiPreferences?.profileMonthPrefs)
+        || null;
+      if (bootPm && typeof bootPm === 'object') parsed = bootPm;
+    }
     if (!parsed || typeof parsed !== 'object') return defaults;
     const parsedAccent = omHmNormalizeColorToHex(parsed.accentColor);
     return {
@@ -72696,7 +72915,6 @@ function omHmLoadMonthPrefs() {
 
 function omHmSaveMonthPrefs(prefs) {
   try {
-    if (typeof localStorage === 'undefined') return;
     const payload = {
       view: OM_PROFILE_MONTH_VALID_VIEWS.has(prefs?.view) ? prefs.view : 'pulse',
       scaleMode: OM_PROFILE_MONTH_VALID_SCALES.has(prefs?.scaleMode) ? prefs.scaleMode : 'hybrid',
@@ -72704,7 +72922,18 @@ function omHmSaveMonthPrefs(prefs) {
       alignMonSun: prefs?.alignMonSun !== false,
       accentColor: omHmNormalizeColorToHex(prefs?.accentColor) || ''
     };
-    localStorage.setItem(OM_PROFILE_MONTH_PREFS_KEY, JSON.stringify(payload));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(OM_PROFILE_MONTH_PREFS_KEY, JSON.stringify(payload));
+    }
+    if (typeof window !== 'undefined' && window.__AGContextMeterSettings && typeof window.__AGContextMeterSettings === 'object') {
+      if (!window.__AGContextMeterSettings.uiPreferences || typeof window.__AGContextMeterSettings.uiPreferences !== 'object') {
+        window.__AGContextMeterSettings.uiPreferences = {};
+      }
+      window.__AGContextMeterSettings.uiPreferences.profileMonthPrefs = payload;
+    }
+    if (typeof saveSettingsPayloadBridge === 'function') {
+      void saveSettingsPayloadBridge({ uiPreferences: { profileMonthPrefs: payload } });
+    }
   } catch { }
 }
 
@@ -85801,6 +86030,9 @@ const {
   buildHostAccountsPageHtml,
   initHostAccountsPage,
   renderHostAccountsPage,
+  buildComposerGlowPageHtml,
+  initComposerGlowPage,
+  renderComposerGlowPage,
   beginAccountQuotaRefreshMotion,
   completeAccountQuotaRefreshMotion,
   buildAccountQuotaBarsSpec,
@@ -87841,6 +88073,310 @@ svg[hidden] {
     justify-content: space-between;
   }
 }
+
+/* 输入框流光独立设置页专属控件样式（强调色统一走 --ag-ns-accent / --primary） */
+.ag-cg-preview-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 156px;
+  padding: 40px 44px;
+  margin-bottom: 18px;
+  border-radius: 14px;
+  border: 1px solid var(--ag-ns-border-card);
+  background: var(--ag-ns-bg-card);
+  overflow: hidden;
+  box-sizing: border-box;
+  isolation: isolate;
+}
+.ag-cg-preview-stage[data-theme="dark"] {
+  background: #141518;
+}
+.ag-cg-preview-stage[data-theme="light"] {
+  background: #f5f6f8;
+}
+.ag-cg-preview-head {
+  position: absolute;
+  top: 10px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  z-index: 4;
+  pointer-events: none;
+}
+.ag-cg-preview-badge {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ag-ns-text-muted);
+  letter-spacing: 0.02em;
+}
+.ag-cg-preview-test-btn {
+  pointer-events: auto;
+  appearance: none;
+  border: 1px solid var(--ag-ns-border-control);
+  background: var(--ag-ns-bg-seg-track);
+  color: var(--ag-ns-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+.ag-cg-preview-test-btn:hover:not(:disabled) {
+  color: var(--ag-ns-text-primary);
+  border-color: var(--ag-ns-accent, var(--primary, #3274f6));
+}
+.ag-cg-preview-test-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ag-cg-preview-shell {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 504px;
+  min-height: 76px;
+  padding: 12px 14px 10px;
+  border-radius: 18px;
+  border: 1px solid var(--ag-ns-border-control);
+  background: var(--ag-ns-bg-content);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  box-sizing: border-box;
+}
+.ag-cg-preview-stage[data-theme="dark"] .ag-cg-preview-shell {
+  background: #1f2024;
+  border-color: rgba(255, 255, 255, 0.09);
+}
+.ag-cg-preview-stage[data-theme="light"] .ag-cg-preview-shell {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.10);
+}
+.ag-cg-preview-placeholder {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ag-ns-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ag-cg-preview-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ag-cg-preview-meta {
+  font-size: 11px;
+  color: var(--ag-ns-text-muted);
+  opacity: 0.82;
+}
+.ag-cg-preview-send {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ag-ns-accent, var(--primary, #3274f6));
+  color: #ffffff;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 120ms ease, opacity 120ms ease;
+}
+.ag-cg-preview-send:hover:not(:disabled) {
+  transform: scale(1.06);
+}
+.ag-cg-preview-send:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ag-cg-preview-canvas {
+  position: absolute !important;
+  pointer-events: none !important;
+  user-select: none !important;
+  z-index: 3 !important;
+  mix-blend-mode: screen;
+}
+.ag-cg-preview-canvas[data-theme="light"] {
+  mix-blend-mode: normal;
+}
+.ag-cg-preview-fallback {
+  position: absolute !important;
+  pointer-events: none !important;
+  user-select: none !important;
+  box-sizing: border-box !important;
+  z-index: 3 !important;
+  overflow: visible !important;
+}
+.ag-cg-preview-fallback .ag-composer-glow-fallback-ring,
+.ag-cg-preview-fallback .ag-composer-glow-fallback-halo {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-sizing: border-box;
+}
+.ag-cg-preview-fallback .ag-composer-glow-fallback-ring {
+  padding: var(--ag-cg-line-width, 1.7px);
+  background: var(--ag-cg-conic);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+.ag-cg-preview-fallback .ag-composer-glow-fallback-halo {
+  inset: -8px;
+  padding: 10px;
+  border-radius: calc(var(--ag-cg-radius, 18px) + 8px);
+  background: var(--ag-cg-conic);
+  filter: blur(var(--ag-cg-halo-blur, 12px));
+  opacity: var(--ag-cg-halo-opacity, 0.56);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+.ag-cg-preview-fallback[data-theme="dark"] .ag-composer-glow-fallback-ring,
+.ag-cg-preview-fallback[data-theme="dark"] .ag-composer-glow-fallback-halo {
+  mix-blend-mode: screen;
+}
+.ag-cg-preview-fallback[data-theme="light"] .ag-composer-glow-fallback-ring,
+.ag-cg-preview-fallback[data-theme="light"] .ag-composer-glow-fallback-halo {
+  mix-blend-mode: normal;
+}
+.ag-cg-preview-fallback[data-anim-state="running"] .ag-composer-glow-fallback-ring,
+.ag-cg-preview-fallback[data-anim-state="running"] .ag-composer-glow-fallback-halo {
+  animation: ag-cg-spin var(--ag-cg-period, 3.8s) linear infinite;
+}
+.ag-cg-preview-fallback[data-anim-state="paused"] .ag-composer-glow-fallback-ring,
+.ag-cg-preview-fallback[data-anim-state="paused"] .ag-composer-glow-fallback-halo,
+.ag-cg-preview-fallback[data-reduced-motion="true"] .ag-composer-glow-fallback-ring,
+.ag-cg-preview-fallback[data-reduced-motion="true"] .ag-composer-glow-fallback-halo {
+  animation: none !important;
+}
+@keyframes ag-cg-spin {
+  to { --ag-cg-angle: 360deg; }
+}
+.ag-cg-spectrum-bar {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  border: 1px solid var(--ag-ns-border-control);
+  background: linear-gradient(90deg, #EA4335 0%, #EA4335 17%, #FBBC05 28%, #34A853 46%, #4285F4 52%, #5D9BFF 76%, #4285F4 100%);
+  transition: opacity 150ms ease;
+}
+.ag-cg-section-disabled {
+  opacity: 0.52;
+}
+.ag-cg-slider-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+  width: 100%;
+}
+.ag-cg-slider-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.ag-cg-slider-field.is-disabled {
+  opacity: 0.48;
+}
+.ag-cg-slider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ag-ns-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.ag-cg-color-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+.ag-cg-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.ag-cg-val {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ag-ns-text-primary);
+  font-variant-numeric: tabular-nums;
+  flex: 0 0 46px;
+  min-width: 46px;
+  text-align: right;
+  white-space: nowrap;
+}
+.ag-cg-range-wrap {
+  display: inline-flex;
+  flex-wrap: nowrap !important;
+  align-items: center;
+  gap: 10px;
+  width: 224px;
+  min-width: 210px;
+}
+.ag-cg-range-wrap .ag-cg-range {
+  flex: 1 1 150px;
+  min-width: 110px;
+  width: auto;
+}
+.ag-cg-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--ag-ns-bg-seg-track);
+  outline: none;
+  cursor: pointer;
+  accent-color: var(--ag-ns-accent, var(--primary, #3274f6));
+}
+.ag-cg-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ag-ns-accent, var(--primary, #3274f6));
+  border: 2px solid var(--ag-ns-bg-content);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+.ag-cg-range:not(:disabled)::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+.ag-cg-range:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.ag-cg-seg-btn:disabled,
+.ag-ns-seg-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.52;
+}
+@media (max-width: 720px) {
+  .ag-cg-slider-grid { grid-template-columns: 1fr; }
+  .ag-cg-range-wrap { width: 100%; min-width: 0; }
+}
 ` + (typeof AG_UI_FEEDBACK_CSS === 'string' ? ('\n' + AG_UI_FEEDBACK_CSS) : '');
   }
 
@@ -88236,6 +88772,20 @@ svg[hidden] {
           <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-speedDisplayMode" aria-describedby="ag-ns-desc-speedDisplayMode" data-ag-ns-seg="speedDisplayMode">
             <button type="button" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="stream" data-i18n="ns.speedMode.streaming">累计流式</button>
             <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="e2e" data-i18n="ns.speedMode.e2e">端到端</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-composerBarAlign" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-composerBarAlign" class="ag-ns-row-title" data-i18n="ns.composerBarAlign.title">底栏对齐方式</div>
+          <div id="ag-ns-desc-composerBarAlign" class="ag-ns-row-desc" data-i18n="ns.composerBarAlign.desc">设置输入框下方状态条的水平排布方式，支持居中、靠右或左右均匀铺开</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-composerBarAlign" aria-describedby="ag-ns-desc-composerBarAlign" data-ag-ns-seg="composerBarAlign">
+            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="spread" data-i18n="ns.composerBarAlign.spread">铺开</button>
+            <button type="button" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="center" data-i18n="ns.composerBarAlign.center">居中</button>
+            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="right" data-i18n="ns.composerBarAlign.right">靠右</button>
           </div>
         </div>
       </div>
@@ -89695,6 +90245,15 @@ svg[hidden] {
       var intBtns = intervalRow.querySelectorAll ? intervalRow.querySelectorAll('.ag-ns-seg-btn') : [];
       for (var ib = 0; ib < intBtns.length; ib++) {
         intBtns[ib].disabled = autoQuotaOff;
+      }
+    }
+    var alignRow = container.querySelector ? container.querySelector('#ag-ns-row-composerBarAlign') : null;
+    if (alignRow) {
+      alignRow.setAttribute('data-switch-disabled', composerOff ? 'true' : 'false');
+      alignRow.style.opacity = composerOff ? '0.52' : '';
+      var alignBtns = alignRow.querySelectorAll ? alignRow.querySelectorAll('.ag-ns-seg-btn') : [];
+      for (var ab = 0; ab < alignBtns.length; ab++) {
+        alignBtns[ab].disabled = composerOff;
       }
     }
 
@@ -92553,6 +93112,634 @@ svg[hidden] {
     if (data.toastMessage) showToast(root, data.toastMessage);
   }
 
+  /* =========================================================
+   * 输入框流光独立设置页 (Composer Glow Settings Page)
+   * 对齐 672px 内容宽度、透明融底、左文右控与宿主 --primary 强调色
+   * ========================================================= */
+  function resolveComposerGlowHelper() {
+    if (typeof window !== 'undefined' && window.AGComposerGlow) return window.AGComposerGlow;
+    if (typeof globalThis !== 'undefined' && globalThis.AGComposerGlow) return globalThis.AGComposerGlow;
+    return null;
+  }
+
+  function normalizeGlowConfigLocal(raw) {
+    var helper = resolveComposerGlowHelper();
+    if (helper && typeof helper.normalizeComposerGlowConfig === 'function') {
+      return helper.normalizeComposerGlowConfig(raw);
+    }
+    var src = (raw && typeof raw === 'object') ? raw : {};
+    var defW = { blue: 54, green: 18, yellow: 9, red: 19 };
+    return {
+      enabled: typeof src.enabled === 'boolean' ? src.enabled : true,
+      disableHalo: typeof src.disableHalo === 'boolean' ? src.disableHalo : false,
+      style: ['comet', 'ring', 'breathe'].includes(src.style) ? src.style : 'comet',
+      trigger: ['on-send', 'has-text', 'on-focus', 'always'].includes(src.trigger) ? src.trigger : 'has-text',
+      typingPulse: typeof src.typingPulse === 'boolean' ? src.typingPulse : true,
+      colorPreset: ['video', 'cool', 'sparkle', 'custom'].includes(src.colorPreset) ? src.colorPreset : 'video',
+      weights: (src.weights && typeof src.weights === 'object') ? { ...defW, ...src.weights } : { ...defW },
+      periodSec: Number.isFinite(Number(src.periodSec)) ? Math.min(12, Math.max(1.8, Number(src.periodSec))) : 3.8,
+      arcRatio: Number.isFinite(Number(src.arcRatio)) ? Math.min(0.85, Math.max(0.15, Number(src.arcRatio))) : 0.74,
+      lineWidth: Number.isFinite(Number(src.lineWidth)) ? Math.min(4, Math.max(1, Number(src.lineWidth))) : 1.7,
+      glowIntensity: Number.isFinite(Number(src.glowIntensity)) ? Math.min(2, Math.max(0.0, Number(src.glowIntensity))) : 0.92
+    };
+  }
+
+  function normalizeGlowWeightsLocal(rawWeights) {
+    var helper = resolveComposerGlowHelper();
+    if (helper && typeof helper.normalizeComposerGlowWeights === 'function') {
+      return helper.normalizeComposerGlowWeights(rawWeights);
+    }
+    var w = rawWeights && typeof rawWeights === 'object' ? rawWeights : { blue: 54, green: 18, yellow: 9, red: 19 };
+    var b = Math.max(0, Number(w.blue) || 0);
+    var g = Math.max(0, Number(w.green) || 0);
+    var y = Math.max(0, Number(w.yellow) || 0);
+    var r = Math.max(0, Number(w.red) || 0);
+    var sum = b + g + y + r;
+    if (sum <= 0) { b = 54; g = 18; y = 9; r = 19; sum = 100; }
+    return {
+      weights: { blue: b, green: g, yellow: y, red: r },
+      fractions: { blue: b / sum, green: g / sum, yellow: y / sum, red: r / sum },
+      percents: {
+        blue: Math.round((b / sum) * 100),
+        green: Math.round((g / sum) * 100),
+        yellow: Math.round((y / sum) * 100),
+        red: Math.round((r / sum) * 100)
+      }
+    };
+  }
+
+  function buildGlowSpectrumCssLocal(rawWeights) {
+    var helper = resolveComposerGlowHelper();
+    if (helper && typeof helper.buildSpectrumGradientCss === 'function') {
+      return helper.buildSpectrumGradientCss(rawWeights);
+    }
+    var n = normalizeGlowWeightsLocal(rawWeights).fractions;
+    var pR = Math.round(n.red * 1000) / 10;
+    var pY = Math.round((n.red + n.yellow) * 1000) / 10;
+    var pG = Math.round((n.red + n.yellow + n.green) * 1000) / 10;
+    return 'linear-gradient(90deg, #EA4335 0%, #EA4335 ' + Math.max(0, pR - 1.5) + '%, #FBBC05 ' + pY + '%, #34A853 ' + pG + '%, #4285F4 ' + Math.min(100, pG + 4) + '%, #5D9BFF ' + Math.min(100, Math.round((pG + n.blue * 55) * 10) / 10) + '%, #4285F4 100%)';
+  }
+
+  function buildComposerGlowPageHtml() {
+    return `
+<section id="ag-cg-root" class="ag-ns-page" aria-label="输入框流光">
+  <header class="ag-ns-header">
+    <div class="ag-ns-title-wrap">
+      <h1 id="ag-cg-title" class="ag-ns-title" data-i18n="composerGlow.heading">输入框流光</h1>
+      <p id="ag-cg-subtitle" class="ag-ns-subtitle" data-i18n="composerGlow.subtitle">在聊天输入框边缘渲染四色环绕流光与发送加速收束效果</p>
+    </div>
+  </header>
+
+  <div id="ag-cg-preview-stage" class="ag-cg-preview-stage" data-theme="dark">
+    <div class="ag-cg-preview-head">
+      <span class="ag-cg-preview-badge" data-i18n="composerGlow.preview.label">实时预览</span>
+      <button type="button" id="ag-cg-preview-test-btn" class="ag-cg-preview-test-btn" data-i18n="composerGlow.preview.sendTest">测试发送</button>
+    </div>
+    <div id="ag-cg-preview-shell" class="ag-cg-preview-shell">
+      <div id="ag-cg-preview-placeholder" class="ag-cg-preview-placeholder" data-i18n="composerGlow.preview.placeholder">输入任何问题，实时预览四色流光与外晕效果</div>
+      <div class="ag-cg-preview-toolbar">
+        <span class="ag-cg-preview-meta">Antigravity</span>
+        <button type="button" id="ag-cg-preview-send" class="ag-cg-preview-send" aria-label="测试发送">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="ag-cg-group-basic" class="ag-ns-group">
+    <h2 class="ag-ns-group-title" data-i18n="composerGlow.group.basic">基础设置</h2>
+    <div class="ag-ns-card">
+      <div class="ag-ns-row is-switch-row" data-ag-cg-switch-row="enabled">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" data-i18n="composerGlow.enabled.title">启用输入框流光</div>
+          <div class="ag-ns-row-desc" data-i18n="composerGlow.enabled.desc">开启后在聊天输入框边缘显示四色流光，关闭后立即停止渲染并保留当前参数</div>
+        </div>
+        <div class="ag-ns-control">
+          <button type="button" id="ag-cg-sw-enabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-cg-switch="enabled" aria-label="启用输入框流光"></button>
+        </div>
+      </div>
+
+      <div id="ag-cg-row-disable-halo" class="ag-ns-row is-switch-row" data-ag-cg-switch-row="disableHalo" data-ag-cg-subcontrol-row="true">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" data-i18n="composerGlow.disableHalo.title">去除光晕</div>
+          <div class="ag-ns-row-desc" data-i18n="composerGlow.disableHalo.desc">隐藏外围柔和光晕，仅保留边缘四色光线线条</div>
+        </div>
+        <div class="ag-ns-control">
+          <button type="button" id="ag-cg-sw-disable-halo" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-cg-switch="disableHalo" aria-label="去除光晕"></button>
+        </div>
+      </div>
+
+      <div id="ag-cg-row-style" class="ag-ns-row" data-ag-cg-subcontrol-row="true">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" data-i18n="composerGlow.style.title">光效样式</div>
+          <div class="ag-ns-row-desc" data-i18n="composerGlow.style.desc">选择光带沿输入框边界环绕与呼吸的呈现形态</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" data-ag-cg-seg="style">
+            <button type="button" id="ag-cg-style-comet" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="comet" data-i18n="composerGlow.style.comet">流光彗星</button>
+            <button type="button" id="ag-cg-style-ring" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="ring" data-i18n="composerGlow.style.ring">整圈流光</button>
+            <button type="button" id="ag-cg-style-breathe" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="breathe" data-i18n="composerGlow.style.breathe">轻呼吸光晕</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-cg-row-trigger" class="ag-ns-row" data-ag-cg-subcontrol-row="true">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" data-i18n="composerGlow.trigger.title">触发时机</div>
+          <div class="ag-ns-row-desc" data-i18n="composerGlow.trigger.desc">控制光效在常态下何时显现，非激活状态淡出后自动停止帧调度</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" data-ag-cg-seg="trigger">
+            <button type="button" id="ag-cg-trigger-on-send" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="on-send" data-i18n="composerGlow.trigger.onSend">仅发送时</button>
+            <button type="button" id="ag-cg-trigger-has-text" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="has-text" data-i18n="composerGlow.trigger.hasText">有字待发时</button>
+            <button type="button" id="ag-cg-trigger-on-focus" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="on-focus" data-i18n="composerGlow.trigger.onFocus">输入框聚焦时</button>
+            <button type="button" id="ag-cg-trigger-always" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="always" data-i18n="composerGlow.trigger.always">常驻流光</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-cg-row-preset" class="ag-ns-row ag-ns-row-stack" data-ag-cg-subcontrol-row="true">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="composerGlow.preset.title">色彩预设</div>
+            <div class="ag-ns-row-desc" data-i18n="composerGlow.preset.desc">切换蓝绿黄红四色占比方案，手动调节权重后自动转为自定义</div>
+          </div>
+          <div class="ag-ns-control">
+            <div class="ag-ns-seg" role="radiogroup" data-ag-cg-seg="colorPreset">
+              <button type="button" id="ag-cg-preset-video" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="video" data-i18n="composerGlow.preset.video">Google</button>
+              <button type="button" id="ag-cg-preset-cool" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="cool" data-i18n="composerGlow.preset.cool">冷调克制</button>
+              <button type="button" id="ag-cg-preset-sparkle" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="sparkle" data-i18n="composerGlow.preset.sparkle">四角星原标</button>
+              <button type="button" id="ag-cg-preset-custom" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="custom" data-i18n="composerGlow.preset.custom">自定义</button>
+            </div>
+          </div>
+        </div>
+        <div id="ag-cg-spectrum-preview" class="ag-cg-spectrum-bar" aria-hidden="true"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="ag-cg-group-advanced" class="ag-ns-group">
+    <div class="ag-ns-card">
+      <div class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" data-i18n="composerGlow.advanced.title">高级光学与配色参数</div>
+          <div class="ag-ns-row-desc" data-i18n="composerGlow.advanced.desc">展开调节四色权重、环绕周期、光带占比、灯丝线宽、外晕强度与打字微脉冲</div>
+        </div>
+        <div class="ag-ns-control">
+          <button type="button" id="ag-cg-toggle-advanced" class="ag-ns-btn" aria-expanded="false" aria-controls="ag-cg-advanced-body">
+            <span id="ag-cg-toggle-advanced-label" data-i18n="composerGlow.advanced.expand">展开参数</span>
+            <svg class="ag-ns-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="ag-cg-advanced-body" class="ag-ns-collapse-body" hidden>
+        <div class="ag-ns-row ag-ns-row-stack" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="composerGlow.weights.title">四色权重配比</div>
+            <div class="ag-ns-row-desc" data-i18n="composerGlow.weights.desc">蓝绿黄红按比例实时归一化，右侧百分比与实际着色器保持一致</div>
+          </div>
+          <div class="ag-cg-slider-grid">
+            <div class="ag-cg-slider-field" data-ag-cg-weight-field="blue">
+              <div class="ag-cg-slider-head">
+                <span class="ag-cg-color-label"><span class="ag-cg-swatch" style="background:#4285F4"></span><span data-i18n="composerGlow.color.blue">谷歌蓝</span></span>
+                <span id="ag-cg-pct-blue" class="ag-cg-val">54%</span>
+              </div>
+              <input type="range" id="ag-cg-weight-blue" class="ag-cg-range" data-ag-cg-weight="blue" min="0" max="100" step="1" value="54" />
+            </div>
+
+            <div class="ag-cg-slider-field" data-ag-cg-weight-field="green">
+              <div class="ag-cg-slider-head">
+                <span class="ag-cg-color-label"><span class="ag-cg-swatch" style="background:#34A853"></span><span data-i18n="composerGlow.color.green">谷歌绿</span></span>
+                <span id="ag-cg-pct-green" class="ag-cg-val">18%</span>
+              </div>
+              <input type="range" id="ag-cg-weight-green" class="ag-cg-range" data-ag-cg-weight="green" min="0" max="100" step="1" value="18" />
+            </div>
+
+            <div class="ag-cg-slider-field" data-ag-cg-weight-field="yellow">
+              <div class="ag-cg-slider-head">
+                <span class="ag-cg-color-label"><span class="ag-cg-swatch" style="background:#FBBC05"></span><span data-i18n="composerGlow.color.yellow">谷歌黄</span></span>
+                <span id="ag-cg-pct-yellow" class="ag-cg-val">9%</span>
+              </div>
+              <input type="range" id="ag-cg-weight-yellow" class="ag-cg-range" data-ag-cg-weight="yellow" min="0" max="100" step="1" value="9" />
+            </div>
+
+            <div class="ag-cg-slider-field" data-ag-cg-weight-field="red">
+              <div class="ag-cg-slider-head">
+                <span class="ag-cg-color-label"><span class="ag-cg-swatch" style="background:#EA4335"></span><span data-i18n="composerGlow.color.red">谷歌红</span></span>
+                <span id="ag-cg-pct-red" class="ag-cg-val">19%</span>
+              </div>
+              <input type="range" id="ag-cg-weight-red" class="ag-cg-range" data-ag-cg-weight="red" min="0" max="100" step="1" value="19" />
+            </div>
+          </div>
+        </div>
+
+        <div class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="composerGlow.period.title">环绕周期</div>
+            <div class="ag-ns-row-desc" data-i18n="composerGlow.period.desc">光带沿输入框完整环绕一圈所需时间，范围 1.8 至 12.0 秒</div>
+          </div>
+          <div class="ag-ns-control ag-cg-range-wrap">
+            <input type="range" id="ag-cg-period" class="ag-cg-range" data-ag-cg-slider="periodSec" min="1.8" max="12.0" step="0.1" value="3.8" />
+            <span id="ag-cg-val-period" class="ag-cg-val">3.8s</span>
+          </div>
+        </div>
+
+        <div id="ag-cg-row-arc" class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="composerGlow.arc.title">光带占比</div>
+            <div class="ag-ns-row-desc" data-i18n="composerGlow.arc.desc">彗星光带覆盖周长的比例，仅流光彗星样式生效，切回时保留原值</div>
+          </div>
+          <div class="ag-ns-control ag-cg-range-wrap">
+            <input type="range" id="ag-cg-arc" class="ag-cg-range" data-ag-cg-slider="arcRatio" min="0.15" max="0.85" step="0.01" value="0.74" />
+            <span id="ag-cg-val-arc" class="ag-cg-val">74%</span>
+          </div>
+        </div>
+
+        <div class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="composerGlow.lineWidth.title">灯丝线宽</div>
+            <div class="ag-ns-row-desc" data-i18n="composerGlow.lineWidth.desc">输入框边缘高光灯丝芯的粗细，范围 1.0 至 4.0 像素</div>
+          </div>
+          <div class="ag-ns-control ag-cg-range-wrap">
+            <input type="range" id="ag-cg-line-width" class="ag-cg-range" data-ag-cg-slider="lineWidth" min="1.0" max="4.0" step="0.1" value="1.7" />
+            <span id="ag-cg-val-line-width" class="ag-cg-val">1.7px</span>
+          </div>
+        </div>
+
+        <div id="ag-cg-row-intensity" class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="composerGlow.intensity.title">外晕强度</div>
+            <div class="ag-ns-row-desc" data-i18n="composerGlow.intensity.desc">控制外围光晕亮度与扩散范围，调低收紧贴边，设为 0 仅保留光线，范围 0.0 至 2.0 倍</div>
+          </div>
+          <div class="ag-ns-control ag-cg-range-wrap">
+            <input type="range" id="ag-cg-intensity" class="ag-cg-range" data-ag-cg-slider="glowIntensity" min="0.0" max="2.0" step="0.02" value="0.92" />
+            <span id="ag-cg-val-intensity" class="ag-cg-val">0.92x</span>
+          </div>
+        </div>
+
+        <div class="ag-ns-row is-switch-row" data-ag-cg-switch-row="typingPulse" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="composerGlow.typingPulse.title">打字微脉冲</div>
+            <div class="ag-ns-row-desc" data-i18n="composerGlow.typingPulse.desc">键入内容时为流光叠加轻微提速与柔光呼吸反馈</div>
+          </div>
+          <div class="ag-ns-control">
+            <button type="button" id="ag-cg-sw-typing-pulse" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-cg-switch="typingPulse" aria-label="打字微脉冲"></button>
+          </div>
+        </div>
+
+        <div class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0 4px;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="composerGlow.reset.title">恢复默认参数</div>
+            <div class="ag-ns-row-desc" data-i18n="composerGlow.reset.desc">仅将输入框流光各项参数恢复为初始默认值，不影响其他插件设置</div>
+          </div>
+          <div class="ag-ns-control">
+            <button type="button" id="ag-cg-btn-reset" class="ag-ns-btn" data-i18n="composerGlow.reset.btn">恢复默认参数</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="ag-cg-toast" class="ag-ns-toast" role="status" aria-live="polite" hidden></div>
+</section>`;
+  }
+
+  function initComposerGlowPage(root, handlers) {
+    if (!root) return;
+    var container = byId(root, 'ag-cg-root') || root;
+    if (container.__agCgInitialized) return;
+    container.__agCgInitialized = true;
+
+    var onPatch = typeof handlers?.onPatch === 'function' ? handlers.onPatch : function () { };
+    var onReset = typeof handlers?.onReset === 'function' ? handlers.onReset : function () { };
+
+    var readCurrentWeightsFromDom = function () {
+      var out = {};
+      for (var i = 0; i < 4; i++) {
+        var k = ['blue', 'green', 'yellow', 'red'][i];
+        var inp = byId(root, 'ag-cg-weight-' + k);
+        out[k] = inp ? Number(inp.value) : 0;
+      }
+      return out;
+    };
+
+    var swEnabled = byId(root, 'ag-cg-sw-enabled');
+    var swDisableHalo = byId(root, 'ag-cg-sw-disable-halo');
+    var toggleSwitch = function (btn, key) {
+      if (!btn || btn.disabled) return;
+      var nextVal = btn.getAttribute('aria-checked') !== 'true';
+      var patch = {};
+      patch[key] = nextVal;
+      onPatch(patch);
+    };
+    if (swEnabled) {
+      swEnabled.addEventListener('click', function (e) {
+        e.stopPropagation();
+        toggleSwitch(swEnabled, 'enabled');
+      });
+    }
+    if (swDisableHalo) {
+      swDisableHalo.addEventListener('click', function (e) {
+        e.stopPropagation();
+        toggleSwitch(swDisableHalo, 'disableHalo');
+      });
+    }
+    var swTyping = byId(root, 'ag-cg-sw-typing-pulse');
+    if (swTyping) {
+      swTyping.addEventListener('click', function (e) {
+        e.stopPropagation();
+        toggleSwitch(swTyping, 'typingPulse');
+      });
+    }
+
+    var switchRows = root.querySelectorAll ? Array.from(root.querySelectorAll('[data-ag-cg-switch-row]')) : [];
+    for (var sr = 0; sr < switchRows.length; sr++) {
+      (function (rowEl) {
+        rowEl.addEventListener('click', function (e) {
+          if (e.target && e.target.closest && e.target.closest('button, input, select')) return;
+          var key = rowEl.getAttribute('data-ag-cg-switch-row');
+          var btn = key === 'enabled' ? swEnabled : (key === 'disableHalo' ? swDisableHalo : swTyping);
+          toggleSwitch(btn, key);
+        });
+      })(switchRows[sr]);
+    }
+
+    // 实时预览舞台挂载同源着色器渲染器，支持测试发送冲刺
+    var previewStage = byId(root, 'ag-cg-preview-stage');
+    var previewShell = byId(root, 'ag-cg-preview-shell');
+    var helper = resolveComposerGlowHelper();
+    if (previewStage && previewShell && helper && typeof helper.createComposerGlowPreview === 'function') {
+      try {
+        container.__agCgPreviewCtrl = helper.createComposerGlowPreview(previewStage, previewShell, {
+          document: previewStage.ownerDocument || (typeof document !== 'undefined' ? document : null),
+          window: (typeof window !== 'undefined' ? window : null)
+        });
+      } catch {
+        container.__agCgPreviewCtrl = null;
+      }
+    }
+    var triggerPreviewSend = function () {
+      try { container.__agCgPreviewCtrl?.triggerSendBurst?.(); } catch { }
+    };
+    var previewTestBtn = byId(root, 'ag-cg-preview-test-btn');
+    var previewSendBtn = byId(root, 'ag-cg-preview-send');
+    if (previewTestBtn) previewTestBtn.addEventListener('click', triggerPreviewSend);
+    if (previewSendBtn) previewSendBtn.addEventListener('click', triggerPreviewSend);
+
+    var segGroups = root.querySelectorAll ? Array.from(root.querySelectorAll('[data-ag-cg-seg]')) : [];
+    for (var sg = 0; sg < segGroups.length; sg++) {
+      (function (groupEl) {
+        var propName = groupEl.getAttribute('data-ag-cg-seg');
+        var btns = groupEl.querySelectorAll ? Array.from(groupEl.querySelectorAll('button[data-val]')) : [];
+        for (var bi = 0; bi < btns.length; bi++) {
+          (function (btn) {
+            btn.addEventListener('click', function () {
+              if (btn.disabled) return;
+              var val = btn.getAttribute('data-val');
+              if (!val) return;
+              if (propName === 'colorPreset') {
+                var helper = resolveComposerGlowHelper();
+                var presets = helper?.COMPOSER_GLOW_PRESETS || {
+                  video: { blue: 54, green: 18, yellow: 9, red: 19 },
+                  cool: { blue: 62, green: 16, yellow: 7, red: 15 },
+                  sparkle: { blue: 46, green: 20, yellow: 14, red: 20 }
+                };
+                if (presets[val]) {
+                  for (var pkIdx = 0; pkIdx < 4; pkIdx++) {
+                    var pk = ['blue', 'green', 'yellow', 'red'][pkIdx];
+                    var wInp = byId(root, 'ag-cg-weight-' + pk);
+                    if (wInp) wInp.value = String(presets[val][pk]);
+                  }
+                  onPatch({ colorPreset: val, weights: { ...presets[val] } });
+                } else if (val === 'custom') {
+                  onPatch({ colorPreset: 'custom', weights: readCurrentWeightsFromDom() });
+                }
+              } else {
+                var patch = {};
+                patch[propName] = val;
+                onPatch(patch);
+              }
+            });
+          })(btns[bi]);
+        }
+      })(segGroups[sg]);
+    }
+
+    var advBtn = byId(root, 'ag-cg-toggle-advanced');
+    var advBody = byId(root, 'ag-cg-advanced-body');
+    var advLbl = byId(root, 'ag-cg-toggle-advanced-label');
+    if (advBtn && advBody) {
+      advBtn.addEventListener('click', function () {
+        var nextOpen = Boolean(advBody.hidden);
+        advBody.hidden = !nextOpen;
+        advBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+        if (advLbl) {
+          var expandTxt = advBtn.getAttribute('data-label-expand') || '展开参数';
+          var collapseTxt = advBtn.getAttribute('data-label-collapse') || '收起参数';
+          advLbl.textContent = nextOpen ? collapseTxt : expandTxt;
+        }
+      });
+    }
+
+    var weightInputs = root.querySelectorAll ? Array.from(root.querySelectorAll('input[data-ag-cg-weight]')) : [];
+    for (var wi = 0; wi < weightInputs.length; wi++) {
+      (function (inp) {
+        var handleWeightInput = function () {
+          if (inp.disabled) return;
+          var nextWeights = readCurrentWeightsFromDom();
+          onPatch({ colorPreset: 'custom', weights: nextWeights });
+        };
+        inp.addEventListener('input', handleWeightInput);
+        inp.addEventListener('change', handleWeightInput);
+      })(weightInputs[wi]);
+    }
+
+    var opticalInputs = root.querySelectorAll ? Array.from(root.querySelectorAll('input[data-ag-cg-slider]')) : [];
+    for (var oi = 0; oi < opticalInputs.length; oi++) {
+      (function (inp) {
+        var key = inp.getAttribute('data-ag-cg-slider');
+        var handleOptInput = function () {
+          if (inp.disabled) return;
+          var val = Number(inp.value);
+          if (!Number.isFinite(val)) return;
+          var patch = {};
+          patch[key] = val;
+          onPatch(patch);
+        };
+        inp.addEventListener('input', handleOptInput);
+        inp.addEventListener('change', handleOptInput);
+      })(opticalInputs[oi]);
+    }
+
+    var resetBtn = byId(root, 'ag-cg-btn-reset');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', function () {
+        if (resetBtn.disabled) return;
+        onReset();
+      });
+    }
+  }
+
+  function renderComposerGlowPage(root, data) {
+    if (!root) return;
+    var container = byId(root, 'ag-cg-root') || root;
+    var cfg = normalizeGlowConfigLocal(data?.config || data || {});
+    var normW = normalizeGlowWeightsLocal(cfg.weights);
+    var disabledAll = !cfg.enabled;
+    var isComet = cfg.style === 'comet';
+
+    var swEnabled = byId(root, 'ag-cg-sw-enabled');
+    if (swEnabled) {
+      swEnabled.setAttribute('aria-checked', cfg.enabled ? 'true' : 'false');
+      swEnabled.classList?.toggle?.('is-on', cfg.enabled);
+    }
+
+    var swDisableHalo = byId(root, 'ag-cg-sw-disable-halo');
+    if (swDisableHalo) {
+      swDisableHalo.setAttribute('aria-checked', cfg.disableHalo ? 'true' : 'false');
+      swDisableHalo.classList?.toggle?.('is-on', cfg.disableHalo);
+      swDisableHalo.disabled = disabledAll;
+    }
+
+    var swTyping = byId(root, 'ag-cg-sw-typing-pulse');
+    if (swTyping) {
+      swTyping.setAttribute('aria-checked', cfg.typingPulse ? 'true' : 'false');
+      swTyping.classList?.toggle?.('is-on', cfg.typingPulse);
+      swTyping.disabled = disabledAll;
+    }
+
+    var subRows = root.querySelectorAll ? Array.from(root.querySelectorAll('[data-ag-cg-subcontrol-row="true"]')) : [];
+    for (var rIdx = 0; rIdx < subRows.length; rIdx++) {
+      var rowEl = subRows[rIdx];
+      rowEl.classList?.toggle?.('ag-cg-section-disabled', disabledAll);
+      var swKey = rowEl.getAttribute('data-ag-cg-switch-row');
+      if (swKey === 'typingPulse' || swKey === 'disableHalo') {
+        rowEl.setAttribute('data-switch-disabled', disabledAll ? 'true' : 'false');
+      }
+    }
+
+    var syncSeg = function (propName, activeVal) {
+      var seg = root.querySelector ? root.querySelector('[data-ag-cg-seg="' + propName + '"]') : null;
+      if (!seg) return;
+      var btns = seg.querySelectorAll ? Array.from(seg.querySelectorAll('button[data-val]')) : [];
+      for (var i = 0; i < btns.length; i++) {
+        var b = btns[i];
+        var isAct = b.getAttribute('data-val') === activeVal;
+        b.classList?.toggle?.('is-active', isAct);
+        b.setAttribute('aria-checked', isAct ? 'true' : 'false');
+        b.disabled = disabledAll;
+      }
+    };
+    syncSeg('style', cfg.style);
+    syncSeg('trigger', cfg.trigger);
+    syncSeg('colorPreset', cfg.colorPreset);
+
+    var specBar = byId(root, 'ag-cg-spectrum-preview');
+    if (specBar && specBar.style) {
+      specBar.style.background = buildGlowSpectrumCssLocal(cfg.weights);
+    }
+
+    var keys = ['blue', 'green', 'yellow', 'red'];
+    for (var kIdx = 0; kIdx < keys.length; kIdx++) {
+      var ck = keys[kIdx];
+      var inp = byId(root, 'ag-cg-weight-' + ck);
+      var pctEl = byId(root, 'ag-cg-pct-' + ck);
+      if (inp) {
+        if (root.activeElement !== inp) inp.value = String(cfg.weights[ck]);
+        inp.disabled = disabledAll;
+      }
+      if (pctEl) pctEl.textContent = normW.percents[ck] + '%';
+    }
+
+    var periodInp = byId(root, 'ag-cg-period');
+    var periodVal = byId(root, 'ag-cg-val-period');
+    if (periodInp) {
+      if (root.activeElement !== periodInp) periodInp.value = String(cfg.periodSec);
+      periodInp.disabled = disabledAll;
+    }
+    if (periodVal) periodVal.textContent = cfg.periodSec.toFixed(1) + 's';
+
+    var arcRow = byId(root, 'ag-cg-row-arc');
+    var arcInp = byId(root, 'ag-cg-arc');
+    var arcVal = byId(root, 'ag-cg-val-arc');
+    var arcDisabled = disabledAll || !isComet;
+    if (arcRow) arcRow.classList?.toggle?.('ag-cg-section-disabled', arcDisabled);
+    if (arcInp) {
+      if (root.activeElement !== arcInp) arcInp.value = String(cfg.arcRatio);
+      arcInp.disabled = arcDisabled;
+    }
+    if (arcVal) arcVal.textContent = Math.round(cfg.arcRatio * 100) + '%';
+
+    var lwInp = byId(root, 'ag-cg-line-width');
+    var lwVal = byId(root, 'ag-cg-val-line-width');
+    if (lwInp) {
+      if (root.activeElement !== lwInp) lwInp.value = String(cfg.lineWidth);
+      lwInp.disabled = disabledAll;
+    }
+    if (lwVal) lwVal.textContent = cfg.lineWidth.toFixed(1) + 'px';
+
+    var intRow = byId(root, 'ag-cg-row-intensity');
+    var intInp = byId(root, 'ag-cg-intensity');
+    var intVal = byId(root, 'ag-cg-val-intensity');
+    var intDisabled = disabledAll || cfg.disableHalo;
+    if (intRow) intRow.classList?.toggle?.('ag-cg-section-disabled', intDisabled);
+    if (intInp) {
+      if (root.activeElement !== intInp) intInp.value = String(cfg.glowIntensity);
+      intInp.disabled = intDisabled;
+    }
+    if (intVal) intVal.textContent = cfg.glowIntensity.toFixed(2) + 'x';
+
+    // 同步实时预览舞台主题、配置与启停态
+    var previewStage = byId(root, 'ag-cg-preview-stage');
+    var previewTestBtn = byId(root, 'ag-cg-preview-test-btn');
+    var previewSendBtn = byId(root, 'ag-cg-preview-send');
+    var isLightTheme = typeof data?.isLightTheme === 'boolean'
+      ? data.isLightTheme
+      : (previewStage?.getAttribute?.('data-theme') === 'light');
+    if (previewStage) {
+      previewStage.setAttribute('data-theme', isLightTheme ? 'light' : 'dark');
+    }
+    if (previewTestBtn) previewTestBtn.disabled = disabledAll;
+    if (previewSendBtn) previewSendBtn.disabled = disabledAll;
+    var previewCtrl = container?.__agCgPreviewCtrl || null;
+    if (previewCtrl) {
+      previewCtrl.setIsLightTheme(isLightTheme);
+      previewCtrl.setConfig(cfg);
+      if (typeof data?.previewActive === 'boolean') {
+        previewCtrl.setActive(data.previewActive);
+      }
+    }
+
+    var resetBtn = byId(root, 'ag-cg-btn-reset');
+    if (resetBtn) resetBtn.disabled = disabledAll;
+
+    var advBtn = byId(root, 'ag-cg-toggle-advanced');
+    var advBody = byId(root, 'ag-cg-advanced-body');
+    var advLbl = byId(root, 'ag-cg-toggle-advanced-label');
+    if (advBtn && data?.labels) {
+      if (data.labels.expand) advBtn.setAttribute('data-label-expand', data.labels.expand);
+      if (data.labels.collapse) advBtn.setAttribute('data-label-collapse', data.labels.collapse);
+      if (advLbl && advBody) {
+        advLbl.textContent = advBody.hidden ? (data.labels.expand || advLbl.textContent) : (data.labels.collapse || advLbl.textContent);
+      }
+    }
+
+    if (data?.toastMessage) {
+      var cgToast = byId(root, 'ag-cg-toast');
+      if (cgToast) {
+        cgToast.textContent = String(data.toastMessage);
+        cgToast.hidden = false;
+        if (cgToast._agCgToastTimer) clearTimeout(cgToast._agCgToastTimer);
+        cgToast._agCgToastTimer = setTimeout(function () { cgToast.hidden = true; }, 2400);
+      }
+    }
+  }
+
   return {
     buildNativeSettingsPageCss,
     buildNativeSettingsPageHtml,
@@ -92563,6 +93750,9 @@ svg[hidden] {
     buildHostAccountsPageHtml,
     initHostAccountsPage,
     renderHostAccountsPage,
+    buildComposerGlowPageHtml,
+    initComposerGlowPage,
+    renderComposerGlowPage,
     beginAccountQuotaRefreshMotion,
     completeAccountQuotaRefreshMotion,
     buildAccountQuotaBarsSpec,
@@ -92580,6 +93770,9 @@ if (typeof module !== 'undefined' && module.exports) {
     buildHostAccountsPageHtml,
     initHostAccountsPage,
     renderHostAccountsPage,
+    buildComposerGlowPageHtml,
+    initComposerGlowPage,
+    renderComposerGlowPage,
     beginAccountQuotaRefreshMotion,
     completeAccountQuotaRefreshMotion,
     buildAccountQuotaBarsSpec,
@@ -92601,7 +93794,10 @@ function createHostSettingsController(deps = {}) {
     getNativeSettingsSnapshot = null,
     getCompactionProgressSnapshot = null,
     getAccountsPageSnapshot = null,
+    getComposerGlowSnapshot = null,
     onNativeSettingChange = null,
+    onComposerGlowChange = null,
+    onComposerGlowReset = null,
     onNativeColorChange = null,
     onNativeResetColors = null,
     onNativeAction = null,
@@ -92625,12 +93821,15 @@ function createHostSettingsController(deps = {}) {
   const NAV_ID = 'ag-cm-host-settings-nav';
   const NAV_COMPACT_ID = 'ag-cm-host-settings-compact-nav';
   const NAV_ACCOUNTS_ID = 'ag-cm-host-settings-accounts-nav';
+  const NAV_GLOW_ID = 'ag-cm-host-settings-glow-nav';
   const NAV_WRAPPER_ATTR = 'data-ag-hs-nav-wrapper';
   const NAV_COMPACT_WRAPPER_ATTR = 'data-ag-hs-compact-nav-wrapper';
   const NAV_ACCOUNTS_WRAPPER_ATTR = 'data-ag-hs-accounts-nav-wrapper';
+  const NAV_GLOW_WRAPPER_ATTR = 'data-ag-hs-glow-nav-wrapper';
   const PAGE_ID = 'ag-cm-host-settings-page';
   const PAGE_COMPACT_ID = 'ag-cm-host-compact-progress-page';
   const PAGE_ACCOUNTS_ID = 'ag-cm-host-accounts-page';
+  const PAGE_GLOW_ID = 'ag-cm-host-composer-glow-page';
   const STYLE_ID = 'ag-cm-host-settings-styles';
   const HIDDEN_ATTR = 'data-ag-hs-hidden';
   const controllerToken = typeof Symbol === 'function' ? Symbol('ag-cm-host-settings-ctrl') : `ag_hs_${Date.now()}_${Math.random()}`;
@@ -92649,19 +93848,24 @@ function createHostSettingsController(deps = {}) {
   let compactNavButtonEl = null;
   let accountsNavItemEl = null;
   let accountsNavButtonEl = null;
+  let glowNavItemEl = null;
+  let glowNavButtonEl = null;
   let pageEl = null;
   let pageShadow = null;
   let compactPageEl = null;
   let compactPageShadow = null;
   let accountsPageEl = null;
   let accountsPageShadow = null;
+  let glowPageEl = null;
+  let glowPageShadow = null;
   let hostSelected = false;
-  let activeCustomPage = null; // null | 'settings' | 'compaction' | 'accounts'
+  let activeCustomPage = null; // null | 'settings' | 'compaction' | 'accounts' | 'composer-glow'
   let lastReportedModalOpen = false;
   let savedHiddenNodes = [];
   let savedPageScrollTop = 0;
   let savedCompactPageScrollTop = 0;
   let savedAccountsPageScrollTop = 0;
+  let savedGlowPageScrollTop = 0;
   let savedNativePaneScrollTop = 0;
   let lastMountDiagnostic = 'not_mounted';
   let activeEnsureTimer = null;
@@ -93235,10 +94439,23 @@ function createHostSettingsController(deps = {}) {
     }
   }
 
+  function syncComposerGlowPreviewState() {
+    if (!glowPageEl) return;
+    const cgRoot = glowPageShadow || glowPageEl;
+    const rootSec = typeof cgRoot.getElementById === 'function'
+      ? cgRoot.getElementById('ag-cg-root')
+      : cgRoot.querySelector?.('#ag-cg-root');
+    const previewCtrl = rootSec?.__agCgPreviewCtrl || null;
+    if (!previewCtrl) return;
+    const isPreviewActive = Boolean(lastReportedModalOpen && hostSelected && activeCustomPage === 'composer-glow' && !glowPageEl.hidden);
+    try { previewCtrl.setActive(isPreviewActive); } catch { }
+  }
+
   function notifyHostModalVisibility(isOpen) {
     const next = Boolean(isOpen);
     if (next === lastReportedModalOpen) return;
     lastReportedModalOpen = next;
+    syncComposerGlowPreviewState();
     try { onHostModalVisibilityChange?.(next); } catch { }
   }
 
@@ -93248,11 +94465,12 @@ function createHostSettingsController(deps = {}) {
     const style = document.createElement('style');
     style.id = STYLE_ID;
     const alignedNavCss = typeof window?.AGHostSettingsNavAlign?.buildAlignedHostSettingsNavCss === 'function'
-      ? window.AGHostSettingsNavAlign.buildAlignedHostSettingsNavCss([NAV_ID, NAV_COMPACT_ID, NAV_ACCOUNTS_ID])
+      ? window.AGHostSettingsNavAlign.buildAlignedHostSettingsNavCss([NAV_ID, NAV_COMPACT_ID, NAV_ACCOUNTS_ID, NAV_GLOW_ID])
       : `
       #${NAV_ID},
       #${NAV_COMPACT_ID},
-      #${NAV_ACCOUNTS_ID} {
+      #${NAV_ACCOUNTS_ID},
+      #${NAV_GLOW_ID} {
         display: flex !important;
         align-items: center !important;
         width: 100% !important;
@@ -93266,7 +94484,8 @@ function createHostSettingsController(deps = {}) {
       }
       #${NAV_ID} > .ag-hs-nav-label,
       #${NAV_COMPACT_ID} > .ag-hs-nav-label,
-      #${NAV_ACCOUNTS_ID} > .ag-hs-nav-label {
+      #${NAV_ACCOUNTS_ID} > .ag-hs-nav-label,
+      #${NAV_GLOW_ID} > .ag-hs-nav-label {
         pointer-events: none !important;
         font-family: inherit !important;
         font-size: inherit !important;
@@ -93277,13 +94496,15 @@ function createHostSettingsController(deps = {}) {
       }
       #${NAV_ID}[data-active="false"],
       #${NAV_COMPACT_ID}[data-active="false"],
-      #${NAV_ACCOUNTS_ID}[data-active="false"] {
+      #${NAV_ACCOUNTS_ID}[data-active="false"],
+      #${NAV_GLOW_ID}[data-active="false"] {
         background: transparent !important;
         background-color: transparent !important;
       }
       #${NAV_ID}[data-active="true"],
       #${NAV_COMPACT_ID}[data-active="true"],
-      #${NAV_ACCOUNTS_ID}[data-active="true"] {
+      #${NAV_ACCOUNTS_ID}[data-active="true"],
+      #${NAV_GLOW_ID}[data-active="true"] {
         background: var(--ag-hs-active-bg, var(--sidebar-secondary, var(--vscode-list-activeSelectionBackground, color-mix(in srgb, var(--primary, var(--ag-host-accent, #3274f6)) 16%, transparent)))) !important;
         color: var(--ag-hs-active-color, var(--vscode-list-activeSelectionForeground, var(--foreground, inherit))) !important;
         opacity: 1 !important;
@@ -93292,7 +94513,7 @@ function createHostSettingsController(deps = {}) {
       ${alignedNavCss}
       [data-ag-hs-custom-active="true"] button[id^="settings-nav-item-"],
       [data-ag-hs-custom-active="true"] button[data-testid^="settings-nav-item-"],
-      [data-ag-hs-custom-active="true"] [role="tab"]:not(#${NAV_ID}):not(#${NAV_COMPACT_ID}):not(#${NAV_ACCOUNTS_ID}),
+      [data-ag-hs-custom-active="true"] [role="tab"]:not(#${NAV_ID}):not(#${NAV_COMPACT_ID}):not(#${NAV_ACCOUNTS_ID}):not(#${NAV_GLOW_ID}),
       [data-ag-hs-custom-active="true"] [data-ag-hs-muted="true"] {
         opacity: 0.72;
         background: transparent !important;
@@ -93306,17 +94527,19 @@ function createHostSettingsController(deps = {}) {
         min-height: 0 !important;
         overflow: hidden !important;
       }
-      [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"] > :not(#${PAGE_ID}):not(#${PAGE_COMPACT_ID}):not(#${PAGE_ACCOUNTS_ID}):not(button):not([data-testid*="close"]):not([aria-label*="Close" i]):not([aria-label*="关闭"]):not([aria-label*="關閉"]) {
+      [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"] > :not(#${PAGE_ID}):not(#${PAGE_COMPACT_ID}):not(#${PAGE_ACCOUNTS_ID}):not(#${PAGE_GLOW_ID}):not(button):not([data-testid*="close"]):not([aria-label*="Close" i]):not([aria-label*="关闭"]):not([aria-label*="關閉"]) {
         display: none !important;
       }
       #${PAGE_ID}[hidden],
       #${PAGE_COMPACT_ID}[hidden],
-      #${PAGE_ACCOUNTS_ID}[hidden] {
+      #${PAGE_ACCOUNTS_ID}[hidden],
+      #${PAGE_GLOW_ID}[hidden] {
         display: none !important;
       }
       #${PAGE_ID},
       #${PAGE_COMPACT_ID},
-      #${PAGE_ACCOUNTS_ID} {
+      #${PAGE_ACCOUNTS_ID},
+      #${PAGE_GLOW_ID} {
         display: none;
         position: relative;
         box-sizing: border-box;
@@ -93340,13 +94563,15 @@ function createHostSettingsController(deps = {}) {
       }
       #${PAGE_ID} *,
       #${PAGE_COMPACT_ID} *,
-      #${PAGE_ACCOUNTS_ID} * {
+      #${PAGE_ACCOUNTS_ID} *,
+      #${PAGE_GLOW_ID} * {
         -webkit-app-region: no-drag !important;
         app-region: no-drag !important;
       }
       [data-ag-cm-host-open="true"] #${PAGE_ID}:not([hidden]),
       [data-ag-cm-host-open="true"] #${PAGE_COMPACT_ID}:not([hidden]),
-      [data-ag-cm-host-open="true"] #${PAGE_ACCOUNTS_ID}:not([hidden]) {
+      [data-ag-cm-host-open="true"] #${PAGE_ACCOUNTS_ID}:not([hidden]),
+      [data-ag-cm-host-open="true"] #${PAGE_GLOW_ID}:not([hidden]) {
         display: block !important;
       }
     `;
@@ -93363,16 +94588,19 @@ function createHostSettingsController(deps = {}) {
       node.id === NAV_ID ||
       node.id === NAV_COMPACT_ID ||
       node.id === NAV_ACCOUNTS_ID ||
+      node.id === NAV_GLOW_ID ||
       node.id === PAGE_ID ||
       node.id === PAGE_COMPACT_ID ||
       node.id === PAGE_ACCOUNTS_ID ||
+      node.id === PAGE_GLOW_ID ||
       node.getAttribute?.(NAV_WRAPPER_ATTR) === 'true' ||
       node.getAttribute?.(NAV_COMPACT_WRAPPER_ATTR) === 'true' ||
-      node.getAttribute?.(NAV_ACCOUNTS_WRAPPER_ATTR) === 'true'
+      node.getAttribute?.(NAV_ACCOUNTS_WRAPPER_ATTR) === 'true' ||
+      node.getAttribute?.(NAV_GLOW_WRAPPER_ATTR) === 'true'
     ) return true;
     return Boolean(
       typeof node.closest === 'function' &&
-      node.closest(`#ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host, #ag-sidebar-account-host, #${NAV_ID}, #${NAV_COMPACT_ID}, #${NAV_ACCOUNTS_ID}, #${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, [${NAV_WRAPPER_ATTR}="true"], [${NAV_COMPACT_WRAPPER_ATTR}="true"], [${NAV_ACCOUNTS_WRAPPER_ATTR}="true"]`)
+      node.closest(`#ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host, #ag-sidebar-account-host, #${NAV_ID}, #${NAV_COMPACT_ID}, #${NAV_ACCOUNTS_ID}, #${NAV_GLOW_ID}, #${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, #${PAGE_GLOW_ID}, [${NAV_WRAPPER_ATTR}="true"], [${NAV_COMPACT_WRAPPER_ATTR}="true"], [${NAV_ACCOUNTS_WRAPPER_ATTR}="true"], [${NAV_GLOW_WRAPPER_ATTR}="true"]`)
     );
   }
 
@@ -93385,7 +94613,7 @@ function createHostSettingsController(deps = {}) {
 
   function getNavButtons(container) {
     if (!container) return [];
-    const notOurs = (b) => b && b.id !== NAV_ID && b.id !== NAV_COMPACT_ID && b.id !== NAV_ACCOUNTS_ID && !isPluginOwnedNode(b);
+    const notOurs = (b) => b && b.id !== NAV_ID && b.id !== NAV_COMPACT_ID && b.id !== NAV_ACCOUNTS_ID && b.id !== NAV_GLOW_ID && !isPluginOwnedNode(b);
     if (typeof container.querySelectorAll === 'function') {
       const explicit = Array.from(container.querySelectorAll('button[id^="settings-nav-item-"], button[data-testid^="settings-nav-item-"]') || [])
         .filter(notOurs);
@@ -93412,7 +94640,7 @@ function createHostSettingsController(deps = {}) {
 
   function isProtectedNativeNode(node) {
     if (!node) return true;
-    if (node.id === PAGE_ID || node.id === PAGE_COMPACT_ID || node.id === PAGE_ACCOUNTS_ID || node.tagName === 'STYLE' || isPluginOwnedNode(node)) return true;
+    if (node.id === PAGE_ID || node.id === PAGE_COMPACT_ID || node.id === PAGE_ACCOUNTS_ID || node.id === PAGE_GLOW_ID || node.tagName === 'STYLE' || isPluginOwnedNode(node)) return true;
     if (node.tagName === 'BUTTON') return true;
     const testId = String(node.getAttribute?.('data-testid') || '');
     const ariaLbl = String(node.getAttribute?.('aria-label') || '');
@@ -93797,7 +95025,7 @@ function createHostSettingsController(deps = {}) {
       const scope = activeNavList || activeSidebar || activeModal;
       const nativeBtns = getNavButtons(scope);
       const anchor = preferredAnchorBtn || findBrowserAnchorButton(activeNavList, null) || nativeBtns[0] || null;
-      const pluginBtns = [navButtonEl, compactNavButtonEl, accountsNavButtonEl].filter(Boolean);
+      const pluginBtns = [navButtonEl, compactNavButtonEl, accountsNavButtonEl, glowNavButtonEl].filter(Boolean);
       if (!pluginBtns.length) return;
       if (typeof navAlign?.alignHostSettingsNavTypography === 'function') {
         const picked = typeof navAlign.pickUnselectedNativeNavRef === 'function'
@@ -93817,6 +95045,7 @@ function createHostSettingsController(deps = {}) {
     const isSettingsActive = Boolean(active && activeCustomPage === 'settings');
     const isCompactActive = Boolean(active && activeCustomPage === 'compaction');
     const isAccountsActive = Boolean(active && activeCustomPage === 'accounts');
+    const isGlowActive = Boolean(active && activeCustomPage === 'composer-glow');
     if (navButtonEl) {
       navButtonEl.setAttribute('data-active', isSettingsActive ? 'true' : 'false');
       navButtonEl.setAttribute('aria-selected', isSettingsActive ? 'true' : 'false');
@@ -93836,6 +95065,13 @@ function createHostSettingsController(deps = {}) {
       const accLbl = accountsNavButtonEl.querySelector?.('.ag-hs-nav-label');
       if (accLbl) accLbl.textContent = t('accountsPage.navLabel');
     }
+    if (glowNavButtonEl) {
+      glowNavButtonEl.setAttribute('data-active', isGlowActive ? 'true' : 'false');
+      glowNavButtonEl.setAttribute('aria-selected', isGlowActive ? 'true' : 'false');
+      if (!isGlowActive) clearNavBtnActiveClasses(glowNavButtonEl);
+      const glowLbl = glowNavButtonEl.querySelector?.('.ag-hs-nav-label');
+      if (glowLbl) glowLbl.textContent = t('composerGlow.navLabel');
+    }
     const navScope = activeSidebar || activeModal || activeNavList;
     if (navScope) {
       if (active) navScope.setAttribute?.('data-ag-hs-custom-active', 'true');
@@ -93843,7 +95079,7 @@ function createHostSettingsController(deps = {}) {
     }
     if (!navScope) return;
     for (const btn of getNavButtons(navScope)) {
-      if (!btn || btn === navButtonEl || btn === compactNavButtonEl || btn === accountsNavButtonEl) continue;
+      if (!btn || btn === navButtonEl || btn === compactNavButtonEl || btn === accountsNavButtonEl || btn === glowNavButtonEl) continue;
       if (active) {
         btn.setAttribute?.('data-ag-hs-muted', 'true');
         const wasSel = btn.getAttribute?.('aria-selected') === 'true'
@@ -93885,6 +95121,9 @@ function createHostSettingsController(deps = {}) {
       }
       if (accountsPageEl) {
         try { syncThemeTarget(accountsPageEl); } catch { }
+      }
+      if (glowPageEl) {
+        try { syncThemeTarget(glowPageEl); } catch { }
       }
     }
   }
@@ -93934,13 +95173,15 @@ function createHostSettingsController(deps = {}) {
     if (!activeContentPane || activeContentPane.isConnected === false) return false;
     const isCompact = activeCustomPage === 'compaction';
     const isAccounts = activeCustomPage === 'accounts';
-    const curPage = isCompact ? compactPageEl : (isAccounts ? accountsPageEl : pageEl);
-    const curBtn = isCompact ? compactNavButtonEl : (isAccounts ? accountsNavButtonEl : navButtonEl);
+    const isGlow = activeCustomPage === 'composer-glow';
+    const curPage = isCompact ? compactPageEl : (isAccounts ? accountsPageEl : (isGlow ? glowPageEl : pageEl));
+    const curBtn = isCompact ? compactNavButtonEl : (isAccounts ? accountsNavButtonEl : (isGlow ? glowNavButtonEl : navButtonEl));
     if (!curPage || curPage.isConnected === false || curPage.hidden) return false;
     if (typeof activeContentPane.contains === 'function' && !activeContentPane.contains(curPage)) return false;
     if (curBtn?.getAttribute?.('data-active') !== 'true') return false;
     if (activeCustomPage === 'settings' && !findElInPage('ag-ns-root')) return false;
     if (activeCustomPage === 'accounts' && !findElInPage('ag-ac-root')) return false;
+    if (activeCustomPage === 'composer-glow' && !findElInPage('ag-cg-root')) return false;
     const unhiddenNative = Array.from(activeContentPane.children || []).some((child) => (
       child && !isProtectedNativeNode(child) && child.getAttribute?.(HIDDEN_ATTR) !== 'true' && !child.hidden
     ));
@@ -93967,6 +95208,9 @@ function createHostSettingsController(deps = {}) {
     if (accountsPageEl && typeof accountsPageEl.scrollTop === 'number') {
       savedAccountsPageScrollTop = accountsPageEl.scrollTop;
     }
+    if (glowPageEl && typeof glowPageEl.scrollTop === 'number') {
+      savedGlowPageScrollTop = glowPageEl.scrollTop;
+    }
     hostSelected = false;
     activeCustomPage = null;
     activeModal?.removeAttribute?.('data-ag-cm-host-open');
@@ -93981,6 +95225,10 @@ function createHostSettingsController(deps = {}) {
     if (accountsPageEl) {
       setHiddenSafe(accountsPageEl, true);
     }
+    if (glowPageEl) {
+      setHiddenSafe(glowPageEl, true);
+    }
+    syncComposerGlowPreviewState();
     restoreHiddenNativeNodes();
     if (activeContentPane && typeof activeContentPane.scrollTop === 'number' && savedNativePaneScrollTop > 0) {
       activeContentPane.scrollTop = savedNativePaneScrollTop;
@@ -93993,7 +95241,8 @@ function createHostSettingsController(deps = {}) {
     if (!hostSelected || disposed || !activeContentPane) return;
     const isCompact = activeCustomPage === 'compaction';
     const isAccounts = activeCustomPage === 'accounts';
-    const isSettings = !isCompact && !isAccounts;
+    const isGlow = activeCustomPage === 'composer-glow';
+    const isSettings = !isCompact && !isAccounts && !isGlow;
     if (!pageEl) createPageElement();
     if (pageEl.parentElement !== activeContentPane) {
       activeContentPane.appendChild(pageEl);
@@ -94005,6 +95254,10 @@ function createHostSettingsController(deps = {}) {
     if (!accountsPageEl) createAccountsPageElement();
     if (accountsPageEl && accountsPageEl.parentElement !== activeContentPane) {
       activeContentPane.appendChild(accountsPageEl);
+    }
+    if (!glowPageEl) createComposerGlowPageElement();
+    if (glowPageEl && glowPageEl.parentElement !== activeContentPane) {
+      activeContentPane.appendChild(glowPageEl);
     }
     activeModal?.setAttribute?.('data-ag-cm-host-open', 'true');
     activeSplitRow?.setAttribute?.('data-ag-cm-split-row', 'true');
@@ -94019,6 +95272,7 @@ function createHostSettingsController(deps = {}) {
     setHiddenSafe(pageEl, !isSettings);
     if (compactPageEl) setHiddenSafe(compactPageEl, !isCompact);
     if (accountsPageEl) setHiddenSafe(accountsPageEl, !isAccounts);
+    if (glowPageEl) setHiddenSafe(glowPageEl, !isGlow);
     if (isSettings && savedPageScrollTop > 0 && typeof pageEl.scrollTop === 'number' && pageEl.scrollTop !== savedPageScrollTop) {
       pageEl.scrollTop = savedPageScrollTop;
     }
@@ -94027,6 +95281,9 @@ function createHostSettingsController(deps = {}) {
     }
     if (isAccounts && accountsPageEl && savedAccountsPageScrollTop > 0 && typeof accountsPageEl.scrollTop === 'number' && accountsPageEl.scrollTop !== savedAccountsPageScrollTop) {
       accountsPageEl.scrollTop = savedAccountsPageScrollTop;
+    }
+    if (isGlow && glowPageEl && savedGlowPageScrollTop > 0 && typeof glowPageEl.scrollTop === 'number' && glowPageEl.scrollTop !== savedGlowPageScrollTop) {
+      glowPageEl.scrollTop = savedGlowPageScrollTop;
     }
     syncThemeToPageHost();
     syncNavHighlightState(true);
@@ -94037,7 +95294,9 @@ function createHostSettingsController(deps = {}) {
     clearPendingOpenWaiter();
     const targetCustomPage = opts?.page === 'compaction'
       ? 'compaction'
-      : (opts?.page === 'accounts' ? 'accounts' : 'settings');
+      : (opts?.page === 'accounts'
+        ? 'accounts'
+        : (opts?.page === 'composer-glow' ? 'composer-glow' : 'settings'));
     const freshTargets = findHostSettingsTargets();
     if (freshTargets) {
       const targetChanged = freshTargets.modal !== activeModal
@@ -94068,6 +95327,8 @@ function createHostSettingsController(deps = {}) {
       compactPageEl.scrollTop = savedCompactPageScrollTop;
     } else if (targetCustomPage === 'accounts' && accountsPageEl && savedAccountsPageScrollTop > 0 && typeof accountsPageEl.scrollTop === 'number') {
       accountsPageEl.scrollTop = savedAccountsPageScrollTop;
+    } else if (targetCustomPage === 'composer-glow' && glowPageEl && savedGlowPageScrollTop > 0 && typeof glowPageEl.scrollTop === 'number') {
+      glowPageEl.scrollTop = savedGlowPageScrollTop;
     }
     if (typeof Promise === 'function') {
       Promise.resolve().then(() => {
@@ -94270,6 +95531,83 @@ function createHostSettingsController(deps = {}) {
     return wrap;
   }
 
+  function createComposerGlowNavButton(anchorBtn) {
+    const btn = document.createElement('button');
+    btn.id = NAV_GLOW_ID;
+    btn.type = 'button';
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-selected', 'false');
+    btn.setAttribute('data-active', 'false');
+    const baseClass = sanitizeNavBaseClass(anchorBtn);
+    btn.className = baseClass ? `${baseClass} ag-cm-host-nav-item` : 'ag-cm-host-nav-item';
+    btn.innerHTML = `<span class="ag-hs-nav-label" style="pointer-events:none">${t('composerGlow.navLabel')}</span>`;
+    return bindNavButtonEvents(btn, 'composer-glow');
+  }
+
+  function createComposerGlowPageElement() {
+    const wrap = document.createElement('section');
+    wrap.id = PAGE_GLOW_ID;
+    wrap.setAttribute('data-ag-no-drag-surface', 'true');
+    wrap.setAttribute('aria-label', t('composerGlow.navLabel'));
+    wrap.tabIndex = 0;
+    wrap.hidden = true;
+    wrap.scrollTop = 0;
+    wrap.addEventListener?.('scroll', () => {
+      if (hostSelected && activeCustomPage === 'composer-glow' && typeof wrap.scrollTop === 'number') {
+        savedGlowPageScrollTop = wrap.scrollTop;
+      }
+    }, { passive: true });
+    glowPageShadow = typeof wrap.attachShadow === 'function' ? wrap.attachShadow({ mode: 'open' }) : null;
+    const uiTarget = glowPageShadow || wrap;
+
+    const cssText = typeof buildNativeSettingsPageCss === 'function'
+      ? buildNativeSettingsPageCss()
+      : ':host { display: block; width: 100%; height: 100%; overflow-y: auto; }';
+    const htmlText = typeof buildComposerGlowPageHtml === 'function'
+      ? buildComposerGlowPageHtml()
+      : '<section id="ag-cg-root" class="ag-ns-page"><h1>输入框流光</h1></section>';
+
+    const styleEl = document.createElement('style');
+    styleEl.id = 'ag-cm-hs-glow-style';
+    styleEl.textContent = cssText;
+
+    if (glowPageShadow) {
+      const containerWrap = document.createElement('div');
+      containerWrap.innerHTML = htmlText;
+      glowPageShadow.appendChild(styleEl);
+      const kids = Array.from(containerWrap.children || []);
+      if (kids.length > 0) {
+        for (const kid of kids) glowPageShadow.appendChild(kid);
+      } else {
+        glowPageShadow.appendChild(containerWrap);
+      }
+    } else {
+      wrap.innerHTML = htmlText;
+    }
+
+    if (typeof initComposerGlowPage === 'function') {
+      initComposerGlowPage(uiTarget, {
+        onPatch: (patch) => {
+          if (typeof onComposerGlowChange === 'function') {
+            onComposerGlowChange(patch);
+          } else if (typeof onNativeSettingChange === 'function') {
+            onNativeSettingChange('composerGlowPatch', patch);
+          }
+        },
+        onReset: () => {
+          if (typeof onComposerGlowReset === 'function') {
+            onComposerGlowReset();
+          } else if (typeof onNativeAction === 'function') {
+            onNativeAction('resetComposerGlow', null);
+          }
+        }
+      });
+    }
+
+    glowPageEl = wrap;
+    return wrap;
+  }
+
   function createNavButton(anchorBtn) {
     const btn = document.createElement('button');
     btn.id = NAV_ID;
@@ -94285,7 +95623,7 @@ function createHostSettingsController(deps = {}) {
 
   function findElInPage(id) {
     if (!id) return null;
-    const searchRoots = [pageShadow, pageEl, accountsPageShadow, accountsPageEl, compactPageShadow, compactPageEl].filter(Boolean);
+    const searchRoots = [pageShadow, pageEl, accountsPageShadow, accountsPageEl, compactPageShadow, compactPageEl, glowPageShadow, glowPageEl].filter(Boolean);
     for (const root of searchRoots) {
       if (typeof root.getElementById === 'function') {
         const hit = root.getElementById(id);
@@ -94416,6 +95754,28 @@ function createHostSettingsController(deps = {}) {
     if (accountsNavButtonEl) {
       const lbl = accountsNavButtonEl.querySelector?.('.ag-hs-nav-label');
       if (lbl) lbl.textContent = t('accountsPage.navLabel');
+    }
+    if (glowPageEl && typeof getComposerGlowSnapshot === 'function' && typeof renderComposerGlowPage === 'function') {
+      const cgRoot = glowPageShadow || glowPageEl;
+      if (typeof applyStaticTranslations === 'function') {
+        try { applyStaticTranslations(cgRoot); } catch { }
+      }
+      const cgData = getComposerGlowSnapshot();
+      if (cgData) {
+        const isPreviewActive = Boolean(lastReportedModalOpen && hostSelected && activeCustomPage === 'composer-glow' && !glowPageEl.hidden);
+        renderComposerGlowPage(cgRoot, {
+          ...cgData,
+          previewActive: isPreviewActive,
+          labels: {
+            expand: t('composerGlow.advanced.expand'),
+            collapse: t('composerGlow.advanced.collapse')
+          }
+        });
+      }
+    }
+    if (glowNavButtonEl) {
+      const lbl = glowNavButtonEl.querySelector?.('.ag-hs-nav-label');
+      if (lbl) lbl.textContent = t('composerGlow.navLabel');
     }
     if (navButtonEl) {
       const lbl = navButtonEl.querySelector?.('.ag-hs-nav-label');
@@ -94559,7 +95919,7 @@ function createHostSettingsController(deps = {}) {
       const hitBtn = typeof target?.closest === 'function'
         ? target.closest('button, [role="tab"]')
         : target;
-      if (!hitBtn || hitBtn.id === NAV_ID || hitBtn.id === NAV_COMPACT_ID || hitBtn.id === NAV_ACCOUNTS_ID || isPluginOwnedNode(hitBtn)) return;
+      if (!hitBtn || hitBtn.id === NAV_ID || hitBtn.id === NAV_COMPACT_ID || hitBtn.id === NAV_ACCOUNTS_ID || hitBtn.id === NAV_GLOW_ID || isPluginOwnedNode(hitBtn)) return;
       const navScope = activeSidebar || activeNavList;
       const isNavBtn = (navScope && (navScope.contains?.(hitBtn) || Array.from(navScope.children || []).includes(hitBtn)))
         || isHostNavTestId(hitBtn);
@@ -94570,12 +95930,13 @@ function createHostSettingsController(deps = {}) {
     container.addEventListener?.('click', onNativeNavClick, true);
   }
 
-  function removeDuplicateNavNodes(keepBtn, keepItem, keepCompactBtn, keepCompactItem, keepAccountsBtn, keepAccountsItem, navList) {
+  function removeDuplicateNavNodes(keepBtn, keepItem, keepCompactBtn, keepCompactItem, keepAccountsBtn, keepAccountsItem, keepGlowBtn, keepGlowItem, navList) {
     if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
       const cleanSet = [
         [NAV_ID, NAV_WRAPPER_ATTR, keepBtn, keepItem],
         [NAV_COMPACT_ID, NAV_COMPACT_WRAPPER_ATTR, keepCompactBtn, keepCompactItem],
-        [NAV_ACCOUNTS_ID, NAV_ACCOUNTS_WRAPPER_ATTR, keepAccountsBtn, keepAccountsItem]
+        [NAV_ACCOUNTS_ID, NAV_ACCOUNTS_WRAPPER_ATTR, keepAccountsBtn, keepAccountsItem],
+        [NAV_GLOW_ID, NAV_GLOW_WRAPPER_ATTR, keepGlowBtn, keepGlowItem]
       ];
       for (const [nid, wattr, kBtn, kItem] of cleanSet) {
         const allNavs = Array.from(document.querySelectorAll(`#${nid}`) || []);
@@ -94595,12 +95956,13 @@ function createHostSettingsController(deps = {}) {
     }
     if (navList && navList.children) {
       for (const child of Array.from(navList.children)) {
-        if (!child || child === keepItem || child === keepBtn || child === keepCompactItem || child === keepCompactBtn || child === keepAccountsItem || child === keepAccountsBtn) continue;
+        if (!child || child === keepItem || child === keepBtn || child === keepCompactItem || child === keepCompactBtn || child === keepAccountsItem || child === keepAccountsBtn || child === keepGlowItem || child === keepGlowBtn) continue;
         if (
-          child.id === NAV_ID || child.id === NAV_COMPACT_ID || child.id === NAV_ACCOUNTS_ID ||
+          child.id === NAV_ID || child.id === NAV_COMPACT_ID || child.id === NAV_ACCOUNTS_ID || child.id === NAV_GLOW_ID ||
           child.getAttribute?.(NAV_WRAPPER_ATTR) === 'true' ||
           child.getAttribute?.(NAV_COMPACT_WRAPPER_ATTR) === 'true' ||
-          child.getAttribute?.(NAV_ACCOUNTS_WRAPPER_ATTR) === 'true'
+          child.getAttribute?.(NAV_ACCOUNTS_WRAPPER_ATTR) === 'true' ||
+          child.getAttribute?.(NAV_GLOW_WRAPPER_ATTR) === 'true'
         ) {
           try { child.remove?.(); } catch { }
         }
@@ -94635,6 +95997,7 @@ function createHostSettingsController(deps = {}) {
         savedPageScrollTop = 0;
         savedCompactPageScrollTop = 0;
         savedAccountsPageScrollTop = 0;
+        savedGlowPageScrollTop = 0;
         savedNativePaneScrollTop = 0;
         activeModal = null;
         activeSidebar = null;
@@ -94647,6 +96010,8 @@ function createHostSettingsController(deps = {}) {
         compactNavButtonEl = null;
         accountsNavItemEl = null;
         accountsNavButtonEl = null;
+        glowNavItemEl = null;
+        glowNavButtonEl = null;
       }
       notifyHostModalVisibility(false);
       return false;
@@ -94820,7 +96185,50 @@ function createHostSettingsController(deps = {}) {
       accountsNavItemEl = accountsNavButtonEl;
     }
 
-    removeDuplicateNavNodes(navButtonEl, navItemEl, compactNavButtonEl, compactNavItemEl, accountsNavButtonEl, accountsNavItemEl, navList);
+    let existingGlowBtn = null;
+    if (typeof navList.querySelector === 'function') {
+      existingGlowBtn = navList.querySelector(`#${NAV_GLOW_ID}`) || null;
+    }
+    if (existingGlowBtn && existingGlowBtn.__agHsCtrlToken === controllerToken) {
+      glowNavButtonEl = existingGlowBtn;
+    } else {
+      if (existingGlowBtn && existingGlowBtn.__agHsCtrlToken !== controllerToken) {
+        const oldWrap = existingGlowBtn.parentElement?.getAttribute?.(NAV_GLOW_WRAPPER_ATTR) === 'true'
+          ? existingGlowBtn.parentElement
+          : null;
+        try { (oldWrap || existingGlowBtn).remove?.(); } catch { }
+      }
+      if (!glowNavButtonEl || glowNavButtonEl.__agHsCtrlToken !== controllerToken) {
+        glowNavButtonEl = createComposerGlowNavButton(anchorBtn);
+      }
+    }
+    bindNavButtonEvents(glowNavButtonEl, 'composer-glow');
+
+    if (useRowWrapper) {
+      if (
+        !glowNavItemEl ||
+        glowNavItemEl === glowNavButtonEl ||
+        glowNavItemEl.getAttribute?.(NAV_GLOW_WRAPPER_ATTR) !== 'true'
+      ) {
+        const existingWrap = glowNavButtonEl.parentElement?.getAttribute?.(NAV_GLOW_WRAPPER_ATTR) === 'true'
+          ? glowNavButtonEl.parentElement
+          : null;
+        glowNavItemEl = existingWrap || document.createElement('div');
+        glowNavItemEl.setAttribute?.(NAV_GLOW_WRAPPER_ATTR, 'true');
+      }
+      const rowCls = String(anchorRow?.className || 'relative group/nav-item mx-2').trim();
+      if (glowNavItemEl.className !== rowCls) glowNavItemEl.className = rowCls;
+      if (glowNavButtonEl.parentElement !== glowNavItemEl) {
+        glowNavItemEl.appendChild(glowNavButtonEl);
+      }
+    } else {
+      if (glowNavItemEl && glowNavItemEl !== glowNavButtonEl && glowNavItemEl.getAttribute?.(NAV_GLOW_WRAPPER_ATTR) === 'true') {
+        try { glowNavItemEl.remove?.(); } catch { }
+      }
+      glowNavItemEl = glowNavButtonEl;
+    }
+
+    removeDuplicateNavNodes(navButtonEl, navItemEl, compactNavButtonEl, compactNavItemEl, accountsNavButtonEl, accountsNavItemEl, glowNavButtonEl, glowNavItemEl, navList);
 
     if (anchorRow && typeof anchorRow.after === 'function') {
       if (anchorRow.nextElementSibling !== navItemEl || navItemEl.parentElement !== navList) {
@@ -94832,10 +96240,14 @@ function createHostSettingsController(deps = {}) {
       if (compactNavItemEl.nextElementSibling !== accountsNavItemEl || accountsNavItemEl.parentElement !== navList) {
         compactNavItemEl.after(accountsNavItemEl);
       }
+      if (accountsNavItemEl.nextElementSibling !== glowNavItemEl || glowNavItemEl.parentElement !== navList) {
+        accountsNavItemEl.after(glowNavItemEl);
+      }
     } else {
       if (navItemEl.parentElement !== navList) navList.appendChild(navItemEl);
       if (compactNavItemEl.parentElement !== navList) navList.appendChild(compactNavItemEl);
       if (accountsNavItemEl.parentElement !== navList) navList.appendChild(accountsNavItemEl);
+      if (glowNavItemEl.parentElement !== navList) navList.appendChild(glowNavItemEl);
     }
     syncPluginNavTypography(anchorBtn);
 
@@ -94851,9 +96263,14 @@ function createHostSettingsController(deps = {}) {
     if (accountsPageEl.parentElement !== contentPane) {
       contentPane.appendChild(accountsPageEl);
     }
+    if (!glowPageEl) createComposerGlowPageElement();
+    if (glowPageEl.parentElement !== contentPane) {
+      contentPane.appendChild(glowPageEl);
+    }
     setHiddenSafe(pageEl, !(hostSelected && activeCustomPage === 'settings'));
     setHiddenSafe(compactPageEl, !(hostSelected && activeCustomPage === 'compaction'));
     setHiddenSafe(accountsPageEl, !(hostSelected && activeCustomPage === 'accounts'));
+    setHiddenSafe(glowPageEl, !(hostSelected && activeCustomPage === 'composer-glow'));
     if (hostSelected) {
       // 仅当弹窗结构发生实际变更或当前自定义页未完成挂载呈递时才重跑呈现，防止 MutationObserver 反复触发整页重绘导致频闪与点击吞掉
       if (modalChanged || !verifyHostPagePresented()) {
@@ -95004,9 +96421,19 @@ function createHostSettingsController(deps = {}) {
     try { compactNavButtonEl?.remove?.(); } catch { }
     try { (accountsNavItemEl || accountsNavButtonEl)?.remove?.(); } catch { }
     try { accountsNavButtonEl?.remove?.(); } catch { }
+    try { (glowNavItemEl || glowNavButtonEl)?.remove?.(); } catch { }
+    try { glowNavButtonEl?.remove?.(); } catch { }
     try { pageEl?.remove?.(); } catch { }
     try { compactPageEl?.remove?.(); } catch { }
     try { accountsPageEl?.remove?.(); } catch { }
+    if (glowPageEl) {
+      const cgRoot = glowPageShadow || glowPageEl;
+      const rootSec = typeof cgRoot.getElementById === 'function'
+        ? cgRoot.getElementById('ag-cg-root')
+        : cgRoot.querySelector?.('#ag-cg-root');
+      try { rootSec?.__agCgPreviewCtrl?.dispose?.(); } catch { }
+    }
+    try { glowPageEl?.remove?.(); } catch { }
     if (typeof document !== 'undefined') {
       try { document.getElementById(STYLE_ID)?.remove?.(); } catch { }
     }
@@ -95016,12 +96443,16 @@ function createHostSettingsController(deps = {}) {
     compactNavButtonEl = null;
     accountsNavItemEl = null;
     accountsNavButtonEl = null;
+    glowNavItemEl = null;
+    glowNavButtonEl = null;
     pageEl = null;
     pageShadow = null;
     compactPageEl = null;
     compactPageShadow = null;
     accountsPageEl = null;
     accountsPageShadow = null;
+    glowPageEl = null;
+    glowPageShadow = null;
     activeModal = null;
     activeSidebar = null;
     activeNavList = null;
@@ -95049,6 +96480,7 @@ function createHostSettingsController(deps = {}) {
     openHostSettingsPage,
     openHostCompactionProgressPage: (opts = {}) => openHostSettingsPage({ ...opts, page: 'compaction' }),
     openHostAccountsPage: (opts = {}) => openHostSettingsPage({ ...opts, page: 'accounts' }),
+    openHostComposerGlowPage: (opts = {}) => openHostSettingsPage({ ...opts, page: 'composer-glow' }),
     scrollToSection,
     openColorsDrawer,
     findElementById: findElInPage,
@@ -95058,6 +96490,8 @@ function createHostSettingsController(deps = {}) {
     getCompactPageHost: () => compactPageEl || null,
     getAccountsPageRoot: () => accountsPageShadow || accountsPageEl || null,
     getAccountsPageHost: () => accountsPageEl || null,
+    getComposerGlowPageRoot: () => glowPageShadow || glowPageEl || null,
+    getComposerGlowPageHost: () => glowPageEl || null,
     refreshAllAccounts,
     cancelRefreshAllAccounts,
     switchToBestQuotaAccount,
@@ -95112,18 +96546,23 @@ function createHostSettingsController(deps = {}) {
       mounted: Boolean(activeModal && navButtonEl && (navItemEl?.parentElement === activeNavList || navButtonEl.parentElement === activeNavList)),
       compactNavMounted: Boolean(activeModal && compactNavButtonEl && (compactNavItemEl?.parentElement === activeNavList || compactNavButtonEl.parentElement === activeNavList)),
       accountsNavMounted: Boolean(activeModal && accountsNavButtonEl && (accountsNavItemEl?.parentElement === activeNavList || accountsNavButtonEl.parentElement === activeNavList)),
+      glowNavMounted: Boolean(activeModal && glowNavButtonEl && (glowNavItemEl?.parentElement === activeNavList || glowNavButtonEl.parentElement === activeNavList)),
       selected: hostSelected,
       activeCustomPage,
       navId: navButtonEl?.id || null,
       compactNavId: compactNavButtonEl?.id || null,
       accountsNavId: accountsNavButtonEl?.id || null,
+      glowNavId: glowNavButtonEl?.id || null,
       pageHidden: pageEl ? Boolean(pageEl.hidden) : true,
       compactPageHidden: compactPageEl ? Boolean(compactPageEl.hidden) : true,
       accountsPageHidden: accountsPageEl ? Boolean(accountsPageEl.hidden) : true,
+      glowPageHidden: glowPageEl ? Boolean(glowPageEl.hidden) : true,
       hasShadowRoot: Boolean(pageShadow),
       hasAccountsShadowRoot: Boolean(accountsPageShadow),
+      hasGlowShadowRoot: Boolean(glowPageShadow),
       nativeSettingsPageReady: Boolean(findElInPage('ag-ns-root')),
       accountsPageReady: Boolean(findElInPage('ag-ac-root')),
+      glowPageReady: Boolean(findElInPage('ag-cg-root')),
       scrollTop: pageEl ? Number(pageEl.scrollTop || 0) : 0,
       contentPaneId: activeContentPane?.id || activeContentPane?.getAttribute?.('data-testid') || null,
       hiddenNativeCount: savedHiddenNodes.length,
@@ -95135,10 +96574,2748 @@ function createHostSettingsController(deps = {}) {
         : (compactNavButtonEl ? 1 : 0),
       accountsNavCountInDoc: typeof document?.querySelectorAll === 'function'
         ? Array.from(document.querySelectorAll(`#${NAV_ACCOUNTS_ID}`) || []).length
-        : (accountsNavButtonEl ? 1 : 0)
+        : (accountsNavButtonEl ? 1 : 0),
+      glowNavCountInDoc: typeof document?.querySelectorAll === 'function'
+        ? Array.from(document.querySelectorAll(`#${NAV_GLOW_ID}`) || []).length
+        : (glowNavButtonEl ? 1 : 0)
     })
   };
 }
+/**
+ * 真实聊天输入框四色环绕流光渲染与交互模块 (composer-glow.js)
+ *
+ * 职责：
+ * 1. 配置模型标准化、夹紧、预设映射与四色权重归一化（与设置页共享同一归一化源）。
+ * 2. WebGL 逐像素圆角矩形 SDF 着色器：保留等弧长周长参数、circDist 跨首尾融合、
+ *    C1 连续周期四色光谱、线性 RGB 混色、9-tap 二维各向同性高斯外晕及三层衰减。
+ * 3. 四边 128 CSS px 外扩与边缘 48 CSS px 平滑归零，采用独立顶层无裁切覆盖层防止祖先 overflow 截断。
+ * 4. 真实输入框定位（优先基于 #composer-status-bar 与 .surface-composer）、多窗格隔离、
+ *    宿主发送快捷键跟随、输入法组合态防误触、发送冲刺去重、WebGL 上下文丢失 CSS @property 兜底与恢复。
+ * 5. 按需 rAF 调度、空闲淡出至 opacity <= 0.001 后自动停帧、减弱动效静态降级与自带帧计数指标。
+ */
+(function (rootScope) {
+  'use strict';
+
+  const COMPOSER_GLOW_PAD_CSS = 128;
+  const COMPOSER_GLOW_EDGE_FADE_CSS = 48;
+  const COMPOSER_GLOW_STYLE_TAG_ID = 'ag-composer-glow-styles';
+  const COMPOSER_GLOW_STORAGE_KEY = 'ag_composer_glow_prefs_v1';
+  const COMPOSER_GLOW_SEND_DEDUPE_MS = 360;
+  const COMPOSER_GLOW_IME_GRACE_MS = 70;
+  const COMPOSER_GLOW_SEND_DURATION_MS = 860;
+  const COMPOSER_GLOW_IDLE_EPSILON = 0.001;
+
+  const VALID_STYLES = Object.freeze(['comet', 'ring', 'breathe']);
+  const VALID_TRIGGERS = Object.freeze(['on-send', 'has-text', 'on-focus', 'always']);
+  const VALID_PRESETS = Object.freeze(['video', 'cool', 'sparkle', 'custom']);
+  const WEIGHT_KEYS = Object.freeze(['blue', 'green', 'yellow', 'red']);
+
+  const COMPOSER_GLOW_PRESETS = Object.freeze({
+    video: Object.freeze({ blue: 54, green: 18, yellow: 9, red: 19 }),
+    cool: Object.freeze({ blue: 62, green: 16, yellow: 7, red: 15 }),
+    sparkle: Object.freeze({ blue: 46, green: 20, yellow: 14, red: 20 })
+  });
+
+  const COMPOSER_GLOW_BOUNDS = Object.freeze({
+    periodSec: Object.freeze({ min: 1.8, max: 12.0, step: 0.1 }),
+    arcRatio: Object.freeze({ min: 0.15, max: 0.85, step: 0.01 }),
+    lineWidth: Object.freeze({ min: 1.0, max: 4.0, step: 0.1 }),
+    glowIntensity: Object.freeze({ min: 0.0, max: 2.0, step: 0.02 }),
+    weight: Object.freeze({ min: 0, max: 100, step: 1 })
+  });
+
+  const COMPOSER_GLOW_DEFAULTS = Object.freeze({
+    enabled: true,
+    disableHalo: false,
+    style: 'comet',
+    trigger: 'has-text',
+    typingPulse: true,
+    colorPreset: 'video',
+    weights: Object.freeze({ blue: 54, green: 18, yellow: 9, red: 19 }),
+    periodSec: 3.8,
+    arcRatio: 0.74,
+    lineWidth: 1.7,
+    glowIntensity: 0.92
+  });
+
+  function clampNum(val, min, max, fallback, decimals = null) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    const clamped = Math.min(max, Math.max(min, n));
+    if (decimals !== null) {
+      const f = Math.pow(10, decimals);
+      return Math.round(clamped * f) / f;
+    }
+    return clamped;
+  }
+
+  /**
+   * 归一化四色权重：渲染层与设置页百分比共用同一份计算逻辑。
+   * 当输入非法或四通道总和 <= 0 时，安全回退到 video 预设权重。
+   */
+  function normalizeComposerGlowWeights(rawWeights) {
+    const src = (rawWeights && typeof rawWeights === 'object' && !Array.isArray(rawWeights)) ? rawWeights : null;
+    const cleaned = { blue: 0, green: 0, yellow: 0, red: 0 };
+    let sum = 0;
+    let hasInvalid = false;
+
+    if (src) {
+      for (const k of WEIGHT_KEYS) {
+        const v = Number(src[k]);
+        if (!Number.isFinite(v) || v < 0) {
+          hasInvalid = true;
+          cleaned[k] = 0;
+        } else {
+          const clamped = Math.min(COMPOSER_GLOW_BOUNDS.weight.max, Math.max(0, v));
+          cleaned[k] = Math.round(clamped * 100) / 100;
+          sum += cleaned[k];
+        }
+      }
+    } else {
+      hasInvalid = true;
+    }
+
+    let usedFallback = false;
+    let effective = cleaned;
+    if (!Number.isFinite(sum) || sum <= 0) {
+      usedFallback = true;
+      effective = { ...COMPOSER_GLOW_PRESETS.video };
+      sum = effective.blue + effective.green + effective.yellow + effective.red;
+    }
+
+    const fractions = {
+      blue: effective.blue / sum,
+      green: effective.green / sum,
+      yellow: effective.yellow / sum,
+      red: effective.red / sum
+    };
+
+    // 最大余数法取整，使 4 项百分比之和恒为 100
+    const rawPcts = WEIGHT_KEYS.map((k) => {
+      const exact = fractions[k] * 100;
+      const floorVal = Math.floor(exact);
+      return { key: k, floorVal, rem: exact - floorVal };
+    });
+    let remTotal = 100 - rawPcts.reduce((acc, item) => acc + item.floorVal, 0);
+    const sortedByRem = rawPcts.slice().sort((a, b) => b.rem - a.rem);
+    for (let i = 0; i < sortedByRem.length && remTotal > 0; i += 1) {
+      sortedByRem[i].floorVal += 1;
+      remTotal -= 1;
+    }
+    const percents = {};
+    for (const item of rawPcts) {
+      percents[item.key] = item.floorVal;
+    }
+
+    return {
+      weights: { ...effective },
+      fractions,
+      percents,
+      total: sum,
+      usedFallback,
+      hadInvalidInput: hasInvalid
+    };
+  }
+
+  function matchColorPreset(weightsObj) {
+    if (!weightsObj || typeof weightsObj !== 'object') return 'custom';
+    for (const presetKey of ['video', 'cool', 'sparkle']) {
+      const target = COMPOSER_GLOW_PRESETS[presetKey];
+      if (
+        Math.abs(Number(weightsObj.blue) - target.blue) < 0.01 &&
+        Math.abs(Number(weightsObj.green) - target.green) < 0.01 &&
+        Math.abs(Number(weightsObj.yellow) - target.yellow) < 0.01 &&
+        Math.abs(Number(weightsObj.red) - target.red) < 0.01
+      ) {
+        return presetKey;
+      }
+    }
+    return 'custom';
+  }
+
+  /**
+   * 标准化并迁移 composerGlow 配置对象。
+   * 缺失字段逐项补默认值，非法枚举/越界数值安全夹紧，不改变无关字段。
+   */
+  function normalizeComposerGlowConfig(raw) {
+    const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+    const enabled = typeof src.enabled === 'boolean' ? src.enabled : COMPOSER_GLOW_DEFAULTS.enabled;
+    const disableHalo = typeof src.disableHalo === 'boolean' ? src.disableHalo : COMPOSER_GLOW_DEFAULTS.disableHalo;
+    const style = VALID_STYLES.includes(src.style) ? src.style : COMPOSER_GLOW_DEFAULTS.style;
+    const trigger = VALID_TRIGGERS.includes(src.trigger) ? src.trigger : COMPOSER_GLOW_DEFAULTS.trigger;
+    const typingPulse = typeof src.typingPulse === 'boolean' ? src.typingPulse : COMPOSER_GLOW_DEFAULTS.typingPulse;
+
+    let colorPreset = VALID_PRESETS.includes(src.colorPreset) ? src.colorPreset : COMPOSER_GLOW_DEFAULTS.colorPreset;
+    let rawWeights = (src.weights && typeof src.weights === 'object' && !Array.isArray(src.weights)) ? src.weights : null;
+
+    if (!rawWeights && colorPreset !== 'custom' && COMPOSER_GLOW_PRESETS[colorPreset]) {
+      rawWeights = { ...COMPOSER_GLOW_PRESETS[colorPreset] };
+    }
+
+    const normW = normalizeComposerGlowWeights(rawWeights || COMPOSER_GLOW_DEFAULTS.weights);
+    const weights = normW.weights;
+
+    if (normW.usedFallback) {
+      colorPreset = 'video';
+    } else if (colorPreset !== 'custom') {
+      const matched = matchColorPreset(weights);
+      if (matched !== colorPreset) {
+        colorPreset = matched;
+      }
+    }
+
+    const periodSec = clampNum(
+      src.periodSec,
+      COMPOSER_GLOW_BOUNDS.periodSec.min,
+      COMPOSER_GLOW_BOUNDS.periodSec.max,
+      COMPOSER_GLOW_DEFAULTS.periodSec,
+      1
+    );
+    const arcRatio = clampNum(
+      src.arcRatio,
+      COMPOSER_GLOW_BOUNDS.arcRatio.min,
+      COMPOSER_GLOW_BOUNDS.arcRatio.max,
+      COMPOSER_GLOW_DEFAULTS.arcRatio,
+      2
+    );
+    const lineWidth = clampNum(
+      src.lineWidth,
+      COMPOSER_GLOW_BOUNDS.lineWidth.min,
+      COMPOSER_GLOW_BOUNDS.lineWidth.max,
+      COMPOSER_GLOW_DEFAULTS.lineWidth,
+      1
+    );
+    const glowIntensity = clampNum(
+      src.glowIntensity,
+      COMPOSER_GLOW_BOUNDS.glowIntensity.min,
+      COMPOSER_GLOW_BOUNDS.glowIntensity.max,
+      COMPOSER_GLOW_DEFAULTS.glowIntensity,
+      2
+    );
+
+    return {
+      enabled,
+      disableHalo,
+      style,
+      trigger,
+      typingPulse,
+      colorPreset,
+      weights: {
+        blue: weights.blue,
+        green: weights.green,
+        yellow: weights.yellow,
+        red: weights.red
+      },
+      periodSec,
+      arcRatio,
+      lineWidth,
+      glowIntensity
+    };
+  }
+
+  function createDefaultComposerGlowConfig() {
+    return normalizeComposerGlowConfig(COMPOSER_GLOW_DEFAULTS);
+  }
+
+  function buildSpectrumGradientCss(rawWeights) {
+    const norm = normalizeComposerGlowWeights(rawWeights);
+    const f = norm.fractions;
+    const pR = Math.round(f.red * 1000) / 10;
+    const pY = Math.round((f.red + f.yellow) * 1000) / 10;
+    const pG = Math.round((f.red + f.yellow + f.green) * 1000) / 10;
+    const blueMid = Math.min(100, Math.round((pG + f.blue * 55) * 10) / 10);
+    return `linear-gradient(90deg, #EA4335 0%, #EA4335 ${Math.max(0, pR - 1.5)}%, #FBBC05 ${pY}%, #34A853 ${pG}%, #4285F4 ${Math.min(100, pG + 4)}%, #5D9BFF ${blueMid}%, #4285F4 100%)`;
+  }
+
+  function buildConicFallbackGradientCss(rawWeights) {
+    const norm = normalizeComposerGlowWeights(rawWeights);
+    const f = norm.fractions;
+    const pR = Math.max(0, Math.min(100, f.red * 100));
+    const pY = Math.max(pR, Math.min(100, (f.red + f.yellow) * 100));
+    const pG = Math.max(pY, Math.min(100, (f.red + f.yellow + f.green) * 100));
+    const pBMid = Math.min(98, pG + f.blue * 55);
+    const pBEnd = Math.min(99, pG + f.blue * 92);
+    return `conic-gradient(from var(--ag-cg-angle), #EA4335 0%, #EA4335 ${Math.max(0, pR - 2).toFixed(1)}%, #FBBC05 ${pY.toFixed(1)}%, #34A853 ${pG.toFixed(1)}%, #4285F4 ${Math.min(99, pG + 4).toFixed(1)}%, #5D9BFF ${pBMid.toFixed(1)}%, #4285F4 ${pBEnd.toFixed(1)}%, #EA4335 100%)`;
+  }
+
+  /* ----------------------------------------------------------------------
+     WebGL 逐像素圆角矩形 SDF + 9-Tap 2D 各向同性扩散着色器
+     ---------------------------------------------------------------------- */
+  const VERT_SRC = `
+    attribute vec2 aPos;
+    void main() {
+      gl_Position = vec4(aPos, 0.0, 1.0);
+    }
+  `;
+
+  const FRAG_SRC = `
+    precision highp float;
+
+    uniform vec2  uResolution;      // Canvas 物理像素尺寸
+    uniform vec2  uBoxSize;         // 输入框物理像素尺寸
+    uniform float uDpr;             // 实际设备像素比
+    uniform float uRadius;          // 圆角半径（物理像素）
+    uniform float uPhase;           // 当前流动相位 [0, 1)
+    uniform float uArcFrac;         // 光带周长占比 (0.15..0.85)
+    uniform float uMode;            // 0=comet 流光彗星, 1=ring 整圈流光, 2=breathe 轻呼吸光晕
+    uniform float uCoreWidth;       // 灯丝线宽（物理像素）
+    uniform float uBloomIntensity;  // 外晕强度系数
+    uniform float uVisibility;      // 整体可见度 [0, 1]
+    uniform float uIsLight;         // 0=深色, 1=浅色
+    uniform float uReducedMotion;   // 0=正常动效, 1=减弱动效静态柔和微光
+    uniform float uEdgeFadeCss;     // 画布边缘归零缓冲带（真实框 48 CSS px，预览框按外扩自适应）
+    uniform vec4  uWeights;         // (wBlue, wGreen, wYellow, wRed) 归一化总和=1
+
+    const float PI = 3.14159265359;
+
+    // 1. 圆角矩形有向距离场（外正内负）
+    float sdRoundedBox(vec2 p, vec2 b, float r) {
+      vec2 q = abs(p) - (b - vec2(r));
+      return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+    }
+
+    // 2. 连续 8 段顺时针等弧长周长参数 s in [0, 1)
+    float boxArcParam(vec2 p, vec2 b, float r) {
+      float hx = max(0.001, b.x - r);
+      float hy = max(0.001, b.y - r);
+      float qArc = 0.5 * PI * r;
+      float perim = 4.0 * hx + 4.0 * hy + 2.0 * PI * r;
+      float s = 0.0;
+
+      if (p.y < -hy && abs(p.x) <= hx) {
+        s = p.x + hx;
+      } else if (p.x > hx && p.y < -hy) {
+        float a = atan(p.y + hy, p.x - hx);
+        s = 2.0 * hx + r * (a + 0.5 * PI);
+      } else if (p.x > hx && abs(p.y) <= hy) {
+        s = 2.0 * hx + qArc + (p.y + hy);
+      } else if (p.x > hx && p.y > hy) {
+        float a = atan(p.y - hy, p.x - hx);
+        s = 2.0 * hx + qArc + 2.0 * hy + r * a;
+      } else if (p.y > hy && abs(p.x) <= hx) {
+        s = 2.0 * hx + 2.0 * qArc + 2.0 * hy + (hx - p.x);
+      } else if (p.x < -hx && p.y > hy) {
+        float a = atan(p.y - hy, p.x + hx);
+        s = 4.0 * hx + 2.0 * qArc + 2.0 * hy + r * (a - 0.5 * PI);
+      } else if (p.x < -hx && abs(p.y) <= hy) {
+        s = 4.0 * hx + 3.0 * qArc + 2.0 * hy + (hy - p.y);
+      } else if (p.x < -hx && p.y < -hy) {
+        float a = atan(p.y + hy, p.x + hx);
+        s = 4.0 * hx + 3.0 * qArc + 4.0 * hy + r * (a + PI);
+      } else {
+        float dy = hy - abs(p.y);
+        float dx = hx - abs(p.x);
+        if (dy < dx) {
+          s = (p.y < 0.0)
+            ? (p.x + hx)
+            : (2.0 * hx + 2.0 * qArc + 2.0 * hy + (hx - p.x));
+        } else {
+          s = (p.x > 0.0)
+            ? (2.0 * hx + qArc + (p.y + hy))
+            : (4.0 * hx + 3.0 * qArc + 2.0 * hy + (hy - p.y));
+        }
+      }
+      return fract(s / perim);
+    }
+
+    // sRGB <-> Linear RGB
+    vec3 toLinear(vec3 c) { return pow(max(c, vec3(0.0)), vec3(2.2)); }
+    vec3 toSRGB(vec3 c)   { return pow(max(c, vec3(0.0)), vec3(1.0 / 2.2)); }
+
+    // 圆周有符号最短距离 cd(u, b) in [-0.5, 0.5)
+    float circDist(float u, float b) {
+      return fract(u - b + 0.5) - 0.5;
+    }
+
+    // 3. C1 连续周期四色光谱 (Red -> Yellow -> Green -> Blue -> Red)
+    vec3 sampleGooglePeriodic(float u) {
+      vec3 cRed    = toLinear(vec3(0.918, 0.263, 0.208)); // #EA4335
+      vec3 cYellow = toLinear(vec3(0.984, 0.737, 0.020)); // #FBBC05
+      vec3 cGreen  = toLinear(vec3(0.204, 0.659, 0.325)); // #34A853
+      vec3 cBlue   = toLinear(vec3(0.259, 0.522, 0.957)); // #4285F4
+      vec3 cBlueHi = toLinear(vec3(0.365, 0.608, 1.000)); // #5D9BFF
+
+      float wB = max(0.0, uWeights.x);
+      float wG = max(0.0, uWeights.y);
+      float wY = max(0.0, uWeights.z);
+      float wR = max(0.0, uWeights.w);
+
+      float b0 = 0.0;
+      float b1 = wR;
+      float b2 = wR + wY;
+      float b3 = wR + wY + wG;
+
+      float h0 = max(0.0005, min(wB, wR) * 0.44);
+      float h1 = max(0.0005, min(wR, wY) * 0.44);
+      float h2 = max(0.0005, min(wY, wG) * 0.44);
+      float h3 = max(0.0005, min(wG, wB) * 0.44);
+
+      float s0 = smoothstep(-h0, h0, circDist(u, b0));
+      float s1 = smoothstep(-h1, h1, circDist(u, b1));
+      float s2 = smoothstep(-h2, h2, circDist(u, b2));
+      float s3 = smoothstep(-h3, h3, circDist(u, b3));
+
+      float mRed    = wR > 0.0001 ? s0 * (1.0 - s1) : 0.0;
+      float mYellow = wY > 0.0001 ? s1 * (1.0 - s2) : 0.0;
+      float mGreen  = wG > 0.0001 ? s2 * (1.0 - s3) : 0.0;
+      float mBlue   = clamp(1.0 - mRed - mYellow - mGreen, 0.0, 1.0);
+
+      float blueCenter = fract(b3 + wB * 0.5);
+      float blueLift = exp(-pow(circDist(u, blueCenter) / max(0.08, wB * 0.34), 2.0));
+      vec3 blueTone = mix(cBlue, cBlueHi, 0.45 * blueLift);
+
+      return mRed * cRed + mYellow * cYellow + mGreen * cGreen + mBlue * blueTone;
+    }
+
+    // 4. 双端平滑彗星包络
+    float smoothCometEnvelope(float s, float center, float arcFrac) {
+      float halfArc = clamp(arcFrac * 0.5, 0.075, 0.5);
+      float delta = abs(circDist(s, center));
+      float feather = max(0.14, halfArc * 0.46);
+      float edge = max(0.02, halfArc - feather * 0.25);
+      return 1.0 - smoothstep(edge - feather * 0.75, min(0.5, edge + feather * 0.45), delta);
+    }
+
+    vec4 evalBorderLight(float s) {
+      float env = 0.0;
+      float colorU = fract(s - uPhase);
+
+      if (uReducedMotion > 0.5) {
+        // 减弱动效：静态柔和四色微光
+        env = 0.72;
+        colorU = fract(s - uPhase);
+      } else if (uMode < 0.5) {
+        // comet: 流光彗星
+        env = smoothCometEnvelope(s, uPhase, uArcFrac);
+        colorU = fract(s - uPhase + 0.5);
+      } else if (uMode < 1.5) {
+        // ring: 整圈流光
+        env = 0.80 + 0.20 * cos(circDist(s, uPhase) * 2.0 * PI);
+        colorU = fract(s - uPhase);
+      } else {
+        // breathe: 轻呼吸光晕
+        float breathWave = 0.54 + 0.32 * (0.5 + 0.5 * sin(uPhase * 2.0 * PI));
+        float ringShimmer = 0.90 + 0.10 * cos(circDist(s, uPhase) * 2.0 * PI);
+        env = clamp(breathWave * ringShimmer, 0.0, 1.0);
+        colorU = fract(s - uPhase * 0.5);
+      }
+
+      vec3 col = sampleGooglePeriodic(colorU);
+      return vec4(col * env, env);
+    }
+
+    // 5. 9-Tap 随距离扩散的二维各向同性高斯外晕
+    vec4 sampleDiffusedLight(float s, float outerSdfCss) {
+      float sigma = 0.006 + max(outerSdfCss, 0.0) * 0.00155;
+      vec4 acc = vec4(0.0);
+      float wSum = 0.0;
+
+      for (int i = -4; i <= 4; i++) {
+        float fi = float(i);
+        float w = exp(-0.5 * (fi * fi) / (1.85 * 1.85));
+        float offset = fi * sigma * 0.62;
+        acc += evalBorderLight(fract(s + offset)) * w;
+        wSum += w;
+      }
+      return acc / wSum;
+    }
+
+    // 轻微三角抖动 (±0.5/255)
+    float triDither(vec2 uv) {
+      float n1 = fract(sin(dot(uv, vec2(12.9898, 78.233))) * 43758.5453);
+      float n2 = fract(sin(dot(uv, vec2(39.3468, 11.135))) * 24634.6345);
+      return (n1 - n2) / 255.0;
+    }
+
+    void main() {
+      vec2 fragPx = vec2(gl_FragCoord.x, uResolution.y - gl_FragCoord.y);
+      vec2 p = fragPx - uResolution * 0.5;
+      vec2 halfBox = uBoxSize * 0.5;
+
+      float dPx = sdRoundedBox(p, halfBox, uRadius);
+      float dCss = dPx / uDpr;
+      float s = boxArcParam(p, halfBox, uRadius);
+
+      // 画布边缘平滑归零（真实输入框默认最后 48 CSS px）
+      float edgeDistCss = min(
+        min(fragPx.x, uResolution.x - fragPx.x),
+        min(fragPx.y, uResolution.y - fragPx.y)
+      ) / uDpr;
+      float edgeFadeWidth = max(12.0, uEdgeFadeCss);
+      float canvasEdgeFade = smoothstep(0.0, edgeFadeWidth, edgeDistCss);
+
+      if (uVisibility <= 0.001 || canvasEdgeFade <= 0.001) {
+        gl_FragColor = vec4(0.0);
+        return;
+      }
+
+      vec4 sharp = evalBorderLight(s);
+      float haloGain = max(0.0, uBloomIntensity);
+      vec4 diffused = haloGain > 0.001 ? sampleDiffusedLight(s, dCss) : sharp;
+
+      float absD = abs(dCss);
+
+      // Layer 1: 高光灯丝芯（去除光晕或外晕为 0 时仍保持纯净锐利的光线）
+      float coreSigma = max(0.62, (uCoreWidth / uDpr) * 0.56);
+      float core = exp(-(absD * absD) / (2.0 * coreSigma * coreSigma));
+
+      // Layer 2 & 3: 紧致内外晕与宽幅柔和外晕
+      // 随外晕强度动态收紧扩散半径，避免低强度时仍浮现宽大发散的雾边；当 haloGain == 0 时彻底清零
+      float tightHalo = 0.0;
+      float wideBloom = 0.0;
+      float wideGain = 0.0;
+      if (haloGain > 0.001) {
+        float haloRatio = haloGain / 0.92;
+        float ratioClamped = clamp(haloRatio, 0.0, 1.0);
+        float hiBoost = max(1.0, min(haloRatio, 1.35));
+        float tightSpread = mix(3.8, 9.2, ratioClamped) * hiBoost;
+        float innerSpread = mix(3.2, 5.8, ratioClamped);
+        float wideSpread = mix(8.0, 24.0, ratioClamped) * hiBoost;
+        float outerLimit = mix(42.0, 118.0, ratioClamped) * hiBoost;
+
+        tightHalo = (dCss >= 0.0)
+          ? exp(-dCss / tightSpread) * canvasEdgeFade
+          : exp(dCss / innerSpread) * (uIsLight > 0.5 ? 0.12 : 0.22);
+
+        float sdfOuterWindow = pow(clamp(1.0 - max(dCss, 0.0) / outerLimit, 0.0, 1.0), 2.15);
+        wideBloom = (dCss >= 0.0)
+          ? exp(-dCss / wideSpread) * smoothstep(-1.0, 2.8, dCss) * sdfOuterWindow * canvasEdgeFade
+          : 0.0;
+
+        // 低强度区间压低宽雾权重，实现「线条加一点点精致微晕」，高强度时保留饱满宽光晕
+        wideGain = pow(ratioClamped, 1.45) * max(1.0, haloRatio) * 0.92;
+      }
+
+      vec3 coreLin = mix(sharp.rgb, vec3(sharp.a), 0.26 * core);
+
+      if (uIsLight < 0.5) {
+        // 深色主题：光学加色 (配合 mix-blend-mode: screen)
+        vec3 lightLin =
+          coreLin      * (core * 1.18) +
+          diffused.rgb * (tightHalo * 0.42 * haloGain) +
+          diffused.rgb * (wideBloom * 0.24 * wideGain);
+
+        lightLin *= uVisibility;
+
+        vec3 mapped = lightLin / (1.0 + lightLin * 0.26);
+        float peakMapped = max(mapped.r, max(mapped.g, mapped.b));
+        float edgeSmooth = canvasEdgeFade * canvasEdgeFade;
+        float lowTail = smoothstep(0.0008, 0.012, peakMapped);
+        float ditherMask = smoothstep(0.002, 0.018, peakMapped) * edgeSmooth;
+        vec3 srgb = toSRGB(mapped) * edgeSmooth * lowTail + triDither(gl_FragCoord.xy) * ditherMask;
+        gl_FragColor = vec4(clamp(srgb, 0.0, 1.0), 1.0);
+      } else {
+        // 浅色主题：洁净透明混合，无暗色底板
+        float tightW = tightHalo * 0.28 * haloGain;
+        float wideW = wideBloom * 0.14 * wideGain;
+        float alpha = clamp(
+          (core * 0.92 * sharp.a + (tightW + wideW) * diffused.a) * uVisibility,
+          0.0, 1.0
+        );
+        if (alpha <= 0.0015) {
+          gl_FragColor = vec4(0.0);
+          return;
+        }
+        float haloMix = tightHalo * 0.45 * haloGain + wideBloom * 0.30 * wideGain;
+        vec3 colLin = (coreLin * core + diffused.rgb * haloMix)
+          / max(0.001, core * sharp.a + haloMix * diffused.a);
+        vec3 srgb = toSRGB(colLin) + triDither(gl_FragCoord.xy) * smoothstep(0.003, 0.03, alpha);
+        gl_FragColor = vec4(clamp(srgb, 0.0, 1.0), alpha);
+      }
+    }
+  `;
+
+  /* ----------------------------------------------------------------------
+     纯 CSS @property 兜底样式注入
+     ---------------------------------------------------------------------- */
+  function ensureGlobalGlowStyles(doc) {
+    if (!doc || !doc.head) return;
+    if (doc.getElementById(COMPOSER_GLOW_STYLE_TAG_ID)) return;
+    const style = doc.createElement('style');
+    style.id = COMPOSER_GLOW_STYLE_TAG_ID;
+    style.textContent = `
+      @property --ag-cg-angle {
+        syntax: "<angle>";
+        inherits: false;
+        initial-value: 0deg;
+      }
+      @keyframes ag-cg-spin {
+        to { --ag-cg-angle: 360deg; }
+      }
+      @keyframes ag-cg-breathe-pulse {
+        0%, 100% { filter: blur(11px) brightness(0.88); }
+        50% { filter: blur(15px) brightness(1.12); }
+      }
+      .ag-composer-glow-canvas {
+        position: fixed !important;
+        pointer-events: none !important;
+        user-select: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        background: transparent !important;
+        z-index: var(--ag-cg-z-index, 43) !important;
+        mix-blend-mode: screen;
+      }
+      .ag-composer-glow-canvas[data-theme="light"] {
+        mix-blend-mode: normal;
+      }
+      .ag-composer-glow-fallback {
+        position: fixed !important;
+        pointer-events: none !important;
+        user-select: none !important;
+        box-sizing: border-box !important;
+        z-index: var(--ag-cg-z-index, 43) !important;
+        overflow: visible !important;
+      }
+      .ag-composer-glow-fallback-ring,
+      .ag-composer-glow-fallback-halo {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        border-radius: inherit;
+        box-sizing: border-box;
+      }
+      .ag-composer-glow-fallback-ring {
+        padding: var(--ag-cg-line-width, 1.7px);
+        background: var(--ag-cg-conic);
+        -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+        -webkit-mask-composite: xor;
+        mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+        mask-composite: exclude;
+      }
+      .ag-composer-glow-fallback-halo {
+        inset: -8px;
+        padding: 10px;
+        border-radius: calc(var(--ag-cg-radius, 16px) + 8px);
+        background: var(--ag-cg-conic);
+        filter: blur(var(--ag-cg-halo-blur, 12px));
+        opacity: var(--ag-cg-halo-opacity, 0.56);
+        -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+        -webkit-mask-composite: xor;
+        mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+        mask-composite: exclude;
+      }
+      .ag-composer-glow-fallback[data-theme="dark"] .ag-composer-glow-fallback-ring,
+      .ag-composer-glow-fallback[data-theme="dark"] .ag-composer-glow-fallback-halo {
+        mix-blend-mode: screen;
+      }
+      .ag-composer-glow-fallback[data-theme="light"] .ag-composer-glow-fallback-ring,
+      .ag-composer-glow-fallback[data-theme="light"] .ag-composer-glow-fallback-halo {
+        mix-blend-mode: normal;
+      }
+      .ag-composer-glow-fallback[data-anim-state="running"] .ag-composer-glow-fallback-ring,
+      .ag-composer-glow-fallback[data-anim-state="running"] .ag-composer-glow-fallback-halo {
+        animation: ag-cg-spin var(--ag-cg-period, 3.8s) linear infinite;
+      }
+      .ag-composer-glow-fallback[data-anim-state="running"][data-style="breathe"] .ag-composer-glow-fallback-halo {
+        animation: ag-cg-spin var(--ag-cg-period, 3.8s) linear infinite, ag-cg-breathe-pulse var(--ag-cg-period, 3.8s) ease-in-out infinite;
+      }
+      .ag-composer-glow-fallback[data-anim-state="paused"] .ag-composer-glow-fallback-ring,
+      .ag-composer-glow-fallback[data-anim-state="paused"] .ag-composer-glow-fallback-halo,
+      .ag-composer-glow-fallback[data-reduced-motion="true"] .ag-composer-glow-fallback-ring,
+      .ag-composer-glow-fallback[data-reduced-motion="true"] .ag-composer-glow-fallback-halo {
+        animation: none !important;
+      }
+    `;
+    doc.head.appendChild(style);
+  }
+
+  function removeGlobalGlowStyles(doc) {
+    try {
+      doc?.getElementById?.(COMPOSER_GLOW_STYLE_TAG_ID)?.remove?.();
+    } catch { }
+  }
+
+  /* ----------------------------------------------------------------------
+     真实输入框发现、内容读取与发送快捷键检测
+     ---------------------------------------------------------------------- */
+  function isExcludedContainer(node) {
+    if (!node) return true;
+    try {
+      if (node.closest?.(
+        '#ag-context-meter, header, [role="dialog"], .settings-modal-container, [data-testid="settings-sidebar"], [data-testid="sidebar"], [role="navigation"], [data-ag-ws-owned="true"], [data-testid="side-question-tab-conversation"], [data-side-question], [data-testid*="browser" i], [data-testid*="terminal" i], [data-testid*="review" i]'
+      )) {
+        return true;
+      }
+      if (node.getAttribute?.('data-testid') === 'conversation-view') return true;
+      if (node.querySelectorAll && node.querySelectorAll('[data-turn-index], [data-bubble-side]').length > 0) return true;
+    } catch { }
+    return false;
+  }
+
+  function findEditorInShell(shell) {
+    if (!shell || typeof shell.querySelector !== 'function') return null;
+    return (
+      shell.querySelector('[data-lexical-editor="true"][contenteditable="true"]') ||
+      shell.querySelector('[contenteditable="true"]') ||
+      shell.querySelector('textarea') ||
+      null
+    );
+  }
+
+  function findSendButtonInShell(shell) {
+    if (!shell || typeof shell.querySelector !== 'function') return null;
+    return (
+      shell.querySelector('button[data-testid="send-button"]') ||
+      shell.querySelector('button[aria-label*="Send" i]') ||
+      shell.querySelector('button[aria-label*="发送"]') ||
+      shell.querySelector('button[aria-label*="發送"]') ||
+      shell.querySelector('button[data-testid*="send" i]') ||
+      shell.querySelector('button.send-button') ||
+      shell.querySelector('button[type="submit"]') ||
+      null
+    );
+  }
+
+  function hasNonEmptyComposerContent(shell) {
+    if (!shell) return false;
+    const editor = findEditorInShell(shell);
+    if (editor) {
+      if (editor.tagName === 'TEXTAREA' || editor.tagName === 'INPUT') {
+        const val = String(editor.value || '').replace(/[\u200b-\u200d\ufeff]/g, '').trim();
+        if (val.length > 0) return true;
+      } else {
+        const txt = String(editor.textContent || '').replace(/[\u200b-\u200d\ufeff]/g, '').trim();
+        if (txt.length > 0) return true;
+        if (editor.querySelector?.('[data-lexical-decorator], img, [data-mention], [data-chip]')) return true;
+      }
+    }
+    if (shell.querySelector?.('[data-testid*="attachment" i], [data-attachment-id], .composer-attachment')) {
+      return true;
+    }
+    return false;
+  }
+
+  function isSendButtonDisabled(btn) {
+    if (!btn) return false;
+    if (btn.disabled === true) return true;
+    if (String(btn.getAttribute?.('aria-disabled') || '').toLowerCase() === 'true') return true;
+    if (btn.hasAttribute?.('disabled')) return true;
+    return false;
+  }
+
+  function parseBorderRadiusPx(el, win) {
+    if (!el || !win || typeof win.getComputedStyle !== 'function') return 16;
+    try {
+      const cs = win.getComputedStyle(el);
+      const raw = cs?.borderTopLeftRadius || cs?.borderRadius || '';
+      const parsed = parseFloat(String(raw).split(/\s+/)[0]);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        return Math.max(4, Math.min(40, parsed));
+      }
+    } catch { }
+    return 16;
+  }
+
+  function hasVisibleBoxSurface(el, win) {
+    if (!el || !win || typeof win.getComputedStyle !== 'function') return false;
+    try {
+      const cs = win.getComputedStyle(el);
+      if (!cs) return false;
+      const rad = parseFloat(String(cs.borderTopLeftRadius || cs.borderRadius || '0'));
+      const bg = String(cs.backgroundColor || '').trim();
+      const bw = parseFloat(String(cs.borderTopWidth || '0'));
+      const hasBg = Boolean(bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)');
+      const hasBorder = Number.isFinite(bw) && bw > 0;
+      return (Number.isFinite(rad) && rad >= 4 && (hasBg || hasBorder));
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * 沿真实输入框容器找到带圆角/背景的实际视觉卡片外壳，
+   * 确保光效贴合真实输入卡片边界（同时包裹编辑器与底部发送工具栏）。
+   */
+  function resolveComposerVisualShell(rawHost, win) {
+    if (!rawHost) return null;
+    if (hasVisibleBoxSurface(rawHost, win)) return rawHost;
+    // 向下检查最多 2 层单一容器，要求该子容器同时包含编辑器与至少一个按钮
+    let cur = rawHost;
+    for (let depth = 0; depth < 2; depth += 1) {
+      const kids = Array.from(cur.children || []).filter((ch) => (
+        ch && ch.nodeType === 1 && ch.id !== 'composer-status-bar' && !ch.classList?.contains?.('ag-csb-pane-clone')
+      ));
+      const matched = kids.find((ch) => Boolean(findEditorInShell(ch) && ch.querySelector?.('button')));
+      if (!matched) break;
+      cur = matched;
+      if (hasVisibleBoxSurface(cur, win)) return cur;
+    }
+    return cur || rawHost;
+  }
+
+  function isElementVisiblyRendered(el, win) {
+    if (!el || el.isConnected === false) return false;
+    if (el.hidden === true || el.getAttribute?.('aria-hidden') === 'true') return false;
+    try {
+      if (win && typeof win.getComputedStyle === 'function') {
+        const cs = win.getComputedStyle(el);
+        if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0)) {
+          return false;
+        }
+      }
+      if (typeof el.getBoundingClientRect === 'function') {
+        const r = el.getBoundingClientRect();
+        if (!r || r.width < 120 || r.height < 28) return false;
+        const vw = Number(win?.innerWidth || 0);
+        const vh = Number(win?.innerHeight || 0);
+        if (vw > 0 && vh > 0) {
+          if (r.right <= 0 || r.left >= vw || r.bottom <= 0 || r.top >= vh) return false;
+        }
+      }
+    } catch { }
+    return true;
+  }
+
+  function discoverComposerShells(doc, win, opts = {}) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return [];
+    const rawCandidates = [];
+    const pushCandidate = (node) => {
+      if (!node || node.nodeType !== 1 || isExcludedContainer(node)) return;
+      if (!findEditorInShell(node)) return;
+      if (!rawCandidates.includes(node)) rawCandidates.push(node);
+    };
+
+    // 1. 优先以 #composer-status-bar 及分屏克隆状态栏紧邻的前置输入框容器作为主线索
+    const statusBars = [];
+    try {
+      const primaryBar = doc.getElementById?.('composer-status-bar');
+      if (primaryBar && primaryBar.isConnected) statusBars.push(primaryBar);
+      for (const clone of Array.from(doc.querySelectorAll('.ag-csb-pane-clone') || [])) {
+        if (clone && clone.isConnected && !statusBars.includes(clone)) statusBars.push(clone);
+      }
+    } catch { }
+
+    for (const bar of statusBars) {
+      let sib = bar.previousElementSibling;
+      let hops = 0;
+      while (sib && hops < 3) {
+        if (findEditorInShell(sib)) {
+          pushCandidate(sib);
+          break;
+        }
+        sib = sib.previousElementSibling;
+        hops += 1;
+      }
+      if (hops >= 3 && bar.parentElement) {
+        const near = bar.parentElement.querySelector?.('.surface-composer, form, [data-testid="composer"]');
+        if (near) pushCandidate(near);
+      }
+    }
+
+    // 2. 补充扫描常规真实输入框（兼容用户隐藏状态栏或分屏场景）
+    if (typeof opts.getExtraComposers === 'function') {
+      try {
+        const extra = opts.getExtraComposers() || [];
+        for (const item of extra) pushCandidate(item);
+      } catch { }
+    }
+    try {
+      const explicit = Array.from(doc.querySelectorAll('.surface-composer, [data-testid="composer"], form') || []);
+      for (const el of explicit) {
+        if (el.tagName === 'FORM') {
+          if (findEditorInShell(el) && (el.querySelector?.('button') || findSendButtonInShell(el))) {
+            pushCandidate(el);
+          }
+        } else {
+          pushCandidate(el);
+        }
+      }
+    } catch { }
+
+    // 3. 转换为视觉外壳并去除嵌套重复
+    const resolved = [];
+    for (const raw of rawCandidates) {
+      const visual = resolveComposerVisualShell(raw, win);
+      if (!visual || isExcludedContainer(visual)) continue;
+      if (!isElementVisiblyRendered(visual, win)) continue;
+      if (!resolved.includes(visual)) resolved.push(visual);
+    }
+
+    return resolved.filter((item) => !resolved.some((other) => other !== item && typeof item.contains === 'function' && item.contains(other)));
+  }
+
+  function detectSendKeyFromText(text) {
+    const raw = String(text || '');
+    if (!raw) return null;
+    if (/(?:ctrl|cmd|⌘|meta)\s*\+\s*(?:enter|return)/i.test(raw)) return 'ctrl-enter';
+    if (/(?:press\s+enter\s+to\s+send|按\s*enter\s*发送|按\s*enter\s*發送|\(\s*enter\s*\)|\(\s*return\s*\)|send\s+message\s+enter)/i.test(raw)) {
+      return 'enter';
+    }
+    return null;
+  }
+
+  function detectHostSendKeyFromStorage(win) {
+    try {
+      const ls = win?.localStorage || (typeof localStorage !== 'undefined' ? localStorage : null);
+      if (!ls || typeof ls.length !== 'number') return null;
+      for (let i = 0; i < ls.length; i += 1) {
+        const k = String(ls.key(i) || '');
+        if (!/(?:send|submit|enter|composer|shortcut|message)/i.test(k)) continue;
+        const raw = String(ls.getItem(k) || '').trim();
+        if (!raw) continue;
+        if (/ctrl.?enter|cmd.?enter|mod.?enter/i.test(raw)) return 'ctrl-enter';
+        if (/(?:sendOnEnter|enterToSend|sendWithEnter)["']?\s*[:=]\s*false/i.test(raw)) return 'ctrl-enter';
+        if (/(?:sendOnEnter|enterToSend|sendWithEnter)["']?\s*[:=]\s*true/i.test(raw)) return 'enter';
+      }
+    } catch { }
+    return null;
+  }
+
+  function resolveHostSendKeyMode(shell, doc, win, cachedPref = null) {
+    if (cachedPref === 'enter' || cachedPref === 'ctrl-enter') {
+      // 若发送按钮上存在更明确的实时标注，优先实时 DOM 标注
+      const sendBtnNow = findSendButtonInShell(shell);
+      const fromBtnNow = sendBtnNow
+        ? detectSendKeyFromText(`${sendBtnNow.getAttribute?.('aria-label') || ''} ${sendBtnNow.getAttribute?.('title') || ''} ${sendBtnNow.getAttribute?.('data-shortcut') || ''}`)
+        : null;
+      if (fromBtnNow) return fromBtnNow;
+      return cachedPref;
+    }
+
+    if (shell) {
+      const explicitAttr = String(shell.getAttribute?.('data-send-key') || '').trim().toLowerCase();
+      if (explicitAttr === 'ctrl-enter' || explicitAttr === 'cmd-enter') return 'ctrl-enter';
+      if (explicitAttr === 'enter') return 'enter';
+
+      const sendBtn = findSendButtonInShell(shell);
+      if (sendBtn) {
+        const btnHint = detectSendKeyFromText(
+          `${sendBtn.getAttribute?.('aria-label') || ''} ${sendBtn.getAttribute?.('title') || ''} ${sendBtn.getAttribute?.('data-shortcut') || ''}`
+        );
+        if (btnHint) return btnHint;
+      }
+
+      const editor = findEditorInShell(shell);
+      if (editor) {
+        const edHint = detectSendKeyFromText(
+          `${editor.getAttribute?.('placeholder') || ''} ${editor.getAttribute?.('aria-placeholder') || ''} ${editor.getAttribute?.('aria-description') || ''}`
+        );
+        if (edHint) return edHint;
+      }
+    }
+
+    const fromStorage = detectHostSendKeyFromStorage(win);
+    if (fromStorage) return fromStorage;
+    return 'enter';
+  }
+
+  function detectSendKeyFromNativeSettingsDom(doc) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return null;
+    try {
+      const modal = doc.querySelector('.settings-modal-container, [role="dialog"]');
+      if (!modal) return null;
+      const btns = Array.from(modal.querySelectorAll('button, [role="radio"]') || []);
+      let enterBtn = null;
+      let ctrlBtn = null;
+      for (const b of btns) {
+        const txt = String(b.textContent || '').trim();
+        if (/^(?:Enter|Return)$/i.test(txt)) enterBtn = b;
+        else if (/^(?:Ctrl\+Enter|Cmd\+Enter|⌘\+Enter)$/i.test(txt)) ctrlBtn = b;
+      }
+      if (!enterBtn || !ctrlBtn) return null;
+      const isBtnSelected = (b) => {
+        if (b.getAttribute?.('aria-checked') === 'true' || b.getAttribute?.('aria-pressed') === 'true' || b.getAttribute?.('data-state') === 'on' || b.getAttribute?.('data-active') === 'true') {
+          return true;
+        }
+        const cls = String(b.className || '');
+        return /\b(bg-background|bg-card|bg-secondary|bg-primary|is-active|active|selected|shadow)\b/.test(cls) && !/\btext-muted\b/.test(cls);
+      };
+      if (isBtnSelected(ctrlBtn) && !isBtnSelected(enterBtn)) return 'ctrl-enter';
+      if (isBtnSelected(enterBtn) && !isBtnSelected(ctrlBtn)) return 'enter';
+    } catch { }
+    return null;
+  }
+
+  function shouldTriggerKeyboardSend(event, sendKeyMode) {
+    if (!event) return false;
+    if (event.key !== 'Enter') return false;
+    if (event.isComposing === true || event.keyCode === 229) return false;
+    if (event.shiftKey === true || event.altKey === true) return false;
+    if (sendKeyMode === 'ctrl-enter') {
+      return Boolean(event.ctrlKey || event.metaKey);
+    }
+    return !event.ctrlKey && !event.metaKey;
+  }
+
+  /* ----------------------------------------------------------------------
+     单输入框光效实例
+     ---------------------------------------------------------------------- */
+  function createComposerGlowInstance(shell, controllerCtx) {
+    const { doc, win, getConfig, getIsLightTheme, getReducedMotion, getHostSendKeyPref, onWake, onFrameDrawn, getCanvasContextFactory } = controllerCtx;
+
+    let disposed = false;
+    let engine = 'webgl'; // 'webgl' | 'css-fallback'
+    let gl = null;
+    let glProgram = null;
+    let glBuffer = null;
+    let glVertShader = null;
+    let glFragShader = null;
+    let uniforms = null;
+
+    let canvas = null;
+    let fallbackEl = null;
+    let fallbackRingEl = null;
+    let fallbackHaloEl = null;
+
+    let resizeObserver = null;
+    let editorMutationObserver = null;
+    let observedEditor = null;
+
+    const instState = {
+      phase: 0.36,
+      visibility: 0,
+      typingPulse: 0,
+      isFocused: false,
+      hasText: false,
+      sendActive: false,
+      sendStartMs: 0,
+      sendStartPhase: 0,
+      lastSendTriggerAt: 0,
+      imeComposing: false,
+      imeEndedAt: 0,
+      rect: { left: 0, top: 0, width: 0, height: 0, radius: 16 },
+      dpr: 1,
+      dirtyStaticFrame: true,
+      geometryDirty: true,
+      lastStyleLeft: '',
+      lastStyleTop: '',
+      lastStyleW: '',
+      lastStyleH: '',
+      contextLost: false,
+      hasClearedWhileIdle: true,
+      drawCount: 0
+    };
+
+    function createRenderNodes() {
+      canvas = doc.createElement('canvas');
+      canvas.className = 'ag-composer-glow-canvas';
+      canvas.setAttribute('data-ag-composer-glow', 'webgl');
+      canvas.setAttribute('aria-hidden', 'true');
+      canvas.style.display = 'none';
+
+      fallbackEl = doc.createElement('div');
+      fallbackEl.className = 'ag-composer-glow-fallback';
+      fallbackEl.setAttribute('data-ag-composer-glow', 'css-fallback');
+      fallbackEl.setAttribute('data-anim-state', 'paused');
+      fallbackEl.setAttribute('aria-hidden', 'true');
+      fallbackEl.style.display = 'none';
+
+      fallbackRingEl = doc.createElement('div');
+      fallbackRingEl.className = 'ag-composer-glow-fallback-ring';
+      fallbackHaloEl = doc.createElement('div');
+      fallbackHaloEl.className = 'ag-composer-glow-fallback-halo';
+      fallbackEl.appendChild(fallbackHaloEl);
+      fallbackEl.appendChild(fallbackRingEl);
+
+      const mountRoot = doc.body || doc.documentElement;
+      if (mountRoot) {
+        mountRoot.appendChild(canvas);
+        mountRoot.appendChild(fallbackEl);
+      }
+
+      canvas.addEventListener('webglcontextlost', onContextLost, false);
+      canvas.addEventListener('webglcontextrestored', onContextRestored, false);
+    }
+
+    function releaseWebGLObjects() {
+      if (gl) {
+        try {
+          if (glBuffer) gl.deleteBuffer?.(glBuffer);
+          if (glVertShader) gl.deleteShader?.(glVertShader);
+          if (glFragShader) gl.deleteShader?.(glFragShader);
+          if (glProgram) gl.deleteProgram?.(glProgram);
+        } catch { }
+      }
+      glBuffer = null;
+      glVertShader = null;
+      glFragShader = null;
+      glProgram = null;
+      uniforms = null;
+    }
+
+    function initWebGL() {
+      if (!canvas) return false;
+      try {
+        const opts = {
+          alpha: true,
+          antialias: false,
+          premultipliedAlpha: false,
+          powerPreference: 'high-performance'
+        };
+        const factory = typeof getCanvasContextFactory === 'function' ? getCanvasContextFactory() : null;
+        gl = typeof factory === 'function'
+          ? factory(canvas, 'webgl', opts)
+          : (typeof canvas.getContext === 'function' ? canvas.getContext('webgl', opts) : null);
+        if (!gl || (typeof gl.isContextLost === 'function' && gl.isContextLost())) {
+          gl = null;
+          return false;
+        }
+
+        const compile = (type, src) => {
+          const sh = gl.createShader(type);
+          if (!sh) return null;
+          gl.shaderSource(sh, src);
+          gl.compileShader(sh);
+          if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+            gl.deleteShader(sh);
+            return null;
+          }
+          return sh;
+        };
+
+        glVertShader = compile(gl.VERTEX_SHADER, VERT_SRC);
+        glFragShader = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
+        if (!glVertShader || !glFragShader) {
+          releaseWebGLObjects();
+          gl = null;
+          return false;
+        }
+
+        glProgram = gl.createProgram();
+        gl.attachShader(glProgram, glVertShader);
+        gl.attachShader(glProgram, glFragShader);
+        gl.linkProgram(glProgram);
+        if (!gl.getProgramParameter(glProgram, gl.LINK_STATUS)) {
+          releaseWebGLObjects();
+          gl = null;
+          return false;
+        }
+
+        gl.useProgram(glProgram);
+        glBuffer = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, glBuffer);
+        gl.bufferData(
+          gl.ARRAY_BUFFER,
+          new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+          gl.STATIC_DRAW
+        );
+        const aPos = gl.getAttribLocation(glProgram, 'aPos');
+        gl.enableVertexAttribArray(aPos);
+        gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+        uniforms = {
+          uResolution: gl.getUniformLocation(glProgram, 'uResolution'),
+          uBoxSize: gl.getUniformLocation(glProgram, 'uBoxSize'),
+          uDpr: gl.getUniformLocation(glProgram, 'uDpr'),
+          uRadius: gl.getUniformLocation(glProgram, 'uRadius'),
+          uPhase: gl.getUniformLocation(glProgram, 'uPhase'),
+          uArcFrac: gl.getUniformLocation(glProgram, 'uArcFrac'),
+          uMode: gl.getUniformLocation(glProgram, 'uMode'),
+          uCoreWidth: gl.getUniformLocation(glProgram, 'uCoreWidth'),
+          uBloomIntensity: gl.getUniformLocation(glProgram, 'uBloomIntensity'),
+          uVisibility: gl.getUniformLocation(glProgram, 'uVisibility'),
+          uIsLight: gl.getUniformLocation(glProgram, 'uIsLight'),
+          uReducedMotion: gl.getUniformLocation(glProgram, 'uReducedMotion'),
+          uEdgeFadeCss: gl.getUniformLocation(glProgram, 'uEdgeFadeCss'),
+          uWeights: gl.getUniformLocation(glProgram, 'uWeights')
+        };
+
+        return true;
+      } catch {
+        releaseWebGLObjects();
+        gl = null;
+        return false;
+      }
+    }
+
+    function switchToFallback() {
+      engine = 'css-fallback';
+      if (canvas) canvas.style.display = 'none';
+      instState.dirtyStaticFrame = true;
+      syncFallbackStyles();
+    }
+
+    function switchToWebGL() {
+      engine = 'webgl';
+      if (fallbackEl) {
+        fallbackEl.style.display = 'none';
+        fallbackEl.setAttribute('data-anim-state', 'paused');
+      }
+      instState.dirtyStaticFrame = true;
+    }
+
+    function onContextLost(e) {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      instState.contextLost = true;
+      releaseWebGLObjects();
+      gl = null;
+      switchToFallback();
+      onWake('webglcontextlost');
+    }
+
+    function onContextRestored() {
+      instState.contextLost = false;
+      if (disposed) return;
+      if (initWebGL()) {
+        switchToWebGL();
+        syncGeometry();
+        onWake('webglcontextrestored');
+      } else {
+        switchToFallback();
+      }
+    }
+
+    function syncThemeAttr() {
+      const theme = getIsLightTheme() ? 'light' : 'dark';
+      if (canvas) canvas.setAttribute('data-theme', theme);
+      if (fallbackEl) fallbackEl.setAttribute('data-theme', theme);
+    }
+
+    function syncFallbackStyles() {
+      if (!fallbackEl) return;
+      const cfg = getConfig();
+      const reduced = getReducedMotion();
+      const isLight = getIsLightTheme();
+      const r = instState.rect;
+      const visible = engine === 'css-fallback' && cfg.enabled && instState.visibility > COMPOSER_GLOW_IDLE_EPSILON && r.width > 0 && r.height > 0;
+
+      syncThemeAttr();
+      fallbackEl.setAttribute('data-style', cfg.style);
+      fallbackEl.setAttribute('data-reduced-motion', reduced ? 'true' : 'false');
+
+      if (!visible) {
+        fallbackEl.style.display = 'none';
+        fallbackEl.style.opacity = '0';
+        fallbackEl.setAttribute('data-anim-state', 'paused');
+        return;
+      }
+
+      const conic = buildConicFallbackGradientCss(cfg.weights);
+      const effectivePeriod = instState.sendActive ? Math.max(0.55, cfg.periodSec / 3.2) : cfg.periodSec;
+      const effHalo = cfg.disableHalo ? 0 : cfg.glowIntensity;
+      const haloOpacity = effHalo <= 0.001 ? 0 : Math.min(0.92, Math.max(0.08, (isLight ? 0.34 : 0.58) * effHalo));
+      const haloBlurPx = effHalo <= 0.001 ? 0 : Math.max(4, Math.min(16, 4 + effHalo * 8.5));
+
+      fallbackEl.style.display = 'block';
+      fallbackEl.style.left = `${Math.round(r.left * 10) / 10}px`;
+      fallbackEl.style.top = `${Math.round(r.top * 10) / 10}px`;
+      fallbackEl.style.width = `${Math.round(r.width * 10) / 10}px`;
+      fallbackEl.style.height = `${Math.round(r.height * 10) / 10}px`;
+      fallbackEl.style.borderRadius = `${r.radius}px`;
+      fallbackEl.style.opacity = String(Math.max(0, Math.min(1, instState.visibility)));
+      fallbackEl.style.setProperty('--ag-cg-conic', conic);
+      fallbackEl.style.setProperty('--ag-cg-radius', `${r.radius}px`);
+      fallbackEl.style.setProperty('--ag-cg-line-width', `${cfg.lineWidth}px`);
+      fallbackEl.style.setProperty('--ag-cg-period', `${effectivePeriod.toFixed(2)}s`);
+      fallbackEl.style.setProperty('--ag-cg-halo-opacity', haloOpacity.toFixed(2));
+      fallbackEl.style.setProperty('--ag-cg-halo-blur', `${haloBlurPx.toFixed(1)}px`);
+      if (fallbackHaloEl) {
+        fallbackHaloEl.style.display = effHalo <= 0.001 ? 'none' : '';
+      }
+      fallbackEl.setAttribute('data-anim-state', reduced ? 'paused' : 'running');
+    }
+
+    function syncStackingZIndex() {
+      // 悬浮底栏信息或右上角额度圆环时，宿主主容器 div.relative.z-0 会被临时抬升至 z-index: 40；
+      // 保持流光层高于宿主主容器（默认 43，动态抬升上限 49），且始终低于原生 z-50/z-[5000] 弹窗。
+      let targetZ = 43;
+      try {
+        const z0 = shell?.closest?.('div.relative.z-0');
+        if (z0 && win && typeof win.getComputedStyle === 'function') {
+          const parsedZ = parseInt(win.getComputedStyle(z0)?.zIndex || '', 10);
+          if (Number.isFinite(parsedZ) && parsedZ >= targetZ) {
+            targetZ = Math.min(49, parsedZ + 1);
+          }
+        }
+      } catch { }
+      const zStr = String(targetZ);
+      if (canvas?.style?.setProperty) canvas.style.setProperty('--ag-cg-z-index', zStr);
+      if (fallbackEl?.style?.setProperty) fallbackEl.style.setProperty('--ag-cg-z-index', zStr);
+    }
+
+    function syncGeometry(forceMeasure = false) {
+      if (disposed || !shell || shell.isConnected === false) return false;
+      const cfg = getConfig();
+      const targetVisNow = computeTargetVisibilityRaw(cfg);
+      if (!forceMeasure && instState.visibility <= COMPOSER_GLOW_IDLE_EPSILON && targetVisNow <= COMPOSER_GLOW_IDLE_EPSILON && !instState.sendActive) {
+        instState.geometryDirty = true;
+        return false;
+      }
+      syncStackingZIndex();
+      if (!isElementVisiblyRendered(shell, win)) {
+        instState.rect = { left: 0, top: 0, width: 0, height: 0, radius: 16 };
+        instState.geometryDirty = false;
+        hideLayersImmediate();
+        return false;
+      }
+      const bcr = shell.getBoundingClientRect();
+      const radius = parseBorderRadiusPx(shell, win);
+      const dpr = Math.max(1, Math.min(Number(win?.devicePixelRatio) || 1, 3));
+      const changed = (
+        Math.abs(bcr.left - instState.rect.left) > 0.25 ||
+        Math.abs(bcr.top - instState.rect.top) > 0.25 ||
+        Math.abs(bcr.width - instState.rect.width) > 0.25 ||
+        Math.abs(bcr.height - instState.rect.height) > 0.25 ||
+        Math.abs(radius - instState.rect.radius) > 0.25 ||
+        Math.abs(dpr - instState.dpr) > 0.01
+      );
+      instState.rect = {
+        left: bcr.left,
+        top: bcr.top,
+        width: bcr.width,
+        height: bcr.height,
+        radius
+      };
+      instState.dpr = dpr;
+      instState.geometryDirty = false;
+
+      if (canvas && bcr.width > 0 && bcr.height > 0) {
+        const cssW = bcr.width + COMPOSER_GLOW_PAD_CSS * 2;
+        const cssH = bcr.height + COMPOSER_GLOW_PAD_CSS * 2;
+        const nextLeft = `${bcr.left - COMPOSER_GLOW_PAD_CSS}px`;
+        const nextTop = `${bcr.top - COMPOSER_GLOW_PAD_CSS}px`;
+        const nextW = `${cssW}px`;
+        const nextH = `${cssH}px`;
+        if (instState.lastStyleLeft !== nextLeft) { canvas.style.left = nextLeft; instState.lastStyleLeft = nextLeft; }
+        if (instState.lastStyleTop !== nextTop) { canvas.style.top = nextTop; instState.lastStyleTop = nextTop; }
+        if (instState.lastStyleW !== nextW) { canvas.style.width = nextW; instState.lastStyleW = nextW; }
+        if (instState.lastStyleH !== nextH) { canvas.style.height = nextH; instState.lastStyleH = nextH; }
+
+        const pw = Math.max(1, Math.round(cssW * dpr));
+        const ph = Math.max(1, Math.round(cssH * dpr));
+        if (canvas.width !== pw || canvas.height !== ph) {
+          canvas.width = pw;
+          canvas.height = ph;
+        }
+        if (engine === 'webgl' && gl) {
+          gl.viewport(0, 0, pw, ph);
+        }
+      }
+
+      if (changed) {
+        instState.dirtyStaticFrame = true;
+      }
+      if (engine === 'css-fallback') {
+        syncFallbackStyles();
+      }
+      return true;
+    }
+
+    function computeTargetVisibilityRaw(cfg) {
+      if (!cfg.enabled) return 0;
+      if (instState.sendActive) return 1;
+      switch (cfg.trigger) {
+        case 'always': return 1;
+        case 'on-focus': return instState.isFocused ? 1 : 0;
+        case 'has-text': return instState.hasText ? 1 : 0;
+        case 'on-send': return 0;
+        default: return instState.hasText ? 1 : 0;
+      }
+    }
+
+    function hideLayersImmediate() {
+      if (canvas) {
+        if (engine === 'webgl' && gl && !instState.hasClearedWhileIdle) {
+          try {
+            gl.clearColor(0, 0, 0, 0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+          } catch { }
+          instState.hasClearedWhileIdle = true;
+        }
+        canvas.style.display = 'none';
+      }
+      if (fallbackEl) {
+        fallbackEl.style.display = 'none';
+        fallbackEl.style.opacity = '0';
+        fallbackEl.setAttribute('data-anim-state', 'paused');
+      }
+    }
+
+    function computeTargetVisibility() {
+      const cfg = getConfig();
+      if (!cfg.enabled) return 0;
+      if (!instState.geometryDirty && (instState.rect.width <= 0 || instState.rect.height <= 0)) return 0;
+      return computeTargetVisibilityRaw(cfg);
+    }
+
+    function refreshDomInputState(triggerPulse = false) {
+      const prevFocused = instState.isFocused;
+      const prevHasText = instState.hasText;
+      const activeEl = doc.activeElement;
+      instState.isFocused = Boolean(activeEl && activeEl !== doc.body && typeof shell.contains === 'function' && shell.contains(activeEl));
+      instState.hasText = hasNonEmptyComposerContent(shell);
+      if (triggerPulse && getConfig().typingPulse && instState.hasText) {
+        instState.typingPulse = Math.min(1, instState.typingPulse + 0.5);
+      }
+      if (prevFocused !== instState.isFocused || prevHasText !== instState.hasText || triggerPulse) {
+        instState.dirtyStaticFrame = true;
+        if (instState.geometryDirty && computeTargetVisibilityRaw(getConfig()) > COMPOSER_GLOW_IDLE_EPSILON) {
+          syncGeometry(true);
+        }
+        onWake('input_state_change');
+      }
+    }
+
+    function triggerSendBurst(nowMs) {
+      const cfg = getConfig();
+      if (!cfg.enabled) return false;
+      const ts = Number.isFinite(nowMs) ? nowMs : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      if (ts - instState.lastSendTriggerAt < COMPOSER_GLOW_SEND_DEDUPE_MS) {
+        return false;
+      }
+      instState.lastSendTriggerAt = ts;
+      if (getReducedMotion()) {
+        // 减弱动效下不播放高速冲刺，保持柔和静态微光刷新
+        instState.dirtyStaticFrame = true;
+        onWake('send_reduced');
+        return true;
+      }
+      instState.sendActive = true;
+      instState.sendStartMs = ts;
+      instState.sendStartPhase = instState.phase;
+      instState.visibility = Math.max(instState.visibility, 0.35);
+      instState.dirtyStaticFrame = true;
+      onWake('send_burst');
+      return true;
+    }
+
+    function onFocusIn() {
+      instState.isFocused = true;
+      instState.dirtyStaticFrame = true;
+      onWake('focusin');
+    }
+
+    function onFocusOut() {
+      // 延迟微任务核对焦点是否仍在同一输入框内部切换（如编辑器 -> 发送按钮）
+      Promise.resolve().then(() => {
+        if (disposed) return;
+        refreshDomInputState(false);
+      });
+    }
+
+    function onInput() {
+      syncGeometry();
+      refreshDomInputState(true);
+    }
+
+    function onCompositionStart() {
+      instState.imeComposing = true;
+    }
+
+    function onCompositionEnd() {
+      instState.imeComposing = false;
+      instState.imeEndedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    }
+
+    function onKeyDown(e) {
+      if (disposed) return;
+      if (e.key !== 'Enter') return;
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (instState.imeComposing || e.isComposing === true || e.keyCode === 229 || (nowMs - instState.imeEndedAt < COMPOSER_GLOW_IME_GRACE_MS)) {
+        return;
+      }
+      const sendKeyMode = resolveHostSendKeyMode(shell, doc, win, getHostSendKeyPref());
+      if (!shouldTriggerKeyboardSend(e, sendKeyMode)) return;
+      const sendBtn = findSendButtonInShell(shell);
+      if (sendBtn && isSendButtonDisabled(sendBtn)) return;
+      if (!hasNonEmptyComposerContent(shell)) return;
+      triggerSendBurst(nowMs);
+    }
+
+    function onClickCapture(e) {
+      if (disposed) return;
+      const btn = e?.target?.closest?.('button');
+      if (!btn || !shell.contains?.(btn)) return;
+      const sendBtn = findSendButtonInShell(shell);
+      const isSendTarget = btn === sendBtn
+        || btn.getAttribute?.('data-testid') === 'send-button'
+        || /send|发送|發送/i.test(`${btn.getAttribute?.('aria-label') || ''} ${btn.getAttribute?.('title') || ''}`)
+        || btn.getAttribute?.('type') === 'submit';
+      if (!isSendTarget) return;
+      if (isSendButtonDisabled(btn)) return;
+      if (!hasNonEmptyComposerContent(shell)) return;
+      triggerSendBurst();
+    }
+
+    function onSubmitCapture() {
+      if (disposed) return;
+      const sendBtn = findSendButtonInShell(shell);
+      if (sendBtn && isSendButtonDisabled(sendBtn)) return;
+      if (!hasNonEmptyComposerContent(shell)) return;
+      triggerSendBurst();
+    }
+
+    function rebindEditorObserver() {
+      const ed = findEditorInShell(shell);
+      if (ed === observedEditor) return;
+      try { editorMutationObserver?.disconnect?.(); } catch { }
+      editorMutationObserver = null;
+      observedEditor = ed;
+      if (ed && typeof MutationObserver === 'function') {
+        editorMutationObserver = new MutationObserver(() => {
+          if (disposed) return;
+          refreshDomInputState(false);
+        });
+        try {
+          editorMutationObserver.observe(ed, { childList: true, subtree: true, characterData: true });
+        } catch { }
+      }
+    }
+
+    function needsTick() {
+      if (disposed) return false;
+      const cfg = getConfig();
+      if (!cfg.enabled) return false;
+      if (!instState.geometryDirty && (instState.rect.width <= 0 || instState.rect.height <= 0)) return false;
+
+      const targetVis = computeTargetVisibility();
+      const reduced = getReducedMotion();
+
+      if (reduced) {
+        if (Math.abs(instState.visibility - targetVis) > COMPOSER_GLOW_IDLE_EPSILON) return true;
+        if (instState.dirtyStaticFrame && targetVis > COMPOSER_GLOW_IDLE_EPSILON) return true;
+        return false;
+      }
+
+      if (instState.sendActive) return true;
+      if (targetVis > COMPOSER_GLOW_IDLE_EPSILON) return true;
+      if (instState.visibility > COMPOSER_GLOW_IDLE_EPSILON) return true;
+      return false;
+    }
+
+    function stepAndRender(nowMs, dtSec) {
+      if (disposed) return false;
+      const cfg = getConfig();
+      const reduced = getReducedMotion();
+      syncGeometry(true);
+      const targetVis = computeTargetVisibility();
+
+      if (!cfg.enabled || instState.rect.width <= 0 || instState.rect.height <= 0) {
+        instState.visibility = 0;
+        instState.sendActive = false;
+        hideLayersImmediate();
+        return false;
+      }
+
+      const visSpeed = targetVis > instState.visibility ? 5.5 : 3.8;
+      if (reduced) {
+        instState.visibility += (targetVis - instState.visibility) * Math.min(1, dtSec * 8.0);
+        if (Math.abs(instState.visibility - targetVis) <= COMPOSER_GLOW_IDLE_EPSILON) {
+          instState.visibility = targetVis;
+        }
+      } else {
+        instState.visibility += (targetVis - instState.visibility) * Math.min(1, dtSec * visSpeed);
+      }
+
+      instState.typingPulse = Math.max(0, instState.typingPulse - dtSec * 2.0);
+
+      let arcFrac = cfg.arcRatio;
+      const coreW = cfg.lineWidth;
+      const baseBloom = cfg.disableHalo ? 0 : cfg.glowIntensity;
+      let bloomInt = baseBloom * (1 + (cfg.typingPulse ? instState.typingPulse * 0.22 : 0));
+      let vis = instState.visibility;
+
+      if (instState.sendActive && !reduced) {
+        const p = Math.min(1, Math.max(0, (nowMs - instState.sendStartMs) / COMPOSER_GLOW_SEND_DURATION_MS));
+        const eased = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+        instState.phase = (instState.sendStartPhase + eased * 1.0) % 1;
+        const swell = Math.sin(p * Math.PI);
+        arcFrac = Math.min(0.98, arcFrac + swell * 0.24);
+        bloomInt *= (1 + swell * 0.36);
+        // 收束阶段平滑衔接非激活态或常驻态
+        if (p >= 1) {
+          instState.sendActive = false;
+          const postTarget = computeTargetVisibility();
+          if (postTarget <= COMPOSER_GLOW_IDLE_EPSILON) {
+            instState.visibility = 0.08;
+            vis = instState.visibility;
+          }
+        } else {
+          const postTarget = cfg.trigger === 'on-send' ? 0 : (cfg.trigger === 'always' ? 1 : (cfg.trigger === 'on-focus' ? (instState.isFocused ? 1 : 0) : (instState.hasText ? 1 : 0)));
+          if (postTarget <= COMPOSER_GLOW_IDLE_EPSILON && p > 0.78) {
+            vis = Math.max(0, 1 - (p - 0.78) / 0.22);
+            instState.visibility = vis;
+          } else {
+            vis = 1.0;
+            instState.visibility = 1.0;
+          }
+        }
+      } else if (!reduced) {
+        const speedBoost = 1 + (cfg.typingPulse ? instState.typingPulse * 0.45 : 0);
+        instState.phase = (instState.phase + (dtSec * speedBoost) / cfg.periodSec) % 1;
+      }
+
+      if (vis <= COMPOSER_GLOW_IDLE_EPSILON && targetVis <= COMPOSER_GLOW_IDLE_EPSILON && !instState.sendActive) {
+        instState.visibility = 0;
+        hideLayersImmediate();
+        return false;
+      }
+
+      syncThemeAttr();
+
+      if (engine === 'webgl' && gl && uniforms && canvas) {
+        if (fallbackEl) {
+          fallbackEl.style.display = 'none';
+          fallbackEl.setAttribute('data-anim-state', 'paused');
+        }
+        if (canvas.style.display !== 'block') {
+          canvas.style.display = 'block';
+        }
+        const dpr = instState.dpr;
+        const cssW = instState.rect.width + COMPOSER_GLOW_PAD_CSS * 2;
+        const cssH = instState.rect.height + COMPOSER_GLOW_PAD_CSS * 2;
+        const normW = normalizeComposerGlowWeights(cfg.weights).fractions;
+        const modeVal = cfg.style === 'comet' ? 0.0 : (cfg.style === 'ring' ? 1.0 : 2.0);
+
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.uniform2f(uniforms.uResolution, cssW * dpr, cssH * dpr);
+        gl.uniform2f(uniforms.uBoxSize, instState.rect.width * dpr, instState.rect.height * dpr);
+        gl.uniform1f(uniforms.uDpr, dpr);
+        gl.uniform1f(uniforms.uRadius, instState.rect.radius * dpr);
+        gl.uniform1f(uniforms.uPhase, instState.phase);
+        gl.uniform1f(uniforms.uArcFrac, arcFrac);
+        gl.uniform1f(uniforms.uMode, modeVal);
+        gl.uniform1f(uniforms.uCoreWidth, coreW * dpr);
+        gl.uniform1f(uniforms.uBloomIntensity, bloomInt);
+        gl.uniform1f(uniforms.uVisibility, vis);
+        gl.uniform1f(uniforms.uIsLight, getIsLightTheme() ? 1.0 : 0.0);
+        gl.uniform1f(uniforms.uReducedMotion, reduced ? 1.0 : 0.0);
+        if (uniforms.uEdgeFadeCss) gl.uniform1f(uniforms.uEdgeFadeCss, COMPOSER_GLOW_EDGE_FADE_CSS);
+        gl.uniform4f(uniforms.uWeights, normW.blue, normW.green, normW.yellow, normW.red);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+        instState.hasClearedWhileIdle = false;
+        instState.dirtyStaticFrame = false;
+        instState.drawCount += 1;
+        onFrameDrawn();
+        return true;
+      }
+
+      // 纯 CSS 兜底层路径
+      if (canvas) canvas.style.display = 'none';
+      syncFallbackStyles();
+      instState.dirtyStaticFrame = false;
+      return true;
+    }
+
+    function markDirtyAndSync() {
+      instState.dirtyStaticFrame = true;
+      syncGeometry();
+      syncThemeAttr();
+      if (engine === 'css-fallback') syncFallbackStyles();
+    }
+
+    function forceStopAndHide() {
+      instState.sendActive = false;
+      instState.visibility = 0;
+      hideLayersImmediate();
+    }
+
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      try { resizeObserver?.disconnect?.(); } catch { }
+      try { editorMutationObserver?.disconnect?.(); } catch { }
+      resizeObserver = null;
+      editorMutationObserver = null;
+      observedEditor = null;
+
+      try {
+        shell.removeEventListener('focusin', onFocusIn, true);
+        shell.removeEventListener('focusout', onFocusOut, true);
+        shell.removeEventListener('input', onInput, true);
+        shell.removeEventListener('compositionstart', onCompositionStart, true);
+        shell.removeEventListener('compositionend', onCompositionEnd, true);
+        shell.removeEventListener('keydown', onKeyDown, true);
+        shell.removeEventListener('click', onClickCapture, true);
+        shell.removeEventListener('submit', onSubmitCapture, true);
+      } catch { }
+
+      if (canvas) {
+        try {
+          canvas.removeEventListener('webglcontextlost', onContextLost, false);
+          canvas.removeEventListener('webglcontextrestored', onContextRestored, false);
+        } catch { }
+      }
+      releaseWebGLObjects();
+      gl = null;
+      try { canvas?.remove?.(); } catch { }
+      try { fallbackEl?.remove?.(); } catch { }
+      canvas = null;
+      fallbackEl = null;
+      fallbackRingEl = null;
+      fallbackHaloEl = null;
+    }
+
+    // 初始化实例
+    createRenderNodes();
+    if (initWebGL()) {
+      switchToWebGL();
+    } else {
+      switchToFallback();
+    }
+
+    shell.addEventListener('focusin', onFocusIn, true);
+    shell.addEventListener('focusout', onFocusOut, true);
+    shell.addEventListener('input', onInput, true);
+    shell.addEventListener('compositionstart', onCompositionStart, true);
+    shell.addEventListener('compositionend', onCompositionEnd, true);
+    shell.addEventListener('keydown', onKeyDown, true);
+    shell.addEventListener('click', onClickCapture, true);
+    shell.addEventListener('submit', onSubmitCapture, true);
+
+    if (typeof ResizeObserver === 'function') {
+      resizeObserver = new ResizeObserver(() => {
+        if (disposed) return;
+        instState.geometryDirty = true;
+        rebindEditorObserver();
+        if (instState.visibility > COMPOSER_GLOW_IDLE_EPSILON || computeTargetVisibilityRaw(getConfig()) > COMPOSER_GLOW_IDLE_EPSILON) {
+          syncGeometry(false);
+          onWake('resize_observer');
+        }
+      });
+      try {
+        resizeObserver.observe(shell);
+        // 同时观察输入框上层布局容器与侧栏，确保拖动侧栏平移定宽输入框时也能即时同步
+        let anc = shell.parentElement;
+        for (let depth = 0; anc && depth < 4 && anc !== doc.body && anc !== doc.documentElement; depth += 1) {
+          resizeObserver.observe(anc);
+          anc = anc.parentElement;
+        }
+        const sidebarEl = doc.querySelector?.('[data-testid="sidebar"], aside, [role="navigation"]');
+        if (sidebarEl) resizeObserver.observe(sidebarEl);
+      } catch { }
+    }
+
+    rebindEditorObserver();
+    syncGeometry(true);
+    refreshDomInputState(false);
+
+    return {
+      shell,
+      syncGeometry,
+      syncThemeAttr,
+      markDirtyAndSync,
+      refreshDomInputState,
+      rebindEditorObserver,
+      needsTick,
+      stepAndRender,
+      forceStopAndHide,
+      triggerSendBurst,
+      simulateContextLost: () => onContextLost({ preventDefault() { } }),
+      simulateContextRestored: () => onContextRestored(),
+      getEngine: () => engine,
+      getCanvas: () => canvas,
+      getFallbackEl: () => fallbackEl,
+      getDebugState: () => ({
+        engine,
+        contextLost: instState.contextLost,
+        visibility: Math.round(instState.visibility * 10000) / 10000,
+        phase: Math.round(instState.phase * 10000) / 10000,
+        isFocused: instState.isFocused,
+        hasText: instState.hasText,
+        sendActive: instState.sendActive,
+        imeComposing: instState.imeComposing,
+        drawCount: instState.drawCount,
+        rect: { ...instState.rect },
+        dpr: instState.dpr,
+        canvasDisplay: canvas?.style?.display || 'none',
+        fallbackDisplay: fallbackEl?.style?.display || 'none',
+        fallbackAnimState: fallbackEl?.getAttribute?.('data-anim-state') || 'paused',
+        theme: canvas?.getAttribute?.('data-theme') || 'dark'
+      }),
+      dispose
+    };
+  }
+
+  /* ----------------------------------------------------------------------
+     总控制器：管理多输入框生命周期、单 rAF 调度、主题同步与性能指标
+     ---------------------------------------------------------------------- */
+  function createComposerGlowController(options = {}) {
+    const doc = options.document || (typeof document !== 'undefined' ? document : null);
+    const win = options.window || (typeof window !== 'undefined' ? window : null);
+    const getIsLightThemeFn = typeof options.getIsLightTheme === 'function' ? options.getIsLightTheme : () => false;
+    const getExtraComposers = typeof options.getExtraComposers === 'function' ? options.getExtraComposers : null;
+    const canvasContextFactory = typeof options.canvasContextFactory === 'function' ? options.canvasContextFactory : null;
+    const watchDocumentMutations = options.watchDocumentMutations !== false;
+
+    let disposed = false;
+    let started = false;
+    let config = normalizeComposerGlowConfig(options.initialConfig || COMPOSER_GLOW_DEFAULTS);
+    let hostOverlayHidden = false;
+    let chatViewHidden = false;
+    let hostSendKeyPref = null; // null | 'enter' | 'ctrl-enter'
+    let reducedMotionOverride = null; // null | boolean
+    let reducedMotionMql = null;
+    let reducedMotionActive = false;
+
+    const instances = new Map(); // shellEl -> ComposerGlowInstance
+    let rafId = null;
+    let lastFrameMs = 0;
+    let docObserver = null;
+    let rootResizeObserver = null;
+    let syncTargetsScheduled = false;
+
+    const metrics = {
+      rafCallbackCount: 0,
+      drawCount: 0,
+      wakeCount: 0,
+      lastWakeReason: '',
+      frameIntervalsMs: [],
+      startedAtMs: Date.now()
+    };
+
+    function isDocumentHidden() {
+      try {
+        return Boolean(doc?.hidden === true || doc?.visibilityState === 'hidden');
+      } catch {
+        return false;
+      }
+    }
+
+    function getReducedMotion() {
+      if (typeof reducedMotionOverride === 'boolean') return reducedMotionOverride;
+      return Boolean(reducedMotionActive);
+    }
+
+    function isHostOverlayBlocking() {
+      // 点击切离聊天全屏视图（如时间线/上下文标签页）时隐藏；
+      // 打开设置弹层时，设置优先级高于一切：总开关开启且为「常驻流光」则保持常亮，其他模式仍停帧隐藏。
+      if (chatViewHidden) return true;
+      return Boolean(hostOverlayHidden && !(config.enabled && config.trigger === 'always'));
+    }
+
+    function cancelLoop() {
+      if (rafId !== null) {
+        try {
+          (win?.cancelAnimationFrame || cancelAnimationFrame)(rafId);
+        } catch { }
+        rafId = null;
+      }
+      lastFrameMs = 0;
+    }
+
+    function anyInstanceNeedsTick() {
+      if (disposed || !config.enabled || isHostOverlayBlocking() || isDocumentHidden() || instances.size === 0) {
+        return false;
+      }
+      for (const inst of instances.values()) {
+        if (inst.needsTick()) return true;
+      }
+      return false;
+    }
+
+    function onAnimationFrame(nowMs) {
+      rafId = null;
+      if (disposed) return;
+      metrics.rafCallbackCount += 1;
+
+      if (!config.enabled || isHostOverlayBlocking() || isDocumentHidden()) {
+        for (const inst of instances.values()) inst.forceStopAndHide();
+        lastFrameMs = 0;
+        return;
+      }
+
+      const ts = Number.isFinite(nowMs) ? nowMs : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      let dtSec = 0.016;
+      if (lastFrameMs > 0) {
+        const deltaMs = ts - lastFrameMs;
+        if (deltaMs > 0 && deltaMs < 1000) {
+          metrics.frameIntervalsMs.push(Math.round(deltaMs * 100) / 100);
+          if (metrics.frameIntervalsMs.length > 180) metrics.frameIntervalsMs.shift();
+        }
+        dtSec = Math.min(0.05, Math.max(0.001, deltaMs / 1000));
+      }
+      lastFrameMs = ts;
+
+      for (const inst of instances.values()) {
+        inst.stepAndRender(ts, dtSec);
+      }
+
+      if (anyInstanceNeedsTick()) {
+        scheduleNextFrame();
+      } else {
+        lastFrameMs = 0;
+      }
+    }
+
+    function scheduleNextFrame() {
+      if (disposed || rafId !== null) return;
+      const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+      if (!rafFn) return;
+      rafId = rafFn(onAnimationFrame);
+    }
+
+    function wake(reason = 'wake') {
+      if (disposed) return;
+      metrics.wakeCount += 1;
+      metrics.lastWakeReason = String(reason || '');
+      if (!config.enabled || isHostOverlayBlocking() || isDocumentHidden()) {
+        cancelLoop();
+        for (const inst of instances.values()) inst.forceStopAndHide();
+        return;
+      }
+      if (anyInstanceNeedsTick()) {
+        scheduleNextFrame();
+      }
+    }
+
+    function syncTargets() {
+      syncTargetsScheduled = false;
+      if (disposed || !doc) return 0;
+
+      // 检测宿主原生 Settings 中是否打开了发送消息快捷键设置
+      const domSendPref = detectSendKeyFromNativeSettingsDom(doc);
+      if (domSendPref) hostSendKeyPref = domSendPref;
+
+      const blockedByOverlay = isHostOverlayBlocking();
+      const foundShells = blockedByOverlay ? [] : discoverComposerShells(doc, win, { getExtraComposers });
+      const foundSet = new Set(foundShells);
+
+      // 清理已消失或被 React 替换的旧实例
+      for (const [shell, inst] of Array.from(instances.entries())) {
+        if (!foundSet.has(shell) || shell.isConnected === false) {
+          inst.dispose();
+          instances.delete(shell);
+        }
+      }
+
+      if (foundShells.length > 0 && config.enabled) {
+        ensureGlobalGlowStyles(doc);
+      }
+
+      for (const shell of foundShells) {
+        if (!instances.has(shell)) {
+          const inst = createComposerGlowInstance(shell, {
+            doc,
+            win,
+            getConfig: () => config,
+            getIsLightTheme: () => Boolean(getIsLightThemeFn()),
+            getReducedMotion,
+            getHostSendKeyPref: () => hostSendKeyPref,
+            onWake: wake,
+            onFrameDrawn: () => { metrics.drawCount += 1; },
+            getCanvasContextFactory: () => canvasContextFactory
+          });
+          instances.set(shell, inst);
+        } else {
+          const existing = instances.get(shell);
+          existing.syncGeometry();
+          existing.rebindEditorObserver();
+          existing.refreshDomInputState(false);
+        }
+      }
+
+      if (instances.size === 0 || !config.enabled || isHostOverlayBlocking() || isDocumentHidden()) {
+        cancelLoop();
+        for (const inst of instances.values()) inst.forceStopAndHide();
+      } else {
+        wake('sync_targets');
+      }
+      return instances.size;
+    }
+
+    function scheduleSyncTargets() {
+      if (disposed || syncTargetsScheduled) return;
+      syncTargetsScheduled = true;
+      Promise.resolve().then(() => {
+        if (!disposed) syncTargets();
+      });
+    }
+
+    function onWindowResizeOrScroll() {
+      if (disposed || instances.size === 0 || !config.enabled || isHostOverlayBlocking() || isDocumentHidden()) return;
+      let anySynced = false;
+      for (const inst of instances.values()) {
+        if (inst.syncGeometry(false)) anySynced = true;
+      }
+      if (anySynced) wake('viewport_change');
+    }
+
+    function onVisibilityChange() {
+      if (disposed) return;
+      if (isDocumentHidden()) {
+        cancelLoop();
+        for (const inst of instances.values()) inst.forceStopAndHide();
+      } else {
+        syncTargets();
+        for (const inst of instances.values()) inst.markDirtyAndSync();
+        wake('visibility_visible');
+      }
+    }
+
+    function onNativeSettingsClickCapture(e) {
+      if (disposed) return;
+      const btn = e?.target?.closest?.('button, [role="radio"]');
+      if (!btn || !btn.closest?.('.settings-modal-container, [role="dialog"]')) return;
+      const txt = String(btn.textContent || '').trim();
+      if (/^(?:Ctrl\+Enter|Cmd\+Enter|⌘\+Enter)$/i.test(txt)) {
+        hostSendKeyPref = 'ctrl-enter';
+      } else if (/^(?:Enter|Return)$/i.test(txt)) {
+        hostSendKeyPref = 'enter';
+      }
+    }
+
+    function onReducedMotionChange(ev) {
+      reducedMotionActive = Boolean(ev?.matches);
+      for (const inst of instances.values()) {
+        inst.markDirtyAndSync();
+      }
+      wake('reduced_motion_change');
+    }
+
+    function setConfig(nextRaw) {
+      config = normalizeComposerGlowConfig(nextRaw);
+      if (!config.enabled || isHostOverlayBlocking()) {
+        cancelLoop();
+        for (const inst of instances.values()) inst.forceStopAndHide();
+      } else {
+        ensureGlobalGlowStyles(doc);
+        if (instances.size === 0) {
+          syncTargets();
+        }
+        for (const inst of instances.values()) inst.markDirtyAndSync();
+        wake('config_update');
+      }
+      return { ...config, weights: { ...config.weights } };
+    }
+
+    function setHostOverlayHidden(hidden) {
+      const next = Boolean(hidden);
+      if (next === hostOverlayHidden) return;
+      hostOverlayHidden = next;
+      if (isHostOverlayBlocking()) {
+        cancelLoop();
+        for (const inst of instances.values()) inst.forceStopAndHide();
+      } else {
+        syncTargets();
+        for (const inst of instances.values()) inst.markDirtyAndSync();
+        wake(hostOverlayHidden ? 'overlay_always_on' : 'overlay_restored');
+      }
+    }
+
+    function setChatViewHidden(hidden) {
+      const next = Boolean(hidden);
+      if (next === chatViewHidden) return;
+      chatViewHidden = next;
+      if (isHostOverlayBlocking()) {
+        cancelLoop();
+        for (const inst of instances.values()) inst.forceStopAndHide();
+      } else {
+        syncTargets();
+        for (const inst of instances.values()) inst.markDirtyAndSync();
+        wake('chat_view_restored');
+      }
+    }
+
+    function notifyThemeChange() {
+      if (disposed) return;
+      for (const inst of instances.values()) {
+        inst.markDirtyAndSync();
+      }
+      wake('theme_change');
+    }
+
+    function start() {
+      if (disposed || started || !doc || !win) return;
+      started = true;
+      ensureGlobalGlowStyles(doc);
+
+      if (typeof win.matchMedia === 'function') {
+        try {
+          reducedMotionMql = win.matchMedia('(prefers-reduced-motion: reduce)');
+          reducedMotionActive = Boolean(reducedMotionMql?.matches);
+          if (typeof reducedMotionMql?.addEventListener === 'function') {
+            reducedMotionMql.addEventListener('change', onReducedMotionChange);
+          } else if (typeof reducedMotionMql?.addListener === 'function') {
+            reducedMotionMql.addListener(onReducedMotionChange);
+          }
+        } catch { }
+      }
+
+      win.addEventListener?.('resize', onWindowResizeOrScroll, { passive: true });
+      win.addEventListener?.('scroll', onWindowResizeOrScroll, true);
+      doc.addEventListener?.('visibilitychange', onVisibilityChange);
+      doc.addEventListener?.('click', onNativeSettingsClickCapture, true);
+
+      if (typeof ResizeObserver === 'function' && doc.documentElement) {
+        rootResizeObserver = new ResizeObserver(() => {
+          if (!disposed) onWindowResizeOrScroll();
+        });
+        try { rootResizeObserver.observe(doc.documentElement); } catch { }
+      }
+
+      if (watchDocumentMutations && typeof MutationObserver === 'function' && (doc.body || doc.documentElement)) {
+        docObserver = new MutationObserver((mutations) => {
+          if (disposed) return;
+          for (const m of mutations || []) {
+            const target = m?.target;
+            if (target?.getAttribute?.('data-ag-composer-glow')) continue;
+            const changed = [...Array.from(m?.addedNodes || []), ...Array.from(m?.removedNodes || [])];
+            if (changed.length > 0 && changed.every((n) => n?.getAttribute?.('data-ag-composer-glow'))) continue;
+            scheduleSyncTargets();
+            return;
+          }
+        });
+        try {
+          docObserver.observe(doc.body || doc.documentElement, { childList: true, subtree: true });
+        } catch { }
+      }
+
+      syncTargets();
+    }
+
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      started = false;
+      cancelLoop();
+
+      for (const inst of instances.values()) {
+        inst.dispose();
+      }
+      instances.clear();
+
+      try { docObserver?.disconnect?.(); } catch { }
+      try { rootResizeObserver?.disconnect?.(); } catch { }
+      docObserver = null;
+      rootResizeObserver = null;
+
+      try {
+        win?.removeEventListener?.('resize', onWindowResizeOrScroll);
+        win?.removeEventListener?.('scroll', onWindowResizeOrScroll, true);
+        doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
+        doc?.removeEventListener?.('click', onNativeSettingsClickCapture, true);
+      } catch { }
+
+      if (reducedMotionMql) {
+        try {
+          if (typeof reducedMotionMql.removeEventListener === 'function') {
+            reducedMotionMql.removeEventListener('change', onReducedMotionChange);
+          } else if (typeof reducedMotionMql.removeListener === 'function') {
+            reducedMotionMql.removeListener(onReducedMotionChange);
+          }
+        } catch { }
+        reducedMotionMql = null;
+      }
+
+      removeGlobalGlowStyles(doc);
+    }
+
+    function getMetrics() {
+      const intervals = metrics.frameIntervalsMs.slice();
+      const sorted = intervals.slice().sort((a, b) => a - b);
+      const avgMs = intervals.length ? Math.round((intervals.reduce((a, b) => a + b, 0) / intervals.length) * 100) / 100 : 0;
+      const p50Ms = sorted.length ? sorted[Math.floor(sorted.length * 0.5)] : 0;
+      const p95Ms = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
+      return {
+        rafRunning: rafId !== null,
+        rafCallbackCount: metrics.rafCallbackCount,
+        drawCount: metrics.drawCount,
+        wakeCount: metrics.wakeCount,
+        lastWakeReason: metrics.lastWakeReason,
+        avgFrameIntervalMs: avgMs,
+        p50FrameIntervalMs: p50Ms,
+        p95FrameIntervalMs: p95Ms,
+        sampleCount: intervals.length,
+        activeInstanceCount: instances.size,
+        hostOverlayHidden,
+        documentHidden: isDocumentHidden(),
+        reducedMotion: getReducedMotion(),
+        hostSendKeyMode: hostSendKeyPref || 'auto-enter',
+        config: { ...config, weights: { ...config.weights } },
+        instances: Array.from(instances.values()).map((inst) => inst.getDebugState())
+      };
+    }
+
+    function resetMetrics() {
+      metrics.rafCallbackCount = 0;
+      metrics.drawCount = 0;
+      metrics.wakeCount = 0;
+      metrics.frameIntervalsMs = [];
+      metrics.startedAtMs = Date.now();
+    }
+
+    return {
+      start,
+      dispose,
+      syncTargets,
+      setConfig,
+      getConfig: () => ({ ...config, weights: { ...config.weights } }),
+      setHostOverlayHidden,
+      setChatViewHidden,
+      notifyThemeChange,
+      wake,
+      getMetrics,
+      resetMetrics,
+      setHostSendKeyModeForTest: (mode) => {
+        hostSendKeyPref = (mode === 'ctrl-enter' || mode === 'enter') ? mode : null;
+      },
+      setReducedMotionForTest: (val) => {
+        reducedMotionOverride = typeof val === 'boolean' ? val : null;
+        for (const inst of instances.values()) inst.markDirtyAndSync();
+        wake('reduced_motion_test');
+      },
+      simulateContextLostForTest: () => {
+        for (const inst of instances.values()) inst.simulateContextLost();
+      },
+      simulateContextRestoredForTest: () => {
+        for (const inst of instances.values()) inst.simulateContextRestored();
+      },
+      triggerSendBurstForTest: () => {
+        let triggered = false;
+        for (const inst of instances.values()) {
+          if (inst.triggerSendBurst()) triggered = true;
+        }
+        return triggered;
+      },
+      getInstanceCount: () => instances.size,
+      getInstancesForTest: () => Array.from(instances.values())
+    };
+  }
+
+  /* ----------------------------------------------------------------------
+     设置页顶部实时预览框渲染器（与真实输入框 100% 共享着色器与光学参数）
+     ---------------------------------------------------------------------- */
+  function createComposerGlowPreview(stageEl, shellEl, options = {}) {
+    const doc = options.document || stageEl?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    const win = options.window || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const padCss = Number.isFinite(Number(options.padCss)) ? Number(options.padCss) : 52;
+    const edgeFadeCss = Number.isFinite(Number(options.edgeFadeCss)) ? Number(options.edgeFadeCss) : 24;
+    const canvasContextFactory = typeof options.canvasContextFactory === 'function' ? options.canvasContextFactory : null;
+
+    let disposed = false;
+    let active = false;
+    let isLightTheme = Boolean(options.isLightTheme);
+    let config = normalizeComposerGlowConfig(options.initialConfig || COMPOSER_GLOW_DEFAULTS);
+    let engine = 'webgl';
+    let gl = null;
+    let glProgram = null;
+    let glBuffer = null;
+    let glVertShader = null;
+    let glFragShader = null;
+    let uniforms = null;
+    let canvas = null;
+    let fallbackEl = null;
+    let fallbackRingEl = null;
+    let fallbackHaloEl = null;
+    let rafId = null;
+    let lastFrameMs = 0;
+    let resizeObserver = null;
+    let reducedMotionMql = null;
+    let reducedMotionActive = false;
+
+    const pState = {
+      phase: 0.36,
+      visibility: 0,
+      sendActive: false,
+      sendStartMs: 0,
+      sendStartPhase: 0,
+      width: 0,
+      height: 0,
+      left: 0,
+      top: 0,
+      radius: 18,
+      dpr: 1,
+      dirtyStaticFrame: true,
+      rafCallbackCount: 0,
+      drawCount: 0
+    };
+
+    function isDocHidden() {
+      try {
+        return Boolean(doc?.hidden === true || doc?.visibilityState === 'hidden');
+      } catch {
+        return false;
+      }
+    }
+
+    function releaseGL() {
+      if (gl) {
+        try {
+          if (glBuffer) gl.deleteBuffer?.(glBuffer);
+          if (glVertShader) gl.deleteShader?.(glVertShader);
+          if (glFragShader) gl.deleteShader?.(glFragShader);
+          if (glProgram) gl.deleteProgram?.(glProgram);
+        } catch { }
+      }
+      glBuffer = null;
+      glVertShader = null;
+      glFragShader = null;
+      glProgram = null;
+      uniforms = null;
+    }
+
+    function initGL() {
+      if (!canvas) return false;
+      try {
+        const opts = { alpha: true, antialias: false, premultipliedAlpha: false, powerPreference: 'high-performance' };
+        gl = canvasContextFactory
+          ? canvasContextFactory(canvas, 'webgl', opts)
+          : (typeof canvas.getContext === 'function' ? canvas.getContext('webgl', opts) : null);
+        if (!gl || (typeof gl.isContextLost === 'function' && gl.isContextLost())) {
+          gl = null;
+          return false;
+        }
+        const compile = (type, src) => {
+          const sh = gl.createShader(type);
+          if (!sh) return null;
+          gl.shaderSource(sh, src);
+          gl.compileShader(sh);
+          if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+            gl.deleteShader(sh);
+            return null;
+          }
+          return sh;
+        };
+        glVertShader = compile(gl.VERTEX_SHADER, VERT_SRC);
+        glFragShader = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
+        if (!glVertShader || !glFragShader) {
+          releaseGL();
+          gl = null;
+          return false;
+        }
+        glProgram = gl.createProgram();
+        gl.attachShader(glProgram, glVertShader);
+        gl.attachShader(glProgram, glFragShader);
+        gl.linkProgram(glProgram);
+        if (!gl.getProgramParameter(glProgram, gl.LINK_STATUS)) {
+          releaseGL();
+          gl = null;
+          return false;
+        }
+        gl.useProgram(glProgram);
+        glBuffer = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, glBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+        const aPos = gl.getAttribLocation(glProgram, 'aPos');
+        gl.enableVertexAttribArray(aPos);
+        gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+        uniforms = {
+          uResolution: gl.getUniformLocation(glProgram, 'uResolution'),
+          uBoxSize: gl.getUniformLocation(glProgram, 'uBoxSize'),
+          uDpr: gl.getUniformLocation(glProgram, 'uDpr'),
+          uRadius: gl.getUniformLocation(glProgram, 'uRadius'),
+          uPhase: gl.getUniformLocation(glProgram, 'uPhase'),
+          uArcFrac: gl.getUniformLocation(glProgram, 'uArcFrac'),
+          uMode: gl.getUniformLocation(glProgram, 'uMode'),
+          uCoreWidth: gl.getUniformLocation(glProgram, 'uCoreWidth'),
+          uBloomIntensity: gl.getUniformLocation(glProgram, 'uBloomIntensity'),
+          uVisibility: gl.getUniformLocation(glProgram, 'uVisibility'),
+          uIsLight: gl.getUniformLocation(glProgram, 'uIsLight'),
+          uReducedMotion: gl.getUniformLocation(glProgram, 'uReducedMotion'),
+          uEdgeFadeCss: gl.getUniformLocation(glProgram, 'uEdgeFadeCss'),
+          uWeights: gl.getUniformLocation(glProgram, 'uWeights')
+        };
+        return true;
+      } catch {
+        releaseGL();
+        gl = null;
+        return false;
+      }
+    }
+
+    function cancelLoop() {
+      if (rafId !== null) {
+        try { (win?.cancelAnimationFrame || cancelAnimationFrame)(rafId); } catch { }
+        rafId = null;
+      }
+      lastFrameMs = 0;
+    }
+
+    function hideImmediate() {
+      if (canvas) {
+        if (engine === 'webgl' && gl) {
+          try { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); } catch { }
+        }
+        canvas.style.display = 'none';
+      }
+      if (fallbackEl) {
+        fallbackEl.style.display = 'none';
+        fallbackEl.setAttribute('data-anim-state', 'paused');
+      }
+    }
+
+    function syncFallback() {
+      if (!fallbackEl) return;
+      const visible = engine === 'css-fallback' && active && config.enabled && pState.visibility > COMPOSER_GLOW_IDLE_EPSILON && pState.width > 0 && pState.height > 0;
+      fallbackEl.setAttribute('data-theme', isLightTheme ? 'light' : 'dark');
+      fallbackEl.setAttribute('data-style', config.style);
+      fallbackEl.setAttribute('data-reduced-motion', reducedMotionActive ? 'true' : 'false');
+      if (!visible) {
+        fallbackEl.style.display = 'none';
+        fallbackEl.setAttribute('data-anim-state', 'paused');
+        return;
+      }
+      const conic = buildConicFallbackGradientCss(config.weights);
+      const effPeriod = pState.sendActive ? Math.max(0.55, config.periodSec / 3.2) : config.periodSec;
+      const effHalo = config.disableHalo ? 0 : config.glowIntensity;
+      const haloOpacity = effHalo <= 0.001 ? 0 : Math.min(0.92, Math.max(0.08, (isLightTheme ? 0.34 : 0.58) * effHalo));
+      const haloBlurPx = effHalo <= 0.001 ? 0 : Math.max(4, Math.min(16, 4 + effHalo * 8.5));
+      fallbackEl.style.display = 'block';
+      fallbackEl.style.left = `${pState.left}px`;
+      fallbackEl.style.top = `${pState.top}px`;
+      fallbackEl.style.width = `${pState.width}px`;
+      fallbackEl.style.height = `${pState.height}px`;
+      fallbackEl.style.borderRadius = `${pState.radius}px`;
+      fallbackEl.style.opacity = String(Math.max(0, Math.min(1, pState.visibility)));
+      fallbackEl.style.setProperty('--ag-cg-conic', conic);
+      fallbackEl.style.setProperty('--ag-cg-radius', `${pState.radius}px`);
+      fallbackEl.style.setProperty('--ag-cg-line-width', `${config.lineWidth}px`);
+      fallbackEl.style.setProperty('--ag-cg-period', `${effPeriod.toFixed(2)}s`);
+      fallbackEl.style.setProperty('--ag-cg-halo-opacity', haloOpacity.toFixed(2));
+      fallbackEl.style.setProperty('--ag-cg-halo-blur', `${haloBlurPx.toFixed(1)}px`);
+      if (fallbackHaloEl) fallbackHaloEl.style.display = effHalo <= 0.001 ? 'none' : '';
+      fallbackEl.setAttribute('data-anim-state', reducedMotionActive ? 'paused' : 'running');
+    }
+
+    function syncGeometry() {
+      if (disposed || !stageEl || !shellEl) return false;
+      const stageRect = typeof stageEl.getBoundingClientRect === 'function' ? stageEl.getBoundingClientRect() : null;
+      const shellRect = typeof shellEl.getBoundingClientRect === 'function' ? shellEl.getBoundingClientRect() : null;
+      const w = (shellRect && shellRect.width > 20) ? shellRect.width : (shellEl.offsetWidth || 0);
+      const h = (shellRect && shellRect.height > 20) ? shellRect.height : (shellEl.offsetHeight || 0);
+      if (w < 20 || h < 20) return false;
+      const left = (stageRect && shellRect && stageRect.width > 0) ? (shellRect.left - stageRect.left) : (shellEl.offsetLeft || 0);
+      const top = (stageRect && shellRect && stageRect.height > 0) ? (shellRect.top - stageRect.top) : (shellEl.offsetTop || 0);
+      const radius = parseBorderRadiusPx(shellEl, win);
+      const dpr = Math.max(1, Math.min(Number(win?.devicePixelRatio) || 1, 3));
+      pState.width = w;
+      pState.height = h;
+      pState.left = left;
+      pState.top = top;
+      pState.radius = radius;
+      pState.dpr = dpr;
+
+      if (canvas) {
+        const cssW = w + padCss * 2;
+        const cssH = h + padCss * 2;
+        canvas.style.left = `${left - padCss}px`;
+        canvas.style.top = `${top - padCss}px`;
+        canvas.style.width = `${cssW}px`;
+        canvas.style.height = `${cssH}px`;
+        const pw = Math.max(1, Math.round(cssW * dpr));
+        const ph = Math.max(1, Math.round(cssH * dpr));
+        if (canvas.width !== pw || canvas.height !== ph) {
+          canvas.width = pw;
+          canvas.height = ph;
+        }
+        if (engine === 'webgl' && gl) gl.viewport(0, 0, pw, ph);
+      }
+      pState.dirtyStaticFrame = true;
+      if (engine === 'css-fallback') syncFallback();
+      return true;
+    }
+
+    function needsTick() {
+      if (disposed || !active || !config.enabled || isDocHidden()) return false;
+      if (reducedMotionActive) {
+        return pState.dirtyStaticFrame || pState.visibility < 0.999;
+      }
+      return true;
+    }
+
+    function onFrame(nowMs) {
+      rafId = null;
+      if (disposed) return;
+      pState.rafCallbackCount += 1;
+      if (!active || !config.enabled || isDocHidden()) {
+        pState.visibility = 0;
+        pState.sendActive = false;
+        hideImmediate();
+        lastFrameMs = 0;
+        return;
+      }
+      if (!syncGeometry()) {
+        lastFrameMs = 0;
+        return;
+      }
+      const ts = Number.isFinite(nowMs) ? nowMs : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      const dtSec = lastFrameMs > 0 ? Math.min(0.05, Math.max(0.001, (ts - lastFrameMs) / 1000)) : 0.016;
+      lastFrameMs = ts;
+
+      pState.visibility = reducedMotionActive ? 1 : Math.min(1, pState.visibility + (1 - pState.visibility) * Math.min(1, dtSec * 8.0) + 0.02);
+      let arcFrac = config.arcRatio;
+      const baseBloom = config.disableHalo ? 0 : config.glowIntensity;
+      let bloomInt = baseBloom;
+
+      if (pState.sendActive && !reducedMotionActive) {
+        const p = Math.min(1, Math.max(0, (ts - pState.sendStartMs) / COMPOSER_GLOW_SEND_DURATION_MS));
+        const eased = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+        pState.phase = (pState.sendStartPhase + eased * 1.0) % 1;
+        const swell = Math.sin(p * Math.PI);
+        arcFrac = Math.min(0.98, arcFrac + swell * 0.24);
+        bloomInt *= (1 + swell * 0.36);
+        if (p >= 1) pState.sendActive = false;
+      } else if (!reducedMotionActive) {
+        pState.phase = (pState.phase + dtSec / config.periodSec) % 1;
+      }
+
+      if (engine === 'webgl' && gl && uniforms && canvas) {
+        if (fallbackEl) {
+          fallbackEl.style.display = 'none';
+          fallbackEl.setAttribute('data-anim-state', 'paused');
+        }
+        canvas.setAttribute('data-theme', isLightTheme ? 'light' : 'dark');
+        canvas.style.display = 'block';
+        const dpr = pState.dpr;
+        const cssW = pState.width + padCss * 2;
+        const cssH = pState.height + padCss * 2;
+        const normW = normalizeComposerGlowWeights(config.weights).fractions;
+        const modeVal = config.style === 'comet' ? 0.0 : (config.style === 'ring' ? 1.0 : 2.0);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.uniform2f(uniforms.uResolution, cssW * dpr, cssH * dpr);
+        gl.uniform2f(uniforms.uBoxSize, pState.width * dpr, pState.height * dpr);
+        gl.uniform1f(uniforms.uDpr, dpr);
+        gl.uniform1f(uniforms.uRadius, pState.radius * dpr);
+        gl.uniform1f(uniforms.uPhase, pState.phase);
+        gl.uniform1f(uniforms.uArcFrac, arcFrac);
+        gl.uniform1f(uniforms.uMode, modeVal);
+        gl.uniform1f(uniforms.uCoreWidth, config.lineWidth * dpr);
+        gl.uniform1f(uniforms.uBloomIntensity, bloomInt);
+        gl.uniform1f(uniforms.uVisibility, pState.visibility);
+        gl.uniform1f(uniforms.uIsLight, isLightTheme ? 1.0 : 0.0);
+        gl.uniform1f(uniforms.uReducedMotion, reducedMotionActive ? 1.0 : 0.0);
+        if (uniforms.uEdgeFadeCss) gl.uniform1f(uniforms.uEdgeFadeCss, edgeFadeCss);
+        gl.uniform4f(uniforms.uWeights, normW.blue, normW.green, normW.yellow, normW.red);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        pState.drawCount += 1;
+        pState.dirtyStaticFrame = false;
+      } else {
+        if (canvas) canvas.style.display = 'none';
+        syncFallback();
+        pState.dirtyStaticFrame = false;
+      }
+
+      if (needsTick()) {
+        scheduleNext();
+      } else {
+        lastFrameMs = 0;
+      }
+    }
+
+    function scheduleNext() {
+      if (disposed || rafId !== null) return;
+      const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+      if (!rafFn) return;
+      rafId = rafFn(onFrame);
+    }
+
+    function wake() {
+      if (disposed) return;
+      if (!active || !config.enabled || isDocHidden()) {
+        cancelLoop();
+        pState.visibility = 0;
+        pState.sendActive = false;
+        hideImmediate();
+        return;
+      }
+      if (needsTick()) scheduleNext();
+    }
+
+    function onContextLost(e) {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      releaseGL();
+      gl = null;
+      engine = 'css-fallback';
+      if (canvas) canvas.style.display = 'none';
+      pState.dirtyStaticFrame = true;
+      syncFallback();
+    }
+
+    function onContextRestored() {
+      if (disposed) return;
+      if (initGL()) {
+        engine = 'webgl';
+        if (fallbackEl) {
+          fallbackEl.style.display = 'none';
+          fallbackEl.setAttribute('data-anim-state', 'paused');
+        }
+        syncGeometry();
+        wake();
+      }
+    }
+
+    function onVisibilityChange() {
+      if (isDocHidden()) {
+        cancelLoop();
+        hideImmediate();
+      } else {
+        pState.dirtyStaticFrame = true;
+        wake();
+      }
+    }
+
+    function onReducedChange(ev) {
+      reducedMotionActive = Boolean(ev?.matches);
+      pState.dirtyStaticFrame = true;
+      wake();
+    }
+
+    if (doc && stageEl && shellEl) {
+      ensureGlobalGlowStyles(doc);
+      canvas = doc.createElement('canvas');
+      canvas.className = 'ag-cg-preview-canvas';
+      canvas.setAttribute('data-ag-cg-preview', 'webgl');
+      canvas.setAttribute('aria-hidden', 'true');
+      canvas.style.display = 'none';
+
+      fallbackEl = doc.createElement('div');
+      fallbackEl.className = 'ag-cg-preview-fallback';
+      fallbackEl.setAttribute('data-ag-cg-preview', 'css-fallback');
+      fallbackEl.setAttribute('data-anim-state', 'paused');
+      fallbackEl.setAttribute('aria-hidden', 'true');
+      fallbackEl.style.display = 'none';
+
+      fallbackRingEl = doc.createElement('div');
+      fallbackRingEl.className = 'ag-composer-glow-fallback-ring';
+      fallbackHaloEl = doc.createElement('div');
+      fallbackHaloEl.className = 'ag-composer-glow-fallback-halo';
+      fallbackEl.appendChild(fallbackHaloEl);
+      fallbackEl.appendChild(fallbackRingEl);
+
+      stageEl.appendChild(canvas);
+      stageEl.appendChild(fallbackEl);
+
+      canvas.addEventListener('webglcontextlost', onContextLost, false);
+      canvas.addEventListener('webglcontextrestored', onContextRestored, false);
+
+      if (initGL()) {
+        engine = 'webgl';
+      } else {
+        engine = 'css-fallback';
+      }
+
+      if (typeof win?.matchMedia === 'function') {
+        try {
+          reducedMotionMql = win.matchMedia('(prefers-reduced-motion: reduce)');
+          reducedMotionActive = Boolean(reducedMotionMql?.matches);
+          reducedMotionMql?.addEventListener?.('change', onReducedChange);
+        } catch { }
+      }
+      doc.addEventListener?.('visibilitychange', onVisibilityChange);
+      if (typeof ResizeObserver === 'function') {
+        resizeObserver = new ResizeObserver(() => {
+          if (!disposed && active) {
+            syncGeometry();
+            wake();
+          }
+        });
+        try {
+          resizeObserver.observe(stageEl);
+          resizeObserver.observe(shellEl);
+        } catch { }
+      }
+    }
+
+    return {
+      setConfig(nextRaw) {
+        config = normalizeComposerGlowConfig(nextRaw);
+        pState.dirtyStaticFrame = true;
+        if (engine === 'css-fallback') syncFallback();
+        wake();
+      },
+      setIsLightTheme(nextLight) {
+        const next = Boolean(nextLight);
+        if (next === isLightTheme) return;
+        isLightTheme = next;
+        pState.dirtyStaticFrame = true;
+        if (engine === 'css-fallback') syncFallback();
+        wake();
+      },
+      setActive(nextActive) {
+        const next = Boolean(nextActive);
+        if (next === active) {
+          if (active) wake();
+          return;
+        }
+        active = next;
+        if (!active) {
+          cancelLoop();
+          pState.visibility = 0;
+          pState.sendActive = false;
+          hideImmediate();
+        } else {
+          pState.visibility = 1;
+          pState.dirtyStaticFrame = true;
+          syncGeometry();
+          wake();
+        }
+      },
+      triggerSendBurst() {
+        if (disposed || !active || !config.enabled) return false;
+        const ts = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        pState.sendActive = true;
+        pState.sendStartMs = ts;
+        pState.sendStartPhase = pState.phase;
+        pState.dirtyStaticFrame = true;
+        wake();
+        return true;
+      },
+      syncGeometry,
+      getMetrics: () => ({
+        active,
+        engine,
+        rafRunning: rafId !== null,
+        rafCallbackCount: pState.rafCallbackCount,
+        drawCount: pState.drawCount,
+        visibility: pState.visibility,
+        width: pState.width,
+        height: pState.height,
+        disableHalo: config.disableHalo,
+        glowIntensity: config.glowIntensity
+      }),
+      dispose() {
+        if (disposed) return;
+        disposed = true;
+        active = false;
+        cancelLoop();
+        try { resizeObserver?.disconnect?.(); } catch { }
+        resizeObserver = null;
+        try { doc?.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
+        try { reducedMotionMql?.removeEventListener?.('change', onReducedChange); } catch { }
+        reducedMotionMql = null;
+        if (canvas) {
+          try {
+            canvas.removeEventListener('webglcontextlost', onContextLost, false);
+            canvas.removeEventListener('webglcontextrestored', onContextRestored, false);
+          } catch { }
+        }
+        releaseGL();
+        gl = null;
+        try { canvas?.remove?.(); } catch { }
+        try { fallbackEl?.remove?.(); } catch { }
+        canvas = null;
+        fallbackEl = null;
+        fallbackRingEl = null;
+        fallbackHaloEl = null;
+      }
+    };
+  }
+
+  const exported = {
+    COMPOSER_GLOW_PAD_CSS,
+    COMPOSER_GLOW_EDGE_FADE_CSS,
+    COMPOSER_GLOW_STORAGE_KEY,
+    COMPOSER_GLOW_PRESETS,
+    COMPOSER_GLOW_BOUNDS,
+    COMPOSER_GLOW_DEFAULTS,
+    VERT_SRC,
+    FRAG_SRC,
+    normalizeComposerGlowWeights,
+    normalizeComposerGlowConfig,
+    createDefaultComposerGlowConfig,
+    matchColorPreset,
+    buildSpectrumGradientCss,
+    buildConicFallbackGradientCss,
+    shouldTriggerKeyboardSend,
+    resolveHostSendKeyMode,
+    discoverComposerShells,
+    createComposerGlowController,
+    createComposerGlowPreview
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = exported;
+  }
+  if (rootScope && typeof rootScope === 'object') {
+    rootScope.AGComposerGlow = exported;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));
 /**
  * 左下角当前账号胶囊与原生 Settings 收敛模块 (sidebar-account.js)
  *
@@ -98266,6 +102443,200 @@ function createSidebarAccountController(deps = {}) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { createSidebarAccountController };
 }
+  const COMPOSER_GLOW_MOD = (typeof globalThis !== 'undefined' && globalThis.AGComposerGlow)
+    || (typeof window !== 'undefined' && window.AGComposerGlow)
+    || null;
+  const COMPOSER_GLOW_LOCAL_KEY = COMPOSER_GLOW_MOD?.COMPOSER_GLOW_STORAGE_KEY || 'ag_composer_glow_prefs_v1';
+  const normalizeComposerGlowLocal = (raw) => (
+    typeof COMPOSER_GLOW_MOD?.normalizeComposerGlowConfig === 'function'
+      ? COMPOSER_GLOW_MOD.normalizeComposerGlowConfig(raw)
+      : {
+        enabled: true,
+        style: 'comet',
+        trigger: 'has-text',
+        typingPulse: true,
+        colorPreset: 'video',
+        weights: { blue: 54, green: 18, yellow: 9, red: 19 },
+        periodSec: 3.8,
+        arcRatio: 0.74,
+        lineWidth: 1.7,
+        glowIntensity: 0.92
+      }
+  );
+  let composerGlowUserEditSeq = 0;
+  let composerGlowPersistTimer = null;
+  let composerGlowToastText = '';
+  let composerGlowToastTimer = null;
+  let composerGlowChannel = null;
+  let composerGlowCtrl = null;
+
+  function readInitialComposerGlowConfig() {
+    try {
+      const hostBoot = (typeof window !== 'undefined' && window.__AGContextMeterSettings)
+        || (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterSettings);
+      const fromHost = hostBoot?.composerGlow || hostBoot?.uiPreferences?.composerGlow || null;
+      if (fromHost && typeof fromHost === 'object') {
+        return normalizeComposerGlowLocal(fromHost);
+      }
+    } catch { }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const raw = localStorage.getItem(COMPOSER_GLOW_LOCAL_KEY);
+        if (raw) return normalizeComposerGlowLocal(JSON.parse(raw));
+      }
+    } catch { }
+    return normalizeComposerGlowLocal(null);
+  }
+
+  let composerGlowConfig = readInitialComposerGlowConfig();
+
+  function flushPersistComposerGlowNow() {
+    if (composerGlowPersistTimer) {
+      clearTimeout(composerGlowPersistTimer);
+      composerGlowPersistTimer = null;
+    }
+    const snapshot = normalizeComposerGlowLocal(composerGlowConfig);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(COMPOSER_GLOW_LOCAL_KEY, JSON.stringify(snapshot));
+      }
+    } catch { }
+    if (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge()) {
+      return saveSettingsPayloadBridge({ composerGlow: snapshot });
+    }
+    return Promise.resolve({ ok: true, localOnly: true });
+  }
+
+  function schedulePersistComposerGlow() {
+    if (composerGlowPersistTimer) {
+      clearTimeout(composerGlowPersistTimer);
+    }
+    composerGlowPersistTimer = setTimeout(() => {
+      composerGlowPersistTimer = null;
+      void flushPersistComposerGlowNow();
+    }, 150);
+  }
+
+  function applyComposerGlowConfig(nextRaw, opts = {}) {
+    const isPatch = opts.isPatch === true;
+    const merged = isPatch
+      ? {
+        ...composerGlowConfig,
+        ...(nextRaw && typeof nextRaw === 'object' ? nextRaw : {}),
+        ...(nextRaw?.weights && typeof nextRaw.weights === 'object'
+          ? { weights: { ...composerGlowConfig.weights, ...nextRaw.weights } }
+          : {})
+      }
+      : nextRaw;
+    composerGlowConfig = normalizeComposerGlowLocal(merged);
+    if (!opts.fromHostRestore && !opts.fromCrossView) {
+      composerGlowUserEditSeq += 1;
+    }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(COMPOSER_GLOW_LOCAL_KEY, JSON.stringify(composerGlowConfig));
+      }
+    } catch { }
+    try {
+      if (typeof window !== 'undefined' && window.__AGContextMeterSettings && typeof window.__AGContextMeterSettings === 'object') {
+        window.__AGContextMeterSettings.composerGlow = { ...composerGlowConfig, weights: { ...composerGlowConfig.weights } };
+        if (window.__AGContextMeterSettings.uiPreferences && typeof window.__AGContextMeterSettings.uiPreferences === 'object') {
+          window.__AGContextMeterSettings.uiPreferences.composerGlow = { ...composerGlowConfig, weights: { ...composerGlowConfig.weights } };
+        }
+      }
+    } catch { }
+    if (composerGlowCtrl && typeof composerGlowCtrl.setConfig === 'function') {
+      composerGlowCtrl.setConfig(composerGlowConfig);
+    }
+    if (opts.broadcast !== false) {
+      try {
+        composerGlowChannel?.postMessage?.({ type: 'composerGlowUpdate', config: composerGlowConfig });
+      } catch { }
+    }
+    if (opts.persist !== false) {
+      if (opts.immediatePersist === true) {
+        void flushPersistComposerGlowNow();
+      } else {
+        schedulePersistComposerGlow();
+      }
+    }
+    syncHostSettingsUi();
+    return { ...composerGlowConfig, weights: { ...composerGlowConfig.weights } };
+  }
+
+  function resetComposerGlowConfig() {
+    const defCfg = typeof COMPOSER_GLOW_MOD?.createDefaultComposerGlowConfig === 'function'
+      ? COMPOSER_GLOW_MOD.createDefaultComposerGlowConfig()
+      : normalizeComposerGlowLocal(null);
+    composerGlowToastText = t('composerGlow.reset.done');
+    if (composerGlowToastTimer) clearTimeout(composerGlowToastTimer);
+    composerGlowToastTimer = setTimeout(() => {
+      composerGlowToastText = '';
+      composerGlowToastTimer = null;
+    }, 2400);
+    return applyComposerGlowConfig(defCfg, { isPatch: false, persist: true, immediatePersist: true, broadcast: true });
+  }
+
+  function onComposerGlowStorageSync(ev) {
+    if (state.disposed || !ev || ev.key !== COMPOSER_GLOW_LOCAL_KEY || !ev.newValue) return;
+    try {
+      const parsed = JSON.parse(ev.newValue);
+      applyComposerGlowConfig(parsed, { isPatch: false, persist: false, broadcast: false, fromCrossView: true });
+    } catch { }
+  }
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', onComposerGlowStorageSync);
+  }
+  if (typeof BroadcastChannel === 'function') {
+    try {
+      composerGlowChannel = new BroadcastChannel('ag_composer_glow_channel');
+      composerGlowChannel.onmessage = (ev) => {
+        if (state.disposed) return;
+        if (ev?.data?.type === 'composerGlowUpdate' && ev.data.config) {
+          applyComposerGlowConfig(ev.data.config, { isPatch: false, persist: false, broadcast: false, fromCrossView: true });
+        }
+      };
+    } catch {
+      composerGlowChannel = null;
+    }
+  }
+
+  if (COMPOSER_GLOW_MOD && typeof COMPOSER_GLOW_MOD.createComposerGlowController === 'function') {
+    composerGlowCtrl = COMPOSER_GLOW_MOD.createComposerGlowController({
+      document: typeof document !== 'undefined' ? document : null,
+      window: typeof window !== 'undefined' ? window : null,
+      initialConfig: composerGlowConfig,
+      watchDocumentMutations: false,
+      getIsLightTheme: () => isLightWorkspaceThemeNow(),
+      getExtraComposers: () => {
+        try {
+          const panes = typeof discoverVisibleSessionPanes === 'function' ? discoverVisibleSessionPanes() : [];
+          return panes.map((p) => p?.composerEl).filter(Boolean);
+        } catch {
+          return [];
+        }
+      }
+    });
+    try { composerGlowCtrl.start(); } catch { }
+    const disposeComposerGlowHook = () => {
+      if (composerGlowPersistTimer) {
+        clearTimeout(composerGlowPersistTimer);
+        composerGlowPersistTimer = null;
+      }
+      if (composerGlowToastTimer) {
+        clearTimeout(composerGlowToastTimer);
+        composerGlowToastTimer = null;
+      }
+      try { window?.removeEventListener?.('storage', onComposerGlowStorageSync); } catch { }
+      try { composerGlowChannel?.close?.(); } catch { }
+      composerGlowChannel = null;
+      try { composerGlowCtrl?.dispose?.(); } catch { }
+      composerGlowCtrl = null;
+    };
+    activeDisposers.add(disposeComposerGlowHook);
+    earlyDisposeHooks.push(disposeComposerGlowHook);
+  }
   let nsHostToastText = '';
   let nsHostToastTimer = null;
   let nsEnhanceRestoreArmed = false;
@@ -99787,8 +104158,23 @@ if (typeof module !== 'undefined' && module.exports) {
       },
       getCompactionProgressSnapshot: () => buildCompactionProgressSnapshot(),
       getAccountsPageSnapshot: () => buildHostAccountsPageSnapshot(),
+      getComposerGlowSnapshot: () => ({
+        config: { ...composerGlowConfig, weights: { ...composerGlowConfig.weights } },
+        lang: currentPanelLanguage || 'zh-CN',
+        isLightTheme: isLightWorkspaceThemeNow(),
+        toastMessage: composerGlowToastText || ''
+      }),
+      onComposerGlowChange: (patch) => {
+        applyComposerGlowConfig(patch, { isPatch: true, persist: true, broadcast: true });
+      },
+      onComposerGlowReset: () => {
+        resetComposerGlowConfig();
+      },
       onHostModalVisibilityChange: (isOpen) => {
         hostSettingsModalOpen = Boolean(isOpen);
+        if (composerGlowCtrl && typeof composerGlowCtrl.setHostOverlayHidden === 'function') {
+          composerGlowCtrl.setHostOverlayHidden(hostSettingsModalOpen);
+        }
         if (hostSettingsModalOpen) {
           syncHostAccentCssVar?.({ force: true });
           void refreshHostAccentFromConfigBridge?.();
@@ -100025,6 +104411,7 @@ if (typeof module !== 'undefined' && module.exports) {
             perTurnQuotaStatsEnabled: Boolean(perTurnQuotaStatsEnabled),
             directBackupAccountQuotaQueryEnabled: Boolean(directBackupAccountQuotaQueryEnabled),
             barFontScale,
+            composerBarAlign,
             footerContrast,
             capsuleMetricFontSize,
             nextPromptEnabled: Boolean(nextPromptEnabled),
@@ -100279,6 +104666,20 @@ if (typeof module !== 'undefined' && module.exports) {
               void saveSettingsPayloadBridge?.({ uiPreferences: { barFontScale } });
               renderComposerStatusBar();
               renderTurnFooterStats();
+            }
+            syncHostSettingsUi();
+          }
+          return;
+        }
+        if (key === 'composerBarAlign') {
+          if (['center', 'right', 'spread'].includes(value)) {
+            const changed = value !== composerBarAlign;
+            composerBarAlign = value;
+            try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_composer_bar_align', composerBarAlign); } catch { }
+            if (changed) {
+              applyBarTypographyAndContrastPrefs();
+              void saveSettingsPayloadBridge?.({ uiPreferences: { composerBarAlign } });
+              renderComposerStatusBar();
             }
             syncHostSettingsUi();
           }
@@ -115476,7 +119877,8 @@ function initCrossSessionInsightsControls() {
   const HOST_SETTINGS_NAV_IDS = Object.freeze([
     'ag-cm-host-settings-nav',
     'ag-cm-host-settings-compact-nav',
-    'ag-cm-host-settings-accounts-nav'
+    'ag-cm-host-settings-accounts-nav',
+    'ag-cm-host-settings-glow-nav'
   ]);
 
   function isNativeNavBtnSelected(btn) {
@@ -115579,9 +119981,10 @@ function initCrossSessionInsightsControls() {
       if (token === '${NAV_ID}') return 'ag-cm-host-settings-nav';
       if (token === '${NAV_COMPACT_ID}') return 'ag-cm-host-settings-compact-nav';
       if (token === '${NAV_ACCOUNTS_ID}') return 'ag-cm-host-settings-accounts-nav';
+      if (token === '${NAV_GLOW_ID}') return 'ag-cm-host-settings-glow-nav';
       return 'ag-cm-placeholder';
     });
-    const activeBlockRe = /#ag-cm-host-settings-(?:nav|compact-nav|accounts-nav)\[data-active="true"\][^{]*\{([^}]*)\}/g;
+    const activeBlockRe = /#ag-cm-host-settings-(?:nav|compact-nav|accounts-nav|glow-nav)\[data-active="true"\][^{]*\{([^}]*)\}/g;
     let m;
     while ((m = activeBlockRe.exec(normalized)) !== null) {
       if (/font-weight\s*:\s*(?:[6-9]\d\d|bold|bolder)/i.test(m[1])) {
@@ -139830,7 +144233,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       contextBudget: effectiveContextBudget,
       model: modelName,
       modelLabel: modelName,
-      version: typeof METER_DISPLAY_VERSION === 'string' ? METER_DISPLAY_VERSION : 'v0.9.8'
+      version: typeof METER_DISPLAY_VERSION === 'string' ? METER_DISPLAY_VERSION : 'v0.9.9'
     };
     const mergedData = sessionViewsMockDataOverrideForTest
       ? { ...baseData, ...sessionViewsMockDataOverrideForTest }
@@ -153120,7 +157523,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '0895954c4f311f38',
+    buildId: '3c2693a6405348d9',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
@@ -154452,6 +158855,34 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     },
     getHostSettingsStateForTest: () => (hostSettingsCtrl ? hostSettingsCtrl.getStateForTest() : null),
     syncHostSettingsForTest: () => (hostSettingsCtrl ? hostSettingsCtrl.syncModalMount() : false),
+    openHostComposerGlowPage: (opts = {}) => (hostSettingsCtrl ? hostSettingsCtrl.openHostComposerGlowPage(opts) : { ok: false }),
+    getComposerBarAlign: () => composerBarAlign,
+    setComposerBarAlign: (val, opts = {}) => {
+      if (!['center', 'right', 'spread'].includes(val)) return composerBarAlign;
+      composerBarAlign = val;
+      try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_composer_bar_align', composerBarAlign); } catch { }
+      applyBarTypographyAndContrastPrefs({ force: true });
+      if (opts.persist !== false) {
+        void saveSettingsPayloadBridge?.({ uiPreferences: { composerBarAlign } });
+      }
+      renderComposerStatusBar();
+      syncHostSettingsUi();
+      return composerBarAlign;
+    },
+    composerGlow: {
+      getConfig: () => ({ ...composerGlowConfig, weights: { ...composerGlowConfig.weights } }),
+      setConfig: (patch, opts = {}) => applyComposerGlowConfig(patch, { isPatch: opts.replace !== true, persist: opts.persist !== false, immediatePersist: opts.immediatePersist === true, broadcast: opts.broadcast !== false }),
+      resetConfig: () => resetComposerGlowConfig(),
+      getMetrics: () => (composerGlowCtrl ? composerGlowCtrl.getMetrics() : null),
+      resetMetrics: () => (composerGlowCtrl ? composerGlowCtrl.resetMetrics() : undefined),
+      syncTargets: () => (composerGlowCtrl ? composerGlowCtrl.syncTargets() : 0),
+      triggerSendBurst: () => (composerGlowCtrl ? composerGlowCtrl.triggerSendBurstForTest() : false),
+      setHostSendKeyModeForTest: (mode) => composerGlowCtrl?.setHostSendKeyModeForTest?.(mode),
+      setReducedMotionForTest: (val) => composerGlowCtrl?.setReducedMotionForTest?.(val),
+      simulateContextLostForTest: () => composerGlowCtrl?.simulateContextLostForTest?.(),
+      simulateContextRestoredForTest: () => composerGlowCtrl?.simulateContextRestoredForTest?.(),
+      flushPersistForTest: () => flushPersistComposerGlowNow()
+    },
     applyInheritedHotReloadStateForTest: (saved) => applyInheritedHotReloadState(saved),
     formatNativeSlashCommandPayloadForTest: (cmd) => formatNativeSlashCommandPayload(cmd),
     inspectNativeSlashCommandEditorStateForTest: (editor, cmd) => inspectNativeSlashCommandEditorState(editor, cmd),
