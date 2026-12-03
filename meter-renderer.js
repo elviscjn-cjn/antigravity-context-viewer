@@ -487,9 +487,10 @@
       quotaState.autoPaused = false;
       if (typeof scheduleQuotaAutoRefresh === 'function') scheduleQuotaAutoRefresh();
     }
+    let persistPromise = Promise.resolve({ ok: true });
     if (opts.persist !== false) {
       try {
-        void saveSettingsPayloadBridge?.({
+        const maybePromise = saveSettingsPayloadBridge?.({
           autoQuotaRefreshEnabled,
           autoQuotaRefreshIntervalMin,
           perTurnQuotaStatsEnabled,
@@ -501,18 +502,23 @@
             directBackupAccountQuotaQueryEnabled
           }
         });
+        if (maybePromise && typeof maybePromise.then === 'function') {
+          persistPromise = maybePromise;
+        }
       } catch { }
     }
     try { renderQuotaBoard?.(Date.now(), { animate: false }); } catch { }
     try { renderTurnFooterStats?.(); } catch { }
     try { renderAccountsOverviewSection?.(); } catch { }
     try { syncHostSettingsUi?.(); } catch { }
-    return {
+    const result = {
       autoQuotaRefreshEnabled,
       autoQuotaRefreshIntervalMin,
       perTurnQuotaStatsEnabled,
       directBackupAccountQuotaQueryEnabled
     };
+    Object.defineProperty(result, 'persistPromise', { value: persistPromise, enumerable: false });
+    return result;
   }
   // 实时速度显示口径（PR #130 / Issue #114）：streaming = 纯流式，e2e = 端到端含首字；设置页、测试钩子共用同一入口
   function setSpeedDisplayModeUnified(value, opts = {}) {
@@ -29403,6 +29409,16 @@ function translateBackendText(text) {
       ? `Quota refresh failed (${okN} ok / ${failN} failed): ${translatedDetail}`
       : `額度重新整理部分或全部失敗（成功 ${okN} / 失敗 ${failN}）：${translatedDetail}`;
   }
+  if (trimmed === '用 Google 登录添加账号需要开启「允许插件直接请求 Google 接口（有封号风险）」。也可以先在 Antigravity 里登录这个账号，再点「导入当前账号」，不需要开启。') {
+    return currentPanelLanguage === 'en'
+      ? 'Adding an account with Google sign-in requires enabling "Allow plugin to query Google APIs directly (account ban risk)". Alternatively, sign in to that account in Antigravity first and click "Import Current" without enabling it.'
+      : '用 Google 登入新增帳號需要開啟「允許外掛直接請求 Google 介面（有封號風險）」。也可以先在 Antigravity 裡登入這個帳號，再點「匯入目前帳號」，不需要開啟。';
+  }
+  if (trimmed === '需要开启「允许插件直接请求 Google 接口（有封号风险）」，或者切换到该账号') {
+    return currentPanelLanguage === 'en'
+      ? 'Requires enabling "Allow plugin to query Google APIs directly (account ban risk)", or switching to that account.'
+      : '需要開啟「允許外掛直接請求 Google 介面（有封號風險）」，或者切換到該帳號';
+  }
   // 防止英文模式下未知中文后端文本泄漏造成中英混杂拼接
   if (currentPanelLanguage === 'en' && /[\u4e00-\u9fa5]/.test(trimmed)) {
     return 'Backend operation failed (see desktop log for details)';
@@ -49769,8 +49785,11 @@ try {
       openTopLayerDirectApiModal({
         mode: 'next_prompt_confirm',
         onConfirm: () => {
-          setAutoQuotaSettingsUnified({ directBackupAccountQuotaQueryEnabled: true }, { persist: true });
-          void setNextPromptEnabledState(true, { persist: true });
+          void (async () => {
+            const saved = setAutoQuotaSettingsUnified({ directBackupAccountQuotaQueryEnabled: true }, { persist: true });
+            try { await saved?.persistPromise; } catch { }
+            await setNextPromptEnabledState(true, { persist: true });
+          })();
         },
         onCancel: () => {
           if (chk) chk.checked = false;
@@ -91670,8 +91689,11 @@ if (typeof module !== 'undefined' && module.exports) {
           })();
         },
         onConfirm: () => {
-          setAutoQuotaSettingsUnified({ directBackupAccountQuotaQueryEnabled: true }, { persist: true });
-          void triggerOAuthAddAccount({ ...opts, afterDirectConfirm: true });
+          void (async () => {
+            const saved = setAutoQuotaSettingsUnified({ directBackupAccountQuotaQueryEnabled: true }, { persist: true });
+            try { await saved?.persistPromise; } catch { }
+            await triggerOAuthAddAccount({ ...opts, afterDirectConfirm: true });
+          })();
         }
       });
       return { ok: false, blockedByPolicy: true, reason: 'direct_query_disabled' };
@@ -143521,7 +143543,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: 'a5c152b123da78e0',
+    buildId: '7cf36dc1dc59370f',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

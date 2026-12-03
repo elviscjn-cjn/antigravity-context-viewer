@@ -1459,3 +1459,27 @@ test('macOS --force-mac-asar 安装与还原后按需自动 ad-hoc 重签并复�
   assert.match(resFailed.error, /permission denied/);
   assert.match(resFailed.manualCmd, /codesign --force --sign - --preserve-metadata=entitlements/);
 });
+
+test('Linux resolveAsarTarget 自动发现 ~/.local/opt/antigravity* 并按版本降序优先', () => {
+  const { resolveAsarTarget } = require('./asar-engine');
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-linux-asar-opt-'));
+  try {
+    const oldAsar = path.join(tmpHome, '.local', 'opt', 'antigravity-app-2.36.0', 'resources', 'app.asar');
+    const newAsar = path.join(tmpHome, '.local', 'opt', 'antigravity-app-2.37.0', 'resources', 'app.asar');
+    fs.mkdirSync(path.dirname(oldAsar), { recursive: true });
+    fs.mkdirSync(path.dirname(newAsar), { recursive: true });
+    fs.writeFileSync(oldAsar, 'old');
+    fs.writeFileSync(newAsar, 'new');
+
+    const res = resolveAsarTarget(null, {
+      platform: 'linux',
+      homeDir: tmpHome,
+      disableSystemProbe: true,
+      useRecordedManifest: false
+    });
+    assert.equal(res.ok, true);
+    assert.equal(res.asarPath, path.resolve(newAsar));
+  } finally {
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
+});

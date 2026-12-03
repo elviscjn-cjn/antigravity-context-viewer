@@ -538,7 +538,42 @@ function getSavedCustomAsarPath(options = {}) {
 }
 
 /**
- * 兜底探测运行中的 Antigravity 进程路径、Windows 卸载注册表、macOS ps 或 Linux which 入口（PR #137）
+ * 收集 Linux `~/.local/opt/antigravity*` 下指定相对路径候选（版本号降序优先，方便自动命中最新桌面版）
+ */
+function collectLinuxOptSubpaths(subPathGroups, options = {}) {
+  const home = options.homeDir || os.homedir();
+  const fsImpl = options.fs || getRawFs();
+  const pathMod = options.path || path;
+  const groups = Array.isArray(subPathGroups?.[0]) ? subPathGroups : [subPathGroups];
+  const results = [];
+  const seen = new Set();
+  const pushSegments = (baseDir) => {
+    for (const segs of groups) {
+      if (!Array.isArray(segs) || !segs.length) continue;
+      const cand = pathMod.join(baseDir, ...segs);
+      if (!seen.has(cand)) {
+        seen.add(cand);
+        results.push(cand);
+      }
+    }
+  };
+  const optDir = pathMod.join(home, '.local', 'opt');
+  pushSegments(pathMod.join(optDir, 'antigravity'));
+  try {
+    if (fsImpl.existsSync(optDir) && typeof fsImpl.readdirSync === 'function') {
+      const entries = fsImpl.readdirSync(optDir)
+        .filter((name) => /^antigravity(?:[-_].*)?$/i.test(String(name || '')))
+        .sort((a, b) => String(b).localeCompare(String(a), undefined, { numeric: true, sensitivity: 'base' }));
+      for (const name of entries) {
+        pushSegments(pathMod.join(optDir, String(name)));
+      }
+    }
+  } catch {}
+  return results;
+}
+
+/**
+ * 兜底探测运行中的 Antigravity 进程路径、Windows 卸载注册表、macOS ps 或 Linux 进程/PATH/.desktop 入口（PR #137）
  */
 const SYSTEM_ASAR_PROBE_TTL_MS = 60 * 1000;
 const systemAsarProbeCache = new Map();
@@ -596,13 +631,66 @@ function probeInstalledAsarPaths(options = {}) {
         }
       }
     } else {
-      const out = execFileSync('which', ['antigravity'], { timeout: 2000, encoding: 'utf8' });
-      for (const line of String(out || '').split(/\r?\n/)) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-        candidates.push(trimmed);
-        try { candidates.push(rawFs.realpathSync(trimmed)); } catch {}
-      }
+      // a) 优先探测运行中的 Antigravity / language_server 进程参数
+      try {
+        const psOut = execFileSync('ps', ['-eo', 'args='], { timeout: 2000, encoding: 'utf8' });
+        for (const line of String(psOut || '').split(/\r?\n/)) {
+          const trimmed = line.trim();
+          if (!trimmed || (!/antigravity/i.test(trimmed) && !/\/resources\/bin\/language_server\b/i.test(trimmed))) continue;
+          const lsMatch = trimmed.match(/^(.*?\/resources\/bin\/language_server)(?:\s|$)/);
+          if (lsMatch?.[1]) {
+            const derivedAsar = path.resolve(lsMatch[1].trim(), '..', '..', 'app.asar');
+            candidates.push(derivedAsar);
+          }
+          const asarMatch = trimmed.match(/(?:^|\s|--app=)(["']?)((?:\/[^\s"']+|"[^"]+"|'[^']+')\/resources\/app\.asar)\1/);
+          if (asarMatch?.[2]) {
+            candidates.push(asarMatch[2].replace(/^["']|["']$/g, ''));
+          }
+          const exeMatch = trimmed.match(/^(?:"([^"]+)"|'([^']+)'|(\S+))/);
+          const exeTok = exeMatch ? (exeMatch[1] || exeMatch[2] || exeMatch[3] || '').trim() : '';
+          if (exeTok && /antigravity/i.test(exeTok) && exeTok.startsWith('/')) {
+            candidates.push(exeTok);
+            try { candidates.push(rawFs.realpathSync(exeTok)); } catch {}
+          }
+        }
+      } catch {}
+      // b) PATH 中的 antigravity 软链或启动器
+      try {
+        const whichOut = execFileSync('which', ['antigravity'], { timeout: 2000, encoding: 'utf8' });
+        for (const line of String(whichOut || '').split(/\r?\n/)) {
+          const trimmed = line.trim();
+          if (!trimmed) continue;
+          candidates.push(trimmed);
+          try { candidates.push(rawFs.realpathSync(trimmed)); } catch {}
+        }
+      } catch {}
+      // c) XDG 桌面快捷方式 (.desktop) Exec 入口
+      try {
+        const home = options.homeDir || os.homedir();
+        const desktopDirs = [
+          path.join(home, '.local', 'share', 'applications'),
+          '/usr/share/applications',
+          '/usr/local/share/applications'
+        ];
+        for (const dDir of desktopDirs) {
+          try {
+            if (!rawFs.existsSync(dDir)) continue;
+            for (const fname of rawFs.readdirSync(dDir)) {
+              if (!/antigravity.*\.desktop$/i.test(String(fname || ''))) continue;
+              const content = rawFs.readFileSync(path.join(dDir, String(fname)), 'utf8');
+              const execMatch = content.match(/^Exec=(.+)$/m);
+              if (!execMatch?.[1]) continue;
+              const rawCmd = execMatch[1].trim().replace(/^env(?:\s+[A-Za-z_][A-Za-z0-9_]*=\S+)*\s+/, '');
+              const binMatch = rawCmd.match(/^(?:"([^"]+)"|'([^']+)'|(\S+))/);
+              const binTok = binMatch ? (binMatch[1] || binMatch[2] || binMatch[3] || '').trim() : '';
+              if (binTok && binTok.startsWith('/')) {
+                candidates.push(binTok);
+                try { candidates.push(rawFs.realpathSync(binTok)); } catch {}
+              }
+            }
+          } catch {}
+        }
+      } catch {}
     }
   } catch {}
   for (const item of candidates) {
@@ -979,8 +1067,11 @@ function resolveAsarTarget(customPath = null, options = {}) {
     );
   } else {
     candidates.push(
+      ...collectLinuxOptSubpaths(['resources', 'app.asar'], { homeDir: home, fs: rawFs }),
       '/opt/antigravity/resources/app.asar',
+      '/opt/Antigravity/resources/app.asar',
       '/usr/lib/antigravity/resources/app.asar',
+      '/usr/local/lib/antigravity/resources/app.asar',
       '/usr/share/antigravity/resources/app.asar',
       path.join(home, '.local', 'share', 'antigravity', 'resources', 'app.asar')
     );
@@ -1075,6 +1166,7 @@ module.exports = {
   getSavedCustomAsarPath,
   saveConfiguredCustomAsarPath,
   clearConfiguredCustomAsarPath,
+  collectLinuxOptSubpaths,
   probeInstalledAsarPaths,
   probeWindowsFallbackAsarCandidates,
   resolveAsarTarget,

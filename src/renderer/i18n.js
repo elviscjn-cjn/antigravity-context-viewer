@@ -3477,6 +3477,16 @@ function translateBackendText(text) {
       ? `Quota refresh failed (${okN} ok / ${failN} failed): ${translatedDetail}`
       : `額度重新整理部分或全部失敗（成功 ${okN} / 失敗 ${failN}）：${translatedDetail}`;
   }
+  if (trimmed === '用 Google 登录添加账号需要开启「允许插件直接请求 Google 接口（有封号风险）」。也可以先在 Antigravity 里登录这个账号，再点「导入当前账号」，不需要开启。') {
+    return currentPanelLanguage === 'en'
+      ? 'Adding an account with Google sign-in requires enabling "Allow plugin to query Google APIs directly (account ban risk)". Alternatively, sign in to that account in Antigravity first and click "Import Current" without enabling it.'
+      : '用 Google 登入新增帳號需要開啟「允許外掛直接請求 Google 介面（有封號風險）」。也可以先在 Antigravity 裡登入這個帳號，再點「匯入目前帳號」，不需要開啟。';
+  }
+  if (trimmed === '需要开启「允许插件直接请求 Google 接口（有封号风险）」，或者切换到该账号') {
+    return currentPanelLanguage === 'en'
+      ? 'Requires enabling "Allow plugin to query Google APIs directly (account ban risk)", or switching to that account.'
+      : '需要開啟「允許外掛直接請求 Google 介面（有封號風險）」，或者切換到該帳號';
+  }
   // 防止英文模式下未知中文后端文本泄漏造成中英混杂拼接
   if (currentPanelLanguage === 'en' && /[\u4e00-\u9fa5]/.test(trimmed)) {
     return 'Backend operation failed (see desktop log for details)';

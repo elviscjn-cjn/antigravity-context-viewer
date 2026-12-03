@@ -522,3 +522,41 @@ test('macOS Mach-O arm64 适配：embed.FS 槽位解析、0~4 档切换、中文
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Linux resolveStandaloneAgyPath、resolveTargetBinaries 与精确 language_server 进程识别', () => {
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-linux-enhance-'));
+  try {
+    const lsPath = path.join(tmpHome, '.local', 'opt', 'antigravity-app-2.37.0', 'resources', 'bin', 'language_server');
+    const agyPath = path.join(tmpHome, '.local', 'bin', 'agy');
+    fs.mkdirSync(path.dirname(lsPath), { recursive: true });
+    fs.mkdirSync(path.dirname(agyPath), { recursive: true });
+    fs.writeFileSync(lsPath, 'ls');
+    fs.writeFileSync(agyPath, 'agy');
+
+    assert.equal(enhance.resolveStandaloneAgyPath('', tmpHome, 'linux', { isolated: true }), agyPath);
+    const targets = enhance.resolveTargetBinaries({
+      platform: 'linux',
+      homeDir: tmpHome,
+      skipProcessCheck: true
+    });
+    assert.equal(targets.length, 2);
+    assert.equal(targets[0].id, 'desktop');
+    assert.equal(targets[0].path, lsPath);
+    assert.equal(targets[1].id, 'cli');
+    assert.equal(targets[1].path, agyPath);
+
+    const samplePs = [
+      `  4123 Thu Dec  3 21:00:00 2026 ${lsPath} --standalone --subclient_type hub`,
+      `  4124 Thu Dec  3 21:00:01 2026 /opt/unrelated-tool/bin/language_server --port 9999`,
+      `  4125 Thu Dec  3 21:00:02 2026 ${agyPath} --chat`
+    ].join('\n');
+    const parsed = enhance.parseLinuxPsOutput(samplePs, { disableProcExe: true });
+    assert.equal(parsed.length, 3);
+    assert.equal(enhance.isExactLinuxLanguageServerProcess(parsed[0].path, [lsPath]), true);
+    assert.equal(enhance.isExactLinuxLanguageServerProcess(parsed[1].path, [lsPath]), false);
+    assert.equal(enhance.isExactLinuxLanguageServerProcess(parsed[2].path, [lsPath], false), false);
+    assert.equal(enhance.isExactLinuxLanguageServerProcess(parsed[2].path, [lsPath], true), true);
+  } finally {
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
+});

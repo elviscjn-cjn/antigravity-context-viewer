@@ -843,7 +843,15 @@ function resolveAntigravityExecutable(options = {}) {
       pathMod.join(home, 'Applications', 'Antigravity.app', 'Contents', 'MacOS', 'Antigravity')
     );
   } else {
-    candidates.push('/opt/antigravity/antigravity', '/usr/bin/antigravity', pathMod.join(home, '.local', 'bin', 'antigravity'));
+    const { collectLinuxOptSubpaths } = require('./asar-engine');
+    candidates.push(
+      ...collectLinuxOptSubpaths([['antigravity'], ['Antigravity']], { homeDir: home, fs: fsImpl, path: pathMod }),
+      '/opt/antigravity/antigravity',
+      '/opt/Antigravity/antigravity',
+      '/usr/lib/antigravity/antigravity',
+      '/usr/bin/antigravity',
+      pathMod.join(home, '.local', 'bin', 'antigravity')
+    );
   }
 
   for (const cand of candidates) {

@@ -305,7 +305,7 @@ function buildManualCdpRestartGuidance(customPath = null, options = {}) {
     lines: [
       '检测到 Antigravity 客户端正在运行，但未开启 CDP 远程调试端口（v2.33.0+ 默认关闭）。',
       '   为避免中断当前会话与未保存状态，插件不会自动结束您的客户端进程。',
-      '   请手动完全退出 Antigravity（macOS 按 Cmd + Q / Windows 右键托盘退出），然后使用以下命令重新启动：',
+      '   请手动完全退出 Antigravity（macOS 按 Cmd + Q / Windows 右键托盘退出 / Linux 请完全关闭客户端窗口与进程），然后使用以下命令重新启动：',
       `   ${cmd}`,
       '   或改用持久化安装（免 CDP 调试端口）：node cli.js install'
     ]

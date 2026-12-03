@@ -487,9 +487,10 @@
       quotaState.autoPaused = false;
       if (typeof scheduleQuotaAutoRefresh === 'function') scheduleQuotaAutoRefresh();
     }
+    let persistPromise = Promise.resolve({ ok: true });
     if (opts.persist !== false) {
       try {
-        void saveSettingsPayloadBridge?.({
+        const maybePromise = saveSettingsPayloadBridge?.({
           autoQuotaRefreshEnabled,
           autoQuotaRefreshIntervalMin,
           perTurnQuotaStatsEnabled,
@@ -501,18 +502,23 @@
             directBackupAccountQuotaQueryEnabled
           }
         });
+        if (maybePromise && typeof maybePromise.then === 'function') {
+          persistPromise = maybePromise;
+        }
       } catch { }
     }
     try { renderQuotaBoard?.(Date.now(), { animate: false }); } catch { }
     try { renderTurnFooterStats?.(); } catch { }
     try { renderAccountsOverviewSection?.(); } catch { }
     try { syncHostSettingsUi?.(); } catch { }
-    return {
+    const result = {
       autoQuotaRefreshEnabled,
       autoQuotaRefreshIntervalMin,
       perTurnQuotaStatsEnabled,
       directBackupAccountQuotaQueryEnabled
     };
+    Object.defineProperty(result, 'persistPromise', { value: persistPromise, enumerable: false });
+    return result;
   }
   // 实时速度显示口径（PR #130 / Issue #114）：streaming = 纯流式，e2e = 端到端含首字；设置页、测试钩子共用同一入口
   function setSpeedDisplayModeUnified(value, opts = {}) {
@@ -17219,8 +17225,11 @@
       openTopLayerDirectApiModal({
         mode: 'next_prompt_confirm',
         onConfirm: () => {
-          setAutoQuotaSettingsUnified({ directBackupAccountQuotaQueryEnabled: true }, { persist: true });
-          void setNextPromptEnabledState(true, { persist: true });
+          void (async () => {
+            const saved = setAutoQuotaSettingsUnified({ directBackupAccountQuotaQueryEnabled: true }, { persist: true });
+            try { await saved?.persistPromise; } catch { }
+            await setNextPromptEnabledState(true, { persist: true });
+          })();
         },
         onCancel: () => {
           if (chk) chk.checked = false;
@@ -37181,8 +37190,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           })();
         },
         onConfirm: () => {
-          setAutoQuotaSettingsUnified({ directBackupAccountQuotaQueryEnabled: true }, { persist: true });
-          void triggerOAuthAddAccount({ ...opts, afterDirectConfirm: true });
+          void (async () => {
+            const saved = setAutoQuotaSettingsUnified({ directBackupAccountQuotaQueryEnabled: true }, { persist: true });
+            try { await saved?.persistPromise; } catch { }
+            await triggerOAuthAddAccount({ ...opts, afterDirectConfirm: true });
+          })();
         }
       });
       return { ok: false, blockedByPolicy: true, reason: 'direct_query_disabled' };

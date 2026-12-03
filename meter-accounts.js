@@ -1087,7 +1087,7 @@ function getSqliteSyncCtor() {
 function resolveSystemNodeBinary() {
   const candidates = process.platform === 'win32'
     ? ['node.exe', 'node']
-    : ['/usr/local/bin/node', '/opt/homebrew/bin/node', 'node'];
+    : ['/usr/local/bin/node', '/opt/homebrew/bin/node', '/usr/bin/node', 'node'];
   for (const cand of candidates) {
     try {
       const out = spawnSync(cand, ['-e', 'require("node:sqlite");console.log("ok")'], { encoding: 'utf8', timeout: 3000, windowsHide: true });
@@ -1248,15 +1248,129 @@ public class AgCredMan {
 "@
 `;
 
+function parseKeyringSecretString(rawOut) {
+  const out = String(rawOut || '').trim();
+  if (!out) return null;
+  const raw = out.startsWith('go-keyring-base64:')
+    ? Buffer.from(out.slice('go-keyring-base64:'.length), 'base64').toString('utf8')
+    : out;
+  try { return JSON.parse(raw); } catch { return raw; }
+}
+
+const LINUX_KEYRING_SERVICE = 'gemini';
+const LINUX_KEYRING_USER = 'antigravity';
+const LINUX_KEYRING_LABEL = "Password for 'antigravity' on 'gemini'";
+const LINUX_SECRET_READ_PY = [
+  'import sys',
+  `attrs = {'service': '${LINUX_KEYRING_SERVICE}', 'username': '${LINUX_KEYRING_USER}'}`,
+  'try:',
+  '  import secretstorage',
+  '  bus = secretstorage.dbus_init()',
+  '  try:',
+  '    col = secretstorage.get_default_collection(bus)',
+  '    if col.is_locked():',
+  '      col.unlock()',
+  '    items = list(secretstorage.search_items(bus, attrs))',
+  '    if not items:',
+  '      sys.exit(3)',
+  '    it = items[0]',
+  '    if it.is_locked():',
+  '      it.unlock()',
+  '    sec = it.get_secret()',
+  "    sys.stdout.write(sec.decode('utf-8') if isinstance(sec, bytes) else str(sec))",
+  '    sys.exit(0)',
+  '  finally:',
+  '    try: bus.close()',
+  '    except Exception: pass',
+  'except ImportError:',
+  '  pass',
+  'except SystemExit:',
+  '  raise',
+  'except Exception as e:',
+  '  sys.stderr.write(str(e))',
+  '  sys.exit(2)',
+  'try:',
+  '  import gi',
+  "  gi.require_version('Secret', '1')",
+  '  from gi.repository import Secret',
+  "  schema = Secret.Schema.new('org.freedesktop.Secret.Generic', Secret.SchemaFlags.DONT_MATCH_NAME, {'service': Secret.SchemaAttributeType.STRING, 'username': Secret.SchemaAttributeType.STRING})",
+  '  val = Secret.password_lookup_sync(schema, attrs, None)',
+  '  if val is None:',
+  '    sys.exit(3)',
+  '  sys.stdout.write(val)',
+  '  sys.exit(0)',
+  'except ImportError:',
+  '  sys.exit(4)',
+  'except SystemExit:',
+  '  raise',
+  'except Exception as e:',
+  '  sys.stderr.write(str(e))',
+  '  sys.exit(2)'
+].join('\n');
+
+const LINUX_SECRET_WRITE_PY = [
+  'import sys',
+  `attrs = {'service': '${LINUX_KEYRING_SERVICE}', 'username': '${LINUX_KEYRING_USER}'}`,
+  `label = ${JSON.stringify(LINUX_KEYRING_LABEL)}`,
+  'secret_text = sys.stdin.read()',
+  'try:',
+  '  import secretstorage',
+  '  bus = secretstorage.dbus_init()',
+  '  try:',
+  '    col = secretstorage.get_default_collection(bus)',
+  '    if col.is_locked():',
+  '      col.unlock()',
+  '    items = list(secretstorage.search_items(bus, attrs))',
+  "    raw = secret_text.encode('utf-8')",
+  '    if items:',
+  '      it = items[0]',
+  '      if it.is_locked():',
+  '        it.unlock()',
+  '      it.set_secret(raw)',
+  '    else:',
+  "      col.create_item(label, attrs, raw, replace=True, content_type='text/plain')",
+  '    sys.exit(0)',
+  '  finally:',
+  '    try: bus.close()',
+  '    except Exception: pass',
+  'except ImportError:',
+  '  pass',
+  'except SystemExit:',
+  '  raise',
+  'except Exception as e:',
+  '  sys.stderr.write(str(e))',
+  '  sys.exit(2)',
+  'try:',
+  '  import gi',
+  "  gi.require_version('Secret', '1')",
+  '  from gi.repository import Secret',
+  "  schema = Secret.Schema.new('org.freedesktop.Secret.Generic', Secret.SchemaFlags.DONT_MATCH_NAME, {'service': Secret.SchemaAttributeType.STRING, 'username': Secret.SchemaAttributeType.STRING})",
+  '  ok = Secret.password_store_sync(schema, attrs, Secret.COLLECTION_DEFAULT, label, secret_text, None)',
+  '  sys.exit(0 if ok else 2)',
+  'except ImportError:',
+  '  sys.exit(4)',
+  'except SystemExit:',
+  '  raise',
+  'except Exception as e:',
+  '  sys.stderr.write(str(e))',
+  '  sys.exit(2)'
+].join('\n');
+
 function createDefaultSystemCredentialStore(dirs = {}) {
+  const platform = dirs.platform || process.platform;
+  const disableOsKeyring = Boolean(dirs.disableOsKeyring);
+  const spawnSyncImpl = typeof dirs.spawnSync === 'function' ? dirs.spawnSync : spawnSync;
+  const linuxSecretBackend = dirs.linuxSecretBackend || null;
   const homeDir = dirs.homeDir || os.homedir();
-  const appDataDir = dirs.appDataDir || process.env.APPDATA || path.join(homeDir, 'AppData', 'Roaming');
-  const desktopDbPath = dirs.desktopDbPath || (process.platform === 'darwin'
-    ? path.join(homeDir, 'Library', 'Application Support', 'Antigravity', 'User', 'globalStorage', 'state.vscdb')
-    : path.join(appDataDir, 'Antigravity', 'User', 'globalStorage', 'state.vscdb'));
-  const ideDbPath = dirs.ideDbPath || (process.platform === 'darwin'
-    ? path.join(homeDir, 'Library', 'Application Support', 'Antigravity IDE', 'User', 'globalStorage', 'state.vscdb')
-    : path.join(appDataDir, 'Antigravity IDE', 'User', 'globalStorage', 'state.vscdb'));
+  const appDataDir = dirs.appDataDir || (
+    platform === 'win32'
+      ? ((!dirs.homeDir && process.env.APPDATA) || path.join(homeDir, 'AppData', 'Roaming'))
+      : (platform === 'darwin'
+        ? path.join(homeDir, 'Library', 'Application Support')
+        : ((!dirs.homeDir && process.env.XDG_CONFIG_HOME) || path.join(homeDir, '.config')))
+  );
+  const desktopDbPath = dirs.desktopDbPath || path.join(appDataDir, 'Antigravity', 'User', 'globalStorage', 'state.vscdb');
+  const ideDbPath = dirs.ideDbPath || path.join(appDataDir, 'Antigravity IDE', 'User', 'globalStorage', 'state.vscdb');
   const googleAccountsPath = path.join(homeDir, '.gemini', 'google_accounts.json');
   const oauthCredsPath = path.join(homeDir, '.gemini', 'oauth_creds.json');
   const jetskiTokenPath = path.join(homeDir, '.gemini', 'jetski-standalone-oauth-token');
@@ -1268,9 +1382,9 @@ function createDefaultSystemCredentialStore(dirs = {}) {
     },
 
     readWindowsSystemCredential() {
-      if (process.platform !== 'win32') return null;
+      if (platform !== 'win32') return null;
       const script = `${WIN_CREDMGR_PS_PREFIX}\n$v = [AgCredMan]::ReadUtf8('gemini:antigravity')\nif ($null -ne $v) { [Console]::Out.Write($v) }\n`;
-      const res = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '-'], {
+      const res = spawnSyncImpl('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '-'], {
         input: script,
         encoding: 'utf8',
         timeout: 6000,
@@ -1281,11 +1395,11 @@ function createDefaultSystemCredentialStore(dirs = {}) {
     },
 
     writeWindowsSystemCredential(payloadObj) {
-      if (process.platform !== 'win32') return { ok: false, skipped: true };
+      if (platform !== 'win32') return { ok: false, skipped: true };
       const jsonStr = typeof payloadObj === 'string' ? payloadObj : JSON.stringify(payloadObj);
       const b64 = Buffer.from(jsonStr, 'utf8').toString('base64');
       const script = `${WIN_CREDMGR_PS_PREFIX}\n$raw = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64}'))\n$ok = [AgCredMan]::WriteUtf8('gemini:antigravity', 'antigravity', $raw)\nif (-not $ok) { exit 2 }\n`;
-      const res = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '-'], {
+      const res = spawnSyncImpl('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '-'], {
         input: script,
         encoding: 'utf8',
         timeout: 6000,
@@ -1297,18 +1411,17 @@ function createDefaultSystemCredentialStore(dirs = {}) {
     },
 
     readMacKeychainCredential() {
-      if (process.platform !== 'darwin') return null;
+      if (platform !== 'darwin') return null;
       try {
         const out = execFileSync('/usr/bin/security', ['find-generic-password', '-s', 'gemini', '-a', 'antigravity', '-w'], { encoding: 'utf8', timeout: 4000 }).trim();
-        const raw = out.startsWith('go-keyring-base64:') ? Buffer.from(out.slice('go-keyring-base64:'.length), 'base64').toString('utf8') : out;
-        try { return JSON.parse(raw); } catch { return raw; }
+        return parseKeyringSecretString(out);
       } catch {
         return null;
       }
     },
 
     writeMacKeychainCredential(payloadObj) {
-      if (process.platform !== 'darwin') return { ok: false, skipped: true };
+      if (platform !== 'darwin') return { ok: false, skipped: true };
       try {
         const jsonStr = typeof payloadObj === 'string' ? payloadObj : JSON.stringify(payloadObj);
         const encoded = `go-keyring-base64:${Buffer.from(jsonStr, 'utf8').toString('base64')}`;
@@ -1319,12 +1432,103 @@ function createDefaultSystemCredentialStore(dirs = {}) {
       }
     },
 
+    readLinuxSecretCredential() {
+      if (platform !== 'linux' || disableOsKeyring) return null;
+      if (typeof linuxSecretBackend?.read === 'function') {
+        try {
+          const raw = linuxSecretBackend.read();
+          if (raw === null || raw === undefined) return null;
+          return typeof raw === 'object' ? raw : parseKeyringSecretString(raw);
+        } catch {
+          return null;
+        }
+      }
+      try {
+        const stRes = spawnSyncImpl('secret-tool', ['lookup', 'service', LINUX_KEYRING_SERVICE, 'username', LINUX_KEYRING_USER], {
+          encoding: 'utf8',
+          timeout: 4000
+        });
+        if (stRes && stRes.status === 0 && stRes.stdout) {
+          return parseKeyringSecretString(stRes.stdout);
+        }
+        if (stRes && !stRes.error && stRes.status === 1) {
+          return null;
+        }
+      } catch { }
+      for (const pyBin of ['python3', '/usr/bin/python3']) {
+        try {
+          const pyRes = spawnSyncImpl(pyBin, ['-c', LINUX_SECRET_READ_PY], {
+            encoding: 'utf8',
+            timeout: 5000
+          });
+          if (pyRes && pyRes.status === 0 && pyRes.stdout) {
+            return parseKeyringSecretString(pyRes.stdout);
+          }
+          if (pyRes && !pyRes.error && pyRes.status === 3) {
+            return null;
+          }
+        } catch { }
+      }
+      return null;
+    },
+
+    writeLinuxSecretCredential(payloadObj) {
+      if (platform !== 'linux' || disableOsKeyring) return { ok: false, skipped: true };
+      const jsonStr = typeof payloadObj === 'string' ? payloadObj : JSON.stringify(payloadObj);
+      if (typeof linuxSecretBackend?.write === 'function') {
+        try {
+          const res = linuxSecretBackend.write(jsonStr, payloadObj);
+          return (res && typeof res === 'object' && 'ok' in res) ? res : { ok: Boolean(res !== false), backend: 'mock' };
+        } catch (e) {
+          return { ok: false, error: e?.message || String(e) };
+        }
+      }
+      let lastErr = '';
+      try {
+        const stRes = spawnSyncImpl(
+          'secret-tool',
+          ['store', `--label=${LINUX_KEYRING_LABEL}`, 'service', LINUX_KEYRING_SERVICE, 'username', LINUX_KEYRING_USER],
+          { input: jsonStr, encoding: 'utf8', timeout: 5000 }
+        );
+        if (stRes && stRes.status === 0) {
+          return { ok: true, backend: 'secret-tool' };
+        }
+        if (stRes?.error?.code !== 'ENOENT') {
+          lastErr = String(stRes?.stderr || stRes?.error?.message || '').trim();
+        }
+      } catch (e) {
+        lastErr = e?.message || String(e);
+      }
+      for (const pyBin of ['python3', '/usr/bin/python3']) {
+        try {
+          const pyRes = spawnSyncImpl(pyBin, ['-c', LINUX_SECRET_WRITE_PY], {
+            input: jsonStr,
+            encoding: 'utf8',
+            timeout: 6000
+          });
+          if (pyRes && pyRes.status === 0) {
+            return { ok: true, backend: pyBin };
+          }
+          if (pyRes && !pyRes.error && pyRes.status !== 4) {
+            lastErr = String(pyRes.stderr || `exit ${pyRes.status}`).trim();
+          }
+        } catch (e) {
+          lastErr = e?.message || String(e);
+        }
+      }
+      return {
+        ok: false,
+        error: `未找到可用的 Linux Secret Service 工具或密钥环未解锁（需安装 libsecret-tools 或 python3-secretstorage / python3-gi）${lastErr ? `: ${lastErr}` : ''}`
+      };
+    },
+
     captureSnapshot() {
       const snap = {
         capturedAtMs: Date.now(),
-        platform: process.platform,
+        platform,
         winCred: this.readWindowsSystemCredential(),
         macCred: this.readMacKeychainCredential(),
+        linuxCred: this.readLinuxSecretCredential(),
         desktopDbRows: readStateDbItems(desktopDbPath, [
           'antigravityUnifiedStateSync.oauthToken',
           'antigravityUnifiedStateSync.userStatus',
@@ -1360,7 +1564,7 @@ function createDefaultSystemCredentialStore(dirs = {}) {
         ...(email ? { id_token_email: email } : {}),
         ...(idToken ? { id_token: idToken } : {})
       };
-      if (process.platform === 'win32' && idToken && Buffer.byteLength(JSON.stringify(systemPayload), 'utf8') > 2500) {
+      if (platform === 'win32' && idToken && Buffer.byteLength(JSON.stringify(systemPayload), 'utf8') > 2500) {
         systemPayload = {
           token: systemPayload.token,
           auth_method: 'consumer',
@@ -1369,12 +1573,15 @@ function createDefaultSystemCredentialStore(dirs = {}) {
       }
 
       const stepResults = {};
-      if (process.platform === 'win32') {
+      if (platform === 'win32') {
         stepResults.osCred = this.writeWindowsSystemCredential(systemPayload);
         if (!stepResults.osCred.ok) return { ok: false, stage: 'windows_credmgr', ...stepResults };
-      } else if (process.platform === 'darwin') {
+      } else if (platform === 'darwin') {
         stepResults.osCred = this.writeMacKeychainCredential(systemPayload);
         if (!stepResults.osCred.ok) return { ok: false, stage: 'macos_keychain', ...stepResults };
+      } else if (platform === 'linux' && !disableOsKeyring) {
+        stepResults.osCred = this.writeLinuxSecretCredential(systemPayload);
+        if (!stepResults.osCred.ok) return { ok: false, stage: 'linux_keyring', ...stepResults };
       }
 
       // 2. Desktop / IDE state.vscdb Protobuf 同步写入
@@ -1429,10 +1636,12 @@ function createDefaultSystemCredentialStore(dirs = {}) {
     restoreSnapshot(snap) {
       if (!snap || typeof snap !== 'object') return { ok: false, error: '无有效回滚快照' };
       try {
-        if (process.platform === 'win32' && snap.winCred) {
+        if (platform === 'win32' && snap.winCred) {
           this.writeWindowsSystemCredential(snap.winCred);
-        } else if (process.platform === 'darwin' && snap.macCred) {
+        } else if (platform === 'darwin' && snap.macCred) {
           this.writeMacKeychainCredential(snap.macCred);
+        } else if (platform === 'linux' && !disableOsKeyring && snap.linuxCred) {
+          this.writeLinuxSecretCredential(snap.linuxCred);
         }
         if (fs.existsSync(desktopDbPath) && snap.desktopDbRows) {
           writeStateDbItems(desktopDbPath, snap.desktopDbRows);
@@ -2407,10 +2616,15 @@ function createAccountsManager(options = {}) {
   const homeDir = options.homeDir || (autoIsolateHome ? path.join(stateDir, '_isolated_home') : os.homedir());
   const resolvedAppDataDir = options.appDataDir || (autoIsolateHome ? path.join(stateDir, '_isolated_appdata') : undefined);
   const credStore = options.credentialStore || createDefaultSystemCredentialStore({
+    platform: options.platform,
     homeDir,
     appDataDir: resolvedAppDataDir,
     desktopDbPath: options.desktopDbPath,
-    ideDbPath: options.ideDbPath
+    ideDbPath: options.ideDbPath,
+    disableOsKeyring: options.disableOsKeyring !== undefined
+      ? Boolean(options.disableOsKeyring)
+      : (autoIsolateHome && !options.linuxSecretBackend),
+    linuxSecretBackend: options.linuxSecretBackend
   });
   const customFetch = options.fetch || null;
   const nowFn = typeof options.now === 'function' ? options.now : () => Date.now();
@@ -2596,7 +2810,11 @@ function createAccountsManager(options = {}) {
     try {
       const collectorMod = require('./meter-collector');
       if (typeof collectorMod?.getPluginSettings === 'function') {
-        const saved = collectorMod.getPluginSettings(stateDir);
+        const settingsDir = options.agDir
+          || (explicitStateDir && (isTempIsolatedDir(explicitStateDir) || fs.existsSync(path.join(explicitStateDir, 'custom_plan_v1.json')))
+            ? explicitStateDir
+            : undefined);
+        const saved = collectorMod.getPluginSettings(settingsDir);
         return saved?.directBackupAccountQuotaQueryEnabled === true;
       }
     } catch { }
@@ -3229,7 +3447,10 @@ function createAccountsManager(options = {}) {
       const paths = credStore.getPaths();
       const winCred = credStore.readWindowsSystemCredential();
       const macCred = credStore.readMacKeychainCredential();
-      const osCred = winCred || macCred || null;
+      const linuxCred = typeof credStore.readLinuxSecretCredential === 'function'
+        ? credStore.readLinuxSecretCredential()
+        : null;
+      const osCred = winCred || macCred || linuxCred || null;
       const dbItems = fs.existsSync(paths.desktopDbPath)
         ? readStateDbItems(paths.desktopDbPath, ['antigravityUnifiedStateSync.oauthToken', 'antigravityUnifiedStateSync.userStatus'])
         : {};
@@ -3249,7 +3470,7 @@ function createAccountsManager(options = {}) {
         return { ok: false, error: '当前本机未检测到可用 Antigravity 登录凭据' };
       }
 
-      let email = dbUser?.email || decodeJwtEmail(idToken) || normalizeEmail(ga?.active || '');
+      let email = dbUser?.email || decodeJwtEmail(idToken) || normalizeEmail(osCred?.id_token_email || '') || normalizeEmail(ga?.active || '');
       let name = dbUser?.name || '';
       let rawAvatar = decodeJwtPicture(idToken) || '';
       if (typeof getHostUserStatusFn === 'function') {

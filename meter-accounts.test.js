@@ -3672,3 +3672,189 @@ test('动态读取已安装客户端版本号并拼装官方一致 User-Agent，
     'antigravity/hub/2.36.0 (os_type=windows; arch=amd64)'
   );
 });
+
+test('directBackupAccountQuotaQueryEnabled 从 agDir/custom_plan_v1.json 正确读取且不影响临时目录测试隔离', async () => {
+  const tmpRoot = makeTempDir('acm-oauth-settings-dir-');
+  const agDir = path.join(tmpRoot, 'ag-dir');
+  const separateStateDir = path.join(tmpRoot, 'state-dir');
+  const isolatedTmpDir = path.join(tmpRoot, 'isolated-state');
+  fs.mkdirSync(agDir, { recursive: true });
+  fs.mkdirSync(separateStateDir, { recursive: true });
+  fs.mkdirSync(isolatedTmpDir, { recursive: true });
+  const prevAgDirEnv = process.env.AG_DIR;
+  try {
+    collector.savePluginSettings({ directBackupAccountQuotaQueryEnabled: true }, agDir);
+    assert.equal(fs.existsSync(path.join(separateStateDir, 'custom_plan_v1.json')), false);
+
+    // 1) 真实目录结构下，stateDir 与 custom_plan_v1.json 所在 agDir 分离时，startOAuthLogin 应放行直连开关
+    let mgr = null;
+    mgr = accountsMod.createAccountsManager({
+      agDir,
+      stateDir: separateStateDir,
+      credentialStore: makeMockCredStore(),
+      oauthClientId: 'test-client-id',
+      oauthClientSecret: 'test-client-secret'
+    });
+    const allowedRes = await mgr.startOAuthLogin({
+      openExternal: async () => {
+        mgr.cancelOAuthLogin();
+      }
+    });
+    assert.notEqual(allowedRes.reason, 'direct_query_disabled');
+    assert.notEqual(allowedRes.blockedByPolicy, true);
+    assert.equal(allowedRes.cancelled, true);
+
+    // 2) 当设置写入 AG_DIR 但测试传入独立的临时 stateDir（无 custom_plan_v1.json）时，仍保持隔离拦截
+    process.env.AG_DIR = agDir;
+    const isolatedMgr = accountsMod.createAccountsManager({
+      stateDir: isolatedTmpDir,
+      credentialStore: makeMockCredStore(),
+      oauthClientId: 'test-client-id',
+      oauthClientSecret: 'test-client-secret'
+    });
+    const blockedRes = await isolatedMgr.startOAuthLogin();
+    assert.equal(blockedRes.ok, false);
+    assert.equal(blockedRes.blockedByPolicy, true);
+    assert.equal(blockedRes.reason, 'direct_query_disabled');
+  } finally {
+    if (prevAgDirEnv === undefined) delete process.env.AG_DIR;
+    else process.env.AG_DIR = prevAgDirEnv;
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('Linux 凭据存储默认路径、secret-tool / python3 Secret Service 读写回滚与 importFromCurrentClient 适配', async () => {
+  const tmpRoot = makeTempDir('acm-linux-cred-');
+  const fakeHome = path.join(tmpRoot, 'home');
+  const stateDir = path.join(tmpRoot, 'state');
+  const customXdg = path.join(tmpRoot, 'xdg-cfg');
+  fs.mkdirSync(fakeHome, { recursive: true });
+  fs.mkdirSync(stateDir, { recursive: true });
+  const prevXdg = process.env.XDG_CONFIG_HOME;
+  try {
+    // 1) Linux state.vscdb 默认路径与 XDG_CONFIG_HOME 解析
+    const homeStore = accountsMod.createDefaultSystemCredentialStore({ platform: 'linux', homeDir: fakeHome });
+    assert.equal(
+      homeStore.getPaths().desktopDbPath,
+      path.join(fakeHome, '.config', 'Antigravity', 'User', 'globalStorage', 'state.vscdb')
+    );
+    assert.equal(
+      homeStore.getPaths().ideDbPath,
+      path.join(fakeHome, '.config', 'Antigravity IDE', 'User', 'globalStorage', 'state.vscdb')
+    );
+    process.env.XDG_CONFIG_HOME = customXdg;
+    const xdgStore = accountsMod.createDefaultSystemCredentialStore({ platform: 'linux' });
+    assert.equal(
+      xdgStore.getPaths().desktopDbPath,
+      path.join(customXdg, 'Antigravity', 'User', 'globalStorage', 'state.vscdb')
+    );
+    if (prevXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = prevXdg;
+
+    // 2) 通过 mock linuxSecretBackend 验证 importFromCurrentClient + captureSnapshot + applyCredential + restoreSnapshot
+    const futureIso = new Date(Date.now() + 3600000).toISOString();
+    let keyringPayload = {
+      token: { access_token: 'old-acc-tok', token_type: 'Bearer', refresh_token: 'old-ref-tok', expiry: futureIso },
+      auth_method: 'consumer',
+      id_token_email: 'old@example.com'
+    };
+    const backend = {
+      read: () => keyringPayload,
+      write: (rawJson) => {
+        keyringPayload = JSON.parse(rawJson);
+        return { ok: true, backend: 'mock' };
+      }
+    };
+    const linuxMgr = accountsMod.createAccountsManager({
+      platform: 'linux',
+      stateDir,
+      homeDir: fakeHome,
+      linuxSecretBackend: backend
+    });
+    const imp = await linuxMgr.importFromCurrentClient();
+    assert.equal(imp.ok, true);
+    assert.equal(imp.account.email, 'old@example.com');
+
+    const credStore = accountsMod.createDefaultSystemCredentialStore({
+      platform: 'linux',
+      homeDir: fakeHome,
+      linuxSecretBackend: backend
+    });
+    const snap = credStore.captureSnapshot();
+    assert.equal(snap.platform, 'linux');
+    assert.equal(snap.linuxCred?.id_token_email, 'old@example.com');
+
+    const applied = credStore.applyCredential({
+      email: 'new@example.com',
+      name: 'New User',
+      accessToken: 'new-acc-tok',
+      refreshToken: 'new-ref-tok',
+      expiresAt: futureIso
+    });
+    assert.equal(applied.ok, true);
+    assert.equal(applied.stepResults.osCred.ok, true);
+    assert.equal(keyringPayload.id_token_email, 'new@example.com');
+    assert.equal(keyringPayload.token.refresh_token, 'new-ref-tok');
+
+    const restored = credStore.restoreSnapshot(snap);
+    assert.equal(restored.ok, true);
+    assert.equal(keyringPayload.id_token_email, 'old@example.com');
+    assert.equal(keyringPayload.token.refresh_token, 'old-ref-tok');
+
+    // 3) stub spawnSync 验证 secret-tool 与 ENOENT 时回退 python3（密钥仅通过 stdin input 传递）
+    const calls = [];
+    const encodedInitial = `go-keyring-base64:${Buffer.from(JSON.stringify({ id_token_email: 'st@example.com', token: { refresh_token: 'st-ref' } }), 'utf8').toString('base64')}`;
+    const secretToolStore = accountsMod.createDefaultSystemCredentialStore({
+      platform: 'linux',
+      homeDir: fakeHome,
+      spawnSync: (cmd, args, opts) => {
+        calls.push({ cmd, args, input: opts?.input });
+        if (cmd === 'secret-tool' && args[0] === 'lookup') {
+          return { status: 0, stdout: encodedInitial, stderr: '' };
+        }
+        if (cmd === 'secret-tool' && args[0] === 'store') {
+          return { status: 0, stdout: '', stderr: '' };
+        }
+        return { status: 1, stdout: '', stderr: 'unexpected' };
+      }
+    });
+    const readSt = secretToolStore.readLinuxSecretCredential();
+    assert.equal(readSt.id_token_email, 'st@example.com');
+    const writeSt = secretToolStore.writeLinuxSecretCredential({ id_token_email: 'st2@example.com', token: { refresh_token: 'secret-via-stdin' } });
+    assert.equal(writeSt.ok, true);
+    assert.equal(writeSt.backend, 'secret-tool');
+    const stWriteCall = calls.find(c => c.cmd === 'secret-tool' && c.args[0] === 'store');
+    assert.ok(stWriteCall);
+    assert.equal(stWriteCall.args.some(a => String(a).includes('secret-via-stdin')), false, '密钥绝不能出现在 CLI 参数中');
+    assert.match(String(stWriteCall.input || ''), /secret-via-stdin/);
+
+    const pyCalls = [];
+    const pyFallbackStore = accountsMod.createDefaultSystemCredentialStore({
+      platform: 'linux',
+      homeDir: fakeHome,
+      spawnSync: (cmd, args, opts) => {
+        pyCalls.push({ cmd, args, input: opts?.input });
+        if (cmd === 'secret-tool') {
+          return { status: null, error: Object.assign(new Error('not found'), { code: 'ENOENT' }) };
+        }
+        if (cmd === 'python3') {
+          if (opts?.input) return { status: 0, stdout: '', stderr: '' };
+          return { status: 0, stdout: JSON.stringify({ id_token_email: 'py@example.com' }), stderr: '' };
+        }
+        return { status: 1, stdout: '', stderr: '' };
+      }
+    });
+    assert.equal(pyFallbackStore.readLinuxSecretCredential()?.id_token_email, 'py@example.com');
+    const pyWrite = pyFallbackStore.writeLinuxSecretCredential({ token: { refresh_token: 'py-stdin-secret' } });
+    assert.equal(pyWrite.ok, true);
+    assert.equal(pyWrite.backend, 'python3');
+    const pyWriteCall = pyCalls.find(c => c.cmd === 'python3' && c.input);
+    assert.ok(pyWriteCall);
+    assert.equal(pyWriteCall.args.some(a => String(a).includes('py-stdin-secret')), false);
+    assert.match(String(pyWriteCall.input || ''), /py-stdin-secret/);
+  } finally {
+    if (prevXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = prevXdg;
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
