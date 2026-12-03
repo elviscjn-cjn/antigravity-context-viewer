@@ -1037,3 +1037,53 @@ test('底栏挂载防呆: 不得误插进横排分栏右侧且错位后可自愈
     api.dispose();
   }
 });
+
+test('openHostSettingsPage 未传 onResolved 时，点击原生设置按钮异步打开弹窗后仍自动轮询并切换至 Context Meter', async () => {
+  const hostSettingsSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'host-settings.js'), 'utf8');
+  const h = createHostSettingsTestHarness();
+  const api = h.sandbox.__AGContextMeter;
+  api.dispose();
+
+  const nativeSettingsBtn = h.createMockNode('button');
+  nativeSettingsBtn.setAttribute('data-testid', 'settings-button');
+  nativeSettingsBtn.textContent = '设置';
+  nativeSettingsBtn.addEventListener('click', () => {
+    setTimeout(() => {
+      h.mountHostSettingsModal();
+    }, 35);
+  });
+  h.bodyNode.appendChild(nativeSettingsBtn);
+
+  const localSandbox = {
+    window: h.sandbox.window,
+    document: h.sandbox.document,
+    setTimeout,
+    clearTimeout,
+    MutationObserver: h.sandbox.MutationObserver,
+    console
+  };
+  vm.createContext(localSandbox);
+  vm.runInContext(`${hostSettingsSrc}\nthis.__createCtrl = createHostSettingsController;`, localSandbox);
+
+  const ctrl = localSandbox.__createCtrl({
+    mountSettingsContent: (shadow) => {
+      const box = h.createMockNode('div');
+      box.id = 'ag-ns-root';
+      shadow.appendChild(box);
+    }
+  });
+
+  try {
+    const res = ctrl.openHostSettingsPage({ page: 'settings' });
+    assert.equal(res.pending, true);
+    assert.equal(res.mode, 'host_opening');
+
+    await new Promise((resolve) => setTimeout(resolve, 140));
+    const st = ctrl.getStateForTest();
+    assert.equal(st.mounted, true, '异步弹窗出现后应挂载 Context Meter 导航项');
+    assert.equal(st.selected, true, '未传 onResolved 时也应自动切换至 Context Meter 设置页');
+    assert.equal(st.pageHidden, false, 'Context Meter 内容面板应处于可见状态');
+  } finally {
+    ctrl.dispose();
+  }
+});

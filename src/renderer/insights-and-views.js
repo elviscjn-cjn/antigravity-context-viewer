@@ -3398,6 +3398,23 @@
         }
       }
 
+      if (kind === 'before-projects' && !useRowWrapper && grandParent && directParent !== sidebarRoot) {
+        const directTag = String(directParent.tagName || '').toUpperCase();
+        const directMatches = officialNavBtns.filter((b) => b.parentElement === directParent).length;
+        const docRef = targetNode.ownerDocument || sidebarRoot;
+        if (
+          directMatches === 0
+          && directTag !== 'ASIDE'
+          && directTag !== 'NAV'
+          && grandParent !== docRef?.body
+          && grandParent !== docRef?.documentElement
+        ) {
+          parent = grandParent;
+          referenceRow = directParent;
+          insertBefore = directParent;
+        }
+      }
+
       return {
         parent,
         insertBefore,
@@ -9001,11 +9018,13 @@
         && boundSidebarContainer
         && boundSidebarContainer.isConnected
         && lastAnchor?.parent?.isConnected
+        && lastAnchor?.anchorKind === 'after-customizations'
         && !pageCtrl.getState().active
         && !profileActive
       ) {
         return true;
       }
+      const prevAnchorKind = lastAnchor?.anchorKind || '';
       lastSyncMountThemeSig = themeSigNow;
       if (nextLang) {
         lang = resolvedNextLang;
@@ -9094,10 +9113,16 @@
           }
           mountNode = sidebarRowEl;
         } else {
+          if (sidebarRowEl && sidebarRowEl !== sidebarBtnEl) {
+            try { sidebarRowEl.remove?.(); } catch { }
+          }
           sidebarRowEl = sidebarBtnEl;
         }
 
-        if (mountNode.parentElement !== anchor.parent) {
+        const needsReinsert = mountNode.parentElement !== anchor.parent
+          || (anchor.insertBefore && anchor.insertBefore !== mountNode && mountNode.nextSibling !== anchor.insertBefore)
+          || (anchor.anchorKind === 'after-customizations' && prevAnchorKind !== 'after-customizations');
+        if (needsReinsert) {
           if (typeof anchor.parent.insertBefore === 'function') {
             anchor.parent.insertBefore(mountNode, anchor.insertBefore || null);
           } else {

@@ -14587,7 +14587,10 @@
       if (typeof window?.__agContextMeterViews?.openProfileHome === 'function') {
         if (pTokens) pTokens.hidden = true;
         if (profileHomeEnabled) {
-          openPersonalProfileHome({ trigger: 'showPanel' });
+          const targetSubtab = activeTokenView === 'requests' || activeTokenView === 'models' || activeTokenView === 'cost'
+            ? activeTokenView
+            : 'tokens';
+          openPersonalProfileHome({ trigger: 'showPanel', subtab: targetSubtab });
         }
         return;
       }
@@ -39599,7 +39602,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const pTok = el('panel-tokens');
       if (pTok) pTok.hidden = true;
       if (!profileHomeEnabled) return false;
-      const res = openPersonalProfileHome({ trigger: anchorId || 'capsule-popover' });
+      const targetSubtab = activeTokenView === 'requests' || activeTokenView === 'models' || activeTokenView === 'cost'
+        ? activeTokenView
+        : 'tokens';
+      const res = openPersonalProfileHome({ trigger: anchorId || 'capsule-popover', subtab: targetSubtab });
       return Boolean(res?.handled);
     }
     const panelId = kind === 'quota' ? 'panel-quota' : (kind === 'tokens' ? 'panel-tokens' : 'panel');

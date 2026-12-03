@@ -171,6 +171,12 @@ test('Integration Wiring: all 11 newly inlined modules have real non-comment run
   assert.match(mainJs, /quota7d:\s*b7/);
   assert.match(mainJs, /formatTurnFooterCompactLine\(\{\s*taskQuotaObservation:\s*summary\s*\}/);
   assert.match(mainJs, /AGMorphIndicatorToolbar\??\.stripComposerQuotaMoreBadge/);
+  assert.match(mainJs, /if\s*\(target\s*===\s*'tokens'\)[\s\S]{0,420}openPersonalProfileHome\(\{\s*trigger:\s*'showPanel',\s*subtab:\s*targetSubtab\s*\}\)/);
+  assert.match(mainJs, /if\s*\(kind\s*===\s*'tokens'[\s\S]{0,420}openPersonalProfileHome\(\{\s*trigger:\s*anchorId\s*\|\|\s*'capsule-popover',\s*subtab:\s*targetSubtab\s*\}\)/);
+  assert.doesNotMatch(
+    readUtf8('src/renderer/host-settings.js'),
+    /if\s*\(typeof opts\.onResolved === 'function'\)\s*\{\s*const mySeq = \+\+pendingOpenSeq/
+  );
   // 6. AGQuickModelEffortPicker removed (Regression #2: native model selector 100% untouched)
   assert.equal(fs.existsSync(path.join(ROOT, 'src/renderer/quick-model-effort-picker.js')), false, 'quick-model-effort-picker.js must be deleted');
   assert.doesNotMatch(mainJs, /AGQuickModelEffortPicker|syncQuickModelEffortPicker/);

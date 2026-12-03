@@ -47137,7 +47137,10 @@ try {
       if (typeof window?.__agContextMeterViews?.openProfileHome === 'function') {
         if (pTokens) pTokens.hidden = true;
         if (profileHomeEnabled) {
-          openPersonalProfileHome({ trigger: 'showPanel' });
+          const targetSubtab = activeTokenView === 'requests' || activeTokenView === 'models' || activeTokenView === 'cost'
+            ? activeTokenView
+            : 'tokens';
+          openPersonalProfileHome({ trigger: 'showPanel', subtab: targetSubtab });
         }
         return;
       }
@@ -87958,29 +87961,31 @@ function createHostSettingsController(deps = {}) {
           }
           return { ok: false, mode: 'fallback', reason: 'host_page_presentation_failed' };
         }
-        if (typeof opts.onResolved === 'function') {
-          const mySeq = ++pendingOpenSeq;
-          const startedAt = Date.now();
-          const pollWait = () => {
-            if (disposed || mySeq !== pendingOpenSeq) return;
-            if (syncModalMount()) {
-              const ok = activateHostPage(opts);
-              if (ok && verifyHostPagePresented()) {
-                clearPendingOpenWaiter();
-                opts.onResolved({ ok: true, mode: 'host', reason: lastMountDiagnostic });
-                return;
-              }
-            }
-            if (Date.now() - startedAt >= 650) {
+        const mySeq = ++pendingOpenSeq;
+        const startedAt = Date.now();
+        const pollWait = () => {
+          if (disposed || mySeq !== pendingOpenSeq) return;
+          if (syncModalMount()) {
+            const ok = activateHostPage(opts);
+            if (ok && verifyHostPagePresented()) {
               clearPendingOpenWaiter();
-              opts.onResolved({ ok: false, mode: 'fallback', reason: lastMountDiagnostic || 'host_settings_modal_timeout' });
+              if (typeof opts.onResolved === 'function') {
+                opts.onResolved({ ok: true, mode: 'host', reason: lastMountDiagnostic });
+              }
               return;
             }
-            pendingOpenTimer = setTimeout(pollWait, 25);
-          };
-          pendingOpenTimer = setTimeout(pollWait, 20);
-          return { ok: false, pending: true, mode: 'host_opening', reason: 'awaiting_host_modal_mount' };
-        }
+          }
+          if (Date.now() - startedAt >= 650) {
+            clearPendingOpenWaiter();
+            if (typeof opts.onResolved === 'function') {
+              opts.onResolved({ ok: false, mode: 'fallback', reason: lastMountDiagnostic || 'host_settings_modal_timeout' });
+            }
+            return;
+          }
+          pendingOpenTimer = setTimeout(pollWait, 25);
+        };
+        pendingOpenTimer = setTimeout(pollWait, 20);
+        return { ok: false, pending: true, mode: 'host_opening', reason: 'awaiting_host_modal_mount' };
       }
     }
     return { ok: false, mode: 'fallback', reason: lastMountDiagnostic || 'host_settings_unavailable' };
@@ -121287,6 +121292,23 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         }
       }
 
+      if (kind === 'before-projects' && !useRowWrapper && grandParent && directParent !== sidebarRoot) {
+        const directTag = String(directParent.tagName || '').toUpperCase();
+        const directMatches = officialNavBtns.filter((b) => b.parentElement === directParent).length;
+        const docRef = targetNode.ownerDocument || sidebarRoot;
+        if (
+          directMatches === 0
+          && directTag !== 'ASIDE'
+          && directTag !== 'NAV'
+          && grandParent !== docRef?.body
+          && grandParent !== docRef?.documentElement
+        ) {
+          parent = grandParent;
+          referenceRow = directParent;
+          insertBefore = directParent;
+        }
+      }
+
       return {
         parent,
         insertBefore,
@@ -126890,11 +126912,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         && boundSidebarContainer
         && boundSidebarContainer.isConnected
         && lastAnchor?.parent?.isConnected
+        && lastAnchor?.anchorKind === 'after-customizations'
         && !pageCtrl.getState().active
         && !profileActive
       ) {
         return true;
       }
+      const prevAnchorKind = lastAnchor?.anchorKind || '';
       lastSyncMountThemeSig = themeSigNow;
       if (nextLang) {
         lang = resolvedNextLang;
@@ -126983,10 +127007,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           }
           mountNode = sidebarRowEl;
         } else {
+          if (sidebarRowEl && sidebarRowEl !== sidebarBtnEl) {
+            try { sidebarRowEl.remove?.(); } catch { }
+          }
           sidebarRowEl = sidebarBtnEl;
         }
 
-        if (mountNode.parentElement !== anchor.parent) {
+        const needsReinsert = mountNode.parentElement !== anchor.parent
+          || (anchor.insertBefore && anchor.insertBefore !== mountNode && mountNode.nextSibling !== anchor.insertBefore)
+          || (anchor.anchorKind === 'after-customizations' && prevAnchorKind !== 'after-customizations');
+        if (needsReinsert) {
           if (typeof anchor.parent.insertBefore === 'function') {
             anchor.parent.insertBefore(mountNode, anchor.insertBefore || null);
           } else {
@@ -128638,7 +128668,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       const pTok = el('panel-tokens');
       if (pTok) pTok.hidden = true;
       if (!profileHomeEnabled) return false;
-      const res = openPersonalProfileHome({ trigger: anchorId || 'capsule-popover' });
+      const targetSubtab = activeTokenView === 'requests' || activeTokenView === 'models' || activeTokenView === 'cost'
+        ? activeTokenView
+        : 'tokens';
+      const res = openPersonalProfileHome({ trigger: anchorId || 'capsule-popover', subtab: targetSubtab });
       return Boolean(res?.handled);
     }
     const panelId = kind === 'quota' ? 'panel-quota' : (kind === 'tokens' ? 'panel-tokens' : 'panel');
@@ -143521,7 +143554,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: 'a5c152b123da78e0',
+    buildId: '38ffdf64699dd5ce',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
