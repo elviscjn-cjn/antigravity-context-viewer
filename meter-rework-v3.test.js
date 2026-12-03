@@ -2392,6 +2392,91 @@ test('悬浮球在详细上下文 / 个人主页 / 设置页打开时自动隐�
   }
 });
 
+test('胶囊第 4 槽展开后长按 120ms 再松手仍保持 translateX 槽位不瞬移回 left:0，真实鼠标点击可切换子项并打开个人主页', async () => {
+  const helpers = await loadVerifyHelpers();
+  const session = await helpers.launchReworkBrowserSession({
+    auxCoexistMode: 'tab',
+    auxViewTab: 'browser',
+    width: 1560,
+    height: 940,
+    auxWidthPx: 320
+  });
+  const { cdp } = session;
+  const clickWithHold = async (pt, holdMs = 0) => {
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x, y: pt.y });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
+    if (holdMs > 0) await new Promise((r) => setTimeout(r, holdMs));
+    const midHit = await cdp.evaluate(`(() => {
+      const sr = document.querySelector('[data-om-main-capsule-host]')?.shadowRoot;
+      const el = sr?.elementFromPoint(${pt.x}, ${pt.y});
+      const btn = el?.closest?.('button') || el;
+      const r = btn?.getBoundingClientRect?.();
+      return {
+        hitId: btn?.id || null,
+        left: r ? Math.round(r.left) : null
+      };
+    })()`);
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
+    return midHit;
+  };
+  try {
+    await cdp.evaluate(`window.__AGContextMeter?.switchAuxMode?.('browser', { persist: false })`);
+    await new Promise((r) => setTimeout(r, 240));
+
+    const triggerPt = await cdp.evaluate(`(() => {
+      const sr = document.querySelector('[data-om-main-capsule-host]')?.shadowRoot;
+      const r = sr?.getElementById('ag-v2-mtb-tool-stats-bars')?.getBoundingClientRect();
+      return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+    })()`);
+    assert.ok(triggerPt, '必须找到主胶囊统计入口按钮');
+    await clickWithHold(triggerPt, 120);
+    await new Promise((r) => setTimeout(r, 260));
+
+    for (const targetId of ['ag-v2-mtb-tool-stats-trend', 'ag-v2-mtb-tool-stats-donut']) {
+      const targetTool = targetId.replace('ag-v2-mtb-tool-', '');
+      const isOpenNow = await cdp.evaluate(`document.querySelector('[data-om-main-capsule-host]')?.shadowRoot?.getElementById('ag-v2-mtb-group-stats')?.getAttribute('data-open')`);
+      if (isOpenNow !== 'true') {
+        const reopenPt = await cdp.evaluate(`(() => {
+          const sr = document.querySelector('[data-om-main-capsule-host]')?.shadowRoot;
+          const activeBtn = sr?.querySelector('#ag-v2-mtb-group-stats .ag-v2-mtb-sub-btn[data-active="true"]');
+          const r = activeBtn?.getBoundingClientRect();
+          return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+        })()`);
+        await clickWithHold(reopenPt, 120);
+        await new Promise((r) => setTimeout(r, 260));
+      }
+
+      const pt = await cdp.evaluate(`(() => {
+        const sr = document.querySelector('[data-om-main-capsule-host]')?.shadowRoot;
+        const r = sr?.getElementById('${targetId}')?.getBoundingClientRect();
+        return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2, left: Math.round(r.left) } : null;
+      })()`);
+      assert.ok(pt, `展开后必须找到 ${targetId}`);
+
+      const midHit = await clickWithHold(pt, 120);
+      assert.equal(midHit.hitId, targetId, `按住 120ms 期间指针下必须仍是 ${targetId}，不得回弹瞬移到 left:0，实得: ${JSON.stringify(midHit)}`);
+      assert.ok(Math.abs(midHit.left - pt.left) <= 2, `按住 120ms 期间 ${targetId} 横坐标不得明显偏移: before=${pt.left}, during=${midHit.left}`);
+
+      await new Promise((r) => setTimeout(r, 240));
+      const after = await cdp.evaluate(`(() => {
+        const sr = document.querySelector('[data-om-main-capsule-host]')?.shadowRoot;
+        const grp = sr?.getElementById('ag-v2-mtb-group-stats');
+        const p = document.getElementById('ag-profile-home-page');
+        return {
+          activeTool: grp?.getAttribute('data-active-tool'),
+          profileActive: Boolean(p && p.isConnected && !p.hidden)
+        };
+      })()`);
+      assert.equal(after.activeTool, targetTool, `松手后应选中 ${targetTool}，实得: ${JSON.stringify(after)}`);
+      assert.equal(after.profileActive, true, `松手后应打开个人用量主页 #ag-profile-home-page`);
+      await cdp.evaluate(`window.__AGContextMeter?.closePersonalProfileHome?.()`);
+      await new Promise((r) => setTimeout(r, 140));
+    }
+  } finally {
+    await session.close();
+  }
+});
+
 
 
 
