@@ -298,8 +298,11 @@ function detectTargetBinary(customPath, options = {}) {
       path.join(home, 'Applications', 'Google Antigravity.app', 'Contents', 'Resources', 'bin', 'language_server')
     );
   } else {
+    const { collectLinuxOptSubpaths } = require('./asar-engine');
     candidates.push(
+      ...collectLinuxOptSubpaths(['resources', 'bin', 'language_server'], { homeDir: home }),
       '/opt/antigravity/resources/bin/language_server',
+      '/opt/Antigravity/resources/bin/language_server',
       '/usr/lib/antigravity/resources/bin/language_server',
       path.join(home, '.local', 'share', 'antigravity', 'resources', 'bin', 'language_server')
     );

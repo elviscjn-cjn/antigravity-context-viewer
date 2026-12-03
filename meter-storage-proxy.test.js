@@ -1103,3 +1103,21 @@ test('免改盘独立免 TUN 启动器: 环境变量/Chromium 参数构造、防
   assert.equal(parseCliArgs(['proxy:launcher', 'http://127.0.0.1:7897', '--no-shortcut', '--out', '/tmp/x', '--name', 'AG']).cmd, 'proxy:launcher');
   assert.equal(parseCliArgs(['proxy:launcher', '--no-shortcut']).showHelp, false);
 });
+
+test('Linux resolveAntigravityExecutable 自动发现 ~/.local/opt/antigravity* 最新桌面入口', () => {
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-linux-proxy-exe-'));
+  try {
+    const oldExe = path.join(tmpHome, '.local', 'opt', 'antigravity-app-2.36.0', 'antigravity');
+    const newExe = path.join(tmpHome, '.local', 'opt', 'antigravity-app-2.37.0', 'antigravity');
+    fs.mkdirSync(path.dirname(oldExe), { recursive: true });
+    fs.mkdirSync(path.dirname(newExe), { recursive: true });
+    fs.writeFileSync(oldExe, 'old');
+    fs.writeFileSync(newExe, 'new');
+
+    const detected = resolveAntigravityExecutable({ platform: 'linux', homeDir: tmpHome });
+    assert.ok(detected);
+    assert.equal(path.resolve(detected), path.resolve(newExe));
+  } finally {
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
+});

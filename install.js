@@ -632,7 +632,7 @@ async function install(options = {}) {
           ? (process.env.LOCALAPPDATA || path.join(homeDir, 'AppData', 'Local'))
           : (process.platform === 'darwin'
             ? path.join(homeDir, 'Library', 'Application Support')
-            : path.join(homeDir, '.local', 'state'));
+            : (process.env.XDG_STATE_HOME || path.join(homeDir, '.local', 'state')));
         const dictCandidates = [
           path.join(__dirname, 'i18n', 'zh-CN.json'),
           path.join(__dirname, 'src', 'i18n', 'zh-CN.json'),

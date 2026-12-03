@@ -522,3 +522,113 @@ test('macOS Mach-O arm64 适配：embed.FS 槽位解析、0~4 档切换、中文
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Linux resolveStandaloneAgyPath、resolveTargetBinaries 与精确 language_server 进程识别', () => {
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-linux-enhance-'));
+  try {
+    const lsPath = path.join(tmpHome, '.local', 'opt', 'antigravity-app-2.37.0', 'resources', 'bin', 'language_server');
+    const agyPath = path.join(tmpHome, '.local', 'bin', 'agy');
+    fs.mkdirSync(path.dirname(lsPath), { recursive: true });
+    fs.mkdirSync(path.dirname(agyPath), { recursive: true });
+    fs.writeFileSync(lsPath, 'ls');
+    fs.writeFileSync(agyPath, 'agy');
+
+    assert.equal(enhance.resolveStandaloneAgyPath('', tmpHome, 'linux', { isolated: true }), agyPath);
+    const targets = enhance.resolveTargetBinaries({
+      platform: 'linux',
+      homeDir: tmpHome,
+      skipProcessCheck: true
+    });
+    assert.equal(targets.length, 2);
+    assert.equal(targets[0].id, 'desktop');
+    assert.equal(targets[0].path, lsPath);
+    assert.equal(targets[1].id, 'cli');
+    assert.equal(targets[1].path, agyPath);
+
+    const samplePs = [
+      `  4123 Thu Dec  3 21:00:00 2026 ${lsPath} --standalone --subclient_type hub`,
+      `  4124 Thu Dec  3 21:00:01 2026 /opt/unrelated-tool/bin/language_server --port 9999`,
+      `  4125 Thu Dec  3 21:00:02 2026 ${agyPath} --chat`
+    ].join('\n');
+    const parsed = enhance.parseLinuxPsOutput(samplePs, { disableProcExe: true });
+    assert.equal(parsed.length, 3);
+    assert.equal(enhance.isExactLinuxLanguageServerProcess(parsed[0].path, [lsPath]), true);
+    assert.equal(enhance.isExactLinuxLanguageServerProcess(parsed[1].path, [lsPath]), false);
+    assert.equal(enhance.isExactLinuxLanguageServerProcess(parsed[2].path, [lsPath], false), false);
+    assert.equal(enhance.isExactLinuxLanguageServerProcess(parsed[2].path, [lsPath], true), true);
+  } finally {
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
+});
+
+test('PR #184 回归 2: Linux includeCli=false 时即使 agy 命中已知路径也必须排除，目标语言服务可重启且独立 CLI 不收 SIGTERM', async () => {
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-linux-cli-exclude-'));
+  try {
+    const lsPath = path.join(tmpHome, '.local', 'opt', 'antigravity-app-2.37.0', 'resources', 'bin', 'language_server');
+    const agyPath = path.join(tmpHome, '.local', 'bin', 'agy');
+    const customAgyPath = '/opt/custom/bin/agy';
+    fs.mkdirSync(path.dirname(lsPath), { recursive: true });
+    fs.mkdirSync(path.dirname(agyPath), { recursive: true });
+    fs.writeFileSync(lsPath, 'ls');
+    fs.writeFileSync(agyPath, 'agy');
+
+    // 1) 即使 agy 绝对路径出现在 knownTargetPaths 中，includeCli=false 也必须排除
+    const allKnown = [lsPath, agyPath, customAgyPath];
+    assert.equal(enhance.isExactLinuxLanguageServerProcess(lsPath, allKnown, false), true);
+    assert.equal(enhance.isExactLinuxLanguageServerProcess(agyPath, allKnown, false), false);
+    assert.equal(enhance.isExactLinuxLanguageServerProcess(customAgyPath, allKnown, false), false);
+    assert.equal(enhance.isExactLinuxLanguageServerProcess(agyPath, allKnown, true), true);
+    assert.equal(enhance.isExactLinuxLanguageServerProcess(customAgyPath, allKnown, true), true);
+
+    const mockProcs = [
+      { pid: 5101, startTimeMs: Date.now() - 5000, path: lsPath },
+      { pid: 5102, startTimeMs: Date.now() - 4000, path: agyPath },
+      { pid: 5103, startTimeMs: Date.now() - 3000, path: customAgyPath },
+      { pid: 5104, startTimeMs: Date.now() - 2000, path: '/opt/unrelated/bin/language_server' }
+    ];
+
+    // 2) 通过 restartLanguageServersAsync({ includeCli: false }) 实际发现目标并重启，断言独立 CLI 不收 SIGTERM
+    const signalsWithoutCli = [];
+    const resNoCli = await enhance.restartLanguageServersAsync({
+      platform: 'linux',
+      includeCli: false,
+      homeDir: tmpHome,
+      skipProcessCheck: true,
+      _listLinuxProcessesAsync: async () => mockProcs,
+      _kill: (pid, sig) => signalsWithoutCli.push({ pid, sig })
+    });
+    assert.equal(resNoCli.ok, true);
+    assert.deepEqual(signalsWithoutCli, [{ pid: 5101, sig: 'SIGTERM' }]);
+    assert.deepEqual(resNoCli.killed, ['language_server#5101']);
+
+    // 3) 即使显式传入包含 agy 路径的 knownPaths，includeCli=false 仍必须排除 agy
+    const signalsWithExplicitKnown = [];
+    const resExplicitKnown = await enhance.restartLanguageServersAsync({
+      platform: 'linux',
+      includeCli: false,
+      knownPaths: allKnown,
+      _listLinuxProcessesAsync: async () => mockProcs,
+      _kill: (pid, sig) => signalsWithExplicitKnown.push({ pid, sig })
+    });
+    assert.equal(resExplicitKnown.ok, true);
+    assert.deepEqual(signalsWithExplicitKnown, [{ pid: 5101, sig: 'SIGTERM' }]);
+
+    // 4) 对照验证 includeCli=true 时可同时重启语言服务与独立 CLI
+    const signalsWithCli = [];
+    const resWithCli = await enhance.restartLanguageServersAsync({
+      platform: 'linux',
+      includeCli: true,
+      homeDir: tmpHome,
+      skipProcessCheck: true,
+      _listLinuxProcessesAsync: async () => mockProcs,
+      _kill: (pid, sig) => signalsWithCli.push({ pid, sig })
+    });
+    assert.equal(resWithCli.ok, true);
+    assert.deepEqual(signalsWithCli, [
+      { pid: 5101, sig: 'SIGTERM' },
+      { pid: 5102, sig: 'SIGTERM' }
+    ]);
+  } finally {
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
+});

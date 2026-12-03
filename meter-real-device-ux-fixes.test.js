@@ -878,3 +878,192 @@ test('实机回归 4: 回归 #6 超级自由化 8 向缩放与边界钳制 + Iss
     assert.doesNotMatch(copy, /[()（）]/);
   }
 });
+
+test('PR #184 回归 4: OAuth 直连设置保存失败时阻止授权并显示可重试错误，保存成功时启动 1 次', async (t) => {
+  const browserInfo = findLocalBrowserExecutable();
+  if (!browserInfo.path) {
+    t.skip('未检测到本机 Chrome/Edge 可执行文件，跳过真实浏览器回归');
+    return;
+  }
+
+  const coreSource = fs.readFileSync(path.join(__dirname, 'meter-core.js'), 'utf8');
+  const rendererCode = fs.readFileSync(path.join(__dirname, 'meter-renderer.js'), 'utf8');
+  const html = `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>PR #184 OAuth Save Gate Test</title>
+</head>
+<body>
+  <div class="shell" style="display:flex;width:1280px;height:820px;">
+    <aside id="host-sidebar" class="app-sidebar" style="width:256px;height:820px;display:flex;flex-direction:column;justify-content:space-between;">
+      <div>Antigravity</div>
+      <div class="sidebar-footer" id="host-sidebar-footer">
+        <button id="host-settings-btn" data-testid="settings-button" type="button" aria-label="Settings">Settings</button>
+      </div>
+    </aside>
+  </div>
+  <script>
+    window.__oauthSaveTest = {
+      saveResult: { ok: false, error: 'disk_write_denied' },
+      saveCalls: 0,
+      oauthCalls: 0,
+      overview: {
+        activeAccountEmail: 'alice@example.com',
+        accounts: [{
+          accountId: 'acc-1',
+          accountScopeKey: 'acct_1',
+          email: 'alice@example.com',
+          maskedEmail: 'al***@example.com',
+          name: 'Alice',
+          planName: 'Pro',
+          isActive: true,
+          hasRefreshToken: true,
+          quotaStatus: 'fresh',
+          quotaSnapshot: { pools: [] }
+        }],
+        autoSwitch: { enabled: false },
+        autoSwitchStatus: { state: 'disabled' },
+        quotaIntervals: []
+      }
+    };
+    window.contextMeterAPI = {
+      getVersion: async () => ({ ok: true, version: '0.9.7', supportsRestart: true }),
+      getRuntimeInfo: async () => ({ ok: true, version: '0.9.7', supportsRestart: true, backendSource: 'electron-ipc' }),
+      getSettings: async () => ({ ok: true, settings: { directBackupAccountQuotaQueryEnabled: false } }),
+      saveSettings: async () => {
+        window.__oauthSaveTest.saveCalls += 1;
+        return JSON.parse(JSON.stringify(window.__oauthSaveTest.saveResult));
+      },
+      getQuota: async () => ({ ok: true, pools: [] }),
+      getTokenHistory: async () => ({ ok: true, totalTokens: 0, dailyMap: {} }),
+      hostTheme: async () => ({ ok: true, mode: 'dark' }),
+      getAccountsOverview: async () => JSON.parse(JSON.stringify(window.__oauthSaveTest.overview)),
+      accountsAction: async (req) => {
+        if (req.action === 'oauth_login') {
+          window.__oauthSaveTest.oauthCalls += 1;
+          return { ok: true, message: 'OAuth 已完成', account: { email: 'bob@example.com' }, overview: JSON.parse(JSON.stringify(window.__oauthSaveTest.overview)) };
+        }
+        return { ok: true, overview: JSON.parse(JSON.stringify(window.__oauthSaveTest.overview)) };
+      },
+      openExternal: () => true
+    };
+  </script>
+  <script src="/meter-core.js"></script>
+  <script src="/meter-renderer.js"></script>
+</body>
+</html>`;
+
+  const server = http.createServer((req, res) => {
+    if (req.url === '/meter-core.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(coreSource);
+      return;
+    }
+    if (req.url === '/meter-renderer.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(rendererCode);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(html);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const httpPort = server.address().port;
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'acm-pr184-oauth-chrome-'));
+  const debugPort = 42000 + Math.floor(Math.random() * 14000);
+  const chromeProc = spawn(browserInfo.path, [
+    '--headless=new',
+    '--disable-gpu',
+    '--no-sandbox',
+    `--remote-debugging-port=${debugPort}`,
+    `--user-data-dir=${userDataDir}`,
+    `http://127.0.0.1:${httpPort}/`
+  ], { stdio: 'ignore' });
+
+  let cdp = null;
+  try {
+    const wsUrl = await waitForDebugWsUrl(debugPort, 15000);
+    cdp = new RealDeviceCdpClient(wsUrl);
+    await cdp.send('Runtime.enable');
+    await cdp.evaluate(`(async () => {
+      for (let i = 0; i < 80; i++) {
+        if (window.__AGContextMeter) break;
+        await new Promise(r => setTimeout(r, 80));
+      }
+      if (!window.__AGContextMeter) throw new Error('__AGContextMeter 未初始化');
+      window.__AGContextMeter.setAccountsOverviewForTest(window.__oauthSaveTest.overview);
+      window.__AGContextMeter.syncSidebarAccountForTest?.();
+      await new Promise(r => setTimeout(r, 150));
+    })()`);
+
+    const audit = await cdp.evaluate(`(async () => {
+      const api = window.__AGContextMeter;
+      api.setAccountsOverviewForTest(window.__oauthSaveTest.overview);
+      api.setAutoQuotaSettingsForTest({ directBackupAccountQuotaQueryEnabled: false });
+      await new Promise(r => setTimeout(r, 80));
+
+      const saHost = document.getElementById('ag-sidebar-account-host');
+      const sr = saHost.shadowRoot;
+      sr.getElementById('ag-sa-trigger')?.click();
+      await new Promise(r => setTimeout(r, 120));
+
+      // 1. 首次触发添加账号 -> 弹窗确认开启直连，但 saveSettings 返回失败
+      sr.getElementById('ag-sa-act-add')?.click();
+      await new Promise(r => setTimeout(r, 60));
+      const modal1 = document.getElementById('ag-direct-api-guard-modal');
+      const modal1Btns = Array.from(modal1?.querySelectorAll('button') || []);
+      // add_account_blocked 按钮顺序：[取消, 开启直连, 导入当前]
+      modal1Btns[1]?.click();
+      await new Promise(r => setTimeout(r, 60));
+      const modal2 = document.getElementById('ag-direct-api-guard-modal');
+      const modal2Btns = Array.from(modal2?.querySelectorAll('button') || []);
+      // direct_confirm 按钮顺序：[取消, 确认开启]
+      modal2Btns[1]?.click();
+      await new Promise(r => setTimeout(r, 150));
+
+      const failState = {
+        saveCalls: window.__oauthSaveTest.saveCalls,
+        oauthCalls: window.__oauthSaveTest.oauthCalls,
+        directEnabled: api.getAutoQuotaSettingsForTest().directBackupAccountQuotaQueryEnabled,
+        overlay: api.getAccountSwitchOverlayStateForTest(),
+        retryBtnVisible: Boolean(
+          api.getAccountSwitchOverlayShadowForTest()?.getElementById('ag-account-switch-retry') &&
+          !api.getAccountSwitchOverlayShadowForTest().getElementById('ag-account-switch-retry').hidden
+        )
+      };
+
+      // 2. 配置接口恢复正常后点击错误浮层上的「重试」按钮，应保存成功并启动 OAuth 恰好 1 次
+      window.__oauthSaveTest.saveResult = { ok: true };
+      api.getAccountSwitchOverlayShadowForTest()?.getElementById('ag-account-switch-retry')?.click();
+      await new Promise(r => setTimeout(r, 180));
+
+      const successState = {
+        saveCalls: window.__oauthSaveTest.saveCalls,
+        oauthCalls: window.__oauthSaveTest.oauthCalls,
+        directEnabled: api.getAutoQuotaSettingsForTest().directBackupAccountQuotaQueryEnabled,
+        overlay: api.getAccountSwitchOverlayStateForTest()
+      };
+
+      return { failState, successState };
+    })()`);
+
+    assert.equal(audit.failState.saveCalls, 1, '首次确认开启直连应调用 1 次配置保存');
+    assert.equal(audit.failState.oauthCalls, 0, '保存失败时 OAuth 必须启动 0 次');
+    assert.equal(audit.failState.directEnabled, false, '保存失败时本地直连开关状态必须回滚为 false');
+    assert.equal(audit.failState.overlay.visible, true, '保存失败时必须显示错误提示浮层');
+    assert.equal(audit.failState.overlay.phase, 'error');
+    assert.equal(audit.failState.overlay.canRetry, true, '保存失败错误必须提供可重试操作');
+    assert.equal(audit.failState.retryBtnVisible, true, '错误浮层中的重试按钮必须可见');
+    assert.match(audit.failState.overlay.detail, /disk_write_denied/);
+
+    assert.equal(audit.successState.saveCalls, 2, '点击重试应再次调用配置保存');
+    assert.equal(audit.successState.directEnabled, true, '保存成功后直连开关应保持 true');
+    assert.equal(audit.successState.oauthCalls, 1, '保存成功时 OAuth 必须启动恰好 1 次');
+  } finally {
+    if (cdp) cdp.close();
+    try { chromeProc.kill(); } catch { }
+    server.close();
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { }
+  }
+});
