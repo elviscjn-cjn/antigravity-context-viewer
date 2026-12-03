@@ -1813,3 +1813,64 @@ test('个人主页热力图 v0.9.3 调色器：五套预设、逐档自定义、
 
   ctrl.destroy();
 });
+
+test('侧栏挂载回退至 before-projects 时不插入项目水平标题行内部，且自定义扩展出现后自动归位', () => {
+  const { doc, win } = createMockDom();
+  const sidebar = doc.createElement('aside');
+  const navList = doc.createElement('div');
+  const newChat = doc.createElement('a');
+  newChat.setAttribute('data-testid', 'new-conversation-button');
+  newChat.textContent = '新建会话';
+  navList.appendChild(newChat);
+
+  const projectsHeaderRow = doc.createElement('div');
+  projectsHeaderRow.className = 'flex items-center justify-between';
+  const projectsTitle = doc.createElement('button');
+  projectsTitle.textContent = '项目列表';
+  const filterBtn = doc.createElement('button');
+  filterBtn.textContent = '筛选';
+  projectsHeaderRow.appendChild(projectsTitle);
+  projectsHeaderRow.appendChild(filterBtn);
+
+  sidebar.appendChild(navList);
+  sidebar.appendChild(projectsHeaderRow);
+  doc.body.appendChild(sidebar);
+
+  const ctrl = insightsMod.createSidebarInsightsHostController({
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    tokenData: buildSampleTokenData(),
+    liveState: { latest: { cacheHitPct: 78.5 } },
+    accountState: { activeAccount: { name: 'Demo' }, accounts: [] }
+  });
+
+  // 1) 自定义扩展尚未出现时回退至 before-projects：应插在 sidebar 内 projectsHeaderRow 之前，绝不插进 projectsHeaderRow 内部
+  assert.equal(ctrl.syncMount('zh-CN'), true);
+  const btn = ctrl.getButtonEl();
+  assert.ok(btn);
+  assert.equal(projectsHeaderRow.contains(btn), false, '不得插进项目水平标题行内部');
+  assert.equal(btn.parentElement, sidebar, '应作为独立行挂在侧栏父容器内');
+  assert.equal(btn.nextSibling, projectsHeaderRow, '应紧贴在项目标题行上方');
+  assert.equal(doc.querySelectorAll('#ag-sidebar-insights-btn').length, 1, '回退态全程仅存在一个入口');
+
+  // 2) 后续自定义扩展按钮挂载后再次 syncMount：应自动迁移到自定义扩展下方
+  const customBtn = doc.createElement('button');
+  customBtn.setAttribute('data-testid', 'plugins-button');
+  customBtn.textContent = '自定义扩展';
+  navList.appendChild(customBtn);
+  assert.equal(ctrl.syncMount('zh-CN'), true);
+  assert.equal(btn.parentElement, navList, '自定义扩展出现后应迁移回导航列表内部');
+  assert.equal(customBtn.nextSibling, btn, '应位于自定义扩展按钮正下方');
+  assert.equal(doc.querySelectorAll('#ag-sidebar-insights-btn').length, 1, '归位后全程仅存在一个入口');
+
+  // 3) 稳定归位后再次 syncMount 应命中快速缓存，不再重复移动节点
+  let insertCount = 0;
+  const origInsertBefore = navList.insertBefore.bind(navList);
+  navList.insertBefore = (...args) => {
+    insertCount += 1;
+    return origInsertBefore(...args);
+  };
+  assert.equal(ctrl.syncMount('zh-CN'), true);
+  assert.equal(insertCount, 0, '稳定归位后应命中快速返回，不再重复移动 DOM 节点');
+});
