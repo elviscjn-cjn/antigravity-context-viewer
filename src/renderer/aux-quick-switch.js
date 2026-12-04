@@ -217,8 +217,11 @@
   `;
 
   const AUX_NATIVE_TAB_CSS = `
-    /* Keep native tab content on the same moving edge as its slide shell. */
-    [data-testid="aux-pane-split"][data-split-three-layer-slide] > div > [data-split-sized]:has(#ag-context-meter){width:100% !important;}
+    /* 保持三层滑动内层容器与定宽外框同步贴齐右缘，并在面板最大化时解除外层右槽像素宽度上限 */
+    [data-testid="aux-pane-split"][data-split-three-layer-slide] > div > [data-split-sized]:has(#ag-context-meter),
+    [data-testid="aux-pane-split"][data-split-three-layer-slide] > div[data-ag-aux-sized="true"] > [data-split-sized]{width:100% !important;}
+    .agy-sheet[data-side-panel-maximized="true"] [data-testid="aux-pane-split"] > div:not(:first-child):not([data-split-sash]):not([data-ag-ws-owned="true"]),
+    [data-testid="aux-pane-split"]:has(> [data-split-overlaid="true"]) > div:not([data-split-overlaid="true"]):not([data-split-sash]):not([data-ag-ws-owned="true"]){width:100% !important;max-width:none !important;flex-basis:auto !important;}
     [data-testid="aux-pane-split"][data-split-three-layer-slide] > [style*="visibility: hidden"]:has(> [data-split-sized] [data-side-panel-open="false"]):not([data-ag-ws-force-keep-open="true"]){min-width:0 !important;max-width:0 !important;flex-basis:0 !important;}
     .ag-aux-native-tab-wrap {
       position: relative;
@@ -457,7 +460,7 @@
       newTabViewEl: null,
       isV2: false
     };
-    const scope = auxEl && auxEl.getAttribute?.('data-side-panel-focus-scope') === 'true'
+    let scope = auxEl && auxEl.getAttribute?.('data-side-panel-focus-scope') === 'true'
       ? auxEl
       : (auxEl?.closest?.('[data-side-panel-focus-scope="true"]')
         || auxEl?.querySelector?.('[data-side-panel-focus-scope="true"]')
@@ -466,8 +469,37 @@
         || null);
     if (!scope || typeof scope.querySelector !== 'function') return fallback;
 
-    const stripEl = scope.querySelector('[data-side-panel-strip="true"], [data-side-panel-strip]') || null;
-    const bodyEl = scope.querySelector('[data-side-panel-body="true"], [data-side-panel-body]') || null;
+    let stripEl = scope.querySelector('[data-side-panel-strip="true"], [data-side-panel-strip]') || null;
+    let bodyEl = scope.querySelector('[data-side-panel-body="true"], [data-side-panel-body]') || null;
+    if (!stripEl || !bodyEl) {
+      let ancestor = scope.parentElement?.closest?.('[data-side-panel-focus-scope="true"]') || null;
+      while (ancestor && (!stripEl || !bodyEl)) {
+        const upStrip = ancestor.querySelector?.('[data-side-panel-strip="true"], [data-side-panel-strip]') || null;
+        const upBody = ancestor.querySelector?.('[data-side-panel-body="true"], [data-side-panel-body]') || null;
+        if (upStrip && upBody) {
+          scope = ancestor;
+          stripEl = upStrip;
+          bodyEl = upBody;
+          break;
+        }
+        ancestor = ancestor.parentElement?.closest?.('[data-side-panel-focus-scope="true"]') || null;
+      }
+      if ((!stripEl || !bodyEl) && typeof doc?.querySelectorAll === 'function') {
+        try {
+          for (const cand of Array.from(doc.querySelectorAll('[data-side-panel-open="true"] [data-side-panel-focus-scope="true"], [data-aux-pane-open="true"] [data-side-panel-focus-scope="true"]') || [])) {
+            if (!cand || cand === scope) continue;
+            const cStrip = cand.querySelector?.('[data-side-panel-strip="true"], [data-side-panel-strip]') || null;
+            const cBody = cand.querySelector?.('[data-side-panel-body="true"], [data-side-panel-body]') || null;
+            if (cStrip && cBody) {
+              scope = cand;
+              stripEl = cStrip;
+              bodyEl = cBody;
+              break;
+            }
+          }
+        } catch { }
+      }
+    }
     if (!stripEl || !bodyEl) return { ...fallback, scopeEl: scope, stripEl, bodyEl };
 
     const plusBtn = stripEl.querySelector(
