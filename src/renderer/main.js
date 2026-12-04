@@ -22617,6 +22617,9 @@
     if (typeof renderQuotaBoard === 'function') {
       renderQuotaBoard(Date.now(), { animate: false });
     }
+    if (typeof syncAuxQuickSwitchAndMorphToolbar === 'function') {
+      syncAuxQuickSwitchAndMorphToolbar();
+    }
     if (opts.persist !== false && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
       void saveSettingsPayloadBridge({ quotaBadgeWindowMode: next });
     }

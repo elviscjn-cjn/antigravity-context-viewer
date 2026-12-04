@@ -171,6 +171,7 @@ test('Integration Wiring: all 11 newly inlined modules have real non-comment run
   assert.match(mainJs, /quota7d:\s*b7/);
   assert.match(mainJs, /formatTurnFooterCompactLine\(\{\s*taskQuotaObservation:\s*summary\s*\}/);
   assert.match(mainJs, /AGMorphIndicatorToolbar\??\.stripComposerQuotaMoreBadge/);
+  assert.match(mainJs, /function setQuotaBadgeWindowMode\([\s\S]{0,600}syncAuxQuickSwitchAndMorphToolbar\(\)/);
   assert.match(mainJs, /if\s*\(target\s*===\s*'tokens'\)[\s\S]{0,420}openPersonalProfileHome\(\{\s*trigger:\s*'showPanel',\s*subtab:\s*targetSubtab\s*\}\)/);
   assert.match(mainJs, /if\s*\(kind\s*===\s*'tokens'[\s\S]{0,420}openPersonalProfileHome\(\{\s*trigger:\s*anchorId\s*\|\|\s*'capsule-popover',\s*subtab:\s*targetSubtab\s*\}\)/);
   assert.doesNotMatch(

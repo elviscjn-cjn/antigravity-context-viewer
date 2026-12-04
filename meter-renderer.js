@@ -57457,6 +57457,9 @@ let activeCnyTimerId = null;
     if (typeof renderQuotaBoard === 'function') {
       renderQuotaBoard(Date.now(), { animate: false });
     }
+    if (typeof syncAuxQuickSwitchAndMorphToolbar === 'function') {
+      syncAuxQuickSwitchAndMorphToolbar();
+    }
     if (opts.persist !== false && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
       void saveSettingsPayloadBridge({ quotaBadgeWindowMode: next });
     }
@@ -157573,7 +157576,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '85c99ae1ec1ed9fb',
+    buildId: 'a8ea1ecf05ae2a16',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
