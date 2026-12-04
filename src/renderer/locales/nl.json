@@ -3783,5 +3783,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "Links {h}h {m}m {s}s · Verstreken {elapsed}% · Links {rem}%{tail}",
     "Cache": "Cache",
     "calls": "oproepen"
-  }
+  },
+  "composerGlow.brightness.title": "Gloedhelderheid",
+  "composerGlow.brightness.desc": "Past de helderheid van de gekleurde kernlijn en randglans aan met kleurbehoud van 0.50x tot 2.20x",
+  "composerGlow.sharpness.title": "Randscherpte",
+  "composerGlow.sharpness.desc": "Regelt lijnbreedte, randovergang en verval van de buitengloed van 0% tot 100%",
+  "sidebarQuickPin.pin": "Gesprek vastmaken",
+  "sidebarQuickPin.unpin": "Losmaken"
 }

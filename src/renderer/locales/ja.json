@@ -3783,5 +3783,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "残り {h}時間 {m}分 {s}秒 · 経過 {elapsed}% · 残り {rem}%{tail}",
     "Cache": "キャッシュ",
     "calls": "回呼出"
-  }
+  },
+  "composerGlow.brightness.title": "発光の明るさ",
+  "composerGlow.brightness.desc": "中心カラー細線と境界ハイライトの明るさを色味を保ったまま調整 0.50x から 2.20x",
+  "composerGlow.sharpness.title": "エッジの鮮鋭度",
+  "composerGlow.sharpness.desc": "細線の太さとエッジの輪郭および外周ハローの収束度を調整 0% から 100%",
+  "sidebarQuickPin.pin": "会話をピン留め",
+  "sidebarQuickPin.unpin": "ピン留めを解除"
 }

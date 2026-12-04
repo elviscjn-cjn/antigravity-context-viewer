@@ -3783,5 +3783,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "Sinistra {h}h {m}m {s}s · Trascorso {elapsed}% · Sinistra {rem}%{tail}",
     "Cache": "Cache",
     "calls": "chiamate"
-  }
+  },
+  "composerGlow.brightness.title": "Luminosità bagliore",
+  "composerGlow.brightness.desc": "Regola la luminosità della linea colorata e del bordo mantenendo i colori nitidi, da 0.50x a 2.20x",
+  "composerGlow.sharpness.title": "Nitidezza bordi",
+  "composerGlow.sharpness.desc": "Controlla lo spessore del nucleo, la transizione del bordo e il decadimento dell'alone, da 0% a 100%",
+  "sidebarQuickPin.pin": "Fissa conversazione",
+  "sidebarQuickPin.unpin": "Rimuovi fissaggio"
 }

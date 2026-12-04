@@ -3783,5 +3783,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "Kiri {h}h {m}m {s}s · Berlalu {elapsed}% · Kiri {rem}%{tail}",
     "Cache": "Tembolok",
     "calls": "panggilan"
-  }
+  },
+  "composerGlow.brightness.title": "Kecerahan cahaya",
+  "composerGlow.brightness.desc": "Atur kecerahan garis warna inti dan sorotan tepi dengan warna tetap tajam dari 0.50x hingga 2.20x",
+  "composerGlow.sharpness.title": "Ketajaman tepi",
+  "composerGlow.sharpness.desc": "Kontrol ketebalan garis inti, ketegasan tepi, dan peluruhan halo luar dari 0% hingga 100%",
+  "sidebarQuickPin.pin": "Sematkan percakapan",
+  "sidebarQuickPin.unpin": "Lepas sematan"
 }

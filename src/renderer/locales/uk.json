@@ -3783,5 +3783,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "Ліворуч {h}h {m}m {s}s · Минуло {elapsed}% · Ліворуч {rem}%{tail}",
     "Cache": "Кеш",
     "calls": "дзвінки"
-  }
+  },
+  "composerGlow.brightness.title": "Яскравість світіння",
+  "composerGlow.brightness.desc": "Регулює яскравість кольорової лінії та крайового відблиску зі збереженням кольорів від 0.50x до 2.20x",
+  "composerGlow.sharpness.title": "Чіткість меж",
+  "composerGlow.sharpness.desc": "Керує товщиною лінії, різкістю краю та згасанням зовнішнього ореолу від 0% до 100%",
+  "sidebarQuickPin.pin": "Закріпити чат",
+  "sidebarQuickPin.unpin": "Відкріпити чат"
 }

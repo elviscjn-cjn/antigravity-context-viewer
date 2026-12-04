@@ -3783,5 +3783,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "बायां {h}h {m}m {s}s · बीता हुआ {elapsed}% · बायां {rem}%{tail}",
     "Cache": "कैश",
     "calls": "कॉल"
-  }
+  },
+  "composerGlow.brightness.title": "चमक की तीव्रता",
+  "composerGlow.brightness.desc": "रंगों की शुद्धता बनाए रखते हुए मुख्य रंगीन रेखा और किनारे की चमक 0.50x से 2.20x तक समायोजित करें",
+  "composerGlow.sharpness.title": "किनारे की तीक्ष्णता",
+  "composerGlow.sharpness.desc": "मुख्य रेखा की चौड़ाई, किनारे की स्पष्टता और बाहरी आभा के फैलाव को 0% से 100% तक नियंत्रित करें",
+  "sidebarQuickPin.pin": "चैट पिन करें",
+  "sidebarQuickPin.unpin": "पिन हटाएँ"
 }

@@ -3783,5 +3783,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "Осталось {h}h {m}m {s}s · Прошло {elapsed}% · Осталось {rem}%{tail}",
     "Cache": "Кэш",
     "calls": "звонки"
-  }
+  },
+  "composerGlow.brightness.title": "Яркость свечения",
+  "composerGlow.brightness.desc": "Регулирует яркость цветной линии и краевого блика с сохранением оттенков от 0.50x до 2.20x",
+  "composerGlow.sharpness.title": "Чёткость границ",
+  "composerGlow.sharpness.desc": "Управляет толщиной линии, резкостью края и затуханием внешнего ореола от 0% до 100%",
+  "sidebarQuickPin.pin": "Закрепить чат",
+  "sidebarQuickPin.unpin": "Открепить чат"
 }

@@ -3783,5 +3783,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "{h}h {m}m {s}s còn lại · {elapsed}% đã qua · {rem}%{tail} còn lại",
     "Cache": "Bộ nhớ đệm",
     "calls": "cuộc gọi"
-  }
+  },
+  "composerGlow.brightness.title": "Độ sáng viền sáng",
+  "composerGlow.brightness.desc": "Điều chỉnh độ sáng đường màu lõi và ánh sáng sát viền mà vẫn giữ màu chuẩn từ 0.50x đến 2.20x",
+  "composerGlow.sharpness.title": "Độ sắc nét viền",
+  "composerGlow.sharpness.desc": "Kiểm soát độ mảnh đường lõi, độ rõ biên và độ thu gọn quầng sáng ngoài từ 0% đến 100%",
+  "sidebarQuickPin.pin": "Ghim hội thoại",
+  "sidebarQuickPin.unpin": "Bỏ ghim hội thoại"
 }

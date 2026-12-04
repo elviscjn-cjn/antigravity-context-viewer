@@ -3783,5 +3783,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "Sol {h}h {m}m {s}s · Geçen {elapsed}% · Sol {rem}%{tail}",
     "Cache": "Önbellek",
     "calls": "çağrılar"
-  }
+  },
+  "composerGlow.brightness.title": "Parıltı parlaklığı",
+  "composerGlow.brightness.desc": "Renk tonlarını koruyarak ana renkli çizgi ve kenar parıltısı parlaklığını 0.50x ile 2.20x arasında ayarlar",
+  "composerGlow.sharpness.title": "Kenar keskinliği",
+  "composerGlow.sharpness.desc": "Çekirdek çizgi kalınlığını, kenar geçişini ve dış hale sönümünü 0% ile 100% arasında kontrol eder",
+  "sidebarQuickPin.pin": "Sohbeti sabitle",
+  "sidebarQuickPin.unpin": "Sabitlemeyi kaldır"
 }

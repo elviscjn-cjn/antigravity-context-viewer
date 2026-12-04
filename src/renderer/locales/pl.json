@@ -3783,5 +3783,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "W lewo {h}h {m}m {s}s · Upłynęło {elapsed}% · W lewo {rem}%{tail}",
     "Cache": "Pamięć podręczna",
     "calls": "dzwoni"
-  }
+  },
+  "composerGlow.brightness.title": "Jasność poświaty",
+  "composerGlow.brightness.desc": "Reguluje jasność kolorowej linii i blasku krawędzi z zachowaniem barw od 0.50x do 2.20x",
+  "composerGlow.sharpness.title": "Ostrość krawędzi",
+  "composerGlow.sharpness.desc": "Kontroluje grubość linii, ostrość krawędzi oraz zanikanie zewnętrznej poświaty od 0% do 100%",
+  "sidebarQuickPin.pin": "Przypnij rozmowę",
+  "sidebarQuickPin.unpin": "Odepnij rozmowę"
 }

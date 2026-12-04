@@ -3783,5 +3783,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "남음 {h}시간 {m}분 {s}초 · 경과 {elapsed}% · 잔여 {rem}%{tail}",
     "Cache": "캐시",
     "calls": "호출"
-  }
+  },
+  "composerGlow.brightness.title": "광효 밝기",
+  "composerGlow.brightness.desc": "색감을 유지하며 핵심 컬러 테두리 선과 경계 하이라이트 밝기를 조절 0.50x ~ 2.20x",
+  "composerGlow.sharpness.title": "가장자리 선명도",
+  "composerGlow.sharpness.desc": "핵심 선 굵기와 경계 전환 및 외부 후광 감쇠 범위를 조절 0% ~ 100%",
+  "sidebarQuickPin.pin": "대화 고정",
+  "sidebarQuickPin.unpin": "고정 해제"
 }

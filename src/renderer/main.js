@@ -31186,6 +31186,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function setPanelLanguageInternal(lang) {
     currentPanelLanguage = normalizePanelLanguage(lang);
+    try { sidebarQuickPinCtrl?.setLang?.(currentPanelLanguage); } catch { }
   }
 
   for (const [langCode, btn] of Object.entries(panelLangBtns)) {
@@ -36626,9 +36627,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   /* @INSERT_HOST_SETTINGS_MODULE */
   /* @INSERT_COMPOSER_GLOW_MODULE */
   /* @INSERT_SIDEBAR_ACCOUNT_MODULE */
+  /* @INSERT_SIDEBAR_QUICK_PIN_MODULE */
   const COMPOSER_GLOW_MOD = (typeof globalThis !== 'undefined' && globalThis.AGComposerGlow)
     || (typeof window !== 'undefined' && window.AGComposerGlow)
     || null;
+  const SIDEBAR_QUICK_PIN_MOD = (typeof globalThis !== 'undefined' && globalThis.AGSidebarQuickPin)
+    || (typeof window !== 'undefined' && window.AGSidebarQuickPin)
+    || null;
+  let sidebarQuickPinCtrl = null;
   const COMPOSER_GLOW_LOCAL_KEY = COMPOSER_GLOW_MOD?.COMPOSER_GLOW_STORAGE_KEY || 'ag_composer_glow_prefs_v1';
   const normalizeComposerGlowLocal = (raw) => (
     typeof COMPOSER_GLOW_MOD?.normalizeComposerGlowConfig === 'function'
@@ -36643,7 +36649,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         periodSec: 3.8,
         arcRatio: 0.74,
         lineWidth: 1.7,
-        glowIntensity: 0.92
+        glowIntensity: 0.92,
+        brightness: 1.35,
+        sharpness: 0.72
       }
   );
   let composerGlowUserEditSeq = 0;
@@ -36819,6 +36827,21 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     };
     activeDisposers.add(disposeComposerGlowHook);
     earlyDisposeHooks.push(disposeComposerGlowHook);
+  }
+  if (SIDEBAR_QUICK_PIN_MOD && typeof SIDEBAR_QUICK_PIN_MOD.createSidebarQuickPinController === 'function') {
+    sidebarQuickPinCtrl = SIDEBAR_QUICK_PIN_MOD.createSidebarQuickPinController({
+      document: typeof document !== 'undefined' ? document : null,
+      window: typeof window !== 'undefined' ? window : null,
+      lang: currentPanelLanguage || 'zh-CN',
+      getT: () => (typeof t === 'function' ? t : null)
+    });
+    try { sidebarQuickPinCtrl.start(); } catch { }
+    const disposeSidebarQuickPinHook = () => {
+      try { sidebarQuickPinCtrl?.dispose?.(); } catch { }
+      sidebarQuickPinCtrl = null;
+    };
+    activeDisposers.add(disposeSidebarQuickPinHook);
+    earlyDisposeHooks.push(disposeSidebarQuickPinHook);
   }
   let nsHostToastText = '';
   let nsHostToastTimer = null;

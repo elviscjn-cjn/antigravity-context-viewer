@@ -3783,5 +3783,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "Verbleibend {h}h {m}m {s}s · Verstrichen {elapsed}% · Verbleibend {rem}%{tail}",
     "Cache": "Cache",
     "calls": "Aufrufe"
-  }
+  },
+  "composerGlow.brightness.title": "Leuchthelligkeit",
+  "composerGlow.brightness.desc": "Steuert die Helligkeit der farbigen Kernlinie und Randkante unter Erhalt der Farbtöne, 0.50x bis 2.20x",
+  "composerGlow.sharpness.title": "Kantenschärfe",
+  "composerGlow.sharpness.desc": "Steuert Linienbreite, Kantenübergang und Abklingen des äußeren Scheins, 0% bis 100%",
+  "sidebarQuickPin.pin": "Unterhaltung anheften",
+  "sidebarQuickPin.unpin": "Unterhaltung lösen"
 }

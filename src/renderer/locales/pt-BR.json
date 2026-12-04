@@ -3783,5 +3783,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "Esquerda {h}h {m}m {s}s · Decorrido {elapsed}% · Esquerda {rem}%{tail}",
     "Cache": "Cache",
     "calls": "chamadas"
-  }
+  },
+  "composerGlow.brightness.title": "Brilho do contorno",
+  "composerGlow.brightness.desc": "Ajusta o brilho da linha colorida principal e do realce da borda preservando as cores, de 0.50x a 2.20x",
+  "composerGlow.sharpness.title": "Nitidez da borda",
+  "composerGlow.sharpness.desc": "Controla a espessura do núcleo, a definição das bordas e o recuo do halo, de 0% a 100%",
+  "sidebarQuickPin.pin": "Fixar conversa",
+  "sidebarQuickPin.unpin": "Desafixar conversa"
 }

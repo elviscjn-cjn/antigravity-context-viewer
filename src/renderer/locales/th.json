@@ -3783,5 +3783,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "ซ้าย {h}h {m}m {s}s · {elapsed}% ที่ผ่านไป · ซ้าย {rem}%{tail}",
     "Cache": "แคช",
     "calls": "โทร"
-  }
+  },
+  "composerGlow.brightness.title": "ความสว่างของแสงขอบ",
+  "composerGlow.brightness.desc": "ปรับความสว่างของเส้นสีหลักและไฮไลต์ขอบโดยคงความสดของสีตั้งแต่ 0.50x ถึง 2.20x",
+  "composerGlow.sharpness.title": "ความคมชัดของขอบ",
+  "composerGlow.sharpness.desc": "ควบคุมความหนาเส้นหลัก ความคมของขอบ และการลดทอนของแสงฟุ้งภายนอกตั้งแต่ 0% ถึง 100%",
+  "sidebarQuickPin.pin": "ปักหมุดการสนทนา",
+  "sidebarQuickPin.unpin": "เลิกปักหมุด"
 }

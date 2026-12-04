@@ -3783,5 +3783,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "Restant {h} h {m} m {s} s · Écoulé {elapsed} % · Restant {rem} %{tail}",
     "Cache": "Cache",
     "calls": "appels"
-  }
+  },
+  "composerGlow.brightness.title": "Luminosité du halo",
+  "composerGlow.brightness.desc": "Règle la luminosité de la ligne colorée et du reflet de bord sans délaver les couleurs, de 0.50x à 2.20x",
+  "composerGlow.sharpness.title": "Netteté des bords",
+  "composerGlow.sharpness.desc": "Contrôle la finesse du trait, la netteté des contours et la décroissance du halo, de 0% à 100%",
+  "sidebarQuickPin.pin": "Épingler la conversation",
+  "sidebarQuickPin.unpin": "Désépingler la conversation"
 }
