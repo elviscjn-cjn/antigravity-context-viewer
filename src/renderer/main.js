@@ -42975,6 +42975,41 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return root;
   }
 
+  function findOverlappingRightOverviewPanelRect(left, barTop, width, barHeight) {
+    if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return null;
+    try {
+      const candidates = Array.from(document.querySelectorAll(
+        '[data-ag-cs-overview-shell="1"], .animate-overview-panel, [data-testid="overview-panel"]'
+      ));
+      const barRight = left + width;
+      const barBottom = barTop + barHeight;
+      let bestLeft = Infinity;
+      let bestRect = null;
+      for (const node of candidates) {
+        if (!node || !node.isConnected || isNodeInsideAuxOrSystemControls(node)) continue;
+        if (node.hidden || node.getAttribute?.('aria-hidden') === 'true') continue;
+        if (typeof getComputedStyle === 'function') {
+          try {
+            const cs = getComputedStyle(node);
+            if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0)) continue;
+          } catch { }
+        }
+        const r = typeof node.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null;
+        if (!r || r.width < 24 || r.height < 24) continue;
+        // 仅避让纵向与四视角栏区域相交且处于会话主区右侧的悬浮概览面板
+        if (r.top >= barBottom + 4 || r.bottom <= barTop - 4) continue;
+        if (r.left < left + 120 || r.left >= barRight) continue;
+        if (r.left < bestLeft) {
+          bestLeft = r.left;
+          bestRect = r;
+        }
+      }
+      return bestRect;
+    } catch {
+      return null;
+    }
+  }
+
   function measureSessionViewsGeometry() {
     const anchor = findSessionFourViewsAnchor();
     const convView = anchor?.convView || null;
@@ -42999,9 +43034,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const barTop = Math.max(minSafeTop, Math.round(headerAligned ? headerRect.bottom : convRect.top));
     const stageTop = barTop + SESSION_VIEWS_BAR_HEIGHT;
     const stageHeight = Math.max(0, Math.round(convRect.bottom) - stageTop);
+    const ovRect = wsActiveDragging ? null : findOverlappingRightOverviewPanelRect(left, barTop, width, SESSION_VIEWS_BAR_HEIGHT);
+    const barWidth = ovRect
+      ? Math.max(160, Math.min(width, Math.floor(ovRect.left - left - 8)))
+      : width;
     return {
       left,
       width,
+      barWidth,
       barTop,
       barHeight: SESSION_VIEWS_BAR_HEIGHT,
       stageTop,
@@ -43018,7 +43058,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const px = (v) => `${Math.max(0, Math.round(v))}px`;
     setStylePropIfChanged(bar, 'left', px(geom.left));
     setStylePropIfChanged(bar, 'top', px(geom.barTop));
-    setStylePropIfChanged(bar, 'width', px(geom.width));
+    setStylePropIfChanged(bar, 'width', px(geom.barWidth != null ? geom.barWidth : geom.width));
     setStylePropIfChanged(bar, 'height', px(geom.barHeight));
     const stage = sessionViewsStageEl;
     if (stage) {
@@ -43033,7 +43073,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   function positionSessionViewsOverlay() {
     if (state.disposed || !sessionTabsHostEl) return null;
     const geom = measureSessionViewsGeometry();
-    if (!geom) return null;
+    if (!geom) {
+      // 区分「拖动分隔条某帧临时测不到尺寸」与「真正离开会话/切回新建会话首页」：
+      // 仅在非拖拽态且确认进入首页或已无有效会话锚点时才卸载，避免会话内拖动分隔条闪烁
+      if (!wsActiveDragging && (isHostHomePageVisible() || !findSessionFourViewsAnchor())) {
+        unmountSessionFourViews();
+      }
+      return null;
+    }
     applySessionViewsGeometry(geom);
     return geom;
   }
@@ -43085,7 +43132,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       earlyDisposeHooks.push(cleanup);
     }
     if (typeof ResizeObserver !== 'function') return;
-    const targets = [anchor?.parent, anchor?.convView, anchor?.headerEl].filter(Boolean);
+    let ovHost = null;
+    try { ovHost = document.querySelector?.('[data-testid="overview-panel-host"], [data-testid="overview-panel"]') || null; } catch { }
+    const targets = [anchor?.parent, anchor?.convView, anchor?.headerEl, ovHost].filter(Boolean);
     const sameTargets = targets.length === sessionViewsObservedEls.length
       && targets.every((el, i) => el === sessionViewsObservedEls[i]);
     if (sameTargets && sessionViewsLayoutObserver) return;
@@ -43157,12 +43206,70 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { node.removeAttribute('aria-hidden'); } catch { }
   }
 
+  function isElementHiddenInTree(node) {
+    let cur = node;
+    let hops = 0;
+    while (cur && hops < 12) {
+      // 插件自身切换到时间线/上下文/编队视角时会给会话容器挂 data-om-session-chat-hidden="true"（附带 aria-hidden 与 visibility:hidden），
+      // 这属于仍在当前会话内，不得误判为宿主隐藏会话而触发四视角卸载
+      const hiddenBySessionViewOverlay = cur.getAttribute?.('data-om-session-chat-hidden') === 'true';
+      if (cur.hidden) return true;
+      if (!hiddenBySessionViewOverlay && cur.getAttribute?.('aria-hidden') === 'true') return true;
+      const st = cur.style;
+      if (st) {
+        if (st.display === 'none') return true;
+        if (!hiddenBySessionViewOverlay && st.visibility === 'hidden') return true;
+      }
+      if (!wsActiveDragging && typeof getComputedStyle === 'function' && typeof Element !== 'undefined' && cur instanceof Element) {
+        try {
+          const cs = getComputedStyle(cur);
+          if (cs) {
+            if (cs.display === 'none') return true;
+            if (!hiddenBySessionViewOverlay && cs.visibility === 'hidden') return true;
+          }
+        } catch { }
+      }
+      cur = cur.parentElement;
+      hops++;
+    }
+    return false;
+  }
+
+  function isHostHomePageVisible() {
+    if (wsActiveDragging) return false;
+    if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return false;
+    try {
+      const homes = Array.from(document.querySelectorAll('.agy-home, [data-testid="home-greeting"]'));
+      for (const h of homes) {
+        if (!h || !h.isConnected || isNodeInsideAuxOrSystemControls(h)) continue;
+        if (isElementHiddenInTree(h)) continue;
+        if (typeof h.getBoundingClientRect === 'function') {
+          const r = h.getBoundingClientRect();
+          if (r && (r.width <= 0 || r.height <= 0)) continue;
+        }
+        return true;
+      }
+    } catch { }
+    return false;
+  }
+
   function findSessionFourViewsAnchor() {
     if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return null;
     let rawConvViews = [];
     try { rawConvViews = Array.from(document.querySelectorAll('[data-testid="conversation-view"]')); } catch { return null; }
-    const convViews = rawConvViews
-      .filter((v) => v && v.isConnected && !isNodeInsideAuxOrSystemControls(v));
+    const homeVisible = isHostHomePageVisible();
+    const convViews = rawConvViews.filter((v) => {
+      if (!v || !v.isConnected || isNodeInsideAuxOrSystemControls(v)) return false;
+      if (v.closest?.('.agy-home')) return false;
+      if (isElementHiddenInTree(v)) return false;
+      if (homeVisible && typeof v.getBoundingClientRect === 'function') {
+        try {
+          const r = v.getBoundingClientRect();
+          if (!r || r.width < 24 || r.height < 24) return false;
+        } catch { }
+      }
+      return true;
+    });
     if (!convViews.length) return null;
     const convView = convViews.find((v) => v.getAttribute('data-focused') === 'true') || convViews[0];
     const parent = convView.parentElement;
@@ -44828,7 +44935,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       return;
     }
     const anchor = findSessionFourViewsAnchor();
-    if (!anchor || !anchor.parent || !anchor.convView) return;
+    if (!anchor || !anchor.parent || !anchor.convView) {
+      // 离开会话切回新建会话首页等无有效会话锚点时立即卸载残留四视角栏；
+      // 仅在拖动分隔条且未切回首页时容忍单帧瞬时测量缺失，避免会话内闪烁
+      if (!wsActiveDragging || isHostHomePageVisible()) {
+        unmountSessionFourViews();
+      }
+      return;
+    }
 
     ensureSessionViewsHostStyle();
     const overlayRoot = ensureSessionViewsOverlayRoot();
@@ -44976,13 +45090,23 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           if (sessionTabsMoreOpen && sessionTabsHostEl && !sessionTabsHostEl.contains?.(ev?.target)) {
             closeSessionTabsMoreMenu();
           }
-          const navBtn = ev?.target?.closest?.('.left-nav-item[data-session-id], [data-testid="new-chat-button"]');
+          const navBtn = ev?.target?.closest?.(
+            '.left-nav-item[data-session-id], [data-testid="new-chat-button"], [data-testid*="new-conversation"], [data-testid="conversation-row-sidebar"]'
+          );
           if (navBtn && sessionFourViewsEnabled && !state.disposed) {
             const nextSid = String(navBtn.getAttribute?.('data-session-id') || '').trim();
             if (nextSid && nextSid !== sessionViewsActiveRouteKey) {
               resetSessionViewsForConversationSwitch(nextSid);
             } else {
               setTimeout(() => { if (!state.disposed) syncSessionFourViewsHost(); }, 40);
+              setTimeout(() => { if (!state.disposed) syncSessionFourViewsHost(); }, 180);
+            }
+          } else if (sessionTabsHostEl && sessionFourViewsEnabled && !state.disposed) {
+            // 点击右上角概览开关或其他工具栏按钮时，及时重算几何避让右侧概览面板
+            const btnLike = ev?.target?.closest?.('button, [role="button"], [data-testid*="overview"]');
+            if (btnLike && !sessionTabsHostEl.contains?.(btnLike)) {
+              scheduleSessionViewsPosition();
+              setTimeout(() => { if (!state.disposed) scheduleSessionViewsPosition(); }, 120);
             }
           }
         };
@@ -45009,6 +45133,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
 
     // 不触发位移锚定：覆盖层坐标从原生会话区实时派生，不插入原生会话列，不改变其流式高度
+    syncSessionViewsOverlayStacking();
     positionSessionViewsOverlay();
     ensureSessionViewsLayoutObserver(anchor);
     applySessionViewsContentInset(anchor.convView);
