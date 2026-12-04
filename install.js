@@ -211,7 +211,15 @@ async function tryHotInjectDetailed(options = {}) {
       if (settingsSnap && settingsSnap.ok) cachedSettings = settingsSnap;
       const modCfg = loadModulesConfig({ stateDir });
       if (modCfg?.modules?.chinese) cachedChineseConfig = modCfg.modules.chinese;
-      const historyData = await collectTokenHistoryAsync({ force: true });
+      // 当已就绪外置 live-host 时，渲染层挂载后可自行异步拉取历史账本，热注入不再同步强制全量扫盘阻塞重连恢复
+      const useFastHistoryCache = Boolean(liveInfo && liveProbeOk);
+      const historyPromise = collectTokenHistoryAsync({ force: !useFastHistoryCache });
+      const historyData = useFastHistoryCache
+        ? await Promise.race([
+          historyPromise,
+          new Promise(resolve => setTimeout(() => resolve(null), 800))
+        ])
+        : await historyPromise;
       if (historyData && !historyData.loading) cachedHistory = historyData;
     } catch { }
 

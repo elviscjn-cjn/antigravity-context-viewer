@@ -335,3 +335,27 @@ test('免改盘严格端口隔离 3: strictPort 下不误用共享 daemon_hub �
   assert.equal(capturedHotInjectOpts?.port, 9444);
   assert.equal(capturedHotInjectOpts?.strictPort, true);
 });
+
+test('免改盘常驻锁识别与清理 4: live-host 识别 targets/<key>/guard.lock 且 stopWatchDaemon 清理残留目标锁', async (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-guard-lock-'));
+  t.after(() => { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} });
+
+  const stateDir = path.join(tmpDir, 'state');
+  const targetDir = path.join(stateDir, 'targets', 'deadbeef');
+  fs.mkdirSync(targetDir, { recursive: true });
+  const lockFile = path.join(targetDir, 'guard.lock');
+
+  // 使用父进程 PID（若有效）模拟活跃外部常驻守护进程
+  const aliveExternalPid = process.ppid && process.ppid !== process.pid ? process.ppid : null;
+  if (aliveExternalPid) {
+    fs.writeFileSync(lockFile, JSON.stringify({ pid: aliveExternalPid, mode: 'persistent' }));
+    assert.equal(liveHost.isExternalWatchDaemonRunning(stateDir), true, 'live-host 必须识别 targets/<key>/guard.lock 中的存活守护进程');
+  }
+
+  // 写入无效/已退出 PID 锁，验证 stopWatchDaemon 会一并清理 guard.lock
+  fs.writeFileSync(lockFile, JSON.stringify({ pid: 9999999, mode: 'persistent' }));
+  assert.equal(liveHost.isExternalWatchDaemonRunning(stateDir), false);
+  const stopRes = await cli.stopWatchDaemon({ stateDir });
+  assert.equal(stopRes.ok, true);
+  assert.equal(fs.existsSync(lockFile), false, 'stopWatchDaemon 必须清理目标目录的 guard.lock');
+});

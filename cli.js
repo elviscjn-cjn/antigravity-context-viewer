@@ -2893,11 +2893,39 @@ async function stopWatchDaemon(options = {}) {
     if (fs.existsSync(metaPath)) fs.unlinkSync(metaPath);
   } catch {}
 
+  // 同步清理 --persistent --path 模式保存在 targets/<targetKey>/guard.lock 的守护进程
+  const stoppedTargetPids = [];
+  try {
+    const targetsDir = path.join(stateDir, 'targets');
+    if (fs.existsSync(targetsDir)) {
+      const targetEntries = fs.readdirSync(targetsDir, { withFileTypes: true });
+      const filterKey = options.customPath ? computeAsarTargetKey(path.resolve(String(options.customPath))) : null;
+      for (const ent of targetEntries) {
+        if (!ent.isDirectory()) continue;
+        if (filterKey && ent.name !== filterKey) continue;
+        const lockFile = path.join(targetsDir, ent.name, 'guard.lock');
+        if (!fs.existsSync(lockFile)) continue;
+        try {
+          const lk = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
+          if (lk?.pid && lk.pid !== process.pid && isPidAliveForUser(lk.pid)) {
+            const stopped = await terminateProcessGracefully(lk.pid, 2500);
+            if (stopped) {
+              watchStopped = true;
+              stoppedTargetPids.push(lk.pid);
+            }
+          }
+        } catch {}
+        try { fs.unlinkSync(lockFile); } catch {}
+      }
+    }
+  } catch {}
+
   const bridgeRes = await stopLiveBridge({ stateDir });
   return {
     ok: true,
     watchStopped,
-    watchPid: watchPid || null,
+    watchPid: watchPid || stoppedTargetPids[0] || null,
+    stoppedTargetPids,
     liveBridgeStopped: bridgeRes.stopped,
     liveBridgePid: bridgeRes.pid
   };
