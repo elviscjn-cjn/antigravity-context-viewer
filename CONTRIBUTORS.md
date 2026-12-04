@@ -2,6 +2,13 @@
 
 [简体中文](#简体中文) · [English](#english)
 
+## v1.0.0
+
+- [@Cshvee](https://github.com/Cshvee) · 补全 `meter-task-quota.js` 至发布清单与安装链路，修复发布包缺文件导致模块加载失败的问题. [PR #185](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/185) · [Issue #186](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/186)
+- [@keaihh0325](https://github.com/keaihh0325) · 将原生设置页与输入框流光页字体对齐系统默认界面字体并优化字重对比. [PR #187](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/187)
+- [@mbzmr](https://github.com/mbzmr) · 为刷新按钮增加圆弧旋转反馈并修复面板隐藏期间悬浮球计时不推进的问题. [PR #182](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/182) · [PR #190](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/190)
+- [@rikfish163-rgb](https://github.com/rikfish163-rgb) · 防止刷新令牌失败时 401 状态掩盖 `invalid_grant` 提示并补充便捷重新授权入口. [PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)
+
 ## v0.9.3
 
 - [@Evander-8](https://github.com/Evander-8) · 定位额度面板异步刷新和更新重载后的滚动跳顶，以及 Antigravity 2.34.0 切号时需要重启客户端才能重新下发凭据. 本版采用滚动位置恢复和切号重启确认. [PR #83](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/83) · [PR #96](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/96)
