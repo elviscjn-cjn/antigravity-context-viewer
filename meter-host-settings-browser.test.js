@@ -286,6 +286,7 @@ function createHostFixtureHtml() {
     var chineseCfg = { enabled: false, language: 'en', brandTitle: 'english' };
     window.__testSavedPayloads = [];
     window.__testCloseClicks = 0;
+    window.__testQuotaResolvedCount = 0;
 
     document.getElementById('host-close-settings-btn').addEventListener('click', function () {
       window.__testCloseClicks += 1;
@@ -320,6 +321,7 @@ function createHostFixtureHtml() {
         return { ok: true, uiPreferences: store.uiPreferences };
       },
       getQuota: async function () {
+        window.__testQuotaResolvedCount += 1;
         return {
           ok: true,
           data: {
@@ -606,6 +608,9 @@ test('第 4 项浏览器实机布局回归：唯一滚动容器、滚轮顶到�
     assert.ok(Math.abs(afterBottomToggle.scrollTop - beforeToggleScroll) <= 2, '底部保存刷新不得跳回顶部');
 
     // 2.5 验证设置页 3 个下拉 + 同级「账号与额度」页 2 个四项监控额度下拉（合计 5 个自定义暗色下拉）与候选账号滑动开关
+    // PR #187 在无 CSRF Token 的冷启动夹具中按预期等待 2.5s 缓冲后再发首次 getQuota，复用 waitForPageReady 等待实时额度返回并完成渲染帧，保留严格 28% / 72% 断言
+    await waitForPageReady(cdp, `window.__testQuotaResolvedCount > 0`, 5000);
+    await cdp.evaluate(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
     const autoSwitchCheck = await cdp.evaluate(`(() => {
       const pg = document.getElementById('ag-cm-host-settings-page');
       const sr = pg.shadowRoot;
