@@ -1026,6 +1026,7 @@
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
+      contain: layout style;
     }
     .ag-v2-mtb-svg--hg {
       width: calc(var(--ag-mtb-metric-icon-size, 17px) - 1px);
@@ -2020,7 +2021,10 @@
       };
       const syncPageHidden = () => {
         try {
-          st.root?.setAttribute?.('data-page-hidden', isMtbPageHidden() ? 'true' : 'false');
+          const nextVal = isMtbPageHidden() ? 'true' : 'false';
+          if (st.root && st.root.getAttribute?.('data-page-hidden') !== nextVal) {
+            st.root.setAttribute?.('data-page-hidden', nextVal);
+          }
         } catch { }
       };
       const onBlurSyncHidden = () => {

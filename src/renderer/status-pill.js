@@ -1049,7 +1049,10 @@ const AGStatusPill = (function () {
       try {
         const hiddenNow = Boolean(doc.hidden)
           || (Number(win.screenX) <= -10000 || Number(win.screenY) <= -10000);
-        rootBox.setAttribute('data-page-hidden', hiddenNow ? 'true' : 'false');
+        const nextVal = hiddenNow ? 'true' : 'false';
+        if (rootBox.getAttribute?.('data-page-hidden') !== nextVal) {
+          rootBox.setAttribute('data-page-hidden', nextVal);
+        }
       } catch { }
     };
     const onPillBlurCheck = () => {

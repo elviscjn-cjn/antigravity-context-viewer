@@ -1051,7 +1051,12 @@
             return false;
           };
           const syncDocHidden = () => {
-            try { hostEl.setAttribute('data-page-hidden', isWinHiddenNow() ? 'true' : 'false'); } catch { }
+            try {
+              const nextVal = isWinHiddenNow() ? 'true' : 'false';
+              if (hostEl.getAttribute?.('data-page-hidden') !== nextVal) {
+                hostEl.setAttribute('data-page-hidden', nextVal);
+              }
+            } catch { }
           };
           const onBlurCheckHidden = () => {
             syncDocHidden();

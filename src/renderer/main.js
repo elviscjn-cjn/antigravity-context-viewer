@@ -14603,17 +14603,24 @@
     } catch { }
     return false;
   };
+  const setPageHiddenAttrIfChanged = (el, attr, val) => {
+    try {
+      if (el && typeof el.setAttribute === 'function' && el.getAttribute?.(attr) !== val) {
+        el.setAttribute(attr, val);
+      }
+    } catch { }
+  };
   const syncGlobalPageHiddenState = () => {
     const hiddenFlag = isWindowMinimizedOrHidden() ? 'true' : 'false';
-    try { document?.documentElement?.setAttribute?.('data-ag-page-hidden', hiddenFlag); } catch { }
-    try { host?.setAttribute?.('data-page-hidden', hiddenFlag); } catch { }
-    try { classicTopbarHostEl?.setAttribute?.('data-page-hidden', hiddenFlag); } catch { }
+    setPageHiddenAttrIfChanged(document?.documentElement, 'data-ag-page-hidden', hiddenFlag);
+    setPageHiddenAttrIfChanged(host, 'data-page-hidden', hiddenFlag);
+    setPageHiddenAttrIfChanged(classicTopbarHostEl, 'data-page-hidden', hiddenFlag);
     try {
       if (typeof document !== 'undefined') {
         const csb = document.getElementById?.('composer-status-bar');
-        csb?.setAttribute?.('data-page-hidden', hiddenFlag);
+        setPageHiddenAttrIfChanged(csb, 'data-page-hidden', hiddenFlag);
         for (const clone of Array.from(document.querySelectorAll?.('.ag-csb-pane-clone') || [])) {
-          clone?.setAttribute?.('data-page-hidden', hiddenFlag);
+          setPageHiddenAttrIfChanged(clone, 'data-page-hidden', hiddenFlag);
         }
       }
     } catch { }

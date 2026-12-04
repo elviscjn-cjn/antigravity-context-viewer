@@ -3450,6 +3450,9 @@ function createHostSettingsController(deps = {}) {
 
   function scheduleSync() {
     if (disposed || scanTimer) return;
+    if (typeof document !== 'undefined' && document.getElementById?.('ag-context-meter')?.getAttribute?.('data-pane-resizing') === 'true') {
+      return;
+    }
     scanTimer = setTimeout(() => {
       scanTimer = null;
       syncModalMount();

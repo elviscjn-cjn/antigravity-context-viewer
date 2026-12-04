@@ -1329,6 +1329,7 @@
     }
 
     :host([data-page-hidden="true"]) *,
+    :host([data-pane-resizing="true"]) *,
     :host([data-marketplace-active="true"]) * {
       animation-play-state: paused !important;
     }
@@ -47683,17 +47684,24 @@ try {
     } catch { }
     return false;
   };
+  const setPageHiddenAttrIfChanged = (el, attr, val) => {
+    try {
+      if (el && typeof el.setAttribute === 'function' && el.getAttribute?.(attr) !== val) {
+        el.setAttribute(attr, val);
+      }
+    } catch { }
+  };
   const syncGlobalPageHiddenState = () => {
     const hiddenFlag = isWindowMinimizedOrHidden() ? 'true' : 'false';
-    try { document?.documentElement?.setAttribute?.('data-ag-page-hidden', hiddenFlag); } catch { }
-    try { host?.setAttribute?.('data-page-hidden', hiddenFlag); } catch { }
-    try { classicTopbarHostEl?.setAttribute?.('data-page-hidden', hiddenFlag); } catch { }
+    setPageHiddenAttrIfChanged(document?.documentElement, 'data-ag-page-hidden', hiddenFlag);
+    setPageHiddenAttrIfChanged(host, 'data-page-hidden', hiddenFlag);
+    setPageHiddenAttrIfChanged(classicTopbarHostEl, 'data-page-hidden', hiddenFlag);
     try {
       if (typeof document !== 'undefined') {
         const csb = document.getElementById?.('composer-status-bar');
-        csb?.setAttribute?.('data-page-hidden', hiddenFlag);
+        setPageHiddenAttrIfChanged(csb, 'data-page-hidden', hiddenFlag);
         for (const clone of Array.from(document.querySelectorAll?.('.ag-csb-pane-clone') || [])) {
-          clone?.setAttribute?.('data-page-hidden', hiddenFlag);
+          setPageHiddenAttrIfChanged(clone, 'data-page-hidden', hiddenFlag);
         }
       }
     } catch { }
@@ -99194,6 +99202,9 @@ function createHostSettingsController(deps = {}) {
 
   function scheduleSync() {
     if (disposed || scanTimer) return;
+    if (typeof document !== 'undefined' && document.getElementById?.('ag-context-meter')?.getAttribute?.('data-pane-resizing') === 'true') {
+      return;
+    }
     scanTimer = setTimeout(() => {
       scanTimer = null;
       syncModalMount();
@@ -127605,6 +127616,7 @@ function initCrossSessionInsightsControls() {
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
+      contain: layout style;
     }
     .ag-v2-mtb-svg--hg {
       width: calc(var(--ag-mtb-metric-icon-size, 17px) - 1px);
@@ -128599,7 +128611,10 @@ function initCrossSessionInsightsControls() {
       };
       const syncPageHidden = () => {
         try {
-          st.root?.setAttribute?.('data-page-hidden', isMtbPageHidden() ? 'true' : 'false');
+          const nextVal = isMtbPageHidden() ? 'true' : 'false';
+          if (st.root && st.root.getAttribute?.('data-page-hidden') !== nextVal) {
+            st.root.setAttribute?.('data-page-hidden', nextVal);
+          }
         } catch { }
       };
       const onBlurSyncHidden = () => {
@@ -131430,7 +131445,12 @@ function initCrossSessionInsightsControls() {
             return false;
           };
           const syncDocHidden = () => {
-            try { hostEl.setAttribute('data-page-hidden', isWinHiddenNow() ? 'true' : 'false'); } catch { }
+            try {
+              const nextVal = isWinHiddenNow() ? 'true' : 'false';
+              if (hostEl.getAttribute?.('data-page-hidden') !== nextVal) {
+                hostEl.setAttribute('data-page-hidden', nextVal);
+              }
+            } catch { }
           };
           const onBlurCheckHidden = () => {
             syncDocHidden();
@@ -132566,7 +132586,10 @@ const AGStatusPill = (function () {
       try {
         const hiddenNow = Boolean(doc.hidden)
           || (Number(win.screenX) <= -10000 || Number(win.screenY) <= -10000);
-        rootBox.setAttribute('data-page-hidden', hiddenNow ? 'true' : 'false');
+        const nextVal = hiddenNow ? 'true' : 'false';
+        if (rootBox.getAttribute?.('data-page-hidden') !== nextVal) {
+          rootBox.setAttribute('data-page-hidden', nextVal);
+        }
       } catch { }
     };
     const onPillBlurCheck = () => {
@@ -161833,7 +161856,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '43da19ba1d8959cf',
+    buildId: 'd999d56d2d6b2ea8',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
