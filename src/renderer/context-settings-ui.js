@@ -62,7 +62,7 @@ const {
       mainCapsuleTitle: '主窗五槽位胶囊',
       mainCapsuleDesc: '在主窗会话头打开 IDE 左侧显示五槽位指标胶囊，关闭后完全回到原生界面',
       topbarUsageStyleTitle: '右上角用量呈现',
-      topbarUsageStyleDesc: '在五槽位图标胶囊与 v0.9.3 经典数字条（额度 · 上下文 · 速率 · 总量 · CLI）间直接切换',
+      topbarUsageStyleDesc: '在五槽位图标胶囊与经典数字条间直接切换 · 经典条展示额度、上下文、速率、总量与 CLI',
       topbarUsageStyleCapsule: '五槽位胶囊',
       topbarUsageStyleClassic: '经典数字条',
       topbarUsageStyleOff: '隐藏',
@@ -96,7 +96,7 @@ const {
       mainCapsuleTitle: '主視窗五槽位膠囊',
       mainCapsuleDesc: '在主視窗工作階段頂部開啟 IDE 左側顯示五槽位指標膠囊，關閉後完全回到原生介面',
       topbarUsageStyleTitle: '右上角用量呈現',
-      topbarUsageStyleDesc: '在五槽位圖示膠囊與 v0.9.3 經典數字列（額度 · 上下文 · 速率 · 總量 · CLI）間直接切換',
+      topbarUsageStyleDesc: '在五槽位圖示膠囊與經典數字列間直接切換 · 經典列展示額度、上下文、速率、總量與 CLI',
       topbarUsageStyleCapsule: '五槽位膠囊',
       topbarUsageStyleClassic: '經典數字列',
       topbarUsageStyleOff: '隱藏',
@@ -130,7 +130,7 @@ const {
       mainCapsuleTitle: 'Main window 5-slot capsule',
       mainCapsuleDesc: 'Show the 5-slot metrics capsule next to Open IDE in the session header; turn off to restore native UI',
       topbarUsageStyleTitle: 'Top-right usage style',
-      topbarUsageStyleDesc: 'Switch between the 5-slot icon capsule and the classic v0.9.3 numeric bar (quota · context · speed · total · CLI)',
+      topbarUsageStyleDesc: 'Switch between the 5-slot icon capsule and the classic numeric bar with quota, context, speed, total and CLI',
       topbarUsageStyleCapsule: '5-Slot Capsule',
       topbarUsageStyleClassic: 'Classic Bar',
       topbarUsageStyleOff: 'Hidden',
@@ -2797,7 +2797,7 @@ svg[hidden] {
       <div id="ag-ns-row-topbar-usage-style" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-topbarUsageStyle" class="ag-ns-row-title">右上角用量呈现</div>
-          <div id="ag-ns-desc-topbarUsageStyle" class="ag-ns-row-desc">在五槽位图标胶囊与 v0.9.3 经典数字条（额度 · 上下文 · 速率 · 总量 · CLI）间直接切换</div>
+          <div id="ag-ns-desc-topbarUsageStyle" class="ag-ns-row-desc">在五槽位图标胶囊与经典数字条间直接切换 · 经典条展示额度、上下文、速率、总量与 CLI</div>
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-topbarUsageStyle" aria-describedby="ag-ns-desc-topbarUsageStyle" data-ag-ns-seg="topbarUsageStyle">

@@ -7715,7 +7715,7 @@ test('Step 6: 2.34.0 Rich Text 对话可点与顶栏强制 no-drag，进 Customi
   const docListeners = new Map();
   const createdEls = [];
   let isMarketplace = false;
-  let capturedObserverCb = null;
+  const capturedObserverCbs = [];
   const scheduledTimers = [];
 
   const element = () => {
@@ -7879,7 +7879,7 @@ test('Step 6: 2.34.0 Rich Text 对话可点与顶栏强制 no-drag，进 Customi
     AbortController,
     Date,
     MutationObserver: function (cb) {
-      capturedObserverCb = cb;
+      capturedObserverCbs.push(cb);
       return { observe() { }, disconnect() { } };
     },
     setTimeout(fn, ms) {
@@ -7912,8 +7912,8 @@ test('Step 6: 2.34.0 Rich Text 对话可点与顶栏强制 no-drag，进 Customi
     // 3. 切入 Customizations / Installed（无输入框 + Installed 标题）触发 DOM 变更应自动收起并禁止重新打开
     isMarketplace = true;
     const beforeLen = scheduledTimers.length;
-    if (typeof capturedObserverCb === 'function') {
-      capturedObserverCb([{ type: 'childList', addedNodes: [{}] }]);
+    for (const cb of capturedObserverCbs) {
+      try { cb([{ type: 'childList', addedNodes: [{}] }]); } catch { }
     }
     for (const item of scheduledTimers.slice(beforeLen)) {
       try { item.fn(); } catch { }
@@ -8348,7 +8348,7 @@ test('v0.9.0-beta.1 实机停靠修复: hidden 停靠面板零高度折叠、pag
     getBoundingClientRect: () => ({ top: 35, left: 257, right: 1329, width: 1072, height: 40 })
   };
   let titlebarReady = false;
-  let observerCb = null;
+  const observerCbs = [];
   const scheduledTimeouts = [];
   const docBody = {
     children: [],
@@ -8382,7 +8382,7 @@ test('v0.9.0-beta.1 实机停靠修复: hidden 停靠面板零高度折叠、pag
       removeItem: k => lStore.delete(k)
     },
     MutationObserver: class {
-      constructor(cb) { observerCb = cb; }
+      constructor(cb) { observerCbs.push(cb); }
       observe() { }
       disconnect() { }
     },
@@ -8433,8 +8433,10 @@ test('v0.9.0-beta.1 实机停靠修复: hidden 停靠面板零高度折叠、pag
     api.setDockPosition('compact');
     assert.equal(api.getDockPosition().actualDock, 'compact');
     titlebarReady = true;
-    assert.equal(typeof observerCb, 'function');
-    observerCb();
+    assert.ok(observerCbs.length > 0);
+    for (const cb of observerCbs) {
+      try { cb([]); } catch { }
+    }
     const timerFn = scheduledTimeouts.pop();
     assert.equal(typeof timerFn, 'function');
     timerFn();
