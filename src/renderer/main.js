@@ -39375,6 +39375,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           formatVersion: formatDisplayVersion
         };
       },
+      personalInstructions: async (payload) => {
+        const api = window.contextMeterAPI;
+        const { result } = await callBackendWithPriority({
+          ipcCall: api?.personalInstructions ? () => api.personalInstructions(payload) : null,
+          liveRoute: '/personal-instructions', liveBody: payload
+        });
+        return result;
+      },
       getCompactionProgressSnapshot: () => buildCompactionProgressSnapshot(),
       getAccountsPageSnapshot: () => buildHostAccountsPageSnapshot(),
       getComposerGlowSnapshot: () => ({
