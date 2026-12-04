@@ -2139,44 +2139,16 @@ svg[hidden] {
 .ag-cg-preview-stage[data-theme="light"] {
   background: #f5f6f8;
 }
-.ag-cg-preview-head {
+.ag-cg-preview-badge {
   position: absolute;
   top: 10px;
   left: 14px;
-  right: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
   z-index: 4;
   pointer-events: none;
-}
-.ag-cg-preview-badge {
   font-size: 11px;
   font-weight: 500;
   color: var(--ag-ns-text-muted);
   letter-spacing: 0.02em;
-}
-.ag-cg-preview-test-btn {
-  pointer-events: auto;
-  appearance: none;
-  border: 1px solid var(--ag-ns-border-control);
-  background: var(--ag-ns-bg-seg-track);
-  color: var(--ag-ns-text-secondary);
-  font-size: 11px;
-  font-weight: 500;
-  padding: 3px 9px;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: background 140ms ease, color 140ms ease, opacity 140ms ease;
-}
-.ag-cg-preview-test-btn:hover:not(:disabled) {
-  color: var(--ag-ns-text-primary);
-  border-color: var(--ag-ns-accent, var(--primary, #3274f6));
-}
-.ag-cg-preview-test-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 .ag-cg-preview-shell {
   position: relative;
@@ -2278,9 +2250,9 @@ svg[hidden] {
   mask-composite: exclude;
 }
 .ag-cg-preview-fallback .ag-composer-glow-fallback-halo {
-  inset: -8px;
-  padding: 10px;
-  border-radius: calc(var(--ag-cg-radius, 18px) + 8px);
+  inset: calc(0px - var(--ag-cg-halo-outset, 8px));
+  padding: calc(var(--ag-cg-halo-outset, 8px) + 2px);
+  border-radius: calc(var(--ag-cg-radius, 18px) + var(--ag-cg-halo-outset, 8px));
   background: var(--ag-cg-conic);
   filter: blur(var(--ag-cg-halo-blur, 12px));
   opacity: var(--ag-cg-halo-opacity, 0.56);
@@ -7469,15 +7441,12 @@ svg[hidden] {
   </header>
 
   <div id="ag-cg-preview-stage" class="ag-cg-preview-stage" data-theme="dark">
-    <div class="ag-cg-preview-head">
-      <span class="ag-cg-preview-badge" data-i18n="composerGlow.preview.label">实时预览</span>
-      <button type="button" id="ag-cg-preview-test-btn" class="ag-cg-preview-test-btn" data-i18n="composerGlow.preview.sendTest">测试发送</button>
-    </div>
+    <span class="ag-cg-preview-badge" data-i18n="composerGlow.preview.label">实时预览</span>
     <div id="ag-cg-preview-shell" class="ag-cg-preview-shell">
       <div id="ag-cg-preview-placeholder" class="ag-cg-preview-placeholder" data-i18n="composerGlow.preview.placeholder">输入任何问题，实时预览四色流光与外晕效果</div>
       <div class="ag-cg-preview-toolbar">
         <span class="ag-cg-preview-meta">Antigravity</span>
-        <button type="button" id="ag-cg-preview-send" class="ag-cg-preview-send" aria-label="测试发送">
+        <button type="button" id="ag-cg-preview-send" class="ag-cg-preview-send" aria-label="测试发送" data-i18n-aria="composerGlow.preview.sendTest">
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
@@ -7516,9 +7485,9 @@ svg[hidden] {
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-seg" role="radiogroup" data-ag-cg-seg="style">
-            <button type="button" id="ag-cg-style-comet" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="comet" data-i18n="composerGlow.style.comet">流光彗星</button>
-            <button type="button" id="ag-cg-style-ring" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="ring" data-i18n="composerGlow.style.ring">整圈流光</button>
-            <button type="button" id="ag-cg-style-breathe" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="breathe" data-i18n="composerGlow.style.breathe">轻呼吸光晕</button>
+            <button type="button" id="ag-cg-style-comet" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="comet" data-i18n="composerGlow.style.comet">彗星</button>
+            <button type="button" id="ag-cg-style-ring" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="ring" data-i18n="composerGlow.style.ring">包围</button>
+            <button type="button" id="ag-cg-style-breathe" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="breathe" data-i18n="composerGlow.style.breathe">呼吸</button>
           </div>
         </div>
       </div>
@@ -7641,7 +7610,7 @@ svg[hidden] {
         <div id="ag-cg-row-arc" class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="composerGlow.arc.title">光带占比</div>
-            <div class="ag-ns-row-desc" data-i18n="composerGlow.arc.desc">彗星光带覆盖周长的比例，仅流光彗星样式生效，切回时保留原值</div>
+            <div class="ag-ns-row-desc" data-i18n="composerGlow.arc.desc">彗星光带覆盖周长的比例，仅彗星样式生效，切回时保留原值</div>
           </div>
           <div class="ag-ns-control ag-cg-range-wrap">
             <input type="range" id="ag-cg-arc" class="ag-cg-range" data-ag-cg-slider="arcRatio" min="0.15" max="0.85" step="0.01" value="0.74" />
@@ -7775,9 +7744,7 @@ svg[hidden] {
     var triggerPreviewSend = function () {
       try { container.__agCgPreviewCtrl?.triggerSendBurst?.(); } catch { }
     };
-    var previewTestBtn = byId(root, 'ag-cg-preview-test-btn');
     var previewSendBtn = byId(root, 'ag-cg-preview-send');
-    if (previewTestBtn) previewTestBtn.addEventListener('click', triggerPreviewSend);
     if (previewSendBtn) previewSendBtn.addEventListener('click', triggerPreviewSend);
 
     var segGroups = root.querySelectorAll ? Array.from(root.querySelectorAll('[data-ag-cg-seg]')) : [];
@@ -8009,7 +7976,6 @@ svg[hidden] {
 
     // 同步实时预览舞台主题、配置与启停态
     var previewStage = byId(root, 'ag-cg-preview-stage');
-    var previewTestBtn = byId(root, 'ag-cg-preview-test-btn');
     var previewSendBtn = byId(root, 'ag-cg-preview-send');
     var isLightTheme = typeof data?.isLightTheme === 'boolean'
       ? data.isLightTheme
@@ -8017,7 +7983,6 @@ svg[hidden] {
     if (previewStage) {
       previewStage.setAttribute('data-theme', isLightTheme ? 'light' : 'dark');
     }
-    if (previewTestBtn) previewTestBtn.disabled = disabledAll;
     if (previewSendBtn) previewSendBtn.disabled = disabledAll;
     var previewCtrl = container?.__agCgPreviewCtrl || null;
     if (previewCtrl) {
@@ -9056,7 +9021,7 @@ svg[hidden] {
       page: 'composer-glow',
       subpage: null,
       targetId: 'ag-cg-row-style',
-      keywords: ['comet', 'ring', 'breathe', '流光彗星', '整圈流光', '轻呼吸光晕', '光效样式']
+      keywords: ['comet', 'ring', 'breathe', '彗星', '包围', '呼吸', '流光彗星', '整圈流光', '轻呼吸光晕', '光效样式']
     });
     add({
       id: 'composerGlow.trigger',
