@@ -2208,7 +2208,7 @@
   "accounts.blockedReason.cooldown": "स्विच कोल्डाउन सुरक्षा में; निगरानी स्वचालित रूप से फिर से शुरू हो जाएगी",
   "accounts.blockedReason.pending_debounce": "दहलीज पूरी हुई · डिबौंसिंग",
   "accounts.blockedReason.multi_window_open": "एकाधिक सक्रिय विंडो खुलीं. एकल निष्क्रिय विंडो के पुनरारंभ होने और स्विच होने की प्रतीक्षा की जा रही है।",
-  "accounts.blockedReason.live_mode_cannot_auto_restart": "पैच-मुक्त लाइव मोड में होस्ट को स्वतः पुनः प्रारंभ नहीं किया जा सकता। मैन्युअल रूप से पुनरारंभ करें या इंस्टॉल किए गए मोड का उपयोग करें।",
+  "accounts.blockedReason.live_mode_cannot_auto_restart": "watch --persistent डेमन चले बिना स्वतः रीस्टार्ट नहीं हो सकता. मैनुअल रीस्टार्ट करें या पहले डेमन चलाएं.",
   "accounts.lastSwitchedTo": "अंतिम बार {email} पर स्विच किया गया",
   "accounts.lastSwitchRolledBack": "वापस लाया गया: {detail}",
   "accounts.actionBusy": "प्रसंस्करण…",
@@ -2644,7 +2644,7 @@
   "ns.autoSwitch.desc": "सीमा पार होने, निष्क्रिय होने और एकल विंडो होने पर उम्मीदवार के खाते में स्विच हो जाता है",
   "ns.autoSwitch.emptyCands": "कोई उम्मीदवार खाता उपलब्ध नहीं है",
   "ns.autoSwitchPool.desc": "ऑटो-स्विचिंग के लिए मॉनिटर किए गए साझा मॉडल पूल का चयन करें",
-  "ns.autoSwitchTarget.desc": "Gemini या Claude / GPT के लिए एक विशिष्ट 5H या 7D कोटा लक्ष्य चुनें",
+  "ns.autoSwitchTarget.desc": "Gemini या Claude / GPT के एक या अधिक 5H या 7D लक्ष्य चुनें; किसी के सीमा छूने पर सभी में स्वस्थ विकल्प चुनता है",
   "ns.autoSwitchRule.title": "ट्रिगर मीट्रिक और सीमा",
   "ns.autoSwitchRule.desc": "मास्टर स्विच को टॉगल करने से पहले नियम परिवर्तन सहेजें",
   "ns.clientLang.title": "Antigravity क्लाइंट भाषा",
@@ -3916,5 +3916,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "बायां {h}h {m}m {s}s · बीता हुआ {elapsed}% · बायां {rem}%{tail}",
     "Cache": "कैश",
     "calls": "कॉल"
-  }
+  },
+  "accounts.status.manual_restart_required": "स्विच हो गया · मैनुअल रीस्टार्ट आवश्यक",
+  "accounts.blockedReason.auto_restart_disabled_by_user": "ऑटो-रीस्टार्ट स्विच बंद है · नए क्रेडेंशियल सहेजे गए, लागू करने के लिए क्लाइंट मैनुअल रीस्टार्ट करें.",
+  "accounts.liveMetricTriggeredTag": "ट्रिगर हुआ",
+  "accounts.copyCmd": "कमांड कॉपी करें",
+  "ns.autoSwitchAutoRestart.title": "स्विच के बाद क्लाइंट स्वतः रीस्टार्ट करें",
+  "ns.autoSwitchAutoRestart.desc": "एकल निष्क्रिय विंडो में स्वतः रीस्टार्ट करता है; बंद होने पर मैनुअल रीस्टार्ट संकेत देता है"
 }

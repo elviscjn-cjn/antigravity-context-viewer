@@ -1179,6 +1179,8 @@
 
   /* @INSERT_UI_FEEDBACK_MODULE */
 
+  /* @INSERT_PLUGIN_GATE_MODULE */
+
   try {
     if (typeof ensureUiFeedbackStyles === 'function') {
       ensureUiFeedbackStyles(document);
@@ -12640,7 +12642,7 @@
   }
 
   function ensureHostDocked() {
-    if (state.disposed) return;
+    if (state.disposed || state.pluginSuspended) return;
     if (globalThis.__AGContextMeterActiveHost && globalThis.__AGContextMeterActiveHost !== host) {
       earlyForceDispose();
       return;
@@ -14251,7 +14253,7 @@
       });
 
       hostDomObserver = new MutationObserver((mutations) => {
-        if (state.disposed || wsActiveDragging) return;
+        if (state.disposed || state.pluginSuspended || wsActiveDragging) return;
         // 换肤过渡窗口期跳过常规宿主 DOM 巡检，避免与宿主整窗样式重算叠加抢主线程
         if (typeof isThemeTransitionActive !== 'undefined' && isThemeTransitionActive) return;
         // host 自身的属性更新来自本插件的布局/避让逻辑，不是宿主页面变化。
@@ -36997,7 +36999,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
   }
 
-  if (COMPOSER_GLOW_MOD && typeof COMPOSER_GLOW_MOD.createComposerGlowController === 'function') {
+  const mountComposerGlowCtrl = () => {
+    if (!COMPOSER_GLOW_MOD || typeof COMPOSER_GLOW_MOD.createComposerGlowController !== 'function') return null;
+    try { composerGlowCtrl?.dispose?.(); } catch { }
     composerGlowCtrl = COMPOSER_GLOW_MOD.createComposerGlowController({
       document: typeof document !== 'undefined' ? document : null,
       window: typeof window !== 'undefined' ? window : null,
@@ -37014,6 +37018,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
     });
     try { composerGlowCtrl.start(); } catch { }
+    return composerGlowCtrl;
+  };
+  if (COMPOSER_GLOW_MOD && typeof COMPOSER_GLOW_MOD.createComposerGlowController === 'function') {
+    mountComposerGlowCtrl();
     const disposeComposerGlowHook = () => {
       if (composerGlowPersistTimer) {
         clearTimeout(composerGlowPersistTimer);
@@ -37032,7 +37040,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     activeDisposers.add(disposeComposerGlowHook);
     earlyDisposeHooks.push(disposeComposerGlowHook);
   }
-  if (SIDEBAR_QUICK_PIN_MOD && typeof SIDEBAR_QUICK_PIN_MOD.createSidebarQuickPinController === 'function') {
+  const mountSidebarQuickPinCtrl = () => {
+    if (!SIDEBAR_QUICK_PIN_MOD || typeof SIDEBAR_QUICK_PIN_MOD.createSidebarQuickPinController !== 'function') return null;
+    try { sidebarQuickPinCtrl?.dispose?.(); } catch { }
     sidebarQuickPinCtrl = SIDEBAR_QUICK_PIN_MOD.createSidebarQuickPinController({
       document: typeof document !== 'undefined' ? document : null,
       window: typeof window !== 'undefined' ? window : null,
@@ -37040,6 +37050,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       getT: () => (typeof t === 'function' ? t : null)
     });
     try { sidebarQuickPinCtrl.start(); } catch { }
+    return sidebarQuickPinCtrl;
+  };
+  if (SIDEBAR_QUICK_PIN_MOD && typeof SIDEBAR_QUICK_PIN_MOD.createSidebarQuickPinController === 'function') {
+    mountSidebarQuickPinCtrl();
     const disposeSidebarQuickPinHook = () => {
       try { sidebarQuickPinCtrl?.dispose?.(); } catch { }
       sidebarQuickPinCtrl = null;
@@ -37192,7 +37206,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
   }
 
-  if (TYPING_PREDICTION_FX_MOD && typeof TYPING_PREDICTION_FX_MOD.createTypingPredictionFxController === 'function') {
+  const mountTypingPredictionFxCtrl = () => {
+    if (!TYPING_PREDICTION_FX_MOD || typeof TYPING_PREDICTION_FX_MOD.createTypingPredictionFxController !== 'function') return null;
+    try { typingPredictionFxCtrl?.dispose?.(); } catch { }
     typingPredictionFxCtrl = TYPING_PREDICTION_FX_MOD.createTypingPredictionFxController({
       document: typeof document !== 'undefined' ? document : null,
       window: typeof window !== 'undefined' ? window : null,
@@ -37208,6 +37224,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
     });
     try { typingPredictionFxCtrl.start(); } catch { }
+    return typingPredictionFxCtrl;
+  };
+  if (TYPING_PREDICTION_FX_MOD && typeof TYPING_PREDICTION_FX_MOD.createTypingPredictionFxController === 'function') {
+    mountTypingPredictionFxCtrl();
     const disposeTypingPredictionFxHook = () => {
       if (typingPredictionFxPersistTimer) {
         clearTimeout(typingPredictionFxPersistTimer);
@@ -37375,7 +37395,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
   }
 
-  if (DYNAMIC_BG_MOD && typeof DYNAMIC_BG_MOD.createDynamicBgController === 'function') {
+  const mountDynamicBgCtrl = () => {
+    if (!DYNAMIC_BG_MOD || typeof DYNAMIC_BG_MOD.createDynamicBgController !== 'function') return null;
+    try { dynamicBgCtrl?.dispose?.(); } catch { }
     dynamicBgCtrl = DYNAMIC_BG_MOD.createDynamicBgController({
       document: typeof document !== 'undefined' ? document : null,
       window: typeof window !== 'undefined' ? window : null,
@@ -37392,6 +37414,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
     });
     try { dynamicBgCtrl.start(); } catch { }
+    return dynamicBgCtrl;
+  };
+  if (DYNAMIC_BG_MOD && typeof DYNAMIC_BG_MOD.createDynamicBgController === 'function') {
+    mountDynamicBgCtrl();
     const disposeDynamicBgHook = () => {
       if (dynamicBgPersistTimer) {
         clearTimeout(dynamicBgPersistTimer);
@@ -38183,22 +38209,42 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       .join('、');
   }
 
+  function normalizeRendererAutoSwitchTargets(asCfg = {}) {
+    const rawTargets = Array.isArray(asCfg?.targets) ? asCfg.targets : null;
+    const validOrder = ['shared_gemini_main:5h', 'shared_gemini_main:7d', 'shared_3p_pool:5h', 'shared_3p_pool:7d'];
+    if (rawTargets) {
+      const seen = new Set();
+      for (const item of rawTargets) {
+        const key = typeof item === 'string'
+          ? item.trim()
+          : (item && typeof item === 'object' ? encodeAutoSwitchTargetKey(item.poolKey, item.windowKey) : '');
+        if (AUTO_SWITCH_VALID_TARGET_KEYS.has(key)) seen.add(key);
+      }
+      return validOrder.filter(k => seen.has(k));
+    }
+    const single = encodeAutoSwitchTargetKey(asCfg?.poolKey, asCfg?.windowKey);
+    return single ? [single] : [];
+  }
+
   function evaluateRendererAutoSwitchReadiness(accts = [], asCfg = {}, ov = null, isDraft = false) {
-    const poolKey = String(asCfg?.poolKey || 'shared_gemini_main').trim();
-    const windowKey = String(asCfg?.windowKey || '5h').trim().toLowerCase();
+    const targets = normalizeRendererAutoSwitchTargets(asCfg);
+    const firstDec = targets.length ? decodeAutoSwitchTargetKey(targets[0], asCfg) : decodeAutoSwitchTargetKey('', asCfg);
+    const poolKey = firstDec.poolKey || String(asCfg?.poolKey || 'shared_gemini_main').trim();
+    const windowKey = firstDec.windowKey || String(asCfg?.windowKey || '5h').trim().toLowerCase();
     const metricMode = asCfg?.metricMode || 'remaining_pct';
     const thresholdPct = Number.isFinite(Number(asCfg?.thresholdPct)) ? Number(asCfg.thresholdPct) : 10;
     const savedReadiness = !isDraft ? ov?.autoSwitchReadiness : null;
+    const savedTargets = Array.isArray(savedReadiness?.targets) ? savedReadiness.targets : (savedReadiness?.poolKey && savedReadiness?.windowKey ? [`${savedReadiness.poolKey}:${String(savedReadiness.windowKey).toLowerCase()}`] : []);
     if (
       savedReadiness
       && typeof savedReadiness === 'object'
-      && savedReadiness.poolKey === poolKey
-      && String(savedReadiness.windowKey || '').toLowerCase() === windowKey
+      && JSON.stringify(savedTargets) === JSON.stringify(targets.length ? targets : [`${poolKey}:${windowKey}`])
       && Number.isFinite(Number(savedReadiness.switchableCount))
     ) {
       return {
         poolKey,
         windowKey,
+        targets: targets.length ? targets : [`${poolKey}:${windowKey}`],
         configuredCount: Number(savedReadiness.configuredCount || 0),
         switchableCount: Number(savedReadiness.switchableCount || 0),
         reauthEmails: Array.isArray(savedReadiness.reauthEmails) ? savedReadiness.reauthEmails : [],
@@ -38221,12 +38267,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       seen.add(e);
       configured.push(e);
     }
+    const checkTargets = (targets.length ? targets : [`${poolKey}:${windowKey}`]).map(tk => {
+      const [pk, wk] = String(tk).split(':');
+      return { targetKey: tk, poolKey: pk, windowKey: String(wk || '5h').toLowerCase() };
+    });
     const reauthEmails = [];
     const missingWindowEmails = [];
     const staleOrErrorEmails = [];
     const belowThresholdEmails = [];
     let switchableCount = 0;
     const eps = 1e-6;
+    const nowMs = Date.now();
     for (const ce of configured) {
       const a = byEmail.get(ce);
       if (!a || a.suspended) continue;
@@ -38234,54 +38285,62 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         reauthEmails.push(a.email);
         continue;
       }
-      const pools = Array.isArray(a.quotaSnapshot?.pools) ? a.quotaSnapshot.pools : [];
-      const tp = pools.find(p => p && p.poolKey === poolKey && !p.noPermission && p.status !== 'no_permission') || null;
-      const bkts = Array.isArray(tp?.buckets) ? tp.buckets.filter(Boolean) : [];
-      const bkt = bkts.find(b =>
-        String(b.windowShort || '').toLowerCase() === windowKey
-        || String(b.windowKey || '').toLowerCase() === windowKey
-        || (windowKey === '7d' && b.windowKey === 'weekly')
-      ) || null;
-      const nowMs = Date.now();
-      const rawBktResetAt = (bkt && bkt.resetAtMs !== null && bkt.resetAtMs !== undefined && bkt.resetAtMs !== '')
-        ? Number(bkt.resetAtMs)
-        : NaN;
-      const bktResetMs = (Number.isFinite(rawBktResetAt) && rawBktResetAt > 0)
-        ? rawBktResetAt
-        : (bkt && (bkt.resetTimeIso || bkt.resetTime) ? Date.parse(bkt.resetTimeIso || bkt.resetTime) : NaN);
-      const bktRecMs = Number(bkt?.fetchedAtMs) || Number(a.lastQuotaUpdatedAtMs) || Number(a.quotaSnapshot?.fetchedAtMs) || NaN;
-      const bktWinDurMs = (windowKey === '5h' || String(bkt?.windowKey || '').toLowerCase() === '5h')
-        ? 5 * 3600 * 1000
-        : ((windowKey === '7d' || windowKey === 'weekly' || String(bkt?.windowKey || '').toLowerCase() === 'weekly') ? 7 * 24 * 3600 * 1000 : 0);
-      const bktAssumedReset = Boolean(
-        bkt
-        && !directBackupAccountQuotaQueryEnabled
-        && (
-          bkt.isResetPassed
-          || bkt.resetPassed
-          || (Number.isFinite(bktResetMs) && bktResetMs <= nowMs)
-          || (!Number.isFinite(bktResetMs) && Number.isFinite(bktRecMs) && bktRecMs > 0 && bktWinDurMs > 0 && (bktRecMs + bktWinDurMs) <= nowMs)
-        )
-      );
-      const frac = bktAssumedReset
-        ? 1
-        : (bkt && !bkt.isResetPassed && !bkt.resetPassed && bkt.remainingFraction !== null && bkt.remainingFraction !== undefined && Number.isFinite(Number(bkt.remainingFraction))
-          ? Number(bkt.remainingFraction)
-          : null);
-      if (frac === null) {
-        missingWindowEmails.push(a.email);
-        continue;
-      }
       if (a.lastQuotaError) {
         staleOrErrorEmails.push(a.email);
         continue;
       }
-      const remPct = frac * 100;
-      const usedPct = (1 - frac) * 100;
-      const stillLow = metricMode === 'used_pct'
-        ? (usedPct + eps >= thresholdPct)
-        : (remPct - eps <= thresholdPct);
-      if (stillLow) {
+      const pools = Array.isArray(a.quotaSnapshot?.pools) ? a.quotaSnapshot.pools : [];
+      let anyMissing = false;
+      let anyStillLow = false;
+      for (const tgt of checkTargets) {
+        const tp = pools.find(p => p && p.poolKey === tgt.poolKey && !p.noPermission && p.status !== 'no_permission') || null;
+        const bkts = Array.isArray(tp?.buckets) ? tp.buckets.filter(Boolean) : [];
+        const bkt = bkts.find(b =>
+          String(b.windowShort || '').toLowerCase() === tgt.windowKey
+          || String(b.windowKey || '').toLowerCase() === tgt.windowKey
+          || (tgt.windowKey === '7d' && b.windowKey === 'weekly')
+        ) || null;
+        const rawBktResetAt = (bkt && bkt.resetAtMs !== null && bkt.resetAtMs !== undefined && bkt.resetAtMs !== '')
+          ? Number(bkt.resetAtMs)
+          : NaN;
+        const bktResetMs = (Number.isFinite(rawBktResetAt) && rawBktResetAt > 0)
+          ? rawBktResetAt
+          : (bkt && (bkt.resetTimeIso || bkt.resetTime) ? Date.parse(bkt.resetTimeIso || bkt.resetTime) : NaN);
+        const bktRecMs = Number(bkt?.fetchedAtMs) || Number(a.lastQuotaUpdatedAtMs) || Number(a.quotaSnapshot?.fetchedAtMs) || NaN;
+        const bktWinDurMs = (tgt.windowKey === '5h' || String(bkt?.windowKey || '').toLowerCase() === '5h')
+          ? 5 * 3600 * 1000
+          : ((tgt.windowKey === '7d' || tgt.windowKey === 'weekly' || String(bkt?.windowKey || '').toLowerCase() === 'weekly') ? 7 * 24 * 3600 * 1000 : 0);
+        const bktAssumedReset = Boolean(
+          bkt
+          && !directBackupAccountQuotaQueryEnabled
+          && (
+            bkt.isResetPassed
+            || bkt.resetPassed
+            || (Number.isFinite(bktResetMs) && bktResetMs <= nowMs)
+            || (!Number.isFinite(bktResetMs) && Number.isFinite(bktRecMs) && bktRecMs > 0 && bktWinDurMs > 0 && (bktRecMs + bktWinDurMs) <= nowMs)
+          )
+        );
+        const frac = bktAssumedReset
+          ? 1
+          : (bkt && !bkt.isResetPassed && !bkt.resetPassed && bkt.remainingFraction !== null && bkt.remainingFraction !== undefined && Number.isFinite(Number(bkt.remainingFraction))
+            ? Number(bkt.remainingFraction)
+            : null);
+        if (frac === null) {
+          anyMissing = true;
+          continue;
+        }
+        const remPct = frac * 100;
+        const usedPct = (1 - frac) * 100;
+        const stillLow = metricMode === 'used_pct'
+          ? (usedPct + eps >= thresholdPct)
+          : (remPct - eps <= thresholdPct);
+        if (stillLow) anyStillLow = true;
+      }
+      if (anyMissing) {
+        missingWindowEmails.push(a.email);
+        continue;
+      }
+      if (anyStillLow) {
         belowThresholdEmails.push(a.email);
         continue;
       }
@@ -38290,6 +38349,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return {
       poolKey,
       windowKey,
+      targets: checkTargets.map(t => t.targetKey),
       configuredCount: configured.length,
       switchableCount,
       reauthEmails,
@@ -38426,6 +38486,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         autoSwitchEnabled: Boolean(asCfg.enabled),
         needAutoQuotaText: t('accounts.needAutoQuotaEnabled'),
         autoSwitchTarget: encodeAutoSwitchTargetKey(asCfg.poolKey, asCfg.windowKey),
+        autoSwitchTargets: normalizeRendererAutoSwitchTargets(asCfg),
+        autoSwitchAutoRestart: asCfg.autoRestartClient !== false,
         autoSwitchMetric: asCfg.metricMode || 'remaining_pct',
         autoSwitchThreshold: Number.isFinite(Number(asCfg.thresholdPct)) ? Number(asCfg.thresholdPct) : 10,
         badgeText: !autoQuotaRefreshEnabled
@@ -38434,6 +38496,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         badgeClass: !autoQuotaRefreshEnabled ? 'is-warn' : (asCfg.enabled ? 'is-active' : 'is-idle'),
         noteText: resolvedRuleNoteText,
         noteTone: resolvedRuleNoteTone,
+        blockedCommandHint: !isDraft && typeof resolveAutoSwitchBlockedCommandHint === 'function' ? resolveAutoSwitchBlockedCommandHint(ov) : '',
         liveSummaryText: combinedSummary,
         liveSummaryTone: (resolvedRuleNoteTone === 'error' ? 'warn' : (liveRuleSummary.tone || 'idle')),
         candidates: allCandidates,
@@ -38975,8 +39038,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return out;
   }
 
+  let hostSettingsCtrlConfig = null;
   if (typeof createHostSettingsController === 'function') {
-    hostSettingsCtrl = createHostSettingsController({
+    hostSettingsCtrlConfig = {
       t,
       getSnapshot: () => {
         const strict = recomputeStrictUpdateState();
@@ -39710,16 +39774,28 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             enabled: Boolean(value)
           };
           if (hsRoot && hsRoot.getElementById) {
+            const tWrap = hsRoot.getElementById('ag-ns-autoswitch-targets');
             const tSel = hsRoot.getElementById('ag-ns-sel-autoSwitchTarget');
             const mSel = hsRoot.getElementById('ag-ns-sel-autoSwitchMetric');
             const tInp = hsRoot.getElementById('ag-ns-inp-autoSwitchThreshold');
-            if (tSel && tSel.value) {
+            const arSw = hsRoot.getElementById('ag-ns-sw-autoSwitchAutoRestart');
+            if (tWrap) {
+              const checked = Array.from(tWrap.querySelectorAll('input[type="checkbox"]:checked') || []).map(n => n.value).filter(Boolean);
+              if (checked.length) {
+                curDraft.targets = checked;
+                const dec = decodeAutoSwitchTargetKey(checked[0], curDraft);
+                curDraft.poolKey = dec.poolKey;
+                curDraft.windowKey = dec.windowKey;
+              }
+            } else if (tSel && tSel.value) {
               const dec = decodeAutoSwitchTargetKey(tSel.value, curDraft);
               curDraft.poolKey = dec.poolKey;
               curDraft.windowKey = dec.windowKey;
+              curDraft.targets = dec.valid ? [dec.targetKey] : [];
             }
             if (mSel) curDraft.metricMode = mSel.value;
             if (tInp) curDraft.thresholdPct = Number(tInp.value);
+            if (arSw) curDraft.autoRestartClient = arSw.getAttribute('aria-checked') === 'true';
           }
           const targetVal = encodeAutoSwitchTargetKey(curDraft.poolKey, curDraft.windowKey);
           if (el('sel-auto-switch-target')) el('sel-auto-switch-target').value = targetVal;
@@ -39728,20 +39804,34 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           void onAutoSwitchMasterToggle({ target: { checked: Boolean(value) } });
           return;
         }
-        if (['autoSwitchTarget', 'autoSwitchMetric', 'autoSwitchThreshold', 'autoSwitchCandidates'].includes(key)) {
+        if (['autoSwitchTarget', 'autoSwitchTargets', 'autoSwitchAutoRestart', 'autoSwitchMetric', 'autoSwitchThreshold', 'autoSwitchCandidates'].includes(key)) {
           const base = accountsUiState.autoSwitchDraft?.values || accountsUiState.overview?.autoSwitch || {};
+          const baseTargets = normalizeRendererAutoSwitchTargets(base);
           const nextDraft = {
             enabled: Boolean(base.enabled),
             poolKey: base.poolKey || 'shared_gemini_main',
             metricMode: base.metricMode || 'remaining_pct',
             windowKey: base.windowKey || '5h',
+            targets: baseTargets.length ? [...baseTargets] : [],
+            autoRestartClient: base.autoRestartClient !== false,
             thresholdPct: Number(base.thresholdPct ?? 10),
             candidates: Array.isArray(base.candidates) ? [...base.candidates] : []
           };
-          if (key === 'autoSwitchTarget') {
+          if (key === 'autoSwitchTargets') {
+            const cleanedTargets = normalizeRendererAutoSwitchTargets({ targets: Array.isArray(value) ? value : [] });
+            nextDraft.targets = cleanedTargets;
+            if (cleanedTargets.length) {
+              const dec = decodeAutoSwitchTargetKey(cleanedTargets[0], base);
+              nextDraft.poolKey = dec.poolKey;
+              nextDraft.windowKey = dec.windowKey;
+            }
+          } else if (key === 'autoSwitchTarget') {
             const dec = decodeAutoSwitchTargetKey(value, base);
             nextDraft.poolKey = dec.poolKey;
             nextDraft.windowKey = dec.windowKey;
+            nextDraft.targets = dec.valid ? [dec.targetKey] : [];
+          } else if (key === 'autoSwitchAutoRestart') {
+            nextDraft.autoRestartClient = Boolean(value);
           } else if (key === 'autoSwitchMetric') nextDraft.metricMode = value;
           else if (key === 'autoSwitchThreshold') nextDraft.thresholdPct = Number(value);
           else if (key === 'autoSwitchCandidates') nextDraft.candidates = Array.isArray(value) ? value : [];
@@ -39885,14 +39975,23 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           void (async () => {
             if (autoSwitchSaving || accountsUiState.busy) return;
             const draft = accountsUiState.autoSwitchDraft?.values || accountsUiState.overview?.autoSwitch || {};
+            const normTargets = normalizeRendererAutoSwitchTargets(draft);
+            const firstDec = normTargets.length ? decodeAutoSwitchTargetKey(normTargets[0], draft) : decodeAutoSwitchTargetKey('', draft);
             const cfg = {
               enabled: Boolean(draft.enabled),
-              poolKey: draft.poolKey || 'shared_gemini_main',
+              poolKey: firstDec.poolKey || draft.poolKey || 'shared_gemini_main',
               metricMode: draft.metricMode || 'remaining_pct',
-              windowKey: draft.windowKey || '5h',
+              windowKey: firstDec.windowKey || draft.windowKey || '5h',
+              targets: normTargets,
+              autoRestartClient: draft.autoRestartClient !== false,
               thresholdPct: Number(draft.thresholdPct ?? 10),
               candidates: Array.isArray(draft.candidates) ? draft.candidates : []
             };
+            if (cfg.targets.length === 0) {
+              accountsUiState.autoSwitchDraft.saveErrorDetail = t('accounts.toggleNeedValidTarget');
+              syncHostSettingsUi();
+              return;
+            }
             if (!(cfg.thresholdPct >= 1 && cfg.thresholdPct <= 95)) {
               accountsUiState.autoSwitchDraft.saveErrorDetail = t('accounts.ruleThreshold');
               syncHostSettingsUi();
@@ -40142,13 +40241,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }, null, 2);
         return copyTextToClipboardSafe?.(payload);
       }
-    });
+    };
+    hostSettingsCtrl = createHostSettingsController(hostSettingsCtrlConfig);
     activeDisposers.add(() => hostSettingsCtrl?.dispose?.());
     earlyDisposeHooks.push(() => hostSettingsCtrl?.dispose?.());
     earlyDisposeHooks.push(() => { if (nsEnhanceRestoreArmTimer) { clearTimeout(nsEnhanceRestoreArmTimer); nsEnhanceRestoreArmTimer = null; } });
   }
+  let sidebarAccountCtrlConfig = null;
   if (typeof createSidebarAccountController === 'function') {
-    sidebarAccountCtrl = createSidebarAccountController({
+    sidebarAccountCtrlConfig = {
       t,
       getState: () => {
         const ov = accountsUiState.overview || { accounts: [] };
@@ -40225,7 +40326,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           void refreshAccountsOverview({ silent: true, refreshAllRemote: false });
         }
       }
-    });
+    };
+    sidebarAccountCtrl = createSidebarAccountController(sidebarAccountCtrlConfig);
     activeDisposers.add(() => sidebarAccountCtrl?.dispose?.());
     earlyDisposeHooks.push(() => sidebarAccountCtrl?.dispose?.());
     let saMountedNow = false;
@@ -40476,7 +40578,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return null;
   }
   function ensureMenuBarThemeSwitch() {
-    if (state.disposed || typeof AGThemeTriSwitch === 'undefined') return null;
+    if (state.disposed || state.pluginSuspended || typeof AGThemeTriSwitch === 'undefined') return null;
     if (menuBarThemeSwitch?.host?.isConnected) {
       menuBarThemeSwitch.sync(themeTransitionTargetMode || currentThemeMode, resolveTheme());
       try {
@@ -43161,6 +43263,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function syncInsightsAndOrchestratorViews() {
+    if (state.disposed || state.pluginSuspended) return;
     try {
       const mod = typeof window !== 'undefined' ? window.AGInsightsAndViews : null;
       const coreApi = typeof window !== 'undefined' ? window.__AGContextMeterCore : null;
@@ -49908,6 +50011,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   // 渲染上下文与全局状态（无论在主页 / 还是会话页 /c/<id>，始终保持插件栏挂载与可用）
   function render() {
+    if (state.disposed || state.pluginSuspended) return;
     if (host.hidden) host.hidden = false;
     setAttrIfChanged(host, 'data-has-session', state.route ? 'true' : 'false');
     if (typeof shouldRunHeavyHostLayoutSync === 'function' ? shouldRunHeavyHostLayoutSync() : true) {
@@ -54981,7 +55085,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   async function syncQuotaFromHost(force = false, meta = {}) {
-    if (state.disposed) return null;
+    if (state.disposed || state.pluginSuspended) return null;
     const isManual = Boolean(meta.manual);
     const isForce = Boolean(force || isManual);
     const reqSource = typeof meta.source === 'string' && meta.source.trim()
@@ -55997,27 +56101,25 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function buildAutoSwitchRuleSummary(cfg = {}, ov = null) {
-    const targetKey = encodeAutoSwitchTargetKey(cfg?.poolKey, cfg?.windowKey);
-    if (!targetKey) {
+    const targets = normalizeRendererAutoSwitchTargets(cfg);
+    if (targets.length === 0) {
       return {
         valid: false,
         available: false,
         targetKey: '',
+        targets: [],
         text: t('accounts.liveMetricLegacy'),
         shortText: t('accounts.target.legacyPlaceholder'),
         tone: 'warn'
       };
     }
-    const targetLabel = formatAutoSwitchTargetLabel(cfg.poolKey, cfg.windowKey);
     const thVal = Number.isFinite(Number(cfg?.thresholdPct)) ? Number(cfg.thresholdPct) : 10;
     const isUsed = cfg?.metricMode === 'used_pct';
     const isEn = currentPanelLanguage === 'en';
     const condText = isUsed
       ? (isEn ? `Used >= ${thVal}%` : `已用 ≥ ${thVal}%`)
       : (isEn ? `Remaining <= ${thVal}%` : (currentPanelLanguage === 'zh-TW' ? `剩餘 ≤ ${thVal}%` : `剩余 ≤ ${thVal}%`));
-    const shortText = `${targetLabel} · ${condText}`;
 
-    // 从当前活跃账号的最新可信快照提取同池同周期的实时已用/剩余百分比
     const activeEmail = String(ov?.activeAccountEmail || '').trim().toLowerCase();
     const accts = Array.isArray(ov?.accounts) ? ov.accounts : [];
     const activeAcc = accts.find(a => a?.isActive) || (activeEmail ? accts.find(a => String(a?.email || '').trim().toLowerCase() === activeEmail) : null);
@@ -56028,36 +56130,81 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       snap = activeAcc.quotaSnapshot;
     }
     const pools = Array.isArray(snap?.pools) ? snap.pools : [];
-    const targetPool = pools.find(p => p && p.poolKey === cfg.poolKey && !p.noPermission && p.status !== 'no_permission') || null;
-    const buckets = Array.isArray(targetPool?.buckets) ? targetPool.buckets.filter(Boolean) : [];
-    const wk = String(cfg.windowKey || '').toLowerCase();
-    const bucket = buckets.find(b =>
-      String(b.windowShort || '').toLowerCase() === wk ||
-      String(b.windowKey || '').toLowerCase() === wk ||
-      (wk === '7d' && b.windowKey === 'weekly')
-    ) || null;
-    const frac = bucket && !bucket.isResetPassed && !bucket.resetPassed && bucket.remainingFraction != null && Number.isFinite(Number(bucket.remainingFraction))
-      ? Number(bucket.remainingFraction)
-      : null;
-    if (frac === null) {
+    const triggeredTag = t('accounts.liveMetricTriggeredTag');
+    const itemTexts = [];
+    const labelList = [];
+    let availCount = 0;
+    let anyTriggered = false;
+    for (const tk of targets) {
+      const dec = decodeAutoSwitchTargetKey(tk, cfg);
+      const tLabel = formatAutoSwitchTargetLabel(dec.poolKey, dec.windowKey);
+      labelList.push(tLabel);
+      const targetPool = pools.find(p => p && p.poolKey === dec.poolKey && !p.noPermission && p.status !== 'no_permission') || null;
+      const buckets = Array.isArray(targetPool?.buckets) ? targetPool.buckets.filter(Boolean) : [];
+      const wk = String(dec.windowKey || '').toLowerCase();
+      const bucket = buckets.find(b =>
+        String(b.windowShort || '').toLowerCase() === wk ||
+        String(b.windowKey || '').toLowerCase() === wk ||
+        (wk === '7d' && b.windowKey === 'weekly')
+      ) || null;
+      const frac = bucket && !bucket.isResetPassed && !bucket.resetPassed && bucket.remainingFraction != null && Number.isFinite(Number(bucket.remainingFraction))
+        ? Number(bucket.remainingFraction)
+        : null;
+      if (frac === null) {
+        itemTexts.push(`${tLabel}: --`);
+      } else {
+        availCount += 1;
+        const remExact = frac * 100;
+        const usedExact = (1 - frac) * 100;
+        const rem = Math.round(remExact);
+        const used = Math.round(usedExact);
+        const isHit = isUsed ? (usedExact + 1e-9 >= thVal) : (remExact - 1e-9 <= thVal);
+        if (isHit) anyTriggered = true;
+        const pctPart = isEn ? `Used ${used}% / Rem ${rem}%` : (currentPanelLanguage === 'zh-TW' ? `已用 ${used}% · 剩餘 ${rem}%` : `已用 ${used}% · 剩余 ${rem}%`);
+        itemTexts.push(`${tLabel}: ${pctPart}${isHit ? ` [${triggeredTag}]` : ''}`);
+      }
+    }
+    const shortText = `${labelList.join(' / ')} · ${condText}`;
+    if (targets.length === 1 && availCount === 1) {
+      const dec0 = decodeAutoSwitchTargetKey(targets[0], cfg);
+      const targetPool = pools.find(p => p && p.poolKey === dec0.poolKey && !p.noPermission && p.status !== 'no_permission') || null;
+      const buckets = Array.isArray(targetPool?.buckets) ? targetPool.buckets.filter(Boolean) : [];
+      const wk0 = String(dec0.windowKey || '').toLowerCase();
+      const bucket0 = buckets.find(b => String(b.windowShort || '').toLowerCase() === wk0 || String(b.windowKey || '').toLowerCase() === wk0 || (wk0 === '7d' && b.windowKey === 'weekly')) || null;
+      const frac0 = Number(bucket0.remainingFraction);
+      const baseText = t('accounts.liveMetricSummary', { target: labelList[0], cond: condText, used: Math.round((1 - frac0) * 100), rem: Math.round(frac0 * 100) });
+      return {
+        valid: true,
+        available: true,
+        targetKey: targets[0],
+        targets,
+        anyTriggered,
+        text: anyTriggered ? `${baseText} [${triggeredTag}]` : baseText,
+        shortText,
+        tone: anyTriggered ? 'warn' : 'ok'
+      };
+    }
+    if (availCount === 0) {
       return {
         valid: true,
         available: false,
-        targetKey,
-        text: t('accounts.liveMetricUnavailable', { target: targetLabel, cond: condText }),
+        targetKey: targets[0],
+        targets,
+        text: t('accounts.liveMetricUnavailable', { target: labelList.join(' / '), cond: condText }),
         shortText,
         tone: 'warn'
       };
     }
-    const rem = Math.round(frac * 100);
-    const used = Math.round((1 - frac) * 100);
+    const prefixRule = isEn ? `Rule · ${condText}` : (currentPanelLanguage === 'zh-TW' ? `觸發條件 · ${condText}` : `触发条件 · ${condText}`);
     return {
       valid: true,
       available: true,
-      targetKey,
-      text: t('accounts.liveMetricSummary', { target: targetLabel, cond: condText, used, rem }),
+      targetKey: targets[0],
+      targets,
+      anyTriggered,
+      text: `${prefixRule} · ${itemTexts.join(' | ')}`,
       shortText,
-      tone: 'ok'
+      tone: anyTriggered ? 'warn' : 'ok'
     };
   }
 
@@ -56305,7 +56452,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let autoSwitchSaving = false;
   const AUTO_SWITCH_STATUS_KEYS = new Set([
     'disabled', 'unsaved', 'saving', 'save_failed', 'watching', 'pending_debounce',
-    'waiting_idle', 'cooldown', 'switching', 'restarting', 'no_candidates',
+    'waiting_idle', 'cooldown', 'switching', 'restarting', 'manual_restart_required', 'no_candidates',
     'all_candidates_exhausted', 'blocked_untrusted_quota', 'blocked_missing_pool',
     'blocked_missing_account', 'blocked_legacy_rule', 'error'
   ]);
@@ -56387,9 +56534,24 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
     if (br === 'multi_window_open') return t('accounts.blockedReason.multi_window_open');
     if (br === 'live_mode_cannot_auto_restart') return t('accounts.blockedReason.live_mode_cannot_auto_restart');
+    if (br === 'auto_restart_disabled_by_user') return t('accounts.blockedReason.auto_restart_disabled_by_user');
+    if (br === 'no_targets_selected') return t('accounts.toggleNeedValidTarget');
     if (br === 'client_restart_requires_idle_window') return t('accounts.blockedReason.restartWindow');
     if (stObj.state === 'pending_debounce') return t('accounts.blockedReason.pending_debounce');
     if (stObj.state === 'cooldown') return t('accounts.blockedReason.cooldown');
+    return '';
+  }
+
+  function resolveAutoSwitchBlockedCommandHint(ov = {}) {
+    const stObj = ov?.autoSwitchStatus || {};
+    const br = String(stObj.blockedReason || '').trim();
+    const bm = stObj.blockedMeta || {};
+    if (typeof bm.commandHint === 'string' && bm.commandHint.trim()) {
+      return bm.commandHint.trim();
+    }
+    if (br === 'live_mode_cannot_auto_restart') {
+      return 'node cli.js watch --persistent';
+    }
     return '';
   }
 
@@ -57292,9 +57454,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
     const baseCfg = ov.autoSwitch || {};
     const formVals = readAutoSwitchFormValues();
-    const poolKey = formVals.poolKey || baseCfg.poolKey || 'shared_gemini_main';
+    const targets = normalizeRendererAutoSwitchTargets({ targets: baseCfg.targets, poolKey: formVals.poolKey || baseCfg.poolKey, windowKey: formVals.windowKey || baseCfg.windowKey });
+    const firstDec = targets.length ? decodeAutoSwitchTargetKey(targets[0], baseCfg) : decodeAutoSwitchTargetKey('', baseCfg);
+    const poolKey = firstDec.poolKey || formVals.poolKey || baseCfg.poolKey || 'shared_gemini_main';
     const metricMode = formVals.metricMode || baseCfg.metricMode || 'remaining_pct';
-    const windowKey = formVals.windowKey || baseCfg.windowKey || '5h';
+    const windowKey = firstDec.windowKey || formVals.windowKey || baseCfg.windowKey || '5h';
+    const autoRestartClient = baseCfg.autoRestartClient !== false;
     const thresholdPct = Number.isFinite(Number(formVals.thresholdPct))
       ? Number(formVals.thresholdPct)
       : Number(baseCfg.thresholdPct ?? 20);
@@ -57352,7 +57517,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     let out = null;
     try {
       out = await performAccountAction('update_auto_switch', {
-        config: { enabled: nextEnabled, poolKey, metricMode, windowKey, thresholdPct, candidates }
+        config: { enabled: nextEnabled, poolKey, metricMode, windowKey, targets, autoRestartClient, thresholdPct, candidates }
       });
     } finally {
       autoSwitchSaving = false;
@@ -57536,6 +57701,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   function tick() {
     if (state.disposed || (globalThis.__AGContextMeterActiveHost && globalThis.__AGContextMeterActiveHost !== host)) {
       earlyForceDispose();
+      return;
+    }
+    if (state.pluginSuspended) {
       return;
     }
     // 菜单行主题开关不依赖会话：首页等没有右上角胶囊的页面也在主循环里检查挂载
@@ -57945,6 +58113,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     setTimeout(restoreScrolls, 40);
     setTimeout(restoreScrolls, 140);
   }
+
+  let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
     buildId: '__AG_RENDER_BUILD_ID__',
@@ -59418,8 +59588,13 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     showAutoSwitchPreRestartNotice,
     clearAutoSwitchPreRestartNotice: clearAutoSwitchFloatingNotice,
     getAutoSwitchNoticeStateForTest: () => ({ ...autoSwitchLastNoticeState }),
+    getPluginGate: () => pluginToggleGate,
+    registerPluginModule: (id, hooks) => pluginToggleGate?.register?.(id, hooks),
+    setPluginGateEnabledForTest: (en, meta) => pluginToggleGate?.setEnabled?.(en, meta),
+    isPluginSuspendedForTest: () => Boolean(state.pluginSuspended),
     isDisposedForTest: () => Boolean(state.disposed),
     dispose() {
+      try { pluginToggleGate?.destroy?.(); } catch { }
       clearAutoSwitchFloatingNotice();
       try { autoSwitchFloatingNoticeEl?.remove?.(); } catch { }
       autoSwitchFloatingNoticeEl = null;
@@ -59578,6 +59753,172 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   } else if (!state.disposed && dockPosition === 'aux' && !dockFallbackReason && auxViewTab !== 'browser' && !auxCollapsed && !isAnyPanelOpen() && isPluginAuxContentExpectedVisible()) {
     try { showPanel('context', { immediate: true }); } catch { }
   }
+  // 第 12 项：官方 Plugins 一键关闭 / 一键启用统一门禁（集中管理全部常驻 UI 与后台轮询的卸载和恢复）
+  async function fetchOfficialPluginStateBridge() {
+    try {
+      if (typeof window !== 'undefined' && typeof window.contextMeterAPI?.getPluginState === 'function') {
+        return await window.contextMeterAPI.getPluginState();
+      }
+    } catch { }
+    try {
+      if (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge()) {
+        const liveRes = await postLiveBridgeJson('/plugin-state', {});
+        if (liveRes && typeof liveRes === 'object') return liveRes;
+      }
+    } catch { }
+    try {
+      if (typeof hasHostTransport === 'function' && hasHostTransport()) {
+        const tRes = await invokeHostTransport('/plugin-state', {});
+        if (tRes && typeof tRes === 'object') return tRes;
+      }
+    } catch { }
+    return { ok: true, pluginName: 'context-meter', enabled: true, explicit: false };
+  }
+
+  if (typeof globalThis.AGPluginToggleGate?.createPluginToggleGate === 'function') {
+    pluginToggleGate = globalThis.AGPluginToggleGate.createPluginToggleGate({
+      initialEnabled: true,
+      pollIntervalMs: 2000
+    });
+    globalThis.__AGContextMeterPluginGate = pluginToggleGate;
+
+    // 注册 1：核心顶栏胶囊、浮层、底部状态栏与主轮询
+    pluginToggleGate.register('core-host-ui', {
+      order: 10,
+      dispose: () => {
+        state.pluginSuspended = true;
+        try { clearQuotaTimers(); } catch { }
+        try { clearAutoSwitchFloatingNotice(); } catch { }
+        try { hideTurnFooterHoverCardImmediate(); } catch { }
+        try { disposeRadialTopLayer(); } catch { }
+        try { composerSummary?.remove?.(); } catch { }
+        try { if (host && host.style) host.style.display = 'none'; } catch { }
+        try { if (host && host.parentNode) host.remove(); } catch { }
+        try { document.getElementById('ag-wco-spacer')?.remove?.(); } catch { }
+        try { document.getElementById('ag-topbar-host-fix')?.remove?.(); } catch { }
+        try { removeAllPaneCloneStatusBars(); } catch { }
+        try { cleanupHostWorkspaceArtifacts({ removeStyles: true }); } catch { }
+        try { restoreAuxHostSiblings(); } catch { }
+      },
+      mount: () => {
+        state.pluginSuspended = false;
+        try { if (host && host.style) host.style.display = ''; } catch { }
+        try { if (host && !host.isConnected && (document.body || document.documentElement)) (document.body || document.documentElement).appendChild(host); } catch { }
+        try { ensureHostDocked(); } catch { }
+        try { if (showComposerQuotaSummary || radialBottombarEnabled) ensureComposerStatusBarMounted(); } catch { }
+        try { render(); } catch { }
+        try { tick(); } catch { }
+      }
+    });
+
+    // 注册 2：原生设置页入口与内容（dispose 后通过保存的工厂配置安全重建）
+    pluginToggleGate.register('host-settings', {
+      order: 20,
+      dispose: () => {
+        try { hostSettingsCtrl?.dispose?.(); } catch { }
+        hostSettingsCtrl = null;
+      },
+      mount: () => {
+        if (!hostSettingsCtrl && hostSettingsCtrlConfig && typeof createHostSettingsController === 'function') {
+          try {
+            hostSettingsCtrl = createHostSettingsController(hostSettingsCtrlConfig);
+            hostSettingsCtrl.start({ watchDom: true });
+          } catch { }
+        } else {
+          try { hostSettingsCtrl?.start?.({ watchDom: true }); } catch { }
+        }
+      }
+    });
+
+    // 注册 3：侧栏账号胶囊、快捷置顶图钉、左上角状态胶囊与菜单栏主题开关
+    pluginToggleGate.register('sidebar-and-topbar-widgets', {
+      order: 30,
+      dispose: () => {
+        try { sidebarAccountCtrl?.dispose?.(); } catch { }
+        sidebarAccountCtrl = null;
+        try { sidebarQuickPinCtrl?.dispose?.(); } catch { }
+        sidebarQuickPinCtrl = null;
+        try { if (typeof unmountSessionStatusPill === 'function') unmountSessionStatusPill(); } catch { }
+        try { if (typeof unmountMainCapsule === 'function') unmountMainCapsule(); } catch { }
+        try { if (typeof unmountSessionFourViews === 'function') unmountSessionFourViews(); } catch { }
+        try { menuBarThemeSwitch?.host?.remove?.(); } catch { }
+      },
+      mount: () => {
+        if (!sidebarAccountCtrl && sidebarAccountCtrlConfig && typeof createSidebarAccountController === 'function') {
+          try {
+            sidebarAccountCtrl = createSidebarAccountController(sidebarAccountCtrlConfig);
+            sidebarAccountCtrl.start({ watchDom: true });
+          } catch { }
+        }
+        try { mountSidebarQuickPinCtrl(); } catch { }
+        try { syncSessionStatusPill(); } catch { }
+        try { ensureMenuBarThemeSwitch(); } catch { }
+      }
+    });
+
+    // 注册 3.5：左侧上下文汇总导航入口、全屏统计与编队视图
+    pluginToggleGate.register('insights-and-views', {
+      order: 35,
+      dispose: () => {
+        try { insightsHostCtrl?.destroy?.(); } catch { }
+        insightsHostCtrl = null;
+        lastInsightsHostRoute = null;
+        try { orchestratorVisualCtrl?.destroy?.(); } catch { }
+        orchestratorVisualCtrl = null;
+        try {
+          document.getElementById('ag-sidebar-insights-btn')?.remove?.();
+          document.getElementById('ag-sidebar-insights-host-style')?.remove?.();
+          document.getElementById('ag-context-insights-page')?.remove?.();
+          document.getElementById('ag-profile-home-page')?.remove?.();
+          document.getElementById('ag-insights-views-orch-style')?.remove?.();
+        } catch { }
+      },
+      mount: () => {
+        try { syncInsightsAndOrchestratorViews(); } catch { }
+      }
+    });
+
+    // 注册 4：输入框光环、打字预测光效、下一句预测与动态光学背景（关闭时彻底 dispose，启用时按最新配置重建）
+    pluginToggleGate.register('visual-fx-and-prediction', {
+      order: 40,
+      dispose: () => {
+        try { composerGlowCtrl?.dispose?.(); } catch { }
+        composerGlowCtrl = null;
+        try { typingPredictionFxCtrl?.dispose?.(); } catch { }
+        typingPredictionFxCtrl = null;
+        try { dynamicBgCtrl?.dispose?.(); } catch { }
+        dynamicBgCtrl = null;
+        try { if (typeof disposeNextPrompt === 'function') disposeNextPrompt(); } catch { }
+        try { disposeComposerAutoGuardIntegration(); } catch { }
+        try {
+          document.querySelectorAll?.('[data-ag-composer-glow], #ag-composer-glow-styles, [data-ag-typing-fx], #ag-typing-fx-styles, [data-ag-dynamic-bg], #ag-dynamic-bg-styles, #ag-dynamic-bg-canvas, [data-ag-dynbg-color-logo="true"]').forEach(n => n?.remove?.());
+          document.documentElement?.classList?.remove?.('ag-dynbg-active', 'ag-dynbg-scope-canvas', 'ag-dynbg-scope-full', 'ag-dynbg-ambient-tint', 'ag-dynbg-translucent-bubbles');
+        } catch { }
+      },
+      mount: () => {
+        try { mountComposerGlowCtrl(); } catch { }
+        try { mountTypingPredictionFxCtrl(); } catch { }
+        try { mountDynamicBgCtrl(); } catch { }
+        try { if (typeof bindNextPromptComposerListeners === 'function') bindNextPromptComposerListeners(); } catch { }
+        try { initComposerAutoGuardIntegration(); } catch { }
+      }
+    });
+
+    // 仅在存在真实后端桥接时启动轻量 2s 只读轮询哨兵，避免纯离线单测产生多余定时器
+    const hasPluginStateBridge = Boolean(
+      (typeof window !== 'undefined' && typeof window.contextMeterAPI?.getPluginState === 'function')
+      || (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge())
+      || (typeof hasHostTransport === 'function' && hasHostTransport())
+    );
+    if (hasPluginStateBridge) {
+      pluginToggleGate.startPolling({
+        fetchState: fetchOfficialPluginStateBridge,
+        intervalMs: 2000,
+        immediate: true
+      });
+    }
+  }
+
   ensureAuxHostResizeWatchdog();
   __chartsReady = true;
   render();

@@ -2208,7 +2208,7 @@
   "accounts.blockedReason.cooldown": "Proteção contra resfriamento do switch; o monitoramento será retomado automaticamente",
   "accounts.blockedReason.pending_debounce": "Limite atingido · Debouncing",
   "accounts.blockedReason.multi_window_open": "Várias janelas ativas são abertas. Aguardando uma única janela inativa para reiniciar e alternar.",
-  "accounts.blockedReason.live_mode_cannot_auto_restart": "Não é possível reiniciar automaticamente o host no modo ao vivo sem patch. Reinicie manualmente ou use o modo instalado.",
+  "accounts.blockedReason.live_mode_cannot_auto_restart": "Não é possível reiniciar automaticamente sem o daemon watch --persistent. Reinicie manualmente ou inicie o daemon primeiro.",
   "accounts.lastSwitchedTo": "Mudou pela última vez para {email}",
   "accounts.lastSwitchRolledBack": "Revertido: {detail}",
   "accounts.actionBusy": "Processando…",
@@ -2644,7 +2644,7 @@
   "ns.autoSwitch.desc": "Muda para uma conta candidata quando o limite é atingido, inativo e janela única",
   "ns.autoSwitch.emptyCands": "Nenhuma conta candidata disponível",
   "ns.autoSwitchPool.desc": "Selecione o pool de modelos compartilhados monitorado para troca automática",
-  "ns.autoSwitchTarget.desc": "Escolha uma meta de cota 5H ou 7D específica para Gemini ou Claude/GPT",
+  "ns.autoSwitchTarget.desc": "Selecione um ou mais alvos 5H ou 7D de Gemini ou Claude / GPT; alterna quando qualquer alvo atinge o limite para um candidato saudável em todos",
   "ns.autoSwitchRule.title": "Métrica e Limite de Acionamento",
   "ns.autoSwitchRule.desc": "Salve as alterações nas regras antes de alternar a chave mestre",
   "ns.clientLang.title": "Idioma do cliente Antigravity",
@@ -3916,5 +3916,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "Esquerda {h}h {m}m {s}s · Decorrido {elapsed}% · Esquerda {rem}%{tail}",
     "Cache": "Cache",
     "calls": "chamadas"
-  }
+  },
+  "accounts.status.manual_restart_required": "Alternado · Reinício manual necessário",
+  "accounts.blockedReason.auto_restart_disabled_by_user": "Reinício automático desativado · Novas credenciais salvas, reinicie o cliente manualmente.",
+  "accounts.liveMetricTriggeredTag": "Acionado",
+  "accounts.copyCmd": "Copiar comando",
+  "ns.autoSwitchAutoRestart.title": "Reiniciar cliente automaticamente após alternar",
+  "ns.autoSwitchAutoRestart.desc": "Reinicia automaticamente em uma única janela ociosa; quando desativado, solicita reinício manual"
 }

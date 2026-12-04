@@ -2208,7 +2208,7 @@
   "accounts.blockedReason.cooldown": "切替クールダウン保護中です。監視は自動で再開されます",
   "accounts.blockedReason.pending_debounce": "しきい値到達 · デバウンス中",
   "accounts.blockedReason.multi_window_open": "複数のアクティブウィンドウが開いています。再起動して切り替えるため、単一の待機ウィンドウになるのを待っています。",
-  "accounts.blockedReason.live_mode_cannot_auto_restart": "パッチレスライブモードではホストを自動再起動できません。手動で再起動するか、インストール済みモードを使用してください。",
+  "accounts.blockedReason.live_mode_cannot_auto_restart": "watch --persistent デーモン未起動のため自動再起動できません。手動で再起動するかデーモンを起動してください。",
   "accounts.lastSwitchedTo": "前回の切替先: {email}",
   "accounts.lastSwitchRolledBack": "ロールバック済み: {detail}",
   "accounts.actionBusy": "処理中…",
@@ -2644,7 +2644,7 @@
   "ns.autoSwitch.desc": "しきい値到達・待機中・単一ウィンドウの条件を満たすと候補アカウントへ切り替えます",
   "ns.autoSwitch.emptyCands": "利用可能な候補アカウントがありません",
   "ns.autoSwitchPool.desc": "自動切替で監視する共有モデルプールを選択します",
-  "ns.autoSwitchTarget.desc": "Gemini または Claude / GPT の具体的な 5H・7D クォータ対象を選択します",
+  "ns.autoSwitchTarget.desc": "Gemini または Claude / GPT の 5H・7D 枠を複数選択可能。いずれかが閾値に達すると全項目で余裕のある候補へ切替えます",
   "ns.autoSwitchRule.title": "トリガー指標としきい値",
   "ns.autoSwitchRule.desc": "マスタースイッチを切り替える前にルールの変更を保存してください",
   "ns.clientLang.title": "Antigravity クライアント言語",
@@ -3916,5 +3916,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "残り {h}時間 {m}分 {s}秒 · 経過 {elapsed}% · 残り {rem}%{tail}",
     "Cache": "キャッシュ",
     "calls": "回呼出"
-  }
+  },
+  "accounts.status.manual_restart_required": "切替済み · 手動再起動が必要",
+  "accounts.blockedReason.auto_restart_disabled_by_user": "自動再起動スイッチがオフです · 新しい認証情報を保存しました。手動でクライアントを再起動してください。",
+  "accounts.liveMetricTriggeredTag": "到達",
+  "accounts.copyCmd": "コマンドをコピー",
+  "ns.autoSwitchAutoRestart.title": "アカウント切替後にクライアントを自動再起動",
+  "ns.autoSwitchAutoRestart.desc": "単一ウィンドウ待機中に自動再起動します。オフ時は認証情報のみ保存し手動再起動を案内します"
 }

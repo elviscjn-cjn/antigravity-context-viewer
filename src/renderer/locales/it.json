@@ -2208,7 +2208,7 @@
   "accounts.blockedReason.cooldown": "Nella protezione dal raffreddamento dell'interruttore; il monitoraggio riprenderà automaticamente",
   "accounts.blockedReason.pending_debounce": "Soglia raggiunta · Antirimbalzo",
   "accounts.blockedReason.multi_window_open": "Si aprono più finestre attive. In attesa di una singola finestra inattiva per il riavvio e il passaggio.",
-  "accounts.blockedReason.live_mode_cannot_auto_restart": "Impossibile riavviare automaticamente l'host in modalità live senza patch. Riavvia manualmente o utilizza la modalità installata.",
+  "accounts.blockedReason.live_mode_cannot_auto_restart": "Impossibile riavviare automaticamente senza il demone watch --persistent. Riavvia manualmente o avvia il demone.",
   "accounts.lastSwitchedTo": "Ultimo passaggio a {email}",
   "accounts.lastSwitchRolledBack": "Ripristinato: {detail}",
   "accounts.actionBusy": "Elaborazione…",
@@ -2644,7 +2644,7 @@
   "ns.autoSwitch.desc": "Passa a un account candidato una volta raggiunta la soglia, inattivo e finestra singola",
   "ns.autoSwitch.emptyCands": "Nessun account candidato disponibile",
   "ns.autoSwitchPool.desc": "Selezionare il pool di modelli condivisi monitorato per la commutazione automatica",
-  "ns.autoSwitchTarget.desc": "Scegli un target di quota 5H o 7D specifico per Gemini o Claude/GPT",
+  "ns.autoSwitchTarget.desc": "Seleziona uno o più obiettivi 5H o 7D per Gemini o Claude / GPT; si attiva al primo limite e sceglie candidati idonei su tutti",
   "ns.autoSwitchRule.title": "Metrica e soglia di attivazione",
   "ns.autoSwitchRule.desc": "Salva le modifiche alle regole prima di attivare l'interruttore principale",
   "ns.clientLang.title": "Antigravity Lingua del cliente",
@@ -3916,5 +3916,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "Sinistra {h}h {m}m {s}s · Trascorso {elapsed}% · Sinistra {rem}%{tail}",
     "Cache": "Cache",
     "calls": "chiamate"
-  }
+  },
+  "accounts.status.manual_restart_required": "Cambiato · Riavvio manuale richiesto",
+  "accounts.blockedReason.auto_restart_disabled_by_user": "Riavvio automatico disattivato · Nuove credenziali salvate, riavvia manualmente il client.",
+  "accounts.liveMetricTriggeredTag": "Attivato",
+  "accounts.copyCmd": "Copia comando",
+  "ns.autoSwitchAutoRestart.title": "Riavvia automaticamente il client dopo il cambio",
+  "ns.autoSwitchAutoRestart.desc": "Riavvia automaticamente in una singola finestra inattiva; se disattivato, richiede il riavvio manuale"
 }

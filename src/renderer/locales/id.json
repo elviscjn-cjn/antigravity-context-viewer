@@ -2208,7 +2208,7 @@
   "accounts.blockedReason.cooldown": "Dalam perlindungan cooldown saklar; pemantauan akan dilanjutkan secara otomatis",
   "accounts.blockedReason.pending_debounce": "Ambang batas terpenuhi · Debouncing",
   "accounts.blockedReason.multi_window_open": "Beberapa jendela aktif terbuka. Menunggu satu jendela idle untuk memulai ulang dan beralih.",
-  "accounts.blockedReason.live_mode_cannot_auto_restart": "Tidak dapat memulai ulang host secara otomatis dalam mode langsung bebas patch. Mulai ulang secara manual atau gunakan mode terinstal.",
+  "accounts.blockedReason.live_mode_cannot_auto_restart": "Tidak dapat mulai ulang otomatis tanpa daemon watch --persistent. Mulai ulang manual atau jalankan daemon dulu.",
   "accounts.lastSwitchedTo": "Terakhir beralih ke {email}",
   "accounts.lastSwitchRolledBack": "Diputar kembali: {detail}",
   "accounts.actionBusy": "Memproses…",
@@ -2644,7 +2644,7 @@
   "ns.autoSwitch.desc": "Beralih ke akun kandidat setelah ambang batas tercapai, tidak ada aktivitas, dan satu jendela",
   "ns.autoSwitch.emptyCands": "Tidak ada akun kandidat yang tersedia",
   "ns.autoSwitchPool.desc": "Pilih kumpulan model bersama yang dipantau untuk peralihan otomatis",
-  "ns.autoSwitchTarget.desc": "Pilih target kuota 5H atau 7D tertentu untuk Gemini atau Claude / GPT",
+  "ns.autoSwitchTarget.desc": "Pilih satu atau lebih target 5H atau 7D untuk Gemini atau Claude / GPT; memicu saat salah satu mencapai batas dan memilih kandidat sehat di semua",
   "ns.autoSwitchRule.title": "Metrik & Ambang Pemicu",
   "ns.autoSwitchRule.desc": "Simpan perubahan aturan sebelum mengaktifkan sakelar utama",
   "ns.clientLang.title": "Bahasa Klien Antigravity",
@@ -3916,5 +3916,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "Kiri {h}h {m}m {s}s · Berlalu {elapsed}% · Kiri {rem}%{tail}",
     "Cache": "Tembolok",
     "calls": "panggilan"
-  }
+  },
+  "accounts.status.manual_restart_required": "Beralih · Perlu mulai ulang manual",
+  "accounts.blockedReason.auto_restart_disabled_by_user": "Mulai ulang otomatis nonaktif · Kredensial baru tersimpan, mulai ulang klien secara manual.",
+  "accounts.liveMetricTriggeredTag": "Terpicu",
+  "accounts.copyCmd": "Salin perintah",
+  "ns.autoSwitchAutoRestart.title": "Mulai ulang klien otomatis setelah beralih",
+  "ns.autoSwitchAutoRestart.desc": "Otomatis mulai ulang saat diam di satu jendela; saat nonaktif, meminta mulai ulang manual"
 }

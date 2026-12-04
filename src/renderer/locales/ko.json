@@ -2208,7 +2208,7 @@
   "accounts.blockedReason.cooldown": "전환 쿨다운 보호 중; 모니터링이 자동으로 재개됩니다",
   "accounts.blockedReason.pending_debounce": "임계값 도달 · 안정화 대기 중",
   "accounts.blockedReason.multi_window_open": "여러 활성 창이 열려 있습니다. 재시작 및 전환을 위해 유휴 상태의 단일 창을 기다리는 중입니다.",
-  "accounts.blockedReason.live_mode_cannot_auto_restart": "무패치 라이브 모드에서는 호스트를 자동 재시작할 수 없습니다. 수동으로 재시작하거나 설치 모드를 사용하세요.",
+  "accounts.blockedReason.live_mode_cannot_auto_restart": "watch --persistent 데몬이 실행 중이 아니어서 자동 재시작할 수 없습니다. 수동으로 재시작하거나 데몬을 먼저 실행하세요.",
   "accounts.lastSwitchedTo": "마지막 전환 대상: {email}",
   "accounts.lastSwitchRolledBack": "롤백됨: {detail}",
   "accounts.actionBusy": "처리 중…",
@@ -2644,7 +2644,7 @@
   "ns.autoSwitch.desc": "임계값에 도달하고 유휴 상태이며 단일 창일 때 후보 계정으로 전환합니다",
   "ns.autoSwitch.emptyCands": "사용 가능한 후보 계정이 없습니다",
   "ns.autoSwitchPool.desc": "자동 전환을 위해 모니터링할 공유 모델 풀을 선택하세요",
-  "ns.autoSwitchTarget.desc": "Gemini 또는 Claude / GPT의 특정 5H 또는 7D 할당량 대상을 선택하세요",
+  "ns.autoSwitchTarget.desc": "Gemini 또는 Claude / GPT의 5H·7D 대상을 복수 선택할 수 있으며 하나라도 임계치에 도달하면 모두 여유 있는 후보로 전환합니다",
   "ns.autoSwitchRule.title": "트리거 지표 및 임계값",
   "ns.autoSwitchRule.desc": "메인 스위치를 전환하기 전에 규칙 변경 사항을 저장하세요",
   "ns.clientLang.title": "Antigravity 클라이언트 언어",
@@ -3916,5 +3916,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "남음 {h}시간 {m}분 {s}초 · 경과 {elapsed}% · 잔여 {rem}%{tail}",
     "Cache": "캐시",
     "calls": "호출"
-  }
+  },
+  "accounts.status.manual_restart_required": "전환됨 · 수동 재시작 필요",
+  "accounts.blockedReason.auto_restart_disabled_by_user": "자동 재시작 스위치가 꺼져 있습니다 · 새 자격 증명이 저장되었습니다. 클라이언트를 수동으로 재시작하세요.",
+  "accounts.liveMetricTriggeredTag": "도달",
+  "accounts.copyCmd": "명령 복사",
+  "ns.autoSwitchAutoRestart.title": "전환 후 클라이언트 자동 재시작",
+  "ns.autoSwitchAutoRestart.desc": "단일 유휴 창에서 자동 재시작합니다. 끄면 전환 후 수동 재시작만 안내합니다"
 }

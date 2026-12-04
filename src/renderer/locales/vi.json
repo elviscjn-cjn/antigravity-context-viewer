@@ -2208,7 +2208,7 @@
   "accounts.blockedReason.cooldown": "Trong bảo vệ thời gian hồi chiêu của switch; việc giám sát sẽ tự động tiếp tục",
   "accounts.blockedReason.pending_debounce": "Đã đạt ngưỡng · Đang gỡ bỏ",
   "accounts.blockedReason.multi_window_open": "Nhiều cửa sổ đang hoạt động mở. Đang chờ một cửa sổ nhàn rỗi khởi động lại và chuyển đổi.",
-  "accounts.blockedReason.live_mode_cannot_auto_restart": "Không thể tự động khởi động lại máy chủ ở chế độ trực tiếp không có bản vá. Khởi động lại thủ công hoặc sử dụng chế độ đã cài đặt.",
+  "accounts.blockedReason.live_mode_cannot_auto_restart": "Không thể tự khởi động lại khi chưa chạy tiến trình watch --persistent. Hãy khởi động lại thủ công hoặc bật tiến trình trước.",
   "accounts.lastSwitchedTo": "Lần cuối chuyển sang {email}",
   "accounts.lastSwitchRolledBack": "Đã quay lại: {detail}",
   "accounts.actionBusy": "Đang xử lý…",
@@ -2644,7 +2644,7 @@
   "ns.autoSwitch.desc": "Chuyển sang tài khoản ứng viên khi đạt ngưỡng, không hoạt động và một cửa sổ",
   "ns.autoSwitch.emptyCands": "Không có tài khoản ứng viên nào",
   "ns.autoSwitchPool.desc": "Chọn nhóm mô hình dùng chung được giám sát để tự động chuyển đổi",
-  "ns.autoSwitchTarget.desc": "Chọn mục tiêu hạn ngạch 5H hoặc 7D cụ thể cho Gemini hoặc Claude / GPT",
+  "ns.autoSwitchTarget.desc": "Chọn một hoặc nhiều mục tiêu 5H hoặc 7D cho Gemini hoặc Claude / GPT; chuyển khi bất kỳ mục nào chạm ngưỡng sang ứng viên đủ hạn mức ở tất cả",
   "ns.autoSwitchRule.title": "Chỉ số & ngưỡng kích hoạt",
   "ns.autoSwitchRule.desc": "Lưu các thay đổi quy tắc trước khi bật công tắc chính",
   "ns.clientLang.title": "Ngôn ngữ máy khách Antigravity",
@@ -3916,5 +3916,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "{h}h {m}m {s}s còn lại · {elapsed}% đã qua · {rem}%{tail} còn lại",
     "Cache": "Bộ nhớ đệm",
     "calls": "cuộc gọi"
-  }
+  },
+  "accounts.status.manual_restart_required": "Đã chuyển · Cần khởi động lại thủ công",
+  "accounts.blockedReason.auto_restart_disabled_by_user": "Công tắc tự khởi động lại đang tắt · Đã lưu thông tin đăng nhập mới, vui lòng tự khởi động lại ứng dụng.",
+  "accounts.liveMetricTriggeredTag": "Đã chạm ngưỡng",
+  "accounts.copyCmd": "Sao chép lệnh",
+  "ns.autoSwitchAutoRestart.title": "Tự khởi động lại ứng dụng sau khi chuyển",
+  "ns.autoSwitchAutoRestart.desc": "Tự khởi động lại khi rảnh trong một cửa sổ; khi tắt sẽ nhắc khởi động lại thủ công"
 }

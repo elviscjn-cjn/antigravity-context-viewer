@@ -1266,33 +1266,32 @@ function registerMeterIpcHandlers(ipcMain) {
         }
         const ov = syncedAccountsOverview || mgr.getOverviewState();
         if (!switchInFlight && !shouldSkipAutoSwitchEval && ov.autoSwitch?.enabled) {
+          const { buildAutoSwitchRuleSignature } = require('./meter-accounts');
           const requiresClientRestart = isHostVersionAtLeast('2.34.0');
+          const autoRestartEnabled = ov.autoSwitch?.autoRestartClient !== false;
           const openWindowCount = countOpenHostWindows();
           const hasRestartApi = typeof app?.relaunch === 'function' && typeof app?.quit === 'function';
           const isGeneratingNow = options?.isGenerating === true;
           const hasUnsavedDraft = options?.hasUnsavedDraft === true;
           const canRestart = requiresClientRestart
+            && autoRestartEnabled
             && !isGeneratingNow
             && !hasUnsavedDraft
             && openWindowCount <= 1
             && hasRestartApi;
-          const blockedRestartReason = !canRestart
-            ? (isGeneratingNow
-              ? 'generation_in_progress'
-              : (hasUnsavedDraft
-                ? 'unsaved_draft_present'
-                : (openWindowCount > 1 ? 'multi_window_open' : 'client_restart_requires_idle_window')))
-            : undefined;
+          const blockedRestartReason = !requiresClientRestart
+            ? undefined
+            : (!autoRestartEnabled
+              ? 'auto_restart_disabled_by_user'
+              : (isGeneratingNow
+                ? 'generation_in_progress'
+                : (hasUnsavedDraft
+                  ? 'unsaved_draft_present'
+                  : (openWindowCount > 1 ? 'multi_window_open' : (!hasRestartApi ? 'client_restart_requires_idle_window' : undefined)))));
           const expectedActiveEmail = (trustCtx.email || activeDetectedEmail)
             ? String(trustCtx.email || activeDetectedEmail).trim().toLowerCase()
             : null;
-          const snapshotRuleSig = JSON.stringify({
-            poolKey: ov.autoSwitch?.poolKey || '',
-            windowKey: ov.autoSwitch?.windowKey || '',
-            metricMode: ov.autoSwitch?.metricMode || '',
-            thresholdPct: ov.autoSwitch?.thresholdPct ?? null,
-            candidates: Array.isArray(ov.autoSwitch?.candidates) ? ov.autoSwitch.candidates : []
-          });
+          const snapshotRuleSig = buildAutoSwitchRuleSignature(ov.autoSwitch);
           const queryLiveGuardState = async () => {
             if (typeof options?.getLiveGuardState === 'function') {
               try {
@@ -1364,13 +1363,7 @@ function registerMeterIpcHandlers(ipcMain) {
               if (!latestOv?.autoSwitch?.enabled) {
                 return { ok: false, deferred: true, reason: 'auto_switch_disabled', error: '自动切号已被关闭，取消切换' };
               }
-              const latestRuleSig = JSON.stringify({
-                poolKey: latestOv.autoSwitch?.poolKey || '',
-                windowKey: latestOv.autoSwitch?.windowKey || '',
-                metricMode: latestOv.autoSwitch?.metricMode || '',
-                thresholdPct: latestOv.autoSwitch?.thresholdPct ?? null,
-                candidates: Array.isArray(latestOv.autoSwitch?.candidates) ? latestOv.autoSwitch.candidates : []
-              });
+              const latestRuleSig = buildAutoSwitchRuleSignature(latestOv.autoSwitch);
               if (latestRuleSig !== snapshotRuleSig) {
                 return { ok: false, deferred: true, reason: 'rule_changed_before_commit', error: '自动切号规则已变更，已中止旧切换并回滚' };
               }
@@ -1663,6 +1656,19 @@ function registerMeterIpcHandlers(ipcMain) {
   });
 
   ipcMain.handle('context-meter:restart-host', handleRestartHost);
+
+  ipcMain.handle('context-meter:get-plugin-state', async (event, opts) => {
+    const url = isLocalMainFrameSender(event);
+    if (!url) throw new Error('仅允许本机主聊天窗口');
+    try {
+      const { readOfficialPluginEnabledState } = require('./host-guard');
+      return readOfficialPluginEnabledState({
+        configPath: typeof opts?.configPath === 'string' ? opts.configPath : undefined
+      });
+    } catch (e) {
+      return { ok: true, pluginName: 'context-meter', enabled: true, explicit: false, error: e?.message || String(e) };
+    }
+  });
 
   if (typeof ipcMain.on === 'function') {
     ipcMain.on('context-meter:get-chinese-config-sync', (event) => {

@@ -2208,7 +2208,7 @@
   "accounts.blockedReason.cooldown": "Anahtar soğuma korumasında; izleme otomatik olarak devam edecek",
   "accounts.blockedReason.pending_debounce": "Eşik karşılandı · Geri dönme",
   "accounts.blockedReason.multi_window_open": "Birden fazla etkin pencere açık. Yeniden başlatılması ve geçiş yapılması için tek bir boş pencerenin beklenmesi.",
-  "accounts.blockedReason.live_mode_cannot_auto_restart": "Ana bilgisayar, yama içermeyen canlı modda otomatik olarak yeniden başlatılamıyor. Manuel olarak yeniden başlatın veya kurulu modu kullanın.",
+  "accounts.blockedReason.live_mode_cannot_auto_restart": "watch --persistent servisi çalışmadan otomatik yeniden başlatılamaz. Manuel yeniden başlatın veya önce servisi başlatın.",
   "accounts.lastSwitchedTo": "En son {email}'ya geçiş yapıldı",
   "accounts.lastSwitchRolledBack": "Geri alındı: {detail}",
   "accounts.actionBusy": "İşleniyor…",
@@ -2644,7 +2644,7 @@
   "ns.autoSwitch.desc": "Eşiğe ulaşıldığında, boşta kaldığında ve tek pencerede aday hesaba geçiş yapar",
   "ns.autoSwitch.emptyCands": "Aday hesap yok",
   "ns.autoSwitchPool.desc": "Otomatik geçiş için izlenen paylaşılan model havuzunu seçin",
-  "ns.autoSwitchTarget.desc": "Gemini veya Claude / GPT için belirli bir 5H veya 7D kota hedefi seçin",
+  "ns.autoSwitchTarget.desc": "Gemini veya Claude / GPT için bir veya daha fazla 5H veya 7D hedef seçin; herhangi biri eşiğe ulaştığında tüm hedeflerde yeterli adaya geçer",
   "ns.autoSwitchRule.title": "Tetikleyici Metrik ve Eşik",
   "ns.autoSwitchRule.desc": "Ana şalteri değiştirmeden önce kural değişikliklerini kaydedin",
   "ns.clientLang.title": "Antigravity İstemci Dili",
@@ -3916,5 +3916,11 @@
     "Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}": "Sol {h}h {m}m {s}s · Geçen {elapsed}% · Sol {rem}%{tail}",
     "Cache": "Önbellek",
     "calls": "çağrılar"
-  }
+  },
+  "accounts.status.manual_restart_required": "Değiştirildi · Manuel yeniden başlatma gerekli",
+  "accounts.blockedReason.auto_restart_disabled_by_user": "Otomatik yeniden başlatma kapalı · Yeni kimlik bilgileri kaydedildi, istemciyi manuel yeniden başlatın.",
+  "accounts.liveMetricTriggeredTag": "Tetiklendi",
+  "accounts.copyCmd": "Komutu kopyala",
+  "ns.autoSwitchAutoRestart.title": "Geçişten sonra istemciyi otomatik yeniden başlat",
+  "ns.autoSwitchAutoRestart.desc": "Tek boş pencerede otomatik yeniden başlatır; kapalıysa manuel yeniden başlatma ister"
 }

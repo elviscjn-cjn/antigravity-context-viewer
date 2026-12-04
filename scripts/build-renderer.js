@@ -141,6 +141,7 @@ function buildRenderer(options = {}) {
   const planPageRedesign = readOptionalRendererModule('plan-page-redesign.js');
   const uiFeedback = readOptionalRendererModule('ui-feedback.js');
   const sidebarQuickPin = readOptionalRendererModule('sidebar-quick-pin.js');
+  const pluginGate = readOptionalRendererModule('plugin-gate.js');
   let mainTemplate = readVerifiedRendererSource(effSrcDir, 'main.js');
   if (!mainTemplate.trim()) throw new Error('Renderer entry point is empty: ' + path.join(effSrcDir, 'main.js'));
   const hostTransportDir = fs.existsSync(path.join(effSrcDir, 'host-transport.js')) ? effSrcDir : srcDir;
@@ -173,6 +174,7 @@ function buildRenderer(options = {}) {
   let output = mainTemplate
     .replace('  /* @INSERT_STYLES_AND_TEMPLATE */', () => domString)
     .replace('  /* @INSERT_UI_FEEDBACK_MODULE */', () => uiFeedback)
+    .replace('  /* @INSERT_PLUGIN_GATE_MODULE */', () => pluginGate)
     .replace('  /* @INSERT_HOST_TRANSPORT_MODULE */', () => hostTransport)
     .replace('  /* @INSERT_I18N_MODULE */', () => i18n)
     .replace('  /* @INSERT_BUDGET_ENGINE_MODULE */', () => budgetEngine)
