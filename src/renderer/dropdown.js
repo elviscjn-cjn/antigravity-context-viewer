@@ -1026,9 +1026,9 @@ function clearDirectRegionSelection() {
     priceMode: currentPriceMode,
     updatedAt: new Date().toISOString()
   };
-  delete cleanObj.subscriptionCountry;
-  delete cleanObj.subscriptionRegion;
-  delete cleanObj.region;
+  cleanObj.subscriptionCountry = '';
+  cleanObj.subscriptionRegion = '';
+  cleanObj.region = '';
 
   if (currentPriceMode !== 'custom') {
     cleanObj.priceSource = activeSpecKey === 'free' ? 'free' : 'unknown';

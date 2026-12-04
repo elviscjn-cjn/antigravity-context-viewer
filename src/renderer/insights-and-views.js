@@ -8862,7 +8862,10 @@
       const section = detail?.section;
       // 顶栏用量二级的「缓存记录」落到独立子页；费用编辑落到 tokens 主页
       if (section === 'cache') profileSubtab = 'cache';
-      if (section === 'plan-price') profileSubtab = 'tokens';
+      if (section === 'plan-price') {
+        profileSubtab = 'tokens';
+        if (detail?.expandPlanEditor !== false) profilePlanExpanded = true;
+      }
       if (section === 'trend') profileHeatmapRange = 'week';
       if (pageCtrl.getState().active) {
         pageCtrl.closePage({ viaNativeNav: true });

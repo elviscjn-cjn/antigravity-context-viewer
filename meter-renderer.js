@@ -52057,9 +52057,9 @@ function clearDirectRegionSelection() {
     priceMode: currentPriceMode,
     updatedAt: new Date().toISOString()
   };
-  delete cleanObj.subscriptionCountry;
-  delete cleanObj.subscriptionRegion;
-  delete cleanObj.region;
+  cleanObj.subscriptionCountry = '';
+  cleanObj.subscriptionRegion = '';
+  cleanObj.region = '';
 
   if (currentPriceMode !== 'custom') {
     cleanObj.priceSource = activeSpecKey === 'free' ? 'free' : 'unknown';
@@ -142607,7 +142607,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       const section = detail?.section;
       // 顶栏用量二级的「缓存记录」落到独立子页；费用编辑落到 tokens 主页
       if (section === 'cache') profileSubtab = 'cache';
-      if (section === 'plan-price') profileSubtab = 'tokens';
+      if (section === 'plan-price') {
+        profileSubtab = 'tokens';
+        if (detail?.expandPlanEditor !== false) profilePlanExpanded = true;
+      }
       if (section === 'trend') profileHeatmapRange = 'week';
       if (pageCtrl.getState().active) {
         pageCtrl.closePage({ viaNativeNav: true });
@@ -161861,7 +161864,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '69892c6ea784b20d',
+    buildId: '9024c67a4578e1a2',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
