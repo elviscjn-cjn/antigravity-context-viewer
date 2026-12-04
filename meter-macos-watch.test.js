@@ -989,3 +989,190 @@ test('PR #129: macOS 红灯关窗驻留 Dock 场景 — 零窗口不误报 CDP �
     assert.equal(cachedSkip.reinjected, false);
   }
 });
+
+test('Issue #161 (1): 中文 locale 下 macOS ps 同步/异步进程检测强制 LC_ALL=C、支持含空格路径并打通 live --relaunch 挂载', async (t) => {
+  const Module = require('node:module');
+  const childProcess = require('node:child_process');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-mac-locale-ps-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+
+  const targetAppExec = '/Applications/Antigravity IDE.app/Contents/MacOS/Antigravity IDE';
+  const targetLsPath = '/Applications/Google Antigravity.app/Contents/Resources/bin/language_server';
+  const fakePsScript = path.join(tmpDir, 'mock-ps.js');
+  const stateFlagPath = path.join(tmpDir, 'host-alive.flag');
+  fs.writeFileSync(stateFlagPath, '1', 'utf8');
+
+  // 真实子进程脚本：校验从父进程实际传递进来的 process.env.LC_ALL
+  fs.writeFileSync(fakePsScript, `
+const fs = require('node:fs');
+const lcAll = process.env.LC_ALL || '';
+const isCLocale = lcAll === 'C' || lcAll === 'POSIX';
+const hostAlive = fs.existsSync(${JSON.stringify(stateFlagPath)});
+const dateText = isCLocale ? 'Fri Dec  4 14:23:44 2026' : '五 12月/ 4 14:23:44 2026';
+const rows = [];
+if (hostAlive) {
+  rows.push(' 43210 ' + dateText + ' ' + ${JSON.stringify(targetAppExec)});
+}
+rows.push(' 43211 ' + dateText + ' ' + ${JSON.stringify(targetLsPath)});
+rows.push(' 43212 ' + dateText + ' /Applications/Other App.app/Contents/MacOS/language_server');
+process.stdout.write(rows.join('\\n') + '\\n');
+`, 'utf8');
+
+  // 1. 对照证明：在中文 locale 且未传 LC_ALL=C 时，子进程输出中文日期，现有 parsePsOutput 解析为 0 条
+  const rawChineseOut = childProcess.execFileSync(process.execPath, [fakePsScript, '-ax', '-o', 'pid=,lstart=,comm='], {
+    encoding: 'utf8',
+    env: { ...process.env, LANG: 'zh_CN.UTF-8', LC_ALL: 'zh_CN.UTF-8', LC_TIME: 'zh_CN.UTF-8' }
+  });
+  assert.match(rawChineseOut, /五 12月\/ 4 14:23:44 2026/);
+  const { parsePsOutput } = require('./macos-binary-utils');
+  assert.equal(parsePsOutput(rawChineseOut).length, 0, '未设置 LC_ALL=C 时中文 lstart 会导致解析失败');
+
+  // 2. 通过真实子进程分别检验 listMacProcessesSync 与 listMacProcessesAsync 的实际 env（只修一处必败）
+  const origPlatformDesc = Object.getOwnPropertyDescriptor(process, 'platform');
+  const origEnv = {
+    LANG: process.env.LANG,
+    LC_ALL: process.env.LC_ALL,
+    LC_TIME: process.env.LC_TIME,
+    AG_METER_TEST_MODE: process.env.AG_METER_TEST_MODE,
+    NODE_ENV: process.env.NODE_ENV
+  };
+  const origLoad = Module._load;
+  const macUtilsPath = require.resolve('./macos-binary-utils');
+  const origMacUtilsCache = require.cache[macUtilsPath];
+
+  const syncCaptured = [];
+  const asyncCaptured = [];
+  const proxiedCp = {
+    ...childProcess,
+    execFileSync(cmd, args, opts) {
+      if (cmd === 'ps') {
+        syncCaptured.push({ cmd, args: [...args], lcAll: opts?.env?.LC_ALL });
+        return childProcess.execFileSync(process.execPath, [fakePsScript, ...args], opts);
+      }
+      return childProcess.execFileSync(cmd, args, opts);
+    },
+    execFile(cmd, args, opts, cb) {
+      if (cmd === 'ps') {
+        const callback = typeof opts === 'function' ? opts : cb;
+        const execOpts = typeof opts === 'function' ? undefined : opts;
+        asyncCaptured.push({ cmd, args: [...args], lcAll: execOpts?.env?.LC_ALL });
+        return childProcess.execFile(process.execPath, [fakePsScript, ...args], execOpts, callback);
+      }
+      return childProcess.execFile(cmd, args, opts, cb);
+    }
+  };
+
+  try {
+    process.env.LANG = 'zh_CN.UTF-8';
+    process.env.LC_ALL = 'zh_CN.UTF-8';
+    process.env.LC_TIME = 'zh_CN.UTF-8';
+    Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+    delete require.cache[macUtilsPath];
+    Module._load = function (request, parent, isMain) {
+      if ((request === 'child_process' || request === 'node:child_process') && parent?.filename === macUtilsPath) {
+        return proxiedCp;
+      }
+      return origLoad.apply(this, arguments);
+    };
+
+    const macUtils = require('./macos-binary-utils');
+    const syncProcs = macUtils.listMacProcessesSync();
+    const asyncProcs = await macUtils.listMacProcessesAsync();
+
+    assert.equal(syncCaptured.length, 1, '同步路径必须调用一次 ps');
+    assert.equal(syncCaptured[0].lcAll, 'C', 'listMacProcessesSync 必须向子进程传入 LC_ALL=C');
+    assert.equal(asyncCaptured.length, 1, '异步路径必须调用一次 ps');
+    assert.equal(asyncCaptured[0].lcAll, 'C', 'listMacProcessesAsync 必须向子进程传入 LC_ALL=C');
+
+    for (const [label, list] of [['sync', syncProcs], ['async', asyncProcs]]) {
+      assert.equal(list.length, 3, `${label} 路径应解析出全部 3 条进程`);
+      const appProc = list.find(p => p.pid === 43210);
+      assert.ok(appProc, `${label} 路径必须识别目标 Antigravity PID 43210`);
+      assert.equal(appProc.path, targetAppExec, `${label} 路径必须完整保留含空格可执行路径`);
+      assert.equal(appProc.startTimeMs, Date.parse('Fri Dec  4 14:23:44 2026'), `${label} 路径必须保留有效启动时间戳`);
+
+      const lsProc = list.find(p => p.pid === 43211);
+      assert.ok(lsProc && macUtils.isExactMacLanguageServerProcess(lsProc.path), `${label} 路径必须精确匹配目标 language_server`);
+      const otherProc = list.find(p => p.pid === 43212);
+      assert.ok(otherProc && !macUtils.isExactMacLanguageServerProcess(otherProc.path), `${label} 路径不得误匹配第三方同名 language_server`);
+    }
+
+    // 3. 验证 cli.isAntigravityHostRunning 与 cmdLive --relaunch 在中文 locale + 含空格路径下完成挂载
+    delete process.env.AG_METER_TEST_MODE;
+    delete process.env.NODE_ENV;
+    const targetObj = {
+      platform: 'darwin',
+      asarPath: '/Applications/Antigravity IDE.app/Contents/Resources/app.asar',
+      appBundlePath: '/Applications/Antigravity IDE.app',
+      execPath: targetAppExec
+    };
+    const runningBefore = await cli.isAntigravityHostRunning(targetObj.asarPath, { _hostTarget: targetObj });
+    assert.equal(runningBefore, true, '中文 locale 下 isAntigravityHostRunning 必须准确识别正在运行且路径含空格的目标客户端');
+
+    let quitCount = 0;
+    let launchCount = 0;
+    let relaunched = false;
+    let launchedTarget = null;
+    const liveRes = await cli.cmdLive(targetObj.asarPath, { port: 59421 }, {
+      relaunch: true,
+      autoRecover: false,
+      silent: true,
+      _hostTarget: targetObj,
+      _isPortFree: async () => true,
+      _queryLiveWindow: async () => (
+        relaunched
+          ? { running: true, cdpEnabled: true, cdpPort: 59421, pageFound: true, origin: 'https://127.0.0.1:56111', origins: ['https://127.0.0.1:56111'] }
+          : { running: false, cdpEnabled: false, pageFound: false }
+      ),
+      _quitHost: async () => {
+        quitCount++;
+        try { fs.unlinkSync(stateFlagPath); } catch {}
+      },
+      _launchHost: async (target, port) => {
+        launchCount++;
+        launchedTarget = { target, port };
+        fs.writeFileSync(stateFlagPath, '1', 'utf8');
+        relaunched = true;
+      },
+      _ensureBridge: async () => ({ ready: true, backendSource: 'live-host', backendVersion: '0.9.9', liveInfo: { port: 60421, token: 'tok-live-mac' } }),
+      _hotInject: async () => ({ ok: true, injectedCount: 1, windowCount: 1, backendSource: 'live-host', backendVersion: '0.9.9' }),
+      _injectRuntimeI18n: async () => ({ ok: true, injectedCount: 0, skippedCount: 0, targetCount: 0 })
+    });
+    assert.equal(liveRes.ok, true);
+    assert.equal(liveRes.action, 'relaunched', 'live --relaunch 应识别原进程、优雅退出并带 CDP 端口重开挂载');
+    assert.equal(quitCount, 1);
+    assert.equal(launchCount, 1);
+    assert.equal(launchedTarget?.target?.execPath, targetAppExec);
+    assert.equal(launchedTarget?.port, 59421);
+  } finally {
+    Module._load = origLoad;
+    if (origPlatformDesc) Object.defineProperty(process, 'platform', origPlatformDesc);
+    for (const [k, v] of Object.entries(origEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    if (origMacUtilsCache) require.cache[macUtilsPath] = origMacUtilsCache;
+    else delete require.cache[macUtilsPath];
+  }
+
+  // 4. 在真实 macOS 环境（本地真机或 macOS CI）下再执行一次真实 /bin/ps 中文 locale 校验
+  if (process.platform === 'darwin') {
+    const prevLang = process.env.LANG;
+    const prevLcAll = process.env.LC_ALL;
+    const prevLcTime = process.env.LC_TIME;
+    try {
+      process.env.LANG = 'zh_CN.UTF-8';
+      process.env.LC_ALL = 'zh_CN.UTF-8';
+      process.env.LC_TIME = 'zh_CN.UTF-8';
+      const realMacUtils = require('./macos-binary-utils');
+      const realSync = realMacUtils.listMacProcessesSync();
+      const realAsync = await realMacUtils.listMacProcessesAsync();
+      assert.ok(realSync.some(p => p.pid === process.pid && Number.isFinite(p.startTimeMs)), '真实 macOS 中文 locale 下同步 ps 必须识别当前进程 PID');
+      assert.ok(realAsync.some(p => p.pid === process.pid && Number.isFinite(p.startTimeMs)), '真实 macOS 中文 locale 下异步 ps 必须识别当前进程 PID');
+    } finally {
+      if (prevLang === undefined) delete process.env.LANG; else process.env.LANG = prevLang;
+      if (prevLcAll === undefined) delete process.env.LC_ALL; else process.env.LC_ALL = prevLcAll;
+      if (prevLcTime === undefined) delete process.env.LC_TIME; else process.env.LC_TIME = prevLcTime;
+    }
+  }
+});

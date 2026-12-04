@@ -333,6 +333,28 @@ async function main() {
     });
     console.log('[CI][cli status]\n' + (statusRun.stdout || ''));
     assert.equal(statusRun.status, 0);
+
+    // 9. 中文 locale 下真实 /bin/ps 同步/异步进程检测验证（Issue #161）
+    const { listMacProcessesSync, listMacProcessesAsync } = require('../macos-binary-utils');
+    const prevLang = process.env.LANG;
+    const prevLcAll = process.env.LC_ALL;
+    const prevLcTime = process.env.LC_TIME;
+    try {
+      process.env.LANG = 'zh_CN.UTF-8';
+      process.env.LC_ALL = 'zh_CN.UTF-8';
+      process.env.LC_TIME = 'zh_CN.UTF-8';
+      const syncProcs = listMacProcessesSync();
+      const asyncProcs = await listMacProcessesAsync();
+      const syncSelf = syncProcs.find((p) => p.pid === process.pid);
+      const asyncSelf = asyncProcs.find((p) => p.pid === process.pid);
+      assert.ok(syncSelf && Number.isFinite(syncSelf.startTimeMs), '中文 locale 下 listMacProcessesSync 必须识别当前真实进程');
+      assert.ok(asyncSelf && Number.isFinite(asyncSelf.startTimeMs), '中文 locale 下 listMacProcessesAsync 必须识别当前真实进程');
+      console.log(`[CI][macOS zh_CN ps] syncCount=${syncProcs.length} asyncCount=${asyncProcs.length} selfPid=${process.pid}`);
+    } finally {
+      if (prevLang === undefined) delete process.env.LANG; else process.env.LANG = prevLang;
+      if (prevLcAll === undefined) delete process.env.LC_ALL; else process.env.LC_ALL = prevLcAll;
+      if (prevLcTime === undefined) delete process.env.LC_TIME; else process.env.LC_TIME = prevLcTime;
+    }
   } finally {
     fs.rmSync(workDir, { recursive: true, force: true });
   }

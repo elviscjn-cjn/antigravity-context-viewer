@@ -370,6 +370,7 @@ function listMacProcessesSync() {
     const out = execFileSync('ps', ['-ax', '-o', 'pid=,lstart=,comm='], {
       encoding: 'utf8',
       timeout: 3000,
+      env: { ...process.env, LC_ALL: 'C' },
       stdio: ['ignore', 'pipe', 'ignore']
     });
     return parsePsOutput(out);
@@ -383,7 +384,8 @@ function listMacProcessesAsync() {
   return new Promise((resolve) => {
     execFile('ps', ['-ax', '-o', 'pid=,lstart=,comm='], {
       encoding: 'utf8',
-      timeout: 3000
+      timeout: 3000,
+      env: { ...process.env, LC_ALL: 'C' }
     }, (err, stdout) => {
       if (err) return resolve([]);
       resolve(parsePsOutput(stdout));
