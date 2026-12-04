@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { StringDecoder } = require('string_decoder');
 
 /**
  * 安全保存 JSON 文件（原子重命名替换与完整性校验）
@@ -489,9 +490,426 @@ function withFileLockSync(targetPath, fn, timeoutOrOptions = DEFAULT_FILE_LOCK_T
   }
 }
 
+const LARGE_JSON_STREAM_CHUNK_BYTES = 1024 * 1024;
+const MAX_SINGLE_LEDGER_VALUE_CHARS = 16 * 1024 * 1024;
+
+/**
+ * 流式分块读取大型账本 JSON（如 pricing_ledger_v1.json）：
+ * 以 1 MiB 滑动缓冲顺序解析顶层元数据与 `calls` 中的每条独立记录，
+ * 避免对百 MB 文件一次性调用 readFileSync('utf8') 在 V8 large_object_space 分配巨型连续字符串。
+ */
+function readLedgerJsonStreamingSync(targetPath, options = {}) {
+  const fsImpl = options.fs || fs;
+  const resolved = path.resolve(targetPath);
+  const fd = fsImpl.openSync(resolved, 'r');
+  const rawBuf = Buffer.allocUnsafe(LARGE_JSON_STREAM_CHUNK_BYTES);
+  const decoder = new StringDecoder('utf8');
+  let buf = '';
+  let pos = 0;
+  let eof = false;
+
+  const compactBuf = () => {
+    if (pos > 0 && (pos >= 262144 || pos >= buf.length)) {
+      buf = buf.slice(pos);
+      pos = 0;
+    }
+  };
+
+  const refill = () => {
+    if (eof) return false;
+    compactBuf();
+    const bytesRead = fsImpl.readSync(fd, rawBuf, 0, rawBuf.length, null);
+    if (bytesRead <= 0) {
+      const tail = decoder.end();
+      if (tail) buf += tail;
+      eof = true;
+      return pos < buf.length;
+    }
+    buf += decoder.write(rawBuf.subarray(0, bytesRead));
+    return true;
+  };
+
+  const ensure = (minChars = 1) => {
+    while (buf.length - pos < minChars && !eof) {
+      if (!refill()) break;
+    }
+    return buf.length - pos >= minChars;
+  };
+
+  const skipWs = () => {
+    while (true) {
+      while (pos < buf.length) {
+        const c = buf.charCodeAt(pos);
+        if (c === 32 || c === 10 || c === 13 || c === 9 || c === 0xFEFF) {
+          pos++;
+        } else {
+          return;
+        }
+      }
+      if (!refill()) return;
+    }
+  };
+
+  const peekChar = () => {
+    skipWs();
+    if (!ensure(1)) return '';
+    return buf[pos];
+  };
+
+  const expectChar = (expected) => {
+    skipWs();
+    if (!ensure(1) || buf[pos] !== expected) {
+      throw new SyntaxError(`Unexpected token in streaming JSON (expected '${expected}', got '${pos < buf.length ? buf[pos] : 'EOF'}')`);
+    }
+    pos++;
+  };
+
+  const readJsonStringLiteral = () => {
+    skipWs();
+    if (!ensure(1) || buf[pos] !== '"') {
+      throw new SyntaxError(`Expected JSON string opening quote, got '${pos < buf.length ? buf[pos] : 'EOF'}'`);
+    }
+    let start = pos;
+    let i = pos + 1;
+    let escaped = false;
+    while (true) {
+      while (i < buf.length) {
+        const ch = buf.charCodeAt(i);
+        if (escaped) {
+          escaped = false;
+        } else if (ch === 92) { // '\\'
+          escaped = true;
+        } else if (ch === 34) { // '"'
+          const rawStr = buf.slice(start, i + 1);
+          pos = i + 1;
+          return JSON.parse(rawStr);
+        }
+        i++;
+      }
+      if (buf.length - start > MAX_SINGLE_LEDGER_VALUE_CHARS) {
+        throw new SyntaxError('JSON string literal exceeds streaming safety limit');
+      }
+      const prevLen = buf.length;
+      if (start > 0) {
+        buf = buf.slice(start);
+        i -= start;
+        pos = 0;
+        start = 0;
+      }
+      if (!refill() && buf.length === prevLen) {
+        throw new SyntaxError('Unterminated JSON string in streaming ledger');
+      }
+    }
+  };
+
+  const readJsonValueRaw = () => {
+    skipWs();
+    if (!ensure(1)) {
+      throw new SyntaxError('Unexpected EOF while reading JSON value');
+    }
+    const first = buf[pos];
+    if (first === '"') {
+      // 保留原始 JSON 字符串切片以便直接 JSON.parse
+      let start = pos;
+      let i = pos + 1;
+      let escaped = false;
+      while (true) {
+        while (i < buf.length) {
+          const ch = buf.charCodeAt(i);
+          if (escaped) escaped = false;
+          else if (ch === 92) escaped = true;
+          else if (ch === 34) {
+            const raw = buf.slice(start, i + 1);
+            pos = i + 1;
+            return raw;
+          }
+          i++;
+        }
+        if (buf.length - start > MAX_SINGLE_LEDGER_VALUE_CHARS) {
+          throw new SyntaxError('JSON string value exceeds streaming safety limit');
+        }
+        if (start > 0) {
+          buf = buf.slice(start);
+          i -= start;
+          pos = 0;
+          start = 0;
+        }
+        if (!refill()) throw new SyntaxError('Unterminated JSON string value');
+      }
+    }
+    if (first === '{' || first === '[') {
+      let start = pos;
+      let i = pos + 1;
+      let depth = 1;
+      let inStr = false;
+      let escaped = false;
+      while (true) {
+        while (i < buf.length) {
+          const ch = buf.charCodeAt(i);
+          if (inStr) {
+            if (escaped) escaped = false;
+            else if (ch === 92) escaped = true;
+            else if (ch === 34) inStr = false;
+          } else if (ch === 34) {
+            inStr = true;
+          } else if (ch === 123 || ch === 91) { // '{' or '['
+            depth++;
+          } else if (ch === 125 || ch === 93) { // '}' or ']'
+            depth--;
+            if (depth === 0) {
+              const raw = buf.slice(start, i + 1);
+              pos = i + 1;
+              return raw;
+            }
+          }
+          i++;
+        }
+        if (buf.length - start > MAX_SINGLE_LEDGER_VALUE_CHARS) {
+          throw new SyntaxError('JSON object/array entry exceeds streaming safety limit');
+        }
+        if (start > 0) {
+          buf = buf.slice(start);
+          i -= start;
+          pos = 0;
+          start = 0;
+        }
+        if (!refill()) throw new SyntaxError('Unterminated JSON object/array in streaming ledger');
+      }
+    }
+    // 原始字面量（数字 / true / false / null）
+    let start = pos;
+    let i = pos;
+    while (true) {
+      while (i < buf.length) {
+        const c = buf.charCodeAt(i);
+        if (c === 44 || c === 125 || c === 93 || c === 32 || c === 10 || c === 13 || c === 9) {
+          const raw = buf.slice(start, i);
+          pos = i;
+          return raw;
+        }
+        i++;
+      }
+      if (buf.length - start > 1024) {
+        throw new SyntaxError('Invalid JSON primitive literal in streaming ledger');
+      }
+      if (start > 0) {
+        buf = buf.slice(start);
+        i -= start;
+        pos = 0;
+        start = 0;
+      }
+      if (!refill()) {
+        const raw = buf.slice(start);
+        pos = buf.length;
+        return raw;
+      }
+    }
+  };
+
+  try {
+    const result = {};
+    expectChar('{');
+    let firstTop = true;
+    while (true) {
+      const ch = peekChar();
+      if (ch === '}') {
+        pos++;
+        break;
+      }
+      if (!firstTop) {
+        expectChar(',');
+      }
+      firstTop = false;
+      const topKey = readJsonStringLiteral();
+      expectChar(':');
+      if (topKey === 'calls' && peekChar() === '{') {
+        expectChar('{');
+        const calls = Object.create(null);
+        const plainCalls = {};
+        let firstCall = true;
+        while (true) {
+          const cCh = peekChar();
+          if (cCh === '}') {
+            pos++;
+            break;
+          }
+          if (!firstCall) {
+            expectChar(',');
+          }
+          firstCall = false;
+          const callKey = readJsonStringLiteral();
+          expectChar(':');
+          const entryRaw = readJsonValueRaw();
+          const parsedEntry = JSON.parse(entryRaw);
+          if (callKey !== '__proto__' && callKey !== 'constructor' && callKey !== 'prototype') {
+            plainCalls[callKey] = parsedEntry;
+          } else {
+            calls[callKey] = parsedEntry;
+          }
+          compactBuf();
+        }
+        result.calls = plainCalls;
+      } else {
+        const valRaw = readJsonValueRaw();
+        result[topKey] = JSON.parse(valRaw);
+      }
+      compactBuf();
+    }
+    skipWs();
+    if (ensure(1)) {
+      throw new SyntaxError(`Unexpected trailing character '${buf[pos]}' after root JSON object`);
+    }
+    return result;
+  } finally {
+    try { fsImpl.closeSync(fd); } catch { }
+  }
+}
+
+/**
+ * 流式分块原子写入大型 Map JSON 文件（如 pricing_ledger_v1.json / account_ledgers/*.json）：
+ * 每批仅序列化 256 条记录写入临时文件，彻底避免对百 MB 对象执行单次 JSON.stringify
+ * 以及重复两次全量 readFileSync + JSON.parse 造成的 V8 OOM 与写锁超时。
+ */
+function writeMapJsonStreamingSync(targetPath, headerFields = {}, mapKey = 'calls', mapObj = {}, options = {}) {
+  const fsImpl = options.fs || fs;
+  if (!targetPath || typeof targetPath !== 'string') {
+    return { ok: false, phase: 'argument', error: '目标文件路径无效', path: targetPath };
+  }
+  const resolved = path.resolve(targetPath);
+  const dir = path.dirname(resolved);
+  try {
+    fsImpl.mkdirSync(dir, { recursive: true });
+  } catch (err) {
+    return { ok: false, phase: 'mkdir', ...(err?.code ? { code: err.code } : {}), error: err?.message || '创建父目录失败', path: resolved };
+  }
+  try {
+    if (fsImpl.existsSync(resolved)) {
+      const st = fsImpl.statSync(resolved);
+      if (st.isDirectory()) {
+        return { ok: false, phase: 'validate_target', code: 'EISDIR', error: '目标路径是一个目录，无法写入文件', path: resolved };
+      }
+    }
+  } catch (err) {
+    return { ok: false, phase: 'stat', ...(err?.code ? { code: err.code } : {}), error: err?.message || '检查目标路径失败', path: resolved };
+  }
+
+  const baseName = path.basename(resolved);
+  const rand = crypto.randomBytes(4).toString('hex');
+  const tmpPath = path.join(dir, `.${baseName}.${process.pid}.${Date.now()}.${rand}.tmp`);
+
+  let fd = null;
+  let bytesWritten = 0;
+  const writeChunk = (str) => {
+    const b = Buffer.from(str, 'utf8');
+    fsImpl.writeSync(fd, b, 0, b.length);
+    bytesWritten += b.length;
+  };
+
+  try {
+    fd = fsImpl.openSync(tmpPath, 'w');
+    const headParts = [];
+    for (const k of Object.keys(headerFields || {})) {
+      const v = headerFields[k];
+      if (v === undefined) continue;
+      headParts.push(`${JSON.stringify(k)}:${JSON.stringify(v)}`);
+    }
+    const prefix = headParts.length
+      ? `{${headParts.join(',')},${JSON.stringify(mapKey)}:{\n`
+      : `{${JSON.stringify(mapKey)}:{\n`;
+    writeChunk(prefix);
+
+    const BATCH_SIZE = 256;
+    const batch = [];
+    let firstEntry = true;
+    const srcMap = mapObj && typeof mapObj === 'object' ? mapObj : {};
+    for (const k in srcMap) {
+      if (!Object.prototype.hasOwnProperty.call(srcMap, k)) continue;
+      const val = srcMap[k];
+      if (val === undefined) continue;
+      const serializedVal = JSON.stringify(val);
+      if (serializedVal === undefined) continue;
+      batch.push(`${firstEntry ? '' : ',\n'}${JSON.stringify(k)}:${serializedVal}`);
+      firstEntry = false;
+      if (batch.length >= BATCH_SIZE) {
+        writeChunk(batch.join(''));
+        batch.length = 0;
+      }
+    }
+    if (batch.length) {
+      writeChunk(batch.join(''));
+      batch.length = 0;
+    }
+    writeChunk('\n}}\n');
+    const tmpStat = fsImpl.fstatSync(fd);
+    fsImpl.closeSync(fd);
+    fd = null;
+    if (tmpStat.size !== bytesWritten) {
+      throw new Error(`临时文件字节数不匹配 (expected=${bytesWritten}, actual=${tmpStat.size})`);
+    }
+  } catch (err) {
+    if (fd !== null) {
+      try { fsImpl.closeSync(fd); } catch { }
+      fd = null;
+    }
+    try { if (fsImpl.existsSync(tmpPath)) fsImpl.unlinkSync(tmpPath); } catch { }
+    return { ok: false, phase: 'write_temp', ...(err?.code ? { code: err.code } : {}), error: err?.message || '流式写入临时文件失败', path: resolved };
+  }
+
+  // 轻量替换前校验：核对首尾结构边界与文件大小（避免再次将百 MB 全量读入 V8 堆）
+  try {
+    const vfd = fsImpl.openSync(tmpPath, 'r');
+    try {
+      const st = fsImpl.fstatSync(vfd);
+      if (st.size !== bytesWritten || st.size < 6) {
+        throw new Error('临时文件大小校验失败');
+      }
+      const headLen = Math.min(256, st.size);
+      const headBuf = Buffer.allocUnsafe(headLen);
+      fsImpl.readSync(vfd, headBuf, 0, headLen, 0);
+      const headStr = headBuf.toString('utf8');
+      if (!headStr.startsWith('{') || !headStr.includes(JSON.stringify(mapKey))) {
+        throw new Error('临时文件头部结构校验失败');
+      }
+      const tailLen = Math.min(16, st.size);
+      const tailBuf = Buffer.allocUnsafe(tailLen);
+      fsImpl.readSync(vfd, tailBuf, 0, tailLen, st.size - tailLen);
+      if (!tailBuf.toString('utf8').trimEnd().endsWith('}}')) {
+        throw new Error('临时文件尾部结构校验失败');
+      }
+    } finally {
+      try { fsImpl.closeSync(vfd); } catch { }
+    }
+  } catch (err) {
+    try { if (fsImpl.existsSync(tmpPath)) fsImpl.unlinkSync(tmpPath); } catch { }
+    return { ok: false, phase: 'pre_verify', ...(err?.code ? { code: err.code } : {}), error: err?.message || '流式临时文件校验失败', path: resolved };
+  }
+
+  // 原子重命名替换
+  try {
+    fsImpl.renameSync(tmpPath, resolved);
+  } catch (renameErr) {
+    try { if (fsImpl.existsSync(tmpPath)) fsImpl.unlinkSync(tmpPath); } catch { }
+    return { ok: false, phase: 'rename', ...(renameErr?.code ? { code: renameErr.code } : {}), error: renameErr?.message || '重命名替换目标文件失败', path: resolved };
+  }
+
+  // 轻量替换后校验：确认目标文件存在且字节数与落盘字节数一致
+  try {
+    const finalStat = fsImpl.statSync(resolved);
+    if (!finalStat.isFile() || finalStat.size !== bytesWritten) {
+      throw new Error(`替换后文件大小不匹配 (expected=${bytesWritten}, actual=${finalStat.size})`);
+    }
+  } catch (postErr) {
+    return { ok: false, phase: 'post_verify', ...(postErr?.code ? { code: postErr.code } : {}), error: postErr?.message || '替换后校验失败', path: resolved };
+  }
+
+  return { ok: true, path: resolved, bytesWritten };
+}
+
 module.exports = {
   safeWriteJsonSync,
   safeReadJsonSync,
+  readLedgerJsonStreamingSync,
+  writeMapJsonStreamingSync,
   withFileLockSync,
   acquireSyncFileLock,
   withFileLockAsync,
