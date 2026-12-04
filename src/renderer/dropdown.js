@@ -1753,7 +1753,16 @@ function initValidEndDatePicker() {
 
     const titleSpan = document.createElement('span');
     titleSpan.className = 'ag-dp-month-title';
-    titleSpan.textContent = t('datePicker.monthTitle', { y, m: m + 1, monthEn: DP_EN_MONTHS[m] });
+    let localizedMonth = DP_EN_MONTHS[m];
+    try {
+      if (typeof Intl !== 'undefined' && typeof Intl.DateTimeFormat === 'function' && typeof getPanelDateLocale === 'function') {
+        const loc = getPanelDateLocale();
+        if (loc && !/^en\b/i.test(loc)) {
+          localizedMonth = new Intl.DateTimeFormat(loc, { month: 'long' }).format(new Date(y, m, 1));
+        }
+      }
+    } catch { }
+    titleSpan.textContent = t('datePicker.monthTitle', { y, m: m + 1, monthEn: localizedMonth });
 
     const nextBtn = document.createElement('button');
     nextBtn.type = 'button';

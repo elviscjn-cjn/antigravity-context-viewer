@@ -260,7 +260,9 @@ function validateAllLocales() {
       if (expectsNonEmpty && !String(val || '').trim()) emptyCount++;
       const expectedPh = extractPlaceholders(src.en || src.zh);
       const actualPh = extractPlaceholders(val);
-      if (expectedPh.join(',') !== actualPh.join(',')) phMismatch++;
+      const isValidMonthTitleVariant = k === 'datePicker.monthTitle'
+        && (actualPh.join(',') === '{m},{y}' || actualPh.join(',') === '{monthEn},{y}');
+      if (!isValidMonthTitleVariant && expectedPh.join(',') !== actualPh.join(',')) phMismatch++;
     }
     report.languages[baseLang] = {
       code: baseLang,

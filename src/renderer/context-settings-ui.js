@@ -8428,7 +8428,7 @@ svg[hidden] {
 
     // --- 子页 3：会话与面板 (session) ---
     add({
-      id: 'session.sessionFourViewsEnabled',
+      id: 'cvSession.sessionFourViewsEnabled',
       label: extra.sessionFourViewsTitle,
       description: extra.sessionFourViewsDesc,
       subpage: 'session',
@@ -8436,7 +8436,7 @@ svg[hidden] {
       keywords: ['four views', 'tabs', '对话', '轨迹', '上下文', 'swarm', '四视角', '标签条']
     });
     add({
-      id: 'session.profileHomeEnabled',
+      id: 'cvSession.profileHomeEnabled',
       label: extra.profileHomeTitle,
       description: extra.profileHomeDesc,
       subpage: 'session',
@@ -8444,7 +8444,7 @@ svg[hidden] {
       keywords: ['Token', 'profile', 'heatmap', '热力图', '个人用量', '主页']
     });
     add({
-      id: 'session.sessionStatusPillEnabled',
+      id: 'cvSession.sessionStatusPillEnabled',
       label: extra.statusPillTitle,
       description: extra.statusPillDesc,
       subpage: 'session',
@@ -8452,7 +8452,7 @@ svg[hidden] {
       keywords: ['status pill', 'archive', '归档', '状态胶囊', '会话状态']
     });
     add({
-      id: 'session.sessionStatusPillLang',
+      id: 'cvSession.sessionStatusPillLang',
       label: extra.statusPillLangTitle,
       description: extra.statusPillLangDesc,
       subpage: 'session',
@@ -8460,7 +8460,7 @@ svg[hidden] {
       keywords: ['status pill language', '胶囊语言', '中英文']
     });
     add({
-      id: 'session.panelDockMode',
+      id: 'cvSession.panelDockMode',
       label: tx('ns.panelDockMode.title', '面板显示位置'),
       description: tx('ns.panelDockMode.desc', ''),
       subpage: 'session',
@@ -8468,7 +8468,7 @@ svg[hidden] {
       keywords: ['dock', 'popover', 'aux', 'page', '顶栏浮层', '右侧辅助栏', '独立页面', '停靠位置']
     });
     add({
-      id: 'session.auxCoexistMode',
+      id: 'cvSession.auxCoexistMode',
       label: extra.auxCoexistTitle,
       description: extra.auxCoexistDesc,
       subpage: 'session',
@@ -8476,7 +8476,7 @@ svg[hidden] {
       keywords: ['aux', 'split', 'tab', '标签页', '并排', '辅助栏布局']
     });
     add({
-      id: 'session.auxLayoutShortcut',
+      id: 'cvSession.auxLayoutShortcut',
       label: extra.auxLayoutShortcutTitle,
       description: extra.auxLayoutShortcutDesc,
       subpage: 'session',
@@ -8484,7 +8484,7 @@ svg[hidden] {
       keywords: ['shortcut', 'hotkey', 'keybinding', '辅助栏布局快捷键', '布局快捷键', '组合键', 'Ctrl+Alt+L']
     });
     add({
-      id: 'session.quickActions',
+      id: 'cvSession.quickActions',
       label: tx('settings.quickActions.title', '当前会话快捷操作条'),
       description: tx('settings.quickActions.desc', ''),
       subpage: 'session',
@@ -8492,7 +8492,7 @@ svg[hidden] {
       keywords: ['open right', 'copy url', 'external browser', '在右侧打开', '独立页面', '复制链接', '外部浏览器']
     });
     add({
-      id: 'session.nextPromptEnabled',
+      id: 'cvSession.nextPromptEnabled',
       label: tx('settings.nextPrompt.label', '下一句预测建议'),
       description: tx('ns.nextPrompt.desc', ''),
       subpage: 'session',

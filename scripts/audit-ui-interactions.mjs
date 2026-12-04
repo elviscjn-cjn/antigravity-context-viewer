@@ -1157,9 +1157,20 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
           }
           record('设置页全部普通开关100ms内切换生效', swFailed.length === 0 && swPass > 0, JSON.stringify({ passed: swPass, failed: swFailed }));
 
-          // 测试设置页自定义下拉菜单弹出可见与 Esc 关闭
+          // 测试设置页自定义下拉菜单弹出可见与 Esc 关闭（如在分类目录页则先进入包含下拉菜单的子页）
           const ddTrig = nsRoot.querySelector('.ag-ns-dd-trigger');
           if (ddTrig) {
+            const subpageEl = ddTrig.closest('[data-ag-ns-subpage]');
+            const subpageKey = subpageEl?.getAttribute?.('data-ag-ns-subpage') || '';
+            let openedSubpage = false;
+            if (subpageEl && subpageEl.hidden && subpageKey) {
+              const catBtn = nsRoot.querySelector('[data-ag-ns-cat="' + subpageKey + '"]');
+              if (catBtn) {
+                catBtn.click();
+                await sleep(60);
+                openedSubpage = true;
+              }
+            }
             ddTrig.click();
             await sleep(50);
             const ddWrap = ddTrig.closest('.ag-ns-dd-wrap');
@@ -1167,9 +1178,13 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
             const mr = ddMenu?.getBoundingClientRect();
             const ok = Boolean(ddWrap?.classList.contains('is-open') && mr && mr.width > 60 && mr.height > 30);
             const hasSel = Boolean(ddMenu?.querySelector('.is-selected, [aria-selected="true"]'));
-            record('设置页下拉菜单100ms内弹出可见且有选中标记', ok && hasSel, JSON.stringify({ ok, hasSel }));
+            record('设置页下拉菜单100ms内弹出可见且有选中标记', ok && hasSel, JSON.stringify({ ok, hasSel, subpageKey }));
             document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
             await sleep(30);
+            if (openedSubpage) {
+              nsRoot.querySelector('[data-ag-ns-back-hub]')?.click?.();
+              await sleep(40);
+            }
           }
         }
       }

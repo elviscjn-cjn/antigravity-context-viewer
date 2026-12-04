@@ -5218,8 +5218,13 @@
       }
     }
 
+    let hoverTipScrollSurface = null;
+    let hoverTipScrollTop = 0;
+    let hoverTipScrollLeft = 0;
+
     function hideHoverTip() {
       hoverTipTarget = null;
+      hoverTipScrollSurface = null;
       if (hoverTipEl) hoverTipEl.style.display = 'none';
     }
 
@@ -5255,6 +5260,9 @@
       hoverTipEl.textContent = text;
       hoverTipEl.style.display = 'block';
       const surface = target.closest?.('[data-ag-page-theme]');
+      hoverTipScrollSurface = surface || null;
+      hoverTipScrollTop = surface ? (surface.scrollTop || 0) : 0;
+      hoverTipScrollLeft = surface ? (surface.scrollLeft || 0) : 0;
       hoverTipEl.setAttribute('data-theme', surface?.getAttribute('data-ag-page-theme') === 'light' ? 'light' : 'dark');
       positionHoverTip(ev);
     }
@@ -5303,7 +5311,16 @@
       surface.addEventListener('keydown', ev => {
         if (ev.key === 'Escape') hideHoverTip();
       });
-      surface.addEventListener('scroll', hideHoverTip, { passive: true, capture: true });
+      surface.addEventListener('scroll', (ev) => {
+        if (!hoverTipTarget) return;
+        const scroller = ev?.target && typeof ev.target.scrollTop === 'number' ? ev.target : surface;
+        if (scroller === hoverTipScrollSurface
+          && (scroller.scrollTop || 0) === hoverTipScrollTop
+          && (scroller.scrollLeft || 0) === hoverTipScrollLeft) {
+          return;
+        }
+        hideHoverTip();
+      }, { passive: true, capture: true });
     }
 
     function setChartHoverDetails(mark, text, opts = {}) {

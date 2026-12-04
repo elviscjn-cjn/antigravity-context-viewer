@@ -24,7 +24,7 @@ test('Phase 8 (PR #90 / #92 / #81 / #86): 性能收敛结构检验与超长文�
   assert.match(STYLES_SRC, /\.ag-dropdown-menu\s*\{\s*display:\s*none;/);
   assert.match(STYLES_SRC, /\.ag-dropdown-wrapper\.is-open \.ag-dropdown-menu\s*\{\s*display:\s*block;/);
   assert.match(STYLES_SRC, /\.ag-panel\[hidden\]\s*\{[\s\S]*display:\s*none !important;/);
-  assert.match(STYLES_SRC, /:host\(\[data-window-active="false"\]\) \*[\s\S]*animation-play-state:\s*paused !important/);
+  assert.match(STYLES_SRC, /:host\(\[data-page-hidden="true"\]\) \*[\s\S]*animation-play-state:\s*paused !important/);
   assert.match(CLI_SRC, /lightProbe = Boolean\(options\.lightProbe\)/);
   assert.match(CLI_SRC, /queryLiveWindow\(\{\s*\.\.\.options,\s*lightProbe:\s*true\s*\}\)/);
   assert.match(MAIN_SRC, /if \(active && host\.getAttribute\?\.\('data-marketplace-active'\) === 'true'\) return true;/);
