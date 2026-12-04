@@ -5873,6 +5873,62 @@ function sanitizeComposerGlowPrefs(raw) {
   };
 }
 
+const TYPING_PREDICTION_FX_DEFAULTS = Object.freeze({
+  enabled: true,
+  triggerMode: 'always-focus',
+  palette: 'starlight',
+  beamRange: 250,
+  beamSpread: 1.0,
+  beamAlpha: 0.78,
+  particleDensity: 1.0,
+  ghostOpacity: 0.78,
+  acceptSweep: true
+});
+
+function sanitizeTypingPredictionFxPrefs(raw) {
+  const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+  const validTriggers = new Set(['always-focus', 'prediction-only']);
+  const validPalettes = new Set([
+    'starlight', 'google', 'silver', 'mint',
+    'claude', 'gpt', 'deepseek',
+    'aurora', 'sunset', 'gold', 'cyber', 'sakura'
+  ]);
+  const paletteAliases = {
+    'periwinkle-mist': 'starlight',
+    'google-prism': 'google',
+    'minimal-silver': 'silver',
+    'mint-neon': 'mint',
+    'claude-terracotta': 'claude',
+    'gpt-pure-white': 'gpt',
+    'deepseek-blue': 'deepseek',
+    'aurora-cyan-violet': 'aurora',
+    'sunset-molten-gold': 'sunset',
+    'iridescent-gold': 'gold',
+    'cyber-neon': 'cyber',
+    'sakura-blush': 'sakura'
+  };
+  const clampNum = (val, min, max, fallback, decimals) => {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    const c = Math.min(max, Math.max(min, n));
+    const f = Math.pow(10, decimals);
+    return Math.round(c * f) / f;
+  };
+  const rawPal = typeof src.palette === 'string' ? src.palette.trim() : '';
+  const mappedPal = paletteAliases[rawPal] || rawPal;
+  return {
+    enabled: typeof src.enabled === 'boolean' ? src.enabled : TYPING_PREDICTION_FX_DEFAULTS.enabled,
+    triggerMode: validTriggers.has(src.triggerMode) ? src.triggerMode : TYPING_PREDICTION_FX_DEFAULTS.triggerMode,
+    palette: validPalettes.has(mappedPal) ? mappedPal : TYPING_PREDICTION_FX_DEFAULTS.palette,
+    beamRange: clampNum(src.beamRange, 100, 420, TYPING_PREDICTION_FX_DEFAULTS.beamRange, 0),
+    beamSpread: clampNum(src.beamSpread, 0.5, 2.0, TYPING_PREDICTION_FX_DEFAULTS.beamSpread, 2),
+    beamAlpha: clampNum(src.beamAlpha, 0.15, 1.0, TYPING_PREDICTION_FX_DEFAULTS.beamAlpha, 2),
+    particleDensity: clampNum(src.particleDensity, 0, 2.0, TYPING_PREDICTION_FX_DEFAULTS.particleDensity, 2),
+    ghostOpacity: clampNum(src.ghostOpacity, 0.35, 0.95, TYPING_PREDICTION_FX_DEFAULTS.ghostOpacity, 2),
+    acceptSweep: typeof src.acceptSweep === 'boolean' ? src.acceptSweep : TYPING_PREDICTION_FX_DEFAULTS.acceptSweep
+  };
+}
+
 function getPluginSettings(options = {}) {
   const targetDir = typeof options === 'string'
     ? options
@@ -5899,6 +5955,7 @@ function getPluginSettings(options = {}) {
     : null;
   const sessionCockpitLayout = sanitizeSessionCockpitLayout(uiPrefs.sessionCockpitLayout) || null;
   const composerGlow = sanitizeComposerGlowPrefs(uiPrefs.composerGlow);
+  const typingPredictionFx = sanitizeTypingPredictionFxPrefs(uiPrefs.typingPredictionFx);
 
   // 正交双字段及无损旧字段映射
   const resolvedTopbarMode = (() => {
@@ -5969,6 +6026,7 @@ function getPluginSettings(options = {}) {
     defaultViewPrefs,
     sessionCockpitLayout,
     composerGlow,
+    typingPredictionFx,
     autoCheckUpdate: uiPrefs.autoCheckUpdate === true,
     allowBetaUpdates: uiPrefs.allowBetaUpdates === true,
     dockPosition: validDockPositions.has(uiPrefs.dockPosition) ? uiPrefs.dockPosition : 'flow',
@@ -6422,6 +6480,20 @@ function savePluginSettings(payload = {}, options = {}) {
           : {})
       };
       topLevelUiPrefs.composerGlow = sanitizeComposerGlowPrefs(mergedGlow);
+    }
+  }
+  const rawTypingPredictionFx = payload.typingPredictionFx !== undefined
+    ? payload.typingPredictionFx
+    : payload.uiPreferences?.typingPredictionFx;
+  if (rawTypingPredictionFx !== undefined) {
+    if (rawTypingPredictionFx === null) {
+      topLevelUiPrefs.typingPredictionFx = sanitizeTypingPredictionFxPrefs(TYPING_PREDICTION_FX_DEFAULTS);
+    } else if (rawTypingPredictionFx && typeof rawTypingPredictionFx === 'object' && !Array.isArray(rawTypingPredictionFx)) {
+      const mergedTfx = {
+        ...(settings.uiPreferences?.typingPredictionFx && typeof settings.uiPreferences.typingPredictionFx === 'object' ? settings.uiPreferences.typingPredictionFx : {}),
+        ...rawTypingPredictionFx
+      };
+      topLevelUiPrefs.typingPredictionFx = sanitizeTypingPredictionFxPrefs(mergedTfx);
     }
   }
   const incomingUiPrefs = (payload.uiPreferences && typeof payload.uiPreferences === 'object' && !Array.isArray(payload.uiPreferences))
@@ -15653,6 +15725,8 @@ module.exports = {
   sanitizeSessionCockpitLayout,
   COMPOSER_GLOW_DEFAULTS,
   sanitizeComposerGlowPrefs,
+  TYPING_PREDICTION_FX_DEFAULTS,
+  sanitizeTypingPredictionFxPrefs,
   sanitizeContextPreferenceEntry,
   resolveCliExecutable,
   resolveCliWorkspace,
