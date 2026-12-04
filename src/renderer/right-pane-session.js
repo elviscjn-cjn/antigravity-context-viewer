@@ -194,14 +194,16 @@
 
   function normalizeModelKey(rec) {
     const raw = String(
-      rec?.modelExactId
-      || rec?.modelKey
+      rec?.modelLabel
       || rec?.model
-      || rec?.modelLabel
+      || rec?.modelKey
+      || rec?.modelExactId
       || ''
     ).trim();
     if (!raw) return null;
-    return raw.toLowerCase().replace(/\s+/g, ' ');
+    // 去掉展示名尾部的思考档位后缀，避免同一模型在不同记录源（含/不含 modelExactId 或 effort）被误判为切模型
+    const base = raw.split(/\s*[·•]\s*/)[0].trim();
+    return (base || raw).toLowerCase().replace(/\s+/g, ' ');
   }
 
   function formatModelDisplay(rec, fallbackModel, fallbackEffort) {

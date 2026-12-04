@@ -260,6 +260,27 @@ test('相邻轮次计算：仅同会话、同模型、同窗口、同口径可�
   assert.equal(cmpSess.comparable, false);
   assert.equal(cmpSess.reasonCode, 'session_changed');
 
+  // 同模型不同字段来源（一条带 modelExactId + modelLabel，另一条仅带 model）必须判定为同模型可比
+  const sameModelWithExactId = mk({
+    callId: 'c6-same',
+    stepIndex: 5,
+    modelExactId: 'MODEL_PLACEHOLDER_M26',
+    modelLabel: 'Claude Opus 5.5',
+    model: 'MODEL_PLACEHOLDER_M26',
+    inputTokens: 12000,
+    cacheReadTokens: 20000
+  });
+  const sameModelByName = mk({
+    callId: 'c6-same-2',
+    stepIndex: 6,
+    model: 'Claude Opus 5.5 · Medium',
+    inputTokens: 14000,
+    cacheReadTokens: 20000
+  });
+  const cmpSameModel = mod.compareAdjacentTurnRecords(sameModelWithExactId, sameModelByName);
+  assert.equal(cmpSameModel.comparable, true);
+  assert.equal(cmpSameModel.delta, 2000);
+
   // 切模型不可比
   const otherModel = mk({ callId: 'c6', stepIndex: 6, model: 'Claude Sonnet 4.6', inputTokens: 15000, cacheReadTokens: 20000 });
   const cmpModel = mod.compareAdjacentTurnRecords(t1, otherModel);
