@@ -1396,6 +1396,11 @@ function registerMeterIpcHandlers(ipcMain) {
     }
   });
 
+  ipcMain.handle('context-meter:personal-instructions', (event, request) => {
+    if (!isLocalMainFrameSender(event)) throw new Error('仅允许本机主聊天窗口');
+    return require('./meter-storage').personalInstructions(request);
+  });
+
   ipcMain.handle('context-meter:get-settings', async (event, options) => {
     const url = isLocalMainFrameSender(event);
     if (!url) throw new Error('仅允许本机主聊天窗口');

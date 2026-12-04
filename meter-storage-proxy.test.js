@@ -4,7 +4,33 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { safeWriteJsonSync, safeReadJsonSync } = require('./meter-storage');
+const { safeWriteJsonSync, safeReadJsonSync, personalInstructions } = require('./meter-storage');
+
+test('personal reply instructions round-trip as an always-on global rule', (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-reply-rule-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const read = () => personalInstructions({ action: 'read' }, home);
+  const save = (previous, text) => personalInstructions({ action: 'save', previous, text }, home);
+  const dir = path.join(home, '.gemini', 'config', 'rules');
+  const rule = path.join(dir, 'context-viewer-reply-preferences.md');
+  assert.deepEqual(read(), { ok: true, text: '' });
+  assert.equal(fs.existsSync(dir), false);
+  fs.mkdirSync(dir, { recursive: true });
+  const other = path.join(dir, 'other.md');
+  fs.writeFileSync(other, 'keep');
+  const text = '使用中文\nAnswer with examples.';
+  assert.equal(save('', text).ok, true);
+  assert.match(fs.readFileSync(rule, 'utf8'), /^---\ntrigger: always_on\n/);
+  assert.equal(read().text, text);
+  assert.equal(save('', 'stale').code, 'conflict');
+  assert.equal(save(text, '汉'.repeat(8000)).code, 'size');
+  assert.equal(save(text, '').ok, true);
+  assert.equal(fs.existsSync(rule), false);
+  fs.writeFileSync(rule, 'independently authored');
+  assert.equal(save('', 'overwrite').code, 'conflict');
+  assert.equal(fs.readFileSync(rule, 'utf8'), 'independently authored');
+  assert.equal(fs.readFileSync(other, 'utf8'), 'keep');
+});
 const {
   detectProxyConfig,
   applyProxyEnvironment,

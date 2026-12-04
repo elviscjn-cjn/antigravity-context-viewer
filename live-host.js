@@ -168,6 +168,7 @@ const ALLOWED_ROUTES = [
   '/record-task-quota',
   '/get-settings',
   '/save-settings',
+  '/personal-instructions',
   '/launch-cli',
   '/context-unlock-status',
   '/context-unlock-apply',
@@ -530,6 +531,12 @@ function createLiveRequestHandler({
           const changed = (resCall && typeof resCall === 'object') ? !!resCall.changed : !!resCall;
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({ ok: true, changed }));
+          return;
+        }
+        if (req.url === '/personal-instructions') {
+          const result = require('./meter-storage').personalInstructions(request);
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(result));
           return;
         }
         if (req.url === '/get-settings') {
