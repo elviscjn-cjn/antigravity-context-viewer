@@ -6,6 +6,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const zlib = require('zlib');
+const { spawnSync } = require('node:child_process');
 
 const {
   filterReleases,
@@ -163,6 +164,52 @@ test('交付验证 1: 发布包内容检查（确保包含解锁引擎与所有�
   assert.ok(installSrc.includes('getContextUnlockStatus'), 'install.js 的 preload 必须暴露 getContextUnlockStatus');
   assert.ok(installSrc.includes('applyContextUnlock'), 'install.js 的 preload 必须暴露 applyContextUnlock');
   assert.ok(installSrc.includes('restoreContextUnlock'), 'install.js 的 preload 必须暴露 restoreContextUnlock');
+});
+
+test('发布预检拒绝逐轮额度模块在发布、安装或热加载清单中遗漏', async (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-release-manifest-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+  const sources = ['scripts/package-release.js', 'install.js', 'meter-collector.js'];
+  const packSource = fs.readFileSync(path.join(__dirname, sources[0]), 'utf8');
+  const commonList = packSource.match(/const COMMON_FILES = \[([\s\S]*?)\];/)[1];
+  const commonFiles = [...commonList.matchAll(/'([^']+)'/g)].map(match => match[1]);
+  const cases = [
+    { name: 'release', omitted: [sources[0]] },
+    { name: 'install', omitted: [sources[1]] },
+    { name: 'live', omitted: [sources[2]] },
+    { name: 'all', omitted: sources }
+  ];
+
+  for (const { name, omitted } of cases) {
+    await t.test(name, () => {
+      const root = path.join(tmpDir, name);
+      fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
+      for (const file of commonFiles) {
+        const target = path.join(root, file);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, file === 'package.json' ? '{}' : '');
+      }
+      fs.copyFileSync(
+        path.join(__dirname, 'scripts', 'check-release-manifest.js'),
+        path.join(root, 'scripts', 'check-release-manifest.js')
+      );
+      for (const file of sources) {
+        let source = fs.readFileSync(path.join(__dirname, file), 'utf8');
+        if (omitted.includes(file)) {
+          const edited = source.replace(/^\s*'meter-task-quota\.js',?\r?\n/m, '');
+          assert.notEqual(edited, source, `${file} 必须包含逐轮额度模块`);
+          source = edited;
+        }
+        fs.writeFileSync(path.join(root, file), source);
+      }
+      const result = spawnSync(process.execPath, ['scripts/check-release-manifest.js'], {
+        cwd: root, encoding: 'utf8', timeout: 10000
+      });
+      assert.ifError(result.error);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /Missing mandatory runtime module.*meter-task-quota\.js/);
+    });
+  }
 });
 
 test('交付验证 2: 隔离环境模拟更新检查 (checkUpdateAsync)', async () => {
@@ -955,6 +1002,75 @@ test('免改盘更新校验发行包后暂存完整运行时，不调用 ASAR �
     assert.equal(fs.readFileSync(path.join(staged.dir, 'meter-renderer.js'), 'utf8'), 'fixture meter-renderer.js');
   } finally {
     fs.rmSync(stateDir, { recursive: true, force: true });
+  }
+});
+
+test('真实 macOS 发布 ZIP 更新后可独立启动 CLI 并同步完整热加载运行时', async (t) => {
+  const { packagePlatform } = require('./scripts/package-release');
+  const { getStagedLiveRuntime } = require('./meter-collector');
+  const version = require('./package.json').version;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-release-runtime-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+
+  for (const [arch, label] of [['arm64', 'arm64'], ['x64', 'amd64']]) {
+    await t.test(`darwin_${label}`, async () => {
+      const stateDir = path.join(tmpDir, label, 'state');
+      const asset = packagePlatform({
+        name: `darwin_${label}`, scripts: ['install.sh', 'uninstall.sh']
+      }, version, { distDir: path.join(tmpDir, 'release') });
+      const archive = fs.readFileSync(asset.path);
+      const assets = [asset.name, 'checksums.txt'].map(name => ({
+        name, browser_download_url: `${OFFICIAL_RELEASES_WEB_BASE}/download/v${version}/${name}`
+      }));
+      const result = await applyUpdateAsync({
+        currentVersion: '0.0.0', version, stateDir, liveOnly: true,
+        _platform: 'darwin', _arch: arch,
+        _requestGithubUrl: async (url, opts) => opts?.streamTo
+          ? writeStreamAsync(opts.streamTo, url.endsWith('.zip') ? archive : `${asset.sha256}  ${asset.name}\n`)
+          : JSON.stringify([{
+            tag_name: `v${version}`, published_at: new Date(Date.now() - 60000).toISOString(),
+            html_url: `${OFFICIAL_RELEASES_WEB_BASE}/tag/v${version}`, assets
+          }]),
+        _spawn: () => { throw new Error('live update must not spawn the ASAR installer'); }
+      });
+      assert.equal(result.ok, true, result.error);
+      const staged = getStagedLiveRuntime({ stateDir });
+      assert.ok(staged);
+      assert.ok(fs.statSync(path.join(staged.dir, 'meter-task-quota.js')).isFile());
+      const env = {
+        ...process.env, AG_METER_TEST_MODE: '1', NODE_ENV: 'test',
+        AG_METER_STATE_DIR: stateDir, APPDATA: path.join(tmpDir, label, 'appdata'),
+        AG_CDP_PORT: '', AG_QUIET_NO_WINDOW: '0'
+      };
+      const run = args => {
+        const child = spawnSync(process.execPath, args, {
+          cwd: staged.dir, env, encoding: 'utf8', timeout: 15000
+        });
+        assert.ifError(child.error);
+        assert.doesNotMatch(child.stderr, /MODULE_NOT_FOUND|Cannot find module/);
+        return child;
+      };
+      const missingAsar = path.join(tmpDir, label, 'missing-app.asar');
+      const status = run(['cli.js', 'status', '--path', missingAsar]);
+      assert.equal(status.status, 0, status.stderr);
+      assert.equal(JSON.parse(status.stdout).pluginVersion, version);
+      const live = run(['cli.js', 'live', '--no-launch', '--path', missingAsar]);
+      assert.equal(live.status, 1);
+      assert.match(live.stderr, /未检测到运行中的 Antigravity 主窗口/);
+
+      const synced = run(['-e', `
+        const assert = require('node:assert/strict');
+        const collector = require('./meter-collector');
+        const runtime = collector.syncLiveRuntimeBundle(process.cwd(), {
+          stateDir: process.env.AG_METER_STATE_DIR
+        });
+        assert.ok(runtime);
+        const path = require('node:path');
+        assert.equal(typeof require(path.join(runtime, 'meter-task-quota')).createTaskQuotaTracker, 'function');
+        assert.equal(typeof require(path.join(runtime, 'cli')).cmdLive, 'function');
+      `]);
+      assert.equal(synced.status, 0, synced.stderr);
+    });
   }
 });
 
