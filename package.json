@@ -1,7 +1,7 @@
 {
   "name": "antigravity-context-viewer",
-  "version": "1.0.0",
-  "displayVersion": "1.0.0",
+  "version": "1.0.1",
+  "displayVersion": "1.0.1",
   "description": "Antigravity 桌面客户端的对话上下文、生成速度与 Token 用量看板",
   "main": "cli.js",
   "bin": {
@@ -224,6 +224,30 @@
     {
       "name": "rikfish163-rgb",
       "url": "https://github.com/rikfish163-rgb"
+    },
+    {
+      "name": "lautumn1990",
+      "url": "https://github.com/lautumn1990"
+    },
+    {
+      "name": "JacyWang1128",
+      "url": "https://github.com/JacyWang1128"
+    },
+    {
+      "name": "Boyi-Yu",
+      "url": "https://github.com/Boyi-Yu"
+    },
+    {
+      "name": "wenbaolu6666-design",
+      "url": "https://github.com/wenbaolu6666-design"
+    },
+    {
+      "name": "awasllll0317",
+      "url": "https://github.com/awasllll0317"
+    },
+    {
+      "name": "EucalyZ",
+      "url": "https://github.com/EucalyZ"
     }
   ],
   "license": "MIT"

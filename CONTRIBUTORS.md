@@ -2,12 +2,28 @@
 
 [简体中文](#简体中文) · [English](#english)
 
+## v1.0.1
+
+- [@wenbaolu6666-design](https://github.com/wenbaolu6666-design) · 适配 Antigravity 2.38.0 右侧辅助栏三层滑动分栏对齐与面板最大化解锁，修复停靠右侧黑洞与半屏锁死/双输入框重叠. [PR #196](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/196) · [Issue #195](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/195)
+- [@rikfish163-rgb](https://github.com/rikfish163-rgb) · 保留推断绑定企业账号的 OAuth 客户端回退逻辑，仅在认证失败时展示重新授权文案并区分普通网络或服务异常. [PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)
+- [@awasllll0317](https://github.com/awasllll0317) · 定位从已有会话切回新建会话首页（含 Obsidian Prism Studio 布局）及右侧概览面板展开时顶部四视角栏遮挡问题. [Issue #192](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/192)
+- [@EucalyZ](https://github.com/EucalyZ) · 提供百 MB 级 `pricing_ledger_v1.json` 内存占用与读写性能问题定位及数据规模反馈. [Issue #193](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/193)
+
 ## v1.0.0
 
 - [@Cshvee](https://github.com/Cshvee) · 补全 `meter-task-quota.js` 至发布清单与安装链路，修复发布包缺文件导致模块加载失败的问题. [PR #185](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/185) · [Issue #186](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/186)
 - [@keaihh0325](https://github.com/keaihh0325) · 将原生设置页与输入框流光页字体对齐系统默认界面字体并优化字重对比. [PR #187](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/187)
 - [@mbzmr](https://github.com/mbzmr) · 为刷新按钮增加圆弧旋转反馈并修复面板隐藏期间悬浮球计时不推进的问题. [PR #182](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/182) · [PR #190](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/190)
 - [@rikfish163-rgb](https://github.com/rikfish163-rgb) · 防止刷新令牌失败时 401 状态掩盖 `invalid_grant` 提示并补充便捷重新授权入口. [PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)
+
+## v0.9.6–v0.9.8
+
+- [@rikfish163-rgb](https://github.com/rikfish163-rgb) · 补全 Linux 桌面路径探测、系统密钥环凭据读写与多账号切换支持. [PR #184](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/184)
+- [@mbzmr](https://github.com/mbzmr) · 修复插件设置异步直达、个人用量子页路由与侧栏入口回退挂载挤压. [PR #182](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/182) · [PR #183](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/183)
+- [@JacyWang1128](https://github.com/JacyWang1128) · 精简侧栏套餐徽章并新增 5h/周双弧配额圆环. [PR #180](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/180)
+- [@lautumn1990](https://github.com/lautumn1990) · 修复远程 SSH 窗口 URL 误拦截与胶囊子按钮按压位覆盖. [PR #174](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/174) · [PR #176](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/176)
+- [@feizaodemon](https://github.com/feizaodemon) · 补充无 Open IDE 时的顶栏回退锚点与 WCO 右侧留白扣减. [PR #177](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/177) · [PR #178](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/178)
+- [@Boyi-Yu](https://github.com/Boyi-Yu)、[@Leo-John233](https://github.com/Leo-John233)、[@wyl2607](https://github.com/wyl2607) · 参与 v0.9.6 顶栏分屏对齐与问题定位. [PR #169](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/169)
 
 ## v0.9.3
 
@@ -26,7 +42,7 @@
 <details open>
 <summary><b>简体中文</b></summary>
 
-本名单汇总 GitHub Release 页面中署名的全部社区贡献者，共 35 位（作者与维护者单独标注）。数据来源为 https://github.com/elviscjn-cjn/antigravity-context-viewer/releases 中每个版本的说明正文。
+本名单汇总 GitHub Release 页面中署名的全部社区贡献者，共 73 位（作者与维护者单独标注）. 数据来源为 https://github.com/elviscjn-cjn/antigravity-context-viewer/releases 中每个版本的说明正文.
 
 > 仓库右侧 GitHub 自带的 Contributors 组件由默认分支提交作者自动生成，不读取 Release 说明，也无法手工维护。本文件与各语言 README 的贡献者区块是这部分署名的人工汇总，两者互不冲突。
 
@@ -69,6 +85,44 @@
   <a href="https://github.com/Jia131313" title="Jia131313 · v0.8.3"><img src="https://github.com/Jia131313.png?size=96" width="48" height="48" alt="@Jia131313"></a>
   <a href="https://github.com/joyshan1986" title="joyshan1986 · v0.8.3"><img src="https://github.com/joyshan1986.png?size=96" width="48" height="48" alt="@joyshan1986"></a>
   <a href="https://github.com/riandycandra" title="riandycandra · v0.8.4"><img src="https://github.com/riandycandra.png?size=96" width="48" height="48" alt="@riandycandra"></a>
+  <a href="https://github.com/paojiaoleshenghuo" title="paojiaoleshenghuo · v0.9.0"><img src="https://github.com/paojiaoleshenghuo.png?size=96" width="48" height="48" alt="@paojiaoleshenghuo"></a>
+  <a href="https://github.com/1-pluto1" title="1-pluto1 · v0.9.0"><img src="https://github.com/1-pluto1.png?size=96" width="48" height="48" alt="@1-pluto1"></a>
+  <a href="https://github.com/unie774" title="unie774 · v0.9.0"><img src="https://github.com/unie774.png?size=96" width="48" height="48" alt="@unie774"></a>
+  <a href="https://github.com/zaneS085" title="zaneS085 · v0.9.0"><img src="https://github.com/zaneS085.png?size=96" width="48" height="48" alt="@zaneS085"></a>
+  <a href="https://github.com/Minggle" title="Minggle · v0.9.1"><img src="https://github.com/Minggle.png?size=96" width="48" height="48" alt="@Minggle"></a>
+  <a href="https://github.com/Evander-8" title="Evander-8 · v0.9.3"><img src="https://github.com/Evander-8.png?size=96" width="48" height="48" alt="@Evander-8"></a>
+  <a href="https://github.com/lilicocon" title="lilicocon · v0.9.1"><img src="https://github.com/lilicocon.png?size=96" width="48" height="48" alt="@lilicocon"></a>
+  <a href="https://github.com/Radiummm" title="Radiummm · v0.9.1"><img src="https://github.com/Radiummm.png?size=96" width="48" height="48" alt="@Radiummm"></a>
+  <a href="https://github.com/ltppp" title="ltppp · v0.9.2"><img src="https://github.com/ltppp.png?size=96" width="48" height="48" alt="@ltppp"></a>
+  <a href="https://github.com/tihonovaaybeniz-code" title="tihonovaaybeniz-code · v0.9.2"><img src="https://github.com/tihonovaaybeniz-code.png?size=96" width="48" height="48" alt="@tihonovaaybeniz-code"></a>
+  <a href="https://github.com/specific-person" title="specific-person · v0.9.1"><img src="https://github.com/specific-person.png?size=96" width="48" height="48" alt="@specific-person"></a>
+  <a href="https://github.com/Viel0320" title="Viel0320 · v0.9.4"><img src="https://github.com/Viel0320.png?size=96" width="48" height="48" alt="@Viel0320"></a>
+  <a href="https://github.com/Uki1206" title="Uki1206 · v0.9.4"><img src="https://github.com/Uki1206.png?size=96" width="48" height="48" alt="@Uki1206"></a>
+  <a href="https://github.com/lzk1999" title="lzk1999 · v0.9.4"><img src="https://github.com/lzk1999.png?size=96" width="48" height="48" alt="@lzk1999"></a>
+  <a href="https://github.com/deity6" title="deity6 · v0.9.4"><img src="https://github.com/deity6.png?size=96" width="48" height="48" alt="@deity6"></a>
+  <a href="https://github.com/NearCai" title="NearCai · v0.9.4"><img src="https://github.com/NearCai.png?size=96" width="48" height="48" alt="@NearCai"></a>
+  <a href="https://github.com/pinelliazz" title="pinelliazz · v0.9.4"><img src="https://github.com/pinelliazz.png?size=96" width="48" height="48" alt="@pinelliazz"></a>
+  <a href="https://github.com/Suzukitakeko" title="Suzukitakeko · v0.9.4"><img src="https://github.com/Suzukitakeko.png?size=96" width="48" height="48" alt="@Suzukitakeko"></a>
+  <a href="https://github.com/fanglaosi" title="fanglaosi · v0.9.4"><img src="https://github.com/fanglaosi.png?size=96" width="48" height="48" alt="@fanglaosi"></a>
+  <a href="https://github.com/nanyeglm" title="nanyeglm · v0.9.4"><img src="https://github.com/nanyeglm.png?size=96" width="48" height="48" alt="@nanyeglm"></a>
+  <a href="https://github.com/YL1N" title="YL1N · v0.9.4"><img src="https://github.com/YL1N.png?size=96" width="48" height="48" alt="@YL1N"></a>
+  <a href="https://github.com/shingoxy" title="shingoxy · v0.9.4"><img src="https://github.com/shingoxy.png?size=96" width="48" height="48" alt="@shingoxy"></a>
+  <a href="https://github.com/davidfu-dev" title="davidfu-dev · v0.9.4"><img src="https://github.com/davidfu-dev.png?size=96" width="48" height="48" alt="@davidfu-dev"></a>
+  <a href="https://github.com/xavix-bit" title="xavix-bit · v0.9.4"><img src="https://github.com/xavix-bit.png?size=96" width="48" height="48" alt="@xavix-bit"></a>
+  <a href="https://github.com/molo-wzq" title="molo-wzq · v0.9.4"><img src="https://github.com/molo-wzq.png?size=96" width="48" height="48" alt="@molo-wzq"></a>
+  <a href="https://github.com/c30w" title="c30w · v0.9.4"><img src="https://github.com/c30w.png?size=96" width="48" height="48" alt="@c30w"></a>
+  <a href="https://github.com/Boyi-Yu" title="Boyi-Yu · v0.9.6"><img src="https://github.com/Boyi-Yu.png?size=96" width="48" height="48" alt="@Boyi-Yu"></a>
+  <a href="https://github.com/lautumn1990" title="lautumn1990 · v0.9.6"><img src="https://github.com/lautumn1990.png?size=96" width="48" height="48" alt="@lautumn1990"></a>
+  <a href="https://github.com/JacyWang1128" title="JacyWang1128 · v0.9.6"><img src="https://github.com/JacyWang1128.png?size=96" width="48" height="48" alt="@JacyWang1128"></a>
+  <a href="https://github.com/mbzmr" title="mbzmr · v0.9.6–v1.0.0"><img src="https://github.com/mbzmr.png?size=96" width="48" height="48" alt="@mbzmr"></a>
+  <a href="https://github.com/Leo-John233" title="Leo-John233 · v0.9.6"><img src="https://github.com/Leo-John233.png?size=96" width="48" height="48" alt="@Leo-John233"></a>
+  <a href="https://github.com/wyl2607" title="wyl2607 · v0.9.6"><img src="https://github.com/wyl2607.png?size=96" width="48" height="48" alt="@wyl2607"></a>
+  <a href="https://github.com/rikfish163-rgb" title="rikfish163-rgb · v0.9.8–v1.0.1"><img src="https://github.com/rikfish163-rgb.png?size=96" width="48" height="48" alt="@rikfish163-rgb"></a>
+  <a href="https://github.com/Cshvee" title="Cshvee · v1.0.0"><img src="https://github.com/Cshvee.png?size=96" width="48" height="48" alt="@Cshvee"></a>
+  <a href="https://github.com/keaihh0325" title="keaihh0325 · v1.0.0"><img src="https://github.com/keaihh0325.png?size=96" width="48" height="48" alt="@keaihh0325"></a>
+  <a href="https://github.com/wenbaolu6666-design" title="wenbaolu6666-design · v1.0.1"><img src="https://github.com/wenbaolu6666-design.png?size=96" width="48" height="48" alt="@wenbaolu6666-design"></a>
+  <a href="https://github.com/awasllll0317" title="awasllll0317 · v1.0.1"><img src="https://github.com/awasllll0317.png?size=96" width="48" height="48" alt="@awasllll0317"></a>
+  <a href="https://github.com/EucalyZ" title="EucalyZ · v1.0.1"><img src="https://github.com/EucalyZ.png?size=96" width="48" height="48" alt="@EucalyZ"></a>
 </p>
 
 ## 按版本索引
@@ -130,7 +184,7 @@
 <details id="english">
 <summary><b>English</b></summary>
 
-This list collects every community contributor credited in the GitHub Release notes, 35 people in total (the author and maintainer is marked separately). Source: the body of each release at https://github.com/elviscjn-cjn/antigravity-context-viewer/releases.
+This list collects every community contributor credited in the GitHub Release notes, 73 people in total (the author and maintainer is marked separately). Source: the body of each release at https://github.com/elviscjn-cjn/antigravity-context-viewer/releases.
 
 > The built-in Contributors widget on the repository sidebar is generated from commit authors on the default branch. It does not read release notes and cannot be edited by hand, so this file and the contributor blocks in each README are the manual record of those credits.
 
@@ -173,6 +227,44 @@ This list collects every community contributor credited in the GitHub Release no
   <a href="https://github.com/Jia131313" title="Jia131313 · v0.8.3"><img src="https://github.com/Jia131313.png?size=96" width="48" height="48" alt="@Jia131313"></a>
   <a href="https://github.com/joyshan1986" title="joyshan1986 · v0.8.3"><img src="https://github.com/joyshan1986.png?size=96" width="48" height="48" alt="@joyshan1986"></a>
   <a href="https://github.com/riandycandra" title="riandycandra · v0.8.4"><img src="https://github.com/riandycandra.png?size=96" width="48" height="48" alt="@riandycandra"></a>
+  <a href="https://github.com/paojiaoleshenghuo" title="paojiaoleshenghuo · v0.9.0"><img src="https://github.com/paojiaoleshenghuo.png?size=96" width="48" height="48" alt="@paojiaoleshenghuo"></a>
+  <a href="https://github.com/1-pluto1" title="1-pluto1 · v0.9.0"><img src="https://github.com/1-pluto1.png?size=96" width="48" height="48" alt="@1-pluto1"></a>
+  <a href="https://github.com/unie774" title="unie774 · v0.9.0"><img src="https://github.com/unie774.png?size=96" width="48" height="48" alt="@unie774"></a>
+  <a href="https://github.com/zaneS085" title="zaneS085 · v0.9.0"><img src="https://github.com/zaneS085.png?size=96" width="48" height="48" alt="@zaneS085"></a>
+  <a href="https://github.com/Minggle" title="Minggle · v0.9.1"><img src="https://github.com/Minggle.png?size=96" width="48" height="48" alt="@Minggle"></a>
+  <a href="https://github.com/Evander-8" title="Evander-8 · v0.9.3"><img src="https://github.com/Evander-8.png?size=96" width="48" height="48" alt="@Evander-8"></a>
+  <a href="https://github.com/lilicocon" title="lilicocon · v0.9.1"><img src="https://github.com/lilicocon.png?size=96" width="48" height="48" alt="@lilicocon"></a>
+  <a href="https://github.com/Radiummm" title="Radiummm · v0.9.1"><img src="https://github.com/Radiummm.png?size=96" width="48" height="48" alt="@Radiummm"></a>
+  <a href="https://github.com/ltppp" title="ltppp · v0.9.2"><img src="https://github.com/ltppp.png?size=96" width="48" height="48" alt="@ltppp"></a>
+  <a href="https://github.com/tihonovaaybeniz-code" title="tihonovaaybeniz-code · v0.9.2"><img src="https://github.com/tihonovaaybeniz-code.png?size=96" width="48" height="48" alt="@tihonovaaybeniz-code"></a>
+  <a href="https://github.com/specific-person" title="specific-person · v0.9.1"><img src="https://github.com/specific-person.png?size=96" width="48" height="48" alt="@specific-person"></a>
+  <a href="https://github.com/Viel0320" title="Viel0320 · v0.9.4"><img src="https://github.com/Viel0320.png?size=96" width="48" height="48" alt="@Viel0320"></a>
+  <a href="https://github.com/Uki1206" title="Uki1206 · v0.9.4"><img src="https://github.com/Uki1206.png?size=96" width="48" height="48" alt="@Uki1206"></a>
+  <a href="https://github.com/lzk1999" title="lzk1999 · v0.9.4"><img src="https://github.com/lzk1999.png?size=96" width="48" height="48" alt="@lzk1999"></a>
+  <a href="https://github.com/deity6" title="deity6 · v0.9.4"><img src="https://github.com/deity6.png?size=96" width="48" height="48" alt="@deity6"></a>
+  <a href="https://github.com/NearCai" title="NearCai · v0.9.4"><img src="https://github.com/NearCai.png?size=96" width="48" height="48" alt="@NearCai"></a>
+  <a href="https://github.com/pinelliazz" title="pinelliazz · v0.9.4"><img src="https://github.com/pinelliazz.png?size=96" width="48" height="48" alt="@pinelliazz"></a>
+  <a href="https://github.com/Suzukitakeko" title="Suzukitakeko · v0.9.4"><img src="https://github.com/Suzukitakeko.png?size=96" width="48" height="48" alt="@Suzukitakeko"></a>
+  <a href="https://github.com/fanglaosi" title="fanglaosi · v0.9.4"><img src="https://github.com/fanglaosi.png?size=96" width="48" height="48" alt="@fanglaosi"></a>
+  <a href="https://github.com/nanyeglm" title="nanyeglm · v0.9.4"><img src="https://github.com/nanyeglm.png?size=96" width="48" height="48" alt="@nanyeglm"></a>
+  <a href="https://github.com/YL1N" title="YL1N · v0.9.4"><img src="https://github.com/YL1N.png?size=96" width="48" height="48" alt="@YL1N"></a>
+  <a href="https://github.com/shingoxy" title="shingoxy · v0.9.4"><img src="https://github.com/shingoxy.png?size=96" width="48" height="48" alt="@shingoxy"></a>
+  <a href="https://github.com/davidfu-dev" title="davidfu-dev · v0.9.4"><img src="https://github.com/davidfu-dev.png?size=96" width="48" height="48" alt="@davidfu-dev"></a>
+  <a href="https://github.com/xavix-bit" title="xavix-bit · v0.9.4"><img src="https://github.com/xavix-bit.png?size=96" width="48" height="48" alt="@xavix-bit"></a>
+  <a href="https://github.com/molo-wzq" title="molo-wzq · v0.9.4"><img src="https://github.com/molo-wzq.png?size=96" width="48" height="48" alt="@molo-wzq"></a>
+  <a href="https://github.com/c30w" title="c30w · v0.9.4"><img src="https://github.com/c30w.png?size=96" width="48" height="48" alt="@c30w"></a>
+  <a href="https://github.com/Boyi-Yu" title="Boyi-Yu · v0.9.6"><img src="https://github.com/Boyi-Yu.png?size=96" width="48" height="48" alt="@Boyi-Yu"></a>
+  <a href="https://github.com/lautumn1990" title="lautumn1990 · v0.9.6"><img src="https://github.com/lautumn1990.png?size=96" width="48" height="48" alt="@lautumn1990"></a>
+  <a href="https://github.com/JacyWang1128" title="JacyWang1128 · v0.9.6"><img src="https://github.com/JacyWang1128.png?size=96" width="48" height="48" alt="@JacyWang1128"></a>
+  <a href="https://github.com/mbzmr" title="mbzmr · v0.9.6–v1.0.0"><img src="https://github.com/mbzmr.png?size=96" width="48" height="48" alt="@mbzmr"></a>
+  <a href="https://github.com/Leo-John233" title="Leo-John233 · v0.9.6"><img src="https://github.com/Leo-John233.png?size=96" width="48" height="48" alt="@Leo-John233"></a>
+  <a href="https://github.com/wyl2607" title="wyl2607 · v0.9.6"><img src="https://github.com/wyl2607.png?size=96" width="48" height="48" alt="@wyl2607"></a>
+  <a href="https://github.com/rikfish163-rgb" title="rikfish163-rgb · v0.9.8–v1.0.1"><img src="https://github.com/rikfish163-rgb.png?size=96" width="48" height="48" alt="@rikfish163-rgb"></a>
+  <a href="https://github.com/Cshvee" title="Cshvee · v1.0.0"><img src="https://github.com/Cshvee.png?size=96" width="48" height="48" alt="@Cshvee"></a>
+  <a href="https://github.com/keaihh0325" title="keaihh0325 · v1.0.0"><img src="https://github.com/keaihh0325.png?size=96" width="48" height="48" alt="@keaihh0325"></a>
+  <a href="https://github.com/wenbaolu6666-design" title="wenbaolu6666-design · v1.0.1"><img src="https://github.com/wenbaolu6666-design.png?size=96" width="48" height="48" alt="@wenbaolu6666-design"></a>
+  <a href="https://github.com/awasllll0317" title="awasllll0317 · v1.0.1"><img src="https://github.com/awasllll0317.png?size=96" width="48" height="48" alt="@awasllll0317"></a>
+  <a href="https://github.com/EucalyZ" title="EucalyZ · v1.0.1"><img src="https://github.com/EucalyZ.png?size=96" width="48" height="48" alt="@EucalyZ"></a>
 </p>
 
 ## Index by release
