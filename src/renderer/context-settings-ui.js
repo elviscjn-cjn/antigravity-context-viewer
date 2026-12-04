@@ -1280,7 +1280,7 @@ svg[hidden] {
   border-top: 1px solid var(--ag-ns-border-divider);
   background: var(--ag-ns-bg-card-subtle);
 }
-.ag-ns-collapse-body[hidden] { display: none; }
+.ag-ns-collapse-body[hidden] { display: none !important; }
 
 .ag-ns-color-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .ag-ns-color-item {
@@ -4497,17 +4497,17 @@ svg[hidden] {
     if (tfxHelper && typeof tfxHelper.initTypingPredictionSettings === 'function') {
       tfxHelper.initTypingPredictionSettings(root, {
         onPatch: function (patch) {
-          if (typeof callbacks?.onTypingPredictionFxChange === 'function') {
-            callbacks.onTypingPredictionFxChange(patch);
-          } else {
-            onSettingChange('typingPredictionFxPatch', patch);
+          if (typeof cbs.onTypingPredictionFxChange === 'function') {
+            cbs.onTypingPredictionFxChange(patch);
+          } else if (typeof cbs.onChange === 'function') {
+            cbs.onChange('typingPredictionFxPatch', patch);
           }
         },
         onReset: function () {
-          if (typeof callbacks?.onTypingPredictionFxReset === 'function') {
-            callbacks.onTypingPredictionFxReset();
-          } else {
-            onAction('resetTypingPredictionFx', null);
+          if (typeof cbs.onTypingPredictionFxReset === 'function') {
+            cbs.onTypingPredictionFxReset();
+          } else if (typeof cbs.onAction === 'function') {
+            cbs.onAction('resetTypingPredictionFx', null);
           }
         }
       });
@@ -4517,17 +4517,17 @@ svg[hidden] {
     if (dbgHelper && typeof dbgHelper.initDynamicBgSettings === 'function') {
       dbgHelper.initDynamicBgSettings(root, {
         onPatch: function (patch) {
-          if (typeof callbacks?.onDynamicBgChange === 'function') {
-            callbacks.onDynamicBgChange(patch);
-          } else {
-            onSettingChange('dynamicBgPatch', patch);
+          if (typeof cbs.onDynamicBgChange === 'function') {
+            cbs.onDynamicBgChange(patch);
+          } else if (typeof cbs.onChange === 'function') {
+            cbs.onChange('dynamicBgPatch', patch);
           }
         },
         onReset: function () {
-          if (typeof callbacks?.onDynamicBgReset === 'function') {
-            callbacks.onDynamicBgReset();
-          } else {
-            onAction('resetDynamicBg', null);
+          if (typeof cbs.onDynamicBgReset === 'function') {
+            cbs.onDynamicBgReset();
+          } else if (typeof cbs.onAction === 'function') {
+            cbs.onAction('resetDynamicBg', null);
           }
         }
       });
@@ -4997,17 +4997,20 @@ svg[hidden] {
     var cacheDesc = byId(root, 'ag-ns-cache-size-desc');
     if (cacheDesc && status.cacheDescText) cacheDesc.textContent = status.cacheDescText;
 
+    var resolvedT = typeof data.t === 'function' ? data.t : (typeof t === 'function' ? t : undefined);
     var tfxHelper = resolveTypingPredictionFxHelper();
     if (tfxHelper && typeof tfxHelper.renderTypingPredictionSettings === 'function' && settings.typingPredictionFx) {
       tfxHelper.renderTypingPredictionSettings(root, settings.typingPredictionFx, {
-        lang: data.lang || settings.panelLanguage || 'zh-CN'
+        lang: data.lang || settings.panelLanguage || 'zh-CN',
+        t: resolvedT
       });
     }
 
     var dbgHelper = resolveDynamicBgHelper();
     if (dbgHelper && typeof dbgHelper.renderDynamicBgSettings === 'function' && settings.dynamicBg) {
       dbgHelper.renderDynamicBgSettings(root, settings.dynamicBg, {
-        lang: data.lang || settings.panelLanguage || 'zh-CN'
+        lang: data.lang || settings.panelLanguage || 'zh-CN',
+        t: resolvedT
       });
     }
 
