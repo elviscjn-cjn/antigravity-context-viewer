@@ -229,6 +229,23 @@
     let lastToggleAt = 0;
     let lastToggleKey = '';
     const debounceMs = Number.isFinite(Number(options.debounceMs)) ? Math.max(0, Number(options.debounceMs)) : 120;
+    const mutationListeners = new Set();
+
+    function notifyMutationListeners(rows) {
+      if (mutationListeners.size === 0) return;
+      for (const fn of Array.from(mutationListeners)) {
+        try { fn(rows); } catch { }
+      }
+    }
+
+    function addMutationListener(fn) {
+      if (typeof fn === 'function') mutationListeners.add(fn);
+      return () => mutationListeners.delete(fn);
+    }
+
+    function removeMutationListener(fn) {
+      mutationListeners.delete(fn);
+    }
 
     function syncPinButtonState(btn, row) {
       if (!btn || !row) return;
@@ -342,6 +359,7 @@
       for (const row of rows) {
         if (ensurePinButtonForRow(row)) mounted += 1;
       }
+      notifyMutationListeners(rows);
       return mounted;
     }
 
@@ -353,8 +371,46 @@
       }, 40);
     }
 
+    function isSelfOwnedMutationNode(node) {
+      if (!node || typeof node.getAttribute !== 'function') return false;
+      return node.getAttribute(QUICK_PIN_ATTR) === 'true'
+        || Boolean(node.getAttribute('data-ag-sidebar-status'))
+        || Boolean(node.getAttribute('data-ag-sidebar-filter'));
+    }
+
+    function isRelevantSidebarMutation(m) {
+      if (!m || m.type !== 'childList') return false;
+      const target = m.target;
+      if (target && typeof target.closest === 'function') {
+        if (target.closest('#ag-context-meter, [data-ag-ws-owned="true"], [data-testid="conversation-view"]')) {
+          return false;
+        }
+      }
+      const added = Array.from(m.addedNodes || []);
+      const removed = Array.from(m.removedNodes || []);
+      const onlySelf = added.every(isSelfOwnedMutationNode) && removed.every(isSelfOwnedMutationNode);
+      if (onlySelf) return false;
+      for (const n of added) {
+        if (!n || n.nodeType !== 1) continue;
+        if (n.getAttribute?.('data-testid') === 'conversation-row-sidebar' || n.querySelector?.(ROW_SELECTOR)) {
+          return true;
+        }
+      }
+      for (const n of removed) {
+        if (!n || n.nodeType !== 1) continue;
+        if (n.getAttribute?.('data-testid') === 'conversation-row-sidebar' || n.querySelector?.(ROW_SELECTOR)) {
+          return true;
+        }
+      }
+      if (target?.getAttribute?.('data-testid') === 'conversation-row-sidebar' || target?.closest?.(ROW_SELECTOR)) {
+        return true;
+      }
+      return false;
+    }
+
     function start() {
-      if (disposed || started || !doc) return;
+      if (started || !doc) return;
+      disposed = false;
       started = true;
       ensureQuickPinStyles(doc);
       syncAllRows();
@@ -372,13 +428,8 @@
               }
               continue;
             }
-            if (m.type === 'childList' && (m.addedNodes?.length || m.removedNodes?.length)) {
-              // 忽略仅由我们自己插入的按钮触发的变更
-              const onlySelf = Array.from(m.addedNodes || []).every((n) => n?.getAttribute?.(QUICK_PIN_ATTR) === 'true')
-                && (!m.removedNodes || m.removedNodes.length === 0);
-              if (!onlySelf) {
-                needsScan = true;
-              }
+            if (isRelevantSidebarMutation(m)) {
+              needsScan = true;
             }
           }
           if (needsScan) scheduleSync();
@@ -423,6 +474,8 @@
       start,
       syncAllRows,
       setLang,
+      addMutationListener,
+      removeMutationListener,
       dispose
     };
   }
