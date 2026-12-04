@@ -3106,7 +3106,7 @@ test('nav-settings-ux 运行时行为闭环：左栏上下文洞察全页与互�
     assert.ok(ctrl.getButtonEl(), '必须存在左侧栏详细上下文入口');
     const insightsBtn = ctrl.getButtonEl();
     assert.ok(insightsBtn.querySelector('.ag-sidebar-insights-icon'), '左栏详细上下文必须带 16px SVG 线条图标');
-    assert.equal(insightsBtn.querySelector('.ag-sidebar-insights-label').textContent, '详细上下文');
+    assert.equal(insightsBtn.querySelector('.ag-sidebar-insights-label').textContent, '上下文汇总');
 
     // 点击「详细上下文」：全页展开且互斥清除「自动化」高亮
     insightsBtn.click();

@@ -674,7 +674,7 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
     })()`);
 
     assert.equal(insightsAudit.pageVisible, true, '详细上下文全页应保持打开');
-    assert.equal(insightsAudit.sidebarLabel, 'Context Details', '左侧入口在 English 下应为 Context Details');
+    assert.equal(insightsAudit.sidebarLabel, 'Context Summary', '左侧入口在 English 下应为 Context Summary');
     assert.ok(insightsAudit.text.includes('修复生产环境支付超时故障'), '中文会话标题应保持原样');
     assert.ok(insightsAudit.text.includes('桌面效率项目'), '中文项目名应保持原样');
     const leakedInsights = extractUnexpectedChinese(
