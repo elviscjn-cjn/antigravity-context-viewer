@@ -3195,6 +3195,7 @@
   "insights.profileSubtabs.cost": "API ต้นทุนอ้างอิง",
   "insights.profileSubtabs.requests": "คำขอสด",
   "insights.profileSubtabs.cache": "บันทึกแคช",
+  "insights.profileSubtabs.plan": "การตั้งค่าแพ็กเกจ",
   "insights.profilePeriodAll": "ตลอดเวลา",
   "insights.profilePeriodToday": "วันนี้",
   "insights.profilePeriodMonth": "เดือนนี้",

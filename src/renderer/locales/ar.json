@@ -3195,6 +3195,7 @@
   "insights.profileSubtabs.cost": "API تكلفة المرجع",
   "insights.profileSubtabs.requests": "الطلبات المباشرة",
   "insights.profileSubtabs.cache": "سجلات ذاكرة التخزين المؤقت",
+  "insights.profileSubtabs.plan": "إعدادات الخطة",
   "insights.profilePeriodAll": "كل الوقت",
   "insights.profilePeriodToday": "اليوم",
   "insights.profilePeriodMonth": "هذا الشهر",

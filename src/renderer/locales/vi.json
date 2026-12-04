@@ -3195,6 +3195,7 @@
   "insights.profileSubtabs.cost": "Chi phí giới thiệu API",
   "insights.profileSubtabs.requests": "Yêu cầu trực tiếp",
   "insights.profileSubtabs.cache": "Bản ghi bộ đệm",
+  "insights.profileSubtabs.plan": "Cài đặt gói",
   "insights.profilePeriodAll": "mọi lúc",
   "insights.profilePeriodToday": "hôm nay",
   "insights.profilePeriodMonth": "Tháng này",

@@ -3195,6 +3195,7 @@
   "insights.profileSubtabs.cost": "Biaya Referensi API",
   "insights.profileSubtabs.requests": "Permintaan Langsung",
   "insights.profileSubtabs.cache": "Catatan Cache",
+  "insights.profileSubtabs.plan": "Pengaturan Paket",
   "insights.profilePeriodAll": "Sepanjang Waktu",
   "insights.profilePeriodToday": "Hari ini",
   "insights.profilePeriodMonth": "Bulan ini",

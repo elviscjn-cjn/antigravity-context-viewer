@@ -3195,6 +3195,7 @@
   "insights.profileSubtabs.cost": "API 참고 비용",
   "insights.profileSubtabs.requests": "실시간 요청",
   "insights.profileSubtabs.cache": "캐시 기록",
+  "insights.profileSubtabs.plan": "플랜 설정",
   "insights.profilePeriodAll": "전체 기간",
   "insights.profilePeriodToday": "오늘",
   "insights.profilePeriodMonth": "이번 달",

@@ -18191,6 +18191,8 @@
           updatedAt: new Date().toISOString()
         };
         applyCustomPlanObjectLocally(customObj, email, { skipPriceAnimation: true });
+        try { sidebarAccountCtrl?.render?.(true); } catch { }
+        try { insightsHostCtrl?.syncProfilePlanPriceCard?.(); } catch { }
         void persistSettingsToHost({ email, customPlan: customObj });
       }
     });
@@ -18714,6 +18716,8 @@
       }
       planPageRedesignCtrl.syncPlanRedesignUi(ps, renderOpts);
     }
+    try { sidebarAccountCtrl?.render?.(false); } catch { }
+    try { insightsHostCtrl?.syncProfilePlanPriceCard?.(); } catch { }
   }
 
   function setPillActive(node, active) {
@@ -19848,7 +19852,7 @@
    * 节点本身带着全部事件与状态一起移动；样式复制到独立 shadow root；el 经门户根继续按 ID 找到这些节点，
    * 因此档位、国家、地区、币种、参考价 / 自定义实付及保存流程与原面板完全一致。卸载时放回原位。
    */
-  function mountPlanEditorPortal(containerEl) {
+  function mountPlanEditorPortal(containerEl, opts = {}) {
     if (!containerEl || typeof containerEl.attachShadow !== 'function') return null;
     const nodes = ['plan-summary-bar', 'plan-detail-card'].map(id => shadow.getElementById(id)).filter(Boolean);
     if (!nodes.length) return null;
@@ -19873,7 +19877,8 @@
     for (const n of nodes) body.appendChild(n);
     elPortalRoots.add(sh);
     try { planPageRedesignCtrl?.ensureAllStylesInjected?.(); } catch { }
-    try { setPlanDetailExpanded(Boolean(planDetailExpanded), { skipReposition: true }); } catch { }
+    const shouldExpand = opts && opts.defaultExpanded === true ? true : Boolean(planDetailExpanded);
+    try { setPlanDetailExpanded(shouldExpand, { skipReposition: true }); } catch { }
     try { if (ANTIGRAVITY_TOKEN_DATA?.planStatus) renderPlanDetail(ANTIGRAVITY_TOKEN_DATA.planStatus, { skipPriceAnimation: true }); } catch { }
     // 套餐保存后（「已自动保存」提示出现）让个人用量页的价格卡同步，不必关页重开
     let refreshTimer = null;
@@ -34708,9 +34713,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       || insideClassicTopbar
       || insideSidebarQuotaPortal
       || insideHostSettings;
+    const insidePlanWheel = typeof isEventInsidePlanWheelOrDropdown === 'function' && isEventInsidePlanWheelOrDropdown(e);
     if (!insideHost) {
       if (!insideProfilePaletteTrigger) closeColorPicker(true);
-      if (typeof closeAllDropdowns === 'function') closeAllDropdowns();
+      if (typeof closeAllDropdowns === 'function') {
+        closeAllDropdowns(null, insidePlanWheel ? { keepWheel: true } : undefined);
+      }
       const isPersistentDocked = (typeof isEmbeddedIdeHost === 'function' && isEmbeddedIdeHost())
         || ((dockPosition === 'aux' || dockPosition === 'page') && !dockFallbackReason);
       if (!isPersistentDocked) {
@@ -34727,7 +34735,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     closeRadialIfOutside(e);
     if (typeof closeAllDropdowns === 'function') {
       const hitDropdown = path.find(n => n?.classList?.contains?.('ag-dropdown-wrapper'));
-      closeAllDropdowns(hitDropdown || null);
+      closeAllDropdowns(hitDropdown || null, insidePlanWheel ? { keepWheel: true } : undefined);
     }
   };
   const isFocusInsidePlugin = () => {
@@ -38622,7 +38630,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     closeHostSettingsModalForRedirect(opts.modal || null);
     const res = openPersonalProfileHome({
       trigger: 'settings-search',
-      subtab: 'tokens',
+      subtab: 'plan',
       section: 'plan-price',
       expandPlanEditor: true,
       focusField: opts.focusField || 'tier'
@@ -40163,6 +40171,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           accounts: accts,
           activeAccount: activeAcc,
           quotaView: liveQuotaView,
+          planStatus: ANTIGRAVITY_TOKEN_DATA?.planStatus || null,
+          planUiPrefs: planPageRedesignCtrl?.getPrefs?.() || ANTIGRAVITY_TOKEN_DATA?.planStatus?.planUiPrefs || null,
           lang: typeof currentPanelLanguage === 'string' ? currentPanelLanguage : 'zh-CN',
           busy: Boolean(accountsUiState.busy),
           hideEmail: Boolean(hideAccountEmail),
@@ -43223,7 +43233,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
                 } catch { }
               }
             }),
-            mountPlanEditor: (containerEl) => mountPlanEditorPortal(containerEl),
+            mountPlanEditor: (containerEl, opts) => mountPlanEditorPortal(containerEl, opts),
             onFocusPlanEditor: (opts) => focusProfilePlanEditorField(opts),
             // 0.9.3 套餐价格口径：把真实 planStatus 与价格模式切换接回个人用量主页
             getPlanStatus: () => {

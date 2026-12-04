@@ -3195,6 +3195,7 @@
   "insights.profileSubtabs.cost": "API 参照コスト",
   "insights.profileSubtabs.requests": "ライブリクエスト",
   "insights.profileSubtabs.cache": "キャッシュ記録",
+  "insights.profileSubtabs.plan": "プラン設定",
   "insights.profilePeriodAll": "全期間",
   "insights.profilePeriodToday": "今日",
   "insights.profilePeriodMonth": "今月",

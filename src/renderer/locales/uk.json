@@ -3195,6 +3195,7 @@
   "insights.profileSubtabs.cost": "API Ref Вартість",
   "insights.profileSubtabs.requests": "Активні запити",
   "insights.profileSubtabs.cache": "Записи кешу",
+  "insights.profileSubtabs.plan": "Налаштування тарифу",
   "insights.profilePeriodAll": "Весь час",
   "insights.profilePeriodToday": "Сьогодні",
   "insights.profilePeriodMonth": "Цього місяця",
