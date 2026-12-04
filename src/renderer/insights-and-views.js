@@ -7862,6 +7862,15 @@
       card.setAttribute('data-plan-mode', model.priceMode);
       card.setAttribute('data-plan-tag', model.tagKey);
       if (model.tierKey) card.setAttribute('data-plan-tier', model.tierKey);
+      try {
+        const redesignApi = typeof globalThis !== 'undefined' ? globalThis.AGPlanPageRedesign : null;
+        if (redesignApi && typeof redesignApi.resolveVisualTierMeta === 'function') {
+          const vm = redesignApi.resolveVisualTierMeta(model.plan, model.core);
+          card.setAttribute('data-tier', vm.visualTier);
+          card.setAttribute('data-platinum-preset', model.plan?.planUiPrefs?.platinumPreset || 'warm18k');
+          card.setAttribute('data-gold-preset', model.plan?.planUiPrefs?.goldPreset || 'rose');
+        }
+      } catch { }
 
       const hdr = doc.createElement('div');
       hdr.className = 'ag-ph-card-hdr';
@@ -8066,6 +8075,15 @@
       card.setAttribute('data-plan-tag', model.tagKey);
       if (model.tierKey) card.setAttribute('data-plan-tier', model.tierKey);
       else card.removeAttribute('data-plan-tier');
+      try {
+        const redesignApi = typeof globalThis !== 'undefined' ? globalThis.AGPlanPageRedesign : null;
+        if (redesignApi && typeof redesignApi.resolveVisualTierMeta === 'function') {
+          const vm = redesignApi.resolveVisualTierMeta(model.plan, model.core);
+          card.setAttribute('data-tier', vm.visualTier);
+          card.setAttribute('data-platinum-preset', model.plan?.planUiPrefs?.platinumPreset || 'warm18k');
+          card.setAttribute('data-gold-preset', model.plan?.planUiPrefs?.goldPreset || 'rose');
+        }
+      } catch { }
 
       const pill = card.querySelector?.('[data-om-ph-plan-pill="true"]');
       if (pill) pill.textContent = model.tierName;

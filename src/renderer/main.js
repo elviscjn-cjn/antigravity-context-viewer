@@ -18049,11 +18049,118 @@
   let restoreRequestSeq = 0;
 
   /* @INSERT_DROPDOWN_MODULE */
+  /* @INSERT_PLAN_PAGE_REDESIGN_MODULE */
+  let planPageRedesignCtrl = null;
+  let planPrefsHydrating = false;
+  if (typeof globalThis !== 'undefined' && globalThis.AGPlanPageRedesign && typeof globalThis.AGPlanPageRedesign.createPlanPageRedesignController === 'function') {
+    planPageRedesignCtrl = globalThis.AGPlanPageRedesign.createPlanPageRedesignController({
+      win: typeof window !== 'undefined' ? window : null,
+      doc: typeof document !== 'undefined' ? document : null,
+      getShadowRoots: () => [shadow, ...Array.from(elPortalRoots || [])].filter(Boolean),
+      getEl: (id) => el(id),
+      getCore: () => (typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : null),
+      getLang: () => currentPanelLanguage || 'zh-CN',
+      getTheme: () => (host?.getAttribute?.('data-theme') === 'light' ? 'light' : 'dark'),
+      getPlanStatus: () => ANTIGRAVITY_TOKEN_DATA?.planStatus || null,
+      closePlanDropdowns: () => {
+        try { closeAllDropdowns(); } catch { }
+      },
+      onSelectAccountRegion: (val) => {
+        applyDirectCountrySelection(val);
+      },
+      onSelectBillingCountry: (catalogItem) => {
+        const core = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : null;
+        const matched = core?.findRegionPreset?.(catalogItem.code) || null;
+        if (matched) {
+          applyDirectRegionSelection(matched);
+        } else {
+          applyDirectRegionSelection({
+            id: catalogItem.code,
+            name: catalogItem.zh,
+            nameTw: catalogItem.tw,
+            nameEn: catalogItem.en,
+            currency: catalogItem.curCode || 'USD',
+            symbol: catalogItem.curSym || '$',
+            monthlyPrice: 19.99,
+            rateToCNY: core?.resolveCurrencyRateToCNY?.(catalogItem.curCode || 'USD') || 6.72
+          });
+        }
+      },
+      onClearBillingCountry: () => {
+        clearDirectRegionSelection();
+      },
+      onSelectBillingCurrency: (curCode) => {
+        applyDirectCurrencySelection(curCode);
+      },
+      onSelectTier: (tierId) => {
+        applyDirectPlanTierSelection(tierId);
+      },
+      onSaveInlineCustomAmount: (amount) => {
+        ++userActionSeq;
+        const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
+        const email = ps.email || 'default';
+        const prevCustom = getStoredCustomPlanSnapshot(email);
+        const isZero = Number(amount) === 0;
+        const customObj = {
+          ...prevCustom,
+          priceMode: 'custom',
+          priceSource: 'custom',
+          isZeroExtraCost: isZero,
+          actualPricePaid: Number(amount),
+          customActualPrice: Number(amount),
+          billingCycle: isZero ? '免费/赠送' : (prevCustom.billingCycle || '月付'),
+          updatedAt: new Date().toISOString()
+        };
+        applyCustomPlanObjectLocally(customObj, email);
+        void persistSettingsToHost({ email, customPlan: customObj });
+      },
+      onPrefsChange: (nextPrefs) => {
+        if (planPrefsHydrating) return;
+        const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
+        const email = ps.email || 'default';
+        const prevCustom = getStoredCustomPlanSnapshot(email);
+        const customObj = {
+          ...prevCustom,
+          priceAnim: nextPrefs.priceAnim,
+          platinumPreset: nextPrefs.platinumPreset,
+          goldPreset: nextPrefs.goldPreset,
+          showDelta: Boolean(nextPrefs.showDelta),
+          updatedAt: new Date().toISOString()
+        };
+        applyCustomPlanObjectLocally(customObj, email, { skipPriceAnimation: true });
+        void persistSettingsToHost({ email, customPlan: customObj });
+      }
+    });
+    planPageRedesignCtrl.bindDomEvents();
+  }
+
   function renderPlanSummaryPriceBadge(targetSymbol, targetNum, targetCycle, targetCnyText, options = {}) {
     const priceValEl = el('plan-summary-price-val');
     const priceCnyEl = el('plan-summary-price-cny');
     const badgeEl = el('plan-summary-price-badge');
     if (!priceValEl) return;
+
+    // 富 DOM 环境下委托给 60fps 三动效引擎（slot / focus / count + 精确测宽 + reduced-motion）
+    if (
+      planPageRedesignCtrl
+      && typeof priceValEl.querySelector === 'function'
+      && typeof window !== 'undefined'
+      && typeof window.getComputedStyle === 'function'
+    ) {
+      planPageRedesignCtrl.animatePriceBadge({
+        symbol: targetSymbol,
+        num: targetNum,
+        cycle: targetCycle,
+        cnyText: targetCnyText,
+        cnyNum: options.cnyNum,
+        forceDirect: options.forceDirect,
+        skipAnimation: options.skipPriceAnimation
+      });
+      lastBadgePriceState = targetNum === null || targetNum === undefined
+        ? null
+        : { symbol: targetSymbol, num: Number(targetNum), cycle: targetCycle, cnyText: targetCnyText };
+      return;
+    }
 
     if (activeBadgeTimerId) {
       clearTimeout(activeBadgeTimerId);
@@ -18209,7 +18316,7 @@
     };
   }
 
-  function renderPlanDetail(ps) {
+  function renderPlanDetail(ps, renderOpts = {}) {
     if (!ps) return;
     const isCustomTier = Boolean(ps.sources?.tier === 'custom' || (ps.planTierOverride && ps.planTierOverride !== 'auto'));
     const sumTxt = el('plan-summary-text');
@@ -18264,7 +18371,10 @@
       targetCny = t('plan.summary.priceUnsetCny');
     }
 
-    renderPlanSummaryPriceBadge(targetSymbol, targetNum, targetCycle, targetCny);
+    renderPlanSummaryPriceBadge(targetSymbol, targetNum, targetCycle, targetCny, {
+      cnyNum: ps.actualPricePaidCNY,
+      skipPriceAnimation: Boolean(renderOpts?.skipPriceAnimation)
+    });
 
     const detName = el('p-det-name');
     if (detName) detName.textContent = tierDisplay;
@@ -18411,7 +18521,7 @@
         tagPrice.textContent = t('plan.tag.manualFree');
       } else if (ps.priceMode === 'custom' || ps.priceSource === 'custom') {
         tagPrice.textContent = t('plan.tag.userPaid');
-      } else if (ps.priceSource === 'preset_region' && ps.actualPricePaid !== null && ps.actualPricePaid !== undefined) {
+      } else if ((ps.priceSource === 'preset_region' || ps.priceSource === 'preset_converted') && ps.actualPricePaid !== null && ps.actualPricePaid !== undefined) {
         tagPrice.textContent = t('plan.tag.regionRef');
       } else if (ps.officialPriceMonthly !== null && ps.officialPriceMonthly !== undefined) {
         tagPrice.textContent = t('plan.tag.publicRef');
@@ -18531,6 +18641,15 @@
       const timeStr = ps.updatedAt ? new Date(ps.updatedAt).toLocaleString(dateLocale) : '—';
       const snapStr = t('plan.price.tableSnapshot', { date: ps.pricingTableVerifiedDate || '2026-11' });
       detTime.textContent = `${timeStr} · ${snapStr}`;
+    }
+
+    // 同步套餐页重构材质、徽标、跨区/独立币种状态、底部额度倍率条与打开态滚轮胶囊
+    if (planPageRedesignCtrl) {
+      if (ps.planUiPrefs && typeof ps.planUiPrefs === 'object') {
+        planPrefsHydrating = true;
+        try { planPageRedesignCtrl.setPrefs(ps.planUiPrefs, { persist: false }); } finally { planPrefsHydrating = false; }
+      }
+      planPageRedesignCtrl.syncPlanRedesignUi(ps, renderOpts);
     }
   }
 
@@ -19690,8 +19809,9 @@
     const origins = nodes.map(n => ({ node: n, parent: n.parentNode, next: n.nextSibling, display: n.style.display }));
     for (const n of nodes) body.appendChild(n);
     elPortalRoots.add(sh);
+    try { planPageRedesignCtrl?.ensureAllStylesInjected?.(); } catch { }
     try { setPlanDetailExpanded(Boolean(planDetailExpanded), { skipReposition: true }); } catch { }
-    try { if (ANTIGRAVITY_TOKEN_DATA?.planStatus) renderPlanDetail(ANTIGRAVITY_TOKEN_DATA.planStatus); } catch { }
+    try { if (ANTIGRAVITY_TOKEN_DATA?.planStatus) renderPlanDetail(ANTIGRAVITY_TOKEN_DATA.planStatus, { skipPriceAnimation: true }); } catch { }
     // 套餐保存后（「已自动保存」提示出现）让个人用量页的价格卡同步，不必关页重开
     let refreshTimer = null;
     let saveObserver = null;
@@ -57348,6 +57468,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     }),
     setCountry: val => applyDirectCountrySelection(val),
     setCurrency: val => applyDirectCurrencySelection(val),
+    setPlanTier: val => (planPageRedesignCtrl ? planPageRedesignCtrl.setTier(val) : applyDirectPlanTierSelection(val)),
+    getPlanRedesignCtrl: () => planPageRedesignCtrl,
     restoreSettingsFromHost,
     syncTokenHistoryFromHost,
     launchCli: opts => triggerLaunchCli(opts),
