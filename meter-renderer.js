@@ -29340,9 +29340,9 @@ const PANEL_I18N = {
   'composerGlow.enabled.desc': { 'zh-CN': '开启后在聊天输入框边缘显示四色流光，关闭后立即停止渲染并保留当前参数', 'zh-TW': '開啟後在聊天輸入框邊緣顯示四色流光，關閉後立即停止渲染並保留目前參數', en: 'Show four-color glow around the chat composer; turning off stops rendering while preserving parameters' },
   'composerGlow.style.title': { 'zh-CN': '光效样式', 'zh-TW': '光效樣式', en: 'Glow style' },
   'composerGlow.style.desc': { 'zh-CN': '选择光带沿输入框边界环绕与呼吸的呈现形态', 'zh-TW': '選擇光帶沿輸入框邊界環繞與呼吸的呈現形態', en: 'Choose how the light wraps and breathes along the composer border' },
-  'composerGlow.style.comet': { 'zh-CN': '流光彗星', 'zh-TW': '流光彗星', en: 'Comet' },
-  'composerGlow.style.ring': { 'zh-CN': '整圈流光', 'zh-TW': '整圈流光', en: 'Full Ring' },
-  'composerGlow.style.breathe': { 'zh-CN': '轻呼吸光晕', 'zh-TW': '輕呼吸光暈', en: 'Soft Breathe' },
+  'composerGlow.style.comet': { 'zh-CN': '彗星', 'zh-TW': '彗星', en: 'Comet' },
+  'composerGlow.style.ring': { 'zh-CN': '包围', 'zh-TW': '包圍', en: 'Full Ring' },
+  'composerGlow.style.breathe': { 'zh-CN': '呼吸', 'zh-TW': '呼吸', en: 'Soft Breathe' },
   'composerGlow.trigger.title': { 'zh-CN': '触发时机', 'zh-TW': '觸發時機', en: 'Trigger mode' },
   'composerGlow.trigger.desc': { 'zh-CN': '控制光效在常态下何时显现，非激活状态淡出后自动停止帧调度', 'zh-TW': '控制光效在常態下何時顯現，非啟用狀態淡出後自動停止幀排程', en: 'Control when the glow stays visible; inactive states fade out and pause animation frames' },
   'composerGlow.trigger.onSend': { 'zh-CN': '仅发送时', 'zh-TW': '僅傳送時', en: 'On Send' },
@@ -29376,7 +29376,7 @@ const PANEL_I18N = {
   'composerGlow.period.title': { 'zh-CN': '环绕周期', 'zh-TW': '環繞週期', en: 'Cycle period' },
   'composerGlow.period.desc': { 'zh-CN': '光带沿输入框完整环绕一圈所需时间，与流动速度联动，范围 0.8 至 16.0 秒', 'zh-TW': '光帶沿輸入框完整環繞一圈所需時間，與流動速度聯動，範圍 0.8 至 16.0 秒', en: 'Duration for one full loop around the composer, synced with flow speed, from 0.8 to 16.0 seconds' },
   'composerGlow.arc.title': { 'zh-CN': '光带占比', 'zh-TW': '光帶占比', en: 'Arc coverage' },
-  'composerGlow.arc.desc': { 'zh-CN': '彗星光带覆盖周长的比例，仅流光彗星样式生效，切回时保留原值', 'zh-TW': '彗星光帶覆蓋周長的比例，僅流光彗星樣式生效，切回時保留原值', en: 'Perimeter share covered by the comet arc; active in Comet style and preserved when switching' },
+  'composerGlow.arc.desc': { 'zh-CN': '彗星光带覆盖周长的比例，仅彗星样式生效，切回时保留原值', 'zh-TW': '彗星光帶覆蓋周長的比例，僅彗星樣式生效，切回時保留原值', en: 'Perimeter share covered by the comet arc; active in Comet style and preserved when switching' },
   'composerGlow.lineWidth.title': { 'zh-CN': '灯丝线宽', 'zh-TW': '燈絲線寬', en: 'Filament width' },
   'composerGlow.lineWidth.desc': { 'zh-CN': '输入框边缘高光灯丝芯的粗细，范围 1.0 至 4.0 像素', 'zh-TW': '輸入框邊緣高光燈絲芯的粗細，範圍 1.0 至 4.0 像素', en: 'Core filament thickness along the border, from 1.0 to 4.0 px' },
   'composerGlow.intensity.title': { 'zh-CN': '外晕强度', 'zh-TW': '外暈強度', en: 'Glow intensity' },
@@ -88783,44 +88783,16 @@ svg[hidden] {
 .ag-cg-preview-stage[data-theme="light"] {
   background: #f5f6f8;
 }
-.ag-cg-preview-head {
+.ag-cg-preview-badge {
   position: absolute;
   top: 10px;
   left: 14px;
-  right: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
   z-index: 4;
   pointer-events: none;
-}
-.ag-cg-preview-badge {
   font-size: 11px;
   font-weight: 500;
   color: var(--ag-ns-text-muted);
   letter-spacing: 0.02em;
-}
-.ag-cg-preview-test-btn {
-  pointer-events: auto;
-  appearance: none;
-  border: 1px solid var(--ag-ns-border-control);
-  background: var(--ag-ns-bg-seg-track);
-  color: var(--ag-ns-text-secondary);
-  font-size: 11px;
-  font-weight: 500;
-  padding: 3px 9px;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: background 140ms ease, color 140ms ease, opacity 140ms ease;
-}
-.ag-cg-preview-test-btn:hover:not(:disabled) {
-  color: var(--ag-ns-text-primary);
-  border-color: var(--ag-ns-accent, var(--primary, #3274f6));
-}
-.ag-cg-preview-test-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 .ag-cg-preview-shell {
   position: relative;
@@ -88922,9 +88894,9 @@ svg[hidden] {
   mask-composite: exclude;
 }
 .ag-cg-preview-fallback .ag-composer-glow-fallback-halo {
-  inset: -8px;
-  padding: 10px;
-  border-radius: calc(var(--ag-cg-radius, 18px) + 8px);
+  inset: calc(0px - var(--ag-cg-halo-outset, 8px));
+  padding: calc(var(--ag-cg-halo-outset, 8px) + 2px);
+  border-radius: calc(var(--ag-cg-radius, 18px) + var(--ag-cg-halo-outset, 8px));
   background: var(--ag-cg-conic);
   filter: blur(var(--ag-cg-halo-blur, 12px));
   opacity: var(--ag-cg-halo-opacity, 0.56);
@@ -94113,15 +94085,12 @@ svg[hidden] {
   </header>
 
   <div id="ag-cg-preview-stage" class="ag-cg-preview-stage" data-theme="dark">
-    <div class="ag-cg-preview-head">
-      <span class="ag-cg-preview-badge" data-i18n="composerGlow.preview.label">实时预览</span>
-      <button type="button" id="ag-cg-preview-test-btn" class="ag-cg-preview-test-btn" data-i18n="composerGlow.preview.sendTest">测试发送</button>
-    </div>
+    <span class="ag-cg-preview-badge" data-i18n="composerGlow.preview.label">实时预览</span>
     <div id="ag-cg-preview-shell" class="ag-cg-preview-shell">
       <div id="ag-cg-preview-placeholder" class="ag-cg-preview-placeholder" data-i18n="composerGlow.preview.placeholder">输入任何问题，实时预览四色流光与外晕效果</div>
       <div class="ag-cg-preview-toolbar">
         <span class="ag-cg-preview-meta">Antigravity</span>
-        <button type="button" id="ag-cg-preview-send" class="ag-cg-preview-send" aria-label="测试发送">
+        <button type="button" id="ag-cg-preview-send" class="ag-cg-preview-send" aria-label="测试发送" data-i18n-aria="composerGlow.preview.sendTest">
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
@@ -94160,9 +94129,9 @@ svg[hidden] {
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-seg" role="radiogroup" data-ag-cg-seg="style">
-            <button type="button" id="ag-cg-style-comet" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="comet" data-i18n="composerGlow.style.comet">流光彗星</button>
-            <button type="button" id="ag-cg-style-ring" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="ring" data-i18n="composerGlow.style.ring">整圈流光</button>
-            <button type="button" id="ag-cg-style-breathe" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="breathe" data-i18n="composerGlow.style.breathe">轻呼吸光晕</button>
+            <button type="button" id="ag-cg-style-comet" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="comet" data-i18n="composerGlow.style.comet">彗星</button>
+            <button type="button" id="ag-cg-style-ring" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="ring" data-i18n="composerGlow.style.ring">包围</button>
+            <button type="button" id="ag-cg-style-breathe" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="breathe" data-i18n="composerGlow.style.breathe">呼吸</button>
           </div>
         </div>
       </div>
@@ -94285,7 +94254,7 @@ svg[hidden] {
         <div id="ag-cg-row-arc" class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="composerGlow.arc.title">光带占比</div>
-            <div class="ag-ns-row-desc" data-i18n="composerGlow.arc.desc">彗星光带覆盖周长的比例，仅流光彗星样式生效，切回时保留原值</div>
+            <div class="ag-ns-row-desc" data-i18n="composerGlow.arc.desc">彗星光带覆盖周长的比例，仅彗星样式生效，切回时保留原值</div>
           </div>
           <div class="ag-ns-control ag-cg-range-wrap">
             <input type="range" id="ag-cg-arc" class="ag-cg-range" data-ag-cg-slider="arcRatio" min="0.15" max="0.85" step="0.01" value="0.74" />
@@ -94419,9 +94388,7 @@ svg[hidden] {
     var triggerPreviewSend = function () {
       try { container.__agCgPreviewCtrl?.triggerSendBurst?.(); } catch { }
     };
-    var previewTestBtn = byId(root, 'ag-cg-preview-test-btn');
     var previewSendBtn = byId(root, 'ag-cg-preview-send');
-    if (previewTestBtn) previewTestBtn.addEventListener('click', triggerPreviewSend);
     if (previewSendBtn) previewSendBtn.addEventListener('click', triggerPreviewSend);
 
     var segGroups = root.querySelectorAll ? Array.from(root.querySelectorAll('[data-ag-cg-seg]')) : [];
@@ -94653,7 +94620,6 @@ svg[hidden] {
 
     // 同步实时预览舞台主题、配置与启停态
     var previewStage = byId(root, 'ag-cg-preview-stage');
-    var previewTestBtn = byId(root, 'ag-cg-preview-test-btn');
     var previewSendBtn = byId(root, 'ag-cg-preview-send');
     var isLightTheme = typeof data?.isLightTheme === 'boolean'
       ? data.isLightTheme
@@ -94661,7 +94627,6 @@ svg[hidden] {
     if (previewStage) {
       previewStage.setAttribute('data-theme', isLightTheme ? 'light' : 'dark');
     }
-    if (previewTestBtn) previewTestBtn.disabled = disabledAll;
     if (previewSendBtn) previewSendBtn.disabled = disabledAll;
     var previewCtrl = container?.__agCgPreviewCtrl || null;
     if (previewCtrl) {
@@ -95700,7 +95665,7 @@ svg[hidden] {
       page: 'composer-glow',
       subpage: null,
       targetId: 'ag-cg-row-style',
-      keywords: ['comet', 'ring', 'breathe', '流光彗星', '整圈流光', '轻呼吸光晕', '光效样式']
+      keywords: ['comet', 'ring', 'breathe', '彗星', '包围', '呼吸', '流光彗星', '整圈流光', '轻呼吸光晕', '光效样式']
     });
     add({
       id: 'composerGlow.trigger',
@@ -100143,10 +100108,11 @@ function createHostSettingsController(deps = {}) {
 
       if (uIsLight < 0.5) {
         // 深色主题：光学加色 (配合 mix-blend-mode: screen)
+        // 黑底上的微弱加色也很显眼。只让外晕在边缘外的前 12 CSS px 内渐隐。
+        float nearEdge = 1.0 - smoothstep(0.0, 12.0, max(0.0, dCss));
         vec3 lightLin =
           coreLin      * (core * 1.18) +
-          diffused.rgb * (tightHalo * 0.42 * haloGain) +
-          diffused.rgb * (wideBloom * 0.24 * wideGain);
+          diffused.rgb * nearEdge * (tightHalo * 0.14 * haloGain + wideBloom * 0.035 * wideGain);
 
         lightLin *= uVisibility;
 
@@ -100196,8 +100162,8 @@ function createHostSettingsController(deps = {}) {
         to { --ag-cg-angle: 360deg; }
       }
       @keyframes ag-cg-breathe-pulse {
-        0%, 100% { filter: blur(11px) brightness(0.88); }
-        50% { filter: blur(15px) brightness(1.12); }
+        0%, 100% { filter: blur(var(--ag-cg-breathe-min, 11px)) brightness(0.88); }
+        50% { filter: blur(var(--ag-cg-breathe-max, 15px)) brightness(1.12); }
       }
       .ag-composer-glow-canvas {
         position: fixed !important;
@@ -100238,9 +100204,9 @@ function createHostSettingsController(deps = {}) {
         mask-composite: exclude;
       }
       .ag-composer-glow-fallback-halo {
-        inset: -8px;
-        padding: 10px;
-        border-radius: calc(var(--ag-cg-radius, 16px) + 8px);
+        inset: calc(0px - var(--ag-cg-halo-outset, 8px));
+        padding: calc(var(--ag-cg-halo-outset, 8px) + 2px);
+        border-radius: calc(var(--ag-cg-radius, 16px) + var(--ag-cg-halo-outset, 8px));
         background: var(--ag-cg-conic);
         filter: blur(var(--ag-cg-halo-blur, 12px));
         opacity: var(--ag-cg-halo-opacity, 0.56);
@@ -100272,6 +100238,16 @@ function createHostSettingsController(deps = {}) {
       }
     `;
     doc.head.appendChild(style);
+  }
+
+  function setFallbackHaloStyle(el, intensity, isLight) {
+    const opacity = isLight ? Math.min(0.92, Math.max(0.08, 0.34 * intensity)) : 0.16 * intensity;
+    const blur = isLight ? Math.min(16, 4 + intensity * 8.5) : 2 + intensity;
+    el.style.setProperty('--ag-cg-halo-opacity', intensity <= 0.001 ? '0' : opacity.toFixed(2));
+    el.style.setProperty('--ag-cg-halo-blur', `${blur.toFixed(1)}px`);
+    el.style.setProperty('--ag-cg-halo-outset', isLight ? '8px' : '2px');
+    el.style.setProperty('--ag-cg-breathe-min', isLight ? '11px' : '2px');
+    el.style.setProperty('--ag-cg-breathe-max', isLight ? '15px' : '4px');
   }
 
   function removeGlobalGlowStyles(doc) {
@@ -100838,8 +100814,6 @@ function createHostSettingsController(deps = {}) {
       const conic = buildConicFallbackGradientCss(cfg.weights);
       const effectivePeriod = instState.sendActive ? Math.max(0.55, cfg.periodSec / 3.2) : cfg.periodSec;
       const effHalo = cfg.disableHalo ? 0 : cfg.glowIntensity;
-      const haloOpacity = effHalo <= 0.001 ? 0 : Math.min(0.92, Math.max(0.08, (isLight ? 0.34 : 0.58) * effHalo));
-      const haloBlurPx = effHalo <= 0.001 ? 0 : Math.max(4, Math.min(16, 4 + effHalo * 8.5));
 
       fallbackEl.style.display = 'block';
       fallbackEl.style.left = `${Math.round(r.left * 10) / 10}px`;
@@ -100852,8 +100826,7 @@ function createHostSettingsController(deps = {}) {
       fallbackEl.style.setProperty('--ag-cg-radius', `${r.radius}px`);
       fallbackEl.style.setProperty('--ag-cg-line-width', `${cfg.lineWidth}px`);
       fallbackEl.style.setProperty('--ag-cg-period', `${effectivePeriod.toFixed(2)}s`);
-      fallbackEl.style.setProperty('--ag-cg-halo-opacity', haloOpacity.toFixed(2));
-      fallbackEl.style.setProperty('--ag-cg-halo-blur', `${haloBlurPx.toFixed(1)}px`);
+      setFallbackHaloStyle(fallbackEl, effHalo, isLight);
       if (fallbackHaloEl) {
         fallbackHaloEl.style.display = effHalo <= 0.001 ? 'none' : '';
       }
@@ -102009,8 +101982,6 @@ function createHostSettingsController(deps = {}) {
       const conic = buildConicFallbackGradientCss(config.weights);
       const effPeriod = pState.sendActive ? Math.max(0.55, config.periodSec / 3.2) : config.periodSec;
       const effHalo = config.disableHalo ? 0 : config.glowIntensity;
-      const haloOpacity = effHalo <= 0.001 ? 0 : Math.min(0.92, Math.max(0.08, (isLightTheme ? 0.34 : 0.58) * effHalo));
-      const haloBlurPx = effHalo <= 0.001 ? 0 : Math.max(4, Math.min(16, 4 + effHalo * 8.5));
       fallbackEl.style.display = 'block';
       fallbackEl.style.left = `${pState.left}px`;
       fallbackEl.style.top = `${pState.top}px`;
@@ -102022,8 +101993,7 @@ function createHostSettingsController(deps = {}) {
       fallbackEl.style.setProperty('--ag-cg-radius', `${pState.radius}px`);
       fallbackEl.style.setProperty('--ag-cg-line-width', `${config.lineWidth}px`);
       fallbackEl.style.setProperty('--ag-cg-period', `${effPeriod.toFixed(2)}s`);
-      fallbackEl.style.setProperty('--ag-cg-halo-opacity', haloOpacity.toFixed(2));
-      fallbackEl.style.setProperty('--ag-cg-halo-blur', `${haloBlurPx.toFixed(1)}px`);
+      setFallbackHaloStyle(fallbackEl, effHalo, isLightTheme);
       if (fallbackHaloEl) fallbackHaloEl.style.display = effHalo <= 0.001 ? 'none' : '';
       fallbackEl.setAttribute('data-anim-state', reducedMotionActive ? 'paused' : 'running');
     }
@@ -162184,7 +162154,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '979fe23af1bdd836',
+    buildId: '5786f1cd740c7d36',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
