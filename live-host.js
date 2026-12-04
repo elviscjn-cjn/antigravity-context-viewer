@@ -1495,15 +1495,45 @@ async function discoverCdpPageOrigins(options = {}) {
 }
 
 function isExternalWatchDaemonRunning(stateDir = null) {
+  const baseDir = stateDir || getStateDir();
   try {
-    const pidFile = path.join(stateDir || getStateDir(), 'watch.pid');
-    if (!fs.existsSync(pidFile)) return false;
-    const raw = fs.readFileSync(pidFile, 'utf8').trim();
-    if (!raw) return false;
-    const pid = raw.startsWith('{') ? Number(JSON.parse(raw)?.pid) : parseInt(raw, 10);
-    if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return false;
-    process.kill(pid, 0);
-    return true;
+    const envWatchPid = Number(process.env.AG_LIVE_WATCH_PID || 0);
+    if (Number.isInteger(envWatchPid) && envWatchPid > 0 && envWatchPid !== process.pid) {
+      try {
+        process.kill(envWatchPid, 0);
+        return true;
+      } catch {}
+    }
+    const pidFile = path.join(baseDir, 'watch.pid');
+    if (fs.existsSync(pidFile)) {
+      const raw = fs.readFileSync(pidFile, 'utf8').trim();
+      if (raw) {
+        const pid = raw.startsWith('{') ? Number(JSON.parse(raw)?.pid) : parseInt(raw, 10);
+        if (Number.isInteger(pid) && pid > 0 && pid !== process.pid) {
+          try {
+            process.kill(pid, 0);
+            return true;
+          } catch {}
+        }
+      }
+    }
+    const targetsDir = path.join(baseDir, 'targets');
+    if (fs.existsSync(targetsDir)) {
+      for (const ent of fs.readdirSync(targetsDir, { withFileTypes: true })) {
+        if (!ent.isDirectory()) continue;
+        const lockFile = path.join(targetsDir, ent.name, 'guard.lock');
+        if (!fs.existsSync(lockFile)) continue;
+        try {
+          const lk = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
+          const pid = Number(lk?.pid || 0);
+          if (Number.isInteger(pid) && pid > 0 && pid !== process.pid) {
+            process.kill(pid, 0);
+            return true;
+          }
+        } catch {}
+      }
+    }
+    return false;
   } catch {
     return false;
   }
@@ -1580,6 +1610,7 @@ async function reinjectMissingCdpPagesIfNeeded(cdpState, liveSessionInfo, option
     : require('./install').tryHotInjectDetailed;
   const report = await hotInjectFn({
     ...(cdpState.port ? { port: cdpState.port } : {}),
+    ...(options.strictPort ? { strictPort: true } : {}),
     stateDir,
     bundleDir: options.bundleDir || __dirname,
     source: 'live-host-reopen',
@@ -1654,6 +1685,7 @@ async function startLiveHost() {
   const hostPidRaw = Number(process.env.AG_LIVE_HOST_PID || getCliArgValue('--host-pid') || 0);
   const watchHostPid = Number.isInteger(hostPidRaw) && hostPidRaw > 0 ? hostPidRaw : null;
   const initialCdpPort = parseExplicitPort(process.env.AG_LIVE_CDP_PORT || getCliArgValue('--cdp-port'));
+  const strictCdpPort = Boolean(process.argv.includes('--strict-port') || process.env.AG_CDP_STRICT_PORT === '1');
   let activeCdpPort = initialCdpPort;
   let activeWindowCount = Math.max(1, currentOrigins.length);
   const watchCtrlClient = createWatchRestartClient({
@@ -1755,7 +1787,11 @@ async function startLiveHost() {
           return;
         }
       }
-      const cdpState = await inspectLiveCdpState(activeCdpPort ? { port: activeCdpPort } : {});
+      const cdpState = await inspectLiveCdpState(
+        activeCdpPort
+          ? { port: activeCdpPort, ...(strictCdpPort ? { strictPort: true } : {}) }
+          : {}
+      );
       if (cdpState.port) {
         activeCdpPort = cdpState.port;
       }
@@ -1772,6 +1808,7 @@ async function startLiveHost() {
           await reinjectMissingCdpPagesIfNeeded(cdpState, liveSessionInfo, {
             stateDir: getStateDir(),
             bundleDir: __dirname,
+            strictPort: strictCdpPort,
             verifiedPageMap
           });
         }

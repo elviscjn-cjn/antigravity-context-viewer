@@ -94,7 +94,11 @@ const {
       statusPillLangDesc: '选择状态胶囊标签语言，支持跟随插件语言或强制中英文',
       statusPillLangAuto: '跟随插件',
       statusPillLangZh: '中文',
-      statusPillLangEn: 'English'
+      statusPillLangEn: 'English',
+      rightPaneNativePopoverTitle: '内置上下文浮层右栏入口',
+      rightPaneNativePopoverDesc: '在客户端内置上下文浮层底部增加打开右栏会话详情的入口按钮',
+      rightPaneRecentTurnsTitle: '右栏显示近期相邻轮次',
+      rightPaneRecentTurnsDesc: '在右栏会话详情首屏展示最近数轮同口径变化、独立缓存读取与消息跳转按钮'
     }),
     'zh-TW': Object.freeze({
       cliColorTitle: 'CLI 圖示顏色',
@@ -128,7 +132,11 @@ const {
       statusPillLangDesc: '選擇狀態膠囊標籤語言，支援跟隨外掛語言或強制中英文',
       statusPillLangAuto: '跟隨外掛',
       statusPillLangZh: '中文',
-      statusPillLangEn: 'English'
+      statusPillLangEn: 'English',
+      rightPaneNativePopoverTitle: '內建上下文浮層右欄入口',
+      rightPaneNativePopoverDesc: '在用戶端內建上下文浮層底部增加開啟右欄工作階段詳情的入口按鈕',
+      rightPaneRecentTurnsTitle: '右欄顯示近期相鄰輪次',
+      rightPaneRecentTurnsDesc: '在右欄工作階段詳情首屏顯示最近數輪同口徑變化、獨立快取讀取與訊息跳轉按鈕'
     }),
     en: Object.freeze({
       cliColorTitle: 'CLI icon color',
@@ -162,7 +170,11 @@ const {
       statusPillLangDesc: 'Override display language for the status pill independently of the plugin language',
       statusPillLangAuto: 'Follow plugin',
       statusPillLangZh: '中文',
-      statusPillLangEn: 'English'
+      statusPillLangEn: 'English',
+      rightPaneNativePopoverTitle: 'Native context popover right-pane entry',
+      rightPaneNativePopoverDesc: 'Add a button inside the client context window popover to open right-pane session details',
+      rightPaneRecentTurnsTitle: 'Show recent adjacent turns in right pane',
+      rightPaneRecentTurnsDesc: 'Display recent comparable turn deltas, separate cache reads, and message jump buttons on the right-pane first screen'
     })
   });
 
@@ -2944,6 +2956,32 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-ns-row-right-pane-native-popover-entry" class="ag-ns-row is-switch-row" data-switch-row="rightPaneNativePopoverEntry">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-rightPaneNativePopoverEntry" class="ag-ns-row-title">内置上下文浮层右栏入口</div>
+          <div id="ag-ns-desc-rightPaneNativePopoverEntry" class="ag-ns-row-desc">在客户端内置上下文浮层底部增加打开右栏会话详情的入口按钮</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-rightPaneNativePopoverEntry" class="ag-ns-switch-state" data-ag-ns-sw-status="rightPaneNativePopoverEntry" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-rightPaneNativePopoverEntry" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="rightPaneNativePopoverEntry" aria-labelledby="ag-ns-title-rightPaneNativePopoverEntry" aria-describedby="ag-ns-desc-rightPaneNativePopoverEntry"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-right-pane-show-recent-turns" class="ag-ns-row is-switch-row" data-switch-row="rightPaneShowRecentTurns">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-rightPaneShowRecentTurns" class="ag-ns-row-title">右栏显示近期相邻轮次</div>
+          <div id="ag-ns-desc-rightPaneShowRecentTurns" class="ag-ns-row-desc">在右栏会话详情首屏展示最近数轮同口径变化、独立缓存读取与消息跳转按钮</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-rightPaneShowRecentTurns" class="ag-ns-switch-state" data-ag-ns-sw-status="rightPaneShowRecentTurns" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-rightPaneShowRecentTurns" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="rightPaneShowRecentTurns" aria-labelledby="ag-ns-title-rightPaneShowRecentTurns" aria-describedby="ag-ns-desc-rightPaneShowRecentTurns"></button>
+          </div>
+        </div>
+      </div>
+
       <div id="ag-ns-row-panel-dock-mode" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-panelDockMode" class="ag-ns-row-title" data-i18n="ns.panelDockMode.title">面板显示位置</div>
@@ -4804,6 +4842,10 @@ svg[hidden] {
     setTextById('ag-ns-btn-status-pill-lang-auto', extraCopy.statusPillLangAuto);
     setTextById('ag-ns-btn-status-pill-lang-zh', extraCopy.statusPillLangZh);
     setTextById('ag-ns-btn-status-pill-lang-en', extraCopy.statusPillLangEn);
+    setTextById('ag-ns-title-rightPaneNativePopoverEntry', extraCopy.rightPaneNativePopoverTitle);
+    setTextById('ag-ns-desc-rightPaneNativePopoverEntry', extraCopy.rightPaneNativePopoverDesc);
+    setTextById('ag-ns-title-rightPaneShowRecentTurns', extraCopy.rightPaneRecentTurnsTitle);
+    setTextById('ag-ns-desc-rightPaneShowRecentTurns', extraCopy.rightPaneRecentTurnsDesc);
     var shortcutInpEl = byId(root, 'ag-ns-input-auxLayoutShortcut');
     if (shortcutInpEl) {
       shortcutInpEl.setAttribute('aria-label', extraCopy.auxLayoutShortcutAria);
@@ -8604,6 +8646,22 @@ svg[hidden] {
       subpage: 'session',
       targetId: 'ag-ns-row-session-status-pill-lang',
       keywords: ['status pill language', '胶囊语言', '中英文']
+    });
+    add({
+      id: 'cvSession.rightPaneNativePopoverEntry',
+      label: extra.rightPaneNativePopoverTitle,
+      description: extra.rightPaneNativePopoverDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-right-pane-native-popover-entry',
+      keywords: ['right pane', 'context popover', '右栏', '内置上下文浮层', '会话详情入口']
+    });
+    add({
+      id: 'cvSession.rightPaneShowRecentTurns',
+      label: extra.rightPaneRecentTurnsTitle,
+      description: extra.rightPaneRecentTurnsDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-right-pane-show-recent-turns',
+      keywords: ['right pane', 'turn delta', 'cache read', 'message jump', '本轮变化', '缓存读取', '跳到消息', '近期相邻轮次']
     });
     add({
       id: 'cvSession.panelDockMode',

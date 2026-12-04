@@ -501,19 +501,31 @@ async function evaluateGuardTick(ctx = {}) {
         targetSource
       };
     }
-  } else {
-    tracker.stableCount += 1;
-    if (tracker.stableCount < debounceStableChecks) {
-      return {
-        ok: true,
-        action: 'wait_debounce',
-        status: 'waiting_host_update_stable',
-        waitingReason: 'file_write_stabilizing',
-        targetKey,
-        targetPath,
-        targetSource
-      };
+    } else {
+      tracker.stableCount += 1;
+      if (tracker.stableCount < debounceStableChecks) {
+        return {
+          ok: true,
+          action: 'wait_debounce',
+          status: 'waiting_host_update_stable',
+          waitingReason: 'file_write_stabilizing',
+          targetKey,
+          targetPath,
+          targetSource
+        };
+      }
     }
+
+  // 免改盘常驻模式不会改写 app.asar，当目标文件签名未变时缓存近期检查结果，避免每次轮询都重复哈希 ASAR 与拉起系统进程探测
+  if (
+    liveOnly
+    && !ctx._inspectRecovery
+    && !ctx._isHostRunning
+    && tracker.lastLiveOnlySig === fileSig
+    && tracker.lastLiveOnlyResult
+    && (Date.now() - Number(tracker.lastLiveOnlyAt || 0)) < 15000
+  ) {
+    return tracker.lastLiveOnlyResult;
   }
 
   const inspectFn = typeof ctx._inspectRecovery === 'function'
@@ -630,7 +642,7 @@ async function evaluateGuardTick(ctx = {}) {
       hostRunning,
       daemonPid: process.pid
     });
-    return {
+    const liveOnlyOut = {
       ok: true,
       action: 'live_only_protected',
       status,
@@ -640,6 +652,12 @@ async function evaluateGuardTick(ctx = {}) {
       targetPath,
       inspected
     };
+    if (liveOnly) {
+      tracker.lastLiveOnlySig = fileSig;
+      tracker.lastLiveOnlyAt = Date.now();
+      tracker.lastLiveOnlyResult = liveOnlyOut;
+    }
+    return liveOnlyOut;
   }
 
   const currentSha = inspected.asarSha256 || `${inspected.hostVersion || 'unknown'}:${fileSig}`;

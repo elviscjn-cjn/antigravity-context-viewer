@@ -211,8 +211,12 @@ async function tryHotInjectDetailed(options = {}) {
       if (settingsSnap && settingsSnap.ok) cachedSettings = settingsSnap;
       const modCfg = loadModulesConfig({ stateDir });
       if (modCfg?.modules?.chinese) cachedChineseConfig = modCfg.modules.chinese;
-      const historyData = await collectTokenHistoryAsync({ force: true });
-      if (historyData && !historyData.loading) cachedHistory = historyData;
+      // 当已就绪外置 live-host 时，渲染层挂载后会经 live-host 异步拉取历史账本，此处直接跳过同步全量扫盘，避免阻塞重连或遗留悬空后台 Promise
+      const useFastHistoryCache = Boolean(liveInfo && liveProbeOk);
+      if (!useFastHistoryCache) {
+        const historyData = await collectTokenHistoryAsync({ force: true });
+        if (historyData && !historyData.loading) cachedHistory = historyData;
+      }
     } catch { }
 
     for (const target of targets) {
@@ -245,6 +249,7 @@ async function tryHotInjectDetailed(options = {}) {
         }
         await evalExpr('window.__AGContextMeterHotReloadContext=' + JSON.stringify({
           expectedVersion: pkgVersion,
+          rendererBuildId: getRendererBuildId(path.join(bundleRoot, 'meter-renderer.js')),
           source: options.source || 'cli',
           hotInjectedAt: Date.now(),
           preferLiveHost: Boolean(liveCoversOrigin && (options.preferLiveHost || liveProbeOk))
