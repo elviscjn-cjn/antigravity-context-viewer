@@ -739,6 +739,19 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     }
   }
 
+  function containsRightPaneContainer(el) {
+    if (!el) return false;
+    try {
+      if (el.getAttribute?.('data-testid') === 'aux-pane-split') return true;
+      if (typeof el.querySelector === 'function') {
+        return Boolean(el.querySelector(
+          '[data-aux-pane-focus-scope], [data-side-panel-focus-scope], [data-om-aux-stage], #ag-context-meter'
+        ));
+      }
+    } catch { }
+    return false;
+  }
+
   function resolveChatStageElement(doc, getMainStageEl) {
     if (!doc) return null;
     const isUsableStage = (el) => {
@@ -747,6 +760,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       const cls = String(el.className || '');
       if (cls.includes('agy-shell') || cls.includes('agy-inset-shell')) return false;
       if (typeof el.querySelector === 'function' && el.querySelector('[role="navigation"]')) return false;
+      if (containsRightPaneContainer(el)) return false;
       const r = safeRect(el);
       return !r || (r.width >= 200 && r.height >= 160);
     };
@@ -759,9 +773,9 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     }
     if (typeof doc.querySelector !== 'function') return null;
 
-    // 优先基于真实输入框向上回溯最外层独占主对话画布容器（不含侧边栏与全局壳）
+    // 优先基于真实输入框向上回溯最外层独占主对话画布容器（不含侧边栏、右栏分屏壳与全局壳）
     try {
-      const comp = doc.querySelector('#antigravity\\.agentSidePanelInputBox, .surface-composer, [data-testid="composer"]');
+      const comp = doc.querySelector('#antigravity\\.agentSidePanelInputBox, .surface-composer, [data-testid="composer"], [data-testid="agent-input-box"]');
       if (comp && !isExcludedHostNode(comp)) {
         let cur = comp.parentElement;
         let best = null;
@@ -772,7 +786,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             if (!r || (r.width >= 300 && r.height >= 240)) {
               best = cur;
             }
-          } else if (cur.querySelector?.('[role="navigation"]') || String(cur.className || '').includes('agy-inset-shell')) {
+          } else if (
+            cur.querySelector?.('[role="navigation"]')
+            || String(cur.className || '').includes('agy-inset-shell')
+            || containsRightPaneContainer(cur)
+          ) {
             break;
           }
           cur = cur.parentElement;
@@ -1167,7 +1185,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             const innerDivs = Array.from(stageEl.querySelectorAll('div, main, section') || []);
             for (const d of innerDivs) {
               if (!d || d === stageEl) continue;
-              if (d.closest?.('.surface-composer, #antigravity\\.agentSidePanelInputBox, [data-testid="composer"], [role="dialog"], .settings-modal-container, [data-bubble-side], [data-message-author-role], [data-testid="user-message"], #ag-context-meter')) {
+              if (d.closest?.('.surface-composer, #antigravity\\.agentSidePanelInputBox, [data-testid="composer"], [data-testid="agent-input-box"], [role="dialog"], .settings-modal-container, [data-bubble-side], [data-message-author-role], [data-testid="user-message"], #ag-context-meter, [data-aux-pane-focus-scope], [data-side-panel-focus-scope]')) {
                 continue;
               }
               const r = safeRect(d);
@@ -1194,7 +1212,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         try {
           const sidebars = doc.querySelectorAll('[role="navigation"], [data-testid="sidebar"], aside');
           for (const sb of sidebars) {
-            if (!sb || sb.closest?.('#ag-context-meter')) continue;
+            if (
+              !sb
+              || sb.closest?.('#ag-context-meter, [data-side-panel-focus-scope], [data-aux-pane-focus-scope], [data-om-aux-stage]')
+              || sb.querySelector?.('#ag-context-meter, [data-side-panel-focus-scope], [data-aux-pane-focus-scope]')
+            ) continue;
             sb.setAttribute?.('data-ag-dynbg-chrome', 'sidebar');
             markedChromeEls.push(sb);
             // 若侧栏外层包装容器自带实色背景，一并透明化以让全窗口极光自然穿透

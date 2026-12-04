@@ -548,6 +548,65 @@ test('关闭总开关与彩色 Logo 开关后 DOM/Canvas/Observer/CSS 100% 干�
   ctrl.dispose();
 });
 
+test('右栏分屏共存：aux-pane-split 打开右栏时主画布严格排除右栏壳并透出欢迎页动态背景', () => {
+  const env = createMockEnv({ webgl: true, innerWidth: 1466, innerHeight: 904 });
+  const splitShell = env.doc.createElement('div');
+  splitShell.setAttribute('data-testid', 'aux-pane-split');
+  splitShell.__rect = { left: 257, top: 30, width: 1209, height: 874 };
+
+  const welcomePane = env.doc.createElement('div');
+  welcomePane.className = 'welcome-main-pane';
+  welcomePane.__rect = { left: 257, top: 30, width: 604, height: 874 };
+  const welcomeBgInner = env.doc.createElement('div');
+  welcomeBgInner.className = 'bg-background';
+  welcomeBgInner.style.backgroundColor = 'rgb(20, 20, 22)';
+  welcomeBgInner.__rect = { left: 257, top: 30, width: 604, height: 874 };
+  const composer = env.doc.createElement('div');
+  composer.setAttribute('data-testid', 'agent-input-box');
+  composer.__rect = { left: 320, top: 620, width: 480, height: 110 };
+  welcomeBgInner.appendChild(composer);
+  welcomePane.appendChild(welcomeBgInner);
+
+  const rightPane = env.doc.createElement('div');
+  rightPane.setAttribute('data-aux-pane-focus-scope', 'true');
+  rightPane.style.backgroundColor = 'rgb(24, 24, 24)';
+  rightPane.__rect = { left: 861, top: 30, width: 605, height: 874 };
+  const meterHost = env.doc.createElement('div');
+  meterHost.id = 'ag-context-meter';
+  rightPane.appendChild(meterHost);
+
+  splitShell.appendChild(welcomePane);
+  splitShell.appendChild(rightPane);
+  env.doc.body.appendChild(splitShell);
+
+  env.win.getComputedStyle = (node) => ({
+    display: node?.style?.display || 'block',
+    visibility: node?.style?.visibility || 'visible',
+    opacity: node?.style?.opacity || '1',
+    backgroundColor: node?.style?.backgroundColor || 'rgba(0, 0, 0, 0)'
+  });
+
+  const ctrl = dynamicBgMod.createDynamicBgController({
+    document: env.doc,
+    window: env.win,
+    initialConfig: { dynamicBgEnabled: true, dynamicBgScope: 'canvas' },
+    getIsLightTheme: () => false
+  });
+  ctrl.start();
+  ctrl.setStateForTest('thinking');
+
+  const canvas = env.doc.getElementById(dynamicBgMod.DYNAMIC_BG_CANVAS_ID);
+  assert.ok(canvas, '开启后应挂载动态背景画布');
+  assert.equal(canvas.style.width, '604px', 'canvas 宽度必须严格贴合中间欢迎页，不得越界覆盖右栏');
+  assert.equal(welcomePane.getAttribute('data-ag-dynbg-surface'), 'true', '中间欢迎页主画布应透明化');
+  assert.equal(welcomeBgInner.getAttribute('data-ag-dynbg-surface'), 'true', '欢迎页内层黑底板应被透明化以透出 WebGL 背景');
+  assert.equal(splitShell.getAttribute('data-ag-dynbg-ancestor'), 'true', '外层分屏壳应标为透明祖先');
+  assert.equal(rightPane.hasAttribute('data-ag-dynbg-surface'), false, '右栏容器绝不得被透明化');
+  assert.equal(meterHost.hasAttribute('data-ag-dynbg-surface'), false, '右栏插件宿主绝不得被透明化');
+
+  ctrl.dispose();
+});
+
 test('20 语词条完整性、严格零中英文括号、设置页搜索索引与构建产物完整性', () => {
   const report = validateAllLocales();
   assert.equal(report.ok, true, '20 语校验必须全量通过');
