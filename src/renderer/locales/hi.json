@@ -62,7 +62,7 @@
   "cli.error": "CLI: {err} लॉन्च करने में विफल",
   "cli.unavailable": "इस परिवेश में CLI लॉन्च अनुपलब्ध है",
   "panel.ctx.aria": "सत्र एवं संदर्भ विवरण",
-  "panel.ctx.title": "एसीएम",
+  "panel.ctx.title": "ACM",
   "panel.ctx.fullName": "Antigravity Context Meter",
   "panel.ctx.viewModel": "मॉडल",
   "panel.ctx.viewModelTitle": "विक्रेता और मॉडल द्वारा संदर्भ सेटिंग्स का निरीक्षण करें",

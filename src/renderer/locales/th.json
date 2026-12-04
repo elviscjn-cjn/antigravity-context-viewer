@@ -62,7 +62,7 @@
   "cli.error": "ไม่สามารถเปิด CLI: {err}",
   "cli.unavailable": "การเปิดตัว CLI ไม่พร้อมใช้งานในสภาพแวดล้อมนี้",
   "panel.ctx.aria": "รายละเอียดเซสชันและบริบท",
-  "panel.ctx.title": "พลอากาศเอก",
+  "panel.ctx.title": "ACM",
   "panel.ctx.fullName": "Antigravity Context Meter",
   "panel.ctx.viewModel": "รุ่น",
   "panel.ctx.viewModelTitle": "ตรวจสอบการตั้งค่าบริบทตามผู้จัดจำหน่ายและรุ่น",

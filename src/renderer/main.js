@@ -35745,18 +35745,20 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         syncRadialOrbVisibility();
         const savedLang = settingsRes.uiPreferences?.panelLanguage
           || (settingsRes.panelLanguageExplicit !== false ? settingsRes.panelLanguage : null);
-        if (savedLang && ['zh-CN', 'zh-TW', 'en'].includes(savedLang)) {
+        if (savedLang && (typeof isSupportedPanelLanguage === 'function' ? isSupportedPanelLanguage(savedLang) : Boolean(normalizePanelLanguage(savedLang)))) {
+          const normSavedLang = normalizePanelLanguage(savedLang);
           hasExplicitPanelLanguage = true;
-          if (savedLang !== currentPanelLanguage) {
-            await applyPanelLanguage(savedLang, { persist: false });
+          if (normSavedLang !== currentPanelLanguage) {
+            await applyPanelLanguage(normSavedLang, { persist: false });
           }
         } else {
           try {
             const localLang = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_panel_language') : null;
-            if (localLang && ['zh-CN', 'zh-TW', 'en'].includes(localLang)) {
+            if (localLang && (typeof isSupportedPanelLanguage === 'function' ? isSupportedPanelLanguage(localLang) : Boolean(normalizePanelLanguage(localLang)))) {
+              const normLocalLang = normalizePanelLanguage(localLang);
               hasExplicitPanelLanguage = true;
-              if (localLang !== currentPanelLanguage) {
-                await applyPanelLanguage(localLang, { persist: false });
+              if (normLocalLang !== currentPanelLanguage) {
+                await applyPanelLanguage(normLocalLang, { persist: false });
               }
             }
           } catch { }
@@ -35810,8 +35812,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       } else {
         try {
           const localLang = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_panel_language') : null;
-          if (localLang && ['zh-CN', 'zh-TW', 'en'].includes(localLang) && localLang !== currentPanelLanguage) {
-            await applyPanelLanguage(localLang, { persist: false });
+          if (localLang && (typeof isSupportedPanelLanguage === 'function' ? isSupportedPanelLanguage(localLang) : true)) {
+            const normLocalLang = normalizePanelLanguage(localLang);
+            if (normLocalLang !== currentPanelLanguage) {
+              await applyPanelLanguage(normLocalLang, { persist: false });
+            }
           }
         } catch { }
       }
@@ -38724,8 +38729,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           return;
         }
         if (key === 'panelLanguage') {
-          if (['zh-CN', 'zh-TW', 'en'].includes(value)) {
-            void applyPanelLanguage(value, { persist: true });
+          if (value && (typeof isSupportedPanelLanguage === 'function' ? isSupportedPanelLanguage(value) : true)) {
+            void applyPanelLanguage(normalizePanelLanguage(value), { persist: true });
           }
           return;
         }

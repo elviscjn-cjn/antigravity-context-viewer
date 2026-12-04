@@ -62,7 +62,7 @@
   "cli.error": "فشل تشغيل CLI: {err}",
   "cli.unavailable": "إطلاق CLI غير متاح في هذه البيئة",
   "panel.ctx.aria": "تفاصيل الجلسة والسياق",
-  "panel.ctx.title": "ايه سي ام",
+  "panel.ctx.title": "ACM",
   "panel.ctx.fullName": "Antigravity Context Meter",
   "panel.ctx.viewModel": "نموذج",
   "panel.ctx.viewModelTitle": "فحص إعدادات السياق حسب البائع والطراز",
