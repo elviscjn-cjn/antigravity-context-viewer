@@ -6520,6 +6520,12 @@ function savePluginSettings(payload = {}, options = {}) {
     if (incomingUiPrefs.perTurnQuotaStatsEnabled !== undefined) {
       incomingUiPrefs.perTurnQuotaStatsEnabled = Boolean(incomingUiPrefs.perTurnQuotaStatsEnabled);
     }
+    if (incomingUiPrefs.rightPaneNativePopoverEntry !== undefined) {
+      incomingUiPrefs.rightPaneNativePopoverEntry = Boolean(incomingUiPrefs.rightPaneNativePopoverEntry);
+    }
+    if (incomingUiPrefs.rightPaneShowRecentTurns !== undefined) {
+      incomingUiPrefs.rightPaneShowRecentTurns = Boolean(incomingUiPrefs.rightPaneShowRecentTurns);
+    }
     if (incomingUiPrefs.directBackupAccountQuotaQueryEnabled !== undefined) {
       incomingUiPrefs.directBackupAccountQuotaQueryEnabled = Boolean(incomingUiPrefs.directBackupAccountQuotaQueryEnabled);
     }

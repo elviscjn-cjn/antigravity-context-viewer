@@ -133,6 +133,7 @@ function buildRenderer(options = {}) {
   const modelSpeedCompare = readOptionalRendererModule('model-speed-compare.js');
   const insightsAndViews = readOptionalRendererModule('insights-and-views.js');
   const turnBranch = readOptionalRendererModule('turn-branch.js');
+  const rightPaneSession = readOptionalRendererModule('right-pane-session.js');
   const ctxBreakdown = readOptionalRendererModule('ctx-breakdown.js');
   const planPageRedesign = readOptionalRendererModule('plan-page-redesign.js');
   const uiFeedback = readOptionalRendererModule('ui-feedback.js');
@@ -208,6 +209,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_MODEL_SPEED_COMPARE_MODULE */', () => modelSpeedCompare)
     .replace('  /* @INSERT_INSIGHTS_AND_VIEWS_MODULE */', () => insightsAndViews)
     .replace('  /* @INSERT_TURN_BRANCH_MODULE */', () => turnBranch)
+    .replace('  /* @INSERT_RIGHT_PANE_SESSION_MODULE */', () => rightPaneSession)
     .replace('  /* @INSERT_HEATMAP_MODULE */', () => heatmap)
     .replace('__AG_ANTIGRAVITY_COLOR_SVG_DATA_URI__', () => antigravitySvgDataUri);
 
