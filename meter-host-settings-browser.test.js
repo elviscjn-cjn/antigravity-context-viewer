@@ -527,6 +527,38 @@ test('第 4 项浏览器实机布局回归：唯一滚动容器、滚轮顶到�
       await cdp.evaluate("document.querySelector('.ag-instructions-actions button:first-child').click()");
     });
 
+    await t.test('personal reply instructions follow the selected language without replacing an open draft', async () => {
+      const row = '.ag-personal-instructions';
+      const draft = 'A user-authored draft / 用户原文';
+      const switchTo = (lang) => cdp.evaluate(`window.__AGContextMeter.setPanelLanguage('${lang}', { persist: false })`);
+      const readText = (selector) => cdp.evaluate(`document.querySelector('${row} ${selector}').textContent`);
+      await switchTo('en');
+      assert.equal(await readText('strong'), 'Custom reply instructions');
+      assert.equal(await readText('button'), 'Edit instructions');
+      assert.match(await readText('p'), /all local projects/);
+      await cdp.evaluate(`document.querySelector('${row} button').click()`);
+      await waitForPageReady(cdp, "!document.querySelector('#ag-instructions-editor').hidden");
+      await cdp.evaluate(`const area = document.querySelector('${row} textarea'); area.value = ${JSON.stringify(draft)}; area.setSelectionRange(2, 6);`);
+      try {
+        await switchTo('zh-CN');
+        assert.equal(await readText('strong'), '自定义回复指令');
+        await switchTo('en');
+        const state = await cdp.evaluate(`(() => {
+          const r = document.querySelector('${row}');
+          const a = r.querySelector('textarea');
+          return [a.value, a.selectionStart, a.selectionEnd, a.placeholder, a.getAttribute('aria-label'),
+            ...Array.from(r.querySelectorAll('.ag-instructions-actions button'), b => b.textContent)];
+        })()`);
+        assert.deepEqual(state, [draft, 2, 6, 'For example, start with the conclusion, then explain why.', 'Custom reply instructions', 'Cancel', 'Save']);
+        await cdp.evaluate(`document.querySelector('${row} .ag-instructions-actions button:last-child').click()`);
+        await waitForPageReady(cdp, `document.querySelector('${row} [role=status]').textContent === 'Saved'`);
+        await switchTo('zh-CN');
+        assert.equal(await readText('[role=status]'), '已保存');
+      } finally {
+        await switchTo('zh-CN');
+      }
+    });
+
     // 1. 点击左侧 Context Meter，检验唯一滚动容器高度约束与初始首屏位置
     await cdp.evaluate(`document.getElementById('ag-cm-host-settings-nav').click()`);
     await waitForPageReady(cdp, `document.getElementById('ag-cm-host-settings-nav').getAttribute('data-active') === 'true'`);
