@@ -1349,7 +1349,11 @@ function createLiveRequestHandler({
         }
         if (req.url === '/predict-next-prompt') {
           const settings = getPluginSettings();
-          if (settings.nextPromptEnabled !== true && request?.allowWhenDisabled !== true) {
+          const isTypingPredictorReq = request?.mode === 'inline' || request?.source === 'typing-predictor';
+          const featureAllowed = isTypingPredictorReq
+            ? (settings.typingPredictionFx?.predictEnabled !== false)
+            : (settings.nextPromptEnabled === true);
+          if (!featureAllowed && request?.allowWhenDisabled !== true) {
             res.setHeader('Content-Type', 'application/json');
             res.end(JSON.stringify({ ok: true, abstained: true, suggestion: '', reason: 'feature_disabled', requestCount: 0 }));
             return;
@@ -1374,6 +1378,9 @@ function createLiveRequestHandler({
             } catch { }
           }
           const safeInput = {
+            mode: request?.mode === 'inline' ? 'inline' : undefined,
+            draftPrefix: typeof request?.draftPrefix === 'string' ? request.draftPrefix : undefined,
+            contextSummary: typeof request?.contextSummary === 'string' ? request.contextSummary : undefined,
             cascadeId: typeof request?.cascadeId === 'string' ? request.cascadeId : undefined,
             turnId: typeof request?.turnId === 'string' ? request.turnId : undefined,
             language: typeof request?.language === 'string' ? request.language : undefined,
@@ -1383,6 +1390,7 @@ function createLiveRequestHandler({
             taskMarkdown: typeof request?.taskMarkdown === 'string' ? request.taskMarkdown : undefined
           };
           const predRes = await predictNextPromptAsync(safeInput, {
+            mode: request?.mode === 'inline' ? 'inline' : undefined,
             origin: effectiveOrigin,
             model: typeof request?.model === 'string' && request.model.trim() ? request.model.trim() : undefined,
             allowGetModelResponseFallback: request?.allowGetModelResponseFallback !== false

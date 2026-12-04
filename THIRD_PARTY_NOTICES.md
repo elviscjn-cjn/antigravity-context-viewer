@@ -56,7 +56,7 @@ SOFTWARE.
 3. **agy-powertools**
    - 作者与版权：`Copyright (c) 2026 WhiteBr1ck and contributors`
    - 许可证：`MIT License`
-   - 用途：`src/renderer/turn-branch.js` 中 React Fiber Context Provider 查找与 `forkPoint` 轮次边界对齐参考（已按 MIT 许可在源码头部保留版权与许可声明，并加固历史轮次禁止回退 `-1` 与分屏当前窗格导航）
+   - 用途：`src/renderer/turn-branch.js` 中 React Fiber Context Provider 查找与 `forkPoint` 轮次边界对齐参考；以及 `src/renderer/typing-predictor.js` 中参考 `lib/intent-predictor.mjs` 的上下文噪声剥离与预测文本清洗算法（均已按 MIT 许可在源码头部保留版权与许可声明）
 
 ---
 

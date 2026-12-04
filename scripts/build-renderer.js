@@ -141,6 +141,7 @@ function buildRenderer(options = {}) {
   const planPageRedesign = readOptionalRendererModule('plan-page-redesign.js');
   const uiFeedback = readOptionalRendererModule('ui-feedback.js');
   const sidebarQuickPin = readOptionalRendererModule('sidebar-quick-pin.js');
+  const typingPredictor = readOptionalRendererModule('typing-predictor.js');
   let mainTemplate = readVerifiedRendererSource(effSrcDir, 'main.js');
   if (!mainTemplate.trim()) throw new Error('Renderer entry point is empty: ' + path.join(effSrcDir, 'main.js'));
   const hostTransportDir = fs.existsSync(path.join(effSrcDir, 'host-transport.js')) ? effSrcDir : srcDir;
@@ -185,6 +186,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_HOST_SETTINGS_MODULE */', () => hostSettings)
     .replace('  /* @INSERT_COMPOSER_GLOW_MODULE */', () => composerGlow)
     .replace('  /* @INSERT_TYPING_PREDICTION_FX_MODULE */', () => typingPredictionFx)
+    .replace('  /* @INSERT_TYPING_PREDICTOR_MODULE */', () => typingPredictor)
     .replace('  /* @INSERT_DYNAMIC_BG_MODULE */', () => dynamicBg)
     .replace('  /* @INSERT_SIDEBAR_ACCOUNT_MODULE */', () => sidebarAccount)
     .replace('  /* @INSERT_SIDEBAR_QUICK_PIN_MODULE */', () => sidebarQuickPin)
