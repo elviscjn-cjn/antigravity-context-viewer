@@ -114,6 +114,7 @@ function buildRenderer(options = {}) {
   const statusPill = readOptionalRendererModule('status-pill.js');
   const orbPositioning = readOptionalRendererModule('orb-positioning.js');
   const insightsAndViews = readOptionalRendererModule('insights-and-views.js');
+  const turnBranch = readOptionalRendererModule('turn-branch.js');
   const ctxBreakdown = readOptionalRendererModule('ctx-breakdown.js');
   const uiFeedback = readOptionalRendererModule('ui-feedback.js');
   let mainTemplate = readVerifiedRendererSource(effSrcDir, 'main.js');
@@ -182,6 +183,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_DAILY_USAGE_COMPARE_MODULE */', () => dailyUsageCompare)
     .replace('  /* @INSERT_ORB_POSITIONING_MODULE */', () => orbPositioning)
     .replace('  /* @INSERT_INSIGHTS_AND_VIEWS_MODULE */', () => insightsAndViews)
+    .replace('  /* @INSERT_TURN_BRANCH_MODULE */', () => turnBranch)
     .replace('  /* @INSERT_HEATMAP_MODULE */', () => heatmap)
     .replace('__AG_ANTIGRAVITY_COLOR_SVG_DATA_URI__', () => antigravitySvgDataUri);
 

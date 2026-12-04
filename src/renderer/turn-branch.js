@@ -1,0 +1,817 @@
+/*
+ * Antigravity Context Meter — Turn Branching Controller («分支到新聊天»)
+ *
+ * React Fiber context provider discovery and forkPoint boundary lookup are adapted from
+ * agy-powertools (lib/native-client.js) under the MIT License:
+ *
+ * MIT License
+ * Copyright (c) 2026 WhiteBr1ck and contributors
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ */
+(function (rootScope) {
+  'use strict';
+
+  const MORE_BTN_ATTR = 'data-ag-turn-more-btn';
+  const MENU_ID = 'ag-turn-branch-menu';
+  const TOAST_ID = 'ag-turn-branch-toast';
+  const STYLE_ID = 'ag-turn-branch-styles';
+  const MORE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.2" cy="8" r="1.25"/><circle cx="8" cy="8" r="1.25"/><circle cx="12.8" cy="8" r="1.25"/></svg>';
+  const BRANCH_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.75"/><circle cx="4.5" cy="12.5" r="1.75"/><circle cx="11.5" cy="6.5" r="1.75"/><path d="M4.5 5.25v5.5"/><path d="M11.5 8.25c0 2.1-1.6 3-7 3"/></svg>';
+  const CASCADE_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
+
+  function getReactFiber(element) {
+    if (!element || typeof element !== 'object') return null;
+    try {
+      const keys = Object.keys(element);
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        if (k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$')) {
+          return element[k] || null;
+        }
+      }
+    } catch { }
+    return null;
+  }
+
+  function collectReactProviders(element) {
+    const result = [];
+    let hops = 0;
+    for (let node = getReactFiber(element); node && hops < 400; node = node.return, hops++) {
+      if (node.tag === 10 && node.memoizedProps && node.memoizedProps.value !== undefined) {
+        result.push({ type: node.type, value: node.memoizedProps.value });
+      }
+    }
+    return result;
+  }
+
+  function getPageFallbackElement(doc) {
+    if (!doc || typeof doc.querySelector !== 'function') return null;
+    return doc.querySelector('[aria-label="Message input"],[data-agy-original-aria-label="Message input"]')
+      || doc.querySelector('a[href="/customizations"]')
+      || doc.querySelector('#root')?.firstElementChild
+      || doc.body?.firstElementChild
+      || null;
+  }
+
+  function findHostService(sourceEl, doc) {
+    const candidates = [sourceEl, getPageFallbackElement(doc)].filter(Boolean);
+    for (const el of candidates) {
+      const entry = collectReactProviders(el).find(p => typeof p.value?.forkConversation === 'function');
+      if (entry) return entry.value;
+    }
+    return null;
+  }
+
+  function findHostRouter(sourceEl, doc) {
+    const candidates = [sourceEl, getPageFallbackElement(doc)].filter(Boolean);
+    for (const el of candidates) {
+      const entry = collectReactProviders(el).find(
+        p => typeof p.value?.navigate === 'function' && typeof p.value?.buildRouteTree === 'function'
+      );
+      if (entry) return entry.value;
+    }
+    return null;
+  }
+
+  function extractStepIndex(step) {
+    if (!step || typeof step !== 'object') return -1;
+    const raw = step.metadata?.sourceTrajectoryStepInfo?.stepIndex
+      ?? step.metadata?.index
+      ?? step.stepIndex;
+    const num = Number(raw);
+    return Number.isInteger(num) && num >= 0 ? num : -1;
+  }
+
+  function isStepIncomplete(step) {
+    if (!step || typeof step !== 'object') return false;
+    const st = step.status;
+    if (st === 2 || st === 4 || st === 9) return true;
+    if (typeof st === 'string' && /^(running|streaming|pending|waiting|in_progress)$/i.test(st)) return true;
+    return false;
+  }
+
+  function readAgentStateSnapshot(provider) {
+    if (!provider || typeof provider !== 'object') return null;
+    try {
+      if (typeof provider.getState === 'function') return provider.getState() || null;
+      if (provider.state && typeof provider.state === 'object') return provider.state;
+    } catch { }
+    return null;
+  }
+
+  /**
+   * 沿真实消息工具栏 DOM 及其 React Fiber 精准定位源会话 ID、该轮最后一步 stepIndex 及完成状态。
+   * 未完成回复或无法确认轮次边界时返回 ok: false，绝不回退到 -1。
+   */
+  function resolveTurnTargetFromToolbar(tb, opts = {}) {
+    if (!tb) return { ok: false, code: 'no_toolbar' };
+    let turnSteps = null;
+    let isLatest = null;
+    let agentState = null;
+
+    let hops = 0;
+    for (let node = getReactFiber(tb); node && hops < 240; node = node.return, hops++) {
+      const props = node.memoizedProps;
+      if (!turnSteps && props && Array.isArray(props.steps) && props.steps.length > 0 && typeof props.isLatest === 'boolean') {
+        turnSteps = props.steps;
+        isLatest = props.isLatest;
+      }
+      if (!agentState && node.tag === 10 && props?.value?.cascadeContext?.state?.agentStateProvider) {
+        agentState = readAgentStateSnapshot(props.value.cascadeContext.state.agentStateProvider);
+      }
+      if (turnSteps && agentState) break;
+    }
+
+    let sourceCascadeId = String(agentState?.conversationId || '').trim();
+    if (!sourceCascadeId && typeof opts.resolvePaneSessionId === 'function') {
+      try {
+        sourceCascadeId = String(opts.resolvePaneSessionId(tb) || '').trim();
+      } catch { }
+    }
+    if (!sourceCascadeId) {
+      const viewEl = tb.closest?.('[data-testid="conversation-view"][data-cascade-id], [data-cascade-id], [data-session-id]');
+      sourceCascadeId = String(
+        viewEl?.getAttribute?.('data-cascade-id')
+        || viewEl?.getAttribute?.('data-session-id')
+        || ''
+      ).trim();
+    }
+
+    if (!sourceCascadeId || !CASCADE_ID_RE.test(sourceCascadeId)) {
+      return { ok: false, code: 'no_session' };
+    }
+    if (!Array.isArray(turnSteps) || turnSteps.length === 0) {
+      return { ok: false, code: 'boundary_unknown', sourceCascadeId };
+    }
+
+    // 未完成回复拦截：若当前轮为最新轮且宿主处于运行/等待态，或轮内存在运行中 step，禁止分支
+    const hostStatus = Number(agentState?.status || 0);
+    if ((isLatest === true && (hostStatus === 2 || hostStatus === 4)) || turnSteps.some(isStepIncomplete)) {
+      return { ok: false, code: 'incomplete_turn', sourceCascadeId, isLatest: Boolean(isLatest) };
+    }
+
+    let lastStepIndex = -1;
+    for (let i = turnSteps.length - 1; i >= 0; i--) {
+      const idx = extractStepIndex(turnSteps[i]);
+      if (idx >= 0) {
+        lastStepIndex = idx;
+        break;
+      }
+    }
+    if (lastStepIndex < 0) {
+      return { ok: false, code: 'boundary_unknown', sourceCascadeId, isLatest: Boolean(isLatest) };
+    }
+
+    return {
+      ok: true,
+      sourceCascadeId,
+      lastStepIndex,
+      isLatest: Boolean(isLatest),
+      turnStepCount: turnSteps.length
+    };
+  }
+
+  /**
+   * 结合宿主完整轨迹核对精确分支位置。
+   * 若后续存在下一轮 userInput，则对齐到下一轮 userInput 的前一步（完整包含本轮工具调用与尾部隐式步骤）；
+   * 历史轮次找不到下一轮 userInput 时绝不回退到 -1，防止误建到最新一轮。
+   */
+  async function resolveSafeForkStepIndex(service, target) {
+    const baseIdx = target?.lastStepIndex;
+    const isLatest = Boolean(target?.isLatest);
+    const sourceCascadeId = String(target?.sourceCascadeId || '').trim();
+    if (!CASCADE_ID_RE.test(sourceCascadeId) || !Number.isInteger(baseIdx) || baseIdx < 0) {
+      const err = new Error('无法确定当前回复的轮次边界');
+      err.code = 'boundary_unknown';
+      throw err;
+    }
+
+    if (!service || typeof service.getCascadeTrajectory !== 'function') {
+      return { forkAtStepIndex: baseIdx, adjusted: false, source: 'fiber_exact' };
+    }
+
+    let data = null;
+    try {
+      data = await service.getCascadeTrajectory({ cascadeId: sourceCascadeId });
+    } catch {
+      return { forkAtStepIndex: baseIdx, adjusted: false, source: 'fiber_fallback' };
+    }
+
+    const steps = Array.isArray(data?.trajectory?.steps) ? data.trajectory.steps : null;
+    if (!steps || steps.length === 0) {
+      if (!isLatest) {
+        const err = new Error('轨迹数据为空，无法安全确认历史轮次边界');
+        err.code = 'boundary_unknown';
+        throw err;
+      }
+      return { forkAtStepIndex: baseIdx, adjusted: false, source: 'fiber_empty_trajectory' };
+    }
+
+    let maxStepIdx = -1;
+    let foundBaseStep = false;
+    let nextUserIdx = -1;
+    for (let i = 0; i < steps.length; i++) {
+      const st = steps[i];
+      const idx = extractStepIndex(st);
+      if (idx < 0) continue;
+      if (idx > maxStepIdx) maxStepIdx = idx;
+      if (idx === baseIdx) foundBaseStep = true;
+      if (idx > baseIdx && st?.step?.case === 'userInput') {
+        if (nextUserIdx < 0 || idx < nextUserIdx) nextUserIdx = idx;
+      }
+    }
+
+    if (nextUserIdx >= 0) {
+      const aligned = nextUserIdx - 1;
+      if (aligned >= baseIdx) {
+        return {
+          forkAtStepIndex: aligned,
+          adjusted: aligned !== baseIdx,
+          nextUserStepIndex: nextUserIdx,
+          source: 'trajectory_before_next_user'
+        };
+      }
+    }
+
+    if (isLatest) {
+      const latestIdx = maxStepIdx >= baseIdx ? maxStepIdx : baseIdx;
+      return {
+        forkAtStepIndex: latestIdx,
+        adjusted: latestIdx !== baseIdx,
+        source: 'trajectory_latest_exact'
+      };
+    }
+
+    // 历史轮次未能找到下一轮 userInput：绝不允许回退到 -1。仅当轨迹明确确认 baseIdx 位于末尾之前时才保留精确 baseIdx
+    if (foundBaseStep && maxStepIdx > baseIdx) {
+      return {
+        forkAtStepIndex: baseIdx,
+        adjusted: false,
+        source: 'trajectory_historical_exact'
+      };
+    }
+
+    const err = new Error('历史轮次边界与宿主轨迹不一致，已取消分支以防误建到最新一轮');
+    err.code = 'boundary_unknown';
+    throw err;
+  }
+
+  /**
+   * 复用宿主路由器在当前窗格打开新分支会话（分屏下仅替换点击所在窗格槽位）。
+   */
+  async function navigateToForkedConversation(router, opts = {}) {
+    const sourceCascadeId = String(opts.sourceCascadeId || '').trim();
+    const newCascadeId = String(opts.newCascadeId || '').trim();
+    const newProjectId = String(opts.newProjectId || '').trim();
+    if (!newCascadeId) return { ok: false, error: 'missing_new_cascade_id' };
+    if (!router || typeof router.navigate !== 'function') {
+      return { ok: false, error: 'router_unavailable' };
+    }
+
+    const layout = typeof opts.parseLayout === 'function' ? opts.parseLayout() : null;
+    const sameId = typeof opts.sameRouteId === 'function'
+      ? opts.sameRouteId
+      : (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+
+    const panes = Array.isArray(layout?.panes) ? layout.panes.filter(Boolean) : [];
+    const inSplit = panes.length > 1 && sourceCascadeId && panes.some(p => sameId(p, sourceCascadeId));
+    const targetParam = inSplit
+      ? panes.map(p => (sameId(p, sourceCascadeId) ? newCascadeId : p)).join('+')
+      : newCascadeId;
+
+    try {
+      await router.navigate({
+        to: '/c/$cascadeId',
+        params: { cascadeId: targetParam },
+        search: (prev) => {
+          const next = { ...(prev && typeof prev === 'object' ? prev : {}) };
+          delete next.q;
+          if (inSplit) next.focused = newCascadeId;
+          else delete next.focused;
+          if (newProjectId) next.project = newProjectId;
+          return next;
+        }
+      });
+      return { ok: true, inSplit, targetParam };
+    } catch (err) {
+      return { ok: false, error: String(err?.message || err || 'navigate_failed') };
+    }
+  }
+
+  function describeForkFailure(err, tFn) {
+    const raw = String(err?.message || err || '').trim();
+    if (err?.code === 'incomplete_turn') return tFn('turnBranch.errIncomplete');
+    if (err?.code === 'boundary_unknown') return raw || tFn('turnBranch.errBoundary');
+    if (/invoked subagents/i.test(raw)) return tFn('turnBranch.errSubagents');
+    if (/unavailable|not supported|unimplemented/i.test(raw)) {
+      return tFn('turnBranch.errUnsupported', { reason: raw || 'forkConversation unavailable' });
+    }
+    return tFn('turnBranch.errFailed', { reason: raw || 'unknown' });
+  }
+
+  function hasNativeTurnForkOrMore(row) {
+    if (!row || typeof row.querySelector !== 'function') return { hasNativeFork: false, hasNativeMore: false };
+    const nativeFork = row.querySelector('button[aria-label="Fork Conversation"], button[aria-label="派生分支会话"], [data-testid="fork-target-option"]');
+    const nativeMore = row.querySelector(`button[aria-label="More options"]:not([${MORE_BTN_ATTR}]), button[aria-label="More actions"]:not([${MORE_BTN_ATTR}]), button[aria-label="更多操作"]:not([${MORE_BTN_ATTR}])`);
+    return { hasNativeFork: Boolean(nativeFork), hasNativeMore: Boolean(nativeMore) };
+  }
+
+  function createTurnBranchController(deps = {}) {
+    const doc = deps.document || (typeof document !== 'undefined' ? document : null);
+    const win = deps.window || (typeof window !== 'undefined' ? window : null);
+    const tFn = typeof deps.t === 'function' ? deps.t : ((k) => k);
+    const parseLayout = typeof deps.parseLayout === 'function' ? deps.parseLayout : null;
+    const sameRouteId = typeof deps.sameRouteId === 'function' ? deps.sameRouteId : null;
+    const resolvePaneSessionId = typeof deps.resolvePaneSessionId === 'function' ? deps.resolvePaneSessionId : null;
+    const isLightTheme = typeof deps.isLightTheme === 'function' ? deps.isLightTheme : (() => false);
+
+    let disposed = false;
+    let inFlight = false;
+    let activeMenuAnchor = null;
+    let activeMenuToolbar = null;
+    let menuOpenedAtMs = 0;
+    let menuEl = null;
+    let toastEl = null;
+    let toastTimer = null;
+    let lastForkResult = null;
+    let pendingNavRecord = null;
+    const disposers = [];
+
+    function ensureStyles() {
+      if (!doc || !doc.head || doc.getElementById?.(STYLE_ID)) return;
+      const st = doc.createElement('style');
+      st.id = STYLE_ID;
+      st.textContent = [
+        `[${MORE_BTN_ATTR}="true"]{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:none;border-radius:6px;background:transparent;color:inherit;opacity:0.72;cursor:pointer;transition:background-color 120ms ease,opacity 120ms ease;}`,
+        `[${MORE_BTN_ATTR}="true"]:hover,[${MORE_BTN_ATTR}="true"][aria-expanded="true"]{opacity:1;background:rgba(128,128,128,0.14);}`,
+        `#${MENU_ID}{position:fixed;z-index:2147483640;min-width:172px;padding:4px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:rgba(28,30,36,0.97);color:#f4f4f5;box-shadow:0 10px 28px rgba(0,0,0,0.36);font:12.5px/1.35 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei UI",sans-serif;box-sizing:border-box;}`,
+        `#${MENU_ID}[data-theme="light"]{background:rgba(255,255,255,0.98);color:#18181b;border-color:rgba(15,23,42,0.12);box-shadow:0 10px 28px rgba(15,23,42,0.16);}`,
+        `#${MENU_ID}[hidden]{display:none !important;}`,
+        `#${MENU_ID} .ag-tb-item{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border:none;border-radius:7px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;white-space:nowrap;}`,
+        `#${MENU_ID} .ag-tb-item:hover:not(:disabled),#${MENU_ID} .ag-tb-item:focus-visible:not(:disabled){background:rgba(128,128,128,0.18);outline:none;}`,
+        `#${MENU_ID} .ag-tb-item:disabled{opacity:0.45;cursor:not-allowed;}`,
+        `#${MENU_ID} .ag-tb-hint{padding:4px 10px 6px;font-size:11px;opacity:0.68;max-width:240px;white-space:normal;line-height:1.35;}`,
+        `#${TOAST_ID}{position:fixed;right:20px;bottom:24px;z-index:2147483641;display:flex;align-items:center;gap:10px;max-width:420px;padding:10px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:rgba(24,26,32,0.96);color:#f4f4f5;box-shadow:0 12px 30px rgba(0,0,0,0.38);font:12.5px/1.4 system-ui,-apple-system,"Segoe UI","Microsoft YaHei UI",sans-serif;}`,
+        `#${TOAST_ID}[data-theme="light"]{background:rgba(255,255,255,0.98);color:#18181b;border-color:rgba(15,23,42,0.14);box-shadow:0 12px 30px rgba(15,23,42,0.16);}`,
+        `#${TOAST_ID}[hidden]{display:none !important;}`,
+        `#${TOAST_ID} .ag-tb-toast-btn{padding:4px 10px;border-radius:6px;border:1px solid rgba(128,128,128,0.35);background:rgba(59,130,246,0.18);color:inherit;font:500 12px/1.2 inherit;cursor:pointer;white-space:nowrap;}`,
+        `#${TOAST_ID} .ag-tb-toast-close{border:none;background:transparent;color:inherit;opacity:0.65;cursor:pointer;padding:2px 4px;font-size:14px;line-height:1;}`
+      ].join('\n');
+      doc.head.appendChild(st);
+    }
+
+    function hideToast() {
+      if (toastTimer) {
+        clearTimeout(toastTimer);
+        toastTimer = null;
+      }
+      if (toastEl) toastEl.hidden = true;
+    }
+
+    function showToast(message, opts = {}) {
+      if (!doc || !doc.body) return;
+      ensureStyles();
+      if (!toastEl || !toastEl.isConnected) {
+        toastEl = doc.getElementById?.(TOAST_ID) || doc.createElement('div');
+        toastEl.id = TOAST_ID;
+        toastEl.setAttribute('data-ag-ws-owned', 'true');
+        toastEl.setAttribute('role', 'status');
+        if (!toastEl.parentElement) doc.body.appendChild(toastEl);
+      }
+      toastEl.setAttribute('data-theme', isLightTheme() ? 'light' : 'dark');
+      toastEl.textContent = '';
+      const msgSpan = doc.createElement('span');
+      msgSpan.textContent = String(message || '');
+      toastEl.appendChild(msgSpan);
+
+      if (opts.actionLabel && typeof opts.onAction === 'function') {
+        const actBtn = doc.createElement('button');
+        actBtn.type = 'button';
+        actBtn.className = 'ag-tb-toast-btn';
+        actBtn.setAttribute('data-ag-turn-branch-open-created', 'true');
+        actBtn.textContent = opts.actionLabel;
+        actBtn.addEventListener('click', (ev) => {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          void opts.onAction();
+        });
+        toastEl.appendChild(actBtn);
+      }
+
+      const closeBtn = doc.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'ag-tb-toast-close';
+      closeBtn.setAttribute('aria-label', 'Close');
+      closeBtn.textContent = '×';
+      closeBtn.addEventListener('click', () => hideToast());
+      toastEl.appendChild(closeBtn);
+      toastEl.hidden = false;
+
+      if (toastTimer) {
+        clearTimeout(toastTimer);
+        toastTimer = null;
+      }
+      const duration = opts.durationMs !== undefined ? Number(opts.durationMs) : 4500;
+      if (duration > 0) {
+        toastTimer = setTimeout(() => {
+          toastTimer = null;
+          if (toastEl) toastEl.hidden = true;
+        }, duration);
+      }
+    }
+
+    function closeMenu(opts = {}) {
+      const prevAnchor = activeMenuAnchor;
+      if (prevAnchor) {
+        prevAnchor.setAttribute('aria-expanded', 'false');
+      }
+      activeMenuAnchor = null;
+      activeMenuToolbar = null;
+      if (menuEl) {
+        menuEl.hidden = true;
+        menuEl.textContent = '';
+      }
+      if (opts.restoreFocus && prevAnchor && prevAnchor.isConnected !== false) {
+        try { prevAnchor.focus?.(); } catch { }
+      }
+    }
+
+    async function openExistingFork(record) {
+      if (!record || !record.newCascadeId) return { ok: false, error: 'no_record' };
+      const router = findHostRouter(record.toolbarEl, doc);
+      const navRes = await navigateToForkedConversation(router, {
+        sourceCascadeId: record.sourceCascadeId,
+        newCascadeId: record.newCascadeId,
+        newProjectId: record.newProjectId,
+        parseLayout,
+        sameRouteId
+      });
+      if (navRes.ok) {
+        pendingNavRecord = null;
+        hideToast();
+        return navRes;
+      }
+      if (win?.location && typeof win.location.assign === 'function') {
+        try {
+          const targetPath = navRes.targetParam || record.newCascadeId;
+          const q = record.newProjectId ? `?project=${encodeURIComponent(record.newProjectId)}` : '';
+          win.location.assign(`/c/${targetPath}${q}`);
+          pendingNavRecord = null;
+          hideToast();
+          return { ok: true, viaLocationAssign: true };
+        } catch { }
+      }
+      return navRes;
+    }
+
+    async function executeBranchForToolbar(tb) {
+      if (disposed || !tb) return { ok: false, skipped: true };
+      if (inFlight) {
+        showToast(tFn('turnBranch.busy'), { durationMs: 2200 });
+        return { ok: false, busy: true };
+      }
+
+      const target = resolveTurnTargetFromToolbar(tb, { resolvePaneSessionId });
+      if (!target.ok) {
+        const err = new Error('');
+        err.code = target.code;
+        const msg = describeForkFailure(err, tFn);
+        showToast(msg, { durationMs: 4500 });
+        return { ok: false, error: msg, code: target.code };
+      }
+
+      const service = findHostService(tb, doc);
+      if (!service || typeof service.forkConversation !== 'function') {
+        const msg = tFn('turnBranch.errUnsupported', { reason: 'forkConversation service unavailable' });
+        showToast(msg, { durationMs: 5000 });
+        return { ok: false, error: msg, code: 'service_unavailable' };
+      }
+
+      // 若同一回复此前已建好分支但导航失败，直接打开已创建会话，避免重复创建
+      if (
+        pendingNavRecord
+        && pendingNavRecord.sourceCascadeId === target.sourceCascadeId
+        && pendingNavRecord.selectedStepIndex === target.lastStepIndex
+        && pendingNavRecord.newCascadeId
+      ) {
+        return openExistingFork(pendingNavRecord);
+      }
+
+      inFlight = true;
+      showToast(tFn('turnBranch.creating'), { durationMs: 0 });
+      try {
+        const point = await resolveSafeForkStepIndex(service, target);
+        const requestPayload = {
+          sourceCascadeId: target.sourceCascadeId,
+          forkAtStepIndex: point.forkAtStepIndex,
+          targetForkWorkspace: 1
+        };
+        const response = await service.forkConversation(requestPayload);
+        const newCascadeId = String(response?.newCascadeId || '').trim();
+        const newProjectId = String(response?.newProjectId || '').trim();
+        if (!newCascadeId) {
+          throw new Error('The server returned no conversation to fork into.');
+        }
+
+        const resultRecord = {
+          ok: true,
+          sourceCascadeId: target.sourceCascadeId,
+          newCascadeId,
+          newProjectId,
+          selectedStepIndex: target.lastStepIndex,
+          requestedStepIndex: point.forkAtStepIndex,
+          forkedAtStepIndex: response?.forkedAtStepIndex ?? null,
+          isLatest: target.isLatest,
+          warnings: Array.isArray(response?.warnings) ? response.warnings : [],
+          pointSource: point.source,
+          toolbarEl: tb
+        };
+        lastForkResult = resultRecord;
+
+        const router = findHostRouter(tb, doc);
+        const navRes = await navigateToForkedConversation(router, {
+          sourceCascadeId: target.sourceCascadeId,
+          newCascadeId,
+          newProjectId,
+          parseLayout,
+          sameRouteId
+        });
+        resultRecord.navigated = Boolean(navRes.ok);
+        resultRecord.navDetail = navRes;
+
+        if (!navRes.ok) {
+          pendingNavRecord = resultRecord;
+          showToast(tFn('turnBranch.navFailed'), {
+            durationMs: 0,
+            actionLabel: tFn('turnBranch.openCreated'),
+            onAction: () => openExistingFork(resultRecord)
+          });
+          return resultRecord;
+        }
+
+        pendingNavRecord = null;
+        if (resultRecord.warnings.length > 0) {
+          showToast(tFn('turnBranch.createdWithWarning', { warning: resultRecord.warnings.join(' ') }), { durationMs: 5000 });
+        } else {
+          hideToast();
+        }
+        return resultRecord;
+      } catch (err) {
+        const msg = describeForkFailure(err, tFn);
+        showToast(msg, { durationMs: 5500 });
+        return { ok: false, error: msg, code: err?.code || 'fork_failed' };
+      } finally {
+        inFlight = false;
+      }
+    }
+
+    function openMenuForButton(btn, tb) {
+      if (!doc || !doc.body || !btn || !tb) return;
+      ensureStyles();
+      if (activeMenuAnchor === btn && menuEl && !menuEl.hidden) {
+        closeMenu({ restoreFocus: false });
+        return;
+      }
+      closeMenu({ restoreFocus: false });
+
+      if (!menuEl || !menuEl.isConnected) {
+        menuEl = doc.getElementById?.(MENU_ID) || doc.createElement('div');
+        menuEl.id = MENU_ID;
+        menuEl.setAttribute('role', 'menu');
+        menuEl.setAttribute('data-ag-ws-owned', 'true');
+        if (!menuEl.parentElement) doc.body.appendChild(menuEl);
+      }
+
+      const target = resolveTurnTargetFromToolbar(tb, { resolvePaneSessionId });
+      const canBranch = Boolean(target.ok) && !inFlight;
+      const disabledReason = inFlight
+        ? tFn('turnBranch.busy')
+        : (!target.ok ? describeForkFailure({ code: target.code }, tFn) : '');
+
+      menuEl.setAttribute('data-theme', isLightTheme() ? 'light' : 'dark');
+      menuEl.textContent = '';
+
+      const itemBtn = doc.createElement('button');
+      itemBtn.type = 'button';
+      itemBtn.className = 'ag-tb-item';
+      itemBtn.setAttribute('role', 'menuitem');
+      itemBtn.setAttribute('data-ag-turn-branch-action', 'branch');
+      itemBtn.disabled = !canBranch;
+      itemBtn.innerHTML = `${BRANCH_SVG}<span>${tFn('turnBranch.actionLabel')}</span>`;
+      itemBtn.addEventListener('click', (ev) => {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        if (itemBtn.disabled) return;
+        const targetTb = activeMenuToolbar || tb;
+        closeMenu({ restoreFocus: false });
+        void executeBranchForToolbar(targetTb);
+      });
+      menuEl.appendChild(itemBtn);
+
+      if (!canBranch && disabledReason) {
+        const hint = doc.createElement('div');
+        hint.className = 'ag-tb-hint';
+        hint.textContent = disabledReason;
+        menuEl.appendChild(hint);
+      }
+
+      menuEl.hidden = false;
+      const rect = btn.getBoundingClientRect?.() || { left: 16, top: 16, bottom: 44, right: 44 };
+      const vw = Number(win?.innerWidth || 1280);
+      const vh = Number(win?.innerHeight || 720);
+      const menuW = Math.max(180, Number(menuEl.offsetWidth || 180));
+      const menuH = Math.max(44, Number(menuEl.offsetHeight || 44));
+      const left = Math.max(8, Math.min(rect.left, vw - menuW - 8));
+      const openAbove = rect.bottom + menuH + 10 > vh && rect.top - menuH - 6 >= 8;
+      const top = openAbove ? Math.max(8, rect.top - menuH - 6) : Math.min(vh - menuH - 8, rect.bottom + 6);
+      menuEl.style.left = `${Math.round(left)}px`;
+      menuEl.style.top = `${Math.round(top)}px`;
+
+      btn.setAttribute('aria-expanded', 'true');
+      activeMenuAnchor = btn;
+      activeMenuToolbar = tb;
+      menuOpenedAtMs = Date.now();
+      try { itemBtn.focus?.({ preventScroll: true }); } catch {
+        try { itemBtn.focus?.(); } catch { }
+      }
+    }
+
+    function ensureButtonOnToolbar(tb) {
+      if (!tb || tb.isConnected === false) return null;
+      const row = tb.firstElementChild || tb;
+      const copyBtn = row.querySelector?.('button[aria-label="Copy"], button[aria-label="Copied"], button[aria-label="复制"], button[aria-label="已复制"], button[aria-label="複製"], button.agy-button-icon:not([data-ag-turn-ctx-btn]):not([data-ag-turn-more-btn])') || null;
+      const hasFiber = Boolean(getReactFiber(tb));
+      if (!copyBtn && !hasFiber) return null;
+      const btnContainer = (copyBtn && copyBtn.parentElement && row.contains?.(copyBtn.parentElement)) ? copyBtn.parentElement : row;
+
+      const existing = (tb.__agTurnMoreBtn && tb.__agTurnMoreBtn.isConnected !== false)
+        ? tb.__agTurnMoreBtn
+        : (tb.querySelector?.(`[${MORE_BTN_ATTR}="true"]`) || row.querySelector?.(`[${MORE_BTN_ATTR}="true"]`) || null);
+      const { hasNativeFork } = hasNativeTurnForkOrMore(tb);
+      if (hasNativeFork) {
+        if (existing) existing.remove?.();
+        tb.__agTurnMoreBtn = null;
+        return null;
+      }
+
+      let btn = existing;
+      if (!btn) {
+        ensureStyles();
+        btn = doc.createElement('button');
+        btn.type = 'button';
+        btn.setAttribute(MORE_BTN_ATTR, 'true');
+        btn.setAttribute('data-ag-ws-owned', 'true');
+        btn.setAttribute('aria-haspopup', 'menu');
+        btn.setAttribute('aria-expanded', 'false');
+        if (copyBtn && copyBtn.className) {
+          btn.className = copyBtn.className;
+          btn.classList.add('ag-cm-turn-more-btn');
+        } else {
+          btn.className = 'ag-cm-turn-more-btn';
+        }
+        btn.innerHTML = MORE_SVG;
+        btnContainer.appendChild?.(btn);
+      }
+
+      const label = tFn('turnBranch.moreLabel');
+      if (btn.getAttribute('aria-label') !== label) {
+        btn.setAttribute('aria-label', label);
+        btn.title = label;
+      }
+      btn.__agTurnToolbar = tb;
+      tb.__agTurnMoreBtn = btn;
+      return btn;
+    }
+
+    function syncToolbars() {
+      if (disposed || !doc || typeof doc.querySelectorAll !== 'function') return 0;
+      const allTbs = Array.from(doc.querySelectorAll('[data-testid="cascade-system-message-toolbar"]') || []);
+      let mounted = 0;
+      for (let i = 0; i < allTbs.length; i++) {
+        const tb = allTbs[i];
+        if (!tb) continue;
+        if (
+          tb.closest?.('[data-testid="side-question-tab-conversation"], [data-side-question], .side-question-container')
+          || tb.getAttribute?.('data-side-question') === 'true'
+        ) {
+          continue;
+        }
+        if (ensureButtonOnToolbar(tb)) mounted += 1;
+      }
+      if (activeMenuAnchor && activeMenuAnchor.isConnected === false) {
+        closeMenu({ restoreFocus: false });
+      }
+      return mounted;
+    }
+
+    if (doc && typeof doc.addEventListener === 'function') {
+      const onClick = (ev) => {
+        if (disposed) return;
+        const moreBtn = ev.target?.closest?.(`[${MORE_BTN_ATTR}="true"]`);
+        if (moreBtn) {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          const tb = moreBtn.__agTurnToolbar || moreBtn.closest?.('[data-testid="cascade-system-message-toolbar"]');
+          openMenuForButton(moreBtn, tb);
+          return;
+        }
+        if (menuEl && !menuEl.hidden) {
+          const inMenu = ev.target === menuEl || menuEl.contains?.(ev.target);
+          if (!inMenu) closeMenu({ restoreFocus: false });
+        }
+      };
+      const onKeyDown = (ev) => {
+        if (disposed) return;
+        if (ev.key === 'Escape' && menuEl && !menuEl.hidden) {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          closeMenu({ restoreFocus: true });
+          return;
+        }
+        const moreBtn = ev.target?.closest?.(`[${MORE_BTN_ATTR}="true"]`);
+        if (moreBtn && (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'ArrowDown')) {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          const tb = moreBtn.__agTurnToolbar || moreBtn.closest?.('[data-testid="cascade-system-message-toolbar"]');
+          openMenuForButton(moreBtn, tb);
+        }
+      };
+      const onScrollOrResize = (ev) => {
+        if (!menuEl || menuEl.hidden) return;
+        if (ev && ev.type === 'scroll') {
+          if (Date.now() - menuOpenedAtMs < 240) return;
+          if (ev.target === menuEl || menuEl.contains?.(ev.target)) return;
+        }
+        closeMenu({ restoreFocus: false });
+      };
+      doc.addEventListener('click', onClick, true);
+      doc.addEventListener('keydown', onKeyDown, true);
+      win?.addEventListener?.('resize', onScrollOrResize);
+      doc.addEventListener('scroll', onScrollOrResize, true);
+      disposers.push(() => {
+        doc.removeEventListener?.('click', onClick, true);
+        doc.removeEventListener?.('keydown', onKeyDown, true);
+        win?.removeEventListener?.('resize', onScrollOrResize);
+        doc.removeEventListener?.('scroll', onScrollOrResize, true);
+      });
+    }
+
+    function dispose() {
+      disposed = true;
+      closeMenu({ restoreFocus: false });
+      hideToast();
+      for (const fn of disposers) {
+        try { fn(); } catch { }
+      }
+      disposers.length = 0;
+      try { menuEl?.remove?.(); } catch { }
+      try { toastEl?.remove?.(); } catch { }
+      try { doc?.querySelectorAll?.(`[${MORE_BTN_ATTR}="true"]`)?.forEach?.(n => n.remove?.()); } catch { }
+    }
+
+    return {
+      syncToolbars,
+      openMenuForButton,
+      closeMenu,
+      executeBranchForToolbar,
+      openExistingFork,
+      getState: () => ({
+        inFlight,
+        menuOpen: Boolean(menuEl && !menuEl.hidden),
+        lastForkResult,
+        pendingNavRecord: pendingNavRecord ? { newCascadeId: pendingNavRecord.newCascadeId, sourceCascadeId: pendingNavRecord.sourceCascadeId } : null
+      }),
+      dispose
+    };
+  }
+
+  const exported = {
+    MORE_BTN_ATTR,
+    MENU_ID,
+    TOAST_ID,
+    getReactFiber,
+    collectReactProviders,
+    findHostService,
+    findHostRouter,
+    extractStepIndex,
+    resolveTurnTargetFromToolbar,
+    resolveSafeForkStepIndex,
+    navigateToForkedConversation,
+    describeForkFailure,
+    createTurnBranchController
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = exported;
+  }
+  if (rootScope && typeof rootScope === 'object') {
+    rootScope.AGTurnBranch = exported;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));

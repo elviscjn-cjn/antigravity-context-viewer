@@ -21369,6 +21369,7 @@
 
   function renderTurnFooterStats() {
     try {
+      try { turnBranchCtrl?.syncToolbars?.(); } catch { }
       if (typeof document?.querySelectorAll !== 'function') return;
       const existing = document.querySelectorAll('.ag-cm-turn-footer');
       const existingDetails = document.querySelectorAll('.ag-cm-compact-footer-detail');
@@ -39611,6 +39612,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   });
   /* @INSERT_ORB_POSITIONING_MODULE */
   /* @INSERT_INSIGHTS_AND_VIEWS_MODULE */
+  /* @INSERT_TURN_BRANCH_MODULE */
 
   // =========================================================================
   // 02 / 03 / 06 / 07 生产运行时模块装配层（统一生命周期、异常隔离与卸载清理）
@@ -39628,6 +39630,33 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   const activeTaskQuotaIdByRoute = new Map();
   const rendererTaskIdByRouteCall = new Map();
   let orbPositioningCtrl = null;
+  let turnBranchCtrl = null;
+  try {
+    const tbMod = typeof globalThis !== 'undefined' ? globalThis.AGTurnBranch : (typeof window !== 'undefined' ? window.AGTurnBranch : null);
+    if (tbMod && typeof tbMod.createTurnBranchController === 'function') {
+      turnBranchCtrl = tbMod.createTurnBranchController({
+        document: typeof document !== 'undefined' ? document : null,
+        window: typeof window !== 'undefined' ? window : null,
+        t,
+        parseLayout: () => parseConversationLayout(),
+        sameRouteId,
+        isLightTheme: () => isLightWorkspaceThemeNow(),
+        resolvePaneSessionId: (tbNode) => {
+          try {
+            const panes = discoverVisibleSessionPanes();
+            for (const p of panes) {
+              if (p?.paneEl && domNodeContainsSafe(p.paneEl, tbNode) && p.sessionId) return p.sessionId;
+            }
+          } catch { }
+          return '';
+        }
+      });
+      activeDisposers.add(() => {
+        try { turnBranchCtrl?.dispose?.(); } catch { }
+        turnBranchCtrl = null;
+      });
+    }
+  } catch { }
   let quotaScrollGuardCtrl = null;
 
   function resolveRendererTaskPoolKey(rawModelId) {
@@ -56571,6 +56600,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     if (!document.hidden && !(typeof isThemeTransitionActive !== 'undefined' && isThemeTransitionActive)) {
       if (id) checkHostDomCompactionSignals();
       try { syncSessionStatusPill(); } catch { }
+      try { turnBranchCtrl?.syncToolbars?.(); } catch { }
       if (nextLayout && Array.isArray(nextLayout.panes) && nextLayout.panes.length > 1) {
         syncBackgroundSplitPaneSessions(nextLayout);
       }
@@ -58214,6 +58244,9 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     applyOrbPositionToDomForTest: () => applyOrbPositionToDom(),
     positionFloatingPanelsForTest: () => positionFloatingPanels(),
     renderTurnFooterStatsForTest: () => renderTurnFooterStats(),
+    syncTurnBranchMenusForTest: () => (turnBranchCtrl?.syncToolbars?.() ?? 0),
+    getTurnBranchStateForTest: () => (turnBranchCtrl?.getState?.() ?? null),
+    branchFromToolbarForTest: (tb) => (turnBranchCtrl?.executeBranchForToolbar?.(tb) ?? Promise.resolve({ ok: false })),
     buildCompactionProgressSnapshotForTest: () => buildCompactionProgressSnapshot(),
     showTransientActionToastForTest: (msg, opts) => showTransientActionToast(msg, opts),
     maybeRequestNextPromptForTest: (opts = {}) => (typeof maybeRequestNextPromptPrediction === 'function' ? maybeRequestNextPromptPrediction(opts) : Promise.resolve({ skipped: true })),

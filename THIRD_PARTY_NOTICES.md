@@ -53,6 +53,11 @@ SOFTWARE.
    - 许可证：`MIT License`（`Copyright (c) 2026 Antigravity Codex Theme Contributors`）
    - 用途：宿主原生设置弹窗右侧独立挂载与作用域显隐切换架构参考（本仓库自研 Shadow DOM 独立滚动页实现）
 
+3. **agy-powertools**
+   - 作者与版权：`Copyright (c) 2026 WhiteBr1ck and contributors`
+   - 许可证：`MIT License`
+   - 用途：`src/renderer/turn-branch.js` 中 React Fiber Context Provider 查找与 `forkPoint` 轮次边界对齐参考（已按 MIT 许可在源码头部保留版权与许可声明，并加固历史轮次禁止回退 `-1` 与分屏当前窗格导航）
+
 ---
 
 ## 3. 技术方案参考、外部费率目录与社区致谢
