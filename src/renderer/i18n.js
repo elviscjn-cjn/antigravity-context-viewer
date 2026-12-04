@@ -3627,9 +3627,17 @@ function translateBackendText(text) {
     || trimmed.match(/^刷新 Token 失败 \(HTTP (\d+)\)\s*[:：，,]\s*(.+)$/);
   if (refreshTokenMatch) {
     const status = refreshTokenMatch[1];
+    // 仅认证类失败（400/401/403）才提示重新授权；限流/服务故障等可重试失败保留原始原因，不指令用户点不存在的重新授权按钮
+    const isAuthStatus = status === '400' || status === '401' || status === '403';
+    if (isAuthStatus) {
+      return currentPanelLanguage === 'en'
+        ? `Account sign-in expired or credential mismatch (HTTP ${status}). Please click "Re-authorize with Google" to sign in again.`
+        : `刷新權杖失敗 (HTTP ${status})，登入憑證已失效或用戶端不符，請點選「立即重新授權」或「新增帳號」重新登入。`;
+    }
+    const cause = (refreshTokenMatch[3] || refreshTokenMatch[2] || '').trim();
     return currentPanelLanguage === 'en'
-      ? `Account sign-in expired or credential mismatch (HTTP ${status}). Please click "Re-authorize with Google" to sign in again.`
-      : `刷新權杖失敗 (HTTP ${status})，登入憑證已失效或用戶端不符，請點選「立即重新授權」或「新增帳號」重新登入。`;
+      ? `Token refresh failed (HTTP ${status})${cause ? `: ${translateBackendText(cause)}` : ''}. Please try again later.`
+      : `刷新權杖失敗 (HTTP ${status})${cause ? `：${translateBackendText(cause)}` : ''}，請稍後再試。`;
   }
   const grantRevokedMatch = trimmed.match(/^登录授权已过期或被撤销 \(HTTP (\d+)(?::\s*([^)]+))?\)，请点击「立即重新授权」重新完成 Google 登录$/);
   if (grantRevokedMatch) {

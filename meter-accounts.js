@@ -3177,6 +3177,7 @@ function createAccountsManager(options = {}) {
       authError: data.authError !== undefined ? data.authError : (prev.authError || null),
       oauthClientKey: data.oauthClientKey !== undefined ? (data.oauthClientKey || null) : (prev.oauthClientKey || null),
       oauthClientId: data.oauthClientId !== undefined ? (data.oauthClientId || null) : (prev.oauthClientId || null),
+      oauthClientKeyVerified: data.oauthClientKeyVerified !== undefined ? Boolean(data.oauthClientKeyVerified) : Boolean(prev.oauthClientKeyVerified),
       addedAtMs: prev.addedAtMs || Date.now(),
       lastUsedAtMs: data.lastUsedAtMs ?? prev.lastUsedAtMs ?? null
     };
@@ -3526,6 +3527,7 @@ function createAccountsManager(options = {}) {
         ...(cachedAvatar ? { profilePictureUrl: cachedAvatar } : {}),
         source: 'client_import',
         oauthClientKey: 'antigravity_default',
+        oauthClientKeyVerified: false,
         credential: { accessToken, refreshToken, expiresAt, idToken },
         authInvalid: false,
         authError: null,
@@ -3921,6 +3923,7 @@ function createAccountsManager(options = {}) {
             ...(hasCred ? {
               oauthClientKey: tok.oauth_client_key || (r.kind === 'cockpit_tools' ? 'antigravity_default' : 'antigravity_enterprise'),
               oauthClientId: tok.client_id || null,
+              oauthClientKeyVerified: false,
               credential: { accessToken, refreshToken, expiresAt, idToken }
             } : {}),
             tierId: rawTier || undefined,
@@ -4002,6 +4005,7 @@ function createAccountsManager(options = {}) {
           source: 'cockpit_tools_backup',
           oauthClientKey: item?.oauth_client_key || item?.token?.oauth_client_key || 'antigravity_default',
           oauthClientId: item?.client_id || item?.token?.client_id || null,
+          oauthClientKeyVerified: false,
           credential: {
             accessToken: String(item?.access_token || item?.token?.access_token || '').trim(),
             refreshToken,
@@ -4286,6 +4290,7 @@ function createAccountsManager(options = {}) {
           source: 'oauth_login',
           oauthClientKey: loginOAuthCfg?.key || 'antigravity_default',
           oauthClientId: loginOAuthCfg?.clientId || null,
+          oauthClientKeyVerified: true,
           credential: {
             accessToken: tokData.access_token,
             refreshToken: tokData.refresh_token || '',
@@ -4468,7 +4473,11 @@ function createAccountsManager(options = {}) {
           if (nextStore.accounts[clean]) {
             nextStore.accounts[clean].credential = { ...nextStore.accounts[clean].credential, ...refreshed };
             if (refreshed.oauthClientId) nextStore.accounts[clean].oauthClientId = refreshed.oauthClientId;
-            if (refreshed.oauthClientKey) nextStore.accounts[clean].oauthClientKey = refreshed.oauthClientKey;
+            if (refreshed.oauthClientKey) {
+              nextStore.accounts[clean].oauthClientKey = refreshed.oauthClientKey;
+              // 本次刷新成功，证明当前客户端绑定真实可用，后续刷新可按此绑定加锁
+              nextStore.accounts[clean].oauthClientKeyVerified = true;
+            }
             nextStore.accounts[clean].authInvalid = false;
             nextStore.accounts[clean].authError = null;
             saveStore(nextStore);
@@ -4477,8 +4486,9 @@ function createAccountsManager(options = {}) {
         } catch (e) {
           lastErr = e;
           if (e?.isAuthInvalid && !firstAuthInvalidErr) firstAuthInvalidErr = e;
-          // 已明确绑定当前 oauthClientKey 时，invalid_grant 说明该账号授权已失效，不再用其他客户端尝试以免返回 401 覆盖真实原因
-          const lockedClientKey = Boolean(rec.oauthClientKey && cfg?.key && cfg.key === rec.oauthClientKey);
+          // 仅当绑定经成功换取/刷新确立后才加锁：导入账号的 oauthClientKey 只是推断默认值（如 antigravity_default），
+          // 其 invalid_grant 不能证明授权失效，仍需回退尝试其他官方客户端；firstAuthInvalidErr 会保留最初的失败原因
+          const lockedClientKey = Boolean(rec.oauthClientKeyVerified) && Boolean(rec.oauthClientKey && cfg?.key && cfg.key === rec.oauthClientKey);
           const canRetryNextOfficialPair = (i + 1 < configsToTry.length) && (e.isClientMismatch || (e.isAuthInvalid && !lockedClientKey));
           if (canRetryNextOfficialPair) continue;
           break;
