@@ -635,8 +635,9 @@ test('2. 同时兼容顶层速度字段与 speedArchive.* 归档字段、瞬时�
   assert.equal(topRec.thinkingTokens, 450);
   assert.equal(topRec.responseTokens, 750);
 
-  assert.equal(burstRec.isBurstStream, true, '极短流式 4582.8 tok/s 应被识别为瞬时批吐并保护');
-  assert.equal(burstRec.streamingTps, 60.3, '瞬时批吐回退至稳健端到端速率 60.3');
+  assert.equal(burstRec.isBurstStream, true, '极短流式 4582.8 tok/s 应被识别为瞬时批吐并排除纯流式离群');
+  assert.equal(burstRec.streamingTps, null, '批吐离群在纯流式口径下置 null，严禁用端到端速率回填');
+  assert.equal(burstRec.tps, 60.3, '端到端速率 60.3 应独立保留');
 
   assert.equal(archRec.speedFieldSource, 'speed-archive');
   assert.equal(archRec.ttftSec, 6.0);
@@ -682,9 +683,12 @@ test('3. 14 个分析视角逐项断言、基准切换、筛选前后样本变�
     onExportMarkdown: (md) => exportedMds.push(md)
   });
 
-  // 宽屏分组展示校验
+  // 默认首屏折叠深入分析，展开后宽屏分组展示 4 组分类胶囊
   assert.equal(cmp.getState().effectiveLayout, 'wide');
-  assert.equal(host.querySelectorAll('[data-spd-act="group"]').length, 4, '宽屏必须展示 4 组分类胶囊');
+  assert.equal(cmp.getState().deepDiveOpen, false, '首屏默认应聚焦本机实测速览并折叠深入分析');
+  assert.ok(host.querySelector('[data-spd-hero="true"]'), '首屏必须渲染本机实测速览');
+  cmp.setDeepDiveOpen(true);
+  assert.equal(host.querySelectorAll('[data-spd-act="group"]').length, 4, '展开深入分析后宽屏必须展示 4 组分类胶囊');
 
   // 14 个视角逐一渲染断言
   const viewIds = speedCompareMod.ALL_VIEW_IDS;
@@ -934,6 +938,13 @@ test('7. 生命周期与销毁清理零残留（crossover 全局监听与 waterf
   assert.equal(dom.getWinListenerCount('mousemove'), 1);
   assert.equal(dom.getWinListenerCount('mouseup'), 1);
 
+  // 打开分档模型选择器浮层并验证销毁后浮层与监听 100% 清理
+  cmp.openModelPicker();
+  assert.equal(cmp.hasOpenPopover(), true);
+  assert.ok(doc.body.querySelector('[data-spd-model-picker="true"]'));
+  cmp.closeActivePopover();
+  assert.equal(cmp.hasOpenPopover(), false);
+
   // 切换到 waterfall 时必须自动解绑 crossover 监听，并能启动/取消 RAF
   cmp.setView('waterfall');
   assert.equal(cmp.getActiveDiagnostics().hasCrossDragCleanup, false);
@@ -1026,4 +1037,297 @@ test('9. 异步账本加载回归：初始空记录挂载后 update(records) 自
   cmp.update({ records: buildMixedLedgerSamples() });
   assert.equal(cmp.getState().selectedIds.length, 0, '用户主动清空后不得被后续 update 覆盖');
   cmp.destroy();
+});
+
+test('10. 严格本机来源过滤：保留本机桌面与本机 CLI，排除演示、远端、同步导入、他机与未知来源', () => {
+  const mixed = [
+    { callId: 'loc-desk', source: 'desktop', model: 'Gemini 4 Neon (High)', effort: 'High', date: '2026-12-05', outputTokens: 500, ttftSec: 1.2, streamingSec: 4.0, durationSec: 5.2, tps: 96.2, streamingTps: 125 },
+    { callId: 'loc-cli', source: 'cli', model: 'Gemini 4 Neon (Medium)', effort: 'Medium', date: '2026-12-05', outputTokens: 400, ttftSec: 0.9, streamingSec: 3.1, durationSec: 4.0, tps: 100, streamingTps: 129 },
+    { callId: 'loc-legacy-ok', model: 'Gemini 4 Neon (Low)', effort: 'Low', date: '2026-12-05', outputTokens: 300, cascadeId: '11111111-2222-3333-4444-555555555555', ttftSec: 0.6, streamingSec: 2.0, durationSec: 2.6, tps: 115.4, streamingTps: 150 },
+    { callId: 'bad-demo', source: 'desktop', isDemo: true, model: 'Demo X (High)', date: '2026-12-05', outputTokens: 500, ttftSec: 0.5, streamingTps: 200 },
+    { callId: 'bad-remote', source: 'desktop', isRemote: true, locationKind: 'remote', model: 'Remote Y (High)', date: '2026-12-05', outputTokens: 500, ttftSec: 0.5, streamingTps: 200 },
+    { callId: 'bad-sync', source: 'desktop', synced: true, syncSource: 'cloud', model: 'Synced Z (High)', date: '2026-12-05', outputTokens: 500, ttftSec: 0.5, streamingTps: 200 },
+    { callId: 'bad-import', source: 'desktop', imported: true, model: 'Imported W (High)', date: '2026-12-05', outputTokens: 500, ttftSec: 0.5, streamingTps: 200 },
+    { callId: 'bad-device', source: 'desktop', deviceId: 'other-pc-99', model: 'Other PC (High)', date: '2026-12-05', outputTokens: 500, ttftSec: 0.5, streamingTps: 200 },
+    { callId: 'bad-unverified', model: 'Unknown Source Model (High)', date: '2026-12-05', outputTokens: 500, ttftSec: 0.5, streamingTps: 200 }
+  ];
+
+  const collected = speedCompareMod.collectSpeedLedgerRecords({ samples: mixed }, { localDeviceId: 'my-pc-01' });
+  assert.equal(collected.length, 3, '仅允许 3 条可核实本机记录进入');
+  assert.equal(collected._collectStats.excludedNonLocalCount, 6, '应准确排除 6 条非本机或无法核实来源记录');
+  assert.equal(collected._collectStats.desktopCount, 2);
+  assert.equal(collected._collectStats.cliCount, 1);
+
+  const pool = speedCompareMod.filterAndBuildModelPool(collected, { dateRange: 'all', todayStr: '2026-12-05' });
+  assert.equal(pool.meta.excludedNonLocalCount, 6);
+  assert.equal(pool.meta.filteredDesktopCount, 2);
+  assert.equal(pool.meta.filteredCliCount, 1);
+});
+
+test('11. 跨来源四级去重（samples + speedRecords + recentRequestLogs 同请求不重复计数且融合完整字段）', () => {
+  const ts = Date.parse('2026-12-05T03:10:00Z');
+  const sources = {
+    samples: [
+      { callId: 'req-001', source: 'desktop', model: 'Gemini 4 Neon (High)', effort: 'High', date: '2026-12-05', timestamp: ts, inputTokens: 1000, outputTokens: 600, tps: 100, durationSec: 6.0 },
+      { responseId: 'resp-002', source: 'desktop', cascadeId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', stepIndex: 4, model: 'Gemini 4 Neon (High)', effort: 'High', date: '2026-12-05', timestamp: ts + 60000, inputTokens: 1200, outputTokens: 800, ttftSec: 2.0 }
+    ],
+    speedRecords: [
+      { callId: 'req-001', source: 'desktop', model: 'Gemini 4 Neon (High)', effort: 'High', date: '2026-12-05', timestamp: ts, inputTokens: 1000, outputTokens: 600, ttftSec: 1.0, streamingSec: 5.0, streamingTps: 120 },
+      { source: 'desktop', cascadeId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', stepIndex: 4, model: 'Gemini 4 Neon (High)', effort: 'High', date: '2026-12-05', timestamp: ts + 60000, inputTokens: 1200, outputTokens: 800, streamingSec: 4.0, streamingTps: 200, durationSec: 6.0, tps: 133.3 }
+    ],
+    recentRequestLogs: [
+      // 无 callId 但内容指纹与 req-001 匹配（时间戳相差 1 秒）
+      { source: 'desktop', model: 'Gemini 4 Neon (High)', effort: 'High', date: '2026-12-05', timestamp: ts + 1000, inputTokens: 1000, outputTokens: 600, tps: 100 }
+    ]
+  };
+
+  const collected = speedCompareMod.collectSpeedLedgerRecords(sources);
+  assert.equal(collected.length, 2, '三路输入中 5 条记录应精准去重为 2 条独立请求');
+  assert.equal(collected._collectStats.dedupedCount, 3, '跨来源去重数应为 3');
+  const r1 = collected.find((r) => r.rawCallId === 'req-001');
+  assert.equal(r1.ttftSec, 1.0, '应融合 speedRecords 里的 ttftSec');
+  assert.equal(r1.streamingTps, 120, '应融合 speedRecords 里的 streamingTps');
+  assert.equal(r1.tps, 100, '应保留 samples 里的端到端 tps');
+});
+
+test('12. 缺失值按指标排除、保留实测 0 秒、整体与流式速率不互填、独立样本数准确重算', () => {
+  const records = speedCompareMod.collectSpeedLedgerRecords([
+    // 1. 实测 ttftSec = 0（合法零值），有 streamingTps 无 tps
+    { callId: 'm1', source: 'desktop', model: 'Alpha 1 (High)', effort: 'High', date: '2026-12-05', outputTokens: 500, ttftSec: 0, streamingTps: 100 },
+    // 2. 缺失 ttftSec（null），有 streamingTps 和 tps -> 严禁把 ttftSec 当 0，也不得用 durationSec*0.25 捏造
+    { callId: 'm2', source: 'desktop', model: 'Alpha 1 (High)', effort: 'High', date: '2026-12-05', outputTokens: 500, durationSec: 5.0, tps: 100, streamingTps: 140 },
+    // 3. 仅有 tps 和 ttftSec，缺失 durationSec 与 streamingSec/streamingTps -> 流式口径下不得用 tps 回填
+    { callId: 'm3', source: 'desktop', model: 'Alpha 1 (High)', effort: 'High', date: '2026-12-05', outputTokens: 500, ttftSec: 2.0, tps: 50 }
+  ]);
+
+  assert.equal(records[0].ttftSec, 0, '合法实测 0 秒必须保留为 0');
+  assert.equal(records[1].ttftSec, null, '缺失 ttftSec 必须保持为 null，严禁捏造或当 0');
+  assert.equal(records[2].streamingTps, null, '缺失 streamingTps 且无法推导 streamingSec 时严禁用端到端 tps 回填');
+
+  const pool = speedCompareMod.filterAndBuildModelPool(records, { dateRange: 'all', todayStr: '2026-12-05' });
+  const m = pool.models[0];
+  const stStream = speedCompareMod.computeModelStats(m, 'streaming');
+  const stE2e = speedCompareMod.computeModelStats(m, 'e2e');
+
+  assert.equal(stStream.speedN, 2, '纯流式速率有效样本数应为 2（m1=100, m2=140）');
+  assert.equal(stStream.tps.p50, 120, '纯流式速率 P50 应为 (100+140)/2 = 120');
+  assert.equal(stStream.ttftN, 2, '首字延迟有效样本数应为 2（m1=0, m3=2.0，排除缺失的 m2）');
+  assert.equal(stStream.ttft.p50, 1.0, '首字延迟 P50 应为 (0+2.0)/2 = 1.0s');
+  assert.equal(stStream.pairedN, 1, '纯流式估算耗时仅用同时具备两项实测值的 m1（pairedN=1）');
+
+  assert.equal(stE2e.speedN, 2, '端到端速率有效样本数应为 2（m2=100, m3=50，排除缺 tps 的 m1）');
+  assert.equal(stE2e.tps.p50, 75, '端到端速率 P50 应为 (100+50)/2 = 75');
+});
+
+test('13. 全量时间预设（今天/近7天/上周/近14天/使用至今/自定义）与顶部共享状态双向联动', () => {
+  // 2026-12-05 为周六 -> 本周一是 2026-11-30，上周完整自然周应为 2026-11-23（周一）至 2026-11-29（周日）
+  const rToday = speedCompareMod.resolveDatePresetRange('today', '2026-12-05', '2026-10-20');
+  assert.deepEqual(rToday, { preset: 'today', start: '2026-12-05', end: '2026-12-05' });
+
+  const r7d = speedCompareMod.resolveDatePresetRange('7d', '2026-12-05', '2026-10-20');
+  assert.deepEqual(r7d, { preset: '7d', start: '2026-11-29', end: '2026-12-05' });
+
+  const rLastWeek = speedCompareMod.resolveDatePresetRange('lastWeek', '2026-12-05', '2026-10-20');
+  assert.deepEqual(rLastWeek, { preset: 'lastWeek', start: '2026-11-23', end: '2026-11-29' });
+
+  const r14d = speedCompareMod.resolveDatePresetRange('14d', '2026-12-05', '2026-10-20');
+  assert.deepEqual(r14d, { preset: '14d', start: '2026-11-22', end: '2026-12-05' });
+
+  const rAll = speedCompareMod.resolveDatePresetRange('all', '2026-12-05', '2026-10-20');
+  assert.deepEqual(rAll, { preset: 'all', start: '2026-10-20', end: '2026-12-05' });
+
+  // 周日边界测试：2026-12-06 为周日 -> 上周同样应为 2026-11-23 至 2026-11-29
+  const rSunLastWeek = speedCompareMod.resolveDatePresetRange('lastWeek', '2026-12-06', '2026-10-20');
+  assert.deepEqual(rSunLastWeek, { preset: 'lastWeek', start: '2026-11-23', end: '2026-11-29' });
+
+  // 共享状态联动验证
+  const { doc, win } = createRichMockDom();
+  const host = doc.createElement('div');
+  doc.body.appendChild(host);
+  const syncedChanges = [];
+  const samples = [
+    { callId: 'd-today', source: 'desktop', model: 'Gemini 4 Neon (High)', effort: 'High', date: '2026-12-05', outputTokens: 500, ttftSec: 1.0, streamingTps: 150, tps: 110 },
+    { callId: 'd-lastwk', source: 'desktop', model: 'Gemini 4 Neon (High)', effort: 'High', date: '2026-11-25', outputTokens: 500, ttftSec: 1.5, streamingTps: 130, tps: 95 },
+    { callId: 'd-old', source: 'desktop', model: 'Gemini 4 Neon (High)', effort: 'High', date: '2026-10-22', outputTokens: 500, ttftSec: 2.0, streamingTps: 110, tps: 80 }
+  ];
+  const cmp = speedCompareMod.mount(host, {
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    records: samples,
+    filters: { dateRange: 'all', todayStr: '2026-12-05' },
+    onDateFilterChange: (patch) => syncedChanges.push(patch)
+  });
+
+  assert.equal(cmp.getState().meta.validSpeedSamples, 3);
+  host.querySelector('[data-spd-act="date-preset"][data-val="today"]').click();
+  assert.equal(cmp.getState().meta.validSpeedSamples, 1);
+  assert.equal(syncedChanges[syncedChanges.length - 1].dateRange, 'today');
+
+  host.querySelector('[data-spd-act="date-preset"][data-val="lastWeek"]').click();
+  assert.equal(cmp.getState().meta.validSpeedSamples, 1);
+  assert.equal(cmp.getState().meta.effectiveStartDate, '2026-11-23');
+  assert.equal(cmp.getState().meta.effectiveEndDate, '2026-11-29');
+
+  // 无样本自定义区间验证
+  cmp.setDateRange('custom', '2026-11-01', '2026-11-05');
+  assert.equal(cmp.getState().meta.validSpeedSamples, 0);
+  assert.equal(cmp.getState().selectedIds.length, 1, '改时间到无样本区间时必须保留原已选档位');
+  assert.ok(host.textContent.includes('范围内无样本') || host.textContent.includes('无样本'));
+
+  // 扩大范围回使用至今自动恢复
+  cmp.setDateRange('all');
+  assert.equal(cmp.getState().meta.validSpeedSamples, 3);
+  assert.equal(cmp.getState().activeSelectedIds.length, 1, '扩大范围后原已选档位自动恢复数据');
+  cmp.destroy();
+});
+
+test('14. 双柄日期滑条拖动与键盘操作、只读指标条巡检与横向拖拽防误触', () => {
+  const dom = createRichMockDom({ width: 1200 });
+  const { doc, win } = dom;
+  const host = doc.createElement('div');
+  doc.body.appendChild(host);
+  const samples = [
+    { callId: 's1', source: 'desktop', model: 'Gemini 4 Neon (High)', effort: 'High', date: '2026-12-01', outputTokens: 500, ttftSec: 1.2, streamingTps: 140, tps: 100 },
+    { callId: 's2', source: 'desktop', model: 'Gemini 4 Neon (High)', effort: 'High', date: '2026-12-03', outputTokens: 500, ttftSec: 1.1, streamingTps: 150, tps: 110 },
+    { callId: 's3', source: 'desktop', model: 'Gemini 4 Neon (High)', effort: 'High', date: '2026-12-05', outputTokens: 500, ttftSec: 1.0, streamingTps: 160, tps: 120 }
+  ];
+  const cmp = speedCompareMod.mount(host, {
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    records: samples,
+    filters: { dateRange: 'all', todayStr: '2026-12-05' }
+  });
+
+  // 键盘右移起点手柄 2 天：2026-12-01 -> 2026-12-03
+  let hStart = host.querySelector('[data-spd-date-handle="start"]');
+  hStart.dispatchEvent({ type: 'keydown', key: 'ArrowRight' });
+  hStart = host.querySelector('[data-spd-date-handle="start"]');
+  hStart.dispatchEvent({ type: 'keydown', key: 'ArrowRight' });
+  assert.equal(cmp.getState().meta.effectiveStartDate, '2026-12-03');
+  assert.equal(cmp.getState().meta.validSpeedSamples, 2);
+
+  // 鼠标拖动终点手柄往左（clientX 映射至中间位置）
+  const hEnd = host.querySelector('[data-spd-date-handle="end"]');
+  hEnd.dispatchEvent({ type: 'pointerdown', clientX: 1200, button: 0 });
+  win.dispatchEvent({ type: 'pointermove', clientX: 600 });
+  win.dispatchEvent({ type: 'pointerup', clientX: 600 });
+  assert.equal(cmp.getState().meta.effectiveEndDate, '2026-12-03');
+  assert.equal(cmp.getState().meta.validSpeedSamples, 1);
+
+  // 只读指标条巡检（pointermove & focus）
+  const bar = host.querySelector('[data-spd-readout-bar="true"]');
+  assert.ok(bar, '首屏必须存在带巡检能力的只读指标条');
+  bar.dispatchEvent({ type: 'pointermove', clientX: 100, clientY: 100 });
+  assert.equal(bar.classList.contains('is-inspecting'), true);
+  assert.ok(host.querySelector('[data-spd-tooltip]').classList.contains('is-open'));
+  bar.dispatchEvent({ type: 'pointerleave' });
+  assert.equal(bar.classList.contains('is-inspecting'), false);
+
+  cmp.destroy();
+  assert.equal(dom.getWinListenerCount(), 0);
+});
+
+test('15. 分档标识（低/中/高/超高/默认/档位未知）、真实变体保留与分组多选选择器连续勾选', () => {
+  assert.equal(speedCompareMod.normalizeEffortKey('XHigh', ''), 'xhigh');
+  assert.equal(speedCompareMod.normalizeEffortKey('', 'Gemini 4 Neon（超高）'), 'xhigh');
+  assert.equal(speedCompareMod.normalizeEffortKey('', 'gemini-4-hydrogen-tiered-high'), 'high');
+  assert.equal(speedCompareMod.normalizeEffortKey('default', 'Model A'), 'default');
+  assert.equal(speedCompareMod.normalizeEffortKey('', 'Legacy Model Without Tier'), 'unknown');
+
+  const orchIdent = speedCompareMod.normalizeModelIdentity({ model: 'Gemini 4 Hydrogen (Orchestrator)' });
+  assert.equal(orchIdent.variant, 'Orchestrator', '非档位括号变体 Orchestrator 必须保留');
+  assert.equal(orchIdent.tierKey, 'unknown', '未指定档位时应标 unknown（档位未知）');
+
+  const records = speedCompareMod.collectSpeedLedgerRecords([
+    { callId: 't-low', source: 'desktop', model: 'Gemini 4 Neon (Low)', effort: 'Low', date: '2026-12-05', outputTokens: 500, ttftSec: 0.7, streamingTps: 190, tps: 150 },
+    { callId: 't-med', source: 'desktop', model: 'Gemini 4 Neon (Medium)', effort: 'Medium', date: '2026-12-05', outputTokens: 500, ttftSec: 1.2, streamingTps: 165, tps: 120 },
+    { callId: 't-high', source: 'desktop', model: 'Gemini 4 Neon (High)', effort: 'High', date: '2026-12-05', outputTokens: 500, ttftSec: 2.4, streamingTps: 145, tps: 95 },
+    { callId: 't-xhigh', source: 'desktop', model: 'Gemini 4 Neon (超高)', date: '2026-12-05', outputTokens: 500, ttftSec: 4.5, streamingTps: 130, tps: 75 },
+    { callId: 't-def', source: 'desktop', model: 'Claude Opus 5.5', effort: 'default', date: '2026-12-05', outputTokens: 500, ttftSec: 1.8, streamingTps: 90, tps: 70 },
+    { callId: 't-unk', source: 'desktop', model: 'Gemini 4 Argon Trial', date: '2026-12-05', outputTokens: 500, ttftSec: 1.1, streamingTps: 120, tps: 90 }
+  ]);
+
+  const { doc, win } = createRichMockDom();
+  const host = doc.createElement('div');
+  doc.body.appendChild(host);
+  const cmp = speedCompareMod.mount(host, {
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    records,
+    filters: { dateRange: 'all', todayStr: '2026-12-05' }
+  });
+
+  // 打开分组多选选择器
+  cmp.openModelPicker();
+  const picker = doc.body.querySelector('[data-spd-model-picker="true"]');
+  assert.ok(picker, '必须弹出分组模型选择器');
+  const neonGroup = picker.querySelector('[data-spd-picker-group="gemini-4-neon"]');
+  assert.ok(neonGroup, 'Gemini 4 Neon 应合并为同一分组');
+  assert.equal(neonGroup.querySelectorAll('[data-spd-picker-act="toggle-tier"]').length, 4, 'Gemini 4 Neon 组内应并排展示低/中/高/超高 4 个独立档位');
+  assert.ok(picker.textContent.includes('超高') && picker.textContent.includes('默认') && picker.textContent.includes('档位未知'));
+
+  // 一次展开连续取消并单独只选超高 + 跨模型混选（弹层不关闭）
+  cmp.applyPreset('clear');
+  cmp.openModelPicker();
+  const p2 = doc.body.querySelector('[data-spd-model-picker="true"]');
+  p2.querySelector('[data-spd-picker-act="toggle-tier"][data-id="gemini-4-neon::xhigh"]').click();
+  assert.equal(cmp.hasOpenPopover(), true, '勾选一个档位后弹层应保持打开支持连续多选');
+  assert.deepEqual(cmp.getState().selectedIds, ['gemini-4-neon::xhigh']);
+  doc.body.querySelector('[data-spd-picker-act="toggle-tier"][data-id="claude-opus-5.5::default"]').click();
+  assert.deepEqual(cmp.getState().selectedIds, ['gemini-4-neon::xhigh', 'claude-opus-5.5::default']);
+
+  // 一键全选该组有样本全部档位
+  doc.body.querySelector('[data-spd-picker-act="select-group-sampled"][data-group="gemini-4-neon"]').click();
+  assert.equal(cmp.getState().selectedIds.filter((id) => id.startsWith('gemini-4-neon::')).length, 4);
+
+  // Markdown 导出含完整「模型名 · 档位」
+  const md = cmp.exportMarkdown();
+  assert.ok(md.includes('Gemini 4 Neon · 超高') && md.includes('Claude Opus 5.5 · 默认'));
+  cmp.destroy();
+});
+
+test('16. 插件标准下拉样式对齐（零原生 select、复用 ag-ph-select-trigger、启停卸载零残留）', () => {
+  const dom = createRichMockDom({ width: 640 });
+  const { doc, win } = dom;
+  const host = doc.createElement('div');
+  doc.body.appendChild(host);
+  const cmp = speedCompareMod.mount(host, {
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    theme: 'light',
+    layoutMode: 'compact',
+    records: buildMixedLedgerSamples(),
+    filters: { dateRange: 'all', todayStr: '2026-12-05' }
+  });
+
+  // 逐视图扫描：横评全页零原生 <select>
+  for (const vid of ['quadrant', 'waterfall', 'dumbbell', 'releasebars']) {
+    cmp.setView(vid);
+    assert.equal(host.querySelectorAll('select').length, 0, `视角 ${vid} 不得残留原生 <select>`);
+    const triggers = host.querySelectorAll('.ag-ph-select-trigger');
+    assert.ok(triggers.length >= 2, `视角 ${vid} 必须复用插件标准 .ag-ph-select-trigger 控件`);
+  }
+
+  // 点击首屏排序标准下拉触发器，验证弹层挂载、主题对齐与选中更新
+  const heroSortTrig = host.querySelector('[data-spd-hero-sort="true"]');
+  assert.ok(heroSortTrig);
+  heroSortTrig.click();
+  const menu = doc.body.querySelector('[data-spd-select-menu="true"]');
+  assert.ok(menu, '点击标准下拉触发器应弹出对齐的浮层菜单');
+  assert.equal(menu.getAttribute('data-theme'), 'light', '浮层菜单应同步浅色主题');
+  menu.querySelector('[data-select-value="ttft"]').click();
+  assert.equal(cmp.getState().heroSort, 'ttft');
+  assert.equal(doc.body.querySelector('[data-spd-select-menu="true"]'), null, '选择后浮层应关闭');
+
+  // 再次打开菜单后直接调用 dispose()，验证 E 启停卸载门禁幂等且零残留
+  heroSortTrig.click();
+  assert.ok(doc.body.querySelector('[data-spd-select-menu="true"]'));
+  cmp.dispose();
+  cmp.dispose(); // 幂等重复调用安全
+  assert.equal(doc.body.querySelector('[data-spd-select-menu="true"]'), null, 'dispose 后浮层必须 100% 清理');
+  assert.equal(dom.getWinListenerCount(), 0, 'dispose 后全局监听必须归零');
 });
