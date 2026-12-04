@@ -1113,3 +1113,60 @@ test('8. 设置页交互绑定、关闭总开关子项派生禁用与恢复默�
   assert.ok(patches.length >= 4);
 });
 
+test('9. 后端持久化读写夹紧与渲染层接线完整性验证', () => {
+  const os = require('node:os');
+  const collector = require('./meter-collector.js');
+  assert.equal(typeof collector.sanitizeTypingPredictionFxPrefs, 'function');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-tfx-settings-'));
+  try {
+    const settingsPath = path.join(tmpDir, 'custom_plan_v1.json');
+    const defLoaded = collector.getPluginSettings({ settingsPath });
+    assert.deepEqual(defLoaded.typingPredictionFx, fxMod.createDefaultTypingPredictionFxConfig());
+
+    // 写入越界配置，确认后端持久化前完成夹紧与别名规范化
+    collector.savePluginSettings({
+      typingPredictionFx: {
+        enabled: true,
+        triggerMode: 'prediction-only',
+        palette: 'aurora-cyan-violet',
+        beamRange: 999,
+        beamSpread: 0.1,
+        beamAlpha: 2.5,
+        particleDensity: -3,
+        ghostOpacity: 0.99,
+        acceptSweep: false
+      }
+    }, { settingsPath });
+
+    const reloaded = collector.getPluginSettings({ settingsPath });
+    assert.deepEqual(reloaded.typingPredictionFx, {
+      enabled: true,
+      triggerMode: 'prediction-only',
+      palette: 'aurora',
+      beamRange: 420,
+      beamSpread: 0.5,
+      beamAlpha: 1.0,
+      particleDensity: 0,
+      ghostOpacity: 0.95,
+      acceptSweep: false
+    });
+
+    // null 重置回默认值
+    collector.savePluginSettings({ typingPredictionFx: null }, { settingsPath });
+    const resetLoaded = collector.getPluginSettings({ settingsPath });
+    assert.deepEqual(resetLoaded.typingPredictionFx, fxMod.createDefaultTypingPredictionFxConfig());
+
+    // 通过 buildRenderer 构建到临时目录，验证渲染层接线完整性且不污染工作树产物
+    const { buildRenderer } = require('./scripts/build-renderer.js');
+    const tmpBundlePath = path.join(tmpDir, 'meter-renderer.tmp.js');
+    buildRenderer({ rootDir: ROOT, targetFile: tmpBundlePath });
+    const built = fs.readFileSync(tmpBundlePath, 'utf8');
+    assert.ok(built.includes('AGTypingPredictionFx'), '构建产物必须包含 AGTypingPredictionFx');
+    assert.ok(built.includes('ag-ns-sec-typing-fx'), '构建产物必须包含设置页打字预测光效分组');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+

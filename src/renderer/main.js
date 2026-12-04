@@ -110,7 +110,7 @@
         } catch { }
       });
       // 同步清理旧实例遗留的自有辅助容器与遮罩属性，防止热重载后残留 visibility:hidden 导致纯黑内容区
-      document.querySelectorAll('[data-om-aux-stage], [data-om-aux-fallback-host], #ag-aux-native-tab-wrap, [data-ag-composer-glow], #ag-composer-glow-styles').forEach(node => {
+      document.querySelectorAll('[data-om-aux-stage], [data-om-aux-fallback-host], #ag-aux-native-tab-wrap, [data-ag-composer-glow], #ag-composer-glow-styles, [data-ag-typing-fx], #ag-typing-fx-styles').forEach(node => {
         try { node.remove?.(); } catch { }
       });
       document.querySelectorAll('[data-ag-aux-native-occluded="true"]').forEach(node => {
@@ -1360,6 +1360,9 @@
       }
       if (!targetNode && typeof composerGlowCtrl !== 'undefined' && composerGlowCtrl && typeof composerGlowCtrl.notifyThemeChange === 'function') {
         composerGlowCtrl.notifyThemeChange();
+      }
+      if (!targetNode && typeof typingPredictionFxCtrl !== 'undefined' && typingPredictionFxCtrl && typeof typingPredictionFxCtrl.notifyThemeChange === 'function') {
+        typingPredictionFxCtrl.notifyThemeChange();
       }
       if (!targetNode && typeof hostSettingsCtrl !== 'undefined' && hostSettingsCtrl && typeof hostSettingsCtrl.getComposerGlowPageRoot === 'function') {
         const cgRoot = hostSettingsCtrl.getComposerGlowPageRoot();
@@ -12591,6 +12594,9 @@
         if (typeof composerGlowCtrl !== 'undefined' && composerGlowCtrl && typeof composerGlowCtrl.syncTargets === 'function') {
           composerGlowCtrl.syncTargets();
         }
+        if (typeof typingPredictionFxCtrl !== 'undefined' && typingPredictionFxCtrl && typeof typingPredictionFxCtrl.syncTargets === 'function') {
+          typingPredictionFxCtrl.syncTargets();
+        }
       } catch { }
     }
   }
@@ -13256,6 +13262,9 @@
       if (tabsRoot && tabsRoot.style) tabsRoot.style.zIndex = String(CONTEXT_PANEL_STACK_LEVEL + 1);
       if (typeof composerGlowCtrl !== 'undefined' && composerGlowCtrl && typeof composerGlowCtrl.setChatViewHidden === 'function') {
         composerGlowCtrl.setChatViewHidden(activeSessionViewTab !== 'chat');
+      }
+      if (typeof typingPredictionFxCtrl !== 'undefined' && typingPredictionFxCtrl && typeof typingPredictionFxCtrl.setChatViewHidden === 'function') {
+        typingPredictionFxCtrl.setChatViewHidden(activeSessionViewTab !== 'chat');
       }
     } catch { }
   }
@@ -35938,6 +35947,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (savedComposerGlow && typeof applyComposerGlowConfig === 'function' && composerGlowUserEditSeq === 0) {
           applyComposerGlowConfig(savedComposerGlow, { persist: false, broadcast: false, fromHostRestore: true });
         }
+        const savedTypingPredictionFx = settingsRes.typingPredictionFx || settingsRes.uiPreferences?.typingPredictionFx;
+        if (savedTypingPredictionFx && typeof applyTypingPredictionFxConfig === 'function' && typingPredictionFxUserEditSeq === 0) {
+          applyTypingPredictionFxConfig(savedTypingPredictionFx, { persist: false, broadcast: false, fromHostRestore: true });
+        }
         hasCompletedStartupRestore = true;
       } else {
         try {
@@ -36625,6 +36638,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   /* @INSERT_CONTEXT_SETTINGS_UI_MODULE */
   /* @INSERT_HOST_SETTINGS_MODULE */
   /* @INSERT_COMPOSER_GLOW_MODULE */
+  /* @INSERT_TYPING_PREDICTION_FX_MODULE */
   /* @INSERT_SIDEBAR_ACCOUNT_MODULE */
   const COMPOSER_GLOW_MOD = (typeof globalThis !== 'undefined' && globalThis.AGComposerGlow)
     || (typeof window !== 'undefined' && window.AGComposerGlow)
@@ -36819,6 +36833,181 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     };
     activeDisposers.add(disposeComposerGlowHook);
     earlyDisposeHooks.push(disposeComposerGlowHook);
+  }
+  const TYPING_PREDICTION_FX_MOD = (typeof globalThis !== 'undefined' && globalThis.AGTypingPredictionFx)
+    || (typeof window !== 'undefined' && window.AGTypingPredictionFx)
+    || null;
+  const TYPING_PREDICTION_FX_LOCAL_KEY = TYPING_PREDICTION_FX_MOD?.TYPING_PREDICTION_FX_STORAGE_KEY || 'ag_typing_prediction_fx_prefs_v1';
+  const normalizeTypingPredictionFxLocal = (raw) => (
+    typeof TYPING_PREDICTION_FX_MOD?.normalizeTypingPredictionFxConfig === 'function'
+      ? TYPING_PREDICTION_FX_MOD.normalizeTypingPredictionFxConfig(raw)
+      : {
+        enabled: true,
+        triggerMode: 'always-focus',
+        palette: 'starlight',
+        beamRange: 250,
+        beamSpread: 1.0,
+        beamAlpha: 0.78,
+        particleDensity: 1.0,
+        ghostOpacity: 0.78,
+        acceptSweep: true
+      }
+  );
+  let typingPredictionFxUserEditSeq = 0;
+  let typingPredictionFxPersistTimer = null;
+  let typingPredictionFxChannel = null;
+  let typingPredictionFxCtrl = null;
+
+  function readInitialTypingPredictionFxConfig() {
+    try {
+      const hostBoot = (typeof window !== 'undefined' && window.__AGContextMeterSettings)
+        || (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterSettings);
+      const fromHost = hostBoot?.typingPredictionFx || hostBoot?.uiPreferences?.typingPredictionFx || null;
+      if (fromHost && typeof fromHost === 'object') {
+        return normalizeTypingPredictionFxLocal(fromHost);
+      }
+    } catch { }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const raw = localStorage.getItem(TYPING_PREDICTION_FX_LOCAL_KEY);
+        if (raw) return normalizeTypingPredictionFxLocal(JSON.parse(raw));
+      }
+    } catch { }
+    return normalizeTypingPredictionFxLocal(null);
+  }
+
+  let typingPredictionFxConfig = readInitialTypingPredictionFxConfig();
+
+  function flushPersistTypingPredictionFxNow() {
+    if (typingPredictionFxPersistTimer) {
+      clearTimeout(typingPredictionFxPersistTimer);
+      typingPredictionFxPersistTimer = null;
+    }
+    const snapshot = normalizeTypingPredictionFxLocal(typingPredictionFxConfig);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(TYPING_PREDICTION_FX_LOCAL_KEY, JSON.stringify(snapshot));
+      }
+    } catch { }
+    if (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge()) {
+      return saveSettingsPayloadBridge({ typingPredictionFx: snapshot });
+    }
+    return Promise.resolve({ ok: true, localOnly: true });
+  }
+
+  function schedulePersistTypingPredictionFx() {
+    if (typingPredictionFxPersistTimer) {
+      clearTimeout(typingPredictionFxPersistTimer);
+    }
+    typingPredictionFxPersistTimer = setTimeout(() => {
+      typingPredictionFxPersistTimer = null;
+      void flushPersistTypingPredictionFxNow();
+    }, 150);
+  }
+
+  function applyTypingPredictionFxConfig(nextRaw, opts = {}) {
+    const isPatch = opts.isPatch === true;
+    const merged = isPatch
+      ? { ...typingPredictionFxConfig, ...(nextRaw && typeof nextRaw === 'object' ? nextRaw : {}) }
+      : nextRaw;
+    typingPredictionFxConfig = normalizeTypingPredictionFxLocal(merged);
+    if (!opts.fromHostRestore && !opts.fromCrossView) {
+      typingPredictionFxUserEditSeq += 1;
+    }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(TYPING_PREDICTION_FX_LOCAL_KEY, JSON.stringify(typingPredictionFxConfig));
+      }
+    } catch { }
+    try {
+      if (typeof window !== 'undefined' && window.__AGContextMeterSettings && typeof window.__AGContextMeterSettings === 'object') {
+        window.__AGContextMeterSettings.typingPredictionFx = { ...typingPredictionFxConfig };
+        if (window.__AGContextMeterSettings.uiPreferences && typeof window.__AGContextMeterSettings.uiPreferences === 'object') {
+          window.__AGContextMeterSettings.uiPreferences.typingPredictionFx = { ...typingPredictionFxConfig };
+        }
+      }
+    } catch { }
+    if (typingPredictionFxCtrl && typeof typingPredictionFxCtrl.setConfig === 'function') {
+      typingPredictionFxCtrl.setConfig(typingPredictionFxConfig);
+    }
+    if (opts.broadcast !== false) {
+      try {
+        typingPredictionFxChannel?.postMessage?.({ type: 'typingPredictionFxUpdate', config: typingPredictionFxConfig });
+      } catch { }
+    }
+    if (opts.persist !== false) {
+      if (opts.immediatePersist === true) {
+        void flushPersistTypingPredictionFxNow();
+      } else {
+        schedulePersistTypingPredictionFx();
+      }
+    }
+    syncHostSettingsUi();
+    return { ...typingPredictionFxConfig };
+  }
+
+  function resetTypingPredictionFxConfig() {
+    const defCfg = typeof TYPING_PREDICTION_FX_MOD?.createDefaultTypingPredictionFxConfig === 'function'
+      ? TYPING_PREDICTION_FX_MOD.createDefaultTypingPredictionFxConfig()
+      : normalizeTypingPredictionFxLocal(null);
+    showNativeSettingsToast(t('typingPredictionFx.reset.done'));
+    return applyTypingPredictionFxConfig(defCfg, { isPatch: false, persist: true, immediatePersist: true, broadcast: true });
+  }
+
+  function onTypingPredictionFxStorageSync(ev) {
+    if (state.disposed || !ev || ev.key !== TYPING_PREDICTION_FX_LOCAL_KEY || !ev.newValue) return;
+    try {
+      const parsed = JSON.parse(ev.newValue);
+      applyTypingPredictionFxConfig(parsed, { isPatch: false, persist: false, broadcast: false, fromCrossView: true });
+    } catch { }
+  }
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', onTypingPredictionFxStorageSync);
+  }
+  if (typeof BroadcastChannel === 'function') {
+    try {
+      typingPredictionFxChannel = new BroadcastChannel('ag_typing_prediction_fx_channel');
+      typingPredictionFxChannel.onmessage = (ev) => {
+        if (state.disposed) return;
+        if (ev?.data?.type === 'typingPredictionFxUpdate' && ev.data.config) {
+          applyTypingPredictionFxConfig(ev.data.config, { isPatch: false, persist: false, broadcast: false, fromCrossView: true });
+        }
+      };
+    } catch {
+      typingPredictionFxChannel = null;
+    }
+  }
+
+  if (TYPING_PREDICTION_FX_MOD && typeof TYPING_PREDICTION_FX_MOD.createTypingPredictionFxController === 'function') {
+    typingPredictionFxCtrl = TYPING_PREDICTION_FX_MOD.createTypingPredictionFxController({
+      document: typeof document !== 'undefined' ? document : null,
+      window: typeof window !== 'undefined' ? window : null,
+      initialConfig: typingPredictionFxConfig,
+      getIsLightTheme: () => isLightWorkspaceThemeNow(),
+      getExtraEditors: () => {
+        try {
+          const panes = typeof discoverVisibleSessionPanes === 'function' ? discoverVisibleSessionPanes() : [];
+          return panes.map((p) => p?.composerEl).filter(Boolean);
+        } catch {
+          return [];
+        }
+      }
+    });
+    try { typingPredictionFxCtrl.start(); } catch { }
+    const disposeTypingPredictionFxHook = () => {
+      if (typingPredictionFxPersistTimer) {
+        clearTimeout(typingPredictionFxPersistTimer);
+        typingPredictionFxPersistTimer = null;
+      }
+      try { window?.removeEventListener?.('storage', onTypingPredictionFxStorageSync); } catch { }
+      try { typingPredictionFxChannel?.close?.(); } catch { }
+      typingPredictionFxChannel = null;
+      try { typingPredictionFxCtrl?.dispose?.(); } catch { }
+      typingPredictionFxCtrl = null;
+    };
+    activeDisposers.add(disposeTypingPredictionFxHook);
+    earlyDisposeHooks.push(disposeTypingPredictionFxHook);
   }
   let nsHostToastText = '';
   let nsHostToastTimer = null;
@@ -38435,6 +38624,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (composerGlowCtrl && typeof composerGlowCtrl.setHostOverlayHidden === 'function') {
           composerGlowCtrl.setHostOverlayHidden(hostSettingsModalOpen);
         }
+        if (typingPredictionFxCtrl && typeof typingPredictionFxCtrl.setHostOverlayHidden === 'function') {
+          typingPredictionFxCtrl.setHostOverlayHidden(hostSettingsModalOpen);
+        }
         if (hostSettingsModalOpen) {
           syncHostAccentCssVar?.({ force: true });
           void refreshHostAccentFromConfigBridge?.();
@@ -38680,7 +38872,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             autoCheckUpdate: Boolean(autoCheckUpdate),
             betaChannel: Boolean(allowBetaUpdates),
             hostGuardEnabled: Boolean(currentHostGuardStatus?.enabled),
-            hostInstallPath: hostInstallPathDirty ? hostInstallPathDraft : String(currentHostInstallPathState?.customPath || hostInstallPathDraft || '')
+            hostInstallPath: hostInstallPathDirty ? hostInstallPathDraft : String(currentHostInstallPathState?.customPath || hostInstallPathDraft || ''),
+            typingPredictionFx: { ...typingPredictionFxConfig }
           },
           colors: {
             panelBg: typeof getEffectiveSlotColor === 'function' ? getEffectiveSlotColor('panelBg') : '#181818',
@@ -38848,6 +39041,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         };
       },
       onNativeSettingChange: (key, value) => {
+        if (key === 'typingPredictionFxPatch' && value && typeof value === 'object') {
+          applyTypingPredictionFxConfig(value, { isPatch: true, persist: true, broadcast: true });
+          return;
+        }
         if (key === 'themeMode') {
           if (['auto', 'light', 'dark'].includes(value)) {
             void setPluginThemeMode(value, { persist: true, syncHost: true, source: 'hostSettings' });
@@ -39200,6 +39397,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         showNativeSettingsToast(t('settings.colors.resetAll'));
       },
       onNativeAction: (actionName, payload) => {
+        if (actionName === 'resetTypingPredictionFx') {
+          resetTypingPredictionFxConfig();
+          return;
+        }
         if (actionName === 'checkUpdate') void checkAppUpdate(true, 'host-settings');
         else if (actionName === 'hostGuardCheck') void refreshHostGuardStatus();
         else if (actionName === 'hostGuardRecover') void runHostGuardToggleOrAction('recover');
@@ -58620,6 +58821,16 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       simulateContextLostForTest: () => composerGlowCtrl?.simulateContextLostForTest?.(),
       simulateContextRestoredForTest: () => composerGlowCtrl?.simulateContextRestoredForTest?.(),
       flushPersistForTest: () => flushPersistComposerGlowNow()
+    },
+    typingPredictionFx: {
+      getConfig: () => ({ ...typingPredictionFxConfig }),
+      setConfig: (patch, opts = {}) => applyTypingPredictionFxConfig(patch, { isPatch: opts.replace !== true, persist: opts.persist !== false, immediatePersist: opts.immediatePersist === true, broadcast: opts.broadcast !== false }),
+      resetConfig: () => resetTypingPredictionFxConfig(),
+      getMetrics: () => (typingPredictionFxCtrl ? typingPredictionFxCtrl.getMetrics() : null),
+      resetMetrics: () => (typingPredictionFxCtrl ? typingPredictionFxCtrl.resetMetrics() : undefined),
+      syncTargets: () => (typingPredictionFxCtrl ? typingPredictionFxCtrl.syncTargets() : 0),
+      setReducedMotionForTest: (val) => typingPredictionFxCtrl?.setReducedMotionForTest?.(val),
+      flushPersistForTest: () => flushPersistTypingPredictionFxNow()
     },
     applyInheritedHotReloadStateForTest: (saved) => applyInheritedHotReloadState(saved),
     formatNativeSlashCommandPayloadForTest: (cmd) => formatNativeSlashCommandPayload(cmd),

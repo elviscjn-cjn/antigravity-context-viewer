@@ -31,6 +31,15 @@ const {
 } = (function () {
   'use strict';
 
+  function resolveTypingPredictionFxHelper() {
+    if (typeof globalThis !== 'undefined' && globalThis.AGTypingPredictionFx) return globalThis.AGTypingPredictionFx;
+    if (typeof window !== 'undefined' && window.AGTypingPredictionFx) return window.AGTypingPredictionFx;
+    if (typeof require === 'function') {
+      try { return require('./typing-prediction-fx.js'); } catch { }
+    }
+    return null;
+  }
+
   function byId(root, id) {
     if (!root || !id) return null;
     if (typeof root.getElementById === 'function') {
@@ -2546,7 +2555,7 @@ svg[hidden] {
 #ag-ns-header-hub[hidden] {
   display: none !important;
 }
-` + (typeof AG_UI_FEEDBACK_CSS === 'string' ? ('\n' + AG_UI_FEEDBACK_CSS) : '');
+` + (typeof AG_UI_FEEDBACK_CSS === 'string' ? ('\n' + AG_UI_FEEDBACK_CSS) : '') + (resolveTypingPredictionFxHelper()?.buildTypingPredictionSettingsCss?.() || '');
   }
 
   function buildNativeSettingsPageHtml() {
@@ -2788,6 +2797,7 @@ svg[hidden] {
       </div>
     </div>
   </div>
+` + (resolveTypingPredictionFxHelper()?.buildTypingPredictionSettingsHtml?.() || '') + `
 
   <!-- 子页 2：顶栏与胶囊 -->
   <div id="ag-ns-sec-topbar" class="ag-ns-group" data-group-area="topbar" data-ag-ns-subpage="topbar" hidden>
@@ -4434,6 +4444,26 @@ svg[hidden] {
         });
       })(actionBtns[n]);
     }
+
+    var tfxHelper = resolveTypingPredictionFxHelper();
+    if (tfxHelper && typeof tfxHelper.initTypingPredictionSettings === 'function') {
+      tfxHelper.initTypingPredictionSettings(root, {
+        onPatch: function (patch) {
+          if (typeof callbacks?.onTypingPredictionFxChange === 'function') {
+            callbacks.onTypingPredictionFxChange(patch);
+          } else {
+            onSettingChange('typingPredictionFxPatch', patch);
+          }
+        },
+        onReset: function () {
+          if (typeof callbacks?.onTypingPredictionFxReset === 'function') {
+            callbacks.onTypingPredictionFxReset();
+          } else {
+            onAction('resetTypingPredictionFx', null);
+          }
+        }
+      });
+    }
   }
 
   // 太阳 / 月亮切换的粒子爆发：只动 transform 与 opacity；减少动态效果时不生成粒子
@@ -4894,6 +4924,13 @@ svg[hidden] {
 
     var cacheDesc = byId(root, 'ag-ns-cache-size-desc');
     if (cacheDesc && status.cacheDescText) cacheDesc.textContent = status.cacheDescText;
+
+    var tfxHelper = resolveTypingPredictionFxHelper();
+    if (tfxHelper && typeof tfxHelper.renderTypingPredictionSettings === 'function' && settings.typingPredictionFx) {
+      tfxHelper.renderTypingPredictionSettings(root, settings.typingPredictionFx, {
+        lang: data.lang || settings.panelLanguage || 'zh-CN'
+      });
+    }
 
     if (data.toastMessage) showToast(root, data.toastMessage);
   }
@@ -8368,6 +8405,16 @@ svg[hidden] {
       expandTarget: 'colors-drawer',
       keywords: ['reset colors', '重置颜色', '恢复默认颜色', '跟随主题']
     });
+    var tfxHelperForSearch = resolveTypingPredictionFxHelper();
+    if (tfxHelperForSearch && typeof tfxHelperForSearch.buildTypingPredictionSearchEntries === 'function') {
+      var tfxEntries = tfxHelperForSearch.buildTypingPredictionSearchEntries({
+        tx: tx,
+        sectionTitle: tx('typingPredictionFx.group.title', '打字预测光效')
+      });
+      for (var tfi = 0; tfi < tfxEntries.length; tfi++) {
+        add(tfxEntries[tfi]);
+      }
+    }
     add({
       id: 'appearance.clientLanguage',
       label: tx('ns.clientLang.title', 'Antigravity 客户端界面语言'),
