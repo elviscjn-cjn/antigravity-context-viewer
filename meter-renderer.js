@@ -29825,26 +29825,41 @@ function translateBackendText(text) {
     || trimmed.match(/^刷新 Token 失败 \(HTTP (\d+)\)\s*[:：，,]\s*(.+)$/);
   if (refreshTokenMatch) {
     const status = refreshTokenMatch[1];
-    return currentPanelLanguage === 'en'
-      ? `Account sign-in expired or credential mismatch (HTTP ${status}). Please click "Re-authorize with Google" to sign in again.`
-      : `刷新權杖失敗 (HTTP ${status})，登入憑證已失效或用戶端不符，請點選「立即重新授權」或「新增帳號」重新登入。`;
+    // 仅认证类失败（400/401/403）才提示重新授权；限流/服务故障等可重试失败保留原始原因，不指令用户点不存在的重新授权按钮
+    const isAuthStatus = status === '400' || status === '401' || status === '403';
+    if (isAuthStatus) {
+      if (currentPanelLanguage === 'zh-TW') {
+        return `刷新權杖失敗 (HTTP ${status})，登入憑證已失效或用戶端不符，請點選「立即重新授權」或「新增帳號」重新登入。`;
+      }
+      const btnLabel = t('accounts.reauthOAuthBtn') || 'Re-authorize with Google';
+      return `Account sign-in expired or credential mismatch (HTTP ${status}). Please click "${btnLabel}" to sign in again.`;
+    }
+    const cause = (refreshTokenMatch[3] || refreshTokenMatch[2] || '').trim();
+    if (currentPanelLanguage === 'zh-TW') {
+      return `刷新權杖失敗 (HTTP ${status})${cause ? `：${translateBackendText(cause)}` : ''}，請稍後再試。`;
+    }
+    return `Token refresh failed (HTTP ${status})${cause ? `: ${translateBackendText(cause)}` : ''}. Please try again later.`;
   }
   const grantRevokedMatch = trimmed.match(/^登录授权已过期或被撤销 \(HTTP (\d+)(?::\s*([^)]+))?\)，请点击「立即重新授权」重新完成 Google 登录$/);
   if (grantRevokedMatch) {
     const status = grantRevokedMatch[1];
-    return currentPanelLanguage === 'en'
-      ? `Google sign-in expired or revoked (HTTP ${status}). Click "Re-authorize with Google" to sign in again.`
-      : `登入授權已過期或被撤銷 (HTTP ${status})，請點選「立即重新授權」重新完成 Google 登入。`;
+    if (currentPanelLanguage === 'zh-TW') {
+      return `登入授權已過期或被撤銷 (HTTP ${status})，請點選「立即重新授權」重新完成 Google 登入。`;
+    }
+    const btnLabel = t('accounts.reauthOAuthBtn') || 'Re-authorize with Google';
+    return `Google sign-in expired or revoked (HTTP ${status}). Click "${btnLabel}" to sign in again.`;
   }
   const authInvalidSwitchMatch = trimmed.match(/^(\S+?)\s+(?:登录授权已失效，请重新完成 Google 登录授权后再切换|授权已失效 \((.+?)\)，请重新授权后再切号)$/);
   if (authInvalidSwitchMatch) {
     const acct = authInvalidSwitchMatch[1];
-    return currentPanelLanguage === 'en'
-      ? `Sign-in for ${acct} has expired. Re-authorize with Google before switching.`
-      : `${acct} 登入授權已失效，請重新完成 Google 登入授權後再切換。`;
+    if (currentPanelLanguage === 'zh-TW') {
+      return `${acct} 登入授權已失效，請重新完成 Google 登入授權後再切換。`;
+    }
+    const btnLabel = t('accounts.reauthOAuthBtn') || 'Re-authorize with Google';
+    return `Sign-in for ${acct} has expired. Click "${btnLabel}" before switching.`;
   }
-  // 防止英文模式下未知中文后端文本泄漏造成中英混杂拼接
-  if (currentPanelLanguage === 'en' && /[\u4e00-\u9fa5]/.test(trimmed)) {
+  // 防止非中文模式下未知中文后端文本泄漏造成中英混杂拼接
+  if (currentPanelLanguage !== 'zh-CN' && currentPanelLanguage !== 'zh-TW' && /[\u4e00-\u9fa5]/.test(trimmed)) {
     return 'Backend operation failed (see desktop log for details)';
   }
   return str;
@@ -161864,7 +161879,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '9024c67a4578e1a2',
+    buildId: 'bec6d34f54ba4157',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

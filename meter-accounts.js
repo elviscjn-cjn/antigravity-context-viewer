@@ -165,17 +165,29 @@ function resolveAllAntigravityOAuthConfigs(options = {}) {
       source: 'explicit_option'
     }];
   }
-  const envId = String(process.env.ANTIGRAVITY_OAUTH_CLIENT_ID || process.env.AG_OAUTH_CLIENT_ID || '').trim();
-  const envSec = String(process.env.ANTIGRAVITY_OAUTH_CLIENT_SECRET || process.env.AG_OAUTH_CLIENT_SECRET || '').trim();
-  if (envId && envSec) {
-    return [{
-      key: 'environment',
-      clientId: envId,
-      clientSecret: envSec,
-      source: 'environment'
-    }];
-  }
-  const pairs = getHostBinaryOAuthPairs(options);
+  const customConfigs = Array.isArray(options.oauthClientConfigs)
+    ? options.oauthClientConfigs.filter((c) => c && typeof c.clientId === 'string' && c.clientId.trim() && typeof c.clientSecret === 'string' && c.clientSecret.trim())
+    : [];
+  const pairs = customConfigs.length
+    ? customConfigs.map((c, idx) => ({
+      key: String(c.key || `custom_${idx}`).trim(),
+      clientId: c.clientId.trim(),
+      clientSecret: c.clientSecret.trim(),
+      source: c.source || 'explicit_configs'
+    }))
+    : (() => {
+      const envId = String(process.env.ANTIGRAVITY_OAUTH_CLIENT_ID || process.env.AG_OAUTH_CLIENT_ID || '').trim();
+      const envSec = String(process.env.ANTIGRAVITY_OAUTH_CLIENT_SECRET || process.env.AG_OAUTH_CLIENT_SECRET || '').trim();
+      if (envId && envSec) {
+        return [{
+          key: 'environment',
+          clientId: envId,
+          clientSecret: envSec,
+          source: 'environment'
+        }];
+      }
+      return getHostBinaryOAuthPairs(options);
+    })();
   if (!pairs.length) return [];
 
   const preferredKey = typeof options.oauthClientKey === 'string' ? options.oauthClientKey.trim() : '';
@@ -2658,6 +2670,7 @@ function createAccountsManager(options = {}) {
   const oauthResolveOpts = {
     oauthClientId: options.oauthClientId,
     oauthClientSecret: options.oauthClientSecret,
+    oauthClientConfigs: options.oauthClientConfigs,
     languageServerPath: options.languageServerPath
   };
 

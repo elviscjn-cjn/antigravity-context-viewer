@@ -4333,3 +4333,212 @@ test('locked oauthClientKey 遇到 invalid_grant 不被 fallback 客户端 401 U
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('PR #191 回归：推断绑定企业账号允许回退至正确客户端、显式验证绑定加锁不回退、429/503/网络错误保留原因且 20 语言文案无繁体泄漏', async () => {
+  const tmpRoot = makeTempDir('acm-pr191-matrix-');
+  const dualConfigs = [
+    { key: 'antigravity_default', clientId: 'cid-default', clientSecret: 'sec-default' },
+    { key: 'antigravity_enterprise', clientId: 'cid-enterprise', clientSecret: 'sec-enterprise' }
+  ];
+  try {
+    // 1) 导入企业账号但被推断为 antigravity_default (oauthClientKeyVerified: false)：
+    //    default 报 invalid_grant 时继续尝试 enterprise 客户端并成功刷新，刷新后升级为已验证绑定
+    const state1 = path.join(tmpRoot, 's1');
+    fs.mkdirSync(state1, { recursive: true });
+    fs.writeFileSync(path.join(state1, 'accounts_v1.json'), JSON.stringify({
+      version: 1,
+      activeAccountEmail: 'active@example.com',
+      accounts: {
+        'active@example.com': {
+          email: 'active@example.com',
+          source: 'oauth_login',
+          oauthClientKey: 'antigravity_default',
+          oauthClientKeyVerified: true,
+          credential: { accessToken: 'a-tok', refreshToken: 'a-ref', expiresAt: new Date(Date.now() + 3600000).toISOString() },
+          authInvalid: false
+        },
+        'corp@example.com': {
+          email: 'corp@example.com',
+          source: 'client_import',
+          oauthClientKey: 'antigravity_default',
+          oauthClientKeyVerified: false,
+          credential: { accessToken: 'old-corp', refreshToken: 'corp-ref', expiresAt: '2020-01-01T00:00:00.000Z' },
+          authInvalid: false
+        }
+      }
+    }));
+    const triedClients1 = [];
+    const mgr1 = accountsMod.createAccountsManager({
+      stateDir: state1,
+      oauthClientConfigs: dualConfigs,
+      credentialStore: makeMockCredStore(),
+      directBackupAccountQuotaQueryEnabled: true,
+      fetch: async (url, init) => {
+        const params = new URLSearchParams(String(init?.body || ''));
+        const cid = params.get('client_id');
+        triedClients1.push(cid);
+        if (cid === 'cid-default') {
+          return { ok: false, status: 400, text: async () => JSON.stringify({ error: 'invalid_grant', error_description: 'Token has been expired or revoked.' }) };
+        }
+        if (cid === 'cid-enterprise') {
+          return { ok: true, status: 200, text: async () => JSON.stringify({ access_token: 'corp-fresh-tok', expires_in: 3600 }) };
+        }
+        return { ok: false, status: 400, text: async () => '{}' };
+      },
+      getHostUserStatus: async () => ({ email: 'corp@example.com' }),
+      restartLanguageServers: async () => ({ ok: true })
+    });
+    const freshCorp = await mgr1.ensureFreshTokenForAccount('corp@example.com');
+    assert.equal(freshCorp.accessToken, 'corp-fresh-tok');
+    assert.deepEqual(triedClients1, ['cid-default', 'cid-enterprise'], '推断绑定应回退尝试企业客户端');
+    const savedCorp = mgr1.loadStore().accounts['corp@example.com'];
+    assert.equal(savedCorp.oauthClientKey, 'antigravity_enterprise');
+    assert.equal(savedCorp.oauthClientKeyVerified, true, '刷新成功后应确立已验证客户端绑定');
+    assert.equal(savedCorp.authInvalid, false);
+
+    // 2) 已验证绑定 (oauthClientKeyVerified: true) 遇到 invalid_grant 时立即加锁，不再回退到次级客户端
+    const triedClients2 = [];
+    const mgr2 = accountsMod.createAccountsManager({
+      stateDir: state1,
+      oauthClientConfigs: dualConfigs,
+      credentialStore: makeMockCredStore(),
+      directBackupAccountQuotaQueryEnabled: true,
+      fetch: async (url, init) => {
+        const params = new URLSearchParams(String(init?.body || ''));
+        triedClients2.push(params.get('client_id'));
+        return { ok: false, status: 400, text: async () => JSON.stringify({ error: 'invalid_grant', error_description: 'Token revoked' }) };
+      },
+      getHostUserStatus: async () => ({ email: 'active@example.com' }),
+      restartLanguageServers: async () => ({ ok: true })
+    });
+    // 将已验证绑定的 corp 凭据设为过期再触发切换
+    const st2 = mgr2.loadStore();
+    st2.accounts['corp@example.com'].credential.expiresAt = '2020-01-01T00:00:00.000Z';
+    mgr2.saveStore(st2);
+    const swRevoked = await mgr2.switchActiveAccount('corp@example.com');
+    assert.equal(swRevoked.ok, false);
+    assert.equal(swRevoked.authInvalid, true);
+    assert.equal(swRevoked.needsReauth, true);
+    assert.deepEqual(triedClients2, ['cid-enterprise'], '已验证绑定遇到 invalid_grant 后不得回退尝试其他客户端');
+
+    // 3) 推断绑定两个客户端都失败（先 invalid_grant，后 401 invalid_client）仍保留最初 invalid_grant 原因
+    const state3 = path.join(tmpRoot, 's3');
+    fs.mkdirSync(state3, { recursive: true });
+    fs.writeFileSync(path.join(state3, 'accounts_v1.json'), JSON.stringify({
+      version: 1,
+      accounts: {
+        'bothfail@example.com': {
+          email: 'bothfail@example.com',
+          source: 'client_import',
+          oauthClientKey: 'antigravity_default',
+          oauthClientKeyVerified: false,
+          credential: { accessToken: 'old', refreshToken: 'bad-ref', expiresAt: '2020-01-01T00:00:00.000Z' },
+          authInvalid: false
+        }
+      }
+    }));
+    const triedClients3 = [];
+    const mgr3 = accountsMod.createAccountsManager({
+      stateDir: state3,
+      oauthClientConfigs: dualConfigs,
+      credentialStore: makeMockCredStore(),
+      directBackupAccountQuotaQueryEnabled: true,
+      fetch: async (url, init) => {
+        const cid = new URLSearchParams(String(init?.body || '')).get('client_id');
+        triedClients3.push(cid);
+        if (cid === 'cid-default') {
+          return { ok: false, status: 400, text: async () => JSON.stringify({ error: 'invalid_grant', error_description: 'Token revoked' }) };
+        }
+        return { ok: false, status: 401, text: async () => JSON.stringify({ error: 'invalid_client', error_description: 'Unauthorized' }) };
+      },
+      getHostUserStatus: async () => ({ email: 'active@example.com' }),
+      restartLanguageServers: async () => ({ ok: true })
+    });
+    const swBothFail = await mgr3.switchActiveAccount('bothfail@example.com');
+    assert.deepEqual(triedClients3, ['cid-default', 'cid-enterprise']);
+    assert.equal(swBothFail.ok, false);
+    assert.equal(swBothFail.authInvalid, true);
+    assert.equal(swBothFail.needsReauth, true);
+    assert.match(swBothFail.error, /登录授权已过期或被撤销/);
+
+    // 4) 429 限流、503 服务不可用、普通网络错误：不标记 authInvalid / needsReauth，保留对应原因
+    for (const [label, mockFn, expectRe] of [
+      ['429', async () => ({ ok: false, status: 429, text: async () => JSON.stringify({ error: 'rate_limit_exceeded', error_description: 'Too Many Requests' }) }), /HTTP 429.*Too Many Requests/],
+      ['503', async () => ({ ok: false, status: 503, text: async () => JSON.stringify({ error: 'service_unavailable', error_description: 'Service Temporarily Unavailable' }) }), /HTTP 503.*Service Temporarily Unavailable/],
+      ['network', async () => { const e = new Error('connect ETIMEDOUT 142.250.0.1:443'); e.code = 'ETIMEDOUT'; throw e; }, /ETIMEDOUT/]
+    ]) {
+      const sDir = path.join(tmpRoot, `err_${label}`);
+      fs.mkdirSync(sDir, { recursive: true });
+      const mgrErr = accountsMod.createAccountsManager({
+        stateDir: sDir,
+        oauthClientConfigs: dualConfigs,
+        credentialStore: makeMockCredStore(),
+        directBackupAccountQuotaQueryEnabled: true,
+        fetch: mockFn,
+        getHostUserStatus: async () => ({ email: 'active@example.com' }),
+        restartLanguageServers: async () => ({ ok: true })
+      });
+      mgrErr.addAccountWithCredential({
+        email: `u_${label}@example.com`,
+        accessToken: 'old',
+        refreshToken: `ref-${label}`,
+        expiresAt: '2020-01-01T00:00:00.000Z'
+      });
+      const swErr = await mgrErr.switchActiveAccount(`u_${label}@example.com`);
+      assert.equal(swErr.ok, false, `${label} 应切号失败`);
+      assert.equal(swErr.authInvalid, false, `${label} 不得误标 authInvalid`);
+      assert.equal(swErr.needsReauth, false, `${label} 不得误弹重新授权入口`);
+      assert.match(swErr.error, expectRe, `${label} 应保留真实原因`);
+    }
+
+    // 5) 20 种面板语言 translateBackendText 校验：
+    //    401/400 展示重新授权引导；429/503 保留原因且不提示重新授权；非中文 18 种语言绝不泄漏繁体中文
+    const vm = require('vm');
+    const i18nSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'i18n.js'), 'utf8');
+    const localeDir = path.join(__dirname, 'src', 'renderer', 'locales');
+    const bundles = {};
+    for (const f of fs.readdirSync(localeDir)) {
+      if (f.endsWith('.json')) {
+        bundles[f.replace(/\.json$/, '')] = JSON.parse(fs.readFileSync(path.join(localeDir, f), 'utf8'));
+      }
+    }
+    const sandbox = {
+      console,
+      window: {},
+      globalThis: {},
+      PANEL_LOCALE_BUNDLES: bundles
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(`${i18nSrc}\nglobalThis.__TEST_I18N__ = { PANEL_LANGUAGES, setPanelLanguage: (c) => { currentPanelLanguage = c; }, translateBackendText, t };`, sandbox);
+    const { PANEL_LANGUAGES, setPanelLanguage, translateBackendText } = sandbox.globalThis.__TEST_I18N__;
+    assert.equal(PANEL_LANGUAGES.length, 20, '应覆盖全部 20 种面板语言');
+
+    const msg401 = '刷新 Token 失败 (HTTP 401: Unauthorized)，登录凭据已失效或客户端不匹配，请点击「立即重新授权」或「添加账号」重新登录';
+    const msg429 = '刷新 Token 失败 (HTTP 429): Too Many Requests';
+    const msg503 = '刷新 Token 失败 (HTTP 503): Service Temporarily Unavailable';
+    const msgGrant = '登录授权已过期或被撤销 (HTTP 400: Token has been expired or revoked.)，请点击「立即重新授权」重新完成 Google 登录';
+
+    for (const langObj of PANEL_LANGUAGES) {
+      const code = langObj.code;
+      setPanelLanguage(code);
+      const out401 = translateBackendText(msg401);
+      const out429 = translateBackendText(msg429);
+      const out503 = translateBackendText(msg503);
+      const outGrant = translateBackendText(msgGrant);
+      assert.ok(out401.includes('401'), `${code} 401 提示应含状态码`);
+      assert.ok(out429.includes('429') && out429.includes('Too Many Requests'), `${code} 429 应保留状态码与原因`);
+      assert.ok(out503.includes('503') && out503.includes('Service Temporarily Unavailable'), `${code} 503 应保留状态码与原因`);
+      assert.ok(outGrant.includes('400'), `${code} invalid_grant 应含状态码`);
+      assert.doesNotMatch(out429, /Re-authorize|重新授权|重新授權/, `${code} 429 不得误提示重新授权`);
+      assert.doesNotMatch(out503, /Re-authorize|重新授权|重新授權/, `${code} 503 不得误提示重新授权`);
+      if (code !== 'zh-CN' && code !== 'zh-TW') {
+        assert.doesNotMatch(out401, /刷新權杖|憑證|請點選/, `${code} 401 不得回退到繁体中文`);
+        assert.doesNotMatch(out429, /刷新權杖|請稍後再試/, `${code} 429 不得回退到繁体中文`);
+        assert.doesNotMatch(out503, /刷新權杖|請稍後再試/, `${code} 503 不得回退到繁体中文`);
+        assert.doesNotMatch(outGrant, /登入授權|撤銷/, `${code} invalid_grant 不得回退到繁体中文`);
+      }
+    }
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
