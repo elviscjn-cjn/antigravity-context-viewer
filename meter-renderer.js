@@ -96628,6 +96628,73 @@ function createHostSettingsController(deps = {}) {
     }
   }
 
+  let instructionsRow = null;
+
+  function syncPersonalInstructions(pane) {
+    if (typeof deps.personalInstructions !== 'function') return;
+    const permissions = pane.querySelector?.('#agent-permissions');
+    if (!permissions) return;
+    const card = permissions.querySelector('.agy-card') || permissions;
+    if (instructionsRow?.parentElement === card) return;
+    instructionsRow?.remove();
+    const row = document.createElement('section');
+    instructionsRow = row;
+    row.className = 'ag-personal-instructions';
+    const zh = /^zh/i.test(getSnapshot()?.lang || 'zh-CN');
+    const label = (cn, en) => zh ? cn : en;
+    const title = label('自定义回复指令', 'Custom reply instructions');
+    row.innerHTML = `<div class="ag-instructions-heading"><strong></strong><button type="button" aria-expanded="false" aria-controls="ag-instructions-editor"></button></div>
+      <p class="ag-instructions-hint"></p><div id="ag-instructions-editor" hidden>
+      <textarea rows="4" spellcheck="true"></textarea><div class="ag-instructions-actions"><button type="button"></button><button type="button"></button></div></div>
+      <span role="status" aria-live="polite"></span>`;
+    const [edit, cancel, save] = row.querySelectorAll('button');
+    const editor = row.querySelector('#ag-instructions-editor');
+    const input = row.querySelector('textarea');
+    const status = row.querySelector('[role="status"]');
+    row.querySelector('strong').textContent = title;
+    row.querySelector('p').textContent = label('为这台电脑上的对话设置语言、语气或回答格式。', 'Choose the language, tone or format for conversations on this computer.');
+    edit.textContent = label('编辑指令', 'Edit instructions');
+    cancel.textContent = label('取消', 'Cancel');
+    save.textContent = label('保存', 'Save');
+    input.setAttribute('aria-label', title);
+    input.placeholder = label('例如：用中文回答，先给结论，再说明原因。', 'For example, answer in English and start with the conclusion.');
+    let previous = '';
+    function expanded(open) {
+      editor.hidden = !open;
+      edit.hidden = open;
+      edit.setAttribute('aria-expanded', String(open));
+      if (open) input.focus(); else edit.focus();
+    }
+    function failure(result) {
+      if (result?.code === 'size') return label('指令过长，请缩短后再保存。', 'Shorten the instructions and save again.');
+      if (result?.code === 'conflict') return label('规则文件已被修改。请复制草稿，取消后重新打开。', 'The rule file changed. Copy your draft, cancel, and reopen.');
+      return label('无法读写指令文件，请重试。', 'Could not access the instructions file. Please try again.');
+    }
+    edit.onclick = async () => {
+      edit.disabled = true;
+      status.textContent = '';
+      try {
+        const result = await deps.personalInstructions({ action: 'read' });
+        if (!result?.ok) { status.textContent = failure(result); return; }
+        input.value = previous = result.text;
+        expanded(true);
+      } catch { status.textContent = failure(); }
+      finally { edit.disabled = false; }
+    };
+    cancel.onclick = () => { status.textContent = ''; expanded(false); };
+    save.onclick = async () => {
+      save.disabled = cancel.disabled = input.disabled = true;
+      try {
+        const result = await deps.personalInstructions({ action: 'save', previous, text: input.value });
+        if (!result?.ok) { status.textContent = failure(result); return; }
+        expanded(false);
+        status.textContent = result.text ? label('已保存', 'Saved') : label('已清空', 'Cleared');
+      } catch { status.textContent = failure(); }
+      finally { save.disabled = cancel.disabled = input.disabled = false; }
+    };
+    card.prepend(row);
+  }
+
   function syncComposerGlowPreviewState() {
     if (!glowPageEl) return;
     const cgRoot = glowPageShadow || glowPageEl;
@@ -96700,6 +96767,15 @@ function createHostSettingsController(deps = {}) {
       }`;
     style.textContent = `
       ${alignedNavCss}
+      .ag-personal-instructions { padding: .65rem .8rem; color: inherit; }
+      .ag-instructions-heading, .ag-instructions-actions { display: flex; align-items: center; gap: .5rem; }
+      .ag-instructions-heading { justify-content: space-between; }
+      .ag-instructions-heading strong { font-weight: 500; }
+      .ag-personal-instructions p, .ag-personal-instructions [role=status] { font-size: .875em; color: var(--muted-foreground, currentColor); margin: .2rem 0; }
+      .ag-personal-instructions button { font: inherit; color: inherit; border: 0; border-radius: .5rem; background: var(--secondary, rgba(128,128,128,.15)); cursor: pointer; padding: .25rem .7rem; }
+      .ag-personal-instructions textarea { font: inherit; box-sizing: border-box; color: inherit; border: 1px solid var(--border, #aaa); border-radius: .5rem; background: transparent; padding: .6rem; width: 100%; margin-top: .5rem; resize: vertical; }
+      .ag-instructions-actions { justify-content: end; margin-top: .35rem; }
+      .ag-personal-instructions [hidden] { display: none !important; }
       [data-ag-hs-custom-active="true"] button[id^="settings-nav-item-"],
       [data-ag-hs-custom-active="true"] button[data-testid^="settings-nav-item-"],
       [data-ag-hs-custom-active="true"] [role="tab"]:not(#${NAV_ID}):not(#${NAV_COMPACT_ID}):not(#${NAV_ACCOUNTS_ID}):not(#${NAV_GLOW_ID}),
@@ -96822,7 +96898,7 @@ function createHostSettingsController(deps = {}) {
     ) return true;
     return Boolean(
       typeof node.closest === 'function' &&
-      node.closest(`#ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host, #ag-sidebar-account-host, #${NAV_ID}, #${NAV_COMPACT_ID}, #${NAV_ACCOUNTS_ID}, #${NAV_GLOW_ID}, #${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, #${PAGE_GLOW_ID}, [${NAV_WRAPPER_ATTR}="true"], [${NAV_COMPACT_WRAPPER_ATTR}="true"], [${NAV_ACCOUNTS_WRAPPER_ATTR}="true"], [${NAV_GLOW_WRAPPER_ATTR}="true"], [data-ag-search-result="true"], [data-ag-search-fallback-list="true"]`)
+      node.closest(`.ag-personal-instructions, #ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host, #ag-sidebar-account-host, #${NAV_ID}, #${NAV_COMPACT_ID}, #${NAV_ACCOUNTS_ID}, #${NAV_GLOW_ID}, #${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, #${PAGE_GLOW_ID}, [${NAV_WRAPPER_ATTR}="true"], [${NAV_COMPACT_WRAPPER_ATTR}="true"], [${NAV_ACCOUNTS_WRAPPER_ATTR}="true"], [${NAV_GLOW_WRAPPER_ATTR}="true"], [data-ag-search-result="true"], [data-ag-search-fallback-list="true"]`)
     );
   }
 
@@ -99282,6 +99358,7 @@ function createHostSettingsController(deps = {}) {
     if (glowPageEl.parentElement !== contentPane) {
       contentPane.appendChild(glowPageEl);
     }
+    if (!hostSelected) syncPersonalInstructions(contentPane);
     setHiddenSafe(pageEl, !(hostSelected && activeCustomPage === 'settings'));
     setHiddenSafe(compactPageEl, !(hostSelected && activeCustomPage === 'compaction'));
     setHiddenSafe(accountsPageEl, !(hostSelected && activeCustomPage === 'accounts'));
@@ -99427,6 +99504,7 @@ function createHostSettingsController(deps = {}) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    instructionsRow?.remove();
     clearSearchFocusHighlight();
     removeInjectedSearchItems(activeSearchResultsEl);
     setSearchActiveFlags(false, false);
@@ -107370,6 +107448,14 @@ if (typeof module !== 'undefined' && module.exports) {
           diagError: backendStatus.lastError || quotaState.error || null,
           formatVersion: formatDisplayVersion
         };
+      },
+      personalInstructions: async (payload) => {
+        const api = window.contextMeterAPI;
+        const { result } = await callBackendWithPriority({
+          ipcCall: api?.personalInstructions ? () => api.personalInstructions(payload) : null,
+          liveRoute: '/personal-instructions', liveBody: payload
+        });
+        return result;
       },
       getCompactionProgressSnapshot: () => buildCompactionProgressSnapshot(),
       getAccountsPageSnapshot: () => buildHostAccountsPageSnapshot(),
@@ -162184,7 +162270,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '979fe23af1bdd836',
+    buildId: 'b992db5783197d45',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
