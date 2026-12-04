@@ -1132,3 +1132,131 @@ test('10. 构建后 meter-renderer.js 沙箱集成：setPlanTier、跨区解耦�
 
   api.dispose();
 });
+
+test('11. 第三轮第 3 项：3D 滚轮点击全部 7 大洲筛选不关窗、按住拖出卡片松手不关窗且防误确认、真正外部点击关闭', () => {
+  const dom = createRichTestDom();
+  let confirmedItems = [];
+  const ps = core.resolveEffectivePlanStatus(
+    { status: 'identified', tierKey: 'ultra_20x', tierName: 'Google AI Ultra 20x', email: 'wheel@example.invalid' },
+    { subscriptionCountry: 'US', subscriptionRegion: 'US', region: 'US', subscriptionCurrency: 'USD', currency: 'USD', priceMode: 'preset' }
+  );
+  const ctrl = redesign.createPlanPageRedesignController({
+    win: dom.win,
+    doc: dom.doc,
+    getShadowRoots: () => [dom.rootShadow],
+    getEl: (id) => dom.elementsById.get(id) || null,
+    getCore: () => core,
+    getLang: () => 'zh-CN',
+    getTheme: () => 'dark',
+    getPlanStatus: () => ps,
+    onSelectBillingCountry: (item) => confirmedItems.push(item.code)
+  });
+  ctrl.bindDomEvents();
+
+  const wheel = ctrl.openWheel('country', dom.elementsById.get('direct-region-trigger'));
+  assert.ok(wheel, '必须打开 3D 滚轮');
+
+  // 1) 点击全部 7 个大洲/地区分组按钮，绝不误关窗口
+  const chips = wheel.chipsEl.querySelectorAll('.ag-pw-chip');
+  assert.equal(chips.length, 7, '应存在全部 7 个大洲/地区分组按钮');
+  for (const chip of chips) {
+    const grp = chip.getAttribute('data-grp');
+    dom.doc.dispatchDoc('pointerdown', { target: chip, composedPath: () => [chip, wheel.chipsEl, wheel.cardEl] });
+    wheel.chipsEl.dispatch('click', { target: chip, composedPath: () => [chip, wheel.chipsEl, wheel.cardEl] });
+    dom.doc.dispatchDoc('pointerup', { target: chip, composedPath: () => [chip, wheel.chipsEl, wheel.cardEl] });
+    dom.doc.dispatchDoc('click', { target: chip, composedPath: () => [chip, wheel.chipsEl, wheel.cardEl] });
+    assert.ok(ctrl.getActiveWheel(), `点击大洲分组 ${grp} 后滚轮必须保持打开`);
+    assert.equal(wheel.group, grp);
+  }
+  // 切回 all 以便拖拽测试有足够条目
+  const allChip = chips[0];
+  wheel.chipsEl.dispatch('click', { target: allChip, composedPath: () => [allChip, wheel.chipsEl, wheel.cardEl] });
+  assert.ok(wheel.items.length > 10);
+
+  // 2) 在滚轮视口内 pointerdown -> 拖出卡片外松手 -> 触发外部合成 click，绝不关窗且不误确认
+  const startPos = wheel.pos;
+  dom.doc.dispatchDoc('pointerdown', { target: wheel.vpEl, composedPath: () => [wheel.vpEl, wheel.cardEl] });
+  wheel.vpEl.dispatch('pointerdown', { button: 0, clientX: 180, clientY: 220, pointerId: 7 });
+  assert.ok(wheel.vpEl.classList.contains('is-dragging'), '拖拽中视口应带 is-dragging 状态类');
+  wheel.vpEl.dispatch('pointermove', { clientX: 180, clientY: 110, pointerId: 7 });
+  assert.ok(wheel.pos > startPos + 1, '向上拖动应平滑增加滚轮位移');
+  assert.equal(wheel.dragMoved, true);
+  // 拖出卡片边界松手
+  const outsideNode = dom.doc.createElement('div');
+  dom.doc.dispatchDoc('pointerup', { target: outsideNode, composedPath: () => [outsideNode, dom.doc.body] });
+  wheel.vpEl.dispatch('pointerup', { pointerId: 7 });
+  assert.equal(wheel.vpEl.classList.contains('is-dragging'), false, '松手后应移除 is-dragging');
+  // 紧接着松手产生的外部合成 click
+  dom.doc.dispatchDoc('click', { target: outsideNode, composedPath: () => [outsideNode, dom.doc.body] });
+  assert.ok(ctrl.getActiveWheel(), '滚轮内按下并拖出边界松手产生的合成 click 绝不能关闭滚轮');
+  assert.equal(ctrl.isWheelPointerActive(), true, '松手保护窗内 isWheelPointerActive 应返回 true 防止 dropdown.js 误关');
+  // 拖拽后紧接着 item click 不应误确认
+  const firstItemNode = wheel.nodes[0];
+  if (firstItemNode) firstItemNode.dispatch('click', { target: firstItemNode });
+  assert.equal(confirmedItems.length, 0, '拖拽松手后的合成 click 不得误触确认选择');
+
+  // 3) 等保护窗过期后，真正在外部点击（pointerdown + click 均在外部）应正常关闭
+  ctrl.closeWheel({ restoreFocus: false });
+  const wheel2 = ctrl.openWheel('country', dom.elementsById.get('direct-region-trigger'));
+  assert.ok(wheel2);
+  dom.doc.dispatchDoc('pointerdown', { target: outsideNode, composedPath: () => [outsideNode, dom.doc.body] });
+  dom.doc.dispatchDoc('pointerup', { target: outsideNode, composedPath: () => [outsideNode, dom.doc.body] });
+  dom.doc.dispatchDoc('click', { target: outsideNode, composedPath: () => [outsideNode, dom.doc.body] });
+  assert.equal(ctrl.getActiveWheel(), null, '起点与点击均在滚轮外时应正常关闭弹窗');
+
+  // 4) 验证 dropdown.js 已接入 composedPath 与 isEventInsidePlanWheelOrDropdown 保护
+  const dropdownSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'dropdown.js'), 'utf8');
+  assert.match(dropdownSrc, /function isEventInsidePlanWheelOrDropdown/, 'dropdown.js 必须使用统一 composedPath 滚轮防误关检查');
+  assert.match(dropdownSrc, /ag-pw-card/, 'dropdown.js 必须放行 .ag-pw-card 路径');
+  assert.match(dropdownSrc, /isWheelPointerActive/, 'dropdown.js 必须尊重滚轮拖拽保护窗');
+
+  ctrl.dispose();
+});
+
+test('12. 第三轮第 4 项：共享金属铁牌 API 准确区分付费与 Free 档位、生成深浅主题与预设 CSS 并派发实时材质同步事件', () => {
+  const m20 = redesign.resolveAccountVisualTierMeta(
+    { email: 'a@example.com', isActive: true, planLabel: 'Google AI Ultra' },
+    { email: 'a@example.com', planTierOverride: 'ultra_20x', multiplier: 20 },
+    core
+  );
+  assert.equal(m20.visualTier, 'ultra20');
+  assert.equal(m20.badgeLabel, '20x ULTRA');
+  assert.equal(m20.isPaid, true);
+
+  const m5 = redesign.resolveAccountVisualTierMeta(
+    { email: 'b@example.com', isActive: false, planLabel: 'Google AI Ultra 5x' },
+    null,
+    core
+  );
+  assert.equal(m5.visualTier, 'ultra5');
+  assert.equal(m5.badgeLabel, '5x ULTRA');
+  assert.equal(m5.isPaid, true);
+
+  const mPro = redesign.resolveAccountVisualTierMeta(
+    { email: 'c@example.com', isActive: false, tierCode: 'PRO', planLabel: 'Google AI Pro' },
+    null,
+    core
+  );
+  assert.equal(mPro.visualTier, 'pro');
+  assert.equal(mPro.badgeLabel, '1x PRO');
+  assert.equal(mPro.isPaid, true);
+
+  const mFree = redesign.resolveAccountVisualTierMeta(
+    { email: 'd@example.com', isActive: false, tierCode: 'FREE', planLabel: 'Free' },
+    null,
+    core
+  );
+  assert.equal(mFree.visualTier, 'free');
+  assert.equal(mFree.badgeLabel, 'FREE');
+  assert.equal(mFree.isPaid, false);
+
+  const mUnk = redesign.resolveAccountVisualTierMeta({ email: 'e@example.com', isActive: false }, null, core);
+  assert.equal(mUnk.unknown, true);
+  assert.equal(mUnk.isPaid, false);
+
+  const sharedCss = redesign.buildMetallicTierBadgeCss({ scope: '', lightScope: ':host([data-theme="light"])' });
+  assert.match(sharedCss, /data-tier="ultra20"/);
+  assert.match(sharedCss, /data-platinum-preset="pt950"/);
+  assert.match(sharedCss, /data-gold-preset="neon"/);
+  assert.match(sharedCss, /repeating-linear-gradient\(118deg/);
+});

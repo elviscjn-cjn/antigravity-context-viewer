@@ -1,4 +1,39 @@
-function closeAllDropdowns(exceptWrap = null) {
+function isEventInsidePlanWheelOrDropdown(e) {
+  try {
+    if (
+      typeof planPageRedesignCtrl !== 'undefined'
+      && planPageRedesignCtrl
+      && typeof planPageRedesignCtrl.isWheelPointerActive === 'function'
+      && planPageRedesignCtrl.isWheelPointerActive()
+    ) {
+      return true;
+    }
+  } catch { }
+  const path = typeof e?.composedPath === 'function' ? e.composedPath() : null;
+  if (Array.isArray(path) && path.length > 0) {
+    for (const node of path) {
+      if (!node) continue;
+      if (node.classList && (
+        node.classList.contains('ag-dropdown-wrapper')
+        || node.classList.contains('ag-pw-card')
+        || node.classList.contains('ag-plan-wheel-floating')
+      )) {
+        return true;
+      }
+      if (typeof node.hasAttribute === 'function' && node.hasAttribute('data-plan-wheel-overlay')) {
+        return true;
+      }
+    }
+  }
+  try {
+    if (e?.target?.closest?.('.ag-dropdown-wrapper, .ag-pw-card, .ag-plan-wheel-floating, [data-plan-wheel-overlay]')) {
+      return true;
+    }
+  } catch { }
+  return false;
+}
+
+function closeAllDropdowns(exceptWrap = null, opts = {}) {
   const roots = typeof getPluginSearchRoots === 'function'
     ? getPluginSearchRoots()
     : [(typeof shadow !== 'undefined' && shadow && shadow.querySelectorAll) ? shadow : (typeof document !== 'undefined' ? document : null)].filter(Boolean);
@@ -18,11 +53,19 @@ function closeAllDropdowns(exceptWrap = null) {
       closeValidEndDatePicker();
     }
   }
-  try {
-    if (typeof planPageRedesignCtrl !== 'undefined' && planPageRedesignCtrl && typeof planPageRedesignCtrl.closeWheel === 'function') {
-      planPageRedesignCtrl.closeWheel({ restoreFocus: false });
-    }
-  } catch { }
+  if (!opts?.keepWheel) {
+    try {
+      const wheelActive = Boolean(
+        typeof planPageRedesignCtrl !== 'undefined'
+        && planPageRedesignCtrl
+        && typeof planPageRedesignCtrl.isWheelPointerActive === 'function'
+        && planPageRedesignCtrl.isWheelPointerActive()
+      );
+      if (!wheelActive && typeof planPageRedesignCtrl !== 'undefined' && planPageRedesignCtrl && typeof planPageRedesignCtrl.closeWheel === 'function') {
+        planPageRedesignCtrl.closeWheel({ restoreFocus: false });
+      }
+    } catch { }
+  }
 }
 
 function initDropdownController(cfg) {
@@ -1455,17 +1498,17 @@ initDirectCountryDropdown();
 initDirectRegionDropdown();
 initDirectCurrencyDropdown();
 
-// 全局点击外部关闭所有下拉
+// 全局点击外部关闭所有下拉（使用 composedPath 避开 Shadow DOM 穿透与 3D 滚轮浮层）
 if (typeof shadow !== 'undefined' && shadow && shadow.addEventListener) {
   shadow.addEventListener('click', (e) => {
-    if (!e.target?.closest?.('.ag-dropdown-wrapper')) {
+    if (!isEventInsidePlanWheelOrDropdown(e)) {
       closeAllDropdowns();
     }
   });
 }
 if (typeof document !== 'undefined' && document.addEventListener) {
   document.addEventListener('click', (e) => {
-    if (!e.target?.closest?.('.ag-dropdown-wrapper')) {
+    if (!isEventInsidePlanWheelOrDropdown(e)) {
       closeAllDropdowns();
     }
   });
@@ -1640,11 +1683,11 @@ function syncAllNativeSelectDropdowns() {
 
 syncAllNativeSelectDropdowns();
 
-// 点击外部自动收起下拉浮层（closeAllDropdowns 同步更新 aria-expanded）
+// 点击外部自动收起下拉浮层（closeAllDropdowns 同步更新 aria-expanded，路径命中 3D 滚轮浮层时绝不误关）
 if (typeof document !== 'undefined' && document.addEventListener) {
   document.addEventListener('click', (e) => {
     try {
-      if (!e.target?.closest?.('.ag-dropdown-wrapper')) {
+      if (!isEventInsidePlanWheelOrDropdown(e)) {
         closeAllDropdowns();
       }
     } catch { }

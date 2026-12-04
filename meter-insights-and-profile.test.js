@@ -2210,3 +2210,223 @@ test('个人主页每月三视图与五套色阶方向修复：三视图切换�
   assert.equal(cMount2.querySelector('[data-om-hm-month-color-row="true"]'), null, '非每月视图抽屉不得显示月度配色行');
   cCtrl2.destroy();
 });
+
+test('第三轮第 4 项：侧栏左下角账号胶囊呈现四档金属铁牌并跟随白金/彩金材质预设实时同步', () => {
+  const { doc, win } = createMockDom();
+  const planRedesign = require('./src/renderer/plan-page-redesign.js');
+  const prevRedesign = globalThis.AGPlanPageRedesign;
+  globalThis.AGPlanPageRedesign = planRedesign;
+
+  const attachShadowPoly = (node) => {
+    node.attachShadow = () => {
+      const sr = doc.createElement('shadow-root');
+      sr.activeElement = null;
+      node.shadowRoot = sr;
+      return sr;
+    };
+    return node;
+  };
+  const origCreate = doc.createElement;
+  doc.createElement = (tag) => {
+    const el = attachShadowPoly(origCreate(tag));
+    let _rawHtml = '';
+    Object.defineProperty(el, 'innerHTML', {
+      get: () => _rawHtml,
+      set: (val) => {
+        _rawHtml = String(val || '');
+        el.children = [];
+        if (_rawHtml.includes('ag-sa-anchor')) {
+          const anchor = origCreate('div'); anchor.id = 'ag-sa-anchor';
+          const trig = origCreate('button'); trig.id = 'ag-sa-trigger';
+          const avBtn = origCreate('button'); avBtn.id = 'ag-sa-avatar-btn';
+          const av = origCreate('span'); av.id = 'ag-sa-avatar';
+          const avTxt = origCreate('span'); avTxt.id = 'ag-sa-avatar-text';
+          const dot = origCreate('span'); dot.id = 'ag-sa-status-dot';
+          av.appendChild(avTxt); av.appendChild(dot);
+          avBtn.appendChild(av);
+          const nm = origCreate('span'); nm.id = 'ag-sa-name';
+          const pl = origCreate('span'); pl.id = 'ag-sa-plan';
+          const sb = origCreate('span'); sb.id = 'ag-sa-sub';
+          trig.appendChild(nm); trig.appendChild(pl); trig.appendChild(sb);
+          anchor.appendChild(avBtn);
+          anchor.appendChild(trig);
+          el.appendChild(anchor);
+        } else if (_rawHtml.includes('ag-sa-popover')) {
+          const pop = origCreate('div'); pop.id = 'ag-sa-popover'; pop.hidden = true;
+          const ttl = origCreate('span'); ttl.id = 'ag-sa-pop-title';
+          const cnt = origCreate('span'); cnt.id = 'ag-sa-pop-count';
+          const list = origCreate('div'); list.id = 'ag-sa-list';
+          const pill = origCreate('div'); pill.id = 'ag-sa-hover-pill';
+          list.appendChild(pill);
+          const fb = origCreate('div'); fb.id = 'ag-sa-feedback';
+          const bProf = origCreate('button'); bProf.id = 'ag-sa-act-profile';
+          const bRef = origCreate('button'); bRef.id = 'ag-sa-act-refresh';
+          const bAdd = origCreate('button'); bAdd.id = 'ag-sa-act-add';
+          const bAcc = origCreate('button'); bAcc.id = 'ag-sa-act-accounts';
+          const bSet = origCreate('button'); bSet.id = 'ag-sa-act-settings';
+          pop.appendChild(ttl); pop.appendChild(cnt); pop.appendChild(list); pop.appendChild(fb);
+          pop.appendChild(bProf); pop.appendChild(bRef); pop.appendChild(bAdd); pop.appendChild(bAcc); pop.appendChild(bSet);
+          el.appendChild(pop);
+        }
+      }
+    });
+    return el;
+  };
+
+  const prevDoc = global.document;
+  const prevWin = global.window;
+  global.document = doc;
+  global.window = win;
+
+  try {
+    const sidebarFooter = doc.createElement('div');
+    sidebarFooter.getBoundingClientRect = () => ({ left: 0, top: 680, width: 240, height: 48 });
+    const nativeSettingsBtn = doc.createElement('button');
+    nativeSettingsBtn.setAttribute('data-testid', 'settings-button');
+    sidebarFooter.appendChild(nativeSettingsBtn);
+    doc.body.appendChild(sidebarFooter);
+
+    let stateObj = {
+      accounts: [{ accountId: 'a1', email: 'u20@example.com', name: 'UltraUser', tierCode: 'ULTRA', planLabel: 'Google AI Ultra', isActive: true }],
+      activeAccount: { accountId: 'a1', email: 'u20@example.com', name: 'UltraUser', tierCode: 'ULTRA', planLabel: 'Google AI Ultra', isActive: true },
+      planStatus: { email: 'u20@example.com', planTierOverride: 'ultra_20x', multiplier: 20 },
+      planUiPrefs: { platinumPreset: 'warm18k', goldPreset: 'rose' }
+    };
+
+    const ctrl = createSidebarAccountController({
+      t: (k) => k,
+      getState: () => stateObj
+    });
+    assert.equal(ctrl.start({ watchDom: false }), true);
+
+    const planBadge = ctrl.getShadowRoot().getElementById('ag-sa-plan');
+    assert.equal(planBadge.textContent, '20x ULTRA');
+    assert.equal(planBadge.getAttribute('data-tier'), 'ultra20');
+    assert.equal(planBadge.getAttribute('data-gold-preset'), 'rose');
+    assert.ok(planBadge.className.includes('ag-plan-tier-badge'));
+
+    // 切换彩金预设为 neon，验证侧栏铁牌实时同步
+    stateObj = { ...stateObj, planUiPrefs: { platinumPreset: 'pt950', goldPreset: 'neon' } };
+    ctrl.render(true);
+    assert.equal(planBadge.getAttribute('data-gold-preset'), 'neon');
+    assert.equal(planBadge.getAttribute('data-platinum-preset'), 'pt950');
+
+    // 切换为 Free 账号，验证哑光钛灰 FREE 铁牌
+    stateObj = {
+      accounts: [{ accountId: 'a2', email: 'free@example.com', name: 'FreeUser', tierCode: 'FREE', planLabel: 'Free', isActive: true }],
+      activeAccount: { accountId: 'a2', email: 'free@example.com', name: 'FreeUser', tierCode: 'FREE', planLabel: 'Free', isActive: true },
+      planStatus: { email: 'free@example.com', tierKey: 'free' },
+      planUiPrefs: { platinumPreset: 'warm18k', goldPreset: 'rose' }
+    };
+    ctrl.render(true);
+    assert.equal(planBadge.textContent, 'FREE');
+    assert.equal(planBadge.getAttribute('data-tier'), 'free');
+
+    ctrl.dispose();
+    ctrl.dispose(); // 幂等
+  } finally {
+    global.document = prevDoc;
+    global.window = prevWin;
+    globalThis.AGPlanPageRedesign = prevRedesign;
+  }
+});
+
+test('第三轮第 4 项：个人用量主页 Google 彩色头像圆环区分付费/Free、头部金属铁牌与第 6 子页「套餐设置」独立迁入', async () => {
+  const planRedesign = require('./src/renderer/plan-page-redesign.js');
+  const prevRedesign = globalThis.AGPlanPageRedesign;
+  globalThis.AGPlanPageRedesign = planRedesign;
+
+  const { doc, win } = createMockDom();
+  const sidebar = doc.createElement('aside');
+  const custBtn = doc.createElement('button');
+  custBtn.setAttribute('data-testid', 'plugins-button');
+  custBtn.textContent = 'Customizations';
+  sidebar.appendChild(custBtn);
+  const mainPane = doc.createElement('main');
+  mainPane.setAttribute('data-testid', 'main-content');
+  doc.body.appendChild(sidebar);
+  doc.body.appendChild(mainPane);
+
+  let currentPlan = {
+    email: 'paid@example.com',
+    tierKey: 'ultra',
+    planTierOverride: 'ultra_20x',
+    multiplier: 20,
+    tierName: 'Google AI Ultra 20x',
+    priceMode: 'preset',
+    subscriptionCountry: 'EU',
+    subscriptionCurrency: 'EUR',
+    actualPricePaid: 219.99,
+    planUiPrefs: { platinumPreset: 'warm18k', goldPreset: 'rose' }
+  };
+  let currentAccounts = [
+    { accountId: 'paid', accountScopeKey: 'paid', email: 'paid@example.com', name: 'PaidUser', tierCode: 'ULTRA', planLabel: 'Google AI Ultra 20x', isActive: true },
+    { accountId: 'free', accountScopeKey: 'free', email: 'free@example.com', name: 'FreeUser', tierCode: 'FREE', planLabel: 'Free', isActive: false }
+  ];
+  const mountCalls = [];
+
+  try {
+    const ctrl = insightsMod.createSidebarInsightsHostController({
+      document: doc,
+      window: win,
+      lang: 'zh-CN',
+      accountState: { accounts: currentAccounts, activeAccount: currentAccounts[0] },
+      tokenData: buildSampleTokenData(),
+      getPlanStatus: () => currentPlan,
+      mountPlanEditor: (mountEl, opts) => {
+        mountCalls.push({ mountEl, opts });
+        return { destroy: () => { } };
+      }
+    });
+    ctrl.syncMount('zh-CN');
+
+    // 1) 打开个人用量主页默认在 Token 统计页：付费账号带 Google 彩色圆环 + 20x ULTRA 铁牌，且首屏不再堆套餐卡片
+    ctrl.openProfileHome({ subtab: 'tokens' });
+    const profileEl = doc.getElementById('ag-profile-home-page');
+    assert.ok(profileEl, '个人用量主页容器必须存在');
+    const ringEl = profileEl.querySelector('[data-ag-ph-avatar-ring="true"]');
+    assert.ok(ringEl && ringEl.getAttribute('data-paid-ring') === 'true', '付费账号必须展示 Google 彩色头像圆环');
+    const heroBadge = profileEl.querySelector('[data-om-ph-hero-tier-badge="true"]');
+    assert.ok(heroBadge, '头部邮箱右侧必须展示金属铁牌');
+    assert.equal(heroBadge.textContent, '20x ULTRA');
+    assert.equal(heroBadge.getAttribute('data-tier'), 'ultra20');
+    assert.ok(heroBadge.className.includes('ag-plan-tier-badge'));
+
+    // 导航栏必须存在全部 6 个子页签，第 6 个为「套餐设置」
+    const subtabBtns = profileEl.querySelectorAll('[data-om-ph-subtab]');
+    assert.deepEqual(
+      subtabBtns.map((b) => b.getAttribute('data-om-ph-subtab')),
+      ['tokens', 'models', 'cost', 'requests', 'cache', 'plan']
+    );
+    assert.equal(subtabBtns[5].textContent, '套餐设置');
+    assert.equal(profileEl.querySelector('[data-om-ph-plan-price="true"]'), null, 'Token 统计子页不得再堆套餐价格大卡片');
+
+    // 2) 外部通过 section: 'plan-price' 跳转，自动切到「套餐设置」子页并默认展开编辑器
+    const openRes = ctrl.openProfileHome({ section: 'plan-price' });
+    assert.equal(openRes.subtab, 'plan', 'section=plan-price 必须自动切到 plan 独立子页');
+    assert.ok(profileEl.querySelector('[data-om-ph-subview="plan"]'), '必须渲染套餐设置独立视图');
+    assert.ok(profileEl.querySelector('[data-om-ph-plan-price="true"]'), '套餐设置独立子页必须承载套餐价格卡片');
+    await new Promise((r) => setTimeout(r, 10));
+    assert.ok(mountCalls.length >= 1, '套餐设置子页必须挂载套餐编辑器');
+    assert.equal(mountCalls[mountCalls.length - 1].opts?.defaultExpanded, true, '套餐设置独立子页挂载编辑器时必须默认展开');
+
+    // 3) 切换为 Free 账号，验证无彩色头像圆环 + FREE 铁牌
+    currentPlan = { email: 'free@example.com', tierKey: 'free', tierName: 'Free', priceMode: 'preset' };
+    ctrl.openProfileHome({ subtab: 'tokens', accountScope: 'free' });
+    const freeRing = profileEl.querySelector('[data-ag-ph-avatar-ring="true"]');
+    assert.equal(freeRing.getAttribute('data-paid-ring'), 'false', 'Free 账号绝不显示 Google 彩色头像圆环');
+    const freeBadge = profileEl.querySelector('[data-om-ph-hero-tier-badge="true"]');
+    assert.equal(freeBadge.textContent, 'FREE');
+    assert.equal(freeBadge.getAttribute('data-tier'), 'free');
+
+    // 4) 校验 zh-TW / en 导航栏第 6 子页签文案
+    ctrl.syncMount('zh-TW');
+    assert.equal(profileEl.querySelector('[data-om-ph-subtab="plan"]').textContent, '套餐設定');
+    ctrl.syncMount('en');
+    assert.equal(profileEl.querySelector('[data-om-ph-subtab="plan"]').textContent, 'Plan Settings');
+
+    ctrl.destroy();
+  } finally {
+    globalThis.AGPlanPageRedesign = prevRedesign;
+  }
+});
