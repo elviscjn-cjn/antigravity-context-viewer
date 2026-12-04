@@ -56,7 +56,9 @@
       cacheNone: '无缓存读取',
       nativeEntryBtn: '在右栏打开会话详情',
       nativeEntryAria: '在右侧栏打开 Context Meter 会话详情',
-      emptyTurnsHint: '当前会话暂无可对比的相邻请求记录'
+      emptyTurnsHint: '当前会话暂无可对比的相邻请求记录',
+      exportBtn: '导出会话',
+      exportTitle: '导出当前会话记录'
     },
     'zh-TW': {
       sectionTitle: '本輪變化與訊息定位',
@@ -98,7 +100,9 @@
       cacheNone: '無快取讀取',
       nativeEntryBtn: '在右欄開啟工作階段詳情',
       nativeEntryAria: '在右側欄開啟 Context Meter 工作階段詳情',
-      emptyTurnsHint: '目前工作階段暫無可對比的相鄰請求記錄'
+      emptyTurnsHint: '目前工作階段暫無可對比的相鄰請求記錄',
+      exportBtn: '匯出工作階段',
+      exportTitle: '匯出目前工作階段記錄'
     },
     en: {
       sectionTitle: 'Turn Delta & Message Jump',
@@ -140,7 +144,9 @@
       cacheNone: 'No cache read',
       nativeEntryBtn: 'Open session details in right pane',
       nativeEntryAria: 'Open Context Meter session details in the right pane',
-      emptyTurnsHint: 'No adjacent request records to compare in this session yet'
+      emptyTurnsHint: 'No adjacent request records to compare in this session yet',
+      exportBtn: 'Export',
+      exportTitle: 'Export current conversation'
     }
   };
 
@@ -977,9 +983,31 @@
     titleWrap.appendChild(sessChip);
     head.appendChild(titleWrap);
 
+    const headRight = makeEl('div', 'ag-rp-head-right');
+    headRight.style.display = 'inline-flex';
+    headRight.style.alignItems = 'center';
+    headRight.style.gap = '6px';
+    headRight.style.flexShrink = '0';
+
+    if (detail.sessionId) {
+      const exportBtn = makeEl('button', 'ag-rp-jump-btn ag-rp-export-btn', copy.exportBtn || '导出会话');
+      exportBtn.type = 'button';
+      exportBtn.setAttribute('data-testid', 'ag-rp-export-session');
+      exportBtn.title = copy.exportTitle || copy.exportBtn || '导出会话';
+      exportBtn.addEventListener('click', () => {
+        if (typeof opts.onExportSession === 'function') {
+          opts.onExportSession({ sessionId: detail.sessionId, sessionTitle: detail.sessionTitle || '' });
+        } else if (typeof globalThis !== 'undefined' && typeof globalThis.AGSessionExport?.openExportModal === 'function') {
+          globalThis.AGSessionExport.openExportModal({ sessionId: detail.sessionId, sessionTitle: detail.sessionTitle || '' });
+        }
+      });
+      headRight.appendChild(exportBtn);
+    }
+
     const srcBadge = makeEl('span', `ag-rp-source-badge is-${detail.usedSource}`, getSourceBadgeText(copy, detail.usedSource));
     srcBadge.setAttribute('data-ag-rp-source', detail.usedSource);
-    head.appendChild(srcBadge);
+    headRight.appendChild(srcBadge);
+    head.appendChild(headRight);
     card.appendChild(head);
 
     // 首屏核心数值网格：已用量 / 上限 / 剩余量 / 缓存读取独立展示
