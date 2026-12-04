@@ -229,6 +229,16 @@ try {
 } catch { }
 
 const PANEL_I18N = {
+  'personalInstructions.title': { 'zh-CN': '自定义回复指令', 'zh-TW': '自訂回覆指令', en: 'Custom reply instructions' },
+  'personalInstructions.hint': { 'zh-CN': '为这台电脑上的所有本地项目设置回复语言、语气或格式。', 'zh-TW': '為這台電腦上的所有本機專案設定回覆語言、語氣或格式。', en: 'Set the reply language, tone, or format for all local projects on this computer.' },
+  'personalInstructions.edit': { 'zh-CN': '编辑指令', 'zh-TW': '編輯指令', en: 'Edit instructions' },
+  'personalInstructions.cancel': { 'zh-CN': '取消', 'zh-TW': '取消', en: 'Cancel' },
+  'personalInstructions.save': { 'zh-CN': '保存', 'zh-TW': '儲存', en: 'Save' },
+  'personalInstructions.example': { 'zh-CN': '例如：先给结论，再说明原因。', 'zh-TW': '例如：先給結論，再說明原因。', en: 'For example, start with the conclusion, then explain why.' },
+  'personalInstructions.tooLong': { 'zh-CN': '指令过长，请缩短后再保存。', 'zh-TW': '指令過長，請縮短後再儲存。', en: 'These instructions are too long. Shorten them and save again.' },
+  'personalInstructions.conflict': { 'zh-CN': '规则文件已被修改。请复制草稿，取消后重新打开。', 'zh-TW': '規則檔案已被修改。請複製草稿，取消後重新開啟。', en: 'The rule file has changed. Copy your draft, cancel, and reopen the editor.' },
+  'personalInstructions.unavailable': { 'zh-CN': '无法读写指令文件，请重试。', 'zh-TW': '無法讀寫指令檔案，請再試一次。', en: 'Could not access the instructions file. Please try again.' },
+  'personalInstructions.cleared': { 'zh-CN': '已清空', 'zh-TW': '已清空', en: 'Cleared' },
   'prefs.saving': { 'zh-CN': '保存中...', 'zh-TW': '儲存中...', en: 'Saving...' },
   'prefs.saved': { 'zh-CN': '已保存', 'zh-TW': '已儲存', en: 'Saved' },
   'prefs.stateOn': { 'zh-CN': '已开启', 'zh-TW': '已開啟', en: 'On' },

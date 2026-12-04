@@ -724,24 +724,26 @@ function createHostSettingsController(deps = {}) {
     const row = document.createElement('section');
     instructionsRow = row;
     row.className = 'ag-personal-instructions';
-    const zh = /^zh/i.test(getSnapshot()?.lang || 'zh-CN');
-    const label = (cn, en) => zh ? cn : en;
-    const title = label('自定义回复指令', 'Custom reply instructions');
-    row.innerHTML = `<div class="ag-instructions-heading"><strong></strong><button type="button" aria-expanded="false" aria-controls="ag-instructions-editor"></button></div>
-      <p class="ag-instructions-hint"></p><div id="ag-instructions-editor" hidden>
-      <textarea rows="4" spellcheck="true"></textarea><div class="ag-instructions-actions"><button type="button"></button><button type="button"></button></div></div>
-      <span role="status" aria-live="polite"></span>`;
+    row.innerHTML = `<div class="ag-instructions-heading">
+      <strong data-i18n="personalInstructions.title"></strong>
+      <button type="button" aria-expanded="false" aria-controls="ag-instructions-editor" data-i18n="personalInstructions.edit"></button>
+    </div>
+    <p class="ag-instructions-hint" data-i18n="personalInstructions.hint"></p>
+    <div id="ag-instructions-editor" hidden>
+      <textarea rows="4" spellcheck="true" data-i18n-aria="personalInstructions.title" data-i18n-placeholder="personalInstructions.example"></textarea>
+      <div class="ag-instructions-actions"><button type="button" data-i18n="personalInstructions.cancel"></button><button type="button" data-i18n="personalInstructions.save"></button></div>
+    </div>
+    <span role="status" aria-live="polite"></span>`;
+    applyStaticTranslations?.(row);
     const [edit, cancel, save] = row.querySelectorAll('button');
     const editor = row.querySelector('#ag-instructions-editor');
     const input = row.querySelector('textarea');
     const status = row.querySelector('[role="status"]');
-    row.querySelector('strong').textContent = title;
-    row.querySelector('p').textContent = label('为这台电脑上的对话设置语言、语气或回答格式。', 'Choose the language, tone or format for conversations on this computer.');
-    edit.textContent = label('编辑指令', 'Edit instructions');
-    cancel.textContent = label('取消', 'Cancel');
-    save.textContent = label('保存', 'Save');
-    input.setAttribute('aria-label', title);
-    input.placeholder = label('例如：用中文回答，先给结论，再说明原因。', 'For example, answer in English and start with the conclusion.');
+    function showStatus(key) {
+      if (key) status.dataset.i18n = key;
+      else delete status.dataset.i18n;
+      status.textContent = key ? t(key) : '';
+    }
     let previous = '';
     function expanded(open) {
       editor.hidden = !open;
@@ -749,31 +751,31 @@ function createHostSettingsController(deps = {}) {
       edit.setAttribute('aria-expanded', String(open));
       if (open) input.focus(); else edit.focus();
     }
-    function failure(result) {
-      if (result?.code === 'size') return label('指令过长，请缩短后再保存。', 'Shorten the instructions and save again.');
-      if (result?.code === 'conflict') return label('规则文件已被修改。请复制草稿，取消后重新打开。', 'The rule file changed. Copy your draft, cancel, and reopen.');
-      return label('无法读写指令文件，请重试。', 'Could not access the instructions file. Please try again.');
+    function showFailure(result) {
+      if (result?.code === 'size') showStatus('personalInstructions.tooLong');
+      else if (result?.code === 'conflict') showStatus('personalInstructions.conflict');
+      else showStatus('personalInstructions.unavailable');
     }
     edit.onclick = async () => {
       edit.disabled = true;
-      status.textContent = '';
+      showStatus(null);
       try {
         const result = await deps.personalInstructions({ action: 'read' });
-        if (!result?.ok) { status.textContent = failure(result); return; }
+        if (!result?.ok) { showFailure(result); return; }
         input.value = previous = result.text;
         expanded(true);
-      } catch { status.textContent = failure(); }
+      } catch { showFailure(); }
       finally { edit.disabled = false; }
     };
-    cancel.onclick = () => { status.textContent = ''; expanded(false); };
+    cancel.onclick = () => { showStatus(null); expanded(false); };
     save.onclick = async () => {
       save.disabled = cancel.disabled = input.disabled = true;
       try {
         const result = await deps.personalInstructions({ action: 'save', previous, text: input.value });
-        if (!result?.ok) { status.textContent = failure(result); return; }
+        if (!result?.ok) { showFailure(result); return; }
         expanded(false);
-        status.textContent = result.text ? label('已保存', 'Saved') : label('已清空', 'Cleared');
-      } catch { status.textContent = failure(); }
+        showStatus(result.text ? 'prefs.saved' : 'personalInstructions.cleared');
+      } catch { showFailure(); }
       finally { save.disabled = cancel.disabled = input.disabled = false; }
     };
     card.prepend(row);
@@ -3705,6 +3707,7 @@ function createHostSettingsController(deps = {}) {
     getCompactPageHost: () => compactPageEl || null,
     getAccountsPageRoot: () => accountsPageShadow || accountsPageEl || null,
     getAccountsPageHost: () => accountsPageEl || null,
+    getPersonalInstructionsRoot: () => instructionsRow,
     getComposerGlowPageRoot: () => glowPageShadow || glowPageEl || null,
     getComposerGlowPageHost: () => glowPageEl || null,
     refreshAllAccounts,
