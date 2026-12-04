@@ -26064,12 +26064,6 @@ function normalizePanelLanguageExact(lang) {
  */
 function resolveExplicitPanelLanguagePref() {
   try {
-    if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
-      const localLang = normalizePanelLanguageExact(localStorage.getItem('ag_panel_language'));
-      if (localLang) return localLang;
-    }
-  } catch { }
-  try {
     const hostSettings = (typeof window !== 'undefined' && window.__AGContextMeterSettings)
       || (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterSettings);
     if (hostSettings && typeof hostSettings === 'object') {
@@ -26079,6 +26073,12 @@ function resolveExplicitPanelLanguagePref() {
         const topLang = normalizePanelLanguageExact(hostSettings.panelLanguage);
         if (topLang) return topLang;
       }
+    }
+  } catch { }
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
+      const localLang = normalizePanelLanguageExact(localStorage.getItem('ag_panel_language'));
+      if (localLang) return localLang;
     }
   } catch { }
   return null;
@@ -66175,37 +66175,68 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
   }
 
+  function syncPersistedPanelLanguageSnapshot(nextLang) {
+    try { localStorage?.setItem('ag_panel_language', nextLang); } catch { }
+    try {
+      if (typeof window !== 'undefined' && window.__AGContextMeterSettings && typeof window.__AGContextMeterSettings === 'object') {
+        window.__AGContextMeterSettings = {
+          ...window.__AGContextMeterSettings,
+          panelLanguage: nextLang,
+          panelLanguageExplicit: true,
+          uiPreferences: {
+            ...(window.__AGContextMeterSettings.uiPreferences || {}),
+            panelLanguage: nextLang
+          }
+        };
+      }
+    } catch { }
+  }
+
   async function applyPanelLanguage(lang, opts = {}) {
     const nextLang = normalizePanelLanguage(lang);
     const persist = opts.persist !== false;
+    let persistPromise = null;
+    if (persist) {
+      hasExplicitPanelLanguage = true;
+      userActionSeq++;
+      syncPersistedPanelLanguageSnapshot(nextLang);
+      persistPromise = saveSettingsPayloadBridge({
+        panelLanguage: nextLang,
+        uiPreferences: { panelLanguage: nextLang }
+      });
+    } else if (opts.syncLocal === true) {
+      syncPersistedPanelLanguageSnapshot(nextLang);
+    }
     setPanelLanguageInternal(nextLang);
-    syncPanelLanguageButtons(nextLang);
-    applyStaticPanelTranslations(shadow);
-    if (radialShadow) {
-      applyStaticPanelTranslations(radialShadow);
-    }
-    if (composerSummary && composerSummary.parentElement !== shadow) {
-      applyStaticPanelTranslations(composerSummary);
-    }
-    const hsRoot = hostSettingsCtrl?.getPageRoot?.();
-    if (hsRoot && hsRoot !== shadow) {
-      applyStaticPanelTranslations(hsRoot);
-    }
-    const hsCompactRoot = hostSettingsCtrl?.getCompactPageRoot?.();
-    if (hsCompactRoot && hsCompactRoot !== shadow) {
-      applyStaticPanelTranslations(hsCompactRoot);
-    }
-    const hsAccountsRoot = hostSettingsCtrl?.getAccountsPageRoot?.();
-    if (hsAccountsRoot && hsAccountsRoot !== shadow) {
-      applyStaticPanelTranslations(hsAccountsRoot);
-    }
-    const hsGlowRoot = hostSettingsCtrl?.getComposerGlowPageRoot?.();
-    if (hsGlowRoot && hsGlowRoot !== shadow) {
-      applyStaticPanelTranslations(hsGlowRoot);
-    }
-    syncPluginDirectionForLanguage(nextLang);
-    syncHostSettingsUi();
-    syncTopbarWorkspaceControls();
+    try { syncPanelLanguageButtons(nextLang); } catch { }
+    try { applyStaticPanelTranslations(shadow); } catch { }
+    try {
+      if (radialShadow) {
+        applyStaticPanelTranslations(radialShadow);
+      }
+      if (composerSummary && composerSummary.parentElement !== shadow) {
+        applyStaticPanelTranslations(composerSummary);
+      }
+      const hsRoot = hostSettingsCtrl?.getPageRoot?.();
+      if (hsRoot && hsRoot !== shadow) {
+        applyStaticPanelTranslations(hsRoot);
+      }
+      const hsCompactRoot = hostSettingsCtrl?.getCompactPageRoot?.();
+      if (hsCompactRoot && hsCompactRoot !== shadow) {
+        applyStaticPanelTranslations(hsCompactRoot);
+      }
+      const hsAccountsRoot = hostSettingsCtrl?.getAccountsPageRoot?.();
+      if (hsAccountsRoot && hsAccountsRoot !== shadow) {
+        applyStaticPanelTranslations(hsAccountsRoot);
+      }
+      const hsGlowRoot = hostSettingsCtrl?.getComposerGlowPageRoot?.();
+      if (hsGlowRoot && hsGlowRoot !== shadow) {
+        applyStaticPanelTranslations(hsGlowRoot);
+      }
+      syncPluginDirectionForLanguage(nextLang);
+      syncHostSettingsUi();
+      syncTopbarWorkspaceControls();
+    } catch { }
     try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
     try {
       if (nativeAuxTabCtrl && dockPosition === 'aux') {
@@ -66365,14 +66396,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
     } catch { }
 
-    if (persist) {
-      hasExplicitPanelLanguage = true;
-      userActionSeq++;
-      try { localStorage?.setItem('ag_panel_language', nextLang); } catch { }
-      const res = await saveSettingsPayloadBridge({
-        panelLanguage: nextLang,
-        uiPreferences: { panelLanguage: nextLang }
-      });
+    if (persistPromise) {
+      const res = await persistPromise;
       if (panelLangSaveBadge) {
         panelLangSaveBadge.textContent = res?.ok ? t('settings.panelLang.saved') : t('settings.panelLang.saveLocal');
         panelLangSaveBadge.className = `key-pill ${res?.ok ? 'pill-ok' : 'pill-warn'}`;
@@ -71067,17 +71092,22 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         syncRadialOrbVisibility();
         const savedLang = settingsRes.uiPreferences?.panelLanguage
           || (settingsRes.panelLanguageExplicit !== false ? settingsRes.panelLanguage : null);
-        if (savedLang && (typeof isSupportedPanelLanguage === 'function' ? isSupportedPanelLanguage(savedLang) : Boolean(normalizePanelLanguage(savedLang)))) {
-          const normSavedLang = normalizePanelLanguage(savedLang);
+        const normSavedLang = typeof normalizePanelLanguageExact === 'function'
+          ? normalizePanelLanguageExact(savedLang)
+          : (savedLang ? normalizePanelLanguage(savedLang) : null);
+        if (normSavedLang) {
           hasExplicitPanelLanguage = true;
+          syncPersistedPanelLanguageSnapshot(normSavedLang);
           if (normSavedLang !== currentPanelLanguage) {
-            await applyPanelLanguage(normSavedLang, { persist: false });
+            await applyPanelLanguage(normSavedLang, { persist: false, syncLocal: true });
           }
         } else {
           try {
             const localLang = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_panel_language') : null;
-            if (localLang && (typeof isSupportedPanelLanguage === 'function' ? isSupportedPanelLanguage(localLang) : Boolean(normalizePanelLanguage(localLang)))) {
-              const normLocalLang = normalizePanelLanguage(localLang);
+            const normLocalLang = typeof normalizePanelLanguageExact === 'function'
+              ? normalizePanelLanguageExact(localLang)
+              : (localLang ? normalizePanelLanguage(localLang) : null);
+            if (normLocalLang) {
               hasExplicitPanelLanguage = true;
               if (normLocalLang !== currentPanelLanguage) {
                 await applyPanelLanguage(normLocalLang, { persist: false });
@@ -71134,8 +71164,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       } else {
         try {
           const localLang = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_panel_language') : null;
-          if (localLang && (typeof isSupportedPanelLanguage === 'function' ? isSupportedPanelLanguage(localLang) : true)) {
-            const normLocalLang = normalizePanelLanguage(localLang);
+          const normLocalLang = typeof normalizePanelLanguageExact === 'function'
+            ? normalizePanelLanguageExact(localLang)
+            : (localLang ? normalizePanelLanguage(localLang) : null);
+          if (normLocalLang) {
             if (normLocalLang !== currentPanelLanguage) {
               await applyPanelLanguage(normLocalLang, { persist: false });
             }
@@ -87038,7 +87070,8 @@ svg[hidden] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 10px 16px;
   padding: 12px 16px;
   border-top: 1px solid var(--ag-ns-border-divider);
   transition: background-color 120ms ease;
@@ -87075,6 +87108,11 @@ svg[hidden] {
   flex: 1 1 auto;
 }
 
+.ag-ns-row:not(.ag-ns-row-stack) > .ag-ns-row-text {
+  flex: 1 1 220px;
+  min-width: min(220px, 100%);
+}
+
 .ag-ns-row-title {
   font-size: 14px;
   font-weight: 450;
@@ -87095,9 +87133,11 @@ svg[hidden] {
 .ag-ns-row-desc.is-ok { color: var(--ag-ns-ok); }
 
 .ag-ns-control {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  max-width: 100%;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   flex-wrap: wrap;
 }
@@ -87138,6 +87178,8 @@ svg[hidden] {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 2px;
   gap: 2px;
   border-radius: 999px;
@@ -87486,7 +87528,7 @@ svg[hidden] {
 }
 .ag-ns-row-text {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .ag-ns-row-title,
 .ag-ns-row-desc,
@@ -87494,7 +87536,7 @@ svg[hidden] {
 .ag-ns-hub-item-desc,
 .ag-ns-seg-btn,
 .ag-ns-btn {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .ag-ns-control {
   flex-wrap: wrap;
@@ -87866,6 +87908,7 @@ svg[hidden] {
   background: var(--ag-ns-bg-inset);
   cursor: pointer;
 }
+.ag-ns-color-item[hidden] { display: none !important; }
 .ag-ns-color-item:hover { border-color: var(--ag-ns-border-control); }
 .ag-ns-color-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ag-ns-color-name { font-size: 12px; font-weight: 500; color: var(--ag-ns-text-primary); }
@@ -88700,6 +88743,7 @@ svg[hidden] {
 @media (max-width: 720px) {
   .ag-ns-page { padding: 18px 16px 44px; }
   .ag-ns-row { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .ag-ns-row:not(.ag-ns-row-stack) > .ag-ns-row-text { flex: 0 1 auto; min-width: 0; width: 100%; }
   .ag-ns-control { width: 100%; justify-content: flex-start; flex-wrap: wrap; }
   .ag-ns-control-nowrap { flex-wrap: wrap; }
   .ag-ns-input { width: 100%; max-width: 280px; }
@@ -107772,8 +107816,11 @@ if (typeof module !== 'undefined' && module.exports) {
           return;
         }
         if (key === 'panelLanguage') {
-          if (value && (typeof isSupportedPanelLanguage === 'function' ? isSupportedPanelLanguage(value) : true)) {
-            void applyPanelLanguage(normalizePanelLanguage(value), { persist: true });
+          const normNext = typeof normalizePanelLanguageExact === 'function'
+            ? normalizePanelLanguageExact(value)
+            : (value ? normalizePanelLanguage(value) : null);
+          if (normNext) {
+            void applyPanelLanguage(normNext, { persist: true });
           }
           return;
         }
@@ -162137,7 +162184,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '3e312c754299d83f',
+    buildId: '8cbbeaa9d002c8d7',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

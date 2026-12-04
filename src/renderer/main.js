@@ -30953,37 +30953,68 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
   }
 
+  function syncPersistedPanelLanguageSnapshot(nextLang) {
+    try { localStorage?.setItem('ag_panel_language', nextLang); } catch { }
+    try {
+      if (typeof window !== 'undefined' && window.__AGContextMeterSettings && typeof window.__AGContextMeterSettings === 'object') {
+        window.__AGContextMeterSettings = {
+          ...window.__AGContextMeterSettings,
+          panelLanguage: nextLang,
+          panelLanguageExplicit: true,
+          uiPreferences: {
+            ...(window.__AGContextMeterSettings.uiPreferences || {}),
+            panelLanguage: nextLang
+          }
+        };
+      }
+    } catch { }
+  }
+
   async function applyPanelLanguage(lang, opts = {}) {
     const nextLang = normalizePanelLanguage(lang);
     const persist = opts.persist !== false;
+    let persistPromise = null;
+    if (persist) {
+      hasExplicitPanelLanguage = true;
+      userActionSeq++;
+      syncPersistedPanelLanguageSnapshot(nextLang);
+      persistPromise = saveSettingsPayloadBridge({
+        panelLanguage: nextLang,
+        uiPreferences: { panelLanguage: nextLang }
+      });
+    } else if (opts.syncLocal === true) {
+      syncPersistedPanelLanguageSnapshot(nextLang);
+    }
     setPanelLanguageInternal(nextLang);
-    syncPanelLanguageButtons(nextLang);
-    applyStaticPanelTranslations(shadow);
-    if (radialShadow) {
-      applyStaticPanelTranslations(radialShadow);
-    }
-    if (composerSummary && composerSummary.parentElement !== shadow) {
-      applyStaticPanelTranslations(composerSummary);
-    }
-    const hsRoot = hostSettingsCtrl?.getPageRoot?.();
-    if (hsRoot && hsRoot !== shadow) {
-      applyStaticPanelTranslations(hsRoot);
-    }
-    const hsCompactRoot = hostSettingsCtrl?.getCompactPageRoot?.();
-    if (hsCompactRoot && hsCompactRoot !== shadow) {
-      applyStaticPanelTranslations(hsCompactRoot);
-    }
-    const hsAccountsRoot = hostSettingsCtrl?.getAccountsPageRoot?.();
-    if (hsAccountsRoot && hsAccountsRoot !== shadow) {
-      applyStaticPanelTranslations(hsAccountsRoot);
-    }
-    const hsGlowRoot = hostSettingsCtrl?.getComposerGlowPageRoot?.();
-    if (hsGlowRoot && hsGlowRoot !== shadow) {
-      applyStaticPanelTranslations(hsGlowRoot);
-    }
-    syncPluginDirectionForLanguage(nextLang);
-    syncHostSettingsUi();
-    syncTopbarWorkspaceControls();
+    try { syncPanelLanguageButtons(nextLang); } catch { }
+    try { applyStaticPanelTranslations(shadow); } catch { }
+    try {
+      if (radialShadow) {
+        applyStaticPanelTranslations(radialShadow);
+      }
+      if (composerSummary && composerSummary.parentElement !== shadow) {
+        applyStaticPanelTranslations(composerSummary);
+      }
+      const hsRoot = hostSettingsCtrl?.getPageRoot?.();
+      if (hsRoot && hsRoot !== shadow) {
+        applyStaticPanelTranslations(hsRoot);
+      }
+      const hsCompactRoot = hostSettingsCtrl?.getCompactPageRoot?.();
+      if (hsCompactRoot && hsCompactRoot !== shadow) {
+        applyStaticPanelTranslations(hsCompactRoot);
+      }
+      const hsAccountsRoot = hostSettingsCtrl?.getAccountsPageRoot?.();
+      if (hsAccountsRoot && hsAccountsRoot !== shadow) {
+        applyStaticPanelTranslations(hsAccountsRoot);
+      }
+      const hsGlowRoot = hostSettingsCtrl?.getComposerGlowPageRoot?.();
+      if (hsGlowRoot && hsGlowRoot !== shadow) {
+        applyStaticPanelTranslations(hsGlowRoot);
+      }
+      syncPluginDirectionForLanguage(nextLang);
+      syncHostSettingsUi();
+      syncTopbarWorkspaceControls();
+    } catch { }
     try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
     try {
       if (nativeAuxTabCtrl && dockPosition === 'aux') {
@@ -31143,14 +31174,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
     } catch { }
 
-    if (persist) {
-      hasExplicitPanelLanguage = true;
-      userActionSeq++;
-      try { localStorage?.setItem('ag_panel_language', nextLang); } catch { }
-      const res = await saveSettingsPayloadBridge({
-        panelLanguage: nextLang,
-        uiPreferences: { panelLanguage: nextLang }
-      });
+    if (persistPromise) {
+      const res = await persistPromise;
       if (panelLangSaveBadge) {
         panelLangSaveBadge.textContent = res?.ok ? t('settings.panelLang.saved') : t('settings.panelLang.saveLocal');
         panelLangSaveBadge.className = `key-pill ${res?.ok ? 'pill-ok' : 'pill-warn'}`;
@@ -35845,17 +35870,22 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         syncRadialOrbVisibility();
         const savedLang = settingsRes.uiPreferences?.panelLanguage
           || (settingsRes.panelLanguageExplicit !== false ? settingsRes.panelLanguage : null);
-        if (savedLang && (typeof isSupportedPanelLanguage === 'function' ? isSupportedPanelLanguage(savedLang) : Boolean(normalizePanelLanguage(savedLang)))) {
-          const normSavedLang = normalizePanelLanguage(savedLang);
+        const normSavedLang = typeof normalizePanelLanguageExact === 'function'
+          ? normalizePanelLanguageExact(savedLang)
+          : (savedLang ? normalizePanelLanguage(savedLang) : null);
+        if (normSavedLang) {
           hasExplicitPanelLanguage = true;
+          syncPersistedPanelLanguageSnapshot(normSavedLang);
           if (normSavedLang !== currentPanelLanguage) {
-            await applyPanelLanguage(normSavedLang, { persist: false });
+            await applyPanelLanguage(normSavedLang, { persist: false, syncLocal: true });
           }
         } else {
           try {
             const localLang = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_panel_language') : null;
-            if (localLang && (typeof isSupportedPanelLanguage === 'function' ? isSupportedPanelLanguage(localLang) : Boolean(normalizePanelLanguage(localLang)))) {
-              const normLocalLang = normalizePanelLanguage(localLang);
+            const normLocalLang = typeof normalizePanelLanguageExact === 'function'
+              ? normalizePanelLanguageExact(localLang)
+              : (localLang ? normalizePanelLanguage(localLang) : null);
+            if (normLocalLang) {
               hasExplicitPanelLanguage = true;
               if (normLocalLang !== currentPanelLanguage) {
                 await applyPanelLanguage(normLocalLang, { persist: false });
@@ -35912,8 +35942,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       } else {
         try {
           const localLang = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_panel_language') : null;
-          if (localLang && (typeof isSupportedPanelLanguage === 'function' ? isSupportedPanelLanguage(localLang) : true)) {
-            const normLocalLang = normalizePanelLanguage(localLang);
+          const normLocalLang = typeof normalizePanelLanguageExact === 'function'
+            ? normalizePanelLanguageExact(localLang)
+            : (localLang ? normalizePanelLanguage(localLang) : null);
+          if (normLocalLang) {
             if (normLocalLang !== currentPanelLanguage) {
               await applyPanelLanguage(normLocalLang, { persist: false });
             }
@@ -38829,8 +38861,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           return;
         }
         if (key === 'panelLanguage') {
-          if (value && (typeof isSupportedPanelLanguage === 'function' ? isSupportedPanelLanguage(value) : true)) {
-            void applyPanelLanguage(normalizePanelLanguage(value), { persist: true });
+          const normNext = typeof normalizePanelLanguageExact === 'function'
+            ? normalizePanelLanguageExact(value)
+            : (value ? normalizePanelLanguage(value) : null);
+          if (normNext) {
+            void applyPanelLanguage(normNext, { persist: true });
           }
           return;
         }

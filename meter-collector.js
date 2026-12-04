@@ -5852,7 +5852,7 @@ function sanitizeComposerGlowPrefs(raw) {
 function getPluginSettings(options = {}) {
   const targetDir = typeof options === 'string'
     ? options
-    : (options?.targetDir || options?.agDir || options?.stateDir);
+    : (options?.settingsPath || options?.targetDir || options?.agDir || options?.stateDir);
   const settings = loadCustomPlanSettings(targetDir);
   const email = options?.email || cachedTokenHistory?.planStatus?.email || null;
   const customPlan = resolveAccountCustomPlan(settings, email);
@@ -6013,7 +6013,7 @@ function savePluginSettings(payload = {}, options = {}) {
   }
   const targetDir = typeof options === 'string'
     ? options
-    : (options?.targetDir || options?.agDir || options?.stateDir || payload?.targetDir || payload?.agDir || payload?.stateDir);
+    : (options?.settingsPath || options?.targetDir || options?.agDir || options?.stateDir || payload?.settingsPath || payload?.targetDir || payload?.agDir || payload?.stateDir);
   const settings = loadCustomPlanSettings(targetDir);
   const rawKey = payload.account || payload.email || cachedTokenHistory?.planStatus?.email || settings.lastAccount || 'default';
   const key = String(rawKey).trim().toLowerCase() || 'default';

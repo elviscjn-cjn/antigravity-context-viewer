@@ -70,12 +70,6 @@ function normalizePanelLanguageExact(lang) {
  */
 function resolveExplicitPanelLanguagePref() {
   try {
-    if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
-      const localLang = normalizePanelLanguageExact(localStorage.getItem('ag_panel_language'));
-      if (localLang) return localLang;
-    }
-  } catch { }
-  try {
     const hostSettings = (typeof window !== 'undefined' && window.__AGContextMeterSettings)
       || (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterSettings);
     if (hostSettings && typeof hostSettings === 'object') {
@@ -85,6 +79,12 @@ function resolveExplicitPanelLanguagePref() {
         const topLang = normalizePanelLanguageExact(hostSettings.panelLanguage);
         if (topLang) return topLang;
       }
+    }
+  } catch { }
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
+      const localLang = normalizePanelLanguageExact(localStorage.getItem('ag_panel_language'));
+      if (localLang) return localLang;
     }
   } catch { }
   return null;

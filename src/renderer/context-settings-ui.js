@@ -426,7 +426,8 @@ svg[hidden] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 10px 16px;
   padding: 12px 16px;
   border-top: 1px solid var(--ag-ns-border-divider);
   transition: background-color 120ms ease;
@@ -463,6 +464,11 @@ svg[hidden] {
   flex: 1 1 auto;
 }
 
+.ag-ns-row:not(.ag-ns-row-stack) > .ag-ns-row-text {
+  flex: 1 1 220px;
+  min-width: min(220px, 100%);
+}
+
 .ag-ns-row-title {
   font-size: 14px;
   font-weight: 450;
@@ -483,9 +489,11 @@ svg[hidden] {
 .ag-ns-row-desc.is-ok { color: var(--ag-ns-ok); }
 
 .ag-ns-control {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  max-width: 100%;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   flex-wrap: wrap;
 }
@@ -526,6 +534,8 @@ svg[hidden] {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 2px;
   gap: 2px;
   border-radius: 999px;
@@ -874,7 +884,7 @@ svg[hidden] {
 }
 .ag-ns-row-text {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .ag-ns-row-title,
 .ag-ns-row-desc,
@@ -882,7 +892,7 @@ svg[hidden] {
 .ag-ns-hub-item-desc,
 .ag-ns-seg-btn,
 .ag-ns-btn {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .ag-ns-control {
   flex-wrap: wrap;
@@ -1254,6 +1264,7 @@ svg[hidden] {
   background: var(--ag-ns-bg-inset);
   cursor: pointer;
 }
+.ag-ns-color-item[hidden] { display: none !important; }
 .ag-ns-color-item:hover { border-color: var(--ag-ns-border-control); }
 .ag-ns-color-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ag-ns-color-name { font-size: 12px; font-weight: 500; color: var(--ag-ns-text-primary); }
@@ -2088,6 +2099,7 @@ svg[hidden] {
 @media (max-width: 720px) {
   .ag-ns-page { padding: 18px 16px 44px; }
   .ag-ns-row { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .ag-ns-row:not(.ag-ns-row-stack) > .ag-ns-row-text { flex: 0 1 auto; min-width: 0; width: 100%; }
   .ag-ns-control { width: 100%; justify-content: flex-start; flex-wrap: wrap; }
   .ag-ns-control-nowrap { flex-wrap: wrap; }
   .ag-ns-input { width: 100%; max-width: 280px; }

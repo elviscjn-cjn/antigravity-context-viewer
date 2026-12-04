@@ -120,7 +120,7 @@ test('3. 旧版 3 种语言保存值及常见规范化变体升级迁移正确�
     assert.ok(api.getPanelDateLocale(code), `日期 locale 不得为空: ${code}`);
   }
 
-  // 后端持久化读写全部 20 种语言（含旧版 3 语迁移）
+  // 后端持久化读写全部 20 种语言（含旧版 3 语迁移与 settingsPath 隔离防污染真实配置）
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-20lang-settings-'));
   try {
     const settingsPath = path.join(tmpDir, 'custom_plan_v1.json');
@@ -130,6 +130,9 @@ test('3. 旧版 3 种语言保存值及常见规范化变体升级迁移正确�
       assert.equal(loaded.panelLanguage, code, `后端持久化重启读取必须保留语言 ${code}`);
       assert.equal(loaded.panelLanguageExplicit, true);
     }
+    assert.equal(fs.existsSync(settingsPath), true, 'settingsPath 必须实际落盘到临时隔离目录，禁止写入用户真实配置');
+    const savedJson = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    assert.equal(savedJson.uiPreferences?.panelLanguage, 'pl');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -184,4 +187,42 @@ test('4. 逐项切换全部 20 种语言后，核心面板、设置与搜索文�
       );
     }
   }
+});
+
+test('5. 重启语言恢复优先磁盘持久化配置，且设置行布局在长文案语言下防挤压并正确隐藏色块', () => {
+  const uiSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
+  assert.match(uiSrc, /\.ag-ns-row\s*\{[^}]*flex-wrap:\s*wrap;/, '设置行必须允许换行以避免长文案挤压左侧标题');
+  assert.match(uiSrc, /\.ag-ns-row:not\(\.ag-ns-row-stack\)\s*>\s*\.ag-ns-row-text\s*\{[^}]*min-width:\s*min\(220px,\s*100%\);/, '设置行左侧文本区必须保留最小可读宽度');
+  assert.match(uiSrc, /\.ag-ns-color-item\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/, '隐藏的自定义颜色块不得被 display:flex 覆盖而错误显示');
+
+  // 冷启动若磁盘权威配置 (__AGContextMeterSettings) 与旧端口 localStorage 不一致，优先使用磁盘保存语言
+  const built = fs.readFileSync(path.join(ROOT, 'meter-renderer.js'), 'utf8');
+  const start = built.indexOf('const PANEL_LANGUAGES = Object.freeze([');
+  const end = built.indexOf('const PANEL_I18N = {');
+  const snippet = built.slice(start, end);
+  const sb = {
+    console,
+    Object,
+    Array,
+    Map,
+    Set,
+    RegExp,
+    String,
+    Number,
+    Boolean,
+    Math,
+    localStorage: { getItem: (k) => (k === 'ag_panel_language' ? 'pl' : null) },
+    window: {
+      __AGContextMeterSettings: {
+        ok: true,
+        panelLanguage: 'zh-CN',
+        panelLanguageExplicit: true,
+        uiPreferences: { panelLanguage: 'zh-CN' }
+      }
+    },
+    document: { documentElement: { lang: 'en', getAttribute: () => 'en' } }
+  };
+  sb.globalThis = sb;
+  vm.runInNewContext(`${snippet}\nthis.__initialLang = currentPanelLanguage;`, sb);
+  assert.equal(sb.__initialLang, 'zh-CN', '重启冷启动必须优先使用磁盘保存的上次语言，不得被旧端口 localStorage 覆盖');
 });
