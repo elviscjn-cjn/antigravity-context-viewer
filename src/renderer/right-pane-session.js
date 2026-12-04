@@ -958,7 +958,6 @@
       return node;
     };
 
-    const frag = doc.createDocumentFragment();
     const card = makeEl('div', 'ag-rp-session-card');
     card.setAttribute('data-ag-rp-session-id', detail.sessionId || '');
     card.setAttribute('data-ag-rp-used-source', detail.usedSource);
@@ -1137,12 +1136,11 @@
       card.appendChild(listWrap);
     }
 
-    frag.appendChild(card);
     if (typeof container.replaceChildren === 'function') {
-      container.replaceChildren(frag);
+      container.replaceChildren(card);
     } else {
       container.innerHTML = '';
-      container.appendChild(frag);
+      container.appendChild(card);
     }
     return { rendered: true, skipped: false, signature: sig };
   }
