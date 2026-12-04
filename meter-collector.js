@@ -5875,6 +5875,7 @@ function sanitizeComposerGlowPrefs(raw) {
 
 const TYPING_PREDICTION_FX_DEFAULTS = Object.freeze({
   enabled: true,
+  predictEnabled: true,
   triggerMode: 'always-focus',
   palette: 'starlight',
   beamRange: 250,
@@ -5899,8 +5900,11 @@ function sanitizeTypingPredictionFxPrefs(raw) {
     'minimal-silver': 'silver',
     'mint-neon': 'mint',
     'claude-terracotta': 'claude',
+    'cc': 'claude',
     'gpt-pure-white': 'gpt',
+    'codex': 'gpt',
     'deepseek-blue': 'deepseek',
+    'harness': 'deepseek',
     'aurora-cyan-violet': 'aurora',
     'sunset-molten-gold': 'sunset',
     'iridescent-gold': 'gold',
@@ -5914,10 +5918,11 @@ function sanitizeTypingPredictionFxPrefs(raw) {
     const f = Math.pow(10, decimals);
     return Math.round(c * f) / f;
   };
-  const rawPal = typeof src.palette === 'string' ? src.palette.trim() : '';
+  const rawPal = typeof src.palette === 'string' ? src.palette.trim().toLowerCase() : '';
   const mappedPal = paletteAliases[rawPal] || rawPal;
   return {
     enabled: typeof src.enabled === 'boolean' ? src.enabled : TYPING_PREDICTION_FX_DEFAULTS.enabled,
+    predictEnabled: typeof src.predictEnabled === 'boolean' ? src.predictEnabled : TYPING_PREDICTION_FX_DEFAULTS.predictEnabled,
     triggerMode: validTriggers.has(src.triggerMode) ? src.triggerMode : TYPING_PREDICTION_FX_DEFAULTS.triggerMode,
     palette: validPalettes.has(mappedPal) ? mappedPal : TYPING_PREDICTION_FX_DEFAULTS.palette,
     beamRange: clampNum(src.beamRange, 100, 420, TYPING_PREDICTION_FX_DEFAULTS.beamRange, 0),

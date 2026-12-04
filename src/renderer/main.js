@@ -36837,6 +36837,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   /* @INSERT_HOST_SETTINGS_MODULE */
   /* @INSERT_COMPOSER_GLOW_MODULE */
   /* @INSERT_TYPING_PREDICTION_FX_MODULE */
+  /* @INSERT_TYPING_PREDICTOR_MODULE */
   /* @INSERT_DYNAMIC_BG_MODULE */
   /* @INSERT_SIDEBAR_ACCOUNT_MODULE */
   /* @INSERT_SIDEBAR_QUICK_PIN_MODULE */
@@ -37064,6 +37065,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       ? TYPING_PREDICTION_FX_MOD.normalizeTypingPredictionFxConfig(raw)
       : {
         enabled: true,
+        predictEnabled: true,
         triggerMode: 'always-focus',
         palette: 'starlight',
         beamRange: 250,
@@ -37074,10 +37076,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         acceptSweep: true
       }
   );
+  const TYPING_PREDICTOR_MOD = (typeof globalThis !== 'undefined' && globalThis.AGTypingPredictor)
+    || (typeof window !== 'undefined' && window.AGTypingPredictor)
+    || null;
   let typingPredictionFxUserEditSeq = 0;
   let typingPredictionFxPersistTimer = null;
   let typingPredictionFxChannel = null;
   let typingPredictionFxCtrl = null;
+  let typingPredictorCtrl = null;
 
   function readInitialTypingPredictionFxConfig() {
     try {
@@ -37151,6 +37157,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (typingPredictionFxCtrl && typeof typingPredictionFxCtrl.setConfig === 'function') {
       typingPredictionFxCtrl.setConfig(typingPredictionFxConfig);
     }
+    if (typingPredictorCtrl && typeof typingPredictorCtrl.setEnabled === 'function') {
+      typingPredictorCtrl.setEnabled(typingPredictionFxConfig.predictEnabled !== false);
+    }
     if (opts.broadcast !== false) {
       try {
         typingPredictionFxChannel?.postMessage?.({ type: 'typingPredictionFxUpdate', config: typingPredictionFxConfig });
@@ -37216,6 +37225,48 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
     });
     try { typingPredictionFxCtrl.start(); } catch { }
+    if (TYPING_PREDICTOR_MOD && typeof TYPING_PREDICTOR_MOD.createTypingPredictorController === 'function') {
+      typingPredictorCtrl = TYPING_PREDICTOR_MOD.createTypingPredictorController({
+        document: typeof document !== 'undefined' ? document : null,
+        window: typeof window !== 'undefined' ? window : null,
+        enabled: typingPredictionFxConfig.predictEnabled !== false,
+        getRouteId: () => state.route || null,
+        getRecentTurns: () => (typeof extractRecentTurnsFromActiveSession === 'function' ? extractRecentTurnsFromActiveSession() : []),
+        getModelAlias: () => (typeof resolveNextPromptModelAlias === 'function' ? resolveNextPromptModelAlias() : undefined),
+        isHostBusy: () => Boolean(
+          state.livePendingRequest
+          || state.compacting
+          || state.lastDomCompactingActive
+          || (typeof hasPendingHostApprovalOrQueue === 'function' && hasPendingHostApprovalOrQueue(null))
+        ),
+        getFxController: () => typingPredictionFxCtrl,
+        onPredictionChange: ({ suggestion }) => {
+          if (suggestion && typeof dismissNextPromptSuggestion === 'function') {
+            dismissNextPromptSuggestion(false);
+          }
+        },
+        requestPrediction: async (payload, reqOpts = {}) => {
+          const reqBody = {
+            ...payload,
+            source: 'typing-predictor'
+          };
+          if (typeof window?.contextMeterAPI?.predictNextPrompt === 'function') {
+            return window.contextMeterAPI.predictNextPrompt(reqBody);
+          }
+          if (hasLiveHttpBridge()) {
+            const httpRes = await fetch(resolveLiveHttpUrl('/predict-next-prompt'), {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(reqBody),
+              ...(reqOpts.signal ? { signal: reqOpts.signal } : {})
+            });
+            return httpRes.ok ? await httpRes.json() : { ok: false, error: `HTTP ${httpRes.status}` };
+          }
+          return { ok: false, error: 'no_prediction_transport' };
+        }
+      });
+      try { typingPredictorCtrl.start(); } catch { }
+    }
     const disposeTypingPredictionFxHook = () => {
       if (typingPredictionFxPersistTimer) {
         clearTimeout(typingPredictionFxPersistTimer);
@@ -37224,6 +37275,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       try { window?.removeEventListener?.('storage', onTypingPredictionFxStorageSync); } catch { }
       try { typingPredictionFxChannel?.close?.(); } catch { }
       typingPredictionFxChannel = null;
+      try { typingPredictorCtrl?.dispose?.(); } catch { }
+      typingPredictorCtrl = null;
       try { typingPredictionFxCtrl?.dispose?.(); } catch { }
       typingPredictionFxCtrl = null;
     };
@@ -51169,7 +51222,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         });
       }
       const latestSessionRecForNp = newestPollCall || (Array.isArray(state.sessionCalls) && state.sessionCalls.length ? state.sessionCalls[state.sessionCalls.length - 1] : null);
-      if (nextPromptEnabled && !state.compacting && id === state.route
+      if (latestSessionRecForNp && latestSessionRecForNp.status === 'streaming') {
+        try { typingPredictorCtrl?.notifyHostStreamingStart?.(); } catch { }
+      }
+      if ((nextPromptEnabled || typingPredictorCtrl?.isEnabled?.()) && !state.compacting && id === state.route
         && latestSessionRecForNp && latestSessionRecForNp.status === 'final'
         && !state.livePendingRequest && typeof maybeRequestNextPromptPrediction === 'function') {
         void maybeRequestNextPromptPrediction({ routeId: id, source: 'poll-final' });
@@ -51358,7 +51414,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (!hadPreviousScan || force || nextScanFingerprint !== prevScanFingerprint) {
           render();
         }
-        if (nextPromptEnabled && !state.compacting && id === state.route && typeof maybeRequestNextPromptPrediction === 'function') {
+        if ((nextPromptEnabled || typingPredictorCtrl?.isEnabled?.()) && !state.compacting && id === state.route && typeof maybeRequestNextPromptPrediction === 'function') {
           void maybeRequestNextPromptPrediction({ routeId: id, source: 'scan-done' });
         }
       }
@@ -57597,6 +57653,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const cachedSnap = (sameScreenSwitch && id) ? readSessionSnapshotFromCache(id) : null;
       for (const controller of state.controllers) controller.abort(); state.controllers.clear(); state.generation++;
 if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggestion(true);
+      try { typingPredictorCtrl?.notifyRouteChanged?.(); } catch { }
       if (timelineFetchController) {
         try { timelineFetchController.abort(); } catch { }
         timelineFetchController = null;
@@ -59330,8 +59387,26 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       getMetrics: () => (typingPredictionFxCtrl ? typingPredictionFxCtrl.getMetrics() : null),
       resetMetrics: () => (typingPredictionFxCtrl ? typingPredictionFxCtrl.resetMetrics() : undefined),
       syncTargets: () => (typingPredictionFxCtrl ? typingPredictionFxCtrl.syncTargets() : 0),
+      mount: () => typingPredictionFxCtrl?.mount?.(),
+      dispose: () => typingPredictionFxCtrl?.dispose?.(),
       setReducedMotionForTest: (val) => typingPredictionFxCtrl?.setReducedMotionForTest?.(val),
       flushPersistForTest: () => flushPersistTypingPredictionFxNow()
+    },
+    typingPredictor: {
+      start: () => typingPredictorCtrl?.start?.(),
+      mount: () => typingPredictorCtrl?.mount?.(),
+      dispose: () => typingPredictorCtrl?.dispose?.(),
+      setEnabled: (val) => typingPredictorCtrl?.setEnabled?.(val),
+      isEnabled: () => Boolean(typingPredictorCtrl?.isEnabled?.()),
+      getState: () => (typingPredictorCtrl ? typingPredictorCtrl.getState() : null),
+      getDiagnostics: () => (typingPredictorCtrl ? typingPredictorCtrl.getDiagnostics() : null),
+      triggerInlineForEditor: (ed, src) => typingPredictorCtrl?.triggerInlineForEditor?.(ed, src),
+      requestImmediateForTest: (ed, mode, src) => (typingPredictorCtrl ? typingPredictorCtrl.requestImmediateForTest(ed, mode, src) : Promise.resolve({ ok: false })),
+      acceptActiveSuggestion: (ed) => (typingPredictorCtrl ? typingPredictorCtrl.acceptActiveSuggestion(ed) : { ok: false }),
+      notifyTurnCompleted: (opts) => (typingPredictorCtrl ? typingPredictorCtrl.notifyTurnCompleted(opts) : Promise.resolve({ skipped: true })),
+      dismiss: (reason) => typingPredictorCtrl?.dismiss?.(reason),
+      clearCache: () => typingPredictorCtrl?.clearCache?.(),
+      resetCooldownForTest: () => typingPredictorCtrl?.resetCooldownForTest?.()
     },
     dynamicBg: {
       getConfig: () => ({ ...dynamicBgConfig }),

@@ -1996,7 +1996,11 @@ function registerMeterIpcHandlers(ipcMain) {
     if (!url) throw new Error('仅允许本机主聊天窗口');
     try {
       const settings = getPluginSettings();
-      if (settings.nextPromptEnabled !== true && payload?.allowWhenDisabled !== true) {
+      const isTypingPredictorReq = payload?.mode === 'inline' || payload?.source === 'typing-predictor';
+      const featureAllowed = isTypingPredictorReq
+        ? (settings.typingPredictionFx?.predictEnabled !== false)
+        : (settings.nextPromptEnabled === true);
+      if (!featureAllowed && payload?.allowWhenDisabled !== true) {
         return { ok: true, abstained: true, suggestion: '', reason: 'feature_disabled', requestCount: 0 };
       }
       const { predictNextPromptAsync, extractTurnsFromRawSteps } = require('./meter-next-prompt');
@@ -2019,6 +2023,9 @@ function registerMeterIpcHandlers(ipcMain) {
         } catch { }
       }
       const safeInput = {
+        mode: payload?.mode === 'inline' ? 'inline' : undefined,
+        draftPrefix: typeof payload?.draftPrefix === 'string' ? payload.draftPrefix : undefined,
+        contextSummary: typeof payload?.contextSummary === 'string' ? payload.contextSummary : undefined,
         cascadeId: typeof payload?.cascadeId === 'string' ? payload.cascadeId : undefined,
         turnId: typeof payload?.turnId === 'string' ? payload.turnId : undefined,
         language: typeof payload?.language === 'string' ? payload.language : undefined,
@@ -2028,6 +2035,7 @@ function registerMeterIpcHandlers(ipcMain) {
         taskMarkdown: typeof payload?.taskMarkdown === 'string' ? payload.taskMarkdown : undefined
       };
       const out = await predictNextPromptAsync(safeInput, {
+        mode: payload?.mode === 'inline' ? 'inline' : undefined,
         origin: url.origin,
         model: typeof payload?.model === 'string' && payload.model.trim() ? payload.model.trim() : undefined,
         allowGetModelResponseFallback: payload?.allowGetModelResponseFallback !== false

@@ -538,6 +538,12 @@
       dismissNextPromptSuggestion(false);
       return;
     }
+    // 防止与统一打字预测引擎的双幽灵层重叠冲突
+    try {
+      if (typeof typingPredictorCtrl !== 'undefined' && typingPredictorCtrl && typeof typingPredictorCtrl.dismiss === 'function') {
+        typingPredictorCtrl.dismiss('legacy_next_prompt_shown');
+      }
+    } catch { }
     const editor = resolveComposerEditorEl(composer);
     if (!editor || readEditorDraftText(editor).trim() !== '') {
       dismissNextPromptSuggestion(false);
@@ -830,6 +836,17 @@
 
   async function maybeRequestNextPromptPrediction(opts = {}) {
     if (state.disposed) return { skipped: true, reason: 'disposed' };
+    // 当统一智能续写预测引擎已启用且本次为自动轮询触发时，收口至统一引擎避免双层幽灵字与重复请求
+    if (
+      (opts.source === 'poll-final' || opts.source === 'scan-done')
+      && opts.force !== true
+      && typeof typingPredictorCtrl !== 'undefined'
+      && typingPredictorCtrl
+      && typeof typingPredictorCtrl.isEnabled === 'function'
+      && typingPredictorCtrl.isEnabled()
+    ) {
+      return typingPredictorCtrl.notifyTurnCompleted({ source: opts.source });
+    }
     if (!nextPromptEnabled && opts.force !== true) return { skipped: true, reason: 'disabled' };
     const routeId = opts.routeId || state.route || null;
     if (!routeId) return { skipped: true, reason: 'no_route' };
