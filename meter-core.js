@@ -3437,31 +3437,50 @@
 
   // 力度档位白名单（按长度降序排列，防止 Extra High / XHigh 被部分匹配为 High/Extra）
   const EFFORT_WHITELIST = ['Extra High', 'XHigh', 'Low', 'Medium', 'High', 'Extra', 'Minimal', 'Max'];
+  // 中文推理深度到标准英文档位的反向映射，兼容客户端模型选择器汉化后的 DOM 文本
+  const EFFORT_ZH_TO_EN = {
+    '极低': 'Minimal',
+    '極低': 'Minimal',
+    '低思考': 'Low',
+    '低': 'Low',
+    '中等': 'Medium',
+    '中': 'Medium',
+    '高思考': 'High',
+    '高': 'High',
+    '超高': 'Extra High',
+    '最高': 'Max'
+  };
+  const EFFORT_ZH_PARTS = Object.keys(EFFORT_ZH_TO_EN).sort((a, b) => b.length - a.length).join('|');
   // 预编译档位解析正则，避免 groupModelProduct 高频调用时重复编译 RegExp
   const EFFORT_REGEX_PARTS = EFFORT_WHITELIST.map(e => e.replace(/\s+/g, '\\s+')).join('|');
-  const EFFORT_PAREN_RE = new RegExp(`^(.+?)\\s*[\\(（](${EFFORT_REGEX_PARTS})[\\)）]\\s*$`, 'i');
-  const EFFORT_SUFFIX_RE = new RegExp(`^(.+?)\\s+(${EFFORT_REGEX_PARTS})\\s*$`, 'i');
+  const EFFORT_PAREN_RE = new RegExp(`^(.+?)\\s*[\\(（](${EFFORT_REGEX_PARTS}|${EFFORT_ZH_PARTS})[\\)）]\\s*$`, 'i');
+  const EFFORT_SUFFIX_RE = new RegExp(`^(.+?)(?:\\s+(${EFFORT_REGEX_PARTS})|\\s*(${EFFORT_ZH_PARTS}))\\s*$`, 'i');
   const EFFORT_LABEL_ZH = {
-    Low: '低（Low）',
-    Medium: '中（Medium）',
-    High: '高（High）',
-    XHigh: '超高（XHigh）',
-    Extra: '超高（Extra）',
-    'Extra High': '超高（Extra High）'
+    Minimal: '极低',
+    Low: '低思考',
+    Medium: '中等',
+    High: '高思考',
+    XHigh: '超高',
+    Extra: '超高',
+    'Extra High': '超高',
+    Max: '最高'
   };
   const EFFORT_LABEL_TW = {
-    Low: '低（Low）',
-    Medium: '中（Medium）',
-    High: '高（High）',
-    XHigh: '超高（XHigh）',
-    Extra: '超高（Extra）',
-    'Extra High': '超高（Extra High）'
+    Minimal: '極低',
+    Low: '低思考',
+    Medium: '中等',
+    High: '高思考',
+    XHigh: '超高',
+    Extra: '超高',
+    'Extra High': '超高',
+    Max: '最高'
   };
 
   function normalizeEffortValue(raw) {
     if (typeof raw !== 'string') return null;
     const s = raw.trim().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').toLowerCase();
     if (!s) return null;
+    if (Object.prototype.hasOwnProperty.call(EFFORT_ZH_TO_EN, s)) return EFFORT_ZH_TO_EN[s];
     if (s === 'x high' || s === 'xhigh') return 'XHigh';
     for (const item of EFFORT_WHITELIST) {
       if (item.toLowerCase() === s) return item;
@@ -3486,7 +3505,7 @@
       const mSuffix = baseLabel.match(EFFORT_SUFFIX_RE);
       if (mSuffix) {
         baseLabel = mSuffix[1].trim();
-        if (!extractedEffort) extractedEffort = normalizeEffortValue(mSuffix[2]);
+        if (!extractedEffort) extractedEffort = normalizeEffortValue(mSuffix[2] || mSuffix[3]);
         continue;
       }
       break;

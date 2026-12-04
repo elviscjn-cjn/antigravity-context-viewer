@@ -6724,7 +6724,13 @@ async function fetchQuotaSnapshotFromHost(options = {}) {
         || options.autoQuotaRefreshIntervalMin !== undefined
         || options.perTurnQuotaStatsEnabled !== undefined
     });
-    if (!gateRes.allowed) {
+    // 冷启动尚未拿到任何快照时，允许空缓存补查穿透一次 rate_limited（仍受 auto_quota_disabled 与 429 退避约束）
+    const bypassRateLimitForEmptyColdRetry = Boolean(
+      options.allowEmptyCacheRetry === true
+      && gateRes.reason === 'rate_limited'
+      && !prevCachedQuota?.snapshot
+    );
+    if (!gateRes.allowed && !bypassRateLimitForEmptyColdRetry) {
       const gatedScopeKey = requiredTtlScope || prevCachedScope || null;
       const gatedAcctCached = gatedScopeKey
         ? (cachedQuotaByAccount.get(buildOriginAccountCacheKey(originScope, gatedScopeKey)) || null)

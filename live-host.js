@@ -878,6 +878,7 @@ function createLiveRequestHandler({
             isBackground: request.isBackground === true,
             resetKey: typeof request?.resetKey === 'string' ? request.resetKey : '',
             enforceAutoQuotaGate: true,
+            allowEmptyCacheRetry: request?.allowEmptyCacheRetry === true,
             source: typeof request?.source === 'string' ? request.source : undefined,
             expectedAccountScopeKey: typeof request?.expectedAccountScopeKey === 'string' ? request.expectedAccountScopeKey : undefined,
             origin: targetOrigin,

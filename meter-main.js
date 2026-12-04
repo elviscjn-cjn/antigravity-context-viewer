@@ -5,11 +5,13 @@ const path = require('path');
 const { execFile } = require('child_process');
 let ipcMain = null;
 let app = null;
+let Menu = null;
 try {
   const electron = require('electron');
   if (electron && typeof electron === 'object') {
     ipcMain = electron.ipcMain;
     app = electron.app;
+    Menu = electron.Menu;
   }
 } catch { }
 const {
@@ -1204,6 +1206,7 @@ function registerMeterIpcHandlers(ipcMain) {
         isBackground: options?.isBackground === true,
         resetKey: typeof options?.resetKey === 'string' ? options.resetKey : '',
         enforceAutoQuotaGate: true,
+        allowEmptyCacheRetry: options?.allowEmptyCacheRetry === true,
         source: typeof options?.source === 'string' ? options.source : undefined,
         expectedAccountScopeKey: typeof options?.expectedAccountScopeKey === 'string' ? options.expectedAccountScopeKey : undefined,
         currentModel: typeof options?.currentModel === 'string' ? options.currentModel : null,
@@ -2952,6 +2955,95 @@ async function resolveStaleHubUrlBeforeLoad(rawUrl, win = null, options = {}) {
   return rawUrl;
 }
 
+let cachedNativeMenuEngine = undefined;
+
+// 加载主进程原生菜单汉化引擎（优先同目录 i18n，其次 live-runtime 兜底）
+function getNativeMenuI18nEngine() {
+  if (cachedNativeMenuEngine !== undefined) return cachedNativeMenuEngine;
+  let liveDir = null;
+  try {
+    liveDir = typeof getLiveRuntimeDir === 'function' ? getLiveRuntimeDir() : null;
+  } catch { }
+  const dictPath = [
+    path.join(__dirname, 'i18n', 'zh-CN.json'),
+    path.join(__dirname, 'src', 'i18n', 'zh-CN.json'),
+    ...(liveDir ? [path.join(liveDir, 'i18n', 'zh-CN.json')] : [])
+  ].find(p => fs.existsSync(p));
+  const runtimePath = [
+    path.join(__dirname, 'i18n', 'i18n-runtime.js'),
+    path.join(__dirname, 'src', 'i18n', 'i18n-runtime.js'),
+    ...(liveDir ? [path.join(liveDir, 'i18n', 'i18n-runtime.js')] : [])
+  ].find(p => fs.existsSync(p));
+  if (!dictPath || !runtimePath) {
+    cachedNativeMenuEngine = null;
+    return null;
+  }
+  const { createI18nEngine } = require(runtimePath);
+  const dictData = JSON.parse(fs.readFileSync(dictPath, 'utf8'));
+  cachedNativeMenuEngine = createI18nEngine(dictData);
+  return cachedNativeMenuEngine;
+}
+
+// 检查当前是否开启了中文汉化模块
+function isNativeMenuChineseEnabled() {
+  try {
+    const { loadModulesConfig } = require('./modules-config');
+    const ch = loadModulesConfig()?.modules?.chinese;
+    return Boolean(ch && ch.enabled !== false && String(ch.language || '').toLowerCase() !== 'en');
+  } catch {
+    return false;
+  }
+}
+
+// 递归翻译 Electron 菜单模板中的 label / sublabel / toolTip 及子菜单
+function translateMenuTemplate(template, engine) {
+  if (!Array.isArray(template) || !engine) return template;
+  return template.map((item) => {
+    if (!item || typeof item !== 'object') return item;
+    let next = null;
+    for (const key of ['label', 'sublabel', 'toolTip']) {
+      if (typeof item[key] === 'string' && item[key]) {
+        const translated = engine.translate(item[key]);
+        if (translated && translated !== item[key]) {
+          if (!next) next = { ...item };
+          next[key] = translated;
+        }
+      }
+    }
+    if (Array.isArray(item.submenu)) {
+      const translatedSub = translateMenuTemplate(item.submenu, engine);
+      if (translatedSub !== item.submenu) {
+        if (!next) next = { ...item };
+        next.submenu = translatedSub;
+      }
+    }
+    return next || item;
+  });
+}
+
+// 拦截 Electron Menu.buildFromTemplate，统一汉化对话右键菜单与 Windows 托盘右键菜单
+function installNativeMenuTranslation(MenuObj = Menu) {
+  if (!MenuObj || typeof MenuObj.buildFromTemplate !== 'function') return false;
+  if (MenuObj.buildFromTemplate.__agI18nWrapped) return true;
+  const origBuildFromTemplate = MenuObj.buildFromTemplate;
+  const wrappedBuildFromTemplate = function (template) {
+    if (Array.isArray(template) && isNativeMenuChineseEnabled()) {
+      try {
+        const engine = getNativeMenuI18nEngine();
+        if (engine) {
+          return origBuildFromTemplate.call(this, translateMenuTemplate(template, engine));
+        }
+      } catch { }
+    }
+    return origBuildFromTemplate.call(this, template);
+  };
+  wrappedBuildFromTemplate.__agI18nWrapped = true;
+  MenuObj.buildFromTemplate = wrappedBuildFromTemplate;
+  return true;
+}
+
+installNativeMenuTranslation(Menu);
+
 exports.MAIN_CAPABILITIES = MAIN_CAPABILITIES;
 exports.resolveStaleHubUrlBeforeLoad = resolveStaleHubUrlBeforeLoad;
 exports.tryInAppHotReloadAfterUpdate = tryInAppHotReloadAfterUpdate;
@@ -2975,3 +3067,5 @@ exports.recordCapturedCsrfToken = recordCapturedCsrfToken;
 exports.getCapturedCsrfToken = getCapturedCsrfToken;
 exports.clearCapturedCsrfToken = clearCapturedCsrfToken;
 exports.buildSenderOriginAuthOptions = buildSenderOriginAuthOptions;
+exports.translateMenuTemplate = translateMenuTemplate;
+exports.installNativeMenuTranslation = installNativeMenuTranslation;

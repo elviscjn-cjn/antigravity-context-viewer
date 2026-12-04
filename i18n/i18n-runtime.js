@@ -951,6 +951,18 @@
 
   var TRANSLATABLE_ATTRS = ['title', 'placeholder', 'aria-label', 'data-tooltip', 'alt', 'aria-description'];
 
+  // 模型选择器与主界面触发器内的推理深度中文映射（保留模型名原样，仅汉化推理深度）
+  var MODEL_EFFORT_ZH_MAP = {
+    'minimal': '极低',
+    'low': '低思考',
+    'medium': '中等',
+    'high': '高思考',
+    'extra high': '超高',
+    'xhigh': '超高',
+    'extra': '超高',
+    'max': '最高'
+  };
+
   function isModelSelectorBoundary(elem) {
     if (!elem || elem.nodeType !== 1) return false;
     var testId = elem.getAttribute ? elem.getAttribute('data-testid') : null;
@@ -967,6 +979,85 @@
       return true;
     }
     return false;
+  }
+
+  // 判断节点是否位于模型选择器或主界面模型推理深度触发器内
+  function isInModelSelector(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (isModelSelectorBoundary(el)) return true;
+    if (el.closest) {
+      try {
+        if (el.closest('[data-testid="model-selector-trigger"], [data-testid="model-selector-item"], [data-testid="model-selector-effort-option"], [data-testid="model-selector-effort-group"], [data-testid="model-selector-list"], [data-effort]')) {
+          return true;
+        }
+      } catch (e) {}
+    }
+    var ancestor = el.parentElement;
+    for (var depth = 0; ancestor && depth < 6; depth++) {
+      if (isModelSelectorBoundary(ancestor)) return true;
+      ancestor = ancestor.parentElement;
+    }
+    return false;
+  }
+
+  // 仅翻译独立的推理深度标签或模型名末尾附带的推理深度，不改写模型名主体
+  function translateModelSelectorEffortText(trimmed) {
+    if (!trimmed) return null;
+    var lower = trimmed.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(MODEL_EFFORT_ZH_MAP, lower)) {
+      return MODEL_EFFORT_ZH_MAP[lower];
+    }
+    var mParen = trimmed.match(/^(.*?\()(\s*)(Extra High|XHigh|Low|Medium|High|Minimal|Max)(\s*\))$/i);
+    if (mParen) {
+      var mappedParen = MODEL_EFFORT_ZH_MAP[mParen[3].toLowerCase()];
+      if (mappedParen) return mParen[1] + mParen[2] + mappedParen + mParen[4];
+    }
+    var mTrail = trimmed.match(/^(.+?\s+)(Extra High|XHigh|Low|Medium|High|Minimal|Max)$/i);
+    if (mTrail) {
+      var mappedTrail = MODEL_EFFORT_ZH_MAP[mTrail[2].toLowerCase()];
+      if (mappedTrail) return mTrail[1] + mappedTrail;
+    }
+    return null;
+  }
+
+  // 翻译模型选择器内的单个文本节点（适配 0.9.9 的 isI18nEnabled 开关）
+  function translateModelSelectorEffortTextNode(node) {
+    if (!isI18nEnabled() || !node || node.nodeType !== 3) return;
+    var original = node.nodeValue;
+    if (!original) return;
+    if (node._agyOriginal === original) return;
+    var trimmed = original.trim();
+    if (!trimmed) {
+      node._agyOriginal = original;
+      return;
+    }
+    var mapped = translateModelSelectorEffortText(trimmed);
+    if (mapped && mapped !== trimmed) {
+      var lead = original.match(/^\s*/)[0];
+      var trail = original.match(/\s*$/)[0];
+      node.nodeValue = lead + mapped + trail;
+      node._agyOriginal = node.nodeValue;
+    } else {
+      node._agyOriginal = original;
+    }
+  }
+
+  // 递归遍历模型选择器子树，定向汉化其中的推理深度文本
+  function translateModelSelectorEffort(el, scanId) {
+    if (!isI18nEnabled() || !el || el.nodeType !== 1) return;
+    var tag = el.tagName ? String(el.tagName).toUpperCase() : '';
+    if (IGNORED_TAGS[tag] || el.isContentEditable) return;
+    if (scanId && el._agyScanId === scanId) return;
+    if (scanId) el._agyScanId = scanId;
+    var child = el.firstChild;
+    while (child) {
+      if (child.nodeType === 3) {
+        translateModelSelectorEffortTextNode(child);
+      } else if (child.nodeType === 1) {
+        translateModelSelectorEffort(child, scanId);
+      }
+      child = child.nextSibling;
+    }
   }
 
   function hasProtectedCoreOwnMarkers(cur, checkInputSelf) {
@@ -1366,6 +1457,10 @@
     if (parent) {
       var pTag = parent.tagName ? String(parent.tagName).toUpperCase() : '';
       if (pTag === 'INPUT' || pTag === 'TEXTAREA') return;
+      if (isInModelSelector(parent)) {
+        translateModelSelectorEffortTextNode(node);
+        return;
+      }
       if (!parentChecked && (shouldIgnoreElement(parent) || hasProtectedCoreAncestor(parent))) return;
     }
 
@@ -1475,6 +1570,10 @@
 
   function translateElement(el, scanId, ancestorState, budget) {
     if (!el || el.nodeType !== 1) return;
+    if (isInModelSelector(el)) {
+      translateModelSelectorEffort(el, scanId);
+      return;
+    }
     if (scanId && el._agyScanId === scanId) return;
     if (budget) {
       if (budget.remaining <= 0 || budget.skipNode === el) return;

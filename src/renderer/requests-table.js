@@ -1578,7 +1578,7 @@
       if (modelInfo.effort) {
         const effTag = doc.createElement('span');
         effTag.className = 'rt-tag';
-        effTag.textContent = modelInfo.effort;
+        effTag.textContent = typeof formatEffortZh === 'function' ? formatEffortZh(modelInfo.effort) : modelInfo.effort;
         mMain.appendChild(effTag);
       }
       mStack.appendChild(mMain);
