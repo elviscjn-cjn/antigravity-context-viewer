@@ -28909,8 +28909,8 @@ const PANEL_I18N = {
   'ns.cat.session.desc': { 'zh-CN': '四视角切换、个人用量主页、状态胶囊、面板停靠位置、辅助栏快捷键与下一句预测', 'zh-TW': '四視角切換、個人用量主頁、狀態膠囊、面板停靠位置、輔助欄快捷鍵與下一句預測', en: 'Four-view tabs, token profile home, status pill, dock position, layout shortcut and next-prompt' },
   'ns.cat.bottombar.title': { 'zh-CN': '底栏与回复统计', 'zh-TW': '底欄與回覆統計', en: 'Bottom Bar & Reply Stats' },
   'ns.cat.bottombar.desc': { 'zh-CN': '底栏状态条、底栏径向展开、对齐方式、每轮回复尾标、速率口径、字号与对比度', 'zh-TW': '底欄狀態列、底欄徑向展開、對齊方式、每輪回覆尾標、速率口徑、字級與對比度', en: 'Composer status bar, alignment, radial menu, turn footer, speed metric, scale and contrast' },
-  'ns.cat.accounts.title': { 'zh-CN': '账号、额度与费用', 'zh-TW': '帳號、額度與費用', en: 'Accounts, Quota & Billing' },
-  'ns.cat.accounts.desc': { 'zh-CN': '自动查询额度与间隔、每轮额度统计、订阅档位、账单地区、显示货币与看板直达', 'zh-TW': '自動查詢額度與間隔、每輪額度統計、訂閱檔位、帳單地區、顯示貨幣與看板直達', en: 'Auto quota refresh, per-turn stats, plan tier, billing region, currency and board shortcuts' },
+  'ns.cat.accounts.title': { 'zh-CN': '账号与额度', 'zh-TW': '帳號與額度', en: 'Accounts & Quota' },
+  'ns.cat.accounts.desc': { 'zh-CN': '自动查询额度与间隔、每轮额度统计与看板直达', 'zh-TW': '自動查詢額度與間隔、每輪額度統計與看板直達', en: 'Auto quota refresh, interval, per-turn stats and board shortcuts' },
   'ns.cat.compaction.title': { 'zh-CN': '压缩与回答规则', 'zh-TW': '壓縮與回答規則', en: 'Compaction & Rules' },
   'ns.cat.compaction.desc': { 'zh-CN': '压缩后恢复、阈值自动发送压缩、Auto 智能审批护栏、提示词档位与中文会话标题', 'zh-TW': '壓縮後恢復、閾值自動發送壓縮、Auto 智慧審批護欄、提示詞檔位與中文工作階段標題', en: 'Post-compact rehydrate, auto-compact threshold, Auto Guard, prompt tier and Chinese chat titles' },
   'ns.cat.glow.title': { 'zh-CN': '输入框流光', 'zh-TW': '輸入框流光', en: 'Composer Glow' },
@@ -28923,6 +28923,10 @@ const PANEL_I18N = {
   'ns.capsuleFontSize.desc': { 'zh-CN': '独立调节五槽位胶囊中生成速度 tok/s 与首字等待时间 TTFT 的实际像素字号，范围 8 至 14px，保留图标在上与数字在下，不影响底栏与回复尾标', 'zh-TW': '獨立調節五槽位膠囊中生成速度 tok/s 與首字等待時間 TTFT 的實際像素字級，範圍 8 至 14px，保留圖示在上與數字在下，不影響底欄與回覆尾標', en: 'Adjust pixel font size from 8 to 14px for tok/s speed and TTFT inside the 5-slot capsule without affecting bottom bar or reply footers' },
   'ns.billingRegion.onlyTitle': { 'zh-CN': '账单地区', 'zh-TW': '帳單地區', en: 'Billing Region' },
   'ns.displayCurrency.onlyTitle': { 'zh-CN': '显示货币', 'zh-TW': '顯示貨幣', en: 'Display Currency' },
+  'ns.path.hostSidebarAccounts': { 'zh-CN': '设置 › 账号与额度', 'zh-TW': '設定 › 帳號與額度', en: 'Settings › Accounts & Quota' },
+  'ns.path.profileBilling': { 'zh-CN': '个人 Token 用量主页 › 套餐价格', 'zh-TW': '個人 Token 用量主頁 › 方案價格', en: 'Usage Profile › Plan Price' },
+  'ns.billing.profileDisabledHint': { 'zh-CN': '个人 Token 用量主页当前已关闭，请先开启后再编辑订阅档位、账单地区和显示货币', 'zh-TW': '個人 Token 用量主頁目前已關閉，請先開啟後再編輯訂閱檔位、帳單地區與顯示貨幣', en: 'Usage Profile is currently disabled. Enable it here first to edit plan tier, billing region, and display currency' },
+  'plan.region.autoReset': { 'zh-CN': '🌐 自动检测 / 未知', 'zh-TW': '🌐 自動偵測 / 未知', en: '🌐 Auto-detect / Unknown' },
   'ns.accountsPage.searchTitle': { 'zh-CN': '搜索已登记账号', 'zh-TW': '搜尋已登記帳號', en: 'Search Registered Accounts' },
   'ns.accountsPage.viewModeTitle': { 'zh-CN': '账号列表与卡片视图切换', 'zh-TW': '帳號清單與卡片檢視切換', en: 'Account List and Card View' },
   'ns.composerGlow.previewTitle': { 'zh-CN': '输入框流光实时预览与测试发送', 'zh-TW': '輸入框流光即時預覽與測試傳送', en: 'Composer Glow Live Preview & Send Test' },
@@ -51619,6 +51623,11 @@ function applyCustomPlanObjectLocally(customObj, email = 'default') {
   }
   renderPlanDetail(ANTIGRAVITY_TOKEN_DATA.planStatus);
   renderActiveCostEstimateView();
+  try {
+    if (typeof window !== 'undefined' && typeof window.__agContextMeterViews?.syncProfilePlanPriceCard === 'function') {
+      window.__agContextMeterViews.syncProfilePlanPriceCard();
+    }
+  } catch { }
 }
 
 // 明确切换价格模式：'preset' (跟随订阅国家参考价) 与 'custom' (自定义实付金额)
@@ -51788,6 +51797,59 @@ function applyDirectRegionSelection(regionItem) {
   });
 
   void persistSettingsToHost({ email, customPlan: customObj });
+}
+
+// 清除手动选择的订阅国家/账单地区，恢复为自动检测 / 未知
+function clearDirectRegionSelection() {
+  ++userActionSeq;
+  const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
+  const email = ps.email || 'default';
+  const prevCustom = getStoredCustomPlanSnapshot(email);
+  const activeSpecKey = getActivePlanSpecKeyForDropdown();
+  const hasExplicitCustomPaid = Boolean(prevCustom.isZeroExtraCost || (prevCustom.actualPricePaid !== null && prevCustom.actualPricePaid !== undefined && prevCustom.actualPricePaid !== ''));
+  const currentPriceMode = (prevCustom.priceMode === 'custom' || prevCustom.priceMode === 'preset')
+    ? prevCustom.priceMode
+    : (prevCustom.priceSource === 'custom' && hasExplicitCustomPaid ? 'custom' : 'preset');
+
+  const cleanObj = {
+    ...prevCustom,
+    priceMode: currentPriceMode,
+    updatedAt: new Date().toISOString()
+  };
+  delete cleanObj.subscriptionCountry;
+  delete cleanObj.subscriptionRegion;
+  delete cleanObj.region;
+
+  if (currentPriceMode !== 'custom') {
+    cleanObj.priceSource = activeSpecKey === 'free' ? 'free' : 'unknown';
+    cleanObj.resetCustomPaid = true;
+    cleanObj.isZeroExtraCost = activeSpecKey === 'free';
+    cleanObj.billingCycle = activeSpecKey === 'free' ? '免费/赠送' : '月付';
+    delete cleanObj.actualPricePaid;
+    delete cleanObj.customActualPrice;
+    if (!cleanObj.currencySource || cleanObj.currencySource === 'preset_region') {
+      cleanObj.subscriptionCurrency = 'USD';
+      cleanObj.currency = 'USD';
+      cleanObj.currencySymbol = '$';
+      cleanObj.currencySource = 'default';
+    }
+  }
+
+  refreshDirectRegionDisplay('未知');
+  refreshDirectCurrencyDisplay(cleanObj.currency || ps.currency || 'USD');
+  applyCustomPlanObjectLocally(cleanObj, email);
+  runWithUiHydration(() => {
+    const form = el('plan-custom-form');
+    if (form) {
+      const regInput = el('input-custom-region');
+      const paidInput = el('input-custom-paid');
+      if (regInput) regInput.value = '';
+      if (paidInput && currentPriceMode !== 'custom') paidInput.value = '';
+      const prevEl = el('region-cny-preview');
+      if (prevEl && currentPriceMode !== 'custom') prevEl.textContent = '';
+    }
+  });
+  void persistSettingsToHost({ email, customPlan: cleanObj });
 }
 
 // 用户单独修改「账号所在地区」：仅修改本地记录，不影响订阅国家、订阅币种或订阅金额
@@ -52046,25 +52108,40 @@ function initDirectRegionDropdown() {
     searchPlaceholder: () => t('dropdown.regionSearch'),
     getOptions: () => {
       const activeSpecKey = getActivePlanSpecKeyForDropdown();
-      return presets.map(p => {
-        const curCode = p.currency === 'TWD' ? 'NTD' : p.currency;
-        const parts = formatPresetRegionLineParts(p, currentPanelLanguage, activeSpecKey);
-        return {
-          value: p.id,
-          rawItem: p,
-          label: parts.left,
-          displayLeft: parts.left,
-          displayRight: parts.right,
-          code: p.id,
-          currency: curCode,
-          aliases: [p.name, p.nameTw, p.nameEn, ...(p.aliases || [])].filter(Boolean)
-        };
-      });
+      const autoLabel = t('plan.region.autoReset');
+      const autoOpt = {
+        value: '__auto__',
+        isAutoReset: true,
+        rawItem: null,
+        label: autoLabel,
+        displayLeft: autoLabel,
+        displayRight: '',
+        code: 'AUTO',
+        currency: '',
+        aliases: ['auto', 'unknown', '自动检测', '未知', '自动', '自動偵測']
+      };
+      return [
+        autoOpt,
+        ...presets.map(p => {
+          const curCode = p.currency === 'TWD' ? 'NTD' : p.currency;
+          const parts = formatPresetRegionLineParts(p, currentPanelLanguage, activeSpecKey);
+          return {
+            value: p.id,
+            rawItem: p,
+            label: parts.left,
+            displayLeft: parts.left,
+            displayRight: parts.right,
+            code: p.id,
+            currency: curCode,
+            aliases: [p.name, p.nameTw, p.nameEn, ...(p.aliases || [])].filter(Boolean)
+          };
+        })
+      ];
     },
     getSelectedValue: () => {
       const currentReg = ANTIGRAVITY_TOKEN_DATA.planStatus?.region || '';
       const matched = core?.findRegionPreset ? core.findRegionPreset(currentReg) : presets.find(p => p.id === currentReg || p.name === currentReg);
-      return matched ? matched.id : '';
+      return matched ? matched.id : '__auto__';
     },
     filterItem: (it, kw) => {
       const curCode = String(it.currency || '').toLowerCase();
@@ -52074,12 +52151,17 @@ function initDirectRegionDropdown() {
       return name.includes(kw) || id.includes(kw) || curCode.includes(kw) || aliases.some(a => a.includes(kw));
     },
     getLabelText: (opt) => {
+      if (opt.isAutoReset) return t('dropdown.regionUnknownShort');
       const p = opt.rawItem;
       if (!p) return opt.label;
       const activeSpecKey = getActivePlanSpecKeyForDropdown();
       return formatPresetRegionLineParts(p, currentPanelLanguage, activeSpecKey).full;
     },
     onSelect: (opt) => {
+      if (opt.isAutoReset) {
+        clearDirectRegionSelection();
+        return;
+      }
       if (opt.rawItem) applyDirectRegionSelection(opt.rawItem);
     },
     emptyText: () => t('dropdown.regionEmpty')
@@ -86963,9 +87045,6 @@ svg[hidden] {
 }
 .ag-ns-dd-wrap[data-dd-key="autoSwitchTarget"] { min-width: 210px; }
 .ag-ns-dd-wrap[data-dd-key="autoSwitchMetric"] { min-width: 168px; }
-.ag-ns-dd-wrap[data-dd-key="planTier"] { min-width: 176px; }
-.ag-ns-dd-wrap[data-dd-key="billingRegion"] { min-width: 152px; }
-.ag-ns-dd-wrap[data-dd-key="displayCurrency"] { min-width: 96px; }
 .ag-ns-dd-wrap.is-open { z-index: 200; }
 
 .ag-ns-dd-trigger {
@@ -88683,11 +88762,11 @@ svg[hidden] {
       </button>
       <button type="button" id="ag-ns-cat-accounts" class="ag-ns-hub-item" data-ag-ns-cat="accounts" role="listitem">
         <span class="ag-ns-hub-item-main">
-          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.accounts.title">账号、额度与费用</span>
-          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.accounts.desc">自动查询额度与间隔、每轮额度统计、订阅档位、账单地区、显示货币与看板直达</span>
+          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.accounts.title">账号与额度</span>
+          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.accounts.desc">自动查询额度与间隔、每轮额度统计与看板直达</span>
         </span>
         <span class="ag-ns-hub-item-right">
-          <span class="ag-ns-hub-count" data-ag-ns-cat-count="accounts">6</span>
+          <span class="ag-ns-hub-count" data-ag-ns-cat-count="accounts">4</span>
           <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </span>
       </button>
@@ -89169,7 +89248,7 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 子页 5：账号、额度与费用（额度查询与看板直达） -->
+  <!-- 子页 5：账号与额度（额度查询与看板直达） -->
   <div id="ag-ns-sec-quota-prefs" class="ag-ns-group" data-group-area="accounts" data-ag-ns-subpage="accounts" hidden>
     <h2 class="ag-ns-group-title" data-i18n="accountsPage.navLabel">账号与额度</h2>
     <div class="ag-ns-card">
@@ -89431,63 +89510,6 @@ svg[hidden] {
           <input type="text" id="ag-ns-input-proxyUrl" class="ag-ns-input" data-ag-ns-input="proxyUrl" placeholder="http://127.0.0.1:7897" autocomplete="off" spellcheck="false" />
           <button type="button" id="ag-ns-btn-test-proxy" class="ag-ns-btn" data-ag-ns-action="testProxy" data-i18n="ns.proxy.test">测试连通性</button>
           <button type="button" id="ag-ns-btn-apply-proxy" class="ag-ns-btn" data-ag-ns-action="applyProxy" data-i18n="ns.proxyUrl.apply">应用</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 订阅与费用估算（归属账号、额度与费用子页） -->
-  <div id="ag-ns-sec-billing" class="ag-ns-group" data-section-id="settings-billing-card" data-ag-ns-subpage="accounts" hidden>
-    <h2 class="ag-ns-group-title" data-i18n="ns.group.billing">订阅与费用估算</h2>
-    <div class="ag-ns-card">
-      <div id="ag-ns-row-plan-tier" class="ag-ns-row">
-        <div class="ag-ns-row-text">
-          <div class="ag-ns-row-title" data-i18n="ns.planTier.title">订阅档位</div>
-          <div id="ag-ns-billing-rate-desc" class="ag-ns-row-desc" data-i18n="ns.planTier.desc">用于计算月度额度与单次会话成本参考</div>
-        </div>
-        <div class="ag-ns-control">
-          <select id="ag-ns-sel-planTier" class="ag-ns-select" data-ag-ns-select="planTier">
-            <option value="auto" data-i18n="plan.tier.auto">✨ 自动检测</option>
-            <option value="free" data-i18n="plan.tier.free">免费版</option>
-            <option value="plus" data-i18n="plan.tier.plus">Google AI Plus</option>
-            <option value="pro" data-i18n="plan.tier.pro">Google AI Pro</option>
-            <option value="ultra_5x" data-i18n="plan.tier.ultra5x">Google AI Ultra 5x</option>
-            <option value="ultra_20x" data-i18n="plan.tier.ultra20x">Google AI Ultra 20x</option>
-            <option value="ultra" data-i18n="plan.tier.ultra">Google AI Ultra</option>
-          </select>
-        </div>
-      </div>
-
-      <div id="ag-ns-row-billing-region-currency" class="ag-ns-row">
-        <div class="ag-ns-row-text">
-          <div class="ag-ns-row-title" data-i18n="ns.billingRegion.title">账单地区与显示货币</div>
-          <div class="ag-ns-row-desc" data-i18n="ns.billingRegion.desc">按所选地区参考定价与汇率折算估算金额</div>
-        </div>
-        <div class="ag-ns-control ag-ns-control-pair">
-          <select id="ag-ns-sel-billingRegion" class="ag-ns-select" data-ag-ns-select="billingRegion">
-            <option value="未知" data-i18n="plan.region.unknown">未知</option>
-            <option value="US">US 美国</option>
-            <option value="JP">JP 日本</option>
-            <option value="HK">HK 中国香港</option>
-            <option value="TW">TW 中国台湾</option>
-            <option value="KR">KR 韩国</option>
-            <option value="SG">SG 新加坡</option>
-            <option value="GB">UK 英国</option>
-            <option value="EU">EU 欧洲</option>
-            <option value="TR">TR 土耳其</option>
-            <option value="IN">IN 印度</option>
-            <option value="BR">BR 巴西</option>
-            <option value="CN">CN 中国大陆</option>
-          </select>
-          <select id="ag-ns-sel-displayCurrency" class="ag-ns-select" data-ag-ns-select="displayCurrency">
-            <option value="USD">USD</option>
-            <option value="CNY">CNY</option>
-            <option value="HKD">HKD</option>
-            <option value="TWD">TWD</option>
-            <option value="JPY">JPY</option>
-            <option value="EUR">EUR</option>
-            <option value="GBP">GBP</option>
-          </select>
         </div>
       </div>
     </div>
@@ -90954,9 +90976,6 @@ svg[hidden] {
     }
     var proxyDesc = byId(root, 'ag-ns-proxy-desc');
     if (proxyDesc && status.proxyDescText) proxyDesc.textContent = status.proxyDescText;
-
-    var rateDesc = byId(root, 'ag-ns-billing-rate-desc');
-    if (rateDesc && status.billingHint) rateDesc.textContent = status.billingHint;
 
     var updateMeta = byId(root, 'ag-ns-update-meta');
     if (updateMeta) {
@@ -94170,7 +94189,7 @@ svg[hidden] {
     Object.freeze({ id: 'topbar', titleKey: 'ns.cat.topbar.title', descKey: 'ns.cat.topbar.desc', page: 'settings', subpage: 'topbar', itemCount: 5 }),
     Object.freeze({ id: 'session', titleKey: 'ns.cat.session.title', descKey: 'ns.cat.session.desc', page: 'settings', subpage: 'session', itemCount: 9 }),
     Object.freeze({ id: 'bottombar', titleKey: 'ns.cat.bottombar.title', descKey: 'ns.cat.bottombar.desc', page: 'settings', subpage: 'bottombar', itemCount: 7 }),
-    Object.freeze({ id: 'accounts', titleKey: 'ns.cat.accounts.title', descKey: 'ns.cat.accounts.desc', page: 'settings', subpage: 'accounts', itemCount: 6 }),
+    Object.freeze({ id: 'accounts', titleKey: 'ns.cat.accounts.title', descKey: 'ns.cat.accounts.desc', page: 'settings', subpage: 'accounts', itemCount: 4 }),
     Object.freeze({ id: 'compaction', titleKey: 'ns.cat.compaction.title', descKey: 'ns.cat.compaction.desc', page: 'settings', subpage: 'compaction', itemCount: 5 }),
     Object.freeze({ id: 'glow', titleKey: 'ns.cat.glow.title', descKey: 'ns.cat.glow.desc', page: 'composer-glow', subpage: null, itemCount: 15 }),
     Object.freeze({ id: 'network', titleKey: 'ns.cat.network.title', descKey: 'ns.cat.network.desc', page: 'settings', subpage: 'network', itemCount: 2 }),
@@ -94196,9 +94215,9 @@ svg[hidden] {
     'ctx-prefs-group-display': { page: 'settings', subpage: 'bottombar', targetId: 'ag-ns-sec-interaction' },
     'ag-ns-sec-interaction': { page: 'settings', subpage: 'bottombar', targetId: 'ag-ns-sec-interaction' },
     'accounts': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-quota-prefs' },
-    'budget': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-billing' },
-    'settings-billing-card': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-billing' },
-    'ag-ns-sec-billing': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-billing' },
+    'budget': { page: 'profile-billing', subpage: null, targetId: 'direct-tier-trigger', focusField: 'tier' },
+    'settings-billing-card': { page: 'profile-billing', subpage: null, targetId: 'direct-tier-trigger', focusField: 'tier' },
+    'ag-ns-sec-billing': { page: 'profile-billing', subpage: null, targetId: 'direct-tier-trigger', focusField: 'tier' },
     'ag-ns-sec-quota-prefs': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-quota-prefs' },
     'compaction': { page: 'settings', subpage: 'compaction', targetId: 'ag-ns-sec-enhance' },
     'rehydrate-hook-card': { page: 'settings', subpage: 'compaction', targetId: 'ag-ns-sec-enhance' },
@@ -94336,6 +94355,7 @@ svg[hidden] {
     };
 
     var BRAND = tx('hostSettings.navLabel', 'Context Viewer');
+    var acSidebarPath = tx('ns.path.hostSidebarAccounts', '设置 › 账号与额度');
     var BRAND_ALIASES = ['Context Viewer', 'Context Meter', 'context viewer', 'context meter', 'acm', '插件设置'];
 
     var catTitle = function (catId) {
@@ -94354,7 +94374,9 @@ svg[hidden] {
     var items = [];
     var add = function (def) {
       var sectionTitle = def.sectionTitle || (def.subpage ? catTitle(def.subpage) : '');
-      var pathStr = def.path !== undefined ? def.path : mkPath(sectionTitle);
+      var pathStr = def.path !== undefined
+        ? def.path
+        : (def.page === 'accounts' && acSidebarPath ? acSidebarPath : mkPath(sectionTitle));
       var kws = BRAND_ALIASES.slice();
       if (sectionTitle) kws.push(sectionTitle);
       if (Array.isArray(def.keywords)) {
@@ -94373,6 +94395,8 @@ svg[hidden] {
         targetId: def.targetId || null,
         targetSelector: def.targetSelector || null,
         expandTarget: def.expandTarget || null,
+        focusField: def.focusField || null,
+        requiresProfileHome: Boolean(def.requiresProfileHome),
         keywords: kws
       });
     };
@@ -94391,15 +94415,16 @@ svg[hidden] {
     for (var ci = 0; ci < SETTINGS_SUBPAGES.length; ci++) {
       var cat = SETTINGS_SUBPAGES[ci];
       if (cat.id === 'glow') continue; // 输入框流光独立页在下方单独收录，避免重复
+      var catLbl = tx(cat.titleKey, cat.id);
       add({
         id: 'category.' + cat.id,
-        label: tx(cat.titleKey, cat.id),
+        label: catLbl,
         description: tx(cat.descKey, ''),
-        path: BRAND,
+        path: cat.id === 'accounts' ? mkPath(catLbl) : BRAND,
         page: cat.page,
         subpage: cat.subpage,
         targetId: 'ag-ns-root',
-        keywords: [cat.id, tx(cat.titleKey, cat.id), tx(cat.descKey, '')]
+        keywords: [cat.id, catLbl, tx(cat.descKey, '')]
       });
     }
 
@@ -94708,29 +94733,46 @@ svg[hidden] {
       targetId: 'ag-hs-btn-open-tokens',
       keywords: ['tokens board', 'Token', '历史用量', '热力图', '已记录用量']
     });
+    var profileBillingEnabled = caps.profileHomeEnabled !== false;
+    var billingPath = profileBillingEnabled
+      ? tx('ns.path.profileBilling', '个人 Token 用量主页 › 套餐价格')
+      : (mkPath(catTitle('session')) + ' \u203a ' + extra.profileHomeTitle);
+    var billingDisabledDesc = tx('ns.billing.profileDisabledHint', '个人 Token 用量主页当前已关闭，请先开启后再编辑订阅档位、账单地区和显示货币');
     add({
       id: 'accounts.planTier',
       label: tx('ns.planTier.title', '订阅档位'),
-      description: tx('ns.planTier.desc', ''),
-      subpage: 'accounts',
-      targetId: 'ag-ns-row-plan-tier',
+      description: profileBillingEnabled ? tx('ns.planTier.desc', '') : billingDisabledDesc,
+      path: billingPath,
+      page: profileBillingEnabled ? 'profile-billing' : 'settings',
+      subpage: profileBillingEnabled ? null : 'session',
+      targetId: profileBillingEnabled ? 'direct-tier-trigger' : 'ag-ns-row-profile-home-enabled',
+      focusField: 'tier',
+      requiresProfileHome: !profileBillingEnabled,
       keywords: ['plan', 'subscription', 'Google AI Pro', 'Ultra', 'Plus', 'Free', '订阅', '套餐', '档位', '费用']
     });
     add({
       id: 'accounts.billingRegion',
       label: tx('ns.billingRegion.onlyTitle', '账单地区'),
-      description: tx('ns.billingRegion.desc', ''),
-      subpage: 'accounts',
-      targetId: 'ag-ns-sel-billingRegion',
-      keywords: ['billing region', 'region', 'country', '账单地区', '定价地区', '国家']
+      description: profileBillingEnabled ? tx('ns.billingRegion.desc', '') : billingDisabledDesc,
+      path: billingPath,
+      page: profileBillingEnabled ? 'profile-billing' : 'settings',
+      subpage: profileBillingEnabled ? null : 'session',
+      targetId: profileBillingEnabled ? 'direct-region-trigger' : 'ag-ns-row-profile-home-enabled',
+      focusField: 'region',
+      requiresProfileHome: !profileBillingEnabled,
+      keywords: ['billing region', 'region', 'country', '账单地区', '定价地区', '国家', '订阅国家']
     });
     add({
       id: 'accounts.displayCurrency',
       label: tx('ns.displayCurrency.onlyTitle', '显示货币'),
-      description: tx('ns.billingRegion.desc', ''),
-      subpage: 'accounts',
-      targetId: 'ag-ns-sel-displayCurrency',
-      keywords: ['currency', 'USD', 'CNY', 'HKD', 'JPY', 'EUR', 'GBP', '货币', '汇率', '币种']
+      description: profileBillingEnabled ? tx('ns.billingRegion.desc', '') : billingDisabledDesc,
+      path: billingPath,
+      page: profileBillingEnabled ? 'profile-billing' : 'settings',
+      subpage: profileBillingEnabled ? null : 'session',
+      targetId: profileBillingEnabled ? 'direct-currency-trigger' : 'ag-ns-row-profile-home-enabled',
+      focusField: 'currency',
+      requiresProfileHome: !profileBillingEnabled,
+      keywords: ['currency', 'USD', 'CNY', 'HKD', 'JPY', 'EUR', 'GBP', '货币', '汇率', '币种', '订阅币种']
     });
 
     // --- 子页 6：压缩与回答规则 (compaction) ---
@@ -94905,14 +94947,14 @@ svg[hidden] {
       keywords: ['timeline', 'events', '阶段记录', '压缩事件']
     });
 
-    // --- 独立页 2：账号与额度 (page: 'accounts') ---
+    // --- 独立页 2：账号与额度 (page: 'accounts'，宿主左侧栏同名独立页，路径用「设置 › 账号与额度」与 Context Viewer 子页区分) ---
     var acPageTitle = tx('accountsPage.navLabel', '账号与额度');
     add({
       id: 'accountsPage.page',
       label: tx('accountsPage.heading', '账号管理与切换'),
       description: tx('accountsPage.subtitle', ''),
       sectionTitle: acPageTitle,
-      path: BRAND,
+      path: acSidebarPath,
       page: 'accounts',
       subpage: null,
       targetId: 'ag-ac-root',
@@ -95374,6 +95416,8 @@ function createHostSettingsController(deps = {}) {
     onRestartHost = () => { },
     onVerifyRuntime = () => { },
     onOpenPluginPanel = () => { },
+    onOpenProfileBilling = null,
+    isProfileHomeEnabled = null,
     onOpenReleasePage = () => { },
     onCopyDiagnostics = null,
     onHostPageActivated = null,
@@ -97796,7 +97840,8 @@ function createHostSettingsController(deps = {}) {
       t,
       lang: rootSnap.lang || detectAccountsUpgradeLang(),
       capabilities: {
-        toolsAvailable: Boolean(acSnap.toolsAvailable)
+        toolsAvailable: Boolean(acSnap.toolsAvailable),
+        profileHomeEnabled: typeof isProfileHomeEnabled === 'function' ? Boolean(isProfileHomeEnabled()) : true
       }
     });
   }
@@ -97947,6 +97992,39 @@ function createHostSettingsController(deps = {}) {
     if (!activeSidebar && cachedSidebar && cachedSidebar.isConnected !== false) activeSidebar = cachedSidebar;
     if (!activeContentPane && cachedContentPane && cachedContentPane.isConnected !== false) activeContentPane = cachedContentPane;
     const targetPage = entry.page || 'settings';
+    if (targetPage === 'profile-billing') {
+      const profileOn = typeof isProfileHomeEnabled === 'function' ? Boolean(isProfileHomeEnabled()) : true;
+      if (profileOn && typeof onOpenProfileBilling === 'function') {
+        const res = onOpenProfileBilling({
+          focusField: entry.focusField || 'tier',
+          entryId: entry.id || '',
+          modal: activeModal || cachedModal || null
+        });
+        return Boolean(res !== false);
+      }
+      // 个人主页关闭时绝不静默打开开关，而是定位到已有启用开关并给出清晰提示
+      const fallbackOpts = {
+        page: 'settings',
+        subpage: 'session',
+        targetId: 'ag-ns-row-profile-home-enabled',
+        highlight: true
+      };
+      const okFallback = activateHostPage(fallbackOpts);
+      if (typeof showNativeSettingsToast === 'function') {
+        try { showNativeSettingsToast(t('ns.billing.profileDisabledHint')); } catch { }
+      } else if (typeof onNativeAction === 'function') {
+        try { onNativeAction('showToast', { message: t('ns.billing.profileDisabledHint') }); } catch { }
+      }
+      const refocusDisabled = () => {
+        if (disposed || !hostSelected || mySeq !== searchNavSeq) return;
+        syncModalMount();
+        applyHostPageActivePresentation();
+        focusAndScrollTarget(fallbackOpts);
+      };
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(refocusDisabled);
+      setTimeout(refocusDisabled, 80);
+      return okFallback;
+    }
     const activateOpts = {
       page: targetPage,
       targetId: entry.targetId || null,
@@ -97962,6 +98040,9 @@ function createHostSettingsController(deps = {}) {
       }
     }
     const ok = activateHostPage(activateOpts);
+    if (entry.requiresProfileHome === true && typeof onNativeAction === 'function') {
+      try { onNativeAction('showToast', { message: t('ns.billing.profileDisabledHint') }); } catch { }
+    }
     const refocus = () => {
       if (disposed || !hostSelected || mySeq !== searchNavSeq) return;
       syncModalMount();
@@ -106199,18 +106280,67 @@ if (typeof module !== 'undefined' && module.exports) {
       }, 2400);
     }
   }
-  function resolveBillingRegionCodeForNs(ps) {
-    const raw = String(ps?.subscriptionCountry || ps?.subscriptionRegion || ps?.region || '').trim();
-    if (!raw || raw === '未知' || /^unknown$/i.test(raw)) return '未知';
-    const lead = raw.match(/^([A-Z]{2,3})\b/i);
-    const code = lead ? lead[1].toUpperCase() : raw.toUpperCase();
-    if (code === 'UK' || code === 'GB') return 'GB';
-    if (['US', 'JP', 'HK', 'TW', 'KR', 'SG', 'EU', 'TR', 'IN', 'BR', 'CN'].includes(code)) return code;
-    const core = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : null;
-    const matched = core?.findRegionPreset?.(raw);
-    if (matched?.id) return matched.id;
-    return '未知';
+  function closeHostSettingsModalForRedirect(modalEl) {
+    try {
+      const m = modalEl || document.querySelector?.('[role="dialog"], [data-testid="settings-modal"]') || null;
+      if (m) {
+        const closeBtn = m.querySelector?.('button[aria-label*="Close" i], button[aria-label*="关闭"], button[aria-label*="關閉"], [data-testid="settings-close"], [data-testid="close-settings-button"]')
+          || Array.from(m.querySelectorAll?.('button') || []).find((b) => {
+            const lbl = String(b.getAttribute?.('aria-label') || b.getAttribute?.('title') || b.textContent || '').trim();
+            return /^(×|✕|x|close|关闭|關閉)$/i.test(lbl);
+          });
+        if (closeBtn && typeof closeBtn.click === 'function') {
+          closeBtn.click();
+          return true;
+        }
+      }
+      if (typeof document !== 'undefined' && typeof KeyboardEvent === 'function') {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+        return true;
+      }
+    } catch { }
+    return false;
   }
+
+  function focusProfilePlanEditorField(opts = {}) {
+    try {
+      if (opts.expandPlanEditor !== false && typeof setPlanDetailExpanded === 'function') {
+        setPlanDetailExpanded(true, { skipReposition: true });
+      }
+      const fieldMap = {
+        tier: 'direct-tier-trigger',
+        region: 'direct-region-trigger',
+        currency: 'direct-currency-trigger'
+      };
+      const targetId = fieldMap[String(opts.focusField || 'tier')] || 'direct-tier-trigger';
+      const targetEl = el(targetId) || el('plan-detail-card') || el('plan-summary-bar');
+      if (targetEl) {
+        try { targetEl.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); } catch { }
+        try { targetEl.focus?.({ preventScroll: true }); } catch { try { targetEl.focus?.(); } catch { } }
+        try {
+          targetEl.style.transition = 'box-shadow 180ms ease';
+          targetEl.style.boxShadow = '0 0 0 2px var(--ag-accent, #3b82f6)';
+          setTimeout(() => {
+            try { targetEl.style.boxShadow = ''; } catch { }
+          }, 1600);
+        } catch { }
+      }
+    } catch { }
+  }
+
+  function openProfileBillingFromSettings(opts = {}) {
+    if (!profileHomeEnabled) return false;
+    closeHostSettingsModalForRedirect(opts.modal || null);
+    const res = openPersonalProfileHome({
+      trigger: 'settings-search',
+      subtab: 'tokens',
+      section: 'plan-price',
+      expandPlanEditor: true,
+      focusField: opts.focusField || 'tier'
+    });
+    return Boolean(res?.handled);
+  }
+
   function estimateLocalCacheSizeKb() {
     let totalBytes = 0;
     try {
@@ -106713,18 +106843,6 @@ if (typeof module !== 'undefined' && module.exports) {
           selected: selectedSet.has(String(a.email).trim().toLowerCase())
         }));
 
-        const ps = ANTIGRAVITY_TOKEN_DATA?.planStatus || {};
-        const emailKey = ps.email || 'default';
-        const storedPlan = typeof getStoredCustomPlanSnapshot === 'function' ? getStoredCustomPlanSnapshot(emailKey) : null;
-        const curPlanTier = ps.planTierOverride || storedPlan?.planTierOverride || 'auto';
-        const curBillingRegion = resolveBillingRegionCodeForNs(ps);
-        const curDisplayCurrency = (ps.currency === 'NTD' ? 'TWD' : ps.currency) || 'USD';
-        const billingHint = ps.actualPricePaid === 0 || ps.isZeroExtraCost
-          ? `${ps.tierLabel || ps.tierKey || 'Free'} · ${ps.currencySymbol || '$'}0`
-          : (ps.actualPricePaid != null
-            ? `${ps.tierLabel || ps.tierKey || 'Pro'} · ${ps.currencySymbol || '$'}${Number(ps.actualPricePaid).toFixed(2)} ${t('plan.summary.perMonth')}`
-            : t('ns.planTier.desc'));
-
         const buildSwFb = (key, _curBool, fallbackDisabled = false) => {
           const item = prefToggleFeedbackMap.get(key);
           if (item && (item.busy || (item.tone && item.tone !== 'idle'))) {
@@ -106856,9 +106974,6 @@ if (typeof module !== 'undefined' && module.exports) {
             autoGuardMode: ag?.mode || 'smart',
             proxyEnabled: Boolean(currentProxyEnabled),
             proxyUrl: proxyInputDirty ? proxyInputElVal : (savedProxyUrl || proxyInputElVal || ''),
-            planTier: curPlanTier,
-            billingRegion: curBillingRegion,
-            displayCurrency: curDisplayCurrency,
             autoCheckUpdate: Boolean(autoCheckUpdate),
             betaChannel: Boolean(allowBetaUpdates),
             hostGuardEnabled: Boolean(currentHostGuardStatus?.enabled),
@@ -106992,7 +107107,6 @@ if (typeof module !== 'undefined' && module.exports) {
             })(),
             proxyBadgeClass: 'is-warn',
             proxyDescText: proxyDescLive,
-            billingHint,
             version: formatDisplayVersion(METER_RENDERER_VERSION),
             checkingUpdate: strictUpd.stage === 'checking' || strictUpd.stage === 'downloading',
             hostGuardDynamicBadgeText: (() => {
@@ -107359,36 +107473,6 @@ if (typeof module !== 'undefined' && module.exports) {
           if (inputProxyUrl) inputProxyUrl.value = String(value || '');
           return;
         }
-        if (key === 'planTier') {
-          applyDirectPlanTierSelection(value || 'auto');
-          syncHostSettingsUi();
-          return;
-        }
-        if (key === 'billingRegion') {
-          const core = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : null;
-          const presets = core?.SUBSCRIPTION_REGIONS_PRESET || [];
-          const normCode = value === 'UK' ? 'GB' : String(value || '').trim().toUpperCase();
-          const matched = presets.find(p => p.id === normCode);
-          if (matched) {
-            applyDirectRegionSelection(matched);
-          } else {
-            const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
-            const email = ps.email || 'default';
-            const prevCustom = getStoredCustomPlanSnapshot(email);
-            const cleanObj = { ...prevCustom, updatedAt: new Date().toISOString() };
-            delete cleanObj.subscriptionCountry;
-            delete cleanObj.subscriptionRegion;
-            delete cleanObj.region;
-            applyCustomPlanObjectLocally(cleanObj, email);
-            void persistSettingsToHost({ email, customPlan: cleanObj });
-          }
-          syncHostSettingsUi();
-          return;
-        }
-        if (key === 'displayCurrency') {
-          applyDirectCurrencySelection(value || 'USD');
-          syncHostSettingsUi();
-        }
       },
       onNativeColorChange: (colorKey, hex) => {
         if (colorKey === 'cliIcon') {
@@ -107422,6 +107506,7 @@ if (typeof module !== 'undefined' && module.exports) {
             : null;
           openColorPicker(payload.colorKey, virtualAnchor, payload.label || payload.colorKey);
         }
+        else if (actionName === 'showToast' && payload?.message) showNativeSettingsToast(payload.message);
         else if (actionName === 'applyUpdate') void applyAppUpdate();
         else if (actionName === 'restartHost') openClientRestartConfirmFlow();
         else if (actionName === 'verifyRuntime') void verifyHotReloadAndRefreshQuota();
@@ -107688,6 +107773,8 @@ if (typeof module !== 'undefined' && module.exports) {
           showPanel('tokens');
         }
       },
+      isProfileHomeEnabled: () => Boolean(profileHomeEnabled),
+      onOpenProfileBilling: (opts) => openProfileBillingFromSettings(opts),
       onOpenReleasePage: () => {
         openGithubRepo(cachedLatestRelease?.tagName ? `/releases/tag/${cachedLatestRelease.tagName}` : '/releases');
       },
@@ -140880,6 +140967,101 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     }
 
     /**
+     * 就地同步个人用量主页的套餐价格卡数值与状态，不重建 ag-ph-plan-editor-mount 以保持下拉/输入焦点稳定。
+     */
+    function syncProfilePlanPriceCard() {
+      if (disposed || !profileEl || !profileActive) return false;
+      const card = profileEl.querySelector?.('[data-om-ph-plan-price="true"]');
+      if (!card) return false;
+      const copyText = getCopy(lastLang);
+      let planStatus = null;
+      try {
+        planStatus = typeof deps.getPlanStatus === 'function' ? deps.getPlanStatus() : null;
+      } catch {
+        planStatus = null;
+      }
+      const model = buildPlanPriceModel(planStatus, copyText);
+      card.setAttribute('data-plan-mode', model.priceMode);
+      card.setAttribute('data-plan-tag', model.tagKey);
+      if (model.tierKey) card.setAttribute('data-plan-tier', model.tierKey);
+      else card.removeAttribute('data-plan-tier');
+
+      const pill = card.querySelector?.('[data-om-ph-plan-pill="true"]');
+      if (pill) pill.textContent = model.tierName;
+      const heroPill = profileEl.querySelector?.('.ag-ph-handle .ag-ph-plan-pill');
+      if (heroPill && model.tierName && !/^unknown$/i.test(model.tierName)) {
+        heroPill.textContent = model.tierName;
+      }
+
+      const priceVal = card.querySelector?.('[data-om-ph-plan-price-val="true"]');
+      if (priceVal) {
+        if (model.amount !== null) priceVal.textContent = formatPlanMoney(model.amountSymbol, model.amount);
+        else if (model.isUltraRange) priceVal.textContent = '$99.99–$199.99';
+        else priceVal.textContent = '—';
+      }
+      const cycleEl = card.querySelector?.('[data-om-ph-plan-price-cycle="true"]');
+      if (cycleEl) {
+        cycleEl.textContent = model.amount !== null ? `/ ${model.cycleShort || model.cycle}` : (model.isUltraRange ? '' : copyText.profilePlanPriceUnset);
+      }
+      const priceRow = card.querySelector?.('.ag-ph-plan-price-row');
+      let cnyEl = card.querySelector?.('[data-om-ph-plan-price-cny="true"]');
+      const nextCnyText = (model.cny !== null && model.cny !== undefined && model.amountCurrency !== 'CNY')
+        ? `≈ ¥${(Math.round(model.cny * 10) / 10).toLocaleString('en-US')} CNY`
+        : '';
+      if (nextCnyText) {
+        if (!cnyEl && priceRow) {
+          cnyEl = doc.createElement('span');
+          cnyEl.className = 'ag-ph-plan-price-cny';
+          cnyEl.setAttribute('data-om-ph-plan-price-cny', 'true');
+          const tagNode = priceRow.querySelector?.('[data-om-ph-plan-price-tag="true"]');
+          priceRow.insertBefore(cnyEl, tagNode || null);
+        }
+        if (cnyEl) cnyEl.textContent = nextCnyText;
+      } else if (cnyEl) {
+        cnyEl.remove();
+      }
+      const tagEl = card.querySelector?.('[data-om-ph-plan-price-tag="true"]');
+      if (tagEl) {
+        tagEl.setAttribute('data-tone', model.tagTone);
+        tagEl.textContent = model.isUltraRange && model.amount === null
+          ? copyText.profilePlanPriceTierRange
+          : copyText[model.tagKey];
+      }
+
+      const metaValues = [
+        model.regionLabel || copyText.profilePlanPriceUnknown,
+        `${model.currency}`,
+        model.cycle,
+        String(model.plan.pricingTableVerifiedDate || '2026-11')
+      ];
+      const metaItems = card.querySelectorAll?.('.ag-ph-plan-meta > span') || [];
+      for (let i = 0; i < metaItems.length && i < metaValues.length; i++) {
+        const b = metaItems[i].querySelector?.('b');
+        if (b) b.textContent = String(metaValues[i]);
+      }
+
+      const modeWrap = card.querySelector?.('[data-om-ph-plan-mode]');
+      if (modeWrap) {
+        modeWrap.setAttribute('data-om-ph-plan-mode', model.priceMode);
+        for (const btn of modeWrap.querySelectorAll?.('[data-om-ph-plan-mode-btn]') || []) {
+          const mk = btn.getAttribute?.('data-om-ph-plan-mode-btn');
+          const active = mk === model.priceMode;
+          btn.setAttribute('data-active', active ? 'true' : 'false');
+          btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        }
+      }
+
+      const currentRegion = String(model.plan.region || model.plan.subscriptionRegion || model.plan.regionPreset?.id || '').toUpperCase();
+      for (const tr of card.querySelectorAll?.('.ag-ph-plan-matrix tbody tr') || []) {
+        const firstTd = tr.querySelector?.('td');
+        const rid = String(firstTd?.textContent || '').split('·')[0].trim().toUpperCase();
+        if (rid && rid === currentRegion) tr.setAttribute('data-current', 'true');
+        else tr.removeAttribute('data-current');
+      }
+      return true;
+    }
+
+    /**
      * 渲染「个人 Token 用量主页」（仿 Codex 居中极简风，完整承载 12 项功能、左起热力图、全量缓存总览与底部极简洞察）
      */
     function renderProfileHome() {
@@ -141771,8 +141953,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         profileSubtab = reqSubtab;
       }
       const section = detail?.section;
-      // 顶栏用量二级的「缓存记录」落到独立子页
+      // 顶栏用量二级的「缓存记录」落到独立子页；费用编辑落到 tokens 主页
       if (section === 'cache') profileSubtab = 'cache';
+      if (section === 'plan-price') profileSubtab = 'tokens';
       if (section === 'trend') profileHeatmapRange = 'week';
       if (pageCtrl.getState().active) {
         pageCtrl.closePage({ viaNativeNav: true });
@@ -141789,9 +141972,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       }
       renderProfileHome();
       pg.hidden = false;
-      if (section === 'trend' || section === 'cache') {
-        const selector = section === 'trend' ? '[data-ag-ph-heatmap]' : '[data-ag-ph-cache]';
+      if (section === 'trend' || section === 'cache' || section === 'plan-price') {
+        const selector = section === 'trend'
+          ? '[data-ag-ph-heatmap]'
+          : (section === 'cache' ? '[data-ag-ph-cache]' : '[data-om-ph-plan-price="true"]');
         pg.querySelector?.(selector)?.scrollIntoView?.({ block: 'start' });
+      }
+      if (section === 'plan-price') {
+        const focusField = String(detail?.focusField || 'tier').trim();
+        const expandPlanEditor = detail?.expandPlanEditor !== false;
+        const focusPlanEditor = () => {
+          if (disposed || !profileActive) return;
+          try {
+            if (typeof deps.onFocusPlanEditor === 'function') {
+              deps.onFocusPlanEditor({ expandPlanEditor, focusField });
+            }
+          } catch { }
+          try {
+            pg.querySelector?.('[data-om-ph-plan-price="true"]')?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+          } catch { }
+        };
+        queueMicrotask(() => setTimeout(focusPlanEditor, 60));
       }
       syncFullpageActiveAttr();
       triggerLedgerRefresh(() => {
@@ -141890,6 +142091,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       win.__agContextMeterViews = {
         openProfileHome,
         closeProfileHome,
+        syncProfilePlanPriceCard,
         setProfileHomeEnabled,
         getProfileHomeEnabled,
         openContextDetails,
@@ -142320,6 +142522,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       closeContextDetails,
       openProfileHome,
       closeProfileHome,
+      syncProfilePlanPriceCard,
       setProfileHomeEnabled,
       getProfileHomeEnabled,
       setFilters: (patch) => pageCtrl.setFilters(patch),
@@ -146429,6 +146632,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
               }
             }),
             mountPlanEditor: (containerEl) => mountPlanEditorPortal(containerEl),
+            onFocusPlanEditor: (opts) => focusProfilePlanEditorField(opts),
             // 0.9.3 套餐价格口径：把真实 planStatus 与价格模式切换接回个人用量主页
             getPlanStatus: () => {
               try {
@@ -161002,7 +161206,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '757575008aaa67ef',
+    buildId: '02816fa7a3c8b9c2',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

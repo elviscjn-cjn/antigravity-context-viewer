@@ -608,6 +608,8 @@ function loadHostSettingsController(env, opts = {}) {
     onCheckUpdate: () => { sideEffects.push({ type: 'checkUpdate' }); },
     onApplyUpdate: () => { sideEffects.push({ type: 'applyUpdate' }); },
     onRestartHost: () => { sideEffects.push({ type: 'restartHost' }); },
+    isProfileHomeEnabled: () => (opts.profileHomeEnabled !== undefined ? Boolean(opts.profileHomeEnabled) : true),
+    onOpenProfileBilling: (payload) => { sideEffects.push({ type: 'openProfileBilling', payload }); return true; },
     applyStaticTranslations: (root) => {
       if (!root?.querySelectorAll) return;
       for (const el of root.querySelectorAll('[data-i18n]')) {
@@ -838,17 +840,12 @@ test('独立覆盖检查：从实际渲染 DOM 与展开折叠区独立清点功
   const addExp = (bucket, targetKey) => expectedTargets.push({ bucket, targetKey });
 
   // A. 独立扫描 Context Viewer 8 个子页 DOM（包含展开颜色折叠区后的全部色块和重置按钮）
+  assert.equal(nsRoot.getElementById('ag-ns-sec-billing'), null, '设置页不得保留旧「订阅与费用估算」区块');
   for (const grp of nsRoot.querySelectorAll('[data-ag-ns-subpage]')) {
     const subpage = grp.getAttribute('data-ag-ns-subpage');
     for (const row of grp.querySelectorAll('.ag-ns-row')) {
       if (!row.id) continue;
-      // 同排不同目标拆分项（账单地区 + 显示货币）分别检查
-      if (row.id === 'ag-ns-row-billing-region-currency') {
-        addExp(subpage, 'ag-ns-sel-billingRegion');
-        addExp(subpage, 'ag-ns-sel-displayCurrency');
-      } else {
-        addExp(subpage, row.id);
-      }
+      addExp(subpage, row.id);
       if (row.id === 'ag-ns-row-shortcuts') {
         addExp(subpage, 'ag-hs-btn-open-quota');
         addExp(subpage, 'ag-hs-btn-open-tokens');
@@ -978,4 +975,57 @@ test('8. 纯插件词（如「压缩」）在原生结果列表被卸载时自�
   // 验证字体继承宿主客户端而非硬编码 Microsoft YaHei
   const uiSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
   assert.match(uiSrc, /font-family:\s*var\(--ag-host-font-family,\s*inherit\);/, '设置页根宿主必须继承宿主客户端字体栈');
+});
+
+test('9. 订阅费用统一至个人用量主页：移除设置页旧费用卡、改名账号与额度并区分路径、搜索直达主页且关闭主页时不静默改开关', () => {
+  const envOn = createFakeHostEnv();
+  const { ctrl: ctrlOn, sideEffects: fxOn } = loadHostSettingsController(envOn, { profileHomeEnabled: true });
+  ctrlOn.start({ watchDom: false });
+
+  // 1) 「账号与额度」子页与侧栏独立页通过完整路径明确区分
+  const accHits = ctrlOn.searchSettingsForTest('账号与额度');
+  const subCatHit = accHits.find((e) => e.id === 'category.accounts');
+  const sidebarPageHit = accHits.find((e) => e.id === 'accountsPage.page');
+  assert.ok(subCatHit, '搜索「账号与额度」应命中 Context Viewer 子页');
+  assert.ok(sidebarPageHit, '搜索「账号与额度」应命中侧栏独立页');
+  assert.equal(subCatHit.path, 'Context Viewer › 账号与额度');
+  assert.equal(sidebarPageHit.path, '设置 › 账号与额度');
+  assert.notEqual(subCatHit.path, sidebarPageHit.path, '两个同名去向必须通过完整路径区分');
+
+  // 2) 开启个人主页时，搜索「订阅档位」「账单地区」「显示货币」直达个人主页并定位对应字段
+  for (const [kw, expectedId, expectedField] of [
+    ['订阅档位', 'accounts.planTier', 'tier'],
+    ['账单地区', 'accounts.billingRegion', 'region'],
+    ['显示货币', 'accounts.displayCurrency', 'currency']
+  ]) {
+    const hits = ctrlOn.searchSettingsForTest(kw);
+    const hit = hits.find((e) => e.id === expectedId);
+    assert.ok(hit, `搜「${kw}」应命中 ${expectedId}`);
+    assert.equal(hit.page, 'profile-billing');
+    assert.equal(hit.path, '个人 Token 用量主页 › 套餐价格');
+    const navOk = ctrlOn.navigateToSearchEntryForTest(hit.id);
+    assert.equal(navOk, true);
+    const lastFx = fxOn[fxOn.length - 1];
+    assert.equal(lastFx.type, 'openProfileBilling');
+    assert.equal(lastFx.payload.focusField, expectedField);
+  }
+
+  // 3) 关闭个人主页时，搜索费用项不得静默打开开关，而是定位到「个人 Token 用量主页」开关行并给出明确去向与提示
+  const envOff = createFakeHostEnv();
+  const { ctrl: ctrlOff, sideEffects: fxOff } = loadHostSettingsController(envOff, { profileHomeEnabled: false });
+  ctrlOff.start({ watchDom: false });
+  const offHits = ctrlOff.searchSettingsForTest('订阅档位');
+  const offTier = offHits.find((e) => e.id === 'accounts.planTier');
+  assert.ok(offTier, '关闭个人主页时仍可搜到订阅档位');
+  assert.equal(offTier.page, 'settings');
+  assert.equal(offTier.subpage, 'session');
+  assert.equal(offTier.targetId, 'ag-ns-row-profile-home-enabled');
+  assert.match(offTier.path, /会话与面板.*个人 Token 用量主页/);
+  ctrlOff.navigateToSearchEntryForTest(offTier.id);
+  const navState = ctrlOff.getSettingsNavigationStateForTest();
+  assert.equal(navState.activeCustomPage, 'settings');
+  assert.equal(navState.subpage, 'session');
+  assert.equal(fxOff.some((e) => e.type === 'settingChange'), false, '关闭个人主页时严禁静默修改 profileHomeEnabled 开关');
+  assert.equal(fxOff.some((e) => e.type === 'openProfileBilling'), false, '关闭个人主页时不得打开个人主页');
+  assert.equal(fxOff.some((e) => e.type === 'nativeAction' && e.act === 'showToast'), true, '应给出开启个人主页的明确提示');
 });

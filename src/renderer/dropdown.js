@@ -801,6 +801,11 @@ function applyCustomPlanObjectLocally(customObj, email = 'default') {
   }
   renderPlanDetail(ANTIGRAVITY_TOKEN_DATA.planStatus);
   renderActiveCostEstimateView();
+  try {
+    if (typeof window !== 'undefined' && typeof window.__agContextMeterViews?.syncProfilePlanPriceCard === 'function') {
+      window.__agContextMeterViews.syncProfilePlanPriceCard();
+    }
+  } catch { }
 }
 
 // 明确切换价格模式：'preset' (跟随订阅国家参考价) 与 'custom' (自定义实付金额)
@@ -970,6 +975,59 @@ function applyDirectRegionSelection(regionItem) {
   });
 
   void persistSettingsToHost({ email, customPlan: customObj });
+}
+
+// 清除手动选择的订阅国家/账单地区，恢复为自动检测 / 未知
+function clearDirectRegionSelection() {
+  ++userActionSeq;
+  const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
+  const email = ps.email || 'default';
+  const prevCustom = getStoredCustomPlanSnapshot(email);
+  const activeSpecKey = getActivePlanSpecKeyForDropdown();
+  const hasExplicitCustomPaid = Boolean(prevCustom.isZeroExtraCost || (prevCustom.actualPricePaid !== null && prevCustom.actualPricePaid !== undefined && prevCustom.actualPricePaid !== ''));
+  const currentPriceMode = (prevCustom.priceMode === 'custom' || prevCustom.priceMode === 'preset')
+    ? prevCustom.priceMode
+    : (prevCustom.priceSource === 'custom' && hasExplicitCustomPaid ? 'custom' : 'preset');
+
+  const cleanObj = {
+    ...prevCustom,
+    priceMode: currentPriceMode,
+    updatedAt: new Date().toISOString()
+  };
+  delete cleanObj.subscriptionCountry;
+  delete cleanObj.subscriptionRegion;
+  delete cleanObj.region;
+
+  if (currentPriceMode !== 'custom') {
+    cleanObj.priceSource = activeSpecKey === 'free' ? 'free' : 'unknown';
+    cleanObj.resetCustomPaid = true;
+    cleanObj.isZeroExtraCost = activeSpecKey === 'free';
+    cleanObj.billingCycle = activeSpecKey === 'free' ? '免费/赠送' : '月付';
+    delete cleanObj.actualPricePaid;
+    delete cleanObj.customActualPrice;
+    if (!cleanObj.currencySource || cleanObj.currencySource === 'preset_region') {
+      cleanObj.subscriptionCurrency = 'USD';
+      cleanObj.currency = 'USD';
+      cleanObj.currencySymbol = '$';
+      cleanObj.currencySource = 'default';
+    }
+  }
+
+  refreshDirectRegionDisplay('未知');
+  refreshDirectCurrencyDisplay(cleanObj.currency || ps.currency || 'USD');
+  applyCustomPlanObjectLocally(cleanObj, email);
+  runWithUiHydration(() => {
+    const form = el('plan-custom-form');
+    if (form) {
+      const regInput = el('input-custom-region');
+      const paidInput = el('input-custom-paid');
+      if (regInput) regInput.value = '';
+      if (paidInput && currentPriceMode !== 'custom') paidInput.value = '';
+      const prevEl = el('region-cny-preview');
+      if (prevEl && currentPriceMode !== 'custom') prevEl.textContent = '';
+    }
+  });
+  void persistSettingsToHost({ email, customPlan: cleanObj });
 }
 
 // 用户单独修改「账号所在地区」：仅修改本地记录，不影响订阅国家、订阅币种或订阅金额
@@ -1228,25 +1286,40 @@ function initDirectRegionDropdown() {
     searchPlaceholder: () => t('dropdown.regionSearch'),
     getOptions: () => {
       const activeSpecKey = getActivePlanSpecKeyForDropdown();
-      return presets.map(p => {
-        const curCode = p.currency === 'TWD' ? 'NTD' : p.currency;
-        const parts = formatPresetRegionLineParts(p, currentPanelLanguage, activeSpecKey);
-        return {
-          value: p.id,
-          rawItem: p,
-          label: parts.left,
-          displayLeft: parts.left,
-          displayRight: parts.right,
-          code: p.id,
-          currency: curCode,
-          aliases: [p.name, p.nameTw, p.nameEn, ...(p.aliases || [])].filter(Boolean)
-        };
-      });
+      const autoLabel = t('plan.region.autoReset');
+      const autoOpt = {
+        value: '__auto__',
+        isAutoReset: true,
+        rawItem: null,
+        label: autoLabel,
+        displayLeft: autoLabel,
+        displayRight: '',
+        code: 'AUTO',
+        currency: '',
+        aliases: ['auto', 'unknown', '自动检测', '未知', '自动', '自動偵測']
+      };
+      return [
+        autoOpt,
+        ...presets.map(p => {
+          const curCode = p.currency === 'TWD' ? 'NTD' : p.currency;
+          const parts = formatPresetRegionLineParts(p, currentPanelLanguage, activeSpecKey);
+          return {
+            value: p.id,
+            rawItem: p,
+            label: parts.left,
+            displayLeft: parts.left,
+            displayRight: parts.right,
+            code: p.id,
+            currency: curCode,
+            aliases: [p.name, p.nameTw, p.nameEn, ...(p.aliases || [])].filter(Boolean)
+          };
+        })
+      ];
     },
     getSelectedValue: () => {
       const currentReg = ANTIGRAVITY_TOKEN_DATA.planStatus?.region || '';
       const matched = core?.findRegionPreset ? core.findRegionPreset(currentReg) : presets.find(p => p.id === currentReg || p.name === currentReg);
-      return matched ? matched.id : '';
+      return matched ? matched.id : '__auto__';
     },
     filterItem: (it, kw) => {
       const curCode = String(it.currency || '').toLowerCase();
@@ -1256,12 +1329,17 @@ function initDirectRegionDropdown() {
       return name.includes(kw) || id.includes(kw) || curCode.includes(kw) || aliases.some(a => a.includes(kw));
     },
     getLabelText: (opt) => {
+      if (opt.isAutoReset) return t('dropdown.regionUnknownShort');
       const p = opt.rawItem;
       if (!p) return opt.label;
       const activeSpecKey = getActivePlanSpecKeyForDropdown();
       return formatPresetRegionLineParts(p, currentPanelLanguage, activeSpecKey).full;
     },
     onSelect: (opt) => {
+      if (opt.isAutoReset) {
+        clearDirectRegionSelection();
+        return;
+      }
       if (opt.rawItem) applyDirectRegionSelection(opt.rawItem);
     },
     emptyText: () => t('dropdown.regionEmpty')

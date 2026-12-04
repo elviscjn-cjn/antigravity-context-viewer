@@ -847,9 +847,6 @@ svg[hidden] {
 }
 .ag-ns-dd-wrap[data-dd-key="autoSwitchTarget"] { min-width: 210px; }
 .ag-ns-dd-wrap[data-dd-key="autoSwitchMetric"] { min-width: 168px; }
-.ag-ns-dd-wrap[data-dd-key="planTier"] { min-width: 176px; }
-.ag-ns-dd-wrap[data-dd-key="billingRegion"] { min-width: 152px; }
-.ag-ns-dd-wrap[data-dd-key="displayCurrency"] { min-width: 96px; }
 .ag-ns-dd-wrap.is-open { z-index: 200; }
 
 .ag-ns-dd-trigger {
@@ -2567,11 +2564,11 @@ svg[hidden] {
       </button>
       <button type="button" id="ag-ns-cat-accounts" class="ag-ns-hub-item" data-ag-ns-cat="accounts" role="listitem">
         <span class="ag-ns-hub-item-main">
-          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.accounts.title">账号、额度与费用</span>
-          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.accounts.desc">自动查询额度与间隔、每轮额度统计、订阅档位、账单地区、显示货币与看板直达</span>
+          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.accounts.title">账号与额度</span>
+          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.accounts.desc">自动查询额度与间隔、每轮额度统计与看板直达</span>
         </span>
         <span class="ag-ns-hub-item-right">
-          <span class="ag-ns-hub-count" data-ag-ns-cat-count="accounts">6</span>
+          <span class="ag-ns-hub-count" data-ag-ns-cat-count="accounts">4</span>
           <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </span>
       </button>
@@ -3053,7 +3050,7 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 子页 5：账号、额度与费用（额度查询与看板直达） -->
+  <!-- 子页 5：账号与额度（额度查询与看板直达） -->
   <div id="ag-ns-sec-quota-prefs" class="ag-ns-group" data-group-area="accounts" data-ag-ns-subpage="accounts" hidden>
     <h2 class="ag-ns-group-title" data-i18n="accountsPage.navLabel">账号与额度</h2>
     <div class="ag-ns-card">
@@ -3315,63 +3312,6 @@ svg[hidden] {
           <input type="text" id="ag-ns-input-proxyUrl" class="ag-ns-input" data-ag-ns-input="proxyUrl" placeholder="http://127.0.0.1:7897" autocomplete="off" spellcheck="false" />
           <button type="button" id="ag-ns-btn-test-proxy" class="ag-ns-btn" data-ag-ns-action="testProxy" data-i18n="ns.proxy.test">测试连通性</button>
           <button type="button" id="ag-ns-btn-apply-proxy" class="ag-ns-btn" data-ag-ns-action="applyProxy" data-i18n="ns.proxyUrl.apply">应用</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 订阅与费用估算（归属账号、额度与费用子页） -->
-  <div id="ag-ns-sec-billing" class="ag-ns-group" data-section-id="settings-billing-card" data-ag-ns-subpage="accounts" hidden>
-    <h2 class="ag-ns-group-title" data-i18n="ns.group.billing">订阅与费用估算</h2>
-    <div class="ag-ns-card">
-      <div id="ag-ns-row-plan-tier" class="ag-ns-row">
-        <div class="ag-ns-row-text">
-          <div class="ag-ns-row-title" data-i18n="ns.planTier.title">订阅档位</div>
-          <div id="ag-ns-billing-rate-desc" class="ag-ns-row-desc" data-i18n="ns.planTier.desc">用于计算月度额度与单次会话成本参考</div>
-        </div>
-        <div class="ag-ns-control">
-          <select id="ag-ns-sel-planTier" class="ag-ns-select" data-ag-ns-select="planTier">
-            <option value="auto" data-i18n="plan.tier.auto">✨ 自动检测</option>
-            <option value="free" data-i18n="plan.tier.free">免费版</option>
-            <option value="plus" data-i18n="plan.tier.plus">Google AI Plus</option>
-            <option value="pro" data-i18n="plan.tier.pro">Google AI Pro</option>
-            <option value="ultra_5x" data-i18n="plan.tier.ultra5x">Google AI Ultra 5x</option>
-            <option value="ultra_20x" data-i18n="plan.tier.ultra20x">Google AI Ultra 20x</option>
-            <option value="ultra" data-i18n="plan.tier.ultra">Google AI Ultra</option>
-          </select>
-        </div>
-      </div>
-
-      <div id="ag-ns-row-billing-region-currency" class="ag-ns-row">
-        <div class="ag-ns-row-text">
-          <div class="ag-ns-row-title" data-i18n="ns.billingRegion.title">账单地区与显示货币</div>
-          <div class="ag-ns-row-desc" data-i18n="ns.billingRegion.desc">按所选地区参考定价与汇率折算估算金额</div>
-        </div>
-        <div class="ag-ns-control ag-ns-control-pair">
-          <select id="ag-ns-sel-billingRegion" class="ag-ns-select" data-ag-ns-select="billingRegion">
-            <option value="未知" data-i18n="plan.region.unknown">未知</option>
-            <option value="US">US 美国</option>
-            <option value="JP">JP 日本</option>
-            <option value="HK">HK 中国香港</option>
-            <option value="TW">TW 中国台湾</option>
-            <option value="KR">KR 韩国</option>
-            <option value="SG">SG 新加坡</option>
-            <option value="GB">UK 英国</option>
-            <option value="EU">EU 欧洲</option>
-            <option value="TR">TR 土耳其</option>
-            <option value="IN">IN 印度</option>
-            <option value="BR">BR 巴西</option>
-            <option value="CN">CN 中国大陆</option>
-          </select>
-          <select id="ag-ns-sel-displayCurrency" class="ag-ns-select" data-ag-ns-select="displayCurrency">
-            <option value="USD">USD</option>
-            <option value="CNY">CNY</option>
-            <option value="HKD">HKD</option>
-            <option value="TWD">TWD</option>
-            <option value="JPY">JPY</option>
-            <option value="EUR">EUR</option>
-            <option value="GBP">GBP</option>
-          </select>
         </div>
       </div>
     </div>
@@ -4838,9 +4778,6 @@ svg[hidden] {
     }
     var proxyDesc = byId(root, 'ag-ns-proxy-desc');
     if (proxyDesc && status.proxyDescText) proxyDesc.textContent = status.proxyDescText;
-
-    var rateDesc = byId(root, 'ag-ns-billing-rate-desc');
-    if (rateDesc && status.billingHint) rateDesc.textContent = status.billingHint;
 
     var updateMeta = byId(root, 'ag-ns-update-meta');
     if (updateMeta) {
@@ -8054,7 +7991,7 @@ svg[hidden] {
     Object.freeze({ id: 'topbar', titleKey: 'ns.cat.topbar.title', descKey: 'ns.cat.topbar.desc', page: 'settings', subpage: 'topbar', itemCount: 5 }),
     Object.freeze({ id: 'session', titleKey: 'ns.cat.session.title', descKey: 'ns.cat.session.desc', page: 'settings', subpage: 'session', itemCount: 9 }),
     Object.freeze({ id: 'bottombar', titleKey: 'ns.cat.bottombar.title', descKey: 'ns.cat.bottombar.desc', page: 'settings', subpage: 'bottombar', itemCount: 7 }),
-    Object.freeze({ id: 'accounts', titleKey: 'ns.cat.accounts.title', descKey: 'ns.cat.accounts.desc', page: 'settings', subpage: 'accounts', itemCount: 6 }),
+    Object.freeze({ id: 'accounts', titleKey: 'ns.cat.accounts.title', descKey: 'ns.cat.accounts.desc', page: 'settings', subpage: 'accounts', itemCount: 4 }),
     Object.freeze({ id: 'compaction', titleKey: 'ns.cat.compaction.title', descKey: 'ns.cat.compaction.desc', page: 'settings', subpage: 'compaction', itemCount: 5 }),
     Object.freeze({ id: 'glow', titleKey: 'ns.cat.glow.title', descKey: 'ns.cat.glow.desc', page: 'composer-glow', subpage: null, itemCount: 15 }),
     Object.freeze({ id: 'network', titleKey: 'ns.cat.network.title', descKey: 'ns.cat.network.desc', page: 'settings', subpage: 'network', itemCount: 2 }),
@@ -8080,9 +8017,9 @@ svg[hidden] {
     'ctx-prefs-group-display': { page: 'settings', subpage: 'bottombar', targetId: 'ag-ns-sec-interaction' },
     'ag-ns-sec-interaction': { page: 'settings', subpage: 'bottombar', targetId: 'ag-ns-sec-interaction' },
     'accounts': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-quota-prefs' },
-    'budget': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-billing' },
-    'settings-billing-card': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-billing' },
-    'ag-ns-sec-billing': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-billing' },
+    'budget': { page: 'profile-billing', subpage: null, targetId: 'direct-tier-trigger', focusField: 'tier' },
+    'settings-billing-card': { page: 'profile-billing', subpage: null, targetId: 'direct-tier-trigger', focusField: 'tier' },
+    'ag-ns-sec-billing': { page: 'profile-billing', subpage: null, targetId: 'direct-tier-trigger', focusField: 'tier' },
     'ag-ns-sec-quota-prefs': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-quota-prefs' },
     'compaction': { page: 'settings', subpage: 'compaction', targetId: 'ag-ns-sec-enhance' },
     'rehydrate-hook-card': { page: 'settings', subpage: 'compaction', targetId: 'ag-ns-sec-enhance' },
@@ -8220,6 +8157,7 @@ svg[hidden] {
     };
 
     var BRAND = tx('hostSettings.navLabel', 'Context Viewer');
+    var acSidebarPath = tx('ns.path.hostSidebarAccounts', '设置 › 账号与额度');
     var BRAND_ALIASES = ['Context Viewer', 'Context Meter', 'context viewer', 'context meter', 'acm', '插件设置'];
 
     var catTitle = function (catId) {
@@ -8238,7 +8176,9 @@ svg[hidden] {
     var items = [];
     var add = function (def) {
       var sectionTitle = def.sectionTitle || (def.subpage ? catTitle(def.subpage) : '');
-      var pathStr = def.path !== undefined ? def.path : mkPath(sectionTitle);
+      var pathStr = def.path !== undefined
+        ? def.path
+        : (def.page === 'accounts' && acSidebarPath ? acSidebarPath : mkPath(sectionTitle));
       var kws = BRAND_ALIASES.slice();
       if (sectionTitle) kws.push(sectionTitle);
       if (Array.isArray(def.keywords)) {
@@ -8257,6 +8197,8 @@ svg[hidden] {
         targetId: def.targetId || null,
         targetSelector: def.targetSelector || null,
         expandTarget: def.expandTarget || null,
+        focusField: def.focusField || null,
+        requiresProfileHome: Boolean(def.requiresProfileHome),
         keywords: kws
       });
     };
@@ -8275,15 +8217,16 @@ svg[hidden] {
     for (var ci = 0; ci < SETTINGS_SUBPAGES.length; ci++) {
       var cat = SETTINGS_SUBPAGES[ci];
       if (cat.id === 'glow') continue; // 输入框流光独立页在下方单独收录，避免重复
+      var catLbl = tx(cat.titleKey, cat.id);
       add({
         id: 'category.' + cat.id,
-        label: tx(cat.titleKey, cat.id),
+        label: catLbl,
         description: tx(cat.descKey, ''),
-        path: BRAND,
+        path: cat.id === 'accounts' ? mkPath(catLbl) : BRAND,
         page: cat.page,
         subpage: cat.subpage,
         targetId: 'ag-ns-root',
-        keywords: [cat.id, tx(cat.titleKey, cat.id), tx(cat.descKey, '')]
+        keywords: [cat.id, catLbl, tx(cat.descKey, '')]
       });
     }
 
@@ -8592,29 +8535,46 @@ svg[hidden] {
       targetId: 'ag-hs-btn-open-tokens',
       keywords: ['tokens board', 'Token', '历史用量', '热力图', '已记录用量']
     });
+    var profileBillingEnabled = caps.profileHomeEnabled !== false;
+    var billingPath = profileBillingEnabled
+      ? tx('ns.path.profileBilling', '个人 Token 用量主页 › 套餐价格')
+      : (mkPath(catTitle('session')) + ' \u203a ' + extra.profileHomeTitle);
+    var billingDisabledDesc = tx('ns.billing.profileDisabledHint', '个人 Token 用量主页当前已关闭，请先开启后再编辑订阅档位、账单地区和显示货币');
     add({
       id: 'accounts.planTier',
       label: tx('ns.planTier.title', '订阅档位'),
-      description: tx('ns.planTier.desc', ''),
-      subpage: 'accounts',
-      targetId: 'ag-ns-row-plan-tier',
+      description: profileBillingEnabled ? tx('ns.planTier.desc', '') : billingDisabledDesc,
+      path: billingPath,
+      page: profileBillingEnabled ? 'profile-billing' : 'settings',
+      subpage: profileBillingEnabled ? null : 'session',
+      targetId: profileBillingEnabled ? 'direct-tier-trigger' : 'ag-ns-row-profile-home-enabled',
+      focusField: 'tier',
+      requiresProfileHome: !profileBillingEnabled,
       keywords: ['plan', 'subscription', 'Google AI Pro', 'Ultra', 'Plus', 'Free', '订阅', '套餐', '档位', '费用']
     });
     add({
       id: 'accounts.billingRegion',
       label: tx('ns.billingRegion.onlyTitle', '账单地区'),
-      description: tx('ns.billingRegion.desc', ''),
-      subpage: 'accounts',
-      targetId: 'ag-ns-sel-billingRegion',
-      keywords: ['billing region', 'region', 'country', '账单地区', '定价地区', '国家']
+      description: profileBillingEnabled ? tx('ns.billingRegion.desc', '') : billingDisabledDesc,
+      path: billingPath,
+      page: profileBillingEnabled ? 'profile-billing' : 'settings',
+      subpage: profileBillingEnabled ? null : 'session',
+      targetId: profileBillingEnabled ? 'direct-region-trigger' : 'ag-ns-row-profile-home-enabled',
+      focusField: 'region',
+      requiresProfileHome: !profileBillingEnabled,
+      keywords: ['billing region', 'region', 'country', '账单地区', '定价地区', '国家', '订阅国家']
     });
     add({
       id: 'accounts.displayCurrency',
       label: tx('ns.displayCurrency.onlyTitle', '显示货币'),
-      description: tx('ns.billingRegion.desc', ''),
-      subpage: 'accounts',
-      targetId: 'ag-ns-sel-displayCurrency',
-      keywords: ['currency', 'USD', 'CNY', 'HKD', 'JPY', 'EUR', 'GBP', '货币', '汇率', '币种']
+      description: profileBillingEnabled ? tx('ns.billingRegion.desc', '') : billingDisabledDesc,
+      path: billingPath,
+      page: profileBillingEnabled ? 'profile-billing' : 'settings',
+      subpage: profileBillingEnabled ? null : 'session',
+      targetId: profileBillingEnabled ? 'direct-currency-trigger' : 'ag-ns-row-profile-home-enabled',
+      focusField: 'currency',
+      requiresProfileHome: !profileBillingEnabled,
+      keywords: ['currency', 'USD', 'CNY', 'HKD', 'JPY', 'EUR', 'GBP', '货币', '汇率', '币种', '订阅币种']
     });
 
     // --- 子页 6：压缩与回答规则 (compaction) ---
@@ -8789,14 +8749,14 @@ svg[hidden] {
       keywords: ['timeline', 'events', '阶段记录', '压缩事件']
     });
 
-    // --- 独立页 2：账号与额度 (page: 'accounts') ---
+    // --- 独立页 2：账号与额度 (page: 'accounts'，宿主左侧栏同名独立页，路径用「设置 › 账号与额度」与 Context Viewer 子页区分) ---
     var acPageTitle = tx('accountsPage.navLabel', '账号与额度');
     add({
       id: 'accountsPage.page',
       label: tx('accountsPage.heading', '账号管理与切换'),
       description: tx('accountsPage.subtitle', ''),
       sectionTitle: acPageTitle,
-      path: BRAND,
+      path: acSidebarPath,
       page: 'accounts',
       subpage: null,
       targetId: 'ag-ac-root',

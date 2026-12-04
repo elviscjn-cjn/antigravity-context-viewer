@@ -37793,18 +37793,67 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }, 2400);
     }
   }
-  function resolveBillingRegionCodeForNs(ps) {
-    const raw = String(ps?.subscriptionCountry || ps?.subscriptionRegion || ps?.region || '').trim();
-    if (!raw || raw === '未知' || /^unknown$/i.test(raw)) return '未知';
-    const lead = raw.match(/^([A-Z]{2,3})\b/i);
-    const code = lead ? lead[1].toUpperCase() : raw.toUpperCase();
-    if (code === 'UK' || code === 'GB') return 'GB';
-    if (['US', 'JP', 'HK', 'TW', 'KR', 'SG', 'EU', 'TR', 'IN', 'BR', 'CN'].includes(code)) return code;
-    const core = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : null;
-    const matched = core?.findRegionPreset?.(raw);
-    if (matched?.id) return matched.id;
-    return '未知';
+  function closeHostSettingsModalForRedirect(modalEl) {
+    try {
+      const m = modalEl || document.querySelector?.('[role="dialog"], [data-testid="settings-modal"]') || null;
+      if (m) {
+        const closeBtn = m.querySelector?.('button[aria-label*="Close" i], button[aria-label*="关闭"], button[aria-label*="關閉"], [data-testid="settings-close"], [data-testid="close-settings-button"]')
+          || Array.from(m.querySelectorAll?.('button') || []).find((b) => {
+            const lbl = String(b.getAttribute?.('aria-label') || b.getAttribute?.('title') || b.textContent || '').trim();
+            return /^(×|✕|x|close|关闭|關閉)$/i.test(lbl);
+          });
+        if (closeBtn && typeof closeBtn.click === 'function') {
+          closeBtn.click();
+          return true;
+        }
+      }
+      if (typeof document !== 'undefined' && typeof KeyboardEvent === 'function') {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+        return true;
+      }
+    } catch { }
+    return false;
   }
+
+  function focusProfilePlanEditorField(opts = {}) {
+    try {
+      if (opts.expandPlanEditor !== false && typeof setPlanDetailExpanded === 'function') {
+        setPlanDetailExpanded(true, { skipReposition: true });
+      }
+      const fieldMap = {
+        tier: 'direct-tier-trigger',
+        region: 'direct-region-trigger',
+        currency: 'direct-currency-trigger'
+      };
+      const targetId = fieldMap[String(opts.focusField || 'tier')] || 'direct-tier-trigger';
+      const targetEl = el(targetId) || el('plan-detail-card') || el('plan-summary-bar');
+      if (targetEl) {
+        try { targetEl.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); } catch { }
+        try { targetEl.focus?.({ preventScroll: true }); } catch { try { targetEl.focus?.(); } catch { } }
+        try {
+          targetEl.style.transition = 'box-shadow 180ms ease';
+          targetEl.style.boxShadow = '0 0 0 2px var(--ag-accent, #3b82f6)';
+          setTimeout(() => {
+            try { targetEl.style.boxShadow = ''; } catch { }
+          }, 1600);
+        } catch { }
+      }
+    } catch { }
+  }
+
+  function openProfileBillingFromSettings(opts = {}) {
+    if (!profileHomeEnabled) return false;
+    closeHostSettingsModalForRedirect(opts.modal || null);
+    const res = openPersonalProfileHome({
+      trigger: 'settings-search',
+      subtab: 'tokens',
+      section: 'plan-price',
+      expandPlanEditor: true,
+      focusField: opts.focusField || 'tier'
+    });
+    return Boolean(res?.handled);
+  }
+
   function estimateLocalCacheSizeKb() {
     let totalBytes = 0;
     try {
@@ -38307,18 +38356,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           selected: selectedSet.has(String(a.email).trim().toLowerCase())
         }));
 
-        const ps = ANTIGRAVITY_TOKEN_DATA?.planStatus || {};
-        const emailKey = ps.email || 'default';
-        const storedPlan = typeof getStoredCustomPlanSnapshot === 'function' ? getStoredCustomPlanSnapshot(emailKey) : null;
-        const curPlanTier = ps.planTierOverride || storedPlan?.planTierOverride || 'auto';
-        const curBillingRegion = resolveBillingRegionCodeForNs(ps);
-        const curDisplayCurrency = (ps.currency === 'NTD' ? 'TWD' : ps.currency) || 'USD';
-        const billingHint = ps.actualPricePaid === 0 || ps.isZeroExtraCost
-          ? `${ps.tierLabel || ps.tierKey || 'Free'} · ${ps.currencySymbol || '$'}0`
-          : (ps.actualPricePaid != null
-            ? `${ps.tierLabel || ps.tierKey || 'Pro'} · ${ps.currencySymbol || '$'}${Number(ps.actualPricePaid).toFixed(2)} ${t('plan.summary.perMonth')}`
-            : t('ns.planTier.desc'));
-
         const buildSwFb = (key, _curBool, fallbackDisabled = false) => {
           const item = prefToggleFeedbackMap.get(key);
           if (item && (item.busy || (item.tone && item.tone !== 'idle'))) {
@@ -38450,9 +38487,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             autoGuardMode: ag?.mode || 'smart',
             proxyEnabled: Boolean(currentProxyEnabled),
             proxyUrl: proxyInputDirty ? proxyInputElVal : (savedProxyUrl || proxyInputElVal || ''),
-            planTier: curPlanTier,
-            billingRegion: curBillingRegion,
-            displayCurrency: curDisplayCurrency,
             autoCheckUpdate: Boolean(autoCheckUpdate),
             betaChannel: Boolean(allowBetaUpdates),
             hostGuardEnabled: Boolean(currentHostGuardStatus?.enabled),
@@ -38586,7 +38620,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             })(),
             proxyBadgeClass: 'is-warn',
             proxyDescText: proxyDescLive,
-            billingHint,
             version: formatDisplayVersion(METER_RENDERER_VERSION),
             checkingUpdate: strictUpd.stage === 'checking' || strictUpd.stage === 'downloading',
             hostGuardDynamicBadgeText: (() => {
@@ -38953,36 +38986,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           if (inputProxyUrl) inputProxyUrl.value = String(value || '');
           return;
         }
-        if (key === 'planTier') {
-          applyDirectPlanTierSelection(value || 'auto');
-          syncHostSettingsUi();
-          return;
-        }
-        if (key === 'billingRegion') {
-          const core = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : null;
-          const presets = core?.SUBSCRIPTION_REGIONS_PRESET || [];
-          const normCode = value === 'UK' ? 'GB' : String(value || '').trim().toUpperCase();
-          const matched = presets.find(p => p.id === normCode);
-          if (matched) {
-            applyDirectRegionSelection(matched);
-          } else {
-            const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
-            const email = ps.email || 'default';
-            const prevCustom = getStoredCustomPlanSnapshot(email);
-            const cleanObj = { ...prevCustom, updatedAt: new Date().toISOString() };
-            delete cleanObj.subscriptionCountry;
-            delete cleanObj.subscriptionRegion;
-            delete cleanObj.region;
-            applyCustomPlanObjectLocally(cleanObj, email);
-            void persistSettingsToHost({ email, customPlan: cleanObj });
-          }
-          syncHostSettingsUi();
-          return;
-        }
-        if (key === 'displayCurrency') {
-          applyDirectCurrencySelection(value || 'USD');
-          syncHostSettingsUi();
-        }
       },
       onNativeColorChange: (colorKey, hex) => {
         if (colorKey === 'cliIcon') {
@@ -39016,6 +39019,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             : null;
           openColorPicker(payload.colorKey, virtualAnchor, payload.label || payload.colorKey);
         }
+        else if (actionName === 'showToast' && payload?.message) showNativeSettingsToast(payload.message);
         else if (actionName === 'applyUpdate') void applyAppUpdate();
         else if (actionName === 'restartHost') openClientRestartConfirmFlow();
         else if (actionName === 'verifyRuntime') void verifyHotReloadAndRefreshQuota();
@@ -39282,6 +39286,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           showPanel('tokens');
         }
       },
+      isProfileHomeEnabled: () => Boolean(profileHomeEnabled),
+      onOpenProfileBilling: (opts) => openProfileBillingFromSettings(opts),
       onOpenReleasePage: () => {
         openGithubRepo(cachedLatestRelease?.tagName ? `/releases/tag/${cachedLatestRelease.tagName}` : '/releases');
       },
@@ -42358,6 +42364,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               }
             }),
             mountPlanEditor: (containerEl) => mountPlanEditorPortal(containerEl),
+            onFocusPlanEditor: (opts) => focusProfilePlanEditorField(opts),
             // 0.9.3 套餐价格口径：把真实 planStatus 与价格模式切换接回个人用量主页
             getPlanStatus: () => {
               try {

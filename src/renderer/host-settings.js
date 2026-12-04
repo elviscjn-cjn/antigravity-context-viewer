@@ -30,6 +30,8 @@ function createHostSettingsController(deps = {}) {
     onRestartHost = () => { },
     onVerifyRuntime = () => { },
     onOpenPluginPanel = () => { },
+    onOpenProfileBilling = null,
+    isProfileHomeEnabled = null,
     onOpenReleasePage = () => { },
     onCopyDiagnostics = null,
     onHostPageActivated = null,
@@ -2452,7 +2454,8 @@ function createHostSettingsController(deps = {}) {
       t,
       lang: rootSnap.lang || detectAccountsUpgradeLang(),
       capabilities: {
-        toolsAvailable: Boolean(acSnap.toolsAvailable)
+        toolsAvailable: Boolean(acSnap.toolsAvailable),
+        profileHomeEnabled: typeof isProfileHomeEnabled === 'function' ? Boolean(isProfileHomeEnabled()) : true
       }
     });
   }
@@ -2603,6 +2606,39 @@ function createHostSettingsController(deps = {}) {
     if (!activeSidebar && cachedSidebar && cachedSidebar.isConnected !== false) activeSidebar = cachedSidebar;
     if (!activeContentPane && cachedContentPane && cachedContentPane.isConnected !== false) activeContentPane = cachedContentPane;
     const targetPage = entry.page || 'settings';
+    if (targetPage === 'profile-billing') {
+      const profileOn = typeof isProfileHomeEnabled === 'function' ? Boolean(isProfileHomeEnabled()) : true;
+      if (profileOn && typeof onOpenProfileBilling === 'function') {
+        const res = onOpenProfileBilling({
+          focusField: entry.focusField || 'tier',
+          entryId: entry.id || '',
+          modal: activeModal || cachedModal || null
+        });
+        return Boolean(res !== false);
+      }
+      // 个人主页关闭时绝不静默打开开关，而是定位到已有启用开关并给出清晰提示
+      const fallbackOpts = {
+        page: 'settings',
+        subpage: 'session',
+        targetId: 'ag-ns-row-profile-home-enabled',
+        highlight: true
+      };
+      const okFallback = activateHostPage(fallbackOpts);
+      if (typeof showNativeSettingsToast === 'function') {
+        try { showNativeSettingsToast(t('ns.billing.profileDisabledHint')); } catch { }
+      } else if (typeof onNativeAction === 'function') {
+        try { onNativeAction('showToast', { message: t('ns.billing.profileDisabledHint') }); } catch { }
+      }
+      const refocusDisabled = () => {
+        if (disposed || !hostSelected || mySeq !== searchNavSeq) return;
+        syncModalMount();
+        applyHostPageActivePresentation();
+        focusAndScrollTarget(fallbackOpts);
+      };
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(refocusDisabled);
+      setTimeout(refocusDisabled, 80);
+      return okFallback;
+    }
     const activateOpts = {
       page: targetPage,
       targetId: entry.targetId || null,
@@ -2618,6 +2654,9 @@ function createHostSettingsController(deps = {}) {
       }
     }
     const ok = activateHostPage(activateOpts);
+    if (entry.requiresProfileHome === true && typeof onNativeAction === 'function') {
+      try { onNativeAction('showToast', { message: t('ns.billing.profileDisabledHint') }); } catch { }
+    }
     const refocus = () => {
       if (disposed || !hostSelected || mySeq !== searchNavSeq) return;
       syncModalMount();

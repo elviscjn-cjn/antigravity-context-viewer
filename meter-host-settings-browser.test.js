@@ -619,16 +619,13 @@ test('第 4 项浏览器实机布局回归：唯一滚动容器、滚轮顶到�
       const pg = document.getElementById('ag-cm-host-settings-page');
       const sr = pg.shadowRoot;
       const settingsSelects = Array.from(sr.querySelectorAll('[data-ag-ns-select]'));
-      // 切到「账号、额度与费用」子页检查订阅档位自定义下拉暗色背景
+      // 切到「账号与额度」子页确认旧「订阅与费用估算」卡片已移除
       const backBtn = sr.getElementById('ag-ns-btn-back-hub');
       if (backBtn) backBtn.click();
       const accCatBtn = sr.getElementById('ag-ns-cat-accounts');
       if (accCatBtn) accCatBtn.click();
-      const tierTrigger = sr.getElementById('ag-ns-sel-planTier-trigger');
-      const tierMenu = sr.getElementById('ag-ns-sel-planTier-menu');
-      tierTrigger.click();
-      const tierMenuBg = getComputedStyle(tierMenu).backgroundColor;
-      tierTrigger.click();
+      const hasBillingCard = Boolean(sr.getElementById('ag-ns-sec-billing') || sr.getElementById('ag-ns-sel-planTier'));
+      const accountsSubTitle = sr.getElementById('ag-ns-subpage-title')?.textContent?.trim() || '';
 
       // 切换到左栏同级「账号与额度」页验证历史阈值规则区四项监控额度下拉
       const accNav = document.getElementById('ag-cm-host-settings-accounts-nav');
@@ -646,7 +643,7 @@ test('第 4 项浏览器实机布局回归：唯一滚动容器、滚轮顶到�
       const metricSel = accSr.getElementById('ag-ns-sel-autoSwitchMetric');
       const summaryEl = accSr.getElementById('ag-ns-autoswitch-live-summary');
       const accSelects = Array.from(accSr.querySelectorAll('[data-ag-ns-select]'));
-      const enhancedSettings = settingsSelects.length === 3 && settingsSelects.every(s => getComputedStyle(s).display === 'none' && Boolean(sr.getElementById(s.id + '-trigger')));
+      const enhancedSettings = settingsSelects.every(s => getComputedStyle(s).display === 'none' && Boolean(sr.getElementById(s.id + '-trigger')));
       const enhancedAccounts = accSelects.length === 2 && accSelects.every(s => getComputedStyle(s).display === 'none' && Boolean(accSr.getElementById(s.id + '-trigger')));
       const targetTrigger = accSr.getElementById('ag-ns-sel-autoSwitchTarget-trigger');
       const targetMenu = accSr.getElementById('ag-ns-sel-autoSwitchTarget-menu');
@@ -670,9 +667,10 @@ test('第 4 项浏览器实机布局回归：唯一滚动容器、滚轮顶到�
       const allTexts = Array.from(sel.options).map(o => o.textContent || '');
       return {
         enhancedAll: enhancedSettings && enhancedAccounts,
+        hasBillingCard,
+        accountsSubTitle,
         cardOverflow: cardStyle.overflow,
         menuBg: menuStyle.backgroundColor,
-        tierMenuBg,
         menuHeight: Math.round(menuRect.height),
         groupLabels,
         menuValues,
@@ -686,10 +684,11 @@ test('第 4 项浏览器实机布局回归：唯一滚动容器、滚轮顶到�
         updatedSummary: summaryEl ? summaryEl.textContent : ''
       };
     })()`);
-    assert.equal(autoSwitchCheck.enhancedAll, true, '原生设置页 3 个与账号页 2 个共 5 个 select 必须替换为自定义下拉组件');
+    assert.equal(autoSwitchCheck.enhancedAll, true, '所有自定义 select 必须替换为自定义下拉组件');
+    assert.equal(autoSwitchCheck.hasBillingCard, false, '插件设置页不得再显示「订阅与费用估算」卡片');
+    assert.equal(autoSwitchCheck.accountsSubTitle, '账号与额度', '移除费用区后子页标题应统一改名为「账号与额度」');
     assert.equal(autoSwitchCheck.cardOverflow, 'visible', '设置卡片 overflow 必须为 visible 防止下拉菜单裁切');
     assert.equal(autoSwitchCheck.menuBg, 'rgb(30, 30, 34)', '暗色主题自定义下拉浮层必须为深色不透明背景而非系统白底');
-    assert.equal(autoSwitchCheck.tierMenuBg, 'rgb(30, 30, 34)', '订阅档位自定义下拉浮层必须为深色背景');
     assert.ok(autoSwitchCheck.menuHeight > 100, `自定义下拉菜单必须完整展开无裁切, 实得 height=${autoSwitchCheck.menuHeight}`);
     assert.equal(autoSwitchCheck.groupLabels.length, 2, '监控额度菜单应呈现 2 个 optgroup 分组标题');
     assert.deepEqual(autoSwitchCheck.menuValues, ['shared_gemini_main:5h', 'shared_gemini_main:7d', 'shared_3p_pool:5h', 'shared_3p_pool:7d'], '自定义下拉不得暴露 hidden/disabled 旧规则占位项');

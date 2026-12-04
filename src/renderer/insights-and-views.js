@@ -7821,6 +7821,101 @@
     }
 
     /**
+     * 就地同步个人用量主页的套餐价格卡数值与状态，不重建 ag-ph-plan-editor-mount 以保持下拉/输入焦点稳定。
+     */
+    function syncProfilePlanPriceCard() {
+      if (disposed || !profileEl || !profileActive) return false;
+      const card = profileEl.querySelector?.('[data-om-ph-plan-price="true"]');
+      if (!card) return false;
+      const copyText = getCopy(lastLang);
+      let planStatus = null;
+      try {
+        planStatus = typeof deps.getPlanStatus === 'function' ? deps.getPlanStatus() : null;
+      } catch {
+        planStatus = null;
+      }
+      const model = buildPlanPriceModel(planStatus, copyText);
+      card.setAttribute('data-plan-mode', model.priceMode);
+      card.setAttribute('data-plan-tag', model.tagKey);
+      if (model.tierKey) card.setAttribute('data-plan-tier', model.tierKey);
+      else card.removeAttribute('data-plan-tier');
+
+      const pill = card.querySelector?.('[data-om-ph-plan-pill="true"]');
+      if (pill) pill.textContent = model.tierName;
+      const heroPill = profileEl.querySelector?.('.ag-ph-handle .ag-ph-plan-pill');
+      if (heroPill && model.tierName && !/^unknown$/i.test(model.tierName)) {
+        heroPill.textContent = model.tierName;
+      }
+
+      const priceVal = card.querySelector?.('[data-om-ph-plan-price-val="true"]');
+      if (priceVal) {
+        if (model.amount !== null) priceVal.textContent = formatPlanMoney(model.amountSymbol, model.amount);
+        else if (model.isUltraRange) priceVal.textContent = '$99.99–$199.99';
+        else priceVal.textContent = '—';
+      }
+      const cycleEl = card.querySelector?.('[data-om-ph-plan-price-cycle="true"]');
+      if (cycleEl) {
+        cycleEl.textContent = model.amount !== null ? `/ ${model.cycleShort || model.cycle}` : (model.isUltraRange ? '' : copyText.profilePlanPriceUnset);
+      }
+      const priceRow = card.querySelector?.('.ag-ph-plan-price-row');
+      let cnyEl = card.querySelector?.('[data-om-ph-plan-price-cny="true"]');
+      const nextCnyText = (model.cny !== null && model.cny !== undefined && model.amountCurrency !== 'CNY')
+        ? `≈ ¥${(Math.round(model.cny * 10) / 10).toLocaleString('en-US')} CNY`
+        : '';
+      if (nextCnyText) {
+        if (!cnyEl && priceRow) {
+          cnyEl = doc.createElement('span');
+          cnyEl.className = 'ag-ph-plan-price-cny';
+          cnyEl.setAttribute('data-om-ph-plan-price-cny', 'true');
+          const tagNode = priceRow.querySelector?.('[data-om-ph-plan-price-tag="true"]');
+          priceRow.insertBefore(cnyEl, tagNode || null);
+        }
+        if (cnyEl) cnyEl.textContent = nextCnyText;
+      } else if (cnyEl) {
+        cnyEl.remove();
+      }
+      const tagEl = card.querySelector?.('[data-om-ph-plan-price-tag="true"]');
+      if (tagEl) {
+        tagEl.setAttribute('data-tone', model.tagTone);
+        tagEl.textContent = model.isUltraRange && model.amount === null
+          ? copyText.profilePlanPriceTierRange
+          : copyText[model.tagKey];
+      }
+
+      const metaValues = [
+        model.regionLabel || copyText.profilePlanPriceUnknown,
+        `${model.currency}`,
+        model.cycle,
+        String(model.plan.pricingTableVerifiedDate || '2026-11')
+      ];
+      const metaItems = card.querySelectorAll?.('.ag-ph-plan-meta > span') || [];
+      for (let i = 0; i < metaItems.length && i < metaValues.length; i++) {
+        const b = metaItems[i].querySelector?.('b');
+        if (b) b.textContent = String(metaValues[i]);
+      }
+
+      const modeWrap = card.querySelector?.('[data-om-ph-plan-mode]');
+      if (modeWrap) {
+        modeWrap.setAttribute('data-om-ph-plan-mode', model.priceMode);
+        for (const btn of modeWrap.querySelectorAll?.('[data-om-ph-plan-mode-btn]') || []) {
+          const mk = btn.getAttribute?.('data-om-ph-plan-mode-btn');
+          const active = mk === model.priceMode;
+          btn.setAttribute('data-active', active ? 'true' : 'false');
+          btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        }
+      }
+
+      const currentRegion = String(model.plan.region || model.plan.subscriptionRegion || model.plan.regionPreset?.id || '').toUpperCase();
+      for (const tr of card.querySelectorAll?.('.ag-ph-plan-matrix tbody tr') || []) {
+        const firstTd = tr.querySelector?.('td');
+        const rid = String(firstTd?.textContent || '').split('·')[0].trim().toUpperCase();
+        if (rid && rid === currentRegion) tr.setAttribute('data-current', 'true');
+        else tr.removeAttribute('data-current');
+      }
+      return true;
+    }
+
+    /**
      * 渲染「个人 Token 用量主页」（仿 Codex 居中极简风，完整承载 12 项功能、左起热力图、全量缓存总览与底部极简洞察）
      */
     function renderProfileHome() {
@@ -8712,8 +8807,9 @@
         profileSubtab = reqSubtab;
       }
       const section = detail?.section;
-      // 顶栏用量二级的「缓存记录」落到独立子页
+      // 顶栏用量二级的「缓存记录」落到独立子页；费用编辑落到 tokens 主页
       if (section === 'cache') profileSubtab = 'cache';
+      if (section === 'plan-price') profileSubtab = 'tokens';
       if (section === 'trend') profileHeatmapRange = 'week';
       if (pageCtrl.getState().active) {
         pageCtrl.closePage({ viaNativeNav: true });
@@ -8730,9 +8826,27 @@
       }
       renderProfileHome();
       pg.hidden = false;
-      if (section === 'trend' || section === 'cache') {
-        const selector = section === 'trend' ? '[data-ag-ph-heatmap]' : '[data-ag-ph-cache]';
+      if (section === 'trend' || section === 'cache' || section === 'plan-price') {
+        const selector = section === 'trend'
+          ? '[data-ag-ph-heatmap]'
+          : (section === 'cache' ? '[data-ag-ph-cache]' : '[data-om-ph-plan-price="true"]');
         pg.querySelector?.(selector)?.scrollIntoView?.({ block: 'start' });
+      }
+      if (section === 'plan-price') {
+        const focusField = String(detail?.focusField || 'tier').trim();
+        const expandPlanEditor = detail?.expandPlanEditor !== false;
+        const focusPlanEditor = () => {
+          if (disposed || !profileActive) return;
+          try {
+            if (typeof deps.onFocusPlanEditor === 'function') {
+              deps.onFocusPlanEditor({ expandPlanEditor, focusField });
+            }
+          } catch { }
+          try {
+            pg.querySelector?.('[data-om-ph-plan-price="true"]')?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+          } catch { }
+        };
+        queueMicrotask(() => setTimeout(focusPlanEditor, 60));
       }
       syncFullpageActiveAttr();
       triggerLedgerRefresh(() => {
@@ -8831,6 +8945,7 @@
       win.__agContextMeterViews = {
         openProfileHome,
         closeProfileHome,
+        syncProfilePlanPriceCard,
         setProfileHomeEnabled,
         getProfileHomeEnabled,
         openContextDetails,
@@ -9261,6 +9376,7 @@
       closeContextDetails,
       openProfileHome,
       closeProfileHome,
+      syncProfilePlanPriceCard,
       setProfileHomeEnabled,
       getProfileHomeEnabled,
       setFilters: (patch) => pageCtrl.setFilters(patch),
