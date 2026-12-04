@@ -22,11 +22,11 @@
   </sub>
 </p>
 
-<h2 align="center">Theo dõi rõ từng ngữ cảnh và Token trên Antigravity.</h2>
+<h2 align="center">Nắm trọn mọi ngữ cảnh và Token trên Antigravity.</h2>
 
 <p align="center">
-  Bổ sung giám sát ngữ cảnh, bảng hạn mức mô hình, so sánh tốc độ sinh phản hồi, thống kê mức dùng lịch sử và cải tiến cài đặt gốc cho ứng dụng Antigravity Desktop.<br />
-  Sẵn sàng sử dụng ngay, không phụ thuộc thư viện ngoài, hỗ trợ đầy đủ cả cài đặt bền vững lẫn chạy không sửa ổ đĩa.
+  Bổ sung theo dõi ngữ cảnh, bảng hạn mức mô hình, so sánh tốc độ phản hồi, lịch sử sử dụng và mở rộng cài đặt gốc cho Antigravity Desktop.<br />
+  Dùng ngay không cần cấu hình, không phụ thuộc thư viện ngoài, hỗ trợ trọn vẹn cả cài đặt bền vững lẫn chạy không ghi ổ đĩa.
 </p>
 
 <h3 align="center">
@@ -47,37 +47,37 @@
 <tr>
 <td width="46%" valign="middle">
 
-### Buồng lái phiên làm việc & Cài đặt ngữ cảnh mô hình
+### Bảng phiên & Cài đặt ngữ cảnh mô hình
 
-Sắp xếp cấu trúc Token, thời gian phản hồi, xu hướng và dấu vết thực thi bạn quan tâm nhất theo bố cục có sẵn hoặc tùy chỉnh. Hỗ trợ lưu ngân sách ngữ cảnh riêng cho từng mô hình, phân biệt rõ cài đặt đã lưu với ngân sách thực tế từ máy chủ và theo dõi tiến trình nén ngữ cảnh trên thẻ riêng.
+Tập hợp cấu trúc Token, thời gian phản hồi, xu hướng và nhật ký thực thi quan trọng nhất vào bố cục dựng sẵn hoặc tùy chỉnh. Lưu ngân sách ngữ cảnh riêng cho từng mô hình, tách bạch rõ mức đã lưu với ngân sách thực tế từ máy chủ và theo dõi tiến trình nén ngữ cảnh trên thẻ riêng.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-context.webp" alt="Minh họa buồng lái phiên làm việc, cài đặt ngữ cảnh mô hình và tiến trình nén" width="100%" />
+  <img src="../../assets/promo/feature-context.webp" alt="Minh họa Bảng phiên, cài đặt ngữ cảnh mô hình và tiến trình nén" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Trang chủ mức dùng cá nhân, Bảng hạn mức & So sánh tốc độ
+### Tổng quan mức dùng, Bảng hạn mức & So sánh tốc độ
 
-Xem mức dùng của Desktop và CLI theo tổng tích lũy, hôm nay, tháng này và cả năm, kèm bản đồ nhiệt hoạt động 5 mức cho phép tùy chỉnh màu từng ô. Thanh trên cùng và bảng điều khiển hiển thị thời gian thực hạn mức còn lại chu kỳ 5 giờ, chu kỳ tuần cùng đồng hồ đếm ngược đặt lại, đồng thời so sánh tốc độ sinh token (tok/s) và độ trễ ký tự đầu tiên (TTFT) dựa trên lịch sử máy cục bộ.
+Theo dõi mức dùng Desktop và CLI theo tổng tích lũy, hôm nay, tháng này và cả năm, đi kèm biểu đồ nhiệt hoạt động 5 mức tùy chỉnh màu riêng từng ô. Thanh trên cùng và bảng điều khiển cập nhật trực tiếp hạn mức 5 giờ, hạn mức tuần cùng bộ đếm ngược đặt lại, đồng thời so sánh tốc độ sinh token (tok/s) và độ trễ ký tự đầu tiên (TTFT) theo dữ liệu cục bộ.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-usage-quota.webp" alt="Minh họa trang chủ mức dùng cá nhân, bảng hạn mức mô hình và so sánh tốc độ" width="100%" />
+  <img src="../../assets/promo/feature-usage-quota.webp" alt="Minh họa tổng quan mức dùng cá nhân, bảng hạn mức mô hình và so sánh tốc độ" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Thống kê theo mô hình, Chi phí tham khảo & Lợi ích bộ nhớ đệm
+### Phân tích theo mô hình, Chi phí ước tính & Hiệu quả Cache
 
-Phân tách lượng đầu vào mới, lượt đọc cache và tỷ lệ trúng cache theo từng mô hình. Quy đổi mức dùng đã ghi nhận sang chi phí API tham khảo và đối chiếu với gói đăng ký (chỉ mang tính tham khảo, không phản ánh khoản trừ tiền thực tế). Hỗ trợ kiểm tra từng yêu cầu thời gian thực và mức tiết kiệm từ việc tái sử dụng cache.
+Tách bạch đầu vào mới, lượt đọc cache và tỷ lệ trúng cache cho từng mô hình. Quy đổi mức dùng sang chi phí API ước tính để đối chiếu với gói đăng ký (chỉ mang tính tham khảo, không phải hóa đơn thực tế). Kiểm tra chi tiết từng yêu cầu thời gian thực và mức tiết kiệm nhờ tái sử dụng cache.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-analytics-cost.webp" alt="Minh họa thống kê theo mô hình, chi phí API tham khảo, yêu cầu thời gian thực và nhật ký cache" width="100%" />
+  <img src="../../assets/promo/feature-analytics-cost.webp" alt="Minh họa phân tích theo mô hình, chi phí API ước tính, yêu cầu thời gian thực và nhật ký cache" width="100%" />
 </td>
 </tr>
 <tr>
@@ -85,41 +85,41 @@ Phân tách lượng đầu vào mới, lượt đọc cache và tỷ lệ trún
 
 ### Biểu đồ xu hướng theo tháng
 
-Tích hợp sẵn ba góc nhìn thống kê: Sóng xung nhịp tháng, Dãy núi tuần theo tháng và Mặt đồng hồ chu kỳ trăng. So sánh trực quan biến động từng ngày, phân bố hoạt động theo tuần và các đỉnh tiêu thụ trong tháng trên cùng một màn hình.
+Tích hợp sẵn ba biểu đồ trực quan: Biểu đồ sóng hoạt động tháng, Biểu đồ phân bố theo tuần và Biểu đồ vòng chu kỳ tháng. So sánh nhanh biến động từng ngày, nhịp hoạt động theo tuần và các đỉnh tiêu thụ ngay trên một màn hình.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-monthly-charts.webp" alt="Minh họa biểu đồ sóng xung nhịp tháng, dãy núi tuần và mặt đồng hồ chu kỳ trăng" width="100%" />
+  <img src="../../assets/promo/feature-monthly-charts.webp" alt="Minh họa biểu đồ sóng hoạt động tháng, phân bố theo tuần và vòng chu kỳ tháng" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Hiệu ứng viền sáng, Menu cánh hoa & Hội thoại hiệu quả
+### Viền sáng 4 màu, Menu nhanh dạng vòng & Hội thoại liền mạch
 
-Hỗ trợ tùy chỉnh viền sáng 4 màu cho ô nhập liệu và mở nhanh menu cánh hoa từ vòng tròn trên thanh đỉnh. Nhấp một lần để «Rẽ nhánh sang cuộc trò chuyện mới» tại bất kỳ phản hồi nào nhằm kế thừa ngữ cảnh trước đó, và nhấn `Tab` trong ô nhập để nhận gợi ý câu tiếp theo.
+Tùy chỉnh hiệu ứng ánh sáng viền 4 màu cho ô nhập liệu và mở menu nhanh dạng vòng từ biểu tượng vòng tròn trên thanh trên cùng. Nhấp «Rẽ nhánh sang cuộc trò chuyện mới» tại bất kỳ phản hồi nào để giữ nguyên ngữ cảnh và mở hướng mới, nhấn `Tab` trong ô nhập để chấp nhận gợi ý câu tiếp theo.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-interactions.webp" alt="Minh họa viền sáng ô nhập, menu cánh hoa, rẽ nhánh hội thoại và dự đoán câu tiếp theo" width="100%" />
+  <img src="../../assets/promo/feature-interactions.webp" alt="Minh họa viền sáng 4 màu ô nhập, menu nhanh dạng vòng, rẽ nhánh hội thoại và gợi ý câu tiếp theo" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Trung tâm cài đặt gốc & Nâng cao đa tài khoản
+### Cài đặt tích hợp gốc & Quản lý đa tài khoản
 
-9 nhóm cài đặt tích hợp trực tiếp vào danh mục cài đặt gốc của Antigravity. Bao gồm giao diện & đa ngôn ngữ, thanh đỉnh 5 khe & viên nang, thanh đáy & thống kê phản hồi, quản lý hạn mức đa tài khoản, quy tắc nén & trả lời, proxy cục bộ không cần TUN, cùng khôi phục cập nhật và chẩn đoán sự cố.
+9 nhóm tùy chọn tích hợp thẳng vào trang cài đặt gốc của Antigravity: giao diện & đa ngôn ngữ, thanh trên cùng 5 khe & nhãn trạng thái, thanh đáy & thống kê phản hồi, quản lý hạn mức đa tài khoản, quy tắc nén & phản hồi, proxy cục bộ không cần TUN, cùng khôi phục sau cập nhật và chẩn đoán sự cố.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-settings.webp" alt="Minh họa danh mục cài đặt gốc, giao diện ngôn ngữ, thanh đỉnh, quản lý tài khoản, quy tắc nén và proxy mạng" width="100%" />
+  <img src="../../assets/promo/feature-settings.webp" alt="Minh họa cài đặt tích hợp gốc, giao diện ngôn ngữ, thanh trên cùng, quản lý đa tài khoản, quy tắc nén và proxy cục bộ" width="100%" />
 </td>
 </tr>
 </table>
 
 <details>
-<summary><b>Mở rộng để xem ảnh tổng quan toàn bộ giao diện tính năng</b></summary>
+<summary><b>Xem ảnh tổng quan toàn bộ giao diện tính năng</b></summary>
 <br />
 <p align="center">
   <img src="../../assets/promo/overview-grid.webp" alt="Tổng quan toàn bộ giao diện Antigravity Context Viewer" width="100%" />
@@ -128,23 +128,23 @@ Hỗ trợ tùy chỉnh viền sáng 4 màu cho ô nhập liệu và mở nhanh 
 
 ---
 
-## Phạm vi sử dụng, Tương thích nền tảng & Ngôn ngữ giao diện
+## Phạm vi áp dụng, Tương thích nền tảng & Ngôn ngữ giao diện
 
-- **Giới hạn ngữ cảnh & proxy**: Hiệu quả thực tế của cài đặt ngữ cảnh phụ thuộc vào giới hạn của mô hình, ứng dụng khách và máy chủ, không có nghĩa mọi mô hình đều mở rộng vô hạn. Danh sách cài đặt mô hình chỉ dùng để cấu hình ngân sách ngữ cảnh, không thay thế việc chọn mô hình trò chuyện thực tế trong ứng dụng. Tính năng không cần TUN yêu cầu một proxy cục bộ đang hoạt động, không phải dịch vụ mạng miễn phí.
-- **20 ngôn ngữ trên bảng tiện ích**: Bảng điều khiển tích hợp **20 ngôn ngữ giao diện** (简体中文, 繁體中文, English, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano, Русский, Українська, العربية, हिन्दी, Bahasa Indonesia, Tiếng Việt, ไทย, Türkçe, Nederlands, Polski) chuyển đổi tức thì và lưu lâu dài, bao phủ toàn bộ thẻ, biểu đồ, bảng tính chi phí và trang cài đặt (`src/renderer/i18n.js`).
+- **Giới hạn ngữ cảnh & proxy**: Hiệu quả thực tế của cài đặt ngữ cảnh phụ thuộc vào giới hạn của mô hình, ứng dụng khách và máy chủ — không đồng nghĩa mọi mô hình đều mở rộng vô hạn. Danh sách mô hình trong mục cài đặt chỉ dùng để cấu hình ngân sách ngữ cảnh, không thay thế việc chọn mô hình trò chuyện thực tế. Chế độ không cần TUN yêu cầu sẵn một proxy cục bộ đang hoạt động, không phải dịch vụ mạng miễn phí.
+- **20 ngôn ngữ trên bảng tiện ích**: Bảng điều khiển tích hợp sẵn **20 ngôn ngữ giao diện** (简体中文, 繁體中文, English, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano, Русский, Українська, العربية, हिन्दी, Bahasa Indonesia, Tiếng Việt, ไทย, Türkçe, Nederlands, Polski), chuyển đổi tức thì và lưu lâu dài trên toàn bộ thẻ, biểu đồ, bảng chi phí và trang cài đặt (`src/renderer/i18n.js`).
 - **v0.9.6–v1.0.0 PR & Issue Contributors**: Thanks to **[@lautumn1990](https://github.com/lautumn1990)** ([PR #174](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/174) · [PR #176](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/176)), **[@feizaodemon](https://github.com/feizaodemon)** ([PR #177](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/177) · [PR #178](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/178)), **[@JacyWang1128](https://github.com/JacyWang1128)** ([PR #180](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/180)), **[@mbzmr](https://github.com/mbzmr)** ([PR #182](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/182) · [PR #183](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/183) · [PR #190](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/190)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #184](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/184) · [PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@Cshvee](https://github.com/Cshvee)** ([PR #185](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/185) · [Issue #186](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/186)), **[@keaihh0325](https://github.com/keaihh0325)** ([PR #187](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/187)), **[@Leo-John233](https://github.com/Leo-John233)**, and **[@wyl2607](https://github.com/wyl2607)**.
 - **v1.0.1 PR & Issue Contributors**: Thanks to **[@wenbaolu6666-design](https://github.com/wenbaolu6666-design)** ([PR #196](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/196) · [Issue #195](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/195)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@awasllll0317](https://github.com/awasllll0317)** ([Issue #192](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/192)), and **[@EucalyZ](https://github.com/EucalyZ)** ([Issue #193](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/193)).
-- **Bản địa hóa ứng dụng khách & giấy phép**: Giao diện Desktop hỗ trợ chuyển giữa **Tiếng Trung giản thể** và **Tiếng Anh gốc**. Bản dịch tiếng Trung của Antigravity dựa trên [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (dùng gói công cụ cục bộ Release `v2.34.0`), cảm ơn aabbWei và các đóng góp viên của antigravity-cn-community. Xem đầy đủ giấy phép MIT và thông báo bản quyền trong [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md). Do kho từ điển tiếng Trung phồn thể bên ngoài `qqxpee/antigravity2-cn` không công bố giấy phép mã nguồn mở, phiên bản này không đóng gói sẵn từ điển phồn thể cho ứng dụng khách; tùy chọn tiếng Trung phồn thể chỉ áp dụng cho bảng tiện ích.
+- **Bản địa hóa ứng dụng & giấy phép**: Giao diện Desktop hỗ trợ chuyển giữa **Tiếng Trung giản thể** và **Tiếng Anh gốc**. Bản dịch tiếng Trung của Antigravity dựa trên [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (bộ công cụ cục bộ Release `v2.34.0`); cảm ơn aabbWei và các đóng góp viên của antigravity-cn-community. Xem đầy đủ giấy phép MIT và thông báo bản quyền tại [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md). Do kho từ điển tiếng Trung phồn thể bên ngoài `qqxpee/antigravity2-cn` chưa công bố giấy phép mã nguồn mở, phiên bản này không đóng gói sẵn từ điển phồn thể cho ứng dụng khách — tùy chọn tiếng Trung phồn thể chỉ áp dụng cho bảng tiện ích.
 
 <details>
-<summary><b>Bảo vệ chữ ký macOS & Giới hạn bản địa hóa thời gian chạy không sửa ổ đĩa</b></summary>
+<summary><b>Bảo vệ chữ ký macOS & Giới hạn bản địa hóa trực tiếp không ghi ổ đĩa</b></summary>
 
-Hiện tại phiên bản chủ yếu được kiểm chứng thực tế trên máy Windows Desktop. Phạm vi tương thích và kiểm tra toàn vẹn trên macOS như sau:
+Hiện bản dựng chủ yếu được kiểm chứng trên máy Windows Desktop thật. Phạm vi tương thích và kiểm tra toàn vẹn trên macOS như sau:
 
-- **Điểm neo tải cửa sổ 2.34.0 (`loadHubWindowUrl`)**: Đã được cập nhật tương thích và kiểm chứng qua bộ kiểm thử tự động cài đặt / nâng cấp / khôi phục đa nền tảng.
-- **macOS `ElectronAsarIntegrity` & chữ ký gói ứng dụng**: `node cli.js check` sẽ kiểm tra trước chữ ký và tính toàn vẹn ASAR. Với các gói `.app` bật `ElectronAsarIntegrity` hoặc có chữ ký nhà phát hành, `install` và `recover` mặc định chặn ghi đè lên ổ đĩa và khuyến nghị dùng chế độ không sửa đĩa **`node cli.js watch`**. Sửa đổi `app.asar` sẽ ảnh hưởng xác thực chữ ký và có thể khiến ứng dụng khách hoặc tiến trình `language_server` của tác vụ định kỳ không khởi động được.
-- **Giới hạn bản địa hóa CDP không sửa đĩa**: Bản dịch thời gian chạy được tiêm qua `watch` / `live --chinese` / `chinese:enable --live` hoặc công tắc trong bảng cài đặt Context Meter chạy hoàn toàn trên lớp kết xuất CDP loopback cục bộ, không sửa `app.asar` hay `language_server`. Mặc định chỉ tiêm vào cửa sổ kết xuất chính và các khung con `plugin://` thuộc danh sách trắng nội bộ của Antigravity (không ảnh hưởng plugin UI bên thứ ba trên Marketplace hay MCP App tùy chỉnh); **menu thanh trên gốc của Electron (File/Edit/View), menu khay hệ thống và hộp thoại gốc của hệ điều hành** không thể dịch qua CDP; sau khi tắt chế độ dịch không sửa đĩa cần tải lại (`Cmd/Ctrl+R`) hoặc mở lại cửa sổ để khôi phục DOM tiếng Anh gốc; khi ngừng dùng/gỡ bỏ chỉ cần chạy `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable` để gỡ hoàn toàn trong khi chữ ký chính thức vẫn nguyên vẹn.
-- **Lưu ý chưa kiểm thử trên máy macOS thật**: Bản dựng này không có máy macOS vật lý trong quá trình đóng gói, nên hành vi khởi động nguội thực tế, chữ ký hệ thống Keychain/TCC và tương tác `watch` trên máy thật vẫn cần cộng đồng xác minh thêm. Hỗ trợ riêng cho IDE đang được lên kế hoạch phát triển.
+- **Điểm neo tải cửa sổ 2.34.0 (`loadHubWindowUrl`)**: Đã cập nhật tương thích và vượt qua bộ kiểm thử tự động cài đặt / nâng cấp / khôi phục đa nền tảng.
+- **macOS `ElectronAsarIntegrity` & chữ ký gói ứng dụng**: `node cli.js check` kiểm tra trước chữ ký và tính toàn vẹn ASAR. Với các gói `.app` bật `ElectronAsarIntegrity` hoặc có chữ ký nhà phát hành, `install` và `recover` mặc định chặn ghi đè lên ổ đĩa và khuyến nghị chế độ không ghi đĩa **`node cli.js watch`**. Chỉnh sửa `app.asar` sẽ làm hỏng xác thực chữ ký và có thể khiến ứng dụng hoặc tiến trình `language_server` của tác vụ định kỳ không khởi động được.
+- **Giới hạn bản địa hóa CDP không ghi đĩa**: Bản dịch trực tiếp tiêm qua `watch` / `live --chinese` / `chinese:enable --live` hoặc công tắc trong cài đặt Context Meter chạy hoàn toàn trên lớp kết xuất CDP loopback cục bộ, không đụng tới `app.asar` hay `language_server`. Mặc định chỉ tiêm vào cửa sổ chính và các khung con `plugin://` nằm trong danh sách trắng của Antigravity (không ảnh hưởng plugin UI bên thứ ba từ Marketplace hay MCP App tùy chỉnh); **menu thanh trên gốc của Electron (File/Edit/View), menu khay hệ thống và hộp thoại gốc của hệ điều hành** không thể dịch qua CDP; sau khi tắt cần tải lại (`Cmd/Ctrl+R`) hoặc mở lại cửa sổ để khôi phục DOM tiếng Anh gốc; để gỡ hoàn toàn chỉ cần chạy `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable` mà vẫn giữ nguyên chữ ký chính thức.
+- **Lưu ý chưa kiểm thử trên máy macOS thật**: Quá trình đóng gói không có máy macOS vật lý, nên khởi động nguội, hành vi chữ ký Keychain/TCC và tương tác `watch` trên phần cứng thật vẫn cần cộng đồng xác minh thêm. Hỗ trợ riêng cho IDE đang được lên kế hoạch.
 
 </details>
 

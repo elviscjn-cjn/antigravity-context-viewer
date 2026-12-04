@@ -22,11 +22,11 @@
   </sub>
 </p>
 
-<h2 align="center">Lihat setiap konteks dan token Antigravity dengan jelas.</h2>
+<h2 align="center">Pantau setiap konteks dan token di Antigravity secara menyeluruh.</h2>
 
 <p align="center">
-  Melengkapi klien desktop Antigravity dengan pemantauan konteks, dasbor kuota model, perbandingan kecepatan generasi, statistik penggunaan historis, dan peningkatan pengaturan bawaan.<br />
-  Siap pakai, tanpa dependensi eksternal, mendukung penuh instalasi permanen maupun mode jalan tanpa memodifikasi disk.
+  Menghadirkan pemantauan konteks, dasbor kuota model, perbandingan kecepatan generasi, riwayat penggunaan, dan pengaturan bawaan terintegrasi untuk klien desktop Antigravity.<br />
+  Siap pakai tanpa dependensi eksternal — mendukung instalasi permanen maupun mode langsung tanpa mengubah file di disk.
 </p>
 
 <h3 align="center">
@@ -47,37 +47,37 @@
 <tr>
 <td width="46%" valign="middle">
 
-### Kokpit Sesi & Pengaturan Konteks Model
+### Panel Sesi & Pengaturan Konteks Model
 
-Satukan rincian komposisi token, latensi, tren, dan jejak eksekusi yang paling Anda butuhkan dalam tata letak preset atau kustom. Mendukung penyimpanan anggaran konteks per model secara terpisah, membedakan secara jelas antara pengaturan tersimpan dan anggaran aktual dari server, serta memantau progres kompresi konteks di tab terpisah.
+Gabungkan rincian token, latensi, tren, dan jejak eksekusi dalam tata letak preset atau kustom. Atur anggaran konteks per model secara terpisah dengan perbedaan jelas antara pengaturan lokal dan batas aktual server, serta pantau progres kompresi konteks di tab tersendiri.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-context.webp" alt="Demo kokpit sesi, pengaturan konteks model, dan progres kompresi" width="100%" />
+  <img src="../../assets/promo/feature-context.webp" alt="Demo Panel Sesi, pengaturan konteks model, dan progres kompresi" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Beranda Penggunaan Pribadi, Dasbor Kuota & Perbandingan Kecepatan
+### Statistik Penggunaan, Dasbor Kuota & Perbandingan Kecepatan
 
-Pantau penggunaan desktop dan CLI secara kumulatif, hari ini, bulan ini, dan tahunan, lengkap dengan peta panas aktivitas 5 tingkat yang warnanya dapat disesuaikan per tingkat. Bilah atas dan dasbor menampilkan sisa kuota kolam bersama 5 jam dan mingguan beserta hitung mundur reset secara real-time, sekaligus membandingkan kecepatan output model (tok/s) dan latensi token pertama (TTFT) berdasarkan riwayat lokal.
+Pantau penggunaan desktop dan CLI secara total, harian, bulanan, dan tahunan dengan heatmap aktivitas 5 tingkat yang warnanya dapat disesuaikan per level. Bilah atas dan dasbor menampilkan sisa kuota bersama 5 jam dan mingguan beserta hitung mundur reset secara real-time, sekaligus membandingkan kecepatan output (tok/s) dan latensi token pertama (TTFT) dari riwayat lokal.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-usage-quota.webp" alt="Demo beranda penggunaan pribadi, dasbor kuota model, dan perbandingan kecepatan" width="100%" />
+  <img src="../../assets/promo/feature-usage-quota.webp" alt="Demo statistik penggunaan pribadi, dasbor kuota model, dan perbandingan kecepatan" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Statistik per Model, Referensi Biaya & Penghematan Cache
+### Analitik per Model, Estimasi Biaya & Penghematan Cache
 
-Rinci input baru, pembacaan cache, dan rasio hit (hit rate) per model. Mengonversi penggunaan tercatat menjadi estimasi biaya API untuk dibandingkan dengan biaya langganan (hanya sebagai referensi, bukan tagihan aktual). Mendukung pemeriksaan permintaan langsung dan penghematan penggunaan ulang cache satu per satu.
+Rinci input baru, pembacaan cache, dan rasio hit (hit rate) per model. Konversi pemakaian tercatat menjadi estimasi biaya API untuk dibandingkan dengan harga langganan (hanya sebagai referensi, bukan tagihan aktual). Periksa permintaan langsung dan penghematan dari penggunaan ulang cache secara detail.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-analytics-cost.webp" alt="Demo statistik per model, estimasi biaya API, permintaan langsung, dan catatan cache" width="100%" />
+  <img src="../../assets/promo/feature-analytics-cost.webp" alt="Demo analitik per model, estimasi biaya API, permintaan langsung, dan catatan cache" width="100%" />
 </td>
 </tr>
 <tr>
@@ -85,41 +85,41 @@ Rinci input baru, pembacaan cache, dan rasio hit (hit rate) per model. Mengonver
 
 ### Visualisasi Tren Bulanan
 
-Dilengkapi tiga tampilan statistik bawaan: gelombang pulsa bulanan, punggungan mingguan bulanan, dan dial fase bulan. Bandingkan fluktuasi harian, distribusi aktivitas mingguan, dan puncak konsumsi bulanan dalam satu layar.
+Tiga tampilan grafik bawaan: grafik pulsa bulanan, grafik distribusi mingguan (ridgeline), dan diagram lingkaran bulanan. Bandingkan fluktuasi harian, sebaran aktivitas mingguan, dan puncak konsumsi dalam satu layar.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-monthly-charts.webp" alt="Demo gelombang pulsa bulanan, punggungan mingguan, dan dial fase bulan" width="100%" />
+  <img src="../../assets/promo/feature-monthly-charts.webp" alt="Demo grafik pulsa bulanan, grafik distribusi mingguan, dan diagram lingkaran bulanan" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Efek Cahaya, Menu Kelopak & Percakapan Efisien
+### Cahaya Ambien, Menu Radial & Obrolan Lebih Efisien
 
-Mendukung efek cahaya empat warna kustom pada kotak input dan menu pintasan kelopak yang mengembang dari cincin bilah atas. Buat cabang ke obrolan baru dari balasan mana pun dengan satu klik sambil mempertahankan konteks sebelumnya, dan tekan `Tab` di kotak input untuk menerima prediksi kalimat berikutnya.
+Kustomisasi efek cahaya ambien empat warna pada kotak input dan menu pintasan radial yang terbuka dari cincin bilah atas. Buat cabang ke obrolan baru dari balasan mana pun dalam satu klik sambil menjaga konteks sebelumnya, dan tekan `Tab` untuk menerima saran kalimat berikutnya.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-interactions.webp" alt="Demo efek cahaya kotak input, menu kelopak, cabang ke obrolan baru, dan prediksi kalimat berikutnya" width="100%" />
+  <img src="../../assets/promo/feature-interactions.webp" alt="Demo cahaya ambien kotak input, menu pintasan radial, cabang obrolan baru, dan saran kalimat via Tab" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Pusat Pengaturan Bawaan & Peningkatan Multi-Akun
+### Pusat Pengaturan Bawaan & Multi-Akun
 
-9 kategori pengaturan utama terintegrasi langsung ke direktori pengaturan bawaan Antigravity. Mencakup tampilan & multibahasa, bilah atas 5 slot & kapsul, bilah bawah & statistik balasan, manajemen kuota multi-akun, aturan kompresi & jawaban, proksi lokal tanpa TUN, serta pemulihan pembaruan dan diagnostik gangguan.
+9 kategori pengaturan terintegrasi langsung ke menu pengaturan bawaan Antigravity: tampilan & bahasa, bilah atas 5 slot & kapsul, bilah bawah & statistik balasan, manajemen kuota multi-akun, aturan kompresi & jawaban, proksi lokal tanpa TUN, serta pemulihan pembaruan dan diagnostik.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-settings.webp" alt="Demo direktori pengaturan bawaan, tampilan bahasa, kapsul bilah atas, manajemen akun, aturan kompresi, dan proksi jaringan" width="100%" />
+  <img src="../../assets/promo/feature-settings.webp" alt="Demo menu pengaturan bawaan, tampilan bahasa, kapsul bilah atas, multi-akun, aturan kompresi, dan proksi" width="100%" />
 </td>
 </tr>
 </table>
 
 <details>
-<summary><b>Perluas untuk melihat ringkasan lengkap seluruh antarmuka fitur</b></summary>
+<summary><b>Lihat ringkasan lengkap seluruh layar antarmuka</b></summary>
 <br />
 <p align="center">
   <img src="../../assets/promo/overview-grid.webp" alt="Ringkasan lengkap antarmuka Antigravity Context Viewer" width="100%" />
@@ -130,11 +130,11 @@ Mendukung efek cahaya empat warna kustom pada kotak input dan menu pintasan kelo
 
 ## Batasan Penggunaan, Kompatibilitas Platform & Bahasa Antarmuka
 
-- **Batasan Konteks & Proksi**: Efek aktual dari pengaturan konteks bergantung pada batasan model, klien, dan server, serta tidak berarti semua model dapat diperluas tanpa batas. Daftar pengaturan model digunakan untuk mengatur anggaran konteks dan tidak menggantikan pemilihan model obrolan aktif di klien. Fitur tanpa TUN memerlukan proksi lokal yang berfungsi dan bukan layanan jaringan gratis.
-- **20 Bahasa Panel Plugin**: Panel dilengkapi **20 bahasa antarmuka bawaan** (简体中文, 繁體中文, English, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano, Русский, Українська, العربية, हिन्दी, Bahasa Indonesia, Tiếng Việt, ไทย, Türkçe, Nederlands, Polski) dengan peralihan instan dan penyimpanan permanen, mencakup seluruh tab, grafik, estimasi biaya, dan halaman pengaturan (`src/renderer/i18n.js`).
+- **Batasan Konteks & Proksi**: Efek aktual pengaturan konteks bergantung pada batas model, klien, dan server — tidak berarti semua model dapat diperluas tanpa batas. Daftar model hanya mengatur anggaran konteks dan tidak menggantikan pemilihan model obrolan aktif di klien. Mode tanpa TUN membutuhkan proksi lokal yang aktif dan bukan layanan jaringan gratis.
+- **20 Bahasa Panel Plugin**: Panel dilengkapi **20 bahasa antarmuka bawaan** (简体中文, 繁體中文, English, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano, Русский, Українська, العربية, हिन्दी, Bahasa Indonesia, Tiếng Việt, ไทย, Türkçe, Nederlands, Polski) dengan peralihan instan dan penyimpanan permanen untuk seluruh tab, grafik, estimasi biaya, dan halaman pengaturan (`src/renderer/i18n.js`).
 - **v0.9.6–v1.0.0 PR & Issue Contributors**: Thanks to **[@lautumn1990](https://github.com/lautumn1990)** ([PR #174](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/174) · [PR #176](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/176)), **[@feizaodemon](https://github.com/feizaodemon)** ([PR #177](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/177) · [PR #178](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/178)), **[@JacyWang1128](https://github.com/JacyWang1128)** ([PR #180](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/180)), **[@mbzmr](https://github.com/mbzmr)** ([PR #182](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/182) · [PR #183](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/183) · [PR #190](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/190)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #184](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/184) · [PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@Cshvee](https://github.com/Cshvee)** ([PR #185](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/185) · [Issue #186](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/186)), **[@keaihh0325](https://github.com/keaihh0325)** ([PR #187](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/187)), **[@Leo-John233](https://github.com/Leo-John233)**, and **[@wyl2607](https://github.com/wyl2607)**.
 - **v1.0.1 PR & Issue Contributors**: Thanks to **[@wenbaolu6666-design](https://github.com/wenbaolu6666-design)** ([PR #196](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/196) · [Issue #195](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/195)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@awasllll0317](https://github.com/awasllll0317)** ([Issue #192](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/192)), and **[@EucalyZ](https://github.com/EucalyZ)** ([Issue #193](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/193)).
-- **Lokalisasi Klien & Lisensi**: Antarmuka klien desktop mendukung peralihan antara **Bahasa Tionghoa Sederhana (简体中文)** dan **Bahasa Inggris Asli**. Lokalisasi Tionghoa antarmuka Antigravity didasarkan pada [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (paket lokal Release `v2.34.0`), terima kasih kepada aabbWei dan para kontributor antigravity-cn-community. Lisensi MIT lengkap dan pemberitahuan hak cipta tersedia di [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md). Karena repositori kamus Tionghoa Tradisional eksternal `qqxpee/antigravity2-cn` tidak mencantumkan lisensi sumber terbuka, versi ini tidak menyertakan kamus klien Tionghoa Tradisional; opsi 繁體中文 hanya berlaku untuk panel plugin.
+- **Lokalisasi Klien & Lisensi**: Antarmuka klien desktop mendukung peralihan antara **Tionghoa Sederhana (简体中文)** dan **Inggris Asli**. Lokalisasi Tionghoa Antigravity berbasis [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (paket lokal Release `v2.34.0`) — terima kasih kepada aabbWei dan kontributor antigravity-cn-community. Teks lisensi MIT lengkap dan pemberitahuan hak cipta tersedia di [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md). Karena repositori kamus Tionghoa Tradisional eksternal `qqxpee/antigravity2-cn` tidak mencantumkan lisensi sumber terbuka, versi ini tidak menyertakan kamus klien Tionghoa Tradisional; opsi 繁體中文 hanya berlaku untuk panel plugin.
 
 <details>
 <summary><b>Perlindungan Tanda Tangan macOS & Batasan Lokalisasi Runtime Tanpa Modifikasi Disk</b></summary>

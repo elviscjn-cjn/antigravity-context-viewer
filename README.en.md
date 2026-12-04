@@ -22,11 +22,11 @@
   </sub>
 </p>
 
-<h2 align="center">See every context window and token in Antigravity.</h2>
+<h2 align="center">Every context window, token, and quota in Antigravity—at a glance.</h2>
 
 <p align="center">
-  Adds context monitoring, model quota dashboards, generation speed comparisons, historical usage analytics, and native settings enhancements to the Antigravity desktop client.<br />
-  Ready out of the box with zero external dependencies, supporting both persistent installation and non-destructive runtime injection.
+  Native context monitoring, model quota boards, speed benchmarks, usage analytics, and settings extensions for the Antigravity desktop client.<br />
+  Zero external dependencies. Supports both persistent installation and non-destructive runtime injection.
 </p>
 
 <h3 align="center">
@@ -47,79 +47,79 @@
 <tr>
 <td width="46%" valign="middle">
 
-### Session Cockpit & Model Context Settings
+### Session Panel & Per-Model Context Budgets
 
-Bring token composition, latency, trends, and execution traces together with preset or custom layouts. Save per-model context budgets, clearly distinguish saved settings from actual server-side budgets, and track context compaction progress in a dedicated tab.
+Inspect token composition, latency, trends, and execution traces in one place with preset or custom layouts. Configure per-model context budgets, clearly separate saved targets from active server limits, and follow context compaction in a dedicated tab.
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-context.webp" alt="Session cockpit, model context settings, and compaction progress demo" width="100%" />
+  <img src="assets/promo/feature-context.webp" alt="Session Panel, per-model context budgets, and compaction progress demo" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Personal Usage Home, Quota Board & Speed Comparison
+### Usage Overview, Quota Board & Speed Benchmarks
 
-View desktop and CLI usage across All-Time, Today, This Month, and This Year with a 5-level activity heatmap featuring per-level custom colors. Display real-time 5-hour and weekly remaining quota plus reset countdowns for shared pools in the top bar and dashboard, and compare output speed (tok/s) and Time to First Token (TTFT) across models using local history.
+Track desktop and CLI usage across All-Time, Today, This Month, and This Year with a 5-level activity heatmap and per-level custom colors. Monitor live 5-hour and weekly shared-pool quotas with reset countdowns right in the top bar and dashboard, and benchmark output throughput (tok/s) and Time to First Token (TTFT) across models from local history.
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-usage-quota.webp" alt="Personal usage home, model quota dashboard, and speed comparison demo" width="100%" />
+  <img src="assets/promo/feature-usage-quota.webp" alt="Usage overview, model quota board, and speed benchmarks demo" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Per-Model Analytics, Cost Reference & Cache Savings
+### Per-Model Analytics, Reference Cost & Cache Savings
 
-Break down fresh input, cache reads, and hit rates by model. Convert recorded usage into reference API cost estimates and compare them against subscription costs (for reference only, not actual billing). Inspect live requests and cache reuse savings entry by entry.
+Break down fresh input, cache reads, and hit rates by model. Translate recorded usage into reference API cost estimates alongside your subscription cost (for reference only, not actual billing), and audit live requests and cache reuse savings entry by entry.
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-analytics-cost.webp" alt="Per-model analytics, reference API cost, live requests, and cache records demo" width="100%" />
+  <img src="assets/promo/feature-analytics-cost.webp" alt="Per-model analytics, reference API cost, live requests, and cache savings demo" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Monthly Trend Visualizations
+### Monthly Usage Visualizations
 
-Includes three built-in statistical views: Monthly Pulse Waveform, Weekly Ridgeline, and Lunar Dial. Compare daily fluctuations, weekly activity distributions, and peak monthly usage nodes on one screen.
+Three built-in visual views—Daily Pulse, Weekly Ridgeline, and Monthly Radial Dial—let you compare day-to-day swings, weekly activity patterns, and monthly usage peaks on a single screen.
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-monthly-charts.webp" alt="Monthly pulse waveform, weekly ridgeline, and lunar dial visualization demo" width="100%" />
+  <img src="assets/promo/feature-monthly-charts.webp" alt="Daily Pulse, Weekly Ridgeline, and Monthly Radial Dial visualizations demo" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Glow Effects, Petal Menu & Productive Chat
+### Ambient Glow, Radial Menu & Faster Conversations
 
-Customize four-color input box glow effects and expand a quick-action petal menu from the top-bar ring. Click "Branch to New Chat" on any reply to explore a new direction while keeping prior context, and press `Tab` in the input box to accept next-sentence predictions.
+Style the composer with a customizable ambient 4-color glow and trigger a radial quick menu from the top-bar ring. Use "Branch to New Chat" on any reply to explore a new direction without losing context, and press `Tab` in the composer to accept next-prompt suggestions.
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-interactions.webp" alt="Input glow preview, petal quick menu, branch to new chat, and next-sentence prediction demo" width="100%" />
+  <img src="assets/promo/feature-interactions.webp" alt="Ambient composer glow, radial quick menu, branch to new chat, and Tab prompt completion demo" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Native Settings Hub & Multi-Account Enhancements
+### Native Settings Hub & Multi-Account Controls
 
-Nine settings categories integrate directly into Antigravity's native settings sidebar, covering appearance and languages, 5-slot top bar and capsules, bottom bar and reply stats, multi-account quota management, compaction and response rules, TUN-free local proxy, and update recovery & diagnostics.
+Nine settings panels integrate directly into Antigravity's native sidebar: appearance and languages, 5-slot top bar and capsules, bottom bar and reply stats, multi-account quota management, compaction and response rules, TUN-free local proxy, and update recovery & diagnostics.
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-settings.webp" alt="Native settings sidebar, appearance and language, top-bar capsules, account management, compaction rules, and network proxy demo" width="100%" />
+  <img src="assets/promo/feature-settings.webp" alt="Native settings sidebar, appearance and languages, top-bar capsules, multi-account management, compaction rules, and local proxy demo" width="100%" />
 </td>
 </tr>
 </table>
 
 <details>
-<summary><b>Expand to view the full feature UI overview</b></summary>
+<summary><b>View full UI overview</b></summary>
 <br />
 <p align="center">
   <img src="assets/promo/overview-grid.webp" alt="Antigravity Context Viewer full UI overview" width="100%" />
@@ -130,21 +130,21 @@ Nine settings categories integrate directly into Antigravity's native settings s
 
 ## Scope, Platform Compatibility & UI Languages
 
-- **Context & Proxy Boundaries**: The actual effect of context settings depends on model, client, and server limits; not all models can expand indefinitely. The model settings list configures context budgets and does not replace switching the active chat model in the client. The TUN-free proxy feature requires an existing local proxy and is not a free network service.
-- **20 Built-In Panel Languages**: The plugin panel includes **20 UI languages** (简体中文, 繁體中文, English, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano, Русский, Українська, العربية, हिन्दी, Bahasa Indonesia, Tiếng Việt, ไทย, Türkçe, Nederlands, Polski) with instant switching and persistent storage across all tabs, charts, cost breakdowns, and settings (`src/renderer/i18n.js`).
+- **Context & Proxy Boundaries**: Actual context capacity depends on model, client, and server limits—not every model can expand indefinitely. Per-model settings only configure context budgets and do not switch the active chat model. The TUN-free proxy routes through your own local proxy and is not a free network service.
+- **20 Built-In Panel Languages**: Includes **20 UI languages** (简体中文, 繁體中文, English, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano, Русский, Українська, العربية, हिन्दी, Bahasa Indonesia, Tiếng Việt, ไทย, Türkçe, Nederlands, Polski) with instant switching and persistent preferences across every tab, chart, cost breakdown, and settings view (`src/renderer/i18n.js`).
 - **v0.9.6–v1.0.0 PR & Issue Contributors**: Thanks to **[@lautumn1990](https://github.com/lautumn1990)** ([PR #174](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/174) · [PR #176](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/176)), **[@feizaodemon](https://github.com/feizaodemon)** ([PR #177](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/177) · [PR #178](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/178)), **[@JacyWang1128](https://github.com/JacyWang1128)** ([PR #180](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/180)), **[@mbzmr](https://github.com/mbzmr)** ([PR #182](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/182) · [PR #183](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/183) · [PR #190](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/190)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #184](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/184) · [PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@Cshvee](https://github.com/Cshvee)** ([PR #185](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/185) · [Issue #186](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/186)), **[@keaihh0325](https://github.com/keaihh0325)** ([PR #187](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/187)), **[@Leo-John233](https://github.com/Leo-John233)**, and **[@wyl2607](https://github.com/wyl2607)**.
 - **v1.0.1 PR & Issue Contributors**: Thanks to **[@wenbaolu6666-design](https://github.com/wenbaolu6666-design)** ([PR #196](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/196) · [Issue #195](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/195)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@awasllll0317](https://github.com/awasllll0317)** ([Issue #192](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/192)), and **[@EucalyZ](https://github.com/EucalyZ)** ([Issue #193](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/193)).
-- **Client Localization & Attribution**: The desktop client UI supports switching between **Simplified Chinese** and **Original English**. Antigravity client localization is based on [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (bundled toolkit Release `v2.34.0`), with thanks to aabbWei and the antigravity-cn-community contributors. See the bundled [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for the full MIT license and copyright notices. Because the external Traditional Chinese dictionary repository `qqxpee/antigravity2-cn` does not declare an open-source license, this release does not bundle a client Traditional Chinese dictionary; the Traditional Chinese option applies only to the plugin panel itself.
+- **Client Localization & Attribution**: The desktop client UI switches cleanly between **Simplified Chinese** and **Original English**. Antigravity client localization builds on [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (bundled toolkit Release `v2.34.0`), with thanks to aabbWei and the antigravity-cn-community contributors. See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for the full MIT license and copyright notices. Because the external Traditional Chinese dictionary repository `qqxpee/antigravity2-cn` does not declare an open-source license, this release does not bundle a client Traditional Chinese dictionary; the Traditional Chinese option applies only to the plugin panel.
 
 <details>
-<summary><b>macOS Signature Protection & Non-Destructive Runtime Localization Boundaries</b></summary>
+<summary><b>macOS Signature Protection & Non-Destructive Runtime Localization</b></summary>
 
-Currently verified primarily on the Windows desktop client. macOS compatibility and integrity boundaries are as follows:
+Verified primarily on the Windows desktop client. macOS compatibility and integrity boundaries:
 
-- **2.34.0 Window Loader Anchor (`loadHubWindowUrl`)**: Adapted and verified via cross-platform install/upgrade/restore automated tests.
-- **macOS `ElectronAsarIntegrity` & App Bundle Signing**: `node cli.js check` pre-checks code signatures and ASAR integrity. For `.app` bundles with `ElectronAsarIntegrity` enabled or publisher signatures, `install` and `recover` block disk patching by default and recommend non-destructive **`node cli.js watch`**. Modifying `app.asar` affects signature verification and may prevent the client or scheduled-task `language_server` from starting.
-- **CDP Non-Destructive Runtime Localization Limits**: Runtime localization injected via `watch` / `live --chinese` / `chinese:enable --live` or the Context Meter settings toggle in non-destructive mode runs entirely in the local loopback CDP renderer layer without modifying `app.asar` or `language_server`. By default it injects only into the main renderer window and Antigravity's built-in allowlisted `plugin://` subframes (leaving third-party Marketplace UI plugins and custom MCP Apps untouched). **Electron native menu bar items (File/Edit/View), system tray menus, and OS native dialogs** cannot be localized via CDP. After disabling non-destructive localization, reload (`Cmd/Ctrl+R`) or restart the window to restore the original English DOM. To disable or uninstall cleanly while keeping the official signature untouched, run `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable`.
-- **Physical Device Coverage Notice**: No physical macOS machine was available during this release build; real cold-start behavior, Keychain/TCC signature behavior, and on-device `watch` interaction on macOS still await community feedback. Dedicated IDE support is planned.
+- **2.34.0 Window Loader Anchor (`loadHubWindowUrl`)**: Adapted and verified via cross-platform install, upgrade, and restore tests.
+- **macOS `ElectronAsarIntegrity` & App Bundle Signing**: `node cli.js check` pre-checks code signatures and ASAR integrity. For `.app` bundles with `ElectronAsarIntegrity` enabled or publisher signatures, `install` and `recover` block disk patching by default and recommend non-destructive **`node cli.js watch`**. Modifying `app.asar` breaks signature verification and can prevent the client or scheduled-task `language_server` from starting.
+- **CDP Non-Destructive Runtime Localization Limits**: Runtime localization via `watch` / `live --chinese` / `chinese:enable --live` or the Context Meter settings toggle runs solely in the local loopback CDP renderer layer without touching `app.asar` or `language_server`. By default it injects only into the main renderer window and Antigravity's allowlisted built-in `plugin://` subframes (leaving third-party Marketplace UI plugins and custom MCP Apps untouched). **Electron native menu bar items (File/Edit/View), system tray menus, and OS native dialogs** cannot be localized over CDP. After disabling non-destructive localization, reload (`Cmd/Ctrl+R`) or restart the window to restore the original English DOM. To disable or uninstall cleanly while keeping the official signature intact, run `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable`.
+- **Hardware Coverage Notice**: Built without access to a physical Mac; real cold-start behavior, Keychain/TCC signature behavior, and on-device `watch` interaction on macOS still await community feedback. Dedicated IDE support is planned.
 
 </details>
 

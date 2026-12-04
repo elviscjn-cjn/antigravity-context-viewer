@@ -22,11 +22,11 @@
   </sub>
 </p>
 
-<h2 align="center">Volg elke context en elk Token in Antigravity haarscherp.</h2>
+<h2 align="center">Haarscherp zicht op elke context en elk Token in Antigravity.</h2>
 
 <p align="center">
-  Voegt contextbewaking, een modelquotum-dashboard, vergelijking van generatiesnelheid, historische gebruiksstatistieken en verbeteringen aan de native instellingen toe aan de Antigravity desktopclient.<br />
-  Direct klaar voor gebruik, zonder externe afhankelijkheden, met volledige ondersteuning voor zowel blijvende installatie als gebruik zonder schijfwijzigingen.
+  Voegt contextbewaking, een modelquotum-dashboard, snelheidsvergelijking, gebruiksstatistieken en uitbreidingen voor de native instellingen toe aan Antigravity Desktop.<br />
+  Direct klaar voor gebruik zonder externe afhankelijkheden, met volledige ondersteuning voor zowel permanente installatie als een schijfvrije modus.
 </p>
 
 <h3 align="center">
@@ -47,79 +47,79 @@
 <tr>
 <td width="46%" valign="middle">
 
-### Sessiecockpit & Modelcontextinstellingen
+### Sessiepaneel & Modelcontextinstellingen
 
-Breng de Token-opbouw, doorlooptijd, trends en uitvoeringssporen die voor jou het belangrijkst zijn samen in een vooraf ingestelde of aangepaste lay-out. Ondersteunt het opslaan van een eigen contextbudget per model, maakt een helder onderscheid tussen opgeslagen instellingen en het werkelijke serverbudget, en volgt de voortgang van contextcompressie op een apart tabblad.
+Breng de Token-opbouw, reactietijd, trends en uitvoeringssporen die voor jou tellen samen in een standaard- of eigen indeling. Sla per model een eigen contextbudget op, zie direct het verschil tussen je opgeslagen voorkeur en het werkelijke serverbudget, en volg de voortgang van contextcompressie op een apart tabblad.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-context.webp" alt="Demonstratie van sessiecockpit, modelcontextinstellingen en compressievoortgang" width="100%" />
+  <img src="../../assets/promo/feature-context.webp" alt="Overzicht van Sessiepaneel, modelcontextinstellingen en compressievoortgang" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Persoonlijk gebruiksoverzicht, Quotumdashboard & Snelheidsvergelijking
+### Gebruiksoverzicht, Quotumdashboard & Snelheidsvergelijking
 
-Bekijk desktop- en CLI-gebruik cumulatief, vandaag, deze maand en op jaarbasis, met een activiteiten-heatmap in 5 niveaus waarvan elk vakje afzonderlijk qua kleur instelbaar is. De bovenbalk en het dashboard tonen live het resterende 5-uurs- en weekquotum van gedeelde pools met aftelklok tot de reset, en vergelijken op basis van lokale geschiedenis de uitvoersnelheid (tok/s) en latentie tot het eerste token (TTFT) per model.
+Bekijk je desktop- en CLI-gebruik in totaal, vandaag, deze maand en dit jaar, met een activiteiten-heatmap in 5 niveaus waarvan je elk vakje afzonderlijk kunt inkleuren. De bovenbalk en het dashboard tonen live je resterende 5-uurs- en weekquotum met aftelklok tot de reset, en vergelijken op basis van lokale geschiedenis de uitvoersnelheid (tok/s) en wachttijd tot het eerste token (TTFT).
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-usage-quota.webp" alt="Demonstratie van persoonlijk gebruiksoverzicht, modelquotumdashboard en snelheidsvergelijking" width="100%" />
+  <img src="../../assets/promo/feature-usage-quota.webp" alt="Overzicht van persoonlijk gebruik, modelquotumdashboard en snelheidsvergelijking" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Statistieken per model, Referentiekosten & Cachewinst
+### Modelstatistieken, Kostenindicatie & Cachewinst
 
-Splits nieuwe invoer, cache-reads en de cache-hitrate uit per model. Reken geregistreerd gebruik om naar een API-referentiebedrag en vergelijk dit met je abonnementskosten (uitsluitend ter referentie, geen werkelijke facturering). Ondersteunt het per verzoek inspecteren van realtime aanvragen en besparingen door cache-hergebruik.
+Splits nieuwe invoer, cache-reads en de cache-hitrate per model uit. Reken je verbruik om naar een API-kostenindicatie en vergelijk die met je abonnement (uitsluitend ter referentie, geen echte facturering). Inspecteer realtime verzoeken en zie per aanvraag hoeveel je bespaart dankzij cache-hergebruik.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-analytics-cost.webp" alt="Demonstratie van statistieken per model, API-referentiekosten, realtime verzoeken en cachelogboek" width="100%" />
+  <img src="../../assets/promo/feature-analytics-cost.webp" alt="Overzicht van modelstatistieken, API-kostenindicatie, realtime verzoeken en cachelogboek" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Maandelijkse trendvisualisaties
+### Maandelijkse trendgrafieken
 
-Bevat drie ingebouwde statistische weergaven: maandelijkse pulsgolf, wekelijkse bergkamgrafiek en maanfase-wijzerplaat. Vergelijk dagelijkse schommelingen, wekelijkse activiteitsverdeling en piekmomenten binnen de maand op één scherm.
+Bevat drie ingebouwde weergaven: maandelijkse activiteitengolf, wekelijkse verdelingsgrafiek en maandcyclus-wijzerplaat. Vergelijk dagelijkse schommelingen, je wekelijkse ritme en verbruikspieken in één oogopslag.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-monthly-charts.webp" alt="Demonstratie van maandelijkse pulsgolf, wekelijkse bergkamgrafiek en maanfase-wijzerplaat" width="100%" />
+  <img src="../../assets/promo/feature-monthly-charts.webp" alt="Overzicht van maandelijkse activiteitengolf, wekelijkse verdelingsgrafiek en maandcyclus-wijzerplaat" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Lichtstroom-effecten, Bloembladmenu & Efficiënte gesprekken
+### Vierkleurige invoergloed, Radiaal snelmenu & Vlotter chatten
 
-Ondersteunt een aanpasbaar vierkleurig lichtstroomeffect rond het invoerveld en een snelmenu in bloembladvorm vanuit de ring in de bovenbalk. Kies bij elk antwoord met één klik «Aftakken naar nieuwe chat» om met behoud van de voorgaande context een nieuw spoor in te slaan, en druk op `Tab` in het invoerveld om de voorspelling voor de volgende zin over te nemen.
+Stel een vierkleurige sfeergloed rond het invoerveld in en open vanuit de ring in de bovenbalk direct het radiale snelmenu. Klik bij elk antwoord op «Aftakken naar nieuwe chat» om met behoud van de context een nieuwe richting in te slaan, en druk op `Tab` in het invoerveld om de suggestie voor de volgende zin over te nemen.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-interactions.webp" alt="Demonstratie van lichtstroomeffect, bloembladmenu, aftakken naar nieuwe chat en voorspelling volgende zin" width="100%" />
+  <img src="../../assets/promo/feature-interactions.webp" alt="Overzicht van vierkleurige invoergloed, radiaal snelmenu, aftakken naar nieuwe chat en zinsuggestie" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Native instellingencentrum & Multi-accountverbeteringen
+### Native instellingencentrum & Multi-accountbeheer
 
-9 grote instellingencategorieën sluiten direct aan op het native instellingenmenu van Antigravity. Omvat uiterlijk en meertaligheid, bovenbalk met 5 vakken en capsules, onderbalk en antwoordstatistieken, quotumbeheer voor meerdere accounts, compressie- en antwoordregels, lokale proxy zonder TUN, plus updateherstel en probleemoplossing.
+9 instellingencategorieën sluiten naadloos aan op het native instellingenmenu van Antigravity: uiterlijk en taal, bovenbalk met 5 vakken en statuslabels, onderbalk met antwoordstatistieken, quotumbeheer voor meerdere accounts, compressie- en antwoordregels, lokale proxy zonder TUN, plus herstel na updates en diagnostiek.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-settings.webp" alt="Demonstratie van native instellingenmenu, uiterlijk en taal, bovenbalkcapsules, accountbeheer, compressieregels en netwerkproxy" width="100%" />
+  <img src="../../assets/promo/feature-settings.webp" alt="Overzicht van native instellingenmenu, uiterlijk en taal, bovenbalk, multi-accountbeheer, compressieregels en lokale proxy" width="100%" />
 </td>
 </tr>
 </table>
 
 <details>
-<summary><b>Uitklappen voor het volledige interface-overzicht van alle functies</b></summary>
+<summary><b>Klik om het volledige interface-overzicht van alle functies te bekijken</b></summary>
 <br />
 <p align="center">
   <img src="../../assets/promo/overview-grid.webp" alt="Volledig interface-overzicht van Antigravity Context Viewer" width="100%" />
@@ -130,20 +130,20 @@ Ondersteunt een aanpasbaar vierkleurig lichtstroomeffect rond het invoerveld en 
 
 ## Gebruiksgrenzen, Platformcompatibiliteit & Interfacetalen
 
-- **Context- en proxygrenzen**: Het werkelijke effect van contextinstellingen hangt af van beperkingen van het model, de client en de server; dit betekent niet dat elk model onbeperkt kan worden uitgebreid. De lijst met modelinstellingen dient alleen om het contextbudget te configureren en vervangt niet het kiezen van het actieve chatmodel in de client. De functie zonder TUN vereist een werkende lokale proxy en is geen gratis netwerkdienst.
+- **Context- en proxygrenzen**: Het werkelijke effect van contextinstellingen hangt af van beperkingen van model, client en server; niet elk model kan onbeperkt worden uitgebreid. De lijst met modelinstellingen bepaalt alleen het contextbudget en vervangt niet het kiezen van het actieve chatmodel. De modus zonder TUN vereist een werkende lokale proxy en is geen gratis netwerkdienst.
 - **20 talen in het plug-inpaneel**: Het paneel bevat **20 ingebouwde interfacetalen** (简体中文, 繁體中文, English, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano, Русский, Українська, العربية, हिन्दी, Bahasa Indonesia, Tiếng Việt, ไทย, Türkçe, Nederlands, Polski) die direct schakelbaar zijn en blijvend worden opgeslagen voor alle tabbladen, grafieken, kostenoverzichten en instellingenpagina's (`src/renderer/i18n.js`).
 - **v0.9.6–v1.0.0 PR & Issue Contributors**: Thanks to **[@lautumn1990](https://github.com/lautumn1990)** ([PR #174](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/174) · [PR #176](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/176)), **[@feizaodemon](https://github.com/feizaodemon)** ([PR #177](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/177) · [PR #178](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/178)), **[@JacyWang1128](https://github.com/JacyWang1128)** ([PR #180](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/180)), **[@mbzmr](https://github.com/mbzmr)** ([PR #182](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/182) · [PR #183](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/183) · [PR #190](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/190)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #184](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/184) · [PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@Cshvee](https://github.com/Cshvee)** ([PR #185](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/185) · [Issue #186](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/186)), **[@keaihh0325](https://github.com/keaihh0325)** ([PR #187](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/187)), **[@Leo-John233](https://github.com/Leo-John233)**, and **[@wyl2607](https://github.com/wyl2607)**.
 - **v1.0.1 PR & Issue Contributors**: Thanks to **[@wenbaolu6666-design](https://github.com/wenbaolu6666-design)** ([PR #196](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/196) · [Issue #195](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/195)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@awasllll0317](https://github.com/awasllll0317)** ([Issue #192](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/192)), and **[@EucalyZ](https://github.com/EucalyZ)** ([Issue #193](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/193)).
-- **Client-lokalisatie & licentieverklaring**: De desktopinterface kan schakelen tussen **Vereenvoudigd Chinees** en **Origineel Engels**. De Chinese vertaling van de Antigravity-interface is gebaseerd op [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (met lokale toolkit Release `v2.34.0`), met dank aan aabbWei en de bijdragers van antigravity-cn-community. De volledige MIT-licentie en auteursrechtvermeldingen staan in het meegeleverde [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md). Omdat de externe Traditioneel Chinese woordenlijst-repository `qqxpee/antigravity2-cn` geen opensourcelicentie vermeldt, bevat deze release geen Traditioneel Chinees woordenboek voor de client; de optie Traditioneel Chinees geldt uitsluitend voor het plug-inpaneel zelf.
+- **Client-lokalisatie & licentieverklaring**: De desktopinterface schakelt moeiteloos tussen **Vereenvoudigd Chinees** en **Origineel Engels**. De Chinese vertaling van de Antigravity-interface is gebaseerd op [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (lokale toolkit Release `v2.34.0`), met dank aan aabbWei en de bijdragers van antigravity-cn-community. De volledige MIT-licentie en auteursrechtvermeldingen staan in [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md). Omdat de externe Traditioneel Chinese woordenlijst `qqxpee/antigravity2-cn` geen opensourcelicentie vermeldt, bevat deze release geen Traditioneel Chinees woordenboek voor de client; deze optie geldt uitsluitend voor het plug-inpaneel zelf.
 
 <details>
-<summary><b>macOS-handtekeningbescherming & Grenzen van runtime-lokalisatie zonder schijfwijzigingen</b></summary>
+<summary><b>macOS-handtekeningbescherming & Grenzen van schijfvrije runtime-lokalisatie</b></summary>
 
 Momenteel vooral op fysieke Windows-desktopclients geverifieerd. De grenzen voor macOS-compatibiliteit en integriteitscontrole zijn als volgt:
 
-- **2.34.0 vensterlaadanker (`loadHubWindowUrl`)**: Aangepast en geverifieerd met geautomatiseerde platformonafhankelijke installatie-/upgrade-/hersteltests.
-- **macOS `ElectronAsarIntegrity` & app-bundelhandtekening**: `node cli.js check` controleert vooraf handtekeningen en ASAR-integriteit. Bij `.app`-bundels met ingeschakelde `ElectronAsarIntegrity` of uitgevershandtekening blokkeren `install` en `recover` standaard schrijfacties naar schijf en bevelen de schijfvrije modus **`node cli.js watch`** aan. Het aanpassen van `app.asar` tast de handtekeningvalidatie aan en kan ervoor zorgen dat de client of `language_server` voor geplande taken niet start.
-- **Beperkingen van schijfvrije CDP-runtime-lokalisatie**: Runtime-lokalisatie die wordt geïnjecteerd via `watch` / `live --chinese` / `chinese:enable --live` of de schakelaar in het Context Meter-instellingenpaneel draait volledig in de lokale loopback-CDP-renderlaag zonder `app.asar` of `language_server` te wijzigen. Standaard wordt alleen geïnjecteerd in het hoofdrendervenster en de ingebouwde gewhiteliste `plugin://`-subframes van Antigravity (heeft geen invloed op Marketplace UI-plug-ins van derden of aangepaste MCP Apps); **native Electron-menubalken (File/Edit/View), systeemvakmenu's en native OS-dialoogvensters** kunnen niet via CDP worden vertaald; ververs (`Cmd/Ctrl+R`) of herstart het venster na uitschakelen om de oorspronkelijke Engelse DOM te herstellen; om volledig uit te schakelen of te verwijderen voer je `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable` uit, terwijl de officiële handtekening onaangetast blijft.
+- **2.34.0 vensterlaadanker (`loadHubWindowUrl`)**: Aangepast en geverifieerd via geautomatiseerde platformonafhankelijke installatie-, upgrade- en hersteltests.
+- **macOS `ElectronAsarIntegrity` & app-bundelhandtekening**: `node cli.js check` controleert vooraf handtekeningen en ASAR-integriteit. Bij `.app`-bundels met `ElectronAsarIntegrity` of uitgevershandtekening blokkeren `install` en `recover` standaard schrijfacties naar schijf en bevelen ze de schijfvrije modus **`node cli.js watch`** aan. Aanpassen van `app.asar` tast de handtekeningvalidatie aan en kan verhinderen dat de client of `language_server` voor geplande taken opstart.
+- **Beperkingen van schijfvrije CDP-lokalisatie**: Runtime-lokalisatie via `watch` / `live --chinese` / `chinese:enable --live` of de schakelaar in het Context Meter-instellingenpaneel draait volledig in de lokale loopback-CDP-renderlaag zonder `app.asar` of `language_server` te wijzigen. Standaard wordt alleen geïnjecteerd in het hoofdrendervenster en de gewhiteliste `plugin://`-subframes van Antigravity (geen invloed op externe Marketplace UI-plug-ins of aangepaste MCP Apps); **native Electron-menubalken (File/Edit/View), systeemvakmenu's en native OS-dialoogvensters** zijn niet via CDP te vertalen; ververs (`Cmd/Ctrl+R`) of herstart het venster na uitschakelen om de Engelse DOM te herstellen; om volledig uit te schakelen of te verwijderen voer je `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable` uit, terwijl de officiële handtekening intact blijft.
 - **Opmerking over ontbrekende fysieke macOS-dekking**: Tijdens deze build was geen fysieke macOS-machine beschikbaar; echte koude starts, Keychain/TCC-handtekeninggedrag en `watch`-interacties op macOS-hardware wachten nog op bevestiging vanuit de community. Specifieke IDE-ondersteuning staat op de planning.
 
 </details>

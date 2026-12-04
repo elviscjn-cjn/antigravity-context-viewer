@@ -22,11 +22,11 @@
   </sub>
 </p>
 
-<h2 align="center">看清 Antigravity 的每一筆上下文與 Token。</h2>
+<h2 align="center">即時掌握 Antigravity 的每一筆上下文與 Token。</h2>
 
 <p align="center">
-  為 Antigravity 桌面用戶端補齊上下文監控、模型額度看板、生成速度對比、歷史用量統計與原生設定增強。<br />
-  開箱即用，零外部相依，完整支援持久化安裝與免改碟執行。
+  為 Antigravity 桌面用戶端補齊上下文監控、模型額度看板、生成速度對比、歷史用量分析與原生設定整合。<br />
+  開箱即用，零外部相依，支援持久化安裝與免改碟即時執行。
 </p>
 
 <h3 align="center">
@@ -47,37 +47,37 @@
 <tr>
 <td width="46%" valign="middle">
 
-### 工作階段駕駛艙與模型上下文設定
+### 工作階段面板與模型上下文設定
 
-依預設或自訂版面把最關心的 Token 構成、耗時、趨勢與執行軌跡放在一起。支援按模型分別儲存上下文預算，清楚區分已儲存設定與伺服器端實際預算，並在獨立頁籤追蹤上下文壓縮進度。
+透過預設或自訂版面，將 Token 構成、延遲、趨勢與執行軌跡集中檢視。可依模型分別儲存上下文預算，明確區分本機設定與伺服器實際額度，並在獨立頁籤追蹤上下文壓縮進度。
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-context.webp" alt="工作階段駕駛艙、模型上下文設定與壓縮進度示範" width="100%" />
+  <img src="../../assets/promo/feature-context.webp" alt="工作階段面板、模型上下文設定與壓縮進度示範" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### 個人用量主頁、額度看板與速度對比
+### 個人用量總覽、額度看板與速度對比
 
-按累計、今日、本月與年度檢視桌面端及 CLI 用量，支援 5 檔活躍熱力圖逐格自訂調色。頂欄與看板即時顯示共享額度池的 5 小時及每週餘量與重置倒數，並基於本機歷史對比各模型輸出速度（tok/s）與首字延遲（TTFT）。
+依累計、今日、本月與年度檢視桌面端與 CLI 用量，內建 5 階活躍熱力圖並支援逐格自訂配色。頂欄與看板即時顯示共享額度池的 5 小時與每週餘量及重置倒數，同時依據本機紀錄對比各模型的輸出速度（`tok/s`）與首字延遲（`TTFT`）。
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-usage-quota.webp" alt="個人用量主頁、模型額度看板與速度對比示範" width="100%" />
+  <img src="../../assets/promo/feature-usage-quota.webp" alt="個人用量總覽、模型額度看板與速度對比示範" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### 按模型統計、費用參考與快取收益
+### 模型用量拆解、費用估算與快取效益
 
-按模型拆解新增輸入、快取讀取與命中率。根據已記錄用量換算 API 參考金額並與訂閱成本對照（僅供參考，不代表實際扣費）。支援逐筆檢查即時請求與快取複用收益。
+按模型細分新增輸入、快取讀取與命中率。依紀錄用量換算 API 參考費用並與訂閱成本對照（僅供參考，非實際帳單）。支援逐筆檢視即時請求與快取重用帶來的節省。
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-analytics-cost.webp" alt="按模型統計、API 參考金額、即時請求與快取記錄示範" width="100%" />
+  <img src="../../assets/promo/feature-analytics-cost.webp" alt="模型用量拆解、API 參考費用、即時請求與快取紀錄示範" width="100%" />
 </td>
 </tr>
 <tr>
@@ -85,41 +85,41 @@
 
 ### 月度趨勢視覺化
 
-內建月度脈衝波形、月度週際山脊與月相刻盤三種統計檢視。一屏對比每日起伏、每週活躍分布與月度高消耗節點。
+內建三種月度視覺化圖表：每日脈衝折線圖、每週分布山脊圖與月度循環刻盤。一覽每日用量起伏、每週活躍規律與單月高消耗尖峰。
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-monthly-charts.webp" alt="月度脈衝波形、週際山脊與月相刻盤視覺化示範" width="100%" />
+  <img src="../../assets/promo/feature-monthly-charts.webp" alt="月度趨勢視覺化：每日脈衝折線圖、每週分布山脊圖與月度循環刻盤示範" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### 流光動效、花瓣選單與高效對話
+### 氛圍流光、環形快捷選單與流暢對話
 
-支援四色輸入框流光自訂、頂欄圓環展開花瓣快捷選單。在任意回覆處一鍵「分支到新聊天」沿用上文另起思路，並在輸入框按 `Tab` 接住下一句預測。
+自訂四色輸入框氛圍流光，並從頂欄圓環展開環形快捷選單。可在任意回覆處一鍵「分支到新聊天」延續上文另闢思路，輸入時按 `Tab` 即可接受下一句輸入建議。
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-interactions.webp" alt="輸入框流光預覽、花瓣快捷選單、分支到新聊天與下一句預測示範" width="100%" />
+  <img src="../../assets/promo/feature-interactions.webp" alt="四色輸入框氛圍流光、環形快捷選單、分支到新聊天與下一句輸入建議示範" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### 原生設定中心與多帳號增強
+### 原生設定中心與多帳號管理
 
-9 大設定分類直接融入 Antigravity 原生設定目錄。涵蓋外觀與多語言、五槽位頂欄與膠囊、底欄與回覆統計、多帳號額度管理、壓縮與回答規則、免 TUN 本機代理以及更新復原與故障診斷。
+9 大設定分類直接整合進 Antigravity 原生設定目錄，涵蓋外觀與多語系、五槽位頂欄與膠囊、底欄與回覆統計、多帳號額度管理、壓縮與回覆規則、免 TUN 本機代理，以及更新還原與故障診斷。
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-settings.webp" alt="原生設定目錄、外觀語言、頂欄膠囊、帳號管理、壓縮規則與網路代理示範" width="100%" />
+  <img src="../../assets/promo/feature-settings.webp" alt="原生設定中心、外觀語系、頂欄膠囊、多帳號管理、壓縮規則與本機代理示範" width="100%" />
 </td>
 </tr>
 </table>
 
 <details>
-<summary><b>展開檢視全套功能介面總覽圖</b></summary>
+<summary><b>展開檢視完整功能介面總覽</b></summary>
 <br />
 <p align="center">
   <img src="../../assets/promo/overview-grid.webp" alt="Antigravity Context Viewer 全套介面總覽" width="100%" />
@@ -128,23 +128,23 @@
 
 ---
 
-## 使用邊界、平台相容與介面語言
+## 使用邊界、平台相容性與介面語言
 
-- **上下文與代理邊界**：上下文設定的實際效果取決於模型、用戶端及伺服器端限制，不代表所有模型都能無限擴容。模型設定清單用於設定上下文預算，不會替代用戶端切換實際聊天模型。免 TUN 功能需要可用的本機代理，不是免費網路服務。
-- **外掛面板 20 種語言**：面板內建 **20 種介面語言**（简体中文、繁體中文、English、日本語、한국어、Español、Français、Deutsch、Português (Brasil)、Italiano、Русский、Українська、العربية、हिन्दी、Bahasa Indonesia、Tiếng Việt、ไทย、Türkçe、Nederlands、Polski）即時切換與持久儲存，涵蓋全部頁籤、圖表、價格帳單與設定頁（`src/renderer/i18n.js`）。
+- **上下文與代理邊界**：上下文設定的實際生效範圍取決於模型、用戶端與伺服器端限制，並非所有模型都能無限擴容。模型清單僅用於設定上下文預算，不會替代用戶端切換目前對話模型。免 TUN 模式需搭配可用的本機代理，並非免費網路服務。
+- **外掛面板 20 種語言**：內建 **20 種介面語言**（简体中文、繁體中文、English、日本語、한국어、Español、Français、Deutsch、Português (Brasil)、Italiano、Русский、Українська、العربية、हिन्दी、Bahasa Indonesia、Tiếng Việt、ไทย、Türkçe、Nederlands、Polski），支援即時切換與持久化儲存，完整涵蓋所有頁籤、圖表、費用估算與設定頁面（`src/renderer/i18n.js`）。
 - **v0.9.6–v1.0.0 PR & Issue Contributors**: Thanks to **[@lautumn1990](https://github.com/lautumn1990)** ([PR #174](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/174) · [PR #176](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/176)), **[@feizaodemon](https://github.com/feizaodemon)** ([PR #177](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/177) · [PR #178](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/178)), **[@JacyWang1128](https://github.com/JacyWang1128)** ([PR #180](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/180)), **[@mbzmr](https://github.com/mbzmr)** ([PR #182](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/182) · [PR #183](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/183) · [PR #190](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/190)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #184](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/184) · [PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@Cshvee](https://github.com/Cshvee)** ([PR #185](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/185) · [Issue #186](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/186)), **[@keaihh0325](https://github.com/keaihh0325)** ([PR #187](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/187)), **[@Leo-John233](https://github.com/Leo-John233)**, and **[@wyl2607](https://github.com/wyl2607)**.
 - **v1.0.1 PR & Issue Contributors**: Thanks to **[@wenbaolu6666-design](https://github.com/wenbaolu6666-design)** ([PR #196](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/196) · [Issue #195](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/195)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@awasllll0317](https://github.com/awasllll0317)** ([Issue #192](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/192)), and **[@EucalyZ](https://github.com/EucalyZ)** ([Issue #193](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/193)).
-- **用戶端中文化與授權說明**：桌面端介面語言支援切換 **簡體中文** 或 **英文原版**。Antigravity 介面中文化基於 [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization)（採用本機工具包 Release `v2.34.0`），感謝 aabbWei 與 antigravity-cn-community 貢獻者。完整 MIT 授權條款與版權聲明見隨包附帶的 [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md)。因外部繁體詞典倉庫 `qqxpee/antigravity2-cn` 未聲明開源授權條款，本版本未內建用戶端繁體詞典，繁體中文選項僅作用於外掛自身面板。
+- **用戶端中文化與授權說明**：桌面端介面語言支援切換 **簡體中文** 或 **英文原版**。Antigravity 介面中文化基於 [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization)（內建本機工具包 Release `v2.34.0`），感謝 aabbWei 與 antigravity-cn-community 社群貢獻者。完整 MIT 授權條款與版權聲明詳見隨附的 [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md)。由於外部繁體詞典倉庫 `qqxpee/antigravity2-cn` 未聲明開源授權，本版本未內建用戶端繁體詞典，繁體中文選項僅套用於外掛面板本身。
 
 <details>
-<summary><b>macOS 簽章保護與免改碟執行期中文化邊界說明</b></summary>
+<summary><b>macOS 簽章保護與免改碟即時中文化邊界說明</b></summary>
 
-目前主要在 Windows 桌面用戶端實機驗證。macOS 相容性與完整性校驗邊界如下：
+目前主要在 Windows 桌面用戶端完成實機驗證，macOS 相容性與完整性校驗邊界如下：
 
-- **2.34.0 視窗載入錨點 (`loadHubWindowUrl`)**：已同步適配並通過跨平台安裝／升級／還原自動化測試驗證。
-- **macOS `ElectronAsarIntegrity` 與應用程式套件簽章**：`node cli.js check` 會預檢簽章和 ASAR 完整性。對啟用 `ElectronAsarIntegrity` 或帶發行方簽章的 `.app`，`install` 和 `recover` 預設攔截改碟並推薦免改碟 **`node cli.js watch`**。改寫 `app.asar` 會影響簽章驗證，可能導致用戶端或排程任務的 `language_server` 無法啟動。
-- **CDP 免改碟執行期中文化限制**：透過 `watch` / `live --chinese` / `chinese:enable --live` 或免改碟模式下的 Context Meter 設定面板開關注入的執行期中文化完全運行於本機回環 CDP 渲染層，不修改 `app.asar` 與 `language_server`。預設僅注入主渲染視窗與 Antigravity 內建白名單 `plugin://` 子框架（不波及第三方 Marketplace UI 外掛與自訂 MCP App）；**Electron 原生頂欄選單（File/Edit/View）、系統匣選單與 OS 原生彈窗** 無法透過 CDP 中文化；關閉免改碟中文化後需重新整理（`Cmd/Ctrl+R`）或重啟視窗以恢復英文原版 DOM；停用／解除安裝時執行 `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable` 即可完整移除，官方簽章始終保持未修改狀態。
-- **實機未涵蓋說明**：本版建置期無 macOS 實體機，macOS 上真實冷啟動、Keychain/TCC 系統簽章表現與實機 `watch` 互動仍待社群實際回饋核實。IDE 專屬支援正在規劃開發。
+- **2.34.0 視窗載入錨點 (`loadHubWindowUrl`)**：已完成適配，並通過跨平台安裝／升級／還原自動化測試。
+- **macOS `ElectronAsarIntegrity` 與 `.app` 套件簽章**：`node cli.js check` 會預先檢查簽章與 ASAR 完整性。對啟用 `ElectronAsarIntegrity` 或帶有發行方簽章的 `.app`，`install` 與 `recover` 預設攔截改碟寫入並建議改用免改碟模式 **`node cli.js watch`**。改寫 `app.asar` 會破壞簽章驗證，可能導致用戶端或排程任務的 `language_server` 無法啟動。
+- **CDP 免改碟即時中文化限制**：透過 `watch` / `live --chinese` / `chinese:enable --live` 或免改碟模式下 Context Meter 設定開關注入的中文化，完全運行於本機回環 CDP 渲染層，不修改 `app.asar` 與 `language_server`。預設僅套用於主渲染視窗與 Antigravity 內建白名單 `plugin://` 子框架（不影響第三方 Marketplace UI 外掛與自訂 MCP App）；**Electron 原生頂欄選單（File/Edit/View）、系統匣選單與作業系統原生彈窗** 無法透過 CDP 中文化；關閉後需重新整理（`Cmd/Ctrl+R`）或重啟視窗以恢復英文原版 DOM；執行 `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable` 即可完整移除，官方簽章始終保持原樣。
+- **實機未涵蓋範圍**：本版本建置期間無 macOS 實體機，macOS 真實冷啟動、Keychain/TCC 簽章表現與實機 `watch` 互動仍待社群回饋驗證。IDE 專屬支援正在規劃開發中。
 
 </details>
 

@@ -22,11 +22,11 @@
   </sub>
 </p>
 
-<h2 align="center">Antigravity의 모든 컨텍스트와 토큰을 한눈에 확인하세요.</h2>
+<h2 align="center">Antigravity의 모든 컨텍스트와 토큰을 한눈에.</h2>
 
 <p align="center">
-  Antigravity 데스크톱 클라이언트에 컨텍스트 모니터링, 모델 할당량 보드, 생성 속도 비교, 사용량 기록 통계, 네이티브 설정 강화를 더해줍니다.<br />
-  외부 의존성 없이 바로 사용할 수 있으며, 영구 설치와 디스크 무변경 런타임 실행을 모두 지원합니다.
+  Antigravity 데스크톱 클라이언트에 컨텍스트 모니터링, 모델 할당량 보드, 속도 벤치마크, 사용량 분석, 네이티브 설정 확장을 더합니다.<br />
+  외부 의존성 없이 바로 사용할 수 있으며, 영구 설치와 디스크 무변경 런타임 주입을 모두 지원합니다.
 </p>
 
 <h3 align="center">
@@ -47,37 +47,37 @@
 <tr>
 <td width="46%" valign="middle">
 
-### 세션 콕핏 및 모델별 컨텍스트 설정
+### 세션 패널 및 모델별 컨텍스트 설정
 
-프리셋 또는 사용자 지정 레이아웃으로 토큰 구성, 소요 시간, 추세, 실행 추적 정보를 한곳에 모아봅니다. 모델별로 컨텍스트 예산을 저장하고 저장된 설정과 서버 실제 예산을 명확히 구분하며, 전용 탭에서 컨텍스트 압축 진행률도 추적할 수 있습니다.
+프리셋 또는 커스텀 레이아웃으로 토큰 구성, 지연 시간, 추세, 실행 트레이스를 한곳에서 확인하세요. 모델별 컨텍스트 예산을 저장하고 설정값과 서버 실제 한도를 명확히 구분하며, 전용 탭에서 컨텍스트 압축 진행률도 실시간으로 추적할 수 있습니다.
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-context.webp" alt="세션 콕핏, 모델별 컨텍스트 설정 및 압축 진행률 데모" width="100%" />
+  <img src="assets/promo/feature-context.webp" alt="세션 패널, 모델별 컨텍스트 설정 및 압축 진행률 데모" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### 개인 사용량 홈, 할당량 보드 및 속도 비교
+### 사용량 홈, 할당량 보드 및 속도 비교
 
-누적·오늘·이번 달·올해 단위로 데스크톱 및 CLI 사용량을 확인하고, 5단계 활동 히트맵의 각 단계 색상을 개별 커스터마이징할 수 있습니다. 상단 바와 보드에서 공유 할당량 풀의 5시간/주간 잔여량과 리셋 카운트다운을 실시간 표시하며, 로컬 기록을 기반으로 모델별 출력 속도(tok/s)와 첫 토큰 지연(TTFT)을 비교합니다.
+누적·오늘·이번 달·올해 단위로 데스크톱과 CLI 사용량을 한눈에 보고, 5단계 활동 히트맵의 각 단계 색상을 자유롭게 커스터마이징하세요. 상단 바와 대시보드에서 공유 풀의 5시간/주간 잔여 할당량과 리셋 카운트다운을 실시간으로 확인하고, 로컬 기록을 바탕으로 모델별 출력 속도(tok/s)와 첫 토큰 지연(TTFT)을 비교할 수 있습니다.
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-usage-quota.webp" alt="개인 사용량 홈, 모델 할당량 보드 및 속도 비교 데모" width="100%" />
+  <img src="assets/promo/feature-usage-quota.webp" alt="사용량 홈, 모델 할당량 보드 및 속도 비교 데모" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### 모델별 통계, 비용 참고 및 캐시 절감 효과
+### 모델별 분석, 참고 비용 및 캐시 절감
 
-모델별로 신규 입력, 캐시 읽기, 히트율을 세분화해 보여줍니다. 기록된 사용량을 API 참고 금액으로 환산해 구독 비용과 비교할 수 있습니다(참고용이며 실제 청구 금액이 아닙니다). 실시간 요청 내역과 캐시 재사용 절감 효과도 건별로 점검할 수 있습니다.
+모델별로 신규 입력, 캐시 읽기, 히트율을 세분화해 보여줍니다. 기록된 사용량을 참고용 API 비용으로 환산해 구독 요금과 비교할 수 있으며(참고치일 뿐 실제 청구액이 아닙니다), 실시간 요청 내역과 캐시 재사용 절감 효과도 건별로 점검할 수 있습니다.
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-analytics-cost.webp" alt="모델별 통계, API 참고 금액, 실시간 요청 및 캐시 기록 데모" width="100%" />
+  <img src="assets/promo/feature-analytics-cost.webp" alt="모델별 분석, API 참고 비용, 실시간 요청 및 캐시 절감 데모" width="100%" />
 </td>
 </tr>
 <tr>
@@ -85,41 +85,41 @@
 
 ### 월간 트렌드 시각화
 
-월간 펄스 파형, 주간 리지라인, 월상 다이얼 등 3가지 통계 뷰를 기본 내장합니다. 일별 변동, 주간 활동 분포, 월간 고소비 지점을 한 화면에서 비교할 수 있습니다.
+일간 펄스, 주간 리지라인, 월간 래디얼 다이얼 등 3가지 내장 차트 뷰를 제공합니다. 일별 변동, 주간 활동 분포, 월간 사용량 피크를 한 화면에서 직관적으로 비교해 보세요.
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-monthly-charts.webp" alt="월간 펄스 파형, 주간 리지라인 및 월상 다이얼 시각화 데모" width="100%" />
+  <img src="assets/promo/feature-monthly-charts.webp" alt="일간 펄스, 주간 리지라인 및 월간 래디얼 다이얼 시각화 데모" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### 글로우 효과, 꽃잎 메뉴 및 효율적인 대화
+### 앰비언트 글로우, 래디얼 메뉴 및 빠른 대화 흐름
 
-4색 입력창 글로우 커스터마이징과 상단 바 링에서 펼쳐지는 꽃잎 퀵 메뉴를 지원합니다. 원하는 답변에서 원클릭으로 「새 채팅으로 분기」해 기존 맥락을 유지한 채 다른 방향을 탐색하고, 입력창에서 `Tab` 키로 다음 문장 예측을 바로 수락할 수 있습니다.
+커스터마이징 가능한 4색 입력창 앰비언트 글로우와 상단 바 링에서 열리는 래디얼 퀵 메뉴를 지원합니다. 어떤 답변에서든 원클릭으로 「새 채팅으로 분기」해 기존 맥락을 유지한 채 다른 방향을 탐색하고, 입력창에서 `Tab`을 눌러 다음 프롬프트 제안을 바로 수락하세요.
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-interactions.webp" alt="입력창 글로우 미리보기, 꽃잎 퀵 메뉴, 새 채팅 분기 및 다음 문장 예측 데모" width="100%" />
+  <img src="assets/promo/feature-interactions.webp" alt="입력창 앰비언트 글로우, 래디얼 퀵 메뉴, 새 채팅 분기 및 Tab 프롬프트 자동완성 데모" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### 네이티브 설정 허브 및 멀티 계정 강화
+### 네이티브 설정 허브 및 멀티 계정 관리
 
-9개 설정 카테고리가 Antigravity 네이티브 설정 사이드바에 직접 통합됩니다. 외관과 다국어, 5슬롯 상단 바와 캡슐, 하단 바와 답변 통계, 멀티 계정 할당량 관리, 압축 및 응답 규칙, TUN 없는 로컬 프록시, 업데이트 복구 및 진단을 모두 포함합니다.
+9개 설정 카테고리가 Antigravity 네이티브 설정 사이드바에 자연스럽게 통합됩니다. 외관과 언어, 5슬롯 상단 바와 캡슐, 하단 바와 답변 통계, 멀티 계정 할당량 관리, 압축·응답 규칙, TUN 없는 로컬 프록시, 업데이트 복구 및 진단까지 한곳에서 제어하세요.
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-settings.webp" alt="네이티브 설정 메뉴, 외관 언어, 상단 바 캡슐, 계정 관리, 압축 규칙 및 네트워크 프록시 데모" width="100%" />
+  <img src="assets/promo/feature-settings.webp" alt="네이티브 설정 사이드바, 외관과 언어, 상단 바 캡슐, 멀티 계정 관리, 압축 규칙 및 로컬 프록시 데모" width="100%" />
 </td>
 </tr>
 </table>
 
 <details>
-<summary><b>전체 기능 UI 개요 이미지 펼치기</b></summary>
+<summary><b>전체 UI 개요 보기</b></summary>
 <br />
 <p align="center">
   <img src="assets/promo/overview-grid.webp" alt="Antigravity Context Viewer 전체 기능 UI 개요" width="100%" />
@@ -130,21 +130,21 @@
 
 ## 사용 경계, 플랫폼 호환성 및 인터페이스 언어
 
-- **컨텍스트 및 프록시 경계**: 컨텍스트 설정의 실제 적용 효과는 모델·클라이언트·서버 제한에 따라 달라지며 모든 모델이 무한 확장되는 것은 아닙니다. 모델 설정 목록은 컨텍스트 예산을 구성하는 용도이며 클라이언트에서 실제 채팅 모델을 전환하는 기능을 대체하지 않습니다. TUN 없는 프록시 기능은 사용 가능한 로컬 프록시가 필요하며 무료 네트워크 서비스가 아닙니다.
-- **플러그인 패널 20개 언어**: 패널에 **20개 UI 언어**(简体中文, 繁體中文, English, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano, Русский, Українська, العربية, हिन्दी, Bahasa Indonesia, Tiếng Việt, ไทย, Türkçe, Nederlands, Polski)가 내장되어 있으며 모든 탭, 차트, 비용 내역, 설정 화면에서 즉시 전환 및 영구 저장됩니다(`src/renderer/i18n.js`).
+- **컨텍스트 및 프록시 경계**: 실제 적용되는 컨텍스트 한도는 모델·클라이언트·서버 제한에 따라 달라지며, 모든 모델이 무한 확장되는 것은 아닙니다. 모델 설정 목록은 컨텍스트 예산만 구성하며 클라이언트의 활성 채팅 모델을 전환하지 않습니다. TUN 없는 프록시는 기존 로컬 프록시를 경유하는 기능이며 무료 네트워크 서비스가 아닙니다.
+- **20개 언어 내장 패널**: 패널에 **20개 UI 언어**(简体中文, 繁體中文, English, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano, Русский, Українська, العربية, हिन्दी, Bahasa Indonesia, Tiếng Việt, ไทย, Türkçe, Nederlands, Polski)가 내장되어 있으며, 모든 탭·차트·비용 내역·설정 화면에서 즉시 전환하고 저장할 수 있습니다(`src/renderer/i18n.js`).
 - **v0.9.6–v1.0.0 PR & Issue Contributors**: Thanks to **[@lautumn1990](https://github.com/lautumn1990)** ([PR #174](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/174) · [PR #176](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/176)), **[@feizaodemon](https://github.com/feizaodemon)** ([PR #177](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/177) · [PR #178](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/178)), **[@JacyWang1128](https://github.com/JacyWang1128)** ([PR #180](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/180)), **[@mbzmr](https://github.com/mbzmr)** ([PR #182](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/182) · [PR #183](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/183) · [PR #190](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/190)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #184](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/184) · [PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@Cshvee](https://github.com/Cshvee)** ([PR #185](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/185) · [Issue #186](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/186)), **[@keaihh0325](https://github.com/keaihh0325)** ([PR #187](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/187)), **[@Leo-John233](https://github.com/Leo-John233)**, and **[@wyl2607](https://github.com/wyl2607)**.
 - **v1.0.1 PR & Issue Contributors**: Thanks to **[@wenbaolu6666-design](https://github.com/wenbaolu6666-design)** ([PR #196](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/196) · [Issue #195](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/195)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@awasllll0317](https://github.com/awasllll0317)** ([Issue #192](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/192)), and **[@EucalyZ](https://github.com/EucalyZ)** ([Issue #193](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/193)).
 - **클라이언트 중국어화 및 라이선스 안내**: 데스크톱 클라이언트 UI 언어는 **중국어 간체** 또는 **영어 원본** 전환을 지원합니다. Antigravity UI 중국어화는 [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization)(동봉 툴킷 Release `v2.34.0`)을 기반으로 하며, aabbWei 및 antigravity-cn-community 기여자 여러분께 감사드립니다. 전체 MIT 라이선스 및 저작권 고지는 동봉된 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)를 참고하세요. 외부 번체 사전 저장소 `qqxpee/antigravity2-cn`에 오픈소스 라이선스 표기가 없어 이번 버전에는 클라이언트 번체 사전을 포함하지 않았으며, 번체 중국어 옵션은 플러그인 자체 패널에만 적용됩니다.
 
 <details>
-<summary><b>macOS 서명 보호 및 디스크 무변경 런타임 중국어화 경계 안내</b></summary>
+<summary><b>macOS 서명 보호 및 디스크 무변경 런타임 중국어화 경계</b></summary>
 
-현재는 주로 Windows 데스크톱 클라이언트 실기기에서 검증되었습니다. macOS 호환성 및 무결성 검사 경계는 다음과 같습니다:
+현재 주로 Windows 데스크톱 클라이언트 실기기에서 검증되었습니다. macOS 호환성 및 무결성 경계는 다음과 같습니다:
 
-- **2.34.0 창 로딩 앵커 (`loadHubWindowUrl`)**: 동기화 대응을 완료했으며 크로스 플랫폼 설치/업그레이드/복원 자동화 테스트를 통과했습니다.
-- **macOS `ElectronAsarIntegrity` 및 앱 번들 서명**: `node cli.js check`가 코드 서명과 ASAR 무결성을 사전 점검합니다. `ElectronAsarIntegrity`가 활성화되었거나 배포자 서명이 있는 `.app`의 경우 `install`과 `recover`는 기본적으로 디스크 패치를 차단하고 무변경 모드 **`node cli.js watch`**를 권장합니다. `app.asar`를 수정하면 서명 검증에 영향을 주어 클라이언트나 예약 작업의 `language_server`가 실행되지 않을 수 있습니다.
-- **CDP 무변경 런타임 중국어화 제한**: `watch` / `live --chinese` / `chinese:enable --live` 또는 무변경 모드의 Context Meter 설정 토글로 주입되는 런타임 중국어화는 로컬 루프백 CDP 렌더러 계층에서만 동작하며 `app.asar`와 `language_server`를 수정하지 않습니다. 기본적으로 메인 렌더러 창과 Antigravity 내장 허용 목록 `plugin://` 서브프레임에만 주입됩니다(서드파티 Marketplace UI 플러그인 및 커스텀 MCP App에는 영향을 주지 않음). **Electron 네이티브 상단 메뉴바(File/Edit/View), 시스템 트레이 메뉴, OS 네이티브 대화 상자**는 CDP로 번역할 수 없습니다. 무변경 중국어화를 끈 뒤에는 새로고침(`Cmd/Ctrl+R`) 또는 창 재시작으로 원본 영어 DOM을 복원해야 합니다. 공식 서명을 전혀 건드리지 않고 완전히 중지/제거하려면 `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable`을 실행하세요.
-- **실기기 미검증 안내**: 이번 빌드 시점에 macOS 물리 실기기가 없어 macOS에서의 실제 콜드 스타트, Keychain/TCC 서명 동작 및 실기기 `watch` 상호작용은 커뮤니티의 실제 피드백을 통한 확인이 필요합니다. IDE 전용 지원은 기획·개발 중입니다.
+- **2.34.0 창 로딩 앵커 (`loadHubWindowUrl`)**: 대응 완료 및 크로스 플랫폼 설치·업그레이드·복원 자동화 테스트를 통과했습니다.
+- **macOS `ElectronAsarIntegrity` 및 앱 번들 서명**: `node cli.js check`로 코드 서명과 ASAR 무결성을 사전 점검합니다. `ElectronAsarIntegrity`가 켜져 있거나 배포자 서명이 있는 `.app`에서는 `install`과 `recover`가 기본적으로 디스크 패치를 차단하고 무변경 모드 **`node cli.js watch`**를 권장합니다. `app.asar`를 수정하면 서명 검증에 실패해 클라이언트나 예약 작업의 `language_server`가 실행되지 않을 수 있습니다.
+- **CDP 무변경 런타임 중국어화 제한**: `watch` / `live --chinese` / `chinese:enable --live` 또는 무변경 모드의 Context Meter 설정 토글을 통한 중국어화는 로컬 루프백 CDP 렌더러 계층에서만 동작하며 `app.asar`와 `language_server`를 수정하지 않습니다. 기본적으로 메인 렌더러 창과 Antigravity 내장 허용 목록 `plugin://` 서브프레임에만 주입됩니다(서드파티 Marketplace UI 플러그인 및 커스텀 MCP App에는 영향을 주지 않음). **Electron 네이티브 상단 메뉴바(File/Edit/View), 시스템 트레이 메뉴, OS 네이티브 대화 상자**는 CDP로 번역할 수 없습니다. 비활성화 후에는 새로고침(`Cmd/Ctrl+R`) 또는 창 재시작으로 원본 영어 DOM을 복원하세요. 공식 서명을 건드리지 않고 완전히 중지·제거하려면 `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable`을 실행합니다.
+- **실기기 미검증 범위**: 이번 빌드 시점에 macOS 물리 실기기가 없어 macOS의 실제 콜드 스타트, Keychain/TCC 서명 동작 및 실기기 `watch` 상호작용은 커뮤니티 피드백을 통해 확인이 필요합니다. IDE 전용 지원도 계획 중입니다.
 
 </details>
 

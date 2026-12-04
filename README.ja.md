@@ -22,11 +22,11 @@
   </sub>
 </p>
 
-<h2 align="center">Antigravity のコンテキストとトークン消費をすべて可視化。</h2>
+<h2 align="center">Antigravity のコンテキストとトークン消費を、ひと目で把握。</h2>
 
 <p align="center">
-  Antigravity デスクトップクライアントに、コンテキスト監視・モデルクォータボード・生成速度比較・履歴統計・ネイティブ設定拡張を追加します。<br />
-  外部依存ゼロですぐに使え、永続インストールとディスク改変なしのランタイム実行の両方に対応しています。
+  Antigravity デスクトップクライアントに、コンテキスト監視・モデルクォータボード・生成速度比較・使用量アナリティクス・ネイティブ設定拡張を統合。<br />
+  外部依存ゼロですぐに使え、永続インストールとディスク非改変のランタイム実行の両方に対応します。
 </p>
 
 <h3 align="center">
@@ -47,79 +47,79 @@
 <tr>
 <td width="46%" valign="middle">
 
-### セッションコックピットとモデル別コンテキスト設定
+### セッションパネルとモデル別コンテキスト設定
 
-プリセットまたはカスタムレイアウトで、トークン内訳・所要時間・推移・実行トレースを一箇所に集約。モデルごとにコンテキスト上限を保存でき、保存済みの設定値とサーバー側の実効上限を明確に区別しながら、専用タブでコンテキスト圧縮の進捗も追跡できます。
+プリセットまたはカスタムレイアウトで、トークン内訳・レイテンシ・推移・実行トレースを一画面に集約。モデルごとにコンテキスト上限を保存でき、設定値とサーバー側の実効上限を明確に区別しながら、専用タブで圧縮の進行状況も追跡できます。
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-context.webp" alt="セッションコックピット、モデル別コンテキスト設定、圧縮進捗のデモ" width="100%" />
+  <img src="assets/promo/feature-context.webp" alt="セッションパネル、モデル別コンテキスト設定、圧縮進捗のデモ" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### 個人使用量ホーム・クォータボード・速度比較
+### 使用量ホーム・クォータボード・速度ベンチマーク
 
-累計・今日・今月・今年の単位でデスクトップ版および CLI の使用量を確認でき、5 段階アクティビティヒートマップの各段階を個別に配色カスタム可能。トップバーとボード上で共有クォータプールの 5 時間／週間残量とリセットまでのカウントダウンをリアルタイム表示し、ローカル履歴をもとにモデルごとの出力速度（tok/s）と初回トークン遅延（TTFT）を比較できます。
+累計・今日・今月・今年の単位でデスクトップ版と CLI の使用量を一元表示し、5 段階ヒートマップを段階ごとに自在に配色。共有プールの 5 時間／週間クォータ残量とリセットまでのカウントダウンをトップバーとボードにリアルタイム表示し、ローカル履歴からモデル別の生成速度（tok/s）と初回トークン遅延（TTFT）を比較できます。
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-usage-quota.webp" alt="個人使用量ホーム、モデルクォータボード、速度比較のデモ" width="100%" />
+  <img src="assets/promo/feature-usage-quota.webp" alt="使用量ホーム、クォータボード、速度ベンチマークのデモ" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### モデル別統計・参考コスト・キャッシュ節約効果
+### モデル別アナリティクス・参考コスト・キャッシュ節約
 
-モデルごとに新規入力・キャッシュ読み取り・ヒット率を分解表示。記録された使用量から API 参考金額を換算してサブスクリプション費用と比較できます（参考値であり実際の請求額ではありません）。リアルタイムのリクエスト履歴とキャッシュ再利用による節約効果も 1 件ずつ確認可能です。
+モデルごとに新規入力・キャッシュ読み取り・ヒット率を可視化。記録された使用量から API 参考コストを試算してサブスクリプション費用と比較できます（参考値であり実際の請求額ではありません）。リアルタイムのリクエスト履歴とキャッシュ再利用による節約効果も 1 件ずつ確認可能です。
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-analytics-cost.webp" alt="モデル別統計、API 参考金額、リアルタイムリクエストとキャッシュ履歴のデモ" width="100%" />
+  <img src="assets/promo/feature-analytics-cost.webp" alt="モデル別アナリティクス、API 参考コスト、リアルタイムリクエストとキャッシュ節約のデモ" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### 月間トレンド可視化
+### 月間トレンドビジュアライゼーション
 
-月間パルス波形・週間リッジライン・月相ダイヤルの 3 種類の統計ビューを内蔵。日ごとの増減、週単位の活動分布、月内の高消費ピークを一画面で比較できます。
+デイリーパルス・ウィークリーリッジライン・マンスリーラジアルダイヤルの 3 つの統計ビューを内蔵。日々の変動、週ごとの活動分布、月内のピーク消費を一画面で見渡せます。
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-monthly-charts.webp" alt="月間パルス波形、週間リッジライン、月相ダイヤル可視化のデモ" width="100%" />
+  <img src="assets/promo/feature-monthly-charts.webp" alt="デイリーパルス、ウィークリーリッジライン、マンスリーラジアルダイヤルのデモ" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### グロー演出・ペタルメニュー・快適な対話体験
+### グロー演出・ラジアルメニュー・快適な対話フロー
 
-4 色カスタム可能な入力欄グロー演出と、トップバーのリングから開く花びら型クイックメニューを搭載。任意の返信からワンクリックで「新しいチャットへ分岐」して文脈を引き継ぎつつ別案を探れ、入力欄で `Tab` を押せば次文予測をそのまま取り込めます。
+カスタマイズ可能な 4 色コンポーザーグロー演出と、トップバーのリングから開くラジアルクイックメニューを搭載。任意の返信から「新しいチャットへ分岐」して文脈を保ったまま別案を試せ、入力欄で `Tab` を押せば次のプロンプト候補をそのまま補完できます。
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-interactions.webp" alt="入力欄グロー、ペタルクイックメニュー、チャット分岐、次文予測のデモ" width="100%" />
+  <img src="assets/promo/feature-interactions.webp" alt="コンポーザーグロー演出、ラジアルクイックメニュー、チャット分岐、Tab プロンプト補完のデモ" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### ネイティブ設定ハブとマルチアカウント強化
+### ネイティブ設定ハブとマルチアカウント管理
 
-9 つの設定カテゴリを Antigravity のネイティブ設定サイドバーへ直接統合。外観と多言語、5 スロットのトップバーとカプセル、ボトムバーと返信統計、マルチアカウントのクォータ管理、圧縮・応答ルール、TUN 不要のローカルプロキシ、更新復旧・診断機能を網羅します。
+9 つの設定カテゴリを Antigravity のネイティブ設定サイドバーにシームレスに統合。外観と言語、5 スロットのトップバーとカプセル、ボトムバーと返信統計、マルチアカウントのクォータ管理、圧縮・応答ルール、TUN 不要のローカルプロキシ、更新復旧・診断まで一括で管理できます。
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-settings.webp" alt="ネイティブ設定メニュー、外観言語、トップバーカプセル、アカウント管理、圧縮ルール、ネットワークプロキシのデモ" width="100%" />
+  <img src="assets/promo/feature-settings.webp" alt="ネイティブ設定サイドバー、外観と言語、トップバーカプセル、マルチアカウント管理、圧縮ルール、ローカルプロキシのデモ" width="100%" />
 </td>
 </tr>
 </table>
 
 <details>
-<summary><b>全機能 UI オーバービューを展開して表示</b></summary>
+<summary><b>全機能の UI オーバービューを表示</b></summary>
 <br />
 <p align="center">
   <img src="assets/promo/overview-grid.webp" alt="Antigravity Context Viewer 全機能 UI オーバービュー" width="100%" />
@@ -130,21 +130,21 @@
 
 ## 利用上の境界・プラットフォーム互換性・表示言語
 
-- **コンテキストとプロキシの境界**：コンテキスト設定の実効結果はモデル・クライアント・サーバー側の制限に依存し、すべてのモデルで無制限に拡張できるわけではありません。モデル設定リストはコンテキスト上限を構成するためのものであり、クライアント側でのチャットモデル切替を代替しません。TUN 不要プロキシ機能には利用可能なローカルプロキシが必要であり、無料ネットワークサービスではありません。
-- **プラグインパネル 20 言語対応**：パネルには **20 種類の UI 言語**（简体中文、繁體中文、English、日本語、한국어、Español、Français、Deutsch、Português (Brasil)、Italiano、Русский、Українська、العربية、हिन्दी、Bahasa Indonesia、Tiếng Việt、ไทย、Türkçe、Nederlands、Polski）を内蔵し、全タブ・グラフ・コスト計算・設定画面で即時切替と永続保存が可能です（`src/renderer/i18n.js`）。
+- **コンテキストとプロキシの境界**：実際のコンテキスト上限はモデル・クライアント・サーバー側の制限に左右され、すべてのモデルで無制限に拡張できるわけではありません。モデル設定リストはコンテキスト予算を構成するためのもので、チャットで使用するモデル自体の切替には対応しません。TUN 不要プロキシはお手元のローカルプロキシを経由する仕組みであり、無料のネットワークサービスではありません。
+- **20 言語対応のプラグインパネル**：パネル内に **20 種類の UI 言語**（简体中文、繁體中文、English、日本語、한국어、Español、Français、Deutsch、Português (Brasil)、Italiano、Русский、Українська、العربية、हिन्दी、Bahasa Indonesia、Tiếng Việt、ไทย、Türkçe、Nederlands、Polski）を内蔵し、全タブ・グラフ・コスト計算・設定画面で即時切替と永続保存に対応します（`src/renderer/i18n.js`）。
 - **v0.9.6–v1.0.0 PR & Issue Contributors**: Thanks to **[@lautumn1990](https://github.com/lautumn1990)** ([PR #174](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/174) · [PR #176](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/176)), **[@feizaodemon](https://github.com/feizaodemon)** ([PR #177](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/177) · [PR #178](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/178)), **[@JacyWang1128](https://github.com/JacyWang1128)** ([PR #180](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/180)), **[@mbzmr](https://github.com/mbzmr)** ([PR #182](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/182) · [PR #183](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/183) · [PR #190](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/190)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #184](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/184) · [PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@Cshvee](https://github.com/Cshvee)** ([PR #185](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/185) · [Issue #186](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/186)), **[@keaihh0325](https://github.com/keaihh0325)** ([PR #187](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/187)), **[@Leo-John233](https://github.com/Leo-John233)**, and **[@wyl2607](https://github.com/wyl2607)**.
 - **v1.0.1 PR & Issue Contributors**: Thanks to **[@wenbaolu6666-design](https://github.com/wenbaolu6666-design)** ([PR #196](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/196) · [Issue #195](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/195)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@awasllll0317](https://github.com/awasllll0317)** ([Issue #192](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/192)), and **[@EucalyZ](https://github.com/EucalyZ)** ([Issue #193](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/193)).
 - **クライアント中国語化とライセンス帰属**：デスクトップクライアント本体の UI 言語は **簡体字中国語** と **英語オリジナル** を切り替えられます。Antigravity UI の中国語化は [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization)（同梱ツールキット Release `v2.34.0`）に基づいており、aabbWei および antigravity-cn-community の貢献者に感謝します。完全な MIT ライセンスおよび著作権表示は同梱の [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) を参照してください。外部の繁体字辞書リポジトリ `qqxpee/antigravity2-cn` にオープンソースライセンスの記載がないため、本バージョンにはクライアント用繁体字辞書を同梱しておらず、繁体字中国語オプションはプラグイン自身のパネルにのみ適用されます。
 
 <details>
-<summary><b>macOS 署名保護とディスク非改変ランタイム中国語化の境界について</b></summary>
+<summary><b>macOS 署名保護とディスク非改変ランタイム中国語化の境界</b></summary>
 
-現時点では主に Windows デスクトップクライアントの実機で検証しています。macOS の互換性および整合性チェックの境界は以下のとおりです。
+現在は主に Windows デスクトップクライアントの実機で検証しています。macOS の互換性と整合性の境界は以下のとおりです。
 
 - **2.34.0 ウィンドウ読み込みアンカー (`loadHubWindowUrl`)**：対応済みで、クロスプラットフォームの導入・更新・復元自動テストを通過しています。
-- **macOS `ElectronAsarIntegrity` とアプリバンドル署名**：`node cli.js check` がコード署名と ASAR 整合性を事前検査します。`ElectronAsarIntegrity` が有効、または配布元署名付きの `.app` に対しては、`install` および `recover` は既定でディスク改変をブロックし、非改変モード **`node cli.js watch`** を推奨します。`app.asar` を書き換えると署名検証に影響し、クライアントや定期タスクの `language_server` が起動できなくなる可能性があります。
-- **CDP 非改変ランタイム中国語化の制限**：`watch` / `live --chinese` / `chinese:enable --live` や非改変モード時の Context Meter 設定トグルによるランタイム中国語化は、ローカルループバックの CDP レンダラー層のみで動作し、`app.asar` や `language_server` を一切改変しません。既定ではメインレンダラーウィンドウと Antigravity 内蔵ホワイトリストの `plugin://` サブフレームのみに注入されます（サードパーティ Marketplace UI プラグインや独自 MCP App には影響しません）。**Electron ネイティブメニューバー（File/Edit/View）、システムトレイメニュー、OS ネイティブダイアログ** は CDP 経由では翻訳できません。無効化後は再読み込み（`Cmd/Ctrl+R`）またはウィンドウ再起動で英語オリジナル DOM に戻ります。公式署名を無傷のまま完全停止・アンインストールするには `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable` を実行してください。
-- **実機未検証の範囲**：本ビルド作成時に macOS 物理実機がなかったため、macOS 上でのコールドスタート、Keychain/TCC 署名の挙動、実機での `watch` 操作はコミュニティからのフィードバックによる確認を待っています。IDE 専用サポートは計画・開発中です。
+- **macOS `ElectronAsarIntegrity` とアプリバンドル署名**：`node cli.js check` でコード署名と ASAR 整合性を事前チェックします。`ElectronAsarIntegrity` が有効、または配布元署名付きの `.app` では、`install` と `recover` が既定でディスク改変をブロックし、非改変モード **`node cli.js watch`** を推奨します。`app.asar` を書き換えると署名検証が失敗し、クライアントや定期タスクの `language_server` が起動できなくなる場合があります。
+- **CDP 非改変ランタイム中国語化の制限**：`watch` / `live --chinese` / `chinese:enable --live` または非改変モードの Context Meter 設定トグルによる中国語化は、ローカルループバックの CDP レンダラー層のみで動作し、`app.asar` や `language_server` を変更しません。既定ではメインレンダラーウィンドウと Antigravity 内蔵ホワイトリストの `plugin://` サブフレームのみに注入されます（サードパーティ Marketplace UI プラグインや独自 MCP App には影響しません）。**Electron ネイティブメニューバー（File/Edit/View）、システムトレイメニュー、OS ネイティブダイアログ** は CDP 経由では翻訳できません。無効化後は再読み込み（`Cmd/Ctrl+R`）またはウィンドウ再起動で英語オリジナル DOM に戻ります。公式署名を保ったまま完全に停止・アンインストールするには `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable` を実行してください。
+- **実機未検証の範囲**：本ビルド作成時に macOS 物理実機がなかったため、macOS でのコールドスタート、Keychain/TCC 署名の挙動、実機での `watch` 動作はコミュニティからのフィードバック待ちです。IDE 専用サポートも計画中です。
 
 </details>
 

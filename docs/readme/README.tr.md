@@ -22,11 +22,11 @@
   </sub>
 </p>
 
-<h2 align="center">Antigravity'deki her bağlamı ve Token kullanımını net biçimde görün.</h2>
+<h2 align="center">Antigravity'deki her bağlamı ve Token'ı net biçimde takip edin.</h2>
 
 <p align="center">
-  Antigravity masaüstü istemcisine bağlam izleme, model kota panosu, üretim hızı karşılaştırması, geçmiş kullanım istatistikleri ve yerleşik ayar geliştirmeleri ekler.<br />
-  Kutudan çıktığı gibi çalışır, harici bağımlılık gerektirmez, hem kalıcı kurulumu hem de diski değiştirmeden çalıştırmayı tam destekler.
+  Antigravity masaüstü uygulamasına bağlam izleme, model kota panosu, yanıt hızı karşılaştırması, geçmiş kullanım istatistikleri ve yerleşik ayar geliştirmeleri kazandırır.<br />
+  Kurulumdan hemen sonra kullanıma hazırdır, harici bağımlılık gerektirmez; hem kalıcı kurulumu hem de diske dokunmadan çalıştırma modunu tam destekler.
 </p>
 
 <h3 align="center">
@@ -47,79 +47,79 @@
 <tr>
 <td width="46%" valign="middle">
 
-### Oturum Kokpiti ve Model Bağlam Ayarları
+### Oturum Paneli ve Model Bağlam Ayarları
 
-En çok önemsediğiniz Token dağılımını, süreyi, eğilimleri ve yürütme izlerini hazır veya özel düzenlerde bir araya getirin. Model bazında bağlam bütçesi kaydetmeyi, kayıtlı ayar ile sunucunun gerçek bütçesini net biçimde ayırmayı ve ayrı bir sekmede bağlam sıkıştırma ilerlemesini izlemeyi destekler.
+En çok önem verdiğiniz Token dağılımını, yanıt süresini, eğilimleri ve yürütme izlerini hazır veya özel düzenlerde tek yerde toplayın. Her model için ayrı bağlam bütçesi kaydedin, kayıtlı ayarı sunucunun gerçek bütçesinden net biçimde ayırın ve bağlam sıkıştırma sürecini ayrı bir sekmede izleyin.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-context.webp" alt="Oturum kokpiti, model bağlam ayarları ve sıkıştırma ilerlemesi tanıtımı" width="100%" />
+  <img src="../../assets/promo/feature-context.webp" alt="Oturum Paneli, model bağlam ayarları ve sıkıştırma ilerlemesi görünümü" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Kişisel Kullanım Ana Sayfası, Kota Panosu ve Hız Karşılaştırması
+### Kullanım Özeti, Kota Panosu ve Hız Karşılaştırması
 
-Masaüstü ve CLI kullanımını toplam, bugün, bu ay ve yıllık olarak görüntüleyin; 5 kademeli etkinlik ısı haritasında her hücrenin rengini ayrı ayrı özelleştirin. Üst çubuk ve pano, paylaşımlı kota havuzunun 5 saatlik ve haftalık kalan miktarını ile sıfırlama geri sayımını canlı gösterir; yerel geçmişe dayanarak modellerin çıktı hızını (tok/s) ve ilk token gecikmesini (TTFT) karşılaştırır.
+Masaüstü ve CLI kullanımını toplam, bugün, bu ay ve yıllık olarak görüntüleyin; 5 kademeli etkinlik ısı haritasında her hücrenin rengini bağımsız özelleştirin. Üst çubuk ve pano, paylaşımlı kota havuzunun 5 saatlik ve haftalık kalan miktarı ile sıfırlama geri sayımını canlı gösterir; yerel geçmişe göre modellerin üretim hızını (tok/s) ve ilk token gecikmesini (TTFT) karşılaştırır.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-usage-quota.webp" alt="Kişisel kullanım ana sayfası, model kota panosu ve hız karşılaştırması tanıtımı" width="100%" />
+  <img src="../../assets/promo/feature-usage-quota.webp" alt="Kullanım özeti, model kota panosu ve hız karşılaştırması görünümü" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Model Bazlı İstatistikler, Referans Maliyet ve Önbellek Kazancı
+### Model Bazlı Analiz, Tahmini Maliyet ve Önbellek Kazancı
 
-Yeni girişleri, önbellek okumalarını ve isabet oranını model bazında ayrıştırın. Kayıtlı kullanımı API referans tutarına dönüştürüp abonelik maliyetiyle karşılaştırın (yalnızca referans amaçlıdır, gerçek faturalandırmayı yansıtmaz). Gerçek zamanlı istekleri ve önbellek yeniden kullanım kazancını tek tek incelemeyi destekler.
+Yeni girişleri, önbellek okumalarını ve isabet oranını her model için ayrıntılı görün. Kayıtlı kullanımı tahmini API tutarına çevirip abonelik maliyetinizle kıyaslayın (yalnızca bilgilendirme amaçlıdır, gerçek faturalandırmayı yansıtmaz). Canlı istekleri ve önbellek yeniden kullanımından sağlanan tasarrufu tek tek inceleyin.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-analytics-cost.webp" alt="Model bazlı istatistikler, API referans maliyeti, canlı istekler ve önbellek kayıtları tanıtımı" width="100%" />
+  <img src="../../assets/promo/feature-analytics-cost.webp" alt="Model bazlı analiz, tahmini API maliyeti, canlı istekler ve önbellek kayıtları görünümü" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Aylık Eğilim Görselleştirmesi
+### Aylık Eğilim Grafikleri
 
-Yerleşik üç istatistik görünümü sunar: Aylık Nabız Dalgası, Haftalık Sırt Grafiği ve Ay Evresi Kadranı. Günlük dalgalanmaları, haftalık etkinlik dağılımını ve ay içindeki yüksek tüketim noktalarını tek ekranda karşılaştırın.
+Üç yerleşik görselleştirme sunar: Aylık Aktivite Dalgası, Haftalık Dağılım Grafiği ve Aylık Döngü Kadranı. Günlük dalgalanmaları, haftalık çalışma ritmini ve ay içindeki yoğunluk zirvelerini tek ekranda karşılaştırın.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-monthly-charts.webp" alt="Aylık nabız dalgası, haftalık sırt grafiği ve ay evresi kadranı görselleştirme tanıtımı" width="100%" />
+  <img src="../../assets/promo/feature-monthly-charts.webp" alt="Aylık aktivite dalgası, haftalık dağılım grafiği ve aylık döngü kadranı görünümü" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Akışkan Işık Efekti, Taç Yaprak Menüsü ve Verimli Sohbet
+### Dört Renkli Işık Efekti, Radyal Hızlı Menü ve Akıcı Sohbet
 
-Giriş kutusu için dört renkli akışkan ışık özelleştirmesi ve üst çubuktaki halkadan açılan taç yaprak kısayol menüsü sunar. Herhangi bir yanıttan tek tıkla «Yeni Sohbete Dallan» ile önceki bağlamı koruyarak yeni bir fikir hattı başlatın ve giriş kutusunda `Tab` tuşuna basarak sonraki cümle tahminini kabul edin.
+Giriş kutusu çevresinde özelleştirilebilir dört renkli ambiyans ışığı ve üst çubuktaki halkadan açılan radyal hızlı menü sunar. Herhangi bir yanıtta tek tıkla «Yeni Sohbete Dallan» diyerek mevcut bağlamı koruyup yeni bir konuya geçin, giriş kutusunda `Tab` tuşuna basarak sonraki cümle önerisini kabul edin.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-interactions.webp" alt="Giriş kutusu ışık önizlemesi, taç yaprak kısayol menüsü, yeni sohbete dallanma ve sonraki cümle tahmini tanıtımı" width="100%" />
+  <img src="../../assets/promo/feature-interactions.webp" alt="Dört renkli giriş kutusu ışığı, radyal hızlı menü, yeni sohbete dallanma ve sonraki cümle önerisi görünümü" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Yerleşik Ayar Merkezi ve Çoklu Hesap Geliştirmeleri
+### Yerleşik Ayar Merkezi ve Çoklu Hesap Araçları
 
-9 ana ayar kategorisi doğrudan Antigravity'nin yerleşik ayarlar menüsüne entegre edilir. Görünüm ve çoklu dil, 5 yuvalı üst çubuk ve kapsüller, alt çubuk ve yanıt istatistikleri, çoklu hesap kota yönetimi, sıkıştırma ve yanıt kuralları, TUN gerektirmeyen yerel proxy ile güncelleme kurtarma ve sorun giderme özelliklerini kapsar.
+9 ayar kategorisi doğrudan Antigravity'nin yerleşik ayarlar menüsüne entegre edilir: görünüm ve çoklu dil, 5 yuvalı üst çubuk ve durum rozetleri, alt çubuk ve yanıt istatistikleri, çoklu hesap kota yönetimi, sıkıştırma ve yanıt kuralları, TUN gerektirmeyen yerel proxy, güncelleme sonrası kurtarma ve tanılama araçları.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-settings.webp" alt="Yerleşik ayarlar menüsü, görünüm dili, üst çubuk kapsülleri, hesap yönetimi, sıkıştırma kuralları ve ağ proxy tanıtımı" width="100%" />
+  <img src="../../assets/promo/feature-settings.webp" alt="Yerleşik ayarlar menüsü, görünüm ve dil, üst çubuk, çoklu hesap yönetimi, sıkıştırma kuralları ve yerel proxy görünümü" width="100%" />
 </td>
 </tr>
 </table>
 
 <details>
-<summary><b>Tüm özellik arayüzlerinin genel görünümünü görmek için genişletin</b></summary>
+<summary><b>Tüm özellik arayüzlerinin toplu önizlemesini aç</b></summary>
 <br />
 <p align="center">
   <img src="../../assets/promo/overview-grid.webp" alt="Antigravity Context Viewer tüm arayüz genel görünümü" width="100%" />
@@ -130,21 +130,21 @@ Giriş kutusu için dört renkli akışkan ışık özelleştirmesi ve üst çub
 
 ## Kullanım Sınırları, Platform Uyumluluğu ve Arayüz Dilleri
 
-- **Bağlam ve proxy sınırları**: Bağlam ayarlarının gerçek etkisi model, istemci ve sunucu sınırlarına bağlıdır; her modelin sınırsız genişletilebileceği anlamına gelmez. Model ayar listesi yalnızca bağlam bütçesini yapılandırmak içindir ve istemcideki aktif sohbet modelini değiştirmez. TUN gerektirmeyen mod çalışır durumda bir yerel proxy gerektirir; ücretsiz bir ağ hizmeti değildir.
-- **Eklenti panelinde 20 dil**: Panelde yerleşik **20 arayüz dili** (简体中文, 繁體中文, English, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano, Русский, Українська, العربية, हिन्दी, Bahasa Indonesia, Tiếng Việt, ไทย, Türkçe, Nederlands, Polski) anında değiştirilebilir ve kalıcı olarak saklanır; tüm sekmeleri, grafikleri, maliyet tablolarını ve ayar sayfalarını kapsar (`src/renderer/i18n.js`).
+- **Bağlam ve proxy sınırları**: Bağlam ayarlarının gerçek etkisi model, istemci ve sunucu sınırlarına bağlıdır; her modelin sınırsız genişletilebileceği anlamına gelmez. Model ayar listesi yalnızca bağlam bütçesini belirler, istemcideki aktif sohbet modelini değiştirmez. TUN gerektirmeyen mod çalışır durumda bir yerel proxy ister; ücretsiz bir ağ hizmeti değildir.
+- **Eklenti panelinde 20 dil**: Panel **20 yerleşik arayüz dili** sunar (简体中文, 繁體中文, English, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano, Русский, Українська, العربية, हिन्दी, Bahasa Indonesia, Tiếng Việt, ไทย, Türkçe, Nederlands, Polski); anında değiştirilir ve tüm sekmeler, grafikler, maliyet tabloları ile ayar sayfaları için kalıcı olarak saklanır (`src/renderer/i18n.js`).
 - **v0.9.6–v1.0.0 PR & Issue Contributors**: Thanks to **[@lautumn1990](https://github.com/lautumn1990)** ([PR #174](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/174) · [PR #176](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/176)), **[@feizaodemon](https://github.com/feizaodemon)** ([PR #177](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/177) · [PR #178](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/178)), **[@JacyWang1128](https://github.com/JacyWang1128)** ([PR #180](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/180)), **[@mbzmr](https://github.com/mbzmr)** ([PR #182](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/182) · [PR #183](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/183) · [PR #190](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/190)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #184](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/184) · [PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@Cshvee](https://github.com/Cshvee)** ([PR #185](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/185) · [Issue #186](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/186)), **[@keaihh0325](https://github.com/keaihh0325)** ([PR #187](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/187)), **[@Leo-John233](https://github.com/Leo-John233)**, and **[@wyl2607](https://github.com/wyl2607)**.
 - **v1.0.1 PR & Issue Contributors**: Thanks to **[@wenbaolu6666-design](https://github.com/wenbaolu6666-design)** ([PR #196](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/196) · [Issue #195](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/195)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@awasllll0317](https://github.com/awasllll0317)** ([Issue #192](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/192)), and **[@EucalyZ](https://github.com/EucalyZ)** ([Issue #193](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/193)).
-- **İstemci Çince yerelleştirmesi ve lisans bildirimi**: Masaüstü arayüz dili **Basitleştirilmiş Çince** veya **Orijinal İngilizce** arasında değiştirilebilir. Antigravity arayüz yerelleştirmesi [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) projesine dayanır (yerel araç paketi Release `v2.34.0`); aabbWei ve antigravity-cn-community katkı sahiplerine teşekkürler. Tam MIT lisansı ve telif hakkı bildirimleri paketteki [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md) dosyasında yer alır. Harici Geleneksel Çince sözlük deposu `qqxpee/antigravity2-cn` açık kaynak lisansı beyan etmediği için bu sürümde istemci Geleneksel Çince sözlüğü yerleşik değildir; Geleneksel Çince seçeneği yalnızca eklenti paneline uygulanır.
+- **İstemci Çince yerelleştirmesi ve lisans bildirimi**: Masaüstü arayüz dili **Basitleştirilmiş Çince** ile **Orijinal İngilizce** arasında değiştirilebilir. Antigravity arayüz yerelleştirmesi [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) projesini temel alır (yerel araç paketi Release `v2.34.0`); aabbWei ve antigravity-cn-community katkı sahiplerine teşekkürler. Tam MIT lisansı ve telif hakkı bildirimleri [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md) dosyasında bulunur. Harici Geleneksel Çince sözlük deposu `qqxpee/antigravity2-cn` açık kaynak lisansı beyan etmediği için bu sürümde istemci için Geleneksel Çince sözlüğü yer almaz; bu seçenek yalnızca eklenti paneline uygulanır.
 
 <details>
-<summary><b>macOS İmza Koruması ve Disk Değiştirmeden Çalışma Zamanı Yerelleştirme Sınırları</b></summary>
+<summary><b>macOS İmza Koruması ve Diske Dokunmadan Çalışma Zamanı Yerelleştirme Sınırları</b></summary>
 
-Şu anda ağırlıklı olarak Windows masaüstü istemcisinde fiziksel cihaz üzerinde doğrulanmıştır. macOS uyumluluğu ve bütünlük doğrulama sınırları şöyledir:
+Şu anda ağırlıklı olarak fiziksel Windows masaüstü istemcisinde doğrulanmıştır. macOS uyumluluğu ve bütünlük doğrulama sınırları şöyledir:
 
-- **2.34.0 pencere yükleme çapası (`loadHubWindowUrl`)**: Uyumluluk güncellenmiş ve platformlar arası kurulum/yükseltme/geri yükleme otomatik testlerinden geçmiştir.
-- **macOS `ElectronAsarIntegrity` ve uygulama paketi imzası**: `node cli.js check` imza ve ASAR bütünlüğünü önceden denetler. `ElectronAsarIntegrity` etkin veya yayıncı imzalı `.app` paketlerinde `install` ve `recover` varsayılan olarak diske yazmayı engeller ve disk değiştirmeyen **`node cli.js watch`** modunu önerir. `app.asar` dosyasını değiştirmek imza doğrulamasını etkiler ve istemcinin veya zamanlanmış görevlerdeki `language_server` sürecinin başlamamasına yol açabilir.
-- **CDP disk değiştirmeden çalışma zamanı yerelleştirme sınırları**: `watch` / `live --chinese` / `chinese:enable --live` veya disk değiştirmeyen moddaki Context Meter ayar anahtarıyla enjekte edilen çalışma zamanı yerelleştirmesi tamamen yerel loopback CDP işleme katmanında çalışır; `app.asar` ve `language_server` dosyalarına dokunmaz. Varsayılan olarak yalnızca ana işleme penceresine ve Antigravity'nin yerleşik izinli `plugin://` alt çerçevelerine enjekte edilir (üçüncü taraf Marketplace UI eklentilerini veya özel MCP App'leri etkilemez); **Electron yerleşik üst menüleri (File/Edit/View), sistem tepsisi menüleri ve işletim sistemi yerel iletişim kutuları** CDP üzerinden yerelleştirilemez; kapatıldıktan sonra orijinal İngilizce DOM'a dönmek için pencereyi yenileyin (`Cmd/Ctrl+R`) veya yeniden başlatın; devre dışı bırakmak/kaldırmak için `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable` komutunu çalıştırmanız yeterlidir ve resmi imza bozulmadan kalır.
-- **Fiziksel cihaz kapsamı notu**: Bu derleme sırasında fiziksel bir macOS cihazı bulunmadığından, macOS üzerinde gerçek soğuk başlatma, Keychain/TCC sistem imza davranışı ve gerçek cihazda `watch` etkileşimi topluluk geri bildirimleriyle doğrulanmayı beklemektedir. IDE'ye özel destek planlama aşamasındadır.
+- **2.34.0 pencere yükleme çapası (`loadHubWindowUrl`)**: Uyumluluk güncellendi ve platformlar arası kurulum/yükseltme/geri yükleme otomatik testlerinden geçti.
+- **macOS `ElectronAsarIntegrity` ve uygulama paketi imzası**: `node cli.js check` imza ve ASAR bütünlüğünü önceden denetler. `ElectronAsarIntegrity` etkin veya yayıncı imzalı `.app` paketlerinde `install` ve `recover` varsayılan olarak diske yazmayı engeller ve diske dokunmayan **`node cli.js watch`** modunu önerir. `app.asar` dosyasını değiştirmek imza doğrulamasını bozar; istemcinin veya zamanlanmış görevlerdeki `language_server` sürecinin başlamamasına yol açabilir.
+- **CDP disk değiştirmeden yerelleştirme sınırları**: `watch` / `live --chinese` / `chinese:enable --live` veya Context Meter ayar anahtarıyla enjekte edilen canlı yerelleştirme tamamen yerel loopback CDP işleme katmanında çalışır; `app.asar` ve `language_server` dosyalarına dokunmaz. Varsayılan olarak yalnızca ana işleme penceresine ve Antigravity'nin izinli `plugin://` alt çerçevelerine enjekte edilir (üçüncü taraf Marketplace UI eklentilerini veya özel MCP App'leri etkilemez); **Electron yerleşik üst menüleri (File/Edit/View), sistem tepsisi menüleri ve işletim sistemi iletişim kutuları** CDP üzerinden yerelleştirilemez; kapatıldığında orijinal İngilizce DOM'a dönmek için pencereyi yenileyin (`Cmd/Ctrl+R`) veya yeniden başlatın; tamamen kaldırmak için `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable` komutunu çalıştırmanız yeterlidir ve resmi imza korunur.
+- **Fiziksel macOS kapsamı notu**: Bu derleme sırasında fiziksel bir macOS cihazı bulunmadığından, gerçek soğuk başlatma, Keychain/TCC sistem imza davranışı ve gerçek cihazda `watch` etkileşimi topluluk geri bildirimleriyle doğrulanmayı beklemektedir. IDE'ye özel destek planlama aşamasındadır.
 
 </details>
 

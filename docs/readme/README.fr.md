@@ -22,11 +22,11 @@
   </sub>
 </p>
 
-<h2 align="center">Voyez chaque token et chaque budget de contexte dans Antigravity.</h2>
+<h2 align="center">Gardez un œil sur chaque token et chaque budget de contexte dans Antigravity.</h2>
 
 <p align="center">
-  Ajoute au client de bureau Antigravity le suivi du contexte, le tableau de bord des quotas de modèles, la comparaison de vitesse de génération, les statistiques d'utilisation historiques et des améliorations natives des paramètres.<br />
-  Prêt à l'emploi, zéro dépendance externe, prise en charge complète de l'installation persistante et de l'exécution sans modification du disque.
+  Enrichit le client de bureau Antigravity avec le suivi du contexte, un tableau de bord des quotas, la comparaison de vitesse des modèles, les statistiques d'utilisation et des réglages natifs intégrés.<br />
+  Prêt à l'emploi, sans dépendance externe, compatible avec l'installation persistante et l'exécution sans modification sur disque.
 </p>
 
 <h3 align="center">
@@ -47,37 +47,37 @@
 <tr>
 <td width="46%" valign="middle">
 
-### Cockpit de session et paramètres de contexte par modèle
+### Panneau de session et budget de contexte par modèle
 
-Regroupez selon des dispositions prédéfinies ou personnalisées la répartition des tokens, la latence, les tendances et la trace d'exécution. Enregistrez un budget de contexte distinct par modèle, distinguez clairement le réglage enregistré du budget réel côté serveur et suivez la progression de la compression du contexte dans un onglet dédié.
+Rassemblez dans des mises en page prédéfinies ou sur mesure la répartition des tokens, la latence, les tendances et la trace d'exécution. Définissez un budget de contexte par modèle, distinguez votre réglage local du plafond réel côté serveur et suivez la compression du contexte dans un onglet dédié.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-context.webp" alt="Démonstration du cockpit de session, des paramètres de contexte par modèle et de la compression" width="100%" />
+  <img src="../../assets/promo/feature-context.webp" alt="Aperçu du Panneau de session, du budget de contexte par modèle et du suivi de compression" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Accueil d'utilisation personnelle, quotas et comparaison de vitesse
+### Vue d'utilisation, quotas et comparaison de vitesse
 
-Consultez l'utilisation Desktop et CLI par cumul total, aujourd'hui, ce mois-ci et cette année, avec une carte thermique d'activité à 5 niveaux personnalisable cellule par cellule. La barre supérieure et le tableau de bord affichent en temps réel le quota restant sur 5 heures et hebdomadaire des pools partagés ainsi que le compte à rebours de réinitialisation, et comparent la vitesse de sortie (`tok/s`) et le temps jusqu'au premier token (`TTFT`) de chaque modèle à partir de l'historique local.
+Suivez votre activité Desktop et CLI au total, sur la journée, le mois ou l'année grâce à une carte de chaleur à 5 niveaux personnalisable cellule par cellule. La barre supérieure et le tableau de bord affichent en temps réel le quota restant sur 5 heures et sur la semaine ainsi que le compte à rebours de réinitialisation, tout en comparant le débit (`tok/s`) et le temps jusqu'au premier token (`TTFT`) à partir de votre historique local.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-usage-quota.webp" alt="Démonstration de la page d'utilisation personnelle, du tableau de bord des quotas et de la comparaison de vitesse" width="100%" />
+  <img src="../../assets/promo/feature-usage-quota.webp" alt="Aperçu de la vue d'utilisation, du tableau de bord des quotas et de la comparaison de vitesse" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Statistiques par modèle, coût de référence et gains de cache
+### Analyse par modèle, coût estimatif et gains de cache
 
-Détaillez par modèle les nouvelles entrées, les lectures en cache et le taux de succès du cache. Convertissez l'utilisation enregistrée en coût API de référence pour le comparer au coût de votre abonnement (à titre indicatif uniquement, ne reflète pas une facturation réelle). Inspectez chaque requête en temps réel et les économies liées à la réutilisation du cache.
+Ventilez par modèle les nouveaux tokens d'entrée, les lectures en cache et le taux de succès. Estimez l'équivalent en coût API pour le comparer à votre abonnement (à titre indicatif uniquement, sans lien avec une facturation réelle) et inspectez requête par requête les économies générées par le cache.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-analytics-cost.webp" alt="Démonstration des statistiques par modèle, du coût API de référence, des requêtes en temps réel et du cache" width="100%" />
+  <img src="../../assets/promo/feature-analytics-cost.webp" alt="Aperçu de l'analyse par modèle, du coût API estimatif, des requêtes en direct et du cache" width="100%" />
 </td>
 </tr>
 <tr>
@@ -85,41 +85,41 @@ Détaillez par modèle les nouvelles entrées, les lectures en cache et le taux 
 
 ### Visualisation des tendances mensuelles
 
-Intègre trois vues statistiques : forme d'onde mensuelle, courbes de crête hebdomadaires et cadran de phases mensuelles. Comparez sur un seul écran les variations quotidiennes, la répartition hebdomadaire et les pics de consommation mensuels.
+Trois graphiques mensuels intégrés : courbe d'activité quotidienne, graphique en crêtes hebdomadaire (ridgeline) et cadran cyclique mensuel. Repérez d'un coup d'œil les variations journalières, le rythme hebdomadaire et vos pics de consommation.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-monthly-charts.webp" alt="Démonstration des graphiques mensuels : onde, crêtes hebdomadaires et cadran" width="100%" />
+  <img src="../../assets/promo/feature-monthly-charts.webp" alt="Aperçu des graphiques mensuels : courbe quotidienne, graphique en crêtes hebdomadaire et cadran cyclique" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Effets lumineux, menu pétale et conversation fluide
+### Halo lumineux, menu radial et conversations fluides
 
-Personnalisez le halo lumineux quadrichrome du champ de saisie et déployez le menu rapide en pétales depuis l'anneau de la barre supérieure. Créez une branche vers une nouvelle discussion depuis n'importe quelle réponse pour explorer une autre piste en conservant le contexte précédent, et appuyez sur `Tab` dans la zone de saisie pour accepter la prédiction de la phrase suivante.
+Personnalisez le halo ambiant quadrichrome autour du champ de saisie et ouvrez un menu rapide radial depuis l'anneau de la barre supérieure. Créez une nouvelle branche de discussion à partir de n'importe quelle réponse sans perdre le contexte, et appuyez sur `Tab` pour accepter la suggestion de saisie suivante.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-interactions.webp" alt="Démonstration du halo de saisie, du menu pétale, du branchement de conversation et de la prédiction" width="100%" />
+  <img src="../../assets/promo/feature-interactions.webp" alt="Aperçu du halo ambiant quadrichrome, du menu rapide radial, du branchement de chat et de la suggestion de saisie" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="46%" valign="middle">
 
-### Centre de paramètres natif et gestion multi-comptes
+### Paramètres natifs et gestion multi-comptes
 
-9 grandes catégories de réglages s'intègrent directement dans le menu natif des paramètres d'Antigravity : apparence et langues, barre supérieure à 5 emplacements et capsules, barre inférieure et statistiques de réponse, gestion des quotas multi-comptes, règles de compression et de réponse, proxy local sans TUN, ainsi que récupération après mise à jour et diagnostic.
+9 catégories de réglages intégrées directement aux paramètres natifs d'Antigravity : apparence et langues, barre supérieure à 5 emplacements et capsules, barre inférieure et métriques de réponse, quotas multi-comptes, règles de compression et de réponse, proxy local sans TUN, récupération après mise à jour et diagnostic.
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-settings.webp" alt="Démonstration du centre de paramètres natif, apparence, capsules, multi-comptes, compression et proxy" width="100%" />
+  <img src="../../assets/promo/feature-settings.webp" alt="Aperçu des paramètres natifs, de l'apparence, des capsules, du multi-comptes, de la compression et du proxy" width="100%" />
 </td>
 </tr>
 </table>
 
 <details>
-<summary><b>Déplier pour voir l'aperçu complet de toutes les interfaces</b></summary>
+<summary><b>Déplier pour voir l'aperçu complet de l'interface</b></summary>
 <br />
 <p align="center">
   <img src="../../assets/promo/overview-grid.webp" alt="Vue d'ensemble complète des interfaces d'Antigravity Context Viewer" width="100%" />
@@ -130,21 +130,21 @@ Personnalisez le halo lumineux quadrichrome du champ de saisie et déployez le m
 
 ## Limites d'utilisation, compatibilité et langues d'interface
 
-- **Limites du contexte et du proxy** : L'effet réel des paramètres de contexte dépend des limites du modèle, du client et du serveur ; tous les modèles ne peuvent pas être étendus indéfiniment. La liste des modèles sert à configurer le budget de contexte et ne remplace pas la sélection du modèle de discussion dans le client. Le mode sans TUN nécessite un proxy local fonctionnel et ne constitue pas un service réseau gratuit.
-- **20 langues intégrées dans le panneau** : Le panneau intègre **20 langues d'interface** (简体中文, 繁體中文, English, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano, Русский, Українська, العربية, हिन्दी, Bahasa Indonesia, Tiếng Việt, ไทย, Türkçe, Nederlands, Polski) avec changement instantané et sauvegarde persistante sur tous les onglets, graphiques, estimations de coût et pages de paramètres (`src/renderer/i18n.js`).
+- **Limites du contexte et du proxy** : L'effet réel des réglages de contexte dépend des contraintes du modèle, du client et du serveur — tous les modèles ne peuvent pas être étendus indéfiniment. La liste des modèles définit le budget de contexte et ne remplace pas la sélection du modèle actif dans le client. Le mode sans TUN nécessite un proxy local fonctionnel et ne constitue pas un service réseau gratuit.
+- **20 langues intégrées** : Le panneau prend en charge **20 langues d'interface** (简体中文, 繁體中文, English, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano, Русский, Українська, العربية, हिन्दी, Bahasa Indonesia, Tiếng Việt, ไทย, Türkçe, Nederlands, Polski) avec changement instantané et sauvegarde persistante sur tous les onglets, graphiques, estimations de coût et paramètres (`src/renderer/i18n.js`).
 - **v0.9.6–v1.0.0 PR & Issue Contributors**: Thanks to **[@lautumn1990](https://github.com/lautumn1990)** ([PR #174](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/174) · [PR #176](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/176)), **[@feizaodemon](https://github.com/feizaodemon)** ([PR #177](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/177) · [PR #178](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/178)), **[@JacyWang1128](https://github.com/JacyWang1128)** ([PR #180](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/180)), **[@mbzmr](https://github.com/mbzmr)** ([PR #182](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/182) · [PR #183](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/183) · [PR #190](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/190)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #184](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/184) · [PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@Cshvee](https://github.com/Cshvee)** ([PR #185](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/185) · [Issue #186](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/186)), **[@keaihh0325](https://github.com/keaihh0325)** ([PR #187](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/187)), **[@Leo-John233](https://github.com/Leo-John233)**, and **[@wyl2607](https://github.com/wyl2607)**.
 - **v1.0.1 PR & Issue Contributors**: Thanks to **[@wenbaolu6666-design](https://github.com/wenbaolu6666-design)** ([PR #196](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/196) · [Issue #195](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/195)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@awasllll0317](https://github.com/awasllll0317)** ([Issue #192](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/192)), and **[@EucalyZ](https://github.com/EucalyZ)** ([Issue #193](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/193)).
-- **Localisation chinoise du client et licence** : La langue de l'interface du client de bureau permet de basculer entre **chinois simplifié** et **anglais d'origine**. La localisation chinoise d'Antigravity repose sur [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (kit local Release `v2.34.0`) ; merci à aabbWei et aux contributeurs d'antigravity-cn-community. La licence MIT complète et les mentions de droits d'auteur figurent dans [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md). Le dépôt externe de dictionnaire chinois traditionnel `qqxpee/antigravity2-cn` ne déclarant aucune licence open source, cette version n'inclut pas de dictionnaire traditionnel pour le client ; l'option chinois traditionnel s'applique uniquement au panneau du plugin.
+- **Localisation chinoise du client et licence** : L'interface du client de bureau permet de basculer entre **chinois simplifié** et **anglais d'origine**. La traduction chinoise d'Antigravity s'appuie sur [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (kit local Release `v2.34.0`) — merci à aabbWei et aux contributeurs d'antigravity-cn-community. La licence MIT complète et les mentions légales figurent dans [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md). Comme le dépôt externe `qqxpee/antigravity2-cn` ne précise aucune licence open source, cette version n'embarque pas de dictionnaire chinois traditionnel pour le client ; l'option chinois traditionnel s'applique uniquement au panneau du plugin.
 
 <details>
-<summary><b>Protection de signature macOS et limites de la localisation runtime sans modification du disque</b></summary>
+<summary><b>Protection de signature macOS et limites de la traduction runtime sans modification sur disque</b></summary>
 
-La validation sur matériel réel a principalement été effectuée sur le client de bureau Windows. Les limites de compatibilité et de vérification d'intégrité sur macOS sont les suivantes :
+Les tests sur machine réelle ont principalement été réalisés sur le client de bureau Windows. Voici les limites de compatibilité et d'intégrité sur macOS :
 
-- **Point d'ancrage de chargement de fenêtre 2.34.0 (`loadHubWindowUrl`)** : Adapté et validé par la suite de tests automatisés multiplateformes d'installation, de mise à jour et de restauration.
-- **macOS `ElectronAsarIntegrity` et signature du bundle `.app`** : `node cli.js check` vérifie au préalable la signature et l'intégrité ASAR. Sur un `.app` avec `ElectronAsarIntegrity` activé ou signé par l'éditeur, `install` et `recover` bloquent par défaut la modification sur disque et recommandent le mode sans modification **`node cli.js watch`**. Modifier `app.asar` peut invalider la signature et empêcher le démarrage du client ou du `language_server` des tâches planifiées.
-- **Limites de la localisation runtime CDP sans modification du disque** : La localisation runtime injectée via `watch` / `live --chinese` / `chinese:enable --live` ou via l'interrupteur du panneau Context Meter s'exécute uniquement dans la couche de rendu CDP en boucle locale, sans modifier `app.asar` ni `language_server`. Par défaut, elle ne s'injecte que dans la fenêtre de rendu principale et les sous-cadres `plugin://` intégrés autorisés (sans affecter les plugins UI tiers du Marketplace ni les MCP Apps personnalisées). Les **menus natifs Electron de la barre supérieure (File/Edit/View), le menu de la barre d'état système et les boîtes de dialogue natives de l'OS** ne peuvent pas être traduits via CDP. Après désactivation, rechargez (`Cmd/Ctrl+R`) ou redémarrez la fenêtre pour restaurer le DOM anglais d'origine. Pour désactiver/désinstaller complètement : `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable` ; la signature officielle reste intacte.
-- **Matériel non couvert** : Aucun Mac physique n'étant disponible lors de cette build, le démarrage à froid réel sur macOS, le comportement Keychain/TCC et les interactions `watch` sur machine réelle restent à confirmer par les retours de la communauté. La prise en charge dédiée à l'IDE est en cours de planification.
+- **Ancre de chargement de fenêtre 2.34.0 (`loadHubWindowUrl`)** : Adaptée et validée par la suite de tests automatisés multiplateformes (installation, mise à jour, restauration).
+- **macOS `ElectronAsarIntegrity` et signature du bundle `.app`** : `node cli.js check` contrôle en amont la signature et l'intégrité ASAR. Sur un `.app` signé par l'éditeur ou doté d'`ElectronAsarIntegrity`, `install` et `recover` bloquent par défaut l'écriture sur disque et recommandent **`node cli.js watch`**. Modifier `app.asar` invalide la signature et peut empêcher le lancement du client ou du `language_server` des tâches planifiées.
+- **Limites de la traduction runtime CDP sans modification sur disque** : La localisation activée via `watch` / `live --chinese` / `chinese:enable --live` ou l'interrupteur Context Meter fonctionne uniquement dans la couche de rendu CDP locale, sans toucher à `app.asar` ni à `language_server`. Par défaut, elle cible uniquement la fenêtre principale et les sous-cadres `plugin://` intégrés autorisés (sans affecter les plugins UI tiers du Marketplace ni les MCP Apps personnalisées). Les **menus natifs Electron (File/Edit/View), le menu de la barre d'état et les boîtes de dialogue système** ne peuvent pas être traduits via CDP. Après désactivation, rechargez (`Cmd/Ctrl+R`) ou redémarrez la fenêtre pour retrouver le DOM anglais d'origine. Pour tout retirer proprement : `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable` — la signature officielle reste intacte.
+- **Matériel non couvert** : En l'absence de Mac physique lors de cette build, le démarrage à froid sous macOS, le comportement Keychain/TCC et le mode `watch` sur machine réelle restent à confirmer par la communauté. La prise en charge dédiée de l'IDE est en cours de planification.
 
 </details>
 
