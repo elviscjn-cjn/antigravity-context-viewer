@@ -35,6 +35,7 @@
 
   const TYPING_PREDICTION_FX_DEFAULTS = Object.freeze({
     enabled: true,
+    predictEnabled: true,
     triggerMode: 'always-focus',
     palette: 'starlight',
     beamRange: 250,
@@ -186,10 +187,11 @@
       })
     }),
 
-    /* 模型厂商 3 色 */
+    /* 智能体与工具 3 色 */
     Object.freeze({
       id: 'claude',
       alias: 'claude-terracotta',
+      aliases: Object.freeze(['claude-terracotta', 'cc']),
       category: 'vendor',
       nameKey: 'typingPredictionFx.palette.claude',
       swatch: 'linear-gradient(135deg, #FFF5EE 0%, #E8926F 45%, #D97757 100%)',
@@ -223,6 +225,7 @@
     Object.freeze({
       id: 'gpt',
       alias: 'gpt-pure-white',
+      aliases: Object.freeze(['gpt-pure-white', 'codex']),
       category: 'vendor',
       nameKey: 'typingPredictionFx.palette.gpt',
       swatch: 'linear-gradient(135deg, #FFFFFF 0%, #F4F4F5 68%, #10A37F 100%)',
@@ -256,6 +259,7 @@
     Object.freeze({
       id: 'deepseek',
       alias: 'deepseek-blue',
+      aliases: Object.freeze(['deepseek-blue', 'harness']),
       category: 'vendor',
       nameKey: 'typingPredictionFx.palette.deepseek',
       swatch: 'linear-gradient(135deg, #EFF6FF 0%, #4D6BFE 55%, #2563EB 100%)',
@@ -472,7 +476,12 @@
   const PALETTE_ALIAS_MAP = new Map();
   for (const pal of TYPING_PREDICTION_FX_PALETTES) {
     PALETTE_BY_ID.set(pal.id, pal);
-    if (pal.alias) PALETTE_ALIAS_MAP.set(pal.alias, pal.id);
+    if (pal.alias) PALETTE_ALIAS_MAP.set(String(pal.alias).toLowerCase(), pal.id);
+    if (Array.isArray(pal.aliases)) {
+      for (const a of pal.aliases) {
+        if (a) PALETTE_ALIAS_MAP.set(String(a).toLowerCase(), pal.id);
+      }
+    }
   }
 
   /**
@@ -493,6 +502,16 @@
       'zh-CN': '在聊天输入框光标处渲染体积探照光束、漂浮星尘与预测字渐隐增强，关闭后立即停帧并保留当前参数',
       'zh-TW': '在聊天輸入框游標處渲染體積探照光束、漂浮星塵與預測字漸隱增強，關閉後立即停幀並保留目前參數',
       en: 'Render volumetric searchlight cursor, stardust and inline prediction glow inside the composer; turning off pauses frames while keeping parameters'
+    }),
+    'typingPredictionFx.predictEnabled.title': Object.freeze({
+      'zh-CN': '启用智能续写预测',
+      'zh-TW': '啟用智慧續寫預測',
+      en: 'Enable smart typing prediction'
+    }),
+    'typingPredictionFx.predictEnabled.desc': Object.freeze({
+      'zh-CN': '打字停顿或聚焦空框时在光标处显示灰色续写与追问建议，按 Tab 无损采纳且可单独搭配光效开关',
+      'zh-TW': '打字停頓或聚焦空框時在游標處顯示灰色續寫與追問建議，按 Tab 無損採納且可單獨搭配光效開關',
+      en: 'Show inline gray completions while pausing or focusing an empty composer, accept losslessly with Tab, and combine freely with beam glow'
     }),
     'typingPredictionFx.triggerMode.title': Object.freeze({
       'zh-CN': '光束触发模式',
@@ -530,9 +549,9 @@
       en: 'Classic'
     }),
     'typingPredictionFx.paletteCat.vendor': Object.freeze({
-      'zh-CN': '模型厂商',
-      'zh-TW': '模型廠商',
-      en: 'AI Vendors'
+      'zh-CN': '智能体与工具',
+      'zh-TW': '智慧體與工具',
+      en: 'Tools & Harnesses'
     }),
     'typingPredictionFx.paletteCat.spectrum': Object.freeze({
       'zh-CN': '组合光谱',
@@ -545,9 +564,9 @@
       en: 'Starlight Blue'
     }),
     'typingPredictionFx.palette.google': Object.freeze({
-      'zh-CN': '谷歌棱镜',
-      'zh-TW': '谷歌稜鏡',
-      en: 'Google Prism'
+      'zh-CN': 'Google',
+      'zh-TW': 'Google',
+      en: 'Google'
     }),
     'typingPredictionFx.palette.silver': Object.freeze({
       'zh-CN': '极简银白',
@@ -560,19 +579,19 @@
       en: 'Mint Neon'
     }),
     'typingPredictionFx.palette.claude': Object.freeze({
-      'zh-CN': 'Claude 橙',
-      'zh-TW': 'Claude 橙',
-      en: 'Claude Terracotta'
+      'zh-CN': 'CC',
+      'zh-TW': 'CC',
+      en: 'CC'
     }),
     'typingPredictionFx.palette.gpt': Object.freeze({
-      'zh-CN': 'GPT 净白',
-      'zh-TW': 'GPT 淨白',
-      en: 'GPT Pure White'
+      'zh-CN': 'Codex',
+      'zh-TW': 'Codex',
+      en: 'Codex'
     }),
     'typingPredictionFx.palette.deepseek': Object.freeze({
-      'zh-CN': 'DeepSeek 蓝',
-      'zh-TW': 'DeepSeek 藍',
-      en: 'DeepSeek Blue'
+      'zh-CN': 'Harness',
+      'zh-TW': 'Harness',
+      en: 'Harness'
     }),
     'typingPredictionFx.palette.aurora': Object.freeze({
       'zh-CN': '极光青紫',
@@ -714,7 +733,7 @@
 
   function resolvePaletteId(rawPalette) {
     if (typeof rawPalette !== 'string') return TYPING_PREDICTION_FX_DEFAULTS.palette;
-    const key = rawPalette.trim();
+    const key = rawPalette.trim().toLowerCase();
     if (PALETTE_BY_ID.has(key)) return key;
     if (PALETTE_ALIAS_MAP.has(key)) return PALETTE_ALIAS_MAP.get(key);
     return TYPING_PREDICTION_FX_DEFAULTS.palette;
@@ -730,6 +749,7 @@
   function normalizeTypingPredictionFxConfig(raw) {
     const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
     const enabled = typeof src.enabled === 'boolean' ? src.enabled : TYPING_PREDICTION_FX_DEFAULTS.enabled;
+    const predictEnabled = typeof src.predictEnabled === 'boolean' ? src.predictEnabled : TYPING_PREDICTION_FX_DEFAULTS.predictEnabled;
     const triggerMode = VALID_TRIGGER_MODES.includes(src.triggerMode)
       ? src.triggerMode
       : TYPING_PREDICTION_FX_DEFAULTS.triggerMode;
@@ -775,6 +795,7 @@
 
     return {
       enabled,
+      predictEnabled,
       triggerMode,
       palette,
       beamRange,
@@ -825,6 +846,55 @@
         width: 100%;
         height: 100%;
         pointer-events: none !important;
+      }
+      .ag-typing-fx-ghost-overlay[data-ag-typing-fx="ghost-overlay"] {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        box-sizing: border-box;
+        pointer-events: none !important;
+        user-select: none !important;
+        overflow: hidden;
+        white-space: pre-wrap;
+        word-break: break-word;
+        overflow-wrap: anywhere;
+        color: var(--ag-tfx-inline-ghost-color, rgba(164, 170, 182, 0.86));
+        opacity: var(--ag-tfx-ghost-opacity, 0.78);
+        z-index: 2;
+      }
+      .ag-typing-fx-ghost-overlay[hidden] {
+        display: none !important;
+      }
+      .ag-typing-fx-ghost-text[data-ag-typing-fx="ghost-text"] {
+        display: inline;
+        font: inherit;
+        line-height: inherit;
+        letter-spacing: inherit;
+        color: inherit;
+      }
+      .ag-typing-fx-ghost-tab[data-ag-typing-fx="ghost-tab"] {
+        display: inline-flex;
+        align-items: center;
+        margin-left: 6px;
+        padding: 0 5px;
+        border-radius: 4px;
+        border: 1px solid currentColor;
+        font-size: 0.72em;
+        line-height: 1.35;
+        vertical-align: 1px;
+        opacity: 0.72;
+        white-space: nowrap;
+        text-indent: 0 !important;
+      }
+      .ag-typing-fx-ghost-tab[hidden] {
+        display: none !important;
+      }
+      .ag-tfx-has-followup > p.pointer-events-none.absolute,
+      .ag-tfx-has-followup [class*="placeholder" i]:not([data-ag-typing-fx]),
+      .ag-tfx-has-followup [data-placeholder]:not([data-ag-typing-fx])::before {
+        opacity: 0 !important;
+        visibility: hidden !important;
       }
       [data-ag-typing-fx-ghost="true"] {
         opacity: var(--ag-tfx-ghost-opacity, 0.78) !important;
@@ -1436,6 +1506,24 @@
     canvasEl.style.pointerEvents = 'none';
     layerEl.appendChild(canvasEl);
 
+    // 统一只读幽灵字覆盖层：位于 layerEl 内部，绝不写入 Lexical 编辑器 DOM 节点树
+    const ghostOverlayEl = doc.createElement('div');
+    ghostOverlayEl.className = 'ag-typing-fx-ghost-overlay';
+    ghostOverlayEl.setAttribute('data-ag-typing-fx', 'ghost-overlay');
+    ghostOverlayEl.setAttribute('aria-hidden', 'true');
+    ghostOverlayEl.hidden = true;
+    const ghostTextEl = doc.createElement('span');
+    ghostTextEl.className = 'ag-typing-fx-ghost-text';
+    ghostTextEl.setAttribute('data-ag-typing-fx', 'ghost-text');
+    const ghostTabEl = doc.createElement('span');
+    ghostTabEl.className = 'ag-typing-fx-ghost-tab';
+    ghostTabEl.setAttribute('data-ag-typing-fx', 'ghost-tab');
+    ghostTabEl.textContent = 'Tab';
+    ghostTabEl.hidden = true;
+    ghostOverlayEl.appendChild(ghostTextEl);
+    ghostOverlayEl.appendChild(ghostTabEl);
+    layerEl.appendChild(ghostOverlayEl);
+
     // 仅挂载至编辑器直接父级，绝不向 data-lexical-editor 内部注入子节点
     hostParent.appendChild(layerEl);
 
@@ -1446,6 +1534,7 @@
     let isComposing = false;
     let lastCompositionEndAt = 0;
     let currentPrediction = { hasPrediction: false, text: '', nodes: [], rect: null };
+    let externalPrediction = { hasPrediction: false, text: '', mode: '', source: '' };
     let maskedNodes = new Set();
     let pendingAccept = null;
 
@@ -1665,6 +1754,76 @@
       return true;
     }
 
+    let lastGhostStateKey = '';
+    function syncGhostOverlayLayout() {
+      const cfg = getConfig();
+      const canShowExt = Boolean(
+        !disposed
+        && cfg.predictEnabled
+        && !isComposing
+        && caretVisibleInViewport
+        && externalPrediction.hasPrediction
+        && externalPrediction.text
+      );
+      if (!canShowExt) {
+        if (!ghostOverlayEl.hidden) ghostOverlayEl.hidden = true;
+        if (ghostTextEl.textContent !== '') ghostTextEl.textContent = '';
+        if (!ghostTabEl.hidden) ghostTabEl.hidden = true;
+        if (hostParent.classList?.contains?.('ag-tfx-has-followup')) {
+          hostParent.classList.remove('ag-tfx-has-followup');
+        }
+        lastGhostStateKey = '';
+        return;
+      }
+
+      const typo = readEditorTypography(editorEl, win);
+      const cs = win && typeof win.getComputedStyle === 'function' ? win.getComputedStyle(editorEl) : null;
+      const lineHeight = typo.lineHeight || Math.round(typo.fontSize * 1.5);
+      const padLeft = typo.paddingLeft;
+      const padRight = typo.paddingRight;
+      const { theme, isDark } = getThemePalette();
+
+      const lineTop = Math.max(0, targetPos.y - lineHeight * 0.5);
+      const indentPx = Math.max(0, targetPos.x - padLeft);
+      const maxH = Math.max(lineHeight, (overlayH || lineHeight) - lineTop);
+      const inlineColor = cfg.enabled
+        ? `rgba(${theme.ghostRGB}, ${isDark ? '0.92' : '0.88'})`
+        : (isDark ? 'rgba(154, 154, 154, 0.90)' : 'rgba(118, 118, 118, 0.90)');
+      const isFollowupEmpty = externalPrediction.mode === 'followup' && getEditorPlainText(editorEl).trim() === '';
+      const nextKey = `${externalPrediction.text}|${lineTop.toFixed(1)}|${indentPx.toFixed(1)}|${overlayW.toFixed(1)}|${maxH.toFixed(1)}|${inlineColor}|${cfg.ghostOpacity.toFixed(2)}|${isFollowupEmpty ? 1 : 0}`;
+      if (nextKey === lastGhostStateKey && !ghostOverlayEl.hidden) {
+        return;
+      }
+      lastGhostStateKey = nextKey;
+
+      ghostOverlayEl.style.fontFamily = cs?.fontFamily || '';
+      ghostOverlayEl.style.fontSize = cs?.fontSize || `${typo.fontSize}px`;
+      ghostOverlayEl.style.fontWeight = cs?.fontWeight || '400';
+      ghostOverlayEl.style.lineHeight = cs?.lineHeight || `${lineHeight}px`;
+      ghostOverlayEl.style.letterSpacing = cs?.letterSpacing || '0';
+      ghostOverlayEl.style.paddingLeft = `${padLeft}px`;
+      ghostOverlayEl.style.paddingRight = `${padRight}px`;
+      ghostOverlayEl.style.top = `${lineTop.toFixed(2)}px`;
+      ghostOverlayEl.style.left = '0px';
+      ghostOverlayEl.style.width = overlayW > 0 ? `${overlayW.toFixed(2)}px` : '100%';
+      ghostOverlayEl.style.maxHeight = `${maxH.toFixed(2)}px`;
+      ghostOverlayEl.style.textIndent = `${indentPx.toFixed(2)}px`;
+      ghostOverlayEl.style.setProperty('--ag-tfx-inline-ghost-color', inlineColor);
+      ghostOverlayEl.style.setProperty('--ag-tfx-ghost-opacity', String(cfg.ghostOpacity.toFixed(2)));
+      if (ghostTextEl.textContent !== externalPrediction.text) {
+        ghostTextEl.textContent = externalPrediction.text;
+      }
+      if (ghostTabEl.hidden) ghostTabEl.hidden = false;
+      if (ghostOverlayEl.hidden) ghostOverlayEl.hidden = false;
+
+      const hasFollowupCls = Boolean(hostParent.classList?.contains?.('ag-tfx-has-followup'));
+      if (isFollowupEmpty && !hasFollowupCls) {
+        hostParent.classList?.add?.('ag-tfx-has-followup');
+      } else if (!isFollowupEmpty && hasFollowupCls) {
+        hostParent.classList?.remove?.('ag-tfx-has-followup');
+      }
+    }
+
     function refreshPredictionState() {
       if (disposed || isComposing) {
         if (currentPrediction.hasPrediction) {
@@ -1672,10 +1831,20 @@
           revealProgress = 0;
           clearAllMaskedNodes();
         }
+        syncGhostOverlayLayout();
         return;
       }
       const prevText = currentPrediction.text;
-      const nextPred = detectNativePrediction(editorEl, hostParent, win);
+      const cfg = getConfig();
+      const useExternal = Boolean(cfg.predictEnabled && externalPrediction.hasPrediction && externalPrediction.text);
+      const nextPred = useExternal
+        ? {
+          hasPrediction: true,
+          text: externalPrediction.text,
+          nodes: [ghostOverlayEl],
+          rect: typeof ghostOverlayEl.getBoundingClientRect === 'function' ? ghostOverlayEl.getBoundingClientRect() : null
+        }
+        : detectNativePrediction(editorEl, hostParent, win);
       currentPrediction = nextPred;
       if (nextPred.hasPrediction) {
         if (nextPred.text !== prevText) {
@@ -1686,6 +1855,7 @@
       } else {
         revealProgress = 0;
       }
+      syncGhostOverlayLayout();
       syncPredictionMaskVars();
     }
 
@@ -1709,6 +1879,7 @@
         renderPos.y = measured.y;
         renderPos.h = measured.h;
       }
+      syncGhostOverlayLayout();
       syncPredictionMaskVars();
       if (getReducedMotion()) {
         staticReducedFrameDrawn = false;
@@ -2196,17 +2367,29 @@
     }
 
     let mutationObserver = null;
+    let moPendingTimer = null;
     if (win && typeof win.MutationObserver === 'function' && hostParent) {
       try {
         mutationObserver = new win.MutationObserver((records) => {
+          if (disposed) return;
+          let relevant = false;
           for (const rec of records) {
-            if (rec.target === layerEl || rec.target === canvasEl) continue;
-            if (rec.target?.getAttribute?.('data-ag-typing-fx')) continue;
+            const tgt = rec.target;
+            if (!tgt || tgt === layerEl || tgt === canvasEl || tgt === ghostOverlayEl || tgt === ghostTextEl || tgt === ghostTabEl) continue;
+            if (tgt.getAttribute?.('data-ag-typing-fx') || tgt.closest?.('[data-ag-typing-fx]')) continue;
+            if (rec.type === 'attributes' && tgt === hostParent && rec.attributeName === 'class') continue;
+            relevant = true;
+            break;
+          }
+          if (!relevant || moPendingTimer !== null) return;
+          // 异步宏任务节流：杜绝微任务队列内 DOM 读写重入死循环
+          moPendingTimer = setTimeout(() => {
+            moPendingTimer = null;
+            if (disposed) return;
             refreshPredictionState();
             measureAndSyncCaret(false);
             checkPendingAcceptance();
-            break;
-          }
+          }, 16);
         });
         mutationObserver.observe(hostParent, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
       } catch {
@@ -2222,6 +2405,37 @@
       editorEl,
       layerEl,
       canvasEl,
+      ghostOverlayEl,
+      setExternalPrediction(pred) {
+        if (disposed) return;
+        const txt = pred && typeof pred.text === 'string' ? pred.text : '';
+        externalPrediction = txt
+          ? {
+            hasPrediction: true,
+            text: txt,
+            mode: String(pred.mode || 'inline'),
+            source: String(pred.source || '')
+          }
+          : { hasPrediction: false, text: '', mode: '', source: '' };
+        measureAndSyncCaret(false);
+        refreshPredictionState();
+        ensureLoopRunning();
+      },
+      getCaretSnapshot() {
+        return { x: targetPos.x, y: targetPos.y, h: targetPos.h };
+      },
+      triggerExternalAcceptSweep(beforeCaret, afterCaret, text) {
+        if (disposed) return false;
+        const measured = measureAndSyncCaret(false);
+        const startX = Number.isFinite(beforeCaret?.x) ? beforeCaret.x : targetPos.x;
+        const startY = Number.isFinite(beforeCaret?.y) ? beforeCaret.y : targetPos.y;
+        const startH = Number.isFinite(beforeCaret?.h) ? beforeCaret.h : targetPos.h;
+        const estWidth = Math.max(52, Math.min(260, String(text || '').length * 10));
+        const endX = Number.isFinite(afterCaret?.x) && afterCaret.x > startX + 8
+          ? afterCaret.x
+          : (measured && measured.x > startX + 8 ? measured.x : startX + estWidth);
+        return triggerCrystallizeSweep(startX, endX, startY, startH);
+      },
       refresh(resetParticles = false) {
         if (disposed) return;
         if (resetParticles) particles.length = 0;
@@ -2250,6 +2464,7 @@
         pendingAccept = null;
         staticReducedFrameDrawn = false;
         clearAllMaskedNodes();
+        syncGhostOverlayLayout();
         stopLoop();
         clearCanvas();
       },
@@ -2286,6 +2501,8 @@
         particles.length = 0;
         sweepAnim = null;
         pendingAccept = null;
+        externalPrediction = { hasPrediction: false, text: '', mode: '', source: '' };
+        hostParent.classList?.remove?.('ag-tfx-has-followup');
         clearAllMaskedNodes();
         try { editorEl.removeEventListener?.('focus', onFocus); } catch { }
         try { editorEl.removeEventListener?.('blur', onBlur); } catch { }
@@ -2300,6 +2517,10 @@
         try { doc.removeEventListener?.('selectionchange', onSelectionChange); } catch { }
         try { resizeObserver?.disconnect?.(); } catch { }
         try { mutationObserver?.disconnect?.(); } catch { }
+        if (moPendingTimer !== null) {
+          clearTimeout(moPendingTimer);
+          moPendingTimer = null;
+        }
         try { layerEl.remove?.(); } catch { }
         try { mirrorState.mirrorEl?.remove?.(); } catch { }
         mirrorState.mirrorEl = null;
@@ -2355,7 +2576,7 @@
         }
       }
 
-      if (config.enabled && !styleTag) {
+      if ((config.enabled || config.predictEnabled) && !styleTag) {
         styleTag = ensureRuntimeStyleTag(doc);
       }
 
@@ -2424,9 +2645,10 @@
     function setConfig(nextRaw) {
       const prevPalette = config.palette;
       const prevEnabled = config.enabled;
+      const prevPredict = config.predictEnabled;
       config = normalizeTypingPredictionFxConfig(nextRaw);
       const paletteChanged = prevPalette !== config.palette;
-      if (config.enabled && started && !disposed) {
+      if ((config.enabled || config.predictEnabled) && started && !disposed) {
         if (!styleTag) styleTag = ensureRuntimeStyleTag(doc);
         syncTargets();
       }
@@ -2434,10 +2656,48 @@
         if (!config.enabled) {
           sess.forceStopWhenHidden();
         } else {
-          sess.refresh(paletteChanged || !prevEnabled);
+          sess.refresh(paletteChanged || !prevEnabled || prevPredict !== config.predictEnabled);
         }
       }
       return { ...config };
+    }
+
+    function setInlinePrediction(editorEl, pred) {
+      if (disposed || !started) return false;
+      if (editorEl && !sessions.has(editorEl)) {
+        syncTargets();
+      }
+      const sess = editorEl ? sessions.get(editorEl) : sessions.values().next().value;
+      if (!sess) return false;
+      sess.setExternalPrediction(pred);
+      return true;
+    }
+
+    function clearInlinePrediction(editorEl = null) {
+      if (editorEl) {
+        sessions.get(editorEl)?.setExternalPrediction?.(null);
+        return;
+      }
+      for (const sess of sessions.values()) {
+        sess.setExternalPrediction(null);
+      }
+    }
+
+    function getCaretSnapshot(editorEl = null) {
+      const sess = editorEl ? sessions.get(editorEl) : sessions.values().next().value;
+      return sess?.getCaretSnapshot?.() || null;
+    }
+
+    function triggerAcceptSweep(editorEl, beforeCaret, afterCaret, text) {
+      const sess = editorEl ? sessions.get(editorEl) : sessions.values().next().value;
+      return Boolean(sess?.triggerExternalAcceptSweep?.(beforeCaret, afterCaret, text));
+    }
+
+    function mount() {
+      if (disposed) {
+        disposed = false;
+      }
+      start();
     }
 
     function notifyThemeChange() {
@@ -2529,6 +2789,7 @@
 
     return {
       start,
+      mount,
       dispose,
       setConfig,
       getConfig: () => ({ ...config }),
@@ -2536,6 +2797,10 @@
       notifyThemeChange,
       setChatViewHidden,
       setHostOverlayHidden,
+      setInlinePrediction,
+      clearInlinePrediction,
+      getCaretSnapshot,
+      triggerAcceptSweep,
       getMetrics,
       resetMetrics,
       setReducedMotionForTest(val) {
@@ -2680,6 +2945,16 @@
         </div>
       </div>
 
+      <div id="ag-tfx-row-predict-enabled" class="ag-ns-row is-switch-row" data-ag-tfx-switch-row="predictEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-tfx-title-predictEnabled" class="ag-ns-row-title" data-i18n="typingPredictionFx.predictEnabled.title">${tr('typingPredictionFx.predictEnabled.title')}</div>
+          <div id="ag-tfx-desc-predictEnabled" class="ag-ns-row-desc" data-i18n="typingPredictionFx.predictEnabled.desc">${tr('typingPredictionFx.predictEnabled.desc')}</div>
+        </div>
+        <div class="ag-ns-control">
+          <button type="button" id="ag-tfx-sw-predictEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-tfx-switch="predictEnabled" aria-labelledby="ag-tfx-title-predictEnabled" aria-describedby="ag-tfx-desc-predictEnabled"></button>
+        </div>
+      </div>
+
       <div id="ag-tfx-row-trigger-mode" class="ag-ns-row" data-ag-tfx-subcontrol-row="true">
         <div class="ag-ns-row-text">
           <div id="ag-tfx-title-triggerMode" class="ag-ns-row-title" data-i18n="typingPredictionFx.triggerMode.title">${tr('typingPredictionFx.triggerMode.title')}</div>
@@ -2820,10 +3095,15 @@
     };
 
     const swEnabled = findInRoot(root, 'ag-tfx-sw-enabled');
+    const swPredictEnabled = findInRoot(root, 'ag-tfx-sw-predictEnabled');
     const swAcceptSweep = findInRoot(root, 'ag-tfx-sw-acceptSweep');
     swEnabled?.addEventListener?.('click', (e) => {
       e.stopPropagation?.();
       toggleSwitch(swEnabled, 'enabled');
+    });
+    swPredictEnabled?.addEventListener?.('click', (e) => {
+      e.stopPropagation?.();
+      toggleSwitch(swPredictEnabled, 'predictEnabled');
     });
     swAcceptSweep?.addEventListener?.('click', (e) => {
       e.stopPropagation?.();
@@ -2835,7 +3115,10 @@
       rowEl.addEventListener?.('click', (e) => {
         if (e?.target?.closest?.('button, input, select')) return;
         const key = rowEl.getAttribute('data-ag-tfx-switch-row');
-        toggleSwitch(key === 'enabled' ? swEnabled : swAcceptSweep, key);
+        const targetBtn = key === 'enabled'
+          ? swEnabled
+          : (key === 'predictEnabled' ? swPredictEnabled : swAcceptSweep);
+        toggleSwitch(targetBtn, key);
       });
     }
 
@@ -2909,6 +3192,7 @@
     };
 
     setSwitch(findInRoot(root, 'ag-tfx-sw-enabled'), cfg.enabled, false);
+    setSwitch(findInRoot(root, 'ag-tfx-sw-predictEnabled'), cfg.predictEnabled, false);
     setSwitch(findInRoot(root, 'ag-tfx-sw-acceptSweep'), cfg.acceptSweep, disabledSubs);
 
     const subRows = sec.querySelectorAll ? Array.from(sec.querySelectorAll('[data-ag-tfx-subcontrol-row]')) : [];
@@ -2982,6 +3266,16 @@
         keywords: ['typing prediction', 'searchlight', 'cursor beam', 'stardust', '打字预测', '探照光束', '星尘', '光标']
       },
       {
+        id: 'typingPredictionFx.predictEnabled',
+        label: tx('typingPredictionFx.predictEnabled.title', '启用智能续写预测'),
+        description: tx('typingPredictionFx.predictEnabled.desc', ''),
+        sectionTitle,
+        page: 'settings',
+        subpage: 'appearance',
+        targetId: 'ag-tfx-row-predict-enabled',
+        keywords: ['smart typing prediction', 'inline completion', 'typeahead', 'ghost text', 'tab accept', '智能续写预测', '打字续写', '预测字', '追问预测', 'tab 采纳']
+      },
+      {
         id: 'typingPredictionFx.triggerMode',
         label: tx('typingPredictionFx.triggerMode.title', '光束触发模式'),
         description: tx('typingPredictionFx.triggerMode.desc', ''),
@@ -2999,7 +3293,7 @@
         page: 'settings',
         subpage: 'appearance',
         targetId: 'ag-tfx-row-palette',
-        keywords: ['palette', 'starlight', 'google', 'claude', 'deepseek', 'aurora', 'sakura', '光束色板', '星雾蓝白', '谷歌棱镜']
+        keywords: ['palette', 'starlight', 'google', 'cc', 'codex', 'harness', 'tools & harnesses', 'claude', 'deepseek', 'aurora', 'sakura', '光束色板', '星雾蓝白', '智能体与工具']
       },
       {
         id: 'typingPredictionFx.advanced',

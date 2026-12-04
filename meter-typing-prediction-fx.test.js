@@ -552,6 +552,7 @@ test('1. typingPredictionFx 配置归一化、12 套色板与越界夹紧', () =
   const def = fxMod.createDefaultTypingPredictionFxConfig();
   assert.deepEqual(def, {
     enabled: true,
+    predictEnabled: true,
     triggerMode: 'always-focus',
     palette: 'starlight',
     beamRange: 250,
@@ -605,7 +606,21 @@ test('1. typingPredictionFx 配置归一化、12 套色板与越界夹紧', () =
   assert.equal(clampedHigh.ghostOpacity, 0.95);
   assert.equal(clampedHigh.acceptSweep, false);
 
-  // 12 套精选色板完整检查（经典 4 + 模型厂商 3 + 组合光谱 5）
+  // 新色板改名别名兼容（CC / Codex / Harness，保留旧 ID）
+  assert.equal(fxMod.normalizeTypingPredictionFxConfig({ palette: 'cc' }).palette, 'claude');
+  assert.equal(fxMod.normalizeTypingPredictionFxConfig({ palette: 'CC' }).palette, 'claude');
+  assert.equal(fxMod.normalizeTypingPredictionFxConfig({ palette: 'codex' }).palette, 'gpt');
+  assert.equal(fxMod.normalizeTypingPredictionFxConfig({ palette: 'Codex' }).palette, 'gpt');
+  assert.equal(fxMod.normalizeTypingPredictionFxConfig({ palette: 'harness' }).palette, 'deepseek');
+  assert.equal(fxMod.normalizeTypingPredictionFxConfig({ palette: 'Harness' }).palette, 'deepseek');
+  assert.equal(fxMod.TYPING_PREDICTION_FX_I18N['typingPredictionFx.palette.google']['zh-CN'], 'Google');
+  assert.equal(fxMod.TYPING_PREDICTION_FX_I18N['typingPredictionFx.palette.claude']['zh-CN'], 'CC');
+  assert.equal(fxMod.TYPING_PREDICTION_FX_I18N['typingPredictionFx.palette.gpt']['zh-CN'], 'Codex');
+  assert.equal(fxMod.TYPING_PREDICTION_FX_I18N['typingPredictionFx.palette.deepseek']['zh-CN'], 'Harness');
+  assert.equal(fxMod.TYPING_PREDICTION_FX_I18N['typingPredictionFx.paletteCat.vendor']['zh-CN'], '智能体与工具');
+  assert.equal(fxMod.TYPING_PREDICTION_FX_I18N['typingPredictionFx.paletteCat.vendor'].en, 'Tools & Harnesses');
+
+  // 12 套精选色板完整检查（经典 4 + 智能体与工具 3 + 组合光谱 5）
   assert.equal(fxMod.TYPING_PREDICTION_FX_PALETTES.length, 12);
   assert.equal(fxMod.TYPING_PREDICTION_FX_PALETTES.filter((p) => p.category === 'classic').length, 4);
   assert.equal(fxMod.TYPING_PREDICTION_FX_PALETTES.filter((p) => p.category === 'vendor').length, 3);
@@ -966,6 +981,7 @@ test('7. 设置页控件 HTML/CSS 规范、三语零括号与零原型路径泄�
   for (const key of ['beamRange', 'beamSpread', 'beamAlpha', 'particleDensity', 'ghostOpacity']) {
     assert.ok(html.includes(`data-ag-tfx-slider="${key}"`), `设置页缺少滑块 ${key}`);
   }
+  assert.ok(html.includes('data-ag-tfx-switch="predictEnabled"'));
   assert.ok(html.includes('data-ag-tfx-switch="acceptSweep"'));
   assert.ok(html.includes('id="ag-tfx-btn-reset"'));
 
@@ -995,7 +1011,7 @@ test('7. 设置页控件 HTML/CSS 规范、三语零括号与零原型路径泄�
 
   // 搜索索引条目结构完整性
   const entries = fxMod.buildTypingPredictionSearchEntries();
-  assert.equal(entries.length, 11, '应为全部设置行生成搜索索引条目');
+  assert.equal(entries.length, 12, '应为全部设置行生成搜索索引条目（含启用智能续写预测）');
   assert.equal(new Set(entries.map((e) => e.id)).size, entries.length, '搜索条目 ID 必须唯一');
 });
 
@@ -1147,6 +1163,7 @@ test('9. 后端持久化读写夹紧与渲染层接线完整性验证', () => {
     const reloaded = collector.getPluginSettings({ settingsPath });
     assert.deepEqual(reloaded.typingPredictionFx, {
       enabled: true,
+      predictEnabled: true,
       triggerMode: 'prediction-only',
       palette: 'aurora',
       beamRange: 420,

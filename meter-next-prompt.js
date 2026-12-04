@@ -33,6 +33,10 @@ const DEFAULT_PREDICTION_MODEL = 'gemini-3-flash';
 
 const ABSTENTION_RE = /^(?:no_suggestion|none|n\/a|null|empty|skip|\(none\)|无建议|留空)$/i;
 const GENERIC_FILLER_RE = /^(?:继续|继续吧|请继续|好的|好|行|收到|谢谢|感谢|明白|ok|okay|continue|go ahead|proceed|thanks|thank you|looks good|sounds good|yes|no|done)\s*[。.!！?？]*$/i;
+const INLINE_REASONING_RE = /<(think|thought)(?:\s[^>]*)?>[\s\S]*?<\/\1\s*>/gi;
+const INLINE_UNCLOSED_REASONING_RE = /^\s*<(?:think|thought)(?:\s[^>]*)?>[\s\S]*$/i;
+const INLINE_META_PREFIX_RE = /^(?:(?:inline\s+)?continuation|suffix|completion|suggestion|next|续写(?:结果|建议)?|补全)\s*[:：-]\s*/i;
+const INLINE_REFUSAL_RE = /^(?:i\s+(?:cannot|can't|am\s+unable)|as\s+an\s+ai|sorry,?\s+i\b|no_suggestion|none|n\/a|null|抱歉|对不起|无法(?:预测|续写|生成)|无建议|留空)/i;
 
 /**
  * 脱敏文本：屏蔽常见 API Key、Bearer Token、OAuth 凭据、Cookie 与邮箱，避免预测请求外传敏感信息
@@ -365,21 +369,35 @@ function buildPredictionPrompts(ctx, mode = 'enhanced') {
  */
 function sanitizeAndValidateSuggestion(rawOutput, ctx) {
   if (typeof rawOutput !== 'string') return '';
-  let text = rawOutput
+  const rawOutputClean = String(rawOutput || '')
+    .replace(/\r\n/g, '\n')
+    .replace(INLINE_REASONING_RE, '')
+    .replace(INLINE_UNCLOSED_REASONING_RE, '');
+  const nonEmptyLines = rawOutputClean.split('\n').map(l => l.trim()).filter(Boolean);
+  const firstLine = nonEmptyLines.find(l => !/^(?:(?:next|suggested|recommended|predicted)\s+(?:user\s+)?(?:prompt|message|question|follow[- ]?up)|下一步(?:建议|提问)?|建议|追问)\s*[:：]?\s*$/i.test(l)) || '';
+  let text = firstLine
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   if (!text) return '';
   if (ABSTENTION_RE.test(text)) return '';
 
-  // 剥离外层引号、列表标记或 Markdown 代码包裹
+  // 剥离外层引号、列表标记、前缀标签或 Markdown 代码包裹
   text = text
     .replace(/^[-*•\d.)]+\s+/, '')
+    .replace(/^(?:(?:next|suggested|recommended|predicted)\s+(?:user\s+)?(?:prompt|message|question|follow[- ]?up)|follow[- ]?up|suggestion|prompt|下一步(?:建议|提问|指令)?|建议(?:提问|输入)?|追问)\s*[:：-]\s*/i, '')
     .replace(/^["'`「『]+|["'`」』]+$/g, '')
     .trim();
 
   if (!text || ABSTENTION_RE.test(text) || GENERIC_FILLER_RE.test(text)) return '';
-  if (text.length > 140) return '';
+  if (text.length > 140) {
+    const firstSentence = text.match(/^.{6,120}?[。！？.!?]/)?.[0];
+    if (firstSentence && firstSentence.length <= 140) {
+      text = firstSentence.trim();
+    } else {
+      return '';
+    }
+  }
 
   // 检查是否与 task.md 中已经勾掉 [x] 的条目完全重合
   const normSug = text.toLowerCase().replace(/[\s，。,.!！?？]/g, '');
@@ -493,7 +511,7 @@ async function callCloudCodeGenerateContent(prompts, options = {}) {
       toolConfig: { functionCallingConfig: { mode: 'NONE' } },
       generationConfig: {
         temperature: 0.15,
-        maxOutputTokens: 96,
+        maxOutputTokens: Number(options.maxOutputTokens) || 96,
         candidateCount: 1
       }
     }
@@ -622,10 +640,180 @@ async function callControlledGetModelResponseFallback(prompts, options = {}) {
 }
 
 /**
+ * 清洗实时半句续写输出（mode === 'inline'）：
+ * 剥离 <think> 思考块、引号、编号、解释前缀、换行与重复前缀重叠部分，保留单句自然续写后缀。
+ */
+function sanitizeInlineContinuation(rawOutput, draftPrefix = '') {
+  if (typeof rawOutput !== 'string') return '';
+  const stripped = rawOutput
+    .replace(/\r\n/g, '\n')
+    .replace(INLINE_REASONING_RE, '')
+    .replace(INLINE_UNCLOSED_REASONING_RE, '');
+  const lines = stripped.split('\n').filter(l => l.trim().length > 0);
+  if (!lines.length) return '';
+  const firstLine = lines[0];
+  const hadLeadingSpace = /^\s+/.test(firstLine);
+  let text = firstLine.trim()
+    .replace(/^[-*•\d.)]+\s+/, '')
+    .replace(/^["'`「『]+|["'`」』]+$/g, '')
+    .replace(INLINE_META_PREFIX_RE, '')
+    .replace(/^["'`「『]+|["'`」』]+$/g, '')
+    .replace(/[ \t]+/g, ' ')
+    .trim();
+  if (!text || ABSTENTION_RE.test(text) || INLINE_REFUSAL_RE.test(text)) return '';
+
+  const prefix = String(draftPrefix || '');
+  if (prefix) {
+    const pLower = prefix.toLowerCase();
+    const tLower = text.toLowerCase();
+    if (tLower.startsWith(pLower)) {
+      text = text.slice(prefix.length);
+    } else {
+      const pTrim = prefix.trimEnd();
+      if (pTrim.length >= 2 && tLower.startsWith(pTrim.toLowerCase())) {
+        text = text.slice(pTrim.length);
+      } else {
+        const maxOv = Math.min(prefix.length, text.length, 48);
+        for (let len = maxOv; len >= 2; len--) {
+          if (pLower.endsWith(tLower.slice(0, len))) {
+            text = text.slice(len);
+            break;
+          }
+        }
+      }
+    }
+    if (prefix.endsWith(' ') && text.startsWith(' ')) {
+      text = text.replace(/^ +/, '');
+    }
+    if (hadLeadingSpace && !text.startsWith(' ') && /[A-Za-z0-9]$/.test(prefix) && /^[A-Za-z0-9]/.test(text)) {
+      text = ' ' + text;
+    }
+  }
+
+  const trimmed = text.trim();
+  if (!trimmed || ABSTENTION_RE.test(trimmed) || INLINE_REFUSAL_RE.test(trimmed)) return '';
+  const cjkCount = (trimmed.match(/[\u4e00-\u9fff]/g) || []).length;
+  const maxLen = cjkCount >= 2 ? 36 : 84;
+  if (text.length > maxLen) {
+    text = text.slice(0, maxLen).replace(/[,:;，：；\s]+$/, '');
+  }
+  return text.trim() ? text : '';
+}
+
+/**
+ * 构建实时半句续写 Prompt（mode === 'inline'）：仅输出紧接 draftPrefix 之后的自然单句续写后缀
+ */
+function buildInlineContinuationPrompts(input = {}, ctx = null) {
+  const draftPrefix = redactPredictionText(String(input.draftPrefix || '')).slice(-260);
+  const lang = input.language || detectDominantLanguage(draftPrefix || ctx?.lastUserText || ctx?.lastAssistantText || '');
+  const langLabel = lang === 'zh-CN' ? 'Simplified Chinese' : (lang === 'zh-TW' ? 'Traditional Chinese' : 'English');
+  const systemPrompt = [
+    'You are an inline typeahead autocomplete engine inside a developer AI chat composer.',
+    `Continue the user's partial draft naturally in ${langLabel}.`,
+    'Output ONLY the continuation suffix that immediately follows the draft prefix.',
+    'Rules:',
+    '- NEVER repeat any part of the draft prefix.',
+    '- Output a single short natural clause (Chinese 4-30 chars, English 2-15 words).',
+    '- No newlines, no quotes, no markdown, no bullets, no explanation.',
+    '- If no natural continuation exists, output ONLY NO_SUGGESTION.'
+  ].join('\n');
+
+  const blocks = [];
+  const rawSummary = typeof input.contextSummary === 'string' && input.contextSummary.trim()
+    ? redactPredictionText(input.contextSummary).slice(-1800)
+    : '';
+  if (rawSummary) {
+    blocks.push(`Recent conversation context:\n${rawSummary}`);
+  } else if (ctx && (ctx.lastUserText || ctx.lastAssistantText)) {
+    const fallbackLines = [];
+    if (ctx.lastUserText) fallbackLines.push(`User: ${truncateKeepHeadAndTail(ctx.lastUserText, 360, 120)}`);
+    if (ctx.lastAssistantText) fallbackLines.push(`Assistant: ${truncateKeepHeadAndTail(ctx.lastAssistantText, 900, 320)}`);
+    blocks.push(`Recent conversation context:\n${fallbackLines.join('\n')}`);
+  }
+  blocks.push(`Current draft prefix (complete immediately after this text without repeating it):\n${draftPrefix}`);
+  return {
+    systemPrompt,
+    userPrompt: blocks.join('\n\n'),
+    draftPrefix,
+    language: lang
+  };
+}
+
+/**
  * 主入口：根据上下文与设置预测下一句（每个符合条件的轮次最多调用一次；超时不自动重试；不启动子进程）
  */
 async function predictNextPromptAsync(input = {}, options = {}) {
+  const requestedMode = options.mode || input.mode || 'enhanced';
   const ctx = buildPredictionContext(input);
+
+  // 实时半句续写模式（inline）：只要有非空草稿前缀即可触发，不强求必须存在历史回复
+  if (requestedMode === 'inline') {
+    const rawPrefix = typeof input.draftPrefix === 'string' ? input.draftPrefix : '';
+    if (!rawPrefix || rawPrefix.trim().length < 2) {
+      return {
+        ok: true,
+        abstained: true,
+        suggestion: '',
+        reason: 'prefix_too_short',
+        cascadeId: ctx.cascadeId,
+        turnId: ctx.turnId,
+        mode: 'inline',
+        requestCount: 0,
+        transport: 'pre_abstain'
+      };
+    }
+    const inlinePrompts = buildInlineContinuationPrompts(input, ctx);
+    let genRes;
+    if (typeof options.generateFn === 'function') {
+      genRes = await options.generateFn(inlinePrompts, ctx, { ...options, mode: 'inline' });
+    } else {
+      const fallbackAllowed = options.allowGetModelResponseFallback === true;
+      const inCooldown = fallbackAllowed && Date.now() < cloudCodeCooldownUntil && options.ignoreCooldown !== true;
+      genRes = inCooldown
+        ? { ok: false, error: 'cloudcode_cooldown', transport: 'cloudcode_generate_content' }
+        : await callCloudCodeGenerateContent(inlinePrompts, { ...options, maxOutputTokens: 64 });
+      if (!genRes.ok && genRes.httpStatus === 429) cloudCodeCooldownUntil = Date.now() + CLOUDCODE_COOLDOWN_MS;
+      if (!genRes.ok && fallbackAllowed) {
+        const cloudErr = genRes.error;
+        genRes = await callControlledGetModelResponseFallback(inlinePrompts, options);
+        if (genRes && cloudErr) genRes.cloudCodeError = cloudErr;
+      }
+    }
+    if (!genRes || !genRes.ok) {
+      return {
+        ok: false,
+        abstained: true,
+        suggestion: '',
+        reason: genRes?.error || 'prediction_unavailable',
+        cascadeId: ctx.cascadeId,
+        turnId: ctx.turnId,
+        mode: 'inline',
+        model: genRes?.model || options.model || DEFAULT_PREDICTION_MODEL,
+        transport: genRes?.transport || 'cloudcode_generate_content',
+        requestCount: 1,
+        latencyMs: genRes?.latencyMs || 0
+      };
+    }
+    const cleaned = sanitizeInlineContinuation(genRes.rawText, rawPrefix);
+    return {
+      ok: true,
+      abstained: !cleaned,
+      suggestion: cleaned,
+      rawText: genRes.rawText,
+      reason: cleaned ? 'predicted' : 'filtered_or_abstained',
+      cascadeId: ctx.cascadeId,
+      turnId: ctx.turnId,
+      mode: 'inline',
+      model: genRes.model || options.model || DEFAULT_PREDICTION_MODEL,
+      transport: genRes.transport || 'cloudcode_generate_content',
+      cloudCodeError: genRes.cloudCodeError || null,
+      authRefreshed: Boolean(genRes.authRefreshed),
+      requestCount: 1,
+      latencyMs: genRes.latencyMs || 0,
+      usage: genRes.usage || null
+    };
+  }
+
   const pre = shouldPreAbstain(ctx);
   if (pre.abstain) {
     return {
@@ -712,7 +900,9 @@ module.exports = {
   buildPredictionContext,
   shouldPreAbstain,
   buildPredictionPrompts,
+  buildInlineContinuationPrompts,
   sanitizeAndValidateSuggestion,
+  sanitizeInlineContinuation,
   callCloudCodeGenerateContent,
   callControlledGetModelResponseFallback,
   predictNextPromptAsync

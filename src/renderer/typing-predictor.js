@@ -1,0 +1,1661 @@
+/**
+ * 真实打字预测字引擎与无损 Tab 采纳模块 (typing-predictor.js)
+ *
+ * 第三方开源参考声明 (MIT License):
+ * 上下文摘要剥离噪声算法 (buildMinimalContextSummary) 与预测文本清洗规则
+ * (parsePredictedIntent) 参考自 agy-powertools/lib/intent-predictor.mjs
+ * Copyright (c) 2026 WhiteBr1ck and contributors — MIT License
+ *
+ * 核心职责：
+ * 1. 双层实时半句续写（<5ms 本地会话术语与常用开发短语前缀兜底 + AI 轻量上下文续写）。
+ * 2. 空框下一句追问预测（助手完成一轮回复或聚焦空输入框时展示追问建议，按 Tab 填入不发送）。
+ * 3. 顺滑前缀消解（用户继续敲下匹配字符时直接前端截断前缀保留剩余幽灵字，零闪烁、零重发请求）。
+ * 4. Lexical 官方零污染：显示阶段绝不写入编辑器 DOM 节点树，统一交由 typing-prediction-fx 覆盖层渲染；
+ *    按 Tab 采纳时单次原子写入编辑器，保证一次 Ctrl+Z 整句干净撤回。
+ * 5. 额度与性能保护：LRU 内存缓存、60s 异常冷却退避、AbortController 在途取消、
+ *    隐藏/失焦/流式回复/中文 IME 组词/原生补全菜单严禁发请求与劫持按键。
+ * 6. 暴露幂等 start() / mount() / dispose() 生命周期入口，供插件启停门禁统一托管。
+ */
+(function (rootScope) {
+  'use strict';
+
+  const DEFAULT_DEBOUNCE_MS = 350;
+  const DEFAULT_COOLDOWN_MS = 60 * 1000;
+  const DEFAULT_CACHE_LIMIT = 64;
+  const DEFAULT_MAX_CONTEXT_CHARS = 1800;
+  const DEFAULT_DIAG_LIMIT = 40;
+  const IME_GRACE_MS = 80;
+
+  const FENCED_BLOCK_RE = /(^|\n)[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n[ \t]*\2[ \t]*(?=\n|$)|$)/g;
+  const TOOL_XML_BLOCK_RE = /<(?:tool_call|tool_use|tool_result|tool_output|function_call|function_response|antml:invoke|antml:function_calls)[^>]*>[\s\S]*?<\/(?:tool_call|tool_use|tool_result|tool_output|function_call|function_response|antml:invoke|antml:function_calls)>/gi;
+  const TOOL_LOG_LINE_RE = /^[ \t]*(?:\[(?:tool|stdout|stderr|command|exec|debug|trace)[^\]]*\]|Command exited with code \d+|Command output:|Exit code:\s*\d+|\$\s+\S+.*|at\s+\S+\s+\([^)]+:\d+:\d+\))[^\n]*$/gim;
+
+  const REASONING_BLOCK_RE = /<(think|thought)(?:\s[^>]*)?>[\s\S]*?<\/\1\s*>/gi;
+  const UNCLOSED_LEADING_REASONING_RE = /^\s*<(?:think|thought)(?:\s[^>]*)?>[\s\S]*$/i;
+  const PREFIX_LABEL_RE = /^(?:(?:next|suggested|recommended|predicted|possible|likely|inline|continuation)\s+(?:user\s+)?(?:prompt|message|question|follow[- ]?up|step|suffix|text)|follow[- ]?up|suggestion|continuation|suffix|prompt|user|next|下一步(?:建议|提问|指令)?|建议(?:提问|输入|续写)?|推荐(?:提问|回复)?|续写(?:结果|建议)?|追问|用户)\s*[:：-]\s*/i;
+  const HEADER_ONLY_RE = /^(?:(?:next|suggested|recommended|predicted|inline)\s+(?:user\s+)?(?:prompt|message|question|follow[- ]?up|step|continuation)|follow[- ]?up|suggestion|continuation|prompt|下一步(?:建议|提问)?|建议|推荐提问|续写|追问)\s*[:：]?\s*$/i;
+  const BULLET_PREFIX_RE = /^(?:[-*+>\u2022]|\d+[.)、])\s+/;
+  const META_OR_REFUSAL_RE = /^(?:i\s+(?:cannot|can't|am\s+unable|don't\s+have)|as\s+an\s+ai|sorry,?\s+i\b|here\s+(?:is|are)\s+(?:a|the|one|some)\b|no_suggestion|no\s+(?:suggestion|follow[- ]?up|continuation)|none|n\/a|null|undefined|抱歉|对不起|作为\s*AI|无法(?:预测|生成|提供|续写)|没有(?:建议|合适)|暂无建议|以下是|无建议|留空)/i;
+  const PURE_PUNCT_RE = /^[\s.,;:!?'"`~@#$%^&*()_+\-=[\]{}|\\/<>，。；：！？、“”‘’「」『』（）【】《》—…·]+$/;
+
+  const QUOTE_PAIRS = Object.freeze([
+    ['"', '"'],
+    ["'", "'"],
+    ['`', '`'],
+    ['\u201c', '\u201d'],
+    ['\u2018', '\u2019'],
+    ['\u300c', '\u300d'],
+    ['\u300e', '\u300f']
+  ]);
+
+  /**
+   * 精选常用中英文开发提示词短语库（<5ms 第 1 层本地瞬时前缀补全兜底）
+   */
+  const BUILTIN_DEV_PHRASES_ZH = Object.freeze([
+    '请帮我检查当前改动并运行单元测试验证',
+    '请帮我排查这个报错的根因并给出修复方案',
+    '请帮我重构这段逻辑并保持现有测试通过',
+    '请帮我分析一下性能瓶颈并优化',
+    '帮我跑一下单元测试看看有没有失败',
+    '帮我检查一下 git diff 并确认没有多余改动',
+    '帮我补齐对应的边界条件和回归测试',
+    '帮我查看一下报错日志并定位具体文件行号',
+    '检查一下构建结果和门禁脚本是否全部通过',
+    '运行单元测试并验证修复效果',
+    '继续执行下一步并输出验证结果',
+    '请直接修改代码并运行相关测试验证',
+    '请解释一下这段代码的实现原理与边界条件',
+    '把上面的修改整理成清晰的提交说明',
+    '确认一下深浅主题下的对比度和样式对齐',
+    '把报错信息和复现步骤完整列出来',
+    '先不要提交，帮我核对一遍改动清单',
+    '验证一下禁用开关后是否完整清理 DOM 和监听器'
+  ]);
+
+  const BUILTIN_DEV_PHRASES_EN = Object.freeze([
+    'Please check the current changes and run unit tests to verify',
+    'Please investigate the root cause of this error and fix it',
+    'Please refactor this module while keeping all existing tests green',
+    'Please add unit tests covering edge cases and regressions',
+    'Run the test suite and verify there are no regressions',
+    'Check git diff and make sure no unrelated files were modified',
+    'Explain how this function works and where it is called',
+    'Continue with the next step and report verification evidence',
+    'Verify the build output and lint checks pass cleanly',
+    'Check light and dark theme contrast and layout alignment'
+  ]);
+
+  /* ------------------------------------------------------------------------
+     1. 上下文摘要抽取（参考 agy-powertools/lib/intent-predictor.mjs, MIT）
+     ------------------------------------------------------------------------ */
+  function stripCodeAndToolNoise(raw) {
+    if (typeof raw !== 'string') return '';
+    let text = raw.replace(/\r\n/g, '\n');
+    text = text.replace(FENCED_BLOCK_RE, '$1[code block]');
+    text = text.replace(TOOL_XML_BLOCK_RE, ' ');
+    text = text.replace(TOOL_LOG_LINE_RE, ' ');
+    text = text.replace(/(?:\[code block\]\s*){2,}/g, '[code block]\n');
+    text = text.replace(/[ \t]{2,}/g, ' ');
+    text = text.replace(/\n{3,}/g, '\n\n');
+    return text.trim();
+  }
+
+  function normalizeTurnsForSummary(turns) {
+    if (!Array.isArray(turns) || !turns.length) return [];
+    const looksPaired = turns.some(
+      (t) => t && typeof t === 'object'
+        && ('user' in t || 'assistant' in t || 'prompt' in t || 'response' in t || 'userText' in t || 'assistantText' in t)
+    );
+    if (looksPaired) {
+      const pairs = [];
+      for (const item of turns) {
+        if (!item || typeof item !== 'object') continue;
+        const user = stripCodeAndToolNoise(item.user ?? item.prompt ?? item.userText ?? '');
+        const assistant = stripCodeAndToolNoise(item.assistant ?? item.response ?? item.assistantText ?? '');
+        if (user || assistant) pairs.push({ user, assistant });
+      }
+      return pairs.slice(-2);
+    }
+
+    const pairs = [];
+    let current = null;
+    for (const msg of turns) {
+      if (!msg || typeof msg !== 'object') continue;
+      const role = String(msg.role || '').trim().toLowerCase();
+      if (role !== 'user' && role !== 'assistant') continue;
+      const text = stripCodeAndToolNoise(msg.content ?? msg.text ?? '');
+      if (!text) continue;
+      if (role === 'user') {
+        if (current && (current.user || current.assistant)) pairs.push(current);
+        current = { user: text, assistant: '' };
+      } else {
+        if (!current) current = { user: '', assistant: text };
+        else current.assistant = current.assistant ? `${current.assistant}\n${text}` : text;
+      }
+    }
+    if (current && (current.user || current.assistant)) pairs.push(current);
+    return pairs.slice(-2);
+  }
+
+  function takeHead(text, limit) {
+    if (limit <= 0 || !text) return '';
+    if (text.length <= limit) return text;
+    if (limit <= 3) return text.slice(0, limit);
+    return `${text.slice(0, limit - 3).trimEnd()}...`;
+  }
+
+  function takeTail(text, limit) {
+    if (limit <= 0 || !text) return '';
+    if (text.length <= limit) return text;
+    if (limit <= 3) return text.slice(-limit);
+    return `...${text.slice(-(limit - 3)).trimStart()}`;
+  }
+
+  function takeHeadAndTail(text, limit) {
+    if (limit <= 0 || !text) return '';
+    if (text.length <= limit) return text;
+    if (limit < 400) return takeTail(text, limit);
+    const sep = '\n...\n';
+    const available = limit - sep.length;
+    const headBudget = Math.min(260, Math.floor(available * 0.28));
+    const tailBudget = Math.max(0, available - headBudget);
+    return `${text.slice(0, headBudget).trimEnd()}${sep}${text.slice(-tailBudget).trimStart()}`;
+  }
+
+  function formatTurnPair(pair, userBudget, assistantBudget) {
+    const lines = [];
+    if (pair.user && userBudget > 0) lines.push(`User: ${takeHead(pair.user, userBudget)}`);
+    if (pair.assistant && assistantBudget > 0) lines.push(`Assistant: ${takeHeadAndTail(pair.assistant, assistantBudget)}`);
+    return lines.join('\n');
+  }
+
+  function buildMinimalContextSummary(opts = {}) {
+    const turns = Array.isArray(opts.turns) ? opts.turns : [];
+    const budget = Math.max(0, Math.floor(Number(opts.maxChars ?? DEFAULT_MAX_CONTEXT_CHARS) || 0));
+    if (budget === 0) return '';
+    const recent = normalizeTurnsForSummary(turns);
+    if (!recent.length) return '';
+
+    const fullBlocks = [];
+    for (const pair of recent) {
+      const lines = [];
+      if (pair.user) lines.push(`User: ${pair.user}`);
+      if (pair.assistant) lines.push(`Assistant: ${pair.assistant}`);
+      if (lines.length) fullBlocks.push(lines.join('\n'));
+    }
+    const full = fullBlocks.join('\n\n');
+    if (full.length <= budget) return full;
+
+    if (recent.length === 2 && budget >= 240) {
+      const olderBudget = Math.floor(budget * 0.35);
+      const latestBudget = budget - olderBudget - 2;
+      const olderBlock = formatTurnPair(
+        recent[0],
+        Math.max(0, Math.floor(olderBudget * 0.45) - 6),
+        Math.max(0, Math.floor(olderBudget * 0.55) - 12)
+      );
+      const latestBlock = formatTurnPair(
+        recent[1],
+        Math.max(0, Math.floor(latestBudget * 0.38) - 6),
+        Math.max(0, Math.floor(latestBudget * 0.62) - 12)
+      );
+      const combined = [olderBlock, latestBlock].filter(Boolean).join('\n\n');
+      return combined.length <= budget ? combined : takeTail(combined, budget);
+    }
+
+    const last = recent[recent.length - 1];
+    const overhead = (last.user ? 6 : 0) + (last.assistant ? 12 : 0) + (last.user && last.assistant ? 1 : 0);
+    const contentBudget = Math.max(0, budget - overhead);
+    if (contentBudget === 0) return takeTail(full, budget);
+    const userBudget = last.user
+      ? (last.assistant ? Math.min(last.user.length, Math.max(40, Math.floor(contentBudget * 0.38))) : contentBudget)
+      : 0;
+    const assistantBudget = last.assistant ? Math.max(0, contentBudget - userBudget) : 0;
+    const formatted = formatTurnPair(last, userBudget, assistantBudget);
+    return formatted.length <= budget ? formatted : formatted.slice(0, budget);
+  }
+
+  /* ------------------------------------------------------------------------
+     2. 预测输出清洗与重叠前缀剥离
+     ------------------------------------------------------------------------ */
+  function stripSurroundingQuotes(text) {
+    let out = String(text || '').trim();
+    let changed = true;
+    while (changed && out.length >= 2) {
+      changed = false;
+      for (const [open, close] of QUOTE_PAIRS) {
+        if (out.startsWith(open) && out.endsWith(close)) {
+          out = out.slice(open.length, out.length - close.length).trim();
+          changed = true;
+          break;
+        }
+      }
+    }
+    return out;
+  }
+
+  function clampSentenceLength(text, maxLen = 84) {
+    if (!text || text.length <= maxLen) return text;
+    const slice = text.slice(0, maxLen);
+    const spaceIdx = slice.lastIndexOf(' ');
+    const punctIdx = Math.max(
+      slice.lastIndexOf('，'),
+      slice.lastIndexOf('。'),
+      slice.lastIndexOf('；'),
+      slice.lastIndexOf(',')
+    );
+    const cut = Math.max(spaceIdx, punctIdx);
+    if (cut >= Math.floor(maxLen * 0.55)) {
+      return slice.slice(0, cut).replace(/[,:;，：；\s]+$/, '').trim();
+    }
+    return slice.replace(/[,:;，：；\s]+$/, '').trim();
+  }
+
+  function parsePredictedIntent(rawText, maxLen = 84) {
+    if (typeof rawText !== 'string') return '';
+    const stripped = rawText
+      .replace(/\r\n/g, '\n')
+      .replace(REASONING_BLOCK_RE, '')
+      .replace(UNCLOSED_LEADING_REASONING_RE, '');
+    const lines = stripped
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (!lines.length) return '';
+
+    let candidate = '';
+    for (const line of lines) {
+      if (HEADER_ONLY_RE.test(line)) continue;
+      candidate = line;
+      break;
+    }
+    if (!candidate) return '';
+
+    let cleaned = candidate;
+    for (let pass = 0; pass < 3; pass++) {
+      cleaned = cleaned.replace(BULLET_PREFIX_RE, '').trim();
+      cleaned = cleaned.replace(/^\*\*(.+)\*\*$/, '$1').replace(/^__(.+)__$/, '$1').trim();
+      cleaned = stripSurroundingQuotes(cleaned);
+      cleaned = cleaned.replace(PREFIX_LABEL_RE, '').trim();
+      cleaned = stripSurroundingQuotes(cleaned);
+    }
+
+    cleaned = cleaned.replace(/\s+/g, ' ').trim();
+    if (!cleaned || PURE_PUNCT_RE.test(cleaned)) return '';
+    if (META_OR_REFUSAL_RE.test(cleaned)) return '';
+
+    const clamped = clampSentenceLength(cleaned, maxLen);
+    if (!clamped || PURE_PUNCT_RE.test(clamped)) return '';
+    return clamped;
+  }
+
+  /**
+   * 剔除模型重复输出的草稿前缀或尾部重叠片段，确保续写后缀能无重叠直接拼接。
+   */
+  function stripPrefixOverlap(draftPrefix, rawContinuation) {
+    const prefix = String(draftPrefix || '');
+    let suffix = String(rawContinuation || '');
+    if (!suffix) return '';
+    if (!prefix) return suffix;
+
+    const pLower = prefix.toLowerCase();
+    const sLower = suffix.toLowerCase();
+
+    // 1. 完整前缀重复（模型把用户已经打的内容又吐了一遍）
+    if (sLower.startsWith(pLower)) {
+      suffix = suffix.slice(prefix.length);
+    } else {
+      const trimP = prefix.trimEnd();
+      const trimPLower = trimP.toLowerCase();
+      if (trimP.length >= 2 && sLower.startsWith(trimPLower)) {
+        suffix = suffix.slice(trimP.length);
+      } else {
+        // 2. 尾部重叠匹配：prefix 的末尾子串与 suffix 的开头重合
+        const maxOverlap = Math.min(prefix.length, suffix.length, 48);
+        for (let len = maxOverlap; len >= 2; len--) {
+          if (pLower.endsWith(sLower.slice(0, len))) {
+            suffix = suffix.slice(len);
+            break;
+          }
+        }
+      }
+    }
+
+    // 若原草稿末尾是英文字母/数字而续写开头也是英文字母/数字，保留单个空格（若原续写自带空格）
+    if (prefix.endsWith(' ') && suffix.startsWith(' ')) {
+      suffix = suffix.replace(/^ +/, '');
+    }
+    return suffix;
+  }
+
+  function isPredominantlyCjk(text) {
+    const s = String(text || '');
+    const cjk = (s.match(/[\u4e00-\u9fff]/g) || []).length;
+    const latin = (s.match(/[A-Za-z]/g) || []).length;
+    return cjk > 0 && cjk >= latin * 0.35;
+  }
+
+  /**
+   * 清洗实时半句续写模型输出：
+   * - 剥离 <think>、外层引号、编号、解释前缀、换行与拒答；
+   * - 严格去重草稿前缀重叠；
+   * - 长度限制：中文最多约 32 字，英文最多约 15 词 / 78 字符。
+   */
+  function parseInlineContinuation(rawText, draftPrefix) {
+    if (typeof rawText !== 'string') return '';
+    const stripped = rawText
+      .replace(/\r\n/g, '\n')
+      .replace(REASONING_BLOCK_RE, '')
+      .replace(UNCLOSED_LEADING_REASONING_RE, '');
+
+    // 保留首行前导空格（英文单词间需要一个前导空格）
+    const rawLines = stripped.split('\n').filter((l) => l.trim().length > 0);
+    if (!rawLines.length) return '';
+
+    let line = '';
+    for (const candidate of rawLines) {
+      if (HEADER_ONLY_RE.test(candidate.trim())) continue;
+      line = candidate;
+      break;
+    }
+    if (!line) return '';
+
+    const hadLeadingSpace = /^\s+/.test(line);
+    let cleaned = line.trim();
+    for (let pass = 0; pass < 3; pass++) {
+      cleaned = cleaned.replace(BULLET_PREFIX_RE, '').trim();
+      cleaned = cleaned.replace(/^\*\*(.+)\*\*$/, '$1').replace(/^__(.+)__$/, '$1').trim();
+      cleaned = stripSurroundingQuotes(cleaned);
+      cleaned = cleaned.replace(PREFIX_LABEL_RE, '').trim();
+      cleaned = stripSurroundingQuotes(cleaned);
+    }
+    cleaned = cleaned.replace(/[ \t]+/g, ' ').trim();
+    if (!cleaned || PURE_PUNCT_RE.test(cleaned) || META_OR_REFUSAL_RE.test(cleaned)) return '';
+
+    let suffix = stripPrefixOverlap(draftPrefix, cleaned);
+    if (!suffix || !suffix.trim() || PURE_PUNCT_RE.test(suffix)) return '';
+
+    // 英文单词边界补回必要空格
+    const prefixStr = String(draftPrefix || '');
+    if (
+      hadLeadingSpace
+      && !suffix.startsWith(' ')
+      && /[A-Za-z0-9]$/.test(prefixStr)
+      && /^[A-Za-z0-9]/.test(suffix)
+    ) {
+      suffix = ' ' + suffix;
+    }
+
+    // 单句截断（保留完整语意）
+    const isZh = isPredominantlyCjk(prefixStr + suffix);
+    if (isZh) {
+      if (suffix.length > 36) {
+        suffix = clampSentenceLength(suffix, 36);
+      }
+    } else {
+      const words = suffix.trim().split(/\s+/);
+      if (words.length > 15) {
+        const leading = suffix.startsWith(' ') ? ' ' : '';
+        suffix = leading + words.slice(0, 15).join(' ');
+      }
+      if (suffix.length > 84) {
+        const leading = suffix.startsWith(' ') ? ' ' : '';
+        suffix = leading + clampSentenceLength(suffix.trim(), 82);
+      }
+    }
+
+    // 过滤极短无意义标点残留
+    const trimmed = suffix.trim();
+    if (!trimmed || PURE_PUNCT_RE.test(trimmed)) return '';
+    return suffix;
+  }
+
+  /* ------------------------------------------------------------------------
+     3. 第 1 层（<5ms）本地瞬时前缀补全兜底
+     ------------------------------------------------------------------------ */
+  function extractSessionTokensFromTurns(turns = []) {
+    const out = [];
+    const seen = new Set();
+    const pushToken = (tok) => {
+      const clean = String(tok || '').trim();
+      if (!clean || clean.length < 4 || clean.length > 72) return;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(clean);
+    };
+
+    const recent = Array.isArray(turns) ? turns.slice(-6) : [];
+    for (let i = recent.length - 1; i >= 0; i--) {
+      const txt = String(recent[i]?.text || recent[i]?.content || recent[i]?.assistant || recent[i]?.user || '');
+      if (!txt) continue;
+
+      // 提取常见文件路径 / 脚本名 / 命令片段
+      const pathMatches = txt.match(/(?:src|scripts|lib|test|tests|locales)\/[A-Za-z0-9_./-]{2,60}|[A-Za-z0-9_-]{3,40}\.(?:js|mjs|ts|tsx|jsx|json|css|html|md|py)/g) || [];
+      for (const m of pathMatches) pushToken(m);
+
+      // 提取命令行短语（node / npm / git）
+      const cmdMatches = txt.match(/\b(?:npm\s+(?:test|run\s+[a-z0-9:_-]+)|node\s+(?:--test\s+)?[A-Za-z0-9_./-]+\.(?:js|mjs)|git\s+(?:status|diff|log|commit|checkout)[ A-Za-z0-9_./-]{0,36})/g) || [];
+      for (const m of cmdMatches) pushToken(m);
+
+      // 提取驼峰或下划线代码符号
+      const symMatches = txt.match(/\b[a-zA-Z_][a-zA-Z0-9_]{5,44}\b/g) || [];
+      for (const m of symMatches) {
+        if (/[A-Z]/.test(m.slice(1)) || m.includes('_')) pushToken(m);
+      }
+      if (out.length >= 60) break;
+    }
+    return out;
+  }
+
+  /**
+   * <5ms 本地瞬时前缀补全：
+   * 1) 优先匹配当前会话中出现的文件名、命令、符号（尾词匹配）；
+   * 2) 其次匹配内置中英文高频开发短语前缀。
+   */
+  function predictLocalPrefixCompletion(draftPrefix, turns = []) {
+    const raw = String(draftPrefix || '');
+    if (!raw || raw.includes('\n')) return null;
+    const trimmedStart = raw.trimStart();
+    if (!trimmedStart) return null;
+
+    // 1. 会话尾词技术实体补全（命令 / 文件路径 / 标识符）
+    const tailMatch = raw.match(/([A-Za-z0-9_./-]{3,56})$/);
+    if (tailMatch) {
+      const tail = tailMatch[1];
+      const tailLower = tail.toLowerCase();
+      const sessionTokens = extractSessionTokensFromTurns(turns);
+      for (const tok of sessionTokens) {
+        if (tok.length > tail.length && tok.toLowerCase().startsWith(tailLower)) {
+          const suffix = tok.slice(tail.length);
+          if (suffix.length >= 2) {
+            return { suggestion: suffix, layer: 'local-session-token' };
+          }
+        }
+      }
+    }
+
+    // 2. 命令级前缀匹配（如 "npm te" -> "st", "node scripts/bu" -> "ild-renderer.js"）
+    const cmdTailMatch = raw.match(/((?:npm|node|git)\s+[A-Za-z0-9_./ :-]{2,48})$/i);
+    if (cmdTailMatch) {
+      const tail = cmdTailMatch[1];
+      const tailLower = tail.toLowerCase();
+      const sessionTokens = extractSessionTokensFromTurns(turns);
+      for (const tok of sessionTokens) {
+        if (tok.length > tail.length && tok.toLowerCase().startsWith(tailLower)) {
+          const suffix = tok.slice(tail.length);
+          if (suffix.length >= 2) {
+            return { suggestion: suffix, layer: 'local-session-cmd' };
+          }
+        }
+      }
+    }
+
+    // 3. 常用开发短语前缀兜底（中文 >=2 字，英文 >=4 字符）
+    const isZh = isPredominantlyCjk(trimmedStart);
+    const minLen = isZh ? 2 : 4;
+    if (trimmedStart.length >= minLen) {
+      const lower = trimmedStart.toLowerCase();
+      const pool = isZh ? BUILTIN_DEV_PHRASES_ZH : BUILTIN_DEV_PHRASES_EN;
+      for (const phrase of pool) {
+        if (phrase.length > trimmedStart.length + 1 && phrase.toLowerCase().startsWith(lower)) {
+          const suffix = phrase.slice(trimmedStart.length);
+          if (suffix.trim().length >= 2) {
+            return { suggestion: suffix, layer: 'local-phrase' };
+          }
+        }
+      }
+    }
+
+    return null;
+  }
+
+  /* ------------------------------------------------------------------------
+     4. 顺滑前缀消解（用户输入与幽灵字头部一致时直接前端截断，零闪烁零重发）
+     ------------------------------------------------------------------------ */
+  function consumeMatchingPrefix(currentDraft, baseDraft, currentSuggestion) {
+    const cur = String(currentDraft || '');
+    const base = String(baseDraft || '');
+    const sug = String(currentSuggestion || '');
+    if (!sug) return { matched: false, remaining: '', completed: false };
+    if (!cur.startsWith(base)) return { matched: false, remaining: '', completed: false };
+    const typed = cur.slice(base.length);
+    if (!typed) {
+      return { matched: true, remaining: sug, completed: false, consumedLen: 0 };
+    }
+    if (sug.startsWith(typed)) {
+      const remaining = sug.slice(typed.length);
+      return {
+        matched: true,
+        remaining,
+        completed: remaining.length === 0,
+        consumedLen: typed.length
+      };
+    }
+    // 英文大小写不敏感消解
+    if (!isPredominantlyCjk(typed) && sug.toLowerCase().startsWith(typed.toLowerCase())) {
+      const remaining = sug.slice(typed.length);
+      return {
+        matched: true,
+        remaining,
+        completed: remaining.length === 0,
+        consumedLen: typed.length
+      };
+    }
+    return { matched: false, remaining: '', completed: false };
+  }
+
+  /* ------------------------------------------------------------------------
+     5. LRU 内存缓存（纯内存，不落盘）
+     ------------------------------------------------------------------------ */
+  function createLruCache(maxSize = DEFAULT_CACHE_LIMIT) {
+    const limit = Math.max(1, Math.floor(Number(maxSize) || DEFAULT_CACHE_LIMIT));
+    const map = new Map();
+    return {
+      get(key) {
+        if (!map.has(key)) return undefined;
+        const val = map.get(key);
+        map.delete(key);
+        map.set(key, val);
+        return val;
+      },
+      set(key, val) {
+        map.delete(key);
+        map.set(key, val);
+        while (map.size > limit) {
+          const oldest = map.keys().next().value;
+          if (oldest === undefined) break;
+          map.delete(oldest);
+        }
+      },
+      has(key) { return map.has(key); },
+      clear() { map.clear(); },
+      size() { return map.size; }
+    };
+  }
+
+  function hashStringFast(str) {
+    const s = String(str || '');
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36);
+  }
+
+  /* ------------------------------------------------------------------------
+     6. 采纳阶段单次原子写入（保证一次 Ctrl+Z 整句干净撤回）
+     ------------------------------------------------------------------------ */
+  function isTextArea(el) {
+    return Boolean(el && String(el.tagName || '').toUpperCase() === 'TEXTAREA');
+  }
+
+  function readEditorText(editorEl) {
+    if (!editorEl) return '';
+    if (isTextArea(editorEl)) return String(editorEl.value || '');
+    return String(editorEl.textContent || '').replace(/\u200B/g, '');
+  }
+
+  function placeCaretAtEnd(editorEl, doc, win) {
+    try {
+      if (isTextArea(editorEl) && typeof editorEl.setSelectionRange === 'function') {
+        const len = String(editorEl.value || '').length;
+        editorEl.setSelectionRange(len, len);
+        return;
+      }
+      if (doc && typeof doc.createRange === 'function' && win && typeof win.getSelection === 'function') {
+        const range = doc.createRange();
+        range.selectNodeContents(editorEl);
+        range.collapse(false);
+        const sel = win.getSelection();
+        sel?.removeAllRanges?.();
+        sel?.addRange?.(range);
+      }
+    } catch { }
+  }
+
+  function isCaretAtEnd(editorEl, doc, win) {
+    if (!editorEl) return false;
+    if (isTextArea(editorEl)) {
+      const len = String(editorEl.value || '').length;
+      const s = Number.isFinite(editorEl.selectionStart) ? editorEl.selectionStart : len;
+      const e = Number.isFinite(editorEl.selectionEnd) ? editorEl.selectionEnd : len;
+      return s === len && e === len;
+    }
+    const sel = win && typeof win.getSelection === 'function' ? win.getSelection() : null;
+    if (!sel || !sel.rangeCount) return true;
+    try {
+      const r = sel.getRangeAt(0);
+      if (!r || !r.collapsed) return false;
+      const anchorInside = r.startContainer === editorEl || Boolean(editorEl.contains?.(r.startContainer));
+      if (!anchorInside) return false;
+      const fullText = readEditorText(editorEl);
+      if (!fullText.length) return true;
+      if (doc && typeof doc.createRange === 'function') {
+        const tailRange = doc.createRange();
+        tailRange.selectNodeContents(editorEl);
+        tailRange.setStart(r.endContainer, r.endOffset);
+        const after = String(tailRange.toString() || '').replace(/[\u200B\r\n]/g, '');
+        return after.length === 0;
+      }
+    } catch { }
+    return true;
+  }
+
+  /**
+   * 单次原子写入编辑器：
+   * 1) 若存在宿主 Lexical 实例并暴露原子插入回调，优先在单次 editor.update 中写入；
+   * 2) 标准 Chromium / Electron 下首选单次 document.execCommand('insertText', false, text)
+   *    —— 会触发单次 beforeinput(insertText)，Lexical 将其记录为单条 history 事务，按一次 Ctrl+Z 整句撤回；
+   * 3) 若不可用，依次回退单次 beforeinput(insertText) -> ClipboardEvent('paste') -> textarea setRangeText / 文本追加。
+   * 严格保证任一通道成功后立即停止，绝不重复写入。
+   */
+  function insertTextAtomically(editorEl, text, opts = {}) {
+    const insertStr = String(text || '');
+    if (!editorEl || !insertStr) return { ok: false, channel: 'none' };
+    const doc = opts.document || editorEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    const win = opts.window || (typeof window !== 'undefined' ? window : null);
+
+    try { editorEl.focus?.({ preventScroll: true }); } catch { }
+
+    // 通道 A：textarea 优先 execCommand 保留原生撤销栈，失败回退 setRangeText
+    if (isTextArea(editorEl)) {
+      placeCaretAtEnd(editorEl, doc, win);
+      let applied = false;
+      if (doc && typeof doc.execCommand === 'function') {
+        try {
+          applied = Boolean(doc.execCommand('insertText', false, insertStr));
+        } catch { applied = false; }
+      }
+      if (applied) {
+        return { ok: true, channel: 'textarea-execCommand' };
+      }
+      const curVal = String(editorEl.value || '');
+      const start = Number.isFinite(editorEl.selectionStart) ? editorEl.selectionStart : curVal.length;
+      const end = Number.isFinite(editorEl.selectionEnd) ? editorEl.selectionEnd : curVal.length;
+      if (typeof editorEl.setRangeText === 'function') {
+        editorEl.setRangeText(insertStr, start, end, 'end');
+      } else {
+        const nextVal = curVal.slice(0, start) + insertStr + curVal.slice(end);
+        const proto = Object.getPrototypeOf(editorEl);
+        const desc = proto ? Object.getOwnPropertyDescriptor(proto, 'value') : null;
+        if (desc && typeof desc.set === 'function') desc.set.call(editorEl, nextVal);
+        else editorEl.value = nextVal;
+        placeCaretAtEnd(editorEl, doc, win);
+      }
+      try {
+        const InputEv = win?.InputEvent || (typeof InputEvent === 'function' ? InputEvent : null);
+        editorEl.dispatchEvent?.(InputEv
+          ? new InputEv('input', { bubbles: true, data: insertStr, inputType: 'insertText' })
+          : { type: 'input', target: editorEl });
+      } catch { }
+      return { ok: true, channel: 'textarea-setRangeText' };
+    }
+
+    // 通道 B：若宿主 Lexical 实例直接暴露了可调用的原子插入桥接（如单测或自定义 Lexical 封装）
+    const lexEditor = editorEl.__lexicalEditor;
+    if (lexEditor && typeof lexEditor.update === 'function' && typeof lexEditor.__agInsertText === 'function') {
+      try {
+        let inserted = false;
+        lexEditor.update(() => {
+          inserted = Boolean(lexEditor.__agInsertText(insertStr));
+        });
+        if (inserted) {
+          return { ok: true, channel: 'lexical-update' };
+        }
+      } catch { }
+    }
+
+    // 若未聚焦在末尾，先将选区折叠到末尾
+    if (!isCaretAtEnd(editorEl, doc, win)) {
+      placeCaretAtEnd(editorEl, doc, win);
+    }
+
+    // 通道 C：单次 document.execCommand('insertText', false, insertStr)
+    // 在真实 Chromium/Lexical 环境中，这会触发单次受控 beforeinput，Lexical 以单条 history 记录提交，
+    // 按一次 Ctrl+Z 即可把整句采纳文本一次性撤回。
+    if (doc && typeof doc.execCommand === 'function') {
+      try {
+        const ok = Boolean(doc.execCommand('insertText', false, insertStr));
+        if (ok) {
+          return { ok: true, channel: 'execCommand-insertText' };
+        }
+      } catch { }
+    }
+
+    // 通道 D：单次 synthetic beforeinput (insertText)
+    try {
+      const InputEv = win?.InputEvent || (typeof InputEvent === 'function' ? InputEvent : null);
+      if (InputEv && typeof editorEl.dispatchEvent === 'function') {
+        const bi = new InputEv('beforeinput', {
+          bubbles: true,
+          cancelable: true,
+          data: insertStr,
+          inputType: 'insertText'
+        });
+        editorEl.dispatchEvent(bi);
+        if (bi.defaultPrevented) {
+          return { ok: true, channel: 'beforeinput' };
+        }
+      }
+    } catch { }
+
+    // 通道 E：单次 synthetic ClipboardEvent('paste')
+    try {
+      const ClipEv = win?.ClipboardEvent || (typeof ClipboardEvent === 'function' ? ClipboardEvent : null);
+      const DT = win?.DataTransfer || (typeof DataTransfer === 'function' ? DataTransfer : null);
+      if (ClipEv && DT && typeof editorEl.dispatchEvent === 'function') {
+        const dt = new DT();
+        dt.setData('text/plain', insertStr);
+        const pasteEv = new ClipEv('paste', { bubbles: true, cancelable: true, clipboardData: dt });
+        editorEl.dispatchEvent(pasteEv);
+        if (pasteEv.defaultPrevented) {
+          return { ok: true, channel: 'clipboard-paste' };
+        }
+      }
+    } catch { }
+
+    // 通道 F：最末兜底（无 execCommand 且无框架事件拦截的纯模拟 DOM）
+    const prev = readEditorText(editorEl);
+    editorEl.textContent = prev + insertStr;
+    placeCaretAtEnd(editorEl, doc, win);
+    try {
+      const InputEv = win?.InputEvent || (typeof InputEvent === 'function' ? InputEvent : null);
+      editorEl.dispatchEvent?.(InputEv
+        ? new InputEv('input', { bubbles: true, data: insertStr, inputType: 'insertText' })
+        : { type: 'input', target: editorEl });
+    } catch { }
+    return { ok: true, channel: 'dom-fallback' };
+  }
+
+  /* ------------------------------------------------------------------------
+     7. 运行时统一打字预测控制器
+     ------------------------------------------------------------------------ */
+  function isNativeCompletionMenuOpen(editorEl, doc) {
+    try {
+      if (!editorEl) return false;
+      if (editorEl.getAttribute?.('aria-expanded') === 'true') {
+        const ctrlId = editorEl.getAttribute?.('aria-controls');
+        if (!ctrlId) return true;
+        const menu = doc?.getElementById?.(ctrlId);
+        if (menu && !menu.hidden) return true;
+      }
+      const typeahead = doc?.querySelector?.('[role="listbox"] [role="option"][aria-selected="true"], [role="option"][id^="typeahead-item-"]');
+      if (typeahead && !typeahead.closest?.('#ag-context-meter')) return true;
+    } catch { }
+    return false;
+  }
+
+  function isManagedChatEditor(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.disabled || el.readOnly) return false;
+    if (el.closest?.('#ag-context-meter, #ag-cm-host-settings-page, #ag-cm-host-composer-glow-page, [data-ag-hs-page], [role="dialog"], .settings-modal-container')) {
+      return false;
+    }
+    if (el.getAttribute?.('data-lexical-editor') === 'true' && el.getAttribute?.('contenteditable') === 'true') return true;
+    if (el.getAttribute?.('contenteditable') === 'true' && (el.getAttribute?.('role') === 'combobox' || el.closest?.('.surface-composer, [data-testid="agent-input-box"]'))) return true;
+    if (isTextArea(el) && el.closest?.('.surface-composer, [data-testid="agent-input-box"]')) return true;
+    return false;
+  }
+
+  function createTypingPredictorController(options = {}) {
+    const doc = options.document || (typeof document !== 'undefined' ? document : null);
+    const win = options.window || (typeof window !== 'undefined' ? window : null);
+    const debounceMs = Math.max(40, Math.min(2000, Number(options.debounceMs ?? DEFAULT_DEBOUNCE_MS) || DEFAULT_DEBOUNCE_MS));
+    const cooldownMs = Math.max(1000, Number(options.cooldownMs ?? DEFAULT_COOLDOWN_MS) || DEFAULT_COOLDOWN_MS);
+    const cache = createLruCache(options.cacheLimit ?? DEFAULT_CACHE_LIMIT);
+    const nowFn = typeof options.now === 'function' ? options.now : () => Date.now();
+    const setTimeoutFn = typeof options.setTimeout === 'function'
+      ? options.setTimeout
+      : (fn, ms) => (win?.setTimeout ? win.setTimeout(fn, ms) : setTimeout(fn, ms));
+    const clearTimeoutFn = typeof options.clearTimeout === 'function'
+      ? options.clearTimeout
+      : (id) => (win?.clearTimeout ? win.clearTimeout(id) : clearTimeout(id));
+
+    const getRouteId = typeof options.getRouteId === 'function' ? options.getRouteId : () => null;
+    const getRecentTurns = typeof options.getRecentTurns === 'function' ? options.getRecentTurns : () => [];
+    const getModelAlias = typeof options.getModelAlias === 'function' ? options.getModelAlias : () => undefined;
+    const isHostBusy = typeof options.isHostBusy === 'function' ? options.isHostBusy : () => false;
+    const getFxController = typeof options.getFxController === 'function' ? options.getFxController : () => null;
+    const requestPrediction = typeof options.requestPrediction === 'function' ? options.requestPrediction : null;
+    const onPredictionChange = typeof options.onPredictionChange === 'function' ? options.onPredictionChange : null;
+
+    let enabled = options.enabled !== false;
+    let started = false;
+    let disposed = false;
+    let isComposing = false;
+    let lastCompositionEndAt = 0;
+    let cooldownUntil = 0;
+    let reqSeq = 0;
+    let debounceTimer = null;
+    let inFlightController = null;
+    let inFlightKey = '';
+    let activeCacheKey = '';
+    let activeEditorEl = null;
+    const lastObservedDrafts = typeof WeakMap === 'function' ? new WeakMap() : null;
+    let pendingBeforeInputTimer = null;
+    let editorObserver = null;
+    let observedEditorEl = null;
+    let suppressMutationUntil = 0;
+
+    let activeState = {
+      editorEl: null,
+      mode: '', // 'inline' | 'followup'
+      baseDraft: '',
+      suggestion: '',
+      source: '', // 'local-phrase' | 'local-session-token' | 'cache' | 'ai'
+      model: '',
+      routeId: null,
+      shownAt: 0
+    };
+
+    const diagLog = [];
+    const metrics = {
+      aiRequestCount: 0,
+      aiSuccessCount: 0,
+      aiErrorCount: 0,
+      cacheHitCount: 0,
+      localHitCount: 0,
+      prefixConsumeCount: 0,
+      acceptCount: 0,
+      abortCount: 0,
+      followupShownCount: 0,
+      inlineShownCount: 0,
+      cooldownSkipCount: 0
+    };
+
+    function pushDiag(entry) {
+      diagLog.push({
+        at: new Date(nowFn()).toISOString(),
+        mode: entry.mode || '',
+        source: entry.source || '',
+        stage: entry.stage || '',
+        reason: entry.reason ? String(entry.reason).slice(0, 120) : '',
+        cached: Boolean(entry.cached),
+        latencyMs: Number.isFinite(entry.latencyMs) ? Math.round(entry.latencyMs) : null,
+        suggestionChars: Number(entry.suggestionChars) || 0,
+        model: entry.model || ''
+      });
+      if (diagLog.length > DEFAULT_DIAG_LIMIT) {
+        diagLog.splice(0, diagLog.length - DEFAULT_DIAG_LIMIT);
+      }
+    }
+
+    function cancelDebounce() {
+      if (debounceTimer !== null) {
+        clearTimeoutFn(debounceTimer);
+        debounceTimer = null;
+      }
+    }
+
+    function abortInFlight(reason = 'aborted') {
+      if (inFlightController) {
+        try { inFlightController.abort(reason); } catch { }
+        inFlightController = null;
+        inFlightKey = '';
+        metrics.abortCount += 1;
+      }
+    }
+
+    function syncToFxOverlay(editorEl, suggestion, mode, source) {
+      const fx = getFxController();
+      if (fx && typeof fx.setInlinePrediction === 'function') {
+        fx.setInlinePrediction(editorEl, suggestion ? { text: suggestion, mode, source } : null);
+      }
+      if (onPredictionChange) {
+        try {
+          onPredictionChange({
+            editorEl: editorEl || null,
+            suggestion: suggestion || '',
+            mode: mode || '',
+            source: source || ''
+          });
+        } catch { }
+      }
+    }
+
+    function clearActiveSuggestion(opts = {}) {
+      if (opts.cancelTimer !== false) cancelDebounce();
+      if (opts.abort !== false) {
+        reqSeq += 1;
+        abortInFlight(opts.reason || 'cleared');
+      }
+      const prevEditor = activeState.editorEl;
+      const hadSug = Boolean(activeState.suggestion);
+      activeCacheKey = '';
+      activeState = {
+        editorEl: null,
+        mode: '',
+        baseDraft: '',
+        suggestion: '',
+        source: '',
+        model: '',
+        routeId: null,
+        shownAt: 0
+      };
+      if (hadSug || prevEditor) {
+        syncToFxOverlay(prevEditor, '', '', '');
+      }
+    }
+
+    function showSuggestion(editorEl, { mode, baseDraft, suggestion, source, model, routeId }) {
+      if (!editorEl || !suggestion) return false;
+      activeState = {
+        editorEl,
+        mode,
+        baseDraft: String(baseDraft || ''),
+        suggestion: String(suggestion),
+        source: String(source || ''),
+        model: String(model || ''),
+        routeId: routeId || null,
+        shownAt: nowFn()
+      };
+      if (mode === 'followup') metrics.followupShownCount += 1;
+      else metrics.inlineShownCount += 1;
+      syncToFxOverlay(editorEl, activeState.suggestion, mode, source);
+      return true;
+    }
+
+    function canRunAiRequest(editorEl) {
+      if (disposed || !started || !enabled) return { ok: false, reason: 'disabled' };
+      if (doc?.hidden) return { ok: false, reason: 'document_hidden' };
+      if (isComposing) return { ok: false, reason: 'ime_composing' };
+      if (isHostBusy()) return { ok: false, reason: 'host_busy' };
+      if (!editorEl || !editorEl.isConnected) return { ok: false, reason: 'no_editor' };
+      if (doc?.activeElement && doc.activeElement !== editorEl && !editorEl.contains?.(doc.activeElement)) {
+        return { ok: false, reason: 'editor_not_focused' };
+      }
+      if (!isCaretAtEnd(editorEl, doc, win)) return { ok: false, reason: 'caret_not_at_end' };
+      if (isNativeCompletionMenuOpen(editorEl, doc)) return { ok: false, reason: 'native_completion_open' };
+      if (!requestPrediction) return { ok: false, reason: 'no_transport' };
+      return { ok: true, reason: '' };
+    }
+
+    function resolveEditorFromEvent(e) {
+      let target = e?.target;
+      if (!target) return null;
+      if (target.nodeType === 3) target = target.parentElement;
+      if (!target || target.nodeType !== 1) return null;
+      if (isManagedChatEditor(target)) return target;
+      const closest = target.closest?.('div[data-lexical-editor="true"][contenteditable="true"], [contenteditable="true"][role="combobox"], .surface-composer textarea');
+      return isManagedChatEditor(closest) ? closest : null;
+    }
+
+    function detachEditorObserver() {
+      if (editorObserver) {
+        try { editorObserver.disconnect(); } catch { }
+        editorObserver = null;
+      }
+      observedEditorEl = null;
+    }
+
+    function ensureEditorObserver(ed) {
+      if (!ed || !win || typeof win.MutationObserver !== 'function') return;
+      if (observedEditorEl === ed && editorObserver) return;
+      detachEditorObserver();
+      observedEditorEl = ed;
+      lastObservedDrafts?.set?.(ed, readEditorText(ed));
+      try {
+        editorObserver = new win.MutationObserver(() => {
+          if (disposed || !started || !enabled || isComposing) return;
+          if (nowFn() < suppressMutationUntil) {
+            lastObservedDrafts?.set?.(ed, readEditorText(ed));
+            return;
+          }
+          const curDraft = readEditorText(ed);
+          const prevDraft = lastObservedDrafts?.get?.(ed);
+          if (curDraft === prevDraft) return;
+          lastObservedDrafts?.set?.(ed, curDraft);
+          scheduleInlinePrediction(ed, 'editor-mutation');
+        });
+        editorObserver.observe(ed, { childList: true, subtree: true, characterData: true });
+      } catch {
+        editorObserver = null;
+      }
+    }
+
+    function findFocusedOrVisibleChatEditor() {
+      if (!doc) return null;
+      const act = doc.activeElement;
+      if (act && isManagedChatEditor(act)) return act;
+      const lex = doc.querySelector?.('div[data-lexical-editor="true"][contenteditable="true"]');
+      if (lex && isManagedChatEditor(lex)) return lex;
+      const comp = doc.querySelector?.('.surface-composer [contenteditable="true"], .surface-composer textarea');
+      if (comp && isManagedChatEditor(comp)) return comp;
+      return null;
+    }
+
+    async function runPredictionRequest(editorEl, mode, draftPrefix, triggerSource = 'typing') {
+      const gate = canRunAiRequest(editorEl);
+      if (!gate.ok) {
+        pushDiag({ mode, source: triggerSource, stage: 'skipped', reason: gate.reason });
+        return { ok: false, skipped: true, reason: gate.reason };
+      }
+
+      const routeId = getRouteId() || 'default';
+      const turns = getRecentTurns() || [];
+      const contextSummary = buildMinimalContextSummary({ turns, maxChars: DEFAULT_MAX_CONTEXT_CHARS });
+      if (mode === 'followup' && !contextSummary) {
+        pushDiag({ mode, source: triggerSource, stage: 'skipped', reason: 'no_context_for_followup' });
+        return { ok: false, skipped: true, reason: 'no_context_for_followup' };
+      }
+
+      const normPrefix = String(draftPrefix || '');
+      const ctxSig = hashStringFast(contextSummary.slice(-420));
+      const cacheKey = `${mode}|${routeId}|${ctxSig}|${normPrefix}`;
+      // 同键已在途或当前已展示相同建议时直接复用，绝不被轮询重复触发互相顶掉
+      if (inFlightController && inFlightKey === cacheKey) {
+        return { ok: true, skipped: true, reason: 'already_in_flight' };
+      }
+      if (activeState.editorEl === editorEl && activeState.suggestion && activeCacheKey === cacheKey) {
+        return { ok: true, skipped: true, reason: 'already_shown' };
+      }
+      const cached = cache.get(cacheKey);
+      if (cached !== undefined) {
+        metrics.cacheHitCount += 1;
+        pushDiag({
+          mode,
+          source: 'cache',
+          stage: cached ? 'shown' : 'abstained',
+          cached: true,
+          latencyMs: 0,
+          suggestionChars: cached.length
+        });
+        if (cached) {
+          showSuggestion(editorEl, {
+            mode,
+            baseDraft: normPrefix,
+            suggestion: cached,
+            source: 'cache',
+            model: 'cache',
+            routeId
+          });
+        }
+        return { ok: true, cached: true, suggestion: cached };
+      }
+
+      const now = nowFn();
+      if (now < cooldownUntil) {
+        metrics.cooldownSkipCount += 1;
+        pushDiag({
+          mode,
+          source: triggerSource,
+          stage: 'cooldown',
+          reason: `cooldown_${Math.ceil((cooldownUntil - now) / 1000)}s`
+        });
+        return { ok: false, skipped: true, reason: 'cooldown_active' };
+      }
+
+      // 发起 AI 请求前取消之前的在途请求
+      abortInFlight('superseded');
+      const seq = ++reqSeq;
+      const controller = typeof AbortController === 'function' ? new AbortController() : null;
+      inFlightController = controller;
+      inFlightKey = cacheKey;
+      const startedAt = nowFn();
+      const model = getModelAlias();
+      metrics.aiRequestCount += 1;
+
+      try {
+        const res = await requestPrediction({
+          mode,
+          source: 'typing-predictor',
+          cascadeId: routeId,
+          draftPrefix: normPrefix,
+          contextSummary,
+          turns,
+          model
+        }, { signal: controller?.signal });
+
+        if (inFlightController === controller) {
+          inFlightController = null;
+          inFlightKey = '';
+        }
+        const latencyMs = nowFn() - startedAt;
+
+        // 过期与状态一致性校验
+        if (disposed || !started || !enabled || seq !== reqSeq || controller?.signal?.aborted) {
+          pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'superseded_or_aborted', latencyMs });
+          return { ok: false, stale: true, reason: 'superseded_or_aborted' };
+        }
+        if (doc?.hidden || isComposing || isHostBusy()) {
+          clearActiveSuggestion({ abort: false, cancelTimer: false });
+          pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'busy_or_hidden', latencyMs });
+          return { ok: false, stale: true, reason: 'busy_or_hidden' };
+        }
+        const currentDraft = readEditorText(editorEl);
+        if ((getRouteId() || 'default') !== routeId || !isCaretAtEnd(editorEl, doc, win)) {
+          pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'route_or_caret_changed', latencyMs });
+          return { ok: false, stale: true, reason: 'route_or_caret_changed' };
+        }
+
+        if (!res || !res.ok) {
+          metrics.aiErrorCount += 1;
+          cooldownUntil = nowFn() + cooldownMs;
+          pushDiag({
+            mode,
+            source: 'ai',
+            stage: 'failed',
+            reason: res?.error || res?.reason || 'request_failed',
+            latencyMs,
+            model: res?.model || model || ''
+          });
+          return { ok: false, error: res?.error || res?.reason || 'request_failed' };
+        }
+
+        metrics.aiSuccessCount += 1;
+        const rawSuggestion = String(res.suggestion || res.rawText || '');
+        const cleaned = mode === 'inline'
+          ? parseInlineContinuation(rawSuggestion, normPrefix)
+          : parsePredictedIntent(rawSuggestion, 84);
+
+        cache.set(cacheKey, cleaned);
+
+        if (!cleaned) {
+          pushDiag({ mode, source: 'ai', stage: 'abstained', reason: res.reason || 'empty', latencyMs, model: res.model || model || '' });
+          return { ok: true, abstained: true, suggestion: '', latencyMs };
+        }
+
+        // 若请求期间用户继续敲字，尝试用顺滑前缀消解无缝衔接！
+        if (currentDraft !== normPrefix) {
+          const consumed = consumeMatchingPrefix(currentDraft, normPrefix, cleaned);
+          if (!consumed.matched || !consumed.remaining) {
+            pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'draft_diverged', latencyMs });
+            return { ok: false, stale: true, reason: 'draft_diverged' };
+          }
+          metrics.prefixConsumeCount += 1;
+          showSuggestion(editorEl, {
+            mode,
+            baseDraft: currentDraft,
+            suggestion: consumed.remaining,
+            source: 'ai',
+            model: res.model || model || '',
+            routeId
+          });
+          pushDiag({
+            mode,
+            source: 'ai',
+            stage: 'shown',
+            reason: 'prefix_consumed_inflight',
+            latencyMs,
+            suggestionChars: consumed.remaining.length,
+            model: res.model || model || ''
+          });
+          return { ok: true, suggestion: consumed.remaining, latencyMs, model: res.model || model || '' };
+        }
+
+        activeCacheKey = cacheKey;
+        showSuggestion(editorEl, {
+          mode,
+          baseDraft: normPrefix,
+          suggestion: cleaned,
+          source: 'ai',
+          model: res.model || model || '',
+          routeId
+        });
+        pushDiag({
+          mode,
+          source: 'ai',
+          stage: 'shown',
+          latencyMs,
+          suggestionChars: cleaned.length,
+          model: res.model || model || ''
+        });
+        return { ok: true, suggestion: cleaned, latencyMs, model: res.model || model || '' };
+      } catch (err) {
+        if (inFlightController === controller) {
+          inFlightController = null;
+          inFlightKey = '';
+        }
+        const latencyMs = nowFn() - startedAt;
+        if (err?.name === 'AbortError' || controller?.signal?.aborted) {
+          pushDiag({ mode, source: 'ai', stage: 'aborted', reason: 'abort_error', latencyMs });
+          return { ok: false, aborted: true, reason: 'aborted' };
+        }
+        metrics.aiErrorCount += 1;
+        cooldownUntil = nowFn() + cooldownMs;
+        pushDiag({ mode, source: 'ai', stage: 'failed', reason: err?.message || 'exception', latencyMs });
+        return { ok: false, error: err?.message || 'exception' };
+      }
+    }
+
+    function scheduleInlinePrediction(editorEl, triggerSource = 'typing') {
+      cancelDebounce();
+      if (disposed || !started || !enabled) return;
+      if (doc?.hidden || isComposing || isHostBusy()) {
+        clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'blocked_state' });
+        return;
+      }
+      const draft = readEditorText(editorEl);
+      if (!isCaretAtEnd(editorEl, doc, win) || isNativeCompletionMenuOpen(editorEl, doc)) {
+        clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'caret_or_menu' });
+        return;
+      }
+
+      // 场景 B：空框聚焦/清空时走空框追问预测（带防抖）
+      if (draft.trim() === '') {
+        clearActiveSuggestion({ abort: true, cancelTimer: false, reason: 'empty_draft' });
+        debounceTimer = setTimeoutFn(() => {
+          debounceTimer = null;
+          void runPredictionRequest(editorEl, 'followup', '', triggerSource);
+        }, debounceMs);
+        return;
+      }
+
+      // 顺滑前缀消解：已有幽灵字且用户刚刚敲下的字完全吻合幽灵字开头 -> 零闪烁零重发！
+      if (activeState.editorEl === editorEl && activeState.suggestion) {
+        const consumed = consumeMatchingPrefix(draft, activeState.baseDraft, activeState.suggestion);
+        if (consumed.matched) {
+          metrics.prefixConsumeCount += 1;
+          if (consumed.completed) {
+            clearActiveSuggestion({ abort: false, cancelTimer: true, reason: 'fully_typed' });
+          } else {
+            activeState.baseDraft = draft;
+            activeState.suggestion = consumed.remaining;
+            syncToFxOverlay(editorEl, activeState.suggestion, activeState.mode, activeState.source);
+            pushDiag({
+              mode: activeState.mode,
+              source: 'prefix-consume',
+              stage: 'consumed',
+              latencyMs: 0,
+              suggestionChars: consumed.remaining.length
+            });
+          }
+          return;
+        }
+      }
+
+      // 敲入不匹配字符：立即取消在途请求并隐藏旧幽灵字
+      clearActiveSuggestion({ abort: true, cancelTimer: false, reason: 'draft_changed' });
+
+      // 含多行换行尾时不干扰多行编辑（仅单行或最后一行有内容时预测）
+      const lastLine = draft.split('\n').pop() || '';
+      if (lastLine.trim().length < 2) return;
+
+      // 第 1 层（<5ms）：本地瞬时前缀补全兜底，秒出幽灵字
+      const tLocalStart = nowFn();
+      const turns = getRecentTurns() || [];
+      const localHit = predictLocalPrefixCompletion(lastLine, turns);
+      if (localHit && localHit.suggestion) {
+        metrics.localHitCount += 1;
+        const routeId = getRouteId() || 'default';
+        showSuggestion(editorEl, {
+          mode: 'inline',
+          baseDraft: draft,
+          suggestion: localHit.suggestion,
+          source: localHit.layer,
+          model: 'local',
+          routeId
+        });
+        pushDiag({
+          mode: 'inline',
+          source: localHit.layer,
+          stage: 'shown',
+          latencyMs: Math.max(0, nowFn() - tLocalStart),
+          suggestionChars: localHit.suggestion.length
+        });
+      }
+
+      // 第 2 层：停顿约 350ms 后发起 AI 上下文续写（如本地命中仍可被更贴合上下文的 AI 续写覆盖）
+      const snapshotDraft = draft;
+      debounceTimer = setTimeoutFn(() => {
+        debounceTimer = null;
+        if (readEditorText(editorEl) !== snapshotDraft) return;
+        void runPredictionRequest(editorEl, 'inline', snapshotDraft, triggerSource);
+      }, debounceMs);
+    }
+
+    function acceptActiveSuggestion(editorEl = null) {
+      const targetEl = editorEl || activeState.editorEl;
+      const text = activeState.suggestion;
+      if (!targetEl || !text || activeState.editorEl !== targetEl) {
+        return { ok: false, reason: 'no_active_suggestion' };
+      }
+      if (isComposing || (nowFn() - lastCompositionEndAt < IME_GRACE_MS)) {
+        return { ok: false, reason: 'ime_guard' };
+      }
+      if (!isCaretAtEnd(targetEl, doc, win)) {
+        return { ok: false, reason: 'caret_not_at_end' };
+      }
+      if (isNativeCompletionMenuOpen(targetEl, doc)) {
+        return { ok: false, reason: 'native_completion_open' };
+      }
+
+      const fx = getFxController();
+      const beforeCaret = fx?.getCaretSnapshot?.(targetEl) || null;
+      const acceptedMode = activeState.mode;
+
+      // 先清掉幽灵层与在途任务，再执行单次原子写入
+      clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'accepted' });
+      suppressMutationUntil = nowFn() + 140;
+      const writeRes = insertTextAtomically(targetEl, text, { document: doc, window: win });
+      if (!writeRes.ok) {
+        return { ok: false, reason: 'write_failed' };
+      }
+      // 同步快照避免采纳写入本身再次触发续写
+      lastObservedDrafts?.set?.(targetEl, readEditorText(targetEl));
+      lastObservedDrafts?.set?.(targetEl, readEditorText(targetEl));
+
+      metrics.acceptCount += 1;
+      pushDiag({
+        mode: acceptedMode,
+        source: writeRes.channel,
+        stage: 'accepted',
+        suggestionChars: text.length
+      });
+
+      // 触发晶化采纳扫光
+      if (fx && typeof fx.triggerAcceptSweep === 'function') {
+        try {
+          const afterCaret = fx.getCaretSnapshot?.(targetEl) || null;
+          fx.triggerAcceptSweep(targetEl, beforeCaret, afterCaret, text);
+        } catch { }
+      }
+      return { ok: true, text, channel: writeRes.channel, mode: acceptedMode };
+    }
+
+    /* 事件处理 */
+    const onCompositionStart = (e) => {
+      const ed = resolveEditorFromEvent(e);
+      if (!ed) return;
+      isComposing = true;
+      clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'compositionstart' });
+    };
+
+    const onCompositionEnd = (e) => {
+      const ed = resolveEditorFromEvent(e);
+      if (!ed) return;
+      isComposing = false;
+      lastCompositionEndAt = nowFn();
+      activeEditorEl = ed;
+      scheduleInlinePrediction(ed, 'compositionend');
+    };
+
+    const onInput = (e) => {
+      const ed = resolveEditorFromEvent(e);
+      if (!ed) return;
+      activeEditorEl = ed;
+      ensureEditorObserver(ed);
+      if (isComposing) return;
+      lastObservedDrafts?.set?.(ed, readEditorText(ed));
+      scheduleInlinePrediction(ed, 'input');
+    };
+
+    // 真实 Lexical 编辑器会 preventDefault() 拦截 beforeinput 并自行更新 DOM，
+    // 导致浏览器不再派发原生 input 事件；因此在 beforeinput 后异步检查文本快照变动即可无缝接住！
+    const onBeforeInput = (e) => {
+      const ed = resolveEditorFromEvent(e);
+      if (!ed || isComposing) return;
+      activeEditorEl = ed;
+      ensureEditorObserver(ed);
+      if (pendingBeforeInputTimer !== null) {
+        clearTimeoutFn(pendingBeforeInputTimer);
+      }
+      pendingBeforeInputTimer = setTimeoutFn(() => {
+        pendingBeforeInputTimer = null;
+        if (disposed || !started || !enabled || isComposing) return;
+        const curDraft = readEditorText(ed);
+        const prevDraft = lastObservedDrafts?.get?.(ed);
+        if (curDraft !== prevDraft) {
+          lastObservedDrafts?.set?.(ed, curDraft);
+          scheduleInlinePrediction(ed, 'beforeinput');
+        }
+      }, 16);
+    };
+
+    const onFocusIn = (e) => {
+      const ed = resolveEditorFromEvent(e);
+      if (!ed) return;
+      activeEditorEl = ed;
+      ensureEditorObserver(ed);
+      if (!enabled || disposed || !started) return;
+      if (readEditorText(ed).trim() === '' && !activeState.suggestion) {
+        scheduleInlinePrediction(ed, 'focus-empty');
+      }
+    };
+
+    const onFocusOut = (e) => {
+      if (!activeState.editorEl && !inFlightController && debounceTimer === null) return;
+      const next = e?.relatedTarget;
+      if (next && activeEditorEl && (next === activeEditorEl || activeEditorEl.contains?.(next))) return;
+      clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'focusout' });
+    };
+
+    const onSelectionChange = () => {
+      if (!activeState.editorEl || !activeState.suggestion) return;
+      if (isComposing) return;
+      if (!isCaretAtEnd(activeState.editorEl, doc, win)) {
+        clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'caret_moved_away' });
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (doc?.hidden) {
+        clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'visibility_hidden' });
+      }
+    };
+
+    const onKeyDown = (e) => {
+      if (disposed || !started || !enabled) return;
+      const ed = resolveEditorFromEvent(e);
+      if (!ed) return;
+
+      if (e.key === 'Escape' && activeState.editorEl === ed && activeState.suggestion) {
+        e.preventDefault?.();
+        e.stopPropagation?.();
+        clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'escape' });
+        return;
+      }
+
+      if (e.key === 'Enter' && !e.shiftKey) {
+        clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'send_enter' });
+        return;
+      }
+
+      const inIme = Boolean(
+        e.isComposing
+        || e.keyCode === 229
+        || isComposing
+        || (nowFn() - lastCompositionEndAt < IME_GRACE_MS)
+      );
+      if (inIme) return;
+
+      if (
+        e.key === 'Tab'
+        && !e.shiftKey
+        && !e.ctrlKey
+        && !e.altKey
+        && !e.metaKey
+        && activeState.editorEl === ed
+        && activeState.suggestion
+        && isCaretAtEnd(ed, doc, win)
+        && !isNativeCompletionMenuOpen(ed, doc)
+      ) {
+        e.preventDefault?.();
+        e.stopPropagation?.();
+        e.stopImmediatePropagation?.();
+        acceptActiveSuggestion(ed);
+      }
+    };
+
+    const onClick = (e) => {
+      if (e?.target?.closest?.('button[data-testid="send-button"]')) {
+        clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'send_click' });
+      }
+    };
+
+    function bindListeners() {
+      if (!doc || typeof doc.addEventListener !== 'function') return;
+      doc.addEventListener('compositionstart', onCompositionStart, true);
+      doc.addEventListener('compositionend', onCompositionEnd, true);
+      doc.addEventListener('beforeinput', onBeforeInput, true);
+      doc.addEventListener('input', onInput, true);
+      doc.addEventListener('focusin', onFocusIn, true);
+      doc.addEventListener('focusout', onFocusOut, true);
+      doc.addEventListener('keydown', onKeyDown, true);
+      doc.addEventListener('click', onClick, true);
+      doc.addEventListener('selectionchange', onSelectionChange);
+      doc.addEventListener('visibilitychange', onVisibilityChange);
+    }
+
+    function unbindListeners() {
+      if (!doc || typeof doc.removeEventListener !== 'function') return;
+      try { doc.removeEventListener('compositionstart', onCompositionStart, true); } catch { }
+      try { doc.removeEventListener('compositionend', onCompositionEnd, true); } catch { }
+      try { doc.removeEventListener('beforeinput', onBeforeInput, true); } catch { }
+      try { doc.removeEventListener('input', onInput, true); } catch { }
+      try { doc.removeEventListener('focusin', onFocusIn, true); } catch { }
+      try { doc.removeEventListener('focusout', onFocusOut, true); } catch { }
+      try { doc.removeEventListener('keydown', onKeyDown, true); } catch { }
+      try { doc.removeEventListener('click', onClick, true); } catch { }
+      try { doc.removeEventListener('selectionchange', onSelectionChange); } catch { }
+      try { doc.removeEventListener('visibilitychange', onVisibilityChange); } catch { }
+    }
+
+    function start() {
+      if (started && !disposed) return;
+      disposed = false;
+      started = true;
+      bindListeners();
+    }
+
+    function mount() {
+      start();
+    }
+
+    function dispose() {
+      if (disposed && !started) return;
+      if (pendingBeforeInputTimer !== null) {
+        clearTimeoutFn(pendingBeforeInputTimer);
+        pendingBeforeInputTimer = null;
+      }
+      detachEditorObserver();
+      clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'disposed' });
+      unbindListeners();
+      started = false;
+      disposed = true;
+      activeEditorEl = null;
+    }
+
+    function setEnabled(nextEnabled) {
+      const val = Boolean(nextEnabled);
+      if (val === enabled) return enabled;
+      enabled = val;
+      if (!enabled) {
+        clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'toggled_off' });
+      }
+      return enabled;
+    }
+
+    function notifyTurnCompleted(opts = {}) {
+      if (disposed || !started || !enabled) return Promise.resolve({ skipped: true, reason: 'disabled' });
+      if (doc?.hidden || isComposing || isHostBusy()) return Promise.resolve({ skipped: true, reason: 'busy_or_hidden' });
+      const ed = opts.editorEl || findFocusedOrVisibleChatEditor();
+      if (!ed) return Promise.resolve({ skipped: true, reason: 'no_editor' });
+      if (readEditorText(ed).trim() !== '') return Promise.resolve({ skipped: true, reason: 'draft_non_empty' });
+      if (opts.requireFocus !== false && doc?.activeElement && doc.activeElement !== ed && !ed.contains?.(doc.activeElement)) {
+        // 允许在助手刚完成回复时聚焦到当前空框或等待聚焦触发，若强制要求展示则跳过焦点限制
+        if (opts.forceShowWhenUnfocused !== true) {
+          return Promise.resolve({ skipped: true, reason: 'editor_not_focused' });
+        }
+      }
+      return runPredictionRequest(ed, 'followup', '', opts.source || 'turn-completed');
+    }
+
+    function notifyHostStreamingStart() {
+      clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'host_streaming' });
+    }
+
+    function notifyRouteChanged() {
+      clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'route_changed' });
+    }
+
+    return {
+      start,
+      mount,
+      dispose,
+      setEnabled,
+      isEnabled: () => enabled && started && !disposed,
+      notifyTurnCompleted,
+      notifyHostStreamingStart,
+      notifyRouteChanged,
+      triggerInlineForEditor(editorEl, source = 'manual') {
+        const ed = editorEl || findFocusedOrVisibleChatEditor();
+        if (!ed) return;
+        activeEditorEl = ed;
+        scheduleInlinePrediction(ed, source);
+      },
+      requestImmediateForTest(editorEl, mode = 'inline', source = 'test') {
+        const ed = editorEl || findFocusedOrVisibleChatEditor();
+        if (!ed) return Promise.resolve({ ok: false, reason: 'no_editor' });
+        const draft = readEditorText(ed);
+        return runPredictionRequest(ed, mode, draft, source);
+      },
+      acceptActiveSuggestion,
+      dismiss: (reason = 'manual') => clearActiveSuggestion({ abort: true, cancelTimer: true, reason }),
+      getActiveSuggestion: (editorEl = null) => {
+        if (!activeState.suggestion) return '';
+        if (editorEl && activeState.editorEl !== editorEl) return '';
+        return activeState.suggestion;
+      },
+      getState: () => ({
+        enabled,
+        started,
+        disposed,
+        isComposing,
+        inCooldown: nowFn() < cooldownUntil,
+        cooldownRemainingMs: Math.max(0, cooldownUntil - nowFn()),
+        cacheSize: cache.size(),
+        active: {
+          hasSuggestion: Boolean(activeState.suggestion),
+          mode: activeState.mode,
+          baseDraft: activeState.baseDraft,
+          suggestion: activeState.suggestion,
+          source: activeState.source,
+          model: activeState.model,
+          routeId: activeState.routeId
+        }
+      }),
+      getDiagnostics: () => ({
+        metrics: { ...metrics },
+        cacheSize: cache.size(),
+        inCooldown: nowFn() < cooldownUntil,
+        cooldownRemainingMs: Math.max(0, cooldownUntil - nowFn()),
+        recentLogs: diagLog.slice()
+      }),
+      resetCooldownForTest() {
+        cooldownUntil = 0;
+      },
+      clearCache() {
+        cache.clear();
+      }
+    };
+  }
+
+  const exportedApi = Object.freeze({
+    DEFAULT_DEBOUNCE_MS,
+    DEFAULT_COOLDOWN_MS,
+    DEFAULT_CACHE_LIMIT,
+    BUILTIN_DEV_PHRASES_ZH,
+    BUILTIN_DEV_PHRASES_EN,
+    stripCodeAndToolNoise,
+    buildMinimalContextSummary,
+    parsePredictedIntent,
+    stripPrefixOverlap,
+    parseInlineContinuation,
+    extractSessionTokensFromTurns,
+    predictLocalPrefixCompletion,
+    consumeMatchingPrefix,
+    createLruCache,
+    insertTextAtomically,
+    createTypingPredictorController
+  });
+
+  if (rootScope && typeof rootScope === 'object') {
+    rootScope.AGTypingPredictor = exportedApi;
+  }
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = exportedApi;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));
