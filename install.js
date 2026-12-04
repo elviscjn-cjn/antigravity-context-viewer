@@ -1032,12 +1032,63 @@ async function install(options = {}) {
         saveModulesConfig(modulesConfig, { stateDir });
 
         installCommitted = true;
+        const installedRendererBuildId = getRendererBuildId(path.join(__dirname, 'meter-renderer.js'));
+        let guardSyncResult = null;
         try {
           const { syncLiveRuntimeBundle, cleanupUpgradeLedgerBackups } = require('./meter-collector');
-          syncLiveRuntimeBundle(__dirname, { version: manifest.meterVersion, stateDir: options.stateDir });
+          syncLiveRuntimeBundle(__dirname, { version: manifest.meterVersion, stateDir });
           if (!options.customAsarPath && !isIsolatedTestPath(installed)) {
             cleanupUpgradeLedgerBackups({ keep: 1, stateDir });
           }
+        } catch { }
+        try {
+          const { syncGuardStateAfterInstall, refreshActiveTargetGuardAfterInstall } = require('./host-guard');
+          guardSyncResult = syncGuardStateAfterInstall({
+            stateDir,
+            targetKey,
+            targetPath: installed,
+            hostVersion: version,
+            meterVersion: manifest.meterVersion,
+            asarSha256: manifest.patchedSha256,
+            diskRendererBuildId: installedRendererBuildId
+          });
+          if (options.skipGuardRefresh !== true) {
+            const refreshRes = await refreshActiveTargetGuardAfterInstall({
+              stateDir,
+              targetKey,
+              asarPath: installed,
+              sourceDir: __dirname,
+              hostVersion: version,
+              meterVersion: manifest.meterVersion,
+              asarSha256: manifest.patchedSha256,
+              diskRendererBuildId: installedRendererBuildId,
+              registerAutostart: options.registerAutostart,
+              allowRealDaemonRestartInTest: options.allowRealDaemonRestartInTest
+            });
+            guardSyncResult = { ...guardSyncResult, refresh: refreshRes };
+          }
+        } catch { }
+        let pluginRegistration = null;
+        if (options.skipPluginRegistration !== true) {
+          try {
+            pluginRegistration = registerAntigravityPlugin({
+              sourceDir: __dirname,
+              pluginDir: options.pluginDir,
+              homeDir: options.homeDir
+            });
+          } catch (regErr) {
+            pluginRegistration = {
+              registered: false,
+              error: regErr?.message || String(regErr)
+            };
+          }
+        }
+        manifest.pluginRegistration = pluginRegistration;
+        if (guardSyncResult) {
+          manifest.guardSync = guardSyncResult;
+        }
+        try {
+          fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
         } catch { }
         const hotInjectReport = options.noHotInject
           ? { ok: false, reason: 'skipped_by_option', windowCount: 0, injectedCount: 0, windows: [] }
@@ -1127,8 +1178,161 @@ if (require.main === module) {
     });
 }
 
+const PLUGIN_MANAGED_MARKER_FILE = '.managed-by-context-meter';
+
+function normalizeDirForCompare(dirPath, platform = process.platform) {
+  const resolved = path.resolve(String(dirPath || ''));
+  return platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+function isPathInsideDir(baseDir, candidatePath, platform = process.platform) {
+  const normBase = normalizeDirForCompare(baseDir, platform);
+  const normCand = normalizeDirForCompare(candidatePath, platform);
+  if (normCand === normBase) return false;
+  const prefix = normBase.endsWith(path.sep) ? normBase : normBase + path.sep;
+  return normCand.startsWith(prefix);
+}
+
+/**
+ * 将当前插件清单 (plugin.json) 与 Logo 图标注册到 Antigravity 官方 Plugins 目录，
+ * 使客户端「Plugins > Installed」列表展示名称、版本号与成品图标。
+ * 严格保护同目录及含 .git / package.json 的旧源码仓库目录不被覆盖或破坏。
+ */
+function registerAntigravityPlugin(options = {}) {
+  const platform = options.platform || process.platform;
+  const sourceDir = path.resolve(String(options.sourceDir || __dirname));
+  const homeDir = options.homeDir || os.homedir();
+  const pluginDirRaw = options.pluginDir
+    || process.env.AG_METER_PLUGIN_DIR
+    || path.join(homeDir, '.gemini', 'config', 'plugins', 'context-meter');
+  const pluginDir = path.resolve(String(pluginDirRaw));
+
+  if (normalizeDirForCompare(sourceDir, platform) === normalizeDirForCompare(pluginDir, platform)) {
+    return {
+      registered: true,
+      skippedSameDir: true,
+      pluginDir
+    };
+  }
+
+  // 保护已有源码仓库目录（含 .git 或 package.json，例如用户本机遗留的旧版 git 克隆目录）：不删不改，返回明确提示与手动迁移命令
+  const hasGitDir = fs.existsSync(path.join(pluginDir, '.git'));
+  const hasPkgJson = fs.existsSync(path.join(pluginDir, 'package.json'));
+  if (fs.existsSync(pluginDir) && (hasGitDir || hasPkgJson)) {
+    let existingVersion = null;
+    try {
+      const existingManifest = JSON.parse(fs.readFileSync(path.join(pluginDir, 'plugin.json'), 'utf8'));
+      if (existingManifest && typeof existingManifest.version === 'string') {
+        existingVersion = existingManifest.version.trim();
+      }
+    } catch { }
+    const verLabel = existingVersion || '旧版本';
+    const backupDir = `${pluginDir}.backup-${verLabel}`;
+    const manualMigrationCommand = platform === 'win32'
+      ? `Rename-Item -Path "${pluginDir}" -NewName "${path.basename(backupDir)}"; node "${path.join(sourceDir, 'cli.js')}" install`
+      : `mv "${pluginDir}" "${backupDir}" && node "${path.join(sourceDir, 'cli.js')}" install`;
+    return {
+      registered: false,
+      skipped: true,
+      repoProtected: true,
+      reason: 'repo_occupied_protected',
+      pluginDir,
+      existingVersion,
+      warning: `插件注册目录被旧源码仓库占用，客户端列表版本将停留在 ${verLabel}`,
+      manualMigrationCommand
+    };
+  }
+
+  const manifestSrcPath = path.join(sourceDir, 'plugin.json');
+  if (!fs.existsSync(manifestSrcPath)) {
+    return {
+      registered: false,
+      reason: 'source_plugin_json_missing',
+      pluginDir,
+      error: `未找到插件清单文件: ${manifestSrcPath}`
+    };
+  }
+
+  let manifestObj = null;
+  try {
+    manifestObj = JSON.parse(fs.readFileSync(manifestSrcPath, 'utf8'));
+  } catch (err) {
+    return {
+      registered: false,
+      reason: 'source_plugin_json_invalid',
+      pluginDir,
+      error: `插件清单 JSON 解析失败: ${err?.message || err}`
+    };
+  }
+
+  const copiedFiles = [];
+  fs.mkdirSync(pluginDir, { recursive: true });
+  const manifestDstPath = path.join(pluginDir, 'plugin.json');
+  fs.copyFileSync(manifestSrcPath, manifestDstPath);
+  copiedFiles.push('plugin.json');
+
+  const logoRel = typeof manifestObj?.logo === 'string' ? manifestObj.logo.trim() : '';
+  let logoCopied = false;
+  if (logoRel) {
+    if (path.isAbsolute(logoRel) || logoRel.split(/[\\/]+/).includes('..')) {
+      return {
+        registered: false,
+        reason: 'logo_path_out_of_bounds',
+        pluginDir,
+        error: `plugin.json 中的 logo 路径非法越界: ${logoRel}`
+      };
+    }
+    const logoSrc = path.resolve(sourceDir, logoRel);
+    const logoDst = path.resolve(pluginDir, logoRel);
+    if (!isPathInsideDir(sourceDir, logoSrc, platform) || !isPathInsideDir(pluginDir, logoDst, platform)) {
+      return {
+        registered: false,
+        reason: 'logo_path_out_of_bounds',
+        pluginDir,
+        error: `plugin.json 中的 logo 路径越界: ${logoRel}`
+      };
+    }
+    if (!fs.existsSync(logoSrc)) {
+      return {
+        registered: false,
+        reason: 'logo_source_missing',
+        pluginDir,
+        error: `未找到插件图标文件: ${logoSrc}`
+      };
+    }
+    fs.mkdirSync(path.dirname(logoDst), { recursive: true });
+    fs.copyFileSync(logoSrc, logoDst);
+    copiedFiles.push(logoRel.replace(/\\/g, '/'));
+    logoCopied = true;
+  }
+
+  let managed = false;
+  if (!fs.existsSync(path.join(pluginDir, '.git')) && !fs.existsSync(path.join(pluginDir, 'package.json'))) {
+    const markerPath = path.join(pluginDir, PLUGIN_MANAGED_MARKER_FILE);
+    const markerPayload = {
+      managedBy: 'antigravity-context-viewer',
+      version: String(manifestObj?.version || ''),
+      registeredAt: new Date().toISOString()
+    };
+    fs.writeFileSync(markerPath, JSON.stringify(markerPayload, null, 2) + '\n', 'utf8');
+    copiedFiles.push(PLUGIN_MANAGED_MARKER_FILE);
+    managed = true;
+  }
+
+  return {
+    registered: true,
+    managed,
+    pluginDir,
+    version: String(manifestObj?.version || ''),
+    displayName: String(manifestObj?.displayName || ''),
+    logoCopied,
+    files: copiedFiles
+  };
+}
+
 module.exports = {
   install,
+  registerAntigravityPlugin,
   findAsarPath,
   tryHotInject,
   tryHotInjectDetailed,

@@ -1724,6 +1724,7 @@ async function runWatchDaemon(options = {}) {
   let activeBundleBuildId = options.expectedBuildId !== undefined
     ? options.expectedBuildId
     : (options.expectedBundleBuildId !== undefined ? options.expectedBundleBuildId : getWatchBundleBuildId(rootDir));
+  const startupBundleBuildId = activeBundleBuildId;
   const startupHostBuildId = getHostCoreBuildId(rootDir);
   const startedAtIso = new Date().toISOString();
 
@@ -2315,7 +2316,9 @@ async function runWatchDaemon(options = {}) {
 
       const staged = getStagedLiveRuntime({ stateDir });
       const stagedScript = staged && compareVersions(staged.version, expectedVersion) > 0 ? path.join(staged.dir, 'cli.js') : null;
-      if (stagedScript || (startupHostBuildId && currentHostBuildId && currentHostBuildId !== startupHostBuildId)) {
+      const hostCoreChanged = Boolean(startupHostBuildId && currentHostBuildId && currentHostBuildId !== startupHostBuildId);
+      const bundleChangedForPersistent = Boolean(isPersistent && startupBundleBuildId && currentBundleBuildId && currentBundleBuildId !== startupBundleBuildId);
+      if (stagedScript || hostCoreChanged || bundleChangedForPersistent) {
         const isTestEnv = process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test';
         const shouldSelfReload = options.selfReloadOnHostChange === true ||
           (!isTestEnv && options.selfReloadOnHostChange !== false && maxCycles === Infinity);
@@ -2651,6 +2654,18 @@ async function runWatchDaemon(options = {}) {
         }
       } catch {}
 
+      let officialPluginEnabled = true;
+      try {
+        const { readOfficialPluginEnabledState } = require('./host-guard');
+        const officialPluginState = readOfficialPluginEnabledState({
+          configPath: options.officialConfigPath,
+          homeDir: options.homeDir
+        });
+        if (officialPluginState && officialPluginState.enabled === false) {
+          officialPluginEnabled = false;
+        }
+      } catch {}
+
       if (!meterEnabled) {
         const didDispose = await hotDisposeFn();
         if (didDispose) disposedCount++;
@@ -2708,21 +2723,28 @@ async function runWatchDaemon(options = {}) {
         );
 
         if (needsBridge || needsInject) {
-          const bridgePrep = await ensureBridgeFn(live);
-          const report = await hotInjectFn({
-            source: 'cli-watch',
-            liveInfo: bridgePrep?.liveInfo || null,
-            liveVerified: Boolean(bridgePrep?.ready && bridgePrep?.liveInfo),
-            preferLiveHost: Boolean(bridgePrep?.ready && bridgePrep?.backendSource === 'live-host'),
-            clearStaleLiveBridge: Boolean(bridgePrep?.clearStaleLiveBridge)
-          });
-          if (report?.ok) {
-            injectedCount += Number(report.injectedCount || 1);
-            if (bridgePrep?.previousLiveInfo) {
-              await shutdownLiveHostGracefully(bridgePrep.previousLiveInfo);
+          // 当用户在官方 Plugins 页已关闭本插件时，保持 live-host 在线供页面哨兵监听恢复，但不再强制重复热挂载 UI
+          if (!officialPluginEnabled) {
+            if (needsBridge) {
+              await ensureBridgeFn(live);
             }
-          } else if (bridgePrep && !bridgePrep.reused && bridgePrep.liveInfo) {
-            await rollbackPreparedLiveBridge(bridgePrep);
+          } else {
+            const bridgePrep = await ensureBridgeFn(live);
+            const report = await hotInjectFn({
+              source: 'cli-watch',
+              liveInfo: bridgePrep?.liveInfo || null,
+              liveVerified: Boolean(bridgePrep?.ready && bridgePrep?.liveInfo),
+              preferLiveHost: Boolean(bridgePrep?.ready && bridgePrep?.backendSource === 'live-host'),
+              clearStaleLiveBridge: Boolean(bridgePrep?.clearStaleLiveBridge)
+            });
+            if (report?.ok) {
+              injectedCount += Number(report.injectedCount || 1);
+              if (bridgePrep?.previousLiveInfo) {
+                await shutdownLiveHostGracefully(bridgePrep.previousLiveInfo);
+              }
+            } else if (bridgePrep && !bridgePrep.reused && bridgePrep.liveInfo) {
+              await rollbackPreparedLiveBridge(bridgePrep);
+            }
           }
         }
       }
@@ -3731,6 +3753,7 @@ async function main() {
       manifest = await install({
         path: customPath,
         backup: customBackup,
+        stateDir: resolvedStateDir || undefined,
         force: isForce,
         allowIntegrityOverride: isForceMacAsar,
         hotInjectOptions,
@@ -3761,12 +3784,22 @@ async function main() {
     );
     console.log(`插件 v${manifest.meterVersion} 安装完成 (Antigravity 宿主 v${manifest.version})`);
     console.log(`ASAR 持久化注入完成: ${manifest.installed} (校验 ${manifest.originalFilesVerified} 个原文件)`);
+    if (manifest.pluginRegistration?.repoProtected && manifest.pluginRegistration.warning) {
+      console.warn(`提示: ${manifest.pluginRegistration.warning}`);
+      if (manifest.pluginRegistration.manualMigrationCommand) {
+        console.warn(`   如需迁移为受管注册，请手动确认并执行: ${manifest.pluginRegistration.manualMigrationCommand}`);
+      }
+    }
     const { loadModulesConfig, inspectDiskModules } = require('./modules-config');
-    const cfg = loadModulesConfig();
-    if (cfg?.modules?.hostGuard?.enabled === true) {
+    const cfg = loadModulesConfig(resolvedStateDir ? { stateDir: resolvedStateDir } : {});
+    if (cfg?.modules?.hostGuard?.enabled === true && !manifest.guardSync?.refresh?.refreshed) {
       try {
         const { refreshHostGuardAfterUpgrade } = require('./host-guard');
-        await refreshHostGuardAfterUpgrade({ asarPath: manifest.installed });
+        await refreshHostGuardAfterUpgrade({
+          asarPath: manifest.installed,
+          stateDir: resolvedStateDir || undefined,
+          sourceDir: __dirname
+        });
       } catch {}
     }
     const disk = inspectDiskModules(manifest.installed);

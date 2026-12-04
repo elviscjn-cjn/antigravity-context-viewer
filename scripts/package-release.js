@@ -66,6 +66,8 @@ const COMMON_FILES = [
   'unlock/agy-cli/apply.sh',
   'unlock/agy-cli/verify_tui.py',
   'package.json',
+  'plugin.json',
+  'assets/logo.png',
   'README.md',
   'README.en.md',
   'README.ja.md',
