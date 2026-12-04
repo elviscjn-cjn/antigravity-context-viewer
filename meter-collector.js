@@ -5929,6 +5929,52 @@ function sanitizeTypingPredictionFxPrefs(raw) {
   };
 }
 
+const DYNAMIC_BG_DEFAULTS = Object.freeze({
+  dynamicBgEnabled: false,
+  dynamicBgColorLogo: true,
+  dynamicBgScope: 'canvas',
+  dynamicBgSpread: 'top',
+  dynamicBgAmbientTint: true,
+  dynamicBgTranslucentBubbles: true,
+  dynamicBgIntensity: 1.0,
+  dynamicBgSpeed: 1.0,
+  dynamicBgSpatialLag: 0.24,
+  dynamicBgDepth: 0.56,
+  dynamicBgDotPitch: 8.5,
+  dynamicBgDotGlow: 1.0,
+  dynamicBgDotDuration: 2.0
+});
+
+const DYNAMIC_BG_KEYS = Object.freeze(Object.keys(DYNAMIC_BG_DEFAULTS));
+
+function sanitizeDynamicBgPrefs(raw) {
+  const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+  const validScopes = new Set(['canvas', 'full']);
+  const validSpreads = new Set(['top', 'wide']);
+  const clampNum = (val, min, max, fallback, decimals) => {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    const c = Math.min(max, Math.max(min, n));
+    const f = Math.pow(10, decimals);
+    return Math.round(c * f) / f;
+  };
+  return {
+    dynamicBgEnabled: typeof src.dynamicBgEnabled === 'boolean' ? src.dynamicBgEnabled : DYNAMIC_BG_DEFAULTS.dynamicBgEnabled,
+    dynamicBgColorLogo: typeof src.dynamicBgColorLogo === 'boolean' ? src.dynamicBgColorLogo : DYNAMIC_BG_DEFAULTS.dynamicBgColorLogo,
+    dynamicBgScope: validScopes.has(src.dynamicBgScope) ? src.dynamicBgScope : DYNAMIC_BG_DEFAULTS.dynamicBgScope,
+    dynamicBgSpread: validSpreads.has(src.dynamicBgSpread) ? src.dynamicBgSpread : DYNAMIC_BG_DEFAULTS.dynamicBgSpread,
+    dynamicBgAmbientTint: typeof src.dynamicBgAmbientTint === 'boolean' ? src.dynamicBgAmbientTint : DYNAMIC_BG_DEFAULTS.dynamicBgAmbientTint,
+    dynamicBgTranslucentBubbles: typeof src.dynamicBgTranslucentBubbles === 'boolean' ? src.dynamicBgTranslucentBubbles : DYNAMIC_BG_DEFAULTS.dynamicBgTranslucentBubbles,
+    dynamicBgIntensity: clampNum(src.dynamicBgIntensity, 0.4, 1.6, DYNAMIC_BG_DEFAULTS.dynamicBgIntensity, 2),
+    dynamicBgSpeed: clampNum(src.dynamicBgSpeed, 0.4, 2.2, DYNAMIC_BG_DEFAULTS.dynamicBgSpeed, 2),
+    dynamicBgSpatialLag: clampNum(src.dynamicBgSpatialLag, 0.0, 0.55, DYNAMIC_BG_DEFAULTS.dynamicBgSpatialLag, 2),
+    dynamicBgDepth: clampNum(src.dynamicBgDepth, 0.30, 0.85, DYNAMIC_BG_DEFAULTS.dynamicBgDepth, 2),
+    dynamicBgDotPitch: clampNum(src.dynamicBgDotPitch, 5, 12, DYNAMIC_BG_DEFAULTS.dynamicBgDotPitch, 1),
+    dynamicBgDotGlow: clampNum(src.dynamicBgDotGlow, 0.5, 1.8, DYNAMIC_BG_DEFAULTS.dynamicBgDotGlow, 2),
+    dynamicBgDotDuration: clampNum(src.dynamicBgDotDuration, 1.0, 3.5, DYNAMIC_BG_DEFAULTS.dynamicBgDotDuration, 1)
+  };
+}
+
 function getPluginSettings(options = {}) {
   const targetDir = typeof options === 'string'
     ? options
@@ -5956,6 +6002,13 @@ function getPluginSettings(options = {}) {
   const sessionCockpitLayout = sanitizeSessionCockpitLayout(uiPrefs.sessionCockpitLayout) || null;
   const composerGlow = sanitizeComposerGlowPrefs(uiPrefs.composerGlow);
   const typingPredictionFx = sanitizeTypingPredictionFxPrefs(uiPrefs.typingPredictionFx);
+  const rawDynamicBgFromPrefs = {
+    ...(uiPrefs.dynamicBg && typeof uiPrefs.dynamicBg === 'object' && !Array.isArray(uiPrefs.dynamicBg) ? uiPrefs.dynamicBg : {})
+  };
+  for (const k of DYNAMIC_BG_KEYS) {
+    if (uiPrefs[k] !== undefined) rawDynamicBgFromPrefs[k] = uiPrefs[k];
+  }
+  const dynamicBg = sanitizeDynamicBgPrefs(rawDynamicBgFromPrefs);
 
   // 正交双字段及无损旧字段映射
   const resolvedTopbarMode = (() => {
@@ -6027,6 +6080,8 @@ function getPluginSettings(options = {}) {
     sessionCockpitLayout,
     composerGlow,
     typingPredictionFx,
+    dynamicBg,
+    ...dynamicBg,
     autoCheckUpdate: uiPrefs.autoCheckUpdate === true,
     allowBetaUpdates: uiPrefs.allowBetaUpdates === true,
     dockPosition: validDockPositions.has(uiPrefs.dockPosition) ? uiPrefs.dockPosition : 'flow',
@@ -6494,6 +6549,43 @@ function savePluginSettings(payload = {}, options = {}) {
         ...rawTypingPredictionFx
       };
       topLevelUiPrefs.typingPredictionFx = sanitizeTypingPredictionFxPrefs(mergedTfx);
+    }
+  }
+  const rawDynamicBgObj = payload.dynamicBg !== undefined
+    ? payload.dynamicBg
+    : payload.uiPreferences?.dynamicBg;
+  const flatDynamicBgPatch = {};
+  let hasFlatDynamicBg = false;
+  for (const k of DYNAMIC_BG_KEYS) {
+    if (payload[k] !== undefined) {
+      flatDynamicBgPatch[k] = payload[k];
+      hasFlatDynamicBg = true;
+    } else if (payload.uiPreferences && payload.uiPreferences[k] !== undefined) {
+      flatDynamicBgPatch[k] = payload.uiPreferences[k];
+      hasFlatDynamicBg = true;
+    }
+  }
+  if (rawDynamicBgObj !== undefined || hasFlatDynamicBg) {
+    if (rawDynamicBgObj === null && !hasFlatDynamicBg) {
+      const resetDbg = sanitizeDynamicBgPrefs(DYNAMIC_BG_DEFAULTS);
+      topLevelUiPrefs.dynamicBg = resetDbg;
+      Object.assign(topLevelUiPrefs, resetDbg);
+    } else {
+      const existingDbg = {};
+      if (settings.uiPreferences?.dynamicBg && typeof settings.uiPreferences.dynamicBg === 'object' && !Array.isArray(settings.uiPreferences.dynamicBg)) {
+        Object.assign(existingDbg, settings.uiPreferences.dynamicBg);
+      }
+      for (const k of DYNAMIC_BG_KEYS) {
+        if (settings.uiPreferences?.[k] !== undefined) existingDbg[k] = settings.uiPreferences[k];
+      }
+      const mergedDbg = {
+        ...existingDbg,
+        ...(rawDynamicBgObj && typeof rawDynamicBgObj === 'object' && !Array.isArray(rawDynamicBgObj) ? rawDynamicBgObj : {}),
+        ...flatDynamicBgPatch
+      };
+      const cleanDbg = sanitizeDynamicBgPrefs(mergedDbg);
+      topLevelUiPrefs.dynamicBg = cleanDbg;
+      Object.assign(topLevelUiPrefs, cleanDbg);
     }
   }
   const incomingUiPrefs = (payload.uiPreferences && typeof payload.uiPreferences === 'object' && !Array.isArray(payload.uiPreferences))
@@ -15727,6 +15819,8 @@ module.exports = {
   sanitizeComposerGlowPrefs,
   TYPING_PREDICTION_FX_DEFAULTS,
   sanitizeTypingPredictionFxPrefs,
+  DYNAMIC_BG_DEFAULTS,
+  sanitizeDynamicBgPrefs,
   sanitizeContextPreferenceEntry,
   resolveCliExecutable,
   resolveCliWorkspace,

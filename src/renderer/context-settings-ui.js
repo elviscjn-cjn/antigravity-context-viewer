@@ -40,6 +40,15 @@ const {
     return null;
   }
 
+  function resolveDynamicBgHelper() {
+    if (typeof globalThis !== 'undefined' && globalThis.AGDynamicBg) return globalThis.AGDynamicBg;
+    if (typeof window !== 'undefined' && window.AGDynamicBg) return window.AGDynamicBg;
+    if (typeof require === 'function') {
+      try { return require('./dynamic-bg.js'); } catch { }
+    }
+    return null;
+  }
+
   function byId(root, id) {
     if (!root || !id) return null;
     if (typeof root.getElementById === 'function') {
@@ -2556,7 +2565,7 @@ svg[hidden] {
 #ag-ns-header-hub[hidden] {
   display: none !important;
 }
-` + (typeof AG_UI_FEEDBACK_CSS === 'string' ? ('\n' + AG_UI_FEEDBACK_CSS) : '') + (resolveTypingPredictionFxHelper()?.buildTypingPredictionSettingsCss?.() || '');
+` + (typeof AG_UI_FEEDBACK_CSS === 'string' ? ('\n' + AG_UI_FEEDBACK_CSS) : '') + (resolveTypingPredictionFxHelper()?.buildTypingPredictionSettingsCss?.() || '') + (resolveDynamicBgHelper()?.buildDynamicBgSettingsCss?.() || '');
   }
 
   function buildNativeSettingsPageHtml() {
@@ -2798,7 +2807,7 @@ svg[hidden] {
       </div>
     </div>
   </div>
-` + (resolveTypingPredictionFxHelper()?.buildTypingPredictionSettingsHtml?.() || '') + `
+` + (resolveTypingPredictionFxHelper()?.buildTypingPredictionSettingsHtml?.() || '') + (resolveDynamicBgHelper()?.buildDynamicBgSettingsHtml?.() || '') + `
 
   <!-- 子页 2：顶栏与胶囊 -->
   <div id="ag-ns-sec-topbar" class="ag-ns-group" data-group-area="topbar" data-ag-ns-subpage="topbar" hidden>
@@ -4465,6 +4474,26 @@ svg[hidden] {
         }
       });
     }
+
+    var dbgHelper = resolveDynamicBgHelper();
+    if (dbgHelper && typeof dbgHelper.initDynamicBgSettings === 'function') {
+      dbgHelper.initDynamicBgSettings(root, {
+        onPatch: function (patch) {
+          if (typeof callbacks?.onDynamicBgChange === 'function') {
+            callbacks.onDynamicBgChange(patch);
+          } else {
+            onSettingChange('dynamicBgPatch', patch);
+          }
+        },
+        onReset: function () {
+          if (typeof callbacks?.onDynamicBgReset === 'function') {
+            callbacks.onDynamicBgReset();
+          } else {
+            onAction('resetDynamicBg', null);
+          }
+        }
+      });
+    }
   }
 
   // 太阳 / 月亮切换的粒子爆发：只动 transform 与 opacity；减少动态效果时不生成粒子
@@ -4929,6 +4958,13 @@ svg[hidden] {
     var tfxHelper = resolveTypingPredictionFxHelper();
     if (tfxHelper && typeof tfxHelper.renderTypingPredictionSettings === 'function' && settings.typingPredictionFx) {
       tfxHelper.renderTypingPredictionSettings(root, settings.typingPredictionFx, {
+        lang: data.lang || settings.panelLanguage || 'zh-CN'
+      });
+    }
+
+    var dbgHelper = resolveDynamicBgHelper();
+    if (dbgHelper && typeof dbgHelper.renderDynamicBgSettings === 'function' && settings.dynamicBg) {
+      dbgHelper.renderDynamicBgSettings(root, settings.dynamicBg, {
         lang: data.lang || settings.panelLanguage || 'zh-CN'
       });
     }
@@ -8454,6 +8490,16 @@ svg[hidden] {
       });
       for (var tfi = 0; tfi < tfxEntries.length; tfi++) {
         add(tfxEntries[tfi]);
+      }
+    }
+    var dbgHelperForSearch = resolveDynamicBgHelper();
+    if (dbgHelperForSearch && typeof dbgHelperForSearch.buildDynamicBgSearchEntries === 'function') {
+      var dbgEntries = dbgHelperForSearch.buildDynamicBgSearchEntries({
+        tx: tx,
+        sectionTitle: tx('dynamicBg.group.title', '动态光学背景')
+      });
+      for (var dbi = 0; dbi < dbgEntries.length; dbi++) {
+        add(dbgEntries[dbi]);
       }
     }
     add({

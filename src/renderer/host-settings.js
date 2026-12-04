@@ -1479,6 +1479,20 @@ function createHostSettingsController(deps = {}) {
       }
       return;
     }
+    if (expandTarget === 'dbg-advanced') {
+      const advBody = findElInPage('ag-dbg-advanced-body');
+      const advBtn = findElInPage('ag-dbg-toggle-advanced');
+      const advLbl = findElInPage('ag-dbg-toggle-advanced-label');
+      if (advBody) advBody.hidden = false;
+      if (advBtn) {
+        advBtn.setAttribute?.('aria-expanded', 'true');
+        if (advLbl) {
+          const collapseTxt = advBtn.getAttribute?.('data-label-collapse') || t('dynamicBg.advanced.collapse');
+          if (collapseTxt && collapseTxt !== 'dynamicBg.advanced.collapse') advLbl.textContent = collapseTxt;
+        }
+      }
+      return;
+    }
     if (expandTarget === 'ac-rules-details') {
       const det = findElInPage('ag-ns-sec-accounts');
       if (det) det.open = true;

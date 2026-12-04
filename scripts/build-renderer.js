@@ -93,12 +93,15 @@ function buildRenderer(options = {}) {
   const composerGlow = readVerifiedRendererSource(effComposerGlowDir, 'composer-glow.js').trim();
   const effTypingPredictionFxDir = fs.existsSync(path.join(effSrcDir, 'typing-prediction-fx.js')) ? effSrcDir : srcDir;
   const typingPredictionFx = readVerifiedRendererSource(effTypingPredictionFxDir, 'typing-prediction-fx.js').trim();
+  const effDynamicBgDir = fs.existsSync(path.join(effSrcDir, 'dynamic-bg.js')) ? effSrcDir : srcDir;
+  const dynamicBg = readVerifiedRendererSource(effDynamicBgDir, 'dynamic-bg.js').trim();
   const effSidebarAccountDir = fs.existsSync(path.join(effSrcDir, 'sidebar-account.js')) ? effSrcDir : srcDir;
   const sidebarAccount = readVerifiedRendererSource(effSidebarAccountDir, 'sidebar-account.js').trim();
   if (!contextSettingsUi) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effSrcDir, 'context-settings-ui.js'));
   if (!hostSettings) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effSrcDir, 'host-settings.js'));
   if (!composerGlow) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effComposerGlowDir, 'composer-glow.js'));
   if (!typingPredictionFx) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effTypingPredictionFxDir, 'typing-prediction-fx.js'));
+  if (!dynamicBg) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effDynamicBgDir, 'dynamic-bg.js'));
   if (!sidebarAccount) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effSrcDir, 'sidebar-account.js'));
   const trendPulse = readVerifiedRendererSource(effSrcDir, 'trend-pulse.js').trim();
   const contextInspector = readVerifiedRendererSource(effSrcDir, 'context-inspector.js').trim();  const executionTrace = readVerifiedRendererSource(effSrcDir, 'execution-trace.js').trim();
@@ -181,6 +184,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_HOST_SETTINGS_MODULE */', () => hostSettings)
     .replace('  /* @INSERT_COMPOSER_GLOW_MODULE */', () => composerGlow)
     .replace('  /* @INSERT_TYPING_PREDICTION_FX_MODULE */', () => typingPredictionFx)
+    .replace('  /* @INSERT_DYNAMIC_BG_MODULE */', () => dynamicBg)
     .replace('  /* @INSERT_SIDEBAR_ACCOUNT_MODULE */', () => sidebarAccount)
     .replace('  /* @INSERT_SIDEBAR_QUICK_PIN_MODULE */', () => sidebarQuickPin)
     .replace('  /* @INSERT_TREND_PULSE_MODULE */', () => trendPulse)

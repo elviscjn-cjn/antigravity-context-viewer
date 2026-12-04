@@ -110,8 +110,17 @@
         } catch { }
       });
       // 同步清理旧实例遗留的自有辅助容器与遮罩属性，防止热重载后残留 visibility:hidden 导致纯黑内容区
-      document.querySelectorAll('[data-om-aux-stage], [data-om-aux-fallback-host], #ag-aux-native-tab-wrap, [data-ag-composer-glow], #ag-composer-glow-styles, [data-ag-typing-fx], #ag-typing-fx-styles').forEach(node => {
+      document.querySelectorAll('[data-om-aux-stage], [data-om-aux-fallback-host], #ag-aux-native-tab-wrap, [data-ag-composer-glow], #ag-composer-glow-styles, [data-ag-typing-fx], #ag-typing-fx-styles, [data-ag-dynamic-bg], #ag-dynamic-bg-styles, #ag-dynamic-bg-canvas').forEach(node => {
         try { node.remove?.(); } catch { }
+      });
+      document.documentElement?.classList?.remove?.('ag-dynbg-active', 'ag-dynbg-scope-canvas', 'ag-dynbg-scope-full', 'ag-dynbg-ambient-tint', 'ag-dynbg-translucent-bubbles');
+      document.documentElement?.style?.removeProperty?.('--ag-aurora-rgb');
+      document.documentElement?.style?.removeProperty?.('--ag-aurora-alpha');
+      document.querySelectorAll('[data-ag-dynbg-orig-logo="true"]').forEach(node => {
+        try {
+          if (node.style && node.style.display === 'none') node.style.display = '';
+          node.removeAttribute?.('data-ag-dynbg-orig-logo');
+        } catch { }
       });
       document.querySelectorAll('[data-ag-aux-native-occluded="true"]').forEach(node => {
         try { node.removeAttribute?.('data-ag-aux-native-occluded'); } catch { }
@@ -1363,6 +1372,9 @@
       }
       if (!targetNode && typeof typingPredictionFxCtrl !== 'undefined' && typingPredictionFxCtrl && typeof typingPredictionFxCtrl.notifyThemeChange === 'function') {
         typingPredictionFxCtrl.notifyThemeChange();
+      }
+      if (!targetNode && typeof dynamicBgCtrl !== 'undefined' && dynamicBgCtrl && typeof dynamicBgCtrl.notifyThemeChange === 'function') {
+        dynamicBgCtrl.notifyThemeChange();
       }
       if (!targetNode && typeof hostSettingsCtrl !== 'undefined' && hostSettingsCtrl && typeof hostSettingsCtrl.getComposerGlowPageRoot === 'function') {
         const cgRoot = hostSettingsCtrl.getComposerGlowPageRoot();
@@ -12597,6 +12609,9 @@
         if (typeof typingPredictionFxCtrl !== 'undefined' && typingPredictionFxCtrl && typeof typingPredictionFxCtrl.syncTargets === 'function') {
           typingPredictionFxCtrl.syncTargets();
         }
+        if (typeof dynamicBgCtrl !== 'undefined' && dynamicBgCtrl && typeof dynamicBgCtrl.syncTargets === 'function') {
+          dynamicBgCtrl.syncTargets();
+        }
       } catch { }
     }
   }
@@ -13265,6 +13280,9 @@
       }
       if (typeof typingPredictionFxCtrl !== 'undefined' && typingPredictionFxCtrl && typeof typingPredictionFxCtrl.setChatViewHidden === 'function') {
         typingPredictionFxCtrl.setChatViewHidden(activeSessionViewTab !== 'chat');
+      }
+      if (typeof dynamicBgCtrl !== 'undefined' && dynamicBgCtrl && typeof dynamicBgCtrl.setChatViewHidden === 'function') {
+        dynamicBgCtrl.setChatViewHidden(activeSessionViewTab !== 'chat');
       }
     } catch { }
   }
@@ -16234,6 +16252,19 @@
     const snapKey = `${mode}:${subKind}:${mode === 'waiting' ? 'tick' : text}`;
     const changedKind = Boolean(state.orbLastSnapshotKey && state.orbLastSnapshotKey !== snapKey);
     state.orbLastSnapshotKey = snapKey;
+
+    try {
+      if (typeof dynamicBgCtrl !== 'undefined' && dynamicBgCtrl && typeof dynamicBgCtrl.updateHostSignal === 'function') {
+        const dynPhase = mode === 'waiting' ? 'waiting' : (mode === 'streaming' ? 'streaming' : 'idle');
+        const dynTps = Number(spEval?.streamSpeed ?? spEval?.overallTps ?? state.liveSpeed?.emaTps ?? 0) || 0;
+        dynamicBgCtrl.updateHostSignal({
+          route: String(state.route || ''),
+          phase: dynPhase,
+          isGenerating: mode === 'waiting' || mode === 'streaming',
+          streamingTps: dynTps
+        });
+      }
+    } catch { }
 
     if (orb) {
       orb.setAttribute?.('data-orb-mode', mode);
@@ -36072,6 +36103,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (savedTypingPredictionFx && typeof applyTypingPredictionFxConfig === 'function' && typingPredictionFxUserEditSeq === 0) {
           applyTypingPredictionFxConfig(savedTypingPredictionFx, { persist: false, broadcast: false, fromHostRestore: true });
         }
+        const savedDynamicBg = settingsRes.dynamicBg || settingsRes.uiPreferences?.dynamicBg;
+        if (savedDynamicBg && typeof applyDynamicBgConfig === 'function' && dynamicBgUserEditSeq === 0) {
+          applyDynamicBgConfig(savedDynamicBg, { persist: false, broadcast: false, fromHostRestore: true });
+        }
         hasCompletedStartupRestore = true;
       } else {
         try {
@@ -36760,6 +36795,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   /* @INSERT_HOST_SETTINGS_MODULE */
   /* @INSERT_COMPOSER_GLOW_MODULE */
   /* @INSERT_TYPING_PREDICTION_FX_MODULE */
+  /* @INSERT_DYNAMIC_BG_MODULE */
   /* @INSERT_SIDEBAR_ACCOUNT_MODULE */
   /* @INSERT_SIDEBAR_QUICK_PIN_MODULE */
   const COMPOSER_GLOW_MOD = (typeof globalThis !== 'undefined' && globalThis.AGComposerGlow)
@@ -37151,6 +37187,190 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     };
     activeDisposers.add(disposeTypingPredictionFxHook);
     earlyDisposeHooks.push(disposeTypingPredictionFxHook);
+  }
+  const DYNAMIC_BG_MOD = (typeof globalThis !== 'undefined' && globalThis.AGDynamicBg)
+    || (typeof window !== 'undefined' && window.AGDynamicBg)
+    || null;
+  const DYNAMIC_BG_LOCAL_KEY = DYNAMIC_BG_MOD?.DYNAMIC_BG_STORAGE_KEY || 'ag_dynamic_bg_prefs_v1';
+  const normalizeDynamicBgLocal = (raw) => (
+    typeof DYNAMIC_BG_MOD?.normalizeDynamicBgConfig === 'function'
+      ? DYNAMIC_BG_MOD.normalizeDynamicBgConfig(raw)
+      : {
+        dynamicBgEnabled: false,
+        dynamicBgColorLogo: true,
+        dynamicBgScope: 'canvas',
+        dynamicBgSpread: 'top',
+        dynamicBgAmbientTint: true,
+        dynamicBgTranslucentBubbles: true,
+        dynamicBgIntensity: 1.0,
+        dynamicBgSpeed: 1.0,
+        dynamicBgSpatialLag: 0.24,
+        dynamicBgDepth: 0.56,
+        dynamicBgDotPitch: 8.5,
+        dynamicBgDotGlow: 1.0,
+        dynamicBgDotDuration: 2.0
+      }
+  );
+  let dynamicBgUserEditSeq = 0;
+  let dynamicBgPersistTimer = null;
+  let dynamicBgChannel = null;
+  let dynamicBgCtrl = null;
+
+  function readInitialDynamicBgConfig() {
+    try {
+      const hostBoot = (typeof window !== 'undefined' && window.__AGContextMeterSettings)
+        || (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterSettings);
+      const fromHost = hostBoot?.dynamicBg || hostBoot?.uiPreferences?.dynamicBg || null;
+      if (fromHost && typeof fromHost === 'object') {
+        return normalizeDynamicBgLocal(fromHost);
+      }
+    } catch { }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const raw = localStorage.getItem(DYNAMIC_BG_LOCAL_KEY);
+        if (raw) return normalizeDynamicBgLocal(JSON.parse(raw));
+      }
+    } catch { }
+    return normalizeDynamicBgLocal(null);
+  }
+
+  let dynamicBgConfig = readInitialDynamicBgConfig();
+
+  function flushPersistDynamicBgNow() {
+    if (dynamicBgPersistTimer) {
+      clearTimeout(dynamicBgPersistTimer);
+      dynamicBgPersistTimer = null;
+    }
+    const snapshot = normalizeDynamicBgLocal(dynamicBgConfig);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(DYNAMIC_BG_LOCAL_KEY, JSON.stringify(snapshot));
+      }
+    } catch { }
+    if (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge()) {
+      return saveSettingsPayloadBridge({ dynamicBg: snapshot, ...snapshot });
+    }
+    return Promise.resolve({ ok: true, localOnly: true });
+  }
+
+  function schedulePersistDynamicBg() {
+    if (dynamicBgPersistTimer) {
+      clearTimeout(dynamicBgPersistTimer);
+    }
+    dynamicBgPersistTimer = setTimeout(() => {
+      dynamicBgPersistTimer = null;
+      void flushPersistDynamicBgNow();
+    }, 150);
+  }
+
+  function applyDynamicBgConfig(nextRaw, opts = {}) {
+    const isPatch = opts.isPatch === true;
+    const merged = isPatch
+      ? { ...dynamicBgConfig, ...(nextRaw && typeof nextRaw === 'object' ? nextRaw : {}) }
+      : nextRaw;
+    dynamicBgConfig = normalizeDynamicBgLocal(merged);
+    if (!opts.fromHostRestore && !opts.fromCrossView) {
+      dynamicBgUserEditSeq += 1;
+    }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(DYNAMIC_BG_LOCAL_KEY, JSON.stringify(dynamicBgConfig));
+      }
+    } catch { }
+    try {
+      if (typeof window !== 'undefined' && window.__AGContextMeterSettings && typeof window.__AGContextMeterSettings === 'object') {
+        window.__AGContextMeterSettings.dynamicBg = { ...dynamicBgConfig };
+        Object.assign(window.__AGContextMeterSettings, dynamicBgConfig);
+        if (window.__AGContextMeterSettings.uiPreferences && typeof window.__AGContextMeterSettings.uiPreferences === 'object') {
+          window.__AGContextMeterSettings.uiPreferences.dynamicBg = { ...dynamicBgConfig };
+          Object.assign(window.__AGContextMeterSettings.uiPreferences, dynamicBgConfig);
+        }
+      }
+    } catch { }
+    if (dynamicBgCtrl && typeof dynamicBgCtrl.setConfig === 'function') {
+      dynamicBgCtrl.setConfig(dynamicBgConfig);
+    }
+    if (opts.broadcast !== false) {
+      try {
+        dynamicBgChannel?.postMessage?.({ type: 'dynamicBgUpdate', config: dynamicBgConfig });
+      } catch { }
+    }
+    if (opts.persist !== false) {
+      if (opts.immediatePersist === true) {
+        void flushPersistDynamicBgNow();
+      } else {
+        schedulePersistDynamicBg();
+      }
+    }
+    syncHostSettingsUi();
+    return { ...dynamicBgConfig };
+  }
+
+  function resetDynamicBgConfig() {
+    const defCfg = typeof DYNAMIC_BG_MOD?.createDefaultDynamicBgConfig === 'function'
+      ? DYNAMIC_BG_MOD.createDefaultDynamicBgConfig()
+      : normalizeDynamicBgLocal(null);
+    // 仅重置视觉与精调参数，保持当前总开关状态（由用户主动开启后再恢复默认时保留开启状态）
+    const keepEnabled = dynamicBgConfig.dynamicBgEnabled;
+    showNativeSettingsToast(t('dynamicBg.reset.done'));
+    return applyDynamicBgConfig({ ...defCfg, dynamicBgEnabled: keepEnabled }, { isPatch: false, persist: true, immediatePersist: true, broadcast: true });
+  }
+
+  function onDynamicBgStorageSync(ev) {
+    if (state.disposed || !ev || ev.key !== DYNAMIC_BG_LOCAL_KEY || !ev.newValue) return;
+    try {
+      const parsed = JSON.parse(ev.newValue);
+      applyDynamicBgConfig(parsed, { isPatch: false, persist: false, broadcast: false, fromCrossView: true });
+    } catch { }
+  }
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', onDynamicBgStorageSync);
+  }
+  if (typeof BroadcastChannel === 'function') {
+    try {
+      dynamicBgChannel = new BroadcastChannel(DYNAMIC_BG_MOD?.DYNAMIC_BG_CHANNEL_NAME || 'ag_dynamic_bg_channel');
+      dynamicBgChannel.onmessage = (ev) => {
+        if (state.disposed) return;
+        if (ev?.data?.type === 'dynamicBgUpdate' && ev.data.config) {
+          applyDynamicBgConfig(ev.data.config, { isPatch: false, persist: false, broadcast: false, fromCrossView: true });
+        }
+      };
+    } catch {
+      dynamicBgChannel = null;
+    }
+  }
+
+  if (DYNAMIC_BG_MOD && typeof DYNAMIC_BG_MOD.createDynamicBgController === 'function') {
+    dynamicBgCtrl = DYNAMIC_BG_MOD.createDynamicBgController({
+      document: typeof document !== 'undefined' ? document : null,
+      window: typeof window !== 'undefined' ? window : null,
+      initialConfig: dynamicBgConfig,
+      getIsLightTheme: () => isLightWorkspaceThemeNow(),
+      getMainStageEl: () => {
+        try {
+          const panes = typeof discoverVisibleSessionPanes === 'function' ? discoverVisibleSessionPanes() : [];
+          const focused = panes.find((p) => p?.isFocused) || panes[0];
+          return focused?.paneEl || null;
+        } catch {
+          return null;
+        }
+      }
+    });
+    try { dynamicBgCtrl.start(); } catch { }
+    const disposeDynamicBgHook = () => {
+      if (dynamicBgPersistTimer) {
+        clearTimeout(dynamicBgPersistTimer);
+        dynamicBgPersistTimer = null;
+      }
+      try { window?.removeEventListener?.('storage', onDynamicBgStorageSync); } catch { }
+      try { dynamicBgChannel?.close?.(); } catch { }
+      dynamicBgChannel = null;
+      try { dynamicBgCtrl?.dispose?.(); } catch { }
+      dynamicBgCtrl = null;
+    };
+    activeDisposers.add(disposeDynamicBgHook);
+    earlyDisposeHooks.push(disposeDynamicBgHook);
   }
   let nsHostToastText = '';
   let nsHostToastTimer = null;
@@ -39016,7 +39236,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             betaChannel: Boolean(allowBetaUpdates),
             hostGuardEnabled: Boolean(currentHostGuardStatus?.enabled),
             hostInstallPath: hostInstallPathDirty ? hostInstallPathDraft : String(currentHostInstallPathState?.customPath || hostInstallPathDraft || ''),
-            typingPredictionFx: { ...typingPredictionFxConfig }
+            typingPredictionFx: { ...typingPredictionFxConfig },
+            dynamicBg: { ...dynamicBgConfig }
           },
           colors: {
             panelBg: typeof getEffectiveSlotColor === 'function' ? getEffectiveSlotColor('panelBg') : '#181818',
@@ -39186,6 +39407,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       onNativeSettingChange: (key, value) => {
         if (key === 'typingPredictionFxPatch' && value && typeof value === 'object') {
           applyTypingPredictionFxConfig(value, { isPatch: true, persist: true, broadcast: true });
+          return;
+        }
+        if (key === 'dynamicBgPatch' && value && typeof value === 'object') {
+          applyDynamicBgConfig(value, { isPatch: true, persist: true, broadcast: true });
           return;
         }
         if (key === 'themeMode') {
@@ -39542,6 +39767,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       onNativeAction: (actionName, payload) => {
         if (actionName === 'resetTypingPredictionFx') {
           resetTypingPredictionFxConfig();
+          return;
+        }
+        if (actionName === 'resetDynamicBg') {
+          resetDynamicBgConfig();
           return;
         }
         if (actionName === 'checkUpdate') void checkAppUpdate(true, 'host-settings');
@@ -45576,6 +45805,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     state.route = nextId;
     resetSessionViewsForConversationSwitch(nextId);
     syncSessionFourViewsHost();
+    try { dynamicBgCtrl?.updateHostSignal?.({ route: String(nextId || '') }); } catch { }
     return getSessionFourViewsState();
   }
 
@@ -58978,6 +59208,20 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       syncTargets: () => (typingPredictionFxCtrl ? typingPredictionFxCtrl.syncTargets() : 0),
       setReducedMotionForTest: (val) => typingPredictionFxCtrl?.setReducedMotionForTest?.(val),
       flushPersistForTest: () => flushPersistTypingPredictionFxNow()
+    },
+    dynamicBg: {
+      getConfig: () => ({ ...dynamicBgConfig }),
+      setConfig: (patch, opts = {}) => applyDynamicBgConfig(patch, { isPatch: opts.replace !== true, persist: opts.persist !== false, immediatePersist: opts.immediatePersist === true, broadcast: opts.broadcast !== false }),
+      resetConfig: () => resetDynamicBgConfig(),
+      getMetrics: () => (dynamicBgCtrl ? dynamicBgCtrl.getMetrics() : null),
+      resetMetrics: () => (dynamicBgCtrl ? dynamicBgCtrl.resetMetrics() : undefined),
+      syncTargets: () => (dynamicBgCtrl ? dynamicBgCtrl.syncTargets() : 0),
+      updateHostSignal: (sig) => dynamicBgCtrl?.updateHostSignal?.(sig),
+      setStateForTest: (st, opts) => dynamicBgCtrl?.setStateForTest?.(st, opts),
+      setReducedMotionForTest: (val) => dynamicBgCtrl?.setReducedMotionForTest?.(val),
+      simulateContextLostForTest: () => dynamicBgCtrl?.simulateContextLostForTest?.(),
+      simulateContextRestoredForTest: () => dynamicBgCtrl?.simulateContextRestoredForTest?.(),
+      flushPersistForTest: () => flushPersistDynamicBgNow()
     },
     applyInheritedHotReloadStateForTest: (saved) => applyInheritedHotReloadState(saved),
     formatNativeSlashCommandPayloadForTest: (cmd) => formatNativeSlashCommandPayload(cmd),
