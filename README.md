@@ -1,37 +1,152 @@
-# Antigravity 对话上下文查看器与 Token 用量看板
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/icon-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/icon-light.png" />
+    <img src="assets/icon-dark.png" alt="Antigravity Context Viewer" width="64" valign="middle" />
+  </picture>
+  &nbsp;Antigravity Context Viewer
+</h1>
 
-**简体中文** · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md)
+<p align="center">
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;label=%E2%98%85&amp;color=08C" alt="GitHub Stars" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;color=2EA043" alt="Latest Release" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat&amp;color=08C" alt="Total Downloads" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" /></a>
+  <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-4493F8?style=flat-square" alt="Supported Platforms: Windows, macOS, Linux" />
+</p>
 
-给 Antigravity 桌面客户端补上上下文和用量信息. 方便查看当前会话用了多少上下文. 各模型还剩多少额度. 以及历史 Token 消耗.
+<p align="center">
+  <sub>
+    <b>简体中文</b> · <a href="docs/readme/README.zh-TW.md">繁體中文</a> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="docs/readme/README.fr.md">Français</a> · <a href="docs/readme/README.de.md">Deutsch</a> · <a href="docs/readme/README.pt-BR.md">Português (Brasil)</a> · <a href="docs/readme/README.it.md">Italiano</a><br />
+    <a href="docs/readme/README.ru.md">Русский</a> · <a href="docs/readme/README.uk.md">Українська</a> · <a href="docs/readme/README.ar.md">العربية</a> · <a href="docs/readme/README.hi.md">हिन्दी</a> · <a href="docs/readme/README.id.md">Bahasa Indonesia</a> · <a href="docs/readme/README.vi.md">Tiếng Việt</a> · <a href="docs/readme/README.th.md">ไทย</a> · <a href="docs/readme/README.tr.md">Türkçe</a> · <a href="docs/readme/README.nl.md">Nederlands</a> · <a href="docs/readme/README.pl.md">Polski</a>
+  </sub>
+</p>
 
-## 功能
+<h2 align="center">看清 Antigravity 的每一笔上下文与 Token.</h2>
 
-- **上下文监控.** 查看当前会话已用 Token 和剩余空间. 按模型分别保存上下文长度. 支持预设和自定义设置及恢复默认. 展示已保存设置与实际请求预算的区别.
-- **模型额度.** 顶栏圆环展示剩余额度. 展开查看共享额度池. 可获取的 5 小时及每周额度和重置时间. 支持刷新及低额度提醒.
-- **模型列表额度联动.** 设置上下文时可以直接查看各模型余量. 区分额度耗尽和无权限及未知状态.
-- **生成速度.** 查看输出速度. 首字延迟. 生成耗时及本次输出 Token. 支持基于本地历史记录的速度对比.
-- **会话明细.** 查看提示词和回复及思考和工具调用的统计. 展示可读取附件的估算及覆盖情况.
-- **历史用量.** 查看桌面端与 CLI 的已采集用量. 提供不同周期统计和活跃热力图.
-- **费用参考.** 根据已记录用量提供 API 预估费用和订阅对比. 不代表实际订阅扣费.
-- **语言与外观.** 插件面板支持简体中文. 繁体中文和 English. 支持主题及配色调整.
-- **可选增强.** 提供客户端汉化. 免 TUN 本地代理. 提示词档位和中文会话标题等设置. 按平台及客户端能力提供支持.
-- **CLI 和更新.** 从顶栏启动已安装的 Antigravity CLI. 支持在插件面板检查更新. 安装器提供备份和完整性校验及还原.
+<p align="center">
+  给 Antigravity 桌面客户端补齐上下文监控、模型额度看板、生成速度对比、历史用量统计与原生设置增强.<br />
+  开箱即用，零外部依赖，完整支持持久化安装与免改盘运行.
+</p>
 
-上下文设置的实际效果取决于模型和客户端及服务端限制. 不代表所有模型都能无限扩容. 模型设置列表用于配置上下文. 不会替代客户端切换实际聊天模型.
+<h3 align="center">
+  <a href="#-快速开始-quick-start"><ins>快速安装</ins></a>
+  &nbsp;·&nbsp;
+  <a href="#-给-ai-智能体的一键安装指令-for-ai-agents"><ins>AI 一键安装</ins></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><ins>下载 Release →</ins></a>
+</h3>
 
-免 TUN 功能需要可用的本地代理. 不是免费网络服务.
+<p align="center">
+  <img src="assets/promo/hero.webp" alt="Antigravity Context Viewer 个人用量主页与核心看板总览" width="960" />
+</p>
+
+## 核心功能 (Features)
+
+<table>
+<tr>
+<td width="46%" valign="middle">
+
+### 会话驾驶舱与模型上下文设置
+
+按预设或自定义布局把最关心的 Token 构成、耗时、趋势与执行轨迹放在一起. 支持按模型分别保存上下文预算，清晰区分已保存设置与服务端实际预算，并在独立页签追踪上下文压缩进度.
+
+</td>
+<td width="54%">
+  <img src="assets/promo/feature-context.webp" alt="会话驾驶舱、模型上下文设置与压缩进度演示" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="46%" valign="middle">
+
+### 个人用量主页、额度看板与速度对比
+
+按累计、今日、本月与年度查看桌面端及 CLI 用量，支持 5 档活跃热力图逐格自定义调色. 顶栏与看板实时展示共享额度池的 5 小时及每周余量与重置倒计时，并基于本机历史对比各模型输出速度（tok/s）与首字延迟（TTFT）.
+
+</td>
+<td width="54%">
+  <img src="assets/promo/feature-usage-quota.webp" alt="个人用量主页、模型额度看板与速度对比演示" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="46%" valign="middle">
+
+### 按模型统计、费用参考与缓存收益
+
+按模型拆解新增输入、缓存读取与命中率. 根据已记录用量换算 API 参考金额并与订阅成本对照（仅作参考，不代表实际扣费）. 支持逐条检查实时请求与缓存复用收益.
+
+</td>
+<td width="54%">
+  <img src="assets/promo/feature-analytics-cost.webp" alt="按模型统计、API 参考金额、实时请求与缓存记录演示" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="46%" valign="middle">
+
+### 月度趋势可视化
+
+内置月度脉冲波形、月度周际山脊与月相刻盘三种统计视图. 一屏对比每日起伏、每周活跃分布与月度高消耗节点.
+
+</td>
+<td width="54%">
+  <img src="assets/promo/feature-monthly-charts.webp" alt="月度脉冲波形、周际山脊与月相刻盘可视化演示" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="46%" valign="middle">
+
+### 流光动效、花瓣菜单与高效对话
+
+支持四色输入框流光自定义、顶栏圆环展开花瓣快捷菜单. 在任意回复处一键「分支到新聊天」沿用上文另起思路，并在输入框按 `Tab` 接住下一句预测.
+
+</td>
+<td width="54%">
+  <img src="assets/promo/feature-interactions.webp" alt="输入框流光预览、花瓣快捷菜单、分支到新聊天与下一句预测演示" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="46%" valign="middle">
+
+### 原生设置中心与多账号增强
+
+9 大设置分类直接融入 Antigravity 原生设置目录. 涵盖外观与多语言、五槽位顶栏与胶囊、底栏与回复统计、多账号额度管理、压缩与回答规则、免 TUN 本地代理以及更新恢复与故障诊断.
+
+</td>
+<td width="54%">
+  <img src="assets/promo/feature-settings.webp" alt="原生设置目录、外观语言、顶栏胶囊、账号管理、压缩规则与网络代理演示" width="100%" />
+</td>
+</tr>
+</table>
+
+<details>
+<summary><b>展开查看全套功能界面总览图</b></summary>
+<br />
+<p align="center">
+  <img src="assets/promo/overview-grid.webp" alt="Antigravity Context Viewer 全套界面总览" width="100%" />
+</p>
+</details>
+
+---
+
+## 使用边界、平台兼容与界面语言
+
+- **上下文与代理边界**：上下文设置的实际效果取决于模型、客户端及服务端限制，不代表所有模型都能无限扩容. 模型设置列表用于配置上下文预算，不会替代客户端切换实际聊天模型. 免 TUN 功能需要可用的本地代理，不是免费网络服务.
+- **插件面板 20 种语言**：面板内置 **20 种界面语言**（简体中文、繁體中文、English、日本語、한국어、Español、Français、Deutsch、Português (Brasil)、Italiano、Русский、Українська、العربية、हिन्दी、Bahasa Indonesia、Tiếng Việt、ไทย、Türkçe、Nederlands、Polski）即时切换与持久保存，覆盖全部页签、图表、价格账单与设置页（`src/renderer/i18n.js`）.
+- **v0.9.6–v1.0.0 周期 PR 与问题定位贡献者**：感谢 **[@lautumn1990](https://github.com/lautumn1990)**（[PR #174](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/174) · [PR #176](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/176)）、**[@feizaodemon](https://github.com/feizaodemon)**（[PR #177](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/177) · [PR #178](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/178)）、**[@JacyWang1128](https://github.com/JacyWang1128)**（[PR #180](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/180)）、**[@mbzmr](https://github.com/mbzmr)**（[PR #182](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/182) · [PR #183](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/183) · [PR #190](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/190)）、**[@rikfish163-rgb](https://github.com/rikfish163-rgb)**（[PR #184](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/184) · [PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)）、**[@Cshvee](https://github.com/Cshvee)**（[PR #185](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/185) · [Issue #186](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/186)）、**[@keaihh0325](https://github.com/keaihh0325)**（[PR #187](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/187)）、**[@Leo-John233](https://github.com/Leo-John233)** 与 **[@wyl2607](https://github.com/wyl2607)**.
+- **v1.0.1 周期 PR 与问题定位贡献者**：感谢 **[@wenbaolu6666-design](https://github.com/wenbaolu6666-design)**（[PR #196](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/196) · [Issue #195](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/195)）、**[@rikfish163-rgb](https://github.com/rikfish163-rgb)**（[PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)）、**[@awasllll0317](https://github.com/awasllll0317)**（[Issue #192](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/192)）与 **[@EucalyZ](https://github.com/EucalyZ)**（[Issue #193](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/193)）.
+- **客户端汉化与授权说明**：桌面端界面语言支持切换 **简体中文** 或 **英文原版**. Antigravity 界面汉化基于 [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization)（采用本地工具包 Release `v2.34.0`），感谢 aabbWei 与 antigravity-cn-community 贡献者. 完整 MIT 许可证与版权声明见随包附带的 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). 因外部繁体词典仓库 `qqxpee/antigravity2-cn` 未声明开源许可证，本版本未内置客户端繁體词典，繁體中文选项仅作用于插件自身面板.
+
+<details>
+<summary><b>macOS 签名保护与免改盘运行时汉化边界说明</b></summary>
 
 目前主要在 Windows 桌面客户端实机验证. macOS 兼容与完整性校验边界如下:
 
-- **2.34.0 窗口加载锚点 (`loadHubWindowUrl`)**: 已同步适配并通过跨平台安装/升级/还原自动化测试验证.
-- **macOS `ElectronAsarIntegrity` 与应用包签名**: `node cli.js check` 会预检签名和 ASAR 完整性. 对启用 `ElectronAsarIntegrity` 或带发行方签名的 `.app`，`install` 和 `recover` 默认拦截改盘并推荐免改盘 **`node cli.js watch`**. 改写 `app.asar` 会影响签名验证，可能导致客户端或定时任务的 `language_server` 无法启动.
-- **CDP 免改盘运行时汉化限制**: 通过 `watch` / `live --chinese` / `chinese:enable --live` 或免改盘模式下的 Context Meter 设置面板开关注入的运行时汉化完全运行于本机回环 CDP 渲染层，不修改 `app.asar` 与 `language_server`。默认仅注入主渲染窗口与 Antigravity 内置白名单 `plugin://` 子框架（不波及第三方 Marketplace UI 插件与自定义 MCP App）；**Electron 原生顶栏菜单（File/Edit/View）、系统托盘菜单与 OS 原生弹窗** 无法通过 CDP 汉化；关闭免改盘汉化后需刷新（`Cmd/Ctrl+R`）或重启窗口以恢复英文原版 DOM；停用/卸载时运行 `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable` 即可完整移除，官方签名始终保持未修改状态.
-- **实机未覆盖说明**: 本版构建期无 macOS 物理实机, macOS 上真实冷启动、Keychain/TCC 系统签名表现与真机 `watch` 交互仍待社区实际反馈核实. IDE 专属支持正在规划开发.
+- **2.34.0 窗口加载锚点 (`loadHubWindowUrl`)**：已同步适配并通过跨平台安装/升级/还原自动化测试验证.
+- **macOS `ElectronAsarIntegrity` 与应用包签名**：`node cli.js check` 会预检签名和 ASAR 完整性. 对启用 `ElectronAsarIntegrity` 或带发行方签名的 `.app`，`install` 和 `recover` 默认拦截改盘并推荐免改盘 **`node cli.js watch`**. 改写 `app.asar` 会影响签名验证，可能导致客户端或定时任务的 `language_server` 无法启动.
+- **CDP 免改盘运行时汉化限制**：通过 `watch` / `live --chinese` / `chinese:enable --live` 或免改盘模式下的 Context Meter 设置面板开关注入的运行时汉化完全运行于本机回环 CDP 渲染层，不修改 `app.asar` 与 `language_server`. 默认仅注入主渲染窗口与 Antigravity 内置白名单 `plugin://` 子框架（不波及第三方 Marketplace UI 插件与自定义 MCP App）；**Electron 原生顶栏菜单（File/Edit/View）、系统托盘菜单与 OS 原生弹窗** 无法通过 CDP 汉化；关闭免改盘汉化后需刷新（`Cmd/Ctrl+R`）或重启窗口以恢复英文原版 DOM；停用/卸载时运行 `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable` 即可完整移除，官方签名始终保持未修改状态.
+- **实机未覆盖说明**：本版构建期无 macOS 物理实机，macOS 上真实冷启动、Keychain/TCC 系统签名表现与真机 `watch` 交互仍待社区实际反馈核实. IDE 专属支持正在规划开发.
 
-## 界面语言
-
-- **插件面板三语言**：面板内置 **简体中文**、**繁體中文**、**English** 即时切换与持久保存，覆盖全部页签、图表、价格账单与系统增强页（`src/renderer/i18n.js`）。
-- **客户端语言与授权说明**：桌面端界面语言支持切换 **简体中文** 或 **英文原版**. Antigravity 界面汉化基于 [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization)（采用本地工具包 Release `v2.34.0`）, 感谢 aabbWei 与 antigravity-cn-community 贡献者. 完整 MIT 许可证与版权声明见随包附带的 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). 因外部繁体词典仓库 `qqxpee/antigravity2-cn` 未声明开源许可证, 本版本未内置客户端繁體词典, 繁體中文选项仅作用于插件自身面板.
+</details>
 
 ---
 
@@ -39,7 +154,7 @@
 
 如果你将本仓库交给 AI 助手安装，只需对 AI 说：**“读取仓库里的 `AGENTS.md` 或 `README.md`，帮我安装这个上下文查看器与 Token 看板”**。
 
-AI 智能体只需在仓库根目录执行以下命令完成持久化安装，**涉及主进程/预加载/新模块升级（如 0.8.5）必须完全重启客户端**：
+AI 智能体只需在仓库根目录执行以下命令完成持久化安装，**涉及主进程/预加载/新模块升级时必须完全重启客户端**：
 
 ```bash
 # 1. 持久化写入 ASAR 与全部插件模块
@@ -130,13 +245,11 @@ npm test
 
 ```text
 antigravity-context-viewer/
-├── assets/                                 # 界面实拍截图
-│   ├── panel-context-main.png              # 实拍 1：会话上下文与生成监控主视图
-│   ├── panel-context-audit-expanded.png    # 实拍 2：会话上下文全展开：外观调色与底层审计
-│   ├── capsule-speed-and-tooltip.png       # 实拍 3：顶栏环形胶囊、实时速度与原生气泡提示
-│   └── panel-token-heatmap-customizer.png  # 实拍 4：Token 用量总览与 5 档热力图逐格独立自定义
+├── assets/                                 # 品牌图标与宣传动图素材
+│   ├── icon-dark.png / icon-light.png      # 深浅主题自适应图标
+│   └── promo/                              # README Hero 主图与 6 组 Animated WebP 功能演示
 ├── asar-engine.js                          # 无需外部依赖的纯原生 Node.js ASAR 打包/解包引擎
-├── cli.js                                  # 统一命令行接口 (install / live / status / check / restore / enhance*)
+├── cli.js                                  # 统一命令行接口 (install / live / watch / status / check / restore / enhance*)
 ├── install.js                              # ASAR 注入与运行时热挂载调度器
 ├── restore.js                              # 原始备份校验与无损还原调度器
 ├── meter-main.js                           # Electron 主进程窗口钩子与只读 IPC 通道
@@ -189,11 +302,10 @@ antigravity-context-viewer/
 - **v0.9.0 代码合入贡献者**：感谢 **[@Tswatery](https://github.com/Tswatery)**（[PR #38](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/38) · [PR #53](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/53) · [PR #32](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/32)）、**[@Kisaragi-Mio-0127](https://github.com/Kisaragi-Mio-0127)**（[PR #47](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/47) · [Issue #46](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/46)）、**[@feizaodemon](https://github.com/feizaodemon)**（[PR #52](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/52) · [PR #72](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/72)）与 **[@yuanyang749](https://github.com/yuanyang749)**（[PR #57](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/57)）。
 - **v0.9.0 采纳方案与兼容性贡献者**：感谢 **[@JYPYYy](https://github.com/JYPYYy)**（[PR #35](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/35) · [PR #36](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/36) · [PR #37](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/37)）、**[@Nymph-Beta](https://github.com/Nymph-Beta)**（[Issue #42](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/42) · [PR #43](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/43) · [PR #48](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/48) · [PR #71](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/71)）、**[@Staaaying](https://github.com/Staaaying)**（[PR #70](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/70) · [PR #74](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/74) · [PR #79](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/79)）、**[@paojiaoleshenghuo](https://github.com/paojiaoleshenghuo)**（[PR #27](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/27)）、**[@Fengsuid](https://github.com/Fengsuid)**（[PR #55](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/55)）、**[@1-pluto1](https://github.com/1-pluto1)**（[PR #60](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/60)）、**[@lllhhhh](https://github.com/lllhhhh)**（[PR #63](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/63)）、**[@unie774](https://github.com/unie774)**（[PR #64](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/64)）、**[@XiangZheng2283](https://github.com/XiangZheng2283)**（[Issue #75](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/75) · [PR #76](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/76)）、**[@BetterThanAny](https://github.com/BetterThanAny)**（[Issue #77](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/77)）、**[@jinyue806](https://github.com/jinyue806)**（[Issue #78](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/78)）、**[@Jeffgithub0029](https://github.com/Jeffgithub0029)**（[Issue #80](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/80)）、**[@x1051445024](https://github.com/x1051445024)**（[PR #61](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/61) · [Issue #50](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/50)）、**[@Hirasawa8](https://github.com/Hirasawa8)**（[PR #66](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/66)）、**[@shixin08052](https://github.com/shixin08052)**（[PR #67](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/67)）、**[@Xuhang0607](https://github.com/Xuhang0607)**（[PR #68](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/68)）、**[@Jemiking](https://github.com/Jemiking)**（[PR #69](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/69)）与 **[@awu5425](https://github.com/awu5425)**（[PR #73](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/73)），以及 **[@MoiraToki](https://github.com/MoiraToki)**（[PR #34](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/34)）。
 - **早期 PR 贡献者补充署名**：感谢 **[@Lopution](https://github.com/Lopution)**（[PR #26](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/26)）、**[@huron09280](https://github.com/huron09280)**（[PR #28](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/28) · [PR #143](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/143)）、**[@kyrie21z](https://github.com/kyrie21z)**（[PR #30](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/30)）、**[@startips](https://github.com/startips)**（[PR #31](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/31)）、**[@LC9999216](https://github.com/LC9999216)**（[PR #65](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/65)）、**[@zaneS085](https://github.com/zaneS085)**（[PR #67](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/67)）、**[@Minggle](https://github.com/Minggle)**（[PR #81](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/81)）、**[@Evander-8](https://github.com/Evander-8)**（[PR #83](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/83) · [PR #96](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/96)）、**[@lilicocon](https://github.com/lilicocon)**（[PR #87](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/87)）、**[@Radiummm](https://github.com/Radiummm)**（[PR #88](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/88)）、**[@ltppp](https://github.com/ltppp)**（[PR #90](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/90)）、**[@tihonovaaybeniz-code](https://github.com/tihonovaaybeniz-code)**（[PR #92](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/92)）、**[@specific-person](https://github.com/specific-person)**（[PR #94](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/94)）、**[@Viel0320](https://github.com/Viel0320)**（[PR #103](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/103)）与 **[@Uki1206](https://github.com/Uki1206)**（[PR #105](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/105)）。
-- **v0.9.4 周期 PR 贡献者**：感谢 **[@YL1N](https://github.com/YL1N)**（[PR #155](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/155) · [PR #168](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/168)）、**[@c30w](https://github.com/c30w)**（[PR #167](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/167)）、**[@molo-wzq](https://github.com/molo-wzq)**（[PR #165](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/165)）、**[@xavix-bit](https://github.com/xavix-bit)**（[PR #163](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/163)）、**[@davidfu-dev](https://github.com/davidfu-dev)**（[PR #159](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/159)）、**[@shingoxy](https://github.com/shingoxy)**（[PR #157](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/157)）、**[@nanyeglm](https://github.com/nanyeglm)**（[PR #148](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/148)）、**[@NearCai](https://github.com/NearCai)**（[PR #130](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/130) · [PR #137](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/137) · [PR #138](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/138)）、**[@Suzukitakeko](https://github.com/Suzukitakeko)**（[PR #132](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/132) · [PR #133](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/133)）、**[@pinelliazz](https://github.com/pinelliazz)**（[PR #131](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/131)）、**[@fanglaosi](https://github.com/fanglaosi)**（[PR #134](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/134)）、**[@deity6](https://github.com/deity6)**（[PR #121](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/121)）、**[@lzk1999](https://github.com/lzk1999)**（[PR #120](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/120)）与 **[@Boyi-Yu](https://github.com/Boyi-Yu)**（[PR #169](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/169)）.
+- **v0.9.4 周期 PR 贡献者**：感谢 **[@YL1N](https://github.com/YL1N)**（[PR #155](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/155) · [PR #168](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/168)）、**[@c30w](https://github.com/c30w)**（[PR #167](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/167)）、**[@molo-wzq](https://github.com/molo-wzq)**（[PR #165](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/165)）、**[@xavix-bit](https://github.com/xavix-bit)**（[PR #163](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/163)）、**[@davidfu-dev](https://github.com/davidfu-dev)**（[PR #159](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/159)）、**[@shingoxy](https://github.com/shingoxy)**（[PR #157](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/157)）、**[@nanyeglm](https://github.com/nanyeglm)**（[PR #148](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/148)）、**[@NearCai](https://github.com/NearCai)**（[PR #130](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/130) · [PR #137](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/137) · [PR #138](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/138)）、**[@Suzukitakeko](https://github.com/Suzukitakeko)**（[PR #132](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/132) · [PR #133](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/133)）、**[@pinelliazz](https://github.com/pinelliazz)**（[PR #131](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/131)）、**[@fanglaosi](https://github.com/fanglaosi)**（[PR #134](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/134)）、**[@deity6](https://github.com/deity6)**（[PR #121](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/121)）、**[@lzk1999](https://github.com/lzk1999)**（[PR #120](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/120)）与 **[@Boyi-Yu](https://github.com/Boyi-Yu)**（[PR #169](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/169)）。
 - **v0.9.6–v1.0.0 周期 PR 与问题定位贡献者**：感谢 **[@lautumn1990](https://github.com/lautumn1990)**（[PR #174](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/174) · [PR #176](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/176)）、**[@feizaodemon](https://github.com/feizaodemon)**（[PR #177](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/177) · [PR #178](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/178)）、**[@JacyWang1128](https://github.com/JacyWang1128)**（[PR #180](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/180)）、**[@mbzmr](https://github.com/mbzmr)**（[PR #182](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/182) · [PR #183](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/183) · [PR #190](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/190)）、**[@rikfish163-rgb](https://github.com/rikfish163-rgb)**（[PR #184](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/184) · [PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)）、**[@Cshvee](https://github.com/Cshvee)**（[PR #185](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/185) · [Issue #186](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/186)）、**[@keaihh0325](https://github.com/keaihh0325)**（[PR #187](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/187)）、**[@Leo-John233](https://github.com/Leo-John233)** 与 **[@wyl2607](https://github.com/wyl2607)**.
 - **v1.0.1 周期 PR 与问题定位贡献者**：感谢 **[@wenbaolu6666-design](https://github.com/wenbaolu6666-design)**（[PR #196](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/196) · [Issue #195](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/195)）、**[@rikfish163-rgb](https://github.com/rikfish163-rgb)**（[PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)）、**[@awasllll0317](https://github.com/awasllll0317)**（[Issue #192](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/192)）与 **[@EucalyZ](https://github.com/EucalyZ)**（[Issue #193](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/193)）.
-- **客户端界面汉化上游**：Antigravity 界面汉化基于 [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization)（Release `v2.34.0`）, 感谢 aabbWei 与 antigravity-cn-community 贡献者. 许可与版权声明见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
-
+- **客户端界面汉化上游**：Antigravity 界面汉化基于 [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization)（Release `v2.34.0`），感谢 aabbWei 与 antigravity-cn-community 贡献者. 许可与版权声明见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ### 👥 贡献者头像墙 (Contributor Avatars)
 
