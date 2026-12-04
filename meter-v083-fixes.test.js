@@ -275,33 +275,36 @@ test('三 Tab 去重导航布局、平级配置页与 setting 英文统一', asy
   h.api.dispose();
 });
 
-test('顶部三语言「简｜繁｜EN」分段按钮即时切换与持久化', async () => {
+test('面板语言移至设置入口后仍支持即时切换与持久化，且顶栏已移除旧三语分段按钮', async () => {
   const h = createTestHarness();
   const api = h.api;
 
-  const btnTopZh = h.elements.get('btn-top-lang-zh-CN');
-  const btnTopTw = h.elements.get('btn-top-lang-zh-TW');
-  const btnTopEn = h.elements.get('btn-top-lang-en');
-  assert.ok(btnTopZh && btnTopTw && btnTopEn, '顶部必须存在三语言独立分段按钮');
+  assert.equal(h.elements.get('btn-top-lang-zh-CN'), undefined, '顶栏已移除旧简体按钮');
+  assert.equal(h.elements.get('btn-top-lang-zh-TW'), undefined, '顶栏已移除旧繁体按钮');
+  assert.equal(h.elements.get('btn-top-lang-en'), undefined, '顶栏已移除旧英文按钮');
 
-  // 1. 点击繁体
-  btnTopTw.click();
+  // 1. 切换繁体
+  await api.setPanelLanguage('zh-TW');
   assert.equal(api.getPanelLanguage(), 'zh-TW');
-  assert.equal(btnTopTw.classList.contains('active'), true);
-  assert.equal(btnTopZh.classList.contains('active'), false);
   assert.equal(h.sandbox.localStorage.getItem('ag_panel_language'), 'zh-TW');
 
-  // 2. 点击英文
-  btnTopEn.click();
+  // 2. 切换英文
+  await api.setPanelLanguage('en');
   assert.equal(api.getPanelLanguage(), 'en');
-  assert.equal(btnTopEn.classList.contains('active'), true);
-  assert.equal(btnTopTw.classList.contains('active'), false);
   assert.equal(h.sandbox.localStorage.getItem('ag_panel_language'), 'en');
 
-  // 3. 点击简体
-  btnTopZh.click();
+  // 3. 切换日语与阿拉伯语（20 种语言支持）
+  await api.setPanelLanguage('ja');
+  assert.equal(api.getPanelLanguage(), 'ja');
+  assert.equal(h.sandbox.localStorage.getItem('ag_panel_language'), 'ja');
+  await api.setPanelLanguage('ar');
+  assert.equal(api.getPanelLanguage(), 'ar');
+  assert.equal(h.elements.get('panel')?.getAttribute?.('dir'), 'rtl');
+
+  // 4. 切回简体
+  await api.setPanelLanguage('zh-CN');
   assert.equal(api.getPanelLanguage(), 'zh-CN');
-  assert.equal(btnTopZh.classList.contains('active'), true);
+  assert.equal(h.elements.get('panel')?.getAttribute?.('dir'), 'ltr');
   assert.equal(h.sandbox.localStorage.getItem('ag_panel_language'), 'zh-CN');
   h.api.dispose();
 });
@@ -755,7 +758,7 @@ test('设置页动态操作反馈三语支持与面板语言切换即时更新�
 
     // 2. 保持反馈显示，切换面板语言到 EN：只改界面与反馈语言，不调用 toggleModule，不改宿主/品牌
     const callsBeforeEn = toggleCalls;
-    h.elements.get('btn-top-lang-en').click();
+    await h.api.setPanelLanguage('en');
     await new Promise(r => setTimeout(r, 25));
 
     assert.equal(toggleCalls, callsBeforeEn, '选择 EN 绝不能修改宿主语言或品牌设置');
@@ -766,13 +769,13 @@ test('设置页动态操作反馈三语支持与面板语言切换即时更新�
     assert.doesNotMatch(globalResText.textContent, /Restart|重启|（|）/);
 
     // 3. 切换到繁中：反馈单语言更新且保留「反重力」设置值
-    h.elements.get('btn-top-lang-zh-TW').click();
+    await h.api.setPanelLanguage('zh-TW');
     await new Promise(r => setTimeout(r, 25));
     assert.equal(toggleCalls, callsBeforeEn);
     assert.equal(globalResText.textContent, '已儲存並套用：左上角品牌已更新為「反重力」。');
 
     // 4. 在 EN 下测试「Antigravity」与「Hide」热更新结果，及未检测到节点时不假报已应用
-    h.elements.get('btn-top-lang-en').click();
+    await h.api.setPanelLanguage('en');
     await new Promise(r => setTimeout(r, 25));
     h.elements.get('btn-brand-english').click();
     await new Promise(r => setTimeout(r, 25));
@@ -799,13 +802,13 @@ test('设置页动态操作反馈三语支持与面板语言切换即时更新�
     h.elements.get('btn-apply-brand-title').click();
     await new Promise(r => setTimeout(r, 25));
     assert.equal(globalResText.textContent, 'Failed to save brand setting: Write failed');
-    h.elements.get('btn-top-lang-zh-CN').click();
+    await h.api.setPanelLanguage('zh-CN');
     await new Promise(r => setTimeout(r, 25));
     assert.equal(globalResText.textContent, '保存品牌设置失败：写入失败');
     failToggleWith = null;
 
     // 6. 在 EN 下测试提示词应用、LS 重启、推荐确认栏实时切换与部分失败（含中文错误翻译，不残留中文）
-    h.elements.get('btn-top-lang-en').click();
+    await h.api.setPanelLanguage('en');
     await new Promise(r => setTimeout(r, 25));
     h.elements.get('btn-enhance-apply-prompt').click();
     await new Promise(r => setTimeout(r, 25));
@@ -821,14 +824,14 @@ test('设置页动态操作反馈三语支持与面板语言切换即时更新�
     h.elements.get('btn-enhance-preset-apply').click();
     const confirmText = h.elements.get('enhance-preset-confirm-text');
     assert.match(confirmText.textContent, /About to apply checked items: /);
-    h.elements.get('btn-top-lang-zh-CN').click();
+    await h.api.setPanelLanguage('zh-CN');
     await new Promise(r => setTimeout(r, 25));
     assert.match(confirmText.textContent, /即将执行以下已勾选项：/);
 
     // 恢复默认触发部分失败，随后切换 EN 验证全部条目与分隔符重译
     h.elements.get('btn-enhance-restore-all').click();
     assert.match(confirmText.textContent, /全部恢复官方默认/);
-    h.elements.get('btn-top-lang-en').click();
+    await h.api.setPanelLanguage('en');
     await new Promise(r => setTimeout(r, 25));
     assert.match(confirmText.textContent, /"Restore All to Stock" resets these 4 items/);
 
@@ -991,7 +994,7 @@ test('设置页后端错误与动态反馈在 EN / zh-TW / zh-CN 下严格单语
     };
 
     // 切换面板语言为 EN 并打开设置页
-    h.elements.get('btn-top-lang-en').click();
+    await h.api.setPanelLanguage('en');
     h.elements.get('btn-ctx-settings').click();
     await new Promise(r => setTimeout(r, 25));
 
@@ -1006,17 +1009,17 @@ test('设置页后端错误与动态反馈在 EN / zh-TW / zh-CN 下严格单语
     assert.equal(globalFbText.textContent, brandFb.textContent);
 
     // 不重新触发请求，直接切换面板语言 zh-TW -> zh-CN -> en，已显示反馈立即重译
-    h.elements.get('btn-top-lang-zh-TW').click();
+    await h.api.setPanelLanguage('zh-TW');
     await new Promise(r => setTimeout(r, 10));
     assert.match(brandFb.textContent, /^儲存品牌設定失敗：目前用戶端磁碟 ASAR 尚未注入漢化元件/);
 
-    h.elements.get('btn-top-lang-zh-CN').click();
+    await h.api.setPanelLanguage('zh-CN');
     await new Promise(r => setTimeout(r, 10));
     assert.match(brandFb.textContent, /^保存品牌设置失败：当前客户端磁盘 ASAR 未注入汉化组件/);
 
     // 再切回 EN，验证未收录未知中文报错也不发生英文主句+中文后缀混拼
     mockNextError = '尚未记录的新增后端错误说明';
-    h.elements.get('btn-top-lang-en').click();
+    await h.api.setPanelLanguage('en');
     h.elements.get('btn-brand-hidden').click();
     await new Promise(r => setTimeout(r, 25));
     assert.equal(/[\u4e00-\u9fa5]/.test(brandFb.textContent), false, 'EN 下未知中文错误不得直接拼接原文');
@@ -1209,11 +1212,11 @@ test('异步刷新竞态不覆盖草稿、立即忙态反馈 (<100ms)、提交/�
     assert.equal(h.elements.get('chk-enhance-chinese-title').checked, true);
 
     // 切语言也不能冲掉草稿
-    h.elements.get('btn-top-lang-en').click();
+    await h.api.setPanelLanguage('en');
     await new Promise(r => setTimeout(r, 25));
     assert.equal(h.api.getEnhanceStateForTest().selectedEnhanceTier, 4);
     assert.equal(h.elements.get('chk-enhance-chinese-title').checked, true);
-    h.elements.get('btn-top-lang-zh-CN').click();
+    await h.api.setPanelLanguage('zh-CN');
     await new Promise(r => setTimeout(r, 25));
 
     // 2. 点击应用按钮：同步立即可见忙态且禁重入，yield 后才发出 IPC，防止卡顿假死

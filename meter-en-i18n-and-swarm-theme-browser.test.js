@@ -637,15 +637,15 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
     await verifyMod.openDetailedContextFullpage(cdp);
     await sleep(450);
 
-    // 真实点击插件内 EN 按钮（#btn-top-lang-en）
-    const switchedToEn = await cdp.evaluate(`(() => {
+    // 切到 English（v1.0.0 面板语言统一走设置与 setPanelLanguage，顶栏不再保留旧分段按钮）
+    const switchedToEn = await cdp.evaluate(`(async () => {
       const host = document.getElementById('ag-context-meter');
-      const btn = host?.shadowRoot?.getElementById('btn-top-lang-en');
-      if (!btn) return false;
-      btn.click();
-      return true;
+      if (host?.shadowRoot?.getElementById('btn-top-lang-en')) return false;
+      if (typeof window.__AGContextMeter?.setPanelLanguage !== 'function') return false;
+      await window.__AGContextMeter.setPanelLanguage('en');
+      return window.__AGContextMeter.getPanelLanguage() === 'en';
     })()`);
-    assert.equal(switchedToEn, true, '应能点击真实 #btn-top-lang-en 切换按钮');
+    assert.equal(switchedToEn, true, '应已移除顶栏旧语言按钮并能通过统一入口切到 English');
     await sleep(450);
 
     // 强制触发一次宿主中文汉化全页保底扫描，验证隔离盾无任何越界翻译
@@ -819,7 +819,7 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
       );
       const sr = document.getElementById('ag-context-meter')?.shadowRoot;
       sr?.getElementById('tab-ctx-session')?.click();
-      sr?.getElementById('btn-top-lang-zh-CN')?.click();
+      window.__AGContextMeter?.setPanelLanguage?.('zh-CN');
     })()`);
     await sleep(350);
     const limitSourceZh = await cdp.evaluate(`(() => {
@@ -832,8 +832,7 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
 
     // 页面已打开时直接切 English
     await cdp.evaluate(`(() => {
-      const sr = document.getElementById('ag-context-meter')?.shadowRoot;
-      sr?.getElementById('btn-top-lang-en')?.click();
+      window.__AGContextMeter?.setPanelLanguage?.('en');
     })()`);
     await sleep(350);
     await cdp.evaluate(`(() => { try { window.__AGY_RUN_FULL_SCAN__?.(); } catch {} })()`);

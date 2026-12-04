@@ -2594,7 +2594,7 @@ test('0.8.3 设置页品牌选项与动态反馈单语言三态一致性', async
     h.elements.get('btn-ctx-settings').click();
     await h.flush();
 
-    h.elements.get('btn-top-lang-en').click();
+    await api.setPanelLanguage('en');
     await h.flush();
     api.applyStaticTranslationsForTest(mockRoot);
     assert.equal(h.elements.get('btn-brand-english').textContent, 'Antigravity');
@@ -2603,7 +2603,7 @@ test('0.8.3 设置页品牌选项与动态反馈单语言三态一致性', async
     assert.equal(api.translateForTest('enhance.brand.appliedName', { mode: 'Antigravity' }), 'Header name updated to "Antigravity" (applied).');
     assert.equal(api.translateForTest('enhance.brand.appliedHidden'), 'Header name hidden (applied).');
 
-    h.elements.get('btn-top-lang-zh-TW').click();
+    await api.setPanelLanguage('zh-TW');
     await h.flush();
     api.applyStaticTranslationsForTest(mockRoot);
     assert.equal(h.elements.get('btn-brand-english').textContent, 'Antigravity');
@@ -2611,7 +2611,7 @@ test('0.8.3 设置页品牌选项与动态反馈单语言三态一致性', async
     assert.equal(h.elements.get('btn-brand-translated').textContent, '反重力');
     assert.equal(api.translateForTest('enhance.brand.appliedHidden'), '已儲存並套用：左上角品牌已隱藏。');
 
-    h.elements.get('btn-top-lang-zh-CN').click();
+    await api.setPanelLanguage('zh-CN');
     await h.flush();
     api.applyStaticTranslationsForTest(mockRoot);
     assert.equal(h.elements.get('btn-brand-english').textContent, 'Antigravity');
@@ -4778,7 +4778,7 @@ test('PR #13 & PR #21: 弹窗动态锚点定位、首帧显示前预设坐标、
     assert.equal(panel.style.left, '12px');
 
     // 3. 验证 PR #21 繁中译文与参数占位符完好
-    h.elements.get('btn-top-lang-zh-TW').click();
+    await api.setPanelLanguage('zh-TW');
     await h.flush();
     assert.equal(api.translateForTest('badge.tokens.aria'), 'Token 用量總覽');
     assert.equal(api.translateForTest('colors.btn.restore'), '還原');
@@ -6832,31 +6832,26 @@ test('弹窗顶栏布局回迁: 简繁EN语言切换、GitHub入口与检查更�
     assert.ok(panelHeaderMatch, '必须存在 #panel 顶部区域');
     const headerHtml = panelHeaderMatch[0];
 
-    // v3 任务书 3.3：辅助栏面板头栏极简化，保留语言/主题/关闭等控件且禁止堆积检查更新与 GitHub 冗余按钮
-    assert.ok(headerHtml.includes('id="panel-lang-top-segmented"'), '顶栏保留三语言分段按钮');
-    assert.ok(headerHtml.includes('id="btn-top-lang-zh-CN"'), '顶栏保留简中按钮');
-    assert.ok(headerHtml.includes('id="btn-top-lang-zh-TW"'), '顶栏保留繁中按钮');
-    assert.ok(headerHtml.includes('id="btn-top-lang-en"'), '顶栏保留EN按钮');
+    // v1.0.0：标题栏移除简/繁/EN分段语言按钮（统一移至插件设置页 20 语选择器），保留版本号、GitHub 图标与关闭按钮
+    assert.equal(headerHtml.includes('id="panel-lang-top-segmented"'), false, '顶栏不得保留旧三语言分段按钮');
+    assert.equal(headerHtml.includes('id="btn-top-lang-zh-CN"'), false, '顶栏不得保留旧简中按钮');
+    assert.equal(headerHtml.includes('id="btn-top-lang-zh-TW"'), false, '顶栏不得保留旧繁中按钮');
+    assert.equal(headerHtml.includes('id="btn-top-lang-en"'), false, '顶栏不得保留旧EN按钮');
     assert.equal(headerHtml.includes('id="btn-check-update"'), false, 'v3 极简头栏不再堆积检查更新按钮');
     assert.equal(headerHtml.includes('id="theme-toggle"'), false, 'v3 极简头栏不再堆积主题切换按钮');
+    assert.ok(headerHtml.includes('id="v"'), '顶栏必须保留版本号');
+    assert.ok(headerHtml.includes('id="btn-github-repo"'), '顶栏必须保留 GitHub 入口按钮');
     assert.ok(headerHtml.includes('id="close"'), '顶栏必须包含关闭按钮');
 
-    // 2. 点击可用性验证：语言切换简 繁 EN
-    const btnEn = h.elements.get('btn-top-lang-en');
-    const btnTw = h.elements.get('btn-top-lang-zh-TW');
-    const btnCn = h.elements.get('btn-top-lang-zh-CN');
-    assert.ok(btnEn && btnTw && btnCn, 'DOM 中必须解析出三语言切换按钮');
-
-    btnEn.click();
-    await h.flush();
+    // 2. 面板语言 API 切换验证（20 语统一走设置页入口）
+    assert.equal(h.elements.get('btn-top-lang-en'), undefined, 'DOM 中不再存在顶栏语言按钮');
+    await api.setPanelLanguage('en');
     assert.equal(api.getPanelLanguage(), 'en');
-
-    btnTw.click();
-    await h.flush();
+    await api.setPanelLanguage('ja');
+    assert.equal(api.getPanelLanguage(), 'ja');
+    await api.setPanelLanguage('zh-TW');
     assert.equal(api.getPanelLanguage(), 'zh-TW');
-
-    btnCn.click();
-    await h.flush();
+    await api.setPanelLanguage('zh-CN');
     assert.equal(api.getPanelLanguage(), 'zh-CN');
   } finally {
     try { api.dispose(); } catch { }
@@ -7293,14 +7288,14 @@ test('compact 端到端闭环：压缩中稳态提示、完成后强制重扫回
     assert.equal(h.host.getAttribute('data-occupancy'), 'normal');
 
     // 5. 三语实时切换验证（zh-TW 繁体无简体残留 / en 纯英文无汉字泄漏）
-    h.elements.get('btn-top-lang-zh-TW').click();
+    await api.setPanelLanguage('zh-TW');
     await h.flush();
     assert.equal(h.elements.get('key-badge').textContent, '已壓縮 · 預估');
     assert.equal(h.elements.get('ctx-tip-title').textContent, '上下文視窗（已壓縮 · 預估）：');
     assert.equal(h.elements.get('request-status').textContent, '已壓縮（待下一輪實測校準）');
     assert.equal(h.elements.get('actual').textContent, '待壓縮後首則訊息回傳');
 
-    h.elements.get('btn-top-lang-en').click();
+    await api.setPanelLanguage('en');
     await h.flush();
     assert.equal(h.elements.get('key-badge').textContent, 'Compacted · Est.');
     assert.equal(h.elements.get('ctx-tip-title').textContent, 'Context window (compacted · est.):');
@@ -7309,7 +7304,7 @@ test('compact 端到端闭环：压缩中稳态提示、完成后强制重扫回
     assert.match(h.elements.get('summaries').textContent, /1 compaction\(s\) \(latest #3\)/);
     assert.doesNotMatch(h.elements.get('key-takeaway').textContent, /[\u4e00-\u9fff]/);
 
-    h.elements.get('btn-top-lang-zh-CN').click();
+    await api.setPanelLanguage('zh-CN');
     await h.flush();
 
     // 6. 发送压缩后首条新消息（stepIndices=[5] > 3）：自动褪去 ~ 预估前缀，无缝切回服务端精确上报

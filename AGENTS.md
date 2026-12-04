@@ -33,6 +33,12 @@ Other commands:
 - `node cli.js live`: inject into the running window without patching the archive.
 - `node cli.js restore`: restore the recorded backup.
 
+## Release versioning
+
+- Official releases starting from `1.0.0` (tag `v1.0.0`) increment the third segment as an integer and carry into the second segment after `99`:
+  `1.0.0` -> `1.0.1` -> ... -> `1.0.9` -> `1.0.10` -> ... -> `1.0.99` -> `1.1.0`.
+- This 99-carry rule applies to release version bumps (`getNextReleaseVersion` in `meter-core.js`). Client version parsing (`parseSemver` / `compareVersions`) accepts any valid standard SemVer including historical `0.x` releases and prerelease tags.
+
 ## UI translation
 
 Translate visible text in `src/renderer/template.html` and the renderer JavaScript
