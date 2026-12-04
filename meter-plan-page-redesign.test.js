@@ -185,6 +185,14 @@ function createRichTestDom(options = {}) {
         else node.children.push(child);
         return child;
       },
+      replaceChildren(...items) {
+        for (const ch of node.children.slice()) ch.remove();
+        node._textParts = [];
+        for (const it of items) {
+          if (typeof it === 'string') node._textParts.push(it);
+          else if (it) node.appendChild(it);
+        }
+      },
       remove() {
         if (node.parentNode) {
           const idx = node.parentNode.children.indexOf(node);
@@ -323,6 +331,12 @@ function createRichTestDom(options = {}) {
       if (!docListeners.has(type)) docListeners.set(type, []);
       docListeners.get(type).push(fn);
     },
+    removeEventListener(type, fn) {
+      const arr = docListeners.get(type);
+      if (!arr) return;
+      const i = arr.indexOf(fn);
+      if (i >= 0) arr.splice(i, 1);
+    },
     dispatchDoc(type, ev = {}) {
       for (const fn of (docListeners.get(type) || []).slice()) fn({ type, ...ev });
     }
@@ -352,6 +366,12 @@ function createRichTestDom(options = {}) {
     addEventListener(type, fn) {
       if (!winListeners.has(type)) winListeners.set(type, []);
       winListeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const arr = winListeners.get(type);
+      if (!arr) return;
+      const i = arr.indexOf(fn);
+      if (i >= 0) arr.splice(i, 1);
     },
     setReducedMotion(val) { reducedMotion = Boolean(val); }
   };
@@ -909,4 +929,206 @@ test('8. 指针拖拽惯性、行内实付保存/取消与高精度套餐下拉�
   assert.match(optUltra.priceText, /\$99\.99–\$199\.99\/月/);
 
   ctrl.destroy();
+});
+
+// ============================================================================
+// 9. 公共接线端到端校验：全局去钻石、meter-core 独立币种切套餐换算与 collector 偏好恢复
+// ============================================================================
+test('9. 公共接线端到端：全局去钻石图标、meter-core 独立币种换算与 collector 外观偏好持久化恢复', () => {
+  // 1) 全局去钻石图标核验（template.html / i18n.js / 全部 17 个 locales/*.json）
+  const tplSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'template.html'), 'utf8');
+  const i18nSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'i18n.js'), 'utf8');
+  assert.equal(tplSrc.includes('\uD83D\uDC8E'), false, 'template.html 严禁残留钻石图标');
+  assert.equal(i18nSrc.includes('\uD83D\uDC8E'), false, 'i18n.js 严禁残留钻石图标');
+  const localesDir = path.join(__dirname, 'src', 'renderer', 'locales');
+  for (const lf of fs.readdirSync(localesDir).filter((f) => f.endsWith('.json'))) {
+    const raw = fs.readFileSync(path.join(localesDir, lf), 'utf8');
+    assert.equal(raw.includes('\uD83D\uDC8E'), false, `locales/${lf} 严禁残留钻石图标`);
+  }
+
+  // 2) meter-core.js 独立币种切套餐金额按汇率正确换算（TR 土耳其 + 独立 USD）
+  const liveUltra = { status: 'identified', tierKey: 'ultra', tierName: 'Google AI Ultra', email: 'indep@example.invalid' };
+  const effU5 = core.resolveEffectivePlanStatus(liveUltra, {
+    planTierOverride: 'ultra_5x',
+    subscriptionCountry: 'TR 土耳其',
+    subscriptionRegion: 'TR 土耳其',
+    region: 'TR 土耳其',
+    subscriptionCurrency: 'USD',
+    currency: 'USD',
+    currencySource: 'custom',
+    priceMode: 'preset'
+  });
+  assert.equal(effU5.currency, 'USD');
+  assert.equal(effU5.priceSource, 'preset_converted');
+  assert.ok(effU5.actualPricePaid > 80 && effU5.actualPricePaid < 120, `TR ultra_5x 独立 USD 应约 $94.01，实际 ${effU5.actualPricePaid}`);
+
+  const effU20 = core.resolveEffectivePlanStatus(liveUltra, {
+    planTierOverride: 'ultra_20x',
+    subscriptionCountry: 'TR 土耳其',
+    subscriptionRegion: 'TR 土耳其',
+    region: 'TR 土耳其',
+    subscriptionCurrency: 'USD',
+    currency: 'USD',
+    currencySource: 'custom',
+    priceMode: 'preset'
+  });
+  assert.equal(effU20.currency, 'USD');
+  assert.equal(effU20.priceSource, 'preset_converted');
+  assert.ok(effU20.actualPricePaid > 150 && effU20.actualPricePaid < 210, `TR ultra_20x 独立 USD 应约 $178.12，实际 ${effU20.actualPricePaid}`);
+
+  // 3) collector 偏好字段持久化与非法值清洗
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-plan-prefs-persist-'));
+  try {
+    const email = 'prefs_restore@example.invalid';
+    savePluginSettings({
+      email,
+      customPlan: {
+        priceAnim: 'count',
+        platinumPreset: 'champagnePt',
+        goldPreset: 'neon',
+        showDelta: false
+      }
+    }, { agDir: tmpDir });
+    const loaded = getPluginSettings({ agDir: tmpDir, email });
+    assert.equal(loaded.customPlan.priceAnim, 'count');
+    assert.equal(loaded.customPlan.platinumPreset, 'champagnePt');
+    assert.equal(loaded.customPlan.goldPreset, 'neon');
+    assert.equal(loaded.customPlan.showDelta, false);
+
+    const effWithPrefs = core.resolveEffectivePlanStatus(
+      { ...liveUltra, email },
+      loaded.customPlan,
+      { currentEmail: email }
+    );
+    assert.deepEqual(effWithPrefs.planUiPrefs, {
+      priceAnim: 'count',
+      platinumPreset: 'champagnePt',
+      goldPreset: 'neon',
+      showDelta: false
+    });
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+// ============================================================================
+// 10. 构建后 meter-renderer.js 沙箱端到端：四档联动、跨区解耦与独立币种切换
+// ============================================================================
+test('10. 构建后 meter-renderer.js 沙箱集成：setPlanTier、跨区解耦与独立币种切换', async () => {
+  const builtRenderer = fs.readFileSync(path.join(__dirname, 'meter-renderer.js'), 'utf8');
+  assert.ok(builtRenderer.includes('createPlanPageRedesignController'), '构建产物必须注入 plan-page-redesign 模块');
+
+  const dom = createRichTestDom();
+  const savedPayloads = [];
+  const origCreate = dom.doc.createElement;
+  dom.rootShadow.getElementById = (id) => {
+    if (!dom.elementsById.has(id)) {
+      const autoNode = origCreate('div');
+      autoNode.setAttribute('id', id);
+      dom.rootShadow.appendChild(autoNode);
+    }
+    return dom.elementsById.get(id);
+  };
+  const host = origCreate('div');
+  host.setAttribute('id', 'ag-context-meter');
+  host.attachShadow = () => {
+    Object.defineProperty(dom.rootShadow, 'innerHTML', { set() { }, configurable: true });
+    return dom.rootShadow;
+  };
+  let first = true;
+  dom.doc.createElement = (tag) => {
+    if (first) { first = false; return host; }
+    return origCreate(tag);
+  };
+  dom.win.__APP_CONFIG__ = { csrfToken: 'test' };
+  dom.win.contextMeterAPI = {
+    scan: () => new Promise(() => { }),
+    getSettings: async () => ({ ok: true, customPlan: null }),
+    saveSettings: async (req) => {
+      savedPayloads.push(req);
+      return { ok: true, customPlan: req.customPlan };
+    }
+  };
+
+  const sandbox = {
+    location: { protocol: 'https:', hostname: '127.0.0.1', pathname: '/c/11111111-1111-1111-1111-111111111111' },
+    document: dom.doc,
+    window: dom.win,
+    __AGContextMeterCore: core,
+    AbortController: global.AbortController,
+    Date,
+    performance: global.performance,
+    setTimeout: (cb) => { if (typeof cb === 'function') setTimeout(cb, 0); return 1; },
+    clearTimeout: () => { },
+    setInterval: () => 1,
+    clearInterval: () => { },
+    fetch: () => new Promise(() => { }),
+    requestAnimationFrame: dom.win.requestAnimationFrame,
+    cancelAnimationFrame: dom.win.cancelAnimationFrame
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(builtRenderer, sandbox);
+
+  const api = sandbox.__AGContextMeter;
+  assert.ok(api && typeof api.setPlanTier === 'function', '渲染器必须暴露 setPlanTier');
+  assert.ok(api.getPlanRedesignCtrl(), '渲染器必须初始化 planPageRedesignCtrl');
+
+  // 初始化：TR 土耳其订阅 + TW 台湾账号 + Ultra 待选
+  api.setTokenHistoryForTest({
+    summary: { grandTotalTokens: 1000, todayTokens: 100 },
+    rawPlanStatus: {
+      status: 'identified',
+      tierKey: 'ultra',
+      tierName: 'Google AI Ultra',
+      email: 'e2e@example.invalid',
+      promptCredits: { available: 2500, monthly: 250000 },
+      flowCredits: { available: 500, monthly: 750000 }
+    },
+    planStatus: core.resolveEffectivePlanStatus(
+      { status: 'identified', tierKey: 'ultra', tierName: 'Google AI Ultra', email: 'e2e@example.invalid' },
+      {
+        accountRegion: 'TW 中国台湾',
+        country: 'TW 中国台湾',
+        subscriptionCountry: 'TR 土耳其',
+        subscriptionRegion: 'TR 土耳其',
+        region: 'TR 土耳其',
+        subscriptionCurrency: 'TRY',
+        currency: 'TRY',
+        priceMode: 'preset'
+      }
+    )
+  });
+
+  // 1) 切 Ultra 5x -> 18K 白金材质 + 土耳其 5x 官方参考价 ₺4749.99
+  api.setPlanTier('ultra_5x');
+  assert.equal(dom.elementsById.get('plan-summary-bar').getAttribute('data-tier'), 'ultra5');
+  assert.equal(dom.elementsById.get('plan-summary-tier-badge').textContent, '5x ULTRA');
+  assert.equal(api.getPlanSettings().actualPricePaid, 4749.99);
+
+  // 2) 修改账号所在地区为 JP -> 订阅国家仍为 TR、币种仍为 TRY、金额仍为 4749.99
+  api.setCountry('JP 日本');
+  assert.equal(api.getPlanSettings().country, 'JP 日本');
+  assert.match(api.getPlanSettings().subscriptionRegion, /土耳其/);
+  assert.equal(api.getPlanSettings().currency, 'TRY');
+  assert.equal(api.getPlanSettings().actualPricePaid, 4749.99);
+
+  // 3) 独立切币种为 USD -> 保留 TR 订阅国家，按汇率换算成 USD，且切 ultra_20x 时继续按汇率重算
+  api.setCurrency('USD');
+  const afterCur = api.getPlanSettings();
+  assert.equal(afterCur.currency, 'USD');
+  assert.match(afterCur.subscriptionRegion, /土耳其/);
+  assert.ok(afterCur.actualPricePaid > 80 && afterCur.actualPricePaid < 120, `TR 5x 独立 USD 换算应约 $94.01，实际 ${afterCur.actualPricePaid}`);
+
+  api.setPlanTier('ultra_20x');
+  const afterU20 = api.getPlanSettings();
+  assert.equal(dom.elementsById.get('plan-summary-bar').getAttribute('data-tier'), 'ultra20');
+  assert.equal(afterU20.currency, 'USD');
+  assert.ok(afterU20.actualPricePaid > 150 && afterU20.actualPricePaid < 210, `TR 20x 独立 USD 换算应约 $178.12，实际 ${afterU20.actualPricePaid}`);
+
+  // 4) 切 Free -> 0 元无 NaN
+  api.setPlanTier('free');
+  assert.equal(dom.elementsById.get('plan-summary-bar').getAttribute('data-tier'), 'free');
+  assert.equal(api.getPlanSettings().actualPricePaid, 0);
+
+  api.dispose();
 });

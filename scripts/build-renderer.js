@@ -130,6 +130,7 @@ function buildRenderer(options = {}) {
   const insightsAndViews = readOptionalRendererModule('insights-and-views.js');
   const turnBranch = readOptionalRendererModule('turn-branch.js');
   const ctxBreakdown = readOptionalRendererModule('ctx-breakdown.js');
+  const planPageRedesign = readOptionalRendererModule('plan-page-redesign.js');
   const uiFeedback = readOptionalRendererModule('ui-feedback.js');
   let mainTemplate = readVerifiedRendererSource(effSrcDir, 'main.js');
   if (!mainTemplate.trim()) throw new Error('Renderer entry point is empty: ' + path.join(effSrcDir, 'main.js'));
@@ -168,6 +169,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_BUDGET_ENGINE_MODULE */', () => budgetEngine)
     .replace('  /* @INSERT_COLORS_MODULE */', () => colors)
     .replace('  /* @INSERT_DROPDOWN_MODULE */', () => dropdown)
+    .replace('  /* @INSERT_PLAN_PAGE_REDESIGN_MODULE */', () => planPageRedesign)
     .replace('  /* @INSERT_DASHBOARD_GRID_MODULE */', () => dashboardGrid)
     .replace('  /* @INSERT_NEXT_PROMPT_MODULE */', () => nextPrompt)
     .replace('  /* @INSERT_CONTEXT_SETTINGS_UI_MODULE */', () => contextSettingsUi)

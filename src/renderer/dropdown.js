@@ -18,6 +18,11 @@ function closeAllDropdowns(exceptWrap = null) {
       closeValidEndDatePicker();
     }
   }
+  try {
+    if (typeof planPageRedesignCtrl !== 'undefined' && planPageRedesignCtrl && typeof planPageRedesignCtrl.closeWheel === 'function') {
+      planPageRedesignCtrl.closeWheel({ restoreFocus: false });
+    }
+  } catch { }
 }
 
 function initDropdownController(cfg) {
@@ -802,7 +807,7 @@ async function persistSettingsToHost(payload = {}) {
   }
 }
 
-function applyCustomPlanObjectLocally(customObj, email = 'default') {
+function applyCustomPlanObjectLocally(customObj, email = 'default', renderOpts = {}) {
   if (customObj && typeof customObj === 'object') {
     lastSavedCustomPlan = { ...customObj };
   }
@@ -831,7 +836,7 @@ function applyCustomPlanObjectLocally(customObj, email = 'default') {
       priceSource: customObj.priceSource || 'custom'
     };
   }
-  renderPlanDetail(ANTIGRAVITY_TOKEN_DATA.planStatus);
+  renderPlanDetail(ANTIGRAVITY_TOKEN_DATA.planStatus, renderOpts);
   renderActiveCostEstimateView();
   try {
     if (typeof window !== 'undefined' && typeof window.__agContextMeterViews?.syncProfilePlanPriceCard === 'function') {
@@ -842,6 +847,7 @@ function applyCustomPlanObjectLocally(customObj, email = 'default') {
 
 // 明确切换价格模式：'preset' (跟随订阅国家参考价) 与 'custom' (自定义实付金额)
 function switchPlanPriceMode(newMode) {
+  try { if (typeof planPageRedesignCtrl !== 'undefined') planPageRedesignCtrl?.cancelInlinePriceEdit?.(); } catch { }
   ++userActionSeq;
   const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
   const email = ps.email || 'default';
@@ -906,6 +912,7 @@ function switchPlanPriceMode(newMode) {
 // 用户点选「订阅国家」：在参考价模式下实时派生价格与币种，在自定义模式下保持用户实付金额与币种
 function applyDirectRegionSelection(regionItem) {
   if (!regionItem) return;
+  try { if (typeof planPageRedesignCtrl !== 'undefined') planPageRedesignCtrl?.cancelInlinePriceEdit?.(); } catch { }
   ++userActionSeq;
   const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
   const email = ps.email || 'default';
@@ -1011,6 +1018,7 @@ function applyDirectRegionSelection(regionItem) {
 
 // 清除手动选择的订阅国家/账单地区，恢复为自动检测 / 未知
 function clearDirectRegionSelection() {
+  try { if (typeof planPageRedesignCtrl !== 'undefined') planPageRedesignCtrl?.cancelInlinePriceEdit?.(); } catch { }
   ++userActionSeq;
   const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
   const email = ps.email || 'default';
@@ -1090,13 +1098,15 @@ function applyDirectCountrySelection(newCountryVal) {
     if (directCountrySel) directCountrySel.value = cleanCountry || '未知';
   });
 
-  applyCustomPlanObjectLocally(customObj, email);
+  // 修改账号所在地区保持完全独立，不触发右上角价格胶囊动画
+  applyCustomPlanObjectLocally(customObj, email, { skipPriceAnimation: true });
   void persistSettingsToHost({ email, customPlan: customObj });
 }
 
 // 用户单独修改「订阅币种」：独立更新结算币种与符号，严格保持账号所在地区和订阅国家不变
 function applyDirectCurrencySelection(newCurrencyVal) {
   if (!newCurrencyVal) return;
+  try { if (typeof planPageRedesignCtrl !== 'undefined') planPageRedesignCtrl?.cancelInlinePriceEdit?.(); } catch { }
   ++userActionSeq;
   const core = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : null;
   const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
@@ -1120,19 +1130,30 @@ function applyDirectCurrencySelection(newCurrencyVal) {
     paid = 0;
     priceSource = 'custom';
   } else if (currentPriceMode === 'preset') {
-    // 检查新币种在预设库中是否有基准定价，并按当前生效套餐档位查询参考价
+    // 独立币种保留当前订阅国家，优先按当前订阅国家 × 当前套餐参考价再汇率换算为目标币种
     const activeSpecKey = getActivePlanSpecKeyForDropdown();
-    const matchedNewPreset = core?.SUBSCRIPTION_REGIONS_PRESET?.find(p => p.currency === curCode);
-    if (matchedNewPreset) {
-      const refLookup = typeof core?.getRegionPlanReferencePrice === 'function'
-        ? core.getRegionPlanReferencePrice(matchedNewPreset, activeSpecKey)
-        : null;
-      paid = (refLookup && refLookup.available && refLookup.monthlyPrice !== null && refLookup.monthlyPrice !== undefined)
-        ? refLookup.monthlyPrice
-        : (activeSpecKey === 'pro' ? matchedNewPreset.monthlyPrice : null);
-      priceSource = paid !== null ? (refLookup?.source || 'preset_region') : 'unknown';
+    const curSubCountry = prevCustom.subscriptionCountry || prevCustom.subscriptionRegion || prevCustom.region || ps.region || '';
+    const matchedSubPreset = (curSubCountry && curSubCountry !== '未知' && curSubCountry !== 'Unknown' && core?.findRegionPreset)
+      ? core.findRegionPreset(curSubCountry)
+      : null;
+    const redesignApi = typeof globalThis !== 'undefined' ? globalThis.AGPlanPageRedesign : null;
+    if (matchedSubPreset && redesignApi && typeof redesignApi.calcPlanPriceForCountryAndCurrency === 'function') {
+      const conv = redesignApi.calcPlanPriceForCountryAndCurrency(core, matchedSubPreset.id, curCode, activeSpecKey);
+      paid = conv.available ? conv.amount : null;
+      priceSource = paid !== null ? (conv.source || 'preset_converted') : 'unknown';
     } else {
-      paid = prevCustom.actualPricePaid;
+      const matchedNewPreset = core?.SUBSCRIPTION_REGIONS_PRESET?.find(p => p.currency === curCode);
+      if (matchedNewPreset) {
+        const refLookup = typeof core?.getRegionPlanReferencePrice === 'function'
+          ? core.getRegionPlanReferencePrice(matchedNewPreset, activeSpecKey)
+          : null;
+        paid = (refLookup && refLookup.available && refLookup.monthlyPrice !== null && refLookup.monthlyPrice !== undefined)
+          ? refLookup.monthlyPrice
+          : (activeSpecKey === 'pro' ? matchedNewPreset.monthlyPrice : null);
+        priceSource = paid !== null ? (refLookup?.source || 'preset_region') : 'unknown';
+      } else {
+        paid = prevCustom.actualPricePaid;
+      }
     }
   } else {
     paid = prevCustom.actualPricePaid;
@@ -1184,6 +1205,7 @@ function applyDirectCurrencySelection(newCurrencyVal) {
 }
 
 function applyDirectPlanTierSelection(tierVal) {
+  try { if (typeof planPageRedesignCtrl !== 'undefined') planPageRedesignCtrl?.cancelInlinePriceEdit?.(); } catch { }
   ++userActionSeq;
   const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
   const email = ps.email || 'default';
@@ -1196,7 +1218,7 @@ function applyDirectPlanTierSelection(tierVal) {
   } else {
     customObj.planTierOverride = null;
   }
-  // 切换套餐时全链路自动重置为新套餐对应地区参考价模式，清除旧套餐实付金额锁定
+  // 切换套餐时全链路自动重置为新套餐对应地区参考价模式，清除旧套餐实付金额锁定；若用户使用独立币种则保留币种并按汇率重算
   const core = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : null;
   const rawLiveTier = ANTIGRAVITY_TOKEN_DATA.rawPlanStatus?.tierKey || ps.tierKey || 'pro';
   const targetSpecKey = (core && typeof core.resolvePlanSpecKey === 'function')
@@ -1212,7 +1234,7 @@ function applyDirectPlanTierSelection(tierVal) {
   delete customObj.customActualPrice;
   customObj.updatedAt = new Date().toISOString();
 
-  applyCustomPlanObjectLocally(customObj, email);
+  applyCustomPlanObjectLocally(customObj, email, { triggerGlint: true });
   void persistSettingsToHost({ email, customPlan: customObj });
   refreshDirectPlanTierDisplay(tierVal);
   const updatedPs = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
@@ -1258,7 +1280,24 @@ function initDirectPlanTierDropdown() {
     selectId: 'direct-tier-select',
     getAriaLabel: () => t('plan.tier.aria'),
     searchPlaceholder: () => t('dropdown.tierSearch'),
-    getOptions: () => PLAN_TIER_OPTIONS.map(o => ({ ...o, label: formatOptionLabelByLang(o) })),
+    getOptions: () => {
+      const core = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : null;
+      const ps = ANTIGRAVITY_TOKEN_DATA?.planStatus || {};
+      const redesignApi = typeof globalThis !== 'undefined' ? globalThis.AGPlanPageRedesign : null;
+      return PLAN_TIER_OPTIONS.map(o => {
+        const lbl = formatOptionLabelByLang(o);
+        const meta = redesignApi?.buildTierOptionDisplayMeta
+          ? redesignApi.buildTierOptionDisplayMeta(o.value, ps, core, currentPanelLanguage)
+          : null;
+        return {
+          ...o,
+          label: lbl,
+          displayLeft: lbl,
+          badgeText: meta?.badgeText || '',
+          displayRight: meta?.priceText || ''
+        };
+      });
+    },
     getSelectedValue: () => {
       const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
       const email = ps.email || 'default';

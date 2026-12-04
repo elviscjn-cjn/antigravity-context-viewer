@@ -2630,17 +2630,18 @@
       <span id="token-account-scope-note" class="token-account-note"></span>
     </div>
 
-    <!-- 账号套餐状态摘要行 -->
+    <!-- 账号套餐状态摘要行（去钻石图标，含四档材质徽标与 60fps 价格胶囊） -->
     <div id="plan-summary-bar" class="plan-summary-bar">
       <div class="plan-summary-badge" style="display:flex;align-items:center;gap:6px;flex:1;overflow:hidden">
-        <span>💎</span>
         <span id="plan-summary-text" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Pro · ...</span>
+        <span id="plan-summary-tier-badge" class="ag-pt-tier-badge"></span>
       </div>
       <!-- 黄框位置：实时联动的订阅费与汇率胶囊 -->
       <div id="plan-summary-price-badge" class="plan-summary-price-badge" title="当前订阅费用与最新汇率换算参考 · 点击展开或收起详情"
         data-i18n-title="plan.summary.priceBadgeTitle">
         <span id="plan-summary-price-val" data-i18n="plan.summary.priceUnsetShort">待选择档位</span>
         <span id="plan-summary-price-cny" style="font-size:9.5px;opacity:0.85;font-weight:400"></span>
+        <span id="plan-summary-price-delta" class="ag-pt-price-delta" aria-hidden="true"></span>
       </div>
       <button id="btn-plan-detail-toggle" class="switch-pill-btn" type="button" style="padding:2px 6px;flex-shrink:0"
         data-i18n="plan.detail.toggleOpen">详情 ▼</button>
@@ -2648,11 +2649,11 @@
 
     <!-- 套餐详情卡片（可折叠，紧凑左对齐，支持就地自定义与获取方式设置） -->
     <div id="plan-detail-card" class="plan-detail-card collapsible-pane" style="display:none">
+      <div class="ag-plan-topline"></div>
       <div
         style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid var(--ag-border-subcard)">
         <div style="display:flex;align-items:center;gap:6px">
-          <span style="font-size:11.5px;font-weight:600;color:var(--ag-text-primary)" data-i18n="plan.detail.title">💎
-            AI 订阅与额度详情</span>
+          <span style="font-size:11.5px;font-weight:600;color:var(--ag-text-primary)" data-i18n="plan.detail.title">AI 订阅与额度详情</span>
           <span id="plan-save-feedback" style="font-size:10px;color:var(--ag-text-muted);display:none"></span>
         </div>
       </div>
@@ -2684,6 +2685,7 @@
             </div>
             <div id="direct-tier-menu" class="ag-dropdown-menu"></div>
           </div>
+          <span id="plan-detail-tier-badge" class="ag-pt-tier-badge"></span>
           <span id="p-det-tier-tag" class="key-pill pill-muted plan-source-pill"
             style="font-size:9.5px;padding:1px 5px;display:none;flex-shrink:0;white-space:nowrap"
             data-i18n="plan.tag.custom">自定义</span>
@@ -2734,6 +2736,7 @@
           <span id="p-det-country-tag" class="key-pill pill-muted plan-source-pill"
             style="font-size:9.5px;padding:1px 5px;display:none;flex-shrink:0;white-space:nowrap"
             data-i18n="plan.tag.saved">已保存</span>
+          <span id="plan-cross-region-pill" class="ag-plan-meta-pill is-hidden" style="display:none"></span>
         </dd>
         <dt data-i18n="plan.dt.region">订阅国家</dt>
         <dd style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap">
@@ -2798,6 +2801,7 @@
           <span id="p-det-currency-tag" class="key-pill pill-muted plan-source-pill"
             style="font-size:9.5px;padding:1px 5px;display:none;flex-shrink:0;white-space:nowrap"
             data-i18n="plan.tag.saved">已保存</span>
+          <span id="plan-indep-currency-pill" class="ag-plan-meta-pill is-hidden" style="display:none"></span>
         </dd>
         <dt data-i18n="plan.dt.acq">获取方式</dt>
         <dd style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
@@ -2830,6 +2834,15 @@
         <dt data-i18n="plan.dt.updated">状态更新时间</dt>
         <dd id="p-det-time" style="font-size:11px;color:var(--ag-text-muted)">—</dd>
       </dl>
+
+      <!-- 底部额度倍率条 -->
+      <div id="plan-multiplier-bar">
+        <span id="plan-mult-label" class="ag-plan-mult-label">额度倍率</span>
+        <div class="ag-plan-mult-right">
+          <span id="plan-mult-tier-badge" class="ag-pt-tier-badge"></span>
+          <span id="plan-mult-val" class="ag-plan-mult-val">1x</span>
+        </div>
+      </div>
 
       <!-- 底部操作栏：左侧提供详情收回按钮，右侧提供自定义订阅设置按钮 -->
       <div
@@ -3052,6 +3065,37 @@
           <input id="input-custom-note" class="ag-sub-input" type="text" placeholder="例如：Pixel 11 Pro 赠送 6 个月 / 家庭拼车"
             data-i18n-placeholder="plan.form.notePh"
             style="width:100%;font-size:11px;padding:4px 6px;box-sizing:border-box;background:var(--ag-bg-input);border:1px solid var(--ag-border-subcard);border-radius:4px;color:var(--ag-text-primary)">
+        </div>
+        <div class="ag-plan-prefs-box" id="plan-appearance-prefs-box">
+          <div id="plan-prefs-title" style="font-size:10.5px;font-weight:600;color:var(--ag-text-primary)">材质与价格动效偏好</div>
+          <div class="ag-plan-prefs-row">
+            <span id="plan-prefs-anim-label" class="ag-plan-prefs-lbl">价格胶囊动效</span>
+            <div class="ag-plan-prefs-seg">
+              <button id="btn-plan-anim-slot" class="switch-pill-btn active" type="button" style="padding:1px 6px;font-size:10px">滚轮老虎机</button>
+              <button id="btn-plan-anim-focus" class="switch-pill-btn" type="button" style="padding:1px 6px;font-size:10px">对焦虚化</button>
+              <button id="btn-plan-anim-count" class="switch-pill-btn" type="button" style="padding:1px 6px;font-size:10px">数字计数</button>
+            </div>
+          </div>
+          <div class="ag-plan-prefs-row">
+            <span id="plan-prefs-platinum-label" class="ag-plan-prefs-lbl">5x 白金调性</span>
+            <div class="ag-plan-prefs-seg">
+              <button id="btn-plan-plat-warm18k" class="switch-pill-btn active" type="button" style="padding:1px 6px;font-size:10px">18K 暖白金</button>
+              <button id="btn-plan-plat-pt950" class="switch-pill-btn" type="button" style="padding:1px 6px;font-size:10px">PT950 珍珠铂</button>
+              <button id="btn-plan-plat-champagnePt" class="switch-pill-btn" type="button" style="padding:1px 6px;font-size:10px">锻打香槟铂</button>
+            </div>
+          </div>
+          <div class="ag-plan-prefs-row">
+            <span id="plan-prefs-gold-label" class="ag-plan-prefs-lbl">20x 彩金预设</span>
+            <div class="ag-plan-prefs-seg">
+              <button id="btn-plan-gold-rose" class="switch-pill-btn active" type="button" style="padding:1px 6px;font-size:10px">玫瑰流彩金</button>
+              <button id="btn-plan-gold-champagne" class="switch-pill-btn" type="button" style="padding:1px 6px;font-size:10px">香槟极光金</button>
+              <button id="btn-plan-gold-neon" class="switch-pill-btn" type="button" style="padding:1px 6px;font-size:10px">霓虹钛彩金</button>
+            </div>
+          </div>
+          <label style="font-size:10px;color:var(--ag-text-secondary);display:inline-flex;align-items:center;gap:5px;cursor:pointer">
+            <input id="chk-plan-price-delta" type="checkbox" checked>
+            <span id="plan-prefs-delta-label">显示涨跌差价浮标</span>
+          </label>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:6px">
           <button id="btn-custom-plan-clear" class="switch-pill-btn" type="button"

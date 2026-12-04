@@ -1586,7 +1586,7 @@ const PANEL_I18N = {
   // 订阅详情与地区/币种选择
   'plan.detail.toggleOpen': { 'zh-CN': '详情 ▼', 'zh-TW': '詳細資訊 ▼', en: 'Details ▼' },
   'plan.detail.toggleClose': { 'zh-CN': '详情收回 ▲', 'zh-TW': '收回詳細資訊 ▲', en: 'Hide ▲' },
-  'plan.detail.title': { 'zh-CN': '💎 AI 订阅与额度详情', 'zh-TW': '💎 AI 訂閱與額度詳細資訊', en: '💎 AI Subscription & Credits' },
+  'plan.detail.title': { 'zh-CN': 'AI 订阅与额度详情', 'zh-TW': 'AI 訂閱與額度詳細資訊', en: 'AI Subscription & Credits' },
   'plan.summary.identified': { 'zh-CN': '自动识别', 'zh-TW': '自動識別', en: 'Auto-detected' },
   'plan.summary.custom': { 'zh-CN': '自定义套餐', 'zh-TW': '自訂方案', en: 'Custom plan' },
   'plan.summary.unknown': { 'zh-CN': '默认估算', 'zh-TW': '預設估算', en: 'Default estimate' },

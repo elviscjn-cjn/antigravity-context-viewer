@@ -5298,6 +5298,26 @@ function sanitizeAccountPlanEntry(entry, accountKey = 'default') {
     }
   }
 
+  // 套餐页动效与金属材质外观偏好
+  if (out.priceAnim !== undefined) {
+    const pa = String(out.priceAnim || '').trim();
+    if (['slot', 'focus', 'count'].includes(pa)) out.priceAnim = pa;
+    else delete out.priceAnim;
+  }
+  if (out.platinumPreset !== undefined) {
+    const pp = String(out.platinumPreset || '').trim();
+    if (['warm18k', 'pt950', 'champagnePt'].includes(pp)) out.platinumPreset = pp;
+    else delete out.platinumPreset;
+  }
+  if (out.goldPreset !== undefined) {
+    const gp = String(out.goldPreset || '').trim();
+    if (['rose', 'champagne', 'neon'].includes(gp)) out.goldPreset = gp;
+    else delete out.goldPreset;
+  }
+  if (out.showDelta !== undefined) {
+    out.showDelta = Boolean(out.showDelta);
+  }
+
   return out;
 }
 
