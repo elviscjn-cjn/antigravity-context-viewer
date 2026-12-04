@@ -37338,19 +37338,43 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       };
     }
 
-    const errText = translateBackendText(out?.error || out?.message || t('accounts.actionFail'));
+    const needsReauth = Boolean(
+      out?.authInvalid
+      || out?.needsReauth
+      || out?.needsNativeReauth
+      || out?.isClientMismatch
+      || out?.httpStatus === 401
+    );
+    const errText = needsReauth
+      ? (out?.needsNativeReauth
+        ? t('accounts.switchReauthMissing', { account: displayLabel })
+        : t('accounts.switchReauthGuide', { account: displayLabel }))
+      : translateBackendText(out?.error || out?.message || t('accounts.actionFail'));
     accountSwitchOverlayCtrl?.show?.({
       phase: 'error',
       email: cleanEmail,
       fromEmail: activeAcc?.email || '',
-      title: t('accounts.actionFail'),
+      title: needsReauth ? t('accounts.reauthRequired') : t('accounts.actionFail'),
       detail: errText,
+      ...(needsReauth ? {
+        canVerify: true,
+        verifyLabel: t('accounts.reauthOAuthBtn'),
+        onVerify: () => {
+          accountSwitchOverlayCtrl?.hide?.();
+          void triggerOAuthAddAccount({ source: opts.source || 'switch_reauth', reauthEmail: cleanEmail });
+        }
+      } : {}),
       canCancel: true,
       onCancel: () => accountSwitchOverlayCtrl?.hide?.(),
-      autoDismissMs: 3000
+      autoDismissMs: needsReauth ? 8000 : 3000
     });
     showNativeSettingsToast(errText);
-    return out || { ok: false, error: errText };
+    return {
+      ...(out || {}),
+      ok: false,
+      ...(needsReauth ? { needsReauth: true, reauthEmail: cleanEmail } : {}),
+      error: errText
+    };
   }
 
   /**

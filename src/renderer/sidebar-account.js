@@ -56,6 +56,7 @@ function createSidebarAccountController(deps = {}) {
   let refreshingActive = false;
   let lastActionFeedback = '';
   let lastActionTone = 'idle';
+  let lastActionFeedbackAction = null;
   let lastRenderSig = '';
   let lastListSig = '';
   let lastActiveAccountId = null;
@@ -1285,6 +1286,10 @@ function createSidebarAccountController(deps = {}) {
   line-height: 1.4;
   color: var(--sa-text-sec);
   word-break: break-word;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
 .sa-feedback[hidden] { display: none !important; }
 .sa-feedback[data-tone="error"] {
@@ -1295,6 +1300,22 @@ function createSidebarAccountController(deps = {}) {
   color: var(--sa-ok);
   border-color: color-mix(in srgb, var(--sa-ok) 42%, transparent);
 }
+.sa-feedback-action {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: inherit;
+  border-radius: 5px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.sa-feedback-action:hover {
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+.sa-feedback-action[hidden] { display: none !important; }
 .sa-divider { position: relative; z-index: 10; height: 1px; background: var(--sa-border); margin: 2px 0; }
 .sa-footer {
   position: relative;
@@ -1521,7 +1542,10 @@ function createSidebarAccountController(deps = {}) {
     <div id="ag-sa-list" class="sa-list" role="group">
       <div id="ag-sa-hover-pill" class="sa-hover-pill" aria-hidden="true"></div>
     </div>
-    <div id="ag-sa-feedback" class="sa-feedback" role="status" aria-live="polite" hidden></div>
+    <div id="ag-sa-feedback" class="sa-feedback" role="status" aria-live="polite" hidden>
+      <span id="ag-sa-feedback-text" class="sa-feedback-text"></span>
+      <button id="ag-sa-feedback-action" class="sa-feedback-action" type="button" hidden></button>
+    </div>
     <div class="sa-divider"></div>
     <div id="ag-sa-footer" class="sa-footer">
       <button id="ag-sa-act-refresh" class="sa-action" type="button" role="menuitem">
@@ -1787,9 +1811,12 @@ function createSidebarAccountController(deps = {}) {
     }
   }
 
-  function setFeedback(text, tone = 'idle') {
+  function setFeedback(text, tone = 'idle', action = null) {
     lastActionFeedback = String(text || '');
     lastActionTone = tone || 'idle';
+    lastActionFeedbackAction = (action && typeof action.onClick === 'function' && action.label)
+      ? { label: String(action.label), onClick: action.onClick }
+      : null;
     render(true);
   }
 
@@ -2131,6 +2158,29 @@ function createSidebarAccountController(deps = {}) {
     return svg;
   }
 
+  async function runAddOrReauthAction() {
+    if (typeof onAddAccount !== 'function') return null;
+    setFeedback(t('sidebarAccount.loginWaiting'), 'idle');
+    try {
+      const res = await onAddAccount();
+      if (res?.cancelled) {
+        setFeedback(t('sidebarAccount.loginCancelled'), 'idle');
+      } else if (res?.nativeLoginGuided) {
+        setFeedback(res.message || t('sidebarAccount.loginWaiting'), 'idle');
+      } else if (res?.ok && res?.quotaOk === false) {
+        setFeedback(res.message || res.quotaError || t('accounts.actionDone'), 'idle');
+      } else if (res?.ok) {
+        setFeedback(res.message || t('accounts.actionDone'), 'ok');
+      } else {
+        setFeedback(res?.error || res?.message || t('accounts.actionFail'), 'error');
+      }
+      return res;
+    } catch (err) {
+      setFeedback(err?.message || t('accounts.actionFail'), 'error');
+      return { ok: false, error: err?.message || String(err) };
+    }
+  }
+
   async function executeDirectSwitch(acc) {
     if (!acc || !acc.email || typeof onSwitchAccount !== 'function') return;
     const targetEmail = String(acc.email).trim();
@@ -2154,7 +2204,22 @@ function createSidebarAccountController(deps = {}) {
         setFeedback(res.message || t('accounts.actionDone'), 'ok');
         setTimeout(() => { if (!disposed && menuOpen) closeMenu(false); }, 420);
       } else {
-        setFeedback(res?.error || res?.message || t('accounts.actionFail'), 'error');
+        const needsReauth = Boolean(
+          res?.needsReauth
+          || res?.authInvalid
+          || res?.needsNativeReauth
+          || res?.isClientMismatch
+          || res?.httpStatus === 401
+        );
+        const reauthAction = (needsReauth && typeof onAddAccount === 'function')
+          ? {
+              label: t('accounts.reauthOAuthBtn'),
+              onClick: () => {
+                void runAddOrReauthAction();
+              }
+            }
+          : null;
+        setFeedback(res?.error || res?.message || t('accounts.actionFail'), 'error', reauthAction);
       }
     } catch (err) {
       setFeedback(err?.message || t('accounts.actionFail'), 'error');
@@ -2191,6 +2256,7 @@ function createSidebarAccountController(deps = {}) {
       compactMode,
       lastActionFeedback,
       lastActionTone,
+      hasFeedbackAction: Boolean(lastActionFeedbackAction),
       lang: t('sidebarAccount.quickSwitch'),
       uiLang: lastLang,
       dualQuota: [
@@ -2524,8 +2590,25 @@ function createSidebarAccountController(deps = {}) {
     if (fbEl) {
       const text = lastActionFeedback || st.feedback || '';
       const tone = lastActionFeedback ? lastActionTone : (st.feedbackTone === 'error' ? 'error' : (st.feedbackTone === 'success' ? 'ok' : 'idle'));
+      const act = lastActionFeedback ? lastActionFeedbackAction : null;
       fbEl.hidden = !text;
-      fbEl.textContent = text;
+      const fbTextEl = getPopEl('ag-sa-feedback-text');
+      const fbActEl = getPopEl('ag-sa-feedback-action');
+      if (fbTextEl) {
+        fbTextEl.textContent = text;
+      } else {
+        fbEl.textContent = text;
+      }
+      if (fbActEl) {
+        fbActEl.hidden = !(text && act);
+        fbActEl.textContent = (text && act) ? act.label : '';
+        fbActEl.onclick = (text && act)
+          ? (ev) => {
+              ev?.stopPropagation?.();
+              act.onClick();
+            }
+          : null;
+      }
       fbEl.setAttribute('data-tone', tone);
     }
   }
@@ -2723,24 +2806,7 @@ function createSidebarAccountController(deps = {}) {
 
     getPopEl('ag-sa-act-add')?.addEventListener('click', async (ev) => {
       ev?.stopPropagation?.();
-      if (typeof onAddAccount !== 'function') return;
-      setFeedback(t('sidebarAccount.loginWaiting'), 'idle');
-      try {
-        const res = await onAddAccount();
-        if (res?.cancelled) {
-          setFeedback(t('sidebarAccount.loginCancelled'), 'idle');
-        } else if (res?.nativeLoginGuided) {
-          setFeedback(res.message || t('sidebarAccount.loginWaiting'), 'idle');
-        } else if (res?.ok && res?.quotaOk === false) {
-          setFeedback(res.message || res.quotaError || t('accounts.actionDone'), 'idle');
-        } else if (res?.ok) {
-          setFeedback(res.message || t('accounts.actionDone'), 'ok');
-        } else {
-          setFeedback(res?.error || res?.message || t('accounts.actionFail'), 'error');
-        }
-      } catch (err) {
-        setFeedback(err?.message || t('accounts.actionFail'), 'error');
-      }
+      await runAddOrReauthAction();
     });
 
     getPopEl('ag-sa-act-accounts')?.addEventListener('click', (ev) => {

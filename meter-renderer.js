@@ -28531,6 +28531,17 @@ const PANEL_I18N = {
   'accounts.poolPending': { 'zh-CN': '额度暂不可用', 'zh-TW': '額度暫不可用', en: 'Quota unavailable' },
   'accounts.retryQuota': { 'zh-CN': '刷新/重试额度', 'zh-TW': '重試額度', en: 'Retry quota' },
   'accounts.reauthRequired': { 'zh-CN': '需要重新登录', 'zh-TW': '需要重新登入', en: 'Re-login required' },
+  'accounts.reauthOAuthBtn': { 'zh-CN': '立即重新授权', 'zh-TW': '立即重新授權', en: 'Re-authorize with Google' },
+  'accounts.switchReauthGuide': {
+    'zh-CN': '{account} 登录授权已失效或凭据不匹配，请点击「立即重新授权」打开 Google 登录，或先核实该 Google 账号状态。',
+    'zh-TW': '{account} 登入授權已失效或憑證不符，請點選「立即重新授權」開啟 Google 登入，或先確認該 Google 帳號狀態。',
+    en: 'Sign-in for {account} expired or no longer matches this client. Click "Re-authorize with Google" to sign in again, or check the Google account status first.'
+  },
+  'accounts.switchReauthMissing': {
+    'zh-CN': '{account} 尚未保存可切换凭据，请点击「立即重新授权」登录 Google，或先在客户端退出并重新登录后点「导入当前账号」。',
+    'zh-TW': '{account} 尚未儲存可切換憑證，請點選「立即重新授權」登入 Google，或先在用戶端登出並重新登入後點「匯入目前帳號」。',
+    en: 'No saved refresh credential for {account}. Click "Re-authorize with Google" to sign in, or sign in via Antigravity and click "Import Current".'
+  },
   'accounts.missingCredential': { 'zh-CN': '未保存登录凭据（请先登录添加或导入当前）', 'zh-TW': '未儲存登入憑證（請先登入新增或匯入目前帳號）', en: 'No saved credential (Sign in or Import Current first)' },
   'accounts.switchDisabledNoCred': { 'zh-CN': '该账号未保存登录凭据，请先点击“+ 登录添加”或登录后“导入当前”', 'zh-TW': '該帳號未儲存登入憑證，請先點擊「+ 登入新增」或登入後「匯入目前帳號」', en: 'No saved login credential for this account. Use "+ Google Sign-In" or "Import Current" first.' },
   'accounts.loginMode.oauth': { 'zh-CN': 'OAuth 授权', 'zh-TW': 'OAuth 授權', en: 'OAuth Token' },
@@ -29808,6 +29819,28 @@ function translateBackendText(text) {
     return currentPanelLanguage === 'en'
       ? 'Requires enabling "Allow plugin to query Google APIs directly (account ban risk)", or switching to that account.'
       : '需要開啟「允許外掛直接請求 Google 介面（有封號風險）」，或者切換到該帳號';
+  }
+  const refreshTokenMatch = trimmed.match(/^刷新 Token 失败 \(HTTP (\d+)(?::\s*([^)]+))?\)\s*[:：，,]\s*(.+)$/)
+    || trimmed.match(/^刷新 Token 失败 \(HTTP (\d+)\)\s*[:：，,]\s*(.+)$/);
+  if (refreshTokenMatch) {
+    const status = refreshTokenMatch[1];
+    return currentPanelLanguage === 'en'
+      ? `Account sign-in expired or credential mismatch (HTTP ${status}). Please click "Re-authorize with Google" to sign in again.`
+      : `刷新權杖失敗 (HTTP ${status})，登入憑證已失效或用戶端不符，請點選「立即重新授權」或「新增帳號」重新登入。`;
+  }
+  const grantRevokedMatch = trimmed.match(/^登录授权已过期或被撤销 \(HTTP (\d+)(?::\s*([^)]+))?\)，请点击「立即重新授权」重新完成 Google 登录$/);
+  if (grantRevokedMatch) {
+    const status = grantRevokedMatch[1];
+    return currentPanelLanguage === 'en'
+      ? `Google sign-in expired or revoked (HTTP ${status}). Click "Re-authorize with Google" to sign in again.`
+      : `登入授權已過期或被撤銷 (HTTP ${status})，請點選「立即重新授權」重新完成 Google 登入。`;
+  }
+  const authInvalidSwitchMatch = trimmed.match(/^(\S+?)\s+(?:登录授权已失效，请重新完成 Google 登录授权后再切换|授权已失效 \((.+?)\)，请重新授权后再切号)$/);
+  if (authInvalidSwitchMatch) {
+    const acct = authInvalidSwitchMatch[1];
+    return currentPanelLanguage === 'en'
+      ? `Sign-in for ${acct} has expired. Re-authorize with Google before switching.`
+      : `${acct} 登入授權已失效，請重新完成 Google 登入授權後再切換。`;
   }
   // 防止英文模式下未知中文后端文本泄漏造成中英混杂拼接
   if (currentPanelLanguage === 'en' && /[\u4e00-\u9fa5]/.test(trimmed)) {
@@ -102223,6 +102256,7 @@ function createSidebarAccountController(deps = {}) {
   let refreshingActive = false;
   let lastActionFeedback = '';
   let lastActionTone = 'idle';
+  let lastActionFeedbackAction = null;
   let lastRenderSig = '';
   let lastListSig = '';
   let lastActiveAccountId = null;
@@ -103452,6 +103486,10 @@ function createSidebarAccountController(deps = {}) {
   line-height: 1.4;
   color: var(--sa-text-sec);
   word-break: break-word;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
 .sa-feedback[hidden] { display: none !important; }
 .sa-feedback[data-tone="error"] {
@@ -103462,6 +103500,22 @@ function createSidebarAccountController(deps = {}) {
   color: var(--sa-ok);
   border-color: color-mix(in srgb, var(--sa-ok) 42%, transparent);
 }
+.sa-feedback-action {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: inherit;
+  border-radius: 5px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.sa-feedback-action:hover {
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+.sa-feedback-action[hidden] { display: none !important; }
 .sa-divider { position: relative; z-index: 10; height: 1px; background: var(--sa-border); margin: 2px 0; }
 .sa-footer {
   position: relative;
@@ -103688,7 +103742,10 @@ function createSidebarAccountController(deps = {}) {
     <div id="ag-sa-list" class="sa-list" role="group">
       <div id="ag-sa-hover-pill" class="sa-hover-pill" aria-hidden="true"></div>
     </div>
-    <div id="ag-sa-feedback" class="sa-feedback" role="status" aria-live="polite" hidden></div>
+    <div id="ag-sa-feedback" class="sa-feedback" role="status" aria-live="polite" hidden>
+      <span id="ag-sa-feedback-text" class="sa-feedback-text"></span>
+      <button id="ag-sa-feedback-action" class="sa-feedback-action" type="button" hidden></button>
+    </div>
     <div class="sa-divider"></div>
     <div id="ag-sa-footer" class="sa-footer">
       <button id="ag-sa-act-refresh" class="sa-action" type="button" role="menuitem">
@@ -103954,9 +104011,12 @@ function createSidebarAccountController(deps = {}) {
     }
   }
 
-  function setFeedback(text, tone = 'idle') {
+  function setFeedback(text, tone = 'idle', action = null) {
     lastActionFeedback = String(text || '');
     lastActionTone = tone || 'idle';
+    lastActionFeedbackAction = (action && typeof action.onClick === 'function' && action.label)
+      ? { label: String(action.label), onClick: action.onClick }
+      : null;
     render(true);
   }
 
@@ -104298,6 +104358,29 @@ function createSidebarAccountController(deps = {}) {
     return svg;
   }
 
+  async function runAddOrReauthAction() {
+    if (typeof onAddAccount !== 'function') return null;
+    setFeedback(t('sidebarAccount.loginWaiting'), 'idle');
+    try {
+      const res = await onAddAccount();
+      if (res?.cancelled) {
+        setFeedback(t('sidebarAccount.loginCancelled'), 'idle');
+      } else if (res?.nativeLoginGuided) {
+        setFeedback(res.message || t('sidebarAccount.loginWaiting'), 'idle');
+      } else if (res?.ok && res?.quotaOk === false) {
+        setFeedback(res.message || res.quotaError || t('accounts.actionDone'), 'idle');
+      } else if (res?.ok) {
+        setFeedback(res.message || t('accounts.actionDone'), 'ok');
+      } else {
+        setFeedback(res?.error || res?.message || t('accounts.actionFail'), 'error');
+      }
+      return res;
+    } catch (err) {
+      setFeedback(err?.message || t('accounts.actionFail'), 'error');
+      return { ok: false, error: err?.message || String(err) };
+    }
+  }
+
   async function executeDirectSwitch(acc) {
     if (!acc || !acc.email || typeof onSwitchAccount !== 'function') return;
     const targetEmail = String(acc.email).trim();
@@ -104321,7 +104404,22 @@ function createSidebarAccountController(deps = {}) {
         setFeedback(res.message || t('accounts.actionDone'), 'ok');
         setTimeout(() => { if (!disposed && menuOpen) closeMenu(false); }, 420);
       } else {
-        setFeedback(res?.error || res?.message || t('accounts.actionFail'), 'error');
+        const needsReauth = Boolean(
+          res?.needsReauth
+          || res?.authInvalid
+          || res?.needsNativeReauth
+          || res?.isClientMismatch
+          || res?.httpStatus === 401
+        );
+        const reauthAction = (needsReauth && typeof onAddAccount === 'function')
+          ? {
+              label: t('accounts.reauthOAuthBtn'),
+              onClick: () => {
+                void runAddOrReauthAction();
+              }
+            }
+          : null;
+        setFeedback(res?.error || res?.message || t('accounts.actionFail'), 'error', reauthAction);
       }
     } catch (err) {
       setFeedback(err?.message || t('accounts.actionFail'), 'error');
@@ -104358,6 +104456,7 @@ function createSidebarAccountController(deps = {}) {
       compactMode,
       lastActionFeedback,
       lastActionTone,
+      hasFeedbackAction: Boolean(lastActionFeedbackAction),
       lang: t('sidebarAccount.quickSwitch'),
       uiLang: lastLang,
       dualQuota: [
@@ -104691,8 +104790,25 @@ function createSidebarAccountController(deps = {}) {
     if (fbEl) {
       const text = lastActionFeedback || st.feedback || '';
       const tone = lastActionFeedback ? lastActionTone : (st.feedbackTone === 'error' ? 'error' : (st.feedbackTone === 'success' ? 'ok' : 'idle'));
+      const act = lastActionFeedback ? lastActionFeedbackAction : null;
       fbEl.hidden = !text;
-      fbEl.textContent = text;
+      const fbTextEl = getPopEl('ag-sa-feedback-text');
+      const fbActEl = getPopEl('ag-sa-feedback-action');
+      if (fbTextEl) {
+        fbTextEl.textContent = text;
+      } else {
+        fbEl.textContent = text;
+      }
+      if (fbActEl) {
+        fbActEl.hidden = !(text && act);
+        fbActEl.textContent = (text && act) ? act.label : '';
+        fbActEl.onclick = (text && act)
+          ? (ev) => {
+              ev?.stopPropagation?.();
+              act.onClick();
+            }
+          : null;
+      }
       fbEl.setAttribute('data-tone', tone);
     }
   }
@@ -104890,24 +105006,7 @@ function createSidebarAccountController(deps = {}) {
 
     getPopEl('ag-sa-act-add')?.addEventListener('click', async (ev) => {
       ev?.stopPropagation?.();
-      if (typeof onAddAccount !== 'function') return;
-      setFeedback(t('sidebarAccount.loginWaiting'), 'idle');
-      try {
-        const res = await onAddAccount();
-        if (res?.cancelled) {
-          setFeedback(t('sidebarAccount.loginCancelled'), 'idle');
-        } else if (res?.nativeLoginGuided) {
-          setFeedback(res.message || t('sidebarAccount.loginWaiting'), 'idle');
-        } else if (res?.ok && res?.quotaOk === false) {
-          setFeedback(res.message || res.quotaError || t('accounts.actionDone'), 'idle');
-        } else if (res?.ok) {
-          setFeedback(res.message || t('accounts.actionDone'), 'ok');
-        } else {
-          setFeedback(res?.error || res?.message || t('accounts.actionFail'), 'error');
-        }
-      } catch (err) {
-        setFeedback(err?.message || t('accounts.actionFail'), 'error');
-      }
+      await runAddOrReauthAction();
     });
 
     getPopEl('ag-sa-act-accounts')?.addEventListener('click', (ev) => {
@@ -106154,19 +106253,43 @@ if (typeof module !== 'undefined' && module.exports) {
       };
     }
 
-    const errText = translateBackendText(out?.error || out?.message || t('accounts.actionFail'));
+    const needsReauth = Boolean(
+      out?.authInvalid
+      || out?.needsReauth
+      || out?.needsNativeReauth
+      || out?.isClientMismatch
+      || out?.httpStatus === 401
+    );
+    const errText = needsReauth
+      ? (out?.needsNativeReauth
+        ? t('accounts.switchReauthMissing', { account: displayLabel })
+        : t('accounts.switchReauthGuide', { account: displayLabel }))
+      : translateBackendText(out?.error || out?.message || t('accounts.actionFail'));
     accountSwitchOverlayCtrl?.show?.({
       phase: 'error',
       email: cleanEmail,
       fromEmail: activeAcc?.email || '',
-      title: t('accounts.actionFail'),
+      title: needsReauth ? t('accounts.reauthRequired') : t('accounts.actionFail'),
       detail: errText,
+      ...(needsReauth ? {
+        canVerify: true,
+        verifyLabel: t('accounts.reauthOAuthBtn'),
+        onVerify: () => {
+          accountSwitchOverlayCtrl?.hide?.();
+          void triggerOAuthAddAccount({ source: opts.source || 'switch_reauth', reauthEmail: cleanEmail });
+        }
+      } : {}),
       canCancel: true,
       onCancel: () => accountSwitchOverlayCtrl?.hide?.(),
-      autoDismissMs: 3000
+      autoDismissMs: needsReauth ? 8000 : 3000
     });
     showNativeSettingsToast(errText);
-    return out || { ok: false, error: errText };
+    return {
+      ...(out || {}),
+      ok: false,
+      ...(needsReauth ? { needsReauth: true, reauthEmail: cleanEmail } : {}),
+      error: errText
+    };
   }
 
   /**
@@ -161684,7 +161807,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '6c51c2eb988b931a',
+    buildId: 'bafd8ecb309173d5',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

@@ -4234,3 +4234,102 @@ test('PR #184 回归 3: 生产入口 createAccountsManager 保留 Windows APPDAT
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('locked oauthClientKey 遇到 invalid_grant 不被 fallback 客户端 401 Unauthorized 覆盖，且切号返回明确 reauth 引导', async () => {
+  const tmpRoot = makeTempDir('acm-reauth-401-mask-');
+  const tmpBinDir = path.join(tmpRoot, 'bin');
+  fs.mkdirSync(tmpBinDir, { recursive: true });
+  // 如果当前主机未安装 language_server，也能通过 env + 多对 fallback 测试逻辑验证（这里测试 explicit single/multi behavior + lockedClientKey）
+  try {
+    const storePath = path.join(tmpRoot, 'accounts_v1.json');
+    fs.writeFileSync(storePath, JSON.stringify({
+      version: 1,
+      activeAccountEmail: 'active@example.com',
+      accounts: {
+        'active@example.com': {
+          email: 'active@example.com',
+          source: 'oauth_login',
+          oauthClientKey: 'antigravity_default',
+          credential: { accessToken: 'act-tok', refreshToken: 'act-ref', expiresAt: new Date(Date.now() + 3600000).toISOString() },
+          authInvalid: false
+        },
+        'revoked@example.com': {
+          email: 'revoked@example.com',
+          source: 'oauth_login',
+          oauthClientKey: 'antigravity_default',
+          credential: { accessToken: 'old-tok', refreshToken: 'rev-ref', expiresAt: '2020-01-01T00:00:00.000Z' },
+          authInvalid: false
+        }
+      }
+    }));
+
+    const seenGrantRequests = [];
+    const mockFetch = async (url, init) => {
+      if (String(url).includes('oauth2.googleapis.com/token')) {
+        const params = new URLSearchParams(String(init?.body || ''));
+        seenGrantRequests.push(params.get('client_id'));
+        if (params.get('refresh_token') === 'rev-ref') {
+          return {
+            ok: false,
+            status: 400,
+            text: async () => JSON.stringify({ error: 'invalid_grant', error_description: 'Token has been expired or revoked.' })
+          };
+        }
+      }
+      return { ok: true, status: 200, text: async () => '{}' };
+    };
+
+    const mgr = accountsMod.createAccountsManager({
+      stateDir: tmpRoot,
+      oauthClientId: 'cid-default',
+      oauthClientSecret: 'sec-default',
+      oauthClientKey: 'antigravity_default',
+      credentialStore: makeMockCredStore(),
+      directBackupAccountQuotaQueryEnabled: true,
+      fetch: mockFetch,
+      getHostUserStatus: async () => ({ email: 'active@example.com' }),
+      restartLanguageServers: async () => ({ ok: true })
+    });
+
+    const swRes = await mgr.switchActiveAccount('revoked@example.com');
+    assert.equal(swRes.ok, false);
+    assert.equal(swRes.authInvalid, true);
+    assert.equal(swRes.needsReauth, true);
+    assert.match(swRes.error, /登录授权已过期或被撤销/);
+    assert.match(swRes.error, /立即重新授权/);
+    assert.equal(mgr.loadStore().accounts['revoked@example.com'].authInvalid, true);
+    assert.equal(seenGrantRequests.length, 1);
+
+    // 2) 当返回 401 client_mismatch 时，切号结果也应带出 needsReauth 与引导提示，便于 UI 展示一键重新授权按钮
+    const mgr401 = accountsMod.createAccountsManager({
+      stateDir: path.join(tmpRoot, 's401'),
+      oauthClientId: 'cid-default',
+      oauthClientSecret: 'sec-default',
+      credentialStore: makeMockCredStore(),
+      directBackupAccountQuotaQueryEnabled: true,
+      fetch: async () => ({
+        ok: false,
+        status: 401,
+        text: async () => JSON.stringify({ error: 'invalid_client', error_description: 'Unauthorized' })
+      }),
+      getHostUserStatus: async () => ({ email: 'active@example.com' }),
+      restartLanguageServers: async () => ({ ok: true })
+    });
+    mgr401.addAccountWithCredential({
+      email: 'mismatch@example.com',
+      accessToken: 'old',
+      refreshToken: 'ref-401',
+      expiresAt: '2020-01-01T00:00:00.000Z'
+    });
+    const sw401 = await mgr401.switchActiveAccount('mismatch@example.com');
+    assert.equal(sw401.ok, false);
+    assert.equal(sw401.authInvalid, false);
+    assert.equal(sw401.isClientMismatch, true);
+    assert.equal(sw401.httpStatus, 401);
+    assert.equal(sw401.needsReauth, true);
+    assert.match(sw401.error, /HTTP 401/);
+    assert.match(sw401.error, /立即重新授权/);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
