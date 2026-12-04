@@ -44445,9 +44445,18 @@ try {
       auxGlobalSidePanelPin = 'open';
       await ensureAuxSidebarExpanded({ timeoutMs: 1000 });
       setDockPosition('aux', { persist: false });
+      if (auxViewTab === 'browser') {
+        setAuxViewTab('plugin', { persist: false });
+      }
+      if (typeof nativeAuxTabCtrl?.activatePluginTab === 'function') {
+        nativeAuxTabCtrl.activatePluginTab();
+      } else {
+        host.removeAttribute?.('data-aux-native-tab-active');
+      }
       if (typeof switchContextTab === 'function') switchContextTab('session');
       showPanel('context');
       syncAuxContextBar();
+      renderSessionBentoSections({ force: true });
     } catch { }
     try {
       const panel = el('panel');
@@ -157954,14 +157963,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
 
   function normalizeModelKey(rec) {
     const raw = String(
-      rec?.modelExactId
-      || rec?.modelKey
+      rec?.modelLabel
       || rec?.model
-      || rec?.modelLabel
+      || rec?.modelKey
+      || rec?.modelExactId
       || ''
     ).trim();
     if (!raw) return null;
-    return raw.toLowerCase().replace(/\s+/g, ' ');
+    // 去掉展示名尾部的思考档位后缀，避免同一模型在不同记录源（含/不含 modelExactId 或 effort）被误判为切模型
+    const base = raw.split(/\s*[·•]\s*/)[0].trim();
+    return (base || raw).toLowerCase().replace(/\s+/g, ' ');
   }
 
   function formatModelDisplay(rec, fallbackModel, fallbackEffort) {
@@ -176475,7 +176486,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '6121d5f6d2f07001',
+    buildId: 'bdaf41b0f3f55a8f',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

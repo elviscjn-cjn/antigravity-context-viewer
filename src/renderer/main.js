@@ -11070,9 +11070,18 @@
       auxGlobalSidePanelPin = 'open';
       await ensureAuxSidebarExpanded({ timeoutMs: 1000 });
       setDockPosition('aux', { persist: false });
+      if (auxViewTab === 'browser') {
+        setAuxViewTab('plugin', { persist: false });
+      }
+      if (typeof nativeAuxTabCtrl?.activatePluginTab === 'function') {
+        nativeAuxTabCtrl.activatePluginTab();
+      } else {
+        host.removeAttribute?.('data-aux-native-tab-active');
+      }
       if (typeof switchContextTab === 'function') switchContextTab('session');
       showPanel('context');
       syncAuxContextBar();
+      renderSessionBentoSections({ force: true });
     } catch { }
     try {
       const panel = el('panel');
