@@ -139,6 +139,7 @@ function buildFixtureHtml() {
 </style>
 </head>
 <body>
+<div id="root" aria-hidden="true">
 <div class="host-workbench">
   <header class="host-topbar" data-testid="title-menu-bar"><span>Antigravity</span></header>
   <main class="host-backdrop">
@@ -160,6 +161,7 @@ function buildFixtureHtml() {
       </div>
     </div>
   </main>
+</div>
 </div>
 <script>
   (function () {

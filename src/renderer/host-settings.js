@@ -3076,10 +3076,21 @@ function createHostSettingsController(deps = {}) {
 
   function isHostModalActuallyVisible(modal) {
     if (!modal || modal.isConnected === false) return false;
+    let modalRectVisible = false;
+    if (typeof modal.getBoundingClientRect === 'function') {
+      try {
+        const mr = modal.getBoundingClientRect();
+        modalRectVisible = Boolean(mr && Number(mr.width) > 0 && Number(mr.height) > 0);
+      } catch { }
+    }
     let cur = modal;
     while (cur && cur.nodeType === 1) {
       if (cur.hidden === true || cur.hasAttribute?.('hidden')) return false;
-      if (cur.getAttribute?.('aria-hidden') === 'true') return false;
+      // 2.38.0 打开设置弹窗或顶层浮层时会对 #root 挂 aria-hidden="true"，而设置弹窗容器位于 #root 内部：
+      // 仅当弹窗自身为 aria-hidden 或弹窗无可见渲染盒时判定隐藏，避免误杀可见设置弹窗
+      if (cur.getAttribute?.('aria-hidden') === 'true') {
+        if (cur === modal || !modalRectVisible) return false;
+      }
       if (cur.style && cur.style.display === 'none') return false;
       if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
         try {
