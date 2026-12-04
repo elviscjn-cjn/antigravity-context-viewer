@@ -1868,8 +1868,13 @@ async function refreshOAuthAccessToken(refreshToken, customFetch = null, oauthCo
       || errDesc.includes('bad_refresh_token')
     );
     const detail = sanitizeDiagnosticErrorText(res.json?.error_description || res.json?.error || res.text || 'unknown');
+    const errMsg = isInvalidGrant
+      ? `登录授权已过期或被撤销 (HTTP ${res.status}: ${detail.slice(0, 100)})，请点击「立即重新授权」重新完成 Google 登录`
+      : (isClientMismatch
+        ? `刷新 Token 失败 (HTTP ${res.status}: ${detail.slice(0, 100)})，登录凭据已失效或客户端不匹配，请点击「立即重新授权」或「添加账号」重新登录`
+        : `刷新 Token 失败 (HTTP ${res.status}): ${detail.slice(0, 140)}`);
     const err = attachStageErrorMeta(
-      new Error(`刷新 Token 失败 (HTTP ${res.status}): ${detail.slice(0, 160)}`),
+      new Error(errMsg),
       'token_refresh',
       res.diagnostics?.targetHost || 'oauth2.googleapis.com',
       res.status,
@@ -4454,6 +4459,7 @@ function createAccountsManager(options = {}) {
       });
       const configsToTry = candidates.length ? candidates : [null];
       let lastErr = null;
+      let firstAuthInvalidErr = null;
       for (let i = 0; i < configsToTry.length; i++) {
         const cfg = configsToTry[i];
         try {
@@ -4470,20 +4476,24 @@ function createAccountsManager(options = {}) {
           return refreshed;
         } catch (e) {
           lastErr = e;
-          const canRetryNextOfficialPair = (i + 1 < configsToTry.length) && (e.isClientMismatch || e.isAuthInvalid);
+          if (e?.isAuthInvalid && !firstAuthInvalidErr) firstAuthInvalidErr = e;
+          // 已明确绑定当前 oauthClientKey 时，invalid_grant 说明该账号授权已失效，不再用其他客户端尝试以免返回 401 覆盖真实原因
+          const lockedClientKey = Boolean(rec.oauthClientKey && cfg?.key && cfg.key === rec.oauthClientKey);
+          const canRetryNextOfficialPair = (i + 1 < configsToTry.length) && (e.isClientMismatch || (e.isAuthInvalid && !lockedClientKey));
           if (canRetryNextOfficialPair) continue;
           break;
         }
       }
-      if (lastErr?.isAuthInvalid) {
+      const finalErr = (firstAuthInvalidErr && lastErr?.isClientMismatch) ? firstAuthInvalidErr : lastErr;
+      if (finalErr?.isAuthInvalid) {
         const nextStore = loadStore();
         if (nextStore.accounts[clean]) {
           nextStore.accounts[clean].authInvalid = true;
-          nextStore.accounts[clean].authError = lastErr.message;
+          nextStore.accounts[clean].authError = finalErr.message;
           saveStore(nextStore);
         }
       }
-      throw lastErr;
+      throw finalErr;
     }
 
     /**
@@ -5351,12 +5361,20 @@ function createAccountsManager(options = {}) {
       if (!targetRec.credential?.refreshToken) {
         return {
           ok: false,
+          email: cleanTarget,
           needsNativeReauth: true,
-          error: `${maskEmail(cleanTarget)} 缺少可切换凭据，请先通过官方登录重新授权或在客户端退出后重新登录`
+          needsReauth: true,
+          error: `${maskEmail(cleanTarget)} 缺少可切换凭据，请点击「立即重新授权」登录 Google，或先在客户端退出后重新登录`
         };
       }
       if (targetRec.authInvalid) {
-        return { ok: false, error: `${cleanTarget} 授权已失效 (${targetRec.authError || 'invalid_grant'})，请重新授权后再切号`, authInvalid: true };
+        return {
+          ok: false,
+          email: cleanTarget,
+          authInvalid: true,
+          needsReauth: true,
+          error: `${maskEmail(cleanTarget)} 登录授权已失效，请重新完成 Google 登录授权后再切换`
+        };
       }
 
       // 正在生成保护：若检测到正在生成且未传 forceWhileBusy，等待安全时机或拒绝静默中断
@@ -5816,7 +5834,16 @@ function createAccountsManager(options = {}) {
           }
           const errMsg = e.message || String(e);
           finalizeFailureStore({ errMsg, rolledBack, verifiedEmail: '', atMs: Date.now() });
-          return { ok: false, error: errMsg, rolledBack, authInvalid: Boolean(e.isAuthInvalid) };
+          return {
+            ok: false,
+            email: cleanTarget,
+            error: errMsg,
+            rolledBack,
+            authInvalid: Boolean(e.isAuthInvalid),
+            isClientMismatch: Boolean(e.isClientMismatch),
+            httpStatus: e.httpStatus ?? null,
+            needsReauth: Boolean(e.isAuthInvalid || e.isClientMismatch || e.httpStatus === 401)
+          };
         } finally {
           lock.release();
         }

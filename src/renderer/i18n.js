@@ -2383,6 +2383,17 @@ const PANEL_I18N = {
   'accounts.poolPending': { 'zh-CN': '额度暂不可用', 'zh-TW': '額度暫不可用', en: 'Quota unavailable' },
   'accounts.retryQuota': { 'zh-CN': '刷新/重试额度', 'zh-TW': '重試額度', en: 'Retry quota' },
   'accounts.reauthRequired': { 'zh-CN': '需要重新登录', 'zh-TW': '需要重新登入', en: 'Re-login required' },
+  'accounts.reauthOAuthBtn': { 'zh-CN': '立即重新授权', 'zh-TW': '立即重新授權', en: 'Re-authorize with Google' },
+  'accounts.switchReauthGuide': {
+    'zh-CN': '{account} 登录授权已失效或凭据不匹配，请点击「立即重新授权」打开 Google 登录，或先核实该 Google 账号状态。',
+    'zh-TW': '{account} 登入授權已失效或憑證不符，請點選「立即重新授權」開啟 Google 登入，或先確認該 Google 帳號狀態。',
+    en: 'Sign-in for {account} expired or no longer matches this client. Click "Re-authorize with Google" to sign in again, or check the Google account status first.'
+  },
+  'accounts.switchReauthMissing': {
+    'zh-CN': '{account} 尚未保存可切换凭据，请点击「立即重新授权」登录 Google，或先在客户端退出并重新登录后点「导入当前账号」。',
+    'zh-TW': '{account} 尚未儲存可切換憑證，請點選「立即重新授權」登入 Google，或先在用戶端登出並重新登入後點「匯入目前帳號」。',
+    en: 'No saved refresh credential for {account}. Click "Re-authorize with Google" to sign in, or sign in via Antigravity and click "Import Current".'
+  },
   'accounts.missingCredential': { 'zh-CN': '未保存登录凭据（请先登录添加或导入当前）', 'zh-TW': '未儲存登入憑證（請先登入新增或匯入目前帳號）', en: 'No saved credential (Sign in or Import Current first)' },
   'accounts.switchDisabledNoCred': { 'zh-CN': '该账号未保存登录凭据，请先点击“+ 登录添加”或登录后“导入当前”', 'zh-TW': '該帳號未儲存登入憑證，請先點擊「+ 登入新增」或登入後「匯入目前帳號」', en: 'No saved login credential for this account. Use "+ Google Sign-In" or "Import Current" first.' },
   'accounts.loginMode.oauth': { 'zh-CN': 'OAuth 授权', 'zh-TW': 'OAuth 授權', en: 'OAuth Token' },
@@ -3611,6 +3622,28 @@ function translateBackendText(text) {
     return currentPanelLanguage === 'en'
       ? 'Requires enabling "Allow plugin to query Google APIs directly (account ban risk)", or switching to that account.'
       : '需要開啟「允許外掛直接請求 Google 介面（有封號風險）」，或者切換到該帳號';
+  }
+  const refreshTokenMatch = trimmed.match(/^刷新 Token 失败 \(HTTP (\d+)(?::\s*([^)]+))?\)\s*[:：，,]\s*(.+)$/)
+    || trimmed.match(/^刷新 Token 失败 \(HTTP (\d+)\)\s*[:：，,]\s*(.+)$/);
+  if (refreshTokenMatch) {
+    const status = refreshTokenMatch[1];
+    return currentPanelLanguage === 'en'
+      ? `Account sign-in expired or credential mismatch (HTTP ${status}). Please click "Re-authorize with Google" to sign in again.`
+      : `刷新權杖失敗 (HTTP ${status})，登入憑證已失效或用戶端不符，請點選「立即重新授權」或「新增帳號」重新登入。`;
+  }
+  const grantRevokedMatch = trimmed.match(/^登录授权已过期或被撤销 \(HTTP (\d+)(?::\s*([^)]+))?\)，请点击「立即重新授权」重新完成 Google 登录$/);
+  if (grantRevokedMatch) {
+    const status = grantRevokedMatch[1];
+    return currentPanelLanguage === 'en'
+      ? `Google sign-in expired or revoked (HTTP ${status}). Click "Re-authorize with Google" to sign in again.`
+      : `登入授權已過期或被撤銷 (HTTP ${status})，請點選「立即重新授權」重新完成 Google 登入。`;
+  }
+  const authInvalidSwitchMatch = trimmed.match(/^(\S+?)\s+(?:登录授权已失效，请重新完成 Google 登录授权后再切换|授权已失效 \((.+?)\)，请重新授权后再切号)$/);
+  if (authInvalidSwitchMatch) {
+    const acct = authInvalidSwitchMatch[1];
+    return currentPanelLanguage === 'en'
+      ? `Sign-in for ${acct} has expired. Re-authorize with Google before switching.`
+      : `${acct} 登入授權已失效，請重新完成 Google 登入授權後再切換。`;
   }
   // 防止英文模式下未知中文后端文本泄漏造成中英混杂拼接
   if (currentPanelLanguage === 'en' && /[\u4e00-\u9fa5]/.test(trimmed)) {
