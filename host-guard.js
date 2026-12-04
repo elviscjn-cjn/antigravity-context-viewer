@@ -29,6 +29,7 @@ const {
 const { safeWriteJsonSync } = require('./meter-storage');
 const { inspectHostRecoveryState, recoverHostInstallation } = require('./host-recovery');
 const {
+  isElectronExecutable,
   resolveNodePath,
   getAutostartStatus,
   enableAutostart,
@@ -250,7 +251,19 @@ function releaseTargetGuardLock(stateDir, targetKey, expectedPid = process.pid) 
  */
 function ensureStableGuardRuntime(options = {}) {
   const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getStateDir();
-  const sourceDir = options.sourceDir ? path.resolve(String(options.sourceDir)) : __dirname;
+  let sourceDir = options.sourceDir ? path.resolve(String(options.sourceDir)) : __dirname;
+  // 若从 app.asar/dist 内调用，__dirname 不含 cli.js/live-host.js，回退查找安装清单记录的源码目录
+  if (!fs.existsSync(path.join(sourceDir, 'live-host.js'))) {
+    try {
+      const mp = path.join(stateDir, 'installation.json');
+      if (fs.existsSync(mp)) {
+        const m = JSON.parse(fs.readFileSync(mp, 'utf8'));
+        if (m && typeof m.installerDir === 'string' && fs.existsSync(path.join(m.installerDir, 'live-host.js'))) {
+          sourceDir = path.resolve(m.installerDir);
+        }
+      }
+    } catch {}
+  }
   const runtimeDir = path.join(stateDir, 'live-runtime');
   const stableCliPath = path.join(runtimeDir, 'cli.js');
   let synced = false;
@@ -318,7 +331,15 @@ function quoteWinCmdArg(value) {
 function ensureWindowsSilentLauncher(options = {}) {
   const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getStateDir();
   const vbsPath = path.join(stateDir, WINDOWS_SILENT_LAUNCHER_NAME);
-  const nodePath = resolveNodePath(options.nodePath);
+  const nodePath = resolveNodePath(options.nodePath, {
+    platform: 'win32',
+    env: options.env,
+    homeDir: options.homeDir,
+    _existsSync: options._existsSync,
+    _execPath: options._execPath,
+    _isElectron: options._isElectron
+  });
+  const needsElectronRunAsNode = isElectronExecutable(nodePath);
   const cliPath = path.resolve(options.cliPath || path.join(stateDir, 'live-runtime', 'cli.js'));
   const args = [cliPath, 'watch', '--persistent', '--no-launch', '--silent'];
   if (options.targetPath) args.push('--path', path.resolve(String(options.targetPath)));
@@ -327,20 +348,29 @@ function ensureWindowsSilentLauncher(options = {}) {
   if (options.stateDir) args.push('--state-dir', stateDir);
 
   const cmdLine = [quoteWinCmdArg(nodePath), ...args.map(quoteWinCmdArg)].join(' ');
-  const vbsContent = [
+  const vbsLines = [
     '\' Antigravity Context Meter silent host-guard launcher',
     'Option Explicit',
     'Dim shell, cmd',
-    'Set shell = CreateObject("WScript.Shell")',
+    'Set shell = CreateObject("WScript.Shell")'
+  ];
+  if (needsElectronRunAsNode) {
+    // 若机器无独立 Node.js 只能回退 Electron 可执行文件，必须注入 ELECTRON_RUN_AS_NODE=1 否则只会拉起 GUI 窗口
+    vbsLines.push('shell.Environment("Process")("ELECTRON_RUN_AS_NODE") = "1"');
+  }
+  vbsLines.push(
     `cmd = ${buildVbsStringExpr(cmdLine)}`,
     'shell.Run cmd, 0, False',
     'Set shell = Nothing'
-  ].join('\r\n') + '\r\n';
+  );
+  const vbsContent = vbsLines.join('\r\n') + '\r\n';
 
   fs.mkdirSync(stateDir, { recursive: true });
   fs.writeFileSync(vbsPath, vbsContent, 'utf8');
   return {
     vbsPath,
+    nodePath,
+    needsElectronRunAsNode,
     cmdLine,
     runCommand: `wscript.exe //B //NoLogo "${vbsPath}"`
   };
@@ -963,7 +993,16 @@ function spawnPersistentGuardDaemon(options = {}) {
   const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getStateDir();
   const platform = options.platform || process.platform;
   const runtime = ensureStableGuardRuntime({ stateDir, sourceDir: options.sourceDir || __dirname });
-  const nodePath = resolveNodePath(options.nodePath);
+  const nodePath = resolveNodePath(options.nodePath, {
+    platform,
+    env: options.env,
+    homeDir: options.homeDir,
+    _existsSync: options._existsSync,
+    _execPath: options._execPath,
+    _isElectron: options._isElectron
+  });
+  const needsElectronRunAsNode = isElectronExecutable(nodePath);
+  const runtimeKind = needsElectronRunAsNode ? 'electron_fallback' : 'standalone_node';
   const args = [runtime.cliPath, 'watch', '--persistent', '--no-launch', '--silent'];
   if (options.targetPath) args.push('--path', path.resolve(String(options.targetPath)));
   if (options.port) args.push('--port', String(options.port));
@@ -971,23 +1010,34 @@ function spawnPersistentGuardDaemon(options = {}) {
   if (options.stateDir) args.push('--state-dir', stateDir);
 
   if (typeof options._spawnDaemon === 'function') {
-    const pid = options._spawnDaemon(nodePath, args, { stateDir, platform, runtime });
-    return { ok: true, pid: pid || null, cliPath: runtime.cliPath, method: 'custom' };
+    const pid = options._spawnDaemon(nodePath, args, { stateDir, platform, runtime, needsElectronRunAsNode, runtimeKind });
+    return { ok: true, pid: pid || null, cliPath: runtime.cliPath, nodePath, runtimeKind, method: 'custom' };
   }
 
   const childEnv = {
     ...process.env,
     ...(options.stateDir ? { AG_METER_STATE_DIR: stateDir } : {})
   };
-  delete childEnv.ELECTRON_RUN_AS_NODE;
+  if (needsElectronRunAsNode) {
+    // 回退使用 Electron 可执行文件时必须显式保留 ELECTRON_RUN_AS_NODE=1，且不能走会丢弃环境变量的 WMI Create
+    childEnv.ELECTRON_RUN_AS_NODE = '1';
+  } else {
+    delete childEnv.ELECTRON_RUN_AS_NODE;
+  }
 
-  if (platform === 'win32' && options.useWmi !== false && process.env.AG_METER_TEST_MODE !== '1' && process.env.NODE_ENV !== 'test') {
+  if (
+    platform === 'win32'
+    && !needsElectronRunAsNode
+    && options.useWmi !== false
+    && process.env.AG_METER_TEST_MODE !== '1'
+    && process.env.NODE_ENV !== 'test'
+  ) {
     try {
       const { launchBridgeViaWin32Wmi } = require('./cli');
       const cmdLine = [nodePath, ...args].map(a => `"${String(a).replace(/"/g, '""')}"`).join(' ');
       const wmi = launchBridgeViaWin32Wmi(cmdLine, path.dirname(runtime.cliPath), childEnv);
       if (wmi && wmi.ok && wmi.pid) {
-        return { ok: true, pid: wmi.pid, cliPath: runtime.cliPath, method: 'win32_wmi_hidden' };
+        return { ok: true, pid: wmi.pid, cliPath: runtime.cliPath, nodePath, runtimeKind, method: 'win32_wmi_hidden' };
       }
     } catch {}
   }
@@ -1000,7 +1050,7 @@ function spawnPersistentGuardDaemon(options = {}) {
     env: childEnv
   });
   child.unref();
-  return { ok: Boolean(child && child.pid), pid: child?.pid || null, cliPath: runtime.cliPath, method: 'detached_spawn' };
+  return { ok: Boolean(child && child.pid), pid: child?.pid || null, cliPath: runtime.cliPath, nodePath, runtimeKind, method: 'detached_spawn' };
 }
 
 /**
@@ -1182,6 +1232,14 @@ async function enableHostGuard(options = {}) {
   const mode = liveOnly ? 'live-only' : 'auto';
 
   const runtime = ensureStableGuardRuntime({ stateDir, sourceDir: options.sourceDir || __dirname });
+  const effectiveNodePath = resolveNodePath(options.nodePath, {
+    platform,
+    env: options.env,
+    homeDir: options.homeDir,
+    _existsSync: options._existsSync,
+    _execPath: options._execPath,
+    _isElectron: options._isElectron
+  });
 
   const cfg = loadModulesConfig({ stateDir });
   cfg.modules.hostGuard = {
@@ -1199,7 +1257,7 @@ async function enableHostGuard(options = {}) {
     if (platform === 'win32') {
       winSilent = ensureWindowsSilentLauncher({
         stateDir,
-        nodePath: options.nodePath,
+        nodePath: effectiveNodePath,
         cliPath: runtime.cliPath,
         targetPath: cfg.modules.hostGuard.targetPath,
         port: cfg.modules.hostGuard.cdpPort,
@@ -1210,7 +1268,7 @@ async function enableHostGuard(options = {}) {
       platform,
       homeDir: options.homeDir,
       exec: options.exec,
-      nodePath: options.nodePath,
+      nodePath: effectiveNodePath,
       scriptPath: runtime.cliPath,
       port: cfg.modules.hostGuard.cdpPort || undefined,
       persistent: true,
@@ -1238,35 +1296,69 @@ async function enableHostGuard(options = {}) {
         stateDir,
         platform,
         sourceDir: options.sourceDir || __dirname,
-        nodePath: options.nodePath,
+        nodePath: effectiveNodePath,
         targetPath: cfg.modules.hostGuard.targetPath,
         port: cfg.modules.hostGuard.cdpPort,
         liveOnly,
+        useWmi: options.useWmi,
         _spawnDaemon: options._spawnDaemon
       });
+      // 真实拉起后等待短窗口握手校验 guard.lock 与 PID 存活，避免守护进程秒退却误报 healthy
+      if (
+        daemonSpawn.ok
+        && !daemonSpawn.alreadyRunning
+        && typeof options._spawnDaemon !== 'function'
+        && options.verifyDaemonStartup !== false
+        && process.env.AG_METER_TEST_MODE !== '1'
+        && process.env.NODE_ENV !== 'test'
+      ) {
+        const deadline = Date.now() + Math.max(400, Number(options.startupVerifyTimeoutMs || 1800));
+        let verifiedPid = null;
+        while (Date.now() < deadline) {
+          const lk = readTargetGuardLock(stateDir, targetKey);
+          if (lk && lk.pid && isPidAlive(lk.pid)) {
+            verifiedPid = lk.pid;
+            break;
+          }
+          await new Promise(r => setTimeout(r, 120));
+        }
+        if (verifiedPid) {
+          daemonSpawn.pid = verifiedPid;
+          daemonSpawn.verified = true;
+        } else if (daemonSpawn.pid && isPidAlive(daemonSpawn.pid)) {
+          daemonSpawn.verified = true;
+        } else {
+          daemonSpawn.ok = false;
+          daemonSpawn.verified = false;
+          daemonSpawn.error = '守护进程启动后立即退出，未写入活跃锁文件';
+        }
+      }
     }
   } else if (alreadyAlive) {
     daemonSpawn = { ok: true, pid: existingLock.pid, alreadyRunning: true };
   }
 
+  const startFailed = options.spawnDaemon !== false && daemonSpawn.skipped !== true && daemonSpawn.ok === false;
   writeTargetGuardState(stateDir, targetKey, {
     targetPath,
     targetSource: resolved.source || 'not_found',
-    status: 'healthy',
-    waitingReason: null,
-    ...(daemonSpawn.pid ? { daemonPid: daemonSpawn.pid } : {})
+    status: startFailed ? 'recovery_failed' : 'healthy',
+    waitingReason: startFailed ? 'daemon_start_failed' : null,
+    lastError: startFailed ? (daemonSpawn.error || '守护进程未能稳定驻留') : null,
+    ...(daemonSpawn.pid && !startFailed ? { daemonPid: daemonSpawn.pid } : { daemonPid: null })
   });
   appendGuardDiagnosticLog(stateDir, {
-    event: 'guard_enabled',
+    event: startFailed ? 'guard_daemon_start_failed' : 'guard_enabled',
     targetKey,
-    status: 'enabled',
+    status: startFailed ? 'recovery_failed' : 'enabled',
     action: autostartRes.action || 'enabled',
-    detail: `mode=${mode}, stableRuntime=${runtime.isStableRuntime}`
+    detail: `mode=${mode}, stableRuntime=${runtime.isStableRuntime}, runtimeKind=${daemonSpawn.runtimeKind || (isElectronExecutable(effectiveNodePath) ? 'electron_fallback' : 'standalone_node')}, node=${path.basename(effectiveNodePath)}`
   });
 
   return {
-    ok: true,
-    action: 'enabled',
+    ok: !startFailed,
+    action: startFailed ? 'daemon_start_failed' : 'enabled',
+    ...(startFailed ? { error: daemonSpawn.error || '守护进程未能稳定驻留' } : {}),
     runtime,
     autostart: autostartRes,
     daemon: daemonSpawn,

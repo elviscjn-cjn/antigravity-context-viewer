@@ -926,3 +926,238 @@ test('PR #137 (Issues #109 & #116): 非默认盘/中文空格/Mac .app 规范化
   clearConfiguredCustomAsarPath({ stateDir: emptyState });
   assert.equal(getSavedCustomAsarPath({ stateDir: emptyState, agDir: emptyHome }), null);
 });
+
+test('修复回归 1: Electron 主进程内开启守护优先选独立 node.exe，无独立 node 回退 VBS 注入 ELECTRON_RUN_AS_NODE=1', async (t) => {
+  const { resolveNodePath, isElectronExecutable } = require('./autostart');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-guard-electron-rt-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  assert.equal(isElectronExecutable('C:\\Users\\a\\AppData\\Local\\Programs\\Antigravity\\Antigravity.exe'), true);
+  assert.equal(isElectronExecutable('C:\\Program Files\\nodejs\\node.exe'), false);
+
+  // 1. 在 Electron 主进程内调用且本机存在独立 node.exe：必须解析出独立 node.exe，而非 Antigravity.exe
+  const fakeNode = 'C:\\Program Files\\nodejs\\node.exe';
+  const fakeElectron = 'C:\\Users\\a\\AppData\\Local\\Programs\\Antigravity\\Antigravity.exe';
+  const pickedStandalone = resolveNodePath(null, {
+    platform: 'win32',
+    _isElectron: true,
+    _execPath: fakeElectron,
+    env: { ProgramFiles: 'C:\\Program Files', PATH: '' },
+    _existsSync: (p) => String(p).toLowerCase() === fakeNode.toLowerCase()
+  });
+  assert.equal(pickedStandalone, fakeNode);
+
+  // 2. 本机无任何独立 node.exe 回退 Electron 时：VBS 必须注入 ELECTRON_RUN_AS_NODE=1 且保持纯 ASCII
+  const stateDir = path.join(root, 'state');
+  const vbsFallback = hostGuard.ensureWindowsSilentLauncher({
+    stateDir,
+    nodePath: fakeElectron,
+    cliPath: path.join(stateDir, 'live-runtime', 'cli.js'),
+    targetPath: path.join(root, 'Antigravity', 'resources', 'app.asar')
+  });
+  assert.equal(vbsFallback.needsElectronRunAsNode, true);
+  const vbsRaw = fs.readFileSync(vbsFallback.vbsPath, 'utf8');
+  assert.equal(/[^\x00-\x7f]/.test(vbsRaw), false);
+  assert.ok(vbsRaw.includes('shell.Environment("Process")("ELECTRON_RUN_AS_NODE") = "1"'));
+
+  // 3. 独立 node.exe 模式下不写多余的 ELECTRON_RUN_AS_NODE 赋值
+  const vbsStandalone = hostGuard.ensureWindowsSilentLauncher({
+    stateDir,
+    nodePath: fakeNode,
+    cliPath: path.join(stateDir, 'live-runtime', 'cli.js'),
+    targetPath: path.join(root, 'Antigravity', 'resources', 'app.asar')
+  });
+  assert.equal(vbsStandalone.needsElectronRunAsNode, false);
+  const vbsStandaloneRaw = fs.readFileSync(vbsStandalone.vbsPath, 'utf8');
+  assert.equal(vbsStandaloneRaw.includes('ELECTRON_RUN_AS_NODE'), false);
+});
+
+test('修复回归 2: Windows 进程检测按精确可执行路径隔离多副本，并精准识别 --updated 启动标记', async () => {
+  const targetA = {
+    platform: 'win32',
+    asarPath: 'C:\\Users\\a\\AppData\\Local\\Programs\\Antigravity\\resources\\app.asar',
+    execPath: 'C:\\Users\\a\\AppData\\Local\\Programs\\Antigravity\\Antigravity.exe'
+  };
+  const targetB = {
+    platform: 'win32',
+    asarPath: 'D:\\TestClient\\antigravity-test\\resources\\app.asar',
+    execPath: 'D:\\TestClient\\antigravity-test\\Antigravity.exe'
+  };
+  const nowMs = 1796400000000;
+  const mockProcs = [
+    {
+      pid: 1001,
+      executablePath: targetB.execPath,
+      commandLine: `"${targetB.execPath}" --updated`,
+      creationDateMs: nowMs - 2000
+    }
+  ];
+
+  // 目标 A 未运行，即使目标 B 的 Antigravity.exe 正在运行也绝不误判为 true
+  const runningA = await cli.isAntigravityHostRunning(targetA.asarPath, {
+    _hostTarget: targetA,
+    _listWindowsProcesses: () => mockProcs
+  });
+  assert.equal(runningA, false);
+
+  // 目标 B 精确命中，并正确识别 --updated 与 2 秒进程年龄
+  const snapB = cli.inspectWindowsTargetHostProcesses(targetB.asarPath, {
+    _hostTarget: targetB,
+    _listWindowsProcesses: () => mockProcs,
+    _now: () => nowMs
+  });
+  assert.equal(snapB.ok, true);
+  assert.equal(snapB.running, true);
+  assert.equal(snapB.hasUpdatedFlag, true);
+  assert.equal(snapB.newestMainAgeMs, 2000);
+  assert.deepEqual(snapB.mainPids, [1001]);
+});
+
+test('修复回归 3: Windows 官方更新后刚拉起的 --updated 窗口自动单次重启恢复；普通或久开会话绝不强关', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-guard-fresh-cycle-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const stateDir = path.join(root, 'state');
+  const hostDir = path.join(root, 'Antigravity', 'resources');
+  const activeAsar = await createHostAsarFixture(hostDir, '2.37.0');
+  await install({ path: activeAsar, stateDir, noHotInject: true, pureMeterOnly: true });
+
+  // 覆写为新版 2.38.0 原版
+  await createHostAsarFixture(hostDir, '2.38.0');
+
+  // 场景 A: 普通用户会话（无 --updated 标记）绝不可自动关闭
+  let closedInNormal = 0;
+  let relaunchedInNormal = 0;
+  await cli.runWatchDaemon({
+    stateDir,
+    customPath: activeAsar,
+    persistent: true,
+    platform: 'win32',
+    silent: true,
+    handleSignals: false,
+    pollIntervalMs: 5,
+    maxCycles: 2,
+    debounceStableChecks: 1,
+    _isHostRunning: async () => true,
+    _discoverWindow: async () => ({ running: false, pageFound: false }),
+    _inspectWindowsTarget: async () => ({
+      ok: true,
+      running: true,
+      pids: [2001],
+      mainPids: [2001],
+      hasUpdatedFlag: false,
+      newestMainAgeMs: 1500,
+      execPath: path.join(root, 'Antigravity', 'Antigravity.exe')
+    }),
+    _closePids: async () => { closedInNormal++; },
+    _relaunchHost: () => { relaunchedInNormal++; return { ok: true, pid: 9999 }; }
+  });
+  assert.equal(closedInNormal, 0, '非 --updated 的普通会话绝不可自动关闭');
+  assert.equal(relaunchedInNormal, 0);
+  assert.equal(inspectHostRecoveryState({ asarPath: activeAsar, stateDir }).state, 'overwritten_by_host_update');
+
+  // 场景 B: 官方更新器刚拉起的 --updated 新版窗口 (age=1500ms) -> 优雅关闭 -> 自动恢复 2.38.0 -> 自动重开
+  let hostRunning = true;
+  let closedPids = [];
+  let relaunchedExecs = [];
+  const cycleRes = await cli.runWatchDaemon({
+    stateDir,
+    customPath: activeAsar,
+    persistent: true,
+    platform: 'win32',
+    silent: true,
+    handleSignals: false,
+    pollIntervalMs: 5,
+    maxCycles: 2,
+    debounceStableChecks: 1,
+    _isHostRunning: async () => hostRunning,
+    _discoverWindow: async () => ({ running: false, pageFound: false }),
+    _inspectWindowsTarget: async () => ({
+      ok: true,
+      running: hostRunning,
+      pids: hostRunning ? [3001] : [],
+      mainPids: hostRunning ? [3001] : [],
+      hasUpdatedFlag: hostRunning,
+      newestMainAgeMs: 1500,
+      execPath: path.join(root, 'Antigravity', 'Antigravity.exe')
+    }),
+    _closePids: async (pids) => {
+      closedPids.push(...pids);
+      hostRunning = false;
+    },
+    _relaunchHost: (execPath) => {
+      relaunchedExecs.push(execPath);
+      hostRunning = true;
+      return { ok: true, pid: 3002 };
+    }
+  });
+  assert.equal(cycleRes.ok, true);
+  assert.equal(cycleRes.guardRecoveryCount, 1);
+  assert.deepEqual(closedPids, [3001]);
+  assert.equal(relaunchedExecs.length, 1);
+  const postState = inspectHostRecoveryState({ asarPath: activeAsar, stateDir });
+  assert.equal(postState.state, 'healthy');
+  assert.equal(postState.hostVersion, '2.38.0');
+  assert.equal(postState.disk.meterReady, true);
+});
+
+test('修复回归 4: 恢复打包期间官方更新器抢先拉起 --updated 加载原版进内存 -> 落盘后自动检测并单次重启加载插件', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-guard-post-rec-race-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const stateDir = path.join(root, 'state');
+  const hostDir = path.join(root, 'Antigravity', 'resources');
+  const activeAsar = await createHostAsarFixture(hostDir, '2.37.0');
+  await install({ path: activeAsar, stateDir, noHotInject: true, pureMeterOnly: true });
+
+  // 覆写为新版 2.38.0 原版
+  await createHostAsarFixture(hostDir, '2.38.0');
+
+  // 模拟交错竞态：evaluateGuardTick 启动打包时 hostRunning=false（成功完成落盘返回 recovered），
+  // 但就在打包期间，NSIS 抢先于落盘前启动了 --updated 宿主（creationMs 早于落盘时间）
+  let staleHostRunning = true;
+  const closedPids = [];
+  const relaunchedExecs = [];
+  const staleCreationMs = Date.now() - 3000;
+
+  const res = await cli.runWatchDaemon({
+    stateDir,
+    customPath: activeAsar,
+    persistent: true,
+    platform: 'win32',
+    silent: true,
+    handleSignals: false,
+    pollIntervalMs: 5,
+    maxCycles: 2,
+    debounceStableChecks: 1,
+    _isHostRunning: async () => false,
+    _discoverWindow: async () => ({ running: false, pageFound: false }),
+    _inspectWindowsTarget: async () => ({
+      ok: true,
+      running: staleHostRunning,
+      pids: staleHostRunning ? [4001] : [],
+      mainPids: staleHostRunning ? [4001] : [],
+      hasUpdatedFlag: staleHostRunning,
+      newestMainAgeMs: staleHostRunning ? 3000 : null,
+      newestMainCreationMs: staleHostRunning ? staleCreationMs : null,
+      execPath: path.join(root, 'Antigravity', 'Antigravity.exe')
+    }),
+    _closePids: async (pids) => {
+      closedPids.push(...pids);
+      staleHostRunning = false;
+    },
+    _relaunchHost: (execPath) => {
+      relaunchedExecs.push(execPath);
+      return { ok: true, pid: 4002 };
+    }
+  });
+
+  assert.equal(res.ok, true);
+  assert.equal(res.guardRecoveryCount, 1);
+  assert.deepEqual(closedPids, [4001], '落盘后必须关闭打包期间抢先启动的旧原版 --updated 进程');
+  assert.equal(relaunchedExecs.length, 1, '关闭后必须自动重新拉起一次以加载已打补丁的 2.38.0');
+  const postState = inspectHostRecoveryState({ asarPath: activeAsar, stateDir });
+  assert.equal(postState.state, 'healthy');
+  assert.equal(postState.hostVersion, '2.38.0');
+  assert.equal(postState.disk.meterReady, true);
+});

@@ -60,19 +60,107 @@ function resolveScriptPath(scriptPath) {
   return path.resolve(__dirname, value);
 }
 
-function resolveNodePath(nodePath) {
+/**
+ * 判断给定可执行文件路径是否为 Electron 宿主二进制而非独立 Node.js。
+ */
+function isElectronExecutable(execPath) {
+  if (!execPath) return false;
+  const base = path.basename(String(execPath)).toLowerCase();
+  if (base === 'node' || base === 'node.exe' || base === 'nodejs' || base === 'nodejs.exe') {
+    return false;
+  }
+  return base.includes('antigravity') || base.includes('electron');
+}
+
+/**
+ * 在不拉起子进程的前提下，从 PATH 与常见安装目录检索独立可用的 Node.js 可执行文件。
+ */
+function findStandaloneNodePath(options = {}) {
+  const platform = options.platform || process.platform;
+  const env = options.env || process.env;
+  const existsSyncFn = typeof options._existsSync === 'function' ? options._existsSync : fs.existsSync;
+  const homeDir = options.homeDir || os.homedir();
+  const candidates = [];
+
+  if (platform === 'win32') {
+    const pathEnv = env.PATH || env.Path || '';
+    for (const seg of String(pathEnv).split(';')) {
+      const dir = seg.trim().replace(/^"+|"+$/g, '');
+      if (dir) candidates.push(path.win32.join(dir, 'node.exe'));
+    }
+    const pf = env.ProgramFiles || 'C:\\Program Files';
+    const pf86 = env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+    const localAppData = env.LOCALAPPDATA || path.win32.join(homeDir, 'AppData', 'Local');
+    candidates.push(
+      path.win32.join(pf, 'nodejs', 'node.exe'),
+      path.win32.join(pf86, 'nodejs', 'node.exe'),
+      path.win32.join(localAppData, 'Programs', 'nodejs', 'node.exe')
+    );
+    if (env.NVM_SYMLINK) candidates.push(path.win32.join(env.NVM_SYMLINK, 'node.exe'));
+    if (env.VOLTA_HOME) candidates.push(path.win32.join(env.VOLTA_HOME, 'bin', 'node.exe'));
+    candidates.push(
+      path.win32.join(homeDir, 'scoop', 'shims', 'node.exe'),
+      path.win32.join(homeDir, '.cache', 'codex-runtimes', 'codex-primary-runtime', 'dependencies', 'node', 'bin', 'node.exe')
+    );
+    // 兼容 Codex 独立节点运行时目录
+    const codexRuntimesDir = path.win32.join(localAppData, 'OpenAI', 'Codex', 'runtimes', 'cua_node');
+    try {
+      if (existsSyncFn(codexRuntimesDir) && typeof options._existsSync !== 'function') {
+        for (const sub of fs.readdirSync(codexRuntimesDir)) {
+          candidates.push(path.win32.join(codexRuntimesDir, sub, 'bin', 'node.exe'));
+        }
+      }
+    } catch {}
+  } else {
+    candidates.push('/opt/homebrew/bin/node', '/usr/local/bin/node', '/usr/bin/node');
+    const pathEnv = env.PATH || '';
+    for (const seg of String(pathEnv).split(':')) {
+      const dir = seg.trim();
+      if (dir) candidates.push(path.posix.join(dir, 'node'));
+    }
+  }
+
+  const seen = new Set();
+  for (const candidate of candidates) {
+    if (!candidate || isElectronExecutable(candidate)) continue;
+    const key = platform === 'win32' ? candidate.toLowerCase() : candidate;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    try {
+      if (existsSyncFn(candidate)) return candidate;
+    } catch {}
+  }
+  return null;
+}
+
+function resolveNodePath(nodePath, options = {}) {
   if (nodePath) return nodePath;
+  const platform = options.platform || process.platform;
+  const execPath = options._execPath || process.execPath;
+  const isElectronRuntime = options._isElectron !== undefined
+    ? Boolean(options._isElectron)
+    : Boolean((process.versions && process.versions.electron) || isElectronExecutable(execPath));
+
   // Homebrew / 系统包管理的 symbol 路径比 Cellar 内的版本化真实路径更耐升级
-  if (process.platform === 'darwin') {
+  if (platform === 'darwin') {
+    const existsSyncFn = typeof options._existsSync === 'function' ? options._existsSync : fs.existsSync;
     for (const candidate of ['/opt/homebrew/bin/node', '/usr/local/bin/node']) {
       try {
-        if (fs.existsSync(candidate)) return candidate;
+        if (existsSyncFn(candidate)) return candidate;
       } catch {
-        // 权限异常时回退到当前进程
+        // 权限异常时回退
       }
     }
   }
-  return process.execPath;
+
+  // 在 Electron 宿主主进程内（如用户通过设置页开启守护）优先寻找独立 Node.js，
+  // 避免将宿主 Antigravity.exe 作为守护进程导致无 ELECTRON_RUN_AS_NODE 假活或在官方更新时被安装器强杀
+  if (isElectronRuntime) {
+    const standalone = findStandaloneNodePath(options);
+    if (standalone) return standalone;
+  }
+
+  return execPath;
 }
 
 /**
@@ -274,6 +362,8 @@ module.exports = {
   WINDOWS_RUN_KEY,
   WINDOWS_VALUE_NAME,
   resolveAutostartTarget,
+  isElectronExecutable,
+  findStandaloneNodePath,
   resolveNodePath,
   buildWatchArgs,
   buildLaunchAgentPlist,

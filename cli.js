@@ -22,7 +22,8 @@ const {
   getAppDataDir,
   isIsolatedTestPath,
   resolveAsarTarget,
-  computeAsarTargetKey
+  computeAsarTargetKey,
+  normalizeTargetPathForCompare
 } = require('./asar-engine');
 const { inspectMacAsarIntegrity } = require('./macos-binary-utils');
 const { discoverAntigravityCdp, createCdpClient, parseExplicitPort, normalizeLoopbackOrigin, HANS_CANDIDATE_PORTS } = require('./local-api');
@@ -325,11 +326,202 @@ function isRunningInsideAntigravitySession(env = process.env) {
   );
 }
 
+/**
+ * 在 Windows 上按映像名称查询进程详情（含完整 ExecutablePath、CommandLine 与启动时间），
+ * 避免多安装目录共存时仅凭进程名误判宿主运行状态。
+ */
+function listWindowsProcessesByImageName(exeBase, options = {}) {
+  if (options && typeof options._listWindowsProcesses === 'function') {
+    return options._listWindowsProcesses(exeBase);
+  }
+  const safeName = String(exeBase || '').replace(/[^a-zA-Z0-9._-]/g, '');
+  if (!safeName) return null;
+  try {
+    const sysRoot = process.env.SystemRoot || process.env.SYSTEMROOT || process.env.WINDIR || 'C:\\Windows';
+    const sysPs = path.win32.join(sysRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const psExe = fs.existsSync(sysPs) ? sysPs : 'powershell.exe';
+    const psScript = [
+      "$ErrorActionPreference = 'SilentlyContinue'",
+      `$list = @(Get-CimInstance Win32_Process -Filter "Name='${safeName}'" | ForEach-Object {`,
+      "  $ts = $null",
+      "  if ($_.CreationDate) { try { $ts = [int64]([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } catch {} }",
+      "  [PSCustomObject]@{ pid = [int]$_.ProcessId; executablePath = $_.ExecutablePath; commandLine = $_.CommandLine; creationDateMs = $ts }",
+      "})",
+      "if ($list.Count -eq 0) { Write-Output '[]' } else { $list | ConvertTo-Json -Compress -Depth 3 }"
+    ].join('\n');
+    const out = execFileSync(psExe, ['-NoProfile', '-NonInteractive', '-Command', psScript], {
+      encoding: 'utf8',
+      timeout: options.timeoutMs || 4000,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore']
+    });
+    const raw = String(out || '').trim();
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : (parsed && typeof parsed === 'object' ? [parsed] : []);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 精确检测 Windows 指定安装目录的 Antigravity 宿主进程集合，识别是否由官方更新器以 --updated 刚拉起。
+ */
+function inspectWindowsTargetHostProcesses(customPath = null, options = {}) {
+  let target = null;
+  try {
+    target = resolveAntigravityHostTarget(customPath, options);
+  } catch {
+    return { ok: false, running: false, pids: [], mainPids: [], hasUpdatedFlag: false, newestMainAgeMs: null, execPath: null };
+  }
+  if (!target || !target.execPath) {
+    return { ok: false, running: false, pids: [], mainPids: [], hasUpdatedFlag: false, newestMainAgeMs: null, execPath: null };
+  }
+  const exeBase = path.basename(target.execPath);
+  const hasDir = path.dirname(target.execPath) !== '.' && path.dirname(target.execPath) !== '';
+  const expectedNorm = hasDir ? normalizeTargetPathForCompare(target.execPath) : null;
+  const procs = listWindowsProcessesByImageName(exeBase, options);
+  if (procs === null) {
+    return { ok: false, running: false, pids: [], mainPids: [], hasUpdatedFlag: false, newestMainAgeMs: null, execPath: target.execPath };
+  }
+  const matched = procs.filter(p => {
+    if (!p) return false;
+    if (expectedNorm) {
+      if (!p.executablePath) return false;
+      return normalizeTargetPathForCompare(p.executablePath) === expectedNorm;
+    }
+    return true;
+  });
+  const nowMs = typeof options._now === 'function' ? options._now() : Date.now();
+  const pids = [];
+  const mainPids = [];
+  let hasUpdatedFlag = false;
+  let newestMainAgeMs = null;
+  let newestMainCreationMs = null;
+  for (const p of matched) {
+    const pid = Number(p.pid);
+    if (Number.isInteger(pid) && pid > 0) pids.push(pid);
+    const cmd = String(p.commandLine || '');
+    const isChildHelper = /--type=|--import=|ELECTRON_RUN_AS_NODE/i.test(cmd);
+    if (!isChildHelper) {
+      if (Number.isInteger(pid) && pid > 0) mainPids.push(pid);
+      if (/(?:^|\s)--updated(?:\s|$)/i.test(cmd)) {
+        hasUpdatedFlag = true;
+      }
+      if (Number.isFinite(Number(p.creationDateMs))) {
+        const createdMs = Number(p.creationDateMs);
+        const age = Math.max(0, nowMs - createdMs);
+        if (newestMainAgeMs === null || age < newestMainAgeMs) {
+          newestMainAgeMs = age;
+          newestMainCreationMs = createdMs;
+        }
+      }
+    }
+  }
+  return {
+    ok: true,
+    running: matched.length > 0,
+    pids,
+    mainPids,
+    hasUpdatedFlag,
+    newestMainAgeMs,
+    newestMainCreationMs,
+    execPath: target.execPath
+  };
+}
+
+/**
+ * 优雅关闭指定安装目录刚由官方更新器自动拉起的 Windows 宿主进程，等待该目录全部进程释放 app.asar 锁。
+ */
+async function closeWindowsTargetHostGracefully(customPath, options = {}) {
+  const timeoutMs = Math.max(1500, Number(options.timeoutMs || 6000));
+  const inspectFn = typeof options._inspectWindowsTarget === 'function'
+    ? () => options._inspectWindowsTarget()
+    : () => inspectWindowsTargetHostProcesses(customPath, options);
+  const snap = await inspectFn();
+  if (!snap || !snap.running) return { ok: true, alreadyStopped: true };
+  const pidsToClose = snap.mainPids.length ? snap.mainPids : snap.pids;
+
+  // 1. 先发送优雅关闭主窗口信号 (CloseMainWindow)
+  if (typeof options._closePids === 'function') {
+    await options._closePids(pidsToClose, 'graceful');
+  } else {
+    try {
+      const sysRoot = process.env.SystemRoot || process.env.SYSTEMROOT || process.env.WINDIR || 'C:\\Windows';
+      const sysPs = path.win32.join(sysRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+      const psExe = fs.existsSync(sysPs) ? sysPs : 'powershell.exe';
+      const pidList = pidsToClose.filter(n => Number.isInteger(n) && n > 0).join(',');
+      if (pidList) {
+        execFileSync(psExe, ['-NoProfile', '-NonInteractive', '-Command',
+          `foreach ($id in @(${pidList})) { try { $p = Get-Process -Id $id -ErrorAction SilentlyContinue; if ($p) { $null = $p.CloseMainWindow() } } catch {} }`
+        ], { timeout: 3000, windowsHide: true, stdio: 'ignore' });
+      }
+    } catch {}
+  }
+
+  const gracefulDeadline = Date.now() + Math.min(3000, Math.floor(timeoutMs * 0.6));
+  while (Date.now() < gracefulDeadline) {
+    const cur = await inspectFn();
+    if (!cur || !cur.running) return { ok: true, graceful: true };
+    await new Promise(r => setTimeout(r, 150));
+  }
+
+  // 2. 若更新首开窗口尚未创建主窗口句柄或未响应 CloseMainWindow，仅针对该精确目标目录 PID 结束进程树
+  const still = await inspectFn();
+  if (still && still.running && still.pids.length) {
+    if (typeof options._closePids === 'function') {
+      await options._closePids(still.pids, 'force');
+    } else {
+      for (const pid of still.pids) {
+        try {
+          execFileSync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], {
+            timeout: 3000,
+            windowsHide: true,
+            stdio: 'ignore'
+          });
+        } catch {}
+      }
+    }
+  }
+
+  const hardDeadline = Date.now() + Math.max(1000, timeoutMs - 3000);
+  while (Date.now() < hardDeadline) {
+    const cur = await inspectFn();
+    if (!cur || !cur.running) return { ok: true, graceful: false };
+    await new Promise(r => setTimeout(r, 150));
+  }
+  return { ok: false, reason: 'host_exit_timeout' };
+}
+
+/**
+ * 磁盘恢复完成后，干净拉起原安装路径的 Antigravity 宿主。
+ */
+function relaunchTargetHostAfterRecovery(execPath, options = {}) {
+  if (!execPath) return { ok: false, reason: 'missing_exec_path' };
+  if (typeof options._relaunchHost === 'function') {
+    return options._relaunchHost(execPath);
+  }
+  try {
+    const cleanEnv = buildCleanHostLaunchEnv(process.env);
+    const child = spawn(execPath, [], {
+      cwd: path.dirname(execPath),
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: false,
+      env: cleanEnv
+    });
+    child.unref();
+    return { ok: Boolean(child && child.pid), pid: child?.pid || null };
+  } catch (err) {
+    return { ok: false, error: err?.message || String(err) };
+  }
+}
+
 async function isAntigravityHostRunning(customPath = null, options = {}) {
   if (options && typeof options._isHostRunning === 'function') {
     return Boolean(await options._isHostRunning());
   }
-  if (process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test') {
+  if ((process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test') && typeof options._listWindowsProcesses !== 'function') {
     return false;
   }
   let target = null;
@@ -349,6 +541,10 @@ async function isAntigravityHostRunning(customPath = null, options = {}) {
     }
   }
   if (target.platform === 'win32') {
+    const inspected = inspectWindowsTargetHostProcesses(customPath, { ...options, _hostTarget: target });
+    if (inspected.ok) {
+      return inspected.running;
+    }
     try {
       const exeBase = path.basename(target.execPath);
       const out = execFileSync('tasklist.exe', ['/FI', `IMAGENAME eq ${exeBase}`, '/NH', '/FO', 'CSV'], {
@@ -1514,6 +1710,9 @@ async function runWatchDaemon(options = {}) {
   const guardTracker = isPersistent ? hostGuard.createGuardTracker() : null;
   let guardRecoveryCount = 0;
   let lastGuardTick = null;
+  let guardFsWatcher = null;
+  let guardFsWatcherDir = null;
+  const autoCycledUpdatedShas = new Set();
 
   const discoverFn = typeof options._discoverWindow === 'function'
     ? options._discoverWindow
@@ -1780,6 +1979,35 @@ async function runWatchDaemon(options = {}) {
   const injectRuntimeI18nFn = typeof options._injectRuntimeI18n === 'function'
     ? options._injectRuntimeI18n
     : (i18nOpts) => injectRuntimeI18nIntoTargets({ ...options, ...i18nOpts, stateDir });
+
+  const closeGuardFsWatcher = () => {
+    if (guardFsWatcher) {
+      try { guardFsWatcher.close(); } catch {}
+      guardFsWatcher = null;
+      guardFsWatcherDir = null;
+    }
+  };
+  const ensureGuardFsWatcher = (asarPath) => {
+    if (!isPersistent || !asarPath || options.disableFsWatch === true || maxCycles !== Infinity) return;
+    const resDir = path.dirname(path.resolve(String(asarPath)));
+    const watchDir = fs.existsSync(resDir) ? resDir : path.dirname(resDir);
+    if (!watchDir || !fs.existsSync(watchDir)) return;
+    if (guardFsWatcher && guardFsWatcherDir === watchDir) return;
+    closeGuardFsWatcher();
+    try {
+      guardFsWatcherDir = watchDir;
+      guardFsWatcher = fs.watch(watchDir, { persistent: false }, (_eventType, filename) => {
+        if (!filename || String(filename).toLowerCase().includes('asar') || String(filename).toLowerCase() === 'resources') {
+          if (wakeSleep) wakeSleep();
+        }
+      });
+      guardFsWatcher.on('error', () => {
+        closeGuardFsWatcher();
+      });
+    } catch {
+      closeGuardFsWatcher();
+    }
+  };
 
   if (options.autoBootstrapHost) {
     const bootstrapped = await ensureLiveWindowAvailable(options.customPath || null, options, {
@@ -2099,10 +2327,11 @@ async function runWatchDaemon(options = {}) {
       }
 
       if (isPersistent && hostGuard) {
-        lastGuardTick = await hostGuard.evaluateGuardTick({
+        const effectivePlatform = options.platform || process.platform;
+        const guardEvalBase = {
           stateDir,
           customPath: options.customPath || null,
-          platform: options.platform || process.platform,
+          platform: effectivePlatform,
           liveOnly: Boolean(options.liveOnly),
           debounceStableChecks: options.debounceStableChecks ?? 2,
           tracker: guardTracker,
@@ -2114,9 +2343,171 @@ async function runWatchDaemon(options = {}) {
           _existsSync: options._existsSync,
           _readFileSync: options._readFileSync,
           _execFileSync: options._execFileSync
-        });
+        };
+        lastGuardTick = await hostGuard.evaluateGuardTick(guardEvalBase);
+        if (lastGuardTick?.targetPath) {
+          ensureGuardFsWatcher(lastGuardTick.targetPath);
+        }
         if (lastGuardTick?.action === 'recovered') {
           guardRecoveryCount++;
+        }
+
+        // 交错竞态兜底：若守护进程在宿主未启动时开始重打包 app.asar，打包期间官方 NSIS 更新器抢先拉起了带 --updated 的新版宿主，
+        // Windows 允许覆写磁盘 app.asar 成功返回 recovered，但该运行中进程加载的仍是更新后的原版内存。
+        // 此处检查若存在启动早于补丁落盘的刚启动 --updated 进程，则单次优雅重启以加载已恢复插件。
+        const canCheckPostRecoveryStaleUpdated = Boolean(
+          effectivePlatform === 'win32'
+          && !options.liveOnly
+          && options.autoCycleFreshUpdate !== false
+          && lastGuardTick?.action === 'recovered'
+          && lastGuardTick?.lastRecovery?.fromState === 'overwritten_by_host_update'
+          && ((process.env.AG_METER_TEST_MODE !== '1' && process.env.NODE_ENV !== 'test') || typeof options._inspectWindowsTarget === 'function')
+        );
+        if (canCheckPostRecoveryStaleUpdated) {
+          const recShaKey = lastGuardTick.lastRecovery.previousAsarSha256
+            || lastGuardTick.lastRecovery.patchedAsarSha256
+            || `${lastGuardTick.lastRecovery.hostVersion}:${lastGuardTick.targetPath}`;
+          if (!autoCycledUpdatedShas.has(recShaKey)) {
+            const procSnap = typeof options._inspectWindowsTarget === 'function'
+              ? await options._inspectWindowsTarget(lastGuardTick.targetPath)
+              : inspectWindowsTargetHostProcesses(lastGuardTick.targetPath, { platform: effectivePlatform });
+            let diskPatchedMtimeMs = Date.now();
+            try {
+              if (lastGuardTick.targetPath && fs.existsSync(lastGuardTick.targetPath)) {
+                diskPatchedMtimeMs = fs.statSync(lastGuardTick.targetPath).mtimeMs || diskPatchedMtimeMs;
+              }
+            } catch {}
+            const maxFreshAgeMs = Math.max(5000, Number(options.freshUpdateMaxAgeMs || 45000));
+            const createdMs = Number.isFinite(Number(procSnap?.newestMainCreationMs)) ? Number(procSnap.newestMainCreationMs) : null;
+            const bootedBeforeOrDuringPatch = createdMs === null || createdMs <= (diskPatchedMtimeMs + 1500);
+            const isStaleUpdatedWindow = Boolean(
+              procSnap
+              && procSnap.ok
+              && procSnap.running
+              && procSnap.hasUpdatedFlag
+              && bootedBeforeOrDuringPatch
+              && (procSnap.newestMainAgeMs === null || procSnap.newestMainAgeMs <= maxFreshAgeMs)
+            );
+            if (isStaleUpdatedWindow) {
+              autoCycledUpdatedShas.add(recShaKey);
+              hostGuard.appendGuardDiagnosticLog(stateDir, {
+                event: 'post_recovery_stale_updated_detected',
+                targetKey,
+                hostVersion: lastGuardTick.lastRecovery.hostVersion,
+                status: 'restarting_stale_updated_host',
+                reason: 'host_started_before_patch_commit',
+                asarSha256Prefix: lastGuardTick.lastRecovery.patchedAsarSha256 || recShaKey,
+                detail: `ageMs=${procSnap.newestMainAgeMs}, mainPids=${(procSnap.mainPids || []).join(',')}`
+              });
+              const closeRes = await closeWindowsTargetHostGracefully(lastGuardTick.targetPath, {
+                platform: effectivePlatform,
+                timeoutMs: options.freshUpdateCloseTimeoutMs || 6000,
+                _inspectWindowsTarget: typeof options._inspectWindowsTarget === 'function'
+                  ? () => options._inspectWindowsTarget(lastGuardTick.targetPath)
+                  : undefined,
+                _closePids: options._closePids
+              });
+              if (closeRes.ok) {
+                const relaunchRes = relaunchTargetHostAfterRecovery(procSnap.execPath, {
+                  _relaunchHost: options._relaunchHost
+                });
+                hostGuard.appendGuardDiagnosticLog(stateDir, {
+                  event: 'post_recovery_stale_updated_relaunch',
+                  targetKey,
+                  hostVersion: lastGuardTick.lastRecovery.hostVersion,
+                  status: 'healthy',
+                  action: 'relaunched',
+                  asarSha256Prefix: lastGuardTick.lastRecovery.patchedAsarSha256 || recShaKey,
+                  detail: `relaunched=${Boolean(relaunchRes?.ok)}, pid=${relaunchRes?.pid || 'none'}`
+                });
+              }
+            }
+          }
+        }
+
+        // Windows 官方更新器 (--force-run) 会在覆写 app.asar 后 1 秒内直接拉起带 --updated 的新版宿主，
+        // 若不处理则用户刚更完看到的窗口彻底掉插件。此处仅在满足 4 重安全门禁时，对刚启动的 --updated 窗口执行一次无感重启恢复。
+        const canAttemptFreshUpdateCycle = Boolean(
+          effectivePlatform === 'win32'
+          && !options.liveOnly
+          && options.autoCycleFreshUpdate !== false
+          && lastGuardTick?.action === 'defer_until_host_exit'
+          && lastGuardTick?.inspected?.state === 'overwritten_by_host_update'
+          && lastGuardTick?.inspected?.preflight?.ok === true
+          && ((process.env.AG_METER_TEST_MODE !== '1' && process.env.NODE_ENV !== 'test') || typeof options._inspectWindowsTarget === 'function')
+        );
+        if (canAttemptFreshUpdateCycle) {
+          const updateShaKey = lastGuardTick.inspected.asarSha256 || `${lastGuardTick.inspected.hostVersion}:${lastGuardTick.targetPath}`;
+          if (!autoCycledUpdatedShas.has(updateShaKey)) {
+            const procSnap = typeof options._inspectWindowsTarget === 'function'
+              ? await options._inspectWindowsTarget(lastGuardTick.targetPath)
+              : inspectWindowsTargetHostProcesses(lastGuardTick.targetPath, { platform: effectivePlatform });
+            const maxFreshAgeMs = Math.max(5000, Number(options.freshUpdateMaxAgeMs || 45000));
+            const isFreshUpdatedLaunch = Boolean(
+              procSnap
+              && procSnap.ok
+              && procSnap.running
+              && procSnap.hasUpdatedFlag
+              && (procSnap.newestMainAgeMs === null || procSnap.newestMainAgeMs <= maxFreshAgeMs)
+            );
+            if (isFreshUpdatedLaunch) {
+              autoCycledUpdatedShas.add(updateShaKey);
+              hostGuard.appendGuardDiagnosticLog(stateDir, {
+                event: 'fresh_update_auto_cycle_start',
+                targetKey,
+                hostVersion: lastGuardTick.inspected.hostVersion,
+                status: 'recovering_fresh_update',
+                reason: 'nsis_updated_window_detected',
+                asarSha256Prefix: updateShaKey,
+                detail: `ageMs=${procSnap.newestMainAgeMs}, mainPids=${(procSnap.mainPids || []).join(',')}`
+              });
+              const closeRes = await closeWindowsTargetHostGracefully(lastGuardTick.targetPath, {
+                platform: effectivePlatform,
+                timeoutMs: options.freshUpdateCloseTimeoutMs || 6000,
+                _inspectWindowsTarget: typeof options._inspectWindowsTarget === 'function'
+                  ? () => options._inspectWindowsTarget(lastGuardTick.targetPath)
+                  : undefined,
+                _closePids: options._closePids
+              });
+              if (closeRes.ok) {
+                let postCycleTick = null;
+                for (let attempt = 0; attempt < 4; attempt++) {
+                  postCycleTick = await hostGuard.evaluateGuardTick({
+                    ...guardEvalBase,
+                    debounceStableChecks: 1
+                  });
+                  if (postCycleTick?.action !== 'locked_deferred') break;
+                  await new Promise(r => setTimeout(r, 400));
+                }
+                lastGuardTick = postCycleTick;
+                if (postCycleTick?.action === 'recovered') {
+                  guardRecoveryCount++;
+                }
+                const relaunchRes = relaunchTargetHostAfterRecovery(procSnap.execPath, {
+                  _relaunchHost: options._relaunchHost
+                });
+                hostGuard.appendGuardDiagnosticLog(stateDir, {
+                  event: postCycleTick?.ok ? 'fresh_update_auto_cycle_recovered' : 'fresh_update_auto_cycle_relaunch_fallback',
+                  targetKey,
+                  hostVersion: postCycleTick?.lastRecovery?.hostVersion || lastGuardTick?.inspected?.hostVersion,
+                  status: postCycleTick?.status || 'unknown',
+                  action: postCycleTick?.action || 'unknown',
+                  durationMs: postCycleTick?.durationMs,
+                  asarSha256Prefix: postCycleTick?.lastRecovery?.patchedAsarSha256 || updateShaKey,
+                  detail: `relaunched=${Boolean(relaunchRes?.ok)}, pid=${relaunchRes?.pid || 'none'}`
+                });
+              } else {
+                hostGuard.appendGuardDiagnosticLog(stateDir, {
+                  event: 'fresh_update_auto_cycle_deferred',
+                  targetKey,
+                  hostVersion: lastGuardTick.inspected.hostVersion,
+                  status: 'waiting_host_exit_for_recovery',
+                  reason: closeRes.reason || 'close_timeout',
+                  asarSha256Prefix: updateShaKey
+                });
+              }
+            }
+          }
         }
       }
 
@@ -2147,7 +2538,12 @@ async function runWatchDaemon(options = {}) {
             exitReason = 'max_cycles';
             break;
           }
-          await sleep(pollIntervalMs);
+          const isStabilizing = lastGuardTick && (
+            lastGuardTick.action === 'wait_update_stable'
+            || lastGuardTick.action === 'wait_debounce'
+            || lastGuardTick.action === 'wait_incomplete_write'
+          );
+          await sleep(isStabilizing ? Math.min(pollIntervalMs, 250) : pollIntervalMs);
           continue;
         }
         if (live && live.running && live.cdpEnabled === false && !cdpRestartPrompted && !warnedMissingCdp) {
@@ -2396,6 +2792,7 @@ async function runWatchDaemon(options = {}) {
       await sleep(pollIntervalMs);
     }
   } finally {
+    closeGuardFsWatcher();
     if (options.handleSignals !== false) {
       process.off('SIGINT', onSigInt);
       process.off('SIGTERM', onSigTerm);
@@ -4349,6 +4746,10 @@ module.exports = {
   ensureLiveWindowAvailable,
   isRunningInsideAntigravitySession,
   resolveAntigravityHostTarget,
+  listWindowsProcessesByImageName,
+  inspectWindowsTargetHostProcesses,
+  closeWindowsTargetHostGracefully,
+  relaunchTargetHostAfterRecovery,
   isAntigravityHostRunning,
   pickAvailableCdpPort,
   launchAntigravityHostWithCdp,
