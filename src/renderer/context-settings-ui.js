@@ -5439,23 +5439,45 @@ svg[hidden] {
         </div>
       </div>
 
-      <div id="ag-ac-row-autoSwitchTarget" class="ag-ns-row">
-        <div class="ag-ns-row-text">
-          <div class="ag-ns-row-title" data-i18n="accounts.quotaTargetLabel">监控额度</div>
-          <div class="ag-ns-row-desc" data-i18n="ns.autoSwitchTarget.desc">仅从 Gemini 或 Claude / GPT 的 5H 与 7D 额度中选择具体监控项</div>
+      <div id="ag-ac-row-autoSwitchTarget" class="ag-ns-row ag-ns-row-stack">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;width:100%;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="accounts.quotaTargetLabel">监控额度</div>
+            <div class="ag-ns-row-desc" data-i18n="ns.autoSwitchTarget.desc">可多选 Gemini 或 Claude / GPT 的 5H 与 7D 额度，任一达阈值即切号，候选需全达标</div>
+          </div>
+          <div class="ag-ns-control">
+            <select id="ag-ns-sel-autoSwitchTarget" class="ag-ns-select" data-ag-ns-select="autoSwitchTarget">
+              <option id="ag-ns-opt-legacy-target" value="" disabled hidden data-i18n="accounts.target.legacyPlaceholder">旧规则待重选 · 请选择具体监控额度</option>
+              <optgroup label="Gemini" data-i18n-label="accounts.target.groupGemini">
+                <option value="shared_gemini_main:5h" data-i18n="accounts.target.gemini5h">Gemini 5H 额度</option>
+                <option value="shared_gemini_main:7d" data-i18n="accounts.target.gemini7d">Gemini 7D 额度</option>
+              </optgroup>
+              <optgroup label="Claude / GPT" data-i18n-label="accounts.target.group3p">
+                <option value="shared_3p_pool:5h" data-i18n="accounts.target.claude5h">Claude / GPT 5H 额度</option>
+                <option value="shared_3p_pool:7d" data-i18n="accounts.target.claude7d">Claude / GPT 7D 额度</option>
+              </optgroup>
+            </select>
+          </div>
         </div>
-        <div class="ag-ns-control">
-          <select id="ag-ns-sel-autoSwitchTarget" class="ag-ns-select" data-ag-ns-select="autoSwitchTarget">
-            <option id="ag-ns-opt-legacy-target" value="" disabled hidden data-i18n="accounts.target.legacyPlaceholder">旧规则待重选 · 请选择具体监控额度</option>
-            <optgroup label="Gemini" data-i18n-label="accounts.target.groupGemini">
-              <option value="shared_gemini_main:5h" data-i18n="accounts.target.gemini5h">Gemini 5H 额度</option>
-              <option value="shared_gemini_main:7d" data-i18n="accounts.target.gemini7d">Gemini 7D 额度</option>
-            </optgroup>
-            <optgroup label="Claude / GPT" data-i18n-label="accounts.target.group3p">
-              <option value="shared_3p_pool:5h" data-i18n="accounts.target.claude5h">Claude / GPT 5H 额度</option>
-              <option value="shared_3p_pool:7d" data-i18n="accounts.target.claude7d">Claude / GPT 7D 额度</option>
-            </optgroup>
-          </select>
+        <div class="ag-ns-control" style="width:100%;margin-top:6px;">
+          <div id="ag-ns-autoswitch-targets" class="ag-ns-cand-list" role="group" aria-label="监控额度多选">
+            <label class="ag-ns-cand-chip is-checked" data-target-key="shared_gemini_main:5h">
+              <input type="checkbox" value="shared_gemini_main:5h" checked />
+              <span data-i18n="accounts.target.gemini5h">Gemini 5H 额度</span>
+            </label>
+            <label class="ag-ns-cand-chip" data-target-key="shared_gemini_main:7d">
+              <input type="checkbox" value="shared_gemini_main:7d" />
+              <span data-i18n="accounts.target.gemini7d">Gemini 7D 额度</span>
+            </label>
+            <label class="ag-ns-cand-chip" data-target-key="shared_3p_pool:5h">
+              <input type="checkbox" value="shared_3p_pool:5h" />
+              <span data-i18n="accounts.target.claude5h">Claude / GPT 5H 额度</span>
+            </label>
+            <label class="ag-ns-cand-chip" data-target-key="shared_3p_pool:7d">
+              <input type="checkbox" value="shared_3p_pool:7d" />
+              <span data-i18n="accounts.target.claude7d">Claude / GPT 7D 额度</span>
+            </label>
+          </div>
         </div>
       </div>
 
@@ -5473,8 +5495,24 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-ac-row-autoSwitchAutoRestart" class="ag-ns-row is-switch-row" data-switch-row="autoSwitchAutoRestart">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-autoSwitchAutoRestart" class="ag-ns-row-title" data-i18n="ns.autoSwitchAutoRestart.title">切号后自动重启客户端</div>
+          <div id="ag-ns-desc-autoSwitchAutoRestart" class="ag-ns-row-desc" data-i18n="ns.autoSwitchAutoRestart.desc">开启后在满足空闲单窗条件时自动重启客户端生效；关闭后切号仅写入凭据并提示手动重启</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <button type="button" id="ag-ns-sw-autoSwitchAutoRestart" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ac-switch="autoSwitchAutoRestart" aria-labelledby="ag-ns-title-autoSwitchAutoRestart" aria-describedby="ag-ns-desc-autoSwitchAutoRestart"></button>
+          </div>
+        </div>
+      </div>
+
       <div class="ag-ns-row ag-ns-row-stack">
         <div id="ag-ns-autoswitch-live-summary" class="ag-ns-note-box"></div>
+        <div id="ag-ns-autoswitch-cmd-hint" class="ag-ns-note-box" hidden style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;">
+          <code id="ag-ns-autoswitch-cmd-text" style="font-family:var(--ag-ns-mono,monospace);font-size:12px;word-break:break-all;"></code>
+          <button type="button" id="ag-ns-autoswitch-cmd-copy" class="ag-ns-btn" style="flex-shrink:0;" data-i18n="accounts.copyCmd">复制命令</button>
+        </div>
       </div>
 
       <div id="ag-ac-row-autoSwitchCandidates" class="ag-ns-row ag-ns-row-stack">
@@ -6662,6 +6700,69 @@ svg[hidden] {
       });
     }
 
+    var targetsWrap = byId(root, 'ag-ns-autoswitch-targets');
+    var compatTargetSel = byId(root, 'ag-ns-sel-autoSwitchTarget');
+    if (targetsWrap) {
+      targetsWrap.addEventListener('change', function (e) {
+        var chk = e.target;
+        if (!chk || chk.type !== 'checkbox') return;
+        var chip = chk.closest ? chk.closest('.ag-ns-cand-chip') : chk.parentNode;
+        if (chip && chip.classList) chip.classList.toggle('is-checked', Boolean(chk.checked));
+        var checkedTargets = [];
+        var allChks = targetsWrap.querySelectorAll ? targetsWrap.querySelectorAll('input[type="checkbox"]') : [];
+        for (var ti = 0; ti < allChks.length; ti++) {
+          if (allChks[ti].checked && allChks[ti].value) checkedTargets.push(allChks[ti].value);
+        }
+        if (compatTargetSel) {
+          compatTargetSel.value = checkedTargets[0] || '';
+          if (compatTargetSel._agNsDdCtrl && typeof compatTargetSel._agNsDdCtrl.sync === 'function') {
+            compatTargetSel._agNsDdCtrl.sync();
+          }
+        }
+        if (typeof cbs.onChange === 'function') {
+          cbs.onChange('autoSwitchTargets', checkedTargets, { sourceEl: chk });
+        }
+      });
+    }
+    if (compatTargetSel) {
+      compatTargetSel.addEventListener('change', function () {
+        var val = String(compatTargetSel.value || '').trim();
+        if (targetsWrap && val) {
+          var allChks = targetsWrap.querySelectorAll ? targetsWrap.querySelectorAll('input[type="checkbox"]') : [];
+          for (var ti = 0; ti < allChks.length; ti++) {
+            var matched = allChks[ti].value === val;
+            allChks[ti].checked = matched;
+            var chip = allChks[ti].closest ? allChks[ti].closest('.ag-ns-cand-chip') : allChks[ti].parentNode;
+            if (chip && chip.classList) chip.classList.toggle('is-checked', matched);
+          }
+        }
+      });
+    }
+
+    var autoRestartSw = byId(root, 'ag-ns-sw-autoSwitchAutoRestart');
+    if (autoRestartSw) {
+      autoRestartSw.addEventListener('click', function () {
+        var nextVal = autoRestartSw.getAttribute('aria-checked') !== 'true';
+        autoRestartSw.classList.toggle('is-on', nextVal);
+        autoRestartSw.setAttribute('aria-checked', nextVal ? 'true' : 'false');
+        if (typeof cbs.onChange === 'function') {
+          cbs.onChange('autoSwitchAutoRestart', nextVal, { sourceEl: autoRestartSw });
+        }
+      });
+    }
+
+    var cmdCopyBtn = byId(root, 'ag-ns-autoswitch-cmd-copy');
+    if (cmdCopyBtn) {
+      cmdCopyBtn.addEventListener('click', function () {
+        var cmdTextEl = byId(root, 'ag-ns-autoswitch-cmd-text');
+        var cmdStr = String(cmdTextEl?.textContent || '').trim();
+        if (cmdStr) {
+          try { navigator?.clipboard?.writeText?.(cmdStr); } catch { }
+          showToast(root, '已复制命令 · ' + cmdStr);
+        }
+      });
+    }
+
     var candWrap = byId(root, 'ag-ns-autoswitch-candidates');
     if (candWrap) {
       candWrap.addEventListener('change', function (e) {
@@ -6680,11 +6781,12 @@ svg[hidden] {
       });
     }
 
-    // 账号页 3 行开关（每轮额度统计 / 允许直接请求 Google 接口 / 启用阈值自动切号）：补齐整行点击联动开关，消除假可点行
+    // 账号页 4 行开关（每轮额度统计 / 允许直接请求 Google 接口 / 启用阈值自动切号 / 切号后自动重启）：补齐整行点击联动开关，消除假可点行
     var acSwitchRowPairs = [
       ['ag-ac-row-perTurnQuotaStatsEnabled', 'ag-ac-sw-perTurnQuotaStatsEnabled'],
       ['ag-ac-row-directBackupAccountQuotaQueryEnabled', 'ag-ac-sw-directBackupAccountQuotaQueryEnabled'],
-      ['ag-ns-row-autoSwitchEnabled', 'ag-ns-sw-autoSwitchEnabled']
+      ['ag-ns-row-autoSwitchEnabled', 'ag-ns-sw-autoSwitchEnabled'],
+      ['ag-ac-row-autoSwitchAutoRestart', 'ag-ns-sw-autoSwitchAutoRestart']
     ];
     for (var srIdx = 0; srIdx < acSwitchRowPairs.length; srIdx++) {
       (function (pair) {
@@ -7489,17 +7591,40 @@ svg[hidden] {
     }
 
     var targetSel = byId(root, 'ag-ns-sel-autoSwitchTarget');
+    var targetsWrap = byId(root, 'ag-ns-autoswitch-targets');
+    var autoRestartSw = byId(root, 'ag-ns-sw-autoSwitchAutoRestart');
     var metricSel = byId(root, 'ag-ns-sel-autoSwitchMetric');
     var thInput = byId(root, 'ag-ns-inp-autoSwitchThreshold');
+    var activeTargetsList = Array.isArray(rules.autoSwitchTargets)
+      ? rules.autoSwitchTargets.filter(Boolean)
+      : (rules.autoSwitchTarget ? [String(rules.autoSwitchTarget)] : []);
+    if (targetsWrap) {
+      var targetSet = new Set(activeTargetsList);
+      var allTgtChks = targetsWrap.querySelectorAll ? targetsWrap.querySelectorAll('input[type="checkbox"]') : [];
+      for (var tci = 0; tci < allTgtChks.length; tci++) {
+        var tChk = allTgtChks[tci];
+        var isChecked = targetSet.has(tChk.value);
+        if (tChk.checked !== isChecked) tChk.checked = isChecked;
+        var tChip = tChk.closest ? tChk.closest('.ag-ns-cand-chip') : tChk.parentNode;
+        if (tChip && tChip.classList) tChip.classList.toggle('is-checked', isChecked);
+      }
+      targetsWrap.setAttribute('data-selected-targets', activeTargetsList.join(','));
+    }
     if (targetSel) {
       var legacyOpt = byId(root, 'ag-ns-opt-legacy-target');
-      var isLegacy = !rules.autoSwitchTarget;
+      var primaryTargetVal = activeTargetsList[0] || String(rules.autoSwitchTarget || '');
+      var isLegacy = !primaryTargetVal;
       if (legacyOpt) legacyOpt.hidden = !isLegacy;
       if (isLegacy) targetSel.setAttribute('data-legacy-placeholder', 'true');
       else targetSel.removeAttribute('data-legacy-placeholder');
-      if (rules.autoSwitchTarget !== undefined && targetSel.value !== String(rules.autoSwitchTarget) && root.activeElement !== targetSel) {
-        targetSel.value = String(rules.autoSwitchTarget);
+      if (targetSel.value !== primaryTargetVal && root.activeElement !== targetSel) {
+        targetSel.value = primaryTargetVal;
       }
+    }
+    if (autoRestartSw) {
+      var autoRestartOn = rules.autoSwitchAutoRestart !== false;
+      autoRestartSw.classList.toggle('is-on', autoRestartOn);
+      autoRestartSw.setAttribute('aria-checked', autoRestartOn ? 'true' : 'false');
     }
     if (metricSel && rules.autoSwitchMetric !== undefined && metricSel.value !== String(rules.autoSwitchMetric) && root.activeElement !== metricSel) {
       metricSel.value = String(rules.autoSwitchMetric);
@@ -7553,6 +7678,20 @@ svg[hidden] {
         asSummary.className = 'ag-ns-note-box ' + (rules.liveSummaryTone === 'warn' ? 'is-error' : '');
       } else {
         asSummary.hidden = true;
+      }
+    }
+    var cmdHintBox = byId(root, 'ag-ns-autoswitch-cmd-hint');
+    var cmdTextEl = byId(root, 'ag-ns-autoswitch-cmd-text');
+    if (cmdHintBox && cmdTextEl) {
+      var cmdStr = String(rules.blockedCommandHint || '').trim();
+      if (cmdStr) {
+        cmdHintBox.hidden = false;
+        cmdHintBox.style.display = 'flex';
+        cmdTextEl.textContent = cmdStr;
+      } else {
+        cmdHintBox.hidden = true;
+        cmdHintBox.style.display = 'none';
+        cmdTextEl.textContent = '';
       }
     }
 
@@ -9339,7 +9478,18 @@ svg[hidden] {
       subpage: null,
       targetId: 'ag-ac-row-autoSwitchTarget',
       expandTarget: 'ac-rules-details',
-      keywords: ['quota target', 'Gemini 5H', 'Gemini 7D', 'Claude', 'GPT', '监控额度']
+      keywords: ['quota target', 'multi target', 'Gemini 5H', 'Gemini 7D', 'Claude', 'GPT', '监控额度', '多条件', '5H', '7D']
+    });
+    add({
+      id: 'accountsPage.autoSwitchAutoRestart',
+      label: tx('ns.autoSwitchAutoRestart.title', '切号后自动重启客户端'),
+      description: tx('ns.autoSwitchAutoRestart.desc', ''),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-row-autoSwitchAutoRestart',
+      expandTarget: 'ac-rules-details',
+      keywords: ['auto restart', 'restart client', 'watch persistent', '切号后自动重启', '自动重启', '手动重启', '阻断原因']
     });
     add({
       id: 'accountsPage.autoSwitchRule',

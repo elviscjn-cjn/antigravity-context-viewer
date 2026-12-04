@@ -2208,7 +2208,7 @@
   "accounts.blockedReason.cooldown": "W przełączniku ochrona przed przegrzaniem; monitorowanie zostanie wznowione automatycznie",
   "accounts.blockedReason.pending_debounce": "Próg osiągnięty · Odbicie",
   "accounts.blockedReason.multi_window_open": "Otwartych jest wiele aktywnych okien. Oczekiwanie na ponowne uruchomienie i przełączenie pojedynczego bezczynnego okna.",
-  "accounts.blockedReason.live_mode_cannot_auto_restart": "Nie można automatycznie zrestartować hosta w trybie na żywo bez poprawek. Uruchom ponownie ręcznie lub użyj trybu zainstalowanego.",
+  "accounts.blockedReason.live_mode_cannot_auto_restart": "Nie można automatycznie zrestartować bez uruchomionego demona watch --persistent. Zrestartuj ręcznie lub uruchom demona.",
   "accounts.lastSwitchedTo": "Ostatnio przełączono na {email}",
   "accounts.lastSwitchRolledBack": "Cofnięte: {detail}",
   "accounts.actionBusy": "Przetwarzanie…",
@@ -2644,7 +2644,7 @@
   "ns.autoSwitch.desc": "Przełącza na konto kandydata po osiągnięciu progu, bezczynności i pojedynczym oknie",
   "ns.autoSwitch.emptyCands": "Brak dostępnych kont kandydatów",
   "ns.autoSwitchPool.desc": "Wybierz współdzieloną pulę modeli monitorowaną pod kątem automatycznego przełączania",
-  "ns.autoSwitchTarget.desc": "Wybierz konkretny docelowy limit 5H lub 7D dla Gemini lub Claude / GPT",
+  "ns.autoSwitchTarget.desc": "Wybierz jeden lub więcej celów 5H lub 7D dla Gemini lub Claude / GPT; przełącza gdy dowolny osiągnie próg na kandydata z zapasem we wszystkich",
   "ns.autoSwitchRule.title": "Metryka wyzwalania i próg",
   "ns.autoSwitchRule.desc": "Zapisz zmiany reguł przed przełączeniem przełącznika głównego",
   "ns.clientLang.title": "Antigravity Język klienta",
@@ -3978,5 +3978,11 @@
   "sidebarStatus.filterCountSummary": "Wyświetlono {visible}/{total}",
   "sidebarStatus.clearFilter": "Wyczyść",
   "sidebarStatus.filterBarAria": "Filtruj rozmowy według statusu",
-  "sidebarStatus.statusBadgeTitle": "Status sesji: {label}"
+  "sidebarStatus.statusBadgeTitle": "Status sesji: {label}",
+  "accounts.status.manual_restart_required": "Przełączono · Wymagany ręczny restart",
+  "accounts.blockedReason.auto_restart_disabled_by_user": "Automatyczny restart jest wyłączony · Zapisano nowe poświadczenia, zrestartuj klienta ręcznie.",
+  "accounts.liveMetricTriggeredTag": "Wyzwolono",
+  "accounts.copyCmd": "Kopiuj polecenie",
+  "ns.autoSwitchAutoRestart.title": "Automatycznie restartuj klienta po przełączeniu",
+  "ns.autoSwitchAutoRestart.desc": "Restartuje automatycznie w jednym bezczynnym oknie; po wyłączeniu prosi o ręczny restart"
 }

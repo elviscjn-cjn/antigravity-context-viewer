@@ -2208,7 +2208,7 @@
   "accounts.blockedReason.cooldown": "Wechsel-Abklingzeit aktiv; Überwachung wird automatisch fortgesetzt",
   "accounts.blockedReason.pending_debounce": "Schwelle erreicht · Entprellt",
   "accounts.blockedReason.multi_window_open": "Mehrere aktive Fenster geöffnet. Warte auf ein einzelnes inaktives Fenster zum Neustarten und Wechseln.",
-  "accounts.blockedReason.live_mode_cannot_auto_restart": "Host kann im patchfreien Live-Modus nicht automatisch neu gestartet werden. Manuell neu starten oder installierten Modus nutzen.",
+  "accounts.blockedReason.live_mode_cannot_auto_restart": "Automatischer Neustart ohne laufenden watch --persistent Daemon nicht möglich. Manuell neu starten oder Daemon starten.",
   "accounts.lastSwitchedTo": "Zuletzt gewechselt zu {email}",
   "accounts.lastSwitchRolledBack": "Zurückgerollt: {detail}",
   "accounts.actionBusy": "Wird verarbeitet…",
@@ -2644,7 +2644,7 @@
   "ns.autoSwitch.desc": "Wechselt zu einem Kandidatenkonto, sobald die Schwelle erreicht ist, Leerlauf herrscht und nur ein Fenster offen ist",
   "ns.autoSwitch.emptyCands": "Keine Kandidatenkonten verfügbar",
   "ns.autoSwitchPool.desc": "Wählen Sie den gemeinsamen Modell-Pool, der für den Auto-Wechsel überwacht wird",
-  "ns.autoSwitchTarget.desc": "Wählen Sie ein bestimmtes 5H- oder 7D-Kontingentziel für Gemini oder Claude / GPT",
+  "ns.autoSwitchTarget.desc": "Wählen Sie ein oder mehrere 5H- oder 7D-Ziele für Gemini oder Claude / GPT; wechselt bei beliebigem Treffer zu rundum verfügbarem Kandidaten",
   "ns.autoSwitchRule.title": "Auslösemetrik & Schwellenwert",
   "ns.autoSwitchRule.desc": "Regeländerungen vor dem Umschalten des Hauptschalters speichern",
   "ns.clientLang.title": "Antigravity-Client-Sprache",
@@ -3978,5 +3978,11 @@
   "sidebarStatus.filterCountSummary": "Anzeige {visible}/{total}",
   "sidebarStatus.clearFilter": "Zurücksetzen",
   "sidebarStatus.filterBarAria": "Unterhaltungen nach Status filtern",
-  "sidebarStatus.statusBadgeTitle": "Sitzungsstatus: {label}"
+  "sidebarStatus.statusBadgeTitle": "Sitzungsstatus: {label}",
+  "accounts.status.manual_restart_required": "Gewechselt · Manueller Neustart nötig",
+  "accounts.blockedReason.auto_restart_disabled_by_user": "Automatischer Neustart ist aus · Neue Zugangsdaten gespeichert, bitte Client manuell neu starten.",
+  "accounts.liveMetricTriggeredTag": "Ausgelöst",
+  "accounts.copyCmd": "Befehl kopieren",
+  "ns.autoSwitchAutoRestart.title": "Client nach Wechsel automatisch neu starten",
+  "ns.autoSwitchAutoRestart.desc": "Startet bei Leerlauf in einem Fenster automatisch neu; wenn deaktiviert, wird manueller Neustart angefordert"
 }

@@ -199,6 +199,7 @@ const ALLOWED_ROUTES = [
   '/host-guard-action',
   '/host-theme',
   '/host-install-path',
+  '/plugin-state',
   '/shutdown',
   '/restart-host'
 ];
@@ -238,7 +239,8 @@ const LIVE_CAPABILITIES = {
   predictNextPrompt: true,
   hostGuard: true,
   hostTheme: true,
-  hostInstallPath: true
+  hostInstallPath: true,
+  pluginState: true
 };
 
 function timingSafeTokenEqual(provided, expected) {
@@ -1108,14 +1110,17 @@ function createLiveRequestHandler({
             }
             const ov = syncedAccountsOverview || mgr.getOverviewState();
             if (!switchInFlight && !shouldSkipAutoSwitchEval && ov.autoSwitch?.enabled) {
+              const { buildAutoSwitchRuleSignature } = require('./meter-accounts');
               const hostVerNow = typeof resolveHostVersion === 'function' ? resolveHostVersion() : resolveLiveHostTargetVersion();
               const requiresClientRestart = isLiveHostTargetVersionAtLeast(hostVerNow, '2.34.0');
+              const autoRestartEnabled = ov.autoSwitch?.autoRestartClient !== false;
               const openWindowCount = resolveOpenWindowCount();
               const hasRestartApi = checkHostRestartSupported();
               const isGeneratingNow = request?.isGenerating === true;
               const hasUnsavedDraft = request?.hasUnsavedDraft === true;
               const canRestart = Boolean(
                 requiresClientRestart
+                && autoRestartEnabled
                 && hasRestartApi
                 && !isGeneratingNow
                 && !hasUnsavedDraft
@@ -1123,23 +1128,19 @@ function createLiveRequestHandler({
               );
               const blockedRestartReason = !requiresClientRestart
                 ? undefined
-                : (!hasRestartApi
-                  ? 'live_mode_cannot_auto_restart'
-                  : (isGeneratingNow
-                    ? 'generation_in_progress'
-                    : (hasUnsavedDraft
-                      ? 'unsaved_draft_present'
-                      : (openWindowCount > 1 ? 'multi_window_open' : undefined))));
+                : (!autoRestartEnabled
+                  ? 'auto_restart_disabled_by_user'
+                  : (!hasRestartApi
+                    ? 'live_mode_cannot_auto_restart'
+                    : (isGeneratingNow
+                      ? 'generation_in_progress'
+                      : (hasUnsavedDraft
+                        ? 'unsaved_draft_present'
+                        : (openWindowCount > 1 ? 'multi_window_open' : undefined)))));
               const expectedActiveEmail = (trustCtx.email || activeDetectedEmail)
                 ? String(trustCtx.email || activeDetectedEmail).trim().toLowerCase()
                 : null;
-              const snapshotRuleSig = JSON.stringify({
-                poolKey: ov.autoSwitch?.poolKey || '',
-                windowKey: ov.autoSwitch?.windowKey || '',
-                metricMode: ov.autoSwitch?.metricMode || '',
-                thresholdPct: ov.autoSwitch?.thresholdPct ?? null,
-                candidates: Array.isArray(ov.autoSwitch?.candidates) ? ov.autoSwitch.candidates : []
-              });
+              const snapshotRuleSig = buildAutoSwitchRuleSignature(ov.autoSwitch);
               const evalSyncState = trustCtx.trusted
                 ? 'fresh'
                 : (trustCtx.syncState && trustCtx.syncState !== 'fresh' ? trustCtx.syncState : 'untrusted');
@@ -1158,6 +1159,7 @@ function createLiveRequestHandler({
                 allowLiveCandidateRefresh: autoQuotaEnabledNow && directBackupQueryEnabledNow,
                 isGenerating: isGeneratingNow,
                 hasUnsavedDraft,
+                hasComposerDraft: request?.hasComposerDraft === true,
                 openWindowCount,
                 requiresClientRestart,
                 blockedRestartReason,
@@ -1166,13 +1168,7 @@ function createLiveRequestHandler({
                   if (!latestOv?.autoSwitch?.enabled) {
                     return { ok: false, deferred: true, reason: 'auto_switch_disabled', error: '自动切号已被关闭，取消切换' };
                   }
-                  const latestRuleSig = JSON.stringify({
-                    poolKey: latestOv.autoSwitch?.poolKey || '',
-                    windowKey: latestOv.autoSwitch?.windowKey || '',
-                    metricMode: latestOv.autoSwitch?.metricMode || '',
-                    thresholdPct: latestOv.autoSwitch?.thresholdPct ?? null,
-                    candidates: Array.isArray(latestOv.autoSwitch?.candidates) ? latestOv.autoSwitch.candidates : []
-                  });
+                  const latestRuleSig = buildAutoSwitchRuleSignature(latestOv.autoSwitch);
                   if (latestRuleSig !== snapshotRuleSig) {
                     return { ok: false, deferred: true, reason: 'rule_changed_before_commit', error: '自动切号规则已变更，已中止旧切换并回滚' };
                   }
@@ -1183,7 +1179,7 @@ function createLiveRequestHandler({
                   if (latestWinCount > 1) {
                     return { ok: false, deferred: true, reason: 'multi_window_open', error: '检测到新打开的 Antigravity 窗口，已延后切号与重启' };
                   }
-                  if (requiresClientRestart && !checkHostRestartSupported()) {
+                  if (requiresClientRestart && latestOv.autoSwitch?.autoRestartClient !== false && !checkHostRestartSupported()) {
                     return { ok: false, deferred: false, reason: 'live_mode_cannot_auto_restart', error: '免改盘守护进程已离线，当前无法自动重启客户端' };
                   }
                   return { ok: true };
@@ -1263,6 +1259,15 @@ function createLiveRequestHandler({
               backendSource: 'live-host'
             }
           }));
+          return;
+        }
+        if (req.url === '/plugin-state') {
+          const { readOfficialPluginEnabledState } = require('./host-guard');
+          const pluginState = readOfficialPluginEnabledState({
+            configPath: typeof request?.configPath === 'string' ? request.configPath : undefined
+          });
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ ...pluginState, backendVersion: PROJECT_VERSION, backendSource: 'live-host' }));
           return;
         }
         if (req.url === '/host-guard-status') {

@@ -73,7 +73,61 @@ async function tryHotDispose(options = {}) {
   }
 }
 
+const PLUGIN_MANAGED_MARKER_FILE = '.managed-by-context-meter';
+
+function normalizePluginDirCompare(dirPath, platform = process.platform) {
+  const resolved = path.resolve(String(dirPath || ''));
+  return platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+/**
+ * 卸载时安全清理官方 Plugins 受管注册目录（三重防误删保护）：
+ * 1. 同目录保护 (same_dir_protected)：目标目录与当前脚本目录相同时拒绝删除；
+ * 2. 源码仓库保护 (repo_protected)：目录内含 .git 或 package.json 时拒绝删除；
+ * 3. 非受管保护 (unmanaged_protected)：目录内无 .managed-by-context-meter 标记时拒绝删除。
+ */
+function unregisterAntigravityPlugin(options = {}) {
+  const platform = options.platform || process.platform;
+  const sourceDir = path.resolve(String(options.sourceDir || __dirname));
+  const homeDir = options.homeDir || os.homedir();
+  const pluginDirRaw = options.pluginDir
+    || process.env.AG_METER_PLUGIN_DIR
+    || path.join(homeDir, '.gemini', 'config', 'plugins', 'context-meter');
+  const pluginDir = path.resolve(String(pluginDirRaw));
+
+  if (!fs.existsSync(pluginDir)) {
+    return { unregistered: false, skipped: true, reason: 'not_found', pluginDir };
+  }
+  if (normalizePluginDirCompare(sourceDir, platform) === normalizePluginDirCompare(pluginDir, platform)) {
+    return { unregistered: false, protected: true, reason: 'same_dir_protected', pluginDir };
+  }
+  if (fs.existsSync(path.join(pluginDir, '.git')) || fs.existsSync(path.join(pluginDir, 'package.json'))) {
+    return { unregistered: false, protected: true, reason: 'repo_protected', pluginDir };
+  }
+  const markerPath = path.join(pluginDir, PLUGIN_MANAGED_MARKER_FILE);
+  if (!fs.existsSync(markerPath)) {
+    return { unregistered: false, protected: true, reason: 'unmanaged_protected', pluginDir };
+  }
+  fs.rmSync(pluginDir, { recursive: true, force: true });
+  return { unregistered: true, removed: true, pluginDir };
+}
+
 async function restore(options = {}) {
+  const runPluginUnregistration = () => {
+    if (options.skipPluginUnregistration === true) {
+      return { unregistered: false, skipped: true, reason: 'skipped_by_option' };
+    }
+    try {
+      return unregisterAntigravityPlugin({
+        sourceDir: __dirname,
+        pluginDir: options.pluginDir,
+        homeDir: options.homeDir,
+        platform: options._platform || options.platform
+      });
+    } catch (err) {
+      return { unregistered: false, error: err?.message || String(err) };
+    }
+  };
   const customPathIdx = process.argv.indexOf('--path');
   const customPath = options.path || (customPathIdx >= 0 ? process.argv[customPathIdx + 1] : null);
   const previous = process.argv.includes('--previous') || Boolean(options.previous);
@@ -269,7 +323,8 @@ async function restore(options = {}) {
       }
       await tryHotDispose();
       markManifestUninstalled({ inPlaceCleaned: false });
-      return { restored: targetFile, fromBackup: validBackup, alreadyRestored: true };
+      const pluginUnregistration = runPluginUnregistration();
+      return { restored: targetFile, fromBackup: validBackup, alreadyRestored: true, pluginUnregistration };
     }
 
     // 5. 若非强制原位模式，且存在匹配的完整备份及精确匹配的补丁哈希，走标准无损整包覆盖还原
@@ -290,7 +345,8 @@ async function restore(options = {}) {
       const macResign = finalizeMacBundleResign();
       await tryHotDispose();
       markManifestUninstalled({ inPlaceCleaned: false, ...(macResign.attempted ? { macResign } : {}) });
-      return { restored: targetFile, fromBackup: validBackup, ...(macResign.attempted ? { macResign } : {}) };
+      const pluginUnregistration = runPluginUnregistration();
+      return { restored: targetFile, fromBackup: validBackup, pluginUnregistration, ...(macResign.attempted ? { macResign } : {}) };
     }
 
     // 若备份文件存在于磁盘但全部校验损坏（哈希不符），在未显式指定 --in-place 时拒绝盲目覆盖或跳过校验
@@ -338,7 +394,8 @@ async function restore(options = {}) {
         if (currentInstalledSha === targetMeta.originalSha256) {
           await tryHotDispose();
           markManifestUninstalled({ inPlaceCleaned: false });
-          return { restored: targetFile, fromBackup: null, alreadyClean: true };
+          const pluginUnregistration = runPluginUnregistration();
+          return { restored: targetFile, fromBackup: null, alreadyClean: true, pluginUnregistration };
         }
       } else {
         const potentialCleanUtils = cleanUtilsSource(currentUtilsRaw);
@@ -444,7 +501,8 @@ async function restore(options = {}) {
             const hotDisposed = await tryHotDispose();
             markManifestUninstalled({ inPlaceCleaned: true, ...(macResign.attempted ? { macResign } : {}) }, { throwOnError: true });
             restoreCommitted = true;
-            return { restored: targetFile, inPlaceCleaned: true, hotDisposed, ...(macResign.attempted ? { macResign } : {}) };
+            const pluginUnregistration = runPluginUnregistration();
+            return { restored: targetFile, inPlaceCleaned: true, hotDisposed, pluginUnregistration, ...(macResign.attempted ? { macResign } : {}) };
           } catch (err) {
             if (!restoreCommitted && fs.existsSync(snapshotFile)) {
               try {
@@ -496,7 +554,8 @@ async function restore(options = {}) {
     const macResign = finalizeMacBundleResign();
     const hotDisposed = await tryHotDispose();
     markManifestUninstalled({ inPlaceCleaned: false, ...(macResign.attempted ? { macResign } : {}) });
-    return { restored: targetFile, fromBackup: validBackup, inPlaceCleaned: false, hotDisposed, ...(macResign.attempted ? { macResign } : {}) };
+    const pluginUnregistration = runPluginUnregistration();
+    return { restored: targetFile, fromBackup: validBackup, inPlaceCleaned: false, hotDisposed, pluginUnregistration, ...(macResign.attempted ? { macResign } : {}) };
   } finally {
     fileLock.release();
   }
@@ -511,4 +570,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { restore, tryHotDispose };
+module.exports = { restore, tryHotDispose, unregisterAntigravityPlugin };

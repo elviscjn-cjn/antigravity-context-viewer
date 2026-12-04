@@ -2208,7 +2208,7 @@
   "accounts.blockedReason.cooldown": "En protection de délai entre bascules ; la surveillance reprendra automatiquement",
   "accounts.blockedReason.pending_debounce": "Seuil atteint · Temporisation",
   "accounts.blockedReason.multi_window_open": "Plusieurs fenêtres actives ouvertes. Attente d'une seule fenêtre inactive pour redémarrer et basculer.",
-  "accounts.blockedReason.live_mode_cannot_auto_restart": "Impossible de redémarrer automatiquement l'hôte en mode live sans patch. Redémarrez manuellement ou utilisez le mode installé.",
+  "accounts.blockedReason.live_mode_cannot_auto_restart": "Redémarrage automatique impossible sans le démon watch --persistent. Redémarrez manuellement ou lancez le démon.",
   "accounts.lastSwitchedTo": "Dernière bascule vers {email}",
   "accounts.lastSwitchRolledBack": "Annulé (retour arrière) : {detail}",
   "accounts.actionBusy": "Traitement…",
@@ -2644,7 +2644,7 @@
   "ns.autoSwitch.desc": "Bascule vers un compte candidat lorsque le seuil est atteint, à l'état inactif et avec une seule fenêtre",
   "ns.autoSwitch.emptyCands": "Aucun compte candidat disponible",
   "ns.autoSwitchPool.desc": "Sélectionner le pool de modèles partagé surveillé pour la bascule auto",
-  "ns.autoSwitchTarget.desc": "Choisir une cible de quota 5H ou 7D précise pour Gemini ou Claude / GPT",
+  "ns.autoSwitchTarget.desc": "Sélectionnez une ou plusieurs cibles 5H ou 7D pour Gemini ou Claude / GPT ; bascule dès qu une cible atteint le seuil vers un candidat sain sur toutes",
   "ns.autoSwitchRule.title": "Métrique déclencheur et seuil",
   "ns.autoSwitchRule.desc": "Enregistrez les modifications de règle avant d'actionner l'interrupteur principal",
   "ns.clientLang.title": "Langue du client Antigravity",
@@ -3978,5 +3978,11 @@
   "sidebarStatus.filterCountSummary": "Affichage {visible}/{total}",
   "sidebarStatus.clearFilter": "Effacer",
   "sidebarStatus.filterBarAria": "Filtrer les conversations par statut",
-  "sidebarStatus.statusBadgeTitle": "Statut de session : {label}"
+  "sidebarStatus.statusBadgeTitle": "Statut de session : {label}",
+  "accounts.status.manual_restart_required": "Basculé · Redémarrage manuel requis",
+  "accounts.blockedReason.auto_restart_disabled_by_user": "Redémarrage automatique désactivé · Identifiants enregistrés, redémarrez le client manuellement.",
+  "accounts.liveMetricTriggeredTag": "Déclenché",
+  "accounts.copyCmd": "Copier la commande",
+  "ns.autoSwitchAutoRestart.title": "Redémarrer automatiquement le client après bascule",
+  "ns.autoSwitchAutoRestart.desc": "Redémarre automatiquement sur une fenêtre inactive ; désactivé, demande un redémarrage manuel"
 }

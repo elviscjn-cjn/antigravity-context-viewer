@@ -2208,7 +2208,7 @@
   "accounts.blockedReason.cooldown": "En protección de enfriamiento de cambio; la supervisión se reanudará automáticamente",
   "accounts.blockedReason.pending_debounce": "Umbral alcanzado · Estabilizando",
   "accounts.blockedReason.multi_window_open": "Varias ventanas activas abiertas. Esperando una única ventana inactiva para reiniciar y cambiar.",
-  "accounts.blockedReason.live_mode_cannot_auto_restart": "No se puede reiniciar automáticamente el host en modo en vivo sin parches. Reinicia manualmente o usa el modo instalado.",
+  "accounts.blockedReason.live_mode_cannot_auto_restart": "No se puede reiniciar automáticamente sin el demonio watch --persistent. Reinicia manualmente o inicia el demonio primero.",
   "accounts.lastSwitchedTo": "Último cambio a {email}",
   "accounts.lastSwitchRolledBack": "Revertido: {detail}",
   "accounts.actionBusy": "Procesando…",
@@ -2644,7 +2644,7 @@
   "ns.autoSwitch.desc": "Cambia a una cuenta candidata cuando se alcanza el umbral, está inactivo y hay una sola ventana",
   "ns.autoSwitch.emptyCands": "No hay cuentas candidatas disponibles",
   "ns.autoSwitchPool.desc": "Selecciona el grupo de modelos compartido supervisado para el cambio automático",
-  "ns.autoSwitchTarget.desc": "Elige un objetivo de cuota 5H o 7D específico para Gemini o Claude / GPT",
+  "ns.autoSwitchTarget.desc": "Elige uno o más objetivos 5H o 7D de Gemini o Claude / GPT; cambia cuando cualquiera alcanza el límite y elige candidatos válidos en todos",
   "ns.autoSwitchRule.title": "Métrica de activación y umbral",
   "ns.autoSwitchRule.desc": "Guarda los cambios de la regla antes de alternar el interruptor principal",
   "ns.clientLang.title": "Idioma del cliente Antigravity",
@@ -3978,5 +3978,11 @@
   "sidebarStatus.filterCountSummary": "Mostrando {visible}/{total}",
   "sidebarStatus.clearFilter": "Limpiar",
   "sidebarStatus.filterBarAria": "Filtrar conversaciones por estado",
-  "sidebarStatus.statusBadgeTitle": "Estado de sesión: {label}"
+  "sidebarStatus.statusBadgeTitle": "Estado de sesión: {label}",
+  "accounts.status.manual_restart_required": "Cambiado · Reinicio manual requerido",
+  "accounts.blockedReason.auto_restart_disabled_by_user": "Reinicio automático desactivado · Credenciales guardadas, reinicia el cliente manualmente.",
+  "accounts.liveMetricTriggeredTag": "Activado",
+  "accounts.copyCmd": "Copiar comando",
+  "ns.autoSwitchAutoRestart.title": "Reiniciar cliente automáticamente al cambiar",
+  "ns.autoSwitchAutoRestart.desc": "Reinicia automáticamente en una sola ventana inactiva; si está desactivado, pide reinicio manual"
 }

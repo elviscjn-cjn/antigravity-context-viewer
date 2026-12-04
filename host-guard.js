@@ -38,6 +38,115 @@ const {
 
 const MAX_GUARD_LOG_BYTES = 512 * 1024;
 const WINDOWS_SILENT_LAUNCHER_NAME = 'host-guard-launcher.vbs';
+const OFFICIAL_PLUGIN_NAME = 'context-meter';
+let _officialPluginStateCache = { path: null, sig: null, value: null };
+
+/**
+ * 只读读取 Antigravity 官方 ~/.gemini/config/config.json 中 plugins["context-meter"].enabled 状态。
+ * 绝不写入该文件；字段缺省或文件不存在/解析失败时默认按 true 兼容。
+ */
+function readOfficialPluginEnabledState(options = {}) {
+  const pluginName = String(options.pluginName || OFFICIAL_PLUGIN_NAME).trim() || OFFICIAL_PLUGIN_NAME;
+  const configPath = options.configPath
+    ? path.resolve(String(options.configPath))
+    : (process.env.AG_OFFICIAL_CONFIG_PATH
+      ? path.resolve(String(process.env.AG_OFFICIAL_CONFIG_PATH))
+      : path.join(options.homeDir || os.homedir(), '.gemini', 'config', 'config.json'));
+  try {
+    if (!fs.existsSync(configPath)) {
+      return {
+        ok: true,
+        pluginName,
+        enabled: true,
+        explicit: false,
+        exists: false,
+        configPath,
+        mtimeMs: null
+      };
+    }
+    const st = fs.statSync(configPath);
+    const sig = `${st.size}:${Math.floor(Number(st.mtimeMs) || 0)}:${pluginName}`;
+    if (!options.bypassCache && _officialPluginStateCache.path === configPath && _officialPluginStateCache.sig === sig && _officialPluginStateCache.value) {
+      return { ..._officialPluginStateCache.value };
+    }
+    const raw = fs.readFileSync(configPath, 'utf8');
+    const parsed = JSON.parse(raw);
+    const entry = parsed && typeof parsed === 'object' && parsed.plugins && typeof parsed.plugins === 'object'
+      ? parsed.plugins[pluginName]
+      : null;
+    const explicit = Boolean(entry && typeof entry === 'object' && typeof entry.enabled === 'boolean');
+    const enabled = explicit ? entry.enabled !== false : true;
+    const result = {
+      ok: true,
+      pluginName,
+      enabled,
+      explicit,
+      exists: true,
+      configPath,
+      mtimeMs: st.mtimeMs
+    };
+    _officialPluginStateCache = { path: configPath, sig, value: result };
+    return { ...result };
+  } catch (err) {
+    return {
+      ok: true,
+      pluginName,
+      enabled: true,
+      explicit: false,
+      exists: fs.existsSync(configPath),
+      configPath,
+      mtimeMs: null,
+      readError: err?.message || 'parse_error'
+    };
+  }
+}
+
+/**
+ * 安装新版成功后同步更新对应 targetKey 的受管守护状态与签名，避免运行中的守护误把合法升级当作异常篡改回退。
+ */
+function syncGuardStateAfterInstall(options = {}) {
+  const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getStateDir();
+  const targetPath = options.targetPath || options.asarPath ? path.resolve(String(options.targetPath || options.asarPath)) : null;
+  const targetKey = options.targetKey || (targetPath ? computeAsarTargetKey(targetPath) : 'default');
+  if (!targetKey) return { ok: false, skipped: true, reason: 'missing_target_key' };
+  const paths = getTargetGuardPaths(stateDir, targetKey);
+  const cfg = loadModulesConfig({ stateDir });
+  const hasGuardHistory = Boolean(
+    cfg?.modules?.hostGuard?.enabled === true
+    || fs.existsSync(paths.statePath)
+    || fs.existsSync(paths.lockPath)
+  );
+  if (!hasGuardHistory && options.force !== true) {
+    return { ok: true, skipped: true, reason: 'guard_not_present', targetKey };
+  }
+  const asarSha256 = options.asarSha256 || options.patchedSha256 || null;
+  const nowIso = new Date().toISOString();
+  const prevLock = readTargetGuardLock(stateDir, targetKey);
+  const nextState = writeTargetGuardState(stateDir, targetKey, {
+    targetPath,
+    hostVersion: options.hostVersion || null,
+    meterVersion: options.meterVersion || PROJECT_VERSION,
+    diskRendererBuildId: options.diskRendererBuildId || null,
+    asarSha256,
+    lastProcessedSha: asarSha256 || undefined,
+    lastProcessedStatus: 'healthy',
+    status: 'healthy',
+    waitingReason: null,
+    lastError: null,
+    lastInstalledAt: nowIso,
+    ...(prevLock && isPidAlive(prevLock.pid) ? { daemonPid: prevLock.pid } : {})
+  });
+  appendGuardDiagnosticLog(stateDir, {
+    event: 'install_synced_guard_state',
+    targetKey,
+    hostVersion: options.hostVersion || null,
+    status: 'healthy',
+    action: 'sync_after_install',
+    asarSha256Prefix: asarSha256 || '',
+    detail: `meterVersion=${options.meterVersion || PROJECT_VERSION}, renderer=${options.diskRendererBuildId || 'none'}`
+  });
+  return { ok: true, synced: true, targetKey, state: nextState };
+}
 
 function readFallbackWatchPid(stateDir) {
   try {
@@ -662,6 +771,60 @@ async function evaluateGuardTick(ctx = {}) {
 
   const currentSha = inspected.asarSha256 || `${inspected.hostVersion || 'unknown'}:${fileSig}`;
 
+  // 防回退安全门禁：若目标 app.asar 的哈希与 installation.json 记录的最新受管安装哈希完全一致且磁盘已含 meter 补丁，
+  // 说明这是用户/安装器刚刚合法写入的新版构建，绝不允许旧守护进程用旧版 live-runtime 将其回退覆盖！
+  if (inspected.disk?.meter && inspected.asarSha256) {
+    try {
+      const mp = path.join(stateDir, 'installation.json');
+      if (fs.existsSync(mp)) {
+        const m = JSON.parse(fs.readFileSync(mp, 'utf8'));
+        const scopedTarget = (m?.targets && typeof m.targets === 'object') ? m.targets[targetKey] : null;
+        const manifestPatchedSha = scopedTarget?.patchedSha256
+          || (m?.installed && targetPath && normalizeTargetPathForCompare(m.installed) === normalizeTargetPathForCompare(targetPath) ? m.patchedSha256 : null);
+        if (manifestPatchedSha && manifestPatchedSha === inspected.asarSha256) {
+          tracker.pendingDiskRecoveryAfterExit = false;
+          tracker.lastProcessedSha = currentSha;
+          tracker.lastProcessedStatus = 'healthy';
+          const status = hostRunning ? 'healthy' : (hostJustClosed || persisted.status === 'host_closed_by_user' ? 'host_closed_by_user' : 'healthy');
+          writeTargetGuardState(stateDir, targetKey, {
+            targetPath,
+            targetSource,
+            hostVersion: inspected.hostVersion,
+            meterVersion: scopedTarget?.meterVersion || m.meterVersion || null,
+            diskRendererBuildId: inspected.diskRendererBuildId || null,
+            asarSha256: inspected.asarSha256,
+            status,
+            waitingReason: null,
+            lastError: null,
+            lastProcessedSha: currentSha,
+            lastProcessedStatus: 'healthy',
+            hostRunning,
+            daemonPid: process.pid
+          });
+          appendGuardDiagnosticLog(stateDir, {
+            event: 'upgrade_detected_skip_rollback',
+            targetKey,
+            hostVersion: inspected.hostVersion,
+            status,
+            reason: inspected.state || 'manifest_patched_sha_matches',
+            asarSha256Prefix: currentSha,
+            detail: `manifestMeterVersion=${scopedTarget?.meterVersion || m.meterVersion || 'unknown'}, guardVersion=${PROJECT_VERSION}`
+          });
+          return {
+            ok: true,
+            action: 'upgrade_skip_rollback',
+            status,
+            waitingReason: null,
+            hostRunning,
+            targetKey,
+            targetPath,
+            inspected
+          };
+        }
+      }
+    } catch {}
+  }
+
   if (inspected.preflight?.blocked) {
     const status = inspected.preflight.reason === 'host_structure_unsupported'
       ? 'unknown_anchor_blocked'
@@ -1265,6 +1428,7 @@ async function enableHostGuard(options = {}) {
     mode,
     targetPath: customPath ? path.resolve(String(customPath)) : (targetPath || null),
     cdpPort: options.port ? Number(options.port) : null,
+    registerAutostart: options.registerAutostart !== false,
     lastUpdated: new Date().toISOString()
   };
   saveModulesConfig(cfg, { stateDir });
@@ -1479,15 +1643,95 @@ async function refreshHostGuardAfterUpgrade(options = {}) {
   return enableHostGuard({
     ...options,
     stateDir,
+    sourceDir: options.sourceDir || __dirname,
     asarPath: options.asarPath || cfg.modules.hostGuard.targetPath || undefined,
     port: options.port || cfg.modules.hostGuard.cdpPort || undefined,
     liveOnly: cfg.modules.hostGuard.mode === 'live-only',
+    registerAutostart: options.registerAutostart !== undefined
+      ? options.registerAutostart
+      : (cfg.modules.hostGuard.registerAutostart !== false),
     restartDaemon: true
   });
 }
 
+/**
+ * 安装完成后同步或平稳切换同一 targetKey 下已运行的常驻守护进程（包含未注册开机自启、单独运行 watch --persistent 的守护）。
+ * 绝不给未启用 hostGuard 的用户擅自注册开机自启，仅把旧版/异源运行中的同目标守护平滑切换到最新 live-runtime。
+ */
+async function refreshActiveTargetGuardAfterInstall(options = {}) {
+  const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getStateDir();
+  const targetPath = options.asarPath || options.targetPath ? path.resolve(String(options.asarPath || options.targetPath)) : null;
+  const targetKey = options.targetKey || (targetPath ? computeAsarTargetKey(targetPath) : 'default');
+  const sourceDir = options.sourceDir ? path.resolve(String(options.sourceDir)) : __dirname;
+  const cfg = loadModulesConfig({ stateDir });
+
+  // 1. 先刷新 live-runtime 运行包与 guard-state 签名
+  ensureStableGuardRuntime({ stateDir, sourceDir, version: options.meterVersion || PROJECT_VERSION });
+  syncGuardStateAfterInstall({
+    stateDir,
+    targetKey,
+    targetPath,
+    hostVersion: options.hostVersion,
+    meterVersion: options.meterVersion || PROJECT_VERSION,
+    asarSha256: options.asarSha256 || options.patchedSha256,
+    diskRendererBuildId: options.diskRendererBuildId
+  });
+
+  // 2. 若已正式开启 hostGuard，走标准 refreshHostGuardAfterUpgrade
+  if (cfg?.modules?.hostGuard?.enabled === true) {
+    const res = await refreshHostGuardAfterUpgrade({
+      stateDir,
+      sourceDir,
+      asarPath: targetPath || undefined,
+      registerAutostart: options.registerAutostart,
+      spawnDaemon: options.spawnDaemon,
+      verifyDaemonStartup: options.verifyDaemonStartup,
+      allowNonIsolatedInTest: options.allowNonIsolatedInTest,
+      _spawnDaemon: options._spawnDaemon
+    });
+    return { ok: Boolean(res?.ok), mode: 'host_guard_enabled', refreshed: true, detail: res };
+  }
+
+  // 3. 若未开启 hostGuard，检查是否仍有针对同一 targetKey 的活跃 persistent 守护进程（例如用户手动执行 watch --persistent）
+  const lock = readTargetGuardLock(stateDir, targetKey);
+  if (!lock || !lock.pid || lock.pid === process.pid || !isPidAlive(lock.pid)) {
+    return { ok: true, mode: 'none', refreshed: false, reason: 'no_active_target_daemon' };
+  }
+
+  const inTestWithoutHook = (process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test') && typeof options._spawnDaemon !== 'function' && options.allowRealDaemonRestartInTest !== true;
+  if (inTestWithoutHook) {
+    return { ok: true, mode: 'manual_watch_detected', refreshed: false, skippedInTest: true, previousPid: lock.pid };
+  }
+
+  await stopPidGracefully(lock.pid, 2000);
+  releaseTargetGuardLock(stateDir, targetKey, lock.pid);
+
+  const spawned = spawnPersistentGuardDaemon({
+    stateDir,
+    platform: options.platform || process.platform,
+    sourceDir,
+    targetPath: lock.targetPath || targetPath || undefined,
+    port: options.port || undefined,
+    liveOnly: lock.mode === 'live-only',
+    _spawnDaemon: options._spawnDaemon
+  });
+  appendGuardDiagnosticLog(stateDir, {
+    event: 'install_restarted_active_guard_daemon',
+    targetKey,
+    hostVersion: options.hostVersion || null,
+    status: spawned.ok ? 'healthy' : 'recovery_failed',
+    action: 'restart_daemon_with_new_runtime',
+    detail: `prevPid=${lock.pid}, newPid=${spawned.pid || 'none'}`
+  });
+  return { ok: Boolean(spawned.ok), mode: 'manual_watch_restarted', refreshed: true, previousPid: lock.pid, daemon: spawned };
+}
+
 module.exports = {
   WINDOWS_SILENT_LAUNCHER_NAME,
+  OFFICIAL_PLUGIN_NAME,
+  readOfficialPluginEnabledState,
+  syncGuardStateAfterInstall,
+  refreshActiveTargetGuardAfterInstall,
   getGuardLogPath,
   getGuardIndexPath,
   getTargetGuardPaths,

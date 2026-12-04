@@ -2208,7 +2208,7 @@
   "accounts.blockedReason.cooldown": "У перемикачі захисту від перезарядки; моніторинг відновиться автоматично",
   "accounts.blockedReason.pending_debounce": "Порогове значення досягнуто · Усунення відскоку",
   "accounts.blockedReason.multi_window_open": "Відкрито кілька активних вікон. Очікування одного неактивного вікна для перезапуску та перемикання.",
-  "accounts.blockedReason.live_mode_cannot_auto_restart": "Неможливо автоматично перезапустити хост у режимі реального часу без виправлень. Перезапустіть вручну або використовуйте встановлений режим.",
+  "accounts.blockedReason.live_mode_cannot_auto_restart": "Автоперезапуск неможливий без запущеного демона watch --persistent. Перезапустіть вручну або спочатку запустіть демон.",
   "accounts.lastSwitchedTo": "Востаннє перейшов на {email}",
   "accounts.lastSwitchRolledBack": "Відкат: {detail}",
   "accounts.actionBusy": "Обробка…",
@@ -2644,7 +2644,7 @@
   "ns.autoSwitch.desc": "Перемикається на обліковий запис кандидата після досягнення порогового значення, неактивності та єдиного вікна",
   "ns.autoSwitch.emptyCands": "Немає доступних облікових записів кандидатів",
   "ns.autoSwitchPool.desc": "Виберіть спільний пул моделей, який відстежується для автоматичного перемикання",
-  "ns.autoSwitchTarget.desc": "Виберіть конкретну цільову квоту 5H або 7D для Gemini або Claude / GPT",
+  "ns.autoSwitchTarget.desc": "Виберіть одну або кілька цілей 5H чи 7D для Gemini або Claude / GPT; перемикає при досягненні порогу будь-якою ціллю на кандидата з запасом по всіх",
   "ns.autoSwitchRule.title": "Тригерна метрика та поріг",
   "ns.autoSwitchRule.desc": "Збережіть зміни правил, перш ніж перемикати головний перемикач",
   "ns.clientLang.title": "Мова клієнта Antigravity",
@@ -3978,5 +3978,11 @@
   "sidebarStatus.filterCountSummary": "Показано {visible}/{total}",
   "sidebarStatus.clearFilter": "Очистити",
   "sidebarStatus.filterBarAria": "Фільтрувати розмови за статусом",
-  "sidebarStatus.statusBadgeTitle": "Статус сесії: {label}"
+  "sidebarStatus.statusBadgeTitle": "Статус сесії: {label}",
+  "accounts.status.manual_restart_required": "Перемкнуто · Потрібен ручний перезапуск",
+  "accounts.blockedReason.auto_restart_disabled_by_user": "Автоперезапуск вимкнено · Нові облікові дані збережено, перезапустіть клієнт вручну.",
+  "accounts.liveMetricTriggeredTag": "Спрацювало",
+  "accounts.copyCmd": "Копіювати команду",
+  "ns.autoSwitchAutoRestart.title": "Автоперезапуск клієнта після перемикання",
+  "ns.autoSwitchAutoRestart.desc": "Автоматично перезапускає клієнт в одному вільному вікні; коли вимкнено, пропонує ручний перезапуск"
 }

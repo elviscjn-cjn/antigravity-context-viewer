@@ -2208,7 +2208,7 @@
   "accounts.blockedReason.cooldown": "In switch cooldown-bescherming; de bewaking wordt automatisch hervat",
   "accounts.blockedReason.pending_debounce": "Drempel gehaald · Debouncing",
   "accounts.blockedReason.multi_window_open": "Er worden meerdere actieve vensters geopend. Wachten op een enkel inactief venster om opnieuw op te starten en over te schakelen.",
-  "accounts.blockedReason.live_mode_cannot_auto_restart": "Kan de host niet automatisch herstarten in patchvrije live-modus. Start handmatig opnieuw op of gebruik de geïnstalleerde modus.",
+  "accounts.blockedReason.live_mode_cannot_auto_restart": "Automatisch herstarten niet mogelijk zonder watch --persistent daemon. Herstart handmatig of start de daemon eerst.",
   "accounts.lastSwitchedTo": "Laatst overgeschakeld naar {email}",
   "accounts.lastSwitchRolledBack": "Teruggedraaid: {detail}",
   "accounts.actionBusy": "Verwerken…",
@@ -2644,7 +2644,7 @@
   "ns.autoSwitch.desc": "Schakelt over naar een kandidaat-account zodra de drempel wordt bereikt, inactief en één venster",
   "ns.autoSwitch.emptyCands": "Er zijn geen kandidaat-accounts beschikbaar",
   "ns.autoSwitchPool.desc": "Selecteer de gedeelde modellenpool die wordt bewaakt op automatisch schakelen",
-  "ns.autoSwitchTarget.desc": "Kies een specifiek 5H- of 7D-quotumdoel voor Gemini of Claude / GPT",
+  "ns.autoSwitchTarget.desc": "Kies een of meer 5H- of 7D-doelen voor Gemini of Claude / GPT; wisselt zodra één doel de drempel raakt naar een kandidaat die overal gezond is",
   "ns.autoSwitchRule.title": "Triggerstatistiek en drempelwaarde",
   "ns.autoSwitchRule.desc": "Sla regelwijzigingen op voordat u de hoofdschakelaar omschakelt",
   "ns.clientLang.title": "Antigravity Clienttaal",
@@ -3978,5 +3978,11 @@
   "sidebarStatus.filterCountSummary": "Weergave {visible}/{total}",
   "sidebarStatus.clearFilter": "Wissen",
   "sidebarStatus.filterBarAria": "Gesprekken filteren op status",
-  "sidebarStatus.statusBadgeTitle": "Sessiestatus: {label}"
+  "sidebarStatus.statusBadgeTitle": "Sessiestatus: {label}",
+  "accounts.status.manual_restart_required": "Gewisseld · Handmatig herstarten vereist",
+  "accounts.blockedReason.auto_restart_disabled_by_user": "Automatisch herstarten staat uit · Nieuwe inloggegevens opgeslagen, herstart de client handmatig.",
+  "accounts.liveMetricTriggeredTag": "Geactiveerd",
+  "accounts.copyCmd": "Opdracht kopiëren",
+  "ns.autoSwitchAutoRestart.title": "Client automatisch herstarten na wissel",
+  "ns.autoSwitchAutoRestart.desc": "Herstart automatisch in één inactief venster; wanneer uit, vraagt om handmatige herstart"
 }

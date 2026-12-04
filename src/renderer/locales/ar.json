@@ -2208,7 +2208,7 @@
   "accounts.blockedReason.cooldown": "في حماية التبديل التهدئة؛ سيتم استئناف المراقبة تلقائيًا",
   "accounts.blockedReason.pending_debounce": "تم استيفاء العتبة · الارتداد",
   "accounts.blockedReason.multi_window_open": "يتم فتح عدة نوافذ نشطة. في انتظار إعادة تشغيل النافذة الخاملة والتبديل.",
-  "accounts.blockedReason.live_mode_cannot_auto_restart": "لا يمكن إعادة تشغيل المضيف تلقائيًا في الوضع المباشر الخالي من التصحيح. أعد التشغيل يدويًا أو استخدم الوضع المثبت.",
+  "accounts.blockedReason.live_mode_cannot_auto_restart": "لا يمكن إعادة تشغيل المضيف تلقائيًا بدون تشغيل watch --persistent. أعد التشغيل يدويًا أو شغّل المراقبة أولًا.",
   "accounts.lastSwitchedTo": "آخر تحول إلى {email}",
   "accounts.lastSwitchRolledBack": "تم التراجع: {detail}",
   "accounts.actionBusy": "جارٍ المعالجة…",
@@ -2644,7 +2644,7 @@
   "ns.autoSwitch.desc": "يقوم بالتبديل إلى حساب مرشح بمجرد الوصول إلى الحد الأدنى والخمول والنافذة الواحدة",
   "ns.autoSwitch.emptyCands": "لا توجد حسابات المرشحين المتاحة",
   "ns.autoSwitchPool.desc": "حدد تجمع النماذج المشترك الذي يتم مراقبته للتبديل التلقائي",
-  "ns.autoSwitchTarget.desc": "اختر هدف حصة محددة 5H أو 7D لـ Gemini أو Claude / GPT",
+  "ns.autoSwitchTarget.desc": "اختر هدفًا أو أكثر من 5H أو 7D لـ Gemini أو Claude / GPT؛ يفعّل التبديل عند وصول أي هدف للحد ويختار مرشحًا سليمًا للجميع",
   "ns.autoSwitchRule.title": "مقياس الزناد والعتبة",
   "ns.autoSwitchRule.desc": "احفظ تغييرات القاعدة قبل تبديل المفتاح الرئيسي",
   "ns.clientLang.title": "لغة العميل Antigravity",
@@ -3978,5 +3978,11 @@
   "sidebarStatus.filterCountSummary": "عرض {visible}/{total}",
   "sidebarStatus.clearFilter": "مسح",
   "sidebarStatus.filterBarAria": "تصفية المحادثات حسب الحالة",
-  "sidebarStatus.statusBadgeTitle": "حالة الجلسة: {label}"
+  "sidebarStatus.statusBadgeTitle": "حالة الجلسة: {label}",
+  "accounts.status.manual_restart_required": "تم التبديل · يلزم إعادة التشغيل يدويًا",
+  "accounts.blockedReason.auto_restart_disabled_by_user": "خيار إعادة التشغيل التلقائي متوقف · تم حفظ بيانات الاعتماد الجديدة، أعد تشغيل العميل يدويًا.",
+  "accounts.liveMetricTriggeredTag": "تم التفعيل",
+  "accounts.copyCmd": "نسخ الأمر",
+  "ns.autoSwitchAutoRestart.title": "إعادة تشغيل العميل تلقائيًا بعد التبديل",
+  "ns.autoSwitchAutoRestart.desc": "يعيد التشغيل تلقائيًا عند الخمول في نافذة واحدة؛ عند الإيقاف يطلب إعادة التشغيل يدويًا"
 }

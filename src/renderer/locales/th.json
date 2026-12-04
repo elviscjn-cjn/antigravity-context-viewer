@@ -2208,7 +2208,7 @@
   "accounts.blockedReason.cooldown": "ในการป้องกันคูลดาวน์ของสวิตช์ การตรวจสอบจะกลับมาทำงานต่อโดยอัตโนมัติ",
   "accounts.blockedReason.pending_debounce": "เป็นไปตามเกณฑ์ · การดีเด้ง",
   "accounts.blockedReason.multi_window_open": "หน้าต่างที่ใช้งานอยู่หลายหน้าต่างเปิดอยู่ กำลังรอหน้าต่างที่ไม่ได้ใช้งานเพียงหน้าต่างเดียวเพื่อรีสตาร์ทและสลับ",
-  "accounts.blockedReason.live_mode_cannot_auto_restart": "ไม่สามารถรีสตาร์ทโฮสต์อัตโนมัติในโหมดถ่ายทอดสดแบบไม่มีแพตช์ รีสตาร์ทด้วยตนเองหรือใช้โหมดที่ติดตั้ง",
+  "accounts.blockedReason.live_mode_cannot_auto_restart": "ไม่สามารถรีสตาร์ทอัตโนมัติได้หากไม่ได้รัน watch --persistent โปรดรีสตาร์ทเองหรือเริ่มดีมอนก่อน",
   "accounts.lastSwitchedTo": "ล่าสุดเปลี่ยนเป็น {email}",
   "accounts.lastSwitchRolledBack": "ย้อนกลับ: {detail}",
   "accounts.actionBusy": "กำลังประมวลผล...",
@@ -2644,7 +2644,7 @@
   "ns.autoSwitch.desc": "สลับไปยังบัญชีผู้สมัครเมื่อถึงเกณฑ์ ไม่ได้ใช้งาน และหน้าต่างเดียว",
   "ns.autoSwitch.emptyCands": "ไม่มีบัญชีผู้สมัคร",
   "ns.autoSwitchPool.desc": "เลือกพูลโมเดลที่ใช้ร่วมกันที่ได้รับการตรวจสอบสำหรับการสลับอัตโนมัติ",
-  "ns.autoSwitchTarget.desc": "เลือกเป้าหมายโควต้า 5H หรือ 7D เฉพาะสำหรับ Gemini หรือ Claude / GPT",
+  "ns.autoSwitchTarget.desc": "เลือกเป้าหมาย 5H หรือ 7D ของ Gemini หรือ Claude / GPT ได้หลายรายการ สลับทันทีเมื่อรายการใดถึงเกณฑ์ไปยังบัญชีที่พร้อมทุกรายการ",
   "ns.autoSwitchRule.title": "ทริกเกอร์เมตริกและเกณฑ์",
   "ns.autoSwitchRule.desc": "บันทึกการเปลี่ยนแปลงกฎก่อนที่จะสลับสวิตช์หลัก",
   "ns.clientLang.title": "Antigravity ภาษาไคลเอ็นต์",
@@ -3978,5 +3978,11 @@
   "sidebarStatus.filterCountSummary": "แสดง {visible}/{total}",
   "sidebarStatus.clearFilter": "ล้าง",
   "sidebarStatus.filterBarAria": "กรองบทสนทนาตามสถานะ",
-  "sidebarStatus.statusBadgeTitle": "สถานะเซสชัน: {label}"
+  "sidebarStatus.statusBadgeTitle": "สถานะเซสชัน: {label}",
+  "accounts.status.manual_restart_required": "สลับแล้ว · ต้องรีสตาร์ทด้วยตนเอง",
+  "accounts.blockedReason.auto_restart_disabled_by_user": "ปิดสวิตช์รีสตาร์ทอัตโนมัติอยู่ · บันทึกข้อมูลรับรองใหม่แล้ว โปรดรีสตาร์ทไคลเอนต์ด้วยตนเอง",
+  "accounts.liveMetricTriggeredTag": "ถึงเกณฑ์แล้ว",
+  "accounts.copyCmd": "คัดลอกคำสั่ง",
+  "ns.autoSwitchAutoRestart.title": "รีสตาร์ทไคลเอนต์อัตโนมัติหลังสลับบัญชี",
+  "ns.autoSwitchAutoRestart.desc": "รีสตาร์ทอัตโนมัติเมื่อว่างและเปิดหน้าต่างเดียว หากปิดจะแจ้งให้รีสตาร์ทด้วยตนเอง"
 }

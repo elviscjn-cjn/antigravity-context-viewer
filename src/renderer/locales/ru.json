@@ -2208,7 +2208,7 @@
   "accounts.blockedReason.cooldown": "Защита от перезарядки переключателя; мониторинг возобновится автоматически",
   "accounts.blockedReason.pending_debounce": "Порог достигнут · Устранение дребезга",
   "accounts.blockedReason.multi_window_open": "Открывается несколько активных окон. Ожидание перезапуска и переключения одного окна простоя.",
-  "accounts.blockedReason.live_mode_cannot_auto_restart": "Невозможно автоматически перезапустить хост в режиме реального времени без исправлений. Перезагрузите вручную или используйте установленный режим.",
+  "accounts.blockedReason.live_mode_cannot_auto_restart": "Автоперезапуск невозможен без запущенного демона watch --persistent. Перезапустите вручную или сначала запустите демон.",
   "accounts.lastSwitchedTo": "Последний раз перешел на {email}",
   "accounts.lastSwitchRolledBack": "Откат: {detail}",
   "accounts.actionBusy": "Обработка…",
@@ -2644,7 +2644,7 @@
   "ns.autoSwitch.desc": "Переключается на учетную запись-кандидат после достижения порогового значения, простоя и режима единого окна.",
   "ns.autoSwitch.emptyCands": "Нет доступных аккаунтов кандидатов",
   "ns.autoSwitchPool.desc": "Выберите общий пул моделей, отслеживаемый для автоматического переключения.",
-  "ns.autoSwitchTarget.desc": "Выберите конкретную цель квоты 5H или 7D для Gemini или Claude/GPT.",
+  "ns.autoSwitchTarget.desc": "Выберите одну или несколько целей 5H или 7D для Gemini или Claude / GPT; переключение срабатывает при достижении порога любой целью на кандидата с запасом по всем",
   "ns.autoSwitchRule.title": "Триггерная метрика и порог",
   "ns.autoSwitchRule.desc": "Сохраните изменения правил перед переключением главного переключателя.",
   "ns.clientLang.title": "Antigravity Язык клиента",
@@ -3978,5 +3978,11 @@
   "sidebarStatus.filterCountSummary": "Показано {visible}/{total}",
   "sidebarStatus.clearFilter": "Сбросить",
   "sidebarStatus.filterBarAria": "Фильтрация бесед по статусу",
-  "sidebarStatus.statusBadgeTitle": "Статус беседы: {label}"
+  "sidebarStatus.statusBadgeTitle": "Статус беседы: {label}",
+  "accounts.status.manual_restart_required": "Переключено · Требуется ручной перезапуск",
+  "accounts.blockedReason.auto_restart_disabled_by_user": "Автоперезапуск выключен · Новые учётные данные сохранены, перезапустите клиент вручную.",
+  "accounts.liveMetricTriggeredTag": "Сработало",
+  "accounts.copyCmd": "Копировать команду",
+  "ns.autoSwitchAutoRestart.title": "Автоперезапуск клиента после переключения",
+  "ns.autoSwitchAutoRestart.desc": "Автоматически перезапускает клиент в одном свободном окне; если выключено, предлагает ручной перезапуск"
 }
