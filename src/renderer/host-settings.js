@@ -79,6 +79,8 @@ function createHostSettingsController(deps = {}) {
   let glowPageShadow = null;
   let hostSelected = false;
   let activeCustomPage = null; // null | 'settings' | 'compaction' | 'accounts' | 'composer-glow'
+  let activeSettingsView = 'hub'; // 'hub' | 'subpage'
+  let activeSettingsSubpage = null;
   let lastReportedModalOpen = false;
   let savedHiddenNodes = [];
   let savedPageScrollTop = 0;
@@ -91,7 +93,33 @@ function createHostSettingsController(deps = {}) {
   let activeLateEnsureTimer = null;
   let pendingOpenTimer = null;
   let pendingOpenSeq = 0;
+  let searchActiveIndex = 0;
+  let lastSearchQuery = '';
+  let lastSearchLangSig = '';
+  let lastSearchRenderSig = '';
+  let lastSearchMatches = [];
+  let searchSyncScheduled = false;
+  let activeSearchInputEl = null;
+  let activeSearchResultsEl = null;
+  let fallbackSearchResultsEl = null;
+  let searchFocusEl = null;
+  let searchFocusTimer = null;
+  let searchNavSeq = 0;
+  let lastSearchNavEntryId = '';
+  let lastSearchNavAtMs = 0;
   const boundNavContainers = typeof WeakSet === 'function' ? new WeakSet() : null;
+  const boundSearchInputs = typeof WeakSet === 'function' ? new WeakSet() : null;
+  const boundSearchResultsLists = typeof WeakSet === 'function' ? new WeakSet() : null;
+
+  function getBrandLabel() {
+    const navTxt = t('hostSettings.navLabel');
+    return (navTxt && navTxt !== 'hostSettings.navLabel') ? navTxt : 'Context Viewer';
+  }
+
+  function getSettingsAriaLabel() {
+    const ariaTxt = t('ns.settings.aria');
+    return (ariaTxt && ariaTxt !== 'ns.settings.aria') ? ariaTxt : 'Context Viewer 设置';
+  }
 
   // 账号页顶部药丸升级与三语可见文案，严格零中英文括号
   const AC_UPGRADE_I18N = {
@@ -793,6 +821,37 @@ function createHostSettingsController(deps = {}) {
       [data-ag-cm-host-open="true"] #${PAGE_GLOW_ID}:not([hidden]) {
         display: block !important;
       }
+      /* 宿主原生搜索激活时隐藏插件一级侧栏导航，防止无关词搜索时残留导航项 */
+      [data-ag-hs-search-active="true"] [${NAV_WRAPPER_ATTR}="true"],
+      [data-ag-hs-search-active="true"] [${NAV_COMPACT_WRAPPER_ATTR}="true"],
+      [data-ag-hs-search-active="true"] [${NAV_ACCOUNTS_WRAPPER_ATTR}="true"],
+      [data-ag-hs-search-active="true"] [${NAV_GLOW_WRAPPER_ATTR}="true"],
+      [data-ag-hs-search-active="true"] #${NAV_ID},
+      [data-ag-hs-search-active="true"] #${NAV_COMPACT_ID},
+      [data-ag-hs-search-active="true"] #${NAV_ACCOUNTS_ID},
+      [data-ag-hs-search-active="true"] #${NAV_GLOW_ID} {
+        display: none !important;
+      }
+      /* 命中插件设置时展开宿主原生结果列表并隐藏原生空提示，不破坏 React 节点 */
+      [data-testid="settings-search-results"][data-ag-has-plugin-results="true"],
+      ul[data-ag-search-fallback-list="true"] {
+        display: flex !important;
+        flex-direction: column !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+        list-style: none !important;
+        margin: 0 !important;
+        padding: 4px 0 !important;
+        gap: 2px !important;
+      }
+      [data-ag-hs-has-plugin-results="true"] [data-testid="settings-search-empty"] {
+        display: none !important;
+      }
+      li[data-ag-search-result="true"] {
+        font-family: inherit !important;
+        user-select: none;
+        -webkit-user-select: none;
+      }
     `;
     document.head.appendChild(style);
   }
@@ -815,11 +874,13 @@ function createHostSettingsController(deps = {}) {
       node.getAttribute?.(NAV_WRAPPER_ATTR) === 'true' ||
       node.getAttribute?.(NAV_COMPACT_WRAPPER_ATTR) === 'true' ||
       node.getAttribute?.(NAV_ACCOUNTS_WRAPPER_ATTR) === 'true' ||
-      node.getAttribute?.(NAV_GLOW_WRAPPER_ATTR) === 'true'
+      node.getAttribute?.(NAV_GLOW_WRAPPER_ATTR) === 'true' ||
+      node.getAttribute?.('data-ag-search-result') === 'true' ||
+      node.getAttribute?.('data-ag-search-fallback-list') === 'true'
     ) return true;
     return Boolean(
       typeof node.closest === 'function' &&
-      node.closest(`#ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host, #ag-sidebar-account-host, #${NAV_ID}, #${NAV_COMPACT_ID}, #${NAV_ACCOUNTS_ID}, #${NAV_GLOW_ID}, #${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, #${PAGE_GLOW_ID}, [${NAV_WRAPPER_ATTR}="true"], [${NAV_COMPACT_WRAPPER_ATTR}="true"], [${NAV_ACCOUNTS_WRAPPER_ATTR}="true"], [${NAV_GLOW_WRAPPER_ATTR}="true"]`)
+      node.closest(`#ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host, #ag-sidebar-account-host, #${NAV_ID}, #${NAV_COMPACT_ID}, #${NAV_ACCOUNTS_ID}, #${NAV_GLOW_ID}, #${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, #${PAGE_GLOW_ID}, [${NAV_WRAPPER_ATTR}="true"], [${NAV_COMPACT_WRAPPER_ATTR}="true"], [${NAV_ACCOUNTS_WRAPPER_ATTR}="true"], [${NAV_GLOW_WRAPPER_ATTR}="true"], [data-ag-search-result="true"], [data-ag-search-fallback-list="true"]`)
     );
   }
 
@@ -1347,35 +1408,174 @@ function createHostSettingsController(deps = {}) {
     }
   }
 
-  function scrollToSection(sectionId) {
-    if (!sectionId || !pageEl) return false;
-    const uiRoot = getActiveUiRoot();
-    let target = findElInPage(sectionId);
-    if (!target && uiRoot && typeof uiRoot.querySelector === 'function') {
-      target = uiRoot.querySelector(`[data-section-id="${sectionId}"]`);
+  function clearSearchFocusHighlight() {
+    if (searchFocusTimer) {
+      clearTimeout(searchFocusTimer);
+      searchFocusTimer = null;
     }
-    if (!target) return false;
-    try {
-      if (sectionId === 'ag-ns-colors-body' || sectionId === 'colors') {
-        const colorsBody = findElInPage('ag-ns-colors-body');
-        const colorsBtn = findElInPage('ag-ns-toggle-colors');
-        if (colorsBody && colorsBody.hidden) {
-          colorsBody.hidden = false;
-          colorsBtn?.setAttribute?.('aria-expanded', 'true');
+    if (searchFocusEl) {
+      try { searchFocusEl.classList?.remove?.('ag-ns-search-focus'); } catch { }
+      searchFocusEl = null;
+    }
+  }
+
+  function expandTargetContainer(expandTarget) {
+    if (!expandTarget) return;
+    if (expandTarget === 'colors-drawer') {
+      openColorsDrawer();
+      return;
+    }
+    if (expandTarget === 'cg-advanced') {
+      const advBody = findElInPage('ag-cg-advanced-body');
+      const advBtn = findElInPage('ag-cg-toggle-advanced');
+      const advLbl = findElInPage('ag-cg-toggle-advanced-label');
+      if (advBody) advBody.hidden = false;
+      if (advBtn) {
+        advBtn.setAttribute?.('aria-expanded', 'true');
+        if (advLbl) {
+          const collapseTxt = advBtn.getAttribute?.('data-label-collapse') || t('composerGlow.advanced.collapse');
+          if (collapseTxt && collapseTxt !== 'composerGlow.advanced.collapse') advLbl.textContent = collapseTxt;
         }
       }
-      if (typeof pageEl.getBoundingClientRect === 'function' && typeof target.getBoundingClientRect === 'function') {
-        const pRect = pageEl.getBoundingClientRect();
+      return;
+    }
+    if (expandTarget === 'ac-rules-details') {
+      const det = findElInPage('ag-ns-sec-accounts');
+      if (det) det.open = true;
+      return;
+    }
+    if (expandTarget === 'ac-compare-details') {
+      const det = findElInPage('ag-ac-sec-compare');
+      if (det) det.open = true;
+    }
+  }
+
+  function resolvePageContainerAndRoot(pageName) {
+    if (pageName === 'compaction') return { host: compactPageEl, root: compactPageShadow || compactPageEl };
+    if (pageName === 'accounts') return { host: accountsPageEl, root: accountsPageShadow || accountsPageEl };
+    if (pageName === 'composer-glow') return { host: glowPageEl, root: glowPageShadow || glowPageEl };
+    return { host: pageEl, root: pageShadow || pageEl };
+  }
+
+  function findTargetInRoot(uiRoot, targetId, targetSelector) {
+    if (!uiRoot) return null;
+    let el = null;
+    if (targetSelector && typeof uiRoot.querySelector === 'function') {
+      el = uiRoot.querySelector(targetSelector);
+    }
+    if (!el && targetId) {
+      if (typeof uiRoot.getElementById === 'function') el = uiRoot.getElementById(targetId);
+      if (!el && typeof uiRoot.querySelector === 'function') {
+        el = uiRoot.querySelector(`#${targetId}`) || uiRoot.querySelector(`[data-section-id="${targetId}"]`);
+      }
+    }
+    // 自定义下拉包装了原生 <select> 时，定位到对应的可视化触发按钮
+    if (el && String(el.tagName || '').toUpperCase() === 'SELECT' && el.id) {
+      const ddTrigger = (typeof uiRoot.getElementById === 'function' ? uiRoot.getElementById(`${el.id}-trigger`) : null)
+        || uiRoot.querySelector?.(`#${el.id}-trigger`);
+      if (ddTrigger) return ddTrigger;
+    }
+    return el;
+  }
+
+  function focusAndScrollTarget(opts = {}) {
+    const pageName = opts.page || activeCustomPage || 'settings';
+    if (opts.expandTarget) expandTargetContainer(opts.expandTarget);
+    const { host, root } = resolvePageContainerAndRoot(pageName);
+    if (!host || !root) return false;
+    const target = findTargetInRoot(root, opts.targetId || opts.section, opts.targetSelector);
+    if (!target) return false;
+    try {
+      // 如果目标处于某个未展开的 <details> 内，自动展开它
+      let cur = target.parentElement;
+      while (cur) {
+        if (String(cur.tagName || '').toUpperCase() === 'DETAILS' && !cur.open) {
+          cur.open = true;
+        }
+        cur = cur.parentElement;
+      }
+      if (typeof host.getBoundingClientRect === 'function' && typeof target.getBoundingClientRect === 'function') {
+        const pRect = host.getBoundingClientRect();
         const tRect = target.getBoundingClientRect();
         if (pRect && tRect && pRect.height > 0) {
-          const nextTop = Math.max(0, Math.round((pageEl.scrollTop || 0) + (tRect.top - pRect.top) - 18));
-          pageEl.scrollTop = nextTop;
-          savedPageScrollTop = nextTop;
-          return true;
+          const offsetBias = Math.min(96, Math.round(pRect.height * 0.22));
+          const nextTop = Math.max(0, Math.round((host.scrollTop || 0) + (tRect.top - pRect.top) - offsetBias));
+          host.scrollTop = nextTop;
+          if (pageName === 'settings') savedPageScrollTop = nextTop;
+          else if (pageName === 'compaction') savedCompactPageScrollTop = nextTop;
+          else if (pageName === 'accounts') savedAccountsPageScrollTop = nextTop;
+          else if (pageName === 'composer-glow') savedGlowPageScrollTop = nextTop;
+        } else if (typeof target.scrollIntoView === 'function') {
+          target.scrollIntoView({ block: 'center', behavior: 'auto' });
         }
+      } else if (typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ block: 'center', behavior: 'auto' });
+      }
+      if (opts.highlight !== false) {
+        clearSearchFocusHighlight();
+        target.classList?.add?.('ag-ns-search-focus');
+        searchFocusEl = target;
+        searchFocusTimer = setTimeout(() => {
+          clearSearchFocusHighlight();
+        }, 3000);
       }
     } catch { }
     return true;
+  }
+
+  function scrollToSection(sectionId) {
+    if (!sectionId) return false;
+    const route = typeof resolveSubpageForSection === 'function' ? resolveSubpageForSection(sectionId) : null;
+    if (route) {
+      if (route.page === 'settings' && route.subpage) {
+        activeSettingsView = 'subpage';
+        activeSettingsSubpage = route.subpage;
+        if (typeof setContextSettingsView === 'function') {
+          setContextSettingsView(getActiveUiRoot(), { view: 'subpage', subpage: route.subpage, t });
+        }
+      }
+      return focusAndScrollTarget({
+        page: route.page || 'settings',
+        targetId: route.targetId || sectionId,
+        expandTarget: route.expandTarget || null,
+        highlight: false
+      });
+    }
+    return focusAndScrollTarget({
+      page: activeCustomPage || 'settings',
+      targetId: sectionId,
+      expandTarget: (sectionId === 'ag-ns-colors-body' || sectionId === 'colors') ? 'colors-drawer' : null,
+      highlight: false
+    });
+  }
+
+  function navigateToSettingsCategory(catId) {
+    if (!catId) return false;
+    if (catId === 'glow' || catId === 'composer-glow') {
+      return activateHostPage({ page: 'composer-glow' });
+    }
+    activeSettingsView = 'subpage';
+    activeSettingsSubpage = String(catId);
+    savedPageScrollTop = 0;
+    const ok = activateHostPage({ page: 'settings', subpage: activeSettingsSubpage });
+    if (pageEl && typeof pageEl.scrollTop === 'number') pageEl.scrollTop = 0;
+    // 子页首次显示后同步一次分段滑块几何尺寸
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        if (!disposed && hostSelected && activeCustomPage === 'settings') renderPage();
+      });
+    }
+    return ok;
+  }
+
+  function backToSettingsHub() {
+    activeSettingsView = 'hub';
+    activeSettingsSubpage = null;
+    savedPageScrollTop = 0;
+    clearSearchFocusHighlight();
+    const ok = activateHostPage({ page: 'settings', view: 'hub' });
+    if (pageEl && typeof pageEl.scrollTop === 'number') pageEl.scrollTop = 0;
+    return ok;
   }
 
   function clearPendingOpenWaiter() {
@@ -1505,17 +1705,47 @@ function createHostSettingsController(deps = {}) {
       glowPageEl.scrollTop = savedGlowPageScrollTop;
     }
     syncThemeToPageHost();
+    // 同步宿主客户端真实字体栈（如 Google Sans Flex），确保 Shadow DOM 内外字体完全一致
+    try {
+      const hostFont = (typeof getComputedStyle === 'function' && typeof document !== 'undefined' && document.body)
+        ? String(getComputedStyle(document.body)?.fontFamily || '').trim()
+        : '';
+      if (hostFont) {
+        for (const hostNode of [pageEl, compactPageEl, accountsPageEl, glowPageEl]) {
+          if (hostNode?.style?.setProperty) {
+            hostNode.style.setProperty('--ag-host-font-family', hostFont);
+            hostNode.style.fontFamily = hostFont;
+          }
+        }
+      }
+    } catch { }
     syncNavHighlightState(true);
     renderPage();
   }
 
   function activateHostPage(opts = {}) {
     clearPendingOpenWaiter();
-    const targetCustomPage = opts?.page === 'compaction'
+    const resolvedRoute = opts?.section && typeof resolveSubpageForSection === 'function'
+      ? resolveSubpageForSection(opts.section)
+      : null;
+    const requestedPage = opts?.page || resolvedRoute?.page || 'settings';
+    const targetCustomPage = requestedPage === 'compaction'
       ? 'compaction'
-      : (opts?.page === 'accounts'
+      : (requestedPage === 'accounts'
         ? 'accounts'
-        : (opts?.page === 'composer-glow' ? 'composer-glow' : 'settings'));
+        : (requestedPage === 'composer-glow' ? 'composer-glow' : 'settings'));
+    if (targetCustomPage === 'settings') {
+      if (opts?.view === 'hub') {
+        activeSettingsView = 'hub';
+        activeSettingsSubpage = null;
+      } else if (opts?.subpage) {
+        activeSettingsView = 'subpage';
+        activeSettingsSubpage = String(opts.subpage);
+      } else if (resolvedRoute?.subpage) {
+        activeSettingsView = 'subpage';
+        activeSettingsSubpage = resolvedRoute.subpage;
+      }
+    }
     const freshTargets = findHostSettingsTargets();
     if (freshTargets) {
       const targetChanged = freshTargets.modal !== activeModal
@@ -1538,8 +1768,17 @@ function createHostSettingsController(deps = {}) {
     hostSelected = true;
     activeCustomPage = targetCustomPage;
     applyHostPageActivePresentation();
-    if (targetCustomPage === 'settings' && opts && opts.section) {
-      scrollToSection(opts.section);
+    const focusTargetId = opts?.targetId || resolvedRoute?.targetId || (opts?.section || null);
+    const focusSelector = opts?.targetSelector || null;
+    const expandTarget = opts?.expandTarget || resolvedRoute?.expandTarget || null;
+    if (focusTargetId || focusSelector) {
+      focusAndScrollTarget({
+        page: targetCustomPage,
+        targetId: focusTargetId,
+        targetSelector: focusSelector,
+        expandTarget,
+        highlight: opts?.highlight === true
+      });
     } else if (targetCustomPage === 'settings' && pageEl && savedPageScrollTop > 0 && typeof pageEl.scrollTop === 'number') {
       pageEl.scrollTop = savedPageScrollTop;
     } else if (targetCustomPage === 'compaction' && compactPageEl && savedCompactPageScrollTop > 0 && typeof compactPageEl.scrollTop === 'number') {
@@ -1554,6 +1793,15 @@ function createHostSettingsController(deps = {}) {
         if (!disposed && hostSelected) {
           syncModalMount();
           applyHostPageActivePresentation();
+          if (focusTargetId || focusSelector) {
+            focusAndScrollTarget({
+              page: targetCustomPage,
+              targetId: focusTargetId,
+              targetSelector: focusSelector,
+              expandTarget,
+              highlight: opts?.highlight === true
+            });
+          }
         }
       });
     }
@@ -1573,26 +1821,30 @@ function createHostSettingsController(deps = {}) {
         applyHostPageActivePresentation();
       }
     }, 120);
-    try { onHostPageActivated?.({ section: opts?.section || null, page: targetCustomPage }); } catch { }
+    try { onHostPageActivated?.({ section: opts?.section || null, page: targetCustomPage, subpage: activeSettingsSubpage }); } catch { }
     return verifyHostPagePresented();
   }
 
   function bindNavButtonEvents(btn, targetPage = 'settings') {
     if (!btn || btn.__agHsCtrlToken === controllerToken) return btn;
     btn.__agHsCtrlToken = controllerToken;
-    btn.addEventListener?.('click', (e) => {
+    const triggerOpen = (e) => {
       if (disposed) return;
       e?.stopPropagation?.();
       e?.preventDefault?.();
+      // 已在 Context Viewer 子页中再次点击主入口时，返回分类目录
+      if (targetPage === 'settings' && hostSelected && activeCustomPage === 'settings' && activeSettingsView === 'subpage') {
+        backToSettingsHub();
+        return;
+      }
       activateHostPage({ page: targetPage });
-    });
+    };
+    btn.addEventListener?.('click', triggerOpen);
     btn.addEventListener?.('keydown', (e) => {
       if (disposed) return;
       const key = e?.key;
       if (key === 'Enter' || key === ' ' || key === 'Spacebar') {
-        e?.stopPropagation?.();
-        e?.preventDefault?.();
-        activateHostPage({ page: targetPage });
+        triggerOpen(e);
       }
     });
     return btn;
@@ -1823,6 +2075,13 @@ function createHostSettingsController(deps = {}) {
       });
     }
 
+    const backHubBtn = (uiTarget.getElementById ? uiTarget.getElementById('ag-cg-btn-back-hub') : null)
+      || uiTarget.querySelector?.('#ag-cg-btn-back-hub');
+    if (backHubBtn && !backHubBtn.__agCgBackBound) {
+      backHubBtn.__agCgBackBound = true;
+      backHubBtn.addEventListener?.('click', () => { backToSettingsHub(); });
+    }
+
     glowPageEl = wrap;
     return wrap;
   }
@@ -1836,7 +2095,7 @@ function createHostSettingsController(deps = {}) {
     btn.setAttribute('data-active', 'false');
     const baseClass = sanitizeNavBaseClass(anchorBtn);
     btn.className = baseClass ? `${baseClass} ag-cm-host-nav-item` : 'ag-cm-host-nav-item';
-    btn.innerHTML = `<span class="ag-hs-nav-label" style="pointer-events:none">Context Meter</span>`;
+    btn.innerHTML = `<span class="ag-hs-nav-label" style="pointer-events:none">${getBrandLabel()}</span>`;
     return bindNavButtonEvents(btn);
   }
 
@@ -1869,7 +2128,7 @@ function createHostSettingsController(deps = {}) {
     const wrap = document.createElement('section');
     wrap.id = PAGE_ID;
     wrap.setAttribute('data-ag-no-drag-surface', 'true');
-    wrap.setAttribute('aria-label', 'Context Meter 设置');
+    wrap.setAttribute('aria-label', getSettingsAriaLabel());
     wrap.tabIndex = 0;
     wrap.hidden = true;
     wrap.scrollTop = 0;
@@ -1886,7 +2145,7 @@ function createHostSettingsController(deps = {}) {
       : ':host { display: block; width: 100%; height: 100%; overflow-y: auto; }';
     const htmlText = typeof buildNativeSettingsPageHtml === 'function'
       ? buildNativeSettingsPageHtml()
-      : '<section id="ag-ns-root" class="ag-ns-page"><h1>Context Meter</h1></section>';
+      : `<section id="ag-ns-root" class="ag-ns-page"><h1>${getBrandLabel()}</h1></section>`;
 
     const styleEl = document.createElement('style');
     styleEl.id = 'ag-cm-hs-workspace-style';
@@ -1909,6 +2168,12 @@ function createHostSettingsController(deps = {}) {
 
     if (typeof initContextSettingsUI === 'function') {
       initContextSettingsUI(uiTarget, {
+        onNavigateCategory: (catId) => {
+          navigateToSettingsCategory(catId);
+        },
+        onBackToHub: () => {
+          backToSettingsHub();
+        },
         onChange: (key, value, meta) => {
           if (typeof onNativeSettingChange === 'function') {
             onNativeSettingChange(key, value, meta);
@@ -1999,13 +2264,30 @@ function createHostSettingsController(deps = {}) {
     if (navButtonEl) {
       const lbl = navButtonEl.querySelector?.('.ag-hs-nav-label');
       if (lbl) {
-        const navTxt = t('hostSettings.navLabel');
-        lbl.textContent = (navTxt && navTxt !== 'hostSettings.navLabel') ? navTxt : 'Context Meter';
+        lbl.textContent = getBrandLabel();
+      }
+    }
+    // 语言切换后若宿主搜索框有查询，即时重算插件搜索结果且不重复注册
+    const nextLangSig = `${detectAccountsUpgradeLang()}|${getBrandLabel()}|${t('ns.cat.topbar.title')}`;
+    if (nextLangSig !== lastSearchLangSig) {
+      lastSearchLangSig = nextLangSig;
+      if (activeSearchInputEl && String(activeSearchInputEl.value || '').trim()) {
+        syncHostSearchResults();
       }
     }
     if (!pageEl) return;
+    pageEl.setAttribute?.('aria-label', getSettingsAriaLabel());
     if (typeof applyStaticTranslations === 'function') {
       try { applyStaticTranslations(getActiveUiRoot()); } catch { }
+    }
+    const brandTitleEl = findElInPage('ag-ns-title');
+    if (brandTitleEl) brandTitleEl.textContent = getBrandLabel();
+    if (typeof setContextSettingsView === 'function') {
+      setContextSettingsView(getActiveUiRoot(), {
+        view: activeSettingsView,
+        subpage: activeSettingsSubpage,
+        t
+      });
     }
     const snap = getSnapshot() || {};
     const upd = snap.strictUpdateState || { stage: 'idle' };
@@ -2135,10 +2417,20 @@ function createHostSettingsController(deps = {}) {
     const onNativeNavClick = (ev) => {
       if (disposed) return;
       const target = ev?.target;
+      // 命中宿主原生搜索结果项时，立即退出插件页，还原原生右栏
+      const hitOption = typeof target?.closest === 'function'
+        ? target.closest('li[role="option"]')
+        : null;
+      if (hitOption && hitOption.getAttribute?.('data-ag-search-result') !== 'true' && !isPluginOwnedNode(hitOption)) {
+        if (hostSelected) deactivateHostPage({ clickedNativeBtn: hitOption });
+        return;
+      }
       const hitBtn = typeof target?.closest === 'function'
         ? target.closest('button, [role="tab"]')
         : target;
       if (!hitBtn || hitBtn.id === NAV_ID || hitBtn.id === NAV_COMPACT_ID || hitBtn.id === NAV_ACCOUNTS_ID || hitBtn.id === NAV_GLOW_ID || isPluginOwnedNode(hitBtn)) return;
+      // 忽略搜索框内的清空按钮，防止清空搜索时误触发退出插件设置页
+      if (hitBtn.parentElement?.querySelector?.('input[data-settings-search="true"], [data-testid="settings-search-input"]')) return;
       const navScope = activeSidebar || activeNavList;
       const isNavBtn = (navScope && (navScope.contains?.(hitBtn) || Array.from(navScope.children || []).includes(hitBtn)))
         || isHostNavTestId(hitBtn);
@@ -2147,6 +2439,503 @@ function createHostSettingsController(deps = {}) {
       }
     };
     container.addEventListener?.('click', onNativeNavClick, true);
+  }
+
+  // =========================================================================
+  // 宿主原生「搜索设置」无缝融合引擎（Antigravity 2.38.0 settings-search-input/results）
+  // =========================================================================
+  function getCurrentSearchIndex() {
+    if (typeof buildPluginSettingsSearchIndex !== 'function') return [];
+    const acSnap = typeof getAccountsPageSnapshot === 'function' ? (getAccountsPageSnapshot() || {}) : {};
+    const rootSnap = typeof getSnapshot === 'function' ? (getSnapshot() || {}) : {};
+    return buildPluginSettingsSearchIndex({
+      t,
+      lang: rootSnap.lang || detectAccountsUpgradeLang(),
+      capabilities: {
+        toolsAvailable: Boolean(acSnap.toolsAvailable)
+      }
+    });
+  }
+
+  function findHostSearchNodes(scope) {
+    const root = scope || activeSidebar || activeModal;
+    if (!root || typeof root.querySelector !== 'function') return { input: null, results: null, empty: null };
+    const input = root.querySelector('input[data-settings-search="true"], [data-testid="settings-search-input"]');
+    const results = root.querySelector('[data-testid="settings-search-results"]');
+    const empty = root.querySelector('[data-testid="settings-search-empty"]');
+    return { input, results, empty };
+  }
+
+  function setSearchActiveFlags(isActive, hasPluginResults) {
+    const targets = [activeSidebar, activeModal].filter(Boolean);
+    for (const node of targets) {
+      if (isActive) node.setAttribute?.('data-ag-hs-search-active', 'true');
+      else node.removeAttribute?.('data-ag-hs-search-active');
+      if (isActive && hasPluginResults) node.setAttribute?.('data-ag-hs-has-plugin-results', 'true');
+      else node.removeAttribute?.('data-ag-hs-has-plugin-results');
+    }
+  }
+
+  function removeFallbackSearchList() {
+    if (fallbackSearchResultsEl) {
+      try { fallbackSearchResultsEl.remove?.(); } catch { }
+      fallbackSearchResultsEl = null;
+    }
+    const scope = activeSidebar || activeModal;
+    if (scope && typeof scope.querySelectorAll === 'function') {
+      for (const stale of Array.from(scope.querySelectorAll('ul[data-ag-search-fallback-list="true"]') || [])) {
+        try { stale.remove?.(); } catch { }
+      }
+    }
+  }
+
+  function removeInjectedSearchItems(resultsEl) {
+    const list = resultsEl || activeSearchResultsEl;
+    if (list) {
+      const oldItems = typeof list.querySelectorAll === 'function'
+        ? Array.from(list.querySelectorAll('li[data-ag-search-result="true"]') || [])
+        : Array.from(list.children || []).filter((ch) => ch?.getAttribute?.('data-ag-search-result') === 'true');
+      for (const li of oldItems) {
+        try { li.remove?.(); } catch { }
+      }
+      list.removeAttribute?.('data-ag-has-plugin-results');
+      list.removeAttribute?.('data-ag-search-render-sig');
+    }
+    removeFallbackSearchList();
+    lastSearchRenderSig = '';
+  }
+
+  function isElementActuallyHidden(node) {
+    if (!node) return true;
+    // 在真实浏览器下验证：加上 data-ag-has-plugin-results="true" 后是否仍被父容器或更高优先级样式隐藏
+    if (typeof getComputedStyle === 'function') {
+      try {
+        let cur = node;
+        let hops = 0;
+        while (cur && cur.nodeType === 1 && hops < 6) {
+          const cs = getComputedStyle(cur);
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true;
+          cur = cur.parentElement;
+          hops += 1;
+        }
+        return false;
+      } catch { }
+    }
+    return false;
+  }
+
+  function ensureFallbackSearchList(scope, emptyEl, inputEl) {
+    const doc = scope?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    if (!doc) return null;
+    if (fallbackSearchResultsEl && fallbackSearchResultsEl.isConnected !== false) {
+      return fallbackSearchResultsEl;
+    }
+    const ul = doc.createElement('ul');
+    ul.id = 'ag-hs-search-fallback-results';
+    ul.setAttribute('role', 'listbox');
+    ul.setAttribute('data-ag-search-fallback-list', 'true');
+    ul.setAttribute('data-ag-has-plugin-results', 'true');
+    ul.className = 'flex flex-col gap-0.5 py-1 overflow-y-auto';
+    if (emptyEl && emptyEl.parentElement) {
+      emptyEl.parentElement.insertBefore(ul, emptyEl);
+    } else if (inputEl && inputEl.parentElement && inputEl.parentElement.parentElement) {
+      const hostWrap = inputEl.parentElement.parentElement;
+      hostWrap.insertBefore(ul, inputEl.parentElement.nextSibling || null);
+    } else if (scope) {
+      scope.appendChild(ul);
+    }
+    fallbackSearchResultsEl = ul;
+    return ul;
+  }
+
+  function getActiveSearchResultsContainer() {
+    if (fallbackSearchResultsEl && fallbackSearchResultsEl.isConnected !== false) {
+      return fallbackSearchResultsEl;
+    }
+    return findHostSearchNodes(activeSidebar || activeModal).results || activeSearchResultsEl || null;
+  }
+
+  function clearHostSearchInput() {
+    const input = activeSearchInputEl || findHostSearchNodes(activeSidebar || activeModal).input;
+    removeInjectedSearchItems(activeSearchResultsEl);
+    setSearchActiveFlags(false, false);
+    lastSearchQuery = '';
+    lastSearchRenderSig = '';
+    lastSearchMatches = [];
+    searchActiveIndex = 0;
+    if (!input) return;
+    // 优先点击宿主清除按钮（与 React controlled state 完全同步，语言无关）
+    const clearBtn = input.parentElement?.querySelector?.('button[type="button"], button') || null;
+    if (clearBtn && typeof clearBtn.click === 'function') {
+      try { clearBtn.click(); } catch { }
+    }
+    if (String(input.value || '').trim() !== '') {
+      try {
+        const desc = typeof HTMLInputElement !== 'undefined'
+          ? Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')
+          : null;
+        if (desc && typeof desc.set === 'function') desc.set.call(input, '');
+        else input.value = '';
+        input.dispatchEvent?.(new Event('input', { bubbles: true }));
+        input.dispatchEvent?.(new Event('change', { bubbles: true }));
+      } catch {
+        try { input.value = ''; } catch { }
+      }
+    }
+  }
+
+  function navigateToPluginSearchEntry(entry) {
+    if (!entry) return false;
+    const nowMs = Date.now();
+    if (entry.id && entry.id === lastSearchNavEntryId && (nowMs - lastSearchNavAtMs) < 120) {
+      return true;
+    }
+    lastSearchNavEntryId = entry.id || '';
+    lastSearchNavAtMs = nowMs;
+    const mySeq = ++searchNavSeq;
+    const cachedModal = activeModal;
+    const cachedSidebar = activeSidebar;
+    const cachedContentPane = activeContentPane;
+    clearHostSearchInput();
+    // 尝试同步挂载；若 React 尚未完成清空后的侧栏恢复，保留已连接的弹窗与右栏容器直接切页
+    syncModalMount();
+    if (!activeModal && cachedModal && cachedModal.isConnected !== false) activeModal = cachedModal;
+    if (!activeSidebar && cachedSidebar && cachedSidebar.isConnected !== false) activeSidebar = cachedSidebar;
+    if (!activeContentPane && cachedContentPane && cachedContentPane.isConnected !== false) activeContentPane = cachedContentPane;
+    const targetPage = entry.page || 'settings';
+    const activateOpts = {
+      page: targetPage,
+      targetId: entry.targetId || null,
+      targetSelector: entry.targetSelector || null,
+      expandTarget: entry.expandTarget || null,
+      highlight: true
+    };
+    if (targetPage === 'settings') {
+      if (entry.subpage) {
+        activateOpts.subpage = entry.subpage;
+      } else {
+        activateOpts.view = 'hub';
+      }
+    }
+    const ok = activateHostPage(activateOpts);
+    const refocus = () => {
+      if (disposed || !hostSelected || mySeq !== searchNavSeq) return;
+      syncModalMount();
+      applyHostPageActivePresentation();
+      focusAndScrollTarget({
+        page: targetPage,
+        targetId: entry.targetId || null,
+        targetSelector: entry.targetSelector || null,
+        expandTarget: entry.expandTarget || null,
+        highlight: true
+      });
+    };
+    // 同步一次渲染后再次精确定位，确保折叠区展开与 React 清空搜索恢复侧栏后仍准确落点
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(refocus);
+    }
+    setTimeout(refocus, 80);
+    return ok;
+  }
+
+  function getAllSearchOptionElements(resultsEl) {
+    if (!resultsEl) return [];
+    if (typeof resultsEl.querySelectorAll === 'function') {
+      return Array.from(resultsEl.querySelectorAll('li[role="option"]') || []);
+    }
+    return Array.from(resultsEl.children || []).filter((ch) => ch?.getAttribute?.('role') === 'option');
+  }
+
+  function syncCombinedSearchHighlight(resultsEl, inputEl) {
+    if (!resultsEl) return;
+    const allOpts = getAllSearchOptionElements(resultsEl);
+    const hasPlugin = allOpts.some((li) => li.getAttribute?.('data-ag-search-result') === 'true');
+    if (!hasPlugin || !allOpts.length) return;
+    if (searchActiveIndex < 0 || searchActiveIndex >= allOpts.length) {
+      searchActiveIndex = 0;
+    }
+    for (let i = 0; i < allOpts.length; i++) {
+      const li = allOpts[i];
+      const isSel = i === searchActiveIndex;
+      li.setAttribute?.('aria-selected', isSel ? 'true' : 'false');
+      if (li.classList) {
+        li.classList.toggle('bg-sidebar-secondary', isSel);
+        li.classList.toggle('hover:bg-sidebar-muted', !isSel);
+      }
+    }
+    const activeLi = allOpts[searchActiveIndex];
+    if (inputEl && activeLi) {
+      inputEl.setAttribute?.('aria-expanded', 'true');
+      if (activeLi.id) inputEl.setAttribute?.('aria-activedescendant', activeLi.id);
+    }
+  }
+
+  function syncHostSearchResults() {
+    if (disposed) return;
+    const scope = activeSidebar || activeModal;
+    const { input, results, empty } = findHostSearchNodes(scope);
+    activeSearchInputEl = input || null;
+    activeSearchResultsEl = results || null;
+    if (!input) {
+      setSearchActiveFlags(false, false);
+      removeFallbackSearchList();
+      lastSearchRenderSig = '';
+      return;
+    }
+    const query = String(input.value || '').trim();
+    if (!query) {
+      removeInjectedSearchItems(results);
+      setSearchActiveFlags(false, false);
+      lastSearchQuery = '';
+      lastSearchRenderSig = '';
+      lastSearchMatches = [];
+      searchActiveIndex = 0;
+      return;
+    }
+
+    const queryChanged = query !== lastSearchQuery;
+    lastSearchQuery = query;
+    if (queryChanged) searchActiveIndex = 0;
+
+    const index = getCurrentSearchIndex();
+    const matched = typeof matchPluginSettingsSearch === 'function'
+      ? matchPluginSettingsSearch(index, query)
+      : [];
+    lastSearchMatches = matched;
+
+    setSearchActiveFlags(true, matched.length > 0);
+    if (!matched.length) {
+      removeInjectedSearchItems(results);
+      return;
+    }
+
+    // 决定挂载容器：优先复用宿主原生结果列表；若宿主无原生结果导致 results 不存在或仍不可见，则自动启用兜底列表
+    let targetList = null;
+    if (results) {
+      results.setAttribute?.('data-ag-has-plugin-results', 'true');
+      const hasNativeItems = getAllSearchOptionElements(results).some((li) => li.getAttribute?.('data-ag-search-result') !== 'true');
+      const nativeListHidden = !hasNativeItems && isElementActuallyHidden(results);
+      if (!nativeListHidden) {
+        removeFallbackSearchList();
+        targetList = results;
+      }
+    }
+    if (!targetList) {
+      if (results) {
+        const oldInNative = typeof results.querySelectorAll === 'function'
+          ? Array.from(results.querySelectorAll('li[data-ag-search-result="true"]') || [])
+          : [];
+        for (const li of oldInNative) { try { li.remove?.(); } catch { } }
+        results.removeAttribute?.('data-ag-has-plugin-results');
+      }
+      targetList = ensureFallbackSearchList(scope, empty, input);
+    }
+    if (!targetList) return;
+
+    const langSig = String((typeof getSnapshot === 'function' ? getSnapshot()?.lang : '') || detectAccountsUpgradeLang() || '');
+    const renderSig = `${langSig}|${query}|${matched.map((e) => `${e.id}:${e.label}`).join(',')}`;
+    const existingPluginItems = typeof targetList.querySelectorAll === 'function'
+      ? Array.from(targetList.querySelectorAll('li[data-ag-search-result="true"]') || [])
+      : Array.from(targetList.children || []).filter((ch) => ch?.getAttribute?.('data-ag-search-result') === 'true');
+    // 关键：相同查询与命中列表直接复用现有 <li>，避免高频 MutationObserver/定时刷新在 mousedown→mouseup 间销毁节点导致点不动
+    if (
+      existingPluginItems.length === matched.length
+      && targetList.getAttribute?.('data-ag-search-render-sig') === renderSig
+      && lastSearchRenderSig === renderSig
+    ) {
+      targetList.setAttribute?.('data-ag-has-plugin-results', 'true');
+      syncCombinedSearchHighlight(targetList, input);
+      return;
+    }
+
+    for (const li of existingPluginItems) {
+      try { li.remove?.(); } catch { }
+    }
+
+    const listId = targetList.id || 'ag-hs-search-results';
+    const doc = targetList.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    if (!doc) return;
+
+    for (let i = 0; i < matched.length; i++) {
+      const entry = matched[i];
+      const li = doc.createElement('li');
+      li.id = `${listId}-ag-${i}`;
+      li.setAttribute('role', 'option');
+      li.setAttribute('aria-selected', 'false');
+      li.setAttribute('data-ag-search-result', 'true');
+      li.setAttribute('data-ag-search-id', entry.id);
+      li.className = 'mx-2 px-2 py-1 rounded-lg cursor-pointer flex flex-col scroll-mt-14 hover:bg-sidebar-muted';
+
+      const titleSpan = doc.createElement('span');
+      titleSpan.className = 'text-sm text-foreground truncate';
+      titleSpan.title = entry.label;
+      titleSpan.textContent = entry.label;
+      li.appendChild(titleSpan);
+
+      if (entry.path && entry.path !== entry.label) {
+        const pathSpan = doc.createElement('span');
+        pathSpan.className = 'text-xs text-muted-foreground truncate';
+        pathSpan.title = entry.path;
+        pathSpan.textContent = entry.path;
+        li.appendChild(pathSpan);
+      }
+
+      // 鼠标左键按下即阻止 input 失焦并直接触发导航，同时保留 click 兜底（含 120ms 防重入去重），根治点不动问题
+      li.addEventListener?.('mousedown', (ev) => {
+        if (ev && typeof ev.button === 'number' && ev.button !== 0) return;
+        ev?.preventDefault?.();
+        ev?.stopPropagation?.();
+        ev?.stopImmediatePropagation?.();
+        navigateToPluginSearchEntry(entry);
+      });
+      li.addEventListener?.('mousemove', () => {
+        const allOpts = getAllSearchOptionElements(targetList);
+        const idx = allOpts.indexOf(li);
+        if (idx !== -1 && idx !== searchActiveIndex) {
+          searchActiveIndex = idx;
+          syncCombinedSearchHighlight(targetList, input);
+        }
+      });
+      li.addEventListener?.('click', (ev) => {
+        ev?.preventDefault?.();
+        ev?.stopPropagation?.();
+        ev?.stopImmediatePropagation?.();
+        navigateToPluginSearchEntry(entry);
+      });
+
+      targetList.appendChild(li);
+    }
+
+    targetList.setAttribute?.('data-ag-has-plugin-results', 'true');
+    targetList.setAttribute?.('data-ag-search-render-sig', renderSig);
+    lastSearchRenderSig = renderSig;
+    syncCombinedSearchHighlight(targetList, input);
+  }
+
+  function scheduleHostSearchSync() {
+    if (disposed || searchSyncScheduled) return;
+    searchSyncScheduled = true;
+    const run = () => {
+      searchSyncScheduled = false;
+      if (disposed) return;
+      syncHostSearchResults();
+    };
+    if (typeof Promise === 'function') Promise.resolve().then(run);
+    else setTimeout(run, 0);
+  }
+
+  function bindHostSearchIntegration(scope) {
+    const { input, results } = findHostSearchNodes(scope);
+    activeSearchInputEl = input || null;
+    activeSearchResultsEl = results || null;
+    if (!input) return;
+
+    const alreadyBoundInput = boundSearchInputs
+      ? boundSearchInputs.has(input)
+      : input.__agHsSearchBoundToken === controllerToken;
+    if (!alreadyBoundInput) {
+      if (boundSearchInputs) boundSearchInputs.add(input);
+      else input.__agHsSearchBoundToken = controllerToken;
+
+      const onSearchValueChange = () => {
+        if (disposed) return;
+        scheduleHostSearchSync();
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => {
+            if (!disposed) syncHostSearchResults();
+          });
+        }
+        setTimeout(() => {
+          if (!disposed) {
+            syncHostSearchResults();
+            if (!String(input.value || '').trim()) syncModalMount();
+          }
+        }, 45);
+      };
+
+      input.addEventListener?.('input', onSearchValueChange);
+      input.addEventListener?.('change', onSearchValueChange);
+      input.addEventListener?.('compositionend', onSearchValueChange);
+      input.addEventListener?.('search', onSearchValueChange);
+      input.addEventListener?.('keyup', (e) => {
+        if (disposed) return;
+        if (e?.key === 'ArrowDown' || e?.key === 'ArrowUp' || e?.key === 'Enter' || e?.key === 'Escape') return;
+        scheduleHostSearchSync();
+      });
+      input.addEventListener?.('keydown', (e) => {
+        if (disposed || e?.isComposing || e?.nativeEvent?.isComposing) return;
+        const query = String(input.value || '').trim();
+        if (!query) return;
+        const curResults = getActiveSearchResultsContainer();
+        if (!curResults) return;
+        const allOpts = getAllSearchOptionElements(curResults);
+        const hasPlugin = allOpts.some((li) => li.getAttribute?.('data-ag-search-result') === 'true');
+        if (!hasPlugin || !allOpts.length) {
+          // 纯原生结果下按 Enter 时宿主通过 React 回调切页而非 DOM click，需同步退出插件页还原原生右栏
+          if (e.key === 'Enter' && allOpts.length > 0 && hostSelected) {
+            deactivateHostPage();
+          }
+          return;
+        }
+
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault?.();
+          e.stopImmediatePropagation?.();
+          const delta = e.key === 'ArrowDown' ? 1 : -1;
+          searchActiveIndex = (searchActiveIndex + delta + allOpts.length) % allOpts.length;
+          syncCombinedSearchHighlight(curResults, input);
+          try { allOpts[searchActiveIndex]?.scrollIntoView?.({ block: 'nearest' }); } catch { }
+          return;
+        }
+        if (e.key === 'Enter') {
+          const activeLi = allOpts[searchActiveIndex];
+          if (!activeLi) return;
+          e.preventDefault?.();
+          e.stopImmediatePropagation?.();
+          if (activeLi.getAttribute?.('data-ag-search-result') === 'true') {
+            const entryId = activeLi.getAttribute?.('data-ag-search-id');
+            const hit = lastSearchMatches.find((item) => item.id === entryId) || null;
+            if (hit) navigateToPluginSearchEntry(hit);
+          } else {
+            if (hostSelected) deactivateHostPage({ clickedNativeBtn: activeLi });
+            try { activeLi.click?.(); } catch { }
+          }
+          return;
+        }
+        if (e.key === 'Escape') {
+          setTimeout(() => {
+            if (!disposed) {
+              syncHostSearchResults();
+              syncModalMount();
+            }
+          }, 20);
+        }
+      }, true);
+    }
+
+    if (results) {
+      const alreadyBoundList = boundSearchResultsLists
+        ? boundSearchResultsLists.has(results)
+        : results.__agHsListBoundToken === controllerToken;
+      if (!alreadyBoundList) {
+        if (boundSearchResultsLists) boundSearchResultsLists.add(results);
+        else results.__agHsListBoundToken = controllerToken;
+
+        // 鼠标移入原生结果项时，同步混合索引高亮
+        results.addEventListener?.('mousemove', (ev) => {
+          if (disposed) return;
+          const li = ev?.target?.closest?.('li[role="option"]');
+          if (!li || li.getAttribute?.('data-ag-search-result') === 'true') return;
+          const allOpts = getAllSearchOptionElements(results);
+          if (!allOpts.some((item) => item.getAttribute?.('data-ag-search-result') === 'true')) return;
+          const idx = allOpts.indexOf(li);
+          if (idx !== -1 && idx !== searchActiveIndex) {
+            searchActiveIndex = idx;
+            syncCombinedSearchHighlight(results, input);
+          }
+        });
+      }
+    }
   }
 
   function removeDuplicateNavNodes(keepBtn, keepItem, keepCompactBtn, keepCompactItem, keepAccountsBtn, keepAccountsItem, keepGlowBtn, keepGlowItem, navList) {
@@ -2213,6 +3002,18 @@ function createHostSettingsController(deps = {}) {
     if (!targets || !isHostModalActuallyVisible(targets.modal)) {
       if (activeModal && (activeModal.isConnected === false || !isHostModalActuallyVisible(activeModal))) {
         deactivateHostPage();
+        clearSearchFocusHighlight();
+        removeInjectedSearchItems(activeSearchResultsEl);
+        removeFallbackSearchList();
+        setSearchActiveFlags(false, false);
+        activeSettingsView = 'hub';
+        activeSettingsSubpage = null;
+        lastSearchQuery = '';
+        lastSearchRenderSig = '';
+        lastSearchMatches = [];
+        searchActiveIndex = 0;
+        activeSearchInputEl = null;
+        activeSearchResultsEl = null;
         savedPageScrollTop = 0;
         savedCompactPageScrollTop = 0;
         savedAccountsPageScrollTop = 0;
@@ -2260,6 +3061,17 @@ function createHostSettingsController(deps = {}) {
     }
 
     ensureStyles();
+    bindHostSearchIntegration(sidebar || modal);
+
+    // 宿主原生搜索非空时，原生分类侧栏会被 React 卸载：不把插件一级入口追加进搜索区，直接同步搜索结果
+    const searchNodes = findHostSearchNodes(sidebar || modal);
+    const activeSearchQueryNow = String(searchNodes.input?.value || '').trim();
+    if (activeSearchQueryNow) {
+      syncHostSearchResults();
+      return true;
+    }
+    setSearchActiveFlags(false, false);
+    removeInjectedSearchItems(searchNodes.results);
 
     const anchorRow = resolveNavRowInList(navList, anchorBtn);
     const useRowWrapper = Boolean(anchorBtn && anchorRow && anchorRow !== anchorBtn);
@@ -2597,6 +3409,18 @@ function createHostSettingsController(deps = {}) {
             if (hostSelected && activeContentPane && (m?.target === activeContentPane || activeContentPane.contains?.(m?.target))) {
               hideNativeContentNodes();
             }
+            if (activeSearchResultsEl && (m?.target === activeSearchResultsEl || activeSearchResultsEl.contains?.(m?.target))) {
+              scheduleHostSearchSync();
+            } else if (activeSidebar && (m?.target === activeSidebar || activeSidebar.contains?.(m?.target))) {
+              bindHostSearchIntegration(activeSidebar);
+              scheduleHostSearchSync();
+            } else {
+              const addedSidebar = changedNodes.find((n) => n?.nodeType === 1 && (n.getAttribute?.('data-testid') === 'settings-sidebar' || n.querySelector?.('[data-testid="settings-sidebar"], input[data-settings-search="true"]')));
+              if (addedSidebar) {
+                bindHostSearchIntegration(addedSidebar);
+                scheduleHostSearchSync();
+              }
+            }
             shouldSchedule = true;
           }
           if (shouldSchedule) scheduleSync();
@@ -2616,6 +3440,9 @@ function createHostSettingsController(deps = {}) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    clearSearchFocusHighlight();
+    removeInjectedSearchItems(activeSearchResultsEl);
+    setSearchActiveFlags(false, false);
     cancelRefreshAllAccounts();
     clearPendingOpenWaiter();
     if (scanTimer) {
@@ -2700,8 +3527,28 @@ function createHostSettingsController(deps = {}) {
     openHostCompactionProgressPage: (opts = {}) => openHostSettingsPage({ ...opts, page: 'compaction' }),
     openHostAccountsPage: (opts = {}) => openHostSettingsPage({ ...opts, page: 'accounts' }),
     openHostComposerGlowPage: (opts = {}) => openHostSettingsPage({ ...opts, page: 'composer-glow' }),
+    navigateToSettingsCategory,
+    backToSettingsHub,
     scrollToSection,
+    focusAndScrollTarget,
     openColorsDrawer,
+    getSearchIndexForTest: getCurrentSearchIndex,
+    searchSettingsForTest: (q) => (typeof matchPluginSettingsSearch === 'function' ? matchPluginSettingsSearch(getCurrentSearchIndex(), q) : []),
+    navigateToSearchEntryForTest: (entryOrId) => {
+      const entry = typeof entryOrId === 'string'
+        ? getCurrentSearchIndex().find((item) => item.id === entryOrId) || null
+        : entryOrId;
+      return navigateToPluginSearchEntry(entry);
+    },
+    syncHostSearchForTest: syncHostSearchResults,
+    getSettingsNavigationStateForTest: () => ({
+      activeCustomPage,
+      view: activeSettingsView,
+      subpage: activeSettingsSubpage,
+      searchQuery: lastSearchQuery,
+      searchResultCount: lastSearchMatches.length,
+      searchActiveIndex
+    }),
     findElementById: findElInPage,
     getPageRoot: () => pageShadow || pageEl || null,
     getPageHost: () => pageEl || null,

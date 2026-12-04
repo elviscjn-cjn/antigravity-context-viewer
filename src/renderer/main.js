@@ -11487,35 +11487,40 @@
         }
         #composer-status-bar .csb-status-dot {
           display: inline-block !important;
-          width: 7px !important;
-          height: 7px !important;
+          width: 5px !important;
+          height: 5px !important;
           border-radius: 50% !important;
           background: #94a3b8 !important;
           flex-shrink: 0 !important;
         }
         #composer-status-bar .csb-status-dot.is-idle {
           background: #34d399 !important;
-          box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.22) !important;
-          animation: none !important;
+          box-shadow: 0 0 0 1.5px rgba(52, 211, 153, 0.24) !important;
+          will-change: opacity !important;
+          animation: agCsbBreath 2.6s ease-in-out infinite !important;
         }
-        #composer-status-bar .csb-status-dot.is-unknown { background: transparent !important; box-shadow: inset 0 0 0 1.5px #94a3b8 !important; }
+        #composer-status-bar .csb-status-dot.is-unknown { background: transparent !important; box-shadow: inset 0 0 0 1.25px #94a3b8 !important; }
         @keyframes agCsbBreath {
           0%, 100% { opacity: 1; }
           50% { opacity: 0.45; }
+        }
+        #composer-status-bar[data-page-hidden="true"] .csb-status-dot,
+        html[data-ag-page-hidden="true"] #composer-status-bar .csb-status-dot {
+          animation-play-state: paused !important;
         }
         @media (prefers-reduced-motion: reduce) {
           #composer-status-bar .csb-status-dot { animation: none !important; will-change: auto !important; }
         }
         #composer-status-bar .csb-status-dot.is-running {
           background: #38bdf8 !important;
-          box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.28) !important;
+          box-shadow: 0 0 0 1.5px rgba(56, 189, 248, 0.28) !important;
           will-change: opacity !important;
           animation: agCsbPulse 1.4s infinite ease-in-out !important;
         }
         #composer-status-bar .csb-status-dot.is-slow,
         #composer-status-bar .csb-status-dot.is-waiting {
           background: #fbbf24 !important;
-          box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.28) !important;
+          box-shadow: 0 0 0 1.5px rgba(251, 191, 36, 0.28) !important;
           will-change: opacity !important;
           animation: agCsbBreath 2.0s ease-in-out infinite !important;
         }
@@ -14591,25 +14596,59 @@
       }
     } catch { }
   };
+  const isWindowMinimizedOrHidden = () => {
+    try {
+      if (typeof document !== 'undefined' && document.hidden) return true;
+      if (typeof window !== 'undefined' && (Number(window.screenX) <= -10000 || Number(window.screenY) <= -10000)) return true;
+    } catch { }
+    return false;
+  };
+  const syncGlobalPageHiddenState = () => {
+    const hiddenFlag = isWindowMinimizedOrHidden() ? 'true' : 'false';
+    try { document?.documentElement?.setAttribute?.('data-ag-page-hidden', hiddenFlag); } catch { }
+    try { host?.setAttribute?.('data-page-hidden', hiddenFlag); } catch { }
+    try { classicTopbarHostEl?.setAttribute?.('data-page-hidden', hiddenFlag); } catch { }
+    try {
+      if (typeof document !== 'undefined') {
+        const csb = document.getElementById?.('composer-status-bar');
+        csb?.setAttribute?.('data-page-hidden', hiddenFlag);
+        for (const clone of Array.from(document.querySelectorAll?.('.ag-csb-pane-clone') || [])) {
+          clone?.setAttribute?.('data-page-hidden', hiddenFlag);
+        }
+      }
+    } catch { }
+  };
   const onWindowFocus = () => {
     host.setAttribute('data-window-active', 'true');
+    syncGlobalPageHiddenState();
     if (typeof onQuotaWindowFocus === 'function') onQuotaWindowFocus();
   };
   const onWindowBlur = () => {
     host.setAttribute('data-window-active', 'false');
+    syncGlobalPageHiddenState();
+    // Win32 最小化时 screenX/outerHeight 往往在 blur 后一帧更新，补检一次确保最小化立即暂停动画
+    setTimeout(syncGlobalPageHiddenState, 80);
     if (typeof onQuotaWindowBlur === 'function') onQuotaWindowBlur();
   };
+  const onWindowResizeHiddenSync = () => {
+    syncGlobalPageHiddenState();
+  };
   try {
+    syncGlobalPageHiddenState();
     window.addEventListener?.('resize', onWindowResize);
+    window.addEventListener?.('resize', onWindowResizeHiddenSync);
     window.addEventListener?.('focus', onWindowFocus);
     window.addEventListener?.('blur', onWindowBlur);
+    document?.addEventListener?.('visibilitychange', syncGlobalPageHiddenState);
     navigator?.windowControlsOverlay?.addEventListener?.('geometrychange', onWindowResize);
     attachDpiWatcher();
     earlyDisposeHooks.push(() => {
       try {
         window.removeEventListener?.('resize', onWindowResize);
+        window.removeEventListener?.('resize', onWindowResizeHiddenSync);
         window.removeEventListener?.('focus', onWindowFocus);
         window.removeEventListener?.('blur', onWindowBlur);
+        document?.removeEventListener?.('visibilitychange', syncGlobalPageHiddenState);
         navigator?.windowControlsOverlay?.removeEventListener?.('geometrychange', onWindowResize);
         if (removeDpiWatcher) {
           removeDpiWatcher();
@@ -41137,6 +41176,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         :host([data-panel-tone="light"]) .ag-unit:active::before {
           background: rgba(0, 0, 0, 0.12);
         }
+        :host([data-page-hidden="true"]) *,
+        :host([data-page-hidden="true"]) *::before,
+        :host([data-page-hidden="true"]) *::after {
+          animation-play-state: paused !important;
+        }
         :host([data-window-active="false"]) .ag-unit {
           opacity: 0.78;
         }
@@ -58467,7 +58511,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   if (typeof initAgentCollabHubControls === 'function') initAgentCollabHubControls();
   if (typeof initAuditWidgetsControls === 'function') initAuditWidgetsControls();
   if (typeof initCrossSessionInsightsControls === 'function') initCrossSessionInsightsControls();
-  hostSettingsCtrl?.start?.();
+  hostSettingsCtrl?.start?.({ watchDom: true });
   rendererBootCompleted = true;
   if (inheritedHotReloadState) {
     applyInheritedHotReloadState(inheritedHotReloadState);

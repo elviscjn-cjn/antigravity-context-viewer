@@ -477,6 +477,11 @@ const AGStatusPill = (function () {
     @keyframes ag-status-pill-happy-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.9px); } }
     @keyframes ag-status-pill-heart-pulse { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.07); } 70% { transform: scale(0.98); } }
     @keyframes ag-status-pill-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(0.96); } }
+    .ag-status-pill-host[data-page-hidden="true"] *,
+    .ag-status-pill-host[data-page-hidden="true"] *::before,
+    .ag-status-pill-host[data-page-hidden="true"] *::after {
+      animation-play-state: paused !important;
+    }
     @media (prefers-reduced-motion: reduce) {
       .ag-status-pill-btn, .ag-status-pill-ring, .ag-status-pill-ring-arc, .ag-status-pill-face { transition: none !important; }
       .ag-status-pill-host *, .ag-status-pill-host *::before, .ag-status-pill-host *::after { animation: none !important; }
@@ -705,8 +710,9 @@ const AGStatusPill = (function () {
       const clean = normalizeStatus(nextStatus);
       const copy = UI_COPY[currentLangKey] || UI_COPY['zh-CN'];
       const nextLabel = getStatusLabel(clean, currentLangKey);
-      const animated = animate && !isReducedMotion();
-      const visualSig = `${clean}|${currentTheme}|${currentLangKey}|${nextLabel}`;
+      const motionAllowed = !isReducedMotion();
+      const animated = animate && motionAllowed;
+      const visualSig = `${clean}|${currentTheme}|${currentLangKey}|${nextLabel}|${motionAllowed ? '1' : '0'}`;
       if (visualSig === lastVisualSig && !animate) {
         return;
       }
@@ -719,7 +725,8 @@ const AGStatusPill = (function () {
       lastVisualSig = visualSig;
       if (rootBox.getAttribute('data-status') !== clean) rootBox.setAttribute('data-status', clean);
       if (rootBox.getAttribute('data-theme') !== currentTheme) rootBox.setAttribute('data-theme', currentTheme);
-      const animStr = animated ? 'true' : 'false';
+      // 日常循环微动效由系统减少动态效果偏好控制；animate:false 仅抑制单次状态切换形变
+      const animStr = motionAllowed ? 'true' : 'false';
       if (rootBox.getAttribute('data-animated') !== animStr) rootBox.setAttribute('data-animated', animStr);
       if (btn.title !== copy.pillTitle) btn.title = copy.pillTitle;
       const nextAria = `${copy.ariaPrefix}${nextLabel}`;
@@ -1026,8 +1033,29 @@ const AGStatusPill = (function () {
       if (menuOpen) positionMenu();
     }
 
+    const syncPillPageHidden = () => {
+      try {
+        const hiddenNow = Boolean(doc.hidden)
+          || (Number(win.screenX) <= -10000 || Number(win.screenY) <= -10000);
+        rootBox.setAttribute('data-page-hidden', hiddenNow ? 'true' : 'false');
+      } catch { }
+    };
+    const onPillBlurCheck = () => {
+      syncPillPageHidden();
+      try { setTimeout(syncPillPageHidden, 80); } catch { }
+    };
+    syncPillPageHidden();
+    doc.addEventListener?.('visibilitychange', syncPillPageHidden);
+    win.addEventListener?.('resize', syncPillPageHidden);
+    win.addEventListener?.('focus', syncPillPageHidden);
+    win.addEventListener?.('blur', onPillBlurCheck);
+
     function destroy() {
       disposed = true;
+      try { doc.removeEventListener?.('visibilitychange', syncPillPageHidden); } catch { }
+      try { win.removeEventListener?.('resize', syncPillPageHidden); } catch { }
+      try { win.removeEventListener?.('focus', syncPillPageHidden); } catch { }
+      try { win.removeEventListener?.('blur', onPillBlurCheck); } catch { }
       closeMenu();
       if (morphTimer) clearTimeout(morphTimer);
       if (widthTimer) clearTimeout(widthTimer);

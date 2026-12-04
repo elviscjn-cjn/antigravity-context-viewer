@@ -560,30 +560,42 @@
       .stop-hint svg { width: 44px; height: 44px; display: block; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
       .track:hover .stop-hint:not([data-active="true"]) { opacity: 0.92; }
       .anchor { position: absolute; top: 10px; left: 10px; width: ${THUMB_W}px; height: ${THUMB_H}px; z-index: 2; will-change: transform; pointer-events: none; background: transparent; }
-      .bloom { position: absolute; inset: -14px; border-radius: 40px; pointer-events: none; z-index: 1; filter: blur(12px); opacity: .7; overflow: hidden; }
-      .bloom::before { content: ""; position: absolute; inset: -45%;
-        background: conic-gradient(from 132deg, transparent 0deg, transparent 165deg, var(--glow-c2) 230deg, var(--glow-c1) 285deg, var(--glow-core) 318deg, var(--glow-c1) 340deg, transparent 360deg); }
-      .halo { position: absolute; inset: -3px; border-radius: 31px; z-index: 2; filter: blur(5px); opacity: .9; overflow: hidden; }
-      .halo::before { content: ""; position: absolute; inset: -55%;
-        background: conic-gradient(from 132deg, transparent 0deg, transparent 185deg, var(--glow-c2) 245deg, var(--glow-c1) 292deg, var(--glow-core) 322deg, var(--glow-c1) 342deg, transparent 360deg); }
+      /* 使用多段柔化锥形渐变 + 径向羽化遮罩替代逐帧离屏 filter:blur，保持流光观感同时消除 500Hz GPU 重度模糊重算 */
+      .bloom { position: absolute; inset: -10px; border-radius: 36px; pointer-events: none; z-index: 1; opacity: .48; overflow: hidden;
+        -webkit-mask-image: radial-gradient(closest-side, rgba(0,0,0,0.95) 56%, rgba(0,0,0,0.42) 78%, transparent 100%);
+        mask-image: radial-gradient(closest-side, rgba(0,0,0,0.95) 56%, rgba(0,0,0,0.42) 78%, transparent 100%); }
+      .bloom::before { content: ""; position: absolute; inset: -42%;
+        background: conic-gradient(from 132deg, transparent 0deg, transparent 130deg, var(--glow-c2) 220deg, var(--glow-c1) 285deg, var(--glow-core) 318deg, var(--glow-c1) 342deg, transparent 360deg); }
+      .halo { position: absolute; inset: -3px; border-radius: 31px; z-index: 2; opacity: .78; overflow: hidden;
+        -webkit-mask-image: radial-gradient(closest-side, rgba(0,0,0,0.98) 68%, rgba(0,0,0,0.45) 88%, transparent 100%);
+        mask-image: radial-gradient(closest-side, rgba(0,0,0,0.98) 68%, rgba(0,0,0,0.45) 88%, transparent 100%); }
+      .halo::before { content: ""; position: absolute; inset: -48%;
+        background: conic-gradient(from 132deg, transparent 0deg, transparent 155deg, var(--glow-c2) 238deg, var(--glow-c1) 292deg, var(--glow-core) 322deg, var(--glow-c1) 344deg, transparent 360deg); }
       .crisp { position: absolute; inset: -1.5px; border-radius: 29.5px; padding: 2.2px; z-index: 5; pointer-events: none; overflow: hidden;
         -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
-      .crisp::before { content: ""; position: absolute; inset: -55%;
+      .crisp::before { content: ""; position: absolute; inset: -48%;
         background: conic-gradient(from 132deg, rgba(255,255,255,.08) 0deg, rgba(255,255,255,.08) 195deg, var(--glow-c2) 252deg, var(--glow-c1) 295deg, var(--glow-core) 324deg, #FFFFFF 336deg, var(--glow-c1) 348deg, rgba(255,255,255,.08) 360deg); }
       .body { position: relative; width: 100%; height: 100%; border-radius: 28px; z-index: 3; overflow: hidden; display: flex; align-items: center; justify-content: center;
         background: linear-gradient(145deg, var(--thumb-bg-1) 0%, var(--thumb-bg-2) 100%);
         box-shadow: var(--thumb-shadow), inset 0 1.5px 1px var(--thumb-inner-hl), inset 0 -1.5px 4px rgba(0,0,0,.12);
         transition: transform .18s cubic-bezier(.22,1,.36,1); }
       .wrap.is-dragging .body { transform: scale(.97); }
-      .reflect { position: absolute; inset: 0; border-radius: 28px; opacity: .22; filter: blur(6px); pointer-events: none; overflow: hidden; }
-      .reflect::before { content: ""; position: absolute; inset: -55%;
-        background: conic-gradient(from 132deg, transparent 0deg, transparent 210deg, var(--glow-c1) 315deg, transparent 360deg); }
-      .track:hover .bloom::before, .track:hover .halo::before, .track:hover .crisp::before, .track:hover .reflect::before,
-      .wrap.is-dragging .bloom::before, .wrap.is-dragging .halo::before, .wrap.is-dragging .crisp::before, .wrap.is-dragging .reflect::before,
-      :host([data-transitioning="true"]) .bloom::before, :host([data-transitioning="true"]) .halo::before,
-      :host([data-transitioning="true"]) .crisp::before, :host([data-transitioning="true"]) .reflect::before {
+      .reflect { position: absolute; inset: 0; border-radius: 28px; opacity: .2; pointer-events: none; overflow: hidden; }
+      .reflect::before { content: ""; position: absolute; inset: -48%;
+        background: conic-gradient(from 132deg, transparent 0deg, transparent 195deg, var(--glow-c1) 310deg, transparent 360deg); }
+      .bloom::before, .halo::before, .crisp::before, .reflect::before {
         will-change: transform;
         animation: agTriGlowSpin 3.6s linear infinite;
+      }
+      :host([data-page-hidden="true"]) .bloom::before,
+      :host([data-page-hidden="true"]) .halo::before,
+      :host([data-page-hidden="true"]) .crisp::before,
+      :host([data-page-hidden="true"]) .reflect::before,
+      :host([data-suspended="true"]) .bloom::before,
+      :host([data-suspended="true"]) .halo::before,
+      :host([data-suspended="true"]) .crisp::before,
+      :host([data-suspended="true"]) .reflect::before {
+        animation-play-state: paused !important;
       }
       @keyframes agTriGlowSpin {
         from { transform: rotate(0deg); }
@@ -852,6 +864,7 @@
       const suspend = () => {
         if (s.suspended) return;
         s.suspended = true;
+        hostEl.setAttribute('data-suspended', 'true');
         s.suspendedAt = now();
         s.animElapsedAtSuspend = clamp(s.suspendedAt - s.startAt, 0, DURATION_MS);
         if (s.animating) {
@@ -865,6 +878,7 @@
       const resume = () => {
         if (!s.suspended) return;
         s.suspended = false;
+        hostEl.removeAttribute('data-suspended');
         const pausedMs = Math.max(0, now() - s.suspendedAt);
         if (s.animating) {
           // 时间轴整体后移暂停时长，滑块与点阵从暂停位置继续
@@ -1029,9 +1043,32 @@
           if (typeof rmql?.addEventListener === 'function') rmql.addEventListener('change', onReduced);
           else if (typeof rmql?.addListener === 'function') rmql.addListener(onReduced);
           const prevCleanup = s.mediaCleanup;
+          const isWinHiddenNow = () => {
+            try {
+              if (doc.hidden) return true;
+              if (Number(win.screenX) <= -10000 || Number(win.screenY) <= -10000) return true;
+            } catch { }
+            return false;
+          };
+          const syncDocHidden = () => {
+            try { hostEl.setAttribute('data-page-hidden', isWinHiddenNow() ? 'true' : 'false'); } catch { }
+          };
+          const onBlurCheckHidden = () => {
+            syncDocHidden();
+            try { win.setTimeout(syncDocHidden, 80); } catch { }
+          };
+          syncDocHidden();
+          doc.addEventListener?.('visibilitychange', syncDocHidden);
+          win.addEventListener?.('resize', syncDocHidden);
+          win.addEventListener?.('focus', syncDocHidden);
+          win.addEventListener?.('blur', onBlurCheckHidden);
           s.mediaCleanup = () => {
             try { prevCleanup?.(); } catch { }
             try { rmql?.removeEventListener?.('change', onReduced); rmql?.removeListener?.(onReduced); } catch { }
+            try { doc.removeEventListener?.('visibilitychange', syncDocHidden); } catch { }
+            try { win.removeEventListener?.('resize', syncDocHidden); } catch { }
+            try { win.removeEventListener?.('focus', syncDocHidden); } catch { }
+            try { win.removeEventListener?.('blur', onBlurCheckHidden); } catch { }
           };
         }
       } catch { }

@@ -1024,17 +1024,66 @@
       width: calc(var(--ag-mtb-metric-icon-size, 17px) - 1px);
       height: calc(var(--ag-mtb-metric-icon-size, 17px) - 1px);
       transform-origin: center center;
-      transform: rotate(calc(var(--ag-mtb-hg-turns, 0) * 180deg));
-      transition: transform var(--ag-mtb-dur-flip) var(--ag-mtb-ease-flip);
+      animation: ag-v2-mtb-hg-flip 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
       will-change: transform;
+    }
+    .ag-v2-mtb-hg-sand-top {
+      transform-origin: 12px 10.85px;
+      animation: ag-v2-mtb-hg-top-drain 3.2s linear infinite;
+    }
+    .ag-v2-mtb-hg-sand-bot {
+      transform-origin: 12px 18.25px;
+      animation: ag-v2-mtb-hg-bot-fill 3.2s linear infinite;
+    }
+    .ag-v2-mtb-hg-stream {
+      animation: ag-v2-mtb-hg-stream 3.2s linear infinite;
+    }
+    @keyframes ag-v2-mtb-hg-flip {
+      0%, 68% { transform: rotate(0deg); }
+      88%, 100% { transform: rotate(180deg); }
+    }
+    @keyframes ag-v2-mtb-hg-top-drain {
+      0% { transform: scaleY(1); opacity: 0.96; }
+      68%, 100% { transform: scaleY(0.14); opacity: 0.36; }
+    }
+    @keyframes ag-v2-mtb-hg-bot-fill {
+      0% { transform: scaleY(0.16); opacity: 0.42; }
+      68%, 100% { transform: scaleY(1); opacity: 0.96; }
+    }
+    @keyframes ag-v2-mtb-hg-stream {
+      0%, 66% { opacity: 0.92; transform: translateY(0); }
+      70%, 100% { opacity: 0; transform: translateY(1px); }
     }
     .ag-v2-mtb-svg--gauge {
       width: var(--ag-mtb-metric-icon-size, 17px);
       height: var(--ag-mtb-metric-icon-size, 17px);
       overflow: visible;
     }
+    .ag-v2-mtb-needle-idle-sway {
+      transform-origin: 12px 15.2px;
+      animation: ag-v2-mtb-needle-idle 3.4s ease-in-out infinite;
+      will-change: transform;
+    }
+    .ag-v2-mtb-root[data-speed-phase="streaming"] .ag-v2-mtb-needle-idle-sway {
+      animation: ag-v2-mtb-needle-live 1.6s ease-in-out infinite;
+    }
+    @keyframes ag-v2-mtb-needle-idle {
+      0%, 100% { transform: rotate(0deg); }
+      28% { transform: rotate(6.5deg); }
+      62% { transform: rotate(-5.5deg); }
+      84% { transform: rotate(2.5deg); }
+    }
+    @keyframes ag-v2-mtb-needle-live {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(2.5deg); }
+    }
     .ag-v2-mtb-needle-core {
       transition: fill 160ms ease;
+      animation: ag-v2-mtb-needle-core-breath 3.4s ease-in-out infinite;
+    }
+    @keyframes ag-v2-mtb-needle-core-breath {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.68; }
     }
     .ag-v2-mtb-micro-wrap {
       position: relative;
@@ -1124,12 +1173,18 @@
       }
     }
 
+    .ag-v2-mtb-root[data-page-hidden="true"] *,
+    .ag-v2-mtb-root[data-page-hidden="true"] *::before,
+    .ag-v2-mtb-root[data-page-hidden="true"] *::after {
+      animation-play-state: paused !important;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .ag-v2-mtb-root { --ag-mtb-dur-open: 0ms; --ag-mtb-dur-close: 0ms; --ag-mtb-dur-pill: 0ms; --ag-mtb-dur-flip: 0ms; }
-      .ag-v2-mtb-root *, .ag-v2-mtb-shell, .ag-v2-mtb-group, .ag-v2-mtb-pill, .ag-v2-mtb-sub-btn, .ag-v2-mtb-close-btn { transition-duration: 0ms !important; animation-duration: 0ms !important; }
+      .ag-v2-mtb-root *, .ag-v2-mtb-shell, .ag-v2-mtb-group, .ag-v2-mtb-pill, .ag-v2-mtb-sub-btn, .ag-v2-mtb-close-btn { transition-duration: 0ms !important; animation: none !important; }
     }
     .ag-v2-mtb-root[data-reduced-motion="true"] { --ag-mtb-dur-open: 0ms; --ag-mtb-dur-close: 0ms; --ag-mtb-dur-pill: 0ms; --ag-mtb-dur-flip: 0ms; }
-    .ag-v2-mtb-root[data-reduced-motion="true"] *, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-shell, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-group, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-pill, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-sub-btn, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-close-btn { transition-duration: 0ms !important; animation-duration: 0ms !important; }
+    .ag-v2-mtb-root[data-reduced-motion="true"] *, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-shell, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-group, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-pill, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-sub-btn, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-close-btn { transition-duration: 0ms !important; animation: none !important; }
   `;
 
   function svgEl(doc, tag, attrs = {}, children = []) {
@@ -1322,14 +1377,17 @@
         fill: 'rgba(219, 234, 254, 0.18)', stroke: 'rgba(226, 232, 240, 0.62)', 'stroke-width': 1.2, 'stroke-linejoin': 'round'
       }),
       svgEl(doc, 'path', {
+        class: 'ag-v2-mtb-hg-sand-top',
         d: 'M8.65 6.85H15.35C15.1 8.55 13.85 9.95 12 10.85C10.15 9.95 8.9 8.55 8.65 6.85Z',
         fill: 'url(#ag-v2-mtb-hg-sand)'
       }),
       svgEl(doc, 'path', {
+        class: 'ag-v2-mtb-hg-sand-bot',
         d: 'M8.55 18.25C9.15 16.55 10.5 15.55 12 14.85C13.5 15.55 14.85 16.55 15.45 18.25Z',
         fill: 'url(#ag-v2-mtb-hg-sand)'
       }),
       svgEl(doc, 'line', {
+        class: 'ag-v2-mtb-hg-stream',
         x1: 12, y1: 10.9, x2: 12, y2: 14.9, stroke: '#fbbf24', 'stroke-width': 1.05, 'stroke-linecap': 'round'
       }),
       svgEl(doc, 'path', {
@@ -1395,13 +1453,17 @@
         class: 'ag-v2-mtb-needle-group',
         transform: `rotate(${NEEDLE_MIN_DEG} 12 15.2)`
       }, [
-        svgEl(doc, 'path', {
-          class: 'ag-v2-mtb-needle-blade',
-          d: 'M 10.25 15.15 L 11.58 5.25 C 11.68 4.72 12.32 4.72 12.42 5.25 L 13.75 15.15 A 1.85 1.85 0 0 1 10.25 15.15 Z',
-          fill: '#ffffff'
-        }),
-        svgEl(doc, 'circle', { class: 'ag-v2-mtb-needle-hub', cx: 12, cy: 15.2, r: 2.2, fill: '#ffffff' }),
-        svgEl(doc, 'circle', { class: 'ag-v2-mtb-needle-core', cx: 12, cy: 15.2, r: 0.95, fill: '#38bdf8' })
+        svgEl(doc, 'g', {
+          class: 'ag-v2-mtb-needle-idle-sway'
+        }, [
+          svgEl(doc, 'path', {
+            class: 'ag-v2-mtb-needle-blade',
+            d: 'M 10.25 15.15 L 11.58 5.25 C 11.68 4.72 12.32 4.72 12.42 5.25 L 13.75 15.15 A 1.85 1.85 0 0 1 10.25 15.15 Z',
+            fill: '#ffffff'
+          }),
+          svgEl(doc, 'circle', { class: 'ag-v2-mtb-needle-hub', cx: 12, cy: 15.2, r: 2.2, fill: '#ffffff' }),
+          svgEl(doc, 'circle', { class: 'ag-v2-mtb-needle-core', cx: 12, cy: 15.2, r: 0.95, fill: '#38bdf8' })
+        ])
       ])
     ]));
     const tokMicroWrap = doc.createElement('span');
@@ -1940,19 +2002,44 @@
       shell.removeEventListener('pointerover', handlePointerOver);
       shell.removeEventListener('pointerleave', handlePointerLeave);
     });
+    const ownerWin = ownerDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
     if (ownerDoc && typeof ownerDoc.addEventListener === 'function') {
+      const isMtbPageHidden = () => {
+        try {
+          if (ownerDoc.hidden) return true;
+          if (ownerWin && (Number(ownerWin.screenX) <= -10000 || Number(ownerWin.screenY) <= -10000)) return true;
+        } catch { }
+        return false;
+      };
+      const syncPageHidden = () => {
+        try {
+          st.root?.setAttribute?.('data-page-hidden', isMtbPageHidden() ? 'true' : 'false');
+        } catch { }
+      };
+      const onBlurSyncHidden = () => {
+        syncPageHidden();
+        try { setTimeout(syncPageHidden, 80); } catch { }
+      };
+      syncPageHidden();
+      ownerDoc.addEventListener('visibilitychange', syncPageHidden);
+      ownerWin?.addEventListener?.('resize', syncPageHidden);
+      ownerWin?.addEventListener?.('focus', syncPageHidden);
+      ownerWin?.addEventListener?.('blur', onBlurSyncHidden);
       ownerDoc.addEventListener('pointerdown', handleOutsidePointerDown, true);
       ownerDoc.addEventListener('mousedown', handleOutsidePointerDown, true);
       ownerDoc.addEventListener('click', handleOutsidePointerDown, true);
       ownerDoc.addEventListener('keydown', handleKeyDown);
       st.cleanupFns.push(() => {
+        ownerDoc.removeEventListener('visibilitychange', syncPageHidden);
+        ownerWin?.removeEventListener?.('resize', syncPageHidden);
+        ownerWin?.removeEventListener?.('focus', syncPageHidden);
+        ownerWin?.removeEventListener?.('blur', onBlurSyncHidden);
         ownerDoc.removeEventListener('pointerdown', handleOutsidePointerDown, true);
         ownerDoc.removeEventListener('mousedown', handleOutsidePointerDown, true);
         ownerDoc.removeEventListener('click', handleOutsidePointerDown, true);
         ownerDoc.removeEventListener('keydown', handleKeyDown);
       });
     }
-    const ownerWin = ownerDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
     if (ownerWin && typeof ownerWin.addEventListener === 'function') {
       ownerWin.addEventListener('keydown', handleKeyDown);
       st.cleanupFns.push(() => ownerWin.removeEventListener('keydown', handleKeyDown));
@@ -2201,8 +2288,14 @@
       }
     }
 
-    // Slot 3 Sub-item 1: 生成速度仪表盘（真实 tok/s，无演示随机摆动）
+    // Slot 3 Sub-item 1: 生成速度仪表盘（外层反映真实 tok/s，内层 CSS 待机微摆不改数字、不误报生成）
     if (data.tokSpeed && typeof data.tokSpeed === 'object') {
+      const nextPhase = typeof data.tokSpeed.phase === 'string'
+        ? data.tokSpeed.phase
+        : (typeof data.phase === 'string' ? data.phase : 'idle');
+      if (rootEl.getAttribute('data-speed-phase') !== nextPhase) {
+        rootEl.setAttribute('data-speed-phase', nextPhase);
+      }
       if (typeof data.tokSpeed.max === 'number' && data.tokSpeed.max > 0) {
         st.tokMax = data.tokSpeed.max;
       }
@@ -2555,8 +2648,8 @@
 
       // 5) 生成速度仪表盘
       const tokSpeedData = snapshot.speedUnavailableReason === 'remote'
-        ? { value: null, max: snapshot.maxTps || 145, displayText: copy.remoteShort }
-        : { value: snapshot.tps, max: snapshot.maxTps || 145, unit: 'tok/s' };
+        ? { value: null, max: snapshot.maxTps || 145, displayText: copy.remoteShort, phase }
+        : { value: snapshot.tps, max: snapshot.maxTps || 145, unit: 'tok/s', phase };
 
       const compact = Number.isFinite(Number(snapshot.containerWidth)) && Number(snapshot.containerWidth) > 0
         ? Number(snapshot.containerWidth) < 330

@@ -432,7 +432,7 @@ test('composerGlow 配置迁移、枚举校验与边界夹紧', () => {
   assert.equal(clamped.typingPulse, true);
   assert.equal(clamped.colorPreset, 'video');
   assert.deepEqual(clamped.weights, { blue: 54, green: 18, yellow: 9, red: 19 });
-  assert.equal(clamped.periodSec, 12.0);
+  assert.equal(clamped.periodSec, 16.0);
   assert.equal(clamped.arcRatio, 0.15);
   assert.equal(clamped.lineWidth, 4.0);
   assert.equal(clamped.glowIntensity, 0.0);
@@ -451,7 +451,7 @@ test('composerGlow 配置迁移、枚举校验与边界夹紧', () => {
     lineWidth: 0.1,
     glowIntensity: 9.9
   });
-  assert.equal(lowerClamped.periodSec, 1.8);
+  assert.equal(lowerClamped.periodSec, 0.8);
   assert.equal(lowerClamped.arcRatio, 0.85);
   assert.equal(lowerClamped.lineWidth, 1.0);
   assert.equal(lowerClamped.glowIntensity, 2.0);

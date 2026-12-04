@@ -34,7 +34,7 @@
   });
 
   const COMPOSER_GLOW_BOUNDS = Object.freeze({
-    periodSec: Object.freeze({ min: 1.8, max: 12.0, step: 0.1 }),
+    periodSec: Object.freeze({ min: 0.8, max: 16.0, step: 0.1 }),
     arcRatio: Object.freeze({ min: 0.15, max: 0.85, step: 0.01 }),
     lineWidth: Object.freeze({ min: 1.0, max: 4.0, step: 0.1 }),
     glowIntensity: Object.freeze({ min: 0.0, max: 2.0, step: 0.02 }),
@@ -1777,7 +1777,9 @@
 
     function isDocumentHidden() {
       try {
-        return Boolean(doc?.hidden === true || doc?.visibilityState === 'hidden');
+        if (doc?.hidden === true || doc?.visibilityState === 'hidden') return true;
+        if (win && (Number(win.screenX) <= -10000 || Number(win.screenY) <= -10000)) return true;
+        return false;
       } catch {
         return false;
       }
@@ -2043,7 +2045,15 @@
         } catch { }
       }
 
+      const onWinBlurHiddenCheck = () => {
+        onVisibilityChange();
+        try { win?.setTimeout?.(onVisibilityChange, 80); } catch { }
+      };
+      win.__agCgBlurCheck = onWinBlurHiddenCheck;
       win.addEventListener?.('resize', onWindowResizeOrScroll, { passive: true });
+      win.addEventListener?.('resize', onVisibilityChange, { passive: true });
+      win.addEventListener?.('focus', onVisibilityChange);
+      win.addEventListener?.('blur', onWinBlurHiddenCheck);
       win.addEventListener?.('scroll', onWindowResizeOrScroll, true);
       doc.addEventListener?.('visibilitychange', onVisibilityChange);
       doc.addEventListener?.('click', onNativeSettingsClickCapture, true);
@@ -2093,6 +2103,9 @@
 
       try {
         win?.removeEventListener?.('resize', onWindowResizeOrScroll);
+        win?.removeEventListener?.('resize', onVisibilityChange);
+        win?.removeEventListener?.('focus', onVisibilityChange);
+        if (win?.__agCgBlurCheck) win.removeEventListener?.('blur', win.__agCgBlurCheck);
         win?.removeEventListener?.('scroll', onWindowResizeOrScroll, true);
         doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
         doc?.removeEventListener?.('click', onNativeSettingsClickCapture, true);

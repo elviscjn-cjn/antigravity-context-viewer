@@ -173,7 +173,7 @@
       display: none !important;
     }
 
-    :host([data-window-active="false"]) *,
+    :host([data-page-hidden="true"]) *,
     :host([data-marketplace-active="true"]) * {
       animation-play-state: paused !important;
     }

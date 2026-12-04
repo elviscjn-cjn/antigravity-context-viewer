@@ -22,7 +22,12 @@ const {
   beginAccountQuotaRefreshMotion,
   completeAccountQuotaRefreshMotion,
   buildAccountQuotaBarsSpec,
-  formatHumanPoolTitle
+  formatHumanPoolTitle,
+  SETTINGS_SUBPAGES,
+  resolveSubpageForSection,
+  setContextSettingsView,
+  buildPluginSettingsSearchIndex,
+  matchPluginSettingsSearch
 } = (function () {
   'use strict';
 
@@ -189,8 +194,9 @@ const {
   scrollbar-gutter: stable;
   background: transparent;
   color: var(--foreground, #ececef);
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--ag-host-font-family, inherit);
   font-size: 13px;
+  font-weight: 400;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   -webkit-app-region: no-drag;
@@ -347,8 +353,8 @@ svg[hidden] {
 
 .ag-ns-title {
   margin: 0;
-  font-size: 20px;
-  font-weight: 600;
+  font-size: 22px;
+  font-weight: 500;
   line-height: 1.3;
   letter-spacing: -0.015em;
   color: var(--ag-ns-text-primary);
@@ -360,6 +366,7 @@ svg[hidden] {
 .ag-ns-subtitle {
   margin: 4px 0 0;
   font-size: 13px;
+  font-weight: 400;
   line-height: 1.45;
   color: var(--ag-ns-text-muted);
 }
@@ -382,10 +389,10 @@ svg[hidden] {
 
 .ag-ns-group-title {
   margin: 0 0 8px 2px;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   line-height: 1.4;
-  color: var(--ag-ns-text-muted);
+  color: var(--ag-ns-text-primary);
 }
 
 .ag-ns-card {
@@ -454,15 +461,16 @@ svg[hidden] {
 }
 
 .ag-ns-row-title {
-  font-size: 13.5px;
-  font-weight: 500;
-  line-height: 1.38;
+  font-size: 14px;
+  font-weight: 450;
+  line-height: 1.4;
   color: var(--ag-ns-text-primary);
 }
 
 .ag-ns-row-desc {
   margin-top: 2px;
-  font-size: 12px;
+  font-size: 12.5px;
+  font-weight: 400;
   line-height: 1.45;
   color: var(--ag-ns-text-muted);
   word-break: break-word;
@@ -2363,24 +2371,258 @@ svg[hidden] {
   .ag-cg-slider-grid { grid-template-columns: 1fr; }
   .ag-cg-range-wrap { width: 100%; min-width: 0; }
 }
+/* Context Viewer 分类目录、子页导航栏与搜索命中柔和聚焦环 */
+.ag-ns-hub-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ag-ns-hub-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 15px;
+  border-radius: 11px;
+  border: 1px solid var(--ag-ns-border-card);
+  background: var(--ag-ns-bg-card);
+  color: var(--ag-ns-text-primary);
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.ag-ns-hub-item:hover {
+  background: var(--ag-ns-bg-btn-hover);
+  border-color: var(--ag-ns-border-control);
+}
+.ag-ns-hub-item:focus-visible {
+  outline: 2px solid var(--ag-ns-accent, var(--primary, #3274f6));
+  outline-offset: 2px;
+}
+.ag-ns-hub-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.ag-ns-hub-item-title {
+  font-size: 14px;
+  font-weight: 450;
+  color: var(--ag-ns-text-primary);
+  line-height: 1.4;
+}
+.ag-ns-hub-item-desc {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--ag-ns-text-muted);
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ag-ns-hub-item-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.ag-ns-hub-count {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--ag-ns-text-muted);
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--ag-ns-border-divider);
+  background: var(--ag-ns-bg-inset);
+  white-space: nowrap;
+}
+.ag-ns-hub-chevron {
+  width: 15px;
+  height: 15px;
+  color: var(--ag-ns-text-muted);
+  flex: none;
+}
+.ag-ns-subpage-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.ag-ns-subpage-bar[hidden] {
+  display: none !important;
+}
+.ag-ns-subpage-nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ag-ns-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ag-ns-border-control);
+  background: var(--ag-ns-bg-btn);
+  color: var(--ag-ns-text-primary);
+  font-size: 12.5px;
+  font-weight: 450;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.ag-ns-back-btn:hover {
+  background: var(--ag-ns-bg-btn-hover);
+  border-color: var(--ag-ns-border-control);
+}
+.ag-ns-back-btn:focus-visible {
+  outline: 2px solid var(--ag-ns-accent, var(--primary, #3274f6));
+  outline-offset: 2px;
+}
+.ag-ns-breadcrumb {
+  font-size: 12px;
+  color: var(--ag-ns-text-muted);
+  user-select: none;
+}
+.ag-ns-search-focus {
+  border-radius: 10px !important;
+  box-shadow: 0 0 0 1px var(--ag-ns-border-control), 0 0 0 3px color-mix(in srgb, var(--ag-ns-accent, var(--primary, #3274f6)) 62%, transparent) !important;
+  transition: box-shadow 260ms ease !important;
+}
+.ag-ns-group[hidden],
+.ag-ns-hub[hidden],
+#ag-ns-header-hub[hidden] {
+  display: none !important;
+}
 ` + (typeof AG_UI_FEEDBACK_CSS === 'string' ? ('\n' + AG_UI_FEEDBACK_CSS) : '');
   }
 
   function buildNativeSettingsPageHtml() {
     return `
-<section id="ag-ns-root" class="ag-ns-page" aria-label="Context Meter 设置">
-  <header class="ag-ns-header">
+<section id="ag-ns-root" class="ag-ns-page" aria-label="Context Viewer 设置" data-i18n-aria="ns.settings.aria" data-ag-ns-view="hub">
+  <header id="ag-ns-header-hub" class="ag-ns-header">
     <div class="ag-ns-title-wrap">
-      <h1 id="ag-ns-title" class="ag-ns-title">Context Meter</h1>
-      <p id="ag-ns-subtitle" class="ag-ns-subtitle" data-i18n="hostSettings.subtitle">与插件共享状态 · 在此查看前后台版本、在线更新与常用开关</p>
+      <h1 id="ag-ns-title" class="ag-ns-title">Context Viewer</h1>
+      <p id="ag-ns-subtitle" class="ag-ns-subtitle" data-i18n="hostSettings.subtitle">按功能分类浏览插件设置，或通过左侧搜索框直达任意开关与参数</p>
     </div>
   </header>
 
-  <!-- 1. 外观与主题 -->
-  <div id="ag-ns-sec-appearance" class="ag-ns-group" data-section-id="ui-slim-prefs-card">
+  <div id="ag-ns-subpage-bar" class="ag-ns-subpage-bar" hidden>
+    <div class="ag-ns-subpage-nav">
+      <button type="button" id="ag-ns-btn-back-hub" class="ag-ns-back-btn" data-ag-ns-back-hub="true">
+        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 3.5 6 8l4.5 4.5"/></svg>
+        <span data-i18n="ns.cat.back">返回 Context Viewer</span>
+      </button>
+      <span id="ag-ns-breadcrumb" class="ag-ns-breadcrumb">Context Viewer</span>
+    </div>
+    <h1 id="ag-ns-subpage-title" class="ag-ns-title">Context Viewer</h1>
+  </div>
+
+  <!-- 分类目录总览 -->
+  <div id="ag-ns-hub" class="ag-ns-hub">
+    <div id="ag-ns-hub-list" class="ag-ns-hub-list" role="list">
+      <button type="button" id="ag-ns-cat-appearance" class="ag-ns-hub-item" data-ag-ns-cat="appearance" role="listitem">
+        <span class="ag-ns-hub-item-main">
+          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.appearance.title">外观与语言</span>
+          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.appearance.desc">客户端与插件主题、CLI 图标颜色、自定义指标色值、界面语言与品牌文字</span>
+        </span>
+        <span class="ag-ns-hub-item-right">
+          <span class="ag-ns-hub-count" data-ag-ns-cat-count="appearance">6</span>
+          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+      <button type="button" id="ag-ns-cat-topbar" class="ag-ns-hub-item" data-ag-ns-cat="topbar" role="listitem">
+        <span class="ag-ns-hub-item-main">
+          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.topbar.title">顶栏与胶囊</span>
+          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.topbar.desc">主窗五槽位胶囊、右上角用量呈现、读数字号、顶栏径向展开与悬浮圆环</span>
+        </span>
+        <span class="ag-ns-hub-item-right">
+          <span class="ag-ns-hub-count" data-ag-ns-cat-count="topbar">5</span>
+          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+      <button type="button" id="ag-ns-cat-session" class="ag-ns-hub-item" data-ag-ns-cat="session" role="listitem">
+        <span class="ag-ns-hub-item-main">
+          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.session.title">会话与面板</span>
+          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.session.desc">四视角切换、个人用量主页、状态胶囊、面板停靠位置、辅助栏快捷键与下一句预测</span>
+        </span>
+        <span class="ag-ns-hub-item-right">
+          <span class="ag-ns-hub-count" data-ag-ns-cat-count="session">9</span>
+          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+      <button type="button" id="ag-ns-cat-bottombar" class="ag-ns-hub-item" data-ag-ns-cat="bottombar" role="listitem">
+        <span class="ag-ns-hub-item-main">
+          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.bottombar.title">底栏与回复统计</span>
+          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.bottombar.desc">底栏状态条、底栏径向展开、对齐方式、每轮回复尾标、速率口径、字号与对比度</span>
+        </span>
+        <span class="ag-ns-hub-item-right">
+          <span class="ag-ns-hub-count" data-ag-ns-cat-count="bottombar">7</span>
+          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+      <button type="button" id="ag-ns-cat-accounts" class="ag-ns-hub-item" data-ag-ns-cat="accounts" role="listitem">
+        <span class="ag-ns-hub-item-main">
+          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.accounts.title">账号、额度与费用</span>
+          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.accounts.desc">自动查询额度与间隔、每轮额度统计、订阅档位、账单地区、显示货币与看板直达</span>
+        </span>
+        <span class="ag-ns-hub-item-right">
+          <span class="ag-ns-hub-count" data-ag-ns-cat-count="accounts">6</span>
+          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+      <button type="button" id="ag-ns-cat-compaction" class="ag-ns-hub-item" data-ag-ns-cat="compaction" role="listitem">
+        <span class="ag-ns-hub-item-main">
+          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.compaction.title">压缩与回答规则</span>
+          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.compaction.desc">压缩后恢复、阈值自动发送压缩、Auto 智能审批护栏、提示词档位与中文会话标题</span>
+        </span>
+        <span class="ag-ns-hub-item-right">
+          <span class="ag-ns-hub-count" data-ag-ns-cat-count="compaction">5</span>
+          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+      <button type="button" id="ag-ns-cat-glow" class="ag-ns-hub-item" data-ag-ns-cat="glow" role="listitem">
+        <span class="ag-ns-hub-item-main">
+          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.glow.title">输入框流光</span>
+          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.glow.desc">聊天输入框边缘四色流光、样式、触发时机、流动速度、色彩预设与高级光学参数</span>
+        </span>
+        <span class="ag-ns-hub-item-right">
+          <span class="ag-ns-hub-count" data-i18n="ns.cat.openIndependent">独立页</span>
+          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+      <button type="button" id="ag-ns-cat-network" class="ag-ns-hub-item" data-ag-ns-cat="network" role="listitem">
+        <span class="ag-ns-hub-item-main">
+          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.network.title">网络与代理</span>
+          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.network.desc">本地免 TUN 代理开关、代理地址配置与连通性测试</span>
+        </span>
+        <span class="ag-ns-hub-item-right">
+          <span class="ag-ns-hub-count" data-ag-ns-cat-count="network">2</span>
+          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+      <button type="button" id="ag-ns-cat-updates" class="ag-ns-hub-item" data-ag-ns-cat="updates" role="listitem">
+        <span class="ag-ns-hub-item-main">
+          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.updates.title">更新、恢复与诊断</span>
+          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.updates.desc">版本与在线更新、自动检查、测试版通道、安装路径、自动恢复、诊断导出与清理缓存</span>
+        </span>
+        <span class="ag-ns-hub-item-right">
+          <span class="ag-ns-hub-count" data-ag-ns-cat-count="updates">7</span>
+          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 子页 1：外观与语言 -->
+  <div id="ag-ns-sec-appearance" class="ag-ns-group" data-section-id="ui-slim-prefs-card" data-ag-ns-subpage="appearance" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.appearance">外观与主题</h2>
     <div class="ag-ns-card">
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-theme-mode" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.themeMode.title">插件与客户端主题</div>
           <div id="ag-ns-theme-desc" class="ag-ns-row-desc" data-i18n="ns.themeMode.desc">选择浅色或深色将同步整个 Antigravity 客户端，选择跟随宿主则还原宿主控制</div>
@@ -2418,7 +2660,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-custom-colors" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.colors.title">指标与背景颜色自定义</div>
           <div class="ag-ns-row-desc" data-i18n="ns.colors.desc">自定义面板背景、上下文圆环、速率与 Token 色值</div>
@@ -2499,8 +2741,8 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 2. 顶栏 -->
-  <div id="ag-ns-sec-topbar" class="ag-ns-group" data-group-area="topbar">
+  <!-- 子页 2：顶栏与胶囊 -->
+  <div id="ag-ns-sec-topbar" class="ag-ns-group" data-group-area="topbar" data-ag-ns-subpage="topbar" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.topbar">顶栏</h2>
     <div class="ag-ns-card">
       <div id="ag-ns-row-main-capsule-enabled" class="ag-ns-row is-switch-row" data-switch-row="mainCapsuleEnabled">
@@ -2532,8 +2774,8 @@ svg[hidden] {
 
       <div id="ag-ns-row-capsule-metric-font-size" class="ag-ns-row">
         <div class="ag-ns-row-text">
-          <div id="ag-ns-title-capsuleMetricFontSize" class="ag-ns-row-title">五槽位胶囊读数字号</div>
-          <div id="ag-ns-desc-capsuleMetricFontSize" class="ag-ns-row-desc">独立调节五槽位胶囊中生成速度（tok/s）与首字等待时间（TTFT）的实际像素字号（8–14px），保留图标在上、数字在下，不影响底栏与回复尾标</div>
+          <div id="ag-ns-title-capsuleMetricFontSize" class="ag-ns-row-title" data-i18n="ns.capsuleFontSize.title">五槽位胶囊读数字号</div>
+          <div id="ag-ns-desc-capsuleMetricFontSize" class="ag-ns-row-desc" data-i18n="ns.capsuleFontSize.desc">独立调节五槽位胶囊中生成速度（tok/s）与首字等待时间（TTFT）的实际像素字号（8–14px），保留图标在上、数字在下，不影响底栏与回复尾标</div>
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-px-control">
@@ -2574,7 +2816,13 @@ svg[hidden] {
           </div>
         </div>
       </div>
+    </div>
+  </div>
 
+  <!-- 子页 3：会话与面板 -->
+  <div id="ag-ns-sec-session" class="ag-ns-group" data-group-area="session" data-ag-ns-subpage="session" hidden>
+    <h2 class="ag-ns-group-title" data-i18n="ns.cat.session.title">会话与面板</h2>
+    <div class="ag-ns-card">
       <div id="ag-ns-row-session-four-views-enabled" class="ag-ns-row is-switch-row" data-switch-row="sessionFourViewsEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-sessionFourViewsEnabled" class="ag-ns-row-title">会话内四视角切换</div>
@@ -2628,7 +2876,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-panel-dock-mode" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-panelDockMode" class="ag-ns-row-title" data-i18n="ns.panelDockMode.title">面板显示位置</div>
           <div id="ag-ns-desc-panelDockMode" class="ag-ns-row-desc" data-i18n="ns.panelDockMode.desc">切换详情面板打开时的承载容器</div>
@@ -2681,11 +2929,11 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 3. 底栏 -->
-  <div id="ag-ns-sec-bottombar" class="ag-ns-group" data-group-area="bottombar">
+  <!-- 子页 4：底栏与回复统计 -->
+  <div id="ag-ns-sec-bottombar" class="ag-ns-group" data-group-area="bottombar" data-ag-ns-subpage="bottombar" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.bottombar">底栏</h2>
     <div class="ag-ns-card">
-      <div class="ag-ns-row is-switch-row" data-switch-row="showComposerBar">
+      <div id="ag-ns-row-show-composer-bar" class="ag-ns-row is-switch-row" data-switch-row="showComposerBar">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-showComposerBar" class="ag-ns-row-title" data-i18n="ns.showComposerBar.title">底栏状态条</div>
           <div id="ag-ns-desc-showComposerBar" class="ag-ns-row-desc" data-i18n="ns.showComposerBar.desc">在输入框底部展示当前上下文、速率、缓存命中与额度摘要</div>
@@ -2698,7 +2946,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row is-switch-row" data-switch-row="radialBottombar">
+      <div id="ag-ns-row-radial-bottombar" class="ag-ns-row is-switch-row" data-switch-row="radialBottombar">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-radialBottombar" class="ag-ns-row-title" data-i18n="settings.radial.bottombar.title">底栏径向展开</div>
           <div id="ag-ns-radialBottombar-desc" class="ag-ns-row-desc" data-i18n="ns.radialBottombar.desc">点击底栏上下文入口原地收缩为正圆并向上展开 180° 扇形</div>
@@ -2707,57 +2955,6 @@ svg[hidden] {
           <div class="ag-ns-switch-wrap">
             <span id="ag-ns-status-radialBottombar" class="ag-ns-switch-state" data-ag-ns-sw-status="radialBottombar" aria-live="polite" hidden></span>
             <button type="button" id="ag-ns-sw-radialBottombar" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="radialBottombar" aria-labelledby="ag-ns-title-radialBottombar" aria-describedby="ag-ns-radialBottombar-desc"></button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 4. 悬浮圆环 -->
-  <div id="ag-ns-sec-floating" class="ag-ns-group" data-group-area="floating">
-    <h2 class="ag-ns-group-title" data-i18n="ns.group.floating">悬浮圆环</h2>
-    <div class="ag-ns-card">
-      <div class="ag-ns-row is-switch-row" data-switch-row="radialOrb">
-        <div class="ag-ns-row-text">
-          <div id="ag-ns-title-radialOrb" class="ag-ns-row-title" data-i18n="settings.radial.orb.title">悬浮圆环</div>
-          <div id="ag-ns-desc-radialOrb" class="ag-ns-row-desc" data-i18n="ns.radialOrb.desc">窗口顶层可拖拽悬浮球，点击展开 360° 六瓣花环</div>
-        </div>
-        <div class="ag-ns-control">
-          <div class="ag-ns-switch-wrap">
-            <span id="ag-ns-status-radialOrb" class="ag-ns-switch-state" data-ag-ns-sw-status="radialOrb" aria-live="polite" hidden></span>
-            <button type="button" id="ag-ns-sw-radialOrb" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="radialOrb" aria-labelledby="ag-ns-title-radialOrb" aria-describedby="ag-ns-desc-radialOrb"></button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 5. 统计显示 -->
-  <div id="ag-ns-sec-interaction" class="ag-ns-group" data-section-id="ctx-prefs-group-display" data-group-area="stats">
-    <h2 class="ag-ns-group-title" data-i18n="ns.group.stats">统计显示</h2>
-    <div class="ag-ns-card">
-      <div class="ag-ns-row is-switch-row" data-switch-row="showTurnFooter">
-        <div class="ag-ns-row-text">
-          <div id="ag-ns-title-showTurnFooter" class="ag-ns-row-title" data-i18n="settings.turnFooter.label">每轮回复尾部统计</div>
-          <div id="ag-ns-desc-showTurnFooter" class="ag-ns-row-desc" data-i18n="ns.turnFooter.desc">在助手回复操作栏末尾显示本轮模型、用量与耗时微标</div>
-        </div>
-        <div class="ag-ns-control">
-          <div class="ag-ns-switch-wrap">
-            <span id="ag-ns-status-showTurnFooter" class="ag-ns-switch-state" data-ag-ns-sw-status="showTurnFooter" aria-live="polite" hidden></span>
-            <button type="button" id="ag-ns-sw-showTurnFooter" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="showTurnFooter" aria-labelledby="ag-ns-title-showTurnFooter" aria-describedby="ag-ns-desc-showTurnFooter"></button>
-          </div>
-        </div>
-      </div>
-
-      <div class="ag-ns-row">
-        <div class="ag-ns-row-text">
-          <div id="ag-ns-title-speedDisplayMode" class="ag-ns-row-title" data-i18n="ns.speedMode.title">实时速度显示口径</div>
-          <div id="ag-ns-desc-speedDisplayMode" class="ag-ns-row-desc" data-i18n="ns.speedMode.desc">切换顶栏、当前会话与回复尾标的速率口径，独立速度对比页口径保持不变</div>
-        </div>
-        <div class="ag-ns-control">
-          <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-speedDisplayMode" aria-describedby="ag-ns-desc-speedDisplayMode" data-ag-ns-seg="speedDisplayMode">
-            <button type="button" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="stream" data-i18n="ns.speedMode.streaming">累计流式</button>
-            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="e2e" data-i18n="ns.speedMode.e2e">端到端</button>
           </div>
         </div>
       </div>
@@ -2775,8 +2972,59 @@ svg[hidden] {
           </div>
         </div>
       </div>
+    </div>
+  </div>
 
-      <div class="ag-ns-row">
+  <!-- 悬浮圆环（归属顶栏与胶囊子页） -->
+  <div id="ag-ns-sec-floating" class="ag-ns-group" data-group-area="floating" data-ag-ns-subpage="topbar" hidden>
+    <h2 class="ag-ns-group-title" data-i18n="ns.group.floating">悬浮圆环</h2>
+    <div class="ag-ns-card">
+      <div id="ag-ns-row-radial-orb" class="ag-ns-row is-switch-row" data-switch-row="radialOrb">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-radialOrb" class="ag-ns-row-title" data-i18n="settings.radial.orb.title">悬浮圆环</div>
+          <div id="ag-ns-desc-radialOrb" class="ag-ns-row-desc" data-i18n="ns.radialOrb.desc">窗口顶层可拖拽悬浮球，点击展开 360° 六瓣花环</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-radialOrb" class="ag-ns-switch-state" data-ag-ns-sw-status="radialOrb" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-radialOrb" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="radialOrb" aria-labelledby="ag-ns-title-radialOrb" aria-describedby="ag-ns-desc-radialOrb"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 统计显示（归属底栏与回复统计子页） -->
+  <div id="ag-ns-sec-interaction" class="ag-ns-group" data-section-id="ctx-prefs-group-display" data-group-area="stats" data-ag-ns-subpage="bottombar" hidden>
+    <h2 class="ag-ns-group-title" data-i18n="ns.group.stats">统计显示</h2>
+    <div class="ag-ns-card">
+      <div id="ag-ns-row-show-turn-footer" class="ag-ns-row is-switch-row" data-switch-row="showTurnFooter">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-showTurnFooter" class="ag-ns-row-title" data-i18n="settings.turnFooter.label">每轮回复尾部统计</div>
+          <div id="ag-ns-desc-showTurnFooter" class="ag-ns-row-desc" data-i18n="ns.turnFooter.desc">在助手回复操作栏末尾显示本轮模型、用量与耗时微标</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-showTurnFooter" class="ag-ns-switch-state" data-ag-ns-sw-status="showTurnFooter" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-showTurnFooter" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="showTurnFooter" aria-labelledby="ag-ns-title-showTurnFooter" aria-describedby="ag-ns-desc-showTurnFooter"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-speed-display-mode" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-speedDisplayMode" class="ag-ns-row-title" data-i18n="ns.speedMode.title">实时速度显示口径</div>
+          <div id="ag-ns-desc-speedDisplayMode" class="ag-ns-row-desc" data-i18n="ns.speedMode.desc">切换顶栏、当前会话与回复尾标的速率口径，独立速度对比页口径保持不变</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-speedDisplayMode" aria-describedby="ag-ns-desc-speedDisplayMode" data-ag-ns-seg="speedDisplayMode">
+            <button type="button" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="stream" data-i18n="ns.speedMode.streaming">累计流式</button>
+            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="e2e" data-i18n="ns.speedMode.e2e">端到端</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-bar-font-scale" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-barFontScale" class="ag-ns-row-title" data-i18n="ns.barFontScale.title">底栏与回复尾标字号</div>
           <div id="ag-ns-desc-barFontScale" class="ag-ns-row-desc" data-i18n="ns.barFontScale.desc">调节底栏状态条与助手回复尾部统计的字号档位</div>
@@ -2790,7 +3038,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-footer-contrast" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-footerContrast" class="ag-ns-row-title" data-i18n="ns.footerContrast.title">回复尾标对比度</div>
           <div id="ag-ns-desc-footerContrast" class="ag-ns-row-desc" data-i18n="ns.footerContrast.desc">浅色高分屏下可切换增强对比度以提升可读性</div>
@@ -2802,8 +3050,14 @@ svg[hidden] {
           </div>
         </div>
       </div>
+    </div>
+  </div>
 
-      <div class="ag-ns-row is-switch-row" data-switch-row="autoQuotaRefreshEnabled">
+  <!-- 子页 5：账号、额度与费用（额度查询与看板直达） -->
+  <div id="ag-ns-sec-quota-prefs" class="ag-ns-group" data-group-area="accounts" data-ag-ns-subpage="accounts" hidden>
+    <h2 class="ag-ns-group-title" data-i18n="accountsPage.navLabel">账号与额度</h2>
+    <div class="ag-ns-card">
+      <div id="ag-ns-row-auto-quota-refresh" class="ag-ns-row is-switch-row" data-switch-row="autoQuotaRefreshEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-autoQuotaRefreshEnabled" class="ag-ns-row-title" data-i18n="ns.autoQuota.title">自动查询额度</div>
           <div id="ag-ns-desc-autoQuotaRefreshEnabled" class="ag-ns-row-desc" data-i18n="ns.autoQuota.desc">关闭后所有自动查询一律使用缓存，仅手动点击刷新时查询，降低频繁请求风控风险</div>
@@ -2843,7 +3097,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-shortcuts" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.shortcuts.title">账号与数据面板直达</div>
           <div class="ag-ns-row-desc" data-i18n="ns.shortcuts.desc">账号与规则已迁移至左侧同级账号与额度页，额度看板与历史用量可由此快速打开</div>
@@ -2857,11 +3111,11 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 6. 实验功能 · 额外消耗额度 -->
-  <div id="ag-ns-sec-experimental" class="ag-ns-group" data-group-area="experimental">
+  <!-- 实验功能 · 额外消耗额度（归属会话与面板子页） -->
+  <div id="ag-ns-sec-experimental" class="ag-ns-group" data-group-area="experimental" data-ag-ns-subpage="session" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.experimental">实验功能 · 额外消耗额度</h2>
     <div class="ag-ns-card">
-      <div class="ag-ns-row is-switch-row" data-switch-row="nextPromptEnabled">
+      <div id="ag-ns-row-next-prompt" class="ag-ns-row is-switch-row" data-switch-row="nextPromptEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-nextPromptEnabled" class="ag-ns-row-title" data-i18n="settings.nextPrompt.label">下一句预测建议</div>
           <div id="ag-ns-desc-nextPromptEnabled" class="ag-ns-row-desc" data-i18n="ns.nextPrompt.desc">默认关闭 · 开启后每轮结束会调用当前账号模型并消耗额外额度，按 Tab 填入草稿</div>
@@ -2876,11 +3130,11 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 5. 客户端界面语言与品牌 -->
-  <div id="ag-ns-sec-i18n" class="ag-ns-group" data-section-id="client-brand-lang-card">
+  <!-- 客户端界面语言与品牌（归属外观与语言子页） -->
+  <div id="ag-ns-sec-i18n" class="ag-ns-group" data-section-id="client-brand-lang-card" data-ag-ns-subpage="appearance" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.i18n">客户端界面语言与品牌</h2>
     <div class="ag-ns-card">
-      <div class="ag-ns-row ag-ns-row-stack">
+      <div id="ag-ns-row-client-lang" class="ag-ns-row ag-ns-row-stack">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="ns.clientLang.title">Antigravity 客户端界面语言</div>
@@ -2898,7 +3152,7 @@ svg[hidden] {
         <div id="ag-ns-client-lang-feedback" class="ag-ns-note-box" hidden></div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-brand-title" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.brand.title">左上角品牌文字显示</div>
           <div id="ag-ns-brand-desc" class="ag-ns-row-desc" data-i18n="ns.brand.desc">仅作用于宿主左上角品牌位，不影响插件面板语言</div>
@@ -2912,10 +3166,10 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-panel-lang" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.panelLang.title">插件面板语言</div>
-          <div class="ag-ns-row-desc" data-i18n="ns.panelLang.desc">仅控制 Context Meter 面板与设置语言，不随宿主界面切换</div>
+          <div class="ag-ns-row-desc" data-i18n="ns.panelLang.desc">仅控制 Context Viewer 面板与设置语言，不随宿主界面切换</div>
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-seg" role="radiogroup" data-ag-ns-seg="panelLanguage">
@@ -2928,11 +3182,11 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 6. 压缩恢复与回答规则 -->
-  <div id="ag-ns-sec-enhance" class="ag-ns-group" data-section-id="rehydrate-hook-card">
+  <!-- 子页 6：压缩与回答规则 -->
+  <div id="ag-ns-sec-enhance" class="ag-ns-group" data-section-id="rehydrate-hook-card" data-ag-ns-subpage="compaction" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.enhance">压缩恢复与回答规则</h2>
     <div class="ag-ns-card">
-      <div class="ag-ns-row ag-ns-row-stack">
+      <div id="ag-ns-row-rehydrate" class="ag-ns-row ag-ns-row-stack">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="rehydrate.card.title">改善 AGY 有损压缩</div>
@@ -2960,7 +3214,7 @@ svg[hidden] {
         <div id="ag-ns-rehydrate-feedback" class="ag-ns-inline-feedback" role="status" aria-live="polite"></div>
       </div>
 
-      <div class="ag-ns-row is-switch-row" data-switch-row="autoCompactEnabled">
+      <div id="ag-ns-row-auto-compact" class="ag-ns-row is-switch-row" data-switch-row="autoCompactEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-autoCompactEnabled" class="ag-ns-row-title" data-i18n="ns.autoCompact.title">达到阈值时自动发送压缩命令</div>
           <div id="ag-ns-autocompact-desc" class="ag-ns-row-desc" data-i18n="ns.autoCompact.desc">默认关闭 · 独立于压缩后恢复，停用上方恢复卡时会同步关闭此开关</div>
@@ -2974,7 +3228,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row ag-ns-row-stack">
+      <div id="ag-ns-row-autoguard" class="ag-ns-row ag-ns-row-stack">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="autoguard.card.title">🛡️ Auto 智能审批护栏 · Win10 可用</div>
@@ -2996,7 +3250,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row ag-ns-row-stack">
+      <div id="ag-ns-row-enhance-prompt" class="ag-ns-row ag-ns-row-stack">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="enhance.prompt.title">回答与工具使用规则</div>
@@ -3019,7 +3273,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row is-switch-row" data-switch-row="enhanceChineseTitle">
+      <div id="ag-ns-row-enhance-chinese-title" class="ag-ns-row is-switch-row" data-switch-row="enhanceChineseTitle">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-enhanceChineseTitle" class="ag-ns-row-title" data-i18n="enhance.titlePatch.label">自动生成简体中文会话标题</div>
           <div id="ag-ns-desc-enhanceChineseTitle" class="ag-ns-row-desc" data-i18n="ns.enhanceTitle.desc">等长替换会话命名提示词，支持随时恢复英文</div>
@@ -3034,11 +3288,11 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 7. 免 TUN 代理与网络 -->
-  <div id="ag-ns-sec-proxy" class="ag-ns-group" data-section-id="proxy-notun-drawer">
+  <!-- 子页 7：网络与代理 -->
+  <div id="ag-ns-sec-proxy" class="ag-ns-group" data-section-id="proxy-notun-drawer" data-ag-ns-subpage="network" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.proxy">免 TUN 代理与网络</h2>
     <div class="ag-ns-card">
-      <div class="ag-ns-row is-switch-row" data-switch-row="proxyEnabled">
+      <div id="ag-ns-row-proxy-enabled" class="ag-ns-row is-switch-row" data-switch-row="proxyEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-proxyEnabled" class="ag-ns-row-title" data-i18n="ns.proxyEnabled.title">启用本地免 TUN 代理</div>
           <div id="ag-ns-proxy-desc" class="ag-ns-row-desc" data-i18n="ns.proxyEnabled.desc">无需开启系统级虚拟网卡即可接管模型请求</div>
@@ -3052,7 +3306,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-proxy-url" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.proxyUrl.title">代理地址</div>
           <div class="ag-ns-row-desc" data-i18n="ns.proxyUrl.desc">填写本地 HTTP 或 SOCKS5 代理端口</div>
@@ -3066,11 +3320,11 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 8. 订阅与费用估算 -->
-  <div id="ag-ns-sec-billing" class="ag-ns-group" data-section-id="settings-billing-card">
+  <!-- 订阅与费用估算（归属账号、额度与费用子页） -->
+  <div id="ag-ns-sec-billing" class="ag-ns-group" data-section-id="settings-billing-card" data-ag-ns-subpage="accounts" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.billing">订阅与费用估算</h2>
     <div class="ag-ns-card">
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-plan-tier" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.planTier.title">订阅档位</div>
           <div id="ag-ns-billing-rate-desc" class="ag-ns-row-desc" data-i18n="ns.planTier.desc">用于计算月度额度与单次会话成本参考</div>
@@ -3088,7 +3342,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-billing-region-currency" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.billingRegion.title">账单地区与显示货币</div>
           <div class="ag-ns-row-desc" data-i18n="ns.billingRegion.desc">按所选地区参考定价与汇率折算估算金额</div>
@@ -3123,11 +3377,11 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 9. 版本更新与宿主路径 -->
-  <div id="ag-ns-sec-update" class="ag-ns-group" data-section-id="settings-about-update-card">
+  <!-- 子页 8：更新、恢复与诊断 -->
+  <div id="ag-ns-sec-update" class="ag-ns-group" data-section-id="settings-about-update-card" data-ag-ns-subpage="updates" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.update">版本更新与宿主路径</h2>
     <div class="ag-ns-card">
-      <div class="ag-ns-row ag-ns-row-stack">
+      <div id="ag-ns-row-version-update" class="ag-ns-row ag-ns-row-stack">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div class="ag-ns-row-text">
             <div id="ag-hs-sec-version" class="ag-ns-row-title" data-i18n="hostSettings.sec.version">插件版本与运行状态</div>
@@ -3163,7 +3417,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row is-switch-row" data-switch-row="autoCheckUpdate">
+      <div id="ag-ns-row-auto-check-update" class="ag-ns-row is-switch-row" data-switch-row="autoCheckUpdate">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-autoCheckUpdate" class="ag-ns-row-title" data-i18n="ns.autoCheckUpdate.title">启动时自动检查更新但不自动安装</div>
           <div id="ag-ns-desc-autoCheckUpdate" class="ag-ns-row-desc" data-i18n="ns.autoCheckUpdate.desc">发现新版本时仅在界面内提示</div>
@@ -3176,7 +3430,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row is-switch-row" data-switch-row="betaChannel">
+      <div id="ag-ns-row-beta-channel" class="ag-ns-row is-switch-row" data-switch-row="betaChannel">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-betaChannel" class="ag-ns-row-title" data-i18n="hostSettings.beta.label">接收预发布测试版本</div>
           <div id="ag-ns-desc-betaChannel" class="ag-ns-row-desc" data-i18n="hostSettings.beta.desc">开启后检查更新可获取 Beta 通道版本</div>
@@ -3231,11 +3485,11 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 10. 本地数据与诊断 -->
-  <div id="ag-ns-sec-data" class="ag-ns-group" data-section-id="settings-diag-card">
+  <!-- 本地数据与诊断（归属更新、恢复与诊断子页） -->
+  <div id="ag-ns-sec-data" class="ag-ns-group" data-section-id="settings-diag-card" data-ag-ns-subpage="updates" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.data">本地数据与诊断</h2>
     <div class="ag-ns-card">
-      <div class="ag-ns-row ag-ns-row-stack">
+      <div id="ag-ns-row-diagnostics" class="ag-ns-row ag-ns-row-stack">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div class="ag-ns-row-text">
             <div id="ag-hs-sec-diag" class="ag-ns-row-title" data-i18n="hostSettings.sec.diag">诊断日志与状态导出</div>
@@ -3249,7 +3503,7 @@ svg[hidden] {
         <div id="ag-hs-diag-summary" class="ag-ns-note-box"></div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-clear-cache" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.clearCache.title">清理本地统计缓存</div>
           <div id="ag-ns-cache-size-desc" class="ag-ns-row-desc">当前占用 0 KB · 清理不影响原有配置项</div>
@@ -3766,6 +4020,31 @@ svg[hidden] {
     if (container.dataset) container.dataset.agNsBound = '1';
 
     var cbs = callbacks || {};
+
+    var catBtns = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-cat]') : [];
+    for (var ci = 0; ci < catBtns.length; ci++) {
+      (function (btn) {
+        btn.addEventListener('click', function () {
+          var catId = btn.getAttribute('data-ag-ns-cat');
+          if (!catId) return;
+          if (typeof cbs.onNavigateCategory === 'function') {
+            cbs.onNavigateCategory(catId);
+          } else if (catId !== 'glow') {
+            setContextSettingsView(root, { view: 'subpage', subpage: catId });
+          }
+        });
+      })(catBtns[ci]);
+    }
+    var backHubBtn = byId(root, 'ag-ns-btn-back-hub');
+    if (backHubBtn) {
+      backHubBtn.addEventListener('click', function () {
+        if (typeof cbs.onBackToHub === 'function') {
+          cbs.onBackToHub();
+        } else {
+          setContextSettingsView(root, { view: 'hub' });
+        }
+      });
+    }
 
     var segGroups = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-seg]') : [];
     for (var i = 0; i < segGroups.length; i++) {
@@ -4626,7 +4905,7 @@ svg[hidden] {
     </div>
   </header>
 
-  <div class="ag-ns-group">
+  <div id="ag-cp-sec-live" class="ag-ns-group">
     <h2 class="ag-ns-group-title" data-i18n="compactProgress.sec.live">当前压缩任务</h2>
     <div class="ag-ns-card">
       <div class="ag-ns-row ag-ns-row-stack">
@@ -4662,7 +4941,7 @@ svg[hidden] {
     </div>
   </div>
 
-  <div class="ag-ns-group">
+  <div id="ag-cp-sec-context" class="ag-ns-group">
     <h2 class="ag-ns-group-title" data-i18n="compactProgress.sec.context">压缩前后可信上下文</h2>
     <div class="ag-ns-card">
       <div class="ag-ns-row ag-ns-row-stack">
@@ -4691,7 +4970,7 @@ svg[hidden] {
     </div>
   </div>
 
-  <div class="ag-ns-group">
+  <div id="ag-cp-sec-events" class="ag-ns-group">
     <h2 class="ag-ns-group-title" data-i18n="compactProgress.sec.events">阶段记录</h2>
     <div class="ag-ns-card">
       <div class="ag-ns-row ag-ns-row-stack">
@@ -4907,7 +5186,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ac-row-autoSwitchTarget" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="accounts.quotaTargetLabel">监控额度</div>
           <div class="ag-ns-row-desc" data-i18n="ns.autoSwitchTarget.desc">仅从 Gemini 或 Claude / GPT 的 5H 与 7D 额度中选择具体监控项</div>
@@ -4927,7 +5206,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ac-row-autoSwitchRule" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.autoSwitchRule.title">触发口径与阈值百分比</div>
           <div class="ag-ns-row-desc" data-i18n="ns.autoSwitchRule.desc">修改规则后请点击保存规则</div>
@@ -4945,7 +5224,7 @@ svg[hidden] {
         <div id="ag-ns-autoswitch-live-summary" class="ag-ns-note-box"></div>
       </div>
 
-      <div class="ag-ns-row ag-ns-row-stack">
+      <div id="ag-ac-row-autoSwitchCandidates" class="ag-ns-row ag-ns-row-stack">
         <div class="ag-ns-row-text">
           <div id="ag-ac-cand-header" class="ag-ns-row-title" data-i18n="accounts.candidatesLabel">已登记账号候选池</div>
           <div id="ag-ns-autoswitch-candidates" class="ag-ns-cand-list"></div>
@@ -7123,7 +7402,7 @@ svg[hidden] {
       typingPulse: typeof src.typingPulse === 'boolean' ? src.typingPulse : true,
       colorPreset: ['video', 'cool', 'sparkle', 'custom'].includes(src.colorPreset) ? src.colorPreset : 'video',
       weights: (src.weights && typeof src.weights === 'object') ? { ...defW, ...src.weights } : { ...defW },
-      periodSec: Number.isFinite(Number(src.periodSec)) ? Math.min(12, Math.max(1.8, Number(src.periodSec))) : 3.8,
+      periodSec: Number.isFinite(Number(src.periodSec)) ? Math.min(16, Math.max(0.8, Number(src.periodSec))) : 3.8,
       arcRatio: Number.isFinite(Number(src.arcRatio)) ? Math.min(0.85, Math.max(0.15, Number(src.arcRatio))) : 0.74,
       lineWidth: Number.isFinite(Number(src.lineWidth)) ? Math.min(4, Math.max(1, Number(src.lineWidth))) : 1.7,
       glowIntensity: Number.isFinite(Number(src.glowIntensity)) ? Math.min(2, Math.max(0.0, Number(src.glowIntensity))) : 0.92
@@ -7174,6 +7453,12 @@ svg[hidden] {
       <h1 id="ag-cg-title" class="ag-ns-title" data-i18n="composerGlow.heading">输入框流光</h1>
       <p id="ag-cg-subtitle" class="ag-ns-subtitle" data-i18n="composerGlow.subtitle">在聊天输入框边缘渲染四色环绕流光与发送加速收束效果</p>
     </div>
+    <div class="ag-ns-header-links">
+      <button type="button" id="ag-cg-btn-back-hub" class="ag-ns-back-btn" data-ag-back-hub="true">
+        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 3.5 6 8l4.5 4.5"/></svg>
+        <span data-i18n="ns.cat.back">返回 Context Viewer</span>
+      </button>
+    </div>
   </header>
 
   <div id="ag-cg-preview-stage" class="ag-cg-preview-stage" data-theme="dark">
@@ -7197,7 +7482,7 @@ svg[hidden] {
   <div id="ag-cg-group-basic" class="ag-ns-group">
     <h2 class="ag-ns-group-title" data-i18n="composerGlow.group.basic">基础设置</h2>
     <div class="ag-ns-card">
-      <div class="ag-ns-row is-switch-row" data-ag-cg-switch-row="enabled">
+      <div id="ag-cg-row-enabled" class="ag-ns-row is-switch-row" data-ag-cg-switch-row="enabled">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="composerGlow.enabled.title">启用输入框流光</div>
           <div class="ag-ns-row-desc" data-i18n="composerGlow.enabled.desc">开启后在聊天输入框边缘显示四色流光，关闭后立即停止渲染并保留当前参数</div>
@@ -7246,6 +7531,17 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-cg-row-speed" class="ag-ns-row" data-ag-cg-subcontrol-row="true">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" data-i18n="composerGlow.speed.title">流动速度</div>
+          <div class="ag-ns-row-desc" data-i18n="composerGlow.speed.desc">调节光带沿输入框循环流动的快慢，往右更快，范围 0.25 至 4.00 倍</div>
+        </div>
+        <div class="ag-ns-control ag-cg-range-wrap">
+          <input type="range" id="ag-cg-speed" class="ag-cg-range" min="0.25" max="4.0" step="0.05" value="1.0" />
+          <span id="ag-cg-val-speed" class="ag-cg-val">1.00x</span>
+        </div>
+      </div>
+
       <div id="ag-cg-row-preset" class="ag-ns-row ag-ns-row-stack" data-ag-cg-subcontrol-row="true">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
           <div class="ag-ns-row-text">
@@ -7268,7 +7564,7 @@ svg[hidden] {
 
   <div id="ag-cg-group-advanced" class="ag-ns-group">
     <div class="ag-ns-card">
-      <div class="ag-ns-row">
+      <div id="ag-cg-row-advanced-toggle" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="composerGlow.advanced.title">高级光学与配色参数</div>
           <div class="ag-ns-row-desc" data-i18n="composerGlow.advanced.desc">展开调节四色权重、环绕周期、光带占比、灯丝线宽、外晕强度与打字微脉冲</div>
@@ -7284,7 +7580,7 @@ svg[hidden] {
       </div>
 
       <div id="ag-cg-advanced-body" class="ag-ns-collapse-body" hidden>
-        <div class="ag-ns-row ag-ns-row-stack" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
+        <div id="ag-cg-row-weights" class="ag-ns-row ag-ns-row-stack" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="composerGlow.weights.title">四色权重配比</div>
             <div class="ag-ns-row-desc" data-i18n="composerGlow.weights.desc">蓝绿黄红按比例实时归一化，右侧百分比与实际着色器保持一致</div>
@@ -7324,13 +7620,13 @@ svg[hidden] {
           </div>
         </div>
 
-        <div class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
+        <div id="ag-cg-row-period" class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="composerGlow.period.title">环绕周期</div>
-            <div class="ag-ns-row-desc" data-i18n="composerGlow.period.desc">光带沿输入框完整环绕一圈所需时间，范围 1.8 至 12.0 秒</div>
+            <div class="ag-ns-row-desc" data-i18n="composerGlow.period.desc">光带沿输入框完整环绕一圈所需时间，与流动速度联动，范围 0.8 至 16.0 秒</div>
           </div>
           <div class="ag-ns-control ag-cg-range-wrap">
-            <input type="range" id="ag-cg-period" class="ag-cg-range" data-ag-cg-slider="periodSec" min="1.8" max="12.0" step="0.1" value="3.8" />
+            <input type="range" id="ag-cg-period" class="ag-cg-range" data-ag-cg-slider="periodSec" min="0.8" max="16.0" step="0.1" value="3.8" />
             <span id="ag-cg-val-period" class="ag-cg-val">3.8s</span>
           </div>
         </div>
@@ -7346,7 +7642,7 @@ svg[hidden] {
           </div>
         </div>
 
-        <div class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
+        <div id="ag-cg-row-line-width" class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="composerGlow.lineWidth.title">灯丝线宽</div>
             <div class="ag-ns-row-desc" data-i18n="composerGlow.lineWidth.desc">输入框边缘高光灯丝芯的粗细，范围 1.0 至 4.0 像素</div>
@@ -7368,7 +7664,7 @@ svg[hidden] {
           </div>
         </div>
 
-        <div class="ag-ns-row is-switch-row" data-ag-cg-switch-row="typingPulse" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
+        <div id="ag-cg-row-typing-pulse" class="ag-ns-row is-switch-row" data-ag-cg-switch-row="typingPulse" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="composerGlow.typingPulse.title">打字微脉冲</div>
             <div class="ag-ns-row-desc" data-i18n="composerGlow.typingPulse.desc">键入内容时为流光叠加轻微提速与柔光呼吸反馈</div>
@@ -7378,7 +7674,7 @@ svg[hidden] {
           </div>
         </div>
 
-        <div class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0 4px;">
+        <div id="ag-cg-row-reset" class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0 4px;">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="composerGlow.reset.title">恢复默认参数</div>
             <div class="ag-ns-row-desc" data-i18n="composerGlow.reset.desc">仅将输入框流光各项参数恢复为初始默认值，不影响其他插件设置</div>
@@ -7545,6 +7841,19 @@ svg[hidden] {
       })(weightInputs[wi]);
     }
 
+    var speedInp = byId(root, 'ag-cg-speed');
+    if (speedInp) {
+      var handleSpeedInput = function () {
+        if (speedInp.disabled) return;
+        var spd = Number(speedInp.value);
+        if (!Number.isFinite(spd) || spd <= 0) return;
+        var nextPeriod = Math.min(16.0, Math.max(0.8, Math.round((3.8 / spd) * 10) / 10));
+        onPatch({ periodSec: nextPeriod });
+      };
+      speedInp.addEventListener('input', handleSpeedInput);
+      speedInp.addEventListener('change', handleSpeedInput);
+    }
+
     var opticalInputs = root.querySelectorAll ? Array.from(root.querySelectorAll('input[data-ag-cg-slider]')) : [];
     for (var oi = 0; oi < opticalInputs.length; oi++) {
       (function (inp) {
@@ -7642,6 +7951,17 @@ svg[hidden] {
       if (pctEl) pctEl.textContent = normW.percents[ck] + '%';
     }
 
+    var speedInp = byId(root, 'ag-cg-speed');
+    var speedVal = byId(root, 'ag-cg-val-speed');
+    var flowSpeed = Math.round((3.8 / Math.max(0.8, cfg.periodSec)) * 100) / 100;
+    if (speedInp) {
+      if (root.activeElement !== speedInp) {
+        speedInp.value = String(Math.min(4.0, Math.max(0.25, flowSpeed)));
+      }
+      speedInp.disabled = disabledAll;
+    }
+    if (speedVal) speedVal.textContent = flowSpeed.toFixed(2) + 'x';
+
     var periodInp = byId(root, 'ag-cg-period');
     var periodVal = byId(root, 'ag-cg-val-period');
     if (periodInp) {
@@ -7726,6 +8046,1137 @@ svg[hidden] {
     }
   }
 
+  // =========================================================================
+  // 单源驱动的 Context Viewer 分类子页定义、路由解析与原生搜索索引引擎
+  // =========================================================================
+  var SETTINGS_SUBPAGES = Object.freeze([
+    Object.freeze({ id: 'appearance', titleKey: 'ns.cat.appearance.title', descKey: 'ns.cat.appearance.desc', page: 'settings', subpage: 'appearance', itemCount: 6 }),
+    Object.freeze({ id: 'topbar', titleKey: 'ns.cat.topbar.title', descKey: 'ns.cat.topbar.desc', page: 'settings', subpage: 'topbar', itemCount: 5 }),
+    Object.freeze({ id: 'session', titleKey: 'ns.cat.session.title', descKey: 'ns.cat.session.desc', page: 'settings', subpage: 'session', itemCount: 9 }),
+    Object.freeze({ id: 'bottombar', titleKey: 'ns.cat.bottombar.title', descKey: 'ns.cat.bottombar.desc', page: 'settings', subpage: 'bottombar', itemCount: 7 }),
+    Object.freeze({ id: 'accounts', titleKey: 'ns.cat.accounts.title', descKey: 'ns.cat.accounts.desc', page: 'settings', subpage: 'accounts', itemCount: 6 }),
+    Object.freeze({ id: 'compaction', titleKey: 'ns.cat.compaction.title', descKey: 'ns.cat.compaction.desc', page: 'settings', subpage: 'compaction', itemCount: 5 }),
+    Object.freeze({ id: 'glow', titleKey: 'ns.cat.glow.title', descKey: 'ns.cat.glow.desc', page: 'composer-glow', subpage: null, itemCount: 15 }),
+    Object.freeze({ id: 'network', titleKey: 'ns.cat.network.title', descKey: 'ns.cat.network.desc', page: 'settings', subpage: 'network', itemCount: 2 }),
+    Object.freeze({ id: 'updates', titleKey: 'ns.cat.updates.title', descKey: 'ns.cat.updates.desc', page: 'settings', subpage: 'updates', itemCount: 7 })
+  ]);
+
+  var LEGACY_SECTION_ROUTE_MAP = Object.freeze({
+    'appearance': { page: 'settings', subpage: 'appearance', targetId: 'ag-ns-sec-appearance' },
+    'ui-slim-prefs-card': { page: 'settings', subpage: 'appearance', targetId: 'ag-ns-sec-appearance' },
+    'ag-ns-sec-appearance': { page: 'settings', subpage: 'appearance', targetId: 'ag-ns-sec-appearance' },
+    'colors': { page: 'settings', subpage: 'appearance', targetId: 'ag-ns-colors-body', expandTarget: 'colors-drawer' },
+    'ag-ns-colors-body': { page: 'settings', subpage: 'appearance', targetId: 'ag-ns-colors-body', expandTarget: 'colors-drawer' },
+    'client-brand-lang-card': { page: 'settings', subpage: 'appearance', targetId: 'ag-ns-sec-i18n' },
+    'ag-ns-sec-i18n': { page: 'settings', subpage: 'appearance', targetId: 'ag-ns-sec-i18n' },
+    'topbar': { page: 'settings', subpage: 'topbar', targetId: 'ag-ns-sec-topbar' },
+    'ag-ns-sec-topbar': { page: 'settings', subpage: 'topbar', targetId: 'ag-ns-sec-topbar' },
+    'ag-ns-sec-floating': { page: 'settings', subpage: 'topbar', targetId: 'ag-ns-sec-floating' },
+    'session': { page: 'settings', subpage: 'session', targetId: 'ag-ns-sec-session' },
+    'ag-ns-sec-session': { page: 'settings', subpage: 'session', targetId: 'ag-ns-sec-session' },
+    'ag-ns-sec-experimental': { page: 'settings', subpage: 'session', targetId: 'ag-ns-sec-experimental' },
+    'bottombar': { page: 'settings', subpage: 'bottombar', targetId: 'ag-ns-sec-bottombar' },
+    'ag-ns-sec-bottombar': { page: 'settings', subpage: 'bottombar', targetId: 'ag-ns-sec-bottombar' },
+    'ctx-prefs-group-display': { page: 'settings', subpage: 'bottombar', targetId: 'ag-ns-sec-interaction' },
+    'ag-ns-sec-interaction': { page: 'settings', subpage: 'bottombar', targetId: 'ag-ns-sec-interaction' },
+    'accounts': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-quota-prefs' },
+    'budget': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-billing' },
+    'settings-billing-card': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-billing' },
+    'ag-ns-sec-billing': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-billing' },
+    'ag-ns-sec-quota-prefs': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-quota-prefs' },
+    'compaction': { page: 'settings', subpage: 'compaction', targetId: 'ag-ns-sec-enhance' },
+    'rehydrate-hook-card': { page: 'settings', subpage: 'compaction', targetId: 'ag-ns-sec-enhance' },
+    'ag-ns-sec-enhance': { page: 'settings', subpage: 'compaction', targetId: 'ag-ns-sec-enhance' },
+    'glow': { page: 'composer-glow', subpage: null, targetId: 'ag-cg-root' },
+    'composer-glow': { page: 'composer-glow', subpage: null, targetId: 'ag-cg-root' },
+    'network': { page: 'settings', subpage: 'network', targetId: 'ag-ns-sec-proxy' },
+    'proxy-notun-drawer': { page: 'settings', subpage: 'network', targetId: 'ag-ns-sec-proxy' },
+    'ag-ns-sec-proxy': { page: 'settings', subpage: 'network', targetId: 'ag-ns-sec-proxy' },
+    'updates': { page: 'settings', subpage: 'updates', targetId: 'ag-ns-sec-update' },
+    'settings-about-update-card': { page: 'settings', subpage: 'updates', targetId: 'ag-ns-sec-update' },
+    'ag-ns-sec-update': { page: 'settings', subpage: 'updates', targetId: 'ag-ns-sec-update' },
+    'settings-diag-card': { page: 'settings', subpage: 'updates', targetId: 'ag-ns-sec-data' },
+    'ag-ns-sec-data': { page: 'settings', subpage: 'updates', targetId: 'ag-ns-sec-data' },
+    'settings-accounts-card': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-quota-prefs' },
+    'ag-ns-sec-accounts': { page: 'accounts', subpage: null, targetId: 'ag-ns-sec-accounts', expandTarget: 'ac-rules-details' },
+    'settings-quota-policy-card': { page: 'accounts', subpage: null, targetId: 'ag-ac-sec-quota-policy' }
+  });
+
+  function resolveSubpageForSection(sectionOrTargetId) {
+    if (!sectionOrTargetId) return null;
+    var key = String(sectionOrTargetId).trim();
+    if (!key) return null;
+    if (LEGACY_SECTION_ROUTE_MAP[key]) {
+      return Object.assign({}, LEGACY_SECTION_ROUTE_MAP[key]);
+    }
+    if (key.indexOf('ag-cg-') === 0) return { page: 'composer-glow', subpage: null, targetId: key };
+    if (key.indexOf('ag-cp-') === 0) return { page: 'compaction', subpage: null, targetId: key };
+    if (key.indexOf('ag-ac-') === 0) return { page: 'accounts', subpage: null, targetId: key };
+    return null;
+  }
+
+  function setContextSettingsView(root, opts) {
+    var container = byId(root, 'ag-ns-root');
+    if (!container) return { view: 'hub', subpage: null };
+    var o = opts || {};
+    var view = o.view === 'subpage' && o.subpage ? 'subpage' : 'hub';
+    var subpage = view === 'subpage' ? String(o.subpage) : null;
+    var tr = typeof o.t === 'function' ? o.t : function (k) { return k; };
+
+    container.setAttribute('data-ag-ns-view', view);
+    if (subpage) container.setAttribute('data-ag-ns-active-subpage', subpage);
+    else container.removeAttribute('data-ag-ns-active-subpage');
+
+    var headerHub = byId(root, 'ag-ns-header-hub');
+    var hubEl = byId(root, 'ag-ns-hub');
+    var subBar = byId(root, 'ag-ns-subpage-bar');
+    if (headerHub) headerHub.hidden = (view !== 'hub');
+    if (hubEl) hubEl.hidden = (view !== 'hub');
+    if (subBar) subBar.hidden = (view !== 'subpage');
+
+    var groups = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-subpage]') : [];
+    for (var i = 0; i < groups.length; i++) {
+      var g = groups[i];
+      var gSub = g.getAttribute('data-ag-ns-subpage');
+      g.hidden = !(view === 'subpage' && gSub === subpage);
+    }
+
+    if (view === 'subpage') {
+      var catMeta = null;
+      for (var c = 0; c < SETTINGS_SUBPAGES.length; c++) {
+        if (SETTINGS_SUBPAGES[c].id === subpage) { catMeta = SETTINGS_SUBPAGES[c]; break; }
+      }
+      var rawTitle = catMeta ? tr(catMeta.titleKey) : subpage;
+      var subTitle = (rawTitle && rawTitle !== catMeta?.titleKey) ? rawTitle : subpage;
+      var brandRaw = tr('hostSettings.navLabel');
+      var brandTitle = (brandRaw && brandRaw !== 'hostSettings.navLabel') ? brandRaw : 'Context Viewer';
+      var bcEl = byId(root, 'ag-ns-breadcrumb');
+      var stEl = byId(root, 'ag-ns-subpage-title');
+      if (bcEl) bcEl.textContent = brandTitle + ' \u203a ' + subTitle;
+      if (stEl) stEl.textContent = subTitle;
+    }
+
+    // 同步分类项数量标签文案
+    var countEls = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-cat-count]') : [];
+    for (var k = 0; k < countEls.length; k++) {
+      var cid = countEls[k].getAttribute('data-ag-ns-cat-count');
+      var foundCat = null;
+      for (var m = 0; m < SETTINGS_SUBPAGES.length; m++) {
+        if (SETTINGS_SUBPAGES[m].id === cid) { foundCat = SETTINGS_SUBPAGES[m]; break; }
+      }
+      if (foundCat) {
+        var tmpl = tr('ns.cat.itemCount');
+        if (tmpl && tmpl !== 'ns.cat.itemCount') {
+          countEls[k].textContent = tmpl.replace('{count}', String(foundCat.itemCount));
+        } else {
+          countEls[k].textContent = String(foundCat.itemCount);
+        }
+      }
+    }
+
+    return { view: view, subpage: subpage };
+  }
+
+  // 搜索索引静态三语兜底文案（仅针对 host-settings.js 运行时增强按钮）
+  var SEARCH_EXTRA_COPY = Object.freeze({
+    'zh-CN': Object.freeze({
+      refreshAll: '刷新全部账号',
+      switchBest: '切换到余量充足账号'
+    }),
+    'zh-TW': Object.freeze({
+      refreshAll: '重新整理全部帳號',
+      switchBest: '切換至餘量充足帳號'
+    }),
+    en: Object.freeze({
+      refreshAll: 'Refresh All Accounts',
+      switchBest: 'Switch to Highest Quota'
+    })
+  });
+
+  function resolveSearchLangBucket(lang) {
+    var raw = String(lang || 'zh-CN').toLowerCase();
+    if (raw.indexOf('zh-tw') !== -1 || raw.indexOf('zh-hk') !== -1 || raw.indexOf('zh-mo') !== -1 || raw.indexOf('hant') !== -1) return 'zh-TW';
+    if (raw.indexOf('en') === 0) return 'en';
+    return 'zh-CN';
+  }
+
+  /**
+   * 单源生成当前环境全部可用插件设置的原生搜索索引。
+   * 严禁收录任何账号邮箱、代理 URL 值、本机安装路径文本或诊断输出正文。
+   * @param {Object} ctx
+   * @returns {Array<Object>}
+   */
+  function buildPluginSettingsSearchIndex(ctx) {
+    var opts = ctx || {};
+    var tr = typeof opts.t === 'function' ? opts.t : function (k) { return k; };
+    var langBucket = resolveSearchLangBucket(opts.lang);
+    var extra = resolveLocalExtraCopy(langBucket);
+    var extraSearch = SEARCH_EXTRA_COPY[langBucket] || SEARCH_EXTRA_COPY['zh-CN'];
+    var caps = opts.capabilities || {};
+
+    var tx = function (key, fallback) {
+      var v = tr(key);
+      return (v && v !== key) ? String(v) : String(fallback || key);
+    };
+
+    var BRAND = tx('hostSettings.navLabel', 'Context Viewer');
+    var BRAND_ALIASES = ['Context Viewer', 'Context Meter', 'context viewer', 'context meter', 'acm', '插件设置'];
+
+    var catTitle = function (catId) {
+      for (var i = 0; i < SETTINGS_SUBPAGES.length; i++) {
+        if (SETTINGS_SUBPAGES[i].id === catId) {
+          return tx(SETTINGS_SUBPAGES[i].titleKey, catId);
+        }
+      }
+      return catId;
+    };
+
+    var mkPath = function (sectionTitle) {
+      return sectionTitle ? (BRAND + ' \u203a ' + sectionTitle) : BRAND;
+    };
+
+    var items = [];
+    var add = function (def) {
+      var sectionTitle = def.sectionTitle || (def.subpage ? catTitle(def.subpage) : '');
+      var pathStr = def.path !== undefined ? def.path : mkPath(sectionTitle);
+      var kws = BRAND_ALIASES.slice();
+      if (sectionTitle) kws.push(sectionTitle);
+      if (Array.isArray(def.keywords)) {
+        for (var i = 0; i < def.keywords.length; i++) {
+          if (def.keywords[i]) kws.push(String(def.keywords[i]));
+        }
+      }
+      items.push({
+        id: def.id,
+        label: String(def.label || ''),
+        description: def.description ? String(def.description) : '',
+        path: pathStr,
+        categoryTitle: sectionTitle || BRAND,
+        page: def.page || 'settings',
+        subpage: def.subpage || null,
+        targetId: def.targetId || null,
+        targetSelector: def.targetSelector || null,
+        expandTarget: def.expandTarget || null,
+        keywords: kws
+      });
+    };
+
+    // --- 分类入口自身（对齐宿主 screen:${v} 搜索） ---
+    add({
+      id: 'category.root',
+      label: BRAND,
+      description: tx('hostSettings.subtitle', ''),
+      path: BRAND,
+      page: 'settings',
+      subpage: null,
+      targetId: 'ag-ns-root',
+      keywords: ['Context Viewer', 'Context Meter', '首页', '分类', '目录', 'settings', 'hub']
+    });
+    for (var ci = 0; ci < SETTINGS_SUBPAGES.length; ci++) {
+      var cat = SETTINGS_SUBPAGES[ci];
+      if (cat.id === 'glow') continue; // 输入框流光独立页在下方单独收录，避免重复
+      add({
+        id: 'category.' + cat.id,
+        label: tx(cat.titleKey, cat.id),
+        description: tx(cat.descKey, ''),
+        path: BRAND,
+        page: cat.page,
+        subpage: cat.subpage,
+        targetId: 'ag-ns-root',
+        keywords: [cat.id, tx(cat.titleKey, cat.id), tx(cat.descKey, '')]
+      });
+    }
+
+    // --- 子页 1：外观与语言 (appearance) ---
+    add({
+      id: 'appearance.themeMode',
+      label: tx('ns.themeMode.title', '插件与客户端主题'),
+      description: tx('ns.themeMode.desc', ''),
+      subpage: 'appearance',
+      targetId: 'ag-ns-row-theme-mode',
+      keywords: ['theme', 'dark', 'light', 'auto', '深色', '浅色', '暗色', '亮色', '跟随宿主', '主题', '日月']
+    });
+    add({
+      id: 'appearance.cliIconColorMode',
+      label: extra.cliColorTitle,
+      description: extra.cliColorDesc,
+      subpage: 'appearance',
+      targetId: 'ag-ns-row-cli-icon-color',
+      keywords: ['cli', 'icon', 'color', '终端图标', '强调色', '单色', '自定义颜色', '配色']
+    });
+    add({
+      id: 'appearance.customColors',
+      label: tx('ns.colors.title', '指标与背景颜色自定义'),
+      description: tx('ns.colors.desc', ''),
+      subpage: 'appearance',
+      targetId: 'ag-ns-row-custom-colors',
+      expandTarget: 'colors-drawer',
+      keywords: ['color', 'palette', '色值', '配色', '自定义颜色', '调色板', 'Token']
+    });
+    var colorItems = [
+      { key: 'panelBg', i18n: 'ns.colors.panelBg', fb: '面板背景', kw: ['panel bg', 'background', 'surface', '背景色'] },
+      { key: 'ringUsed', i18n: 'settings.colors.ringUsed', fb: '圆环已用部分', kw: ['ring used', '圆环', '进度条'] },
+      { key: 'ringTrack', i18n: 'settings.colors.ringTrack', fb: '圆环轨道', kw: ['ring track', '圆环底色', '轨道'] },
+      { key: 'contextText', i18n: 'settings.colors.contextText', fb: '上下文用量文字', kw: ['context text', '文字颜色', '上下文'] },
+      { key: 'speedText', i18n: 'settings.colors.speedText', fb: '输出速度', kw: ['speed color', 'tok/s', '速率颜色'] },
+      { key: 'tokenTotal', i18n: 'settings.colors.tokenTotal', fb: '累计 token 用量', kw: ['token total', 'Token', '累计用量颜色'] },
+      { key: 'tokenAccent', i18n: 'settings.colors.tokenAccent', fb: '其他 token 指标', kw: ['token accent', 'Token', '指标颜色'] }
+    ];
+    for (var kIdx = 0; kIdx < colorItems.length; kIdx++) {
+      var ciItem = colorItems[kIdx];
+      add({
+        id: 'appearance.color.' + ciItem.key,
+        label: tx(ciItem.i18n, ciItem.fb),
+        description: tx('ns.colors.title', '指标与背景颜色自定义'),
+        subpage: 'appearance',
+        targetId: 'ag-ns-colors-body',
+        targetSelector: '[data-ag-ns-color-pick="' + ciItem.key + '"]',
+        expandTarget: 'colors-drawer',
+        keywords: ['颜色', '色值', 'color'].concat(ciItem.kw)
+      });
+    }
+    add({
+      id: 'appearance.color.resetAll',
+      label: tx('settings.colors.resetAll', '全部恢复跟随主题'),
+      description: tx('ns.colors.title', '指标与背景颜色自定义'),
+      subpage: 'appearance',
+      targetId: 'ag-ns-reset-colors',
+      expandTarget: 'colors-drawer',
+      keywords: ['reset colors', '重置颜色', '恢复默认颜色', '跟随主题']
+    });
+    add({
+      id: 'appearance.clientLanguage',
+      label: tx('ns.clientLang.title', 'Antigravity 客户端界面语言'),
+      description: tx('settings.clientLang.applyRestart', '应用并重启'),
+      subpage: 'appearance',
+      targetId: 'ag-ns-row-client-lang',
+      keywords: ['language', 'i18n', '汉化', '中文', 'English', '客户端语言', '界面语言']
+    });
+    add({
+      id: 'appearance.brandTitle',
+      label: tx('ns.brand.title', '左上角品牌文字显示'),
+      description: tx('ns.brand.desc', ''),
+      subpage: 'appearance',
+      targetId: 'ag-ns-row-brand-title',
+      keywords: ['brand', 'Antigravity', '反重力', '品牌', '标题隐藏', '左上角']
+    });
+    add({
+      id: 'appearance.panelLanguage',
+      label: tx('ns.panelLang.title', '插件面板语言'),
+      description: tx('ns.panelLang.desc', ''),
+      subpage: 'appearance',
+      targetId: 'ag-ns-row-panel-lang',
+      keywords: ['panel language', '简体中文', '繁體中文', 'English', '语言', '面板语言']
+    });
+
+    // --- 子页 2：顶栏与胶囊 (topbar) ---
+    add({
+      id: 'topbar.mainCapsuleEnabled',
+      label: extra.mainCapsuleTitle,
+      description: extra.mainCapsuleDesc,
+      subpage: 'topbar',
+      targetId: 'ag-ns-row-main-capsule-enabled',
+      keywords: ['capsule', '5-slot', '五槽位', '顶栏胶囊', '主窗胶囊', 'IDE']
+    });
+    add({
+      id: 'topbar.topbarUsageStyle',
+      label: extra.topbarUsageStyleTitle,
+      description: extra.topbarUsageStyleDesc,
+      subpage: 'topbar',
+      targetId: 'ag-ns-row-topbar-usage-style',
+      keywords: ['topbar style', 'classic', '经典数字条', '五槽位胶囊', '右上角', '用量呈现', '隐藏']
+    });
+    add({
+      id: 'topbar.capsuleMetricFontSize',
+      label: tx('ns.capsuleFontSize.title', '五槽位胶囊读数字号'),
+      description: tx('ns.capsuleFontSize.desc', ''),
+      subpage: 'topbar',
+      targetId: 'ag-ns-row-capsule-metric-font-size',
+      keywords: ['TTFT', '首字延迟', '首字等待时间', 'tok/s', 'font size', 'pixel', '字号', '像素', '胶囊字号', '读数字号']
+    });
+    add({
+      id: 'topbar.radialTopbar',
+      label: tx('settings.radial.topbar.title', '顶栏径向展开'),
+      description: tx('ns.radialTopbar.desc', ''),
+      subpage: 'topbar',
+      targetId: 'ag-ns-row-radial-topbar',
+      keywords: ['radial', 'topbar', '扇形', '圆环', '径向']
+    });
+    add({
+      id: 'topbar.radialOrb',
+      label: tx('settings.radial.orb.title', '悬浮圆环'),
+      description: tx('ns.radialOrb.desc', ''),
+      subpage: 'topbar',
+      targetId: 'ag-ns-row-radial-orb',
+      keywords: ['orb', 'floating', '悬浮球', '六瓣花环', '拖拽', '悬浮圆环']
+    });
+
+    // --- 子页 3：会话与面板 (session) ---
+    add({
+      id: 'session.sessionFourViewsEnabled',
+      label: extra.sessionFourViewsTitle,
+      description: extra.sessionFourViewsDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-session-four-views-enabled',
+      keywords: ['four views', 'tabs', '对话', '轨迹', '上下文', 'swarm', '四视角', '标签条']
+    });
+    add({
+      id: 'session.profileHomeEnabled',
+      label: extra.profileHomeTitle,
+      description: extra.profileHomeDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-profile-home-enabled',
+      keywords: ['Token', 'profile', 'heatmap', '热力图', '个人用量', '主页']
+    });
+    add({
+      id: 'session.sessionStatusPillEnabled',
+      label: extra.statusPillTitle,
+      description: extra.statusPillDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-session-status-pill-enabled',
+      keywords: ['status pill', 'archive', '归档', '状态胶囊', '会话状态']
+    });
+    add({
+      id: 'session.sessionStatusPillLang',
+      label: extra.statusPillLangTitle,
+      description: extra.statusPillLangDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-session-status-pill-lang',
+      keywords: ['status pill language', '胶囊语言', '中英文']
+    });
+    add({
+      id: 'session.panelDockMode',
+      label: tx('ns.panelDockMode.title', '面板显示位置'),
+      description: tx('ns.panelDockMode.desc', ''),
+      subpage: 'session',
+      targetId: 'ag-ns-row-panel-dock-mode',
+      keywords: ['dock', 'popover', 'aux', 'page', '顶栏浮层', '右侧辅助栏', '独立页面', '停靠位置']
+    });
+    add({
+      id: 'session.auxCoexistMode',
+      label: extra.auxCoexistTitle,
+      description: extra.auxCoexistDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-aux-coexist-mode',
+      keywords: ['aux', 'split', 'tab', '标签页', '并排', '辅助栏布局']
+    });
+    add({
+      id: 'session.auxLayoutShortcut',
+      label: extra.auxLayoutShortcutTitle,
+      description: extra.auxLayoutShortcutDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-aux-layout-shortcut',
+      keywords: ['shortcut', 'hotkey', 'keybinding', '辅助栏布局快捷键', '布局快捷键', '组合键', 'Ctrl+Alt+L']
+    });
+    add({
+      id: 'session.quickActions',
+      label: tx('settings.quickActions.title', '当前会话快捷操作条'),
+      description: tx('settings.quickActions.desc', ''),
+      subpage: 'session',
+      targetId: 'ag-ns-row-quick-actions',
+      keywords: ['open right', 'copy url', 'external browser', '在右侧打开', '独立页面', '复制链接', '外部浏览器']
+    });
+    add({
+      id: 'session.nextPromptEnabled',
+      label: tx('settings.nextPrompt.label', '下一句预测建议'),
+      description: tx('ns.nextPrompt.desc', ''),
+      subpage: 'session',
+      targetId: 'ag-ns-row-next-prompt',
+      keywords: ['next prompt', 'prediction', 'tab', '实验功能', '预测', '下一句', '补全']
+    });
+
+    // --- 子页 4：底栏与回复统计 (bottombar) ---
+    add({
+      id: 'bottombar.showComposerBar',
+      label: tx('ns.showComposerBar.title', '底栏状态条'),
+      description: tx('ns.showComposerBar.desc', ''),
+      subpage: 'bottombar',
+      targetId: 'ag-ns-row-show-composer-bar',
+      keywords: ['composer bar', 'bottom bar', 'status bar', '底栏', '状态条', '缓存命中', '输入框底部']
+    });
+    add({
+      id: 'bottombar.radialBottombar',
+      label: tx('settings.radial.bottombar.title', '底栏径向展开'),
+      description: tx('ns.radialBottombar.desc', ''),
+      subpage: 'bottombar',
+      targetId: 'ag-ns-row-radial-bottombar',
+      keywords: ['radial', 'bottombar', '底栏', '扇形', '径向']
+    });
+    add({
+      id: 'bottombar.composerBarAlign',
+      label: tx('ns.composerBarAlign.title', '底栏对齐方式'),
+      description: tx('ns.composerBarAlign.desc', ''),
+      subpage: 'bottombar',
+      targetId: 'ag-ns-row-composerBarAlign',
+      keywords: ['align', 'center', 'right', 'spread', '底栏对齐', '居中', '靠右', '铺开']
+    });
+    add({
+      id: 'bottombar.showTurnFooter',
+      label: tx('settings.turnFooter.label', '每轮回复尾部统计'),
+      description: tx('ns.turnFooter.desc', ''),
+      subpage: 'bottombar',
+      targetId: 'ag-ns-row-show-turn-footer',
+      keywords: ['turn footer', 'TTFT', '首字延迟', '回复尾标', 'Token', '耗时', '微标']
+    });
+    add({
+      id: 'bottombar.speedDisplayMode',
+      label: tx('ns.speedMode.title', '实时速度显示口径'),
+      description: tx('ns.speedMode.desc', ''),
+      subpage: 'bottombar',
+      targetId: 'ag-ns-row-speed-display-mode',
+      keywords: ['speed', 'streaming', 'e2e', 'tok/s', 'TTFT', '首字延迟', '累计流式', '端到端', '速率口径']
+    });
+    add({
+      id: 'bottombar.barFontScale',
+      label: tx('ns.barFontScale.title', '底栏与回复尾标字号'),
+      description: tx('ns.barFontScale.desc', ''),
+      subpage: 'bottombar',
+      targetId: 'ag-ns-row-bar-font-scale',
+      keywords: ['font scale', 'compact', 'standard', 'large', '紧凑', '标准', '放大', '字号']
+    });
+    add({
+      id: 'bottombar.footerContrast',
+      label: tx('ns.footerContrast.title', '回复尾标对比度'),
+      description: tx('ns.footerContrast.desc', ''),
+      subpage: 'bottombar',
+      targetId: 'ag-ns-row-footer-contrast',
+      keywords: ['contrast', 'high contrast', '增强对比度', '浅色', '可读性']
+    });
+
+    // --- 子页 5：账号、额度与费用 (accounts) ---
+    add({
+      id: 'accounts.autoQuotaRefreshEnabled',
+      label: tx('ns.autoQuota.title', '自动查询额度'),
+      description: tx('ns.autoQuota.desc', ''),
+      subpage: 'accounts',
+      targetId: 'ag-ns-row-auto-quota-refresh',
+      keywords: ['auto quota', 'quota refresh', '额度', '缓存', '风控', '自动刷新']
+    });
+    add({
+      id: 'accounts.autoQuotaRefreshIntervalMin',
+      label: tx('ns.autoQuotaInterval.title', '自动查询间隔'),
+      description: tx('ns.autoQuotaInterval.desc', ''),
+      subpage: 'accounts',
+      targetId: 'ag-ns-row-autoQuotaRefreshIntervalMin',
+      keywords: ['interval', '15', '30', '60', '查询间隔', '限速', '分钟']
+    });
+    add({
+      id: 'accounts.perTurnQuotaStatsEnabled',
+      label: tx('ns.perTurnQuota.title', '每轮额度统计'),
+      description: tx('ns.perTurnQuota.desc', ''),
+      subpage: 'accounts',
+      targetId: 'ag-ns-row-perTurnQuotaStatsEnabled',
+      keywords: ['per turn quota', '额度统计', '每日用量', 'Token']
+    });
+    add({
+      id: 'accounts.shortcuts',
+      label: tx('ns.shortcuts.title', '账号与数据面板直达'),
+      description: tx('ns.shortcuts.desc', ''),
+      subpage: 'accounts',
+      targetId: 'ag-ns-row-shortcuts',
+      keywords: ['shortcuts', '看板', '直达', '数据面板']
+    });
+    add({
+      id: 'accounts.openQuotaBoard',
+      label: tx('hostSettings.btn.quota', '模型额度看板'),
+      description: tx('ns.shortcuts.title', '账号与数据面板直达'),
+      subpage: 'accounts',
+      targetId: 'ag-hs-btn-open-quota',
+      keywords: ['quota board', '模型额度', '额度看板', '5H', '7D']
+    });
+    add({
+      id: 'accounts.openTokensBoard',
+      label: tx('hostSettings.btn.tokens', '已记录用量'),
+      description: tx('ns.shortcuts.title', '账号与数据面板直达'),
+      subpage: 'accounts',
+      targetId: 'ag-hs-btn-open-tokens',
+      keywords: ['tokens board', 'Token', '历史用量', '热力图', '已记录用量']
+    });
+    add({
+      id: 'accounts.planTier',
+      label: tx('ns.planTier.title', '订阅档位'),
+      description: tx('ns.planTier.desc', ''),
+      subpage: 'accounts',
+      targetId: 'ag-ns-row-plan-tier',
+      keywords: ['plan', 'subscription', 'Google AI Pro', 'Ultra', 'Plus', 'Free', '订阅', '套餐', '档位', '费用']
+    });
+    add({
+      id: 'accounts.billingRegion',
+      label: tx('ns.billingRegion.onlyTitle', '账单地区'),
+      description: tx('ns.billingRegion.desc', ''),
+      subpage: 'accounts',
+      targetId: 'ag-ns-sel-billingRegion',
+      keywords: ['billing region', 'region', 'country', '账单地区', '定价地区', '国家']
+    });
+    add({
+      id: 'accounts.displayCurrency',
+      label: tx('ns.displayCurrency.onlyTitle', '显示货币'),
+      description: tx('ns.billingRegion.desc', ''),
+      subpage: 'accounts',
+      targetId: 'ag-ns-sel-displayCurrency',
+      keywords: ['currency', 'USD', 'CNY', 'HKD', 'JPY', 'EUR', 'GBP', '货币', '汇率', '币种']
+    });
+
+    // --- 子页 6：压缩与回答规则 (compaction) ---
+    add({
+      id: 'compaction.rehydrate',
+      label: tx('rehydrate.card.title', '改善 AGY 有损压缩'),
+      description: tx('ns.rehydrate.desc', ''),
+      subpage: 'compaction',
+      targetId: 'ag-ns-row-rehydrate',
+      keywords: ['rehydrate', 'compact', 'python', '有损压缩', '压缩恢复', '上下文恢复']
+    });
+    add({
+      id: 'compaction.autoCompact',
+      label: tx('ns.autoCompact.title', '达到阈值时自动发送压缩命令'),
+      description: tx('ns.autoCompact.desc', ''),
+      subpage: 'compaction',
+      targetId: 'ag-ns-row-auto-compact',
+      keywords: ['auto compact', 'threshold', '自动压缩', '阈值', '百分比']
+    });
+    add({
+      id: 'compaction.autoGuard',
+      label: tx('autoguard.card.title', 'Auto 智能审批护栏'),
+      description: tx('ns.autoguard.desc', ''),
+      subpage: 'compaction',
+      targetId: 'ag-ns-row-autoguard',
+      keywords: ['autoguard', 'turbo', 'whitelist', '审批', '护栏', '白名单', '高危命令']
+    });
+    add({
+      id: 'compaction.enhancePromptTier',
+      label: tx('enhance.prompt.title', '回答与工具使用规则'),
+      description: tx('ns.enhance.desc', ''),
+      subpage: 'compaction',
+      targetId: 'ag-ns-row-enhance-prompt',
+      keywords: ['prompt tier', 'enhance', '提示词', '档位', '语言服务', '工具规则']
+    });
+    add({
+      id: 'compaction.enhanceChineseTitle',
+      label: tx('enhance.titlePatch.label', '自动生成简体中文会话标题'),
+      description: tx('ns.enhanceTitle.desc', ''),
+      subpage: 'compaction',
+      targetId: 'ag-ns-row-enhance-chinese-title',
+      keywords: ['chinese title', '会话标题', '中文标题', '命名']
+    });
+
+    // --- 子页 7：网络与代理 (network) ---
+    add({
+      id: 'network.proxyEnabled',
+      label: tx('ns.proxyEnabled.title', '启用本地免 TUN 代理'),
+      description: tx('ns.proxyEnabled.desc', ''),
+      subpage: 'network',
+      targetId: 'ag-ns-row-proxy-enabled',
+      keywords: ['TUN', 'no-tun', 'proxy', 'vpn', '免TUN', '代理', '虚拟网卡', '网络']
+    });
+    add({
+      id: 'network.proxyUrl',
+      label: tx('ns.proxyUrl.title', '代理地址'),
+      description: tx('ns.proxyUrl.desc', ''),
+      subpage: 'network',
+      targetId: 'ag-ns-row-proxy-url',
+      keywords: ['TUN', 'proxy url', 'HTTP', 'SOCKS5', 'port', '测试连通性', '代理端口', '代理地址']
+    });
+
+    // --- 子页 8：更新、恢复与诊断 (updates) ---
+    add({
+      id: 'updates.versionAndUpdate',
+      label: tx('hostSettings.sec.version', '运行版本与在线更新'),
+      description: tx('hostSettings.btn.check', '检查更新'),
+      subpage: 'updates',
+      targetId: 'ag-ns-row-version-update',
+      keywords: ['update', 'version', 'release', '检查更新', '在线更新', '校验运行态', '更新日志', '版本']
+    });
+    add({
+      id: 'updates.autoCheckUpdate',
+      label: tx('ns.autoCheckUpdate.title', '启动时自动检查更新但不自动安装'),
+      description: tx('ns.autoCheckUpdate.desc', ''),
+      subpage: 'updates',
+      targetId: 'ag-ns-row-auto-check-update',
+      keywords: ['auto check', 'startup', '自动检查更新', '启动检查']
+    });
+    add({
+      id: 'updates.betaChannel',
+      label: tx('hostSettings.beta.label', '接收测试版更新推送'),
+      description: tx('hostSettings.beta.desc', ''),
+      subpage: 'updates',
+      targetId: 'ag-ns-row-beta-channel',
+      keywords: ['beta', 'prerelease', '测试版', '预发布', '通道']
+    });
+    add({
+      id: 'updates.hostInstallPath',
+      label: tx('ns.installPath.title', 'Antigravity 实际安装路径'),
+      description: tx('ns.installPath.desc', ''),
+      subpage: 'updates',
+      targetId: 'ag-ns-row-install-path',
+      keywords: ['install path', 'asar', '安装路径', '安装目录', '自定义路径', '自动探测']
+    });
+    add({
+      id: 'updates.hostGuardEnabled',
+      label: tx('ns.hostGuard.title', '宿主更新后自动恢复'),
+      description: tx('ns.hostGuard.desc', ''),
+      subpage: 'updates',
+      targetId: 'ag-ns-row-host-guard',
+      keywords: ['host guard', 'auto recover', 'daemon', '自动恢复', '常驻守护', '覆盖恢复']
+    });
+    add({
+      id: 'updates.diagnostics',
+      label: tx('hostSettings.sec.diag', '连接与诊断摘要'),
+      description: tx('ns.exportDiag.desc', ''),
+      subpage: 'updates',
+      targetId: 'ag-ns-row-diagnostics',
+      keywords: ['diagnostics', 'export', 'copy', '诊断', '导出诊断包', '复制诊断信息', '日志']
+    });
+    add({
+      id: 'updates.clearCache',
+      label: tx('ns.clearCache.title', '清理本地统计缓存'),
+      description: tx('ns.clearCache.btn', '清理缓存'),
+      subpage: 'updates',
+      targetId: 'ag-ns-row-clear-cache',
+      keywords: ['clear cache', 'cleanup', '清理缓存', '统计缓存', '本地缓存']
+    });
+
+    // --- 独立页 1：压缩进度 (page: 'compaction') ---
+    var cpPageTitle = tx('compactProgress.navLabel', '压缩进度');
+    add({
+      id: 'compactProgress.page',
+      label: tx('compactProgress.title', '压缩进度'),
+      description: tx('compactProgress.subtitle', ''),
+      sectionTitle: cpPageTitle,
+      path: BRAND,
+      page: 'compaction',
+      subpage: null,
+      targetId: 'ag-cp-root',
+      keywords: ['compaction progress', 'checkpoint', '压缩进度', '检查点']
+    });
+    add({
+      id: 'compactProgress.liveTask',
+      label: tx('compactProgress.sec.live', '当前压缩任务'),
+      description: tx('compactProgress.subtitle', ''),
+      sectionTitle: cpPageTitle,
+      page: 'compaction',
+      subpage: null,
+      targetId: 'ag-cp-sec-live',
+      keywords: ['compaction task', '压缩任务', '进度条', '耗时']
+    });
+    add({
+      id: 'compactProgress.contextStats',
+      label: tx('compactProgress.sec.context', '压缩前后可信上下文'),
+      description: tx('compactProgress.lbl.checkpoint', '检查点序号'),
+      sectionTitle: cpPageTitle,
+      page: 'compaction',
+      subpage: null,
+      targetId: 'ag-cp-sec-context',
+      keywords: ['before', 'after', 'checkpoint', '压缩前', '压缩后', '可信上下文', '检查点']
+    });
+    add({
+      id: 'compactProgress.manualCompact',
+      label: tx('compactProgress.btnManual', '手动触发一次压缩'),
+      description: tx('compactProgress.sec.context', '压缩前后可信上下文'),
+      sectionTitle: cpPageTitle,
+      page: 'compaction',
+      subpage: null,
+      targetId: 'ag-cp-btn-manual-compact',
+      keywords: ['manual compact', '手动压缩', '立即压缩']
+    });
+    add({
+      id: 'compactProgress.events',
+      label: tx('compactProgress.sec.events', '阶段记录'),
+      description: tx('compactProgress.title', '压缩进度'),
+      sectionTitle: cpPageTitle,
+      page: 'compaction',
+      subpage: null,
+      targetId: 'ag-cp-sec-events',
+      keywords: ['timeline', 'events', '阶段记录', '压缩事件']
+    });
+
+    // --- 独立页 2：账号与额度 (page: 'accounts') ---
+    var acPageTitle = tx('accountsPage.navLabel', '账号与额度');
+    add({
+      id: 'accountsPage.page',
+      label: tx('accountsPage.heading', '账号管理与切换'),
+      description: tx('accountsPage.subtitle', ''),
+      sectionTitle: acPageTitle,
+      path: BRAND,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-root',
+      keywords: ['accounts', 'quota', '5H', '7D', '账号与额度', '账号管理', '切换账号', '配额']
+    });
+    add({
+      id: 'accountsPage.refreshAll',
+      label: extraSearch.refreshAll,
+      description: tx('accountsPage.subtitle', ''),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-btn-refresh',
+      keywords: ['refresh accounts', '刷新账号', '刷新配额', '批量刷新']
+    });
+    add({
+      id: 'accountsPage.switchBest',
+      label: extraSearch.switchBest,
+      description: tx('accountsPage.heading', '账号管理与切换'),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-btn-switch-best',
+      keywords: ['switch best', 'highest quota', '切号', '余量充足', '一键切号']
+    });
+    add({
+      id: 'accountsPage.importCurrent',
+      label: tx('accounts.importCurrent', '导入当前'),
+      description: tx('accountsPage.heading', '账号管理与切换'),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-btn-import-current',
+      keywords: ['import current', '导入当前账号', '登记账号']
+    });
+    if (caps.toolsAvailable === true) {
+      add({
+        id: 'accountsPage.importTools',
+        label: tx('accountsPage.btnImportTools', '导入 Tools'),
+        description: tx('accountsPage.heading', '账号管理与切换'),
+        sectionTitle: acPageTitle,
+        page: 'accounts',
+        subpage: null,
+        targetId: 'ag-ac-btn-import-tools',
+        keywords: ['import tools', 'Antigravity Tools', '导入账号']
+      });
+    }
+    add({
+      id: 'accountsPage.addAccount',
+      label: tx('accountsPage.btnAddAccount', '添加账号'),
+      description: tx('accountsPage.heading', '账号管理与切换'),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-btn-add',
+      keywords: ['add account', 'oauth', 'login', '添加账号', '新增账号']
+    });
+    add({
+      id: 'accountsPage.searchAccounts',
+      label: tx('ns.accountsPage.searchTitle', '搜索已登记账号'),
+      description: tx('accountsPage.searchPlaceholder', ''),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-search',
+      keywords: ['search accounts', 'filter', '套餐筛选', '查找账号', '筛选账号']
+    });
+    add({
+      id: 'accountsPage.hideEmail',
+      label: tx('accountsPage.hideEmail', '隐藏邮箱'),
+      description: tx('accountsPage.hideEmailOnToast', ''),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-btn-hide-email',
+      keywords: ['hide email', 'privacy', 'mask', '隐藏邮箱', '脱敏', '隐私']
+    });
+    add({
+      id: 'accountsPage.viewMode',
+      label: tx('ns.accountsPage.viewModeTitle', '账号列表与卡片视图切换'),
+      description: tx('accountsPage.viewList', '列表') + ' / ' + tx('accountsPage.viewCards', '卡片'),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-view-toggle',
+      keywords: ['list view', 'card view', '列表', '卡片', '视图切换']
+    });
+    add({
+      id: 'accountsPage.directGoogleQuery',
+      label: tx('ns.directBackupQuota.title', '允许插件直接请求 Google 接口'),
+      description: tx('ns.directBackupQuota.desc', ''),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-row-directBackupAccountQuotaQueryEnabled',
+      keywords: ['direct query', 'google api', '风控', '备用账号额度', '直接请求']
+    });
+    add({
+      id: 'accountsPage.autoSwitchSection',
+      label: tx('accountsPage.secRules', '阈值提醒与历史规则'),
+      description: tx('ns.autoSwitchRule.desc', ''),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ns-sec-accounts',
+      expandTarget: 'ac-rules-details',
+      keywords: ['auto switch', 'threshold', 'rules', '阈值提醒', '切号规则']
+    });
+    add({
+      id: 'accountsPage.autoSwitchEnabled',
+      label: tx('ns.autoSwitchMaster.title', '启用阈值自动切号'),
+      description: tx('ns.autoSwitchMaster.desc', ''),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ns-row-autoSwitchEnabled',
+      expandTarget: 'ac-rules-details',
+      keywords: ['auto switch', 'master toggle', '自动切号', '总开关']
+    });
+    add({
+      id: 'accountsPage.autoSwitchTarget',
+      label: tx('accounts.quotaTargetLabel', '监控额度'),
+      description: tx('ns.autoSwitchTarget.desc', ''),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-row-autoSwitchTarget',
+      expandTarget: 'ac-rules-details',
+      keywords: ['quota target', 'Gemini 5H', 'Gemini 7D', 'Claude', 'GPT', '监控额度']
+    });
+    add({
+      id: 'accountsPage.autoSwitchRule',
+      label: tx('ns.autoSwitchRule.title', '触发口径与阈值百分比'),
+      description: tx('ns.autoSwitchRule.desc', ''),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-row-autoSwitchRule',
+      expandTarget: 'ac-rules-details',
+      keywords: ['metric', 'threshold', 'remaining', 'used', '触发口径', '阈值百分比']
+    });
+    add({
+      id: 'accountsPage.autoSwitchCandidates',
+      label: tx('accounts.candidatesLabel', '已登记账号候选池'),
+      description: tx('accounts.saveRule', '保存切号规则'),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-row-autoSwitchCandidates',
+      expandTarget: 'ac-rules-details',
+      keywords: ['candidates', 'save rule', '候选池', '备选账号', '保存切号规则']
+    });
+    add({
+      id: 'accountsPage.quotaCompare',
+      label: tx('accountsPage.secCompare', '本机消耗与共享账号额度对照'),
+      description: tx('accountsPage.subtitle', ''),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-sec-compare',
+      expandTarget: 'ac-compare-details',
+      keywords: ['compare', 'reconciliation', '共享池', '对账', '本机消耗', '额度对照']
+    });
+
+    // --- 独立页 3：输入框流光 (page: 'composer-glow') ---
+    var cgPageTitle = tx('composerGlow.navLabel', '输入框流光');
+    add({
+      id: 'composerGlow.page',
+      label: tx('composerGlow.heading', '输入框流光'),
+      description: tx('composerGlow.subtitle', ''),
+      sectionTitle: cgPageTitle,
+      path: BRAND,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-root',
+      keywords: ['composer glow', 'border glow', '流光', '四色流光', '输入框']
+    });
+    add({
+      id: 'composerGlow.preview',
+      label: tx('ns.composerGlow.previewTitle', '输入框流光实时预览与测试发送'),
+      description: tx('composerGlow.preview.placeholder', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-preview-stage',
+      keywords: ['preview', 'send test', '实时预览', '测试发送', '流光预览']
+    });
+    add({
+      id: 'composerGlow.enabled',
+      label: tx('composerGlow.enabled.title', '启用输入框流光'),
+      description: tx('composerGlow.enabled.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-enabled',
+      keywords: ['enable glow', '流光开关', '启用流光']
+    });
+    add({
+      id: 'composerGlow.disableHalo',
+      label: tx('composerGlow.disableHalo.title', '去除光晕'),
+      description: tx('composerGlow.disableHalo.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-disable-halo',
+      keywords: ['halo', 'bloom', '光晕', '外晕', '去除光晕']
+    });
+    add({
+      id: 'composerGlow.style',
+      label: tx('composerGlow.style.title', '光效样式'),
+      description: tx('composerGlow.style.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-style',
+      keywords: ['comet', 'ring', 'breathe', '流光彗星', '整圈流光', '轻呼吸光晕', '光效样式']
+    });
+    add({
+      id: 'composerGlow.trigger',
+      label: tx('composerGlow.trigger.title', '触发时机'),
+      description: tx('composerGlow.trigger.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-trigger',
+      keywords: ['trigger', 'on send', 'has text', 'on focus', 'always', '仅发送时', '有字待发时', '聚焦时', '常驻流光']
+    });
+    add({
+      id: 'composerGlow.speed',
+      label: tx('composerGlow.speed.title', '流动速度'),
+      description: tx('composerGlow.speed.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-speed',
+      keywords: ['flow speed', 'velocity', '流动速度', '流速', '倍速']
+    });
+    add({
+      id: 'composerGlow.colorPreset',
+      label: tx('composerGlow.preset.title', '色彩预设'),
+      description: tx('composerGlow.preset.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-preset',
+      keywords: ['preset', 'Google', '冷调克制', '四角星原标', '自定义', '色彩预设']
+    });
+    add({
+      id: 'composerGlow.advanced',
+      label: tx('composerGlow.advanced.title', '高级光学与配色参数'),
+      description: tx('composerGlow.advanced.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-advanced-toggle',
+      expandTarget: 'cg-advanced',
+      keywords: ['advanced', 'optics', '高级光学', '配色参数']
+    });
+    add({
+      id: 'composerGlow.weights',
+      label: tx('composerGlow.weights.title', '四色权重配比'),
+      description: tx('composerGlow.weights.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-weights',
+      expandTarget: 'cg-advanced',
+      keywords: ['weights', '谷歌蓝', '谷歌绿', '谷歌黄', '谷歌红', 'blue', 'green', 'yellow', 'red', '四色权重']
+    });
+    add({
+      id: 'composerGlow.periodSec',
+      label: tx('composerGlow.period.title', '环绕周期'),
+      description: tx('composerGlow.period.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-period',
+      expandTarget: 'cg-advanced',
+      keywords: ['cycle period', 'seconds', '环绕周期', '周期']
+    });
+    add({
+      id: 'composerGlow.arcRatio',
+      label: tx('composerGlow.arc.title', '光带占比'),
+      description: tx('composerGlow.arc.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-arc',
+      expandTarget: 'cg-advanced',
+      keywords: ['arc ratio', 'arc coverage', '彗星', '光带占比', '周长比例']
+    });
+    add({
+      id: 'composerGlow.lineWidth',
+      label: tx('composerGlow.lineWidth.title', '灯丝线宽'),
+      description: tx('composerGlow.lineWidth.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-line-width',
+      expandTarget: 'cg-advanced',
+      keywords: ['filament width', 'line width', '灯丝', '线宽', '粗细']
+    });
+    add({
+      id: 'composerGlow.glowIntensity',
+      label: tx('composerGlow.intensity.title', '外晕强度'),
+      description: tx('composerGlow.intensity.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-intensity',
+      expandTarget: 'cg-advanced',
+      keywords: ['glow intensity', '外晕强度', '光晕亮度', '扩散']
+    });
+    add({
+      id: 'composerGlow.typingPulse',
+      label: tx('composerGlow.typingPulse.title', '打字微脉冲'),
+      description: tx('composerGlow.typingPulse.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-typing-pulse',
+      expandTarget: 'cg-advanced',
+      keywords: ['typing pulse', '打字', '微脉冲', '呼吸反馈']
+    });
+    add({
+      id: 'composerGlow.reset',
+      label: tx('composerGlow.reset.title', '恢复默认参数'),
+      description: tx('composerGlow.reset.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-reset',
+      expandTarget: 'cg-advanced',
+      keywords: ['reset glow', '恢复默认', '重置流光']
+    });
+
+    return items;
+  }
+
+  /**
+   * 对齐宿主 /main.js ktc() 匹配算法：多词空格切分 AND 语义 + 4/3/2/1 分值降序排序
+   */
+  function matchPluginSettingsSearch(entries, rawQuery) {
+    var tokens = String(rawQuery || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!tokens.length || !Array.isArray(entries) || !entries.length) return [];
+    var scored = [];
+    for (var i = 0; i < entries.length; i++) {
+      var entry = entries[i];
+      if (!entry || !entry.label) continue;
+      var labelLow = String(entry.label).toLowerCase();
+      var metaParts = [entry.path || '', entry.categoryTitle || '', entry.description || ''];
+      if (Array.isArray(entry.keywords)) metaParts.push(entry.keywords.join(' '));
+      var metaLow = metaParts.join(' ').toLowerCase();
+      var total = 0;
+      for (var tIdx = 0; tIdx < tokens.length; tIdx++) {
+        var tok = tokens[tIdx];
+        var pts = labelLow.indexOf(tok) === 0
+          ? 4
+          : (labelLow.indexOf(' ' + tok) !== -1
+            ? 3
+            : (labelLow.indexOf(tok) !== -1
+              ? 2
+              : (metaLow.indexOf(tok) !== -1 ? 1 : 0)));
+        if (pts === 0) {
+          total = 0;
+          break;
+        }
+        total += pts;
+      }
+      if (total > 0) {
+        scored.push({ entry: entry, score: total, idx: i });
+      }
+    }
+    scored.sort(function (a, b) {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.idx - b.idx;
+    });
+    return scored.map(function (s) { return s.entry; });
+  }
+
   return {
     buildNativeSettingsPageCss,
     buildNativeSettingsPageHtml,
@@ -7742,7 +9193,12 @@ svg[hidden] {
     beginAccountQuotaRefreshMotion,
     completeAccountQuotaRefreshMotion,
     buildAccountQuotaBarsSpec,
-    formatHumanPoolTitle
+    formatHumanPoolTitle,
+    SETTINGS_SUBPAGES,
+    resolveSubpageForSection,
+    setContextSettingsView,
+    buildPluginSettingsSearchIndex,
+    matchPluginSettingsSearch
   };
 })();
 if (typeof module !== 'undefined' && module.exports) {
@@ -7762,6 +9218,11 @@ if (typeof module !== 'undefined' && module.exports) {
     beginAccountQuotaRefreshMotion,
     completeAccountQuotaRefreshMotion,
     buildAccountQuotaBarsSpec,
-    formatHumanPoolTitle
+    formatHumanPoolTitle,
+    SETTINGS_SUBPAGES,
+    resolveSubpageForSection,
+    setContextSettingsView,
+    buildPluginSettingsSearchIndex,
+    matchPluginSettingsSearch
   };
 }

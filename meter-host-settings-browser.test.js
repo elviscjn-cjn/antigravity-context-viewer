@@ -551,7 +551,11 @@ test('第 4 项浏览器实机布局回归：唯一滚动容器、滚轮顶到�
     const shotDarkTop = await cdp.send('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(shotDir, '01-native-settings-dark-top.png'), Buffer.from(shotDarkTop.data, 'base64'));
 
-    // 2. 用真实鼠标滚轮从顶连续向下滚动至底部第 9 组，检查末项进入视口且右栏背景不跟随
+    // 1.5 进入「更新、恢复与诊断」子页，验证子页仅显示该类设置且具备真实纵向滚动溢出
+    await cdp.evaluate(`document.getElementById('ag-cm-host-settings-page').shadowRoot.getElementById('ag-ns-cat-updates').click()`);
+    await new Promise((r) => setTimeout(r, 80));
+
+    // 2. 用真实鼠标滚轮从顶连续向下滚动至子页底部，检查末项清理缓存按钮进入视口且右栏背景不跟随
     const wheelX = Math.round(initMetrics.pgLeft + initMetrics.pgWidth / 2);
     const wheelY = Math.round(initMetrics.pgTop + initMetrics.pgHeight / 2);
     for (let i = 0; i < 22; i++) {
@@ -615,7 +619,11 @@ test('第 4 项浏览器实机布局回归：唯一滚动容器、滚轮顶到�
       const pg = document.getElementById('ag-cm-host-settings-page');
       const sr = pg.shadowRoot;
       const settingsSelects = Array.from(sr.querySelectorAll('[data-ag-ns-select]'));
-      // 检查设置页订阅档位自定义下拉暗色背景
+      // 切到「账号、额度与费用」子页检查订阅档位自定义下拉暗色背景
+      const backBtn = sr.getElementById('ag-ns-btn-back-hub');
+      if (backBtn) backBtn.click();
+      const accCatBtn = sr.getElementById('ag-ns-cat-accounts');
+      if (accCatBtn) accCatBtn.click();
       const tierTrigger = sr.getElementById('ag-ns-sel-planTier-trigger');
       const tierMenu = sr.getElementById('ag-ns-sel-planTier-menu');
       tierTrigger.click();
@@ -696,11 +704,16 @@ test('第 4 项浏览器实机布局回归：唯一滚动容器、滚轮顶到�
     await new Promise((r) => setTimeout(r, 80));
     const shotAutoSwitch = await cdp.send('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(shotDir, '04-native-settings-autoswitch-4targets.png'), Buffer.from(shotAutoSwitch.data, 'base64'));
-    // 切回 Context Meter 设置页并保持在底部，以便继续验证滚轮回顶与键盘导航
+    // 切回 Context Viewer 更新子页并保持在底部，以便继续验证滚轮回顶与键盘导航
     await cdp.evaluate(`(() => {
       const nav = document.getElementById('ag-cm-host-settings-nav');
       if (nav) nav.click();
       const pg = document.getElementById('ag-cm-host-settings-page');
+      const sr = pg && pg.shadowRoot;
+      const backBtn = sr && sr.getElementById('ag-ns-btn-back-hub');
+      if (backBtn && !backBtn.hidden) backBtn.click();
+      const updCat = sr && sr.getElementById('ag-ns-cat-updates');
+      if (updCat) updCat.click();
       if (pg) pg.scrollTop = pg.scrollHeight;
     })()`);
     await new Promise((r) => setTimeout(r, 60));

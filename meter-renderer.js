@@ -1328,7 +1328,7 @@
       display: none !important;
     }
 
-    :host([data-window-active="false"]) *,
+    :host([data-page-hidden="true"]) *,
     :host([data-marketplace-active="true"]) * {
       animation-play-state: paused !important;
     }
@@ -28857,8 +28857,8 @@ const PANEL_I18N = {
   'tokens.insights.sortCost': { 'zh-CN': '按估算花费', 'zh-TW': '依估算花費', en: 'Highest Est. Cost' },
   'tokens.insights.empty': { 'zh-CN': '当前筛选条件下暂无归档洞察记录', 'zh-TW': '目前篩選條件下暫無歸檔洞察紀錄', en: 'No matching session archives found' },
 
-  'hostSettings.navLabel': { 'zh-CN': 'Context Meter', 'zh-TW': 'Context Meter', en: 'Context Meter' },
-  'hostSettings.subtitle': { 'zh-CN': '与插件共享状态 · 在此查看前后台版本、在线更新与常用开关', 'zh-TW': '與外掛共用狀態 · 在此檢視前後台版本、線上更新與常用開關', en: 'Shared plugin state · inspect frontend/backend versions, updates and preferences' },
+  'hostSettings.navLabel': { 'zh-CN': 'Context Viewer', 'zh-TW': 'Context Viewer', en: 'Context Viewer' },
+  'hostSettings.subtitle': { 'zh-CN': '按功能分类浏览插件设置，或通过左侧搜索框直达任意开关与参数', 'zh-TW': '依功能分類瀏覽外掛設定，或透過左側搜尋框直達任意開關與參數', en: 'Browse plugin settings by category, or use the left search bar to jump to any control' },
   'hostSettings.btn.accounts': { 'zh-CN': '账号与自动切号', 'zh-TW': '帳號與自動切號', en: 'Accounts & Switch' },
   'hostSettings.btn.quota': { 'zh-CN': '模型额度看板', 'zh-TW': '模型額度看板', en: 'Model Quota' },
   'hostSettings.btn.tokens': { 'zh-CN': '已记录用量', 'zh-TW': '已記錄用量', en: 'Recorded Usage' },
@@ -28897,7 +28897,35 @@ const PANEL_I18N = {
   'hostSettings.diag.no': { 'zh-CN': '已对齐', 'zh-TW': '已對齊', en: 'Aligned' },
   'hostSettings.diag.lastErr': { 'zh-CN': '最近错误', 'zh-TW': '最近錯誤', en: 'Last Error' },
   'composer.runtime.clickHint': { 'zh-CN': '点击查看实时请求与用量', 'zh-TW': '點擊檢視即時請求與用量', en: 'Click for live requests & usage' },
-  'ns.settings.aria': { 'zh-CN': 'Context Meter 设置', 'zh-TW': 'Context Meter 設定', en: 'Context Meter Settings' },
+  'ns.settings.aria': { 'zh-CN': 'Context Viewer 设置', 'zh-TW': 'Context Viewer 設定', en: 'Context Viewer Settings' },
+  'ns.cat.back': { 'zh-CN': '返回 Context Viewer', 'zh-TW': '返回 Context Viewer', en: 'Back to Context Viewer' },
+  'ns.cat.itemCount': { 'zh-CN': '{count} 项设置', 'zh-TW': '{count} 項設定', en: '{count} settings' },
+  'ns.cat.openIndependent': { 'zh-CN': '独立页', 'zh-TW': '獨立頁', en: 'Dedicated page' },
+  'ns.cat.appearance.title': { 'zh-CN': '外观与语言', 'zh-TW': '外觀與語言', en: 'Appearance & Language' },
+  'ns.cat.appearance.desc': { 'zh-CN': '客户端与插件主题、CLI 图标颜色、自定义指标色值、界面语言与品牌文字', 'zh-TW': '用戶端與外掛主題、CLI 圖示顏色、自訂指標色值、介面語言與品牌文字', en: 'Theme sync, CLI icon color, custom metric colors, client/plugin language and brand text' },
+  'ns.cat.topbar.title': { 'zh-CN': '顶栏与胶囊', 'zh-TW': '頂欄與膠囊', en: 'Top Bar & Capsule' },
+  'ns.cat.topbar.desc': { 'zh-CN': '主窗五槽位胶囊、右上角用量呈现、读数字号、顶栏径向展开与悬浮圆环', 'zh-TW': '主視窗五槽位膠囊、右上角用量呈現、讀數字級、頂欄徑向展開與懸浮圓環', en: '5-slot capsule, top-right usage style, metric font size, topbar radial and floating orb' },
+  'ns.cat.session.title': { 'zh-CN': '会话与面板', 'zh-TW': '會話與面板', en: 'Session & Panels' },
+  'ns.cat.session.desc': { 'zh-CN': '四视角切换、个人用量主页、状态胶囊、面板停靠位置、辅助栏快捷键与下一句预测', 'zh-TW': '四視角切換、個人用量主頁、狀態膠囊、面板停靠位置、輔助欄快捷鍵與下一句預測', en: 'Four-view tabs, token profile home, status pill, dock position, layout shortcut and next-prompt' },
+  'ns.cat.bottombar.title': { 'zh-CN': '底栏与回复统计', 'zh-TW': '底欄與回覆統計', en: 'Bottom Bar & Reply Stats' },
+  'ns.cat.bottombar.desc': { 'zh-CN': '底栏状态条、底栏径向展开、对齐方式、每轮回复尾标、速率口径、字号与对比度', 'zh-TW': '底欄狀態列、底欄徑向展開、對齊方式、每輪回覆尾標、速率口徑、字級與對比度', en: 'Composer status bar, alignment, radial menu, turn footer, speed metric, scale and contrast' },
+  'ns.cat.accounts.title': { 'zh-CN': '账号、额度与费用', 'zh-TW': '帳號、額度與費用', en: 'Accounts, Quota & Billing' },
+  'ns.cat.accounts.desc': { 'zh-CN': '自动查询额度与间隔、每轮额度统计、订阅档位、账单地区、显示货币与看板直达', 'zh-TW': '自動查詢額度與間隔、每輪額度統計、訂閱檔位、帳單地區、顯示貨幣與看板直達', en: 'Auto quota refresh, per-turn stats, plan tier, billing region, currency and board shortcuts' },
+  'ns.cat.compaction.title': { 'zh-CN': '压缩与回答规则', 'zh-TW': '壓縮與回答規則', en: 'Compaction & Rules' },
+  'ns.cat.compaction.desc': { 'zh-CN': '压缩后恢复、阈值自动发送压缩、Auto 智能审批护栏、提示词档位与中文会话标题', 'zh-TW': '壓縮後恢復、閾值自動發送壓縮、Auto 智慧審批護欄、提示詞檔位與中文工作階段標題', en: 'Post-compact rehydrate, auto-compact threshold, Auto Guard, prompt tier and Chinese chat titles' },
+  'ns.cat.glow.title': { 'zh-CN': '输入框流光', 'zh-TW': '輸入框流光', en: 'Composer Glow' },
+  'ns.cat.glow.desc': { 'zh-CN': '聊天输入框边缘四色流光、样式、触发时机、流动速度、色彩预设与高级光学参数', 'zh-TW': '聊天輸入框邊緣四色流光、樣式、觸發時機、流動速度、色彩預設與進階光學參數', en: 'Four-color composer border glow, style, trigger, flow speed, presets and optical tuning' },
+  'ns.cat.network.title': { 'zh-CN': '网络与代理', 'zh-TW': '網路與代理', en: 'Network & Proxy' },
+  'ns.cat.network.desc': { 'zh-CN': '本地免 TUN 代理开关、代理地址配置与连通性测试', 'zh-TW': '本機免 TUN 代理開關、代理位址設定與連通性測試', en: 'No-TUN local proxy toggle, endpoint address and connection test' },
+  'ns.cat.updates.title': { 'zh-CN': '更新、恢复与诊断', 'zh-TW': '更新、恢復與診斷', en: 'Updates, Recovery & Diagnostics' },
+  'ns.cat.updates.desc': { 'zh-CN': '版本与在线更新、自动检查、测试版通道、安装路径、自动恢复、诊断导出与清理缓存', 'zh-TW': '版本與線上更新、自動檢查、測試版通道、安裝路徑、自動恢復、診斷匯出與清理快取', en: 'Versions, updates, beta channel, install path, auto-recovery, diagnostics and cache' },
+  'ns.capsuleFontSize.title': { 'zh-CN': '五槽位胶囊读数字号', 'zh-TW': '五槽位膠囊讀數字級', en: '5-slot capsule metric font size' },
+  'ns.capsuleFontSize.desc': { 'zh-CN': '独立调节五槽位胶囊中生成速度 tok/s 与首字等待时间 TTFT 的实际像素字号，范围 8 至 14px，保留图标在上与数字在下，不影响底栏与回复尾标', 'zh-TW': '獨立調節五槽位膠囊中生成速度 tok/s 與首字等待時間 TTFT 的實際像素字級，範圍 8 至 14px，保留圖示在上與數字在下，不影響底欄與回覆尾標', en: 'Adjust pixel font size from 8 to 14px for tok/s speed and TTFT inside the 5-slot capsule without affecting bottom bar or reply footers' },
+  'ns.billingRegion.onlyTitle': { 'zh-CN': '账单地区', 'zh-TW': '帳單地區', en: 'Billing Region' },
+  'ns.displayCurrency.onlyTitle': { 'zh-CN': '显示货币', 'zh-TW': '顯示貨幣', en: 'Display Currency' },
+  'ns.accountsPage.searchTitle': { 'zh-CN': '搜索已登记账号', 'zh-TW': '搜尋已登記帳號', en: 'Search Registered Accounts' },
+  'ns.accountsPage.viewModeTitle': { 'zh-CN': '账号列表与卡片视图切换', 'zh-TW': '帳號清單與卡片檢視切換', en: 'Account List and Card View' },
+  'ns.composerGlow.previewTitle': { 'zh-CN': '输入框流光实时预览与测试发送', 'zh-TW': '輸入框流光即時預覽與測試傳送', en: 'Composer Glow Live Preview & Send Test' },
   'ns.group.appearance': { 'zh-CN': '外观与主题', 'zh-TW': '外觀與主題', en: 'Appearance and Theme' },
   'ns.group.topbar': { 'zh-CN': '顶栏', 'zh-TW': '頂欄', en: 'Top Bar' },
   'ns.group.bottombar': { 'zh-CN': '底栏', 'zh-TW': '底欄', en: 'Bottom Bar' },
@@ -28921,7 +28949,7 @@ const PANEL_I18N = {
   'ns.themeMode.light': { 'zh-CN': '浅色', 'zh-TW': '淺色', en: 'Light' },
   'ns.themeMode.dark': { 'zh-CN': '深色', 'zh-TW': '深色', en: 'Dark' },
   'ns.panelLang.title': { 'zh-CN': '插件面板语言', 'zh-TW': '外掛面板語言', en: 'Plugin Panel Language' },
-  'ns.panelLang.desc': { 'zh-CN': '仅控制 Context Meter 面板与设置语言，不随宿主界面切换', 'zh-TW': '僅控制 Context Meter 面板與設定語言，不隨宿主介面切換', en: 'Controls Context Meter panel and settings language independently' },
+  'ns.panelLang.desc': { 'zh-CN': '仅控制 Context Viewer 面板与设置语言，不随宿主界面切换', 'zh-TW': '僅控制 Context Viewer 面板與設定語言，不隨宿主介面切換', en: 'Controls Context Viewer panel and settings language independently' },
   'ns.topbarMode.desc': { 'zh-CN': '控制顶栏常驻状态入口的展示形式', 'zh-TW': '控制頂欄常駐狀態入口的展示形式', en: 'Controls how the persistent status entry appears in the top bar' },
   'ns.panelDockMode.title': { 'zh-CN': '面板显示位置', 'zh-TW': '面板顯示位置', en: 'Panel Dock Position' },
   'ns.panelDockMode.desc': { 'zh-CN': '切换详情面板打开时的承载容器', 'zh-TW': '切換詳情面板開啟時的承載容器', en: 'Choose where the detail panel opens' },
@@ -29180,6 +29208,8 @@ const PANEL_I18N = {
   'composerGlow.trigger.hasText': { 'zh-CN': '有字待发时', 'zh-TW': '有字待發時', en: 'Has Text' },
   'composerGlow.trigger.onFocus': { 'zh-CN': '输入框聚焦时', 'zh-TW': '輸入框聚焦時', en: 'On Focus' },
   'composerGlow.trigger.always': { 'zh-CN': '常驻流光', 'zh-TW': '常駐流光', en: 'Always On' },
+  'composerGlow.speed.title': { 'zh-CN': '流动速度', 'zh-TW': '流動速度', en: 'Flow speed' },
+  'composerGlow.speed.desc': { 'zh-CN': '调节光带沿输入框循环流动的快慢，往右更快，范围 0.25 至 4.00 倍', 'zh-TW': '調節光帶沿輸入框循環流動的快慢，往右更快，範圍 0.25 至 4.00 倍', en: 'Adjust how fast the border glow circulates; drag right for faster, from 0.25x to 4.00x' },
   'composerGlow.preset.title': { 'zh-CN': '色彩预设', 'zh-TW': '色彩預設', en: 'Color preset' },
   'composerGlow.preset.desc': { 'zh-CN': '切换蓝绿黄红四色占比方案，手动调节权重后自动转为自定义', 'zh-TW': '切換藍綠黃紅四色占比方案，手動調節權重後自動轉為自訂', en: 'Switch four-color balance presets; adjusting any weight switches to custom' },
   'composerGlow.preset.video': { 'zh-CN': 'Google', 'zh-TW': 'Google', en: 'Google' },
@@ -29203,7 +29233,7 @@ const PANEL_I18N = {
   'composerGlow.color.yellow': { 'zh-CN': '谷歌黄', 'zh-TW': '谷歌黃', en: 'Google Yellow' },
   'composerGlow.color.red': { 'zh-CN': '谷歌红', 'zh-TW': '谷歌紅', en: 'Google Red' },
   'composerGlow.period.title': { 'zh-CN': '环绕周期', 'zh-TW': '環繞週期', en: 'Cycle period' },
-  'composerGlow.period.desc': { 'zh-CN': '光带沿输入框完整环绕一圈所需时间，范围 1.8 至 12.0 秒', 'zh-TW': '光帶沿輸入框完整環繞一圈所需時間，範圍 1.8 至 12.0 秒', en: 'Duration for one full loop around the composer, from 1.8 to 12.0 seconds' },
+  'composerGlow.period.desc': { 'zh-CN': '光带沿输入框完整环绕一圈所需时间，与流动速度联动，范围 0.8 至 16.0 秒', 'zh-TW': '光帶沿輸入框完整環繞一圈所需時間，與流動速度聯動，範圍 0.8 至 16.0 秒', en: 'Duration for one full loop around the composer, synced with flow speed, from 0.8 to 16.0 seconds' },
   'composerGlow.arc.title': { 'zh-CN': '光带占比', 'zh-TW': '光帶占比', en: 'Arc coverage' },
   'composerGlow.arc.desc': { 'zh-CN': '彗星光带覆盖周长的比例，仅流光彗星样式生效，切回时保留原值', 'zh-TW': '彗星光帶覆蓋周長的比例，僅流光彗星樣式生效，切回時保留原值', en: 'Perimeter share covered by the comet arc; active in Comet style and preserved when switching' },
   'composerGlow.lineWidth.title': { 'zh-CN': '灯丝线宽', 'zh-TW': '燈絲線寬', en: 'Filament width' },
@@ -44332,35 +44362,40 @@ try {
         }
         #composer-status-bar .csb-status-dot {
           display: inline-block !important;
-          width: 7px !important;
-          height: 7px !important;
+          width: 5px !important;
+          height: 5px !important;
           border-radius: 50% !important;
           background: #94a3b8 !important;
           flex-shrink: 0 !important;
         }
         #composer-status-bar .csb-status-dot.is-idle {
           background: #34d399 !important;
-          box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.22) !important;
-          animation: none !important;
+          box-shadow: 0 0 0 1.5px rgba(52, 211, 153, 0.24) !important;
+          will-change: opacity !important;
+          animation: agCsbBreath 2.6s ease-in-out infinite !important;
         }
-        #composer-status-bar .csb-status-dot.is-unknown { background: transparent !important; box-shadow: inset 0 0 0 1.5px #94a3b8 !important; }
+        #composer-status-bar .csb-status-dot.is-unknown { background: transparent !important; box-shadow: inset 0 0 0 1.25px #94a3b8 !important; }
         @keyframes agCsbBreath {
           0%, 100% { opacity: 1; }
           50% { opacity: 0.45; }
+        }
+        #composer-status-bar[data-page-hidden="true"] .csb-status-dot,
+        html[data-ag-page-hidden="true"] #composer-status-bar .csb-status-dot {
+          animation-play-state: paused !important;
         }
         @media (prefers-reduced-motion: reduce) {
           #composer-status-bar .csb-status-dot { animation: none !important; will-change: auto !important; }
         }
         #composer-status-bar .csb-status-dot.is-running {
           background: #38bdf8 !important;
-          box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.28) !important;
+          box-shadow: 0 0 0 1.5px rgba(56, 189, 248, 0.28) !important;
           will-change: opacity !important;
           animation: agCsbPulse 1.4s infinite ease-in-out !important;
         }
         #composer-status-bar .csb-status-dot.is-slow,
         #composer-status-bar .csb-status-dot.is-waiting {
           background: #fbbf24 !important;
-          box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.28) !important;
+          box-shadow: 0 0 0 1.5px rgba(251, 191, 36, 0.28) !important;
           will-change: opacity !important;
           animation: agCsbBreath 2.0s ease-in-out infinite !important;
         }
@@ -47436,25 +47471,59 @@ try {
       }
     } catch { }
   };
+  const isWindowMinimizedOrHidden = () => {
+    try {
+      if (typeof document !== 'undefined' && document.hidden) return true;
+      if (typeof window !== 'undefined' && (Number(window.screenX) <= -10000 || Number(window.screenY) <= -10000)) return true;
+    } catch { }
+    return false;
+  };
+  const syncGlobalPageHiddenState = () => {
+    const hiddenFlag = isWindowMinimizedOrHidden() ? 'true' : 'false';
+    try { document?.documentElement?.setAttribute?.('data-ag-page-hidden', hiddenFlag); } catch { }
+    try { host?.setAttribute?.('data-page-hidden', hiddenFlag); } catch { }
+    try { classicTopbarHostEl?.setAttribute?.('data-page-hidden', hiddenFlag); } catch { }
+    try {
+      if (typeof document !== 'undefined') {
+        const csb = document.getElementById?.('composer-status-bar');
+        csb?.setAttribute?.('data-page-hidden', hiddenFlag);
+        for (const clone of Array.from(document.querySelectorAll?.('.ag-csb-pane-clone') || [])) {
+          clone?.setAttribute?.('data-page-hidden', hiddenFlag);
+        }
+      }
+    } catch { }
+  };
   const onWindowFocus = () => {
     host.setAttribute('data-window-active', 'true');
+    syncGlobalPageHiddenState();
     if (typeof onQuotaWindowFocus === 'function') onQuotaWindowFocus();
   };
   const onWindowBlur = () => {
     host.setAttribute('data-window-active', 'false');
+    syncGlobalPageHiddenState();
+    // Win32 最小化时 screenX/outerHeight 往往在 blur 后一帧更新，补检一次确保最小化立即暂停动画
+    setTimeout(syncGlobalPageHiddenState, 80);
     if (typeof onQuotaWindowBlur === 'function') onQuotaWindowBlur();
   };
+  const onWindowResizeHiddenSync = () => {
+    syncGlobalPageHiddenState();
+  };
   try {
+    syncGlobalPageHiddenState();
     window.addEventListener?.('resize', onWindowResize);
+    window.addEventListener?.('resize', onWindowResizeHiddenSync);
     window.addEventListener?.('focus', onWindowFocus);
     window.addEventListener?.('blur', onWindowBlur);
+    document?.addEventListener?.('visibilitychange', syncGlobalPageHiddenState);
     navigator?.windowControlsOverlay?.addEventListener?.('geometrychange', onWindowResize);
     attachDpiWatcher();
     earlyDisposeHooks.push(() => {
       try {
         window.removeEventListener?.('resize', onWindowResize);
+        window.removeEventListener?.('resize', onWindowResizeHiddenSync);
         window.removeEventListener?.('focus', onWindowFocus);
         window.removeEventListener?.('blur', onWindowBlur);
+        document?.removeEventListener?.('visibilitychange', syncGlobalPageHiddenState);
         navigator?.windowControlsOverlay?.removeEventListener?.('geometrychange', onWindowResize);
         if (removeDpiWatcher) {
           removeDpiWatcher();
@@ -86069,7 +86138,12 @@ const {
   beginAccountQuotaRefreshMotion,
   completeAccountQuotaRefreshMotion,
   buildAccountQuotaBarsSpec,
-  formatHumanPoolTitle
+  formatHumanPoolTitle,
+  SETTINGS_SUBPAGES,
+  resolveSubpageForSection,
+  setContextSettingsView,
+  buildPluginSettingsSearchIndex,
+  matchPluginSettingsSearch
 } = (function () {
   'use strict';
 
@@ -86236,8 +86310,9 @@ const {
   scrollbar-gutter: stable;
   background: transparent;
   color: var(--foreground, #ececef);
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--ag-host-font-family, inherit);
   font-size: 13px;
+  font-weight: 400;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   -webkit-app-region: no-drag;
@@ -86394,8 +86469,8 @@ svg[hidden] {
 
 .ag-ns-title {
   margin: 0;
-  font-size: 20px;
-  font-weight: 600;
+  font-size: 22px;
+  font-weight: 500;
   line-height: 1.3;
   letter-spacing: -0.015em;
   color: var(--ag-ns-text-primary);
@@ -86407,6 +86482,7 @@ svg[hidden] {
 .ag-ns-subtitle {
   margin: 4px 0 0;
   font-size: 13px;
+  font-weight: 400;
   line-height: 1.45;
   color: var(--ag-ns-text-muted);
 }
@@ -86429,10 +86505,10 @@ svg[hidden] {
 
 .ag-ns-group-title {
   margin: 0 0 8px 2px;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   line-height: 1.4;
-  color: var(--ag-ns-text-muted);
+  color: var(--ag-ns-text-primary);
 }
 
 .ag-ns-card {
@@ -86501,15 +86577,16 @@ svg[hidden] {
 }
 
 .ag-ns-row-title {
-  font-size: 13.5px;
-  font-weight: 500;
-  line-height: 1.38;
+  font-size: 14px;
+  font-weight: 450;
+  line-height: 1.4;
   color: var(--ag-ns-text-primary);
 }
 
 .ag-ns-row-desc {
   margin-top: 2px;
-  font-size: 12px;
+  font-size: 12.5px;
+  font-weight: 400;
   line-height: 1.45;
   color: var(--ag-ns-text-muted);
   word-break: break-word;
@@ -88410,24 +88487,258 @@ svg[hidden] {
   .ag-cg-slider-grid { grid-template-columns: 1fr; }
   .ag-cg-range-wrap { width: 100%; min-width: 0; }
 }
+/* Context Viewer 分类目录、子页导航栏与搜索命中柔和聚焦环 */
+.ag-ns-hub-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ag-ns-hub-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 15px;
+  border-radius: 11px;
+  border: 1px solid var(--ag-ns-border-card);
+  background: var(--ag-ns-bg-card);
+  color: var(--ag-ns-text-primary);
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.ag-ns-hub-item:hover {
+  background: var(--ag-ns-bg-btn-hover);
+  border-color: var(--ag-ns-border-control);
+}
+.ag-ns-hub-item:focus-visible {
+  outline: 2px solid var(--ag-ns-accent, var(--primary, #3274f6));
+  outline-offset: 2px;
+}
+.ag-ns-hub-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.ag-ns-hub-item-title {
+  font-size: 14px;
+  font-weight: 450;
+  color: var(--ag-ns-text-primary);
+  line-height: 1.4;
+}
+.ag-ns-hub-item-desc {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--ag-ns-text-muted);
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ag-ns-hub-item-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.ag-ns-hub-count {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--ag-ns-text-muted);
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--ag-ns-border-divider);
+  background: var(--ag-ns-bg-inset);
+  white-space: nowrap;
+}
+.ag-ns-hub-chevron {
+  width: 15px;
+  height: 15px;
+  color: var(--ag-ns-text-muted);
+  flex: none;
+}
+.ag-ns-subpage-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.ag-ns-subpage-bar[hidden] {
+  display: none !important;
+}
+.ag-ns-subpage-nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ag-ns-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ag-ns-border-control);
+  background: var(--ag-ns-bg-btn);
+  color: var(--ag-ns-text-primary);
+  font-size: 12.5px;
+  font-weight: 450;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.ag-ns-back-btn:hover {
+  background: var(--ag-ns-bg-btn-hover);
+  border-color: var(--ag-ns-border-control);
+}
+.ag-ns-back-btn:focus-visible {
+  outline: 2px solid var(--ag-ns-accent, var(--primary, #3274f6));
+  outline-offset: 2px;
+}
+.ag-ns-breadcrumb {
+  font-size: 12px;
+  color: var(--ag-ns-text-muted);
+  user-select: none;
+}
+.ag-ns-search-focus {
+  border-radius: 10px !important;
+  box-shadow: 0 0 0 1px var(--ag-ns-border-control), 0 0 0 3px color-mix(in srgb, var(--ag-ns-accent, var(--primary, #3274f6)) 62%, transparent) !important;
+  transition: box-shadow 260ms ease !important;
+}
+.ag-ns-group[hidden],
+.ag-ns-hub[hidden],
+#ag-ns-header-hub[hidden] {
+  display: none !important;
+}
 ` + (typeof AG_UI_FEEDBACK_CSS === 'string' ? ('\n' + AG_UI_FEEDBACK_CSS) : '');
   }
 
   function buildNativeSettingsPageHtml() {
     return `
-<section id="ag-ns-root" class="ag-ns-page" aria-label="Context Meter 设置">
-  <header class="ag-ns-header">
+<section id="ag-ns-root" class="ag-ns-page" aria-label="Context Viewer 设置" data-i18n-aria="ns.settings.aria" data-ag-ns-view="hub">
+  <header id="ag-ns-header-hub" class="ag-ns-header">
     <div class="ag-ns-title-wrap">
-      <h1 id="ag-ns-title" class="ag-ns-title">Context Meter</h1>
-      <p id="ag-ns-subtitle" class="ag-ns-subtitle" data-i18n="hostSettings.subtitle">与插件共享状态 · 在此查看前后台版本、在线更新与常用开关</p>
+      <h1 id="ag-ns-title" class="ag-ns-title">Context Viewer</h1>
+      <p id="ag-ns-subtitle" class="ag-ns-subtitle" data-i18n="hostSettings.subtitle">按功能分类浏览插件设置，或通过左侧搜索框直达任意开关与参数</p>
     </div>
   </header>
 
-  <!-- 1. 外观与主题 -->
-  <div id="ag-ns-sec-appearance" class="ag-ns-group" data-section-id="ui-slim-prefs-card">
+  <div id="ag-ns-subpage-bar" class="ag-ns-subpage-bar" hidden>
+    <div class="ag-ns-subpage-nav">
+      <button type="button" id="ag-ns-btn-back-hub" class="ag-ns-back-btn" data-ag-ns-back-hub="true">
+        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 3.5 6 8l4.5 4.5"/></svg>
+        <span data-i18n="ns.cat.back">返回 Context Viewer</span>
+      </button>
+      <span id="ag-ns-breadcrumb" class="ag-ns-breadcrumb">Context Viewer</span>
+    </div>
+    <h1 id="ag-ns-subpage-title" class="ag-ns-title">Context Viewer</h1>
+  </div>
+
+  <!-- 分类目录总览 -->
+  <div id="ag-ns-hub" class="ag-ns-hub">
+    <div id="ag-ns-hub-list" class="ag-ns-hub-list" role="list">
+      <button type="button" id="ag-ns-cat-appearance" class="ag-ns-hub-item" data-ag-ns-cat="appearance" role="listitem">
+        <span class="ag-ns-hub-item-main">
+          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.appearance.title">外观与语言</span>
+          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.appearance.desc">客户端与插件主题、CLI 图标颜色、自定义指标色值、界面语言与品牌文字</span>
+        </span>
+        <span class="ag-ns-hub-item-right">
+          <span class="ag-ns-hub-count" data-ag-ns-cat-count="appearance">6</span>
+          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+      <button type="button" id="ag-ns-cat-topbar" class="ag-ns-hub-item" data-ag-ns-cat="topbar" role="listitem">
+        <span class="ag-ns-hub-item-main">
+          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.topbar.title">顶栏与胶囊</span>
+          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.topbar.desc">主窗五槽位胶囊、右上角用量呈现、读数字号、顶栏径向展开与悬浮圆环</span>
+        </span>
+        <span class="ag-ns-hub-item-right">
+          <span class="ag-ns-hub-count" data-ag-ns-cat-count="topbar">5</span>
+          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+      <button type="button" id="ag-ns-cat-session" class="ag-ns-hub-item" data-ag-ns-cat="session" role="listitem">
+        <span class="ag-ns-hub-item-main">
+          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.session.title">会话与面板</span>
+          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.session.desc">四视角切换、个人用量主页、状态胶囊、面板停靠位置、辅助栏快捷键与下一句预测</span>
+        </span>
+        <span class="ag-ns-hub-item-right">
+          <span class="ag-ns-hub-count" data-ag-ns-cat-count="session">9</span>
+          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+      <button type="button" id="ag-ns-cat-bottombar" class="ag-ns-hub-item" data-ag-ns-cat="bottombar" role="listitem">
+        <span class="ag-ns-hub-item-main">
+          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.bottombar.title">底栏与回复统计</span>
+          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.bottombar.desc">底栏状态条、底栏径向展开、对齐方式、每轮回复尾标、速率口径、字号与对比度</span>
+        </span>
+        <span class="ag-ns-hub-item-right">
+          <span class="ag-ns-hub-count" data-ag-ns-cat-count="bottombar">7</span>
+          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+      <button type="button" id="ag-ns-cat-accounts" class="ag-ns-hub-item" data-ag-ns-cat="accounts" role="listitem">
+        <span class="ag-ns-hub-item-main">
+          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.accounts.title">账号、额度与费用</span>
+          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.accounts.desc">自动查询额度与间隔、每轮额度统计、订阅档位、账单地区、显示货币与看板直达</span>
+        </span>
+        <span class="ag-ns-hub-item-right">
+          <span class="ag-ns-hub-count" data-ag-ns-cat-count="accounts">6</span>
+          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+      <button type="button" id="ag-ns-cat-compaction" class="ag-ns-hub-item" data-ag-ns-cat="compaction" role="listitem">
+        <span class="ag-ns-hub-item-main">
+          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.compaction.title">压缩与回答规则</span>
+          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.compaction.desc">压缩后恢复、阈值自动发送压缩、Auto 智能审批护栏、提示词档位与中文会话标题</span>
+        </span>
+        <span class="ag-ns-hub-item-right">
+          <span class="ag-ns-hub-count" data-ag-ns-cat-count="compaction">5</span>
+          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+      <button type="button" id="ag-ns-cat-glow" class="ag-ns-hub-item" data-ag-ns-cat="glow" role="listitem">
+        <span class="ag-ns-hub-item-main">
+          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.glow.title">输入框流光</span>
+          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.glow.desc">聊天输入框边缘四色流光、样式、触发时机、流动速度、色彩预设与高级光学参数</span>
+        </span>
+        <span class="ag-ns-hub-item-right">
+          <span class="ag-ns-hub-count" data-i18n="ns.cat.openIndependent">独立页</span>
+          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+      <button type="button" id="ag-ns-cat-network" class="ag-ns-hub-item" data-ag-ns-cat="network" role="listitem">
+        <span class="ag-ns-hub-item-main">
+          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.network.title">网络与代理</span>
+          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.network.desc">本地免 TUN 代理开关、代理地址配置与连通性测试</span>
+        </span>
+        <span class="ag-ns-hub-item-right">
+          <span class="ag-ns-hub-count" data-ag-ns-cat-count="network">2</span>
+          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+      <button type="button" id="ag-ns-cat-updates" class="ag-ns-hub-item" data-ag-ns-cat="updates" role="listitem">
+        <span class="ag-ns-hub-item-main">
+          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.updates.title">更新、恢复与诊断</span>
+          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.updates.desc">版本与在线更新、自动检查、测试版通道、安装路径、自动恢复、诊断导出与清理缓存</span>
+        </span>
+        <span class="ag-ns-hub-item-right">
+          <span class="ag-ns-hub-count" data-ag-ns-cat-count="updates">7</span>
+          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 子页 1：外观与语言 -->
+  <div id="ag-ns-sec-appearance" class="ag-ns-group" data-section-id="ui-slim-prefs-card" data-ag-ns-subpage="appearance" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.appearance">外观与主题</h2>
     <div class="ag-ns-card">
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-theme-mode" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.themeMode.title">插件与客户端主题</div>
           <div id="ag-ns-theme-desc" class="ag-ns-row-desc" data-i18n="ns.themeMode.desc">选择浅色或深色将同步整个 Antigravity 客户端，选择跟随宿主则还原宿主控制</div>
@@ -88465,7 +88776,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-custom-colors" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.colors.title">指标与背景颜色自定义</div>
           <div class="ag-ns-row-desc" data-i18n="ns.colors.desc">自定义面板背景、上下文圆环、速率与 Token 色值</div>
@@ -88546,8 +88857,8 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 2. 顶栏 -->
-  <div id="ag-ns-sec-topbar" class="ag-ns-group" data-group-area="topbar">
+  <!-- 子页 2：顶栏与胶囊 -->
+  <div id="ag-ns-sec-topbar" class="ag-ns-group" data-group-area="topbar" data-ag-ns-subpage="topbar" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.topbar">顶栏</h2>
     <div class="ag-ns-card">
       <div id="ag-ns-row-main-capsule-enabled" class="ag-ns-row is-switch-row" data-switch-row="mainCapsuleEnabled">
@@ -88579,8 +88890,8 @@ svg[hidden] {
 
       <div id="ag-ns-row-capsule-metric-font-size" class="ag-ns-row">
         <div class="ag-ns-row-text">
-          <div id="ag-ns-title-capsuleMetricFontSize" class="ag-ns-row-title">五槽位胶囊读数字号</div>
-          <div id="ag-ns-desc-capsuleMetricFontSize" class="ag-ns-row-desc">独立调节五槽位胶囊中生成速度（tok/s）与首字等待时间（TTFT）的实际像素字号（8–14px），保留图标在上、数字在下，不影响底栏与回复尾标</div>
+          <div id="ag-ns-title-capsuleMetricFontSize" class="ag-ns-row-title" data-i18n="ns.capsuleFontSize.title">五槽位胶囊读数字号</div>
+          <div id="ag-ns-desc-capsuleMetricFontSize" class="ag-ns-row-desc" data-i18n="ns.capsuleFontSize.desc">独立调节五槽位胶囊中生成速度（tok/s）与首字等待时间（TTFT）的实际像素字号（8–14px），保留图标在上、数字在下，不影响底栏与回复尾标</div>
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-px-control">
@@ -88621,7 +88932,13 @@ svg[hidden] {
           </div>
         </div>
       </div>
+    </div>
+  </div>
 
+  <!-- 子页 3：会话与面板 -->
+  <div id="ag-ns-sec-session" class="ag-ns-group" data-group-area="session" data-ag-ns-subpage="session" hidden>
+    <h2 class="ag-ns-group-title" data-i18n="ns.cat.session.title">会话与面板</h2>
+    <div class="ag-ns-card">
       <div id="ag-ns-row-session-four-views-enabled" class="ag-ns-row is-switch-row" data-switch-row="sessionFourViewsEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-sessionFourViewsEnabled" class="ag-ns-row-title">会话内四视角切换</div>
@@ -88675,7 +88992,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-panel-dock-mode" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-panelDockMode" class="ag-ns-row-title" data-i18n="ns.panelDockMode.title">面板显示位置</div>
           <div id="ag-ns-desc-panelDockMode" class="ag-ns-row-desc" data-i18n="ns.panelDockMode.desc">切换详情面板打开时的承载容器</div>
@@ -88728,11 +89045,11 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 3. 底栏 -->
-  <div id="ag-ns-sec-bottombar" class="ag-ns-group" data-group-area="bottombar">
+  <!-- 子页 4：底栏与回复统计 -->
+  <div id="ag-ns-sec-bottombar" class="ag-ns-group" data-group-area="bottombar" data-ag-ns-subpage="bottombar" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.bottombar">底栏</h2>
     <div class="ag-ns-card">
-      <div class="ag-ns-row is-switch-row" data-switch-row="showComposerBar">
+      <div id="ag-ns-row-show-composer-bar" class="ag-ns-row is-switch-row" data-switch-row="showComposerBar">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-showComposerBar" class="ag-ns-row-title" data-i18n="ns.showComposerBar.title">底栏状态条</div>
           <div id="ag-ns-desc-showComposerBar" class="ag-ns-row-desc" data-i18n="ns.showComposerBar.desc">在输入框底部展示当前上下文、速率、缓存命中与额度摘要</div>
@@ -88745,7 +89062,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row is-switch-row" data-switch-row="radialBottombar">
+      <div id="ag-ns-row-radial-bottombar" class="ag-ns-row is-switch-row" data-switch-row="radialBottombar">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-radialBottombar" class="ag-ns-row-title" data-i18n="settings.radial.bottombar.title">底栏径向展开</div>
           <div id="ag-ns-radialBottombar-desc" class="ag-ns-row-desc" data-i18n="ns.radialBottombar.desc">点击底栏上下文入口原地收缩为正圆并向上展开 180° 扇形</div>
@@ -88754,57 +89071,6 @@ svg[hidden] {
           <div class="ag-ns-switch-wrap">
             <span id="ag-ns-status-radialBottombar" class="ag-ns-switch-state" data-ag-ns-sw-status="radialBottombar" aria-live="polite" hidden></span>
             <button type="button" id="ag-ns-sw-radialBottombar" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="radialBottombar" aria-labelledby="ag-ns-title-radialBottombar" aria-describedby="ag-ns-radialBottombar-desc"></button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 4. 悬浮圆环 -->
-  <div id="ag-ns-sec-floating" class="ag-ns-group" data-group-area="floating">
-    <h2 class="ag-ns-group-title" data-i18n="ns.group.floating">悬浮圆环</h2>
-    <div class="ag-ns-card">
-      <div class="ag-ns-row is-switch-row" data-switch-row="radialOrb">
-        <div class="ag-ns-row-text">
-          <div id="ag-ns-title-radialOrb" class="ag-ns-row-title" data-i18n="settings.radial.orb.title">悬浮圆环</div>
-          <div id="ag-ns-desc-radialOrb" class="ag-ns-row-desc" data-i18n="ns.radialOrb.desc">窗口顶层可拖拽悬浮球，点击展开 360° 六瓣花环</div>
-        </div>
-        <div class="ag-ns-control">
-          <div class="ag-ns-switch-wrap">
-            <span id="ag-ns-status-radialOrb" class="ag-ns-switch-state" data-ag-ns-sw-status="radialOrb" aria-live="polite" hidden></span>
-            <button type="button" id="ag-ns-sw-radialOrb" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="radialOrb" aria-labelledby="ag-ns-title-radialOrb" aria-describedby="ag-ns-desc-radialOrb"></button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 5. 统计显示 -->
-  <div id="ag-ns-sec-interaction" class="ag-ns-group" data-section-id="ctx-prefs-group-display" data-group-area="stats">
-    <h2 class="ag-ns-group-title" data-i18n="ns.group.stats">统计显示</h2>
-    <div class="ag-ns-card">
-      <div class="ag-ns-row is-switch-row" data-switch-row="showTurnFooter">
-        <div class="ag-ns-row-text">
-          <div id="ag-ns-title-showTurnFooter" class="ag-ns-row-title" data-i18n="settings.turnFooter.label">每轮回复尾部统计</div>
-          <div id="ag-ns-desc-showTurnFooter" class="ag-ns-row-desc" data-i18n="ns.turnFooter.desc">在助手回复操作栏末尾显示本轮模型、用量与耗时微标</div>
-        </div>
-        <div class="ag-ns-control">
-          <div class="ag-ns-switch-wrap">
-            <span id="ag-ns-status-showTurnFooter" class="ag-ns-switch-state" data-ag-ns-sw-status="showTurnFooter" aria-live="polite" hidden></span>
-            <button type="button" id="ag-ns-sw-showTurnFooter" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="showTurnFooter" aria-labelledby="ag-ns-title-showTurnFooter" aria-describedby="ag-ns-desc-showTurnFooter"></button>
-          </div>
-        </div>
-      </div>
-
-      <div class="ag-ns-row">
-        <div class="ag-ns-row-text">
-          <div id="ag-ns-title-speedDisplayMode" class="ag-ns-row-title" data-i18n="ns.speedMode.title">实时速度显示口径</div>
-          <div id="ag-ns-desc-speedDisplayMode" class="ag-ns-row-desc" data-i18n="ns.speedMode.desc">切换顶栏、当前会话与回复尾标的速率口径，独立速度对比页口径保持不变</div>
-        </div>
-        <div class="ag-ns-control">
-          <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-speedDisplayMode" aria-describedby="ag-ns-desc-speedDisplayMode" data-ag-ns-seg="speedDisplayMode">
-            <button type="button" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="stream" data-i18n="ns.speedMode.streaming">累计流式</button>
-            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="e2e" data-i18n="ns.speedMode.e2e">端到端</button>
           </div>
         </div>
       </div>
@@ -88822,8 +89088,59 @@ svg[hidden] {
           </div>
         </div>
       </div>
+    </div>
+  </div>
 
-      <div class="ag-ns-row">
+  <!-- 悬浮圆环（归属顶栏与胶囊子页） -->
+  <div id="ag-ns-sec-floating" class="ag-ns-group" data-group-area="floating" data-ag-ns-subpage="topbar" hidden>
+    <h2 class="ag-ns-group-title" data-i18n="ns.group.floating">悬浮圆环</h2>
+    <div class="ag-ns-card">
+      <div id="ag-ns-row-radial-orb" class="ag-ns-row is-switch-row" data-switch-row="radialOrb">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-radialOrb" class="ag-ns-row-title" data-i18n="settings.radial.orb.title">悬浮圆环</div>
+          <div id="ag-ns-desc-radialOrb" class="ag-ns-row-desc" data-i18n="ns.radialOrb.desc">窗口顶层可拖拽悬浮球，点击展开 360° 六瓣花环</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-radialOrb" class="ag-ns-switch-state" data-ag-ns-sw-status="radialOrb" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-radialOrb" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="radialOrb" aria-labelledby="ag-ns-title-radialOrb" aria-describedby="ag-ns-desc-radialOrb"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 统计显示（归属底栏与回复统计子页） -->
+  <div id="ag-ns-sec-interaction" class="ag-ns-group" data-section-id="ctx-prefs-group-display" data-group-area="stats" data-ag-ns-subpage="bottombar" hidden>
+    <h2 class="ag-ns-group-title" data-i18n="ns.group.stats">统计显示</h2>
+    <div class="ag-ns-card">
+      <div id="ag-ns-row-show-turn-footer" class="ag-ns-row is-switch-row" data-switch-row="showTurnFooter">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-showTurnFooter" class="ag-ns-row-title" data-i18n="settings.turnFooter.label">每轮回复尾部统计</div>
+          <div id="ag-ns-desc-showTurnFooter" class="ag-ns-row-desc" data-i18n="ns.turnFooter.desc">在助手回复操作栏末尾显示本轮模型、用量与耗时微标</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-showTurnFooter" class="ag-ns-switch-state" data-ag-ns-sw-status="showTurnFooter" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-showTurnFooter" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="showTurnFooter" aria-labelledby="ag-ns-title-showTurnFooter" aria-describedby="ag-ns-desc-showTurnFooter"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-speed-display-mode" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-speedDisplayMode" class="ag-ns-row-title" data-i18n="ns.speedMode.title">实时速度显示口径</div>
+          <div id="ag-ns-desc-speedDisplayMode" class="ag-ns-row-desc" data-i18n="ns.speedMode.desc">切换顶栏、当前会话与回复尾标的速率口径，独立速度对比页口径保持不变</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-speedDisplayMode" aria-describedby="ag-ns-desc-speedDisplayMode" data-ag-ns-seg="speedDisplayMode">
+            <button type="button" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="stream" data-i18n="ns.speedMode.streaming">累计流式</button>
+            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="e2e" data-i18n="ns.speedMode.e2e">端到端</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-bar-font-scale" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-barFontScale" class="ag-ns-row-title" data-i18n="ns.barFontScale.title">底栏与回复尾标字号</div>
           <div id="ag-ns-desc-barFontScale" class="ag-ns-row-desc" data-i18n="ns.barFontScale.desc">调节底栏状态条与助手回复尾部统计的字号档位</div>
@@ -88837,7 +89154,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-footer-contrast" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-footerContrast" class="ag-ns-row-title" data-i18n="ns.footerContrast.title">回复尾标对比度</div>
           <div id="ag-ns-desc-footerContrast" class="ag-ns-row-desc" data-i18n="ns.footerContrast.desc">浅色高分屏下可切换增强对比度以提升可读性</div>
@@ -88849,8 +89166,14 @@ svg[hidden] {
           </div>
         </div>
       </div>
+    </div>
+  </div>
 
-      <div class="ag-ns-row is-switch-row" data-switch-row="autoQuotaRefreshEnabled">
+  <!-- 子页 5：账号、额度与费用（额度查询与看板直达） -->
+  <div id="ag-ns-sec-quota-prefs" class="ag-ns-group" data-group-area="accounts" data-ag-ns-subpage="accounts" hidden>
+    <h2 class="ag-ns-group-title" data-i18n="accountsPage.navLabel">账号与额度</h2>
+    <div class="ag-ns-card">
+      <div id="ag-ns-row-auto-quota-refresh" class="ag-ns-row is-switch-row" data-switch-row="autoQuotaRefreshEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-autoQuotaRefreshEnabled" class="ag-ns-row-title" data-i18n="ns.autoQuota.title">自动查询额度</div>
           <div id="ag-ns-desc-autoQuotaRefreshEnabled" class="ag-ns-row-desc" data-i18n="ns.autoQuota.desc">关闭后所有自动查询一律使用缓存，仅手动点击刷新时查询，降低频繁请求风控风险</div>
@@ -88890,7 +89213,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-shortcuts" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.shortcuts.title">账号与数据面板直达</div>
           <div class="ag-ns-row-desc" data-i18n="ns.shortcuts.desc">账号与规则已迁移至左侧同级账号与额度页，额度看板与历史用量可由此快速打开</div>
@@ -88904,11 +89227,11 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 6. 实验功能 · 额外消耗额度 -->
-  <div id="ag-ns-sec-experimental" class="ag-ns-group" data-group-area="experimental">
+  <!-- 实验功能 · 额外消耗额度（归属会话与面板子页） -->
+  <div id="ag-ns-sec-experimental" class="ag-ns-group" data-group-area="experimental" data-ag-ns-subpage="session" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.experimental">实验功能 · 额外消耗额度</h2>
     <div class="ag-ns-card">
-      <div class="ag-ns-row is-switch-row" data-switch-row="nextPromptEnabled">
+      <div id="ag-ns-row-next-prompt" class="ag-ns-row is-switch-row" data-switch-row="nextPromptEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-nextPromptEnabled" class="ag-ns-row-title" data-i18n="settings.nextPrompt.label">下一句预测建议</div>
           <div id="ag-ns-desc-nextPromptEnabled" class="ag-ns-row-desc" data-i18n="ns.nextPrompt.desc">默认关闭 · 开启后每轮结束会调用当前账号模型并消耗额外额度，按 Tab 填入草稿</div>
@@ -88923,11 +89246,11 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 5. 客户端界面语言与品牌 -->
-  <div id="ag-ns-sec-i18n" class="ag-ns-group" data-section-id="client-brand-lang-card">
+  <!-- 客户端界面语言与品牌（归属外观与语言子页） -->
+  <div id="ag-ns-sec-i18n" class="ag-ns-group" data-section-id="client-brand-lang-card" data-ag-ns-subpage="appearance" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.i18n">客户端界面语言与品牌</h2>
     <div class="ag-ns-card">
-      <div class="ag-ns-row ag-ns-row-stack">
+      <div id="ag-ns-row-client-lang" class="ag-ns-row ag-ns-row-stack">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="ns.clientLang.title">Antigravity 客户端界面语言</div>
@@ -88945,7 +89268,7 @@ svg[hidden] {
         <div id="ag-ns-client-lang-feedback" class="ag-ns-note-box" hidden></div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-brand-title" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.brand.title">左上角品牌文字显示</div>
           <div id="ag-ns-brand-desc" class="ag-ns-row-desc" data-i18n="ns.brand.desc">仅作用于宿主左上角品牌位，不影响插件面板语言</div>
@@ -88959,10 +89282,10 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-panel-lang" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.panelLang.title">插件面板语言</div>
-          <div class="ag-ns-row-desc" data-i18n="ns.panelLang.desc">仅控制 Context Meter 面板与设置语言，不随宿主界面切换</div>
+          <div class="ag-ns-row-desc" data-i18n="ns.panelLang.desc">仅控制 Context Viewer 面板与设置语言，不随宿主界面切换</div>
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-seg" role="radiogroup" data-ag-ns-seg="panelLanguage">
@@ -88975,11 +89298,11 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 6. 压缩恢复与回答规则 -->
-  <div id="ag-ns-sec-enhance" class="ag-ns-group" data-section-id="rehydrate-hook-card">
+  <!-- 子页 6：压缩与回答规则 -->
+  <div id="ag-ns-sec-enhance" class="ag-ns-group" data-section-id="rehydrate-hook-card" data-ag-ns-subpage="compaction" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.enhance">压缩恢复与回答规则</h2>
     <div class="ag-ns-card">
-      <div class="ag-ns-row ag-ns-row-stack">
+      <div id="ag-ns-row-rehydrate" class="ag-ns-row ag-ns-row-stack">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="rehydrate.card.title">改善 AGY 有损压缩</div>
@@ -89007,7 +89330,7 @@ svg[hidden] {
         <div id="ag-ns-rehydrate-feedback" class="ag-ns-inline-feedback" role="status" aria-live="polite"></div>
       </div>
 
-      <div class="ag-ns-row is-switch-row" data-switch-row="autoCompactEnabled">
+      <div id="ag-ns-row-auto-compact" class="ag-ns-row is-switch-row" data-switch-row="autoCompactEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-autoCompactEnabled" class="ag-ns-row-title" data-i18n="ns.autoCompact.title">达到阈值时自动发送压缩命令</div>
           <div id="ag-ns-autocompact-desc" class="ag-ns-row-desc" data-i18n="ns.autoCompact.desc">默认关闭 · 独立于压缩后恢复，停用上方恢复卡时会同步关闭此开关</div>
@@ -89021,7 +89344,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row ag-ns-row-stack">
+      <div id="ag-ns-row-autoguard" class="ag-ns-row ag-ns-row-stack">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="autoguard.card.title">🛡️ Auto 智能审批护栏 · Win10 可用</div>
@@ -89043,7 +89366,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row ag-ns-row-stack">
+      <div id="ag-ns-row-enhance-prompt" class="ag-ns-row ag-ns-row-stack">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="enhance.prompt.title">回答与工具使用规则</div>
@@ -89066,7 +89389,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row is-switch-row" data-switch-row="enhanceChineseTitle">
+      <div id="ag-ns-row-enhance-chinese-title" class="ag-ns-row is-switch-row" data-switch-row="enhanceChineseTitle">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-enhanceChineseTitle" class="ag-ns-row-title" data-i18n="enhance.titlePatch.label">自动生成简体中文会话标题</div>
           <div id="ag-ns-desc-enhanceChineseTitle" class="ag-ns-row-desc" data-i18n="ns.enhanceTitle.desc">等长替换会话命名提示词，支持随时恢复英文</div>
@@ -89081,11 +89404,11 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 7. 免 TUN 代理与网络 -->
-  <div id="ag-ns-sec-proxy" class="ag-ns-group" data-section-id="proxy-notun-drawer">
+  <!-- 子页 7：网络与代理 -->
+  <div id="ag-ns-sec-proxy" class="ag-ns-group" data-section-id="proxy-notun-drawer" data-ag-ns-subpage="network" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.proxy">免 TUN 代理与网络</h2>
     <div class="ag-ns-card">
-      <div class="ag-ns-row is-switch-row" data-switch-row="proxyEnabled">
+      <div id="ag-ns-row-proxy-enabled" class="ag-ns-row is-switch-row" data-switch-row="proxyEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-proxyEnabled" class="ag-ns-row-title" data-i18n="ns.proxyEnabled.title">启用本地免 TUN 代理</div>
           <div id="ag-ns-proxy-desc" class="ag-ns-row-desc" data-i18n="ns.proxyEnabled.desc">无需开启系统级虚拟网卡即可接管模型请求</div>
@@ -89099,7 +89422,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-proxy-url" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.proxyUrl.title">代理地址</div>
           <div class="ag-ns-row-desc" data-i18n="ns.proxyUrl.desc">填写本地 HTTP 或 SOCKS5 代理端口</div>
@@ -89113,11 +89436,11 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 8. 订阅与费用估算 -->
-  <div id="ag-ns-sec-billing" class="ag-ns-group" data-section-id="settings-billing-card">
+  <!-- 订阅与费用估算（归属账号、额度与费用子页） -->
+  <div id="ag-ns-sec-billing" class="ag-ns-group" data-section-id="settings-billing-card" data-ag-ns-subpage="accounts" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.billing">订阅与费用估算</h2>
     <div class="ag-ns-card">
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-plan-tier" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.planTier.title">订阅档位</div>
           <div id="ag-ns-billing-rate-desc" class="ag-ns-row-desc" data-i18n="ns.planTier.desc">用于计算月度额度与单次会话成本参考</div>
@@ -89135,7 +89458,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-billing-region-currency" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.billingRegion.title">账单地区与显示货币</div>
           <div class="ag-ns-row-desc" data-i18n="ns.billingRegion.desc">按所选地区参考定价与汇率折算估算金额</div>
@@ -89170,11 +89493,11 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 9. 版本更新与宿主路径 -->
-  <div id="ag-ns-sec-update" class="ag-ns-group" data-section-id="settings-about-update-card">
+  <!-- 子页 8：更新、恢复与诊断 -->
+  <div id="ag-ns-sec-update" class="ag-ns-group" data-section-id="settings-about-update-card" data-ag-ns-subpage="updates" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.update">版本更新与宿主路径</h2>
     <div class="ag-ns-card">
-      <div class="ag-ns-row ag-ns-row-stack">
+      <div id="ag-ns-row-version-update" class="ag-ns-row ag-ns-row-stack">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div class="ag-ns-row-text">
             <div id="ag-hs-sec-version" class="ag-ns-row-title" data-i18n="hostSettings.sec.version">插件版本与运行状态</div>
@@ -89210,7 +89533,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row is-switch-row" data-switch-row="autoCheckUpdate">
+      <div id="ag-ns-row-auto-check-update" class="ag-ns-row is-switch-row" data-switch-row="autoCheckUpdate">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-autoCheckUpdate" class="ag-ns-row-title" data-i18n="ns.autoCheckUpdate.title">启动时自动检查更新但不自动安装</div>
           <div id="ag-ns-desc-autoCheckUpdate" class="ag-ns-row-desc" data-i18n="ns.autoCheckUpdate.desc">发现新版本时仅在界面内提示</div>
@@ -89223,7 +89546,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row is-switch-row" data-switch-row="betaChannel">
+      <div id="ag-ns-row-beta-channel" class="ag-ns-row is-switch-row" data-switch-row="betaChannel">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-betaChannel" class="ag-ns-row-title" data-i18n="hostSettings.beta.label">接收预发布测试版本</div>
           <div id="ag-ns-desc-betaChannel" class="ag-ns-row-desc" data-i18n="hostSettings.beta.desc">开启后检查更新可获取 Beta 通道版本</div>
@@ -89278,11 +89601,11 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 10. 本地数据与诊断 -->
-  <div id="ag-ns-sec-data" class="ag-ns-group" data-section-id="settings-diag-card">
+  <!-- 本地数据与诊断（归属更新、恢复与诊断子页） -->
+  <div id="ag-ns-sec-data" class="ag-ns-group" data-section-id="settings-diag-card" data-ag-ns-subpage="updates" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.data">本地数据与诊断</h2>
     <div class="ag-ns-card">
-      <div class="ag-ns-row ag-ns-row-stack">
+      <div id="ag-ns-row-diagnostics" class="ag-ns-row ag-ns-row-stack">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div class="ag-ns-row-text">
             <div id="ag-hs-sec-diag" class="ag-ns-row-title" data-i18n="hostSettings.sec.diag">诊断日志与状态导出</div>
@@ -89296,7 +89619,7 @@ svg[hidden] {
         <div id="ag-hs-diag-summary" class="ag-ns-note-box"></div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-clear-cache" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.clearCache.title">清理本地统计缓存</div>
           <div id="ag-ns-cache-size-desc" class="ag-ns-row-desc">当前占用 0 KB · 清理不影响原有配置项</div>
@@ -89813,6 +90136,31 @@ svg[hidden] {
     if (container.dataset) container.dataset.agNsBound = '1';
 
     var cbs = callbacks || {};
+
+    var catBtns = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-cat]') : [];
+    for (var ci = 0; ci < catBtns.length; ci++) {
+      (function (btn) {
+        btn.addEventListener('click', function () {
+          var catId = btn.getAttribute('data-ag-ns-cat');
+          if (!catId) return;
+          if (typeof cbs.onNavigateCategory === 'function') {
+            cbs.onNavigateCategory(catId);
+          } else if (catId !== 'glow') {
+            setContextSettingsView(root, { view: 'subpage', subpage: catId });
+          }
+        });
+      })(catBtns[ci]);
+    }
+    var backHubBtn = byId(root, 'ag-ns-btn-back-hub');
+    if (backHubBtn) {
+      backHubBtn.addEventListener('click', function () {
+        if (typeof cbs.onBackToHub === 'function') {
+          cbs.onBackToHub();
+        } else {
+          setContextSettingsView(root, { view: 'hub' });
+        }
+      });
+    }
 
     var segGroups = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-seg]') : [];
     for (var i = 0; i < segGroups.length; i++) {
@@ -90673,7 +91021,7 @@ svg[hidden] {
     </div>
   </header>
 
-  <div class="ag-ns-group">
+  <div id="ag-cp-sec-live" class="ag-ns-group">
     <h2 class="ag-ns-group-title" data-i18n="compactProgress.sec.live">当前压缩任务</h2>
     <div class="ag-ns-card">
       <div class="ag-ns-row ag-ns-row-stack">
@@ -90709,7 +91057,7 @@ svg[hidden] {
     </div>
   </div>
 
-  <div class="ag-ns-group">
+  <div id="ag-cp-sec-context" class="ag-ns-group">
     <h2 class="ag-ns-group-title" data-i18n="compactProgress.sec.context">压缩前后可信上下文</h2>
     <div class="ag-ns-card">
       <div class="ag-ns-row ag-ns-row-stack">
@@ -90738,7 +91086,7 @@ svg[hidden] {
     </div>
   </div>
 
-  <div class="ag-ns-group">
+  <div id="ag-cp-sec-events" class="ag-ns-group">
     <h2 class="ag-ns-group-title" data-i18n="compactProgress.sec.events">阶段记录</h2>
     <div class="ag-ns-card">
       <div class="ag-ns-row ag-ns-row-stack">
@@ -90954,7 +91302,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ac-row-autoSwitchTarget" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="accounts.quotaTargetLabel">监控额度</div>
           <div class="ag-ns-row-desc" data-i18n="ns.autoSwitchTarget.desc">仅从 Gemini 或 Claude / GPT 的 5H 与 7D 额度中选择具体监控项</div>
@@ -90974,7 +91322,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ac-row-autoSwitchRule" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.autoSwitchRule.title">触发口径与阈值百分比</div>
           <div class="ag-ns-row-desc" data-i18n="ns.autoSwitchRule.desc">修改规则后请点击保存规则</div>
@@ -90992,7 +91340,7 @@ svg[hidden] {
         <div id="ag-ns-autoswitch-live-summary" class="ag-ns-note-box"></div>
       </div>
 
-      <div class="ag-ns-row ag-ns-row-stack">
+      <div id="ag-ac-row-autoSwitchCandidates" class="ag-ns-row ag-ns-row-stack">
         <div class="ag-ns-row-text">
           <div id="ag-ac-cand-header" class="ag-ns-row-title" data-i18n="accounts.candidatesLabel">已登记账号候选池</div>
           <div id="ag-ns-autoswitch-candidates" class="ag-ns-cand-list"></div>
@@ -93170,7 +93518,7 @@ svg[hidden] {
       typingPulse: typeof src.typingPulse === 'boolean' ? src.typingPulse : true,
       colorPreset: ['video', 'cool', 'sparkle', 'custom'].includes(src.colorPreset) ? src.colorPreset : 'video',
       weights: (src.weights && typeof src.weights === 'object') ? { ...defW, ...src.weights } : { ...defW },
-      periodSec: Number.isFinite(Number(src.periodSec)) ? Math.min(12, Math.max(1.8, Number(src.periodSec))) : 3.8,
+      periodSec: Number.isFinite(Number(src.periodSec)) ? Math.min(16, Math.max(0.8, Number(src.periodSec))) : 3.8,
       arcRatio: Number.isFinite(Number(src.arcRatio)) ? Math.min(0.85, Math.max(0.15, Number(src.arcRatio))) : 0.74,
       lineWidth: Number.isFinite(Number(src.lineWidth)) ? Math.min(4, Math.max(1, Number(src.lineWidth))) : 1.7,
       glowIntensity: Number.isFinite(Number(src.glowIntensity)) ? Math.min(2, Math.max(0.0, Number(src.glowIntensity))) : 0.92
@@ -93221,6 +93569,12 @@ svg[hidden] {
       <h1 id="ag-cg-title" class="ag-ns-title" data-i18n="composerGlow.heading">输入框流光</h1>
       <p id="ag-cg-subtitle" class="ag-ns-subtitle" data-i18n="composerGlow.subtitle">在聊天输入框边缘渲染四色环绕流光与发送加速收束效果</p>
     </div>
+    <div class="ag-ns-header-links">
+      <button type="button" id="ag-cg-btn-back-hub" class="ag-ns-back-btn" data-ag-back-hub="true">
+        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 3.5 6 8l4.5 4.5"/></svg>
+        <span data-i18n="ns.cat.back">返回 Context Viewer</span>
+      </button>
+    </div>
   </header>
 
   <div id="ag-cg-preview-stage" class="ag-cg-preview-stage" data-theme="dark">
@@ -93244,7 +93598,7 @@ svg[hidden] {
   <div id="ag-cg-group-basic" class="ag-ns-group">
     <h2 class="ag-ns-group-title" data-i18n="composerGlow.group.basic">基础设置</h2>
     <div class="ag-ns-card">
-      <div class="ag-ns-row is-switch-row" data-ag-cg-switch-row="enabled">
+      <div id="ag-cg-row-enabled" class="ag-ns-row is-switch-row" data-ag-cg-switch-row="enabled">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="composerGlow.enabled.title">启用输入框流光</div>
           <div class="ag-ns-row-desc" data-i18n="composerGlow.enabled.desc">开启后在聊天输入框边缘显示四色流光，关闭后立即停止渲染并保留当前参数</div>
@@ -93293,6 +93647,17 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-cg-row-speed" class="ag-ns-row" data-ag-cg-subcontrol-row="true">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" data-i18n="composerGlow.speed.title">流动速度</div>
+          <div class="ag-ns-row-desc" data-i18n="composerGlow.speed.desc">调节光带沿输入框循环流动的快慢，往右更快，范围 0.25 至 4.00 倍</div>
+        </div>
+        <div class="ag-ns-control ag-cg-range-wrap">
+          <input type="range" id="ag-cg-speed" class="ag-cg-range" min="0.25" max="4.0" step="0.05" value="1.0" />
+          <span id="ag-cg-val-speed" class="ag-cg-val">1.00x</span>
+        </div>
+      </div>
+
       <div id="ag-cg-row-preset" class="ag-ns-row ag-ns-row-stack" data-ag-cg-subcontrol-row="true">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
           <div class="ag-ns-row-text">
@@ -93315,7 +93680,7 @@ svg[hidden] {
 
   <div id="ag-cg-group-advanced" class="ag-ns-group">
     <div class="ag-ns-card">
-      <div class="ag-ns-row">
+      <div id="ag-cg-row-advanced-toggle" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="composerGlow.advanced.title">高级光学与配色参数</div>
           <div class="ag-ns-row-desc" data-i18n="composerGlow.advanced.desc">展开调节四色权重、环绕周期、光带占比、灯丝线宽、外晕强度与打字微脉冲</div>
@@ -93331,7 +93696,7 @@ svg[hidden] {
       </div>
 
       <div id="ag-cg-advanced-body" class="ag-ns-collapse-body" hidden>
-        <div class="ag-ns-row ag-ns-row-stack" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
+        <div id="ag-cg-row-weights" class="ag-ns-row ag-ns-row-stack" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="composerGlow.weights.title">四色权重配比</div>
             <div class="ag-ns-row-desc" data-i18n="composerGlow.weights.desc">蓝绿黄红按比例实时归一化，右侧百分比与实际着色器保持一致</div>
@@ -93371,13 +93736,13 @@ svg[hidden] {
           </div>
         </div>
 
-        <div class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
+        <div id="ag-cg-row-period" class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="composerGlow.period.title">环绕周期</div>
-            <div class="ag-ns-row-desc" data-i18n="composerGlow.period.desc">光带沿输入框完整环绕一圈所需时间，范围 1.8 至 12.0 秒</div>
+            <div class="ag-ns-row-desc" data-i18n="composerGlow.period.desc">光带沿输入框完整环绕一圈所需时间，与流动速度联动，范围 0.8 至 16.0 秒</div>
           </div>
           <div class="ag-ns-control ag-cg-range-wrap">
-            <input type="range" id="ag-cg-period" class="ag-cg-range" data-ag-cg-slider="periodSec" min="1.8" max="12.0" step="0.1" value="3.8" />
+            <input type="range" id="ag-cg-period" class="ag-cg-range" data-ag-cg-slider="periodSec" min="0.8" max="16.0" step="0.1" value="3.8" />
             <span id="ag-cg-val-period" class="ag-cg-val">3.8s</span>
           </div>
         </div>
@@ -93393,7 +93758,7 @@ svg[hidden] {
           </div>
         </div>
 
-        <div class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
+        <div id="ag-cg-row-line-width" class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="composerGlow.lineWidth.title">灯丝线宽</div>
             <div class="ag-ns-row-desc" data-i18n="composerGlow.lineWidth.desc">输入框边缘高光灯丝芯的粗细，范围 1.0 至 4.0 像素</div>
@@ -93415,7 +93780,7 @@ svg[hidden] {
           </div>
         </div>
 
-        <div class="ag-ns-row is-switch-row" data-ag-cg-switch-row="typingPulse" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
+        <div id="ag-cg-row-typing-pulse" class="ag-ns-row is-switch-row" data-ag-cg-switch-row="typingPulse" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="composerGlow.typingPulse.title">打字微脉冲</div>
             <div class="ag-ns-row-desc" data-i18n="composerGlow.typingPulse.desc">键入内容时为流光叠加轻微提速与柔光呼吸反馈</div>
@@ -93425,7 +93790,7 @@ svg[hidden] {
           </div>
         </div>
 
-        <div class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0 4px;">
+        <div id="ag-cg-row-reset" class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0 4px;">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="composerGlow.reset.title">恢复默认参数</div>
             <div class="ag-ns-row-desc" data-i18n="composerGlow.reset.desc">仅将输入框流光各项参数恢复为初始默认值，不影响其他插件设置</div>
@@ -93592,6 +93957,19 @@ svg[hidden] {
       })(weightInputs[wi]);
     }
 
+    var speedInp = byId(root, 'ag-cg-speed');
+    if (speedInp) {
+      var handleSpeedInput = function () {
+        if (speedInp.disabled) return;
+        var spd = Number(speedInp.value);
+        if (!Number.isFinite(spd) || spd <= 0) return;
+        var nextPeriod = Math.min(16.0, Math.max(0.8, Math.round((3.8 / spd) * 10) / 10));
+        onPatch({ periodSec: nextPeriod });
+      };
+      speedInp.addEventListener('input', handleSpeedInput);
+      speedInp.addEventListener('change', handleSpeedInput);
+    }
+
     var opticalInputs = root.querySelectorAll ? Array.from(root.querySelectorAll('input[data-ag-cg-slider]')) : [];
     for (var oi = 0; oi < opticalInputs.length; oi++) {
       (function (inp) {
@@ -93689,6 +94067,17 @@ svg[hidden] {
       if (pctEl) pctEl.textContent = normW.percents[ck] + '%';
     }
 
+    var speedInp = byId(root, 'ag-cg-speed');
+    var speedVal = byId(root, 'ag-cg-val-speed');
+    var flowSpeed = Math.round((3.8 / Math.max(0.8, cfg.periodSec)) * 100) / 100;
+    if (speedInp) {
+      if (root.activeElement !== speedInp) {
+        speedInp.value = String(Math.min(4.0, Math.max(0.25, flowSpeed)));
+      }
+      speedInp.disabled = disabledAll;
+    }
+    if (speedVal) speedVal.textContent = flowSpeed.toFixed(2) + 'x';
+
     var periodInp = byId(root, 'ag-cg-period');
     var periodVal = byId(root, 'ag-cg-val-period');
     if (periodInp) {
@@ -93773,6 +94162,1137 @@ svg[hidden] {
     }
   }
 
+  // =========================================================================
+  // 单源驱动的 Context Viewer 分类子页定义、路由解析与原生搜索索引引擎
+  // =========================================================================
+  var SETTINGS_SUBPAGES = Object.freeze([
+    Object.freeze({ id: 'appearance', titleKey: 'ns.cat.appearance.title', descKey: 'ns.cat.appearance.desc', page: 'settings', subpage: 'appearance', itemCount: 6 }),
+    Object.freeze({ id: 'topbar', titleKey: 'ns.cat.topbar.title', descKey: 'ns.cat.topbar.desc', page: 'settings', subpage: 'topbar', itemCount: 5 }),
+    Object.freeze({ id: 'session', titleKey: 'ns.cat.session.title', descKey: 'ns.cat.session.desc', page: 'settings', subpage: 'session', itemCount: 9 }),
+    Object.freeze({ id: 'bottombar', titleKey: 'ns.cat.bottombar.title', descKey: 'ns.cat.bottombar.desc', page: 'settings', subpage: 'bottombar', itemCount: 7 }),
+    Object.freeze({ id: 'accounts', titleKey: 'ns.cat.accounts.title', descKey: 'ns.cat.accounts.desc', page: 'settings', subpage: 'accounts', itemCount: 6 }),
+    Object.freeze({ id: 'compaction', titleKey: 'ns.cat.compaction.title', descKey: 'ns.cat.compaction.desc', page: 'settings', subpage: 'compaction', itemCount: 5 }),
+    Object.freeze({ id: 'glow', titleKey: 'ns.cat.glow.title', descKey: 'ns.cat.glow.desc', page: 'composer-glow', subpage: null, itemCount: 15 }),
+    Object.freeze({ id: 'network', titleKey: 'ns.cat.network.title', descKey: 'ns.cat.network.desc', page: 'settings', subpage: 'network', itemCount: 2 }),
+    Object.freeze({ id: 'updates', titleKey: 'ns.cat.updates.title', descKey: 'ns.cat.updates.desc', page: 'settings', subpage: 'updates', itemCount: 7 })
+  ]);
+
+  var LEGACY_SECTION_ROUTE_MAP = Object.freeze({
+    'appearance': { page: 'settings', subpage: 'appearance', targetId: 'ag-ns-sec-appearance' },
+    'ui-slim-prefs-card': { page: 'settings', subpage: 'appearance', targetId: 'ag-ns-sec-appearance' },
+    'ag-ns-sec-appearance': { page: 'settings', subpage: 'appearance', targetId: 'ag-ns-sec-appearance' },
+    'colors': { page: 'settings', subpage: 'appearance', targetId: 'ag-ns-colors-body', expandTarget: 'colors-drawer' },
+    'ag-ns-colors-body': { page: 'settings', subpage: 'appearance', targetId: 'ag-ns-colors-body', expandTarget: 'colors-drawer' },
+    'client-brand-lang-card': { page: 'settings', subpage: 'appearance', targetId: 'ag-ns-sec-i18n' },
+    'ag-ns-sec-i18n': { page: 'settings', subpage: 'appearance', targetId: 'ag-ns-sec-i18n' },
+    'topbar': { page: 'settings', subpage: 'topbar', targetId: 'ag-ns-sec-topbar' },
+    'ag-ns-sec-topbar': { page: 'settings', subpage: 'topbar', targetId: 'ag-ns-sec-topbar' },
+    'ag-ns-sec-floating': { page: 'settings', subpage: 'topbar', targetId: 'ag-ns-sec-floating' },
+    'session': { page: 'settings', subpage: 'session', targetId: 'ag-ns-sec-session' },
+    'ag-ns-sec-session': { page: 'settings', subpage: 'session', targetId: 'ag-ns-sec-session' },
+    'ag-ns-sec-experimental': { page: 'settings', subpage: 'session', targetId: 'ag-ns-sec-experimental' },
+    'bottombar': { page: 'settings', subpage: 'bottombar', targetId: 'ag-ns-sec-bottombar' },
+    'ag-ns-sec-bottombar': { page: 'settings', subpage: 'bottombar', targetId: 'ag-ns-sec-bottombar' },
+    'ctx-prefs-group-display': { page: 'settings', subpage: 'bottombar', targetId: 'ag-ns-sec-interaction' },
+    'ag-ns-sec-interaction': { page: 'settings', subpage: 'bottombar', targetId: 'ag-ns-sec-interaction' },
+    'accounts': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-quota-prefs' },
+    'budget': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-billing' },
+    'settings-billing-card': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-billing' },
+    'ag-ns-sec-billing': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-billing' },
+    'ag-ns-sec-quota-prefs': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-quota-prefs' },
+    'compaction': { page: 'settings', subpage: 'compaction', targetId: 'ag-ns-sec-enhance' },
+    'rehydrate-hook-card': { page: 'settings', subpage: 'compaction', targetId: 'ag-ns-sec-enhance' },
+    'ag-ns-sec-enhance': { page: 'settings', subpage: 'compaction', targetId: 'ag-ns-sec-enhance' },
+    'glow': { page: 'composer-glow', subpage: null, targetId: 'ag-cg-root' },
+    'composer-glow': { page: 'composer-glow', subpage: null, targetId: 'ag-cg-root' },
+    'network': { page: 'settings', subpage: 'network', targetId: 'ag-ns-sec-proxy' },
+    'proxy-notun-drawer': { page: 'settings', subpage: 'network', targetId: 'ag-ns-sec-proxy' },
+    'ag-ns-sec-proxy': { page: 'settings', subpage: 'network', targetId: 'ag-ns-sec-proxy' },
+    'updates': { page: 'settings', subpage: 'updates', targetId: 'ag-ns-sec-update' },
+    'settings-about-update-card': { page: 'settings', subpage: 'updates', targetId: 'ag-ns-sec-update' },
+    'ag-ns-sec-update': { page: 'settings', subpage: 'updates', targetId: 'ag-ns-sec-update' },
+    'settings-diag-card': { page: 'settings', subpage: 'updates', targetId: 'ag-ns-sec-data' },
+    'ag-ns-sec-data': { page: 'settings', subpage: 'updates', targetId: 'ag-ns-sec-data' },
+    'settings-accounts-card': { page: 'settings', subpage: 'accounts', targetId: 'ag-ns-sec-quota-prefs' },
+    'ag-ns-sec-accounts': { page: 'accounts', subpage: null, targetId: 'ag-ns-sec-accounts', expandTarget: 'ac-rules-details' },
+    'settings-quota-policy-card': { page: 'accounts', subpage: null, targetId: 'ag-ac-sec-quota-policy' }
+  });
+
+  function resolveSubpageForSection(sectionOrTargetId) {
+    if (!sectionOrTargetId) return null;
+    var key = String(sectionOrTargetId).trim();
+    if (!key) return null;
+    if (LEGACY_SECTION_ROUTE_MAP[key]) {
+      return Object.assign({}, LEGACY_SECTION_ROUTE_MAP[key]);
+    }
+    if (key.indexOf('ag-cg-') === 0) return { page: 'composer-glow', subpage: null, targetId: key };
+    if (key.indexOf('ag-cp-') === 0) return { page: 'compaction', subpage: null, targetId: key };
+    if (key.indexOf('ag-ac-') === 0) return { page: 'accounts', subpage: null, targetId: key };
+    return null;
+  }
+
+  function setContextSettingsView(root, opts) {
+    var container = byId(root, 'ag-ns-root');
+    if (!container) return { view: 'hub', subpage: null };
+    var o = opts || {};
+    var view = o.view === 'subpage' && o.subpage ? 'subpage' : 'hub';
+    var subpage = view === 'subpage' ? String(o.subpage) : null;
+    var tr = typeof o.t === 'function' ? o.t : function (k) { return k; };
+
+    container.setAttribute('data-ag-ns-view', view);
+    if (subpage) container.setAttribute('data-ag-ns-active-subpage', subpage);
+    else container.removeAttribute('data-ag-ns-active-subpage');
+
+    var headerHub = byId(root, 'ag-ns-header-hub');
+    var hubEl = byId(root, 'ag-ns-hub');
+    var subBar = byId(root, 'ag-ns-subpage-bar');
+    if (headerHub) headerHub.hidden = (view !== 'hub');
+    if (hubEl) hubEl.hidden = (view !== 'hub');
+    if (subBar) subBar.hidden = (view !== 'subpage');
+
+    var groups = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-subpage]') : [];
+    for (var i = 0; i < groups.length; i++) {
+      var g = groups[i];
+      var gSub = g.getAttribute('data-ag-ns-subpage');
+      g.hidden = !(view === 'subpage' && gSub === subpage);
+    }
+
+    if (view === 'subpage') {
+      var catMeta = null;
+      for (var c = 0; c < SETTINGS_SUBPAGES.length; c++) {
+        if (SETTINGS_SUBPAGES[c].id === subpage) { catMeta = SETTINGS_SUBPAGES[c]; break; }
+      }
+      var rawTitle = catMeta ? tr(catMeta.titleKey) : subpage;
+      var subTitle = (rawTitle && rawTitle !== catMeta?.titleKey) ? rawTitle : subpage;
+      var brandRaw = tr('hostSettings.navLabel');
+      var brandTitle = (brandRaw && brandRaw !== 'hostSettings.navLabel') ? brandRaw : 'Context Viewer';
+      var bcEl = byId(root, 'ag-ns-breadcrumb');
+      var stEl = byId(root, 'ag-ns-subpage-title');
+      if (bcEl) bcEl.textContent = brandTitle + ' \u203a ' + subTitle;
+      if (stEl) stEl.textContent = subTitle;
+    }
+
+    // 同步分类项数量标签文案
+    var countEls = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-cat-count]') : [];
+    for (var k = 0; k < countEls.length; k++) {
+      var cid = countEls[k].getAttribute('data-ag-ns-cat-count');
+      var foundCat = null;
+      for (var m = 0; m < SETTINGS_SUBPAGES.length; m++) {
+        if (SETTINGS_SUBPAGES[m].id === cid) { foundCat = SETTINGS_SUBPAGES[m]; break; }
+      }
+      if (foundCat) {
+        var tmpl = tr('ns.cat.itemCount');
+        if (tmpl && tmpl !== 'ns.cat.itemCount') {
+          countEls[k].textContent = tmpl.replace('{count}', String(foundCat.itemCount));
+        } else {
+          countEls[k].textContent = String(foundCat.itemCount);
+        }
+      }
+    }
+
+    return { view: view, subpage: subpage };
+  }
+
+  // 搜索索引静态三语兜底文案（仅针对 host-settings.js 运行时增强按钮）
+  var SEARCH_EXTRA_COPY = Object.freeze({
+    'zh-CN': Object.freeze({
+      refreshAll: '刷新全部账号',
+      switchBest: '切换到余量充足账号'
+    }),
+    'zh-TW': Object.freeze({
+      refreshAll: '重新整理全部帳號',
+      switchBest: '切換至餘量充足帳號'
+    }),
+    en: Object.freeze({
+      refreshAll: 'Refresh All Accounts',
+      switchBest: 'Switch to Highest Quota'
+    })
+  });
+
+  function resolveSearchLangBucket(lang) {
+    var raw = String(lang || 'zh-CN').toLowerCase();
+    if (raw.indexOf('zh-tw') !== -1 || raw.indexOf('zh-hk') !== -1 || raw.indexOf('zh-mo') !== -1 || raw.indexOf('hant') !== -1) return 'zh-TW';
+    if (raw.indexOf('en') === 0) return 'en';
+    return 'zh-CN';
+  }
+
+  /**
+   * 单源生成当前环境全部可用插件设置的原生搜索索引。
+   * 严禁收录任何账号邮箱、代理 URL 值、本机安装路径文本或诊断输出正文。
+   * @param {Object} ctx
+   * @returns {Array<Object>}
+   */
+  function buildPluginSettingsSearchIndex(ctx) {
+    var opts = ctx || {};
+    var tr = typeof opts.t === 'function' ? opts.t : function (k) { return k; };
+    var langBucket = resolveSearchLangBucket(opts.lang);
+    var extra = resolveLocalExtraCopy(langBucket);
+    var extraSearch = SEARCH_EXTRA_COPY[langBucket] || SEARCH_EXTRA_COPY['zh-CN'];
+    var caps = opts.capabilities || {};
+
+    var tx = function (key, fallback) {
+      var v = tr(key);
+      return (v && v !== key) ? String(v) : String(fallback || key);
+    };
+
+    var BRAND = tx('hostSettings.navLabel', 'Context Viewer');
+    var BRAND_ALIASES = ['Context Viewer', 'Context Meter', 'context viewer', 'context meter', 'acm', '插件设置'];
+
+    var catTitle = function (catId) {
+      for (var i = 0; i < SETTINGS_SUBPAGES.length; i++) {
+        if (SETTINGS_SUBPAGES[i].id === catId) {
+          return tx(SETTINGS_SUBPAGES[i].titleKey, catId);
+        }
+      }
+      return catId;
+    };
+
+    var mkPath = function (sectionTitle) {
+      return sectionTitle ? (BRAND + ' \u203a ' + sectionTitle) : BRAND;
+    };
+
+    var items = [];
+    var add = function (def) {
+      var sectionTitle = def.sectionTitle || (def.subpage ? catTitle(def.subpage) : '');
+      var pathStr = def.path !== undefined ? def.path : mkPath(sectionTitle);
+      var kws = BRAND_ALIASES.slice();
+      if (sectionTitle) kws.push(sectionTitle);
+      if (Array.isArray(def.keywords)) {
+        for (var i = 0; i < def.keywords.length; i++) {
+          if (def.keywords[i]) kws.push(String(def.keywords[i]));
+        }
+      }
+      items.push({
+        id: def.id,
+        label: String(def.label || ''),
+        description: def.description ? String(def.description) : '',
+        path: pathStr,
+        categoryTitle: sectionTitle || BRAND,
+        page: def.page || 'settings',
+        subpage: def.subpage || null,
+        targetId: def.targetId || null,
+        targetSelector: def.targetSelector || null,
+        expandTarget: def.expandTarget || null,
+        keywords: kws
+      });
+    };
+
+    // --- 分类入口自身（对齐宿主 screen:${v} 搜索） ---
+    add({
+      id: 'category.root',
+      label: BRAND,
+      description: tx('hostSettings.subtitle', ''),
+      path: BRAND,
+      page: 'settings',
+      subpage: null,
+      targetId: 'ag-ns-root',
+      keywords: ['Context Viewer', 'Context Meter', '首页', '分类', '目录', 'settings', 'hub']
+    });
+    for (var ci = 0; ci < SETTINGS_SUBPAGES.length; ci++) {
+      var cat = SETTINGS_SUBPAGES[ci];
+      if (cat.id === 'glow') continue; // 输入框流光独立页在下方单独收录，避免重复
+      add({
+        id: 'category.' + cat.id,
+        label: tx(cat.titleKey, cat.id),
+        description: tx(cat.descKey, ''),
+        path: BRAND,
+        page: cat.page,
+        subpage: cat.subpage,
+        targetId: 'ag-ns-root',
+        keywords: [cat.id, tx(cat.titleKey, cat.id), tx(cat.descKey, '')]
+      });
+    }
+
+    // --- 子页 1：外观与语言 (appearance) ---
+    add({
+      id: 'appearance.themeMode',
+      label: tx('ns.themeMode.title', '插件与客户端主题'),
+      description: tx('ns.themeMode.desc', ''),
+      subpage: 'appearance',
+      targetId: 'ag-ns-row-theme-mode',
+      keywords: ['theme', 'dark', 'light', 'auto', '深色', '浅色', '暗色', '亮色', '跟随宿主', '主题', '日月']
+    });
+    add({
+      id: 'appearance.cliIconColorMode',
+      label: extra.cliColorTitle,
+      description: extra.cliColorDesc,
+      subpage: 'appearance',
+      targetId: 'ag-ns-row-cli-icon-color',
+      keywords: ['cli', 'icon', 'color', '终端图标', '强调色', '单色', '自定义颜色', '配色']
+    });
+    add({
+      id: 'appearance.customColors',
+      label: tx('ns.colors.title', '指标与背景颜色自定义'),
+      description: tx('ns.colors.desc', ''),
+      subpage: 'appearance',
+      targetId: 'ag-ns-row-custom-colors',
+      expandTarget: 'colors-drawer',
+      keywords: ['color', 'palette', '色值', '配色', '自定义颜色', '调色板', 'Token']
+    });
+    var colorItems = [
+      { key: 'panelBg', i18n: 'ns.colors.panelBg', fb: '面板背景', kw: ['panel bg', 'background', 'surface', '背景色'] },
+      { key: 'ringUsed', i18n: 'settings.colors.ringUsed', fb: '圆环已用部分', kw: ['ring used', '圆环', '进度条'] },
+      { key: 'ringTrack', i18n: 'settings.colors.ringTrack', fb: '圆环轨道', kw: ['ring track', '圆环底色', '轨道'] },
+      { key: 'contextText', i18n: 'settings.colors.contextText', fb: '上下文用量文字', kw: ['context text', '文字颜色', '上下文'] },
+      { key: 'speedText', i18n: 'settings.colors.speedText', fb: '输出速度', kw: ['speed color', 'tok/s', '速率颜色'] },
+      { key: 'tokenTotal', i18n: 'settings.colors.tokenTotal', fb: '累计 token 用量', kw: ['token total', 'Token', '累计用量颜色'] },
+      { key: 'tokenAccent', i18n: 'settings.colors.tokenAccent', fb: '其他 token 指标', kw: ['token accent', 'Token', '指标颜色'] }
+    ];
+    for (var kIdx = 0; kIdx < colorItems.length; kIdx++) {
+      var ciItem = colorItems[kIdx];
+      add({
+        id: 'appearance.color.' + ciItem.key,
+        label: tx(ciItem.i18n, ciItem.fb),
+        description: tx('ns.colors.title', '指标与背景颜色自定义'),
+        subpage: 'appearance',
+        targetId: 'ag-ns-colors-body',
+        targetSelector: '[data-ag-ns-color-pick="' + ciItem.key + '"]',
+        expandTarget: 'colors-drawer',
+        keywords: ['颜色', '色值', 'color'].concat(ciItem.kw)
+      });
+    }
+    add({
+      id: 'appearance.color.resetAll',
+      label: tx('settings.colors.resetAll', '全部恢复跟随主题'),
+      description: tx('ns.colors.title', '指标与背景颜色自定义'),
+      subpage: 'appearance',
+      targetId: 'ag-ns-reset-colors',
+      expandTarget: 'colors-drawer',
+      keywords: ['reset colors', '重置颜色', '恢复默认颜色', '跟随主题']
+    });
+    add({
+      id: 'appearance.clientLanguage',
+      label: tx('ns.clientLang.title', 'Antigravity 客户端界面语言'),
+      description: tx('settings.clientLang.applyRestart', '应用并重启'),
+      subpage: 'appearance',
+      targetId: 'ag-ns-row-client-lang',
+      keywords: ['language', 'i18n', '汉化', '中文', 'English', '客户端语言', '界面语言']
+    });
+    add({
+      id: 'appearance.brandTitle',
+      label: tx('ns.brand.title', '左上角品牌文字显示'),
+      description: tx('ns.brand.desc', ''),
+      subpage: 'appearance',
+      targetId: 'ag-ns-row-brand-title',
+      keywords: ['brand', 'Antigravity', '反重力', '品牌', '标题隐藏', '左上角']
+    });
+    add({
+      id: 'appearance.panelLanguage',
+      label: tx('ns.panelLang.title', '插件面板语言'),
+      description: tx('ns.panelLang.desc', ''),
+      subpage: 'appearance',
+      targetId: 'ag-ns-row-panel-lang',
+      keywords: ['panel language', '简体中文', '繁體中文', 'English', '语言', '面板语言']
+    });
+
+    // --- 子页 2：顶栏与胶囊 (topbar) ---
+    add({
+      id: 'topbar.mainCapsuleEnabled',
+      label: extra.mainCapsuleTitle,
+      description: extra.mainCapsuleDesc,
+      subpage: 'topbar',
+      targetId: 'ag-ns-row-main-capsule-enabled',
+      keywords: ['capsule', '5-slot', '五槽位', '顶栏胶囊', '主窗胶囊', 'IDE']
+    });
+    add({
+      id: 'topbar.topbarUsageStyle',
+      label: extra.topbarUsageStyleTitle,
+      description: extra.topbarUsageStyleDesc,
+      subpage: 'topbar',
+      targetId: 'ag-ns-row-topbar-usage-style',
+      keywords: ['topbar style', 'classic', '经典数字条', '五槽位胶囊', '右上角', '用量呈现', '隐藏']
+    });
+    add({
+      id: 'topbar.capsuleMetricFontSize',
+      label: tx('ns.capsuleFontSize.title', '五槽位胶囊读数字号'),
+      description: tx('ns.capsuleFontSize.desc', ''),
+      subpage: 'topbar',
+      targetId: 'ag-ns-row-capsule-metric-font-size',
+      keywords: ['TTFT', '首字延迟', '首字等待时间', 'tok/s', 'font size', 'pixel', '字号', '像素', '胶囊字号', '读数字号']
+    });
+    add({
+      id: 'topbar.radialTopbar',
+      label: tx('settings.radial.topbar.title', '顶栏径向展开'),
+      description: tx('ns.radialTopbar.desc', ''),
+      subpage: 'topbar',
+      targetId: 'ag-ns-row-radial-topbar',
+      keywords: ['radial', 'topbar', '扇形', '圆环', '径向']
+    });
+    add({
+      id: 'topbar.radialOrb',
+      label: tx('settings.radial.orb.title', '悬浮圆环'),
+      description: tx('ns.radialOrb.desc', ''),
+      subpage: 'topbar',
+      targetId: 'ag-ns-row-radial-orb',
+      keywords: ['orb', 'floating', '悬浮球', '六瓣花环', '拖拽', '悬浮圆环']
+    });
+
+    // --- 子页 3：会话与面板 (session) ---
+    add({
+      id: 'session.sessionFourViewsEnabled',
+      label: extra.sessionFourViewsTitle,
+      description: extra.sessionFourViewsDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-session-four-views-enabled',
+      keywords: ['four views', 'tabs', '对话', '轨迹', '上下文', 'swarm', '四视角', '标签条']
+    });
+    add({
+      id: 'session.profileHomeEnabled',
+      label: extra.profileHomeTitle,
+      description: extra.profileHomeDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-profile-home-enabled',
+      keywords: ['Token', 'profile', 'heatmap', '热力图', '个人用量', '主页']
+    });
+    add({
+      id: 'session.sessionStatusPillEnabled',
+      label: extra.statusPillTitle,
+      description: extra.statusPillDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-session-status-pill-enabled',
+      keywords: ['status pill', 'archive', '归档', '状态胶囊', '会话状态']
+    });
+    add({
+      id: 'session.sessionStatusPillLang',
+      label: extra.statusPillLangTitle,
+      description: extra.statusPillLangDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-session-status-pill-lang',
+      keywords: ['status pill language', '胶囊语言', '中英文']
+    });
+    add({
+      id: 'session.panelDockMode',
+      label: tx('ns.panelDockMode.title', '面板显示位置'),
+      description: tx('ns.panelDockMode.desc', ''),
+      subpage: 'session',
+      targetId: 'ag-ns-row-panel-dock-mode',
+      keywords: ['dock', 'popover', 'aux', 'page', '顶栏浮层', '右侧辅助栏', '独立页面', '停靠位置']
+    });
+    add({
+      id: 'session.auxCoexistMode',
+      label: extra.auxCoexistTitle,
+      description: extra.auxCoexistDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-aux-coexist-mode',
+      keywords: ['aux', 'split', 'tab', '标签页', '并排', '辅助栏布局']
+    });
+    add({
+      id: 'session.auxLayoutShortcut',
+      label: extra.auxLayoutShortcutTitle,
+      description: extra.auxLayoutShortcutDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-aux-layout-shortcut',
+      keywords: ['shortcut', 'hotkey', 'keybinding', '辅助栏布局快捷键', '布局快捷键', '组合键', 'Ctrl+Alt+L']
+    });
+    add({
+      id: 'session.quickActions',
+      label: tx('settings.quickActions.title', '当前会话快捷操作条'),
+      description: tx('settings.quickActions.desc', ''),
+      subpage: 'session',
+      targetId: 'ag-ns-row-quick-actions',
+      keywords: ['open right', 'copy url', 'external browser', '在右侧打开', '独立页面', '复制链接', '外部浏览器']
+    });
+    add({
+      id: 'session.nextPromptEnabled',
+      label: tx('settings.nextPrompt.label', '下一句预测建议'),
+      description: tx('ns.nextPrompt.desc', ''),
+      subpage: 'session',
+      targetId: 'ag-ns-row-next-prompt',
+      keywords: ['next prompt', 'prediction', 'tab', '实验功能', '预测', '下一句', '补全']
+    });
+
+    // --- 子页 4：底栏与回复统计 (bottombar) ---
+    add({
+      id: 'bottombar.showComposerBar',
+      label: tx('ns.showComposerBar.title', '底栏状态条'),
+      description: tx('ns.showComposerBar.desc', ''),
+      subpage: 'bottombar',
+      targetId: 'ag-ns-row-show-composer-bar',
+      keywords: ['composer bar', 'bottom bar', 'status bar', '底栏', '状态条', '缓存命中', '输入框底部']
+    });
+    add({
+      id: 'bottombar.radialBottombar',
+      label: tx('settings.radial.bottombar.title', '底栏径向展开'),
+      description: tx('ns.radialBottombar.desc', ''),
+      subpage: 'bottombar',
+      targetId: 'ag-ns-row-radial-bottombar',
+      keywords: ['radial', 'bottombar', '底栏', '扇形', '径向']
+    });
+    add({
+      id: 'bottombar.composerBarAlign',
+      label: tx('ns.composerBarAlign.title', '底栏对齐方式'),
+      description: tx('ns.composerBarAlign.desc', ''),
+      subpage: 'bottombar',
+      targetId: 'ag-ns-row-composerBarAlign',
+      keywords: ['align', 'center', 'right', 'spread', '底栏对齐', '居中', '靠右', '铺开']
+    });
+    add({
+      id: 'bottombar.showTurnFooter',
+      label: tx('settings.turnFooter.label', '每轮回复尾部统计'),
+      description: tx('ns.turnFooter.desc', ''),
+      subpage: 'bottombar',
+      targetId: 'ag-ns-row-show-turn-footer',
+      keywords: ['turn footer', 'TTFT', '首字延迟', '回复尾标', 'Token', '耗时', '微标']
+    });
+    add({
+      id: 'bottombar.speedDisplayMode',
+      label: tx('ns.speedMode.title', '实时速度显示口径'),
+      description: tx('ns.speedMode.desc', ''),
+      subpage: 'bottombar',
+      targetId: 'ag-ns-row-speed-display-mode',
+      keywords: ['speed', 'streaming', 'e2e', 'tok/s', 'TTFT', '首字延迟', '累计流式', '端到端', '速率口径']
+    });
+    add({
+      id: 'bottombar.barFontScale',
+      label: tx('ns.barFontScale.title', '底栏与回复尾标字号'),
+      description: tx('ns.barFontScale.desc', ''),
+      subpage: 'bottombar',
+      targetId: 'ag-ns-row-bar-font-scale',
+      keywords: ['font scale', 'compact', 'standard', 'large', '紧凑', '标准', '放大', '字号']
+    });
+    add({
+      id: 'bottombar.footerContrast',
+      label: tx('ns.footerContrast.title', '回复尾标对比度'),
+      description: tx('ns.footerContrast.desc', ''),
+      subpage: 'bottombar',
+      targetId: 'ag-ns-row-footer-contrast',
+      keywords: ['contrast', 'high contrast', '增强对比度', '浅色', '可读性']
+    });
+
+    // --- 子页 5：账号、额度与费用 (accounts) ---
+    add({
+      id: 'accounts.autoQuotaRefreshEnabled',
+      label: tx('ns.autoQuota.title', '自动查询额度'),
+      description: tx('ns.autoQuota.desc', ''),
+      subpage: 'accounts',
+      targetId: 'ag-ns-row-auto-quota-refresh',
+      keywords: ['auto quota', 'quota refresh', '额度', '缓存', '风控', '自动刷新']
+    });
+    add({
+      id: 'accounts.autoQuotaRefreshIntervalMin',
+      label: tx('ns.autoQuotaInterval.title', '自动查询间隔'),
+      description: tx('ns.autoQuotaInterval.desc', ''),
+      subpage: 'accounts',
+      targetId: 'ag-ns-row-autoQuotaRefreshIntervalMin',
+      keywords: ['interval', '15', '30', '60', '查询间隔', '限速', '分钟']
+    });
+    add({
+      id: 'accounts.perTurnQuotaStatsEnabled',
+      label: tx('ns.perTurnQuota.title', '每轮额度统计'),
+      description: tx('ns.perTurnQuota.desc', ''),
+      subpage: 'accounts',
+      targetId: 'ag-ns-row-perTurnQuotaStatsEnabled',
+      keywords: ['per turn quota', '额度统计', '每日用量', 'Token']
+    });
+    add({
+      id: 'accounts.shortcuts',
+      label: tx('ns.shortcuts.title', '账号与数据面板直达'),
+      description: tx('ns.shortcuts.desc', ''),
+      subpage: 'accounts',
+      targetId: 'ag-ns-row-shortcuts',
+      keywords: ['shortcuts', '看板', '直达', '数据面板']
+    });
+    add({
+      id: 'accounts.openQuotaBoard',
+      label: tx('hostSettings.btn.quota', '模型额度看板'),
+      description: tx('ns.shortcuts.title', '账号与数据面板直达'),
+      subpage: 'accounts',
+      targetId: 'ag-hs-btn-open-quota',
+      keywords: ['quota board', '模型额度', '额度看板', '5H', '7D']
+    });
+    add({
+      id: 'accounts.openTokensBoard',
+      label: tx('hostSettings.btn.tokens', '已记录用量'),
+      description: tx('ns.shortcuts.title', '账号与数据面板直达'),
+      subpage: 'accounts',
+      targetId: 'ag-hs-btn-open-tokens',
+      keywords: ['tokens board', 'Token', '历史用量', '热力图', '已记录用量']
+    });
+    add({
+      id: 'accounts.planTier',
+      label: tx('ns.planTier.title', '订阅档位'),
+      description: tx('ns.planTier.desc', ''),
+      subpage: 'accounts',
+      targetId: 'ag-ns-row-plan-tier',
+      keywords: ['plan', 'subscription', 'Google AI Pro', 'Ultra', 'Plus', 'Free', '订阅', '套餐', '档位', '费用']
+    });
+    add({
+      id: 'accounts.billingRegion',
+      label: tx('ns.billingRegion.onlyTitle', '账单地区'),
+      description: tx('ns.billingRegion.desc', ''),
+      subpage: 'accounts',
+      targetId: 'ag-ns-sel-billingRegion',
+      keywords: ['billing region', 'region', 'country', '账单地区', '定价地区', '国家']
+    });
+    add({
+      id: 'accounts.displayCurrency',
+      label: tx('ns.displayCurrency.onlyTitle', '显示货币'),
+      description: tx('ns.billingRegion.desc', ''),
+      subpage: 'accounts',
+      targetId: 'ag-ns-sel-displayCurrency',
+      keywords: ['currency', 'USD', 'CNY', 'HKD', 'JPY', 'EUR', 'GBP', '货币', '汇率', '币种']
+    });
+
+    // --- 子页 6：压缩与回答规则 (compaction) ---
+    add({
+      id: 'compaction.rehydrate',
+      label: tx('rehydrate.card.title', '改善 AGY 有损压缩'),
+      description: tx('ns.rehydrate.desc', ''),
+      subpage: 'compaction',
+      targetId: 'ag-ns-row-rehydrate',
+      keywords: ['rehydrate', 'compact', 'python', '有损压缩', '压缩恢复', '上下文恢复']
+    });
+    add({
+      id: 'compaction.autoCompact',
+      label: tx('ns.autoCompact.title', '达到阈值时自动发送压缩命令'),
+      description: tx('ns.autoCompact.desc', ''),
+      subpage: 'compaction',
+      targetId: 'ag-ns-row-auto-compact',
+      keywords: ['auto compact', 'threshold', '自动压缩', '阈值', '百分比']
+    });
+    add({
+      id: 'compaction.autoGuard',
+      label: tx('autoguard.card.title', 'Auto 智能审批护栏'),
+      description: tx('ns.autoguard.desc', ''),
+      subpage: 'compaction',
+      targetId: 'ag-ns-row-autoguard',
+      keywords: ['autoguard', 'turbo', 'whitelist', '审批', '护栏', '白名单', '高危命令']
+    });
+    add({
+      id: 'compaction.enhancePromptTier',
+      label: tx('enhance.prompt.title', '回答与工具使用规则'),
+      description: tx('ns.enhance.desc', ''),
+      subpage: 'compaction',
+      targetId: 'ag-ns-row-enhance-prompt',
+      keywords: ['prompt tier', 'enhance', '提示词', '档位', '语言服务', '工具规则']
+    });
+    add({
+      id: 'compaction.enhanceChineseTitle',
+      label: tx('enhance.titlePatch.label', '自动生成简体中文会话标题'),
+      description: tx('ns.enhanceTitle.desc', ''),
+      subpage: 'compaction',
+      targetId: 'ag-ns-row-enhance-chinese-title',
+      keywords: ['chinese title', '会话标题', '中文标题', '命名']
+    });
+
+    // --- 子页 7：网络与代理 (network) ---
+    add({
+      id: 'network.proxyEnabled',
+      label: tx('ns.proxyEnabled.title', '启用本地免 TUN 代理'),
+      description: tx('ns.proxyEnabled.desc', ''),
+      subpage: 'network',
+      targetId: 'ag-ns-row-proxy-enabled',
+      keywords: ['TUN', 'no-tun', 'proxy', 'vpn', '免TUN', '代理', '虚拟网卡', '网络']
+    });
+    add({
+      id: 'network.proxyUrl',
+      label: tx('ns.proxyUrl.title', '代理地址'),
+      description: tx('ns.proxyUrl.desc', ''),
+      subpage: 'network',
+      targetId: 'ag-ns-row-proxy-url',
+      keywords: ['TUN', 'proxy url', 'HTTP', 'SOCKS5', 'port', '测试连通性', '代理端口', '代理地址']
+    });
+
+    // --- 子页 8：更新、恢复与诊断 (updates) ---
+    add({
+      id: 'updates.versionAndUpdate',
+      label: tx('hostSettings.sec.version', '运行版本与在线更新'),
+      description: tx('hostSettings.btn.check', '检查更新'),
+      subpage: 'updates',
+      targetId: 'ag-ns-row-version-update',
+      keywords: ['update', 'version', 'release', '检查更新', '在线更新', '校验运行态', '更新日志', '版本']
+    });
+    add({
+      id: 'updates.autoCheckUpdate',
+      label: tx('ns.autoCheckUpdate.title', '启动时自动检查更新但不自动安装'),
+      description: tx('ns.autoCheckUpdate.desc', ''),
+      subpage: 'updates',
+      targetId: 'ag-ns-row-auto-check-update',
+      keywords: ['auto check', 'startup', '自动检查更新', '启动检查']
+    });
+    add({
+      id: 'updates.betaChannel',
+      label: tx('hostSettings.beta.label', '接收测试版更新推送'),
+      description: tx('hostSettings.beta.desc', ''),
+      subpage: 'updates',
+      targetId: 'ag-ns-row-beta-channel',
+      keywords: ['beta', 'prerelease', '测试版', '预发布', '通道']
+    });
+    add({
+      id: 'updates.hostInstallPath',
+      label: tx('ns.installPath.title', 'Antigravity 实际安装路径'),
+      description: tx('ns.installPath.desc', ''),
+      subpage: 'updates',
+      targetId: 'ag-ns-row-install-path',
+      keywords: ['install path', 'asar', '安装路径', '安装目录', '自定义路径', '自动探测']
+    });
+    add({
+      id: 'updates.hostGuardEnabled',
+      label: tx('ns.hostGuard.title', '宿主更新后自动恢复'),
+      description: tx('ns.hostGuard.desc', ''),
+      subpage: 'updates',
+      targetId: 'ag-ns-row-host-guard',
+      keywords: ['host guard', 'auto recover', 'daemon', '自动恢复', '常驻守护', '覆盖恢复']
+    });
+    add({
+      id: 'updates.diagnostics',
+      label: tx('hostSettings.sec.diag', '连接与诊断摘要'),
+      description: tx('ns.exportDiag.desc', ''),
+      subpage: 'updates',
+      targetId: 'ag-ns-row-diagnostics',
+      keywords: ['diagnostics', 'export', 'copy', '诊断', '导出诊断包', '复制诊断信息', '日志']
+    });
+    add({
+      id: 'updates.clearCache',
+      label: tx('ns.clearCache.title', '清理本地统计缓存'),
+      description: tx('ns.clearCache.btn', '清理缓存'),
+      subpage: 'updates',
+      targetId: 'ag-ns-row-clear-cache',
+      keywords: ['clear cache', 'cleanup', '清理缓存', '统计缓存', '本地缓存']
+    });
+
+    // --- 独立页 1：压缩进度 (page: 'compaction') ---
+    var cpPageTitle = tx('compactProgress.navLabel', '压缩进度');
+    add({
+      id: 'compactProgress.page',
+      label: tx('compactProgress.title', '压缩进度'),
+      description: tx('compactProgress.subtitle', ''),
+      sectionTitle: cpPageTitle,
+      path: BRAND,
+      page: 'compaction',
+      subpage: null,
+      targetId: 'ag-cp-root',
+      keywords: ['compaction progress', 'checkpoint', '压缩进度', '检查点']
+    });
+    add({
+      id: 'compactProgress.liveTask',
+      label: tx('compactProgress.sec.live', '当前压缩任务'),
+      description: tx('compactProgress.subtitle', ''),
+      sectionTitle: cpPageTitle,
+      page: 'compaction',
+      subpage: null,
+      targetId: 'ag-cp-sec-live',
+      keywords: ['compaction task', '压缩任务', '进度条', '耗时']
+    });
+    add({
+      id: 'compactProgress.contextStats',
+      label: tx('compactProgress.sec.context', '压缩前后可信上下文'),
+      description: tx('compactProgress.lbl.checkpoint', '检查点序号'),
+      sectionTitle: cpPageTitle,
+      page: 'compaction',
+      subpage: null,
+      targetId: 'ag-cp-sec-context',
+      keywords: ['before', 'after', 'checkpoint', '压缩前', '压缩后', '可信上下文', '检查点']
+    });
+    add({
+      id: 'compactProgress.manualCompact',
+      label: tx('compactProgress.btnManual', '手动触发一次压缩'),
+      description: tx('compactProgress.sec.context', '压缩前后可信上下文'),
+      sectionTitle: cpPageTitle,
+      page: 'compaction',
+      subpage: null,
+      targetId: 'ag-cp-btn-manual-compact',
+      keywords: ['manual compact', '手动压缩', '立即压缩']
+    });
+    add({
+      id: 'compactProgress.events',
+      label: tx('compactProgress.sec.events', '阶段记录'),
+      description: tx('compactProgress.title', '压缩进度'),
+      sectionTitle: cpPageTitle,
+      page: 'compaction',
+      subpage: null,
+      targetId: 'ag-cp-sec-events',
+      keywords: ['timeline', 'events', '阶段记录', '压缩事件']
+    });
+
+    // --- 独立页 2：账号与额度 (page: 'accounts') ---
+    var acPageTitle = tx('accountsPage.navLabel', '账号与额度');
+    add({
+      id: 'accountsPage.page',
+      label: tx('accountsPage.heading', '账号管理与切换'),
+      description: tx('accountsPage.subtitle', ''),
+      sectionTitle: acPageTitle,
+      path: BRAND,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-root',
+      keywords: ['accounts', 'quota', '5H', '7D', '账号与额度', '账号管理', '切换账号', '配额']
+    });
+    add({
+      id: 'accountsPage.refreshAll',
+      label: extraSearch.refreshAll,
+      description: tx('accountsPage.subtitle', ''),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-btn-refresh',
+      keywords: ['refresh accounts', '刷新账号', '刷新配额', '批量刷新']
+    });
+    add({
+      id: 'accountsPage.switchBest',
+      label: extraSearch.switchBest,
+      description: tx('accountsPage.heading', '账号管理与切换'),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-btn-switch-best',
+      keywords: ['switch best', 'highest quota', '切号', '余量充足', '一键切号']
+    });
+    add({
+      id: 'accountsPage.importCurrent',
+      label: tx('accounts.importCurrent', '导入当前'),
+      description: tx('accountsPage.heading', '账号管理与切换'),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-btn-import-current',
+      keywords: ['import current', '导入当前账号', '登记账号']
+    });
+    if (caps.toolsAvailable === true) {
+      add({
+        id: 'accountsPage.importTools',
+        label: tx('accountsPage.btnImportTools', '导入 Tools'),
+        description: tx('accountsPage.heading', '账号管理与切换'),
+        sectionTitle: acPageTitle,
+        page: 'accounts',
+        subpage: null,
+        targetId: 'ag-ac-btn-import-tools',
+        keywords: ['import tools', 'Antigravity Tools', '导入账号']
+      });
+    }
+    add({
+      id: 'accountsPage.addAccount',
+      label: tx('accountsPage.btnAddAccount', '添加账号'),
+      description: tx('accountsPage.heading', '账号管理与切换'),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-btn-add',
+      keywords: ['add account', 'oauth', 'login', '添加账号', '新增账号']
+    });
+    add({
+      id: 'accountsPage.searchAccounts',
+      label: tx('ns.accountsPage.searchTitle', '搜索已登记账号'),
+      description: tx('accountsPage.searchPlaceholder', ''),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-search',
+      keywords: ['search accounts', 'filter', '套餐筛选', '查找账号', '筛选账号']
+    });
+    add({
+      id: 'accountsPage.hideEmail',
+      label: tx('accountsPage.hideEmail', '隐藏邮箱'),
+      description: tx('accountsPage.hideEmailOnToast', ''),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-btn-hide-email',
+      keywords: ['hide email', 'privacy', 'mask', '隐藏邮箱', '脱敏', '隐私']
+    });
+    add({
+      id: 'accountsPage.viewMode',
+      label: tx('ns.accountsPage.viewModeTitle', '账号列表与卡片视图切换'),
+      description: tx('accountsPage.viewList', '列表') + ' / ' + tx('accountsPage.viewCards', '卡片'),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-view-toggle',
+      keywords: ['list view', 'card view', '列表', '卡片', '视图切换']
+    });
+    add({
+      id: 'accountsPage.directGoogleQuery',
+      label: tx('ns.directBackupQuota.title', '允许插件直接请求 Google 接口'),
+      description: tx('ns.directBackupQuota.desc', ''),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-row-directBackupAccountQuotaQueryEnabled',
+      keywords: ['direct query', 'google api', '风控', '备用账号额度', '直接请求']
+    });
+    add({
+      id: 'accountsPage.autoSwitchSection',
+      label: tx('accountsPage.secRules', '阈值提醒与历史规则'),
+      description: tx('ns.autoSwitchRule.desc', ''),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ns-sec-accounts',
+      expandTarget: 'ac-rules-details',
+      keywords: ['auto switch', 'threshold', 'rules', '阈值提醒', '切号规则']
+    });
+    add({
+      id: 'accountsPage.autoSwitchEnabled',
+      label: tx('ns.autoSwitchMaster.title', '启用阈值自动切号'),
+      description: tx('ns.autoSwitchMaster.desc', ''),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ns-row-autoSwitchEnabled',
+      expandTarget: 'ac-rules-details',
+      keywords: ['auto switch', 'master toggle', '自动切号', '总开关']
+    });
+    add({
+      id: 'accountsPage.autoSwitchTarget',
+      label: tx('accounts.quotaTargetLabel', '监控额度'),
+      description: tx('ns.autoSwitchTarget.desc', ''),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-row-autoSwitchTarget',
+      expandTarget: 'ac-rules-details',
+      keywords: ['quota target', 'Gemini 5H', 'Gemini 7D', 'Claude', 'GPT', '监控额度']
+    });
+    add({
+      id: 'accountsPage.autoSwitchRule',
+      label: tx('ns.autoSwitchRule.title', '触发口径与阈值百分比'),
+      description: tx('ns.autoSwitchRule.desc', ''),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-row-autoSwitchRule',
+      expandTarget: 'ac-rules-details',
+      keywords: ['metric', 'threshold', 'remaining', 'used', '触发口径', '阈值百分比']
+    });
+    add({
+      id: 'accountsPage.autoSwitchCandidates',
+      label: tx('accounts.candidatesLabel', '已登记账号候选池'),
+      description: tx('accounts.saveRule', '保存切号规则'),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-row-autoSwitchCandidates',
+      expandTarget: 'ac-rules-details',
+      keywords: ['candidates', 'save rule', '候选池', '备选账号', '保存切号规则']
+    });
+    add({
+      id: 'accountsPage.quotaCompare',
+      label: tx('accountsPage.secCompare', '本机消耗与共享账号额度对照'),
+      description: tx('accountsPage.subtitle', ''),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-sec-compare',
+      expandTarget: 'ac-compare-details',
+      keywords: ['compare', 'reconciliation', '共享池', '对账', '本机消耗', '额度对照']
+    });
+
+    // --- 独立页 3：输入框流光 (page: 'composer-glow') ---
+    var cgPageTitle = tx('composerGlow.navLabel', '输入框流光');
+    add({
+      id: 'composerGlow.page',
+      label: tx('composerGlow.heading', '输入框流光'),
+      description: tx('composerGlow.subtitle', ''),
+      sectionTitle: cgPageTitle,
+      path: BRAND,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-root',
+      keywords: ['composer glow', 'border glow', '流光', '四色流光', '输入框']
+    });
+    add({
+      id: 'composerGlow.preview',
+      label: tx('ns.composerGlow.previewTitle', '输入框流光实时预览与测试发送'),
+      description: tx('composerGlow.preview.placeholder', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-preview-stage',
+      keywords: ['preview', 'send test', '实时预览', '测试发送', '流光预览']
+    });
+    add({
+      id: 'composerGlow.enabled',
+      label: tx('composerGlow.enabled.title', '启用输入框流光'),
+      description: tx('composerGlow.enabled.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-enabled',
+      keywords: ['enable glow', '流光开关', '启用流光']
+    });
+    add({
+      id: 'composerGlow.disableHalo',
+      label: tx('composerGlow.disableHalo.title', '去除光晕'),
+      description: tx('composerGlow.disableHalo.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-disable-halo',
+      keywords: ['halo', 'bloom', '光晕', '外晕', '去除光晕']
+    });
+    add({
+      id: 'composerGlow.style',
+      label: tx('composerGlow.style.title', '光效样式'),
+      description: tx('composerGlow.style.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-style',
+      keywords: ['comet', 'ring', 'breathe', '流光彗星', '整圈流光', '轻呼吸光晕', '光效样式']
+    });
+    add({
+      id: 'composerGlow.trigger',
+      label: tx('composerGlow.trigger.title', '触发时机'),
+      description: tx('composerGlow.trigger.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-trigger',
+      keywords: ['trigger', 'on send', 'has text', 'on focus', 'always', '仅发送时', '有字待发时', '聚焦时', '常驻流光']
+    });
+    add({
+      id: 'composerGlow.speed',
+      label: tx('composerGlow.speed.title', '流动速度'),
+      description: tx('composerGlow.speed.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-speed',
+      keywords: ['flow speed', 'velocity', '流动速度', '流速', '倍速']
+    });
+    add({
+      id: 'composerGlow.colorPreset',
+      label: tx('composerGlow.preset.title', '色彩预设'),
+      description: tx('composerGlow.preset.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-preset',
+      keywords: ['preset', 'Google', '冷调克制', '四角星原标', '自定义', '色彩预设']
+    });
+    add({
+      id: 'composerGlow.advanced',
+      label: tx('composerGlow.advanced.title', '高级光学与配色参数'),
+      description: tx('composerGlow.advanced.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-advanced-toggle',
+      expandTarget: 'cg-advanced',
+      keywords: ['advanced', 'optics', '高级光学', '配色参数']
+    });
+    add({
+      id: 'composerGlow.weights',
+      label: tx('composerGlow.weights.title', '四色权重配比'),
+      description: tx('composerGlow.weights.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-weights',
+      expandTarget: 'cg-advanced',
+      keywords: ['weights', '谷歌蓝', '谷歌绿', '谷歌黄', '谷歌红', 'blue', 'green', 'yellow', 'red', '四色权重']
+    });
+    add({
+      id: 'composerGlow.periodSec',
+      label: tx('composerGlow.period.title', '环绕周期'),
+      description: tx('composerGlow.period.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-period',
+      expandTarget: 'cg-advanced',
+      keywords: ['cycle period', 'seconds', '环绕周期', '周期']
+    });
+    add({
+      id: 'composerGlow.arcRatio',
+      label: tx('composerGlow.arc.title', '光带占比'),
+      description: tx('composerGlow.arc.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-arc',
+      expandTarget: 'cg-advanced',
+      keywords: ['arc ratio', 'arc coverage', '彗星', '光带占比', '周长比例']
+    });
+    add({
+      id: 'composerGlow.lineWidth',
+      label: tx('composerGlow.lineWidth.title', '灯丝线宽'),
+      description: tx('composerGlow.lineWidth.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-line-width',
+      expandTarget: 'cg-advanced',
+      keywords: ['filament width', 'line width', '灯丝', '线宽', '粗细']
+    });
+    add({
+      id: 'composerGlow.glowIntensity',
+      label: tx('composerGlow.intensity.title', '外晕强度'),
+      description: tx('composerGlow.intensity.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-intensity',
+      expandTarget: 'cg-advanced',
+      keywords: ['glow intensity', '外晕强度', '光晕亮度', '扩散']
+    });
+    add({
+      id: 'composerGlow.typingPulse',
+      label: tx('composerGlow.typingPulse.title', '打字微脉冲'),
+      description: tx('composerGlow.typingPulse.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-typing-pulse',
+      expandTarget: 'cg-advanced',
+      keywords: ['typing pulse', '打字', '微脉冲', '呼吸反馈']
+    });
+    add({
+      id: 'composerGlow.reset',
+      label: tx('composerGlow.reset.title', '恢复默认参数'),
+      description: tx('composerGlow.reset.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-reset',
+      expandTarget: 'cg-advanced',
+      keywords: ['reset glow', '恢复默认', '重置流光']
+    });
+
+    return items;
+  }
+
+  /**
+   * 对齐宿主 /main.js ktc() 匹配算法：多词空格切分 AND 语义 + 4/3/2/1 分值降序排序
+   */
+  function matchPluginSettingsSearch(entries, rawQuery) {
+    var tokens = String(rawQuery || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!tokens.length || !Array.isArray(entries) || !entries.length) return [];
+    var scored = [];
+    for (var i = 0; i < entries.length; i++) {
+      var entry = entries[i];
+      if (!entry || !entry.label) continue;
+      var labelLow = String(entry.label).toLowerCase();
+      var metaParts = [entry.path || '', entry.categoryTitle || '', entry.description || ''];
+      if (Array.isArray(entry.keywords)) metaParts.push(entry.keywords.join(' '));
+      var metaLow = metaParts.join(' ').toLowerCase();
+      var total = 0;
+      for (var tIdx = 0; tIdx < tokens.length; tIdx++) {
+        var tok = tokens[tIdx];
+        var pts = labelLow.indexOf(tok) === 0
+          ? 4
+          : (labelLow.indexOf(' ' + tok) !== -1
+            ? 3
+            : (labelLow.indexOf(tok) !== -1
+              ? 2
+              : (metaLow.indexOf(tok) !== -1 ? 1 : 0)));
+        if (pts === 0) {
+          total = 0;
+          break;
+        }
+        total += pts;
+      }
+      if (total > 0) {
+        scored.push({ entry: entry, score: total, idx: i });
+      }
+    }
+    scored.sort(function (a, b) {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.idx - b.idx;
+    });
+    return scored.map(function (s) { return s.entry; });
+  }
+
   return {
     buildNativeSettingsPageCss,
     buildNativeSettingsPageHtml,
@@ -93789,7 +95309,12 @@ svg[hidden] {
     beginAccountQuotaRefreshMotion,
     completeAccountQuotaRefreshMotion,
     buildAccountQuotaBarsSpec,
-    formatHumanPoolTitle
+    formatHumanPoolTitle,
+    SETTINGS_SUBPAGES,
+    resolveSubpageForSection,
+    setContextSettingsView,
+    buildPluginSettingsSearchIndex,
+    matchPluginSettingsSearch
   };
 })();
 if (typeof module !== 'undefined' && module.exports) {
@@ -93809,7 +95334,12 @@ if (typeof module !== 'undefined' && module.exports) {
     beginAccountQuotaRefreshMotion,
     completeAccountQuotaRefreshMotion,
     buildAccountQuotaBarsSpec,
-    formatHumanPoolTitle
+    formatHumanPoolTitle,
+    SETTINGS_SUBPAGES,
+    resolveSubpageForSection,
+    setContextSettingsView,
+    buildPluginSettingsSearchIndex,
+    matchPluginSettingsSearch
   };
 }
 /**
@@ -93893,6 +95423,8 @@ function createHostSettingsController(deps = {}) {
   let glowPageShadow = null;
   let hostSelected = false;
   let activeCustomPage = null; // null | 'settings' | 'compaction' | 'accounts' | 'composer-glow'
+  let activeSettingsView = 'hub'; // 'hub' | 'subpage'
+  let activeSettingsSubpage = null;
   let lastReportedModalOpen = false;
   let savedHiddenNodes = [];
   let savedPageScrollTop = 0;
@@ -93905,7 +95437,33 @@ function createHostSettingsController(deps = {}) {
   let activeLateEnsureTimer = null;
   let pendingOpenTimer = null;
   let pendingOpenSeq = 0;
+  let searchActiveIndex = 0;
+  let lastSearchQuery = '';
+  let lastSearchLangSig = '';
+  let lastSearchRenderSig = '';
+  let lastSearchMatches = [];
+  let searchSyncScheduled = false;
+  let activeSearchInputEl = null;
+  let activeSearchResultsEl = null;
+  let fallbackSearchResultsEl = null;
+  let searchFocusEl = null;
+  let searchFocusTimer = null;
+  let searchNavSeq = 0;
+  let lastSearchNavEntryId = '';
+  let lastSearchNavAtMs = 0;
   const boundNavContainers = typeof WeakSet === 'function' ? new WeakSet() : null;
+  const boundSearchInputs = typeof WeakSet === 'function' ? new WeakSet() : null;
+  const boundSearchResultsLists = typeof WeakSet === 'function' ? new WeakSet() : null;
+
+  function getBrandLabel() {
+    const navTxt = t('hostSettings.navLabel');
+    return (navTxt && navTxt !== 'hostSettings.navLabel') ? navTxt : 'Context Viewer';
+  }
+
+  function getSettingsAriaLabel() {
+    const ariaTxt = t('ns.settings.aria');
+    return (ariaTxt && ariaTxt !== 'ns.settings.aria') ? ariaTxt : 'Context Viewer 设置';
+  }
 
   // 账号页顶部药丸升级与三语可见文案，严格零中英文括号
   const AC_UPGRADE_I18N = {
@@ -94607,6 +96165,37 @@ function createHostSettingsController(deps = {}) {
       [data-ag-cm-host-open="true"] #${PAGE_GLOW_ID}:not([hidden]) {
         display: block !important;
       }
+      /* 宿主原生搜索激活时隐藏插件一级侧栏导航，防止无关词搜索时残留导航项 */
+      [data-ag-hs-search-active="true"] [${NAV_WRAPPER_ATTR}="true"],
+      [data-ag-hs-search-active="true"] [${NAV_COMPACT_WRAPPER_ATTR}="true"],
+      [data-ag-hs-search-active="true"] [${NAV_ACCOUNTS_WRAPPER_ATTR}="true"],
+      [data-ag-hs-search-active="true"] [${NAV_GLOW_WRAPPER_ATTR}="true"],
+      [data-ag-hs-search-active="true"] #${NAV_ID},
+      [data-ag-hs-search-active="true"] #${NAV_COMPACT_ID},
+      [data-ag-hs-search-active="true"] #${NAV_ACCOUNTS_ID},
+      [data-ag-hs-search-active="true"] #${NAV_GLOW_ID} {
+        display: none !important;
+      }
+      /* 命中插件设置时展开宿主原生结果列表并隐藏原生空提示，不破坏 React 节点 */
+      [data-testid="settings-search-results"][data-ag-has-plugin-results="true"],
+      ul[data-ag-search-fallback-list="true"] {
+        display: flex !important;
+        flex-direction: column !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+        list-style: none !important;
+        margin: 0 !important;
+        padding: 4px 0 !important;
+        gap: 2px !important;
+      }
+      [data-ag-hs-has-plugin-results="true"] [data-testid="settings-search-empty"] {
+        display: none !important;
+      }
+      li[data-ag-search-result="true"] {
+        font-family: inherit !important;
+        user-select: none;
+        -webkit-user-select: none;
+      }
     `;
     document.head.appendChild(style);
   }
@@ -94629,11 +96218,13 @@ function createHostSettingsController(deps = {}) {
       node.getAttribute?.(NAV_WRAPPER_ATTR) === 'true' ||
       node.getAttribute?.(NAV_COMPACT_WRAPPER_ATTR) === 'true' ||
       node.getAttribute?.(NAV_ACCOUNTS_WRAPPER_ATTR) === 'true' ||
-      node.getAttribute?.(NAV_GLOW_WRAPPER_ATTR) === 'true'
+      node.getAttribute?.(NAV_GLOW_WRAPPER_ATTR) === 'true' ||
+      node.getAttribute?.('data-ag-search-result') === 'true' ||
+      node.getAttribute?.('data-ag-search-fallback-list') === 'true'
     ) return true;
     return Boolean(
       typeof node.closest === 'function' &&
-      node.closest(`#ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host, #ag-sidebar-account-host, #${NAV_ID}, #${NAV_COMPACT_ID}, #${NAV_ACCOUNTS_ID}, #${NAV_GLOW_ID}, #${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, #${PAGE_GLOW_ID}, [${NAV_WRAPPER_ATTR}="true"], [${NAV_COMPACT_WRAPPER_ATTR}="true"], [${NAV_ACCOUNTS_WRAPPER_ATTR}="true"], [${NAV_GLOW_WRAPPER_ATTR}="true"]`)
+      node.closest(`#ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host, #ag-sidebar-account-host, #${NAV_ID}, #${NAV_COMPACT_ID}, #${NAV_ACCOUNTS_ID}, #${NAV_GLOW_ID}, #${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, #${PAGE_GLOW_ID}, [${NAV_WRAPPER_ATTR}="true"], [${NAV_COMPACT_WRAPPER_ATTR}="true"], [${NAV_ACCOUNTS_WRAPPER_ATTR}="true"], [${NAV_GLOW_WRAPPER_ATTR}="true"], [data-ag-search-result="true"], [data-ag-search-fallback-list="true"]`)
     );
   }
 
@@ -95161,35 +96752,174 @@ function createHostSettingsController(deps = {}) {
     }
   }
 
-  function scrollToSection(sectionId) {
-    if (!sectionId || !pageEl) return false;
-    const uiRoot = getActiveUiRoot();
-    let target = findElInPage(sectionId);
-    if (!target && uiRoot && typeof uiRoot.querySelector === 'function') {
-      target = uiRoot.querySelector(`[data-section-id="${sectionId}"]`);
+  function clearSearchFocusHighlight() {
+    if (searchFocusTimer) {
+      clearTimeout(searchFocusTimer);
+      searchFocusTimer = null;
     }
-    if (!target) return false;
-    try {
-      if (sectionId === 'ag-ns-colors-body' || sectionId === 'colors') {
-        const colorsBody = findElInPage('ag-ns-colors-body');
-        const colorsBtn = findElInPage('ag-ns-toggle-colors');
-        if (colorsBody && colorsBody.hidden) {
-          colorsBody.hidden = false;
-          colorsBtn?.setAttribute?.('aria-expanded', 'true');
+    if (searchFocusEl) {
+      try { searchFocusEl.classList?.remove?.('ag-ns-search-focus'); } catch { }
+      searchFocusEl = null;
+    }
+  }
+
+  function expandTargetContainer(expandTarget) {
+    if (!expandTarget) return;
+    if (expandTarget === 'colors-drawer') {
+      openColorsDrawer();
+      return;
+    }
+    if (expandTarget === 'cg-advanced') {
+      const advBody = findElInPage('ag-cg-advanced-body');
+      const advBtn = findElInPage('ag-cg-toggle-advanced');
+      const advLbl = findElInPage('ag-cg-toggle-advanced-label');
+      if (advBody) advBody.hidden = false;
+      if (advBtn) {
+        advBtn.setAttribute?.('aria-expanded', 'true');
+        if (advLbl) {
+          const collapseTxt = advBtn.getAttribute?.('data-label-collapse') || t('composerGlow.advanced.collapse');
+          if (collapseTxt && collapseTxt !== 'composerGlow.advanced.collapse') advLbl.textContent = collapseTxt;
         }
       }
-      if (typeof pageEl.getBoundingClientRect === 'function' && typeof target.getBoundingClientRect === 'function') {
-        const pRect = pageEl.getBoundingClientRect();
+      return;
+    }
+    if (expandTarget === 'ac-rules-details') {
+      const det = findElInPage('ag-ns-sec-accounts');
+      if (det) det.open = true;
+      return;
+    }
+    if (expandTarget === 'ac-compare-details') {
+      const det = findElInPage('ag-ac-sec-compare');
+      if (det) det.open = true;
+    }
+  }
+
+  function resolvePageContainerAndRoot(pageName) {
+    if (pageName === 'compaction') return { host: compactPageEl, root: compactPageShadow || compactPageEl };
+    if (pageName === 'accounts') return { host: accountsPageEl, root: accountsPageShadow || accountsPageEl };
+    if (pageName === 'composer-glow') return { host: glowPageEl, root: glowPageShadow || glowPageEl };
+    return { host: pageEl, root: pageShadow || pageEl };
+  }
+
+  function findTargetInRoot(uiRoot, targetId, targetSelector) {
+    if (!uiRoot) return null;
+    let el = null;
+    if (targetSelector && typeof uiRoot.querySelector === 'function') {
+      el = uiRoot.querySelector(targetSelector);
+    }
+    if (!el && targetId) {
+      if (typeof uiRoot.getElementById === 'function') el = uiRoot.getElementById(targetId);
+      if (!el && typeof uiRoot.querySelector === 'function') {
+        el = uiRoot.querySelector(`#${targetId}`) || uiRoot.querySelector(`[data-section-id="${targetId}"]`);
+      }
+    }
+    // 自定义下拉包装了原生 <select> 时，定位到对应的可视化触发按钮
+    if (el && String(el.tagName || '').toUpperCase() === 'SELECT' && el.id) {
+      const ddTrigger = (typeof uiRoot.getElementById === 'function' ? uiRoot.getElementById(`${el.id}-trigger`) : null)
+        || uiRoot.querySelector?.(`#${el.id}-trigger`);
+      if (ddTrigger) return ddTrigger;
+    }
+    return el;
+  }
+
+  function focusAndScrollTarget(opts = {}) {
+    const pageName = opts.page || activeCustomPage || 'settings';
+    if (opts.expandTarget) expandTargetContainer(opts.expandTarget);
+    const { host, root } = resolvePageContainerAndRoot(pageName);
+    if (!host || !root) return false;
+    const target = findTargetInRoot(root, opts.targetId || opts.section, opts.targetSelector);
+    if (!target) return false;
+    try {
+      // 如果目标处于某个未展开的 <details> 内，自动展开它
+      let cur = target.parentElement;
+      while (cur) {
+        if (String(cur.tagName || '').toUpperCase() === 'DETAILS' && !cur.open) {
+          cur.open = true;
+        }
+        cur = cur.parentElement;
+      }
+      if (typeof host.getBoundingClientRect === 'function' && typeof target.getBoundingClientRect === 'function') {
+        const pRect = host.getBoundingClientRect();
         const tRect = target.getBoundingClientRect();
         if (pRect && tRect && pRect.height > 0) {
-          const nextTop = Math.max(0, Math.round((pageEl.scrollTop || 0) + (tRect.top - pRect.top) - 18));
-          pageEl.scrollTop = nextTop;
-          savedPageScrollTop = nextTop;
-          return true;
+          const offsetBias = Math.min(96, Math.round(pRect.height * 0.22));
+          const nextTop = Math.max(0, Math.round((host.scrollTop || 0) + (tRect.top - pRect.top) - offsetBias));
+          host.scrollTop = nextTop;
+          if (pageName === 'settings') savedPageScrollTop = nextTop;
+          else if (pageName === 'compaction') savedCompactPageScrollTop = nextTop;
+          else if (pageName === 'accounts') savedAccountsPageScrollTop = nextTop;
+          else if (pageName === 'composer-glow') savedGlowPageScrollTop = nextTop;
+        } else if (typeof target.scrollIntoView === 'function') {
+          target.scrollIntoView({ block: 'center', behavior: 'auto' });
         }
+      } else if (typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ block: 'center', behavior: 'auto' });
+      }
+      if (opts.highlight !== false) {
+        clearSearchFocusHighlight();
+        target.classList?.add?.('ag-ns-search-focus');
+        searchFocusEl = target;
+        searchFocusTimer = setTimeout(() => {
+          clearSearchFocusHighlight();
+        }, 3000);
       }
     } catch { }
     return true;
+  }
+
+  function scrollToSection(sectionId) {
+    if (!sectionId) return false;
+    const route = typeof resolveSubpageForSection === 'function' ? resolveSubpageForSection(sectionId) : null;
+    if (route) {
+      if (route.page === 'settings' && route.subpage) {
+        activeSettingsView = 'subpage';
+        activeSettingsSubpage = route.subpage;
+        if (typeof setContextSettingsView === 'function') {
+          setContextSettingsView(getActiveUiRoot(), { view: 'subpage', subpage: route.subpage, t });
+        }
+      }
+      return focusAndScrollTarget({
+        page: route.page || 'settings',
+        targetId: route.targetId || sectionId,
+        expandTarget: route.expandTarget || null,
+        highlight: false
+      });
+    }
+    return focusAndScrollTarget({
+      page: activeCustomPage || 'settings',
+      targetId: sectionId,
+      expandTarget: (sectionId === 'ag-ns-colors-body' || sectionId === 'colors') ? 'colors-drawer' : null,
+      highlight: false
+    });
+  }
+
+  function navigateToSettingsCategory(catId) {
+    if (!catId) return false;
+    if (catId === 'glow' || catId === 'composer-glow') {
+      return activateHostPage({ page: 'composer-glow' });
+    }
+    activeSettingsView = 'subpage';
+    activeSettingsSubpage = String(catId);
+    savedPageScrollTop = 0;
+    const ok = activateHostPage({ page: 'settings', subpage: activeSettingsSubpage });
+    if (pageEl && typeof pageEl.scrollTop === 'number') pageEl.scrollTop = 0;
+    // 子页首次显示后同步一次分段滑块几何尺寸
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        if (!disposed && hostSelected && activeCustomPage === 'settings') renderPage();
+      });
+    }
+    return ok;
+  }
+
+  function backToSettingsHub() {
+    activeSettingsView = 'hub';
+    activeSettingsSubpage = null;
+    savedPageScrollTop = 0;
+    clearSearchFocusHighlight();
+    const ok = activateHostPage({ page: 'settings', view: 'hub' });
+    if (pageEl && typeof pageEl.scrollTop === 'number') pageEl.scrollTop = 0;
+    return ok;
   }
 
   function clearPendingOpenWaiter() {
@@ -95319,17 +97049,47 @@ function createHostSettingsController(deps = {}) {
       glowPageEl.scrollTop = savedGlowPageScrollTop;
     }
     syncThemeToPageHost();
+    // 同步宿主客户端真实字体栈（如 Google Sans Flex），确保 Shadow DOM 内外字体完全一致
+    try {
+      const hostFont = (typeof getComputedStyle === 'function' && typeof document !== 'undefined' && document.body)
+        ? String(getComputedStyle(document.body)?.fontFamily || '').trim()
+        : '';
+      if (hostFont) {
+        for (const hostNode of [pageEl, compactPageEl, accountsPageEl, glowPageEl]) {
+          if (hostNode?.style?.setProperty) {
+            hostNode.style.setProperty('--ag-host-font-family', hostFont);
+            hostNode.style.fontFamily = hostFont;
+          }
+        }
+      }
+    } catch { }
     syncNavHighlightState(true);
     renderPage();
   }
 
   function activateHostPage(opts = {}) {
     clearPendingOpenWaiter();
-    const targetCustomPage = opts?.page === 'compaction'
+    const resolvedRoute = opts?.section && typeof resolveSubpageForSection === 'function'
+      ? resolveSubpageForSection(opts.section)
+      : null;
+    const requestedPage = opts?.page || resolvedRoute?.page || 'settings';
+    const targetCustomPage = requestedPage === 'compaction'
       ? 'compaction'
-      : (opts?.page === 'accounts'
+      : (requestedPage === 'accounts'
         ? 'accounts'
-        : (opts?.page === 'composer-glow' ? 'composer-glow' : 'settings'));
+        : (requestedPage === 'composer-glow' ? 'composer-glow' : 'settings'));
+    if (targetCustomPage === 'settings') {
+      if (opts?.view === 'hub') {
+        activeSettingsView = 'hub';
+        activeSettingsSubpage = null;
+      } else if (opts?.subpage) {
+        activeSettingsView = 'subpage';
+        activeSettingsSubpage = String(opts.subpage);
+      } else if (resolvedRoute?.subpage) {
+        activeSettingsView = 'subpage';
+        activeSettingsSubpage = resolvedRoute.subpage;
+      }
+    }
     const freshTargets = findHostSettingsTargets();
     if (freshTargets) {
       const targetChanged = freshTargets.modal !== activeModal
@@ -95352,8 +97112,17 @@ function createHostSettingsController(deps = {}) {
     hostSelected = true;
     activeCustomPage = targetCustomPage;
     applyHostPageActivePresentation();
-    if (targetCustomPage === 'settings' && opts && opts.section) {
-      scrollToSection(opts.section);
+    const focusTargetId = opts?.targetId || resolvedRoute?.targetId || (opts?.section || null);
+    const focusSelector = opts?.targetSelector || null;
+    const expandTarget = opts?.expandTarget || resolvedRoute?.expandTarget || null;
+    if (focusTargetId || focusSelector) {
+      focusAndScrollTarget({
+        page: targetCustomPage,
+        targetId: focusTargetId,
+        targetSelector: focusSelector,
+        expandTarget,
+        highlight: opts?.highlight === true
+      });
     } else if (targetCustomPage === 'settings' && pageEl && savedPageScrollTop > 0 && typeof pageEl.scrollTop === 'number') {
       pageEl.scrollTop = savedPageScrollTop;
     } else if (targetCustomPage === 'compaction' && compactPageEl && savedCompactPageScrollTop > 0 && typeof compactPageEl.scrollTop === 'number') {
@@ -95368,6 +97137,15 @@ function createHostSettingsController(deps = {}) {
         if (!disposed && hostSelected) {
           syncModalMount();
           applyHostPageActivePresentation();
+          if (focusTargetId || focusSelector) {
+            focusAndScrollTarget({
+              page: targetCustomPage,
+              targetId: focusTargetId,
+              targetSelector: focusSelector,
+              expandTarget,
+              highlight: opts?.highlight === true
+            });
+          }
         }
       });
     }
@@ -95387,26 +97165,30 @@ function createHostSettingsController(deps = {}) {
         applyHostPageActivePresentation();
       }
     }, 120);
-    try { onHostPageActivated?.({ section: opts?.section || null, page: targetCustomPage }); } catch { }
+    try { onHostPageActivated?.({ section: opts?.section || null, page: targetCustomPage, subpage: activeSettingsSubpage }); } catch { }
     return verifyHostPagePresented();
   }
 
   function bindNavButtonEvents(btn, targetPage = 'settings') {
     if (!btn || btn.__agHsCtrlToken === controllerToken) return btn;
     btn.__agHsCtrlToken = controllerToken;
-    btn.addEventListener?.('click', (e) => {
+    const triggerOpen = (e) => {
       if (disposed) return;
       e?.stopPropagation?.();
       e?.preventDefault?.();
+      // 已在 Context Viewer 子页中再次点击主入口时，返回分类目录
+      if (targetPage === 'settings' && hostSelected && activeCustomPage === 'settings' && activeSettingsView === 'subpage') {
+        backToSettingsHub();
+        return;
+      }
       activateHostPage({ page: targetPage });
-    });
+    };
+    btn.addEventListener?.('click', triggerOpen);
     btn.addEventListener?.('keydown', (e) => {
       if (disposed) return;
       const key = e?.key;
       if (key === 'Enter' || key === ' ' || key === 'Spacebar') {
-        e?.stopPropagation?.();
-        e?.preventDefault?.();
-        activateHostPage({ page: targetPage });
+        triggerOpen(e);
       }
     });
     return btn;
@@ -95637,6 +97419,13 @@ function createHostSettingsController(deps = {}) {
       });
     }
 
+    const backHubBtn = (uiTarget.getElementById ? uiTarget.getElementById('ag-cg-btn-back-hub') : null)
+      || uiTarget.querySelector?.('#ag-cg-btn-back-hub');
+    if (backHubBtn && !backHubBtn.__agCgBackBound) {
+      backHubBtn.__agCgBackBound = true;
+      backHubBtn.addEventListener?.('click', () => { backToSettingsHub(); });
+    }
+
     glowPageEl = wrap;
     return wrap;
   }
@@ -95650,7 +97439,7 @@ function createHostSettingsController(deps = {}) {
     btn.setAttribute('data-active', 'false');
     const baseClass = sanitizeNavBaseClass(anchorBtn);
     btn.className = baseClass ? `${baseClass} ag-cm-host-nav-item` : 'ag-cm-host-nav-item';
-    btn.innerHTML = `<span class="ag-hs-nav-label" style="pointer-events:none">Context Meter</span>`;
+    btn.innerHTML = `<span class="ag-hs-nav-label" style="pointer-events:none">${getBrandLabel()}</span>`;
     return bindNavButtonEvents(btn);
   }
 
@@ -95683,7 +97472,7 @@ function createHostSettingsController(deps = {}) {
     const wrap = document.createElement('section');
     wrap.id = PAGE_ID;
     wrap.setAttribute('data-ag-no-drag-surface', 'true');
-    wrap.setAttribute('aria-label', 'Context Meter 设置');
+    wrap.setAttribute('aria-label', getSettingsAriaLabel());
     wrap.tabIndex = 0;
     wrap.hidden = true;
     wrap.scrollTop = 0;
@@ -95700,7 +97489,7 @@ function createHostSettingsController(deps = {}) {
       : ':host { display: block; width: 100%; height: 100%; overflow-y: auto; }';
     const htmlText = typeof buildNativeSettingsPageHtml === 'function'
       ? buildNativeSettingsPageHtml()
-      : '<section id="ag-ns-root" class="ag-ns-page"><h1>Context Meter</h1></section>';
+      : `<section id="ag-ns-root" class="ag-ns-page"><h1>${getBrandLabel()}</h1></section>`;
 
     const styleEl = document.createElement('style');
     styleEl.id = 'ag-cm-hs-workspace-style';
@@ -95723,6 +97512,12 @@ function createHostSettingsController(deps = {}) {
 
     if (typeof initContextSettingsUI === 'function') {
       initContextSettingsUI(uiTarget, {
+        onNavigateCategory: (catId) => {
+          navigateToSettingsCategory(catId);
+        },
+        onBackToHub: () => {
+          backToSettingsHub();
+        },
         onChange: (key, value, meta) => {
           if (typeof onNativeSettingChange === 'function') {
             onNativeSettingChange(key, value, meta);
@@ -95813,13 +97608,30 @@ function createHostSettingsController(deps = {}) {
     if (navButtonEl) {
       const lbl = navButtonEl.querySelector?.('.ag-hs-nav-label');
       if (lbl) {
-        const navTxt = t('hostSettings.navLabel');
-        lbl.textContent = (navTxt && navTxt !== 'hostSettings.navLabel') ? navTxt : 'Context Meter';
+        lbl.textContent = getBrandLabel();
+      }
+    }
+    // 语言切换后若宿主搜索框有查询，即时重算插件搜索结果且不重复注册
+    const nextLangSig = `${detectAccountsUpgradeLang()}|${getBrandLabel()}|${t('ns.cat.topbar.title')}`;
+    if (nextLangSig !== lastSearchLangSig) {
+      lastSearchLangSig = nextLangSig;
+      if (activeSearchInputEl && String(activeSearchInputEl.value || '').trim()) {
+        syncHostSearchResults();
       }
     }
     if (!pageEl) return;
+    pageEl.setAttribute?.('aria-label', getSettingsAriaLabel());
     if (typeof applyStaticTranslations === 'function') {
       try { applyStaticTranslations(getActiveUiRoot()); } catch { }
+    }
+    const brandTitleEl = findElInPage('ag-ns-title');
+    if (brandTitleEl) brandTitleEl.textContent = getBrandLabel();
+    if (typeof setContextSettingsView === 'function') {
+      setContextSettingsView(getActiveUiRoot(), {
+        view: activeSettingsView,
+        subpage: activeSettingsSubpage,
+        t
+      });
     }
     const snap = getSnapshot() || {};
     const upd = snap.strictUpdateState || { stage: 'idle' };
@@ -95949,10 +97761,20 @@ function createHostSettingsController(deps = {}) {
     const onNativeNavClick = (ev) => {
       if (disposed) return;
       const target = ev?.target;
+      // 命中宿主原生搜索结果项时，立即退出插件页，还原原生右栏
+      const hitOption = typeof target?.closest === 'function'
+        ? target.closest('li[role="option"]')
+        : null;
+      if (hitOption && hitOption.getAttribute?.('data-ag-search-result') !== 'true' && !isPluginOwnedNode(hitOption)) {
+        if (hostSelected) deactivateHostPage({ clickedNativeBtn: hitOption });
+        return;
+      }
       const hitBtn = typeof target?.closest === 'function'
         ? target.closest('button, [role="tab"]')
         : target;
       if (!hitBtn || hitBtn.id === NAV_ID || hitBtn.id === NAV_COMPACT_ID || hitBtn.id === NAV_ACCOUNTS_ID || hitBtn.id === NAV_GLOW_ID || isPluginOwnedNode(hitBtn)) return;
+      // 忽略搜索框内的清空按钮，防止清空搜索时误触发退出插件设置页
+      if (hitBtn.parentElement?.querySelector?.('input[data-settings-search="true"], [data-testid="settings-search-input"]')) return;
       const navScope = activeSidebar || activeNavList;
       const isNavBtn = (navScope && (navScope.contains?.(hitBtn) || Array.from(navScope.children || []).includes(hitBtn)))
         || isHostNavTestId(hitBtn);
@@ -95961,6 +97783,503 @@ function createHostSettingsController(deps = {}) {
       }
     };
     container.addEventListener?.('click', onNativeNavClick, true);
+  }
+
+  // =========================================================================
+  // 宿主原生「搜索设置」无缝融合引擎（Antigravity 2.38.0 settings-search-input/results）
+  // =========================================================================
+  function getCurrentSearchIndex() {
+    if (typeof buildPluginSettingsSearchIndex !== 'function') return [];
+    const acSnap = typeof getAccountsPageSnapshot === 'function' ? (getAccountsPageSnapshot() || {}) : {};
+    const rootSnap = typeof getSnapshot === 'function' ? (getSnapshot() || {}) : {};
+    return buildPluginSettingsSearchIndex({
+      t,
+      lang: rootSnap.lang || detectAccountsUpgradeLang(),
+      capabilities: {
+        toolsAvailable: Boolean(acSnap.toolsAvailable)
+      }
+    });
+  }
+
+  function findHostSearchNodes(scope) {
+    const root = scope || activeSidebar || activeModal;
+    if (!root || typeof root.querySelector !== 'function') return { input: null, results: null, empty: null };
+    const input = root.querySelector('input[data-settings-search="true"], [data-testid="settings-search-input"]');
+    const results = root.querySelector('[data-testid="settings-search-results"]');
+    const empty = root.querySelector('[data-testid="settings-search-empty"]');
+    return { input, results, empty };
+  }
+
+  function setSearchActiveFlags(isActive, hasPluginResults) {
+    const targets = [activeSidebar, activeModal].filter(Boolean);
+    for (const node of targets) {
+      if (isActive) node.setAttribute?.('data-ag-hs-search-active', 'true');
+      else node.removeAttribute?.('data-ag-hs-search-active');
+      if (isActive && hasPluginResults) node.setAttribute?.('data-ag-hs-has-plugin-results', 'true');
+      else node.removeAttribute?.('data-ag-hs-has-plugin-results');
+    }
+  }
+
+  function removeFallbackSearchList() {
+    if (fallbackSearchResultsEl) {
+      try { fallbackSearchResultsEl.remove?.(); } catch { }
+      fallbackSearchResultsEl = null;
+    }
+    const scope = activeSidebar || activeModal;
+    if (scope && typeof scope.querySelectorAll === 'function') {
+      for (const stale of Array.from(scope.querySelectorAll('ul[data-ag-search-fallback-list="true"]') || [])) {
+        try { stale.remove?.(); } catch { }
+      }
+    }
+  }
+
+  function removeInjectedSearchItems(resultsEl) {
+    const list = resultsEl || activeSearchResultsEl;
+    if (list) {
+      const oldItems = typeof list.querySelectorAll === 'function'
+        ? Array.from(list.querySelectorAll('li[data-ag-search-result="true"]') || [])
+        : Array.from(list.children || []).filter((ch) => ch?.getAttribute?.('data-ag-search-result') === 'true');
+      for (const li of oldItems) {
+        try { li.remove?.(); } catch { }
+      }
+      list.removeAttribute?.('data-ag-has-plugin-results');
+      list.removeAttribute?.('data-ag-search-render-sig');
+    }
+    removeFallbackSearchList();
+    lastSearchRenderSig = '';
+  }
+
+  function isElementActuallyHidden(node) {
+    if (!node) return true;
+    // 在真实浏览器下验证：加上 data-ag-has-plugin-results="true" 后是否仍被父容器或更高优先级样式隐藏
+    if (typeof getComputedStyle === 'function') {
+      try {
+        let cur = node;
+        let hops = 0;
+        while (cur && cur.nodeType === 1 && hops < 6) {
+          const cs = getComputedStyle(cur);
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true;
+          cur = cur.parentElement;
+          hops += 1;
+        }
+        return false;
+      } catch { }
+    }
+    return false;
+  }
+
+  function ensureFallbackSearchList(scope, emptyEl, inputEl) {
+    const doc = scope?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    if (!doc) return null;
+    if (fallbackSearchResultsEl && fallbackSearchResultsEl.isConnected !== false) {
+      return fallbackSearchResultsEl;
+    }
+    const ul = doc.createElement('ul');
+    ul.id = 'ag-hs-search-fallback-results';
+    ul.setAttribute('role', 'listbox');
+    ul.setAttribute('data-ag-search-fallback-list', 'true');
+    ul.setAttribute('data-ag-has-plugin-results', 'true');
+    ul.className = 'flex flex-col gap-0.5 py-1 overflow-y-auto';
+    if (emptyEl && emptyEl.parentElement) {
+      emptyEl.parentElement.insertBefore(ul, emptyEl);
+    } else if (inputEl && inputEl.parentElement && inputEl.parentElement.parentElement) {
+      const hostWrap = inputEl.parentElement.parentElement;
+      hostWrap.insertBefore(ul, inputEl.parentElement.nextSibling || null);
+    } else if (scope) {
+      scope.appendChild(ul);
+    }
+    fallbackSearchResultsEl = ul;
+    return ul;
+  }
+
+  function getActiveSearchResultsContainer() {
+    if (fallbackSearchResultsEl && fallbackSearchResultsEl.isConnected !== false) {
+      return fallbackSearchResultsEl;
+    }
+    return findHostSearchNodes(activeSidebar || activeModal).results || activeSearchResultsEl || null;
+  }
+
+  function clearHostSearchInput() {
+    const input = activeSearchInputEl || findHostSearchNodes(activeSidebar || activeModal).input;
+    removeInjectedSearchItems(activeSearchResultsEl);
+    setSearchActiveFlags(false, false);
+    lastSearchQuery = '';
+    lastSearchRenderSig = '';
+    lastSearchMatches = [];
+    searchActiveIndex = 0;
+    if (!input) return;
+    // 优先点击宿主清除按钮（与 React controlled state 完全同步，语言无关）
+    const clearBtn = input.parentElement?.querySelector?.('button[type="button"], button') || null;
+    if (clearBtn && typeof clearBtn.click === 'function') {
+      try { clearBtn.click(); } catch { }
+    }
+    if (String(input.value || '').trim() !== '') {
+      try {
+        const desc = typeof HTMLInputElement !== 'undefined'
+          ? Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')
+          : null;
+        if (desc && typeof desc.set === 'function') desc.set.call(input, '');
+        else input.value = '';
+        input.dispatchEvent?.(new Event('input', { bubbles: true }));
+        input.dispatchEvent?.(new Event('change', { bubbles: true }));
+      } catch {
+        try { input.value = ''; } catch { }
+      }
+    }
+  }
+
+  function navigateToPluginSearchEntry(entry) {
+    if (!entry) return false;
+    const nowMs = Date.now();
+    if (entry.id && entry.id === lastSearchNavEntryId && (nowMs - lastSearchNavAtMs) < 120) {
+      return true;
+    }
+    lastSearchNavEntryId = entry.id || '';
+    lastSearchNavAtMs = nowMs;
+    const mySeq = ++searchNavSeq;
+    const cachedModal = activeModal;
+    const cachedSidebar = activeSidebar;
+    const cachedContentPane = activeContentPane;
+    clearHostSearchInput();
+    // 尝试同步挂载；若 React 尚未完成清空后的侧栏恢复，保留已连接的弹窗与右栏容器直接切页
+    syncModalMount();
+    if (!activeModal && cachedModal && cachedModal.isConnected !== false) activeModal = cachedModal;
+    if (!activeSidebar && cachedSidebar && cachedSidebar.isConnected !== false) activeSidebar = cachedSidebar;
+    if (!activeContentPane && cachedContentPane && cachedContentPane.isConnected !== false) activeContentPane = cachedContentPane;
+    const targetPage = entry.page || 'settings';
+    const activateOpts = {
+      page: targetPage,
+      targetId: entry.targetId || null,
+      targetSelector: entry.targetSelector || null,
+      expandTarget: entry.expandTarget || null,
+      highlight: true
+    };
+    if (targetPage === 'settings') {
+      if (entry.subpage) {
+        activateOpts.subpage = entry.subpage;
+      } else {
+        activateOpts.view = 'hub';
+      }
+    }
+    const ok = activateHostPage(activateOpts);
+    const refocus = () => {
+      if (disposed || !hostSelected || mySeq !== searchNavSeq) return;
+      syncModalMount();
+      applyHostPageActivePresentation();
+      focusAndScrollTarget({
+        page: targetPage,
+        targetId: entry.targetId || null,
+        targetSelector: entry.targetSelector || null,
+        expandTarget: entry.expandTarget || null,
+        highlight: true
+      });
+    };
+    // 同步一次渲染后再次精确定位，确保折叠区展开与 React 清空搜索恢复侧栏后仍准确落点
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(refocus);
+    }
+    setTimeout(refocus, 80);
+    return ok;
+  }
+
+  function getAllSearchOptionElements(resultsEl) {
+    if (!resultsEl) return [];
+    if (typeof resultsEl.querySelectorAll === 'function') {
+      return Array.from(resultsEl.querySelectorAll('li[role="option"]') || []);
+    }
+    return Array.from(resultsEl.children || []).filter((ch) => ch?.getAttribute?.('role') === 'option');
+  }
+
+  function syncCombinedSearchHighlight(resultsEl, inputEl) {
+    if (!resultsEl) return;
+    const allOpts = getAllSearchOptionElements(resultsEl);
+    const hasPlugin = allOpts.some((li) => li.getAttribute?.('data-ag-search-result') === 'true');
+    if (!hasPlugin || !allOpts.length) return;
+    if (searchActiveIndex < 0 || searchActiveIndex >= allOpts.length) {
+      searchActiveIndex = 0;
+    }
+    for (let i = 0; i < allOpts.length; i++) {
+      const li = allOpts[i];
+      const isSel = i === searchActiveIndex;
+      li.setAttribute?.('aria-selected', isSel ? 'true' : 'false');
+      if (li.classList) {
+        li.classList.toggle('bg-sidebar-secondary', isSel);
+        li.classList.toggle('hover:bg-sidebar-muted', !isSel);
+      }
+    }
+    const activeLi = allOpts[searchActiveIndex];
+    if (inputEl && activeLi) {
+      inputEl.setAttribute?.('aria-expanded', 'true');
+      if (activeLi.id) inputEl.setAttribute?.('aria-activedescendant', activeLi.id);
+    }
+  }
+
+  function syncHostSearchResults() {
+    if (disposed) return;
+    const scope = activeSidebar || activeModal;
+    const { input, results, empty } = findHostSearchNodes(scope);
+    activeSearchInputEl = input || null;
+    activeSearchResultsEl = results || null;
+    if (!input) {
+      setSearchActiveFlags(false, false);
+      removeFallbackSearchList();
+      lastSearchRenderSig = '';
+      return;
+    }
+    const query = String(input.value || '').trim();
+    if (!query) {
+      removeInjectedSearchItems(results);
+      setSearchActiveFlags(false, false);
+      lastSearchQuery = '';
+      lastSearchRenderSig = '';
+      lastSearchMatches = [];
+      searchActiveIndex = 0;
+      return;
+    }
+
+    const queryChanged = query !== lastSearchQuery;
+    lastSearchQuery = query;
+    if (queryChanged) searchActiveIndex = 0;
+
+    const index = getCurrentSearchIndex();
+    const matched = typeof matchPluginSettingsSearch === 'function'
+      ? matchPluginSettingsSearch(index, query)
+      : [];
+    lastSearchMatches = matched;
+
+    setSearchActiveFlags(true, matched.length > 0);
+    if (!matched.length) {
+      removeInjectedSearchItems(results);
+      return;
+    }
+
+    // 决定挂载容器：优先复用宿主原生结果列表；若宿主无原生结果导致 results 不存在或仍不可见，则自动启用兜底列表
+    let targetList = null;
+    if (results) {
+      results.setAttribute?.('data-ag-has-plugin-results', 'true');
+      const hasNativeItems = getAllSearchOptionElements(results).some((li) => li.getAttribute?.('data-ag-search-result') !== 'true');
+      const nativeListHidden = !hasNativeItems && isElementActuallyHidden(results);
+      if (!nativeListHidden) {
+        removeFallbackSearchList();
+        targetList = results;
+      }
+    }
+    if (!targetList) {
+      if (results) {
+        const oldInNative = typeof results.querySelectorAll === 'function'
+          ? Array.from(results.querySelectorAll('li[data-ag-search-result="true"]') || [])
+          : [];
+        for (const li of oldInNative) { try { li.remove?.(); } catch { } }
+        results.removeAttribute?.('data-ag-has-plugin-results');
+      }
+      targetList = ensureFallbackSearchList(scope, empty, input);
+    }
+    if (!targetList) return;
+
+    const langSig = String((typeof getSnapshot === 'function' ? getSnapshot()?.lang : '') || detectAccountsUpgradeLang() || '');
+    const renderSig = `${langSig}|${query}|${matched.map((e) => `${e.id}:${e.label}`).join(',')}`;
+    const existingPluginItems = typeof targetList.querySelectorAll === 'function'
+      ? Array.from(targetList.querySelectorAll('li[data-ag-search-result="true"]') || [])
+      : Array.from(targetList.children || []).filter((ch) => ch?.getAttribute?.('data-ag-search-result') === 'true');
+    // 关键：相同查询与命中列表直接复用现有 <li>，避免高频 MutationObserver/定时刷新在 mousedown→mouseup 间销毁节点导致点不动
+    if (
+      existingPluginItems.length === matched.length
+      && targetList.getAttribute?.('data-ag-search-render-sig') === renderSig
+      && lastSearchRenderSig === renderSig
+    ) {
+      targetList.setAttribute?.('data-ag-has-plugin-results', 'true');
+      syncCombinedSearchHighlight(targetList, input);
+      return;
+    }
+
+    for (const li of existingPluginItems) {
+      try { li.remove?.(); } catch { }
+    }
+
+    const listId = targetList.id || 'ag-hs-search-results';
+    const doc = targetList.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    if (!doc) return;
+
+    for (let i = 0; i < matched.length; i++) {
+      const entry = matched[i];
+      const li = doc.createElement('li');
+      li.id = `${listId}-ag-${i}`;
+      li.setAttribute('role', 'option');
+      li.setAttribute('aria-selected', 'false');
+      li.setAttribute('data-ag-search-result', 'true');
+      li.setAttribute('data-ag-search-id', entry.id);
+      li.className = 'mx-2 px-2 py-1 rounded-lg cursor-pointer flex flex-col scroll-mt-14 hover:bg-sidebar-muted';
+
+      const titleSpan = doc.createElement('span');
+      titleSpan.className = 'text-sm text-foreground truncate';
+      titleSpan.title = entry.label;
+      titleSpan.textContent = entry.label;
+      li.appendChild(titleSpan);
+
+      if (entry.path && entry.path !== entry.label) {
+        const pathSpan = doc.createElement('span');
+        pathSpan.className = 'text-xs text-muted-foreground truncate';
+        pathSpan.title = entry.path;
+        pathSpan.textContent = entry.path;
+        li.appendChild(pathSpan);
+      }
+
+      // 鼠标左键按下即阻止 input 失焦并直接触发导航，同时保留 click 兜底（含 120ms 防重入去重），根治点不动问题
+      li.addEventListener?.('mousedown', (ev) => {
+        if (ev && typeof ev.button === 'number' && ev.button !== 0) return;
+        ev?.preventDefault?.();
+        ev?.stopPropagation?.();
+        ev?.stopImmediatePropagation?.();
+        navigateToPluginSearchEntry(entry);
+      });
+      li.addEventListener?.('mousemove', () => {
+        const allOpts = getAllSearchOptionElements(targetList);
+        const idx = allOpts.indexOf(li);
+        if (idx !== -1 && idx !== searchActiveIndex) {
+          searchActiveIndex = idx;
+          syncCombinedSearchHighlight(targetList, input);
+        }
+      });
+      li.addEventListener?.('click', (ev) => {
+        ev?.preventDefault?.();
+        ev?.stopPropagation?.();
+        ev?.stopImmediatePropagation?.();
+        navigateToPluginSearchEntry(entry);
+      });
+
+      targetList.appendChild(li);
+    }
+
+    targetList.setAttribute?.('data-ag-has-plugin-results', 'true');
+    targetList.setAttribute?.('data-ag-search-render-sig', renderSig);
+    lastSearchRenderSig = renderSig;
+    syncCombinedSearchHighlight(targetList, input);
+  }
+
+  function scheduleHostSearchSync() {
+    if (disposed || searchSyncScheduled) return;
+    searchSyncScheduled = true;
+    const run = () => {
+      searchSyncScheduled = false;
+      if (disposed) return;
+      syncHostSearchResults();
+    };
+    if (typeof Promise === 'function') Promise.resolve().then(run);
+    else setTimeout(run, 0);
+  }
+
+  function bindHostSearchIntegration(scope) {
+    const { input, results } = findHostSearchNodes(scope);
+    activeSearchInputEl = input || null;
+    activeSearchResultsEl = results || null;
+    if (!input) return;
+
+    const alreadyBoundInput = boundSearchInputs
+      ? boundSearchInputs.has(input)
+      : input.__agHsSearchBoundToken === controllerToken;
+    if (!alreadyBoundInput) {
+      if (boundSearchInputs) boundSearchInputs.add(input);
+      else input.__agHsSearchBoundToken = controllerToken;
+
+      const onSearchValueChange = () => {
+        if (disposed) return;
+        scheduleHostSearchSync();
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => {
+            if (!disposed) syncHostSearchResults();
+          });
+        }
+        setTimeout(() => {
+          if (!disposed) {
+            syncHostSearchResults();
+            if (!String(input.value || '').trim()) syncModalMount();
+          }
+        }, 45);
+      };
+
+      input.addEventListener?.('input', onSearchValueChange);
+      input.addEventListener?.('change', onSearchValueChange);
+      input.addEventListener?.('compositionend', onSearchValueChange);
+      input.addEventListener?.('search', onSearchValueChange);
+      input.addEventListener?.('keyup', (e) => {
+        if (disposed) return;
+        if (e?.key === 'ArrowDown' || e?.key === 'ArrowUp' || e?.key === 'Enter' || e?.key === 'Escape') return;
+        scheduleHostSearchSync();
+      });
+      input.addEventListener?.('keydown', (e) => {
+        if (disposed || e?.isComposing || e?.nativeEvent?.isComposing) return;
+        const query = String(input.value || '').trim();
+        if (!query) return;
+        const curResults = getActiveSearchResultsContainer();
+        if (!curResults) return;
+        const allOpts = getAllSearchOptionElements(curResults);
+        const hasPlugin = allOpts.some((li) => li.getAttribute?.('data-ag-search-result') === 'true');
+        if (!hasPlugin || !allOpts.length) {
+          // 纯原生结果下按 Enter 时宿主通过 React 回调切页而非 DOM click，需同步退出插件页还原原生右栏
+          if (e.key === 'Enter' && allOpts.length > 0 && hostSelected) {
+            deactivateHostPage();
+          }
+          return;
+        }
+
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault?.();
+          e.stopImmediatePropagation?.();
+          const delta = e.key === 'ArrowDown' ? 1 : -1;
+          searchActiveIndex = (searchActiveIndex + delta + allOpts.length) % allOpts.length;
+          syncCombinedSearchHighlight(curResults, input);
+          try { allOpts[searchActiveIndex]?.scrollIntoView?.({ block: 'nearest' }); } catch { }
+          return;
+        }
+        if (e.key === 'Enter') {
+          const activeLi = allOpts[searchActiveIndex];
+          if (!activeLi) return;
+          e.preventDefault?.();
+          e.stopImmediatePropagation?.();
+          if (activeLi.getAttribute?.('data-ag-search-result') === 'true') {
+            const entryId = activeLi.getAttribute?.('data-ag-search-id');
+            const hit = lastSearchMatches.find((item) => item.id === entryId) || null;
+            if (hit) navigateToPluginSearchEntry(hit);
+          } else {
+            if (hostSelected) deactivateHostPage({ clickedNativeBtn: activeLi });
+            try { activeLi.click?.(); } catch { }
+          }
+          return;
+        }
+        if (e.key === 'Escape') {
+          setTimeout(() => {
+            if (!disposed) {
+              syncHostSearchResults();
+              syncModalMount();
+            }
+          }, 20);
+        }
+      }, true);
+    }
+
+    if (results) {
+      const alreadyBoundList = boundSearchResultsLists
+        ? boundSearchResultsLists.has(results)
+        : results.__agHsListBoundToken === controllerToken;
+      if (!alreadyBoundList) {
+        if (boundSearchResultsLists) boundSearchResultsLists.add(results);
+        else results.__agHsListBoundToken = controllerToken;
+
+        // 鼠标移入原生结果项时，同步混合索引高亮
+        results.addEventListener?.('mousemove', (ev) => {
+          if (disposed) return;
+          const li = ev?.target?.closest?.('li[role="option"]');
+          if (!li || li.getAttribute?.('data-ag-search-result') === 'true') return;
+          const allOpts = getAllSearchOptionElements(results);
+          if (!allOpts.some((item) => item.getAttribute?.('data-ag-search-result') === 'true')) return;
+          const idx = allOpts.indexOf(li);
+          if (idx !== -1 && idx !== searchActiveIndex) {
+            searchActiveIndex = idx;
+            syncCombinedSearchHighlight(results, input);
+          }
+        });
+      }
+    }
   }
 
   function removeDuplicateNavNodes(keepBtn, keepItem, keepCompactBtn, keepCompactItem, keepAccountsBtn, keepAccountsItem, keepGlowBtn, keepGlowItem, navList) {
@@ -96027,6 +98346,18 @@ function createHostSettingsController(deps = {}) {
     if (!targets || !isHostModalActuallyVisible(targets.modal)) {
       if (activeModal && (activeModal.isConnected === false || !isHostModalActuallyVisible(activeModal))) {
         deactivateHostPage();
+        clearSearchFocusHighlight();
+        removeInjectedSearchItems(activeSearchResultsEl);
+        removeFallbackSearchList();
+        setSearchActiveFlags(false, false);
+        activeSettingsView = 'hub';
+        activeSettingsSubpage = null;
+        lastSearchQuery = '';
+        lastSearchRenderSig = '';
+        lastSearchMatches = [];
+        searchActiveIndex = 0;
+        activeSearchInputEl = null;
+        activeSearchResultsEl = null;
         savedPageScrollTop = 0;
         savedCompactPageScrollTop = 0;
         savedAccountsPageScrollTop = 0;
@@ -96074,6 +98405,17 @@ function createHostSettingsController(deps = {}) {
     }
 
     ensureStyles();
+    bindHostSearchIntegration(sidebar || modal);
+
+    // 宿主原生搜索非空时，原生分类侧栏会被 React 卸载：不把插件一级入口追加进搜索区，直接同步搜索结果
+    const searchNodes = findHostSearchNodes(sidebar || modal);
+    const activeSearchQueryNow = String(searchNodes.input?.value || '').trim();
+    if (activeSearchQueryNow) {
+      syncHostSearchResults();
+      return true;
+    }
+    setSearchActiveFlags(false, false);
+    removeInjectedSearchItems(searchNodes.results);
 
     const anchorRow = resolveNavRowInList(navList, anchorBtn);
     const useRowWrapper = Boolean(anchorBtn && anchorRow && anchorRow !== anchorBtn);
@@ -96411,6 +98753,18 @@ function createHostSettingsController(deps = {}) {
             if (hostSelected && activeContentPane && (m?.target === activeContentPane || activeContentPane.contains?.(m?.target))) {
               hideNativeContentNodes();
             }
+            if (activeSearchResultsEl && (m?.target === activeSearchResultsEl || activeSearchResultsEl.contains?.(m?.target))) {
+              scheduleHostSearchSync();
+            } else if (activeSidebar && (m?.target === activeSidebar || activeSidebar.contains?.(m?.target))) {
+              bindHostSearchIntegration(activeSidebar);
+              scheduleHostSearchSync();
+            } else {
+              const addedSidebar = changedNodes.find((n) => n?.nodeType === 1 && (n.getAttribute?.('data-testid') === 'settings-sidebar' || n.querySelector?.('[data-testid="settings-sidebar"], input[data-settings-search="true"]')));
+              if (addedSidebar) {
+                bindHostSearchIntegration(addedSidebar);
+                scheduleHostSearchSync();
+              }
+            }
             shouldSchedule = true;
           }
           if (shouldSchedule) scheduleSync();
@@ -96430,6 +98784,9 @@ function createHostSettingsController(deps = {}) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    clearSearchFocusHighlight();
+    removeInjectedSearchItems(activeSearchResultsEl);
+    setSearchActiveFlags(false, false);
     cancelRefreshAllAccounts();
     clearPendingOpenWaiter();
     if (scanTimer) {
@@ -96514,8 +98871,28 @@ function createHostSettingsController(deps = {}) {
     openHostCompactionProgressPage: (opts = {}) => openHostSettingsPage({ ...opts, page: 'compaction' }),
     openHostAccountsPage: (opts = {}) => openHostSettingsPage({ ...opts, page: 'accounts' }),
     openHostComposerGlowPage: (opts = {}) => openHostSettingsPage({ ...opts, page: 'composer-glow' }),
+    navigateToSettingsCategory,
+    backToSettingsHub,
     scrollToSection,
+    focusAndScrollTarget,
     openColorsDrawer,
+    getSearchIndexForTest: getCurrentSearchIndex,
+    searchSettingsForTest: (q) => (typeof matchPluginSettingsSearch === 'function' ? matchPluginSettingsSearch(getCurrentSearchIndex(), q) : []),
+    navigateToSearchEntryForTest: (entryOrId) => {
+      const entry = typeof entryOrId === 'string'
+        ? getCurrentSearchIndex().find((item) => item.id === entryOrId) || null
+        : entryOrId;
+      return navigateToPluginSearchEntry(entry);
+    },
+    syncHostSearchForTest: syncHostSearchResults,
+    getSettingsNavigationStateForTest: () => ({
+      activeCustomPage,
+      view: activeSettingsView,
+      subpage: activeSettingsSubpage,
+      searchQuery: lastSearchQuery,
+      searchResultCount: lastSearchMatches.length,
+      searchActiveIndex
+    }),
     findElementById: findElInPage,
     getPageRoot: () => pageShadow || pageEl || null,
     getPageHost: () => pageEl || null,
@@ -96650,7 +99027,7 @@ function createHostSettingsController(deps = {}) {
   });
 
   const COMPOSER_GLOW_BOUNDS = Object.freeze({
-    periodSec: Object.freeze({ min: 1.8, max: 12.0, step: 0.1 }),
+    periodSec: Object.freeze({ min: 0.8, max: 16.0, step: 0.1 }),
     arcRatio: Object.freeze({ min: 0.15, max: 0.85, step: 0.01 }),
     lineWidth: Object.freeze({ min: 1.0, max: 4.0, step: 0.1 }),
     glowIntensity: Object.freeze({ min: 0.0, max: 2.0, step: 0.02 }),
@@ -98393,7 +100770,9 @@ function createHostSettingsController(deps = {}) {
 
     function isDocumentHidden() {
       try {
-        return Boolean(doc?.hidden === true || doc?.visibilityState === 'hidden');
+        if (doc?.hidden === true || doc?.visibilityState === 'hidden') return true;
+        if (win && (Number(win.screenX) <= -10000 || Number(win.screenY) <= -10000)) return true;
+        return false;
       } catch {
         return false;
       }
@@ -98659,7 +101038,15 @@ function createHostSettingsController(deps = {}) {
         } catch { }
       }
 
+      const onWinBlurHiddenCheck = () => {
+        onVisibilityChange();
+        try { win?.setTimeout?.(onVisibilityChange, 80); } catch { }
+      };
+      win.__agCgBlurCheck = onWinBlurHiddenCheck;
       win.addEventListener?.('resize', onWindowResizeOrScroll, { passive: true });
+      win.addEventListener?.('resize', onVisibilityChange, { passive: true });
+      win.addEventListener?.('focus', onVisibilityChange);
+      win.addEventListener?.('blur', onWinBlurHiddenCheck);
       win.addEventListener?.('scroll', onWindowResizeOrScroll, true);
       doc.addEventListener?.('visibilitychange', onVisibilityChange);
       doc.addEventListener?.('click', onNativeSettingsClickCapture, true);
@@ -98709,6 +101096,9 @@ function createHostSettingsController(deps = {}) {
 
       try {
         win?.removeEventListener?.('resize', onWindowResizeOrScroll);
+        win?.removeEventListener?.('resize', onVisibilityChange);
+        win?.removeEventListener?.('focus', onVisibilityChange);
+        if (win?.__agCgBlurCheck) win.removeEventListener?.('blur', win.__agCgBlurCheck);
         win?.removeEventListener?.('scroll', onWindowResizeOrScroll, true);
         doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
         doc?.removeEventListener?.('click', onNativeSettingsClickCapture, true);
@@ -124579,17 +126969,66 @@ function initCrossSessionInsightsControls() {
       width: calc(var(--ag-mtb-metric-icon-size, 17px) - 1px);
       height: calc(var(--ag-mtb-metric-icon-size, 17px) - 1px);
       transform-origin: center center;
-      transform: rotate(calc(var(--ag-mtb-hg-turns, 0) * 180deg));
-      transition: transform var(--ag-mtb-dur-flip) var(--ag-mtb-ease-flip);
+      animation: ag-v2-mtb-hg-flip 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
       will-change: transform;
+    }
+    .ag-v2-mtb-hg-sand-top {
+      transform-origin: 12px 10.85px;
+      animation: ag-v2-mtb-hg-top-drain 3.2s linear infinite;
+    }
+    .ag-v2-mtb-hg-sand-bot {
+      transform-origin: 12px 18.25px;
+      animation: ag-v2-mtb-hg-bot-fill 3.2s linear infinite;
+    }
+    .ag-v2-mtb-hg-stream {
+      animation: ag-v2-mtb-hg-stream 3.2s linear infinite;
+    }
+    @keyframes ag-v2-mtb-hg-flip {
+      0%, 68% { transform: rotate(0deg); }
+      88%, 100% { transform: rotate(180deg); }
+    }
+    @keyframes ag-v2-mtb-hg-top-drain {
+      0% { transform: scaleY(1); opacity: 0.96; }
+      68%, 100% { transform: scaleY(0.14); opacity: 0.36; }
+    }
+    @keyframes ag-v2-mtb-hg-bot-fill {
+      0% { transform: scaleY(0.16); opacity: 0.42; }
+      68%, 100% { transform: scaleY(1); opacity: 0.96; }
+    }
+    @keyframes ag-v2-mtb-hg-stream {
+      0%, 66% { opacity: 0.92; transform: translateY(0); }
+      70%, 100% { opacity: 0; transform: translateY(1px); }
     }
     .ag-v2-mtb-svg--gauge {
       width: var(--ag-mtb-metric-icon-size, 17px);
       height: var(--ag-mtb-metric-icon-size, 17px);
       overflow: visible;
     }
+    .ag-v2-mtb-needle-idle-sway {
+      transform-origin: 12px 15.2px;
+      animation: ag-v2-mtb-needle-idle 3.4s ease-in-out infinite;
+      will-change: transform;
+    }
+    .ag-v2-mtb-root[data-speed-phase="streaming"] .ag-v2-mtb-needle-idle-sway {
+      animation: ag-v2-mtb-needle-live 1.6s ease-in-out infinite;
+    }
+    @keyframes ag-v2-mtb-needle-idle {
+      0%, 100% { transform: rotate(0deg); }
+      28% { transform: rotate(6.5deg); }
+      62% { transform: rotate(-5.5deg); }
+      84% { transform: rotate(2.5deg); }
+    }
+    @keyframes ag-v2-mtb-needle-live {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(2.5deg); }
+    }
     .ag-v2-mtb-needle-core {
       transition: fill 160ms ease;
+      animation: ag-v2-mtb-needle-core-breath 3.4s ease-in-out infinite;
+    }
+    @keyframes ag-v2-mtb-needle-core-breath {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.68; }
     }
     .ag-v2-mtb-micro-wrap {
       position: relative;
@@ -124679,12 +127118,18 @@ function initCrossSessionInsightsControls() {
       }
     }
 
+    .ag-v2-mtb-root[data-page-hidden="true"] *,
+    .ag-v2-mtb-root[data-page-hidden="true"] *::before,
+    .ag-v2-mtb-root[data-page-hidden="true"] *::after {
+      animation-play-state: paused !important;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .ag-v2-mtb-root { --ag-mtb-dur-open: 0ms; --ag-mtb-dur-close: 0ms; --ag-mtb-dur-pill: 0ms; --ag-mtb-dur-flip: 0ms; }
-      .ag-v2-mtb-root *, .ag-v2-mtb-shell, .ag-v2-mtb-group, .ag-v2-mtb-pill, .ag-v2-mtb-sub-btn, .ag-v2-mtb-close-btn { transition-duration: 0ms !important; animation-duration: 0ms !important; }
+      .ag-v2-mtb-root *, .ag-v2-mtb-shell, .ag-v2-mtb-group, .ag-v2-mtb-pill, .ag-v2-mtb-sub-btn, .ag-v2-mtb-close-btn { transition-duration: 0ms !important; animation: none !important; }
     }
     .ag-v2-mtb-root[data-reduced-motion="true"] { --ag-mtb-dur-open: 0ms; --ag-mtb-dur-close: 0ms; --ag-mtb-dur-pill: 0ms; --ag-mtb-dur-flip: 0ms; }
-    .ag-v2-mtb-root[data-reduced-motion="true"] *, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-shell, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-group, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-pill, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-sub-btn, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-close-btn { transition-duration: 0ms !important; animation-duration: 0ms !important; }
+    .ag-v2-mtb-root[data-reduced-motion="true"] *, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-shell, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-group, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-pill, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-sub-btn, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-close-btn { transition-duration: 0ms !important; animation: none !important; }
   `;
 
   function svgEl(doc, tag, attrs = {}, children = []) {
@@ -124877,14 +127322,17 @@ function initCrossSessionInsightsControls() {
         fill: 'rgba(219, 234, 254, 0.18)', stroke: 'rgba(226, 232, 240, 0.62)', 'stroke-width': 1.2, 'stroke-linejoin': 'round'
       }),
       svgEl(doc, 'path', {
+        class: 'ag-v2-mtb-hg-sand-top',
         d: 'M8.65 6.85H15.35C15.1 8.55 13.85 9.95 12 10.85C10.15 9.95 8.9 8.55 8.65 6.85Z',
         fill: 'url(#ag-v2-mtb-hg-sand)'
       }),
       svgEl(doc, 'path', {
+        class: 'ag-v2-mtb-hg-sand-bot',
         d: 'M8.55 18.25C9.15 16.55 10.5 15.55 12 14.85C13.5 15.55 14.85 16.55 15.45 18.25Z',
         fill: 'url(#ag-v2-mtb-hg-sand)'
       }),
       svgEl(doc, 'line', {
+        class: 'ag-v2-mtb-hg-stream',
         x1: 12, y1: 10.9, x2: 12, y2: 14.9, stroke: '#fbbf24', 'stroke-width': 1.05, 'stroke-linecap': 'round'
       }),
       svgEl(doc, 'path', {
@@ -124950,13 +127398,17 @@ function initCrossSessionInsightsControls() {
         class: 'ag-v2-mtb-needle-group',
         transform: `rotate(${NEEDLE_MIN_DEG} 12 15.2)`
       }, [
-        svgEl(doc, 'path', {
-          class: 'ag-v2-mtb-needle-blade',
-          d: 'M 10.25 15.15 L 11.58 5.25 C 11.68 4.72 12.32 4.72 12.42 5.25 L 13.75 15.15 A 1.85 1.85 0 0 1 10.25 15.15 Z',
-          fill: '#ffffff'
-        }),
-        svgEl(doc, 'circle', { class: 'ag-v2-mtb-needle-hub', cx: 12, cy: 15.2, r: 2.2, fill: '#ffffff' }),
-        svgEl(doc, 'circle', { class: 'ag-v2-mtb-needle-core', cx: 12, cy: 15.2, r: 0.95, fill: '#38bdf8' })
+        svgEl(doc, 'g', {
+          class: 'ag-v2-mtb-needle-idle-sway'
+        }, [
+          svgEl(doc, 'path', {
+            class: 'ag-v2-mtb-needle-blade',
+            d: 'M 10.25 15.15 L 11.58 5.25 C 11.68 4.72 12.32 4.72 12.42 5.25 L 13.75 15.15 A 1.85 1.85 0 0 1 10.25 15.15 Z',
+            fill: '#ffffff'
+          }),
+          svgEl(doc, 'circle', { class: 'ag-v2-mtb-needle-hub', cx: 12, cy: 15.2, r: 2.2, fill: '#ffffff' }),
+          svgEl(doc, 'circle', { class: 'ag-v2-mtb-needle-core', cx: 12, cy: 15.2, r: 0.95, fill: '#38bdf8' })
+        ])
       ])
     ]));
     const tokMicroWrap = doc.createElement('span');
@@ -125495,19 +127947,44 @@ function initCrossSessionInsightsControls() {
       shell.removeEventListener('pointerover', handlePointerOver);
       shell.removeEventListener('pointerleave', handlePointerLeave);
     });
+    const ownerWin = ownerDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
     if (ownerDoc && typeof ownerDoc.addEventListener === 'function') {
+      const isMtbPageHidden = () => {
+        try {
+          if (ownerDoc.hidden) return true;
+          if (ownerWin && (Number(ownerWin.screenX) <= -10000 || Number(ownerWin.screenY) <= -10000)) return true;
+        } catch { }
+        return false;
+      };
+      const syncPageHidden = () => {
+        try {
+          st.root?.setAttribute?.('data-page-hidden', isMtbPageHidden() ? 'true' : 'false');
+        } catch { }
+      };
+      const onBlurSyncHidden = () => {
+        syncPageHidden();
+        try { setTimeout(syncPageHidden, 80); } catch { }
+      };
+      syncPageHidden();
+      ownerDoc.addEventListener('visibilitychange', syncPageHidden);
+      ownerWin?.addEventListener?.('resize', syncPageHidden);
+      ownerWin?.addEventListener?.('focus', syncPageHidden);
+      ownerWin?.addEventListener?.('blur', onBlurSyncHidden);
       ownerDoc.addEventListener('pointerdown', handleOutsidePointerDown, true);
       ownerDoc.addEventListener('mousedown', handleOutsidePointerDown, true);
       ownerDoc.addEventListener('click', handleOutsidePointerDown, true);
       ownerDoc.addEventListener('keydown', handleKeyDown);
       st.cleanupFns.push(() => {
+        ownerDoc.removeEventListener('visibilitychange', syncPageHidden);
+        ownerWin?.removeEventListener?.('resize', syncPageHidden);
+        ownerWin?.removeEventListener?.('focus', syncPageHidden);
+        ownerWin?.removeEventListener?.('blur', onBlurSyncHidden);
         ownerDoc.removeEventListener('pointerdown', handleOutsidePointerDown, true);
         ownerDoc.removeEventListener('mousedown', handleOutsidePointerDown, true);
         ownerDoc.removeEventListener('click', handleOutsidePointerDown, true);
         ownerDoc.removeEventListener('keydown', handleKeyDown);
       });
     }
-    const ownerWin = ownerDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
     if (ownerWin && typeof ownerWin.addEventListener === 'function') {
       ownerWin.addEventListener('keydown', handleKeyDown);
       st.cleanupFns.push(() => ownerWin.removeEventListener('keydown', handleKeyDown));
@@ -125756,8 +128233,14 @@ function initCrossSessionInsightsControls() {
       }
     }
 
-    // Slot 3 Sub-item 1: 生成速度仪表盘（真实 tok/s，无演示随机摆动）
+    // Slot 3 Sub-item 1: 生成速度仪表盘（外层反映真实 tok/s，内层 CSS 待机微摆不改数字、不误报生成）
     if (data.tokSpeed && typeof data.tokSpeed === 'object') {
+      const nextPhase = typeof data.tokSpeed.phase === 'string'
+        ? data.tokSpeed.phase
+        : (typeof data.phase === 'string' ? data.phase : 'idle');
+      if (rootEl.getAttribute('data-speed-phase') !== nextPhase) {
+        rootEl.setAttribute('data-speed-phase', nextPhase);
+      }
       if (typeof data.tokSpeed.max === 'number' && data.tokSpeed.max > 0) {
         st.tokMax = data.tokSpeed.max;
       }
@@ -126110,8 +128593,8 @@ function initCrossSessionInsightsControls() {
 
       // 5) 生成速度仪表盘
       const tokSpeedData = snapshot.speedUnavailableReason === 'remote'
-        ? { value: null, max: snapshot.maxTps || 145, displayText: copy.remoteShort }
-        : { value: snapshot.tps, max: snapshot.maxTps || 145, unit: 'tok/s' };
+        ? { value: null, max: snapshot.maxTps || 145, displayText: copy.remoteShort, phase }
+        : { value: snapshot.tps, max: snapshot.maxTps || 145, unit: 'tok/s', phase };
 
       const compact = Number.isFinite(Number(snapshot.containerWidth)) && Number(snapshot.containerWidth) > 0
         ? Number(snapshot.containerWidth) < 330
@@ -127810,30 +130293,42 @@ function initCrossSessionInsightsControls() {
       .stop-hint svg { width: 44px; height: 44px; display: block; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
       .track:hover .stop-hint:not([data-active="true"]) { opacity: 0.92; }
       .anchor { position: absolute; top: 10px; left: 10px; width: ${THUMB_W}px; height: ${THUMB_H}px; z-index: 2; will-change: transform; pointer-events: none; background: transparent; }
-      .bloom { position: absolute; inset: -14px; border-radius: 40px; pointer-events: none; z-index: 1; filter: blur(12px); opacity: .7; overflow: hidden; }
-      .bloom::before { content: ""; position: absolute; inset: -45%;
-        background: conic-gradient(from 132deg, transparent 0deg, transparent 165deg, var(--glow-c2) 230deg, var(--glow-c1) 285deg, var(--glow-core) 318deg, var(--glow-c1) 340deg, transparent 360deg); }
-      .halo { position: absolute; inset: -3px; border-radius: 31px; z-index: 2; filter: blur(5px); opacity: .9; overflow: hidden; }
-      .halo::before { content: ""; position: absolute; inset: -55%;
-        background: conic-gradient(from 132deg, transparent 0deg, transparent 185deg, var(--glow-c2) 245deg, var(--glow-c1) 292deg, var(--glow-core) 322deg, var(--glow-c1) 342deg, transparent 360deg); }
+      /* 使用多段柔化锥形渐变 + 径向羽化遮罩替代逐帧离屏 filter:blur，保持流光观感同时消除 500Hz GPU 重度模糊重算 */
+      .bloom { position: absolute; inset: -10px; border-radius: 36px; pointer-events: none; z-index: 1; opacity: .48; overflow: hidden;
+        -webkit-mask-image: radial-gradient(closest-side, rgba(0,0,0,0.95) 56%, rgba(0,0,0,0.42) 78%, transparent 100%);
+        mask-image: radial-gradient(closest-side, rgba(0,0,0,0.95) 56%, rgba(0,0,0,0.42) 78%, transparent 100%); }
+      .bloom::before { content: ""; position: absolute; inset: -42%;
+        background: conic-gradient(from 132deg, transparent 0deg, transparent 130deg, var(--glow-c2) 220deg, var(--glow-c1) 285deg, var(--glow-core) 318deg, var(--glow-c1) 342deg, transparent 360deg); }
+      .halo { position: absolute; inset: -3px; border-radius: 31px; z-index: 2; opacity: .78; overflow: hidden;
+        -webkit-mask-image: radial-gradient(closest-side, rgba(0,0,0,0.98) 68%, rgba(0,0,0,0.45) 88%, transparent 100%);
+        mask-image: radial-gradient(closest-side, rgba(0,0,0,0.98) 68%, rgba(0,0,0,0.45) 88%, transparent 100%); }
+      .halo::before { content: ""; position: absolute; inset: -48%;
+        background: conic-gradient(from 132deg, transparent 0deg, transparent 155deg, var(--glow-c2) 238deg, var(--glow-c1) 292deg, var(--glow-core) 322deg, var(--glow-c1) 344deg, transparent 360deg); }
       .crisp { position: absolute; inset: -1.5px; border-radius: 29.5px; padding: 2.2px; z-index: 5; pointer-events: none; overflow: hidden;
         -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
-      .crisp::before { content: ""; position: absolute; inset: -55%;
+      .crisp::before { content: ""; position: absolute; inset: -48%;
         background: conic-gradient(from 132deg, rgba(255,255,255,.08) 0deg, rgba(255,255,255,.08) 195deg, var(--glow-c2) 252deg, var(--glow-c1) 295deg, var(--glow-core) 324deg, #FFFFFF 336deg, var(--glow-c1) 348deg, rgba(255,255,255,.08) 360deg); }
       .body { position: relative; width: 100%; height: 100%; border-radius: 28px; z-index: 3; overflow: hidden; display: flex; align-items: center; justify-content: center;
         background: linear-gradient(145deg, var(--thumb-bg-1) 0%, var(--thumb-bg-2) 100%);
         box-shadow: var(--thumb-shadow), inset 0 1.5px 1px var(--thumb-inner-hl), inset 0 -1.5px 4px rgba(0,0,0,.12);
         transition: transform .18s cubic-bezier(.22,1,.36,1); }
       .wrap.is-dragging .body { transform: scale(.97); }
-      .reflect { position: absolute; inset: 0; border-radius: 28px; opacity: .22; filter: blur(6px); pointer-events: none; overflow: hidden; }
-      .reflect::before { content: ""; position: absolute; inset: -55%;
-        background: conic-gradient(from 132deg, transparent 0deg, transparent 210deg, var(--glow-c1) 315deg, transparent 360deg); }
-      .track:hover .bloom::before, .track:hover .halo::before, .track:hover .crisp::before, .track:hover .reflect::before,
-      .wrap.is-dragging .bloom::before, .wrap.is-dragging .halo::before, .wrap.is-dragging .crisp::before, .wrap.is-dragging .reflect::before,
-      :host([data-transitioning="true"]) .bloom::before, :host([data-transitioning="true"]) .halo::before,
-      :host([data-transitioning="true"]) .crisp::before, :host([data-transitioning="true"]) .reflect::before {
+      .reflect { position: absolute; inset: 0; border-radius: 28px; opacity: .2; pointer-events: none; overflow: hidden; }
+      .reflect::before { content: ""; position: absolute; inset: -48%;
+        background: conic-gradient(from 132deg, transparent 0deg, transparent 195deg, var(--glow-c1) 310deg, transparent 360deg); }
+      .bloom::before, .halo::before, .crisp::before, .reflect::before {
         will-change: transform;
         animation: agTriGlowSpin 3.6s linear infinite;
+      }
+      :host([data-page-hidden="true"]) .bloom::before,
+      :host([data-page-hidden="true"]) .halo::before,
+      :host([data-page-hidden="true"]) .crisp::before,
+      :host([data-page-hidden="true"]) .reflect::before,
+      :host([data-suspended="true"]) .bloom::before,
+      :host([data-suspended="true"]) .halo::before,
+      :host([data-suspended="true"]) .crisp::before,
+      :host([data-suspended="true"]) .reflect::before {
+        animation-play-state: paused !important;
       }
       @keyframes agTriGlowSpin {
         from { transform: rotate(0deg); }
@@ -128102,6 +130597,7 @@ function initCrossSessionInsightsControls() {
       const suspend = () => {
         if (s.suspended) return;
         s.suspended = true;
+        hostEl.setAttribute('data-suspended', 'true');
         s.suspendedAt = now();
         s.animElapsedAtSuspend = clamp(s.suspendedAt - s.startAt, 0, DURATION_MS);
         if (s.animating) {
@@ -128115,6 +130611,7 @@ function initCrossSessionInsightsControls() {
       const resume = () => {
         if (!s.suspended) return;
         s.suspended = false;
+        hostEl.removeAttribute('data-suspended');
         const pausedMs = Math.max(0, now() - s.suspendedAt);
         if (s.animating) {
           // 时间轴整体后移暂停时长，滑块与点阵从暂停位置继续
@@ -128279,9 +130776,32 @@ function initCrossSessionInsightsControls() {
           if (typeof rmql?.addEventListener === 'function') rmql.addEventListener('change', onReduced);
           else if (typeof rmql?.addListener === 'function') rmql.addListener(onReduced);
           const prevCleanup = s.mediaCleanup;
+          const isWinHiddenNow = () => {
+            try {
+              if (doc.hidden) return true;
+              if (Number(win.screenX) <= -10000 || Number(win.screenY) <= -10000) return true;
+            } catch { }
+            return false;
+          };
+          const syncDocHidden = () => {
+            try { hostEl.setAttribute('data-page-hidden', isWinHiddenNow() ? 'true' : 'false'); } catch { }
+          };
+          const onBlurCheckHidden = () => {
+            syncDocHidden();
+            try { win.setTimeout(syncDocHidden, 80); } catch { }
+          };
+          syncDocHidden();
+          doc.addEventListener?.('visibilitychange', syncDocHidden);
+          win.addEventListener?.('resize', syncDocHidden);
+          win.addEventListener?.('focus', syncDocHidden);
+          win.addEventListener?.('blur', onBlurCheckHidden);
           s.mediaCleanup = () => {
             try { prevCleanup?.(); } catch { }
             try { rmql?.removeEventListener?.('change', onReduced); rmql?.removeListener?.(onReduced); } catch { }
+            try { doc.removeEventListener?.('visibilitychange', syncDocHidden); } catch { }
+            try { win.removeEventListener?.('resize', syncDocHidden); } catch { }
+            try { win.removeEventListener?.('focus', syncDocHidden); } catch { }
+            try { win.removeEventListener?.('blur', onBlurCheckHidden); } catch { }
           };
         }
       } catch { }
@@ -128828,6 +131348,11 @@ const AGStatusPill = (function () {
     @keyframes ag-status-pill-happy-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.9px); } }
     @keyframes ag-status-pill-heart-pulse { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.07); } 70% { transform: scale(0.98); } }
     @keyframes ag-status-pill-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(0.96); } }
+    .ag-status-pill-host[data-page-hidden="true"] *,
+    .ag-status-pill-host[data-page-hidden="true"] *::before,
+    .ag-status-pill-host[data-page-hidden="true"] *::after {
+      animation-play-state: paused !important;
+    }
     @media (prefers-reduced-motion: reduce) {
       .ag-status-pill-btn, .ag-status-pill-ring, .ag-status-pill-ring-arc, .ag-status-pill-face { transition: none !important; }
       .ag-status-pill-host *, .ag-status-pill-host *::before, .ag-status-pill-host *::after { animation: none !important; }
@@ -129056,8 +131581,9 @@ const AGStatusPill = (function () {
       const clean = normalizeStatus(nextStatus);
       const copy = UI_COPY[currentLangKey] || UI_COPY['zh-CN'];
       const nextLabel = getStatusLabel(clean, currentLangKey);
-      const animated = animate && !isReducedMotion();
-      const visualSig = `${clean}|${currentTheme}|${currentLangKey}|${nextLabel}`;
+      const motionAllowed = !isReducedMotion();
+      const animated = animate && motionAllowed;
+      const visualSig = `${clean}|${currentTheme}|${currentLangKey}|${nextLabel}|${motionAllowed ? '1' : '0'}`;
       if (visualSig === lastVisualSig && !animate) {
         return;
       }
@@ -129070,7 +131596,8 @@ const AGStatusPill = (function () {
       lastVisualSig = visualSig;
       if (rootBox.getAttribute('data-status') !== clean) rootBox.setAttribute('data-status', clean);
       if (rootBox.getAttribute('data-theme') !== currentTheme) rootBox.setAttribute('data-theme', currentTheme);
-      const animStr = animated ? 'true' : 'false';
+      // 日常循环微动效由系统减少动态效果偏好控制；animate:false 仅抑制单次状态切换形变
+      const animStr = motionAllowed ? 'true' : 'false';
       if (rootBox.getAttribute('data-animated') !== animStr) rootBox.setAttribute('data-animated', animStr);
       if (btn.title !== copy.pillTitle) btn.title = copy.pillTitle;
       const nextAria = `${copy.ariaPrefix}${nextLabel}`;
@@ -129377,8 +131904,29 @@ const AGStatusPill = (function () {
       if (menuOpen) positionMenu();
     }
 
+    const syncPillPageHidden = () => {
+      try {
+        const hiddenNow = Boolean(doc.hidden)
+          || (Number(win.screenX) <= -10000 || Number(win.screenY) <= -10000);
+        rootBox.setAttribute('data-page-hidden', hiddenNow ? 'true' : 'false');
+      } catch { }
+    };
+    const onPillBlurCheck = () => {
+      syncPillPageHidden();
+      try { setTimeout(syncPillPageHidden, 80); } catch { }
+    };
+    syncPillPageHidden();
+    doc.addEventListener?.('visibilitychange', syncPillPageHidden);
+    win.addEventListener?.('resize', syncPillPageHidden);
+    win.addEventListener?.('focus', syncPillPageHidden);
+    win.addEventListener?.('blur', onPillBlurCheck);
+
     function destroy() {
       disposed = true;
+      try { doc.removeEventListener?.('visibilitychange', syncPillPageHidden); } catch { }
+      try { win.removeEventListener?.('resize', syncPillPageHidden); } catch { }
+      try { win.removeEventListener?.('focus', syncPillPageHidden); } catch { }
+      try { win.removeEventListener?.('blur', onPillBlurCheck); } catch { }
       closeMenu();
       if (morphTimer) clearTimeout(morphTimer);
       if (widthTimer) clearTimeout(widthTimer);
@@ -142698,6 +145246,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         :host([data-theme="light"]) .ag-unit:active::before,
         :host([data-panel-tone="light"]) .ag-unit:active::before {
           background: rgba(0, 0, 0, 0.12);
+        }
+        :host([data-page-hidden="true"]) *,
+        :host([data-page-hidden="true"]) *::before,
+        :host([data-page-hidden="true"]) *::after {
+          animation-play-state: paused !important;
         }
         :host([data-window-active="false"]) .ag-unit {
           opacity: 0.78;
@@ -158449,7 +161002,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '3444b20a16e41696',
+    buildId: '757575008aaa67ef',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
@@ -160029,7 +162582,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   if (typeof initAgentCollabHubControls === 'function') initAgentCollabHubControls();
   if (typeof initAuditWidgetsControls === 'function') initAuditWidgetsControls();
   if (typeof initCrossSessionInsightsControls === 'function') initCrossSessionInsightsControls();
-  hostSettingsCtrl?.start?.();
+  hostSettingsCtrl?.start?.({ watchDom: true });
   rendererBootCompleted = true;
   if (inheritedHotReloadState) {
     applyInheritedHotReloadState(inheritedHotReloadState);
