@@ -275,9 +275,23 @@
     const cssLineWidthPx = Math.min(4.2, Math.max(1.0, Math.round(cfg.lineWidth * (1.16 - sharp * 0.30) * 100) / 100));
     const cssRingBrightness = Math.min(1.85, Math.max(0.60, Math.round((0.82 + bright * 0.42) * 100) / 100));
     const cssRingSaturate = Math.min(1.65, Math.max(1.0, Math.round((1.05 + Math.max(0, bright - 0.8) * 0.35) * 100) / 100));
-    const cssHaloBlurPx = effHalo <= 0.001 ? 0 : Math.max(1.8, Math.min(18, Math.round(((2.8 + effHalo * 7.6) * (1.42 - sharp * 1.04)) * 10) / 10));
-    const cssHaloInsetPx = effHalo <= 0.001 ? 0 : Math.max(2.0, Math.min(11, Math.round(((2.8 + effHalo * 4.4) * (1.30 - sharp * 0.85)) * 10) / 10));
-    const cssHaloOpacity = effHalo <= 0.001 ? 0 : Math.min(0.92, Math.max(0.06, Math.round(((isLight ? 0.30 : 0.54) * effHalo * (0.72 + bright * 0.24) * (1.14 - sharp * 0.34)) * 100) / 100));
+    const cssHaloBlurPx = effHalo <= 0.001
+      ? 0
+      : (isLight
+        ? Math.max(1.8, Math.min(18, Math.round(((2.8 + effHalo * 7.6) * (1.42 - sharp * 1.04)) * 10) / 10))
+        : Math.max(1.2, Math.min(5.2, Math.round(((1.8 + effHalo * 1.15) * (1.36 - sharp * 0.52)) * 10) / 10)));
+    const cssHaloInsetPx = effHalo <= 0.001
+      ? 0
+      : (isLight
+        ? Math.max(2.0, Math.min(11, Math.round(((2.8 + effHalo * 4.4) * (1.30 - sharp * 0.85)) * 10) / 10))
+        : Math.max(1.5, Math.min(2.6, Math.round((2.0 * (1.12 - sharp * 0.20)) * 10) / 10)));
+    const cssHaloOpacity = effHalo <= 0.001
+      ? 0
+      : (isLight
+        ? Math.min(0.92, Math.max(0.06, Math.round((0.30 * effHalo * (0.72 + bright * 0.24) * (1.14 - sharp * 0.34)) * 100) / 100))
+        : Math.min(0.38, Math.max(0.04, Math.round((0.16 * effHalo * (0.76 + bright * 0.20) * (1.12 - sharp * 0.28)) * 100) / 100)));
+    const cssBreatheMinPx = isLight ? 11 : 2;
+    const cssBreatheMaxPx = isLight ? 15 : 4;
     return {
       brightness: bright,
       sharpness: sharp,
@@ -293,7 +307,9 @@
       cssRingSaturate,
       cssHaloBlurPx,
       cssHaloInsetPx,
-      cssHaloOpacity
+      cssHaloOpacity,
+      cssBreatheMinPx,
+      cssBreatheMaxPx
     };
   }
 
@@ -588,14 +604,15 @@
 
       if (uIsLight < 0.5) {
         // 深色主题：光学加色 + 等比例标量色调映射，提亮同时严格保留红黄绿蓝色相纯度
+        // 黑底上的微弱加色也很显眼，只让外晕在边缘外的前 12 CSS px 内渐隐（兼容亮度与锐利度调节）
+        float nearEdge = 1.0 - smoothstep(0.0, 12.0, max(0.0, dCss));
         float coreGain = (1.35 + 0.22 * sharpNorm) * bright;
         float rimGain = 0.54 * bright * (0.72 + 0.28 * clamp(haloGain, 0.0, 1.0));
         float haloBrightMod = mix(0.84, 1.16, clamp((bright - 0.5) / 1.7, 0.0, 1.0));
         vec3 lightLin =
           coreLin      * (core * coreGain) +
           sharp.rgb    * (rim * rimGain) +
-          diffused.rgb * (tightHalo * 0.36 * haloGain * haloBrightMod) +
-          diffused.rgb * (wideBloom * 0.20 * wideGain);
+          diffused.rgb * nearEdge * (tightHalo * 0.14 * haloGain * haloBrightMod + wideBloom * 0.035 * wideGain);
 
         lightLin *= uVisibility;
 
@@ -652,8 +669,8 @@
         to { --ag-cg-angle: 360deg; }
       }
       @keyframes ag-cg-breathe-pulse {
-        0%, 100% { filter: blur(11px) brightness(0.88); }
-        50% { filter: blur(15px) brightness(1.12); }
+        0%, 100% { filter: blur(var(--ag-cg-breathe-min, 11px)) brightness(0.88); }
+        50% { filter: blur(var(--ag-cg-breathe-max, 15px)) brightness(1.12); }
       }
       .ag-composer-glow-canvas {
         position: fixed !important;
@@ -695,9 +712,9 @@
         mask-composite: exclude;
       }
       .ag-composer-glow-fallback-halo {
-        inset: calc(var(--ag-cg-halo-inset, 5px) * -1);
-        padding: calc(var(--ag-cg-halo-inset, 5px) + 2px);
-        border-radius: calc(var(--ag-cg-radius, 16px) + var(--ag-cg-halo-inset, 5px));
+        inset: calc(0px - var(--ag-cg-halo-outset, var(--ag-cg-halo-inset, 5px)));
+        padding: calc(var(--ag-cg-halo-outset, var(--ag-cg-halo-inset, 5px)) + 2px);
+        border-radius: calc(var(--ag-cg-radius, 16px) + var(--ag-cg-halo-outset, var(--ag-cg-halo-inset, 5px)));
         background: var(--ag-cg-conic);
         filter: blur(var(--ag-cg-halo-blur, 6px)) brightness(var(--ag-cg-ring-brightness, 1.25)) saturate(var(--ag-cg-ring-saturate, 1.18));
         opacity: var(--ag-cg-halo-opacity, 0.46);
@@ -729,6 +746,17 @@
       }
     `;
     doc.head.appendChild(style);
+  }
+
+  function setFallbackHaloStyle(el, opt, isLight) {
+    if (!el || !opt) return;
+    const outsetPx = opt.effHalo <= 0.001 ? 0 : opt.cssHaloInsetPx;
+    el.style.setProperty('--ag-cg-halo-inset', `${outsetPx.toFixed(1)}px`);
+    el.style.setProperty('--ag-cg-halo-outset', `${outsetPx.toFixed(1)}px`);
+    el.style.setProperty('--ag-cg-halo-opacity', opt.effHalo <= 0.001 ? '0' : opt.cssHaloOpacity.toFixed(2));
+    el.style.setProperty('--ag-cg-halo-blur', `${opt.cssHaloBlurPx.toFixed(1)}px`);
+    el.style.setProperty('--ag-cg-breathe-min', `${opt.cssBreatheMinPx ?? (isLight ? 11 : 2)}px`);
+    el.style.setProperty('--ag-cg-breathe-max', `${opt.cssBreatheMaxPx ?? (isLight ? 15 : 4)}px`);
   }
 
   function removeGlobalGlowStyles(doc) {
@@ -1312,9 +1340,7 @@
       fallbackEl.style.setProperty('--ag-cg-ring-brightness', opt.cssRingBrightness.toFixed(2));
       fallbackEl.style.setProperty('--ag-cg-ring-saturate', opt.cssRingSaturate.toFixed(2));
       fallbackEl.style.setProperty('--ag-cg-period', `${effectivePeriod.toFixed(2)}s`);
-      fallbackEl.style.setProperty('--ag-cg-halo-inset', `${opt.cssHaloInsetPx.toFixed(1)}px`);
-      fallbackEl.style.setProperty('--ag-cg-halo-opacity', opt.cssHaloOpacity.toFixed(2));
-      fallbackEl.style.setProperty('--ag-cg-halo-blur', `${opt.cssHaloBlurPx.toFixed(1)}px`);
+      setFallbackHaloStyle(fallbackEl, opt, isLight);
       if (fallbackHaloEl) {
         fallbackHaloEl.style.display = effHalo <= 0.001 ? 'none' : '';
       }
@@ -2488,9 +2514,7 @@
       fallbackEl.style.setProperty('--ag-cg-ring-brightness', opt.cssRingBrightness.toFixed(2));
       fallbackEl.style.setProperty('--ag-cg-ring-saturate', opt.cssRingSaturate.toFixed(2));
       fallbackEl.style.setProperty('--ag-cg-period', `${effPeriod.toFixed(2)}s`);
-      fallbackEl.style.setProperty('--ag-cg-halo-inset', `${opt.cssHaloInsetPx.toFixed(1)}px`);
-      fallbackEl.style.setProperty('--ag-cg-halo-opacity', opt.cssHaloOpacity.toFixed(2));
-      fallbackEl.style.setProperty('--ag-cg-halo-blur', `${opt.cssHaloBlurPx.toFixed(1)}px`);
+      setFallbackHaloStyle(fallbackEl, opt, isLightTheme);
       if (fallbackHaloEl) fallbackHaloEl.style.display = effHalo <= 0.001 ? 'none' : '';
       fallbackEl.setAttribute('data-anim-state', reducedMotionActive ? 'paused' : 'running');
     }
