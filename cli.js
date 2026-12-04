@@ -1051,6 +1051,98 @@ function launchBridgeViaWin32Wmi(cmdLine, currentDir, env = process.env, options
   };
 }
 
+function sampleTargetHostPids(target, options = {}) {
+  if (options && typeof options._getHostPids === 'function') {
+    try {
+      const list = options._getHostPids(target);
+      return Array.isArray(list) ? list.map(Number).filter(n => Number.isInteger(n) && n > 0) : [];
+    } catch {
+      return [];
+    }
+  }
+  if (!target || !target.execPath) return [];
+  if (target.platform === 'darwin' && process.platform === 'darwin') {
+    try {
+      const { listMacProcessesSync } = require('./macos-binary-utils');
+      const expectedExec = path.resolve(target.execPath);
+      return listMacProcessesSync()
+        .filter(p => p && p.path && path.resolve(p.path) === expectedExec && Number.isInteger(p.pid) && p.pid > 0)
+        .map(p => p.pid);
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+function timingSafeWatchTokenEqual(provided, expected) {
+  if (typeof provided !== 'string' || typeof expected !== 'string' || !expected) return false;
+  const bufA = Buffer.from(provided, 'utf8');
+  const bufB = Buffer.from(expected, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function startWatchRestartControlServer(onRestartRequest) {
+  return new Promise((resolve, reject) => {
+    const token = crypto.randomBytes(32).toString('hex');
+    const server = http.createServer((req, res) => {
+      if (req.method !== 'POST' || req.url !== '/restart-host' || !timingSafeWatchTokenEqual(req.headers['x-ag-watch-token'], token)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, supported: false, error: 'Forbidden' }));
+        return;
+      }
+      let body = '';
+      let tooLarge = false;
+      req.setEncoding('utf8');
+      req.on('data', chunk => {
+        if (tooLarge) return;
+        body += chunk;
+        if (Buffer.byteLength(body) > 16384) {
+          tooLarge = true;
+          res.writeHead(413, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: false, supported: true, error: 'Payload too large' }));
+          req.destroy();
+        }
+      });
+      req.on('end', async () => {
+        if (tooLarge) return;
+        try {
+          const payload = body ? JSON.parse(body) : {};
+          const out = await onRestartRequest(payload && typeof payload === 'object' ? payload : {});
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(out && typeof out === 'object' ? out : { ok: false, supported: true, error: 'Invalid handler response' }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: false, supported: true, error: err?.message || 'Watch restart control error' }));
+        }
+      });
+    });
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      server.unref?.();
+      const addr = server.address();
+      const port = addr && typeof addr === 'object' ? addr.port : 0;
+      let closed = false;
+      resolve({
+        url: `http://127.0.0.1:${port}/restart-host`,
+        port,
+        token,
+        close: () => new Promise((done) => {
+          if (closed) return done();
+          closed = true;
+          try {
+            server.close(() => done());
+            setTimeout(() => done(), 200).unref();
+          } catch {
+            done();
+          }
+        })
+      });
+    });
+  });
+}
+
 async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
   const probeFn = typeof options?._probeLiveHost === 'function' ? options._probeLiveHost : probeLiveHostRuntimeInfo;
   const live = liveSnapshot || await queryLiveWindow(options);
@@ -1109,6 +1201,24 @@ async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
 
   const expectedHostBuildId = getHostCoreBuildId(bundleRoot);
   const bridgeCdpPort = parseExplicitPort(liveSnapshot?.cdpPort ?? options.port ?? process.env.AG_CDP_PORT);
+  const watchCtrl = (
+    options.watchControl &&
+    typeof options.watchControl === 'object' &&
+    options.watchControl.url &&
+    options.watchControl.token &&
+    Number.isInteger(Number(options.watchControl.pid)) &&
+    Number(options.watchControl.pid) > 0
+  ) ? {
+    url: String(options.watchControl.url),
+    token: String(options.watchControl.token),
+    pid: Number(options.watchControl.pid),
+    mode: String(options.watchControl.mode || (options.persistent ? 'persistent' : 'watch'))
+  } : null;
+  const hasRestartCap = (caps) => (
+    Array.isArray(caps)
+      ? caps.includes('restartHost')
+      : Boolean(caps && typeof caps === 'object' && caps.restartHost === true)
+  );
   if (existingInfo && existingInfo.pid) {
     const info = existingInfo;
     let pidAlive = false;
@@ -1116,11 +1226,13 @@ async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
     const infoBuildMatch = !expectedHostBuildId || !info.hostBuildId || info.hostBuildId === expectedHostBuildId;
     const infoCdpPort = parseExplicitPort(info.cdpPort);
     const cdpPortMatch = !bridgeCdpPort || infoCdpPort === bridgeCdpPort;
-    if (pidAlive && coversAllOrigins(info) && info.hasQuota && (!currentPkgVersion || info.version === currentPkgVersion) && infoBuildMatch && cdpPortMatch) {
+    const infoWatchMatch = !watchCtrl || (Number(info.watchPid) === watchCtrl.pid && hasRestartCap(info.capabilities));
+    if (pidAlive && coversAllOrigins(info) && info.hasQuota && (!currentPkgVersion || info.version === currentPkgVersion) && infoBuildMatch && cdpPortMatch && infoWatchMatch) {
       const probe = await probeFn(info, expectedOrigins[0]);
       const probeBuildMatch = !expectedHostBuildId || !probe?.hostBuildId || probe?.hostBuildId === expectedHostBuildId;
       const probeCdpPortMatch = !bridgeCdpPort || !probe?.cdpPort || parseExplicitPort(probe.cdpPort) === bridgeCdpPort;
-      if (probe && probe.ok && hasRehydrateCapability(probe.capabilities) && (!currentPkgVersion || probe.backendVersion === currentPkgVersion) && probeBuildMatch && probeCdpPortMatch) {
+      const probeWatchMatch = !watchCtrl || hasRestartCap(probe?.capabilities);
+      if (probe && probe.ok && hasRehydrateCapability(probe.capabilities) && (!currentPkgVersion || probe.backendVersion === currentPkgVersion) && probeBuildMatch && probeCdpPortMatch && probeWatchMatch) {
         return {
           needed: true,
           ready: true,
@@ -1169,7 +1281,13 @@ async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
     ...(bridgeCdpPort ? { AG_CDP_PORT: String(bridgeCdpPort) } : {}),
     AG_LIVE_STAMP_PATH: stagingStamp,
     ...(expectedOrigins.length ? { AG_LIVE_ORIGINS: JSON.stringify(expectedOrigins) } : {}),
-    ...(knownCdpPort ? { AG_LIVE_CDP_PORT: String(knownCdpPort) } : {})
+    ...(knownCdpPort ? { AG_LIVE_CDP_PORT: String(knownCdpPort) } : {}),
+    ...(watchCtrl ? {
+      AG_LIVE_WATCH_CTRL_URL: watchCtrl.url,
+      AG_LIVE_WATCH_CTRL_TOKEN: watchCtrl.token,
+      AG_LIVE_WATCH_PID: String(watchCtrl.pid),
+      AG_LIVE_WATCH_MODE: watchCtrl.mode
+    } : {})
   };
   delete childEnv.ELECTRON_RUN_AS_NODE;
 
@@ -1187,7 +1305,9 @@ async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
   let wmiError = null;
   try {
     const canBreakawayWmi = options._enableWin32Wmi === true || (
-      process.platform === 'win32'
+      !options._spawn
+      && !watchCtrl
+      && process.platform === 'win32'
       && process.env.AG_METER_TEST_MODE !== '1'
       && process.env.NODE_ENV !== 'test'
       && !process.env.AG_METER_STATE_DIR
@@ -1552,14 +1672,105 @@ async function runWatchDaemon(options = {}) {
   let cdpPromptCount = 0;
   let warnedMissingCdp = false;
   let prefetchedLive = null;
+  let lastKnownCdpPort = parseExplicitPort(options.port ?? process.env.AG_CDP_PORT) || null;
+  let controlledRestartState = null;
+  let controlledRestartCount = 0;
+  const controlledRestartHistory = [];
   const seenPluginIframes = new Map();
   const i18nFailureState = new Map();
   const iframeReverifyIntervalMs = Number.isFinite(options.iframeReverifyIntervalMs) ? options.iframeReverifyIntervalMs : 15000;
   const i18nRetryBaseMs = Number.isFinite(options.i18nRetryBaseMs) ? options.i18nRetryBaseMs : Math.max(pollIntervalMs, 1000);
+  const stopBridgeFn = typeof options._stopLiveBridge === 'function'
+    ? options._stopLiveBridge
+    : (opts) => stopLiveBridge(opts);
+
+  let watchControlServer = null;
+  let watchControl = null;
+  const enableControlledRestart = options.allowControlledRestart !== false && !isRunningInsideAntigravitySession(options.env || process.env);
+  if (enableControlledRestart) {
+    try {
+      watchControlServer = await startWatchRestartControlServer((payload) => {
+        if (stopped) {
+          return { ok: false, supported: false, reason: 'watch_stopping', error: '免改盘守护进程正在退出，无法自动重启客户端' };
+        }
+        if (controlledRestartState && controlledRestartState.inFlight) {
+          return {
+            ok: true,
+            supported: true,
+            accepted: true,
+            duplicate: true,
+            requestId: controlledRestartState.requestId,
+            port: controlledRestartState.preferredPort || null
+          };
+        }
+        if (isRunningInsideAntigravitySession(options.env || process.env)) {
+          return {
+            ok: false,
+            supported: false,
+            reason: 'inside_host_session',
+            error: '当前位于 Antigravity 内部会话中，禁止自动重启宿主进程'
+          };
+        }
+        let target = null;
+        try {
+          target = resolveAntigravityHostTarget(options.customPath || null, options);
+        } catch { }
+        const hasValidTarget = Boolean(
+          target && (
+            typeof options._launchHost === 'function' ||
+            target.asarPath ||
+            target.appBundlePath ||
+            (target.execPath && fs.existsSync(target.execPath))
+          )
+        );
+        if (!hasValidTarget) {
+          return {
+            ok: false,
+            supported: true,
+            reason: 'host_not_found',
+            error: '未找到目标 Antigravity 客户端安装路径，无法自动重启'
+          };
+        }
+        const preferredPort = parseExplicitPort(payload?.preferredCdpPort) || lastKnownCdpPort || parseExplicitPort(options.port) || null;
+        const requestId = `wr_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+        controlledRestartState = {
+          requestId,
+          trigger: typeof payload?.trigger === 'string' && payload.trigger.trim() ? payload.trigger.trim() : 'account_switch',
+          reason: typeof payload?.reason === 'string' && payload.reason.trim() ? payload.reason.trim() : 'account_switch',
+          requestedAt: Date.now(),
+          target,
+          preferredPort,
+          pendingExecution: true,
+          inFlight: true
+        };
+        if (wakeSleep) wakeSleep();
+        return {
+          ok: true,
+          supported: true,
+          accepted: true,
+          requestId,
+          port: preferredPort,
+          mode: isPersistent ? 'persistent' : 'watch'
+        };
+      });
+      watchControl = {
+        url: watchControlServer.url,
+        token: watchControlServer.token,
+        pid: process.pid,
+        mode: isPersistent ? 'persistent' : 'watch'
+      };
+      if (typeof options.onWatchControlReady === 'function') {
+        try { options.onWatchControlReady({ ...watchControl }); } catch { }
+      }
+    } catch {
+      watchControlServer = null;
+      watchControl = null;
+    }
+  }
 
   const ensureBridgeFn = typeof options._ensureBridge === 'function'
-    ? (liveSnap) => options._ensureBridge(liveSnap, { ...options, stateDir, bundleDir: rootDir })
-    : (liveSnap) => ensureLiveBridgeIfNeeded(liveSnap, { ...options, stateDir, bundleDir: rootDir });
+    ? (liveSnap) => options._ensureBridge(liveSnap, { ...options, stateDir, bundleDir: rootDir, ...(watchControl ? { watchControl } : {}) })
+    : (liveSnap) => ensureLiveBridgeIfNeeded(liveSnap, { ...options, stateDir, bundleDir: rootDir, ...(watchControl ? { watchControl } : {}) });
   const hotInjectFn = typeof options._hotInject === 'function'
     ? (injectOpts) => options._hotInject({ ...options, ...injectOpts, stateDir, bundleDir: rootDir })
     : (injectOpts) => tryHotInjectDetailed({ ...options, ...injectOpts, stateDir, bundleDir: rootDir });
@@ -1586,6 +1797,10 @@ async function runWatchDaemon(options = {}) {
         process.off('SIGINT', onSigInt);
         process.off('SIGTERM', onSigTerm);
       }
+      if (watchControlServer) {
+        await watchControlServer.close();
+        watchControlServer = null;
+      }
       cleanupLockfile();
       return {
         ok: false,
@@ -1596,7 +1811,9 @@ async function runWatchDaemon(options = {}) {
         injectedCount,
         disposedCount,
         cdpPromptCount,
-        selfReloaded
+        selfReloaded,
+        controlledRestartCount,
+        controlledRestartHistory
       };
     } else if (!bootstrapped.ok && (bootstrapped.reason === 'cdp_disabled_inside_host' || bootstrapped.reason === 'cdp_disabled_needs_relaunch' || bootstrapped.reason === 'relaunch_quit_timeout')) {
       warnedMissingCdp = true;
@@ -1613,6 +1830,225 @@ async function runWatchDaemon(options = {}) {
   try {
     while (!stopped && cycles < maxCycles) {
       cycles++;
+
+      // 单一执行方受控重启闭环（仅响应经过鉴权的切号/主动重启请求，绝不影响用户主动退出语义）
+      if (controlledRestartState && controlledRestartState.pendingExecution) {
+        const reqCtx = controlledRestartState;
+        reqCtx.pendingExecution = false;
+        const dispatchDelayMs = Number.isFinite(Number(options.restartDispatchDelayMs))
+          ? Math.max(0, Number(options.restartDispatchDelayMs))
+          : 120;
+        if (dispatchDelayMs > 0) {
+          await new Promise(r => setTimeout(r, dispatchDelayMs));
+        }
+        const restartStartedAt = new Date().toISOString();
+        const preRestartPids = sampleTargetHostPids(reqCtx.target, options);
+        if (!options.silent) {
+          console.log(`[${restartStartedAt}] 收到受控重启请求 (${reqCtx.trigger})，开始优雅退出并带 CDP 端口重启目标客户端...`);
+        }
+        let quitOk = false;
+        let quitError = null;
+        try {
+          quitOk = await quitAntigravityHostGracefully(reqCtx.target, options.customPath || null, {
+            ...options,
+            _hostTarget: reqCtx.target
+          });
+        } catch (qErr) {
+          quitError = qErr?.message || String(qErr);
+        }
+        if (!quitOk) {
+          const failEntry = {
+            ok: false,
+            requestId: reqCtx.requestId,
+            mode: isPersistent ? 'persistent' : 'watch',
+            trigger: reqCtx.trigger,
+            reason: quitError ? 'quit_failed' : 'relaunch_quit_timeout',
+            error: quitError || '等待 Antigravity 优雅退出超时，未强制终止进程，请手动重启客户端',
+            startedAt: restartStartedAt,
+            finishedAt: new Date().toISOString(),
+            preRestartPids,
+            postRestartPids: [],
+            restartCount: controlledRestartCount
+          };
+          controlledRestartHistory.push(failEntry);
+          if (!options.silent) {
+            console.error(`[${failEntry.finishedAt}] 受控重启中止: ${failEntry.error}`);
+          }
+          controlledRestartState = null;
+          if (cycles >= maxCycles) {
+            exitReason = 'max_cycles';
+            break;
+          }
+          await sleep(pollIntervalMs);
+          continue;
+        }
+
+        await stopBridgeFn({ stateDir });
+
+        let launchPort = null;
+        try {
+          if (reqCtx.preferredPort) {
+            try {
+              launchPort = await pickAvailableCdpPort(reqCtx.preferredPort, {
+                ...options,
+                checkPortOccupied: true
+              });
+            } catch (portErr) {
+              if (options.strictPort) throw portErr;
+              launchPort = await pickAvailableCdpPort(null, { ...options, checkPortOccupied: false });
+            }
+          } else {
+            launchPort = await pickAvailableCdpPort(options.port, { ...options, checkPortOccupied: Boolean(options.strictPort) });
+          }
+        } catch (portErr) {
+          const failEntry = {
+            ok: false,
+            requestId: reqCtx.requestId,
+            mode: isPersistent ? 'persistent' : 'watch',
+            trigger: reqCtx.trigger,
+            reason: 'port_occupied',
+            error: portErr?.message || '重启目标 CDP 端口不可用',
+            startedAt: restartStartedAt,
+            finishedAt: new Date().toISOString(),
+            preRestartPids,
+            postRestartPids: [],
+            restartCount: controlledRestartCount
+          };
+          controlledRestartHistory.push(failEntry);
+          if (!options.silent) {
+            console.error(`[${failEntry.finishedAt}] 受控重启中止: ${failEntry.error}`);
+          }
+          controlledRestartState = null;
+          if (cycles >= maxCycles) {
+            exitReason = 'max_cycles';
+            break;
+          }
+          await sleep(pollIntervalMs);
+          continue;
+        }
+
+        let launchMeta = null;
+        try {
+          launchMeta = await launchAntigravityHostWithCdp(reqCtx.target, launchPort, options);
+          controlledRestartCount += 1;
+        } catch (launchErr) {
+          const failEntry = {
+            ok: false,
+            requestId: reqCtx.requestId,
+            mode: isPersistent ? 'persistent' : 'watch',
+            trigger: reqCtx.trigger,
+            reason: 'launch_failed',
+            error: launchErr?.message || '重新拉起 Antigravity 客户端失败',
+            startedAt: restartStartedAt,
+            finishedAt: new Date().toISOString(),
+            preRestartPids,
+            postRestartPids: [],
+            port: launchPort,
+            restartCount: controlledRestartCount
+          };
+          controlledRestartHistory.push(failEntry);
+          if (!options.silent) {
+            console.error(`[${failEntry.finishedAt}] 受控重启失败: ${failEntry.error}`);
+          }
+          controlledRestartState = null;
+          if (cycles >= maxCycles) {
+            exitReason = 'max_cycles';
+            break;
+          }
+          await sleep(pollIntervalMs);
+          continue;
+        }
+
+        const probeAfterRestartOpts = {
+          ...options,
+          port: launchPort,
+          strictPort: Boolean(options.strictPort)
+        };
+        const discoverAfterRestart = typeof options._discoverWindow === 'function'
+          ? () => options._discoverWindow(probeAfterRestartOpts)
+          : () => queryLiveWindow({ ...probeAfterRestartOpts, lightProbe: true });
+
+        let readyLive = await waitForLiveWindowReady(probeAfterRestartOpts, {
+          ...options,
+          _queryLiveWindow: () => discoverAfterRestart()
+        });
+        if (!readyLive) {
+          const postSnap = await discoverAfterRestart();
+          const effectivePlatform = reqCtx.target?.platform || options.platform || process.platform;
+          if (
+            postSnap &&
+            postSnap.running &&
+            postSnap.cdpEnabled !== false &&
+            !postSnap.pageFound &&
+            effectivePlatform === 'darwin' &&
+            (typeof options._activateHost === 'function' || reqCtx.target?.appBundlePath)
+          ) {
+            try {
+              await activateAntigravityHostWindow(reqCtx.target, options);
+              readyLive = await waitForLiveWindowReady(probeAfterRestartOpts, {
+                ...options,
+                _queryLiveWindow: () => discoverAfterRestart()
+              });
+            } catch { }
+          }
+        }
+
+        const sampledPostPids = sampleTargetHostPids(reqCtx.target, options);
+        const postRestartPids = sampledPostPids.length
+          ? sampledPostPids
+          : (Number.isInteger(Number(launchMeta?.pid)) && Number(launchMeta.pid) > 0 ? [Number(launchMeta.pid)] : []);
+
+        if (!readyLive) {
+          const failEntry = {
+            ok: false,
+            requestId: reqCtx.requestId,
+            mode: isPersistent ? 'persistent' : 'watch',
+            trigger: reqCtx.trigger,
+            reason: 'launch_timeout',
+            error: '客户端已重启，但等待 CDP 主窗口就绪超时',
+            startedAt: restartStartedAt,
+            finishedAt: new Date().toISOString(),
+            preRestartPids,
+            postRestartPids,
+            port: launchPort,
+            restartCount: controlledRestartCount
+          };
+          controlledRestartHistory.push(failEntry);
+          if (!options.silent) {
+            console.error(`[${failEntry.finishedAt}] 受控重启重连超时: ${failEntry.error}`);
+          }
+          controlledRestartState = null;
+          if (cycles >= maxCycles) {
+            exitReason = 'max_cycles';
+            break;
+          }
+          await sleep(pollIntervalMs);
+          continue;
+        }
+
+        const reconnectedAt = new Date().toISOString();
+        const okEntry = {
+          ok: true,
+          requestId: reqCtx.requestId,
+          mode: isPersistent ? 'persistent' : 'watch',
+          trigger: reqCtx.trigger,
+          startedAt: restartStartedAt,
+          reconnectedAt,
+          preRestartPids,
+          postRestartPids,
+          port: readyLive.cdpPort || launchPort,
+          restartCount: controlledRestartCount
+        };
+        controlledRestartHistory.push(okEntry);
+        if (!options.silent) {
+          console.log(`[${reconnectedAt}] 受控重启完成，已重新连接 CDP (端口 ${okEntry.port})，正在恢复插件挂载...`);
+        }
+        prefetchedLive = readyLive;
+        lastKnownCdpPort = readyLive.cdpPort || launchPort;
+        windowEverSeen = true;
+        consecutiveMisses = 0;
+        controlledRestartState = null;
+      }
 
       const currentHostBuildId = getHostCoreBuildId(rootDir);
       const currentRendererBuildId = options.expectedBuildId !== undefined
@@ -1781,6 +2217,7 @@ async function runWatchDaemon(options = {}) {
       warnedMissingCdp = false;
       cdpRestartPrompted = false;
       consecutiveMisses = 0;
+      if (live.cdpPort) lastKnownCdpPort = live.cdpPort;
 
       let meterEnabled = true;
       let modCfgSnapshot = null;
@@ -1805,10 +2242,15 @@ async function runWatchDaemon(options = {}) {
           if (fs.existsSync(lp)) {
             const info = JSON.parse(fs.readFileSync(lp, 'utf8'));
             const covered = new Set([...(Array.isArray(info?.origins) ? info.origins : []), info?.origin].filter(Boolean));
+            const watchRestartBound = !watchControl || typeof options._ensureBridge === 'function' || (
+              Number(info?.watchPid) === process.pid &&
+              (Array.isArray(info?.capabilities) ? info.capabilities.includes('restartHost') : info?.capabilities?.restartHost === true)
+            );
             coveredByLiveSession = Boolean(
               info?.pid &&
               isPidAliveForUser(info.pid) &&
               info?.version === expectedVersion &&
+              watchRestartBound &&
               expectedOrigins.every(o => covered.has(o))
             );
           }
@@ -1958,9 +2400,13 @@ async function runWatchDaemon(options = {}) {
       process.off('SIGINT', onSigInt);
       process.off('SIGTERM', onSigTerm);
     }
+    if (watchControlServer) {
+      await watchControlServer.close();
+      watchControlServer = null;
+    }
     if (!selfReloaded) {
       if (exitReason === 'window_closed' || exitReason === 'stopped' || exitReason === 'startup_timeout' || exitReason === 'cdp_not_enabled') {
-        await stopLiveBridge({ stateDir });
+        await stopBridgeFn({ stateDir });
       }
       cleanupLockfile();
     }
@@ -1979,7 +2425,9 @@ async function runWatchDaemon(options = {}) {
     selfReloaded,
     persistent: isPersistent,
     guardRecoveryCount,
-    lastGuardTick
+    lastGuardTick,
+    controlledRestartCount,
+    controlledRestartHistory
   };
 }
 
@@ -2975,9 +3423,9 @@ async function main() {
       liveOnly: isLiveOnly,
       silent: isSilent,
       autoRecover: getStagedLiveRuntime()?.dir !== __dirname,
-      autoBootstrapHost: isPersistent ? false : !isNoLaunch,
-      autoLaunch: isPersistent ? false : !isNoLaunch,
-      relaunch: isPersistent ? false : isRelaunch,
+      autoBootstrapHost: isPersistent ? (isRelaunch && !isNoLaunch) : !isNoLaunch,
+      autoLaunch: isPersistent ? (isRelaunch && !isNoLaunch) : !isNoLaunch,
+      relaunch: isPersistent ? (isRelaunch && !isNoLaunch) : isRelaunch,
       ...(typeof chineseOpt === 'boolean' ? { chinese: chineseOpt } : {})
     });
     if (!isSilent && !res.alreadyRunning && !res.selfReloaded) {
@@ -3909,6 +4357,8 @@ module.exports = {
   confirmInteractiveRelaunch,
   waitForLiveWindowReady,
   ensureLiveBridgeIfNeeded,
+  startWatchRestartControlServer,
+  sampleTargetHostPids,
   rollbackPreparedLiveBridge,
   stopLiveBridge,
   buildWin32DetachedBridgePowerShellScript,

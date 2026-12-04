@@ -1176,3 +1176,781 @@ process.stdout.write(rows.join('\\n') + '\\n');
     }
   }
 });
+
+test('Issue #161 (2A): live-host 动态 restartHost 能力声明、无 watcher/离线降级、自动切号守卫、失败回滚与旧版免重启路径', async (t) => {
+  const liveHost = require('./live-host');
+  const { createAccountsManager } = require('./meter-accounts');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-live-restart-cap-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+
+  const origin = 'https://127.0.0.1:56995';
+  const secret = 'tok-live-restart-test';
+
+  function invokeHandler(handler, route, body = {}) {
+    return new Promise((resolve, reject) => {
+      const chunks = [];
+      const res = {
+        statusCode: 200,
+        headers: {},
+        setHeader(k, v) { this.headers[k] = v; },
+        writeHead(code, hdrs = {}) { this.statusCode = code; Object.assign(this.headers, hdrs); },
+        end(data) {
+          if (data) chunks.push(Buffer.from(String(data)));
+          const raw = Buffer.concat(chunks).toString('utf8');
+          let json = null;
+          try { json = raw ? JSON.parse(raw) : null; } catch { }
+          resolve({ statusCode: this.statusCode, raw, json });
+        },
+        once() {}
+      };
+      const req = new (require('node:events').EventEmitter)();
+      req.method = 'POST';
+      req.url = route;
+      req.headers = { origin, 'x-ag-context-token': secret };
+      req.destroy = () => {};
+      Promise.resolve(handler(req, res)).catch(reject);
+      process.nextTick(() => {
+        req.emit('data', Buffer.from(JSON.stringify(body)));
+        req.emit('end');
+      });
+    });
+  }
+
+  // 1. 静态 LIVE_CAPABILITIES 默认仍为 false；无重启执行方时 /runtime-info 与 /restart-host 均保持关闭
+  assert.equal(liveHost.LIVE_CAPABILITIES.restartHost, false, '无外部 watcher 时默认静态能力不得声明 restartHost');
+  const noWatcherHandler = liveHost.createLiveRequestHandler({
+    api: { origin, origins: [origin] },
+    secret,
+    getAllowedOrigins: () => [origin]
+  });
+  const rtOff = await invokeHandler(noWatcherHandler, '/runtime-info');
+  assert.equal(rtOff.json.ok, true);
+  assert.equal(rtOff.json.capabilities.restartHost, false);
+  const restartOff = await invokeHandler(noWatcherHandler, '/restart-host');
+  assert.equal(restartOff.json.ok, true);
+  assert.equal(restartOff.json.supported, false);
+  assert.equal(restartOff.json.reason, 'live_mode_cannot_auto_restart');
+
+  // 2. 绑定存活 watchControl 时动态开放 restartHost；watcher 离线后立即降级为 false
+  let watchAlive = true;
+  let restartPayloads = [];
+  const withWatcherHandler = liveHost.createLiveRequestHandler({
+    api: { origin, origins: [origin] },
+    secret,
+    cdpPort: 59501,
+    getAllowedOrigins: () => [origin],
+    isHostRestartSupported: () => watchAlive,
+    requestHostRestart: async (payload) => {
+      restartPayloads.push(payload);
+      return { ok: true, supported: true, accepted: true, requestId: 'wr_test_1', port: 59501 };
+    },
+    getOpenWindowCount: () => 1,
+    resolveHostVersion: () => '2.38.0'
+  });
+
+  const rtOn = await invokeHandler(withWatcherHandler, '/runtime-info');
+  assert.equal(rtOn.json.capabilities.restartHost, true, '存活 watcher 绑定时 /runtime-info 应声明 restartHost: true');
+  const restartOn = await invokeHandler(withWatcherHandler, '/restart-host', { trigger: 'manual_switch', reason: 'account_switch' });
+  assert.equal(restartOn.json.ok, true);
+  assert.equal(restartOn.json.supported, true);
+  assert.equal(restartOn.json.accepted, true);
+  assert.equal(restartPayloads.length, 1);
+  assert.equal(restartPayloads[0].preferredCdpPort, 59501);
+
+  // watcher 离线立即降级
+  watchAlive = false;
+  const rtDegraded = await invokeHandler(withWatcherHandler, '/runtime-info');
+  assert.equal(rtDegraded.json.capabilities.restartHost, false, 'watcher 进程离线后 restartHost 必须立即降级为 false');
+  const restartDegraded = await invokeHandler(withWatcherHandler, '/restart-host');
+  assert.equal(restartDegraded.json.supported, false);
+  assert.equal(restartDegraded.json.reason, 'live_mode_cannot_auto_restart');
+
+  // 3. 验证真实 loopback watchControlClient 存活性检测与 token 鉴权
+  const ctrlReceived = [];
+  const ctrlSrv = await cli.startWatchRestartControlServer((payload) => {
+    ctrlReceived.push(payload);
+    return { ok: true, supported: true, accepted: true, requestId: 'wr_loopback_1' };
+  });
+  t.after(() => ctrlSrv.close());
+
+  let fakePidAlive = true;
+  const ctrlClient = liveHost.createWatchRestartClient({
+    controlUrl: ctrlSrv.url,
+    controlToken: ctrlSrv.token,
+    watchPid: process.pid,
+    watchMode: 'persistent',
+    isPidAlive: () => fakePidAlive
+  });
+  assert.equal(ctrlClient.isAvailable(), true);
+  const ctrlRes = await ctrlClient.requestRestart({ trigger: 'auto_switch', preferredCdpPort: 59501 });
+  assert.equal(ctrlRes.ok, true);
+  assert.equal(ctrlRes.accepted, true);
+  assert.equal(ctrlReceived.length, 1);
+  assert.equal(ctrlReceived[0].watchMode, 'persistent');
+
+  fakePidAlive = false;
+  assert.equal(ctrlClient.isAvailable(), false);
+  const deadRes = await ctrlClient.requestRestart({ trigger: 'auto_switch' });
+  assert.equal(deadRes.ok, false);
+  assert.equal(deadRes.supported, false);
+  assert.equal(deadRes.reason, 'live_mode_cannot_auto_restart');
+
+  // 4. 验证自动切号在 live-host 守卫逻辑：生成中 / 草稿 / 多窗 / 无重启执行方 / 失败回滚防循环 / 旧版 <2.34.0 免重启
+  const appliedHistory = [];
+  let currentCred = { email: 'a@example.com', accessToken: 'tok-a', refreshToken: 'ref-a', expiresAt: Date.now() + 3600_000 };
+  const mockCredStore = {
+    captureSnapshot: () => ({ ...currentCred }),
+    restoreSnapshot: (snap) => { currentCred = { ...snap }; return { ok: true }; },
+    applyCredential: (c) => {
+      currentCred = { ...c };
+      appliedHistory.push(c.email);
+      return { ok: true };
+    },
+    readCurrentActive: () => ({ ...currentCred })
+  };
+  let lsRestartCount = 0;
+  let activeHostEmail = 'a@example.com';
+  const mgr = createAccountsManager({
+    stateDir: tmpDir,
+    credentialStore: mockCredStore,
+    restartLanguageServers: async () => {
+      lsRestartCount++;
+      activeHostEmail = currentCred.email;
+      return { ok: true };
+    },
+    getHostUserStatus: async () => ({ email: activeHostEmail }),
+    refreshTokenFn: async (rec) => ({
+      ok: true,
+      accessToken: 'fresh-' + rec.email,
+      refreshToken: rec.credential.refreshToken,
+      expiresAt: Date.now() + 3600_000,
+      idToken: ''
+    })
+  });
+
+  const buildQuotaSnap = (mainFrac) => ({
+    pools: [
+      {
+        poolKey: 'shared_gemini_main',
+        title: 'Gemini 4 Hydrogen / 3.8 Flash',
+        remainingFraction: mainFrac,
+        percentText: `${Number((mainFrac * 100).toFixed(1))}%`,
+        primaryBucket: { windowKey: '5h', windowShort: '5h', remainingFraction: mainFrac },
+        buckets: [
+          { bucketId: 'b5h', windowKey: '5h', windowShort: '5h', remainingFraction: mainFrac },
+          { bucketId: 'b7d', windowKey: 'weekly', windowShort: '7d', remainingFraction: 0.92 }
+        ]
+      }
+    ]
+  });
+  const lowSnap = buildQuotaSnap(0.05);
+  const highSnap = buildQuotaSnap(0.92);
+
+  const storeFile = path.join(tmpDir, 'accounts_v1.json');
+  fs.writeFileSync(storeFile, JSON.stringify({
+    version: 3,
+    activeAccountEmail: 'a@example.com',
+    accounts: {
+      'a@example.com': { email: 'a@example.com', name: 'A', credential: { accessToken: 'tok-a', refreshToken: 'ref-a', expiresAt: Date.now() + 3600_000 }, quotaSnapshot: lowSnap, lastQuotaUpdatedAtMs: Date.now() },
+      'b@example.com': { email: 'b@example.com', name: 'B', credential: { accessToken: 'tok-b', refreshToken: 'ref-b', expiresAt: Date.now() + 3600_000 }, quotaSnapshot: highSnap, lastQuotaUpdatedAtMs: Date.now() }
+    },
+    autoSwitch: {
+      enabled: true,
+      poolKey: 'shared_gemini_main',
+      windowKey: '5h',
+      metricMode: 'remaining_pct',
+      thresholdPct: 10,
+      debounceSec: 0,
+      cooldownSec: 60,
+      waitUntilIdle: true,
+      strategy: 'candidate_order',
+      candidates: ['b@example.com']
+    },
+    autoSwitchStatus: { state: 'watching', lastSwitchAtMs: 0, lastResult: null }
+  }, null, 2));
+
+  // 4a. 生成中拦截
+  const genBlocked = await mgr.evaluateAutoSwitch({
+    activeEmail: 'a@example.com',
+    activeSnapshot: lowSnap,
+    syncState: 'fresh',
+    isGenerating: true,
+    requiresClientRestart: true,
+    blockedRestartReason: 'generation_in_progress',
+    skipCandidateRefresh: true,
+    nowMs: Date.now()
+  });
+  assert.equal(genBlocked.action, 'waiting_idle');
+  assert.equal(genBlocked.reason, 'generation_in_progress');
+  assert.equal(appliedHistory.length, 0);
+
+  // 4b. 未保存草稿拦截
+  const draftBlocked = await mgr.evaluateAutoSwitch({
+    activeEmail: 'a@example.com',
+    activeSnapshot: lowSnap,
+    syncState: 'fresh',
+    hasUnsavedDraft: true,
+    requiresClientRestart: true,
+    blockedRestartReason: 'unsaved_draft_present',
+    skipCandidateRefresh: true,
+    nowMs: Date.now() + 100
+  });
+  assert.equal(draftBlocked.action, 'waiting_idle');
+  assert.equal(draftBlocked.reason, 'unsaved_draft_present');
+  assert.equal(appliedHistory.length, 0);
+
+  // 4c. 无重启执行方（一次性 live 模式）保留 live_mode_cannot_auto_restart
+  const noExecBlocked = await mgr.evaluateAutoSwitch({
+    activeEmail: 'a@example.com',
+    activeSnapshot: lowSnap,
+    syncState: 'fresh',
+    requiresClientRestart: true,
+    blockedRestartReason: 'live_mode_cannot_auto_restart',
+    skipCandidateRefresh: true,
+    nowMs: Date.now() + 200
+  });
+  assert.equal(noExecBlocked.action, 'blocked');
+  assert.equal(noExecBlocked.reason, 'live_mode_cannot_auto_restart');
+  assert.equal(appliedHistory.length, 0);
+
+  // 4d. 受控重启执行方返回失败时，自动回滚凭据并停止自动切号防循环
+  const failRes = await mgr.evaluateAutoSwitch({
+    activeEmail: 'a@example.com',
+    activeSnapshot: lowSnap,
+    syncState: 'fresh',
+    requiresClientRestart: true,
+    skipCandidateRefresh: true,
+    nowMs: Date.now() + 300,
+    restartClient: async () => ({ ok: false, supported: true, reason: 'host_not_found', error: '未找到目标 Antigravity 客户端安装路径' })
+  });
+  assert.equal(failRes.action, 'switch_failed_halted');
+  assert.match(failRes.error, /未找到目标 Antigravity/);
+  assert.equal(currentCred.email, 'a@example.com', '重启失败必须回滚至原账号凭据');
+  assert.equal(mgr.getOverviewState().autoSwitch.enabled, false, '重启失败必须停止自动切号避免重启循环');
+
+  // 4e. 旧版本（< 2.34.0）无需客户端重启：直接走语言服务切换并核验生效，零客户端重启调用
+  mgr.updateAutoSwitchConfig({ enabled: true });
+  let oldVerRestartCalls = 0;
+  const oldVerRes = await mgr.evaluateAutoSwitch({
+    activeEmail: 'a@example.com',
+    activeSnapshot: lowSnap,
+    syncState: 'fresh',
+    requiresClientRestart: false,
+    skipCandidateRefresh: true,
+    nowMs: Date.now() + 400,
+    restartClient: undefined
+  });
+  assert.equal(oldVerRes.action, 'switched');
+  assert.equal(oldVerRestartCalls, 0);
+  assert.equal(lsRestartCount, 1, '旧版本 <2.34.0 应走语言服务重启而非重启客户端');
+  assert.equal(currentCred.email, 'b@example.com');
+
+  // 5. 端到端核对 live-host /accounts-overview 与 /accounts-action 路由对 canAutoRestart 与 openWindowCount 的真实传递
+  const origStateEnv = process.env.AG_METER_STATE_DIR;
+  try {
+    process.env.AG_METER_STATE_DIR = tmpDir;
+    const ovMultiHandler = liveHost.createLiveRequestHandler({
+      api: { origin, origins: [origin] },
+      secret,
+      getAllowedOrigins: () => [origin],
+      isHostRestartSupported: () => true,
+      requestHostRestart: async () => ({ ok: true, supported: true, accepted: true }),
+      getOpenWindowCount: () => 2,
+      resolveHostVersion: () => '2.38.0'
+    });
+    const ovMultiRes = await invokeHandler(ovMultiHandler, '/accounts-overview', {});
+    assert.equal(ovMultiRes.json.openWindowCount, 2, '/accounts-overview 必须透传当前多窗数量供前端切号守卫使用');
+
+    const Module = require('node:module');
+    const origLoad = Module._load;
+    const capturedDispatchOpts = [];
+    const accountsModPath = require.resolve('./meter-accounts');
+    const realAccountsMod = require('./meter-accounts');
+    Module._load = function (request, parent, isMain) {
+      if (request === './meter-accounts' && parent?.filename === require.resolve('./live-host')) {
+        return {
+          ...realAccountsMod,
+          getSharedAccountsManager: () => mgr,
+          dispatchAccountsAction: async (_mgr, payload, opts) => {
+            capturedDispatchOpts.push({ payload, opts });
+            return {
+              ok: true,
+              restartPending: Boolean(opts.requiresClientRestart),
+              canAutoRestart: Boolean(opts.canAutoRestart),
+              requiresClientRestart: Boolean(opts.requiresClientRestart),
+              hasRestartClientFn: typeof opts.restartClient === 'function'
+            };
+          }
+        };
+      }
+      return origLoad.apply(this, arguments);
+    };
+    try {
+      // 5a. >=2.34.0 + 有存活 watcher + deferRestart:true -> canAutoRestart:true 且由前端单次接续 /restart-host（不重复调 restartClient）
+      const actWithWatch = await invokeHandler(ovMultiHandler, '/accounts-action', { action: 'switch', email: 'b@example.com', deferRestart: true });
+      assert.equal(actWithWatch.json.requiresClientRestart, true);
+      assert.equal(actWithWatch.json.canAutoRestart, true);
+      assert.equal(actWithWatch.json.hasRestartClientFn, false);
+
+      // 5b. >=2.34.0 + 有存活 watcher + deferRestart:false -> 后端直接持唯一 restartClient 回调
+      const actDirect = await invokeHandler(ovMultiHandler, '/accounts-action', { action: 'switch', email: 'b@example.com', deferRestart: false });
+      assert.equal(actDirect.json.canAutoRestart, true);
+      assert.equal(actDirect.json.hasRestartClientFn, true);
+
+      // 5c. >=2.34.0 + 无 watcher -> canAutoRestart:false, hasRestartClientFn:false
+      const actNoWatch = await invokeHandler(noWatcherHandler, '/accounts-action', { action: 'switch', email: 'b@example.com', deferRestart: true });
+      assert.equal(actNoWatch.json.canAutoRestart, false);
+      assert.equal(actNoWatch.json.hasRestartClientFn, false);
+
+      // 5d. 旧版本 <2.34.0 + 有 watcher -> requiresClientRestart:false, canAutoRestart:false, hasRestartClientFn:false
+      const oldVerHandler = liveHost.createLiveRequestHandler({
+        api: { origin, origins: [origin] },
+        secret,
+        getAllowedOrigins: () => [origin],
+        isHostRestartSupported: () => true,
+        requestHostRestart: async () => ({ ok: true, supported: true, accepted: true }),
+        resolveHostVersion: () => '2.33.0'
+      });
+      const actOldVer = await invokeHandler(oldVerHandler, '/accounts-action', { action: 'switch', email: 'b@example.com', deferRestart: false });
+      assert.equal(actOldVer.json.requiresClientRestart, false);
+      assert.equal(actOldVer.json.canAutoRestart, false);
+      assert.equal(actOldVer.json.hasRestartClientFn, false);
+    } finally {
+      Module._load = origLoad;
+    }
+  } finally {
+    if (origStateEnv === undefined) delete process.env.AG_METER_STATE_DIR;
+    else process.env.AG_METER_STATE_DIR = origStateEnv;
+  }
+});
+
+test('Issue #161 (2B): persistent watch 切号受控重启唯一执行方、双击防重、CDP 重连恢复挂载、app.asar 零改动与用户主动退出隔离', async (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-persistent-switch-restart-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+
+  const stateDir = path.join(tmpDir, 'state');
+  const fakeAppBundle = path.join(tmpDir, 'Antigravity IDE.app');
+  const fakeAsar = path.join(fakeAppBundle, 'Contents', 'Resources', 'app.asar');
+  const fakeExec = path.join(fakeAppBundle, 'Contents', 'MacOS', 'Antigravity IDE');
+  fs.mkdirSync(path.dirname(fakeAsar), { recursive: true });
+  fs.mkdirSync(path.dirname(fakeExec), { recursive: true });
+  fs.writeFileSync(fakeAsar, Buffer.from('immutable-official-signed-asar-payload-v2.38.0'));
+  fs.writeFileSync(fakeExec, '#!/bin/sh\n');
+  const asarShaBefore = crypto.createHash('sha256').update(fs.readFileSync(fakeAsar)).digest('hex');
+
+  const pkgVer = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version;
+  const targetObj = {
+    platform: 'darwin',
+    asarPath: fakeAsar,
+    appBundlePath: fakeAppBundle,
+    execPath: fakeExec
+  };
+
+  let hostPhase = 'running_v1'; // running_v1 -> quitting -> running_v2 -> brief_disconnect -> running_v2 -> user_quit
+  let currentHostPid = 61001;
+  let currentCdpPort = 59601;
+  let quitCalls = 0;
+  let launchCalls = 0;
+  let stopBridgeCalls = 0;
+  let injectEvents = [];
+  let capturedWatchCtrl = null;
+  let seenBridgeWatchCtrl = null;
+  let restartReqResult1 = null;
+  let restartReqResult2 = null;
+  let discoverTicksAfterV2 = 0;
+  let userQuitTicks = 0;
+  const ac = new AbortController();
+
+  const liveHost = require('./live-host');
+  let watchCtrlClient = null;
+  let phaseTriggeredRestart = false;
+
+  const watchPromise = cli.runWatchDaemon({
+    stateDir,
+    customPath: fakeAsar,
+    platform: 'darwin',
+    persistent: true,
+    liveOnly: true,
+    silent: true,
+    port: currentCdpPort,
+    pollIntervalMs: 15,
+    startupPollMs: 15,
+    launchPollMs: 15,
+    launchTimeoutMs: 2000,
+    quitPollMs: 10,
+    quitTimeoutMs: 1000,
+    restartDispatchDelayMs: 0,
+    maxConsecutiveMisses: 2,
+    maxCycles: 40,
+    handleSignals: false,
+    signal: ac.signal,
+    _hostTarget: targetObj,
+    _inspectRecovery: () => ({ state: 'healthy', asarPath: fakeAsar, hostVersion: '2.38.0' }),
+    _isPortFree: async () => true,
+    _getHostPids: () => (hostPhase === 'running_v1' || hostPhase === 'running_v2') ? [currentHostPid] : [],
+    _isHostRunning: async () => (hostPhase === 'running_v1' || hostPhase === 'running_v2'),
+    _quitHost: async () => {
+      quitCalls++;
+      hostPhase = 'quitting';
+    },
+    _stopLiveBridge: async () => {
+      stopBridgeCalls++;
+      return { stopped: true, pid: 70000 + stopBridgeCalls };
+    },
+    _launchHost: async (target, port) => {
+      launchCalls++;
+      assert.equal(target.execPath, fakeExec, '受控重启必须拉起同一目标客户端路径');
+      currentHostPid = 61002;
+      currentCdpPort = port;
+      hostPhase = 'running_v2';
+      return { launchMethod: 'direct_binary', execPath: target.execPath, args: [`--remote-debugging-port=${port}`], pid: currentHostPid };
+    },
+    onWatchControlReady: (ctrl) => {
+      capturedWatchCtrl = ctrl;
+      watchCtrlClient = liveHost.createWatchRestartClient({
+        controlUrl: ctrl.url,
+        controlToken: ctrl.token,
+        watchPid: ctrl.pid,
+        watchMode: ctrl.mode
+      });
+    },
+    _discoverWindow: async () => {
+      if (hostPhase === 'running_v1') {
+        return {
+          running: true,
+          cdpEnabled: true,
+          cdpPort: currentCdpPort,
+          pageFound: true,
+          active: injectEvents.length > 0,
+          version: injectEvents.length > 0 ? pkgVer : null,
+          origin: 'https://127.0.0.1:56901',
+          origins: ['https://127.0.0.1:56901'],
+          hasIpcBridge: false
+        };
+      }
+      if (hostPhase === 'running_v2') {
+        discoverTicksAfterV2++;
+        // 重连恢复挂载后，依次模拟：1 次普通临时断连（不重启）-> 用户主动退出（释放桥接且不重启）
+        if (discoverTicksAfterV2 === 3) {
+          hostPhase = 'brief_disconnect';
+          return { running: false, cdpEnabled: false, pageFound: false };
+        }
+        if (discoverTicksAfterV2 >= 5) {
+          hostPhase = 'user_quit';
+          return { running: false, cdpEnabled: false, pageFound: false };
+        }
+        return {
+          running: true,
+          cdpEnabled: true,
+          cdpPort: currentCdpPort,
+          pageFound: true,
+          active: injectEvents.length >= 2,
+          version: injectEvents.length >= 2 ? pkgVer : null,
+          origin: 'https://127.0.0.1:56902',
+          origins: ['https://127.0.0.1:56902'],
+          hasIpcBridge: false
+        };
+      }
+      if (hostPhase === 'brief_disconnect') {
+        hostPhase = 'running_v2';
+        return { running: false, cdpEnabled: false, pageFound: false };
+      }
+      if (hostPhase === 'user_quit') {
+        userQuitTicks++;
+        if (userQuitTicks >= 4) ac.abort();
+        return { running: false, cdpEnabled: false, pageFound: false };
+      }
+      return { running: false, cdpEnabled: false, pageFound: false };
+    },
+    _ensureBridge: async (liveSnap, opts) => {
+      seenBridgeWatchCtrl = opts.watchControl || null;
+      return {
+        ready: true,
+        backendSource: 'live-host',
+        backendVersion: pkgVer,
+        liveInfo: {
+          port: 60600 + injectEvents.length,
+          token: 'tok-bridge',
+          version: pkgVer,
+          origins: liveSnap.origins,
+          capabilities: { ...liveHost.LIVE_CAPABILITIES, restartHost: Boolean(opts.watchControl) }
+        }
+      };
+    },
+    _hotInject: async (injectOpts) => {
+      injectEvents.push({
+        phase: hostPhase,
+        pid: currentHostPid,
+        port: currentCdpPort,
+        restartCap: Boolean(injectOpts.liveInfo?.capabilities?.restartHost)
+      });
+      // 首次挂载完成后，模拟免改盘切号连续触发 2 次 /restart-host（测试单飞锁防重复重启）
+      if (!phaseTriggeredRestart && watchCtrlClient) {
+        phaseTriggeredRestart = true;
+        restartReqResult1 = await watchCtrlClient.requestRestart({ trigger: 'manual_switch', reason: 'account_switch', preferredCdpPort: currentCdpPort });
+        restartReqResult2 = await watchCtrlClient.requestRestart({ trigger: 'manual_switch', reason: 'account_switch', preferredCdpPort: currentCdpPort });
+      }
+      return { ok: true, injectedCount: 1, windowCount: 1, backendSource: 'live-host', backendVersion: pkgVer };
+    },
+    _injectRuntimeI18n: async () => ({ ok: true, injectedCount: 1, skippedCount: 0, targetCount: 1 })
+  });
+
+  const watchRes = await watchPromise;
+
+  assert.ok(capturedWatchCtrl && capturedWatchCtrl.mode === 'persistent', 'persistent watch 必须暴露受控重启控制通道');
+  assert.ok(seenBridgeWatchCtrl && seenBridgeWatchCtrl.pid === process.pid, 'ensureBridge 必须收到当前 watcher 的 watchControl');
+  assert.equal(restartReqResult1?.ok, true);
+  assert.equal(restartReqResult1?.accepted, true);
+  assert.equal(restartReqResult1?.duplicate, undefined);
+  assert.equal(restartReqResult2?.ok, true);
+  assert.equal(restartReqResult2?.duplicate, true, '并发或重复重启请求必须被单飞锁合并，不触发第二次重启');
+
+  assert.equal(quitCalls, 1, '切号受控重启只允许执行 1 次优雅退出');
+  assert.equal(launchCalls, 1, '切号受控重启只允许执行 1 次客户端重启，用户主动退出与临时断连绝不能触发重启');
+  assert.equal(watchRes.controlledRestartCount, 1);
+  assert.equal(watchRes.controlledRestartHistory.length, 1);
+  assert.equal(watchRes.controlledRestartHistory[0].ok, true);
+  assert.equal(watchRes.controlledRestartHistory[0].mode, 'persistent');
+  assert.deepEqual(watchRes.controlledRestartHistory[0].preRestartPids, [61001]);
+  assert.deepEqual(watchRes.controlledRestartHistory[0].postRestartPids, [61002]);
+  assert.equal(watchRes.controlledRestartHistory[0].port, 59601);
+
+  assert.ok(injectEvents.length >= 2, '受控重启前后必须分别完成挂载与重连恢复挂载');
+  assert.equal(injectEvents[0].pid, 61001);
+  assert.equal(injectEvents[1].pid, 61002);
+  assert.equal(injectEvents[1].restartCap, true);
+
+  assert.ok(stopBridgeCalls >= 2, '受控重启切换桥接与用户主动退出后均应释放旧 live-host 桥接');
+  assert.equal(watchRes.exitReason, 'stopped', 'persistent watch 在用户主动退出客户端后必须保持存活等待，直到收到停止信号');
+
+  const asarShaAfter = crypto.createHash('sha256').update(fs.readFileSync(fakeAsar)).digest('hex');
+  assert.equal(asarShaAfter, asarShaBefore, '免改盘受控重启全程绝不能改动 .app 内 app.asar');
+});
+
+test('Issue #161 (2C): 受控重启优雅退出超时不强杀不循环、普通 watch 保持主动退出语义、渲染层 live-host 手动切号能力校验', async (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-watch-restart-guard-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+
+  const stateDir = path.join(tmpDir, 'state');
+  const fakeAsar = path.join(tmpDir, 'Antigravity.app', 'Contents', 'Resources', 'app.asar');
+  fs.mkdirSync(path.dirname(fakeAsar), { recursive: true });
+  fs.writeFileSync(fakeAsar, 'asar');
+  const targetObj = {
+    platform: 'darwin',
+    asarPath: fakeAsar,
+    appBundlePath: path.join(tmpDir, 'Antigravity.app'),
+    execPath: path.join(tmpDir, 'Antigravity.app', 'Contents', 'MacOS', 'Antigravity')
+  };
+
+  // 1. 优雅退出超时：记录具体原因 relaunch_quit_timeout，不拉起新进程、不陷入重启循环
+  let launchCount = 0;
+  let ctrlClient = null;
+  let triggered = false;
+  const ac = new AbortController();
+  const liveHost = require('./live-host');
+  const failRes = await cli.runWatchDaemon({
+    stateDir,
+    customPath: fakeAsar,
+    platform: 'darwin',
+    persistent: true,
+    silent: true,
+    pollIntervalMs: 15,
+    quitPollMs: 10,
+    quitTimeoutMs: 40,
+    restartDispatchDelayMs: 0,
+    maxCycles: 8,
+    handleSignals: false,
+    signal: ac.signal,
+    _hostTarget: targetObj,
+    _inspectRecovery: () => ({ state: 'healthy', asarPath: fakeAsar, hostVersion: '2.38.0' }),
+    _isHostRunning: async () => true,
+    _quitHost: async () => {},
+    _launchHost: async () => { launchCount++; },
+    onWatchControlReady: (ctrl) => {
+      ctrlClient = liveHost.createWatchRestartClient({
+        controlUrl: ctrl.url,
+        controlToken: ctrl.token,
+        watchPid: ctrl.pid,
+        watchMode: ctrl.mode
+      });
+    },
+    _discoverWindow: async () => ({
+      running: true,
+      cdpEnabled: true,
+      cdpPort: 59609,
+      pageFound: true,
+      active: true,
+      version: JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version,
+      origin: 'https://127.0.0.1:56909',
+      origins: ['https://127.0.0.1:56909'],
+      hasIpcBridge: false
+    }),
+    _ensureBridge: async () => ({ ready: true, backendSource: 'live-host', liveInfo: { port: 60609, token: 'tok' } }),
+    _hotInject: async () => {
+      if (!triggered && ctrlClient) {
+        triggered = true;
+        await ctrlClient.requestRestart({ trigger: 'manual_switch', preferredCdpPort: 59609 });
+      }
+      return { ok: true, injectedCount: 1, windowCount: 1 };
+    },
+    _injectRuntimeI18n: async () => ({ ok: true, injectedCount: 0, skippedCount: 0, targetCount: 0 })
+  });
+  assert.equal(launchCount, 0, '优雅退出超时时绝不能重复启动第二个客户端');
+  assert.equal(failRes.controlledRestartCount, 0);
+  assert.equal(failRes.controlledRestartHistory.length, 1);
+  assert.equal(failRes.controlledRestartHistory[0].ok, false);
+  assert.equal(failRes.controlledRestartHistory[0].reason, 'relaunch_quit_timeout');
+
+  // 2. 验证 cli.js persistent watch 参数与渲染层 triggerSmoothAccountSwitch / hasLiveRouteCapability 接线
+  const cliSrc = fs.readFileSync(path.join(__dirname, 'cli.js'), 'utf8');
+  assert.match(cliSrc, /relaunch:\s*isPersistent\s*\?\s*\(isRelaunch\s*&&\s*!isNoLaunch\)\s*:\s*isRelaunch/, 'persistent watch 仅在显式 --relaunch 且非 --no-launch 时开放启动期重开');
+
+  const rendererSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'main.js'), 'utf8');
+  assert.match(rendererSrc, /'\/restart-host':\s*'restartHost'/, 'hasLiveRouteCapability 必须显式映射 /restart-host -> restartHost');
+  assert.match(rendererSrc, /const hasLiveRestart = !hasIpcRestart && hasLiveHttpBridge\(\) && hasLiveRouteCapability\('\/restart-host'\)/, '免改盘手动切号仅在 live-host 声明 restartHost 能力时才自动调用 /restart-host');
+  assert.match(rendererSrc, /await invokeRestartHostApi\(\)/, '免改盘手动切号接续重启应统一通过 invokeRestartHostApi 触发 /restart-host');
+
+  // 3. 验证 ensureLiveBridgeIfNeeded 不会复用无 restartHost 能力的旧 live-host，且控制令牌只放环境变量不进命令行参数
+  const stateDirBridge = path.join(tmpDir, 'bridge-state');
+  fs.mkdirSync(stateDirBridge, { recursive: true });
+  const oldInfoPath = path.join(stateDirBridge, '.live-session.json');
+  const pkgVerNow = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version;
+  fs.writeFileSync(oldInfoPath, JSON.stringify({
+    pid: process.pid,
+    port: 61901,
+    token: 'old-live-tok',
+    origin: 'https://127.0.0.1:56910',
+    origins: ['https://127.0.0.1:56910'],
+    cdpPort: 59610,
+    version: pkgVerNow,
+    hasQuota: true,
+    capabilities: ['scan', 'quota', 'rehydrate']
+  }));
+  let spawnedArgs = null;
+  let spawnedEnv = null;
+  const bridgeRes = await cli.ensureLiveBridgeIfNeeded({
+    running: true,
+    pageFound: true,
+    cdpPort: 59610,
+    origin: 'https://127.0.0.1:56910',
+    origins: ['https://127.0.0.1:56910'],
+    hasIpcBridge: false
+  }, {
+    stateDir: stateDirBridge,
+    port: 59610,
+    watchControl: {
+      url: 'http://127.0.0.1:59999/restart-host',
+      token: 'secret-watch-ctrl-token-xyz',
+      pid: process.pid,
+      mode: 'persistent'
+    },
+    _probeLiveHost: async (cand) => ({
+      ok: true,
+      backendVersion: pkgVerNow,
+      cdpPort: 59610,
+      origins: ['https://127.0.0.1:56910'],
+      capabilities: cand.token === 'old-live-tok'
+        ? { scan: true, quota: true, rehydrate: true, restartHost: false }
+        : { scan: true, quota: true, rehydrate: true, restartHost: true }
+    }),
+    _spawn: (execPath, args, opts) => {
+      spawnedArgs = [...args];
+      spawnedEnv = { ...(opts?.env || {}) };
+      const stampIdx = args.indexOf('--stamp');
+      if (stampIdx >= 0 && args[stampIdx + 1]) {
+        fs.writeFileSync(args[stampIdx + 1], JSON.stringify({
+          pid: process.pid,
+          port: 61902,
+          token: 'new-live-tok',
+          origin: 'https://127.0.0.1:56910',
+          origins: ['https://127.0.0.1:56910'],
+          cdpPort: 59610,
+          watchPid: process.pid,
+          watchMode: 'persistent',
+          version: pkgVerNow,
+          hasQuota: true,
+          capabilities: ['scan', 'quota', 'rehydrate', 'restartHost']
+        }));
+      }
+      return { pid: process.pid, unref() {} };
+    }
+  });
+  assert.equal(bridgeRes.ready, true);
+  assert.equal(bridgeRes.reused, false, '当 watch 具备受控重启能力时，不得复用 restartHost=false 的旧 live-host');
+  assert.equal(spawnedEnv.AG_LIVE_WATCH_CTRL_TOKEN, 'secret-watch-ctrl-token-xyz', 'watch 控制令牌必须经由子进程环境变量传递');
+  assert.equal(spawnedArgs.some(a => String(a).includes('secret-watch-ctrl-token-xyz')), false, 'watch 控制令牌严禁出现在命令行 argv 中');
+  const persistedStampRaw = fs.readFileSync(oldInfoPath, 'utf8');
+  assert.equal(persistedStampRaw.includes('secret-watch-ctrl-token-xyz'), false, 'watch 控制令牌严禁写入 .live-session.json');
+
+  // 4. 非 persistent 普通 watch：受控重启期间不误判为 window_closed；重连恢复后遇到用户主动退出才按 window_closed 清理退出
+  const stateDirNormal = path.join(tmpDir, 'normal-watch-state');
+  let normalPhase = 'v1'; // v1 -> quitting -> v2 -> user_quit
+  let normalQuitCount = 0;
+  let normalLaunchCount = 0;
+  let normalCtrlClient = null;
+  let normalTriggered = false;
+  let normalV2Ticks = 0;
+  const normalRes = await cli.runWatchDaemon({
+    stateDir: stateDirNormal,
+    customPath: fakeAsar,
+    platform: 'darwin',
+    persistent: false,
+    silent: true,
+    port: 59612,
+    pollIntervalMs: 15,
+    startupPollMs: 15,
+    launchPollMs: 15,
+    launchTimeoutMs: 2000,
+    quitPollMs: 10,
+    quitTimeoutMs: 1000,
+    restartDispatchDelayMs: 0,
+    maxConsecutiveMisses: 2,
+    maxCycles: 30,
+    handleSignals: false,
+    _hostTarget: targetObj,
+    _isPortFree: async () => true,
+    _isHostRunning: async () => normalPhase === 'v1' || normalPhase === 'v2',
+    _quitHost: async () => { normalQuitCount++; normalPhase = 'quitting'; },
+    _stopLiveBridge: async () => ({ stopped: true, pid: 72001 }),
+    _launchHost: async (target, port) => {
+      normalLaunchCount++;
+      normalPhase = 'v2';
+      return { launchMethod: 'direct_binary', execPath: target.execPath, args: [`--remote-debugging-port=${port}`], pid: 62002 };
+    },
+    onWatchControlReady: (ctrl) => {
+      normalCtrlClient = liveHost.createWatchRestartClient({
+        controlUrl: ctrl.url,
+        controlToken: ctrl.token,
+        watchPid: ctrl.pid,
+        watchMode: ctrl.mode
+      });
+    },
+    _discoverWindow: async () => {
+      if (normalPhase === 'v1') {
+        return { running: true, cdpEnabled: true, cdpPort: 59612, pageFound: true, active: false, origin: 'https://127.0.0.1:56912', origins: ['https://127.0.0.1:56912'], hasIpcBridge: false };
+      }
+      if (normalPhase === 'v2') {
+        normalV2Ticks++;
+        if (normalV2Ticks >= 3) {
+          normalPhase = 'user_quit';
+          return { running: false, cdpEnabled: false, pageFound: false };
+        }
+        return { running: true, cdpEnabled: true, cdpPort: 59612, pageFound: true, active: normalV2Ticks > 1, version: normalV2Ticks > 1 ? pkgVerNow : null, origin: 'https://127.0.0.1:56913', origins: ['https://127.0.0.1:56913'], hasIpcBridge: false };
+      }
+      return { running: false, cdpEnabled: false, pageFound: false };
+    },
+    _ensureBridge: async () => ({ ready: true, backendSource: 'live-host', backendVersion: pkgVerNow, liveInfo: { port: 60612, token: 'tok-normal' } }),
+    _hotInject: async () => {
+      if (!normalTriggered && normalCtrlClient) {
+        normalTriggered = true;
+        await normalCtrlClient.requestRestart({ trigger: 'manual_switch', preferredCdpPort: 59612 });
+      }
+      return { ok: true, injectedCount: 1, windowCount: 1 };
+    },
+    _injectRuntimeI18n: async () => ({ ok: true, injectedCount: 0, skippedCount: 0, targetCount: 0 })
+  });
+  assert.equal(normalQuitCount, 1);
+  assert.equal(normalLaunchCount, 1);
+  assert.equal(normalRes.controlledRestartCount, 1);
+  assert.equal(normalRes.exitReason, 'window_closed', '普通 watch 完成受控重启并恢复后，用户主动退出仍须遵守 window_closed 语义');
+});

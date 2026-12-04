@@ -35,6 +35,25 @@ const { getStateDir, findAsarPath, builtinAsar } = require('./asar-engine');
 const { PROJECT_VERSION, getHostCoreBuildId } = require('./modules-config');
 const { compareVersions } = require('./meter-core');
 
+function compareHostSemver(vA, vB) {
+  const parse = (raw) => {
+    const m = String(raw || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)/);
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+  };
+  const a = parse(vA);
+  const b = parse(vB);
+  if (!a || !b) return null;
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;
+  }
+  return 0;
+}
+
+function isLiveHostTargetVersionAtLeast(currentVersion, targetVersion = '2.34.0') {
+  const cmp = compareHostSemver(currentVersion, targetVersion);
+  return cmp !== null && cmp >= 0;
+}
+
 function resolveLiveHostTargetVersion() {
   const envVer = String(process.env.AG_HOST_VERSION || '').trim();
   if (envVer) return envVer;
@@ -230,6 +249,129 @@ function timingSafeTokenEqual(provided, expected) {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+function isLoopbackWatchControlUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  try {
+    const u = new URL(rawUrl.trim());
+    return u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost') && u.pathname === '/restart-host';
+  } catch {
+    return false;
+  }
+}
+
+function createWatchRestartClient({
+  controlUrl = '',
+  controlToken = '',
+  watchPid = null,
+  watchMode = null,
+  isPidAlive = null,
+  timeoutMs = 8000
+} = {}) {
+  const cleanUrl = typeof controlUrl === 'string' ? controlUrl.trim() : '';
+  const cleanToken = typeof controlToken === 'string' ? controlToken.trim() : '';
+  const cleanPid = Number.isInteger(Number(watchPid)) && Number(watchPid) > 0 ? Number(watchPid) : null;
+  const checkPidAlive = typeof isPidAlive === 'function'
+    ? isPidAlive
+    : (pid) => {
+        try {
+          process.kill(pid, 0);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+
+  const isAvailable = () => Boolean(
+    isLoopbackWatchControlUrl(cleanUrl) &&
+    cleanToken &&
+    cleanPid &&
+    checkPidAlive(cleanPid)
+  );
+
+  const requestRestart = (payload = {}) => new Promise((resolve) => {
+    if (!isAvailable()) {
+      resolve({
+        ok: false,
+        supported: false,
+        reason: 'live_mode_cannot_auto_restart',
+        error: '免改盘守护进程未运行或已断开，无法自动重启客户端'
+      });
+      return;
+    }
+    try {
+      const targetUrl = new URL(cleanUrl);
+      const bodyStr = JSON.stringify({
+        ...(payload && typeof payload === 'object' ? payload : {}),
+        watchMode: watchMode || null
+      });
+      const req = http.request({
+        hostname: targetUrl.hostname,
+        port: Number(targetUrl.port),
+        path: targetUrl.pathname,
+        method: 'POST',
+        agent: false,
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(bodyStr),
+          'X-AG-Watch-Token': cleanToken
+        }
+      }, (res) => {
+        let data = '';
+        res.setEncoding('utf8');
+        res.on('data', chunk => { data += chunk; });
+        res.on('end', () => {
+          try {
+            const parsed = JSON.parse(data || '{}');
+            if (parsed && typeof parsed === 'object') {
+              resolve(parsed);
+              return;
+            }
+          } catch { }
+          resolve({
+            ok: false,
+            supported: true,
+            reason: 'watch_control_invalid_response',
+            error: `守护进程重启控制通道返回异常响应 (HTTP ${res.statusCode || 0})`
+          });
+        });
+      });
+      req.setTimeout(timeoutMs, () => {
+        req.destroy();
+        resolve({
+          ok: false,
+          supported: true,
+          reason: 'watch_control_timeout',
+          error: '等待守护进程确认受控重启超时'
+        });
+      });
+      req.on('error', (err) => {
+        resolve({
+          ok: false,
+          supported: false,
+          reason: 'watch_control_unreachable',
+          error: `无法连接守护进程重启控制通道: ${err?.message || '连接失败'}`
+        });
+      });
+      req.write(bodyStr);
+      req.end();
+    } catch (err) {
+      resolve({
+        ok: false,
+        supported: false,
+        reason: 'watch_control_error',
+        error: err?.message || '触发客户端受控重启失败'
+      });
+    }
+  });
+
+  return {
+    watchPid: cleanPid,
+    watchMode: watchMode || null,
+    isAvailable,
+    requestRestart
+  };
+}
+
 function createLiveRequestHandler({
   api,
   secret,
@@ -240,11 +382,35 @@ function createLiveRequestHandler({
   cdpPort = null,
   rootDir = __dirname,
   _injectRuntimeI18n = null,
-  _probeRuntimeI18n = null
+  _probeRuntimeI18n = null,
+  isHostRestartSupported = null,
+  requestHostRestart = null,
+  getOpenWindowCount = null,
+  resolveHostVersion = resolveLiveHostTargetVersion
 }) {
   let activeApplyUpdateCount = 0;
   let deferredShutdownRequested = false;
   const boundCdpPort = parseExplicitPort(cdpPort);
+  const checkHostRestartSupported = () => {
+    if (typeof requestHostRestart !== 'function') return false;
+    if (typeof isHostRestartSupported === 'function') {
+      try { return Boolean(isHostRestartSupported()); } catch { return false; }
+    }
+    return true;
+  };
+  const buildEffectiveCapabilities = () => ({
+    ...LIVE_CAPABILITIES,
+    restartHost: checkHostRestartSupported()
+  });
+  const resolveOpenWindowCount = () => {
+    if (typeof getOpenWindowCount === 'function') {
+      try {
+        const n = Number(getOpenWindowCount());
+        if (Number.isFinite(n) && n >= 1) return Math.floor(n);
+      } catch { }
+    }
+    return 1;
+  };
   const buildRuntimeI18nOpts = () => ({
     rootDir,
     stateDir: getStateDir(),
@@ -708,7 +874,7 @@ function createLiveRequestHandler({
             pid: process.pid,
             startedAt,
             cdpPort: boundCdpPort || null,
-            capabilities: { ...LIVE_CAPABILITIES },
+            capabilities: buildEffectiveCapabilities(),
             origins: Array.from(resolveAllowedSet())
           }));
           return;
@@ -821,7 +987,20 @@ function createLiveRequestHandler({
         }
         if (req.url === '/restart-host') {
           res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ ok: true, supported: false }));
+          if (!checkHostRestartSupported()) {
+            res.end(JSON.stringify({ ok: true, supported: false, reason: 'live_mode_cannot_auto_restart' }));
+            return;
+          }
+          try {
+            const restartOut = await requestHostRestart({
+              trigger: typeof request?.trigger === 'string' && request.trigger.trim() ? request.trigger.trim() : 'manual_restart',
+              reason: typeof request?.reason === 'string' && request.reason.trim() ? request.reason.trim() : 'restart_host',
+              preferredCdpPort: boundCdpPort || null
+            });
+            res.end(JSON.stringify(restartOut && typeof restartOut === 'object' ? restartOut : { ok: false, supported: true, error: '受控重启返回无效结果' }));
+          } catch (restartErr) {
+            res.end(JSON.stringify({ ok: false, supported: true, error: restartErr?.message || '触发受控重启失败' }));
+          }
           return;
         }
         if (req.url === '/token-history') {
@@ -929,12 +1108,43 @@ function createLiveRequestHandler({
             }
             const ov = syncedAccountsOverview || mgr.getOverviewState();
             if (!switchInFlight && !shouldSkipAutoSwitchEval && ov.autoSwitch?.enabled) {
-              const requiresClientRestart = compareVersions(resolveLiveHostTargetVersion(), '2.34.0') >= 0;
+              const hostVerNow = typeof resolveHostVersion === 'function' ? resolveHostVersion() : resolveLiveHostTargetVersion();
+              const requiresClientRestart = isLiveHostTargetVersionAtLeast(hostVerNow, '2.34.0');
+              const openWindowCount = resolveOpenWindowCount();
+              const hasRestartApi = checkHostRestartSupported();
+              const isGeneratingNow = request?.isGenerating === true;
+              const hasUnsavedDraft = request?.hasUnsavedDraft === true;
+              const canRestart = Boolean(
+                requiresClientRestart
+                && hasRestartApi
+                && !isGeneratingNow
+                && !hasUnsavedDraft
+                && openWindowCount <= 1
+              );
+              const blockedRestartReason = !requiresClientRestart
+                ? undefined
+                : (!hasRestartApi
+                  ? 'live_mode_cannot_auto_restart'
+                  : (isGeneratingNow
+                    ? 'generation_in_progress'
+                    : (hasUnsavedDraft
+                      ? 'unsaved_draft_present'
+                      : (openWindowCount > 1 ? 'multi_window_open' : undefined))));
+              const expectedActiveEmail = (trustCtx.email || activeDetectedEmail)
+                ? String(trustCtx.email || activeDetectedEmail).trim().toLowerCase()
+                : null;
+              const snapshotRuleSig = JSON.stringify({
+                poolKey: ov.autoSwitch?.poolKey || '',
+                windowKey: ov.autoSwitch?.windowKey || '',
+                metricMode: ov.autoSwitch?.metricMode || '',
+                thresholdPct: ov.autoSwitch?.thresholdPct ?? null,
+                candidates: Array.isArray(ov.autoSwitch?.candidates) ? ov.autoSwitch.candidates : []
+              });
               const evalSyncState = trustCtx.trusted
                 ? 'fresh'
                 : (trustCtx.syncState && trustCtx.syncState !== 'fresh' ? trustCtx.syncState : 'untrusted');
               accountSyncResult = await mgr.evaluateAutoSwitch({
-                activeEmail: trustCtx.email || activeDetectedEmail,
+                activeEmail: expectedActiveEmail,
                 activeSnapshot: resData?.snapshot || null,
                 syncState: evalSyncState,
                 autoQuotaEnabled: autoQuotaEnabledNow,
@@ -946,10 +1156,41 @@ function createLiveRequestHandler({
                   isBackground: request?.isBackground === true
                 }),
                 allowLiveCandidateRefresh: autoQuotaEnabledNow && directBackupQueryEnabledNow,
-                isGenerating: Boolean(request?.isGenerating),
-                hasUnsavedDraft: Boolean(request?.hasUnsavedDraft),
+                isGenerating: isGeneratingNow,
+                hasUnsavedDraft,
+                openWindowCount,
                 requiresClientRestart,
-                blockedRestartReason: requiresClientRestart ? 'live_mode_cannot_auto_restart' : undefined
+                blockedRestartReason,
+                preCommitCheck: async () => {
+                  const latestOv = mgr.getOverviewState();
+                  if (!latestOv?.autoSwitch?.enabled) {
+                    return { ok: false, deferred: true, reason: 'auto_switch_disabled', error: '自动切号已被关闭，取消切换' };
+                  }
+                  const latestRuleSig = JSON.stringify({
+                    poolKey: latestOv.autoSwitch?.poolKey || '',
+                    windowKey: latestOv.autoSwitch?.windowKey || '',
+                    metricMode: latestOv.autoSwitch?.metricMode || '',
+                    thresholdPct: latestOv.autoSwitch?.thresholdPct ?? null,
+                    candidates: Array.isArray(latestOv.autoSwitch?.candidates) ? latestOv.autoSwitch.candidates : []
+                  });
+                  if (latestRuleSig !== snapshotRuleSig) {
+                    return { ok: false, deferred: true, reason: 'rule_changed_before_commit', error: '自动切号规则已变更，已中止旧切换并回滚' };
+                  }
+                  if (expectedActiveEmail && latestOv.activeAccountEmail && String(latestOv.activeAccountEmail).trim().toLowerCase() !== expectedActiveEmail) {
+                    return { ok: false, deferred: true, reason: 'active_account_changed', error: '当前激活账号已发生变化，取消旧上下文切换' };
+                  }
+                  const latestWinCount = resolveOpenWindowCount();
+                  if (latestWinCount > 1) {
+                    return { ok: false, deferred: true, reason: 'multi_window_open', error: '检测到新打开的 Antigravity 窗口，已延后切号与重启' };
+                  }
+                  if (requiresClientRestart && !checkHostRestartSupported()) {
+                    return { ok: false, deferred: false, reason: 'live_mode_cannot_auto_restart', error: '免改盘守护进程已离线，当前无法自动重启客户端' };
+                  }
+                  return { ok: true };
+                },
+                restartClient: canRestart
+                  ? () => requestHostRestart({ trigger: 'auto_switch', reason: 'auto_switch', preferredCdpPort: boundCdpPort || null })
+                  : undefined
               });
               if (accountSyncResult && typeof accountSyncResult === 'object') {
                 accountSyncResult.overview = mgr.getOverviewState();
@@ -969,17 +1210,29 @@ function createLiveRequestHandler({
             void mgr.hydrateMissingAvatars({ limit: 4, allowRemoteFetch: false }).catch(() => { });
           }
           res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify(mgr.getOverviewState()));
+          res.end(JSON.stringify({
+            ...mgr.getOverviewState(),
+            openWindowCount: resolveOpenWindowCount()
+          }));
           return;
         }
         if (req.url === '/accounts-action') {
           const { getSharedAccountsManager, dispatchAccountsAction } = require('./meter-accounts');
           const targetOrigin = normalizeLoopbackOrigin(request?.origin) || reqOrigin;
           const mgr = getSharedAccountsManager({ origin: targetOrigin });
-          const requiresClientRestart = compareVersions(resolveLiveHostTargetVersion(), '2.34.0') >= 0;
+          const hostVerNow = typeof resolveHostVersion === 'function' ? resolveHostVersion() : resolveLiveHostTargetVersion();
+          const requiresClientRestart = isLiveHostTargetVersionAtLeast(hostVerNow, '2.34.0');
+          const hasRestartApi = checkHostRestartSupported();
+          const deferRestart = request?.deferRestart === true;
+          const canAutoRestart = Boolean(requiresClientRestart && hasRestartApi);
+          const restartClient = (!deferRestart && canAutoRestart)
+            ? () => requestHostRestart({ trigger: 'manual_switch', reason: 'account_switch', preferredCdpPort: boundCdpPort || null })
+            : undefined;
           const outRes = await dispatchAccountsAction(mgr, request || {}, {
+            restartClient,
             requiresClientRestart,
-            deferRestart: request?.deferRestart === true,
+            canAutoRestart,
+            deferRestart,
             allowManualRestartPending: true,
             persistOnVerifyMismatch: request?.persistOnVerifyMismatch !== false,
             fetchActiveHostSnapshot: async ({ force, manual }) => fetchQuotaSnapshotFromHost({
@@ -987,7 +1240,8 @@ function createLiveRequestHandler({
               force: Boolean(force),
               manual: manual !== false,
               source: manual !== false ? 'manual_account_refresh' : 'auto_poll'
-            })
+            }),
+            openWindowCount: resolveOpenWindowCount()
           });
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify(outRes));
@@ -1401,6 +1655,14 @@ async function startLiveHost() {
   const watchHostPid = Number.isInteger(hostPidRaw) && hostPidRaw > 0 ? hostPidRaw : null;
   const initialCdpPort = parseExplicitPort(process.env.AG_LIVE_CDP_PORT || getCliArgValue('--cdp-port'));
   let activeCdpPort = initialCdpPort;
+  let activeWindowCount = Math.max(1, currentOrigins.length);
+  const watchCtrlClient = createWatchRestartClient({
+    controlUrl: process.env.AG_LIVE_WATCH_CTRL_URL || '',
+    controlToken: process.env.AG_LIVE_WATCH_CTRL_TOKEN || '',
+    watchPid: process.env.AG_LIVE_WATCH_PID || null,
+    watchMode: process.env.AG_LIVE_WATCH_MODE || null
+  });
+  const hasWatchControlBinding = Boolean(watchCtrlClient.watchPid && isLoopbackWatchControlUrl(process.env.AG_LIVE_WATCH_CTRL_URL || '') && String(process.env.AG_LIVE_WATCH_CTRL_TOKEN || '').trim());
 
   let checkTimer = null;
   let server = null;
@@ -1441,7 +1703,10 @@ async function startLiveHost() {
     getAllowedOrigins: () => currentOrigins,
     onShutdown: shutdownGracefully,
     startedAt: LIVE_HOST_STARTED_AT,
-    cdpPort
+    cdpPort,
+    isHostRestartSupported: hasWatchControlBinding ? () => watchCtrlClient.isAvailable() : null,
+    requestHostRestart: hasWatchControlBinding ? (payload) => watchCtrlClient.requestRestart(payload) : null,
+    getOpenWindowCount: () => activeWindowCount
   }));
 
   const persistLiveStamp = (infoObj) => {
@@ -1452,6 +1717,10 @@ async function startLiveHost() {
   };
 
   server.listen(0, '127.0.0.1', () => {
+    const effectiveCaps = {
+      ...LIVE_CAPABILITIES,
+      restartHost: Boolean(hasWatchControlBinding && watchCtrlClient.isAvailable())
+    };
     const info = {
       port: server.address().port,
       token: secret,
@@ -1459,13 +1728,14 @@ async function startLiveHost() {
       origin: api.origin,
       origins: currentOrigins,
       ...(cdpPort ? { cdpPort } : {}),
+      ...(hasWatchControlBinding ? { watchPid: watchCtrlClient.watchPid, watchMode: watchCtrlClient.watchMode } : {}),
       version: PROJECT_VERSION,
       hostBuildId: LIVE_HOST_BUILD_ID,
       backendSource: 'live-host',
       hasQuota: true,
       hasRuntimeInfo: true,
       hasTurnState: true,
-      capabilities: Object.keys(LIVE_CAPABILITIES).filter(k => LIVE_CAPABILITIES[k]),
+      capabilities: Object.keys(effectiveCaps).filter(k => effectiveCaps[k]),
       startedAt: LIVE_HOST_STARTED_AT
     };
     liveSessionInfo = info;
@@ -1490,6 +1760,7 @@ async function startLiveHost() {
         activeCdpPort = cdpState.port;
       }
       if (cdpState.origins.length > 0) {
+        activeWindowCount = Math.max(1, Array.isArray(cdpState.pages) && cdpState.pages.length > 0 ? cdpState.pages.length : cdpState.origins.length);
         const nextOrigins = Array.from(new Set([...cdpState.origins, ...currentOrigins, ...envOrigins]));
         const originsChanged = nextOrigins.length !== currentOrigins.length || nextOrigins.some((o, i) => o !== currentOrigins[i]);
         currentOrigins = nextOrigins;
@@ -1538,12 +1809,13 @@ module.exports = {
   ALLOWED_ROUTES,
   LIVE_CAPABILITIES,
   LIVE_HOST_BUILD_ID,
+  isLiveHostTargetVersionAtLeast,
   buildLiveRuntimeModulesMeta,
+  createWatchRestartClient,
   createLiveRequestHandler,
   discoverCdpPageOrigins,
   parseInitialOriginsEnv,
   inspectLiveCdpState,
-  discoverCdpPageOrigins,
   isExternalWatchDaemonRunning,
   reinjectMissingCdpPagesIfNeeded,
   resolveLiveHostCdpPort,

@@ -2202,11 +2202,12 @@
       '/accounts-overview': 'accounts',
       '/accounts-action': 'accounts',
       '/check-update': 'checkUpdate',
-      '/apply-update': 'applyUpdate'
+      '/apply-update': 'applyUpdate',
+      '/restart-host': 'restartHost'
     };
     const key = map[routePath];
     if (!key) return true;
-    if (key === 'rehydrate' || key === 'autoguard') {
+    if (key === 'rehydrate' || key === 'autoguard' || key === 'restartHost') {
       if (!caps || typeof caps !== 'object') return false;
       return Array.isArray(caps) ? caps.includes(key) : caps[key] === true;
     }
@@ -2275,6 +2276,16 @@
         backendStatus.backendVersion = String(window.__AGContextMeterLive.version);
       }
       if (payloadOrRes?.pid) backendStatus.backendPid = payloadOrRes.pid;
+      if (payloadOrRes?.capabilities && typeof payloadOrRes.capabilities === 'object') {
+        if (typeof window !== 'undefined' && window.__AGContextMeterLive) {
+          window.__AGContextMeterLive.capabilities = payloadOrRes.capabilities;
+        }
+        if (typeof window === 'undefined' || typeof window.contextMeterAPI?.restartHost !== 'function') {
+          hostSupportsRestart = Array.isArray(payloadOrRes.capabilities)
+            ? payloadOrRes.capabilities.includes('restartHost')
+            : payloadOrRes.capabilities.restartHost === true;
+        }
+      }
     } else if (source === 'electron-ipc') {
       backendStatus.backendSource = 'electron-ipc';
       if (ver) {
@@ -37127,7 +37138,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
     if ((out?.pendingRestart || out?.restartPending) && !out?.officialManualSwitchRequired && !out?.nativeSignOutGuidance) {
       const pendingMsg = translateBackendText(out.message || out.error || t('accountsPage.switchOverlayRestarting'));
-      const canRestartNow = Boolean(out?.canAutoRestart && typeof window?.contextMeterAPI?.restartHost === 'function');
+      const hasIpcRestart = typeof window?.contextMeterAPI?.restartHost === 'function';
+      const hasLiveRestart = !hasIpcRestart && hasLiveHttpBridge() && hasLiveRouteCapability('/restart-host');
+      const canRestartNow = Boolean(out?.canAutoRestart && (hasIpcRestart || hasLiveRestart));
       if (canRestartNow) {
         if (accountSwitchRestartTriggered) {
           return { ...out, restartTriggered: false, duplicateRestartBlocked: true, overlayMode: 'restarting' };
@@ -37142,7 +37155,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         });
         showNativeSettingsToast(pendingMsg);
         try {
-          const restartRes = await window.contextMeterAPI.restartHost();
+          const restartRes = hasIpcRestart
+            ? await window.contextMeterAPI.restartHost()
+            : await invokeRestartHostApi();
           if (restartRes && (restartRes.ok === false || restartRes.supported === false)) {
             accountSwitchRestartTriggered = false;
             const restartErr = translateBackendText(restartRes.error || t('accountsPage.switchOverlayManual'));
