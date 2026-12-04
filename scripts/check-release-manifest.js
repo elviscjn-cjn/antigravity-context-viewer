@@ -21,6 +21,7 @@ const mandatoryRuntimeModules = [
   'meter-core.js',
   'meter-collector.js',
   'meter-storage.js',
+  'meter-task-quota.js',
   'meter-next-prompt.js'
 ];
 for (const file of mandatoryRuntimeModules) {
