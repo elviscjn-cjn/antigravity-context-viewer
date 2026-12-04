@@ -2270,20 +2270,21 @@ svg[hidden] {
   box-sizing: border-box;
 }
 .ag-cg-preview-fallback .ag-composer-glow-fallback-ring {
-  padding: var(--ag-cg-line-width, 1.7px);
+  padding: var(--ag-cg-line-width, 1.6px);
   background: var(--ag-cg-conic);
+  filter: brightness(var(--ag-cg-ring-brightness, 1.38)) saturate(var(--ag-cg-ring-saturate, 1.24));
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   mask-composite: exclude;
 }
 .ag-cg-preview-fallback .ag-composer-glow-fallback-halo {
-  inset: -8px;
-  padding: 10px;
-  border-radius: calc(var(--ag-cg-radius, 18px) + 8px);
+  inset: calc(var(--ag-cg-halo-inset, 5px) * -1);
+  padding: calc(var(--ag-cg-halo-inset, 5px) + 2px);
+  border-radius: calc(var(--ag-cg-radius, 18px) + var(--ag-cg-halo-inset, 5px));
   background: var(--ag-cg-conic);
-  filter: blur(var(--ag-cg-halo-blur, 12px));
-  opacity: var(--ag-cg-halo-opacity, 0.56);
+  filter: blur(var(--ag-cg-halo-blur, 6px)) brightness(var(--ag-cg-ring-brightness, 1.25)) saturate(var(--ag-cg-ring-saturate, 1.18));
+  opacity: var(--ag-cg-halo-opacity, 0.46);
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
@@ -7412,7 +7413,9 @@ svg[hidden] {
       periodSec: Number.isFinite(Number(src.periodSec)) ? Math.min(16, Math.max(0.8, Number(src.periodSec))) : 3.8,
       arcRatio: Number.isFinite(Number(src.arcRatio)) ? Math.min(0.85, Math.max(0.15, Number(src.arcRatio))) : 0.74,
       lineWidth: Number.isFinite(Number(src.lineWidth)) ? Math.min(4, Math.max(1, Number(src.lineWidth))) : 1.7,
-      glowIntensity: Number.isFinite(Number(src.glowIntensity)) ? Math.min(2, Math.max(0.0, Number(src.glowIntensity))) : 0.92
+      glowIntensity: Number.isFinite(Number(src.glowIntensity)) ? Math.min(2, Math.max(0.0, Number(src.glowIntensity))) : 0.92,
+      brightness: Number.isFinite(Number(src.brightness)) ? Math.min(2.2, Math.max(0.5, Number(src.brightness))) : 1.35,
+      sharpness: Number.isFinite(Number(src.sharpness)) ? Math.min(1.0, Math.max(0.0, Number(src.sharpness))) : 0.72
     };
   }
 
@@ -7546,6 +7549,28 @@ svg[hidden] {
         <div class="ag-ns-control ag-cg-range-wrap">
           <input type="range" id="ag-cg-speed" class="ag-cg-range" min="0.25" max="4.0" step="0.05" value="1.0" />
           <span id="ag-cg-val-speed" class="ag-cg-val">1.00x</span>
+        </div>
+      </div>
+
+      <div id="ag-cg-row-brightness" class="ag-ns-row" data-ag-cg-subcontrol-row="true">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" data-i18n="composerGlow.brightness.title">光效亮度</div>
+          <div class="ag-ns-row-desc" data-i18n="composerGlow.brightness.desc">调节核心彩色细线与贴边高光亮度，保留色彩层次不发白，范围 0.50 至 2.20 倍</div>
+        </div>
+        <div class="ag-ns-control ag-cg-range-wrap">
+          <input type="range" id="ag-cg-brightness" class="ag-cg-range" data-ag-cg-slider="brightness" min="0.50" max="2.20" step="0.05" value="1.35" />
+          <span id="ag-cg-val-brightness" class="ag-cg-val">1.35x</span>
+        </div>
+      </div>
+
+      <div id="ag-cg-row-sharpness" class="ag-ns-row" data-ag-cg-subcontrol-row="true">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" data-i18n="composerGlow.sharpness.title">边缘锐利度</div>
+          <div class="ag-ns-row-desc" data-i18n="composerGlow.sharpness.desc">控制核心线宽、边缘过渡与外晕收束程度，调高边界更清晰利落，范围 0 至 100%</div>
+        </div>
+        <div class="ag-ns-control ag-cg-range-wrap">
+          <input type="range" id="ag-cg-sharpness" class="ag-cg-range" data-ag-cg-slider="sharpness" min="0.00" max="1.00" step="0.05" value="0.72" />
+          <span id="ag-cg-val-sharpness" class="ag-cg-val">72%</span>
         </div>
       </div>
 
@@ -7987,6 +8012,22 @@ svg[hidden] {
       arcInp.disabled = arcDisabled;
     }
     if (arcVal) arcVal.textContent = Math.round(cfg.arcRatio * 100) + '%';
+
+    var brightInp = byId(root, 'ag-cg-brightness');
+    var brightVal = byId(root, 'ag-cg-val-brightness');
+    if (brightInp) {
+      if (root.activeElement !== brightInp) brightInp.value = String(cfg.brightness);
+      brightInp.disabled = disabledAll;
+    }
+    if (brightVal) brightVal.textContent = cfg.brightness.toFixed(2) + 'x';
+
+    var sharpInp = byId(root, 'ag-cg-sharpness');
+    var sharpVal = byId(root, 'ag-cg-val-sharpness');
+    if (sharpInp) {
+      if (root.activeElement !== sharpInp) sharpInp.value = String(cfg.sharpness);
+      sharpInp.disabled = disabledAll;
+    }
+    if (sharpVal) sharpVal.textContent = Math.round(cfg.sharpness * 100) + '%';
 
     var lwInp = byId(root, 'ag-cg-line-width');
     var lwVal = byId(root, 'ag-cg-val-line-width');
@@ -9037,6 +9078,26 @@ svg[hidden] {
       subpage: null,
       targetId: 'ag-cg-row-enabled',
       keywords: ['enable glow', '流光开关', '启用流光']
+    });
+    add({
+      id: 'composerGlow.brightness',
+      label: tx('composerGlow.brightness.title', '光效亮度'),
+      description: tx('composerGlow.brightness.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-brightness',
+      keywords: ['brightness', 'luminance', '亮度', '光效亮度', '高光', '提亮']
+    });
+    add({
+      id: 'composerGlow.sharpness',
+      label: tx('composerGlow.sharpness.title', '边缘锐利度'),
+      description: tx('composerGlow.sharpness.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-sharpness',
+      keywords: ['sharpness', 'crisp', 'edge', '锐利度', '边缘锐利度', '清晰', '外晕收束']
     });
     add({
       id: 'composerGlow.disableHalo',

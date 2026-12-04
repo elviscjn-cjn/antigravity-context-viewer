@@ -38,6 +38,8 @@
     arcRatio: Object.freeze({ min: 0.15, max: 0.85, step: 0.01 }),
     lineWidth: Object.freeze({ min: 1.0, max: 4.0, step: 0.1 }),
     glowIntensity: Object.freeze({ min: 0.0, max: 2.0, step: 0.02 }),
+    brightness: Object.freeze({ min: 0.5, max: 2.2, step: 0.05 }),
+    sharpness: Object.freeze({ min: 0.0, max: 1.0, step: 0.05 }),
     weight: Object.freeze({ min: 0, max: 100, step: 1 })
   });
 
@@ -52,7 +54,9 @@
     periodSec: 3.8,
     arcRatio: 0.74,
     lineWidth: 1.7,
-    glowIntensity: 0.92
+    glowIntensity: 0.92,
+    brightness: 1.35,
+    sharpness: 0.72
   });
 
   function clampNum(val, min, max, fallback, decimals = null) {
@@ -209,6 +213,20 @@
       COMPOSER_GLOW_DEFAULTS.glowIntensity,
       2
     );
+    const brightness = clampNum(
+      src.brightness,
+      COMPOSER_GLOW_BOUNDS.brightness.min,
+      COMPOSER_GLOW_BOUNDS.brightness.max,
+      COMPOSER_GLOW_DEFAULTS.brightness,
+      2
+    );
+    const sharpness = clampNum(
+      src.sharpness,
+      COMPOSER_GLOW_BOUNDS.sharpness.min,
+      COMPOSER_GLOW_BOUNDS.sharpness.max,
+      COMPOSER_GLOW_DEFAULTS.sharpness,
+      2
+    );
 
     return {
       enabled,
@@ -226,12 +244,57 @@
       periodSec,
       arcRatio,
       lineWidth,
-      glowIntensity
+      glowIntensity,
+      brightness,
+      sharpness
     };
   }
 
   function createDefaultComposerGlowConfig() {
     return normalizeComposerGlowConfig(COMPOSER_GLOW_DEFAULTS);
+  }
+
+  /**
+   * 计算与 WebGL 着色器及 CSS 回退同源的光学剖面参数，供渲染和单测核验使用。
+   */
+  function computeComposerGlowOpticalProfile(rawCfg, isLight = false) {
+    const cfg = normalizeComposerGlowConfig(rawCfg);
+    const sharp = cfg.sharpness;
+    const bright = cfg.brightness;
+    const effHalo = cfg.disableHalo ? 0 : cfg.glowIntensity;
+    const coreHalfCss = Math.min(2.4, Math.max(0.38, cfg.lineWidth * (0.68 + (0.40 - 0.68) * sharp)));
+    const aaEdgeCss = 1.65 + (0.34 - 1.65) * sharp;
+    const rimSpreadCss = 3.4 + (0.95 - 3.4) * sharp;
+    const sharpSpreadScale = 1.55 + (0.34 - 1.55) * sharp;
+    const haloRatio = effHalo / 0.92;
+    const ratioClamped = Math.min(1, Math.max(0, haloRatio));
+    const hiBoost = Math.max(1, Math.min(haloRatio, 1.35));
+    const tightSpreadCss = effHalo > 0.001 ? (3.2 + (8.0 - 3.2) * ratioClamped) * hiBoost * sharpSpreadScale : 0;
+    const wideSpreadCss = effHalo > 0.001 ? (7.2 + (22.0 - 7.2) * ratioClamped) * hiBoost * sharpSpreadScale : 0;
+    const innerSpreadCss = 2.6 + (0.72 - 2.6) * sharp;
+    const cssLineWidthPx = Math.min(4.2, Math.max(1.0, Math.round(cfg.lineWidth * (1.16 - sharp * 0.30) * 100) / 100));
+    const cssRingBrightness = Math.min(1.85, Math.max(0.60, Math.round((0.82 + bright * 0.42) * 100) / 100));
+    const cssRingSaturate = Math.min(1.65, Math.max(1.0, Math.round((1.05 + Math.max(0, bright - 0.8) * 0.35) * 100) / 100));
+    const cssHaloBlurPx = effHalo <= 0.001 ? 0 : Math.max(1.8, Math.min(18, Math.round(((2.8 + effHalo * 7.6) * (1.42 - sharp * 1.04)) * 10) / 10));
+    const cssHaloInsetPx = effHalo <= 0.001 ? 0 : Math.max(2.0, Math.min(11, Math.round(((2.8 + effHalo * 4.4) * (1.30 - sharp * 0.85)) * 10) / 10));
+    const cssHaloOpacity = effHalo <= 0.001 ? 0 : Math.min(0.92, Math.max(0.06, Math.round(((isLight ? 0.30 : 0.54) * effHalo * (0.72 + bright * 0.24) * (1.14 - sharp * 0.34)) * 100) / 100));
+    return {
+      brightness: bright,
+      sharpness: sharp,
+      effHalo,
+      coreHalfCss,
+      aaEdgeCss,
+      rimSpreadCss,
+      tightSpreadCss,
+      wideSpreadCss,
+      innerSpreadCss,
+      cssLineWidthPx,
+      cssRingBrightness,
+      cssRingSaturate,
+      cssHaloBlurPx,
+      cssHaloInsetPx,
+      cssHaloOpacity
+    };
   }
 
   function buildSpectrumGradientCss(rawWeights) {
@@ -277,6 +340,8 @@
     uniform float uMode;            // 0=comet 流光彗星, 1=ring 整圈流光, 2=breathe 轻呼吸光晕
     uniform float uCoreWidth;       // 灯丝线宽（物理像素）
     uniform float uBloomIntensity;  // 外晕强度系数
+    uniform float uBrightness;      // 核心细线与贴边高光亮度 (0.50..2.20)
+    uniform float uSharpness;       // 边缘锐利度 (0.00..1.00)
     uniform float uVisibility;      // 整体可见度 [0, 1]
     uniform float uIsLight;         // 0=深色, 1=浅色
     uniform float uReducedMotion;   // 0=正常动效, 1=减弱动效静态柔和微光
@@ -421,9 +486,10 @@
       return vec4(col * env, env);
     }
 
-    // 5. 9-Tap 随距离扩散的二维各向同性高斯外晕
-    vec4 sampleDiffusedLight(float s, float outerSdfCss) {
-      float sigma = 0.006 + max(outerSdfCss, 0.0) * 0.00155;
+    // 5. 9-Tap 随距离扩散的二维各向同性高斯外晕（随锐利度收紧切向扩散）
+    vec4 sampleDiffusedLight(float s, float outerSdfCss, float sharpNorm) {
+      float tangScale = mix(1.05, 0.44, sharpNorm);
+      float sigma = (0.005 + max(outerSdfCss, 0.0) * 0.00145) * tangScale;
       vec4 acc = vec4(0.0);
       float wSum = 0.0;
 
@@ -448,10 +514,11 @@
       vec2 fragPx = vec2(gl_FragCoord.x, uResolution.y - gl_FragCoord.y);
       vec2 p = fragPx - uResolution * 0.5;
       vec2 halfBox = uBoxSize * 0.5;
+      float safeR = clamp(uRadius, 1.0, max(1.0, min(halfBox.x, halfBox.y) - 1.0));
 
-      float dPx = sdRoundedBox(p, halfBox, uRadius);
+      float dPx = sdRoundedBox(p, halfBox, safeR);
       float dCss = dPx / uDpr;
-      float s = boxArcParam(p, halfBox, uRadius);
+      float s = boxArcParam(p, halfBox, safeR);
 
       // 画布边缘平滑归零（真实输入框默认最后 48 CSS px）
       float edgeDistCss = min(
@@ -466,18 +533,30 @@
         return;
       }
 
+      float sharpNorm = clamp(uSharpness, 0.0, 1.0);
+      float bright = clamp(uBrightness, 0.5, 2.2);
+
       vec4 sharp = evalBorderLight(s);
       float haloGain = max(0.0, uBloomIntensity);
-      vec4 diffused = haloGain > 0.001 ? sampleDiffusedLight(s, dCss) : sharp;
+      vec4 diffused = haloGain > 0.001 ? sampleDiffusedLight(s, dCss, sharpNorm) : sharp;
 
       float absD = abs(dCss);
 
-      // Layer 1: 高光灯丝芯（去除光晕或外晕为 0 时仍保持纯净锐利的光线）
-      float coreSigma = max(0.62, (uCoreWidth / uDpr) * 0.56);
-      float core = exp(-(absD * absD) / (2.0 * coreSigma * coreSigma));
+      // Layer 1: 平顶抗锯齿高光灯丝芯（高锐利度清晰利落、无锯齿、转角连续、无双线）
+      float baseLineCss = uCoreWidth / uDpr;
+      float coreHalf = clamp(baseLineCss * mix(0.68, 0.40, sharpNorm), 0.38, 2.4);
+      float aaEdge = max(0.58 / uDpr, mix(1.65, 0.34, sharpNorm));
+      float core = 1.0 - smoothstep(max(0.0, coreHalf - aaEdge * 0.35), coreHalf + aaEdge, absD);
 
-      // Layer 2 & 3: 紧致内外晕与宽幅柔和外晕
-      // 随外晕强度动态收紧扩散半径，避免低强度时仍浮现宽大发散的雾边；当 haloGain == 0 时彻底清零
+      // Layer 1.5: 贴边高光带（从 dCss=0 单调向外衰减，无缝衔接灯丝芯且不照亮输入框内部）
+      float rimSpread = mix(3.4, 0.95, sharpNorm);
+      float rimInnerSpread = mix(1.4, 0.45, sharpNorm);
+      float rim = (dCss >= 0.0)
+        ? exp(-dCss / rimSpread) * canvasEdgeFade
+        : exp(dCss / rimInnerSpread) * (uIsLight > 0.5 ? 0.14 : 0.22);
+      rim *= (0.42 + 0.16 * sharpNorm);
+
+      // Layer 2 & 3: 紧致外晕与宽幅柔晕（随锐利度与外晕强度同步收紧，保证 d>=0 单调递减无暗沟）
       float tightHalo = 0.0;
       float wideBloom = 0.0;
       float wideGain = 0.0;
@@ -485,58 +564,71 @@
         float haloRatio = haloGain / 0.92;
         float ratioClamped = clamp(haloRatio, 0.0, 1.0);
         float hiBoost = max(1.0, min(haloRatio, 1.35));
-        float tightSpread = mix(3.8, 9.2, ratioClamped) * hiBoost;
-        float innerSpread = mix(3.2, 5.8, ratioClamped);
-        float wideSpread = mix(8.0, 24.0, ratioClamped) * hiBoost;
-        float outerLimit = mix(42.0, 118.0, ratioClamped) * hiBoost;
+        float sharpSpreadScale = mix(1.55, 0.34, sharpNorm);
+        float tightSpread = mix(3.2, 8.0, ratioClamped) * hiBoost * sharpSpreadScale;
+        float innerSpread = mix(2.6, 0.72, sharpNorm);
+        float wideSpread = mix(7.2, 22.0, ratioClamped) * hiBoost * sharpSpreadScale;
+        float outerLimit = mix(38.0, 114.0, ratioClamped) * hiBoost * mix(1.15, 0.55, sharpNorm);
 
         tightHalo = (dCss >= 0.0)
           ? exp(-dCss / tightSpread) * canvasEdgeFade
-          : exp(dCss / innerSpread) * (uIsLight > 0.5 ? 0.12 : 0.22);
+          : exp(dCss / innerSpread) * (uIsLight > 0.5 ? 0.05 : 0.10) * mix(1.0, 0.25, sharpNorm);
 
-        float sdfOuterWindow = pow(clamp(1.0 - max(dCss, 0.0) / outerLimit, 0.0, 1.0), 2.15);
+        float sdfOuterWindow = pow(clamp(1.0 - max(dCss, 0.0) / max(8.0, outerLimit), 0.0, 1.0), 2.15);
         wideBloom = (dCss >= 0.0)
-          ? exp(-dCss / wideSpread) * smoothstep(-1.0, 2.8, dCss) * sdfOuterWindow * canvasEdgeFade
+          ? exp(-dCss / wideSpread) * sdfOuterWindow * canvasEdgeFade
           : 0.0;
 
-        // 低强度区间压低宽雾权重，实现「线条加一点点精致微晕」，高强度时保留饱满宽光晕
-        wideGain = pow(ratioClamped, 1.45) * max(1.0, haloRatio) * 0.92;
+        wideGain = pow(ratioClamped, 1.45) * max(1.0, haloRatio) * 0.92 * mix(1.28, 0.20, sharpNorm);
       }
 
-      vec3 coreLin = mix(sharp.rgb, vec3(sharp.a), 0.26 * core);
+      // 高亮保色：限制混白比例并随亮度收紧，防止高亮度整圈发白
+      float whiteMix = mix(0.10, 0.035, clamp((bright - 1.0) / 1.2, 0.0, 1.0)) * core;
+      vec3 coreLin = mix(sharp.rgb, vec3(sharp.a), whiteMix);
 
       if (uIsLight < 0.5) {
-        // 深色主题：光学加色 (配合 mix-blend-mode: screen)
+        // 深色主题：光学加色 + 等比例标量色调映射，提亮同时严格保留红黄绿蓝色相纯度
+        float coreGain = (1.35 + 0.22 * sharpNorm) * bright;
+        float rimGain = 0.54 * bright * (0.72 + 0.28 * clamp(haloGain, 0.0, 1.0));
+        float haloBrightMod = mix(0.84, 1.16, clamp((bright - 0.5) / 1.7, 0.0, 1.0));
         vec3 lightLin =
-          coreLin      * (core * 1.18) +
-          diffused.rgb * (tightHalo * 0.42 * haloGain) +
-          diffused.rgb * (wideBloom * 0.24 * wideGain);
+          coreLin      * (core * coreGain) +
+          sharp.rgb    * (rim * rimGain) +
+          diffused.rgb * (tightHalo * 0.36 * haloGain * haloBrightMod) +
+          diffused.rgb * (wideBloom * 0.20 * wideGain);
 
         lightLin *= uVisibility;
 
-        vec3 mapped = lightLin / (1.0 + lightLin * 0.26);
-        float peakMapped = max(mapped.r, max(mapped.g, mapped.b));
+        float lumMax = max(lightLin.r, max(lightLin.g, lightLin.b));
+        float mappedMax = lumMax / (1.0 + lumMax * 0.20);
+        vec3 mapped = lumMax > 0.00001 ? lightLin * (mappedMax / lumMax) : vec3(0.0);
+        float peakMapped = mappedMax;
         float edgeSmooth = canvasEdgeFade * canvasEdgeFade;
         float lowTail = smoothstep(0.0008, 0.012, peakMapped);
         float ditherMask = smoothstep(0.002, 0.018, peakMapped) * edgeSmooth;
         vec3 srgb = toSRGB(mapped) * edgeSmooth * lowTail + triDither(gl_FragCoord.xy) * ditherMask;
         gl_FragColor = vec4(clamp(srgb, 0.0, 1.0), 1.0);
       } else {
-        // 浅色主题：洁净透明混合，无暗色底板
-        float tightW = tightHalo * 0.28 * haloGain;
-        float wideW = wideBloom * 0.14 * wideGain;
+        // 浅色主题：洁净高饱和透明混合，清晰鲜艳且无暗色底板
+        float tightW = tightHalo * 0.26 * haloGain;
+        float wideW = wideBloom * 0.12 * wideGain;
+        float coreAlphaGain = clamp(0.76 + 0.22 * bright + 0.06 * sharpNorm, 0.60, 1.0);
+        float rimAlpha = rim * 0.30 * clamp(bright * 0.85, 0.45, 1.35);
         float alpha = clamp(
-          (core * 0.92 * sharp.a + (tightW + wideW) * diffused.a) * uVisibility,
+          ((core * coreAlphaGain + rimAlpha) * sharp.a + (tightW + wideW) * diffused.a) * uVisibility,
           0.0, 1.0
         );
         if (alpha <= 0.0015) {
           gl_FragColor = vec4(0.0);
           return;
         }
-        float haloMix = tightHalo * 0.45 * haloGain + wideBloom * 0.30 * wideGain;
-        vec3 colLin = (coreLin * core + diffused.rgb * haloMix)
-          / max(0.001, core * sharp.a + haloMix * diffused.a);
-        vec3 srgb = toSRGB(colLin) + triDither(gl_FragCoord.xy) * smoothstep(0.003, 0.03, alpha);
+        float coreWeight = (core * (1.05 + 0.20 * bright) + rim * 0.42 * bright);
+        float haloMix = tightHalo * 0.40 * haloGain + wideBloom * 0.24 * wideGain;
+        vec3 colLin = (sharp.rgb * coreWeight + diffused.rgb * haloMix)
+          / max(0.001, coreWeight * sharp.a + haloMix * diffused.a);
+        // 浅色底轻微保色增强，避免高亮度发灰发白
+        vec3 vividLin = mix(colLin, pow(max(colLin, vec3(0.0)), vec3(0.92)), clamp((bright - 0.8) * 0.32, 0.0, 0.38));
+        vec3 srgb = toSRGB(vividLin) + triDither(gl_FragCoord.xy) * smoothstep(0.003, 0.03, alpha);
         gl_FragColor = vec4(clamp(srgb, 0.0, 1.0), alpha);
       }
     }
@@ -594,20 +686,21 @@
         box-sizing: border-box;
       }
       .ag-composer-glow-fallback-ring {
-        padding: var(--ag-cg-line-width, 1.7px);
+        padding: var(--ag-cg-line-width, 1.6px);
         background: var(--ag-cg-conic);
+        filter: brightness(var(--ag-cg-ring-brightness, 1.38)) saturate(var(--ag-cg-ring-saturate, 1.24));
         -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
         -webkit-mask-composite: xor;
         mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
         mask-composite: exclude;
       }
       .ag-composer-glow-fallback-halo {
-        inset: -8px;
-        padding: 10px;
-        border-radius: calc(var(--ag-cg-radius, 16px) + 8px);
+        inset: calc(var(--ag-cg-halo-inset, 5px) * -1);
+        padding: calc(var(--ag-cg-halo-inset, 5px) + 2px);
+        border-radius: calc(var(--ag-cg-radius, 16px) + var(--ag-cg-halo-inset, 5px));
         background: var(--ag-cg-conic);
-        filter: blur(var(--ag-cg-halo-blur, 12px));
-        opacity: var(--ag-cg-halo-opacity, 0.56);
+        filter: blur(var(--ag-cg-halo-blur, 6px)) brightness(var(--ag-cg-ring-brightness, 1.25)) saturate(var(--ag-cg-ring-saturate, 1.18));
+        opacity: var(--ag-cg-halo-opacity, 0.46);
         -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
         -webkit-mask-composite: xor;
         mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
@@ -1122,6 +1215,8 @@
           uMode: gl.getUniformLocation(glProgram, 'uMode'),
           uCoreWidth: gl.getUniformLocation(glProgram, 'uCoreWidth'),
           uBloomIntensity: gl.getUniformLocation(glProgram, 'uBloomIntensity'),
+          uBrightness: gl.getUniformLocation(glProgram, 'uBrightness'),
+          uSharpness: gl.getUniformLocation(glProgram, 'uSharpness'),
           uVisibility: gl.getUniformLocation(glProgram, 'uVisibility'),
           uIsLight: gl.getUniformLocation(glProgram, 'uIsLight'),
           uReducedMotion: gl.getUniformLocation(glProgram, 'uReducedMotion'),
@@ -1201,9 +1296,8 @@
 
       const conic = buildConicFallbackGradientCss(cfg.weights);
       const effectivePeriod = instState.sendActive ? Math.max(0.55, cfg.periodSec / 3.2) : cfg.periodSec;
-      const effHalo = cfg.disableHalo ? 0 : cfg.glowIntensity;
-      const haloOpacity = effHalo <= 0.001 ? 0 : Math.min(0.92, Math.max(0.08, (isLight ? 0.34 : 0.58) * effHalo));
-      const haloBlurPx = effHalo <= 0.001 ? 0 : Math.max(4, Math.min(16, 4 + effHalo * 8.5));
+      const opt = computeComposerGlowOpticalProfile(cfg, isLight);
+      const effHalo = opt.effHalo;
 
       fallbackEl.style.display = 'block';
       fallbackEl.style.left = `${Math.round(r.left * 10) / 10}px`;
@@ -1214,10 +1308,13 @@
       fallbackEl.style.opacity = String(Math.max(0, Math.min(1, instState.visibility)));
       fallbackEl.style.setProperty('--ag-cg-conic', conic);
       fallbackEl.style.setProperty('--ag-cg-radius', `${r.radius}px`);
-      fallbackEl.style.setProperty('--ag-cg-line-width', `${cfg.lineWidth}px`);
+      fallbackEl.style.setProperty('--ag-cg-line-width', `${opt.cssLineWidthPx}px`);
+      fallbackEl.style.setProperty('--ag-cg-ring-brightness', opt.cssRingBrightness.toFixed(2));
+      fallbackEl.style.setProperty('--ag-cg-ring-saturate', opt.cssRingSaturate.toFixed(2));
       fallbackEl.style.setProperty('--ag-cg-period', `${effectivePeriod.toFixed(2)}s`);
-      fallbackEl.style.setProperty('--ag-cg-halo-opacity', haloOpacity.toFixed(2));
-      fallbackEl.style.setProperty('--ag-cg-halo-blur', `${haloBlurPx.toFixed(1)}px`);
+      fallbackEl.style.setProperty('--ag-cg-halo-inset', `${opt.cssHaloInsetPx.toFixed(1)}px`);
+      fallbackEl.style.setProperty('--ag-cg-halo-opacity', opt.cssHaloOpacity.toFixed(2));
+      fallbackEl.style.setProperty('--ag-cg-halo-blur', `${opt.cssHaloBlurPx.toFixed(1)}px`);
       if (fallbackHaloEl) {
         fallbackHaloEl.style.display = effHalo <= 0.001 ? 'none' : '';
       }
@@ -1587,6 +1684,8 @@
         gl.uniform1f(uniforms.uMode, modeVal);
         gl.uniform1f(uniforms.uCoreWidth, coreW * dpr);
         gl.uniform1f(uniforms.uBloomIntensity, bloomInt);
+        if (uniforms.uBrightness) gl.uniform1f(uniforms.uBrightness, cfg.brightness);
+        if (uniforms.uSharpness) gl.uniform1f(uniforms.uSharpness, cfg.sharpness);
         gl.uniform1f(uniforms.uVisibility, vis);
         gl.uniform1f(uniforms.uIsLight, getIsLightTheme() ? 1.0 : 0.0);
         gl.uniform1f(uniforms.uReducedMotion, reduced ? 1.0 : 0.0);
@@ -2324,6 +2423,8 @@
           uMode: gl.getUniformLocation(glProgram, 'uMode'),
           uCoreWidth: gl.getUniformLocation(glProgram, 'uCoreWidth'),
           uBloomIntensity: gl.getUniformLocation(glProgram, 'uBloomIntensity'),
+          uBrightness: gl.getUniformLocation(glProgram, 'uBrightness'),
+          uSharpness: gl.getUniformLocation(glProgram, 'uSharpness'),
           uVisibility: gl.getUniformLocation(glProgram, 'uVisibility'),
           uIsLight: gl.getUniformLocation(glProgram, 'uIsLight'),
           uReducedMotion: gl.getUniformLocation(glProgram, 'uReducedMotion'),
@@ -2372,9 +2473,8 @@
       }
       const conic = buildConicFallbackGradientCss(config.weights);
       const effPeriod = pState.sendActive ? Math.max(0.55, config.periodSec / 3.2) : config.periodSec;
-      const effHalo = config.disableHalo ? 0 : config.glowIntensity;
-      const haloOpacity = effHalo <= 0.001 ? 0 : Math.min(0.92, Math.max(0.08, (isLightTheme ? 0.34 : 0.58) * effHalo));
-      const haloBlurPx = effHalo <= 0.001 ? 0 : Math.max(4, Math.min(16, 4 + effHalo * 8.5));
+      const opt = computeComposerGlowOpticalProfile(config, isLightTheme);
+      const effHalo = opt.effHalo;
       fallbackEl.style.display = 'block';
       fallbackEl.style.left = `${pState.left}px`;
       fallbackEl.style.top = `${pState.top}px`;
@@ -2384,10 +2484,13 @@
       fallbackEl.style.opacity = String(Math.max(0, Math.min(1, pState.visibility)));
       fallbackEl.style.setProperty('--ag-cg-conic', conic);
       fallbackEl.style.setProperty('--ag-cg-radius', `${pState.radius}px`);
-      fallbackEl.style.setProperty('--ag-cg-line-width', `${config.lineWidth}px`);
+      fallbackEl.style.setProperty('--ag-cg-line-width', `${opt.cssLineWidthPx}px`);
+      fallbackEl.style.setProperty('--ag-cg-ring-brightness', opt.cssRingBrightness.toFixed(2));
+      fallbackEl.style.setProperty('--ag-cg-ring-saturate', opt.cssRingSaturate.toFixed(2));
       fallbackEl.style.setProperty('--ag-cg-period', `${effPeriod.toFixed(2)}s`);
-      fallbackEl.style.setProperty('--ag-cg-halo-opacity', haloOpacity.toFixed(2));
-      fallbackEl.style.setProperty('--ag-cg-halo-blur', `${haloBlurPx.toFixed(1)}px`);
+      fallbackEl.style.setProperty('--ag-cg-halo-inset', `${opt.cssHaloInsetPx.toFixed(1)}px`);
+      fallbackEl.style.setProperty('--ag-cg-halo-opacity', opt.cssHaloOpacity.toFixed(2));
+      fallbackEl.style.setProperty('--ag-cg-halo-blur', `${opt.cssHaloBlurPx.toFixed(1)}px`);
       if (fallbackHaloEl) fallbackHaloEl.style.display = effHalo <= 0.001 ? 'none' : '';
       fallbackEl.setAttribute('data-anim-state', reducedMotionActive ? 'paused' : 'running');
     }
@@ -2497,6 +2600,8 @@
         gl.uniform1f(uniforms.uMode, modeVal);
         gl.uniform1f(uniforms.uCoreWidth, config.lineWidth * dpr);
         gl.uniform1f(uniforms.uBloomIntensity, bloomInt);
+        if (uniforms.uBrightness) gl.uniform1f(uniforms.uBrightness, config.brightness);
+        if (uniforms.uSharpness) gl.uniform1f(uniforms.uSharpness, config.sharpness);
         gl.uniform1f(uniforms.uVisibility, pState.visibility);
         gl.uniform1f(uniforms.uIsLight, isLightTheme ? 1.0 : 0.0);
         gl.uniform1f(uniforms.uReducedMotion, reducedMotionActive ? 1.0 : 0.0);
@@ -2687,7 +2792,9 @@
         width: pState.width,
         height: pState.height,
         disableHalo: config.disableHalo,
-        glowIntensity: config.glowIntensity
+        glowIntensity: config.glowIntensity,
+        brightness: config.brightness,
+        sharpness: config.sharpness
       }),
       dispose() {
         if (disposed) return;
@@ -2729,6 +2836,7 @@
     normalizeComposerGlowWeights,
     normalizeComposerGlowConfig,
     createDefaultComposerGlowConfig,
+    computeComposerGlowOpticalProfile,
     matchColorPreset,
     buildSpectrumGradientCss,
     buildConicFallbackGradientCss,

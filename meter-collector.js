@@ -5786,7 +5786,9 @@ const COMPOSER_GLOW_DEFAULTS = Object.freeze({
   periodSec: 3.8,
   arcRatio: 0.74,
   lineWidth: 1.7,
-  glowIntensity: 0.92
+  glowIntensity: 0.92,
+  brightness: 1.35,
+  sharpness: 0.72
 });
 
 function sanitizeComposerGlowPrefs(raw) {
@@ -5842,10 +5844,12 @@ function sanitizeComposerGlowPrefs(raw) {
     typingPulse: typeof src.typingPulse === 'boolean' ? src.typingPulse : COMPOSER_GLOW_DEFAULTS.typingPulse,
     colorPreset,
     weights: wOut,
-    periodSec: clampNum(src.periodSec, 1.8, 12.0, COMPOSER_GLOW_DEFAULTS.periodSec, 1),
+    periodSec: clampNum(src.periodSec, 0.8, 16.0, COMPOSER_GLOW_DEFAULTS.periodSec, 1),
     arcRatio: clampNum(src.arcRatio, 0.15, 0.85, COMPOSER_GLOW_DEFAULTS.arcRatio, 2),
     lineWidth: clampNum(src.lineWidth, 1.0, 4.0, COMPOSER_GLOW_DEFAULTS.lineWidth, 1),
-    glowIntensity: clampNum(src.glowIntensity, 0.0, 2.0, COMPOSER_GLOW_DEFAULTS.glowIntensity, 2)
+    glowIntensity: clampNum(src.glowIntensity, 0.0, 2.0, COMPOSER_GLOW_DEFAULTS.glowIntensity, 2),
+    brightness: clampNum(src.brightness, 0.5, 2.2, COMPOSER_GLOW_DEFAULTS.brightness, 2),
+    sharpness: clampNum(src.sharpness, 0.0, 1.0, COMPOSER_GLOW_DEFAULTS.sharpness, 2)
   };
 }
 
