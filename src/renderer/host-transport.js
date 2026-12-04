@@ -64,7 +64,10 @@ const HOST_TRANSPORT_ROUTE_CAPABILITY_MAP = {
   '/toggle-module': 'modules',
   '/test-proxy': 'modules',
   '/restart-host': 'restartHost',
-  '/predict-next-prompt': 'nextPrompt'
+  '/predict-next-prompt': 'nextPrompt',
+  '/export-session-meta': 'sessionTimeline',
+  '/export-session': 'sessionTimeline',
+  '/reveal-local-file': 'scan'
 };
 
 function normalizeHostCapabilities(raw) {

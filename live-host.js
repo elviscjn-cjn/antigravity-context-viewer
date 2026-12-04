@@ -1391,6 +1391,28 @@ function createLiveRequestHandler({
           res.end(JSON.stringify({ ...predRes, turnsSource, backendVersion: PROJECT_VERSION, backendSource: 'live-host' }));
           return;
         }
+        if (req.url === '/export-session-meta') {
+          const { getSessionExportMetaAsync } = require('./meter-session-export');
+          const out = await getSessionExportMetaAsync(request?.conversationId || request?.sessionId || '');
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ ...out, backendVersion: PROJECT_VERSION, backendSource: 'live-host' }));
+          return;
+        }
+        if (req.url === '/export-session') {
+          const { exportSessionTranscriptAsync } = require('./meter-session-export');
+          const out = await exportSessionTranscriptAsync({ ...(request || {}), returnContent: true });
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ ...out, backendVersion: PROJECT_VERSION, backendSource: 'live-host' }));
+          return;
+        }
+        if (req.url === '/reveal-local-file') {
+          const { revealLocalFileInManager } = require('./meter-file-reveal');
+          const rawUri = typeof request === 'string' ? request : (request?.uri || request?.path || '');
+          const out = revealLocalFileInManager(rawUri, {});
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ ...out, backendVersion: PROJECT_VERSION, backendSource: 'live-host' }));
+          return;
+        }
         const data = await collect(effectiveOrigin, request.id, {
           force: request.force === true,
           ...(effectiveCsrfToken ? { csrfToken: effectiveCsrfToken } : {}),

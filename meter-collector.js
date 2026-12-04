@@ -14987,6 +14987,8 @@ const LIVE_RUNTIME_FILES = [
   'meter-accounts.js',
   'meter-task-quota.js',
   'meter-next-prompt.js',
+  'meter-session-export.js',
+  'meter-file-reveal.js',
   'macos-binary-utils.js',
   'attachment_scan.py',
   'asar-engine.js',

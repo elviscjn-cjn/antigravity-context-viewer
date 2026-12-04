@@ -2037,6 +2037,55 @@ function registerMeterIpcHandlers(ipcMain) {
       return { ok: false, abstained: true, suggestion: '', error: e.message };
     }
   });
+
+  ipcMain.handle('context-meter:export-session-meta', async (event, payload = {}) => {
+    const url = isLocalMainFrameSender(event);
+    if (!url) throw new Error('仅允许本机主聊天窗口');
+    try {
+      const { getSessionExportMetaAsync } = require('./meter-session-export');
+      return await getSessionExportMetaAsync(payload?.conversationId || payload?.sessionId || '');
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  });
+
+  ipcMain.handle('context-meter:export-session', async (event, payload = {}) => {
+    const url = isLocalMainFrameSender(event);
+    if (!url) throw new Error('仅允许本机主聊天窗口');
+    try {
+      const { exportSessionTranscriptAsync } = require('./meter-session-export');
+      const { dialog } = require('electron');
+      const targetWin = resolveTargetWindow(event.sender);
+      const useDialog = payload?.useSaveDialog !== false && dialog && typeof dialog.showSaveDialog === 'function';
+      return await exportSessionTranscriptAsync(payload || {}, {
+        showSaveDialog: useDialog ? async ({ defaultPath, format }) => {
+          const filters = format === 'html'
+            ? [{ name: 'HTML Document', extensions: ['html'] }]
+            : [{ name: 'Markdown Document', extensions: ['md'] }];
+          return await dialog.showSaveDialog(targetWin || undefined, {
+            title: '导出会话记录',
+            defaultPath,
+            filters
+          });
+        } : undefined
+      });
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  });
+
+  ipcMain.handle('context-meter:reveal-local-file', async (event, payload = {}) => {
+    const url = isLocalMainFrameSender(event);
+    if (!url) throw new Error('仅允许本机主聊天窗口');
+    try {
+      const { revealLocalFileInManager } = require('./meter-file-reveal');
+      const { shell } = require('electron');
+      const rawUri = typeof payload === 'string' ? payload : (payload?.uri || payload?.path || '');
+      return revealLocalFileInManager(rawUri, { electronShell: shell });
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  });
 }
 
 function getWindowWebContents(win) {

@@ -98,7 +98,20 @@ const {
       rightPaneNativePopoverTitle: '内置上下文浮层右栏入口',
       rightPaneNativePopoverDesc: '在客户端内置上下文浮层底部增加打开右栏会话详情的入口按钮',
       rightPaneRecentTurnsTitle: '右栏显示近期相邻轮次',
-      rightPaneRecentTurnsDesc: '在右栏会话详情首屏展示最近数轮同口径变化、独立缓存读取与消息跳转按钮'
+      rightPaneRecentTurnsDesc: '在右栏会话详情首屏展示最近数轮同口径变化、独立缓存读取与消息跳转按钮',
+      sidebarStatusIconTitle: '侧栏显示会话状态图标',
+      sidebarStatusIconDesc: '在左侧会话标题左侧常驻显示对应状态的动态图标，关闭后立即移除',
+      sidebarStatusReserveSpaceTitle: '未设状态保留对齐空位',
+      sidebarStatusReserveSpaceDesc: '为未设置状态的会话保留图标宽度占位，使侧栏标题左边缘对齐',
+      sidebarStatusFilterBarTitle: '侧栏显示状态筛选条',
+      sidebarStatusFilterBarDesc: '在已置顶分组上方显示各状态计数与待我处理筛选胶囊，支持多选过滤',
+      sidebarStatusRememberFilterTitle: '记住侧栏状态筛选',
+      sidebarStatusRememberFilterDesc: '重启客户端后保留上次激活的侧栏状态筛选条件，默认关闭',
+      fileLinkContextMenuTitle: '对话文件链接右键定位',
+      fileLinkContextMenuDesc: '右键点击对话中的本地文件链接时提供在资源管理器或 Finder 中显示与复制路径',
+      exportSessionTitle: '导出当前会话',
+      exportSessionDesc: '将当前会话原始记录导出为保留超链接的 Markdown 或单文件 HTML',
+      exportSessionBtn: '导出会话'
     }),
     'zh-TW': Object.freeze({
       cliColorTitle: 'CLI 圖示顏色',
@@ -136,7 +149,20 @@ const {
       rightPaneNativePopoverTitle: '內建上下文浮層右欄入口',
       rightPaneNativePopoverDesc: '在用戶端內建上下文浮層底部增加開啟右欄工作階段詳情的入口按鈕',
       rightPaneRecentTurnsTitle: '右欄顯示近期相鄰輪次',
-      rightPaneRecentTurnsDesc: '在右欄工作階段詳情首屏顯示最近數輪同口徑變化、獨立快取讀取與訊息跳轉按鈕'
+      rightPaneRecentTurnsDesc: '在右欄工作階段詳情首屏顯示最近數輪同口徑變化、獨立快取讀取與訊息跳轉按鈕',
+      sidebarStatusIconTitle: '側欄顯示工作階段狀態圖示',
+      sidebarStatusIconDesc: '在左側工作階段標題左側常駐顯示對應狀態的動態圖示，關閉後立即移除',
+      sidebarStatusReserveSpaceTitle: '未設狀態保留對齊空位',
+      sidebarStatusReserveSpaceDesc: '為未設定狀態的工作階段保留圖示寬度佔位，使側欄標題左邊緣對齊',
+      sidebarStatusFilterBarTitle: '側欄顯示狀態篩選條',
+      sidebarStatusFilterBarDesc: '在已置頂分組上方顯示各狀態計數與待我處理篩選膠囊，支援多選過濾',
+      sidebarStatusRememberFilterTitle: '記住側欄狀態篩選',
+      sidebarStatusRememberFilterDesc: '重啟用戶端後保留上次啟用的側欄狀態篩選條件，預設關閉',
+      fileLinkContextMenuTitle: '對話檔案連結右鍵定位',
+      fileLinkContextMenuDesc: '右鍵點擊對話中的本地檔案連結時提供在檔案總管或 Finder 中顯示與複製路徑',
+      exportSessionTitle: '匯出目前工作階段',
+      exportSessionDesc: '將目前工作階段原始記錄匯出為保留超連結的 Markdown 或單檔案 HTML',
+      exportSessionBtn: '匯出工作階段'
     }),
     en: Object.freeze({
       cliColorTitle: 'CLI icon color',
@@ -174,7 +200,20 @@ const {
       rightPaneNativePopoverTitle: 'Native context popover right-pane entry',
       rightPaneNativePopoverDesc: 'Add a button inside the client context window popover to open right-pane session details',
       rightPaneRecentTurnsTitle: 'Show recent adjacent turns in right pane',
-      rightPaneRecentTurnsDesc: 'Display recent comparable turn deltas, separate cache reads, and message jump buttons on the right-pane first screen'
+      rightPaneRecentTurnsDesc: 'Display recent comparable turn deltas, separate cache reads, and message jump buttons on the right-pane first screen',
+      sidebarStatusIconTitle: 'Show session status icons in sidebar',
+      sidebarStatusIconDesc: 'Display animated status icons next to sidebar conversation titles and unmount immediately when turned off',
+      sidebarStatusReserveSpaceTitle: 'Reserve space for untagged sessions',
+      sidebarStatusReserveSpaceDesc: 'Keep an icon-width spacer for sessions without a status so sidebar titles stay aligned',
+      sidebarStatusFilterBarTitle: 'Show sidebar status filter bar',
+      sidebarStatusFilterBarDesc: 'Display status counts and the Needs attention shortcut bar above Pinned conversations with multi-select filtering',
+      sidebarStatusRememberFilterTitle: 'Remember sidebar status filter',
+      sidebarStatusRememberFilterDesc: 'Restore active sidebar status filters after restarting the client',
+      fileLinkContextMenuTitle: 'Right-click local file links to reveal',
+      fileLinkContextMenuDesc: 'Show Reveal in File Explorer or Finder and Copy file path when right-clicking local file links in chat',
+      exportSessionTitle: 'Export current conversation',
+      exportSessionDesc: 'Export raw conversation history to Markdown or standalone HTML with intact links',
+      exportSessionBtn: 'Export conversation'
     })
   });
 
@@ -2956,6 +2995,81 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-ns-row-sidebar-status-icon-enabled" class="ag-ns-row is-switch-row" data-switch-row="sidebarStatusIconEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-sidebarStatusIconEnabled" class="ag-ns-row-title">侧栏显示会话状态图标</div>
+          <div id="ag-ns-desc-sidebarStatusIconEnabled" class="ag-ns-row-desc">在左侧会话标题左侧常驻显示对应状态的动态图标，关闭后立即移除</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-sidebarStatusIconEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="sidebarStatusIconEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-sidebarStatusIconEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="sidebarStatusIconEnabled" aria-labelledby="ag-ns-title-sidebarStatusIconEnabled" aria-describedby="ag-ns-desc-sidebarStatusIconEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-sidebar-status-reserve-space" class="ag-ns-row is-switch-row" data-switch-row="sidebarStatusReserveSpace">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-sidebarStatusReserveSpace" class="ag-ns-row-title">未设状态保留对齐空位</div>
+          <div id="ag-ns-desc-sidebarStatusReserveSpace" class="ag-ns-row-desc">为未设置状态的会话保留图标宽度占位，使侧栏标题左边缘对齐</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-sidebarStatusReserveSpace" class="ag-ns-switch-state" data-ag-ns-sw-status="sidebarStatusReserveSpace" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-sidebarStatusReserveSpace" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="sidebarStatusReserveSpace" aria-labelledby="ag-ns-title-sidebarStatusReserveSpace" aria-describedby="ag-ns-desc-sidebarStatusReserveSpace"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-sidebar-status-filter-bar-enabled" class="ag-ns-row is-switch-row" data-switch-row="sidebarStatusFilterBarEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-sidebarStatusFilterBarEnabled" class="ag-ns-row-title">侧栏显示状态筛选条</div>
+          <div id="ag-ns-desc-sidebarStatusFilterBarEnabled" class="ag-ns-row-desc">在已置顶分组上方显示各状态计数与待我处理筛选胶囊，支持多选过滤</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-sidebarStatusFilterBarEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="sidebarStatusFilterBarEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-sidebarStatusFilterBarEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="sidebarStatusFilterBarEnabled" aria-labelledby="ag-ns-title-sidebarStatusFilterBarEnabled" aria-describedby="ag-ns-desc-sidebarStatusFilterBarEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-sidebar-status-remember-filter" class="ag-ns-row is-switch-row" data-switch-row="sidebarStatusRememberFilter">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-sidebarStatusRememberFilter" class="ag-ns-row-title">记住侧栏状态筛选</div>
+          <div id="ag-ns-desc-sidebarStatusRememberFilter" class="ag-ns-row-desc">重启客户端后保留上次激活的侧栏状态筛选条件，默认关闭</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-sidebarStatusRememberFilter" class="ag-ns-switch-state" data-ag-ns-sw-status="sidebarStatusRememberFilter" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-sidebarStatusRememberFilter" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="sidebarStatusRememberFilter" aria-labelledby="ag-ns-title-sidebarStatusRememberFilter" aria-describedby="ag-ns-desc-sidebarStatusRememberFilter"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-file-link-context-menu-enabled" class="ag-ns-row is-switch-row" data-switch-row="fileLinkContextMenuEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-fileLinkContextMenuEnabled" class="ag-ns-row-title">对话文件链接右键定位</div>
+          <div id="ag-ns-desc-fileLinkContextMenuEnabled" class="ag-ns-row-desc">右键点击对话中的本地文件链接时提供在资源管理器或 Finder 中显示与复制路径</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-fileLinkContextMenuEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="fileLinkContextMenuEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-fileLinkContextMenuEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="fileLinkContextMenuEnabled" aria-labelledby="ag-ns-title-fileLinkContextMenuEnabled" aria-describedby="ag-ns-desc-fileLinkContextMenuEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-export-session" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-exportSession" class="ag-ns-row-title">导出当前会话</div>
+          <div id="ag-ns-desc-exportSession" class="ag-ns-row-desc">将当前会话原始记录导出为保留超链接的 Markdown 或单文件 HTML</div>
+        </div>
+        <div class="ag-ns-control">
+          <button type="button" id="ag-ns-btn-export-session" class="ag-ns-btn" data-ag-ns-action="exportSession">导出会话</button>
+        </div>
+      </div>
+
       <div id="ag-ns-row-right-pane-native-popover-entry" class="ag-ns-row is-switch-row" data-switch-row="rightPaneNativePopoverEntry">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-rightPaneNativePopoverEntry" class="ag-ns-row-title">内置上下文浮层右栏入口</div>
@@ -4846,6 +4960,19 @@ svg[hidden] {
     setTextById('ag-ns-desc-rightPaneNativePopoverEntry', extraCopy.rightPaneNativePopoverDesc);
     setTextById('ag-ns-title-rightPaneShowRecentTurns', extraCopy.rightPaneRecentTurnsTitle);
     setTextById('ag-ns-desc-rightPaneShowRecentTurns', extraCopy.rightPaneRecentTurnsDesc);
+    setTextById('ag-ns-title-sidebarStatusIconEnabled', extraCopy.sidebarStatusIconTitle);
+    setTextById('ag-ns-desc-sidebarStatusIconEnabled', extraCopy.sidebarStatusIconDesc);
+    setTextById('ag-ns-title-sidebarStatusReserveSpace', extraCopy.sidebarStatusReserveSpaceTitle);
+    setTextById('ag-ns-desc-sidebarStatusReserveSpace', extraCopy.sidebarStatusReserveSpaceDesc);
+    setTextById('ag-ns-title-sidebarStatusFilterBarEnabled', extraCopy.sidebarStatusFilterBarTitle);
+    setTextById('ag-ns-desc-sidebarStatusFilterBarEnabled', extraCopy.sidebarStatusFilterBarDesc);
+    setTextById('ag-ns-title-sidebarStatusRememberFilter', extraCopy.sidebarStatusRememberFilterTitle);
+    setTextById('ag-ns-desc-sidebarStatusRememberFilter', extraCopy.sidebarStatusRememberFilterDesc);
+    setTextById('ag-ns-title-fileLinkContextMenuEnabled', extraCopy.fileLinkContextMenuTitle);
+    setTextById('ag-ns-desc-fileLinkContextMenuEnabled', extraCopy.fileLinkContextMenuDesc);
+    setTextById('ag-ns-title-exportSession', extraCopy.exportSessionTitle);
+    setTextById('ag-ns-desc-exportSession', extraCopy.exportSessionDesc);
+    setTextById('ag-ns-btn-export-session', extraCopy.exportSessionBtn);
     var shortcutInpEl = byId(root, 'ag-ns-input-auxLayoutShortcut');
     if (shortcutInpEl) {
       shortcutInpEl.setAttribute('aria-label', extraCopy.auxLayoutShortcutAria);
@@ -8649,6 +8776,54 @@ svg[hidden] {
       subpage: 'session',
       targetId: 'ag-ns-row-session-status-pill-lang',
       keywords: ['status pill language', '胶囊语言', '中英文']
+    });
+    add({
+      id: 'cvSession.sidebarStatusIconEnabled',
+      label: extra.sidebarStatusIconTitle,
+      description: extra.sidebarStatusIconDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-sidebar-status-icon-enabled',
+      keywords: ['sidebar', 'status icon', '侧栏', '会话状态图标', '动态图标']
+    });
+    add({
+      id: 'cvSession.sidebarStatusReserveSpace',
+      label: extra.sidebarStatusReserveSpaceTitle,
+      description: extra.sidebarStatusReserveSpaceDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-sidebar-status-reserve-space',
+      keywords: ['sidebar', 'align', 'spacer', '未设状态', '保留对齐空位']
+    });
+    add({
+      id: 'cvSession.sidebarStatusFilterBarEnabled',
+      label: extra.sidebarStatusFilterBarTitle,
+      description: extra.sidebarStatusFilterBarDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-sidebar-status-filter-bar-enabled',
+      keywords: ['sidebar', 'filter', 'needs attention', '状态筛选条', '待我处理', '多选筛选']
+    });
+    add({
+      id: 'cvSession.sidebarStatusRememberFilter',
+      label: extra.sidebarStatusRememberFilterTitle,
+      description: extra.sidebarStatusRememberFilterDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-sidebar-status-remember-filter',
+      keywords: ['sidebar', 'remember filter', '记住侧栏状态筛选']
+    });
+    add({
+      id: 'cvSession.fileLinkContextMenuEnabled',
+      label: extra.fileLinkContextMenuTitle,
+      description: extra.fileLinkContextMenuDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-file-link-context-menu-enabled',
+      keywords: ['file link', 'context menu', 'explorer', 'finder', '右键定位', '资源管理器', '复制路径']
+    });
+    add({
+      id: 'cvSession.exportSession',
+      label: extra.exportSessionTitle,
+      description: extra.exportSessionDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-export-session',
+      keywords: ['export', 'markdown', 'html', 'transcript', '导出会话', '聊天记录导出', '超链接']
     });
     add({
       id: 'cvSession.rightPaneNativePopoverEntry',
