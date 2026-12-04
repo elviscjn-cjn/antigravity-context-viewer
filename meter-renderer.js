@@ -58513,7 +58513,13 @@ let activeCnyTimerId = null;
       high: 'High',
       extra: 'Extra',
       minimal: 'Minimal',
-      max: 'Max'
+      max: 'Max',
+      '极低': 'Minimal',
+      '低思考': 'Low',
+      '中等': 'Medium',
+      '高思考': 'High',
+      '超高': 'Extra High',
+      '最高': 'Max'
     };
     const MODEL_SERIES_PAREN_RE = /^(?:carbon|argon|neon|orchestrator|hydrogen|flash|pro|preview|thinking|beta)$/i;
 
@@ -58529,15 +58535,15 @@ let activeCnyTimerId = null;
       }
     }
 
-    const mParen = rawText.match(/^(.*?)\s*[（(](Extra High|XHigh|Low|Medium|High|Extra|Minimal|Max)[)）]\s*$/i);
+    const mParen = rawText.match(/^(.*?)\s*[（(](Extra High|XHigh|Low|Medium|High|Extra|Minimal|Max|极低|低思考|中等|高思考|超高|最高)[)）]\s*$/i);
     if (mParen) {
       baseText = mParen[1].trim() || rawText;
       if (!effortToken && !hasExplicitUnknownEffort) effortToken = mParen[2];
     } else {
-      const mTrail = rawText.match(/^(.*?)\s+(Extra High|XHigh|Low|Medium|High|Minimal|Max)\s*$/i);
+      const mTrail = rawText.match(/^(.*?)(?:\s+(Extra High|XHigh|Low|Medium|High|Minimal|Max)|\s*(极低|低思考|中等|高思考|超高|最高))\s*$/i);
       if (mTrail) {
         baseText = mTrail[1].trim() || rawText;
-        if (!effortToken && !hasExplicitUnknownEffort) effortToken = mTrail[2];
+        if (!effortToken && !hasExplicitUnknownEffort) effortToken = mTrail[2] || mTrail[3];
       } else {
         const mAnyParen = rawText.match(/^(.*?)\s*[（(]([^()]{1,24})[)）]\s*$/);
         if (mAnyParen && !MODEL_SERIES_PAREN_RE.test(mAnyParen[2].trim())) {
@@ -64772,7 +64778,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const sub = document.createElement('div');
       sub.className = 'ctx-speed-pk-sub';
       const vendorText = String(group.vendor || '').trim();
-      const effortText = String(group.effort || '').trim();
+      const effortText = group.effort ? formatEffortZh(group.effort) : '';
       sub.textContent = [vendorText, effortText].filter(Boolean).join(' · ') || String(group.productKey || '');
       card.appendChild(sub);
 
@@ -122365,7 +122371,7 @@ function initCrossSessionInsightsControls() {
       if (modelInfo.effort) {
         const effTag = doc.createElement('span');
         effTag.className = 'rt-tag';
-        effTag.textContent = modelInfo.effort;
+        effTag.textContent = typeof formatEffortZh === 'function' ? formatEffortZh(modelInfo.effort) : modelInfo.effort;
         mMain.appendChild(effTag);
       }
       mStack.appendChild(mMain);
@@ -146861,7 +146867,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     if (effortEl) {
       if (call.effort) {
         effortEl.hidden = false;
-        effortEl.textContent = call.effort;
+        effortEl.textContent = formatEffortZh(call.effort);
       } else {
         effortEl.hidden = true;
         effortEl.textContent = '';
@@ -149272,7 +149278,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         const mName = document.createElement('span');
         mName.className = 'timeline-turn-prompt';
         const baseModelTitle = formatCallModelTitle(call);
-        const effortText = call.effort ? String(call.effort).trim() : '';
+        const effortText = call.effort ? formatEffortZh(call.effort) : '';
         const hasEffortParen = effortText && baseModelTitle.trim().toLowerCase().endsWith(`(${effortText.toLowerCase()})`);
         mName.textContent = (effortText && !hasEffortParen) ? `${baseModelTitle} (${effortText})` : baseModelTitle;
         mName.title = mName.textContent;
@@ -154489,8 +154495,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     if (!autoQuotaRefreshEnabled) return;
     const fgMinMs = getAutoQuotaIntervalMs(false);
     const elapsed = quotaState.lastFetchedAtMs ? (Date.now() - quotaState.lastFetchedAtMs) : Infinity;
+    const emptyErrorRetry = Boolean(!quotaState.snapshot && quotaState.error);
     if (!quotaState.snapshot || elapsed >= fgMinMs) {
-      await syncQuotaFromHost(false, { silent: true, source: 'panel_open', isBackground: false });
+      await syncQuotaFromHost(false, {
+        silent: true,
+        source: 'panel_open',
+        isBackground: false,
+        ...(emptyErrorRetry ? { allowEmptyCacheRetry: true } : {})
+      });
     }
   }
 
@@ -154617,7 +154629,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         && autoQuotaRefreshEnabled
         && !quotaState.snapshot
       );
-      if (!allowEmptySwitchRefresh) {
+      // 冷启动首查失败或尚无快照时首次点开面板，允许穿透一次 15 分钟冷却，拿到快照后恢复严格限流
+      const allowEmptyColdRetry = Boolean(
+        meta.allowEmptyCacheRetry === true
+        && autoQuotaRefreshEnabled
+        && !quotaState.snapshot
+      );
+      if (!allowEmptySwitchRefresh && !allowEmptyColdRetry) {
         const gateRes = rendererAutoQuotaGate.checkAndConsume({
           manual: isManual,
           source: reqSource,
@@ -154738,6 +154756,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
             ...(meta.resetKey ? { resetKey: meta.resetKey } : {}),
             source: reqSource,
             ...(expectedAccountScopeKey ? { expectedAccountScopeKey } : {}),
+            ...(meta.allowEmptyCacheRetry === true && !quotaState.snapshot ? { allowEmptyCacheRetry: true } : {}),
             isGenerating: isGeneratingNow,
             hasUnsavedDraft: hasDraftNow
           };
@@ -154982,6 +155001,30 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           quotaState.nextRefreshAtMs = null;
         } else {
           scheduleQuotaAutoRefresh();
+        }
+        // 冷启动阶段若尚未拿到任何快照且本次失败（非 429 退避），短延迟最多静默补查 2 次
+        if (requestSucceeded || quotaState.snapshot) {
+          if (startupQuotaRetryTimer) {
+            clearTimeout(startupQuotaRetryTimer);
+            startupQuotaRetryTimer = null;
+          }
+          startupQuotaRetryCount = 0;
+        } else if (
+          !missingBridge &&
+          autoQuotaRefreshEnabled &&
+          !payload?.backoffActive &&
+          (reqSource === 'startup_initial' || reqSource === 'startup_initial_retry') &&
+          startupQuotaRetryCount < 2
+        ) {
+          startupQuotaRetryCount += 1;
+          const retryDelayMs = startupQuotaRetryCount === 1 ? 3000 : 6000;
+          if (startupQuotaRetryTimer) clearTimeout(startupQuotaRetryTimer);
+          startupQuotaRetryTimer = setTimeout(() => {
+            startupQuotaRetryTimer = null;
+            if (!state.disposed && autoQuotaRefreshEnabled && !quotaState.snapshot && !quotaInFlightEntry) {
+              void syncQuotaFromHost(false, { silent: true, source: 'startup_initial_retry', allowEmptyCacheRetry: true });
+            }
+          }, retryDelayMs);
         }
         // 不要在每次手动刷新时并发扫荡非活跃账号；若后端未随 /quota 回传 accountsOverview，仅静默读一次本地总览
         if (typeof refreshAccountsOverview === 'function' && !meta.skipAccountsOverviewRefresh && !accountsUiState.overview) {
@@ -157112,6 +157155,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
 
   let quotaTickCounter = 0;
   let hasTriggeredInitialQuotaSync = false;
+  const startupQuotaBootAtMs = Date.now();
+  let startupQuotaRetryCount = 0;
+  let startupQuotaRetryTimer = null;
   let autoSwitchWaitingIdle = false;
   let autoSwitchDebounceTimer = null;
   function tick() {
@@ -157267,9 +157313,13 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     }
     syncPendingAutomaticHistory();
     if (!hasTriggeredInitialQuotaSync) {
-      hasTriggeredInitialQuotaSync = true;
-      if (!quotaState.snapshot && !quotaState.busy && !quotaInFlightPromise) {
-        void syncQuotaFromHost(false, { silent: true, source: 'startup_initial' });
+      // 等待 CSRF Token 就绪或至少 2.5s 缓冲，避免冷启动 500ms 抢跑导致首查失败
+      const hasCsrfNow = typeof getRendererCsrfToken === 'function' && Boolean(getRendererCsrfToken());
+      if (hasCsrfNow || (Date.now() - startupQuotaBootAtMs) >= 2500) {
+        hasTriggeredInitialQuotaSync = true;
+        if (!quotaState.snapshot && !quotaState.busy && !quotaInFlightPromise) {
+          void syncQuotaFromHost(false, { silent: true, source: 'startup_initial', allowEmptyCacheRetry: true });
+        }
       }
     }
     const isPanelShownNow = (node) => Boolean(node && node.hidden === false);
@@ -157523,7 +157573,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '3c2693a6405348d9',
+    buildId: '85c99ae1ec1ed9fb',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
