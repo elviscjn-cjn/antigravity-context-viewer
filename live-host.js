@@ -1580,6 +1580,7 @@ async function reinjectMissingCdpPagesIfNeeded(cdpState, liveSessionInfo, option
     : require('./install').tryHotInjectDetailed;
   const report = await hotInjectFn({
     ...(cdpState.port ? { port: cdpState.port } : {}),
+    ...(options.strictPort ? { strictPort: true } : {}),
     stateDir,
     bundleDir: options.bundleDir || __dirname,
     source: 'live-host-reopen',
@@ -1654,6 +1655,7 @@ async function startLiveHost() {
   const hostPidRaw = Number(process.env.AG_LIVE_HOST_PID || getCliArgValue('--host-pid') || 0);
   const watchHostPid = Number.isInteger(hostPidRaw) && hostPidRaw > 0 ? hostPidRaw : null;
   const initialCdpPort = parseExplicitPort(process.env.AG_LIVE_CDP_PORT || getCliArgValue('--cdp-port'));
+  const strictCdpPort = Boolean(process.argv.includes('--strict-port') || process.env.AG_CDP_STRICT_PORT === '1');
   let activeCdpPort = initialCdpPort;
   let activeWindowCount = Math.max(1, currentOrigins.length);
   const watchCtrlClient = createWatchRestartClient({
@@ -1755,7 +1757,11 @@ async function startLiveHost() {
           return;
         }
       }
-      const cdpState = await inspectLiveCdpState(activeCdpPort ? { port: activeCdpPort } : {});
+      const cdpState = await inspectLiveCdpState(
+        activeCdpPort
+          ? { port: activeCdpPort, ...(strictCdpPort ? { strictPort: true } : {}) }
+          : {}
+      );
       if (cdpState.port) {
         activeCdpPort = cdpState.port;
       }
@@ -1772,6 +1778,7 @@ async function startLiveHost() {
           await reinjectMissingCdpPagesIfNeeded(cdpState, liveSessionInfo, {
             stateDir: getStateDir(),
             bundleDir: __dirname,
+            strictPort: strictCdpPort,
             verifiedPageMap
           });
         }

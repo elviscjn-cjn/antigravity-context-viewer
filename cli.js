@@ -1089,7 +1089,9 @@ async function queryLiveWindow(options = {}) {
           : null;
         return {
           active: Boolean(window.__AGContextMeter),
+          domMounted: Boolean(document.getElementById('ag-context-meter')),
           version: window.__AGContextMeter?.version || null,
+          rendererBuildId: window.__AGContextMeterHotReloadContext?.rendererBuildId || null,
           hasIpcBridge: Boolean(window.contextMeterAPI?.scan && window.contextMeterAPI?.saveSettings && window.contextMeterAPI?.launchCli && window.contextMeterAPI?.getContextUnlockStatus),
           hasQuotaIpcBridge: Boolean(window.contextMeterAPI?.getQuota),
           hasAccountsIpcBridge: Boolean(window.contextMeterAPI?.getAccountsOverview && window.contextMeterAPI?.accountsAction),
@@ -1117,7 +1119,18 @@ async function queryLiveWindow(options = {}) {
       client.close();
     }
   } catch (e) {
-    const cdpFree = discoverHostOriginsWithoutCdp(options);
+    const strictExplicitPort = Boolean(options.strictPort === true && parseExplicitPort(options.port ?? process.env.AG_CDP_PORT));
+    let cdpFree = { runningWithoutCdp: false, origins: [], hubCount: 0, discoverySource: null };
+    if (!strictExplicitPort) {
+      cdpFree = discoverHostOriginsWithoutCdp(options);
+    } else if (options.customPath) {
+      try {
+        const exactRunning = await isAntigravityHostRunning(options.customPath, options);
+        if (exactRunning) {
+          cdpFree = { runningWithoutCdp: true, origins: [], hubCount: 0, discoverySource: 'host_process' };
+        }
+      } catch {}
+    }
     const isNoPageTargets = Boolean(
       e &&
       (e.code === 'NO_PAGE_TARGETS' || String(e.message || '').includes('未找到 Antigravity 主窗口'))
@@ -1467,6 +1480,7 @@ async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
       : path.join(bundleRoot, 'live-host.js'));
 
   const knownCdpPort = parseExplicitPort(live.cdpPort ?? options.port ?? process.env.AG_CDP_PORT);
+  const strictCdpPort = Boolean(options.strictPort && knownCdpPort);
   const childEnv = {
     ...process.env,
     ...(options.stateDir ? { AG_METER_STATE_DIR: stateDir } : {}),
@@ -1475,6 +1489,7 @@ async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
       ? { AG_BUNDLE_SOURCE_DIR: effectiveBundleSourceDir }
       : {}),
     ...(bridgeCdpPort ? { AG_CDP_PORT: String(bridgeCdpPort) } : {}),
+    ...(strictCdpPort ? { AG_CDP_STRICT_PORT: '1' } : {}),
     AG_LIVE_STAMP_PATH: stagingStamp,
     ...(expectedOrigins.length ? { AG_LIVE_ORIGINS: JSON.stringify(expectedOrigins) } : {}),
     ...(knownCdpPort ? { AG_LIVE_CDP_PORT: String(knownCdpPort) } : {}),
@@ -1494,6 +1509,7 @@ async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
   if (originsB64) hostArgs.push('--origins-b64', originsB64);
   if (options.stateDir) hostArgs.push('--state-dir', stateDir);
   if (knownCdpPort) hostArgs.push('--cdp-port', String(knownCdpPort));
+  if (strictCdpPort) hostArgs.push('--strict-port');
 
   let spawnedChild = null;
   let spawnedPid = null;
@@ -1503,10 +1519,12 @@ async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
     const canBreakawayWmi = options._enableWin32Wmi === true || (
       !options._spawn
       && !watchCtrl
+      && !strictCdpPort
       && process.platform === 'win32'
       && process.env.AG_METER_TEST_MODE !== '1'
       && process.env.NODE_ENV !== 'test'
       && !process.env.AG_METER_STATE_DIR
+      && !process.env.AG_DIR
     );
     if (canBreakawayWmi) {
       const cmdLine = [process.execPath, ...hostArgs]
@@ -1634,6 +1652,15 @@ async function rollbackPreparedLiveBridge(bridgePrep) {
  */
 async function tryAutoRecoverBeforeLaunch(customPath = null, options = {}, contextLabel = 'launch') {
   try {
+    // 免改盘路径（live / watch / proxy:launch 或显式 liveOnly）不得在启动前触发写盘恢复 app.asar
+    if (
+      options.liveOnly === true
+      || contextLabel === 'live'
+      || contextLabel === 'watch'
+      || contextLabel === 'proxy:launch'
+    ) {
+      return { skipped: true, reason: 'live_mode_no_asar_write' };
+    }
     const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getStateDir();
     if ((process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test') && !customPath && !options.stateDir) {
       return { skipped: true, reason: 'test_mode_isolated' };
@@ -1805,8 +1832,8 @@ async function runWatchDaemon(options = {}) {
   };
   persistWatchLockAndMeta();
 
-  // 拿锁后再执行启动前自愈预检，避免多个并发 watch 实例竞争修改 ASAR
-  if (!isPersistent && !options._discoverWindow && !options._ensureLiveWindow && !options._hotInject && options.autoRecover !== false) {
+  // 普通 watch 为免改盘守护模式（不改写 app.asar）；持久化恢复仅由 --persistent 且非 --live-only 模式的 host-guard 接管
+  if (options.autoRecover === true && !isPersistent && !options.liveOnly && !options._discoverWindow && !options._ensureLiveWindow && !options._hotInject) {
     await tryAutoRecoverBeforeLaunch(options.customPath || null, { ...options, stateDir }, 'watch');
   }
 
@@ -2633,6 +2660,7 @@ async function runWatchDaemon(options = {}) {
           ? live.origins
           : (live.origin ? [live.origin] : []);
         let coveredByLiveSession = false;
+        let activeLiveSessionPort = null;
         try {
           const lp = path.join(stateDir, '.live-session.json');
           if (fs.existsSync(lp)) {
@@ -2649,16 +2677,32 @@ async function runWatchDaemon(options = {}) {
               watchRestartBound &&
               expectedOrigins.every(o => covered.has(o))
             );
+            if (coveredByLiveSession && info?.port) {
+              activeLiveSessionPort = Number(info.port);
+            }
           }
         } catch {}
 
+        const livePortMismatched = Boolean(
+          activeLiveSessionPort &&
+          live.liveBridgeAttached &&
+          live.liveBridgeAttached.port &&
+          Number(live.liveBridgeAttached.port) !== activeLiveSessionPort
+        );
+        const rendererBuildMismatched = Boolean(
+          activeRendererBuildId &&
+          live.rendererBuildId &&
+          live.rendererBuildId !== activeRendererBuildId
+        );
         const needsBridge = Boolean(
           (!live.hasIpcBridge || live.ipcBackendVersion !== expectedVersion) &&
-          (!coveredByLiveSession || !live.liveBridgeAttached || live.liveBridgeAttached.version !== expectedVersion)
+          (!coveredByLiveSession || !live.liveBridgeAttached || live.liveBridgeAttached.version !== expectedVersion || livePortMismatched)
         );
         const needsInject = Boolean(
           !live.active ||
+          live.domMounted === false ||
           live.version !== expectedVersion ||
+          rendererBuildMismatched ||
           (live.effectiveBackendVersion && live.effectiveBackendVersion !== expectedVersion) ||
           needsBridge
         );
@@ -2749,7 +2793,8 @@ async function runWatchDaemon(options = {}) {
               const i18nRes = await injectRuntimeI18nFn({
                 rootDir,
                 chineseConfig: i18nCfg,
-                port: live.cdpPort || options.port
+                port: live.cdpPort || options.port,
+                ...(options.strictPort ? { strictPort: true } : {})
               });
               if (i18nRes && typeof i18nRes.injectedCount === 'number') {
                 runtimeI18nInjectedCount += i18nRes.injectedCount;
@@ -3062,9 +3107,7 @@ async function cmdLive(customPath = null, cdpOptions = {}, options = {}) {
   try {
     meterVersion = JSON.parse(fs.readFileSync(path.join(bundleRoot, 'package.json'), 'utf8')).version || null;
   } catch {}
-  if (!options._queryLiveWindow && !options._ensureLiveWindow && !options._hotInject && options.autoRecover !== false) {
-    await tryAutoRecoverBeforeLaunch(customPath, cdpOptions, 'live');
-  }
+  // live 为免改盘热挂载入口，不调用 tryAutoRecoverBeforeLaunch 修改磁盘 app.asar
   const ensured = await ensureLiveWindowAvailable(customPath, cdpOptions, {
     autoLaunch: options.autoLaunch !== false,
     relaunch: Boolean(options.relaunch),
@@ -3793,7 +3836,8 @@ async function main() {
     const chineseOpt = args.includes('--chinese') ? true : (args.includes('--no-chinese') ? false : undefined);
     await cmdLive(customPath, cdpOptions, {
       relaunch: isRelaunch,
-      autoRecover: getStagedLiveRuntime()?.dir !== __dirname,
+      autoRecover: false,
+      liveOnly: true,
       autoLaunch: !isNoLaunch,
       quietNoWindow: args.includes('--quiet-no-window'),
       ...(typeof chineseOpt === 'boolean' ? { chinese: chineseOpt } : {})
@@ -3819,7 +3863,7 @@ async function main() {
       persistent: isPersistent,
       liveOnly: isLiveOnly,
       silent: isSilent,
-      autoRecover: getStagedLiveRuntime()?.dir !== __dirname,
+      autoRecover: false,
       autoBootstrapHost: isPersistent ? (isRelaunch && !isNoLaunch) : !isNoLaunch,
       autoLaunch: isPersistent ? (isRelaunch && !isNoLaunch) : !isNoLaunch,
       relaunch: isPersistent ? (isRelaunch && !isNoLaunch) : isRelaunch,
@@ -4369,7 +4413,6 @@ async function main() {
       const exePath = resolveAntigravityExecutable({ asarPath: customPath });
       if (!exePath) throw new Error('未检测到 Antigravity 可执行文件，请通过 --path 指定 app.asar 路径');
       if (isProxyLaunchHostRunning(exePath)) throw new Error('请先完整退出 Antigravity，再使用免 TUN 启动器打开');
-      await tryAutoRecoverBeforeLaunch(customPath, cdpOptions, 'proxy:launch');
       const spec = buildHostProxyLaunchSpec({ proxyUrl, noProxy });
       const proxyLaunchArgs = explicitPort
         ? [...spec.args, `--remote-debugging-port=${explicitPort}`]
@@ -4766,6 +4809,7 @@ module.exports = {
   launchBridgeViaWin32Wmi,
   runWatchDaemon,
   stopWatchDaemon,
+  tryAutoRecoverBeforeLaunch,
   getWatchPidPath,
   getWatchMetaPath,
   readWatchMetaInfo,

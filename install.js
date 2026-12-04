@@ -245,6 +245,7 @@ async function tryHotInjectDetailed(options = {}) {
         }
         await evalExpr('window.__AGContextMeterHotReloadContext=' + JSON.stringify({
           expectedVersion: pkgVersion,
+          rendererBuildId: getRendererBuildId(path.join(bundleRoot, 'meter-renderer.js')),
           source: options.source || 'cli',
           hotInjectedAt: Date.now(),
           preferLiveHost: Boolean(liveCoversOrigin && (options.preferLiveHost || liveProbeOk))
