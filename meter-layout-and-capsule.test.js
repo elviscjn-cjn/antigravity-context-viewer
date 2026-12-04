@@ -499,3 +499,11 @@ test('设置页与 main.js 接线契约：双模式配置、CLI 图标颜色三�
   assert.match(MAIN_SOURCE, /triggerLaunchCli\?\.\(\)/);
   assert.equal(/\bauxSessionLocked\b/.test(MAIN_SOURCE), false, 'main.js 不得引用未定义变量 auxSessionLocked');
 });
+
+test('顶栏 5H/7D 额度窗口切换时立即同步重绘顶栏胶囊圆弧', () => {
+  assert.match(
+    MAIN_SOURCE,
+    /function setQuotaBadgeWindowMode\([\s\S]{0,600}syncAuxQuickSwitchAndMorphToolbar\(\)/,
+    'setQuotaBadgeWindowMode 必须调用 syncAuxQuickSwitchAndMorphToolbar 立即刷新顶栏圆弧'
+  );
+});

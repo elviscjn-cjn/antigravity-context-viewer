@@ -177,6 +177,7 @@ test('Integration Wiring: all 11 newly inlined modules have real non-comment run
     readUtf8('src/renderer/host-settings.js'),
     /if\s*\(typeof opts\.onResolved === 'function'\)\s*\{\s*const mySeq = \+\+pendingOpenSeq/
   );
+  assert.match(mainJs, /function setQuotaBadgeWindowMode\([\s\S]{0,600}syncAuxQuickSwitchAndMorphToolbar\(\)/);
   // 6. AGQuickModelEffortPicker removed (Regression #2: native model selector 100% untouched)
   assert.equal(fs.existsSync(path.join(ROOT, 'src/renderer/quick-model-effort-picker.js')), false, 'quick-model-effort-picker.js must be deleted');
   assert.doesNotMatch(mainJs, /AGQuickModelEffortPicker|syncQuickModelEffortPicker/);
