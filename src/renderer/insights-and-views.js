@@ -4293,12 +4293,29 @@
       customStart = customEnd;
       customEnd = swap;
     }
+    const lastWeekBounds = (() => {
+      const dowMon0 = (todayDt.getDay() + 6) % 7;
+      return {
+        start: formatLocalYmdSafe(addDaysLocal(todayDt, -dowMon0 - 7)),
+        end: formatLocalYmdSafe(addDaysLocal(todayDt, -dowMon0 - 1))
+      };
+    })();
     const cutoffStr = dateRange === 'custom'
       ? customStart
-      : (dateRange === '7d'
-        ? formatLocalYmdSafe(addDaysLocal(todayDt, -6))
-        : (dateRange === '30d' ? formatLocalYmdSafe(addDaysLocal(todayDt, -29)) : ''));
-    const untilStr = dateRange === 'custom' ? customEnd : '';
+      : (dateRange === 'today'
+        ? todayStr
+        : (dateRange === '7d'
+          ? formatLocalYmdSafe(addDaysLocal(todayDt, -6))
+          : (dateRange === 'lastWeek'
+            ? lastWeekBounds.start
+            : (dateRange === '14d'
+              ? formatLocalYmdSafe(addDaysLocal(todayDt, -13))
+              : (dateRange === '30d' ? formatLocalYmdSafe(addDaysLocal(todayDt, -29)) : '')))));
+    const untilStr = dateRange === 'custom'
+      ? customEnd
+      : (dateRange === 'today'
+        ? todayStr
+        : (dateRange === 'lastWeek' ? lastWeekBounds.end : ''));
 
     const filteredDaily = {};
     let totalTokens = 0;
@@ -4587,7 +4604,14 @@
     }));
 
     const rangeDates = (() => {
+      if (dateRange === 'today') return [todayStr];
       if (dateRange === '7d') return last7Dates;
+      if (dateRange === 'lastWeek') {
+        const sDt = parseYmdLocal(lastWeekBounds.start);
+        const eDt = parseYmdLocal(lastWeekBounds.end);
+        if (sDt && eDt) return buildContinuousDays(sDt, eDt);
+      }
+      if (dateRange === '14d') return buildContinuousDays(addDaysLocal(todayDt, -13), todayDt);
       if (dateRange === '30d') return buildContinuousDays(addDaysLocal(todayDt, -29), todayDt);
       if (dateRange === 'custom' && cutoffStr && untilStr) {
         let startDt = parseYmdLocal(cutoffStr);
@@ -5286,7 +5310,12 @@
     let themedSelectCleanup = null;
     let pendingProfileRerender = false;
     let pendingFullPageRerender = false;
-    const hasOpenFloatingSelect = () => Boolean(themedSelectMenuEl || archiveMenuEl);
+    const hasOpenFloatingSelect = () => Boolean(
+      themedSelectMenuEl
+      || archiveMenuEl
+      || modelSpeedCompareCtrl?.hasOpenPopover?.()
+      || modelSpeedCompareCtrl?.isInteracting?.()
+    );
     let ignoreNextDocClick = false;
 
     const pageCtrl = createContextInsightsPageController({
@@ -6664,7 +6693,11 @@
         : (st.dateRange === 'all'
           ? String(ledger.firstUseDate || ledger.dailySeriesRange?.[0]?.date || ledger.todayStr)
           : String(ledger.dailySeriesRange?.[0]?.date || ledger.todayStr));
-      const spanEnd = st.dateRange === 'custom' ? customDateEnd : ledger.todayStr;
+      const spanEnd = st.dateRange === 'custom'
+        ? customDateEnd
+        : (st.dateRange === 'lastWeek'
+          ? String(ledger.dailySeriesRange?.[ledger.dailySeriesRange.length - 1]?.date || ledger.todayStr)
+          : ledger.todayStr);
       dateChip.textContent = `${spanStart || '----'} → ${spanEnd || '----'}`;
       dateChip.title = copy.dateRangeCustom;
       const customSeg = doc.createElement('div');
@@ -6906,7 +6939,22 @@
               lang,
               theme: isLightTheme ? 'light' : 'dark',
               records: compareRecords,
-              filters: compareFilters
+              filters: compareFilters,
+              onDatePreview: (preview) => {
+                if (preview?.effectiveStartDate && preview?.effectiveEndDate) {
+                  const chip = pageEl?.querySelector?.('[data-om-date-range-chip]');
+                  if (chip) chip.textContent = `${preview.effectiveStartDate} → ${preview.effectiveEndDate}`;
+                }
+              },
+              onDateFilterChange: (nextDate) => {
+                const nextRange = String(nextDate?.dateRange || 'all');
+                customDateStart = nextRange === 'custom' ? String(nextDate?.customStart || '') : '';
+                customDateEnd = nextRange === 'custom' ? String(nextDate?.customEnd || '') : '';
+                selectedHeatmapDate = '';
+                sessionPage = 1;
+                pageScrollMemory = pageEl?.scrollTop || 0;
+                pageCtrl.setFilters({ dateRange: nextRange });
+              }
             });
           } else {
             modelSpeedCompareCtrl.update({
