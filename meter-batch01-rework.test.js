@@ -1063,7 +1063,7 @@ test('真 Chromium CDP 全闭环：底栏账号胶囊、#123/#124/#106、Accent 
     assert.equal(sidebarCheck.st0.mounted, true, '底栏账号胶囊必须成功挂载');
     assert.equal(sidebarCheck.st0.origSettingsHidden, true, '确认可用后必须隐藏原生 settings-button');
     assert.equal(sidebarCheck.name0, 'Demo Ultra');
-    assert.equal(sidebarCheck.plan0, 'Google AI Ultra');
+    assert.equal(sidebarCheck.plan0, 'ULTRA', '未定档 Ultra 左下角侧栏铁牌文案应为 ULTRA');
     assert.equal(sidebarCheck.open1, true, '点击胶囊必须打开上拉菜单');
     assert.equal(sidebarCheck.hoverPillVisible, true, '动效 1 磁吸高亮胶囊在悬停项时必须显现');
     assert.equal(sidebarCheck.hoverPillInsideList, true, '磁吸高亮胶囊必须严格约束在 #ag-sa-list 列表容器内部防越界');
@@ -1075,7 +1075,7 @@ test('真 Chromium CDP 全闭环：底栏账号胶囊、#123/#124/#106、Accent 
     assert.equal(sidebarCheck.activeAfterCancel, 'Demo Ultra', '登录取消必须保留原账号');
     assert.equal(sidebarCheck.confirmRemoved, true, '快捷切号菜单必须移除多余的底部二次确认条，支持单击直切');
     assert.equal(sidebarCheck.nameAfterSwitch, 'Dev Pro', '宿主确认切号后胶囊名称必须同步更新');
-    assert.equal(sidebarCheck.planAfterSwitch, 'Pro', '宿主确认切号后 Google AI Pro 胶囊套餐必须精简显示为 Pro');
+    assert.equal(sidebarCheck.planAfterSwitch, '1x PRO', '宿主确认切号后 Google AI Pro 胶囊铁牌文案应为 1x PRO');
     assert.equal(sidebarCheck.dualRingInfo.exists, true, 'Pro 标签右侧必须渲染双弧模型用量圆环');
     assert.equal(sidebarCheck.dualRingInfo.hidden, false, '已登录状态下双弧模型用量圆环必须可见');
     assert.equal(sidebarCheck.dualRingInfo.hasNativeTitle, false, '双弧圆环不得挂原生 title 与自绘短提示重叠');
