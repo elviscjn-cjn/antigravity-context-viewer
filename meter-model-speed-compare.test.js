@@ -1,0 +1,1003 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const speedCompareMod = require('./src/renderer/model-speed-compare');
+const insightsMod = require('./src/renderer/insights-and-views');
+
+/**
+ * 轻量可解析 DOM 模拟器：支持 innerHTML 写入后的 querySelector / querySelectorAll / closest / 事件委托 / RAF 与全局监听计数。
+ */
+function createRichMockDom(opts = {}) {
+  const winListeners = new Map();
+  const docListeners = new Map();
+  let rafSeq = 1;
+  const activeRafs = new Map();
+  let viewportWidth = Number(opts.width || 1280);
+
+  class MockClassList {
+    constructor(el) { this.el = el; }
+    _list() { return String(this.el._attrs.class || '').split(/\s+/).filter(Boolean); }
+    _save(arr) { this.el._attrs.class = Array.from(new Set(arr)).join(' '); }
+    add(...cls) { this._save([...this._list(), ...cls]); }
+    remove(...cls) { const rm = new Set(cls); this._save(this._list().filter((c) => !rm.has(c))); }
+    toggle(c, force) {
+      const has = this._list().includes(c);
+      const next = force !== undefined ? Boolean(force) : !has;
+      if (next) this.add(c);
+      else this.remove(c);
+      return next;
+    }
+    contains(c) { return this._list().includes(c); }
+  }
+
+  class MockElement {
+    constructor(tagName, ownerDocument) {
+      this.tagName = String(tagName || 'div').toUpperCase();
+      this.ownerDocument = ownerDocument;
+      this._attrs = {};
+      this.children = [];
+      this.parentElement = null;
+      this._textContent = '';
+      this._innerHTML = '';
+      this.style = {
+        _props: {},
+        setProperty(k, v) { this._props[k] = String(v); },
+        getPropertyValue(k) { return this._props[k] || ''; },
+        removeProperty(k) { delete this._props[k]; }
+      };
+      this.dataset = {};
+      this.hidden = false;
+      this.value = '';
+      this.checked = false;
+      this.scrollTop = 0;
+      this.scrollHeight = 600;
+      this.clientHeight = 600;
+      this.clientWidth = viewportWidth;
+      this.offsetWidth = 220;
+      this.offsetHeight = 64;
+      this._listeners = new Map();
+      this.classList = new MockClassList(this);
+    }
+    get id() { return this._attrs.id || ''; }
+    set id(v) { this._attrs.id = String(v || ''); }
+    get className() { return this._attrs.class || ''; }
+    set className(v) { this._attrs.class = String(v || ''); }
+    get firstChild() { return this.children[0] || null; }
+    get isConnected() {
+      let cur = this;
+      while (cur) {
+        if (cur === this.ownerDocument.body || cur === this.ownerDocument.head || cur === this.ownerDocument.documentElement) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    }
+    get textContent() {
+      if (this.children.length) {
+        return (this._textContent || '') + this.children.map((c) => c.textContent).join('');
+      }
+      return this._textContent;
+    }
+    set textContent(v) {
+      this.children = [];
+      this._innerHTML = '';
+      this._textContent = String(v == null ? '' : v);
+    }
+    get innerHTML() {
+      return this._innerHTML || serializeChildren(this);
+    }
+    set innerHTML(html) {
+      this._innerHTML = String(html == null ? '' : html);
+      this.children = [];
+      this._textContent = '';
+      parseHtmlInto(this, this._innerHTML, this.ownerDocument);
+    }
+    setAttribute(k, v) {
+      this._attrs[String(k)] = String(v);
+      if (k === 'value') this.value = String(v);
+      if (k === 'checked') this.checked = true;
+    }
+    getAttribute(k) {
+      return Object.prototype.hasOwnProperty.call(this._attrs, k) ? this._attrs[k] : null;
+    }
+    hasAttribute(k) { return Object.prototype.hasOwnProperty.call(this._attrs, k); }
+    removeAttribute(k) { delete this._attrs[k]; }
+    appendChild(child) {
+      if (!child) return child;
+      if (child.parentElement) child.parentElement.removeChild(child);
+      child.parentElement = this;
+      this.children.push(child);
+      return child;
+    }
+    insertBefore(child, ref) {
+      if (!child) return child;
+      if (child.parentElement) child.parentElement.removeChild(child);
+      child.parentElement = this;
+      const idx = ref ? this.children.indexOf(ref) : -1;
+      if (idx >= 0) this.children.splice(idx, 0, child);
+      else this.children.push(child);
+      return child;
+    }
+    removeChild(child) {
+      const idx = this.children.indexOf(child);
+      if (idx >= 0) {
+        this.children.splice(idx, 1);
+        child.parentElement = null;
+      }
+      return child;
+    }
+    remove() {
+      if (this.parentElement) this.parentElement.removeChild(this);
+    }
+    contains(node) {
+      let cur = node;
+      while (cur) {
+        if (cur === this) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    }
+    matches(sel) {
+      return matchSelector(this, sel);
+    }
+    closest(sel) {
+      let cur = this;
+      while (cur) {
+        if (matchSelector(cur, sel)) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    }
+    querySelectorAll(sel) {
+      const out = [];
+      const walk = (node) => {
+        for (const ch of node.children) {
+          if (matchSelector(ch, sel)) out.push(ch);
+          walk(ch);
+        }
+      };
+      walk(this);
+      return out;
+    }
+    querySelector(sel) {
+      return this.querySelectorAll(sel)[0] || null;
+    }
+    addEventListener(type, fn) {
+      if (!this._listeners.has(type)) this._listeners.set(type, new Set());
+      this._listeners.get(type).add(fn);
+    }
+    removeEventListener(type, fn) {
+      this._listeners.get(type)?.delete(fn);
+    }
+    dispatchEvent(ev) {
+      const event = {
+        type: ev?.type || 'click',
+        target: ev?.target || this,
+        currentTarget: this,
+        clientX: ev?.clientX ?? 200,
+        clientY: ev?.clientY ?? 200,
+        key: ev?.key || '',
+        bubbles: ev?.bubbles !== false,
+        stopPropagation() { this._stopped = true; },
+        preventDefault() { this._prevented = true; },
+        ...ev
+      };
+      let cur = this;
+      while (cur) {
+        event.currentTarget = cur;
+        const set = cur._listeners.get(event.type);
+        if (set) {
+          for (const fn of Array.from(set)) fn(event);
+        }
+        if (event._stopped || !event.bubbles) break;
+        cur = cur.parentElement;
+      }
+      return true;
+    }
+    click() {
+      if (this.tagName === 'INPUT' && this.getAttribute('type') === 'checkbox') {
+        this.checked = !this.checked;
+        this.dispatchEvent({ type: 'change', target: this });
+        return;
+      }
+      this.dispatchEvent({ type: 'click', target: this });
+    }
+    getBoundingClientRect() {
+      return { left: 0, top: 0, right: this.clientWidth || viewportWidth, bottom: 500, width: this.clientWidth || viewportWidth, height: 500 };
+    }
+    focus() { this.ownerDocument.activeElement = this; }
+    select() {}
+  }
+
+  function serializeChildren(el) {
+    return el.children.map((c) => {
+      const attrs = Object.entries(c._attrs).map(([k, v]) => ` ${k}="${v}"`).join('');
+      return `<${c.tagName.toLowerCase()}${attrs}>${c.children.length ? serializeChildren(c) : c._textContent}</${c.tagName.toLowerCase()}>`;
+    }).join('');
+  }
+
+  function decodeHtmlEntities(s) {
+    return String(s || '')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&');
+  }
+
+  function parseHtmlInto(root, html, ownerDocument) {
+    const tokenRe = /<!--[\s\S]*?-->|<\/([a-zA-Z0-9:-]+)\s*>|<([a-zA-Z0-9:-]+)((?:\s+[^<>'"=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>|([^<]+)/g;
+    const voidTags = new Set(['input', 'br', 'hr', 'img', 'meta', 'link', 'line', 'circle', 'rect', 'polygon', 'polyline']);
+    const stack = [root];
+    let m;
+    while ((m = tokenRe.exec(html)) !== null) {
+      const top = stack[stack.length - 1];
+      if (m[1]) {
+        const closeTag = m[1].toUpperCase();
+        for (let i = stack.length - 1; i > 0; i--) {
+          if (stack[i].tagName === closeTag) {
+            stack.length = i;
+            break;
+          }
+        }
+      } else if (m[2]) {
+        const tag = m[2];
+        const attrStr = m[3] || '';
+        const selfClose = Boolean(m[4]) || voidTags.has(tag.toLowerCase());
+        const node = new MockElement(tag, ownerDocument);
+        const attrRe = /([a-zA-Z0-9_:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+        let am;
+        while ((am = attrRe.exec(attrStr)) !== null) {
+          const ak = am[1];
+          const av = am[2] !== undefined ? am[2] : (am[3] !== undefined ? am[3] : (am[4] !== undefined ? am[4] : ''));
+          node.setAttribute(ak, decodeHtmlEntities(av));
+        }
+        top.appendChild(node);
+        if (!selfClose) stack.push(node);
+      } else if (m[5]) {
+        const txt = decodeHtmlEntities(m[5]);
+        if (txt) {
+          top._textContent = (top._textContent || '') + txt;
+        }
+      }
+    }
+  }
+
+  function matchSingleSelector(el, rawSel) {
+    const sel = rawSel.trim();
+    if (!sel) return false;
+    // 组合选择器支持后代
+    if (/\s+/.test(sel)) {
+      const parts = sel.split(/\s+/).filter(Boolean);
+      if (!matchSingleSelector(el, parts[parts.length - 1])) return false;
+      let cur = el.parentElement;
+      for (let i = parts.length - 2; i >= 0; i--) {
+        let found = false;
+        while (cur) {
+          if (matchSingleSelector(cur, parts[i])) {
+            found = true;
+            cur = cur.parentElement;
+            break;
+          }
+          cur = cur.parentElement;
+        }
+        if (!found) return false;
+      }
+      return true;
+    }
+    let rest = sel;
+    const tagMatch = rest.match(/^[a-zA-Z0-9_-]+/);
+    if (tagMatch) {
+      if (el.tagName !== tagMatch[0].toUpperCase()) return false;
+      rest = rest.slice(tagMatch[0].length);
+    }
+    const partRe = /#([a-zA-Z0-9_-]+)|\.([a-zA-Z0-9_-]+)|\[([a-zA-Z0-9_:-]+)(?:="([^"]*)"|='([^']*)'|=([^\]]+))?\]/g;
+    let pm;
+    while ((pm = partRe.exec(rest)) !== null) {
+      if (pm[1]) {
+        if (el.id !== pm[1]) return false;
+      } else if (pm[2]) {
+        if (!el.classList.contains(pm[2])) return false;
+      } else if (pm[3]) {
+        const attrKey = pm[3];
+        if (!el.hasAttribute(attrKey)) return false;
+        const expected = pm[4] !== undefined ? pm[4] : (pm[5] !== undefined ? pm[5] : pm[6]);
+        if (expected !== undefined && el.getAttribute(attrKey) !== expected) return false;
+      }
+    }
+    return true;
+  }
+
+  function matchSelector(el, selector) {
+    return String(selector || '')
+      .split(',')
+      .some((part) => matchSingleSelector(el, part));
+  }
+
+  const doc = {
+    activeElement: null,
+    createElement(tag) { return new MockElement(tag, doc); },
+    createElementNS(_ns, tag) { return new MockElement(tag, doc); },
+    getElementById(id) { return doc.documentElement.querySelector(`#${id}`); },
+    querySelector(sel) { return doc.documentElement.querySelector(sel); },
+    querySelectorAll(sel) { return doc.documentElement.querySelectorAll(sel); },
+    addEventListener(t, fn) {
+      if (!docListeners.has(t)) docListeners.set(t, new Set());
+      docListeners.get(t).add(fn);
+    },
+    removeEventListener(t, fn) { docListeners.get(t)?.delete(fn); },
+    execCommand() { return true; }
+  };
+  doc.documentElement = new MockElement('html', doc);
+  doc.head = new MockElement('head', doc);
+  doc.body = new MockElement('body', doc);
+  doc.documentElement.appendChild(doc.head);
+  doc.documentElement.appendChild(doc.body);
+
+  const win = {
+    innerWidth: viewportWidth,
+    innerHeight: 900,
+    performance: { now: () => Date.now() },
+    navigator: {
+      clipboard: {
+        lastWritten: '',
+        writeText(text) {
+          this.lastWritten = String(text);
+          return Promise.resolve();
+        }
+      }
+    },
+    addEventListener(t, fn) {
+      if (!winListeners.has(t)) winListeners.set(t, new Set());
+      winListeners.get(t).add(fn);
+    },
+    removeEventListener(t, fn) {
+      winListeners.get(t)?.delete(fn);
+    },
+    dispatchEvent(ev) {
+      const set = winListeners.get(ev?.type);
+      if (set) {
+        for (const fn of Array.from(set)) fn(ev);
+      }
+    },
+    requestAnimationFrame(cb) {
+      const id = rafSeq++;
+      activeRafs.set(id, cb);
+      return id;
+    },
+    cancelAnimationFrame(id) {
+      activeRafs.delete(id);
+    },
+    getComputedStyle() {
+      return { getPropertyValue: () => '', backgroundColor: 'rgb(24, 24, 24)' };
+    },
+    setTimeout: globalThis.setTimeout,
+    clearTimeout: globalThis.clearTimeout
+  };
+  doc.defaultView = win;
+
+  return {
+    doc,
+    win,
+    getWinListenerCount(type) {
+      if (type) return winListeners.get(type)?.size || 0;
+      let total = 0;
+      for (const s of winListeners.values()) total += s.size;
+      return total;
+    },
+    getActiveRafCount() { return activeRafs.size; },
+    stepRaf(nowMs) {
+      const entries = Array.from(activeRafs.entries());
+      activeRafs.clear();
+      for (const [, cb] of entries) cb(nowMs);
+    },
+    setWidth(w) {
+      viewportWidth = w;
+      win.innerWidth = w;
+      doc.body.clientWidth = w;
+    }
+  };
+}
+
+function buildMixedLedgerSamples() {
+  return [
+    // 顶层活跃速度字段（含思考与正文细分）
+    {
+      callId: 'c-top-1',
+      source: 'desktop',
+      accountScopeKey: 'acct_1',
+      model: 'Gemini 4 Neon (High)',
+      modelKey: 'gemini-4-neon',
+      modelLabel: 'Gemini 4 Neon (High)',
+      effort: 'High',
+      inputTokens: 4200,
+      cacheReadTokens: 18000,
+      outputTokens: 1200,
+      thinkingTokens: 450,
+      responseTokens: 750,
+      date: '2026-12-04',
+      timestamp: Date.parse('2026-12-04T09:15:00Z'),
+      ttftSec: 5.2,
+      streamingSec: 8.0,
+      durationSec: 13.2,
+      tps: 90.9,
+      streamingTps: 150.0
+    },
+    // 瞬时批吐缓存离群样本（streamingSec < 0.25s 且 streamingTps = 4582.8，需安全保护不拉爆图面）
+    {
+      callId: 'c-top-burst',
+      source: 'desktop',
+      accountScopeKey: 'acct_1',
+      model: 'Gemini 4 Neon (High)',
+      modelKey: 'gemini-4-neon',
+      modelLabel: 'Gemini 4 Neon (High)',
+      effort: 'High',
+      inputTokens: 2195,
+      cacheReadTokens: 212900,
+      outputTokens: 492,
+      thinkingTokens: 120,
+      responseTokens: 372,
+      date: '2026-12-04',
+      timestamp: Date.parse('2026-12-04T13:58:43Z'),
+      ttftSec: 8.0576,
+      streamingSec: 0.1074,
+      durationSec: 8.165,
+      tps: 60.3,
+      streamingTps: 4582.8
+    },
+    // 历史归档 speedArchive.* 字段（同名模型不同别名 gemini-4-neon-high，必须与上面合并归组）
+    {
+      callId: 'c-arch-1',
+      source: 'desktop',
+      accountScopeKey: 'acct_1',
+      model: 'gemini-4-neon-high',
+      modelKey: 'gemini-4-neon',
+      modelLabel: 'Gemini 4 Neon (High)',
+      inputTokens: 3500,
+      cacheReadTokens: 140000,
+      outputTokens: 1000,
+      thinkingTokens: 0,
+      date: '2026-12-04',
+      timestamp: Date.parse('2026-12-04T12:01:00Z'),
+      speedArchive: {
+        durationSec: 14.0,
+        ttftSec: 6.0,
+        streamingSec: 8.0,
+        tps: 71.4,
+        streamingTps: 125.0
+      }
+    },
+    // 同家族中档位
+    {
+      callId: 'c-neon-med-1',
+      source: 'desktop',
+      accountScopeKey: 'acct_1',
+      model: 'Gemini 4 Neon (Medium)',
+      modelKey: 'gemini-4-neon',
+      modelLabel: 'Gemini 4 Neon (Medium)',
+      effort: 'Medium',
+      inputTokens: 3000,
+      cacheReadTokens: 9000,
+      outputTokens: 800,
+      date: '2026-12-03',
+      timestamp: Date.parse('2026-12-03T10:20:00Z'),
+      ttftSec: 2.8,
+      streamingSec: 4.5,
+      durationSec: 7.3,
+      tps: 109.6,
+      streamingTps: 177.8
+    },
+    {
+      callId: 'c-neon-low-1',
+      source: 'desktop',
+      accountScopeKey: 'acct_2',
+      model: 'Gemini 4 Neon (Low)',
+      modelKey: 'gemini-4-neon',
+      modelLabel: 'Gemini 4 Neon (Low)',
+      effort: 'Low',
+      inputTokens: 2000,
+      cacheReadTokens: 45000,
+      outputTokens: 600,
+      date: '2026-12-03',
+      timestamp: Date.parse('2026-12-03T21:10:00Z'),
+      speedArchive: {
+        durationSec: 4.1,
+        ttftSec: 1.1,
+        streamingSec: 3.0,
+        tps: 146.3,
+        streamingTps: 200.0
+      }
+    },
+    // 另一家族（含 6 条样本用于双峰/KDE 检验）
+    ...[60, 62, 65, 118, 122, 125].map((stps, idx) => ({
+      callId: `c-claude-${idx}`,
+      source: 'desktop',
+      accountScopeKey: idx % 2 === 0 ? 'acct_1' : 'acct_2',
+      model: 'Claude Sonnet 4.6 (High)',
+      modelKey: 'claude-sonnet-4.6',
+      modelLabel: 'Claude Sonnet 4.6 (High)',
+      effort: 'High',
+      inputTokens: 5000 + idx * 12000,
+      cacheReadTokens: 10000 + idx * 15000,
+      outputTokens: 900,
+      thinkingTokens: 300,
+      responseTokens: 600,
+      date: idx < 4 ? '2026-12-04' : '2026-11-20',
+      timestamp: Date.parse(idx < 4 ? `2026-12-04T0${idx + 1}:10:00Z` : '2026-11-20T15:00:00Z'),
+      ttftSec: 2.1 + idx * 0.25,
+      streamingSec: Number((900 / stps).toFixed(3)),
+      durationSec: Number((2.1 + idx * 0.25 + 900 / stps).toFixed(3)),
+      tps: Number((900 / (2.1 + idx * 0.25 + 900 / stps)).toFixed(1)),
+      streamingTps: stps
+    })),
+    // CLI 历史调用：缺少任何速度字段（用于验证缺字段提示与筛选统计）
+    {
+      callId: 'c-cli-nospeed-1',
+      source: 'cli',
+      accountScopeKey: 'unattributed',
+      model: 'gemini-3.8-flash-high',
+      modelKey: 'gemini-3.8-flash',
+      inputTokens: 2613,
+      cacheReadTokens: 227070,
+      outputTokens: 539,
+      date: '2026-11-21',
+      timestamp: Date.parse('2026-11-20T22:35:18Z')
+    }
+  ];
+}
+
+test('1. 侧栏改名为「上下文汇总」且唯一入口，同页顶部双标签默认进总览并保持原总览与返回导航可用', () => {
+  assert.equal(insightsMod.getInsightsCopy('zh-CN').sidebarNavLabel, '上下文汇总');
+  assert.equal(insightsMod.getInsightsCopy('zh-CN').pageTitle, '上下文汇总');
+  assert.equal(insightsMod.getInsightsCopy('zh-TW').sidebarNavLabel, '上下文彙總');
+  assert.equal(insightsMod.getInsightsCopy('zh-TW').pageTitle, '上下文彙總');
+  assert.equal(insightsMod.getInsightsCopy('en').sidebarNavLabel, 'Context Summary');
+  assert.equal(insightsMod.getInsightsCopy('en').pageTitle, 'Context Summary');
+
+  const { doc, win } = createRichMockDom();
+  const sidebar = doc.createElement('aside');
+  const btnPlugins = doc.createElement('button');
+  btnPlugins.setAttribute('data-testid', 'plugins-button');
+  btnPlugins.textContent = 'Customizations';
+  sidebar.appendChild(btnPlugins);
+  const mainArea = doc.createElement('main');
+  mainArea.setAttribute('data-testid', 'main-content');
+  doc.body.appendChild(sidebar);
+  doc.body.appendChild(mainArea);
+
+  const samples = buildMixedLedgerSamples();
+  const ctrl = insightsMod.createSidebarInsightsHostController({
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    tokenData: {
+      dailyMap: { '2026-12-04': { total: 400000, input: 30000, cache: 350000, output: 20000, steps: 10 } },
+      crossSessionInsights: {
+        sessionArchives: [{ sessionId: 'sess-1', title: '测试会话', date: '2026-12-04', totalTokens: 400000, callCount: 10, source: 'desktop' }]
+      },
+      samples
+    }
+  });
+
+  assert.equal(ctrl.syncMount('zh-CN'), true);
+  // 侧栏仅保留此一个入口
+  const sidebarEntries = sidebar.querySelectorAll('[data-ag-sidebar-insights="true"]');
+  assert.equal(sidebarEntries.length, 1);
+  assert.equal(sidebarEntries[0].textContent, '上下文汇总');
+
+  // 默认打开进入「用量总览」
+  ctrl.openContextDetails();
+  const pageEl = ctrl.getPageEl();
+  assert.equal(pageEl.hidden, false);
+  const overviewTab = pageEl.querySelector('[data-ag-ci-tab="overview"]');
+  const compareTab = pageEl.querySelector('[data-ag-ci-tab="compare"]');
+  assert.ok(overviewTab && compareTab, '顶部必须渲染用量总览与模型横向比较两标签');
+  assert.equal(overviewTab.textContent, '用量总览');
+  assert.equal(compareTab.textContent, '模型横向比较');
+  assert.equal(overviewTab.getAttribute('aria-selected'), 'true');
+  assert.equal(compareTab.getAttribute('aria-selected'), 'false');
+  assert.ok(pageEl.querySelector('[data-ag-ci-7d-chart="true"]'), '默认用量总览图表应保持可用');
+  assert.ok(pageEl.querySelector('.ag-ci-session-row'), '默认用量总览会话列表应保持可用');
+
+  // 切换到「模型横向比较」
+  compareTab.click();
+  assert.equal(ctrl.getState().activeTab, 'compare');
+  assert.ok(pageEl.querySelector('[data-ag-model-speed-compare="true"]'), '切至模型横向比较后应挂载比较模块');
+  assert.ok(ctrl.getModelSpeedCompareCtrl(), '控制器应持有活跃比较实例');
+
+  // 切回「用量总览」并验证旧比较实例已销毁清理
+  pageEl.querySelector('[data-ag-ci-tab="overview"]').click();
+  assert.equal(ctrl.getState().activeTab, 'overview');
+  assert.equal(ctrl.getModelSpeedCompareCtrl(), null, '切回总览后必须销毁比较实例');
+  assert.ok(pageEl.querySelector('[data-ag-ci-7d-chart="true"]'), '切回总览后图表应完整恢复');
+
+  // 返回导航按钮保持可用
+  pageEl.querySelector('[data-ag-ci-action="back"]').click();
+  assert.equal(pageEl.hidden, true, '点击返回对话应正常关闭上下文汇总页');
+  ctrl.destroy();
+});
+
+test('2. 同时兼容顶层速度字段与 speedArchive.* 归档字段、瞬时批吐保护与缺字段显示「数据不足」', () => {
+  const normalized = speedCompareMod.collectSpeedLedgerRecords({ samples: buildMixedLedgerSamples() });
+  assert.equal(normalized.length, 12);
+
+  const topRec = normalized.find((r) => r.callId === 'c-top-1');
+  const burstRec = normalized.find((r) => r.callId === 'c-top-burst');
+  const archRec = normalized.find((r) => r.callId === 'c-arch-1');
+  const cliRec = normalized.find((r) => r.callId === 'c-cli-nospeed-1');
+
+  assert.equal(topRec.speedFieldSource, 'top-level');
+  assert.equal(topRec.ttftSec, 5.2);
+  assert.equal(topRec.streamingSec, 8.0);
+  assert.equal(topRec.streamingTps, 150.0);
+  assert.equal(topRec.thinkingTokens, 450);
+  assert.equal(topRec.responseTokens, 750);
+
+  assert.equal(burstRec.isBurstStream, true, '极短流式 4582.8 tok/s 应被识别为瞬时批吐并保护');
+  assert.equal(burstRec.streamingTps, 60.3, '瞬时批吐回退至稳健端到端速率 60.3');
+
+  assert.equal(archRec.speedFieldSource, 'speed-archive');
+  assert.equal(archRec.ttftSec, 6.0);
+  assert.equal(archRec.streamingSec, 8.0);
+  assert.equal(archRec.streamingTps, 125.0);
+  assert.equal(archRec.id, topRec.id, '归档别名 gemini-4-neon-high 与顶层 Gemini 4 Neon (High) 必须归一化为同一模型');
+
+  assert.equal(cliRec.hasSpeedData, false);
+  assert.equal(cliRec.speedFieldSource, 'none');
+
+  // 只筛选 CLI（全无速度字段）时明确显示「数据不足」
+  const { doc, win } = createRichMockDom();
+  const host = doc.createElement('div');
+  doc.body.appendChild(host);
+  const cmp = speedCompareMod.mount(host, {
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    records: normalized,
+    filters: { source: 'cli' }
+  });
+  assert.equal(cmp.getState().modelCount, 0);
+  assert.equal(cmp.getState().meta.filteredRecords, 1);
+  assert.equal(cmp.getState().meta.validSpeedSamples, 0);
+  assert.equal(cmp.getState().meta.missingSpeedSamples, 1);
+  assert.ok(host.querySelector('[data-spd-insufficient="true"]'), '全缺失速度字段时必须渲染数据不足面板');
+  assert.ok(host.textContent.includes('数据不足'));
+  cmp.destroy();
+});
+
+test('3. 14 个分析视角逐项断言、基准切换、筛选前后样本变化、宽窄屏切换与 Markdown 导出', () => {
+  const { doc, win } = createRichMockDom({ width: 1280 });
+  const host = doc.createElement('div');
+  doc.body.appendChild(host);
+
+  const exportedMds = [];
+  const cmp = speedCompareMod.mount(host, {
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    records: buildMixedLedgerSamples(),
+    filters: { dateRange: 'all', source: 'all', accountScope: 'all', todayStr: '2026-12-04' },
+    onExportMarkdown: (md) => exportedMds.push(md)
+  });
+
+  // 宽屏分组展示校验
+  assert.equal(cmp.getState().effectiveLayout, 'wide');
+  assert.equal(host.querySelectorAll('[data-spd-act="group"]').length, 4, '宽屏必须展示 4 组分类胶囊');
+
+  // 14 个视角逐一渲染断言
+  const viewIds = speedCompareMod.ALL_VIEW_IDS;
+  assert.equal(viewIds.length, 14, '必须完整包含 14 个视角');
+  for (const vid of viewIds) {
+    cmp.setView(vid);
+    assert.equal(cmp.getState().view, vid);
+    const viewCard = host.querySelector(`[data-spd-view="${vid}"]`);
+    assert.ok(viewCard, `视角 ${vid} 必须成功渲染`);
+    assert.doesNotMatch(viewCard.innerHTML, /\bNaN\b|\bInfinity\b/, `视角 ${vid} 不得出现 NaN 或 Infinity`);
+    if (['quadrant', 'beeswarm', 'ridgeline', 'crossover', 'tail', 'ctxscale', 'parallel', 'dumbbell', 'effort', 'releasebars'].includes(vid)) {
+      assert.ok(viewCard.querySelector('svg'), `视角 ${vid} 必须渲染 SVG 图表`);
+    }
+    if (['matrix', 'circadian', 'scorecard'].includes(vid)) {
+      assert.ok(viewCard.querySelector('table'), `视角 ${vid} 必须渲染数据表格`);
+    }
+    if (vid === 'waterfall') {
+      assert.ok(viewCard.querySelector('.ag-spd-wf-row'), 'waterfall 必须渲染瀑布竞速行');
+    }
+  }
+
+  // 验证 1v1 / 1vN 切换与 ECDF / 分位爬坡切换
+  cmp.setView('dumbbell');
+  host.querySelector('[data-spd-act="set-opt"][data-key="dumbMode"][data-val="field"]').click();
+  assert.ok(host.querySelector('[data-spd-view="dumbbell"]').textContent.includes('基准 0% 锚点'));
+
+  cmp.setView('tail');
+  host.querySelector('[data-spd-act="set-opt"][data-key="tailMode"][data-val="pct"]').click();
+  assert.ok(host.querySelector('[data-spd-view="tail"] svg').innerHTML.includes('P99'));
+
+  // 基准切换校验
+  const stBeforeBase = cmp.getState();
+  assert.ok(stBeforeBase.selectedIds.length >= 2);
+  const secondId = stBeforeBase.selectedIds[1];
+  cmp.setBaseline(secondId);
+  assert.equal(cmp.getState().baselineId, secondId, '点击切换基准后应更新 baselineId');
+
+  // Markdown 导出校验
+  cmp.setView('scorecard');
+  const md = cmp.exportMarkdown();
+  assert.ok(md.includes('| 排名 |') && md.includes('Gemini 4 Neon'), 'Markdown 导出必须包含表头与真实模型行');
+  assert.equal(exportedMds.length, 1);
+
+  // 筛选接通前后样本数变化校验
+  const beforeMeta = cmp.getState().meta;
+  assert.equal(beforeMeta.filteredRecords, 12);
+  assert.equal(beforeMeta.validSpeedSamples, 11);
+  cmp.update({ filters: { dateRange: '7d', source: 'desktop', accountScope: 'acct_1', todayStr: '2026-12-04' } });
+  const afterMeta = cmp.getState().meta;
+  assert.ok(afterMeta.filteredRecords < beforeMeta.filteredRecords, '日期/来源/账号筛选后调用数应缩小');
+  assert.equal(afterMeta.validSpeedSamples, 6, 'acct_1 + desktop + 近 7 天应精确命中 6 条有效速度样本');
+
+  // 窄屏紧凑切换校验
+  cmp.update({ layoutMode: 'compact' });
+  assert.equal(cmp.getState().effectiveLayout, 'compact');
+  assert.equal(host.querySelector('[data-ag-model-speed-compare]').getAttribute('data-layout'), 'compact');
+  assert.ok(host.querySelector('[data-spd-act="group-select"]'), '窄屏应具备紧凑分组选择器');
+  assert.ok(host.querySelector('[data-spd-act="view-select"]'), '窄屏应具备紧凑视角选择器');
+
+  cmp.destroy();
+});
+
+test('4. 真实 0 选态绝不自动回填（含筛选更新后仍维持 0 选）', () => {
+  const { doc, win } = createRichMockDom();
+  const host = doc.createElement('div');
+  doc.body.appendChild(host);
+
+  const cmp = speedCompareMod.mount(host, {
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    records: buildMixedLedgerSamples()
+  });
+  assert.ok(cmp.getState().selectedIds.length > 0);
+
+  // 清空对比池
+  cmp.applyPreset('clear');
+  assert.deepEqual(cmp.getState().selectedIds, []);
+  assert.equal(cmp.getState().userClearedSelection, true);
+  assert.equal(cmp.getState().baselineId, null);
+  assert.ok(host.querySelector('[data-spd-empty-selection="true"]'), '清空后必须展示 0 选空态引导');
+  assert.ok(host.querySelector('[data-spd-pool-badge]').textContent.includes('已选 0 款'));
+
+  // 再次触发筛选更新，不得自动回填默认模型
+  cmp.update({ filters: { dateRange: 'all', source: 'desktop' } });
+  assert.deepEqual(cmp.getState().selectedIds, [], '用户主动清空后刷新筛选严禁回填默认模型');
+  assert.ok(host.querySelector('[data-spd-empty-selection="true"]'));
+
+  // 逐个删除最后 1 个模型也进入真实 0 选态
+  cmp.applyPreset('featured');
+  const ids = cmp.getState().selectedIds.slice();
+  for (const id of ids) cmp.toggleModel(id);
+  assert.deepEqual(cmp.getState().selectedIds, []);
+  assert.equal(cmp.getState().userClearedSelection, true);
+  cmp.destroy();
+});
+
+test('5. 稀疏样本安全兜底（n=1 / n=2 / 缺失 contextTokens / 单档位家族）', () => {
+  const sparseRecords = [
+    {
+      callId: 'sp-1',
+      source: 'desktop',
+      model: 'Sparse Alpha (High)',
+      modelKey: 'sparse-alpha',
+      effort: 'High',
+      inputTokens: 0,
+      cacheReadTokens: 0,
+      outputTokens: 300,
+      date: '2026-12-04',
+      timestamp: Date.parse('2026-12-04T08:00:00Z'),
+      ttftSec: 1.5,
+      streamingSec: 3.0,
+      durationSec: 4.5,
+      tps: 66.7,
+      streamingTps: 100.0
+    },
+    {
+      callId: 'sp-2a',
+      source: 'desktop',
+      model: 'Sparse Beta (High)',
+      modelKey: 'sparse-beta',
+      effort: 'High',
+      inputTokens: 0,
+      cacheReadTokens: 0,
+      outputTokens: 200,
+      date: '2026-12-04',
+      timestamp: Date.parse('2026-12-04T09:00:00Z'),
+      speedArchive: { ttftSec: 2.2, streamingSec: 2.5, durationSec: 4.7, tps: 42.6, streamingTps: 80.0 }
+    },
+    {
+      callId: 'sp-2b',
+      source: 'desktop',
+      model: 'Sparse Beta (High)',
+      modelKey: 'sparse-beta',
+      effort: 'High',
+      inputTokens: 0,
+      cacheReadTokens: 0,
+      outputTokens: 240,
+      date: '2026-12-04',
+      timestamp: Date.parse('2026-12-04T09:05:00Z'),
+      speedArchive: { ttftSec: 2.6, streamingSec: 3.0, durationSec: 5.6, tps: 42.9, streamingTps: 80.0 }
+    }
+  ];
+
+  const { doc, win } = createRichMockDom();
+  const host = doc.createElement('div');
+  doc.body.appendChild(host);
+  const cmp = speedCompareMod.mount(host, {
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    records: sparseRecords
+  });
+
+  for (const vid of speedCompareMod.ALL_VIEW_IDS) {
+    cmp.setView(vid);
+    const html = host.querySelector(`[data-spd-view="${vid}"]`)?.innerHTML || '';
+    assert.ok(html.length > 0, `稀疏样本下视角 ${vid} 必须可正常渲染`);
+    assert.doesNotMatch(html, /\bNaN\b|\bInfinity\b/, `稀疏样本下视角 ${vid} 严禁出现 NaN / Infinity`);
+  }
+  // 缺失 contextTokens 时，ctxscale 必须明确提示无上下文分桶数据，不画假曲线
+  cmp.setView('ctxscale');
+  assert.ok(host.querySelector('[data-spd-ctx-empty="true"]'), '无上下文体量字段时应展示无上下文分桶提示');
+  cmp.destroy();
+});
+
+test('6. 15 个以上模型（18 款）横向渲染无上限截断且调色板无紫色', () => {
+  const manyRecords = [];
+  const tiers = ['Low', 'Medium', 'High'];
+  for (let i = 0; i < 18; i++) {
+    const fam = `Model Family ${String(i + 1).padStart(2, '0')}`;
+    const tier = tiers[i % tiers.length];
+    for (let k = 0; k < 4; k++) {
+      manyRecords.push({
+        callId: `m18-${i}-${k}`,
+        source: 'desktop',
+        accountScopeKey: 'acct_1',
+        model: `${fam} (${tier})`,
+        modelKey: `family-${i + 1}`,
+        effort: tier,
+        inputTokens: 4000 + k * 22000,
+        cacheReadTokens: 12000 + k * 30000,
+        outputTokens: 600 + k * 150,
+        date: '2026-12-04',
+        timestamp: Date.parse(`2026-12-04T${String((i + k) % 24).padStart(2, '0')}:15:00Z`),
+        ttftSec: Number((0.9 + (i % 7) * 0.6 + k * 0.15).toFixed(2)),
+        streamingSec: Number((6 + (i % 5) * 1.4).toFixed(2)),
+        durationSec: Number((7 + (i % 7) * 0.6 + (i % 5) * 1.4).toFixed(2)),
+        tps: Number((45 + (i * 5) % 85).toFixed(1)),
+        streamingTps: Number((62 + (i * 7) % 110).toFixed(1))
+      });
+    }
+  }
+
+  const { doc, win } = createRichMockDom();
+  const host = doc.createElement('div');
+  doc.body.appendChild(host);
+  const cmp = speedCompareMod.mount(host, {
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    records: manyRecords
+  });
+
+  cmp.applyPreset('all');
+  assert.equal(cmp.getState().modelCount, 18);
+  assert.equal(cmp.getState().selectedIds.length, 18, '全选应解除上限，完整选中全部 18 款模型');
+
+  for (const vid of speedCompareMod.ALL_VIEW_IDS) {
+    cmp.setView(vid);
+    const card = host.querySelector(`[data-spd-view="${vid}"]`);
+    assert.ok(card, `18 模型下视角 ${vid} 必须正常渲染`);
+    assert.doesNotMatch(card.innerHTML, /\bNaN\b|\bInfinity\b/);
+  }
+
+  // 检查全部 24 个扩展色相避开紫色区间 255-305
+  for (let i = 0; i < 24; i++) {
+    const col = speedCompareMod.getModelColor(i);
+    assert.doesNotMatch(col, /#8b5cf6|#a855f7|#9333ea/i);
+    const hm = /^hsl\((\d+)/i.exec(col);
+    if (hm) {
+      const hue = Number(hm[1]);
+      assert.ok(hue < 255 || hue > 305, `扩展色相不得落入紫色区间，实得 ${col}`);
+    }
+  }
+  cmp.destroy();
+});
+
+test('7. 生命周期与销毁清理零残留（crossover 全局监听与 waterfall RAF 100% 释放）', () => {
+  const dom = createRichMockDom();
+  const { doc, win } = dom;
+  const host = doc.createElement('div');
+  doc.body.appendChild(host);
+
+  const cmp = speedCompareMod.mount(host, {
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    records: buildMixedLedgerSamples()
+  });
+  const baseWinListeners = dom.getWinListenerCount();
+  assert.equal(baseWinListeners, 2, '初始化仅绑定 resize 与 keydown 两个全局监听');
+
+  // 切到 crossover 挂载 mousemove/mouseup 全局监听
+  cmp.setView('crossover');
+  assert.equal(cmp.getActiveDiagnostics().hasCrossDragCleanup, true);
+  assert.equal(dom.getWinListenerCount('mousemove'), 1);
+  assert.equal(dom.getWinListenerCount('mouseup'), 1);
+
+  // 切换到 waterfall 时必须自动解绑 crossover 监听，并能启动/取消 RAF
+  cmp.setView('waterfall');
+  assert.equal(cmp.getActiveDiagnostics().hasCrossDragCleanup, false);
+  assert.equal(dom.getWinListenerCount('mousemove'), 0);
+  assert.equal(dom.getWinListenerCount('mouseup'), 0);
+
+  cmp.toggleWaterfallRace();
+  assert.equal(cmp.getActiveDiagnostics().wfRaceRunning, true);
+  assert.equal(dom.getActiveRafCount(), 1, '启动竞速后应有 1 个活跃 RAF');
+
+  // 切走视图时 RAF 自动取消
+  cmp.setView('quadrant');
+  assert.equal(cmp.getActiveDiagnostics().wfRaceRunning, false);
+  assert.equal(dom.getActiveRafCount(), 0, '切走视图后 RAF 必须归零');
+
+  // 再次切回 waterfall 启动竞速，直接调用 destroy() 验证全部监听与动画归零
+  cmp.setView('waterfall');
+  cmp.toggleWaterfallRace();
+  assert.equal(dom.getActiveRafCount(), 1);
+  cmp.destroy();
+
+  const diag = cmp.getActiveDiagnostics();
+  assert.equal(diag.disposed, true);
+  assert.equal(diag.activeGlobalListeners, 0);
+  assert.equal(diag.hasCrossDragCleanup, false);
+  assert.equal(diag.hasWfRaf, false);
+  assert.equal(diag.wfRaceRunning, false);
+  assert.equal(diag.rootConnected, false);
+  assert.equal(dom.getWinListenerCount(), 0, 'destroy() 后所有 window 监听必须 100% 释放');
+  assert.equal(dom.getActiveRafCount(), 0, 'destroy() 后所有 RAF 必须 100% 取消');
+});
+
+test('8. 静态合规扫描：三语文案零括号、零紫色字面量、零外部 CDN', () => {
+  const walk = (obj, prefix = '') => {
+    for (const [k, v] of Object.entries(obj)) {
+      const p = prefix ? `${prefix}.${k}` : k;
+      if (typeof v === 'string') {
+        assert.doesNotMatch(v, /[()（）]/, `SPEED_COMPARE_I18N.${p} 禁止出现中英文括号: ${v}`);
+      } else if (v && typeof v === 'object') {
+        walk(v, p);
+      }
+    }
+  };
+  walk(speedCompareMod.SPEED_COMPARE_I18N);
+
+  const src = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'model-speed-compare.js'), 'utf8');
+  assert.doesNotMatch(src, /#8b5cf6|#a855f7|#7c3aed|#9333ea|rgb\(\s*139\s*,\s*92\s*,\s*246\s*\)/i, '源码禁止出现紫色字面量');
+  assert.doesNotMatch(src, /https?:\/\/(?:cdn\.|unpkg\.|cdnjs\.|fonts\.googleapis)/i, '源码禁止引入外部 CDN');
+
+  // 验证英文与繁体渲染零中文简体残留且 14 视角均可渲染
+  const { doc, win } = createRichMockDom();
+  const host = doc.createElement('div');
+  doc.body.appendChild(host);
+  const cmpEn = speedCompareMod.mount(host, {
+    document: doc,
+    window: win,
+    lang: 'en',
+    theme: 'light',
+    records: buildMixedLedgerSamples()
+  });
+  for (const vid of speedCompareMod.ALL_VIEW_IDS) {
+    cmpEn.setView(vid);
+    const txt = host.textContent;
+    assert.doesNotMatch(txt, /[\u4e00-\u9fff]/, `English 模式下视角 ${vid} 不得出现中文残留`);
+  }
+  cmpEn.destroy();
+});

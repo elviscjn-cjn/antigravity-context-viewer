@@ -378,12 +378,12 @@ test('1. 三语文案严格不带括号 & 导航改名为 详细上下文 / 詳�
   };
   walkStrings(insightsMod.INSIGHTS_I18N);
 
-  assert.equal(insightsMod.getInsightsCopy('zh-CN').sidebarNavLabel, '详细上下文');
-  assert.equal(insightsMod.getInsightsCopy('zh-CN').pageTitle, '详细上下文');
-  assert.equal(insightsMod.getInsightsCopy('zh-TW').sidebarNavLabel, '詳細上下文');
-  assert.equal(insightsMod.getInsightsCopy('zh-TW').pageTitle, '詳細上下文');
-  assert.equal(insightsMod.getInsightsCopy('en').sidebarNavLabel, 'Context Details');
-  assert.equal(insightsMod.getInsightsCopy('en').pageTitle, 'Context Details');
+  assert.equal(insightsMod.getInsightsCopy('zh-CN').sidebarNavLabel, '上下文汇总');
+  assert.equal(insightsMod.getInsightsCopy('zh-CN').pageTitle, '上下文汇总');
+  assert.equal(insightsMod.getInsightsCopy('zh-TW').sidebarNavLabel, '上下文彙總');
+  assert.equal(insightsMod.getInsightsCopy('zh-TW').pageTitle, '上下文彙總');
+  assert.equal(insightsMod.getInsightsCopy('en').sidebarNavLabel, 'Context Summary');
+  assert.equal(insightsMod.getInsightsCopy('en').pageTitle, 'Context Summary');
 
   // 校验 i18n.js 新增词条严格零括号
   const i18nSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/i18n.js'), 'utf8');
@@ -479,7 +479,7 @@ test('3. 全页「详细上下文」接通真实本地账本（桌面 + CLI）�
   assert.equal(ctrl.syncMount('zh-CN'), true);
   // 左侧栏入口保留（原有功能），详细上下文页仍可直达
   assert.ok(ctrl.getButtonEl(), '必须存在左侧栏详细上下文入口');
-  assert.equal(ctrl.getButtonEl().textContent, '详细上下文');
+  assert.equal(ctrl.getButtonEl().textContent, '上下文汇总');
   assert.equal(insightsMod.FULLPAGE_Z_INDEX, 20);
   assert.match(insightsMod.SIDEBAR_INSIGHTS_HOST_CSS, /z-index:\s*20\s*!important/);
 

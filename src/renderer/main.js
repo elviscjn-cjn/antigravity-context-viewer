@@ -39887,6 +39887,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     menuBarThemeSwitch = null;
   });
   /* @INSERT_ORB_POSITIONING_MODULE */
+  /* @INSERT_MODEL_SPEED_COMPARE_MODULE */
   /* @INSERT_INSIGHTS_AND_VIEWS_MODULE */
   /* @INSERT_TURN_BRANCH_MODULE */
 
@@ -42537,6 +42538,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
                 dailyMap: ANTIGRAVITY_TOKEN_DATA?.dailyMap || state.tokenHistory?.dailyMap || {},
                 crossSessionInsights: csi,
                 rawPayload: ANTIGRAVITY_TOKEN_DATA?.rawPayload || state.tokenHistory || ANTIGRAVITY_TOKEN_DATA || {},
+                speedRecords: ANTIGRAVITY_TOKEN_DATA?.speedRecords || state.tokenHistory?.speedRecords || [],
                 recentRequestLogs: ANTIGRAVITY_TOKEN_DATA?.recentRequestLogs || state.tokenHistory?.recentRequestLogs || [],
                 sessions: Array.isArray(csi.sessionArchives) ? csi.sessionArchives : [],
                 topProjects: Array.isArray(csi.topProjects) ? csi.topProjects : [],

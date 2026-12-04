@@ -26,9 +26,9 @@
 
   const INSIGHTS_I18N = Object.freeze({
     'zh-CN': Object.freeze({
-      sidebarNavLabel: '详细上下文',
-      pageTitle: '详细上下文',
-      pageSubtitle: '桌面与 CLI 本地合并账本 · 会话上下文、Token 消耗与活跃度总览',
+      sidebarNavLabel: '上下文汇总',
+      pageTitle: '上下文汇总',
+      pageSubtitle: '桌面与 CLI 本地合并账本 · 会话上下文、Token 消耗与模型横向比较',
       backToChat: '返回对话',
       refreshData: '刷新数据',
       openSettings: '插件设置',
@@ -251,9 +251,9 @@
       orchModelUnrecorded: '未记录'
     }),
     'zh-TW': Object.freeze({
-      sidebarNavLabel: '詳細上下文',
-      pageTitle: '詳細上下文',
-      pageSubtitle: '桌面與 CLI 本機合併帳本 · 工作階段上下文、Token 消耗與活躍度總覽',
+      sidebarNavLabel: '上下文彙總',
+      pageTitle: '上下文彙總',
+      pageSubtitle: '桌面與 CLI 本機合併帳本 · 工作階段上下文、Token 消耗與模型橫向比較',
       backToChat: '返回對話',
       refreshData: '重新整理',
       openSettings: '外掛設定',
@@ -476,9 +476,9 @@
       orchModelUnrecorded: '未記錄'
     }),
     en: Object.freeze({
-      sidebarNavLabel: 'Context Details',
-      pageTitle: 'Context Details',
-      pageSubtitle: 'Merged desktop and CLI ledger · Session context, token usage, and activity overview',
+      sidebarNavLabel: 'Context Summary',
+      pageTitle: 'Context Summary',
+      pageSubtitle: 'Merged desktop and CLI ledger · Session context, token usage, and model comparison',
       backToChat: 'Back to Chat',
       refreshData: 'Refresh',
       openSettings: 'Settings',
@@ -2297,6 +2297,42 @@
       gap: 4px;
       flex-wrap: wrap;
     }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-top-tabs {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 9px;
+      border: 1px solid var(--ag-ci-line, rgba(255, 255, 255, 0.09));
+      background: var(--ag-ci-surface-2, #202024);
+      align-self: flex-start;
+      margin-bottom: 2px;
+    }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-top-tab {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ag-ci-muted, #9b9ba6);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 12px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-top-tab:hover {
+      color: var(--ag-ci-text, #f2f2f4);
+    }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-top-tab[aria-selected="true"] {
+      background: var(--ag-ci-surface, #1a1a1d);
+      border-color: var(--ag-ci-line-strong, rgba(255, 255, 255, 0.14));
+      color: var(--ag-ci-text, #f2f2f4);
+    }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-compare-host {
+      width: 100%;
+      min-width: 0;
+    }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-btn {
       height: 28px;
       padding: 0 9px;
@@ -3599,6 +3635,7 @@
   function createContextInsightsPageController(deps = {}) {
     let lang = resolveLang(deps.lang);
     let active = false;
+    let activeTab = deps.initialTab === 'compare' ? 'compare' : 'overview';
     let dateRange = String(deps.initialDateRange || '7d'); // '7d' | '30d' | 'all'
     let accountScope = String(deps.initialAccountScope || 'all');
     let projectFilter = String(deps.initialProjectFilter || 'all');
@@ -3611,11 +3648,14 @@
     function openPage(conversationContext = null) {
       if (!active) {
         savedConversationSnapshot = conversationContext ? { ...conversationContext } : null;
+        activeTab = conversationContext?.tab === 'compare' ? 'compare' : 'overview';
+      } else if (conversationContext?.tab === 'overview' || conversationContext?.tab === 'compare') {
+        activeTab = conversationContext.tab;
       }
       active = true;
       networkRequestCountOnOpen = 0;
-      deps.onRouteChange?.({ route: 'insights', active: true, preservedConversation: savedConversationSnapshot });
-      return { active, networkRequestCountOnOpen };
+      deps.onRouteChange?.({ route: 'insights', active: true, activeTab, preservedConversation: savedConversationSnapshot });
+      return { active, activeTab, networkRequestCountOnOpen };
     }
 
     function closePage(closeOpts = {}) {
@@ -3640,6 +3680,9 @@
       if (patch.heatmapMetric && HEATMAP_METRIC_KEYS.includes(patch.heatmapMetric)) {
         heatmapMetric = patch.heatmapMetric;
       }
+      if (patch.activeTab === 'overview' || patch.activeTab === 'compare') {
+        activeTab = patch.activeTab;
+      }
       if (patch.lang) lang = resolveLang(patch.lang);
       deps.onFiltersChanged?.(getState());
       return getState();
@@ -3660,6 +3703,7 @@
     function getState() {
       return {
         active,
+        activeTab,
         lang,
         dateRange,
         accountScope,
@@ -4227,32 +4271,53 @@
       topCommands = Array.from(cmdCounts.entries()).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 8);
     }
 
-    // 耗时与速度统计（来自 speedRecords 与 recentRequestLogs；不要编造宿主未导出维度）
-    const speedRecords = Array.isArray(closureTokenData.speedRecords) && closureTokenData.speedRecords.length
-      ? closureTokenData.speedRecords
-      : (Array.isArray(rawPayload.speedRecords) ? rawPayload.speedRecords : []);
+    // 耗时与速度统计（同时兼容顶层速度字段与历史归档 speedArchive.* 字段）
+    const speedRecords = Array.isArray(extRaw.speedRecords) && extRaw.speedRecords.length
+      ? extRaw.speedRecords
+      : (Array.isArray(closureTokenData.speedRecords) && closureTokenData.speedRecords.length
+        ? closureTokenData.speedRecords
+        : (Array.isArray(rawPayload.speedRecords) ? rawPayload.speedRecords : []));
+    const rawSpeedCalls = Array.isArray(extRaw.samples) && extRaw.samples.length
+      ? extRaw.samples
+      : (Array.isArray(closureTokenData.samples) && closureTokenData.samples.length
+        ? closureTokenData.samples
+        : (Array.isArray(rawPayload.samples) && rawPayload.samples.length
+          ? rawPayload.samples
+          : (Array.isArray(rawPayload.calls) ? rawPayload.calls : [])));
+    const readRecNum = (obj, topKey, archKey = topKey) => {
+      const v1 = obj?.[topKey];
+      if (v1 != null && Number.isFinite(Number(v1))) return Number(v1);
+      const v2 = obj?.speedArchive?.[archKey];
+      if (v2 != null && Number.isFinite(Number(v2))) return Number(v2);
+      return null;
+    };
     const durationsMs = [];
     const ttftsMs = [];
     const tpsList = [];
     let toolExecMsTotal = 0;
-    for (const sr of speedRecords) {
+    const primarySpeedPool = speedRecords.length ? speedRecords : rawSpeedCalls;
+    for (const sr of primarySpeedPool) {
       if (!sr) continue;
-      const dMs = Number(sr.durationMs ?? (sr.durationSec ? sr.durationSec * 1000 : 0));
+      const dSec = readRecNum(sr, 'durationSec');
+      const dMs = Number(sr.durationMs ?? (dSec != null ? dSec * 1000 : 0));
       if (dMs > 0) durationsMs.push(dMs);
-      const tMs = Number(sr.ttftMs ?? (sr.ttftSec ? sr.ttftSec * 1000 : 0));
+      const tSec = readRecNum(sr, 'ttftSec');
+      const tMs = Number(sr.ttftMs ?? (tSec != null ? tSec * 1000 : 0));
       if (tMs > 0) ttftsMs.push(tMs);
-      const tps = Number(sr.tps || sr.tokensPerSec || 0);
+      const tps = Number(readRecNum(sr, 'tps') ?? sr.tokensPerSec ?? readRecNum(sr, 'streamingTps') ?? 0);
       if (tps > 0) tpsList.push(tps);
       if (Number(sr.toolDurationMs || 0) > 0) toolExecMsTotal += Number(sr.toolDurationMs);
     }
     for (const lg of recentLogs) {
       if (!lg) continue;
-      const dMs = Number(lg.durationMs ?? lg.elapsedMs ?? (lg.durationSec ? lg.durationSec * 1000 : 0));
-      if (dMs > 0 && !speedRecords.length) durationsMs.push(dMs);
-      const tMs = Number(lg.ttftMs ?? (lg.ttftSec ? lg.ttftSec * 1000 : 0));
-      if (tMs > 0 && !speedRecords.length) ttftsMs.push(tMs);
-      const tps = Number(lg.tps || 0);
-      if (tps > 0 && !speedRecords.length) tpsList.push(tps);
+      const dSec = readRecNum(lg, 'durationSec');
+      const dMs = Number(lg.durationMs ?? lg.elapsedMs ?? (dSec != null ? dSec * 1000 : 0));
+      if (dMs > 0 && !primarySpeedPool.length) durationsMs.push(dMs);
+      const tSec = readRecNum(lg, 'ttftSec');
+      const tMs = Number(lg.ttftMs ?? (tSec != null ? tSec * 1000 : 0));
+      if (tMs > 0 && !primarySpeedPool.length) ttftsMs.push(tMs);
+      const tps = Number(readRecNum(lg, 'tps') ?? readRecNum(lg, 'streamingTps') ?? 0);
+      if (tps > 0 && !primarySpeedPool.length) tpsList.push(tps);
       if (Number(lg.toolDurationMs || 0) > 0) toolExecMsTotal += Number(lg.toolDurationMs);
     }
     const activeTimeMs = durationsMs.reduce((s, v) => s + v, 0);
@@ -4352,6 +4417,7 @@
       accountScopeApplied: accountScopedDaily ? accountScope : 'all',
       recentRequestLogs: recentLogs,
       speedRecords,
+      rawSpeedCalls,
       sessions,
       topTools,
       topSkills,
@@ -4878,6 +4944,39 @@
     let profileHeatmapCtrl = null;
     let profileCacheRecordsCtrl = null;
     let profilePlanEditorCtrl = null;
+    let modelSpeedCompareCtrl = null;
+    let modelSpeedCompareHostEl = null;
+    const destroyModelSpeedCompare = () => {
+      try { modelSpeedCompareCtrl?.destroy?.(); } catch { }
+      modelSpeedCompareCtrl = null;
+      try { modelSpeedCompareHostEl?.remove?.(); } catch { }
+      modelSpeedCompareHostEl = null;
+    };
+    const resolveModelSpeedCompareMod = () => {
+      if (win && win.AGModelSpeedCompare && typeof win.AGModelSpeedCompare.mount === 'function') {
+        return win.AGModelSpeedCompare;
+      }
+      if (typeof globalThis !== 'undefined' && globalThis.AGModelSpeedCompare && typeof globalThis.AGModelSpeedCompare.mount === 'function') {
+        return globalThis.AGModelSpeedCompare;
+      }
+      if (typeof require === 'function') {
+        try {
+          const m = require('./model-speed-compare');
+          if (m && typeof m.mount === 'function') return m;
+        } catch { }
+      }
+      return null;
+    };
+    const getTopTabLabels = (curLang) => {
+      const mod = resolveModelSpeedCompareMod();
+      if (mod && typeof mod.getSpeedCompareCopy === 'function') {
+        const sc = mod.getSpeedCompareCopy(curLang);
+        return { overview: sc.tabOverview, compare: sc.tabCompare };
+      }
+      if (curLang === 'en') return { overview: 'Usage Overview', compare: 'Model Comparison' };
+      if (curLang === 'zh-TW') return { overview: '用量總覽', compare: '模型橫向比較' };
+      return { overview: '用量总览', compare: '模型横向比较' };
+    };
     const destroyProfilePlanEditor = () => {
       try { profilePlanEditorCtrl?.destroy?.(); } catch { }
       profilePlanEditorCtrl = null;
@@ -5118,6 +5217,9 @@
         pg.setAttribute('data-ag-page-theme', nextVal);
         if (pg === profileEl && profileHeatmapCtrl && typeof profileHeatmapCtrl.update === 'function') {
           try { profileHeatmapCtrl.update(undefined, { theme: nextVal }); } catch { }
+        }
+        if (pg === pageEl && modelSpeedCompareCtrl && typeof modelSpeedCompareCtrl.update === 'function') {
+          try { modelSpeedCompareCtrl.update({ theme: nextVal }); } catch { }
         }
       }
     }
@@ -6510,6 +6612,83 @@
       header.appendChild(headMain);
       header.appendChild(actions);
       shell.appendChild(header);
+
+      // 顶部双标签：默认「用量总览」，同页可切「模型横向比较」并共享日期、来源与账号筛选
+      const tabLabels = getTopTabLabels(lang);
+      const activeTopTab = st.activeTab === 'compare' ? 'compare' : 'overview';
+      const topTabs = doc.createElement('div');
+      topTabs.className = 'ag-ci-top-tabs';
+      topTabs.setAttribute('role', 'tablist');
+      topTabs.setAttribute('data-ag-ci-top-tabs', 'true');
+      for (const [tabKey, tabText] of [['overview', tabLabels.overview], ['compare', tabLabels.compare]]) {
+        const tb = doc.createElement('button');
+        tb.type = 'button';
+        tb.className = 'ag-ci-top-tab';
+        tb.setAttribute('role', 'tab');
+        tb.setAttribute('data-ag-ci-tab', tabKey);
+        tb.setAttribute('aria-selected', activeTopTab === tabKey ? 'true' : 'false');
+        tb.textContent = tabText;
+        tb.addEventListener('click', () => {
+          if (pageCtrl.getState().activeTab === tabKey) return;
+          pageScrollMemory = 0;
+          pageCtrl.setFilters({ activeTab: tabKey });
+        });
+        topTabs.appendChild(tb);
+      }
+      shell.appendChild(topTabs);
+
+      if (activeTopTab === 'compare') {
+        const compareMod = resolveModelSpeedCompareMod();
+        const isLightTheme = pageEl.getAttribute?.('data-ag-page-theme') === 'light' || resolvePageLightTheme();
+        const compareFilters = {
+          dateRange: st.dateRange,
+          source: sourceFilter,
+          accountScope: insightsAccountScope,
+          customStart: customDateStart,
+          customEnd: customDateEnd,
+          todayStr: ledger.todayStr
+        };
+        const compareRecords = {
+          samples: ledger.rawSpeedCalls,
+          speedRecords: ledger.speedRecords,
+          recentRequestLogs: ledger.recentRequestLogs
+        };
+        if (compareMod && typeof compareMod.mount === 'function') {
+          if (!modelSpeedCompareHostEl) {
+            modelSpeedCompareHostEl = doc.createElement('div');
+            modelSpeedCompareHostEl.className = 'ag-ci-compare-host';
+            modelSpeedCompareHostEl.setAttribute('data-ag-ci-compare-host', 'true');
+          }
+          shell.appendChild(modelSpeedCompareHostEl);
+          pageEl.appendChild(shell);
+          if (!modelSpeedCompareCtrl) {
+            modelSpeedCompareCtrl = compareMod.mount(modelSpeedCompareHostEl, {
+              document: doc,
+              window: win,
+              lang,
+              theme: isLightTheme ? 'light' : 'dark',
+              records: compareRecords,
+              filters: compareFilters
+            });
+          } else {
+            modelSpeedCompareCtrl.update({
+              lang,
+              theme: isLightTheme ? 'light' : 'dark',
+              records: compareRecords,
+              filters: compareFilters
+            });
+          }
+        } else {
+          const fallbackCard = doc.createElement('div');
+          fallbackCard.className = 'ag-ci-card';
+          fallbackCard.setAttribute('data-ag-ci-compare-fallback', 'true');
+          fallbackCard.textContent = lang === 'en' ? 'Insufficient data' : (lang === 'zh-TW' ? '資料不足' : '数据不足');
+          shell.appendChild(fallbackCard);
+          pageEl.appendChild(shell);
+        }
+        return;
+      }
+      destroyModelSpeedCompare();
 
       const knownProjects = hostProjectMap.labels.length
         ? [...hostProjectMap.labels, copy.ungroupedProject]
@@ -8812,6 +8991,7 @@
     function hideFullPage(opts = {}) {
       pendingFullPageRerender = false;
       pendingProfileRerender = false;
+      destroyModelSpeedCompare();
       closeArchiveMenu({ skipPendingRerender: true });
       hideHoverTip();
       if (pageEl) {
@@ -9380,6 +9560,7 @@
 
     function destroy() {
       disposed = true;
+      destroyModelSpeedCompare();
       try { pageCtrl.closePage({ viaNativeNav: true }); } catch { }
       try { closeProfileHome({ viaNativeNav: true }); } catch { }
       if (boundSidebarContainer) {
@@ -9456,6 +9637,7 @@
       getButtonEl: () => sidebarBtnEl,
       getPageEl: () => pageEl,
       getProfilePageEl: () => profileEl,
+      getModelSpeedCompareCtrl: () => modelSpeedCompareCtrl,
       refreshProfileHome: () => {
         try {
           if (!profileActive) return;
