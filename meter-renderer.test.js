@@ -242,6 +242,48 @@ test('speed badge and speed summary card accurately render model output speed an
   assert.match(h.elements.get('speed-takeaway').textContent, /83\.8 分|整体均速 112\.1 tok\/s/);
   h.sandbox.__AGContextMeter.dispose();
 });
+test('floating orb advances on pending wait ticks while the detail panel is hidden', () => {
+  let nowMs = Date.UTC(2026, 11, 4);
+  class MockDate extends Date { static now() { return nowMs; } }
+  const oneSecondIntervals = [];
+  const h = harness(session(), {
+    Date: MockDate,
+    HTMLElement: class {},
+    setInterval(callback, delay) {
+      if (delay === 1000) oneSecondIntervals.push(callback);
+      return 1;
+    }
+  });
+  const api = h.sandbox.__AGContextMeter;
+  try {
+    const panel = h.elements.get('panel');
+    const orb = h.elements.get('ctx-radial-orb');
+    const orbText = h.elements.get('ctx-orb-pct');
+    const speedValue = h.elements.get('speed-val');
+    panel.hidden = true;
+    speedValue.textContent = 'previous value';
+
+    const nextIntervalIndex = oneSecondIntervals.length;
+    api.startPendingRequestForTest(undefined, { queued: false });
+    const tick = oneSecondIntervals[nextIntervalIndex];
+    assert.equal(typeof tick, 'function');
+    assert.equal(orbText.textContent, '0s');
+
+    for (let elapsedSec = 1; elapsedSec <= 12; elapsedSec++) {
+      nowMs += 1000;
+      tick();
+      assert.equal(orb.getAttribute('data-orb-mode'), 'waiting');
+      assert.equal(orbText.textContent, `${elapsedSec}s`);
+      const speedPanel = api.getSpeedPanelStateForTest();
+      assert.equal(speedPanel.lastEval?.phase, 'waiting');
+      assert.equal(speedPanel.lastEval?.elapsedFormatted, `${elapsedSec}s`);
+      assert.equal(speedPanel.deferredSpeedCardDomDirty, true);
+      assert.equal(speedValue.textContent, 'previous value');
+    }
+  } finally {
+    api.dispose();
+  }
+});
 test('drawer toggle controls secondary technical details visibility', () => {
   const h = harness();
   const btn = h.elements.get('btn-toggle-details');
