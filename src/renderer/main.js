@@ -31251,6 +31251,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (hsAccountsRoot && hsAccountsRoot !== shadow) {
         applyStaticPanelTranslations(hsAccountsRoot);
       }
+      applyStaticPanelTranslations(hostSettingsCtrl?.getPersonalInstructionsRoot?.() || null);
       const hsGlowRoot = hostSettingsCtrl?.getComposerGlowPageRoot?.();
       if (hsGlowRoot && hsGlowRoot !== shadow) {
         applyStaticPanelTranslations(hsGlowRoot);
