@@ -45265,7 +45265,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function renderSpeedExperienceInPlace(evalRes) {
     if (!evalRes) return;
-    syncTimingDiagFoldUi();
     const isEn = currentPanelLanguage === 'en';
     const isTw = currentPanelLanguage === 'zh-TW';
     const activeColor = evalRes.badge?.color || '';
@@ -45276,11 +45275,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const waitSvgWrap = el('badge-speed-wait-svg');
     const overflowSpeedVal = el('overflow-speed-val');
     const topBolt = el('badge-speed-icon');
-    const cardBolt = el('speed-summary-bolt');
     if (topBolt) topBolt.style.color = activeColor;
-    if (cardBolt) cardBolt.style.color = activeColor;
     if (topBolt && evalRes.badge?.glyph) topBolt.textContent = evalRes.badge.glyph;
-    if (cardBolt && evalRes.badge?.glyph) cardBolt.textContent = evalRes.badge.glyph;
 
     const isCompact = state.layoutMode === 'compact';
     const shortSampleText = t('session.speed.shortSampleBadge');
@@ -45345,11 +45341,27 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       updateSpeedBadgeHoverTitle(evalRes, avgSp);
     }
 
+    // 详情面板收起时，浮球和顶栏胶囊仍需同步当前速度状态。
+    state.lastSpeedEval = evalRes;
+    if (mainCapsuleRenderSnapshot?.auxViewerVisible && !mainCapsuleSnapshotOverrideForTest) {
+      const scopeKey = `${quotaState?.accountScopeKey || 'default'}::${state.route || 'none'}`;
+      if (mainCapsuleRenderSnapshot.scopeKey === scopeKey) {
+        Object.assign(mainCapsuleRenderSnapshot, getMainCapsuleSpeedSnapshot());
+        topbarMorphToolbarCtrl?.render(mainCapsuleRenderSnapshot);
+      }
+    }
+    if (typeof syncFloatingOrbState === 'function') syncFloatingOrbState();
+
     if (!isContextPanelDomVisible()) {
       deferredSpeedCardDomDirty = true;
       return;
     }
     deferredSpeedCardDomDirty = false;
+
+    syncTimingDiagFoldUi();
+    const cardBolt = el('speed-summary-bolt');
+    if (cardBolt) cardBolt.style.color = activeColor;
+    if (cardBolt && evalRes.badge?.glyph) cardBolt.textContent = evalRes.badge.glyph;
 
     const spBadge = el('speed-badge');
     const spAvgLabel = el('speed-avg-label');
@@ -45572,15 +45584,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         spBreakdownGrid.appendChild(cell);
       }
     }
-    state.lastSpeedEval = evalRes;
-    if (mainCapsuleRenderSnapshot?.auxViewerVisible && !mainCapsuleSnapshotOverrideForTest) {
-      const scopeKey = `${quotaState?.accountScopeKey || 'default'}::${state.route || 'none'}`;
-      if (mainCapsuleRenderSnapshot.scopeKey === scopeKey) {
-        Object.assign(mainCapsuleRenderSnapshot, getMainCapsuleSpeedSnapshot());
-        topbarMorphToolbarCtrl?.render(mainCapsuleRenderSnapshot);
-      }
-    }
-    if (typeof syncFloatingOrbState === 'function') syncFloatingOrbState();
   }
 
   function isPriorTurnActivelyGenerating(cascadeId) {
@@ -57237,6 +57240,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       topSpeedPhase: el('badge-speed')?.getAttribute?.('data-speed-phase') || null,
       topWaitSvgVisible: Boolean(el('badge-speed-wait-svg') && !el('badge-speed-wait-svg').hidden),
       breakdownOpen: state.speedBreakdownOpen,
+      deferredSpeedCardDomDirty,
       lastEval: state.lastSpeedEval
     }),
     setDockPosition: (mode, opts = {}) => setDockPosition(mode, opts),
