@@ -876,6 +876,11 @@ test('5. 深浅主题跟随、prefers-reduced-motion 降级与空闲零帧验证
   assert.equal(sess.canvasEl._mockCtx._drawLog.composites.includes('lighter'), false, '浅色主题禁止使用过曝 lighter 混合');
   assert.ok(sess.canvasEl._mockCtx._drawLog.composites.includes('source-over'));
 
+  // 模拟宿主深色类在启动后才异步挂载：仅调用 syncTargets() 也应刷新 isDarkTheme
+  isLight = false;
+  ctrl.syncTargets();
+  assert.equal(ctrl.getMetrics().isDarkTheme, true, 'syncTargets 应自动同步最新宿主深色状态');
+
   // 失焦并推进淡出 -> 彻底停止 rAF，后续空闲帧严格为 0
   dom.editor.dispatchEvent({ type: 'blur' });
   env.stepFrames(100, 16);

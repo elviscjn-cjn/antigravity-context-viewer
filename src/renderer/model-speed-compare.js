@@ -2545,9 +2545,9 @@
     function ensureValidRefs() {
       const availIds = new Set(state.models.map((m) => m.id));
       state.selectedIds = state.selectedIds.filter((id) => availIds.has(id));
-      if (!state.initializedSelection) {
+      if (!state.initializedSelection && state.models.length) {
         state.initializedSelection = true;
-        if (state.models.length && !state.userClearedSelection) {
+        if (!state.userClearedSelection) {
           state.selectedIds = state.models.slice(0, Math.min(7, state.models.length)).map((m) => m.id);
         }
       }

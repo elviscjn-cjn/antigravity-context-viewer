@@ -2340,6 +2340,10 @@
 
     function syncTargets() {
       if (disposed || !started || !doc) return 0;
+      const nextDark = getIsLightThemeFn ? !getIsLightThemeFn() : !detectIsLightTheme(doc, win);
+      if (nextDark !== isDarkTheme) {
+        isDarkTheme = nextDark;
+      }
       const extras = getExtraEditorsFn ? (getExtraEditorsFn() || []) : [];
       const editors = discoverTypingEditors(doc, win, extras);
       const nextSet = new Set(editors);

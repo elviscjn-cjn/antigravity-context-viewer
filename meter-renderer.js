@@ -108370,6 +108370,10 @@ function createHostSettingsController(deps = {}) {
 
     function syncTargets() {
       if (disposed || !started || !doc) return 0;
+      const nextDark = getIsLightThemeFn ? !getIsLightThemeFn() : !detectIsLightTheme(doc, win);
+      if (nextDark !== isDarkTheme) {
+        isDarkTheme = nextDark;
+      }
       const extras = getExtraEditorsFn ? (getExtraEditorsFn() || []) : [];
       const editors = discoverTypingEditors(doc, win, extras);
       const nextSet = new Set(editors);
@@ -143909,9 +143913,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     function ensureValidRefs() {
       const availIds = new Set(state.models.map((m) => m.id));
       state.selectedIds = state.selectedIds.filter((id) => availIds.has(id));
-      if (!state.initializedSelection) {
+      if (!state.initializedSelection && state.models.length) {
         state.initializedSelection = true;
-        if (state.models.length && !state.userClearedSelection) {
+        if (!state.userClearedSelection) {
           state.selectedIds = state.models.slice(0, Math.min(7, state.models.length)).map((m) => m.id);
         }
       }
@@ -174845,7 +174849,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: 'df82e01c0e6a9bc9',
+    buildId: 'fa7426f805c461ed',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

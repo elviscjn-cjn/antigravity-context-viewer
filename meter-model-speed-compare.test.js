@@ -1001,3 +1001,29 @@ test('8. 静态合规扫描：三语文案零括号、零紫色字面量、零�
   }
   cmpEn.destroy();
 });
+
+test('9. 异步账本加载回归：初始空记录挂载后 update(records) 自动选中精选 Top 7，且手动清空后保持 0 选态', () => {
+  const { doc, win } = createRichMockDom();
+  const host = doc.createElement('div');
+  doc.body.appendChild(host);
+  const cmp = speedCompareMod.mount(host, {
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    records: { samples: [], speedRecords: [] }
+  });
+  assert.equal(cmp.getState().modelCount, 0);
+  assert.equal(cmp.getState().selectedIds.length, 0);
+
+  // 模拟真实客户端异步拉取账本后触发 update()
+  cmp.update({ records: buildMixedLedgerSamples() });
+  assert.ok(cmp.getState().modelCount > 0, '异步到达后应解析出真实模型池');
+  assert.ok(cmp.getState().selectedIds.length > 0, '首次非空数据到达必须自动初始化默认精选对比池');
+
+  // 用户手动清空后，再次 update() 必须尊重 0 选态，不得强行重填
+  cmp.applyPreset('clear');
+  assert.equal(cmp.getState().selectedIds.length, 0);
+  cmp.update({ records: buildMixedLedgerSamples() });
+  assert.equal(cmp.getState().selectedIds.length, 0, '用户主动清空后不得被后续 update 覆盖');
+  cmp.destroy();
+});
