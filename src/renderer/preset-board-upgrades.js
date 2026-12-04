@@ -101,6 +101,9 @@
   });
 
   function resolveLang(lang) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+      return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang);
+    }
     const raw = String(lang || 'zh-CN');
     if (raw === 'zh-TW' || /^zh[-_](tw|hk|mo|hant)/i.test(raw)) return 'zh-TW';
     if (/^en/i.test(raw)) return 'en';
@@ -108,7 +111,10 @@
   }
 
   function formatCopy(lang, key, vars = null) {
-    const dict = PRESET_UPGRADE_I18N[resolveLang(lang)] || PRESET_UPGRADE_I18N['zh-CN'];
+    const norm = resolveLang(lang);
+    const dict = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function')
+      ? globalThis.__AG_LOCALIZE_DICT__(norm, PRESET_UPGRADE_I18N, 'presetUpgrade')
+      : (PRESET_UPGRADE_I18N[norm] || PRESET_UPGRADE_I18N['zh-CN']);
     let out = String(dict[key] || '');
     if (vars && typeof vars === 'object') {
       for (const [k, v] of Object.entries(vars)) {

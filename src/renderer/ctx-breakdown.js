@@ -28,10 +28,23 @@
   };
 
   function resolveLang(lang) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+      return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang);
+    }
     const raw = String(lang || '').toLowerCase();
     if (raw === 'en' || raw.startsWith('en-')) return 'en';
     if (raw.includes('tw') || raw.includes('hk') || raw.includes('hant')) return 'zh-TW';
     return 'zh-CN';
+  }
+
+  function localizeCategoryLabel(cat, lang) {
+    if (!cat || !cat.label) return '';
+    const norm = resolveLang(lang);
+    if (norm === 'zh-CN' || norm === 'zh-TW' || norm === 'en') return cat.label[norm] || cat.label.en || cat.label['zh-CN'] || '';
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function') {
+      return globalThis.__AG_TR__(norm, cat.label['zh-CN'], cat.label['zh-TW'], cat.label.en);
+    }
+    return cat.label.en || cat.label['zh-CN'] || '';
   }
 
   function toTokens(value) {

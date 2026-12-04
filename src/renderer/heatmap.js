@@ -1635,10 +1635,21 @@ const OM_PROFILE_MONTH_I18N_FALLBACK = {
 
 function omHmMonthT(lang, key, vars = null) {
   const normLang = omHmResolveLang(lang);
+  if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function' && normLang !== 'zh-CN' && normLang !== 'zh-TW' && normLang !== 'en') {
+    const dict = (typeof PANEL_I18N === 'object' && PANEL_I18N && PANEL_I18N[key])
+      ? PANEL_I18N[key]
+      : OM_PROFILE_MONTH_I18N_FALLBACK[key];
+    if (dict) {
+      if (typeof t === 'function' && typeof currentPanelLanguage !== 'undefined' && currentPanelLanguage === normLang && typeof PANEL_I18N === 'object' && PANEL_I18N && PANEL_I18N[key]) {
+        return t(key, vars);
+      }
+      return globalThis.__AG_TR__(normLang, dict['zh-CN'], dict['zh-TW'], dict.en, vars);
+    }
+  }
   const dict = (typeof PANEL_I18N === 'object' && PANEL_I18N && PANEL_I18N[key])
     ? PANEL_I18N[key]
     : OM_PROFILE_MONTH_I18N_FALLBACK[key];
-  let tpl = dict ? (dict[normLang] ?? dict['zh-CN'] ?? key) : key;
+  let tpl = dict ? (dict[normLang] ?? dict.en ?? dict['zh-CN'] ?? key) : key;
   if (vars && typeof vars === 'object') {
     tpl = omHmFmtTpl(tpl, vars);
   }
@@ -2341,10 +2352,21 @@ function omHmFmtTpl(tpl, vars = {}) {
 }
 
 function omHmResolveLang(lang) {
+  if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+    return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang || (typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN'));
+  }
   const raw = String(lang || (typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN') || 'zh-CN').toLowerCase();
   if (raw.includes('tw') || raw.includes('hk') || raw.includes('hant')) return 'zh-TW';
   if (raw.startsWith('en')) return 'en';
   return 'zh-CN';
+}
+
+function omHmGetCopy(lang) {
+  const norm = omHmResolveLang(lang);
+  if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+    return globalThis.__AG_LOCALIZE_DICT__(norm, OM_PROFILE_HM_I18N, 'heatmap');
+  }
+  return OM_PROFILE_HM_I18N[norm] || OM_PROFILE_HM_I18N['zh-CN'];
 }
 
 function omHmFormatYmd(dt) {
@@ -4674,7 +4696,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     if (st.disposed) return;
     const isLight = omHmDetectLightTheme(containerEl, st.opts.theme);
     const scale = applyCustomLevelVars(isLight);
-    const copy = OM_PROFILE_HM_I18N[st.lang] || OM_PROFILE_HM_I18N['zh-CN'];
+    const copy = omHmGetCopy(st.lang);
     const pName = getCurrentPresetName();
     const hasCustom = hasAnyHeatCustomization();
 
@@ -4933,7 +4955,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     wrap.setAttribute('data-theme', isLight ? 'light' : 'dark');
     const effectiveScale = applyCustomLevelVars(isLight);
 
-    const copy = OM_PROFILE_HM_I18N[st.lang] || OM_PROFILE_HM_I18N['zh-CN'];
+    const copy = omHmGetCopy(st.lang);
     const norm = omHmNormalizePayload(st.data, st.opts);
     const win = computeWindow(norm, copy);
     const core = (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterCore) ? globalThis.__AGContextMeterCore : {};

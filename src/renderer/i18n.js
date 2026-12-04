@@ -1,7 +1,69 @@
 // =========================================================================
-// 模块 0: 插件面板三语言国际化 (简体中文 / 繁體中文 / English)
+// 模块 0: 插件面板 20 种语言国际化 (zh-CN / zh-TW / en + 17 种全球语言包)
 // =========================================================================
-const VALID_PANEL_LANGUAGES = new Set(['zh-CN', 'zh-TW', 'en']);
+const PANEL_LANGUAGES = Object.freeze([
+  Object.freeze({ code: 'zh-CN', label: '简体中文', dateLocale: 'zh-CN', rtl: false }),
+  Object.freeze({ code: 'zh-TW', label: '繁體中文', dateLocale: 'zh-TW', rtl: false }),
+  Object.freeze({ code: 'en', label: 'English', dateLocale: 'en-US', rtl: false }),
+  Object.freeze({ code: 'ja', label: '日本語', dateLocale: 'ja-JP', rtl: false }),
+  Object.freeze({ code: 'ko', label: '한국어', dateLocale: 'ko-KR', rtl: false }),
+  Object.freeze({ code: 'es', label: 'Español', dateLocale: 'es-ES', rtl: false }),
+  Object.freeze({ code: 'fr', label: 'Français', dateLocale: 'fr-FR', rtl: false }),
+  Object.freeze({ code: 'de', label: 'Deutsch', dateLocale: 'de-DE', rtl: false }),
+  Object.freeze({ code: 'pt-BR', label: 'Português (Brasil)', dateLocale: 'pt-BR', rtl: false }),
+  Object.freeze({ code: 'it', label: 'Italiano', dateLocale: 'it-IT', rtl: false }),
+  Object.freeze({ code: 'ru', label: 'Русский', dateLocale: 'ru-RU', rtl: false }),
+  Object.freeze({ code: 'uk', label: 'Українська', dateLocale: 'uk-UA', rtl: false }),
+  Object.freeze({ code: 'ar', label: 'العربية', dateLocale: 'ar', rtl: true }),
+  Object.freeze({ code: 'hi', label: 'हिन्दी', dateLocale: 'hi-IN', rtl: false }),
+  Object.freeze({ code: 'id', label: 'Bahasa Indonesia', dateLocale: 'id-ID', rtl: false }),
+  Object.freeze({ code: 'vi', label: 'Tiếng Việt', dateLocale: 'vi-VN', rtl: false }),
+  Object.freeze({ code: 'th', label: 'ไทย', dateLocale: 'th-TH', rtl: false }),
+  Object.freeze({ code: 'tr', label: 'Türkçe', dateLocale: 'tr-TR', rtl: false }),
+  Object.freeze({ code: 'nl', label: 'Nederlands', dateLocale: 'nl-NL', rtl: false }),
+  Object.freeze({ code: 'pl', label: 'Polski', dateLocale: 'pl-PL', rtl: false })
+]);
+const VALID_PANEL_LANGUAGES = new Set(PANEL_LANGUAGES.map((l) => l.code));
+const RTL_PANEL_LANGUAGES = new Set(PANEL_LANGUAGES.filter((l) => l.rtl).map((l) => l.code));
+const PANEL_DATE_LOCALES = Object.freeze(Object.fromEntries(PANEL_LANGUAGES.map((l) => [l.code, l.dateLocale])));
+
+function isRtlPanelLanguage(lang = currentPanelLanguage) {
+  return RTL_PANEL_LANGUAGES.has(normalizePanelLanguage(lang));
+}
+
+function getPanelDateLocale(lang = currentPanelLanguage) {
+  const norm = normalizePanelLanguage(lang);
+  return PANEL_DATE_LOCALES[norm] || 'en-US';
+}
+
+function normalizePanelLanguageExact(lang) {
+  if (typeof lang !== 'string') return null;
+  const trimmed = lang.trim();
+  if (!trimmed) return null;
+  if (VALID_PANEL_LANGUAGES.has(trimmed)) return trimmed;
+  const lower = trimmed.toLowerCase().replace(/_/g, '-');
+  if (lower === 'zh-tw' || lower === 'zh-hk' || lower === 'zh-mo' || lower === 'zh-hant' || lower.startsWith('zh-hant-') || lower === 'tw') return 'zh-TW';
+  if (lower === 'zh' || lower === 'zh-cn' || lower === 'zh-sg' || lower === 'zh-hans' || lower.startsWith('zh-hans-') || lower.startsWith('zh-')) return 'zh-CN';
+  if (lower === 'en' || lower.startsWith('en-')) return 'en';
+  if (lower === 'ja' || lower.startsWith('ja-')) return 'ja';
+  if (lower === 'ko' || lower.startsWith('ko-')) return 'ko';
+  if (lower === 'es' || lower.startsWith('es-')) return 'es';
+  if (lower === 'fr' || lower.startsWith('fr-')) return 'fr';
+  if (lower === 'de' || lower.startsWith('de-')) return 'de';
+  if (lower === 'pt' || lower === 'pt-br' || lower.startsWith('pt-')) return 'pt-BR';
+  if (lower === 'it' || lower.startsWith('it-')) return 'it';
+  if (lower === 'ru' || lower.startsWith('ru-')) return 'ru';
+  if (lower === 'uk' || lower.startsWith('uk-')) return 'uk';
+  if (lower === 'ar' || lower.startsWith('ar-')) return 'ar';
+  if (lower === 'hi' || lower.startsWith('hi-')) return 'hi';
+  if (lower === 'id' || lower === 'in' || lower.startsWith('id-')) return 'id';
+  if (lower === 'vi' || lower.startsWith('vi-')) return 'vi';
+  if (lower === 'th' || lower.startsWith('th-')) return 'th';
+  if (lower === 'tr' || lower.startsWith('tr-')) return 'tr';
+  if (lower === 'nl' || lower.startsWith('nl-')) return 'nl';
+  if (lower === 'pl' || lower.startsWith('pl-')) return 'pl';
+  return null;
+}
 
 /**
  * 读取用户显式保存的面板语言偏好；未曾主动设置时返回 null。
@@ -9,19 +71,19 @@ const VALID_PANEL_LANGUAGES = new Set(['zh-CN', 'zh-TW', 'en']);
 function resolveExplicitPanelLanguagePref() {
   try {
     if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
-      const localLang = String(localStorage.getItem('ag_panel_language') || '').trim();
-      if (VALID_PANEL_LANGUAGES.has(localLang)) return localLang;
+      const localLang = normalizePanelLanguageExact(localStorage.getItem('ag_panel_language'));
+      if (localLang) return localLang;
     }
   } catch { }
   try {
     const hostSettings = (typeof window !== 'undefined' && window.__AGContextMeterSettings)
       || (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterSettings);
     if (hostSettings && typeof hostSettings === 'object') {
-      const uiLang = String(hostSettings.uiPreferences?.panelLanguage || '').trim();
-      if (VALID_PANEL_LANGUAGES.has(uiLang)) return uiLang;
+      const uiLang = normalizePanelLanguageExact(hostSettings.uiPreferences?.panelLanguage);
+      if (uiLang) return uiLang;
       if (hostSettings.panelLanguageExplicit === true) {
-        const topLang = String(hostSettings.panelLanguage || '').trim();
-        if (VALID_PANEL_LANGUAGES.has(topLang)) return topLang;
+        const topLang = normalizePanelLanguageExact(hostSettings.panelLanguage);
+        if (topLang) return topLang;
       }
     }
   } catch { }
@@ -55,11 +117,10 @@ function resolveHostClientLanguageSignal() {
     const docEl = doc?.documentElement;
     const rawDocLang = String(
       (typeof docEl?.getAttribute === 'function' ? docEl.getAttribute('lang') : '') || docEl?.lang || ''
-    ).trim().toLowerCase();
+    ).trim();
     if (rawDocLang) {
-      if (rawDocLang.startsWith('zh-tw') || rawDocLang.startsWith('zh-hant') || rawDocLang === 'tw') return 'zh-TW';
-      if (rawDocLang.startsWith('zh')) return 'zh-CN';
-      if (rawDocLang === 'en' || rawDocLang.startsWith('en-') || rawDocLang.startsWith('en_')) return 'en';
+      const exact = normalizePanelLanguageExact(rawDocLang);
+      if (exact) return exact;
     }
   } catch { }
   return null;
@@ -72,18 +133,100 @@ function resolveInitialPanelLanguage() {
 let currentPanelLanguage = resolveInitialPanelLanguage();
 
 function normalizePanelLanguage(lang) {
-  if (typeof lang !== 'string') return 'zh-CN';
-  const trimmed = lang.trim();
-  if (VALID_PANEL_LANGUAGES.has(trimmed)) return trimmed;
-  const lower = trimmed.toLowerCase();
-  if (lower === 'zh-tw' || lower === 'zh-hant' || lower === 'tw') return 'zh-TW';
-  if (lower === 'en' || lower.startsWith('en-')) return 'en';
-  return 'zh-CN';
+  return normalizePanelLanguageExact(lang) || 'zh-CN';
 }
 
 function getPanelLanguage() {
   return currentPanelLanguage;
 }
+
+const PANEL_LOCALE_BUNDLES = /* @INSERT_PANEL_LOCALES */ {};
+const PANEL_LOCALIZED_DICT_CACHE = new Map();
+
+function lookupLocaleBundleValue(lang, key, enFallback = null) {
+  const norm = normalizePanelLanguage(lang);
+  const bundle = PANEL_LOCALE_BUNDLES && PANEL_LOCALE_BUNDLES[norm];
+  if (!bundle || typeof bundle !== 'object') return null;
+  if (key && Object.prototype.hasOwnProperty.call(bundle, key)) {
+    return bundle[key];
+  }
+  if (enFallback && bundle.__phrases__ && Object.prototype.hasOwnProperty.call(bundle.__phrases__, enFallback)) {
+    return bundle.__phrases__[enFallback];
+  }
+  return null;
+}
+
+function localizeDictObjectRecursive(lang, baseObj, nsPrefix, bundle) {
+  if (!baseObj || typeof baseObj !== 'object') return baseObj;
+  if (Array.isArray(baseObj)) {
+    return baseObj.map((v, idx) => localizeDictObjectRecursive(lang, v, `${nsPrefix}.${idx}`, bundle));
+  }
+  const out = {};
+  const phrases = bundle?.__phrases__ || null;
+  for (const [k, v] of Object.entries(baseObj)) {
+    const fullKey = nsPrefix ? `${nsPrefix}.${k}` : k;
+    if (typeof v === 'string') {
+      if (bundle && Object.prototype.hasOwnProperty.call(bundle, fullKey)) {
+        out[k] = bundle[fullKey];
+      } else if (phrases && Object.prototype.hasOwnProperty.call(phrases, v)) {
+        out[k] = phrases[v];
+      } else {
+        out[k] = v;
+      }
+    } else if (v && typeof v === 'object') {
+      out[k] = localizeDictObjectRecursive(lang, v, fullKey, bundle);
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function localizeDictForLang(lang, triDict, namespace = '') {
+  const norm = normalizePanelLanguage(lang);
+  if (!triDict || typeof triDict !== 'object') return {};
+  if (norm === 'zh-CN' || norm === 'zh-TW' || norm === 'en') {
+    return triDict[norm] || triDict.en || triDict['zh-CN'] || {};
+  }
+  const cacheKey = `${norm}::${namespace}`;
+  if (namespace && PANEL_LOCALIZED_DICT_CACHE.has(cacheKey)) {
+    return PANEL_LOCALIZED_DICT_CACHE.get(cacheKey);
+  }
+  const bundle = PANEL_LOCALE_BUNDLES && PANEL_LOCALE_BUNDLES[norm];
+  const baseEn = triDict.en || triDict['zh-CN'] || {};
+  const localized = bundle ? localizeDictObjectRecursive(norm, baseEn, namespace, bundle) : baseEn;
+  if (namespace) PANEL_LOCALIZED_DICT_CACHE.set(cacheKey, localized);
+  return localized;
+}
+
+function translateUiPhrase(lang, zhCn, zhTw, en, vars = null) {
+  const norm = normalizePanelLanguage(lang || currentPanelLanguage);
+  let text = '';
+  if (norm === 'zh-CN') text = zhCn ?? en ?? '';
+  else if (norm === 'zh-TW') text = zhTw ?? zhCn ?? en ?? '';
+  else if (norm === 'en') text = en ?? zhCn ?? '';
+  else {
+    const bundleHit = lookupLocaleBundleValue(norm, null, en) || lookupLocaleBundleValue(norm, null, zhCn);
+    text = bundleHit != null ? bundleHit : (en ?? zhCn ?? '');
+  }
+  text = String(text);
+  if (vars && typeof vars === 'object') {
+    text = text.replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : ''));
+  }
+  return text;
+}
+
+try {
+  const g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+  if (g) {
+    g.__AG_PANEL_LANGUAGES__ = PANEL_LANGUAGES;
+    g.__AG_NORMALIZE_PANEL_LANG__ = normalizePanelLanguage;
+    g.__AG_IS_RTL_PANEL_LANG__ = isRtlPanelLanguage;
+    g.__AG_GET_PANEL_DATE_LOCALE__ = getPanelDateLocale;
+    g.__AG_LOCALIZE_DICT__ = localizeDictForLang;
+    g.__AG_TR__ = translateUiPhrase;
+  }
+} catch { }
 
 const PANEL_I18N = {
   'prefs.saving': { 'zh-CN': '保存中...', 'zh-TW': '儲存中...', en: 'Saving...' },
@@ -3380,11 +3523,20 @@ const PANEL_I18N = {
 
 function t(key, vars = null) {
   const entry = PANEL_I18N[key];
-  let text = entry
-    ? (entry[currentPanelLanguage] ?? entry['zh-CN'] ?? key)
-    : key;
+  let text = key;
+  if (entry) {
+    if (currentPanelLanguage === 'zh-CN' || currentPanelLanguage === 'zh-TW' || currentPanelLanguage === 'en') {
+      text = entry[currentPanelLanguage] ?? entry.en ?? entry['zh-CN'] ?? key;
+    } else {
+      const locVal = lookupLocaleBundleValue(currentPanelLanguage, key, entry.en);
+      text = locVal !== null && locVal !== undefined ? locVal : (entry.en ?? entry['zh-CN'] ?? key);
+    }
+  } else {
+    const directLoc = lookupLocaleBundleValue(currentPanelLanguage, key, null);
+    if (directLoc !== null && directLoc !== undefined) text = directLoc;
+  }
   if (vars && typeof vars === 'object') {
-    text = text.replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : ''));
+    text = String(text).replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : ''));
   }
   return text;
 }
@@ -3546,7 +3698,13 @@ function translateBackendText(text) {
   if (currentPanelLanguage === 'zh-CN') return str;
   const trimmed = str.trim();
   const hit = BACKEND_EXACT_TRANSLATIONS[trimmed];
-  if (hit && hit[currentPanelLanguage]) return hit[currentPanelLanguage];
+  if (hit) {
+    if (hit[currentPanelLanguage]) return hit[currentPanelLanguage];
+    if (currentPanelLanguage !== 'zh-CN' && currentPanelLanguage !== 'zh-TW' && hit.en) {
+      const locHit = lookupLocaleBundleValue(currentPanelLanguage, null, hit.en);
+      return locHit || hit.en;
+    }
+  }
 
   // 模式化翻译：ASAR 未注入模块提示（兼容任意模块名称）
   const asarMissingMatch = trimmed.match(/^当前客户端磁盘\s*ASAR\s*未注入(.+?)组件（或组件不完整）。/);
@@ -3843,6 +4001,26 @@ function formatSubscriptionSecondaryConversion(amount, currency, regionQuery = n
   return options.short ? `≈ ¥${cnyTxt}` : `折合 ≈ ¥${cnyTxt}`;
 }
 
+const REGION_DISPLAY_NAMES_CACHE = new Map();
+function getIntlRegionName(regionCode, lang) {
+  try {
+    if (typeof Intl === 'undefined' || typeof Intl.DisplayNames !== 'function') return '';
+    const code = String(regionCode || '').trim().toUpperCase();
+    const iso = code === 'UK' ? 'GB' : code;
+    if (!/^[A-Z]{2}$/.test(iso)) return '';
+    const dateLocale = getPanelDateLocale(lang);
+    let dn = REGION_DISPLAY_NAMES_CACHE.get(dateLocale);
+    if (!dn) {
+      dn = new Intl.DisplayNames([dateLocale], { type: 'region' });
+      REGION_DISPLAY_NAMES_CACHE.set(dateLocale, dn);
+    }
+    const name = dn.of(iso);
+    return (name && name !== iso) ? name : '';
+  } catch {
+    return '';
+  }
+}
+
 function getLocalizedPresetName(presetOrCode, lang = currentPanelLanguage) {
   if (!presetOrCode) return '';
   const normLang = normalizePanelLanguage(lang);
@@ -3850,16 +4028,20 @@ function getLocalizedPresetName(presetOrCode, lang = currentPanelLanguage) {
     const key = presetOrCode.trim().toUpperCase();
     const extra = EXTRA_COUNTRY_LOCALES[key];
     if (extra) {
-      return normLang === 'en' ? extra.nameEn : (normLang === 'zh-TW' ? extra.nameTw : extra.name);
+      if (normLang === 'zh-CN') return extra.name;
+      if (normLang === 'zh-TW') return extra.nameTw;
+      if (normLang === 'en') return extra.nameEn;
+      return getIntlRegionName(key, normLang) || extra.nameEn;
     }
     const core = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : null;
     const matched = core?.SUBSCRIPTION_REGIONS_PRESET?.find(p => p.id === key);
     if (matched) return getLocalizedPresetName(matched, normLang);
     return presetOrCode;
   }
-  if (normLang === 'en') return presetOrCode.nameEn || presetOrCode.id || presetOrCode.name || '';
+  if (normLang === 'zh-CN') return presetOrCode.name || '';
   if (normLang === 'zh-TW') return presetOrCode.nameTw || presetOrCode.name || '';
-  return presetOrCode.name || '';
+  if (normLang === 'en') return presetOrCode.nameEn || presetOrCode.id || presetOrCode.name || '';
+  return getIntlRegionName(presetOrCode.id, normLang) || presetOrCode.nameEn || presetOrCode.id || presetOrCode.name || '';
 }
 
 /**
@@ -3883,7 +4065,9 @@ function localizeRegionDisplayValue(raw, lang = currentPanelLanguage) {
   for (const [id, loc] of Object.entries(EXTRA_COUNTRY_LOCALES)) {
     const names = [loc.name.toLowerCase(), loc.nameTw.toLowerCase(), loc.nameEn.toLowerCase()];
     if (names.includes(baseLower) || id === suffixCode || (!parenMatch && !leadCodeMatch && id === trimmed.toUpperCase())) {
-      const targetName = normLang === 'en' ? loc.nameEn : (normLang === 'zh-TW' ? loc.nameTw : loc.name);
+      const targetName = normLang === 'zh-CN'
+        ? loc.name
+        : (normLang === 'zh-TW' ? loc.nameTw : (normLang === 'en' ? loc.nameEn : (getIntlRegionName(id, normLang) || loc.nameEn)));
       const dispCode = suffixCode || id;
       return dispCode ? `${dispCode === 'GB' ? 'UK' : dispCode} ${targetName}` : targetName;
     }
@@ -3911,7 +4095,9 @@ function localizeRegionDisplayValue(raw, lang = currentPanelLanguage) {
       : null);
   }
   if (matched) {
-    let targetName = normLang === 'en' ? (matched.nameEn || matched.id) : (normLang === 'zh-TW' ? (matched.nameTw || matched.name) : matched.name);
+    let targetName = normLang === 'zh-CN'
+      ? matched.name
+      : (normLang === 'zh-TW' ? (matched.nameTw || matched.name) : (normLang === 'en' ? (matched.nameEn || matched.id) : (getIntlRegionName(matched.id, normLang) || matched.nameEn || matched.id)));
     if (suffixCode) {
       targetName = targetName.replace(/\s*\((?:CNY|澳区|澳區|德法[意義]西荷等)\)\s*/gi, '').trim();
       const dispCode = suffixCode === 'GB' ? 'UK' : suffixCode;
@@ -3946,10 +4132,10 @@ function formatPresetRegionLineParts(preset, lang = currentPanelLanguage, tierSp
   const refPrice = lookup?.monthlyPrice !== undefined && lookup?.monthlyPrice !== null
     ? lookup.monthlyPrice
     : preset.monthlyPrice;
-  const perMo = lang === 'en' ? '/mo' : '/月';
+  const perMo = t('plan.summary.perMonth') || (lang === 'en' ? '/mo' : '/月');
 
   if (refPrice === 0 || specKey === 'free') {
-    const freeLbl = lang === 'en' ? 'Included' : (lang === 'zh-TW' ? '免費' : '免费');
+    const freeLbl = t('plan.tier.free') || (lang === 'en' ? 'Free' : (lang === 'zh-TW' ? '免費' : '免费'));
     const right = `${refSym}0${perMo} · ${freeLbl}`;
     return { left, right, full: `${left} · ${right}` };
   }

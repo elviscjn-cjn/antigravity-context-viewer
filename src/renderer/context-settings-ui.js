@@ -149,6 +149,9 @@ const {
   });
 
   function resolveLocalExtraCopy(lang) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+      return globalThis.__AG_LOCALIZE_DICT__(lang, LOCAL_EXTRA_I18N, 'settingsExtra');
+    }
     var raw = String(lang || 'zh-CN');
     if (raw === 'zh-TW' || /^zh[-_](tw|hk|mo|hant)/i.test(raw)) return LOCAL_EXTRA_I18N['zh-TW'];
     if (/^en/i.test(raw)) return LOCAL_EXTRA_I18N.en;
@@ -847,7 +850,43 @@ svg[hidden] {
 }
 .ag-ns-dd-wrap[data-dd-key="autoSwitchTarget"] { min-width: 210px; }
 .ag-ns-dd-wrap[data-dd-key="autoSwitchMetric"] { min-width: 168px; }
+.ag-ns-dd-wrap[data-dd-key="panelLanguage"] { min-width: 196px; }
 .ag-ns-dd-wrap.is-open { z-index: 200; }
+
+.ag-ns-page[dir="rtl"] {
+  direction: rtl;
+  text-align: right;
+}
+.ag-ns-page[dir="rtl"] .ag-ns-hub-chevron {
+  transform: scaleX(-1);
+}
+.ag-ns-page[dir="rtl"] .ag-ns-dd-label {
+  text-align: right;
+}
+.ag-ns-page[dir="rtl"] .ag-ns-dd-menu {
+  left: auto;
+  right: 0;
+}
+.ag-ns-page[dir="rtl"] .ag-ns-row-desc code,
+.ag-ns-page[dir="rtl"] .ag-ns-input {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.ag-ns-row-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ag-ns-row-title,
+.ag-ns-row-desc,
+.ag-ns-hub-item-title,
+.ag-ns-hub-item-desc,
+.ag-ns-seg-btn,
+.ag-ns-btn {
+  overflow-wrap: anywhere;
+}
+.ag-ns-control {
+  flex-wrap: wrap;
+}
 
 .ag-ns-dd-trigger {
   width: 100%;
@@ -3169,11 +3208,28 @@ svg[hidden] {
           <div class="ag-ns-row-desc" data-i18n="ns.panelLang.desc">仅控制 Context Viewer 面板与设置语言，不随宿主界面切换</div>
         </div>
         <div class="ag-ns-control">
-          <div class="ag-ns-seg" role="radiogroup" data-ag-ns-seg="panelLanguage">
-            <button type="button" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="zh-CN">简体中文</button>
-            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="zh-TW">繁體中文</button>
-            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="en">English</button>
-          </div>
+          <select id="ag-ns-sel-panelLanguage" class="ag-ns-select" data-ag-ns-select="panelLanguage" aria-label="插件面板语言" data-i18n-aria="ns.panelLang.title">
+            <option value="zh-CN">简体中文</option>
+            <option value="zh-TW">繁體中文</option>
+            <option value="en">English</option>
+            <option value="ja">日本語</option>
+            <option value="ko">한국어</option>
+            <option value="es">Español</option>
+            <option value="fr">Français</option>
+            <option value="de">Deutsch</option>
+            <option value="pt-BR">Português (Brasil)</option>
+            <option value="it">Italiano</option>
+            <option value="ru">Русский</option>
+            <option value="uk">Українська</option>
+            <option value="ar">العربية</option>
+            <option value="hi">हिन्दी</option>
+            <option value="id">Bahasa Indonesia</option>
+            <option value="vi">Tiếng Việt</option>
+            <option value="th">ไทย</option>
+            <option value="tr">Türkçe</option>
+            <option value="nl">Nederlands</option>
+            <option value="pl">Polski</option>
+          </select>
         </div>
       </div>
     </div>
@@ -3630,6 +3686,8 @@ svg[hidden] {
     }
 
     function getUiLangHint() {
+      var selLang = container.querySelector ? container.querySelector('[data-ag-ns-select="panelLanguage"]') : null;
+      if (selLang && selLang.value) return selLang.value;
       var activeSeg = container.querySelector ? container.querySelector('[data-ag-ns-seg="panelLanguage"] .ag-ns-seg-btn.is-active') : null;
       return activeSeg?.getAttribute?.('data-val') || 'zh-CN';
     }
@@ -8131,10 +8189,21 @@ svg[hidden] {
   });
 
   function resolveSearchLangBucket(lang) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+      return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang);
+    }
     var raw = String(lang || 'zh-CN').toLowerCase();
     if (raw.indexOf('zh-tw') !== -1 || raw.indexOf('zh-hk') !== -1 || raw.indexOf('zh-mo') !== -1 || raw.indexOf('hant') !== -1) return 'zh-TW';
     if (raw.indexOf('en') === 0) return 'en';
     return 'zh-CN';
+  }
+
+  function resolveSearchExtraCopy(lang) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+      return globalThis.__AG_LOCALIZE_DICT__(lang, SEARCH_EXTRA_COPY, 'searchExtra');
+    }
+    var bucket = resolveSearchLangBucket(lang);
+    return SEARCH_EXTRA_COPY[bucket] || SEARCH_EXTRA_COPY['zh-CN'];
   }
 
   /**
@@ -8148,7 +8217,7 @@ svg[hidden] {
     var tr = typeof opts.t === 'function' ? opts.t : function (k) { return k; };
     var langBucket = resolveSearchLangBucket(opts.lang);
     var extra = resolveLocalExtraCopy(langBucket);
-    var extraSearch = SEARCH_EXTRA_COPY[langBucket] || SEARCH_EXTRA_COPY['zh-CN'];
+    var extraSearch = resolveSearchExtraCopy(langBucket);
     var caps = opts.capabilities || {};
 
     var tx = function (key, fallback) {
@@ -8309,7 +8378,10 @@ svg[hidden] {
       description: tx('ns.panelLang.desc', ''),
       subpage: 'appearance',
       targetId: 'ag-ns-row-panel-lang',
-      keywords: ['panel language', '简体中文', '繁體中文', 'English', '语言', '面板语言']
+      keywords: [
+        'panel language', 'language', '语言', '面板语言', '語言', '言語', '언어', 'idioma', 'langue', 'Sprache', 'Язык', 'Мова', 'اللغة', 'भाषा', 'Bahasa', 'Ngôn ngữ', 'ภาษา', 'Dil', 'Taal', 'Język',
+        '简体中文', '繁體中文', 'English', '日本語', '한국어', 'Español', 'Français', 'Deutsch', 'Português', 'Italiano', 'Русский', 'Українська', 'العربية', 'हिन्दी', 'Bahasa Indonesia', 'Tiếng Việt', 'ไทย', 'Türkçe', 'Nederlands', 'Polski'
+      ]
     });
 
     // --- 子页 2：顶栏与胶囊 (topbar) ---

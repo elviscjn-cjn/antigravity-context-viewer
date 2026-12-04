@@ -90,10 +90,20 @@ const AGStatusPill = (function () {
     if (pref === 'en' || pref.startsWith('en-')) return 'en';
     if (pref === 'zh-tw' || pref === 'zh_tw') return 'zh-TW';
     if (pref === 'zh' || pref === 'zh-cn' || pref === 'zh_cn') return 'zh-CN';
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+      return globalThis.__AG_NORMALIZE_PANEL_LANG__(pluginLang || 'zh-CN');
+    }
     const pl = String(pluginLang || 'zh-CN').trim().toLowerCase();
     if (pl.startsWith('en')) return 'en';
     if (pl.includes('tw') || pl.includes('hk') || pl.includes('hant')) return 'zh-TW';
     return 'zh-CN';
+  }
+
+  function getPillUiCopy(langKey) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+      return globalThis.__AG_LOCALIZE_DICT__(langKey, UI_COPY, 'statusPillUi');
+    }
+    return UI_COPY[langKey] || UI_COPY['zh-CN'];
   }
 
   function normalizeStatus(status) {
@@ -103,7 +113,9 @@ const AGStatusPill = (function () {
 
   function getStatusLabel(status, langKey) {
     const norm = normalizeStatus(status);
-    const dict = STATUS_LABELS[langKey] || STATUS_LABELS['zh-CN'];
+    const dict = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function')
+      ? globalThis.__AG_LOCALIZE_DICT__(langKey, STATUS_LABELS, 'statusPillLabels')
+      : (STATUS_LABELS[langKey] || STATUS_LABELS['zh-CN']);
     return dict[norm] || STATUS_LABELS.en[norm] || norm;
   }
 
@@ -708,7 +720,7 @@ const AGStatusPill = (function () {
 
     function applyStatusVisual(nextStatus, { animate = true } = {}) {
       const clean = normalizeStatus(nextStatus);
-      const copy = UI_COPY[currentLangKey] || UI_COPY['zh-CN'];
+      const copy = getPillUiCopy(currentLangKey);
       const nextLabel = getStatusLabel(clean, currentLangKey);
       const motionAllowed = !isReducedMotion();
       const animated = animate && motionAllowed;
@@ -800,7 +812,7 @@ const AGStatusPill = (function () {
 
     function renderMenuItems() {
       if (!menuCard) return;
-      const copy = UI_COPY[currentLangKey] || UI_COPY['zh-CN'];
+      const copy = getPillUiCopy(currentLangKey);
       menuCard.setAttribute('data-theme', currentTheme);
       menuCard.innerHTML = '';
       menuRenderedLang = currentLangKey;

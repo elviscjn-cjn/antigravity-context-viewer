@@ -8441,52 +8441,49 @@
       border: 1px solid #E4E4E7;
     }
 
-    .ctx-lang-top-segmented {
-      display: inline-flex;
-      align-items: center;
-      background: var(--ag-bg-subcard);
-      border: 1px solid var(--ag-border-subcard);
-      border-radius: 6px;
-      padding: 2px;
-      gap: 2px;
+    .ag-panel[dir="rtl"] {
+      direction: rtl;
+      text-align: right;
+    }
+
+    .ag-panel[dir="rtl"] .panel-header-bar,
+    .ag-panel[dir="rtl"] .panel-title,
+    .ag-panel[dir="rtl"] .panel-header-actions,
+    .ag-panel[dir="rtl"] .ctx-tabs-bar {
+      direction: rtl;
+    }
+
+    .ag-panel[dir="rtl"] .panel-version-text,
+    .ag-panel[dir="rtl"] code,
+    .ag-panel[dir="rtl"] pre,
+    .ag-panel[dir="rtl"] svg,
+    .ag-panel[dir="rtl"] canvas,
+    .ag-panel[dir="rtl"] .ag-ltr-num {
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+
+    .panel-title {
+      min-width: 0;
+    }
+
+    .panel-title-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    .panel-header-actions {
       flex-shrink: 0;
-      vertical-align: middle;
-      margin-right: 2px
     }
 
-    .ctx-lang-top-segmented .ctx-seg-btn {
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--ag-text-muted);
-      font-size: 10.5px;
-      font-weight: 500;
-      padding: 2px 6px;
-      border-radius: 4px;
-      cursor: pointer;
-      line-height: 15px;
-      transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease
-    }
-
-    .ctx-lang-top-segmented .ctx-seg-btn:hover {
-      color: var(--ag-text-primary);
-      background: rgba(255, 255, 255, 0.05)
-    }
-
-    .ctx-lang-top-segmented .ctx-seg-btn:active {
-      transform: scale(0.96)
-    }
-
-    .ctx-lang-top-segmented .ctx-seg-btn:focus-visible {
-      outline: 1.5px solid var(--primary, #38bdf8);
-      outline-offset: 1px
-    }
-
-    .ctx-lang-top-segmented .ctx-seg-btn.active {
-      background: var(--ag-unified-bg);
-      color: var(--ag-text-primary);
-      font-weight: 600;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
-      border: 1px solid var(--ag-border-card)
+    .ctx-tab-btn,
+    .ctx-widget-title,
+    .ctx-seg-btn,
+    .switch-pill-btn {
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
 
     .ag-modal-overlay {
@@ -12296,11 +12293,6 @@
 
       .panel-header-bar {
         gap: 5px
-      }
-
-      .ctx-lang-top-segmented .ctx-seg-btn {
-        padding: 2px 4px;
-        font-size: 10px
       }
 
       .panel-icon-btn {

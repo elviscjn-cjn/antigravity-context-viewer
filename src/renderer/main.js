@@ -18420,7 +18420,7 @@
 
     const detTime = el('p-det-time');
     if (detTime) {
-      const dateLocale = currentPanelLanguage === 'en' ? 'en-US' : (currentPanelLanguage === 'zh-TW' ? 'zh-TW' : 'zh-CN');
+      const dateLocale = typeof getPanelDateLocale === 'function' ? getPanelDateLocale(currentPanelLanguage) : 'zh-CN';
       const timeStr = ps.updatedAt ? new Date(ps.updatedAt).toLocaleString(dateLocale) : '—';
       const snapStr = t('plan.price.tableSnapshot', { date: ps.pricingTableVerifiedDate || '2026-11' });
       detTime.textContent = `${timeStr} · ${snapStr}`;
@@ -30785,11 +30785,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     'zh-TW': el('btn-panel-lang-zh-TW'),
     en: el('btn-panel-lang-en')
   };
-  const panelTopLangBtns = {
-    'zh-CN': el('btn-top-lang-zh-CN'),
-    'zh-TW': el('btn-top-lang-zh-TW'),
-    en: el('btn-top-lang-en')
-  };
   const panelLangSaveBadge = el('panel-lang-save-badge');
   const btnClientLangZhCn = el('btn-client-lang-zh-CN');
   const btnClientLangEn = el('btn-client-lang-en');
@@ -30797,6 +30792,32 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let clientLangExplicitlyPicked = false;
   let isClientLangBusy = false;
   let hasExplicitPanelLanguage = Boolean(resolveExplicitPanelLanguagePref());
+
+  function syncPluginDirectionForLanguage(lang) {
+    const norm = normalizePanelLanguage(lang);
+    const dir = (typeof isRtlPanelLanguage === 'function' && isRtlPanelLanguage(norm)) ? 'rtl' : 'ltr';
+    try { host?.setAttribute?.('data-lang', norm); } catch { }
+    try { host?.setAttribute?.('data-dir', dir); } catch { }
+    for (const pid of ['panel', 'panel-quota', 'panel-tokens']) {
+      const pNode = el(pid);
+      if (pNode && typeof pNode.setAttribute === 'function') {
+        pNode.setAttribute('dir', dir);
+        pNode.setAttribute('data-panel-lang', norm);
+      }
+    }
+    try {
+      const pHome = insightsHostCtrl?.getProfilePageEl?.();
+      if (pHome && typeof pHome.setAttribute === 'function') {
+        pHome.setAttribute('dir', dir);
+        pHome.setAttribute('data-panel-lang', norm);
+      }
+      const pIns = insightsHostCtrl?.getPageEl?.();
+      if (pIns && typeof pIns.setAttribute === 'function') {
+        pIns.setAttribute('dir', dir);
+        pIns.setAttribute('data-panel-lang', norm);
+      }
+    } catch { }
+  }
 
   function syncPanelLanguageButtons(lang) {
     const normalized = normalizePanelLanguage(lang);
@@ -30807,14 +30828,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       else removeClass(btn, 'active');
       btn.setAttribute?.('aria-pressed', String(active));
     }
-    for (const [k, btn] of Object.entries(panelTopLangBtns)) {
-      if (!btn) continue;
-      const active = k === normalized;
-      if (active) addClass(btn, 'active');
-      else removeClass(btn, 'active');
-      btn.setAttribute?.('aria-pressed', String(active));
-      btn.setAttribute?.('aria-selected', String(active));
-    }
+    syncPluginDirectionForLanguage(normalized);
   }
 
   function syncClientLanguageButtons() {
@@ -30856,6 +30870,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (hsAccountsRoot && hsAccountsRoot !== shadow) {
       applyStaticPanelTranslations(hsAccountsRoot);
     }
+    const hsGlowRoot = hostSettingsCtrl?.getComposerGlowPageRoot?.();
+    if (hsGlowRoot && hsGlowRoot !== shadow) {
+      applyStaticPanelTranslations(hsGlowRoot);
+    }
+    syncPluginDirectionForLanguage(nextLang);
     syncHostSettingsUi();
     syncTopbarWorkspaceControls();
     try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
@@ -30865,7 +30884,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (auxElLang) nativeAuxTabCtrl.sync(auxElLang, host, { lang: nextLang });
       }
     } catch { }
-    try { insightsHostCtrl?.syncMount?.(nextLang); } catch { }
+    try {
+      insightsHostCtrl?.syncMount?.(nextLang);
+      insightsHostCtrl?.refreshProfileHome?.();
+      syncPluginDirectionForLanguage(nextLang);
+    } catch { }
+    try {
+      for (const inst of reqTableInstances) {
+        inst?.setLang?.(nextLang);
+      }
+    } catch { }
     try {
       sessionFourViewsCtrl?.setLang?.(nextLang);
       for (const k of Object.keys(sessionViewRenderedDataSig)) {
@@ -31029,12 +31057,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   for (const [langCode, btn] of Object.entries(panelLangBtns)) {
-    btn?.addEventListener('click', () => {
-      void applyPanelLanguage(langCode, { persist: true });
-    });
-  }
-
-  for (const [langCode, btn] of Object.entries(panelTopLangBtns)) {
     btn?.addEventListener('click', () => {
       void applyPanelLanguage(langCode, { persist: true });
     });

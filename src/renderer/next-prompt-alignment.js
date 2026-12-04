@@ -45,6 +45,9 @@
   });
 
   function resolveLang(lang) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+      return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang);
+    }
     const raw = String(lang || 'zh-CN');
     if (raw === 'zh-TW' || /^zh[-_](tw|hk|mo|hant)/i.test(raw)) return 'zh-TW';
     if (/^en/i.test(raw)) return 'en';
@@ -273,7 +276,9 @@
       reset: () => applyColorToTarget(DEFAULT_DARK_GHOST_COLOR),
       setGhostElement,
       getAllSwatchReports,
-      getCopy: () => NEXT_PROMPT_ALIGN_I18N[lang] || NEXT_PROMPT_ALIGN_I18N['zh-CN'],
+      getCopy: () => (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function'
+        ? globalThis.__AG_LOCALIZE_DICT__(lang, NEXT_PROMPT_ALIGN_I18N, 'nextPromptAlign')
+        : (NEXT_PROMPT_ALIGN_I18N[lang] || NEXT_PROMPT_ALIGN_I18N['zh-CN'])),
       getState: () => ({
         activeColor,
         backgroundHex,

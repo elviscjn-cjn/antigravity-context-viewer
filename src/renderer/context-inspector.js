@@ -308,10 +308,21 @@ const OM_CTX_I18N = {
 };
 
 function omCtxResolveLang(lang) {
+  if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+    return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang || (typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN'));
+  }
   const raw = String(lang || (typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN') || 'zh-CN').toLowerCase();
   if (raw.includes('tw') || raw.includes('hk') || raw.includes('hant')) return 'zh-TW';
   if (raw.startsWith('en')) return 'en';
   return 'zh-CN';
+}
+
+function omCtxGetCopy(lang) {
+  const norm = omCtxResolveLang(lang);
+  if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+    return globalThis.__AG_LOCALIZE_DICT__(norm, OM_CTX_I18N, 'ctxInspector');
+  }
+  return OM_CTX_I18N[norm] || OM_CTX_I18N['zh-CN'];
 }
 
 function omCtxShort(n) {
@@ -1292,7 +1303,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
 
   function renderAll() {
     if (st.disposed) return;
-    const copy = OM_CTX_I18N[st.lang] || OM_CTX_I18N['zh-CN'];
+    const copy = omCtxGetCopy(st.lang);
     const snap = omCtxBuildSnapshot(st.data, st.opts);
     const prevScrollTop = scrollRoot.scrollTop;
 

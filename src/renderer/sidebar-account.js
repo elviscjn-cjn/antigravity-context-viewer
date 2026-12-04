@@ -235,43 +235,8 @@ function createSidebarAccountController(deps = {}) {
     };
   }
 
-  function getQuotaUiStrings(lang) {
-    const l = String(lang || lastLang || 'zh-CN');
-    if (l === 'en') {
-      return {
-        ringAria: 'Model quota',
-        arc5hLabel: '5-hour',
-        arcWeeklyLabel: 'Weekly',
-        row5hTitle: '5-hour limit',
-        rowWeeklyTitle: 'Weekly limit',
-        creditsTitle: 'Credits',
-        manageUsage: 'Manage usage',
-        unknown: 'Unknown',
-        sourcePrefix: 'Usage source: ',
-        fallbackPoolPrefix: 'Showing pool: ',
-        resetPrefix: 'Resets ',
-        leftFmt: (n) => `${n}% left`,
-        tipFmt: (label, pct) => pct === null ? `${label} · Unknown` : `${label} · ${pct}% left`
-      };
-    }
-    if (l === 'zh-TW') {
-      return {
-        ringAria: '模型額度',
-        arc5hLabel: '5 小時',
-        arcWeeklyLabel: '每週',
-        row5hTitle: '5 小時額度',
-        rowWeeklyTitle: '每週額度',
-        creditsTitle: '點數餘額',
-        manageUsage: '管理用量',
-        unknown: '未知',
-        sourcePrefix: '額度來源：',
-        fallbackPoolPrefix: '目前顯示額度池：',
-        resetPrefix: '重置 ',
-        leftFmt: (n) => `剩餘 ${n}%`,
-        tipFmt: (label, pct) => pct === null ? `${label} · 未知` : `${label} · 剩餘 ${pct}%`
-      };
-    }
-    return {
+  const SIDEBAR_QUOTA_I18N = Object.freeze({
+    'zh-CN': Object.freeze({
       ringAria: '模型额度',
       arc5hLabel: '5 小时',
       arcWeeklyLabel: '每周',
@@ -283,8 +248,49 @@ function createSidebarAccountController(deps = {}) {
       sourcePrefix: '额度来源：',
       fallbackPoolPrefix: '当前显示额度池：',
       resetPrefix: '重置 ',
-      leftFmt: (n) => `剩余 ${n}%`,
-      tipFmt: (label, pct) => pct === null ? `${label} · 未知` : `${label} · 剩余 ${pct}%`
+      leftTpl: '剩余 {n}%'
+    }),
+    'zh-TW': Object.freeze({
+      ringAria: '模型額度',
+      arc5hLabel: '5 小時',
+      arcWeeklyLabel: '每週',
+      row5hTitle: '5 小時額度',
+      rowWeeklyTitle: '每週額度',
+      creditsTitle: '點數餘額',
+      manageUsage: '管理用量',
+      unknown: '未知',
+      sourcePrefix: '額度來源：',
+      fallbackPoolPrefix: '目前顯示額度池：',
+      resetPrefix: '重置 ',
+      leftTpl: '剩餘 {n}%'
+    }),
+    en: Object.freeze({
+      ringAria: 'Model quota',
+      arc5hLabel: '5-hour',
+      arcWeeklyLabel: 'Weekly',
+      row5hTitle: '5-hour limit',
+      rowWeeklyTitle: 'Weekly limit',
+      creditsTitle: 'Credits',
+      manageUsage: 'Manage usage',
+      unknown: 'Unknown',
+      sourcePrefix: 'Usage source: ',
+      fallbackPoolPrefix: 'Showing pool: ',
+      resetPrefix: 'Resets ',
+      leftTpl: '{n}% left'
+    })
+  });
+
+  function getQuotaUiStrings(lang) {
+    const l = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function')
+      ? globalThis.__AG_NORMALIZE_PANEL_LANG__(lang || lastLang || 'zh-CN')
+      : String(lang || lastLang || 'zh-CN');
+    const base = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function')
+      ? globalThis.__AG_LOCALIZE_DICT__(l, SIDEBAR_QUOTA_I18N, 'sidebarQuota')
+      : (SIDEBAR_QUOTA_I18N[l] || SIDEBAR_QUOTA_I18N['zh-CN']);
+    return {
+      ...base,
+      leftFmt: (n) => String(base.leftTpl || '{n}% left').replace('{n}', String(n)),
+      tipFmt: (label, pct) => pct === null ? `${label} · ${base.unknown}` : `${label} · ${String(base.leftTpl || '{n}% left').replace('{n}', String(pct))}`
     };
   }
 

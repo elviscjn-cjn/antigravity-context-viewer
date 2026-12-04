@@ -156,6 +156,9 @@ function omTraceLocalizeNodeSummary(rawSummary, copy) {
 }
 
 function omTraceResolveLang(lang) {
+  if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+    return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang || (typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN'));
+  }
   const raw = String(lang || (typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN') || 'zh-CN').toLowerCase();
   if (raw.includes('tw') || raw.includes('hk') || raw.includes('hant')) return 'zh-TW';
   if (raw.startsWith('en')) return 'en';
@@ -855,6 +858,9 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
   scrollBox.addEventListener('scroll', onScroll, { passive: true });
 
   function getCopy() {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+      return globalThis.__AG_LOCALIZE_DICT__(st.lang, OM_TRACE_I18N, 'execTrace');
+    }
     return OM_TRACE_I18N[st.lang] || OM_TRACE_I18N['zh-CN'];
   }
 

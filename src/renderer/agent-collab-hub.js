@@ -190,10 +190,21 @@ const OM_COLLAB_I18N = {
 };
 
 function omCollabResolveLang(lang) {
+  if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+    return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang || (typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN'));
+  }
   const raw = String(lang || (typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN') || 'zh-CN').toLowerCase();
   if (raw.includes('tw') || raw.includes('hk') || raw.includes('hant')) return 'zh-TW';
   if (raw.startsWith('en')) return 'en';
   return 'zh-CN';
+}
+
+function omCollabGetCopy(lang) {
+  const norm = omCollabResolveLang(lang);
+  if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+    return globalThis.__AG_LOCALIZE_DICT__(norm, OM_COLLAB_I18N, 'collab');
+  }
+  return OM_COLLAB_I18N[norm] || OM_COLLAB_I18N['zh-CN'];
 }
 
 function omCollabShort(n) {
@@ -820,7 +831,7 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
 
   function renderAll() {
     if (st.disposed) return;
-    const copy = OM_COLLAB_I18N[st.lang] || OM_COLLAB_I18N['zh-CN'];
+    const copy = omCollabGetCopy(st.lang);
     const snap = omCollabNormalizeData(st.data, copy);
     const prevTop = scrollRoot.scrollTop;
 

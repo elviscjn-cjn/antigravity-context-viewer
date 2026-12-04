@@ -656,30 +656,29 @@
     const remPctInt = Math.round(qbClamp(remainPct, 0, 100));
     const hoursStr = totalHours >= 100 ? String(totalHours) : qbPad2(totalHours);
     const resetLabel = qbNormalizeResetTimeText(resetAt);
-    const isEn = currentPanelLanguage === 'en';
-    const isTw = currentPanelLanguage === 'zh-TW';
+    const tr = (zhCn, zhTw, en, vars) => (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function'
+      ? globalThis.__AG_TR__(currentPanelLanguage, zhCn, zhTw, en, vars)
+      : (currentPanelLanguage === 'en' ? en : (currentPanelLanguage === 'zh-TW' ? zhTw : zhCn)));
     const resetTail = resetLabel
-      ? (isEn ? ` · Reset ${resetLabel}` : (isTw ? ` · 重設 ${resetLabel}` : ` · 重置 ${resetLabel}`))
+      ? tr(' · 重置 {reset}', ' · 重設 {reset}', ' · Reset {reset}', { reset: resetLabel })
       : '';
 
     if (totalHours >= 24) {
       const days = Math.floor(totalHours / 24);
       const remHours = totalHours % 24;
-      if (isEn) {
-        return `Left ${hoursStr}h ${qbPad2(mins)}m ${qbPad2(secs)}s · ${days}d ${remHours}h · Elapsed ${elapsedPct}% · Left ${remPctInt}%${resetTail}`;
-      }
-      if (isTw) {
-        return `剩餘 ${hoursStr}小時${qbPad2(mins)}分${qbPad2(secs)}秒 · ${days}天${remHours}小時 · 已過 ${elapsedPct}% · 剩餘 ${remPctInt}%${resetTail}`;
-      }
-      return `剩余 ${hoursStr}小时${qbPad2(mins)}分${qbPad2(secs)}秒 · ${days}天${remHours}小时 · 已过 ${elapsedPct}% · 剩余 ${remPctInt}%${resetTail}`;
+      return tr(
+        '剩余 {h}小时{m}分{s}秒 · {d}天{rh}小时 · 已过 {elapsed}% · 剩余 {rem}%{tail}',
+        '剩餘 {h}小時{m}分{s}秒 · {d}天{rh}小時 · 已過 {elapsed}% · 剩餘 {rem}%{tail}',
+        'Left {h}h {m}m {s}s · {d}d {rh}h · Elapsed {elapsed}% · Left {rem}%{tail}',
+        { h: hoursStr, m: qbPad2(mins), s: qbPad2(secs), d: days, rh: remHours, elapsed: elapsedPct, rem: remPctInt, tail: resetTail }
+      );
     }
-    if (isEn) {
-      return `Left ${hoursStr}h ${qbPad2(mins)}m ${qbPad2(secs)}s · Elapsed ${elapsedPct}% · Left ${remPctInt}%${resetTail}`;
-    }
-    if (isTw) {
-      return `剩餘 ${hoursStr}小時${qbPad2(mins)}分${qbPad2(secs)}秒 · 已過 ${elapsedPct}% · 剩餘 ${remPctInt}%${resetTail}`;
-    }
-    return `剩余 ${hoursStr}小时${qbPad2(mins)}分${qbPad2(secs)}秒 · 已过 ${elapsedPct}% · 剩余 ${remPctInt}%${resetTail}`;
+    return tr(
+      '剩余 {h}小时{m}分{s}秒 · 已过 {elapsed}% · 剩余 {rem}%{tail}',
+      '剩餘 {h}小時{m}分{s}秒 · 已過 {elapsed}% · 剩餘 {rem}%{tail}',
+      'Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}',
+      { h: hoursStr, m: qbPad2(mins), s: qbPad2(secs), elapsed: elapsedPct, rem: remPctInt, tail: resetTail }
+    );
   }
 
   /**

@@ -9596,52 +9596,49 @@
       border: 1px solid #E4E4E7;
     }
 
-    .ctx-lang-top-segmented {
-      display: inline-flex;
-      align-items: center;
-      background: var(--ag-bg-subcard);
-      border: 1px solid var(--ag-border-subcard);
-      border-radius: 6px;
-      padding: 2px;
-      gap: 2px;
+    .ag-panel[dir="rtl"] {
+      direction: rtl;
+      text-align: right;
+    }
+
+    .ag-panel[dir="rtl"] .panel-header-bar,
+    .ag-panel[dir="rtl"] .panel-title,
+    .ag-panel[dir="rtl"] .panel-header-actions,
+    .ag-panel[dir="rtl"] .ctx-tabs-bar {
+      direction: rtl;
+    }
+
+    .ag-panel[dir="rtl"] .panel-version-text,
+    .ag-panel[dir="rtl"] code,
+    .ag-panel[dir="rtl"] pre,
+    .ag-panel[dir="rtl"] svg,
+    .ag-panel[dir="rtl"] canvas,
+    .ag-panel[dir="rtl"] .ag-ltr-num {
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+
+    .panel-title {
+      min-width: 0;
+    }
+
+    .panel-title-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    .panel-header-actions {
       flex-shrink: 0;
-      vertical-align: middle;
-      margin-right: 2px
     }
 
-    .ctx-lang-top-segmented .ctx-seg-btn {
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--ag-text-muted);
-      font-size: 10.5px;
-      font-weight: 500;
-      padding: 2px 6px;
-      border-radius: 4px;
-      cursor: pointer;
-      line-height: 15px;
-      transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease
-    }
-
-    .ctx-lang-top-segmented .ctx-seg-btn:hover {
-      color: var(--ag-text-primary);
-      background: rgba(255, 255, 255, 0.05)
-    }
-
-    .ctx-lang-top-segmented .ctx-seg-btn:active {
-      transform: scale(0.96)
-    }
-
-    .ctx-lang-top-segmented .ctx-seg-btn:focus-visible {
-      outline: 1.5px solid var(--primary, #38bdf8);
-      outline-offset: 1px
-    }
-
-    .ctx-lang-top-segmented .ctx-seg-btn.active {
-      background: var(--ag-unified-bg);
-      color: var(--ag-text-primary);
-      font-weight: 600;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
-      border: 1px solid var(--ag-border-card)
+    .ctx-tab-btn,
+    .ctx-widget-title,
+    .ctx-seg-btn,
+    .switch-pill-btn {
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
 
     .ag-modal-overlay {
@@ -13451,11 +13448,6 @@
 
       .panel-header-bar {
         gap: 5px
-      }
-
-      .ctx-lang-top-segmented .ctx-seg-btn {
-        padding: 2px 4px;
-        font-size: 10px
       }
 
       .panel-icon-btn {
@@ -21398,16 +21390,6 @@
     </div>
     <div class="panel-header-actions ctx-header-actions">
       <span id="v" class="panel-version-text">0.9.9</span>
-      <!-- 插件面板三语言快速切换分段按钮 -->
-      <div id="panel-lang-top-segmented" class="ctx-segmented ctx-lang-top-segmented" role="group" aria-label="插件面板语言"
-        data-i18n-aria="settings.panelLang.aria">
-        <button id="btn-top-lang-zh-CN" class="ctx-seg-btn lang-btn active" type="button" data-panel-lang="zh-CN"
-          data-lang="zh-CN" title="简体中文" aria-label="简体中文">简</button>
-        <button id="btn-top-lang-zh-TW" class="ctx-seg-btn lang-btn" type="button" data-panel-lang="zh-TW"
-          data-lang="zh-TW" title="繁體中文" aria-label="繁體中文">繁</button>
-        <button id="btn-top-lang-en" class="ctx-seg-btn lang-btn" type="button" data-panel-lang="en"
-          data-lang="en" title="English" aria-label="English">EN</button>
-      </div>
       <button id="btn-github-repo" class="panel-icon-btn" type="button" aria-label="打开 GitHub 仓库"
         data-i18n-aria="header.github.aria" title="打开 GitHub 仓库" data-i18n-title="header.github.aria">
         <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor">
@@ -26010,9 +25992,71 @@ if (typeof module !== 'undefined' && module.exports) {
     return node;
   };
 // =========================================================================
-// 模块 0: 插件面板三语言国际化 (简体中文 / 繁體中文 / English)
+// 模块 0: 插件面板 20 种语言国际化 (zh-CN / zh-TW / en + 17 种全球语言包)
 // =========================================================================
-const VALID_PANEL_LANGUAGES = new Set(['zh-CN', 'zh-TW', 'en']);
+const PANEL_LANGUAGES = Object.freeze([
+  Object.freeze({ code: 'zh-CN', label: '简体中文', dateLocale: 'zh-CN', rtl: false }),
+  Object.freeze({ code: 'zh-TW', label: '繁體中文', dateLocale: 'zh-TW', rtl: false }),
+  Object.freeze({ code: 'en', label: 'English', dateLocale: 'en-US', rtl: false }),
+  Object.freeze({ code: 'ja', label: '日本語', dateLocale: 'ja-JP', rtl: false }),
+  Object.freeze({ code: 'ko', label: '한국어', dateLocale: 'ko-KR', rtl: false }),
+  Object.freeze({ code: 'es', label: 'Español', dateLocale: 'es-ES', rtl: false }),
+  Object.freeze({ code: 'fr', label: 'Français', dateLocale: 'fr-FR', rtl: false }),
+  Object.freeze({ code: 'de', label: 'Deutsch', dateLocale: 'de-DE', rtl: false }),
+  Object.freeze({ code: 'pt-BR', label: 'Português (Brasil)', dateLocale: 'pt-BR', rtl: false }),
+  Object.freeze({ code: 'it', label: 'Italiano', dateLocale: 'it-IT', rtl: false }),
+  Object.freeze({ code: 'ru', label: 'Русский', dateLocale: 'ru-RU', rtl: false }),
+  Object.freeze({ code: 'uk', label: 'Українська', dateLocale: 'uk-UA', rtl: false }),
+  Object.freeze({ code: 'ar', label: 'العربية', dateLocale: 'ar', rtl: true }),
+  Object.freeze({ code: 'hi', label: 'हिन्दी', dateLocale: 'hi-IN', rtl: false }),
+  Object.freeze({ code: 'id', label: 'Bahasa Indonesia', dateLocale: 'id-ID', rtl: false }),
+  Object.freeze({ code: 'vi', label: 'Tiếng Việt', dateLocale: 'vi-VN', rtl: false }),
+  Object.freeze({ code: 'th', label: 'ไทย', dateLocale: 'th-TH', rtl: false }),
+  Object.freeze({ code: 'tr', label: 'Türkçe', dateLocale: 'tr-TR', rtl: false }),
+  Object.freeze({ code: 'nl', label: 'Nederlands', dateLocale: 'nl-NL', rtl: false }),
+  Object.freeze({ code: 'pl', label: 'Polski', dateLocale: 'pl-PL', rtl: false })
+]);
+const VALID_PANEL_LANGUAGES = new Set(PANEL_LANGUAGES.map((l) => l.code));
+const RTL_PANEL_LANGUAGES = new Set(PANEL_LANGUAGES.filter((l) => l.rtl).map((l) => l.code));
+const PANEL_DATE_LOCALES = Object.freeze(Object.fromEntries(PANEL_LANGUAGES.map((l) => [l.code, l.dateLocale])));
+
+function isRtlPanelLanguage(lang = currentPanelLanguage) {
+  return RTL_PANEL_LANGUAGES.has(normalizePanelLanguage(lang));
+}
+
+function getPanelDateLocale(lang = currentPanelLanguage) {
+  const norm = normalizePanelLanguage(lang);
+  return PANEL_DATE_LOCALES[norm] || 'en-US';
+}
+
+function normalizePanelLanguageExact(lang) {
+  if (typeof lang !== 'string') return null;
+  const trimmed = lang.trim();
+  if (!trimmed) return null;
+  if (VALID_PANEL_LANGUAGES.has(trimmed)) return trimmed;
+  const lower = trimmed.toLowerCase().replace(/_/g, '-');
+  if (lower === 'zh-tw' || lower === 'zh-hk' || lower === 'zh-mo' || lower === 'zh-hant' || lower.startsWith('zh-hant-') || lower === 'tw') return 'zh-TW';
+  if (lower === 'zh' || lower === 'zh-cn' || lower === 'zh-sg' || lower === 'zh-hans' || lower.startsWith('zh-hans-') || lower.startsWith('zh-')) return 'zh-CN';
+  if (lower === 'en' || lower.startsWith('en-')) return 'en';
+  if (lower === 'ja' || lower.startsWith('ja-')) return 'ja';
+  if (lower === 'ko' || lower.startsWith('ko-')) return 'ko';
+  if (lower === 'es' || lower.startsWith('es-')) return 'es';
+  if (lower === 'fr' || lower.startsWith('fr-')) return 'fr';
+  if (lower === 'de' || lower.startsWith('de-')) return 'de';
+  if (lower === 'pt' || lower === 'pt-br' || lower.startsWith('pt-')) return 'pt-BR';
+  if (lower === 'it' || lower.startsWith('it-')) return 'it';
+  if (lower === 'ru' || lower.startsWith('ru-')) return 'ru';
+  if (lower === 'uk' || lower.startsWith('uk-')) return 'uk';
+  if (lower === 'ar' || lower.startsWith('ar-')) return 'ar';
+  if (lower === 'hi' || lower.startsWith('hi-')) return 'hi';
+  if (lower === 'id' || lower === 'in' || lower.startsWith('id-')) return 'id';
+  if (lower === 'vi' || lower.startsWith('vi-')) return 'vi';
+  if (lower === 'th' || lower.startsWith('th-')) return 'th';
+  if (lower === 'tr' || lower.startsWith('tr-')) return 'tr';
+  if (lower === 'nl' || lower.startsWith('nl-')) return 'nl';
+  if (lower === 'pl' || lower.startsWith('pl-')) return 'pl';
+  return null;
+}
 
 /**
  * 读取用户显式保存的面板语言偏好；未曾主动设置时返回 null。
@@ -26020,19 +26064,19 @@ const VALID_PANEL_LANGUAGES = new Set(['zh-CN', 'zh-TW', 'en']);
 function resolveExplicitPanelLanguagePref() {
   try {
     if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
-      const localLang = String(localStorage.getItem('ag_panel_language') || '').trim();
-      if (VALID_PANEL_LANGUAGES.has(localLang)) return localLang;
+      const localLang = normalizePanelLanguageExact(localStorage.getItem('ag_panel_language'));
+      if (localLang) return localLang;
     }
   } catch { }
   try {
     const hostSettings = (typeof window !== 'undefined' && window.__AGContextMeterSettings)
       || (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterSettings);
     if (hostSettings && typeof hostSettings === 'object') {
-      const uiLang = String(hostSettings.uiPreferences?.panelLanguage || '').trim();
-      if (VALID_PANEL_LANGUAGES.has(uiLang)) return uiLang;
+      const uiLang = normalizePanelLanguageExact(hostSettings.uiPreferences?.panelLanguage);
+      if (uiLang) return uiLang;
       if (hostSettings.panelLanguageExplicit === true) {
-        const topLang = String(hostSettings.panelLanguage || '').trim();
-        if (VALID_PANEL_LANGUAGES.has(topLang)) return topLang;
+        const topLang = normalizePanelLanguageExact(hostSettings.panelLanguage);
+        if (topLang) return topLang;
       }
     }
   } catch { }
@@ -26066,11 +26110,10 @@ function resolveHostClientLanguageSignal() {
     const docEl = doc?.documentElement;
     const rawDocLang = String(
       (typeof docEl?.getAttribute === 'function' ? docEl.getAttribute('lang') : '') || docEl?.lang || ''
-    ).trim().toLowerCase();
+    ).trim();
     if (rawDocLang) {
-      if (rawDocLang.startsWith('zh-tw') || rawDocLang.startsWith('zh-hant') || rawDocLang === 'tw') return 'zh-TW';
-      if (rawDocLang.startsWith('zh')) return 'zh-CN';
-      if (rawDocLang === 'en' || rawDocLang.startsWith('en-') || rawDocLang.startsWith('en_')) return 'en';
+      const exact = normalizePanelLanguageExact(rawDocLang);
+      if (exact) return exact;
     }
   } catch { }
   return null;
@@ -26083,18 +26126,100 @@ function resolveInitialPanelLanguage() {
 let currentPanelLanguage = resolveInitialPanelLanguage();
 
 function normalizePanelLanguage(lang) {
-  if (typeof lang !== 'string') return 'zh-CN';
-  const trimmed = lang.trim();
-  if (VALID_PANEL_LANGUAGES.has(trimmed)) return trimmed;
-  const lower = trimmed.toLowerCase();
-  if (lower === 'zh-tw' || lower === 'zh-hant' || lower === 'tw') return 'zh-TW';
-  if (lower === 'en' || lower.startsWith('en-')) return 'en';
-  return 'zh-CN';
+  return normalizePanelLanguageExact(lang) || 'zh-CN';
 }
 
 function getPanelLanguage() {
   return currentPanelLanguage;
 }
+
+const PANEL_LOCALE_BUNDLES = {};
+const PANEL_LOCALIZED_DICT_CACHE = new Map();
+
+function lookupLocaleBundleValue(lang, key, enFallback = null) {
+  const norm = normalizePanelLanguage(lang);
+  const bundle = PANEL_LOCALE_BUNDLES && PANEL_LOCALE_BUNDLES[norm];
+  if (!bundle || typeof bundle !== 'object') return null;
+  if (key && Object.prototype.hasOwnProperty.call(bundle, key)) {
+    return bundle[key];
+  }
+  if (enFallback && bundle.__phrases__ && Object.prototype.hasOwnProperty.call(bundle.__phrases__, enFallback)) {
+    return bundle.__phrases__[enFallback];
+  }
+  return null;
+}
+
+function localizeDictObjectRecursive(lang, baseObj, nsPrefix, bundle) {
+  if (!baseObj || typeof baseObj !== 'object') return baseObj;
+  if (Array.isArray(baseObj)) {
+    return baseObj.map((v, idx) => localizeDictObjectRecursive(lang, v, `${nsPrefix}.${idx}`, bundle));
+  }
+  const out = {};
+  const phrases = bundle?.__phrases__ || null;
+  for (const [k, v] of Object.entries(baseObj)) {
+    const fullKey = nsPrefix ? `${nsPrefix}.${k}` : k;
+    if (typeof v === 'string') {
+      if (bundle && Object.prototype.hasOwnProperty.call(bundle, fullKey)) {
+        out[k] = bundle[fullKey];
+      } else if (phrases && Object.prototype.hasOwnProperty.call(phrases, v)) {
+        out[k] = phrases[v];
+      } else {
+        out[k] = v;
+      }
+    } else if (v && typeof v === 'object') {
+      out[k] = localizeDictObjectRecursive(lang, v, fullKey, bundle);
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function localizeDictForLang(lang, triDict, namespace = '') {
+  const norm = normalizePanelLanguage(lang);
+  if (!triDict || typeof triDict !== 'object') return {};
+  if (norm === 'zh-CN' || norm === 'zh-TW' || norm === 'en') {
+    return triDict[norm] || triDict.en || triDict['zh-CN'] || {};
+  }
+  const cacheKey = `${norm}::${namespace}`;
+  if (namespace && PANEL_LOCALIZED_DICT_CACHE.has(cacheKey)) {
+    return PANEL_LOCALIZED_DICT_CACHE.get(cacheKey);
+  }
+  const bundle = PANEL_LOCALE_BUNDLES && PANEL_LOCALE_BUNDLES[norm];
+  const baseEn = triDict.en || triDict['zh-CN'] || {};
+  const localized = bundle ? localizeDictObjectRecursive(norm, baseEn, namespace, bundle) : baseEn;
+  if (namespace) PANEL_LOCALIZED_DICT_CACHE.set(cacheKey, localized);
+  return localized;
+}
+
+function translateUiPhrase(lang, zhCn, zhTw, en, vars = null) {
+  const norm = normalizePanelLanguage(lang || currentPanelLanguage);
+  let text = '';
+  if (norm === 'zh-CN') text = zhCn ?? en ?? '';
+  else if (norm === 'zh-TW') text = zhTw ?? zhCn ?? en ?? '';
+  else if (norm === 'en') text = en ?? zhCn ?? '';
+  else {
+    const bundleHit = lookupLocaleBundleValue(norm, null, en) || lookupLocaleBundleValue(norm, null, zhCn);
+    text = bundleHit != null ? bundleHit : (en ?? zhCn ?? '');
+  }
+  text = String(text);
+  if (vars && typeof vars === 'object') {
+    text = text.replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : ''));
+  }
+  return text;
+}
+
+try {
+  const g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+  if (g) {
+    g.__AG_PANEL_LANGUAGES__ = PANEL_LANGUAGES;
+    g.__AG_NORMALIZE_PANEL_LANG__ = normalizePanelLanguage;
+    g.__AG_IS_RTL_PANEL_LANG__ = isRtlPanelLanguage;
+    g.__AG_GET_PANEL_DATE_LOCALE__ = getPanelDateLocale;
+    g.__AG_LOCALIZE_DICT__ = localizeDictForLang;
+    g.__AG_TR__ = translateUiPhrase;
+  }
+} catch { }
 
 const PANEL_I18N = {
   'prefs.saving': { 'zh-CN': '保存中...', 'zh-TW': '儲存中...', en: 'Saving...' },
@@ -29391,11 +29516,20 @@ const PANEL_I18N = {
 
 function t(key, vars = null) {
   const entry = PANEL_I18N[key];
-  let text = entry
-    ? (entry[currentPanelLanguage] ?? entry['zh-CN'] ?? key)
-    : key;
+  let text = key;
+  if (entry) {
+    if (currentPanelLanguage === 'zh-CN' || currentPanelLanguage === 'zh-TW' || currentPanelLanguage === 'en') {
+      text = entry[currentPanelLanguage] ?? entry.en ?? entry['zh-CN'] ?? key;
+    } else {
+      const locVal = lookupLocaleBundleValue(currentPanelLanguage, key, entry.en);
+      text = locVal !== null && locVal !== undefined ? locVal : (entry.en ?? entry['zh-CN'] ?? key);
+    }
+  } else {
+    const directLoc = lookupLocaleBundleValue(currentPanelLanguage, key, null);
+    if (directLoc !== null && directLoc !== undefined) text = directLoc;
+  }
   if (vars && typeof vars === 'object') {
-    text = text.replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : ''));
+    text = String(text).replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : ''));
   }
   return text;
 }
@@ -29557,7 +29691,13 @@ function translateBackendText(text) {
   if (currentPanelLanguage === 'zh-CN') return str;
   const trimmed = str.trim();
   const hit = BACKEND_EXACT_TRANSLATIONS[trimmed];
-  if (hit && hit[currentPanelLanguage]) return hit[currentPanelLanguage];
+  if (hit) {
+    if (hit[currentPanelLanguage]) return hit[currentPanelLanguage];
+    if (currentPanelLanguage !== 'zh-CN' && currentPanelLanguage !== 'zh-TW' && hit.en) {
+      const locHit = lookupLocaleBundleValue(currentPanelLanguage, null, hit.en);
+      return locHit || hit.en;
+    }
+  }
 
   // 模式化翻译：ASAR 未注入模块提示（兼容任意模块名称）
   const asarMissingMatch = trimmed.match(/^当前客户端磁盘\s*ASAR\s*未注入(.+?)组件（或组件不完整）。/);
@@ -29854,6 +29994,26 @@ function formatSubscriptionSecondaryConversion(amount, currency, regionQuery = n
   return options.short ? `≈ ¥${cnyTxt}` : `折合 ≈ ¥${cnyTxt}`;
 }
 
+const REGION_DISPLAY_NAMES_CACHE = new Map();
+function getIntlRegionName(regionCode, lang) {
+  try {
+    if (typeof Intl === 'undefined' || typeof Intl.DisplayNames !== 'function') return '';
+    const code = String(regionCode || '').trim().toUpperCase();
+    const iso = code === 'UK' ? 'GB' : code;
+    if (!/^[A-Z]{2}$/.test(iso)) return '';
+    const dateLocale = getPanelDateLocale(lang);
+    let dn = REGION_DISPLAY_NAMES_CACHE.get(dateLocale);
+    if (!dn) {
+      dn = new Intl.DisplayNames([dateLocale], { type: 'region' });
+      REGION_DISPLAY_NAMES_CACHE.set(dateLocale, dn);
+    }
+    const name = dn.of(iso);
+    return (name && name !== iso) ? name : '';
+  } catch {
+    return '';
+  }
+}
+
 function getLocalizedPresetName(presetOrCode, lang = currentPanelLanguage) {
   if (!presetOrCode) return '';
   const normLang = normalizePanelLanguage(lang);
@@ -29861,16 +30021,20 @@ function getLocalizedPresetName(presetOrCode, lang = currentPanelLanguage) {
     const key = presetOrCode.trim().toUpperCase();
     const extra = EXTRA_COUNTRY_LOCALES[key];
     if (extra) {
-      return normLang === 'en' ? extra.nameEn : (normLang === 'zh-TW' ? extra.nameTw : extra.name);
+      if (normLang === 'zh-CN') return extra.name;
+      if (normLang === 'zh-TW') return extra.nameTw;
+      if (normLang === 'en') return extra.nameEn;
+      return getIntlRegionName(key, normLang) || extra.nameEn;
     }
     const core = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : null;
     const matched = core?.SUBSCRIPTION_REGIONS_PRESET?.find(p => p.id === key);
     if (matched) return getLocalizedPresetName(matched, normLang);
     return presetOrCode;
   }
-  if (normLang === 'en') return presetOrCode.nameEn || presetOrCode.id || presetOrCode.name || '';
+  if (normLang === 'zh-CN') return presetOrCode.name || '';
   if (normLang === 'zh-TW') return presetOrCode.nameTw || presetOrCode.name || '';
-  return presetOrCode.name || '';
+  if (normLang === 'en') return presetOrCode.nameEn || presetOrCode.id || presetOrCode.name || '';
+  return getIntlRegionName(presetOrCode.id, normLang) || presetOrCode.nameEn || presetOrCode.id || presetOrCode.name || '';
 }
 
 /**
@@ -29894,7 +30058,9 @@ function localizeRegionDisplayValue(raw, lang = currentPanelLanguage) {
   for (const [id, loc] of Object.entries(EXTRA_COUNTRY_LOCALES)) {
     const names = [loc.name.toLowerCase(), loc.nameTw.toLowerCase(), loc.nameEn.toLowerCase()];
     if (names.includes(baseLower) || id === suffixCode || (!parenMatch && !leadCodeMatch && id === trimmed.toUpperCase())) {
-      const targetName = normLang === 'en' ? loc.nameEn : (normLang === 'zh-TW' ? loc.nameTw : loc.name);
+      const targetName = normLang === 'zh-CN'
+        ? loc.name
+        : (normLang === 'zh-TW' ? loc.nameTw : (normLang === 'en' ? loc.nameEn : (getIntlRegionName(id, normLang) || loc.nameEn)));
       const dispCode = suffixCode || id;
       return dispCode ? `${dispCode === 'GB' ? 'UK' : dispCode} ${targetName}` : targetName;
     }
@@ -29922,7 +30088,9 @@ function localizeRegionDisplayValue(raw, lang = currentPanelLanguage) {
       : null);
   }
   if (matched) {
-    let targetName = normLang === 'en' ? (matched.nameEn || matched.id) : (normLang === 'zh-TW' ? (matched.nameTw || matched.name) : matched.name);
+    let targetName = normLang === 'zh-CN'
+      ? matched.name
+      : (normLang === 'zh-TW' ? (matched.nameTw || matched.name) : (normLang === 'en' ? (matched.nameEn || matched.id) : (getIntlRegionName(matched.id, normLang) || matched.nameEn || matched.id)));
     if (suffixCode) {
       targetName = targetName.replace(/\s*\((?:CNY|澳区|澳區|德法[意義]西荷等)\)\s*/gi, '').trim();
       const dispCode = suffixCode === 'GB' ? 'UK' : suffixCode;
@@ -29957,10 +30125,10 @@ function formatPresetRegionLineParts(preset, lang = currentPanelLanguage, tierSp
   const refPrice = lookup?.monthlyPrice !== undefined && lookup?.monthlyPrice !== null
     ? lookup.monthlyPrice
     : preset.monthlyPrice;
-  const perMo = lang === 'en' ? '/mo' : '/月';
+  const perMo = t('plan.summary.perMonth') || (lang === 'en' ? '/mo' : '/月');
 
   if (refPrice === 0 || specKey === 'free') {
-    const freeLbl = lang === 'en' ? 'Included' : (lang === 'zh-TW' ? '免費' : '免费');
+    const freeLbl = t('plan.tier.free') || (lang === 'en' ? 'Free' : (lang === 'zh-TW' ? '免費' : '免费'));
     const right = `${refSym}0${perMo} · ${freeLbl}`;
     return { left, right, full: `${left} · ${right}` };
   }
@@ -51274,8 +51442,31 @@ function initDropdownController(cfg) {
   return controller;
 }
 
+const CURRENCY_DISPLAY_NAMES_CACHE = new Map();
+function getIntlCurrencyName(code, lang) {
+  try {
+    if (typeof Intl === 'undefined' || typeof Intl.DisplayNames !== 'function') return '';
+    const c = String(code || '').trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(c)) return '';
+    const loc = typeof getPanelDateLocale === 'function' ? getPanelDateLocale(lang) : 'en-US';
+    let dn = CURRENCY_DISPLAY_NAMES_CACHE.get(loc);
+    if (!dn) {
+      dn = new Intl.DisplayNames([loc], { type: 'currency' });
+      CURRENCY_DISPLAY_NAMES_CACHE.set(loc, dn);
+    }
+    const name = dn.of(c);
+    return (name && name !== c) ? name : '';
+  } catch {
+    return '';
+  }
+}
+
 function formatOptionLabelByLang(opt) {
   if (!opt) return '';
+  if (opt.value === 'auto') return t('plan.tier.auto');
+  if (opt.value === 'free') return t('plan.tier.free');
+  if (currentPanelLanguage === 'zh-CN') return opt.label;
+  if (currentPanelLanguage === 'zh-TW') return opt.labelTw || opt.label;
   if (currentPanelLanguage === 'en') {
     if (opt.labelEn) return opt.labelEn;
     if (opt.code && opt.symbol) return `${opt.code} · ${opt.symbol}${opt.nameEn ? ' ' + opt.nameEn : ''}`;
@@ -51286,10 +51477,19 @@ function formatOptionLabelByLang(opt) {
     }
     return t('plan.country.auto');
   }
-  if (currentPanelLanguage === 'zh-TW') {
-    if (opt.labelTw) return opt.labelTw;
+  // 其他 17 种语言：优先产品原名 / Intl.DisplayNames 货币与地区本地化
+  if (opt.code && opt.symbol) {
+    const locCur = getIntlCurrencyName(opt.code, currentPanelLanguage) || opt.nameEn || '';
+    return `${opt.code} · ${opt.symbol}${locCur ? ' ' + locCur : ''}`;
   }
-  return opt.label;
+  if (opt.value === '未知') return t('plan.country.auto');
+  if (opt.code && typeof getLocalizedPresetName === 'function') {
+    const flagMatch = String(opt.label || '').match(/^([\u{1F1E6}-\u{1F1FF}]{2}|🌐|🌏)\s*/u);
+    const flag = flagMatch ? flagMatch[1] + ' ' : '';
+    const locName = getLocalizedPresetName(opt.code, currentPanelLanguage);
+    return `${flag}${opt.code} ${locName || ''}`.trim();
+  }
+  return opt.labelEn || opt.label;
 }
 
 const PLAN_TIER_OPTIONS = [
@@ -53384,7 +53584,7 @@ let activeCnyTimerId = null;
 
     const detTime = el('p-det-time');
     if (detTime) {
-      const dateLocale = currentPanelLanguage === 'en' ? 'en-US' : (currentPanelLanguage === 'zh-TW' ? 'zh-TW' : 'zh-CN');
+      const dateLocale = typeof getPanelDateLocale === 'function' ? getPanelDateLocale(currentPanelLanguage) : 'zh-CN';
       const timeStr = ps.updatedAt ? new Date(ps.updatedAt).toLocaleString(dateLocale) : '—';
       const snapStr = t('plan.price.tableSnapshot', { date: ps.pricingTableVerifiedDate || '2026-11' });
       detTime.textContent = `${timeStr} · ${snapStr}`;
@@ -65749,11 +65949,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     'zh-TW': el('btn-panel-lang-zh-TW'),
     en: el('btn-panel-lang-en')
   };
-  const panelTopLangBtns = {
-    'zh-CN': el('btn-top-lang-zh-CN'),
-    'zh-TW': el('btn-top-lang-zh-TW'),
-    en: el('btn-top-lang-en')
-  };
   const panelLangSaveBadge = el('panel-lang-save-badge');
   const btnClientLangZhCn = el('btn-client-lang-zh-CN');
   const btnClientLangEn = el('btn-client-lang-en');
@@ -65761,6 +65956,32 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let clientLangExplicitlyPicked = false;
   let isClientLangBusy = false;
   let hasExplicitPanelLanguage = Boolean(resolveExplicitPanelLanguagePref());
+
+  function syncPluginDirectionForLanguage(lang) {
+    const norm = normalizePanelLanguage(lang);
+    const dir = (typeof isRtlPanelLanguage === 'function' && isRtlPanelLanguage(norm)) ? 'rtl' : 'ltr';
+    try { host?.setAttribute?.('data-lang', norm); } catch { }
+    try { host?.setAttribute?.('data-dir', dir); } catch { }
+    for (const pid of ['panel', 'panel-quota', 'panel-tokens']) {
+      const pNode = el(pid);
+      if (pNode && typeof pNode.setAttribute === 'function') {
+        pNode.setAttribute('dir', dir);
+        pNode.setAttribute('data-panel-lang', norm);
+      }
+    }
+    try {
+      const pHome = insightsHostCtrl?.getProfilePageEl?.();
+      if (pHome && typeof pHome.setAttribute === 'function') {
+        pHome.setAttribute('dir', dir);
+        pHome.setAttribute('data-panel-lang', norm);
+      }
+      const pIns = insightsHostCtrl?.getPageEl?.();
+      if (pIns && typeof pIns.setAttribute === 'function') {
+        pIns.setAttribute('dir', dir);
+        pIns.setAttribute('data-panel-lang', norm);
+      }
+    } catch { }
+  }
 
   function syncPanelLanguageButtons(lang) {
     const normalized = normalizePanelLanguage(lang);
@@ -65771,14 +65992,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       else removeClass(btn, 'active');
       btn.setAttribute?.('aria-pressed', String(active));
     }
-    for (const [k, btn] of Object.entries(panelTopLangBtns)) {
-      if (!btn) continue;
-      const active = k === normalized;
-      if (active) addClass(btn, 'active');
-      else removeClass(btn, 'active');
-      btn.setAttribute?.('aria-pressed', String(active));
-      btn.setAttribute?.('aria-selected', String(active));
-    }
+    syncPluginDirectionForLanguage(normalized);
   }
 
   function syncClientLanguageButtons() {
@@ -65820,6 +66034,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (hsAccountsRoot && hsAccountsRoot !== shadow) {
       applyStaticPanelTranslations(hsAccountsRoot);
     }
+    const hsGlowRoot = hostSettingsCtrl?.getComposerGlowPageRoot?.();
+    if (hsGlowRoot && hsGlowRoot !== shadow) {
+      applyStaticPanelTranslations(hsGlowRoot);
+    }
+    syncPluginDirectionForLanguage(nextLang);
     syncHostSettingsUi();
     syncTopbarWorkspaceControls();
     try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
@@ -65829,7 +66048,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (auxElLang) nativeAuxTabCtrl.sync(auxElLang, host, { lang: nextLang });
       }
     } catch { }
-    try { insightsHostCtrl?.syncMount?.(nextLang); } catch { }
+    try {
+      insightsHostCtrl?.syncMount?.(nextLang);
+      insightsHostCtrl?.refreshProfileHome?.();
+      syncPluginDirectionForLanguage(nextLang);
+    } catch { }
+    try {
+      for (const inst of reqTableInstances) {
+        inst?.setLang?.(nextLang);
+      }
+    } catch { }
     try {
       sessionFourViewsCtrl?.setLang?.(nextLang);
       for (const k of Object.keys(sessionViewRenderedDataSig)) {
@@ -65993,12 +66221,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   for (const [langCode, btn] of Object.entries(panelLangBtns)) {
-    btn?.addEventListener('click', () => {
-      void applyPanelLanguage(langCode, { persist: true });
-    });
-  }
-
-  for (const [langCode, btn] of Object.entries(panelTopLangBtns)) {
     btn?.addEventListener('click', () => {
       void applyPanelLanguage(langCode, { persist: true });
     });
@@ -73054,10 +73276,21 @@ const OM_PROFILE_MONTH_I18N_FALLBACK = {
 
 function omHmMonthT(lang, key, vars = null) {
   const normLang = omHmResolveLang(lang);
+  if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function' && normLang !== 'zh-CN' && normLang !== 'zh-TW' && normLang !== 'en') {
+    const dict = (typeof PANEL_I18N === 'object' && PANEL_I18N && PANEL_I18N[key])
+      ? PANEL_I18N[key]
+      : OM_PROFILE_MONTH_I18N_FALLBACK[key];
+    if (dict) {
+      if (typeof t === 'function' && typeof currentPanelLanguage !== 'undefined' && currentPanelLanguage === normLang && typeof PANEL_I18N === 'object' && PANEL_I18N && PANEL_I18N[key]) {
+        return t(key, vars);
+      }
+      return globalThis.__AG_TR__(normLang, dict['zh-CN'], dict['zh-TW'], dict.en, vars);
+    }
+  }
   const dict = (typeof PANEL_I18N === 'object' && PANEL_I18N && PANEL_I18N[key])
     ? PANEL_I18N[key]
     : OM_PROFILE_MONTH_I18N_FALLBACK[key];
-  let tpl = dict ? (dict[normLang] ?? dict['zh-CN'] ?? key) : key;
+  let tpl = dict ? (dict[normLang] ?? dict.en ?? dict['zh-CN'] ?? key) : key;
   if (vars && typeof vars === 'object') {
     tpl = omHmFmtTpl(tpl, vars);
   }
@@ -73760,10 +73993,21 @@ function omHmFmtTpl(tpl, vars = {}) {
 }
 
 function omHmResolveLang(lang) {
+  if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+    return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang || (typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN'));
+  }
   const raw = String(lang || (typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN') || 'zh-CN').toLowerCase();
   if (raw.includes('tw') || raw.includes('hk') || raw.includes('hant')) return 'zh-TW';
   if (raw.startsWith('en')) return 'en';
   return 'zh-CN';
+}
+
+function omHmGetCopy(lang) {
+  const norm = omHmResolveLang(lang);
+  if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+    return globalThis.__AG_LOCALIZE_DICT__(norm, OM_PROFILE_HM_I18N, 'heatmap');
+  }
+  return OM_PROFILE_HM_I18N[norm] || OM_PROFILE_HM_I18N['zh-CN'];
 }
 
 function omHmFormatYmd(dt) {
@@ -76093,7 +76337,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     if (st.disposed) return;
     const isLight = omHmDetectLightTheme(containerEl, st.opts.theme);
     const scale = applyCustomLevelVars(isLight);
-    const copy = OM_PROFILE_HM_I18N[st.lang] || OM_PROFILE_HM_I18N['zh-CN'];
+    const copy = omHmGetCopy(st.lang);
     const pName = getCurrentPresetName();
     const hasCustom = hasAnyHeatCustomization();
 
@@ -76352,7 +76596,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     wrap.setAttribute('data-theme', isLight ? 'light' : 'dark');
     const effectiveScale = applyCustomLevelVars(isLight);
 
-    const copy = OM_PROFILE_HM_I18N[st.lang] || OM_PROFILE_HM_I18N['zh-CN'];
+    const copy = omHmGetCopy(st.lang);
     const norm = omHmNormalizePayload(st.data, st.opts);
     const win = computeWindow(norm, copy);
     const core = (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterCore) ? globalThis.__AGContextMeterCore : {};
@@ -86347,6 +86591,9 @@ const {
   });
 
   function resolveLocalExtraCopy(lang) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+      return globalThis.__AG_LOCALIZE_DICT__(lang, LOCAL_EXTRA_I18N, 'settingsExtra');
+    }
     var raw = String(lang || 'zh-CN');
     if (raw === 'zh-TW' || /^zh[-_](tw|hk|mo|hant)/i.test(raw)) return LOCAL_EXTRA_I18N['zh-TW'];
     if (/^en/i.test(raw)) return LOCAL_EXTRA_I18N.en;
@@ -87045,7 +87292,43 @@ svg[hidden] {
 }
 .ag-ns-dd-wrap[data-dd-key="autoSwitchTarget"] { min-width: 210px; }
 .ag-ns-dd-wrap[data-dd-key="autoSwitchMetric"] { min-width: 168px; }
+.ag-ns-dd-wrap[data-dd-key="panelLanguage"] { min-width: 196px; }
 .ag-ns-dd-wrap.is-open { z-index: 200; }
+
+.ag-ns-page[dir="rtl"] {
+  direction: rtl;
+  text-align: right;
+}
+.ag-ns-page[dir="rtl"] .ag-ns-hub-chevron {
+  transform: scaleX(-1);
+}
+.ag-ns-page[dir="rtl"] .ag-ns-dd-label {
+  text-align: right;
+}
+.ag-ns-page[dir="rtl"] .ag-ns-dd-menu {
+  left: auto;
+  right: 0;
+}
+.ag-ns-page[dir="rtl"] .ag-ns-row-desc code,
+.ag-ns-page[dir="rtl"] .ag-ns-input {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.ag-ns-row-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ag-ns-row-title,
+.ag-ns-row-desc,
+.ag-ns-hub-item-title,
+.ag-ns-hub-item-desc,
+.ag-ns-seg-btn,
+.ag-ns-btn {
+  overflow-wrap: anywhere;
+}
+.ag-ns-control {
+  flex-wrap: wrap;
+}
 
 .ag-ns-dd-trigger {
   width: 100%;
@@ -89367,11 +89650,28 @@ svg[hidden] {
           <div class="ag-ns-row-desc" data-i18n="ns.panelLang.desc">仅控制 Context Viewer 面板与设置语言，不随宿主界面切换</div>
         </div>
         <div class="ag-ns-control">
-          <div class="ag-ns-seg" role="radiogroup" data-ag-ns-seg="panelLanguage">
-            <button type="button" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="zh-CN">简体中文</button>
-            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="zh-TW">繁體中文</button>
-            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="en">English</button>
-          </div>
+          <select id="ag-ns-sel-panelLanguage" class="ag-ns-select" data-ag-ns-select="panelLanguage" aria-label="插件面板语言" data-i18n-aria="ns.panelLang.title">
+            <option value="zh-CN">简体中文</option>
+            <option value="zh-TW">繁體中文</option>
+            <option value="en">English</option>
+            <option value="ja">日本語</option>
+            <option value="ko">한국어</option>
+            <option value="es">Español</option>
+            <option value="fr">Français</option>
+            <option value="de">Deutsch</option>
+            <option value="pt-BR">Português (Brasil)</option>
+            <option value="it">Italiano</option>
+            <option value="ru">Русский</option>
+            <option value="uk">Українська</option>
+            <option value="ar">العربية</option>
+            <option value="hi">हिन्दी</option>
+            <option value="id">Bahasa Indonesia</option>
+            <option value="vi">Tiếng Việt</option>
+            <option value="th">ไทย</option>
+            <option value="tr">Türkçe</option>
+            <option value="nl">Nederlands</option>
+            <option value="pl">Polski</option>
+          </select>
         </div>
       </div>
     </div>
@@ -89828,6 +90128,8 @@ svg[hidden] {
     }
 
     function getUiLangHint() {
+      var selLang = container.querySelector ? container.querySelector('[data-ag-ns-select="panelLanguage"]') : null;
+      if (selLang && selLang.value) return selLang.value;
       var activeSeg = container.querySelector ? container.querySelector('[data-ag-ns-seg="panelLanguage"] .ag-ns-seg-btn.is-active') : null;
       return activeSeg?.getAttribute?.('data-val') || 'zh-CN';
     }
@@ -94329,10 +94631,21 @@ svg[hidden] {
   });
 
   function resolveSearchLangBucket(lang) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+      return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang);
+    }
     var raw = String(lang || 'zh-CN').toLowerCase();
     if (raw.indexOf('zh-tw') !== -1 || raw.indexOf('zh-hk') !== -1 || raw.indexOf('zh-mo') !== -1 || raw.indexOf('hant') !== -1) return 'zh-TW';
     if (raw.indexOf('en') === 0) return 'en';
     return 'zh-CN';
+  }
+
+  function resolveSearchExtraCopy(lang) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+      return globalThis.__AG_LOCALIZE_DICT__(lang, SEARCH_EXTRA_COPY, 'searchExtra');
+    }
+    var bucket = resolveSearchLangBucket(lang);
+    return SEARCH_EXTRA_COPY[bucket] || SEARCH_EXTRA_COPY['zh-CN'];
   }
 
   /**
@@ -94346,7 +94659,7 @@ svg[hidden] {
     var tr = typeof opts.t === 'function' ? opts.t : function (k) { return k; };
     var langBucket = resolveSearchLangBucket(opts.lang);
     var extra = resolveLocalExtraCopy(langBucket);
-    var extraSearch = SEARCH_EXTRA_COPY[langBucket] || SEARCH_EXTRA_COPY['zh-CN'];
+    var extraSearch = resolveSearchExtraCopy(langBucket);
     var caps = opts.capabilities || {};
 
     var tx = function (key, fallback) {
@@ -94507,7 +94820,10 @@ svg[hidden] {
       description: tx('ns.panelLang.desc', ''),
       subpage: 'appearance',
       targetId: 'ag-ns-row-panel-lang',
-      keywords: ['panel language', '简体中文', '繁體中文', 'English', '语言', '面板语言']
+      keywords: [
+        'panel language', 'language', '语言', '面板语言', '語言', '言語', '언어', 'idioma', 'langue', 'Sprache', 'Язык', 'Мова', 'اللغة', 'भाषा', 'Bahasa', 'Ngôn ngữ', 'ภาษา', 'Dil', 'Taal', 'Język',
+        '简体中文', '繁體中文', 'English', '日本語', '한국어', 'Español', 'Français', 'Deutsch', 'Português', 'Italiano', 'Русский', 'Українська', 'العربية', 'हिन्दी', 'Bahasa Indonesia', 'Tiếng Việt', 'ไทย', 'Türkçe', 'Nederlands', 'Polski'
+      ]
     });
 
     // --- 子页 2：顶栏与胶囊 (topbar) ---
@@ -95546,6 +95862,9 @@ function createHostSettingsController(deps = {}) {
       const snap = typeof getAccountsPageSnapshot === 'function' ? getAccountsPageSnapshot() : null;
       const rootSnap = typeof getSnapshot === 'function' ? getSnapshot() : null;
       const rawLang = String(snap?.lang || rootSnap?.lang || (typeof document !== 'undefined' ? document.documentElement?.lang : '') || '').trim();
+      if (rawLang && typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+        return globalThis.__AG_NORMALIZE_PANEL_LANG__(rawLang);
+      }
       const low = rawLang.toLowerCase();
       if (low.includes('zh-tw') || low.includes('zh-hk') || low.includes('hant')) return 'zh-TW';
       if (low.startsWith('en')) return 'en';
@@ -95561,13 +95880,34 @@ function createHostSettingsController(deps = {}) {
     const entry = AC_UPGRADE_I18N[key];
     if (!entry) return key;
     const lang = detectAccountsUpgradeLang();
-    let str = entry[lang] || entry['zh-CN'] || key;
+    let str = '';
+    if (lang === 'zh-CN' || lang === 'zh-TW' || lang === 'en') {
+      str = entry[lang] || entry.en || entry['zh-CN'] || key;
+    } else if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function') {
+      str = globalThis.__AG_TR__(lang, entry['zh-CN'], entry['zh-TW'], entry.en, vars);
+      return str;
+    } else {
+      str = entry.en || entry['zh-CN'] || key;
+    }
     if (vars && typeof vars === 'object') {
       for (const [k, v] of Object.entries(vars)) {
         str = str.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v ?? ''));
       }
     }
     return str;
+  }
+
+  function syncPluginPageDir(rootNode, langCode) {
+    if (!rootNode) return;
+    const isRtl = typeof globalThis !== 'undefined' && typeof globalThis.__AG_IS_RTL_PANEL_LANG__ === 'function'
+      ? Boolean(globalThis.__AG_IS_RTL_PANEL_LANG__(langCode))
+      : String(langCode || '').toLowerCase().startsWith('ar');
+    const dir = isRtl ? 'rtl' : 'ltr';
+    const sec = typeof rootNode.querySelector === 'function' ? rootNode.querySelector('.ag-ns-page') : null;
+    if (sec && typeof sec.setAttribute === 'function') {
+      sec.setAttribute('dir', dir);
+      sec.setAttribute('data-panel-lang', String(langCode || 'zh-CN'));
+    }
   }
 
   function buildAccountsUpgradeExtraCss() {
@@ -97600,8 +97940,10 @@ function createHostSettingsController(deps = {}) {
 
   function renderPage() {
     if (disposed) return;
+    const activePanelLang = detectAccountsUpgradeLang();
     if (compactPageEl && typeof getCompactionProgressSnapshot === 'function' && typeof renderCompactionProgressPage === 'function') {
       const cpRoot = compactPageShadow || compactPageEl;
+      syncPluginPageDir(cpRoot, activePanelLang);
       if (typeof applyStaticTranslations === 'function') {
         try { applyStaticTranslations(cpRoot); } catch { }
       }
@@ -97614,6 +97956,7 @@ function createHostSettingsController(deps = {}) {
     }
     if (accountsPageEl && typeof getAccountsPageSnapshot === 'function' && typeof renderHostAccountsPage === 'function') {
       const acRoot = accountsPageShadow || accountsPageEl;
+      syncPluginPageDir(acRoot, activePanelLang);
       if (typeof applyStaticTranslations === 'function') {
         try { applyStaticTranslations(acRoot); } catch { }
       }
@@ -97629,6 +97972,7 @@ function createHostSettingsController(deps = {}) {
     }
     if (glowPageEl && typeof getComposerGlowSnapshot === 'function' && typeof renderComposerGlowPage === 'function') {
       const cgRoot = glowPageShadow || glowPageEl;
+      syncPluginPageDir(cgRoot, activePanelLang);
       if (typeof applyStaticTranslations === 'function') {
         try { applyStaticTranslations(cgRoot); } catch { }
       }
@@ -97656,7 +98000,7 @@ function createHostSettingsController(deps = {}) {
       }
     }
     // 语言切换后若宿主搜索框有查询，即时重算插件搜索结果且不重复注册
-    const nextLangSig = `${detectAccountsUpgradeLang()}|${getBrandLabel()}|${t('ns.cat.topbar.title')}`;
+    const nextLangSig = `${activePanelLang}|${getBrandLabel()}|${t('ns.cat.topbar.title')}`;
     if (nextLangSig !== lastSearchLangSig) {
       lastSearchLangSig = nextLangSig;
       if (activeSearchInputEl && String(activeSearchInputEl.value || '').trim()) {
@@ -97664,6 +98008,7 @@ function createHostSettingsController(deps = {}) {
       }
     }
     if (!pageEl) return;
+    syncPluginPageDir(getActiveUiRoot(), activePanelLang);
     pageEl.setAttribute?.('aria-label', getSettingsAriaLabel());
     if (typeof applyStaticTranslations === 'function') {
       try { applyStaticTranslations(getActiveUiRoot()); } catch { }
@@ -102057,43 +102402,8 @@ function createSidebarAccountController(deps = {}) {
     };
   }
 
-  function getQuotaUiStrings(lang) {
-    const l = String(lang || lastLang || 'zh-CN');
-    if (l === 'en') {
-      return {
-        ringAria: 'Model quota',
-        arc5hLabel: '5-hour',
-        arcWeeklyLabel: 'Weekly',
-        row5hTitle: '5-hour limit',
-        rowWeeklyTitle: 'Weekly limit',
-        creditsTitle: 'Credits',
-        manageUsage: 'Manage usage',
-        unknown: 'Unknown',
-        sourcePrefix: 'Usage source: ',
-        fallbackPoolPrefix: 'Showing pool: ',
-        resetPrefix: 'Resets ',
-        leftFmt: (n) => `${n}% left`,
-        tipFmt: (label, pct) => pct === null ? `${label} · Unknown` : `${label} · ${pct}% left`
-      };
-    }
-    if (l === 'zh-TW') {
-      return {
-        ringAria: '模型額度',
-        arc5hLabel: '5 小時',
-        arcWeeklyLabel: '每週',
-        row5hTitle: '5 小時額度',
-        rowWeeklyTitle: '每週額度',
-        creditsTitle: '點數餘額',
-        manageUsage: '管理用量',
-        unknown: '未知',
-        sourcePrefix: '額度來源：',
-        fallbackPoolPrefix: '目前顯示額度池：',
-        resetPrefix: '重置 ',
-        leftFmt: (n) => `剩餘 ${n}%`,
-        tipFmt: (label, pct) => pct === null ? `${label} · 未知` : `${label} · 剩餘 ${pct}%`
-      };
-    }
-    return {
+  const SIDEBAR_QUOTA_I18N = Object.freeze({
+    'zh-CN': Object.freeze({
       ringAria: '模型额度',
       arc5hLabel: '5 小时',
       arcWeeklyLabel: '每周',
@@ -102105,8 +102415,49 @@ function createSidebarAccountController(deps = {}) {
       sourcePrefix: '额度来源：',
       fallbackPoolPrefix: '当前显示额度池：',
       resetPrefix: '重置 ',
-      leftFmt: (n) => `剩余 ${n}%`,
-      tipFmt: (label, pct) => pct === null ? `${label} · 未知` : `${label} · 剩余 ${pct}%`
+      leftTpl: '剩余 {n}%'
+    }),
+    'zh-TW': Object.freeze({
+      ringAria: '模型額度',
+      arc5hLabel: '5 小時',
+      arcWeeklyLabel: '每週',
+      row5hTitle: '5 小時額度',
+      rowWeeklyTitle: '每週額度',
+      creditsTitle: '點數餘額',
+      manageUsage: '管理用量',
+      unknown: '未知',
+      sourcePrefix: '額度來源：',
+      fallbackPoolPrefix: '目前顯示額度池：',
+      resetPrefix: '重置 ',
+      leftTpl: '剩餘 {n}%'
+    }),
+    en: Object.freeze({
+      ringAria: 'Model quota',
+      arc5hLabel: '5-hour',
+      arcWeeklyLabel: 'Weekly',
+      row5hTitle: '5-hour limit',
+      rowWeeklyTitle: 'Weekly limit',
+      creditsTitle: 'Credits',
+      manageUsage: 'Manage usage',
+      unknown: 'Unknown',
+      sourcePrefix: 'Usage source: ',
+      fallbackPoolPrefix: 'Showing pool: ',
+      resetPrefix: 'Resets ',
+      leftTpl: '{n}% left'
+    })
+  });
+
+  function getQuotaUiStrings(lang) {
+    const l = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function')
+      ? globalThis.__AG_NORMALIZE_PANEL_LANG__(lang || lastLang || 'zh-CN')
+      : String(lang || lastLang || 'zh-CN');
+    const base = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function')
+      ? globalThis.__AG_LOCALIZE_DICT__(l, SIDEBAR_QUOTA_I18N, 'sidebarQuota')
+      : (SIDEBAR_QUOTA_I18N[l] || SIDEBAR_QUOTA_I18N['zh-CN']);
+    return {
+      ...base,
+      leftFmt: (n) => String(base.leftTpl || '{n}% left').replace('{n}', String(n)),
+      tipFmt: (label, pct) => pct === null ? `${label} · ${base.unknown}` : `${label} · ${String(base.leftTpl || '{n}% left').replace('{n}', String(pct))}`
     };
   }
 
@@ -108169,10 +108520,23 @@ function initTrendPulseControls() {
   };
 
   function resolveLang(lang) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+      return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang);
+    }
     const raw = String(lang || '').toLowerCase();
     if (raw === 'en' || raw.startsWith('en-')) return 'en';
     if (raw.includes('tw') || raw.includes('hk') || raw.includes('hant')) return 'zh-TW';
     return 'zh-CN';
+  }
+
+  function localizeCategoryLabel(cat, lang) {
+    if (!cat || !cat.label) return '';
+    const norm = resolveLang(lang);
+    if (norm === 'zh-CN' || norm === 'zh-TW' || norm === 'en') return cat.label[norm] || cat.label.en || cat.label['zh-CN'] || '';
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function') {
+      return globalThis.__AG_TR__(norm, cat.label['zh-CN'], cat.label['zh-TW'], cat.label.en);
+    }
+    return cat.label.en || cat.label['zh-CN'] || '';
   }
 
   function toTokens(value) {
@@ -108703,10 +109067,21 @@ const OM_CTX_I18N = {
 };
 
 function omCtxResolveLang(lang) {
+  if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+    return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang || (typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN'));
+  }
   const raw = String(lang || (typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN') || 'zh-CN').toLowerCase();
   if (raw.includes('tw') || raw.includes('hk') || raw.includes('hant')) return 'zh-TW';
   if (raw.startsWith('en')) return 'en';
   return 'zh-CN';
+}
+
+function omCtxGetCopy(lang) {
+  const norm = omCtxResolveLang(lang);
+  if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+    return globalThis.__AG_LOCALIZE_DICT__(norm, OM_CTX_I18N, 'ctxInspector');
+  }
+  return OM_CTX_I18N[norm] || OM_CTX_I18N['zh-CN'];
 }
 
 function omCtxShort(n) {
@@ -109687,7 +110062,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
 
   function renderAll() {
     if (st.disposed) return;
-    const copy = OM_CTX_I18N[st.lang] || OM_CTX_I18N['zh-CN'];
+    const copy = omCtxGetCopy(st.lang);
     const snap = omCtxBuildSnapshot(st.data, st.opts);
     const prevScrollTop = scrollRoot.scrollTop;
 
@@ -111890,6 +112265,9 @@ function omTraceLocalizeNodeSummary(rawSummary, copy) {
 }
 
 function omTraceResolveLang(lang) {
+  if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+    return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang || (typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN'));
+  }
   const raw = String(lang || (typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN') || 'zh-CN').toLowerCase();
   if (raw.includes('tw') || raw.includes('hk') || raw.includes('hant')) return 'zh-TW';
   if (raw.startsWith('en')) return 'en';
@@ -112589,6 +112967,9 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
   scrollBox.addEventListener('scroll', onScroll, { passive: true });
 
   function getCopy() {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+      return globalThis.__AG_LOCALIZE_DICT__(st.lang, OM_TRACE_I18N, 'execTrace');
+    }
     return OM_TRACE_I18N[st.lang] || OM_TRACE_I18N['zh-CN'];
   }
 
@@ -113534,10 +113915,21 @@ const OM_COLLAB_I18N = {
 };
 
 function omCollabResolveLang(lang) {
+  if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+    return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang || (typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN'));
+  }
   const raw = String(lang || (typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN') || 'zh-CN').toLowerCase();
   if (raw.includes('tw') || raw.includes('hk') || raw.includes('hant')) return 'zh-TW';
   if (raw.startsWith('en')) return 'en';
   return 'zh-CN';
+}
+
+function omCollabGetCopy(lang) {
+  const norm = omCollabResolveLang(lang);
+  if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+    return globalThis.__AG_LOCALIZE_DICT__(norm, OM_COLLAB_I18N, 'collab');
+  }
+  return OM_COLLAB_I18N[norm] || OM_COLLAB_I18N['zh-CN'];
 }
 
 function omCollabShort(n) {
@@ -114164,7 +114556,7 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
 
   function renderAll() {
     if (st.disposed) return;
-    const copy = OM_COLLAB_I18N[st.lang] || OM_COLLAB_I18N['zh-CN'];
+    const copy = omCollabGetCopy(st.lang);
     const snap = omCollabNormalizeData(st.data, copy);
     const prevTop = scrollRoot.scrollTop;
 
@@ -116359,8 +116751,12 @@ function renderCrossSessionInsightsSection() {
       const langCode = typeof currentPanelLanguage !== 'undefined'
         ? currentPanelLanguage
         : (typeof currentLang !== 'undefined' ? currentLang : 'zh-CN');
-      const cacheLbl = langCode === 'en' ? 'Cache' : (langCode === 'zh-TW' ? '快取' : '缓存');
-      const callsLbl = langCode === 'en' ? 'calls' : (langCode === 'zh-TW' ? '次呼叫' : '次调用');
+      const cacheLbl = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function')
+        ? globalThis.__AG_TR__(langCode, '缓存', '快取', 'Cache')
+        : (langCode === 'en' ? 'Cache' : (langCode === 'zh-TW' ? '快取' : '缓存'));
+      const callsLbl = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function')
+        ? globalThis.__AG_TR__(langCode, '次调用', '次呼叫', 'calls')
+        : (langCode === 'en' ? 'calls' : (langCode === 'zh-TW' ? '次呼叫' : '次调用'));
       const leftF = document.createElement('span');
       leftF.textContent = `${short(sa.totalTokens || 0)} · ${cacheLbl} ${sa.cacheReadPct ?? 0}%`;
       const rightF = document.createElement('span');
@@ -117069,30 +117465,29 @@ function initCrossSessionInsightsControls() {
     const remPctInt = Math.round(qbClamp(remainPct, 0, 100));
     const hoursStr = totalHours >= 100 ? String(totalHours) : qbPad2(totalHours);
     const resetLabel = qbNormalizeResetTimeText(resetAt);
-    const isEn = currentPanelLanguage === 'en';
-    const isTw = currentPanelLanguage === 'zh-TW';
+    const tr = (zhCn, zhTw, en, vars) => (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function'
+      ? globalThis.__AG_TR__(currentPanelLanguage, zhCn, zhTw, en, vars)
+      : (currentPanelLanguage === 'en' ? en : (currentPanelLanguage === 'zh-TW' ? zhTw : zhCn)));
     const resetTail = resetLabel
-      ? (isEn ? ` · Reset ${resetLabel}` : (isTw ? ` · 重設 ${resetLabel}` : ` · 重置 ${resetLabel}`))
+      ? tr(' · 重置 {reset}', ' · 重設 {reset}', ' · Reset {reset}', { reset: resetLabel })
       : '';
 
     if (totalHours >= 24) {
       const days = Math.floor(totalHours / 24);
       const remHours = totalHours % 24;
-      if (isEn) {
-        return `Left ${hoursStr}h ${qbPad2(mins)}m ${qbPad2(secs)}s · ${days}d ${remHours}h · Elapsed ${elapsedPct}% · Left ${remPctInt}%${resetTail}`;
-      }
-      if (isTw) {
-        return `剩餘 ${hoursStr}小時${qbPad2(mins)}分${qbPad2(secs)}秒 · ${days}天${remHours}小時 · 已過 ${elapsedPct}% · 剩餘 ${remPctInt}%${resetTail}`;
-      }
-      return `剩余 ${hoursStr}小时${qbPad2(mins)}分${qbPad2(secs)}秒 · ${days}天${remHours}小时 · 已过 ${elapsedPct}% · 剩余 ${remPctInt}%${resetTail}`;
+      return tr(
+        '剩余 {h}小时{m}分{s}秒 · {d}天{rh}小时 · 已过 {elapsed}% · 剩余 {rem}%{tail}',
+        '剩餘 {h}小時{m}分{s}秒 · {d}天{rh}小時 · 已過 {elapsed}% · 剩餘 {rem}%{tail}',
+        'Left {h}h {m}m {s}s · {d}d {rh}h · Elapsed {elapsed}% · Left {rem}%{tail}',
+        { h: hoursStr, m: qbPad2(mins), s: qbPad2(secs), d: days, rh: remHours, elapsed: elapsedPct, rem: remPctInt, tail: resetTail }
+      );
     }
-    if (isEn) {
-      return `Left ${hoursStr}h ${qbPad2(mins)}m ${qbPad2(secs)}s · Elapsed ${elapsedPct}% · Left ${remPctInt}%${resetTail}`;
-    }
-    if (isTw) {
-      return `剩餘 ${hoursStr}小時${qbPad2(mins)}分${qbPad2(secs)}秒 · 已過 ${elapsedPct}% · 剩餘 ${remPctInt}%${resetTail}`;
-    }
-    return `剩余 ${hoursStr}小时${qbPad2(mins)}分${qbPad2(secs)}秒 · 已过 ${elapsedPct}% · 剩余 ${remPctInt}%${resetTail}`;
+    return tr(
+      '剩余 {h}小时{m}分{s}秒 · 已过 {elapsed}% · 剩余 {rem}%{tail}',
+      '剩餘 {h}小時{m}分{s}秒 · 已過 {elapsed}% · 剩餘 {rem}%{tail}',
+      'Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}',
+      { h: hoursStr, m: qbPad2(mins), s: qbPad2(secs), elapsed: elapsedPct, rem: remPctInt, tail: resetTail }
+    );
   }
 
   /**
@@ -120877,6 +121272,9 @@ function initCrossSessionInsightsControls() {
   });
 
   function resolveLang(lang) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+      return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang);
+    }
     const raw = String(lang || 'zh-CN');
     if (raw === 'zh-TW' || /^zh[-_](tw|hk|mo|hant)/i.test(raw)) return 'zh-TW';
     if (/^en/i.test(raw)) return 'en';
@@ -120884,7 +121282,11 @@ function initCrossSessionInsightsControls() {
   }
 
   function getAuxQuickSwitchCopy(lang) {
-    return AUX_QS_I18N[resolveLang(lang)] || AUX_QS_I18N['zh-CN'];
+    const norm = resolveLang(lang);
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+      return globalThis.__AG_LOCALIZE_DICT__(norm, AUX_QS_I18N, 'auxQs');
+    }
+    return AUX_QS_I18N[norm] || AUX_QS_I18N['zh-CN'];
   }
 
   const AUX_QS_CSS = `
@@ -122743,6 +123145,9 @@ function initCrossSessionInsightsControls() {
   });
 
   function resolveLang(lang) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+      return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang);
+    }
     const raw = String(lang || 'zh-CN');
     if (raw === 'zh-TW' || /^zh[-_](tw|hk|mo|hant)/i.test(raw)) return 'zh-TW';
     if (/^en/i.test(raw)) return 'en';
@@ -122750,7 +123155,11 @@ function initCrossSessionInsightsControls() {
   }
 
   function getReqSortCopy(lang) {
-    return REQ_SORT_I18N[resolveLang(lang)] || REQ_SORT_I18N['zh-CN'];
+    const norm = resolveLang(lang);
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+      return globalThis.__AG_LOCALIZE_DICT__(norm, REQ_SORT_I18N, 'reqSort');
+    }
+    return REQ_SORT_I18N[norm] || REQ_SORT_I18N['zh-CN'];
   }
 
   function normalizeReqSortKey(key, allowedOptions = null) {
@@ -125439,6 +125848,9 @@ function initCrossSessionInsightsControls() {
   });
 
   function resolveLang(lang) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+      return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang);
+    }
     const raw = String(lang || 'zh-CN');
     if (raw === 'zh-TW' || /^zh[-_](tw|hk|mo|hant)/i.test(raw)) return 'zh-TW';
     if (/^en/i.test(raw)) return 'en';
@@ -125446,7 +125858,10 @@ function initCrossSessionInsightsControls() {
   }
 
   function formatCopy(lang, key, vars = null) {
-    const dict = PRESET_UPGRADE_I18N[resolveLang(lang)] || PRESET_UPGRADE_I18N['zh-CN'];
+    const norm = resolveLang(lang);
+    const dict = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function')
+      ? globalThis.__AG_LOCALIZE_DICT__(norm, PRESET_UPGRADE_I18N, 'presetUpgrade')
+      : (PRESET_UPGRADE_I18N[norm] || PRESET_UPGRADE_I18N['zh-CN']);
     let out = String(dict[key] || '');
     if (vars && typeof vars === 'object') {
       for (const [k, v] of Object.entries(vars)) {
@@ -126179,6 +126594,9 @@ function initCrossSessionInsightsControls() {
   });
 
   function resolveLang(lang) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+      return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang);
+    }
     const raw = String(lang || 'zh-CN');
     if (raw === 'zh-TW' || /^zh[-_](tw|hk|mo|hant)/i.test(raw)) return 'zh-TW';
     if (/^en/i.test(raw)) return 'en';
@@ -126186,7 +126604,11 @@ function initCrossSessionInsightsControls() {
   }
 
   function getMtbCopy(lang) {
-    return MTB_I18N[resolveLang(lang)] || MTB_I18N['zh-CN'];
+    const norm = resolveLang(lang);
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+      return globalThis.__AG_LOCALIZE_DICT__(norm, MTB_I18N, 'mtb');
+    }
+    return MTB_I18N[norm] || MTB_I18N['zh-CN'];
   }
 
   function clamp(v, min, max) {
@@ -128910,6 +129332,9 @@ function initCrossSessionInsightsControls() {
   });
 
   function resolveLang(lang) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+      return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang);
+    }
     const raw = String(lang || 'zh-CN');
     if (raw === 'zh-TW' || /^zh[-_](tw|hk|mo|hant)/i.test(raw)) return 'zh-TW';
     if (/^en/i.test(raw)) return 'en';
@@ -129138,7 +129563,9 @@ function initCrossSessionInsightsControls() {
       reset: () => applyColorToTarget(DEFAULT_DARK_GHOST_COLOR),
       setGhostElement,
       getAllSwatchReports,
-      getCopy: () => NEXT_PROMPT_ALIGN_I18N[lang] || NEXT_PROMPT_ALIGN_I18N['zh-CN'],
+      getCopy: () => (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function'
+        ? globalThis.__AG_LOCALIZE_DICT__(lang, NEXT_PROMPT_ALIGN_I18N, 'nextPromptAlign')
+        : (NEXT_PROMPT_ALIGN_I18N[lang] || NEXT_PROMPT_ALIGN_I18N['zh-CN'])),
       getState: () => ({
         activeColor,
         backgroundHex,
@@ -131048,10 +131475,20 @@ const AGStatusPill = (function () {
     if (pref === 'en' || pref.startsWith('en-')) return 'en';
     if (pref === 'zh-tw' || pref === 'zh_tw') return 'zh-TW';
     if (pref === 'zh' || pref === 'zh-cn' || pref === 'zh_cn') return 'zh-CN';
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+      return globalThis.__AG_NORMALIZE_PANEL_LANG__(pluginLang || 'zh-CN');
+    }
     const pl = String(pluginLang || 'zh-CN').trim().toLowerCase();
     if (pl.startsWith('en')) return 'en';
     if (pl.includes('tw') || pl.includes('hk') || pl.includes('hant')) return 'zh-TW';
     return 'zh-CN';
+  }
+
+  function getPillUiCopy(langKey) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+      return globalThis.__AG_LOCALIZE_DICT__(langKey, UI_COPY, 'statusPillUi');
+    }
+    return UI_COPY[langKey] || UI_COPY['zh-CN'];
   }
 
   function normalizeStatus(status) {
@@ -131061,7 +131498,9 @@ const AGStatusPill = (function () {
 
   function getStatusLabel(status, langKey) {
     const norm = normalizeStatus(status);
-    const dict = STATUS_LABELS[langKey] || STATUS_LABELS['zh-CN'];
+    const dict = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function')
+      ? globalThis.__AG_LOCALIZE_DICT__(langKey, STATUS_LABELS, 'statusPillLabels')
+      : (STATUS_LABELS[langKey] || STATUS_LABELS['zh-CN']);
     return dict[norm] || STATUS_LABELS.en[norm] || norm;
   }
 
@@ -131666,7 +132105,7 @@ const AGStatusPill = (function () {
 
     function applyStatusVisual(nextStatus, { animate = true } = {}) {
       const clean = normalizeStatus(nextStatus);
-      const copy = UI_COPY[currentLangKey] || UI_COPY['zh-CN'];
+      const copy = getPillUiCopy(currentLangKey);
       const nextLabel = getStatusLabel(clean, currentLangKey);
       const motionAllowed = !isReducedMotion();
       const animated = animate && motionAllowed;
@@ -131758,7 +132197,7 @@ const AGStatusPill = (function () {
 
     function renderMenuItems() {
       if (!menuCard) return;
-      const copy = UI_COPY[currentLangKey] || UI_COPY['zh-CN'];
+      const copy = getPillUiCopy(currentLangKey);
       menuCard.setAttribute('data-theme', currentTheme);
       menuCard.innerHTML = '';
       menuRenderedLang = currentLangKey;
@@ -133849,6 +134288,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   });
 
   function resolveLang(lang) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+      return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang);
+    }
     const raw = String(lang || 'zh-CN');
     if (raw === 'zh-TW' || /^zh[-_](tw|hk|mo|hant)/i.test(raw)) return 'zh-TW';
     if (/^en/i.test(raw)) return 'en';
@@ -133856,7 +134298,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   }
 
   function getInsightsCopy(lang) {
-    return INSIGHTS_I18N[resolveLang(lang)] || INSIGHTS_I18N['zh-CN'];
+    const norm = resolveLang(lang);
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+      return globalThis.__AG_LOCALIZE_DICT__(norm, INSIGHTS_I18N, 'insights');
+    }
+    return INSIGHTS_I18N[norm] || INSIGHTS_I18N['zh-CN'];
   }
 
   const SIDEBAR_INSIGHTS_HOST_CSS = `
@@ -133972,6 +134418,30 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     #${INSIGHTS_FULLPAGE_ID}[hidden],
     #${PROFILE_HOME_PAGE_ID}[hidden] {
       display: none !important;
+    }
+
+    #${PROFILE_HOME_PAGE_ID}[dir="rtl"],
+    #${INSIGHTS_FULLPAGE_ID}[dir="rtl"] {
+      direction: rtl !important;
+      text-align: right !important;
+    }
+
+    #${PROFILE_HOME_PAGE_ID}[dir="rtl"] svg,
+    #${PROFILE_HOME_PAGE_ID}[dir="rtl"] canvas,
+    #${PROFILE_HOME_PAGE_ID}[dir="rtl"] code,
+    #${PROFILE_HOME_PAGE_ID}[dir="rtl"] .ag-ph-plan-price-val,
+    #${PROFILE_HOME_PAGE_ID}[dir="rtl"] .ag-ph-plan-price-cny,
+    #${INSIGHTS_FULLPAGE_ID}[dir="rtl"] svg,
+    #${INSIGHTS_FULLPAGE_ID}[dir="rtl"] code {
+      direction: ltr !important;
+      unicode-bidi: isolate !important;
+    }
+
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-stat-lbl,
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-card-title,
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-btn,
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-seg-btn {
+      overflow-wrap: anywhere !important;
     }
     /* 浅色宿主适配：整页级变量重映射，卡片、边框、次级文字与热力图空格全部跟随客户端浅色调 */
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"],
@@ -140973,7 +141443,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       if (disposed || !profileEl || !profileActive) return false;
       const card = profileEl.querySelector?.('[data-om-ph-plan-price="true"]');
       if (!card) return false;
-      const copyText = getCopy(lastLang);
+      const copyText = getInsightsCopy(lang);
       let planStatus = null;
       try {
         planStatus = typeof deps.getPlanStatus === 'function' ? deps.getPlanStatus() : null;
@@ -141067,6 +141537,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     function renderProfileHome() {
       if (!profileEl || !doc || !profileEnabled) return;
       pendingProfileRerender = false;
+      const isRtl = typeof globalThis !== 'undefined' && typeof globalThis.__AG_IS_RTL_PANEL_LANG__ === 'function'
+        ? Boolean(globalThis.__AG_IS_RTL_PANEL_LANG__(lang))
+        : String(lang || '').toLowerCase().startsWith('ar');
+      profileEl.setAttribute('dir', isRtl ? 'rtl' : 'ltr');
+      profileEl.setAttribute('data-panel-lang', resolveLang(lang));
       const copy = getInsightsCopy(lang);
       const ledgerDeps = fetchedTokenHistoryCache && !deps.tokenData
         ? { ...deps, tokenData: fetchedTokenHistoryCache }
@@ -161206,7 +161681,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '02816fa7a3c8b9c2',
+    buildId: 'e80519933050c65f',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

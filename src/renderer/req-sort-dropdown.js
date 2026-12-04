@@ -109,6 +109,9 @@
   });
 
   function resolveLang(lang) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+      return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang);
+    }
     const raw = String(lang || 'zh-CN');
     if (raw === 'zh-TW' || /^zh[-_](tw|hk|mo|hant)/i.test(raw)) return 'zh-TW';
     if (/^en/i.test(raw)) return 'en';
@@ -116,7 +119,11 @@
   }
 
   function getReqSortCopy(lang) {
-    return REQ_SORT_I18N[resolveLang(lang)] || REQ_SORT_I18N['zh-CN'];
+    const norm = resolveLang(lang);
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+      return globalThis.__AG_LOCALIZE_DICT__(norm, REQ_SORT_I18N, 'reqSort');
+    }
+    return REQ_SORT_I18N[norm] || REQ_SORT_I18N['zh-CN'];
   }
 
   function normalizeReqSortKey(key, allowedOptions = null) {

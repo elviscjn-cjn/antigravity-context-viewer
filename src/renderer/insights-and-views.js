@@ -703,6 +703,9 @@
   });
 
   function resolveLang(lang) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+      return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang);
+    }
     const raw = String(lang || 'zh-CN');
     if (raw === 'zh-TW' || /^zh[-_](tw|hk|mo|hant)/i.test(raw)) return 'zh-TW';
     if (/^en/i.test(raw)) return 'en';
@@ -710,7 +713,11 @@
   }
 
   function getInsightsCopy(lang) {
-    return INSIGHTS_I18N[resolveLang(lang)] || INSIGHTS_I18N['zh-CN'];
+    const norm = resolveLang(lang);
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+      return globalThis.__AG_LOCALIZE_DICT__(norm, INSIGHTS_I18N, 'insights');
+    }
+    return INSIGHTS_I18N[norm] || INSIGHTS_I18N['zh-CN'];
   }
 
   const SIDEBAR_INSIGHTS_HOST_CSS = `
@@ -826,6 +833,30 @@
     #${INSIGHTS_FULLPAGE_ID}[hidden],
     #${PROFILE_HOME_PAGE_ID}[hidden] {
       display: none !important;
+    }
+
+    #${PROFILE_HOME_PAGE_ID}[dir="rtl"],
+    #${INSIGHTS_FULLPAGE_ID}[dir="rtl"] {
+      direction: rtl !important;
+      text-align: right !important;
+    }
+
+    #${PROFILE_HOME_PAGE_ID}[dir="rtl"] svg,
+    #${PROFILE_HOME_PAGE_ID}[dir="rtl"] canvas,
+    #${PROFILE_HOME_PAGE_ID}[dir="rtl"] code,
+    #${PROFILE_HOME_PAGE_ID}[dir="rtl"] .ag-ph-plan-price-val,
+    #${PROFILE_HOME_PAGE_ID}[dir="rtl"] .ag-ph-plan-price-cny,
+    #${INSIGHTS_FULLPAGE_ID}[dir="rtl"] svg,
+    #${INSIGHTS_FULLPAGE_ID}[dir="rtl"] code {
+      direction: ltr !important;
+      unicode-bidi: isolate !important;
+    }
+
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-stat-lbl,
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-card-title,
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-btn,
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-seg-btn {
+      overflow-wrap: anywhere !important;
     }
     /* 浅色宿主适配：整页级变量重映射，卡片、边框、次级文字与热力图空格全部跟随客户端浅色调 */
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"],
@@ -7827,7 +7858,7 @@
       if (disposed || !profileEl || !profileActive) return false;
       const card = profileEl.querySelector?.('[data-om-ph-plan-price="true"]');
       if (!card) return false;
-      const copyText = getCopy(lastLang);
+      const copyText = getInsightsCopy(lang);
       let planStatus = null;
       try {
         planStatus = typeof deps.getPlanStatus === 'function' ? deps.getPlanStatus() : null;
@@ -7921,6 +7952,11 @@
     function renderProfileHome() {
       if (!profileEl || !doc || !profileEnabled) return;
       pendingProfileRerender = false;
+      const isRtl = typeof globalThis !== 'undefined' && typeof globalThis.__AG_IS_RTL_PANEL_LANG__ === 'function'
+        ? Boolean(globalThis.__AG_IS_RTL_PANEL_LANG__(lang))
+        : String(lang || '').toLowerCase().startsWith('ar');
+      profileEl.setAttribute('dir', isRtl ? 'rtl' : 'ltr');
+      profileEl.setAttribute('data-panel-lang', resolveLang(lang));
       const copy = getInsightsCopy(lang);
       const ledgerDeps = fetchedTokenHistoryCache && !deps.tokenData
         ? { ...deps, tokenData: fetchedTokenHistoryCache }

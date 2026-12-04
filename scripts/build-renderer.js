@@ -67,7 +67,21 @@ function buildRenderer(options = {}) {
   template = template.replace(/<span id="up-pop-ver"[^>]*>[^<]*<\/span>/g, `<span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">${displayVersion}</span>`);
 
   const colors = readVerifiedRendererSource(effSrcDir, 'colors.js').trim();
-  const i18n = readVerifiedRendererSource(effSrcDir, 'i18n.js').trim();
+  let i18n = readVerifiedRendererSource(effSrcDir, 'i18n.js').trim();
+  const localesDir = fs.existsSync(path.join(effSrcDir, 'locales')) ? path.join(effSrcDir, 'locales') : path.join(srcDir, 'locales');
+  const localeBundlesObj = {};
+  if (fs.existsSync(localesDir)) {
+    const localeFiles = fs.readdirSync(localesDir).filter((f) => f.endsWith('.json')).sort();
+    for (const lf of localeFiles) {
+      const fullLocalePath = path.join(localesDir, lf);
+      const rawLocale = fs.readFileSync(fullLocalePath, 'utf8');
+      assertNoTruncationMarker(fullLocalePath, rawLocale);
+      const langCode = lf.slice(0, -5);
+      localeBundlesObj[langCode] = JSON.parse(rawLocale);
+    }
+  }
+  const localeBundlesJson = JSON.stringify(localeBundlesObj);
+  i18n = i18n.replace('/* @INSERT_PANEL_LOCALES */ {}', () => localeBundlesJson);
   const budgetEngine = readVerifiedRendererSource(effSrcDir, 'context-budget-engine.js').trim();
   const dropdown = readVerifiedRendererSource(effSrcDir, 'dropdown.js').trim();
   const heatmap = readVerifiedRendererSource(effSrcDir, 'heatmap.js').trim();

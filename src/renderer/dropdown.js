@@ -452,8 +452,31 @@ function initDropdownController(cfg) {
   return controller;
 }
 
+const CURRENCY_DISPLAY_NAMES_CACHE = new Map();
+function getIntlCurrencyName(code, lang) {
+  try {
+    if (typeof Intl === 'undefined' || typeof Intl.DisplayNames !== 'function') return '';
+    const c = String(code || '').trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(c)) return '';
+    const loc = typeof getPanelDateLocale === 'function' ? getPanelDateLocale(lang) : 'en-US';
+    let dn = CURRENCY_DISPLAY_NAMES_CACHE.get(loc);
+    if (!dn) {
+      dn = new Intl.DisplayNames([loc], { type: 'currency' });
+      CURRENCY_DISPLAY_NAMES_CACHE.set(loc, dn);
+    }
+    const name = dn.of(c);
+    return (name && name !== c) ? name : '';
+  } catch {
+    return '';
+  }
+}
+
 function formatOptionLabelByLang(opt) {
   if (!opt) return '';
+  if (opt.value === 'auto') return t('plan.tier.auto');
+  if (opt.value === 'free') return t('plan.tier.free');
+  if (currentPanelLanguage === 'zh-CN') return opt.label;
+  if (currentPanelLanguage === 'zh-TW') return opt.labelTw || opt.label;
   if (currentPanelLanguage === 'en') {
     if (opt.labelEn) return opt.labelEn;
     if (opt.code && opt.symbol) return `${opt.code} · ${opt.symbol}${opt.nameEn ? ' ' + opt.nameEn : ''}`;
@@ -464,10 +487,19 @@ function formatOptionLabelByLang(opt) {
     }
     return t('plan.country.auto');
   }
-  if (currentPanelLanguage === 'zh-TW') {
-    if (opt.labelTw) return opt.labelTw;
+  // 其他 17 种语言：优先产品原名 / Intl.DisplayNames 货币与地区本地化
+  if (opt.code && opt.symbol) {
+    const locCur = getIntlCurrencyName(opt.code, currentPanelLanguage) || opt.nameEn || '';
+    return `${opt.code} · ${opt.symbol}${locCur ? ' ' + locCur : ''}`;
   }
-  return opt.label;
+  if (opt.value === '未知') return t('plan.country.auto');
+  if (opt.code && typeof getLocalizedPresetName === 'function') {
+    const flagMatch = String(opt.label || '').match(/^([\u{1F1E6}-\u{1F1FF}]{2}|🌐|🌏)\s*/u);
+    const flag = flagMatch ? flagMatch[1] + ' ' : '';
+    const locName = getLocalizedPresetName(opt.code, currentPanelLanguage);
+    return `${flag}${opt.code} ${locName || ''}`.trim();
+  }
+  return opt.labelEn || opt.label;
 }
 
 const PLAN_TIER_OPTIONS = [

@@ -430,8 +430,12 @@ function renderCrossSessionInsightsSection() {
       const langCode = typeof currentPanelLanguage !== 'undefined'
         ? currentPanelLanguage
         : (typeof currentLang !== 'undefined' ? currentLang : 'zh-CN');
-      const cacheLbl = langCode === 'en' ? 'Cache' : (langCode === 'zh-TW' ? '快取' : '缓存');
-      const callsLbl = langCode === 'en' ? 'calls' : (langCode === 'zh-TW' ? '次呼叫' : '次调用');
+      const cacheLbl = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function')
+        ? globalThis.__AG_TR__(langCode, '缓存', '快取', 'Cache')
+        : (langCode === 'en' ? 'Cache' : (langCode === 'zh-TW' ? '快取' : '缓存'));
+      const callsLbl = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function')
+        ? globalThis.__AG_TR__(langCode, '次调用', '次呼叫', 'calls')
+        : (langCode === 'en' ? 'calls' : (langCode === 'zh-TW' ? '次呼叫' : '次调用'));
       const leftF = document.createElement('span');
       leftF.textContent = `${short(sa.totalTokens || 0)} · ${cacheLbl} ${sa.cacheReadPct ?? 0}%`;
       const rightF = document.createElement('span');

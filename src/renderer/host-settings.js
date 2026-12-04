@@ -160,6 +160,9 @@ function createHostSettingsController(deps = {}) {
       const snap = typeof getAccountsPageSnapshot === 'function' ? getAccountsPageSnapshot() : null;
       const rootSnap = typeof getSnapshot === 'function' ? getSnapshot() : null;
       const rawLang = String(snap?.lang || rootSnap?.lang || (typeof document !== 'undefined' ? document.documentElement?.lang : '') || '').trim();
+      if (rawLang && typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+        return globalThis.__AG_NORMALIZE_PANEL_LANG__(rawLang);
+      }
       const low = rawLang.toLowerCase();
       if (low.includes('zh-tw') || low.includes('zh-hk') || low.includes('hant')) return 'zh-TW';
       if (low.startsWith('en')) return 'en';
@@ -175,13 +178,34 @@ function createHostSettingsController(deps = {}) {
     const entry = AC_UPGRADE_I18N[key];
     if (!entry) return key;
     const lang = detectAccountsUpgradeLang();
-    let str = entry[lang] || entry['zh-CN'] || key;
+    let str = '';
+    if (lang === 'zh-CN' || lang === 'zh-TW' || lang === 'en') {
+      str = entry[lang] || entry.en || entry['zh-CN'] || key;
+    } else if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function') {
+      str = globalThis.__AG_TR__(lang, entry['zh-CN'], entry['zh-TW'], entry.en, vars);
+      return str;
+    } else {
+      str = entry.en || entry['zh-CN'] || key;
+    }
     if (vars && typeof vars === 'object') {
       for (const [k, v] of Object.entries(vars)) {
         str = str.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v ?? ''));
       }
     }
     return str;
+  }
+
+  function syncPluginPageDir(rootNode, langCode) {
+    if (!rootNode) return;
+    const isRtl = typeof globalThis !== 'undefined' && typeof globalThis.__AG_IS_RTL_PANEL_LANG__ === 'function'
+      ? Boolean(globalThis.__AG_IS_RTL_PANEL_LANG__(langCode))
+      : String(langCode || '').toLowerCase().startsWith('ar');
+    const dir = isRtl ? 'rtl' : 'ltr';
+    const sec = typeof rootNode.querySelector === 'function' ? rootNode.querySelector('.ag-ns-page') : null;
+    if (sec && typeof sec.setAttribute === 'function') {
+      sec.setAttribute('dir', dir);
+      sec.setAttribute('data-panel-lang', String(langCode || 'zh-CN'));
+    }
   }
 
   function buildAccountsUpgradeExtraCss() {
@@ -2214,8 +2238,10 @@ function createHostSettingsController(deps = {}) {
 
   function renderPage() {
     if (disposed) return;
+    const activePanelLang = detectAccountsUpgradeLang();
     if (compactPageEl && typeof getCompactionProgressSnapshot === 'function' && typeof renderCompactionProgressPage === 'function') {
       const cpRoot = compactPageShadow || compactPageEl;
+      syncPluginPageDir(cpRoot, activePanelLang);
       if (typeof applyStaticTranslations === 'function') {
         try { applyStaticTranslations(cpRoot); } catch { }
       }
@@ -2228,6 +2254,7 @@ function createHostSettingsController(deps = {}) {
     }
     if (accountsPageEl && typeof getAccountsPageSnapshot === 'function' && typeof renderHostAccountsPage === 'function') {
       const acRoot = accountsPageShadow || accountsPageEl;
+      syncPluginPageDir(acRoot, activePanelLang);
       if (typeof applyStaticTranslations === 'function') {
         try { applyStaticTranslations(acRoot); } catch { }
       }
@@ -2243,6 +2270,7 @@ function createHostSettingsController(deps = {}) {
     }
     if (glowPageEl && typeof getComposerGlowSnapshot === 'function' && typeof renderComposerGlowPage === 'function') {
       const cgRoot = glowPageShadow || glowPageEl;
+      syncPluginPageDir(cgRoot, activePanelLang);
       if (typeof applyStaticTranslations === 'function') {
         try { applyStaticTranslations(cgRoot); } catch { }
       }
@@ -2270,7 +2298,7 @@ function createHostSettingsController(deps = {}) {
       }
     }
     // 语言切换后若宿主搜索框有查询，即时重算插件搜索结果且不重复注册
-    const nextLangSig = `${detectAccountsUpgradeLang()}|${getBrandLabel()}|${t('ns.cat.topbar.title')}`;
+    const nextLangSig = `${activePanelLang}|${getBrandLabel()}|${t('ns.cat.topbar.title')}`;
     if (nextLangSig !== lastSearchLangSig) {
       lastSearchLangSig = nextLangSig;
       if (activeSearchInputEl && String(activeSearchInputEl.value || '').trim()) {
@@ -2278,6 +2306,7 @@ function createHostSettingsController(deps = {}) {
       }
     }
     if (!pageEl) return;
+    syncPluginPageDir(getActiveUiRoot(), activePanelLang);
     pageEl.setAttribute?.('aria-label', getSettingsAriaLabel());
     if (typeof applyStaticTranslations === 'function') {
       try { applyStaticTranslations(getActiveUiRoot()); } catch { }

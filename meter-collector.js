@@ -5638,7 +5638,10 @@ function getPluginSettings(options = {}) {
   const validTopbarModes = new Set(['full', 'compact', 'hidden']);
   const validPanelDockModes = new Set(['popover', 'aux', 'page']);
   const validQuotaWindowModes = new Set(['auto', '5h', 'weekly', 'both']);
-  const validPanelLanguages = new Set(['zh-CN', 'zh-TW', 'en']);
+  const validPanelLanguages = new Set([
+    'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt-BR', 'it',
+    'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl'
+  ]);
   const validQuickMenuStyles = new Set(['floating', 'topbar', 'bottombar', 'classic']);
   const defaultViewPrefs = sanitizeDefaultViewPrefs(uiPrefs.defaultViewPrefs, uiPrefs.savedHeatView);
   const hasExplicitPanelLanguage = typeof uiPrefs.panelLanguage === 'string' && validPanelLanguages.has(uiPrefs.panelLanguage);
@@ -5870,7 +5873,10 @@ function savePluginSettings(payload = {}, options = {}) {
   if (typeof payload.savedHeatView === 'string' && payload.savedHeatView) {
     topLevelUiPrefs.savedHeatView = payload.savedHeatView;
   }
-  const validPanelLanguages = new Set(['zh-CN', 'zh-TW', 'en']);
+  const validPanelLanguages = new Set([
+    'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt-BR', 'it',
+    'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl'
+  ]);
   const validDockPositions = new Set(['flow', 'compact', 'fixed', 'aux', 'page', 'hide']);
   const validQuotaWindowModes = new Set(['auto', '5h', 'weekly', 'both']);
   const validSpeedDisplayModes = new Set(['stream', 'streaming', 'e2e']);
