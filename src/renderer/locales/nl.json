@@ -3195,6 +3195,7 @@
   "insights.profileSubtabs.cost": "API Ref.kosten",
   "insights.profileSubtabs.requests": "Live-verzoeken",
   "insights.profileSubtabs.cache": "Cache-records",
+  "insights.profileSubtabs.plan": "Abonnementsinstellingen",
   "insights.profilePeriodAll": "Altijd",
   "insights.profilePeriodToday": "Vandaag",
   "insights.profilePeriodMonth": "Deze maand",

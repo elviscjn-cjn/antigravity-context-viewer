@@ -3195,6 +3195,7 @@
   "insights.profileSubtabs.cost": "Costo ref. API",
   "insights.profileSubtabs.requests": "Solicitudes en vivo",
   "insights.profileSubtabs.cache": "Registros de caché",
+  "insights.profileSubtabs.plan": "Ajustes del plan",
   "insights.profilePeriodAll": "Todo el tiempo",
   "insights.profilePeriodToday": "Hoy",
   "insights.profilePeriodMonth": "Este mes",

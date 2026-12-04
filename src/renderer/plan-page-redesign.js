@@ -680,6 +680,322 @@
     };
   }
 
+  let latestPlanUiPrefs = normalizePlanUiPrefs();
+
+  function getLatestPlanUiPrefs() {
+    return { ...latestPlanUiPrefs };
+  }
+
+  /**
+   * 结合账号对象与全局 planStatus 解析四档视觉元数据，并准确标注是否为付费套餐。
+   * 仅明确识别为 pro / plus / ultra / ultra_5x / ultra_20x 时返回 isPaid = true；free 或未知返回 isPaid = false。
+   */
+  function resolveAccountVisualTierMeta(account, planStatus, core) {
+    const acc = account && typeof account === 'object' ? account : null;
+    const ps = planStatus && typeof planStatus === 'object' ? planStatus : null;
+    const accEmail = String(acc?.email || '').trim().toLowerCase();
+    const psEmail = String(ps?.email || '').trim().toLowerCase();
+    const sameAccountAsPlan = Boolean(
+      ps && (
+        !acc
+        || acc.isActive
+        || (accEmail && psEmail && accEmail === psEmail)
+      )
+    );
+
+    const parseSpecFromText = (rawStr, multHint) => {
+      const s = String(rawStr || '').trim().toLowerCase();
+      const mult = Number(multHint);
+      if (!s && !Number.isFinite(mult)) return '';
+      if (s === 'ultra_20x' || s === 'ultra20' || (s.includes('ultra') && (/\b20x\b|20\s*倍/.test(s) || mult === 20))) return 'ultra_20x';
+      if (s === 'ultra_5x' || s === 'ultra5' || (s.includes('ultra') && (/\b5x\b|5\s*倍/.test(s) || mult === 5))) return 'ultra_5x';
+      if (s === 'ultra' || s.includes('ultra')) return 'ultra';
+      if (s === 'plus' || /\bplus\b/.test(s)) return 'plus';
+      if (s === 'pro' || /\bpro\b/.test(s)) return 'pro';
+      if (s === 'free' || s.includes('free') || s.includes('standard')) return 'free';
+      return '';
+    };
+
+    let specKey = '';
+    if (sameAccountAsPlan) {
+      const ov = (ps.planTierOverride && ps.planTierOverride !== 'auto') ? ps.planTierOverride : '';
+      specKey = parseSpecFromText(ov, ps.multiplier)
+        || parseSpecFromText(ps.tierSpecKey, ps.multiplier)
+        || parseSpecFromText(ps.tierKey, ps.multiplier)
+        || parseSpecFromText(ps.tierName, ps.multiplier);
+      if (!specKey && core && typeof core.resolvePlanSpecKey === 'function') {
+        const coreSpec = String(core.resolvePlanSpecKey(ov || ps.tierKey, ps.multiplier, ov || ps.tierName) || '').trim().toLowerCase();
+        if (coreSpec && coreSpec !== 'unknown') specKey = coreSpec;
+      }
+      if (specKey === 'ultra' && Number(ps.multiplier) === 5) specKey = 'ultra_5x';
+      if (specKey === 'ultra' && Number(ps.multiplier) === 20) specKey = 'ultra_20x';
+    }
+
+    if (!specKey && acc) {
+      const accOv = (acc.planTierOverride && acc.planTierOverride !== 'auto') ? acc.planTierOverride : '';
+      const accMult = acc.multiplier ?? acc.planMultiplier;
+      const accRaw = [
+        accOv,
+        acc.tierSpecKey,
+        acc.planLabel,
+        acc.tierName,
+        acc.tierCode,
+        acc.tierId,
+        typeof acc.userTier === 'string' ? acc.userTier : (acc.userTier?.name || acc.userTier?.id || '')
+      ].filter(Boolean).join(' ');
+      specKey = parseSpecFromText(accOv, accMult)
+        || parseSpecFromText(acc.tierSpecKey, accMult)
+        || parseSpecFromText(accRaw, accMult);
+    }
+
+    if (!specKey) {
+      return {
+        specKey: 'unknown',
+        visualTier: 'unknown',
+        badgeLabel: '',
+        fullLabel: '',
+        badgeCls: '',
+        multLabel: '',
+        materialKey: 'unknown',
+        isUnsplitUltra: false,
+        isPaid: false,
+        unknown: true
+      };
+    }
+
+    const base = resolveVisualTierMeta(specKey, core);
+    const fullLabelMap = {
+      free: 'Free',
+      plus: 'Google AI Plus',
+      pro: 'Google AI Pro',
+      ultra: 'Google AI Ultra',
+      ultra_5x: 'Google AI Ultra 5x',
+      ultra_20x: 'Google AI Ultra 20x'
+    };
+    const isPaid = base.specKey !== 'free' && base.visualTier !== 'free';
+    return {
+      ...base,
+      fullLabel: fullLabelMap[base.specKey] || base.badgeLabel,
+      isPaid,
+      unknown: false
+    };
+  }
+
+  /**
+   * 将四档金属铁牌属性、文案与预设统一应用到任意徽标节点。
+   */
+  function applyTierBadgeToElement(node, meta, prefsInput, opts = {}) {
+    if (!node || !meta) return false;
+    const effPrefs = normalizePlanUiPrefs(prefsInput || latestPlanUiPrefs);
+    if (meta.unknown || !meta.badgeLabel) {
+      node.classList?.remove?.('ag-pt-tier-badge', 'ag-plan-tier-badge');
+      node.removeAttribute?.('data-tier');
+      node.removeAttribute?.('data-tier-badge');
+      node.removeAttribute?.('data-plan-spec');
+      node.removeAttribute?.('data-platinum-preset');
+      node.removeAttribute?.('data-gold-preset');
+      return false;
+    }
+    node.classList?.add?.('ag-pt-tier-badge', 'ag-plan-tier-badge');
+    node.setAttribute?.('data-tier', meta.visualTier);
+    node.setAttribute?.('data-tier-badge', meta.visualTier);
+    node.setAttribute?.('data-plan-spec', meta.specKey);
+    node.setAttribute?.('data-platinum-preset', effPrefs.platinumPreset);
+    node.setAttribute?.('data-gold-preset', effPrefs.goldPreset);
+    if (opts.updateText !== false) {
+      node.textContent = opts.label || meta.badgeLabel;
+    }
+    if (opts.updateTitle !== false && (opts.title || meta.fullLabel || meta.badgeLabel)) {
+      node.title = opts.title || meta.fullLabel || meta.badgeLabel;
+    }
+    return true;
+  }
+
+  /**
+   * 生成可在任意 Shadow DOM（侧栏）或 Light DOM（个人用量主页）复用的四档金属斜纹铁牌样式。
+   */
+  function buildMetallicTierBadgeCss(opts = {}) {
+    const scope = opts && typeof opts.scope === 'string' && opts.scope.trim() ? `${opts.scope.trim()} ` : '';
+    const lightRoot = opts && typeof opts.lightScope === 'string' && opts.lightScope.trim()
+      ? opts.lightScope.trim()
+      : ':host([data-theme="light"])';
+    const bSel = `${scope}.ag-plan-tier-badge`;
+    const bLight = `${lightRoot} .ag-plan-tier-badge`;
+    return `
+      ${bSel}[data-tier="free"] {
+        --t-glow: rgba(148, 163, 184, 0.14);
+        --t-badge-bg: linear-gradient(135deg, #3b404c 0%, #525866 100%);
+        --t-badge-fg: #f4f4f7;
+        --t-badge-bd: rgba(148, 163, 184, 0.28);
+        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      }
+      ${bLight}[data-tier="free"],
+      ${bSel}[data-theme="light"][data-tier="free"] {
+        --t-glow: rgba(100, 107, 122, 0.10);
+        --t-badge-bg: linear-gradient(135deg, #e2e6ef 0%, #cbd2e0 100%);
+        --t-badge-fg: #333b4a;
+        --t-badge-bd: rgba(100, 107, 122, 0.28);
+        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.94);
+      }
+      ${bSel}[data-tier="pro"] {
+        --t-glow: rgba(99, 102, 241, 0.30);
+        --t-badge-bg: linear-gradient(135deg, #3b82f6 0%, #6366f1 40%, #a78bfa 80%, #c4b5fd 100%);
+        --t-badge-fg: #ffffff;
+        --t-badge-bd: rgba(196, 181, 253, 0.30);
+        --t-inset: inset 0 1px 0 rgba(196, 181, 253, 0.42);
+      }
+      ${bLight}[data-tier="pro"],
+      ${bSel}[data-theme="light"][data-tier="pro"] {
+        --t-glow: rgba(79, 70, 229, 0.18);
+        --t-badge-bg: linear-gradient(135deg, #2563eb 0%, #4f46e5 50%, #7c3aed 100%);
+        --t-badge-fg: #ffffff;
+        --t-badge-bd: rgba(99, 102, 241, 0.32);
+        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+      }
+      ${bSel}[data-tier="ultra5"],
+      ${bSel}[data-tier="ultra5"][data-platinum-preset="warm18k"] {
+        --t-glow: rgba(236, 224, 200, 0.28);
+        --t-badge-bg: linear-gradient(125deg, #fffdf7 0%, #f3ede2 26%, #ddd2be 50%, #b6a892 76%, #7c705f 100%);
+        --t-badge-fg: #1c1812;
+        --t-badge-bd: rgba(255, 252, 244, 0.34);
+        --t-inset: inset 0 1px 0 rgba(255, 252, 244, 0.72), inset 0 -1px 0 rgba(124, 112, 95, 0.34);
+      }
+      ${bLight}[data-tier="ultra5"],
+      ${bLight}[data-tier="ultra5"][data-platinum-preset="warm18k"],
+      ${bSel}[data-theme="light"][data-tier="ultra5"] {
+        --t-glow: rgba(182, 168, 146, 0.22);
+        --t-badge-bg: linear-gradient(125deg, #ede4d3 0%, #fffdf7 34%, #cfc2ab 68%, #f3ede2 100%);
+        --t-badge-fg: #2e271e;
+        --t-badge-bd: rgba(154, 138, 112, 0.48);
+        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(154, 138, 112, 0.24);
+      }
+      ${bSel}[data-tier="ultra5"][data-platinum-preset="pt950"] {
+        --t-glow: rgba(235, 231, 223, 0.24);
+        --t-badge-bg: linear-gradient(125deg, #fffdfb 0%, #ebe7df 30%, #cfc9be 64%, #a8a196 100%);
+        --t-badge-fg: #1b1917;
+        --t-badge-bd: rgba(255, 253, 251, 0.34);
+        --t-inset: inset 0 1px 0 rgba(255, 253, 251, 0.74), inset 0 -1px 0 rgba(168, 161, 150, 0.32);
+      }
+      ${bLight}[data-tier="ultra5"][data-platinum-preset="pt950"] {
+        --t-glow: rgba(168, 161, 150, 0.18);
+        --t-badge-bg: linear-gradient(125deg, #ebe7df 0%, #fffdfb 35%, #cfc9be 70%, #f5f2ec 100%);
+        --t-badge-fg: #23201c;
+        --t-badge-bd: rgba(140, 134, 124, 0.44);
+        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.98), inset 0 -1px 0 rgba(140, 134, 124, 0.22);
+      }
+      ${bSel}[data-tier="ultra5"][data-platinum-preset="champagnePt"] {
+        --t-glow: rgba(211, 190, 155, 0.30);
+        --t-badge-bg: linear-gradient(125deg, #fff9eb 0%, #ede0c8 30%, #d3be9b 64%, #9f8a68 100%);
+        --t-badge-fg: #1d170f;
+        --t-badge-bd: rgba(255, 249, 235, 0.32);
+        --t-inset: inset 0 1px 0 rgba(255, 249, 235, 0.74), inset 0 -1px 0 rgba(159, 138, 104, 0.36);
+      }
+      ${bLight}[data-tier="ultra5"][data-platinum-preset="champagnePt"] {
+        --t-glow: rgba(186, 162, 120, 0.22);
+        --t-badge-bg: linear-gradient(125deg, #ede0c8 0%, #fff9eb 35%, #d3be9b 70%, #f6ebd4 100%);
+        --t-badge-fg: #261e14;
+        --t-badge-bd: rgba(166, 142, 102, 0.48);
+        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(166, 142, 102, 0.26);
+      }
+      ${bSel}[data-tier="ultra20"],
+      ${bSel}[data-tier="ultra20"][data-gold-preset="rose"] {
+        --t-glow: rgba(196, 181, 253, 0.32);
+        --t-badge-bg: linear-gradient(125deg, #f9a8d4 0%, #fde68a 30%, #c4b5fd 68%, #99f6e4 100%);
+        --t-badge-fg: #1b131a;
+        --t-badge-bd: rgba(253, 230, 138, 0.34);
+        --t-inset: inset 0 1px 0 rgba(253, 230, 138, 0.56);
+      }
+      ${bLight}[data-tier="ultra20"],
+      ${bLight}[data-tier="ultra20"][data-gold-preset="rose"],
+      ${bSel}[data-theme="light"][data-tier="ultra20"] {
+        --t-glow: rgba(190, 62, 108, 0.18);
+        --t-badge-bg: linear-gradient(125deg, #be3e6c 0%, #c67b2e 34%, #7c3aed 68%, #0f8678 100%);
+        --t-badge-fg: #ffffff;
+        --t-badge-bd: rgba(190, 62, 108, 0.34);
+        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+      }
+      ${bSel}[data-tier="ultra20"][data-gold-preset="champagne"] {
+        --t-glow: rgba(248, 187, 208, 0.30);
+        --t-badge-bg: linear-gradient(125deg, #ffe4b5 0%, #f8bbd0 34%, #c5cae9 68%, #b2ebf2 100%);
+        --t-badge-fg: #181720;
+        --t-badge-bd: rgba(255, 228, 181, 0.34);
+        --t-inset: inset 0 1px 0 rgba(255, 228, 181, 0.52);
+      }
+      ${bLight}[data-tier="ultra20"][data-gold-preset="champagne"] {
+        --t-glow: rgba(180, 116, 36, 0.18);
+        --t-badge-bg: linear-gradient(125deg, #b87624 0%, #c84b82 34%, #4f46e5 68%, #0e7490 100%);
+        --t-badge-fg: #ffffff;
+        --t-badge-bd: rgba(180, 116, 36, 0.34);
+        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+      }
+      ${bSel}[data-tier="ultra20"][data-gold-preset="neon"] {
+        --t-glow: rgba(56, 189, 248, 0.30);
+        --t-badge-bg: linear-gradient(125deg, #f472b6 0%, #fbbf24 34%, #38bdf8 68%, #a78bfa 100%);
+        --t-badge-fg: #15121d;
+        --t-badge-bd: rgba(251, 191, 36, 0.34);
+        --t-inset: inset 0 1px 0 rgba(251, 191, 36, 0.52);
+      }
+      ${bLight}[data-tier="ultra20"][data-gold-preset="neon"] {
+        --t-glow: rgba(190, 24, 93, 0.18);
+        --t-badge-bg: linear-gradient(125deg, #be185d 0%, #b45309 34%, #0284c7 68%, #6d28d9 100%);
+        --t-badge-fg: #ffffff;
+        --t-badge-bd: rgba(190, 24, 93, 0.34);
+        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+      }
+      ${bSel} {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 999px;
+        border: 1px solid var(--t-badge-bd, transparent);
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+        overflow: hidden;
+        flex-shrink: 0;
+        background: var(--t-badge-bg);
+        color: var(--t-badge-fg);
+        box-shadow: var(--t-inset), 0 2px 10px var(--t-glow);
+      }
+      ${bSel}[data-tier="ultra5"]::before,
+      ${bSel}[data-tier="ultra20"]::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: repeating-linear-gradient(118deg, rgba(255, 250, 240, 0.24) 0 1px, transparent 1px 3px);
+        pointer-events: none;
+      }
+      ${bSel}::after {
+        content: "";
+        position: absolute;
+        top: -40%;
+        left: -65%;
+        width: 48%;
+        height: 180%;
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.82), transparent);
+        transform: skewX(-24deg);
+        opacity: 0;
+        pointer-events: none;
+      }
+      ${bSel}:hover::after,
+      ${bSel}.is-glint::after {
+        animation: ag-pt-metal-glint 740ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      }
+      @keyframes ag-pt-metal-glint {
+        0% { left: -65%; opacity: 0; }
+        24% { opacity: 0.96; }
+        100% { left: 138%; opacity: 0; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        ${bSel}:hover::after,
+        ${bSel}.is-glint::after {
+          animation: none !important;
+        }
+      }
+    `;
+  }
+
   // ==================== 5. 基于现有价表的独立币种换算与参考价计算 ====================
   function roundCurrencyAmount(val, currencyCode) {
     const n = Number(val);
@@ -1250,7 +1566,8 @@
         color: transparent;
         font-weight: 700;
       }
-      .ag-pt-tier-badge {
+      .ag-pt-tier-badge,
+      .ag-plan-tier-badge {
         position: relative;
         display: inline-flex;
         align-items: center;
@@ -1269,6 +1586,12 @@
       }
       [data-tier="ultra5"] .ag-pt-tier-badge::before,
       [data-tier="ultra20"] .ag-pt-tier-badge::before,
+      [data-tier="ultra5"] .ag-plan-tier-badge::before,
+      [data-tier="ultra20"] .ag-plan-tier-badge::before,
+      .ag-pt-tier-badge[data-tier="ultra5"]::before,
+      .ag-pt-tier-badge[data-tier="ultra20"]::before,
+      .ag-plan-tier-badge[data-tier="ultra5"]::before,
+      .ag-plan-tier-badge[data-tier="ultra20"]::before,
       .ag-pt-badge-ultra5::before,
       .ag-pt-badge-ultra20::before {
         content: "";
@@ -1277,7 +1600,8 @@
         background: repeating-linear-gradient(118deg, rgba(255, 250, 240, 0.22) 0 1px, transparent 1px 3px);
         pointer-events: none;
       }
-      .ag-pt-tier-badge::after {
+      .ag-pt-tier-badge::after,
+      .ag-plan-tier-badge::after {
         content: "";
         position: absolute;
         top: -40%;
@@ -1290,7 +1614,9 @@
         pointer-events: none;
       }
       .ag-pt-tier-badge.is-glint::after,
-      .ag-pt-tier-badge:hover::after {
+      .ag-pt-tier-badge:hover::after,
+      .ag-plan-tier-badge.is-glint::after,
+      .ag-plan-tier-badge:hover::after {
         animation: ag-pt-metal-glint 740ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
       }
       @keyframes ag-pt-metal-glint {
@@ -1531,8 +1857,10 @@
       }
       .ag-pw-chip.is-active { background: var(--t-soft, rgba(96, 165, 250, 0.15)); border-color: var(--t-bd, rgba(167, 139, 250, 0.56)); color: var(--t-text, #c4b5fd); font-weight: 600; }
 
-      .ag-pw-viewport { position: relative; height: 296px; overflow: hidden; cursor: grab; touch-action: none; outline: none; perspective: 720px; }
-      .ag-pw-viewport:active { cursor: grabbing; }
+      .ag-pw-viewport { position: relative; height: 296px; overflow: hidden; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; perspective: 720px; }
+      .ag-pw-viewport:active,
+      .ag-pw-viewport.is-dragging,
+      .ag-pw-viewport.is-dragging * { cursor: grabbing !important; }
       .ag-pw-viewport::before, .ag-pw-viewport::after { content: ""; position: absolute; left: 0; right: 0; height: 70px; pointer-events: none; z-index: 5; }
       .ag-pw-viewport::before { top: 0; background: linear-gradient(to bottom, var(--ag-pt-wheel-fade) 12%, transparent 100%); }
       .ag-pw-viewport::after { bottom: 0; background: linear-gradient(to top, var(--ag-pt-wheel-fade) 18%, transparent 100%); }
@@ -1674,6 +2002,14 @@
       this.targetPos = null;
       this.dragging = false;
       this.dragMoved = false;
+      this.activePointerId = null;
+      this.lastMoveTime = 0;
+      this.velSamples = [];
+      this.suppressItemClickUntil = 0;
+      this._lastHandledMoveEvent = null;
+      this._lastHandledEndEvent = null;
+      this._winMoveHandler = null;
+      this._winUpHandler = null;
       this.arrowAngle = 0;
       this.lastIdx = -1;
       this.destroyed = false;
@@ -1804,7 +2140,10 @@
           : (item.code === 'AUTO' ? 'AUTO' : item.en);
         el.innerHTML = `${renderRegionFlagSvg(item.code, 24)}<span><span class="ag-pw-item-main">${escapeHtmlText(mainText)}</span><span class="ag-pw-item-sub">${escapeHtmlText(subText)}</span></span>`;
         el.addEventListener('click', (e) => {
-          if (this.dragMoved) return;
+          if (this.dragMoved || Date.now() < this.suppressItemClickUntil) {
+            e?.stopPropagation?.();
+            return;
+          }
           e?.stopPropagation?.();
           if (idx === Math.round(this.pos)) {
             this.confirm();
@@ -1955,8 +2294,94 @@
       }
     }
 
+    detachWindowDragListeners() {
+      const targetWin = this.win || this.doc;
+      if (targetWin && typeof targetWin.removeEventListener === 'function') {
+        if (this._winMoveHandler) {
+          try { targetWin.removeEventListener('pointermove', this._winMoveHandler); } catch { }
+        }
+        if (this._winUpHandler) {
+          try { targetWin.removeEventListener('pointerup', this._winUpHandler); } catch { }
+          try { targetWin.removeEventListener('pointercancel', this._winUpHandler); } catch { }
+        }
+      }
+      this._winMoveHandler = null;
+      this._winUpHandler = null;
+    }
+
+    handlePointerMove(e) {
+      if (!this.dragging || !e) return;
+      if (this._lastHandledMoveEvent === e) return;
+      if (this.activePointerId !== null && e.pointerId !== undefined && e.pointerId !== this.activePointerId) return;
+      this._lastHandledMoveEvent = e;
+      const cy = Number(e.clientY) || 0;
+      const cx = Number(e.clientX) || 0;
+      const dy = cy - this.lastY;
+      if (Math.abs(cy - this.startY) > 4) this.dragMoved = true;
+      this.lastY = cy;
+      const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+      const dt = Math.max(4, now - (this.lastMoveTime || now));
+      this.lastMoveTime = now;
+      const maxIdx = Math.max(0, this.items.length - 1);
+      const rawStep = -dy / Math.max(24, this.prefs.rowH);
+      const overEdge = (this.pos < 0 && rawStep < 0) || (this.pos > maxIdx && rawStep > 0);
+      const step = overEdge ? rawStep * 0.35 : rawStep;
+      this.pos += step;
+      const frameVel = clampNum((step / dt) * 16.67, -2.4, 2.4);
+      this.vel = frameVel * 0.85;
+      this.velSamples.push({ v: frameVel, t: now });
+      if (this.velSamples.length > 5) this.velSamples.shift();
+      this.moveDot(cx, cy, true);
+      this.renderFrame();
+    }
+
+    handlePointerEnd(e) {
+      if (!this.dragging) return;
+      if (e && this._lastHandledEndEvent === e) return;
+      if (e && this.activePointerId !== null && e.pointerId !== undefined && e.pointerId !== this.activePointerId) return;
+      this._lastHandledEndEvent = e || null;
+      const pid = this.activePointerId;
+      this.dragging = false;
+      this.activePointerId = null;
+      this.detachWindowDragListeners();
+      if (pid !== null && this.vpEl && typeof this.vpEl.releasePointerCapture === 'function') {
+        try { this.vpEl.releasePointerCapture(pid); } catch { }
+      }
+      this.vpEl?.classList?.remove?.('is-dragging');
+      this.dotEl?.classList?.remove?.('is-visible');
+      if (this.dragMoved) {
+        this.suppressItemClickUntil = Date.now() + 260;
+      }
+      const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+      const recentSamples = this.velSamples.filter((s) => (now - s.t) <= 95);
+      this.velSamples = [];
+      const maxIdx = Math.max(0, this.items.length - 1);
+      if (recentSamples.length > 0) {
+        let weighted = 0;
+        let weightSum = 0;
+        for (let i = 0; i < recentSamples.length; i++) {
+          const w = i + 1;
+          weighted += recentSamples[i].v * w;
+          weightSum += w;
+        }
+        const releaseVel = clampNum((weighted / Math.max(1, weightSum)) * 0.92, -2.2, 2.2);
+        if (Math.abs(releaseVel) >= 0.055 && this.pos >= 0 && this.pos <= maxIdx) {
+          this.vel = releaseVel;
+          this.targetPos = null;
+        } else {
+          this.vel = 0;
+          this.targetPos = clampNum(Math.round(this.pos), 0, maxIdx);
+        }
+      } else {
+        this.vel = 0;
+        this.targetPos = clampNum(Math.round(this.pos), 0, maxIdx);
+      }
+      this.renderFrame();
+    }
+
     bind() {
       if (this.qEl) {
+        this.qEl.addEventListener('click', (e) => e?.stopPropagation?.());
         this.qEl.addEventListener('input', (e) => {
           this.query = e.target?.value || '';
           this.refresh();
@@ -1969,6 +2394,7 @@
       }
       if (this.chipsEl) {
         this.chipsEl.addEventListener('click', (e) => {
+          e?.stopPropagation?.();
           const btn = e.target?.closest?.('.ag-pw-chip');
           if (!btn) return;
           this.group = btn.getAttribute('data-grp') || 'all';
@@ -1978,9 +2404,9 @@
           this.refresh();
         });
       }
-      if (this.okEl) this.okEl.addEventListener('click', () => this.confirm());
-      if (this.cancelEl) this.cancelEl.addEventListener('click', () => this.onClose({ reason: 'cancel' }));
-      if (this.closeEl) this.closeEl.addEventListener('click', () => this.onClose({ reason: 'close' }));
+      if (this.okEl) this.okEl.addEventListener('click', (e) => { e?.stopPropagation?.(); this.confirm(); });
+      if (this.cancelEl) this.cancelEl.addEventListener('click', (e) => { e?.stopPropagation?.(); this.onClose({ reason: 'cancel' }); });
+      if (this.closeEl) this.closeEl.addEventListener('click', (e) => { e?.stopPropagation?.(); this.onClose({ reason: 'close' }); });
 
       if (this.vpEl) {
         this.vpEl.addEventListener('wheel', (e) => {
@@ -1991,35 +2417,33 @@
 
         this.vpEl.addEventListener('pointerdown', (e) => {
           if (e.button !== undefined && e.button !== 0) return;
+          e.preventDefault?.();
           this.dragging = true;
           this.dragMoved = false;
+          this.activePointerId = e.pointerId !== undefined ? e.pointerId : null;
           this.targetPos = null;
           this.vel = 0;
-          this.startY = e.clientY || 0;
-          this.lastY = e.clientY || 0;
-          try { this.vpEl.setPointerCapture?.(e.pointerId); } catch { }
-          this.moveDot(e.clientX || 0, e.clientY || 0, true);
-        });
-        this.vpEl.addEventListener('pointermove', (e) => {
-          if (!this.dragging) return;
-          const cy = e.clientY || 0;
-          const dy = cy - this.lastY;
-          if (Math.abs(cy - this.startY) > 4) this.dragMoved = true;
-          this.lastY = cy;
-          const d = -dy / this.prefs.rowH;
-          this.pos += d;
-          this.vel = d * 0.85;
-          this.moveDot(e.clientX || 0, cy, true);
-          this.renderFrame();
-        });
-        const endDrag = () => {
-          if (this.dragging) {
-            this.dragging = false;
-            this.dotEl?.classList?.remove?.('is-visible');
+          this.velSamples = [];
+          this.startY = Number(e.clientY) || 0;
+          this.lastY = Number(e.clientY) || 0;
+          this.lastMoveTime = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+          this.vpEl.classList?.add?.('is-dragging');
+          try { this.vpEl.focus?.({ preventScroll: true }); } catch { }
+          try { if (e.pointerId !== undefined) this.vpEl.setPointerCapture?.(e.pointerId); } catch { }
+          this.detachWindowDragListeners();
+          const targetWin = this.win || this.doc;
+          if (targetWin && typeof targetWin.addEventListener === 'function') {
+            this._winMoveHandler = (ev) => this.handlePointerMove(ev);
+            this._winUpHandler = (ev) => this.handlePointerEnd(ev);
+            targetWin.addEventListener('pointermove', this._winMoveHandler);
+            targetWin.addEventListener('pointerup', this._winUpHandler);
+            targetWin.addEventListener('pointercancel', this._winUpHandler);
           }
-        };
-        this.vpEl.addEventListener('pointerup', endDrag);
-        this.vpEl.addEventListener('pointercancel', endDrag);
+          this.moveDot(Number(e.clientX) || 0, Number(e.clientY) || 0, true);
+        });
+        this.vpEl.addEventListener('pointermove', (e) => this.handlePointerMove(e));
+        this.vpEl.addEventListener('pointerup', (e) => this.handlePointerEnd(e));
+        this.vpEl.addEventListener('pointercancel', (e) => this.handlePointerEnd(e));
         this.vpEl.addEventListener('keydown', (e) => this.handleKeydown(e));
       }
     }
@@ -2112,6 +2536,8 @@
 
     destroy() {
       this.destroyed = true;
+      this.dragging = false;
+      this.detachWindowDragListeners();
       const cafFn = this.win?.cancelAnimationFrame || (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
       if (this.raf && cafFn) {
         try { cafFn(this.raf); } catch { }
@@ -2439,15 +2865,56 @@
     const closePlanDropdowns = deps.closePlanDropdowns || (() => { });
 
     let prefs = normalizePlanUiPrefs(deps.initialPrefs);
+    latestPlanUiPrefs = { ...prefs };
     let activeWheel = null;
     let activeWheelTarget = null;
     let activeWheelContainer = null;
+    let wheelPointerStartedInside = false;
+    let wheelSuppressClickUntil = 0;
     let returnFocusEl = null;
     let lastVisualTier = '';
     let lastMultText = '';
     let inlineEditActive = false;
     let inlineInputEl = null;
+    let docPointerDownHandler = null;
+    let docPointerUpHandler = null;
+    let docClickHandler = null;
+    let docKeydownHandler = null;
+    let winResizeHandler = null;
     const priceAnimator = createPriceCapsuleAnimator({ win, doc });
+
+    function notifyPlanMaterialChange(meta) {
+      latestPlanUiPrefs = { ...prefs };
+      try {
+        if (win && typeof win.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+          win.dispatchEvent(new CustomEvent('ag-plan-material-change', {
+            detail: { prefs: { ...prefs }, meta: meta || null }
+          }));
+        }
+      } catch { }
+    }
+
+    function isPathInsideWheel(e) {
+      const path = typeof e?.composedPath === 'function' ? e.composedPath() : [e?.target];
+      for (const n of path) {
+        if (!n) continue;
+        if (activeWheelContainer && n === activeWheelContainer) return true;
+        if (n.classList && (
+          n.classList.contains('ag-pw-card')
+          || n.classList.contains('ag-plan-wheel-floating')
+          || n.classList.contains('ag-dropdown-trigger')
+        )) {
+          return true;
+        }
+        if (typeof n.hasAttribute === 'function' && n.hasAttribute('data-plan-wheel-overlay')) return true;
+        if (n.id && (n.id === 'direct-country-wrap' || n.id === 'direct-region-wrap' || n.id === 'direct-currency-wrap')) return true;
+      }
+      return false;
+    }
+
+    function isWheelPointerActive() {
+      return Boolean(activeWheel && (wheelPointerStartedInside || Date.now() < wheelSuppressClickUntil || activeWheel.dragging));
+    }
 
     function isRichDom() {
       const card = getEl('plan-detail-card');
@@ -2470,11 +2937,13 @@
 
     function setPrefs(nextPrefs, opts = {}) {
       prefs = normalizePlanUiPrefs({ ...prefs, ...(nextPrefs || {}) });
+      latestPlanUiPrefs = { ...prefs };
       if (activeWheel) {
         activeWheel.prefs = { ...prefs };
       }
-      syncTierMaterialDom(getPlanStatus(), { triggerGlint: false });
+      const meta = syncTierMaterialDom(getPlanStatus(), { triggerGlint: false });
       syncAppearancePrefsControls();
+      notifyPlanMaterialChange(meta);
       if (opts.persist !== false) {
         try { onPrefsChange({ ...prefs }); } catch { }
       }
@@ -2630,6 +3099,7 @@
         triggerMetalGlint();
       }
       lastVisualTier = meta.specKey;
+      notifyPlanMaterialChange(meta);
       return meta;
     }
 
@@ -2762,6 +3232,8 @@
 
     function closeWheel(opts = {}) {
       const prevFocus = returnFocusEl;
+      wheelPointerStartedInside = false;
+      wheelSuppressClickUntil = 0;
       if (activeWheel) {
         activeWheel.destroy();
         activeWheel = null;
@@ -3058,26 +3530,44 @@
         });
       }
 
-      // 外部点击与 Escape 关闭滚轮 + 窗口 resize 校准胶囊宽度
+      // 外部点击关闭改为以 pointerdown 起点判定：凡起点在滚轮卡片内，无论拖出到哪里松手均绝不误关窗口
       if (doc && typeof doc.addEventListener === 'function' && !doc._agPlanWheelDocBound) {
         doc._agPlanWheelDocBound = true;
-        doc.addEventListener('click', (e) => {
+        docPointerDownHandler = (e) => {
+          if (!activeWheel) {
+            wheelPointerStartedInside = false;
+            return;
+          }
+          wheelPointerStartedInside = isPathInsideWheel(e);
+        };
+        docPointerUpHandler = () => {
+          if (wheelPointerStartedInside) {
+            wheelSuppressClickUntil = Date.now() + 280;
+          }
+          wheelPointerStartedInside = false;
+        };
+        docClickHandler = (e) => {
           if (!activeWheel) return;
-          const path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
-          const insideWheel = path.some((n) => n && n.classList && (n.classList.contains('ag-pw-card') || n.classList.contains('ag-dropdown-trigger')));
-          if (!insideWheel) closeWheel({ restoreFocus: false });
-        });
-        doc.addEventListener('keydown', (e) => {
+          if (wheelPointerStartedInside || Date.now() < wheelSuppressClickUntil || activeWheel.dragging) return;
+          if (!isPathInsideWheel(e)) closeWheel({ restoreFocus: false });
+        };
+        docKeydownHandler = (e) => {
           if (e.key === 'Escape' && activeWheel) {
             closeWheel({ restoreFocus: true });
           }
-        });
+        };
+        doc.addEventListener('pointerdown', docPointerDownHandler, true);
+        doc.addEventListener('pointerup', docPointerUpHandler, true);
+        doc.addEventListener('pointercancel', docPointerUpHandler, true);
+        doc.addEventListener('click', docClickHandler);
+        doc.addEventListener('keydown', docKeydownHandler);
       }
       if (win && typeof win.addEventListener === 'function' && !win._agPlanResizeBound) {
         win._agPlanResizeBound = true;
-        win.addEventListener('resize', () => {
+        winResizeHandler = () => {
           priceAnimator.recalibrateWidth(getEl('plan-summary-price-badge'));
-        });
+        };
+        win.addEventListener('resize', winResizeHandler);
       }
     }
 
@@ -3085,6 +3575,20 @@
       cancelInlinePriceEdit();
       closeWheel({ restoreFocus: false });
       priceAnimator.reset();
+      if (doc && typeof doc.removeEventListener === 'function' && doc._agPlanWheelDocBound) {
+        if (docPointerDownHandler) doc.removeEventListener('pointerdown', docPointerDownHandler, true);
+        if (docPointerUpHandler) {
+          doc.removeEventListener('pointerup', docPointerUpHandler, true);
+          doc.removeEventListener('pointercancel', docPointerUpHandler, true);
+        }
+        if (docClickHandler) doc.removeEventListener('click', docClickHandler);
+        if (docKeydownHandler) doc.removeEventListener('keydown', docKeydownHandler);
+        doc._agPlanWheelDocBound = false;
+      }
+      if (win && typeof win.removeEventListener === 'function' && win._agPlanResizeBound) {
+        if (winResizeHandler) win.removeEventListener('resize', winResizeHandler);
+        win._agPlanResizeBound = false;
+      }
     }
 
     return {
@@ -3103,8 +3607,10 @@
       getPrefs,
       getActiveWheel: () => activeWheel,
       getActiveWheelTarget: () => activeWheelTarget,
+      isWheelPointerActive,
       isInlineEditing: () => inlineEditActive,
-      destroy
+      destroy,
+      dispose: destroy
     };
   }
 
@@ -3124,7 +3630,11 @@
     stripEmojiFlags,
     renderRegionFlagSvg,
     normalizePlanUiPrefs,
+    getLatestPlanUiPrefs,
     resolveVisualTierMeta,
+    resolveAccountVisualTierMeta,
+    applyTierBadgeToElement,
+    buildMetallicTierBadgeCss,
     roundCurrencyAmount,
     formatCompactMoneyNumber,
     formatPlainMoneyNumber,

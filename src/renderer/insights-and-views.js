@@ -142,7 +142,8 @@
         models: '按模型',
         cost: 'API 参考金额',
         requests: '实时请求',
-        cache: '缓存记录'
+        cache: '缓存记录',
+        plan: '套餐设置'
       }),
       profilePeriodAll: '累计处理',
       profilePeriodToday: '今日使用',
@@ -367,7 +368,8 @@
         models: '依模型',
         cost: 'API 參考金額',
         requests: '即時請求',
-        cache: '快取紀錄'
+        cache: '快取紀錄',
+        plan: '套餐設定'
       }),
       profilePeriodAll: '累計處理',
       profilePeriodToday: '今日使用',
@@ -592,7 +594,8 @@
         models: 'By Model',
         cost: 'API Ref Cost',
         requests: 'Live Requests',
-        cache: 'Cache Records'
+        cache: 'Cache Records',
+        plan: 'Plan Settings'
       }),
       profilePeriodAll: 'All Time',
       profilePeriodToday: 'Today',
@@ -1942,6 +1945,56 @@
       gap: 8px;
       padding-top: 2px;
     }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-avatar-ring {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 999px;
+      padding: 0;
+      position: relative;
+      flex-shrink: 0;
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-avatar-ring.is-paid-ring {
+      padding: 3px;
+      background: conic-gradient(
+        from 20deg,
+        #9f8cff 0deg,
+        #669df6 52deg,
+        #2b7fff 128deg,
+        #3b82f6 218deg,
+        #60a5fa 285deg,
+        #b89aff 332deg,
+        #9f8cff 360deg
+      );
+      box-shadow: 0 0 16px rgba(66, 133, 244, 0.28), 0 4px 16px rgba(0, 0, 0, 0.22);
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-avatar-ring.is-paid-ring {
+      background: conic-gradient(
+        from 20deg,
+        #8b5cf6 0deg,
+        #4f86f7 52deg,
+        #2563eb 128deg,
+        #3b82f6 218deg,
+        #6366f1 285deg,
+        #a855f7 332deg,
+        #8b5cf6 360deg
+      );
+      box-shadow: 0 0 14px rgba(37, 99, 235, 0.22), 0 4px 14px rgba(15, 23, 42, 0.10);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-avatar-ring-gap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 999px;
+      padding: 0;
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-avatar-ring.is-paid-ring .ag-ph-avatar-ring-gap {
+      padding: 3px;
+      background: var(--ag-ph-bg, var(--background, #0d0d10));
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-avatar-ring.is-paid-ring .ag-ph-avatar-ring-gap {
+      background: var(--ag-ph-bg, var(--background, #fafafa));
+    }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-avatar {
       width: 68px;
       height: 68px;
@@ -1955,6 +2008,10 @@
       color: #ffffff;
       border: 1px solid var(--border, rgba(128, 128, 128, 0.24));
       box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-avatar-ring.is-paid-ring .ag-ph-avatar {
+      border-color: transparent;
+      box-shadow: none;
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-avatar img {
       width: 100%;
@@ -1987,6 +2044,183 @@
       border: 1px solid var(--border, rgba(128, 128, 128, 0.24));
       background: var(--secondary, rgba(128, 128, 128, 0.12));
       color: var(--foreground, #ececef);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-plan-pill.ag-plan-tier-badge {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      padding: 2.5px 10px;
+      line-height: 1.3;
+      border-radius: 999px;
+      border: 1px solid var(--t-badge-bd, transparent);
+      background: var(--t-badge-bg);
+      color: var(--t-badge-fg);
+      box-shadow: var(--t-inset), 0 2px 10px var(--t-glow);
+      overflow: hidden;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    #${PROFILE_HOME_PAGE_ID} button.ag-ph-plan-pill.ag-plan-tier-badge {
+      appearance: none;
+      cursor: pointer;
+      transition: transform 140ms ease, filter 140ms ease;
+    }
+    #${PROFILE_HOME_PAGE_ID} button.ag-ph-plan-pill.ag-plan-tier-badge:hover {
+      filter: brightness(1.05);
+      transform: translateY(-0.5px);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="free"] {
+      --t-glow: rgba(148, 163, 184, 0.14);
+      --t-badge-bg: linear-gradient(135deg, #3b404c 0%, #525866 100%);
+      --t-badge-fg: #f4f4f7;
+      --t-badge-bd: rgba(148, 163, 184, 0.28);
+      --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-plan-tier-badge[data-tier="free"] {
+      --t-glow: rgba(100, 107, 122, 0.10);
+      --t-badge-bg: linear-gradient(135deg, #e2e6ef 0%, #cbd2e0 100%);
+      --t-badge-fg: #333b4a;
+      --t-badge-bd: rgba(100, 107, 122, 0.28);
+      --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.94);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="pro"] {
+      --t-glow: rgba(99, 102, 241, 0.30);
+      --t-badge-bg: linear-gradient(135deg, #3b82f6 0%, #6366f1 40%, #a78bfa 80%, #c4b5fd 100%);
+      --t-badge-fg: #ffffff;
+      --t-badge-bd: rgba(196, 181, 253, 0.30);
+      --t-inset: inset 0 1px 0 rgba(196, 181, 253, 0.42);
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-plan-tier-badge[data-tier="pro"] {
+      --t-glow: rgba(79, 70, 229, 0.18);
+      --t-badge-bg: linear-gradient(135deg, #2563eb 0%, #4f46e5 50%, #7c3aed 100%);
+      --t-badge-fg: #ffffff;
+      --t-badge-bd: rgba(99, 102, 241, 0.32);
+      --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="ultra5"],
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="ultra5"][data-platinum-preset="warm18k"] {
+      --t-glow: rgba(236, 224, 200, 0.28);
+      --t-badge-bg: linear-gradient(125deg, #fffdf7 0%, #f3ede2 26%, #ddd2be 50%, #b6a892 76%, #7c705f 100%);
+      --t-badge-fg: #1c1812;
+      --t-badge-bd: rgba(255, 252, 244, 0.34);
+      --t-inset: inset 0 1px 0 rgba(255, 252, 244, 0.72), inset 0 -1px 0 rgba(124, 112, 95, 0.34);
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-plan-tier-badge[data-tier="ultra5"],
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-plan-tier-badge[data-tier="ultra5"][data-platinum-preset="warm18k"] {
+      --t-glow: rgba(182, 168, 146, 0.22);
+      --t-badge-bg: linear-gradient(125deg, #ede4d3 0%, #fffdf7 34%, #cfc2ab 68%, #f3ede2 100%);
+      --t-badge-fg: #2e271e;
+      --t-badge-bd: rgba(154, 138, 112, 0.48);
+      --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(154, 138, 112, 0.24);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="ultra5"][data-platinum-preset="pt950"] {
+      --t-glow: rgba(235, 231, 223, 0.24);
+      --t-badge-bg: linear-gradient(125deg, #fffdfb 0%, #ebe7df 30%, #cfc9be 64%, #a8a196 100%);
+      --t-badge-fg: #1b1917;
+      --t-badge-bd: rgba(255, 253, 251, 0.34);
+      --t-inset: inset 0 1px 0 rgba(255, 253, 251, 0.74), inset 0 -1px 0 rgba(168, 161, 150, 0.32);
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-plan-tier-badge[data-tier="ultra5"][data-platinum-preset="pt950"] {
+      --t-glow: rgba(168, 161, 150, 0.18);
+      --t-badge-bg: linear-gradient(125deg, #ebe7df 0%, #fffdfb 35%, #cfc9be 70%, #f5f2ec 100%);
+      --t-badge-fg: #23201c;
+      --t-badge-bd: rgba(140, 134, 124, 0.44);
+      --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.98), inset 0 -1px 0 rgba(140, 134, 124, 0.22);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="ultra5"][data-platinum-preset="champagnePt"] {
+      --t-glow: rgba(211, 190, 155, 0.30);
+      --t-badge-bg: linear-gradient(125deg, #fff9eb 0%, #ede0c8 30%, #d3be9b 64%, #9f8a68 100%);
+      --t-badge-fg: #1d170f;
+      --t-badge-bd: rgba(255, 249, 235, 0.32);
+      --t-inset: inset 0 1px 0 rgba(255, 249, 235, 0.74), inset 0 -1px 0 rgba(159, 138, 104, 0.36);
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-plan-tier-badge[data-tier="ultra5"][data-platinum-preset="champagnePt"] {
+      --t-glow: rgba(186, 162, 120, 0.22);
+      --t-badge-bg: linear-gradient(125deg, #ede0c8 0%, #fff9eb 35%, #d3be9b 70%, #f6ebd4 100%);
+      --t-badge-fg: #261e14;
+      --t-badge-bd: rgba(166, 142, 102, 0.48);
+      --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(166, 142, 102, 0.26);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="ultra20"],
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="ultra20"][data-gold-preset="rose"] {
+      --t-glow: rgba(196, 181, 253, 0.32);
+      --t-badge-bg: linear-gradient(125deg, #f9a8d4 0%, #fde68a 30%, #c4b5fd 68%, #99f6e4 100%);
+      --t-badge-fg: #1b131a;
+      --t-badge-bd: rgba(253, 230, 138, 0.34);
+      --t-inset: inset 0 1px 0 rgba(253, 230, 138, 0.56);
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-plan-tier-badge[data-tier="ultra20"],
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-plan-tier-badge[data-tier="ultra20"][data-gold-preset="rose"] {
+      --t-glow: rgba(190, 62, 108, 0.18);
+      --t-badge-bg: linear-gradient(125deg, #be3e6c 0%, #c67b2e 34%, #7c3aed 68%, #0f8678 100%);
+      --t-badge-fg: #ffffff;
+      --t-badge-bd: rgba(190, 62, 108, 0.34);
+      --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="ultra20"][data-gold-preset="champagne"] {
+      --t-glow: rgba(248, 187, 208, 0.30);
+      --t-badge-bg: linear-gradient(125deg, #ffe4b5 0%, #f8bbd0 34%, #c5cae9 68%, #b2ebf2 100%);
+      --t-badge-fg: #181720;
+      --t-badge-bd: rgba(255, 228, 181, 0.34);
+      --t-inset: inset 0 1px 0 rgba(255, 228, 181, 0.52);
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-plan-tier-badge[data-tier="ultra20"][data-gold-preset="champagne"] {
+      --t-glow: rgba(180, 116, 36, 0.18);
+      --t-badge-bg: linear-gradient(125deg, #b87624 0%, #c84b82 34%, #4f46e5 68%, #0e7490 100%);
+      --t-badge-fg: #ffffff;
+      --t-badge-bd: rgba(180, 116, 36, 0.34);
+      --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="ultra20"][data-gold-preset="neon"] {
+      --t-glow: rgba(56, 189, 248, 0.30);
+      --t-badge-bg: linear-gradient(125deg, #f472b6 0%, #fbbf24 34%, #38bdf8 68%, #a78bfa 100%);
+      --t-badge-fg: #15121d;
+      --t-badge-bd: rgba(251, 191, 36, 0.34);
+      --t-inset: inset 0 1px 0 rgba(251, 191, 36, 0.52);
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-plan-tier-badge[data-tier="ultra20"][data-gold-preset="neon"] {
+      --t-glow: rgba(190, 24, 93, 0.18);
+      --t-badge-bg: linear-gradient(125deg, #be185d 0%, #b45309 34%, #0284c7 68%, #6d28d9 100%);
+      --t-badge-fg: #ffffff;
+      --t-badge-bd: rgba(190, 24, 93, 0.34);
+      --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="ultra5"]::before,
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="ultra20"]::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(118deg, rgba(255, 250, 240, 0.24) 0 1px, transparent 1px 3px);
+      pointer-events: none;
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge::after {
+      content: "";
+      position: absolute;
+      top: -40%;
+      left: -65%;
+      width: 48%;
+      height: 180%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.82), transparent);
+      transform: skewX(-24deg);
+      opacity: 0;
+      pointer-events: none;
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge:hover::after {
+      animation: ag-ph-metal-glint 740ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes ag-ph-metal-glint {
+      0% { left: -65%; opacity: 0; }
+      24% { opacity: 0.96; }
+      100% { left: 138%; opacity: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge:hover::after {
+        animation: none !important;
+      }
     }
     /* 套餐价格卡：迁入个人用量主页的真实订阅价（地区参考价矩阵 + 实付覆盖） */
     #${PROFILE_HOME_PAGE_ID} .ag-ph-plan-price-row {
@@ -2948,6 +3182,10 @@
       flex-wrap: wrap;
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-card-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
       font-size: 13.5px;
       font-weight: 600;
       color: var(--foreground, #f4f4f6);
@@ -7835,7 +8073,115 @@
       };
     }
 
-    function renderProfilePlanPriceCard(copyText) {
+    function resolveProfileTierContext(acc, planStatusInput) {
+      const core = typeof globalThis !== 'undefined' ? globalThis.__AGContextMeterCore : null;
+      const redesign = typeof globalThis !== 'undefined' ? globalThis.AGPlanPageRedesign : null;
+      let ps = planStatusInput;
+      if (!ps && typeof deps.getPlanStatus === 'function') {
+        try { ps = deps.getPlanStatus(); } catch { ps = null; }
+      }
+      const accEmail = String(acc?.email || '').trim().toLowerCase();
+      const psEmail = String(ps?.email || '').trim().toLowerCase();
+      const useGlobalPlan = Boolean(
+        ps && (
+          !acc
+          || acc.isActive
+          || profileAccountScope === 'all'
+          || (accEmail && psEmail && accEmail === psEmail)
+        )
+      );
+      const effectivePs = useGlobalPlan ? ps : null;
+      let meta = null;
+      if (redesign && typeof redesign.resolveAccountVisualTierMeta === 'function') {
+        meta = redesign.resolveAccountVisualTierMeta(acc, effectivePs, core);
+      } else {
+        const raw = [
+          effectivePs?.planTierOverride && effectivePs.planTierOverride !== 'auto' ? effectivePs.planTierOverride : '',
+          effectivePs?.tierSpecKey,
+          effectivePs?.tierKey,
+          effectivePs?.tierName,
+          acc?.planLabel,
+          acc?.tierName,
+          acc?.tierCode
+        ].filter(Boolean).join(' ').toLowerCase();
+        const mult = Number(effectivePs?.multiplier ?? acc?.multiplier);
+        if (raw.includes('ultra') && (/\b20x\b|20\s*倍/.test(raw) || mult === 20)) {
+          meta = { specKey: 'ultra_20x', visualTier: 'ultra20', badgeLabel: '20x ULTRA', fullLabel: 'Google AI Ultra 20x', isPaid: true, unknown: false };
+        } else if (raw.includes('ultra') && (/\b5x\b|5\s*倍/.test(raw) || mult === 5)) {
+          meta = { specKey: 'ultra_5x', visualTier: 'ultra5', badgeLabel: '5x ULTRA', fullLabel: 'Google AI Ultra 5x', isPaid: true, unknown: false };
+        } else if (raw.includes('ultra')) {
+          meta = { specKey: 'ultra', visualTier: 'ultra5', badgeLabel: 'ULTRA', fullLabel: 'Google AI Ultra', isPaid: true, unknown: false };
+        } else if (/\bplus\b/.test(raw)) {
+          meta = { specKey: 'plus', visualTier: 'pro', badgeLabel: 'PLUS', fullLabel: 'Google AI Plus', isPaid: true, unknown: false };
+        } else if (/\bpro\b/.test(raw)) {
+          meta = { specKey: 'pro', visualTier: 'pro', badgeLabel: '1x PRO', fullLabel: 'Google AI Pro', isPaid: true, unknown: false };
+        } else if (raw.includes('free') || raw.includes('standard')) {
+          meta = { specKey: 'free', visualTier: 'free', badgeLabel: 'FREE', fullLabel: 'Free', isPaid: false, unknown: false };
+        } else {
+          meta = { specKey: 'unknown', visualTier: 'unknown', badgeLabel: '', fullLabel: '', isPaid: false, unknown: true };
+        }
+      }
+      const rawPrefs = (typeof redesign?.getLatestPlanUiPrefs === 'function' ? redesign.getLatestPlanUiPrefs() : null)
+        || ps?.planUiPrefs
+        || {};
+      const prefs = typeof redesign?.normalizePlanUiPrefs === 'function'
+        ? redesign.normalizePlanUiPrefs(rawPrefs)
+        : {
+          platinumPreset: ['warm18k', 'pt950', 'champagnePt'].includes(rawPrefs.platinumPreset) ? rawPrefs.platinumPreset : 'warm18k',
+          goldPreset: ['rose', 'champagne', 'neon'].includes(rawPrefs.goldPreset) ? rawPrefs.goldPreset : 'rose'
+        };
+      return { meta, prefs };
+    }
+
+    function applyProfileMetallicBadge(node, meta, prefs, fallbackLabel) {
+      if (!node) return;
+      if (meta && !meta.unknown && meta.badgeLabel) {
+        node.classList?.add?.('ag-pt-tier-badge', 'ag-plan-tier-badge');
+        node.setAttribute?.('data-tier', meta.visualTier);
+        node.setAttribute?.('data-tier-badge', meta.visualTier);
+        node.setAttribute?.('data-plan-spec', meta.specKey);
+        node.setAttribute?.('data-platinum-preset', prefs?.platinumPreset || 'warm18k');
+        node.setAttribute?.('data-gold-preset', prefs?.goldPreset || 'rose');
+        node.textContent = meta.badgeLabel;
+        node.title = meta.fullLabel || fallbackLabel || meta.badgeLabel;
+      } else {
+        node.classList?.remove?.('ag-pt-tier-badge', 'ag-plan-tier-badge');
+        node.removeAttribute?.('data-tier');
+        node.removeAttribute?.('data-tier-badge');
+        node.removeAttribute?.('data-plan-spec');
+        node.removeAttribute?.('data-platinum-preset');
+        node.removeAttribute?.('data-gold-preset');
+        if (fallbackLabel) node.textContent = fallbackLabel;
+      }
+    }
+
+    function syncProfileHeroTierPresentation(planStatusInput) {
+      if (disposed || !profileEl || !profileActive) return false;
+      const ledgerDeps = fetchedTokenHistoryCache && !deps.tokenData
+        ? { ...deps, tokenData: fetchedTokenHistoryCache }
+        : deps;
+      const ledger = resolveUnifiedLedgerSnapshot(ledgerDeps, {
+        dateRange: 'all',
+        source: profileSourceFilter,
+        accountScope: profileAccountScope
+      });
+      const { meta, prefs } = resolveProfileTierContext(ledger.account || null, planStatusInput);
+      const ringEl = profileEl.querySelector?.('[data-ag-ph-avatar-ring="true"]');
+      if (ringEl) {
+        const showRing = Boolean(meta && meta.isPaid);
+        ringEl.classList?.toggle?.('is-paid-ring', showRing);
+        ringEl.setAttribute?.('data-paid-ring', showRing ? 'true' : 'false');
+      }
+      const heroPill = profileEl.querySelector?.('[data-om-ph-hero-tier-badge="true"]')
+        || profileEl.querySelector?.('.ag-ph-handle .ag-ph-plan-pill');
+      if (heroPill && meta && !meta.unknown && meta.badgeLabel) {
+        applyProfileMetallicBadge(heroPill, meta, prefs, meta.fullLabel);
+      }
+      return true;
+    }
+
+    function renderProfilePlanPriceCard(copyText, opts = {}) {
+      const standalonePlanTab = Boolean(opts && opts.standalonePlanTab);
       const load = () => {
         try {
           return typeof deps.getPlanStatus === 'function' ? deps.getPlanStatus() : null;
@@ -7855,22 +8201,19 @@
         queueMicrotask(() => {
           if (!planEditorMount.isConnected) return;
           destroyProfilePlanEditor();
-          profilePlanEditorCtrl = deps.mountPlanEditor(planEditorMount);
+          profilePlanEditorCtrl = deps.mountPlanEditor(planEditorMount, { defaultExpanded: standalonePlanTab });
         });
         card.__agPlanEditorMount = planEditorMount;
       }
       card.setAttribute('data-plan-mode', model.priceMode);
       card.setAttribute('data-plan-tag', model.tagKey);
       if (model.tierKey) card.setAttribute('data-plan-tier', model.tierKey);
-      try {
-        const redesignApi = typeof globalThis !== 'undefined' ? globalThis.AGPlanPageRedesign : null;
-        if (redesignApi && typeof redesignApi.resolveVisualTierMeta === 'function') {
-          const vm = redesignApi.resolveVisualTierMeta(model.plan, model.core);
-          card.setAttribute('data-tier', vm.visualTier);
-          card.setAttribute('data-platinum-preset', model.plan?.planUiPrefs?.platinumPreset || 'warm18k');
-          card.setAttribute('data-gold-preset', model.plan?.planUiPrefs?.goldPreset || 'rose');
-        }
-      } catch { }
+      const tierCtx = resolveProfileTierContext(null, model.plan);
+      if (tierCtx.meta && !tierCtx.meta.unknown) {
+        card.setAttribute('data-tier', tierCtx.meta.visualTier);
+        card.setAttribute('data-platinum-preset', tierCtx.prefs.platinumPreset);
+        card.setAttribute('data-gold-preset', tierCtx.prefs.goldPreset);
+      }
 
       const hdr = doc.createElement('div');
       hdr.className = 'ag-ph-card-hdr';
@@ -7880,7 +8223,7 @@
       const planPill = doc.createElement('span');
       planPill.className = 'ag-ph-plan-pill';
       planPill.setAttribute('data-om-ph-plan-pill', 'true');
-      planPill.textContent = model.tierName;
+      applyProfileMetallicBadge(planPill, tierCtx.meta, tierCtx.prefs, model.tierName);
       titleWrap.appendChild(planPill);
       const toggle = doc.createElement('button');
       toggle.type = 'button';
@@ -8061,36 +8404,30 @@
      */
     function syncProfilePlanPriceCard() {
       if (disposed || !profileEl || !profileActive) return false;
-      const card = profileEl.querySelector?.('[data-om-ph-plan-price="true"]');
-      if (!card) return false;
-      const copyText = getInsightsCopy(lang);
       let planStatus = null;
       try {
         planStatus = typeof deps.getPlanStatus === 'function' ? deps.getPlanStatus() : null;
       } catch {
         planStatus = null;
       }
+      syncProfileHeroTierPresentation(planStatus);
+      const card = profileEl.querySelector?.('[data-om-ph-plan-price="true"]');
+      if (!card) return true;
+      const copyText = getInsightsCopy(lang);
       const model = buildPlanPriceModel(planStatus, copyText);
       card.setAttribute('data-plan-mode', model.priceMode);
       card.setAttribute('data-plan-tag', model.tagKey);
       if (model.tierKey) card.setAttribute('data-plan-tier', model.tierKey);
       else card.removeAttribute('data-plan-tier');
-      try {
-        const redesignApi = typeof globalThis !== 'undefined' ? globalThis.AGPlanPageRedesign : null;
-        if (redesignApi && typeof redesignApi.resolveVisualTierMeta === 'function') {
-          const vm = redesignApi.resolveVisualTierMeta(model.plan, model.core);
-          card.setAttribute('data-tier', vm.visualTier);
-          card.setAttribute('data-platinum-preset', model.plan?.planUiPrefs?.platinumPreset || 'warm18k');
-          card.setAttribute('data-gold-preset', model.plan?.planUiPrefs?.goldPreset || 'rose');
-        }
-      } catch { }
+      const tierCtx = resolveProfileTierContext(null, model.plan);
+      if (tierCtx.meta && !tierCtx.meta.unknown) {
+        card.setAttribute('data-tier', tierCtx.meta.visualTier);
+        card.setAttribute('data-platinum-preset', tierCtx.prefs.platinumPreset);
+        card.setAttribute('data-gold-preset', tierCtx.prefs.goldPreset);
+      }
 
       const pill = card.querySelector?.('[data-om-ph-plan-pill="true"]');
-      if (pill) pill.textContent = model.tierName;
-      const heroPill = profileEl.querySelector?.('.ag-ph-handle .ag-ph-plan-pill');
-      if (heroPill && model.tierName && !/^unknown$/i.test(model.tierName)) {
-        heroPill.textContent = model.tierName;
-      }
+      if (pill) applyProfileMetallicBadge(pill, tierCtx.meta, tierCtx.prefs, model.tierName);
 
       const priceVal = card.querySelector?.('[data-om-ph-plan-price-val="true"]');
       if (priceVal) {
@@ -8232,6 +8569,41 @@
         return;
       }
 
+      // 套餐设置子页就地增量更新：后台刷新时绝不销毁重建套餐编辑器门户与 3D 滚轮浮层
+      const existingPlanMount = profileSubtab === 'plan'
+        && prevSubtab === 'plan'
+        && prevLang === lang
+        && profilePlanEditorCtrl
+        && profileEl.querySelector?.('[data-om-ph-plan-price="true"]');
+      if (existingPlanMount) {
+        const coreUpdates = [
+          ['totalTokens', formatCompactCount(metrics.totalTokens)],
+          ['peakTokens', formatCompactCount(metrics.peakTokens)],
+          ['longestTask', metrics.longestTaskLabel],
+          ['longestStreak', `${metrics.longestStreakDays} ${copy.profileStreakUnit}`],
+          ['currentStreak', `${metrics.currentStreakDays} ${copy.profileStreakUnit}`]
+        ];
+        for (const [k, val] of coreUpdates) {
+          const valNode = profileEl.querySelector?.(`[data-stat-key="${k}"] .ag-ph-stat-val`);
+          if (valNode) valNode.textContent = val;
+        }
+        lastProfileRenderSig = [
+          lang,
+          profileSubtab,
+          profileSourceFilter,
+          profileAccountScope,
+          profileHeatmapRange,
+          profileHeatmapMode,
+          ledger.summary.totalTokens || 0,
+          ledger.summary.sessionCount || 0,
+          ledger.todayStr || '',
+          todayTokEarly || 0,
+          Object.keys(ledger.allDailyMap || {}).length
+        ].join('|');
+        syncProfilePlanPriceCard();
+        return;
+      }
+
       // 切离缓存子页或整页重绘：先卸掉上一轮挂上的主题下拉菜单、缓存记录表格与套餐设置，再按当前子页决定是否重新挂载
       closeThemedSelectMenu({ skipPendingRerender: true });
       destroyProfileCacheRecords();
@@ -8349,6 +8721,15 @@
         ? acc.profilePictureUrl.trim()
         : '';
 
+      const heroTierCtx = resolveProfileTierContext(acc);
+      const showPaidRing = Boolean(heroTierCtx.meta && heroTierCtx.meta.isPaid);
+      const avatarRing = doc.createElement('div');
+      avatarRing.className = `ag-ph-avatar-ring${showPaidRing ? ' is-paid-ring' : ''}`;
+      avatarRing.setAttribute('data-ag-ph-avatar-ring', 'true');
+      avatarRing.setAttribute('data-paid-ring', showPaidRing ? 'true' : 'false');
+      const avatarRingGap = doc.createElement('div');
+      avatarRingGap.className = 'ag-ph-avatar-ring-gap';
+
       const avatarBox = doc.createElement('div');
       avatarBox.className = 'ag-ph-avatar';
       avatarBox.setAttribute('data-ag-ph-avatar', 'true');
@@ -8362,6 +8743,9 @@
         avatarBox.style.background = 'linear-gradient(135deg, var(--ag-host-accent, var(--primary, #3274f6)), #2563eb)';
         avatarBox.textContent = (displayName[0] || 'A').toUpperCase();
       }
+      avatarRingGap.appendChild(avatarBox);
+      avatarRing.appendChild(avatarRingGap);
+
       const nameEl = doc.createElement('h1');
       nameEl.className = 'ag-ph-name';
       nameEl.textContent = displayName;
@@ -8370,13 +8754,22 @@
       const emailSpan = doc.createElement('span');
       emailSpan.textContent = displayEmail;
       handleEl.appendChild(emailSpan);
-      if (planLabel && !/^unknown$/i.test(planLabel)) {
-        const pill = doc.createElement('span');
+      const hasKnownTier = Boolean(heroTierCtx.meta && !heroTierCtx.meta.unknown && heroTierCtx.meta.badgeLabel);
+      if (hasKnownTier || (planLabel && !/^unknown$/i.test(planLabel))) {
+        const pill = doc.createElement('button');
+        pill.type = 'button';
         pill.className = 'ag-ph-plan-pill';
-        pill.textContent = planLabel;
+        pill.setAttribute('data-om-ph-hero-tier-badge', 'true');
+        applyProfileMetallicBadge(pill, heroTierCtx.meta, heroTierCtx.prefs, planLabel);
+        pill.addEventListener('click', () => {
+          if (profileSubtab !== 'plan') {
+            profileSubtab = 'plan';
+            renderProfileHome();
+          }
+        });
         handleEl.appendChild(pill);
       }
-      hero.appendChild(avatarBox);
+      hero.appendChild(avatarRing);
       hero.appendChild(nameEl);
       hero.appendChild(handleEl);
       shell.appendChild(hero);
@@ -8414,7 +8807,7 @@
       const subTabs = doc.createElement('div');
       subTabs.className = 'ag-ph-seg';
       subTabs.setAttribute('data-om-ph-subtabs', 'true');
-      for (const sk of ['tokens', 'models', 'cost', 'requests', 'cache']) {
+      for (const sk of ['tokens', 'models', 'cost', 'requests', 'cache', 'plan']) {
         const b = doc.createElement('button');
         b.type = 'button';
         b.className = 'ag-ph-seg-btn';
@@ -8604,6 +8997,12 @@
           rCard.appendChild(list);
         }
         shell.appendChild(rCard);
+      } else if (profileSubtab === 'plan') {
+        // 独立子页签「套餐设置」：完整承载套餐价格与 AI 订阅与额度详情大卡片（默认展开，无需二次折叠）
+        const planWrap = doc.createElement('div');
+        planWrap.setAttribute('data-om-ph-subview', 'plan');
+        planWrap.appendChild(renderProfilePlanPriceCard(copy, { standalonePlanTab: true }));
+        shell.appendChild(planWrap);
       } else {
         // ============================================================
         // 主子页：Token 统计（完整迁移 4–12 项）
@@ -8640,9 +9039,6 @@
           periodGrid.appendChild(pc);
         }
         shell.appendChild(periodGrid);
-
-        // 迁移项 (4)：套餐价格卡（真实订阅价：地区参考价矩阵 / 实付覆盖 / 0.9.3 价格口径还原）
-        shell.appendChild(renderProfilePlanPriceCard(copy));
 
         // 迁移项 (8)+(9)：Token 活动热力图（严格左起 + 5 档视图 + 全格点击锁定当日明细 + 5 档色阶自定义）
         const heatCard = doc.createElement('div');
@@ -9053,15 +9449,16 @@
     function openProfileHome(detail = null) {
       if (disposed || !doc || !profileEnabled) return { active: false, disabled: !profileEnabled };
       profileAccountScope = resolveProfileOpenAccountScope(detail);
-      const reqSubtab = String(detail?.subtab || '').trim();
-      if (reqSubtab === 'tokens' || reqSubtab === 'models' || reqSubtab === 'cost' || reqSubtab === 'requests' || reqSubtab === 'cache') {
+      const reqSubtabRaw = String(detail?.subtab || '').trim();
+      const reqSubtab = reqSubtabRaw === 'plan-settings' ? 'plan' : reqSubtabRaw;
+      if (reqSubtab === 'tokens' || reqSubtab === 'models' || reqSubtab === 'cost' || reqSubtab === 'requests' || reqSubtab === 'cache' || reqSubtab === 'plan') {
         profileSubtab = reqSubtab;
       }
       const section = detail?.section;
-      // 顶栏用量二级的「缓存记录」落到独立子页；费用编辑落到 tokens 主页
+      // 顶栏用量二级的「缓存记录」落到独立子页；套餐配置入口统一落到「套餐设置」独立子页
       if (section === 'cache') profileSubtab = 'cache';
-      if (section === 'plan-price') {
-        profileSubtab = 'tokens';
+      if (section === 'plan-price' || section === 'plan') {
+        profileSubtab = 'plan';
         if (detail?.expandPlanEditor !== false) profilePlanExpanded = true;
       }
       if (section === 'trend') profileHeatmapRange = 'week';
@@ -9186,6 +9583,11 @@
     const onOpenProfileHomeEvent = (ev) => {
       if (disposed) return;
       openProfileHome(ev?.detail || null);
+    };
+
+    const onPlanMaterialChangeEvent = () => {
+      if (disposed || !profileActive) return;
+      try { syncProfilePlanPriceCard(); } catch { }
     };
 
     const onOpenContextDetailsEvent = (ev) => {
@@ -9373,6 +9775,7 @@
       win?.addEventListener?.('resize', onWindowResize);
       win?.addEventListener?.('ag-open-profile-home', onOpenProfileHomeEvent);
       win?.addEventListener?.('ag-open-context-details', onOpenContextDetailsEvent);
+      win?.addEventListener?.('ag-plan-material-change', onPlanMaterialChangeEvent);
       registerGlobalViewsBridge();
     }
 
@@ -9596,6 +9999,7 @@
         win?.removeEventListener?.('resize', onWindowResize);
         win?.removeEventListener?.('ag-open-profile-home', onOpenProfileHomeEvent);
         win?.removeEventListener?.('ag-open-context-details', onOpenContextDetailsEvent);
+        win?.removeEventListener?.('ag-plan-material-change', onPlanMaterialChangeEvent);
         globalListenersBound = false;
       }
       try { (sidebarRowEl || sidebarBtnEl)?.remove?.(); } catch { }

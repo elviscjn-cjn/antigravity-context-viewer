@@ -64,6 +64,7 @@ function createSidebarAccountController(deps = {}) {
   let mountedOk = false;
   let outsideClickHandler = null;
   let keydownHandler = null;
+  let planMaterialChangeHandler = null;
   let lastFocusBeforeDispose = false;
   let pillReady = false;
   let activeHoverEl = null;
@@ -112,8 +113,41 @@ function createSidebarAccountController(deps = {}) {
     return false;
   }
 
-  function normalizePlanBadge(acc, quotaView = null) {
+  function resolvePlanMaterialPrefs(st) {
+    const redesign = typeof globalThis !== 'undefined' ? globalThis.AGPlanPageRedesign : null;
+    const raw = st?.planUiPrefs
+      || st?.planStatus?.planUiPrefs
+      || (typeof redesign?.getLatestPlanUiPrefs === 'function' ? redesign.getLatestPlanUiPrefs() : null)
+      || {};
+    if (typeof redesign?.normalizePlanUiPrefs === 'function') {
+      return redesign.normalizePlanUiPrefs(raw);
+    }
+    const plat = ['warm18k', 'pt950', 'champagnePt'].includes(raw.platinumPreset) ? raw.platinumPreset : 'warm18k';
+    const gold = ['rose', 'champagne', 'neon'].includes(raw.goldPreset) ? raw.goldPreset : 'rose';
+    return { platinumPreset: plat, goldPreset: gold };
+  }
+
+  function normalizePlanBadge(acc, quotaView = null, planStatus = null) {
+    const redesign = typeof globalThis !== 'undefined' ? globalThis.AGPlanPageRedesign : null;
+    const core = typeof globalThis !== 'undefined' ? globalThis.__AGContextMeterCore : null;
+    if (redesign && typeof redesign.resolveAccountVisualTierMeta === 'function') {
+      const meta = redesign.resolveAccountVisualTierMeta(acc, planStatus, core);
+      if (meta && !meta.unknown && meta.badgeLabel) {
+        return {
+          text: meta.badgeLabel,
+          fullText: meta.fullLabel || meta.badgeLabel,
+          isUltra: meta.visualTier === 'ultra5' || meta.visualTier === 'ultra20',
+          unknown: false,
+          visualTier: meta.visualTier,
+          specKey: meta.specKey,
+          isPaid: Boolean(meta.isPaid),
+          meta
+        };
+      }
+    }
+
     const code = String(acc?.tierCode || quotaView?.planTierKey || '').trim().toUpperCase();
+    const mult = Number(acc?.multiplier ?? acc?.planMultiplier ?? planStatus?.multiplier);
     const raw = String(
       acc?.planLabel
       || acc?.tierName
@@ -122,21 +156,52 @@ function createSidebarAccountController(deps = {}) {
       || quotaView?.planTierName
       || ''
     ).trim();
-    if (code === 'ULTRA' || raw.toLowerCase().includes('ultra')) {
-      return { text: 'Google AI Ultra', fullText: 'Google AI Ultra', isUltra: true, unknown: false };
+    const low = raw.toLowerCase();
+    if (code === 'ULTRA' || low.includes('ultra')) {
+      if (/\b20x\b|20\s*倍/.test(low) || mult === 20) {
+        return { text: '20x ULTRA', fullText: 'Google AI Ultra 20x', isUltra: true, unknown: false, visualTier: 'ultra20', specKey: 'ultra_20x', isPaid: true };
+      }
+      if (/\b5x\b|5\s*倍/.test(low) || mult === 5) {
+        return { text: '5x ULTRA', fullText: 'Google AI Ultra 5x', isUltra: true, unknown: false, visualTier: 'ultra5', specKey: 'ultra_5x', isPaid: true };
+      }
+      return { text: 'ULTRA', fullText: 'Google AI Ultra', isUltra: true, unknown: false, visualTier: 'ultra5', specKey: 'ultra', isPaid: true };
     }
-    if (code === 'PRO' || raw.toLowerCase().includes('pro')) {
-      // 用户侧栏胶囊右侧空间紧凑，Google AI Pro 精简显示为 Pro，账号信息与详情卡保留完整套餐名
-      return { text: 'Pro', fullText: 'Google AI Pro', isUltra: false, unknown: false };
+    if (code === 'PLUS' || /\bplus\b/.test(low)) {
+      return { text: 'PLUS', fullText: 'Google AI Plus', isUltra: false, unknown: false, visualTier: 'pro', specKey: 'plus', isPaid: true };
     }
-    if (code === 'FREE' || raw.toLowerCase().includes('free') || raw.toLowerCase().includes('standard')) {
-      return { text: 'Free', fullText: 'Free', isUltra: false, unknown: false };
+    if (code === 'PRO' || /\bpro\b/.test(low)) {
+      return { text: '1x PRO', fullText: 'Google AI Pro', isUltra: false, unknown: false, visualTier: 'pro', specKey: 'pro', isPaid: true };
+    }
+    if (code === 'FREE' || low.includes('free') || low.includes('standard')) {
+      return { text: 'FREE', fullText: 'Free', isUltra: false, unknown: false, visualTier: 'free', specKey: 'free', isPaid: false };
     }
     if (!raw || raw === '未知' || /^unknown$/i.test(raw)) {
       const unk = t('sidebarAccount.planUnknown');
-      return { text: unk, fullText: unk, isUltra: false, unknown: true };
+      return { text: unk, fullText: unk, isUltra: false, unknown: true, visualTier: 'unknown', specKey: 'unknown', isPaid: false };
     }
-    return { text: raw, fullText: raw, isUltra: false, unknown: false };
+    return { text: raw, fullText: raw, isUltra: false, unknown: false, visualTier: 'unknown', specKey: 'unknown', isPaid: false };
+  }
+
+  function applySidebarPlanBadge(node, planInfo, matPrefs) {
+    if (!node) return;
+    node.textContent = planInfo.text || '';
+    node.title = planInfo.fullText || planInfo.text || '';
+    const hasTier = Boolean(planInfo && !planInfo.unknown && planInfo.visualTier && planInfo.visualTier !== 'unknown');
+    if (hasTier) {
+      node.className = `sa-plan ag-pt-tier-badge ag-plan-tier-badge${planInfo.isUltra ? ' is-ultra' : ''}`;
+      node.setAttribute?.('data-tier', planInfo.visualTier);
+      node.setAttribute?.('data-tier-badge', planInfo.visualTier);
+      node.setAttribute?.('data-plan-spec', planInfo.specKey || planInfo.visualTier);
+      node.setAttribute?.('data-platinum-preset', matPrefs.platinumPreset || 'warm18k');
+      node.setAttribute?.('data-gold-preset', matPrefs.goldPreset || 'rose');
+    } else {
+      node.className = `sa-plan${planInfo.isUltra ? ' is-ultra' : ''}`;
+      node.removeAttribute?.('data-tier');
+      node.removeAttribute?.('data-tier-badge');
+      node.removeAttribute?.('data-plan-spec');
+      node.removeAttribute?.('data-platinum-preset');
+      node.removeAttribute?.('data-gold-preset');
+    }
   }
 
   /**
@@ -471,7 +536,105 @@ function createSidebarAccountController(deps = {}) {
     return true;
   }
 
+  function buildFallbackTierBadgeCss() {
+    return `
+.ag-plan-tier-badge[data-tier="free"] {
+  --t-glow: rgba(148, 163, 184, 0.14);
+  --t-badge-bg: linear-gradient(135deg, #3b404c 0%, #525866 100%);
+  --t-badge-fg: #f4f4f7;
+  --t-badge-bd: rgba(148, 163, 184, 0.28);
+  --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+:host([data-theme="light"]) .ag-plan-tier-badge[data-tier="free"],
+:host([data-panel-tone="light"]) .ag-plan-tier-badge[data-tier="free"] {
+  --t-glow: rgba(100, 107, 122, 0.10);
+  --t-badge-bg: linear-gradient(135deg, #e2e6ef 0%, #cbd2e0 100%);
+  --t-badge-fg: #333b4a;
+  --t-badge-bd: rgba(100, 107, 122, 0.28);
+  --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.94);
+}
+.ag-plan-tier-badge[data-tier="pro"] {
+  --t-glow: rgba(99, 102, 241, 0.30);
+  --t-badge-bg: linear-gradient(135deg, #3b82f6 0%, #6366f1 40%, #a78bfa 80%, #c4b5fd 100%);
+  --t-badge-fg: #ffffff;
+  --t-badge-bd: rgba(196, 181, 253, 0.30);
+  --t-inset: inset 0 1px 0 rgba(196, 181, 253, 0.42);
+}
+:host([data-theme="light"]) .ag-plan-tier-badge[data-tier="pro"],
+:host([data-panel-tone="light"]) .ag-plan-tier-badge[data-tier="pro"] {
+  --t-glow: rgba(79, 70, 229, 0.18);
+  --t-badge-bg: linear-gradient(135deg, #2563eb 0%, #4f46e5 50%, #7c3aed 100%);
+  --t-badge-fg: #ffffff;
+  --t-badge-bd: rgba(99, 102, 241, 0.32);
+  --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+.ag-plan-tier-badge[data-tier="ultra5"],
+.ag-plan-tier-badge[data-tier="ultra5"][data-platinum-preset="warm18k"] {
+  --t-glow: rgba(236, 224, 200, 0.28);
+  --t-badge-bg: linear-gradient(125deg, #fffdf7 0%, #f3ede2 26%, #ddd2be 50%, #b6a892 76%, #7c705f 100%);
+  --t-badge-fg: #1c1812;
+  --t-badge-bd: rgba(255, 252, 244, 0.34);
+  --t-inset: inset 0 1px 0 rgba(255, 252, 244, 0.72), inset 0 -1px 0 rgba(124, 112, 95, 0.34);
+}
+:host([data-theme="light"]) .ag-plan-tier-badge[data-tier="ultra5"],
+:host([data-panel-tone="light"]) .ag-plan-tier-badge[data-tier="ultra5"] {
+  --t-glow: rgba(182, 168, 146, 0.22);
+  --t-badge-bg: linear-gradient(125deg, #ede4d3 0%, #fffdf7 34%, #cfc2ab 68%, #f3ede2 100%);
+  --t-badge-fg: #2e271e;
+  --t-badge-bd: rgba(154, 138, 112, 0.48);
+  --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(154, 138, 112, 0.24);
+}
+.ag-plan-tier-badge[data-tier="ultra20"],
+.ag-plan-tier-badge[data-tier="ultra20"][data-gold-preset="rose"] {
+  --t-glow: rgba(196, 181, 253, 0.32);
+  --t-badge-bg: linear-gradient(125deg, #f9a8d4 0%, #fde68a 30%, #c4b5fd 68%, #99f6e4 100%);
+  --t-badge-fg: #1b131a;
+  --t-badge-bd: rgba(253, 230, 138, 0.34);
+  --t-inset: inset 0 1px 0 rgba(253, 230, 138, 0.56);
+}
+:host([data-theme="light"]) .ag-plan-tier-badge[data-tier="ultra20"],
+:host([data-panel-tone="light"]) .ag-plan-tier-badge[data-tier="ultra20"] {
+  --t-glow: rgba(190, 62, 108, 0.18);
+  --t-badge-bg: linear-gradient(125deg, #be3e6c 0%, #c67b2e 34%, #7c3aed 68%, #0f8678 100%);
+  --t-badge-fg: #ffffff;
+  --t-badge-bd: rgba(190, 62, 108, 0.34);
+  --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+.ag-plan-tier-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--t-badge-bd, transparent);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--t-badge-bg);
+  color: var(--t-badge-fg);
+  box-shadow: var(--t-inset), 0 2px 10px var(--t-glow);
+}
+.ag-plan-tier-badge[data-tier="ultra5"]::before,
+.ag-plan-tier-badge[data-tier="ultra20"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(118deg, rgba(255, 250, 240, 0.24) 0 1px, transparent 1px 3px);
+  pointer-events: none;
+}
+`;
+  }
+
   function buildStyles() {
+    const redesign = typeof globalThis !== 'undefined' ? globalThis.AGPlanPageRedesign : null;
+    const sharedTierBadgeCss = redesign && typeof redesign.buildMetallicTierBadgeCss === 'function'
+      ? redesign.buildMetallicTierBadgeCss({
+        scope: '',
+        lightScope: ':host([data-theme="light"]), :host([data-panel-tone="light"])'
+      })
+      : buildFallbackTierBadgeCss();
     return `
 :host {
   display: block;
@@ -770,6 +933,19 @@ function createSidebarAccountController(deps = {}) {
 .sa-plan.is-ultra {
   background: var(--sa-ultra-bg);
   color: var(--sa-ultra-text);
+}
+${sharedTierBadgeCss}
+.sa-plan.ag-plan-tier-badge {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  padding: 1.5px 6px;
+  line-height: 1.25;
+  max-width: 82px;
+  background: var(--t-badge-bg);
+  color: var(--t-badge-fg);
+  border: 1px solid var(--t-badge-bd, transparent);
+  box-shadow: var(--t-inset), 0 1px 6px var(--t-glow);
 }
 /* 双弧模型额度圆环按钮（展开态紧贴套餐徽章右侧，折叠态位于头像上方，对齐 Codex 录屏视觉与交互） */
 .sa-quota-ring-btn {
@@ -2242,9 +2418,12 @@ function createSidebarAccountController(deps = {}) {
     lastActiveAccountId = activeIdNow;
 
     const quotaView = st.quotaView || null;
+    const planStatus = st.planStatus || null;
+    const matPrefs = resolvePlanMaterialPrefs(st);
     if (st.lang) lastLang = String(st.lang);
     const dualQuota = resolveDualWindowQuota(activeAcc, quotaView);
     lastDualQuota = dualQuota;
+    const planInfo = activeAcc ? normalizePlanBadge(activeAcc, quotaView, planStatus) : { text: '', fullText: '', isUltra: false, unknown: true, visualTier: 'unknown', specKey: 'unknown', isPaid: false };
 
     const sig = JSON.stringify({
       menuOpen,
@@ -2259,6 +2438,7 @@ function createSidebarAccountController(deps = {}) {
       hasFeedbackAction: Boolean(lastActionFeedbackAction),
       lang: t('sidebarAccount.quickSwitch'),
       uiLang: lastLang,
+      planBadge: [planInfo.text, planInfo.visualTier, planInfo.specKey, matPrefs.platinumPreset, matPrefs.goldPreset],
       dualQuota: [
         dualQuota.hasAny,
         dualQuota.pct5h,
@@ -2292,7 +2472,6 @@ function createSidebarAccountController(deps = {}) {
     const activeDisplayEmail = formatAccountEmailForDisplay(activeAcc, hideEmail);
     const dispName = activeAcc?.name || activeDisplayEmail || t('sidebarAccount.unsigned');
     const dispSub = activeAcc ? activeDisplayEmail : t('sidebarAccount.clickToSignIn');
-    const planInfo = activeAcc ? normalizePlanBadge(activeAcc, quotaView) : { text: '', fullText: '', isUltra: false, unknown: true };
     lastPlanInfo = planInfo;
 
     renderAvatarNode(avatarEl, avatarTxt, activeAcc);
@@ -2324,9 +2503,7 @@ function createSidebarAccountController(deps = {}) {
     if (nameEl) nameEl.textContent = dispName;
     if (planEl) {
       planEl.hidden = !planInfo.text;
-      planEl.textContent = planInfo.text;
-      planEl.title = planInfo.fullText || planInfo.text;
-      planEl.className = `sa-plan${planInfo.isUltra ? ' is-ultra' : ''}`;
+      applySidebarPlanBadge(planEl, planInfo, matPrefs);
     }
     if (quotaRingEl) {
       const qStrings = getQuotaUiStrings(lastLang);
@@ -2446,16 +2623,18 @@ function createSidebarAccountController(deps = {}) {
         hideEmail,
         switchingEmail: switchingEmail || '',
         busy,
+        matPrefs: [matPrefs.platinumPreset, matPrefs.goldPreset],
         emptyTxt: t('sidebarAccount.emptyAccounts'),
         items: accounts.map((acc) => {
           const qInfo = resolveCompactQuotaHint(acc);
-          const pInfo = normalizePlanBadge(acc);
+          const pInfo = normalizePlanBadge(acc, acc.isActive ? quotaView : null, acc.isActive ? planStatus : null);
           return [
             acc.accountId || acc.email || '',
             acc.email || '',
             acc.maskedEmail || '',
             acc.name || '',
             pInfo.text || '',
+            pInfo.visualTier || '',
             Boolean(acc.isActive),
             Boolean(acc.suspended),
             Boolean(acc.hasRefreshToken),
@@ -2513,11 +2692,10 @@ function createSidebarAccountController(deps = {}) {
             const accDispEmail = formatAccountEmailForDisplay(acc, hideEmail);
             nm.textContent = acc.name || accDispEmail || '--';
             top.appendChild(nm);
-            const pInfo = normalizePlanBadge(acc);
+            const pInfo = normalizePlanBadge(acc, acc.isActive ? quotaView : null, acc.isActive ? planStatus : null);
             if (pInfo.text) {
               const pb = doc.createElement('span');
-              pb.className = `sa-plan${pInfo.isUltra ? ' is-ultra' : ''}`;
-              pb.textContent = pInfo.text;
+              applySidebarPlanBadge(pb, pInfo, matPrefs);
               top.appendChild(pb);
             }
 
@@ -3090,6 +3268,12 @@ function createSidebarAccountController(deps = {}) {
       };
       window.addEventListener('keydown', keydownHandler, true);
       window.addEventListener('resize', onWindowResize);
+      if (!planMaterialChangeHandler) {
+        planMaterialChangeHandler = () => {
+          if (!disposed) render(true);
+        };
+        window.addEventListener('ag-plan-material-change', planMaterialChangeHandler);
+      }
     }
     if (opts.watchDom !== false && typeof MutationObserver === 'function' && typeof document !== 'undefined' && !observer) {
       const target = document.body || document.documentElement;
@@ -3138,6 +3322,10 @@ function createSidebarAccountController(deps = {}) {
       try { window.removeEventListener('keydown', keydownHandler, true); } catch { }
       try { window.removeEventListener('resize', onWindowResize); } catch { }
       keydownHandler = null;
+    }
+    if (planMaterialChangeHandler && typeof window !== 'undefined') {
+      try { window.removeEventListener('ag-plan-material-change', planMaterialChangeHandler); } catch { }
+      planMaterialChangeHandler = null;
     }
     restoreNativeSettingsButton(lastFocusBeforeDispose);
     try { hostEl?.remove?.(); } catch { }

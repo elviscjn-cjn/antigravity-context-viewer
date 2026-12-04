@@ -3195,6 +3195,7 @@
   "insights.profileSubtabs.cost": "API Referans Maliyeti",
   "insights.profileSubtabs.requests": "Canlı İstekler",
   "insights.profileSubtabs.cache": "Önbellek Kayıtları",
+  "insights.profileSubtabs.plan": "Plan Ayarları",
   "insights.profilePeriodAll": "Tüm Zamanlar",
   "insights.profilePeriodToday": "Bugün",
   "insights.profilePeriodMonth": "Bu Ay",

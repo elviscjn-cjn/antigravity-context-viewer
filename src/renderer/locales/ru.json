@@ -3195,6 +3195,7 @@
   "insights.profileSubtabs.cost": "API Стоимость ссылки",
   "insights.profileSubtabs.requests": "Текущие запросы",
   "insights.profileSubtabs.cache": "Кэш-записи",
+  "insights.profileSubtabs.plan": "Настройки тарифа",
   "insights.profilePeriodAll": "Все время",
   "insights.profilePeriodToday": "Сегодня",
   "insights.profilePeriodMonth": "Этот месяц",
