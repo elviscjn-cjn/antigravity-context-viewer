@@ -60281,6 +60281,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       dispose: () => {
         try { hostSettingsCtrl?.dispose?.(); } catch { }
         hostSettingsCtrl = null;
+        try { document.querySelectorAll?.('.ag-personal-instructions')?.forEach?.((el) => el.remove?.()); } catch { }
       },
       mount: () => {
         if (!hostSettingsCtrl && hostSettingsCtrlConfig && typeof createHostSettingsController === 'function') {

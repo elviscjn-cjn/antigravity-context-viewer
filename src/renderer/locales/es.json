@@ -3984,5 +3984,15 @@
   "accounts.liveMetricTriggeredTag": "Activado",
   "accounts.copyCmd": "Copiar comando",
   "ns.autoSwitchAutoRestart.title": "Reiniciar cliente automáticamente al cambiar",
-  "ns.autoSwitchAutoRestart.desc": "Reinicia automáticamente en una sola ventana inactiva; si está desactivado, pide reinicio manual"
+  "ns.autoSwitchAutoRestart.desc": "Reinicia automáticamente en una sola ventana inactiva; si está desactivado, pide reinicio manual",
+  "personalInstructions.title": "Instrucciones de respuesta personalizadas",
+  "personalInstructions.hint": "Configura el idioma, tono o formato de respuesta para todos los proyectos locales en este equipo.",
+  "personalInstructions.edit": "Editar instrucciones",
+  "personalInstructions.cancel": "Cancelar",
+  "personalInstructions.save": "Guardar",
+  "personalInstructions.example": "Por ejemplo, empieza con la conclusión y luego explica el motivo.",
+  "personalInstructions.tooLong": "Las instrucciones son demasiado largas. Acórtalas y vuelve a guardar.",
+  "personalInstructions.conflict": "El archivo de reglas ha cambiado. Copia tu borrador, cancela y vuelve a abrir el editor.",
+  "personalInstructions.unavailable": "No se pudo acceder al archivo de instrucciones. Inténtalo de nuevo.",
+  "personalInstructions.cleared": "Borrado"
 }

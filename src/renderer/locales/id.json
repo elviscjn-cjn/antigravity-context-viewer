@@ -3984,5 +3984,15 @@
   "accounts.liveMetricTriggeredTag": "Terpicu",
   "accounts.copyCmd": "Salin perintah",
   "ns.autoSwitchAutoRestart.title": "Mulai ulang klien otomatis setelah beralih",
-  "ns.autoSwitchAutoRestart.desc": "Otomatis mulai ulang saat diam di satu jendela; saat nonaktif, meminta mulai ulang manual"
+  "ns.autoSwitchAutoRestart.desc": "Otomatis mulai ulang saat diam di satu jendela; saat nonaktif, meminta mulai ulang manual",
+  "personalInstructions.title": "Instruksi balasan khusus",
+  "personalInstructions.hint": "Atur bahasa, nada, atau format balasan untuk semua proyek lokal di komputer ini.",
+  "personalInstructions.edit": "Edit instruksi",
+  "personalInstructions.cancel": "Batal",
+  "personalInstructions.save": "Simpan",
+  "personalInstructions.example": "Misalnya, mulai dengan kesimpulan lalu jelaskan alasannya.",
+  "personalInstructions.tooLong": "Instruksi terlalu panjang. Persingkat lalu simpan kembali.",
+  "personalInstructions.conflict": "File aturan telah berubah. Salin draf Anda, batalkan, lalu buka ulang.",
+  "personalInstructions.unavailable": "Tidak dapat mengakses file instruksi. Silakan coba lagi.",
+  "personalInstructions.cleared": "Dihapus"
 }

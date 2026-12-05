@@ -3984,5 +3984,15 @@
   "accounts.liveMetricTriggeredTag": "Déclenché",
   "accounts.copyCmd": "Copier la commande",
   "ns.autoSwitchAutoRestart.title": "Redémarrer automatiquement le client après bascule",
-  "ns.autoSwitchAutoRestart.desc": "Redémarre automatiquement sur une fenêtre inactive ; désactivé, demande un redémarrage manuel"
+  "ns.autoSwitchAutoRestart.desc": "Redémarre automatiquement sur une fenêtre inactive ; désactivé, demande un redémarrage manuel",
+  "personalInstructions.title": "Instructions de réponse personnalisées",
+  "personalInstructions.hint": "Définissez la langue, le ton ou le format des réponses pour tous les projets locaux sur cet ordinateur.",
+  "personalInstructions.edit": "Modifier les instructions",
+  "personalInstructions.cancel": "Annuler",
+  "personalInstructions.save": "Enregistrer",
+  "personalInstructions.example": "Par exemple, commencez par la conclusion puis expliquez pourquoi.",
+  "personalInstructions.tooLong": "Ces instructions sont trop longues. Raccourcissez-les puis réessayez.",
+  "personalInstructions.conflict": "Le fichier de règles a été modifié. Copiez votre brouillon, annulez et rouvrez.",
+  "personalInstructions.unavailable": "Impossible d’accéder au fichier d’instructions. Veuillez réessayer.",
+  "personalInstructions.cleared": "Effacé"
 }

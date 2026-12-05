@@ -3984,5 +3984,15 @@
   "accounts.liveMetricTriggeredTag": "Ausgelöst",
   "accounts.copyCmd": "Befehl kopieren",
   "ns.autoSwitchAutoRestart.title": "Client nach Wechsel automatisch neu starten",
-  "ns.autoSwitchAutoRestart.desc": "Startet bei Leerlauf in einem Fenster automatisch neu; wenn deaktiviert, wird manueller Neustart angefordert"
+  "ns.autoSwitchAutoRestart.desc": "Startet bei Leerlauf in einem Fenster automatisch neu; wenn deaktiviert, wird manueller Neustart angefordert",
+  "personalInstructions.title": "Benutzerdefinierte Antwortanweisungen",
+  "personalInstructions.hint": "Legen Sie Sprache, Tonfall oder Format für alle lokalen Projekte auf diesem Computer fest.",
+  "personalInstructions.edit": "Anweisungen bearbeiten",
+  "personalInstructions.cancel": "Abbrechen",
+  "personalInstructions.save": "Speichern",
+  "personalInstructions.example": "Beginnen Sie zum Beispiel mit dem Fazit und erklären Sie dann den Grund.",
+  "personalInstructions.tooLong": "Diese Anweisungen sind zu lang. Bitte kürzen und erneut speichern.",
+  "personalInstructions.conflict": "Die Regeldatei wurde geändert. Kopieren Sie Ihren Entwurf, brechen Sie ab und öffnen Sie sie erneut.",
+  "personalInstructions.unavailable": "Auf die Anweisungsdatei konnte nicht zugegriffen werden. Bitte erneut versuchen.",
+  "personalInstructions.cleared": "Gelöscht"
 }

@@ -3984,5 +3984,15 @@
   "accounts.liveMetricTriggeredTag": "Tetiklendi",
   "accounts.copyCmd": "Komutu kopyala",
   "ns.autoSwitchAutoRestart.title": "Geçişten sonra istemciyi otomatik yeniden başlat",
-  "ns.autoSwitchAutoRestart.desc": "Tek boş pencerede otomatik yeniden başlatır; kapalıysa manuel yeniden başlatma ister"
+  "ns.autoSwitchAutoRestart.desc": "Tek boş pencerede otomatik yeniden başlatır; kapalıysa manuel yeniden başlatma ister",
+  "personalInstructions.title": "Özel yanıt talimatları",
+  "personalInstructions.hint": "Bu bilgisayardaki tüm yerel projeler için yanıt dili, tonu veya biçimini ayarlayın.",
+  "personalInstructions.edit": "Talimatları düzenle",
+  "personalInstructions.cancel": "İptal",
+  "personalInstructions.save": "Kaydet",
+  "personalInstructions.example": "Örneğin, önce sonuçla başlayın, ardından nedenini açıklayın.",
+  "personalInstructions.tooLong": "Bu talimatlar çok uzun. Kısaltıp tekrar kaydedin.",
+  "personalInstructions.conflict": "Kural dosyası değiştirilmiş. Taslağınızı kopyalayın, iptal edin ve yeniden açın.",
+  "personalInstructions.unavailable": "Talimat dosyasına erişilemedi. Lütfen tekrar deneyin.",
+  "personalInstructions.cleared": "Temizlendi"
 }

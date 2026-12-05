@@ -3984,5 +3984,15 @@
   "accounts.liveMetricTriggeredTag": "ถึงเกณฑ์แล้ว",
   "accounts.copyCmd": "คัดลอกคำสั่ง",
   "ns.autoSwitchAutoRestart.title": "รีสตาร์ทไคลเอนต์อัตโนมัติหลังสลับบัญชี",
-  "ns.autoSwitchAutoRestart.desc": "รีสตาร์ทอัตโนมัติเมื่อว่างและเปิดหน้าต่างเดียว หากปิดจะแจ้งให้รีสตาร์ทด้วยตนเอง"
+  "ns.autoSwitchAutoRestart.desc": "รีสตาร์ทอัตโนมัติเมื่อว่างและเปิดหน้าต่างเดียว หากปิดจะแจ้งให้รีสตาร์ทด้วยตนเอง",
+  "personalInstructions.title": "คำสั่งรูปแบบการตอบส่วนตัว",
+  "personalInstructions.hint": "กำหนดภาษา น้ำเสียง หรือรูปแบบคำตอบสำหรับทุกโปรเจกต์ในเครื่องนี้",
+  "personalInstructions.edit": "แก้ไขคำสั่ง",
+  "personalInstructions.cancel": "ยกเลิก",
+  "personalInstructions.save": "บันทึก",
+  "personalInstructions.example": "เช่น เริ่มด้วยข้อสรุปก่อน แล้วค่อยอธิบายเหตุผล",
+  "personalInstructions.tooLong": "คำสั่งยาวเกินไป โปรดย่อให้สั้นลงแล้วบันทึกอีกครั้ง",
+  "personalInstructions.conflict": "ไฟล์กฎมีการเปลี่ยนแปลง โปรดคัดลอกร่าง ยกเลิก แล้วเปิดใหม่",
+  "personalInstructions.unavailable": "ไม่สามารถเข้าถึงไฟล์คำสั่งได้ โปรดลองอีกครั้ง",
+  "personalInstructions.cleared": "ล้างแล้ว"
 }

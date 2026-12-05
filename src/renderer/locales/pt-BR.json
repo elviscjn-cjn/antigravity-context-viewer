@@ -3984,5 +3984,15 @@
   "accounts.liveMetricTriggeredTag": "Acionado",
   "accounts.copyCmd": "Copiar comando",
   "ns.autoSwitchAutoRestart.title": "Reiniciar cliente automaticamente após alternar",
-  "ns.autoSwitchAutoRestart.desc": "Reinicia automaticamente em uma única janela ociosa; quando desativado, solicita reinício manual"
+  "ns.autoSwitchAutoRestart.desc": "Reinicia automaticamente em uma única janela ociosa; quando desativado, solicita reinício manual",
+  "personalInstructions.title": "Instruções personalizadas de resposta",
+  "personalInstructions.hint": "Defina o idioma, tom ou formato das respostas para todos os projetos locais neste computador.",
+  "personalInstructions.edit": "Editar instruções",
+  "personalInstructions.cancel": "Cancelar",
+  "personalInstructions.save": "Salvar",
+  "personalInstructions.example": "Por exemplo, comece com a conclusão e depois explique o motivo.",
+  "personalInstructions.tooLong": "Essas instruções são longas demais. Encurte e salve novamente.",
+  "personalInstructions.conflict": "O arquivo de regras foi alterado. Copie seu rascunho, cancele e reabra o editor.",
+  "personalInstructions.unavailable": "Não foi possível acessar o arquivo de instruções. Tente novamente.",
+  "personalInstructions.cleared": "Limpo"
 }

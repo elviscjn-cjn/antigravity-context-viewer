@@ -3984,5 +3984,15 @@
   "accounts.liveMetricTriggeredTag": "Đã chạm ngưỡng",
   "accounts.copyCmd": "Sao chép lệnh",
   "ns.autoSwitchAutoRestart.title": "Tự khởi động lại ứng dụng sau khi chuyển",
-  "ns.autoSwitchAutoRestart.desc": "Tự khởi động lại khi rảnh trong một cửa sổ; khi tắt sẽ nhắc khởi động lại thủ công"
+  "ns.autoSwitchAutoRestart.desc": "Tự khởi động lại khi rảnh trong một cửa sổ; khi tắt sẽ nhắc khởi động lại thủ công",
+  "personalInstructions.title": "Hướng dẫn trả lời tùy chỉnh",
+  "personalInstructions.hint": "Thiết lập ngôn ngữ, giọng điệu hoặc định dạng trả lời cho mọi dự án cục bộ trên máy này.",
+  "personalInstructions.edit": "Sửa hướng dẫn",
+  "personalInstructions.cancel": "Hủy",
+  "personalInstructions.save": "Lưu",
+  "personalInstructions.example": "Ví dụ: nêu kết luận trước rồi giải thích lý do.",
+  "personalInstructions.tooLong": "Hướng dẫn quá dài. Hãy rút ngắn và lưu lại.",
+  "personalInstructions.conflict": "Tệp quy tắc đã bị thay đổi. Hãy sao chép bản nháp, hủy và mở lại.",
+  "personalInstructions.unavailable": "Không thể truy cập tệp hướng dẫn. Vui lòng thử lại.",
+  "personalInstructions.cleared": "Đã xóa"
 }

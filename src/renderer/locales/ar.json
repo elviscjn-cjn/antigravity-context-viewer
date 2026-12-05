@@ -3984,5 +3984,15 @@
   "accounts.liveMetricTriggeredTag": "تم التفعيل",
   "accounts.copyCmd": "نسخ الأمر",
   "ns.autoSwitchAutoRestart.title": "إعادة تشغيل العميل تلقائيًا بعد التبديل",
-  "ns.autoSwitchAutoRestart.desc": "يعيد التشغيل تلقائيًا عند الخمول في نافذة واحدة؛ عند الإيقاف يطلب إعادة التشغيل يدويًا"
+  "ns.autoSwitchAutoRestart.desc": "يعيد التشغيل تلقائيًا عند الخمول في نافذة واحدة؛ عند الإيقاف يطلب إعادة التشغيل يدويًا",
+  "personalInstructions.title": "تعليمات الرد المخصصة",
+  "personalInstructions.hint": "حدّد لغة الرد أو نبرته أو تنسيقه لجميع المشاريع المحلية على هذا الجهاز.",
+  "personalInstructions.edit": "تعديل التعليمات",
+  "personalInstructions.cancel": "إلغاء",
+  "personalInstructions.save": "حفظ",
+  "personalInstructions.example": "مثلاً، ابدأ بالخلاصة ثم اشرح السبب.",
+  "personalInstructions.tooLong": "التعليمات طويلة جداً. يرجى اختصارها ثم الحفظ مجدداً.",
+  "personalInstructions.conflict": "تم تعديل ملف القواعد. انسخ المسودة ثم ألغِ وأعد فتح المحرر.",
+  "personalInstructions.unavailable": "تعذر الوصول إلى ملف التعليمات. يرجى المحاولة مجدداً.",
+  "personalInstructions.cleared": "تم المسح"
 }

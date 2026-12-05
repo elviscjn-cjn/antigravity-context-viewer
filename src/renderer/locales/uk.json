@@ -3984,5 +3984,15 @@
   "accounts.liveMetricTriggeredTag": "Спрацювало",
   "accounts.copyCmd": "Копіювати команду",
   "ns.autoSwitchAutoRestart.title": "Автоперезапуск клієнта після перемикання",
-  "ns.autoSwitchAutoRestart.desc": "Автоматично перезапускає клієнт в одному вільному вікні; коли вимкнено, пропонує ручний перезапуск"
+  "ns.autoSwitchAutoRestart.desc": "Автоматично перезапускає клієнт в одному вільному вікні; коли вимкнено, пропонує ручний перезапуск",
+  "personalInstructions.title": "Власні інструкції відповідей",
+  "personalInstructions.hint": "Задайте мову, тон або формат відповідей для всіх локальних проєктів на цьому комп’ютері.",
+  "personalInstructions.edit": "Редагувати інструкції",
+  "personalInstructions.cancel": "Скасувати",
+  "personalInstructions.save": "Зберегти",
+  "personalInstructions.example": "Наприклад, почніть із висновку, а потім поясніть причину.",
+  "personalInstructions.tooLong": "Інструкції задовгі. Скоротіть їх і збережіть ще раз.",
+  "personalInstructions.conflict": "Файл правил змінено. Скопіюйте чернетку, скасуйте та відкрийте знову.",
+  "personalInstructions.unavailable": "Не вдалося отримати доступ до файлу інструкцій. Спробуйте ще раз.",
+  "personalInstructions.cleared": "Очищено"
 }

@@ -3630,6 +3630,10 @@ function createHostSettingsController(deps = {}) {
     if (disposed) return;
     disposed = true;
     instructionsRow?.remove();
+    instructionsRow = null;
+    try {
+      document.querySelectorAll?.('.ag-personal-instructions')?.forEach?.((el) => el.remove?.());
+    } catch { }
     clearSearchFocusHighlight();
     removeInjectedSearchItems(activeSearchResultsEl);
     setSearchActiveFlags(false, false);

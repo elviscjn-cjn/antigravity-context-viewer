@@ -3984,5 +3984,15 @@
   "accounts.liveMetricTriggeredTag": "到達",
   "accounts.copyCmd": "コマンドをコピー",
   "ns.autoSwitchAutoRestart.title": "アカウント切替後にクライアントを自動再起動",
-  "ns.autoSwitchAutoRestart.desc": "単一ウィンドウ待機中に自動再起動します。オフ時は認証情報のみ保存し手動再起動を案内します"
+  "ns.autoSwitchAutoRestart.desc": "単一ウィンドウ待機中に自動再起動します。オフ時は認証情報のみ保存し手動再起動を案内します",
+  "personalInstructions.title": "カスタム返信指示",
+  "personalInstructions.hint": "このパソコンのすべてのローカルプロジェクトに共通の返信言語・口調・形式を設定します。",
+  "personalInstructions.edit": "指示を編集",
+  "personalInstructions.cancel": "キャンセル",
+  "personalInstructions.save": "保存",
+  "personalInstructions.example": "例：最初に結論を述べ、その後に理由を説明してください。",
+  "personalInstructions.tooLong": "指示が長すぎます。短くしてから再度保存してください。",
+  "personalInstructions.conflict": "ルールファイルが外部で変更されました。下書きをコピーし、キャンセル後に開き直してください。",
+  "personalInstructions.unavailable": "指示ファイルにアクセスできませんでした。もう一度お試しください。",
+  "personalInstructions.cleared": "クリアしました"
 }

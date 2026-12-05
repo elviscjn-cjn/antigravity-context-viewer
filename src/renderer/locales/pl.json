@@ -3984,5 +3984,15 @@
   "accounts.liveMetricTriggeredTag": "Wyzwolono",
   "accounts.copyCmd": "Kopiuj polecenie",
   "ns.autoSwitchAutoRestart.title": "Automatycznie restartuj klienta po przełączeniu",
-  "ns.autoSwitchAutoRestart.desc": "Restartuje automatycznie w jednym bezczynnym oknie; po wyłączeniu prosi o ręczny restart"
+  "ns.autoSwitchAutoRestart.desc": "Restartuje automatycznie w jednym bezczynnym oknie; po wyłączeniu prosi o ręczny restart",
+  "personalInstructions.title": "Własne instrukcje odpowiedzi",
+  "personalInstructions.hint": "Ustaw język, ton lub format odpowiedzi dla wszystkich lokalnych projektów na tym komputerze.",
+  "personalInstructions.edit": "Edytuj instrukcje",
+  "personalInstructions.cancel": "Anuluj",
+  "personalInstructions.save": "Zapisz",
+  "personalInstructions.example": "Na przykład zacznij od wniosku, a następnie wyjaśnij powód.",
+  "personalInstructions.tooLong": "Te instrukcje są zbyt długie. Skróć je i zapisz ponownie.",
+  "personalInstructions.conflict": "Plik reguł został zmieniony. Skopiuj szkic, anuluj i otwórz ponownie.",
+  "personalInstructions.unavailable": "Nie można uzyskać dostępu do pliku instrukcji. Spróbuj ponownie.",
+  "personalInstructions.cleared": "Wyczyszczono"
 }

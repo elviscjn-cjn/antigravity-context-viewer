@@ -3984,5 +3984,15 @@
   "accounts.liveMetricTriggeredTag": "Attivato",
   "accounts.copyCmd": "Copia comando",
   "ns.autoSwitchAutoRestart.title": "Riavvia automaticamente il client dopo il cambio",
-  "ns.autoSwitchAutoRestart.desc": "Riavvia automaticamente in una singola finestra inattiva; se disattivato, richiede il riavvio manuale"
+  "ns.autoSwitchAutoRestart.desc": "Riavvia automaticamente in una singola finestra inattiva; se disattivato, richiede il riavvio manuale",
+  "personalInstructions.title": "Istruzioni di risposta personalizzate",
+  "personalInstructions.hint": "Imposta lingua, tono o formato delle risposte per tutti i progetti locali su questo computer.",
+  "personalInstructions.edit": "Modifica istruzioni",
+  "personalInstructions.cancel": "Annulla",
+  "personalInstructions.save": "Salva",
+  "personalInstructions.example": "Ad esempio, inizia con la conclusione e poi spiega il motivo.",
+  "personalInstructions.tooLong": "Le istruzioni sono troppo lunghe. Accorciale e salva di nuovo.",
+  "personalInstructions.conflict": "Il file delle regole è stato modificato. Copia la bozza, annulla e riapri.",
+  "personalInstructions.unavailable": "Impossibile accedere al file delle istruzioni. Riprova.",
+  "personalInstructions.cleared": "Cancellato"
 }

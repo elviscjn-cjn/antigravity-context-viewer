@@ -3984,5 +3984,15 @@
   "accounts.liveMetricTriggeredTag": "ट्रिगर हुआ",
   "accounts.copyCmd": "कमांड कॉपी करें",
   "ns.autoSwitchAutoRestart.title": "स्विच के बाद क्लाइंट स्वतः रीस्टार्ट करें",
-  "ns.autoSwitchAutoRestart.desc": "एकल निष्क्रिय विंडो में स्वतः रीस्टार्ट करता है; बंद होने पर मैनुअल रीस्टार्ट संकेत देता है"
+  "ns.autoSwitchAutoRestart.desc": "एकल निष्क्रिय विंडो में स्वतः रीस्टार्ट करता है; बंद होने पर मैनुअल रीस्टार्ट संकेत देता है",
+  "personalInstructions.title": "कस्टम उत्तर निर्देश",
+  "personalInstructions.hint": "इस कंप्यूटर की सभी स्थानीय परियोजनाओं के लिए उत्तर की भाषा, शैली या प्रारूप सेट करें।",
+  "personalInstructions.edit": "निर्देश संपादित करें",
+  "personalInstructions.cancel": "रद्द करें",
+  "personalInstructions.save": "सहेजें",
+  "personalInstructions.example": "उदाहरण के लिए, पहले निष्कर्ष बताएं, फिर कारण समझाएं।",
+  "personalInstructions.tooLong": "ये निर्देश बहुत लंबे हैं। इन्हें छोटा करें और फिर से सहेजें।",
+  "personalInstructions.conflict": "नियम फ़ाइल बदल गई है। अपना ड्राफ्ट कॉपी करें, रद्द करें और फिर से खोलें।",
+  "personalInstructions.unavailable": "निर्देश फ़ाइल तक पहुँच नहीं हो सकी। कृपया पुनः प्रयास करें।",
+  "personalInstructions.cleared": "साफ़ किया गया"
 }

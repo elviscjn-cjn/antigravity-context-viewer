@@ -3984,5 +3984,15 @@
   "accounts.liveMetricTriggeredTag": "도달",
   "accounts.copyCmd": "명령 복사",
   "ns.autoSwitchAutoRestart.title": "전환 후 클라이언트 자동 재시작",
-  "ns.autoSwitchAutoRestart.desc": "단일 유휴 창에서 자동 재시작합니다. 끄면 전환 후 수동 재시작만 안내합니다"
+  "ns.autoSwitchAutoRestart.desc": "단일 유휴 창에서 자동 재시작합니다. 끄면 전환 후 수동 재시작만 안내합니다",
+  "personalInstructions.title": "사용자 지정 응답 지침",
+  "personalInstructions.hint": "이 컴퓨터의 모든 로컬 프로젝트에 적용할 응답 언어, 어조 또는 형식을 설정합니다.",
+  "personalInstructions.edit": "지침 편집",
+  "personalInstructions.cancel": "취소",
+  "personalInstructions.save": "저장",
+  "personalInstructions.example": "예: 먼저 결론을 말한 다음 이유를 설명하세요.",
+  "personalInstructions.tooLong": "지침이 너무 깁니다. 줄인 후 다시 저장하세요.",
+  "personalInstructions.conflict": "규칙 파일이 외부에서 변경되었습니다. 초안을 복사한 뒤 취소하고 다시 여세요.",
+  "personalInstructions.unavailable": "지침 파일에 접근할 수 없습니다. 다시 시도하세요.",
+  "personalInstructions.cleared": "지워짐"
 }

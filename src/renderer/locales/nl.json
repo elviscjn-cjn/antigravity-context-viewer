@@ -3984,5 +3984,15 @@
   "accounts.liveMetricTriggeredTag": "Geactiveerd",
   "accounts.copyCmd": "Opdracht kopiëren",
   "ns.autoSwitchAutoRestart.title": "Client automatisch herstarten na wissel",
-  "ns.autoSwitchAutoRestart.desc": "Herstart automatisch in één inactief venster; wanneer uit, vraagt om handmatige herstart"
+  "ns.autoSwitchAutoRestart.desc": "Herstart automatisch in één inactief venster; wanneer uit, vraagt om handmatige herstart",
+  "personalInstructions.title": "Aangepaste antwoordinstructies",
+  "personalInstructions.hint": "Stel de taal, toon of opmaak in voor alle lokale projecten op deze computer.",
+  "personalInstructions.edit": "Instructies bewerken",
+  "personalInstructions.cancel": "Annuleren",
+  "personalInstructions.save": "Opslaan",
+  "personalInstructions.example": "Begin bijvoorbeeld met de conclusie en leg daarna uit waarom.",
+  "personalInstructions.tooLong": "Deze instructies zijn te lang. Kort ze in en sla opnieuw op.",
+  "personalInstructions.conflict": "Het regelbestand is gewijzigd. Kopieer uw concept, annuleer en open opnieuw.",
+  "personalInstructions.unavailable": "Geen toegang tot het instructiebestand. Probeer het opnieuw.",
+  "personalInstructions.cleared": "Gewist"
 }
