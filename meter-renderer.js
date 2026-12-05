@@ -152518,11 +152518,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     const contextTokens = explicitCtx !== null ? explicitCtx : derivedCtx;
     const ctxK = contextTokens !== null ? Number((contextTokens / 1000).toFixed(2)) : null;
 
+    // 排除非终态/估算/0输出占位及异常端到端超速(>1500 tok/s)记录的测速值，防止 429 额度耗尽占位 ttftSec=0 污染中位数（仍保留计入 totalCalls）
+    const isInvalidSpeedStatus = (rec.status && String(rec.status).toLowerCase() !== 'final')
+      || rec.isEstimated === true
+      || rec.isSynthetic === true;
+    const isZeroOutputPlaceholder = outputTokens <= 0
+      && durationSec === null
+      && topTps === null && archTps === null
+      && topStreamTps === null && archStreamTps === null;
+    const isUnreasonableE2e = (tps !== null && tps > 1500)
+      || (outputTokens > 0 && durationSec !== null && durationSec > 0 && (outputTokens / durationSec) > 1500);
+    const speedDisqualified = isInvalidSpeedStatus || isZeroOutputPlaceholder || isUnreasonableE2e;
+    const effTtftSec = speedDisqualified ? null : ttftSec;
+    const effTps = speedDisqualified ? null : tps;
+    const effStreamingTps = speedDisqualified ? null : streamingTps;
+    if (speedDisqualified) isBurstStream = false;
+
     // 只要至少具备一项真实测量指标（纯流式速率、端到端速率或首字延迟），即视为有效实测记录
     const hasSpeedData = Boolean(
-      (streamingTps !== null && streamingTps > 0)
-      || (tps !== null && tps > 0)
-      || (ttftSec !== null && ttftSec >= 0)
+      (effStreamingTps !== null && effStreamingTps > 0)
+      || (effTps !== null && effTps > 0)
+      || (effTtftSec !== null && effTtftSec >= 0)
     );
 
     const { timestamp, date, hour } = parseRecordDateAndHour(rec);
@@ -152557,12 +152573,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       responseTokens,
       contextTokens,
       ctxK,
-      ttftSec,
-      hasExplicitTtft: ttftSec !== null,
+      ttftSec: effTtftSec,
+      hasExplicitTtft: effTtftSec !== null,
       streamingSec,
       durationSec,
-      tps,
-      streamingTps,
+      tps: effTps,
+      streamingTps: effStreamingTps,
       rawStreamingTps,
       isBurstStream,
       speedFieldSource,
@@ -152653,31 +152669,64 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     const excludedReasons = {};
     let dedupedCount = 0;
 
+    const isSyntheticCallId = (id) => {
+      if (!id) return true;
+      const s = String(id).trim();
+      return !s || /#\d+$/.test(s) || /[\\/]/.test(s);
+    };
+
     const indexRecord = (idx, rec) => {
       if (rec.rawCallId) byCallId.set(rec.rawCallId, idx);
       if (rec.responseId) byRespId.set(rec.responseId, idx);
       if (rec.cascadeId && rec.stepIndex !== null) {
-        byStepKey.set(`${rec.source}:${rec.cascadeId}#${rec.stepIndex}`, idx);
+        const sk = `${rec.source}:${rec.cascadeId}#${rec.stepIndex}`;
+        let list = byStepKey.get(sk);
+        if (!list) { list = []; byStepKey.set(sk, list); }
+        if (!list.includes(idx)) list.push(idx);
       }
       if (rec.timestamp && rec.outputTokens > 0) {
         const tsBucket = Math.round(rec.timestamp / 2000);
         const sig = `${rec.source}|${rec.familySlug}|${tsBucket}|${rec.outputTokens}|${rec.inputTokens}`;
-        byContentSig.set(sig, idx);
+        let list = byContentSig.get(sig);
+        if (!list) { list = []; byContentSig.set(sig, list); }
+        if (!list.includes(idx)) list.push(idx);
       }
     };
 
     const findExistingIndex = (rec) => {
+      // 1) callId / responseId 精确与交叉匹配（兼容实时记录把 responseId 写入 callId 的情况）
       if (rec.rawCallId && byCallId.has(rec.rawCallId)) return byCallId.get(rec.rawCallId);
+      if (rec.rawCallId && byRespId.has(rec.rawCallId)) return byRespId.get(rec.rawCallId);
       if (rec.responseId && byRespId.has(rec.responseId)) return byRespId.get(rec.responseId);
+      if (rec.responseId && byCallId.has(rec.responseId)) return byCallId.get(rec.responseId);
+
+      // 2) source:cascadeId#stepIndex 匹配：仅当至少一方是合成/无真实 API callId 时才合并，绝不误合并两条不同真实 API callId 的独立请求
+      const recIsSynth = isSyntheticCallId(rec.rawCallId);
       if (rec.cascadeId && rec.stepIndex !== null) {
         const sk = `${rec.source}:${rec.cascadeId}#${rec.stepIndex}`;
-        if (byStepKey.has(sk)) return byStepKey.get(sk);
+        const candidates = byStepKey.get(sk);
+        if (candidates && candidates.length) {
+          for (const idx of candidates) {
+            const existing = records[idx];
+            if (!existing) continue;
+            if (recIsSynth || isSyntheticCallId(existing.rawCallId)) return idx;
+          }
+        }
       }
+
+      // 3) 内容指纹兜底：同样仅当至少一方缺少真实 API callId 时触发，避免不同真实调用在 2s 窗内同字数被误吞
       if (rec.timestamp && rec.outputTokens > 0) {
         const tsBucket = Math.round(rec.timestamp / 2000);
         for (const delta of [0, -1, 1]) {
           const sig = `${rec.source}|${rec.familySlug}|${tsBucket + delta}|${rec.outputTokens}|${rec.inputTokens}`;
-          if (byContentSig.has(sig)) return byContentSig.get(sig);
+          const candidates = byContentSig.get(sig);
+          if (candidates && candidates.length) {
+            for (const idx of candidates) {
+              const existing = records[idx];
+              if (!existing) continue;
+              if (recIsSynth || isSyntheticCallId(existing.rawCallId)) return idx;
+            }
+          }
         }
       }
       return -1;
@@ -152723,6 +152772,37 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         if (!latestDate || r.date > latestDate) latestDate = r.date;
       }
     }
+
+    const missingCallBuckets = [];
+    const rawMissingBuckets = sources && !Array.isArray(sources) && Array.isArray(sources.missingCallBuckets)
+      ? sources.missingCallBuckets
+      : [];
+    for (const b of rawMissingBuckets) {
+      if (!b || typeof b !== 'object') continue;
+      const cnt = Math.max(0, Math.trunc(Number(b.count || 0)));
+      if (!(cnt > 0)) continue;
+      const ident = normalizeModelIdentity(b);
+      const src = String(b.source || '').toLowerCase() === 'cli' ? 'cli' : 'desktop';
+      const dateStr = parseLocalYmd(b.date) ? String(b.date).trim() : '';
+      const accountScopeKey = String(b.accountScopeKey || '').trim() || 'unattributed';
+      missingCallBuckets.push({
+        ...ident,
+        source: src,
+        date: dateStr,
+        accountScopeKey,
+        count: cnt
+      });
+      if (dateStr) {
+        if (!earliestDate || dateStr < earliestDate) earliestDate = dateStr;
+        if (!latestDate || dateStr > latestDate) latestDate = dateStr;
+      }
+    }
+
+    Object.defineProperty(records, '_missingCallBuckets', {
+      value: missingCallBuckets,
+      enumerable: false,
+      configurable: true
+    });
 
     Object.defineProperty(records, '_collectStats', {
       value: {
@@ -152793,6 +152873,29 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       const km = allKnownMap.get(r.id);
       km.totalAllTimeCalls += 1;
       if (r.hasSpeedData) km.totalAllTimeSamples += 1;
+    }
+
+    const missingBuckets = Array.isArray(rawList._missingCallBuckets) ? rawList._missingCallBuckets : [];
+    for (const b of missingBuckets) {
+      if (!b || !(b.count > 0)) continue;
+      if (b.date) {
+        if (!earliestLocalDate || b.date < earliestLocalDate) earliestLocalDate = b.date;
+        if (!latestLocalDate || b.date > latestLocalDate) latestLocalDate = b.date;
+      }
+      if (!allKnownMap.has(b.id)) {
+        allKnownMap.set(b.id, {
+          id: b.id,
+          groupKey: b.groupKey || b.familySlug,
+          groupDisplay: b.groupDisplay || (b.variant ? `${b.family} ${b.variant}` : b.family),
+          family: b.family,
+          familySlug: b.familySlug,
+          tierKey: b.tierKey,
+          variant: b.variant || '',
+          totalAllTimeCalls: 0,
+          totalAllTimeSamples: 0
+        });
+      }
+      allKnownMap.get(b.id).totalAllTimeCalls += b.count;
     }
 
     const resolvedRange = resolveDatePresetRange(
@@ -152886,6 +152989,43 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       }
     }
 
+    let missingBucketFilteredCount = 0;
+    for (const b of missingBuckets) {
+      if (!b || !(b.count > 0)) continue;
+      if (cutoffStr && (!b.date || b.date < cutoffStr)) continue;
+      if (untilStr && (!b.date || b.date > untilStr)) continue;
+      if (sourceFilter !== 'all' && b.source !== sourceFilter) continue;
+      if (accountScope !== 'all' && b.accountScopeKey !== accountScope) continue;
+      missingBucketFilteredCount += b.count;
+      missingSpeedSamples += b.count;
+      if (b.source === 'cli') filteredCliCount += b.count;
+      else filteredDesktopCount += b.count;
+      if (!byModel.has(b.id)) {
+        byModel.set(b.id, {
+          id: b.id,
+          groupKey: b.groupKey || b.familySlug,
+          groupDisplay: b.groupDisplay || (b.variant ? `${b.family} ${b.variant}` : b.family),
+          family: b.family,
+          familySlug: b.familySlug,
+          tierKey: b.tierKey,
+          variant: b.variant || '',
+          totalCalls: 0,
+          desktopCalls: 0,
+          cliCalls: 0,
+          missingSpeedCount: 0,
+          topLevelCount: 0,
+          archiveCount: 0,
+          burstExcludedCount: 0,
+          samples: []
+        });
+      }
+      const bucket = byModel.get(b.id);
+      bucket.totalCalls += b.count;
+      bucket.missingSpeedCount += b.count;
+      if (b.source === 'cli') bucket.cliCalls += b.count;
+      else bucket.desktopCalls += b.count;
+    }
+
     // 分配稳定颜色（按全量已知模型顺序固定颜色，切换日期范围时颜色不乱跳）
     const knownOrdered = Array.from(allKnownMap.values())
       .sort((a, b) => (b.totalAllTimeSamples - a.totalAllTimeSamples) || (b.totalAllTimeCalls - a.totalAllTimeCalls) || a.id.localeCompare(b.id));
@@ -152920,8 +153060,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       allKnownModels: knownOrdered,
       meta: {
         totalInputRecords: collectStats?.totalRawInput ?? allRecords.length,
-        localRecordsTotal: allRecords.length,
-        filteredRecords: filtered.length,
+        localRecordsTotal: allRecords.length + missingBuckets.reduce((s, b) => s + (b?.count || 0), 0),
+        filteredRecords: filtered.length + missingBucketFilteredCount,
         filteredDesktopCount,
         filteredCliCount,
         validSpeedSamples,
@@ -163390,6 +163530,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       : (Array.isArray(closureTokenData.speedRecords) && closureTokenData.speedRecords.length
         ? closureTokenData.speedRecords
         : (Array.isArray(rawPayload.speedRecords) ? rawPayload.speedRecords : []));
+    const speedMissingCallBuckets = Array.isArray(extRaw.speedMissingCallBuckets) && extRaw.speedMissingCallBuckets.length
+      ? extRaw.speedMissingCallBuckets
+      : (Array.isArray(closureTokenData.speedMissingCallBuckets) && closureTokenData.speedMissingCallBuckets.length
+        ? closureTokenData.speedMissingCallBuckets
+        : (Array.isArray(rawPayload.speedMissingCallBuckets) ? rawPayload.speedMissingCallBuckets : []));
     const rawSpeedCalls = Array.isArray(extRaw.samples) && extRaw.samples.length
       ? extRaw.samples
       : (Array.isArray(closureTokenData.samples) && closureTokenData.samples.length
@@ -163537,6 +163682,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       accountScopeApplied: accountScopedDaily ? accountScope : 'all',
       recentRequestLogs: recentLogs,
       speedRecords,
+      speedMissingCallBuckets,
       rawSpeedCalls,
       sessions,
       topTools,
@@ -165777,10 +165923,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           customEnd: customDateEnd,
           todayStr: ledger.todayStr
         };
+        const hasFullLedgerStreams = (Array.isArray(ledger.rawSpeedCalls) && ledger.rawSpeedCalls.length > 0)
+          || (Array.isArray(ledger.speedRecords) && ledger.speedRecords.length > 0);
         const compareRecords = {
           samples: ledger.rawSpeedCalls,
           speedRecords: ledger.speedRecords,
-          recentRequestLogs: ledger.recentRequestLogs
+          missingCallBuckets: ledger.speedMissingCallBuckets,
+          recentRequestLogs: hasFullLedgerStreams ? [] : ledger.recentRequestLogs
         };
         if (compareMod && typeof compareMod.mount === 'function') {
           if (!modelSpeedCompareHostEl) {
@@ -189187,7 +189336,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: '275675f641f65790',
+    buildId: '95062fa6c9bab251',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
