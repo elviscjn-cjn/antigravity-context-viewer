@@ -38,7 +38,7 @@
 </h3>
 
 <p align="center">
-  <img src="../../assets/promo/hero.webp" alt="Szczegółowy przegląd kontekstu i zużycia w Antigravity Context Viewer" width="960" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pl/hero.webp" alt="Szczegółowy przegląd kontekstu i zużycia w Antigravity Context Viewer" width="960" />
 </p>
 
 ## Główne funkcje (Features)
@@ -53,7 +53,7 @@ Zgromadź najważniejsze dane o strukturze Tokenów, czasie odpowiedzi, trendach
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-context.webp" alt="Podgląd Panelu sesji, ustawień kontekstu modeli i postępu kompresji" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pl/feature-context.webp" alt="Podgląd Panelu sesji, ustawień kontekstu modeli i postępu kompresji" width="100%" />
 </td>
 </tr>
 <tr>
@@ -65,7 +65,7 @@ Przeglądaj zużycie w aplikacji desktopowej i CLI łącznie, dziś, w tym miesi
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-usage-quota.webp" alt="Podgląd podsumowania zużycia, panelu limitów modeli i porównania szybkości" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pl/feature-usage-quota.webp" alt="Podgląd podsumowania zużycia, panelu limitów modeli i porównania szybkości" width="100%" />
 </td>
 </tr>
 <tr>
@@ -77,7 +77,7 @@ Rozbijaj nowe wejścia, odczyty z pamięci podręcznej i współczynnik trafień
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-analytics-cost.webp" alt="Podgląd statystyk modeli, szacunkowego kosztu API, żądań na żywo i zapisów cache" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pl/feature-analytics-cost.webp" alt="Podgląd statystyk modeli, szacunkowego kosztu API, żądań na żywo i zapisów cache" width="100%" />
 </td>
 </tr>
 <tr>
@@ -89,7 +89,7 @@ Trzy wbudowane wizualizacje: miesięczna fala aktywności, tygodniowy wykres roz
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-monthly-charts.webp" alt="Podgląd miesięcznej fali aktywności, tygodniowego wykresu rozkładu i tarczy cyklu miesięcznego" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pl/feature-monthly-charts.webp" alt="Podgląd miesięcznej fali aktywności, tygodniowego wykresu rozkładu i tarczy cyklu miesięcznego" width="100%" />
 </td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@ Skonfiguruj czterokolorową ambientową poświatę wokół pola wpisywania i otw
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-interactions.webp" alt="Podgląd czterokolorowej poświaty pola wpisywania, menu radialnego, rozgałęziania czatu i podpowiedzi kolejnego zdania" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pl/feature-interactions.webp" alt="Podgląd czterokolorowej poświaty pola wpisywania, menu radialnego, rozgałęziania czatu i podpowiedzi kolejnego zdania" width="100%" />
 </td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@ Skonfiguruj czterokolorową ambientową poświatę wokół pola wpisywania i otw
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-settings.webp" alt="Podgląd natywnego menu ustawień, wyglądu i języka, górnego paska, obsługi wielu kont, reguł kompresji i lokalnego proxy" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pl/feature-settings.webp" alt="Podgląd natywnego menu ustawień, wyglądu i języka, górnego paska, obsługi wielu kont, reguł kompresji i lokalnego proxy" width="100%" />
 </td>
 </tr>
 </table>
@@ -122,7 +122,7 @@ Skonfiguruj czterokolorową ambientową poświatę wokół pola wpisywania i otw
 <summary><b>Rozwiń, aby zobaczyć przegląd wszystkich ekranów funkcji</b></summary>
 <br />
 <p align="center">
-  <img src="../../assets/promo/overview-grid.webp" alt="Zbiorczy przegląd interfejsu Antigravity Context Viewer" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pl/overview-grid.webp" alt="Zbiorczy przegląd interfejsu Antigravity Context Viewer" width="100%" />
 </p>
 </details>
 

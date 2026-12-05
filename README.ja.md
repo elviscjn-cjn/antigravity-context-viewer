@@ -38,7 +38,7 @@
 </h3>
 
 <p align="center">
-  <img src="assets/promo/hero.webp" alt="Antigravity Context Viewer 詳細コンテキストと使用量オーバービュー" width="960" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ja/hero.webp" alt="Antigravity Context Viewer 詳細コンテキストと使用量オーバービュー" width="960" />
 </p>
 
 ## 主な機能 (Features)
@@ -53,7 +53,7 @@
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-context.webp" alt="セッションパネル、モデル別コンテキスト設定、圧縮進捗のデモ" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ja/feature-context.webp" alt="セッションパネル、モデル別コンテキスト設定、圧縮進捗のデモ" width="100%" />
 </td>
 </tr>
 <tr>
@@ -65,7 +65,7 @@
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-usage-quota.webp" alt="使用量ホーム、クォータボード、速度ベンチマークのデモ" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ja/feature-usage-quota.webp" alt="使用量ホーム、クォータボード、速度ベンチマークのデモ" width="100%" />
 </td>
 </tr>
 <tr>
@@ -77,7 +77,7 @@
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-analytics-cost.webp" alt="モデル別アナリティクス、API 参考コスト、リアルタイムリクエストとキャッシュ節約のデモ" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ja/feature-analytics-cost.webp" alt="モデル別アナリティクス、API 参考コスト、リアルタイムリクエストとキャッシュ節約のデモ" width="100%" />
 </td>
 </tr>
 <tr>
@@ -89,7 +89,7 @@
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-monthly-charts.webp" alt="デイリーパルス、ウィークリーリッジライン、マンスリーラジアルダイヤルのデモ" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ja/feature-monthly-charts.webp" alt="デイリーパルス、ウィークリーリッジライン、マンスリーラジアルダイヤルのデモ" width="100%" />
 </td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-interactions.webp" alt="コンポーザーグロー演出、ラジアルクイックメニュー、チャット分岐、Tab プロンプト補完のデモ" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ja/feature-interactions.webp" alt="コンポーザーグロー演出、ラジアルクイックメニュー、チャット分岐、Tab プロンプト補完のデモ" width="100%" />
 </td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-settings.webp" alt="ネイティブ設定サイドバー、外観と言語、トップバーカプセル、マルチアカウント管理、圧縮ルール、ローカルプロキシのデモ" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ja/feature-settings.webp" alt="ネイティブ設定サイドバー、外観と言語、トップバーカプセル、マルチアカウント管理、圧縮ルール、ローカルプロキシのデモ" width="100%" />
 </td>
 </tr>
 </table>
@@ -122,7 +122,7 @@
 <summary><b>全機能の UI オーバービューを表示</b></summary>
 <br />
 <p align="center">
-  <img src="assets/promo/overview-grid.webp" alt="Antigravity Context Viewer 全機能 UI オーバービュー" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ja/overview-grid.webp" alt="Antigravity Context Viewer 全機能 UI オーバービュー" width="100%" />
 </p>
 </details>
 

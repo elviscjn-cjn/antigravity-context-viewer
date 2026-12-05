@@ -38,7 +38,7 @@
 </h3>
 
 <p align="center">
-  <img src="../../assets/promo/hero.webp" alt="Детальний огляд контексту та використання Antigravity Context Viewer" width="960" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/uk/hero.webp" alt="Детальний огляд контексту та використання Antigravity Context Viewer" width="960" />
 </p>
 
 ## Основні можливості (Features)
@@ -53,7 +53,7 @@
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-context.webp" alt="Панель сесії, налаштування контексту моделей і прогрес стиснення" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/uk/feature-context.webp" alt="Панель сесії, налаштування контексту моделей і прогрес стиснення" width="100%" />
 </td>
 </tr>
 <tr>
@@ -65,7 +65,7 @@
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-usage-quota.webp" alt="Особиста статистика витрат, дашборд квот моделей і порівняння швидкості" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/uk/feature-usage-quota.webp" alt="Особиста статистика витрат, дашборд квот моделей і порівняння швидкості" width="100%" />
 </td>
 </tr>
 <tr>
@@ -77,7 +77,7 @@
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-analytics-cost.webp" alt="Аналітика за моделями, орієнтовна вартість API, живі запити й кеш" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/uk/feature-analytics-cost.webp" alt="Аналітика за моделями, орієнтовна вартість API, живі запити й кеш" width="100%" />
 </td>
 </tr>
 <tr>
@@ -89,7 +89,7 @@
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-monthly-charts.webp" alt="Імпульсний графік місяця, тижневий риджлайн-графік і кругова діаграма активності" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/uk/feature-monthly-charts.webp" alt="Імпульсний графік місяця, тижневий риджлайн-графік і кругова діаграма активності" width="100%" />
 </td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-interactions.webp" alt="Атмосферне підсвічування поля введення, радіальне меню, розгалуження чату та підказки за Tab" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/uk/feature-interactions.webp" alt="Атмосферне підсвічування поля введення, радіальне меню, розгалуження чату та підказки за Tab" width="100%" />
 </td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-settings.webp" alt="Нативне меню налаштувань, оформлення, верхня панель, мультиакаунт, правила стиснення та проксі" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/uk/feature-settings.webp" alt="Нативне меню налаштувань, оформлення, верхня панель, мультиакаунт, правила стиснення та проксі" width="100%" />
 </td>
 </tr>
 </table>
@@ -122,7 +122,7 @@
 <summary><b>Показати повний огляд екранів інтерфейсу</b></summary>
 <br />
 <p align="center">
-  <img src="../../assets/promo/overview-grid.webp" alt="Повний огляд інтерфейсу Antigravity Context Viewer" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/uk/overview-grid.webp" alt="Повний огляд інтерфейсу Antigravity Context Viewer" width="100%" />
 </p>
 </details>
 
