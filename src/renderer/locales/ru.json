@@ -4014,5 +4014,16 @@
   "typingPredictionFx.preview.themeDark": "Тёмная",
   "typingPredictionFx.preview.themeLight": "Светлая",
   "typingPredictionFx.preview.demoTyped": "Подведи итог хода",
-  "typingPredictionFx.preview.demoGhost": " и предложи оптимизацию контекста"
+  "typingPredictionFx.preview.demoGhost": " и предложи оптимизацию контекста",
+  "dynamicBg.dotTrigger.title": "Запуск стартовых точек",
+  "dynamicBg.dotTrigger.desc": "Выберите воспроизведение стартовых точек только при холодном запуске клиента или также при каждом новом чате без повтора в истории",
+  "dynamicBg.dotTrigger.coldOnly": "Только холодный запуск",
+  "dynamicBg.dotTrigger.coldAndNew": "Холодный запуск + каждый новый чат",
+  "dynamicBg.thinkingDuration.title": "Длительность сияния размышления",
+  "dynamicBg.thinkingDuration.desc": "Управляет плавным исчезновением сияния: при начале ответа, после завершения всего ответа или по истечении заданного времени",
+  "dynamicBg.thinkingDuration.untilThinkingEnd": "До конца размышления",
+  "dynamicBg.thinkingDuration.untilAnswerEnd": "До конца ответа",
+  "dynamicBg.thinkingDuration.fixedSeconds": "Заданное время",
+  "dynamicBg.thinkingDurationSec.title": "Ограничение времени сияния",
+  "dynamicBg.thinkingDurationSec.desc": "Максимальное время показа сияния от 3 до 120 секунд с досрочным плавным затуханием при завершении шага"
 }

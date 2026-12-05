@@ -4014,5 +4014,16 @@
   "typingPredictionFx.preview.themeDark": "Escuro",
   "typingPredictionFx.preview.themeLight": "Claro",
   "typingPredictionFx.preview.demoTyped": "Resuma este turno",
-  "typingPredictionFx.preview.demoGhost": " com tendência de contexto e melhorias"
+  "typingPredictionFx.preview.demoGhost": " com tendência de contexto e melhorias",
+  "dynamicBg.dotTrigger.title": "Gatilho dos pontos de abertura",
+  "dynamicBg.dotTrigger.desc": "Escolha reproduzir os pontos de abertura apenas na inicialização a frio do cliente ou também a cada nova conversa, sem repetir no histórico",
+  "dynamicBg.dotTrigger.coldOnly": "Apenas início a frio",
+  "dynamicBg.dotTrigger.coldAndNew": "Início a frio + cada novo chat",
+  "dynamicBg.thinkingDuration.title": "Duração da aurora de pensamento",
+  "dynamicBg.thinkingDuration.desc": "Controla quando a aurora de pensamento desaparece suavemente: ao iniciar a resposta, ao concluir toda a resposta ou após tempo fixo",
+  "dynamicBg.thinkingDuration.untilThinkingEnd": "Até terminar de pensar",
+  "dynamicBg.thinkingDuration.untilAnswerEnd": "Até terminar a resposta",
+  "dynamicBg.thinkingDuration.fixedSeconds": "Duração fixa",
+  "dynamicBg.thinkingDurationSec.title": "Tempo fixo da aurora",
+  "dynamicBg.thinkingDurationSec.desc": "Define a duração máxima da aurora entre 3 e 120 segundos, desaparecendo antes se o turno terminar mais cedo"
 }

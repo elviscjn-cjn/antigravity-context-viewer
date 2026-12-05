@@ -4014,5 +4014,16 @@
   "typingPredictionFx.preview.themeDark": "Gelap",
   "typingPredictionFx.preview.themeLight": "Terang",
   "typingPredictionFx.preview.demoTyped": "Ringkas giliran ini",
-  "typingPredictionFx.preview.demoGhost": " beserta tren konteks dan saran optimasi"
+  "typingPredictionFx.preview.demoGhost": " beserta tren konteks dan saran optimasi",
+  "dynamicBg.dotTrigger.title": "Pemicu titik pembuka",
+  "dynamicBg.dotTrigger.desc": "Pilih apakah gelombang titik pembuka hanya diputar saat mulai dingin klien atau juga pada setiap obrolan baru tanpa mengulang di riwayat",
+  "dynamicBg.dotTrigger.coldOnly": "Hanya mulai dingin klien",
+  "dynamicBg.dotTrigger.coldAndNew": "Mulai dingin + setiap obrolan baru",
+  "dynamicBg.thinkingDuration.title": "Durasi aurora berpikir",
+  "dynamicBg.thinkingDuration.desc": "Atur kapan aurora berpikir memudar halus: saat jawaban dimulai, bertahan hingga seluruh jawaban selesai, atau setelah durasi tetap",
+  "dynamicBg.thinkingDuration.untilThinkingEnd": "Hingga berpikir selesai",
+  "dynamicBg.thinkingDuration.untilAnswerEnd": "Hingga jawaban selesai",
+  "dynamicBg.thinkingDuration.fixedSeconds": "Durasi terbatas",
+  "dynamicBg.thinkingDurationSec.title": "Durasi tetap aurora",
+  "dynamicBg.thinkingDurationSec.desc": "Tetapkan batas durasi aurora berpikir dari 3 hingga 120 detik, dan memudar lebih awal jika giliran selesai lebih cepat"
 }

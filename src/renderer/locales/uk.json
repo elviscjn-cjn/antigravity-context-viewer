@@ -4014,5 +4014,16 @@
   "typingPredictionFx.preview.themeDark": "Темна",
   "typingPredictionFx.preview.themeLight": "Світла",
   "typingPredictionFx.preview.demoTyped": "Підсумуй цей хід",
-  "typingPredictionFx.preview.demoGhost": " і запропонуй оптимізацію контексту"
+  "typingPredictionFx.preview.demoGhost": " і запропонуй оптимізацію контексту",
+  "dynamicBg.dotTrigger.title": "Запуск стартових точок",
+  "dynamicBg.dotTrigger.desc": "Оберіть відтворення стартових точок лише під час холодного запуску клієнта або також для кожного нового чату без повтору в історії",
+  "dynamicBg.dotTrigger.coldOnly": "Лише холодний запуск",
+  "dynamicBg.dotTrigger.coldAndNew": "Холодний запуск + кожен новий чат",
+  "dynamicBg.thinkingDuration.title": "Тривалість сяйва роздумів",
+  "dynamicBg.thinkingDuration.desc": "Керує плавним згасанням сяйва: на початку відповіді, після повного завершення відповіді або після заданого часу",
+  "dynamicBg.thinkingDuration.untilThinkingEnd": "До кінця роздумів",
+  "dynamicBg.thinkingDuration.untilAnswerEnd": "До кінця відповіді",
+  "dynamicBg.thinkingDuration.fixedSeconds": "Обмежений час",
+  "dynamicBg.thinkingDurationSec.title": "Фіксована тривалість сяйва",
+  "dynamicBg.thinkingDurationSec.desc": "Максимальна тривалість показу сяйва від 3 до 120 секунд із дочасним плавним згасанням при завершенні відповіді"
 }

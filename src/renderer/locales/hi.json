@@ -4014,5 +4014,16 @@
   "typingPredictionFx.preview.themeDark": "डार्क",
   "typingPredictionFx.preview.themeLight": "लाइट",
   "typingPredictionFx.preview.demoTyped": "इस चरण का सार लिखें",
-  "typingPredictionFx.preview.demoGhost": " और संदर्भ सुधार के सुझाव दें"
+  "typingPredictionFx.preview.demoGhost": " और संदर्भ सुधार के सुझाव दें",
+  "dynamicBg.dotTrigger.title": "प्रारंभिक डॉट ट्रिगर",
+  "dynamicBg.dotTrigger.desc": "चुनें कि प्रारंभिक डॉट एनीमेशन केवल क्लाइंट कोल्ड स्टार्ट पर चले या हर नई चैट पर भी, इतिहास या स्विच पर दोबारा नहीं चलेगा",
+  "dynamicBg.dotTrigger.coldOnly": "केवल क्लाइंट कोल्ड स्टार्ट",
+  "dynamicBg.dotTrigger.coldAndNew": "कोल्ड स्टार्ट + हर नई चैट",
+  "dynamicBg.thinkingDuration.title": "थिंकिंग ऑरोरा अवधि",
+  "dynamicBg.thinkingDuration.desc": "तय करें कि थिंकिंग ऑरोरा उत्तर शुरू होने पर फीका पड़े, पूरा उत्तर समाप्त होने तक रहे या तय समय बाद धीरे से हटे",
+  "dynamicBg.thinkingDuration.untilThinkingEnd": "सोच समाप्त होने तक",
+  "dynamicBg.thinkingDuration.untilAnswerEnd": "उत्तर समाप्त होने तक",
+  "dynamicBg.thinkingDuration.fixedSeconds": "निश्चित अवधि",
+  "dynamicBg.thinkingDurationSec.title": "ऑरोरा निश्चित समय",
+  "dynamicBg.thinkingDurationSec.desc": "थिंकिंग ऑरोरा की अधिकतम अवधि 3 से 120 सेकंड तक सेट करें, दौर पहले पूरा होने पर यह पहले ही धीरे से हट जाएगा"
 }

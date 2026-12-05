@@ -4014,5 +4014,16 @@
   "typingPredictionFx.preview.themeDark": "Ciemny",
   "typingPredictionFx.preview.themeLight": "Jasny",
   "typingPredictionFx.preview.demoTyped": "Podsumuj tę turę",
-  "typingPredictionFx.preview.demoGhost": " i zaproponuj optymalizację kontekstu"
+  "typingPredictionFx.preview.demoGhost": " i zaproponuj optymalizację kontekstu",
+  "dynamicBg.dotTrigger.title": "Wyzwalacz kropek otwarcia",
+  "dynamicBg.dotTrigger.desc": "Wybierz, czy fala kropek otwarcia odtwarza się tylko przy zimnym starcie klienta, czy także przy każdym nowym czacie bez powtórek w historii",
+  "dynamicBg.dotTrigger.coldOnly": "Tylko zimny start",
+  "dynamicBg.dotTrigger.coldAndNew": "Zimny start + każdy nowy czat",
+  "dynamicBg.thinkingDuration.title": "Czas trwania zorzy myślenia",
+  "dynamicBg.thinkingDuration.desc": "Określ, kiedy zorza myślenia płynnie znika: przy rozpoczęciu odpowiedzi, po zakończeniu całej odpowiedzi lub po ustawionym czasie",
+  "dynamicBg.thinkingDuration.untilThinkingEnd": "Do końca myślenia",
+  "dynamicBg.thinkingDuration.untilAnswerEnd": "Do końca odpowiedzi",
+  "dynamicBg.thinkingDuration.fixedSeconds": "Określony czas",
+  "dynamicBg.thinkingDurationSec.title": "Stały czas zorzy",
+  "dynamicBg.thinkingDurationSec.desc": "Ustaw maksymalny czas wyświetlania zorzy od 3 do 120 sekund z wcześniejszym płynnym wygaszeniem po zakończeniu tury"
 }

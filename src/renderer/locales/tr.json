@@ -4014,5 +4014,16 @@
   "typingPredictionFx.preview.themeDark": "Koyu",
   "typingPredictionFx.preview.themeLight": "Açık",
   "typingPredictionFx.preview.demoTyped": "Bu turu özetle",
-  "typingPredictionFx.preview.demoGhost": " ve bağlam optimizasyonu öner"
+  "typingPredictionFx.preview.demoGhost": " ve bağlam optimizasyonu öner",
+  "dynamicBg.dotTrigger.title": "Açılış noktaları tetikleyicisi",
+  "dynamicBg.dotTrigger.desc": "Açılış nokta dalgasının yalnızca istemci soğuk başlatmada mı yoksa her yeni sohbette de mi oynatılacağını seçin; geçmişte tekrarlanmaz",
+  "dynamicBg.dotTrigger.coldOnly": "Yalnızca soğuk başlatma",
+  "dynamicBg.dotTrigger.coldAndNew": "Soğuk başlatma + her yeni sohbet",
+  "dynamicBg.thinkingDuration.title": "Düşünme aurorası süresi",
+  "dynamicBg.thinkingDuration.desc": "Düşünme aurorasının ne zaman yumuşakça söneceğini seçin: yanıt başlarken, tüm yanıt bitince veya belirlenen süre sonunda",
+  "dynamicBg.thinkingDuration.untilThinkingEnd": "Düşünme bitene kadar",
+  "dynamicBg.thinkingDuration.untilAnswerEnd": "Yanıt bitene kadar",
+  "dynamicBg.thinkingDuration.fixedSeconds": "Belirli süre",
+  "dynamicBg.thinkingDurationSec.title": "Sabit aurora süresi",
+  "dynamicBg.thinkingDurationSec.desc": "Düşünme aurorası için 3 ile 120 saniye arasında en fazla kalma süresi belirleyin; tur erken biterse daha önce söner"
 }

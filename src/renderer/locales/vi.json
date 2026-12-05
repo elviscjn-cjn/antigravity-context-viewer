@@ -4014,5 +4014,16 @@
   "typingPredictionFx.preview.themeDark": "Tối",
   "typingPredictionFx.preview.themeLight": "Sáng",
   "typingPredictionFx.preview.demoTyped": "Tóm tắt lượt này",
-  "typingPredictionFx.preview.demoGhost": " cùng xu hướng ngữ cảnh và gợi ý tối ưu"
+  "typingPredictionFx.preview.demoGhost": " cùng xu hướng ngữ cảnh và gợi ý tối ưu",
+  "dynamicBg.dotTrigger.title": "Kích hoạt điểm mở đầu",
+  "dynamicBg.dotTrigger.desc": "Chọn chỉ phát hiệu ứng điểm mở đầu khi khởi động lạnh ứng dụng hoặc phát thêm mỗi khi tạo hội thoại mới, không phát lại ở lịch sử",
+  "dynamicBg.dotTrigger.coldOnly": "Chỉ khi khởi động lạnh",
+  "dynamicBg.dotTrigger.coldAndNew": "Khởi động lạnh + mỗi hội thoại mới",
+  "dynamicBg.thinkingDuration.title": "Thời lượng cực quang suy nghĩ",
+  "dynamicBg.thinkingDuration.desc": "Chọn thời điểm cực quang suy nghĩ mờ dần: khi bắt đầu trả lời, giữ đến khi hoàn tất toàn bộ câu trả lời hoặc theo thời lượng cố định",
+  "dynamicBg.thinkingDuration.untilThinkingEnd": "Đến khi hết suy nghĩ",
+  "dynamicBg.thinkingDuration.untilAnswerEnd": "Đến khi hết trả lời",
+  "dynamicBg.thinkingDuration.fixedSeconds": "Thời lượng giới hạn",
+  "dynamicBg.thinkingDurationSec.title": "Thời lượng cố định cực quang",
+  "dynamicBg.thinkingDurationSec.desc": "Đặt số giây hiển thị tối đa cho cực quang từ 3 đến 120 giây, sẽ mờ dần sớm nếu lượt trả lời kết thúc trước"
 }

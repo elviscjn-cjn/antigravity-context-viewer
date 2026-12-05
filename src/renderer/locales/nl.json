@@ -4014,5 +4014,16 @@
   "typingPredictionFx.preview.themeDark": "Donker",
   "typingPredictionFx.preview.themeLight": "Licht",
   "typingPredictionFx.preview.demoTyped": "Vat deze beurt samen",
-  "typingPredictionFx.preview.demoGhost": " met contextgebruik en optimalisatietips"
+  "typingPredictionFx.preview.demoGhost": " met contextgebruik en optimalisatietips",
+  "dynamicBg.dotTrigger.title": "Trigger voor openingspunten",
+  "dynamicBg.dotTrigger.desc": "Kies of de openingspunten alleen bij een koude start van de client worden afgespeeld of ook bij elk nieuw gesprek, nooit bij geschiedenis",
+  "dynamicBg.dotTrigger.coldOnly": "Alleen koude start",
+  "dynamicBg.dotTrigger.coldAndNew": "Koude start + elke nieuwe chat",
+  "dynamicBg.thinkingDuration.title": "Duur van denk-aurora",
+  "dynamicBg.thinkingDuration.desc": "Bepaal wanneer de denk-aurora vloeiend uitfade: bij start van het antwoord, na het volledige antwoord of na een vaste duur",
+  "dynamicBg.thinkingDuration.untilThinkingEnd": "Tot einde denken",
+  "dynamicBg.thinkingDuration.untilAnswerEnd": "Tot einde antwoord",
+  "dynamicBg.thinkingDuration.fixedSeconds": "Vaste duur",
+  "dynamicBg.thinkingDurationSec.title": "Vaste aurora-duur",
+  "dynamicBg.thinkingDurationSec.desc": "Stel de maximale duur van de denk-aurora in van 3 tot 120 seconden, met vervroegde fade-out als de beurt eerder eindigt"
 }

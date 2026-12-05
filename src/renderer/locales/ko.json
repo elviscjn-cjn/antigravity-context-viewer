@@ -4014,5 +4014,16 @@
   "typingPredictionFx.preview.themeDark": "다크",
   "typingPredictionFx.preview.themeLight": "라이트",
   "typingPredictionFx.preview.demoTyped": "이번 턴의 핵심을",
-  "typingPredictionFx.preview.demoGhost": " 요약하고 컨텍스트 최적화 방안을 제안해 주세요"
+  "typingPredictionFx.preview.demoGhost": " 요약하고 컨텍스트 최적화 방안을 제안해 주세요",
+  "dynamicBg.dotTrigger.title": "시작 도트 트리거",
+  "dynamicBg.dotTrigger.desc": "시작 도트 효과를 클라이언트 콜드 스타트 시 한 번만 재생할지, 새 대화 생성 시마다 재생할지 선택합니다. 이전 대화나 전환 시에는 재생되지 않습니다",
+  "dynamicBg.dotTrigger.coldOnly": "클라이언트 콜드 스타트만",
+  "dynamicBg.dotTrigger.coldAndNew": "콜드 스타트 + 새 대화마다",
+  "dynamicBg.thinkingDuration.title": "사고 오로라 지속 시간",
+  "dynamicBg.thinkingDuration.desc": "사고 오로라의 종료 시점을 제어합니다. 답변 시작 시 페이드아웃하거나, 전체 답변 완료까지 유지하거나, 지정 시간 후 부드럽게 사라집니다",
+  "dynamicBg.thinkingDuration.untilThinkingEnd": "사고 종료까지",
+  "dynamicBg.thinkingDuration.untilAnswerEnd": "답변 종료까지",
+  "dynamicBg.thinkingDuration.fixedSeconds": "제한 시간",
+  "dynamicBg.thinkingDurationSec.title": "오로라 제한 시간",
+  "dynamicBg.thinkingDurationSec.desc": "사고 오로라 최대 유지 시간을 3초에서 120초 사이로 설정합니다. 턴이 먼저 끝나면 함께 부드럽게 사라집니다"
 }

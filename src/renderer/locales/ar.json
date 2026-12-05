@@ -4014,5 +4014,16 @@
   "typingPredictionFx.preview.themeDark": "داكن",
   "typingPredictionFx.preview.themeLight": "فاتح",
   "typingPredictionFx.preview.demoTyped": "لخص هذه الجولة",
-  "typingPredictionFx.preview.demoGhost": " واستخدام السياق مع مقترحات التحسين"
+  "typingPredictionFx.preview.demoGhost": " واستخدام السياق مع مقترحات التحسين",
+  "dynamicBg.dotTrigger.title": "تشغيل نقاط البداية",
+  "dynamicBg.dotTrigger.desc": "اختر تشغيل موجة النقاط عند بدء تشغيل العميل فقط أو مع كل محادثة جديدة دون تكرار عند فتح السجل أو التبديل",
+  "dynamicBg.dotTrigger.coldOnly": "بدء تشغيل العميل فقط",
+  "dynamicBg.dotTrigger.coldAndNew": "بدء التشغيل + كل محادثة جديدة",
+  "dynamicBg.thinkingDuration.title": "مدة شفق التفكير",
+  "dynamicBg.thinkingDuration.desc": "تحكم في توقيت تلاشي شفق التفكير عند بدء الإجابة أو حتى اكتمال الإجابة أو بعد مدة زمنية محددة",
+  "dynamicBg.thinkingDuration.untilThinkingEnd": "حتى انتهاء التفكير",
+  "dynamicBg.thinkingDuration.untilAnswerEnd": "حتى انتهاء الإجابة",
+  "dynamicBg.thinkingDuration.fixedSeconds": "مدة محددة",
+  "dynamicBg.thinkingDurationSec.title": "المدة المحددة للشفق",
+  "dynamicBg.thinkingDurationSec.desc": "حدد أقصى مدة لبقاء شفق التفكير من 3 إلى 120 ثانية مع التلاشي المبكر إذا انتهت الجولة قبل ذلك"
 }

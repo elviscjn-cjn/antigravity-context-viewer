@@ -4014,5 +4014,16 @@
   "typingPredictionFx.preview.themeDark": "ダーク",
   "typingPredictionFx.preview.themeLight": "ライト",
   "typingPredictionFx.preview.demoTyped": "このターンの内容を",
-  "typingPredictionFx.preview.demoGhost": "要約してコンテキスト改善案を示してください"
+  "typingPredictionFx.preview.demoGhost": "要約してコンテキスト改善案を示してください",
+  "dynamicBg.dotTrigger.title": "開始ドット演出のトリガー",
+  "dynamicBg.dotTrigger.desc": "開始時のドット演出をクライアント起動時のみ再生するか、新規会話ごとにも再生するかを選択します。履歴や切り替えでは再生されません",
+  "dynamicBg.dotTrigger.coldOnly": "クライアント起動時のみ",
+  "dynamicBg.dotTrigger.coldAndNew": "起動時 + 新規会話ごと",
+  "dynamicBg.thinkingDuration.title": "思考オーロラの持続時間",
+  "dynamicBg.thinkingDuration.desc": "思考オーロラの終了タイミングを選択します。回答開始時にフェードアウト、回答完了まで維持、または指定秒数で滑らかに退場します",
+  "dynamicBg.thinkingDuration.untilThinkingEnd": "思考終了まで",
+  "dynamicBg.thinkingDuration.untilAnswerEnd": "回答終了まで",
+  "dynamicBg.thinkingDuration.fixedSeconds": "時間指定",
+  "dynamicBg.thinkingDurationSec.title": "オーロラ制限時間",
+  "dynamicBg.thinkingDurationSec.desc": "思考オーロラの最大表示秒数を 3 から 120 秒の範囲で設定します。先にターンが終了した場合は即座に滑らかに退場します"
 }

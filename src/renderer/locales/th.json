@@ -4014,5 +4014,16 @@
   "typingPredictionFx.preview.themeDark": "มืด",
   "typingPredictionFx.preview.themeLight": "สว่าง",
   "typingPredictionFx.preview.demoTyped": "สรุปรอบนี้พร้อม",
-  "typingPredictionFx.preview.demoGhost": "แนวโน้มการใช้บริบทและคำแนะนำปรับปรุง"
+  "typingPredictionFx.preview.demoGhost": "แนวโน้มการใช้บริบทและคำแนะนำปรับปรุง",
+  "dynamicBg.dotTrigger.title": "การเรียกใช้จุดเปิดฉาก",
+  "dynamicBg.dotTrigger.desc": "เลือกให้แสดงคลื่นจุดเปิดฉากเฉพาะตอนเปิดโปรแกรมครั้งแรก หรือแสดงทุกครั้งที่สร้างแชทใหม่โดยไม่เล่นซ้ำในแชทเดิม",
+  "dynamicBg.dotTrigger.coldOnly": "เฉพาะตอนเปิดโปรแกรม",
+  "dynamicBg.dotTrigger.coldAndNew": "ตอนเปิดโปรแกรม + ทุกแชทใหม่",
+  "dynamicBg.thinkingDuration.title": "ระยะเวลาออโรราขณะคิด",
+  "dynamicBg.thinkingDuration.desc": "ควบคุมจังหวะจางหายของออโรราขณะคิด ทั้งจางเมื่อเริ่มตอบ คงอยู่จนจบคำตอบ หรือจางออกอย่างนุ่มนวลตามเวลาที่กำหนด",
+  "dynamicBg.thinkingDuration.untilThinkingEnd": "จนกว่าจะคิดเสร็จ",
+  "dynamicBg.thinkingDuration.untilAnswerEnd": "จนกว่าจะตอบเสร็จ",
+  "dynamicBg.thinkingDuration.fixedSeconds": "จำกัดเวลา",
+  "dynamicBg.thinkingDurationSec.title": "เวลาจำกัดของออโรรา",
+  "dynamicBg.thinkingDurationSec.desc": "กำหนดเวลาสูงสุดของออโรราขณะคิดตั้งแต่ 3 ถึง 120 วินาที และจะค่อยๆ จางออกก่อนหากรอบนี้จบเร็วกว่า"
 }

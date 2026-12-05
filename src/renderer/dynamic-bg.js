@@ -2,7 +2,7 @@
  * 动态光学背景与迎接界面彩色 Logo 渲染模块 (dynamic-bg.js)
  *
  * 职责：
- * 1. 13 项 dynamicBg* 配置项的默认值、边界夹紧与配置归一化。
+ * 1. 17 项 dynamicBg* 配置项的默认值、边界夹紧与配置归一化。
  * 2. WebGL 光学渲染引擎：完整保留 IGN 抖动、3 层 Simplex FBM 域扭曲、
  *    四色相位波、开场点阵脉冲平滑融化过渡黑蓝渐变、打字柔光、
  *    深度思考极光、流式回答宝蓝光瀑与消散退场，并提供 Canvas 2D 安全降级。
@@ -26,9 +26,13 @@
   const VALID_SCOPES = Object.freeze(['canvas', 'full']);
   const VALID_SPREADS = Object.freeze(['top', 'wide']);
   const VALID_THINKING_MODES = Object.freeze(['first', 'every']);
+  const VALID_DOT_TRIGGERS = Object.freeze(['cold_and_new', 'cold_only']);
+  const VALID_THINKING_DURATION_MODES = Object.freeze(['until_thinking_end', 'until_answer_end', 'fixed_seconds']);
   const VALID_STATES = Object.freeze(['entrance', 'typing', 'thinking', 'answering', 'done']);
-  const DYNAMIC_BG_LIVE_POLL_MS = 1200;
+  const DYNAMIC_BG_LIVE_POLL_MS = 350;
   const DYNAMIC_BG_ENTRANCE_SETTLE_PAD_SEC = 1.05;
+  const DYNAMIC_BG_FADE_OUT_RATE = 10.0;
+  const DYNAMIC_BG_FADE_DONE_EPSILON = 0.008;
 
   const DYNAMIC_BG_BOUNDS = Object.freeze({
     dynamicBgIntensity: Object.freeze({ min: 0.4, max: 1.6, step: 0.05, decimals: 2 }),
@@ -37,7 +41,8 @@
     dynamicBgDepth: Object.freeze({ min: 0.30, max: 0.85, step: 0.02, decimals: 2 }),
     dynamicBgDotPitch: Object.freeze({ min: 5, max: 12, step: 0.5, decimals: 1 }),
     dynamicBgDotGlow: Object.freeze({ min: 0.5, max: 1.8, step: 0.05, decimals: 2 }),
-    dynamicBgDotDuration: Object.freeze({ min: 1.0, max: 3.5, step: 0.1, decimals: 1 })
+    dynamicBgDotDuration: Object.freeze({ min: 1.0, max: 3.5, step: 0.1, decimals: 1 }),
+    dynamicBgThinkingDurationSec: Object.freeze({ min: 3, max: 120, step: 1, decimals: 0 })
   });
 
   const DYNAMIC_BG_DEFAULTS = Object.freeze({
@@ -45,7 +50,10 @@
     dynamicBgColorLogo: true,
     dynamicBgScope: 'canvas',
     dynamicBgSpread: 'top',
+    dynamicBgDotTrigger: 'cold_and_new',
     dynamicBgThinkingMode: 'first',
+    dynamicBgThinkingDurationMode: 'until_thinking_end',
+    dynamicBgThinkingDurationSec: 15,
     dynamicBgAmbientTint: true,
     dynamicBgTranslucentBubbles: true,
     dynamicBgIntensity: 1.0,
@@ -128,6 +136,26 @@
       'zh-TW': '寬螢幕環繞擴散',
       en: 'Wide Immersion'
     }),
+    'dynamicBg.dotTrigger.title': Object.freeze({
+      'zh-CN': '开场点阵触发',
+      'zh-TW': '開場點陣觸發',
+      en: 'Opening dots trigger'
+    }),
+    'dynamicBg.dotTrigger.desc': Object.freeze({
+      'zh-CN': '选择仅在客户端冷启动时播放一次开场点阵，或在每次主动新建会话时也播放，历史会话与切回均不触发',
+      'zh-TW': '選擇僅在用戶端冷啟動時播放一次開場點陣，或在每次主動新建工作階段時也播放，歷史工作階段與切回均不觸發',
+      en: 'Play the opening dot wave only on client cold start or also on every new conversation without replaying on history or tab switches'
+    }),
+    'dynamicBg.dotTrigger.coldOnly': Object.freeze({
+      'zh-CN': '仅客户端冷启动',
+      'zh-TW': '僅用戶端冷啟動',
+      en: 'Cold Start Only'
+    }),
+    'dynamicBg.dotTrigger.coldAndNew': Object.freeze({
+      'zh-CN': '冷启动 + 每次新建会话',
+      'zh-TW': '冷啟動 + 每次新建工作階段',
+      en: 'Cold Start + Every New Chat'
+    }),
     'dynamicBg.thinkingMode.title': Object.freeze({
       'zh-CN': '思考动画触发方式',
       'zh-TW': '思考動畫觸發方式',
@@ -147,6 +175,41 @@
       'zh-CN': '每次思考',
       'zh-TW': '每次思考',
       en: 'Every Thinking Turn'
+    }),
+    'dynamicBg.thinkingDuration.title': Object.freeze({
+      'zh-CN': '思考极光持续时间',
+      'zh-TW': '思考極光持續時間',
+      en: 'Thinking aurora duration'
+    }),
+    'dynamicBg.thinkingDuration.desc': Object.freeze({
+      'zh-CN': '控制思考极光的退场时机，可在进入回答时淡出、持续保留至整轮回答结束，或按限定秒数平滑退场',
+      'zh-TW': '控制思考極光的退場時機，可在進入回答時淡出、持續保留至整輪回答結束，或按限定秒數平滑退場',
+      en: 'Choose whether thinking aurora fades out when answering begins, stays until the full reply ends, or fades after a fixed duration'
+    }),
+    'dynamicBg.thinkingDuration.untilThinkingEnd': Object.freeze({
+      'zh-CN': '直至思考结束',
+      'zh-TW': '直至思考結束',
+      en: 'Until Thinking Ends'
+    }),
+    'dynamicBg.thinkingDuration.untilAnswerEnd': Object.freeze({
+      'zh-CN': '直至回答结束',
+      'zh-TW': '直至回答結束',
+      en: 'Until Answer Ends'
+    }),
+    'dynamicBg.thinkingDuration.fixedSeconds': Object.freeze({
+      'zh-CN': '限定时长',
+      'zh-TW': '限定時長',
+      en: 'Fixed Duration'
+    }),
+    'dynamicBg.thinkingDurationSec.title': Object.freeze({
+      'zh-CN': '极光限定时长',
+      'zh-TW': '極光限定時長',
+      en: 'Fixed aurora duration'
+    }),
+    'dynamicBg.thinkingDurationSec.desc': Object.freeze({
+      'zh-CN': '设定思考极光最长停留秒数，范围 3 至 120 秒，若本轮提前结束则同步平滑淡出',
+      'zh-TW': '設定思考極光最長停留秒數，範圍 3 至 120 秒，若本輪提前結束則同步平滑淡出',
+      en: 'Maximum stay duration for thinking aurora from 3 to 120 seconds, fading out early if the turn finishes sooner'
     }),
     'dynamicBg.preview.title': Object.freeze({
       'zh-CN': '实时效果预览',
@@ -333,7 +396,10 @@
       dynamicBgColorLogo: typeof src.dynamicBgColorLogo === 'boolean' ? src.dynamicBgColorLogo : DYNAMIC_BG_DEFAULTS.dynamicBgColorLogo,
       dynamicBgScope: VALID_SCOPES.includes(src.dynamicBgScope) ? src.dynamicBgScope : DYNAMIC_BG_DEFAULTS.dynamicBgScope,
       dynamicBgSpread: VALID_SPREADS.includes(src.dynamicBgSpread) ? src.dynamicBgSpread : DYNAMIC_BG_DEFAULTS.dynamicBgSpread,
+      dynamicBgDotTrigger: VALID_DOT_TRIGGERS.includes(src.dynamicBgDotTrigger) ? src.dynamicBgDotTrigger : DYNAMIC_BG_DEFAULTS.dynamicBgDotTrigger,
       dynamicBgThinkingMode: VALID_THINKING_MODES.includes(src.dynamicBgThinkingMode) ? src.dynamicBgThinkingMode : DYNAMIC_BG_DEFAULTS.dynamicBgThinkingMode,
+      dynamicBgThinkingDurationMode: VALID_THINKING_DURATION_MODES.includes(src.dynamicBgThinkingDurationMode) ? src.dynamicBgThinkingDurationMode : DYNAMIC_BG_DEFAULTS.dynamicBgThinkingDurationMode,
+      dynamicBgThinkingDurationSec: clampNum(src.dynamicBgThinkingDurationSec, DYNAMIC_BG_BOUNDS.dynamicBgThinkingDurationSec.min, DYNAMIC_BG_BOUNDS.dynamicBgThinkingDurationSec.max, DYNAMIC_BG_DEFAULTS.dynamicBgThinkingDurationSec, DYNAMIC_BG_BOUNDS.dynamicBgThinkingDurationSec.decimals),
       dynamicBgAmbientTint: typeof src.dynamicBgAmbientTint === 'boolean' ? src.dynamicBgAmbientTint : DYNAMIC_BG_DEFAULTS.dynamicBgAmbientTint,
       dynamicBgTranslucentBubbles: typeof src.dynamicBgTranslucentBubbles === 'boolean' ? src.dynamicBgTranslucentBubbles : DYNAMIC_BG_DEFAULTS.dynamicBgTranslucentBubbles,
       dynamicBgIntensity: clampNum(src.dynamicBgIntensity, DYNAMIC_BG_BOUNDS.dynamicBgIntensity.min, DYNAMIC_BG_BOUNDS.dynamicBgIntensity.max, DYNAMIC_BG_DEFAULTS.dynamicBgIntensity, DYNAMIC_BG_BOUNDS.dynamicBgIntensity.decimals),
@@ -818,7 +884,7 @@
           antialias: false,
           depth: false,
           stencil: false,
-          preserveDrawingBuffer: false,
+          preserveDrawingBuffer: true,
           powerPreference: 'default'
         });
         if (!ctx) return false;
@@ -1059,25 +1125,36 @@ html.ag-dynbg-active [data-ag-dynbg-surface="true"] {
   background-color: transparent !important;
   background-image: none !important;
 }
-html.ag-dynbg-active [data-ag-dynbg-fade-mask="true"] {
+html.ag-dynbg-active [data-ag-dynbg-fade-mask="true"],
+html.ag-dynbg-active [data-testid="conversation-view"] div.pointer-events-none.bottom-0[style*="linear-gradient"],
+html.ag-dynbg-active [data-ag-dynbg-surface="true"] div.pointer-events-none.bottom-0[style*="linear-gradient"],
+html.ag-dynbg-active [data-testid="conversation-view"] div.pointer-events-none[style*="linear-gradient"][style*="--background"],
+html.ag-dynbg-active [data-ag-dynbg-surface="true"] div.pointer-events-none[style*="linear-gradient"][style*="--background"] {
   background-color: transparent !important;
   background-image: none !important;
+  background: transparent !important;
   opacity: 0 !important;
 }
 html.ag-dynbg-active [data-ag-dynbg-stage-content="true"] {
   position: relative;
   z-index: 1;
 }
-/* 全窗口沉浸模式：仅在真正思考期间启用整窗通透液态毛玻璃，让极光连续贯穿顶栏、消息区、输入区与左右双侧栏 */
-html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] {
-  background-color: rgba(18, 18, 22, 0.14) !important;
-  backdrop-filter: blur(14px) saturate(1.25);
-  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+/* 全窗口沉浸模式：在允许的思考/持续期间启用整窗通透液态毛玻璃，同时保障文字与控件清晰度并支持平滑退场 */
+[data-ag-dynbg-chrome="sidebar"],
+[data-ag-dynbg-chrome="right-sidebar"],
+[data-ag-dynbg-chrome="topbar"],
+[data-ag-dynbg-chrome="composer"] {
+  transition: background-color 420ms ease, backdrop-filter 420ms ease, -webkit-backdrop-filter 420ms ease;
 }
-html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] {
-  background-color: rgba(18, 18, 22, 0.18) !important;
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] {
+  background-color: rgba(18, 18, 22, 0.20) !important;
   backdrop-filter: blur(14px) saturate(1.22);
   -webkit-backdrop-filter: blur(14px) saturate(1.22);
+}
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] {
+  background-color: rgba(18, 18, 22, 0.24) !important;
+  backdrop-filter: blur(14px) saturate(1.20);
+  -webkit-backdrop-filter: blur(14px) saturate(1.20);
 }
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] .bg-sidebar,
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] .bg-sidebar,
@@ -1092,39 +1169,39 @@ html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar-inne
 }
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] [class*="bg-surface"],
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] [class*="bg-muted"] {
-  background-color: rgba(24, 24, 28, 0.28) !important;
+  background-color: rgba(24, 24, 28, 0.34) !important;
 }
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] [class*="bg-surface"],
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] [class*="bg-muted"] {
-  background-color: rgba(255, 255, 255, 0.34) !important;
+  background-color: rgba(255, 255, 255, 0.40) !important;
 }
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] {
-  background-color: rgba(18, 18, 22, 0.12) !important;
-  backdrop-filter: blur(12px) saturate(1.20);
-  -webkit-backdrop-filter: blur(12px) saturate(1.20);
+  background-color: rgba(18, 18, 22, 0.18) !important;
+  backdrop-filter: blur(12px) saturate(1.18);
+  -webkit-backdrop-filter: blur(12px) saturate(1.18);
 }
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="composer"] {
-  background-color: rgba(28, 28, 30, 0.56) !important;
+  background-color: rgba(28, 28, 30, 0.64) !important;
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] {
-  background-color: rgba(255, 255, 255, 0.16) !important;
-  backdrop-filter: blur(14px) saturate(1.30);
-  -webkit-backdrop-filter: blur(14px) saturate(1.30);
+  background-color: rgba(255, 255, 255, 0.22) !important;
+  backdrop-filter: blur(14px) saturate(1.26);
+  -webkit-backdrop-filter: blur(14px) saturate(1.26);
 }
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] {
-  background-color: rgba(255, 255, 255, 0.20) !important;
-  backdrop-filter: blur(14px) saturate(1.25);
-  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  background-color: rgba(255, 255, 255, 0.26) !important;
+  backdrop-filter: blur(14px) saturate(1.24);
+  -webkit-backdrop-filter: blur(14px) saturate(1.24);
 }
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] {
-  background-color: rgba(255, 255, 255, 0.14) !important;
-  backdrop-filter: blur(12px) saturate(1.25);
-  -webkit-backdrop-filter: blur(12px) saturate(1.25);
+  background-color: rgba(255, 255, 255, 0.20) !important;
+  backdrop-filter: blur(12px) saturate(1.22);
+  -webkit-backdrop-filter: blur(12px) saturate(1.22);
 }
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="composer"] {
-  background-color: rgba(255, 255, 255, 0.68) !important;
+  background-color: rgba(255, 255, 255, 0.74) !important;
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
@@ -1427,10 +1504,18 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     const scope = stageEl || doc;
     if (!scope || typeof scope.querySelectorAll !== 'function') return false;
     try {
-      const msgNodes = scope.querySelectorAll('[data-turn-index], [data-bubble-side], [data-message-author-role], [data-testid="user-message"], [data-testid="assistant-message"]');
+      const msgNodes = scope.querySelectorAll(
+        '[data-turn-index], [data-bubble-side], [data-message-author-role], ' +
+        '[data-testid="user-message"], [data-testid="user-message-bubble"], [data-testid="assistant-message"], ' +
+        '[data-testid="agent-response"], [data-testid="worked-for-collapsible"], ' +
+        '[data-testid="thinking-collapsible-trigger"], [data-testid="load-older-messages-button"]'
+      );
       if (msgNodes && msgNodes.length > 0) return false;
     } catch { }
     if (findWelcomeLogoElement(doc, stageEl)) return true;
+    // 若已进入具体历史会话路由（非空 route 且无欢迎标志），避免切路由首帧消息尚未渲染完成时误判为空欢迎页
+    const routeStr = String(hostSignal?.route || '').trim();
+    if (routeStr) return false;
     try {
       const hasComposer = Boolean(scope.querySelector?.('.surface-composer, #antigravity\\.agentSidePanelInputBox, [data-testid="agent-input-box"], [data-testid="composer"], [contenteditable="true"], textarea'));
       if (hasComposer) return true;
@@ -1442,13 +1527,29 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     const scope = stageEl || doc;
     if (!scope || typeof scope.querySelector !== 'function') return false;
     try {
-      const explicit = scope.querySelector(
+      // 1. Antigravity Desktop 2.0 真实思考中指示器：thinking-collapsible-trigger 内的 .animate-shimmer-text（思考结束后该类移除）
+      const activeTriggerShimmer = scope.querySelector(
+        '[data-testid="thinking-collapsible-trigger"] .animate-shimmer-text, ' +
+        '[data-testid="thinking-collapsible-trigger"][data-active="true"], ' +
         '[data-testid*="thinking" i][data-active="true"], ' +
         '[data-thinking-active="true"], ' +
         '.thinking-shimmer, ' +
         '[data-testid="thinking-indicator"]:not([data-complete="true"])'
       );
-      if (explicit) return true;
+      if (activeTriggerShimmer) return true;
+      // 2. 兜底匹配对话区内活跃流光思考文案（排除已定格的 Thought for Xs 与按钮/输入区）
+      if (typeof scope.querySelectorAll === 'function') {
+        const shimmers = scope.querySelectorAll('.animate-shimmer-text');
+        for (const el of shimmers) {
+          if (!el || isExcludedHostNode(el)) continue;
+          if (el.closest?.('.surface-composer, [data-testid="composer"], #ag-context-meter')) continue;
+          const txt = String(el.textContent || '').trim();
+          if (/^(Thought for|已思考)/i.test(txt)) continue;
+          if (/^(Thinking|思考|正在思考|Reasoning|Analyzing|Working)/i.test(txt) || el.closest?.('[data-testid="thinking-collapsible-trigger"]')) {
+            return true;
+          }
+        }
+      }
     } catch { }
     return false;
   }
@@ -1528,12 +1629,14 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     let lastFrameMs = nowMsFn();
     let rafId = null;
     let livePollTimer = null;
+    let durationExpiryTimer = null;
     let colorSchemeMql = null;
     let frameCount = 0;
     let fpsFrames = 0;
     let fpsLastMs = nowMsFn();
     let lastFps = 0;
     let pausedReason = 'disabled';
+    let canvasNeedsPaint = false;
 
     let lastAmbientUpdateMs = 0;
     let lastAmbientRgb = [-1, -1, -1];
@@ -1563,6 +1666,9 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         st = {
           thinkingStartedCount: 0,
           activeRoundAnimating: false,
+          roundInProgress: false,
+          roundStartedAtMs: 0,
+          roundExpiredByTimer: false,
           lastPhase: 'idle'
         };
         sessionStates.set(k, st);
@@ -1581,8 +1687,83 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       } else {
         existing.thinkingStartedCount = Math.max(existing.thinkingStartedCount, pending.thinkingStartedCount);
         existing.activeRoundAnimating = existing.activeRoundAnimating || pending.activeRoundAnimating;
+        existing.roundInProgress = existing.roundInProgress || pending.roundInProgress;
+        existing.roundExpiredByTimer = existing.roundExpiredByTimer || pending.roundExpiredByTimer;
+        if (pending.roundStartedAtMs > 0 && (!existing.roundStartedAtMs || pending.roundStartedAtMs < existing.roundStartedAtMs)) {
+          existing.roundStartedAtMs = pending.roundStartedAtMs;
+        }
         if (pending.lastPhase && pending.lastPhase !== 'idle') existing.lastPhase = pending.lastPhase;
       }
+    }
+
+    function closeTriggerLogEntry(sessKey, endReason) {
+      for (let i = triggerLog.length - 1; i >= 0; i--) {
+        if ((triggerLog[i].route === sessKey || triggerLog[i].route === PENDING_NEW_ROUTE) && !triggerLog[i].endedAtMs) {
+          triggerLog[i].route = sessKey;
+          triggerLog[i].endedAtMs = Date.now();
+          triggerLog[i].endedMonoMs = nowMsFn();
+          triggerLog[i].endReason = endReason;
+          break;
+        }
+      }
+    }
+
+    function clearDurationExpiryTimer() {
+      if (durationExpiryTimer !== null) {
+        try { clearTimeout(durationExpiryTimer); } catch { }
+        durationExpiryTimer = null;
+      }
+    }
+
+    function getFixedDurationRemainingMs(sess, nowMs = nowMsFn()) {
+      if (!sess || !sess.activeRoundAnimating || cfg.dynamicBgThinkingDurationMode !== 'fixed_seconds') {
+        return null;
+      }
+      const limitMs = Math.max(3, Number(cfg.dynamicBgThinkingDurationSec) || 15) * 1000;
+      const started = Number(sess.roundStartedAtMs || 0);
+      if (!started) return limitMs;
+      return Math.max(0, limitMs - Math.max(0, nowMs - started));
+    }
+
+    function expireActiveFixedDurationIfNeeded(sessKey, sess, nowMs = nowMsFn()) {
+      if (!sess || !sess.activeRoundAnimating || cfg.dynamicBgThinkingDurationMode !== 'fixed_seconds') {
+        return false;
+      }
+      const rem = getFixedDurationRemainingMs(sess, nowMs);
+      if (rem !== null && rem <= 0) {
+        sess.activeRoundAnimating = false;
+        sess.roundExpiredByTimer = true;
+        closeTriggerLogEntry(sessKey, 'duration_expired');
+        clearDurationExpiryTimer();
+        playbackPhase = 'fading';
+        return true;
+      }
+      return false;
+    }
+
+    function syncDurationExpiryTimerForForeground() {
+      clearDurationExpiryTimer();
+      if (disposed || !isVisuallyActive() || cfg.dynamicBgThinkingDurationMode !== 'fixed_seconds') return;
+      const curSessKey = String(hostSignal.route || '').trim() || PENDING_NEW_ROUTE;
+      const sess = sessionStates.get(curSessKey);
+      if (!sess || !sess.activeRoundAnimating) return;
+      const rem = getFixedDurationRemainingMs(sess, nowMsFn());
+      if (rem === null) return;
+      if (rem <= 0) {
+        if (expireActiveFixedDurationIfNeeded(curSessKey, sess, nowMsFn())) {
+          transitionState('done', { pulseEntrance: false });
+        }
+        return;
+      }
+      durationExpiryTimer = setTimeout(() => {
+        durationExpiryTimer = null;
+        if (disposed || !isVisuallyActive()) return;
+        const k = String(hostSignal.route || '').trim() || PENDING_NEW_ROUTE;
+        const s = sessionStates.get(k);
+        if (s && expireActiveFixedDurationIfNeeded(k, s, nowMsFn())) {
+          transitionState('done', { pulseEntrance: false });
+        }
+      }, Math.min(rem + 25, 2147483647));
     }
 
     function hasAnyActiveAnimatingSession() {
@@ -1680,8 +1861,15 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     }
 
     function isFullImmersiveThinkingNow() {
-      if (!isVisuallyActive()) return false;
-      return cfg.dynamicBgScope === 'full' && activeState === 'thinking';
+      if (!isVisuallyActive() || cfg.dynamicBgScope !== 'full') return false;
+      if (activeState === 'thinking') return true;
+      if (
+        activeState === 'answering'
+        && (cfg.dynamicBgThinkingDurationMode === 'until_answer_end' || cfg.dynamicBgThinkingDurationMode === 'fixed_seconds')
+      ) {
+        return true;
+      }
+      return false;
     }
 
     function isCanvasRenderActive() {
@@ -1865,21 +2053,27 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     }
 
     function applyDomSurfaceMarks(stageEl) {
-      clearDomSurfaceMarks();
-      if (!isCanvasRenderActive() || !doc) return;
+      if (!isCanvasRenderActive() || !doc) {
+        clearDomSurfaceMarks();
+        return;
+      }
 
       const fullImmersive = isFullImmersiveThinkingNow();
+      const nextAncestors = new Set();
+      const nextSurfaces = new Set();
+      const nextStageContent = new Set();
+      const nextFadeMasks = new Set();
+      const nextHeaders = new Set();
+      const nextChromes = new Map();
 
       if (stageEl) {
-        stageEl.setAttribute?.('data-ag-dynbg-surface', 'true');
-        stageEl.setAttribute?.('data-ag-dynbg-stage-content', 'true');
-        markedSurfaceEls.push(stageEl);
+        nextSurfaces.add(stageEl);
+        nextStageContent.add(stageEl);
 
         let cur = stageEl.parentElement;
         let hops = 0;
         while (cur && hops < 16 && cur !== doc.body && cur !== doc.documentElement) {
-          cur.setAttribute?.('data-ag-dynbg-ancestor', 'true');
-          markedAncestors.push(cur);
+          nextAncestors.add(cur);
           cur = cur.parentElement;
           hops += 1;
         }
@@ -1898,24 +2092,24 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
               const cs = typeof win?.getComputedStyle === 'function' ? win.getComputedStyle(d) : null;
               const bg = cs?.backgroundColor || '';
               const bgImg = cs?.backgroundImage || 'none';
+              const inlineBg = `${String(d.style?.background || '')} ${String(d.style?.backgroundImage || '')} ${String(d.getAttribute?.('style') || '')}`;
+              const hasGradient = (bgImg !== 'none' && /gradient/i.test(bgImg)) || /linear-gradient|radial-gradient/i.test(inlineBg);
               const cls = String(d.className || '');
               const pe = cs?.pointerEvents || '';
               const isFadeMask = (pe === 'none' || cls.includes('pointer-events-none'))
-                && bgImg !== 'none'
-                && /gradient/i.test(bgImg)
-                && r.width >= sRect.width * 0.50
-                && r.height > 0 && r.height <= 120;
+                && hasGradient
+                && r.width >= sRect.width * 0.45
+                && r.height > 0 && r.height <= 160;
               if (isFadeMask) {
-                d.setAttribute?.('data-ag-dynbg-fade-mask', 'true');
-                markedFadeMaskEls.push(d);
+                nextFadeMasks.add(d);
                 continue;
               }
               const isLargeSurface = r.width >= sRect.width * 0.72 && r.height >= sRect.height * 0.45;
               const isComposerOuterWrap = r.width >= sRect.width * 0.72 && r.height >= 40 && r.height <= 260
                 && Boolean(d.querySelector?.('#antigravity\\.agentSidePanelInputBox, .surface-composer, [data-testid="agent-input-box"], #ag-composer-status-bar'));
-              if ((isLargeSurface || isComposerOuterWrap) && ((bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') || (bgImg && bgImg !== 'none'))) {
-                d.setAttribute?.('data-ag-dynbg-surface', 'true');
-                markedSurfaceEls.push(d);
+              const alreadyMarkedSurface = d.getAttribute?.('data-ag-dynbg-surface') === 'true';
+              if ((isLargeSurface || isComposerOuterWrap) && (alreadyMarkedSurface || (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') || (bgImg && bgImg !== 'none'))) {
+                nextSurfaces.add(d);
               }
             }
           } catch { }
@@ -1924,13 +2118,12 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         try {
           const hdrs = stageEl.querySelectorAll?.('header, [data-testid="conversation-header"], .ws-header') || [];
           for (const h of hdrs) {
-            h.setAttribute?.('data-ag-dynbg-header', 'true');
-            markedHeaderEls.push(h);
+            nextHeaders.add(h);
           }
         } catch { }
       }
 
-      // 全窗口沉浸模式：仅在真正思考期间透明化顶栏、工具栏、输入区及已展开的左右侧栏
+      // 全窗口沉浸模式：在允许的思考/回答持续期间透明化顶栏、工具栏、输入区及已展开的左右侧栏
       if (fullImmersive && typeof doc.querySelectorAll === 'function') {
         try {
           // 1) 左侧栏（兼容 Antigravity Desktop 2.0 实际 .bg-sidebar 容器）
@@ -1943,20 +2136,25 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             ) continue;
             const sbr = safeRect(sb);
             if (sbr && (sbr.width < 60 || sbr.height < 120)) continue;
-            if (sb.parentElement?.closest?.('[data-ag-dynbg-chrome="sidebar"]')) {
-              sb.setAttribute?.('data-ag-dynbg-chrome', 'sidebar-inner');
-              markedChromeEls.push(sb);
+            const hasMarkedParentSidebar = (() => {
+              let p = sb.parentElement;
+              while (p) {
+                if (nextChromes.get(p) === 'sidebar') return true;
+                p = p.parentElement;
+              }
+              return false;
+            })();
+            if (hasMarkedParentSidebar) {
+              nextChromes.set(sb, 'sidebar-inner');
               continue;
             }
-            sb.setAttribute?.('data-ag-dynbg-chrome', 'sidebar');
-            markedChromeEls.push(sb);
+            nextChromes.set(sb, 'sidebar');
             let sbParent = sb.parentElement;
             let sbHops = 0;
             while (sbParent && sbHops < 3 && sbParent !== doc.body && !String(sbParent.className || '').includes('agy-inset-shell')) {
               const pr = safeRect(sbParent);
               if (!pr || pr.width <= 420) {
-                sbParent.setAttribute?.('data-ag-dynbg-chrome', 'sidebar-inner');
-                markedChromeEls.push(sbParent);
+                if (!nextChromes.has(sbParent)) nextChromes.set(sbParent, 'sidebar-inner');
               }
               sbParent = sbParent.parentElement;
               sbHops += 1;
@@ -1969,13 +2167,19 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             if (!rsb || rsb.closest?.('[role="dialog"], .settings-modal-container')) continue;
             const rr = safeRect(rsb);
             if (rr && (rr.width < 40 || rr.height < 80)) continue;
-            if (rsb.parentElement?.closest?.('[data-ag-dynbg-chrome="right-sidebar"]')) {
-              rsb.setAttribute?.('data-ag-dynbg-chrome', 'sidebar-inner');
-              markedChromeEls.push(rsb);
+            const hasMarkedParentRight = (() => {
+              let p = rsb.parentElement;
+              while (p) {
+                if (nextChromes.get(p) === 'right-sidebar') return true;
+                p = p.parentElement;
+              }
+              return false;
+            })();
+            if (hasMarkedParentRight) {
+              nextChromes.set(rsb, 'sidebar-inner');
               continue;
             }
-            rsb.setAttribute?.('data-ag-dynbg-chrome', 'right-sidebar');
-            markedChromeEls.push(rsb);
+            nextChromes.set(rsb, 'right-sidebar');
           }
 
           // 3) 顶栏与工具栏（兼容 Desktop 2.0 shell-canvas 顶栏条）
@@ -1991,24 +2195,98 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             if (!tb || tb.closest?.('#ag-context-meter')) continue;
             const tr = safeRect(tb);
             if (tr && (tr.height < 18 || tr.height > 64 || tr.top > 12)) continue;
-            if (tb.parentElement?.closest?.('[data-ag-dynbg-chrome="topbar"]')) {
-              tb.setAttribute?.('data-ag-dynbg-chrome', 'sidebar-inner');
-              markedChromeEls.push(tb);
+            const hasMarkedParentTop = (() => {
+              let p = tb.parentElement;
+              while (p) {
+                if (nextChromes.get(p) === 'topbar') return true;
+                p = p.parentElement;
+              }
+              return false;
+            })();
+            if (hasMarkedParentTop) {
+              nextChromes.set(tb, 'sidebar-inner');
               continue;
             }
-            tb.setAttribute?.('data-ag-dynbg-chrome', 'topbar');
-            markedChromeEls.push(tb);
+            nextChromes.set(tb, 'topbar');
           }
 
-          // 4) 输入区容器（仅柔和降低背景底色不透明度，文字与按钮保持锐利清晰）
+          // 4) 输入区容器（柔和降低背景底色不透明度，文字与按钮保持锐利清晰）
           const composers = doc.querySelectorAll('.surface-composer, [data-testid="composer"], [data-testid="agent-input-box"]');
           for (const comp of composers) {
             if (!comp || comp.closest?.('#ag-context-meter, [role="dialog"], .settings-modal-container')) continue;
-            comp.setAttribute?.('data-ag-dynbg-chrome', 'composer');
-            markedChromeEls.push(comp);
+            nextChromes.set(comp, 'composer');
           }
         } catch { }
       }
+
+      // 差量同步属性，避免反复先删后加引起样式重排与闪烁
+      for (const el of markedAncestors) {
+        if (!nextAncestors.has(el)) {
+          try { el?.removeAttribute?.('data-ag-dynbg-ancestor'); } catch { }
+        }
+      }
+      for (const el of nextAncestors) {
+        if (el.getAttribute?.('data-ag-dynbg-ancestor') !== 'true') {
+          try { el.setAttribute?.('data-ag-dynbg-ancestor', 'true'); } catch { }
+        }
+      }
+      markedAncestors = Array.from(nextAncestors);
+
+      for (const el of markedSurfaceEls) {
+        if (!nextSurfaces.has(el)) {
+          try { el?.removeAttribute?.('data-ag-dynbg-surface'); } catch { }
+        }
+        if (!nextStageContent.has(el)) {
+          try { el?.removeAttribute?.('data-ag-dynbg-stage-content'); } catch { }
+        }
+      }
+      for (const el of nextSurfaces) {
+        if (el.getAttribute?.('data-ag-dynbg-surface') !== 'true') {
+          try { el.setAttribute?.('data-ag-dynbg-surface', 'true'); } catch { }
+        }
+      }
+      for (const el of nextStageContent) {
+        if (el.getAttribute?.('data-ag-dynbg-stage-content') !== 'true') {
+          try { el.setAttribute?.('data-ag-dynbg-stage-content', 'true'); } catch { }
+        }
+      }
+      markedSurfaceEls = Array.from(nextSurfaces);
+
+      for (const el of markedFadeMaskEls) {
+        if (!nextFadeMasks.has(el)) {
+          try { el?.removeAttribute?.('data-ag-dynbg-fade-mask'); } catch { }
+        }
+      }
+      for (const el of nextFadeMasks) {
+        if (el.getAttribute?.('data-ag-dynbg-fade-mask') !== 'true') {
+          try { el.setAttribute?.('data-ag-dynbg-fade-mask', 'true'); } catch { }
+        }
+      }
+      markedFadeMaskEls = Array.from(nextFadeMasks);
+
+      for (const el of markedHeaderEls) {
+        if (!nextHeaders.has(el)) {
+          try { el?.removeAttribute?.('data-ag-dynbg-header'); } catch { }
+        }
+      }
+      for (const el of nextHeaders) {
+        if (el.getAttribute?.('data-ag-dynbg-header') !== 'true') {
+          try { el.setAttribute?.('data-ag-dynbg-header', 'true'); } catch { }
+        }
+      }
+      markedHeaderEls = Array.from(nextHeaders);
+
+      for (const el of markedChromeEls) {
+        if (!nextChromes.has(el)) {
+          try { el?.removeAttribute?.('data-ag-dynbg-chrome'); } catch { }
+        }
+      }
+      for (const [el, role] of nextChromes.entries()) {
+        if (el.getAttribute?.('data-ag-dynbg-chrome') !== role) {
+          try { el.setAttribute?.('data-ag-dynbg-chrome', role); } catch { }
+        }
+      }
+      markedChromeEls = Array.from(nextChromes.keys());
     }
 
     function syncWelcomeDimEffect(stageEl) {
@@ -2058,6 +2336,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           }
           bindCanvasContextEvents(canvasEl);
           initRendererContext();
+          canvasNeedsPaint = true;
         }
       }
       return true;
@@ -2103,6 +2382,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
     function releaseActiveCanvasSurface(reason = 'idle_done') {
       stopRaf(reason);
+      clearDurationExpiryTimer();
       disconnectResizeObserver();
       clearDomSurfaceMarks();
       clearRootClassesAndVars();
@@ -2115,6 +2395,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         } catch { }
         canvasEl = null;
       }
+      canvasNeedsPaint = false;
       lastCanvasBox = { left: -1, top: -1, width: -1, height: -1, dpr: -1 };
     }
 
@@ -2187,7 +2468,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     }
 
     function syncCanvasBoundsNow(force = false) {
-      if (!canvasEl || !isCanvasRenderActive()) return;
+      if (!canvasEl || !isCanvasRenderActive()) return false;
       const dpr = Math.min(Number(win?.devicePixelRatio) || 1, DYNAMIC_BG_MAX_DPR);
       const vw = Number(win?.innerWidth) || 1280;
       const vh = Number(win?.innerHeight) || 800;
@@ -2197,7 +2478,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       let width = vw;
       let height = vh;
 
-      // 普通模式始终裁切在主会话边界；全窗口沉浸仅在真正思考期间铺满全窗，开场点阵仍贴合主画布边界
+      // 普通模式始终裁切在主会话边界；全窗口沉浸仅在允许的思考/持续期间铺满全窗，开场点阵仍贴合主画布边界
       const useFullViewport = isFullImmersiveThinkingNow();
       if (!useFullViewport) {
         const stageEl = observedStageEl || resolveChatStageElement(doc, getMainStageEl);
@@ -2210,25 +2491,40 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         }
       }
 
-      const changed = force
-        || Math.abs(left - lastCanvasBox.left) >= 2
+      const targetW = Math.max(1, Math.floor(width * dpr));
+      const targetH = Math.max(1, Math.floor(height * dpr));
+      const boxChanged = Math.abs(left - lastCanvasBox.left) >= 2
         || Math.abs(top - lastCanvasBox.top) >= 2
         || Math.abs(width - lastCanvasBox.width) >= 2
         || Math.abs(height - lastCanvasBox.height) >= 2
         || Math.abs(dpr - lastCanvasBox.dpr) >= 0.05;
+      const bufferNeedsResize = canvasEl.width !== targetW || canvasEl.height !== targetH;
 
-      if (!changed) return;
+      if (!force && !boxChanged && !bufferNeedsResize) return false;
       lastCanvasBox = { left, top, width, height, dpr };
 
       if (canvasEl.style) {
-        canvasEl.style.left = `${left}px`;
-        canvasEl.style.top = `${top}px`;
-        canvasEl.style.width = `${width}px`;
-        canvasEl.style.height = `${height}px`;
+        const nextLeft = `${left}px`;
+        const nextTop = `${top}px`;
+        const nextWidth = `${width}px`;
+        const nextHeight = `${height}px`;
+        if (canvasEl.style.left !== nextLeft) canvasEl.style.left = nextLeft;
+        if (canvasEl.style.top !== nextTop) canvasEl.style.top = nextTop;
+        if (canvasEl.style.width !== nextWidth) canvasEl.style.width = nextWidth;
+        if (canvasEl.style.height !== nextHeight) canvasEl.style.height = nextHeight;
       }
-      canvasEl.width = Math.max(1, Math.floor(width * dpr));
-      canvasEl.height = Math.max(1, Math.floor(height * dpr));
-      surfaceEngine?.syncViewport?.();
+
+      // 严格只在物理像素尺寸确实变化时修改 canvas.width / height，禁止同值覆盖清空缓冲区导致停帧闪黑
+      if (bufferNeedsResize) {
+        canvasEl.width = targetW;
+        canvasEl.height = targetH;
+        canvasNeedsPaint = true;
+        surfaceEngine?.syncViewport?.();
+        // 尺寸变化清空缓冲后立即同步重绘一帧，确保停帧/慢帧下零黑帧
+        renderSingleFrame(nowMsFn());
+        return true;
+      }
+      return false;
     }
 
     function syncRootClasses() {
@@ -2275,26 +2571,32 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
       // 后台会话严禁染色前台空闲/空欢迎页
       const rawGenerating = phase === 'waiting' || phase === 'streaming' || Boolean(hostSignal.isGenerating) || domThinking || hostSignal.isThinking === true;
-      const hasForegroundEvidence = userMsgCount > 0 || hostSignal.isEmptyWelcome === false || Boolean(domThinking) || Boolean(curRoute && curRoute === lastRouteKey && !detectEmptyWelcomeSession(doc, stageEl, hostSignal));
-      const isGeneratingNow = rawGenerating && hasForegroundEvidence;
+      const hasForegroundEvidence = userMsgCount > 0
+        || hostSignal.isEmptyWelcome === false
+        || Boolean(domThinking)
+        || Boolean(curRoute && !detectEmptyWelcomeSession(doc, stageEl, hostSignal));
+      const isGeneratingNow = rawGenerating && hasForegroundEvidence && !hostSignal.aborted && !hostSignal.failed;
+      // 只要 DOM 仍显示思考中（如 thinking-collapsible-trigger .animate-shimmer-text）或宿主信号明确为思考/等待，即视为思考中；不再因 thinking token 产生 streamingTps > 0 被提前否决
       const isPureThinking = isGeneratingNow && (
         hostSignal.isThinking === true
+        || domThinking
         || phase === 'waiting'
-        || (phase === 'streaming' && domThinking && !(Number(hostSignal.streamingTps) > 0))
-        || (phase !== 'streaming' && Boolean(hostSignal.isGenerating || domThinking))
+        || (phase !== 'streaming' && Boolean(hostSignal.isGenerating))
       );
       const isAnsweringNow = isGeneratingNow && !isPureThinking;
 
       const isWelcome = !isGeneratingNow && detectEmptyWelcomeSession(doc, stageEl, hostSignal);
 
-      // 1. 空会话欢迎页：严格仅在冷启动或主动新建会话时播放一次开场点阵，冷启动落空会话合并为一次；切回/切页/挂载刷新绝不补播
+      // 1. 空会话欢迎页：按 dynamicBgDotTrigger（仅冷启动 / 冷启动 + 每次新建会话）决定点阵触发；历史会话/切回/切页/重挂载绝不触发
       if (isWelcome) {
         const nowTs = nowMsFn();
+        const isColdStart = !coldStartHandled;
         const explicitNew = Boolean(opts.explicitNewSession || hostSignal.newSession) && (nowTs - lastNewSessionTs > 450);
-        const shouldStartEntrance = !coldStartHandled || explicitNew;
+        const allowNewSessionDot = cfg.dynamicBgDotTrigger !== 'cold_only';
+        const shouldStartEntrance = isColdStart || (explicitNew && allowNewSessionDot);
 
         if (shouldStartEntrance) {
-          const reason = !coldStartHandled ? 'cold_start' : 'new_session';
+          const reason = isColdStart ? 'cold_start' : 'new_session';
           coldStartHandled = true;
           inEmptyWelcomeSession = true;
           entranceSettled = false;
@@ -2309,8 +2611,13 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         } else {
           coldStartHandled = true;
           inEmptyWelcomeSession = true;
-          // 切回空会话、切页返回或挂载刷新不重播点阵：若上一轮已过融化期则维持静置，不额外空转
-          if (!opts.forceEntrancePulse && (nowTs - lastNewSessionTs) > (Math.max(cfg.dynamicBgDotDuration, 0.8) + DYNAMIC_BG_ENTRANCE_SETTLE_PAD_SEC) * 1000) {
+          const settleDurSec = Math.max(cfg.dynamicBgDotDuration, 0.8) + DYNAMIC_BG_ENTRANCE_SETTLE_PAD_SEC;
+          if (explicitNew && !allowNewSessionDot) {
+            // 仅冷启动模式下主动新建会话：不播点阵脉冲，直接平滑进入静谧常态
+            lastNewSessionTs = nowTs;
+            entranceStartSec = (nowTs * 0.001) - (settleDurSec + 0.5);
+            entranceSettled = false;
+          } else if (!opts.forceEntrancePulse && (nowTs - lastNewSessionTs) > settleDurSec * 1000) {
             entranceSettled = true;
           }
         }
@@ -2336,7 +2643,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       // 2. 真正思考中
       if (isPureThinking) {
         if (sess.activeRoundAnimating) {
-          // 同一轮思考中（包括切走再切回、切页返回、窗口还原）：直接保持/恢复思考常态，绝不重复计数
+          if (expireActiveFixedDurationIfNeeded(sessKey, sess, nowMsFn())) {
+            sess.lastPhase = 'thinking';
+            return { state: 'done', pulseEntrance: false };
+          }
+          // 同一轮思考中（包括切走再切回、切页返回、窗口还原）：直接保持/恢复思考常态，绝不重复计数、绝不重计限定时长
           playbackPhase = 'playing';
           sess.lastPhase = 'thinking';
           return {
@@ -2345,11 +2656,20 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             isResume: Boolean(opts.resumeFromReturn || opts.routeChanged || activeState !== 'thinking')
           };
         }
+        if (sess.roundInProgress && sess.roundExpiredByTimer) {
+          // 同一轮已因限定时长到期退场：在本轮彻底结束前不再重新亮起
+          sess.lastPhase = 'thinking';
+          playbackPhase = 'completed';
+          return { state: 'done', pulseEntrance: false };
+        }
         // 新的一轮思考：按「仅每个会话首次思考 / 每次思考」决定是否启动动画
+        sess.roundInProgress = true;
+        sess.roundExpiredByTimer = false;
         const allowStart = cfg.dynamicBgThinkingMode === 'every' || sess.thinkingStartedCount === 0;
         if (allowStart) {
           sess.thinkingStartedCount += 1;
           sess.activeRoundAnimating = true;
+          sess.roundStartedAtMs = nowMsFn();
           sess.lastPhase = 'thinking';
           playbackPhase = 'playing';
           triggerCount += 1;
@@ -2357,9 +2677,13 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             seq: triggerCount,
             route: sessKey,
             mode: cfg.dynamicBgThinkingMode,
+            durationMode: cfg.dynamicBgThinkingDurationMode,
+            durationSec: cfg.dynamicBgThinkingDurationSec,
             startedAtMs: Date.now(),
+            startedMonoMs: sess.roundStartedAtMs,
             startedIso: new Date().toISOString(),
             endedAtMs: null,
+            endedMonoMs: null,
             endReason: null
           });
           return { state: 'thinking', pulseEntrance: false, isResume: false };
@@ -2371,31 +2695,52 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
       // 3. 流式回答中
       if (isAnsweringNow) {
+        sess.roundInProgress = true;
         sess.lastPhase = 'answering';
         if (sess.activeRoundAnimating) {
-          // 全窗口沉浸模式：仅在真正思考期间透明化整窗，进入回答即恢复原生表面
-          if (cfg.dynamicBgScope === 'full') {
+          if (cfg.dynamicBgThinkingDurationMode === 'until_thinking_end') {
+            // 默认「直至思考结束」：进入回答后平滑淡出（约 480ms），不再硬切瞬灭
+            sess.activeRoundAnimating = false;
+            closeTriggerLogEntry(sessKey, 'thinking_ended');
+            clearDurationExpiryTimer();
             playbackPhase = 'fading';
-            return { state: 'done', pulseEntrance: false, restoreNativeForAnswer: true };
+            return {
+              state: 'done',
+              pulseEntrance: false,
+              instantClear: Boolean(opts.routeChanged && !opts.keepFadeOnRouteSwitch)
+            };
           }
+          if (cfg.dynamicBgThinkingDurationMode === 'fixed_seconds') {
+            if (expireActiveFixedDurationIfNeeded(sessKey, sess, nowMsFn())) {
+              return { state: 'done', pulseEntrance: false };
+            }
+            playbackPhase = 'playing';
+            return {
+              state: 'answering',
+              pulseEntrance: false,
+              isResume: Boolean(opts.resumeFromReturn || opts.routeChanged || (activeState !== 'answering' && activeState !== 'thinking'))
+            };
+          }
+          // 「直至回答结束」：思考加整段流式回答期间一直保留（全窗口沉浸同样保持）
           playbackPhase = 'playing';
-          return { state: 'answering', pulseEntrance: false };
+          return {
+            state: 'answering',
+            pulseEntrance: false,
+            isResume: Boolean(opts.resumeFromReturn || opts.routeChanged || (activeState !== 'answering' && activeState !== 'thinking'))
+          };
         }
         return { state: 'done', pulseEntrance: false };
       }
 
-      // 4. 当前前台会话空闲 / 思考结束 / 取消 / 失败
+      // 4. 当前前台会话空闲 / 思考或回答结束 / 取消 / 失败
+      sess.roundInProgress = false;
+      sess.roundExpiredByTimer = false;
       if (sess.activeRoundAnimating) {
         // 仅当当前前台就是这个会话且确实不再生成时才结束该轮；避免切走时误清原会话
         sess.activeRoundAnimating = false;
         sess.lastPhase = 'idle';
-        for (let i = triggerLog.length - 1; i >= 0; i--) {
-          if (triggerLog[i].route === sessKey && !triggerLog[i].endedAtMs) {
-            triggerLog[i].endedAtMs = Date.now();
-            triggerLog[i].endReason = hostSignal.aborted ? 'aborted' : 'normal_done';
-            break;
-          }
-        }
+        closeTriggerLogEntry(sessKey, hostSignal.aborted ? 'aborted' : (hostSignal.failed ? 'failed' : 'normal_done'));
+        clearDurationExpiryTimer();
         playbackPhase = 'fading';
       } else {
         sess.lastPhase = 'idle';
@@ -2410,7 +2755,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
     function transitionState(nextState, opts = {}) {
       if (!VALID_STATES.includes(nextState)) return;
-      const prevState = activeState;
+      const prevFullImmersive = isFullImmersiveThinkingNow();
       const shouldPulseEntrance = nextState === 'entrance' && Boolean(opts.forceEntrancePulse || opts.pulseEntrance);
 
       activeState = nextState;
@@ -2424,11 +2769,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         entranceSettled = false;
       }
 
-      // 切走再切回仍在思考的会话：约 200ms 快速淡入接上常态画面，不重播开场点阵
-      resumeFastFade = Boolean(nextState === 'thinking' && opts.isResume);
+      // 切走再切回仍在思考或回答有效期的会话：约 200ms 快速淡入接上常态画面，不重播开场点阵
+      resumeFastFade = Boolean((nextState === 'thinking' || nextState === 'answering') && opts.isResume);
 
-      // 切到空闲会话、或全窗口模式进入回答恢复原生界面时立即释放表面覆写
-      if (nextState === 'done' && (opts.instantClear || opts.restoreNativeForAnswer)) {
+      // 仅切到另一个空闲会话时立即清屏释放，避免把旧会话极光带到新会话；正常退场/思考结束/限定到期一律平滑淡出
+      if (nextState === 'done' && opts.instantClear) {
         weights.entrance = 0;
         weights.typing = 0;
         weights.thinking = 0;
@@ -2455,8 +2800,8 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           syncRootClasses();
           applyDomSurfaceMarks(stageEl);
           ensureStageResizeObserver(stageEl);
-          const scopeChanged = (prevState === 'thinking') !== (activeState === 'thinking');
-          syncCanvasBoundsNow(Boolean(opts.forceBounds) || scopeChanged || !canvasEl);
+          const scopeChanged = prevFullImmersive !== isFullImmersiveThinkingNow();
+          syncCanvasBoundsNow(Boolean(opts.forceBounds) || scopeChanged);
           maybeWakeRaf();
         }
       } else if (activeState === 'done' && getMaxWeight() <= DYNAMIC_BG_IDLE_EPSILON) {
@@ -2465,6 +2810,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       } else {
         syncRootClasses();
       }
+      syncDurationExpiryTimerForForeground();
       ensureLivePollTimer();
     }
 
@@ -2519,8 +2865,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         stopRaf('reduced_motion_static');
         return;
       }
-      // 空会话开场点阵已播完静置、且主题过渡已完成时保持停帧（空闲 0 rAF 回调）
+      // 空会话开场点阵已播完静置、且主题过渡已完成时保持停帧（空闲 0 rAF 回调）；若画布尚未绘制首帧则先补画一帧绝不留黑
       if (activeState === 'entrance' && entranceSettled && isThemeMixSettled() && areWeightsSettled() && !forcedStateForTest) {
+        if (canvasNeedsPaint) {
+          renderSingleFrame(nowMsFn());
+        }
         stopRaf('entrance_settled');
         return;
       }
@@ -2586,6 +2935,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         lightBaseHex: hostLightBaseHex,
         themeMix
       });
+      canvasNeedsPaint = false;
       frameCount += 1;
     }
 
@@ -2600,6 +2950,20 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         return;
       }
 
+      // 限定时长模式下每帧实时检查是否到期（同时兼容真实时间与单测虚拟时钟）
+      if (!forcedStateForTest && cfg.dynamicBgThinkingDurationMode === 'fixed_seconds' && (activeState === 'thinking' || activeState === 'answering')) {
+        const curSessKey = String(hostSignal.route || '').trim() || PENDING_NEW_ROUTE;
+        const curSess = sessionStates.get(curSessKey);
+        if (curSess && expireActiveFixedDurationIfNeeded(curSessKey, curSess, nowMs)) {
+          activeState = 'done';
+          targets.entrance = 0;
+          targets.typing = 0;
+          targets.thinking = 0;
+          targets.answering = 0;
+          syncRootClasses();
+        }
+      }
+
       const dt = Math.min(Math.max((nowMs - lastFrameMs) / 1000, 0), 0.05);
       lastFrameMs = nowMs;
 
@@ -2608,19 +2972,19 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       themeMix += (tgtTheme - themeMix) * (1 - Math.exp(-9.0 * dt));
       if (Math.abs(tgtTheme - themeMix) < 0.001) themeMix = tgtTheme;
 
-      const fadeOutRate = activeState === 'done'
-        ? (cfg.dynamicBgScope === 'full' ? 7.8 : 3.2)
-        : 5.8;
-      const fadeInRate = resumeFastFade ? 14.0 : 6.2; // 切回正在思考会话约 200ms 淡入
+      // 退场统一 480ms 平滑淡出（ln(1/0.008) / 10 ≈ 483ms），不硬切瞬灭也不拖泥带水
+      const fadeOutRate = activeState === 'done' ? DYNAMIC_BG_FADE_OUT_RATE : 5.8;
+      const fadeInRate = resumeFastFade ? 14.0 : 6.2; // 切回仍在有效期的会话约 200ms 淡入
+      const snapEps = activeState === 'done' ? DYNAMIC_BG_FADE_DONE_EPSILON : DYNAMIC_BG_IDLE_EPSILON;
       for (const k of ['entrance', 'typing', 'thinking', 'answering']) {
         const tgt = targets[k];
         const rate = tgt > weights[k] ? fadeInRate : fadeOutRate;
         weights[k] += (tgt - weights[k]) * (1 - Math.exp(-rate * dt));
-        if (Math.abs(tgt - weights[k]) < DYNAMIC_BG_IDLE_EPSILON) {
+        if (Math.abs(tgt - weights[k]) < snapEps) {
           weights[k] = tgt;
         }
       }
-      if (resumeFastFade && Math.abs(targets.thinking - weights.thinking) <= DYNAMIC_BG_IDLE_EPSILON) {
+      if (resumeFastFade && Math.abs(targets.thinking - weights.thinking) <= DYNAMIC_BG_IDLE_EPSILON && Math.abs(targets.answering - weights.answering) <= DYNAMIC_BG_IDLE_EPSILON) {
         resumeFastFade = false;
       }
 
@@ -2640,7 +3004,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         return;
       }
 
-      // 空会话开场点阵融化完毕并稳定至静谧渐变态后自动停帧（空闲 0 rAF 回调）
+      // 空会话开场点阵融化完毕并稳定至静谧渐变态后自动停帧（空闲 0 rAF 回调，且 preserveDrawingBuffer 保留末帧不黑屏）
       if (activeState === 'entrance' && !forcedStateForTest) {
         const elapsed = (nowMs * 0.001) - entranceStartSec;
         const settleAt = Math.max(cfg.dynamicBgDotDuration, 0.8) + DYNAMIC_BG_ENTRANCE_SETTLE_PAD_SEC;
@@ -2866,11 +3230,14 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
       // 后台会话状态上报：绝不染色前台，仅更新该后台会话的轮次结束记录
       if (nextSig.isBackground === true || (nextSig.foregroundRoute && sigRoute && sigRoute !== String(nextSig.foregroundRoute).trim())) {
-        if (sigRoute && !nextSig.isGenerating && (nextSig.phase === 'idle' || nextSig.aborted)) {
+        if (sigRoute && !nextSig.isGenerating && (nextSig.phase === 'idle' || nextSig.aborted || nextSig.failed)) {
           const bgSess = sessionStates.get(sigRoute);
           if (bgSess) {
             bgSess.activeRoundAnimating = false;
+            bgSess.roundInProgress = false;
+            bgSess.roundExpiredByTimer = false;
             bgSess.lastPhase = 'idle';
+            closeTriggerLogEntry(sigRoute, nextSig.aborted ? 'aborted' : (nextSig.failed ? 'failed' : 'background_done'));
           }
           ensureLivePollTimer();
         }
@@ -2890,6 +3257,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         isEmptyWelcome: typeof nextSig.isEmptyWelcome === 'boolean' ? nextSig.isEmptyWelcome : undefined,
         isThinking: typeof nextSig.isThinking === 'boolean' ? nextSig.isThinking : undefined,
         aborted: Boolean(nextSig.aborted),
+        failed: Boolean(nextSig.failed),
         newSession: Boolean(nextSig.newSession)
       };
 
@@ -2955,7 +3323,17 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
     function syncTargets() {
       if (disposed || !started || !cfg.dynamicBgEnabled) return 0;
-      syncLifecycle({ forceBounds: true });
+      // 空会话已停帧静置时若舞台与主题均未变，仅做差量边界检查，绝不重设画布清空像素
+      if (isVisuallyActive() && activeState === 'entrance' && entranceSettled && canvasEl && canvasEl.isConnected && !canvasNeedsPaint) {
+        const curStage = resolveChatStageElement(doc, getMainStageEl);
+        let nextLight = isLightTheme;
+        try { nextLight = Boolean(getIsLightTheme()); } catch { nextLight = isLightTheme; }
+        if (curStage === observedStageEl && nextLight === isLightTheme && detectEmptyWelcomeSession(doc, curStage, hostSignal)) {
+          syncCanvasBoundsNow(false);
+          return 1;
+        }
+      }
+      syncLifecycle({ forceBounds: false });
       return canvasEl ? 1 : 0;
     }
 
@@ -3007,6 +3385,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     function getMetrics() {
       const curSessKey = String(hostSignal.route || '').trim() || PENDING_NEW_ROUTE;
       const curSess = sessionStates.get(curSessKey) || null;
+      const remainingMs = getFixedDurationRemainingMs(curSess, nowMsFn());
       return {
         enabled: cfg.dynamicBgEnabled,
         started,
@@ -3019,10 +3398,15 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         activeState,
         playbackPhase,
         armedForFirstTurn: inEmptyWelcomeSession,
+        dotTrigger: cfg.dynamicBgDotTrigger,
         entranceTriggerCount,
         entranceSettled,
         entranceLog: entranceLog.map((x) => ({ ...x })),
         thinkingMode: cfg.dynamicBgThinkingMode,
+        thinkingDurationMode: cfg.dynamicBgThinkingDurationMode,
+        thinkingDurationSec: cfg.dynamicBgThinkingDurationSec,
+        activeRoundStartedAtMs: curSess?.activeRoundAnimating ? Number(curSess.roundStartedAtMs || 0) : 0,
+        activeRoundRemainingMs: remainingMs,
         triggerCount,
         triggerLog: triggerLog.map((x) => ({ ...x })),
         activeSessionAnimating: Boolean(curSess?.activeRoundAnimating),
@@ -3107,6 +3491,8 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     let previewMode = 'thinking'; // 'entrance' | 'thinking' | 'answering'
     let themeMode = 'auto';       // 'auto' | 'dark' | 'light'
     let hostIsLight = Boolean(opts.isLightTheme);
+    let currentLang = opts.lang || 'zh-CN';
+    let currentTFn = typeof opts.t === 'function' ? opts.t : null;
     let isIntersecting = true;
     let disposed = false;
     let rafId = null;
@@ -3114,11 +3500,14 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     let frameCount = 0;
     let lastFrameMs = 0;
     let entranceStartSec = nowMsFn() * 0.001;
+    let thinkingCycleStartSec = nowMsFn() * 0.001;
+    let previewStagePhase = 'thinking';
     let themeMix = hostIsLight ? 1.0 : 0.0;
     let weights = { entrance: 0, typing: 0, thinking: 1, answering: 0 };
     let surfaceEngine = null;
     let io = null;
     let mo = null;
+    const statusBadgeEl = findInRoot(root, 'ag-dbg-preview-status');
 
     const resolveEffectiveLight = () => {
       if (themeMode === 'light') return true;
@@ -3165,6 +3554,9 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       const effLight = resolveEffectiveLight();
       stageEl?.setAttribute?.('data-preview-theme', effLight ? 'light' : 'dark');
       stageEl?.setAttribute?.('data-preview-mode', previewMode);
+      stageEl?.setAttribute?.('data-dot-trigger', cfg.dynamicBgDotTrigger);
+      stageEl?.setAttribute?.('data-thinking-duration-mode', cfg.dynamicBgThinkingDurationMode);
+      stageEl?.setAttribute?.('data-thinking-duration-sec', String(cfg.dynamicBgThinkingDurationSec));
       const modeBtns = cardEl.querySelectorAll ? Array.from(cardEl.querySelectorAll('[data-ag-dbg-pv-mode]')) : [];
       for (const b of modeBtns) {
         const active = b.getAttribute('data-ag-dbg-pv-mode') === previewMode;
@@ -3177,6 +3569,80 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         b.classList?.toggle?.('is-active', active);
         b.setAttribute?.('aria-pressed', active ? 'true' : 'false');
       }
+      if (statusBadgeEl) {
+        let label = '';
+        if (previewMode === 'entrance') {
+          label = cfg.dynamicBgDotTrigger === 'cold_only'
+            ? resolveText('dynamicBg.dotTrigger.coldOnly', currentLang, currentTFn)
+            : resolveText('dynamicBg.dotTrigger.coldAndNew', currentLang, currentTFn);
+        } else if (previewMode === 'thinking') {
+          if (cfg.dynamicBgThinkingDurationMode === 'until_answer_end') {
+            label = resolveText('dynamicBg.thinkingDuration.untilAnswerEnd', currentLang, currentTFn);
+          } else if (cfg.dynamicBgThinkingDurationMode === 'fixed_seconds') {
+            label = `${resolveText('dynamicBg.thinkingDuration.fixedSeconds', currentLang, currentTFn)} · ${cfg.dynamicBgThinkingDurationSec}s`;
+          } else {
+            label = resolveText('dynamicBg.thinkingDuration.untilThinkingEnd', currentLang, currentTFn);
+          }
+        } else {
+          label = resolveText('dynamicBg.preview.answering', currentLang, currentTFn);
+        }
+        statusBadgeEl.textContent = label;
+      }
+    };
+
+    const computePreviewTargets = (nowSec) => {
+      if (previewMode === 'entrance') {
+        const cycleDur = Math.max(cfg.dynamicBgDotDuration, 0.8) + 1.45;
+        const entElapsed = Math.max(0, nowSec - entranceStartSec);
+        if (cfg.dynamicBgDotTrigger === 'cold_only') {
+          previewStagePhase = entElapsed >= Math.max(cfg.dynamicBgDotDuration, 0.8) + 0.9 ? 'entrance_steady' : 'entrance_pulse';
+        } else {
+          previewStagePhase = 'entrance_loop';
+        }
+        return { entrance: 1, typing: 0, thinking: 0, answering: 0 };
+      }
+      if (previewMode === 'answering') {
+        previewStagePhase = 'answering';
+        return { entrance: 0, typing: 0, thinking: 0, answering: 1 };
+      }
+      // thinking 预览按当前「思考极光持续时间」选项实时演示三种模式的退场时机
+      const durMode = cfg.dynamicBgThinkingDurationMode;
+      const elapsed = Math.max(0, nowSec - thinkingCycleStartSec);
+      if (durMode === 'until_answer_end') {
+        const cycleTotal = 6.8;
+        const t = elapsed % cycleTotal;
+        if (t < 2.6) {
+          previewStagePhase = 'thinking';
+          return { entrance: 0, typing: 0, thinking: 1, answering: 0 };
+        }
+        if (t < 5.4) {
+          previewStagePhase = 'answering_hold';
+          return { entrance: 0, typing: 0, thinking: 0, answering: 1 };
+        }
+        previewStagePhase = 'fading_done';
+        return { entrance: 0, typing: 0, thinking: 0, answering: 0 };
+      }
+      if (durMode === 'fixed_seconds') {
+        const secVal = Math.max(3, Number(cfg.dynamicBgThinkingDurationSec) || 15);
+        const demoHold = secVal <= 6 ? secVal : Math.min(6.0, 2.2 + ((secVal - 6) / 114) * 3.8);
+        const cycleTotal = demoHold + 1.4;
+        const t = elapsed % cycleTotal;
+        if (t < demoHold) {
+          previewStagePhase = 'fixed_hold';
+          return { entrance: 0, typing: 0, thinking: 1, answering: 0 };
+        }
+        previewStagePhase = 'fixed_expired';
+        return { entrance: 0, typing: 0, thinking: 0, answering: 0 };
+      }
+      // 默认 until_thinking_end：思考期点亮，进入回答即平滑淡出
+      const cycleTotal = 4.6;
+      const t = elapsed % cycleTotal;
+      if (t < 3.1) {
+        previewStagePhase = 'thinking';
+        return { entrance: 0, typing: 0, thinking: 1, answering: 0 };
+      }
+      previewStagePhase = 'thinking_ended_fade';
+      return { entrance: 0, typing: 0, thinking: 0, answering: 0 };
     };
 
     const syncCanvasSize = () => {
@@ -3217,7 +3683,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       const nowSec = nowMs * 0.001;
       const cycleDur = Math.max(cfg.dynamicBgDotDuration, 0.8) + 1.45;
       let entElapsed = Math.max(0, nowSec - entranceStartSec);
-      if (previewMode === 'entrance' && entElapsed > cycleDur) {
+      if (previewMode === 'entrance' && cfg.dynamicBgDotTrigger !== 'cold_only' && entElapsed > cycleDur) {
         entranceStartSec = nowSec;
         entElapsed = 0;
       }
@@ -3250,14 +3716,10 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       themeMix += (tgtLight - themeMix) * (1 - Math.exp(-10.0 * dt));
       if (Math.abs(tgtLight - themeMix) < 0.002) themeMix = tgtLight;
 
-      const tgts = {
-        entrance: previewMode === 'entrance' ? 1 : 0,
-        typing: 0,
-        thinking: previewMode === 'thinking' ? 1 : 0,
-        answering: previewMode === 'answering' ? 1 : 0
-      };
+      const tgts = computePreviewTargets(nowMs * 0.001);
       for (const k of ['entrance', 'typing', 'thinking', 'answering']) {
-        weights[k] += (tgts[k] - weights[k]) * (1 - Math.exp(-10.0 * dt));
+        const rate = tgts[k] < weights[k] ? 10.0 : 9.0;
+        weights[k] += (tgts[k] - weights[k]) * (1 - Math.exp(-rate * dt));
         if (Math.abs(tgts[k] - weights[k]) < 0.002) weights[k] = tgts[k];
       }
 
@@ -3283,14 +3745,23 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     const setMode = (nextMode) => {
       if (nextMode !== 'entrance' && nextMode !== 'thinking' && nextMode !== 'answering') return;
       previewMode = nextMode;
+      const nowSec = nowMsFn() * 0.001;
       if (nextMode === 'entrance') {
-        entranceStartSec = nowMsFn() * 0.001;
+        entranceStartSec = nowSec;
+      } else if (nextMode === 'thinking') {
+        thinkingCycleStartSec = nowSec;
       }
       syncStageAttrs();
       if (canRunNow().ok) {
         renderPreviewFrame(nowMsFn());
         syncVisibility();
       }
+    };
+
+    const setLocale = (lang, tFn = null) => {
+      if (lang) currentLang = lang;
+      if (typeof tFn === 'function') currentTFn = tFn;
+      syncStageAttrs();
     };
 
     const setThemeMode = (nextTheme) => {
@@ -3315,15 +3786,27 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       const prevPitch = cfg.dynamicBgDotPitch;
       const prevGlow = cfg.dynamicBgDotGlow;
       const prevDur = cfg.dynamicBgDotDuration;
+      const prevDotTrigger = cfg.dynamicBgDotTrigger;
+      const prevDurMode = cfg.dynamicBgThinkingDurationMode;
+      const prevDurSec = cfg.dynamicBgThinkingDurationSec;
       cfg = normalizeDynamicBgConfig(nextRaw);
       const dotChanged = (
         cfg.dynamicBgDotPitch !== prevPitch
         || cfg.dynamicBgDotGlow !== prevGlow
         || cfg.dynamicBgDotDuration !== prevDur
+        || cfg.dynamicBgDotTrigger !== prevDotTrigger
+      );
+      const durChanged = (
+        cfg.dynamicBgThinkingDurationMode !== prevDurMode
+        || cfg.dynamicBgThinkingDurationSec !== prevDurSec
       );
       if (dotChanged && previewMode === 'entrance') {
         entranceStartSec = nowMsFn() * 0.001;
       }
+      if (durChanged && previewMode === 'thinking') {
+        thinkingCycleStartSec = nowMsFn() * 0.001;
+      }
+      syncStageAttrs();
       if (canRunNow().ok) {
         renderPreviewFrame(nowMsFn());
         syncVisibility();
@@ -3390,6 +3873,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       setMode,
       setThemeMode,
       setHostLightTheme,
+      setLocale,
       syncVisibility,
       setIntersectingForTest: (val) => { isIntersecting = Boolean(val); syncVisibility(); },
       getMetrics: () => ({
@@ -3397,6 +3881,10 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         pausedReason,
         frameCount,
         previewMode,
+        previewStagePhase,
+        dotTrigger: cfg.dynamicBgDotTrigger,
+        thinkingDurationMode: cfg.dynamicBgThinkingDurationMode,
+        thinkingDurationSec: cfg.dynamicBgThinkingDurationSec,
         themeMode,
         effectiveLight: resolveEffectiveLight(),
         rendererMode: surfaceEngine ? surfaceEngine.getMode() : 'idle',
@@ -3557,6 +4045,29 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 .ag-dbg-preview-stage[data-preview-theme="light"] .ag-dbg-preview-mock-pill {
   background: rgba(24, 34, 52, 0.14);
 }
+.ag-dbg-preview-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: rgba(244, 247, 255, 0.88);
+  background: rgba(16, 18, 26, 0.44);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  max-width: 68%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ag-dbg-preview-stage[data-preview-theme="light"] .ag-dbg-preview-status {
+  color: rgba(22, 32, 48, 0.84);
+  background: rgba(255, 255, 255, 0.68);
+  border-color: rgba(24, 34, 52, 0.12);
+}
 .ag-dbg-preview-mock-bubble {
   align-self: flex-end;
   width: 44%;
@@ -3638,6 +4149,19 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         </div>
       </div>
 
+      <div id="ag-dbg-row-dot-trigger" class="ag-ns-row" data-ag-dbg-subcontrol-row="true">
+        <div class="ag-ns-row-text">
+          <div id="ag-dbg-title-dynamicBgDotTrigger" class="ag-ns-row-title" data-i18n="dynamicBg.dotTrigger.title">${tr('dynamicBg.dotTrigger.title')}</div>
+          <div id="ag-dbg-desc-dynamicBgDotTrigger" class="ag-ns-row-desc" data-i18n="dynamicBg.dotTrigger.desc">${tr('dynamicBg.dotTrigger.desc')}</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" data-ag-dbg-seg="dynamicBgDotTrigger" aria-labelledby="ag-dbg-title-dynamicBgDotTrigger">
+            <button type="button" id="ag-dbg-dot-trigger-cold-only" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="cold_only" data-i18n="dynamicBg.dotTrigger.coldOnly">${tr('dynamicBg.dotTrigger.coldOnly')}</button>
+            <button type="button" id="ag-dbg-dot-trigger-cold-and-new" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="cold_and_new" data-i18n="dynamicBg.dotTrigger.coldAndNew">${tr('dynamicBg.dotTrigger.coldAndNew')}</button>
+          </div>
+        </div>
+      </div>
+
       <div id="ag-dbg-row-thinking-mode" class="ag-ns-row" data-ag-dbg-subcontrol-row="true">
         <div class="ag-ns-row-text">
           <div id="ag-dbg-title-dynamicBgThinkingMode" class="ag-ns-row-title" data-i18n="dynamicBg.thinkingMode.title">${tr('dynamicBg.thinkingMode.title')}</div>
@@ -3648,6 +4172,31 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             <button type="button" id="ag-dbg-thinking-first" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="first" data-i18n="dynamicBg.thinkingMode.first">${tr('dynamicBg.thinkingMode.first')}</button>
             <button type="button" id="ag-dbg-thinking-every" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="every" data-i18n="dynamicBg.thinkingMode.every">${tr('dynamicBg.thinkingMode.every')}</button>
           </div>
+        </div>
+      </div>
+
+      <div id="ag-dbg-row-thinking-duration-mode" class="ag-ns-row" data-ag-dbg-subcontrol-row="true">
+        <div class="ag-ns-row-text">
+          <div id="ag-dbg-title-dynamicBgThinkingDurationMode" class="ag-ns-row-title" data-i18n="dynamicBg.thinkingDuration.title">${tr('dynamicBg.thinkingDuration.title')}</div>
+          <div id="ag-dbg-desc-dynamicBgThinkingDurationMode" class="ag-ns-row-desc" data-i18n="dynamicBg.thinkingDuration.desc">${tr('dynamicBg.thinkingDuration.desc')}</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" data-ag-dbg-seg="dynamicBgThinkingDurationMode" aria-labelledby="ag-dbg-title-dynamicBgThinkingDurationMode">
+            <button type="button" id="ag-dbg-duration-until-thinking-end" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="until_thinking_end" data-i18n="dynamicBg.thinkingDuration.untilThinkingEnd">${tr('dynamicBg.thinkingDuration.untilThinkingEnd')}</button>
+            <button type="button" id="ag-dbg-duration-until-answer-end" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="until_answer_end" data-i18n="dynamicBg.thinkingDuration.untilAnswerEnd">${tr('dynamicBg.thinkingDuration.untilAnswerEnd')}</button>
+            <button type="button" id="ag-dbg-duration-fixed-seconds" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="fixed_seconds" data-i18n="dynamicBg.thinkingDuration.fixedSeconds">${tr('dynamicBg.thinkingDuration.fixedSeconds')}</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-dbg-row-thinking-duration-sec" class="ag-ns-row" data-ag-dbg-subcontrol-row="true" hidden>
+        <div class="ag-ns-row-text">
+          <div id="ag-dbg-title-dynamicBgThinkingDurationSec" class="ag-ns-row-title" data-i18n="dynamicBg.thinkingDurationSec.title">${tr('dynamicBg.thinkingDurationSec.title')}</div>
+          <div id="ag-dbg-desc-dynamicBgThinkingDurationSec" class="ag-ns-row-desc" data-i18n="dynamicBg.thinkingDurationSec.desc">${tr('dynamicBg.thinkingDurationSec.desc')}</div>
+        </div>
+        <div class="ag-ns-control ag-dbg-range-wrap">
+          <input type="range" id="ag-dbg-sl-dynamicBgThinkingDurationSec" class="ag-dbg-range" data-ag-dbg-slider="dynamicBgThinkingDurationSec" min="3" max="120" step="1" value="15" />
+          <span id="ag-dbg-val-dynamicBgThinkingDurationSec" class="ag-dbg-val">15s</span>
         </div>
       </div>
 
@@ -3707,7 +4256,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           <div id="ag-dbg-preview-stage" class="ag-dbg-preview-stage" data-preview-theme="dark" data-preview-mode="thinking">
             <canvas id="ag-dbg-preview-canvas" class="ag-dbg-preview-canvas" aria-hidden="true"></canvas>
             <div class="ag-dbg-preview-mock-ui" aria-hidden="true">
-              <div class="ag-dbg-preview-mock-top"><span class="ag-dbg-preview-mock-pill"></span></div>
+              <div class="ag-dbg-preview-mock-top"><span class="ag-dbg-preview-mock-pill"></span><span id="ag-dbg-preview-status" class="ag-dbg-preview-status"></span></div>
               <div class="ag-dbg-preview-mock-bubble"></div>
               <div class="ag-dbg-preview-mock-composer"></div>
             </div>
@@ -3943,7 +4492,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       row.setAttribute?.('aria-disabled', disabledSubs ? 'true' : 'false');
     }
 
-    for (const segKey of ['dynamicBgScope', 'dynamicBgSpread', 'dynamicBgThinkingMode']) {
+    for (const segKey of ['dynamicBgScope', 'dynamicBgSpread', 'dynamicBgDotTrigger', 'dynamicBgThinkingMode', 'dynamicBgThinkingDurationMode']) {
       const grp = sec.querySelector?.(`[data-ag-dbg-seg="${segKey}"]`);
       if (grp && grp.querySelectorAll) {
         for (const btn of grp.querySelectorAll('button[data-val]')) {
@@ -3955,7 +4504,13 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       }
     }
 
+    const durSecRow = findInRoot(root, 'ag-dbg-row-thinking-duration-sec');
+    if (durSecRow) {
+      durSecRow.hidden = cfg.dynamicBgThinkingDurationMode !== 'fixed_seconds';
+    }
+
     const sliderSpecs = [
+      { key: 'dynamicBgThinkingDurationSec', fmt: (v) => `${Math.round(Number(v))}s` },
       { key: 'dynamicBgIntensity', fmt: (v) => `${Number(v).toFixed(2)}x` },
       { key: 'dynamicBgSpeed', fmt: (v) => `${Number(v).toFixed(2)}x` },
       { key: 'dynamicBgSpatialLag', fmt: (v) => Number(v).toFixed(2) },
@@ -3984,6 +4539,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       if (typeof opts.isLightTheme === 'boolean') {
         sec.__agDbgPreviewCtrl.setHostLightTheme(opts.isLightTheme);
       }
+      sec.__agDbgPreviewCtrl.setLocale?.(lang, tFn);
       sec.__agDbgPreviewCtrl.setConfig(cfg);
       sec.__agDbgPreviewCtrl.syncVisibility();
     }
@@ -4045,6 +4601,16 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         keywords: ['spread mode', 'top curtain', 'wide spread', '光幕扩散模式', '顶部克制光幕', '宽屏环绕扩散']
       },
       {
+        id: 'dynamicBg.dotTrigger',
+        label: tx('dynamicBg.dotTrigger.title', '开场点阵触发'),
+        description: tx('dynamicBg.dotTrigger.desc', ''),
+        sectionTitle,
+        page: 'settings',
+        subpage: 'appearance',
+        targetId: 'ag-dbg-row-dot-trigger',
+        keywords: ['dot trigger', 'cold start', 'new chat', '开场点阵触发', '仅客户端冷启动', '每次新建会话']
+      },
+      {
         id: 'dynamicBg.thinkingMode',
         label: tx('dynamicBg.thinkingMode.title', '思考动画触发方式'),
         description: tx('dynamicBg.thinkingMode.desc', ''),
@@ -4053,6 +4619,26 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         subpage: 'appearance',
         targetId: 'ag-dbg-row-thinking-mode',
         keywords: ['thinking mode', 'first thinking', 'every thinking', '思考动画触发方式', '仅每个会话首次思考', '每次思考']
+      },
+      {
+        id: 'dynamicBg.thinkingDurationMode',
+        label: tx('dynamicBg.thinkingDuration.title', '思考极光持续时间'),
+        description: tx('dynamicBg.thinkingDuration.desc', ''),
+        sectionTitle,
+        page: 'settings',
+        subpage: 'appearance',
+        targetId: 'ag-dbg-row-thinking-duration-mode',
+        keywords: ['aurora duration', 'until thinking ends', 'until answer ends', 'fixed duration', '思考极光持续时间', '直至思考结束', '直至回答结束', '限定时长']
+      },
+      {
+        id: 'dynamicBg.thinkingDurationSec',
+        label: tx('dynamicBg.thinkingDurationSec.title', '极光限定时长'),
+        description: tx('dynamicBg.thinkingDurationSec.desc', ''),
+        sectionTitle,
+        page: 'settings',
+        subpage: 'appearance',
+        targetId: 'ag-dbg-row-thinking-duration-sec',
+        keywords: ['aurora seconds', 'fixed seconds', '极光限定时长', '限定时长', '秒数']
       },
       {
         id: 'dynamicBg.ambientTint',
@@ -4189,7 +4775,9 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     DYNAMIC_BG_I18N,
     VALID_SCOPES,
     VALID_SPREADS,
+    VALID_DOT_TRIGGERS,
     VALID_THINKING_MODES,
+    VALID_THINKING_DURATION_MODES,
     VALID_STATES,
     VERT_SRC,
     FRAG_SRC,

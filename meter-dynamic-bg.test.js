@@ -280,13 +280,16 @@ function createMockEnv() {
   return { doc, win, rafQueue, observers, stepRaf, setNow: (v) => { nowMs = v; } };
 }
 
-test('默认关闭策略与 14 项配置边界校验及持久化往返', () => {
+test('默认关闭策略与 17 项配置边界校验及持久化往返', () => {
   const def = dynamicBgMod.createDefaultDynamicBgConfig();
   assert.equal(def.dynamicBgEnabled, false, '默认必须关闭动态光学背景');
   assert.equal(def.dynamicBgColorLogo, true);
   assert.equal(def.dynamicBgScope, 'canvas');
   assert.equal(def.dynamicBgSpread, 'top');
+  assert.equal(def.dynamicBgDotTrigger, 'cold_and_new');
   assert.equal(def.dynamicBgThinkingMode, 'first');
+  assert.equal(def.dynamicBgThinkingDurationMode, 'until_thinking_end');
+  assert.equal(def.dynamicBgThinkingDurationSec, 15);
   assert.equal(def.dynamicBgAmbientTint, true);
   assert.equal(def.dynamicBgTranslucentBubbles, true);
   assert.equal(def.dynamicBgIntensity, 1.0);
@@ -296,7 +299,7 @@ test('默认关闭策略与 14 项配置边界校验及持久化往返', () => {
   assert.equal(def.dynamicBgDotPitch, 8.5);
   assert.equal(def.dynamicBgDotGlow, 1.0);
   assert.equal(def.dynamicBgDotDuration, 2.0);
-  assert.equal(Object.keys(def).length, 14);
+  assert.equal(Object.keys(def).length, 17);
 
   // 越界与非法值清洗
   const clamped = dynamicBgMod.normalizeDynamicBgConfig({
@@ -304,7 +307,10 @@ test('默认关闭策略与 14 项配置边界校验及持久化往返', () => {
     dynamicBgColorLogo: 123,
     dynamicBgScope: 'invalid',
     dynamicBgSpread: 'invalid',
+    dynamicBgDotTrigger: 'bad_trigger',
     dynamicBgThinkingMode: 'unknown',
+    dynamicBgThinkingDurationMode: 'invalid_dur',
+    dynamicBgThinkingDurationSec: 999,
     dynamicBgIntensity: 99,
     dynamicBgSpeed: 0.01,
     dynamicBgSpatialLag: -1,
@@ -317,7 +323,11 @@ test('默认关闭策略与 14 项配置边界校验及持久化往返', () => {
   assert.equal(clamped.dynamicBgColorLogo, true);
   assert.equal(clamped.dynamicBgScope, 'canvas');
   assert.equal(clamped.dynamicBgSpread, 'top');
+  assert.equal(clamped.dynamicBgDotTrigger, 'cold_and_new');
   assert.equal(clamped.dynamicBgThinkingMode, 'first');
+  assert.equal(clamped.dynamicBgThinkingDurationMode, 'until_thinking_end');
+  assert.equal(clamped.dynamicBgThinkingDurationSec, 120);
+  assert.equal(dynamicBgMod.normalizeDynamicBgConfig({ dynamicBgThinkingDurationSec: 1 }).dynamicBgThinkingDurationSec, 3);
   assert.equal(clamped.dynamicBgIntensity, 1.6);
   assert.equal(clamped.dynamicBgSpeed, 0.4);
   assert.equal(clamped.dynamicBgSpatialLag, 0);
@@ -332,7 +342,10 @@ test('默认关闭策略与 14 项配置边界校验及持久化往返', () => {
     const initial = collector.getPluginSettings({ agDir: tmpDir });
     assert.equal(initial.dynamicBg.dynamicBgEnabled, false);
     assert.equal(initial.dynamicBgEnabled, false);
+    assert.equal(initial.dynamicBg.dynamicBgDotTrigger, 'cold_and_new');
     assert.equal(initial.dynamicBg.dynamicBgThinkingMode, 'first');
+    assert.equal(initial.dynamicBg.dynamicBgThinkingDurationMode, 'until_thinking_end');
+    assert.equal(initial.dynamicBg.dynamicBgThinkingDurationSec, 15);
 
     const saveRes = collector.savePluginSettings({
       dynamicBg: {
@@ -340,7 +353,10 @@ test('默认关闭策略与 14 项配置边界校验及持久化往返', () => {
         dynamicBgColorLogo: false,
         dynamicBgScope: 'full',
         dynamicBgSpread: 'wide',
+        dynamicBgDotTrigger: 'cold_only',
         dynamicBgThinkingMode: 'every',
+        dynamicBgThinkingDurationMode: 'fixed_seconds',
+        dynamicBgThinkingDurationSec: 45,
         dynamicBgAmbientTint: false,
         dynamicBgTranslucentBubbles: false,
         dynamicBgIntensity: 1.35,
@@ -360,7 +376,10 @@ test('默认关闭策略与 14 项配置边界校验及持久化往返', () => {
     assert.equal(reloaded.dynamicBg.dynamicBgColorLogo, false);
     assert.equal(reloaded.dynamicBg.dynamicBgScope, 'full');
     assert.equal(reloaded.dynamicBg.dynamicBgSpread, 'wide');
+    assert.equal(reloaded.dynamicBg.dynamicBgDotTrigger, 'cold_only');
     assert.equal(reloaded.dynamicBg.dynamicBgThinkingMode, 'every');
+    assert.equal(reloaded.dynamicBg.dynamicBgThinkingDurationMode, 'fixed_seconds');
+    assert.equal(reloaded.dynamicBg.dynamicBgThinkingDurationSec, 45);
     assert.equal(reloaded.dynamicBg.dynamicBgAmbientTint, false);
     assert.equal(reloaded.dynamicBg.dynamicBgTranslucentBubbles, false);
     assert.equal(reloaded.dynamicBg.dynamicBgIntensity, 1.35);
@@ -378,7 +397,10 @@ test('默认关闭策略与 14 项配置边界校验及持久化往返', () => {
     assert.equal(afterPatch.dynamicBg.dynamicBgIntensity, 0.75);
     assert.equal(afterPatch.dynamicBg.dynamicBgEnabled, true);
     assert.equal(afterPatch.dynamicBg.dynamicBgScope, 'full');
+    assert.equal(afterPatch.dynamicBg.dynamicBgDotTrigger, 'cold_only');
     assert.equal(afterPatch.dynamicBg.dynamicBgThinkingMode, 'every');
+    assert.equal(afterPatch.dynamicBg.dynamicBgThinkingDurationMode, 'fixed_seconds');
+    assert.equal(afterPatch.dynamicBg.dynamicBgThinkingDurationSec, 45);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -433,7 +455,7 @@ test('新会话首轮单次播放、结束后释放画布恢复底色、屏蔽�
   assert.equal(env.observers.length, 0);
 
   // 开启总开关 -> 新会话空欢迎页立即进入开场点阵（发送首条消息前即可看见），并在融化静置后自动停帧
-  ctrl.setConfig({ dynamicBgEnabled: true, dynamicBgColorLogo: true });
+  ctrl.setConfig({ dynamicBgEnabled: true, dynamicBgColorLogo: true, dynamicBgThinkingDurationMode: 'until_answer_end' });
   const mEntrance = ctrl.getMetrics();
   assert.equal(mEntrance.activeState, 'entrance');
   assert.equal(mEntrance.entranceTriggerCount, 1, '冷启动空会话只应触发一次开场点阵');
@@ -751,7 +773,7 @@ test('20 语词条完整性、严格零中英文括号、设置页搜索索引�
   // 检查设置页 HTML 与搜索索引条目一一对应
   const html = dynamicBgMod.buildDynamicBgSettingsHtml();
   const entries = dynamicBgMod.buildDynamicBgSearchEntries();
-  assert.equal(entries.length, 16);
+  assert.equal(entries.length, 19);
   for (const item of entries) {
     assert.equal(item.subpage, 'appearance');
     assert.ok(html.includes(`id="${item.targetId}"`), `设置页 HTML 必须包含搜索落点 #${item.targetId}`);
@@ -957,9 +979,20 @@ test('设置页动态背景实时预览卡：共用引擎、展开运行、收�
   const f1 = pv.getMetrics().frameCount;
   pv.setMode('entrance');
   pv.setThemeMode('light');
-  pv.setConfig({ dynamicBgEnabled: true, dynamicBgDotPitch: 6.5, dynamicBgIntensity: 1.4 });
+  pv.setConfig({ dynamicBgEnabled: true, dynamicBgDotPitch: 6.5, dynamicBgIntensity: 1.4, dynamicBgDotTrigger: 'cold_only' });
   assert.ok(pv.getMetrics().frameCount > f1, '调整参数与切换状态/主题后应立即实时重绘');
   assert.equal(pv.getMetrics().effectiveLight, true);
+  assert.equal(pv.getMetrics().dotTrigger, 'cold_only');
+  assert.equal(stage.getAttribute('data-dot-trigger'), 'cold_only');
+
+  // 预览卡切换三种思考极光持续时间模式
+  pv.setMode('thinking');
+  for (const mode of ['until_thinking_end', 'until_answer_end', 'fixed_seconds']) {
+    pv.setConfig({ dynamicBgEnabled: true, dynamicBgThinkingDurationMode: mode, dynamicBgThinkingDurationSec: 12 });
+    assert.equal(pv.getMetrics().thinkingDurationMode, mode);
+    assert.equal(stage.getAttribute('data-thinking-duration-mode'), mode);
+  }
+  assert.equal(pv.getMetrics().thinkingDurationSec, 12);
 
   // 滚出视口立即停帧
   pv.setIntersectingForTest(false);
@@ -984,4 +1017,338 @@ test('设置页动态背景实时预览卡：共用引擎、展开运行、收�
   assert.equal(pv.getMetrics().pausedReason, 'collapsed');
 
   pv.dispose();
+});
+
+test('开场点阵触发方式（冷启动+每次新建 vs 仅冷启动）：触发次数、历史会话与切回严格合规', () => {
+  // 场景 A：默认「冷启动 + 每次新建会话」
+  {
+    const env = createMockEnv();
+    const stage = env.doc.createElement('div');
+    stage.setAttribute('data-testid', 'conversation-view');
+    const editor = env.doc.createElement('textarea');
+    stage.appendChild(editor);
+    env.doc.body.appendChild(stage);
+
+    const ctrl = dynamicBgMod.createDynamicBgController({
+      document: env.doc,
+      window: env.win,
+      initialConfig: { dynamicBgEnabled: true, dynamicBgDotTrigger: 'cold_and_new' },
+      getIsLightTheme: () => false,
+      getMainStageEl: () => stage
+    });
+    ctrl.start();
+    assert.equal(ctrl.getMetrics().entranceTriggerCount, 1, '冷启动落空会话只算 1 次');
+
+    // 连续主动新建 2 个会话 -> 各 +1
+    env.setNow(2000);
+    ctrl.notifyNewSession();
+    assert.equal(ctrl.getMetrics().entranceTriggerCount, 2, 'cold_and_new 下第 1 次新建会话应 +1');
+    env.setNow(4000);
+    ctrl.notifyNewSession();
+    assert.equal(ctrl.getMetrics().entranceTriggerCount, 3, 'cold_and_new 下第 2 次新建会话应 +1');
+
+    // 打开历史会话 -> +0
+    const msg = env.doc.createElement('div');
+    msg.setAttribute('data-testid', 'user-message');
+    stage.appendChild(msg);
+    env.setNow(6000);
+    ctrl.updateHostSignal({ route: 'hist-1', phase: 'idle', isGenerating: false });
+    assert.equal(ctrl.getMetrics().entranceTriggerCount, 3, '打开历史会话不得触发点阵');
+
+    // 切回已有会话 / 切页返回 -> +0
+    env.setNow(8000);
+    ctrl.setChatViewHidden(true);
+    ctrl.setChatViewHidden(false);
+    ctrl.updateHostSignal({ route: 'hist-2', phase: 'idle', isGenerating: false });
+    assert.equal(ctrl.getMetrics().entranceTriggerCount, 3, '切回历史会话与切页返回不得触发点阵');
+    ctrl.dispose();
+  }
+
+  // 场景 B：「仅客户端冷启动」
+  {
+    const env = createMockEnv();
+    const stage = env.doc.createElement('div');
+    stage.setAttribute('data-testid', 'conversation-view');
+    const editor = env.doc.createElement('textarea');
+    stage.appendChild(editor);
+    env.doc.body.appendChild(stage);
+
+    const ctrl = dynamicBgMod.createDynamicBgController({
+      document: env.doc,
+      window: env.win,
+      initialConfig: { dynamicBgEnabled: true, dynamicBgDotTrigger: 'cold_only' },
+      getIsLightTheme: () => false,
+      getMainStageEl: () => stage
+    });
+    ctrl.start();
+    assert.equal(ctrl.getMetrics().entranceTriggerCount, 1, '仅冷启动模式下冷启动播放 1 次');
+
+    // 连续主动新建 2 个会话 -> 严格 +0，且保持常态渐变画布不丢失
+    env.setNow(2000);
+    ctrl.notifyNewSession();
+    assert.equal(ctrl.getMetrics().entranceTriggerCount, 1, 'cold_only 下第 1 次新建会话应 +0');
+    assert.equal(ctrl.getMetrics().activeState, 'entrance');
+    assert.equal(ctrl.getMetrics().canvasMounted, true);
+
+    env.setNow(4000);
+    ctrl.notifyNewSession();
+    assert.equal(ctrl.getMetrics().entranceTriggerCount, 1, 'cold_only 下第 2 次新建会话应 +0');
+
+    // 打开历史会话与切回 -> +0
+    const msg = env.doc.createElement('div');
+    msg.setAttribute('data-testid', 'user-message');
+    stage.appendChild(msg);
+    env.setNow(6000);
+    ctrl.updateHostSignal({ route: 'hist-1', phase: 'idle', isGenerating: false });
+    assert.equal(ctrl.getMetrics().entranceTriggerCount, 1, '打开历史会话应 +0');
+    ctrl.dispose();
+  }
+});
+
+test('空会话背景停帧后不被清空：preserveDrawingBuffer 为 true、syncTargets 不重写同值宽高且尺寸变化立即补帧', () => {
+  const env = createMockEnv({ webgl: true, innerWidth: 1280, innerHeight: 800 });
+  const stage = env.doc.createElement('div');
+  stage.setAttribute('data-testid', 'conversation-view');
+  stage.__rect = { left: 260, top: 40, width: 1000, height: 760 };
+  const editor = env.doc.createElement('textarea');
+  stage.appendChild(editor);
+  env.doc.body.appendChild(stage);
+
+  let capturedWebglOpts = null;
+  const origCreateEl = env.doc.createElement.bind(env.doc);
+  env.doc.createElement = (tag) => {
+    const el = origCreateEl(tag);
+    if (String(tag).toLowerCase() === 'canvas') {
+      const origGetCtx = el.getContext.bind(el);
+      el.getContext = (type, opts) => {
+        if (type === 'webgl') capturedWebglOpts = opts;
+        return origGetCtx(type, opts);
+      };
+    }
+    return el;
+  };
+
+  const ctrl = dynamicBgMod.createDynamicBgController({
+    document: env.doc,
+    window: env.win,
+    initialConfig: { dynamicBgEnabled: true, dynamicBgDotDuration: 1.0 },
+    getIsLightTheme: () => false,
+    getMainStageEl: () => stage
+  });
+  ctrl.start();
+
+  assert.ok(capturedWebglOpts && capturedWebglOpts.preserveDrawingBuffer === true, 'WebGL 必须启用 preserveDrawingBuffer 防止停帧清黑');
+
+  // 推进时间使点阵播完并进入 entrance_settled 停帧态
+  for (let i = 0; i < 80 && ctrl.getMetrics().rafActive; i++) {
+    env.stepRaf(50);
+  }
+  assert.equal(ctrl.getMetrics().entranceSettled, true);
+  assert.equal(ctrl.getMetrics().rafActive, false);
+  assert.equal(ctrl.getMetrics().pausedReason, 'entrance_settled');
+
+  // 拦截 canvas.width 写入，确认停帧状态下高频调用 syncTargets 不会同值覆写清空缓冲区
+  const canvas = env.doc.getElementById(dynamicBgMod.DYNAMIC_BG_CANVAS_ID);
+  assert.ok(canvas);
+  let widthWrites = 0;
+  let curW = canvas.width;
+  Object.defineProperty(canvas, 'width', {
+    configurable: true,
+    get() { return curW; },
+    set(v) { widthWrites += 1; curW = v; }
+  });
+
+  const frameBefore = ctrl.getMetrics().frameCount;
+  for (let i = 0; i < 5; i++) {
+    ctrl.syncTargets();
+  }
+  assert.equal(widthWrites, 0, '尺寸未变时 syncTargets 绝不得重写 canvas.width 清空画布');
+
+  // 当舞台尺寸真正变化时，应更新尺寸并立即同步补画一帧（绝不黑屏）
+  stage.__rect = { left: 260, top: 40, width: 880, height: 760 };
+  ctrl.syncTargets();
+  assert.equal(widthWrites, 1, '尺寸真实变化时才更新 canvas.width');
+  assert.ok(ctrl.getMetrics().frameCount > frameBefore, '尺寸变化清空缓冲后必须立即同步重绘一帧防止黑屏');
+
+  // 验证 CSS 规则覆盖宿主 48px 底部渐隐遮罩且仅在 ag-dynbg-active 生效
+  const styleTag = env.doc.getElementById(dynamicBgMod.DYNAMIC_BG_STYLE_TAG_ID);
+  assert.ok(styleTag && styleTag.textContent.includes('div.pointer-events-none.bottom-0[style*="linear-gradient"]'));
+  assert.ok(styleTag.textContent.includes('html.ag-dynbg-active'));
+
+  ctrl.dispose();
+});
+
+test('思考极光三种持续时间模式、切回剩余时长不重计时、取消/失败退场与真实 DOM 思考态防提前消失', () => {
+  // 1. 真实宿主 DOM 思考指示器（thinking-collapsible-trigger .animate-shimmer-text）防 streamingTps 误判提前消失
+  {
+    const env = createMockEnv();
+    const stage = env.doc.createElement('div');
+    stage.setAttribute('data-testid', 'conversation-view');
+    const msg = env.doc.createElement('div');
+    msg.setAttribute('data-testid', 'user-message');
+    const trig = env.doc.createElement('button');
+    trig.setAttribute('data-testid', 'thinking-collapsible-trigger');
+    const shimmer = env.doc.createElement('span');
+    shimmer.className = 'animate-shimmer-text';
+    shimmer.textContent = 'Thinking';
+    trig.appendChild(shimmer);
+    stage.appendChild(msg);
+    stage.appendChild(trig);
+    env.doc.body.appendChild(stage);
+
+    const ctrl = dynamicBgMod.createDynamicBgController({
+      document: env.doc,
+      window: env.win,
+      initialConfig: { dynamicBgEnabled: true, dynamicBgThinkingDurationMode: 'until_thinking_end', dynamicBgScope: 'full' },
+      getIsLightTheme: () => false,
+      getMainStageEl: () => stage
+    });
+    ctrl.start();
+
+    // 即使后端上报 streaming + streamingTps=68（thinking token 产生），只要 DOM 仍在思考就必须保持 thinking 不退场
+    ctrl.updateHostSignal({ route: 'sess-think-dom', phase: 'streaming', isGenerating: true, streamingTps: 68 });
+    assert.equal(ctrl.getMetrics().activeState, 'thinking', 'DOM 仍在思考时不得被 streamingTps 误判为回答开始');
+    assert.equal(ctrl.getMetrics().fullImmersiveActive, true);
+    for (let i = 0; i < 20; i++) env.stepRaf(50);
+
+    // 思考结束后 .animate-shimmer-text 移除、进入正式流式回答 -> until_thinking_end 应平滑淡出（约 400-600ms，不能瞬间归零）
+    shimmer.className = '';
+    shimmer.textContent = 'Thought for 35s';
+    ctrl.updateHostSignal({ route: 'sess-think-dom', phase: 'streaming', isGenerating: true, streamingTps: 75 });
+    assert.equal(ctrl.getMetrics().activeState, 'done');
+    assert.ok(ctrl.getMetrics().weights.thinking > 0.5, '退场必须平滑淡出，刚进入回答时权重不得瞬间归零');
+    env.stepRaf(100);
+    assert.ok(ctrl.getMetrics().weights.thinking > 0.1, '淡出 100ms 时仍应处于过渡态');
+    for (let i = 0; i < 14 && ctrl.getMetrics().rafActive; i++) env.stepRaf(50);
+    assert.equal(ctrl.getMetrics().canvasMounted, false, '平滑淡出约 500ms 后应释放画布');
+    ctrl.dispose();
+  }
+
+  // 2. 模式「直至回答结束」：整段思考+回答（含全窗口透明）持续保留，回答结束/取消/失败后才平滑淡出
+  {
+    const env = createMockEnv();
+    const stage = env.doc.createElement('div');
+    stage.setAttribute('data-testid', 'conversation-view');
+    const msg = env.doc.createElement('div');
+    msg.setAttribute('data-testid', 'user-message');
+    stage.appendChild(msg);
+    env.doc.body.appendChild(stage);
+
+    const ctrl = dynamicBgMod.createDynamicBgController({
+      document: env.doc,
+      window: env.win,
+      initialConfig: {
+        dynamicBgEnabled: true,
+        dynamicBgScope: 'full',
+        dynamicBgThinkingMode: 'every',
+        dynamicBgThinkingDurationMode: 'until_answer_end'
+      },
+      getIsLightTheme: () => false,
+      getMainStageEl: () => stage
+    });
+    ctrl.start();
+
+    ctrl.updateHostSignal({ route: 'sess-ans', phase: 'waiting', isGenerating: true, streamingTps: 0 });
+    assert.equal(ctrl.getMetrics().activeState, 'thinking');
+    assert.equal(ctrl.getMetrics().fullImmersiveActive, true);
+    for (let i = 0; i < 15; i++) env.stepRaf(50);
+
+    // 进入流式回答 -> 保持 answering 且全窗口沉浸持续保留
+    ctrl.updateHostSignal({ route: 'sess-ans', phase: 'streaming', isGenerating: true, streamingTps: 80 });
+    assert.equal(ctrl.getMetrics().activeState, 'answering');
+    assert.equal(ctrl.getMetrics().fullImmersiveActive, true, '直至回答结束模式下全窗口透明必须持续到回答结束');
+    for (let i = 0; i < 20; i++) env.stepRaf(50);
+    assert.equal(ctrl.getMetrics().canvasMounted, true);
+
+    // 回答结束 -> 平滑淡出退场
+    ctrl.updateHostSignal({ route: 'sess-ans', phase: 'idle', isGenerating: false, streamingTps: 0 });
+    assert.equal(ctrl.getMetrics().activeState, 'done');
+    assert.ok(ctrl.getMetrics().weights.answering > 0.2, '回答结束必须平滑淡出');
+    for (let i = 0; i < 20 && ctrl.getMetrics().rafActive; i++) env.stepRaf(50);
+    assert.equal(ctrl.getMetrics().canvasMounted, false);
+
+    // 第 2 轮测试取消与失败提前退场
+    ctrl.updateHostSignal({ route: 'sess-ans', phase: 'waiting', isGenerating: true, streamingTps: 0 });
+    assert.equal(ctrl.getMetrics().activeState, 'thinking');
+    for (let i = 0; i < 10; i++) env.stepRaf(50);
+    ctrl.updateHostSignal({ route: 'sess-ans', phase: 'idle', isGenerating: false, aborted: true });
+    assert.equal(ctrl.getMetrics().activeState, 'done');
+    assert.equal(ctrl.getMetrics().triggerLog.at(-1).endReason, 'aborted');
+    for (let i = 0; i < 20 && ctrl.getMetrics().rafActive; i++) env.stepRaf(50);
+    assert.equal(ctrl.getMetrics().canvasMounted, false);
+
+    // 第 3 轮失败退场
+    ctrl.updateHostSignal({ route: 'sess-ans', phase: 'waiting', isGenerating: true, streamingTps: 0 });
+    for (let i = 0; i < 10; i++) env.stepRaf(50);
+    ctrl.updateHostSignal({ route: 'sess-ans', phase: 'idle', isGenerating: false, failed: true });
+    assert.equal(ctrl.getMetrics().activeState, 'done');
+    assert.equal(ctrl.getMetrics().triggerLog.at(-1).endReason, 'failed');
+    ctrl.dispose();
+  }
+
+  // 3. 模式「限定时长」：切回按剩余时间恢复不重计时、到期退场、提前结束退场
+  {
+    const env = createMockEnv();
+    const stage = env.doc.createElement('div');
+    stage.setAttribute('data-testid', 'conversation-view');
+    const msg = env.doc.createElement('div');
+    msg.setAttribute('data-testid', 'user-message');
+    stage.appendChild(msg);
+    env.doc.body.appendChild(stage);
+
+    const ctrl = dynamicBgMod.createDynamicBgController({
+      document: env.doc,
+      window: env.win,
+      initialConfig: {
+        dynamicBgEnabled: true,
+        dynamicBgThinkingMode: 'every',
+        dynamicBgThinkingDurationMode: 'fixed_seconds',
+        dynamicBgThinkingDurationSec: 10
+      },
+      getIsLightTheme: () => false,
+      getMainStageEl: () => stage
+    });
+    ctrl.start();
+
+    env.setNow(10000);
+    ctrl.updateHostSignal({ route: 'sess-fixed', phase: 'waiting', isGenerating: true, streamingTps: 0 });
+    assert.equal(ctrl.getMetrics().activeState, 'thinking');
+    assert.equal(ctrl.getMetrics().activeRoundRemainingMs, 10000);
+
+    // 经过 3 秒切走到空闲会话 B
+    env.setNow(13000);
+    ctrl.updateHostSignal({ route: 'sess-idle', phase: 'idle', isGenerating: false });
+    assert.equal(ctrl.getMetrics().canvasMounted, false);
+
+    // 再过 4 秒（总共已过 7 秒）切回仍在思考的 sess-fixed -> 剩余必须为 3000ms，绝不重计为 10000ms
+    env.setNow(17000);
+    ctrl.updateHostSignal({ route: 'sess-fixed', phase: 'waiting', isGenerating: true, streamingTps: 0 });
+    assert.equal(ctrl.getMetrics().activeState, 'thinking');
+    assert.equal(ctrl.getMetrics().activeRoundRemainingMs, 3000, '切回必须按本轮开始时间计算剩余时长，绝不重新计时');
+    for (let i = 0; i < 6; i++) env.stepRaf(50);
+
+    // 推进到 20100ms（超过 10s 上限）-> 自动到期平滑退场
+    env.setNow(20100);
+    env.stepRaf(50);
+    assert.equal(ctrl.getMetrics().activeState, 'done', '限定时长到达 10s 后必须平滑退场');
+    assert.equal(ctrl.getMetrics().triggerLog.at(-1).endReason, 'duration_expired');
+    for (let i = 0; i < 20 && ctrl.getMetrics().rafActive; i++) env.stepRaf(50);
+    assert.equal(ctrl.getMetrics().canvasMounted, false);
+
+    // 同一轮尚未结束时继续收到 waiting 不得重新点亮
+    ctrl.updateHostSignal({ route: 'sess-fixed', phase: 'waiting', isGenerating: true, streamingTps: 0 });
+    assert.equal(ctrl.getMetrics().canvasMounted, false, '本轮已到期退场后在结束前不得重播');
+
+    // 本轮结束，开启下一轮并在 2s 后提前结束 -> 提前退场
+    ctrl.updateHostSignal({ route: 'sess-fixed', phase: 'idle', isGenerating: false });
+    env.setNow(30000);
+    ctrl.updateHostSignal({ route: 'sess-fixed', phase: 'waiting', isGenerating: true, streamingTps: 0 });
+    assert.equal(ctrl.getMetrics().activeState, 'thinking');
+    for (let i = 0; i < 8; i++) env.stepRaf(50);
+    env.setNow(32000);
+    ctrl.updateHostSignal({ route: 'sess-fixed', phase: 'idle', isGenerating: false });
+    assert.equal(ctrl.getMetrics().activeState, 'done', '本轮在限定时长前结束时必须提前退场');
+    assert.equal(ctrl.getMetrics().triggerLog.at(-1).endReason, 'normal_done');
+    ctrl.dispose();
+  }
 });

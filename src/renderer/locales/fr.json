@@ -4014,5 +4014,16 @@
   "typingPredictionFx.preview.themeDark": "Sombre",
   "typingPredictionFx.preview.themeLight": "Clair",
   "typingPredictionFx.preview.demoTyped": "Résume ce tour",
-  "typingPredictionFx.preview.demoGhost": " et propose des optimisations de contexte"
+  "typingPredictionFx.preview.demoGhost": " et propose des optimisations de contexte",
+  "dynamicBg.dotTrigger.title": "Déclenchement des points d’ouverture",
+  "dynamicBg.dotTrigger.desc": "Choisissez de jouer la vague de points uniquement au démarrage à froid du client ou aussi à chaque nouvelle conversation, sans relecture sur l’historique",
+  "dynamicBg.dotTrigger.coldOnly": "Démarrage à froid uniquement",
+  "dynamicBg.dotTrigger.coldAndNew": "Démarrage à froid + chaque nouveau chat",
+  "dynamicBg.thinkingDuration.title": "Durée de l’aurore de réflexion",
+  "dynamicBg.thinkingDuration.desc": "Choisissez si l’aurore de réflexion s’estompe au début de la réponse, reste jusqu’à la fin complète ou s’efface après une durée fixe",
+  "dynamicBg.thinkingDuration.untilThinkingEnd": "Jusqu’à la fin de réflexion",
+  "dynamicBg.thinkingDuration.untilAnswerEnd": "Jusqu’à la fin de réponse",
+  "dynamicBg.thinkingDuration.fixedSeconds": "Durée limitée",
+  "dynamicBg.thinkingDurationSec.title": "Durée fixe de l’aurore",
+  "dynamicBg.thinkingDurationSec.desc": "Définissez la durée maximale de l’aurore entre 3 et 120 secondes, avec fondu anticipé si le tour se termine plus tôt"
 }
