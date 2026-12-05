@@ -1412,3 +1412,33 @@ test('外圈光环亮度与锐利度新默认值、旧配置迁移、光学单�
   assert.equal(uiCfg.brightness, 1.35);
   assert.equal(uiCfg.sharpness, 0.72);
 });
+
+test('PR #200 回归：深色 WebGL 12px 窄外晕、CSS 回退窄光晕、预览发送按钮与简化样式搜索兼容', () => {
+  // 1. WebGL 着色器包含深色 12 CSS px 近边门限与窄外晕系数，同时保留亮度/锐利度兼容
+  assert.ok(composerGlowMod.FRAG_SRC.includes('float nearEdge = 1.0 - smoothstep(0.0, 12.0, max(0.0, dCss));'));
+  assert.ok(composerGlowMod.FRAG_SRC.includes('tightHalo * 0.14 * haloGain * haloBrightMod + wideBloom * 0.035 * wideGain'));
+
+  // 2. CSS 回退深色外晕 outset / opacity / blur / breathe 显著收窄于浅色
+  const darkProf = composerGlowMod.computeComposerGlowOpticalProfile({ glowIntensity: 0.92, brightness: 1.35, sharpness: 0.72 }, false);
+  const lightProf = composerGlowMod.computeComposerGlowOpticalProfile({ glowIntensity: 0.92, brightness: 1.35, sharpness: 0.72 }, true);
+  assert.ok(darkProf.cssHaloInsetPx <= 2.6 && darkProf.cssHaloInsetPx < lightProf.cssHaloInsetPx);
+  assert.ok(darkProf.cssHaloOpacity < lightProf.cssHaloOpacity);
+  assert.ok(darkProf.cssHaloBlurPx < lightProf.cssHaloBlurPx);
+  assert.equal(darkProf.cssBreatheMinPx, 2);
+  assert.equal(darkProf.cssBreatheMaxPx, 4);
+  assert.equal(lightProf.cssBreatheMinPx, 11);
+  assert.equal(lightProf.cssBreatheMaxPx, 15);
+
+  // 3. 设置页移除重复顶部测试发送按钮，仅保留右下发送箭头且样式名与旧搜索词均兼容
+  const html = settingsUi.buildComposerGlowPageHtml();
+  assert.equal(html.includes('ag-cg-preview-test-btn'), false);
+  assert.ok(html.includes('id="ag-cg-preview-send"'));
+  assert.ok(html.includes('data-i18n-aria="composerGlow.preview.sendTest"'));
+  assert.ok(html.includes('>彗星<') && html.includes('>包围<') && html.includes('>呼吸<'));
+  const entries = settingsUi.buildPluginSettingsSearchIndex();
+  const styleEntry = entries.find((e) => e.id === 'composerGlow.style');
+  assert.ok(styleEntry);
+  for (const kw of ['彗星', '包围', '呼吸', '流光彗星', '整圈流光', '轻呼吸光晕']) {
+    assert.ok(styleEntry.keywords.includes(kw), `搜索词应兼容 ${kw}`);
+  }
+});
