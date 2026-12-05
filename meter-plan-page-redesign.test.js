@@ -1283,4 +1283,10 @@ test('12. 第三轮第 4 项：共享金属铁牌 API 准确区分付费与 Free
     assert.match(sharedCss, darkBlock, `${tier} 深色铁牌必须使用白字 #ffffff`);
     assert.match(sharedCss, lightBlock, `${tier} 浅色铁牌必须使用黑字 #141418`);
   }
+
+  // 防止账号设置页旧 .is-ultra/.is-pro/.is-free 样式覆写金属铁牌（.ag-plan-tier-badge）
+  const settingsUiSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
+  assert.match(settingsUiSrc, /\.ag-ac-mini-tag\.is-ultra:not\(\.ag-plan-tier-badge\)/);
+  assert.match(settingsUiSrc, /\.ag-ac-mini-tag\.is-pro:not\(\.ag-plan-tier-badge\)/);
+  assert.match(settingsUiSrc, /\.ag-ac-mini-tag\.is-free:not\(\.ag-plan-tier-badge\)/);
 });

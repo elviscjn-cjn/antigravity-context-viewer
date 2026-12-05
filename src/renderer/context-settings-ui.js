@@ -1692,8 +1692,8 @@ svg[hidden] {
   white-space: nowrap;
 }
 .ag-ac-mini-tag.is-ultra:not(.ag-plan-tier-badge) { background: var(--ag-ns-ultra-bg); color: var(--ag-ns-ultra-text); border-color: transparent; }
-.ag-ac-mini-tag.is-pro { background: color-mix(in srgb, var(--ag-ns-accent) 16%, transparent); color: var(--ag-ns-accent-text); border-color: color-mix(in srgb, var(--ag-ns-accent-border) 42%, transparent); }
-.ag-ac-mini-tag.is-free { background: var(--ag-ns-bg-inset); color: var(--ag-ns-text-muted); }
+.ag-ac-mini-tag.is-pro:not(.ag-plan-tier-badge) { background: color-mix(in srgb, var(--ag-ns-accent) 16%, transparent); color: var(--ag-ns-accent-text); border-color: color-mix(in srgb, var(--ag-ns-accent-border) 42%, transparent); }
+.ag-ac-mini-tag.is-free:not(.ag-plan-tier-badge) { background: var(--ag-ns-bg-inset); color: var(--ag-ns-text-muted); }
 .ag-ac-mini-tag.is-active { background: color-mix(in srgb, var(--ag-ns-ok) 15%, transparent); color: var(--ag-ns-ok); border-color: color-mix(in srgb, var(--ag-ns-ok) 38%, transparent); }
 .ag-ac-mini-tag.is-danger { background: rgba(239, 68, 68, 0.14); color: var(--ag-ns-danger); border-color: rgba(239, 68, 68, 0.36); }
 .ag-ac-mini-tag.is-warn { background: rgba(245, 158, 11, 0.14); color: var(--ag-ns-warn); border-color: rgba(245, 158, 11, 0.36); }
