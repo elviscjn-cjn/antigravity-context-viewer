@@ -1178,8 +1178,13 @@ async function invokeHostThemeBridge(payload = {}) {
     if (typeof window !== 'undefined' && typeof window.contextMeterAPI?.hostTheme === 'function') {
       return await window.contextMeterAPI.hostTheme(payload);
     }
-    if (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge() && typeof callLiveHttpRoute === 'function') {
-      return await callLiveHttpRoute('/host-theme', payload);
+    if (
+      typeof hasLiveHttpBridge === 'function'
+      && hasLiveHttpBridge()
+      && typeof postLiveHttpEndpoint === 'function'
+      && (typeof hasLiveRouteCapability !== 'function' || hasLiveRouteCapability('/host-theme'))
+    ) {
+      return await postLiveHttpEndpoint('/host-theme', payload);
     }
     return { ok: false, unsupported: true, error: 'host_theme_bridge_unavailable' };
   } catch (err) {

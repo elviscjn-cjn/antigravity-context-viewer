@@ -6900,6 +6900,7 @@ svg[hidden] {
       pageSummary: '显示第 {start} 到 {end} 条 · 共 {total} 条',
       emptyCompare: '暂无本机消耗对照记录',
       currentTag: '当前',
+      pendingRestartTag: '待重启生效',
       importToolsBtn: '导入 Tools',
       poolGemini5h: 'Gemini 5H',
       poolGeminiWeekly: 'Gemini 周配额',
@@ -7188,6 +7189,8 @@ svg[hidden] {
           acc.email,
           acc.name,
           acc.isActive,
+          Boolean(acc.pendingRestartTarget),
+          Boolean(acc.pendingManualRestart),
           acc.hasRefreshToken,
           acc.authInvalid,
           acc.suspended,
@@ -7238,8 +7241,10 @@ svg[hidden] {
             var isRowSwitching = Boolean(localState.switchingEmail && localState.switchingEmail === normEmail);
             var lockZero = opts.lockZeroForEmail && String(opts.lockZeroForEmail).toLowerCase() === normEmail;
 
+            var isRowPendingRestart = Boolean(acc.pendingRestartTarget);
+            var isRowActive = Boolean(acc.isActive && !isRowPendingRestart);
             var item = doc.createElement('div');
-            item.className = 'ag-ac-item' + (acc.isActive ? ' is-active' : '') + (isRowSwitching ? ' is-switching' : '');
+            item.className = 'ag-ac-item' + (isRowActive ? ' is-active' : '') + (isRowPendingRestart ? ' is-pending-restart' : '') + (isRowSwitching ? ' is-switching' : '');
             item.setAttribute('data-account-id', stableId);
             item.setAttribute('data-account-email', normEmail);
 
@@ -7272,11 +7277,17 @@ svg[hidden] {
             var tagRow = doc.createElement('div');
             tagRow.className = 'ag-ac-tag-row';
 
-            if (acc.isActive) {
+            if (isRowActive) {
               var actTag = doc.createElement('span');
               actTag.className = 'ag-ac-mini-tag is-active';
               actTag.textContent = labels.currentTag;
               tagRow.appendChild(actTag);
+            } else if (isRowPendingRestart) {
+              var pendTag = doc.createElement('span');
+              pendTag.className = 'ag-ac-mini-tag is-warn';
+              pendTag.setAttribute('data-ac-pending-restart', 'true');
+              pendTag.textContent = labels.pendingRestartTag;
+              tagRow.appendChild(pendTag);
             }
 
             var planMeta = resolvePlanBadgeMeta(acc, labels);

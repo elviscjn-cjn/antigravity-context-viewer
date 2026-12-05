@@ -2288,7 +2288,15 @@
       '/accounts-action': 'accounts',
       '/check-update': 'checkUpdate',
       '/apply-update': 'applyUpdate',
-      '/restart-host': 'restartHost'
+      '/restart-host': 'restartHost',
+      '/host-theme': 'hostTheme',
+      '/host-install-path': 'hostInstallPath',
+      '/host-guard-status': 'hostGuard',
+      '/host-guard-action': 'hostGuard',
+      '/export-session-meta': 'exportSession',
+      '/export-session': 'exportSession',
+      '/reveal-local-file': 'revealLocalFile',
+      '/plugin-state': 'pluginState'
     };
     const key = map[routePath];
     if (!key) return true;
@@ -33745,7 +33753,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const isChineseDiskReady = disk.chineseReady !== undefined ? Boolean(disk.chineseReady) : Boolean(disk.chinese);
       const isChinesePartial = Boolean(disk.chinese && disk.chineseReady === false);
       const isProxyDiskReady = disk.proxyReady !== undefined ? Boolean(disk.proxyReady) : Boolean(disk.proxy);
-      const isProxyPartial = Boolean(disk.proxy && disk.proxyReady === false);
+      const isProxyLiveReady = Boolean(
+        !isProxyDiskReady &&
+        (runtimeMeta?.proxyLiveLaunchSupported === true || disk.proxyLiveLaunchReady === true)
+      );
+      const isProxyCapable = isProxyDiskReady || isProxyLiveReady;
+      const isProxyPartial = Boolean(disk.proxy && disk.proxyReady === false && !isProxyLiveReady);
 
       if (chineseBadge) {
         if (!currentChineseEnabled) {
@@ -33814,7 +33827,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
       if (proxyBadge) {
         if (currentProxyEnabled) {
-          if (!isProxyDiskReady) {
+          if (!isProxyCapable) {
             proxyBadge.textContent = t('mod.proxy.badgeNotInjected');
             proxyBadge.className = 'key-pill pill-warn';
           } else if (runtimeMeta?.proxyNeedsRestart) {
@@ -33837,7 +33850,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       if (proxyStatusDesc) {
         if (currentProxyEnabled) {
-          if (!isProxyDiskReady) {
+          if (!isProxyCapable) {
             proxyStatusDesc.textContent = isProxyPartial && disk.proxyReason
               ? t('mod.proxy.descPartialInject', { reason: translateBackendText(disk.proxyReason) })
               : t('mod.proxy.descNeedInject');
@@ -33856,6 +33869,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       if (btnToggleProxyModule) {
         btnToggleProxyModule.setAttribute('aria-checked', String(currentProxyEnabled));
+        btnToggleProxyModule.textContent = currentProxyEnabled ? t('mod.proxy.btnDisable') : t('mod.proxy.btnEnable');
+        if (currentProxyEnabled) {
+          btnToggleProxyModule.classList.remove('btn-primary');
+          btnToggleProxyModule.classList.add('btn-secondary');
+        } else {
+          btnToggleProxyModule.classList.remove('btn-secondary');
+          btnToggleProxyModule.classList.add('btn-primary');
+        }
       }
       syncProxySaveButtonState();
       syncHostSettingsUi();
@@ -33978,12 +33999,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     void setClientLanguageTarget(nextLang, { triggerRestartIfSupported: true });
   });
 
+  let lastProxyActionFeedback = null;
+
   async function applyProxyModuleUpdate(enableTarget) {
     if (isProxyBusy) return false;
     isProxyBusy = true;
     let appliedOk = false;
-    const rawUrl = String(inputProxyUrl?.value ?? '').trim();
-    const rawBypass = String(inputProxyBypass?.value ?? '').trim();
+    const hsRoot = hostSettingsCtrl?.getPageRoot?.();
+    const hsProxyInp = hsRoot?.getElementById?.('ag-ns-input-proxyUrl');
+    const rawUrl = String(inputProxyUrl?.value || hsProxyInp?.value || savedProxyUrl || '').trim();
+    const hsBypassInp = hsRoot?.getElementById?.('ag-ns-input-proxyBypass');
+    const rawBypass = String(inputProxyBypass?.value || hsBypassInp?.value || savedProxyBypass || '').trim();
     if (btnToggleProxyModule) {
       btnToggleProxyModule.disabled = true;
       btnToggleProxyModule.setAttribute('aria-busy', 'true');
@@ -33997,25 +34023,36 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       });
       if (!res || !res.ok) {
         const errPayload = res;
-        showEnhanceResultBox(false, () => resolveSettingsErrorText(errPayload, 'mod.proxy.toggleFail'));
+        const errText = resolveSettingsErrorText(errPayload, 'mod.proxy.toggleFail');
+        lastProxyActionFeedback = { ok: false, text: errText };
+        showEnhanceResultBox(false, () => errText);
+        showNativeSettingsToast(errText);
       } else {
         appliedOk = true;
         proxyInputDirty = false;
         const needRestart = Boolean(res.runtime?.proxyNeedsRestart ?? res.restartRequired);
         if (needRestart) needsRestartAfterApply = true;
         const appliedUrl = res.data?.modules?.proxy?.proxyUrl || rawUrl;
+        let okText = '';
         if (enableTarget) {
           const msgKey = needRestart ? 'mod.proxy.savedPendingRestart' : 'mod.proxy.savedAlreadyActive';
-          showEnhanceResultBox(true, () => t(msgKey, { url: appliedUrl }), { needsHostRestart: needRestart });
+          okText = t(msgKey, { url: appliedUrl });
+          showEnhanceResultBox(true, () => okText, { needsHostRestart: needRestart });
         } else {
           const msgKey = needRestart ? 'mod.proxy.disabledPendingRestart' : 'mod.proxy.disabledSaved';
-          showEnhanceResultBox(true, () => t(msgKey), { needsHostRestart: needRestart });
+          okText = t(msgKey);
+          showEnhanceResultBox(true, () => okText, { needsHostRestart: needRestart });
         }
+        lastProxyActionFeedback = { ok: true, text: okText };
+        showNativeSettingsToast(okText);
       }
       await refreshModulesDisplay({ forceProxySync: true });
       return appliedOk;
     } catch (e) {
-      showEnhanceResultBox(false, () => `${t('mod.proxy.toggleFail')}: ${resolveSettingsErrorText(e, 'msg.unknownErr')}`);
+      const errText = `${t('mod.proxy.toggleFail')}: ${resolveSettingsErrorText(e, 'msg.unknownErr')}`;
+      lastProxyActionFeedback = { ok: false, text: errText };
+      showEnhanceResultBox(false, () => errText);
+      showNativeSettingsToast(errText);
       return false;
     } finally {
       isProxyBusy = false;
@@ -37183,8 +37220,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (typeof window?.contextMeterAPI?.getSessionExportMeta === 'function') {
         return await window.contextMeterAPI.getSessionExportMeta(reqBody);
       }
-      if (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge()) {
-        return await callLiveHttpRoute('/export-session-meta', reqBody);
+      if (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge() && hasLiveRouteCapability('/export-session-meta')) {
+        return await postLiveHttpEndpoint('/export-session-meta', reqBody);
       }
       return { ok: false, error: 'export_api_unavailable' };
     } catch (err) {
@@ -37196,8 +37233,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (typeof window?.contextMeterAPI?.exportSession === 'function') {
         return await window.contextMeterAPI.exportSession(payload);
       }
-      if (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge()) {
-        return await callLiveHttpRoute('/export-session', payload);
+      if (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge() && hasLiveRouteCapability('/export-session')) {
+        return await postLiveHttpEndpoint('/export-session', payload);
       }
       return { ok: false, error: 'export_api_unavailable' };
     } catch (err) {
@@ -37210,8 +37247,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (typeof window?.contextMeterAPI?.revealLocalFile === 'function') {
         return await window.contextMeterAPI.revealLocalFile(reqBody);
       }
-      if (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge()) {
-        return await callLiveHttpRoute('/reveal-local-file', reqBody);
+      if (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge() && hasLiveRouteCapability('/reveal-local-file')) {
+        return await postLiveHttpEndpoint('/reveal-local-file', reqBody);
       }
       return { ok: false, error: 'reveal_api_unavailable' };
     } catch (err) {
@@ -37760,8 +37797,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (typeof window?.contextMeterAPI?.hostInstallPath === 'function') {
         return await window.contextMeterAPI.hostInstallPath(reqBody);
       }
-      if (hasLiveHttpBridge()) {
-        return await callLiveHttpRoute('/host-install-path', reqBody);
+      if (hasLiveHttpBridge() && hasLiveRouteCapability('/host-install-path')) {
+        return await postLiveHttpEndpoint('/host-install-path', reqBody);
       }
       return { ok: false, error: 'host_install_path_api_unavailable' };
     } catch (err) {
@@ -37895,6 +37932,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           '.ag-sw-card.is-indeterminate .ag-sw-bar-fill{width:42%;animation:agSwSlide 1.1s ease-in-out infinite;}',
           '.ag-sw-icon{width:28px;height:28px;border-radius:50%;flex:0 0 28px;margin-top:1px;display:inline-flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--ag-host-accent,#3274f6) 14%,transparent);border:1px solid color-mix(in srgb,var(--ag-host-accent-border,var(--ag-host-accent,#3274f6)) 34%,transparent);color:var(--ag-host-accent-text,var(--ag-host-accent,#3274f6));font-size:13px;font-weight:700;}',
           '.ag-sw-card.is-error .ag-sw-icon{background:rgba(239,68,68,0.14);border-color:rgba(239,68,68,0.36);color:#ef4444;}',
+          '.ag-sw-card.is-pending .ag-sw-icon{background:rgba(245,158,11,0.14);border-color:rgba(245,158,11,0.36);color:#f59e0b;}',
           '.ag-sw-card.is-done .ag-sw-icon{background:rgba(34,197,94,0.14);border-color:rgba(34,197,94,0.34);color:#22c55e;}',
           '.ag-sw-spin{width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;animation:agSwSpin 0.72s linear infinite;display:block;}',
           '.ag-sw-body{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px;}',
@@ -38036,11 +38074,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (!ensureDom()) return;
       syncHostSettingsThemeAttrs(ovHost);
       cardEl.hidden = false;
-      cardEl.classList.remove('is-indeterminate', 'is-error', 'is-done');
-      if (stateObj.phase === 'switching') {
+      cardEl.classList.remove('is-indeterminate', 'is-error', 'is-pending', 'is-done');
+      if (stateObj.phase === 'switching' || stateObj.phase === 'restarting') {
         cardEl.classList.add('is-indeterminate');
         setIconState('spin');
-        if (progressFillEl) progressFillEl.style.width = '42%';
+        if (progressFillEl) progressFillEl.style.width = stateObj.phase === 'restarting' ? '72%' : '42%';
+      } else if (stateObj.phase === 'manual' || stateObj.phase === 'pending_restart') {
+        cardEl.classList.add('is-pending');
+        setIconState('info');
+        if (progressFillEl) progressFillEl.style.width = '68%';
       } else if (stateObj.phase === 'native_guide' || stateObj.phase === 'native_login') {
         setIconState('info');
         if (progressFillEl) progressFillEl.style.width = '50%';
@@ -38048,9 +38090,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         cardEl.classList.add('is-error');
         setIconState('err');
         if (progressFillEl) progressFillEl.style.width = '100%';
-      } else {
+      } else if (stateObj.phase === 'done') {
         cardEl.classList.add('is-done');
         setIconState('ok');
+        if (progressFillEl) progressFillEl.style.width = '100%';
+      } else {
+        setIconState('info');
         if (progressFillEl) progressFillEl.style.width = '100%';
       }
       if (titleEl) titleEl.textContent = stateObj.title;
@@ -38096,7 +38141,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         canRestartLater: false
       };
       if (cardEl) {
-        cardEl.classList.remove('is-open', 'is-indeterminate', 'is-error', 'is-done');
+        cardEl.classList.remove('is-open', 'is-indeterminate', 'is-error', 'is-pending', 'is-done');
         cardEl.hidden = true;
       }
       if (actionsEl) actionsEl.hidden = true;
@@ -38269,7 +38314,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       return { ...out, overlayMode: 'requires_confirm' };
     }
 
-    if (out && out.ok === true && out.verifiedEffective === true && !out.restartPending) {
+    if (
+      out
+      && out.ok === true
+      && out.verifiedEffective === true
+      && !out.restartPending
+      && !out.pendingRestart
+      && !out.manualRestartRequired
+    ) {
       const doneMsg = translateBackendText(out.message || t('accountsPage.switchOverlayDone'));
       accountSwitchOverlayCtrl?.show?.({
         phase: 'done',
@@ -38344,18 +38396,22 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           return { ...out, ok: false, restartTriggered: false, error: restartErr, overlayMode: 'restart_failed' };
         }
       }
+      const watchModeTip = (!out?.autoRestartDisabledByUser && !hasIpcRestart && !/watch\s+--persistent/i.test(pendingMsg))
+        ? ` ${t('accounts.manualRestartWatchHint')}`
+        : '';
+      const manualDetailMsg = `${pendingMsg}${watchModeTip}`.trim();
       accountSwitchOverlayCtrl?.show?.({
         phase: 'manual',
         email: cleanEmail,
         fromEmail: activeAcc?.email || '',
-        title: t('accountsPage.switchOverlayDone'),
-        detail: pendingMsg,
+        title: t('accountsPage.switchOverlayPendingRestart'),
+        detail: manualDetailMsg,
         canCancel: true,
         cancelLabel: currentPanelLanguage === 'en' ? 'OK' : (currentPanelLanguage === 'zh-TW' ? '知道了' : '知道了'),
         onCancel: () => accountSwitchOverlayCtrl?.hide?.(),
-        autoDismissMs: 4200
+        autoDismissMs: 5200
       });
-      showNativeSettingsToast(pendingMsg);
+      showNativeSettingsToast(manualDetailMsg);
       return { ...out, restartTriggered: false, overlayMode: 'pending_manual_restart' };
     }
 
@@ -38872,6 +38928,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         pageSummary: t('accountsPage.pageSummary'),
         emptyCompare: t('accountsPage.emptyCompare'),
         currentTag: t('models.list.currentTag'),
+        pendingRestartTag: t('accounts.pendingRestartTag'),
         importToolsBtn: t('accountsPage.btnImportTools'),
         poolGemini5h: t('accountsPage.poolGemini5h'),
         poolGeminiWeekly: t('accountsPage.poolGeminiWeekly'),
@@ -38904,8 +38961,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (typeof window?.contextMeterAPI?.getHostGuardStatus === 'function') {
           return await window.contextMeterAPI.getHostGuardStatus(payload);
         }
-        if (hasLiveHttpBridge()) {
-          return await callLiveHttpRoute('/host-guard-status', payload);
+        if (hasLiveHttpBridge() && hasLiveRouteCapability('/host-guard-status')) {
+          return await postLiveHttpEndpoint('/host-guard-status', payload);
         }
         return null;
       }
@@ -38913,8 +38970,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (typeof window?.contextMeterAPI?.hostGuardAction === 'function') {
         return await window.contextMeterAPI.hostGuardAction(reqBody);
       }
-      if (hasLiveHttpBridge()) {
-        return await callLiveHttpRoute('/host-guard-action', reqBody);
+      if (hasLiveHttpBridge() && hasLiveRouteCapability('/host-guard-action')) {
+        return await postLiveHttpEndpoint('/host-guard-action', reqBody);
       }
       return { ok: false, error: 'host_guard_api_unavailable' };
     } catch (err) {
@@ -39627,7 +39684,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const strictUpd = recomputeStrictUpdateState();
         const proxyDescLive = proxyTestResult && lastProxyTestState
           ? (lastProxyTestState.pending ? t('settings.proxy.testingDetail') : (lastProxyTestState.res?.ok ? t('settings.proxy.resReachable') : (lastProxyTestState.res?.error || lastProxyTestState.thrownErr || (proxyStatusDesc?.textContent || ''))))
-          : (proxyStatusDesc?.textContent || t('ns.proxyEnabled.desc'));
+          : (lastProxyActionFeedback?.text || proxyStatusDesc?.textContent || t('ns.proxyEnabled.desc'));
 
         return {
           settings: {
@@ -40555,7 +40612,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         } else if (actionName === 'applyProxy') {
           const urlVal = payload?.proxyUrl ?? inputProxyUrl?.value ?? '';
           if (inputProxyUrl) inputProxyUrl.value = String(urlVal);
-          void applyProxyModuleUpdate(true).then(() => showNativeSettingsToast(t('prefs.saved')));
+          void applyProxyModuleUpdate(true).then(() => syncHostSettingsUi());
         } else if (actionName === 'copyDiag') {
           const strict = recomputeStrictUpdateState();
           const diagPayload = JSON.stringify({
@@ -57179,6 +57236,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (lr.ok === false) {
         displayFeedback = formatPersistedError(rawLastErr || t('accounts.actionFail'));
         displayTone = 'error';
+      } else if (lr.ok === true && (lr.restartPending || lr.manualRestartRequired)) {
+        displayFeedback = lr.message
+          ? (typeof translateBackendText === 'function' ? translateBackendText(lr.message) : lr.message)
+          : t('accountsPage.switchOverlayPendingRestart');
+        displayTone = 'info';
       } else if (lr.ok === true && (lr.message || lr.toEmail)) {
         displayFeedback = lr.message
           ? (typeof translateBackendText === 'function' ? translateBackendText(lr.message) : lr.message)
@@ -57274,7 +57336,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             refBtn.addEventListener('click', () => void performAccountAction('refresh_quota', { email: acc.email }));
             right.appendChild(refBtn);
           }
-          if (acc.isActive) {
+          if (acc.isActive && !acc.pendingRestartTarget) {
             if (!acc.hasRefreshToken) {
               const impBtn = document.createElement('button');
               impBtn.className = 'switch-pill-btn quota-acct-auth-btn';
@@ -57290,6 +57352,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             pill.textContent = t('accounts.activeTag');
             right.appendChild(pill);
           } else {
+            if (acc.pendingRestartTarget) {
+              const pendingPill = document.createElement('span');
+              pendingPill.className = 'key-pill pill-warn';
+              pendingPill.setAttribute('data-pending-restart', 'true');
+              pendingPill.textContent = t('accounts.pendingRestartTag');
+              right.appendChild(pendingPill);
+            }
             const swBtn = document.createElement('button');
             swBtn.className = 'switch-pill-btn';
             swBtn.type = 'button';
@@ -60404,6 +60473,11 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         try { orchestratorVisualCtrl?.destroy?.(); } catch { }
         orchestratorVisualCtrl = null;
         try {
+          if (typeof document.querySelectorAll === 'function') {
+            for (const dup of Array.from(document.querySelectorAll('#ag-sidebar-insights-btn, [data-ag-sidebar-insights="true"], [data-ag-sidebar-insights-row="true"]'))) {
+              try { dup?.remove?.(); } catch { }
+            }
+          }
           document.getElementById('ag-sidebar-insights-btn')?.remove?.();
           document.getElementById('ag-sidebar-insights-host-style')?.remove?.();
           document.getElementById('ag-context-insights-page')?.remove?.();

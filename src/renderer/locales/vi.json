@@ -3997,5 +3997,8 @@
   "personalInstructions.cleared": "Đã xóa",
   "sidebarAccount.missingAuthBadge": "Thiếu ủy quyền",
   "sidebarAccount.activeNoBackupBadge": "Chưa sao lưu",
-  "sidebarAccount.confirmSwitchWithoutBackup": "Vẫn chuyển"
+  "sidebarAccount.confirmSwitchWithoutBackup": "Vẫn chuyển",
+  "accounts.pendingRestartTag": "Cần khởi động lại",
+  "accounts.manualRestartWatchHint": " (Chạy node cli.js watch --persistent để hỗ trợ tự động khởi động lại)",
+  "accountsPage.switchOverlayPendingRestart": "Đã ghi thông tin đăng nhập · Cần khởi động lại"
 }

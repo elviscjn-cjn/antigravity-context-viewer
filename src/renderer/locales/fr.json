@@ -3997,5 +3997,8 @@
   "personalInstructions.cleared": "Effacé",
   "sidebarAccount.missingAuthBadge": "Autorisation manquante",
   "sidebarAccount.activeNoBackupBadge": "Non sauvegardé",
-  "sidebarAccount.confirmSwitchWithoutBackup": "Changer quand même"
+  "sidebarAccount.confirmSwitchWithoutBackup": "Changer quand même",
+  "accounts.pendingRestartTag": "Redémarrage requis",
+  "accounts.manualRestartWatchHint": " (Lancez avec node cli.js watch --persistent pour le redémarrage automatique)",
+  "accountsPage.switchOverlayPendingRestart": "Identifiants enregistrés · Redémarrage requis"
 }

@@ -1518,8 +1518,28 @@ function createDefaultSystemCredentialStore(dirs = {}) {
         ? path.join(homeDir, 'Library', 'Application Support')
         : ((!isolateEnvAppData && envAppDataDir) || path.join(homeDir, '.config')))
   );
-  const desktopDbPath = dirs.desktopDbPath || path.join(appDataDir, 'Antigravity', 'User', 'globalStorage', 'state.vscdb');
-  const ideDbPath = dirs.ideDbPath || path.join(appDataDir, 'Antigravity IDE', 'User', 'globalStorage', 'state.vscdb');
+  const desktopDbCandidates = dirs.desktopDbPath
+    ? [dirs.desktopDbPath]
+    : [
+        path.join(appDataDir, 'Antigravity', 'User', 'globalStorage', 'state.vscdb'),
+        path.join(appDataDir, 'Antigravity', 'globalStorage', 'state.vscdb'),
+        path.join(appDataDir, 'Antigravity', 'state.vscdb')
+      ];
+  const ideDbCandidates = dirs.ideDbPath
+    ? [dirs.ideDbPath]
+    : [
+        path.join(appDataDir, 'Antigravity IDE', 'User', 'globalStorage', 'state.vscdb'),
+        path.join(appDataDir, 'Antigravity IDE', 'globalStorage', 'state.vscdb'),
+        path.join(appDataDir, 'Antigravity IDE', 'state.vscdb')
+      ];
+  const resolveExistingStateDb = (candidates) => {
+    for (const candidate of candidates) {
+      if (candidate && fs.existsSync(candidate)) {
+        return { path: candidate, exists: true, candidates: candidates.slice() };
+      }
+    }
+    return { path: candidates[0], exists: false, candidates: candidates.slice() };
+  };
   const googleAccountsPath = path.join(homeDir, '.gemini', 'google_accounts.json');
   const oauthCredsPath = path.join(homeDir, '.gemini', 'oauth_creds.json');
   const jetskiTokenPath = path.join(homeDir, '.gemini', 'jetski-standalone-oauth-token');
@@ -1527,7 +1547,20 @@ function createDefaultSystemCredentialStore(dirs = {}) {
 
   return {
     getPaths() {
-      return { desktopDbPath, ideDbPath, googleAccountsPath, oauthCredsPath, jetskiTokenPath, cliTokenPath };
+      const desktopResolved = resolveExistingStateDb(desktopDbCandidates);
+      const ideResolved = resolveExistingStateDb(ideDbCandidates);
+      return {
+        desktopDbPath: desktopResolved.path,
+        desktopDbExists: desktopResolved.exists,
+        desktopDbCandidates: desktopResolved.candidates,
+        ideDbPath: ideResolved.path,
+        ideDbExists: ideResolved.exists,
+        ideDbCandidates: ideResolved.candidates,
+        googleAccountsPath,
+        oauthCredsPath,
+        jetskiTokenPath,
+        cliTokenPath
+      };
     },
 
     readWindowsSystemCredential() {
@@ -1672,22 +1705,30 @@ function createDefaultSystemCredentialStore(dirs = {}) {
     },
 
     captureSnapshot() {
+      const desktopResolved = resolveExistingStateDb(desktopDbCandidates);
+      const ideResolved = resolveExistingStateDb(ideDbCandidates);
       const snap = {
         capturedAtMs: Date.now(),
         platform,
         winCred: this.readWindowsSystemCredential(),
         macCred: this.readMacKeychainCredential(),
         linuxCred: this.readLinuxSecretCredential(),
-        desktopDbRows: readStateDbItems(desktopDbPath, [
-          'antigravityUnifiedStateSync.oauthToken',
-          'antigravityUnifiedStateSync.userStatus',
-          'antigravityOnboarding'
-        ]),
-        ideDbRows: readStateDbItems(ideDbPath, [
-          'antigravityUnifiedStateSync.oauthToken',
-          'antigravityUnifiedStateSync.userStatus',
-          'antigravityOnboarding'
-        ]),
+        desktopDbPath: desktopResolved.exists ? desktopResolved.path : null,
+        ideDbPath: ideResolved.exists ? ideResolved.path : null,
+        desktopDbRows: desktopResolved.exists
+          ? readStateDbItems(desktopResolved.path, [
+              'antigravityUnifiedStateSync.oauthToken',
+              'antigravityUnifiedStateSync.userStatus',
+              'antigravityOnboarding'
+            ])
+          : {},
+        ideDbRows: ideResolved.exists
+          ? readStateDbItems(ideResolved.path, [
+              'antigravityUnifiedStateSync.oauthToken',
+              'antigravityUnifiedStateSync.userStatus',
+              'antigravityOnboarding'
+            ])
+          : {},
         googleAccountsRaw: fs.existsSync(googleAccountsPath) ? fs.readFileSync(googleAccountsPath, 'utf8') : null,
         oauthCredsRaw: fs.existsSync(oauthCredsPath) ? fs.readFileSync(oauthCredsPath, 'utf8') : null,
         jetskiTokenRaw: fs.existsSync(jetskiTokenPath) ? fs.readFileSync(jetskiTokenPath, 'utf8') : null,
@@ -1733,7 +1774,7 @@ function createDefaultSystemCredentialStore(dirs = {}) {
         if (!stepResults.osCred.ok) return { ok: false, stage: 'linux_keyring', ...stepResults };
       }
 
-      // 2. Desktop / IDE state.vscdb Protobuf 同步写入
+      // 2. Desktop / IDE state.vscdb Protobuf 同步写入（按候选路径存在性探测，兼容 macOS Desktop 2.38.0 无 User/ 子目录）
       const oauthTopicB64 = buildUnifiedOAuthTokenTopicBase64({ accessToken, refreshToken, expirySeconds, idToken });
       const userTopicB64 = buildUnifiedUserStatusTopicBase64({ email, name });
       const dbEntries = {
@@ -1741,12 +1782,32 @@ function createDefaultSystemCredentialStore(dirs = {}) {
         'antigravityUnifiedStateSync.userStatus': userTopicB64,
         'antigravityOnboarding': 'true'
       };
-      if (fs.existsSync(desktopDbPath)) {
-        stepResults.desktopDb = writeStateDbItems(desktopDbPath, dbEntries);
+      const desktopResolved = resolveExistingStateDb(desktopDbCandidates);
+      if (desktopResolved.exists) {
+        const wrDesktop = writeStateDbItems(desktopResolved.path, dbEntries);
+        stepResults.desktopDb = { ...wrDesktop, path: desktopResolved.path };
         if (!stepResults.desktopDb.ok) return { ok: false, stage: 'desktop_state_db', ...stepResults };
+      } else {
+        stepResults.desktopDb = {
+          ok: true,
+          skipped: true,
+          reason: 'state_db_not_found',
+          checkedPaths: desktopResolved.candidates,
+          message: '未检测到 Desktop state.vscdb，已跳过并保留系统密钥环凭据同步'
+        };
       }
-      if (fs.existsSync(ideDbPath)) {
-        stepResults.ideDb = writeStateDbItems(ideDbPath, dbEntries);
+      const ideResolved = resolveExistingStateDb(ideDbCandidates);
+      if (ideResolved.exists) {
+        const wrIde = writeStateDbItems(ideResolved.path, dbEntries);
+        stepResults.ideDb = { ...wrIde, path: ideResolved.path };
+      } else {
+        stepResults.ideDb = {
+          ok: true,
+          skipped: true,
+          reason: 'state_db_not_found',
+          checkedPaths: ideResolved.candidates,
+          message: '未检测到 IDE state.vscdb，已跳过'
+        };
       }
 
       // 3. CLI ~/.gemini 文件同步
@@ -1792,11 +1853,17 @@ function createDefaultSystemCredentialStore(dirs = {}) {
         } else if (platform === 'linux' && !disableOsKeyring && snap.linuxCred) {
           this.writeLinuxSecretCredential(snap.linuxCred);
         }
-        if (fs.existsSync(desktopDbPath) && snap.desktopDbRows) {
-          writeStateDbItems(desktopDbPath, snap.desktopDbRows);
+        const restoreDesktopPath = (snap.desktopDbPath && fs.existsSync(snap.desktopDbPath))
+          ? snap.desktopDbPath
+          : resolveExistingStateDb(desktopDbCandidates).path;
+        if (restoreDesktopPath && fs.existsSync(restoreDesktopPath) && snap.desktopDbRows && Object.keys(snap.desktopDbRows).length > 0) {
+          writeStateDbItems(restoreDesktopPath, snap.desktopDbRows);
         }
-        if (fs.existsSync(ideDbPath) && snap.ideDbRows) {
-          writeStateDbItems(ideDbPath, snap.ideDbRows);
+        const restoreIdePath = (snap.ideDbPath && fs.existsSync(snap.ideDbPath))
+          ? snap.ideDbPath
+          : resolveExistingStateDb(ideDbCandidates).path;
+        if (restoreIdePath && fs.existsSync(restoreIdePath) && snap.ideDbRows && Object.keys(snap.ideDbRows).length > 0) {
+          writeStateDbItems(restoreIdePath, snap.ideDbRows);
         }
         if (snap.googleAccountsRaw !== null) fs.writeFileSync(googleAccountsPath, snap.googleAccountsRaw, 'utf8');
         else if (fs.existsSync(googleAccountsPath)) { try { fs.unlinkSync(googleAccountsPath); } catch { } }
@@ -2795,7 +2862,28 @@ function createAccountsManager(options = {}) {
   const nowFn = typeof options.now === 'function' ? options.now : () => Date.now();
   const restartLanguageServersFn = options.restartLanguageServers || (() => require('./meter-enhance').restartLanguageServersAsync({ includeCli: false }));
   const getHostUserStatusFn = options.getHostUserStatus || null;
+  const getHostProcessPidFn = typeof options.getHostProcessPid === 'function' ? options.getHostProcessPid : null;
+  const getExecutionModeFn = typeof options.getExecutionMode === 'function'
+    ? options.getExecutionMode
+    : (() => (typeof options.executionMode === 'string' && options.executionMode.trim() ? options.executionMode.trim() : null));
   const checkHostBusyFn = options.checkHostBusy || null;
+  const resolveHostPidSafe = () => {
+    if (!getHostProcessPidFn) return null;
+    try {
+      const raw = Number(getHostProcessPidFn());
+      return Number.isInteger(raw) && raw > 0 ? raw : null;
+    } catch {
+      return null;
+    }
+  };
+  const resolveExecutionModeSafe = (overrideMode = null) => {
+    if (typeof overrideMode === 'string' && overrideMode.trim()) return overrideMode.trim();
+    try {
+      const m = getExecutionModeFn();
+      if (typeof m === 'string' && m.trim()) return m.trim();
+    } catch { }
+    return null;
+  };
   const collector = options.collector || null;
   const oauthResolveOpts = {
     oauthClientId: options.oauthClientId,
@@ -3259,9 +3347,13 @@ function createAccountsManager(options = {}) {
     };
   }
 
-  function sanitizeAccountForView(rec, activeEmail) {
+  function sanitizeAccountForView(rec, activeEmail, viewMeta = {}) {
     if (!rec) return null;
     const scopeKey = rec.accountScopeKey || buildAccountScopeKey(rec.email);
+    const normRecEmail = normalizeEmail(rec.email);
+    const pendingTargetNorm = viewMeta.pendingRestartTargetEmail ? normalizeEmail(viewMeta.pendingRestartTargetEmail) : '';
+    const isPendingRestartTarget = Boolean(pendingTargetNorm && normRecEmail === pendingTargetNorm);
+    const isPendingManualRestart = Boolean(isPendingRestartTarget && viewMeta.pendingManualRestart);
     const rawTier = rec.tierName || rec.tierId || rec.quotaSnapshot?.planStatus?.tierName || null;
     const tierInfo = normalizeSubscriptionTierInfo(rawTier);
     const tierName = tierInfo.tierName || rawTier || null;
@@ -3284,7 +3376,9 @@ function createAccountsManager(options = {}) {
       profilePictureUrl: resolvedAvatar,
       source: rec.source || 'manual',
       oauthClientKey: rec.oauthClientKey || null,
-      isActive: Boolean(activeEmail && normalizeEmail(activeEmail) === normalizeEmail(rec.email)),
+      isActive: Boolean(activeEmail && normalizeEmail(activeEmail) === normRecEmail && !isPendingRestartTarget),
+      pendingRestartTarget: isPendingRestartTarget,
+      pendingManualRestart: isPendingManualRestart,
       hasRefreshToken: Boolean(rec.credential?.refreshToken),
       expiresAt: rec.credential?.expiresAt || null,
       authInvalid: Boolean(rec.authInvalid),
@@ -3450,17 +3544,38 @@ function createAccountsManager(options = {}) {
     const switchStore = loadStore();
     const pending = switchStore.autoSwitchStatus.lastResult;
     if (pending?.restartPending) {
-      const now = Date.now();
+      const now = Number(nowFn());
       const targetEmailNorm = normalizeEmail(pending.toEmail || '');
       const fromEmailNorm = normalizeEmail(pending.fromEmail || '');
+      const currentHostPid = resolveHostPidSafe();
+      const pendingHostPid = Number.isInteger(Number(pending.hostPid)) && Number(pending.hostPid) > 0 ? Number(pending.hostPid) : null;
+      const isLiveHostMode = pending.executionMode === 'live-host' || resolveExecutionModeSafe() === 'live-host';
       const isNewProcess = pending.pid !== process.pid;
+      const hostPidChanged = Boolean(pendingHostPid && currentHostPid && pendingHostPid !== currentHostPid);
+      const hostRestartObserved = isNewProcess || hostPidChanged;
       const elapsedSinceStartMs = now - Number(pending.atMs || 0);
-      const verified = isNewProcess && Boolean(targetEmailNorm) && hostEmail === targetEmailNorm;
-      const newProcessWrongAccount = isNewProcess && Boolean(hostEmail) && hostEmail !== targetEmailNorm && elapsedSinceStartMs >= 25000;
-      const timedOut = elapsedSinceStartMs >= 120000;
+      const isManualRestartWait = Boolean(pending.manualRestartRequired);
+      // 在 live-host 同进程免改盘或手动重启待生效模式下，live-host 自身 PID 不随宿主重启变化：
+      // 优先以真实 GetUserStatus 返回的 hostEmail 核验新账号生效，或结合宿主 Antigravity PID 变化判定。
+      const verified = Boolean(targetEmailNorm)
+        && hostEmail === targetEmailNorm
+        && (hostRestartObserved || ((isLiveHostMode || isManualRestartWait) && fromEmailNorm !== targetEmailNorm));
+      const newProcessWrongAccount = !isManualRestartWait && hostRestartObserved && Boolean(hostEmail) && hostEmail !== targetEmailNorm && elapsedSinceStartMs >= 25000;
+      // 手动重启等待态（manualRestartRequired: true）绝不触发 120s 超时假回滚；
+      // 仅在自动重启模式超过 120s 仍未生效时才回滚。
+      const timedOut = !isManualRestartWait && elapsedSinceStartMs >= 120000;
       if (!verified && !newProcessWrongAccount && !timedOut) {
-        const email = switchStore.activeAccountEmail || null;
-        return { email, accountScopeKey: email ? buildAccountScopeKey(email) : null, switchInProgress: true };
+        const effectiveActive = (hostEmail && hostEmail !== targetEmailNorm)
+          ? hostEmail
+          : (fromEmailNorm || (switchStore.activeAccountEmail !== targetEmailNorm ? switchStore.activeAccountEmail : null));
+        return {
+          email: effectiveActive || null,
+          accountScopeKey: effectiveActive ? buildAccountScopeKey(effectiveActive) : null,
+          switchInProgress: true,
+          restartPending: true,
+          manualRestartRequired: isManualRestartWait,
+          pendingTargetEmail: targetEmailNorm || null
+        };
       }
       if (verified) {
         closeActiveAccountSessions(switchStore, now);
@@ -5868,6 +5983,23 @@ function createAccountsManager(options = {}) {
             rolledBack
           };
         }
+        if (writeRes.stepResults?.desktopDb?.skipped) {
+          recordSwitchDiagnostic(loadStore(), {
+            stage: 'state_db_sync',
+            ok: true,
+            reason: writeRes.stepResults.desktopDb.reason || 'state_db_not_found',
+            trigger: triggerMode,
+            fromEmail: preActiveEmail,
+            targetEmail: cleanTarget,
+            message: `${writeRes.stepResults.desktopDb.message || '未找到 Desktop state.vscdb，已跳过'} (checked=${(writeRes.stepResults.desktopDb.checkedPaths || []).join(', ')})`,
+            atMs: callNowMs,
+            persistLastError: false
+          });
+        }
+        const currentHostPidAtSwitch = Number.isInteger(Number(opts.hostPid)) && Number(opts.hostPid) > 0
+          ? Number(opts.hostPid)
+          : resolveHostPidSafe();
+        const currentExecModeAtSwitch = resolveExecutionModeSafe(opts.executionMode);
 
         if (typeof opts.restartClient === 'function') {
           const noticeMeta = {
@@ -5940,6 +6072,8 @@ function createAccountsManager(options = {}) {
             currentUsedPct: noticeMeta.currentUsedPct ?? null,
             atMs: switchStartMs,
             pid: process.pid,
+            ...(currentHostPidAtSwitch ? { hostPid: currentHostPidAtSwitch } : {}),
+            ...(currentExecModeAtSwitch ? { executionMode: currentExecModeAtSwitch } : {}),
             trigger: opts.trigger || 'manual'
           };
           pendingStore.autoSwitchStatus.lastError = null;
@@ -5981,6 +6115,11 @@ function createAccountsManager(options = {}) {
                   commandHint: blockedDesc.commandHint
                 };
               }
+              const manualRestartMessage = isDeferAutoRestart
+                ? '已写入目标账号凭据，即将重启客户端生效'
+                : (opts.manualRestartByUserConfig
+                  ? '已写入目标账号凭据，因已关闭自动重启开关，请手动退出并重启 Antigravity 客户端生效'
+                  : '已写入目标账号凭据，请手动完全退出并重启 Antigravity 客户端后生效（改用 node cli.js watch --persistent 启动可支持自动重启）');
               pendingStore.autoSwitchStatus.lastResult = {
                 ok: true,
                 restartPending: true,
@@ -5996,6 +6135,9 @@ function createAccountsManager(options = {}) {
                 triggeredTargets: opts.switchContext?.triggeredTargets || null,
                 atMs: nowPendingMs,
                 pid: process.pid,
+                ...(currentHostPidAtSwitch ? { hostPid: currentHostPidAtSwitch } : {}),
+                ...(currentExecModeAtSwitch ? { executionMode: currentExecModeAtSwitch } : {}),
+                message: manualRestartMessage,
                 trigger: opts.trigger || 'manual'
               };
               pendingStore.autoSwitchStatus.lastError = null;
@@ -6012,11 +6154,7 @@ function createAccountsManager(options = {}) {
                 targetEmail: cleanTarget,
                 targetEmailMasked: maskEmail(cleanTarget),
                 verifiedEffective: false,
-                message: isDeferAutoRestart
-                  ? '已写入目标账号凭据，即将重启客户端生效'
-                  : (opts.manualRestartByUserConfig
-                    ? '已写入目标账号凭据，因已关闭自动重启开关，请手动退出并重启 Antigravity 客户端生效'
-                    : '已写入目标账号凭据，请手动完全退出并重启 Antigravity 客户端后生效')
+                message: manualRestartMessage
               };
             }
             const rb = credStore.restoreSnapshot(preSnap);
@@ -6150,11 +6288,12 @@ function createAccountsManager(options = {}) {
             } catch { }
           }
           const failErrMsg = shouldPersist
-            ? `已写入 ${cleanTarget} 凭据。当前版本语言服务凭据由客户端启动时下发，仅重启语言服务不会生效${clientRelaunchScheduled ? '，客户端即将自动重启以完成切换' : '，请完全退出并重启 Antigravity 后自动生效（无需再次点击切换）'}。`
+            ? `已写入 ${cleanTarget} 凭据。当前版本语言服务凭据由客户端启动时下发，仅重启语言服务不会生效${clientRelaunchScheduled ? '，客户端即将自动重启以完成切换' : '，请完全退出并重启 Antigravity 后自动生效（改用 node cli.js watch --persistent 启动可支持自动重启）'}。`
             : `凭据验证未生效，宿主暂未切换至 ${cleanTarget}${verifiedEmail ? `（当前仍回报 ${verifiedEmail}）` : ''}${rolledBack ? '，已自动回滚原凭据' : ''}。请重载或重启 Antigravity 客户端后重试。`;
           const savedFailStore = finalizeFailureStore({ errMsg: failErrMsg, rolledBack, verifiedEmail, atMs: nowMs });
           if (shouldPersist) {
-            savedFailStore.activeAccountEmail = cleanTarget;
+            // 禁止把尚未生效的目标账号标为 activeAccountEmail，避免列表与待重启横幅脑裂
+            savedFailStore.activeAccountEmail = preActiveEmail || verifiedEmail || savedFailStore.activeAccountEmail || null;
             savedFailStore.autoSwitchStatus = {
               ...savedFailStore.autoSwitchStatus,
               lastResult: {
@@ -6163,11 +6302,14 @@ function createAccountsManager(options = {}) {
                 pendingRestart: true,
                 restartPending: true,
                 manualRestartRequired: !clientRelaunchScheduled,
+                verifiedEffective: false,
                 fromEmail: preActiveEmail,
                 toEmail: cleanTarget,
                 targetEmailMasked: maskEmail(cleanTarget),
                 atMs: nowMs,
                 pid: process.pid,
+                ...(currentHostPidAtSwitch ? { hostPid: currentHostPidAtSwitch } : {}),
+                ...(currentExecModeAtSwitch ? { executionMode: currentExecModeAtSwitch } : {}),
                 trigger: opts.trigger || 'manual',
                 rolledBack: false,
                 error: failErrMsg
@@ -7211,8 +7353,22 @@ function createAccountsManager(options = {}) {
   function getOverviewState(opts = {}) {
     const store = loadStore();
     const effectiveNowMs = Number.isFinite(Number(opts?.nowMs)) ? Number(opts.nowMs) : nowFn();
-    const list = Object.values(store.accounts || {}).map(rec => sanitizeAccountForView(rec, store.activeAccountEmail));
-    list.sort((a, b) => (b.isActive ? 1 : 0) - (a.isActive ? 1 : 0) || String(a.email).localeCompare(String(b.email)));
+    const rawAutoSwitchStatus = store.autoSwitchStatus || {};
+    const rawLastResult = rawAutoSwitchStatus.lastResult || null;
+    const pendingRestartTargetEmail = (rawLastResult?.restartPending && rawLastResult?.verifiedEffective !== true && rawLastResult?.toEmail)
+      ? normalizeEmail(rawLastResult.toEmail)
+      : null;
+    const pendingManualRestart = Boolean(pendingRestartTargetEmail && rawLastResult?.manualRestartRequired);
+    const effectiveActiveEmail = (
+      pendingRestartTargetEmail
+      && store.activeAccountEmail
+      && normalizeEmail(store.activeAccountEmail) === pendingRestartTargetEmail
+    )
+      ? (normalizeEmail(rawLastResult?.fromEmail || '') || null)
+      : (store.activeAccountEmail || null);
+    const viewMeta = { pendingRestartTargetEmail, pendingManualRestart };
+    const list = Object.values(store.accounts || {}).map(rec => sanitizeAccountForView(rec, effectiveActiveEmail, viewMeta));
+    list.sort((a, b) => (b.isActive ? 1 : 0) - (a.isActive ? 1 : 0) || (b.pendingRestartTarget ? 1 : 0) - (a.pendingRestartTarget ? 1 : 0) || String(a.email).localeCompare(String(b.email)));
     const accountSessions = (store.accountSessions || []).map(s => ({
       email: s.email,
       accountScopeKey: s.accountScopeKey || buildAccountScopeKey(s.email),
@@ -7224,9 +7380,8 @@ function createAccountsManager(options = {}) {
     }));
     const effectiveTargets = normalizeAutoSwitchTargets(store.autoSwitch?.targets, store.autoSwitch?.poolKey, store.autoSwitch?.windowKey);
     const hasValidTargets = effectiveTargets.length > 0;
-    const rawAutoSwitchStatus = store.autoSwitchStatus || {};
     const consumedNoticeIds = normalizeConsumedNoticeIds(rawAutoSwitchStatus.consumedNoticeIds);
-    let normalizedLastResult = rawAutoSwitchStatus.lastResult || null;
+    let normalizedLastResult = rawLastResult;
     if (normalizedLastResult && typeof normalizedLastResult === 'object') {
       const hasExplicitNoticeId = Boolean(
         typeof normalizedLastResult.noticeId === 'string' && normalizedLastResult.noticeId.trim()
@@ -7293,8 +7448,10 @@ function createAccountsManager(options = {}) {
     };
     return {
       ok: true,
-      activeAccountEmail: store.activeAccountEmail || null,
-      activeAccountScopeKey: store.activeAccountEmail ? buildAccountScopeKey(store.activeAccountEmail) : null,
+      activeAccountEmail: effectiveActiveEmail,
+      activeAccountScopeKey: effectiveActiveEmail ? buildAccountScopeKey(effectiveActiveEmail) : null,
+      pendingRestartTargetEmail: pendingRestartTargetEmail || null,
+      pendingManualRestart,
       switchInProgress: isSwitchLockActive(),
       accounts: list,
       accountSessions,
@@ -7503,7 +7660,9 @@ const sharedMgrRuntime = {
   isPidAlive: undefined,
   directRequestFn: null,
   resolveCsrfToken: null,
-  resolveCsrfTokenOrigin: ''
+  resolveCsrfTokenOrigin: '',
+  getHostProcessPid: null,
+  executionMode: null
 };
 
 function getSharedAccountsManager(opts = {}) {
@@ -7535,6 +7694,12 @@ function getSharedAccountsManager(opts = {}) {
         ? srcOpts.origin.trim()
         : targetRuntime.currentOrigin;
     }
+    if (typeof srcOpts.getHostProcessPid === 'function') {
+      targetRuntime.getHostProcessPid = srcOpts.getHostProcessPid;
+    }
+    if (typeof srcOpts.executionMode === 'string' && srcOpts.executionMode.trim()) {
+      targetRuntime.executionMode = srcOpts.executionMode.trim();
+    }
   };
 
   const resolvedStateDir = opts.stateDir || opts.storageDir || getStateDir();
@@ -7552,7 +7717,9 @@ function getSharedAccountsManager(opts = {}) {
           isPidAlive: undefined,
           directRequestFn: null,
           resolveCsrfToken: null,
-          resolveCsrfTokenOrigin: ''
+          resolveCsrfTokenOrigin: '',
+          getHostProcessPid: null,
+          executionMode: null
         }
       : sharedMgrRuntime;
     applyRuntimeOpts(localRuntime, opts);
@@ -7560,6 +7727,8 @@ function getSharedAccountsManager(opts = {}) {
     const mgr = createAccountsManager({
       ...opts,
       collector,
+      getHostProcessPid: opts.getHostProcessPid || (() => (typeof localRuntime.getHostProcessPid === 'function' ? localRuntime.getHostProcessPid() : null)),
+      getExecutionMode: () => localRuntime.executionMode || opts.executionMode || null,
       getHostUserStatus: opts.getHostUserStatus || (async (callOpts = {}) => {
         const localApi = localRuntime.localApi || require('./local-api');
         const directFn = localRuntime.directRequestFn || requestGetUserStatusDirect;
@@ -7766,6 +7935,8 @@ async function dispatchAccountsAction(mgr, payload = {}, options = {}) {
           forceWhileBusy: Boolean(payload.forceWhileBusy),
           warnIfActiveUnrecoverable: Boolean(payload.warnIfActiveUnrecoverable),
           confirmSwitchWithoutBackup: Boolean(payload.confirmSwitchWithoutBackup),
+          ...(options.executionMode ? { executionMode: options.executionMode } : {}),
+          ...(options.hostPid ? { hostPid: options.hostPid } : {}),
           ...(payload.verifyTimeoutMs != null ? { verifyTimeoutMs: payload.verifyTimeoutMs } : {})
         })),
         overview: mgr.getOverviewState()

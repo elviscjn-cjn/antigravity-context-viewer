@@ -9844,9 +9844,65 @@
 
     bindGlobalListeners();
 
+    function collectAllSidebarInsightsButtons() {
+      const nodes = [];
+      const seen = new Set();
+      const pushUnique = (n) => {
+        if (!n || seen.has(n)) return;
+        seen.add(n);
+        nodes.push(n);
+      };
+      try {
+        if (typeof doc?.querySelectorAll === 'function') {
+          for (const n of Array.from(doc.querySelectorAll(`#${SIDEBAR_INSIGHTS_BTN_ID}, [data-ag-sidebar-insights="true"]`) || [])) {
+            pushUnique(n);
+          }
+        }
+      } catch { }
+      try {
+        const byId = doc?.getElementById?.(SIDEBAR_INSIGHTS_BTN_ID);
+        if (byId) pushUnique(byId);
+      } catch { }
+      return nodes;
+    }
+
+    function dedupeSidebarInsightsNodes(keepBtn = null, keepRow = null) {
+      const allBtns = collectAllSidebarInsightsButtons();
+      for (const n of allBtns) {
+        if (n === keepBtn) continue;
+        const parent = n.parentElement;
+        try { n.remove?.(); } catch { }
+        if (
+          parent
+          && parent !== keepRow
+          && parent.getAttribute?.('data-ag-sidebar-insights-row') === 'true'
+          && (!parent.children || parent.children.length === 0)
+        ) {
+          try { parent.remove?.(); } catch { }
+        }
+      }
+      try {
+        if (typeof doc?.querySelectorAll === 'function') {
+          for (const row of Array.from(doc.querySelectorAll('[data-ag-sidebar-insights-row="true"]') || [])) {
+            if (row === keepRow) continue;
+            if (!keepBtn || !row.contains?.(keepBtn)) {
+              try { row.remove?.(); } catch { }
+            }
+          }
+        }
+      } catch { }
+    }
+
     let lastSyncMountThemeSig = '';
     function syncMount(nextLang) {
       if (disposed || !doc) return false;
+      const existingGlobalBtns = collectAllSidebarInsightsButtons();
+      if (existingGlobalBtns.length > 1) {
+        dedupeSidebarInsightsNodes(
+          (sidebarBtnEl && sidebarBtnEl.isConnected) ? sidebarBtnEl : null,
+          (sidebarRowEl && sidebarRowEl.isConnected) ? sidebarRowEl : null
+        );
+      }
       const resolvedNextLang = nextLang ? resolveLang(nextLang) : lang;
       const langChanged = resolvedNextLang !== lang;
       const themeSigNow = `${doc.body?.className || ''}|${doc.documentElement?.className || ''}|${doc.documentElement?.getAttribute?.('data-theme') || ''}`;
@@ -9854,12 +9910,14 @@
         sidebarBtnEl?.style?.getPropertyValue?.('--ag-si-active-color')
         || sidebarBtnEl?.style?.getPropertyValue?.('--ag-si-active-bg')
       );
-      // 侧栏按钮与宿主侧栏容器均保持挂载、语言与主题未变且未打开详细上下文/个人主页全页时，直接快速返回，避免切会话期重复扫侧栏 DOM
+      // 侧栏按钮与宿主侧栏容器均保持挂载、全局唯一、语言与主题未变且未打开详细上下文/个人主页全页时，直接快速返回，避免切会话期重复扫侧栏 DOM
       if (
         !langChanged
         && themeSigNow === lastSyncMountThemeSig
         && !hasStaleInlineThemeVar
+        && existingGlobalBtns.length === 1
         && sidebarBtnEl
+        && existingGlobalBtns[0] === sidebarBtnEl
         && sidebarBtnEl.isConnected
         && boundSidebarContainer
         && boundSidebarContainer.isConnected
@@ -9906,10 +9964,7 @@
       const mountSidebarNavEntry = true;
 
       if (mountSidebarNavEntry && (!sidebarBtnEl || sidebarBtnEl.isConnected === false)) {
-        const existing = doc.getElementById?.(SIDEBAR_INSIGHTS_BTN_ID);
-        if (existing) {
-          try { existing.remove?.(); } catch { }
-        }
+        dedupeSidebarInsightsNodes(null, null);
         const btn = doc.createElement('button');
         btn.id = SIDEBAR_INSIGHTS_BTN_ID;
         btn.type = 'button';
@@ -9976,6 +10031,7 @@
           }
         }
 
+        dedupeSidebarInsightsNodes(sidebarBtnEl, anchor.useRowWrapper ? sidebarRowEl : null);
         if (refBtn) {
           syncSidebarInsightsButtonStyle(sidebarBtnEl, refBtn, win, anchor.activeReferenceBtn || null);
         }
@@ -9983,7 +10039,7 @@
         ensurePageThemeObserver();
       } else {
         try { (sidebarRowEl || sidebarBtnEl)?.remove?.(); } catch { }
-        try { doc.getElementById?.(SIDEBAR_INSIGHTS_BTN_ID)?.remove?.(); } catch { }
+        dedupeSidebarInsightsNodes(null, null);
         sidebarBtnEl = null;
         sidebarRowEl = null;
       }
@@ -10067,6 +10123,7 @@
       }
       try { (sidebarRowEl || sidebarBtnEl)?.remove?.(); } catch { }
       try { sidebarBtnEl?.remove?.(); } catch { }
+      dedupeSidebarInsightsNodes(null, null);
       try { pageEl?.remove?.(); } catch { }
       try { profileEl?.remove?.(); } catch { }
       try { hoverTipEl?.remove?.(); } catch { }

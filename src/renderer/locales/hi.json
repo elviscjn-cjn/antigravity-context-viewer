@@ -3997,5 +3997,8 @@
   "personalInstructions.cleared": "साफ़ किया गया",
   "sidebarAccount.missingAuthBadge": "प्राधिकरण आवश्यक",
   "sidebarAccount.activeNoBackupBadge": "बैकअप नहीं",
-  "sidebarAccount.confirmSwitchWithoutBackup": "फिर भी बदलें"
+  "sidebarAccount.confirmSwitchWithoutBackup": "फिर भी बदलें",
+  "accounts.pendingRestartTag": "पुनः आरंभ आवश्यक",
+  "accounts.manualRestartWatchHint": " (स्वचालित पुनः आरंभ के लिए node cli.js watch --persistent उपयोग करें)",
+  "accountsPage.switchOverlayPendingRestart": "क्रेडेंशियल सहेजे गए · पुनः आरंभ आवश्यक"
 }

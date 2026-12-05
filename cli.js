@@ -300,6 +300,10 @@ function buildManualCdpRestartGuidance(customPath = null, options = {}) {
   const port = parseExplicitPort(options.port ?? process.env.AG_CDP_PORT) || DEFAULT_MANUAL_CDP_PORT;
   const target = resolveAntigravityHostTarget(customPath, options);
   const cmd = formatManualCdpLaunchCommand(target, port);
+  const effectivePlatform = target?.platform || options.platform || process.platform;
+  const persistHint = effectivePlatform === 'darwin'
+    ? '   或使用带受控重启的免改盘守护：node cli.js watch --persistent --live-only --relaunch（如需改盘免 CDP 端口，请使用 node cli.js install --force-mac-asar，签名将变为 adhoc）'
+    : '   或改用持久化安装（免 CDP 调试端口）：node cli.js install';
   return {
     port,
     command: cmd,
@@ -308,7 +312,7 @@ function buildManualCdpRestartGuidance(customPath = null, options = {}) {
       '   为避免中断当前会话与未保存状态，插件不会自动结束您的客户端进程。',
       '   请手动完全退出 Antigravity（macOS 按 Cmd + Q / Windows 右键托盘退出 / Linux 请完全关闭客户端窗口与进程），然后使用以下命令重新启动：',
       `   ${cmd}`,
-      '   或改用持久化安装（免 CDP 调试端口）：node cli.js install'
+      persistHint
     ]
   };
 }
@@ -643,6 +647,52 @@ function buildCleanHostLaunchEnv(baseEnv = process.env) {
   return cleanEnv;
 }
 
+function resolveSavedProxyLaunchSpec(options = {}) {
+  try {
+    const { loadModulesConfig } = require('./modules-config');
+    const { buildHostProxyLaunchSpec } = require('./meter-proxy');
+    const cfg = loadModulesConfig(options.stateDir || null);
+    const proxyCfg = cfg?.modules?.proxy || {};
+    const shouldEnable = options.noTun === true || Boolean(proxyCfg.enabled);
+    if (!shouldEnable) return { enabled: false, spec: null };
+    const spec = buildHostProxyLaunchSpec({
+      proxyUrl: options.proxyUrl || proxyCfg.proxyUrl || undefined,
+      noProxy: options.noProxy !== undefined ? options.noProxy : proxyCfg.bypassList,
+      baseEnv: options.baseEnv
+    });
+    return { enabled: true, spec };
+  } catch {
+    return { enabled: false, spec: null };
+  }
+}
+
+function isHostRunningWithProxyArg(target, options = {}) {
+  if (typeof options._isHostRunningWithProxy === 'function') {
+    return Boolean(options._isHostRunningWithProxy(target));
+  }
+  if (!target || !target.execPath || process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test') {
+    return false;
+  }
+  try {
+    const uid = typeof process.getuid === 'function' ? String(process.getuid()) : '';
+    const psArgs = uid ? ['-ww', '-U', uid, '-o', 'command='] : ['-ww', '-eo', 'command='];
+    const out = execFileSync('ps', psArgs, {
+      encoding: 'utf8',
+      timeout: 4000,
+      env: { ...process.env, LC_ALL: 'C' }
+    });
+    const exe = String(target.execPath).trim();
+    for (const rawLine of String(out || '').split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      if ((line === exe || line.startsWith(`${exe} `)) && !/ --type=/.test(line)) {
+        if (line.includes(' --proxy-server=')) return true;
+      }
+    }
+  } catch { }
+  return false;
+}
+
 async function launchAntigravityHostWithCdp(target, port, options = {}) {
   if (options && typeof options._launchHost === 'function') {
     return options._launchHost(target, port);
@@ -654,35 +704,39 @@ async function launchAntigravityHostWithCdp(target, port, options = {}) {
     throw new Error('未找到 Antigravity 客户端安装路径');
   }
   const cleanEnv = buildCleanHostLaunchEnv(options.env || process.env);
+  const proxyLaunch = resolveSavedProxyLaunchSpec({ ...options, baseEnv: cleanEnv });
+  const launchEnv = proxyLaunch.enabled && proxyLaunch.spec?.env ? proxyLaunch.spec.env : cleanEnv;
+  const proxyArgs = proxyLaunch.enabled && Array.isArray(proxyLaunch.spec?.args) ? proxyLaunch.spec.args : [];
   const cdpArg = `--remote-debugging-port=${port}`;
+  const launchArgs = [cdpArg, ...proxyArgs];
   if (target.platform === 'darwin') {
     // Issue #111: macOS 上 `open -a --args` 在部分场景会丢失参数或复用已有实例，优先直接拉起可执行二进制
     if (target.execPath && fs.existsSync(target.execPath) && options.preferOpenCommand !== true) {
-      const child = spawn(target.execPath, [cdpArg], {
+      const child = spawn(target.execPath, launchArgs, {
         detached: true,
         stdio: 'ignore',
-        env: cleanEnv
+        env: launchEnv
       });
       child.unref();
-      return { launchMethod: 'direct_binary', execPath: target.execPath, args: [cdpArg], pid: child.pid || null };
+      return { launchMethod: 'direct_binary', execPath: target.execPath, args: launchArgs, pid: child.pid || null };
     }
     if (target.appBundlePath) {
-      execFileSync('open', ['-n', '-a', target.appBundlePath, '--args', cdpArg], {
+      execFileSync('open', ['-n', '-a', target.appBundlePath, '--args', ...launchArgs], {
         stdio: 'ignore',
         timeout: 10000,
-        env: cleanEnv
+        env: launchEnv
       });
-      return { launchMethod: 'open_bundle', appBundlePath: target.appBundlePath, args: [cdpArg], pid: null };
+      return { launchMethod: 'open_bundle', appBundlePath: target.appBundlePath, args: launchArgs, pid: null };
     }
   }
-  const child = spawn(target.execPath, [cdpArg], {
+  const child = spawn(target.execPath, launchArgs, {
     detached: true,
     stdio: 'ignore',
     windowsHide: false,
-    env: cleanEnv
+    env: launchEnv
   });
   child.unref();
-  return { launchMethod: 'direct_binary', execPath: target.execPath, args: [cdpArg], pid: child.pid || null };
+  return { launchMethod: 'direct_binary', execPath: target.execPath, args: launchArgs, pid: child.pid || null };
 }
 
 async function activateAntigravityHostWindow(target, options = {}) {
@@ -2554,6 +2608,21 @@ async function runWatchDaemon(options = {}) {
       if (!hasWindow) {
         if (isPersistent) {
           // 常驻模式：窗口关闭后释放本地桥接但不退出，持续静默等待下一次宿主启动或官方更新
+          if (live && live.running && live.cdpEnabled === false) {
+            if (!cdpRestartPrompted && !warnedMissingCdp) {
+              cdpRestartPrompted = true;
+              cdpPromptCount++;
+              if (!options.silent) {
+                const guidance = buildManualCdpRestartGuidance(options.customPath || null, options);
+                for (const line of guidance.lines) {
+                  console.log(line);
+                }
+              }
+            }
+          } else if (!(live && live.running)) {
+            cdpRestartPrompted = false;
+            warnedMissingCdp = false;
+          }
           if (hostResidentWithoutWindow) {
             consecutiveMisses = 0;
           } else if (windowEverSeen) {
@@ -3481,7 +3550,245 @@ async function cmdUpdate(customPath = null, cdpOptions = {}, options = {}) {
   return finalOut;
 }
 
+/**
+ * macOS Dock / Finder 单击启动并挂载入口 (Issue #119)：
+ * 1. 确保免改盘常驻守护 `watch --persistent --live-only` 存活（未运行则后台拉起）；
+ * 2. 若 Antigravity 已带 CDP（以及 --no-tun 场景下携带代理参数）运行则前置激活并补挂；
+ * 3. 若 Antigravity 未运行则以干净环境拉起带 `--remote-debugging-port`（及已保存代理参数）的官方二进制；
+ * 4. 若 Antigravity 正以无 CDP 状态运行且允许接管（非会话内部触发），优雅退出后以 CDP 重开并挂载。
+ */
+async function runMacDockLauncher(customPath = null, cdpOptions = {}, options = {}) {
+  const stateDir = options.stateDir || getStateDir();
+  const target = resolveAntigravityHostTarget(customPath, options);
+  const queryFn = typeof options._queryLiveWindow === 'function' ? options._queryLiveWindow : queryLiveWindow;
+  const runLiveFn = typeof options._runLiveCommand === 'function' ? options._runLiveCommand : runLiveCommand;
+  const activateHost = () => {
+    if (typeof options._activateHost === 'function') {
+      try { options._activateHost(target); } catch { }
+      return;
+    }
+    if (target?.platform !== 'darwin' || process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test') return;
+    try {
+      const appRef = target.appBundlePath || 'Antigravity';
+      execFileSync('osascript', [
+        '-e', 'on run argv',
+        '-e', 'tell application (item 1 of argv) to activate',
+        '-e', 'end run',
+        '--',
+        appRef
+      ], { stdio: 'ignore', timeout: 5000 });
+    } catch { }
+  };
+
+  let watchPid = readWatchPid(stateDir);
+  let watcherStarted = false;
+  let watcherRunning = Boolean(watchPid && isPidAliveForUser(watchPid));
+  if (!watcherRunning && options.ensureWatcher !== false) {
+    const staged = getStagedLiveRuntime({ stateDir });
+    const watchScript = options.watchScript
+      || (staged && compareVersions(staged.version, PROJECT_VERSION) > 0 ? path.join(staged.dir, 'cli.js') : __filename);
+    const watchArgs = [watchScript, 'watch', '--persistent', '--live-only', '--no-launch'];
+    if (cdpOptions.port) watchArgs.push('--port', String(cdpOptions.port));
+    if (customPath) watchArgs.push('--path', customPath);
+    const spawner = typeof options._spawnWatch === 'function' ? options._spawnWatch : spawn;
+    let stdioOpt = 'ignore';
+    let logFd = null;
+    try {
+      const logPath = path.join(os.homedir(), 'Library', 'Logs', 'antigravity-context-meter.log');
+      fs.mkdirSync(path.dirname(logPath), { recursive: true });
+      logFd = fs.openSync(logPath, 'a');
+      stdioOpt = ['ignore', logFd, logFd];
+    } catch { }
+    try {
+      const child = spawner(process.execPath, watchArgs, {
+        detached: true,
+        stdio: stdioOpt,
+        windowsHide: true,
+        env: { ...process.env, AG_METER_STATE_DIR: stateDir }
+      });
+      child?.unref?.();
+      watcherStarted = true;
+      watchPid = child?.pid || readWatchPid(stateDir);
+      watcherRunning = Boolean(watchPid);
+    } finally {
+      if (logFd != null) {
+        try { fs.closeSync(logFd); } catch { }
+      }
+    }
+  }
+
+  const forceRelaunch = options.forceRelaunch === true;
+  const noTunMode = options.noTun === true;
+  const initialLive = await queryFn(cdpOptions);
+  const effectiveCdpPort = cdpOptions.port || initialLive?.cdpPort || initialLive?.port || null;
+  if (!forceRelaunch && initialLive && initialLive.running && initialLive.pageFound) {
+    if (noTunMode && !isHostRunningWithProxyArg(target, options)) {
+      if (options.relaunch === false) {
+        return {
+          ok: false,
+          reason: 'host_missing_notun_args',
+          error: '检测到当前 Antigravity 宿主未携带免 TUN 代理参数；请先完全退出 Antigravity（Cmd + Q），再点击 Antigravity (No-TUN) 重新启动。',
+          watcherRunning,
+          watcherPid: watchPid || null,
+          hostPath: target?.execPath || null
+        };
+      }
+    } else {
+      let mounted = Boolean(initialLive.active);
+      let i18nActive = Boolean(initialLive.i18nActive);
+      const { loadModulesConfig } = require('./modules-config');
+      const modCfg = loadModulesConfig(stateDir);
+      const desiredChineseEnabled = Boolean(modCfg?.modules?.chinese?.enabled && String(modCfg?.modules?.chinese?.language || '').toLowerCase() !== 'en');
+      if (!mounted || (desiredChineseEnabled && !i18nActive)) {
+        try {
+          const rep = await runLiveFn({ ...cdpOptions, port: effectiveCdpPort, stateDir }, customPath, { ...options, source: 'cli-launcher' });
+          mounted = Boolean(rep?.ok);
+          if (mounted) {
+            const snapAfter = await queryFn({ ...cdpOptions, port: effectiveCdpPort, stateDir }).catch(() => null);
+            if (snapAfter) i18nActive = Boolean(snapAfter.i18nActive);
+          }
+        } catch { }
+      }
+      activateHost();
+      return {
+        ok: true,
+        mode: 'focused_existing_cdp',
+        port: effectiveCdpPort,
+        mounted,
+        i18nActive,
+        watcherRunning,
+        watcherStarted,
+        watcherPid: watchPid || null,
+        hostPath: target?.execPath || null,
+        appBundlePath: target?.appBundlePath || null
+      };
+    }
+  }
+
+  const hostRunning = Boolean(
+    (initialLive && initialLive.running) ||
+    await isAntigravityHostRunning(customPath, { ...options, _hostTarget: target })
+  );
+
+  let mode = 'launched_with_cdp';
+  if (hostRunning) {
+    if (options.relaunch === false) {
+      const portHint = effectiveCdpPort || DEFAULT_LAUNCH_CDP_PORT;
+      return {
+        ok: false,
+        reason: noTunMode ? 'host_missing_notun_args' : 'cdp_not_enabled',
+        error: noTunMode
+          ? '检测到当前 Antigravity 宿主未携带免 TUN 代理或 CDP 调试参数；请先完全退出 Antigravity（Cmd + Q），再点击 Antigravity (No-TUN) 重新启动。'
+          : 'Antigravity 正在运行但未开启 CDP 调试端口（已指定 --no-relaunch）。',
+        manualCmd: formatManualCdpLaunchCommand(target, portHint),
+        watcherRunning,
+        watcherPid: watchPid || null,
+        hostPath: target?.execPath || null
+      };
+    }
+    if (isRunningInsideAntigravitySession(options.env || process.env)) {
+      return {
+        ok: false,
+        reason: 'inside_antigravity_session',
+        error: '当前位于 Antigravity 内部会话中，禁止自动重启宿主；请在外部终端执行或在 Dock 外部单击启动器。',
+        watcherRunning,
+        watcherPid: watchPid || null,
+        hostPath: target?.execPath || null
+      };
+    }
+    const quitOk = await quitAntigravityHostGracefully(target, customPath, options);
+    if (!quitOk) {
+      return {
+        ok: false,
+        reason: 'relaunch_quit_timeout',
+        error: '等待旧 Antigravity 窗口退出超时，请确认无未保存弹窗后重试。',
+        watcherRunning,
+        watcherPid: watchPid || null,
+        hostPath: target?.execPath || null
+      };
+    }
+    mode = 'relaunched_with_cdp';
+  }
+
+  let port;
+  try {
+    port = await pickAvailableCdpPort(effectiveCdpPort, { ...options, checkPortOccupied: Boolean(effectiveCdpPort) });
+  } catch (err) {
+    return {
+      ok: false,
+      reason: err?.code === 'CDP_PORT_OCCUPIED' ? 'port_occupied' : 'port_pick_failed',
+      error: err?.message || String(err),
+      watcherRunning,
+      watcherPid: watchPid || null,
+      hostPath: target?.execPath || null
+    };
+  }
+
+  await launchAntigravityHostWithCdp(target, port, options);
+  const ready = await waitForLiveWindowReady({ ...cdpOptions, port }, options);
+  if (!ready) {
+    return {
+      ok: false,
+      reason: 'launch_timeout',
+      port,
+      error: `已拉起 Antigravity (--remote-debugging-port=${port})，但等待窗口就绪超时。`,
+      watcherRunning,
+      watcherPid: watchPid || null,
+      hostPath: target?.execPath || null
+    };
+  }
+
+  let mounted = Boolean(ready.active);
+  let i18nActive = Boolean(ready.i18nActive);
+  const { loadModulesConfig } = require('./modules-config');
+  const modCfg = loadModulesConfig(stateDir);
+  const desiredChineseEnabled = Boolean(modCfg?.modules?.chinese?.enabled && String(modCfg?.modules?.chinese?.language || '').toLowerCase() !== 'en');
+  const settleDeadline = Date.now() + (options.mountWaitMs ?? 6000);
+  while ((!mounted || (desiredChineseEnabled && !i18nActive)) && Date.now() < settleDeadline) {
+    await new Promise(r => setTimeout(r, options.mountPollMs ?? 300));
+    const snap = await queryFn({ ...cdpOptions, port, stateDir });
+    if (snap && snap.running && snap.pageFound && snap.active) {
+      mounted = true;
+      i18nActive = Boolean(snap.i18nActive);
+      if (!desiredChineseEnabled || i18nActive) {
+        break;
+      }
+    }
+  }
+  if (!mounted || (desiredChineseEnabled && !i18nActive)) {
+    try {
+      const rep = await runLiveFn({ ...cdpOptions, port, stateDir }, customPath, { ...options, source: 'cli-launcher' });
+      mounted = Boolean(rep?.ok);
+      if (mounted) {
+        const snapAfter = await queryFn({ ...cdpOptions, port, stateDir }).catch(() => null);
+        if (snapAfter) i18nActive = Boolean(snapAfter.i18nActive);
+      }
+    } catch { }
+  }
+
+  activateHost();
+  const finalWatchPid = readWatchPid(stateDir) || watchPid || null;
+  return {
+    ok: true,
+    mode,
+    port,
+    mounted,
+    i18nActive,
+    watcherRunning: Boolean(finalWatchPid && (options._spawnWatch ? true : isPidAliveForUser(finalWatchPid))),
+    watcherStarted,
+    watcherPid: finalWatchPid,
+    hostPath: target?.execPath || null,
+    appBundlePath: target?.appBundlePath || null,
+    launchArg: `--remote-debugging-port=${port}`
+  };
+}
+
 async function runLiveCommand(cdpOptions = {}, customPath = null) {
+  if (typeof cdpOptions === 'string' || (cdpOptions === null && typeof customPath === 'object' && customPath !== null)) {
+    const tmp = cdpOptions;
+    cdpOptions = customPath || {};
+    customPath = typeof tmp === 'string' ? tmp : null;
+  }
   const queryFn = typeof cdpOptions._queryLiveWindow === 'function' ? cdpOptions._queryLiveWindow : queryLiveWindow;
   const liveBefore = await queryFn(cdpOptions);
   if (liveBefore.running && liveBefore.cdpEnabled === false && !liveBefore.pageFound) {
@@ -3544,13 +3851,15 @@ const CLI_VALUE_FLAGS = new Set([
 const CLI_BOOLEAN_FLAGS = new Set([
   '--force', '--all', '--cli', '--no-cli-sync', '--no-sync', '--previous', '--in-place', '--no-shortcut',
   '--today', '--week', '--month', '--json', '--compact', '--once', '--dry-run',
-  '--clear', '--sync-cli-settings', '--no-open', '--relaunch', '--no-launch', '--force-mac-asar', '--disk-only',
-  '--check', '--check-only', '--beta', '--live', '--watch', '--install', '--quiet-no-window', '--silent', '--persistent', '--live-only', '--no-daemon', '--no-autostart', '--chinese', '--no-chinese'
+  '--clear', '--sync-cli-settings', '--no-open', '--relaunch', '--force-relaunch', '--no-launch', '--force-mac-asar', '--disk-only',
+  '--check', '--check-only', '--beta', '--live', '--watch', '--install', '--quiet-no-window', '--silent', '--persistent', '--live-only', '--no-daemon', '--no-autostart', '--chinese', '--no-chinese',
+  '--add-to-dock', '--keep-dock', '--no-relaunch', '--no-tun'
 ]);
 
 const CLI_KNOWN_COMMANDS = new Set([
   'install', 'update', 'recover', 'live', 'watch', 'stop-watch', 'restore', 'uninstall',
   'autostart-status', 'autostart:enable', 'autostart:disable',
+  'launcher:install', 'launcher:status', 'launcher:remove', 'launcher:run',
   'guard-status', 'guard:enable', 'guard:disable',
   'install-cli', 'restore-cli', 'status-cli',
   'unlock-status', 'unlock', 'unlock-restore',
@@ -3591,6 +3900,10 @@ function printUsage() {
   node cli.js autostart-status              查看登录自启状态 · macOS LaunchAgent 与 Windows Run 键
   node cli.js autostart:enable [--port <port>]   写入登录自启项，登录后自动执行 watch 免改盘挂载
   node cli.js autostart:disable             移除登录自启项 · 不影响当前正在运行的 watch
+  node cli.js launcher:install [--port <port>] [--add-to-dock]  生成 macOS Dock/Finder 一键启动挂载入口 (.app)
+  node cli.js launcher:status [--json]      查看 macOS Dock 启动器安装与固定状态
+  node cli.js launcher:remove [--keep-dock] 移除 macOS Dock 启动器 (.app)
+  node cli.js launcher:run [--port <port>] [--no-tun] [--force-relaunch]  通过 Dock 启动器拉起并挂载 Antigravity
   node cli.js live [--port <port>] [--relaunch] [--no-launch] [--chinese]   免改盘 CDP 热挂载（未开启调试端口时支持自动拉起/重开）
   node cli.js update [--check] [--beta] [--live|--watch|--install] [--json]  在线检查并校验更新（免改盘同步热刷新，不误改 Git 仓库）
   node cli.js chinese:enable [--live]       开启客户端简体中文界面（--live 或 macOS 签名保护下自动走 CDP 免改盘注入）
@@ -3660,6 +3973,16 @@ function parseCliArgs(args = []) {
   }
 
   return { cmd: cmd || 'install', showHelp: false, exitCode: 0, reason: null, unknownArg: null };
+}
+
+function formatCliInstallTerminalHint(platform = process.platform) {
+  if (platform === 'win32') {
+    return '普通 CMD / PowerShell 直接输入 agy 即可在窗口标题栏与状态行实时常驻显示上下文！';
+  }
+  if (platform === 'darwin') {
+    return 'macOS 终端（zsh / bash）直接输入 agy 即可在窗口标题栏与状态行实时常驻显示上下文！';
+  }
+  return '终端（bash / zsh）直接输入 agy 即可在窗口标题栏与状态行实时常驻显示上下文！';
 }
 
 async function main() {
@@ -4041,6 +4364,88 @@ async function main() {
         if (res.file) console.log(`   - 配置位置: ${res.file}`);
         if (res.command) console.log(`   - 命令: ${res.command}`);
       }
+    }
+  } else if (cmd === 'launcher:install' || cmd === 'launcher:status' || cmd === 'launcher:remove' || cmd === 'launcher:run') {
+    const {
+      getMacDockLauncherStatus,
+      installMacDockLauncher,
+      removeMacDockLauncher
+    } = require('./autostart');
+    const getFlagVal = (flag) => {
+      const idx = args.indexOf(flag);
+      return idx >= 0 && idx + 1 < args.length ? args[idx + 1] : undefined;
+    };
+    const wantJson = args.includes('--json');
+    const launcherOpts = {
+      port: cdpOptions.port,
+      asarPath: customPath || undefined,
+      outDir: getFlagVal('--out'),
+      name: getFlagVal('--name'),
+      version: PROJECT_VERSION
+    };
+    if (cmd === 'launcher:install') {
+      const hostTarget = resolveAntigravityHostTarget(customPath || null);
+      const res = installMacDockLauncher({
+        ...launcherOpts,
+        sourceAppPath: hostTarget?.appBundlePath || '/Applications/Antigravity.app',
+        addToDock: args.includes('--add-to-dock'),
+        noRelaunch: args.includes('--no-relaunch')
+      });
+      if (wantJson) {
+        console.log(JSON.stringify(res, null, 2));
+      } else if (!res.ok) {
+        console.error(`macOS Dock 启动器安装失败: ${res.reason || res.error || '当前平台不支持'}`);
+        process.exitCode = 1;
+      } else {
+        console.log(`已生成 macOS 一键启动并挂载入口: ${res.appPath}`);
+        console.log(`   - 图标复制: ${res.iconCopied ? '已同步官方 Antigravity 图标' : '默认图标'}`);
+        console.log(`   - 本地签名: ${res.signed ? '已完成 ad-hoc 签名' : (res.signWarning ? `未签名 (${res.signWarning})` : '跳过')}`);
+        console.log(`   - Dock 固定状态: ${res.inDock ? (res.addedToDock ? '已自动固定到 Dock' : '已在 Dock 中') : '未固定（可拖入 Dock 或加 --add-to-dock）'}`);
+        if (res.dockError) console.warn(`   Dock 写入提示: ${res.dockError}`);
+        console.log('   - 说明: 全程零修改官方 /Applications/Antigravity.app，退出后单击此入口即可带 CDP 启动并自动挂载看板。');
+      }
+      if (!res.ok) process.exitCode = 1;
+    } else if (cmd === 'launcher:status') {
+      const res = getMacDockLauncherStatus(launcherOpts);
+      if (wantJson) {
+        console.log(JSON.stringify(res, null, 2));
+      } else if (!res.supported) {
+        console.log(`${res.reason}`);
+      } else {
+        console.log(`macOS Dock 启动器状态: ${res.installed ? '已安装' : '未安装'}`);
+        console.log(`   - 应用路径: ${res.appPath}`);
+        console.log(`   - 已固定到 Dock: ${res.inDock ? '是' : '否'}`);
+      }
+    } else if (cmd === 'launcher:remove') {
+      const res = removeMacDockLauncher({
+        ...launcherOpts,
+        removeFromDock: !args.includes('--keep-dock')
+      });
+      if (wantJson) {
+        console.log(JSON.stringify(res, null, 2));
+      } else if (!res.ok) {
+        console.error(`移除失败: ${res.reason || res.error || '当前平台不支持'}`);
+        process.exitCode = 1;
+      } else if (!res.existed && !res.dockRemoved) {
+        console.log(`未检测到已安装的启动器: ${res.appPath}`);
+      } else {
+        console.log(`已移除 macOS Dock 启动器: ${res.appPath}${res.dockRemoved ? '（并已从 Dock 移除）' : ''}`);
+      }
+      if (!res.ok) process.exitCode = 1;
+    } else if (cmd === 'launcher:run') {
+      const res = await runMacDockLauncher(customPath, cdpOptions, {
+        relaunch: !args.includes('--no-relaunch'),
+        forceRelaunch: args.includes('--force-relaunch') || args.includes('--relaunch'),
+        noTun: args.includes('--no-tun')
+      });
+      if (wantJson) {
+        console.log(JSON.stringify(res, null, 2));
+      } else if (res.ok) {
+        console.log(`[${res.mode}] Antigravity 已启动/激活并挂载 (port=${res.port || 'existing'}, mounted=${res.mounted}, i18nActive=${Boolean(res.i18nActive)}, watchPid=${res.watcherPid || 'none'})`);
+      } else {
+        console.error(`Dock 启动器运行失败 (${res.reason || 'error'}): ${res.error || '未知错误'}`);
+      }
+      if (!res.ok) process.exitCode = 1;
     }
   } else if (cmd === 'restore' || cmd === 'uninstall') {
     const restoreAll = args.includes('--all');
@@ -4501,7 +4906,7 @@ async function main() {
       });
       console.log('已生成独立免 TUN 启动器（不修改 app.asar，跨客户端升级有效）：');
       console.log(`   - 启动脚本: ${res.launcherPath}`);
-      if (res.shortcutPath) console.log(`   - 桌面快捷方式: ${res.shortcutPath}`);
+      if (res.shortcutPath) console.log(`   - ${process.platform === 'darwin' ? '启动应用' : '桌面快捷方式'}: ${res.shortcutPath}`);
       console.log(`   - 目标程序: ${res.exePath}`);
       console.log(`   - 本地代理: ${redactProxyUrl(res.proxyUrl)}`);
     }
@@ -4792,7 +5197,7 @@ async function main() {
     console.log(`Antigravity CLI 常驻监控安装成功:`);
     console.log(`   - 代理入口脚本: ${res.proxyScript} (已备份至 ${path.basename(res.backupPath)})`);
     console.log(`   - 状态行联动: ${res.statusLineConfigured ? `已注入 ${res.settingsPath}` : '未配置'}`);
-    console.log(`   - 终端生效: 普通 CMD / PowerShell 直接输入 agy 即可在窗口标题栏与状态行实时常驻显示上下文！`);
+    console.log(`   - 终端生效: ${formatCliInstallTerminalHint(process.platform)}`);
   } else if (cmd === 'restore-cli' || (cmd === 'restore' && isCliTarget)) {
     const { restoreCliAdapter } = require('./meter-cli-adapter');
     const proxyArg = args.includes('--proxy-script') ? args[args.indexOf('--proxy-script') + 1] : undefined;
@@ -4867,8 +5272,12 @@ module.exports = {
   rollbackPreparedLiveBridge,
   stopLiveBridge,
   buildWin32DetachedBridgePowerShellScript,
+  formatCliInstallTerminalHint,
   launchBridgeViaWin32Wmi,
   runWatchDaemon,
+  runMacDockLauncher,
+  resolveSavedProxyLaunchSpec,
+  isHostRunningWithProxyArg,
   stopWatchDaemon,
   tryAutoRecoverBeforeLaunch,
   getWatchPidPath,
