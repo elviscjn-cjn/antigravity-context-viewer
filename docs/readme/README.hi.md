@@ -38,7 +38,7 @@
 </h3>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/hi/hero.webp" alt="Antigravity Context Viewer विस्तृत कॉन्टेक्स्ट और उपयोग अवलोकन" width="960" />
+  <img src="../../assets/promo/hero.webp" alt="Antigravity Context Viewer विस्तृत कॉन्टेक्स्ट और उपयोग अवलोकन" width="960" />
 </p>
 
 ## मुख्य विशेषताएँ (Features)
@@ -53,7 +53,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/hi/feature-context.webp" alt="सेशन पैनल, मॉडल कॉन्टेक्स्ट सेटिंग्स और संपीड़न प्रगति डेमो" width="100%" />
+  <img src="../../assets/promo/feature-context.webp" alt="सेशन पैनल, मॉडल कॉन्टेक्स्ट सेटिंग्स और संपीड़न प्रगति डेमो" width="100%" />
 </td>
 </tr>
 <tr>
@@ -65,7 +65,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/hi/feature-usage-quota.webp" alt="उपयोग आँकड़े, मॉडल कोटा डैशबोर्ड और स्पीड तुलना डेमो" width="100%" />
+  <img src="../../assets/promo/feature-usage-quota.webp" alt="उपयोग आँकड़े, मॉडल कोटा डैशबोर्ड और स्पीड तुलना डेमो" width="100%" />
 </td>
 </tr>
 <tr>
@@ -77,7 +77,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/hi/feature-analytics-cost.webp" alt="मॉडल-वार विश्लेषण, संदर्भ API लागत, लाइव अनुरोध और कैश रिकॉर्ड डेमो" width="100%" />
+  <img src="../../assets/promo/feature-analytics-cost.webp" alt="मॉडल-वार विश्लेषण, संदर्भ API लागत, लाइव अनुरोध और कैश रिकॉर्ड डेमो" width="100%" />
 </td>
 </tr>
 <tr>
@@ -89,7 +89,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/hi/feature-monthly-charts.webp" alt="मासिक पल्स ग्राफ़, साप्ताहिक रिजलाइन चार्ट और सर्कुलर मंथली डायल डेमो" width="100%" />
+  <img src="../../assets/promo/feature-monthly-charts.webp" alt="मासिक पल्स ग्राफ़, साप्ताहिक रिजलाइन चार्ट और सर्कुलर मंथली डायल डेमो" width="100%" />
 </td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/hi/feature-interactions.webp" alt="इनपुट एम्बिएंट ग्लो, रेडियल शॉर्टकट मेनू, नई चैट ब्रांच और Tab सुझाव डेमो" width="100%" />
+  <img src="../../assets/promo/feature-interactions.webp" alt="इनपुट एम्बिएंट ग्लो, रेडियल शॉर्टकट मेनू, नई चैट ब्रांच और Tab सुझाव डेमो" width="100%" />
 </td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/hi/feature-settings.webp" alt="नेटिव सेटिंग्स मेनू, दिखावट व भाषा, टॉप बार कैप्सूल, मल्टी-अकाउंट, संपीड़न नियम और प्रॉक्सी डेमो" width="100%" />
+  <img src="../../assets/promo/feature-settings.webp" alt="नेटिव सेटिंग्स मेनू, दिखावट व भाषा, टॉप बार कैप्सूल, मल्टी-अकाउंट, संपीड़न नियम और प्रॉक्सी डेमो" width="100%" />
 </td>
 </tr>
 </table>
@@ -122,7 +122,7 @@
 <summary><b>सभी इंटरफ़ेस स्क्रीन का पूर्ण अवलोकन देखें</b></summary>
 <br />
 <p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/hi/overview-grid.webp" alt="Antigravity Context Viewer पूर्ण इंटरफ़ेस अवलोकन" width="100%" />
+  <img src="../../assets/promo/overview-grid.webp" alt="Antigravity Context Viewer पूर्ण इंटरफ़ेस अवलोकन" width="100%" />
 </p>
 </details>
 

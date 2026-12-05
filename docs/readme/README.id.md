@@ -38,7 +38,7 @@
 </h3>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/id/hero.webp" alt="Ringkasan detail konteks dan penggunaan Antigravity Context Viewer" width="960" />
+  <img src="../../assets/promo/hero.webp" alt="Ringkasan detail konteks dan penggunaan Antigravity Context Viewer" width="960" />
 </p>
 
 ## Fitur Utama (Features)
@@ -53,7 +53,7 @@ Gabungkan rincian token, latensi, tren, dan jejak eksekusi dalam tata letak pres
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/id/feature-context.webp" alt="Demo Panel Sesi, pengaturan konteks model, dan progres kompresi" width="100%" />
+  <img src="../../assets/promo/feature-context.webp" alt="Demo Panel Sesi, pengaturan konteks model, dan progres kompresi" width="100%" />
 </td>
 </tr>
 <tr>
@@ -65,7 +65,7 @@ Pantau penggunaan desktop dan CLI secara total, harian, bulanan, dan tahunan den
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/id/feature-usage-quota.webp" alt="Demo statistik penggunaan pribadi, dasbor kuota model, dan perbandingan kecepatan" width="100%" />
+  <img src="../../assets/promo/feature-usage-quota.webp" alt="Demo statistik penggunaan pribadi, dasbor kuota model, dan perbandingan kecepatan" width="100%" />
 </td>
 </tr>
 <tr>
@@ -77,7 +77,7 @@ Rinci input baru, pembacaan cache, dan rasio hit (hit rate) per model. Konversi 
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/id/feature-analytics-cost.webp" alt="Demo analitik per model, estimasi biaya API, permintaan langsung, dan catatan cache" width="100%" />
+  <img src="../../assets/promo/feature-analytics-cost.webp" alt="Demo analitik per model, estimasi biaya API, permintaan langsung, dan catatan cache" width="100%" />
 </td>
 </tr>
 <tr>
@@ -89,7 +89,7 @@ Tiga tampilan grafik bawaan: grafik pulsa bulanan, grafik distribusi mingguan (r
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/id/feature-monthly-charts.webp" alt="Demo grafik pulsa bulanan, grafik distribusi mingguan, dan diagram lingkaran bulanan" width="100%" />
+  <img src="../../assets/promo/feature-monthly-charts.webp" alt="Demo grafik pulsa bulanan, grafik distribusi mingguan, dan diagram lingkaran bulanan" width="100%" />
 </td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@ Kustomisasi efek cahaya ambien empat warna pada kotak input dan menu pintasan ra
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/id/feature-interactions.webp" alt="Demo cahaya ambien kotak input, menu pintasan radial, cabang obrolan baru, dan saran kalimat via Tab" width="100%" />
+  <img src="../../assets/promo/feature-interactions.webp" alt="Demo cahaya ambien kotak input, menu pintasan radial, cabang obrolan baru, dan saran kalimat via Tab" width="100%" />
 </td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@ Kustomisasi efek cahaya ambien empat warna pada kotak input dan menu pintasan ra
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/id/feature-settings.webp" alt="Demo menu pengaturan bawaan, tampilan bahasa, kapsul bilah atas, multi-akun, aturan kompresi, dan proksi" width="100%" />
+  <img src="../../assets/promo/feature-settings.webp" alt="Demo menu pengaturan bawaan, tampilan bahasa, kapsul bilah atas, multi-akun, aturan kompresi, dan proksi" width="100%" />
 </td>
 </tr>
 </table>
@@ -122,7 +122,7 @@ Kustomisasi efek cahaya ambien empat warna pada kotak input dan menu pintasan ra
 <summary><b>Lihat ringkasan lengkap seluruh layar antarmuka</b></summary>
 <br />
 <p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/id/overview-grid.webp" alt="Ringkasan lengkap antarmuka Antigravity Context Viewer" width="100%" />
+  <img src="../../assets/promo/overview-grid.webp" alt="Ringkasan lengkap antarmuka Antigravity Context Viewer" width="100%" />
 </p>
 </details>
 

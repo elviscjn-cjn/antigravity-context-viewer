@@ -38,7 +38,7 @@
 </h3>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/zh-CN/hero.webp" alt="Antigravity Context Viewer 个人用量主页与核心看板总览" width="960" />
+  <img src="assets/promo/hero.webp" alt="Antigravity Context Viewer 个人用量主页与核心看板总览" width="960" />
 </p>
 
 ## 核心功能 (Features)
@@ -53,7 +53,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/zh-CN/feature-context.webp" alt="会话面板、模型上下文设置与压缩进度演示" width="100%" />
+  <img src="assets/promo/feature-context.webp" alt="会话面板、模型上下文设置与压缩进度演示" width="100%" />
 </td>
 </tr>
 <tr>
@@ -65,7 +65,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/zh-CN/feature-usage-quota.webp" alt="个人用量主页、模型额度看板与速度对比演示" width="100%" />
+  <img src="assets/promo/feature-usage-quota.webp" alt="个人用量主页、模型额度看板与速度对比演示" width="100%" />
 </td>
 </tr>
 <tr>
@@ -77,7 +77,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/zh-CN/feature-analytics-cost.webp" alt="按模型统计、API 参考金额、实时请求与缓存记录演示" width="100%" />
+  <img src="assets/promo/feature-analytics-cost.webp" alt="按模型统计、API 参考金额、实时请求与缓存记录演示" width="100%" />
 </td>
 </tr>
 <tr>
@@ -89,7 +89,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/zh-CN/feature-monthly-charts.webp" alt="月度脉冲波形、周际山脊与月相刻盘可视化演示" width="100%" />
+  <img src="assets/promo/feature-monthly-charts.webp" alt="月度脉冲波形、周际山脊与月相刻盘可视化演示" width="100%" />
 </td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/zh-CN/feature-interactions.webp" alt="输入框流光预览、花瓣快捷菜单、分支到新聊天与下一句预测演示" width="100%" />
+  <img src="assets/promo/feature-interactions.webp" alt="输入框流光预览、花瓣快捷菜单、分支到新聊天与下一句预测演示" width="100%" />
 </td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/zh-CN/feature-settings.webp" alt="原生设置目录、外观语言、顶栏胶囊、账号管理、压缩规则与网络代理演示" width="100%" />
+  <img src="assets/promo/feature-settings.webp" alt="原生设置目录、外观语言、顶栏胶囊、账号管理、压缩规则与网络代理演示" width="100%" />
 </td>
 </tr>
 </table>
@@ -122,7 +122,7 @@
 <summary><b>展开查看全套功能界面总览图</b></summary>
 <br />
 <p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/zh-CN/overview-grid.webp" alt="Antigravity Context Viewer 全套界面总览" width="100%" />
+  <img src="assets/promo/overview-grid.webp" alt="Antigravity Context Viewer 全套界面总览" width="100%" />
 </p>
 </details>
 

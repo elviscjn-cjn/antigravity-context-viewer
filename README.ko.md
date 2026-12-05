@@ -38,7 +38,7 @@
 </h3>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/ko/hero.webp" alt="Antigravity Context Viewer 상세 컨텍스트 및 사용량 개요" width="960" />
+  <img src="assets/promo/hero.webp" alt="Antigravity Context Viewer 상세 컨텍스트 및 사용량 개요" width="960" />
 </p>
 
 ## 핵심 기능 (Features)
@@ -53,7 +53,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/ko/feature-context.webp" alt="세션 패널, 모델별 컨텍스트 설정 및 압축 진행률 데모" width="100%" />
+  <img src="assets/promo/feature-context.webp" alt="세션 패널, 모델별 컨텍스트 설정 및 압축 진행률 데모" width="100%" />
 </td>
 </tr>
 <tr>
@@ -65,7 +65,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/ko/feature-usage-quota.webp" alt="사용량 홈, 모델 할당량 보드 및 속도 비교 데모" width="100%" />
+  <img src="assets/promo/feature-usage-quota.webp" alt="사용량 홈, 모델 할당량 보드 및 속도 비교 데모" width="100%" />
 </td>
 </tr>
 <tr>
@@ -77,7 +77,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/ko/feature-analytics-cost.webp" alt="모델별 분석, API 참고 비용, 실시간 요청 및 캐시 절감 데모" width="100%" />
+  <img src="assets/promo/feature-analytics-cost.webp" alt="모델별 분석, API 참고 비용, 실시간 요청 및 캐시 절감 데모" width="100%" />
 </td>
 </tr>
 <tr>
@@ -89,7 +89,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/ko/feature-monthly-charts.webp" alt="일간 펄스, 주간 리지라인 및 월간 래디얼 다이얼 시각화 데모" width="100%" />
+  <img src="assets/promo/feature-monthly-charts.webp" alt="일간 펄스, 주간 리지라인 및 월간 래디얼 다이얼 시각화 데모" width="100%" />
 </td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/ko/feature-interactions.webp" alt="입력창 앰비언트 글로우, 래디얼 퀵 메뉴, 새 채팅 분기 및 Tab 프롬프트 자동완성 데모" width="100%" />
+  <img src="assets/promo/feature-interactions.webp" alt="입력창 앰비언트 글로우, 래디얼 퀵 메뉴, 새 채팅 분기 및 Tab 프롬프트 자동완성 데모" width="100%" />
 </td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/ko/feature-settings.webp" alt="네이티브 설정 사이드바, 외관과 언어, 상단 바 캡슐, 멀티 계정 관리, 압축 규칙 및 로컬 프록시 데모" width="100%" />
+  <img src="assets/promo/feature-settings.webp" alt="네이티브 설정 사이드바, 외관과 언어, 상단 바 캡슐, 멀티 계정 관리, 압축 규칙 및 로컬 프록시 데모" width="100%" />
 </td>
 </tr>
 </table>
@@ -122,7 +122,7 @@
 <summary><b>전체 UI 개요 보기</b></summary>
 <br />
 <p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/ko/overview-grid.webp" alt="Antigravity Context Viewer 전체 기능 UI 개요" width="100%" />
+  <img src="assets/promo/overview-grid.webp" alt="Antigravity Context Viewer 전체 기능 UI 개요" width="100%" />
 </p>
 </details>
 

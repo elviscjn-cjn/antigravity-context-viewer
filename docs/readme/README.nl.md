@@ -38,7 +38,7 @@
 </h3>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/nl/hero.webp" alt="Antigravity Context Viewer gedetailleerd overzicht van context en gebruik" width="960" />
+  <img src="../../assets/promo/hero.webp" alt="Antigravity Context Viewer gedetailleerd overzicht van context en gebruik" width="960" />
 </p>
 
 ## Kernfuncties (Features)
@@ -53,7 +53,7 @@ Breng de Token-opbouw, reactietijd, trends en uitvoeringssporen die voor jou tel
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/nl/feature-context.webp" alt="Overzicht van Sessiepaneel, modelcontextinstellingen en compressievoortgang" width="100%" />
+  <img src="../../assets/promo/feature-context.webp" alt="Overzicht van Sessiepaneel, modelcontextinstellingen en compressievoortgang" width="100%" />
 </td>
 </tr>
 <tr>
@@ -65,7 +65,7 @@ Bekijk je desktop- en CLI-gebruik in totaal, vandaag, deze maand en dit jaar, me
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/nl/feature-usage-quota.webp" alt="Overzicht van persoonlijk gebruik, modelquotumdashboard en snelheidsvergelijking" width="100%" />
+  <img src="../../assets/promo/feature-usage-quota.webp" alt="Overzicht van persoonlijk gebruik, modelquotumdashboard en snelheidsvergelijking" width="100%" />
 </td>
 </tr>
 <tr>
@@ -77,7 +77,7 @@ Splits nieuwe invoer, cache-reads en de cache-hitrate per model uit. Reken je ve
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/nl/feature-analytics-cost.webp" alt="Overzicht van modelstatistieken, API-kostenindicatie, realtime verzoeken en cachelogboek" width="100%" />
+  <img src="../../assets/promo/feature-analytics-cost.webp" alt="Overzicht van modelstatistieken, API-kostenindicatie, realtime verzoeken en cachelogboek" width="100%" />
 </td>
 </tr>
 <tr>
@@ -89,7 +89,7 @@ Bevat drie ingebouwde weergaven: maandelijkse activiteitengolf, wekelijkse verde
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/nl/feature-monthly-charts.webp" alt="Overzicht van maandelijkse activiteitengolf, wekelijkse verdelingsgrafiek en maandcyclus-wijzerplaat" width="100%" />
+  <img src="../../assets/promo/feature-monthly-charts.webp" alt="Overzicht van maandelijkse activiteitengolf, wekelijkse verdelingsgrafiek en maandcyclus-wijzerplaat" width="100%" />
 </td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@ Stel een vierkleurige sfeergloed rond het invoerveld in en open vanuit de ring i
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/nl/feature-interactions.webp" alt="Overzicht van vierkleurige invoergloed, radiaal snelmenu, aftakken naar nieuwe chat en zinsuggestie" width="100%" />
+  <img src="../../assets/promo/feature-interactions.webp" alt="Overzicht van vierkleurige invoergloed, radiaal snelmenu, aftakken naar nieuwe chat en zinsuggestie" width="100%" />
 </td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@ Stel een vierkleurige sfeergloed rond het invoerveld in en open vanuit de ring i
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/nl/feature-settings.webp" alt="Overzicht van native instellingenmenu, uiterlijk en taal, bovenbalk, multi-accountbeheer, compressieregels en lokale proxy" width="100%" />
+  <img src="../../assets/promo/feature-settings.webp" alt="Overzicht van native instellingenmenu, uiterlijk en taal, bovenbalk, multi-accountbeheer, compressieregels en lokale proxy" width="100%" />
 </td>
 </tr>
 </table>
@@ -122,7 +122,7 @@ Stel een vierkleurige sfeergloed rond het invoerveld in en open vanuit de ring i
 <summary><b>Klik om het volledige interface-overzicht van alle functies te bekijken</b></summary>
 <br />
 <p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/nl/overview-grid.webp" alt="Volledig interface-overzicht van Antigravity Context Viewer" width="100%" />
+  <img src="../../assets/promo/overview-grid.webp" alt="Volledig interface-overzicht van Antigravity Context Viewer" width="100%" />
 </p>
 </details>
 

@@ -38,7 +38,7 @@
 </h3>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/ar/hero.webp" alt="نظرة شاملة على السياق والاستخدام في Antigravity Context Viewer" width="960" />
+  <img src="../../assets/promo/hero.webp" alt="نظرة شاملة على السياق والاستخدام في Antigravity Context Viewer" width="960" />
 </p>
 
 ## الميزات الأساسية (Features)
@@ -53,7 +53,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/ar/feature-context.webp" alt="لوحة الجلسة وإعدادات سياق النماذج وتقدم الضغط" width="100%" />
+  <img src="../../assets/promo/feature-context.webp" alt="لوحة الجلسة وإعدادات سياق النماذج وتقدم الضغط" width="100%" />
 </td>
 </tr>
 <tr>
@@ -65,7 +65,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/ar/feature-usage-quota.webp" alt="إحصاءات الاستهلاك الشخصي ولوحة حصص النماذج ومقارنة السرعة" width="100%" />
+  <img src="../../assets/promo/feature-usage-quota.webp" alt="إحصاءات الاستهلاك الشخصي ولوحة حصص النماذج ومقارنة السرعة" width="100%" />
 </td>
 </tr>
 <tr>
@@ -77,7 +77,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/ar/feature-analytics-cost.webp" alt="تحليلات النماذج وتكلفة API التقديرية والطلبات الحية وسجلات الكاش" width="100%" />
+  <img src="../../assets/promo/feature-analytics-cost.webp" alt="تحليلات النماذج وتكلفة API التقديرية والطلبات الحية وسجلات الكاش" width="100%" />
 </td>
 </tr>
 <tr>
@@ -89,7 +89,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/ar/feature-monthly-charts.webp" alt="مخطط النبض الشهري ومخطط التوزيع الأسبوعي والمخطط الدائري الشهري" width="100%" />
+  <img src="../../assets/promo/feature-monthly-charts.webp" alt="مخطط النبض الشهري ومخطط التوزيع الأسبوعي والمخطط الدائري الشهري" width="100%" />
 </td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/ar/feature-interactions.webp" alt="الإضاءة المحيطية لمربع الإدخال والقائمة الدائرية والتفرع لمحادثة جديدة واقتراح الجملة التالية عبر Tab" width="100%" />
+  <img src="../../assets/promo/feature-interactions.webp" alt="الإضاءة المحيطية لمربع الإدخال والقائمة الدائرية والتفرع لمحادثة جديدة واقتراح الجملة التالية عبر Tab" width="100%" />
 </td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/ar/feature-settings.webp" alt="قائمة الإعدادات الأصلية والمظهر واللغة وكبسولات الشريط العلوي وإدارة الحسابات وقواعد الضغط والوكيل" width="100%" />
+  <img src="../../assets/promo/feature-settings.webp" alt="قائمة الإعدادات الأصلية والمظهر واللغة وكبسولات الشريط العلوي وإدارة الحسابات وقواعد الضغط والوكيل" width="100%" />
 </td>
 </tr>
 </table>
@@ -122,7 +122,7 @@
 <summary><b>عرض النظرة الشاملة لجميع شاشات الواجهة</b></summary>
 <br />
 <p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/ar/overview-grid.webp" alt="النظرة الشاملة الكاملة لواجهات Antigravity Context Viewer" width="100%" />
+  <img src="../../assets/promo/overview-grid.webp" alt="النظرة الشاملة الكاملة لواجهات Antigravity Context Viewer" width="100%" />
 </p>
 </details>
 
