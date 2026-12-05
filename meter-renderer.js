@@ -73358,7 +73358,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const isChineseDiskReady = disk.chineseReady !== undefined ? Boolean(disk.chineseReady) : Boolean(disk.chinese);
       const isChinesePartial = Boolean(disk.chinese && disk.chineseReady === false);
       const isProxyDiskReady = disk.proxyReady !== undefined ? Boolean(disk.proxyReady) : Boolean(disk.proxy);
-      const isProxyPartial = Boolean(disk.proxy && disk.proxyReady === false);
+      const isProxyLiveReady = Boolean(
+        !isProxyDiskReady &&
+        (runtimeMeta?.proxyLiveLaunchSupported === true || disk.proxyLiveLaunchReady === true)
+      );
+      const isProxyCapable = isProxyDiskReady || isProxyLiveReady;
+      const isProxyPartial = Boolean(disk.proxy && disk.proxyReady === false && !isProxyLiveReady);
 
       if (chineseBadge) {
         if (!currentChineseEnabled) {
@@ -73427,7 +73432,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
       if (proxyBadge) {
         if (currentProxyEnabled) {
-          if (!isProxyDiskReady) {
+          if (!isProxyCapable) {
             proxyBadge.textContent = t('mod.proxy.badgeNotInjected');
             proxyBadge.className = 'key-pill pill-warn';
           } else if (runtimeMeta?.proxyNeedsRestart) {
@@ -73450,7 +73455,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       if (proxyStatusDesc) {
         if (currentProxyEnabled) {
-          if (!isProxyDiskReady) {
+          if (!isProxyCapable) {
             proxyStatusDesc.textContent = isProxyPartial && disk.proxyReason
               ? t('mod.proxy.descPartialInject', { reason: translateBackendText(disk.proxyReason) })
               : t('mod.proxy.descNeedInject');
@@ -73469,6 +73474,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       if (btnToggleProxyModule) {
         btnToggleProxyModule.setAttribute('aria-checked', String(currentProxyEnabled));
+        btnToggleProxyModule.textContent = currentProxyEnabled ? t('mod.proxy.btnDisable') : t('mod.proxy.btnEnable');
+        if (currentProxyEnabled) {
+          btnToggleProxyModule.classList.remove('btn-primary');
+          btnToggleProxyModule.classList.add('btn-secondary');
+        } else {
+          btnToggleProxyModule.classList.remove('btn-secondary');
+          btnToggleProxyModule.classList.add('btn-primary');
+        }
       }
       syncProxySaveButtonState();
       syncHostSettingsUi();
@@ -73591,12 +73604,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     void setClientLanguageTarget(nextLang, { triggerRestartIfSupported: true });
   });
 
+  let lastProxyActionFeedback = null;
+
   async function applyProxyModuleUpdate(enableTarget) {
     if (isProxyBusy) return false;
     isProxyBusy = true;
     let appliedOk = false;
-    const rawUrl = String(inputProxyUrl?.value ?? '').trim();
-    const rawBypass = String(inputProxyBypass?.value ?? '').trim();
+    const hsRoot = hostSettingsCtrl?.getPageRoot?.();
+    const hsProxyInp = hsRoot?.getElementById?.('ag-ns-input-proxyUrl');
+    const rawUrl = String(inputProxyUrl?.value || hsProxyInp?.value || savedProxyUrl || '').trim();
+    const hsBypassInp = hsRoot?.getElementById?.('ag-ns-input-proxyBypass');
+    const rawBypass = String(inputProxyBypass?.value || hsBypassInp?.value || savedProxyBypass || '').trim();
     if (btnToggleProxyModule) {
       btnToggleProxyModule.disabled = true;
       btnToggleProxyModule.setAttribute('aria-busy', 'true');
@@ -73610,25 +73628,36 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       });
       if (!res || !res.ok) {
         const errPayload = res;
-        showEnhanceResultBox(false, () => resolveSettingsErrorText(errPayload, 'mod.proxy.toggleFail'));
+        const errText = resolveSettingsErrorText(errPayload, 'mod.proxy.toggleFail');
+        lastProxyActionFeedback = { ok: false, text: errText };
+        showEnhanceResultBox(false, () => errText);
+        showNativeSettingsToast(errText);
       } else {
         appliedOk = true;
         proxyInputDirty = false;
         const needRestart = Boolean(res.runtime?.proxyNeedsRestart ?? res.restartRequired);
         if (needRestart) needsRestartAfterApply = true;
         const appliedUrl = res.data?.modules?.proxy?.proxyUrl || rawUrl;
+        let okText = '';
         if (enableTarget) {
           const msgKey = needRestart ? 'mod.proxy.savedPendingRestart' : 'mod.proxy.savedAlreadyActive';
-          showEnhanceResultBox(true, () => t(msgKey, { url: appliedUrl }), { needsHostRestart: needRestart });
+          okText = t(msgKey, { url: appliedUrl });
+          showEnhanceResultBox(true, () => okText, { needsHostRestart: needRestart });
         } else {
           const msgKey = needRestart ? 'mod.proxy.disabledPendingRestart' : 'mod.proxy.disabledSaved';
-          showEnhanceResultBox(true, () => t(msgKey), { needsHostRestart: needRestart });
+          okText = t(msgKey);
+          showEnhanceResultBox(true, () => okText, { needsHostRestart: needRestart });
         }
+        lastProxyActionFeedback = { ok: true, text: okText };
+        showNativeSettingsToast(okText);
       }
       await refreshModulesDisplay({ forceProxySync: true });
       return appliedOk;
     } catch (e) {
-      showEnhanceResultBox(false, () => `${t('mod.proxy.toggleFail')}: ${resolveSettingsErrorText(e, 'msg.unknownErr')}`);
+      const errText = `${t('mod.proxy.toggleFail')}: ${resolveSettingsErrorText(e, 'msg.unknownErr')}`;
+      lastProxyActionFeedback = { ok: false, text: errText };
+      showEnhanceResultBox(false, () => errText);
+      showNativeSettingsToast(errText);
       return false;
     } finally {
       isProxyBusy = false;
@@ -125073,7 +125102,7 @@ if (typeof module !== 'undefined' && module.exports) {
         const strictUpd = recomputeStrictUpdateState();
         const proxyDescLive = proxyTestResult && lastProxyTestState
           ? (lastProxyTestState.pending ? t('settings.proxy.testingDetail') : (lastProxyTestState.res?.ok ? t('settings.proxy.resReachable') : (lastProxyTestState.res?.error || lastProxyTestState.thrownErr || (proxyStatusDesc?.textContent || ''))))
-          : (proxyStatusDesc?.textContent || t('ns.proxyEnabled.desc'));
+          : (lastProxyActionFeedback?.text || proxyStatusDesc?.textContent || t('ns.proxyEnabled.desc'));
 
         return {
           settings: {
@@ -126001,7 +126030,7 @@ if (typeof module !== 'undefined' && module.exports) {
         } else if (actionName === 'applyProxy') {
           const urlVal = payload?.proxyUrl ?? inputProxyUrl?.value ?? '';
           if (inputProxyUrl) inputProxyUrl.value = String(urlVal);
-          void applyProxyModuleUpdate(true).then(() => showNativeSettingsToast(t('prefs.saved')));
+          void applyProxyModuleUpdate(true).then(() => syncHostSettingsUi());
         } else if (actionName === 'copyDiag') {
           const strict = recomputeStrictUpdateState();
           const diagPayload = JSON.stringify({
@@ -190098,7 +190127,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: '4e2c52e728675e94',
+    buildId: '8377d099e504539f',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

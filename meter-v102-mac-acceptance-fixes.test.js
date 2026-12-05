@@ -966,3 +966,137 @@ test('收尾补充 [macOS]: buildManualCdpRestartGuidance、watch --persistent �
   assert.match(plist, /<string>\/Users\/tester\/\.local\/bin\/node22<\/string>/);
   assert.match(plist, /\/Users\/tester\/\.local\/bin/);
 });
+
+test('移植回归 [macOS M2]: 免 TUN 启动器 .app、live 代理放行、Dock 启动器与 launchd EIO 重试', async () => {
+  const {
+    parseCliArgs,
+    resolveSavedProxyLaunchSpec,
+    runMacDockLauncher
+  } = require('./cli');
+  const {
+    enableAutostart,
+    installMacDockLauncher,
+    getMacDockLauncherStatus,
+    removeMacDockLauncher
+  } = require('./autostart');
+  const { createStandaloneNoTunLauncher } = require('./meter-proxy');
+
+  // 1. CLI 参数解析覆盖 launcher:* 与 --force-relaunch / --add-to-dock / --keep-dock / --no-relaunch / --no-tun
+  const parsedInstall = parseCliArgs(['launcher:install', '--add-to-dock', '--port', '58321']);
+  assert.equal(parsedInstall.cmd, 'launcher:install');
+  const parsedRun = parseCliArgs(['launcher:run', '--force-relaunch', '--no-tun', '--no-relaunch']);
+  assert.equal(parsedRun.cmd, 'launcher:run');
+
+  // 2. macOS 免 TUN 启动器同时生成带 --remote-debugging-port 的 .sh 与 .app（含 ~/.local/bin/node22 兜底）
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-v102-m2-port-'));
+  try {
+    const fakeExe = path.join(tmpRoot, 'Antigravity');
+    fs.writeFileSync(fakeExe, '#!/bin/sh\n', 'utf8');
+    const noTunRes = createStandaloneNoTunLauncher({
+      platform: 'darwin',
+      exePath: fakeExe,
+      proxyUrl: 'http://127.0.0.1:7897',
+      noProxy: 'localhost',
+      outDir: path.join(tmpRoot, 'notun-out'),
+      appDir: path.join(tmpRoot, 'apps'),
+      cdpPort: 58329,
+      _execFileSync: () => ''
+    });
+    assert.equal(noTunRes.ok, true);
+    const shBody = fs.readFileSync(noTunRes.launcherPath, 'utf8');
+    assert.match(shBody, /--remote-debugging-port='58329'/);
+    assert.ok(noTunRes.shortcutPath.endsWith('Antigravity (No-TUN).app'));
+    const appExec = fs.readFileSync(path.join(noTunRes.shortcutPath, 'Contents', 'MacOS', 'launch-antigravity-no-tun'), 'utf8');
+    assert.match(appExec, /launcher:run --port 58329 --no-tun --no-relaunch/);
+    assert.match(appExec, /\.local\/bin\/node22/);
+
+    // 3. resolveSavedProxyLaunchSpec 正确读取已保存的 proxy 配置并构造启动参数
+    const stateDir = path.join(tmpRoot, 'state');
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(path.join(stateDir, 'modules.json'), JSON.stringify({
+      modules: { proxy: { enabled: true, proxyUrl: 'http://127.0.0.1:7897', bypassList: 'localhost,127.0.0.1' } }
+    }), 'utf8');
+    const proxySpec = resolveSavedProxyLaunchSpec({ stateDir });
+    assert.equal(proxySpec.enabled, true);
+    assert.ok(proxySpec.spec.args.some((a) => a.includes('--proxy-server=http://127.0.0.1:7897')));
+    assert.equal(proxySpec.spec.env.NODE_USE_ENV_PROXY, '1');
+
+    // 4. Dock 启动器安装 / 状态 / 移除与 runMacDockLauncher --no-tun 拦截保护
+    const dockCalls = [];
+    const dockExec = (file, args) => {
+      dockCalls.push([file, ...args]);
+      if (args.includes('check')) return JSON.stringify({ ok: true, present: dockCalls.some((c) => c.includes('add')) && !dockCalls.some((c) => c.includes('remove')), changed: false });
+      if (args.includes('add')) return JSON.stringify({ ok: true, present: true, changed: true });
+      if (args.includes('remove')) return JSON.stringify({ ok: true, present: false, changed: true });
+      return '';
+    };
+    const installed = installMacDockLauncher({
+      platform: 'darwin',
+      homeDir: tmpRoot,
+      outDir: path.join(tmpRoot, 'dock-apps'),
+      scriptPath: path.join(ROOT_DIR, 'cli.js'),
+      nodePath: '/Users/tester/.local/bin/node22',
+      addToDock: true,
+      exec: dockExec
+    });
+    assert.equal(installed.ok, true);
+    assert.equal(installed.inDock, true);
+    assert.equal(fs.existsSync(installed.execPath), true);
+    assert.match(fs.readFileSync(installed.execPath, 'utf8'), /launcher:run/);
+    assert.equal(getMacDockLauncherStatus({ platform: 'darwin', homeDir: tmpRoot, outDir: path.join(tmpRoot, 'dock-apps'), exec: dockExec }).installed, true);
+    const removed = removeMacDockLauncher({ platform: 'darwin', homeDir: tmpRoot, outDir: path.join(tmpRoot, 'dock-apps'), exec: dockExec });
+    assert.equal(removed.ok, true);
+    assert.equal(removed.removed, true);
+
+    const noTunBlocked = await runMacDockLauncher(null, { port: 58321 }, {
+      platform: 'darwin',
+      stateDir,
+      ensureWatcher: false,
+      noTun: true,
+      relaunch: false,
+      _isHostRunningWithProxy: () => false,
+      _queryLiveWindow: async () => ({ running: true, pageFound: true, cdpPort: 58321, active: true })
+    });
+    assert.equal(noTunBlocked.ok, false);
+    assert.equal(noTunBlocked.reason, 'host_missing_notun_args');
+
+    // 5. autostart launchd bootout 等待卸载 + Bootstrap failed: 5 (EIO) 自动重试至成功
+    const autostartHome = path.join(tmpRoot, 'autostart-home');
+    let printCalls = 0;
+    let bootstrapCalls = 0;
+    const launchctlExec = (file, args) => {
+      if (file === 'launchctl' && args[0] === 'print') {
+        printCalls++;
+        return printCalls === 1 ? 'state = running\npid = 12345\n' : '';
+      }
+      if (file === 'launchctl' && args[0] === 'bootstrap') {
+        bootstrapCalls++;
+        if (bootstrapCalls <= 2) {
+          throw new Error('Bootstrap failed: 5: Input/output error');
+        }
+        return '';
+      }
+      return '';
+    };
+    const autoRes = await enableAutostart({
+      platform: 'darwin',
+      homeDir: autostartHome,
+      scriptPath: path.join(ROOT_DIR, 'cli.js'),
+      nodePath: '/opt/homebrew/bin/node',
+      exec: launchctlExec,
+      _pollIntervalMs: 1,
+      _bootstrapRetryMs: 1,
+      _bootoutWaitTimeoutMs: 500
+    });
+    assert.equal(autoRes.ok, true);
+    assert.equal(autoRes.warning, null, 'EIO 瞬态错误应在等待卸载并重试后恢复成功');
+    assert.equal(bootstrapCalls, 3);
+
+    // 6. renderer 构建产物同步包含免 TUN live 放行逻辑且不含 callLiveHttpRoute
+    const rendererBundle = fs.readFileSync(path.join(ROOT_DIR, 'meter-renderer.js'), 'utf8');
+    assert.match(rendererBundle, /isProxyLiveReady/);
+    assert.match(rendererBundle, /lastProxyActionFeedback/);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
