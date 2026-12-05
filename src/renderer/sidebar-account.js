@@ -57,6 +57,7 @@ function createSidebarAccountController(deps = {}) {
   let lastActionFeedback = '';
   let lastActionTone = 'idle';
   let lastActionFeedbackAction = null;
+  let lastActionFeedbackSecondary = null;
   let lastRenderSig = '';
   let lastListSig = '';
   let lastActiveAccountId = null;
@@ -64,6 +65,7 @@ function createSidebarAccountController(deps = {}) {
   let mountedOk = false;
   let outsideClickHandler = null;
   let keydownHandler = null;
+  let planMaterialChangeHandler = null;
   let lastFocusBeforeDispose = false;
   let pillReady = false;
   let activeHoverEl = null;
@@ -112,8 +114,41 @@ function createSidebarAccountController(deps = {}) {
     return false;
   }
 
-  function normalizePlanBadge(acc, quotaView = null) {
+  function resolvePlanMaterialPrefs(st) {
+    const redesign = typeof globalThis !== 'undefined' ? globalThis.AGPlanPageRedesign : null;
+    const raw = st?.planUiPrefs
+      || st?.planStatus?.planUiPrefs
+      || (typeof redesign?.getLatestPlanUiPrefs === 'function' ? redesign.getLatestPlanUiPrefs() : null)
+      || {};
+    if (typeof redesign?.normalizePlanUiPrefs === 'function') {
+      return redesign.normalizePlanUiPrefs(raw);
+    }
+    const plat = ['warm18k', 'pt950', 'champagnePt'].includes(raw.platinumPreset) ? raw.platinumPreset : 'warm18k';
+    const gold = ['rose', 'champagne', 'neon'].includes(raw.goldPreset) ? raw.goldPreset : 'rose';
+    return { platinumPreset: plat, goldPreset: gold };
+  }
+
+  function normalizePlanBadge(acc, quotaView = null, planStatus = null) {
+    const redesign = typeof globalThis !== 'undefined' ? globalThis.AGPlanPageRedesign : null;
+    const core = typeof globalThis !== 'undefined' ? globalThis.__AGContextMeterCore : null;
+    if (redesign && typeof redesign.resolveAccountVisualTierMeta === 'function') {
+      const meta = redesign.resolveAccountVisualTierMeta(acc, planStatus, core);
+      if (meta && !meta.unknown && meta.badgeLabel) {
+        return {
+          text: meta.badgeLabel,
+          fullText: meta.fullLabel || meta.badgeLabel,
+          isUltra: meta.visualTier === 'ultra5' || meta.visualTier === 'ultra20',
+          unknown: false,
+          visualTier: meta.visualTier,
+          specKey: meta.specKey,
+          isPaid: Boolean(meta.isPaid),
+          meta
+        };
+      }
+    }
+
     const code = String(acc?.tierCode || quotaView?.planTierKey || '').trim().toUpperCase();
+    const mult = Number(acc?.multiplier ?? acc?.planMultiplier ?? planStatus?.multiplier);
     const raw = String(
       acc?.planLabel
       || acc?.tierName
@@ -122,21 +157,52 @@ function createSidebarAccountController(deps = {}) {
       || quotaView?.planTierName
       || ''
     ).trim();
-    if (code === 'ULTRA' || raw.toLowerCase().includes('ultra')) {
-      return { text: 'Google AI Ultra', fullText: 'Google AI Ultra', isUltra: true, unknown: false };
+    const low = raw.toLowerCase();
+    if (code === 'ULTRA' || low.includes('ultra')) {
+      if (/\b20x\b|20\s*倍/.test(low) || mult === 20) {
+        return { text: '20x ULTRA', fullText: 'Google AI Ultra 20x', isUltra: true, unknown: false, visualTier: 'ultra20', specKey: 'ultra_20x', isPaid: true };
+      }
+      if (/\b5x\b|5\s*倍/.test(low) || mult === 5) {
+        return { text: '5x ULTRA', fullText: 'Google AI Ultra 5x', isUltra: true, unknown: false, visualTier: 'ultra5', specKey: 'ultra_5x', isPaid: true };
+      }
+      return { text: 'ULTRA', fullText: 'Google AI Ultra', isUltra: true, unknown: false, visualTier: 'ultra5', specKey: 'ultra', isPaid: true };
     }
-    if (code === 'PRO' || raw.toLowerCase().includes('pro')) {
-      // 用户侧栏胶囊右侧空间紧凑，Google AI Pro 精简显示为 Pro，账号信息与详情卡保留完整套餐名
-      return { text: 'Pro', fullText: 'Google AI Pro', isUltra: false, unknown: false };
+    if (code === 'PLUS' || /\bplus\b/.test(low)) {
+      return { text: 'PLUS', fullText: 'Google AI Plus', isUltra: false, unknown: false, visualTier: 'pro', specKey: 'plus', isPaid: true };
     }
-    if (code === 'FREE' || raw.toLowerCase().includes('free') || raw.toLowerCase().includes('standard')) {
-      return { text: 'Free', fullText: 'Free', isUltra: false, unknown: false };
+    if (code === 'PRO' || /\bpro\b/.test(low)) {
+      return { text: '1x PRO', fullText: 'Google AI Pro', isUltra: false, unknown: false, visualTier: 'pro', specKey: 'pro', isPaid: true };
+    }
+    if (code === 'FREE' || low.includes('free') || low.includes('standard')) {
+      return { text: 'FREE', fullText: 'Free', isUltra: false, unknown: false, visualTier: 'free', specKey: 'free', isPaid: false };
     }
     if (!raw || raw === '未知' || /^unknown$/i.test(raw)) {
       const unk = t('sidebarAccount.planUnknown');
-      return { text: unk, fullText: unk, isUltra: false, unknown: true };
+      return { text: unk, fullText: unk, isUltra: false, unknown: true, visualTier: 'unknown', specKey: 'unknown', isPaid: false };
     }
-    return { text: raw, fullText: raw, isUltra: false, unknown: false };
+    return { text: raw, fullText: raw, isUltra: false, unknown: false, visualTier: 'unknown', specKey: 'unknown', isPaid: false };
+  }
+
+  function applySidebarPlanBadge(node, planInfo, matPrefs) {
+    if (!node) return;
+    node.textContent = planInfo.text || '';
+    node.title = planInfo.fullText || planInfo.text || '';
+    const hasTier = Boolean(planInfo && !planInfo.unknown && planInfo.visualTier && planInfo.visualTier !== 'unknown');
+    if (hasTier) {
+      node.className = `sa-plan ag-pt-tier-badge ag-plan-tier-badge${planInfo.isUltra ? ' is-ultra' : ''}`;
+      node.setAttribute?.('data-tier', planInfo.visualTier);
+      node.setAttribute?.('data-tier-badge', planInfo.visualTier);
+      node.setAttribute?.('data-plan-spec', planInfo.specKey || planInfo.visualTier);
+      node.setAttribute?.('data-platinum-preset', matPrefs.platinumPreset || 'warm18k');
+      node.setAttribute?.('data-gold-preset', matPrefs.goldPreset || 'rose');
+    } else {
+      node.className = `sa-plan${planInfo.isUltra ? ' is-ultra' : ''}`;
+      node.removeAttribute?.('data-tier');
+      node.removeAttribute?.('data-tier-badge');
+      node.removeAttribute?.('data-plan-spec');
+      node.removeAttribute?.('data-platinum-preset');
+      node.removeAttribute?.('data-gold-preset');
+    }
   }
 
   /**
@@ -471,7 +537,114 @@ function createSidebarAccountController(deps = {}) {
     return true;
   }
 
+  function buildFallbackTierBadgeCss() {
+    return `
+.ag-plan-tier-badge[data-tier="free"] {
+  --t-glow: rgba(148, 163, 184, 0.16);
+  --t-badge-bg: linear-gradient(135deg, #3b404c 0%, #525866 100%);
+  --t-badge-fg: #ffffff;
+  --t-badge-bd: rgba(148, 163, 184, 0.30);
+  --t-badge-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+:host([data-theme="light"]) .ag-plan-tier-badge[data-tier="free"],
+:host([data-panel-tone="light"]) .ag-plan-tier-badge[data-tier="free"] {
+  --t-glow: rgba(100, 107, 122, 0.10);
+  --t-badge-bg: linear-gradient(135deg, #e5e9f2 0%, #cbd3e2 100%);
+  --t-badge-fg: #141418;
+  --t-badge-bd: rgba(100, 107, 122, 0.30);
+  --t-badge-shadow: none;
+  --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.94);
+}
+.ag-plan-tier-badge[data-tier="pro"] {
+  --t-glow: rgba(99, 102, 241, 0.30);
+  --t-badge-bg: linear-gradient(135deg, #2563eb 0%, #4f46e5 48%, #7c3aed 100%);
+  --t-badge-fg: #ffffff;
+  --t-badge-bd: rgba(196, 181, 253, 0.32);
+  --t-badge-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --t-inset: inset 0 1px 0 rgba(196, 181, 253, 0.42);
+}
+:host([data-theme="light"]) .ag-plan-tier-badge[data-tier="pro"],
+:host([data-panel-tone="light"]) .ag-plan-tier-badge[data-tier="pro"] {
+  --t-glow: rgba(79, 70, 229, 0.16);
+  --t-badge-bg: linear-gradient(135deg, #dbeafe 0%, #c7d2fe 48%, #ddd6fe 100%);
+  --t-badge-fg: #141418;
+  --t-badge-bd: rgba(79, 70, 229, 0.34);
+  --t-badge-shadow: none;
+  --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+.ag-plan-tier-badge[data-tier="ultra5"],
+.ag-plan-tier-badge[data-tier="ultra5"][data-platinum-preset="warm18k"] {
+  --t-glow: rgba(236, 224, 200, 0.24);
+  --t-badge-bg: linear-gradient(125deg, #8b7d68 0%, #6d6150 38%, #544a3c 72%, #7d705d 100%);
+  --t-badge-fg: #ffffff;
+  --t-badge-bd: rgba(255, 252, 244, 0.30);
+  --t-badge-shadow: 0 1px 2px rgba(0, 0, 0, 0.34);
+  --t-inset: inset 0 1px 0 rgba(255, 252, 244, 0.42), inset 0 -1px 0 rgba(30, 25, 18, 0.36);
+}
+:host([data-theme="light"]) .ag-plan-tier-badge[data-tier="ultra5"],
+:host([data-panel-tone="light"]) .ag-plan-tier-badge[data-tier="ultra5"] {
+  --t-glow: rgba(182, 168, 146, 0.22);
+  --t-badge-bg: linear-gradient(125deg, #ede4d3 0%, #fffdf7 34%, #cfc2ab 68%, #f3ede2 100%);
+  --t-badge-fg: #141418;
+  --t-badge-bd: rgba(154, 138, 112, 0.48);
+  --t-badge-shadow: none;
+  --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(154, 138, 112, 0.24);
+}
+.ag-plan-tier-badge[data-tier="ultra20"],
+.ag-plan-tier-badge[data-tier="ultra20"][data-gold-preset="rose"] {
+  --t-glow: rgba(196, 181, 253, 0.30);
+  --t-badge-bg: linear-gradient(125deg, #be3e6c 0%, #c67b2e 34%, #7c3aed 68%, #0f8678 100%);
+  --t-badge-fg: #ffffff;
+  --t-badge-bd: rgba(253, 230, 138, 0.38);
+  --t-badge-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+  --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.40);
+}
+:host([data-theme="light"]) .ag-plan-tier-badge[data-tier="ultra20"],
+:host([data-panel-tone="light"]) .ag-plan-tier-badge[data-tier="ultra20"] {
+  --t-glow: rgba(190, 62, 108, 0.16);
+  --t-badge-bg: linear-gradient(125deg, #f9a8d4 0%, #fde68a 30%, #c4b5fd 68%, #99f6e4 100%);
+  --t-badge-fg: #141418;
+  --t-badge-bd: rgba(190, 62, 108, 0.34);
+  --t-badge-shadow: none;
+  --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+.ag-plan-tier-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--t-badge-bd, transparent);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--t-badge-bg);
+  color: var(--t-badge-fg);
+  text-shadow: var(--t-badge-shadow, none);
+  box-shadow: var(--t-inset), 0 2px 10px var(--t-glow);
+}
+.ag-plan-tier-badge[data-tier="ultra5"]::before,
+.ag-plan-tier-badge[data-tier="ultra20"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(118deg, rgba(255, 250, 240, 0.24) 0 1px, transparent 1px 3px);
+  pointer-events: none;
+}
+`;
+  }
+
   function buildStyles() {
+    const redesign = typeof globalThis !== 'undefined' ? globalThis.AGPlanPageRedesign : null;
+    const sharedTierBadgeCss = redesign && typeof redesign.buildMetallicTierBadgeCss === 'function'
+      ? redesign.buildMetallicTierBadgeCss({
+        scope: '',
+        lightScope: ':host([data-theme="light"]), :host([data-panel-tone="light"])'
+      })
+      : buildFallbackTierBadgeCss();
     return `
 :host {
   display: block;
@@ -770,6 +943,19 @@ function createSidebarAccountController(deps = {}) {
 .sa-plan.is-ultra {
   background: var(--sa-ultra-bg);
   color: var(--sa-ultra-text);
+}
+${sharedTierBadgeCss}
+.sa-plan.ag-plan-tier-badge {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  padding: 1.5px 6px;
+  line-height: 1.25;
+  max-width: 82px;
+  background: var(--t-badge-bg);
+  color: var(--t-badge-fg);
+  border: 1px solid var(--t-badge-bd, transparent);
+  box-shadow: var(--t-inset), 0 1px 6px var(--t-glow);
 }
 /* 双弧模型额度圆环按钮（展开态紧贴套餐徽章右侧，折叠态位于头像上方，对齐 Codex 录屏视觉与交互） */
 .sa-quota-ring-btn {
@@ -1254,6 +1440,45 @@ function createSidebarAccountController(deps = {}) {
 }
 .sa-opt-qtext[data-tone="danger"] { color: var(--sa-danger); }
 .sa-opt-qtext[data-tone="warn"] { color: var(--sa-warn); }
+.sa-opt-auth-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  color: var(--sa-warn);
+  background: color-mix(in srgb, var(--sa-warn) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sa-warn) 34%, transparent);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.sa-opt-reauth-inline {
+  appearance: none;
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--sa-accent-text) 38%, transparent);
+  background: color-mix(in srgb, var(--sa-accent-text) 12%, transparent);
+  color: var(--sa-accent-text);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.sa-opt-reauth-inline:hover {
+  background: color-mix(in srgb, var(--sa-accent-text) 22%, transparent);
+}
+.sa-feedback-actions-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .sa-opt-check {
   width: 16px;
   height: 16px;
@@ -1544,7 +1769,10 @@ function createSidebarAccountController(deps = {}) {
     </div>
     <div id="ag-sa-feedback" class="sa-feedback" role="status" aria-live="polite" hidden>
       <span id="ag-sa-feedback-text" class="sa-feedback-text"></span>
-      <button id="ag-sa-feedback-action" class="sa-feedback-action" type="button" hidden></button>
+      <div class="sa-feedback-actions-row">
+        <button id="ag-sa-feedback-action" class="sa-feedback-action" type="button" hidden></button>
+        <button id="ag-sa-feedback-action-secondary" class="sa-feedback-action" type="button" hidden></button>
+      </div>
     </div>
     <div class="sa-divider"></div>
     <div id="ag-sa-footer" class="sa-footer">
@@ -1811,11 +2039,14 @@ function createSidebarAccountController(deps = {}) {
     }
   }
 
-  function setFeedback(text, tone = 'idle', action = null) {
+  function setFeedback(text, tone = 'idle', action = null, secondaryAction = null) {
     lastActionFeedback = String(text || '');
     lastActionTone = tone || 'idle';
     lastActionFeedbackAction = (action && typeof action.onClick === 'function' && action.label)
       ? { label: String(action.label), onClick: action.onClick }
+      : null;
+    lastActionFeedbackSecondary = (secondaryAction && typeof secondaryAction.onClick === 'function' && secondaryAction.label)
+      ? { label: String(secondaryAction.label), onClick: secondaryAction.onClick }
       : null;
     render(true);
   }
@@ -2181,7 +2412,7 @@ function createSidebarAccountController(deps = {}) {
     }
   }
 
-  async function executeDirectSwitch(acc) {
+  async function executeDirectSwitch(acc, switchOpts = {}) {
     if (!acc || !acc.email || typeof onSwitchAccount !== 'function') return;
     const targetEmail = String(acc.email).trim();
     if (!targetEmail) return;
@@ -2192,9 +2423,30 @@ function createSidebarAccountController(deps = {}) {
     switchingEmail = targetEmail.toLowerCase();
     setFeedback(t('sidebarAccount.switchingWait'), 'idle');
     try {
-      const res = await onSwitchAccount(targetEmail);
+      const res = await onSwitchAccount(targetEmail, switchOpts);
       if (res?.cancelled) {
         setFeedback('', 'idle');
+      } else if (res?.requiresConfirm && res?.reason === 'active_account_missing_credential') {
+        const reauthAction = typeof onAddAccount === 'function'
+          ? {
+              label: t('accounts.reauthOAuthBtn'),
+              onClick: () => {
+                void runAddOrReauthAction();
+              }
+            }
+          : null;
+        const confirmSwitchAction = {
+          label: t('sidebarAccount.confirmSwitchWithoutBackup') || t('sidebarAccount.switchConfirmBtn'),
+          onClick: () => {
+            void executeDirectSwitch(acc, { confirmSwitchWithoutBackup: true });
+          }
+        };
+        setFeedback(
+          res.error || t('accounts.missingCredential'),
+          'error',
+          reauthAction || confirmSwitchAction,
+          reauthAction ? confirmSwitchAction : null
+        );
       } else if (res?.pendingRestart || res?.restartPending) {
         setFeedback(res.message || res.error || t('accountsPage.switchOverlayManual'), 'idle');
         setTimeout(() => { if (!disposed && menuOpen) closeMenu(false); }, 650);
@@ -2242,9 +2494,12 @@ function createSidebarAccountController(deps = {}) {
     lastActiveAccountId = activeIdNow;
 
     const quotaView = st.quotaView || null;
+    const planStatus = st.planStatus || null;
+    const matPrefs = resolvePlanMaterialPrefs(st);
     if (st.lang) lastLang = String(st.lang);
     const dualQuota = resolveDualWindowQuota(activeAcc, quotaView);
     lastDualQuota = dualQuota;
+    const planInfo = activeAcc ? normalizePlanBadge(activeAcc, quotaView, planStatus) : { text: '', fullText: '', isUltra: false, unknown: true, visualTier: 'unknown', specKey: 'unknown', isPaid: false };
 
     const sig = JSON.stringify({
       menuOpen,
@@ -2259,6 +2514,7 @@ function createSidebarAccountController(deps = {}) {
       hasFeedbackAction: Boolean(lastActionFeedbackAction),
       lang: t('sidebarAccount.quickSwitch'),
       uiLang: lastLang,
+      planBadge: [planInfo.text, planInfo.visualTier, planInfo.specKey, matPrefs.platinumPreset, matPrefs.goldPreset],
       dualQuota: [
         dualQuota.hasAny,
         dualQuota.pct5h,
@@ -2292,7 +2548,6 @@ function createSidebarAccountController(deps = {}) {
     const activeDisplayEmail = formatAccountEmailForDisplay(activeAcc, hideEmail);
     const dispName = activeAcc?.name || activeDisplayEmail || t('sidebarAccount.unsigned');
     const dispSub = activeAcc ? activeDisplayEmail : t('sidebarAccount.clickToSignIn');
-    const planInfo = activeAcc ? normalizePlanBadge(activeAcc, quotaView) : { text: '', fullText: '', isUltra: false, unknown: true };
     lastPlanInfo = planInfo;
 
     renderAvatarNode(avatarEl, avatarTxt, activeAcc);
@@ -2324,9 +2579,7 @@ function createSidebarAccountController(deps = {}) {
     if (nameEl) nameEl.textContent = dispName;
     if (planEl) {
       planEl.hidden = !planInfo.text;
-      planEl.textContent = planInfo.text;
-      planEl.title = planInfo.fullText || planInfo.text;
-      planEl.className = `sa-plan${planInfo.isUltra ? ' is-ultra' : ''}`;
+      applySidebarPlanBadge(planEl, planInfo, matPrefs);
     }
     if (quotaRingEl) {
       const qStrings = getQuotaUiStrings(lastLang);
@@ -2446,16 +2699,18 @@ function createSidebarAccountController(deps = {}) {
         hideEmail,
         switchingEmail: switchingEmail || '',
         busy,
+        matPrefs: [matPrefs.platinumPreset, matPrefs.goldPreset],
         emptyTxt: t('sidebarAccount.emptyAccounts'),
         items: accounts.map((acc) => {
           const qInfo = resolveCompactQuotaHint(acc);
-          const pInfo = normalizePlanBadge(acc);
+          const pInfo = normalizePlanBadge(acc, acc.isActive ? quotaView : null, acc.isActive ? planStatus : null);
           return [
             acc.accountId || acc.email || '',
             acc.email || '',
             acc.maskedEmail || '',
             acc.name || '',
             pInfo.text || '',
+            pInfo.visualTier || '',
             Boolean(acc.isActive),
             Boolean(acc.suspended),
             Boolean(acc.hasRefreshToken),
@@ -2513,12 +2768,24 @@ function createSidebarAccountController(deps = {}) {
             const accDispEmail = formatAccountEmailForDisplay(acc, hideEmail);
             nm.textContent = acc.name || accDispEmail || '--';
             top.appendChild(nm);
-            const pInfo = normalizePlanBadge(acc);
+            const pInfo = normalizePlanBadge(acc, acc.isActive ? quotaView : null, acc.isActive ? planStatus : null);
             if (pInfo.text) {
               const pb = doc.createElement('span');
-              pb.className = `sa-plan${pInfo.isUltra ? ' is-ultra' : ''}`;
-              pb.textContent = pInfo.text;
+              applySidebarPlanBadge(pb, pInfo, matPrefs);
               top.appendChild(pb);
+            }
+            const missingCred = !acc.hasRefreshToken;
+            const needsReauthBadge = Boolean(!acc.suspended && (acc.authInvalid || missingCred));
+            if (needsReauthBadge) {
+              const authTag = doc.createElement('span');
+              authTag.className = 'sa-opt-auth-tag';
+              authTag.setAttribute('data-sa-auth-state', acc.authInvalid ? 'auth_invalid' : (acc.isActive ? 'active_no_backup' : 'missing_auth'));
+              authTag.textContent = acc.authInvalid
+                ? t('accounts.reauthRequired')
+                : (acc.isActive
+                  ? (t('sidebarAccount.activeNoBackupBadge') || '未备份凭据')
+                  : (t('sidebarAccount.missingAuthBadge') || '缺少授权'));
+              top.appendChild(authTag);
             }
 
             const em = doc.createElement('span');
@@ -2543,6 +2810,26 @@ function createSidebarAccountController(deps = {}) {
             qTxt.setAttribute('data-tone', qInfo.tone);
             qTxt.textContent = qInfo.text;
             qRow.appendChild(qTxt);
+            if (needsReauthBadge && !acc.isActive && typeof onAddAccount === 'function') {
+              const reauthInline = doc.createElement('span');
+              reauthInline.className = 'sa-opt-reauth-inline';
+              reauthInline.setAttribute('role', 'button');
+              reauthInline.setAttribute('tabindex', '0');
+              reauthInline.setAttribute('data-sa-reauth-btn', 'true');
+              reauthInline.textContent = t('accounts.reauthOAuthBtn');
+              reauthInline.addEventListener('click', (ev) => {
+                ev?.stopPropagation?.();
+                void runAddOrReauthAction();
+              });
+              reauthInline.addEventListener('keydown', (ev) => {
+                if (ev?.key === 'Enter' || ev?.key === ' ') {
+                  ev.preventDefault?.();
+                  ev.stopPropagation?.();
+                  void runAddOrReauthAction();
+                }
+              });
+              qRow.appendChild(reauthInline);
+            }
 
             info.appendChild(top);
             info.appendChild(em);
@@ -2591,9 +2878,11 @@ function createSidebarAccountController(deps = {}) {
       const text = lastActionFeedback || st.feedback || '';
       const tone = lastActionFeedback ? lastActionTone : (st.feedbackTone === 'error' ? 'error' : (st.feedbackTone === 'success' ? 'ok' : 'idle'));
       const act = lastActionFeedback ? lastActionFeedbackAction : null;
+      const actSec = lastActionFeedback ? lastActionFeedbackSecondary : null;
       fbEl.hidden = !text;
       const fbTextEl = getPopEl('ag-sa-feedback-text');
       const fbActEl = getPopEl('ag-sa-feedback-action');
+      const fbActSecEl = getPopEl('ag-sa-feedback-action-secondary');
       if (fbTextEl) {
         fbTextEl.textContent = text;
       } else {
@@ -2606,6 +2895,16 @@ function createSidebarAccountController(deps = {}) {
           ? (ev) => {
               ev?.stopPropagation?.();
               act.onClick();
+            }
+          : null;
+      }
+      if (fbActSecEl) {
+        fbActSecEl.hidden = !(text && actSec);
+        fbActSecEl.textContent = (text && actSec) ? actSec.label : '';
+        fbActSecEl.onclick = (text && actSec)
+          ? (ev) => {
+              ev?.stopPropagation?.();
+              actSec.onClick();
             }
           : null;
       }
@@ -3090,6 +3389,12 @@ function createSidebarAccountController(deps = {}) {
       };
       window.addEventListener('keydown', keydownHandler, true);
       window.addEventListener('resize', onWindowResize);
+      if (!planMaterialChangeHandler) {
+        planMaterialChangeHandler = () => {
+          if (!disposed) render(true);
+        };
+        window.addEventListener('ag-plan-material-change', planMaterialChangeHandler);
+      }
     }
     if (opts.watchDom !== false && typeof MutationObserver === 'function' && typeof document !== 'undefined' && !observer) {
       const target = document.body || document.documentElement;
@@ -3138,6 +3443,10 @@ function createSidebarAccountController(deps = {}) {
       try { window.removeEventListener('keydown', keydownHandler, true); } catch { }
       try { window.removeEventListener('resize', onWindowResize); } catch { }
       keydownHandler = null;
+    }
+    if (planMaterialChangeHandler && typeof window !== 'undefined') {
+      try { window.removeEventListener('ag-plan-material-change', planMaterialChangeHandler); } catch { }
+      planMaterialChangeHandler = null;
     }
     restoreNativeSettingsButton(lastFocusBeforeDispose);
     try { hostEl?.remove?.(); } catch { }

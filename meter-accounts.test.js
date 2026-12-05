@@ -4542,3 +4542,127 @@ test('PR #191 回归：推断绑定企业账号允许回退至正确客户端、
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('Issue #201 回归: 自动识别凭据补存、A->B->A 切回、无备份切出前拦截与全路径脱敏诊断日志', async () => {
+  const tmpRoot = makeTempDir('acm-issue201-');
+  const futureIso = new Date(Date.now() + 3600000).toISOString();
+  try {
+    // 1) A 自动探测入列时若本机客户端存在已确认属于 A 的授权，detectCurrentActiveAccount 自动补存并支持 A -> B -> A 往返
+    const stateDir1 = path.join(tmpRoot, 'state-recoverable');
+    fs.mkdirSync(stateDir1, { recursive: true });
+    const secretA = '1//0g_FAKE_TEST_SECRET_TOKEN_A_9981';
+    const secretB = '1//0g_FAKE_TEST_SECRET_TOKEN_B_7742';
+    let keyring1 = {
+      token: { access_token: 'ya29.fake_access_a', token_type: 'Bearer', refresh_token: secretA, expiry: futureIso },
+      auth_method: 'consumer',
+      id_token_email: 'alpha201@example.com'
+    };
+    let activeHost1 = 'alpha201@example.com';
+    const mgr1 = accountsMod.createAccountsManager({
+      platform: 'linux',
+      stateDir: stateDir1,
+      homeDir: path.join(tmpRoot, 'home-1'),
+      linuxSecretBackend: {
+        read: () => keyring1,
+        write: (rawJson) => { keyring1 = JSON.parse(rawJson); return { ok: true, backend: 'mock' }; }
+      },
+      getHostUserStatus: async () => ({ email: activeHost1, name: 'Alpha 201' }),
+      restartLanguageServers: async () => {
+        activeHost1 = String(keyring1?.id_token_email || '').trim().toLowerCase();
+        return { ok: true };
+      }
+    });
+    await mgr1.detectCurrentActiveAccount();
+    const afterDetect = mgr1.getOverviewState();
+    const alphaRec = afterDetect.accounts.find((a) => a.email === 'alpha201@example.com');
+    assert.ok(alphaRec, 'A 应已自动探测录入');
+    assert.equal(alphaRec.hasRefreshToken, true, '自动探测时应从同源客户端凭据安全补存 A 的 refreshToken');
+
+    mgr1.addAccountWithCredential({ email: 'beta201@example.com', accessToken: 'ya29.fake_access_b', refreshToken: secretB, expiresAt: futureIso });
+    const swB = await mgr1.switchActiveAccount('beta201@example.com', { skipTokenRefresh: true, warnIfActiveUnrecoverable: true });
+    assert.equal(swB.ok, true, 'A -> B 切号应成功');
+    const swBackA = await mgr1.switchActiveAccount('alpha201@example.com', { skipTokenRefresh: true, warnIfActiveUnrecoverable: true });
+    assert.equal(swBackA.ok, true, 'B -> A 快捷切回必须成功');
+    assert.equal(mgr1.loadStore().activeAccountEmail, 'alpha201@example.com');
+
+    // 2) A 无法恢复时：手动切出前拦截并清楚说明，确认后放行；自动切号独立记账诊断；切回缺失凭据的 A 前置校验写入脱敏诊断日志
+    const stateDir2 = path.join(tmpRoot, 'state-unrecoverable');
+    fs.mkdirSync(stateDir2, { recursive: true });
+    let keyring2 = null; // 模拟客户端无可用属于 A 的同源凭据
+    let activeHost2 = 'nobackup201@example.com';
+    const mgr2 = accountsMod.createAccountsManager({
+      platform: 'linux',
+      stateDir: stateDir2,
+      homeDir: path.join(tmpRoot, 'home-2'),
+      linuxSecretBackend: {
+        read: () => keyring2,
+        write: (rawJson) => { keyring2 = JSON.parse(rawJson); return { ok: true, backend: 'mock' }; }
+      },
+      getHostUserStatus: async () => ({ email: activeHost2, name: 'NoBackup A' }),
+      restartLanguageServers: async () => {
+        activeHost2 = String(keyring2?.id_token_email || '').trim().toLowerCase();
+        return { ok: true };
+      }
+    });
+    await mgr2.detectCurrentActiveAccount();
+    mgr2.addAccountWithCredential({ email: 'beta201@example.com', accessToken: 'ya29.fake_access_b', refreshToken: secretB, expiresAt: futureIso });
+
+    // 手动切出：切出前应拦截并返回 requiresConfirm + 明确说明，且不写入 B 凭据
+    const blockedManual = await mgr2.switchActiveAccount('beta201@example.com', {
+      skipTokenRefresh: true,
+      trigger: 'manual',
+      warnIfActiveUnrecoverable: true
+    });
+    assert.equal(blockedManual.ok, false);
+    assert.equal(blockedManual.requiresConfirm, true);
+    assert.equal(blockedManual.reason, 'active_account_missing_credential');
+    assert.equal(blockedManual.abortedBeforeWrite, true);
+    assert.match(blockedManual.error, /无法直接快捷切回|重新授权/);
+    assert.equal(keyring2, null, '切出前拦截不得写入新账号凭据');
+
+    // 用户确认后带 confirmSwitchWithoutBackup 放行
+    const confirmedManual = await mgr2.switchActiveAccount('beta201@example.com', {
+      skipTokenRefresh: true,
+      trigger: 'manual',
+      warnIfActiveUnrecoverable: true,
+      confirmSwitchWithoutBackup: true
+    });
+    assert.equal(confirmedManual.ok, true);
+
+    // 尝试切回缺失凭据的 A -> 前置校验失败且写入脱敏诊断日志
+    const failBack = await mgr2.switchActiveAccount('nobackup201@example.com', {
+      skipTokenRefresh: true,
+      trigger: 'manual'
+    });
+    assert.equal(failBack.ok, false);
+    assert.equal(failBack.reason, 'missing_target_refresh_token');
+    assert.equal(failBack.needsReauth, true);
+    assert.ok(failBack.diagnostic && failBack.diagnostic.stage === 'preflight_credential');
+
+    // 自动切号路径对不可切回账号前置失败也落盘脱敏日志
+    const failAuto = await mgr2.switchActiveAccount('nobackup201@example.com', {
+      skipTokenRefresh: true,
+      trigger: 'auto'
+    });
+    assert.equal(failAuto.ok, false);
+    assert.equal(failAuto.reason, 'missing_target_refresh_token');
+
+    // 核对 oauth_diagnostics.jsonl 落盘记录含时间/阶段/脱敏原因且绝无明文令牌
+    const diagFile1 = path.join(stateDir1, 'oauth_diagnostics.jsonl');
+    const diagFile2 = path.join(stateDir2, 'oauth_diagnostics.jsonl');
+    assert.equal(fs.existsSync(diagFile1), true);
+    assert.equal(fs.existsSync(diagFile2), true);
+    const rawDiag1 = fs.readFileSync(diagFile1, 'utf8');
+    const rawDiag2 = fs.readFileSync(diagFile2, 'utf8');
+    const allDiagRaw = rawDiag1 + '\n' + rawDiag2;
+    assert.equal(allDiagRaw.includes(secretA), false, '诊断日志绝不得泄露 refreshToken A');
+    assert.equal(allDiagRaw.includes(secretB), false, '诊断日志绝不得泄露 refreshToken B');
+    assert.equal(allDiagRaw.includes('ya29.fake_access'), false, '诊断日志绝不得泄露 accessToken');
+    const lines2 = rawDiag2.trim().split('\n').map((l) => JSON.parse(l));
+    assert.ok(lines2.some((e) => e.stage === 'preserve_active_credential_unavailable' && e.errorCode === 'active_account_missing_credential' && e.at));
+    assert.ok(lines2.some((e) => e.stage === 'preflight_credential' && e.errorCode === 'missing_target_refresh_token' && e.message.includes('[manual]')));
+    assert.ok(lines2.some((e) => e.stage === 'preflight_credential' && e.errorCode === 'missing_target_refresh_token' && e.message.includes('[auto]')));
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});

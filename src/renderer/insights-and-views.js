@@ -26,9 +26,9 @@
 
   const INSIGHTS_I18N = Object.freeze({
     'zh-CN': Object.freeze({
-      sidebarNavLabel: '详细上下文',
-      pageTitle: '详细上下文',
-      pageSubtitle: '桌面与 CLI 本地合并账本 · 会话上下文、Token 消耗与活跃度总览',
+      sidebarNavLabel: '上下文汇总',
+      pageTitle: '上下文汇总',
+      pageSubtitle: '桌面与 CLI 本地合并账本 · 会话上下文、Token 消耗与模型横向比较',
       backToChat: '返回对话',
       refreshData: '刷新数据',
       openSettings: '插件设置',
@@ -142,7 +142,8 @@
         models: '按模型',
         cost: 'API 参考金额',
         requests: '实时请求',
-        cache: '缓存记录'
+        cache: '缓存记录',
+        plan: '套餐设置'
       }),
       profilePeriodAll: '累计处理',
       profilePeriodToday: '今日使用',
@@ -251,9 +252,9 @@
       orchModelUnrecorded: '未记录'
     }),
     'zh-TW': Object.freeze({
-      sidebarNavLabel: '詳細上下文',
-      pageTitle: '詳細上下文',
-      pageSubtitle: '桌面與 CLI 本機合併帳本 · 工作階段上下文、Token 消耗與活躍度總覽',
+      sidebarNavLabel: '上下文彙總',
+      pageTitle: '上下文彙總',
+      pageSubtitle: '桌面與 CLI 本機合併帳本 · 工作階段上下文、Token 消耗與模型橫向比較',
       backToChat: '返回對話',
       refreshData: '重新整理',
       openSettings: '外掛設定',
@@ -367,7 +368,8 @@
         models: '依模型',
         cost: 'API 參考金額',
         requests: '即時請求',
-        cache: '快取紀錄'
+        cache: '快取紀錄',
+        plan: '套餐設定'
       }),
       profilePeriodAll: '累計處理',
       profilePeriodToday: '今日使用',
@@ -476,9 +478,9 @@
       orchModelUnrecorded: '未記錄'
     }),
     en: Object.freeze({
-      sidebarNavLabel: 'Context Details',
-      pageTitle: 'Context Details',
-      pageSubtitle: 'Merged desktop and CLI ledger · Session context, token usage, and activity overview',
+      sidebarNavLabel: 'Context Summary',
+      pageTitle: 'Context Summary',
+      pageSubtitle: 'Merged desktop and CLI ledger · Session context, token usage, and model comparison',
       backToChat: 'Back to Chat',
       refreshData: 'Refresh',
       openSettings: 'Settings',
@@ -592,7 +594,8 @@
         models: 'By Model',
         cost: 'API Ref Cost',
         requests: 'Live Requests',
-        cache: 'Cache Records'
+        cache: 'Cache Records',
+        plan: 'Plan Settings'
       }),
       profilePeriodAll: 'All Time',
       profilePeriodToday: 'Today',
@@ -1942,6 +1945,56 @@
       gap: 8px;
       padding-top: 2px;
     }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-avatar-ring {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 999px;
+      padding: 0;
+      position: relative;
+      flex-shrink: 0;
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-avatar-ring.is-paid-ring {
+      padding: 3px;
+      background: conic-gradient(
+        from 20deg,
+        #9f8cff 0deg,
+        #669df6 52deg,
+        #2b7fff 128deg,
+        #3b82f6 218deg,
+        #60a5fa 285deg,
+        #b89aff 332deg,
+        #9f8cff 360deg
+      );
+      box-shadow: 0 0 16px rgba(66, 133, 244, 0.28), 0 4px 16px rgba(0, 0, 0, 0.22);
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-avatar-ring.is-paid-ring {
+      background: conic-gradient(
+        from 20deg,
+        #8b5cf6 0deg,
+        #4f86f7 52deg,
+        #2563eb 128deg,
+        #3b82f6 218deg,
+        #6366f1 285deg,
+        #a855f7 332deg,
+        #8b5cf6 360deg
+      );
+      box-shadow: 0 0 14px rgba(37, 99, 235, 0.22), 0 4px 14px rgba(15, 23, 42, 0.10);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-avatar-ring-gap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 999px;
+      padding: 0;
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-avatar-ring.is-paid-ring .ag-ph-avatar-ring-gap {
+      padding: 3px;
+      background: var(--ag-ph-bg, var(--background, #0d0d10));
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-ph-avatar-ring.is-paid-ring .ag-ph-avatar-ring-gap {
+      background: var(--ag-ph-bg, var(--background, #fafafa));
+    }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-avatar {
       width: 68px;
       height: 68px;
@@ -1955,6 +2008,10 @@
       color: #ffffff;
       border: 1px solid var(--border, rgba(128, 128, 128, 0.24));
       box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-avatar-ring.is-paid-ring .ag-ph-avatar {
+      border-color: transparent;
+      box-shadow: none;
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-avatar img {
       width: 100%;
@@ -1987,6 +2044,183 @@
       border: 1px solid var(--border, rgba(128, 128, 128, 0.24));
       background: var(--secondary, rgba(128, 128, 128, 0.12));
       color: var(--foreground, #ececef);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-ph-plan-pill.ag-plan-tier-badge {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      padding: 2.5px 10px;
+      line-height: 1.3;
+      border-radius: 999px;
+      border: 1px solid var(--t-badge-bd, transparent);
+      background: var(--t-badge-bg);
+      color: var(--t-badge-fg);
+      box-shadow: var(--t-inset), 0 2px 10px var(--t-glow);
+      overflow: hidden;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    #${PROFILE_HOME_PAGE_ID} button.ag-ph-plan-pill.ag-plan-tier-badge {
+      appearance: none;
+      cursor: pointer;
+      transition: transform 140ms ease, filter 140ms ease;
+    }
+    #${PROFILE_HOME_PAGE_ID} button.ag-ph-plan-pill.ag-plan-tier-badge:hover {
+      filter: brightness(1.05);
+      transform: translateY(-0.5px);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="free"] {
+      --t-glow: rgba(148, 163, 184, 0.14);
+      --t-badge-bg: linear-gradient(135deg, #3b404c 0%, #525866 100%);
+      --t-badge-fg: #ffffff;
+      --t-badge-bd: rgba(148, 163, 184, 0.28);
+      --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-plan-tier-badge[data-tier="free"] {
+      --t-glow: rgba(100, 107, 122, 0.10);
+      --t-badge-bg: linear-gradient(135deg, #e2e6ef 0%, #cbd2e0 100%);
+      --t-badge-fg: #141418;
+      --t-badge-bd: rgba(100, 107, 122, 0.28);
+      --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.94);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="pro"] {
+      --t-glow: rgba(99, 102, 241, 0.30);
+      --t-badge-bg: linear-gradient(135deg, #2563eb 0%, #4f46e5 48%, #7c3aed 100%);
+      --t-badge-fg: #ffffff;
+      --t-badge-bd: rgba(196, 181, 253, 0.34);
+      --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-plan-tier-badge[data-tier="pro"] {
+      --t-glow: rgba(79, 70, 229, 0.16);
+      --t-badge-bg: linear-gradient(135deg, #dbeafe 0%, #c7d2fe 48%, #ddd6fe 100%);
+      --t-badge-fg: #141418;
+      --t-badge-bd: rgba(99, 102, 241, 0.34);
+      --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.90);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="ultra5"],
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="ultra5"][data-platinum-preset="warm18k"] {
+      --t-glow: rgba(210, 195, 165, 0.28);
+      --t-badge-bg: linear-gradient(125deg, #8c7d66 0%, #6d604e 48%, #4d4336 100%);
+      --t-badge-fg: #ffffff;
+      --t-badge-bd: rgba(243, 237, 226, 0.36);
+      --t-inset: inset 0 1px 0 rgba(255, 252, 244, 0.36), inset 0 -1px 0 rgba(40, 34, 26, 0.36);
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-plan-tier-badge[data-tier="ultra5"],
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-plan-tier-badge[data-tier="ultra5"][data-platinum-preset="warm18k"] {
+      --t-glow: rgba(182, 168, 146, 0.22);
+      --t-badge-bg: linear-gradient(125deg, #ede4d3 0%, #fffdf7 34%, #cfc2ab 68%, #f3ede2 100%);
+      --t-badge-fg: #141418;
+      --t-badge-bd: rgba(154, 138, 112, 0.48);
+      --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(154, 138, 112, 0.24);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="ultra5"][data-platinum-preset="pt950"] {
+      --t-glow: rgba(210, 206, 198, 0.24);
+      --t-badge-bg: linear-gradient(125deg, #7d7770 0%, #5e5953 48%, #43403c 100%);
+      --t-badge-fg: #ffffff;
+      --t-badge-bd: rgba(235, 231, 223, 0.36);
+      --t-inset: inset 0 1px 0 rgba(255, 253, 251, 0.36), inset 0 -1px 0 rgba(36, 33, 30, 0.36);
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-plan-tier-badge[data-tier="ultra5"][data-platinum-preset="pt950"] {
+      --t-glow: rgba(168, 161, 150, 0.18);
+      --t-badge-bg: linear-gradient(125deg, #ebe7df 0%, #fffdfb 35%, #cfc9be 70%, #f5f2ec 100%);
+      --t-badge-fg: #141418;
+      --t-badge-bd: rgba(140, 134, 124, 0.44);
+      --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.98), inset 0 -1px 0 rgba(140, 134, 124, 0.22);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="ultra5"][data-platinum-preset="champagnePt"] {
+      --t-glow: rgba(211, 190, 155, 0.28);
+      --t-badge-bg: linear-gradient(125deg, #967c52 0%, #765f3b 48%, #544228 100%);
+      --t-badge-fg: #ffffff;
+      --t-badge-bd: rgba(255, 249, 235, 0.34);
+      --t-inset: inset 0 1px 0 rgba(255, 249, 235, 0.36), inset 0 -1px 0 rgba(48, 36, 20, 0.38);
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-plan-tier-badge[data-tier="ultra5"][data-platinum-preset="champagnePt"] {
+      --t-glow: rgba(186, 162, 120, 0.22);
+      --t-badge-bg: linear-gradient(125deg, #ede0c8 0%, #fff9eb 35%, #d3be9b 70%, #f6ebd4 100%);
+      --t-badge-fg: #141418;
+      --t-badge-bd: rgba(166, 142, 102, 0.48);
+      --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(166, 142, 102, 0.26);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="ultra20"],
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="ultra20"][data-gold-preset="rose"] {
+      --t-glow: rgba(196, 181, 253, 0.32);
+      --t-badge-bg: linear-gradient(125deg, #be3e6c 0%, #c67b2e 34%, #7c3aed 68%, #0f8678 100%);
+      --t-badge-fg: #ffffff;
+      --t-badge-bd: rgba(253, 230, 138, 0.38);
+      --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.36);
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-plan-tier-badge[data-tier="ultra20"],
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-plan-tier-badge[data-tier="ultra20"][data-gold-preset="rose"] {
+      --t-glow: rgba(190, 62, 108, 0.16);
+      --t-badge-bg: linear-gradient(125deg, #f9a8d4 0%, #fde68a 30%, #c4b5fd 68%, #99f6e4 100%);
+      --t-badge-fg: #141418;
+      --t-badge-bd: rgba(190, 62, 108, 0.28);
+      --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.82);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="ultra20"][data-gold-preset="champagne"] {
+      --t-glow: rgba(248, 187, 208, 0.30);
+      --t-badge-bg: linear-gradient(125deg, #b87624 0%, #c84b82 34%, #4f46e5 68%, #0e7490 100%);
+      --t-badge-fg: #ffffff;
+      --t-badge-bd: rgba(255, 228, 181, 0.36);
+      --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.36);
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-plan-tier-badge[data-tier="ultra20"][data-gold-preset="champagne"] {
+      --t-glow: rgba(180, 116, 36, 0.16);
+      --t-badge-bg: linear-gradient(125deg, #ffe4b5 0%, #f8bbd0 34%, #c5cae9 68%, #b2ebf2 100%);
+      --t-badge-fg: #141418;
+      --t-badge-bd: rgba(180, 116, 36, 0.28);
+      --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.84);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="ultra20"][data-gold-preset="neon"] {
+      --t-glow: rgba(56, 189, 248, 0.30);
+      --t-badge-bg: linear-gradient(125deg, #be185d 0%, #b45309 34%, #0284c7 68%, #6d28d9 100%);
+      --t-badge-fg: #ffffff;
+      --t-badge-bd: rgba(251, 191, 36, 0.36);
+      --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.36);
+    }
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] .ag-plan-tier-badge[data-tier="ultra20"][data-gold-preset="neon"] {
+      --t-glow: rgba(190, 24, 93, 0.16);
+      --t-badge-bg: linear-gradient(125deg, #f472b6 0%, #fbbf24 34%, #38bdf8 68%, #a78bfa 100%);
+      --t-badge-fg: #141418;
+      --t-badge-bd: rgba(190, 24, 93, 0.28);
+      --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.82);
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="ultra5"]::before,
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge[data-tier="ultra20"]::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(118deg, rgba(255, 250, 240, 0.24) 0 1px, transparent 1px 3px);
+      pointer-events: none;
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge::after {
+      content: "";
+      position: absolute;
+      top: -40%;
+      left: -65%;
+      width: 48%;
+      height: 180%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.82), transparent);
+      transform: skewX(-24deg);
+      opacity: 0;
+      pointer-events: none;
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge:hover::after {
+      animation: ag-ph-metal-glint 740ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes ag-ph-metal-glint {
+      0% { left: -65%; opacity: 0; }
+      24% { opacity: 0.96; }
+      100% { left: 138%; opacity: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #${PROFILE_HOME_PAGE_ID} .ag-plan-tier-badge:hover::after {
+        animation: none !important;
+      }
     }
     /* 套餐价格卡：迁入个人用量主页的真实订阅价（地区参考价矩阵 + 实付覆盖） */
     #${PROFILE_HOME_PAGE_ID} .ag-ph-plan-price-row {
@@ -2296,6 +2530,42 @@
       align-items: center;
       gap: 4px;
       flex-wrap: wrap;
+    }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-top-tabs {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 9px;
+      border: 1px solid var(--ag-ci-line, rgba(255, 255, 255, 0.09));
+      background: var(--ag-ci-surface-2, #202024);
+      align-self: flex-start;
+      margin-bottom: 2px;
+    }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-top-tab {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ag-ci-muted, #9b9ba6);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 12px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-top-tab:hover {
+      color: var(--ag-ci-text, #f2f2f4);
+    }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-top-tab[aria-selected="true"] {
+      background: var(--ag-ci-surface, #1a1a1d);
+      border-color: var(--ag-ci-line-strong, rgba(255, 255, 255, 0.14));
+      color: var(--ag-ci-text, #f2f2f4);
+    }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-compare-host {
+      width: 100%;
+      min-width: 0;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-btn {
       height: 28px;
@@ -2912,6 +3182,10 @@
       flex-wrap: wrap;
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-card-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
       font-size: 13.5px;
       font-weight: 600;
       color: var(--foreground, #f4f4f6);
@@ -3599,6 +3873,7 @@
   function createContextInsightsPageController(deps = {}) {
     let lang = resolveLang(deps.lang);
     let active = false;
+    let activeTab = deps.initialTab === 'compare' ? 'compare' : 'overview';
     let dateRange = String(deps.initialDateRange || '7d'); // '7d' | '30d' | 'all'
     let accountScope = String(deps.initialAccountScope || 'all');
     let projectFilter = String(deps.initialProjectFilter || 'all');
@@ -3611,11 +3886,14 @@
     function openPage(conversationContext = null) {
       if (!active) {
         savedConversationSnapshot = conversationContext ? { ...conversationContext } : null;
+        activeTab = conversationContext?.tab === 'compare' ? 'compare' : 'overview';
+      } else if (conversationContext?.tab === 'overview' || conversationContext?.tab === 'compare') {
+        activeTab = conversationContext.tab;
       }
       active = true;
       networkRequestCountOnOpen = 0;
-      deps.onRouteChange?.({ route: 'insights', active: true, preservedConversation: savedConversationSnapshot });
-      return { active, networkRequestCountOnOpen };
+      deps.onRouteChange?.({ route: 'insights', active: true, activeTab, preservedConversation: savedConversationSnapshot });
+      return { active, activeTab, networkRequestCountOnOpen };
     }
 
     function closePage(closeOpts = {}) {
@@ -3640,6 +3918,9 @@
       if (patch.heatmapMetric && HEATMAP_METRIC_KEYS.includes(patch.heatmapMetric)) {
         heatmapMetric = patch.heatmapMetric;
       }
+      if (patch.activeTab === 'overview' || patch.activeTab === 'compare') {
+        activeTab = patch.activeTab;
+      }
       if (patch.lang) lang = resolveLang(patch.lang);
       deps.onFiltersChanged?.(getState());
       return getState();
@@ -3660,6 +3941,7 @@
     function getState() {
       return {
         active,
+        activeTab,
         lang,
         dateRange,
         accountScope,
@@ -4011,12 +4293,29 @@
       customStart = customEnd;
       customEnd = swap;
     }
+    const lastWeekBounds = (() => {
+      const dowMon0 = (todayDt.getDay() + 6) % 7;
+      return {
+        start: formatLocalYmdSafe(addDaysLocal(todayDt, -dowMon0 - 7)),
+        end: formatLocalYmdSafe(addDaysLocal(todayDt, -dowMon0 - 1))
+      };
+    })();
     const cutoffStr = dateRange === 'custom'
       ? customStart
-      : (dateRange === '7d'
-        ? formatLocalYmdSafe(addDaysLocal(todayDt, -6))
-        : (dateRange === '30d' ? formatLocalYmdSafe(addDaysLocal(todayDt, -29)) : ''));
-    const untilStr = dateRange === 'custom' ? customEnd : '';
+      : (dateRange === 'today'
+        ? todayStr
+        : (dateRange === '7d'
+          ? formatLocalYmdSafe(addDaysLocal(todayDt, -6))
+          : (dateRange === 'lastWeek'
+            ? lastWeekBounds.start
+            : (dateRange === '14d'
+              ? formatLocalYmdSafe(addDaysLocal(todayDt, -13))
+              : (dateRange === '30d' ? formatLocalYmdSafe(addDaysLocal(todayDt, -29)) : '')))));
+    const untilStr = dateRange === 'custom'
+      ? customEnd
+      : (dateRange === 'today'
+        ? todayStr
+        : (dateRange === 'lastWeek' ? lastWeekBounds.end : ''));
 
     const filteredDaily = {};
     let totalTokens = 0;
@@ -4227,32 +4526,58 @@
       topCommands = Array.from(cmdCounts.entries()).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 8);
     }
 
-    // 耗时与速度统计（来自 speedRecords 与 recentRequestLogs；不要编造宿主未导出维度）
-    const speedRecords = Array.isArray(closureTokenData.speedRecords) && closureTokenData.speedRecords.length
-      ? closureTokenData.speedRecords
-      : (Array.isArray(rawPayload.speedRecords) ? rawPayload.speedRecords : []);
+    // 耗时与速度统计（同时兼容顶层速度字段与历史归档 speedArchive.* 字段）
+    const speedRecords = Array.isArray(extRaw.speedRecords) && extRaw.speedRecords.length
+      ? extRaw.speedRecords
+      : (Array.isArray(closureTokenData.speedRecords) && closureTokenData.speedRecords.length
+        ? closureTokenData.speedRecords
+        : (Array.isArray(rawPayload.speedRecords) ? rawPayload.speedRecords : []));
+    const speedMissingCallBuckets = Array.isArray(extRaw.speedMissingCallBuckets) && extRaw.speedMissingCallBuckets.length
+      ? extRaw.speedMissingCallBuckets
+      : (Array.isArray(closureTokenData.speedMissingCallBuckets) && closureTokenData.speedMissingCallBuckets.length
+        ? closureTokenData.speedMissingCallBuckets
+        : (Array.isArray(rawPayload.speedMissingCallBuckets) ? rawPayload.speedMissingCallBuckets : []));
+    const rawSpeedCalls = Array.isArray(extRaw.samples) && extRaw.samples.length
+      ? extRaw.samples
+      : (Array.isArray(closureTokenData.samples) && closureTokenData.samples.length
+        ? closureTokenData.samples
+        : (Array.isArray(rawPayload.samples) && rawPayload.samples.length
+          ? rawPayload.samples
+          : (Array.isArray(rawPayload.calls) ? rawPayload.calls : [])));
+    const readRecNum = (obj, topKey, archKey = topKey) => {
+      const v1 = obj?.[topKey];
+      if (v1 != null && Number.isFinite(Number(v1))) return Number(v1);
+      const v2 = obj?.speedArchive?.[archKey];
+      if (v2 != null && Number.isFinite(Number(v2))) return Number(v2);
+      return null;
+    };
     const durationsMs = [];
     const ttftsMs = [];
     const tpsList = [];
     let toolExecMsTotal = 0;
-    for (const sr of speedRecords) {
+    const primarySpeedPool = speedRecords.length ? speedRecords : rawSpeedCalls;
+    for (const sr of primarySpeedPool) {
       if (!sr) continue;
-      const dMs = Number(sr.durationMs ?? (sr.durationSec ? sr.durationSec * 1000 : 0));
+      const dSec = readRecNum(sr, 'durationSec');
+      const dMs = Number(sr.durationMs ?? (dSec != null ? dSec * 1000 : 0));
       if (dMs > 0) durationsMs.push(dMs);
-      const tMs = Number(sr.ttftMs ?? (sr.ttftSec ? sr.ttftSec * 1000 : 0));
+      const tSec = readRecNum(sr, 'ttftSec');
+      const tMs = Number(sr.ttftMs ?? (tSec != null ? tSec * 1000 : 0));
       if (tMs > 0) ttftsMs.push(tMs);
-      const tps = Number(sr.tps || sr.tokensPerSec || 0);
+      const tps = Number(readRecNum(sr, 'tps') ?? sr.tokensPerSec ?? readRecNum(sr, 'streamingTps') ?? 0);
       if (tps > 0) tpsList.push(tps);
       if (Number(sr.toolDurationMs || 0) > 0) toolExecMsTotal += Number(sr.toolDurationMs);
     }
     for (const lg of recentLogs) {
       if (!lg) continue;
-      const dMs = Number(lg.durationMs ?? lg.elapsedMs ?? (lg.durationSec ? lg.durationSec * 1000 : 0));
-      if (dMs > 0 && !speedRecords.length) durationsMs.push(dMs);
-      const tMs = Number(lg.ttftMs ?? (lg.ttftSec ? lg.ttftSec * 1000 : 0));
-      if (tMs > 0 && !speedRecords.length) ttftsMs.push(tMs);
-      const tps = Number(lg.tps || 0);
-      if (tps > 0 && !speedRecords.length) tpsList.push(tps);
+      const dSec = readRecNum(lg, 'durationSec');
+      const dMs = Number(lg.durationMs ?? lg.elapsedMs ?? (dSec != null ? dSec * 1000 : 0));
+      if (dMs > 0 && !primarySpeedPool.length) durationsMs.push(dMs);
+      const tSec = readRecNum(lg, 'ttftSec');
+      const tMs = Number(lg.ttftMs ?? (tSec != null ? tSec * 1000 : 0));
+      if (tMs > 0 && !primarySpeedPool.length) ttftsMs.push(tMs);
+      const tps = Number(readRecNum(lg, 'tps') ?? readRecNum(lg, 'streamingTps') ?? 0);
+      if (tps > 0 && !primarySpeedPool.length) tpsList.push(tps);
       if (Number(lg.toolDurationMs || 0) > 0) toolExecMsTotal += Number(lg.toolDurationMs);
     }
     const activeTimeMs = durationsMs.reduce((s, v) => s + v, 0);
@@ -4284,7 +4609,14 @@
     }));
 
     const rangeDates = (() => {
+      if (dateRange === 'today') return [todayStr];
       if (dateRange === '7d') return last7Dates;
+      if (dateRange === 'lastWeek') {
+        const sDt = parseYmdLocal(lastWeekBounds.start);
+        const eDt = parseYmdLocal(lastWeekBounds.end);
+        if (sDt && eDt) return buildContinuousDays(sDt, eDt);
+      }
+      if (dateRange === '14d') return buildContinuousDays(addDaysLocal(todayDt, -13), todayDt);
       if (dateRange === '30d') return buildContinuousDays(addDaysLocal(todayDt, -29), todayDt);
       if (dateRange === 'custom' && cutoffStr && untilStr) {
         let startDt = parseYmdLocal(cutoffStr);
@@ -4346,12 +4678,20 @@
       costEstimate: costEst,
       referenceCost: refCost,
       liveLatest: liveState.latest || null,
-      account: accountInfo.activeAccount || null,
+      account: ((accountScope && accountScope !== 'all' && Array.isArray(accountInfo.accounts))
+        ? (accountInfo.accounts.find((a) => a && (
+            String(a.accountScopeKey || '') === accountScope
+            || String(a.accountId || '') === accountScope
+            || String(a.email || '').trim().toLowerCase() === accountScope.trim().toLowerCase()
+          )) || accountInfo.activeAccount || null)
+        : (accountInfo.activeAccount || null)),
       accounts: accountInfo.accounts || [],
       accountScopeKeys,
       accountScopeApplied: accountScopedDaily ? accountScope : 'all',
       recentRequestLogs: recentLogs,
       speedRecords,
+      speedMissingCallBuckets,
+      rawSpeedCalls,
       sessions,
       topTools,
       topSkills,
@@ -4878,6 +5218,39 @@
     let profileHeatmapCtrl = null;
     let profileCacheRecordsCtrl = null;
     let profilePlanEditorCtrl = null;
+    let modelSpeedCompareCtrl = null;
+    let modelSpeedCompareHostEl = null;
+    const destroyModelSpeedCompare = () => {
+      try { modelSpeedCompareCtrl?.destroy?.(); } catch { }
+      modelSpeedCompareCtrl = null;
+      try { modelSpeedCompareHostEl?.remove?.(); } catch { }
+      modelSpeedCompareHostEl = null;
+    };
+    const resolveModelSpeedCompareMod = () => {
+      if (win && win.AGModelSpeedCompare && typeof win.AGModelSpeedCompare.mount === 'function') {
+        return win.AGModelSpeedCompare;
+      }
+      if (typeof globalThis !== 'undefined' && globalThis.AGModelSpeedCompare && typeof globalThis.AGModelSpeedCompare.mount === 'function') {
+        return globalThis.AGModelSpeedCompare;
+      }
+      if (typeof require === 'function') {
+        try {
+          const m = require('./model-speed-compare');
+          if (m && typeof m.mount === 'function') return m;
+        } catch { }
+      }
+      return null;
+    };
+    const getTopTabLabels = (curLang) => {
+      const mod = resolveModelSpeedCompareMod();
+      if (mod && typeof mod.getSpeedCompareCopy === 'function') {
+        const sc = mod.getSpeedCompareCopy(curLang);
+        return { overview: sc.tabOverview, compare: sc.tabCompare };
+      }
+      if (curLang === 'en') return { overview: 'Usage Overview', compare: 'Model Comparison' };
+      if (curLang === 'zh-TW') return { overview: '用量總覽', compare: '模型橫向比較' };
+      return { overview: '用量总览', compare: '模型横向比较' };
+    };
     const destroyProfilePlanEditor = () => {
       try { profilePlanEditorCtrl?.destroy?.(); } catch { }
       profilePlanEditorCtrl = null;
@@ -4949,7 +5322,12 @@
     let themedSelectCleanup = null;
     let pendingProfileRerender = false;
     let pendingFullPageRerender = false;
-    const hasOpenFloatingSelect = () => Boolean(themedSelectMenuEl || archiveMenuEl);
+    const hasOpenFloatingSelect = () => Boolean(
+      themedSelectMenuEl
+      || archiveMenuEl
+      || modelSpeedCompareCtrl?.hasOpenPopover?.()
+      || modelSpeedCompareCtrl?.isInteracting?.()
+    );
     let ignoreNextDocClick = false;
 
     const pageCtrl = createContextInsightsPageController({
@@ -5118,6 +5496,9 @@
         pg.setAttribute('data-ag-page-theme', nextVal);
         if (pg === profileEl && profileHeatmapCtrl && typeof profileHeatmapCtrl.update === 'function') {
           try { profileHeatmapCtrl.update(undefined, { theme: nextVal }); } catch { }
+        }
+        if (pg === pageEl && modelSpeedCompareCtrl && typeof modelSpeedCompareCtrl.update === 'function') {
+          try { modelSpeedCompareCtrl.update({ theme: nextVal }); } catch { }
         }
       }
     }
@@ -6324,7 +6705,11 @@
         : (st.dateRange === 'all'
           ? String(ledger.firstUseDate || ledger.dailySeriesRange?.[0]?.date || ledger.todayStr)
           : String(ledger.dailySeriesRange?.[0]?.date || ledger.todayStr));
-      const spanEnd = st.dateRange === 'custom' ? customDateEnd : ledger.todayStr;
+      const spanEnd = st.dateRange === 'custom'
+        ? customDateEnd
+        : (st.dateRange === 'lastWeek'
+          ? String(ledger.dailySeriesRange?.[ledger.dailySeriesRange.length - 1]?.date || ledger.todayStr)
+          : ledger.todayStr);
       dateChip.textContent = `${spanStart || '----'} → ${spanEnd || '----'}`;
       dateChip.title = copy.dateRangeCustom;
       const customSeg = doc.createElement('div');
@@ -6510,6 +6895,101 @@
       header.appendChild(headMain);
       header.appendChild(actions);
       shell.appendChild(header);
+
+      // 顶部双标签：默认「用量总览」，同页可切「模型横向比较」并共享日期、来源与账号筛选
+      const tabLabels = getTopTabLabels(lang);
+      const activeTopTab = st.activeTab === 'compare' ? 'compare' : 'overview';
+      const topTabs = doc.createElement('div');
+      topTabs.className = 'ag-ci-top-tabs';
+      topTabs.setAttribute('role', 'tablist');
+      topTabs.setAttribute('data-ag-ci-top-tabs', 'true');
+      for (const [tabKey, tabText] of [['overview', tabLabels.overview], ['compare', tabLabels.compare]]) {
+        const tb = doc.createElement('button');
+        tb.type = 'button';
+        tb.className = 'ag-ci-top-tab';
+        tb.setAttribute('role', 'tab');
+        tb.setAttribute('data-ag-ci-tab', tabKey);
+        tb.setAttribute('aria-selected', activeTopTab === tabKey ? 'true' : 'false');
+        tb.textContent = tabText;
+        tb.addEventListener('click', () => {
+          if (pageCtrl.getState().activeTab === tabKey) return;
+          pageScrollMemory = 0;
+          pageCtrl.setFilters({ activeTab: tabKey });
+        });
+        topTabs.appendChild(tb);
+      }
+      shell.appendChild(topTabs);
+
+      if (activeTopTab === 'compare') {
+        const compareMod = resolveModelSpeedCompareMod();
+        const isLightTheme = pageEl.getAttribute?.('data-ag-page-theme') === 'light' || resolvePageLightTheme();
+        const compareFilters = {
+          dateRange: st.dateRange,
+          source: sourceFilter,
+          accountScope: insightsAccountScope,
+          customStart: customDateStart,
+          customEnd: customDateEnd,
+          todayStr: ledger.todayStr
+        };
+        const hasFullLedgerStreams = (Array.isArray(ledger.rawSpeedCalls) && ledger.rawSpeedCalls.length > 0)
+          || (Array.isArray(ledger.speedRecords) && ledger.speedRecords.length > 0);
+        const compareRecords = {
+          samples: ledger.rawSpeedCalls,
+          speedRecords: ledger.speedRecords,
+          missingCallBuckets: ledger.speedMissingCallBuckets,
+          recentRequestLogs: hasFullLedgerStreams ? [] : ledger.recentRequestLogs
+        };
+        if (compareMod && typeof compareMod.mount === 'function') {
+          if (!modelSpeedCompareHostEl) {
+            modelSpeedCompareHostEl = doc.createElement('div');
+            modelSpeedCompareHostEl.className = 'ag-ci-compare-host';
+            modelSpeedCompareHostEl.setAttribute('data-ag-ci-compare-host', 'true');
+          }
+          shell.appendChild(modelSpeedCompareHostEl);
+          pageEl.appendChild(shell);
+          if (!modelSpeedCompareCtrl) {
+            modelSpeedCompareCtrl = compareMod.mount(modelSpeedCompareHostEl, {
+              document: doc,
+              window: win,
+              lang,
+              theme: isLightTheme ? 'light' : 'dark',
+              records: compareRecords,
+              filters: compareFilters,
+              onDatePreview: (preview) => {
+                if (preview?.effectiveStartDate && preview?.effectiveEndDate) {
+                  const chip = pageEl?.querySelector?.('[data-om-date-range-chip]');
+                  if (chip) chip.textContent = `${preview.effectiveStartDate} → ${preview.effectiveEndDate}`;
+                }
+              },
+              onDateFilterChange: (nextDate) => {
+                const nextRange = String(nextDate?.dateRange || 'all');
+                customDateStart = nextRange === 'custom' ? String(nextDate?.customStart || '') : '';
+                customDateEnd = nextRange === 'custom' ? String(nextDate?.customEnd || '') : '';
+                selectedHeatmapDate = '';
+                sessionPage = 1;
+                pageScrollMemory = pageEl?.scrollTop || 0;
+                pageCtrl.setFilters({ dateRange: nextRange });
+              }
+            });
+          } else {
+            modelSpeedCompareCtrl.update({
+              lang,
+              theme: isLightTheme ? 'light' : 'dark',
+              records: compareRecords,
+              filters: compareFilters
+            });
+          }
+        } else {
+          const fallbackCard = doc.createElement('div');
+          fallbackCard.className = 'ag-ci-card';
+          fallbackCard.setAttribute('data-ag-ci-compare-fallback', 'true');
+          fallbackCard.textContent = lang === 'en' ? 'Insufficient data' : (lang === 'zh-TW' ? '資料不足' : '数据不足');
+          shell.appendChild(fallbackCard);
+          pageEl.appendChild(shell);
+        }
+        return;
+      }
+      destroyModelSpeedCompare();
 
       const knownProjects = hostProjectMap.labels.length
         ? [...hostProjectMap.labels, copy.ungroupedProject]
@@ -7656,7 +8136,115 @@
       };
     }
 
-    function renderProfilePlanPriceCard(copyText) {
+    function resolveProfileTierContext(acc, planStatusInput) {
+      const core = typeof globalThis !== 'undefined' ? globalThis.__AGContextMeterCore : null;
+      const redesign = typeof globalThis !== 'undefined' ? globalThis.AGPlanPageRedesign : null;
+      let ps = planStatusInput;
+      if (!ps && typeof deps.getPlanStatus === 'function') {
+        try { ps = deps.getPlanStatus(); } catch { ps = null; }
+      }
+      const accEmail = String(acc?.email || '').trim().toLowerCase();
+      const psEmail = String(ps?.email || '').trim().toLowerCase();
+      const useGlobalPlan = Boolean(
+        ps && (
+          !acc
+          || acc.isActive
+          || profileAccountScope === 'all'
+          || (accEmail && psEmail && accEmail === psEmail)
+        )
+      );
+      const effectivePs = useGlobalPlan ? ps : null;
+      let meta = null;
+      if (redesign && typeof redesign.resolveAccountVisualTierMeta === 'function') {
+        meta = redesign.resolveAccountVisualTierMeta(acc, effectivePs, core);
+      } else {
+        const raw = [
+          effectivePs?.planTierOverride && effectivePs.planTierOverride !== 'auto' ? effectivePs.planTierOverride : '',
+          effectivePs?.tierSpecKey,
+          effectivePs?.tierKey,
+          effectivePs?.tierName,
+          acc?.planLabel,
+          acc?.tierName,
+          acc?.tierCode
+        ].filter(Boolean).join(' ').toLowerCase();
+        const mult = Number(effectivePs?.multiplier ?? acc?.multiplier);
+        if (raw.includes('ultra') && (/\b20x\b|20\s*倍/.test(raw) || mult === 20)) {
+          meta = { specKey: 'ultra_20x', visualTier: 'ultra20', badgeLabel: '20x ULTRA', fullLabel: 'Google AI Ultra 20x', isPaid: true, unknown: false };
+        } else if (raw.includes('ultra') && (/\b5x\b|5\s*倍/.test(raw) || mult === 5)) {
+          meta = { specKey: 'ultra_5x', visualTier: 'ultra5', badgeLabel: '5x ULTRA', fullLabel: 'Google AI Ultra 5x', isPaid: true, unknown: false };
+        } else if (raw.includes('ultra')) {
+          meta = { specKey: 'ultra', visualTier: 'ultra5', badgeLabel: 'ULTRA', fullLabel: 'Google AI Ultra', isPaid: true, unknown: false };
+        } else if (/\bplus\b/.test(raw)) {
+          meta = { specKey: 'plus', visualTier: 'pro', badgeLabel: 'PLUS', fullLabel: 'Google AI Plus', isPaid: true, unknown: false };
+        } else if (/\bpro\b/.test(raw)) {
+          meta = { specKey: 'pro', visualTier: 'pro', badgeLabel: '1x PRO', fullLabel: 'Google AI Pro', isPaid: true, unknown: false };
+        } else if (raw.includes('free') || raw.includes('standard')) {
+          meta = { specKey: 'free', visualTier: 'free', badgeLabel: 'FREE', fullLabel: 'Free', isPaid: false, unknown: false };
+        } else {
+          meta = { specKey: 'unknown', visualTier: 'unknown', badgeLabel: '', fullLabel: '', isPaid: false, unknown: true };
+        }
+      }
+      const rawPrefs = (typeof redesign?.getLatestPlanUiPrefs === 'function' ? redesign.getLatestPlanUiPrefs() : null)
+        || ps?.planUiPrefs
+        || {};
+      const prefs = typeof redesign?.normalizePlanUiPrefs === 'function'
+        ? redesign.normalizePlanUiPrefs(rawPrefs)
+        : {
+          platinumPreset: ['warm18k', 'pt950', 'champagnePt'].includes(rawPrefs.platinumPreset) ? rawPrefs.platinumPreset : 'warm18k',
+          goldPreset: ['rose', 'champagne', 'neon'].includes(rawPrefs.goldPreset) ? rawPrefs.goldPreset : 'rose'
+        };
+      return { meta, prefs };
+    }
+
+    function applyProfileMetallicBadge(node, meta, prefs, fallbackLabel) {
+      if (!node) return;
+      if (meta && !meta.unknown && meta.badgeLabel) {
+        node.classList?.add?.('ag-pt-tier-badge', 'ag-plan-tier-badge');
+        node.setAttribute?.('data-tier', meta.visualTier);
+        node.setAttribute?.('data-tier-badge', meta.visualTier);
+        node.setAttribute?.('data-plan-spec', meta.specKey);
+        node.setAttribute?.('data-platinum-preset', prefs?.platinumPreset || 'warm18k');
+        node.setAttribute?.('data-gold-preset', prefs?.goldPreset || 'rose');
+        node.textContent = meta.badgeLabel;
+        node.title = meta.fullLabel || fallbackLabel || meta.badgeLabel;
+      } else {
+        node.classList?.remove?.('ag-pt-tier-badge', 'ag-plan-tier-badge');
+        node.removeAttribute?.('data-tier');
+        node.removeAttribute?.('data-tier-badge');
+        node.removeAttribute?.('data-plan-spec');
+        node.removeAttribute?.('data-platinum-preset');
+        node.removeAttribute?.('data-gold-preset');
+        if (fallbackLabel) node.textContent = fallbackLabel;
+      }
+    }
+
+    function syncProfileHeroTierPresentation(planStatusInput) {
+      if (disposed || !profileEl || !profileActive) return false;
+      const ledgerDeps = fetchedTokenHistoryCache && !deps.tokenData
+        ? { ...deps, tokenData: fetchedTokenHistoryCache }
+        : deps;
+      const ledger = resolveUnifiedLedgerSnapshot(ledgerDeps, {
+        dateRange: 'all',
+        source: profileSourceFilter,
+        accountScope: profileAccountScope
+      });
+      const { meta, prefs } = resolveProfileTierContext(ledger.account || null, planStatusInput);
+      const ringEl = profileEl.querySelector?.('[data-ag-ph-avatar-ring="true"]');
+      if (ringEl) {
+        const showRing = Boolean(meta && meta.isPaid);
+        ringEl.classList?.toggle?.('is-paid-ring', showRing);
+        ringEl.setAttribute?.('data-paid-ring', showRing ? 'true' : 'false');
+      }
+      const heroPill = profileEl.querySelector?.('[data-om-ph-hero-tier-badge="true"]')
+        || profileEl.querySelector?.('.ag-ph-handle .ag-ph-plan-pill');
+      if (heroPill && meta && !meta.unknown && meta.badgeLabel) {
+        applyProfileMetallicBadge(heroPill, meta, prefs, meta.fullLabel);
+      }
+      return true;
+    }
+
+    function renderProfilePlanPriceCard(copyText, opts = {}) {
+      const standalonePlanTab = Boolean(opts && opts.standalonePlanTab);
       const load = () => {
         try {
           return typeof deps.getPlanStatus === 'function' ? deps.getPlanStatus() : null;
@@ -7676,13 +8264,19 @@
         queueMicrotask(() => {
           if (!planEditorMount.isConnected) return;
           destroyProfilePlanEditor();
-          profilePlanEditorCtrl = deps.mountPlanEditor(planEditorMount);
+          profilePlanEditorCtrl = deps.mountPlanEditor(planEditorMount, { defaultExpanded: standalonePlanTab });
         });
         card.__agPlanEditorMount = planEditorMount;
       }
       card.setAttribute('data-plan-mode', model.priceMode);
       card.setAttribute('data-plan-tag', model.tagKey);
       if (model.tierKey) card.setAttribute('data-plan-tier', model.tierKey);
+      const tierCtx = resolveProfileTierContext(null, model.plan);
+      if (tierCtx.meta && !tierCtx.meta.unknown) {
+        card.setAttribute('data-tier', tierCtx.meta.visualTier);
+        card.setAttribute('data-platinum-preset', tierCtx.prefs.platinumPreset);
+        card.setAttribute('data-gold-preset', tierCtx.prefs.goldPreset);
+      }
 
       const hdr = doc.createElement('div');
       hdr.className = 'ag-ph-card-hdr';
@@ -7692,7 +8286,7 @@
       const planPill = doc.createElement('span');
       planPill.className = 'ag-ph-plan-pill';
       planPill.setAttribute('data-om-ph-plan-pill', 'true');
-      planPill.textContent = model.tierName;
+      applyProfileMetallicBadge(planPill, tierCtx.meta, tierCtx.prefs, model.tierName);
       titleWrap.appendChild(planPill);
       const toggle = doc.createElement('button');
       toggle.type = 'button';
@@ -7873,27 +8467,30 @@
      */
     function syncProfilePlanPriceCard() {
       if (disposed || !profileEl || !profileActive) return false;
-      const card = profileEl.querySelector?.('[data-om-ph-plan-price="true"]');
-      if (!card) return false;
-      const copyText = getInsightsCopy(lang);
       let planStatus = null;
       try {
         planStatus = typeof deps.getPlanStatus === 'function' ? deps.getPlanStatus() : null;
       } catch {
         planStatus = null;
       }
+      syncProfileHeroTierPresentation(planStatus);
+      const card = profileEl.querySelector?.('[data-om-ph-plan-price="true"]');
+      if (!card) return true;
+      const copyText = getInsightsCopy(lang);
       const model = buildPlanPriceModel(planStatus, copyText);
       card.setAttribute('data-plan-mode', model.priceMode);
       card.setAttribute('data-plan-tag', model.tagKey);
       if (model.tierKey) card.setAttribute('data-plan-tier', model.tierKey);
       else card.removeAttribute('data-plan-tier');
+      const tierCtx = resolveProfileTierContext(null, model.plan);
+      if (tierCtx.meta && !tierCtx.meta.unknown) {
+        card.setAttribute('data-tier', tierCtx.meta.visualTier);
+        card.setAttribute('data-platinum-preset', tierCtx.prefs.platinumPreset);
+        card.setAttribute('data-gold-preset', tierCtx.prefs.goldPreset);
+      }
 
       const pill = card.querySelector?.('[data-om-ph-plan-pill="true"]');
-      if (pill) pill.textContent = model.tierName;
-      const heroPill = profileEl.querySelector?.('.ag-ph-handle .ag-ph-plan-pill');
-      if (heroPill && model.tierName && !/^unknown$/i.test(model.tierName)) {
-        heroPill.textContent = model.tierName;
-      }
+      if (pill) applyProfileMetallicBadge(pill, tierCtx.meta, tierCtx.prefs, model.tierName);
 
       const priceVal = card.querySelector?.('[data-om-ph-plan-price-val="true"]');
       if (priceVal) {
@@ -8035,6 +8632,41 @@
         return;
       }
 
+      // 套餐设置子页就地增量更新：后台刷新时绝不销毁重建套餐编辑器门户与 3D 滚轮浮层
+      const existingPlanMount = profileSubtab === 'plan'
+        && prevSubtab === 'plan'
+        && prevLang === lang
+        && profilePlanEditorCtrl
+        && profileEl.querySelector?.('[data-om-ph-plan-price="true"]');
+      if (existingPlanMount) {
+        const coreUpdates = [
+          ['totalTokens', formatCompactCount(metrics.totalTokens)],
+          ['peakTokens', formatCompactCount(metrics.peakTokens)],
+          ['longestTask', metrics.longestTaskLabel],
+          ['longestStreak', `${metrics.longestStreakDays} ${copy.profileStreakUnit}`],
+          ['currentStreak', `${metrics.currentStreakDays} ${copy.profileStreakUnit}`]
+        ];
+        for (const [k, val] of coreUpdates) {
+          const valNode = profileEl.querySelector?.(`[data-stat-key="${k}"] .ag-ph-stat-val`);
+          if (valNode) valNode.textContent = val;
+        }
+        lastProfileRenderSig = [
+          lang,
+          profileSubtab,
+          profileSourceFilter,
+          profileAccountScope,
+          profileHeatmapRange,
+          profileHeatmapMode,
+          ledger.summary.totalTokens || 0,
+          ledger.summary.sessionCount || 0,
+          ledger.todayStr || '',
+          todayTokEarly || 0,
+          Object.keys(ledger.allDailyMap || {}).length
+        ].join('|');
+        syncProfilePlanPriceCard();
+        return;
+      }
+
       // 切离缓存子页或整页重绘：先卸掉上一轮挂上的主题下拉菜单、缓存记录表格与套餐设置，再按当前子页决定是否重新挂载
       closeThemedSelectMenu({ skipPendingRerender: true });
       destroyProfileCacheRecords();
@@ -8152,6 +8784,15 @@
         ? acc.profilePictureUrl.trim()
         : '';
 
+      const heroTierCtx = resolveProfileTierContext(acc);
+      const showPaidRing = Boolean(heroTierCtx.meta && heroTierCtx.meta.isPaid);
+      const avatarRing = doc.createElement('div');
+      avatarRing.className = `ag-ph-avatar-ring${showPaidRing ? ' is-paid-ring' : ''}`;
+      avatarRing.setAttribute('data-ag-ph-avatar-ring', 'true');
+      avatarRing.setAttribute('data-paid-ring', showPaidRing ? 'true' : 'false');
+      const avatarRingGap = doc.createElement('div');
+      avatarRingGap.className = 'ag-ph-avatar-ring-gap';
+
       const avatarBox = doc.createElement('div');
       avatarBox.className = 'ag-ph-avatar';
       avatarBox.setAttribute('data-ag-ph-avatar', 'true');
@@ -8165,6 +8806,9 @@
         avatarBox.style.background = 'linear-gradient(135deg, var(--ag-host-accent, var(--primary, #3274f6)), #2563eb)';
         avatarBox.textContent = (displayName[0] || 'A').toUpperCase();
       }
+      avatarRingGap.appendChild(avatarBox);
+      avatarRing.appendChild(avatarRingGap);
+
       const nameEl = doc.createElement('h1');
       nameEl.className = 'ag-ph-name';
       nameEl.textContent = displayName;
@@ -8173,13 +8817,22 @@
       const emailSpan = doc.createElement('span');
       emailSpan.textContent = displayEmail;
       handleEl.appendChild(emailSpan);
-      if (planLabel && !/^unknown$/i.test(planLabel)) {
-        const pill = doc.createElement('span');
+      const hasKnownTier = Boolean(heroTierCtx.meta && !heroTierCtx.meta.unknown && heroTierCtx.meta.badgeLabel);
+      if (hasKnownTier || (planLabel && !/^unknown$/i.test(planLabel))) {
+        const pill = doc.createElement('button');
+        pill.type = 'button';
         pill.className = 'ag-ph-plan-pill';
-        pill.textContent = planLabel;
+        pill.setAttribute('data-om-ph-hero-tier-badge', 'true');
+        applyProfileMetallicBadge(pill, heroTierCtx.meta, heroTierCtx.prefs, planLabel);
+        pill.addEventListener('click', () => {
+          if (profileSubtab !== 'plan') {
+            profileSubtab = 'plan';
+            renderProfileHome();
+          }
+        });
         handleEl.appendChild(pill);
       }
-      hero.appendChild(avatarBox);
+      hero.appendChild(avatarRing);
       hero.appendChild(nameEl);
       hero.appendChild(handleEl);
       shell.appendChild(hero);
@@ -8217,7 +8870,7 @@
       const subTabs = doc.createElement('div');
       subTabs.className = 'ag-ph-seg';
       subTabs.setAttribute('data-om-ph-subtabs', 'true');
-      for (const sk of ['tokens', 'models', 'cost', 'requests', 'cache']) {
+      for (const sk of ['tokens', 'models', 'cost', 'requests', 'cache', 'plan']) {
         const b = doc.createElement('button');
         b.type = 'button';
         b.className = 'ag-ph-seg-btn';
@@ -8407,6 +9060,12 @@
           rCard.appendChild(list);
         }
         shell.appendChild(rCard);
+      } else if (profileSubtab === 'plan') {
+        // 独立子页签「套餐设置」：完整承载套餐价格与 AI 订阅与额度详情大卡片（默认展开，无需二次折叠）
+        const planWrap = doc.createElement('div');
+        planWrap.setAttribute('data-om-ph-subview', 'plan');
+        planWrap.appendChild(renderProfilePlanPriceCard(copy, { standalonePlanTab: true }));
+        shell.appendChild(planWrap);
       } else {
         // ============================================================
         // 主子页：Token 统计（完整迁移 4–12 项）
@@ -8443,9 +9102,6 @@
           periodGrid.appendChild(pc);
         }
         shell.appendChild(periodGrid);
-
-        // 迁移项 (4)：套餐价格卡（真实订阅价：地区参考价矩阵 / 实付覆盖 / 0.9.3 价格口径还原）
-        shell.appendChild(renderProfilePlanPriceCard(copy));
 
         // 迁移项 (8)+(9)：Token 活动热力图（严格左起 + 5 档视图 + 全格点击锁定当日明细 + 5 档色阶自定义）
         const heatCard = doc.createElement('div');
@@ -8812,6 +9468,7 @@
     function hideFullPage(opts = {}) {
       pendingFullPageRerender = false;
       pendingProfileRerender = false;
+      destroyModelSpeedCompare();
       closeArchiveMenu({ skipPendingRerender: true });
       hideHoverTip();
       if (pageEl) {
@@ -8855,15 +9512,16 @@
     function openProfileHome(detail = null) {
       if (disposed || !doc || !profileEnabled) return { active: false, disabled: !profileEnabled };
       profileAccountScope = resolveProfileOpenAccountScope(detail);
-      const reqSubtab = String(detail?.subtab || '').trim();
-      if (reqSubtab === 'tokens' || reqSubtab === 'models' || reqSubtab === 'cost' || reqSubtab === 'requests' || reqSubtab === 'cache') {
+      const reqSubtabRaw = String(detail?.subtab || '').trim();
+      const reqSubtab = reqSubtabRaw === 'plan-settings' ? 'plan' : reqSubtabRaw;
+      if (reqSubtab === 'tokens' || reqSubtab === 'models' || reqSubtab === 'cost' || reqSubtab === 'requests' || reqSubtab === 'cache' || reqSubtab === 'plan') {
         profileSubtab = reqSubtab;
       }
       const section = detail?.section;
-      // 顶栏用量二级的「缓存记录」落到独立子页；费用编辑落到 tokens 主页
+      // 顶栏用量二级的「缓存记录」落到独立子页；套餐配置入口统一落到「套餐设置」独立子页
       if (section === 'cache') profileSubtab = 'cache';
-      if (section === 'plan-price') {
-        profileSubtab = 'tokens';
+      if (section === 'plan-price' || section === 'plan') {
+        profileSubtab = 'plan';
         if (detail?.expandPlanEditor !== false) profilePlanExpanded = true;
       }
       if (section === 'trend') profileHeatmapRange = 'week';
@@ -8988,6 +9646,11 @@
     const onOpenProfileHomeEvent = (ev) => {
       if (disposed) return;
       openProfileHome(ev?.detail || null);
+    };
+
+    const onPlanMaterialChangeEvent = () => {
+      if (disposed || !profileActive) return;
+      try { syncProfilePlanPriceCard(); } catch { }
     };
 
     const onOpenContextDetailsEvent = (ev) => {
@@ -9175,6 +9838,7 @@
       win?.addEventListener?.('resize', onWindowResize);
       win?.addEventListener?.('ag-open-profile-home', onOpenProfileHomeEvent);
       win?.addEventListener?.('ag-open-context-details', onOpenContextDetailsEvent);
+      win?.addEventListener?.('ag-plan-material-change', onPlanMaterialChangeEvent);
       registerGlobalViewsBridge();
     }
 
@@ -9380,6 +10044,7 @@
 
     function destroy() {
       disposed = true;
+      destroyModelSpeedCompare();
       try { pageCtrl.closePage({ viaNativeNav: true }); } catch { }
       try { closeProfileHome({ viaNativeNav: true }); } catch { }
       if (boundSidebarContainer) {
@@ -9397,6 +10062,7 @@
         win?.removeEventListener?.('resize', onWindowResize);
         win?.removeEventListener?.('ag-open-profile-home', onOpenProfileHomeEvent);
         win?.removeEventListener?.('ag-open-context-details', onOpenContextDetailsEvent);
+        win?.removeEventListener?.('ag-plan-material-change', onPlanMaterialChangeEvent);
         globalListenersBound = false;
       }
       try { (sidebarRowEl || sidebarBtnEl)?.remove?.(); } catch { }
@@ -9456,6 +10122,7 @@
       getButtonEl: () => sidebarBtnEl,
       getPageEl: () => pageEl,
       getProfilePageEl: () => profileEl,
+      getModelSpeedCompareCtrl: () => modelSpeedCompareCtrl,
       refreshProfileHome: () => {
         try {
           if (!profileActive) return;

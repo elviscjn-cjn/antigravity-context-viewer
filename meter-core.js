@@ -6423,11 +6423,24 @@
       } else if (matchedRegionPreset && effLookupSpecKey !== 'unknown') {
         const refObj = getRegionPlanReferencePrice(matchedRegionPreset, effLookupSpecKey);
         if (refObj.available && refObj.monthlyPrice !== null) {
-          actualPricePaid = Number(refObj.monthlyPrice);
-          isPriceEstimated = true;
-          priceSource = 'preset_region';
-          billingCycle = effectiveCustom?.billingCycle || '月付';
-          priceRangeNote = `${acquisitionSourceName} · 地区参考价 ${curSymbol}${actualPricePaid} · ${billingCycle}`;
+          const refBaseCurrency = String(refObj.currency || matchedRegionPreset.currency || 'USD').toUpperCase();
+          if (isManualCurrency && currency && refBaseCurrency && currency !== refBaseCurrency) {
+            const convertedAmt = convertCurrency(Number(refObj.monthlyPrice), refBaseCurrency, currency, matchedRegionPreset.id);
+            const zeroDec = /^(JPY|KRW|VND|IDR|CLP|COP|HUF|TWD|INR|NGN|PKR|ARS|KES)$/.test(currency);
+            actualPricePaid = (convertedAmt !== null && Number.isFinite(Number(convertedAmt)))
+              ? (zeroDec ? (Number(convertedAmt) >= 1000 ? Math.round(Number(convertedAmt) / 10) * 10 : Math.round(Number(convertedAmt))) : Number(Number(convertedAmt).toFixed(2)))
+              : Number(refObj.monthlyPrice);
+            isPriceEstimated = true;
+            priceSource = 'preset_converted';
+            billingCycle = effectiveCustom?.billingCycle || '月付';
+            priceRangeNote = `${acquisitionSourceName} · 独立币种折算 ${curSymbol}${actualPricePaid} · ${billingCycle}`;
+          } else {
+            actualPricePaid = Number(refObj.monthlyPrice);
+            isPriceEstimated = true;
+            priceSource = 'preset_region';
+            billingCycle = effectiveCustom?.billingCycle || '月付';
+            priceRangeNote = `${acquisitionSourceName} · 地区参考价 ${curSymbol}${actualPricePaid} · ${billingCycle}`;
+          }
         } else {
           actualPricePaid = null;
           isPriceEstimated = false;
@@ -6566,6 +6579,12 @@
         acquisition: effectiveCustom?.acquisitionSource ? 'custom' : 'default'
       },
       hasCustomSettings: Boolean(effectiveCustom && (normTierOverride || effectiveCustom.country || effectiveCustom.region || effectiveCustom.subscriptionRegion || effectiveCustom.currency || effectiveCustom.actualPricePaid !== undefined || effectiveCustom.customNote || effectiveCustom.acquisitionSource)),
+      planUiPrefs: {
+        priceAnim: ['slot', 'focus', 'count'].includes(effectiveCustom?.priceAnim) ? effectiveCustom.priceAnim : 'slot',
+        platinumPreset: ['warm18k', 'pt950', 'champagnePt'].includes(effectiveCustom?.platinumPreset) ? effectiveCustom.platinumPreset : 'warm18k',
+        goldPreset: ['rose', 'champagne', 'neon'].includes(effectiveCustom?.goldPreset) ? effectiveCustom.goldPreset : 'rose',
+        showDelta: effectiveCustom?.showDelta !== false
+      },
       pricingTableVerifiedDate: '2026-11',
       updatedAt: effectiveCustom?.updatedAt || rawLive?.updatedAt || new Date().toISOString()
     };

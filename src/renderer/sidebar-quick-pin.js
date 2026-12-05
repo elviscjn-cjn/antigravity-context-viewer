@@ -1,0 +1,501 @@
+/**
+ * Antigravity 左侧会话列表快捷置顶小图钉模块 (sidebar-quick-pin.js)
+ *
+ * 职责：
+ * 1. 监听左侧会话行 [data-testid="conversation-row-sidebar"]，在右侧动作区 .agy-row-actions
+ *    内归档按钮左侧插入小号 45° 倾斜图钉按钮，沿用宿主按钮尺寸与配色，显隐不导致长标题跳动。
+ * 2. 未置顶会话使用线框图钉（悬停或键盘焦点进入该行时显现）；已置顶会话常显填充图钉，
+ *    并与宿主 data-pinned 属性及原菜单状态双向实时同步。
+ * 3. 点击或键盘 Enter / Space 仅切换该会话的置顶状态，优先复用宿主 React Fiber 原生
+ *    conversation-pin-menu-item 置顶回调（带菜单兜底），绝不切换当前对话或清空输入框草稿。
+ */
+(function (rootScope) {
+  'use strict';
+
+  const QUICK_PIN_STYLE_ID = 'ag-sidebar-quick-pin-styles';
+  const QUICK_PIN_ATTR = 'data-ag-quick-pin';
+  const ROW_SELECTOR = '[data-testid="conversation-row-sidebar"]';
+  const ARCHIVE_BTN_SELECTOR = 'button[data-testid="conversation-archive-button"]';
+  const KEBAB_BTN_SELECTOR = 'button[data-testid="conversation-kebab"]';
+  const PIN_MENU_ITEM_TESTID = 'conversation-pin-menu-item';
+
+  const QUICK_PIN_COPY = Object.freeze({
+    'zh-CN': Object.freeze({ pin: '置顶会话', unpin: '取消置顶' }),
+    'zh-TW': Object.freeze({ pin: '置頂會話', unpin: '取消置頂' }),
+    en: Object.freeze({ pin: 'Pin conversation', unpin: 'Unpin conversation' })
+  });
+
+  // 45° 右上向左下倾斜线框图钉（未置顶态）
+  const PIN_OUTLINE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(45 12 12)"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></g></svg>';
+
+  // 45° 右上向左下倾斜填充图钉（已置顶态）
+  const PIN_FILLED_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(45 12 12)"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" fill="currentColor"/></g></svg>';
+
+  function resolveQuickPinCopy(lang, tFn) {
+    const raw = String(lang || 'zh-CN').trim();
+    const norm = raw.toLowerCase().startsWith('zh-tw') || raw.toLowerCase().startsWith('zh-hk')
+      ? 'zh-TW'
+      : (raw.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en');
+    const base = QUICK_PIN_COPY[norm] || QUICK_PIN_COPY.en;
+    if (typeof tFn === 'function') {
+      const pinTxt = tFn('sidebarQuickPin.pin');
+      const unpinTxt = tFn('sidebarQuickPin.unpin');
+      return {
+        pin: (pinTxt && pinTxt !== 'sidebarQuickPin.pin') ? String(pinTxt) : base.pin,
+        unpin: (unpinTxt && unpinTxt !== 'sidebarQuickPin.unpin') ? String(unpinTxt) : base.unpin
+      };
+    }
+    return { ...base };
+  }
+
+  function ensureQuickPinStyles(doc) {
+    if (!doc || !doc.head) return;
+    if (doc.getElementById(QUICK_PIN_STYLE_ID)) return;
+    const style = doc.createElement('style');
+    style.id = QUICK_PIN_STYLE_ID;
+    style.textContent = `
+      /* 键盘焦点进入任意会话行时，稳定展开行内动作区以便聚焦图钉 */
+      ${ROW_SELECTOR}:focus-within .agy-row-actions,
+      ${ROW_SELECTOR}:hover .agy-row-actions {
+        opacity: 1 !important;
+      }
+      /* 快捷图钉按钮沿用宿主 24x24 尺寸与前景色，显隐不影响标题容器宽度 */
+      button[${QUICK_PIN_ATTR}="true"] {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: color 120ms ease, background-color 120ms ease, opacity 120ms ease;
+      }
+      button[${QUICK_PIN_ATTR}="true"]:focus-visible {
+        outline: 1.5px solid var(--ring, currentColor);
+        outline-offset: -1.5px;
+      }
+      /* 已置顶会话：非悬停且无键盘焦点时仅常显填充图钉，归档与更多按钮无宽度占位，标题零跳动 */
+      ${ROW_SELECTOR}[data-pinned="true"] .agy-row-actions {
+        opacity: 1 !important;
+        padding-left: 16px;
+        background: linear-gradient(to right, transparent 0%, var(--row-bg, var(--sidebar, transparent)) 36%) !important;
+      }
+      ${ROW_SELECTOR}[data-pinned="true"]:not(:hover):not(:focus-within) .agy-row-actions > :not([${QUICK_PIN_ATTR}="true"]) {
+        width: 0 !important;
+        min-width: 0 !important;
+        max-width: 0 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        opacity: 0 !important;
+        overflow: hidden !important;
+        pointer-events: none !important;
+      }
+      ${ROW_SELECTOR}[data-pinned="true"]:not(:hover):not(:focus-within) .agy-row-actions {
+        gap: 0 !important;
+      }
+      ${ROW_SELECTOR}[data-pinned="true"]:not(:hover):not(:focus-within) .agy-shortcut-keycap {
+        opacity: 0 !important;
+        pointer-events: none !important;
+      }
+      ${ROW_SELECTOR}[data-pinned="true"] button[${QUICK_PIN_ATTR}="true"] {
+        opacity: 0.92;
+      }
+      ${ROW_SELECTOR}[data-pinned="true"]:hover button[${QUICK_PIN_ATTR}="true"],
+      ${ROW_SELECTOR}[data-pinned="true"]:focus-within button[${QUICK_PIN_ATTR}="true"] {
+        opacity: 1;
+      }
+    `;
+    doc.head.appendChild(style);
+  }
+
+  function removeQuickPinStyles(doc) {
+    try {
+      doc?.getElementById?.(QUICK_PIN_STYLE_ID)?.remove?.();
+    } catch { }
+  }
+
+  /**
+   * 沿 React Fiber 树查找宿主原生的「置顶此会话 / 取消置顶」菜单项（精确排除置顶整个项目）。
+   */
+  function findPinMenuItemFromFiber(row) {
+    if (!row || typeof row !== 'object') return null;
+    try {
+      const keys = Object.keys(row);
+      const fiberKey = keys.find((k) => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$'));
+      if (!fiberKey) return null;
+      let cur = row[fiberKey];
+      for (let depth = 0; depth < 14 && cur; depth += 1, cur = cur.return) {
+        const props = cur.memoizedProps || cur.pendingProps;
+        if (!props) continue;
+        let items = null;
+        if (typeof props.items === 'function') {
+          try { items = props.items(); } catch { items = null; }
+        } else if (Array.isArray(props.items)) {
+          items = props.items;
+        }
+        if (!Array.isArray(items) || items.length === 0) continue;
+        const pinItem = items.find((it) => {
+          if (!it || typeof it !== 'object' || typeof it.onClick !== 'function') return false;
+          if (it.testId === PIN_MENU_ITEM_TESTID) return true;
+          if (it.id === 'pin' && it.testId !== 'conversation-pin-workspace-menu-item') return true;
+          return false;
+        });
+        if (pinItem) return pinItem;
+      }
+    } catch { }
+    return null;
+  }
+
+  /**
+   * 触发宿主原生置顶动作：
+   * 1. 优先直接调用 React Fiber 菜单项的原生 onClick（零弹窗、零切会话、原生排序与持久化同步）。
+   * 2. 兜底路径：静默打开该行 kebab 菜单 -> 点击 conversation-pin-menu-item -> 确保关闭菜单。
+   */
+  function invokeNativePinAction(row, doc) {
+    if (!row) return { ok: false, method: 'none' };
+    const pinItem = findPinMenuItemFromFiber(row);
+    if (pinItem && typeof pinItem.onClick === 'function') {
+      pinItem.onClick();
+      return { ok: true, method: 'fiber' };
+    }
+
+    // 兜底：通过宿主三点菜单触发原生置顶项
+    const kebab = typeof row.querySelector === 'function' ? row.querySelector(KEBAB_BTN_SELECTOR) : null;
+    if (!kebab || !doc) return { ok: false, method: 'unavailable' };
+
+    try {
+      kebab.click();
+      const tryClickMenuItem = (attempt) => {
+        const menuItem = doc.querySelector?.(`[data-testid="${PIN_MENU_ITEM_TESTID}"]`);
+        if (menuItem && typeof menuItem.click === 'function') {
+          menuItem.click();
+          return true;
+        }
+        if (attempt < 6) {
+          setTimeout(() => tryClickMenuItem(attempt + 1), 30);
+        }
+        return false;
+      };
+      if (!tryClickMenuItem(0)) {
+        setTimeout(() => tryClickMenuItem(1), 20);
+      }
+      return { ok: true, method: 'kebab-fallback' };
+    } catch {
+      return { ok: false, method: 'error' };
+    }
+  }
+
+  function isRowPinned(row) {
+    return String(row?.getAttribute?.('data-pinned') || '').toLowerCase() === 'true';
+  }
+
+  function resolveRowActionsContainer(row) {
+    if (!row || typeof row.querySelector !== 'function') return null;
+    const explicit = row.querySelector('.agy-row-actions');
+    if (explicit) return explicit;
+    const arch = row.querySelector(ARCHIVE_BTN_SELECTOR);
+    if (arch?.parentElement) return arch.parentElement;
+    const kebab = row.querySelector(KEBAB_BTN_SELECTOR);
+    if (kebab?.parentElement) return kebab.parentElement;
+    return null;
+  }
+
+  function resolvePinButtonClassName(actionsEl) {
+    const refBtn = actionsEl?.querySelector?.(ARCHIVE_BTN_SELECTOR) || actionsEl?.querySelector?.(KEBAB_BTN_SELECTOR);
+    if (refBtn && typeof refBtn.className === 'string' && refBtn.className.trim()) {
+      return `${refBtn.className.trim()} ag-quick-pin-btn`;
+    }
+    return 'agy-button agy-button-icon inline-flex items-center font-medium transition-colors select-none outline-none cursor-pointer justify-center bg-transparent text-muted-foreground hover:text-foreground hover:bg-secondary focus-visible:text-foreground focus-visible:bg-secondary h-6 w-6 shrink-0 rounded-md ag-quick-pin-btn';
+  }
+
+  function createSidebarQuickPinController(options = {}) {
+    const doc = options.document || (typeof document !== 'undefined' ? document : null);
+    const win = options.window || (typeof window !== 'undefined' ? window : null);
+    const getT = typeof options.getT === 'function' ? options.getT : (() => options.t || null);
+    const invokePinImpl = typeof options.invokeNativePinAction === 'function'
+      ? options.invokeNativePinAction
+      : invokeNativePinAction;
+
+    let currentLang = options.lang || 'zh-CN';
+    let started = false;
+    let disposed = false;
+    let observer = null;
+    let scanTimer = null;
+    let lastToggleAt = 0;
+    let lastToggleKey = '';
+    const debounceMs = Number.isFinite(Number(options.debounceMs)) ? Math.max(0, Number(options.debounceMs)) : 120;
+    const mutationListeners = new Set();
+
+    function notifyMutationListeners(rows) {
+      if (mutationListeners.size === 0) return;
+      for (const fn of Array.from(mutationListeners)) {
+        try { fn(rows); } catch { }
+      }
+    }
+
+    function addMutationListener(fn) {
+      if (typeof fn === 'function') mutationListeners.add(fn);
+      return () => mutationListeners.delete(fn);
+    }
+
+    function removeMutationListener(fn) {
+      mutationListeners.delete(fn);
+    }
+
+    function syncPinButtonState(btn, row) {
+      if (!btn || !row) return;
+      const pinned = isRowPinned(row);
+      const copy = resolveQuickPinCopy(currentLang, getT());
+      const label = pinned ? copy.unpin : copy.pin;
+      const nextState = pinned ? 'true' : 'false';
+      const prevState = btn.getAttribute('data-pinned-state');
+      if (prevState !== nextState || !btn.innerHTML) {
+        btn.setAttribute('data-pinned-state', nextState);
+        btn.setAttribute('aria-pressed', nextState);
+        btn.innerHTML = pinned ? PIN_FILLED_SVG : PIN_OUTLINE_SVG;
+      }
+      if (btn.getAttribute('aria-label') !== label) {
+        btn.setAttribute('aria-label', label);
+      }
+      if (btn.getAttribute('title') !== label) {
+        btn.setAttribute('title', label);
+      }
+      const cascadeId = row.getAttribute('data-cascade-id') || '';
+      if (cascadeId && btn.getAttribute('data-cascade-id') !== cascadeId) {
+        btn.setAttribute('data-cascade-id', cascadeId);
+      }
+    }
+
+    function handleTogglePin(ev, fallbackRow, btn) {
+      if (ev) {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        ev.stopImmediatePropagation?.();
+      }
+      const row = (typeof btn?.closest === 'function' ? btn.closest(ROW_SELECTOR) : null) || fallbackRow;
+      if (!row) return;
+      const now = Date.now();
+      const toggleKey = `${row.getAttribute?.('data-cascade-id') || ''}:${isRowPinned(row) ? '1' : '0'}`;
+      if (debounceMs > 0 && toggleKey === lastToggleKey && (now - lastToggleAt) < debounceMs) return;
+      lastToggleAt = now;
+      lastToggleKey = toggleKey;
+
+      const prevActive = doc?.activeElement || null;
+      const wasInComposer = Boolean(
+        prevActive &&
+        (prevActive.getAttribute?.('data-lexical-editor') === 'true' ||
+          prevActive.getAttribute?.('contenteditable') === 'true' ||
+          prevActive.tagName === 'TEXTAREA')
+      );
+
+      const res = invokePinImpl(row, doc);
+      if (res && res.ok) {
+        // 同步刷新一次按钮状态，同时依赖宿主更新 data-pinned 后的 MutationObserver 二次校准
+        setTimeout(() => {
+          if (!disposed) {
+            syncAllRows();
+            if (wasInComposer && prevActive && prevActive.isConnected && doc?.activeElement !== prevActive) {
+              try { prevActive.focus?.({ preventScroll: true }); } catch { }
+            }
+          }
+        }, 60);
+      }
+    }
+
+    function ensurePinButtonForRow(row) {
+      if (!row || !doc) return null;
+      const actionsEl = resolveRowActionsContainer(row);
+      if (!actionsEl) return null;
+
+      let btn = actionsEl.querySelector?.(`button[${QUICK_PIN_ATTR}="true"]`) || null;
+      const archiveBtn = actionsEl.querySelector?.(ARCHIVE_BTN_SELECTOR) || null;
+      const kebabBtn = actionsEl.querySelector?.(KEBAB_BTN_SELECTOR) || null;
+
+      if (!btn) {
+        btn = doc.createElement('button');
+        btn.type = 'button';
+        btn.tabIndex = 0;
+        btn.className = resolvePinButtonClassName(actionsEl);
+        btn.setAttribute(QUICK_PIN_ATTR, 'true');
+        btn.setAttribute('data-testid', 'ag-conversation-quick-pin-button');
+        btn.setAttribute('data-no-drag', '');
+
+        // 阻止鼠标按下冒泡到会话行或触发链接导航，并避免鼠标点击抢走输入框焦点
+        const stopMouse = (e) => {
+          e.stopPropagation?.();
+          e.preventDefault?.();
+        };
+        btn.addEventListener('mousedown', stopMouse);
+        btn.addEventListener('pointerdown', stopMouse);
+        btn.addEventListener('click', (e) => handleTogglePin(e, row, btn));
+        btn.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+            handleTogglePin(e, row, btn);
+          }
+        });
+      }
+
+      // 保证位置：若有归档按钮，始终排在归档左侧；否则排在 kebab 左侧或最前
+      const anchor = archiveBtn || kebabBtn || actionsEl.firstElementChild || null;
+      if (anchor && anchor !== btn && btn.nextElementSibling !== anchor) {
+        actionsEl.insertBefore(btn, anchor);
+      } else if (!anchor && btn.parentElement !== actionsEl) {
+        actionsEl.appendChild(btn);
+      }
+
+      syncPinButtonState(btn, row);
+      return btn;
+    }
+
+    function syncAllRows() {
+      if (disposed || !doc || typeof doc.querySelectorAll !== 'function') return 0;
+      const rows = Array.from(doc.querySelectorAll(ROW_SELECTOR) || []);
+      let mounted = 0;
+      for (const row of rows) {
+        if (ensurePinButtonForRow(row)) mounted += 1;
+      }
+      notifyMutationListeners(rows);
+      return mounted;
+    }
+
+    function scheduleSync() {
+      if (disposed || scanTimer) return;
+      scanTimer = setTimeout(() => {
+        scanTimer = null;
+        if (!disposed) syncAllRows();
+      }, 40);
+    }
+
+    function isSelfOwnedMutationNode(node) {
+      if (!node || typeof node.getAttribute !== 'function') return false;
+      return node.getAttribute(QUICK_PIN_ATTR) === 'true'
+        || Boolean(node.getAttribute('data-ag-sidebar-status'))
+        || Boolean(node.getAttribute('data-ag-sidebar-filter'));
+    }
+
+    function isRelevantSidebarMutation(m) {
+      if (!m || m.type !== 'childList') return false;
+      const target = m.target;
+      if (target && typeof target.closest === 'function') {
+        if (target.closest('#ag-context-meter, [data-ag-ws-owned="true"], [data-testid="conversation-view"]')) {
+          return false;
+        }
+      }
+      const added = Array.from(m.addedNodes || []);
+      const removed = Array.from(m.removedNodes || []);
+      const onlySelf = added.every(isSelfOwnedMutationNode) && removed.every(isSelfOwnedMutationNode);
+      if (onlySelf) return false;
+      for (const n of added) {
+        if (!n || n.nodeType !== 1) continue;
+        if (n.getAttribute?.('data-testid') === 'conversation-row-sidebar' || n.querySelector?.(ROW_SELECTOR)) {
+          return true;
+        }
+      }
+      for (const n of removed) {
+        if (!n || n.nodeType !== 1) continue;
+        if (n.getAttribute?.('data-testid') === 'conversation-row-sidebar' || n.querySelector?.(ROW_SELECTOR)) {
+          return true;
+        }
+      }
+      if (target?.getAttribute?.('data-testid') === 'conversation-row-sidebar' || target?.closest?.(ROW_SELECTOR)) {
+        return true;
+      }
+      return false;
+    }
+
+    function start() {
+      if (started || !doc) return;
+      disposed = false;
+      started = true;
+      ensureQuickPinStyles(doc);
+      syncAllRows();
+
+      const MO = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (MO && doc.body) {
+        observer = new MO((mutations) => {
+          if (disposed) return;
+          let needsScan = false;
+          for (const m of mutations) {
+            if (m.type === 'attributes' && m.attributeName === 'data-pinned') {
+              const row = m.target;
+              if (row && row.getAttribute?.('data-testid') === 'conversation-row-sidebar') {
+                ensurePinButtonForRow(row);
+              }
+              continue;
+            }
+            if (isRelevantSidebarMutation(m)) {
+              needsScan = true;
+            }
+          }
+          if (needsScan) scheduleSync();
+        });
+        try {
+          observer.observe(doc.body, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['data-pinned']
+          });
+        } catch { }
+      }
+    }
+
+    function setLang(nextLang) {
+      if (!nextLang) return;
+      currentLang = String(nextLang);
+      if (!disposed && started) syncAllRows();
+    }
+
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      started = false;
+      if (scanTimer) {
+        clearTimeout(scanTimer);
+        scanTimer = null;
+      }
+      try { observer?.disconnect?.(); } catch { }
+      observer = null;
+      if (doc && typeof doc.querySelectorAll === 'function') {
+        const btns = Array.from(doc.querySelectorAll(`button[${QUICK_PIN_ATTR}="true"]`) || []);
+        for (const b of btns) {
+          try { b.remove?.(); } catch { }
+        }
+      }
+      removeQuickPinStyles(doc);
+    }
+
+    return {
+      start,
+      syncAllRows,
+      setLang,
+      addMutationListener,
+      removeMutationListener,
+      dispose
+    };
+  }
+
+  const exported = {
+    QUICK_PIN_STYLE_ID,
+    QUICK_PIN_ATTR,
+    QUICK_PIN_COPY,
+    PIN_OUTLINE_SVG,
+    PIN_FILLED_SVG,
+    resolveQuickPinCopy,
+    findPinMenuItemFromFiber,
+    invokeNativePinAction,
+    createSidebarQuickPinController
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = exported;
+  }
+  if (rootScope && typeof rootScope === 'object') {
+    rootScope.AGSidebarQuickPin = exported;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));

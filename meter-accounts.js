@@ -413,6 +413,7 @@ const AUTO_SWITCH_QUOTA_TARGETS = Object.freeze([
   Object.freeze({ targetKey: 'shared_3p_pool:5h', poolKey: 'shared_3p_pool', windowKey: '5h' }),
   Object.freeze({ targetKey: 'shared_3p_pool:7d', poolKey: 'shared_3p_pool', windowKey: '7d' })
 ]);
+const AUTO_SWITCH_TARGET_ORDER = Object.freeze(AUTO_SWITCH_QUOTA_TARGETS.map(t => t.targetKey));
 const AUTO_SWITCH_FLOAT_EPS = 1e-9;
 
 /**
@@ -431,11 +432,140 @@ function validateAutoSwitchQuotaTarget(poolKey, windowKey) {
   return { valid: false, targetKey: '', poolKey: pk, windowKey: wk, reason: 'legacy_rule_needs_migration' };
 }
 
+/**
+ * 规范化多条件监控目标数组；未提供 targets 时自动从旧版 poolKey + windowKey 无损迁移为单元素数组。
+ * @param {Array<string|Object>|undefined} rawTargets
+ * @param {string} [fallbackPoolKey]
+ * @param {string} [fallbackWindowKey]
+ * @returns {string[]}
+ */
+function normalizeAutoSwitchTargets(rawTargets, fallbackPoolKey, fallbackWindowKey) {
+  const validSet = new Set();
+  if (Array.isArray(rawTargets)) {
+    for (const item of rawTargets) {
+      let pk = '';
+      let wk = '';
+      if (typeof item === 'string') {
+        const clean = item.trim();
+        const sep = clean.indexOf(':');
+        if (sep > 0) {
+          pk = clean.slice(0, sep).trim();
+          wk = clean.slice(sep + 1).trim().toLowerCase();
+        }
+      } else if (item && typeof item === 'object') {
+        if (typeof item.targetKey === 'string' && item.targetKey.includes(':')) {
+          const clean = item.targetKey.trim();
+          const sep = clean.indexOf(':');
+          pk = clean.slice(0, sep).trim();
+          wk = clean.slice(sep + 1).trim().toLowerCase();
+        } else {
+          pk = String(item.poolKey || '').trim();
+          wk = String(item.windowKey || '').trim().toLowerCase();
+        }
+      }
+      const checked = validateAutoSwitchQuotaTarget(pk, wk);
+      if (checked.valid) validSet.add(checked.targetKey);
+    }
+    return AUTO_SWITCH_TARGET_ORDER.filter(k => validSet.has(k));
+  }
+  const legacy = validateAutoSwitchQuotaTarget(fallbackPoolKey, fallbackWindowKey);
+  return legacy.valid ? [legacy.targetKey] : [];
+}
+
+/**
+ * 将规范化后的 targetKey 解析为结构化 { targetKey, poolKey, windowKey }
+ */
+function parseAutoSwitchTargetKey(targetKey) {
+  const clean = String(targetKey || '').trim();
+  const sep = clean.indexOf(':');
+  if (sep <= 0) return null;
+  const checked = validateAutoSwitchQuotaTarget(clean.slice(0, sep), clean.slice(sep + 1));
+  return checked.valid ? { targetKey: checked.targetKey, poolKey: checked.poolKey, windowKey: checked.windowKey } : null;
+}
+
+/**
+ * 生成自动切号规则一致性签名（覆盖多条件 targets、阈值口径、自动重启开关与候选池），供全链路防竞态校验共用。
+ */
+function buildAutoSwitchRuleSignature(cfg = {}) {
+  const targets = normalizeAutoSwitchTargets(cfg?.targets, cfg?.poolKey, cfg?.windowKey);
+  const first = targets.length ? parseAutoSwitchTargetKey(targets[0]) : null;
+  return JSON.stringify({
+    targets,
+    poolKey: first ? first.poolKey : String(cfg?.poolKey || '').trim(),
+    windowKey: first ? first.windowKey : String(cfg?.windowKey || '').trim().toLowerCase(),
+    metricMode: String(cfg?.metricMode || 'remaining_pct'),
+    thresholdPct: cfg?.thresholdPct ?? null,
+    autoRestartClient: cfg?.autoRestartClient !== false,
+    candidates: Array.isArray(cfg?.candidates)
+      ? cfg.candidates.map(e => String(e || '').trim().toLowerCase()).filter(Boolean)
+      : []
+  });
+}
+
+/**
+ * 为自动切号重启阻断原因生成清晰的人话说明与一行解决指引。
+ */
+function describeAutoSwitchRestartBlockedReason(reason, meta = {}) {
+  const r = String(reason || '').trim();
+  if (r === 'live_mode_cannot_auto_restart') {
+    return {
+      reason: r,
+      title: '未运行免改盘常驻守护进程，无法自动重启客户端',
+      guidance: '当前在免改盘模式下未检测到运行中的 watch --persistent 守护进程，请手动重启客户端或先运行守护命令开启受控自动重启。',
+      commandHint: 'node cli.js watch --persistent'
+    };
+  }
+  if (r === 'generation_in_progress') {
+    return {
+      reason: r,
+      title: '当前正在生成回答，已延后切号与重启',
+      guidance: '为避免中断当前生成内容，已延后自动切号，待本次回答结束后将自动继续。',
+      commandHint: ''
+    };
+  }
+  if (r === 'unsaved_draft_present') {
+    const isComposer = meta?.draftKind === 'composer' || meta?.hasComposerDraft === true;
+    return {
+      reason: r,
+      title: isComposer ? '聊天输入框存在未发送草稿，已延后切号与重启' : '检测到未发送草稿或未保存规则，已延后切号与重启',
+      guidance: isComposer ? '请先发送或清空聊天输入框内容，清空后将自动继续切号与重启。' : '请先发送/清空输入框草稿并保存切号规则，随后将自动继续。',
+      commandHint: ''
+    };
+  }
+  if (r === 'multi_window_open') {
+    const cnt = Number.isFinite(Number(meta?.openWindowCount)) && Number(meta.openWindowCount) > 1
+      ? Number(meta.openWindowCount)
+      : null;
+    return {
+      reason: r,
+      title: cnt ? `当前打开了 ${cnt} 个客户端窗口，已延后自动重启` : '当前打开了多个客户端窗口，已延后自动重启',
+      guidance: '为避免多窗口状态丢失，请关闭多余窗口仅保留一个窗口后，切号与自动重启将自动继续。',
+      commandHint: ''
+    };
+  }
+  if (r === 'auto_restart_disabled_by_user') {
+    return {
+      reason: r,
+      title: '已关闭「切号后自动重启客户端」开关',
+      guidance: '新账号凭据已写入，请手动完全退出并重新打开 Antigravity 客户端生效，或在切号设置中重新开启自动重启开关。',
+      commandHint: ''
+    };
+  }
+  return {
+    reason: r || 'client_restart_requires_idle_window',
+    title: '当前窗口不满足自动重启安全条件，已延后重启',
+    guidance: '请确保仅保留单个空闲窗口并无正在生成的回答，或手动重启客户端生效。',
+    commandHint: ''
+  };
+}
+
 const DEFAULT_AUTO_SWITCH_CONFIG = Object.freeze({
   enabled: false,
   metricMode: 'remaining_pct', // 'remaining_pct' | 'used_pct'
   poolKey: 'shared_gemini_main',
   windowKey: '5h', // '5h' | '7d'
+  targets: Object.freeze(['shared_gemini_main:5h']),
+  autoRestartClient: true,
   thresholdPct: 10,
   debounceSec: 15,
   cooldownSec: 180,
@@ -2957,12 +3087,35 @@ function createAccountsManager(options = {}) {
     if (inferredActiveEmail && deletedAccounts[inferredActiveEmail]) {
       inferredActiveEmail = null;
     }
+    const rawAutoSwitch = (raw.autoSwitch && typeof raw.autoSwitch === 'object') ? raw.autoSwitch : {};
+    const mergedAutoSwitch = {
+      ...DEFAULT_AUTO_SWITCH_CONFIG,
+      ...rawAutoSwitch,
+      autoRestartClient: rawAutoSwitch.autoRestartClient !== false
+    };
+    const hasExplicitLegacyPair = rawAutoSwitch.poolKey !== undefined || rawAutoSwitch.windowKey !== undefined;
+    const legacyPairCheck = hasExplicitLegacyPair
+      ? validateAutoSwitchQuotaTarget(mergedAutoSwitch.poolKey, mergedAutoSwitch.windowKey)
+      : { valid: true };
+    const migratedTargets = (!legacyPairCheck.valid)
+      ? []
+      : (Array.isArray(rawAutoSwitch.targets)
+        ? normalizeAutoSwitchTargets(rawAutoSwitch.targets)
+        : normalizeAutoSwitchTargets(undefined, mergedAutoSwitch.poolKey, mergedAutoSwitch.windowKey));
+    mergedAutoSwitch.targets = migratedTargets;
+    if (migratedTargets.length > 0) {
+      const firstParsed = parseAutoSwitchTargetKey(migratedTargets[0]);
+      if (firstParsed) {
+        mergedAutoSwitch.poolKey = firstParsed.poolKey;
+        mergedAutoSwitch.windowKey = firstParsed.windowKey;
+      }
+    }
     const loaded = {
       version: 1,
       activeAccountEmail: inferredActiveEmail || null,
       accounts: normalizedAccounts,
       deletedAccounts,
-      autoSwitch: { ...DEFAULT_AUTO_SWITCH_CONFIG, ...(raw.autoSwitch || {}) },
+      autoSwitch: mergedAutoSwitch,
       autoSwitchStatus: {
         state: raw.autoSwitch?.enabled ? 'watching' : 'disabled',
         lastCheckAtMs: null,
@@ -3445,6 +3598,10 @@ function createAccountsManager(options = {}) {
               credential: {},
               lastUsedAtMs: Date.now()
             });
+            dirty = true;
+          }
+          // Issue #201：自动探测录入或活跃同步时，若当前账号仍缺少 refreshToken，尝试从本机客户端凭据安全补存（严格同源邮箱校验）
+          if (tryHydrateActiveAccountCredentialFromClient(store, resolved, null, 'detect_active').hydrated) {
             dirty = true;
           }
         }
@@ -5066,6 +5223,8 @@ function createAccountsManager(options = {}) {
           credential: {}
         });
       }
+      // Issue #201：同步宿主活跃账号配额时若该账号缺少可切换凭据，安全尝试从客户端同源凭据补存
+      tryHydrateActiveAccountCredentialFromClient(store, clean, null, 'sync_active_quota');
       const prevSnap = rec.quotaSnapshot || null;
       const prevAtMs = rec.lastQuotaUpdatedAtMs || null;
       recordQuotaComparisonSample(store, clean, prevSnap, prevAtMs, hostQuotaResult.snapshot, nowMs, {
@@ -5355,48 +5514,155 @@ function createAccountsManager(options = {}) {
     return null;
   }
 
+  /**
+   * 尝试为指定活跃账号从本机客户端凭据中提取并补存 refreshToken。
+   * 严格走 extractCredentialFromSnapshot 同源邮箱核验，绝不跨号串存；记录脱敏诊断（不含令牌）。
+   */
+  function tryHydrateActiveAccountCredentialFromClient(store, email, existingSnap = null, stage = 'auto_detect') {
+    const clean = normalizeEmail(email || '');
+    if (!store || !clean) return { hydrated: false, reason: 'invalid_email' };
+    const rec = store.accounts?.[clean];
+    if (!rec) return { hydrated: false, reason: 'account_not_found' };
+    if (rec.credential?.refreshToken) return { hydrated: false, alreadyHasToken: true };
+    try {
+      const snap = existingSnap || (typeof credStore?.captureSnapshot === 'function' ? credStore.captureSnapshot() : null);
+      if (!snap) return { hydrated: false, reason: 'snapshot_unavailable' };
+      const preserved = extractCredentialFromSnapshot(snap, clean);
+      if (!preserved?.refreshToken || preserved.email !== clean) {
+        return { hydrated: false, reason: 'no_verified_same_source_token' };
+      }
+      rec.credential = {
+        accessToken: preserved.accessToken || rec.credential?.accessToken || '',
+        refreshToken: preserved.refreshToken,
+        expiresAt: preserved.expiresAt || rec.credential?.expiresAt || null,
+        idToken: preserved.idToken || rec.credential?.idToken || ''
+      };
+      if (!rec.oauthClientKey) rec.oauthClientKey = 'antigravity_default';
+      rec.authInvalid = false;
+      rec.authError = null;
+      recordDiag(store, {
+        action: 'account_credential_sync',
+        stage: `${stage}_credential_hydrated`,
+        errorCode: null,
+        ok: true,
+        message: `${maskEmail(clean)} 已从本机客户端同源凭据 (${preserved.source}) 自动补存可切换授权`
+      });
+      return { hydrated: true, source: preserved.source };
+    } catch {
+      return { hydrated: false, reason: 'hydrate_error' };
+    }
+  }
+
+  /**
+   * 统一记录切号前置校验及中断失败的脱敏诊断（写 oauth_diagnostics.jsonl + store.lastDiagnostics + autoSwitchStatus.lastError），
+   * 严禁出现任何明文令牌。
+   */
+  function recordSwitchDiagnostic(storeRef, {
+    stage = 'preflight',
+    reason = 'switch_failed',
+    error = '',
+    trigger = 'manual',
+    fromEmail = '',
+    targetEmail = '',
+    ok = false,
+    atMs = Date.now(),
+    persistLastError = true
+  } = {}) {
+    try {
+      const st = storeRef || loadStore();
+      const fromDisp = fromEmail ? maskEmail(fromEmail) : 'none';
+      const toDisp = targetEmail ? maskEmail(targetEmail) : 'unknown';
+      const msg = `[${trigger}] ${fromDisp} -> ${toDisp} | ${reason}: ${error || reason}`;
+      const entry = recordDiag(st, {
+        at: new Date(atMs).toISOString(),
+        action: 'account_switch',
+        stage: String(stage || 'preflight'),
+        errorCode: String(reason || 'switch_failed'),
+        ok: Boolean(ok),
+        message: msg
+      });
+      if (!ok && persistLastError && st && st.autoSwitchStatus && !st.autoSwitchStatus.lastResult?.restartPending) {
+        st.autoSwitchStatus.lastError = sanitizeDiagnosticErrorText(error || reason).slice(0, 300);
+        saveStore(st);
+      } else if (st && storeRef) {
+        saveStore(st);
+      }
+      return entry;
+    } catch {
+      return null;
+    }
+  }
+
   // =========================================================================
   // 真实客户端切号执行引擎 + 生效校验 + 失败回滚
   // =========================================================================
 
   async function switchActiveAccount(targetEmail, opts = {}) {
+    const triggerMode = String(opts.trigger || 'manual');
     const cleanTarget = normalizeEmail(targetEmail);
-    if (!cleanTarget) return { ok: false, error: '目标账号邮箱无效' };
-    if (inFlightSwitch) return { ok: false, error: '已有切号任务正在执行，请勿并发触发', busy: true };
+    if (!cleanTarget) {
+      const errMsg = '目标账号邮箱无效';
+      const diag = recordSwitchDiagnostic(null, { stage: 'preflight_validate', reason: 'invalid_target_email', error: errMsg, trigger: triggerMode });
+      return { ok: false, reason: 'invalid_target_email', error: errMsg, diagnostic: diag };
+    }
+    if (inFlightSwitch) {
+      const errMsg = '已有切号任务正在执行，请勿并发触发';
+      const diag = recordSwitchDiagnostic(null, { stage: 'preflight_concurrency', reason: 'concurrent_in_flight', error: errMsg, trigger: triggerMode, targetEmail: cleanTarget });
+      return { ok: false, reason: 'concurrent_in_flight', error: errMsg, busy: true, diagnostic: diag };
+    }
 
     const execSwitch = async () => {
       const callNowMs = Number.isFinite(Number(opts.nowMs)) ? Number(opts.nowMs) : Date.now();
       const store = loadStore();
+      const currentActive = store.activeAccountEmail || '';
       const targetRec = store.accounts[cleanTarget];
       const pending = store.autoSwitchStatus.lastResult;
       if (pending?.restartPending && !pending?.manualRestartRequired && callNowMs - pending.atMs < 120000) {
-        return { ok: false, busy: true, error: '正在等待客户端重启后验证账号切换' };
+        const errMsg = '正在等待客户端重启后验证账号切换';
+        const diag = recordSwitchDiagnostic(store, { stage: 'preflight_restart_pending', reason: 'restart_pending', error: errMsg, trigger: triggerMode, fromEmail: currentActive, targetEmail: cleanTarget, atMs: callNowMs, persistLastError: false });
+        return { ok: false, busy: true, reason: 'restart_pending', error: errMsg, diagnostic: diag };
       }
-      if (!targetRec) return { ok: false, error: `未在多账号列表中找到 ${cleanTarget}` };
+      if (!targetRec) {
+        const errMsg = `未在多账号列表中找到 ${cleanTarget}`;
+        const diag = recordSwitchDiagnostic(store, { stage: 'preflight_target', reason: 'account_not_found', error: errMsg, trigger: triggerMode, fromEmail: currentActive, targetEmail: cleanTarget, atMs: callNowMs });
+        return { ok: false, reason: 'account_not_found', error: errMsg, diagnostic: diag };
+      }
       if (targetRec.suspended) {
+        const errMsg = `${maskEmail(cleanTarget)} 已被标记停用，请先前往官方支持页核实账号状态`;
+        const diag = recordSwitchDiagnostic(store, { stage: 'preflight_target', reason: 'account_suspended', error: errMsg, trigger: triggerMode, fromEmail: currentActive, targetEmail: cleanTarget, atMs: callNowMs });
         return {
           ok: false,
           suspended: true,
+          reason: 'account_suspended',
           supportUrl: GOOGLE_ANTIGRAVITY_SUPPORT_URL,
-          error: `${maskEmail(cleanTarget)} 已被标记停用，请先前往官方支持页核实账号状态`
+          error: errMsg,
+          diagnostic: diag
         };
       }
       if (!targetRec.credential?.refreshToken) {
+        const errMsg = `${maskEmail(cleanTarget)} 缺少可切换凭据，请点击「立即重新授权」登录 Google，或先在客户端退出后重新登录`;
+        const diag = recordSwitchDiagnostic(store, { stage: 'preflight_credential', reason: 'missing_target_refresh_token', error: errMsg, trigger: triggerMode, fromEmail: currentActive, targetEmail: cleanTarget, atMs: callNowMs });
         return {
           ok: false,
           email: cleanTarget,
+          reason: 'missing_target_refresh_token',
           needsNativeReauth: true,
           needsReauth: true,
-          error: `${maskEmail(cleanTarget)} 缺少可切换凭据，请点击「立即重新授权」登录 Google，或先在客户端退出后重新登录`
+          error: errMsg,
+          diagnostic: diag
         };
       }
       if (targetRec.authInvalid) {
+        const errMsg = `${maskEmail(cleanTarget)} 登录授权已失效，请重新完成 Google 登录授权后再切换`;
+        const diag = recordSwitchDiagnostic(store, { stage: 'preflight_credential', reason: 'target_auth_invalid', error: errMsg, trigger: triggerMode, fromEmail: currentActive, targetEmail: cleanTarget, atMs: callNowMs });
         return {
           ok: false,
           email: cleanTarget,
+          reason: 'target_auth_invalid',
           authInvalid: true,
           needsReauth: true,
-          error: `${maskEmail(cleanTarget)} 登录授权已失效，请重新完成 Google 登录授权后再切换`
+          error: errMsg,
+          diagnostic: diag
         };
       }
 
@@ -5405,11 +5671,14 @@ function createAccountsManager(options = {}) {
         try {
           const busyInfo = await checkHostBusyFn();
           if (busyInfo?.isGenerating) {
+            const errMsg = '检测到当前会话仍在生成中，为避免静默中断已延后切换（请等待本轮生成完成或手动强制切换）。';
+            const diag = recordSwitchDiagnostic(store, { stage: 'preflight_busy', reason: 'generation_in_progress', error: errMsg, trigger: triggerMode, fromEmail: currentActive, targetEmail: cleanTarget, atMs: callNowMs });
             return {
               ok: false,
               deferred: true,
               reason: 'generation_in_progress',
-              error: '检测到当前会话仍在生成中，为避免静默中断已延后切换（请等待本轮生成完成或手动强制切换）。'
+              error: errMsg,
+              diagnostic: diag
             };
           }
         } catch { }
@@ -5417,7 +5686,9 @@ function createAccountsManager(options = {}) {
 
     const lock = acquireSimpleLock(switchLockPath, 25000);
     if (!lock.ok) {
-      return { ok: false, error: '另一 Antigravity 窗口正在执行切号，本窗口已跳过以防并发冲突', busy: true, locked: true };
+      const errMsg = '另一 Antigravity 窗口正在执行切号，本窗口已跳过以防并发冲突';
+      const diag = recordSwitchDiagnostic(store, { stage: 'preflight_lock', reason: 'switch_lock_busy', error: errMsg, trigger: triggerMode, fromEmail: currentActive, targetEmail: cleanTarget, atMs: callNowMs });
+      return { ok: false, reason: 'switch_lock_busy', error: errMsg, busy: true, locked: true, diagnostic: diag };
     }
 
       let preSnap = null;
@@ -5510,6 +5781,7 @@ function createAccountsManager(options = {}) {
         // 4b. 若切换前活跃账号尚未保存 refreshToken（例如仅 client_auto_detected 入列），
         //     在覆盖系统凭据前从 preSnap 自动补存原账号凭据（严格校验邮箱与 Token 归属），避免切走后无法切回
         const normPrevActive = normalizeEmail(preActiveEmail || '');
+        let previousAccountUnrecoverable = false;
         if (normPrevActive && normPrevActive !== cleanTarget) {
           try {
             const preserveStore = loadStore();
@@ -5530,7 +5802,47 @@ function createAccountsManager(options = {}) {
                 if (!prevRec.oauthClientKey) prevRec.oauthClientKey = 'antigravity_default';
                 prevRec.authInvalid = false;
                 prevRec.authError = null;
+                recordDiag(preserveStore, {
+                  at: new Date(callNowMs).toISOString(),
+                  action: 'account_switch',
+                  stage: 'preserve_active_credential_hydrated',
+                  errorCode: null,
+                  ok: true,
+                  message: `[${triggerMode}] 切出前已从 ${preserved.source} 自动补存 ${maskEmail(normPrevActive)} 的可切换授权`
+                });
                 saveStore(preserveStore);
+              } else {
+                previousAccountUnrecoverable = true;
+                const warnMsg = `当前账号 ${maskEmail(normPrevActive)} 未保存可切换凭据，且无法从本机客户端确认同源授权，切出后将无法直接快捷切回，需先通过官方登录重新授权`;
+                const diag = recordSwitchDiagnostic(preserveStore, {
+                  stage: triggerMode === 'auto' ? 'auto_switch_active_unrecoverable' : 'preserve_active_credential_unavailable',
+                  reason: 'active_account_missing_credential',
+                  error: warnMsg,
+                  trigger: triggerMode,
+                  fromEmail: normPrevActive,
+                  targetEmail: cleanTarget,
+                  atMs: callNowMs,
+                  persistLastError: triggerMode !== 'auto'
+                });
+                if (
+                  opts.warnIfActiveUnrecoverable === true &&
+                  triggerMode !== 'auto' &&
+                  opts.confirmSwitchWithoutBackup !== true
+                ) {
+                  return {
+                    ok: false,
+                    requiresConfirm: true,
+                    abortedBeforeWrite: true,
+                    reason: 'active_account_missing_credential',
+                    fromEmail: normPrevActive,
+                    fromEmailMasked: maskEmail(normPrevActive),
+                    targetEmail: cleanTarget,
+                    targetEmailMasked: maskEmail(cleanTarget),
+                    needsReauth: true,
+                    error: warnMsg,
+                    diagnostic: diag
+                  };
+                }
               }
             }
           } catch { }
@@ -5648,17 +5960,41 @@ function createAccountsManager(options = {}) {
           return { ok: true, restartPending: true, verifiedEffective: false, message: '已准备切换账号，正在重启客户端' };
         }
         if (opts.requiresClientRestart) {
-            if (opts.allowManualRestartPending && !String(opts.trigger || '').startsWith('auto')) {
-              const isDeferAutoRestart = Boolean(opts.deferRestart && opts.canAutoRestart);
+            const allowManualAutoSwitch = Boolean(opts.allowManualRestartPending && opts.manualRestartByUserConfig === true);
+            if (opts.allowManualRestartPending && (allowManualAutoSwitch || !String(opts.trigger || '').startsWith('auto'))) {
+              const isDeferAutoRestart = Boolean(!allowManualAutoSwitch && opts.deferRestart && opts.canAutoRestart);
               const pendingStore = loadStore();
+              const nowPendingMs = Number.isFinite(Number(opts.nowMs)) ? Number(opts.nowMs) : Date.now();
+              if (allowManualAutoSwitch && pendingStore.autoSwitch?.enabled) {
+                const blockedDesc = describeAutoSwitchRestartBlockedReason('auto_restart_disabled_by_user', {});
+                pendingStore.autoSwitchStatus.state = 'manual_restart_required';
+                pendingStore.autoSwitchStatus.lastSwitchAtMs = nowPendingMs;
+                pendingStore.autoSwitchStatus.blockedReason = 'auto_restart_disabled_by_user';
+                pendingStore.autoSwitchStatus.blockedMeta = {
+                  targets: opts.switchContext?.targets || pendingStore.autoSwitch.targets || [],
+                  triggeredTargets: opts.switchContext?.triggeredTargets || [],
+                  toEmail: cleanTarget,
+                  targetEmailMasked: maskEmail(cleanTarget),
+                  autoRestartClient: false,
+                  title: blockedDesc.title,
+                  guidance: blockedDesc.guidance,
+                  commandHint: blockedDesc.commandHint
+                };
+              }
               pendingStore.autoSwitchStatus.lastResult = {
-                ok: false,
+                ok: true,
                 restartPending: true,
                 manualRestartRequired: !isDeferAutoRestart,
+                autoRestartDisabledByUser: Boolean(opts.manualRestartByUserConfig),
                 fromEmail: preActiveEmail,
                 toEmail: cleanTarget,
                 targetEmailMasked: maskEmail(cleanTarget),
-                atMs: Date.now(),
+                noticeId: opts.switchContext?.noticeId || `as_man_${nowPendingMs}`,
+                poolKey: opts.switchContext?.poolKey || null,
+                windowKey: opts.switchContext?.windowKey || null,
+                targets: opts.switchContext?.targets || null,
+                triggeredTargets: opts.switchContext?.triggeredTargets || null,
+                atMs: nowPendingMs,
                 pid: process.pid,
                 trigger: opts.trigger || 'manual'
               };
@@ -5669,14 +6005,18 @@ function createAccountsManager(options = {}) {
                 restartPending: true,
                 pendingRestart: true,
                 deferRestart: isDeferAutoRestart,
-                canAutoRestart: Boolean(opts.canAutoRestart),
+                canAutoRestart: Boolean(!allowManualAutoSwitch && opts.canAutoRestart),
                 manualRestartRequired: !isDeferAutoRestart,
+                autoRestartDisabledByUser: Boolean(opts.manualRestartByUserConfig),
+                blockedRestartReason: opts.manualRestartByUserConfig ? 'auto_restart_disabled_by_user' : (opts.blockedRestartReason || undefined),
                 targetEmail: cleanTarget,
                 targetEmailMasked: maskEmail(cleanTarget),
                 verifiedEffective: false,
                 message: isDeferAutoRestart
                   ? '已写入目标账号凭据，即将重启客户端生效'
-                  : '已写入目标账号凭据，请手动完全退出并重启 Antigravity 客户端后生效'
+                  : (opts.manualRestartByUserConfig
+                    ? '已写入目标账号凭据，因已关闭自动重启开关，请手动退出并重启 Antigravity 客户端生效'
+                    : '已写入目标账号凭据，请手动完全退出并重启 Antigravity 客户端后生效')
               };
             }
             const rb = credStore.restoreSnapshot(preSnap);
@@ -5884,12 +6224,35 @@ function createAccountsManager(options = {}) {
       const store = loadStore();
       const prev = store.autoSwitch || DEFAULT_AUTO_SWITCH_CONFIG;
       const prevEnabled = Boolean(prev.enabled);
+      const prevTargets = normalizeAutoSwitchTargets(prev.targets, prev.poolKey, prev.windowKey);
+      const hasExplicitTargets = Array.isArray(patch.targets);
+      const hasLegacyPoolOrWin = patch.poolKey !== undefined || patch.windowKey !== undefined;
+
+      let nextPoolKey = patch.poolKey ? String(patch.poolKey).trim() : prev.poolKey;
+      let nextWindowKey = ['primary', '5h', '7d', '24h'].includes(patch.windowKey) ? patch.windowKey : prev.windowKey;
+      let nextTargets = prevTargets;
+      if (hasExplicitTargets) {
+        nextTargets = normalizeAutoSwitchTargets(patch.targets);
+        if (nextTargets.length > 0) {
+          const first = parseAutoSwitchTargetKey(nextTargets[0]);
+          if (first) {
+            nextPoolKey = first.poolKey;
+            nextWindowKey = first.windowKey;
+          }
+        }
+      } else if (hasLegacyPoolOrWin) {
+        const legacyCheck = validateAutoSwitchQuotaTarget(nextPoolKey, nextWindowKey);
+        nextTargets = legacyCheck.valid ? [legacyCheck.targetKey] : [];
+      }
+
       const next = {
         ...prev,
         enabled: patch.enabled !== undefined ? Boolean(patch.enabled) : prev.enabled,
         metricMode: patch.metricMode === 'used_pct' ? 'used_pct' : (patch.metricMode === 'remaining_pct' ? 'remaining_pct' : prev.metricMode),
-        poolKey: patch.poolKey ? String(patch.poolKey).trim() : prev.poolKey,
-        windowKey: ['primary', '5h', '7d', '24h'].includes(patch.windowKey) ? patch.windowKey : prev.windowKey,
+        poolKey: nextPoolKey,
+        windowKey: nextWindowKey,
+        targets: nextTargets,
+        autoRestartClient: patch.autoRestartClient !== undefined ? Boolean(patch.autoRestartClient) : (prev.autoRestartClient !== false),
         thresholdPct: patch.thresholdPct !== undefined && Number.isFinite(Number(patch.thresholdPct)) ? Math.max(1, Math.min(95, Number(patch.thresholdPct))) : prev.thresholdPct,
         debounceSec: patch.debounceSec !== undefined && Number.isFinite(Number(patch.debounceSec)) ? Math.max(0, Math.min(300, Number(patch.debounceSec))) : prev.debounceSec,
         cooldownSec: patch.cooldownSec !== undefined && Number.isFinite(Number(patch.cooldownSec)) ? Math.max(10, Math.min(3600, Number(patch.cooldownSec))) : prev.cooldownSec,
@@ -5899,37 +6262,37 @@ function createAccountsManager(options = {}) {
           ? Array.from(new Set(patch.candidates.map(normalizeEmail).filter(Boolean)))
           : prev.candidates
       };
-      const targetCheck = validateAutoSwitchQuotaTarget(next.poolKey, next.windowKey);
-      if (next.enabled && !targetCheck.valid) {
-        // 保留原有配置与候选账号，但阻止旧规则进入监控状态
+
+      const hasValidTargets = next.targets.length > 0;
+      if (next.enabled && !hasValidTargets) {
+        const emptyFromMulti = hasExplicitTargets && patch.targets.length === 0;
+        const reason = emptyFromMulti ? 'no_targets_selected' : 'legacy_rule_needs_migration';
         store.autoSwitchStatus = {
           ...(store.autoSwitchStatus || {}),
           state: 'blocked_legacy_rule',
-          blockedReason: 'legacy_rule_needs_migration',
-          blockedMeta: { poolKey: next.poolKey, windowKey: next.windowKey },
-          needsRuleMigration: true
+          blockedReason: reason,
+          blockedMeta: { poolKey: next.poolKey, windowKey: next.windowKey, targets: next.targets },
+          needsRuleMigration: !emptyFromMulti
         };
         debounceState.clear();
         saveStore(store);
         return {
           ok: false,
-          reason: 'legacy_rule_needs_migration',
-          error: '当前规则使用了旧版监控池或未指定周期，请先从四项具体监控额度中选择一项并保存',
+          reason,
+          error: emptyFromMulti
+            ? '请至少勾选一项监控额度（Gemini 5H/7D 或 Claude / GPT 5H/7D）后再开启自动切号'
+            : '当前规则使用了旧版监控池或未指定周期，请先从四项具体监控额度中勾选至少一项并保存',
           autoSwitch: store.autoSwitch,
           autoSwitchStatus: store.autoSwitchStatus
         };
       }
-      const ruleChanged = prev.poolKey !== next.poolKey
-        || prev.windowKey !== next.windowKey
-        || prev.metricMode !== next.metricMode
-        || prev.thresholdPct !== next.thresholdPct
-        || JSON.stringify(prev.candidates || []) !== JSON.stringify(next.candidates || []);
+      const ruleChanged = buildAutoSwitchRuleSignature(prev) !== buildAutoSwitchRuleSignature(next);
       store.autoSwitch = next;
       if (!next.enabled) {
         store.autoSwitchStatus.state = 'disabled';
         store.autoSwitchStatus.blockedReason = null;
         store.autoSwitchStatus.blockedMeta = null;
-        store.autoSwitchStatus.needsRuleMigration = !targetCheck.valid;
+        store.autoSwitchStatus.needsRuleMigration = !hasValidTargets;
         debounceState.clear();
       } else if (!prevEnabled || ruleChanged || store.autoSwitchStatus.state === 'blocked_legacy_rule') {
         store.autoSwitchStatus.state = 'watching';
@@ -6125,8 +6488,16 @@ function createAccountsManager(options = {}) {
     const maxStaleMs = Number.isFinite(Number(opts.maxStaleMs)) ? Number(opts.maxStaleMs) : 5 * 60 * 1000;
     const enforceMaxAge = Boolean(opts.enforceMaxAge);
     const activeEmail = normalizeEmail(opts.activeEmail || '');
-    const poolKey = cfg?.poolKey || 'shared_gemini_main';
-    const windowKey = String(cfg?.windowKey || '5h').trim().toLowerCase();
+    const normalizedTargets = normalizeAutoSwitchTargets(cfg?.targets, cfg?.poolKey, cfg?.windowKey);
+    const parsedTargets = normalizedTargets.length > 0
+      ? normalizedTargets.map(parseAutoSwitchTargetKey).filter(Boolean)
+      : [{
+        targetKey: `${cfg?.poolKey || 'shared_gemini_main'}:${String(cfg?.windowKey || '5h').trim().toLowerCase()}`,
+        poolKey: cfg?.poolKey || 'shared_gemini_main',
+        windowKey: String(cfg?.windowKey || '5h').trim().toLowerCase()
+      }];
+    const poolKey = parsedTargets[0].poolKey;
+    const windowKey = parsedTargets[0].windowKey;
     const metricMode = cfg?.metricMode || 'remaining_pct';
     const thresholdPct = Number.isFinite(Number(cfg?.thresholdPct)) ? Number(cfg.thresholdPct) : 10;
 
@@ -6172,36 +6543,75 @@ function createAccountsManager(options = {}) {
         reauthEmails.push(ce);
         continue;
       }
-      const cMetric = inspectPoolMetric(cRec.quotaSnapshot, poolKey, windowKey, {
-        nowMs,
-        assumeResetWhenExpired: opts.assumeResetWhenExpired !== false,
-        recordedAtMs: cRec.lastQuotaUpdatedAtMs || cRec.quotaSnapshot?.fetchedAtMs || null
-      });
-      if (!cMetric.ok) {
+      // 多条件候选筛选（AND）：候选账号必须所有已勾选目标都存在可用窗口且全部未达阈值，防止切过去立刻连环再切
+      const targetMetrics = [];
+      let anyMissing = false;
+      let anyAssumedReset = false;
+      let anyStillLow = false;
+      let minRemPct = Infinity;
+      let sumRemPct = 0;
+      let maxUsedPct = -Infinity;
+      for (const tgt of parsedTargets) {
+        const cMetric = inspectPoolMetric(cRec.quotaSnapshot, tgt.poolKey, tgt.windowKey, {
+          nowMs,
+          assumeResetWhenExpired: opts.assumeResetWhenExpired !== false,
+          recordedAtMs: cRec.lastQuotaUpdatedAtMs || cRec.quotaSnapshot?.fetchedAtMs || null
+        });
+        if (!cMetric.ok) {
+          anyMissing = true;
+          targetMetrics.push({ targetKey: tgt.targetKey, ok: false, reason: cMetric.reason || 'target_window_unavailable' });
+          continue;
+        }
+        if (cMetric.assumedReset) anyAssumedReset = true;
+        const cRem = cMetric.pct;
+        const cUsed = Number.isFinite(cMetric.usedPct) ? cMetric.usedPct : (100 - cRem);
+        const cLow = metricMode === 'used_pct'
+          ? (cUsed + AUTO_SWITCH_FLOAT_EPS >= thresholdPct)
+          : (cRem - AUTO_SWITCH_FLOAT_EPS <= thresholdPct);
+        if (cLow) anyStillLow = true;
+        if (cRem < minRemPct) minRemPct = cRem;
+        if (cUsed > maxUsedPct) maxUsedPct = cUsed;
+        sumRemPct += cRem;
+        targetMetrics.push({
+          targetKey: tgt.targetKey,
+          ok: true,
+          remainingPct: cRem,
+          usedPct: cUsed,
+          assumedReset: Boolean(cMetric.assumedReset),
+          belowThreshold: cLow
+        });
+      }
+      if (anyMissing) {
         missingWindowEmails.push(ce);
         continue;
       }
       const cAgeMs = cRec.lastQuotaUpdatedAtMs ? (nowMs - cRec.lastQuotaUpdatedAtMs) : Infinity;
-      if (cRec.lastQuotaError || (!cMetric.assumedReset && enforceMaxAge && cAgeMs > maxStaleMs)) {
+      const allAssumedReset = targetMetrics.length > 0 && targetMetrics.every(m => m.assumedReset);
+      if (cRec.lastQuotaError || (!allAssumedReset && enforceMaxAge && cAgeMs > maxStaleMs)) {
         staleOrErrorEmails.push(ce);
         continue;
       }
-      const cRem = cMetric.pct;
-      const cUsed = Number.isFinite(cMetric.usedPct) ? cMetric.usedPct : (100 - cRem);
-      const cStillLow = metricMode === 'used_pct'
-        ? (cUsed + AUTO_SWITCH_FLOAT_EPS >= thresholdPct)
-        : (cRem - AUTO_SWITCH_FLOAT_EPS <= thresholdPct);
-      if (cStillLow) {
+      if (anyStillLow) {
         belowThresholdEmails.push(ce);
         continue;
       }
-      eligible.push({ email: ce, remainingPct: cRem, usedPct: cUsed, assumedReset: Boolean(cMetric.assumedReset) });
+      const avgRemPct = targetMetrics.length > 0 ? (sumRemPct / targetMetrics.length) : minRemPct;
+      eligible.push({
+        email: ce,
+        remainingPct: minRemPct,
+        minRemainingPct: minRemPct,
+        avgRemainingPct: avgRemPct,
+        usedPct: maxUsedPct,
+        assumedReset: anyAssumedReset,
+        targetMetrics
+      });
     }
 
     const nonSuspendedCount = configuredEmails.length - suspendedEmails.length;
     return {
       poolKey,
       windowKey,
+      targets: parsedTargets.map(t => t.targetKey),
       configuredEmails,
       configuredCount: configuredEmails.length,
       nonSuspendedCount,
@@ -6284,12 +6694,13 @@ function createAccountsManager(options = {}) {
     }
     st.lastCheckAtMs = nowMs;
 
-    // 0. 校验是否为合法的四项具体监控额度；旧规则保留配置但不允许自动评估
-    const targetCheck = validateAutoSwitchQuotaTarget(cfg.poolKey, cfg.windowKey);
-    if (!targetCheck.valid) {
+    // 0. 校验是否为合法的四项具体监控额度组合；旧规则保留配置但不允许自动评估
+    const activeTargets = normalizeAutoSwitchTargets(cfg.targets, cfg.poolKey, cfg.windowKey);
+    const parsedTargets = activeTargets.map(parseAutoSwitchTargetKey).filter(Boolean);
+    if (parsedTargets.length === 0) {
       st.state = 'blocked_legacy_rule';
       st.blockedReason = 'legacy_rule_needs_migration';
-      st.blockedMeta = { poolKey: cfg.poolKey, windowKey: cfg.windowKey };
+      st.blockedMeta = { poolKey: cfg.poolKey, windowKey: cfg.windowKey, targets: activeTargets };
       st.needsRuleMigration = true;
       debounceState.clear();
       logAutoSwitchDiag(store, st.state, { poolKey: cfg.poolKey, windowKey: cfg.windowKey, reason: st.blockedReason, ok: false, nowMs });
@@ -6321,41 +6732,94 @@ function createAccountsManager(options = {}) {
       return { ok: true, action: 'blocked', reason: st.blockedReason, state: st.state };
     }
 
-        const metric = inspectPoolMetric(activeSnapshot, cfg.poolKey, cfg.windowKey);
-        if (!metric.ok) {
+        // 多条件评估（OR）：检查全部已选监控目标，任一目标达到阈值即触发切号
+        const targetMetrics = [];
+        const triggeredMetrics = [];
+        let firstUnavailable = null;
+        for (const tgt of parsedTargets) {
+          const m = inspectPoolMetric(activeSnapshot, tgt.poolKey, tgt.windowKey);
+          if (!m.ok) {
+            if (!firstUnavailable) firstUnavailable = { ...tgt, reason: m.reason || 'target_pool_missing_in_snapshot' };
+            targetMetrics.push({
+              targetKey: tgt.targetKey,
+              poolKey: tgt.poolKey,
+              windowKey: tgt.windowKey,
+              ok: false,
+              reason: m.reason || 'target_pool_missing_in_snapshot',
+              triggered: false
+            });
+            continue;
+          }
+          const tRem = m.pct;
+          const tUsed = Number.isFinite(m.usedPct) ? m.usedPct : (100 - tRem);
+          const isHit = cfg.metricMode === 'used_pct'
+            ? (tUsed + AUTO_SWITCH_FLOAT_EPS >= cfg.thresholdPct)
+            : (tRem - AUTO_SWITCH_FLOAT_EPS <= cfg.thresholdPct);
+          const entry = {
+            targetKey: tgt.targetKey,
+            poolKey: tgt.poolKey,
+            windowKey: tgt.windowKey,
+            ok: true,
+            remPct: tRem,
+            usedPct: tUsed,
+            displayRemPct: Math.round(tRem),
+            displayUsedPct: Math.round(tUsed),
+            triggered: isHit
+          };
+          targetMetrics.push(entry);
+          if (isHit) triggeredMetrics.push(entry);
+        }
+
+        const availableMetrics = targetMetrics.filter(m => m.ok);
+        if (availableMetrics.length === 0) {
+          const miss = firstUnavailable || { poolKey: parsedTargets[0].poolKey, windowKey: parsedTargets[0].windowKey, reason: 'target_pool_missing_in_snapshot' };
           st.state = 'blocked_missing_pool';
-          st.blockedReason = metric.reason || 'target_pool_missing_in_snapshot';
-          st.blockedMeta = { poolKey: cfg.poolKey, windowKey: cfg.windowKey, reason: st.blockedReason };
-          logAutoSwitchDiag(store, st.state, { poolKey: cfg.poolKey, windowKey: cfg.windowKey, reason: st.blockedReason, ok: false, nowMs });
+          st.blockedReason = miss.reason || 'target_pool_missing_in_snapshot';
+          st.blockedMeta = { poolKey: miss.poolKey, windowKey: miss.windowKey, targets: activeTargets, targetMetrics, reason: st.blockedReason };
+          logAutoSwitchDiag(store, st.state, { poolKey: miss.poolKey, windowKey: miss.windowKey, targets: activeTargets, reason: st.blockedReason, ok: false, nowMs });
           saveStore(store);
           return { ok: true, action: 'blocked', reason: st.blockedReason, state: st.state, blockedMeta: st.blockedMeta };
         }
-        const remPct = metric.pct;
-        const usedPct = Number.isFinite(metric.usedPct) ? metric.usedPct : (100 - remPct);
 
-        const dbKey = `${activeEmail}|${cfg.poolKey}|${cfg.windowKey}`;
-        // 用精确浮点百分比判断，等于阈值触发，显示取整不提前触发
-        const triggered = cfg.metricMode === 'used_pct'
-          ? (usedPct + AUTO_SWITCH_FLOAT_EPS >= cfg.thresholdPct)
-          : (remPct - AUTO_SWITCH_FLOAT_EPS <= cfg.thresholdPct);
+        const dbKey = `${activeEmail}|${activeTargets.join(',')}`;
+        const triggered = triggeredMetrics.length > 0;
         if (!triggered) {
-          // 额度重置或滚动恢复回到安全线以上：准确清理当前规则键并恢复 watching
+          // 全部已选监控目标均在安全线以上：清理防抖并恢复 watching
           debounceState.delete(dbKey);
           st.state = 'watching';
           st.blockedReason = null;
           st.blockedMeta = null;
           saveStore(store);
-          return { ok: true, action: 'ok_above_threshold', remainingPct: remPct, usedPct, state: 'watching' };
+          const lowestMetric = availableMetrics.reduce((a, b) => (b.remPct < a.remPct ? b : a), availableMetrics[0]);
+          return {
+            ok: true,
+            action: 'ok_above_threshold',
+            remainingPct: lowestMetric.remPct,
+            usedPct: lowestMetric.usedPct,
+            targets: activeTargets,
+            targetMetrics,
+            state: 'watching'
+          };
         }
+
+        // 选择最先/最严重命中的目标作为主触发项展示
+        const primaryTriggered = cfg.metricMode === 'used_pct'
+          ? triggeredMetrics.reduce((a, b) => (b.usedPct > a.usedPct ? b : a), triggeredMetrics[0])
+          : triggeredMetrics.reduce((a, b) => (b.remPct < a.remPct ? b : a), triggeredMetrics[0]);
+        const remPct = primaryTriggered.remPct;
+        const usedPct = primaryTriggered.usedPct;
+        const triggeredTargetKeys = triggeredMetrics.map(m => m.targetKey);
+        const trigPoolKey = primaryTriggered.poolKey;
+        const trigWindowKey = primaryTriggered.windowKey;
 
         // 2. 冷却保护（优先检查，避免刚切完号又再次进入防抖）
         if (st.lastSwitchAtMs && (nowMs - st.lastSwitchAtMs) < cfg.cooldownSec * 1000) {
           st.state = 'cooldown';
           st.blockedReason = null;
           st.blockedMeta = null;
-          logAutoSwitchDiag(store, 'cooldown', { poolKey: cfg.poolKey, windowKey: cfg.windowKey, remPct, thresholdPct: cfg.thresholdPct, nowMs });
+          logAutoSwitchDiag(store, 'cooldown', { poolKey: trigPoolKey, windowKey: trigWindowKey, targets: activeTargets, triggeredTargets: triggeredTargetKeys, remPct, thresholdPct: cfg.thresholdPct, nowMs });
           saveStore(store);
-          return { ok: true, action: 'cooldown', retryInSec: Math.ceil((st.lastSwitchAtMs + cfg.cooldownSec * 1000 - nowMs) / 1000), state: 'cooldown' };
+          return { ok: true, action: 'cooldown', retryInSec: Math.ceil((st.lastSwitchAtMs + cfg.cooldownSec * 1000 - nowMs) / 1000), triggeredTargets: triggeredTargetKeys, state: 'cooldown' };
         }
 
         // 3. 防抖保护（默认 15s）
@@ -6366,36 +6830,38 @@ function createAccountsManager(options = {}) {
             st.state = 'pending_debounce';
             st.blockedReason = null;
             st.blockedMeta = null;
-            logAutoSwitchDiag(store, 'pending_debounce', { poolKey: cfg.poolKey, windowKey: cfg.windowKey, remPct, thresholdPct: cfg.thresholdPct, nowMs });
+            logAutoSwitchDiag(store, 'pending_debounce', { poolKey: trigPoolKey, windowKey: trigWindowKey, targets: activeTargets, triggeredTargets: triggeredTargetKeys, remPct, thresholdPct: cfg.thresholdPct, nowMs });
             saveStore(store);
-            return { ok: true, action: 'pending_debounce', state: st.state, remainingPct: remPct, retryInSec: cfg.debounceSec };
+            return { ok: true, action: 'pending_debounce', state: st.state, remainingPct: remPct, triggeredTargets: triggeredTargetKeys, retryInSec: cfg.debounceSec };
           }
         } else if ((nowMs - dbEntry.firstSeenMs) < cfg.debounceSec * 1000) {
           const retryInSec = Math.max(1, Math.ceil((dbEntry.firstSeenMs + cfg.debounceSec * 1000 - nowMs) / 1000));
           st.state = 'pending_debounce';
           st.blockedReason = null;
           st.blockedMeta = null;
-          logAutoSwitchDiag(store, 'pending_debounce', { poolKey: cfg.poolKey, windowKey: cfg.windowKey, remPct, thresholdPct: cfg.thresholdPct, nowMs });
+          logAutoSwitchDiag(store, 'pending_debounce', { poolKey: trigPoolKey, windowKey: trigWindowKey, targets: activeTargets, triggeredTargets: triggeredTargetKeys, remPct, thresholdPct: cfg.thresholdPct, nowMs });
           saveStore(store);
-          return { ok: true, action: 'pending_debounce', state: st.state, remainingPct: remPct, retryInSec };
+          return { ok: true, action: 'pending_debounce', state: st.state, remainingPct: remPct, triggeredTargets: triggeredTargetKeys, retryInSec };
         }
 
         // 4. 若当前正在生成或有未保存规则草稿，不静默中断，等待安全时机
         if (ctx.isGenerating && cfg.waitUntilIdle) {
+          const desc = describeAutoSwitchRestartBlockedReason('generation_in_progress');
           st.state = 'waiting_idle';
           st.blockedReason = 'generation_in_progress';
-          st.blockedMeta = { poolKey: cfg.poolKey, windowKey: cfg.windowKey };
-          logAutoSwitchDiag(store, 'waiting_idle', { poolKey: cfg.poolKey, windowKey: cfg.windowKey, remPct, thresholdPct: cfg.thresholdPct, reason: st.blockedReason, nowMs });
+          st.blockedMeta = { poolKey: trigPoolKey, windowKey: trigWindowKey, targets: activeTargets, triggeredTargets: triggeredTargetKeys, title: desc.title, guidance: desc.guidance, commandHint: desc.commandHint };
+          logAutoSwitchDiag(store, 'waiting_idle', { poolKey: trigPoolKey, windowKey: trigWindowKey, targets: activeTargets, triggeredTargets: triggeredTargetKeys, remPct, thresholdPct: cfg.thresholdPct, reason: st.blockedReason, guidance: desc.guidance, nowMs });
           saveStore(store);
-          return { ok: true, action: 'waiting_idle', state: 'waiting_idle', reason: 'generation_in_progress' };
+          return { ok: true, action: 'waiting_idle', state: 'waiting_idle', reason: 'generation_in_progress', blockedMeta: st.blockedMeta };
         }
         if (ctx.hasUnsavedDraft) {
+          const desc = describeAutoSwitchRestartBlockedReason('unsaved_draft_present', { hasComposerDraft: ctx.hasComposerDraft === true });
           st.state = 'waiting_idle';
           st.blockedReason = 'unsaved_draft_present';
-          st.blockedMeta = { poolKey: cfg.poolKey, windowKey: cfg.windowKey };
-          logAutoSwitchDiag(store, 'waiting_idle', { poolKey: cfg.poolKey, windowKey: cfg.windowKey, remPct, thresholdPct: cfg.thresholdPct, reason: st.blockedReason, nowMs });
+          st.blockedMeta = { poolKey: trigPoolKey, windowKey: trigWindowKey, targets: activeTargets, triggeredTargets: triggeredTargetKeys, hasComposerDraft: ctx.hasComposerDraft === true, title: desc.title, guidance: desc.guidance, commandHint: desc.commandHint };
+          logAutoSwitchDiag(store, 'waiting_idle', { poolKey: trigPoolKey, windowKey: trigWindowKey, targets: activeTargets, triggeredTargets: triggeredTargetKeys, remPct, thresholdPct: cfg.thresholdPct, reason: st.blockedReason, guidance: desc.guidance, nowMs });
           saveStore(store);
-          return { ok: true, action: 'waiting_idle', state: 'waiting_idle', reason: 'unsaved_draft_present' };
+          return { ok: true, action: 'waiting_idle', state: 'waiting_idle', reason: 'unsaved_draft_present', blockedMeta: st.blockedMeta };
         }
 
         // 5. 筛选候选目标账号（已过重置点按已重置处理；开启直查时后续若拉到新数据会以新数据为准）
@@ -6416,8 +6882,10 @@ function createAccountsManager(options = {}) {
           st.state = 'alert_only';
           st.blockedReason = 'consumer_auto_switch_disabled';
           st.blockedMeta = {
-            poolKey: cfg.poolKey,
-            windowKey: cfg.windowKey,
+            poolKey: trigPoolKey,
+            windowKey: trigWindowKey,
+            targets: activeTargets,
+            triggeredTargets: triggeredTargetKeys,
             remPct,
             usedPct,
             thresholdPct: cfg.thresholdPct,
@@ -6427,8 +6895,10 @@ function createAccountsManager(options = {}) {
             missingWindowEmails: preReadiness.missingWindowEmails
           };
           logAutoSwitchDiag(store, 'alert_only', {
-            poolKey: cfg.poolKey,
-            windowKey: cfg.windowKey,
+            poolKey: trigPoolKey,
+            windowKey: trigWindowKey,
+            targets: activeTargets,
+            triggeredTargets: triggeredTargetKeys,
             remPct,
             thresholdPct: cfg.thresholdPct,
             candidateCount: candidateEmails.length,
@@ -6444,6 +6914,7 @@ function createAccountsManager(options = {}) {
             reason: 'consumer_auto_switch_disabled',
             remainingPct: remPct,
             usedPct,
+            triggeredTargets: triggeredTargetKeys,
             candidateCount: candidateEmails.length
           };
         }
@@ -6451,21 +6922,15 @@ function createAccountsManager(options = {}) {
         if (configuredNonSuspended.length === 0) {
           st.state = 'no_candidates';
           st.blockedReason = 'no_candidates_configured';
-          st.blockedMeta = { poolKey: cfg.poolKey, windowKey: cfg.windowKey, candidateCount: 0, eligibleCount: 0 };
-          logAutoSwitchDiag(store, 'no_candidates', { poolKey: cfg.poolKey, windowKey: cfg.windowKey, remPct, thresholdPct: cfg.thresholdPct, candidateCount: 0, reason: st.blockedReason, ok: false, nowMs });
+          st.blockedMeta = { poolKey: trigPoolKey, windowKey: trigWindowKey, targets: activeTargets, triggeredTargets: triggeredTargetKeys, candidateCount: 0, eligibleCount: 0 };
+          logAutoSwitchDiag(store, 'no_candidates', { poolKey: trigPoolKey, windowKey: trigWindowKey, targets: activeTargets, triggeredTargets: triggeredTargetKeys, remPct, thresholdPct: cfg.thresholdPct, candidateCount: 0, reason: st.blockedReason, ok: false, nowMs });
           saveStore(store);
           return { ok: true, action: 'no_candidates', state: 'no_candidates', reason: 'no_candidates_configured' };
         }
 
-        const initialRuleSig = JSON.stringify({
-          poolKey: cfg.poolKey,
-          windowKey: cfg.windowKey,
-          metricMode: cfg.metricMode,
-          thresholdPct: cfg.thresholdPct,
-          candidates: Array.isArray(cfg.candidates) ? cfg.candidates : []
-        });
+        const initialRuleSig = buildAutoSwitchRuleSignature(cfg);
 
-        // 候选账号快照缺失、出错、过旧，或缺少规则所需窗口（如 5H）时，仅在显式开启直接查询时才通过统一补查入口补查
+        // 候选账号快照缺失、出错、过旧，或缺少任一规则所需窗口时，仅在显式开启直接查询时才通过统一补查入口补查
         const maxStaleMs = Number.isFinite(Number(ctx.candidateMaxStaleMs)) ? Number(ctx.candidateMaxStaleMs) : 5 * 60 * 1000;
         if (directAllowedForSwitch && ctx.skipCandidateRefresh !== true && (typeof customFetch === 'function' || ctx.allowLiveCandidateRefresh === true || !options.credentialStore)) {
           for (const ce of candidateEmails) {
@@ -6473,12 +6938,12 @@ function createAccountsManager(options = {}) {
             const cRec = curSnapStore.accounts[ce];
             if (!cRec || cRec.authInvalid) continue;
             const cAgeMs = cRec.lastQuotaUpdatedAtMs ? (nowMs - cRec.lastQuotaUpdatedAtMs) : Infinity;
-            const cMetricPre = inspectPoolMetric(cRec.quotaSnapshot, cfg.poolKey, cfg.windowKey);
-            if (!cRec.quotaSnapshot || cRec.lastQuotaError || cAgeMs > maxStaleMs || !cMetricPre.ok) {
+            const missingAnyTargetWindow = parsedTargets.some(tgt => !inspectPoolMetric(cRec.quotaSnapshot, tgt.poolKey, tgt.windowKey).ok);
+            if (!cRec.quotaSnapshot || cRec.lastQuotaError || cAgeMs > maxStaleMs || missingAnyTargetWindow) {
               try {
                 await requestCandidateQuotaRefresh(ce, {
                   nowMs,
-                  source: !cMetricPre.ok ? 'autoswitch_missing_window_backfill' : 'autoswitch_candidate_refresh',
+                  source: missingAnyTargetWindow ? 'autoswitch_missing_window_backfill' : 'autoswitch_candidate_refresh',
                   autoQuotaGate: ctx.autoQuotaGate,
                   directBackupAccountQuotaQueryEnabled: true
                 });
@@ -6489,13 +6954,7 @@ function createAccountsManager(options = {}) {
 
         const latestStore = loadStore();
         const latestCfg = latestStore.autoSwitch || {};
-        const latestRuleSig = JSON.stringify({
-          poolKey: latestCfg.poolKey,
-          windowKey: latestCfg.windowKey,
-          metricMode: latestCfg.metricMode,
-          thresholdPct: latestCfg.thresholdPct,
-          candidates: Array.isArray(latestCfg.candidates) ? latestCfg.candidates : []
-        });
+        const latestRuleSig = buildAutoSwitchRuleSignature(latestCfg);
         if (!latestCfg.enabled) {
           return { ok: true, action: 'noop', state: 'disabled', reason: 'auto_switch_disabled' };
         }
@@ -6507,7 +6966,7 @@ function createAccountsManager(options = {}) {
             blockedReason: null,
             blockedMeta: null
           };
-          logAutoSwitchDiag(latestStore, 'rule_changed_aborted', { poolKey: latestCfg.poolKey, windowKey: latestCfg.windowKey, reason: 'rule_changed_during_eval', ok: true, nowMs });
+          logAutoSwitchDiag(latestStore, 'rule_changed_aborted', { poolKey: latestCfg.poolKey, windowKey: latestCfg.windowKey, targets: latestCfg.targets, reason: 'rule_changed_during_eval', ok: true, nowMs });
           saveStore(latestStore);
           return { ok: true, action: 'waiting_idle', state: 'watching', reason: 'rule_changed_during_eval' };
         }
@@ -6537,8 +6996,10 @@ function createAccountsManager(options = {}) {
           latestStatus.state = 'all_candidates_exhausted';
           latestStatus.blockedReason = resolvedBlockedReason;
           latestStatus.blockedMeta = {
-            poolKey: cfg.poolKey,
-            windowKey: cfg.windowKey,
+            poolKey: trigPoolKey,
+            windowKey: trigWindowKey,
+            targets: activeTargets,
+            triggeredTargets: triggeredTargetKeys,
             candidateCount: configuredNonSuspended.length,
             eligibleCount: 0,
             reauthEmails: postReadiness.reauthEmails,
@@ -6547,8 +7008,10 @@ function createAccountsManager(options = {}) {
             belowThresholdEmails: postReadiness.belowThresholdEmails
           };
           logAutoSwitchDiag(latestStore, 'all_candidates_exhausted', {
-            poolKey: cfg.poolKey,
-            windowKey: cfg.windowKey,
+            poolKey: trigPoolKey,
+            windowKey: trigWindowKey,
+            targets: activeTargets,
+            triggeredTargets: triggeredTargetKeys,
             remPct,
             thresholdPct: cfg.thresholdPct,
             candidateCount: configuredNonSuspended.length,
@@ -6563,39 +7026,71 @@ function createAccountsManager(options = {}) {
             action: 'all_candidates_exhausted',
             state: 'all_candidates_exhausted',
             reason: resolvedBlockedReason,
+            triggeredTargets: triggeredTargetKeys,
             blockedMeta: latestStatus.blockedMeta
           };
         }
 
         if (cfg.strategy === 'highest_quota') {
-          eligible.sort((a, b) => b.remainingPct - a.remainingPct);
+          eligible.sort((a, b) => (b.minRemainingPct - a.minRemainingPct) || ((b.avgRemainingPct || 0) - (a.avgRemainingPct || 0)));
         }
     const chosen = eligible[0];
+    const autoRestartEnabled = cfg.autoRestartClient !== false;
 
-    if (ctx.requiresClientRestart && typeof ctx.restartClient !== 'function') {
+    if (ctx.requiresClientRestart && autoRestartEnabled && typeof ctx.restartClient !== 'function') {
+      const blockedReasonCode = ctx.blockedRestartReason || 'client_restart_requires_idle_window';
+      const blockedDesc = describeAutoSwitchRestartBlockedReason(blockedReasonCode, {
+        openWindowCount: ctx.openWindowCount ?? null,
+        hasComposerDraft: ctx.hasComposerDraft === true
+      });
       latestStatus.state = 'waiting_idle';
-      latestStatus.blockedReason = ctx.blockedRestartReason || 'client_restart_requires_idle_window';
+      latestStatus.blockedReason = blockedReasonCode;
       latestStatus.blockedMeta = {
-        poolKey: cfg.poolKey,
-        windowKey: cfg.windowKey,
-        reason: latestStatus.blockedReason,
-        openWindowCount: ctx.openWindowCount ?? null
+        poolKey: trigPoolKey,
+        windowKey: trigWindowKey,
+        targets: activeTargets,
+        triggeredTargets: triggeredTargetKeys,
+        reason: blockedReasonCode,
+        openWindowCount: ctx.openWindowCount ?? null,
+        title: blockedDesc.title,
+        guidance: blockedDesc.guidance,
+        commandHint: blockedDesc.commandHint
       };
-      logAutoSwitchDiag(latestStore, 'blocked_restart_guard', { poolKey: cfg.poolKey, windowKey: cfg.windowKey, remPct, thresholdPct: cfg.thresholdPct, candidateCount: candidateEmails.length, eligibleCount: eligible.length, openWindowCount: ctx.openWindowCount ?? null, reason: latestStatus.blockedReason, ok: false, nowMs });
+      logAutoSwitchDiag(latestStore, 'blocked_restart_guard', {
+        poolKey: trigPoolKey,
+        windowKey: trigWindowKey,
+        targets: activeTargets,
+        triggeredTargets: triggeredTargetKeys,
+        remPct,
+        thresholdPct: cfg.thresholdPct,
+        candidateCount: candidateEmails.length,
+        eligibleCount: eligible.length,
+        openWindowCount: ctx.openWindowCount ?? null,
+        reason: blockedReasonCode,
+        guidance: blockedDesc.guidance,
+        commandHint: blockedDesc.commandHint,
+        ok: false,
+        nowMs
+      });
       saveStore(latestStore);
-      return { ok: true, action: 'blocked', state: 'waiting_idle', reason: latestStatus.blockedReason };
+      return { ok: true, action: 'blocked', state: 'waiting_idle', reason: blockedReasonCode, blockedMeta: latestStatus.blockedMeta };
     }
 
+    const manualRestartOnlyByUserConfig = Boolean(ctx.requiresClientRestart && !autoRestartEnabled);
     latestStatus.state = 'switching';
     latestStatus.blockedReason = null;
     latestStatus.blockedMeta = null;
-    logAutoSwitchDiag(latestStore, 'switching', { poolKey: cfg.poolKey, windowKey: cfg.windowKey, remPct, thresholdPct: cfg.thresholdPct, candidateCount: candidateEmails.length, eligibleCount: eligible.length, nowMs }, 0);
+    logAutoSwitchDiag(latestStore, 'switching', { poolKey: trigPoolKey, windowKey: trigWindowKey, targets: activeTargets, triggeredTargets: triggeredTargetKeys, remPct, thresholdPct: cfg.thresholdPct, candidateCount: candidateEmails.length, eligibleCount: eligible.length, autoRestartClient: autoRestartEnabled, nowMs }, 0);
     saveStore(latestStore);
     const switchContext = {
-      poolKey: cfg.poolKey,
-      windowKey: cfg.windowKey,
+      poolKey: trigPoolKey,
+      windowKey: trigWindowKey,
+      targets: activeTargets,
+      triggeredTargets: triggeredTargetKeys,
+      targetMetrics,
       metricMode: cfg.metricMode,
       thresholdPct: cfg.thresholdPct,
+      autoRestartClient: autoRestartEnabled,
       currentRemPct: remPct,
       currentUsedPct: usedPct,
       displayRemPct: Math.round(remPct),
@@ -6606,13 +7101,15 @@ function createAccountsManager(options = {}) {
     };
     const swRes = await (optsSwitchExecutor(ctx))(chosen.email, {
       trigger: 'auto_switch',
-      restartClient: ctx.restartClient,
+      restartClient: manualRestartOnlyByUserConfig ? undefined : ctx.restartClient,
       requiresClientRestart: Boolean(ctx.requiresClientRestart),
-      blockedRestartReason: ctx.blockedRestartReason,
+      allowManualRestartPending: manualRestartOnlyByUserConfig,
+      manualRestartByUserConfig: manualRestartOnlyByUserConfig,
+      blockedRestartReason: manualRestartOnlyByUserConfig ? 'auto_restart_disabled_by_user' : ctx.blockedRestartReason,
       preCommitCheck: ctx.preCommitCheck,
-      onBeforeRestartNotice: ctx.onBeforeRestartNotice,
-      onAbortRestartNotice: ctx.onAbortRestartNotice,
-      preRestartNoticeDelayMs: ctx.preRestartNoticeDelayMs,
+      onBeforeRestartNotice: manualRestartOnlyByUserConfig ? undefined : ctx.onBeforeRestartNotice,
+      onAbortRestartNotice: manualRestartOnlyByUserConfig ? undefined : ctx.onAbortRestartNotice,
+      preRestartNoticeDelayMs: manualRestartOnlyByUserConfig ? 0 : ctx.preRestartNoticeDelayMs,
       switchContext,
       nowMs,
       forceWhileBusy: !cfg.waitUntilIdle,
@@ -6624,15 +7121,17 @@ function createAccountsManager(options = {}) {
     const postStore = loadStore();
     if (!swRes.ok) {
       if (swRes.deferred) {
+        const defReason = swRes.reason || 'pre_commit_deferred';
+        const defDesc = describeAutoSwitchRestartBlockedReason(defReason, { openWindowCount: ctx.openWindowCount ?? null });
         postStore.autoSwitchStatus = {
           ...(postStore.autoSwitchStatus || {}),
           state: 'waiting_idle',
-          blockedReason: swRes.reason || 'pre_commit_deferred',
-          blockedMeta: { poolKey: cfg.poolKey, windowKey: cfg.windowKey, openWindowCount: ctx.openWindowCount ?? null },
+          blockedReason: defReason,
+          blockedMeta: { poolKey: trigPoolKey, windowKey: trigWindowKey, targets: activeTargets, triggeredTargets: triggeredTargetKeys, openWindowCount: ctx.openWindowCount ?? null, title: defDesc.title, guidance: defDesc.guidance, commandHint: defDesc.commandHint },
           lastError: null
         };
         saveStore(postStore);
-        return { ok: true, action: 'waiting_idle', state: 'waiting_idle', reason: swRes.reason || 'pre_commit_deferred' };
+        return { ok: true, action: 'waiting_idle', state: 'waiting_idle', reason: defReason, blockedMeta: postStore.autoSwitchStatus.blockedMeta };
       }
       // 切换失败后停止循环并保留错误反馈（不连环重试烧毁其他账号）
       postStore.autoSwitch.enabled = false;
@@ -6644,15 +7143,25 @@ function createAccountsManager(options = {}) {
         lastError: swRes.error || '自动切号失败，已停止自动切换保护账号状态',
         lastResult: { ok: false, toEmail: chosen.email, atMs: nowMs, error: swRes.error }
       };
-      logAutoSwitchDiag(postStore, 'switch_failed_halted', { poolKey: cfg.poolKey, windowKey: cfg.windowKey, reason: swRes.reason || 'switch_failed', error: swRes.error, ok: false, nowMs }, 0);
+      logAutoSwitchDiag(postStore, 'switch_failed_halted', { poolKey: trigPoolKey, windowKey: trigWindowKey, targets: activeTargets, triggeredTargets: triggeredTargetKeys, reason: swRes.reason || 'switch_failed', error: swRes.error, ok: false, nowMs }, 0);
       saveStore(postStore);
       return { ok: false, action: 'switch_failed_halted', targetEmail: chosen.email, error: swRes.error };
     }
 
     if (swRes.restartPending) {
       debounceState.clear();
-      logAutoSwitchDiag(postStore, 'restart_pending', { poolKey: cfg.poolKey, windowKey: cfg.windowKey, nowMs }, 0);
-      return { ok: true, action: 'restart_pending', fromEmail: activeEmail, toEmail: chosen.email, switchResult: swRes };
+      const diagEvent = swRes.autoRestartDisabledByUser ? 'manual_restart_required' : 'restart_pending';
+      logAutoSwitchDiag(postStore, diagEvent, { poolKey: trigPoolKey, windowKey: trigWindowKey, targets: activeTargets, triggeredTargets: triggeredTargetKeys, autoRestartDisabledByUser: Boolean(swRes.autoRestartDisabledByUser), nowMs }, 0);
+      return {
+        ok: true,
+        action: swRes.autoRestartDisabledByUser ? 'manual_restart_required' : 'restart_pending',
+        state: swRes.autoRestartDisabledByUser ? 'manual_restart_required' : 'restarting',
+        reason: swRes.autoRestartDisabledByUser ? 'auto_restart_disabled_by_user' : undefined,
+        fromEmail: activeEmail,
+        toEmail: chosen.email,
+        triggeredTargets: triggeredTargetKeys,
+        switchResult: swRes
+      };
     }
 
     // 成功切换后立刻收敛状态为 cooldown，避免状态滞留在 switching 或被同次条件重复触发
@@ -6664,10 +7173,10 @@ function createAccountsManager(options = {}) {
       blockedReason: null,
       blockedMeta: null
     };
-    logAutoSwitchDiag(postStore, 'switched', { poolKey: cfg.poolKey, windowKey: cfg.windowKey, nowMs }, 0);
+    logAutoSwitchDiag(postStore, 'switched', { poolKey: trigPoolKey, windowKey: trigWindowKey, targets: activeTargets, triggeredTargets: triggeredTargetKeys, nowMs }, 0);
     saveStore(postStore);
     debounceState.clear();
-    return { ok: true, action: 'switched', fromEmail: activeEmail, toEmail: chosen.email, targetRemainingPct: chosen.remainingPct, state: 'cooldown', switchResult: swRes };
+    return { ok: true, action: 'switched', fromEmail: activeEmail, toEmail: chosen.email, targetRemainingPct: chosen.remainingPct, triggeredTargets: triggeredTargetKeys, state: 'cooldown', switchResult: swRes };
   }
 
   function optsSwitchExecutor(ctx) {
@@ -6713,7 +7222,8 @@ function createAccountsManager(options = {}) {
       endAtMs: s.endAtMs ?? null,
       evidence: s.evidence || 'unknown'
     }));
-    const targetCheck = validateAutoSwitchQuotaTarget(store.autoSwitch?.poolKey, store.autoSwitch?.windowKey);
+    const effectiveTargets = normalizeAutoSwitchTargets(store.autoSwitch?.targets, store.autoSwitch?.poolKey, store.autoSwitch?.windowKey);
+    const hasValidTargets = effectiveTargets.length > 0;
     const rawAutoSwitchStatus = store.autoSwitchStatus || {};
     const consumedNoticeIds = normalizeConsumedNoticeIds(rawAutoSwitchStatus.consumedNoticeIds);
     let normalizedLastResult = rawAutoSwitchStatus.lastResult || null;
@@ -6739,18 +7249,19 @@ function createAccountsManager(options = {}) {
         noticeConsumed
       };
     }
-    const isLegacyBlocked = !targetCheck.valid && Boolean(store.autoSwitch?.enabled)
-      && !['error', 'switching', 'restarting'].includes(rawAutoSwitchStatus.state);
+    const isLegacyBlocked = !hasValidTargets && Boolean(store.autoSwitch?.enabled)
+      && !['error', 'switching', 'restarting', 'manual_restart_required'].includes(rawAutoSwitchStatus.state);
     const effectiveAutoSwitchStatus = {
       ...rawAutoSwitchStatus,
       consumedNoticeIds,
       lastResult: normalizedLastResult,
-      needsRuleMigration: !targetCheck.valid,
-      validTargetKey: targetCheck.valid ? targetCheck.targetKey : '',
+      needsRuleMigration: !hasValidTargets,
+      validTargetKey: hasValidTargets ? effectiveTargets[0] : '',
+      validTargetKeys: effectiveTargets,
       ...(isLegacyBlocked ? {
         state: 'blocked_legacy_rule',
         blockedReason: 'legacy_rule_needs_migration',
-        blockedMeta: { poolKey: store.autoSwitch?.poolKey || '', windowKey: store.autoSwitch?.windowKey || '' }
+        blockedMeta: { poolKey: store.autoSwitch?.poolKey || '', windowKey: store.autoSwitch?.windowKey || '', targets: effectiveTargets }
       } : {})
     };
     const readiness = evaluateAutoSwitchCandidateReadiness(store.accounts, store.autoSwitch || {}, {
@@ -6759,13 +7270,18 @@ function createAccountsManager(options = {}) {
       enforceMaxAge: false,
       assumeResetWhenExpired: true
     });
+    const prevMetaTargets = Array.isArray(effectiveAutoSwitchStatus.blockedMeta?.targets)
+      ? effectiveAutoSwitchStatus.blockedMeta.targets
+      : (effectiveAutoSwitchStatus.blockedMeta?.poolKey && effectiveAutoSwitchStatus.blockedMeta?.windowKey
+        ? [`${effectiveAutoSwitchStatus.blockedMeta.poolKey}:${effectiveAutoSwitchStatus.blockedMeta.windowKey}`]
+        : []);
     const isBlockedWithZeroEligible = effectiveAutoSwitchStatus.state === 'all_candidates_exhausted'
       && effectiveAutoSwitchStatus.blockedMeta?.eligibleCount === 0
-      && effectiveAutoSwitchStatus.blockedMeta?.poolKey === store.autoSwitch?.poolKey
-      && effectiveAutoSwitchStatus.blockedMeta?.windowKey === store.autoSwitch?.windowKey;
+      && JSON.stringify(prevMetaTargets) === JSON.stringify(effectiveTargets);
     const autoSwitchReadiness = {
       poolKey: readiness.poolKey,
       windowKey: readiness.windowKey,
+      targets: readiness.targets,
       configuredCount: readiness.configuredCount,
       switchableCount: isBlockedWithZeroEligible ? 0 : readiness.switchableCount,
       eligibleEmails: isBlockedWithZeroEligible ? [] : readiness.eligible.map(e => e.email),
@@ -7248,6 +7764,8 @@ async function dispatchAccountsAction(mgr, payload = {}, options = {}) {
           deferRestart: Boolean(options.deferRestart),
           canAutoRestart: Boolean(options.canAutoRestart),
           forceWhileBusy: Boolean(payload.forceWhileBusy),
+          warnIfActiveUnrecoverable: Boolean(payload.warnIfActiveUnrecoverable),
+          confirmSwitchWithoutBackup: Boolean(payload.confirmSwitchWithoutBackup),
           ...(payload.verifyTimeoutMs != null ? { verifyTimeoutMs: payload.verifyTimeoutMs } : {})
         })),
         overview: mgr.getOverviewState()
@@ -7284,7 +7802,12 @@ module.exports = {
   SOURCE_ATTRIBUTION_CAPABILITIES,
   ELV52_PROTOCOL_EVIDENCE,
   AUTO_SWITCH_QUOTA_TARGETS,
+  AUTO_SWITCH_TARGET_ORDER,
   validateAutoSwitchQuotaTarget,
+  normalizeAutoSwitchTargets,
+  parseAutoSwitchTargetKey,
+  buildAutoSwitchRuleSignature,
+  describeAutoSwitchRestartBlockedReason,
   DEFAULT_AUTO_SWITCH_CONFIG,
   DEFAULT_KEEPALIVE_CONFIG,
   DEFAULT_SWITCH_VERIFY_TIMEOUT_MS,

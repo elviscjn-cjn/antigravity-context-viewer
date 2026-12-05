@@ -30,7 +30,8 @@ const DEFAULT_DESKTOP_HOST_CAPABILITIES = {
   rehydrate: true,
   modules: true,
   restartHost: true,
-  hotReload: true
+  hotReload: true,
+  pluginState: true
 };
 
 const HOST_TRANSPORT_ROUTE_CAPABILITY_MAP = {
@@ -64,7 +65,11 @@ const HOST_TRANSPORT_ROUTE_CAPABILITY_MAP = {
   '/toggle-module': 'modules',
   '/test-proxy': 'modules',
   '/restart-host': 'restartHost',
-  '/predict-next-prompt': 'nextPrompt'
+  '/predict-next-prompt': 'nextPrompt',
+  '/export-session-meta': 'sessionTimeline',
+  '/export-session': 'sessionTimeline',
+  '/reveal-local-file': 'scan',
+  '/plugin-state': 'pluginState'
 };
 
 function normalizeHostCapabilities(raw) {

@@ -1245,3 +1245,200 @@ test('个人 Token 用量配色 heatPreset/customColors 与月度视图偏好 pr
   assert.ok(builtRenderer.includes('flushPersistCustomColorsToHost'));
   assert.ok(builtRenderer.includes('profileMonthPrefs'));
 });
+
+test('外圈光环亮度与锐利度新默认值、旧配置迁移、光学单调性、WebGL/CSS回退同步及与打字预测层销毁隔离', () => {
+  // 1. 新默认值本身更亮更锐利
+  const def = composerGlowMod.createDefaultComposerGlowConfig();
+  assert.equal(def.brightness, 1.35);
+  assert.equal(def.sharpness, 0.72);
+
+  // 2. 旧配置迁移（不含 brightness / sharpness 时自动补新默认值，且保留既有用户参数）
+  const migrated = composerGlowMod.normalizeComposerGlowConfig({
+    enabled: true,
+    style: 'ring',
+    trigger: 'on-focus',
+    colorPreset: 'custom',
+    weights: { blue: 29, green: 11, yellow: 9, red: 4 },
+    periodSec: 9,
+    arcRatio: 0.74,
+    lineWidth: 1.7,
+    glowIntensity: 0.2
+  });
+  assert.equal(migrated.brightness, 1.35);
+  assert.equal(migrated.sharpness, 0.72);
+  assert.equal(migrated.style, 'ring');
+  assert.equal(migrated.periodSec, 9);
+  assert.equal(migrated.glowIntensity, 0.2);
+
+  // 越界夹紧
+  const clampedHi = composerGlowMod.normalizeComposerGlowConfig({ brightness: 9.9, sharpness: 2.5 });
+  assert.equal(clampedHi.brightness, 2.2);
+  assert.equal(clampedHi.sharpness, 1.0);
+  const clampedLo = composerGlowMod.normalizeComposerGlowConfig({ brightness: -1, sharpness: -0.4 });
+  assert.equal(clampedLo.brightness, 0.5);
+  assert.equal(clampedLo.sharpness, 0.0);
+
+  // 3. 光学剖面单调性：固定锐利度调亮度 -> 仅提亮、不扩大外晕衰减距离；固定亮度调锐利度 -> 核心过渡与外晕扩散严格收紧
+  const pBrightLo = composerGlowMod.computeComposerGlowOpticalProfile({ brightness: 0.65, sharpness: 0.72 });
+  const pBrightDef = composerGlowMod.computeComposerGlowOpticalProfile({ brightness: 1.35, sharpness: 0.72 });
+  const pBrightHi = composerGlowMod.computeComposerGlowOpticalProfile({ brightness: 2.05, sharpness: 0.72 });
+  assert.ok(pBrightLo.cssRingBrightness < pBrightDef.cssRingBrightness && pBrightDef.cssRingBrightness < pBrightHi.cssRingBrightness);
+  assert.equal(pBrightLo.coreHalfCss, pBrightHi.coreHalfCss);
+  assert.equal(pBrightLo.tightSpreadCss, pBrightHi.tightSpreadCss);
+
+  const pSharpLo = composerGlowMod.computeComposerGlowOpticalProfile({ brightness: 1.35, sharpness: 0.10 });
+  const pSharpDef = composerGlowMod.computeComposerGlowOpticalProfile({ brightness: 1.35, sharpness: 0.72 });
+  const pSharpHi = composerGlowMod.computeComposerGlowOpticalProfile({ brightness: 1.35, sharpness: 1.00 });
+  assert.ok(pSharpLo.coreHalfCss > pSharpDef.coreHalfCss && pSharpDef.coreHalfCss > pSharpHi.coreHalfCss);
+  assert.ok(pSharpLo.aaEdgeCss > pSharpDef.aaEdgeCss && pSharpDef.aaEdgeCss > pSharpHi.aaEdgeCss);
+  assert.ok(pSharpLo.rimSpreadCss > pSharpDef.rimSpreadCss && pSharpDef.rimSpreadCss > pSharpHi.rimSpreadCss);
+  assert.ok(pSharpLo.tightSpreadCss > pSharpDef.tightSpreadCss && pSharpDef.tightSpreadCss > pSharpHi.tightSpreadCss);
+  assert.ok(pSharpLo.wideSpreadCss > pSharpDef.wideSpreadCss && pSharpDef.wideSpreadCss > pSharpHi.wideSpreadCss);
+  assert.ok(pSharpLo.innerSpreadCss > pSharpDef.innerSpreadCss && pSharpDef.innerSpreadCss > pSharpHi.innerSpreadCss);
+  assert.ok(pSharpLo.cssHaloBlurPx > pSharpDef.cssHaloBlurPx && pSharpDef.cssHaloBlurPx > pSharpHi.cssHaloBlurPx);
+
+  // 4. WebGL uniform 与着色器包含保色标量映射和独立 uBrightness/uSharpness
+  assert.ok(composerGlowMod.FRAG_SRC.includes('uniform float uBrightness;'));
+  assert.ok(composerGlowMod.FRAG_SRC.includes('uniform float uSharpness;'));
+  assert.ok(composerGlowMod.FRAG_SRC.includes('mappedMax / lumMax'));
+
+  // 5. WebGL 与 CSS 回退实时生效 + 与 D 层的销毁隔离
+  const env = createMockEnv();
+  const { shell, editor } = buildComposerFixture(env.doc, { initialText: '测试光环' });
+  // 模拟 D 角色在编辑器同级挂载的打字预测层与专属样式
+  const typingFxLayer = env.doc.createElement('div');
+  typingFxLayer.setAttribute('data-ag-typing-fx', 'true');
+  editor.parentElement.appendChild(typingFxLayer);
+  const typingFxStyle = env.doc.createElement('style');
+  typingFxStyle.id = 'ag-typing-fx-styles';
+  env.doc.head.appendChild(typingFxStyle);
+
+  const uniformValues = new Map();
+  const mockGl = env.makeMockGl();
+  const origGetLoc = mockGl.getUniformLocation;
+  mockGl.getUniformLocation = (_p, name) => name;
+  mockGl.uniform1f = (loc, v) => { uniformValues.set(loc, v); };
+
+  const ctrl = composerGlowMod.createComposerGlowController({
+    document: env.doc,
+    window: env.win,
+    initialConfig: { enabled: true, trigger: 'always', brightness: 1.85, sharpness: 0.90 },
+    canvasContextFactory: () => mockGl
+  });
+  ctrl.start();
+  env.stepFrames(3);
+  assert.equal(uniformValues.get('uBrightness'), 1.85);
+  assert.equal(uniformValues.get('uSharpness'), 0.90);
+
+  // 切换至 CSS 回退验证变量同步
+  const inst = ctrl.getInstancesForTest()[0];
+  inst.getCanvas().dispatchEvent({ type: 'webglcontextlost', preventDefault() { } });
+  env.stepFrames(2);
+  const fb = inst.getFallbackEl();
+  assert.equal(fb.style.getPropertyValue('--ag-cg-ring-brightness'), String(composerGlowMod.computeComposerGlowOpticalProfile({ brightness: 1.85, sharpness: 0.90 }).cssRingBrightness.toFixed(2)));
+  assert.ok(parseFloat(fb.style.getPropertyValue('--ag-cg-halo-blur')) < 6.0);
+
+  // 关闭并销毁外圈光环后，D 的预测层节点与样式完好无损
+  ctrl.setConfig({ ...ctrl.getConfig(), enabled: false });
+  ctrl.dispose();
+  assert.equal(typingFxLayer.isConnected, true);
+  assert.equal(env.doc.getElementById('ag-typing-fx-styles'), typingFxStyle);
+
+  // 6. 后端持久化与恢复默认校验
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-glow-bright-sharp-'));
+  try {
+    assert.equal(collector.savePluginSettings({
+      composerGlow: { brightness: 1.95, sharpness: 0.85, periodSec: 15.2 }
+    }, tmpDir).ok, true);
+    const loaded = collector.getPluginSettings(tmpDir);
+    assert.equal(loaded.composerGlow.brightness, 1.95);
+    assert.equal(loaded.composerGlow.sharpness, 0.85);
+    assert.equal(loaded.composerGlow.periodSec, 15.2);
+
+    assert.equal(collector.savePluginSettings({ composerGlow: null }, tmpDir).ok, true);
+    const resetLoaded = collector.getPluginSettings(tmpDir);
+    assert.equal(resetLoaded.composerGlow.brightness, 1.35);
+    assert.equal(resetLoaded.composerGlow.sharpness, 0.72);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // 7. 设置页两控件渲染、交互与 disableHalo 独立可用
+  const glowHtml = settingsUi.buildComposerGlowPageHtml();
+  assert.ok(glowHtml.includes('id="ag-cg-brightness"'));
+  assert.ok(glowHtml.includes('id="ag-cg-sharpness"'));
+  const root = env.doc.createElement('div');
+  const idMap = new Map();
+  const mk = (tag, id, attrs = {}) => {
+    const n = env.doc.createElement(tag);
+    if (id) { n.id = id; idMap.set(id, n); }
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    root.appendChild(n);
+    return n;
+  };
+  root.getElementById = (id) => idMap.get(id) || null;
+  const swEnabled = mk('button', 'ag-cg-sw-enabled', { 'aria-checked': 'true', 'data-ag-cg-switch': 'enabled' });
+  const swDisableHalo = mk('button', 'ag-cg-sw-disable-halo', { 'aria-checked': 'false', 'data-ag-cg-switch': 'disableHalo' });
+  const brightInp = mk('input', 'ag-cg-brightness', { 'data-ag-cg-slider': 'brightness' });
+  const brightVal = mk('span', 'ag-cg-val-brightness');
+  const sharpInp = mk('input', 'ag-cg-sharpness', { 'data-ag-cg-slider': 'sharpness' });
+  const sharpVal = mk('span', 'ag-cg-val-sharpness');
+  const resetBtn = mk('button', 'ag-cg-btn-reset');
+  let uiCfg = composerGlowMod.createDefaultComposerGlowConfig();
+  const renderUi = () => settingsUi.renderComposerGlowPage(root, { config: uiCfg });
+  settingsUi.initComposerGlowPage(root, {
+    onPatch(p) { uiCfg = composerGlowMod.normalizeComposerGlowConfig({ ...uiCfg, ...p }); renderUi(); },
+    onReset() { uiCfg = composerGlowMod.createDefaultComposerGlowConfig(); renderUi(); }
+  });
+  renderUi();
+  assert.equal(brightVal.textContent, '1.35x');
+  assert.equal(sharpVal.textContent, '72%');
+  brightInp.value = '1.85';
+  brightInp.dispatchEvent({ type: 'input', target: brightInp });
+  sharpInp.value = '0.90';
+  sharpInp.dispatchEvent({ type: 'input', target: sharpInp });
+  assert.equal(uiCfg.brightness, 1.85);
+  assert.equal(uiCfg.sharpness, 0.9);
+  assert.equal(brightVal.textContent, '1.85x');
+  assert.equal(sharpVal.textContent, '90%');
+  swDisableHalo.click();
+  assert.equal(brightInp.disabled, false);
+  assert.equal(sharpInp.disabled, false);
+  swEnabled.click();
+  assert.equal(brightInp.disabled, true);
+  assert.equal(sharpInp.disabled, true);
+  swEnabled.click();
+  resetBtn.click();
+  assert.equal(uiCfg.brightness, 1.35);
+  assert.equal(uiCfg.sharpness, 0.72);
+});
+
+test('PR #200 回归：深色 WebGL 12px 窄外晕、CSS 回退窄光晕、预览发送按钮与简化样式搜索兼容', () => {
+  // 1. WebGL 着色器包含深色 12 CSS px 近边门限与窄外晕系数，同时保留亮度/锐利度兼容
+  assert.ok(composerGlowMod.FRAG_SRC.includes('float nearEdge = 1.0 - smoothstep(0.0, 12.0, max(0.0, dCss));'));
+  assert.ok(composerGlowMod.FRAG_SRC.includes('tightHalo * 0.14 * haloGain * haloBrightMod + wideBloom * 0.035 * wideGain'));
+
+  // 2. CSS 回退深色外晕 outset / opacity / blur / breathe 显著收窄于浅色
+  const darkProf = composerGlowMod.computeComposerGlowOpticalProfile({ glowIntensity: 0.92, brightness: 1.35, sharpness: 0.72 }, false);
+  const lightProf = composerGlowMod.computeComposerGlowOpticalProfile({ glowIntensity: 0.92, brightness: 1.35, sharpness: 0.72 }, true);
+  assert.ok(darkProf.cssHaloInsetPx <= 2.6 && darkProf.cssHaloInsetPx < lightProf.cssHaloInsetPx);
+  assert.ok(darkProf.cssHaloOpacity < lightProf.cssHaloOpacity);
+  assert.ok(darkProf.cssHaloBlurPx < lightProf.cssHaloBlurPx);
+  assert.equal(darkProf.cssBreatheMinPx, 2);
+  assert.equal(darkProf.cssBreatheMaxPx, 4);
+  assert.equal(lightProf.cssBreatheMinPx, 11);
+  assert.equal(lightProf.cssBreatheMaxPx, 15);
+
+  // 3. 设置页移除重复顶部测试发送按钮，仅保留右下发送箭头且样式名与旧搜索词均兼容
+  const html = settingsUi.buildComposerGlowPageHtml();
+  assert.equal(html.includes('ag-cg-preview-test-btn'), false);
+  assert.ok(html.includes('id="ag-cg-preview-send"'));
+  assert.ok(html.includes('data-i18n-aria="composerGlow.preview.sendTest"'));
+  assert.ok(html.includes('>彗星<') && html.includes('>包围<') && html.includes('>呼吸<'));
+  const entries = settingsUi.buildPluginSettingsSearchIndex();
+  const styleEntry = entries.find((e) => e.id === 'composerGlow.style');
+  assert.ok(styleEntry);
+  for (const kw of ['彗星', '包围', '呼吸', '流光彗星', '整圈流光', '轻呼吸光晕']) {
+    assert.ok(styleEntry.keywords.includes(kw), `搜索词应兼容 ${kw}`);
+  }
+});

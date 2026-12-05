@@ -247,16 +247,28 @@ test('Issue #192 (真实 Chromium): 首页卸载、拖拽防闪烁、右侧概�
     document.getElementById('btn-toggle-overview').click();
     setTimeout(() => {
       const bar = document.getElementById('ag-om-session-tabs');
+      const conv = document.getElementById('conv-view');
       const barRect = bar.getBoundingClientRect().toJSON();
+      const convRect = conv.getBoundingClientRect().toJSON();
+      const barStyle = getComputedStyle(bar);
       const ovRect = ov.getBoundingClientRect().toJSON();
       const topElAtOvTitle = document.elementFromPoint(ovRect.left + 30, ovRect.top + 14);
+      const midEmptyPointEl = document.elementFromPoint(barRect.right + 80, barRect.top + 16);
       resolve({
         barRect,
+        convRect,
+        barBg: barStyle.backgroundColor,
+        barBorderBottom: barStyle.borderBottomWidth,
         ovRect,
-        ovTitleBlockedByTabs: Boolean(topElAtOvTitle && topElAtOvTitle.closest('#ag-om-session-tabs-root'))
+        ovTitleBlockedByTabs: Boolean(topElAtOvTitle && topElAtOvTitle.closest('#ag-om-session-tabs-root')),
+        midEmptyBlockedByTabs: Boolean(midEmptyPointEl && midEmptyPointEl.closest('#ag-om-session-tabs-root'))
       });
     }, 220);
   })`);
+  assert.ok(overviewState.barRect.width < overviewState.convRect.width * 0.65, `四视角入口必须收成按内容宽度布局的一组，实测宽 ${overviewState.barRect.width} / 会话宽 ${overviewState.convRect.width}`);
+  assert.equal(overviewState.barBg, 'rgba(0, 0, 0, 0)', '四视角入口必须移除通栏实心底色');
+  assert.equal(overviewState.barBorderBottom, '0px', '四视角入口必须移除通栏底边线');
+  assert.equal(overviewState.midEmptyBlockedByTabs, false, '四视角入口右侧空白不得存在拦截鼠标的透明层');
   assert.ok(overviewState.barRect.right <= overviewState.ovRect.left, `四视角栏右缘 (${overviewState.barRect.right}) 不得侵入右侧概览左缘 (${overviewState.ovRect.left})`);
   assert.equal(overviewState.ovTitleBlockedByTabs, false, '点击右侧概览标题命中点不得被四视角栏拦截');
 

@@ -31,6 +31,24 @@ const {
 } = (function () {
   'use strict';
 
+  function resolveTypingPredictionFxHelper() {
+    if (typeof globalThis !== 'undefined' && globalThis.AGTypingPredictionFx) return globalThis.AGTypingPredictionFx;
+    if (typeof window !== 'undefined' && window.AGTypingPredictionFx) return window.AGTypingPredictionFx;
+    if (typeof require === 'function') {
+      try { return require('./typing-prediction-fx.js'); } catch { }
+    }
+    return null;
+  }
+
+  function resolveDynamicBgHelper() {
+    if (typeof globalThis !== 'undefined' && globalThis.AGDynamicBg) return globalThis.AGDynamicBg;
+    if (typeof window !== 'undefined' && window.AGDynamicBg) return window.AGDynamicBg;
+    if (typeof require === 'function') {
+      try { return require('./dynamic-bg.js'); } catch { }
+    }
+    return null;
+  }
+
   function byId(root, id) {
     if (!root || !id) return null;
     if (typeof root.getElementById === 'function') {
@@ -76,7 +94,24 @@ const {
       statusPillLangDesc: '选择状态胶囊标签语言，支持跟随插件语言或强制中英文',
       statusPillLangAuto: '跟随插件',
       statusPillLangZh: '中文',
-      statusPillLangEn: 'English'
+      statusPillLangEn: 'English',
+      rightPaneNativePopoverTitle: '内置上下文浮层右栏入口',
+      rightPaneNativePopoverDesc: '在客户端内置上下文浮层底部增加打开右栏会话详情的入口按钮',
+      rightPaneRecentTurnsTitle: '右栏显示近期相邻轮次',
+      rightPaneRecentTurnsDesc: '在右栏会话详情首屏展示最近数轮同口径变化、独立缓存读取与消息跳转按钮',
+      sidebarStatusIconTitle: '侧栏显示会话状态图标',
+      sidebarStatusIconDesc: '在左侧会话标题左侧常驻显示对应状态的动态图标，关闭后立即移除',
+      sidebarStatusReserveSpaceTitle: '未设状态保留对齐空位',
+      sidebarStatusReserveSpaceDesc: '为未设置状态的会话保留图标宽度占位，使侧栏标题左边缘对齐',
+      sidebarStatusFilterBarTitle: '侧栏显示状态筛选条',
+      sidebarStatusFilterBarDesc: '在已置顶分组上方显示各状态计数与待我处理筛选胶囊，支持多选过滤',
+      sidebarStatusRememberFilterTitle: '记住侧栏状态筛选',
+      sidebarStatusRememberFilterDesc: '重启客户端后保留上次激活的侧栏状态筛选条件，默认关闭',
+      fileLinkContextMenuTitle: '对话文件链接右键定位',
+      fileLinkContextMenuDesc: '右键点击对话中的本地文件链接时提供在资源管理器或 Finder 中显示与复制路径',
+      exportSessionTitle: '导出当前会话',
+      exportSessionDesc: '将当前会话原始记录导出为保留超链接的 Markdown 或单文件 HTML',
+      exportSessionBtn: '导出会话'
     }),
     'zh-TW': Object.freeze({
       cliColorTitle: 'CLI 圖示顏色',
@@ -110,7 +145,24 @@ const {
       statusPillLangDesc: '選擇狀態膠囊標籤語言，支援跟隨外掛語言或強制中英文',
       statusPillLangAuto: '跟隨外掛',
       statusPillLangZh: '中文',
-      statusPillLangEn: 'English'
+      statusPillLangEn: 'English',
+      rightPaneNativePopoverTitle: '內建上下文浮層右欄入口',
+      rightPaneNativePopoverDesc: '在用戶端內建上下文浮層底部增加開啟右欄工作階段詳情的入口按鈕',
+      rightPaneRecentTurnsTitle: '右欄顯示近期相鄰輪次',
+      rightPaneRecentTurnsDesc: '在右欄工作階段詳情首屏顯示最近數輪同口徑變化、獨立快取讀取與訊息跳轉按鈕',
+      sidebarStatusIconTitle: '側欄顯示工作階段狀態圖示',
+      sidebarStatusIconDesc: '在左側工作階段標題左側常駐顯示對應狀態的動態圖示，關閉後立即移除',
+      sidebarStatusReserveSpaceTitle: '未設狀態保留對齊空位',
+      sidebarStatusReserveSpaceDesc: '為未設定狀態的工作階段保留圖示寬度佔位，使側欄標題左邊緣對齊',
+      sidebarStatusFilterBarTitle: '側欄顯示狀態篩選條',
+      sidebarStatusFilterBarDesc: '在已置頂分組上方顯示各狀態計數與待我處理篩選膠囊，支援多選過濾',
+      sidebarStatusRememberFilterTitle: '記住側欄狀態篩選',
+      sidebarStatusRememberFilterDesc: '重啟用戶端後保留上次啟用的側欄狀態篩選條件，預設關閉',
+      fileLinkContextMenuTitle: '對話檔案連結右鍵定位',
+      fileLinkContextMenuDesc: '右鍵點擊對話中的本地檔案連結時提供在檔案總管或 Finder 中顯示與複製路徑',
+      exportSessionTitle: '匯出目前工作階段',
+      exportSessionDesc: '將目前工作階段原始記錄匯出為保留超連結的 Markdown 或單檔案 HTML',
+      exportSessionBtn: '匯出工作階段'
     }),
     en: Object.freeze({
       cliColorTitle: 'CLI icon color',
@@ -144,7 +196,24 @@ const {
       statusPillLangDesc: 'Override display language for the status pill independently of the plugin language',
       statusPillLangAuto: 'Follow plugin',
       statusPillLangZh: '中文',
-      statusPillLangEn: 'English'
+      statusPillLangEn: 'English',
+      rightPaneNativePopoverTitle: 'Native context popover right-pane entry',
+      rightPaneNativePopoverDesc: 'Add a button inside the client context window popover to open right-pane session details',
+      rightPaneRecentTurnsTitle: 'Show recent adjacent turns in right pane',
+      rightPaneRecentTurnsDesc: 'Display recent comparable turn deltas, separate cache reads, and message jump buttons on the right-pane first screen',
+      sidebarStatusIconTitle: 'Show session status icons in sidebar',
+      sidebarStatusIconDesc: 'Display animated status icons next to sidebar conversation titles and unmount immediately when turned off',
+      sidebarStatusReserveSpaceTitle: 'Reserve space for untagged sessions',
+      sidebarStatusReserveSpaceDesc: 'Keep an icon-width spacer for sessions without a status so sidebar titles stay aligned',
+      sidebarStatusFilterBarTitle: 'Show sidebar status filter bar',
+      sidebarStatusFilterBarDesc: 'Display status counts and the Needs attention shortcut bar above Pinned conversations with multi-select filtering',
+      sidebarStatusRememberFilterTitle: 'Remember sidebar status filter',
+      sidebarStatusRememberFilterDesc: 'Restore active sidebar status filters after restarting the client',
+      fileLinkContextMenuTitle: 'Right-click local file links to reveal',
+      fileLinkContextMenuDesc: 'Show Reveal in File Explorer or Finder and Copy file path when right-clicking local file links in chat',
+      exportSessionTitle: 'Export current conversation',
+      exportSessionDesc: 'Export raw conversation history to Markdown or standalone HTML with intact links',
+      exportSessionBtn: 'Export conversation'
     })
   });
 
@@ -1250,7 +1319,7 @@ svg[hidden] {
   border-top: 1px solid var(--ag-ns-border-divider);
   background: var(--ag-ns-bg-card-subtle);
 }
-.ag-ns-collapse-body[hidden] { display: none; }
+.ag-ns-collapse-body[hidden] { display: none !important; }
 
 .ag-ns-color-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .ag-ns-color-item {
@@ -1366,6 +1435,7 @@ svg[hidden] {
 .ag-ac-plan-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   height: 30px;
   padding: 0 13px;
@@ -1377,15 +1447,39 @@ svg[hidden] {
   font-weight: 600;
   white-space: nowrap;
 }
-.ag-ac-plan-pill.is-ultra {
+.ag-ac-plan-pill.is-ultra:not(.ag-plan-tier-badge) {
   background: var(--ag-ns-ultra-bg);
   border-color: var(--ag-ns-ultra-bg);
   color: var(--ag-ns-ultra-text);
 }
-.ag-ac-plan-pill.is-pro {
+.ag-ac-plan-pill.is-pro:not(.ag-plan-tier-badge) {
   background: color-mix(in srgb, var(--ag-ns-accent) 14%, transparent);
   border-color: color-mix(in srgb, var(--ag-ns-accent-border) 48%, transparent);
   color: var(--ag-ns-accent-text);
+}
+.ag-ac-plan-pill.ag-plan-tier-badge {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  background: var(--t-badge-bg);
+  border-color: var(--t-badge-bd, transparent);
+  color: var(--t-badge-fg);
+  text-shadow: var(--t-badge-shadow, none);
+  box-shadow: var(--t-inset), 0 2px 10px var(--t-glow);
+}
+.ag-ac-mini-tag.ag-plan-tier-badge {
+  height: 20px;
+  padding: 0 8px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  background: var(--t-badge-bg);
+  border-color: var(--t-badge-bd, transparent);
+  color: var(--t-badge-fg);
+  text-shadow: var(--t-badge-shadow, none);
+  box-shadow: var(--t-inset), 0 1px 6px var(--t-glow);
 }
 
 .ag-ac-count-badge {
@@ -1597,9 +1691,9 @@ svg[hidden] {
   color: var(--ag-ns-text-secondary);
   white-space: nowrap;
 }
-.ag-ac-mini-tag.is-ultra { background: var(--ag-ns-ultra-bg); color: var(--ag-ns-ultra-text); border-color: transparent; }
-.ag-ac-mini-tag.is-pro { background: color-mix(in srgb, var(--ag-ns-accent) 16%, transparent); color: var(--ag-ns-accent-text); border-color: color-mix(in srgb, var(--ag-ns-accent-border) 42%, transparent); }
-.ag-ac-mini-tag.is-free { background: var(--ag-ns-bg-inset); color: var(--ag-ns-text-muted); }
+.ag-ac-mini-tag.is-ultra:not(.ag-plan-tier-badge) { background: var(--ag-ns-ultra-bg); color: var(--ag-ns-ultra-text); border-color: transparent; }
+.ag-ac-mini-tag.is-pro:not(.ag-plan-tier-badge) { background: color-mix(in srgb, var(--ag-ns-accent) 16%, transparent); color: var(--ag-ns-accent-text); border-color: color-mix(in srgb, var(--ag-ns-accent-border) 42%, transparent); }
+.ag-ac-mini-tag.is-free:not(.ag-plan-tier-badge) { background: var(--ag-ns-bg-inset); color: var(--ag-ns-text-muted); }
 .ag-ac-mini-tag.is-active { background: color-mix(in srgb, var(--ag-ns-ok) 15%, transparent); color: var(--ag-ns-ok); border-color: color-mix(in srgb, var(--ag-ns-ok) 38%, transparent); }
 .ag-ac-mini-tag.is-danger { background: rgba(239, 68, 68, 0.14); color: var(--ag-ns-danger); border-color: rgba(239, 68, 68, 0.36); }
 .ag-ac-mini-tag.is-warn { background: rgba(245, 158, 11, 0.14); color: var(--ag-ns-warn); border-color: rgba(245, 158, 11, 0.36); }
@@ -2139,44 +2233,16 @@ svg[hidden] {
 .ag-cg-preview-stage[data-theme="light"] {
   background: #f5f6f8;
 }
-.ag-cg-preview-head {
+.ag-cg-preview-badge {
   position: absolute;
   top: 10px;
   left: 14px;
-  right: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
   z-index: 4;
   pointer-events: none;
-}
-.ag-cg-preview-badge {
   font-size: 11px;
   font-weight: 500;
   color: var(--ag-ns-text-muted);
   letter-spacing: 0.02em;
-}
-.ag-cg-preview-test-btn {
-  pointer-events: auto;
-  appearance: none;
-  border: 1px solid var(--ag-ns-border-control);
-  background: var(--ag-ns-bg-seg-track);
-  color: var(--ag-ns-text-secondary);
-  font-size: 11px;
-  font-weight: 500;
-  padding: 3px 9px;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: background 140ms ease, color 140ms ease, opacity 140ms ease;
-}
-.ag-cg-preview-test-btn:hover:not(:disabled) {
-  color: var(--ag-ns-text-primary);
-  border-color: var(--ag-ns-accent, var(--primary, #3274f6));
-}
-.ag-cg-preview-test-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 .ag-cg-preview-shell {
   position: relative;
@@ -2270,20 +2336,21 @@ svg[hidden] {
   box-sizing: border-box;
 }
 .ag-cg-preview-fallback .ag-composer-glow-fallback-ring {
-  padding: var(--ag-cg-line-width, 1.7px);
+  padding: var(--ag-cg-line-width, 1.6px);
   background: var(--ag-cg-conic);
+  filter: brightness(var(--ag-cg-ring-brightness, 1.38)) saturate(var(--ag-cg-ring-saturate, 1.24));
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   mask-composite: exclude;
 }
 .ag-cg-preview-fallback .ag-composer-glow-fallback-halo {
-  inset: -8px;
-  padding: 10px;
-  border-radius: calc(var(--ag-cg-radius, 18px) + 8px);
+  inset: calc(0px - var(--ag-cg-halo-outset, var(--ag-cg-halo-inset, 5px)));
+  padding: calc(var(--ag-cg-halo-outset, var(--ag-cg-halo-inset, 5px)) + 2px);
+  border-radius: calc(var(--ag-cg-radius, 18px) + var(--ag-cg-halo-outset, var(--ag-cg-halo-inset, 5px)));
   background: var(--ag-cg-conic);
-  filter: blur(var(--ag-cg-halo-blur, 12px));
-  opacity: var(--ag-cg-halo-opacity, 0.56);
+  filter: blur(var(--ag-cg-halo-blur, 6px)) brightness(var(--ag-cg-ring-brightness, 1.25)) saturate(var(--ag-cg-ring-saturate, 1.18));
+  opacity: var(--ag-cg-halo-opacity, 0.46);
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
@@ -2546,7 +2613,7 @@ svg[hidden] {
 #ag-ns-header-hub[hidden] {
   display: none !important;
 }
-` + (typeof AG_UI_FEEDBACK_CSS === 'string' ? ('\n' + AG_UI_FEEDBACK_CSS) : '');
+` + (typeof AG_UI_FEEDBACK_CSS === 'string' ? ('\n' + AG_UI_FEEDBACK_CSS) : '') + (resolveTypingPredictionFxHelper()?.buildTypingPredictionSettingsCss?.() || '') + (resolveDynamicBgHelper()?.buildDynamicBgSettingsCss?.() || '') + (typeof globalThis !== 'undefined' && typeof globalThis.AGPlanPageRedesign?.buildMetallicTierBadgeCss === 'function' ? ('\n' + globalThis.AGPlanPageRedesign.buildMetallicTierBadgeCss({ scope: '', lightScope: ':host([data-theme="light"]), :host([data-panel-tone="light"])' })) : '');
   }
 
   function buildNativeSettingsPageHtml() {
@@ -2788,6 +2855,7 @@ svg[hidden] {
       </div>
     </div>
   </div>
+` + (resolveTypingPredictionFxHelper()?.buildTypingPredictionSettingsHtml?.() || '') + (resolveDynamicBgHelper()?.buildDynamicBgSettingsHtml?.() || '') + `
 
   <!-- 子页 2：顶栏与胶囊 -->
   <div id="ag-ns-sec-topbar" class="ag-ns-group" data-group-area="topbar" data-ag-ns-subpage="topbar" hidden>
@@ -2920,6 +2988,107 @@ svg[hidden] {
             <button type="button" id="ag-ns-btn-status-pill-lang-auto" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="auto" data-value="auto">跟随插件</button>
             <button type="button" id="ag-ns-btn-status-pill-lang-zh" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="zh" data-value="zh">中文</button>
             <button type="button" id="ag-ns-btn-status-pill-lang-en" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="en" data-value="en">English</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-sidebar-status-icon-enabled" class="ag-ns-row is-switch-row" data-switch-row="sidebarStatusIconEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-sidebarStatusIconEnabled" class="ag-ns-row-title">侧栏显示会话状态图标</div>
+          <div id="ag-ns-desc-sidebarStatusIconEnabled" class="ag-ns-row-desc">在左侧会话标题左侧常驻显示对应状态的动态图标，关闭后立即移除</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-sidebarStatusIconEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="sidebarStatusIconEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-sidebarStatusIconEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="sidebarStatusIconEnabled" aria-labelledby="ag-ns-title-sidebarStatusIconEnabled" aria-describedby="ag-ns-desc-sidebarStatusIconEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-sidebar-status-reserve-space" class="ag-ns-row is-switch-row" data-switch-row="sidebarStatusReserveSpace">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-sidebarStatusReserveSpace" class="ag-ns-row-title">未设状态保留对齐空位</div>
+          <div id="ag-ns-desc-sidebarStatusReserveSpace" class="ag-ns-row-desc">为未设置状态的会话保留图标宽度占位，使侧栏标题左边缘对齐</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-sidebarStatusReserveSpace" class="ag-ns-switch-state" data-ag-ns-sw-status="sidebarStatusReserveSpace" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-sidebarStatusReserveSpace" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="sidebarStatusReserveSpace" aria-labelledby="ag-ns-title-sidebarStatusReserveSpace" aria-describedby="ag-ns-desc-sidebarStatusReserveSpace"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-sidebar-status-filter-bar-enabled" class="ag-ns-row is-switch-row" data-switch-row="sidebarStatusFilterBarEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-sidebarStatusFilterBarEnabled" class="ag-ns-row-title">侧栏显示状态筛选条</div>
+          <div id="ag-ns-desc-sidebarStatusFilterBarEnabled" class="ag-ns-row-desc">在已置顶分组上方显示各状态计数与待我处理筛选胶囊，支持多选过滤</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-sidebarStatusFilterBarEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="sidebarStatusFilterBarEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-sidebarStatusFilterBarEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="sidebarStatusFilterBarEnabled" aria-labelledby="ag-ns-title-sidebarStatusFilterBarEnabled" aria-describedby="ag-ns-desc-sidebarStatusFilterBarEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-sidebar-status-remember-filter" class="ag-ns-row is-switch-row" data-switch-row="sidebarStatusRememberFilter">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-sidebarStatusRememberFilter" class="ag-ns-row-title">记住侧栏状态筛选</div>
+          <div id="ag-ns-desc-sidebarStatusRememberFilter" class="ag-ns-row-desc">重启客户端后保留上次激活的侧栏状态筛选条件，默认关闭</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-sidebarStatusRememberFilter" class="ag-ns-switch-state" data-ag-ns-sw-status="sidebarStatusRememberFilter" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-sidebarStatusRememberFilter" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="sidebarStatusRememberFilter" aria-labelledby="ag-ns-title-sidebarStatusRememberFilter" aria-describedby="ag-ns-desc-sidebarStatusRememberFilter"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-file-link-context-menu-enabled" class="ag-ns-row is-switch-row" data-switch-row="fileLinkContextMenuEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-fileLinkContextMenuEnabled" class="ag-ns-row-title">对话文件链接右键定位</div>
+          <div id="ag-ns-desc-fileLinkContextMenuEnabled" class="ag-ns-row-desc">右键点击对话中的本地文件链接时提供在资源管理器或 Finder 中显示与复制路径</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-fileLinkContextMenuEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="fileLinkContextMenuEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-fileLinkContextMenuEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="fileLinkContextMenuEnabled" aria-labelledby="ag-ns-title-fileLinkContextMenuEnabled" aria-describedby="ag-ns-desc-fileLinkContextMenuEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-export-session" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-exportSession" class="ag-ns-row-title">导出当前会话</div>
+          <div id="ag-ns-desc-exportSession" class="ag-ns-row-desc">将当前会话原始记录导出为保留超链接的 Markdown 或单文件 HTML</div>
+        </div>
+        <div class="ag-ns-control">
+          <button type="button" id="ag-ns-btn-export-session" class="ag-ns-btn" data-ag-ns-action="exportSession">导出会话</button>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-right-pane-native-popover-entry" class="ag-ns-row is-switch-row" data-switch-row="rightPaneNativePopoverEntry">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-rightPaneNativePopoverEntry" class="ag-ns-row-title">内置上下文浮层右栏入口</div>
+          <div id="ag-ns-desc-rightPaneNativePopoverEntry" class="ag-ns-row-desc">在客户端内置上下文浮层底部增加打开右栏会话详情的入口按钮</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-rightPaneNativePopoverEntry" class="ag-ns-switch-state" data-ag-ns-sw-status="rightPaneNativePopoverEntry" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-rightPaneNativePopoverEntry" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="rightPaneNativePopoverEntry" aria-labelledby="ag-ns-title-rightPaneNativePopoverEntry" aria-describedby="ag-ns-desc-rightPaneNativePopoverEntry"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-right-pane-show-recent-turns" class="ag-ns-row is-switch-row" data-switch-row="rightPaneShowRecentTurns">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-rightPaneShowRecentTurns" class="ag-ns-row-title">右栏显示近期相邻轮次</div>
+          <div id="ag-ns-desc-rightPaneShowRecentTurns" class="ag-ns-row-desc">在右栏会话详情首屏展示最近数轮同口径变化、独立缓存读取与消息跳转按钮</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-rightPaneShowRecentTurns" class="ag-ns-switch-state" data-ag-ns-sw-status="rightPaneShowRecentTurns" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-rightPaneShowRecentTurns" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="rightPaneShowRecentTurns" aria-labelledby="ag-ns-title-rightPaneShowRecentTurns" aria-describedby="ag-ns-desc-rightPaneShowRecentTurns"></button>
           </div>
         </div>
       </div>
@@ -4434,6 +4603,46 @@ svg[hidden] {
         });
       })(actionBtns[n]);
     }
+
+    var tfxHelper = resolveTypingPredictionFxHelper();
+    if (tfxHelper && typeof tfxHelper.initTypingPredictionSettings === 'function') {
+      tfxHelper.initTypingPredictionSettings(root, {
+        onPatch: function (patch) {
+          if (typeof cbs.onTypingPredictionFxChange === 'function') {
+            cbs.onTypingPredictionFxChange(patch);
+          } else if (typeof cbs.onChange === 'function') {
+            cbs.onChange('typingPredictionFxPatch', patch);
+          }
+        },
+        onReset: function () {
+          if (typeof cbs.onTypingPredictionFxReset === 'function') {
+            cbs.onTypingPredictionFxReset();
+          } else if (typeof cbs.onAction === 'function') {
+            cbs.onAction('resetTypingPredictionFx', null);
+          }
+        }
+      });
+    }
+
+    var dbgHelper = resolveDynamicBgHelper();
+    if (dbgHelper && typeof dbgHelper.initDynamicBgSettings === 'function') {
+      dbgHelper.initDynamicBgSettings(root, {
+        onPatch: function (patch) {
+          if (typeof cbs.onDynamicBgChange === 'function') {
+            cbs.onDynamicBgChange(patch);
+          } else if (typeof cbs.onChange === 'function') {
+            cbs.onChange('dynamicBgPatch', patch);
+          }
+        },
+        onReset: function () {
+          if (typeof cbs.onDynamicBgReset === 'function') {
+            cbs.onDynamicBgReset();
+          } else if (typeof cbs.onAction === 'function') {
+            cbs.onAction('resetDynamicBg', null);
+          }
+        }
+      });
+    }
   }
 
   // 太阳 / 月亮切换的粒子爆发：只动 transform 与 opacity；减少动态效果时不生成粒子
@@ -4744,6 +4953,23 @@ svg[hidden] {
     setTextById('ag-ns-btn-status-pill-lang-auto', extraCopy.statusPillLangAuto);
     setTextById('ag-ns-btn-status-pill-lang-zh', extraCopy.statusPillLangZh);
     setTextById('ag-ns-btn-status-pill-lang-en', extraCopy.statusPillLangEn);
+    setTextById('ag-ns-title-rightPaneNativePopoverEntry', extraCopy.rightPaneNativePopoverTitle);
+    setTextById('ag-ns-desc-rightPaneNativePopoverEntry', extraCopy.rightPaneNativePopoverDesc);
+    setTextById('ag-ns-title-rightPaneShowRecentTurns', extraCopy.rightPaneRecentTurnsTitle);
+    setTextById('ag-ns-desc-rightPaneShowRecentTurns', extraCopy.rightPaneRecentTurnsDesc);
+    setTextById('ag-ns-title-sidebarStatusIconEnabled', extraCopy.sidebarStatusIconTitle);
+    setTextById('ag-ns-desc-sidebarStatusIconEnabled', extraCopy.sidebarStatusIconDesc);
+    setTextById('ag-ns-title-sidebarStatusReserveSpace', extraCopy.sidebarStatusReserveSpaceTitle);
+    setTextById('ag-ns-desc-sidebarStatusReserveSpace', extraCopy.sidebarStatusReserveSpaceDesc);
+    setTextById('ag-ns-title-sidebarStatusFilterBarEnabled', extraCopy.sidebarStatusFilterBarTitle);
+    setTextById('ag-ns-desc-sidebarStatusFilterBarEnabled', extraCopy.sidebarStatusFilterBarDesc);
+    setTextById('ag-ns-title-sidebarStatusRememberFilter', extraCopy.sidebarStatusRememberFilterTitle);
+    setTextById('ag-ns-desc-sidebarStatusRememberFilter', extraCopy.sidebarStatusRememberFilterDesc);
+    setTextById('ag-ns-title-fileLinkContextMenuEnabled', extraCopy.fileLinkContextMenuTitle);
+    setTextById('ag-ns-desc-fileLinkContextMenuEnabled', extraCopy.fileLinkContextMenuDesc);
+    setTextById('ag-ns-title-exportSession', extraCopy.exportSessionTitle);
+    setTextById('ag-ns-desc-exportSession', extraCopy.exportSessionDesc);
+    setTextById('ag-ns-btn-export-session', extraCopy.exportSessionBtn);
     var shortcutInpEl = byId(root, 'ag-ns-input-auxLayoutShortcut');
     if (shortcutInpEl) {
       shortcutInpEl.setAttribute('aria-label', extraCopy.auxLayoutShortcutAria);
@@ -4894,6 +5120,23 @@ svg[hidden] {
 
     var cacheDesc = byId(root, 'ag-ns-cache-size-desc');
     if (cacheDesc && status.cacheDescText) cacheDesc.textContent = status.cacheDescText;
+
+    var resolvedT = typeof data.t === 'function' ? data.t : (typeof t === 'function' ? t : undefined);
+    var tfxHelper = resolveTypingPredictionFxHelper();
+    if (tfxHelper && typeof tfxHelper.renderTypingPredictionSettings === 'function' && settings.typingPredictionFx) {
+      tfxHelper.renderTypingPredictionSettings(root, settings.typingPredictionFx, {
+        lang: data.lang || settings.panelLanguage || 'zh-CN',
+        t: resolvedT
+      });
+    }
+
+    var dbgHelper = resolveDynamicBgHelper();
+    if (dbgHelper && typeof dbgHelper.renderDynamicBgSettings === 'function' && settings.dynamicBg) {
+      dbgHelper.renderDynamicBgSettings(root, settings.dynamicBg, {
+        lang: data.lang || settings.panelLanguage || 'zh-CN',
+        t: resolvedT
+      });
+    }
 
     if (data.toastMessage) showToast(root, data.toastMessage);
   }
@@ -5193,23 +5436,45 @@ svg[hidden] {
         </div>
       </div>
 
-      <div id="ag-ac-row-autoSwitchTarget" class="ag-ns-row">
-        <div class="ag-ns-row-text">
-          <div class="ag-ns-row-title" data-i18n="accounts.quotaTargetLabel">监控额度</div>
-          <div class="ag-ns-row-desc" data-i18n="ns.autoSwitchTarget.desc">仅从 Gemini 或 Claude / GPT 的 5H 与 7D 额度中选择具体监控项</div>
+      <div id="ag-ac-row-autoSwitchTarget" class="ag-ns-row ag-ns-row-stack">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;width:100%;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="accounts.quotaTargetLabel">监控额度</div>
+            <div class="ag-ns-row-desc" data-i18n="ns.autoSwitchTarget.desc">可多选 Gemini 或 Claude / GPT 的 5H 与 7D 额度，任一达阈值即切号，候选需全达标</div>
+          </div>
+          <div class="ag-ns-control">
+            <select id="ag-ns-sel-autoSwitchTarget" class="ag-ns-select" data-ag-ns-select="autoSwitchTarget">
+              <option id="ag-ns-opt-legacy-target" value="" disabled hidden data-i18n="accounts.target.legacyPlaceholder">旧规则待重选 · 请选择具体监控额度</option>
+              <optgroup label="Gemini" data-i18n-label="accounts.target.groupGemini">
+                <option value="shared_gemini_main:5h" data-i18n="accounts.target.gemini5h">Gemini 5H 额度</option>
+                <option value="shared_gemini_main:7d" data-i18n="accounts.target.gemini7d">Gemini 7D 额度</option>
+              </optgroup>
+              <optgroup label="Claude / GPT" data-i18n-label="accounts.target.group3p">
+                <option value="shared_3p_pool:5h" data-i18n="accounts.target.claude5h">Claude / GPT 5H 额度</option>
+                <option value="shared_3p_pool:7d" data-i18n="accounts.target.claude7d">Claude / GPT 7D 额度</option>
+              </optgroup>
+            </select>
+          </div>
         </div>
-        <div class="ag-ns-control">
-          <select id="ag-ns-sel-autoSwitchTarget" class="ag-ns-select" data-ag-ns-select="autoSwitchTarget">
-            <option id="ag-ns-opt-legacy-target" value="" disabled hidden data-i18n="accounts.target.legacyPlaceholder">旧规则待重选 · 请选择具体监控额度</option>
-            <optgroup label="Gemini" data-i18n-label="accounts.target.groupGemini">
-              <option value="shared_gemini_main:5h" data-i18n="accounts.target.gemini5h">Gemini 5H 额度</option>
-              <option value="shared_gemini_main:7d" data-i18n="accounts.target.gemini7d">Gemini 7D 额度</option>
-            </optgroup>
-            <optgroup label="Claude / GPT" data-i18n-label="accounts.target.group3p">
-              <option value="shared_3p_pool:5h" data-i18n="accounts.target.claude5h">Claude / GPT 5H 额度</option>
-              <option value="shared_3p_pool:7d" data-i18n="accounts.target.claude7d">Claude / GPT 7D 额度</option>
-            </optgroup>
-          </select>
+        <div class="ag-ns-control" style="width:100%;margin-top:6px;">
+          <div id="ag-ns-autoswitch-targets" class="ag-ns-cand-list" role="group" aria-label="监控额度多选">
+            <label class="ag-ns-cand-chip is-checked" data-target-key="shared_gemini_main:5h">
+              <input type="checkbox" value="shared_gemini_main:5h" checked />
+              <span data-i18n="accounts.target.gemini5h">Gemini 5H 额度</span>
+            </label>
+            <label class="ag-ns-cand-chip" data-target-key="shared_gemini_main:7d">
+              <input type="checkbox" value="shared_gemini_main:7d" />
+              <span data-i18n="accounts.target.gemini7d">Gemini 7D 额度</span>
+            </label>
+            <label class="ag-ns-cand-chip" data-target-key="shared_3p_pool:5h">
+              <input type="checkbox" value="shared_3p_pool:5h" />
+              <span data-i18n="accounts.target.claude5h">Claude / GPT 5H 额度</span>
+            </label>
+            <label class="ag-ns-cand-chip" data-target-key="shared_3p_pool:7d">
+              <input type="checkbox" value="shared_3p_pool:7d" />
+              <span data-i18n="accounts.target.claude7d">Claude / GPT 7D 额度</span>
+            </label>
+          </div>
         </div>
       </div>
 
@@ -5227,8 +5492,24 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-ac-row-autoSwitchAutoRestart" class="ag-ns-row is-switch-row" data-switch-row="autoSwitchAutoRestart">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-autoSwitchAutoRestart" class="ag-ns-row-title" data-i18n="ns.autoSwitchAutoRestart.title">切号后自动重启客户端</div>
+          <div id="ag-ns-desc-autoSwitchAutoRestart" class="ag-ns-row-desc" data-i18n="ns.autoSwitchAutoRestart.desc">开启后在满足空闲单窗条件时自动重启客户端生效；关闭后切号仅写入凭据并提示手动重启</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <button type="button" id="ag-ns-sw-autoSwitchAutoRestart" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ac-switch="autoSwitchAutoRestart" aria-labelledby="ag-ns-title-autoSwitchAutoRestart" aria-describedby="ag-ns-desc-autoSwitchAutoRestart"></button>
+          </div>
+        </div>
+      </div>
+
       <div class="ag-ns-row ag-ns-row-stack">
         <div id="ag-ns-autoswitch-live-summary" class="ag-ns-note-box"></div>
+        <div id="ag-ns-autoswitch-cmd-hint" class="ag-ns-note-box" hidden style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;">
+          <code id="ag-ns-autoswitch-cmd-text" style="font-family:var(--ag-ns-mono,monospace);font-size:12px;word-break:break-all;"></code>
+          <button type="button" id="ag-ns-autoswitch-cmd-copy" class="ag-ns-btn" style="flex-shrink:0;" data-i18n="accounts.copyCmd">复制命令</button>
+        </div>
       </div>
 
       <div id="ag-ac-row-autoSwitchCandidates" class="ag-ns-row ag-ns-row-stack">
@@ -6416,6 +6697,69 @@ svg[hidden] {
       });
     }
 
+    var targetsWrap = byId(root, 'ag-ns-autoswitch-targets');
+    var compatTargetSel = byId(root, 'ag-ns-sel-autoSwitchTarget');
+    if (targetsWrap) {
+      targetsWrap.addEventListener('change', function (e) {
+        var chk = e.target;
+        if (!chk || chk.type !== 'checkbox') return;
+        var chip = chk.closest ? chk.closest('.ag-ns-cand-chip') : chk.parentNode;
+        if (chip && chip.classList) chip.classList.toggle('is-checked', Boolean(chk.checked));
+        var checkedTargets = [];
+        var allChks = targetsWrap.querySelectorAll ? targetsWrap.querySelectorAll('input[type="checkbox"]') : [];
+        for (var ti = 0; ti < allChks.length; ti++) {
+          if (allChks[ti].checked && allChks[ti].value) checkedTargets.push(allChks[ti].value);
+        }
+        if (compatTargetSel) {
+          compatTargetSel.value = checkedTargets[0] || '';
+          if (compatTargetSel._agNsDdCtrl && typeof compatTargetSel._agNsDdCtrl.sync === 'function') {
+            compatTargetSel._agNsDdCtrl.sync();
+          }
+        }
+        if (typeof cbs.onChange === 'function') {
+          cbs.onChange('autoSwitchTargets', checkedTargets, { sourceEl: chk });
+        }
+      });
+    }
+    if (compatTargetSel) {
+      compatTargetSel.addEventListener('change', function () {
+        var val = String(compatTargetSel.value || '').trim();
+        if (targetsWrap && val) {
+          var allChks = targetsWrap.querySelectorAll ? targetsWrap.querySelectorAll('input[type="checkbox"]') : [];
+          for (var ti = 0; ti < allChks.length; ti++) {
+            var matched = allChks[ti].value === val;
+            allChks[ti].checked = matched;
+            var chip = allChks[ti].closest ? allChks[ti].closest('.ag-ns-cand-chip') : allChks[ti].parentNode;
+            if (chip && chip.classList) chip.classList.toggle('is-checked', matched);
+          }
+        }
+      });
+    }
+
+    var autoRestartSw = byId(root, 'ag-ns-sw-autoSwitchAutoRestart');
+    if (autoRestartSw) {
+      autoRestartSw.addEventListener('click', function () {
+        var nextVal = autoRestartSw.getAttribute('aria-checked') !== 'true';
+        autoRestartSw.classList.toggle('is-on', nextVal);
+        autoRestartSw.setAttribute('aria-checked', nextVal ? 'true' : 'false');
+        if (typeof cbs.onChange === 'function') {
+          cbs.onChange('autoSwitchAutoRestart', nextVal, { sourceEl: autoRestartSw });
+        }
+      });
+    }
+
+    var cmdCopyBtn = byId(root, 'ag-ns-autoswitch-cmd-copy');
+    if (cmdCopyBtn) {
+      cmdCopyBtn.addEventListener('click', function () {
+        var cmdTextEl = byId(root, 'ag-ns-autoswitch-cmd-text');
+        var cmdStr = String(cmdTextEl?.textContent || '').trim();
+        if (cmdStr) {
+          try { navigator?.clipboard?.writeText?.(cmdStr); } catch { }
+          showToast(root, '已复制命令 · ' + cmdStr);
+        }
+      });
+    }
+
     var candWrap = byId(root, 'ag-ns-autoswitch-candidates');
     if (candWrap) {
       candWrap.addEventListener('change', function (e) {
@@ -6434,11 +6778,12 @@ svg[hidden] {
       });
     }
 
-    // 账号页 3 行开关（每轮额度统计 / 允许直接请求 Google 接口 / 启用阈值自动切号）：补齐整行点击联动开关，消除假可点行
+    // 账号页 4 行开关（每轮额度统计 / 允许直接请求 Google 接口 / 启用阈值自动切号 / 切号后自动重启）：补齐整行点击联动开关，消除假可点行
     var acSwitchRowPairs = [
       ['ag-ac-row-perTurnQuotaStatsEnabled', 'ag-ac-sw-perTurnQuotaStatsEnabled'],
       ['ag-ac-row-directBackupAccountQuotaQueryEnabled', 'ag-ac-sw-directBackupAccountQuotaQueryEnabled'],
-      ['ag-ns-row-autoSwitchEnabled', 'ag-ns-sw-autoSwitchEnabled']
+      ['ag-ns-row-autoSwitchEnabled', 'ag-ns-sw-autoSwitchEnabled'],
+      ['ag-ac-row-autoSwitchAutoRestart', 'ag-ns-sw-autoSwitchAutoRestart']
     ];
     for (var srIdx = 0; srIdx < acSwitchRowPairs.length; srIdx++) {
       (function (pair) {
@@ -6591,6 +6936,38 @@ svg[hidden] {
       return acc.email || acc.maskedEmail || '--';
     };
 
+    var planRedesign = typeof globalThis !== 'undefined' ? globalThis.AGPlanPageRedesign : null;
+    var meterCore = typeof globalThis !== 'undefined' ? globalThis.__AGContextMeterCore : null;
+    var sharedPlanStatus = data.planStatus || null;
+    var sharedPlanUiPrefs = data.planUiPrefs
+      || data.planStatus?.planUiPrefs
+      || (typeof planRedesign?.getLatestPlanUiPrefs === 'function' ? planRedesign.getLatestPlanUiPrefs() : null)
+      || null;
+    var resolveSharedTierMeta = function (acc, isCurrentHero) {
+      if (!acc) return null;
+      var ps = isCurrentHero ? sharedPlanStatus : null;
+      if (planRedesign && typeof planRedesign.resolveAccountVisualTierMeta === 'function') {
+        var m = planRedesign.resolveAccountVisualTierMeta(acc, ps, meterCore);
+        if (m && !m.unknown && m.badgeLabel) return m;
+      }
+      return null;
+    };
+    var applyAccountTierPill = function (node, baseClass, acc, fallbackMeta, isCurrentHero) {
+      if (!node) return;
+      var tierMeta = resolveSharedTierMeta(acc, isCurrentHero);
+      if (tierMeta && planRedesign && typeof planRedesign.applyTierBadgeToElement === 'function') {
+        node.className = baseClass + (tierMeta.visualTier === 'ultra5' || tierMeta.visualTier === 'ultra20' ? ' is-ultra' : (tierMeta.visualTier === 'pro' ? ' is-pro' : ''));
+        planRedesign.applyTierBadgeToElement(node, tierMeta, sharedPlanUiPrefs);
+        return;
+      }
+      if (planRedesign && typeof planRedesign.applyTierBadgeToElement === 'function') {
+        planRedesign.applyTierBadgeToElement(node, { unknown: true }, sharedPlanUiPrefs);
+      }
+      node.textContent = isCurrentHero ? fallbackMeta.pillText : fallbackMeta.badgeText;
+      node.title = fallbackMeta.pillText || fallbackMeta.badgeText || '';
+      node.className = baseClass + (fallbackMeta.cls ? (' ' + fallbackMeta.cls) : '');
+    };
+
     // 1. 页首当前账号与 Google 会员等级卡片（细粒度脏检查，无变化不重建头像 DOM）
     var heroAv = byId(root, 'ag-ac-hero-avatar');
     var heroName = byId(root, 'ag-ac-hero-name');
@@ -6599,6 +6976,7 @@ svg[hidden] {
     var heroStatusTag = byId(root, 'ag-ac-hero-status-tag');
     var heroPlan = byId(root, 'ag-ac-hero-plan-pill');
     var heroPlanMeta = resolvePlanBadgeMeta(activeAcc, labels);
+    var heroTierMeta = resolveSharedTierMeta(activeAcc, true);
     var heroEmailText = activeAcc ? (hideEmail ? (activeAcc.maskedEmail || activeAcc.email || '--') : (activeAcc.email || activeAcc.maskedEmail || '--')) : '--';
     var heroSig = JSON.stringify([
       activeAcc?.accountId || activeAcc?.email || '',
@@ -6607,7 +6985,10 @@ svg[hidden] {
       activeAcc?.profilePictureUrl ? String(activeAcc.profilePictureUrl).slice(0, 64) : '',
       Boolean(activeAcc?.suspended),
       Boolean(activeAcc?.authInvalid),
-      heroPlanMeta.pillText,
+      heroTierMeta ? heroTierMeta.visualTier : '',
+      heroTierMeta ? heroTierMeta.badgeLabel : heroPlanMeta.pillText,
+      sharedPlanUiPrefs?.platinumPreset || '',
+      sharedPlanUiPrefs?.goldPreset || '',
       heroPlanMeta.cls,
       labels.activeUse,
       labels.statusSuspended,
@@ -6636,8 +7017,7 @@ svg[hidden] {
         }
       }
       if (heroPlan) {
-        heroPlan.textContent = heroPlanMeta.pillText;
-        heroPlan.className = 'ag-ac-plan-pill' + (heroPlanMeta.cls ? (' ' + heroPlanMeta.cls) : '');
+        applyAccountTierPill(heroPlan, 'ag-ac-plan-pill', activeAcc, heroPlanMeta, true);
       }
     }
 
@@ -6901,8 +7281,7 @@ svg[hidden] {
 
             var planMeta = resolvePlanBadgeMeta(acc, labels);
             var pTag = doc.createElement('span');
-            pTag.className = 'ag-ac-mini-tag' + (planMeta.cls ? (' ' + planMeta.cls) : '');
-            pTag.textContent = planMeta.badgeText;
+            applyAccountTierPill(pTag, 'ag-ac-mini-tag', acc, planMeta, Boolean(acc.isActive));
             tagRow.appendChild(pTag);
 
             if (acc.suspended) {
@@ -7243,17 +7622,40 @@ svg[hidden] {
     }
 
     var targetSel = byId(root, 'ag-ns-sel-autoSwitchTarget');
+    var targetsWrap = byId(root, 'ag-ns-autoswitch-targets');
+    var autoRestartSw = byId(root, 'ag-ns-sw-autoSwitchAutoRestart');
     var metricSel = byId(root, 'ag-ns-sel-autoSwitchMetric');
     var thInput = byId(root, 'ag-ns-inp-autoSwitchThreshold');
+    var activeTargetsList = Array.isArray(rules.autoSwitchTargets)
+      ? rules.autoSwitchTargets.filter(Boolean)
+      : (rules.autoSwitchTarget ? [String(rules.autoSwitchTarget)] : []);
+    if (targetsWrap) {
+      var targetSet = new Set(activeTargetsList);
+      var allTgtChks = targetsWrap.querySelectorAll ? targetsWrap.querySelectorAll('input[type="checkbox"]') : [];
+      for (var tci = 0; tci < allTgtChks.length; tci++) {
+        var tChk = allTgtChks[tci];
+        var isChecked = targetSet.has(tChk.value);
+        if (tChk.checked !== isChecked) tChk.checked = isChecked;
+        var tChip = tChk.closest ? tChk.closest('.ag-ns-cand-chip') : tChk.parentNode;
+        if (tChip && tChip.classList) tChip.classList.toggle('is-checked', isChecked);
+      }
+      targetsWrap.setAttribute('data-selected-targets', activeTargetsList.join(','));
+    }
     if (targetSel) {
       var legacyOpt = byId(root, 'ag-ns-opt-legacy-target');
-      var isLegacy = !rules.autoSwitchTarget;
+      var primaryTargetVal = activeTargetsList[0] || String(rules.autoSwitchTarget || '');
+      var isLegacy = !primaryTargetVal;
       if (legacyOpt) legacyOpt.hidden = !isLegacy;
       if (isLegacy) targetSel.setAttribute('data-legacy-placeholder', 'true');
       else targetSel.removeAttribute('data-legacy-placeholder');
-      if (rules.autoSwitchTarget !== undefined && targetSel.value !== String(rules.autoSwitchTarget) && root.activeElement !== targetSel) {
-        targetSel.value = String(rules.autoSwitchTarget);
+      if (targetSel.value !== primaryTargetVal && root.activeElement !== targetSel) {
+        targetSel.value = primaryTargetVal;
       }
+    }
+    if (autoRestartSw) {
+      var autoRestartOn = rules.autoSwitchAutoRestart !== false;
+      autoRestartSw.classList.toggle('is-on', autoRestartOn);
+      autoRestartSw.setAttribute('aria-checked', autoRestartOn ? 'true' : 'false');
     }
     if (metricSel && rules.autoSwitchMetric !== undefined && metricSel.value !== String(rules.autoSwitchMetric) && root.activeElement !== metricSel) {
       metricSel.value = String(rules.autoSwitchMetric);
@@ -7307,6 +7709,20 @@ svg[hidden] {
         asSummary.className = 'ag-ns-note-box ' + (rules.liveSummaryTone === 'warn' ? 'is-error' : '');
       } else {
         asSummary.hidden = true;
+      }
+    }
+    var cmdHintBox = byId(root, 'ag-ns-autoswitch-cmd-hint');
+    var cmdTextEl = byId(root, 'ag-ns-autoswitch-cmd-text');
+    if (cmdHintBox && cmdTextEl) {
+      var cmdStr = String(rules.blockedCommandHint || '').trim();
+      if (cmdStr) {
+        cmdHintBox.hidden = false;
+        cmdHintBox.style.display = 'flex';
+        cmdTextEl.textContent = cmdStr;
+      } else {
+        cmdHintBox.hidden = true;
+        cmdHintBox.style.display = 'none';
+        cmdTextEl.textContent = '';
       }
     }
 
@@ -7412,7 +7828,9 @@ svg[hidden] {
       periodSec: Number.isFinite(Number(src.periodSec)) ? Math.min(16, Math.max(0.8, Number(src.periodSec))) : 3.8,
       arcRatio: Number.isFinite(Number(src.arcRatio)) ? Math.min(0.85, Math.max(0.15, Number(src.arcRatio))) : 0.74,
       lineWidth: Number.isFinite(Number(src.lineWidth)) ? Math.min(4, Math.max(1, Number(src.lineWidth))) : 1.7,
-      glowIntensity: Number.isFinite(Number(src.glowIntensity)) ? Math.min(2, Math.max(0.0, Number(src.glowIntensity))) : 0.92
+      glowIntensity: Number.isFinite(Number(src.glowIntensity)) ? Math.min(2, Math.max(0.0, Number(src.glowIntensity))) : 0.92,
+      brightness: Number.isFinite(Number(src.brightness)) ? Math.min(2.2, Math.max(0.5, Number(src.brightness))) : 1.35,
+      sharpness: Number.isFinite(Number(src.sharpness)) ? Math.min(1.0, Math.max(0.0, Number(src.sharpness))) : 0.72
     };
   }
 
@@ -7469,15 +7887,12 @@ svg[hidden] {
   </header>
 
   <div id="ag-cg-preview-stage" class="ag-cg-preview-stage" data-theme="dark">
-    <div class="ag-cg-preview-head">
-      <span class="ag-cg-preview-badge" data-i18n="composerGlow.preview.label">实时预览</span>
-      <button type="button" id="ag-cg-preview-test-btn" class="ag-cg-preview-test-btn" data-i18n="composerGlow.preview.sendTest">测试发送</button>
-    </div>
+    <span class="ag-cg-preview-badge" data-i18n="composerGlow.preview.label">实时预览</span>
     <div id="ag-cg-preview-shell" class="ag-cg-preview-shell">
       <div id="ag-cg-preview-placeholder" class="ag-cg-preview-placeholder" data-i18n="composerGlow.preview.placeholder">输入任何问题，实时预览四色流光与外晕效果</div>
       <div class="ag-cg-preview-toolbar">
         <span class="ag-cg-preview-meta">Antigravity</span>
-        <button type="button" id="ag-cg-preview-send" class="ag-cg-preview-send" aria-label="测试发送">
+        <button type="button" id="ag-cg-preview-send" class="ag-cg-preview-send" aria-label="测试发送" data-i18n-aria="composerGlow.preview.sendTest">
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
@@ -7516,9 +7931,9 @@ svg[hidden] {
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-seg" role="radiogroup" data-ag-cg-seg="style">
-            <button type="button" id="ag-cg-style-comet" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="comet" data-i18n="composerGlow.style.comet">流光彗星</button>
-            <button type="button" id="ag-cg-style-ring" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="ring" data-i18n="composerGlow.style.ring">整圈流光</button>
-            <button type="button" id="ag-cg-style-breathe" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="breathe" data-i18n="composerGlow.style.breathe">轻呼吸光晕</button>
+            <button type="button" id="ag-cg-style-comet" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="comet" data-i18n="composerGlow.style.comet">彗星</button>
+            <button type="button" id="ag-cg-style-ring" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="ring" data-i18n="composerGlow.style.ring">包围</button>
+            <button type="button" id="ag-cg-style-breathe" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="breathe" data-i18n="composerGlow.style.breathe">呼吸</button>
           </div>
         </div>
       </div>
@@ -7546,6 +7961,28 @@ svg[hidden] {
         <div class="ag-ns-control ag-cg-range-wrap">
           <input type="range" id="ag-cg-speed" class="ag-cg-range" min="0.25" max="4.0" step="0.05" value="1.0" />
           <span id="ag-cg-val-speed" class="ag-cg-val">1.00x</span>
+        </div>
+      </div>
+
+      <div id="ag-cg-row-brightness" class="ag-ns-row" data-ag-cg-subcontrol-row="true">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" data-i18n="composerGlow.brightness.title">光效亮度</div>
+          <div class="ag-ns-row-desc" data-i18n="composerGlow.brightness.desc">调节核心彩色细线与贴边高光亮度，保留色彩层次不发白，范围 0.50 至 2.20 倍</div>
+        </div>
+        <div class="ag-ns-control ag-cg-range-wrap">
+          <input type="range" id="ag-cg-brightness" class="ag-cg-range" data-ag-cg-slider="brightness" min="0.50" max="2.20" step="0.05" value="1.35" />
+          <span id="ag-cg-val-brightness" class="ag-cg-val">1.35x</span>
+        </div>
+      </div>
+
+      <div id="ag-cg-row-sharpness" class="ag-ns-row" data-ag-cg-subcontrol-row="true">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" data-i18n="composerGlow.sharpness.title">边缘锐利度</div>
+          <div class="ag-ns-row-desc" data-i18n="composerGlow.sharpness.desc">控制核心线宽、边缘过渡与外晕收束程度，调高边界更清晰利落，范围 0 至 100%</div>
+        </div>
+        <div class="ag-ns-control ag-cg-range-wrap">
+          <input type="range" id="ag-cg-sharpness" class="ag-cg-range" data-ag-cg-slider="sharpness" min="0.00" max="1.00" step="0.05" value="0.72" />
+          <span id="ag-cg-val-sharpness" class="ag-cg-val">72%</span>
         </div>
       </div>
 
@@ -7641,7 +8078,7 @@ svg[hidden] {
         <div id="ag-cg-row-arc" class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="composerGlow.arc.title">光带占比</div>
-            <div class="ag-ns-row-desc" data-i18n="composerGlow.arc.desc">彗星光带覆盖周长的比例，仅流光彗星样式生效，切回时保留原值</div>
+            <div class="ag-ns-row-desc" data-i18n="composerGlow.arc.desc">彗星光带覆盖周长的比例，仅彗星样式生效，切回时保留原值</div>
           </div>
           <div class="ag-ns-control ag-cg-range-wrap">
             <input type="range" id="ag-cg-arc" class="ag-cg-range" data-ag-cg-slider="arcRatio" min="0.15" max="0.85" step="0.01" value="0.74" />
@@ -7775,9 +8212,7 @@ svg[hidden] {
     var triggerPreviewSend = function () {
       try { container.__agCgPreviewCtrl?.triggerSendBurst?.(); } catch { }
     };
-    var previewTestBtn = byId(root, 'ag-cg-preview-test-btn');
     var previewSendBtn = byId(root, 'ag-cg-preview-send');
-    if (previewTestBtn) previewTestBtn.addEventListener('click', triggerPreviewSend);
     if (previewSendBtn) previewSendBtn.addEventListener('click', triggerPreviewSend);
 
     var segGroups = root.querySelectorAll ? Array.from(root.querySelectorAll('[data-ag-cg-seg]')) : [];
@@ -7988,6 +8423,22 @@ svg[hidden] {
     }
     if (arcVal) arcVal.textContent = Math.round(cfg.arcRatio * 100) + '%';
 
+    var brightInp = byId(root, 'ag-cg-brightness');
+    var brightVal = byId(root, 'ag-cg-val-brightness');
+    if (brightInp) {
+      if (root.activeElement !== brightInp) brightInp.value = String(cfg.brightness);
+      brightInp.disabled = disabledAll;
+    }
+    if (brightVal) brightVal.textContent = cfg.brightness.toFixed(2) + 'x';
+
+    var sharpInp = byId(root, 'ag-cg-sharpness');
+    var sharpVal = byId(root, 'ag-cg-val-sharpness');
+    if (sharpInp) {
+      if (root.activeElement !== sharpInp) sharpInp.value = String(cfg.sharpness);
+      sharpInp.disabled = disabledAll;
+    }
+    if (sharpVal) sharpVal.textContent = Math.round(cfg.sharpness * 100) + '%';
+
     var lwInp = byId(root, 'ag-cg-line-width');
     var lwVal = byId(root, 'ag-cg-val-line-width');
     if (lwInp) {
@@ -8009,7 +8460,6 @@ svg[hidden] {
 
     // 同步实时预览舞台主题、配置与启停态
     var previewStage = byId(root, 'ag-cg-preview-stage');
-    var previewTestBtn = byId(root, 'ag-cg-preview-test-btn');
     var previewSendBtn = byId(root, 'ag-cg-preview-send');
     var isLightTheme = typeof data?.isLightTheme === 'boolean'
       ? data.isLightTheme
@@ -8017,7 +8467,6 @@ svg[hidden] {
     if (previewStage) {
       previewStage.setAttribute('data-theme', isLightTheme ? 'light' : 'dark');
     }
-    if (previewTestBtn) previewTestBtn.disabled = disabledAll;
     if (previewSendBtn) previewSendBtn.disabled = disabledAll;
     var previewCtrl = container?.__agCgPreviewCtrl || null;
     if (previewCtrl) {
@@ -8368,6 +8817,26 @@ svg[hidden] {
       expandTarget: 'colors-drawer',
       keywords: ['reset colors', '重置颜色', '恢复默认颜色', '跟随主题']
     });
+    var tfxHelperForSearch = resolveTypingPredictionFxHelper();
+    if (tfxHelperForSearch && typeof tfxHelperForSearch.buildTypingPredictionSearchEntries === 'function') {
+      var tfxEntries = tfxHelperForSearch.buildTypingPredictionSearchEntries({
+        tx: tx,
+        sectionTitle: tx('typingPredictionFx.group.title', '打字预测光效')
+      });
+      for (var tfi = 0; tfi < tfxEntries.length; tfi++) {
+        add(tfxEntries[tfi]);
+      }
+    }
+    var dbgHelperForSearch = resolveDynamicBgHelper();
+    if (dbgHelperForSearch && typeof dbgHelperForSearch.buildDynamicBgSearchEntries === 'function') {
+      var dbgEntries = dbgHelperForSearch.buildDynamicBgSearchEntries({
+        tx: tx,
+        sectionTitle: tx('dynamicBg.group.title', '动态光学背景')
+      });
+      for (var dbi = 0; dbi < dbgEntries.length; dbi++) {
+        add(dbgEntries[dbi]);
+      }
+    }
     add({
       id: 'appearance.clientLanguage',
       label: tx('ns.clientLang.title', 'Antigravity 客户端界面语言'),
@@ -8470,6 +8939,70 @@ svg[hidden] {
       subpage: 'session',
       targetId: 'ag-ns-row-session-status-pill-lang',
       keywords: ['status pill language', '胶囊语言', '中英文']
+    });
+    add({
+      id: 'cvSession.sidebarStatusIconEnabled',
+      label: extra.sidebarStatusIconTitle,
+      description: extra.sidebarStatusIconDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-sidebar-status-icon-enabled',
+      keywords: ['sidebar', 'status icon', '侧栏', '会话状态图标', '动态图标']
+    });
+    add({
+      id: 'cvSession.sidebarStatusReserveSpace',
+      label: extra.sidebarStatusReserveSpaceTitle,
+      description: extra.sidebarStatusReserveSpaceDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-sidebar-status-reserve-space',
+      keywords: ['sidebar', 'align', 'spacer', '未设状态', '保留对齐空位']
+    });
+    add({
+      id: 'cvSession.sidebarStatusFilterBarEnabled',
+      label: extra.sidebarStatusFilterBarTitle,
+      description: extra.sidebarStatusFilterBarDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-sidebar-status-filter-bar-enabled',
+      keywords: ['sidebar', 'filter', 'needs attention', '状态筛选条', '待我处理', '多选筛选']
+    });
+    add({
+      id: 'cvSession.sidebarStatusRememberFilter',
+      label: extra.sidebarStatusRememberFilterTitle,
+      description: extra.sidebarStatusRememberFilterDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-sidebar-status-remember-filter',
+      keywords: ['sidebar', 'remember filter', '记住侧栏状态筛选']
+    });
+    add({
+      id: 'cvSession.fileLinkContextMenuEnabled',
+      label: extra.fileLinkContextMenuTitle,
+      description: extra.fileLinkContextMenuDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-file-link-context-menu-enabled',
+      keywords: ['file link', 'context menu', 'explorer', 'finder', '右键定位', '资源管理器', '复制路径']
+    });
+    add({
+      id: 'cvSession.exportSession',
+      label: extra.exportSessionTitle,
+      description: extra.exportSessionDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-export-session',
+      keywords: ['export', 'markdown', 'html', 'transcript', '导出会话', '聊天记录导出', '超链接']
+    });
+    add({
+      id: 'cvSession.rightPaneNativePopoverEntry',
+      label: extra.rightPaneNativePopoverTitle,
+      description: extra.rightPaneNativePopoverDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-right-pane-native-popover-entry',
+      keywords: ['right pane', 'context popover', '右栏', '内置上下文浮层', '会话详情入口']
+    });
+    add({
+      id: 'cvSession.rightPaneShowRecentTurns',
+      label: extra.rightPaneRecentTurnsTitle,
+      description: extra.rightPaneRecentTurnsDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-right-pane-show-recent-turns',
+      keywords: ['right pane', 'turn delta', 'cache read', 'message jump', '本轮变化', '缓存读取', '跳到消息', '近期相邻轮次']
     });
     add({
       id: 'cvSession.panelDockMode',
@@ -8969,7 +9502,18 @@ svg[hidden] {
       subpage: null,
       targetId: 'ag-ac-row-autoSwitchTarget',
       expandTarget: 'ac-rules-details',
-      keywords: ['quota target', 'Gemini 5H', 'Gemini 7D', 'Claude', 'GPT', '监控额度']
+      keywords: ['quota target', 'multi target', 'Gemini 5H', 'Gemini 7D', 'Claude', 'GPT', '监控额度', '多条件', '5H', '7D']
+    });
+    add({
+      id: 'accountsPage.autoSwitchAutoRestart',
+      label: tx('ns.autoSwitchAutoRestart.title', '切号后自动重启客户端'),
+      description: tx('ns.autoSwitchAutoRestart.desc', ''),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-row-autoSwitchAutoRestart',
+      expandTarget: 'ac-rules-details',
+      keywords: ['auto restart', 'restart client', 'watch persistent', '切号后自动重启', '自动重启', '手动重启', '阻断原因']
     });
     add({
       id: 'accountsPage.autoSwitchRule',
@@ -9039,6 +9583,26 @@ svg[hidden] {
       keywords: ['enable glow', '流光开关', '启用流光']
     });
     add({
+      id: 'composerGlow.brightness',
+      label: tx('composerGlow.brightness.title', '光效亮度'),
+      description: tx('composerGlow.brightness.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-brightness',
+      keywords: ['brightness', 'luminance', '亮度', '光效亮度', '高光', '提亮']
+    });
+    add({
+      id: 'composerGlow.sharpness',
+      label: tx('composerGlow.sharpness.title', '边缘锐利度'),
+      description: tx('composerGlow.sharpness.desc', ''),
+      sectionTitle: cgPageTitle,
+      page: 'composer-glow',
+      subpage: null,
+      targetId: 'ag-cg-row-sharpness',
+      keywords: ['sharpness', 'crisp', 'edge', '锐利度', '边缘锐利度', '清晰', '外晕收束']
+    });
+    add({
       id: 'composerGlow.disableHalo',
       label: tx('composerGlow.disableHalo.title', '去除光晕'),
       description: tx('composerGlow.disableHalo.desc', ''),
@@ -9056,7 +9620,7 @@ svg[hidden] {
       page: 'composer-glow',
       subpage: null,
       targetId: 'ag-cg-row-style',
-      keywords: ['comet', 'ring', 'breathe', '流光彗星', '整圈流光', '轻呼吸光晕', '光效样式']
+      keywords: ['comet', 'ring', 'breathe', '彗星', '包围', '呼吸', '流光彗星', '整圈流光', '轻呼吸光晕', '光效样式']
     });
     add({
       id: 'composerGlow.trigger',

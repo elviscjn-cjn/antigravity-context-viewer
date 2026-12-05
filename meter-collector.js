@@ -5298,6 +5298,26 @@ function sanitizeAccountPlanEntry(entry, accountKey = 'default') {
     }
   }
 
+  // 套餐页动效与金属材质外观偏好
+  if (out.priceAnim !== undefined) {
+    const pa = String(out.priceAnim || '').trim();
+    if (['slot', 'focus', 'count'].includes(pa)) out.priceAnim = pa;
+    else delete out.priceAnim;
+  }
+  if (out.platinumPreset !== undefined) {
+    const pp = String(out.platinumPreset || '').trim();
+    if (['warm18k', 'pt950', 'champagnePt'].includes(pp)) out.platinumPreset = pp;
+    else delete out.platinumPreset;
+  }
+  if (out.goldPreset !== undefined) {
+    const gp = String(out.goldPreset || '').trim();
+    if (['rose', 'champagne', 'neon'].includes(gp)) out.goldPreset = gp;
+    else delete out.goldPreset;
+  }
+  if (out.showDelta !== undefined) {
+    out.showDelta = Boolean(out.showDelta);
+  }
+
   return out;
 }
 
@@ -5786,7 +5806,9 @@ const COMPOSER_GLOW_DEFAULTS = Object.freeze({
   periodSec: 3.8,
   arcRatio: 0.74,
   lineWidth: 1.7,
-  glowIntensity: 0.92
+  glowIntensity: 0.92,
+  brightness: 1.35,
+  sharpness: 0.72
 });
 
 function sanitizeComposerGlowPrefs(raw) {
@@ -5842,10 +5864,119 @@ function sanitizeComposerGlowPrefs(raw) {
     typingPulse: typeof src.typingPulse === 'boolean' ? src.typingPulse : COMPOSER_GLOW_DEFAULTS.typingPulse,
     colorPreset,
     weights: wOut,
-    periodSec: clampNum(src.periodSec, 1.8, 12.0, COMPOSER_GLOW_DEFAULTS.periodSec, 1),
+    periodSec: clampNum(src.periodSec, 0.8, 16.0, COMPOSER_GLOW_DEFAULTS.periodSec, 1),
     arcRatio: clampNum(src.arcRatio, 0.15, 0.85, COMPOSER_GLOW_DEFAULTS.arcRatio, 2),
     lineWidth: clampNum(src.lineWidth, 1.0, 4.0, COMPOSER_GLOW_DEFAULTS.lineWidth, 1),
-    glowIntensity: clampNum(src.glowIntensity, 0.0, 2.0, COMPOSER_GLOW_DEFAULTS.glowIntensity, 2)
+    glowIntensity: clampNum(src.glowIntensity, 0.0, 2.0, COMPOSER_GLOW_DEFAULTS.glowIntensity, 2),
+    brightness: clampNum(src.brightness, 0.5, 2.2, COMPOSER_GLOW_DEFAULTS.brightness, 2),
+    sharpness: clampNum(src.sharpness, 0.0, 1.0, COMPOSER_GLOW_DEFAULTS.sharpness, 2)
+  };
+}
+
+const TYPING_PREDICTION_FX_DEFAULTS = Object.freeze({
+  enabled: true,
+  predictEnabled: true,
+  triggerMode: 'always-focus',
+  palette: 'starlight',
+  beamRange: 250,
+  beamSpread: 1.0,
+  beamAlpha: 0.78,
+  particleDensity: 1.0,
+  ghostOpacity: 0.78,
+  acceptSweep: true
+});
+
+function sanitizeTypingPredictionFxPrefs(raw) {
+  const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+  const validTriggers = new Set(['always-focus', 'prediction-only']);
+  const validPalettes = new Set([
+    'starlight', 'google', 'silver', 'mint',
+    'claude', 'gpt', 'deepseek',
+    'aurora', 'sunset', 'gold', 'cyber', 'sakura'
+  ]);
+  const paletteAliases = {
+    'periwinkle-mist': 'starlight',
+    'google-prism': 'google',
+    'minimal-silver': 'silver',
+    'mint-neon': 'mint',
+    'claude-terracotta': 'claude',
+    'cc': 'claude',
+    'gpt-pure-white': 'gpt',
+    'codex': 'gpt',
+    'deepseek-blue': 'deepseek',
+    'harness': 'deepseek',
+    'aurora-cyan-violet': 'aurora',
+    'sunset-molten-gold': 'sunset',
+    'iridescent-gold': 'gold',
+    'cyber-neon': 'cyber',
+    'sakura-blush': 'sakura'
+  };
+  const clampNum = (val, min, max, fallback, decimals) => {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    const c = Math.min(max, Math.max(min, n));
+    const f = Math.pow(10, decimals);
+    return Math.round(c * f) / f;
+  };
+  const rawPal = typeof src.palette === 'string' ? src.palette.trim().toLowerCase() : '';
+  const mappedPal = paletteAliases[rawPal] || rawPal;
+  return {
+    enabled: typeof src.enabled === 'boolean' ? src.enabled : TYPING_PREDICTION_FX_DEFAULTS.enabled,
+    predictEnabled: typeof src.predictEnabled === 'boolean' ? src.predictEnabled : TYPING_PREDICTION_FX_DEFAULTS.predictEnabled,
+    triggerMode: validTriggers.has(src.triggerMode) ? src.triggerMode : TYPING_PREDICTION_FX_DEFAULTS.triggerMode,
+    palette: validPalettes.has(mappedPal) ? mappedPal : TYPING_PREDICTION_FX_DEFAULTS.palette,
+    beamRange: clampNum(src.beamRange, 100, 420, TYPING_PREDICTION_FX_DEFAULTS.beamRange, 0),
+    beamSpread: clampNum(src.beamSpread, 0.5, 2.0, TYPING_PREDICTION_FX_DEFAULTS.beamSpread, 2),
+    beamAlpha: clampNum(src.beamAlpha, 0.15, 1.0, TYPING_PREDICTION_FX_DEFAULTS.beamAlpha, 2),
+    particleDensity: clampNum(src.particleDensity, 0, 2.0, TYPING_PREDICTION_FX_DEFAULTS.particleDensity, 2),
+    ghostOpacity: clampNum(src.ghostOpacity, 0.35, 0.95, TYPING_PREDICTION_FX_DEFAULTS.ghostOpacity, 2),
+    acceptSweep: typeof src.acceptSweep === 'boolean' ? src.acceptSweep : TYPING_PREDICTION_FX_DEFAULTS.acceptSweep
+  };
+}
+
+const DYNAMIC_BG_DEFAULTS = Object.freeze({
+  dynamicBgEnabled: false,
+  dynamicBgColorLogo: true,
+  dynamicBgScope: 'canvas',
+  dynamicBgSpread: 'top',
+  dynamicBgAmbientTint: true,
+  dynamicBgTranslucentBubbles: true,
+  dynamicBgIntensity: 1.0,
+  dynamicBgSpeed: 1.0,
+  dynamicBgSpatialLag: 0.24,
+  dynamicBgDepth: 0.56,
+  dynamicBgDotPitch: 8.5,
+  dynamicBgDotGlow: 1.0,
+  dynamicBgDotDuration: 2.0
+});
+
+const DYNAMIC_BG_KEYS = Object.freeze(Object.keys(DYNAMIC_BG_DEFAULTS));
+
+function sanitizeDynamicBgPrefs(raw) {
+  const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+  const validScopes = new Set(['canvas', 'full']);
+  const validSpreads = new Set(['top', 'wide']);
+  const clampNum = (val, min, max, fallback, decimals) => {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    const c = Math.min(max, Math.max(min, n));
+    const f = Math.pow(10, decimals);
+    return Math.round(c * f) / f;
+  };
+  return {
+    dynamicBgEnabled: typeof src.dynamicBgEnabled === 'boolean' ? src.dynamicBgEnabled : DYNAMIC_BG_DEFAULTS.dynamicBgEnabled,
+    dynamicBgColorLogo: typeof src.dynamicBgColorLogo === 'boolean' ? src.dynamicBgColorLogo : DYNAMIC_BG_DEFAULTS.dynamicBgColorLogo,
+    dynamicBgScope: validScopes.has(src.dynamicBgScope) ? src.dynamicBgScope : DYNAMIC_BG_DEFAULTS.dynamicBgScope,
+    dynamicBgSpread: validSpreads.has(src.dynamicBgSpread) ? src.dynamicBgSpread : DYNAMIC_BG_DEFAULTS.dynamicBgSpread,
+    dynamicBgAmbientTint: typeof src.dynamicBgAmbientTint === 'boolean' ? src.dynamicBgAmbientTint : DYNAMIC_BG_DEFAULTS.dynamicBgAmbientTint,
+    dynamicBgTranslucentBubbles: typeof src.dynamicBgTranslucentBubbles === 'boolean' ? src.dynamicBgTranslucentBubbles : DYNAMIC_BG_DEFAULTS.dynamicBgTranslucentBubbles,
+    dynamicBgIntensity: clampNum(src.dynamicBgIntensity, 0.4, 1.6, DYNAMIC_BG_DEFAULTS.dynamicBgIntensity, 2),
+    dynamicBgSpeed: clampNum(src.dynamicBgSpeed, 0.4, 2.2, DYNAMIC_BG_DEFAULTS.dynamicBgSpeed, 2),
+    dynamicBgSpatialLag: clampNum(src.dynamicBgSpatialLag, 0.0, 0.55, DYNAMIC_BG_DEFAULTS.dynamicBgSpatialLag, 2),
+    dynamicBgDepth: clampNum(src.dynamicBgDepth, 0.30, 0.85, DYNAMIC_BG_DEFAULTS.dynamicBgDepth, 2),
+    dynamicBgDotPitch: clampNum(src.dynamicBgDotPitch, 5, 12, DYNAMIC_BG_DEFAULTS.dynamicBgDotPitch, 1),
+    dynamicBgDotGlow: clampNum(src.dynamicBgDotGlow, 0.5, 1.8, DYNAMIC_BG_DEFAULTS.dynamicBgDotGlow, 2),
+    dynamicBgDotDuration: clampNum(src.dynamicBgDotDuration, 1.0, 3.5, DYNAMIC_BG_DEFAULTS.dynamicBgDotDuration, 1)
   };
 }
 
@@ -5875,6 +6006,14 @@ function getPluginSettings(options = {}) {
     : null;
   const sessionCockpitLayout = sanitizeSessionCockpitLayout(uiPrefs.sessionCockpitLayout) || null;
   const composerGlow = sanitizeComposerGlowPrefs(uiPrefs.composerGlow);
+  const typingPredictionFx = sanitizeTypingPredictionFxPrefs(uiPrefs.typingPredictionFx);
+  const rawDynamicBgFromPrefs = {
+    ...(uiPrefs.dynamicBg && typeof uiPrefs.dynamicBg === 'object' && !Array.isArray(uiPrefs.dynamicBg) ? uiPrefs.dynamicBg : {})
+  };
+  for (const k of DYNAMIC_BG_KEYS) {
+    if (uiPrefs[k] !== undefined) rawDynamicBgFromPrefs[k] = uiPrefs[k];
+  }
+  const dynamicBg = sanitizeDynamicBgPrefs(rawDynamicBgFromPrefs);
 
   // 正交双字段及无损旧字段映射
   const resolvedTopbarMode = (() => {
@@ -5945,6 +6084,9 @@ function getPluginSettings(options = {}) {
     defaultViewPrefs,
     sessionCockpitLayout,
     composerGlow,
+    typingPredictionFx,
+    dynamicBg,
+    ...dynamicBg,
     autoCheckUpdate: uiPrefs.autoCheckUpdate === true,
     allowBetaUpdates: uiPrefs.allowBetaUpdates === true,
     dockPosition: validDockPositions.has(uiPrefs.dockPosition) ? uiPrefs.dockPosition : 'flow',
@@ -6400,6 +6542,57 @@ function savePluginSettings(payload = {}, options = {}) {
       topLevelUiPrefs.composerGlow = sanitizeComposerGlowPrefs(mergedGlow);
     }
   }
+  const rawTypingPredictionFx = payload.typingPredictionFx !== undefined
+    ? payload.typingPredictionFx
+    : payload.uiPreferences?.typingPredictionFx;
+  if (rawTypingPredictionFx !== undefined) {
+    if (rawTypingPredictionFx === null) {
+      topLevelUiPrefs.typingPredictionFx = sanitizeTypingPredictionFxPrefs(TYPING_PREDICTION_FX_DEFAULTS);
+    } else if (rawTypingPredictionFx && typeof rawTypingPredictionFx === 'object' && !Array.isArray(rawTypingPredictionFx)) {
+      const mergedTfx = {
+        ...(settings.uiPreferences?.typingPredictionFx && typeof settings.uiPreferences.typingPredictionFx === 'object' ? settings.uiPreferences.typingPredictionFx : {}),
+        ...rawTypingPredictionFx
+      };
+      topLevelUiPrefs.typingPredictionFx = sanitizeTypingPredictionFxPrefs(mergedTfx);
+    }
+  }
+  const rawDynamicBgObj = payload.dynamicBg !== undefined
+    ? payload.dynamicBg
+    : payload.uiPreferences?.dynamicBg;
+  const flatDynamicBgPatch = {};
+  let hasFlatDynamicBg = false;
+  for (const k of DYNAMIC_BG_KEYS) {
+    if (payload[k] !== undefined) {
+      flatDynamicBgPatch[k] = payload[k];
+      hasFlatDynamicBg = true;
+    } else if (payload.uiPreferences && payload.uiPreferences[k] !== undefined) {
+      flatDynamicBgPatch[k] = payload.uiPreferences[k];
+      hasFlatDynamicBg = true;
+    }
+  }
+  if (rawDynamicBgObj !== undefined || hasFlatDynamicBg) {
+    if (rawDynamicBgObj === null && !hasFlatDynamicBg) {
+      const resetDbg = sanitizeDynamicBgPrefs(DYNAMIC_BG_DEFAULTS);
+      topLevelUiPrefs.dynamicBg = resetDbg;
+      Object.assign(topLevelUiPrefs, resetDbg);
+    } else {
+      const existingDbg = {};
+      if (settings.uiPreferences?.dynamicBg && typeof settings.uiPreferences.dynamicBg === 'object' && !Array.isArray(settings.uiPreferences.dynamicBg)) {
+        Object.assign(existingDbg, settings.uiPreferences.dynamicBg);
+      }
+      for (const k of DYNAMIC_BG_KEYS) {
+        if (settings.uiPreferences?.[k] !== undefined) existingDbg[k] = settings.uiPreferences[k];
+      }
+      const mergedDbg = {
+        ...existingDbg,
+        ...(rawDynamicBgObj && typeof rawDynamicBgObj === 'object' && !Array.isArray(rawDynamicBgObj) ? rawDynamicBgObj : {}),
+        ...flatDynamicBgPatch
+      };
+      const cleanDbg = sanitizeDynamicBgPrefs(mergedDbg);
+      topLevelUiPrefs.dynamicBg = cleanDbg;
+      Object.assign(topLevelUiPrefs, cleanDbg);
+    }
+  }
   const incomingUiPrefs = (payload.uiPreferences && typeof payload.uiPreferences === 'object' && !Array.isArray(payload.uiPreferences))
     ? { ...payload.uiPreferences, ...topLevelUiPrefs }
     : (Object.keys(topLevelUiPrefs).length > 0 ? topLevelUiPrefs : null);
@@ -6423,6 +6616,12 @@ function savePluginSettings(payload = {}, options = {}) {
     }
     if (incomingUiPrefs.perTurnQuotaStatsEnabled !== undefined) {
       incomingUiPrefs.perTurnQuotaStatsEnabled = Boolean(incomingUiPrefs.perTurnQuotaStatsEnabled);
+    }
+    if (incomingUiPrefs.rightPaneNativePopoverEntry !== undefined) {
+      incomingUiPrefs.rightPaneNativePopoverEntry = Boolean(incomingUiPrefs.rightPaneNativePopoverEntry);
+    }
+    if (incomingUiPrefs.rightPaneShowRecentTurns !== undefined) {
+      incomingUiPrefs.rightPaneShowRecentTurns = Boolean(incomingUiPrefs.rightPaneShowRecentTurns);
     }
     if (incomingUiPrefs.directBackupAccountQuotaQueryEnabled !== undefined) {
       incomingUiPrefs.directBackupAccountQuotaQueryEnabled = Boolean(incomingUiPrefs.directBackupAccountQuotaQueryEnabled);
@@ -11357,6 +11556,7 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
     return null;
   };
   const speedRecords = [];
+  const missingSpeedRaw = [];
   for (let index = 0; index < finalCallsEntries.length; index++) {
     if (index > 0 && index % 500 === 0) await new Promise(resolve => setImmediate(resolve));
     const [ledgerKey, call] = finalCallsEntries[index];
@@ -11372,20 +11572,34 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
         c.durationSec = Number(c.ttftSec || 0) + Number(c.streamingSec);
       }
     }
-    if (!isValidSpeedSample(c)) continue;
+    if (!isValidSpeedSample(c)) {
+      missingSpeedRaw.push(c);
+      continue;
+    }
     speedRecords.push({
-      callId: c.callId,
+      callId: c.callId || null,
+      responseId: c.responseId || null,
+      cascadeId: c.cascadeId || null,
+      stepIndex: Number.isInteger(c.stepIndex) && c.stepIndex >= 0 ? c.stepIndex : null,
+      source: c.source === 'cli' ? 'cli' : 'desktop',
+      accountScopeKey: isValidAccountScopeKey(c.accountScopeKey) ? c.accountScopeKey : null,
       model: c.model,
+      modelKey: c.modelKey || normalizeModelId(c.modelExactId || c.model || '') || null,
       modelExactId: c.modelExactId || resolveStableModelId(c, livePlanStatus?.cascadeModelConfigs || []) || null,
       modelLabel: c.modelLabel || c.model || null,
+      requestedModel: c.requestedModel || null,
       effort: c.effort || null,
       inputTokens: c.inputTokens,
       cacheReadTokens: c.cacheReadTokens ?? c.cacheTokens ?? 0,
       outputTokens: c.outputTokens,
-      ttftSec: c.ttftSec ?? null,
-      streamingSec: c.streamingSec ?? null,
-      durationSec: c.durationSec,
-      tps: c.tps ?? null,
+      thinkingTokens: Math.max(0, Number(c.thinkingTokens || 0) || 0),
+      responseTokens: c.responseTokens != null ? Math.max(0, Number(c.responseTokens) || 0) : null,
+      totalTokens: Number(c.totalTokens || 0) || ((Number(c.inputTokens || 0) || 0) + (Number(c.cacheReadTokens ?? c.cacheTokens ?? 0) || 0) + (Number(c.outputTokens || 0) || 0)),
+      ttftSec: c.ttftSec ?? c.speedArchive?.ttftSec ?? null,
+      streamingSec: c.streamingSec ?? c.speedArchive?.streamingSec ?? null,
+      durationSec: c.durationSec ?? c.speedArchive?.durationSec ?? null,
+      tps: c.tps ?? c.speedArchive?.tps ?? null,
+      streamingTps: c.streamingTps ?? c.speedArchive?.streamingTps ?? null,
       origin: c.origin === 'speed-test' ? 'speed-test' : 'chat',
       status: c.status,
       isEstimated: Boolean(c.isEstimated),
@@ -11394,6 +11608,104 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
       timestamp: getCallSortTimestamp(c) || null
     });
   }
+
+  // 将缺少有效速度字段的本机账本请求去重后按（日期/来源/账号/模型）轻量聚合，供模型横向比较准确还原总请求数且不膨胀 IPC 载荷
+  const speedMissingCallBuckets = (() => {
+    const isSynthId = (id) => {
+      if (!id) return true;
+      const s = String(id).trim();
+      return !s || /#\d+$/.test(s) || /[\\/]/.test(s);
+    };
+    const seenIds = new Set();
+    const seenStepKeys = new Set();
+    const seenSynthStepKeys = new Set();
+    const seenContentSigs = new Set();
+    const seenSynthContentSigs = new Set();
+    const makeContentSig = (src, ts, outTok, inTok) => {
+      if (!ts || !(outTok > 0)) return null;
+      return `${src}|${Math.round(ts / 2000)}|${outTok}|${inTok}`;
+    };
+    const hasContentSig = (set, src, ts, outTok, inTok) => {
+      if (!ts || !(outTok > 0)) return false;
+      const b = Math.round(ts / 2000);
+      return set.has(`${src}|${b}|${outTok}|${inTok}`)
+        || set.has(`${src}|${b - 1}|${outTok}|${inTok}`)
+        || set.has(`${src}|${b + 1}|${outTok}|${inTok}`);
+    };
+    for (const r of speedRecords) {
+      if (r.callId) seenIds.add(String(r.callId).trim());
+      if (r.responseId) seenIds.add(String(r.responseId).trim());
+      const synth = isSynthId(r.callId);
+      if (r.cascadeId && r.stepIndex !== null) {
+        const sk = `${r.source}:${String(r.cascadeId).trim().toLowerCase()}#${r.stepIndex}`;
+        seenStepKeys.add(sk);
+        if (synth) seenSynthStepKeys.add(sk);
+      }
+      const sig = makeContentSig(r.source, r.timestamp, Math.max(0, Number(r.outputTokens || 0) || 0), Math.max(0, Number(r.inputTokens || 0) || 0));
+      if (sig) {
+        seenContentSigs.add(sig);
+        if (synth) seenSynthContentSigs.add(sig);
+      }
+    }
+    const buckets = new Map();
+    for (const c of missingSpeedRaw) {
+      if (!c || typeof c !== 'object') continue;
+      if (c.isDemo === true || c.demo === true || c.simulated === true || c.remote === true || c.imported === true || c.synced === true) continue;
+      const cid = c.callId ? String(c.callId).trim() : '';
+      const rid = c.responseId ? String(c.responseId).trim() : '';
+      const src = c.source === 'cli' ? 'cli' : 'desktop';
+      const cas = c.cascadeId ? String(c.cascadeId).trim().toLowerCase() : '';
+      const stIdx = Number.isInteger(c.stepIndex) && c.stepIndex >= 0 ? c.stepIndex : null;
+      const sk = (cas && stIdx !== null) ? `${src}:${cas}#${stIdx}` : '';
+      const ts = getCallSortTimestamp(c) || null;
+      const outTok = Math.max(0, Number(c.outputTokens || 0) || 0);
+      const inTok = Math.max(0, Number(c.inputTokens || 0) || 0);
+      if ((cid && seenIds.has(cid)) || (rid && seenIds.has(rid))) continue;
+      const synth = isSynthId(cid);
+      if (sk && (synth ? seenStepKeys.has(sk) : seenSynthStepKeys.has(sk))) continue;
+      if (hasContentSig(synth ? seenContentSigs : seenSynthContentSigs, src, ts, outTok, inTok)) continue;
+      if (cid) seenIds.add(cid);
+      if (rid) seenIds.add(rid);
+      if (sk) {
+        seenStepKeys.add(sk);
+        if (synth) seenSynthStepKeys.add(sk);
+      }
+      const sig = makeContentSig(src, ts, outTok, inTok);
+      if (sig) {
+        seenContentSigs.add(sig);
+        if (synth) seenSynthContentSigs.add(sig);
+      }
+      const dateStr = (typeof c.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.date.trim()))
+        ? c.date.trim()
+        : (ts ? formatLocalDateKey(new Date(ts)) : '');
+      const acct = isValidAccountScopeKey(c.accountScopeKey) ? c.accountScopeKey : 'unattributed';
+      const modelExactId = c.modelExactId || resolveStableModelId(c, livePlanStatus?.cascadeModelConfigs || []) || null;
+      const modelKey = c.modelKey || normalizeModelId(modelExactId || c.model || '') || null;
+      const model = c.model || null;
+      const modelLabel = c.modelLabel || c.model || null;
+      const requestedModel = c.requestedModel || null;
+      const effort = c.effort || null;
+      const bk = [dateStr, src, acct, model || '', modelKey || '', modelExactId || '', modelLabel || '', requestedModel || '', effort || ''].join('|');
+      let entry = buckets.get(bk);
+      if (!entry) {
+        entry = {
+          date: dateStr,
+          source: src,
+          accountScopeKey: acct,
+          model,
+          modelKey,
+          modelExactId,
+          modelLabel,
+          requestedModel,
+          effort,
+          count: 0
+        };
+        buckets.set(bk, entry);
+      }
+      entry.count += 1;
+    }
+    return Array.from(buckets.values());
+  })();
 
   const recentRequestLogs = (() => {
     const modelConfigs = Array.isArray(livePlanStatus?.cascadeModelConfigs) ? livePlanStatus.cascadeModelConfigs : [];
@@ -12055,6 +12367,7 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
     quotaUsageAccounting: 'raw_input_cache_output',
     recentModelUsage,
     speedRecords,
+    speedMissingCallBuckets,
     recentRequestLogs,
     crossSessionInsights,
     dynamicPricingCatalog: getDynamicPricingCatalog(),
@@ -14785,6 +15098,8 @@ const LIVE_RUNTIME_FILES = [
   'meter-accounts.js',
   'meter-task-quota.js',
   'meter-next-prompt.js',
+  'meter-session-export.js',
+  'meter-file-reveal.js',
   'macos-binary-utils.js',
   'attachment_scan.py',
   'asar-engine.js',
@@ -15621,6 +15936,10 @@ module.exports = {
   sanitizeSessionCockpitLayout,
   COMPOSER_GLOW_DEFAULTS,
   sanitizeComposerGlowPrefs,
+  TYPING_PREDICTION_FX_DEFAULTS,
+  sanitizeTypingPredictionFxPrefs,
+  DYNAMIC_BG_DEFAULTS,
+  sanitizeDynamicBgPrefs,
   sanitizeContextPreferenceEntry,
   resolveCliExecutable,
   resolveCliWorkspace,

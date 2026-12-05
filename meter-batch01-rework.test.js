@@ -1063,7 +1063,7 @@ test('真 Chromium CDP 全闭环：底栏账号胶囊、#123/#124/#106、Accent 
     assert.equal(sidebarCheck.st0.mounted, true, '底栏账号胶囊必须成功挂载');
     assert.equal(sidebarCheck.st0.origSettingsHidden, true, '确认可用后必须隐藏原生 settings-button');
     assert.equal(sidebarCheck.name0, 'Demo Ultra');
-    assert.equal(sidebarCheck.plan0, 'Google AI Ultra');
+    assert.equal(sidebarCheck.plan0, 'ULTRA', '未定档 Ultra 左下角侧栏铁牌文案应为 ULTRA');
     assert.equal(sidebarCheck.open1, true, '点击胶囊必须打开上拉菜单');
     assert.equal(sidebarCheck.hoverPillVisible, true, '动效 1 磁吸高亮胶囊在悬停项时必须显现');
     assert.equal(sidebarCheck.hoverPillInsideList, true, '磁吸高亮胶囊必须严格约束在 #ag-sa-list 列表容器内部防越界');
@@ -1075,7 +1075,7 @@ test('真 Chromium CDP 全闭环：底栏账号胶囊、#123/#124/#106、Accent 
     assert.equal(sidebarCheck.activeAfterCancel, 'Demo Ultra', '登录取消必须保留原账号');
     assert.equal(sidebarCheck.confirmRemoved, true, '快捷切号菜单必须移除多余的底部二次确认条，支持单击直切');
     assert.equal(sidebarCheck.nameAfterSwitch, 'Dev Pro', '宿主确认切号后胶囊名称必须同步更新');
-    assert.equal(sidebarCheck.planAfterSwitch, 'Pro', '宿主确认切号后 Google AI Pro 胶囊套餐必须精简显示为 Pro');
+    assert.equal(sidebarCheck.planAfterSwitch, '1x PRO', '宿主确认切号后 Google AI Pro 胶囊铁牌文案应为 1x PRO');
     assert.equal(sidebarCheck.dualRingInfo.exists, true, 'Pro 标签右侧必须渲染双弧模型用量圆环');
     assert.equal(sidebarCheck.dualRingInfo.hidden, false, '已登录状态下双弧模型用量圆环必须可见');
     assert.equal(sidebarCheck.dualRingInfo.hasNativeTitle, false, '双弧圆环不得挂原生 title 与自绘短提示重叠');
@@ -1184,7 +1184,10 @@ test('真 Chromium CDP 全闭环：底栏账号胶囊、#123/#124/#106、Accent 
 
       // 页首身份卡
       const heroName = sr.getElementById('ag-ac-hero-name').textContent.trim();
-      const heroPlan = sr.getElementById('ag-ac-hero-plan-pill').textContent.trim();
+      const heroPlanEl = sr.getElementById('ag-ac-hero-plan-pill');
+      const heroPlan = heroPlanEl.textContent.trim();
+      const heroPlanTier = heroPlanEl.getAttribute('data-tier') || '';
+      const heroPlanHasMetallicBadge = heroPlanEl.classList.contains('ag-plan-tier-badge');
 
       // 验证去重：无底部冗余「共享额度池」区块、无原始内部字段名或反代字样
       const pageFullText = sr.getElementById('ag-ac-root').textContent || '';
@@ -1276,6 +1279,8 @@ test('真 Chromium CDP 全闭环：底栏账号胶囊、#123/#124/#106、Accent 
       return {
         heroName,
         heroPlan,
+        heroPlanTier,
+        heroPlanHasMetallicBadge,
         hasLegacySharedPoolsSec,
         leaksRawFieldOrProxy,
         expandedBeforeSwitch,
@@ -1301,7 +1306,9 @@ test('真 Chromium CDP 全闭环：底栏账号胶囊、#123/#124/#106、Accent 
     })()`);
 
     assert.equal(accountsPageCheck.heroName, 'Dev Pro', '账号页首紧凑身份卡必须实时同步当前生效账号');
-    assert.equal(accountsPageCheck.heroPlan, 'Google AI Pro');
+    assert.equal(accountsPageCheck.heroPlan, '1x PRO', '账号设置页右上角必须复用侧栏铁牌档位文案');
+    assert.equal(accountsPageCheck.heroPlanTier, 'pro', 'Pro 账号设置页铁牌必须正确标记 data-tier="pro"');
+    assert.equal(accountsPageCheck.heroPlanHasMetallicBadge, true, '账号设置页右上角必须复用共享金属铁牌组件');
     assert.equal(accountsPageCheck.hasLegacySharedPoolsSec, false, '底部重复的共享额度池区块必须已移除');
     assert.equal(accountsPageCheck.leaksRawFieldOrProxy, false, '账号页严禁暴露原始内部字段名或反代概念标签');
     assert.equal(accountsPageCheck.expandedBeforeSwitch, 0, '详情展开入口已移除，任何行都不得处于展开态');

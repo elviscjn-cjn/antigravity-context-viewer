@@ -168,6 +168,7 @@ const ALLOWED_ROUTES = [
   '/record-task-quota',
   '/get-settings',
   '/save-settings',
+  '/personal-instructions',
   '/launch-cli',
   '/context-unlock-status',
   '/context-unlock-apply',
@@ -199,6 +200,7 @@ const ALLOWED_ROUTES = [
   '/host-guard-action',
   '/host-theme',
   '/host-install-path',
+  '/plugin-state',
   '/shutdown',
   '/restart-host'
 ];
@@ -238,7 +240,8 @@ const LIVE_CAPABILITIES = {
   predictNextPrompt: true,
   hostGuard: true,
   hostTheme: true,
-  hostInstallPath: true
+  hostInstallPath: true,
+  pluginState: true
 };
 
 function timingSafeTokenEqual(provided, expected) {
@@ -528,6 +531,12 @@ function createLiveRequestHandler({
           const changed = (resCall && typeof resCall === 'object') ? !!resCall.changed : !!resCall;
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({ ok: true, changed }));
+          return;
+        }
+        if (req.url === '/personal-instructions') {
+          const result = require('./meter-storage').personalInstructions(request);
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(result));
           return;
         }
         if (req.url === '/get-settings') {
@@ -1108,14 +1117,17 @@ function createLiveRequestHandler({
             }
             const ov = syncedAccountsOverview || mgr.getOverviewState();
             if (!switchInFlight && !shouldSkipAutoSwitchEval && ov.autoSwitch?.enabled) {
+              const { buildAutoSwitchRuleSignature } = require('./meter-accounts');
               const hostVerNow = typeof resolveHostVersion === 'function' ? resolveHostVersion() : resolveLiveHostTargetVersion();
               const requiresClientRestart = isLiveHostTargetVersionAtLeast(hostVerNow, '2.34.0');
+              const autoRestartEnabled = ov.autoSwitch?.autoRestartClient !== false;
               const openWindowCount = resolveOpenWindowCount();
               const hasRestartApi = checkHostRestartSupported();
               const isGeneratingNow = request?.isGenerating === true;
               const hasUnsavedDraft = request?.hasUnsavedDraft === true;
               const canRestart = Boolean(
                 requiresClientRestart
+                && autoRestartEnabled
                 && hasRestartApi
                 && !isGeneratingNow
                 && !hasUnsavedDraft
@@ -1123,23 +1135,19 @@ function createLiveRequestHandler({
               );
               const blockedRestartReason = !requiresClientRestart
                 ? undefined
-                : (!hasRestartApi
-                  ? 'live_mode_cannot_auto_restart'
-                  : (isGeneratingNow
-                    ? 'generation_in_progress'
-                    : (hasUnsavedDraft
-                      ? 'unsaved_draft_present'
-                      : (openWindowCount > 1 ? 'multi_window_open' : undefined))));
+                : (!autoRestartEnabled
+                  ? 'auto_restart_disabled_by_user'
+                  : (!hasRestartApi
+                    ? 'live_mode_cannot_auto_restart'
+                    : (isGeneratingNow
+                      ? 'generation_in_progress'
+                      : (hasUnsavedDraft
+                        ? 'unsaved_draft_present'
+                        : (openWindowCount > 1 ? 'multi_window_open' : undefined)))));
               const expectedActiveEmail = (trustCtx.email || activeDetectedEmail)
                 ? String(trustCtx.email || activeDetectedEmail).trim().toLowerCase()
                 : null;
-              const snapshotRuleSig = JSON.stringify({
-                poolKey: ov.autoSwitch?.poolKey || '',
-                windowKey: ov.autoSwitch?.windowKey || '',
-                metricMode: ov.autoSwitch?.metricMode || '',
-                thresholdPct: ov.autoSwitch?.thresholdPct ?? null,
-                candidates: Array.isArray(ov.autoSwitch?.candidates) ? ov.autoSwitch.candidates : []
-              });
+              const snapshotRuleSig = buildAutoSwitchRuleSignature(ov.autoSwitch);
               const evalSyncState = trustCtx.trusted
                 ? 'fresh'
                 : (trustCtx.syncState && trustCtx.syncState !== 'fresh' ? trustCtx.syncState : 'untrusted');
@@ -1158,6 +1166,7 @@ function createLiveRequestHandler({
                 allowLiveCandidateRefresh: autoQuotaEnabledNow && directBackupQueryEnabledNow,
                 isGenerating: isGeneratingNow,
                 hasUnsavedDraft,
+                hasComposerDraft: request?.hasComposerDraft === true,
                 openWindowCount,
                 requiresClientRestart,
                 blockedRestartReason,
@@ -1166,13 +1175,7 @@ function createLiveRequestHandler({
                   if (!latestOv?.autoSwitch?.enabled) {
                     return { ok: false, deferred: true, reason: 'auto_switch_disabled', error: '自动切号已被关闭，取消切换' };
                   }
-                  const latestRuleSig = JSON.stringify({
-                    poolKey: latestOv.autoSwitch?.poolKey || '',
-                    windowKey: latestOv.autoSwitch?.windowKey || '',
-                    metricMode: latestOv.autoSwitch?.metricMode || '',
-                    thresholdPct: latestOv.autoSwitch?.thresholdPct ?? null,
-                    candidates: Array.isArray(latestOv.autoSwitch?.candidates) ? latestOv.autoSwitch.candidates : []
-                  });
+                  const latestRuleSig = buildAutoSwitchRuleSignature(latestOv.autoSwitch);
                   if (latestRuleSig !== snapshotRuleSig) {
                     return { ok: false, deferred: true, reason: 'rule_changed_before_commit', error: '自动切号规则已变更，已中止旧切换并回滚' };
                   }
@@ -1183,7 +1186,7 @@ function createLiveRequestHandler({
                   if (latestWinCount > 1) {
                     return { ok: false, deferred: true, reason: 'multi_window_open', error: '检测到新打开的 Antigravity 窗口，已延后切号与重启' };
                   }
-                  if (requiresClientRestart && !checkHostRestartSupported()) {
+                  if (requiresClientRestart && latestOv.autoSwitch?.autoRestartClient !== false && !checkHostRestartSupported()) {
                     return { ok: false, deferred: false, reason: 'live_mode_cannot_auto_restart', error: '免改盘守护进程已离线，当前无法自动重启客户端' };
                   }
                   return { ok: true };
@@ -1263,6 +1266,15 @@ function createLiveRequestHandler({
               backendSource: 'live-host'
             }
           }));
+          return;
+        }
+        if (req.url === '/plugin-state') {
+          const { readOfficialPluginEnabledState } = require('./host-guard');
+          const pluginState = readOfficialPluginEnabledState({
+            configPath: typeof request?.configPath === 'string' ? request.configPath : undefined
+          });
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ ...pluginState, backendVersion: PROJECT_VERSION, backendSource: 'live-host' }));
           return;
         }
         if (req.url === '/host-guard-status') {
@@ -1349,7 +1361,11 @@ function createLiveRequestHandler({
         }
         if (req.url === '/predict-next-prompt') {
           const settings = getPluginSettings();
-          if (settings.nextPromptEnabled !== true && request?.allowWhenDisabled !== true) {
+          const isTypingPredictorReq = request?.mode === 'inline' || request?.source === 'typing-predictor';
+          const featureAllowed = isTypingPredictorReq
+            ? (settings.typingPredictionFx?.predictEnabled !== false)
+            : (settings.nextPromptEnabled === true);
+          if (!featureAllowed && request?.allowWhenDisabled !== true) {
             res.setHeader('Content-Type', 'application/json');
             res.end(JSON.stringify({ ok: true, abstained: true, suggestion: '', reason: 'feature_disabled', requestCount: 0 }));
             return;
@@ -1374,6 +1390,9 @@ function createLiveRequestHandler({
             } catch { }
           }
           const safeInput = {
+            mode: request?.mode === 'inline' ? 'inline' : undefined,
+            draftPrefix: typeof request?.draftPrefix === 'string' ? request.draftPrefix : undefined,
+            contextSummary: typeof request?.contextSummary === 'string' ? request.contextSummary : undefined,
             cascadeId: typeof request?.cascadeId === 'string' ? request.cascadeId : undefined,
             turnId: typeof request?.turnId === 'string' ? request.turnId : undefined,
             language: typeof request?.language === 'string' ? request.language : undefined,
@@ -1383,12 +1402,35 @@ function createLiveRequestHandler({
             taskMarkdown: typeof request?.taskMarkdown === 'string' ? request.taskMarkdown : undefined
           };
           const predRes = await predictNextPromptAsync(safeInput, {
+            mode: request?.mode === 'inline' ? 'inline' : undefined,
             origin: effectiveOrigin,
             model: typeof request?.model === 'string' && request.model.trim() ? request.model.trim() : undefined,
             allowGetModelResponseFallback: request?.allowGetModelResponseFallback !== false
           });
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({ ...predRes, turnsSource, backendVersion: PROJECT_VERSION, backendSource: 'live-host' }));
+          return;
+        }
+        if (req.url === '/export-session-meta') {
+          const { getSessionExportMetaAsync } = require('./meter-session-export');
+          const out = await getSessionExportMetaAsync(request?.conversationId || request?.sessionId || '');
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ ...out, backendVersion: PROJECT_VERSION, backendSource: 'live-host' }));
+          return;
+        }
+        if (req.url === '/export-session') {
+          const { exportSessionTranscriptAsync } = require('./meter-session-export');
+          const out = await exportSessionTranscriptAsync({ ...(request || {}), returnContent: true });
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ ...out, backendVersion: PROJECT_VERSION, backendSource: 'live-host' }));
+          return;
+        }
+        if (req.url === '/reveal-local-file') {
+          const { revealLocalFileInManager } = require('./meter-file-reveal');
+          const rawUri = typeof request === 'string' ? request : (request?.uri || request?.path || '');
+          const out = revealLocalFileInManager(rawUri, {});
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ ...out, backendVersion: PROJECT_VERSION, backendSource: 'live-host' }));
           return;
         }
         const data = await collect(effectiveOrigin, request.id, {
@@ -1495,15 +1537,45 @@ async function discoverCdpPageOrigins(options = {}) {
 }
 
 function isExternalWatchDaemonRunning(stateDir = null) {
+  const baseDir = stateDir || getStateDir();
   try {
-    const pidFile = path.join(stateDir || getStateDir(), 'watch.pid');
-    if (!fs.existsSync(pidFile)) return false;
-    const raw = fs.readFileSync(pidFile, 'utf8').trim();
-    if (!raw) return false;
-    const pid = raw.startsWith('{') ? Number(JSON.parse(raw)?.pid) : parseInt(raw, 10);
-    if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return false;
-    process.kill(pid, 0);
-    return true;
+    const envWatchPid = Number(process.env.AG_LIVE_WATCH_PID || 0);
+    if (Number.isInteger(envWatchPid) && envWatchPid > 0 && envWatchPid !== process.pid) {
+      try {
+        process.kill(envWatchPid, 0);
+        return true;
+      } catch {}
+    }
+    const pidFile = path.join(baseDir, 'watch.pid');
+    if (fs.existsSync(pidFile)) {
+      const raw = fs.readFileSync(pidFile, 'utf8').trim();
+      if (raw) {
+        const pid = raw.startsWith('{') ? Number(JSON.parse(raw)?.pid) : parseInt(raw, 10);
+        if (Number.isInteger(pid) && pid > 0 && pid !== process.pid) {
+          try {
+            process.kill(pid, 0);
+            return true;
+          } catch {}
+        }
+      }
+    }
+    const targetsDir = path.join(baseDir, 'targets');
+    if (fs.existsSync(targetsDir)) {
+      for (const ent of fs.readdirSync(targetsDir, { withFileTypes: true })) {
+        if (!ent.isDirectory()) continue;
+        const lockFile = path.join(targetsDir, ent.name, 'guard.lock');
+        if (!fs.existsSync(lockFile)) continue;
+        try {
+          const lk = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
+          const pid = Number(lk?.pid || 0);
+          if (Number.isInteger(pid) && pid > 0 && pid !== process.pid) {
+            process.kill(pid, 0);
+            return true;
+          }
+        } catch {}
+      }
+    }
+    return false;
   } catch {
     return false;
   }
@@ -1580,6 +1652,7 @@ async function reinjectMissingCdpPagesIfNeeded(cdpState, liveSessionInfo, option
     : require('./install').tryHotInjectDetailed;
   const report = await hotInjectFn({
     ...(cdpState.port ? { port: cdpState.port } : {}),
+    ...(options.strictPort ? { strictPort: true } : {}),
     stateDir,
     bundleDir: options.bundleDir || __dirname,
     source: 'live-host-reopen',
@@ -1654,6 +1727,7 @@ async function startLiveHost() {
   const hostPidRaw = Number(process.env.AG_LIVE_HOST_PID || getCliArgValue('--host-pid') || 0);
   const watchHostPid = Number.isInteger(hostPidRaw) && hostPidRaw > 0 ? hostPidRaw : null;
   const initialCdpPort = parseExplicitPort(process.env.AG_LIVE_CDP_PORT || getCliArgValue('--cdp-port'));
+  const strictCdpPort = Boolean(process.argv.includes('--strict-port') || process.env.AG_CDP_STRICT_PORT === '1');
   let activeCdpPort = initialCdpPort;
   let activeWindowCount = Math.max(1, currentOrigins.length);
   const watchCtrlClient = createWatchRestartClient({
@@ -1755,7 +1829,11 @@ async function startLiveHost() {
           return;
         }
       }
-      const cdpState = await inspectLiveCdpState(activeCdpPort ? { port: activeCdpPort } : {});
+      const cdpState = await inspectLiveCdpState(
+        activeCdpPort
+          ? { port: activeCdpPort, ...(strictCdpPort ? { strictPort: true } : {}) }
+          : {}
+      );
       if (cdpState.port) {
         activeCdpPort = cdpState.port;
       }
@@ -1772,6 +1850,7 @@ async function startLiveHost() {
           await reinjectMissingCdpPagesIfNeeded(cdpState, liveSessionInfo, {
             stateDir: getStateDir(),
             bundleDir: __dirname,
+            strictPort: strictCdpPort,
             verifiedPageMap
           });
         }

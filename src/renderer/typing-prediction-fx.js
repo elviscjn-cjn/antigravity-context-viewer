@@ -1,0 +1,3421 @@
+/**
+ * 真实聊天输入框打字预测光效模块 (typing-prediction-fx.js)
+ *
+ * 职责：
+ * 1. typingPredictionFx 配置默认值、归一化、边界夹紧与 12 套深浅双主题精选光束色板。
+ * 2. 宿主聊天输入框发现与 0.0px 只读无侵入光标坐标换算，兼容 Lexical contenteditable 与 textarea、
+ *    多行换行、内部滚动与 DPR 缩放，严禁向 data-lexical-editor 内部注入子节点。
+ * 3. Canvas 2D 体积探照光锥、漂浮星尘、柔光光标芯、原生预测字径向渐隐遮罩增强与真实采纳晶化扫光。
+ * 4. 中文 IME 组词保护、深浅主题跟随、prefers-reduced-motion 静态降级与零空转 rAF 调度。
+ * 5. 独立设置页分组模板、样式、交互绑定、状态渲染与搜索索引辅助导出，降低共享文件侵入面。
+ */
+(function (rootScope) {
+  'use strict';
+
+  const TYPING_PREDICTION_FX_STYLE_TAG_ID = 'ag-typing-fx-styles';
+  const TYPING_PREDICTION_FX_STORAGE_KEY = 'ag_typing_prediction_fx_prefs_v1';
+  const TYPING_PREDICTION_FX_IDLE_EPSILON = 0.001;
+  const TYPING_PREDICTION_FX_IME_GRACE_MS = 70;
+  const TYPING_PREDICTION_FX_REVEAL_MS = 270;
+  const TYPING_PREDICTION_FX_SWEEP_MS = 270;
+  const TYPING_PREDICTION_FX_ACCEPT_WINDOW_MS = 180;
+  const BASE_SPREAD_DEG = 30;
+  const BASE_PARTICLE_COUNT = 52;
+  const BASE_REVEAL_SOFTNESS = 0.65;
+
+  const VALID_TRIGGER_MODES = Object.freeze(['always-focus', 'prediction-only']);
+
+  const TYPING_PREDICTION_FX_BOUNDS = Object.freeze({
+    beamRange: Object.freeze({ min: 100, max: 420, step: 5 }),
+    beamSpread: Object.freeze({ min: 0.5, max: 2.0, step: 0.05 }),
+    beamAlpha: Object.freeze({ min: 0.15, max: 1.0, step: 0.01 }),
+    particleDensity: Object.freeze({ min: 0, max: 2.0, step: 0.05 }),
+    ghostOpacity: Object.freeze({ min: 0.35, max: 0.95, step: 0.01 })
+  });
+
+  const TYPING_PREDICTION_FX_DEFAULTS = Object.freeze({
+    enabled: true,
+    predictEnabled: true,
+    triggerMode: 'always-focus',
+    palette: 'starlight',
+    beamRange: 250,
+    beamSpread: 1.0,
+    beamAlpha: 0.78,
+    particleDensity: 1.0,
+    ghostOpacity: 0.78,
+    acceptSweep: true
+  });
+
+  const PALETTE_CATEGORIES = Object.freeze(['classic', 'vendor', 'spectrum']);
+
+  const TYPING_PREDICTION_FX_PALETTES = Object.freeze([
+    /* 经典 4 色 */
+    Object.freeze({
+      id: 'starlight',
+      alias: 'periwinkle-mist',
+      category: 'classic',
+      nameKey: 'typingPredictionFx.palette.starlight',
+      swatch: 'linear-gradient(135deg, #FFFFFF 0%, #8FA8FF 55%, #6382FF 100%)',
+      hexStops: Object.freeze(['#FFFFFF', '#8FA8FF', '#6382FF', '#A5B4FC']),
+      isMulti: false,
+      dark: Object.freeze({
+        core: '#FFFFFF',
+        glow: 'rgba(143, 168, 255, 0.95)',
+        haloRGB: '224, 232, 255',
+        ghostRGB: '212, 224, 255',
+        ghostGlow: '0 0 12px rgba(143, 168, 255, 0.30)',
+        cones: Object.freeze([
+          Object.freeze({ rgb: '143, 168, 255', weight: 1 }),
+          Object.freeze({ rgb: '99, 130, 255', weight: 0.75 })
+        ]),
+        particles: Object.freeze(['255,255,255', '143,168,255', '165,180,252', '99,130,255'])
+      }),
+      light: Object.freeze({
+        core: '#4F6BFF',
+        glow: 'rgba(79, 107, 255, 0.55)',
+        haloRGB: '99, 130, 255',
+        ghostRGB: '79, 107, 255',
+        ghostGlow: '0 0 8px rgba(79, 107, 255, 0.14)',
+        cones: Object.freeze([
+          Object.freeze({ rgb: '79, 107, 255', weight: 1 }),
+          Object.freeze({ rgb: '129, 140, 248', weight: 0.7 })
+        ]),
+        particles: Object.freeze(['79,107,255', '99,130,255', '165,180,252'])
+      })
+    }),
+    Object.freeze({
+      id: 'google',
+      alias: 'google-prism',
+      category: 'classic',
+      nameKey: 'typingPredictionFx.palette.google',
+      swatch: 'conic-gradient(from 30deg, #4285F4 0% 48%, #34A853 48% 68%, #FBBC05 68% 80%, #EA4335 80% 100%)',
+      hexStops: Object.freeze(['#4285F4', '#34A853', '#FBBC05', '#EA4335']),
+      isMulti: true,
+      dark: Object.freeze({
+        core: '#FFFFFF',
+        glow: 'rgba(102, 157, 246, 0.92)',
+        haloRGB: '235, 242, 255',
+        ghostRGB: '226, 234, 248',
+        ghostGlow: '0 0 12px rgba(66, 133, 244, 0.28)',
+        slices: Object.freeze([
+          Object.freeze({ rgb: '66, 133, 244', yOffset: -0.34, span: 0.58, alpha: 1.05 }),
+          Object.freeze({ rgb: '52, 168, 83', yOffset: 0.04, span: 0.36, alpha: 0.80 }),
+          Object.freeze({ rgb: '251, 188, 5', yOffset: 0.22, span: 0.24, alpha: 0.65 }),
+          Object.freeze({ rgb: '234, 67, 53', yOffset: 0.40, span: 0.34, alpha: 0.78 })
+        ]),
+        particles: Object.freeze(['66,133,244', '66,133,244', '52,168,83', '251,188,5', '234,67,53', '255,255,255'])
+      }),
+      light: Object.freeze({
+        core: '#4285F4',
+        glow: 'rgba(66, 133, 244, 0.55)',
+        haloRGB: '66, 133, 244',
+        ghostRGB: '59, 98, 180',
+        ghostGlow: '0 0 8px rgba(66, 133, 244, 0.14)',
+        slices: Object.freeze([
+          Object.freeze({ rgb: '66, 133, 244', yOffset: -0.34, span: 0.58, alpha: 0.95 }),
+          Object.freeze({ rgb: '52, 168, 83', yOffset: 0.04, span: 0.36, alpha: 0.78 }),
+          Object.freeze({ rgb: '234, 170, 0', yOffset: 0.22, span: 0.24, alpha: 0.62 }),
+          Object.freeze({ rgb: '234, 67, 53', yOffset: 0.40, span: 0.34, alpha: 0.75 })
+        ]),
+        particles: Object.freeze(['66,133,244', '66,133,244', '52,168,83', '217,119,6', '234,67,53'])
+      })
+    }),
+    Object.freeze({
+      id: 'silver',
+      alias: 'minimal-silver',
+      category: 'classic',
+      nameKey: 'typingPredictionFx.palette.silver',
+      swatch: 'linear-gradient(135deg, #FFFFFF 0%, #D4D4D8 55%, #A1A1AA 100%)',
+      hexStops: Object.freeze(['#FFFFFF', '#D4D4D8', '#A1A1AA']),
+      isMulti: false,
+      dark: Object.freeze({
+        core: '#FFFFFF',
+        glow: 'rgba(244, 244, 245, 0.90)',
+        haloRGB: '255, 255, 255',
+        ghostRGB: '228, 228, 231',
+        ghostGlow: '0 0 11px rgba(255, 255, 255, 0.22)',
+        cones: Object.freeze([
+          Object.freeze({ rgb: '212, 212, 216', weight: 1 }),
+          Object.freeze({ rgb: '161, 161, 170', weight: 0.7 })
+        ]),
+        particles: Object.freeze(['255,255,255', '228,228,231', '161,161,170'])
+      }),
+      light: Object.freeze({
+        core: '#52525B',
+        glow: 'rgba(82, 82, 91, 0.45)',
+        haloRGB: '113, 113, 122',
+        ghostRGB: '82, 82, 91',
+        ghostGlow: '0 0 7px rgba(82, 82, 91, 0.14)',
+        cones: Object.freeze([
+          Object.freeze({ rgb: '82, 82, 91', weight: 0.95 }),
+          Object.freeze({ rgb: '161, 161, 170', weight: 0.7 })
+        ]),
+        particles: Object.freeze(['82,82,91', '113,113,122', '161,161,170'])
+      })
+    }),
+    Object.freeze({
+      id: 'mint',
+      alias: 'mint-neon',
+      category: 'classic',
+      nameKey: 'typingPredictionFx.palette.mint',
+      swatch: 'linear-gradient(135deg, #A7F3D0 0%, #34D399 55%, #10B981 100%)',
+      hexStops: Object.freeze(['#6EE7B7', '#34D399', '#10B981']),
+      isMulti: false,
+      dark: Object.freeze({
+        core: '#ECFDF5',
+        glow: 'rgba(52, 211, 153, 0.94)',
+        haloRGB: '167, 243, 208',
+        ghostRGB: '167, 243, 208',
+        ghostGlow: '0 0 12px rgba(52, 211, 153, 0.28)',
+        cones: Object.freeze([
+          Object.freeze({ rgb: '52, 211, 153', weight: 1 }),
+          Object.freeze({ rgb: '16, 185, 129', weight: 0.75 })
+        ]),
+        particles: Object.freeze(['236,253,245', '110,231,183', '52,211,153', '16,185,129'])
+      }),
+      light: Object.freeze({
+        core: '#059669',
+        glow: 'rgba(16, 185, 129, 0.52)',
+        haloRGB: '16, 185, 129',
+        ghostRGB: '5, 150, 105',
+        ghostGlow: '0 0 8px rgba(16, 185, 129, 0.14)',
+        cones: Object.freeze([
+          Object.freeze({ rgb: '16, 185, 129', weight: 1 }),
+          Object.freeze({ rgb: '52, 211, 153', weight: 0.7 })
+        ]),
+        particles: Object.freeze(['5,150,105', '16,185,129', '52,211,153'])
+      })
+    }),
+
+    /* 智能体与工具 3 色 */
+    Object.freeze({
+      id: 'claude',
+      alias: 'claude-terracotta',
+      aliases: Object.freeze(['claude-terracotta', 'cc']),
+      category: 'vendor',
+      nameKey: 'typingPredictionFx.palette.claude',
+      swatch: 'linear-gradient(135deg, #FFF5EE 0%, #E8926F 45%, #D97757 100%)',
+      hexStops: Object.freeze(['#FFF5EE', '#D97757', '#E8926F', '#C25E3E']),
+      isMulti: false,
+      dark: Object.freeze({
+        core: '#FFF5EE',
+        glow: 'rgba(217, 119, 87, 0.95)',
+        haloRGB: '255, 226, 208',
+        ghostRGB: '245, 200, 180',
+        ghostGlow: '0 0 12px rgba(217, 119, 87, 0.30)',
+        cones: Object.freeze([
+          Object.freeze({ rgb: '217, 119, 87', weight: 1 }),
+          Object.freeze({ rgb: '232, 146, 111', weight: 0.75 })
+        ]),
+        particles: Object.freeze(['255,245,238', '232,146,111', '217,119,87', '194,94,62'])
+      }),
+      light: Object.freeze({
+        core: '#C25E3E',
+        glow: 'rgba(217, 119, 87, 0.52)',
+        haloRGB: '217, 119, 87',
+        ghostRGB: '180, 83, 56',
+        ghostGlow: '0 0 8px rgba(217, 119, 87, 0.15)',
+        cones: Object.freeze([
+          Object.freeze({ rgb: '217, 119, 87', weight: 1 }),
+          Object.freeze({ rgb: '232, 146, 111', weight: 0.7 })
+        ]),
+        particles: Object.freeze(['194,94,62', '217,119,87', '232,146,111'])
+      })
+    }),
+    Object.freeze({
+      id: 'gpt',
+      alias: 'gpt-pure-white',
+      aliases: Object.freeze(['gpt-pure-white', 'codex']),
+      category: 'vendor',
+      nameKey: 'typingPredictionFx.palette.gpt',
+      swatch: 'linear-gradient(135deg, #FFFFFF 0%, #F4F4F5 68%, #10A37F 100%)',
+      hexStops: Object.freeze(['#FFFFFF', '#F4F4F5', '#E4E4E7', '#10A37F']),
+      isMulti: false,
+      dark: Object.freeze({
+        core: '#FFFFFF',
+        glow: 'rgba(255, 255, 255, 0.95)',
+        haloRGB: '255, 255, 255',
+        ghostRGB: '244, 244, 245',
+        ghostGlow: '0 0 11px rgba(255, 255, 255, 0.24)',
+        cones: Object.freeze([
+          Object.freeze({ rgb: '244, 244, 245', weight: 1 }),
+          Object.freeze({ rgb: '228, 228, 231', weight: 0.7 })
+        ]),
+        particles: Object.freeze(['255,255,255', '244,244,245', '228,228,231', '255,255,255', '16,163,127'])
+      }),
+      light: Object.freeze({
+        core: '#27272A',
+        glow: 'rgba(39, 39, 42, 0.42)',
+        haloRGB: '63, 63, 70',
+        ghostRGB: '63, 63, 70',
+        ghostGlow: '0 0 7px rgba(16, 163, 127, 0.14)',
+        cones: Object.freeze([
+          Object.freeze({ rgb: '63, 63, 70', weight: 0.9 }),
+          Object.freeze({ rgb: '16, 163, 127', weight: 0.35 })
+        ]),
+        particles: Object.freeze(['39,39,42', '82,82,91', '113,113,122', '16,163,127'])
+      })
+    }),
+    Object.freeze({
+      id: 'deepseek',
+      alias: 'deepseek-blue',
+      aliases: Object.freeze(['deepseek-blue', 'harness']),
+      category: 'vendor',
+      nameKey: 'typingPredictionFx.palette.deepseek',
+      swatch: 'linear-gradient(135deg, #EFF6FF 0%, #4D6BFE 55%, #2563EB 100%)',
+      hexStops: Object.freeze(['#EFF6FF', '#4D6BFE', '#2563EB', '#38BDF8']),
+      isMulti: false,
+      dark: Object.freeze({
+        core: '#EFF6FF',
+        glow: 'rgba(77, 107, 254, 0.96)',
+        haloRGB: '191, 219, 254',
+        ghostRGB: '165, 195, 255',
+        ghostGlow: '0 0 12px rgba(77, 107, 254, 0.32)',
+        cones: Object.freeze([
+          Object.freeze({ rgb: '77, 107, 254', weight: 1 }),
+          Object.freeze({ rgb: '56, 189, 248', weight: 0.65 })
+        ]),
+        particles: Object.freeze(['239,246,255', '77,107,254', '56,189,248', '37,99,235'])
+      }),
+      light: Object.freeze({
+        core: '#2563EB',
+        glow: 'rgba(77, 107, 254, 0.55)',
+        haloRGB: '77, 107, 254',
+        ghostRGB: '37, 99, 235',
+        ghostGlow: '0 0 8px rgba(77, 107, 254, 0.15)',
+        cones: Object.freeze([
+          Object.freeze({ rgb: '77, 107, 254', weight: 1 }),
+          Object.freeze({ rgb: '56, 189, 248', weight: 0.6 })
+        ]),
+        particles: Object.freeze(['37,99,235', '77,107,254', '56,189,248'])
+      })
+    }),
+
+    /* 组合光谱 5 色 */
+    Object.freeze({
+      id: 'aurora',
+      alias: 'aurora-cyan-violet',
+      category: 'spectrum',
+      nameKey: 'typingPredictionFx.palette.aurora',
+      swatch: 'linear-gradient(135deg, #22D3EE 0%, #818CF8 52%, #C084FC 100%)',
+      hexStops: Object.freeze(['#22D3EE', '#818CF8', '#C084FC']),
+      isMulti: true,
+      dark: Object.freeze({
+        core: '#FFFFFF',
+        glow: 'rgba(129, 140, 248, 0.94)',
+        haloRGB: '215, 240, 255',
+        ghostRGB: '206, 224, 255',
+        ghostGlow: '0 0 12px rgba(129, 140, 248, 0.30)',
+        slices: Object.freeze([
+          Object.freeze({ rgb: '34, 211, 238', yOffset: -0.36, span: 0.52, alpha: 0.95 }),
+          Object.freeze({ rgb: '129, 140, 248', yOffset: 0.00, span: 0.52, alpha: 0.95 }),
+          Object.freeze({ rgb: '192, 132, 252', yOffset: 0.36, span: 0.52, alpha: 0.92 })
+        ]),
+        particles: Object.freeze(['34,211,238', '129,140,248', '192,132,252', '255,255,255'])
+      }),
+      light: Object.freeze({
+        core: '#6366F1',
+        glow: 'rgba(129, 140, 248, 0.55)',
+        haloRGB: '129, 140, 248',
+        ghostRGB: '99, 102, 241',
+        ghostGlow: '0 0 8px rgba(129, 140, 248, 0.14)',
+        slices: Object.freeze([
+          Object.freeze({ rgb: '6, 182, 212', yOffset: -0.36, span: 0.52, alpha: 0.88 }),
+          Object.freeze({ rgb: '99, 102, 241', yOffset: 0.00, span: 0.52, alpha: 0.90 }),
+          Object.freeze({ rgb: '168, 85, 247', yOffset: 0.36, span: 0.52, alpha: 0.85 })
+        ]),
+        particles: Object.freeze(['6,182,212', '99,102,241', '168,85,247'])
+      })
+    }),
+    Object.freeze({
+      id: 'sunset',
+      alias: 'sunset-molten-gold',
+      category: 'spectrum',
+      nameKey: 'typingPredictionFx.palette.sunset',
+      swatch: 'linear-gradient(135deg, #FDE047 0%, #FB923C 50%, #F43F5E 100%)',
+      hexStops: Object.freeze(['#FDE047', '#FB923C', '#F43F5E']),
+      isMulti: true,
+      dark: Object.freeze({
+        core: '#FFFBEB',
+        glow: 'rgba(251, 146, 60, 0.95)',
+        haloRGB: '254, 240, 199',
+        ghostRGB: '253, 210, 175',
+        ghostGlow: '0 0 12px rgba(251, 146, 60, 0.30)',
+        slices: Object.freeze([
+          Object.freeze({ rgb: '253, 224, 71', yOffset: -0.35, span: 0.48, alpha: 0.88 }),
+          Object.freeze({ rgb: '251, 146, 60', yOffset: 0.00, span: 0.54, alpha: 0.98 }),
+          Object.freeze({ rgb: '244, 63, 94', yOffset: 0.36, span: 0.50, alpha: 0.90 })
+        ]),
+        particles: Object.freeze(['253,224,71', '251,146,60', '244,63,94', '255,255,255'])
+      }),
+      light: Object.freeze({
+        core: '#EA580C',
+        glow: 'rgba(251, 146, 60, 0.54)',
+        haloRGB: '249, 115, 22',
+        ghostRGB: '194, 65, 12',
+        ghostGlow: '0 0 8px rgba(249, 115, 22, 0.14)',
+        slices: Object.freeze([
+          Object.freeze({ rgb: '234, 179, 8', yOffset: -0.35, span: 0.48, alpha: 0.78 }),
+          Object.freeze({ rgb: '249, 115, 22', yOffset: 0.00, span: 0.54, alpha: 0.90 }),
+          Object.freeze({ rgb: '225, 29, 72', yOffset: 0.36, span: 0.50, alpha: 0.82 })
+        ]),
+        particles: Object.freeze(['217,119,6', '234,88,12', '225,29,72'])
+      })
+    }),
+    Object.freeze({
+      id: 'gold',
+      alias: 'iridescent-gold',
+      category: 'spectrum',
+      nameKey: 'typingPredictionFx.palette.gold',
+      swatch: 'linear-gradient(135deg, #F5B7B1 0%, #FDE68A 38%, #D8B4FE 72%, #6EE7B7 100%)',
+      hexStops: Object.freeze(['#F5B7B1', '#FDE68A', '#D8B4FE', '#6EE7B7']),
+      isMulti: true,
+      dark: Object.freeze({
+        core: '#FFFDF7',
+        glow: 'rgba(253, 230, 138, 0.92)',
+        haloRGB: '255, 245, 220',
+        ghostRGB: '248, 232, 212',
+        ghostGlow: '0 0 12px rgba(253, 230, 138, 0.28)',
+        slices: Object.freeze([
+          Object.freeze({ rgb: '245, 183, 177', yOffset: -0.38, span: 0.44, alpha: 0.88 }),
+          Object.freeze({ rgb: '253, 230, 138', yOffset: -0.10, span: 0.48, alpha: 0.95 }),
+          Object.freeze({ rgb: '216, 180, 254', yOffset: 0.16, span: 0.44, alpha: 0.86 }),
+          Object.freeze({ rgb: '110, 231, 183', yOffset: 0.38, span: 0.40, alpha: 0.80 })
+        ]),
+        particles: Object.freeze(['245,183,177', '253,230,138', '216,180,254', '110,231,183', '255,255,255'])
+      }),
+      light: Object.freeze({
+        core: '#B45309',
+        glow: 'rgba(217, 119, 6, 0.48)',
+        haloRGB: '217, 119, 6',
+        ghostRGB: '146, 94, 48',
+        ghostGlow: '0 0 8px rgba(217, 119, 6, 0.14)',
+        slices: Object.freeze([
+          Object.freeze({ rgb: '225, 120, 115', yOffset: -0.38, span: 0.44, alpha: 0.80 }),
+          Object.freeze({ rgb: '217, 155, 38', yOffset: -0.10, span: 0.48, alpha: 0.85 }),
+          Object.freeze({ rgb: '168, 85, 247', yOffset: 0.16, span: 0.44, alpha: 0.72 }),
+          Object.freeze({ rgb: '16, 185, 129', yOffset: 0.38, span: 0.40, alpha: 0.72 })
+        ]),
+        particles: Object.freeze(['225,120,115', '217,155,38', '168,85,247', '16,185,129'])
+      })
+    }),
+    Object.freeze({
+      id: 'cyber',
+      alias: 'cyber-neon',
+      category: 'spectrum',
+      nameKey: 'typingPredictionFx.palette.cyber',
+      swatch: 'linear-gradient(135deg, #FF3B9A 0%, #A855F7 52%, #38BDF8 100%)',
+      hexStops: Object.freeze(['#FF3B9A', '#A855F7', '#38BDF8']),
+      isMulti: true,
+      dark: Object.freeze({
+        core: '#FFFFFF',
+        glow: 'rgba(255, 59, 154, 0.94)',
+        haloRGB: '255, 200, 232',
+        ghostRGB: '242, 204, 248',
+        ghostGlow: '0 0 12px rgba(255, 59, 154, 0.30)',
+        slices: Object.freeze([
+          Object.freeze({ rgb: '255, 59, 154', yOffset: -0.36, span: 0.52, alpha: 0.96 }),
+          Object.freeze({ rgb: '168, 85, 247', yOffset: 0.00, span: 0.52, alpha: 0.94 }),
+          Object.freeze({ rgb: '56, 189, 248', yOffset: 0.36, span: 0.52, alpha: 0.94 })
+        ]),
+        particles: Object.freeze(['255,59,154', '168,85,247', '56,189,248', '255,255,255'])
+      }),
+      light: Object.freeze({
+        core: '#DB2777',
+        glow: 'rgba(219, 39, 119, 0.52)',
+        haloRGB: '219, 39, 119',
+        ghostRGB: '157, 23, 125',
+        ghostGlow: '0 0 8px rgba(219, 39, 119, 0.14)',
+        slices: Object.freeze([
+          Object.freeze({ rgb: '219, 39, 119', yOffset: -0.36, span: 0.52, alpha: 0.88 }),
+          Object.freeze({ rgb: '147, 51, 234', yOffset: 0.00, span: 0.52, alpha: 0.86 }),
+          Object.freeze({ rgb: '2, 132, 199', yOffset: 0.36, span: 0.52, alpha: 0.86 })
+        ]),
+        particles: Object.freeze(['219,39,119', '147,51,234', '2,132,199'])
+      })
+    }),
+    Object.freeze({
+      id: 'sakura',
+      alias: 'sakura-blush',
+      category: 'spectrum',
+      nameKey: 'typingPredictionFx.palette.sakura',
+      swatch: 'linear-gradient(135deg, #F472B6 0%, #FDA4AF 52%, #FDE68A 100%)',
+      hexStops: Object.freeze(['#F472B6', '#FDA4AF', '#FDE68A']),
+      isMulti: true,
+      dark: Object.freeze({
+        core: '#FFF5F9',
+        glow: 'rgba(244, 114, 182, 0.92)',
+        haloRGB: '255, 224, 238',
+        ghostRGB: '252, 214, 230',
+        ghostGlow: '0 0 12px rgba(244, 114, 182, 0.28)',
+        slices: Object.freeze([
+          Object.freeze({ rgb: '244, 114, 182', yOffset: -0.34, span: 0.52, alpha: 0.95 }),
+          Object.freeze({ rgb: '253, 164, 175', yOffset: 0.02, span: 0.52, alpha: 0.92 }),
+          Object.freeze({ rgb: '253, 230, 138', yOffset: 0.36, span: 0.46, alpha: 0.84 })
+        ]),
+        particles: Object.freeze(['244,114,182', '253,164,175', '253,230,138', '255,255,255'])
+      }),
+      light: Object.freeze({
+        core: '#EC4899',
+        glow: 'rgba(236, 72, 153, 0.48)',
+        haloRGB: '244, 114, 182',
+        ghostRGB: '190, 24, 93',
+        ghostGlow: '0 0 8px rgba(236, 72, 153, 0.14)',
+        slices: Object.freeze([
+          Object.freeze({ rgb: '236, 72, 153', yOffset: -0.34, span: 0.52, alpha: 0.85 }),
+          Object.freeze({ rgb: '244, 63, 94', yOffset: 0.02, span: 0.48, alpha: 0.78 }),
+          Object.freeze({ rgb: '217, 119, 6', yOffset: 0.36, span: 0.44, alpha: 0.72 })
+        ]),
+        particles: Object.freeze(['236,72,153', '244,63,94', '217,119,6'])
+      })
+    })
+  ]);
+
+  const VALID_PALETTE_IDS = Object.freeze(TYPING_PREDICTION_FX_PALETTES.map((p) => p.id));
+  const PALETTE_BY_ID = new Map();
+  const PALETTE_ALIAS_MAP = new Map();
+  for (const pal of TYPING_PREDICTION_FX_PALETTES) {
+    PALETTE_BY_ID.set(pal.id, pal);
+    if (pal.alias) PALETTE_ALIAS_MAP.set(String(pal.alias).toLowerCase(), pal.id);
+    if (Array.isArray(pal.aliases)) {
+      for (const a of pal.aliases) {
+        if (a) PALETTE_ALIAS_MAP.set(String(a).toLowerCase(), pal.id);
+      }
+    }
+  }
+
+  /**
+   * 完整简/繁/英三语可见文案，严格不含任何中英文括号，不含静态开关冗余文案。
+   */
+  const TYPING_PREDICTION_FX_I18N = Object.freeze({
+    'typingPredictionFx.group.title': Object.freeze({
+      'zh-CN': '打字预测光效',
+      'zh-TW': '打字預測光效',
+      en: 'Typing Prediction Glow'
+    }),
+    'typingPredictionFx.enabled.title': Object.freeze({
+      'zh-CN': '启用打字预测光效',
+      'zh-TW': '啟用打字預測光效',
+      en: 'Enable typing prediction glow'
+    }),
+    'typingPredictionFx.enabled.desc': Object.freeze({
+      'zh-CN': '在聊天输入框光标处渲染体积探照光束、漂浮星尘与预测字渐隐增强，关闭后立即停帧并保留当前参数',
+      'zh-TW': '在聊天輸入框游標處渲染體積探照光束、漂浮星塵與預測字漸隱增強，關閉後立即停幀並保留目前參數',
+      en: 'Render volumetric searchlight cursor, stardust and inline prediction glow inside the composer; turning off pauses frames while keeping parameters'
+    }),
+    'typingPredictionFx.predictEnabled.title': Object.freeze({
+      'zh-CN': '启用智能续写预测',
+      'zh-TW': '啟用智慧續寫預測',
+      en: 'Enable smart typing prediction'
+    }),
+    'typingPredictionFx.predictEnabled.desc': Object.freeze({
+      'zh-CN': '打字停顿或聚焦空框时在光标处显示灰色续写与追问建议，按 Tab 无损采纳且可单独搭配光效开关',
+      'zh-TW': '打字停頓或聚焦空框時在游標處顯示灰色續寫與追問建議，按 Tab 無損採納且可單獨搭配光效開關',
+      en: 'Show inline gray completions while pausing or focusing an empty composer, accept losslessly with Tab, and combine freely with beam glow'
+    }),
+    'typingPredictionFx.triggerMode.title': Object.freeze({
+      'zh-CN': '光束触发模式',
+      'zh-TW': '光束觸發模式',
+      en: 'Beam trigger mode'
+    }),
+    'typingPredictionFx.triggerMode.desc': Object.freeze({
+      'zh-CN': '控制光束在聚焦输入时常显或仅在出现原生预测字时点亮',
+      'zh-TW': '控制光束在聚焦輸入時常顯或僅於出現原生預測字時點亮',
+      en: 'Choose whether the beam lights up on focus or only when native inline predictions appear'
+    }),
+    'typingPredictionFx.triggerMode.alwaysFocus': Object.freeze({
+      'zh-CN': '打字即亮',
+      'zh-TW': '打字即亮',
+      en: 'On Typing'
+    }),
+    'typingPredictionFx.triggerMode.predictionOnly': Object.freeze({
+      'zh-CN': '仅预测字时亮',
+      'zh-TW': '僅預測字時亮',
+      en: 'Prediction Only'
+    }),
+    'typingPredictionFx.palette.title': Object.freeze({
+      'zh-CN': '光束色板',
+      'zh-TW': '光束色板',
+      en: 'Beam palette'
+    }),
+    'typingPredictionFx.palette.desc': Object.freeze({
+      'zh-CN': '12 套精选光束与星尘配色，自动适配深浅双主题并即时生效',
+      'zh-TW': '12 套精選光束與星塵配色，自動適配深淺雙主題並即時生效',
+      en: '12 curated beam and stardust palettes adapted for dark and light themes in real time'
+    }),
+    'typingPredictionFx.paletteCat.classic': Object.freeze({
+      'zh-CN': '经典',
+      'zh-TW': '經典',
+      en: 'Classic'
+    }),
+    'typingPredictionFx.paletteCat.vendor': Object.freeze({
+      'zh-CN': '智能体与工具',
+      'zh-TW': '智慧體與工具',
+      en: 'Tools & Harnesses'
+    }),
+    'typingPredictionFx.paletteCat.spectrum': Object.freeze({
+      'zh-CN': '组合光谱',
+      'zh-TW': '組合光譜',
+      en: 'Spectrum'
+    }),
+    'typingPredictionFx.palette.starlight': Object.freeze({
+      'zh-CN': '星雾蓝白',
+      'zh-TW': '星霧藍白',
+      en: 'Starlight Blue'
+    }),
+    'typingPredictionFx.palette.google': Object.freeze({
+      'zh-CN': 'Google',
+      'zh-TW': 'Google',
+      en: 'Google'
+    }),
+    'typingPredictionFx.palette.silver': Object.freeze({
+      'zh-CN': '极简银白',
+      'zh-TW': '極簡銀白',
+      en: 'Minimal Silver'
+    }),
+    'typingPredictionFx.palette.mint': Object.freeze({
+      'zh-CN': '薄荷霓虹',
+      'zh-TW': '薄荷霓虹',
+      en: 'Mint Neon'
+    }),
+    'typingPredictionFx.palette.claude': Object.freeze({
+      'zh-CN': 'CC',
+      'zh-TW': 'CC',
+      en: 'CC'
+    }),
+    'typingPredictionFx.palette.gpt': Object.freeze({
+      'zh-CN': 'Codex',
+      'zh-TW': 'Codex',
+      en: 'Codex'
+    }),
+    'typingPredictionFx.palette.deepseek': Object.freeze({
+      'zh-CN': 'Harness',
+      'zh-TW': 'Harness',
+      en: 'Harness'
+    }),
+    'typingPredictionFx.palette.aurora': Object.freeze({
+      'zh-CN': '极光青紫',
+      'zh-TW': '極光青紫',
+      en: 'Aurora Cyan Violet'
+    }),
+    'typingPredictionFx.palette.sunset': Object.freeze({
+      'zh-CN': '日落熔金',
+      'zh-TW': '日落熔金',
+      en: 'Sunset Molten Gold'
+    }),
+    'typingPredictionFx.palette.gold': Object.freeze({
+      'zh-CN': '流光彩金',
+      'zh-TW': '流光彩金',
+      en: 'Iridescent Gold'
+    }),
+    'typingPredictionFx.palette.cyber': Object.freeze({
+      'zh-CN': '赛博霓虹',
+      'zh-TW': '賽博霓虹',
+      en: 'Cyber Neon'
+    }),
+    'typingPredictionFx.palette.sakura': Object.freeze({
+      'zh-CN': '樱落微粉',
+      'zh-TW': '櫻落微粉',
+      en: 'Sakura Blush'
+    }),
+    'typingPredictionFx.advanced.title': Object.freeze({
+      'zh-CN': '高级光学参数',
+      'zh-TW': '進階光學參數',
+      en: 'Advanced optical parameters'
+    }),
+    'typingPredictionFx.advanced.desc': Object.freeze({
+      'zh-CN': '展开调节光束射程、光锥扩散、光束亮度、星尘密度、预测字不透明度与采纳扫光',
+      'zh-TW': '展開調節光束射程、光錐擴散、光束亮度、星塵密度、預測字不透明度與採納掃光',
+      en: 'Expand to tune beam range, spread, brightness, stardust density, prediction opacity and accept sweep'
+    }),
+    'typingPredictionFx.advanced.expand': Object.freeze({
+      'zh-CN': '展开参数',
+      'zh-TW': '展開參數',
+      en: 'Expand'
+    }),
+    'typingPredictionFx.advanced.collapse': Object.freeze({
+      'zh-CN': '收起参数',
+      'zh-TW': '收起參數',
+      en: 'Collapse'
+    }),
+    'typingPredictionFx.beamRange.title': Object.freeze({
+      'zh-CN': '光束射程',
+      'zh-TW': '光束射程',
+      en: 'Beam range'
+    }),
+    'typingPredictionFx.beamRange.desc': Object.freeze({
+      'zh-CN': '探照光束从光标向右投射的距离，范围 100 至 420 像素',
+      'zh-TW': '探照光束從游標向右投射的距離，範圍 100 至 420 像素',
+      en: 'Forward projection reach of the searchlight beam from 100 to 420 px'
+    }),
+    'typingPredictionFx.beamSpread.title': Object.freeze({
+      'zh-CN': '光锥扩散',
+      'zh-TW': '光錐擴散',
+      en: 'Beam spread'
+    }),
+    'typingPredictionFx.beamSpread.desc': Object.freeze({
+      'zh-CN': '光锥垂直展开角度倍率，范围 0.50 至 2.00 倍',
+      'zh-TW': '光錐垂直展開角度倍率，範圍 0.50 至 2.00 倍',
+      en: 'Vertical cone spread multiplier from 0.50x to 2.00x'
+    }),
+    'typingPredictionFx.beamAlpha.title': Object.freeze({
+      'zh-CN': '光束亮度',
+      'zh-TW': '光束亮度',
+      en: 'Beam brightness'
+    }),
+    'typingPredictionFx.beamAlpha.desc': Object.freeze({
+      'zh-CN': '控制光束与光标光晕强度，范围 0.15 至 1.00',
+      'zh-TW': '控制光束與游標光暈強度，範圍 0.15 至 1.00',
+      en: 'Control overall searchlight and cursor halo luminance from 0.15 to 1.00'
+    }),
+    'typingPredictionFx.particleDensity.title': Object.freeze({
+      'zh-CN': '星尘密度',
+      'zh-TW': '星塵密度',
+      en: 'Stardust density'
+    }),
+    'typingPredictionFx.particleDensity.desc': Object.freeze({
+      'zh-CN': '光锥内漂浮微粒数量倍率，设为 0 关闭星尘，范围 0.00 至 2.00 倍',
+      'zh-TW': '光錐內漂浮微粒數量倍率，設為 0 關閉星塵，範圍 0.00 至 2.00 倍',
+      en: 'Multiplier for floating stardust particles inside the cone from 0.00x to 2.00x'
+    }),
+    'typingPredictionFx.ghostOpacity.title': Object.freeze({
+      'zh-CN': '预测字不透明度',
+      'zh-TW': '預測字不透明度',
+      en: 'Prediction opacity'
+    }),
+    'typingPredictionFx.ghostOpacity.desc': Object.freeze({
+      'zh-CN': '原生预测字在光束近场的最高显影不透明度，范围 0.35 至 0.95',
+      'zh-TW': '原生預測字在光束近場的最高顯影不透明度，範圍 0.35 至 0.95',
+      en: 'Peak visibility opacity of native inline predictions near the cursor from 0.35 to 0.95'
+    }),
+    'typingPredictionFx.acceptSweep.title': Object.freeze({
+      'zh-CN': '采纳扫光动效',
+      'zh-TW': '採納掃光動效',
+      en: 'Accept crystallization sweep'
+    }),
+    'typingPredictionFx.acceptSweep.desc': Object.freeze({
+      'zh-CN': '按下 Tab 或右方向键采纳真实预测字时触发从左到右的一次性晶化扫光',
+      'zh-TW': '按下 Tab 或右方向鍵採納真實預測字時觸發由左至右的一次性晶化掃光',
+      en: 'Trigger a one-shot left-to-right light sweep when accepting a native prediction with Tab or Right Arrow'
+    }),
+    'typingPredictionFx.reset.title': Object.freeze({
+      'zh-CN': '恢复默认参数',
+      'zh-TW': '恢復預設參數',
+      en: 'Reset defaults'
+    }),
+    'typingPredictionFx.reset.desc': Object.freeze({
+      'zh-CN': '仅将打字预测光效各项参数恢复为初始默认值，不影响其他设置',
+      'zh-TW': '僅將打字預測光效各項參數恢復為初始預設值，不影響其他設定',
+      en: 'Restore only typing prediction glow parameters to defaults without changing other settings'
+    }),
+    'typingPredictionFx.reset.btn': Object.freeze({
+      'zh-CN': '恢复默认参数',
+      'zh-TW': '恢復預設參數',
+      en: 'Reset to Defaults'
+    }),
+    'typingPredictionFx.reset.done': Object.freeze({
+      'zh-CN': '已恢复打字预测光效默认参数',
+      'zh-TW': '已恢復打字預測光效預設參數',
+      en: 'Typing prediction glow defaults restored'
+    })
+  });
+
+  function clampNum(val, min, max, fallback, decimals = null) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    const clamped = Math.min(max, Math.max(min, n));
+    if (decimals !== null) {
+      const f = Math.pow(10, decimals);
+      return Math.round(clamped * f) / f;
+    }
+    return clamped;
+  }
+
+  function resolvePaletteId(rawPalette) {
+    if (typeof rawPalette !== 'string') return TYPING_PREDICTION_FX_DEFAULTS.palette;
+    const key = rawPalette.trim().toLowerCase();
+    if (PALETTE_BY_ID.has(key)) return key;
+    if (PALETTE_ALIAS_MAP.has(key)) return PALETTE_ALIAS_MAP.get(key);
+    return TYPING_PREDICTION_FX_DEFAULTS.palette;
+  }
+
+  function resolveTypingPredictionPalette(paletteId) {
+    return PALETTE_BY_ID.get(resolvePaletteId(paletteId)) || TYPING_PREDICTION_FX_PALETTES[0];
+  }
+
+  /**
+   * 标准化并夹紧 typingPredictionFx 配置对象。
+   */
+  function normalizeTypingPredictionFxConfig(raw) {
+    const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+    const enabled = typeof src.enabled === 'boolean' ? src.enabled : TYPING_PREDICTION_FX_DEFAULTS.enabled;
+    const predictEnabled = typeof src.predictEnabled === 'boolean' ? src.predictEnabled : TYPING_PREDICTION_FX_DEFAULTS.predictEnabled;
+    const triggerMode = VALID_TRIGGER_MODES.includes(src.triggerMode)
+      ? src.triggerMode
+      : TYPING_PREDICTION_FX_DEFAULTS.triggerMode;
+    const palette = resolvePaletteId(src.palette);
+    const beamRange = clampNum(
+      src.beamRange,
+      TYPING_PREDICTION_FX_BOUNDS.beamRange.min,
+      TYPING_PREDICTION_FX_BOUNDS.beamRange.max,
+      TYPING_PREDICTION_FX_DEFAULTS.beamRange,
+      0
+    );
+    const beamSpread = clampNum(
+      src.beamSpread,
+      TYPING_PREDICTION_FX_BOUNDS.beamSpread.min,
+      TYPING_PREDICTION_FX_BOUNDS.beamSpread.max,
+      TYPING_PREDICTION_FX_DEFAULTS.beamSpread,
+      2
+    );
+    const beamAlpha = clampNum(
+      src.beamAlpha,
+      TYPING_PREDICTION_FX_BOUNDS.beamAlpha.min,
+      TYPING_PREDICTION_FX_BOUNDS.beamAlpha.max,
+      TYPING_PREDICTION_FX_DEFAULTS.beamAlpha,
+      2
+    );
+    const particleDensity = clampNum(
+      src.particleDensity,
+      TYPING_PREDICTION_FX_BOUNDS.particleDensity.min,
+      TYPING_PREDICTION_FX_BOUNDS.particleDensity.max,
+      TYPING_PREDICTION_FX_DEFAULTS.particleDensity,
+      2
+    );
+    const ghostOpacity = clampNum(
+      src.ghostOpacity,
+      TYPING_PREDICTION_FX_BOUNDS.ghostOpacity.min,
+      TYPING_PREDICTION_FX_BOUNDS.ghostOpacity.max,
+      TYPING_PREDICTION_FX_DEFAULTS.ghostOpacity,
+      2
+    );
+    const acceptSweep = typeof src.acceptSweep === 'boolean'
+      ? src.acceptSweep
+      : TYPING_PREDICTION_FX_DEFAULTS.acceptSweep;
+
+    return {
+      enabled,
+      predictEnabled,
+      triggerMode,
+      palette,
+      beamRange,
+      beamSpread,
+      beamAlpha,
+      particleDensity,
+      ghostOpacity,
+      acceptSweep
+    };
+  }
+
+  function createDefaultTypingPredictionFxConfig() {
+    return normalizeTypingPredictionFxConfig(TYPING_PREDICTION_FX_DEFAULTS);
+  }
+
+  function resolveText(key, lang, tFn) {
+    if (typeof tFn === 'function') {
+      try {
+        const hit = tFn(key);
+        if (hit && hit !== key) return String(hit);
+      } catch { }
+    }
+    const entry = TYPING_PREDICTION_FX_I18N[key];
+    if (!entry) return key;
+    const normLang = lang === 'zh-TW' ? 'zh-TW' : (lang === 'en' ? 'en' : 'zh-CN');
+    return entry[normLang] || entry['zh-CN'] || entry.en || key;
+  }
+
+  /* ------------------------------------------------------------------------
+     样式注入与深浅主题检测（绝不触碰外圈光环样式节点）
+     ------------------------------------------------------------------------ */
+  function buildRuntimeStylesText() {
+    return `
+      .ag-typing-fx-layer[data-ag-typing-fx="layer"] {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 0;
+        height: 0;
+        pointer-events: none !important;
+        user-select: none !important;
+        z-index: 44;
+        overflow: hidden;
+        contain: layout style paint;
+      }
+      .ag-typing-fx-canvas[data-ag-typing-fx="canvas"] {
+        display: block;
+        width: 100%;
+        height: 100%;
+        pointer-events: none !important;
+      }
+      .ag-typing-fx-ghost-overlay[data-ag-typing-fx="ghost-overlay"] {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        box-sizing: border-box;
+        pointer-events: none !important;
+        user-select: none !important;
+        overflow: hidden;
+        white-space: pre-wrap;
+        word-break: break-word;
+        overflow-wrap: anywhere;
+        color: var(--ag-tfx-inline-ghost-color, rgba(164, 170, 182, 0.86));
+        opacity: var(--ag-tfx-ghost-opacity, 0.78);
+        z-index: 2;
+      }
+      .ag-typing-fx-ghost-overlay[hidden] {
+        display: none !important;
+      }
+      .ag-typing-fx-ghost-text[data-ag-typing-fx="ghost-text"] {
+        display: inline;
+        font: inherit;
+        line-height: inherit;
+        letter-spacing: inherit;
+        color: inherit;
+      }
+      .ag-typing-fx-ghost-tab[data-ag-typing-fx="ghost-tab"] {
+        display: inline-flex;
+        align-items: center;
+        margin-left: 6px;
+        padding: 0 5px;
+        border-radius: 4px;
+        border: 1px solid currentColor;
+        font-size: 0.72em;
+        line-height: 1.35;
+        vertical-align: 1px;
+        opacity: 0.72;
+        white-space: nowrap;
+        text-indent: 0 !important;
+      }
+      .ag-typing-fx-ghost-tab[hidden] {
+        display: none !important;
+      }
+      .ag-tfx-has-followup > p.pointer-events-none.absolute,
+      .ag-tfx-has-followup [class*="placeholder" i]:not([data-ag-typing-fx]),
+      .ag-tfx-has-followup [data-placeholder]:not([data-ag-typing-fx])::before {
+        opacity: 0 !important;
+        visibility: hidden !important;
+      }
+      [data-ag-typing-fx-ghost="true"] {
+        opacity: var(--ag-tfx-ghost-opacity, 0.78) !important;
+        text-shadow: var(--ag-tfx-ghost-glow, none);
+        -webkit-mask-image: radial-gradient(
+          calc(var(--ag-tfx-beam-len, 250px) * var(--ag-tfx-soft-scale, 1.12)) calc(var(--ag-tfx-beam-ry, 56px))
+          at calc(var(--ag-tfx-cx, 8px) + var(--ag-tfx-beam-len, 250px) * 0.06) var(--ag-tfx-cy, 20px),
+          rgba(0, 0, 0, 1) 0%,
+          rgba(0, 0, 0, 0.90) var(--ag-tfx-soft-mid, 37%),
+          rgba(0, 0, 0, 0.34) var(--ag-tfx-soft-far, 72%),
+          rgba(0, 0, 0, 0) 100%
+        );
+        mask-image: radial-gradient(
+          calc(var(--ag-tfx-beam-len, 250px) * var(--ag-tfx-soft-scale, 1.12)) calc(var(--ag-tfx-beam-ry, 56px))
+          at calc(var(--ag-tfx-cx, 8px) + var(--ag-tfx-beam-len, 250px) * 0.06) var(--ag-tfx-cy, 20px),
+          rgba(0, 0, 0, 1) 0%,
+          rgba(0, 0, 0, 0.90) var(--ag-tfx-soft-mid, 37%),
+          rgba(0, 0, 0, 0.34) var(--ag-tfx-soft-far, 72%),
+          rgba(0, 0, 0, 0) 100%
+        );
+        transition: opacity 150ms ease;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        [data-ag-typing-fx-ghost="true"] {
+          -webkit-mask-image: none !important;
+          mask-image: none !important;
+          transition: none !important;
+        }
+      }
+    `;
+  }
+
+  function ensureRuntimeStyleTag(doc) {
+    if (!doc || typeof doc.createElement !== 'function') return null;
+    let tag = typeof doc.getElementById === 'function' ? doc.getElementById(TYPING_PREDICTION_FX_STYLE_TAG_ID) : null;
+    if (tag) return tag;
+    tag = doc.createElement('style');
+    tag.id = TYPING_PREDICTION_FX_STYLE_TAG_ID;
+    tag.setAttribute?.('data-ag-typing-fx', 'styles');
+    tag.textContent = buildRuntimeStylesText();
+    const head = doc.head || doc.documentElement || doc.body;
+    head?.appendChild?.(tag);
+    return tag;
+  }
+
+  function detectIsLightTheme(doc, win) {
+    try {
+      const htmlEl = doc?.documentElement;
+      const bodyEl = doc?.body;
+      const htmlTheme = String(htmlEl?.getAttribute?.('data-theme') || '').toLowerCase();
+      if (htmlTheme === 'light') return true;
+      if (htmlTheme === 'dark') return false;
+      const cls = `${htmlEl?.className || ''} ${bodyEl?.className || ''}`.toLowerCase();
+      if (/\b(dark|dark-theme|theme-dark|vscode-dark)\b/.test(cls)) return false;
+      if (/\b(light|light-theme|theme-light|vscode-light)\b/.test(cls)) return true;
+      if (win && typeof win.getComputedStyle === 'function' && bodyEl) {
+        const bg = String(win.getComputedStyle(bodyEl).backgroundColor || '');
+        const m = bg.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+        if (m) {
+          const lum = (Number(m[1]) * 0.299 + Number(m[2]) * 0.587 + Number(m[3]) * 0.114);
+          return lum > 140;
+        }
+      }
+      if (win && typeof win.matchMedia === 'function') {
+        return Boolean(win.matchMedia('(prefers-color-scheme: light)')?.matches);
+      }
+    } catch { }
+    return false;
+  }
+
+  function detectReducedMotion(win) {
+    try {
+      if (win && typeof win.matchMedia === 'function') {
+        return Boolean(win.matchMedia('(prefers-reduced-motion: reduce)')?.matches);
+      }
+    } catch { }
+    return false;
+  }
+
+  function parseCssPx(val, fallback) {
+    const n = parseFloat(val);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  /* ------------------------------------------------------------------------
+     宿主编辑器发现（Lexical 富文本优先，兼容 textarea，不触碰外圈壳与设置页）
+     ------------------------------------------------------------------------ */
+  function isUsableEditorElement(el, win) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.disabled || el.readOnly) return false;
+    if (el.getAttribute?.('data-ag-typing-fx') || el.closest?.('[data-ag-typing-fx]')) return false;
+    if (el.closest?.('#ag-context-meter, #ag-cm-host-settings-page, #ag-cm-host-composer-glow-page, [data-ag-hs-page]')) {
+      return false;
+    }
+    const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+    if (!rect || rect.width < 40 || rect.height < 16) return false;
+    if (win && typeof win.getComputedStyle === 'function') {
+      try {
+        const st = win.getComputedStyle(el);
+        if (st && (st.display === 'none' || st.visibility === 'hidden')) return false;
+      } catch { }
+    }
+    return true;
+  }
+
+  function discoverTypingEditors(doc, win, extraEditors = []) {
+    const out = [];
+    const seen = new Set();
+    const pushIfValid = (el) => {
+      if (!el || seen.has(el)) return;
+      if (!isUsableEditorElement(el, win)) return;
+      seen.add(el);
+      out.push(el);
+    };
+
+    if (Array.isArray(extraEditors)) {
+      for (const item of extraEditors) {
+        if (!item) continue;
+        if (item.matches?.('[data-lexical-editor="true"][contenteditable="true"], [contenteditable="true"], textarea')) {
+          pushIfValid(item);
+        } else if (typeof item.querySelector === 'function') {
+          pushIfValid(
+            item.querySelector('div[data-lexical-editor="true"][contenteditable="true"]')
+            || item.querySelector('[contenteditable="true"][role="combobox"]')
+            || item.querySelector('[contenteditable="true"]')
+            || item.querySelector('textarea')
+          );
+        }
+      }
+    }
+
+    if (doc && typeof doc.querySelectorAll === 'function') {
+      const lexicalNodes = doc.querySelectorAll('div[data-lexical-editor="true"][contenteditable="true"]');
+      for (const node of lexicalNodes) pushIfValid(node);
+
+      if (out.length === 0) {
+        const comboNodes = doc.querySelectorAll('[contenteditable="true"][role="combobox"], [contenteditable="true"][aria-label="Message input"]');
+        for (const node of comboNodes) pushIfValid(node);
+      }
+
+      if (out.length === 0) {
+        const composerBoxes = doc.querySelectorAll('.surface-composer, [data-testid="agent-input-box"], #antigravity\\.agentSidePanelInputBox');
+        for (const box of composerBoxes) {
+          const ed = box.querySelector?.('[contenteditable="true"], textarea');
+          if (ed) pushIfValid(ed);
+        }
+      }
+    }
+    return out;
+  }
+
+  function isTextAreaElement(el) {
+    return Boolean(el && String(el.tagName || '').toUpperCase() === 'TEXTAREA');
+  }
+
+  function getEditorPlainText(editorEl) {
+    if (!editorEl) return '';
+    if (isTextAreaElement(editorEl)) return String(editorEl.value || '');
+    return String(editorEl.textContent || '').replace(/\u200B/g, '');
+  }
+
+  /* ------------------------------------------------------------------------
+     0.0px 只读无侵入光标坐标测算（Lexical / contenteditable / textarea）
+     绝不向 data-lexical-editor 内部写入任何持久化或临时 DOM 节点
+     ------------------------------------------------------------------------ */
+  function readEditorTypography(editorEl, win) {
+    let fontSize = 16;
+    let lineHeight = 24;
+    let paddingLeft = 8;
+    let paddingTop = 8;
+    let paddingRight = 8;
+    let paddingBottom = 8;
+    if (win && typeof win.getComputedStyle === 'function' && editorEl) {
+      try {
+        const cs = win.getComputedStyle(editorEl);
+        if (cs) {
+          fontSize = parseCssPx(cs.fontSize, 16);
+          const parsedLh = parseCssPx(cs.lineHeight, NaN);
+          lineHeight = Number.isFinite(parsedLh) ? parsedLh : Math.round(fontSize * 1.5);
+          paddingLeft = parseCssPx(cs.paddingLeft, 8);
+          paddingTop = parseCssPx(cs.paddingTop, 8);
+          paddingRight = parseCssPx(cs.paddingRight, 8);
+          paddingBottom = parseCssPx(cs.paddingBottom, 8);
+        }
+      } catch { }
+    }
+    return { fontSize, lineHeight, paddingLeft, paddingTop, paddingRight, paddingBottom };
+  }
+
+  function findDeepestLastTextNode(node) {
+    if (!node) return null;
+    if (node.nodeType === 3) {
+      return String(node.nodeValue || '').length > 0 ? node : null;
+    }
+    const kids = node.childNodes || node.children || [];
+    for (let i = kids.length - 1; i >= 0; i--) {
+      const hit = findDeepestLastTextNode(kids[i]);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  function pickValidClientRect(rectList) {
+    if (!rectList || !rectList.length) return null;
+    for (let i = rectList.length - 1; i >= 0; i--) {
+      const r = rectList[i];
+      if (!r) continue;
+      if ((Number(r.height) > 0) || (Number(r.width) > 0) || (Number(r.left) !== 0) || (Number(r.top) !== 0)) {
+        return r;
+      }
+    }
+    return null;
+  }
+
+  function isCaretAtEditorEnd(editorEl, sel) {
+    if (!editorEl) return false;
+    if (isTextAreaElement(editorEl)) {
+      const len = String(editorEl.value || '').length;
+      const start = editorEl.selectionStart ?? len;
+      const end = editorEl.selectionEnd ?? len;
+      return start === len && end === len;
+    }
+    if (!sel || !sel.rangeCount) return true;
+    try {
+      const r = sel.getRangeAt(0);
+      if (!r || !r.collapsed) return false;
+      const fullText = getEditorPlainText(editorEl);
+      if (!fullText.length) return true;
+      if (typeof editorEl.ownerDocument?.createRange === 'function') {
+        const tailRange = editorEl.ownerDocument.createRange();
+        tailRange.selectNodeContents(editorEl);
+        tailRange.setStart(r.endContainer, r.endOffset);
+        const afterText = String(tailRange.toString() || '').replace(/\u200B/g, '');
+        return afterText.length === 0;
+      }
+    } catch { }
+    return true;
+  }
+
+  function measureTextAreaCaret(editorEl, overlayRect, win, doc, mirrorState) {
+    const typo = readEditorTypography(editorEl, win);
+    const val = String(editorEl.value || '');
+    const selStart = Number.isFinite(editorEl.selectionStart) ? editorEl.selectionStart : val.length;
+    const selEnd = Number.isFinite(editorEl.selectionEnd) ? editorEl.selectionEnd : val.length;
+    const atTextEnd = selStart === val.length && selEnd === val.length;
+    const scrollLeft = Number(editorEl.scrollLeft) || 0;
+    const scrollTop = Number(editorEl.scrollTop) || 0;
+
+    if (doc && typeof doc.createElement === 'function' && doc.body) {
+      try {
+        let mirror = mirrorState?.mirrorEl || null;
+        if (!mirror || !mirror.isConnected) {
+          mirror = doc.createElement('div');
+          mirror.setAttribute('data-ag-typing-fx', 'mirror');
+          mirror.setAttribute('aria-hidden', 'true');
+          mirror.style.position = 'fixed';
+          mirror.style.left = '-99999px';
+          mirror.style.top = '0';
+          mirror.style.visibility = 'hidden';
+          mirror.style.pointerEvents = 'none';
+          mirror.style.whiteSpace = 'pre-wrap';
+          mirror.style.wordBreak = 'break-word';
+          mirror.style.overflowWrap = 'anywhere';
+          doc.body.appendChild(mirror);
+          if (mirrorState) mirrorState.mirrorEl = mirror;
+        }
+        const cs = win && typeof win.getComputedStyle === 'function' ? win.getComputedStyle(editorEl) : null;
+        mirror.style.width = `${overlayRect.width}px`;
+        mirror.style.boxSizing = 'border-box';
+        if (cs) {
+          mirror.style.fontFamily = cs.fontFamily || '';
+          mirror.style.fontSize = cs.fontSize || `${typo.fontSize}px`;
+          mirror.style.fontWeight = cs.fontWeight || '400';
+          mirror.style.lineHeight = cs.lineHeight || `${typo.lineHeight}px`;
+          mirror.style.letterSpacing = cs.letterSpacing || '0';
+          mirror.style.padding = cs.padding || `${typo.paddingTop}px ${typo.paddingRight}px ${typo.paddingBottom}px ${typo.paddingLeft}px`;
+          mirror.style.border = cs.border || '0';
+        }
+        mirror.textContent = '';
+        const beforeText = doc.createTextNode(val.slice(0, selStart));
+        const anchor = doc.createElement('span');
+        anchor.textContent = '\u200B';
+        mirror.appendChild(beforeText);
+        mirror.appendChild(anchor);
+        const mRect = mirror.getBoundingClientRect();
+        const aRect = anchor.getBoundingClientRect();
+        if (aRect && mRect && (aRect.height > 0 || aRect.left !== 0 || aRect.top !== 0)) {
+          const x = (aRect.left - mRect.left) - scrollLeft;
+          const y = ((aRect.top + aRect.bottom) / 2 - mRect.top) - scrollTop;
+          const h = clampNum(aRect.height || typo.fontSize * 1.25, 14, 30, typo.fontSize * 1.25);
+          const visibleInViewport = y >= -h && y <= overlayRect.height + h && x >= -4 && x <= overlayRect.width + 4;
+          return { x, y, h, source: 'textarea-mirror', visibleInViewport, atTextEnd };
+        }
+      } catch { }
+    }
+
+    const lines = val.slice(0, selStart).split('\n');
+    const lineIdx = Math.max(0, lines.length - 1);
+    const colChars = lines[lineIdx].length;
+    const x = typo.paddingLeft + colChars * (typo.fontSize * 0.55) - scrollLeft;
+    const y = typo.paddingTop + lineIdx * typo.lineHeight + typo.lineHeight * 0.5 - scrollTop;
+    const h = clampNum(typo.fontSize * 1.25, 14, 30, 20);
+    const visibleInViewport = y >= -h && y <= overlayRect.height + h;
+    return { x, y, h, source: 'textarea-fallback', visibleInViewport, atTextEnd };
+  }
+
+  /**
+   * 计算编辑器内光标相对 overlayRect 左上角的精确坐标（CSS px）。
+   */
+  function measureCaretInEditor(editorEl, overlayRect, win, doc, mirrorState = null) {
+    if (!editorEl || !overlayRect || !overlayRect.width || !overlayRect.height) return null;
+    if (isTextAreaElement(editorEl)) {
+      return measureTextAreaCaret(editorEl, overlayRect, win, doc, mirrorState);
+    }
+
+    const typo = readEditorTypography(editorEl, win);
+    const defaultH = clampNum(typo.fontSize * 1.25, 14, 30, 20);
+    const scrollLeft = Number(editorEl.scrollLeft) || 0;
+    const scrollTop = Number(editorEl.scrollTop) || 0;
+    const sel = win && typeof win.getSelection === 'function' ? win.getSelection() : null;
+    const atTextEnd = isCaretAtEditorEnd(editorEl, sel);
+
+    const finalize = (x, y, h, source) => {
+      const clampedH = clampNum(h, 14, 30, defaultH);
+      const visibleInViewport = y >= -clampedH && y <= overlayRect.height + clampedH && x >= -8 && x <= overlayRect.width + 8;
+      return {
+        x: Math.round(x * 100) / 100,
+        y: Math.round(y * 100) / 100,
+        h: Math.round(clampedH * 100) / 100,
+        source,
+        visibleInViewport,
+        atTextEnd
+      };
+    };
+
+    if (sel && sel.rangeCount > 0) {
+      try {
+        const rawRange = sel.getRangeAt(0);
+        const anchorInside = rawRange && (
+          rawRange.startContainer === editorEl
+          || editorEl.contains?.(rawRange.startContainer)
+        );
+        if (anchorInside) {
+          let caretRange = rawRange;
+          if (!rawRange.collapsed && sel.focusNode && (sel.focusNode === editorEl || editorEl.contains?.(sel.focusNode)) && typeof doc?.createRange === 'function') {
+            caretRange = doc.createRange();
+            caretRange.setStart(sel.focusNode, Math.max(0, Number(sel.focusOffset) || 0));
+            caretRange.collapse(true);
+          }
+
+          // 1. 直接从折叠 Range 的 getClientRects 读取真实视口坐标
+          const directRects = typeof caretRange.getClientRects === 'function' ? caretRange.getClientRects() : null;
+          const directRect = pickValidClientRect(directRects);
+          if (directRect) {
+            const top = Number(directRect.top);
+            const h = Number(directRect.height) > 0 ? Number(directRect.height) : defaultH;
+            const bottom = Number.isFinite(Number(directRect.bottom)) && Number(directRect.bottom) > top
+              ? Number(directRect.bottom)
+              : (top + h);
+            return finalize(
+              Number(directRect.left) - overlayRect.left,
+              (top + bottom) / 2 - overlayRect.top,
+              h,
+              'selection-client-rect'
+            );
+          }
+
+          // 2. 前一字符只读 Range 测距（解决 Lexical 行尾/span 末尾 getClientRects 为空）
+          const container = caretRange.startContainer;
+          const offset = Number(caretRange.startOffset) || 0;
+          if (container && container.nodeType === 3 && offset > 0 && typeof doc?.createRange === 'function') {
+            const prevCharRange = doc.createRange();
+            prevCharRange.setStart(container, offset - 1);
+            prevCharRange.setEnd(container, offset);
+            const charRect = pickValidClientRect(prevCharRange.getClientRects?.());
+            if (charRect) {
+              const top = Number(charRect.top);
+              const h = Number(charRect.height) > 0 ? Number(charRect.height) : defaultH;
+              const bottom = Number.isFinite(Number(charRect.bottom)) && Number(charRect.bottom) > top
+                ? Number(charRect.bottom)
+                : (top + h);
+              const right = Number.isFinite(Number(charRect.right))
+                ? Number(charRect.right)
+                : (Number(charRect.left) + Number(charRect.width || 0));
+              return finalize(
+                right - overlayRect.left,
+                (top + bottom) / 2 - overlayRect.top,
+                h,
+                'prev-char-range'
+              );
+            }
+          }
+
+          // 3. 元素节点容器回退（处理 Lexical <p><br></p> 空行、段落末尾或子元素间）
+          if (container && container.nodeType === 1) {
+            const kids = container.childNodes || container.children || [];
+            if (offset > 0 && kids[offset - 1]) {
+              const prevChild = kids[offset - 1];
+              const lastText = findDeepestLastTextNode(prevChild);
+              if (lastText && typeof doc?.createRange === 'function') {
+                const textLen = String(lastText.nodeValue || '').length;
+                if (textLen > 0) {
+                  const charRange = doc.createRange();
+                  charRange.setStart(lastText, textLen - 1);
+                  charRange.setEnd(lastText, textLen);
+                  const cRect = pickValidClientRect(charRange.getClientRects?.());
+                  if (cRect) {
+                    const top = Number(cRect.top);
+                    const h = Number(cRect.height) > 0 ? Number(cRect.height) : defaultH;
+                    const bottom = Number.isFinite(Number(cRect.bottom)) && Number(cRect.bottom) > top
+                      ? Number(cRect.bottom)
+                      : (top + h);
+                    const right = Number.isFinite(Number(cRect.right))
+                      ? Number(cRect.right)
+                      : (Number(cRect.left) + Number(cRect.width || 0));
+                    return finalize(
+                      right - overlayRect.left,
+                      (top + bottom) / 2 - overlayRect.top,
+                      h,
+                      'prev-child-text-range'
+                    );
+                  }
+                }
+              }
+              if (typeof prevChild.getBoundingClientRect === 'function') {
+                const pr = prevChild.getBoundingClientRect();
+                if (pr && (pr.height > 0 || pr.width > 0)) {
+                  const isBr = String(prevChild.tagName || '').toUpperCase() === 'BR';
+                  const px = isBr ? (pr.left - overlayRect.left) : ((pr.right ?? (pr.left + pr.width)) - overlayRect.left);
+                  const py = (pr.top + (pr.bottom ?? (pr.top + pr.height))) / 2 - overlayRect.top;
+                  return finalize(px, py, pr.height || defaultH, isBr ? 'br-element-rect' : 'prev-element-rect');
+                }
+              }
+            }
+
+            if (container !== editorEl && typeof container.getBoundingClientRect === 'function') {
+              const cr = container.getBoundingClientRect();
+              if (cr && cr.height > 0) {
+                const lineH = Math.min(cr.height, typo.lineHeight);
+                return finalize(
+                  cr.left - overlayRect.left,
+                  cr.top + lineH * 0.5 - overlayRect.top,
+                  Math.min(defaultH, lineH),
+                  'block-element-rect'
+                );
+              }
+            }
+          }
+        }
+      } catch { }
+    }
+
+    // 4. 空编辑器 / 无选区时的内边距 + 行高 + scrollTop 精确兜底
+    const x = typo.paddingLeft - scrollLeft;
+    const y = typo.paddingTop + typo.lineHeight * 0.5 - scrollTop;
+    return finalize(x, y, defaultH, 'padding-lineheight-fallback');
+  }
+
+  /* ------------------------------------------------------------------------
+     宿主原生预测层只读嗅探（无原生候选时严禁伪造预测内容）
+     ------------------------------------------------------------------------ */
+  const NATIVE_PREDICTION_SELECTORS = [
+    '[data-lexical-typeahead]',
+    '[data-typeahead]',
+    '[data-inline-completion]',
+    '[data-ghost-text]',
+    '[data-autocomplete-suggestion]',
+    '[data-prediction]',
+    '[data-suggestion-ghost]'
+  ].join(',');
+
+  const NATIVE_PREDICTION_CLASS_RE = /\b(?:ghost[-_]?text|inline[-_]?completion|typeahead[-_]?ghost|autocomplete[-_]?ghost|prediction[-_]?text|suggestion[-_]?ghost)\b/i;
+  const PLACEHOLDER_HINT_RE = /\bplaceholder\b/i;
+
+  function isLikelyPlaceholderNode(el, editorEl) {
+    if (!el || el.nodeType !== 1) return true;
+    const cls = String(el.className || '');
+    if (PLACEHOLDER_HINT_RE.test(cls)) return true;
+    if (el.getAttribute?.('data-placeholder') != null) return true;
+    // 实机探测到的 Lexical 空态占位段落特征：editor 为空时，父级下的绝对定位 <p class="pointer-events-none absolute left-2 right-2 top-2 ...">
+    const editorEmpty = getEditorPlainText(editorEl).trim().length === 0;
+    if (editorEmpty && !editorEl.contains?.(el) && String(el.tagName || '').toUpperCase() === 'P') {
+      if (/\bpointer-events-none\b/.test(cls) && /\babsolute\b/.test(cls)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function detectNativePrediction(editorEl, containerEl, win) {
+    const found = [];
+    const seen = new Set();
+    const scopeRoot = containerEl || editorEl?.parentElement || editorEl;
+    if (!scopeRoot) {
+      return { hasPrediction: false, text: '', nodes: [], rect: null };
+    }
+
+    const pushCandidate = (el) => {
+      if (!el || el.nodeType !== 1 || seen.has(el) || el === editorEl) return;
+      if (el.getAttribute?.('data-ag-typing-fx') || el.closest?.('[data-ag-typing-fx]')) return;
+      if (isLikelyPlaceholderNode(el, editorEl)) return;
+      const txt = String(el.textContent || '').replace(/\u200B/g, '');
+      if (!txt.trim()) return;
+      if (win && typeof win.getComputedStyle === 'function') {
+        try {
+          const st = win.getComputedStyle(el);
+          if (st && (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0)) return;
+        } catch { }
+      }
+      seen.add(el);
+      found.push(el);
+    };
+
+    if (typeof scopeRoot.querySelectorAll === 'function') {
+      try {
+        const explicit = scopeRoot.querySelectorAll(NATIVE_PREDICTION_SELECTORS);
+        for (const node of explicit) pushCandidate(node);
+      } catch { }
+
+      if (found.length === 0) {
+        try {
+          const allEls = scopeRoot.querySelectorAll('span, div, p');
+          for (const el of allEls) {
+            const cls = String(el.className || '');
+            if (NATIVE_PREDICTION_CLASS_RE.test(cls)) {
+              pushCandidate(el);
+            }
+          }
+        } catch { }
+      }
+
+      // Lexical 内联非编辑态淡色纯文本候选嗅探（排除 mention chip / 按钮）
+      if (found.length === 0 && editorEl && typeof editorEl.querySelectorAll === 'function') {
+        const editorText = getEditorPlainText(editorEl).trim();
+        if (editorText.length > 0) {
+          try {
+            const decs = editorEl.querySelectorAll('[contenteditable="false"], [data-lexical-decorator="true"]');
+            for (const dec of decs) {
+              if (dec.querySelector?.('button, svg, img')) continue;
+              const cls = String(dec.className || '');
+              if (/\b(mention|chip|pill|badge|tag|attachment)\b/i.test(cls)) continue;
+              if (win && typeof win.getComputedStyle === 'function') {
+                const st = win.getComputedStyle(dec);
+                const op = parseFloat(st?.opacity);
+                const bg = String(st?.backgroundColor || '');
+                const hasOpaqueBg = bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)';
+                if (hasOpaqueBg) continue;
+                if (Number.isFinite(op) && op < 0.78) {
+                  pushCandidate(dec);
+                }
+              }
+            }
+          } catch { }
+        }
+      }
+    }
+
+    if (found.length === 0) {
+      return { hasPrediction: false, text: '', nodes: [], rect: null };
+    }
+    const text = found.map((n) => String(n.textContent || '').replace(/\u200B/g, '')).join('');
+    const firstRect = typeof found[0].getBoundingClientRect === 'function' ? found[0].getBoundingClientRect() : null;
+    return {
+      hasPrediction: text.trim().length > 0,
+      text,
+      nodes: found,
+      rect: firstRect
+    };
+  }
+
+  function clearNativePredictionMaskOnNodes(nodes) {
+    if (!nodes) return;
+    for (const node of nodes) {
+      try {
+        node.removeAttribute?.('data-ag-typing-fx-ghost');
+        if (node.style && typeof node.style.removeProperty === 'function') {
+          node.style.removeProperty('--ag-tfx-cx');
+          node.style.removeProperty('--ag-tfx-cy');
+          node.style.removeProperty('--ag-tfx-beam-len');
+          node.style.removeProperty('--ag-tfx-beam-ry');
+          node.style.removeProperty('--ag-tfx-soft-scale');
+          node.style.removeProperty('--ag-tfx-soft-mid');
+          node.style.removeProperty('--ag-tfx-soft-far');
+          node.style.removeProperty('--ag-tfx-ghost-opacity');
+          node.style.removeProperty('--ag-tfx-ghost-glow');
+        }
+      } catch { }
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     单编辑器光学引擎会话（Canvas 2D 光锥 + 星尘 + 光标柔光 + 扫光）
+     ------------------------------------------------------------------------ */
+  function createEditorSession(editorEl, ctxDeps) {
+    const { doc, win, getConfig, getThemeDark, getReducedMotion, isGloballyPaused, onFrameRendered } = ctxDeps;
+    const hostParent = editorEl.parentElement || doc.body;
+    const mirrorState = { mirrorEl: null };
+
+    const layerEl = doc.createElement('div');
+    layerEl.className = 'ag-typing-fx-layer';
+    layerEl.setAttribute('data-ag-typing-fx', 'layer');
+    layerEl.setAttribute('aria-hidden', 'true');
+    layerEl.style.pointerEvents = 'none';
+
+    const canvasEl = doc.createElement('canvas');
+    canvasEl.className = 'ag-typing-fx-canvas';
+    canvasEl.setAttribute('data-ag-typing-fx', 'canvas');
+    canvasEl.setAttribute('aria-hidden', 'true');
+    canvasEl.style.pointerEvents = 'none';
+    layerEl.appendChild(canvasEl);
+
+    // 统一只读幽灵字覆盖层：位于 layerEl 内部，绝不写入 Lexical 编辑器 DOM 节点树
+    const ghostOverlayEl = doc.createElement('div');
+    ghostOverlayEl.className = 'ag-typing-fx-ghost-overlay';
+    ghostOverlayEl.setAttribute('data-ag-typing-fx', 'ghost-overlay');
+    ghostOverlayEl.setAttribute('aria-hidden', 'true');
+    ghostOverlayEl.hidden = true;
+    const ghostTextEl = doc.createElement('span');
+    ghostTextEl.className = 'ag-typing-fx-ghost-text';
+    ghostTextEl.setAttribute('data-ag-typing-fx', 'ghost-text');
+    const ghostTabEl = doc.createElement('span');
+    ghostTabEl.className = 'ag-typing-fx-ghost-tab';
+    ghostTabEl.setAttribute('data-ag-typing-fx', 'ghost-tab');
+    ghostTabEl.textContent = 'Tab';
+    ghostTabEl.hidden = true;
+    ghostOverlayEl.appendChild(ghostTextEl);
+    ghostOverlayEl.appendChild(ghostTabEl);
+    layerEl.appendChild(ghostOverlayEl);
+
+    // 仅挂载至编辑器直接父级，绝不向 data-lexical-editor 内部注入子节点
+    hostParent.appendChild(layerEl);
+
+    const ctx2d = typeof canvasEl.getContext === 'function' ? canvasEl.getContext('2d') : null;
+
+    let disposed = false;
+    let isFocused = (doc.activeElement === editorEl) || Boolean(editorEl.contains?.(doc.activeElement));
+    let isComposing = false;
+    let lastCompositionEndAt = 0;
+    let currentPrediction = { hasPrediction: false, text: '', nodes: [], rect: null };
+    let externalPrediction = { hasPrediction: false, text: '', mode: '', source: '' };
+    let maskedNodes = new Set();
+    let pendingAccept = null;
+
+    const targetPos = { x: 8, y: 20, h: 20 };
+    const renderPos = { x: 8, y: 20, h: 20 };
+    let lastCaretMeasure = null;
+    let lastLineY = 20;
+    let caretVisibleInViewport = true;
+
+    let beamAlpha = 0;
+    let revealProgress = 0;
+    let revealStart = 0;
+    let keystrokeEnergy = 0;
+    let sweepAnim = null;
+    let rafId = null;
+    let staticReducedFrameDrawn = false;
+    let overlayW = 0;
+    let overlayH = 0;
+    let lastDpr = 1;
+    const particles = [];
+
+    const metrics = {
+      framesRendered: 0,
+      idleFrames: 0,
+      rafRunning: false,
+      sweepsTriggered: 0,
+      imeSuppressedCount: 0,
+      lastDpr: 1,
+      lastCanvasWidth: 0,
+      lastCanvasHeight: 0
+    };
+
+    const nowMs = () => {
+      if (win?.performance && typeof win.performance.now === 'function') return win.performance.now();
+      return Date.now();
+    };
+
+    const scheduleRaf = (fn) => {
+      if (win && typeof win.requestAnimationFrame === 'function') return win.requestAnimationFrame(fn);
+      return setTimeout(() => fn(nowMs()), 16);
+    };
+
+    const cancelRaf = (id) => {
+      if (id === null || id === undefined) return;
+      if (win && typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(id);
+      else clearTimeout(id);
+    };
+
+    function getThemePalette() {
+      const cfg = getConfig();
+      const palDef = resolveTypingPredictionPalette(cfg.palette);
+      const isDark = getThemeDark();
+      return { def: palDef, theme: isDark ? palDef.dark : palDef.light, isDark };
+    }
+
+    function syncLayerGeometry() {
+      if (disposed || !editorEl.isConnected) return null;
+      const edRect = typeof editorEl.getBoundingClientRect === 'function' ? editorEl.getBoundingClientRect() : null;
+      if (!edRect || edRect.width <= 0 || edRect.height <= 0) return null;
+      const parentRect = typeof hostParent.getBoundingClientRect === 'function'
+        ? hostParent.getBoundingClientRect()
+        : { left: 0, top: 0 };
+
+      const relLeft = edRect.left - parentRect.left;
+      const relTop = edRect.top - parentRect.top;
+      layerEl.style.left = `${relLeft}px`;
+      layerEl.style.top = `${relTop}px`;
+      layerEl.style.width = `${edRect.width}px`;
+      layerEl.style.height = `${edRect.height}px`;
+
+      const rawDpr = Number(win?.devicePixelRatio) || 1;
+      const dpr = Math.min(Math.max(rawDpr, 1), 2);
+      const w = Math.max(1, Math.round(edRect.width * dpr));
+      const h = Math.max(1, Math.round(edRect.height * dpr));
+      overlayW = edRect.width;
+      overlayH = edRect.height;
+      lastDpr = dpr;
+      metrics.lastDpr = dpr;
+      metrics.lastCanvasWidth = w;
+      metrics.lastCanvasHeight = h;
+
+      if (canvasEl.width !== w || canvasEl.height !== h) {
+        canvasEl.width = w;
+        canvasEl.height = h;
+      }
+      if (ctx2d && typeof ctx2d.setTransform === 'function') {
+        ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      return edRect;
+    }
+
+    function shouldEmitBeam() {
+      const cfg = getConfig();
+      if (!cfg.enabled) return false;
+      if (isGloballyPaused()) return false;
+      if (!isFocused) return false;
+      if (!caretVisibleInViewport) return false;
+      if (cfg.triggerMode === 'prediction-only') {
+        return !isComposing && currentPrediction.hasPrediction;
+      }
+      return true;
+    }
+
+    function clearAllMaskedNodes() {
+      if (maskedNodes.size === 0) return;
+      clearNativePredictionMaskOnNodes(maskedNodes);
+      maskedNodes.clear();
+    }
+
+    function syncPredictionMaskVars() {
+      const cfg = getConfig();
+      const activePred = !disposed && cfg.enabled && !isGloballyPaused() && !isComposing && currentPrediction.hasPrediction;
+      if (!activePred) {
+        clearAllMaskedNodes();
+        return;
+      }
+      const nextSet = new Set(currentPrediction.nodes);
+      for (const prevNode of Array.from(maskedNodes)) {
+        if (!nextSet.has(prevNode)) {
+          clearNativePredictionMaskOnNodes([prevNode]);
+          maskedNodes.delete(prevNode);
+        }
+      }
+      const { theme } = getThemePalette();
+      const spreadDeg = BASE_SPREAD_DEG * cfg.beamSpread;
+      const effLen = Math.max(52, cfg.beamRange * Math.max(0.24, revealProgress || 1));
+      const ry = Math.max(38, Math.tan(((spreadDeg * Math.PI) / 180) * 0.5) * effLen * (0.95 + BASE_REVEAL_SOFTNESS * 0.45));
+      const softScale = (0.92 + BASE_REVEAL_SOFTNESS * 0.30).toFixed(2);
+      const softMid = Math.round(28 + (1 - BASE_REVEAL_SOFTNESS) * 26);
+      const softFar = Math.round(64 + (1 - BASE_REVEAL_SOFTNESS) * 22);
+      const reduced = getReducedMotion();
+
+      for (const node of nextSet) {
+        maskedNodes.add(node);
+        const nodeRect = typeof node.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null;
+        const edRect = typeof editorEl.getBoundingClientRect === 'function' ? editorEl.getBoundingClientRect() : null;
+        const relX = (nodeRect && edRect) ? (targetPos.x - (nodeRect.left - edRect.left)) : targetPos.x;
+        const relY = (nodeRect && edRect) ? (targetPos.y - (nodeRect.top - edRect.top)) : targetPos.y;
+        try {
+          node.setAttribute?.('data-ag-typing-fx-ghost', 'true');
+          if (node.style && typeof node.style.setProperty === 'function') {
+            node.style.setProperty('--ag-tfx-cx', `${relX.toFixed(1)}px`);
+            node.style.setProperty('--ag-tfx-cy', `${relY.toFixed(1)}px`);
+            node.style.setProperty('--ag-tfx-beam-len', `${effLen.toFixed(1)}px`);
+            node.style.setProperty('--ag-tfx-beam-ry', `${ry.toFixed(1)}px`);
+            node.style.setProperty('--ag-tfx-soft-scale', softScale);
+            node.style.setProperty('--ag-tfx-soft-mid', `${softMid}%`);
+            node.style.setProperty('--ag-tfx-soft-far', `${softFar}%`);
+            node.style.setProperty('--ag-tfx-ghost-opacity', String(cfg.ghostOpacity.toFixed(2)));
+            node.style.setProperty('--ag-tfx-ghost-glow', reduced ? 'none' : theme.ghostGlow);
+          }
+        } catch { }
+      }
+    }
+
+    function createStardust(x, y, speedMul = 1, themePal = null) {
+      const pal = themePal || getThemePalette().theme;
+      const list = pal.particles && pal.particles.length ? pal.particles : ['255,255,255'];
+      const color = list[Math.floor(Math.random() * list.length)];
+      return {
+        x,
+        y,
+        vx: (0.28 + Math.random() * 0.62) * speedMul,
+        vy: -0.06 + (Math.random() - 0.5) * 0.24,
+        r: 0.6 + Math.random() * 1.25,
+        alpha: 0.26 + Math.random() * 0.68,
+        phase: Math.random() * Math.PI * 2,
+        twinkle: 0.032 + Math.random() * 0.045,
+        life: 0,
+        maxLife: 58 + Math.random() * 92,
+        color
+      };
+    }
+
+    function spawnKeystrokeSparks() {
+      const cfg = getConfig();
+      if (!cfg.enabled || cfg.particleDensity <= 0 || getReducedMotion() || !shouldEmitBeam()) return;
+      const { theme } = getThemePalette();
+      const sparkCount = Math.max(1, Math.round(3 * Math.min(cfg.particleDensity, 1.5)));
+      for (let i = 0; i < sparkCount; i++) {
+        particles.push(createStardust(
+          renderPos.x + 2,
+          renderPos.y + (Math.random() - 0.5) * renderPos.h * 0.8,
+          1.65,
+          theme
+        ));
+      }
+    }
+
+    function triggerCrystallizeSweep(startX, endX, y, h) {
+      const cfg = getConfig();
+      if (!cfg.enabled || !cfg.acceptSweep || getReducedMotion()) return false;
+      const resolvedEndX = Math.max(startX + 46, endX);
+      sweepAnim = {
+        startX,
+        endX: resolvedEndX,
+        y,
+        h,
+        startTime: nowMs(),
+        duration: TYPING_PREDICTION_FX_SWEEP_MS
+      };
+      metrics.sweepsTriggered += 1;
+      keystrokeEnergy = 1.0;
+      if (cfg.particleDensity > 0) {
+        const { theme } = getThemePalette();
+        const burstCount = Math.max(4, Math.round(16 * Math.min(cfg.particleDensity, 1.5)));
+        for (let i = 0; i < burstCount; i++) {
+          particles.push(createStardust(
+            startX + Math.random() * Math.min(200, Math.max(40, resolvedEndX - startX)),
+            y + (Math.random() - 0.5) * h * 0.9,
+            1.5 + Math.random() * 1.4,
+            theme
+          ));
+        }
+      }
+      ensureLoopRunning();
+      return true;
+    }
+
+    let lastGhostStateKey = '';
+    function syncGhostOverlayLayout() {
+      const cfg = getConfig();
+      const canShowExt = Boolean(
+        !disposed
+        && cfg.predictEnabled
+        && !isComposing
+        && caretVisibleInViewport
+        && externalPrediction.hasPrediction
+        && externalPrediction.text
+      );
+      if (!canShowExt) {
+        if (!ghostOverlayEl.hidden) ghostOverlayEl.hidden = true;
+        if (ghostTextEl.textContent !== '') ghostTextEl.textContent = '';
+        if (!ghostTabEl.hidden) ghostTabEl.hidden = true;
+        if (hostParent.classList?.contains?.('ag-tfx-has-followup')) {
+          hostParent.classList.remove('ag-tfx-has-followup');
+        }
+        lastGhostStateKey = '';
+        return;
+      }
+
+      const typo = readEditorTypography(editorEl, win);
+      const cs = win && typeof win.getComputedStyle === 'function' ? win.getComputedStyle(editorEl) : null;
+      const lineHeight = typo.lineHeight || Math.round(typo.fontSize * 1.5);
+      const padLeft = typo.paddingLeft;
+      const padRight = typo.paddingRight;
+      const { theme, isDark } = getThemePalette();
+
+      const lineTop = Math.max(0, targetPos.y - lineHeight * 0.5);
+      const indentPx = Math.max(0, targetPos.x - padLeft);
+      const maxH = Math.max(lineHeight, (overlayH || lineHeight) - lineTop);
+      const inlineColor = cfg.enabled
+        ? `rgba(${theme.ghostRGB}, ${isDark ? '0.92' : '0.88'})`
+        : (isDark ? 'rgba(154, 154, 154, 0.90)' : 'rgba(118, 118, 118, 0.90)');
+      const isFollowupEmpty = externalPrediction.mode === 'followup' && getEditorPlainText(editorEl).trim() === '';
+      const nextKey = `${externalPrediction.text}|${lineTop.toFixed(1)}|${indentPx.toFixed(1)}|${overlayW.toFixed(1)}|${maxH.toFixed(1)}|${inlineColor}|${cfg.ghostOpacity.toFixed(2)}|${isFollowupEmpty ? 1 : 0}`;
+      if (nextKey === lastGhostStateKey && !ghostOverlayEl.hidden) {
+        return;
+      }
+      lastGhostStateKey = nextKey;
+
+      ghostOverlayEl.style.fontFamily = cs?.fontFamily || '';
+      ghostOverlayEl.style.fontSize = cs?.fontSize || `${typo.fontSize}px`;
+      ghostOverlayEl.style.fontWeight = cs?.fontWeight || '400';
+      ghostOverlayEl.style.lineHeight = cs?.lineHeight || `${lineHeight}px`;
+      ghostOverlayEl.style.letterSpacing = cs?.letterSpacing || '0';
+      ghostOverlayEl.style.paddingLeft = `${padLeft}px`;
+      ghostOverlayEl.style.paddingRight = `${padRight}px`;
+      ghostOverlayEl.style.top = `${lineTop.toFixed(2)}px`;
+      ghostOverlayEl.style.left = '0px';
+      ghostOverlayEl.style.width = overlayW > 0 ? `${overlayW.toFixed(2)}px` : '100%';
+      ghostOverlayEl.style.maxHeight = `${maxH.toFixed(2)}px`;
+      ghostOverlayEl.style.textIndent = `${indentPx.toFixed(2)}px`;
+      ghostOverlayEl.style.setProperty('--ag-tfx-inline-ghost-color', inlineColor);
+      ghostOverlayEl.style.setProperty('--ag-tfx-ghost-opacity', String(cfg.ghostOpacity.toFixed(2)));
+      if (ghostTextEl.textContent !== externalPrediction.text) {
+        ghostTextEl.textContent = externalPrediction.text;
+      }
+      if (ghostTabEl.hidden) ghostTabEl.hidden = false;
+      if (ghostOverlayEl.hidden) ghostOverlayEl.hidden = false;
+
+      const hasFollowupCls = Boolean(hostParent.classList?.contains?.('ag-tfx-has-followup'));
+      if (isFollowupEmpty && !hasFollowupCls) {
+        hostParent.classList?.add?.('ag-tfx-has-followup');
+      } else if (!isFollowupEmpty && hasFollowupCls) {
+        hostParent.classList?.remove?.('ag-tfx-has-followup');
+      }
+    }
+
+    function refreshPredictionState() {
+      if (disposed || isComposing) {
+        if (currentPrediction.hasPrediction) {
+          currentPrediction = { hasPrediction: false, text: '', nodes: [], rect: null };
+          revealProgress = 0;
+          clearAllMaskedNodes();
+        }
+        syncGhostOverlayLayout();
+        return;
+      }
+      const prevText = currentPrediction.text;
+      const cfg = getConfig();
+      const useExternal = Boolean(cfg.predictEnabled && externalPrediction.hasPrediction && externalPrediction.text);
+      const nextPred = useExternal
+        ? {
+          hasPrediction: true,
+          text: externalPrediction.text,
+          nodes: [ghostOverlayEl],
+          rect: typeof ghostOverlayEl.getBoundingClientRect === 'function' ? ghostOverlayEl.getBoundingClientRect() : null
+        }
+        : detectNativePrediction(editorEl, hostParent, win);
+      currentPrediction = nextPred;
+      if (nextPred.hasPrediction) {
+        if (nextPred.text !== prevText) {
+          revealProgress = 0;
+          revealStart = nowMs();
+          keystrokeEnergy = Math.min(1, keystrokeEnergy + 0.24);
+        }
+      } else {
+        revealProgress = 0;
+      }
+      syncGhostOverlayLayout();
+      syncPredictionMaskVars();
+    }
+
+    function measureAndSyncCaret(snap = false) {
+      if (disposed) return null;
+      const edRect = syncLayerGeometry();
+      if (!edRect) return null;
+      const measured = measureCaretInEditor(editorEl, edRect, win, doc, mirrorState);
+      if (!measured) return null;
+      lastCaretMeasure = measured;
+      caretVisibleInViewport = measured.visibleInViewport;
+
+      const lineJumped = Math.abs(measured.y - lastLineY) > 10;
+      lastLineY = measured.y;
+      targetPos.x = measured.x;
+      targetPos.y = measured.y;
+      targetPos.h = measured.h;
+
+      if (snap || lineJumped || beamAlpha <= TYPING_PREDICTION_FX_IDLE_EPSILON) {
+        renderPos.x = measured.x;
+        renderPos.y = measured.y;
+        renderPos.h = measured.h;
+      }
+      syncGhostOverlayLayout();
+      syncPredictionMaskVars();
+      if (getReducedMotion()) {
+        staticReducedFrameDrawn = false;
+      }
+      ensureLoopRunning();
+      return measured;
+    }
+
+    function clearCanvas() {
+      if (!ctx2d) return;
+      ctx2d.clearRect(0, 0, overlayW || canvasEl.width || 1, overlayH || canvasEl.height || 1);
+    }
+
+    function stopLoop() {
+      if (rafId !== null) {
+        cancelRaf(rafId);
+        rafId = null;
+      }
+      metrics.rafRunning = false;
+    }
+
+    function drawStaticReducedFrame() {
+      if (!ctx2d || disposed) return;
+      clearCanvas();
+      if (!shouldEmitBeam()) return;
+      const cfg = getConfig();
+      const { theme, isDark } = getThemePalette();
+      const cx = targetPos.x;
+      const cy = targetPos.y;
+      const ch = targetPos.h;
+      const themeScale = isDark ? 1.0 : 0.54;
+      const brightness = clampNum(cfg.beamAlpha / 0.78, 0.2, 1.35, 1.0);
+
+      ctx2d.save();
+      ctx2d.globalCompositeOperation = isDark ? 'lighter' : 'source-over';
+      ctx2d.translate(cx + 4, cy);
+      ctx2d.scale(1.25, 1.0);
+      const halo = ctx2d.createRadialGradient(0, 0, 1, 0, 0, ch * 1.25);
+      halo.addColorStop(0, `rgba(${theme.haloRGB}, ${(0.24 * brightness * themeScale).toFixed(3)})`);
+      halo.addColorStop(1, `rgba(${theme.haloRGB}, 0)`);
+      ctx2d.fillStyle = halo;
+      ctx2d.beginPath();
+      ctx2d.arc(0, 0, ch * 1.25, 0, Math.PI * 2);
+      ctx2d.fill();
+      ctx2d.restore();
+
+      ctx2d.save();
+      ctx2d.globalAlpha = Math.min(1, 0.9 * cfg.beamAlpha);
+      ctx2d.shadowColor = theme.glow;
+      ctx2d.shadowBlur = isDark ? 9 : 6;
+      ctx2d.fillStyle = theme.core;
+      const barW = 1.8;
+      ctx2d.beginPath();
+      if (typeof ctx2d.roundRect === 'function') {
+        ctx2d.roundRect(cx - barW / 2, cy - ch / 2, barW, ch, 1);
+      } else {
+        ctx2d.rect(cx - barW / 2, cy - ch / 2, barW, ch);
+      }
+      ctx2d.fill();
+      ctx2d.restore();
+    }
+
+    function renderFrame(now) {
+      rafId = null;
+      if (disposed) {
+        metrics.rafRunning = false;
+        return;
+      }
+
+      const cfg = getConfig();
+      const reduced = getReducedMotion();
+      const active = shouldEmitBeam();
+
+      // 减弱动效模式：绘制单帧静态柔光后彻底停帧，绝不持续占用 rAF
+      if (reduced) {
+        particles.length = 0;
+        sweepAnim = null;
+        beamAlpha = active ? 1 : 0;
+        if (!staticReducedFrameDrawn) {
+          drawStaticReducedFrame();
+          staticReducedFrameDrawn = true;
+          metrics.framesRendered += 1;
+          onFrameRendered?.(false);
+        }
+        metrics.rafRunning = false;
+        return;
+      }
+
+      const hasWork = active || sweepAnim !== null;
+      const targetAlpha = hasWork ? 1 : 0;
+      if (hasWork) {
+        beamAlpha += (targetAlpha - beamAlpha) * 0.22;
+      } else {
+        beamAlpha *= 0.72;
+      }
+
+      // 空闲停帧判定：不可见 / 关闭 / 失焦 / 无候选且淡出完成与粒子清零时立刻停帧
+      if (!hasWork && beamAlpha <= TYPING_PREDICTION_FX_IDLE_EPSILON && particles.length === 0) {
+        beamAlpha = 0;
+        clearCanvas();
+        metrics.rafRunning = false;
+        return;
+      }
+
+      if (!hasWork) {
+        metrics.idleFrames += 1;
+      }
+      metrics.framesRendered += 1;
+      onFrameRendered?.(!hasWork);
+
+      renderPos.x += (targetPos.x - renderPos.x) * 0.46;
+      renderPos.y += (targetPos.y - renderPos.y) * 0.46;
+      renderPos.h += (targetPos.h - renderPos.h) * 0.46;
+
+      if (currentPrediction.hasPrediction && revealProgress < 1) {
+        const t = Math.min(1, Math.max(0, (now - revealStart) / TYPING_PREDICTION_FX_REVEAL_MS));
+        revealProgress = 1 - Math.pow(1 - t, 3);
+        syncPredictionMaskVars();
+      }
+
+      keystrokeEnergy *= 0.90;
+      if (keystrokeEnergy < 0.004) keystrokeEnergy = 0;
+
+      if (ctx2d && overlayW > 0 && overlayH > 0) {
+        clearCanvas();
+        const { def: activeDef, theme: pal, isDark } = getThemePalette();
+        const cx = renderPos.x;
+        const cy = renderPos.y;
+        const ch = renderPos.h;
+
+        const ghostBoost = currentPrediction.hasPrediction ? (0.86 + 0.24 * revealProgress) : 0.64;
+        const range = cfg.beamRange * (0.94 + 0.09 * keystrokeEnergy);
+        const spreadDeg = BASE_SPREAD_DEG * cfg.beamSpread;
+        const halfRad = ((spreadDeg * Math.PI) / 180) * 0.5;
+        const brightnessScale = cfg.beamAlpha / 0.78;
+        const intensity = brightnessScale * ghostBoost * (1 + 0.22 * keystrokeEnergy) * beamAlpha;
+        const themeScale = isDark ? 1.0 : 0.54;
+        const blurBase = (isDark ? 9 : 7) + BASE_REVEAL_SOFTNESS * 7;
+
+        ctx2d.save();
+        ctx2d.globalCompositeOperation = isDark ? 'lighter' : 'source-over';
+
+        // 1. 光标焦核柔光晕
+        if (beamAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON) {
+          ctx2d.save();
+          ctx2d.translate(cx + 5, cy);
+          ctx2d.scale(1.3, 1.0);
+          const halo = ctx2d.createRadialGradient(0, 0, 1, 0, 0, ch * 1.45);
+          halo.addColorStop(0, `rgba(${pal.haloRGB}, ${(0.30 * intensity * themeScale).toFixed(3)})`);
+          halo.addColorStop(0.5, `rgba(${pal.haloRGB}, ${(0.10 * intensity * themeScale).toFixed(3)})`);
+          halo.addColorStop(1, `rgba(${pal.haloRGB}, 0)`);
+          ctx2d.fillStyle = halo;
+          ctx2d.beginPath();
+          ctx2d.arc(0, 0, ch * 1.45, 0, Math.PI * 2);
+          ctx2d.fill();
+          ctx2d.restore();
+
+          // 2. 体积探照光锥（多色棱镜色散 vs 单色双层羽化）
+          const fullSpreadY = Math.tan(halfRad) * range;
+          const baseHalfH = ch * 0.46;
+
+          if (activeDef.isMulti && pal.slices) {
+            for (const s of pal.slices) {
+              const topY = cy + (s.yOffset - s.span * 0.5) * (fullSpreadY * 2 + ch);
+              const botY = cy + (s.yOffset + s.span * 0.5) * (fullSpreadY * 2 + ch);
+              const startTop = cy - baseHalfH * 0.85;
+              const startBot = cy + baseHalfH * 0.85;
+
+              ctx2d.save();
+              ctx2d.beginPath();
+              ctx2d.moveTo(cx, startTop);
+              ctx2d.lineTo(cx + range, topY);
+              ctx2d.lineTo(cx + range, botY);
+              ctx2d.lineTo(cx, startBot);
+              ctx2d.closePath();
+
+              const g = ctx2d.createLinearGradient(cx, cy, cx + range, cy);
+              g.addColorStop(0, `rgba(${s.rgb}, ${(0.25 * intensity * s.alpha * themeScale).toFixed(3)})`);
+              g.addColorStop(0.36, `rgba(${s.rgb}, ${(0.13 * intensity * s.alpha * themeScale).toFixed(3)})`);
+              g.addColorStop(0.76, `rgba(${s.rgb}, ${(0.035 * intensity * s.alpha * themeScale).toFixed(3)})`);
+              g.addColorStop(1, `rgba(${s.rgb}, 0)`);
+
+              ctx2d.filter = `blur(${(blurBase * 1.05).toFixed(1)}px)`;
+              ctx2d.fillStyle = g;
+              ctx2d.fill();
+              ctx2d.restore();
+            }
+
+            const coreRange = range * 0.46;
+            const coreSpread = Math.tan(halfRad * 0.45) * coreRange;
+            ctx2d.save();
+            ctx2d.beginPath();
+            ctx2d.moveTo(cx, cy - baseHalfH * 0.7);
+            ctx2d.lineTo(cx + coreRange, cy - baseHalfH * 0.7 - coreSpread);
+            ctx2d.lineTo(cx + coreRange, cy + baseHalfH * 0.7 + coreSpread);
+            ctx2d.lineTo(cx, cy + baseHalfH * 0.7);
+            ctx2d.closePath();
+            const cg = ctx2d.createLinearGradient(cx, cy, cx + coreRange, cy);
+            cg.addColorStop(0, `rgba(${pal.haloRGB}, ${(0.24 * intensity * themeScale).toFixed(3)})`);
+            cg.addColorStop(1, `rgba(${pal.haloRGB}, 0)`);
+            ctx2d.filter = `blur(${(blurBase * 0.65).toFixed(1)}px)`;
+            ctx2d.fillStyle = cg;
+            ctx2d.fill();
+            ctx2d.restore();
+          } else if (pal.cones) {
+            const drawCone = (coneRange, angleScale, rgb, alphaMul, blurPx) => {
+              const spreadY = Math.tan(halfRad * angleScale) * coneRange;
+              ctx2d.save();
+              ctx2d.beginPath();
+              ctx2d.moveTo(cx, cy - baseHalfH);
+              ctx2d.lineTo(cx + coneRange, cy - baseHalfH - spreadY);
+              ctx2d.lineTo(cx + coneRange, cy + baseHalfH + spreadY);
+              ctx2d.lineTo(cx, cy + baseHalfH);
+              ctx2d.closePath();
+
+              const grad = ctx2d.createLinearGradient(cx, cy, cx + coneRange, cy);
+              grad.addColorStop(0, `rgba(${pal.haloRGB}, ${(0.29 * intensity * alphaMul * themeScale).toFixed(3)})`);
+              grad.addColorStop(0.32, `rgba(${rgb}, ${(0.16 * intensity * alphaMul * themeScale).toFixed(3)})`);
+              grad.addColorStop(0.74, `rgba(${rgb}, ${(0.04 * intensity * alphaMul * themeScale).toFixed(3)})`);
+              grad.addColorStop(1, `rgba(${rgb}, 0)`);
+
+              ctx2d.filter = `blur(${blurPx.toFixed(1)}px)`;
+              ctx2d.fillStyle = grad;
+              ctx2d.fill();
+              ctx2d.restore();
+            };
+
+            drawCone(range, 1.15, pal.cones[0].rgb, 0.94 * pal.cones[0].weight, blurBase);
+            drawCone(range * 0.66, 0.54, pal.cones[1].rgb, 0.72 * pal.cones[1].weight, blurBase * 0.65);
+          }
+        }
+
+        // 3. 光锥内漂浮星尘微粒
+        const targetParticleCount = active ? Math.round(BASE_PARTICLE_COUNT * cfg.particleDensity) : 0;
+        if (targetParticleCount > 0) {
+          while (particles.length < targetParticleCount) {
+            const p = createStardust(
+              cx + Math.random() * (range * 0.68),
+              cy + (Math.random() - 0.5) * ch * 1.1,
+              1,
+              pal
+            );
+            p.life = Math.random() * p.maxLife * 0.7;
+            particles.push(p);
+          }
+        }
+        if (particles.length > 0) {
+          for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life += active ? 1 : 3.5;
+            p.phase += p.twinkle;
+
+            const dx = p.x - cx;
+            const dy = p.y - cy;
+            const maxY = ch * 0.58 + Math.max(0, dx) * Math.tan(halfRad * 1.12);
+
+            if (p.life >= p.maxLife || dx > range || dx < -6 || Math.abs(dy) > maxY * 1.3 || (!active && beamAlpha < 0.04)) {
+              particles.splice(i, 1);
+              continue;
+            }
+
+            const distFade = Math.max(0, 1 - dx / range);
+            const edgeFade = Math.max(0, 1 - Math.abs(dy) / (maxY * 1.2));
+            const lifeFade = Math.sin((p.life / p.maxLife) * Math.PI);
+            const twinkle = 0.50 + 0.50 * Math.sin(p.phase);
+            const a = Math.min(1, p.alpha * distFade * edgeFade * lifeFade * twinkle * intensity * (isDark ? 1 : 0.74));
+
+            if (a > 0.02) {
+              ctx2d.fillStyle = `rgba(${p.color}, ${a.toFixed(3)})`;
+              ctx2d.beginPath();
+              ctx2d.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+              ctx2d.fill();
+            }
+          }
+        }
+
+        // 4. 真实采纳晶化扫光
+        if (sweepAnim) {
+          const t = (now - sweepAnim.startTime) / sweepAnim.duration;
+          if (t >= 1) {
+            sweepAnim = null;
+          } else {
+            const ease = 1 - Math.pow(1 - t, 3);
+            const sx = sweepAnim.startX + (sweepAnim.endX - sweepAnim.startX) * ease;
+            const sy = sweepAnim.y - sweepAnim.h * 0.55;
+            const sh = sweepAnim.h * 1.1;
+            const a = Math.sin(t * Math.PI) * 0.82 * themeScale;
+
+            const sGrad = ctx2d.createLinearGradient(sx - 38, sy, sx + 12, sy);
+            sGrad.addColorStop(0, `rgba(${pal.haloRGB}, 0)`);
+            sGrad.addColorStop(0.75, `rgba(${pal.haloRGB}, ${a.toFixed(3)})`);
+            sGrad.addColorStop(1, `rgba(${pal.haloRGB}, 0)`);
+
+            ctx2d.fillStyle = sGrad;
+            ctx2d.fillRect(sx - 38, sy, 50, sh);
+          }
+        }
+
+        ctx2d.restore();
+
+        // 5. 居中发光竖芯（0.0px 对齐宿主光标中心，不改宿主 caret-color）
+        if (beamAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON) {
+          ctx2d.save();
+          const breathe = 0.84 + 0.16 * Math.sin(now * 0.0042);
+          ctx2d.globalAlpha = Math.min(1, (breathe + keystrokeEnergy * 0.22) * beamAlpha * Math.min(1.1, brightnessScale));
+          ctx2d.shadowColor = pal.glow;
+          ctx2d.shadowBlur = isDark ? 13 : 8;
+          ctx2d.fillStyle = pal.core;
+
+          const barW = 1.8;
+          ctx2d.beginPath();
+          if (typeof ctx2d.roundRect === 'function') {
+            ctx2d.roundRect(cx - barW / 2, cy - ch / 2, barW, ch, 1);
+          } else {
+            ctx2d.rect(cx - barW / 2, cy - ch / 2, barW, ch);
+          }
+          ctx2d.fill();
+          ctx2d.restore();
+        }
+      }
+
+      if (hasWork || beamAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON || particles.length > 0) {
+        metrics.rafRunning = true;
+        rafId = scheduleRaf(renderFrame);
+      } else {
+        beamAlpha = 0;
+        clearCanvas();
+        metrics.rafRunning = false;
+      }
+    }
+
+    function ensureLoopRunning() {
+      if (disposed) return;
+      const reduced = getReducedMotion();
+      const active = shouldEmitBeam();
+      if (reduced) {
+        stopLoop();
+        if (!staticReducedFrameDrawn) {
+          drawStaticReducedFrame();
+          staticReducedFrameDrawn = true;
+          metrics.framesRendered += 1;
+          onFrameRendered?.(false);
+        }
+        return;
+      }
+      if (!active && beamAlpha <= TYPING_PREDICTION_FX_IDLE_EPSILON && particles.length === 0 && !sweepAnim) {
+        stopLoop();
+        clearCanvas();
+        return;
+      }
+      if (rafId === null) {
+        metrics.rafRunning = true;
+        rafId = scheduleRaf(renderFrame);
+      }
+    }
+
+    function checkPendingAcceptance() {
+      if (!pendingAccept) return;
+      const elapsed = nowMs() - pendingAccept.ts;
+      if (elapsed > TYPING_PREDICTION_FX_ACCEPT_WINDOW_MS) {
+        pendingAccept = null;
+        return;
+      }
+      const nextTextLen = getEditorPlainText(editorEl).length;
+      const grew = nextTextLen > pendingAccept.prevTextLen;
+      const caretAdvanced = targetPos.x > pendingAccept.startX + 4;
+      const predConsumed = !currentPrediction.hasPrediction || currentPrediction.text.length < pendingAccept.predText.length;
+      if (grew || (caretAdvanced && predConsumed)) {
+        const snap = pendingAccept;
+        pendingAccept = null;
+        triggerCrystallizeSweep(snap.startX, targetPos.x, snap.startY, snap.startH);
+      }
+    }
+
+    /* 事件绑定（只读观察，绝不调用 preventDefault 或修改宿主键盘与草稿） */
+    const onFocus = () => {
+      isFocused = true;
+      refreshPredictionState();
+      measureAndSyncCaret(true);
+    };
+
+    const onBlur = () => {
+      isFocused = false;
+      pendingAccept = null;
+      syncPredictionMaskVars();
+      if (getReducedMotion()) {
+        staticReducedFrameDrawn = false;
+      }
+      ensureLoopRunning();
+    };
+
+    const onCompositionStart = () => {
+      isComposing = true;
+      pendingAccept = null;
+      metrics.imeSuppressedCount += 1;
+      refreshPredictionState();
+      measureAndSyncCaret(false);
+    };
+
+    const onCompositionUpdate = () => {
+      isComposing = true;
+      measureAndSyncCaret(false);
+    };
+
+    const onCompositionEnd = () => {
+      isComposing = false;
+      lastCompositionEndAt = nowMs();
+      keystrokeEnergy = Math.min(1, keystrokeEnergy + 0.42);
+      measureAndSyncCaret(false);
+      spawnKeystrokeSparks();
+      refreshPredictionState();
+      ensureLoopRunning();
+    };
+
+    const onInput = () => {
+      if (!isComposing) {
+        keystrokeEnergy = Math.min(1, keystrokeEnergy + 0.50);
+      }
+      measureAndSyncCaret(false);
+      if (!isComposing) {
+        spawnKeystrokeSparks();
+      }
+      refreshPredictionState();
+      checkPendingAcceptance();
+    };
+
+    const onKeyDown = (e) => {
+      const now = nowMs();
+      const inIme = Boolean(e?.isComposing || e?.keyCode === 229 || isComposing || (now - lastCompositionEndAt < TYPING_PREDICTION_FX_IME_GRACE_MS));
+      if (inIme) {
+        metrics.imeSuppressedCount += 1;
+        return;
+      }
+      if (!currentPrediction.hasPrediction) return;
+      const cfg = getConfig();
+      if (!cfg.enabled || !cfg.acceptSweep) return;
+      const key = e?.key;
+      const isTabAccept = key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
+      const isArrowAccept = key === 'ArrowRight' && Boolean(lastCaretMeasure?.atTextEnd !== false);
+      if (isTabAccept || isArrowAccept) {
+        pendingAccept = {
+          startX: targetPos.x,
+          startY: targetPos.y,
+          startH: targetPos.h,
+          prevTextLen: getEditorPlainText(editorEl).length,
+          predText: currentPrediction.text,
+          ts: now
+        };
+      }
+    };
+
+    const onCaretEvent = () => {
+      measureAndSyncCaret(false);
+      refreshPredictionState();
+      checkPendingAcceptance();
+    };
+
+    const onSelectionChange = () => {
+      if (!isFocused && doc.activeElement !== editorEl && !editorEl.contains?.(doc.activeElement)) return;
+      measureAndSyncCaret(false);
+    };
+
+    editorEl.addEventListener?.('focus', onFocus);
+    editorEl.addEventListener?.('blur', onBlur);
+    editorEl.addEventListener?.('compositionstart', onCompositionStart);
+    editorEl.addEventListener?.('compositionupdate', onCompositionUpdate);
+    editorEl.addEventListener?.('compositionend', onCompositionEnd);
+    editorEl.addEventListener?.('input', onInput);
+    editorEl.addEventListener?.('keydown', onKeyDown);
+    editorEl.addEventListener?.('keyup', onCaretEvent);
+    editorEl.addEventListener?.('click', onCaretEvent);
+    editorEl.addEventListener?.('scroll', onCaretEvent, { passive: true });
+    doc.addEventListener?.('selectionchange', onSelectionChange);
+
+    let resizeObserver = null;
+    if (win && typeof win.ResizeObserver === 'function') {
+      try {
+        resizeObserver = new win.ResizeObserver(() => measureAndSyncCaret(true));
+        resizeObserver.observe(editorEl);
+      } catch {
+        resizeObserver = null;
+      }
+    }
+
+    let mutationObserver = null;
+    let moPendingTimer = null;
+    if (win && typeof win.MutationObserver === 'function' && hostParent) {
+      try {
+        mutationObserver = new win.MutationObserver((records) => {
+          if (disposed) return;
+          let relevant = false;
+          for (const rec of records) {
+            const tgt = rec.target;
+            if (!tgt || tgt === layerEl || tgt === canvasEl || tgt === ghostOverlayEl || tgt === ghostTextEl || tgt === ghostTabEl) continue;
+            if (tgt.getAttribute?.('data-ag-typing-fx') || tgt.closest?.('[data-ag-typing-fx]')) continue;
+            if (rec.type === 'attributes' && tgt === hostParent && rec.attributeName === 'class') continue;
+            relevant = true;
+            break;
+          }
+          if (!relevant || moPendingTimer !== null) return;
+          // 异步宏任务节流：杜绝微任务队列内 DOM 读写重入死循环
+          moPendingTimer = setTimeout(() => {
+            moPendingTimer = null;
+            if (disposed) return;
+            refreshPredictionState();
+            measureAndSyncCaret(false);
+            checkPendingAcceptance();
+          }, 16);
+        });
+        mutationObserver.observe(hostParent, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+      } catch {
+        mutationObserver = null;
+      }
+    }
+
+    // 初始同步
+    refreshPredictionState();
+    measureAndSyncCaret(true);
+
+    return {
+      editorEl,
+      layerEl,
+      canvasEl,
+      ghostOverlayEl,
+      setExternalPrediction(pred) {
+        if (disposed) return;
+        const txt = pred && typeof pred.text === 'string' ? pred.text : '';
+        externalPrediction = txt
+          ? {
+            hasPrediction: true,
+            text: txt,
+            mode: String(pred.mode || 'inline'),
+            source: String(pred.source || '')
+          }
+          : { hasPrediction: false, text: '', mode: '', source: '' };
+        measureAndSyncCaret(false);
+        refreshPredictionState();
+        ensureLoopRunning();
+      },
+      getCaretSnapshot() {
+        return { x: targetPos.x, y: targetPos.y, h: targetPos.h };
+      },
+      triggerExternalAcceptSweep(beforeCaret, afterCaret, text) {
+        if (disposed) return false;
+        const measured = measureAndSyncCaret(false);
+        const startX = Number.isFinite(beforeCaret?.x) ? beforeCaret.x : targetPos.x;
+        const startY = Number.isFinite(beforeCaret?.y) ? beforeCaret.y : targetPos.y;
+        const startH = Number.isFinite(beforeCaret?.h) ? beforeCaret.h : targetPos.h;
+        const estWidth = Math.max(52, Math.min(260, String(text || '').length * 10));
+        const endX = Number.isFinite(afterCaret?.x) && afterCaret.x > startX + 8
+          ? afterCaret.x
+          : (measured && measured.x > startX + 8 ? measured.x : startX + estWidth);
+        return triggerCrystallizeSweep(startX, endX, startY, startH);
+      },
+      refresh(resetParticles = false) {
+        if (disposed) return;
+        if (resetParticles) particles.length = 0;
+        staticReducedFrameDrawn = false;
+        refreshPredictionState();
+        measureAndSyncCaret(false);
+        ensureLoopRunning();
+      },
+      pauseImmediate() {
+        if (disposed) return;
+        pendingAccept = null;
+        clearAllMaskedNodes();
+        if (getReducedMotion()) {
+          staticReducedFrameDrawn = false;
+          stopLoop();
+          clearCanvas();
+          return;
+        }
+        ensureLoopRunning();
+      },
+      forceStopWhenHidden() {
+        if (disposed) return;
+        beamAlpha = 0;
+        particles.length = 0;
+        sweepAnim = null;
+        pendingAccept = null;
+        staticReducedFrameDrawn = false;
+        clearAllMaskedNodes();
+        syncGhostOverlayLayout();
+        stopLoop();
+        clearCanvas();
+      },
+      getStateForTest() {
+        return {
+          isFocused,
+          isComposing,
+          caretVisibleInViewport,
+          targetPos: { ...targetPos },
+          renderPos: { ...renderPos },
+          lastCaretMeasure: lastCaretMeasure ? { ...lastCaretMeasure } : null,
+          hasPrediction: currentPrediction.hasPrediction,
+          predictionText: currentPrediction.text,
+          beamAlpha,
+          particleCount: particles.length,
+          sweepActive: sweepAnim !== null,
+          rafRunning: metrics.rafRunning,
+          lastDpr,
+          overlayW,
+          overlayH,
+          metrics: { ...metrics }
+        };
+      },
+      resetMetrics() {
+        metrics.framesRendered = 0;
+        metrics.idleFrames = 0;
+        metrics.sweepsTriggered = 0;
+        metrics.imeSuppressedCount = 0;
+      },
+      dispose() {
+        if (disposed) return;
+        disposed = true;
+        stopLoop();
+        particles.length = 0;
+        sweepAnim = null;
+        pendingAccept = null;
+        externalPrediction = { hasPrediction: false, text: '', mode: '', source: '' };
+        hostParent.classList?.remove?.('ag-tfx-has-followup');
+        clearAllMaskedNodes();
+        try { editorEl.removeEventListener?.('focus', onFocus); } catch { }
+        try { editorEl.removeEventListener?.('blur', onBlur); } catch { }
+        try { editorEl.removeEventListener?.('compositionstart', onCompositionStart); } catch { }
+        try { editorEl.removeEventListener?.('compositionupdate', onCompositionUpdate); } catch { }
+        try { editorEl.removeEventListener?.('compositionend', onCompositionEnd); } catch { }
+        try { editorEl.removeEventListener?.('input', onInput); } catch { }
+        try { editorEl.removeEventListener?.('keydown', onKeyDown); } catch { }
+        try { editorEl.removeEventListener?.('keyup', onCaretEvent); } catch { }
+        try { editorEl.removeEventListener?.('click', onCaretEvent); } catch { }
+        try { editorEl.removeEventListener?.('scroll', onCaretEvent); } catch { }
+        try { doc.removeEventListener?.('selectionchange', onSelectionChange); } catch { }
+        try { resizeObserver?.disconnect?.(); } catch { }
+        try { mutationObserver?.disconnect?.(); } catch { }
+        if (moPendingTimer !== null) {
+          clearTimeout(moPendingTimer);
+          moPendingTimer = null;
+        }
+        try { layerEl.remove?.(); } catch { }
+        try { mirrorState.mirrorEl?.remove?.(); } catch { }
+        mirrorState.mirrorEl = null;
+      }
+    };
+  }
+
+  /* ------------------------------------------------------------------------
+     主控制器：管理多窗格输入框挂载、主题/可见性同步与隔离销毁
+     ------------------------------------------------------------------------ */
+  function createTypingPredictionFxController(options = {}) {
+    const doc = options.document || (typeof document !== 'undefined' ? document : null);
+    const win = options.window || (typeof window !== 'undefined' ? window : null);
+    const getIsLightThemeFn = typeof options.getIsLightTheme === 'function' ? options.getIsLightTheme : null;
+    const getExtraEditorsFn = typeof options.getExtraEditors === 'function' ? options.getExtraEditors : null;
+
+    let config = normalizeTypingPredictionFxConfig(options.initialConfig);
+    let started = false;
+    let disposed = false;
+    let chatViewHidden = false;
+    let hostOverlayHidden = false;
+    let docHidden = Boolean(doc?.hidden);
+    let isDarkTheme = getIsLightThemeFn ? !getIsLightThemeFn() : !detectIsLightTheme(doc, win);
+    let reducedMotionOverride = null;
+    let reducedMotion = detectReducedMotion(win);
+    let styleTag = null;
+    const sessions = new Map();
+
+    const aggMetrics = {
+      totalFrames: 0,
+      idleFrames: 0
+    };
+
+    const getReducedMotion = () => (reducedMotionOverride !== null ? reducedMotionOverride : reducedMotion);
+    const getThemeDark = () => isDarkTheme;
+    const getConfig = () => config;
+    const isGloballyPaused = () => Boolean(disposed || !started || !config.enabled || docHidden || chatViewHidden || hostOverlayHidden);
+
+    function syncTargets() {
+      if (disposed || !started || !doc) return 0;
+      const nextDark = getIsLightThemeFn ? !getIsLightThemeFn() : !detectIsLightTheme(doc, win);
+      if (nextDark !== isDarkTheme) {
+        isDarkTheme = nextDark;
+      }
+      const extras = getExtraEditorsFn ? (getExtraEditorsFn() || []) : [];
+      const editors = discoverTypingEditors(doc, win, extras);
+      const nextSet = new Set(editors);
+
+      for (const [ed, sess] of Array.from(sessions.entries())) {
+        if (!nextSet.has(ed) || !ed.isConnected) {
+          sess.dispose();
+          sessions.delete(ed);
+        }
+      }
+
+      if ((config.enabled || config.predictEnabled) && !styleTag) {
+        styleTag = ensureRuntimeStyleTag(doc);
+      }
+
+      for (const ed of editors) {
+        if (!sessions.has(ed)) {
+          const sess = createEditorSession(ed, {
+            doc,
+            win,
+            getConfig,
+            getThemeDark,
+            getReducedMotion,
+            isGloballyPaused,
+            onFrameRendered: (wasIdle) => {
+              aggMetrics.totalFrames += 1;
+              if (wasIdle) aggMetrics.idleFrames += 1;
+            }
+          });
+          sessions.set(ed, sess);
+        }
+      }
+      return sessions.size;
+    }
+
+    const onVisibilityChange = () => {
+      docHidden = Boolean(doc?.hidden);
+      for (const sess of sessions.values()) {
+        if (docHidden) sess.forceStopWhenHidden();
+        else sess.refresh(false);
+      }
+    };
+
+    const onWindowResize = () => {
+      for (const sess of sessions.values()) {
+        sess.refresh(false);
+      }
+    };
+
+    let motionMql = null;
+    const onMotionChange = (e) => {
+      reducedMotion = Boolean(e?.matches);
+      for (const sess of sessions.values()) {
+        sess.refresh(true);
+      }
+    };
+
+    function start() {
+      if (disposed || started) return;
+      started = true;
+      docHidden = Boolean(doc?.hidden);
+      isDarkTheme = getIsLightThemeFn ? !getIsLightThemeFn() : !detectIsLightTheme(doc, win);
+      reducedMotion = detectReducedMotion(win);
+      styleTag = ensureRuntimeStyleTag(doc);
+      doc?.addEventListener?.('visibilitychange', onVisibilityChange);
+      win?.addEventListener?.('resize', onWindowResize, { passive: true });
+      if (win && typeof win.matchMedia === 'function') {
+        try {
+          motionMql = win.matchMedia('(prefers-reduced-motion: reduce)');
+          motionMql?.addEventListener?.('change', onMotionChange);
+        } catch {
+          motionMql = null;
+        }
+      }
+      syncTargets();
+    }
+
+    function setConfig(nextRaw) {
+      const prevPalette = config.palette;
+      const prevEnabled = config.enabled;
+      const prevPredict = config.predictEnabled;
+      config = normalizeTypingPredictionFxConfig(nextRaw);
+      const paletteChanged = prevPalette !== config.palette;
+      if ((config.enabled || config.predictEnabled) && started && !disposed) {
+        if (!styleTag) styleTag = ensureRuntimeStyleTag(doc);
+        syncTargets();
+      }
+      for (const sess of sessions.values()) {
+        if (!config.enabled) {
+          sess.forceStopWhenHidden();
+        } else {
+          sess.refresh(paletteChanged || !prevEnabled || prevPredict !== config.predictEnabled);
+        }
+      }
+      return { ...config };
+    }
+
+    function setInlinePrediction(editorEl, pred) {
+      if (disposed || !started) return false;
+      if (editorEl && !sessions.has(editorEl)) {
+        syncTargets();
+      }
+      const sess = editorEl ? sessions.get(editorEl) : sessions.values().next().value;
+      if (!sess) return false;
+      sess.setExternalPrediction(pred);
+      return true;
+    }
+
+    function clearInlinePrediction(editorEl = null) {
+      if (editorEl) {
+        sessions.get(editorEl)?.setExternalPrediction?.(null);
+        return;
+      }
+      for (const sess of sessions.values()) {
+        sess.setExternalPrediction(null);
+      }
+    }
+
+    function getCaretSnapshot(editorEl = null) {
+      const sess = editorEl ? sessions.get(editorEl) : sessions.values().next().value;
+      return sess?.getCaretSnapshot?.() || null;
+    }
+
+    function triggerAcceptSweep(editorEl, beforeCaret, afterCaret, text) {
+      const sess = editorEl ? sessions.get(editorEl) : sessions.values().next().value;
+      return Boolean(sess?.triggerExternalAcceptSweep?.(beforeCaret, afterCaret, text));
+    }
+
+    function mount() {
+      if (disposed) {
+        disposed = false;
+      }
+      start();
+    }
+
+    function notifyThemeChange() {
+      isDarkTheme = getIsLightThemeFn ? !getIsLightThemeFn() : !detectIsLightTheme(doc, win);
+      for (const sess of sessions.values()) {
+        sess.refresh(true);
+      }
+    }
+
+    function setChatViewHidden(hidden) {
+      chatViewHidden = Boolean(hidden);
+      for (const sess of sessions.values()) {
+        if (chatViewHidden) sess.forceStopWhenHidden();
+        else sess.refresh(false);
+      }
+    }
+
+    function setHostOverlayHidden(hidden) {
+      hostOverlayHidden = Boolean(hidden);
+      for (const sess of sessions.values()) {
+        if (hostOverlayHidden) sess.forceStopWhenHidden();
+        else sess.refresh(false);
+      }
+    }
+
+    function getMetrics() {
+      let activeRafCount = 0;
+      let sweepsTriggered = 0;
+      let imeSuppressedCount = 0;
+      let sessionFrames = 0;
+      let sessionIdleFrames = 0;
+      for (const sess of sessions.values()) {
+        const st = sess.getStateForTest();
+        if (st.rafRunning) activeRafCount += 1;
+        sweepsTriggered += st.metrics.sweepsTriggered;
+        imeSuppressedCount += st.metrics.imeSuppressedCount;
+        sessionFrames += st.metrics.framesRendered;
+        sessionIdleFrames += st.metrics.idleFrames;
+      }
+      return {
+        started,
+        disposed,
+        sessionCount: sessions.size,
+        activeRafCount,
+        totalFrames: aggMetrics.totalFrames,
+        idleFrames: aggMetrics.idleFrames,
+        sessionFrames,
+        sessionIdleFrames,
+        sweepsTriggered,
+        imeSuppressedCount,
+        isDarkTheme,
+        reducedMotion: getReducedMotion()
+      };
+    }
+
+    function resetMetrics() {
+      aggMetrics.totalFrames = 0;
+      aggMetrics.idleFrames = 0;
+      for (const sess of sessions.values()) {
+        sess.resetMetrics();
+      }
+    }
+
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      started = false;
+      try { doc?.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
+      try { win?.removeEventListener?.('resize', onWindowResize); } catch { }
+      try { motionMql?.removeEventListener?.('change', onMotionChange); } catch { }
+      motionMql = null;
+      for (const sess of sessions.values()) {
+        sess.dispose();
+      }
+      sessions.clear();
+      try {
+        if (styleTag) styleTag.remove?.();
+        const orphanStyle = doc?.getElementById?.(TYPING_PREDICTION_FX_STYLE_TAG_ID);
+        if (orphanStyle) orphanStyle.remove?.();
+      } catch { }
+      styleTag = null;
+      // 仅清理属于打字预测光效的独立节点，绝不触碰 [data-ag-composer-glow]
+      try {
+        doc?.querySelectorAll?.('[data-ag-typing-fx]').forEach((node) => {
+          try { node.remove?.(); } catch { }
+        });
+      } catch { }
+    }
+
+    return {
+      start,
+      mount,
+      dispose,
+      setConfig,
+      getConfig: () => ({ ...config }),
+      syncTargets,
+      notifyThemeChange,
+      setChatViewHidden,
+      setHostOverlayHidden,
+      setInlinePrediction,
+      clearInlinePrediction,
+      getCaretSnapshot,
+      triggerAcceptSweep,
+      getMetrics,
+      resetMetrics,
+      setReducedMotionForTest(val) {
+        reducedMotionOverride = (val === null || val === undefined) ? null : Boolean(val);
+        for (const sess of sessions.values()) sess.refresh(true);
+      },
+      getSessionForTest(editorEl) {
+        if (editorEl) return sessions.get(editorEl) || null;
+        return sessions.values().next().value || null;
+      }
+    };
+  }
+
+  /* ------------------------------------------------------------------------
+     独立设置页 UI 控件模板、CSS、事件绑定、状态渲染与搜索索引导出
+     严格遵循 672px 原生融合排版、透明融底、宿主 --primary 强调色、零硬编码紫色
+     ------------------------------------------------------------------------ */
+  function buildTypingPredictionSettingsCss() {
+    return `
+.ag-tfx-palette-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin-top: 8px;
+}
+.ag-tfx-palette-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ag-tfx-palette-cat {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ag-ns-text-muted);
+  letter-spacing: 0.02em;
+}
+.ag-tfx-palette-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ag-tfx-palette-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ag-ns-border-control);
+  background: var(--ag-ns-bg-btn);
+  color: var(--ag-ns-text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.ag-tfx-palette-pill:hover:not(:disabled) {
+  background: var(--ag-ns-bg-btn-hover);
+  color: var(--ag-ns-text-primary);
+}
+.ag-tfx-palette-pill.is-active {
+  border-color: var(--ag-ns-accent, var(--primary, #3274f6));
+  background: color-mix(in srgb, var(--ag-ns-accent, var(--primary, #3274f6)) 14%, transparent);
+  color: var(--ag-ns-text-primary);
+  font-weight: 600;
+}
+.ag-tfx-palette-pill:focus-visible {
+  outline: 2px solid var(--ag-ns-accent, var(--primary, #3274f6));
+  outline-offset: 2px;
+}
+.ag-tfx-palette-pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ag-tfx-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+.ag-tfx-range-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 196px;
+}
+.ag-tfx-range {
+  width: 136px;
+  accent-color: var(--ag-ns-accent, var(--primary, #3274f6));
+  cursor: pointer;
+}
+.ag-tfx-range:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ag-tfx-val {
+  min-width: 48px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--ag-ns-text-secondary);
+}
+.ag-tfx-row-disabled {
+  opacity: 0.48;
+  pointer-events: none;
+}
+`;
+  }
+
+  function buildTypingPredictionSettingsHtml(tFn = null) {
+    const tr = (k) => resolveText(k, 'zh-CN', tFn);
+    const catMeta = [
+      { id: 'classic', key: 'typingPredictionFx.paletteCat.classic' },
+      { id: 'vendor', key: 'typingPredictionFx.paletteCat.vendor' },
+      { id: 'spectrum', key: 'typingPredictionFx.paletteCat.spectrum' }
+    ];
+    const groupsHtml = catMeta.map((cat) => {
+      const pills = TYPING_PREDICTION_FX_PALETTES
+        .filter((p) => p.category === cat.id)
+        .map((p) => {
+          const isDef = p.id === TYPING_PREDICTION_FX_DEFAULTS.palette;
+          return `<button type="button" id="ag-tfx-pal-${p.id}" class="ag-tfx-palette-pill${isDef ? ' is-active' : ''}" role="radio" aria-checked="${isDef ? 'true' : 'false'}" data-ag-tfx-palette="${p.id}"><span class="ag-tfx-swatch" style="background:${p.swatch}" aria-hidden="true"></span><span data-i18n="${p.nameKey}">${tr(p.nameKey)}</span></button>`;
+        })
+        .join('');
+      return `<div class="ag-tfx-palette-group"><div class="ag-tfx-palette-cat" data-i18n="${cat.key}">${tr(cat.key)}</div><div class="ag-tfx-palette-grid" role="radiogroup">${pills}</div></div>`;
+    }).join('');
+
+    return `
+  <div id="ag-ns-sec-typing-fx" class="ag-ns-group" data-section-id="typing-prediction-fx-card" data-ag-ns-subpage="appearance" hidden>
+    <h2 class="ag-ns-group-title" data-i18n="typingPredictionFx.group.title">${tr('typingPredictionFx.group.title')}</h2>
+    <div class="ag-ns-card">
+      <div id="ag-tfx-row-enabled" class="ag-ns-row is-switch-row" data-ag-tfx-switch-row="enabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-tfx-title-enabled" class="ag-ns-row-title" data-i18n="typingPredictionFx.enabled.title">${tr('typingPredictionFx.enabled.title')}</div>
+          <div id="ag-tfx-desc-enabled" class="ag-ns-row-desc" data-i18n="typingPredictionFx.enabled.desc">${tr('typingPredictionFx.enabled.desc')}</div>
+        </div>
+        <div class="ag-ns-control">
+          <button type="button" id="ag-tfx-sw-enabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-tfx-switch="enabled" aria-labelledby="ag-tfx-title-enabled" aria-describedby="ag-tfx-desc-enabled"></button>
+        </div>
+      </div>
+
+      <div id="ag-tfx-row-predict-enabled" class="ag-ns-row is-switch-row" data-ag-tfx-switch-row="predictEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-tfx-title-predictEnabled" class="ag-ns-row-title" data-i18n="typingPredictionFx.predictEnabled.title">${tr('typingPredictionFx.predictEnabled.title')}</div>
+          <div id="ag-tfx-desc-predictEnabled" class="ag-ns-row-desc" data-i18n="typingPredictionFx.predictEnabled.desc">${tr('typingPredictionFx.predictEnabled.desc')}</div>
+        </div>
+        <div class="ag-ns-control">
+          <button type="button" id="ag-tfx-sw-predictEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-tfx-switch="predictEnabled" aria-labelledby="ag-tfx-title-predictEnabled" aria-describedby="ag-tfx-desc-predictEnabled"></button>
+        </div>
+      </div>
+
+      <div id="ag-tfx-row-trigger-mode" class="ag-ns-row" data-ag-tfx-subcontrol-row="true">
+        <div class="ag-ns-row-text">
+          <div id="ag-tfx-title-triggerMode" class="ag-ns-row-title" data-i18n="typingPredictionFx.triggerMode.title">${tr('typingPredictionFx.triggerMode.title')}</div>
+          <div id="ag-tfx-desc-triggerMode" class="ag-ns-row-desc" data-i18n="typingPredictionFx.triggerMode.desc">${tr('typingPredictionFx.triggerMode.desc')}</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" data-ag-tfx-seg="triggerMode" aria-labelledby="ag-tfx-title-triggerMode">
+            <button type="button" id="ag-tfx-trigger-always-focus" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="always-focus" data-i18n="typingPredictionFx.triggerMode.alwaysFocus">${tr('typingPredictionFx.triggerMode.alwaysFocus')}</button>
+            <button type="button" id="ag-tfx-trigger-prediction-only" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="prediction-only" data-i18n="typingPredictionFx.triggerMode.predictionOnly">${tr('typingPredictionFx.triggerMode.predictionOnly')}</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-tfx-row-palette" class="ag-ns-row ag-ns-row-stack" data-ag-tfx-subcontrol-row="true">
+        <div class="ag-ns-row-text">
+          <div id="ag-tfx-title-palette" class="ag-ns-row-title" data-i18n="typingPredictionFx.palette.title">${tr('typingPredictionFx.palette.title')}</div>
+          <div id="ag-tfx-desc-palette" class="ag-ns-row-desc" data-i18n="typingPredictionFx.palette.desc">${tr('typingPredictionFx.palette.desc')}</div>
+        </div>
+        <div id="ag-tfx-palette-groups" class="ag-tfx-palette-groups">${groupsHtml}</div>
+      </div>
+
+      <div id="ag-tfx-row-advanced-toggle" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" data-i18n="typingPredictionFx.advanced.title">${tr('typingPredictionFx.advanced.title')}</div>
+          <div class="ag-ns-row-desc" data-i18n="typingPredictionFx.advanced.desc">${tr('typingPredictionFx.advanced.desc')}</div>
+        </div>
+        <div class="ag-ns-control">
+          <button type="button" id="ag-tfx-toggle-advanced" class="ag-ns-btn" aria-expanded="false" aria-controls="ag-tfx-advanced-body" data-label-expand="${tr('typingPredictionFx.advanced.expand')}" data-label-collapse="${tr('typingPredictionFx.advanced.collapse')}">
+            <span id="ag-tfx-toggle-advanced-label" data-i18n="typingPredictionFx.advanced.expand">${tr('typingPredictionFx.advanced.expand')}</span>
+            <svg class="ag-ns-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="ag-tfx-advanced-body" class="ag-ns-collapse-body" hidden>
+        <div id="ag-tfx-row-beam-range" class="ag-ns-row" data-ag-tfx-subcontrol-row="true" style="padding:12px 0;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="typingPredictionFx.beamRange.title">${tr('typingPredictionFx.beamRange.title')}</div>
+            <div class="ag-ns-row-desc" data-i18n="typingPredictionFx.beamRange.desc">${tr('typingPredictionFx.beamRange.desc')}</div>
+          </div>
+          <div class="ag-ns-control ag-tfx-range-wrap">
+            <input type="range" id="ag-tfx-sl-beamRange" class="ag-tfx-range" data-ag-tfx-slider="beamRange" min="100" max="420" step="5" value="250" />
+            <span id="ag-tfx-val-beamRange" class="ag-tfx-val">250px</span>
+          </div>
+        </div>
+
+        <div id="ag-tfx-row-beam-spread" class="ag-ns-row" data-ag-tfx-subcontrol-row="true" style="padding:12px 0;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="typingPredictionFx.beamSpread.title">${tr('typingPredictionFx.beamSpread.title')}</div>
+            <div class="ag-ns-row-desc" data-i18n="typingPredictionFx.beamSpread.desc">${tr('typingPredictionFx.beamSpread.desc')}</div>
+          </div>
+          <div class="ag-ns-control ag-tfx-range-wrap">
+            <input type="range" id="ag-tfx-sl-beamSpread" class="ag-tfx-range" data-ag-tfx-slider="beamSpread" min="0.5" max="2.0" step="0.05" value="1.0" />
+            <span id="ag-tfx-val-beamSpread" class="ag-tfx-val">1.00x</span>
+          </div>
+        </div>
+
+        <div id="ag-tfx-row-beam-alpha" class="ag-ns-row" data-ag-tfx-subcontrol-row="true" style="padding:12px 0;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="typingPredictionFx.beamAlpha.title">${tr('typingPredictionFx.beamAlpha.title')}</div>
+            <div class="ag-ns-row-desc" data-i18n="typingPredictionFx.beamAlpha.desc">${tr('typingPredictionFx.beamAlpha.desc')}</div>
+          </div>
+          <div class="ag-ns-control ag-tfx-range-wrap">
+            <input type="range" id="ag-tfx-sl-beamAlpha" class="ag-tfx-range" data-ag-tfx-slider="beamAlpha" min="0.15" max="1.0" step="0.01" value="0.78" />
+            <span id="ag-tfx-val-beamAlpha" class="ag-tfx-val">0.78</span>
+          </div>
+        </div>
+
+        <div id="ag-tfx-row-particle-density" class="ag-ns-row" data-ag-tfx-subcontrol-row="true" style="padding:12px 0;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="typingPredictionFx.particleDensity.title">${tr('typingPredictionFx.particleDensity.title')}</div>
+            <div class="ag-ns-row-desc" data-i18n="typingPredictionFx.particleDensity.desc">${tr('typingPredictionFx.particleDensity.desc')}</div>
+          </div>
+          <div class="ag-ns-control ag-tfx-range-wrap">
+            <input type="range" id="ag-tfx-sl-particleDensity" class="ag-tfx-range" data-ag-tfx-slider="particleDensity" min="0" max="2.0" step="0.05" value="1.0" />
+            <span id="ag-tfx-val-particleDensity" class="ag-tfx-val">1.00x</span>
+          </div>
+        </div>
+
+        <div id="ag-tfx-row-ghost-opacity" class="ag-ns-row" data-ag-tfx-subcontrol-row="true" style="padding:12px 0;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="typingPredictionFx.ghostOpacity.title">${tr('typingPredictionFx.ghostOpacity.title')}</div>
+            <div class="ag-ns-row-desc" data-i18n="typingPredictionFx.ghostOpacity.desc">${tr('typingPredictionFx.ghostOpacity.desc')}</div>
+          </div>
+          <div class="ag-ns-control ag-tfx-range-wrap">
+            <input type="range" id="ag-tfx-sl-ghostOpacity" class="ag-tfx-range" data-ag-tfx-slider="ghostOpacity" min="0.35" max="0.95" step="0.01" value="0.78" />
+            <span id="ag-tfx-val-ghostOpacity" class="ag-tfx-val">0.78</span>
+          </div>
+        </div>
+
+        <div id="ag-tfx-row-accept-sweep" class="ag-ns-row is-switch-row" data-ag-tfx-switch-row="acceptSweep" data-ag-tfx-subcontrol-row="true" style="padding:12px 0;">
+          <div class="ag-ns-row-text">
+            <div id="ag-tfx-title-acceptSweep" class="ag-ns-row-title" data-i18n="typingPredictionFx.acceptSweep.title">${tr('typingPredictionFx.acceptSweep.title')}</div>
+            <div id="ag-tfx-desc-acceptSweep" class="ag-ns-row-desc" data-i18n="typingPredictionFx.acceptSweep.desc">${tr('typingPredictionFx.acceptSweep.desc')}</div>
+          </div>
+          <div class="ag-ns-control">
+            <button type="button" id="ag-tfx-sw-acceptSweep" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-tfx-switch="acceptSweep" aria-labelledby="ag-tfx-title-acceptSweep" aria-describedby="ag-tfx-desc-acceptSweep"></button>
+          </div>
+        </div>
+
+        <div id="ag-tfx-row-reset" class="ag-ns-row" data-ag-tfx-subcontrol-row="true" style="padding:12px 0 4px;">
+          <div class="ag-ns-row-text">
+            <div class="ag-ns-row-title" data-i18n="typingPredictionFx.reset.title">${tr('typingPredictionFx.reset.title')}</div>
+            <div class="ag-ns-row-desc" data-i18n="typingPredictionFx.reset.desc">${tr('typingPredictionFx.reset.desc')}</div>
+          </div>
+          <div class="ag-ns-control">
+            <button type="button" id="ag-tfx-btn-reset" class="ag-ns-btn" data-i18n="typingPredictionFx.reset.btn">${tr('typingPredictionFx.reset.btn')}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+  }
+
+  function findInRoot(root, id) {
+    if (!root || !id) return null;
+    if (typeof root.getElementById === 'function') {
+      const hit = root.getElementById(id);
+      if (hit) return hit;
+    }
+    return root.querySelector ? root.querySelector('#' + id) : null;
+  }
+
+  function initTypingPredictionSettings(root, handlers = {}) {
+    const sec = findInRoot(root, 'ag-ns-sec-typing-fx');
+    if (!sec || sec.__agTfxInitialized) return;
+    sec.__agTfxInitialized = true;
+
+    const onPatch = typeof handlers.onPatch === 'function' ? handlers.onPatch : () => { };
+    const onReset = typeof handlers.onReset === 'function' ? handlers.onReset : () => { };
+
+    const toggleSwitch = (btn, key) => {
+      if (!btn || btn.disabled) return;
+      const nextVal = btn.getAttribute('aria-checked') !== 'true';
+      onPatch({ [key]: nextVal });
+    };
+
+    const swEnabled = findInRoot(root, 'ag-tfx-sw-enabled');
+    const swPredictEnabled = findInRoot(root, 'ag-tfx-sw-predictEnabled');
+    const swAcceptSweep = findInRoot(root, 'ag-tfx-sw-acceptSweep');
+    swEnabled?.addEventListener?.('click', (e) => {
+      e.stopPropagation?.();
+      toggleSwitch(swEnabled, 'enabled');
+    });
+    swPredictEnabled?.addEventListener?.('click', (e) => {
+      e.stopPropagation?.();
+      toggleSwitch(swPredictEnabled, 'predictEnabled');
+    });
+    swAcceptSweep?.addEventListener?.('click', (e) => {
+      e.stopPropagation?.();
+      toggleSwitch(swAcceptSweep, 'acceptSweep');
+    });
+
+    const swRows = sec.querySelectorAll ? Array.from(sec.querySelectorAll('[data-ag-tfx-switch-row]')) : [];
+    for (const rowEl of swRows) {
+      rowEl.addEventListener?.('click', (e) => {
+        if (e?.target?.closest?.('button, input, select')) return;
+        const key = rowEl.getAttribute('data-ag-tfx-switch-row');
+        const targetBtn = key === 'enabled'
+          ? swEnabled
+          : (key === 'predictEnabled' ? swPredictEnabled : swAcceptSweep);
+        toggleSwitch(targetBtn, key);
+      });
+    }
+
+    const segGroup = sec.querySelector?.('[data-ag-tfx-seg="triggerMode"]');
+    if (segGroup && segGroup.querySelectorAll) {
+      for (const btn of segGroup.querySelectorAll('button[data-val]')) {
+        btn.addEventListener?.('click', () => {
+          if (btn.disabled) return;
+          const val = btn.getAttribute('data-val');
+          if (val) onPatch({ triggerMode: val });
+        });
+      }
+    }
+
+    const palBtns = sec.querySelectorAll ? Array.from(sec.querySelectorAll('[data-ag-tfx-palette]')) : [];
+    for (const btn of palBtns) {
+      btn.addEventListener?.('click', () => {
+        if (btn.disabled) return;
+        const palId = btn.getAttribute('data-ag-tfx-palette');
+        if (palId) onPatch({ palette: palId });
+      });
+    }
+
+    const advBtn = findInRoot(root, 'ag-tfx-toggle-advanced');
+    const advBody = findInRoot(root, 'ag-tfx-advanced-body');
+    const advLbl = findInRoot(root, 'ag-tfx-toggle-advanced-label');
+    if (advBtn && advBody) {
+      advBtn.addEventListener?.('click', () => {
+        const nextOpen = Boolean(advBody.hidden);
+        advBody.hidden = !nextOpen;
+        advBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+        if (advLbl) {
+          const expTxt = advBtn.getAttribute('data-label-expand') || '展开参数';
+          const colTxt = advBtn.getAttribute('data-label-collapse') || '收起参数';
+          advLbl.textContent = nextOpen ? colTxt : expTxt;
+        }
+      });
+    }
+
+    const sliders = sec.querySelectorAll ? Array.from(sec.querySelectorAll('input[data-ag-tfx-slider]')) : [];
+    for (const inp of sliders) {
+      const handleInput = () => {
+        if (inp.disabled) return;
+        const key = inp.getAttribute('data-ag-tfx-slider');
+        if (key) onPatch({ [key]: Number(inp.value) });
+      };
+      inp.addEventListener?.('input', handleInput);
+      inp.addEventListener?.('change', handleInput);
+    }
+
+    const resetBtn = findInRoot(root, 'ag-tfx-btn-reset');
+    resetBtn?.addEventListener?.('click', () => {
+      if (resetBtn.disabled) return;
+      onReset();
+    });
+  }
+
+  function renderTypingPredictionSettings(root, rawConfig, opts = {}) {
+    const sec = findInRoot(root, 'ag-ns-sec-typing-fx');
+    if (!sec) return;
+    const cfg = normalizeTypingPredictionFxConfig(rawConfig);
+    const disabledSubs = !cfg.enabled;
+    const tFn = typeof opts.t === 'function' ? opts.t : null;
+    const lang = opts.lang || 'zh-CN';
+
+    const setSwitch = (btn, on, disabled = false) => {
+      if (!btn) return;
+      btn.classList?.toggle?.('is-on', Boolean(on));
+      btn.setAttribute?.('aria-checked', on ? 'true' : 'false');
+      btn.disabled = Boolean(disabled);
+    };
+
+    setSwitch(findInRoot(root, 'ag-tfx-sw-enabled'), cfg.enabled, false);
+    setSwitch(findInRoot(root, 'ag-tfx-sw-predictEnabled'), cfg.predictEnabled, false);
+    setSwitch(findInRoot(root, 'ag-tfx-sw-acceptSweep'), cfg.acceptSweep, disabledSubs);
+
+    const subRows = sec.querySelectorAll ? Array.from(sec.querySelectorAll('[data-ag-tfx-subcontrol-row]')) : [];
+    for (const row of subRows) {
+      row.classList?.toggle?.('ag-tfx-row-disabled', disabledSubs);
+      row.setAttribute?.('aria-disabled', disabledSubs ? 'true' : 'false');
+    }
+
+    const segGroup = sec.querySelector?.('[data-ag-tfx-seg="triggerMode"]');
+    if (segGroup && segGroup.querySelectorAll) {
+      for (const btn of segGroup.querySelectorAll('button[data-val]')) {
+        const active = btn.getAttribute('data-val') === cfg.triggerMode;
+        btn.classList?.toggle?.('is-active', active);
+        btn.setAttribute?.('aria-checked', active ? 'true' : 'false');
+        btn.disabled = disabledSubs;
+      }
+    }
+
+    const palBtns = sec.querySelectorAll ? Array.from(sec.querySelectorAll('[data-ag-tfx-palette]')) : [];
+    for (const btn of palBtns) {
+      const active = btn.getAttribute('data-ag-tfx-palette') === cfg.palette;
+      btn.classList?.toggle?.('is-active', active);
+      btn.setAttribute?.('aria-checked', active ? 'true' : 'false');
+      btn.disabled = disabledSubs;
+    }
+
+    const sliderSpecs = [
+      { key: 'beamRange', fmt: (v) => `${Math.round(v)}px` },
+      { key: 'beamSpread', fmt: (v) => `${Number(v).toFixed(2)}x` },
+      { key: 'beamAlpha', fmt: (v) => Number(v).toFixed(2) },
+      { key: 'particleDensity', fmt: (v) => `${Number(v).toFixed(2)}x` },
+      { key: 'ghostOpacity', fmt: (v) => Number(v).toFixed(2) }
+    ];
+    for (const sp of sliderSpecs) {
+      const inp = findInRoot(root, `ag-tfx-sl-${sp.key}`);
+      const valEl = findInRoot(root, `ag-tfx-val-${sp.key}`);
+      if (inp) {
+        inp.value = String(cfg[sp.key]);
+        inp.disabled = disabledSubs;
+      }
+      if (valEl) valEl.textContent = sp.fmt(cfg[sp.key]);
+    }
+
+    const resetBtn = findInRoot(root, 'ag-tfx-btn-reset');
+    if (resetBtn) resetBtn.disabled = disabledSubs;
+
+    const advBtn = findInRoot(root, 'ag-tfx-toggle-advanced');
+    const advBody = findInRoot(root, 'ag-tfx-advanced-body');
+    const advLbl = findInRoot(root, 'ag-tfx-toggle-advanced-label');
+    if (advBtn) {
+      const expTxt = resolveText('typingPredictionFx.advanced.expand', lang, tFn);
+      const colTxt = resolveText('typingPredictionFx.advanced.collapse', lang, tFn);
+      advBtn.setAttribute('data-label-expand', expTxt);
+      advBtn.setAttribute('data-label-collapse', colTxt);
+      if (advLbl) advLbl.textContent = (advBody && !advBody.hidden) ? colTxt : expTxt;
+    }
+  }
+
+  function buildTypingPredictionSearchEntries(opts = {}) {
+    const tx = typeof opts.tx === 'function' ? opts.tx : (k, fb) => fb || k;
+    const sectionTitle = opts.sectionTitle || tx('typingPredictionFx.group.title', '打字预测光效');
+    return [
+      {
+        id: 'typingPredictionFx.enabled',
+        label: tx('typingPredictionFx.enabled.title', '启用打字预测光效'),
+        description: tx('typingPredictionFx.enabled.desc', ''),
+        sectionTitle,
+        page: 'settings',
+        subpage: 'appearance',
+        targetId: 'ag-tfx-row-enabled',
+        keywords: ['typing prediction', 'searchlight', 'cursor beam', 'stardust', '打字预测', '探照光束', '星尘', '光标']
+      },
+      {
+        id: 'typingPredictionFx.predictEnabled',
+        label: tx('typingPredictionFx.predictEnabled.title', '启用智能续写预测'),
+        description: tx('typingPredictionFx.predictEnabled.desc', ''),
+        sectionTitle,
+        page: 'settings',
+        subpage: 'appearance',
+        targetId: 'ag-tfx-row-predict-enabled',
+        keywords: ['smart typing prediction', 'inline completion', 'typeahead', 'ghost text', 'tab accept', '智能续写预测', '打字续写', '预测字', '追问预测', 'tab 采纳']
+      },
+      {
+        id: 'typingPredictionFx.triggerMode',
+        label: tx('typingPredictionFx.triggerMode.title', '光束触发模式'),
+        description: tx('typingPredictionFx.triggerMode.desc', ''),
+        sectionTitle,
+        page: 'settings',
+        subpage: 'appearance',
+        targetId: 'ag-tfx-row-trigger-mode',
+        keywords: ['trigger mode', 'always focus', 'prediction only', '打字即亮', '仅预测字时亮']
+      },
+      {
+        id: 'typingPredictionFx.palette',
+        label: tx('typingPredictionFx.palette.title', '光束色板'),
+        description: tx('typingPredictionFx.palette.desc', ''),
+        sectionTitle,
+        page: 'settings',
+        subpage: 'appearance',
+        targetId: 'ag-tfx-row-palette',
+        keywords: ['palette', 'starlight', 'google', 'cc', 'codex', 'harness', 'tools & harnesses', 'claude', 'deepseek', 'aurora', 'sakura', '光束色板', '星雾蓝白', '智能体与工具']
+      },
+      {
+        id: 'typingPredictionFx.advanced',
+        label: tx('typingPredictionFx.advanced.title', '高级光学参数'),
+        description: tx('typingPredictionFx.advanced.desc', ''),
+        sectionTitle,
+        page: 'settings',
+        subpage: 'appearance',
+        targetId: 'ag-tfx-row-advanced-toggle',
+        expandTarget: 'tfx-advanced',
+        keywords: ['advanced optics', 'beam params', '高级光学参数', '打字预测参数']
+      },
+      {
+        id: 'typingPredictionFx.beamRange',
+        label: tx('typingPredictionFx.beamRange.title', '光束射程'),
+        description: tx('typingPredictionFx.beamRange.desc', ''),
+        sectionTitle,
+        page: 'settings',
+        subpage: 'appearance',
+        targetId: 'ag-tfx-row-beam-range',
+        expandTarget: 'tfx-advanced',
+        keywords: ['beam range', '光束射程', '射程']
+      },
+      {
+        id: 'typingPredictionFx.beamSpread',
+        label: tx('typingPredictionFx.beamSpread.title', '光锥扩散'),
+        description: tx('typingPredictionFx.beamSpread.desc', ''),
+        sectionTitle,
+        page: 'settings',
+        subpage: 'appearance',
+        targetId: 'ag-tfx-row-beam-spread',
+        expandTarget: 'tfx-advanced',
+        keywords: ['beam spread', '光锥扩散', '扩散角度']
+      },
+      {
+        id: 'typingPredictionFx.beamAlpha',
+        label: tx('typingPredictionFx.beamAlpha.title', '光束亮度'),
+        description: tx('typingPredictionFx.beamAlpha.desc', ''),
+        sectionTitle,
+        page: 'settings',
+        subpage: 'appearance',
+        targetId: 'ag-tfx-row-beam-alpha',
+        expandTarget: 'tfx-advanced',
+        keywords: ['beam alpha', 'beam brightness', '光束亮度', '亮度']
+      },
+      {
+        id: 'typingPredictionFx.particleDensity',
+        label: tx('typingPredictionFx.particleDensity.title', '星尘密度'),
+        description: tx('typingPredictionFx.particleDensity.desc', ''),
+        sectionTitle,
+        page: 'settings',
+        subpage: 'appearance',
+        targetId: 'ag-tfx-row-particle-density',
+        expandTarget: 'tfx-advanced',
+        keywords: ['particle density', 'stardust', '星尘密度', '粒子']
+      },
+      {
+        id: 'typingPredictionFx.ghostOpacity',
+        label: tx('typingPredictionFx.ghostOpacity.title', '预测字不透明度'),
+        description: tx('typingPredictionFx.ghostOpacity.desc', ''),
+        sectionTitle,
+        page: 'settings',
+        subpage: 'appearance',
+        targetId: 'ag-tfx-row-ghost-opacity',
+        expandTarget: 'tfx-advanced',
+        keywords: ['ghost opacity', 'prediction opacity', '预测字不透明度', '透明度']
+      },
+      {
+        id: 'typingPredictionFx.acceptSweep',
+        label: tx('typingPredictionFx.acceptSweep.title', '采纳扫光动效'),
+        description: tx('typingPredictionFx.acceptSweep.desc', ''),
+        sectionTitle,
+        page: 'settings',
+        subpage: 'appearance',
+        targetId: 'ag-tfx-row-accept-sweep',
+        expandTarget: 'tfx-advanced',
+        keywords: ['accept sweep', 'tab accept', '晶化扫光', '采纳扫光']
+      },
+      {
+        id: 'typingPredictionFx.reset',
+        label: tx('typingPredictionFx.reset.title', '恢复默认参数'),
+        description: tx('typingPredictionFx.reset.desc', ''),
+        sectionTitle,
+        page: 'settings',
+        subpage: 'appearance',
+        targetId: 'ag-tfx-row-reset',
+        expandTarget: 'tfx-advanced',
+        keywords: ['reset typing prediction', '恢复默认', '重置打字预测']
+      }
+    ];
+  }
+
+  const exportedApi = Object.freeze({
+    TYPING_PREDICTION_FX_STYLE_TAG_ID,
+    TYPING_PREDICTION_FX_STORAGE_KEY,
+    TYPING_PREDICTION_FX_IDLE_EPSILON,
+    TYPING_PREDICTION_FX_IME_GRACE_MS,
+    TYPING_PREDICTION_FX_DEFAULTS,
+    TYPING_PREDICTION_FX_BOUNDS,
+    TYPING_PREDICTION_FX_PALETTES,
+    TYPING_PREDICTION_FX_I18N,
+    VALID_TRIGGER_MODES,
+    VALID_PALETTE_IDS,
+    PALETTE_CATEGORIES,
+    normalizeTypingPredictionFxConfig,
+    createDefaultTypingPredictionFxConfig,
+    resolveTypingPredictionPalette,
+    discoverTypingEditors,
+    measureCaretInEditor,
+    detectNativePrediction,
+    createTypingPredictionFxController,
+    buildTypingPredictionSettingsCss,
+    buildTypingPredictionSettingsHtml,
+    initTypingPredictionSettings,
+    renderTypingPredictionSettings,
+    buildTypingPredictionSearchEntries
+  });
+
+  if (rootScope && typeof rootScope === 'object') {
+    rootScope.AGTypingPredictionFx = exportedApi;
+  }
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = exportedApi;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));

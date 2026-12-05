@@ -91,11 +91,17 @@ function buildRenderer(options = {}) {
   const hostSettings = readVerifiedRendererSource(effSrcDir, 'host-settings.js').trim();
   const effComposerGlowDir = fs.existsSync(path.join(effSrcDir, 'composer-glow.js')) ? effSrcDir : srcDir;
   const composerGlow = readVerifiedRendererSource(effComposerGlowDir, 'composer-glow.js').trim();
+  const effTypingPredictionFxDir = fs.existsSync(path.join(effSrcDir, 'typing-prediction-fx.js')) ? effSrcDir : srcDir;
+  const typingPredictionFx = readVerifiedRendererSource(effTypingPredictionFxDir, 'typing-prediction-fx.js').trim();
+  const effDynamicBgDir = fs.existsSync(path.join(effSrcDir, 'dynamic-bg.js')) ? effSrcDir : srcDir;
+  const dynamicBg = readVerifiedRendererSource(effDynamicBgDir, 'dynamic-bg.js').trim();
   const effSidebarAccountDir = fs.existsSync(path.join(effSrcDir, 'sidebar-account.js')) ? effSrcDir : srcDir;
   const sidebarAccount = readVerifiedRendererSource(effSidebarAccountDir, 'sidebar-account.js').trim();
   if (!contextSettingsUi) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effSrcDir, 'context-settings-ui.js'));
   if (!hostSettings) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effSrcDir, 'host-settings.js'));
   if (!composerGlow) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effComposerGlowDir, 'composer-glow.js'));
+  if (!typingPredictionFx) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effTypingPredictionFxDir, 'typing-prediction-fx.js'));
+  if (!dynamicBg) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effDynamicBgDir, 'dynamic-bg.js'));
   if (!sidebarAccount) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effSrcDir, 'sidebar-account.js'));
   const trendPulse = readVerifiedRendererSource(effSrcDir, 'trend-pulse.js').trim();
   const contextInspector = readVerifiedRendererSource(effSrcDir, 'context-inspector.js').trim();  const executionTrace = readVerifiedRendererSource(effSrcDir, 'execution-trace.js').trim();
@@ -127,10 +133,19 @@ function buildRenderer(options = {}) {
   const dailyUsageCompare = readOptionalRendererModule('daily-usage-compare.js');
   const statusPill = readOptionalRendererModule('status-pill.js');
   const orbPositioning = readOptionalRendererModule('orb-positioning.js');
+  const modelSpeedCompare = readOptionalRendererModule('model-speed-compare.js');
   const insightsAndViews = readOptionalRendererModule('insights-and-views.js');
   const turnBranch = readOptionalRendererModule('turn-branch.js');
+  const rightPaneSession = readOptionalRendererModule('right-pane-session.js');
   const ctxBreakdown = readOptionalRendererModule('ctx-breakdown.js');
+  const planPageRedesign = readOptionalRendererModule('plan-page-redesign.js');
   const uiFeedback = readOptionalRendererModule('ui-feedback.js');
+  const sidebarQuickPin = readOptionalRendererModule('sidebar-quick-pin.js');
+  const typingPredictor = readOptionalRendererModule('typing-predictor.js');
+  const sessionExport = readOptionalRendererModule('session-export.js');
+  const contextMenuHub = readOptionalRendererModule('context-menu-hub.js');
+  const sidebarStatus = readOptionalRendererModule('sidebar-status.js');
+  const pluginGate = readOptionalRendererModule('plugin-gate.js');
   let mainTemplate = readVerifiedRendererSource(effSrcDir, 'main.js');
   if (!mainTemplate.trim()) throw new Error('Renderer entry point is empty: ' + path.join(effSrcDir, 'main.js'));
   const hostTransportDir = fs.existsSync(path.join(effSrcDir, 'host-transport.js')) ? effSrcDir : srcDir;
@@ -163,17 +178,26 @@ function buildRenderer(options = {}) {
   let output = mainTemplate
     .replace('  /* @INSERT_STYLES_AND_TEMPLATE */', () => domString)
     .replace('  /* @INSERT_UI_FEEDBACK_MODULE */', () => uiFeedback)
+    .replace('  /* @INSERT_PLUGIN_GATE_MODULE */', () => pluginGate)
     .replace('  /* @INSERT_HOST_TRANSPORT_MODULE */', () => hostTransport)
     .replace('  /* @INSERT_I18N_MODULE */', () => i18n)
     .replace('  /* @INSERT_BUDGET_ENGINE_MODULE */', () => budgetEngine)
     .replace('  /* @INSERT_COLORS_MODULE */', () => colors)
     .replace('  /* @INSERT_DROPDOWN_MODULE */', () => dropdown)
+    .replace('  /* @INSERT_PLAN_PAGE_REDESIGN_MODULE */', () => planPageRedesign)
     .replace('  /* @INSERT_DASHBOARD_GRID_MODULE */', () => dashboardGrid)
     .replace('  /* @INSERT_NEXT_PROMPT_MODULE */', () => nextPrompt)
     .replace('  /* @INSERT_CONTEXT_SETTINGS_UI_MODULE */', () => contextSettingsUi)
     .replace('  /* @INSERT_HOST_SETTINGS_MODULE */', () => hostSettings)
     .replace('  /* @INSERT_COMPOSER_GLOW_MODULE */', () => composerGlow)
+    .replace('  /* @INSERT_TYPING_PREDICTION_FX_MODULE */', () => typingPredictionFx)
+    .replace('  /* @INSERT_TYPING_PREDICTOR_MODULE */', () => typingPredictor)
+    .replace('  /* @INSERT_DYNAMIC_BG_MODULE */', () => dynamicBg)
     .replace('  /* @INSERT_SIDEBAR_ACCOUNT_MODULE */', () => sidebarAccount)
+    .replace('  /* @INSERT_SIDEBAR_QUICK_PIN_MODULE */', () => sidebarQuickPin)
+    .replace('  /* @INSERT_SESSION_EXPORT_MODULE */', () => sessionExport)
+    .replace('  /* @INSERT_CONTEXT_MENU_HUB_MODULE */', () => contextMenuHub)
+    .replace('  /* @INSERT_SIDEBAR_STATUS_MODULE */', () => sidebarStatus)
     .replace('  /* @INSERT_TREND_PULSE_MODULE */', () => trendPulse)
     .replace('  /* @INSERT_CTX_BREAKDOWN_MODULE */', () => ctxBreakdown)
     .replace('  /* @INSERT_CONTEXT_INSPECTOR_MODULE */', () => contextInspector)
@@ -196,8 +220,10 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_STATUS_PILL_MODULE */', () => statusPill)
     .replace('  /* @INSERT_DAILY_USAGE_COMPARE_MODULE */', () => dailyUsageCompare)
     .replace('  /* @INSERT_ORB_POSITIONING_MODULE */', () => orbPositioning)
+    .replace('  /* @INSERT_MODEL_SPEED_COMPARE_MODULE */', () => modelSpeedCompare)
     .replace('  /* @INSERT_INSIGHTS_AND_VIEWS_MODULE */', () => insightsAndViews)
     .replace('  /* @INSERT_TURN_BRANCH_MODULE */', () => turnBranch)
+    .replace('  /* @INSERT_RIGHT_PANE_SESSION_MODULE */', () => rightPaneSession)
     .replace('  /* @INSERT_HEATMAP_MODULE */', () => heatmap)
     .replace('__AG_ANTIGRAVITY_COLOR_SVG_DATA_URI__', () => antigravitySvgDataUri);
 

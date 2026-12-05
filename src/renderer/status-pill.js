@@ -351,6 +351,38 @@ const AGStatusPill = (function () {
     .ag-status-pill-scope[data-status="blocked"] .ag-status-pill-face-blocked { opacity: 1; }
   `;
 
+  const STATUS_STORAGE_KEY = 'ag_session_status_map_v1';
+
+  const SHARED_STATUS_ANIMATION_CSS = `
+    .ag-status-pill-scope[data-animated="true"][data-status="draft"] .ag-status-pill-ring-dashed { animation: ag-status-pill-spin-slow 16s linear infinite; }
+    .ag-status-pill-scope[data-animated="true"][data-status="todo"] .ag-status-pill-eye-left,
+    .ag-status-pill-scope[data-animated="true"][data-status="todo"] .ag-status-pill-eye-right { animation: ag-status-pill-blink 4.2s ease-in-out infinite; }
+    .ag-status-pill-scope[data-animated="true"][data-status="in_progress"] .ag-status-pill-progress-group { animation: ag-status-pill-spin-medium 3.4s linear infinite; }
+    .ag-status-pill-scope[data-animated="true"][data-status="in_review"] .ag-status-pill-review-eyes { animation: ag-status-pill-curious-look 3.2s ease-in-out infinite; }
+    .ag-status-pill-scope[data-animated="true"][data-status="completed"] .ag-status-pill-face-completed { animation: ag-status-pill-happy-bob 2.6s ease-in-out infinite; }
+    .ag-status-pill-scope[data-animated="true"][data-status="shipped"] .ag-status-pill-face-shipped { animation: ag-status-pill-heart-pulse 2.2s ease-in-out infinite; }
+    .ag-status-pill-scope[data-animated="true"][data-status="paused"] .ag-status-pill-svg { animation: ag-status-pill-breathe 3.6s ease-in-out infinite; }
+    @keyframes ag-status-pill-spin-slow { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes ag-status-pill-spin-medium { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes ag-status-pill-blink { 0%, 44%, 50%, 100% { transform: scaleY(1); } 47% { transform: scaleY(0.15); } }
+    @keyframes ag-status-pill-curious-look {
+      0%, 100% { transform: translate(0, 0); }
+      30%, 48% { transform: translate(0.9px, -0.4px); }
+      68%, 82% { transform: translate(-0.8px, 0.2px); }
+    }
+    @keyframes ag-status-pill-happy-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.9px); } }
+    @keyframes ag-status-pill-heart-pulse { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.07); } 70% { transform: scale(0.98); } }
+    @keyframes ag-status-pill-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(0.96); } }
+    .ag-status-pill-scope[data-page-hidden="true"] *,
+    .ag-status-pill-scope[data-page-hidden="true"] *::before,
+    .ag-status-pill-scope[data-page-hidden="true"] *::after {
+      animation-play-state: paused !important;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ag-status-pill-scope *, .ag-status-pill-scope *::before, .ag-status-pill-scope *::after { animation: none !important; }
+    }
+  `;
+
   const PILL_CSS = `
     :host {
       all: initial;
@@ -454,14 +486,7 @@ const AGStatusPill = (function () {
     .ag-status-pill-host[data-animated="true"][data-status="blocked"].ag-status-pill-is-morphing .ag-status-pill-svg {
       animation: ag-status-pill-blocked-shake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
     }
-    .ag-status-pill-host[data-animated="true"][data-status="draft"] .ag-status-pill-ring-dashed { animation: ag-status-pill-spin-slow 16s linear infinite; }
-    .ag-status-pill-host[data-animated="true"][data-status="todo"] .ag-status-pill-eye-left,
-    .ag-status-pill-host[data-animated="true"][data-status="todo"] .ag-status-pill-eye-right { animation: ag-status-pill-blink 4.2s ease-in-out infinite; }
-    .ag-status-pill-host[data-animated="true"][data-status="in_progress"] .ag-status-pill-progress-group { animation: ag-status-pill-spin-medium 3.4s linear infinite; }
-    .ag-status-pill-host[data-animated="true"][data-status="in_review"] .ag-status-pill-review-eyes { animation: ag-status-pill-curious-look 3.2s ease-in-out infinite; }
-    .ag-status-pill-host[data-animated="true"][data-status="completed"] .ag-status-pill-face-completed { animation: ag-status-pill-happy-bob 2.6s ease-in-out infinite; }
-    .ag-status-pill-host[data-animated="true"][data-status="shipped"] .ag-status-pill-face-shipped { animation: ag-status-pill-heart-pulse 2.2s ease-in-out infinite; }
-    .ag-status-pill-host[data-animated="true"][data-status="paused"] .ag-status-pill-svg { animation: ag-status-pill-breathe 3.6s ease-in-out infinite; }
+    ${SHARED_STATUS_ANIMATION_CSS}
     @keyframes ag-status-pill-label-in {
       0% { opacity: 0; transform: translateY(4px); filter: blur(2px); }
       100% { opacity: 1; transform: translateY(0); filter: blur(0); }
@@ -478,17 +503,6 @@ const AGStatusPill = (function () {
       60% { transform: translateX(-1.5px); }
       80% { transform: translateX(1px); }
     }
-    @keyframes ag-status-pill-spin-slow { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-    @keyframes ag-status-pill-spin-medium { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-    @keyframes ag-status-pill-blink { 0%, 44%, 50%, 100% { transform: scaleY(1); } 47% { transform: scaleY(0.15); } }
-    @keyframes ag-status-pill-curious-look {
-      0%, 100% { transform: translate(0, 0); }
-      30%, 48% { transform: translate(0.9px, -0.4px); }
-      68%, 82% { transform: translate(-0.8px, 0.2px); }
-    }
-    @keyframes ag-status-pill-happy-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.9px); } }
-    @keyframes ag-status-pill-heart-pulse { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.07); } 70% { transform: scale(0.98); } }
-    @keyframes ag-status-pill-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(0.96); } }
     .ag-status-pill-host[data-page-hidden="true"] *,
     .ag-status-pill-host[data-page-hidden="true"] *::before,
     .ag-status-pill-host[data-page-hidden="true"] *::after {
@@ -1106,7 +1120,12 @@ const AGStatusPill = (function () {
   return {
     STATUS_ORDER,
     STATUS_LABELS,
+    STATUS_STORAGE_KEY,
     UI_COPY,
+    SHARED_STATUS_TOKEN_CSS,
+    SHARED_STATUS_ANIMATION_CSS,
+    buildFaceSvgInner,
+    getPillUiCopy,
     resolvePillLang,
     normalizeStatus,
     getStatusLabel,

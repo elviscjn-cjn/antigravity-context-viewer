@@ -1,0 +1,1314 @@
+/* global __AG_LOCALIZE_DICT__ */
+/**
+ * 右栏会话详情模块
+ * 负责当前会话上下文指标归口、同口径相邻轮次变化计算、缓存读取独立展示、
+ * 原生消息可靠关联跳转、以及客户端内置上下文浮层打开右栏的轻量入口桥接。
+ */
+(function (rootFactory) {
+  const api = rootFactory();
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+  if (typeof globalThis !== 'undefined') {
+    globalThis.__AGRightPaneSession = api;
+  }
+})(function () {
+  'use strict';
+
+  const RIGHT_PANE_SESSION_I18N = {
+    'zh-CN': {
+      sectionTitle: '本轮变化与消息定位',
+      sessionLabel: '当前会话',
+      untitledSession: '未命名会话',
+      noActiveSession: '等待进入会话',
+      modelLabel: '模型',
+      usedLabel: '已用量',
+      limitLabel: '窗口上限',
+      remainingLabel: '剩余量',
+      cacheReadLabel: '缓存读取',
+      latestDeltaLabel: '最近一轮变化',
+      recentTurnsTitle: '近期相邻轮次',
+      sourceReported: '宿主报告值',
+      sourceEstimated: '估算值',
+      sourceUnavailable: '无样本',
+      limitSourceHost: '宿主窗口',
+      limitSourcePref: '预设上限',
+      deltaCompactionDrop: '精简回落',
+      deltaFlat: '无变化',
+      reasonNoSample: '暂无请求样本',
+      reasonFirstTurn: '首轮记录，暂无上一轮可比',
+      reasonSessionChanged: '跨会话记录，不参与差值计算',
+      reasonModelSwitched: '模型已切换，不参与差值计算',
+      reasonWindowChanged: '窗口上限已变化，不参与差值计算',
+      reasonSourceMismatch: '统计口径不一致，不参与差值计算',
+      reasonMissingTokens: '缺少有效用量数值，无法计算差值',
+      jumpBtn: '跳到消息',
+      jumpUnavailableBtn: '无法定位',
+      jumpReasonNoRecord: '当前暂无可关联的请求记录',
+      jumpReasonSubagent: '子代理调用不对应主消息流',
+      jumpReasonSessionMismatch: '记录不属于当前打开的会话',
+      jumpReasonMissingStep: '当前记录缺少步骤索引，无法定位',
+      jumpReasonNotInDom: '主消息区未找到对应步骤，可能尚未展开或已被清理',
+      jumpSuccess: '已定位并高亮步骤 {step}',
+      jumpLoadingOlder: '正在展开较早消息…',
+      stepPrefix: '步骤 {step}',
+      stepUnknown: '未标注步骤',
+      cacheNone: '无缓存读取',
+      nativeEntryBtn: '在右栏打开会话详情',
+      nativeEntryAria: '在右侧栏打开 Context Meter 会话详情',
+      emptyTurnsHint: '当前会话暂无可对比的相邻请求记录',
+      exportBtn: '导出会话',
+      exportTitle: '导出当前会话记录'
+    },
+    'zh-TW': {
+      sectionTitle: '本輪變化與訊息定位',
+      sessionLabel: '目前工作階段',
+      untitledSession: '未命名工作階段',
+      noActiveSession: '等待進入工作階段',
+      modelLabel: '模型',
+      usedLabel: '已用量',
+      limitLabel: '視窗上限',
+      remainingLabel: '剩餘量',
+      cacheReadLabel: '快取讀取',
+      latestDeltaLabel: '最近一輪變化',
+      recentTurnsTitle: '近期相鄰輪次',
+      sourceReported: '宿主報告值',
+      sourceEstimated: '估算值',
+      sourceUnavailable: '無樣本',
+      limitSourceHost: '宿主視窗',
+      limitSourcePref: '預設上限',
+      deltaCompactionDrop: '精簡回落',
+      deltaFlat: '無變化',
+      reasonNoSample: '暫無請求樣本',
+      reasonFirstTurn: '首輪記錄，暫無上一輪可比',
+      reasonSessionChanged: '跨工作階段記錄，不參與差值計算',
+      reasonModelSwitched: '模型已切換，不參與差值計算',
+      reasonWindowChanged: '視窗上限已變化，不參與差值計算',
+      reasonSourceMismatch: '統計口徑不一致，不參與差值計算',
+      reasonMissingTokens: '缺少有效用量數值，無法計算差值',
+      jumpBtn: '跳到訊息',
+      jumpUnavailableBtn: '無法定位',
+      jumpReasonNoRecord: '目前暫無可關聯的請求記錄',
+      jumpReasonSubagent: '子代理呼叫不對應主訊息流',
+      jumpReasonSessionMismatch: '記錄不屬於目前開啟的工作階段',
+      jumpReasonMissingStep: '目前記錄缺少步驟索引，無法定位',
+      jumpReasonNotInDom: '主訊息區未找到對應步驟，可能尚未展開或已被清理',
+      jumpSuccess: '已定位並醒目標示步驟 {step}',
+      jumpLoadingOlder: '正在展開較早訊息…',
+      stepPrefix: '步驟 {step}',
+      stepUnknown: '未標註步驟',
+      cacheNone: '無快取讀取',
+      nativeEntryBtn: '在右欄開啟工作階段詳情',
+      nativeEntryAria: '在右側欄開啟 Context Meter 工作階段詳情',
+      emptyTurnsHint: '目前工作階段暫無可對比的相鄰請求記錄',
+      exportBtn: '匯出工作階段',
+      exportTitle: '匯出目前工作階段記錄'
+    },
+    en: {
+      sectionTitle: 'Turn Delta & Message Jump',
+      sessionLabel: 'Session',
+      untitledSession: 'Untitled session',
+      noActiveSession: 'No active session',
+      modelLabel: 'Model',
+      usedLabel: 'Used',
+      limitLabel: 'Limit',
+      remainingLabel: 'Remaining',
+      cacheReadLabel: 'Cache read',
+      latestDeltaLabel: 'Latest turn change',
+      recentTurnsTitle: 'Recent adjacent turns',
+      sourceReported: 'Host reported',
+      sourceEstimated: 'Estimated',
+      sourceUnavailable: 'No sample',
+      limitSourceHost: 'Host window',
+      limitSourcePref: 'Configured cap',
+      deltaCompactionDrop: 'Compacted drop',
+      deltaFlat: 'No change',
+      reasonNoSample: 'No request samples yet',
+      reasonFirstTurn: 'First turn, no prior baseline',
+      reasonSessionChanged: 'Different session, skipped delta',
+      reasonModelSwitched: 'Model switched, skipped delta',
+      reasonWindowChanged: 'Window limit changed, skipped delta',
+      reasonSourceMismatch: 'Metric source mismatch, skipped delta',
+      reasonMissingTokens: 'Missing token value, cannot compute delta',
+      jumpBtn: 'Jump to message',
+      jumpUnavailableBtn: 'Not locatable',
+      jumpReasonNoRecord: 'No request record available to locate',
+      jumpReasonSubagent: 'Subagent call is outside the main message stream',
+      jumpReasonSessionMismatch: 'Record belongs to another session',
+      jumpReasonMissingStep: 'Missing step index for this record',
+      jumpReasonNotInDom: 'Step not found in main message view, may be collapsed or removed',
+      jumpSuccess: 'Located and highlighted step {step}',
+      jumpLoadingOlder: 'Loading older messages…',
+      stepPrefix: 'Step {step}',
+      stepUnknown: 'No step index',
+      cacheNone: 'No cache read',
+      nativeEntryBtn: 'Open session details in right pane',
+      nativeEntryAria: 'Open Context Meter session details in the right pane',
+      emptyTurnsHint: 'No adjacent request records to compare in this session yet',
+      exportBtn: 'Export',
+      exportTitle: 'Export current conversation'
+    }
+  };
+
+  function getRightPaneSessionCopy(lang) {
+    const raw = String(lang || 'zh-CN');
+    const norm = (raw === 'en' || raw === 'zh-TW' || raw === 'zh-CN')
+      ? raw
+      : (raw.toLowerCase().startsWith('zh-tw') || raw.toLowerCase().startsWith('zh-hk') ? 'zh-TW' : (raw.toLowerCase().startsWith('zh') ? 'zh-CN' : raw));
+    if (typeof __AG_LOCALIZE_DICT__ === 'function') {
+      return __AG_LOCALIZE_DICT__(norm, RIGHT_PANE_SESSION_I18N, 'rightPaneSession');
+    }
+    return RIGHT_PANE_SESSION_I18N[norm] || RIGHT_PANE_SESSION_I18N.en;
+  }
+
+  function formatCopy(template, params) {
+    let out = String(template || '');
+    if (!params || typeof params !== 'object') return out;
+    for (const [k, v] of Object.entries(params)) {
+      out = out.split(`{${k}}`).join(String(v ?? ''));
+    }
+    return out;
+  }
+
+  function toFiniteNonNegNumber(val) {
+    if (val === null || val === undefined || val === '') return null;
+    const n = Number(val);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  }
+
+  function toPositiveNumber(val) {
+    const n = toFiniteNonNegNumber(val);
+    return n !== null && n > 0 ? n : null;
+  }
+
+  function toNonNegInt(val) {
+    if (val === null || val === undefined || val === '') return null;
+    const n = Number(val);
+    return Number.isInteger(n) && n >= 0 ? n : null;
+  }
+
+  function normalizeSessionId(val) {
+    const s = String(val || '').trim();
+    return s || null;
+  }
+
+  function formatShortSessionId(sessionId) {
+    const s = normalizeSessionId(sessionId);
+    if (!s) return '';
+    return s.length > 10 ? `${s.slice(0, 8)}…${s.slice(-4)}` : s;
+  }
+
+  function normalizeModelKey(rec) {
+    const raw = String(
+      rec?.modelLabel
+      || rec?.model
+      || rec?.modelKey
+      || rec?.modelExactId
+      || ''
+    ).trim();
+    if (!raw) return null;
+    // 去掉展示名尾部的思考档位后缀，避免同一模型在不同记录源（含/不含 modelExactId 或 effort）被误判为切模型
+    const base = raw.split(/\s*[·•]\s*/)[0].trim();
+    return (base || raw).toLowerCase().replace(/\s+/g, ' ');
+  }
+
+  function formatModelDisplay(rec, fallbackModel, fallbackEffort) {
+    const name = String(
+      rec?.modelLabel
+      || rec?.model
+      || rec?.modelExactId
+      || fallbackModel
+      || ''
+    ).trim();
+    const eff = String(rec?.effort || fallbackEffort || '').trim();
+    if (!name) return '—';
+    if (eff && !name.toLowerCase().includes(eff.toLowerCase())) {
+      return `${name} · ${eff}`;
+    }
+    return name;
+  }
+
+  function formatCompactTokens(val) {
+    if (val === null || val === undefined || !Number.isFinite(Number(val))) return '—';
+    const num = Number(val);
+    const abs = Math.abs(num);
+    const sign = num < 0 ? '-' : '';
+    if (abs >= 1e6) return `${sign}${(abs / 1e6).toFixed(abs >= 1e7 ? 1 : 2)}M`;
+    if (abs >= 1e3) return `${sign}${(abs / 1e3).toFixed(abs >= 1e5 ? 0 : 1)}K`;
+    return `${sign}${Math.round(abs).toLocaleString('en-US')}`;
+  }
+
+  function formatSignedDeltaTokens(delta) {
+    if (delta === null || delta === undefined || !Number.isFinite(Number(delta))) return '—';
+    const num = Number(delta);
+    if (num === 0) return '0';
+    return num > 0 ? `+${formatCompactTokens(num)}` : formatCompactTokens(num);
+  }
+
+  function formatRecordClock(ts) {
+    const n = Number(ts);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    try {
+      const d = new Date(n);
+      if (Number.isNaN(d.getTime())) return '';
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      const ss = String(d.getSeconds()).padStart(2, '0');
+      return `${hh}:${mm}:${ss}`;
+    } catch {
+      return '';
+    }
+  }
+
+  /**
+   * 标准化单条会话请求记录，明确区分宿主报告值、估算值与无样本，并将缓存读取量单独抽离。
+   */
+  function normalizeSessionTurnRecord(raw, defaults = {}) {
+    if (!raw || typeof raw !== 'object') return null;
+    const cascadeId = normalizeSessionId(raw.cascadeId || raw.sessionId || defaults.sessionId);
+    const stepIndex = toNonNegInt(raw.stepIndex);
+    const turnIndex = toNonNegInt(raw.turnIndex);
+    const tsRaw = raw.timestamp ?? (raw.created_at ? Date.parse(raw.created_at) : null);
+    const timestamp = Number.isFinite(Number(tsRaw)) && Number(tsRaw) > 0 ? Number(tsRaw) : null;
+    const modelKey = normalizeModelKey(raw);
+    const modelDisplay = formatModelDisplay(raw, defaults.model, defaults.effort);
+
+    const explicitBasis = String(raw.basis || raw.dataSource || raw.usedSource || '').trim().toLowerCase();
+    const markedEstimated = Boolean(
+      raw.isEstimated === true
+      || explicitBasis === 'estimated'
+      || explicitBasis === 'estimate'
+      || explicitBasis === 'local_estimate'
+    );
+    const markedReported = Boolean(
+      !markedEstimated && (
+        explicitBasis === 'reported'
+        || explicitBasis === 'host_reported'
+        || explicitBasis === 'server_usage'
+        || raw.hasInputCacheFields === true
+      )
+    );
+
+    const inp = toFiniteNonNegNumber(raw.inputTokens);
+    const cacheRead = toFiniteNonNegNumber(raw.cacheReadTokens ?? raw.cacheTokens);
+    const ctxDirect = toFiniteNonNegNumber(raw.contextWindowTokens ?? raw.actualTokens);
+    const estDirect = toFiniteNonNegNumber(raw.estimatedContextTokens ?? raw.estimateTokens ?? raw.postCompactEstimate ?? raw.estimate);
+
+    let usedTokens = null;
+    let basis = 'unavailable';
+
+    if (markedEstimated) {
+      usedTokens = estDirect ?? ctxDirect ?? (inp !== null || cacheRead !== null ? (inp || 0) + (cacheRead || 0) : null);
+      basis = usedTokens !== null ? 'estimated' : 'unavailable';
+    } else if (ctxDirect !== null) {
+      usedTokens = ctxDirect;
+      basis = 'reported';
+    } else if (markedReported && (inp !== null || cacheRead !== null)) {
+      usedTokens = (inp || 0) + (cacheRead || 0);
+      basis = 'reported';
+    } else if (inp !== null || cacheRead !== null) {
+      usedTokens = (inp || 0) + (cacheRead || 0);
+      basis = 'reported';
+    } else if (estDirect !== null) {
+      usedTokens = estDirect;
+      basis = 'estimated';
+    }
+
+    const cacheReadBasis = cacheRead !== null
+      ? (markedEstimated ? 'estimated' : 'reported')
+      : 'unavailable';
+
+    const ownWindow = toPositiveNumber(
+      raw.windowTokens
+      ?? raw.contextLimitTokens
+      ?? raw.serviceLimit
+      ?? raw.budgetTokens
+      ?? raw.limitTokens
+    );
+    const defaultModelKey = defaults.modelKey || (defaults.model ? String(defaults.model).trim().toLowerCase().replace(/\s+/g, ' ') : null);
+    const canInheritWindow = Boolean(
+      ownWindow === null
+      && toPositiveNumber(defaults.windowTokens) !== null
+      && (!modelKey || !defaultModelKey || modelKey === defaultModelKey)
+    );
+    const windowTokens = ownWindow ?? (canInheritWindow ? toPositiveNumber(defaults.windowTokens) : null);
+
+    return {
+      callId: String(raw.callId || raw.id || (stepIndex !== null ? `step:${stepIndex}` : `ts:${timestamp || 0}`)),
+      cascadeId,
+      stepIndex,
+      turnIndex,
+      timestamp,
+      createdAt: raw.created_at || (timestamp ? new Date(timestamp).toISOString() : null),
+      agentRole: raw.agentRole || null,
+      modelKey,
+      modelDisplay,
+      usedTokens,
+      basis,
+      inputTokens: inp,
+      cacheReadTokens: cacheRead,
+      cacheReadBasis,
+      outputTokens: toFiniteNonNegNumber(raw.outputTokens),
+      totalTokens: toFiniteNonNegNumber(raw.totalTokens),
+      windowTokens,
+      windowInherited: ownWindow === null && windowTokens !== null
+    };
+  }
+
+  /**
+   * 仅在同一会话、同一模型、同一模型窗口、同一统计口径下计算相邻两条记录的上下文变化。
+   * 允许压缩或精简后的负增长，并在不可比时明确返回原因码。
+   */
+  function compareAdjacentTurnRecords(prev, curr) {
+    if (!curr) {
+      return { comparable: false, delta: null, direction: 'none', isCompactionDrop: false, reasonCode: 'no_sample', basis: 'unavailable' };
+    }
+    if (curr.usedTokens === null || curr.basis === 'unavailable') {
+      return { comparable: false, delta: null, direction: 'none', isCompactionDrop: false, reasonCode: 'missing_tokens', basis: 'unavailable' };
+    }
+    if (!prev) {
+      return { comparable: false, delta: null, direction: 'none', isCompactionDrop: false, reasonCode: 'first_turn', basis: curr.basis };
+    }
+    if (prev.usedTokens === null || prev.basis === 'unavailable') {
+      return { comparable: false, delta: null, direction: 'none', isCompactionDrop: false, reasonCode: 'missing_tokens', basis: curr.basis };
+    }
+    if (prev.cascadeId && curr.cascadeId && prev.cascadeId !== curr.cascadeId) {
+      return { comparable: false, delta: null, direction: 'none', isCompactionDrop: false, reasonCode: 'session_changed', basis: curr.basis };
+    }
+    if (prev.modelKey && curr.modelKey && prev.modelKey !== curr.modelKey) {
+      return {
+        comparable: false,
+        delta: null,
+        direction: 'none',
+        isCompactionDrop: false,
+        reasonCode: 'model_switched',
+        basis: curr.basis,
+        prevModel: prev.modelDisplay,
+        currModel: curr.modelDisplay
+      };
+    }
+    if (prev.windowTokens !== null && curr.windowTokens !== null && prev.windowTokens !== curr.windowTokens) {
+      return {
+        comparable: false,
+        delta: null,
+        direction: 'none',
+        isCompactionDrop: false,
+        reasonCode: 'window_changed',
+        basis: curr.basis,
+        prevWindow: prev.windowTokens,
+        currWindow: curr.windowTokens
+      };
+    }
+    if (prev.basis !== curr.basis) {
+      return {
+        comparable: false,
+        delta: null,
+        direction: 'none',
+        isCompactionDrop: false,
+        reasonCode: 'source_mismatch',
+        basis: curr.basis,
+        prevBasis: prev.basis,
+        currBasis: curr.basis
+      };
+    }
+
+    const delta = curr.usedTokens - prev.usedTokens;
+    return {
+      comparable: true,
+      delta,
+      direction: delta > 0 ? 'up' : (delta < 0 ? 'down' : 'flat'),
+      isCompactionDrop: delta < 0,
+      reasonCode: null,
+      basis: curr.basis,
+      prevUsedTokens: prev.usedTokens,
+      currUsedTokens: curr.usedTokens,
+      prevStepIndex: prev.stepIndex,
+      currStepIndex: curr.stepIndex,
+      prevCallId: prev.callId,
+      currCallId: curr.callId
+    };
+  }
+
+  /**
+   * 判断一条请求记录是否具备与原生主消息流的可靠关联条件。
+   */
+  function assessMessageLinkability(record, activeSessionId) {
+    if (!record) {
+      return { linkable: false, reasonCode: 'no_record', stepIndex: null };
+    }
+    if (record.agentRole === 'subagent') {
+      return { linkable: false, reasonCode: 'subagent_record', stepIndex: null };
+    }
+    const normActive = normalizeSessionId(activeSessionId);
+    const normRec = normalizeSessionId(record.cascadeId);
+    if (normActive && normRec && normActive !== normRec) {
+      return { linkable: false, reasonCode: 'session_mismatch', stepIndex: null };
+    }
+    const stepIndex = toNonNegInt(record.stepIndex);
+    if (stepIndex === null) {
+      return { linkable: false, reasonCode: 'missing_step_index', stepIndex: null };
+    }
+    return {
+      linkable: true,
+      reasonCode: null,
+      stepIndex,
+      cascadeId: normRec || normActive || null
+    };
+  }
+
+  /**
+   * 汇总当前右栏会话首屏详情，包括概览指标、口径标注、独立缓存读取量与近期相邻轮次变化。
+   */
+  function computeRightPaneSessionDetail(input = {}) {
+    const sessionId = normalizeSessionId(input.sessionId || input.route || input.session?.id);
+    const sessionTitle = String(
+      input.sessionTitle
+      || input.session?.title
+      || input.timeline?.sessionTitle
+      || ''
+    ).trim();
+    const latest = input.latest || null;
+    const hostUsage = input.hostContextWindowUsage || null;
+    const hostUsageMatches = Boolean(
+      hostUsage
+      && (!hostUsage.cascadeId || !sessionId || normalizeSessionId(hostUsage.cascadeId) === sessionId)
+    );
+
+    const limitTokens = toPositiveNumber(
+      latest?.budget
+      ?? latest?.serviceLimit
+      ?? (hostUsageMatches ? hostUsage.limit : null)
+      ?? input.windowTokens
+    );
+    const limitSource = (
+      toPositiveNumber(latest?.serviceLimit) !== null
+      || (hostUsageMatches && toPositiveNumber(hostUsage?.limit) !== null)
+      || (toFiniteNonNegNumber(latest?.actual) !== null && toPositiveNumber(latest?.budget) !== null)
+    ) ? 'host_window' : (limitTokens !== null ? 'configured_cap' : 'unavailable');
+
+    const defaults = {
+      sessionId,
+      model: latest?.model || null,
+      effort: latest?.effort || null,
+      windowTokens: limitTokens
+    };
+
+    const rawCalls = Array.isArray(input.calls) ? input.calls : [];
+    const seen = new Set();
+    const orderedRecords = [];
+    for (const raw of rawCalls) {
+      if (!raw || raw.agentRole === 'subagent') continue;
+      const recCascade = normalizeSessionId(raw.cascadeId || raw.sessionId);
+      if (sessionId && recCascade && recCascade !== sessionId) continue;
+      const norm = normalizeSessionTurnRecord(raw, defaults);
+      if (!norm) continue;
+      const dedupeKey = `${norm.callId}|${norm.stepIndex ?? ''}|${norm.timestamp ?? ''}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+      orderedRecords.push(norm);
+    }
+
+    orderedRecords.sort((a, b) => {
+      const sa = a.stepIndex !== null ? a.stepIndex : Number.MAX_SAFE_INTEGER;
+      const sb = b.stepIndex !== null ? b.stepIndex : Number.MAX_SAFE_INTEGER;
+      if (sa !== sb) return sa - sb;
+      return (a.timestamp || 0) - (b.timestamp || 0);
+    });
+
+    const annotatedTurns = orderedRecords.map((rec, idx) => {
+      const prev = idx > 0 ? orderedRecords[idx - 1] : null;
+      const comparison = compareAdjacentTurnRecords(prev, rec);
+      const linkability = assessMessageLinkability(rec, sessionId);
+      return {
+        record: rec,
+        previousRecord: prev,
+        comparison,
+        linkability
+      };
+    });
+
+    let activeEntry = null;
+    if (input.activeCall) {
+      const targetId = String(input.activeCall.callId || input.activeCall.id || '');
+      const targetStep = toNonNegInt(input.activeCall.stepIndex);
+      activeEntry = annotatedTurns.find(item =>
+        (targetId && item.record.callId === targetId)
+        || (targetStep !== null && item.record.stepIndex === targetStep)
+      ) || null;
+    }
+    if (!activeEntry && annotatedTurns.length > 0) {
+      activeEntry = annotatedTurns[annotatedTurns.length - 1];
+    }
+
+    // 决定首屏已用量与统计口径：严格区分宿主报告值与估算值
+    let usedTokens = null;
+    let usedSource = 'unavailable';
+    if (activeEntry && activeEntry.record.usedTokens !== null && activeEntry.record.basis !== 'unavailable') {
+      usedTokens = activeEntry.record.usedTokens;
+      usedSource = activeEntry.record.basis;
+    } else if (toFiniteNonNegNumber(latest?.actual) !== null) {
+      usedTokens = toFiniteNonNegNumber(latest.actual);
+      usedSource = 'reported';
+    } else if (hostUsageMatches && toFiniteNonNegNumber(hostUsage?.used) !== null) {
+      usedTokens = toFiniteNonNegNumber(hostUsage.used);
+      usedSource = 'reported';
+    } else if (toFiniteNonNegNumber(latest?.postCompactEstimate) !== null) {
+      usedTokens = toFiniteNonNegNumber(latest.postCompactEstimate);
+      usedSource = 'estimated';
+    } else if (toFiniteNonNegNumber(latest?.estimate) !== null) {
+      usedTokens = toFiniteNonNegNumber(latest.estimate);
+      usedSource = 'estimated';
+    }
+
+    const effectiveLimit = activeEntry?.record?.windowTokens ?? limitTokens;
+    const remainingTokens = (usedTokens !== null && effectiveLimit !== null)
+      ? Math.max(0, effectiveLimit - usedTokens)
+      : null;
+    const usedPct = (usedTokens !== null && effectiveLimit !== null && effectiveLimit > 0)
+      ? (usedTokens / effectiveLimit) * 100
+      : null;
+
+    const cacheReadTokens = activeEntry?.record?.cacheReadTokens ?? null;
+    const cacheReadSource = activeEntry?.record?.cacheReadBasis || 'unavailable';
+
+    const latestComparison = activeEntry
+      ? activeEntry.comparison
+      : {
+        comparable: false,
+        delta: null,
+        direction: 'none',
+        isCompactionDrop: false,
+        reasonCode: usedTokens === null ? 'no_sample' : 'first_turn',
+        basis: usedSource
+      };
+
+    const latestLinkability = activeEntry
+      ? activeEntry.linkability
+      : { linkable: false, reasonCode: 'no_record', stepIndex: null };
+
+    const maxRecent = Number.isInteger(input.maxRecentTurns) && input.maxRecentTurns > 0
+      ? input.maxRecentTurns
+      : 4;
+    const recentTurns = annotatedTurns.slice(-maxRecent).reverse();
+
+    return {
+      sessionId,
+      shortSessionId: formatShortSessionId(sessionId),
+      sessionTitle,
+      modelDisplay: activeEntry?.record?.modelDisplay || formatModelDisplay(null, latest?.model, latest?.effort),
+      modelKey: activeEntry?.record?.modelKey || normalizeModelKey({ model: latest?.model }),
+      usedTokens,
+      usedSource,
+      limitTokens: effectiveLimit,
+      limitSource,
+      remainingTokens,
+      usedPct,
+      cacheReadTokens,
+      cacheReadSource,
+      latestRecord: activeEntry?.record || null,
+      previousRecord: activeEntry?.previousRecord || null,
+      latestComparison,
+      latestLinkability,
+      recentTurns,
+      totalTurns: annotatedTurns.length
+    };
+  }
+
+  function getReactFiberFromNode(node) {
+    if (!node || typeof node !== 'object') return null;
+    try {
+      const keys = Object.keys(node);
+      for (let i = 0; i < keys.length; i++) {
+        if (keys[i].startsWith('__reactFiber$')) return node[keys[i]];
+      }
+    } catch { }
+    return null;
+  }
+
+  function extractStepIdxFromStepObj(step) {
+    if (!step || typeof step !== 'object') return null;
+    const cand = step.metadata?.sourceTrajectoryStepInfo?.stepIndex
+      ?? step.stepIndex
+      ?? step.index;
+    return toNonNegInt(cand);
+  }
+
+  function isElementVisible(node) {
+    if (!node || node.hidden) return false;
+    try {
+      if (typeof node.getClientRects === 'function' && node.getClientRects().length === 0) return false;
+    } catch { }
+    return true;
+  }
+
+  function resolveActiveConversationContainer(doc, expectedSessionId) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return null;
+    const views = Array.from(doc.querySelectorAll('[data-testid="conversation-view"]'));
+    if (!views.length) return doc;
+    const normExp = normalizeSessionId(expectedSessionId);
+    if (normExp) {
+      const exact = views.find(v => {
+        const cid = normalizeSessionId(v.getAttribute?.('data-cascade-id') || v.getAttribute?.('data-session-id'));
+        return cid === normExp && isElementVisible(v);
+      }) || views.find(v => {
+        const cid = normalizeSessionId(v.getAttribute?.('data-cascade-id') || v.getAttribute?.('data-session-id'));
+        return cid === normExp;
+      });
+      if (exact) return exact;
+    }
+    return views.find(isElementVisible) || views[0];
+  }
+
+  function inspectElementStepMatch(el, targetStep, expectedSessionId) {
+    const attrStep = toNonNegInt(el.getAttribute?.('data-step-index') ?? el.getAttribute?.('data-ag-step-index'));
+    if (attrStep !== null && attrStep === targetStep) {
+      return { matched: true, exact: true, minStep: attrStep };
+    }
+    const fiber = getReactFiberFromNode(el);
+    if (!fiber) return { matched: false, minStep: null };
+
+    const normExp = normalizeSessionId(expectedSessionId);
+    let minStep = null;
+    let exactMatch = false;
+    let rangeMatch = false;
+    let sessionConflict = false;
+
+    let hops = 0;
+    for (let node = fiber; node && hops < 24; node = node.return, hops++) {
+      const props = node.memoizedProps;
+      if (!props || typeof props !== 'object') continue;
+      const cid = normalizeSessionId(
+        props.conversationId
+        || props.cascadeId
+        || props.value?.cascadeContext?.state?.agentStateProvider?.getState?.()?.conversationId
+      );
+      if (normExp && cid && cid !== normExp) {
+        sessionConflict = true;
+        break;
+      }
+
+      const directIdx = toNonNegInt(props.stepIndex ?? extractStepIdxFromStepObj(props.step));
+      if (directIdx !== null) {
+        if (minStep === null || directIdx < minStep) minStep = directIdx;
+        if (directIdx === targetStep) exactMatch = true;
+      }
+
+      if (Array.isArray(props.steps) && props.steps.length > 0) {
+        let localMin = null;
+        let localMax = null;
+        for (let i = 0; i < props.steps.length; i++) {
+          const idx = extractStepIdxFromStepObj(props.steps[i]);
+          if (idx === null) continue;
+          if (minStep === null || idx < minStep) minStep = idx;
+          if (localMin === null || idx < localMin) localMin = idx;
+          if (localMax === null || idx > localMax) localMax = idx;
+          if (idx === targetStep) exactMatch = true;
+        }
+        if (localMin !== null && localMax !== null && targetStep >= localMin && targetStep <= localMax) {
+          rangeMatch = true;
+        }
+      }
+      if (exactMatch) break;
+    }
+
+    if (sessionConflict) return { matched: false, minStep: null };
+    return { matched: exactMatch || rangeMatch, exact: exactMatch, minStep };
+  }
+
+  function findNativeMessageElementForStep(container, targetStep, expectedSessionId) {
+    if (!container || typeof container.querySelectorAll !== 'function') {
+      return { element: null, minRenderedStep: null };
+    }
+    let minRenderedStep = null;
+    const trackMin = (val) => {
+      if (val !== null && (minRenderedStep === null || val < minRenderedStep)) minRenderedStep = val;
+    };
+
+    const explicitAttr = container.querySelector?.(`[data-step-index="${targetStep}"], [data-ag-step-index="${targetStep}"]`);
+    if (explicitAttr) return { element: explicitAttr, minRenderedStep: targetStep };
+
+    const msgNodes = Array.from(container.querySelectorAll('[data-testid="agent-response"], [data-testid="user-message"]'));
+    let rangeFallback = null;
+    for (let i = 0; i < msgNodes.length; i++) {
+      const m = inspectElementStepMatch(msgNodes[i], targetStep, expectedSessionId);
+      trackMin(m.minStep);
+      if (m.matched && m.exact) return { element: msgNodes[i], minRenderedStep };
+      if (m.matched && !rangeFallback) rangeFallback = msgNodes[i];
+    }
+    if (rangeFallback) return { element: rangeFallback, minRenderedStep };
+
+    const toolbars = Array.from(container.querySelectorAll('[data-testid="cascade-system-message-toolbar"]'));
+    for (let i = 0; i < toolbars.length; i++) {
+      const tb = toolbars[i];
+      const m = inspectElementStepMatch(tb, targetStep, expectedSessionId);
+      trackMin(m.minStep);
+      if (m.matched) {
+        const parent = tb.parentElement;
+        const responsePeer = parent?.querySelector?.('[data-testid="agent-response"]')
+          || tb.previousElementSibling?.querySelector?.('[data-testid="agent-response"]')
+          || tb.previousElementSibling
+          || parent
+          || tb;
+        return { element: responsePeer, minRenderedStep };
+      }
+    }
+
+    return { element: null, minRenderedStep };
+  }
+
+  let activeFlashEl = null;
+  let activeFlashTimer = null;
+
+  function ensureNativeHighlightStyle(doc) {
+    if (!doc || !doc.head || typeof doc.getElementById !== 'function') return;
+    if (doc.getElementById('ag-rp-native-flash-style')) return;
+    const style = doc.createElement('style');
+    style.id = 'ag-rp-native-flash-style';
+    style.textContent = [
+      '@keyframes agRpMsgPulse {',
+      '  0% { box-shadow: 0 0 0 0 rgba(50, 116, 246, 0.55); background-color: rgba(50, 116, 246, 0.16); }',
+      '  35% { box-shadow: 0 0 0 4px rgba(50, 116, 246, 0.28); background-color: rgba(50, 116, 246, 0.12); }',
+      '  100% { box-shadow: 0 0 0 0 rgba(50, 116, 246, 0); background-color: transparent; }',
+      '}',
+      '.ag-rp-native-msg-flash {',
+      '  border-radius: 10px !important;',
+      '  outline: 2px solid rgba(50, 116, 246, 0.65) !important;',
+      '  outline-offset: 3px !important;',
+      '  animation: agRpMsgPulse 2.4s ease-out 1 !important;',
+      '}',
+      '@media (prefers-reduced-motion: reduce) {',
+      '  .ag-rp-native-msg-flash { animation: none !important; }',
+      '}'
+    ].join('\n');
+    doc.head.appendChild(style);
+  }
+
+  function applyNativeMessageHighlight(doc, el, stepIndex, durationMs = 2600) {
+    if (!el) return;
+    ensureNativeHighlightStyle(doc);
+    if (activeFlashTimer) {
+      clearTimeout(activeFlashTimer);
+      activeFlashTimer = null;
+    }
+    if (activeFlashEl && activeFlashEl !== el) {
+      try {
+        activeFlashEl.classList?.remove?.('ag-rp-native-msg-flash');
+        activeFlashEl.removeAttribute?.('data-ag-rp-flash-step');
+      } catch { }
+    }
+    activeFlashEl = el;
+    try {
+      el.classList?.remove?.('ag-rp-native-msg-flash');
+      el.setAttribute?.('data-ag-rp-flash-step', String(stepIndex));
+      el.classList?.add?.('ag-rp-native-msg-flash');
+    } catch { }
+    try {
+      if (typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    } catch {
+      try { el.scrollIntoView(); } catch { }
+    }
+    activeFlashTimer = setTimeout(() => {
+      try {
+        el.classList?.remove?.('ag-rp-native-msg-flash');
+        el.removeAttribute?.('data-ag-rp-flash-step');
+      } catch { }
+      if (activeFlashEl === el) activeFlashEl = null;
+      activeFlashTimer = null;
+    }, Math.max(400, Number(durationMs) || 2600));
+  }
+
+  function clearNativeMessageHighlight() {
+    if (activeFlashTimer) {
+      clearTimeout(activeFlashTimer);
+      activeFlashTimer = null;
+    }
+    if (activeFlashEl) {
+      try {
+        activeFlashEl.classList?.remove?.('ag-rp-native-msg-flash');
+        activeFlashEl.removeAttribute?.('data-ag-rp-flash-step');
+      } catch { }
+      activeFlashEl = null;
+    }
+  }
+
+  /**
+   * 将右栏记录安全跳转到主对话区的对应原生消息并高亮；无法定位时明确返回原因而不乱跳。
+   */
+  async function locateAndJumpToNativeMessage(record, opts = {}) {
+    const doc = opts.document || (typeof document !== 'undefined' ? document : null);
+    const activeSessionId = normalizeSessionId(opts.activeSessionId);
+    const link = assessMessageLinkability(record, activeSessionId);
+    if (!link.linkable) {
+      return { ok: false, reasonCode: link.reasonCode, stepIndex: null };
+    }
+    if (!doc) {
+      return { ok: false, reasonCode: 'message_not_in_dom', stepIndex: link.stepIndex };
+    }
+
+    const container = resolveActiveConversationContainer(doc, link.cascadeId || activeSessionId);
+    if (!container) {
+      return { ok: false, reasonCode: 'message_not_in_dom', stepIndex: link.stepIndex };
+    }
+
+    const maxOlderClicks = Number.isInteger(opts.maxLoadOlderAttempts) ? opts.maxLoadOlderAttempts : 3;
+    const waitMs = Number.isFinite(Number(opts.loadOlderWaitMs)) ? Number(opts.loadOlderWaitMs) : 260;
+
+    let hit = findNativeMessageElementForStep(container, link.stepIndex, link.cascadeId || activeSessionId);
+    let attempts = 0;
+    while (!hit.element && attempts < maxOlderClicks) {
+      const olderBtn = container.querySelector?.('[data-testid="load-older-messages-button"]');
+      if (!olderBtn || olderBtn.disabled) break;
+      if (hit.minRenderedStep !== null && link.stepIndex >= hit.minRenderedStep) break;
+      attempts++;
+      try { olderBtn.click(); } catch { break; }
+      await new Promise(r => setTimeout(r, waitMs));
+      hit = findNativeMessageElementForStep(container, link.stepIndex, link.cascadeId || activeSessionId);
+    }
+
+    if (!hit.element) {
+      return { ok: false, reasonCode: 'message_not_in_dom', stepIndex: link.stepIndex, loadOlderAttempts: attempts };
+    }
+
+    applyNativeMessageHighlight(doc, hit.element, link.stepIndex, opts.highlightDurationMs);
+    return {
+      ok: true,
+      reasonCode: null,
+      stepIndex: link.stepIndex,
+      element: hit.element,
+      loadOlderAttempts: attempts
+    };
+  }
+
+  function getDeltaReasonText(copy, comparison) {
+    if (!comparison) return copy.reasonNoSample;
+    switch (comparison.reasonCode) {
+      case 'no_sample': return copy.reasonNoSample;
+      case 'first_turn': return copy.reasonFirstTurn;
+      case 'session_changed': return copy.reasonSessionChanged;
+      case 'model_switched': return copy.reasonModelSwitched;
+      case 'window_changed': return copy.reasonWindowChanged;
+      case 'source_mismatch': return copy.reasonSourceMismatch;
+      case 'missing_tokens': return copy.reasonMissingTokens;
+      default: return copy.reasonMissingTokens;
+    }
+  }
+
+  function getSourceBadgeText(copy, basis) {
+    if (basis === 'reported') return copy.sourceReported;
+    if (basis === 'estimated') return copy.sourceEstimated;
+    return copy.sourceUnavailable;
+  }
+
+  function getJumpReasonText(copy, reasonCode) {
+    switch (reasonCode) {
+      case 'no_record': return copy.jumpReasonNoRecord;
+      case 'subagent_record': return copy.jumpReasonSubagent;
+      case 'session_mismatch': return copy.jumpReasonSessionMismatch;
+      case 'missing_step_index': return copy.jumpReasonMissingStep;
+      case 'message_not_in_dom': return copy.jumpReasonNotInDom;
+      default: return copy.jumpReasonNotInDom;
+    }
+  }
+
+  function buildRenderSignature(detail, lang, showRecentTurns) {
+    const turnsSig = showRecentTurns
+      ? (detail.recentTurns || []).map(it => [
+        it.record.callId,
+        it.record.stepIndex ?? '',
+        it.record.usedTokens ?? '',
+        it.record.basis,
+        it.record.cacheReadTokens ?? '',
+        it.comparison.comparable ? it.comparison.delta : it.comparison.reasonCode,
+        it.linkability.linkable ? '1' : it.linkability.reasonCode
+      ].join(':')).join('|')
+      : 'hidden';
+    return [
+      lang,
+      detail.sessionId || '',
+      detail.sessionTitle || '',
+      detail.modelDisplay || '',
+      detail.usedTokens ?? '',
+      detail.usedSource,
+      detail.limitTokens ?? '',
+      detail.limitSource,
+      detail.remainingTokens ?? '',
+      detail.cacheReadTokens ?? '',
+      detail.cacheReadSource,
+      detail.latestComparison.comparable ? detail.latestComparison.delta : detail.latestComparison.reasonCode,
+      detail.latestLinkability.linkable ? detail.latestLinkability.stepIndex : detail.latestLinkability.reasonCode,
+      turnsSig
+    ].join('||');
+  }
+
+  /**
+   * 渲染右栏首屏会话详情卡片，采用签名去重避免无变更重绘。
+   */
+  function renderRightPaneSessionCard(container, detail, opts = {}) {
+    if (!container || !detail) return { rendered: false, skipped: true };
+    const doc = opts.document || container.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    if (!doc) return { rendered: false, skipped: true };
+
+    const lang = opts.lang || 'zh-CN';
+    const showRecentTurns = opts.showRecentTurns !== false;
+    const sig = buildRenderSignature(detail, lang, showRecentTurns);
+    if (!opts.force && container.getAttribute?.('data-ag-rp-sig') === sig) {
+      return { rendered: false, skipped: true, signature: sig };
+    }
+    container.setAttribute?.('data-ag-rp-sig', sig);
+
+    const copy = getRightPaneSessionCopy(lang);
+    const makeEl = (tag, className, text) => {
+      const node = doc.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined && text !== null) node.textContent = String(text);
+      return node;
+    };
+
+    const card = makeEl('div', 'ag-rp-session-card');
+    card.setAttribute('data-ag-rp-session-id', detail.sessionId || '');
+    card.setAttribute('data-ag-rp-used-source', detail.usedSource);
+
+    // 顶部行：标题 + 会话标识 + 来源标签
+    const head = makeEl('div', 'ag-rp-head');
+    const titleWrap = makeEl('div', 'ag-rp-head-left');
+    titleWrap.appendChild(makeEl('span', 'ag-rp-section-title', copy.sectionTitle));
+    const sessText = detail.sessionTitle
+      ? (detail.shortSessionId ? `${detail.sessionTitle} · ${detail.shortSessionId}` : detail.sessionTitle)
+      : (detail.shortSessionId || copy.noActiveSession);
+    const sessChip = makeEl('span', 'ag-rp-session-chip', sessText);
+    sessChip.setAttribute('data-testid', 'ag-rp-session-id');
+    sessChip.title = detail.sessionId || sessText;
+    titleWrap.appendChild(sessChip);
+    head.appendChild(titleWrap);
+
+    const headRight = makeEl('div', 'ag-rp-head-right');
+    headRight.style.display = 'inline-flex';
+    headRight.style.alignItems = 'center';
+    headRight.style.gap = '6px';
+    headRight.style.flexShrink = '0';
+
+    if (detail.sessionId) {
+      const exportBtn = makeEl('button', 'ag-rp-jump-btn ag-rp-export-btn', copy.exportBtn || '导出会话');
+      exportBtn.type = 'button';
+      exportBtn.setAttribute('data-testid', 'ag-rp-export-session');
+      exportBtn.title = copy.exportTitle || copy.exportBtn || '导出会话';
+      exportBtn.addEventListener('click', () => {
+        if (typeof opts.onExportSession === 'function') {
+          opts.onExportSession({ sessionId: detail.sessionId, sessionTitle: detail.sessionTitle || '' });
+        } else if (typeof globalThis !== 'undefined' && typeof globalThis.AGSessionExport?.openExportModal === 'function') {
+          globalThis.AGSessionExport.openExportModal({ sessionId: detail.sessionId, sessionTitle: detail.sessionTitle || '' });
+        }
+      });
+      headRight.appendChild(exportBtn);
+    }
+
+    const srcBadge = makeEl('span', `ag-rp-source-badge is-${detail.usedSource}`, getSourceBadgeText(copy, detail.usedSource));
+    srcBadge.setAttribute('data-ag-rp-source', detail.usedSource);
+    headRight.appendChild(srcBadge);
+    head.appendChild(headRight);
+    card.appendChild(head);
+
+    // 首屏核心数值网格：已用量 / 上限 / 剩余量 / 缓存读取独立展示
+    const grid = makeEl('div', 'ag-rp-metrics-grid');
+    const addMetric = (label, value, sub, keyName) => {
+      const cell = makeEl('div', 'ag-rp-metric-cell');
+      cell.setAttribute('data-ag-rp-metric', keyName);
+      cell.appendChild(makeEl('div', 'ag-rp-metric-label', label));
+      cell.appendChild(makeEl('div', 'ag-rp-metric-val', value));
+      if (sub) cell.appendChild(makeEl('div', 'ag-rp-metric-sub', sub));
+      grid.appendChild(cell);
+    };
+
+    const pctStr = detail.usedPct !== null ? `${detail.usedPct.toFixed(1)}%` : getSourceBadgeText(copy, detail.usedSource);
+    addMetric(copy.usedLabel, formatCompactTokens(detail.usedTokens), `${getSourceBadgeText(copy, detail.usedSource)} · ${pctStr}`, 'used');
+    const limitSub = detail.limitSource === 'host_window'
+      ? copy.limitSourceHost
+      : (detail.limitSource === 'configured_cap' ? copy.limitSourcePref : copy.sourceUnavailable);
+    addMetric(copy.limitLabel, formatCompactTokens(detail.limitTokens), limitSub, 'limit');
+    addMetric(copy.remainingLabel, formatCompactTokens(detail.remainingTokens), detail.modelDisplay || '—', 'remaining');
+    const cacheVal = detail.cacheReadTokens !== null ? formatCompactTokens(detail.cacheReadTokens) : '—';
+    const cacheSub = detail.cacheReadTokens !== null
+      ? getSourceBadgeText(copy, detail.cacheReadSource)
+      : copy.cacheNone;
+    addMetric(copy.cacheReadLabel, cacheVal, cacheSub, 'cache-read');
+    card.appendChild(grid);
+
+    // 最近一轮变化摘要条 + 跳到对应消息按钮
+    const deltaBar = makeEl('div', 'ag-rp-delta-bar');
+    deltaBar.setAttribute('data-ag-rp-comparable', detail.latestComparison.comparable ? 'true' : 'false');
+    const deltaInfo = makeEl('div', 'ag-rp-delta-info');
+    deltaInfo.appendChild(makeEl('span', 'ag-rp-delta-label', copy.latestDeltaLabel));
+    if (detail.latestComparison.comparable) {
+      const valCls = detail.latestComparison.isCompactionDrop
+        ? 'ag-rp-delta-val is-drop'
+        : (detail.latestComparison.delta > 0 ? 'ag-rp-delta-val is-up' : 'ag-rp-delta-val is-flat');
+      const deltaTxt = detail.latestComparison.delta === 0
+        ? copy.deltaFlat
+        : (detail.latestComparison.isCompactionDrop
+          ? `${formatSignedDeltaTokens(detail.latestComparison.delta)} · ${copy.deltaCompactionDrop}`
+          : formatSignedDeltaTokens(detail.latestComparison.delta));
+      const valNode = makeEl('span', valCls, deltaTxt);
+      valNode.setAttribute('data-testid', 'ag-rp-latest-delta');
+      deltaInfo.appendChild(valNode);
+    } else {
+      const reasonNode = makeEl('span', 'ag-rp-delta-reason', getDeltaReasonText(copy, detail.latestComparison));
+      reasonNode.setAttribute('data-testid', 'ag-rp-latest-delta-reason');
+      reasonNode.setAttribute('data-reason-code', detail.latestComparison.reasonCode || 'unknown');
+      deltaInfo.appendChild(reasonNode);
+    }
+    deltaBar.appendChild(deltaInfo);
+
+    const feedbackBox = makeEl('div', 'ag-rp-jump-feedback');
+    feedbackBox.setAttribute('role', 'status');
+    feedbackBox.setAttribute('aria-live', 'polite');
+    feedbackBox.hidden = true;
+
+    const triggerJump = async (rec, linkInfo) => {
+      if (!linkInfo?.linkable) {
+        feedbackBox.hidden = false;
+        feedbackBox.className = 'ag-rp-jump-feedback is-warn';
+        feedbackBox.textContent = getJumpReasonText(copy, linkInfo?.reasonCode);
+        return;
+      }
+      const jumpFn = typeof opts.onJumpToMessage === 'function'
+        ? opts.onJumpToMessage
+        : (r) => locateAndJumpToNativeMessage(r, {
+          document: opts.hostDocument || (typeof document !== 'undefined' ? document : doc),
+          activeSessionId: detail.sessionId
+        });
+      const res = await jumpFn(rec, detail);
+      feedbackBox.hidden = false;
+      if (res && res.ok) {
+        feedbackBox.className = 'ag-rp-jump-feedback is-ok';
+        feedbackBox.textContent = formatCopy(copy.jumpSuccess, { step: res.stepIndex ?? linkInfo.stepIndex });
+      } else {
+        feedbackBox.className = 'ag-rp-jump-feedback is-warn';
+        feedbackBox.textContent = getJumpReasonText(copy, res?.reasonCode || 'message_not_in_dom');
+      }
+    };
+
+    const latestJumpBtn = makeEl(
+      'button',
+      `ag-rp-jump-btn${detail.latestLinkability.linkable ? '' : ' is-disabled'}`,
+      detail.latestLinkability.linkable ? copy.jumpBtn : copy.jumpUnavailableBtn
+    );
+    latestJumpBtn.type = 'button';
+    latestJumpBtn.setAttribute('data-testid', 'ag-rp-jump-latest');
+    latestJumpBtn.setAttribute('data-linkable', detail.latestLinkability.linkable ? 'true' : 'false');
+    if (!detail.latestLinkability.linkable) {
+      latestJumpBtn.title = getJumpReasonText(copy, detail.latestLinkability.reasonCode);
+    }
+    latestJumpBtn.addEventListener('click', () => {
+      void triggerJump(detail.latestRecord, detail.latestLinkability);
+    });
+    deltaBar.appendChild(latestJumpBtn);
+    card.appendChild(deltaBar);
+    card.appendChild(feedbackBox);
+
+    // 近期相邻轮次明细列表
+    if (showRecentTurns) {
+      const listWrap = makeEl('div', 'ag-rp-turns-wrap');
+      listWrap.appendChild(makeEl('div', 'ag-rp-turns-hdr', copy.recentTurnsTitle));
+      if (!detail.recentTurns || detail.recentTurns.length === 0) {
+        listWrap.appendChild(makeEl('div', 'ag-rp-turns-empty', copy.emptyTurnsHint));
+      } else {
+        const list = makeEl('div', 'ag-rp-turns-list');
+        for (const item of detail.recentTurns) {
+          const row = makeEl('div', 'ag-rp-turn-row');
+          row.setAttribute('data-call-id', item.record.callId);
+          if (item.record.stepIndex !== null) row.setAttribute('data-step-index', String(item.record.stepIndex));
+
+          const left = makeEl('div', 'ag-rp-turn-main');
+          const stepTxt = item.record.stepIndex !== null
+            ? formatCopy(copy.stepPrefix, { step: item.record.stepIndex })
+            : copy.stepUnknown;
+          const clock = formatRecordClock(item.record.timestamp);
+          const metaLine = makeEl('div', 'ag-rp-turn-meta');
+          metaLine.appendChild(makeEl('span', 'ag-rp-turn-step', clock ? `${stepTxt} · ${clock}` : stepTxt));
+          metaLine.appendChild(makeEl('span', `ag-rp-source-tag is-${item.record.basis}`, getSourceBadgeText(copy, item.record.basis)));
+          left.appendChild(metaLine);
+
+          const numsLine = makeEl('div', 'ag-rp-turn-nums');
+          numsLine.appendChild(makeEl('span', 'ag-rp-turn-used', `${copy.usedLabel} ${formatCompactTokens(item.record.usedTokens)}`));
+          if (item.comparison.comparable) {
+            const dCls = item.comparison.isCompactionDrop ? 'ag-rp-turn-delta is-drop' : (item.comparison.delta > 0 ? 'ag-rp-turn-delta is-up' : 'ag-rp-turn-delta is-flat');
+            const dTxt = item.comparison.delta === 0 ? copy.deltaFlat : formatSignedDeltaTokens(item.comparison.delta);
+            numsLine.appendChild(makeEl('span', dCls, dTxt));
+          } else {
+            numsLine.appendChild(makeEl('span', 'ag-rp-turn-reason', getDeltaReasonText(copy, item.comparison)));
+          }
+          if (item.record.cacheReadTokens !== null) {
+            numsLine.appendChild(makeEl('span', 'ag-rp-turn-cache', `${copy.cacheReadLabel} ${formatCompactTokens(item.record.cacheReadTokens)}`));
+          }
+          left.appendChild(numsLine);
+          row.appendChild(left);
+
+          const rowJump = makeEl(
+            'button',
+            `ag-rp-row-jump${item.linkability.linkable ? '' : ' is-disabled'}`,
+            item.linkability.linkable ? copy.jumpBtn : copy.jumpUnavailableBtn
+          );
+          rowJump.type = 'button';
+          rowJump.setAttribute('data-linkable', item.linkability.linkable ? 'true' : 'false');
+          if (!item.linkability.linkable) {
+            rowJump.title = getJumpReasonText(copy, item.linkability.reasonCode);
+          }
+          rowJump.addEventListener('click', () => {
+            void triggerJump(item.record, item.linkability);
+          });
+          row.appendChild(rowJump);
+          list.appendChild(row);
+        }
+        listWrap.appendChild(list);
+      }
+      card.appendChild(listWrap);
+    }
+
+    if (typeof container.replaceChildren === 'function') {
+      container.replaceChildren(card);
+    } else {
+      container.innerHTML = '';
+      container.appendChild(card);
+    }
+    return { rendered: true, skipped: false, signature: sig };
+  }
+
+  /**
+   * 轻量桥接 Antigravity 2.38.0 原生上下文浮层 [data-testid="context-usage-panel"]：
+   * 仅通过点击事件委托触发，不常驻全树 MutationObserver，避免拖慢拖拽重排。
+   */
+  function createNativeContextPopoverBridge(opts = {}) {
+    const doc = opts.document || (typeof document !== 'undefined' ? document : null);
+    let enabled = opts.enabled !== false;
+    let disposed = false;
+    const timers = new Set();
+
+    const clearTimers = () => {
+      for (const id of timers) clearTimeout(id);
+      timers.clear();
+    };
+
+    const removeInjectedButtons = () => {
+      if (!doc || typeof doc.querySelectorAll !== 'function') return;
+      doc.querySelectorAll('[data-ag-rp-native-entry="true"]').forEach(btn => {
+        try { btn.remove(); } catch { }
+      });
+    };
+
+    const mountEntryIntoPanel = () => {
+      if (disposed || !enabled || !doc || typeof doc.querySelector !== 'function') return false;
+      const panel = doc.querySelector('[data-testid="context-usage-panel"]');
+      if (!panel) return false;
+      const copy = getRightPaneSessionCopy(typeof opts.getLang === 'function' ? opts.getLang() : (opts.lang || 'zh-CN'));
+      let btn = panel.querySelector?.('[data-ag-rp-native-entry="true"]');
+      if (btn) {
+        btn.textContent = copy.nativeEntryBtn;
+        btn.setAttribute('aria-label', copy.nativeEntryAria);
+        return true;
+      }
+      btn = doc.createElement('button');
+      btn.type = 'button';
+      btn.setAttribute('data-ag-rp-native-entry', 'true');
+      btn.setAttribute('data-testid', 'ag-context-meter-native-popover-entry');
+      btn.setAttribute('aria-label', copy.nativeEntryAria);
+      btn.textContent = copy.nativeEntryBtn;
+      btn.style.cssText = [
+        'display:flex',
+        'align-items:center',
+        'justify-content:center',
+        'width:100%',
+        'margin-top:8px',
+        'padding:6px 10px',
+        'border-radius:8px',
+        'border:1px solid rgba(128,128,128,0.28)',
+        'background:rgba(50,116,246,0.12)',
+        'color:inherit',
+        'font-size:12px',
+        'font-weight:500',
+        'line-height:1.3',
+        'cursor:pointer'
+      ].join(';');
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        try {
+          const trigger = doc.querySelector('[data-testid="context-usage-indicator"]');
+          if (trigger && trigger.getAttribute('aria-expanded') === 'true') {
+            trigger.click();
+          }
+        } catch { }
+        try { opts.onOpenRightPane?.(); } catch { }
+      });
+      panel.appendChild(btn);
+      return true;
+    };
+
+    const scheduleMountAttempts = () => {
+      if (disposed || !enabled) return;
+      if (mountEntryIntoPanel()) return;
+      for (const delay of [30, 110, 260]) {
+        const tid = setTimeout(() => {
+          timers.delete(tid);
+          mountEntryIntoPanel();
+        }, delay);
+        timers.add(tid);
+      }
+    };
+
+    const onDocClick = (ev) => {
+      if (disposed || !enabled) return;
+      const target = ev?.target;
+      if (!target || typeof target.closest !== 'function') return;
+      if (target.closest('[data-testid="context-usage-indicator"]')) {
+        scheduleMountAttempts();
+      }
+    };
+
+    if (doc && typeof doc.addEventListener === 'function') {
+      doc.addEventListener('click', onDocClick, true);
+    }
+
+    return {
+      setEnabled(next) {
+        enabled = Boolean(next);
+        if (!enabled) {
+          clearTimers();
+          removeInjectedButtons();
+        } else {
+          mountEntryIntoPanel();
+        }
+      },
+      syncNow() {
+        if (!enabled || disposed) return false;
+        return mountEntryIntoPanel();
+      },
+      dispose() {
+        disposed = true;
+        clearTimers();
+        if (doc && typeof doc.removeEventListener === 'function') {
+          doc.removeEventListener('click', onDocClick, true);
+        }
+        removeInjectedButtons();
+      }
+    };
+  }
+
+  return {
+    RIGHT_PANE_SESSION_I18N,
+    getRightPaneSessionCopy,
+    normalizeSessionTurnRecord,
+    compareAdjacentTurnRecords,
+    assessMessageLinkability,
+    computeRightPaneSessionDetail,
+    findNativeMessageElementForStep,
+    locateAndJumpToNativeMessage,
+    clearNativeMessageHighlight,
+    renderRightPaneSessionCard,
+    createNativeContextPopoverBridge,
+    formatCompactTokens,
+    formatSignedDeltaTokens,
+    formatShortSessionId
+  };
+});

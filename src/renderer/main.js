@@ -110,8 +110,17 @@
         } catch { }
       });
       // 同步清理旧实例遗留的自有辅助容器与遮罩属性，防止热重载后残留 visibility:hidden 导致纯黑内容区
-      document.querySelectorAll('[data-om-aux-stage], [data-om-aux-fallback-host], #ag-aux-native-tab-wrap, [data-ag-composer-glow], #ag-composer-glow-styles').forEach(node => {
+      document.querySelectorAll('[data-om-aux-stage], [data-om-aux-fallback-host], #ag-aux-native-tab-wrap, [data-ag-composer-glow], #ag-composer-glow-styles, [data-ag-typing-fx], #ag-typing-fx-styles, [data-ag-dynamic-bg], #ag-dynamic-bg-styles, #ag-dynamic-bg-canvas').forEach(node => {
         try { node.remove?.(); } catch { }
+      });
+      document.documentElement?.classList?.remove?.('ag-dynbg-active', 'ag-dynbg-scope-canvas', 'ag-dynbg-scope-full', 'ag-dynbg-ambient-tint', 'ag-dynbg-translucent-bubbles');
+      document.documentElement?.style?.removeProperty?.('--ag-aurora-rgb');
+      document.documentElement?.style?.removeProperty?.('--ag-aurora-alpha');
+      document.querySelectorAll('[data-ag-dynbg-orig-logo="true"]').forEach(node => {
+        try {
+          if (node.style && node.style.display === 'none') node.style.display = '';
+          node.removeAttribute?.('data-ag-dynbg-orig-logo');
+        } catch { }
       });
       document.querySelectorAll('[data-ag-aux-native-occluded="true"]').forEach(node => {
         try { node.removeAttribute?.('data-ag-aux-native-occluded'); } catch { }
@@ -262,6 +271,50 @@
       return normalizeSessionStatusPillLang(saved);
     } catch { return 'auto'; }
   })();
+  let rightPaneNativePopoverEntry = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_right_pane_native_popover_entry') : null;
+      return saved === 'false' ? false : true;
+    } catch { return true; }
+  })();
+  let rightPaneShowRecentTurns = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_right_pane_show_recent_turns') : null;
+      return saved === 'false' ? false : true;
+    } catch { return true; }
+  })();
+  let sidebarStatusIconEnabled = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_sidebar_status_icon_enabled') : null;
+      return saved === 'false' ? false : true;
+    } catch { return true; }
+  })();
+  let sidebarStatusReserveSpace = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_sidebar_status_reserve_space') : null;
+      return saved === 'true';
+    } catch { return false; }
+  })();
+  let sidebarStatusFilterBarEnabled = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_sidebar_status_filter_bar_enabled') : null;
+      return saved === 'false' ? false : true;
+    } catch { return true; }
+  })();
+  let sidebarStatusRememberFilter = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_sidebar_status_remember_filter') : null;
+      return saved === 'true';
+    } catch { return false; }
+  })();
+  let fileLinkContextMenuEnabled = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_file_link_context_menu_enabled') : null;
+      return saved === 'false' ? false : true;
+    } catch { return true; }
+  })();
+  let rightPaneNativePopoverBridgeCtrl = null;
+  let lastComputedRightPaneSessionDetail = null;
   function readSessionStatusMap() {
     try {
       if (typeof localStorage === 'undefined') return {};
@@ -294,6 +347,18 @@
       ? AGStatusPill.normalizeStatus(raw)
       : (raw || 'draft');
   }
+  function notifySessionStatusChanged(sessionId, status) {
+    try {
+      if (typeof sidebarStatusCtrl !== 'undefined' && sidebarStatusCtrl) {
+        sidebarStatusCtrl.refresh();
+      }
+    } catch { }
+    try {
+      if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('ag-session-status-changed', { detail: { sessionId, status } }));
+      }
+    } catch { }
+  }
   function writeSessionStatusForId(sessionId, status) {
     const sid = String(sessionId || '').trim();
     if (!sid) return 'draft';
@@ -303,7 +368,19 @@
     const map = readSessionStatusMap();
     map[sid] = { status: clean, updatedAt: Date.now() };
     writeSessionStatusMap(map);
+    notifySessionStatusChanged(sid, clean);
     return clean;
+  }
+  function clearSessionStatusForId(sessionId) {
+    const sid = String(sessionId || '').trim();
+    if (!sid) return false;
+    const map = readSessionStatusMap();
+    if (Object.prototype.hasOwnProperty.call(map, sid)) {
+      delete map[sid];
+      writeSessionStatusMap(map);
+    }
+    notifySessionStatusChanged(sid, null);
+    return true;
   }
   let showComposerQuotaSummary = (() => {
     try {
@@ -1156,6 +1233,8 @@
 
   /* @INSERT_UI_FEEDBACK_MODULE */
 
+  /* @INSERT_PLUGIN_GATE_MODULE */
+
   try {
     if (typeof ensureUiFeedbackStyles === 'function') {
       ensureUiFeedbackStyles(document);
@@ -1360,6 +1439,12 @@
       }
       if (!targetNode && typeof composerGlowCtrl !== 'undefined' && composerGlowCtrl && typeof composerGlowCtrl.notifyThemeChange === 'function') {
         composerGlowCtrl.notifyThemeChange();
+      }
+      if (!targetNode && typeof typingPredictionFxCtrl !== 'undefined' && typingPredictionFxCtrl && typeof typingPredictionFxCtrl.notifyThemeChange === 'function') {
+        typingPredictionFxCtrl.notifyThemeChange();
+      }
+      if (!targetNode && typeof dynamicBgCtrl !== 'undefined' && dynamicBgCtrl && typeof dynamicBgCtrl.notifyThemeChange === 'function') {
+        dynamicBgCtrl.notifyThemeChange();
       }
       if (!targetNode && typeof hostSettingsCtrl !== 'undefined' && hostSettingsCtrl && typeof hostSettingsCtrl.getComposerGlowPageRoot === 'function') {
         const cgRoot = hostSettingsCtrl.getComposerGlowPageRoot();
@@ -11053,9 +11138,18 @@
       auxGlobalSidePanelPin = 'open';
       await ensureAuxSidebarExpanded({ timeoutMs: 1000 });
       setDockPosition('aux', { persist: false });
+      if (auxViewTab === 'browser') {
+        setAuxViewTab('plugin', { persist: false });
+      }
+      if (typeof nativeAuxTabCtrl?.activatePluginTab === 'function') {
+        nativeAuxTabCtrl.activatePluginTab();
+      } else {
+        host.removeAttribute?.('data-aux-native-tab-active');
+      }
       if (typeof switchContextTab === 'function') switchContextTab('session');
       showPanel('context');
       syncAuxContextBar();
+      renderSessionBentoSections({ force: true });
     } catch { }
     try {
       const panel = el('panel');
@@ -12591,12 +12685,18 @@
         if (typeof composerGlowCtrl !== 'undefined' && composerGlowCtrl && typeof composerGlowCtrl.syncTargets === 'function') {
           composerGlowCtrl.syncTargets();
         }
+        if (typeof typingPredictionFxCtrl !== 'undefined' && typingPredictionFxCtrl && typeof typingPredictionFxCtrl.syncTargets === 'function') {
+          typingPredictionFxCtrl.syncTargets();
+        }
+        if (typeof dynamicBgCtrl !== 'undefined' && dynamicBgCtrl && typeof dynamicBgCtrl.syncTargets === 'function') {
+          dynamicBgCtrl.syncTargets();
+        }
       } catch { }
     }
   }
 
   function ensureHostDocked() {
-    if (state.disposed) return;
+    if (state.disposed || state.pluginSuspended) return;
     if (globalThis.__AGContextMeterActiveHost && globalThis.__AGContextMeterActiveHost !== host) {
       earlyForceDispose();
       return;
@@ -13256,6 +13356,12 @@
       if (tabsRoot && tabsRoot.style) tabsRoot.style.zIndex = String(CONTEXT_PANEL_STACK_LEVEL + 1);
       if (typeof composerGlowCtrl !== 'undefined' && composerGlowCtrl && typeof composerGlowCtrl.setChatViewHidden === 'function') {
         composerGlowCtrl.setChatViewHidden(activeSessionViewTab !== 'chat');
+      }
+      if (typeof typingPredictionFxCtrl !== 'undefined' && typingPredictionFxCtrl && typeof typingPredictionFxCtrl.setChatViewHidden === 'function') {
+        typingPredictionFxCtrl.setChatViewHidden(activeSessionViewTab !== 'chat');
+      }
+      if (typeof dynamicBgCtrl !== 'undefined' && dynamicBgCtrl && typeof dynamicBgCtrl.setChatViewHidden === 'function') {
+        dynamicBgCtrl.setChatViewHidden(activeSessionViewTab !== 'chat');
       }
     } catch { }
   }
@@ -14201,7 +14307,7 @@
       });
 
       hostDomObserver = new MutationObserver((mutations) => {
-        if (state.disposed || wsActiveDragging) return;
+        if (state.disposed || state.pluginSuspended || wsActiveDragging) return;
         // 换肤过渡窗口期跳过常规宿主 DOM 巡检，避免与宿主整窗样式重算叠加抢主线程
         if (typeof isThemeTransitionActive !== 'undefined' && isThemeTransitionActive) return;
         // host 自身的属性更新来自本插件的布局/避让逻辑，不是宿主页面变化。
@@ -16226,6 +16332,19 @@
     const changedKind = Boolean(state.orbLastSnapshotKey && state.orbLastSnapshotKey !== snapKey);
     state.orbLastSnapshotKey = snapKey;
 
+    try {
+      if (typeof dynamicBgCtrl !== 'undefined' && dynamicBgCtrl && typeof dynamicBgCtrl.updateHostSignal === 'function') {
+        const dynPhase = mode === 'waiting' ? 'waiting' : (mode === 'streaming' ? 'streaming' : 'idle');
+        const dynTps = Number(spEval?.streamSpeed ?? spEval?.overallTps ?? state.liveSpeed?.emaTps ?? 0) || 0;
+        dynamicBgCtrl.updateHostSignal({
+          route: String(state.route || ''),
+          phase: dynPhase,
+          isGenerating: mode === 'waiting' || mode === 'streaming',
+          streamingTps: dynTps
+        });
+      }
+    } catch { }
+
     if (orb) {
       orb.setAttribute?.('data-orb-mode', mode);
       orb.setAttribute?.('data-orb-tone', tone);
@@ -18049,11 +18168,120 @@
   let restoreRequestSeq = 0;
 
   /* @INSERT_DROPDOWN_MODULE */
+  /* @INSERT_PLAN_PAGE_REDESIGN_MODULE */
+  let planPageRedesignCtrl = null;
+  let planPrefsHydrating = false;
+  if (typeof globalThis !== 'undefined' && globalThis.AGPlanPageRedesign && typeof globalThis.AGPlanPageRedesign.createPlanPageRedesignController === 'function') {
+    planPageRedesignCtrl = globalThis.AGPlanPageRedesign.createPlanPageRedesignController({
+      win: typeof window !== 'undefined' ? window : null,
+      doc: typeof document !== 'undefined' ? document : null,
+      getShadowRoots: () => [shadow, ...Array.from(elPortalRoots || [])].filter(Boolean),
+      getEl: (id) => el(id),
+      getCore: () => (typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : null),
+      getLang: () => currentPanelLanguage || 'zh-CN',
+      getTheme: () => (host?.getAttribute?.('data-theme') === 'light' ? 'light' : 'dark'),
+      getPlanStatus: () => ANTIGRAVITY_TOKEN_DATA?.planStatus || null,
+      closePlanDropdowns: () => {
+        try { closeAllDropdowns(); } catch { }
+      },
+      onSelectAccountRegion: (val) => {
+        applyDirectCountrySelection(val);
+      },
+      onSelectBillingCountry: (catalogItem) => {
+        const core = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : null;
+        const matched = core?.findRegionPreset?.(catalogItem.code) || null;
+        if (matched) {
+          applyDirectRegionSelection(matched);
+        } else {
+          applyDirectRegionSelection({
+            id: catalogItem.code,
+            name: catalogItem.zh,
+            nameTw: catalogItem.tw,
+            nameEn: catalogItem.en,
+            currency: catalogItem.curCode || 'USD',
+            symbol: catalogItem.curSym || '$',
+            monthlyPrice: 19.99,
+            rateToCNY: core?.resolveCurrencyRateToCNY?.(catalogItem.curCode || 'USD') || 6.72
+          });
+        }
+      },
+      onClearBillingCountry: () => {
+        clearDirectRegionSelection();
+      },
+      onSelectBillingCurrency: (curCode) => {
+        applyDirectCurrencySelection(curCode);
+      },
+      onSelectTier: (tierId) => {
+        applyDirectPlanTierSelection(tierId);
+      },
+      onSaveInlineCustomAmount: (amount) => {
+        ++userActionSeq;
+        const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
+        const email = ps.email || 'default';
+        const prevCustom = getStoredCustomPlanSnapshot(email);
+        const isZero = Number(amount) === 0;
+        const customObj = {
+          ...prevCustom,
+          priceMode: 'custom',
+          priceSource: 'custom',
+          isZeroExtraCost: isZero,
+          actualPricePaid: Number(amount),
+          customActualPrice: Number(amount),
+          billingCycle: isZero ? '免费/赠送' : (prevCustom.billingCycle || '月付'),
+          updatedAt: new Date().toISOString()
+        };
+        applyCustomPlanObjectLocally(customObj, email);
+        void persistSettingsToHost({ email, customPlan: customObj });
+      },
+      onPrefsChange: (nextPrefs) => {
+        if (planPrefsHydrating) return;
+        const ps = ANTIGRAVITY_TOKEN_DATA.planStatus || {};
+        const email = ps.email || 'default';
+        const prevCustom = getStoredCustomPlanSnapshot(email);
+        const customObj = {
+          ...prevCustom,
+          priceAnim: nextPrefs.priceAnim,
+          platinumPreset: nextPrefs.platinumPreset,
+          goldPreset: nextPrefs.goldPreset,
+          showDelta: Boolean(nextPrefs.showDelta),
+          updatedAt: new Date().toISOString()
+        };
+        applyCustomPlanObjectLocally(customObj, email, { skipPriceAnimation: true });
+        try { sidebarAccountCtrl?.render?.(true); } catch { }
+        try { insightsHostCtrl?.syncProfilePlanPriceCard?.(); } catch { }
+        void persistSettingsToHost({ email, customPlan: customObj });
+      }
+    });
+    planPageRedesignCtrl.bindDomEvents();
+  }
+
   function renderPlanSummaryPriceBadge(targetSymbol, targetNum, targetCycle, targetCnyText, options = {}) {
     const priceValEl = el('plan-summary-price-val');
     const priceCnyEl = el('plan-summary-price-cny');
     const badgeEl = el('plan-summary-price-badge');
     if (!priceValEl) return;
+
+    // 富 DOM 环境下委托给 60fps 三动效引擎（slot / focus / count + 精确测宽 + reduced-motion）
+    if (
+      planPageRedesignCtrl
+      && typeof priceValEl.querySelector === 'function'
+      && typeof window !== 'undefined'
+      && typeof window.getComputedStyle === 'function'
+    ) {
+      planPageRedesignCtrl.animatePriceBadge({
+        symbol: targetSymbol,
+        num: targetNum,
+        cycle: targetCycle,
+        cnyText: targetCnyText,
+        cnyNum: options.cnyNum,
+        forceDirect: options.forceDirect,
+        skipAnimation: options.skipPriceAnimation
+      });
+      lastBadgePriceState = targetNum === null || targetNum === undefined
+        ? null
+        : { symbol: targetSymbol, num: Number(targetNum), cycle: targetCycle, cnyText: targetCnyText };
+      return;
+    }
 
     if (activeBadgeTimerId) {
       clearTimeout(activeBadgeTimerId);
@@ -18209,7 +18437,7 @@
     };
   }
 
-  function renderPlanDetail(ps) {
+  function renderPlanDetail(ps, renderOpts = {}) {
     if (!ps) return;
     const isCustomTier = Boolean(ps.sources?.tier === 'custom' || (ps.planTierOverride && ps.planTierOverride !== 'auto'));
     const sumTxt = el('plan-summary-text');
@@ -18264,7 +18492,10 @@
       targetCny = t('plan.summary.priceUnsetCny');
     }
 
-    renderPlanSummaryPriceBadge(targetSymbol, targetNum, targetCycle, targetCny);
+    renderPlanSummaryPriceBadge(targetSymbol, targetNum, targetCycle, targetCny, {
+      cnyNum: ps.actualPricePaidCNY,
+      skipPriceAnimation: Boolean(renderOpts?.skipPriceAnimation)
+    });
 
     const detName = el('p-det-name');
     if (detName) detName.textContent = tierDisplay;
@@ -18411,7 +18642,7 @@
         tagPrice.textContent = t('plan.tag.manualFree');
       } else if (ps.priceMode === 'custom' || ps.priceSource === 'custom') {
         tagPrice.textContent = t('plan.tag.userPaid');
-      } else if (ps.priceSource === 'preset_region' && ps.actualPricePaid !== null && ps.actualPricePaid !== undefined) {
+      } else if ((ps.priceSource === 'preset_region' || ps.priceSource === 'preset_converted') && ps.actualPricePaid !== null && ps.actualPricePaid !== undefined) {
         tagPrice.textContent = t('plan.tag.regionRef');
       } else if (ps.officialPriceMonthly !== null && ps.officialPriceMonthly !== undefined) {
         tagPrice.textContent = t('plan.tag.publicRef');
@@ -18532,6 +18763,17 @@
       const snapStr = t('plan.price.tableSnapshot', { date: ps.pricingTableVerifiedDate || '2026-11' });
       detTime.textContent = `${timeStr} · ${snapStr}`;
     }
+
+    // 同步套餐页重构材质、徽标、跨区/独立币种状态、底部额度倍率条与打开态滚轮胶囊
+    if (planPageRedesignCtrl) {
+      if (ps.planUiPrefs && typeof ps.planUiPrefs === 'object') {
+        planPrefsHydrating = true;
+        try { planPageRedesignCtrl.setPrefs(ps.planUiPrefs, { persist: false }); } finally { planPrefsHydrating = false; }
+      }
+      planPageRedesignCtrl.syncPlanRedesignUi(ps, renderOpts);
+    }
+    try { sidebarAccountCtrl?.render?.(false); } catch { }
+    try { insightsHostCtrl?.syncProfilePlanPriceCard?.(); } catch { }
   }
 
   function setPillActive(node, active) {
@@ -19666,7 +19908,7 @@
    * 节点本身带着全部事件与状态一起移动；样式复制到独立 shadow root；el 经门户根继续按 ID 找到这些节点，
    * 因此档位、国家、地区、币种、参考价 / 自定义实付及保存流程与原面板完全一致。卸载时放回原位。
    */
-  function mountPlanEditorPortal(containerEl) {
+  function mountPlanEditorPortal(containerEl, opts = {}) {
     if (!containerEl || typeof containerEl.attachShadow !== 'function') return null;
     const nodes = ['plan-summary-bar', 'plan-detail-card'].map(id => shadow.getElementById(id)).filter(Boolean);
     if (!nodes.length) return null;
@@ -19690,8 +19932,10 @@
     const origins = nodes.map(n => ({ node: n, parent: n.parentNode, next: n.nextSibling, display: n.style.display }));
     for (const n of nodes) body.appendChild(n);
     elPortalRoots.add(sh);
-    try { setPlanDetailExpanded(Boolean(planDetailExpanded), { skipReposition: true }); } catch { }
-    try { if (ANTIGRAVITY_TOKEN_DATA?.planStatus) renderPlanDetail(ANTIGRAVITY_TOKEN_DATA.planStatus); } catch { }
+    try { planPageRedesignCtrl?.ensureAllStylesInjected?.(); } catch { }
+    const shouldExpand = opts && opts.defaultExpanded === true ? true : Boolean(planDetailExpanded);
+    try { setPlanDetailExpanded(shouldExpand, { skipReposition: true }); } catch { }
+    try { if (ANTIGRAVITY_TOKEN_DATA?.planStatus) renderPlanDetail(ANTIGRAVITY_TOKEN_DATA.planStatus, { skipPriceAnimation: true }); } catch { }
     // 套餐保存后（「已自动保存」提示出现）让个人用量页的价格卡同步，不必关页重开
     let refreshTimer = null;
     let saveObserver = null;
@@ -31007,6 +31251,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (hsAccountsRoot && hsAccountsRoot !== shadow) {
         applyStaticPanelTranslations(hsAccountsRoot);
       }
+      applyStaticPanelTranslations(hostSettingsCtrl?.getPersonalInstructionsRoot?.() || null);
       const hsGlowRoot = hostSettingsCtrl?.getComposerGlowPageRoot?.();
       if (hsGlowRoot && hsGlowRoot !== shadow) {
         applyStaticPanelTranslations(hsGlowRoot);
@@ -31186,6 +31431,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function setPanelLanguageInternal(lang) {
     currentPanelLanguage = normalizePanelLanguage(lang);
+    try { sidebarQuickPinCtrl?.setLang?.(currentPanelLanguage); } catch { }
+    try { sidebarStatusCtrl?.setLang?.(currentPanelLanguage); } catch { }
+    try { sessionExportCtrl?.setLang?.(currentPanelLanguage); } catch { }
+    try { contextMenuHubCtrl?.setLang?.(currentPanelLanguage); } catch { }
   }
 
   for (const [langCode, btn] of Object.entries(panelLangBtns)) {
@@ -34524,9 +34773,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       || insideClassicTopbar
       || insideSidebarQuotaPortal
       || insideHostSettings;
+    const insidePlanWheel = typeof isEventInsidePlanWheelOrDropdown === 'function' && isEventInsidePlanWheelOrDropdown(e);
     if (!insideHost) {
       if (!insideProfilePaletteTrigger) closeColorPicker(true);
-      if (typeof closeAllDropdowns === 'function') closeAllDropdowns();
+      if (typeof closeAllDropdowns === 'function') {
+        closeAllDropdowns(null, insidePlanWheel ? { keepWheel: true } : undefined);
+      }
       const isPersistentDocked = (typeof isEmbeddedIdeHost === 'function' && isEmbeddedIdeHost())
         || ((dockPosition === 'aux' || dockPosition === 'page') && !dockFallbackReason);
       if (!isPersistentDocked) {
@@ -34543,7 +34795,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     closeRadialIfOutside(e);
     if (typeof closeAllDropdowns === 'function') {
       const hitDropdown = path.find(n => n?.classList?.contains?.('ag-dropdown-wrapper'));
-      closeAllDropdowns(hitDropdown || null);
+      closeAllDropdowns(hitDropdown || null, insidePlanWheel ? { keepWheel: true } : undefined);
     }
   };
   const isFocusInsidePlugin = () => {
@@ -35913,6 +36165,51 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
         syncSessionStatusPillControlsUi();
         syncSessionStatusPill();
+        const savedRpNativeEntry = settingsRes.rightPaneNativePopoverEntry ?? settingsRes.uiPreferences?.rightPaneNativePopoverEntry;
+        if (savedRpNativeEntry !== undefined) {
+          rightPaneNativePopoverEntry = savedRpNativeEntry !== false;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_right_pane_native_popover_entry', rightPaneNativePopoverEntry ? 'true' : 'false'); } catch { }
+          rightPaneNativePopoverBridgeCtrl?.setEnabled?.(rightPaneNativePopoverEntry);
+        }
+        const savedRpRecentTurns = settingsRes.rightPaneShowRecentTurns ?? settingsRes.uiPreferences?.rightPaneShowRecentTurns;
+        if (savedRpRecentTurns !== undefined) {
+          rightPaneShowRecentTurns = savedRpRecentTurns !== false;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_right_pane_show_recent_turns', rightPaneShowRecentTurns ? 'true' : 'false'); } catch { }
+        }
+        const savedSbIcon = settingsRes.sidebarStatusIconEnabled ?? settingsRes.uiPreferences?.sidebarStatusIconEnabled;
+        if (savedSbIcon !== undefined) {
+          sidebarStatusIconEnabled = savedSbIcon !== false;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_status_icon_enabled', sidebarStatusIconEnabled ? 'true' : 'false'); } catch { }
+        }
+        const savedSbReserve = settingsRes.sidebarStatusReserveSpace ?? settingsRes.uiPreferences?.sidebarStatusReserveSpace;
+        if (savedSbReserve !== undefined) {
+          sidebarStatusReserveSpace = savedSbReserve === true;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_status_reserve_space', sidebarStatusReserveSpace ? 'true' : 'false'); } catch { }
+        }
+        const savedSbFilter = settingsRes.sidebarStatusFilterBarEnabled ?? settingsRes.uiPreferences?.sidebarStatusFilterBarEnabled;
+        if (savedSbFilter !== undefined) {
+          sidebarStatusFilterBarEnabled = savedSbFilter !== false;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_status_filter_bar_enabled', sidebarStatusFilterBarEnabled ? 'true' : 'false'); } catch { }
+        }
+        const savedSbRemember = settingsRes.sidebarStatusRememberFilter ?? settingsRes.uiPreferences?.sidebarStatusRememberFilter;
+        if (savedSbRemember !== undefined) {
+          sidebarStatusRememberFilter = savedSbRemember === true;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_status_remember_filter', sidebarStatusRememberFilter ? 'true' : 'false'); } catch { }
+        }
+        const savedFileLinkMenu = settingsRes.fileLinkContextMenuEnabled ?? settingsRes.uiPreferences?.fileLinkContextMenuEnabled;
+        if (savedFileLinkMenu !== undefined) {
+          fileLinkContextMenuEnabled = savedFileLinkMenu !== false;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_file_link_context_menu_enabled', fileLinkContextMenuEnabled ? 'true' : 'false'); } catch { }
+        }
+        try {
+          sidebarStatusCtrl?.setConfig?.({
+            iconEnabled: sidebarStatusIconEnabled,
+            reserveEmptySpace: sidebarStatusReserveSpace,
+            filterBarEnabled: sidebarStatusFilterBarEnabled,
+            rememberFilter: sidebarStatusRememberFilter
+          });
+          contextMenuHubCtrl?.setConfig?.({ fileLinkContextMenuEnabled });
+        } catch { }
         const savedComposerQuota = settingsRes.showComposerQuotaSummary ?? settingsRes.uiPreferences?.showComposerQuotaSummary;
         if (savedComposerQuota !== undefined) {
           showComposerQuotaSummary = savedComposerQuota !== false;
@@ -35937,6 +36234,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const savedComposerGlow = settingsRes.composerGlow || settingsRes.uiPreferences?.composerGlow;
         if (savedComposerGlow && typeof applyComposerGlowConfig === 'function' && composerGlowUserEditSeq === 0) {
           applyComposerGlowConfig(savedComposerGlow, { persist: false, broadcast: false, fromHostRestore: true });
+        }
+        const savedTypingPredictionFx = settingsRes.typingPredictionFx || settingsRes.uiPreferences?.typingPredictionFx;
+        if (savedTypingPredictionFx && typeof applyTypingPredictionFxConfig === 'function' && typingPredictionFxUserEditSeq === 0) {
+          applyTypingPredictionFxConfig(savedTypingPredictionFx, { persist: false, broadcast: false, fromHostRestore: true });
+        }
+        const savedDynamicBg = settingsRes.dynamicBg || settingsRes.uiPreferences?.dynamicBg;
+        if (savedDynamicBg && typeof applyDynamicBgConfig === 'function' && dynamicBgUserEditSeq === 0) {
+          applyDynamicBgConfig(savedDynamicBg, { persist: false, broadcast: false, fromHostRestore: true });
         }
         hasCompletedStartupRestore = true;
       } else {
@@ -36625,10 +36930,33 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   /* @INSERT_CONTEXT_SETTINGS_UI_MODULE */
   /* @INSERT_HOST_SETTINGS_MODULE */
   /* @INSERT_COMPOSER_GLOW_MODULE */
+  /* @INSERT_TYPING_PREDICTION_FX_MODULE */
+  /* @INSERT_TYPING_PREDICTOR_MODULE */
+  /* @INSERT_DYNAMIC_BG_MODULE */
   /* @INSERT_SIDEBAR_ACCOUNT_MODULE */
+  /* @INSERT_SIDEBAR_QUICK_PIN_MODULE */
+  /* @INSERT_SESSION_EXPORT_MODULE */
+  /* @INSERT_CONTEXT_MENU_HUB_MODULE */
+  /* @INSERT_SIDEBAR_STATUS_MODULE */
   const COMPOSER_GLOW_MOD = (typeof globalThis !== 'undefined' && globalThis.AGComposerGlow)
     || (typeof window !== 'undefined' && window.AGComposerGlow)
     || null;
+  const SIDEBAR_QUICK_PIN_MOD = (typeof globalThis !== 'undefined' && globalThis.AGSidebarQuickPin)
+    || (typeof window !== 'undefined' && window.AGSidebarQuickPin)
+    || null;
+  const SESSION_EXPORT_MOD = (typeof globalThis !== 'undefined' && globalThis.AGSessionExport)
+    || (typeof window !== 'undefined' && window.AGSessionExport)
+    || null;
+  const CONTEXT_MENU_HUB_MOD = (typeof globalThis !== 'undefined' && globalThis.AGContextMenuHub)
+    || (typeof window !== 'undefined' && window.AGContextMenuHub)
+    || null;
+  const SIDEBAR_STATUS_MOD = (typeof globalThis !== 'undefined' && globalThis.AGSidebarStatus)
+    || (typeof window !== 'undefined' && window.AGSidebarStatus)
+    || null;
+  let sidebarQuickPinCtrl = null;
+  let sessionExportCtrl = null;
+  let contextMenuHubCtrl = null;
+  let sidebarStatusCtrl = null;
   const COMPOSER_GLOW_LOCAL_KEY = COMPOSER_GLOW_MOD?.COMPOSER_GLOW_STORAGE_KEY || 'ag_composer_glow_prefs_v1';
   const normalizeComposerGlowLocal = (raw) => (
     typeof COMPOSER_GLOW_MOD?.normalizeComposerGlowConfig === 'function'
@@ -36643,7 +36971,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         periodSec: 3.8,
         arcRatio: 0.74,
         lineWidth: 1.7,
-        glowIntensity: 0.92
+        glowIntensity: 0.92,
+        brightness: 1.35,
+        sharpness: 0.72
       }
   );
   let composerGlowUserEditSeq = 0;
@@ -36785,7 +37115,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
   }
 
-  if (COMPOSER_GLOW_MOD && typeof COMPOSER_GLOW_MOD.createComposerGlowController === 'function') {
+  const mountComposerGlowCtrl = () => {
+    if (!COMPOSER_GLOW_MOD || typeof COMPOSER_GLOW_MOD.createComposerGlowController !== 'function') return null;
+    try { composerGlowCtrl?.dispose?.(); } catch { }
     composerGlowCtrl = COMPOSER_GLOW_MOD.createComposerGlowController({
       document: typeof document !== 'undefined' ? document : null,
       window: typeof window !== 'undefined' ? window : null,
@@ -36802,6 +37134,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
     });
     try { composerGlowCtrl.start(); } catch { }
+    return composerGlowCtrl;
+  };
+  if (COMPOSER_GLOW_MOD && typeof COMPOSER_GLOW_MOD.createComposerGlowController === 'function') {
+    mountComposerGlowCtrl();
     const disposeComposerGlowHook = () => {
       if (composerGlowPersistTimer) {
         clearTimeout(composerGlowPersistTimer);
@@ -36819,6 +37155,592 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     };
     activeDisposers.add(disposeComposerGlowHook);
     earlyDisposeHooks.push(disposeComposerGlowHook);
+  }
+  const mountSidebarQuickPinCtrl = () => {
+    if (!SIDEBAR_QUICK_PIN_MOD || typeof SIDEBAR_QUICK_PIN_MOD.createSidebarQuickPinController !== 'function') return null;
+    try { sidebarQuickPinCtrl?.dispose?.(); } catch { }
+    sidebarQuickPinCtrl = SIDEBAR_QUICK_PIN_MOD.createSidebarQuickPinController({
+      document: typeof document !== 'undefined' ? document : null,
+      window: typeof window !== 'undefined' ? window : null,
+      lang: currentPanelLanguage || 'zh-CN',
+      getT: () => (typeof t === 'function' ? t : null)
+    });
+    try { sidebarQuickPinCtrl.start(); } catch { }
+    return sidebarQuickPinCtrl;
+  };
+  if (SIDEBAR_QUICK_PIN_MOD && typeof SIDEBAR_QUICK_PIN_MOD.createSidebarQuickPinController === 'function') {
+    mountSidebarQuickPinCtrl();
+    const disposeSidebarQuickPinHook = () => {
+      try { sidebarQuickPinCtrl?.dispose?.(); } catch { }
+      sidebarQuickPinCtrl = null;
+    };
+    activeDisposers.add(disposeSidebarQuickPinHook);
+    earlyDisposeHooks.push(disposeSidebarQuickPinHook);
+  }
+  async function invokeSessionExportMetaBridge(sessionId) {
+    try {
+      const reqBody = { conversationId: String(sessionId || '').trim() };
+      if (typeof window?.contextMeterAPI?.getSessionExportMeta === 'function') {
+        return await window.contextMeterAPI.getSessionExportMeta(reqBody);
+      }
+      if (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge()) {
+        return await callLiveHttpRoute('/export-session-meta', reqBody);
+      }
+      return { ok: false, error: 'export_api_unavailable' };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  }
+  async function invokeSessionExportBridge(payload = {}) {
+    try {
+      if (typeof window?.contextMeterAPI?.exportSession === 'function') {
+        return await window.contextMeterAPI.exportSession(payload);
+      }
+      if (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge()) {
+        return await callLiveHttpRoute('/export-session', payload);
+      }
+      return { ok: false, error: 'export_api_unavailable' };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  }
+  async function invokeRevealLocalFileBridge(rawUri) {
+    try {
+      const reqBody = { uri: String(rawUri || '').trim() };
+      if (typeof window?.contextMeterAPI?.revealLocalFile === 'function') {
+        return await window.contextMeterAPI.revealLocalFile(reqBody);
+      }
+      if (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge()) {
+        return await callLiveHttpRoute('/reveal-local-file', reqBody);
+      }
+      return { ok: false, error: 'reveal_api_unavailable' };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  }
+  const mountSessionExportCtrl = () => {
+    if (!SESSION_EXPORT_MOD || typeof SESSION_EXPORT_MOD.createSessionExportController !== 'function') return null;
+    try { sessionExportCtrl?.dispose?.(); } catch { }
+    sessionExportCtrl = SESSION_EXPORT_MOD.createSessionExportController({
+      document: typeof document !== 'undefined' ? document : null,
+      window: typeof window !== 'undefined' ? window : null,
+      lang: currentPanelLanguage || 'zh-CN',
+      getLang: () => currentPanelLanguage || 'zh-CN',
+      getTheme: () => (typeof resolveTheme === 'function' ? resolveTheme() : 'dark'),
+      getActiveSessionId: () => String(state?.route || state?.scan?.session?.id || '').trim(),
+      getActiveSessionTitle: () => String(state?.scan?.session?.title || '').trim(),
+      fetchExportMeta: (sid) => invokeSessionExportMetaBridge(sid),
+      runExport: (req) => invokeSessionExportBridge(req),
+      onToast: (msg) => { try { showNativeSettingsToast?.(msg); } catch { } }
+    });
+    try { sessionExportCtrl.start(); } catch { }
+    return sessionExportCtrl;
+  };
+  if (SESSION_EXPORT_MOD && typeof SESSION_EXPORT_MOD.createSessionExportController === 'function') {
+    mountSessionExportCtrl();
+    const disposeSessionExportHook = () => {
+      try { sessionExportCtrl?.dispose?.(); } catch { }
+      sessionExportCtrl = null;
+    };
+    activeDisposers.add(disposeSessionExportHook);
+    earlyDisposeHooks.push(disposeSessionExportHook);
+  }
+  const mountSidebarStatusCtrl = () => {
+    if (!SIDEBAR_STATUS_MOD || typeof SIDEBAR_STATUS_MOD.createSidebarStatusController !== 'function') return null;
+    try { sidebarStatusCtrl?.dispose?.(); } catch { }
+    sidebarStatusCtrl = SIDEBAR_STATUS_MOD.createSidebarStatusController({
+      document: typeof document !== 'undefined' ? document : null,
+      window: typeof window !== 'undefined' ? window : null,
+      lang: currentPanelLanguage || 'zh-CN',
+      theme: typeof resolveTheme === 'function' ? resolveTheme() : 'dark',
+      iconEnabled: sidebarStatusIconEnabled,
+      reserveEmptySpace: sidebarStatusReserveSpace,
+      filterBarEnabled: sidebarStatusFilterBarEnabled,
+      rememberFilter: sidebarStatusRememberFilter,
+      readStatusMap: () => readSessionStatusMap(),
+      getQuickPinController: () => sidebarQuickPinCtrl
+    });
+    try { sidebarStatusCtrl.start(); } catch { }
+    return sidebarStatusCtrl;
+  };
+  if (SIDEBAR_STATUS_MOD && typeof SIDEBAR_STATUS_MOD.createSidebarStatusController === 'function') {
+    mountSidebarStatusCtrl();
+    const disposeSidebarStatusHook = () => {
+      try { sidebarStatusCtrl?.dispose?.(); } catch { }
+      sidebarStatusCtrl = null;
+    };
+    activeDisposers.add(disposeSidebarStatusHook);
+    earlyDisposeHooks.push(disposeSidebarStatusHook);
+  }
+  const mountContextMenuHubCtrl = () => {
+    if (!CONTEXT_MENU_HUB_MOD || typeof CONTEXT_MENU_HUB_MOD.createContextMenuHub !== 'function') return null;
+    try { contextMenuHubCtrl?.dispose?.(); } catch { }
+    contextMenuHubCtrl = CONTEXT_MENU_HUB_MOD.createContextMenuHub({
+      document: typeof document !== 'undefined' ? document : null,
+      window: typeof window !== 'undefined' ? window : null,
+      lang: currentPanelLanguage || 'zh-CN',
+      getLang: () => currentPanelLanguage || 'zh-CN',
+      getTheme: () => (typeof resolveTheme === 'function' ? resolveTheme() : 'dark'),
+      fileLinkContextMenuEnabled,
+      getSessionStatus: (sid) => {
+        const map = readSessionStatusMap();
+        return SIDEBAR_STATUS_MOD?.getExplicitStatusFromMap ? SIDEBAR_STATUS_MOD.getExplicitStatusFromMap(map, sid) : null;
+      },
+      onSetSessionStatus: (sid, nextStatus) => {
+        writeSessionStatusForId(sid, nextStatus);
+        if (String(sid || '') === String(resolveActiveConversationIdForStatusPill?.() || '')) {
+          lastStatusPillSyncSig = '';
+          syncSessionStatusPill({ force: true });
+        }
+      },
+      onClearSessionStatus: (sid) => {
+        clearSessionStatusForId(sid);
+        if (String(sid || '') === String(resolveActiveConversationIdForStatusPill?.() || '')) {
+          lastStatusPillSyncSig = '';
+          syncSessionStatusPill({ force: true });
+        }
+      },
+      onExportSession: (info) => {
+        sessionExportCtrl?.openExportModal?.(info || {});
+      },
+      onRevealLocalFile: (rawUri) => invokeRevealLocalFileBridge(rawUri),
+      onToast: (msg) => { try { showNativeSettingsToast?.(msg); } catch { } }
+    });
+    try { contextMenuHubCtrl.start(); } catch { }
+    return contextMenuHubCtrl;
+  };
+  if (CONTEXT_MENU_HUB_MOD && typeof CONTEXT_MENU_HUB_MOD.createContextMenuHub === 'function') {
+    mountContextMenuHubCtrl();
+    const disposeContextMenuHubHook = () => {
+      try { contextMenuHubCtrl?.dispose?.(); } catch { }
+      contextMenuHubCtrl = null;
+    };
+    activeDisposers.add(disposeContextMenuHubHook);
+    earlyDisposeHooks.push(disposeContextMenuHubHook);
+  }
+  const TYPING_PREDICTION_FX_MOD = (typeof globalThis !== 'undefined' && globalThis.AGTypingPredictionFx)
+    || (typeof window !== 'undefined' && window.AGTypingPredictionFx)
+    || null;
+  const TYPING_PREDICTION_FX_LOCAL_KEY = TYPING_PREDICTION_FX_MOD?.TYPING_PREDICTION_FX_STORAGE_KEY || 'ag_typing_prediction_fx_prefs_v1';
+  const normalizeTypingPredictionFxLocal = (raw) => (
+    typeof TYPING_PREDICTION_FX_MOD?.normalizeTypingPredictionFxConfig === 'function'
+      ? TYPING_PREDICTION_FX_MOD.normalizeTypingPredictionFxConfig(raw)
+      : {
+        enabled: true,
+        predictEnabled: true,
+        triggerMode: 'always-focus',
+        palette: 'starlight',
+        beamRange: 250,
+        beamSpread: 1.0,
+        beamAlpha: 0.78,
+        particleDensity: 1.0,
+        ghostOpacity: 0.78,
+        acceptSweep: true
+      }
+  );
+  const TYPING_PREDICTOR_MOD = (typeof globalThis !== 'undefined' && globalThis.AGTypingPredictor)
+    || (typeof window !== 'undefined' && window.AGTypingPredictor)
+    || null;
+  let typingPredictionFxUserEditSeq = 0;
+  let typingPredictionFxPersistTimer = null;
+  let typingPredictionFxChannel = null;
+  let typingPredictionFxCtrl = null;
+  let typingPredictorCtrl = null;
+
+  function readInitialTypingPredictionFxConfig() {
+    try {
+      const hostBoot = (typeof window !== 'undefined' && window.__AGContextMeterSettings)
+        || (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterSettings);
+      const fromHost = hostBoot?.typingPredictionFx || hostBoot?.uiPreferences?.typingPredictionFx || null;
+      if (fromHost && typeof fromHost === 'object') {
+        return normalizeTypingPredictionFxLocal(fromHost);
+      }
+    } catch { }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const raw = localStorage.getItem(TYPING_PREDICTION_FX_LOCAL_KEY);
+        if (raw) return normalizeTypingPredictionFxLocal(JSON.parse(raw));
+      }
+    } catch { }
+    return normalizeTypingPredictionFxLocal(null);
+  }
+
+  let typingPredictionFxConfig = readInitialTypingPredictionFxConfig();
+
+  function flushPersistTypingPredictionFxNow() {
+    if (typingPredictionFxPersistTimer) {
+      clearTimeout(typingPredictionFxPersistTimer);
+      typingPredictionFxPersistTimer = null;
+    }
+    const snapshot = normalizeTypingPredictionFxLocal(typingPredictionFxConfig);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(TYPING_PREDICTION_FX_LOCAL_KEY, JSON.stringify(snapshot));
+      }
+    } catch { }
+    if (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge()) {
+      return saveSettingsPayloadBridge({ typingPredictionFx: snapshot });
+    }
+    return Promise.resolve({ ok: true, localOnly: true });
+  }
+
+  function schedulePersistTypingPredictionFx() {
+    if (typingPredictionFxPersistTimer) {
+      clearTimeout(typingPredictionFxPersistTimer);
+    }
+    typingPredictionFxPersistTimer = setTimeout(() => {
+      typingPredictionFxPersistTimer = null;
+      void flushPersistTypingPredictionFxNow();
+    }, 150);
+  }
+
+  function applyTypingPredictionFxConfig(nextRaw, opts = {}) {
+    const isPatch = opts.isPatch === true;
+    const merged = isPatch
+      ? { ...typingPredictionFxConfig, ...(nextRaw && typeof nextRaw === 'object' ? nextRaw : {}) }
+      : nextRaw;
+    typingPredictionFxConfig = normalizeTypingPredictionFxLocal(merged);
+    if (!opts.fromHostRestore && !opts.fromCrossView) {
+      typingPredictionFxUserEditSeq += 1;
+    }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(TYPING_PREDICTION_FX_LOCAL_KEY, JSON.stringify(typingPredictionFxConfig));
+      }
+    } catch { }
+    try {
+      if (typeof window !== 'undefined' && window.__AGContextMeterSettings && typeof window.__AGContextMeterSettings === 'object') {
+        window.__AGContextMeterSettings.typingPredictionFx = { ...typingPredictionFxConfig };
+        if (window.__AGContextMeterSettings.uiPreferences && typeof window.__AGContextMeterSettings.uiPreferences === 'object') {
+          window.__AGContextMeterSettings.uiPreferences.typingPredictionFx = { ...typingPredictionFxConfig };
+        }
+      }
+    } catch { }
+    if (typingPredictionFxCtrl && typeof typingPredictionFxCtrl.setConfig === 'function') {
+      typingPredictionFxCtrl.setConfig(typingPredictionFxConfig);
+    }
+    if (typingPredictorCtrl && typeof typingPredictorCtrl.setEnabled === 'function') {
+      typingPredictorCtrl.setEnabled(typingPredictionFxConfig.predictEnabled !== false);
+    }
+    if (opts.broadcast !== false) {
+      try {
+        typingPredictionFxChannel?.postMessage?.({ type: 'typingPredictionFxUpdate', config: typingPredictionFxConfig });
+      } catch { }
+    }
+    if (opts.persist !== false) {
+      if (opts.immediatePersist === true) {
+        void flushPersistTypingPredictionFxNow();
+      } else {
+        schedulePersistTypingPredictionFx();
+      }
+    }
+    syncHostSettingsUi();
+    return { ...typingPredictionFxConfig };
+  }
+
+  function resetTypingPredictionFxConfig() {
+    const defCfg = typeof TYPING_PREDICTION_FX_MOD?.createDefaultTypingPredictionFxConfig === 'function'
+      ? TYPING_PREDICTION_FX_MOD.createDefaultTypingPredictionFxConfig()
+      : normalizeTypingPredictionFxLocal(null);
+    showNativeSettingsToast(t('typingPredictionFx.reset.done'));
+    return applyTypingPredictionFxConfig(defCfg, { isPatch: false, persist: true, immediatePersist: true, broadcast: true });
+  }
+
+  function onTypingPredictionFxStorageSync(ev) {
+    if (state.disposed || !ev || ev.key !== TYPING_PREDICTION_FX_LOCAL_KEY || !ev.newValue) return;
+    try {
+      const parsed = JSON.parse(ev.newValue);
+      applyTypingPredictionFxConfig(parsed, { isPatch: false, persist: false, broadcast: false, fromCrossView: true });
+    } catch { }
+  }
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', onTypingPredictionFxStorageSync);
+  }
+  if (typeof BroadcastChannel === 'function') {
+    try {
+      typingPredictionFxChannel = new BroadcastChannel('ag_typing_prediction_fx_channel');
+      typingPredictionFxChannel.onmessage = (ev) => {
+        if (state.disposed) return;
+        if (ev?.data?.type === 'typingPredictionFxUpdate' && ev.data.config) {
+          applyTypingPredictionFxConfig(ev.data.config, { isPatch: false, persist: false, broadcast: false, fromCrossView: true });
+        }
+      };
+    } catch {
+      typingPredictionFxChannel = null;
+    }
+  }
+
+  const mountTypingPredictionFxCtrl = () => {
+    if (!TYPING_PREDICTION_FX_MOD || typeof TYPING_PREDICTION_FX_MOD.createTypingPredictionFxController !== 'function') return null;
+    try { typingPredictionFxCtrl?.dispose?.(); } catch { }
+    typingPredictionFxCtrl = TYPING_PREDICTION_FX_MOD.createTypingPredictionFxController({
+      document: typeof document !== 'undefined' ? document : null,
+      window: typeof window !== 'undefined' ? window : null,
+      initialConfig: typingPredictionFxConfig,
+      getIsLightTheme: () => isLightWorkspaceThemeNow(),
+      getExtraEditors: () => {
+        try {
+          const panes = typeof discoverVisibleSessionPanes === 'function' ? discoverVisibleSessionPanes() : [];
+          return panes.map((p) => p?.composerEl).filter(Boolean);
+        } catch {
+          return [];
+        }
+      }
+    });
+    try { typingPredictionFxCtrl.start(); } catch { }
+    if (TYPING_PREDICTOR_MOD && typeof TYPING_PREDICTOR_MOD.createTypingPredictorController === 'function') {
+      try { typingPredictorCtrl?.dispose?.(); } catch { }
+      typingPredictorCtrl = TYPING_PREDICTOR_MOD.createTypingPredictorController({
+        document: typeof document !== 'undefined' ? document : null,
+        window: typeof window !== 'undefined' ? window : null,
+        enabled: typingPredictionFxConfig.predictEnabled !== false,
+        getRouteId: () => state.route || null,
+        getRecentTurns: () => (typeof extractRecentTurnsFromActiveSession === 'function' ? extractRecentTurnsFromActiveSession() : []),
+        getModelAlias: () => (typeof resolveNextPromptModelAlias === 'function' ? resolveNextPromptModelAlias() : undefined),
+        isHostBusy: () => Boolean(
+          state.livePendingRequest
+          || state.compacting
+          || state.lastDomCompactingActive
+          || (typeof hasPendingHostApprovalOrQueue === 'function' && hasPendingHostApprovalOrQueue(null))
+        ),
+        getFxController: () => typingPredictionFxCtrl,
+        onPredictionChange: ({ suggestion }) => {
+          if (suggestion && typeof dismissNextPromptSuggestion === 'function') {
+            dismissNextPromptSuggestion(false);
+          }
+        },
+        requestPrediction: async (payload, reqOpts = {}) => {
+          const reqBody = {
+            ...payload,
+            source: 'typing-predictor'
+          };
+          if (typeof window?.contextMeterAPI?.predictNextPrompt === 'function') {
+            return window.contextMeterAPI.predictNextPrompt(reqBody);
+          }
+          if (hasLiveHttpBridge()) {
+            const httpRes = await fetch(resolveLiveHttpUrl('/predict-next-prompt'), {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(reqBody),
+              ...(reqOpts.signal ? { signal: reqOpts.signal } : {})
+            });
+            return httpRes.ok ? await httpRes.json() : { ok: false, error: `HTTP ${httpRes.status}` };
+          }
+          return { ok: false, error: 'no_prediction_transport' };
+        }
+      });
+      try { typingPredictorCtrl.start(); } catch { }
+    }
+    return typingPredictionFxCtrl;
+  };
+  if (TYPING_PREDICTION_FX_MOD && typeof TYPING_PREDICTION_FX_MOD.createTypingPredictionFxController === 'function') {
+    mountTypingPredictionFxCtrl();
+    const disposeTypingPredictionFxHook = () => {
+      if (typingPredictionFxPersistTimer) {
+        clearTimeout(typingPredictionFxPersistTimer);
+        typingPredictionFxPersistTimer = null;
+      }
+      try { window?.removeEventListener?.('storage', onTypingPredictionFxStorageSync); } catch { }
+      try { typingPredictionFxChannel?.close?.(); } catch { }
+      typingPredictionFxChannel = null;
+      try { typingPredictorCtrl?.dispose?.(); } catch { }
+      typingPredictorCtrl = null;
+      try { typingPredictionFxCtrl?.dispose?.(); } catch { }
+      typingPredictionFxCtrl = null;
+    };
+    activeDisposers.add(disposeTypingPredictionFxHook);
+    earlyDisposeHooks.push(disposeTypingPredictionFxHook);
+  }
+  const DYNAMIC_BG_MOD = (typeof globalThis !== 'undefined' && globalThis.AGDynamicBg)
+    || (typeof window !== 'undefined' && window.AGDynamicBg)
+    || null;
+  const DYNAMIC_BG_LOCAL_KEY = DYNAMIC_BG_MOD?.DYNAMIC_BG_STORAGE_KEY || 'ag_dynamic_bg_prefs_v1';
+  const normalizeDynamicBgLocal = (raw) => (
+    typeof DYNAMIC_BG_MOD?.normalizeDynamicBgConfig === 'function'
+      ? DYNAMIC_BG_MOD.normalizeDynamicBgConfig(raw)
+      : {
+        dynamicBgEnabled: false,
+        dynamicBgColorLogo: true,
+        dynamicBgScope: 'canvas',
+        dynamicBgSpread: 'top',
+        dynamicBgAmbientTint: true,
+        dynamicBgTranslucentBubbles: true,
+        dynamicBgIntensity: 1.0,
+        dynamicBgSpeed: 1.0,
+        dynamicBgSpatialLag: 0.24,
+        dynamicBgDepth: 0.56,
+        dynamicBgDotPitch: 8.5,
+        dynamicBgDotGlow: 1.0,
+        dynamicBgDotDuration: 2.0
+      }
+  );
+  let dynamicBgUserEditSeq = 0;
+  let dynamicBgPersistTimer = null;
+  let dynamicBgChannel = null;
+  let dynamicBgCtrl = null;
+
+  function readInitialDynamicBgConfig() {
+    try {
+      const hostBoot = (typeof window !== 'undefined' && window.__AGContextMeterSettings)
+        || (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterSettings);
+      const fromHost = hostBoot?.dynamicBg || hostBoot?.uiPreferences?.dynamicBg || null;
+      if (fromHost && typeof fromHost === 'object') {
+        return normalizeDynamicBgLocal(fromHost);
+      }
+    } catch { }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const raw = localStorage.getItem(DYNAMIC_BG_LOCAL_KEY);
+        if (raw) return normalizeDynamicBgLocal(JSON.parse(raw));
+      }
+    } catch { }
+    return normalizeDynamicBgLocal(null);
+  }
+
+  let dynamicBgConfig = readInitialDynamicBgConfig();
+
+  function flushPersistDynamicBgNow() {
+    if (dynamicBgPersistTimer) {
+      clearTimeout(dynamicBgPersistTimer);
+      dynamicBgPersistTimer = null;
+    }
+    const snapshot = normalizeDynamicBgLocal(dynamicBgConfig);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(DYNAMIC_BG_LOCAL_KEY, JSON.stringify(snapshot));
+      }
+    } catch { }
+    if (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge()) {
+      return saveSettingsPayloadBridge({ dynamicBg: snapshot, ...snapshot });
+    }
+    return Promise.resolve({ ok: true, localOnly: true });
+  }
+
+  function schedulePersistDynamicBg() {
+    if (dynamicBgPersistTimer) {
+      clearTimeout(dynamicBgPersistTimer);
+    }
+    dynamicBgPersistTimer = setTimeout(() => {
+      dynamicBgPersistTimer = null;
+      void flushPersistDynamicBgNow();
+    }, 150);
+  }
+
+  function applyDynamicBgConfig(nextRaw, opts = {}) {
+    const isPatch = opts.isPatch === true;
+    const merged = isPatch
+      ? { ...dynamicBgConfig, ...(nextRaw && typeof nextRaw === 'object' ? nextRaw : {}) }
+      : nextRaw;
+    dynamicBgConfig = normalizeDynamicBgLocal(merged);
+    if (!opts.fromHostRestore && !opts.fromCrossView) {
+      dynamicBgUserEditSeq += 1;
+    }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(DYNAMIC_BG_LOCAL_KEY, JSON.stringify(dynamicBgConfig));
+      }
+    } catch { }
+    try {
+      if (typeof window !== 'undefined' && window.__AGContextMeterSettings && typeof window.__AGContextMeterSettings === 'object') {
+        window.__AGContextMeterSettings.dynamicBg = { ...dynamicBgConfig };
+        Object.assign(window.__AGContextMeterSettings, dynamicBgConfig);
+        if (window.__AGContextMeterSettings.uiPreferences && typeof window.__AGContextMeterSettings.uiPreferences === 'object') {
+          window.__AGContextMeterSettings.uiPreferences.dynamicBg = { ...dynamicBgConfig };
+          Object.assign(window.__AGContextMeterSettings.uiPreferences, dynamicBgConfig);
+        }
+      }
+    } catch { }
+    if (dynamicBgCtrl && typeof dynamicBgCtrl.setConfig === 'function') {
+      dynamicBgCtrl.setConfig(dynamicBgConfig);
+    }
+    if (opts.broadcast !== false) {
+      try {
+        dynamicBgChannel?.postMessage?.({ type: 'dynamicBgUpdate', config: dynamicBgConfig });
+      } catch { }
+    }
+    if (opts.persist !== false) {
+      if (opts.immediatePersist === true) {
+        void flushPersistDynamicBgNow();
+      } else {
+        schedulePersistDynamicBg();
+      }
+    }
+    syncHostSettingsUi();
+    return { ...dynamicBgConfig };
+  }
+
+  function resetDynamicBgConfig() {
+    const defCfg = typeof DYNAMIC_BG_MOD?.createDefaultDynamicBgConfig === 'function'
+      ? DYNAMIC_BG_MOD.createDefaultDynamicBgConfig()
+      : normalizeDynamicBgLocal(null);
+    // 仅重置视觉与精调参数，保持当前总开关状态（由用户主动开启后再恢复默认时保留开启状态）
+    const keepEnabled = dynamicBgConfig.dynamicBgEnabled;
+    showNativeSettingsToast(t('dynamicBg.reset.done'));
+    return applyDynamicBgConfig({ ...defCfg, dynamicBgEnabled: keepEnabled }, { isPatch: false, persist: true, immediatePersist: true, broadcast: true });
+  }
+
+  function onDynamicBgStorageSync(ev) {
+    if (state.disposed || !ev || ev.key !== DYNAMIC_BG_LOCAL_KEY || !ev.newValue) return;
+    try {
+      const parsed = JSON.parse(ev.newValue);
+      applyDynamicBgConfig(parsed, { isPatch: false, persist: false, broadcast: false, fromCrossView: true });
+    } catch { }
+  }
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', onDynamicBgStorageSync);
+  }
+  if (typeof BroadcastChannel === 'function') {
+    try {
+      dynamicBgChannel = new BroadcastChannel(DYNAMIC_BG_MOD?.DYNAMIC_BG_CHANNEL_NAME || 'ag_dynamic_bg_channel');
+      dynamicBgChannel.onmessage = (ev) => {
+        if (state.disposed) return;
+        if (ev?.data?.type === 'dynamicBgUpdate' && ev.data.config) {
+          applyDynamicBgConfig(ev.data.config, { isPatch: false, persist: false, broadcast: false, fromCrossView: true });
+        }
+      };
+    } catch {
+      dynamicBgChannel = null;
+    }
+  }
+
+  const mountDynamicBgCtrl = () => {
+    if (!DYNAMIC_BG_MOD || typeof DYNAMIC_BG_MOD.createDynamicBgController !== 'function') return null;
+    try { dynamicBgCtrl?.dispose?.(); } catch { }
+    dynamicBgCtrl = DYNAMIC_BG_MOD.createDynamicBgController({
+      document: typeof document !== 'undefined' ? document : null,
+      window: typeof window !== 'undefined' ? window : null,
+      initialConfig: dynamicBgConfig,
+      getIsLightTheme: () => isLightWorkspaceThemeNow(),
+      getMainStageEl: () => {
+        try {
+          const panes = typeof discoverVisibleSessionPanes === 'function' ? discoverVisibleSessionPanes() : [];
+          const focused = panes.find((p) => p?.isFocused) || panes[0];
+          return focused?.paneEl || null;
+        } catch {
+          return null;
+        }
+      }
+    });
+    try { dynamicBgCtrl.start(); } catch { }
+    return dynamicBgCtrl;
+  };
+  if (DYNAMIC_BG_MOD && typeof DYNAMIC_BG_MOD.createDynamicBgController === 'function') {
+    mountDynamicBgCtrl();
+    const disposeDynamicBgHook = () => {
+      if (dynamicBgPersistTimer) {
+        clearTimeout(dynamicBgPersistTimer);
+        dynamicBgPersistTimer = null;
+      }
+      try { window?.removeEventListener?.('storage', onDynamicBgStorageSync); } catch { }
+      try { dynamicBgChannel?.close?.(); } catch { }
+      dynamicBgChannel = null;
+      try { dynamicBgCtrl?.dispose?.(); } catch { }
+      dynamicBgCtrl = null;
+    };
+    activeDisposers.add(disposeDynamicBgHook);
+    earlyDisposeHooks.push(disposeDynamicBgHook);
   }
   let nsHostToastText = '';
   let nsHostToastTimer = null;
@@ -37319,8 +38241,33 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
     const out = await performAccountAction('switch', {
       email: cleanEmail,
-      deferRestart: true
+      deferRestart: true,
+      warnIfActiveUnrecoverable: opts.confirmSwitchWithoutBackup ? false : true,
+      confirmSwitchWithoutBackup: Boolean(opts.confirmSwitchWithoutBackup)
     });
+
+    if (out?.requiresConfirm && out?.reason === 'active_account_missing_credential') {
+      const warnMsg = translateBackendText(out.error || t('accounts.missingCredential'));
+      if (opts.source === 'accountsPage') {
+        accountSwitchOverlayCtrl?.show?.({
+          phase: 'error',
+          email: cleanEmail,
+          fromEmail: activeAcc?.email || '',
+          title: t('accountsPage.switchOverlayTitle'),
+          detail: warnMsg,
+          canCancel: true,
+          cancelLabel: t('sidebarAccount.confirmSwitchWithoutBackup') || t('sidebarAccount.switchConfirmBtn'),
+          onCancel: () => {
+            accountSwitchOverlayCtrl?.hide?.();
+            void triggerSmoothAccountSwitch(cleanEmail, { ...opts, confirmSwitchWithoutBackup: true });
+          }
+        });
+      } else {
+        accountSwitchOverlayCtrl?.hide?.();
+      }
+      showNativeSettingsToast(warnMsg);
+      return { ...out, overlayMode: 'requires_confirm' };
+    }
 
     if (out && out.ok === true && out.verifiedEffective === true && !out.restartPending) {
       const doneMsg = translateBackendText(out.message || t('accountsPage.switchOverlayDone'));
@@ -37597,22 +38544,42 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       .join('、');
   }
 
+  function normalizeRendererAutoSwitchTargets(asCfg = {}) {
+    const rawTargets = Array.isArray(asCfg?.targets) ? asCfg.targets : null;
+    const validOrder = ['shared_gemini_main:5h', 'shared_gemini_main:7d', 'shared_3p_pool:5h', 'shared_3p_pool:7d'];
+    if (rawTargets) {
+      const seen = new Set();
+      for (const item of rawTargets) {
+        const key = typeof item === 'string'
+          ? item.trim()
+          : (item && typeof item === 'object' ? encodeAutoSwitchTargetKey(item.poolKey, item.windowKey) : '');
+        if (AUTO_SWITCH_VALID_TARGET_KEYS.has(key)) seen.add(key);
+      }
+      return validOrder.filter(k => seen.has(k));
+    }
+    const single = encodeAutoSwitchTargetKey(asCfg?.poolKey, asCfg?.windowKey);
+    return single ? [single] : [];
+  }
+
   function evaluateRendererAutoSwitchReadiness(accts = [], asCfg = {}, ov = null, isDraft = false) {
-    const poolKey = String(asCfg?.poolKey || 'shared_gemini_main').trim();
-    const windowKey = String(asCfg?.windowKey || '5h').trim().toLowerCase();
+    const targets = normalizeRendererAutoSwitchTargets(asCfg);
+    const firstDec = targets.length ? decodeAutoSwitchTargetKey(targets[0], asCfg) : decodeAutoSwitchTargetKey('', asCfg);
+    const poolKey = firstDec.poolKey || String(asCfg?.poolKey || 'shared_gemini_main').trim();
+    const windowKey = firstDec.windowKey || String(asCfg?.windowKey || '5h').trim().toLowerCase();
     const metricMode = asCfg?.metricMode || 'remaining_pct';
     const thresholdPct = Number.isFinite(Number(asCfg?.thresholdPct)) ? Number(asCfg.thresholdPct) : 10;
     const savedReadiness = !isDraft ? ov?.autoSwitchReadiness : null;
+    const savedTargets = Array.isArray(savedReadiness?.targets) ? savedReadiness.targets : (savedReadiness?.poolKey && savedReadiness?.windowKey ? [`${savedReadiness.poolKey}:${String(savedReadiness.windowKey).toLowerCase()}`] : []);
     if (
       savedReadiness
       && typeof savedReadiness === 'object'
-      && savedReadiness.poolKey === poolKey
-      && String(savedReadiness.windowKey || '').toLowerCase() === windowKey
+      && JSON.stringify(savedTargets) === JSON.stringify(targets.length ? targets : [`${poolKey}:${windowKey}`])
       && Number.isFinite(Number(savedReadiness.switchableCount))
     ) {
       return {
         poolKey,
         windowKey,
+        targets: targets.length ? targets : [`${poolKey}:${windowKey}`],
         configuredCount: Number(savedReadiness.configuredCount || 0),
         switchableCount: Number(savedReadiness.switchableCount || 0),
         reauthEmails: Array.isArray(savedReadiness.reauthEmails) ? savedReadiness.reauthEmails : [],
@@ -37635,12 +38602,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       seen.add(e);
       configured.push(e);
     }
+    const checkTargets = (targets.length ? targets : [`${poolKey}:${windowKey}`]).map(tk => {
+      const [pk, wk] = String(tk).split(':');
+      return { targetKey: tk, poolKey: pk, windowKey: String(wk || '5h').toLowerCase() };
+    });
     const reauthEmails = [];
     const missingWindowEmails = [];
     const staleOrErrorEmails = [];
     const belowThresholdEmails = [];
     let switchableCount = 0;
     const eps = 1e-6;
+    const nowMs = Date.now();
     for (const ce of configured) {
       const a = byEmail.get(ce);
       if (!a || a.suspended) continue;
@@ -37648,54 +38620,62 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         reauthEmails.push(a.email);
         continue;
       }
-      const pools = Array.isArray(a.quotaSnapshot?.pools) ? a.quotaSnapshot.pools : [];
-      const tp = pools.find(p => p && p.poolKey === poolKey && !p.noPermission && p.status !== 'no_permission') || null;
-      const bkts = Array.isArray(tp?.buckets) ? tp.buckets.filter(Boolean) : [];
-      const bkt = bkts.find(b =>
-        String(b.windowShort || '').toLowerCase() === windowKey
-        || String(b.windowKey || '').toLowerCase() === windowKey
-        || (windowKey === '7d' && b.windowKey === 'weekly')
-      ) || null;
-      const nowMs = Date.now();
-      const rawBktResetAt = (bkt && bkt.resetAtMs !== null && bkt.resetAtMs !== undefined && bkt.resetAtMs !== '')
-        ? Number(bkt.resetAtMs)
-        : NaN;
-      const bktResetMs = (Number.isFinite(rawBktResetAt) && rawBktResetAt > 0)
-        ? rawBktResetAt
-        : (bkt && (bkt.resetTimeIso || bkt.resetTime) ? Date.parse(bkt.resetTimeIso || bkt.resetTime) : NaN);
-      const bktRecMs = Number(bkt?.fetchedAtMs) || Number(a.lastQuotaUpdatedAtMs) || Number(a.quotaSnapshot?.fetchedAtMs) || NaN;
-      const bktWinDurMs = (windowKey === '5h' || String(bkt?.windowKey || '').toLowerCase() === '5h')
-        ? 5 * 3600 * 1000
-        : ((windowKey === '7d' || windowKey === 'weekly' || String(bkt?.windowKey || '').toLowerCase() === 'weekly') ? 7 * 24 * 3600 * 1000 : 0);
-      const bktAssumedReset = Boolean(
-        bkt
-        && !directBackupAccountQuotaQueryEnabled
-        && (
-          bkt.isResetPassed
-          || bkt.resetPassed
-          || (Number.isFinite(bktResetMs) && bktResetMs <= nowMs)
-          || (!Number.isFinite(bktResetMs) && Number.isFinite(bktRecMs) && bktRecMs > 0 && bktWinDurMs > 0 && (bktRecMs + bktWinDurMs) <= nowMs)
-        )
-      );
-      const frac = bktAssumedReset
-        ? 1
-        : (bkt && !bkt.isResetPassed && !bkt.resetPassed && bkt.remainingFraction !== null && bkt.remainingFraction !== undefined && Number.isFinite(Number(bkt.remainingFraction))
-          ? Number(bkt.remainingFraction)
-          : null);
-      if (frac === null) {
-        missingWindowEmails.push(a.email);
-        continue;
-      }
       if (a.lastQuotaError) {
         staleOrErrorEmails.push(a.email);
         continue;
       }
-      const remPct = frac * 100;
-      const usedPct = (1 - frac) * 100;
-      const stillLow = metricMode === 'used_pct'
-        ? (usedPct + eps >= thresholdPct)
-        : (remPct - eps <= thresholdPct);
-      if (stillLow) {
+      const pools = Array.isArray(a.quotaSnapshot?.pools) ? a.quotaSnapshot.pools : [];
+      let anyMissing = false;
+      let anyStillLow = false;
+      for (const tgt of checkTargets) {
+        const tp = pools.find(p => p && p.poolKey === tgt.poolKey && !p.noPermission && p.status !== 'no_permission') || null;
+        const bkts = Array.isArray(tp?.buckets) ? tp.buckets.filter(Boolean) : [];
+        const bkt = bkts.find(b =>
+          String(b.windowShort || '').toLowerCase() === tgt.windowKey
+          || String(b.windowKey || '').toLowerCase() === tgt.windowKey
+          || (tgt.windowKey === '7d' && b.windowKey === 'weekly')
+        ) || null;
+        const rawBktResetAt = (bkt && bkt.resetAtMs !== null && bkt.resetAtMs !== undefined && bkt.resetAtMs !== '')
+          ? Number(bkt.resetAtMs)
+          : NaN;
+        const bktResetMs = (Number.isFinite(rawBktResetAt) && rawBktResetAt > 0)
+          ? rawBktResetAt
+          : (bkt && (bkt.resetTimeIso || bkt.resetTime) ? Date.parse(bkt.resetTimeIso || bkt.resetTime) : NaN);
+        const bktRecMs = Number(bkt?.fetchedAtMs) || Number(a.lastQuotaUpdatedAtMs) || Number(a.quotaSnapshot?.fetchedAtMs) || NaN;
+        const bktWinDurMs = (tgt.windowKey === '5h' || String(bkt?.windowKey || '').toLowerCase() === '5h')
+          ? 5 * 3600 * 1000
+          : ((tgt.windowKey === '7d' || tgt.windowKey === 'weekly' || String(bkt?.windowKey || '').toLowerCase() === 'weekly') ? 7 * 24 * 3600 * 1000 : 0);
+        const bktAssumedReset = Boolean(
+          bkt
+          && !directBackupAccountQuotaQueryEnabled
+          && (
+            bkt.isResetPassed
+            || bkt.resetPassed
+            || (Number.isFinite(bktResetMs) && bktResetMs <= nowMs)
+            || (!Number.isFinite(bktResetMs) && Number.isFinite(bktRecMs) && bktRecMs > 0 && bktWinDurMs > 0 && (bktRecMs + bktWinDurMs) <= nowMs)
+          )
+        );
+        const frac = bktAssumedReset
+          ? 1
+          : (bkt && !bkt.isResetPassed && !bkt.resetPassed && bkt.remainingFraction !== null && bkt.remainingFraction !== undefined && Number.isFinite(Number(bkt.remainingFraction))
+            ? Number(bkt.remainingFraction)
+            : null);
+        if (frac === null) {
+          anyMissing = true;
+          continue;
+        }
+        const remPct = frac * 100;
+        const usedPct = (1 - frac) * 100;
+        const stillLow = metricMode === 'used_pct'
+          ? (usedPct + eps >= thresholdPct)
+          : (remPct - eps <= thresholdPct);
+        if (stillLow) anyStillLow = true;
+      }
+      if (anyMissing) {
+        missingWindowEmails.push(a.email);
+        continue;
+      }
+      if (anyStillLow) {
         belowThresholdEmails.push(a.email);
         continue;
       }
@@ -37704,6 +38684,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return {
       poolKey,
       windowKey,
+      targets: checkTargets.map(t => t.targetKey),
       configuredCount: configured.length,
       switchableCount,
       reauthEmails,
@@ -37829,6 +38810,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       directBackupAccountQuotaQueryEnabled: Boolean(directBackupAccountQuotaQueryEnabled),
       accounts: accts,
       activeAccount: activeAcc,
+      planStatus: ANTIGRAVITY_TOKEN_DATA?.planStatus || null,
+      planUiPrefs: planPageRedesignCtrl?.getPrefs?.() || ANTIGRAVITY_TOKEN_DATA?.planStatus?.planUiPrefs || null,
       busy: Boolean(accountsUiState.busy),
       hideEmail: maskOn,
       toolsAvailable: toolsAvail,
@@ -37840,6 +38823,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         autoSwitchEnabled: Boolean(asCfg.enabled),
         needAutoQuotaText: t('accounts.needAutoQuotaEnabled'),
         autoSwitchTarget: encodeAutoSwitchTargetKey(asCfg.poolKey, asCfg.windowKey),
+        autoSwitchTargets: normalizeRendererAutoSwitchTargets(asCfg),
+        autoSwitchAutoRestart: asCfg.autoRestartClient !== false,
         autoSwitchMetric: asCfg.metricMode || 'remaining_pct',
         autoSwitchThreshold: Number.isFinite(Number(asCfg.thresholdPct)) ? Number(asCfg.thresholdPct) : 10,
         badgeText: !autoQuotaRefreshEnabled
@@ -37848,6 +38833,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         badgeClass: !autoQuotaRefreshEnabled ? 'is-warn' : (asCfg.enabled ? 'is-active' : 'is-idle'),
         noteText: resolvedRuleNoteText,
         noteTone: resolvedRuleNoteTone,
+        blockedCommandHint: !isDraft && typeof resolveAutoSwitchBlockedCommandHint === 'function' ? resolveAutoSwitchBlockedCommandHint(ov) : '',
         liveSummaryText: combinedSummary,
         liveSummaryTone: (resolvedRuleNoteTone === 'error' ? 'warn' : (liveRuleSummary.tone || 'idle')),
         candidates: allCandidates,
@@ -38036,7 +39022,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     closeHostSettingsModalForRedirect(opts.modal || null);
     const res = openPersonalProfileHome({
       trigger: 'settings-search',
-      subtab: 'tokens',
+      subtab: 'plan',
       section: 'plan-price',
       expandPlanEditor: true,
       focusField: opts.focusField || 'tier'
@@ -38389,8 +39375,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return out;
   }
 
+  let hostSettingsCtrlConfig = null;
   if (typeof createHostSettingsController === 'function') {
-    hostSettingsCtrl = createHostSettingsController({
+    hostSettingsCtrlConfig = {
       t,
       getSnapshot: () => {
         const strict = recomputeStrictUpdateState();
@@ -38416,6 +39403,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           formatVersion: formatDisplayVersion
         };
       },
+      personalInstructions: async (payload) => {
+        const api = window.contextMeterAPI;
+        const { result } = await callBackendWithPriority({
+          ipcCall: api?.personalInstructions ? () => api.personalInstructions(payload) : null,
+          liveRoute: '/personal-instructions', liveBody: payload
+        });
+        return result;
+      },
       getCompactionProgressSnapshot: () => buildCompactionProgressSnapshot(),
       getAccountsPageSnapshot: () => buildHostAccountsPageSnapshot(),
       getComposerGlowSnapshot: () => ({
@@ -38434,6 +39429,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         hostSettingsModalOpen = Boolean(isOpen);
         if (composerGlowCtrl && typeof composerGlowCtrl.setHostOverlayHidden === 'function') {
           composerGlowCtrl.setHostOverlayHidden(hostSettingsModalOpen);
+        }
+        if (typingPredictionFxCtrl && typeof typingPredictionFxCtrl.setHostOverlayHidden === 'function') {
+          typingPredictionFxCtrl.setHostOverlayHidden(hostSettingsModalOpen);
         }
         if (hostSettingsModalOpen) {
           syncHostAccentCssVar?.({ force: true });
@@ -38643,6 +39641,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             profileHomeEnabled: Boolean(profileHomeEnabled),
             sessionStatusPillEnabled: Boolean(sessionStatusPillEnabled),
             sessionStatusPillLang: normalizeSessionStatusPillLang(sessionStatusPillLang),
+            rightPaneNativePopoverEntry: Boolean(rightPaneNativePopoverEntry),
+            rightPaneShowRecentTurns: Boolean(rightPaneShowRecentTurns),
+            sidebarStatusIconEnabled: Boolean(sidebarStatusIconEnabled),
+            sidebarStatusReserveSpace: Boolean(sidebarStatusReserveSpace),
+            sidebarStatusFilterBarEnabled: Boolean(sidebarStatusFilterBarEnabled),
+            sidebarStatusRememberFilter: Boolean(sidebarStatusRememberFilter),
+            fileLinkContextMenuEnabled: Boolean(fileLinkContextMenuEnabled),
             panelDockMode,
             auxCoexistMode,
             auxLayoutShortcut,
@@ -38680,7 +39685,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             autoCheckUpdate: Boolean(autoCheckUpdate),
             betaChannel: Boolean(allowBetaUpdates),
             hostGuardEnabled: Boolean(currentHostGuardStatus?.enabled),
-            hostInstallPath: hostInstallPathDirty ? hostInstallPathDraft : String(currentHostInstallPathState?.customPath || hostInstallPathDraft || '')
+            hostInstallPath: hostInstallPathDirty ? hostInstallPathDraft : String(currentHostInstallPathState?.customPath || hostInstallPathDraft || ''),
+            typingPredictionFx: { ...typingPredictionFxConfig },
+            dynamicBg: { ...dynamicBgConfig }
           },
           colors: {
             panelBg: typeof getEffectiveSlotColor === 'function' ? getEffectiveSlotColor('panelBg') : '#181818',
@@ -38701,6 +39708,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               showComposerBar: buildSwFb('showComposerQuotaSummary', showComposerQuotaSummary),
               showTurnFooter: buildSwFb('showTurnFooterStats', showTurnFooterStats),
               sessionStatusPillEnabled: buildSwFb('sessionStatusPillEnabled', sessionStatusPillEnabled),
+              rightPaneNativePopoverEntry: buildSwFb('rightPaneNativePopoverEntry', rightPaneNativePopoverEntry),
+              rightPaneShowRecentTurns: buildSwFb('rightPaneShowRecentTurns', rightPaneShowRecentTurns),
+              sidebarStatusIconEnabled: buildSwFb('sidebarStatusIconEnabled', sidebarStatusIconEnabled),
+              sidebarStatusReserveSpace: buildSwFb('sidebarStatusReserveSpace', sidebarStatusReserveSpace),
+              sidebarStatusFilterBarEnabled: buildSwFb('sidebarStatusFilterBarEnabled', sidebarStatusFilterBarEnabled),
+              sidebarStatusRememberFilter: buildSwFb('sidebarStatusRememberFilter', sidebarStatusRememberFilter),
+              fileLinkContextMenuEnabled: buildSwFb('fileLinkContextMenuEnabled', fileLinkContextMenuEnabled),
               nextPromptEnabled: buildSwFb('nextPromptEnabled', nextPromptEnabled),
               autoCompactEnabled: {
                 busy: Boolean(compactPrefsEditInFlight || isRehydrateBusy),
@@ -38848,6 +39862,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         };
       },
       onNativeSettingChange: (key, value) => {
+        if (key === 'typingPredictionFxPatch' && value && typeof value === 'object') {
+          applyTypingPredictionFxConfig(value, { isPatch: true, persist: true, broadcast: true });
+          return;
+        }
+        if (key === 'dynamicBgPatch' && value && typeof value === 'object') {
+          applyDynamicBgConfig(value, { isPatch: true, persist: true, broadcast: true });
+          return;
+        }
         if (key === 'themeMode') {
           if (['auto', 'light', 'dark'].includes(value)) {
             void setPluginThemeMode(value, { persist: true, syncHost: true, source: 'hostSettings' });
@@ -38968,6 +39990,125 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (key === 'profileHomeEnabled') { setProfileHomeEnabled(Boolean(value), { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'sessionStatusPillEnabled') { void setSessionStatusPillEnabled(Boolean(value), { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'sessionStatusPillLang') { setSessionStatusPillLang(value, { persist: true }); syncHostSettingsUi(); return; }
+        if (key === 'rightPaneNativePopoverEntry') {
+          const prev = rightPaneNativePopoverEntry;
+          void persistBooleanPreferenceToggle({
+            payloadKey: 'rightPaneNativePopoverEntry',
+            next: Boolean(value),
+            prev,
+            checkboxEl: null,
+            statusId: '',
+            localStorageKey: 'ag_right_pane_native_popover_entry',
+            onApplyState: (val) => {
+              rightPaneNativePopoverEntry = val;
+              rightPaneNativePopoverBridgeCtrl?.setEnabled?.(val);
+            },
+            onUiSync: () => { syncHostSettingsUi(); }
+          });
+          return;
+        }
+        if (key === 'rightPaneShowRecentTurns') {
+          const prev = rightPaneShowRecentTurns;
+          void persistBooleanPreferenceToggle({
+            payloadKey: 'rightPaneShowRecentTurns',
+            next: Boolean(value),
+            prev,
+            checkboxEl: null,
+            statusId: '',
+            localStorageKey: 'ag_right_pane_show_recent_turns',
+            onApplyState: (val) => { rightPaneShowRecentTurns = val; },
+            onUiSync: () => {
+              renderSessionBentoSections({ force: true });
+              syncHostSettingsUi();
+            }
+          });
+          return;
+        }
+        if (key === 'sidebarStatusIconEnabled') {
+          const prev = sidebarStatusIconEnabled;
+          void persistBooleanPreferenceToggle({
+            payloadKey: 'sidebarStatusIconEnabled',
+            next: Boolean(value),
+            prev,
+            checkboxEl: null,
+            statusId: '',
+            localStorageKey: 'ag_sidebar_status_icon_enabled',
+            onApplyState: (val) => {
+              sidebarStatusIconEnabled = val;
+              sidebarStatusCtrl?.setConfig?.({ iconEnabled: val });
+            },
+            onUiSync: () => { syncHostSettingsUi(); }
+          });
+          return;
+        }
+        if (key === 'sidebarStatusReserveSpace') {
+          const prev = sidebarStatusReserveSpace;
+          void persistBooleanPreferenceToggle({
+            payloadKey: 'sidebarStatusReserveSpace',
+            next: Boolean(value),
+            prev,
+            checkboxEl: null,
+            statusId: '',
+            localStorageKey: 'ag_sidebar_status_reserve_space',
+            onApplyState: (val) => {
+              sidebarStatusReserveSpace = val;
+              sidebarStatusCtrl?.setConfig?.({ reserveEmptySpace: val });
+            },
+            onUiSync: () => { syncHostSettingsUi(); }
+          });
+          return;
+        }
+        if (key === 'sidebarStatusFilterBarEnabled') {
+          const prev = sidebarStatusFilterBarEnabled;
+          void persistBooleanPreferenceToggle({
+            payloadKey: 'sidebarStatusFilterBarEnabled',
+            next: Boolean(value),
+            prev,
+            checkboxEl: null,
+            statusId: '',
+            localStorageKey: 'ag_sidebar_status_filter_bar_enabled',
+            onApplyState: (val) => {
+              sidebarStatusFilterBarEnabled = val;
+              sidebarStatusCtrl?.setConfig?.({ filterBarEnabled: val });
+            },
+            onUiSync: () => { syncHostSettingsUi(); }
+          });
+          return;
+        }
+        if (key === 'sidebarStatusRememberFilter') {
+          const prev = sidebarStatusRememberFilter;
+          void persistBooleanPreferenceToggle({
+            payloadKey: 'sidebarStatusRememberFilter',
+            next: Boolean(value),
+            prev,
+            checkboxEl: null,
+            statusId: '',
+            localStorageKey: 'ag_sidebar_status_remember_filter',
+            onApplyState: (val) => {
+              sidebarStatusRememberFilter = val;
+              sidebarStatusCtrl?.setConfig?.({ rememberFilter: val });
+            },
+            onUiSync: () => { syncHostSettingsUi(); }
+          });
+          return;
+        }
+        if (key === 'fileLinkContextMenuEnabled') {
+          const prev = fileLinkContextMenuEnabled;
+          void persistBooleanPreferenceToggle({
+            payloadKey: 'fileLinkContextMenuEnabled',
+            next: Boolean(value),
+            prev,
+            checkboxEl: null,
+            statusId: '',
+            localStorageKey: 'ag_file_link_context_menu_enabled',
+            onApplyState: (val) => {
+              fileLinkContextMenuEnabled = val;
+              contextMenuHubCtrl?.setConfig?.({ fileLinkContextMenuEnabled: val });
+            },
+            onUiSync: () => { syncHostSettingsUi(); }
+          });
+          return;
+        }
         if (key === 'cliIconColorMode') { setCliIconColorMode(value, { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'quotaWindowMode') { setQuotaBadgeWindowMode(value, { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'autoHideTopbarOnDock') {
@@ -39073,16 +40214,28 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             enabled: Boolean(value)
           };
           if (hsRoot && hsRoot.getElementById) {
+            const tWrap = hsRoot.getElementById('ag-ns-autoswitch-targets');
             const tSel = hsRoot.getElementById('ag-ns-sel-autoSwitchTarget');
             const mSel = hsRoot.getElementById('ag-ns-sel-autoSwitchMetric');
             const tInp = hsRoot.getElementById('ag-ns-inp-autoSwitchThreshold');
-            if (tSel && tSel.value) {
+            const arSw = hsRoot.getElementById('ag-ns-sw-autoSwitchAutoRestart');
+            if (tWrap) {
+              const checked = Array.from(tWrap.querySelectorAll('input[type="checkbox"]:checked') || []).map(n => n.value).filter(Boolean);
+              if (checked.length) {
+                curDraft.targets = checked;
+                const dec = decodeAutoSwitchTargetKey(checked[0], curDraft);
+                curDraft.poolKey = dec.poolKey;
+                curDraft.windowKey = dec.windowKey;
+              }
+            } else if (tSel && tSel.value) {
               const dec = decodeAutoSwitchTargetKey(tSel.value, curDraft);
               curDraft.poolKey = dec.poolKey;
               curDraft.windowKey = dec.windowKey;
+              curDraft.targets = dec.valid ? [dec.targetKey] : [];
             }
             if (mSel) curDraft.metricMode = mSel.value;
             if (tInp) curDraft.thresholdPct = Number(tInp.value);
+            if (arSw) curDraft.autoRestartClient = arSw.getAttribute('aria-checked') === 'true';
           }
           const targetVal = encodeAutoSwitchTargetKey(curDraft.poolKey, curDraft.windowKey);
           if (el('sel-auto-switch-target')) el('sel-auto-switch-target').value = targetVal;
@@ -39091,20 +40244,34 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           void onAutoSwitchMasterToggle({ target: { checked: Boolean(value) } });
           return;
         }
-        if (['autoSwitchTarget', 'autoSwitchMetric', 'autoSwitchThreshold', 'autoSwitchCandidates'].includes(key)) {
+        if (['autoSwitchTarget', 'autoSwitchTargets', 'autoSwitchAutoRestart', 'autoSwitchMetric', 'autoSwitchThreshold', 'autoSwitchCandidates'].includes(key)) {
           const base = accountsUiState.autoSwitchDraft?.values || accountsUiState.overview?.autoSwitch || {};
+          const baseTargets = normalizeRendererAutoSwitchTargets(base);
           const nextDraft = {
             enabled: Boolean(base.enabled),
             poolKey: base.poolKey || 'shared_gemini_main',
             metricMode: base.metricMode || 'remaining_pct',
             windowKey: base.windowKey || '5h',
+            targets: baseTargets.length ? [...baseTargets] : [],
+            autoRestartClient: base.autoRestartClient !== false,
             thresholdPct: Number(base.thresholdPct ?? 10),
             candidates: Array.isArray(base.candidates) ? [...base.candidates] : []
           };
-          if (key === 'autoSwitchTarget') {
+          if (key === 'autoSwitchTargets') {
+            const cleanedTargets = normalizeRendererAutoSwitchTargets({ targets: Array.isArray(value) ? value : [] });
+            nextDraft.targets = cleanedTargets;
+            if (cleanedTargets.length) {
+              const dec = decodeAutoSwitchTargetKey(cleanedTargets[0], base);
+              nextDraft.poolKey = dec.poolKey;
+              nextDraft.windowKey = dec.windowKey;
+            }
+          } else if (key === 'autoSwitchTarget') {
             const dec = decodeAutoSwitchTargetKey(value, base);
             nextDraft.poolKey = dec.poolKey;
             nextDraft.windowKey = dec.windowKey;
+            nextDraft.targets = dec.valid ? [dec.targetKey] : [];
+          } else if (key === 'autoSwitchAutoRestart') {
+            nextDraft.autoRestartClient = Boolean(value);
           } else if (key === 'autoSwitchMetric') nextDraft.metricMode = value;
           else if (key === 'autoSwitchThreshold') nextDraft.thresholdPct = Number(value);
           else if (key === 'autoSwitchCandidates') nextDraft.candidates = Array.isArray(value) ? value : [];
@@ -39200,6 +40367,21 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         showNativeSettingsToast(t('settings.colors.resetAll'));
       },
       onNativeAction: (actionName, payload) => {
+        if (actionName === 'resetTypingPredictionFx') {
+          resetTypingPredictionFxConfig();
+          return;
+        }
+        if (actionName === 'resetDynamicBg') {
+          resetDynamicBgConfig();
+          return;
+        }
+        if (actionName === 'exportSession') {
+          sessionExportCtrl?.openExportModal?.({
+            sessionId: String(state?.route || state?.scan?.session?.id || '').trim(),
+            sessionTitle: String(state?.scan?.session?.title || '').trim()
+          });
+          return;
+        }
         if (actionName === 'checkUpdate') void checkAppUpdate(true, 'host-settings');
         else if (actionName === 'hostGuardCheck') void refreshHostGuardStatus();
         else if (actionName === 'hostGuardRecover') void runHostGuardToggleOrAction('recover');
@@ -39240,14 +40422,23 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           void (async () => {
             if (autoSwitchSaving || accountsUiState.busy) return;
             const draft = accountsUiState.autoSwitchDraft?.values || accountsUiState.overview?.autoSwitch || {};
+            const normTargets = normalizeRendererAutoSwitchTargets(draft);
+            const firstDec = normTargets.length ? decodeAutoSwitchTargetKey(normTargets[0], draft) : decodeAutoSwitchTargetKey('', draft);
             const cfg = {
               enabled: Boolean(draft.enabled),
-              poolKey: draft.poolKey || 'shared_gemini_main',
+              poolKey: firstDec.poolKey || draft.poolKey || 'shared_gemini_main',
               metricMode: draft.metricMode || 'remaining_pct',
-              windowKey: draft.windowKey || '5h',
+              windowKey: firstDec.windowKey || draft.windowKey || '5h',
+              targets: normTargets,
+              autoRestartClient: draft.autoRestartClient !== false,
               thresholdPct: Number(draft.thresholdPct ?? 10),
               candidates: Array.isArray(draft.candidates) ? draft.candidates : []
             };
+            if (cfg.targets.length === 0) {
+              accountsUiState.autoSwitchDraft.saveErrorDetail = t('accounts.toggleNeedValidTarget');
+              syncHostSettingsUi();
+              return;
+            }
             if (!(cfg.thresholdPct >= 1 && cfg.thresholdPct <= 95)) {
               accountsUiState.autoSwitchDraft.saveErrorDetail = t('accounts.ruleThreshold');
               syncHostSettingsUi();
@@ -39497,13 +40688,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }, null, 2);
         return copyTextToClipboardSafe?.(payload);
       }
-    });
+    };
+    hostSettingsCtrl = createHostSettingsController(hostSettingsCtrlConfig);
     activeDisposers.add(() => hostSettingsCtrl?.dispose?.());
     earlyDisposeHooks.push(() => hostSettingsCtrl?.dispose?.());
     earlyDisposeHooks.push(() => { if (nsEnhanceRestoreArmTimer) { clearTimeout(nsEnhanceRestoreArmTimer); nsEnhanceRestoreArmTimer = null; } });
   }
+  let sidebarAccountCtrlConfig = null;
   if (typeof createSidebarAccountController === 'function') {
-    sidebarAccountCtrl = createSidebarAccountController({
+    sidebarAccountCtrlConfig = {
       t,
       getState: () => {
         const ov = accountsUiState.overview || { accounts: [] };
@@ -39518,6 +40711,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           accounts: accts,
           activeAccount: activeAcc,
           quotaView: liveQuotaView,
+          planStatus: ANTIGRAVITY_TOKEN_DATA?.planStatus || null,
+          planUiPrefs: planPageRedesignCtrl?.getPrefs?.() || ANTIGRAVITY_TOKEN_DATA?.planStatus?.planUiPrefs || null,
           lang: typeof currentPanelLanguage === 'string' ? currentPanelLanguage : 'zh-CN',
           busy: Boolean(accountsUiState.busy),
           hideEmail: Boolean(hideAccountEmail),
@@ -39526,7 +40721,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         };
       },
       syncThemeTarget: (targetNode) => syncHostSettingsThemeAttrs(targetNode),
-      onSwitchAccount: (email) => triggerSmoothAccountSwitch(email, { source: 'sidebar' }),
+      onSwitchAccount: (email, switchOpts) => triggerSmoothAccountSwitch(email, { source: 'sidebar', ...(switchOpts || {}) }),
       onRefreshActive: () => refreshAccountQuotaWithMotion(null, { isActive: true, fromSidebar: true }),
       onAddAccount: () => triggerOAuthAddAccount({ source: 'sidebar' }),
       onOpenAccountsPage: () => openPluginAccountsTab(),
@@ -39580,7 +40775,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           void refreshAccountsOverview({ silent: true, refreshAllRemote: false });
         }
       }
-    });
+    };
+    sidebarAccountCtrl = createSidebarAccountController(sidebarAccountCtrlConfig);
     activeDisposers.add(() => sidebarAccountCtrl?.dispose?.());
     earlyDisposeHooks.push(() => sidebarAccountCtrl?.dispose?.());
     let saMountedNow = false;
@@ -39831,13 +41027,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return null;
   }
   function ensureMenuBarThemeSwitch() {
-    if (state.disposed || typeof AGThemeTriSwitch === 'undefined') return null;
+    if (state.disposed || state.pluginSuspended || typeof AGThemeTriSwitch === 'undefined') return null;
     if (menuBarThemeSwitch?.host?.isConnected) {
       menuBarThemeSwitch.sync(themeTransitionTargetMode || currentThemeMode, resolveTheme());
       try {
+        const effTheme = resolveTheme();
         if (sessionStatusPillCtrl?.host?.isConnected) {
-          sessionStatusPillCtrl.sync({ theme: resolveTheme() });
+          sessionStatusPillCtrl.sync({ theme: effTheme });
         }
+        sidebarStatusCtrl?.setTheme?.(effTheme);
+        sessionExportCtrl?.setTheme?.(effTheme);
+        contextMenuHubCtrl?.setTheme?.(effTheme);
       } catch { }
       return menuBarThemeSwitch;
     }
@@ -39864,8 +41064,29 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     menuBarThemeSwitch = null;
   });
   /* @INSERT_ORB_POSITIONING_MODULE */
+  /* @INSERT_MODEL_SPEED_COMPARE_MODULE */
   /* @INSERT_INSIGHTS_AND_VIEWS_MODULE */
   /* @INSERT_TURN_BRANCH_MODULE */
+  /* @INSERT_RIGHT_PANE_SESSION_MODULE */
+
+  if (typeof globalThis.__AGRightPaneSession?.createNativeContextPopoverBridge === 'function') {
+    rightPaneNativePopoverBridgeCtrl = globalThis.__AGRightPaneSession.createNativeContextPopoverBridge({
+      document,
+      enabled: rightPaneNativePopoverEntry,
+      getLang: () => currentPanelLanguage,
+      onOpenRightPane: () => { void openContextSidebarForTurn(state.route || null); }
+    });
+    activeDisposers.add(() => {
+      try { rightPaneNativePopoverBridgeCtrl?.dispose?.(); } catch { }
+      try { globalThis.__AGRightPaneSession?.clearNativeMessageHighlight?.(); } catch { }
+      rightPaneNativePopoverBridgeCtrl = null;
+    });
+    earlyDisposeHooks.push(() => {
+      try { rightPaneNativePopoverBridgeCtrl?.dispose?.(); } catch { }
+      try { globalThis.__AGRightPaneSession?.clearNativeMessageHighlight?.(); } catch { }
+      rightPaneNativePopoverBridgeCtrl = null;
+    });
+  }
 
   // =========================================================================
   // 02 / 03 / 06 / 07 生产运行时模块装配层（统一生命周期、异常隔离与卸载清理）
@@ -42495,6 +43716,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function syncInsightsAndOrchestratorViews() {
+    if (state.disposed || state.pluginSuspended) return;
     try {
       const mod = typeof window !== 'undefined' ? window.AGInsightsAndViews : null;
       const coreApi = typeof window !== 'undefined' ? window.__AGContextMeterCore : null;
@@ -42514,6 +43736,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
                 dailyMap: ANTIGRAVITY_TOKEN_DATA?.dailyMap || state.tokenHistory?.dailyMap || {},
                 crossSessionInsights: csi,
                 rawPayload: ANTIGRAVITY_TOKEN_DATA?.rawPayload || state.tokenHistory || ANTIGRAVITY_TOKEN_DATA || {},
+                speedRecords: ANTIGRAVITY_TOKEN_DATA?.speedRecords || state.tokenHistory?.speedRecords || [],
                 recentRequestLogs: ANTIGRAVITY_TOKEN_DATA?.recentRequestLogs || state.tokenHistory?.recentRequestLogs || [],
                 sessions: Array.isArray(csi.sessionArchives) ? csi.sessionArchives : [],
                 topProjects: Array.isArray(csi.topProjects) ? csi.topProjects : [],
@@ -42556,7 +43779,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
                 } catch { }
               }
             }),
-            mountPlanEditor: (containerEl) => mountPlanEditorPortal(containerEl),
+            mountPlanEditor: (containerEl, opts) => mountPlanEditorPortal(containerEl, opts),
             onFocusPlanEditor: (opts) => focusProfilePlanEditorField(opts),
             // 0.9.3 套餐价格口径：把真实 planStatus 与价格模式切换接回个人用量主页
             getPlanStatus: () => {
@@ -42739,6 +43962,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       [data-om-session-chat-hidden="true"] {
         visibility: hidden !important;
       }
+      /* 宿主 React 重渲染可能覆写内联 style，以根属性 CSS 规则持久保证滚动区顶部留出四视图高度，避免首条消息被切头 */
+      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] [data-testid="autoscroll-viewport"],
+      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] #conv-messages {
+        padding-top: 36px !important;
+        scroll-padding-top: 36px !important;
+      }
       /* 四视角整层挂载在独立 fixed 覆盖根上，不占用原生会话列的流式高度 */
       [data-om-session-views-root="true"] {
         position: fixed;
@@ -42749,28 +43978,30 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       [data-om-session-tabs="true"] {
         --om-st-accent: var(--ag-host-accent, var(--primary, #3274f6));
-        --om-st-bg: var(--background, #17171b);
+        --om-st-bg: transparent;
         --om-st-border: var(--border, rgba(255, 255, 255, 0.08));
         --om-st-text: var(--foreground, #ececef);
         --om-st-muted: var(--muted-foreground, #9898a6);
-        --om-st-hover: rgba(255, 255, 255, 0.06);
+        --om-st-hover: rgba(255, 255, 255, 0.08);
         --om-st-menu-bg: #1f2026;
         flex: 0 0 auto;
-        width: 100%;
+        width: max-content;
+        max-width: 100%;
         min-width: 0;
         height: 36px;
-        display: flex;
+        display: inline-flex;
         align-items: center;
         justify-content: flex-start;
         gap: 2px;
-        padding: 0 14px;
+        padding: 0 10px;
         box-sizing: border-box;
-        background: var(--om-st-bg);
-        border-bottom: 1px solid var(--om-st-border);
+        background: transparent;
+        border-bottom: none;
+        box-shadow: none;
         position: absolute;
         top: 0;
         left: 0;
-        right: 0;
+        right: auto;
         pointer-events: auto;
         z-index: 8;
         user-select: none;
@@ -42778,11 +44009,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       [data-om-session-tabs="true"][data-theme="light"],
       [data-om-session-tabs="true"][data-panel-tone="light"] {
-        --om-st-bg: var(--background, #ffffff);
+        --om-st-bg: transparent;
         --om-st-border: var(--border, rgba(0, 0, 0, 0.08));
         --om-st-text: var(--foreground, #18181b);
         --om-st-muted: var(--muted-foreground, #63636e);
-        --om-st-hover: rgba(0, 0, 0, 0.05);
+        --om-st-hover: rgba(0, 0, 0, 0.06);
         --om-st-menu-bg: #ffffff;
       }
       .om-st-tablist {
@@ -43091,9 +44322,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const bar = sessionTabsHostEl;
     if (!bar) return false;
     const px = (v) => `${Math.max(0, Math.round(v))}px`;
+    const maxBarWidth = geom.barWidth != null ? geom.barWidth : geom.width;
     setStylePropIfChanged(bar, 'left', px(geom.left));
     setStylePropIfChanged(bar, 'top', px(geom.barTop));
-    setStylePropIfChanged(bar, 'width', px(geom.barWidth != null ? geom.barWidth : geom.width));
+    setStylePropIfChanged(bar, 'width', '');
+    setStylePropIfChanged(bar, 'maxWidth', px(maxBarWidth));
     setStylePropIfChanged(bar, 'height', px(geom.barHeight));
     const stage = sessionViewsStageEl;
     if (stage) {
@@ -43188,7 +44421,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   function resolveSessionChatScroller(convView) {
     if (!convView || typeof convView.querySelector !== 'function') return null;
     let direct = null;
-    try { direct = convView.querySelector('#conv-messages'); } catch { direct = null; }
+    try {
+      direct = convView.querySelector('[data-testid="autoscroll-viewport"]') || convView.querySelector('#conv-messages');
+    } catch { direct = null; }
     if (direct) return direct;
     const kids = Array.from(convView.children || []);
     for (const k of kids) {
@@ -43197,10 +44432,22 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const oy = String(cs?.overflowY || '');
       if (/(auto|scroll|overlay)/.test(oy)) return k;
     }
+    try {
+      const descendants = Array.from(convView.querySelectorAll('div, main, section') || []);
+      for (const el of descendants) {
+        let cs = null;
+        try { cs = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null; } catch { cs = null; }
+        const oy = String(cs?.overflowY || '');
+        if (!/(auto|scroll|overlay)/.test(oy)) continue;
+        const r = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+        if (!r || (r.width >= 160 && r.height >= 120)) return el;
+      }
+    } catch { }
     return null;
   }
 
   function applySessionViewsContentInset(convView) {
+    try { document.documentElement?.setAttribute?.('data-om-session-tabs-visible', 'true'); } catch { }
     const scroller = resolveSessionChatScroller(convView);
     if (!scroller) return;
     const expected = `calc(${sessionViewsAppliedInset?.prevPadding || ''} + ${SESSION_VIEWS_BAR_HEIGHT}px)`;
@@ -43224,6 +44471,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function releaseSessionViewsContentInset() {
+    try { document.documentElement?.removeAttribute?.('data-om-session-tabs-visible'); } catch { }
     const rec = sessionViewsAppliedInset;
     sessionViewsAppliedInset = null;
     if (!rec || !rec.el) return;
@@ -45230,6 +46478,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     state.route = nextId;
     resetSessionViewsForConversationSwitch(nextId);
     syncSessionFourViewsHost();
+    try { dynamicBgCtrl?.updateHostSignal?.({ route: String(nextId || '') }); } catch { }
     return getSessionFourViewsState();
   }
 
@@ -47744,8 +48993,33 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const prevScrollTop = (pContext && typeof pContext.scrollTop === 'number') ? pContext.scrollTop : 0;
     const d = state.latest;
     const session = state.scan?.session || null;
-    const { tl, activeCall, baseCall, isPinned, targetStepIndex, compareStepIndex } = resolveSelectedAndBaselineCall();
+    const { tl, calls, activeCall, baseCall, isPinned, targetStepIndex, compareStepIndex } = resolveSelectedAndBaselineCall();
     renderSessionRequestCosts(tl);
+    const rpMount = el('ctx-right-pane-session-detail');
+    const rpApi = globalThis.__AGRightPaneSession;
+    if (rpMount && rpApi && typeof rpApi.computeRightPaneSessionDetail === 'function') {
+      const rpDetail = rpApi.computeRightPaneSessionDetail({
+        sessionId: state.route || session?.id || null,
+        sessionTitle: session?.title || tl?.sessionTitle || '',
+        latest: d,
+        hostContextWindowUsage: state.hostContextWindowUsage,
+        calls,
+        activeCall
+      });
+      lastComputedRightPaneSessionDetail = rpDetail;
+      rpApi.renderRightPaneSessionCard(rpMount, rpDetail, {
+        document,
+        hostDocument: document,
+        lang: currentPanelLanguage,
+        showRecentTurns: rightPaneShowRecentTurns,
+        onExportSession: (info) => {
+          sessionExportCtrl?.openExportModal?.(info || {
+            sessionId: rpDetail.sessionId,
+            sessionTitle: rpDetail.sessionTitle
+          });
+        }
+      });
+    }
 
     // 1. Row 1 会话总览与严格区分口径
     const ovTitle = el('ctx-ov-title');
@@ -49221,6 +50495,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   // 渲染上下文与全局状态（无论在主页 / 还是会话页 /c/<id>，始终保持插件栏挂载与可用）
   function render() {
+    if (state.disposed || state.pluginSuspended) return;
     if (host.hidden) host.hidden = false;
     setAttrIfChanged(host, 'data-has-session', state.route ? 'true' : 'false');
     if (typeof shouldRunHeavyHostLayoutSync === 'function' ? shouldRunHeavyHostLayoutSync() : true) {
@@ -50472,7 +51747,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         });
       }
       const latestSessionRecForNp = newestPollCall || (Array.isArray(state.sessionCalls) && state.sessionCalls.length ? state.sessionCalls[state.sessionCalls.length - 1] : null);
-      if (nextPromptEnabled && !state.compacting && id === state.route
+      if (latestSessionRecForNp && latestSessionRecForNp.status === 'streaming') {
+        try { typingPredictorCtrl?.notifyHostStreamingStart?.(); } catch { }
+      }
+      if ((nextPromptEnabled || typingPredictorCtrl?.isEnabled?.()) && !state.compacting && id === state.route
         && latestSessionRecForNp && latestSessionRecForNp.status === 'final'
         && !state.livePendingRequest && typeof maybeRequestNextPromptPrediction === 'function') {
         void maybeRequestNextPromptPrediction({ routeId: id, source: 'poll-final' });
@@ -50661,7 +51939,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (!hadPreviousScan || force || nextScanFingerprint !== prevScanFingerprint) {
           render();
         }
-        if (nextPromptEnabled && !state.compacting && id === state.route && typeof maybeRequestNextPromptPrediction === 'function') {
+        if ((nextPromptEnabled || typingPredictorCtrl?.isEnabled?.()) && !state.compacting && id === state.route && typeof maybeRequestNextPromptPrediction === 'function') {
           void maybeRequestNextPromptPrediction({ routeId: id, source: 'scan-done' });
         }
       }
@@ -54294,7 +55572,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   async function syncQuotaFromHost(force = false, meta = {}) {
-    if (state.disposed) return null;
+    if (state.disposed || state.pluginSuspended) return null;
     const isManual = Boolean(meta.manual);
     const isForce = Boolean(force || isManual);
     const reqSource = typeof meta.source === 'string' && meta.source.trim()
@@ -55310,27 +56588,25 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function buildAutoSwitchRuleSummary(cfg = {}, ov = null) {
-    const targetKey = encodeAutoSwitchTargetKey(cfg?.poolKey, cfg?.windowKey);
-    if (!targetKey) {
+    const targets = normalizeRendererAutoSwitchTargets(cfg);
+    if (targets.length === 0) {
       return {
         valid: false,
         available: false,
         targetKey: '',
+        targets: [],
         text: t('accounts.liveMetricLegacy'),
         shortText: t('accounts.target.legacyPlaceholder'),
         tone: 'warn'
       };
     }
-    const targetLabel = formatAutoSwitchTargetLabel(cfg.poolKey, cfg.windowKey);
     const thVal = Number.isFinite(Number(cfg?.thresholdPct)) ? Number(cfg.thresholdPct) : 10;
     const isUsed = cfg?.metricMode === 'used_pct';
     const isEn = currentPanelLanguage === 'en';
     const condText = isUsed
       ? (isEn ? `Used >= ${thVal}%` : `已用 ≥ ${thVal}%`)
       : (isEn ? `Remaining <= ${thVal}%` : (currentPanelLanguage === 'zh-TW' ? `剩餘 ≤ ${thVal}%` : `剩余 ≤ ${thVal}%`));
-    const shortText = `${targetLabel} · ${condText}`;
 
-    // 从当前活跃账号的最新可信快照提取同池同周期的实时已用/剩余百分比
     const activeEmail = String(ov?.activeAccountEmail || '').trim().toLowerCase();
     const accts = Array.isArray(ov?.accounts) ? ov.accounts : [];
     const activeAcc = accts.find(a => a?.isActive) || (activeEmail ? accts.find(a => String(a?.email || '').trim().toLowerCase() === activeEmail) : null);
@@ -55341,36 +56617,81 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       snap = activeAcc.quotaSnapshot;
     }
     const pools = Array.isArray(snap?.pools) ? snap.pools : [];
-    const targetPool = pools.find(p => p && p.poolKey === cfg.poolKey && !p.noPermission && p.status !== 'no_permission') || null;
-    const buckets = Array.isArray(targetPool?.buckets) ? targetPool.buckets.filter(Boolean) : [];
-    const wk = String(cfg.windowKey || '').toLowerCase();
-    const bucket = buckets.find(b =>
-      String(b.windowShort || '').toLowerCase() === wk ||
-      String(b.windowKey || '').toLowerCase() === wk ||
-      (wk === '7d' && b.windowKey === 'weekly')
-    ) || null;
-    const frac = bucket && !bucket.isResetPassed && !bucket.resetPassed && bucket.remainingFraction != null && Number.isFinite(Number(bucket.remainingFraction))
-      ? Number(bucket.remainingFraction)
-      : null;
-    if (frac === null) {
+    const triggeredTag = t('accounts.liveMetricTriggeredTag');
+    const itemTexts = [];
+    const labelList = [];
+    let availCount = 0;
+    let anyTriggered = false;
+    for (const tk of targets) {
+      const dec = decodeAutoSwitchTargetKey(tk, cfg);
+      const tLabel = formatAutoSwitchTargetLabel(dec.poolKey, dec.windowKey);
+      labelList.push(tLabel);
+      const targetPool = pools.find(p => p && p.poolKey === dec.poolKey && !p.noPermission && p.status !== 'no_permission') || null;
+      const buckets = Array.isArray(targetPool?.buckets) ? targetPool.buckets.filter(Boolean) : [];
+      const wk = String(dec.windowKey || '').toLowerCase();
+      const bucket = buckets.find(b =>
+        String(b.windowShort || '').toLowerCase() === wk ||
+        String(b.windowKey || '').toLowerCase() === wk ||
+        (wk === '7d' && b.windowKey === 'weekly')
+      ) || null;
+      const frac = bucket && !bucket.isResetPassed && !bucket.resetPassed && bucket.remainingFraction != null && Number.isFinite(Number(bucket.remainingFraction))
+        ? Number(bucket.remainingFraction)
+        : null;
+      if (frac === null) {
+        itemTexts.push(`${tLabel}: --`);
+      } else {
+        availCount += 1;
+        const remExact = frac * 100;
+        const usedExact = (1 - frac) * 100;
+        const rem = Math.round(remExact);
+        const used = Math.round(usedExact);
+        const isHit = isUsed ? (usedExact + 1e-9 >= thVal) : (remExact - 1e-9 <= thVal);
+        if (isHit) anyTriggered = true;
+        const pctPart = isEn ? `Used ${used}% / Rem ${rem}%` : (currentPanelLanguage === 'zh-TW' ? `已用 ${used}% · 剩餘 ${rem}%` : `已用 ${used}% · 剩余 ${rem}%`);
+        itemTexts.push(`${tLabel}: ${pctPart}${isHit ? ` [${triggeredTag}]` : ''}`);
+      }
+    }
+    const shortText = `${labelList.join(' / ')} · ${condText}`;
+    if (targets.length === 1 && availCount === 1) {
+      const dec0 = decodeAutoSwitchTargetKey(targets[0], cfg);
+      const targetPool = pools.find(p => p && p.poolKey === dec0.poolKey && !p.noPermission && p.status !== 'no_permission') || null;
+      const buckets = Array.isArray(targetPool?.buckets) ? targetPool.buckets.filter(Boolean) : [];
+      const wk0 = String(dec0.windowKey || '').toLowerCase();
+      const bucket0 = buckets.find(b => String(b.windowShort || '').toLowerCase() === wk0 || String(b.windowKey || '').toLowerCase() === wk0 || (wk0 === '7d' && b.windowKey === 'weekly')) || null;
+      const frac0 = Number(bucket0.remainingFraction);
+      const baseText = t('accounts.liveMetricSummary', { target: labelList[0], cond: condText, used: Math.round((1 - frac0) * 100), rem: Math.round(frac0 * 100) });
+      return {
+        valid: true,
+        available: true,
+        targetKey: targets[0],
+        targets,
+        anyTriggered,
+        text: anyTriggered ? `${baseText} [${triggeredTag}]` : baseText,
+        shortText,
+        tone: anyTriggered ? 'warn' : 'ok'
+      };
+    }
+    if (availCount === 0) {
       return {
         valid: true,
         available: false,
-        targetKey,
-        text: t('accounts.liveMetricUnavailable', { target: targetLabel, cond: condText }),
+        targetKey: targets[0],
+        targets,
+        text: t('accounts.liveMetricUnavailable', { target: labelList.join(' / '), cond: condText }),
         shortText,
         tone: 'warn'
       };
     }
-    const rem = Math.round(frac * 100);
-    const used = Math.round((1 - frac) * 100);
+    const prefixRule = isEn ? `Rule · ${condText}` : (currentPanelLanguage === 'zh-TW' ? `觸發條件 · ${condText}` : `触发条件 · ${condText}`);
     return {
       valid: true,
       available: true,
-      targetKey,
-      text: t('accounts.liveMetricSummary', { target: targetLabel, cond: condText, used, rem }),
+      targetKey: targets[0],
+      targets,
+      anyTriggered,
+      text: `${prefixRule} · ${itemTexts.join(' | ')}`,
       shortText,
-      tone: 'ok'
+      tone: anyTriggered ? 'warn' : 'ok'
     };
   }
 
@@ -55618,7 +56939,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let autoSwitchSaving = false;
   const AUTO_SWITCH_STATUS_KEYS = new Set([
     'disabled', 'unsaved', 'saving', 'save_failed', 'watching', 'pending_debounce',
-    'waiting_idle', 'cooldown', 'switching', 'restarting', 'no_candidates',
+    'waiting_idle', 'cooldown', 'switching', 'restarting', 'manual_restart_required', 'no_candidates',
     'all_candidates_exhausted', 'blocked_untrusted_quota', 'blocked_missing_pool',
     'blocked_missing_account', 'blocked_legacy_rule', 'error'
   ]);
@@ -55700,9 +57021,24 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
     if (br === 'multi_window_open') return t('accounts.blockedReason.multi_window_open');
     if (br === 'live_mode_cannot_auto_restart') return t('accounts.blockedReason.live_mode_cannot_auto_restart');
+    if (br === 'auto_restart_disabled_by_user') return t('accounts.blockedReason.auto_restart_disabled_by_user');
+    if (br === 'no_targets_selected') return t('accounts.toggleNeedValidTarget');
     if (br === 'client_restart_requires_idle_window') return t('accounts.blockedReason.restartWindow');
     if (stObj.state === 'pending_debounce') return t('accounts.blockedReason.pending_debounce');
     if (stObj.state === 'cooldown') return t('accounts.blockedReason.cooldown');
+    return '';
+  }
+
+  function resolveAutoSwitchBlockedCommandHint(ov = {}) {
+    const stObj = ov?.autoSwitchStatus || {};
+    const br = String(stObj.blockedReason || '').trim();
+    const bm = stObj.blockedMeta || {};
+    if (typeof bm.commandHint === 'string' && bm.commandHint.trim()) {
+      return bm.commandHint.trim();
+    }
+    if (br === 'live_mode_cannot_auto_restart') {
+      return 'node cli.js watch --persistent';
+    }
     return '';
   }
 
@@ -56605,9 +57941,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
     const baseCfg = ov.autoSwitch || {};
     const formVals = readAutoSwitchFormValues();
-    const poolKey = formVals.poolKey || baseCfg.poolKey || 'shared_gemini_main';
+    const targets = normalizeRendererAutoSwitchTargets({ targets: baseCfg.targets, poolKey: formVals.poolKey || baseCfg.poolKey, windowKey: formVals.windowKey || baseCfg.windowKey });
+    const firstDec = targets.length ? decodeAutoSwitchTargetKey(targets[0], baseCfg) : decodeAutoSwitchTargetKey('', baseCfg);
+    const poolKey = firstDec.poolKey || formVals.poolKey || baseCfg.poolKey || 'shared_gemini_main';
     const metricMode = formVals.metricMode || baseCfg.metricMode || 'remaining_pct';
-    const windowKey = formVals.windowKey || baseCfg.windowKey || '5h';
+    const windowKey = firstDec.windowKey || formVals.windowKey || baseCfg.windowKey || '5h';
+    const autoRestartClient = baseCfg.autoRestartClient !== false;
     const thresholdPct = Number.isFinite(Number(formVals.thresholdPct))
       ? Number(formVals.thresholdPct)
       : Number(baseCfg.thresholdPct ?? 20);
@@ -56665,7 +58004,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     let out = null;
     try {
       out = await performAccountAction('update_auto_switch', {
-        config: { enabled: nextEnabled, poolKey, metricMode, windowKey, thresholdPct, candidates }
+        config: { enabled: nextEnabled, poolKey, metricMode, windowKey, targets, autoRestartClient, thresholdPct, candidates }
       });
     } finally {
       autoSwitchSaving = false;
@@ -56851,6 +58190,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       earlyForceDispose();
       return;
     }
+    if (state.pluginSuspended) {
+      return;
+    }
     // 菜单行主题开关不依赖会话：首页等没有右上角胶囊的页面也在主循环里检查挂载
     if (!menuBarThemeSwitch?.host?.isConnected) {
       try { ensureMenuBarThemeSwitch(); } catch { }
@@ -56900,6 +58242,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const cachedSnap = (sameScreenSwitch && id) ? readSessionSnapshotFromCache(id) : null;
       for (const controller of state.controllers) controller.abort(); state.controllers.clear(); state.generation++;
 if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggestion(true);
+      try { typingPredictorCtrl?.notifyRouteChanged?.(); } catch { }
       if (timelineFetchController) {
         try { timelineFetchController.abort(); } catch { }
         timelineFetchController = null;
@@ -57259,6 +58602,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     setTimeout(restoreScrolls, 140);
   }
 
+  let pluginToggleGate = null;
+
   globalThis.__AGContextMeter = {
     buildId: '__AG_RENDER_BUILD_ID__',
     version: METER_RENDERER_VERSION,
@@ -57323,6 +58668,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     }),
     setCountry: val => applyDirectCountrySelection(val),
     setCurrency: val => applyDirectCurrencySelection(val),
+    setPlanTier: val => (planPageRedesignCtrl ? planPageRedesignCtrl.setTier(val) : applyDirectPlanTierSelection(val)),
+    getPlanRedesignCtrl: () => planPageRedesignCtrl,
     restoreSettingsFromHost,
     syncTokenHistoryFromHost,
     launchCli: opts => triggerLaunchCli(opts),
@@ -57634,6 +58981,9 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       bannerVisible: Boolean(el('latest-call-new-banner') && !el('latest-call-new-banner').hidden),
       isEntering: Boolean(el('latest-call-body')?.classList?.contains?.('is-entering'))
     }),
+    getRightPaneSessionDetailForTest: () => lastComputedRightPaneSessionDetail,
+    openRightPaneSessionForTest: (sid = null) => openContextSidebarForTurn(sid || state.route || null),
+    closeRightPaneSessionForTest: () => closeContextSidebarFromTurn(),
     setSessionCallsForTest: (calls, opts = {}) => {
       if (opts.route && state.route !== opts.route) {
         state.route = opts.route;
@@ -58621,6 +59971,48 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       simulateContextRestoredForTest: () => composerGlowCtrl?.simulateContextRestoredForTest?.(),
       flushPersistForTest: () => flushPersistComposerGlowNow()
     },
+    typingPredictionFx: {
+      getConfig: () => ({ ...typingPredictionFxConfig }),
+      setConfig: (patch, opts = {}) => applyTypingPredictionFxConfig(patch, { isPatch: opts.replace !== true, persist: opts.persist !== false, immediatePersist: opts.immediatePersist === true, broadcast: opts.broadcast !== false }),
+      resetConfig: () => resetTypingPredictionFxConfig(),
+      getMetrics: () => (typingPredictionFxCtrl ? typingPredictionFxCtrl.getMetrics() : null),
+      resetMetrics: () => (typingPredictionFxCtrl ? typingPredictionFxCtrl.resetMetrics() : undefined),
+      syncTargets: () => (typingPredictionFxCtrl ? typingPredictionFxCtrl.syncTargets() : 0),
+      mount: () => typingPredictionFxCtrl?.mount?.(),
+      dispose: () => typingPredictionFxCtrl?.dispose?.(),
+      setReducedMotionForTest: (val) => typingPredictionFxCtrl?.setReducedMotionForTest?.(val),
+      flushPersistForTest: () => flushPersistTypingPredictionFxNow()
+    },
+    typingPredictor: {
+      start: () => typingPredictorCtrl?.start?.(),
+      mount: () => typingPredictorCtrl?.mount?.(),
+      dispose: () => typingPredictorCtrl?.dispose?.(),
+      setEnabled: (val) => typingPredictorCtrl?.setEnabled?.(val),
+      isEnabled: () => Boolean(typingPredictorCtrl?.isEnabled?.()),
+      getState: () => (typingPredictorCtrl ? typingPredictorCtrl.getState() : null),
+      getDiagnostics: () => (typingPredictorCtrl ? typingPredictorCtrl.getDiagnostics() : null),
+      triggerInlineForEditor: (ed, src) => typingPredictorCtrl?.triggerInlineForEditor?.(ed, src),
+      requestImmediateForTest: (ed, mode, src) => (typingPredictorCtrl ? typingPredictorCtrl.requestImmediateForTest(ed, mode, src) : Promise.resolve({ ok: false })),
+      acceptActiveSuggestion: (ed) => (typingPredictorCtrl ? typingPredictorCtrl.acceptActiveSuggestion(ed) : { ok: false }),
+      notifyTurnCompleted: (opts) => (typingPredictorCtrl ? typingPredictorCtrl.notifyTurnCompleted(opts) : Promise.resolve({ skipped: true })),
+      dismiss: (reason) => typingPredictorCtrl?.dismiss?.(reason),
+      clearCache: () => typingPredictorCtrl?.clearCache?.(),
+      resetCooldownForTest: () => typingPredictorCtrl?.resetCooldownForTest?.()
+    },
+    dynamicBg: {
+      getConfig: () => ({ ...dynamicBgConfig }),
+      setConfig: (patch, opts = {}) => applyDynamicBgConfig(patch, { isPatch: opts.replace !== true, persist: opts.persist !== false, immediatePersist: opts.immediatePersist === true, broadcast: opts.broadcast !== false }),
+      resetConfig: () => resetDynamicBgConfig(),
+      getMetrics: () => (dynamicBgCtrl ? dynamicBgCtrl.getMetrics() : null),
+      resetMetrics: () => (dynamicBgCtrl ? dynamicBgCtrl.resetMetrics() : undefined),
+      syncTargets: () => (dynamicBgCtrl ? dynamicBgCtrl.syncTargets() : 0),
+      updateHostSignal: (sig) => dynamicBgCtrl?.updateHostSignal?.(sig),
+      setStateForTest: (st, opts) => dynamicBgCtrl?.setStateForTest?.(st, opts),
+      setReducedMotionForTest: (val) => dynamicBgCtrl?.setReducedMotionForTest?.(val),
+      simulateContextLostForTest: () => dynamicBgCtrl?.simulateContextLostForTest?.(),
+      simulateContextRestoredForTest: () => dynamicBgCtrl?.simulateContextRestoredForTest?.(),
+      flushPersistForTest: () => flushPersistDynamicBgNow()
+    },
     applyInheritedHotReloadStateForTest: (saved) => applyInheritedHotReloadState(saved),
     formatNativeSlashCommandPayloadForTest: (cmd) => formatNativeSlashCommandPayload(cmd),
     inspectNativeSlashCommandEditorStateForTest: (editor, cmd) => inspectNativeSlashCommandEditorState(editor, cmd),
@@ -58681,6 +60073,16 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     },
     syncSessionStatusPillForTest: () => syncSessionStatusPill(),
     triggerSessionStatusPillArchiveForTest: () => triggerNativeArchiveCurrentConversation(),
+    getSidebarStatusController: () => sidebarStatusCtrl,
+    getSessionExportController: () => sessionExportCtrl,
+    getContextMenuHub: () => contextMenuHubCtrl,
+    openSessionExportModal: (info) => sessionExportCtrl?.openExportModal?.(info || {}),
+    clearSessionStatusForTest: (sid) => {
+      const targetSid = String(sid || resolveActiveConversationIdForStatusPill() || '').trim();
+      clearSessionStatusForId(targetSid);
+      syncSessionStatusPill({ force: true });
+      return { sessionId: targetSid };
+    },
     getNextPromptStateForTest: () => ({
       particleRunning: Boolean(nextPromptState?.particleComposer?.isRunning?.()),
       particleText: nextPromptState?.particleText || '',
@@ -58702,8 +60104,13 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     showAutoSwitchPreRestartNotice,
     clearAutoSwitchPreRestartNotice: clearAutoSwitchFloatingNotice,
     getAutoSwitchNoticeStateForTest: () => ({ ...autoSwitchLastNoticeState }),
+    getPluginGate: () => pluginToggleGate,
+    registerPluginModule: (id, hooks) => pluginToggleGate?.register?.(id, hooks),
+    setPluginGateEnabledForTest: (en, meta) => pluginToggleGate?.setEnabled?.(en, meta),
+    isPluginSuspendedForTest: () => Boolean(state.pluginSuspended),
     isDisposedForTest: () => Boolean(state.disposed),
     dispose() {
+      try { pluginToggleGate?.destroy?.(); } catch { }
       clearAutoSwitchFloatingNotice();
       try { autoSwitchFloatingNoticeEl?.remove?.(); } catch { }
       autoSwitchFloatingNoticeEl = null;
@@ -58862,6 +60269,196 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   } else if (!state.disposed && dockPosition === 'aux' && !dockFallbackReason && auxViewTab !== 'browser' && !auxCollapsed && !isAnyPanelOpen() && isPluginAuxContentExpectedVisible()) {
     try { showPanel('context', { immediate: true }); } catch { }
   }
+  // 第 12 项：官方 Plugins 一键关闭 / 一键启用统一门禁（集中管理全部常驻 UI 与后台轮询的卸载和恢复）
+  async function fetchOfficialPluginStateBridge() {
+    try {
+      if (typeof window !== 'undefined' && typeof window.contextMeterAPI?.getPluginState === 'function') {
+        return await window.contextMeterAPI.getPluginState();
+      }
+    } catch { }
+    try {
+      if (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge()) {
+        const liveRes = await postLiveBridgeJson('/plugin-state', {});
+        if (liveRes && typeof liveRes === 'object') return liveRes;
+      }
+    } catch { }
+    try {
+      if (typeof hasHostTransport === 'function' && hasHostTransport()) {
+        const tRes = await invokeHostTransport('/plugin-state', {});
+        if (tRes && typeof tRes === 'object') return tRes;
+      }
+    } catch { }
+    return { ok: true, pluginName: 'context-meter', enabled: true, explicit: false };
+  }
+
+  if (typeof globalThis.AGPluginToggleGate?.createPluginToggleGate === 'function') {
+    pluginToggleGate = globalThis.AGPluginToggleGate.createPluginToggleGate({
+      initialEnabled: true,
+      pollIntervalMs: 2000
+    });
+    globalThis.__AGContextMeterPluginGate = pluginToggleGate;
+
+    // 注册 1：核心顶栏胶囊、浮层、底部状态栏与主轮询
+    pluginToggleGate.register('core-host-ui', {
+      order: 10,
+      dispose: () => {
+        state.pluginSuspended = true;
+        try { clearQuotaTimers(); } catch { }
+        try { clearAutoSwitchFloatingNotice(); } catch { }
+        try { hideTurnFooterHoverCardImmediate(); } catch { }
+        try { disposeRadialTopLayer(); } catch { }
+        try { composerSummary?.remove?.(); } catch { }
+        try { if (host && host.style) host.style.display = 'none'; } catch { }
+        try { if (host && host.parentNode) host.remove(); } catch { }
+        try { document.getElementById('ag-wco-spacer')?.remove?.(); } catch { }
+        try { document.getElementById('ag-topbar-host-fix')?.remove?.(); } catch { }
+        try { removeAllPaneCloneStatusBars(); } catch { }
+        try { cleanupHostWorkspaceArtifacts({ removeStyles: true }); } catch { }
+        try { restoreAuxHostSiblings(); } catch { }
+      },
+      mount: () => {
+        state.pluginSuspended = false;
+        try { if (host && host.style) host.style.display = ''; } catch { }
+        try { if (host && !host.isConnected && (document.body || document.documentElement)) (document.body || document.documentElement).appendChild(host); } catch { }
+        try { ensureHostDocked(); } catch { }
+        try { if (showComposerQuotaSummary || radialBottombarEnabled) ensureComposerStatusBarMounted(); } catch { }
+        try { render(); } catch { }
+        try { tick(); } catch { }
+      }
+    });
+
+    // 注册 2：原生设置页入口与内容（dispose 后通过保存的工厂配置安全重建）
+    pluginToggleGate.register('host-settings', {
+      order: 20,
+      dispose: () => {
+        try { hostSettingsCtrl?.dispose?.(); } catch { }
+        hostSettingsCtrl = null;
+        try { document.querySelectorAll?.('.ag-personal-instructions')?.forEach?.((el) => el.remove?.()); } catch { }
+      },
+      mount: () => {
+        if (!hostSettingsCtrl && hostSettingsCtrlConfig && typeof createHostSettingsController === 'function') {
+          try {
+            hostSettingsCtrl = createHostSettingsController(hostSettingsCtrlConfig);
+            hostSettingsCtrl.start({ watchDom: true });
+          } catch { }
+        } else {
+          try { hostSettingsCtrl?.start?.({ watchDom: true }); } catch { }
+        }
+      }
+    });
+
+    // 注册 3：侧栏账号胶囊、快捷置顶图钉、侧栏状态图标与筛选、导出/右键分发器、左上角状态胶囊与菜单栏主题开关
+    pluginToggleGate.register('sidebar-and-topbar-widgets', {
+      order: 30,
+      dispose: () => {
+        try { contextMenuHubCtrl?.dispose?.(); } catch { }
+        contextMenuHubCtrl = null;
+        try { sidebarStatusCtrl?.dispose?.(); } catch { }
+        sidebarStatusCtrl = null;
+        try { sessionExportCtrl?.dispose?.(); } catch { }
+        sessionExportCtrl = null;
+        try { sidebarAccountCtrl?.dispose?.(); } catch { }
+        sidebarAccountCtrl = null;
+        try { sidebarQuickPinCtrl?.dispose?.(); } catch { }
+        sidebarQuickPinCtrl = null;
+        try { if (typeof unmountSessionStatusPill === 'function') unmountSessionStatusPill(); } catch { }
+        try { if (typeof unmountMainCapsule === 'function') unmountMainCapsule(); } catch { }
+        try { if (typeof unmountSessionFourViews === 'function') unmountSessionFourViews(); } catch { }
+        try { menuBarThemeSwitch?.host?.remove?.(); } catch { }
+      },
+      mount: () => {
+        if (!sidebarAccountCtrl && sidebarAccountCtrlConfig && typeof createSidebarAccountController === 'function') {
+          try {
+            sidebarAccountCtrl = createSidebarAccountController(sidebarAccountCtrlConfig);
+            sidebarAccountCtrl.start({ watchDom: true });
+          } catch { }
+        }
+        try { mountSidebarQuickPinCtrl(); } catch { }
+        try { mountSessionExportCtrl(); } catch { }
+        try { mountSidebarStatusCtrl(); } catch { }
+        try { mountContextMenuHubCtrl(); } catch { }
+        try { syncSessionStatusPill(); } catch { }
+        try { ensureMenuBarThemeSwitch(); } catch { }
+      }
+    });
+
+    // 注册 3.2：套餐页 3D 滚轮与全局金属铁牌控制器（dispose 关闭滚轮与全局监听，mount 恢复幂等绑定）
+    pluginToggleGate.register('plan-page-redesign', {
+      order: 32,
+      dispose: () => {
+        try { planPageRedesignCtrl?.dispose?.(); } catch { }
+      },
+      mount: () => {
+        try { planPageRedesignCtrl?.ensureAllStylesInjected?.(); } catch { }
+        try { planPageRedesignCtrl?.bindDomEvents?.(); } catch { }
+      }
+    });
+
+    // 注册 3.5：左侧上下文汇总导航入口、全屏统计与编队视图
+    pluginToggleGate.register('insights-and-views', {
+      order: 35,
+      dispose: () => {
+        try { insightsHostCtrl?.destroy?.(); } catch { }
+        insightsHostCtrl = null;
+        lastInsightsHostRoute = null;
+        try { orchestratorVisualCtrl?.destroy?.(); } catch { }
+        orchestratorVisualCtrl = null;
+        try {
+          document.getElementById('ag-sidebar-insights-btn')?.remove?.();
+          document.getElementById('ag-sidebar-insights-host-style')?.remove?.();
+          document.getElementById('ag-context-insights-page')?.remove?.();
+          document.getElementById('ag-profile-home-page')?.remove?.();
+          document.getElementById('ag-insights-views-orch-style')?.remove?.();
+        } catch { }
+      },
+      mount: () => {
+        try { syncInsightsAndOrchestratorViews(); } catch { }
+      }
+    });
+
+    // 注册 4：输入框光环、打字预测光效、实时打字预测引擎、下一句预测与动态光学背景（关闭时彻底 dispose，启用时按最新配置重建）
+    pluginToggleGate.register('visual-fx-and-prediction', {
+      order: 40,
+      dispose: () => {
+        try { composerGlowCtrl?.dispose?.(); } catch { }
+        composerGlowCtrl = null;
+        try { typingPredictorCtrl?.dispose?.(); } catch { }
+        typingPredictorCtrl = null;
+        try { typingPredictionFxCtrl?.dispose?.(); } catch { }
+        typingPredictionFxCtrl = null;
+        try { dynamicBgCtrl?.dispose?.(); } catch { }
+        dynamicBgCtrl = null;
+        try { if (typeof disposeNextPrompt === 'function') disposeNextPrompt(); } catch { }
+        try { disposeComposerAutoGuardIntegration(); } catch { }
+        try {
+          document.querySelectorAll?.('[data-ag-composer-glow], #ag-composer-glow-styles, [data-ag-typing-fx], #ag-typing-fx-styles, [data-ag-dynamic-bg], #ag-dynamic-bg-styles, #ag-dynamic-bg-canvas, [data-ag-dynbg-color-logo="true"]').forEach(n => n?.remove?.());
+          document.documentElement?.classList?.remove?.('ag-dynbg-active', 'ag-dynbg-scope-canvas', 'ag-dynbg-scope-full', 'ag-dynbg-ambient-tint', 'ag-dynbg-translucent-bubbles');
+        } catch { }
+      },
+      mount: () => {
+        try { mountComposerGlowCtrl(); } catch { }
+        try { mountTypingPredictionFxCtrl(); } catch { }
+        try { mountDynamicBgCtrl(); } catch { }
+        try { if (typeof bindNextPromptComposerListeners === 'function') bindNextPromptComposerListeners(); } catch { }
+        try { initComposerAutoGuardIntegration(); } catch { }
+      }
+    });
+
+    // 仅在存在真实后端桥接时启动轻量 2s 只读轮询哨兵，避免纯离线单测产生多余定时器
+    const hasPluginStateBridge = Boolean(
+      (typeof window !== 'undefined' && typeof window.contextMeterAPI?.getPluginState === 'function')
+      || (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge())
+      || (typeof hasHostTransport === 'function' && hasHostTransport())
+    );
+    if (hasPluginStateBridge) {
+      pluginToggleGate.startPolling({
+        fetchState: fetchOfficialPluginStateBridge,
+        intervalMs: 2000,
+        immediate: true
+      });
+    }
+  }
+
   ensureAuxHostResizeWatchdog();
   __chartsReady = true;
   render();

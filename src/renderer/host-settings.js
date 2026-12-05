@@ -712,6 +712,75 @@ function createHostSettingsController(deps = {}) {
     }
   }
 
+  let instructionsRow = null;
+
+  function syncPersonalInstructions(pane) {
+    if (typeof deps.personalInstructions !== 'function') return;
+    const permissions = pane.querySelector?.('#agent-permissions');
+    if (!permissions) return;
+    const card = permissions.querySelector('.agy-card') || permissions;
+    if (instructionsRow?.parentElement === card) return;
+    instructionsRow?.remove();
+    const row = document.createElement('section');
+    instructionsRow = row;
+    row.className = 'ag-personal-instructions';
+    row.innerHTML = `<div class="ag-instructions-heading">
+      <strong data-i18n="personalInstructions.title"></strong>
+      <button type="button" aria-expanded="false" aria-controls="ag-instructions-editor" data-i18n="personalInstructions.edit"></button>
+    </div>
+    <p class="ag-instructions-hint" data-i18n="personalInstructions.hint"></p>
+    <div id="ag-instructions-editor" hidden>
+      <textarea rows="4" spellcheck="true" data-i18n-aria="personalInstructions.title" data-i18n-placeholder="personalInstructions.example"></textarea>
+      <div class="ag-instructions-actions"><button type="button" data-i18n="personalInstructions.cancel"></button><button type="button" data-i18n="personalInstructions.save"></button></div>
+    </div>
+    <span role="status" aria-live="polite"></span>`;
+    applyStaticTranslations?.(row);
+    const [edit, cancel, save] = row.querySelectorAll('button');
+    const editor = row.querySelector('#ag-instructions-editor');
+    const input = row.querySelector('textarea');
+    const status = row.querySelector('[role="status"]');
+    function showStatus(key) {
+      if (key) status.dataset.i18n = key;
+      else delete status.dataset.i18n;
+      status.textContent = key ? t(key) : '';
+    }
+    let previous = '';
+    function expanded(open) {
+      editor.hidden = !open;
+      edit.hidden = open;
+      edit.setAttribute('aria-expanded', String(open));
+      if (open) input.focus(); else edit.focus();
+    }
+    function showFailure(result) {
+      if (result?.code === 'size') showStatus('personalInstructions.tooLong');
+      else if (result?.code === 'conflict') showStatus('personalInstructions.conflict');
+      else showStatus('personalInstructions.unavailable');
+    }
+    edit.onclick = async () => {
+      edit.disabled = true;
+      showStatus(null);
+      try {
+        const result = await deps.personalInstructions({ action: 'read' });
+        if (!result?.ok) { showFailure(result); return; }
+        input.value = previous = result.text;
+        expanded(true);
+      } catch { showFailure(); }
+      finally { edit.disabled = false; }
+    };
+    cancel.onclick = () => { showStatus(null); expanded(false); };
+    save.onclick = async () => {
+      save.disabled = cancel.disabled = input.disabled = true;
+      try {
+        const result = await deps.personalInstructions({ action: 'save', previous, text: input.value });
+        if (!result?.ok) { showFailure(result); return; }
+        expanded(false);
+        showStatus(result.text ? 'prefs.saved' : 'personalInstructions.cleared');
+      } catch { showFailure(); }
+      finally { save.disabled = cancel.disabled = input.disabled = false; }
+    };
+    card.prepend(row);
+  }
+
   function syncComposerGlowPreviewState() {
     if (!glowPageEl) return;
     const cgRoot = glowPageShadow || glowPageEl;
@@ -784,6 +853,15 @@ function createHostSettingsController(deps = {}) {
       }`;
     style.textContent = `
       ${alignedNavCss}
+      .ag-personal-instructions { padding: .65rem .8rem; color: inherit; }
+      .ag-instructions-heading, .ag-instructions-actions { display: flex; align-items: center; gap: .5rem; }
+      .ag-instructions-heading { justify-content: space-between; }
+      .ag-instructions-heading strong { font-weight: 500; }
+      .ag-personal-instructions p, .ag-personal-instructions [role=status] { font-size: .875em; color: var(--muted-foreground, currentColor); margin: .2rem 0; }
+      .ag-personal-instructions button { font: inherit; color: inherit; border: 0; border-radius: .5rem; background: var(--secondary, rgba(128,128,128,.15)); cursor: pointer; padding: .25rem .7rem; }
+      .ag-personal-instructions textarea { font: inherit; box-sizing: border-box; color: inherit; border: 1px solid var(--border, #aaa); border-radius: .5rem; background: transparent; padding: .6rem; width: 100%; margin-top: .5rem; resize: vertical; }
+      .ag-instructions-actions { justify-content: end; margin-top: .35rem; }
+      .ag-personal-instructions [hidden] { display: none !important; }
       [data-ag-hs-custom-active="true"] button[id^="settings-nav-item-"],
       [data-ag-hs-custom-active="true"] button[data-testid^="settings-nav-item-"],
       [data-ag-hs-custom-active="true"] [role="tab"]:not(#${NAV_ID}):not(#${NAV_COMPACT_ID}):not(#${NAV_ACCOUNTS_ID}):not(#${NAV_GLOW_ID}),
@@ -906,7 +984,7 @@ function createHostSettingsController(deps = {}) {
     ) return true;
     return Boolean(
       typeof node.closest === 'function' &&
-      node.closest(`#ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host, #ag-sidebar-account-host, #${NAV_ID}, #${NAV_COMPACT_ID}, #${NAV_ACCOUNTS_ID}, #${NAV_GLOW_ID}, #${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, #${PAGE_GLOW_ID}, [${NAV_WRAPPER_ATTR}="true"], [${NAV_COMPACT_WRAPPER_ATTR}="true"], [${NAV_ACCOUNTS_WRAPPER_ATTR}="true"], [${NAV_GLOW_WRAPPER_ATTR}="true"], [data-ag-search-result="true"], [data-ag-search-fallback-list="true"]`)
+      node.closest(`.ag-personal-instructions, #ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host, #ag-sidebar-account-host, #${NAV_ID}, #${NAV_COMPACT_ID}, #${NAV_ACCOUNTS_ID}, #${NAV_GLOW_ID}, #${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, #${PAGE_GLOW_ID}, [${NAV_WRAPPER_ATTR}="true"], [${NAV_COMPACT_WRAPPER_ATTR}="true"], [${NAV_ACCOUNTS_WRAPPER_ATTR}="true"], [${NAV_GLOW_WRAPPER_ATTR}="true"], [data-ag-search-result="true"], [data-ag-search-fallback-list="true"]`)
     );
   }
 
@@ -1461,6 +1539,34 @@ function createHostSettingsController(deps = {}) {
         if (advLbl) {
           const collapseTxt = advBtn.getAttribute?.('data-label-collapse') || t('composerGlow.advanced.collapse');
           if (collapseTxt && collapseTxt !== 'composerGlow.advanced.collapse') advLbl.textContent = collapseTxt;
+        }
+      }
+      return;
+    }
+    if (expandTarget === 'tfx-advanced') {
+      const advBody = findElInPage('ag-tfx-advanced-body');
+      const advBtn = findElInPage('ag-tfx-toggle-advanced');
+      const advLbl = findElInPage('ag-tfx-toggle-advanced-label');
+      if (advBody) advBody.hidden = false;
+      if (advBtn) {
+        advBtn.setAttribute?.('aria-expanded', 'true');
+        if (advLbl) {
+          const collapseTxt = advBtn.getAttribute?.('data-label-collapse') || t('typingPredictionFx.advanced.collapse');
+          if (collapseTxt && collapseTxt !== 'typingPredictionFx.advanced.collapse') advLbl.textContent = collapseTxt;
+        }
+      }
+      return;
+    }
+    if (expandTarget === 'dbg-advanced') {
+      const advBody = findElInPage('ag-dbg-advanced-body');
+      const advBtn = findElInPage('ag-dbg-toggle-advanced');
+      const advLbl = findElInPage('ag-dbg-toggle-advanced-label');
+      if (advBody) advBody.hidden = false;
+      if (advBtn) {
+        advBtn.setAttribute?.('aria-expanded', 'true');
+        if (advLbl) {
+          const collapseTxt = advBtn.getAttribute?.('data-label-collapse') || t('dynamicBg.advanced.collapse');
+          if (collapseTxt && collapseTxt !== 'dynamicBg.advanced.collapse') advLbl.textContent = collapseTxt;
         }
       }
       return;
@@ -3048,10 +3154,21 @@ function createHostSettingsController(deps = {}) {
 
   function isHostModalActuallyVisible(modal) {
     if (!modal || modal.isConnected === false) return false;
+    let modalRectVisible = false;
+    if (typeof modal.getBoundingClientRect === 'function') {
+      try {
+        const mr = modal.getBoundingClientRect();
+        modalRectVisible = Boolean(mr && Number(mr.width) > 0 && Number(mr.height) > 0);
+      } catch { }
+    }
     let cur = modal;
     while (cur && cur.nodeType === 1) {
       if (cur.hidden === true || cur.hasAttribute?.('hidden')) return false;
-      if (cur.getAttribute?.('aria-hidden') === 'true') return false;
+      // 2.38.0 打开设置弹窗或顶层浮层时会对 #root 挂 aria-hidden="true"，而设置弹窗容器位于 #root 内部：
+      // 仅当弹窗自身为 aria-hidden 或弹窗无可见渲染盒时判定隐藏，避免误杀可见设置弹窗
+      if (cur.getAttribute?.('aria-hidden') === 'true') {
+        if (cur === modal || !modalRectVisible) return false;
+      }
       if (cur.style && cur.style.display === 'none') return false;
       if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
         try {
@@ -3366,6 +3483,7 @@ function createHostSettingsController(deps = {}) {
     if (glowPageEl.parentElement !== contentPane) {
       contentPane.appendChild(glowPageEl);
     }
+    if (!hostSelected) syncPersonalInstructions(contentPane);
     setHiddenSafe(pageEl, !(hostSelected && activeCustomPage === 'settings'));
     setHiddenSafe(compactPageEl, !(hostSelected && activeCustomPage === 'compaction'));
     setHiddenSafe(accountsPageEl, !(hostSelected && activeCustomPage === 'accounts'));
@@ -3511,6 +3629,11 @@ function createHostSettingsController(deps = {}) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    instructionsRow?.remove();
+    instructionsRow = null;
+    try {
+      document.querySelectorAll?.('.ag-personal-instructions')?.forEach?.((el) => el.remove?.());
+    } catch { }
     clearSearchFocusHighlight();
     removeInjectedSearchItems(activeSearchResultsEl);
     setSearchActiveFlags(false, false);
@@ -3627,6 +3750,7 @@ function createHostSettingsController(deps = {}) {
     getCompactPageHost: () => compactPageEl || null,
     getAccountsPageRoot: () => accountsPageShadow || accountsPageEl || null,
     getAccountsPageHost: () => accountsPageEl || null,
+    getPersonalInstructionsRoot: () => instructionsRow,
     getComposerGlowPageRoot: () => glowPageShadow || glowPageEl || null,
     getComposerGlowPageHost: () => glowPageEl || null,
     refreshAllAccounts,

@@ -905,7 +905,56 @@ function writeMapJsonStreamingSync(targetPath, headerFields = {}, mapKey = 'call
   return { ok: true, path: resolved, bytesWritten };
 }
 
+// One plugin-owned global rule. Never rewrite a user's other rule files.
+const PERSONAL_RULE_HEADER = '---\ntrigger: always_on\ndescription: Personal reply preferences from Antigravity settings\n---\n';
+
+function personalInstructions(request, home = require('os').homedir()) {
+  const file = path.join(home, '.gemini', 'config', 'rules', 'context-viewer-reply-preferences.md');
+  function read() {
+    try {
+      const stat = fs.lstatSync(file);
+      if (!stat.isFile() || stat.size > 24000) throw new Error('conflict');
+      const raw = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+      if (!raw.startsWith(PERSONAL_RULE_HEADER)) throw new Error('conflict');
+      return { text: raw.slice(PERSONAL_RULE_HEADER.length), exists: true };
+    } catch (error) {
+      if (error.code === 'ENOENT') return { text: '', exists: false };
+      throw error;
+    }
+  }
+  try {
+    if (request?.action === 'read') return { ok: true, text: read().text };
+    if (request?.action !== 'save' || typeof request.text !== 'string' || typeof request.previous !== 'string') {
+      return { ok: false, code: 'invalid' };
+    }
+    const text = request.text.trim() ? request.text.replace(/\r\n/g, '\n') : '';
+    const raw = PERSONAL_RULE_HEADER + text;
+    if (Buffer.byteLength(raw, 'utf8') > 24000) return { ok: false, code: 'size' };
+    return withFileLockSync(file, () => {
+      const current = read();
+      if (current.text !== request.previous) {
+        if (current.text === text) return { ok: true, text };
+        return { ok: false, code: 'conflict' };
+      }
+      if (!text && current.exists) fs.unlinkSync(file);
+      if (text && text !== current.text) {
+        const temp = file + '.' + crypto.randomUUID() + '.tmp';
+        try {
+          fs.writeFileSync(temp, raw, { flag: 'wx', mode: 0o600 });
+          fs.renameSync(temp, file);
+        } finally {
+          fs.rmSync(temp, { force: true });
+        }
+      }
+      return { ok: true, text };
+    });
+  } catch (error) {
+    return { ok: false, code: error.message === 'conflict' ? 'conflict' : 'io' };
+  }
+}
+
 module.exports = {
+  personalInstructions,
   safeWriteJsonSync,
   safeReadJsonSync,
   readLedgerJsonStreamingSync,

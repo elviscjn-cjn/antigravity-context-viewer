@@ -167,7 +167,11 @@ function buildSourceCatalog() {
     ['preset-board-upgrades.js', 'PRESET_UPGRADE_I18N', 'presetUpgrade'],
     ['req-sort-dropdown.js', 'REQ_SORT_I18N', 'reqSort'],
     ['next-prompt-alignment.js', 'NEXT_PROMPT_ALIGN_I18N', 'nextPromptAlign'],
-    ['sidebar-account.js', 'SIDEBAR_QUOTA_I18N', 'sidebarQuota']
+    ['sidebar-account.js', 'SIDEBAR_QUOTA_I18N', 'sidebarQuota'],
+    ['right-pane-session.js', 'RIGHT_PANE_SESSION_I18N', 'rightPaneSession'],
+    ['session-export.js', 'SESSION_EXPORT_I18N', 'sessionExport'],
+    ['context-menu-hub.js', 'CONTEXT_MENU_I18N', 'contextMenuHub'],
+    ['sidebar-status.js', 'SIDEBAR_STATUS_I18N', 'sidebarStatus']
   ];
   for (const [file, constName, ns] of submoduleSpecs) {
     const dict = extractConstBlock(file, constName);
