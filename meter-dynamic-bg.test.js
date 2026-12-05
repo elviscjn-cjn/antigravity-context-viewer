@@ -551,6 +551,14 @@ test('新会话首轮单次播放、结束后释放画布恢复底色、屏蔽�
   // 主动新建另一条会话进入空欢迎页 -> 再次播放开场点阵，首次发言正常播放思考动画（triggerCount === 2），并验证首轮中止恢复
   userRow1.remove();
   userRow2.remove();
+  // 先验证：从历史会话切回空页（非主动新建）、切页回来、或重新挂载 syncTargets() 均绝不补播开场点阵
+  ctrl.updateHostSignal({ route: '', phase: 'idle', isGenerating: false, streamingTps: 0, isEmptyWelcome: true });
+  ctrl.setChatViewHidden(true);
+  ctrl.setChatViewHidden(false);
+  ctrl.syncTargets();
+  assert.equal(ctrl.getMetrics().entranceTriggerCount, 1, '切回空页、切页返回与挂载刷新均不得补播开场点阵');
+
+  // 主动点击新建会话（需跨过去抖窗口）才触发一次开场点阵
   ctrl.notifyNewSession();
   assert.equal(ctrl.getMetrics().activeState, 'entrance');
   assert.equal(ctrl.getMetrics().entranceTriggerCount, 2, '主动新建会话应播放一次开场点阵');

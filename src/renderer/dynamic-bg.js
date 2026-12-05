@@ -1473,7 +1473,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     let entranceSettled = false;
     let entranceTriggerCount = 0;
     const entranceLog = [];
-    let lastNewSessionTs = 0;
+    let lastNewSessionTs = -1e9;
 
     // 按会话 ID 追踪思考轮次与进行中状态（支持首次/每次模式、切走切回恢复、后台会话隔离）
     const sessionStates = new Map();
@@ -2254,18 +2254,18 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
       const isWelcome = !isGeneratingNow && detectEmptyWelcomeSession(doc, stageEl, hostSignal);
 
-      // 1. 空会话欢迎页：冷启动播放一次，主动新建会话播放一次，冷启动落空会话合并为一次
+      // 1. 空会话欢迎页：严格仅在冷启动或主动新建会话时播放一次开场点阵，冷启动落空会话合并为一次；切回/切页/挂载刷新绝不补播
       if (isWelcome) {
-        const nowTs = Date.now();
-        const explicitNew = Boolean(opts.explicitNewSession || hostSignal.newSession) && (nowTs - lastNewSessionTs > 350);
-        const shouldStartEntrance = !inEmptyWelcomeSession || explicitNew;
+        const nowTs = nowMsFn();
+        const explicitNew = Boolean(opts.explicitNewSession || hostSignal.newSession) && (nowTs - lastNewSessionTs > 450);
+        const shouldStartEntrance = !coldStartHandled || explicitNew;
 
         if (shouldStartEntrance) {
           const reason = !coldStartHandled ? 'cold_start' : 'new_session';
           coldStartHandled = true;
           inEmptyWelcomeSession = true;
           entranceSettled = false;
-          if (explicitNew) lastNewSessionTs = nowTs;
+          lastNewSessionTs = nowTs;
           entranceTriggerCount += 1;
           entranceLog.push({
             seq: entranceTriggerCount,
@@ -2275,6 +2275,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           });
         } else {
           coldStartHandled = true;
+          inEmptyWelcomeSession = true;
+          // 切回空会话、切页返回或挂载刷新不重播点阵：若上一轮已过融化期则维持静置，不额外空转
+          if (!opts.forceEntrancePulse && (nowTs - lastNewSessionTs) > (Math.max(cfg.dynamicBgDotDuration, 0.8) + DYNAMIC_BG_ENTRANCE_SETTLE_PAD_SEC) * 1000) {
+            entranceSettled = true;
+          }
         }
         playbackPhase = 'armed';
         const hasTyping = detectComposerInputText(doc, stageEl);
