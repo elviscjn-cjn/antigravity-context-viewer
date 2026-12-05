@@ -5956,11 +5956,50 @@
         }
       }
 
+      // 二维气泡标签防碰撞排布（避免近邻点或靠右点叠字出界）
+      const placedLabels = [];
+      const overlapsPlaced = (bx, by, bw, bh) => placedLabels.some(
+        (p) => bx < p.x + p.w + 4 && bx + bw + 4 > p.x && by < p.y + p.h + 2 && by + bh + 2 > p.y
+      );
       const ptsSvg = rows.map((r) => {
         const cx = sx(r.x);
         const cy = sy(r.y);
         const isBase = r.m.id === base.m.id;
         const rad = Math.max(6, Math.min(13, 4.8 + Math.log10(Math.max(2, r.st.displayN)) * 2.4));
+        const labelTxt = formatModelShortLabel(r.m, copy);
+        const estW = Math.max(48, labelTxt.length * 6.4);
+        const estH = 13;
+        const maxRight = pad.l + pW - 4;
+        const preferLeft = (cx + rad + 5 + estW) > maxRight;
+        const candidates = preferLeft
+          ? [
+              { lx: cx - rad - 5, ly: cy + 3.5, anchor: 'end' },
+              { lx: cx - rad - 5, ly: cy - 11, anchor: 'end' },
+              { lx: cx - rad - 5, ly: cy + 17, anchor: 'end' },
+              { lx: cx + rad + 5, ly: cy - 11, anchor: 'start' },
+              { lx: cx - rad - 5, ly: cy - 24, anchor: 'end' },
+              { lx: cx - rad - 5, ly: cy + 30, anchor: 'end' }
+            ]
+          : [
+              { lx: cx + rad + 5, ly: cy + 3.5, anchor: 'start' },
+              { lx: cx + rad + 5, ly: cy - 11, anchor: 'start' },
+              { lx: cx + rad + 5, ly: cy + 17, anchor: 'start' },
+              { lx: cx - rad - 5, ly: cy + 3.5, anchor: 'end' },
+              { lx: cx + rad + 5, ly: cy - 24, anchor: 'start' },
+              { lx: cx + rad + 5, ly: cy + 30, anchor: 'start' }
+            ];
+        let picked = candidates[0];
+        for (const cand of candidates) {
+          const bx = cand.anchor === 'end' ? cand.lx - estW : cand.lx;
+          const by = cand.ly - estH + 2;
+          if (bx < pad.l + 2 || bx + estW > maxRight + 6 || by < pad.t + 4 || by + estH > pad.t + pH - 2) continue;
+          if (!overlapsPlaced(bx, by, estW, estH)) {
+            picked = cand;
+            break;
+          }
+        }
+        const finalBx = picked.anchor === 'end' ? picked.lx - estW : picked.lx;
+        placedLabels.push({ x: finalBx, y: picked.ly - estH + 2, w: estW, h: estH });
         const errSvg = (state.quadShowError && r.st.displayN >= 2) ? `
           <line x1="${sx(r.st.ttft.p25).toFixed(1)}" y1="${cy.toFixed(1)}" x2="${sx(r.st.ttft.p75).toFixed(1)}" y2="${cy.toFixed(1)}" stroke="${r.m.color}" stroke-width="1.4" opacity="0.45" />
           <line x1="${cx.toFixed(1)}" y1="${sy(r.st.tps.p25).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${sy(r.st.tps.p75).toFixed(1)}" stroke="${r.m.color}" stroke-width="1.4" opacity="0.45" />
@@ -5971,7 +6010,7 @@
             ${errSvg}
             ${isBase ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(rad + 5).toFixed(1)}" fill="none" stroke="#10B981" stroke-width="1.6" stroke-dasharray="3 2" />` : ''}
             <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${rad.toFixed(1)}" fill="${r.m.color}" fill-opacity="0.88" stroke="var(--spd-plot)" stroke-width="1.6" />
-            <text x="${(cx + rad + 5).toFixed(1)}" y="${(cy + 3.5).toFixed(1)}" font-size="10.5" font-weight="${isBase ? 700 : 500}" fill="var(--spd-text)">${escHtml(formatModelShortLabel(r.m, copy))}</text>
+            <text x="${picked.lx.toFixed(1)}" y="${picked.ly.toFixed(1)}" text-anchor="${picked.anchor}" font-size="10.5" font-weight="${isBase ? 700 : 500}" fill="var(--spd-text)">${escHtml(labelTxt)}</text>
           </g>`;
       }).join('');
 

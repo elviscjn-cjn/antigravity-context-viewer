@@ -1068,51 +1068,53 @@ html.ag-dynbg-active [data-ag-dynbg-stage-content="true"] {
   position: relative;
   z-index: 1;
 }
-/* 全窗口沉浸模式：仅在真正思考期间启用整窗半透，让极光贯穿顶栏、工具栏、消息区、输入区与左右侧栏 */
+/* 全窗口沉浸模式：仅在真正思考期间启用整窗通透液态毛玻璃，让极光连续贯穿顶栏、消息区、输入区与左右双侧栏 */
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] {
-  background-color: rgba(18, 18, 20, 0.42) !important;
-  backdrop-filter: blur(22px) saturate(1.15);
-  -webkit-backdrop-filter: blur(22px) saturate(1.15);
+  background-color: rgba(18, 18, 22, 0.14) !important;
+  backdrop-filter: blur(14px) saturate(1.25);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
 }
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] {
-  background-color: rgba(18, 18, 20, 0.48) !important;
-  backdrop-filter: blur(20px) saturate(1.12);
-  -webkit-backdrop-filter: blur(20px) saturate(1.12);
+  background-color: rgba(18, 18, 22, 0.18) !important;
+  backdrop-filter: blur(14px) saturate(1.22);
+  -webkit-backdrop-filter: blur(14px) saturate(1.22);
 }
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] .bg-sidebar,
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] .bg-sidebar,
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] [data-side-panel-body],
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] .bg-background,
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] [class*="bg-[var(--"],
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] [class*="shell-canvas"],
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar-inner"] {
   background-color: transparent !important;
 }
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] {
-  background-color: rgba(19, 19, 21, 0.46) !important;
-  backdrop-filter: blur(18px) saturate(1.1);
-  -webkit-backdrop-filter: blur(18px) saturate(1.1);
+  background-color: rgba(18, 18, 22, 0.12) !important;
+  backdrop-filter: blur(12px) saturate(1.20);
+  -webkit-backdrop-filter: blur(12px) saturate(1.20);
 }
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="composer"] {
-  background-color: rgba(28, 28, 30, 0.62) !important;
+  background-color: rgba(28, 28, 30, 0.56) !important;
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] {
-  background-color: rgba(245, 245, 248, 0.68) !important;
-  backdrop-filter: blur(22px) saturate(1.08);
-  -webkit-backdrop-filter: blur(22px) saturate(1.08);
+  background-color: rgba(255, 255, 255, 0.16) !important;
+  backdrop-filter: blur(14px) saturate(1.30);
+  -webkit-backdrop-filter: blur(14px) saturate(1.30);
 }
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] {
-  background-color: rgba(245, 245, 248, 0.72) !important;
-  backdrop-filter: blur(20px) saturate(1.08);
-  -webkit-backdrop-filter: blur(20px) saturate(1.08);
+  background-color: rgba(255, 255, 255, 0.20) !important;
+  backdrop-filter: blur(14px) saturate(1.25);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
 }
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] {
-  background-color: rgba(248, 248, 250, 0.70) !important;
-  backdrop-filter: blur(18px) saturate(1.06);
-  -webkit-backdrop-filter: blur(18px) saturate(1.06);
+  background-color: rgba(255, 255, 255, 0.14) !important;
+  backdrop-filter: blur(12px) saturate(1.25);
+  -webkit-backdrop-filter: blur(12px) saturate(1.25);
 }
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="composer"] {
-  background-color: rgba(255, 255, 255, 0.72) !important;
+  background-color: rgba(255, 255, 255, 0.68) !important;
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
@@ -2596,7 +2598,9 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       themeMix += (tgtTheme - themeMix) * (1 - Math.exp(-9.0 * dt));
       if (Math.abs(tgtTheme - themeMix) < 0.001) themeMix = tgtTheme;
 
-      const fadeOutRate = activeState === 'done' ? 2.6 : 5.8;
+      const fadeOutRate = activeState === 'done'
+        ? (cfg.dynamicBgScope === 'full' ? 7.8 : 3.2)
+        : 5.8;
       const fadeInRate = resumeFastFade ? 14.0 : 6.2; // 切回正在思考会话约 200ms 淡入
       for (const k of ['entrance', 'typing', 'thinking', 'answering']) {
         const tgt = targets[k];

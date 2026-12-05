@@ -108040,17 +108040,17 @@ function createHostSettingsController(deps = {}) {
       }),
       light: Object.freeze({
         core: '#4285F4',
-        glow: 'rgba(66, 133, 244, 0.55)',
+        glow: 'rgba(66, 133, 244, 0.62)',
         haloRGB: '66, 133, 244',
-        ghostRGB: '59, 98, 180',
-        ghostGlow: '0 0 8px rgba(66, 133, 244, 0.14)',
+        ghostRGB: '38, 102, 214',
+        ghostGlow: '0 0 9px rgba(66, 133, 244, 0.22)',
         slices: Object.freeze([
-          Object.freeze({ rgb: '66, 133, 244', yOffset: -0.34, span: 0.58, alpha: 0.95 }),
-          Object.freeze({ rgb: '52, 168, 83', yOffset: 0.04, span: 0.36, alpha: 0.78 }),
-          Object.freeze({ rgb: '234, 170, 0', yOffset: 0.22, span: 0.24, alpha: 0.62 }),
-          Object.freeze({ rgb: '234, 67, 53', yOffset: 0.40, span: 0.34, alpha: 0.75 })
+          Object.freeze({ rgb: '66, 133, 244', yOffset: -0.36, span: 0.56, alpha: 1.12 }),
+          Object.freeze({ rgb: '52, 168, 83', yOffset: -0.02, span: 0.42, alpha: 1.02 }),
+          Object.freeze({ rgb: '245, 166, 0', yOffset: 0.20, span: 0.34, alpha: 0.92 }),
+          Object.freeze({ rgb: '234, 67, 53', yOffset: 0.40, span: 0.42, alpha: 1.04 })
         ]),
-        particles: Object.freeze(['66,133,244', '66,133,244', '52,168,83', '217,119,6', '234,67,53'])
+        particles: Object.freeze(['66,133,244', '52,168,83', '245,166,0', '234,67,53'])
       })
     }),
     Object.freeze({
@@ -111203,7 +111203,7 @@ function createHostSettingsController(deps = {}) {
           now: nowMs,
           reducedMotion: false,
           active: beamActive,
-          lineYOverride: h - 3
+          lineYOverride: Math.min(h - 4, cy + ch * 0.54)
         });
       }
       frameCount += 1;
@@ -114927,51 +114927,53 @@ html.ag-dynbg-active [data-ag-dynbg-stage-content="true"] {
   position: relative;
   z-index: 1;
 }
-/* 全窗口沉浸模式：仅在真正思考期间启用整窗半透，让极光贯穿顶栏、工具栏、消息区、输入区与左右侧栏 */
+/* 全窗口沉浸模式：仅在真正思考期间启用整窗通透液态毛玻璃，让极光连续贯穿顶栏、消息区、输入区与左右双侧栏 */
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] {
-  background-color: rgba(18, 18, 20, 0.42) !important;
-  backdrop-filter: blur(22px) saturate(1.15);
-  -webkit-backdrop-filter: blur(22px) saturate(1.15);
+  background-color: rgba(18, 18, 22, 0.14) !important;
+  backdrop-filter: blur(14px) saturate(1.25);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
 }
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] {
-  background-color: rgba(18, 18, 20, 0.48) !important;
-  backdrop-filter: blur(20px) saturate(1.12);
-  -webkit-backdrop-filter: blur(20px) saturate(1.12);
+  background-color: rgba(18, 18, 22, 0.18) !important;
+  backdrop-filter: blur(14px) saturate(1.22);
+  -webkit-backdrop-filter: blur(14px) saturate(1.22);
 }
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] .bg-sidebar,
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] .bg-sidebar,
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] [data-side-panel-body],
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] .bg-background,
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] [class*="bg-[var(--"],
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] [class*="shell-canvas"],
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar-inner"] {
   background-color: transparent !important;
 }
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] {
-  background-color: rgba(19, 19, 21, 0.46) !important;
-  backdrop-filter: blur(18px) saturate(1.1);
-  -webkit-backdrop-filter: blur(18px) saturate(1.1);
+  background-color: rgba(18, 18, 22, 0.12) !important;
+  backdrop-filter: blur(12px) saturate(1.20);
+  -webkit-backdrop-filter: blur(12px) saturate(1.20);
 }
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="composer"] {
-  background-color: rgba(28, 28, 30, 0.62) !important;
+  background-color: rgba(28, 28, 30, 0.56) !important;
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] {
-  background-color: rgba(245, 245, 248, 0.68) !important;
-  backdrop-filter: blur(22px) saturate(1.08);
-  -webkit-backdrop-filter: blur(22px) saturate(1.08);
+  background-color: rgba(255, 255, 255, 0.16) !important;
+  backdrop-filter: blur(14px) saturate(1.30);
+  -webkit-backdrop-filter: blur(14px) saturate(1.30);
 }
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] {
-  background-color: rgba(245, 245, 248, 0.72) !important;
-  backdrop-filter: blur(20px) saturate(1.08);
-  -webkit-backdrop-filter: blur(20px) saturate(1.08);
+  background-color: rgba(255, 255, 255, 0.20) !important;
+  backdrop-filter: blur(14px) saturate(1.25);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
 }
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] {
-  background-color: rgba(248, 248, 250, 0.70) !important;
-  backdrop-filter: blur(18px) saturate(1.06);
-  -webkit-backdrop-filter: blur(18px) saturate(1.06);
+  background-color: rgba(255, 255, 255, 0.14) !important;
+  backdrop-filter: blur(12px) saturate(1.25);
+  -webkit-backdrop-filter: blur(12px) saturate(1.25);
 }
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="composer"] {
-  background-color: rgba(255, 255, 255, 0.72) !important;
+  background-color: rgba(255, 255, 255, 0.68) !important;
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
@@ -116455,7 +116457,9 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       themeMix += (tgtTheme - themeMix) * (1 - Math.exp(-9.0 * dt));
       if (Math.abs(tgtTheme - themeMix) < 0.001) themeMix = tgtTheme;
 
-      const fadeOutRate = activeState === 'done' ? 2.6 : 5.8;
+      const fadeOutRate = activeState === 'done'
+        ? (cfg.dynamicBgScope === 'full' ? 7.8 : 3.2)
+        : 5.8;
       const fadeInRate = resumeFastFade ? 14.0 : 6.2; // 切回正在思考会话约 200ms 淡入
       for (const k of ['entrance', 'typing', 'thinking', 'answering']) {
         const tgt = targets[k];
@@ -125232,6 +125236,16 @@ if (typeof module !== 'undefined' && module.exports) {
         || settingsBlocked
       );
       dynamicBgCtrl.setChatViewHidden(hidden);
+      try {
+        if (typeof composerGlowCtrl !== 'undefined' && composerGlowCtrl && typeof composerGlowCtrl.setChatViewHidden === 'function') {
+          composerGlowCtrl.setChatViewHidden(hidden);
+        }
+      } catch { }
+      try {
+        if (typeof typingPredictionFxCtrl !== 'undefined' && typingPredictionFxCtrl && typeof typingPredictionFxCtrl.setChatViewHidden === 'function') {
+          typingPredictionFxCtrl.setChatViewHidden(hidden);
+        }
+      } catch { }
     } catch { }
   }
 
@@ -159834,11 +159848,50 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         }
       }
 
+      // 二维气泡标签防碰撞排布（避免近邻点或靠右点叠字出界）
+      const placedLabels = [];
+      const overlapsPlaced = (bx, by, bw, bh) => placedLabels.some(
+        (p) => bx < p.x + p.w + 4 && bx + bw + 4 > p.x && by < p.y + p.h + 2 && by + bh + 2 > p.y
+      );
       const ptsSvg = rows.map((r) => {
         const cx = sx(r.x);
         const cy = sy(r.y);
         const isBase = r.m.id === base.m.id;
         const rad = Math.max(6, Math.min(13, 4.8 + Math.log10(Math.max(2, r.st.displayN)) * 2.4));
+        const labelTxt = formatModelShortLabel(r.m, copy);
+        const estW = Math.max(48, labelTxt.length * 6.4);
+        const estH = 13;
+        const maxRight = pad.l + pW - 4;
+        const preferLeft = (cx + rad + 5 + estW) > maxRight;
+        const candidates = preferLeft
+          ? [
+              { lx: cx - rad - 5, ly: cy + 3.5, anchor: 'end' },
+              { lx: cx - rad - 5, ly: cy - 11, anchor: 'end' },
+              { lx: cx - rad - 5, ly: cy + 17, anchor: 'end' },
+              { lx: cx + rad + 5, ly: cy - 11, anchor: 'start' },
+              { lx: cx - rad - 5, ly: cy - 24, anchor: 'end' },
+              { lx: cx - rad - 5, ly: cy + 30, anchor: 'end' }
+            ]
+          : [
+              { lx: cx + rad + 5, ly: cy + 3.5, anchor: 'start' },
+              { lx: cx + rad + 5, ly: cy - 11, anchor: 'start' },
+              { lx: cx + rad + 5, ly: cy + 17, anchor: 'start' },
+              { lx: cx - rad - 5, ly: cy + 3.5, anchor: 'end' },
+              { lx: cx + rad + 5, ly: cy - 24, anchor: 'start' },
+              { lx: cx + rad + 5, ly: cy + 30, anchor: 'start' }
+            ];
+        let picked = candidates[0];
+        for (const cand of candidates) {
+          const bx = cand.anchor === 'end' ? cand.lx - estW : cand.lx;
+          const by = cand.ly - estH + 2;
+          if (bx < pad.l + 2 || bx + estW > maxRight + 6 || by < pad.t + 4 || by + estH > pad.t + pH - 2) continue;
+          if (!overlapsPlaced(bx, by, estW, estH)) {
+            picked = cand;
+            break;
+          }
+        }
+        const finalBx = picked.anchor === 'end' ? picked.lx - estW : picked.lx;
+        placedLabels.push({ x: finalBx, y: picked.ly - estH + 2, w: estW, h: estH });
         const errSvg = (state.quadShowError && r.st.displayN >= 2) ? `
           <line x1="${sx(r.st.ttft.p25).toFixed(1)}" y1="${cy.toFixed(1)}" x2="${sx(r.st.ttft.p75).toFixed(1)}" y2="${cy.toFixed(1)}" stroke="${r.m.color}" stroke-width="1.4" opacity="0.45" />
           <line x1="${cx.toFixed(1)}" y1="${sy(r.st.tps.p25).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${sy(r.st.tps.p75).toFixed(1)}" stroke="${r.m.color}" stroke-width="1.4" opacity="0.45" />
@@ -159849,7 +159902,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
             ${errSvg}
             ${isBase ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(rad + 5).toFixed(1)}" fill="none" stroke="#10B981" stroke-width="1.6" stroke-dasharray="3 2" />` : ''}
             <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${rad.toFixed(1)}" fill="${r.m.color}" fill-opacity="0.88" stroke="var(--spd-plot)" stroke-width="1.6" />
-            <text x="${(cx + rad + 5).toFixed(1)}" y="${(cy + 3.5).toFixed(1)}" font-size="10.5" font-weight="${isBase ? 700 : 500}" fill="var(--spd-text)">${escHtml(formatModelShortLabel(r.m, copy))}</text>
+            <text x="${picked.lx.toFixed(1)}" y="${picked.ly.toFixed(1)}" text-anchor="${picked.anchor}" font-size="10.5" font-weight="${isBase ? 700 : 500}" fill="var(--spd-text)">${escHtml(labelTxt)}</text>
           </g>`;
       }).join('');
 
@@ -192740,7 +192793,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: '10556d27d26c5b76',
+    buildId: '9789fd359b3306fe',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

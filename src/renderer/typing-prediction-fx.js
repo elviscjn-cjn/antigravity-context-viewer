@@ -109,17 +109,17 @@
       }),
       light: Object.freeze({
         core: '#4285F4',
-        glow: 'rgba(66, 133, 244, 0.55)',
+        glow: 'rgba(66, 133, 244, 0.62)',
         haloRGB: '66, 133, 244',
-        ghostRGB: '59, 98, 180',
-        ghostGlow: '0 0 8px rgba(66, 133, 244, 0.14)',
+        ghostRGB: '38, 102, 214',
+        ghostGlow: '0 0 9px rgba(66, 133, 244, 0.22)',
         slices: Object.freeze([
-          Object.freeze({ rgb: '66, 133, 244', yOffset: -0.34, span: 0.58, alpha: 0.95 }),
-          Object.freeze({ rgb: '52, 168, 83', yOffset: 0.04, span: 0.36, alpha: 0.78 }),
-          Object.freeze({ rgb: '234, 170, 0', yOffset: 0.22, span: 0.24, alpha: 0.62 }),
-          Object.freeze({ rgb: '234, 67, 53', yOffset: 0.40, span: 0.34, alpha: 0.75 })
+          Object.freeze({ rgb: '66, 133, 244', yOffset: -0.36, span: 0.56, alpha: 1.12 }),
+          Object.freeze({ rgb: '52, 168, 83', yOffset: -0.02, span: 0.42, alpha: 1.02 }),
+          Object.freeze({ rgb: '245, 166, 0', yOffset: 0.20, span: 0.34, alpha: 0.92 }),
+          Object.freeze({ rgb: '234, 67, 53', yOffset: 0.40, span: 0.42, alpha: 1.04 })
         ]),
-        particles: Object.freeze(['66,133,244', '66,133,244', '52,168,83', '217,119,6', '234,67,53'])
+        particles: Object.freeze(['66,133,244', '52,168,83', '245,166,0', '234,67,53'])
       })
     }),
     Object.freeze({
@@ -3272,7 +3272,7 @@
           now: nowMs,
           reducedMotion: false,
           active: beamActive,
-          lineYOverride: h - 3
+          lineYOverride: Math.min(h - 4, cy + ch * 0.54)
         });
       }
       frameCount += 1;

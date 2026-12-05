@@ -37716,6 +37716,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         || settingsBlocked
       );
       dynamicBgCtrl.setChatViewHidden(hidden);
+      try {
+        if (typeof composerGlowCtrl !== 'undefined' && composerGlowCtrl && typeof composerGlowCtrl.setChatViewHidden === 'function') {
+          composerGlowCtrl.setChatViewHidden(hidden);
+        }
+      } catch { }
+      try {
+        if (typeof typingPredictionFxCtrl !== 'undefined' && typingPredictionFxCtrl && typeof typingPredictionFxCtrl.setChatViewHidden === 'function') {
+          typingPredictionFxCtrl.setChatViewHidden(hidden);
+        }
+      } catch { }
     } catch { }
   }
 
