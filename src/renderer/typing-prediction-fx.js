@@ -1652,49 +1652,74 @@
         const effRange = Math.min(range, maxRightSpace * 1.06);
 
         if (palDef?.isMulti && Array.isArray(pal.slices) && pal.slices.length > 0) {
-          for (const s of pal.slices) {
+          const multiScale = isDark ? themeScale : 0.78;
+          // 浅色白底下将 Google 蓝/红/黄/绿沿水平自然错开铺展，确保多色层次一眼可辨且保持多层高斯零硬边
+          const sliceOrder = isDark
+            ? pal.slices
+            : [
+                { rgb: '66, 133, 244', xFrac: 0.14, yOffset: -0.18, rxMul: 0.24, alpha: 1.05 },
+                { rgb: '234, 67, 53',  xFrac: 0.34, yOffset: 0.14,  rxMul: 0.26, alpha: 1.08 },
+                { rgb: '245, 166, 0',  xFrac: 0.56, yOffset: -0.10, rxMul: 0.28, alpha: 1.04 },
+                { rgb: '52, 168, 83',  xFrac: 0.76, yOffset: 0.12,  rxMul: 0.28, alpha: 1.02 }
+              ];
+          for (const s of sliceOrder) {
             const bandAlpha = Number(s.alpha) || 0.8;
-            const yDriftNear = (s.yOffset || 0) * Math.min(ch * 0.42, maxSoftRy * 0.32);
-            const yDriftMid = (s.yOffset || 0) * Math.min(fullSpreadY * 0.46 + ch * 0.36, maxSoftRy * 0.50);
-            const yDriftFar = (s.yOffset || 0) * Math.min(fullSpreadY * 0.62 + ch * 0.42, maxSoftRy * 0.56);
+            if (!isDark && typeof s.xFrac === 'number') {
+              const yDrift = (s.yOffset || 0) * Math.min(ch * 0.44, maxSoftRy * 0.36);
+              drawSoftGaussianLobe(
+                ctx2d,
+                cx + effRange * s.xFrac,
+                cy + yDrift,
+                Math.max(28, effRange * s.rxMul),
+                clampRy(baseHalfH * 1.02 + fullSpreadY * 0.30),
+                s.rgb,
+                0.22 * intensity * bandAlpha * multiScale
+              );
+            } else {
+              const yDriftNear = (s.yOffset || 0) * Math.min(ch * 0.42, maxSoftRy * 0.32);
+              const yDriftMid = (s.yOffset || 0) * Math.min(fullSpreadY * 0.46 + ch * 0.36, maxSoftRy * 0.50);
+              const yDriftFar = (s.yOffset || 0) * Math.min(fullSpreadY * 0.62 + ch * 0.42, maxSoftRy * 0.56);
 
+              drawSoftGaussianLobe(
+                ctx2d,
+                cx + effRange * 0.16,
+                cy + yDriftNear,
+                Math.min(effRange * 0.24, cx + pad - 5),
+                clampRy(baseHalfH * 0.92 + fullSpreadY * 0.22),
+                s.rgb,
+                0.165 * intensity * bandAlpha * themeScale
+              );
+              drawSoftGaussianLobe(
+                ctx2d,
+                cx + effRange * 0.42,
+                cy + yDriftMid,
+                effRange * 0.40,
+                clampRy(baseHalfH * 1.04 + fullSpreadY * 0.44),
+                s.rgb,
+                0.112 * intensity * bandAlpha * themeScale
+              );
+              drawSoftGaussianLobe(
+                ctx2d,
+                cx + effRange * 0.68,
+                cy + yDriftFar,
+                effRange * 0.36,
+                clampRy(baseHalfH * 1.08 + fullSpreadY * 0.54),
+                s.rgb,
+                0.048 * intensity * bandAlpha * themeScale
+              );
+            }
+          }
+          if (isDark) {
             drawSoftGaussianLobe(
               ctx2d,
-              cx + effRange * 0.16,
-              cy + yDriftNear,
-              Math.min(effRange * 0.24, cx + pad - 5),
-              clampRy(baseHalfH * 0.92 + fullSpreadY * 0.22),
-              s.rgb,
-              0.165 * intensity * bandAlpha * themeScale
-            );
-            drawSoftGaussianLobe(
-              ctx2d,
-              cx + effRange * 0.42,
-              cy + yDriftMid,
-              effRange * 0.40,
-              clampRy(baseHalfH * 1.04 + fullSpreadY * 0.44),
-              s.rgb,
-              0.112 * intensity * bandAlpha * themeScale
-            );
-            drawSoftGaussianLobe(
-              ctx2d,
-              cx + effRange * 0.68,
-              cy + yDriftFar,
-              effRange * 0.36,
-              clampRy(baseHalfH * 1.08 + fullSpreadY * 0.54),
-              s.rgb,
-              0.048 * intensity * bandAlpha * themeScale
+              cx + effRange * 0.13,
+              cy,
+              Math.min(effRange * 0.20, cx + pad - 5),
+              clampRy(baseHalfH * 0.80),
+              pal.haloRGB,
+              0.17 * intensity * themeScale
             );
           }
-          drawSoftGaussianLobe(
-            ctx2d,
-            cx + effRange * 0.13,
-            cy,
-            Math.min(effRange * 0.20, cx + pad - 5),
-            clampRy(baseHalfH * 0.80),
-            pal.haloRGB,
-            0.17 * intensity * themeScale
-          );
         } else if (Array.isArray(pal.cones) && pal.cones.length > 0) {
           const c0 = pal.cones[0];
           const c1 = pal.cones[1] || c0;
@@ -1803,21 +1828,42 @@
 
         // 极轻 3px 柔晕底线，保证通透而不厚重糊边
         const softGrad = ctx2d.createLinearGradient(lineStartX, yCrisp, lineEndX, yCrisp);
-        softGrad.addColorStop(0.0, `rgba(${primaryRgb}, 0)`);
-        softGrad.addColorStop(peakStop, `rgba(${primaryRgb}, ${(linePower * 0.24).toFixed(3)})`);
-        softGrad.addColorStop(Math.min(0.92, peakStop + 0.34), `rgba(${primaryRgb}, ${(linePower * 0.09).toFixed(3)})`);
-        softGrad.addColorStop(1.0, `rgba(${primaryRgb}, 0)`);
+        if (palDef?.isMulti) {
+          const mMul = isDark ? 0.26 : 0.38;
+          softGrad.addColorStop(0.0, 'rgba(66, 133, 244, 0)');
+          softGrad.addColorStop(peakStop, `rgba(66, 133, 244, ${(linePower * mMul).toFixed(3)})`);
+          softGrad.addColorStop(Math.min(0.65, peakStop + 0.22), `rgba(234, 67, 53, ${(linePower * mMul * 0.92).toFixed(3)})`);
+          softGrad.addColorStop(Math.min(0.84, peakStop + 0.44), `rgba(245, 166, 0, ${(linePower * mMul * 0.72).toFixed(3)})`);
+          softGrad.addColorStop(Math.min(0.95, peakStop + 0.62), `rgba(52, 168, 83, ${(linePower * mMul * 0.48).toFixed(3)})`);
+          softGrad.addColorStop(1.0, 'rgba(52, 168, 83, 0)');
+        } else {
+          softGrad.addColorStop(0.0, `rgba(${primaryRgb}, 0)`);
+          softGrad.addColorStop(peakStop, `rgba(${primaryRgb}, ${(linePower * 0.24).toFixed(3)})`);
+          softGrad.addColorStop(Math.min(0.92, peakStop + 0.34), `rgba(${primaryRgb}, ${(linePower * 0.09).toFixed(3)})`);
+          softGrad.addColorStop(1.0, `rgba(${primaryRgb}, 0)`);
+        }
         ctx2d.fillStyle = softGrad;
         ctx2d.fillRect(lineStartX, yCrisp - 1.5, actualSpan, 3);
 
         // 严格 1px 主细光线（左淡入 -> 中间偏左亮柔核心 -> 向右自然淡出至 0）
         const crispGrad = ctx2d.createLinearGradient(lineStartX, yCrisp, lineEndX, yCrisp);
-        crispGrad.addColorStop(0.0, `rgba(${primaryRgb}, 0)`);
-        crispGrad.addColorStop(Math.max(0.05, peakStop * 0.55), `rgba(${primaryRgb}, ${(linePower * 0.68).toFixed(3)})`);
-        crispGrad.addColorStop(peakStop, `rgba(${isDark ? pal.haloRGB : primaryRgb}, ${Math.min(0.88, linePower * 1.05).toFixed(3)})`);
-        crispGrad.addColorStop(Math.min(0.86, peakStop + 0.28), `rgba(${primaryRgb}, ${(linePower * 0.44).toFixed(3)})`);
-        crispGrad.addColorStop(Math.min(0.95, peakStop + 0.56), `rgba(${primaryRgb}, ${(linePower * 0.14).toFixed(3)})`);
-        crispGrad.addColorStop(1.0, `rgba(${primaryRgb}, 0)`);
+        if (palDef?.isMulti) {
+          const boost = isDark ? 1.05 : 1.36;
+          crispGrad.addColorStop(0.0, 'rgba(66, 133, 244, 0)');
+          crispGrad.addColorStop(Math.max(0.05, peakStop * 0.55), `rgba(66, 133, 244, ${Math.min(0.92, linePower * 0.78 * boost).toFixed(3)})`);
+          crispGrad.addColorStop(peakStop, `rgba(66, 133, 244, ${Math.min(0.95, linePower * 1.05 * boost).toFixed(3)})`);
+          crispGrad.addColorStop(Math.min(0.60, peakStop + 0.22), `rgba(234, 67, 53, ${Math.min(0.92, linePower * 0.86 * boost).toFixed(3)})`);
+          crispGrad.addColorStop(Math.min(0.80, peakStop + 0.44), `rgba(245, 166, 0, ${Math.min(0.86, linePower * 0.66 * boost).toFixed(3)})`);
+          crispGrad.addColorStop(Math.min(0.94, peakStop + 0.64), `rgba(52, 168, 83, ${Math.min(0.76, linePower * 0.44 * boost).toFixed(3)})`);
+          crispGrad.addColorStop(1.0, 'rgba(52, 168, 83, 0)');
+        } else {
+          crispGrad.addColorStop(0.0, `rgba(${primaryRgb}, 0)`);
+          crispGrad.addColorStop(Math.max(0.05, peakStop * 0.55), `rgba(${primaryRgb}, ${(linePower * 0.68).toFixed(3)})`);
+          crispGrad.addColorStop(peakStop, `rgba(${isDark ? pal.haloRGB : primaryRgb}, ${Math.min(0.88, linePower * 1.05).toFixed(3)})`);
+          crispGrad.addColorStop(Math.min(0.86, peakStop + 0.28), `rgba(${primaryRgb}, ${(linePower * 0.44).toFixed(3)})`);
+          crispGrad.addColorStop(Math.min(0.95, peakStop + 0.56), `rgba(${primaryRgb}, ${(linePower * 0.14).toFixed(3)})`);
+          crispGrad.addColorStop(1.0, `rgba(${primaryRgb}, 0)`);
+        }
         ctx2d.fillStyle = crispGrad;
         ctx2d.fillRect(lineStartX, yCrisp - 0.5, actualSpan, 1);
       }

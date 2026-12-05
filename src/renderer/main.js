@@ -51905,7 +51905,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             } else if (baselineCall && baselineCall.status === 'final' && !state.livePendingRequest.queuedFromComposerDom) {
               promoteQueuedPendingRequestToDispatched(id, Date.now());
             }
-          } else if ((isNewCall && gotFirstToken) || (state.count > (state.livePendingRequest.baselineCount || 0) && gotFirstToken) || newestPollCall.error) {
+          } else if ((isNewCall && gotFirstToken) || (state.count > (state.livePendingRequest.baselineCount || 0) && gotFirstToken) || (isNewCall && newestPollCall.error)) {
             state.livePendingRequest.stage = 'first_token';
             state.livePendingRequest.firstTokenAtMs = Date.now();
             if (typeof dynamicBgPendingByRoute !== 'undefined') dynamicBgPendingByRoute.delete(id);
@@ -51915,7 +51915,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           const dbgEntry = dynamicBgPendingByRoute.get(id);
           const isNewDbgCall = newestPollCall.callId !== dbgEntry.baselineCallId;
           const gotDbgFirstToken = (newestPollCall.outputTokens || 0) > 0 || newestPollCall.ttftSec != null || newestPollCall.status === 'final';
-          if ((isNewDbgCall && gotDbgFirstToken) || (state.count > (dbgEntry.baselineCount || 0) && gotDbgFirstToken) || newestPollCall.error) {
+          if ((isNewDbgCall && gotDbgFirstToken) || (state.count > (dbgEntry.baselineCount || 0) && gotDbgFirstToken) || (isNewDbgCall && newestPollCall.error)) {
             dynamicBgPendingByRoute.delete(id);
             if (id !== state.route) {
               try {
