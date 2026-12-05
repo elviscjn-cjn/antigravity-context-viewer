@@ -318,21 +318,34 @@ test('第 12 项: plugin.json 规范、logo.png 哈希、隔离注册/卸载三�
 
   const logoBuf = fs.readFileSync(path.join(__dirname, 'assets', 'logo.png'));
   const logoSha = crypto.createHash('sha256').update(logoBuf).digest('hex').toUpperCase();
-  assert.equal(logoBuf.length, 47882);
+  assert.equal(logoBuf.length, 221766);
   assert.equal(logoBuf.readUInt32BE(16), 512);
   assert.equal(logoBuf.readUInt32BE(20), 512);
-  assert.equal(logoSha, 'E11644731482CEC3D24ADD39FF77AB0B028706841CF349B236F4A26DC247D85D');
+  assert.equal(logoSha, '9B4AEF1211E4F37F9E7DB2953D5AA64D98C22C1AFBCDB80628538256771F2E7E');
 
   const tmpRoot = makeTempDir('ag-r3e-plugin-');
   try {
-    // 1) 受管注册与卸载清理
+    // 1) 受管注册、升级覆盖与卸载清理
     const managedDir = path.join(tmpRoot, 'managed-plugin');
     const regOk = registerAntigravityPlugin({ sourceDir: __dirname, pluginDir: managedDir });
     assert.equal(regOk.registered, true);
     assert.equal(regOk.managed, true);
     assert.equal(fs.existsSync(path.join(managedDir, 'plugin.json')), true);
     assert.equal(fs.existsSync(path.join(managedDir, 'assets', 'logo.png')), true);
+    assert.equal(
+      crypto.createHash('sha256').update(fs.readFileSync(path.join(managedDir, 'assets', 'logo.png'))).digest('hex').toUpperCase(),
+      logoSha
+    );
     assert.equal(fs.existsSync(path.join(managedDir, '.managed-by-context-meter')), true);
+
+    // 模拟旧版本受管目录升级覆盖：写入占位旧图后再次注册，应刷新为最新原图
+    fs.writeFileSync(path.join(managedDir, 'assets', 'logo.png'), Buffer.from('stale-old-logo'));
+    const regUpgrade = registerAntigravityPlugin({ sourceDir: __dirname, pluginDir: managedDir });
+    assert.equal(regUpgrade.registered, true);
+    assert.equal(
+      crypto.createHash('sha256').update(fs.readFileSync(path.join(managedDir, 'assets', 'logo.png'))).digest('hex').toUpperCase(),
+      logoSha
+    );
 
     const unregOk = unregisterAntigravityPlugin({ sourceDir: __dirname, pluginDir: managedDir });
     assert.equal(unregOk.unregistered, true);
