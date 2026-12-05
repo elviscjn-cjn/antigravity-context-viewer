@@ -1447,12 +1447,12 @@ svg[hidden] {
   font-weight: 600;
   white-space: nowrap;
 }
-.ag-ac-plan-pill.is-ultra {
+.ag-ac-plan-pill.is-ultra:not(.ag-plan-tier-badge) {
   background: var(--ag-ns-ultra-bg);
   border-color: var(--ag-ns-ultra-bg);
   color: var(--ag-ns-ultra-text);
 }
-.ag-ac-plan-pill.is-pro {
+.ag-ac-plan-pill.is-pro:not(.ag-plan-tier-badge) {
   background: color-mix(in srgb, var(--ag-ns-accent) 14%, transparent);
   border-color: color-mix(in srgb, var(--ag-ns-accent-border) 48%, transparent);
   color: var(--ag-ns-accent-text);
@@ -1691,7 +1691,7 @@ svg[hidden] {
   color: var(--ag-ns-text-secondary);
   white-space: nowrap;
 }
-.ag-ac-mini-tag.is-ultra { background: var(--ag-ns-ultra-bg); color: var(--ag-ns-ultra-text); border-color: transparent; }
+.ag-ac-mini-tag.is-ultra:not(.ag-plan-tier-badge) { background: var(--ag-ns-ultra-bg); color: var(--ag-ns-ultra-text); border-color: transparent; }
 .ag-ac-mini-tag.is-pro { background: color-mix(in srgb, var(--ag-ns-accent) 16%, transparent); color: var(--ag-ns-accent-text); border-color: color-mix(in srgb, var(--ag-ns-accent-border) 42%, transparent); }
 .ag-ac-mini-tag.is-free { background: var(--ag-ns-bg-inset); color: var(--ag-ns-text-muted); }
 .ag-ac-mini-tag.is-active { background: color-mix(in srgb, var(--ag-ns-ok) 15%, transparent); color: var(--ag-ns-ok); border-color: color-mix(in srgb, var(--ag-ns-ok) 38%, transparent); }

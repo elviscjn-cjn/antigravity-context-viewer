@@ -1254,6 +1254,15 @@ test('12. 第三轮第 4 项：共享金属铁牌 API 准确区分付费与 Free
   assert.equal(mUnk.unknown, true);
   assert.equal(mUnk.isPaid, false);
 
+  // 切号防串档回归：新活跃账号为 Pro，但全局 planStatus 仍残留旧 20x 账号 email 时，绝不得错套 20x ULTRA
+  const mCrossAccPro = redesign.resolveAccountVisualTierMeta(
+    { email: 'pro.active@example.com', isActive: true, tierCode: 'PRO', planLabel: 'Google AI Pro' },
+    { email: 'old.ultra20@example.com', tierKey: 'ultra', multiplier: 20, tierName: 'Google AI Ultra' },
+    core
+  );
+  assert.equal(mCrossAccPro.visualTier, 'pro');
+  assert.equal(mCrossAccPro.badgeLabel, '1x PRO');
+
   const sharedCss = redesign.buildMetallicTierBadgeCss({
     scope: '',
     lightScope: ':host([data-theme="light"]), :host([data-panel-tone="light"])'

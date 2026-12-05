@@ -695,8 +695,9 @@
     const ps = planStatus && typeof planStatus === 'object' ? planStatus : null;
     const accEmail = String(acc?.email || '').trim().toLowerCase();
     const psEmail = String(ps?.email || '').trim().toLowerCase();
+    const emailConflict = Boolean(accEmail && psEmail && accEmail !== psEmail);
     const sameAccountAsPlan = Boolean(
-      ps && (
+      ps && !emailConflict && (
         !acc
         || acc.isActive
         || (accEmail && psEmail && accEmail === psEmail)
