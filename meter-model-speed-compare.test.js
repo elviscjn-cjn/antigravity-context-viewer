@@ -1369,3 +1369,65 @@ test('17. 真实 API callId 同步骤不误并、responseId 交叉去重、429 �
   assert.equal(st.tps.p50, 200, '3 个流式样本 [200, 200, 300] 的中位数应为 200');
   assert.equal(st.ttft.p50, 3.0, '3 个 TTFT 样本 [2.0, 3.0, 4.0] 的中位数应为 3.0');
 });
+
+test('18. 深入分析实验室上移至标题栏下方日期范围之上（无底部重复入口）与日期滑块拖动节流松手重算', () => {
+  const dom = createRichMockDom({ width: 1200 });
+  const { doc, win } = dom;
+  const host = doc.createElement('div');
+  doc.body.appendChild(host);
+  const samples = [
+    { callId: 's1', source: 'desktop', model: 'Gemini 4 Neon (High)', effort: 'High', date: '2026-12-01', outputTokens: 500, ttftSec: 1.2, streamingTps: 140, tps: 100 },
+    { callId: 's2', source: 'desktop', model: 'Gemini 4 Neon (High)', effort: 'High', date: '2026-12-03', outputTokens: 500, ttftSec: 1.1, streamingTps: 150, tps: 110 },
+    { callId: 's3', source: 'desktop', model: 'Gemini 4 Neon (High)', effort: 'High', date: '2026-12-05', outputTokens: 500, ttftSec: 1.0, streamingTps: 160, tps: 120 }
+  ];
+  let filterCommits = 0;
+  const cmp = speedCompareMod.mount(host, {
+    document: doc,
+    window: win,
+    lang: 'zh-CN',
+    records: samples,
+    filters: { dateRange: 'all', todayStr: '2026-12-05' },
+    onDateFilterChange: () => { filterCommits += 1; }
+  });
+
+  // 1. 验证深入分析实验室位于标题栏之后、日期范围区之前，且全局唯一（无底部旧入口）
+  const rootEl = host.querySelector('[data-ag-model-speed-compare="true"]');
+  const deepShells = rootEl.querySelectorAll('[data-spd-deep-shell="true"]');
+  assert.equal(deepShells.length, 1, '深入分析入口必须全局唯一，不得保留底部重复入口');
+  const children = Array.from(rootEl.children);
+  const headerIdx = children.findIndex((n) => n.getAttribute('data-spd-header') === 'true');
+  const deepIdx = children.findIndex((n) => n.getAttribute('data-spd-deep-shell') === 'true');
+  const collapseIdx = children.findIndex((n) => n.getAttribute('data-spd-deep-collapse') === 'true');
+  const dateIdx = children.findIndex((n) => n.getAttribute('data-spd-date-bar') === 'true');
+  const heroIdx = children.findIndex((n) => n.getAttribute('data-spd-hero') === 'true');
+  assert.ok(headerIdx >= 0 && deepIdx === headerIdx + 1, '深入分析实验室入口卡必须紧接标题栏下方');
+  assert.ok(collapseIdx === deepIdx + 1 && dateIdx > collapseIdx && heroIdx > dateIdx, '展开容器必须在入口卡原位下方、日期范围与首屏之上');
+
+  // 原位展开/收起切换状态
+  assert.equal(children[collapseIdx].getAttribute('data-open'), 'false');
+  rootEl.querySelector('[data-spd-act="toggle-deep-dive"]').click();
+  assert.equal(children[collapseIdx].getAttribute('data-open'), 'true');
+  rootEl.querySelector('[data-spd-act="toggle-deep-dive"]').click();
+  assert.equal(children[collapseIdx].getAttribute('data-open'), 'false');
+
+  // 2. 验证日期滑块拖动期间不触发松手级全量提交，且使用 transform 定位；松手后恰好提交一次完整重算
+  const hEnd = host.querySelector('[data-spd-date-handle="end"]');
+  const fillEl = host.querySelector('[data-spd-date-fill="true"]');
+  assert.ok(String(fillEl.style.transform || '').includes('translate3d'), '日期填充条必须使用 GPU transform 定位');
+  hEnd.dispatchEvent({ type: 'pointerdown', clientX: 1200, button: 0, pointerId: 1 });
+  win.dispatchEvent({ type: 'pointermove', clientX: 900, pointerId: 1 });
+  win.dispatchEvent({ type: 'pointermove', clientX: 600, pointerId: 1 });
+  assert.equal(filterCommits, 0, '拖动过程中不得提前触发松手级全量提交');
+  win.dispatchEvent({ type: 'pointerup', clientX: 600, pointerId: 1 });
+  assert.equal(filterCommits, 1, '松手后必须执行恰好一次完整统计重算提交');
+  assert.equal(cmp.getState().meta.effectiveEndDate, '2026-12-03');
+
+  // 3. 验证 CSS 清理了默认鼠标焦点框并保留 :focus-visible
+  const cssText = doc.getElementById('ag-model-speed-compare-styles')?.textContent || '';
+  assert.ok(cssText.includes('-webkit-tap-highlight-color: transparent'));
+  assert.ok(cssText.includes(':focus:not(:focus-visible)'));
+  assert.ok(cssText.includes(':focus-visible'));
+
+  cmp.destroy();
+  assert.equal(dom.getWinListenerCount(), 0);
+});

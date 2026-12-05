@@ -16,12 +16,14 @@
   const TYPING_PREDICTION_FX_STORAGE_KEY = 'ag_typing_prediction_fx_prefs_v1';
   const TYPING_PREDICTION_FX_IDLE_EPSILON = 0.001;
   const TYPING_PREDICTION_FX_IME_GRACE_MS = 70;
-  const TYPING_PREDICTION_FX_REVEAL_MS = 270;
+  const TYPING_PREDICTION_FX_REVEAL_MS = 220;
   const TYPING_PREDICTION_FX_SWEEP_MS = 270;
   const TYPING_PREDICTION_FX_ACCEPT_WINDOW_MS = 180;
-  const BASE_SPREAD_DEG = 30;
-  const BASE_PARTICLE_COUNT = 52;
-  const BASE_REVEAL_SOFTNESS = 0.65;
+  const TYPING_PREDICTION_FX_MAX_BLUR = 20;
+  const TYPING_PREDICTION_FX_CANVAS_PAD = 48; // 四周羽化余量严格 >= 2 倍最大模糊半径，消除任何硬切边
+  const BASE_SPREAD_DEG = 18;
+  const BASE_PARTICLE_COUNT = 38;
+  const BASE_REVEAL_SOFTNESS = 0.72;
 
   const VALID_TRIGGER_MODES = Object.freeze(['always-focus', 'prediction-only']);
 
@@ -107,17 +109,17 @@
       }),
       light: Object.freeze({
         core: '#4285F4',
-        glow: 'rgba(66, 133, 244, 0.55)',
+        glow: 'rgba(66, 133, 244, 0.62)',
         haloRGB: '66, 133, 244',
-        ghostRGB: '59, 98, 180',
-        ghostGlow: '0 0 8px rgba(66, 133, 244, 0.14)',
+        ghostRGB: '38, 102, 214',
+        ghostGlow: '0 0 9px rgba(66, 133, 244, 0.22)',
         slices: Object.freeze([
-          Object.freeze({ rgb: '66, 133, 244', yOffset: -0.34, span: 0.58, alpha: 0.95 }),
-          Object.freeze({ rgb: '52, 168, 83', yOffset: 0.04, span: 0.36, alpha: 0.78 }),
-          Object.freeze({ rgb: '234, 170, 0', yOffset: 0.22, span: 0.24, alpha: 0.62 }),
-          Object.freeze({ rgb: '234, 67, 53', yOffset: 0.40, span: 0.34, alpha: 0.75 })
+          Object.freeze({ rgb: '66, 133, 244', yOffset: -0.36, span: 0.56, alpha: 1.12 }),
+          Object.freeze({ rgb: '52, 168, 83', yOffset: -0.02, span: 0.42, alpha: 1.02 }),
+          Object.freeze({ rgb: '245, 166, 0', yOffset: 0.20, span: 0.34, alpha: 0.92 }),
+          Object.freeze({ rgb: '234, 67, 53', yOffset: 0.40, span: 0.42, alpha: 1.04 })
         ]),
-        particles: Object.freeze(['66,133,244', '66,133,244', '52,168,83', '217,119,6', '234,67,53'])
+        particles: Object.freeze(['66,133,244', '52,168,83', '245,166,0', '234,67,53'])
       })
     }),
     Object.freeze({
@@ -717,6 +719,36 @@
       'zh-CN': '已恢复打字预测光效默认参数',
       'zh-TW': '已恢復打字預測光效預設參數',
       en: 'Typing prediction glow defaults restored'
+    }),
+    'typingPredictionFx.preview.title': Object.freeze({
+      'zh-CN': '实时效果预览',
+      'zh-TW': '即時效果預覽',
+      en: 'Live Optical Preview'
+    }),
+    'typingPredictionFx.preview.themeAuto': Object.freeze({
+      'zh-CN': '跟随主题',
+      'zh-TW': '跟隨主題',
+      en: 'Auto Theme'
+    }),
+    'typingPredictionFx.preview.themeDark': Object.freeze({
+      'zh-CN': '深色',
+      'zh-TW': '深色',
+      en: 'Dark'
+    }),
+    'typingPredictionFx.preview.themeLight': Object.freeze({
+      'zh-CN': '浅色',
+      'zh-TW': '淺色',
+      en: 'Light'
+    }),
+    'typingPredictionFx.preview.demoTyped': Object.freeze({
+      'zh-CN': '请帮我总结本轮',
+      'zh-TW': '請幫我總結本輪',
+      en: 'Summarize this turn'
+    }),
+    'typingPredictionFx.preview.demoGhost': Object.freeze({
+      'zh-CN': '上下文占用趋势并给出优化建议',
+      'zh-TW': '上下文佔用趨勢並給出優化建議',
+      en: ' context usage and suggest optimizations'
     })
   });
 
@@ -828,6 +860,7 @@
      样式注入与深浅主题检测（绝不触碰外圈光环样式节点）
      ------------------------------------------------------------------------ */
   function buildRuntimeStylesText() {
+    const pad = TYPING_PREDICTION_FX_CANVAS_PAD;
     return `
       .ag-typing-fx-layer[data-ag-typing-fx="layer"] {
         position: absolute;
@@ -838,13 +871,16 @@
         pointer-events: none !important;
         user-select: none !important;
         z-index: 44;
-        overflow: hidden;
-        contain: layout style paint;
+        overflow: visible;
+        contain: layout style;
       }
       .ag-typing-fx-canvas[data-ag-typing-fx="canvas"] {
+        position: absolute;
+        left: -${pad}px;
+        top: -${pad}px;
+        width: calc(100% + ${pad * 2}px);
+        height: calc(100% + ${pad * 2}px);
         display: block;
-        width: 100%;
-        height: 100%;
         pointer-events: none !important;
       }
       .ag-typing-fx-ghost-overlay[data-ag-typing-fx="ghost-overlay"] {
@@ -859,8 +895,12 @@
         white-space: pre-wrap;
         word-break: break-word;
         overflow-wrap: anywhere;
-        color: var(--ag-tfx-inline-ghost-color, rgba(164, 170, 182, 0.86));
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        color: var(--ag-tfx-inline-ghost-color, rgba(164, 170, 182, 0.84));
         opacity: var(--ag-tfx-ghost-opacity, 0.78);
+        transition: opacity 210ms cubic-bezier(0.22, 1, 0.36, 1);
         z-index: 2;
       }
       .ag-typing-fx-ghost-overlay[hidden] {
@@ -872,6 +912,7 @@
         line-height: inherit;
         letter-spacing: inherit;
         color: inherit;
+        background: transparent !important;
       }
       .ag-typing-fx-ghost-tab[data-ag-typing-fx="ghost-tab"] {
         display: inline-flex;
@@ -883,7 +924,7 @@
         font-size: 0.72em;
         line-height: 1.35;
         vertical-align: 1px;
-        opacity: 0.72;
+        opacity: 0.64;
         white-space: nowrap;
         text-indent: 0 !important;
       }
@@ -896,26 +937,30 @@
         opacity: 0 !important;
         visibility: hidden !important;
       }
+      /* 仅水平方向从光标向右柔和渐暗，彻底去除易在盒上下边缘显形的径向切边与背景框 */
       [data-ag-typing-fx-ghost="true"] {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
         opacity: var(--ag-tfx-ghost-opacity, 0.78) !important;
         text-shadow: var(--ag-tfx-ghost-glow, none);
-        -webkit-mask-image: radial-gradient(
-          calc(var(--ag-tfx-beam-len, 250px) * var(--ag-tfx-soft-scale, 1.12)) calc(var(--ag-tfx-beam-ry, 56px))
-          at calc(var(--ag-tfx-cx, 8px) + var(--ag-tfx-beam-len, 250px) * 0.06) var(--ag-tfx-cy, 20px),
-          rgba(0, 0, 0, 1) 0%,
-          rgba(0, 0, 0, 0.90) var(--ag-tfx-soft-mid, 37%),
-          rgba(0, 0, 0, 0.34) var(--ag-tfx-soft-far, 72%),
-          rgba(0, 0, 0, 0) 100%
+        -webkit-mask-image: linear-gradient(
+          to right,
+          rgba(0, 0, 0, 1) 0px,
+          rgba(0, 0, 0, 1) calc(var(--ag-tfx-cx, 8px) + var(--ag-tfx-beam-len, 250px) * 0.22),
+          rgba(0, 0, 0, 0.76) calc(var(--ag-tfx-cx, 8px) + var(--ag-tfx-beam-len, 250px) * 0.56),
+          rgba(0, 0, 0, 0.42) calc(var(--ag-tfx-cx, 8px) + var(--ag-tfx-beam-len, 250px) * 0.94),
+          rgba(0, 0, 0, 0.28) 100%
         );
-        mask-image: radial-gradient(
-          calc(var(--ag-tfx-beam-len, 250px) * var(--ag-tfx-soft-scale, 1.12)) calc(var(--ag-tfx-beam-ry, 56px))
-          at calc(var(--ag-tfx-cx, 8px) + var(--ag-tfx-beam-len, 250px) * 0.06) var(--ag-tfx-cy, 20px),
-          rgba(0, 0, 0, 1) 0%,
-          rgba(0, 0, 0, 0.90) var(--ag-tfx-soft-mid, 37%),
-          rgba(0, 0, 0, 0.34) var(--ag-tfx-soft-far, 72%),
-          rgba(0, 0, 0, 0) 100%
+        mask-image: linear-gradient(
+          to right,
+          rgba(0, 0, 0, 1) 0px,
+          rgba(0, 0, 0, 1) calc(var(--ag-tfx-cx, 8px) + var(--ag-tfx-beam-len, 250px) * 0.22),
+          rgba(0, 0, 0, 0.76) calc(var(--ag-tfx-cx, 8px) + var(--ag-tfx-beam-len, 250px) * 0.56),
+          rgba(0, 0, 0, 0.42) calc(var(--ag-tfx-cx, 8px) + var(--ag-tfx-beam-len, 250px) * 0.94),
+          rgba(0, 0, 0, 0.28) 100%
         );
-        transition: opacity 150ms ease;
+        transition: opacity 210ms cubic-bezier(0.22, 1, 0.36, 1);
       }
       @media (prefers-reduced-motion: reduce) {
         [data-ag-typing-fx-ghost="true"] {
@@ -944,20 +989,24 @@
     try {
       const htmlEl = doc?.documentElement;
       const bodyEl = doc?.body;
+      // 优先以宿主真实渲染的 body 计算背景亮度为准（Desktop 2.0 浅色切换会更新 --background 与 body 背景，可能仍保留 html[data-theme="dark"]）
+      if (win && typeof win.getComputedStyle === 'function' && bodyEl) {
+        const bg = String(win.getComputedStyle(bodyEl).backgroundColor || '');
+        const m = bg.match(/rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)(?:\s*,\s*([\d.]+))?/i);
+        if (m) {
+          const alpha = m[4] === undefined ? 1 : Number(m[4]);
+          if (Number.isFinite(alpha) && alpha > 0.1) {
+            const lum = (Number(m[1]) * 0.299 + Number(m[2]) * 0.587 + Number(m[3]) * 0.114);
+            return lum > 140;
+          }
+        }
+      }
       const htmlTheme = String(htmlEl?.getAttribute?.('data-theme') || '').toLowerCase();
       if (htmlTheme === 'light') return true;
       if (htmlTheme === 'dark') return false;
       const cls = `${htmlEl?.className || ''} ${bodyEl?.className || ''}`.toLowerCase();
+      if (/\b(ag-dynbg-light|light|light-theme|theme-light|vscode-light)\b/.test(cls)) return true;
       if (/\b(dark|dark-theme|theme-dark|vscode-dark)\b/.test(cls)) return false;
-      if (/\b(light|light-theme|theme-light|vscode-light)\b/.test(cls)) return true;
-      if (win && typeof win.getComputedStyle === 'function' && bodyEl) {
-        const bg = String(win.getComputedStyle(bodyEl).backgroundColor || '');
-        const m = bg.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
-        if (m) {
-          const lum = (Number(m[1]) * 0.299 + Number(m[2]) * 0.587 + Number(m[3]) * 0.114);
-          return lum > 140;
-        }
-      }
       if (win && typeof win.matchMedia === 'function') {
         return Boolean(win.matchMedia('(prefers-color-scheme: light)')?.matches);
       }
@@ -1488,6 +1537,373 @@
   /* ------------------------------------------------------------------------
      单编辑器光学引擎会话（Canvas 2D 光锥 + 星尘 + 光标柔光 + 扫光）
      ------------------------------------------------------------------------ */
+  /* ------------------------------------------------------------------------
+     共享正式渲染函数：正式聊天输入框与设置页实时预览卡共用同一实现
+     采用纯多层径向高斯柔光羽化 + 1px 底部平行细光线 + 纤细针尖星尘 + 发光竖芯，
+     彻底去除梯形多边形硬边与矩形裁切盒
+     ------------------------------------------------------------------------ */
+  function createStardustParticle(x, y, speedMul = 1, pal = null) {
+    const list = pal?.particles && pal.particles.length ? pal.particles : ['255,255,255'];
+    const color = list[Math.floor(Math.random() * list.length)];
+    return {
+      x,
+      y,
+      vx: (0.24 + Math.random() * 0.50) * speedMul,
+      vy: -0.04 + (Math.random() - 0.5) * 0.18,
+      r: 0.52 + Math.random() * 0.58, // 纤细克制针尖微尘（0.5~1.1px），避免粗彩纸感
+      alpha: 0.24 + Math.random() * 0.56,
+      phase: Math.random() * Math.PI * 2,
+      twinkle: 0.028 + Math.random() * 0.038,
+      life: 0,
+      maxLife: 56 + Math.random() * 84,
+      color
+    };
+  }
+
+  function resolvePrimaryBeamRgb(palDef, pal) {
+    if (palDef?.isMulti && Array.isArray(pal?.slices) && pal.slices.length > 0) {
+      return pal.slices[0].rgb || pal.haloRGB || '143, 168, 255';
+    }
+    if (Array.isArray(pal?.cones) && pal.cones.length > 0) {
+      return pal.cones[0].rgb || pal.haloRGB || '143, 168, 255';
+    }
+    return pal?.haloRGB || '143, 168, 255';
+  }
+
+  function drawSoftGaussianLobe(ctx2d, centerX, centerY, rx, ry, rgb, peakAlpha) {
+    if (!ctx2d || rx <= 0.5 || ry <= 0.5 || peakAlpha <= 0.002) return;
+    ctx2d.save();
+    ctx2d.translate(centerX, centerY);
+    ctx2d.scale(rx, ry);
+    const grad = ctx2d.createRadialGradient(0, 0, 0, 0, 0, 1);
+    grad.addColorStop(0.0, `rgba(${rgb}, ${Math.min(1, peakAlpha).toFixed(3)})`);
+    grad.addColorStop(0.22, `rgba(${rgb}, ${Math.min(1, peakAlpha * 0.72).toFixed(3)})`);
+    grad.addColorStop(0.46, `rgba(${rgb}, ${Math.min(1, peakAlpha * 0.35).toFixed(3)})`);
+    grad.addColorStop(0.70, `rgba(${rgb}, ${Math.min(1, peakAlpha * 0.11).toFixed(3)})`);
+    grad.addColorStop(0.88, `rgba(${rgb}, ${Math.min(1, peakAlpha * 0.024).toFixed(3)})`);
+    grad.addColorStop(1.0, `rgba(${rgb}, 0)`);
+    ctx2d.fillStyle = grad;
+    ctx2d.beginPath();
+    ctx2d.arc(0, 0, 1, 0, Math.PI * 2);
+    ctx2d.fill();
+    ctx2d.restore();
+  }
+
+  function renderTypingPredictionBeamFrame(ctx2d, params) {
+    if (!ctx2d || !params) return;
+    const {
+      cfg,
+      palDef,
+      pal,
+      isDark = true,
+      cx = 16,
+      cy = 20,
+      ch = 20,
+      overlayW = 360,
+      overlayH = 44,
+      pad = TYPING_PREDICTION_FX_CANVAS_PAD,
+      beamAlpha = 1,
+      lineAlpha = 0,
+      keystrokeEnergy = 0,
+      revealProgress = 1,
+      hasPrediction = false,
+      particles = null,
+      sweepAnim = null,
+      now = 0,
+      reducedMotion = false,
+      active = true,
+      lineYOverride = null
+    } = params;
+
+    ctx2d.clearRect(-pad, -pad, overlayW + pad * 2, overlayH + pad * 2);
+    if (!cfg || !pal || overlayW <= 0 || overlayH <= 0) return;
+
+    const ghostBoost = hasPrediction ? (0.86 + 0.18 * revealProgress) : 0.62;
+    const range = cfg.beamRange * (0.94 + 0.08 * keystrokeEnergy);
+    const spreadDeg = BASE_SPREAD_DEG * cfg.beamSpread;
+    const halfRad = ((spreadDeg * Math.PI) / 180) * 0.5;
+    const brightnessScale = clampNum(cfg.beamAlpha / 0.78, 0.18, 1.38, 1.0);
+    const intensity = brightnessScale * ghostBoost * (1 + 0.18 * keystrokeEnergy) * beamAlpha;
+    const themeScale = isDark ? 1.0 : 0.46;
+
+    // 底部 1px 平行细光线 Y 坐标：紧贴输入框文本区底沿，并在光雾下方保留清晰呼吸缝
+    const lineY = Number.isFinite(lineYOverride)
+      ? lineYOverride
+      : Math.min(overlayH - 2, Math.max(cy + ch * 0.68, overlayH - 3));
+    const maxSafeTopRy = Math.max(12, cy + pad - 6);
+    const maxSafeBotRy = Math.max(12, (overlayH + pad) - cy - 6);
+    const maxSoftRy = Math.min(maxSafeTopRy, maxSafeBotRy, Math.max(ch * 1.1, (lineY - cy) * 1.12));
+
+    ctx2d.save();
+    ctx2d.globalCompositeOperation = isDark ? 'lighter' : 'source-over';
+
+    // 1. 光标焦核柔光晕（四周平滑羽化，左侧无垂直硬起线；浅色多色板压低纯蓝焦核以免洗淡红/黄/绿层次）
+    if (beamAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON) {
+      const haloRx = Math.min(cx + pad - 6, Math.max(24, ch * 1.48));
+      const haloRy = Math.min(maxSoftRy, ch * 1.24);
+      const haloAlphaMul = (!isDark && palDef?.isMulti) ? 0.10 : 0.25;
+      drawSoftGaussianLobe(ctx2d, cx + 2, cy, Math.max(16, haloRx), Math.max(12, haloRy), pal.haloRGB, haloAlphaMul * intensity * themeScale);
+
+      if (!reducedMotion) {
+        // 2. 无硬边体积柔光束（纯多层重叠高斯椭圆，彻底废除梯形多边形与 ctx2d.filter blur）
+        const fullSpreadY = Math.tan(halfRad) * range;
+        const baseHalfH = ch * 0.58;
+        const clampRy = (r) => Math.max(10, Math.min(r, maxSoftRy));
+        const maxRightSpace = Math.max(40, (overlayW + pad - 6) - cx);
+        const effRange = Math.min(range, maxRightSpace * 1.06);
+
+        if (palDef?.isMulti && Array.isArray(pal.slices) && pal.slices.length > 0) {
+          // 浅色白底下将 Google 蓝/红/橙黄/翠绿沿水平错开并提升白底显色系数，确保多色层次一眼可辨且保持高斯零硬边
+          const sliceOrder = isDark
+            ? pal.slices
+            : [
+                { rgb: '37, 99, 235',  xFrac: 0.10, yOffset: -0.14, rxMul: 0.20, alpha: 0.92 },
+                { rgb: '234, 67, 53',  xFrac: 0.28, yOffset: 0.12,  rxMul: 0.22, alpha: 1.08 },
+                { rgb: '245, 130, 0',  xFrac: 0.48, yOffset: -0.10, rxMul: 0.24, alpha: 1.05 },
+                { rgb: '16, 163, 74',  xFrac: 0.68, yOffset: 0.10,  rxMul: 0.24, alpha: 0.98 }
+              ];
+          for (const s of sliceOrder) {
+            const bandAlpha = Number(s.alpha) || 0.8;
+            if (!isDark && typeof s.xFrac === 'number') {
+              const yDrift = (s.yOffset || 0) * Math.min(ch * 0.42, maxSoftRy * 0.34);
+              drawSoftGaussianLobe(
+                ctx2d,
+                cx + effRange * s.xFrac,
+                cy + yDrift,
+                Math.max(26, effRange * s.rxMul),
+                clampRy(baseHalfH * 1.06 + fullSpreadY * 0.32),
+                s.rgb,
+                Math.min(0.46, 0.34 * intensity * bandAlpha)
+              );
+            } else {
+              const yDriftNear = (s.yOffset || 0) * Math.min(ch * 0.42, maxSoftRy * 0.32);
+              const yDriftMid = (s.yOffset || 0) * Math.min(fullSpreadY * 0.46 + ch * 0.36, maxSoftRy * 0.50);
+              const yDriftFar = (s.yOffset || 0) * Math.min(fullSpreadY * 0.62 + ch * 0.42, maxSoftRy * 0.56);
+
+              drawSoftGaussianLobe(
+                ctx2d,
+                cx + effRange * 0.16,
+                cy + yDriftNear,
+                Math.min(effRange * 0.24, cx + pad - 5),
+                clampRy(baseHalfH * 0.92 + fullSpreadY * 0.22),
+                s.rgb,
+                0.165 * intensity * bandAlpha * themeScale
+              );
+              drawSoftGaussianLobe(
+                ctx2d,
+                cx + effRange * 0.42,
+                cy + yDriftMid,
+                effRange * 0.40,
+                clampRy(baseHalfH * 1.04 + fullSpreadY * 0.44),
+                s.rgb,
+                0.112 * intensity * bandAlpha * themeScale
+              );
+              drawSoftGaussianLobe(
+                ctx2d,
+                cx + effRange * 0.68,
+                cy + yDriftFar,
+                effRange * 0.36,
+                clampRy(baseHalfH * 1.08 + fullSpreadY * 0.54),
+                s.rgb,
+                0.048 * intensity * bandAlpha * themeScale
+              );
+            }
+          }
+          if (isDark) {
+            drawSoftGaussianLobe(
+              ctx2d,
+              cx + effRange * 0.13,
+              cy,
+              Math.min(effRange * 0.20, cx + pad - 5),
+              clampRy(baseHalfH * 0.80),
+              pal.haloRGB,
+              0.17 * intensity * themeScale
+            );
+          }
+        } else if (Array.isArray(pal.cones) && pal.cones.length > 0) {
+          const c0 = pal.cones[0];
+          const c1 = pal.cones[1] || c0;
+          const w0 = Number(c0.weight) || 1;
+          const w1 = Number(c1.weight) || 0.75;
+
+          drawSoftGaussianLobe(
+            ctx2d,
+            cx + effRange * 0.44,
+            cy,
+            effRange * 0.52,
+            clampRy(baseHalfH * 1.08 + fullSpreadY * 0.58),
+            c0.rgb,
+            0.165 * intensity * w0 * themeScale
+          );
+          drawSoftGaussianLobe(
+            ctx2d,
+            cx + effRange * 0.70,
+            cy,
+            effRange * 0.34,
+            clampRy(baseHalfH * 1.12 + fullSpreadY * 0.64),
+            c0.rgb,
+            0.056 * intensity * w0 * themeScale
+          );
+          drawSoftGaussianLobe(
+            ctx2d,
+            cx + effRange * 0.26,
+            cy,
+            Math.min(effRange * 0.33, cx + pad - 5 + effRange * 0.16),
+            clampRy(baseHalfH * 0.92 + fullSpreadY * 0.34),
+            c1.rgb,
+            0.185 * intensity * w1 * themeScale
+          );
+          drawSoftGaussianLobe(
+            ctx2d,
+            cx + effRange * 0.12,
+            cy,
+            Math.min(effRange * 0.19, cx + pad - 5),
+            clampRy(baseHalfH * 0.76),
+            pal.haloRGB,
+            0.20 * intensity * themeScale
+          );
+        }
+      }
+    }
+
+    // 3. 光束内漂浮纤细星尘微粒
+    if (!reducedMotion && Array.isArray(particles)) {
+      const targetParticleCount = active ? Math.round(BASE_PARTICLE_COUNT * cfg.particleDensity) : 0;
+      if (targetParticleCount > 0) {
+        while (particles.length < targetParticleCount) {
+          const p = createStardustParticle(
+            cx + Math.random() * (range * 0.66),
+            cy + (Math.random() - 0.5) * ch * 0.96,
+            1,
+            pal
+          );
+          p.life = Math.random() * p.maxLife * 0.7;
+          particles.push(p);
+        }
+      }
+      if (particles.length > 0) {
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.life += active ? 1 : 3.5;
+          p.phase += p.twinkle;
+
+          const dx = p.x - cx;
+          const dy = p.y - cy;
+          const maxY = Math.min(maxSoftRy * 0.88, ch * 0.52 + Math.max(0, dx) * Math.tan(halfRad * 1.05));
+
+          if (p.life >= p.maxLife || dx > range || dx < -4 || Math.abs(dy) > maxY * 1.25 || (!active && beamAlpha < 0.04)) {
+            particles.splice(i, 1);
+            continue;
+          }
+
+          const distFade = Math.max(0, 1 - dx / range);
+          const edgeFade = Math.max(0, 1 - Math.abs(dy) / (maxY * 1.15));
+          const lifeFade = Math.sin((p.life / p.maxLife) * Math.PI);
+          const twinkle = 0.52 + 0.48 * Math.sin(p.phase);
+          const a = Math.min(0.88, p.alpha * distFade * edgeFade * lifeFade * twinkle * intensity * (isDark ? 0.92 : 0.68));
+
+          if (a > 0.02) {
+            ctx2d.fillStyle = `rgba(${p.color}, ${a.toFixed(3)})`;
+            ctx2d.beginPath();
+            ctx2d.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx2d.fill();
+          }
+        }
+      }
+    }
+
+    // 4. 光束下方、输入框文本区底部的 1px 平行细光线（中间偏左最亮、两端淡出、平滑跟随光标）
+    if (lineAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON) {
+      const primaryRgb = resolvePrimaryBeamRgb(palDef, pal);
+      const lineSpan = Math.max(88, Math.min(range * 1.02, Math.max(88, overlayW - cx - 4)));
+      const lineStartX = Math.max(2, cx - 10);
+      const lineEndX = Math.min(overlayW - 2, cx + lineSpan);
+      const actualSpan = lineEndX - lineStartX;
+      if (actualSpan > 16) {
+        const yCrisp = Math.round(lineY) + 0.5;
+        const peakStop = clampNum((cx - lineStartX + actualSpan * 0.16) / actualSpan, 0.12, 0.36, 0.20);
+        const linePower = brightnessScale * lineAlpha * (isDark ? 0.62 : 0.46);
+
+        // 极轻 3px 柔晕底线，保证通透而不厚重糊边
+        const softGrad = ctx2d.createLinearGradient(lineStartX, yCrisp, lineEndX, yCrisp);
+        if (palDef?.isMulti) {
+          const mMul = isDark ? 0.26 : 0.62;
+          softGrad.addColorStop(0.0, 'rgba(37, 99, 235, 0)');
+          softGrad.addColorStop(peakStop, `rgba(37, 99, 235, ${Math.min(0.65, linePower * mMul).toFixed(3)})`);
+          softGrad.addColorStop(Math.min(0.54, peakStop + 0.20), `rgba(234, 67, 53, ${Math.min(0.65, linePower * mMul * 1.05).toFixed(3)})`);
+          softGrad.addColorStop(Math.min(0.76, peakStop + 0.42), `rgba(245, 130, 0, ${Math.min(0.60, linePower * mMul * 0.95).toFixed(3)})`);
+          softGrad.addColorStop(Math.min(0.92, peakStop + 0.60), `rgba(16, 163, 74, ${Math.min(0.55, linePower * mMul * 0.80).toFixed(3)})`);
+          softGrad.addColorStop(1.0, 'rgba(16, 163, 74, 0)');
+        } else {
+          softGrad.addColorStop(0.0, `rgba(${primaryRgb}, 0)`);
+          softGrad.addColorStop(peakStop, `rgba(${primaryRgb}, ${(linePower * 0.24).toFixed(3)})`);
+          softGrad.addColorStop(Math.min(0.92, peakStop + 0.34), `rgba(${primaryRgb}, ${(linePower * 0.09).toFixed(3)})`);
+          softGrad.addColorStop(1.0, `rgba(${primaryRgb}, 0)`);
+        }
+        ctx2d.fillStyle = softGrad;
+        ctx2d.fillRect(lineStartX, yCrisp - 1.5, actualSpan, 3);
+
+        // 严格 1px 主细光线（左淡入 -> 中间偏左亮柔核心 -> 向右自然淡出至 0）
+        const crispGrad = ctx2d.createLinearGradient(lineStartX, yCrisp, lineEndX, yCrisp);
+        if (palDef?.isMulti) {
+          const boost = isDark ? 1.05 : 1.95;
+          crispGrad.addColorStop(0.0, 'rgba(37, 99, 235, 0)');
+          crispGrad.addColorStop(Math.max(0.05, peakStop * 0.55), `rgba(37, 99, 235, ${Math.min(0.92, linePower * 0.80 * boost).toFixed(3)})`);
+          crispGrad.addColorStop(peakStop, `rgba(37, 99, 235, ${Math.min(0.96, linePower * 1.05 * boost).toFixed(3)})`);
+          crispGrad.addColorStop(Math.min(0.54, peakStop + 0.20), `rgba(234, 67, 53, ${Math.min(0.96, linePower * 1.02 * boost).toFixed(3)})`);
+          crispGrad.addColorStop(Math.min(0.76, peakStop + 0.42), `rgba(245, 130, 0, ${Math.min(0.92, linePower * 0.90 * boost).toFixed(3)})`);
+          crispGrad.addColorStop(Math.min(0.92, peakStop + 0.60), `rgba(16, 163, 74, ${Math.min(0.86, linePower * 0.72 * boost).toFixed(3)})`);
+          crispGrad.addColorStop(1.0, 'rgba(16, 163, 74, 0)');
+        } else {
+          crispGrad.addColorStop(0.0, `rgba(${primaryRgb}, 0)`);
+          crispGrad.addColorStop(Math.max(0.05, peakStop * 0.55), `rgba(${primaryRgb}, ${(linePower * 0.68).toFixed(3)})`);
+          crispGrad.addColorStop(peakStop, `rgba(${isDark ? pal.haloRGB : primaryRgb}, ${Math.min(0.88, linePower * 1.05).toFixed(3)})`);
+          crispGrad.addColorStop(Math.min(0.86, peakStop + 0.28), `rgba(${primaryRgb}, ${(linePower * 0.44).toFixed(3)})`);
+          crispGrad.addColorStop(Math.min(0.95, peakStop + 0.56), `rgba(${primaryRgb}, ${(linePower * 0.14).toFixed(3)})`);
+          crispGrad.addColorStop(1.0, `rgba(${primaryRgb}, 0)`);
+        }
+        ctx2d.fillStyle = crispGrad;
+        ctx2d.fillRect(lineStartX, yCrisp - 0.5, actualSpan, 1);
+      }
+    }
+
+    // 5. 真实采纳晶化扫光（柔光椭圆光带，杜绝生硬矩形块）
+    if (!reducedMotion && sweepAnim) {
+      const t = (now - sweepAnim.startTime) / sweepAnim.duration;
+      if (t >= 0 && t < 1) {
+        const ease = 1 - Math.pow(1 - t, 3);
+        const sx = sweepAnim.startX + (sweepAnim.endX - sweepAnim.startX) * ease;
+        const a = Math.sin(t * Math.PI) * 0.68 * themeScale;
+        drawSoftGaussianLobe(ctx2d, sx, sweepAnim.y, 26, Math.max(12, sweepAnim.h * 0.72), pal.haloRGB, a);
+      }
+    }
+
+    ctx2d.restore();
+
+    // 6. 居中发光竖芯（0.0px 对齐宿主光标中心，不改宿主 caret-color）
+    if (beamAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON) {
+      ctx2d.save();
+      const breathe = reducedMotion ? 0.92 : (0.86 + 0.14 * Math.sin(now * 0.0042));
+      ctx2d.globalAlpha = Math.min(1, (breathe + keystrokeEnergy * 0.18) * beamAlpha * Math.min(1.08, brightnessScale));
+      ctx2d.shadowColor = pal.glow;
+      ctx2d.shadowBlur = isDark ? 12 : 7;
+      ctx2d.fillStyle = pal.core;
+
+      const barW = 1.9;
+      const barH = Math.max(ch, 18);
+      ctx2d.beginPath();
+      if (typeof ctx2d.roundRect === 'function') {
+        ctx2d.roundRect(cx - barW / 2, cy - barH / 2, barW, barH, 1);
+      } else {
+        ctx2d.rect(cx - barW / 2, cy - barH / 2, barW, barH);
+      }
+      ctx2d.fill();
+      ctx2d.restore();
+    }
+  }
+
   function createEditorSession(editorEl, ctxDeps) {
     const { doc, win, getConfig, getThemeDark, getReducedMotion, isGloballyPaused, onFrameRendered } = ctxDeps;
     const hostParent = editorEl.parentElement || doc.body;
@@ -1545,6 +1961,7 @@
     let caretVisibleInViewport = true;
 
     let beamAlpha = 0;
+    let lineAlpha = 0;
     let revealProgress = 0;
     let revealStart = 0;
     let keystrokeEnergy = 0;
@@ -1605,10 +2022,11 @@
       layerEl.style.width = `${edRect.width}px`;
       layerEl.style.height = `${edRect.height}px`;
 
+      const pad = TYPING_PREDICTION_FX_CANVAS_PAD;
       const rawDpr = Number(win?.devicePixelRatio) || 1;
       const dpr = Math.min(Math.max(rawDpr, 1), 2);
-      const w = Math.max(1, Math.round(edRect.width * dpr));
-      const h = Math.max(1, Math.round(edRect.height * dpr));
+      const w = Math.max(1, Math.round((edRect.width + pad * 2) * dpr));
+      const h = Math.max(1, Math.round((edRect.height + pad * 2) * dpr));
       overlayW = edRect.width;
       overlayH = edRect.height;
       lastDpr = dpr;
@@ -1621,7 +2039,7 @@
         canvasEl.height = h;
       }
       if (ctx2d && typeof ctx2d.setTransform === 'function') {
-        ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx2d.setTransform(dpr, 0, 0, dpr, pad * dpr, pad * dpr);
       }
       return edRect;
     }
@@ -1691,22 +2109,7 @@
     }
 
     function createStardust(x, y, speedMul = 1, themePal = null) {
-      const pal = themePal || getThemePalette().theme;
-      const list = pal.particles && pal.particles.length ? pal.particles : ['255,255,255'];
-      const color = list[Math.floor(Math.random() * list.length)];
-      return {
-        x,
-        y,
-        vx: (0.28 + Math.random() * 0.62) * speedMul,
-        vy: -0.06 + (Math.random() - 0.5) * 0.24,
-        r: 0.6 + Math.random() * 1.25,
-        alpha: 0.26 + Math.random() * 0.68,
-        phase: Math.random() * Math.PI * 2,
-        twinkle: 0.032 + Math.random() * 0.045,
-        life: 0,
-        maxLife: 58 + Math.random() * 92,
-        color
-      };
+      return createStardustParticle(x, y, speedMul, themePal || getThemePalette().theme);
     }
 
     function spawnKeystrokeSparks() {
@@ -1890,7 +2293,8 @@
 
     function clearCanvas() {
       if (!ctx2d) return;
-      ctx2d.clearRect(0, 0, overlayW || canvasEl.width || 1, overlayH || canvasEl.height || 1);
+      const pad = TYPING_PREDICTION_FX_CANVAS_PAD;
+      ctx2d.clearRect(-pad, -pad, (overlayW || canvasEl.width || 1) + pad * 2, (overlayH || canvasEl.height || 1) + pad * 2);
     }
 
     function stopLoop() {
@@ -1906,40 +2310,29 @@
       clearCanvas();
       if (!shouldEmitBeam()) return;
       const cfg = getConfig();
-      const { theme, isDark } = getThemePalette();
-      const cx = targetPos.x;
-      const cy = targetPos.y;
-      const ch = targetPos.h;
-      const themeScale = isDark ? 1.0 : 0.54;
-      const brightness = clampNum(cfg.beamAlpha / 0.78, 0.2, 1.35, 1.0);
-
-      ctx2d.save();
-      ctx2d.globalCompositeOperation = isDark ? 'lighter' : 'source-over';
-      ctx2d.translate(cx + 4, cy);
-      ctx2d.scale(1.25, 1.0);
-      const halo = ctx2d.createRadialGradient(0, 0, 1, 0, 0, ch * 1.25);
-      halo.addColorStop(0, `rgba(${theme.haloRGB}, ${(0.24 * brightness * themeScale).toFixed(3)})`);
-      halo.addColorStop(1, `rgba(${theme.haloRGB}, 0)`);
-      ctx2d.fillStyle = halo;
-      ctx2d.beginPath();
-      ctx2d.arc(0, 0, ch * 1.25, 0, Math.PI * 2);
-      ctx2d.fill();
-      ctx2d.restore();
-
-      ctx2d.save();
-      ctx2d.globalAlpha = Math.min(1, 0.9 * cfg.beamAlpha);
-      ctx2d.shadowColor = theme.glow;
-      ctx2d.shadowBlur = isDark ? 9 : 6;
-      ctx2d.fillStyle = theme.core;
-      const barW = 1.8;
-      ctx2d.beginPath();
-      if (typeof ctx2d.roundRect === 'function') {
-        ctx2d.roundRect(cx - barW / 2, cy - ch / 2, barW, ch, 1);
-      } else {
-        ctx2d.rect(cx - barW / 2, cy - ch / 2, barW, ch);
-      }
-      ctx2d.fill();
-      ctx2d.restore();
+      const { def: activeDef, theme: pal, isDark } = getThemePalette();
+      renderTypingPredictionBeamFrame(ctx2d, {
+        cfg,
+        palDef: activeDef,
+        pal,
+        isDark,
+        cx: targetPos.x,
+        cy: targetPos.y,
+        ch: targetPos.h,
+        overlayW,
+        overlayH,
+        pad: TYPING_PREDICTION_FX_CANVAS_PAD,
+        beamAlpha: 1,
+        lineAlpha: currentPrediction.hasPrediction ? 1 : 0,
+        keystrokeEnergy: 0,
+        revealProgress: 1,
+        hasPrediction: currentPrediction.hasPrediction,
+        particles: null,
+        sweepAnim: null,
+        now: nowMs(),
+        reducedMotion: true,
+        active: true
+      });
     }
 
     function renderFrame(now) {
@@ -1958,6 +2351,7 @@
         particles.length = 0;
         sweepAnim = null;
         beamAlpha = active ? 1 : 0;
+        lineAlpha = (active && currentPrediction.hasPrediction) ? 1 : 0;
         if (!staticReducedFrameDrawn) {
           drawStaticReducedFrame();
           staticReducedFrameDrawn = true;
@@ -1970,15 +2364,26 @@
 
       const hasWork = active || sweepAnim !== null;
       const targetAlpha = hasWork ? 1 : 0;
+      const targetLineAlpha = (active && currentPrediction.hasPrediction) ? 1 : 0;
+      // 约 210ms ease-out 淡入淡出（60fps 每帧阻尼系数 ~0.24 / 0.22）
       if (hasWork) {
-        beamAlpha += (targetAlpha - beamAlpha) * 0.22;
+        beamAlpha += (targetAlpha - beamAlpha) * 0.24;
       } else {
-        beamAlpha *= 0.72;
+        beamAlpha *= 0.74;
+      }
+      if (targetLineAlpha > lineAlpha) {
+        lineAlpha += (targetLineAlpha - lineAlpha) * 0.24;
+      } else {
+        lineAlpha *= 0.76;
+      }
+      if (Math.abs(targetLineAlpha - lineAlpha) < TYPING_PREDICTION_FX_IDLE_EPSILON) {
+        lineAlpha = targetLineAlpha;
       }
 
       // 空闲停帧判定：不可见 / 关闭 / 失焦 / 无候选且淡出完成与粒子清零时立刻停帧
-      if (!hasWork && beamAlpha <= TYPING_PREDICTION_FX_IDLE_EPSILON && particles.length === 0) {
+      if (!hasWork && beamAlpha <= TYPING_PREDICTION_FX_IDLE_EPSILON && lineAlpha <= TYPING_PREDICTION_FX_IDLE_EPSILON && particles.length === 0) {
         beamAlpha = 0;
+        lineAlpha = 0;
         clearCanvas();
         metrics.rafRunning = false;
         return;
@@ -1990,9 +2395,9 @@
       metrics.framesRendered += 1;
       onFrameRendered?.(!hasWork);
 
-      renderPos.x += (targetPos.x - renderPos.x) * 0.46;
-      renderPos.y += (targetPos.y - renderPos.y) * 0.46;
-      renderPos.h += (targetPos.h - renderPos.h) * 0.46;
+      renderPos.x += (targetPos.x - renderPos.x) * 0.42;
+      renderPos.y += (targetPos.y - renderPos.y) * 0.42;
+      renderPos.h += (targetPos.h - renderPos.h) * 0.42;
 
       if (currentPrediction.hasPrediction && revealProgress < 1) {
         const t = Math.min(1, Math.max(0, (now - revealStart) / TYPING_PREDICTION_FX_REVEAL_MS));
@@ -2003,211 +2408,42 @@
       keystrokeEnergy *= 0.90;
       if (keystrokeEnergy < 0.004) keystrokeEnergy = 0;
 
-      if (ctx2d && overlayW > 0 && overlayH > 0) {
-        clearCanvas();
-        const { def: activeDef, theme: pal, isDark } = getThemePalette();
-        const cx = renderPos.x;
-        const cy = renderPos.y;
-        const ch = renderPos.h;
-
-        const ghostBoost = currentPrediction.hasPrediction ? (0.86 + 0.24 * revealProgress) : 0.64;
-        const range = cfg.beamRange * (0.94 + 0.09 * keystrokeEnergy);
-        const spreadDeg = BASE_SPREAD_DEG * cfg.beamSpread;
-        const halfRad = ((spreadDeg * Math.PI) / 180) * 0.5;
-        const brightnessScale = cfg.beamAlpha / 0.78;
-        const intensity = brightnessScale * ghostBoost * (1 + 0.22 * keystrokeEnergy) * beamAlpha;
-        const themeScale = isDark ? 1.0 : 0.54;
-        const blurBase = (isDark ? 9 : 7) + BASE_REVEAL_SOFTNESS * 7;
-
-        ctx2d.save();
-        ctx2d.globalCompositeOperation = isDark ? 'lighter' : 'source-over';
-
-        // 1. 光标焦核柔光晕
-        if (beamAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON) {
-          ctx2d.save();
-          ctx2d.translate(cx + 5, cy);
-          ctx2d.scale(1.3, 1.0);
-          const halo = ctx2d.createRadialGradient(0, 0, 1, 0, 0, ch * 1.45);
-          halo.addColorStop(0, `rgba(${pal.haloRGB}, ${(0.30 * intensity * themeScale).toFixed(3)})`);
-          halo.addColorStop(0.5, `rgba(${pal.haloRGB}, ${(0.10 * intensity * themeScale).toFixed(3)})`);
-          halo.addColorStop(1, `rgba(${pal.haloRGB}, 0)`);
-          ctx2d.fillStyle = halo;
-          ctx2d.beginPath();
-          ctx2d.arc(0, 0, ch * 1.45, 0, Math.PI * 2);
-          ctx2d.fill();
-          ctx2d.restore();
-
-          // 2. 体积探照光锥（多色棱镜色散 vs 单色双层羽化）
-          const fullSpreadY = Math.tan(halfRad) * range;
-          const baseHalfH = ch * 0.46;
-
-          if (activeDef.isMulti && pal.slices) {
-            for (const s of pal.slices) {
-              const topY = cy + (s.yOffset - s.span * 0.5) * (fullSpreadY * 2 + ch);
-              const botY = cy + (s.yOffset + s.span * 0.5) * (fullSpreadY * 2 + ch);
-              const startTop = cy - baseHalfH * 0.85;
-              const startBot = cy + baseHalfH * 0.85;
-
-              ctx2d.save();
-              ctx2d.beginPath();
-              ctx2d.moveTo(cx, startTop);
-              ctx2d.lineTo(cx + range, topY);
-              ctx2d.lineTo(cx + range, botY);
-              ctx2d.lineTo(cx, startBot);
-              ctx2d.closePath();
-
-              const g = ctx2d.createLinearGradient(cx, cy, cx + range, cy);
-              g.addColorStop(0, `rgba(${s.rgb}, ${(0.25 * intensity * s.alpha * themeScale).toFixed(3)})`);
-              g.addColorStop(0.36, `rgba(${s.rgb}, ${(0.13 * intensity * s.alpha * themeScale).toFixed(3)})`);
-              g.addColorStop(0.76, `rgba(${s.rgb}, ${(0.035 * intensity * s.alpha * themeScale).toFixed(3)})`);
-              g.addColorStop(1, `rgba(${s.rgb}, 0)`);
-
-              ctx2d.filter = `blur(${(blurBase * 1.05).toFixed(1)}px)`;
-              ctx2d.fillStyle = g;
-              ctx2d.fill();
-              ctx2d.restore();
-            }
-
-            const coreRange = range * 0.46;
-            const coreSpread = Math.tan(halfRad * 0.45) * coreRange;
-            ctx2d.save();
-            ctx2d.beginPath();
-            ctx2d.moveTo(cx, cy - baseHalfH * 0.7);
-            ctx2d.lineTo(cx + coreRange, cy - baseHalfH * 0.7 - coreSpread);
-            ctx2d.lineTo(cx + coreRange, cy + baseHalfH * 0.7 + coreSpread);
-            ctx2d.lineTo(cx, cy + baseHalfH * 0.7);
-            ctx2d.closePath();
-            const cg = ctx2d.createLinearGradient(cx, cy, cx + coreRange, cy);
-            cg.addColorStop(0, `rgba(${pal.haloRGB}, ${(0.24 * intensity * themeScale).toFixed(3)})`);
-            cg.addColorStop(1, `rgba(${pal.haloRGB}, 0)`);
-            ctx2d.filter = `blur(${(blurBase * 0.65).toFixed(1)}px)`;
-            ctx2d.fillStyle = cg;
-            ctx2d.fill();
-            ctx2d.restore();
-          } else if (pal.cones) {
-            const drawCone = (coneRange, angleScale, rgb, alphaMul, blurPx) => {
-              const spreadY = Math.tan(halfRad * angleScale) * coneRange;
-              ctx2d.save();
-              ctx2d.beginPath();
-              ctx2d.moveTo(cx, cy - baseHalfH);
-              ctx2d.lineTo(cx + coneRange, cy - baseHalfH - spreadY);
-              ctx2d.lineTo(cx + coneRange, cy + baseHalfH + spreadY);
-              ctx2d.lineTo(cx, cy + baseHalfH);
-              ctx2d.closePath();
-
-              const grad = ctx2d.createLinearGradient(cx, cy, cx + coneRange, cy);
-              grad.addColorStop(0, `rgba(${pal.haloRGB}, ${(0.29 * intensity * alphaMul * themeScale).toFixed(3)})`);
-              grad.addColorStop(0.32, `rgba(${rgb}, ${(0.16 * intensity * alphaMul * themeScale).toFixed(3)})`);
-              grad.addColorStop(0.74, `rgba(${rgb}, ${(0.04 * intensity * alphaMul * themeScale).toFixed(3)})`);
-              grad.addColorStop(1, `rgba(${rgb}, 0)`);
-
-              ctx2d.filter = `blur(${blurPx.toFixed(1)}px)`;
-              ctx2d.fillStyle = grad;
-              ctx2d.fill();
-              ctx2d.restore();
-            };
-
-            drawCone(range, 1.15, pal.cones[0].rgb, 0.94 * pal.cones[0].weight, blurBase);
-            drawCone(range * 0.66, 0.54, pal.cones[1].rgb, 0.72 * pal.cones[1].weight, blurBase * 0.65);
-          }
-        }
-
-        // 3. 光锥内漂浮星尘微粒
-        const targetParticleCount = active ? Math.round(BASE_PARTICLE_COUNT * cfg.particleDensity) : 0;
-        if (targetParticleCount > 0) {
-          while (particles.length < targetParticleCount) {
-            const p = createStardust(
-              cx + Math.random() * (range * 0.68),
-              cy + (Math.random() - 0.5) * ch * 1.1,
-              1,
-              pal
-            );
-            p.life = Math.random() * p.maxLife * 0.7;
-            particles.push(p);
-          }
-        }
-        if (particles.length > 0) {
-          for (let i = particles.length - 1; i >= 0; i--) {
-            const p = particles[i];
-            p.x += p.vx;
-            p.y += p.vy;
-            p.life += active ? 1 : 3.5;
-            p.phase += p.twinkle;
-
-            const dx = p.x - cx;
-            const dy = p.y - cy;
-            const maxY = ch * 0.58 + Math.max(0, dx) * Math.tan(halfRad * 1.12);
-
-            if (p.life >= p.maxLife || dx > range || dx < -6 || Math.abs(dy) > maxY * 1.3 || (!active && beamAlpha < 0.04)) {
-              particles.splice(i, 1);
-              continue;
-            }
-
-            const distFade = Math.max(0, 1 - dx / range);
-            const edgeFade = Math.max(0, 1 - Math.abs(dy) / (maxY * 1.2));
-            const lifeFade = Math.sin((p.life / p.maxLife) * Math.PI);
-            const twinkle = 0.50 + 0.50 * Math.sin(p.phase);
-            const a = Math.min(1, p.alpha * distFade * edgeFade * lifeFade * twinkle * intensity * (isDark ? 1 : 0.74));
-
-            if (a > 0.02) {
-              ctx2d.fillStyle = `rgba(${p.color}, ${a.toFixed(3)})`;
-              ctx2d.beginPath();
-              ctx2d.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-              ctx2d.fill();
-            }
-          }
-        }
-
-        // 4. 真实采纳晶化扫光
-        if (sweepAnim) {
-          const t = (now - sweepAnim.startTime) / sweepAnim.duration;
-          if (t >= 1) {
-            sweepAnim = null;
-          } else {
-            const ease = 1 - Math.pow(1 - t, 3);
-            const sx = sweepAnim.startX + (sweepAnim.endX - sweepAnim.startX) * ease;
-            const sy = sweepAnim.y - sweepAnim.h * 0.55;
-            const sh = sweepAnim.h * 1.1;
-            const a = Math.sin(t * Math.PI) * 0.82 * themeScale;
-
-            const sGrad = ctx2d.createLinearGradient(sx - 38, sy, sx + 12, sy);
-            sGrad.addColorStop(0, `rgba(${pal.haloRGB}, 0)`);
-            sGrad.addColorStop(0.75, `rgba(${pal.haloRGB}, ${a.toFixed(3)})`);
-            sGrad.addColorStop(1, `rgba(${pal.haloRGB}, 0)`);
-
-            ctx2d.fillStyle = sGrad;
-            ctx2d.fillRect(sx - 38, sy, 50, sh);
-          }
-        }
-
-        ctx2d.restore();
-
-        // 5. 居中发光竖芯（0.0px 对齐宿主光标中心，不改宿主 caret-color）
-        if (beamAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON) {
-          ctx2d.save();
-          const breathe = 0.84 + 0.16 * Math.sin(now * 0.0042);
-          ctx2d.globalAlpha = Math.min(1, (breathe + keystrokeEnergy * 0.22) * beamAlpha * Math.min(1.1, brightnessScale));
-          ctx2d.shadowColor = pal.glow;
-          ctx2d.shadowBlur = isDark ? 13 : 8;
-          ctx2d.fillStyle = pal.core;
-
-          const barW = 1.8;
-          ctx2d.beginPath();
-          if (typeof ctx2d.roundRect === 'function') {
-            ctx2d.roundRect(cx - barW / 2, cy - ch / 2, barW, ch, 1);
-          } else {
-            ctx2d.rect(cx - barW / 2, cy - ch / 2, barW, ch);
-          }
-          ctx2d.fill();
-          ctx2d.restore();
-        }
+      if (sweepAnim && (now - sweepAnim.startTime) >= sweepAnim.duration) {
+        sweepAnim = null;
       }
 
-      if (hasWork || beamAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON || particles.length > 0) {
+      if (ctx2d && overlayW > 0 && overlayH > 0) {
+        const { def: activeDef, theme: pal, isDark } = getThemePalette();
+        renderTypingPredictionBeamFrame(ctx2d, {
+          cfg,
+          palDef: activeDef,
+          pal,
+          isDark,
+          cx: renderPos.x,
+          cy: renderPos.y,
+          ch: renderPos.h,
+          overlayW,
+          overlayH,
+          pad: TYPING_PREDICTION_FX_CANVAS_PAD,
+          beamAlpha,
+          lineAlpha,
+          keystrokeEnergy,
+          revealProgress,
+          hasPrediction: currentPrediction.hasPrediction,
+          particles,
+          sweepAnim,
+          now,
+          reducedMotion: false,
+          active
+        });
+      }
+
+      if (hasWork || beamAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON || lineAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON || particles.length > 0) {
         metrics.rafRunning = true;
         rafId = scheduleRaf(renderFrame);
       } else {
         beamAlpha = 0;
+        lineAlpha = 0;
         clearCanvas();
         metrics.rafRunning = false;
       }
@@ -2459,6 +2695,7 @@
       forceStopWhenHidden() {
         if (disposed) return;
         beamAlpha = 0;
+        lineAlpha = 0;
         particles.length = 0;
         sweepAnim = null;
         pendingAccept = null;
@@ -2479,6 +2716,9 @@
           hasPrediction: currentPrediction.hasPrediction,
           predictionText: currentPrediction.text,
           beamAlpha,
+          lineAlpha,
+          canvasPad: TYPING_PREDICTION_FX_CANVAS_PAD,
+          maxBlurRadius: TYPING_PREDICTION_FX_MAX_BLUR,
           particleCount: particles.length,
           sweepActive: sweepAnim !== null,
           rafRunning: metrics.rafRunning,
@@ -2815,10 +3055,420 @@
   }
 
   /* ------------------------------------------------------------------------
+     设置页高级光学参数顶部实时预览卡控制器
+     100% 复用正式渲染函数 renderTypingPredictionBeamFrame，自动循环打字、出现预测字、
+     展示 1px 平行细光线与采纳扫光，收起 / 滚出视口 / 切页 / 窗口不可见时立即停帧
+     ------------------------------------------------------------------------ */
+  function createTypingPredictionPreviewController(root, opts = {}) {
+    const sec = findInRoot(root, 'ag-ns-sec-typing-fx');
+    const advBody = findInRoot(root, 'ag-tfx-advanced-body');
+    const cardEl = findInRoot(root, 'ag-tfx-preview-card');
+    const stageEl = findInRoot(root, 'ag-tfx-preview-stage');
+    const editorBoxEl = findInRoot(root, 'ag-tfx-preview-editor');
+    const canvasEl = findInRoot(root, 'ag-tfx-preview-canvas');
+    const typedEl = findInRoot(root, 'ag-tfx-preview-typed');
+    const ghostEl = findInRoot(root, 'ag-tfx-preview-ghost');
+    const tabEl = findInRoot(root, 'ag-tfx-preview-tab');
+    if (!sec || !advBody || !cardEl || !stageEl || !canvasEl) return null;
+
+    const doc = opts.document || cardEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    const win = opts.window || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const nowMsFn = typeof opts.nowMs === 'function'
+      ? opts.nowMs
+      : () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
+    const rafFn = typeof opts.requestAnimationFrame === 'function'
+      ? opts.requestAnimationFrame
+      : (cb) => (win && typeof win.requestAnimationFrame === 'function' ? win.requestAnimationFrame(cb) : setTimeout(() => cb(nowMsFn()), 16));
+    const cafFn = typeof opts.cancelAnimationFrame === 'function'
+      ? opts.cancelAnimationFrame
+      : (id) => {
+        if (win && typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(id);
+        else clearTimeout(id);
+      };
+
+    const ctx2d = typeof canvasEl.getContext === 'function' ? canvasEl.getContext('2d') : null;
+    let cfg = normalizeTypingPredictionFxConfig(opts.initialConfig);
+    let themeMode = 'auto'; // 'auto' | 'dark' | 'light'
+    let hostIsLight = Boolean(opts.isLightTheme);
+    let lang = opts.lang || 'zh-CN';
+    let tFn = typeof opts.t === 'function' ? opts.t : null;
+    let isIntersecting = true;
+    let disposed = false;
+    let rafId = null;
+    let pausedReason = 'collapsed';
+    let frameCount = 0;
+    let cycleStartMs = nowMsFn();
+    let particles = [];
+    let sweepAnim = null;
+    let sweepFiredInCycle = false;
+    let lineAlpha = 0;
+    let beamAlpha = 1;
+    let prevTypedLen = 0;
+    let keystrokeEnergy = 0;
+    let io = null;
+    let mo = null;
+
+    const resolveEffectiveDark = () => {
+      if (themeMode === 'light') return false;
+      if (themeMode === 'dark') return true;
+      return !hostIsLight;
+    };
+
+    const isDocumentHiddenNow = () => {
+      try { return Boolean(doc && (doc.hidden === true || doc.visibilityState === 'hidden')); } catch { return false; }
+    };
+
+    const isContainerHiddenNow = () => {
+      if (advBody.hidden || sec.hidden) return true;
+      if (cardEl.isConnected === false) return true;
+      if (typeof cardEl.getBoundingClientRect === 'function') {
+        try {
+          const r = cardEl.getBoundingClientRect();
+          if (r && r.width === 0 && r.height === 0 && win && typeof win.getComputedStyle === 'function') {
+            const cs = win.getComputedStyle(cardEl);
+            if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true;
+            const advCs = win.getComputedStyle(advBody);
+            if (advCs && advCs.display === 'none') return true;
+            const secCs = win.getComputedStyle(sec);
+            if (secCs && secCs.display === 'none') return true;
+          }
+        } catch { }
+      }
+      return false;
+    };
+
+    const canRunNow = () => {
+      if (disposed) return { ok: false, reason: 'disposed' };
+      if (advBody.hidden) return { ok: false, reason: 'collapsed' };
+      if (sec.hidden) return { ok: false, reason: 'section_hidden' };
+      if (cardEl.isConnected === false) return { ok: false, reason: 'disconnected' };
+      if (!isIntersecting) return { ok: false, reason: 'out_of_viewport' };
+      if (isDocumentHiddenNow()) return { ok: false, reason: 'document_hidden' };
+      if (isContainerHiddenNow()) return { ok: false, reason: 'not_visible' };
+      return { ok: true, reason: '' };
+    };
+
+    const syncStageAttrs = () => {
+      const isDark = resolveEffectiveDark();
+      stageEl?.setAttribute?.('data-preview-theme', isDark ? 'dark' : 'light');
+      const btns = cardEl.querySelectorAll ? Array.from(cardEl.querySelectorAll('[data-ag-tfx-pv-theme]')) : [];
+      for (const b of btns) {
+        const active = b.getAttribute('data-ag-tfx-pv-theme') === themeMode;
+        b.classList?.toggle?.('is-active', active);
+        b.setAttribute?.('aria-pressed', active ? 'true' : 'false');
+      }
+    };
+
+    const stopRaf = (reason = 'paused') => {
+      if (rafId !== null) {
+        try { cafFn(rafId); } catch { }
+        rafId = null;
+      }
+      pausedReason = reason;
+    };
+
+    const measurePreviewBox = () => {
+      const targetBox = editorBoxEl || stageEl;
+      let w = 420;
+      let h = 54;
+      try {
+        const r = targetBox?.getBoundingClientRect?.();
+        if (r && r.width > 40) w = Math.round(r.width);
+        if (r && r.height > 28) h = Math.round(r.height);
+      } catch { }
+      const pad = TYPING_PREDICTION_FX_CANVAS_PAD;
+      const dpr = Math.min(Math.max(Number(win?.devicePixelRatio) || 1, 1), 2);
+      const pw = Math.max(1, Math.round((w + pad * 2) * dpr));
+      const ph = Math.max(1, Math.round((h + pad * 2) * dpr));
+      if (canvasEl.width !== pw || canvasEl.height !== ph) {
+        canvasEl.width = pw;
+        canvasEl.height = ph;
+      }
+      if (ctx2d && typeof ctx2d.setTransform === 'function') {
+        ctx2d.setTransform(dpr, 0, 0, dpr, pad * dpr, pad * dpr);
+      }
+      return { w, h, pad };
+    };
+
+    const renderPreviewFrame = (nowMs) => {
+      const { w, h, pad } = measurePreviewBox();
+      const isDark = resolveEffectiveDark();
+      const palDef = resolveTypingPredictionPalette(cfg.palette);
+      const pal = isDark ? palDef.dark : palDef.light;
+      const demoTyped = resolveText('typingPredictionFx.preview.demoTyped', lang, tFn);
+      const demoGhost = resolveText('typingPredictionFx.preview.demoGhost', lang, tFn);
+
+      // 6.4 秒自动演示周期：0~1.3s 逐字打字 -> 1.3~4.3s 出现预测字与平行光线 -> 4.3~5.1s 采纳扫光 -> 5.1~6.4s 无预测字淡出
+      const CYCLE_MS = 6400;
+      let elapsed = nowMs - cycleStartMs;
+      if (elapsed >= CYCLE_MS || elapsed < 0) {
+        cycleStartMs = nowMs;
+        elapsed = 0;
+        sweepFiredInCycle = false;
+        sweepAnim = null;
+        prevTypedLen = 0;
+      }
+
+      let typedCount = demoTyped.length;
+      let hasPred = false;
+      let revealProg = 0;
+      let showAccepted = false;
+
+      if (elapsed < 1300) {
+        const frac = elapsed / 1300;
+        typedCount = Math.max(1, Math.min(demoTyped.length, Math.ceil(frac * demoTyped.length)));
+        hasPred = false;
+      } else if (elapsed < 4300) {
+        typedCount = demoTyped.length;
+        hasPred = true;
+        revealProg = Math.min(1, (elapsed - 1300) / TYPING_PREDICTION_FX_REVEAL_MS);
+        revealProg = 1 - Math.pow(1 - revealProg, 3);
+      } else if (elapsed < 5250) {
+        typedCount = demoTyped.length;
+        hasPred = false;
+        showAccepted = true;
+        if (cfg.acceptSweep && !sweepFiredInCycle) {
+          sweepFiredInCycle = true;
+          const approxStartX = Math.min(w * 0.42, 16 + typedCount * 12);
+          sweepAnim = {
+            startX: approxStartX,
+            endX: Math.min(w - 18, approxStartX + Math.min(200, cfg.beamRange * 0.72)),
+            y: 23,
+            h: 20,
+            startTime: nowMs,
+            duration: TYPING_PREDICTION_FX_SWEEP_MS
+          };
+          keystrokeEnergy = 0.85;
+        }
+      } else {
+        typedCount = demoTyped.length;
+        hasPred = false;
+        showAccepted = true;
+      }
+
+      if (typedCount > prevTypedLen) {
+        keystrokeEnergy = Math.min(1, keystrokeEnergy + 0.36);
+        prevTypedLen = typedCount;
+      }
+      keystrokeEnergy *= 0.90;
+      if (keystrokeEnergy < 0.004) keystrokeEnergy = 0;
+      if (sweepAnim && (nowMs - sweepAnim.startTime) >= sweepAnim.duration) {
+        sweepAnim = null;
+      }
+
+      const shownTypedText = showAccepted ? (demoTyped + demoGhost.slice(0, Math.min(8, demoGhost.length))) : demoTyped.slice(0, typedCount);
+      if (typedEl && typedEl.textContent !== shownTypedText) {
+        typedEl.textContent = shownTypedText;
+      }
+      if (ghostEl) {
+        const ghostText = hasPred ? demoGhost : '';
+        if (ghostEl.textContent !== ghostText) ghostEl.textContent = ghostText;
+        ghostEl.style.opacity = hasPred ? String((cfg.ghostOpacity * Math.max(0.15, revealProg)).toFixed(2)) : '0';
+        ghostEl.style.color = `rgba(${pal.ghostRGB}, ${isDark ? '0.90' : '0.84'})`;
+        ghostEl.style.textShadow = pal.ghostGlow || 'none';
+      }
+      if (tabEl) {
+        tabEl.hidden = !hasPred;
+      }
+
+      // 测量模拟输入框内文字尾部位置，让光标 0.0px 对齐示例文字右端
+      let cx = 16 + shownTypedText.length * 10.5;
+      let cy = Math.round(h * 0.42);
+      const ch = 19;
+      try {
+        const boxRect = editorBoxEl?.getBoundingClientRect?.();
+        const typedRect = typedEl?.getBoundingClientRect?.();
+        if (boxRect && typedRect && typedRect.width > 0) {
+          cx = Math.max(14, Math.min(w - 24, (typedRect.right - boxRect.left) + 1));
+          cy = Math.max(14, Math.min(h - 14, (typedRect.top - boxRect.top) + typedRect.height * 0.5));
+        } else {
+          cx = Math.max(18, Math.min(w - 36, cx));
+        }
+      } catch {
+        cx = Math.max(18, Math.min(w - 36, cx));
+      }
+
+      const beamActive = cfg.triggerMode === 'prediction-only' ? (hasPred || sweepAnim !== null) : true;
+      const tgtBeam = beamActive ? 1 : 0;
+      const tgtLine = hasPred ? 1 : 0;
+      beamAlpha += (tgtBeam - beamAlpha) * 0.24;
+      lineAlpha += (tgtLine - lineAlpha) * (tgtLine > lineAlpha ? 0.24 : 0.22);
+      if (Math.abs(tgtBeam - beamAlpha) < 0.002) beamAlpha = tgtBeam;
+      if (Math.abs(tgtLine - lineAlpha) < 0.002) lineAlpha = tgtLine;
+
+      if (ctx2d) {
+        renderTypingPredictionBeamFrame(ctx2d, {
+          cfg,
+          palDef,
+          pal,
+          isDark,
+          cx,
+          cy,
+          ch,
+          overlayW: w,
+          overlayH: h,
+          pad,
+          beamAlpha,
+          lineAlpha,
+          keystrokeEnergy,
+          revealProgress: revealProg,
+          hasPrediction: hasPred,
+          particles,
+          sweepAnim,
+          now: nowMs,
+          reducedMotion: false,
+          active: beamActive,
+          lineYOverride: Math.min(h - 4, cy + ch * 0.54)
+        });
+      }
+      frameCount += 1;
+    };
+
+    const onFrame = (nowMs) => {
+      rafId = null;
+      const check = canRunNow();
+      if (!check.ok) {
+        stopRaf(check.reason);
+        return;
+      }
+      renderPreviewFrame(nowMs);
+      rafId = rafFn(onFrame);
+    };
+
+    const syncVisibility = () => {
+      const check = canRunNow();
+      if (!check.ok) {
+        stopRaf(check.reason);
+        return false;
+      }
+      pausedReason = '';
+      if (rafId === null) {
+        renderPreviewFrame(nowMsFn());
+        rafId = rafFn(onFrame);
+      }
+      return true;
+    };
+
+    const setThemeMode = (nextTheme) => {
+      if (nextTheme !== 'auto' && nextTheme !== 'dark' && nextTheme !== 'light') return;
+      themeMode = nextTheme;
+      syncStageAttrs();
+      if (canRunNow().ok) {
+        renderPreviewFrame(nowMsFn());
+        syncVisibility();
+      }
+    };
+
+    const setHostLightTheme = (isLight) => {
+      hostIsLight = Boolean(isLight);
+      syncStageAttrs();
+      if (canRunNow().ok) {
+        renderPreviewFrame(nowMsFn());
+      }
+    };
+
+    const setLocale = (nextLang, nextTFn) => {
+      if (nextLang) lang = nextLang;
+      if (typeof nextTFn === 'function') tFn = nextTFn;
+    };
+
+    const setConfig = (nextRaw) => {
+      const prevPalette = cfg.palette;
+      const prevSweep = cfg.acceptSweep;
+      cfg = normalizeTypingPredictionFxConfig(nextRaw);
+      if (prevPalette !== cfg.palette) {
+        particles = [];
+      }
+      // 打开采纳扫光或调节光学参数时：如果正好在预测字阶段之外，主动跳入预测字可见段以便立刻观察变化
+      const elapsed = nowMsFn() - cycleStartMs;
+      if (prevSweep !== cfg.acceptSweep && cfg.acceptSweep) {
+        cycleStartMs = nowMsFn() - 4250;
+        sweepFiredInCycle = false;
+      } else if (elapsed < 1300 || elapsed > 4300) {
+        cycleStartMs = nowMsFn() - 1800;
+      }
+      if (canRunNow().ok) {
+        renderPreviewFrame(nowMsFn());
+        syncVisibility();
+      }
+    };
+
+    const onVisibilityChange = () => { syncVisibility(); };
+    doc?.addEventListener?.('visibilitychange', onVisibilityChange);
+
+    const IO = opts.IntersectionObserver || (typeof win?.IntersectionObserver === 'function' ? win.IntersectionObserver : null);
+    if (IO) {
+      try {
+        io = new IO((entries) => {
+          const hit = Array.isArray(entries) && entries.length > 0 ? entries[entries.length - 1] : null;
+          if (hit) {
+            isIntersecting = Boolean(hit.isIntersecting && (hit.intersectionRatio === undefined || hit.intersectionRatio > 0));
+            syncVisibility();
+          }
+        }, { threshold: 0.02 });
+        io.observe(cardEl);
+      } catch { io = null; }
+    }
+
+    const MO = opts.MutationObserver || (typeof win?.MutationObserver === 'function' ? win.MutationObserver : null);
+    if (MO) {
+      try {
+        mo = new MO(() => { syncVisibility(); });
+        mo.observe(advBody, { attributes: true, attributeFilter: ['hidden', 'style', 'class'] });
+        mo.observe(sec, { attributes: true, attributeFilter: ['hidden', 'style', 'class'] });
+      } catch { mo = null; }
+    }
+
+    const themeBtns = cardEl.querySelectorAll ? Array.from(cardEl.querySelectorAll('[data-ag-tfx-pv-theme]')) : [];
+    for (const btn of themeBtns) {
+      btn.addEventListener?.('click', () => {
+        setThemeMode(btn.getAttribute('data-ag-tfx-pv-theme'));
+      });
+    }
+
+    syncStageAttrs();
+    syncVisibility();
+
+    const dispose = () => {
+      if (disposed) return;
+      disposed = true;
+      stopRaf('disposed');
+      particles = [];
+      sweepAnim = null;
+      doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
+      try { io?.disconnect?.(); } catch { }
+      try { mo?.disconnect?.(); } catch { }
+      io = null;
+      mo = null;
+    };
+
+    return {
+      setConfig,
+      setThemeMode,
+      setHostLightTheme,
+      setLocale,
+      syncVisibility,
+      setIntersectingForTest: (val) => { isIntersecting = Boolean(val); syncVisibility(); },
+      getMetrics: () => ({
+        rafActive: rafId !== null,
+        pausedReason,
+        frameCount,
+        themeMode,
+        effectiveDark: resolveEffectiveDark(),
+        isIntersecting,
+        lineAlpha,
+        beamAlpha
+      }),
+      dispose
+    };
+  }
+
+  /* ------------------------------------------------------------------------
      独立设置页 UI 控件模板、CSS、事件绑定、状态渲染与搜索索引导出
      严格遵循 672px 原生融合排版、透明融底、宿主 --primary 强调色、零硬编码紫色
      ------------------------------------------------------------------------ */
   function buildTypingPredictionSettingsCss() {
+    const pad = TYPING_PREDICTION_FX_CANVAS_PAD;
     return `
 .ag-tfx-palette-groups {
   display: flex;
@@ -2910,6 +3560,179 @@
   opacity: 0.48;
   pointer-events: none;
 }
+.ag-tfx-preview-card {
+  position: sticky;
+  top: 8px;
+  z-index: 4;
+  margin: 4px 0 12px;
+  padding: 10px 12px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--ag-ns-border, rgba(128, 134, 148, 0.22));
+  background: var(--ag-ns-surface, rgba(28, 30, 36, 0.94));
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.16);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.ag-tfx-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+.ag-tfx-preview-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ag-ns-text-primary);
+}
+.ag-tfx-preview-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ag-tfx-pv-group {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--ag-ns-surface-subtle, rgba(127, 134, 148, 0.14));
+  border: 1px solid var(--ag-ns-border, rgba(127, 134, 148, 0.16));
+  gap: 2px;
+}
+.ag-tfx-pv-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ag-ns-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  padding: 5px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.ag-tfx-pv-btn:hover {
+  color: var(--ag-ns-text-primary);
+}
+.ag-tfx-pv-btn.is-active {
+  background: var(--ag-ns-surface, rgba(255, 255, 255, 0.14));
+  color: var(--ag-ns-text-primary);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+.ag-tfx-pv-btn:focus {
+  outline: none;
+}
+.ag-tfx-pv-btn:focus-visible {
+  outline: 2px solid var(--ag-ns-accent, var(--primary, #3274f6));
+  outline-offset: -2px;
+}
+.ag-tfx-pv-reset {
+  padding: 5px 9px;
+  font-size: 11px;
+  border-radius: 7px;
+  min-height: 0;
+}
+.ag-tfx-preview-stage {
+  position: relative;
+  border-radius: 10px;
+  padding: 12px 14px 10px;
+  background: #17181c;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  overflow: hidden;
+}
+.ag-tfx-preview-stage[data-preview-theme="light"] {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+.ag-tfx-preview-editor {
+  position: relative;
+  min-height: 50px;
+  padding: 10px 6px 14px;
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: visible;
+  color: #f3f5f8;
+}
+.ag-tfx-preview-stage[data-preview-theme="light"] .ag-tfx-preview-editor {
+  color: #182030;
+}
+.ag-tfx-preview-canvas {
+  position: absolute;
+  left: -${pad}px;
+  top: -${pad}px;
+  width: calc(100% + ${pad * 2}px);
+  height: calc(100% + ${pad * 2}px);
+  pointer-events: none;
+  z-index: 3;
+}
+.ag-tfx-preview-line {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: baseline;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ag-tfx-preview-typed {
+  color: inherit;
+}
+.ag-tfx-preview-ghost {
+  transition: opacity 210ms cubic-bezier(0.22, 1, 0.36, 1);
+  background: transparent;
+}
+.ag-tfx-preview-tab {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid currentColor;
+  font-size: 10px;
+  line-height: 1.4;
+  opacity: 0.60;
+}
+.ag-tfx-preview-tab[hidden] {
+  display: none;
+}
+.ag-tfx-preview-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.ag-tfx-preview-stage[data-preview-theme="light"] .ag-tfx-preview-toolbar {
+  border-top-color: rgba(15, 23, 42, 0.06);
+}
+.ag-tfx-preview-tb-dots {
+  display: inline-flex;
+  gap: 6px;
+}
+.ag-tfx-preview-tb-pill {
+  width: 34px;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.10);
+}
+.ag-tfx-preview-stage[data-preview-theme="light"] .ag-tfx-preview-tb-pill {
+  background: rgba(15, 23, 42, 0.08);
+}
+.ag-tfx-preview-tb-send {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+}
+.ag-tfx-preview-stage[data-preview-theme="light"] .ag-tfx-preview-tb-send {
+  background: rgba(15, 23, 42, 0.12);
+}
 `;
   }
 
@@ -2992,6 +3815,32 @@
       </div>
 
       <div id="ag-tfx-advanced-body" class="ag-ns-collapse-body" hidden>
+        <div id="ag-tfx-preview-card" class="ag-tfx-preview-card" data-ag-tfx-preview="true">
+          <div class="ag-tfx-preview-bar">
+            <span class="ag-tfx-preview-title" data-i18n="typingPredictionFx.preview.title">${tr('typingPredictionFx.preview.title')}</span>
+            <div class="ag-tfx-preview-controls">
+              <div class="ag-tfx-pv-group" role="group" aria-label="${tr('typingPredictionFx.preview.title')}">
+                <button type="button" id="ag-tfx-pv-theme-auto" class="ag-tfx-pv-btn is-active" data-ag-tfx-pv-theme="auto" aria-pressed="true" data-i18n="typingPredictionFx.preview.themeAuto">${tr('typingPredictionFx.preview.themeAuto')}</button>
+                <button type="button" id="ag-tfx-pv-theme-dark" class="ag-tfx-pv-btn" data-ag-tfx-pv-theme="dark" aria-pressed="false" data-i18n="typingPredictionFx.preview.themeDark">${tr('typingPredictionFx.preview.themeDark')}</button>
+                <button type="button" id="ag-tfx-pv-theme-light" class="ag-tfx-pv-btn" data-ag-tfx-pv-theme="light" aria-pressed="false" data-i18n="typingPredictionFx.preview.themeLight">${tr('typingPredictionFx.preview.themeLight')}</button>
+              </div>
+              <button type="button" id="ag-tfx-preview-reset" class="ag-ns-btn ag-tfx-pv-reset" data-i18n="typingPredictionFx.reset.btn">${tr('typingPredictionFx.reset.btn')}</button>
+            </div>
+          </div>
+          <div id="ag-tfx-preview-stage" class="ag-tfx-preview-stage" data-preview-theme="dark">
+            <div id="ag-tfx-preview-editor" class="ag-tfx-preview-editor">
+              <canvas id="ag-tfx-preview-canvas" class="ag-tfx-preview-canvas" aria-hidden="true"></canvas>
+              <div class="ag-tfx-preview-line">
+                <span id="ag-tfx-preview-typed" class="ag-tfx-preview-typed">${tr('typingPredictionFx.preview.demoTyped')}</span><span id="ag-tfx-preview-ghost" class="ag-tfx-preview-ghost">${tr('typingPredictionFx.preview.demoGhost')}</span><span id="ag-tfx-preview-tab" class="ag-tfx-preview-tab">Tab</span>
+              </div>
+            </div>
+            <div class="ag-tfx-preview-toolbar" aria-hidden="true">
+              <span class="ag-tfx-preview-tb-dots"><span class="ag-tfx-preview-tb-pill"></span><span class="ag-tfx-preview-tb-pill"></span></span>
+              <span class="ag-tfx-preview-tb-send"></span>
+            </div>
+          </div>
+        </div>
+
         <div id="ag-tfx-row-beam-range" class="ag-ns-row" data-ag-tfx-subcontrol-row="true" style="padding:12px 0;">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="typingPredictionFx.beamRange.title">${tr('typingPredictionFx.beamRange.title')}</div>
@@ -3133,12 +3982,26 @@
       }
     }
 
+    const previewCtrl = createTypingPredictionPreviewController(root, {
+      initialConfig: handlers.initialConfig,
+      isLightTheme: Boolean(handlers.isLightTheme)
+    });
+    if (previewCtrl) {
+      sec.__agTfxPreviewCtrl = previewCtrl;
+    }
+
     const palBtns = sec.querySelectorAll ? Array.from(sec.querySelectorAll('[data-ag-tfx-palette]')) : [];
     for (const btn of palBtns) {
       btn.addEventListener?.('click', () => {
         if (btn.disabled) return;
         const palId = btn.getAttribute('data-ag-tfx-palette');
-        if (palId) onPatch({ palette: palId });
+        if (palId) {
+          if (sec.__agTfxLastCfg) {
+            sec.__agTfxLastCfg = normalizeTypingPredictionFxConfig({ ...sec.__agTfxLastCfg, palette: palId });
+            sec.__agTfxPreviewCtrl?.setConfig?.(sec.__agTfxLastCfg);
+          }
+          onPatch({ palette: palId });
+        }
       });
     }
 
@@ -3155,6 +4018,7 @@
           const colTxt = advBtn.getAttribute('data-label-collapse') || '收起参数';
           advLbl.textContent = nextOpen ? colTxt : expTxt;
         }
+        sec.__agTfxPreviewCtrl?.syncVisibility?.();
       });
     }
 
@@ -3163,7 +4027,14 @@
       const handleInput = () => {
         if (inp.disabled) return;
         const key = inp.getAttribute('data-ag-tfx-slider');
-        if (key) onPatch({ [key]: Number(inp.value) });
+        if (key) {
+          const val = Number(inp.value);
+          if (sec.__agTfxLastCfg) {
+            sec.__agTfxLastCfg = normalizeTypingPredictionFxConfig({ ...sec.__agTfxLastCfg, [key]: val });
+            sec.__agTfxPreviewCtrl?.setConfig?.(sec.__agTfxLastCfg);
+          }
+          onPatch({ [key]: val });
+        }
       };
       inp.addEventListener?.('input', handleInput);
       inp.addEventListener?.('change', handleInput);
@@ -3172,6 +4043,11 @@
     const resetBtn = findInRoot(root, 'ag-tfx-btn-reset');
     resetBtn?.addEventListener?.('click', () => {
       if (resetBtn.disabled) return;
+      onReset();
+    });
+    const pvResetBtn = findInRoot(root, 'ag-tfx-preview-reset');
+    pvResetBtn?.addEventListener?.('click', () => {
+      if (pvResetBtn.disabled) return;
       onReset();
     });
   }
@@ -3238,6 +4114,18 @@
 
     const resetBtn = findInRoot(root, 'ag-tfx-btn-reset');
     if (resetBtn) resetBtn.disabled = disabledSubs;
+    const pvResetBtn = findInRoot(root, 'ag-tfx-preview-reset');
+    if (pvResetBtn) pvResetBtn.disabled = disabledSubs;
+
+    sec.__agTfxLastCfg = cfg;
+    if (sec.__agTfxPreviewCtrl) {
+      sec.__agTfxPreviewCtrl.setLocale(lang, tFn);
+      if (typeof opts.isLightTheme === 'boolean') {
+        sec.__agTfxPreviewCtrl.setHostLightTheme(opts.isLightTheme);
+      }
+      sec.__agTfxPreviewCtrl.setConfig(cfg);
+      sec.__agTfxPreviewCtrl.syncVisibility();
+    }
 
     const advBtn = findInRoot(root, 'ag-tfx-toggle-advanced');
     const advBody = findInRoot(root, 'ag-tfx-advanced-body');
@@ -3391,6 +4279,8 @@
     TYPING_PREDICTION_FX_STORAGE_KEY,
     TYPING_PREDICTION_FX_IDLE_EPSILON,
     TYPING_PREDICTION_FX_IME_GRACE_MS,
+    TYPING_PREDICTION_FX_MAX_BLUR,
+    TYPING_PREDICTION_FX_CANVAS_PAD,
     TYPING_PREDICTION_FX_DEFAULTS,
     TYPING_PREDICTION_FX_BOUNDS,
     TYPING_PREDICTION_FX_PALETTES,
@@ -3401,6 +4291,8 @@
     normalizeTypingPredictionFxConfig,
     createDefaultTypingPredictionFxConfig,
     resolveTypingPredictionPalette,
+    renderTypingPredictionBeamFrame,
+    createTypingPredictionPreviewController,
     discoverTypingEditors,
     measureCaretInEditor,
     detectNativePrediction,

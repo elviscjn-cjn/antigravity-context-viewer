@@ -5939,6 +5939,10 @@ const DYNAMIC_BG_DEFAULTS = Object.freeze({
   dynamicBgColorLogo: true,
   dynamicBgScope: 'canvas',
   dynamicBgSpread: 'top',
+  dynamicBgDotTrigger: 'cold_and_new',
+  dynamicBgThinkingMode: 'first',
+  dynamicBgThinkingDurationMode: 'until_thinking_end',
+  dynamicBgThinkingDurationSec: 15,
   dynamicBgAmbientTint: true,
   dynamicBgTranslucentBubbles: true,
   dynamicBgIntensity: 1.0,
@@ -5956,6 +5960,9 @@ function sanitizeDynamicBgPrefs(raw) {
   const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
   const validScopes = new Set(['canvas', 'full']);
   const validSpreads = new Set(['top', 'wide']);
+  const validDotTriggers = new Set(['cold_and_new', 'cold_only']);
+  const validThinkingModes = new Set(['first', 'every']);
+  const validThinkingDurationModes = new Set(['until_thinking_end', 'until_answer_end', 'fixed_seconds']);
   const clampNum = (val, min, max, fallback, decimals) => {
     const n = Number(val);
     if (!Number.isFinite(n)) return fallback;
@@ -5968,6 +5975,10 @@ function sanitizeDynamicBgPrefs(raw) {
     dynamicBgColorLogo: typeof src.dynamicBgColorLogo === 'boolean' ? src.dynamicBgColorLogo : DYNAMIC_BG_DEFAULTS.dynamicBgColorLogo,
     dynamicBgScope: validScopes.has(src.dynamicBgScope) ? src.dynamicBgScope : DYNAMIC_BG_DEFAULTS.dynamicBgScope,
     dynamicBgSpread: validSpreads.has(src.dynamicBgSpread) ? src.dynamicBgSpread : DYNAMIC_BG_DEFAULTS.dynamicBgSpread,
+    dynamicBgDotTrigger: validDotTriggers.has(src.dynamicBgDotTrigger) ? src.dynamicBgDotTrigger : DYNAMIC_BG_DEFAULTS.dynamicBgDotTrigger,
+    dynamicBgThinkingMode: validThinkingModes.has(src.dynamicBgThinkingMode) ? src.dynamicBgThinkingMode : DYNAMIC_BG_DEFAULTS.dynamicBgThinkingMode,
+    dynamicBgThinkingDurationMode: validThinkingDurationModes.has(src.dynamicBgThinkingDurationMode) ? src.dynamicBgThinkingDurationMode : DYNAMIC_BG_DEFAULTS.dynamicBgThinkingDurationMode,
+    dynamicBgThinkingDurationSec: clampNum(src.dynamicBgThinkingDurationSec, 3, 120, DYNAMIC_BG_DEFAULTS.dynamicBgThinkingDurationSec, 0),
     dynamicBgAmbientTint: typeof src.dynamicBgAmbientTint === 'boolean' ? src.dynamicBgAmbientTint : DYNAMIC_BG_DEFAULTS.dynamicBgAmbientTint,
     dynamicBgTranslucentBubbles: typeof src.dynamicBgTranslucentBubbles === 'boolean' ? src.dynamicBgTranslucentBubbles : DYNAMIC_BG_DEFAULTS.dynamicBgTranslucentBubbles,
     dynamicBgIntensity: clampNum(src.dynamicBgIntensity, 0.4, 1.6, DYNAMIC_BG_DEFAULTS.dynamicBgIntensity, 2),

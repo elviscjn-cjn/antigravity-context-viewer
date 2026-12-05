@@ -669,11 +669,13 @@ test('2. 光标坐标换算与偏差实测（实机 Lexical + DPR=1.25 + 多行�
   assert.equal(Math.abs(st1.targetPos.x - 88), 0, '实机光标 X 相对坐标偏差必须为 0.0px');
   assert.equal(Math.abs(st1.targetPos.y - 20), 0, '实机光标 Y 中心偏差必须为 0.0px');
   assert.equal(Math.abs(st1.targetPos.h - 20), 0, '实机光标高度偏差必须为 0.0px');
+  const pad = fxMod.TYPING_PREDICTION_FX_CANVAS_PAD;
+  assert.ok(pad >= 2 * fxMod.TYPING_PREDICTION_FX_MAX_BLUR, '画布四周羽化余量必须 >= 2 倍最大模糊半径');
   assert.equal(st1.lastDpr, 1.25, '实机 DPR=1.25 必须精确保留');
-  assert.equal(sess.canvasEl.width, Math.round(630 * 1.25), 'Canvas 物理宽度必须按 DPR=1.25 缩放');
-  assert.equal(sess.canvasEl.height, Math.round(40 * 1.25), 'Canvas 物理高度必须按 DPR=1.25 缩放');
+  assert.equal(sess.canvasEl.width, Math.round((630 + pad * 2) * 1.25), 'Canvas 物理宽度必须包含四周柔光余量并按 DPR=1.25 缩放');
+  assert.equal(sess.canvasEl.height, Math.round((40 + pad * 2) * 1.25), 'Canvas 物理高度必须包含四周柔光余量并按 DPR=1.25 缩放');
   const lastTransform = sess.canvasEl._mockCtx._drawLog.transforms.at(-1);
-  assert.deepEqual(lastTransform, [1.25, 0, 0, 1.25, 0, 0], 'Canvas 2D transform 必须精确同步 DPR=1.25');
+  assert.deepEqual(lastTransform, [1.25, 0, 0, 1.25, pad * 1.25, pad * 1.25], 'Canvas 2D transform 必须按 DPR 缩放并平移余量以 0.0px 对齐光标');
 
   // 场景 B：行尾折叠 Range getClientRects() 为空 -> 前一字符只读 Range 右边界回退，误差 0.0px
   activeRects = [];
@@ -1189,6 +1191,91 @@ test('9. 后端持久化读写夹紧与渲染层接线完整性验证', () => {
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('10. 预测字柔光无矩形硬边、底部 1px 平行细光线出现/淡出与高级参数实时预览卡停帧验证', () => {
+  const env = createFakeDomEnv({
+    dpr: 1.25,
+    rangeRectResolver: () => [{ left: 922, top: 1029, right: 922, bottom: 1049, width: 0, height: 20 }]
+  });
+  const dom = buildLiveProbedComposerDom(env);
+  const range = env.doc.createRange();
+  range.setStart(dom.txtNode, 5);
+  range.collapse(true);
+  env.setSelectionRange(range);
+  env.doc.activeElement = dom.editor;
+
+  const ctrl = fxMod.createTypingPredictionFxController({
+    document: env.doc,
+    window: env.win,
+    initialConfig: fxMod.createDefaultTypingPredictionFxConfig()
+  });
+  ctrl.start();
+
+  // 运行时样式不得对 .ag-typing-fx-layer 施加 overflow: hidden 硬切
+  const styleText = env.doc.getElementById(fxMod.TYPING_PREDICTION_FX_STYLE_TAG_ID).textContent;
+  assert.match(styleText, /\.ag-typing-fx-layer\[data-ag-typing-fx="layer"\][\s\S]*overflow:\s*visible/);
+  assert.equal(/\.ag-typing-fx-layer\[data-ag-typing-fx="layer"\][^}]*overflow:\s*hidden/.test(styleText), false, '不得对光束层设置 overflow: hidden');
+
+  const sess = ctrl.getSessionForTest(dom.editor);
+  // 注入真实预测字 -> 底部 1px 平行细光线应平滑亮起（lineAlpha > 0.8），且渲染采用纯径向柔光无滤镜硬切
+  ctrl.setInlinePrediction(dom.editor, { text: '并汇总全部结果', mode: 'inline', source: 'test' });
+  env.stepFrames(24, 16);
+  assert.ok(sess.getStateForTest().lineAlpha > 0.85, '有预测字时底部平行细光线必须平滑亮起');
+  assert.ok(sess.getStateForTest().canvasPad >= 2 * sess.getStateForTest().maxBlurRadius);
+
+  // 预测字消失 -> 底部平行细光线应平滑淡出至 0
+  ctrl.clearInlinePrediction(dom.editor);
+  env.stepFrames(40, 16);
+  assert.ok(sess.getStateForTest().lineAlpha < 0.02, '无预测字时底部平行细光线必须平滑淡出');
+  ctrl.dispose();
+
+  // 设置页实时预览卡：验证展开运行、收起/滚出视口/窗口隐藏立即停帧，且共用 renderTypingPredictionBeamFrame
+  const root = env.doc.createElement('div');
+  const sec = env.doc.createElement('div');
+  sec.id = 'ag-ns-sec-typing-fx';
+  const advBody = env.doc.createElement('div');
+  advBody.id = 'ag-tfx-advanced-body';
+  advBody.hidden = true;
+  const card = env.doc.createElement('div');
+  card.id = 'ag-tfx-preview-card';
+  const stage = env.doc.createElement('div');
+  stage.id = 'ag-tfx-preview-stage';
+  const editorBox = env.doc.createElement('div');
+  editorBox.id = 'ag-tfx-preview-editor';
+  const pvCanvas = env.doc.createElement('canvas');
+  pvCanvas.id = 'ag-tfx-preview-canvas';
+  editorBox.appendChild(pvCanvas);
+  stage.appendChild(editorBox);
+  card.appendChild(stage);
+  advBody.appendChild(card);
+  sec.appendChild(advBody);
+  root.appendChild(sec);
+  env.doc.body.appendChild(root);
+
+  const pv = fxMod.createTypingPredictionPreviewController(root, {
+    document: env.doc,
+    window: env.win,
+    initialConfig: fxMod.createDefaultTypingPredictionFxConfig()
+  });
+  assert.ok(pv);
+  assert.equal(pv.getMetrics().rafActive, false, '折叠收起时预测字预览卡必须停帧');
+  advBody.hidden = false;
+  pv.syncVisibility();
+  assert.equal(pv.getMetrics().rafActive, true, '展开后预测字预览卡应运行');
+  const beforeFrames = pv.getMetrics().frameCount;
+  pv.setConfig({ ...fxMod.createDefaultTypingPredictionFxConfig(), palette: 'google', beamRange: 360 });
+  assert.ok(pv.getMetrics().frameCount > beforeFrames, '切换色板与滑杆参数后应立即重绘预览');
+  pv.setIntersectingForTest(false);
+  assert.equal(pv.getMetrics().rafActive, false);
+  assert.equal(pv.getMetrics().pausedReason, 'out_of_viewport');
+  pv.setIntersectingForTest(true);
+  assert.equal(pv.getMetrics().rafActive, true);
+  env.doc.hidden = true;
+  env.doc.dispatchEvent({ type: 'visibilitychange' });
+  assert.equal(pv.getMetrics().rafActive, false);
+  assert.equal(pv.getMetrics().pausedReason, 'document_hidden');
+  pv.dispose();
 });
 
 
