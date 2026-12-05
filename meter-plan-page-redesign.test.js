@@ -1254,9 +1254,24 @@ test('12. 第三轮第 4 项：共享金属铁牌 API 准确区分付费与 Free
   assert.equal(mUnk.unknown, true);
   assert.equal(mUnk.isPaid, false);
 
-  const sharedCss = redesign.buildMetallicTierBadgeCss({ scope: '', lightScope: ':host([data-theme="light"])' });
+  const sharedCss = redesign.buildMetallicTierBadgeCss({
+    scope: '',
+    lightScope: ':host([data-theme="light"]), :host([data-panel-tone="light"])'
+  });
   assert.match(sharedCss, /data-tier="ultra20"/);
   assert.match(sharedCss, /data-platinum-preset="pt950"/);
   assert.match(sharedCss, /data-gold-preset="neon"/);
   assert.match(sharedCss, /repeating-linear-gradient\(118deg/);
+  // 多重 lightScope 必须对每一项都正确拼接 .ag-plan-tier-badge，防止切换浅色主题漏命中
+  assert.match(sharedCss, /:host\(\[data-theme="light"\]\)\s+\.ag-plan-tier-badge\[data-tier="ultra20"\]/);
+  assert.match(sharedCss, /:host\(\[data-panel-tone="light"\]\)\s+\.ag-plan-tier-badge\[data-tier="ultra20"\]/);
+  assert.doesNotMatch(sharedCss, /:host\(\[data-theme="light"\]\),\s*:host\(\[data-panel-tone="light"\]\)\s+\.ag-plan-tier-badge/);
+
+  // 深色主题所有档位铁牌严格使用白字 #ffffff，浅色主题严格使用黑字 #141418
+  for (const tier of ['free', 'pro', 'ultra5', 'ultra20']) {
+    const darkBlock = new RegExp(`\\.ag-plan-tier-badge\\[data-tier="${tier}"\\][^{]*\\{[^}]*--t-badge-fg:\\s*#ffffff;`);
+    const lightBlock = new RegExp(`:host\\(\\[data-theme="light"\\]\\)\\s+\\.ag-plan-tier-badge\\[data-tier="${tier}"\\][^{]*\\{[^}]*--t-badge-fg:\\s*#141418;`);
+    assert.match(sharedCss, darkBlock, `${tier} 深色铁牌必须使用白字 #ffffff`);
+    assert.match(sharedCss, lightBlock, `${tier} 浅色铁牌必须使用黑字 #141418`);
+  }
 });

@@ -820,127 +820,143 @@
       ? opts.lightScope.trim()
       : ':host([data-theme="light"])';
     const bSel = `${scope}.ag-plan-tier-badge`;
-    const bLight = `${lightRoot} .ag-plan-tier-badge`;
+    const lightRoots = lightRoot.split(',').map((s) => s.trim()).filter(Boolean);
+    const lightFor = (suffix) => lightRoots
+      .map((r) => `${r} ${bSel}${suffix}`)
+      .concat([`${bSel}[data-theme="light"]${suffix}`])
+      .join(',\n      ');
     return `
       ${bSel}[data-tier="free"] {
-        --t-glow: rgba(148, 163, 184, 0.14);
+        --t-glow: rgba(148, 163, 184, 0.16);
         --t-badge-bg: linear-gradient(135deg, #3b404c 0%, #525866 100%);
-        --t-badge-fg: #f4f4f7;
-        --t-badge-bd: rgba(148, 163, 184, 0.28);
-        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+        --t-badge-fg: #ffffff;
+        --t-badge-bd: rgba(148, 163, 184, 0.30);
+        --t-badge-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.16);
       }
-      ${bLight}[data-tier="free"],
-      ${bSel}[data-theme="light"][data-tier="free"] {
+      ${lightFor('[data-tier="free"]')} {
         --t-glow: rgba(100, 107, 122, 0.10);
-        --t-badge-bg: linear-gradient(135deg, #e2e6ef 0%, #cbd2e0 100%);
-        --t-badge-fg: #333b4a;
-        --t-badge-bd: rgba(100, 107, 122, 0.28);
+        --t-badge-bg: linear-gradient(135deg, #e5e9f2 0%, #cbd3e2 100%);
+        --t-badge-fg: #141418;
+        --t-badge-bd: rgba(100, 107, 122, 0.30);
+        --t-badge-shadow: none;
         --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.94);
       }
       ${bSel}[data-tier="pro"] {
         --t-glow: rgba(99, 102, 241, 0.30);
-        --t-badge-bg: linear-gradient(135deg, #3b82f6 0%, #6366f1 40%, #a78bfa 80%, #c4b5fd 100%);
+        --t-badge-bg: linear-gradient(135deg, #2563eb 0%, #4f46e5 48%, #7c3aed 100%);
         --t-badge-fg: #ffffff;
-        --t-badge-bd: rgba(196, 181, 253, 0.30);
+        --t-badge-bd: rgba(196, 181, 253, 0.32);
+        --t-badge-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
         --t-inset: inset 0 1px 0 rgba(196, 181, 253, 0.42);
       }
-      ${bLight}[data-tier="pro"],
-      ${bSel}[data-theme="light"][data-tier="pro"] {
-        --t-glow: rgba(79, 70, 229, 0.18);
-        --t-badge-bg: linear-gradient(135deg, #2563eb 0%, #4f46e5 50%, #7c3aed 100%);
-        --t-badge-fg: #ffffff;
-        --t-badge-bd: rgba(99, 102, 241, 0.32);
-        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+      ${lightFor('[data-tier="pro"]')} {
+        --t-glow: rgba(79, 70, 229, 0.16);
+        --t-badge-bg: linear-gradient(135deg, #dbeafe 0%, #c7d2fe 48%, #ddd6fe 100%);
+        --t-badge-fg: #141418;
+        --t-badge-bd: rgba(79, 70, 229, 0.34);
+        --t-badge-shadow: none;
+        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.92);
       }
       ${bSel}[data-tier="ultra5"],
       ${bSel}[data-tier="ultra5"][data-platinum-preset="warm18k"] {
-        --t-glow: rgba(236, 224, 200, 0.28);
-        --t-badge-bg: linear-gradient(125deg, #fffdf7 0%, #f3ede2 26%, #ddd2be 50%, #b6a892 76%, #7c705f 100%);
-        --t-badge-fg: #1c1812;
-        --t-badge-bd: rgba(255, 252, 244, 0.34);
-        --t-inset: inset 0 1px 0 rgba(255, 252, 244, 0.72), inset 0 -1px 0 rgba(124, 112, 95, 0.34);
+        --t-glow: rgba(236, 224, 200, 0.24);
+        --t-badge-bg: linear-gradient(125deg, #8b7d68 0%, #6d6150 38%, #544a3c 72%, #7d705d 100%);
+        --t-badge-fg: #ffffff;
+        --t-badge-bd: rgba(255, 252, 244, 0.30);
+        --t-badge-shadow: 0 1px 2px rgba(0, 0, 0, 0.34);
+        --t-inset: inset 0 1px 0 rgba(255, 252, 244, 0.42), inset 0 -1px 0 rgba(30, 25, 18, 0.36);
       }
-      ${bLight}[data-tier="ultra5"],
-      ${bLight}[data-tier="ultra5"][data-platinum-preset="warm18k"],
-      ${bSel}[data-theme="light"][data-tier="ultra5"] {
+      ${lightFor('[data-tier="ultra5"]')},
+      ${lightFor('[data-tier="ultra5"][data-platinum-preset="warm18k"]')} {
         --t-glow: rgba(182, 168, 146, 0.22);
         --t-badge-bg: linear-gradient(125deg, #ede4d3 0%, #fffdf7 34%, #cfc2ab 68%, #f3ede2 100%);
-        --t-badge-fg: #2e271e;
+        --t-badge-fg: #141418;
         --t-badge-bd: rgba(154, 138, 112, 0.48);
+        --t-badge-shadow: none;
         --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(154, 138, 112, 0.24);
       }
       ${bSel}[data-tier="ultra5"][data-platinum-preset="pt950"] {
-        --t-glow: rgba(235, 231, 223, 0.24);
-        --t-badge-bg: linear-gradient(125deg, #fffdfb 0%, #ebe7df 30%, #cfc9be 64%, #a8a196 100%);
-        --t-badge-fg: #1b1917;
-        --t-badge-bd: rgba(255, 253, 251, 0.34);
-        --t-inset: inset 0 1px 0 rgba(255, 253, 251, 0.74), inset 0 -1px 0 rgba(168, 161, 150, 0.32);
+        --t-glow: rgba(235, 231, 223, 0.22);
+        --t-badge-bg: linear-gradient(125deg, #7e7b75 0%, #63605b 42%, #4a4844 74%, #74716b 100%);
+        --t-badge-fg: #ffffff;
+        --t-badge-bd: rgba(255, 253, 251, 0.30);
+        --t-badge-shadow: 0 1px 2px rgba(0, 0, 0, 0.34);
+        --t-inset: inset 0 1px 0 rgba(255, 253, 251, 0.42), inset 0 -1px 0 rgba(28, 26, 24, 0.34);
       }
-      ${bLight}[data-tier="ultra5"][data-platinum-preset="pt950"] {
+      ${lightFor('[data-tier="ultra5"][data-platinum-preset="pt950"]')} {
         --t-glow: rgba(168, 161, 150, 0.18);
         --t-badge-bg: linear-gradient(125deg, #ebe7df 0%, #fffdfb 35%, #cfc9be 70%, #f5f2ec 100%);
-        --t-badge-fg: #23201c;
+        --t-badge-fg: #141418;
         --t-badge-bd: rgba(140, 134, 124, 0.44);
+        --t-badge-shadow: none;
         --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.98), inset 0 -1px 0 rgba(140, 134, 124, 0.22);
       }
       ${bSel}[data-tier="ultra5"][data-platinum-preset="champagnePt"] {
-        --t-glow: rgba(211, 190, 155, 0.30);
-        --t-badge-bg: linear-gradient(125deg, #fff9eb 0%, #ede0c8 30%, #d3be9b 64%, #9f8a68 100%);
-        --t-badge-fg: #1d170f;
-        --t-badge-bd: rgba(255, 249, 235, 0.32);
-        --t-inset: inset 0 1px 0 rgba(255, 249, 235, 0.74), inset 0 -1px 0 rgba(159, 138, 104, 0.36);
+        --t-glow: rgba(211, 190, 155, 0.26);
+        --t-badge-bg: linear-gradient(125deg, #917b58 0%, #746041 40%, #584830 74%, #826d4c 100%);
+        --t-badge-fg: #ffffff;
+        --t-badge-bd: rgba(255, 249, 235, 0.30);
+        --t-badge-shadow: 0 1px 2px rgba(0, 0, 0, 0.34);
+        --t-inset: inset 0 1px 0 rgba(255, 249, 235, 0.42), inset 0 -1px 0 rgba(36, 28, 16, 0.36);
       }
-      ${bLight}[data-tier="ultra5"][data-platinum-preset="champagnePt"] {
+      ${lightFor('[data-tier="ultra5"][data-platinum-preset="champagnePt"]')} {
         --t-glow: rgba(186, 162, 120, 0.22);
         --t-badge-bg: linear-gradient(125deg, #ede0c8 0%, #fff9eb 35%, #d3be9b 70%, #f6ebd4 100%);
-        --t-badge-fg: #261e14;
+        --t-badge-fg: #141418;
         --t-badge-bd: rgba(166, 142, 102, 0.48);
+        --t-badge-shadow: none;
         --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(166, 142, 102, 0.26);
       }
       ${bSel}[data-tier="ultra20"],
       ${bSel}[data-tier="ultra20"][data-gold-preset="rose"] {
-        --t-glow: rgba(196, 181, 253, 0.32);
-        --t-badge-bg: linear-gradient(125deg, #f9a8d4 0%, #fde68a 30%, #c4b5fd 68%, #99f6e4 100%);
-        --t-badge-fg: #1b131a;
-        --t-badge-bd: rgba(253, 230, 138, 0.34);
-        --t-inset: inset 0 1px 0 rgba(253, 230, 138, 0.56);
-      }
-      ${bLight}[data-tier="ultra20"],
-      ${bLight}[data-tier="ultra20"][data-gold-preset="rose"],
-      ${bSel}[data-theme="light"][data-tier="ultra20"] {
-        --t-glow: rgba(190, 62, 108, 0.18);
+        --t-glow: rgba(196, 181, 253, 0.30);
         --t-badge-bg: linear-gradient(125deg, #be3e6c 0%, #c67b2e 34%, #7c3aed 68%, #0f8678 100%);
         --t-badge-fg: #ffffff;
+        --t-badge-bd: rgba(253, 230, 138, 0.38);
+        --t-badge-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.40);
+      }
+      ${lightFor('[data-tier="ultra20"]')},
+      ${lightFor('[data-tier="ultra20"][data-gold-preset="rose"]')} {
+        --t-glow: rgba(190, 62, 108, 0.16);
+        --t-badge-bg: linear-gradient(125deg, #f9a8d4 0%, #fde68a 30%, #c4b5fd 68%, #99f6e4 100%);
+        --t-badge-fg: #141418;
         --t-badge-bd: rgba(190, 62, 108, 0.34);
-        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+        --t-badge-shadow: none;
+        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.72);
       }
       ${bSel}[data-tier="ultra20"][data-gold-preset="champagne"] {
-        --t-glow: rgba(248, 187, 208, 0.30);
-        --t-badge-bg: linear-gradient(125deg, #ffe4b5 0%, #f8bbd0 34%, #c5cae9 68%, #b2ebf2 100%);
-        --t-badge-fg: #181720;
-        --t-badge-bd: rgba(255, 228, 181, 0.34);
-        --t-inset: inset 0 1px 0 rgba(255, 228, 181, 0.52);
-      }
-      ${bLight}[data-tier="ultra20"][data-gold-preset="champagne"] {
-        --t-glow: rgba(180, 116, 36, 0.18);
+        --t-glow: rgba(248, 187, 208, 0.28);
         --t-badge-bg: linear-gradient(125deg, #b87624 0%, #c84b82 34%, #4f46e5 68%, #0e7490 100%);
         --t-badge-fg: #ffffff;
+        --t-badge-bd: rgba(255, 228, 181, 0.38);
+        --t-badge-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.40);
+      }
+      ${lightFor('[data-tier="ultra20"][data-gold-preset="champagne"]')} {
+        --t-glow: rgba(180, 116, 36, 0.16);
+        --t-badge-bg: linear-gradient(125deg, #ffe4b5 0%, #f8bbd0 34%, #c5cae9 68%, #b2ebf2 100%);
+        --t-badge-fg: #141418;
         --t-badge-bd: rgba(180, 116, 36, 0.34);
-        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+        --t-badge-shadow: none;
+        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.72);
       }
       ${bSel}[data-tier="ultra20"][data-gold-preset="neon"] {
-        --t-glow: rgba(56, 189, 248, 0.30);
-        --t-badge-bg: linear-gradient(125deg, #f472b6 0%, #fbbf24 34%, #38bdf8 68%, #a78bfa 100%);
-        --t-badge-fg: #15121d;
-        --t-badge-bd: rgba(251, 191, 36, 0.34);
-        --t-inset: inset 0 1px 0 rgba(251, 191, 36, 0.52);
-      }
-      ${bLight}[data-tier="ultra20"][data-gold-preset="neon"] {
-        --t-glow: rgba(190, 24, 93, 0.18);
+        --t-glow: rgba(56, 189, 248, 0.28);
         --t-badge-bg: linear-gradient(125deg, #be185d 0%, #b45309 34%, #0284c7 68%, #6d28d9 100%);
         --t-badge-fg: #ffffff;
+        --t-badge-bd: rgba(251, 191, 36, 0.38);
+        --t-badge-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.40);
+      }
+      ${lightFor('[data-tier="ultra20"][data-gold-preset="neon"]')} {
+        --t-glow: rgba(190, 24, 93, 0.16);
+        --t-badge-bg: linear-gradient(125deg, #f472b6 0%, #fbbf24 34%, #38bdf8 68%, #a78bfa 100%);
+        --t-badge-fg: #141418;
         --t-badge-bd: rgba(190, 24, 93, 0.34);
-        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+        --t-badge-shadow: none;
+        --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.70);
       }
       ${bSel} {
         position: relative;
@@ -956,6 +972,7 @@
         flex-shrink: 0;
         background: var(--t-badge-bg);
         color: var(--t-badge-fg);
+        text-shadow: var(--t-badge-shadow, none);
         box-shadow: var(--t-inset), 0 2px 10px var(--t-glow);
       }
       ${bSel}[data-tier="ultra5"]::before,
@@ -1250,7 +1267,7 @@
         --t-bd-grad: linear-gradient(135deg, #646b7a, #9ca3b2, #646b7a);
         --t-ring: conic-gradient(from 0deg, #646b7a, #adb4c2, #767d8d, #646b7a);
         --t-badge-bg: linear-gradient(135deg, #3b404c 0%, #525866 100%);
-        --t-badge-fg: #f4f4f7;
+        --t-badge-fg: #ffffff;
         --t-badge-bd: rgba(255, 255, 255, 0.08);
         --t-cap-bg: #161616;
         --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.10);
@@ -1268,8 +1285,8 @@
         --t-grad: linear-gradient(135deg, #475062 0%, #646b7a 52%, #3f4656 100%);
         --t-bd-grad: linear-gradient(135deg, #9ca3b2, #646b7a, #9ca3b2);
         --t-ring: conic-gradient(from 0deg, #646b7a, #9ca3b2, #475062, #646b7a);
-        --t-badge-bg: linear-gradient(135deg, #e2e6ef 0%, #cbd2e0 100%);
-        --t-badge-fg: #333b4a;
+        --t-badge-bg: linear-gradient(135deg, #e5e9f2 0%, #cbd3e2 100%);
+        --t-badge-fg: #141418;
         --t-badge-bd: rgba(100, 107, 122, 0.24);
         --t-cap-bg: #f8f9fc;
         --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.94);
@@ -1288,7 +1305,7 @@
         --t-grad: linear-gradient(135deg, #3b82f6 0%, #6366f1 38%, #a78bfa 76%, #c4b5fd 100%);
         --t-bd-grad: linear-gradient(135deg, #3b82f6 0%, #6366f1 38%, #a78bfa 76%, #c4b5fd 100%);
         --t-ring: conic-gradient(from 210deg, #3b82f6, #6366f1, #a78bfa, #c4b5fd, #3b82f6);
-        --t-badge-bg: linear-gradient(135deg, #3b82f6 0%, #6366f1 40%, #a78bfa 80%, #c4b5fd 100%);
+        --t-badge-bg: linear-gradient(135deg, #2563eb 0%, #4f46e5 48%, #7c3aed 100%);
         --t-badge-fg: #ffffff;
         --t-badge-bd: rgba(196, 181, 253, 0.26);
         --t-cap-bg: #181818;
@@ -1307,8 +1324,8 @@
         --t-grad: linear-gradient(135deg, #2563eb 0%, #4f46e5 52%, #7c3aed 100%);
         --t-bd-grad: linear-gradient(135deg, #2563eb 0%, #4f46e5 52%, #7c3aed 100%);
         --t-ring: conic-gradient(from 210deg, #2563eb, #4f46e5, #7c3aed, #60a5fa, #2563eb);
-        --t-badge-bg: linear-gradient(135deg, #2563eb 0%, #4f46e5 50%, #7c3aed 100%);
-        --t-badge-fg: #ffffff;
+        --t-badge-bg: linear-gradient(135deg, #dbeafe 0%, #c7d2fe 48%, #ddd6fe 100%);
+        --t-badge-fg: #141418;
         --t-badge-bd: rgba(99, 102, 241, 0.30);
         --t-cap-bg: #f8f9ff;
         --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.96);
@@ -1328,8 +1345,8 @@
         --t-grad: linear-gradient(125deg, #fffdf7 0%, #f3ede2 26%, #ddd2be 50%, #b6a892 76%, #7c705f 100%);
         --t-bd-grad: linear-gradient(125deg, #fffdf7 0%, #f3ede2 26%, #ddd2be 50%, #b6a892 76%, #7c705f 100%);
         --t-ring: conic-gradient(from 190deg, #7c705f, #ddd2be, #fffdf7, #f3ede2, #b6a892, #7c705f);
-        --t-badge-bg: linear-gradient(125deg, #fffdf7 0%, #f3ede2 26%, #ddd2be 50%, #b6a892 76%, #7c705f 100%);
-        --t-badge-fg: #1c1812;
+        --t-badge-bg: linear-gradient(125deg, #8b7d68 0%, #6d6150 38%, #544a3c 72%, #7d705d 100%);
+        --t-badge-fg: #ffffff;
         --t-badge-bd: rgba(255, 252, 244, 0.28);
         --t-cap-bg: #191919;
         --t-inset: inset 0 1px 0 rgba(255, 252, 244, 0.68), inset 0 -1px 0 rgba(124, 112, 95, 0.34);
@@ -1350,7 +1367,7 @@
         --t-bd-grad: linear-gradient(125deg, #8b7d68 0%, #efe7d8 36%, #594e3f 68%, #cfc2ab 100%);
         --t-ring: conic-gradient(from 190deg, #594e3f, #cfc2ab, #fffdf7, #8b7d68, #4a4135, #594e3f);
         --t-badge-bg: linear-gradient(125deg, #ede4d3 0%, #fffdf7 34%, #cfc2ab 68%, #f3ede2 100%);
-        --t-badge-fg: #2e271e;
+        --t-badge-fg: #141418;
         --t-badge-bd: rgba(154, 138, 112, 0.46);
         --t-cap-bg: #fdfbf6;
         --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(154, 138, 112, 0.24);
@@ -1368,8 +1385,8 @@
         --t-grad: linear-gradient(125deg, #fffdfb 0%, #ebe7df 30%, #cfc9be 64%, #a8a196 100%);
         --t-bd-grad: linear-gradient(125deg, #fffdfb 0%, #ebe7df 30%, #cfc9be 64%, #a8a196 100%);
         --t-ring: conic-gradient(from 190deg, #a8a196, #ebe7df, #fffdfb, #cfc9be, #a8a196);
-        --t-badge-bg: linear-gradient(125deg, #fffdfb 0%, #ebe7df 30%, #cfc9be 64%, #a8a196 100%);
-        --t-badge-fg: #1b1917;
+        --t-badge-bg: linear-gradient(125deg, #7e7b75 0%, #63605b 42%, #4a4844 74%, #74716b 100%);
+        --t-badge-fg: #ffffff;
         --t-badge-bd: rgba(255, 253, 251, 0.30);
         --t-cap-bg: #191919;
         --t-inset: inset 0 1px 0 rgba(255, 253, 251, 0.74), inset 0 -1px 0 rgba(168, 161, 150, 0.32);
@@ -1388,7 +1405,7 @@
         --t-bd-grad: linear-gradient(125deg, #7a746b 0%, #ebe7df 36%, #504c46 68%, #cfc9be 100%);
         --t-ring: conic-gradient(from 190deg, #504c46, #cfc9be, #fffdfb, #7a746b, #43403b, #504c46);
         --t-badge-bg: linear-gradient(125deg, #ebe7df 0%, #fffdfb 35%, #cfc9be 70%, #f5f2ec 100%);
-        --t-badge-fg: #23201c;
+        --t-badge-fg: #141418;
         --t-badge-bd: rgba(140, 134, 124, 0.42);
         --t-cap-bg: #fefdfb;
         --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.98), inset 0 -1px 0 rgba(140, 134, 124, 0.22);
@@ -1406,8 +1423,8 @@
         --t-grad: linear-gradient(125deg, #fff9eb 0%, #ede0c8 30%, #d3be9b 64%, #9f8a68 100%);
         --t-bd-grad: linear-gradient(125deg, #fff9eb 0%, #ede0c8 30%, #d3be9b 64%, #9f8a68 100%);
         --t-ring: conic-gradient(from 190deg, #9f8a68, #ede0c8, #fff9eb, #d3be9b, #9f8a68);
-        --t-badge-bg: linear-gradient(125deg, #fff9eb 0%, #ede0c8 30%, #d3be9b 64%, #9f8a68 100%);
-        --t-badge-fg: #1d170f;
+        --t-badge-bg: linear-gradient(125deg, #917b58 0%, #746041 40%, #584830 74%, #826d4c 100%);
+        --t-badge-fg: #ffffff;
         --t-badge-bd: rgba(255, 249, 235, 0.28);
         --t-cap-bg: #1a1a1a;
         --t-inset: inset 0 1px 0 rgba(255, 249, 235, 0.74), inset 0 -1px 0 rgba(159, 138, 104, 0.36);
@@ -1426,7 +1443,7 @@
         --t-bd-grad: linear-gradient(125deg, #967e59 0%, #ede0c8 36%, #615036 68%, #d3be9b 100%);
         --t-ring: conic-gradient(from 190deg, #615036, #d3be9b, #fff9eb, #967e59, #52432e, #615036);
         --t-badge-bg: linear-gradient(125deg, #ede0c8 0%, #fff9eb 35%, #d3be9b 70%, #f6ebd4 100%);
-        --t-badge-fg: #261e14;
+        --t-badge-fg: #141418;
         --t-badge-bd: rgba(166, 142, 102, 0.46);
         --t-cap-bg: #fdfaf3;
         --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(166, 142, 102, 0.26);
@@ -1446,8 +1463,8 @@
         --t-grad: linear-gradient(125deg, #f9a8d4 0%, #fde68a 30%, #c4b5fd 68%, #99f6e4 100%);
         --t-bd-grad: linear-gradient(125deg, #f9a8d4 0%, #fde68a 30%, #c4b5fd 68%, #99f6e4 100%);
         --t-ring: conic-gradient(from 180deg, #f9a8d4, #fde68a, #c4b5fd, #99f6e4, #f9a8d4);
-        --t-badge-bg: linear-gradient(125deg, #f9a8d4 0%, #fde68a 30%, #c4b5fd 68%, #99f6e4 100%);
-        --t-badge-fg: #1b131a;
+        --t-badge-bg: linear-gradient(125deg, #be3e6c 0%, #c67b2e 34%, #7c3aed 68%, #0f8678 100%);
+        --t-badge-fg: #ffffff;
         --t-badge-bd: rgba(253, 230, 138, 0.30);
         --t-cap-bg: #181818;
         --t-inset: inset 0 1px 0 rgba(253, 230, 138, 0.54);
@@ -1467,8 +1484,8 @@
         --t-grad: linear-gradient(125deg, #be3e6c 0%, #c67b2e 34%, #7c3aed 68%, #0f8678 100%);
         --t-bd-grad: linear-gradient(125deg, #be3e6c 0%, #c67b2e 34%, #7c3aed 68%, #0f8678 100%);
         --t-ring: conic-gradient(from 180deg, #be3e6c, #c67b2e, #7c3aed, #0f8678, #be3e6c);
-        --t-badge-bg: linear-gradient(125deg, #be3e6c 0%, #c67b2e 34%, #7c3aed 68%, #0f8678 100%);
-        --t-badge-fg: #ffffff;
+        --t-badge-bg: linear-gradient(125deg, #f9a8d4 0%, #fde68a 30%, #c4b5fd 68%, #99f6e4 100%);
+        --t-badge-fg: #141418;
         --t-badge-bd: rgba(190, 62, 108, 0.32);
         --t-cap-bg: #fff8fa;
         --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.96);
@@ -1486,8 +1503,8 @@
         --t-grad: linear-gradient(125deg, #ffe4b5 0%, #f8bbd0 34%, #c5cae9 68%, #b2ebf2 100%);
         --t-bd-grad: linear-gradient(125deg, #ffe4b5 0%, #f8bbd0 34%, #c5cae9 68%, #b2ebf2 100%);
         --t-ring: conic-gradient(from 180deg, #ffe4b5, #f8bbd0, #c5cae9, #b2ebf2, #ffe4b5);
-        --t-badge-bg: linear-gradient(125deg, #ffe4b5 0%, #f8bbd0 34%, #c5cae9 68%, #b2ebf2 100%);
-        --t-badge-fg: #181720;
+        --t-badge-bg: linear-gradient(125deg, #b87624 0%, #c84b82 34%, #4f46e5 68%, #0e7490 100%);
+        --t-badge-fg: #ffffff;
         --t-badge-bd: rgba(255, 228, 181, 0.30);
         --t-cap-bg: #181818;
         --t-inset: inset 0 1px 0 rgba(255, 228, 181, 0.50);
@@ -1505,8 +1522,8 @@
         --t-grad: linear-gradient(125deg, #b87624 0%, #c84b82 34%, #4f46e5 68%, #0e7490 100%);
         --t-bd-grad: linear-gradient(125deg, #b87624 0%, #c84b82 34%, #4f46e5 68%, #0e7490 100%);
         --t-ring: conic-gradient(from 180deg, #b87624, #c84b82, #4f46e5, #0e7490, #b87624);
-        --t-badge-bg: linear-gradient(125deg, #b87624 0%, #c84b82 34%, #4f46e5 68%, #0e7490 100%);
-        --t-badge-fg: #ffffff;
+        --t-badge-bg: linear-gradient(125deg, #ffe4b5 0%, #f8bbd0 34%, #c5cae9 68%, #b2ebf2 100%);
+        --t-badge-fg: #141418;
         --t-badge-bd: rgba(180, 116, 36, 0.32);
         --t-cap-bg: #fffbf4;
         --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.96);
@@ -1524,8 +1541,8 @@
         --t-grad: linear-gradient(125deg, #f472b6 0%, #fbbf24 34%, #38bdf8 68%, #a78bfa 100%);
         --t-bd-grad: linear-gradient(125deg, #f472b6 0%, #fbbf24 34%, #38bdf8 68%, #a78bfa 100%);
         --t-ring: conic-gradient(from 180deg, #f472b6, #fbbf24, #38bdf8, #a78bfa, #f472b6);
-        --t-badge-bg: linear-gradient(125deg, #f472b6 0%, #fbbf24 34%, #38bdf8 68%, #a78bfa 100%);
-        --t-badge-fg: #15121d;
+        --t-badge-bg: linear-gradient(125deg, #be185d 0%, #b45309 34%, #0284c7 68%, #6d28d9 100%);
+        --t-badge-fg: #ffffff;
         --t-badge-bd: rgba(251, 191, 36, 0.32);
         --t-cap-bg: #181818;
         --t-inset: inset 0 1px 0 rgba(251, 191, 36, 0.50);
@@ -1543,8 +1560,8 @@
         --t-grad: linear-gradient(125deg, #be185d 0%, #b45309 34%, #0284c7 68%, #6d28d9 100%);
         --t-bd-grad: linear-gradient(125deg, #be185d 0%, #b45309 34%, #0284c7 68%, #6d28d9 100%);
         --t-ring: conic-gradient(from 180deg, #be185d, #b45309, #0284c7, #6d28d9, #be185d);
-        --t-badge-bg: linear-gradient(125deg, #be185d 0%, #b45309 34%, #0284c7 68%, #6d28d9 100%);
-        --t-badge-fg: #ffffff;
+        --t-badge-bg: linear-gradient(125deg, #f472b6 0%, #fbbf24 34%, #38bdf8 68%, #a78bfa 100%);
+        --t-badge-fg: #141418;
         --t-badge-bd: rgba(190, 24, 93, 0.32);
         --t-cap-bg: #fff7fc;
         --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.96);

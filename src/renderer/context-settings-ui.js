@@ -1435,6 +1435,7 @@ svg[hidden] {
 .ag-ac-plan-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   height: 30px;
   padding: 0 13px;
@@ -1455,6 +1456,30 @@ svg[hidden] {
   background: color-mix(in srgb, var(--ag-ns-accent) 14%, transparent);
   border-color: color-mix(in srgb, var(--ag-ns-accent-border) 48%, transparent);
   color: var(--ag-ns-accent-text);
+}
+.ag-ac-plan-pill.ag-plan-tier-badge {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  background: var(--t-badge-bg);
+  border-color: var(--t-badge-bd, transparent);
+  color: var(--t-badge-fg);
+  text-shadow: var(--t-badge-shadow, none);
+  box-shadow: var(--t-inset), 0 2px 10px var(--t-glow);
+}
+.ag-ac-mini-tag.ag-plan-tier-badge {
+  height: 20px;
+  padding: 0 8px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  background: var(--t-badge-bg);
+  border-color: var(--t-badge-bd, transparent);
+  color: var(--t-badge-fg);
+  text-shadow: var(--t-badge-shadow, none);
+  box-shadow: var(--t-inset), 0 1px 6px var(--t-glow);
 }
 
 .ag-ac-count-badge {
@@ -2588,7 +2613,7 @@ svg[hidden] {
 #ag-ns-header-hub[hidden] {
   display: none !important;
 }
-` + (typeof AG_UI_FEEDBACK_CSS === 'string' ? ('\n' + AG_UI_FEEDBACK_CSS) : '') + (resolveTypingPredictionFxHelper()?.buildTypingPredictionSettingsCss?.() || '') + (resolveDynamicBgHelper()?.buildDynamicBgSettingsCss?.() || '');
+` + (typeof AG_UI_FEEDBACK_CSS === 'string' ? ('\n' + AG_UI_FEEDBACK_CSS) : '') + (resolveTypingPredictionFxHelper()?.buildTypingPredictionSettingsCss?.() || '') + (resolveDynamicBgHelper()?.buildDynamicBgSettingsCss?.() || '') + (typeof globalThis !== 'undefined' && typeof globalThis.AGPlanPageRedesign?.buildMetallicTierBadgeCss === 'function' ? ('\n' + globalThis.AGPlanPageRedesign.buildMetallicTierBadgeCss({ scope: '', lightScope: ':host([data-theme="light"]), :host([data-panel-tone="light"])' })) : '');
   }
 
   function buildNativeSettingsPageHtml() {
@@ -6911,6 +6936,38 @@ svg[hidden] {
       return acc.email || acc.maskedEmail || '--';
     };
 
+    var planRedesign = typeof globalThis !== 'undefined' ? globalThis.AGPlanPageRedesign : null;
+    var meterCore = typeof globalThis !== 'undefined' ? globalThis.__AGContextMeterCore : null;
+    var sharedPlanStatus = data.planStatus || null;
+    var sharedPlanUiPrefs = data.planUiPrefs
+      || data.planStatus?.planUiPrefs
+      || (typeof planRedesign?.getLatestPlanUiPrefs === 'function' ? planRedesign.getLatestPlanUiPrefs() : null)
+      || null;
+    var resolveSharedTierMeta = function (acc, isCurrentHero) {
+      if (!acc) return null;
+      var ps = isCurrentHero ? sharedPlanStatus : null;
+      if (planRedesign && typeof planRedesign.resolveAccountVisualTierMeta === 'function') {
+        var m = planRedesign.resolveAccountVisualTierMeta(acc, ps, meterCore);
+        if (m && !m.unknown && m.badgeLabel) return m;
+      }
+      return null;
+    };
+    var applyAccountTierPill = function (node, baseClass, acc, fallbackMeta, isCurrentHero) {
+      if (!node) return;
+      var tierMeta = resolveSharedTierMeta(acc, isCurrentHero);
+      if (tierMeta && planRedesign && typeof planRedesign.applyTierBadgeToElement === 'function') {
+        node.className = baseClass + (tierMeta.visualTier === 'ultra5' || tierMeta.visualTier === 'ultra20' ? ' is-ultra' : (tierMeta.visualTier === 'pro' ? ' is-pro' : ''));
+        planRedesign.applyTierBadgeToElement(node, tierMeta, sharedPlanUiPrefs);
+        return;
+      }
+      if (planRedesign && typeof planRedesign.applyTierBadgeToElement === 'function') {
+        planRedesign.applyTierBadgeToElement(node, { unknown: true }, sharedPlanUiPrefs);
+      }
+      node.textContent = isCurrentHero ? fallbackMeta.pillText : fallbackMeta.badgeText;
+      node.title = fallbackMeta.pillText || fallbackMeta.badgeText || '';
+      node.className = baseClass + (fallbackMeta.cls ? (' ' + fallbackMeta.cls) : '');
+    };
+
     // 1. 页首当前账号与 Google 会员等级卡片（细粒度脏检查，无变化不重建头像 DOM）
     var heroAv = byId(root, 'ag-ac-hero-avatar');
     var heroName = byId(root, 'ag-ac-hero-name');
@@ -6919,6 +6976,7 @@ svg[hidden] {
     var heroStatusTag = byId(root, 'ag-ac-hero-status-tag');
     var heroPlan = byId(root, 'ag-ac-hero-plan-pill');
     var heroPlanMeta = resolvePlanBadgeMeta(activeAcc, labels);
+    var heroTierMeta = resolveSharedTierMeta(activeAcc, true);
     var heroEmailText = activeAcc ? (hideEmail ? (activeAcc.maskedEmail || activeAcc.email || '--') : (activeAcc.email || activeAcc.maskedEmail || '--')) : '--';
     var heroSig = JSON.stringify([
       activeAcc?.accountId || activeAcc?.email || '',
@@ -6927,7 +6985,10 @@ svg[hidden] {
       activeAcc?.profilePictureUrl ? String(activeAcc.profilePictureUrl).slice(0, 64) : '',
       Boolean(activeAcc?.suspended),
       Boolean(activeAcc?.authInvalid),
-      heroPlanMeta.pillText,
+      heroTierMeta ? heroTierMeta.visualTier : '',
+      heroTierMeta ? heroTierMeta.badgeLabel : heroPlanMeta.pillText,
+      sharedPlanUiPrefs?.platinumPreset || '',
+      sharedPlanUiPrefs?.goldPreset || '',
       heroPlanMeta.cls,
       labels.activeUse,
       labels.statusSuspended,
@@ -6956,8 +7017,7 @@ svg[hidden] {
         }
       }
       if (heroPlan) {
-        heroPlan.textContent = heroPlanMeta.pillText;
-        heroPlan.className = 'ag-ac-plan-pill' + (heroPlanMeta.cls ? (' ' + heroPlanMeta.cls) : '');
+        applyAccountTierPill(heroPlan, 'ag-ac-plan-pill', activeAcc, heroPlanMeta, true);
       }
     }
 
@@ -7221,8 +7281,7 @@ svg[hidden] {
 
             var planMeta = resolvePlanBadgeMeta(acc, labels);
             var pTag = doc.createElement('span');
-            pTag.className = 'ag-ac-mini-tag' + (planMeta.cls ? (' ' + planMeta.cls) : '');
-            pTag.textContent = planMeta.badgeText;
+            applyAccountTierPill(pTag, 'ag-ac-mini-tag', acc, planMeta, Boolean(acc.isActive));
             tagRow.appendChild(pTag);
 
             if (acc.suspended) {

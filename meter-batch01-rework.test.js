@@ -1184,7 +1184,10 @@ test('真 Chromium CDP 全闭环：底栏账号胶囊、#123/#124/#106、Accent 
 
       // 页首身份卡
       const heroName = sr.getElementById('ag-ac-hero-name').textContent.trim();
-      const heroPlan = sr.getElementById('ag-ac-hero-plan-pill').textContent.trim();
+      const heroPlanEl = sr.getElementById('ag-ac-hero-plan-pill');
+      const heroPlan = heroPlanEl.textContent.trim();
+      const heroPlanTier = heroPlanEl.getAttribute('data-tier') || '';
+      const heroPlanHasMetallicBadge = heroPlanEl.classList.contains('ag-plan-tier-badge');
 
       // 验证去重：无底部冗余「共享额度池」区块、无原始内部字段名或反代字样
       const pageFullText = sr.getElementById('ag-ac-root').textContent || '';
@@ -1276,6 +1279,8 @@ test('真 Chromium CDP 全闭环：底栏账号胶囊、#123/#124/#106、Accent 
       return {
         heroName,
         heroPlan,
+        heroPlanTier,
+        heroPlanHasMetallicBadge,
         hasLegacySharedPoolsSec,
         leaksRawFieldOrProxy,
         expandedBeforeSwitch,
@@ -1301,7 +1306,9 @@ test('真 Chromium CDP 全闭环：底栏账号胶囊、#123/#124/#106、Accent 
     })()`);
 
     assert.equal(accountsPageCheck.heroName, 'Dev Pro', '账号页首紧凑身份卡必须实时同步当前生效账号');
-    assert.equal(accountsPageCheck.heroPlan, 'Google AI Pro');
+    assert.equal(accountsPageCheck.heroPlan, '1x PRO', '账号设置页右上角必须复用侧栏铁牌档位文案');
+    assert.equal(accountsPageCheck.heroPlanTier, 'pro', 'Pro 账号设置页铁牌必须正确标记 data-tier="pro"');
+    assert.equal(accountsPageCheck.heroPlanHasMetallicBadge, true, '账号设置页右上角必须复用共享金属铁牌组件');
     assert.equal(accountsPageCheck.hasLegacySharedPoolsSec, false, '底部重复的共享额度池区块必须已移除');
     assert.equal(accountsPageCheck.leaksRawFieldOrProxy, false, '账号页严禁暴露原始内部字段名或反代概念标签');
     assert.equal(accountsPageCheck.expandedBeforeSwitch, 0, '详情展开入口已移除，任何行都不得处于展开态');

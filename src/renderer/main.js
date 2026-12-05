@@ -38810,6 +38810,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       directBackupAccountQuotaQueryEnabled: Boolean(directBackupAccountQuotaQueryEnabled),
       accounts: accts,
       activeAccount: activeAcc,
+      planStatus: ANTIGRAVITY_TOKEN_DATA?.planStatus || null,
+      planUiPrefs: planPageRedesignCtrl?.getPrefs?.() || ANTIGRAVITY_TOKEN_DATA?.planStatus?.planUiPrefs || null,
       busy: Boolean(accountsUiState.busy),
       hideEmail: maskOn,
       toolsAvailable: toolsAvail,
@@ -43970,28 +43972,30 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       [data-om-session-tabs="true"] {
         --om-st-accent: var(--ag-host-accent, var(--primary, #3274f6));
-        --om-st-bg: var(--background, #17171b);
+        --om-st-bg: transparent;
         --om-st-border: var(--border, rgba(255, 255, 255, 0.08));
         --om-st-text: var(--foreground, #ececef);
         --om-st-muted: var(--muted-foreground, #9898a6);
-        --om-st-hover: rgba(255, 255, 255, 0.06);
+        --om-st-hover: rgba(255, 255, 255, 0.08);
         --om-st-menu-bg: #1f2026;
         flex: 0 0 auto;
-        width: 100%;
+        width: max-content;
+        max-width: 100%;
         min-width: 0;
         height: 36px;
-        display: flex;
+        display: inline-flex;
         align-items: center;
         justify-content: flex-start;
         gap: 2px;
-        padding: 0 14px;
+        padding: 0 10px;
         box-sizing: border-box;
-        background: var(--om-st-bg);
-        border-bottom: 1px solid var(--om-st-border);
+        background: transparent;
+        border-bottom: none;
+        box-shadow: none;
         position: absolute;
         top: 0;
         left: 0;
-        right: 0;
+        right: auto;
         pointer-events: auto;
         z-index: 8;
         user-select: none;
@@ -43999,11 +44003,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       [data-om-session-tabs="true"][data-theme="light"],
       [data-om-session-tabs="true"][data-panel-tone="light"] {
-        --om-st-bg: var(--background, #ffffff);
+        --om-st-bg: transparent;
         --om-st-border: var(--border, rgba(0, 0, 0, 0.08));
         --om-st-text: var(--foreground, #18181b);
         --om-st-muted: var(--muted-foreground, #63636e);
-        --om-st-hover: rgba(0, 0, 0, 0.05);
+        --om-st-hover: rgba(0, 0, 0, 0.06);
         --om-st-menu-bg: #ffffff;
       }
       .om-st-tablist {
@@ -44312,9 +44316,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const bar = sessionTabsHostEl;
     if (!bar) return false;
     const px = (v) => `${Math.max(0, Math.round(v))}px`;
+    const maxBarWidth = geom.barWidth != null ? geom.barWidth : geom.width;
     setStylePropIfChanged(bar, 'left', px(geom.left));
     setStylePropIfChanged(bar, 'top', px(geom.barTop));
-    setStylePropIfChanged(bar, 'width', px(geom.barWidth != null ? geom.barWidth : geom.width));
+    setStylePropIfChanged(bar, 'width', '');
+    setStylePropIfChanged(bar, 'maxWidth', px(maxBarWidth));
     setStylePropIfChanged(bar, 'height', px(geom.barHeight));
     const stage = sessionViewsStageEl;
     if (stage) {
@@ -44409,7 +44415,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   function resolveSessionChatScroller(convView) {
     if (!convView || typeof convView.querySelector !== 'function') return null;
     let direct = null;
-    try { direct = convView.querySelector('#conv-messages'); } catch { direct = null; }
+    try {
+      direct = convView.querySelector('[data-testid="autoscroll-viewport"]') || convView.querySelector('#conv-messages');
+    } catch { direct = null; }
     if (direct) return direct;
     const kids = Array.from(convView.children || []);
     for (const k of kids) {
@@ -44418,6 +44426,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const oy = String(cs?.overflowY || '');
       if (/(auto|scroll|overlay)/.test(oy)) return k;
     }
+    try {
+      const descendants = Array.from(convView.querySelectorAll('div, main, section') || []);
+      for (const el of descendants) {
+        let cs = null;
+        try { cs = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null; } catch { cs = null; }
+        const oy = String(cs?.overflowY || '');
+        if (!/(auto|scroll|overlay)/.test(oy)) continue;
+        const r = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+        if (!r || (r.width >= 160 && r.height >= 120)) return el;
+      }
+    } catch { }
     return null;
   }
 

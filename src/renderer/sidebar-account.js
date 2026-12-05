@@ -540,66 +540,74 @@ function createSidebarAccountController(deps = {}) {
   function buildFallbackTierBadgeCss() {
     return `
 .ag-plan-tier-badge[data-tier="free"] {
-  --t-glow: rgba(148, 163, 184, 0.14);
+  --t-glow: rgba(148, 163, 184, 0.16);
   --t-badge-bg: linear-gradient(135deg, #3b404c 0%, #525866 100%);
-  --t-badge-fg: #f4f4f7;
-  --t-badge-bd: rgba(148, 163, 184, 0.28);
-  --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --t-badge-fg: #ffffff;
+  --t-badge-bd: rgba(148, 163, 184, 0.30);
+  --t-badge-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 :host([data-theme="light"]) .ag-plan-tier-badge[data-tier="free"],
 :host([data-panel-tone="light"]) .ag-plan-tier-badge[data-tier="free"] {
   --t-glow: rgba(100, 107, 122, 0.10);
-  --t-badge-bg: linear-gradient(135deg, #e2e6ef 0%, #cbd2e0 100%);
-  --t-badge-fg: #333b4a;
-  --t-badge-bd: rgba(100, 107, 122, 0.28);
+  --t-badge-bg: linear-gradient(135deg, #e5e9f2 0%, #cbd3e2 100%);
+  --t-badge-fg: #141418;
+  --t-badge-bd: rgba(100, 107, 122, 0.30);
+  --t-badge-shadow: none;
   --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.94);
 }
 .ag-plan-tier-badge[data-tier="pro"] {
   --t-glow: rgba(99, 102, 241, 0.30);
-  --t-badge-bg: linear-gradient(135deg, #3b82f6 0%, #6366f1 40%, #a78bfa 80%, #c4b5fd 100%);
+  --t-badge-bg: linear-gradient(135deg, #2563eb 0%, #4f46e5 48%, #7c3aed 100%);
   --t-badge-fg: #ffffff;
-  --t-badge-bd: rgba(196, 181, 253, 0.30);
+  --t-badge-bd: rgba(196, 181, 253, 0.32);
+  --t-badge-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
   --t-inset: inset 0 1px 0 rgba(196, 181, 253, 0.42);
 }
 :host([data-theme="light"]) .ag-plan-tier-badge[data-tier="pro"],
 :host([data-panel-tone="light"]) .ag-plan-tier-badge[data-tier="pro"] {
-  --t-glow: rgba(79, 70, 229, 0.18);
-  --t-badge-bg: linear-gradient(135deg, #2563eb 0%, #4f46e5 50%, #7c3aed 100%);
-  --t-badge-fg: #ffffff;
-  --t-badge-bd: rgba(99, 102, 241, 0.32);
-  --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+  --t-glow: rgba(79, 70, 229, 0.16);
+  --t-badge-bg: linear-gradient(135deg, #dbeafe 0%, #c7d2fe 48%, #ddd6fe 100%);
+  --t-badge-fg: #141418;
+  --t-badge-bd: rgba(79, 70, 229, 0.34);
+  --t-badge-shadow: none;
+  --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.92);
 }
 .ag-plan-tier-badge[data-tier="ultra5"],
 .ag-plan-tier-badge[data-tier="ultra5"][data-platinum-preset="warm18k"] {
-  --t-glow: rgba(236, 224, 200, 0.28);
-  --t-badge-bg: linear-gradient(125deg, #fffdf7 0%, #f3ede2 26%, #ddd2be 50%, #b6a892 76%, #7c705f 100%);
-  --t-badge-fg: #1c1812;
-  --t-badge-bd: rgba(255, 252, 244, 0.34);
-  --t-inset: inset 0 1px 0 rgba(255, 252, 244, 0.72), inset 0 -1px 0 rgba(124, 112, 95, 0.34);
+  --t-glow: rgba(236, 224, 200, 0.24);
+  --t-badge-bg: linear-gradient(125deg, #8b7d68 0%, #6d6150 38%, #544a3c 72%, #7d705d 100%);
+  --t-badge-fg: #ffffff;
+  --t-badge-bd: rgba(255, 252, 244, 0.30);
+  --t-badge-shadow: 0 1px 2px rgba(0, 0, 0, 0.34);
+  --t-inset: inset 0 1px 0 rgba(255, 252, 244, 0.42), inset 0 -1px 0 rgba(30, 25, 18, 0.36);
 }
 :host([data-theme="light"]) .ag-plan-tier-badge[data-tier="ultra5"],
 :host([data-panel-tone="light"]) .ag-plan-tier-badge[data-tier="ultra5"] {
   --t-glow: rgba(182, 168, 146, 0.22);
   --t-badge-bg: linear-gradient(125deg, #ede4d3 0%, #fffdf7 34%, #cfc2ab 68%, #f3ede2 100%);
-  --t-badge-fg: #2e271e;
+  --t-badge-fg: #141418;
   --t-badge-bd: rgba(154, 138, 112, 0.48);
+  --t-badge-shadow: none;
   --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(154, 138, 112, 0.24);
 }
 .ag-plan-tier-badge[data-tier="ultra20"],
 .ag-plan-tier-badge[data-tier="ultra20"][data-gold-preset="rose"] {
-  --t-glow: rgba(196, 181, 253, 0.32);
-  --t-badge-bg: linear-gradient(125deg, #f9a8d4 0%, #fde68a 30%, #c4b5fd 68%, #99f6e4 100%);
-  --t-badge-fg: #1b131a;
-  --t-badge-bd: rgba(253, 230, 138, 0.34);
-  --t-inset: inset 0 1px 0 rgba(253, 230, 138, 0.56);
+  --t-glow: rgba(196, 181, 253, 0.30);
+  --t-badge-bg: linear-gradient(125deg, #be3e6c 0%, #c67b2e 34%, #7c3aed 68%, #0f8678 100%);
+  --t-badge-fg: #ffffff;
+  --t-badge-bd: rgba(253, 230, 138, 0.38);
+  --t-badge-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+  --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.40);
 }
 :host([data-theme="light"]) .ag-plan-tier-badge[data-tier="ultra20"],
 :host([data-panel-tone="light"]) .ag-plan-tier-badge[data-tier="ultra20"] {
-  --t-glow: rgba(190, 62, 108, 0.18);
-  --t-badge-bg: linear-gradient(125deg, #be3e6c 0%, #c67b2e 34%, #7c3aed 68%, #0f8678 100%);
-  --t-badge-fg: #ffffff;
+  --t-glow: rgba(190, 62, 108, 0.16);
+  --t-badge-bg: linear-gradient(125deg, #f9a8d4 0%, #fde68a 30%, #c4b5fd 68%, #99f6e4 100%);
+  --t-badge-fg: #141418;
   --t-badge-bd: rgba(190, 62, 108, 0.34);
-  --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+  --t-badge-shadow: none;
+  --t-inset: inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 .ag-plan-tier-badge {
   position: relative;
@@ -615,6 +623,7 @@ function createSidebarAccountController(deps = {}) {
   flex-shrink: 0;
   background: var(--t-badge-bg);
   color: var(--t-badge-fg);
+  text-shadow: var(--t-badge-shadow, none);
   box-shadow: var(--t-inset), 0 2px 10px var(--t-glow);
 }
 .ag-plan-tier-badge[data-tier="ultra5"]::before,
