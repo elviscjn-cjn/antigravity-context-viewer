@@ -43962,6 +43962,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       [data-om-session-chat-hidden="true"] {
         visibility: hidden !important;
       }
+      /* 宿主 React 重渲染可能覆写内联 style，以根属性 CSS 规则持久保证滚动区顶部留出四视图高度，避免首条消息被切头 */
+      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] [data-testid="autoscroll-viewport"],
+      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] #conv-messages {
+        padding-top: 36px !important;
+        scroll-padding-top: 36px !important;
+      }
       /* 四视角整层挂载在独立 fixed 覆盖根上，不占用原生会话列的流式高度 */
       [data-om-session-views-root="true"] {
         position: fixed;
@@ -44441,6 +44447,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function applySessionViewsContentInset(convView) {
+    try { document.documentElement?.setAttribute?.('data-om-session-tabs-visible', 'true'); } catch { }
     const scroller = resolveSessionChatScroller(convView);
     if (!scroller) return;
     const expected = `calc(${sessionViewsAppliedInset?.prevPadding || ''} + ${SESSION_VIEWS_BAR_HEIGHT}px)`;
@@ -44464,6 +44471,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function releaseSessionViewsContentInset() {
+    try { document.documentElement?.removeAttribute?.('data-om-session-tabs-visible'); } catch { }
     const rec = sessionViewsAppliedInset;
     sessionViewsAppliedInset = null;
     if (!rec || !rec.el) return;

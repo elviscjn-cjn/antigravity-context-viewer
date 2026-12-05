@@ -114763,10 +114763,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         return 'thinking';
       }
 
-      // 3. 新会话第一次发言触发一次现有动画（历史会话 / 二次发言 / 后续思考均不触发）
+      // 3. 新会话第一次发言触发一次现有动画（历史会话 / 二次发言 / 后续思考 / 后台其他会话信号均不误触发）
       const userMsgCount = countUserMessagesInStage(stageEl);
       const isAlreadyCompletedRoute = Boolean(curRoute && completedRoutes.has(curRoute));
-      const isFreshFirstTurn = armedForFirstTurn && !isAlreadyCompletedRoute && userMsgCount <= 1;
+      const hasFirstUserMessageOrExplicitExitWelcome = userMsgCount === 1 || (userMsgCount === 0 && hostSignal.isEmptyWelcome === false && Boolean(curRoute));
+      const isFreshFirstTurn = armedForFirstTurn && !isAlreadyCompletedRoute && hasFirstUserMessageOrExplicitExitWelcome;
       if (isGeneratingNow && isFreshFirstTurn) {
         armedForFirstTurn = false;
         playbackPhase = 'playing';
@@ -175313,6 +175314,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       [data-om-session-chat-hidden="true"] {
         visibility: hidden !important;
       }
+      /* 宿主 React 重渲染可能覆写内联 style，以根属性 CSS 规则持久保证滚动区顶部留出四视图高度，避免首条消息被切头 */
+      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] [data-testid="autoscroll-viewport"],
+      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] #conv-messages {
+        padding-top: 36px !important;
+        scroll-padding-top: 36px !important;
+      }
       /* 四视角整层挂载在独立 fixed 覆盖根上，不占用原生会话列的流式高度 */
       [data-om-session-views-root="true"] {
         position: fixed;
@@ -175792,6 +175799,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   }
 
   function applySessionViewsContentInset(convView) {
+    try { document.documentElement?.setAttribute?.('data-om-session-tabs-visible', 'true'); } catch { }
     const scroller = resolveSessionChatScroller(convView);
     if (!scroller) return;
     const expected = `calc(${sessionViewsAppliedInset?.prevPadding || ''} + ${SESSION_VIEWS_BAR_HEIGHT}px)`;
@@ -175815,6 +175823,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   }
 
   function releaseSessionViewsContentInset() {
+    try { document.documentElement?.removeAttribute?.('data-om-session-tabs-visible'); } catch { }
     const rec = sessionViewsAppliedInset;
     sessionViewsAppliedInset = null;
     if (!rec || !rec.el) return;
@@ -189948,7 +189957,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: 'abf41b7fc2706004',
+    buildId: 'c8688eaeccc73117',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

@@ -1790,10 +1790,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         return 'thinking';
       }
 
-      // 3. 新会话第一次发言触发一次现有动画（历史会话 / 二次发言 / 后续思考均不触发）
+      // 3. 新会话第一次发言触发一次现有动画（历史会话 / 二次发言 / 后续思考 / 后台其他会话信号均不误触发）
       const userMsgCount = countUserMessagesInStage(stageEl);
       const isAlreadyCompletedRoute = Boolean(curRoute && completedRoutes.has(curRoute));
-      const isFreshFirstTurn = armedForFirstTurn && !isAlreadyCompletedRoute && userMsgCount <= 1;
+      const hasFirstUserMessageOrExplicitExitWelcome = userMsgCount === 1 || (userMsgCount === 0 && hostSignal.isEmptyWelcome === false && Boolean(curRoute));
+      const isFreshFirstTurn = armedForFirstTurn && !isAlreadyCompletedRoute && hasFirstUserMessageOrExplicitExitWelcome;
       if (isGeneratingNow && isFreshFirstTurn) {
         armedForFirstTurn = false;
         playbackPhase = 'playing';

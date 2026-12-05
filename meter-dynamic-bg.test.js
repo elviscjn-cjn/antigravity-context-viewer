@@ -606,9 +606,16 @@ test('关闭总开关与彩色 Logo 开关后 DOM/Canvas/Observer/CSS 100% 干�
   assert.equal(origLogo.hasAttribute('data-ag-dynbg-orig-logo'), false);
   assert.equal(env.doc.querySelectorAll('[data-ag-dynbg-color-logo="true"]').length, 0);
 
-  // 触发首轮播放后再关闭总开关 -> 全量干净退场
+  // 空欢迎页（尚未发出用户消息）收到后台其他会话生成信号时不得误触发
   ctrl.setConfig({ dynamicBgEnabled: true, dynamicBgColorLogo: true });
   assert.equal(ctrl.getMetrics().colorLogoMounted, true);
+  ctrl.updateHostSignal({ route: 'other-bg-conv', phase: 'streaming', isGenerating: true, streamingTps: 60 });
+  assert.equal(ctrl.getMetrics().canvasMounted, false, '空欢迎页无用户消息时不得被后台其他会话误触发');
+
+  // 发出首条用户消息触发首轮播放后再关闭总开关 -> 全量干净退场
+  const cleanUserMsg = env.doc.createElement('div');
+  cleanUserMsg.setAttribute('data-testid', 'user-message');
+  stage.appendChild(cleanUserMsg);
   ctrl.updateHostSignal({ route: 'conv-clean', phase: 'waiting', isGenerating: true, streamingTps: 0 });
   assert.equal(ctrl.getMetrics().canvasMounted, true);
   assert.equal(env.doc.documentElement.classList.contains('ag-dynbg-active'), true);
