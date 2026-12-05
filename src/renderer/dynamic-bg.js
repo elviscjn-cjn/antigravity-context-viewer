@@ -1081,6 +1081,8 @@ html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sideba
 }
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] .bg-sidebar,
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] .bg-sidebar,
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] [data-side-panel-body],
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] [class*="shell-canvas"],
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar-inner"] {
   background-color: transparent !important;
 }
@@ -1919,14 +1921,21 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       // 全窗口沉浸模式：仅在真正思考期间透明化顶栏、工具栏、输入区及已展开的左右侧栏
       if (fullImmersive && typeof doc.querySelectorAll === 'function') {
         try {
-          // 1) 左侧栏
-          const sidebars = doc.querySelectorAll('[role="navigation"], [data-testid="sidebar"], aside');
+          // 1) 左侧栏（兼容 Antigravity Desktop 2.0 实际 .bg-sidebar 容器）
+          const sidebars = doc.querySelectorAll('[role="navigation"], [data-testid="sidebar"], aside, .bg-sidebar');
           for (const sb of sidebars) {
             if (
               !sb
-              || sb.closest?.('#ag-context-meter, [data-side-panel-focus-scope], [data-aux-pane-focus-scope], [data-om-aux-stage]')
+              || sb.closest?.('#ag-context-meter, [data-side-panel-focus-scope], [data-aux-pane-focus-scope], [data-om-aux-stage], [data-side-panel-body]')
               || sb.querySelector?.('#ag-context-meter, [data-side-panel-focus-scope], [data-aux-pane-focus-scope]')
             ) continue;
+            const sbr = safeRect(sb);
+            if (sbr && (sbr.width < 60 || sbr.height < 120)) continue;
+            if (sb.parentElement?.closest?.('[data-ag-dynbg-chrome="sidebar"]')) {
+              sb.setAttribute?.('data-ag-dynbg-chrome', 'sidebar-inner');
+              markedChromeEls.push(sb);
+              continue;
+            }
             sb.setAttribute?.('data-ag-dynbg-chrome', 'sidebar');
             markedChromeEls.push(sb);
             let sbParent = sb.parentElement;
@@ -1942,18 +1951,23 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             }
           }
 
-          // 2) 已展开的右侧栏（辅助面板/右分屏壳，仅调背景透明度，保持控件与文字清晰）
-          const rightSidebars = doc.querySelectorAll('[data-aux-pane-focus-scope], [data-side-panel-focus-scope], [data-om-aux-stage], [data-testid="right-sidebar"]');
+          // 2) 已展开的右侧栏（辅助面板/右分屏壳，含实际 data-side-panel-body，仅单层半透防发灰）
+          const rightSidebars = doc.querySelectorAll('[data-aux-pane-focus-scope], [data-side-panel-focus-scope], [data-om-aux-stage], [data-side-panel-body], [data-testid="right-sidebar"]');
           for (const rsb of rightSidebars) {
             if (!rsb || rsb.closest?.('[role="dialog"], .settings-modal-container')) continue;
             const rr = safeRect(rsb);
             if (rr && (rr.width < 40 || rr.height < 80)) continue;
+            if (rsb.parentElement?.closest?.('[data-ag-dynbg-chrome="right-sidebar"]')) {
+              rsb.setAttribute?.('data-ag-dynbg-chrome', 'sidebar-inner');
+              markedChromeEls.push(rsb);
+              continue;
+            }
             rsb.setAttribute?.('data-ag-dynbg-chrome', 'right-sidebar');
             markedChromeEls.push(rsb);
           }
 
-          // 3) 顶栏与工具栏
-          const topbars = Array.from(doc.querySelectorAll('[data-testid="titlebar"], [data-testid="title-menu-bar"], .titlebar, .ag-menubar') || []);
+          // 3) 顶栏与工具栏（兼容 Desktop 2.0 shell-canvas 顶栏条）
+          const topbars = Array.from(doc.querySelectorAll('[data-testid="titlebar"], [data-testid="title-menu-bar"], .titlebar, .ag-menubar, [class*="shell-canvas"]') || []);
           const shellFirst = doc.querySelector?.('.agy-shell > div:first-child');
           if (shellFirst) {
             const sr = safeRect(shellFirst);
@@ -1963,6 +1977,13 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           }
           for (const tb of topbars) {
             if (!tb || tb.closest?.('#ag-context-meter')) continue;
+            const tr = safeRect(tb);
+            if (tr && (tr.height < 18 || tr.height > 64 || tr.top > 12)) continue;
+            if (tb.parentElement?.closest?.('[data-ag-dynbg-chrome="topbar"]')) {
+              tb.setAttribute?.('data-ag-dynbg-chrome', 'sidebar-inner');
+              markedChromeEls.push(tb);
+              continue;
+            }
             tb.setAttribute?.('data-ag-dynbg-chrome', 'topbar');
             markedChromeEls.push(tb);
           }

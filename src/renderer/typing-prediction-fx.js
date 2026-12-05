@@ -989,20 +989,24 @@
     try {
       const htmlEl = doc?.documentElement;
       const bodyEl = doc?.body;
+      // 优先以宿主真实渲染的 body 计算背景亮度为准（Desktop 2.0 浅色切换会更新 --background 与 body 背景，可能仍保留 html[data-theme="dark"]）
+      if (win && typeof win.getComputedStyle === 'function' && bodyEl) {
+        const bg = String(win.getComputedStyle(bodyEl).backgroundColor || '');
+        const m = bg.match(/rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)(?:\s*,\s*([\d.]+))?/i);
+        if (m) {
+          const alpha = m[4] === undefined ? 1 : Number(m[4]);
+          if (Number.isFinite(alpha) && alpha > 0.1) {
+            const lum = (Number(m[1]) * 0.299 + Number(m[2]) * 0.587 + Number(m[3]) * 0.114);
+            return lum > 140;
+          }
+        }
+      }
       const htmlTheme = String(htmlEl?.getAttribute?.('data-theme') || '').toLowerCase();
       if (htmlTheme === 'light') return true;
       if (htmlTheme === 'dark') return false;
       const cls = `${htmlEl?.className || ''} ${bodyEl?.className || ''}`.toLowerCase();
+      if (/\b(ag-dynbg-light|light|light-theme|theme-light|vscode-light)\b/.test(cls)) return true;
       if (/\b(dark|dark-theme|theme-dark|vscode-dark)\b/.test(cls)) return false;
-      if (/\b(light|light-theme|theme-light|vscode-light)\b/.test(cls)) return true;
-      if (win && typeof win.getComputedStyle === 'function' && bodyEl) {
-        const bg = String(win.getComputedStyle(bodyEl).backgroundColor || '');
-        const m = bg.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
-        if (m) {
-          const lum = (Number(m[1]) * 0.299 + Number(m[2]) * 0.587 + Number(m[3]) * 0.114);
-          return lum > 140;
-        }
-      }
       if (win && typeof win.matchMedia === 'function') {
         return Boolean(win.matchMedia('(prefers-color-scheme: light)')?.matches);
       }

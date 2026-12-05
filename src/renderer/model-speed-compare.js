@@ -4147,8 +4147,22 @@
       }).filter(Boolean);
     }
 
+    let statsCacheMode = '';
+    let statsCacheLang = '';
+    let statsCache = new WeakMap();
     function getStats(model) {
-      return computeModelStats(model, state.rateMode, getCopy());
+      if (!model || typeof model !== 'object') return computeModelStats(model, state.rateMode, getCopy());
+      if (statsCacheMode !== state.rateMode || statsCacheLang !== state.lang) {
+        statsCacheMode = state.rateMode;
+        statsCacheLang = state.lang;
+        statsCache = new WeakMap();
+      }
+      let cached = statsCache.get(model);
+      if (!cached) {
+        cached = computeModelStats(model, state.rateMode, getCopy());
+        statsCache.set(model, cached);
+      }
+      return cached;
     }
 
     function pickDisplaySpeed(st) {
@@ -4884,6 +4898,7 @@
     }
 
     function rebuildPoolFromCurrentFilters() {
+      statsCache = new WeakMap();
       const built = filterAndBuildModelPool(state.rawRecords, state.filters);
       state.models = built.models;
       state.insufficientModels = built.insufficientModels;
