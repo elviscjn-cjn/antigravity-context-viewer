@@ -1,79 +1,74 @@
-# v1.0.2
+# v1.0.3
 
-**简体中文** · [English](#v102-en)
+**简体中文** · [English](#v103-en)
 
 <details open>
 <summary><b>简体中文</b></summary>
 
-### 会话动态背景、气泡表现与四视图入口
+### 深浅色开场点阵与全窗口思考极光
 
-- 重构会话动态背景渲染链路，WebGL 底色自动采样宿主真实背景色，让动态渐变从会话顶部连续覆盖到底部输入框与状态行背后，并隐藏中间 48px 滚动渐隐暗带，消除横贯黑带与上下分层.
-- 区分用户消息外层行与原生圆角气泡，仅保留右侧原生圆角气泡并消除整行宽暗底，同时保留底部输入框原生圆角、聚焦轮廓与流光表现.
-- 收紧动态背景触发策略为「新会话首次发言播放一次」，对话结束或首轮中止后释放画布并恢复宿主原生底色，第二次发言、历史会话、切深浅主题与开关侧栏不再额外重复触发.
-- 将主会话左上角的四视图入口（对话 / 时间线 / 上下文 / Swarm）收紧为按内容宽度排列的一组，去掉通栏底色、边线、阴影与拦截层，并以根属性 CSS 规则锁定顶部留白，确保首条消息完整可见，在浅色主题、窄窗与右栏展开态下均正常切换.
-- 合并深色模式下聊天输入框收窄外晕改动，同步设置页实时预览效果与简化光效样式名（彗星 / 包围 / 呼吸），并兼容本地亮度、锐利度与色板扩展 ([PR #200](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/200)).
+- 新增深浅色开场点阵动画并自动融入当前主题底色. 触发方式支持仅冷启动或冷启动加每次新建会话. 切换历史会话、切换设置页与返回不补播.
+- 新增全窗口沉浸思考极光. 背景挂载范围可在仅对话主画布与全窗口沉浸穿透间切换，思考期间动态背景覆盖顶栏、输入区、消息区与已展开的左右侧栏并保持文字按钮清晰. 思考动画支持仅每个会话首次思考或每次思考两种模式，提供三种持续时间预设，思考结束、中止或切走切回后自动恢复原生界面并停帧.
+- 修复输入框上方残留黑带与新建空会话闪黑问题.
 
-### 模型分档横评与个人主页套餐设置
+### 打字预测柔光、实时预览卡与模型横向比较
 
-- 升级模型横向比较页为本机实测口径，支持按思考/推理档位分组对比、可拖拽双把手时间滑条与预设区间切换，保留完整去重键与缺失速度统计桶，使页面统计与本地账本口径保持一致.
-- 将个人用量主页中的「套餐设置」拆分为独立子页，修复 3D 国家/地区与币种滚轮筛选点击及拖出防误关问题，补齐按账号范围切换个人主页的账本匹配逻辑，并以 Google 彩色头像圆环区分付费与 Free 账号.
-- 统一左下侧栏、账号设置页右上角、账号列表行与个人用量主页四处的金属套餐铁牌样式，严格执行深色主题白字、浅色主题黑字并随主题即时刷新，同时增加邮箱冲突校验避免切号前后跨账号串档.
+- 重构打字预测字柔光与 1px 平行细光线，增强浅色主题下的 Google 四色光雾与细光线辨识度，并修复切到全屏设置页或插件页时的流光穿模.
+- 动态背景与打字预测光束设置页新增吸顶实时预览卡，支持深浅色与参数即时预览，同时对齐浅色模式下的预览卡外框表面变量与文字对比度.
+- 优化模型横向比较页双把手时间滑块与预设切换手感，清理鼠标点击后的多余焦点框，将 14 视角深入分析实验室移至顶部并修正无本机实测记录时的空态说明文案.
 
-### 设置、会话操作与账号体验
+### macOS 兼容性、免 TUN 与切号稳定性修复
 
-- 新增跨项目个人回复指令编辑器并接入原生 General 设置页，支持多项目复用、取消保留原文、清空仅移除专用规则文件、冲突保留草稿、切换界面语言保留草稿与选区，并适配 20 种面板语言与插件启停门禁 ([PR #199](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/199)).
-- 针对自动识别账号切出后缺少 `refreshToken` 导致无法快捷切回的问题，新增同源凭据补存、切出前拦截确认、快捷切号菜单「未备份凭据」「缺少授权」标识与行内「立即重新授权」入口，并写入不含任何令牌的脱敏诊断日志 `oauth_diagnostics.jsonl` ([Issue #201](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/201)).
-- 新增侧栏会话状态图标与筛选条、快捷置顶图钉、会话导出（Markdown / 自包含 HTML）、右侧辅助栏会话详情与右键文件定位菜单，以及实时行内打字预测引擎与光束配色重命名.
-- 新增多目标自动切号策略、防回滚版本守卫、重启控制与原生 Plugins 列表受管注册及统一启停门禁；更新 `AGY-Context` 原生插件列表图标为原版 512px 浅色 PNG，并修复打包脚本误对 PNG 二进制执行行尾文本转换导致压缩包内图标损坏的问题.
-- 全量更新 20 种语言 README 介绍文档与动态演示素材，并补充 Windows 免改盘挂载验证边界说明.
+- 修复渲染层 7 处调用未定义 `callLiveHttpRoute` 改为统一走 `postLiveHttpEndpoint` 并对齐 `live-host.js` 路由白名单，恢复免改盘模式下的浅色宿主主题同步、Markdown 与 HTML 会话导出、Finder 文件定位及宿主守护状态查询.
+- 修复 `--force-mac-asar` 安装与还原在 `app.asar.lock` 尚未释放前执行封签导致 `codesign` 校验失败的问题，将互斥锁与临时文件移至 `.app` Bundle 外部状态目录.
+- 修复免改盘切号在 `live-host` 同进程下触发 120 秒假回滚、账号列表把待重启目标误标为当前，以及待手动重启弹窗显示绿色已核实标题的问题. 兼容 macOS 2.38.0 无 `User/` 子目录的 `state.vscdb` 多路径探测与清晰跳过诊断.
+- 恢复 macOS 免 TUN 实时开关反馈与 `proxy:launcher` 生成的 `Antigravity (No-TUN).app` 启动应用，补回 Dock 可固定一键启动器命令 `launcher:install` / `launcher:status` / `launcher:remove` / `launcher:run`，补齐 `autostart` 的 `launchd bootout` 等待卸载与 `Bootstrap failed: 5 (EIO)` 自动重试.
+- 补充 `watch --persistent` 遇到无 CDP 客户端启动时的提示与 macOS 启动引导，LaunchAgent 与启动器脚本自动兜底 `~/.local/bin/node` 与 `node22`. 修复侧边栏上下文汇总按钮重复渲染及 `install-cli` 在 macOS/Linux 的终端提示文案.
 
-### 验证范围与已知边界
+### 主线集成与贡献者致谢
 
-- **Windows 实测**：本版全部功能、界面微调、全量自动化测试、6 平台离线打包与本机 D 盘日用客户端实装均在 Windows 11（Antigravity `2.38.0`）上完成实机与隔离验证；其中 PR #199 跨项目写入与 Issue #201 切号/缺授权场景在隔离目录与测试凭据下完成，未触碰本机日常登录态.
-- **macOS 真机验收**：macOS（Apple Silicon / Intel）真机安装、签名与免改盘 `watch` 体验验收将在本次正式版发布后基于公开 Release 资产独立进行，不作为本版发版前置.
-
-### 贡献者致谢
-
-- 感谢 [@NUTTCHGROUP](https://github.com/NUTTCHGROUP)（Git 署名 `GigabyteZhang`）提交跨项目个人回复指令编辑器与深色输入框收窄外晕 ([PR #199](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/199) · [PR #200](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/200)).
-- 感谢 [@larva2333](https://github.com/larva2333) 定位自动识别账号切走后缺失 `refreshToken` 导致快捷切号报错与缺少诊断日志的问题 ([Issue #201](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/201)).
+- 保留并同步 `origin/main` 已合入的 PR #199 跨项目个人回复指令编辑器、PR #200 深色输入框收窄外晕以及 20 语 README 宣传素材链接更新.
+- 感谢 [@NUTTCHGROUP](https://github.com/NUTTCHGROUP)（Git 署名 `GigabyteZhang`）提交 [PR #199](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/199) 与 [PR #200](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/200).
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
+
+### 验证范围
+
+- **Windows 实测**. 开场点阵、全窗口思考极光、输入框黑带修复、打字预测柔光与平行细光线、模型横向比较、20 语词典检查、全量测试与 6 平台本机打包均在 Windows 11（Antigravity `2.38.0`）上实装验证.
+- **macOS 实测与发布后复验**. 全部 macOS 修复项已在 macOS 27.2.1（Apple Silicon `arm64`，Antigravity `2.38.0`）上基于 `v1.0.2` 修复基线与 `v1.0.3` 候选包完成真机验证. 本次正式版发布后将继续使用公开 `v1.0.3` 资产包做收口复验.
 
 </details>
 
-<details id="v102-en">
+<details id="v103-en">
 <summary><b>English</b></summary>
 
-### Session Dynamic Background, Native Bubbles & Four-Views Bar
+### Dark & Light Opening Matrix and Full-Window Thinking Aurora
 
-- Rebuilt the session dynamic background pipeline to sample the host's actual canvas background color in WebGL, extend the gradient continuously from the top of the conversation through the composer and bottom status strip, and hide the 48px scroll fade mask to eliminate horizontal dark bands and layering seams.
-- Separated the outer user-message row from the native rounded user bubble so only the right-aligned native bubble remains visible without a full-row dark box, while preserving composer rounding, focus rings, and glow rendering.
-- Restricted dynamic background playback to once per new conversation's first turn, releasing the canvas and restoring the host background once the turn completes or aborts without re-triggering on follow-up turns, historical sessions, theme switches, or sidebar toggles.
-- Compacted the top-left four-views bar (Chat / Timeline / Context / Swarm) to content width without full-width bars, borders, shadows, or hit overlays, and locked a 36px top viewport inset via CSS so the first message stays unobscured across dark/light themes, narrow windows, and expanded auxiliary panes.
-- Integrated tightened dark-mode composer outer halo styling with synchronized settings preview and simplified style labels while preserving local brightness, sharpness, and color palette controls ([PR #200](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/200)).
+- Added dark and light opening dot-matrix animations with smooth settle into the host surface. Trigger mode supports cold launch only or cold launch plus every new session without replaying on history switches, settings navigation, or back navigation.
+- Added full-window immersive thinking aurora covering the topbar, composer, messages, and expanded sidebars while keeping text and controls legible. Supports first-turn-only or every-turn thinking modes, three duration presets, and immediate native surface restoration with idle frame stop when thinking ends, aborts, or navigates away.
+- Fixed the residual dark band above the composer and black flash on newly created empty sessions.
 
-### Tiered Model Speed Comparison & Profile Plan Settings
+### Typing Prediction Glow, Live Preview Cards & Model Comparison
 
-- Upgraded the Model Comparison view to local measured statistics with grouped reasoning-tier selection, a dual-handle date range slider, and consistent deduplication/missing-speed buckets matching the local ledger.
-- Moved Plan Settings into a dedicated subtab in Profile Home, fixed 3D region/currency wheel filtering and drag-out dismissal, resolved account-scoped ledger selection when switching accounts, and distinguished paid vs. Free accounts with the Google color avatar ring.
-- Unified metallic tier badges across the bottom-left sidebar, Accounts Settings header, account rows, and Profile Home with white text in dark theme and dark text in light theme, plus cross-account email conflict guards to prevent stale tier bleed during account switches.
+- Rebuilt typing prediction soft glow and 1px parallel hairline rays with improved light-theme Google four-color visibility and full-page settings/plugins bleed protection.
+- Added sticky live preview cards to Dynamic Background and Typing Prediction FX settings and aligned light-theme preview card surface tokens for crisp header contrast.
+- Smoothed Model Comparison dual-handle date sliders and preset switching, removed stray click focus rings, moved the 14-perspective Deep Dive Lab to the top, and refined empty-state wording.
 
-### Settings, Session Actions & Account Workflows
+### macOS Compatibility, No-TUN & Account Switching Fixes
 
-- Added the cross-project Personal Reply Instructions editor in General Settings with 20-language localization, plugin-gate cleanup, safe cancel/clear semantics, and draft/selection preservation across conflicts and language switches ([PR #199](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/199)).
-- Addressed unrecoverable quick-switches for auto-detected accounts missing a backed-up `refreshToken` by hydrating matching credentials, guarding unrecoverable switches with confirmation, showing Missing Auth / Unbacked Credential badges with inline re-authorization buttons in the quick-switch menu, and writing token-free sanitized diagnostics to `oauth_diagnostics.jsonl` ([Issue #201](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/201)).
-- Added sidebar session status icons and filter bar, quick-pin action, Markdown/self-contained HTML session export, right-pane session details, context-menu file reveal, and an inline typing predictor engine with renamed beam palettes.
-- Added multi-target auto-switch policies, anti-rollback version guards, restart controls, managed native Plugins registration with unified enable/disable gating, the updated 512px light `AGY-Context` plugin icon, and a fix in `scripts/package-release.js` preventing binary PNG assets from being corrupted by UTF-8 line-ending conversion.
-- Refreshed README documentation across 20 languages with animated WebP previews and documented Windows live-only mount verification boundaries.
+- Replaced 7 undefined `callLiveHttpRoute` calls in the renderer with `postLiveHttpEndpoint` and aligned `live-host.js` route allowlists, restoring light-theme host sync, Markdown/HTML session export, Finder file reveal, and host-guard queries in live mode.
+- Fixed `--force-mac-asar` install and restore `codesign` verification failures caused by sealing `app.asar.lock` inside `.app/Contents/Resources/` by moving lock and temporary files outside the app bundle.
+- Fixed live-host same-PID 120s false account-switch rollback, split active badges, and misleading verified-done modal headers when manual restart is required. Added multi-path `state.vscdb` probing for macOS `2.38.0`.
+- Restored macOS No-TUN live toggle feedback and `Antigravity (No-TUN).app` generation via `proxy:launcher`, restored Dock-pinnable `launcher:install` / `status` / `remove` / `run` commands, added `launchd bootout` wait and `EIO` retry in `autostart`, added missing-CDP hints in `watch --persistent`, added `~/.local/bin/node` fallback, deduplicated `#ag-sidebar-insights-btn`, and localized `install-cli` terminal hints by platform.
+
+### Mainline Integration & Contributors
+
+- Preserved `origin/main` updates including PR #199 cross-project personal reply instructions, PR #200 tightened dark composer halo, and 20-language README promo asset links.
+- Thanks to [@NUTTCHGROUP](https://github.com/NUTTCHGROUP) (`GigabyteZhang`) for [PR #199](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/199) and [PR #200](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/200).
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and the antigravity-cn-community contributors.
 
 ### Verification Scope
 
-- **Windows**: Full test suite, UI polish verification, 6-platform local packaging, and daily client installation were verified on Windows 11 (Antigravity `2.38.0`). PR #199 cross-project writes and Issue #201 account-switch / missing-credential flows were verified in isolated storage without touching live OAuth sessions.
-- **macOS**: Physical macOS (Apple Silicon / Intel) verification against the published GitHub Release archives will run immediately after release publication.
-
-### Contributors
-
-- Thanks to [@NUTTCHGROUP](https://github.com/NUTTCHGROUP) (Git author `GigabyteZhang`) for cross-project personal reply instructions and dark-mode composer halo refinement ([PR #199](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/199) · [PR #200](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/200)).
-- Thanks to [@larva2333](https://github.com/larva2333) for reporting and diagnosing the auto-detected account quick-switch credential gap ([Issue #201](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/201)).
-- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and the antigravity-cn-community contributors.
+- **Windows**: Opening matrix, full-window thinking aurora, composer band fix, typing prediction glow, model comparison, 20-locale checks, full test suite, and 6-platform local packaging were verified on Windows 11 (Antigravity `2.38.0`).
+- **macOS**: All macOS fixes were verified on physical macOS 27.2.1 (`arm64`, Antigravity `2.38.0`) against the `v1.0.2` verified baseline and `v1.0.3` RC archive, with follow-up verification scheduled against the published `v1.0.3` Release assets.
 
 </details>

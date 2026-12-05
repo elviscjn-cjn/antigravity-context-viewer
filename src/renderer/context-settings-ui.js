@@ -288,6 +288,8 @@ const {
 :host([data-theme="dark"]),
 :host([data-panel-tone="dark"]) {
   --ag-ns-bg-content: var(--background, #181818);
+  --ag-ns-surface: var(--background, #181818);
+  --ag-ns-surface-subtle: var(--secondary, rgba(255, 255, 255, 0.06));
   --ag-ns-bg-card: transparent;
   --ag-ns-bg-card-subtle: rgba(255, 255, 255, 0.02);
   --ag-ns-bg-inset: rgba(255, 255, 255, 0.035);
@@ -330,6 +332,8 @@ const {
 :host([data-theme="light"]),
 :host([data-panel-tone="light"]) {
   --ag-ns-bg-content: var(--background, #FFFFFF);
+  --ag-ns-surface: var(--background, #FFFFFF);
+  --ag-ns-surface-subtle: var(--secondary, #EFEFEF);
   --ag-ns-bg-card: transparent;
   --ag-ns-bg-card-subtle: rgba(0, 0, 0, 0.015);
   --ag-ns-bg-inset: rgba(0, 0, 0, 0.03);

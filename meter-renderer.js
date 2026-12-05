@@ -1,6 +1,6 @@
 (function () {
-  const METER_VERSION = '1.0.2';
-  const METER_DISPLAY_VERSION = '1.0.2';
+  const METER_VERSION = '1.0.3';
+  const METER_DISPLAY_VERSION = '1.0.3';
 
   'use strict';
   const __hasCustomHostTransport = typeof globalThis !== 'undefined'
@@ -21649,7 +21649,7 @@
         aria-label="Antigravity Context Meter" data-i18n-aria="panel.ctx.fullName">💬 当前会话上下文</span>
     </div>
     <div class="panel-header-actions ctx-header-actions">
-      <span id="v" class="panel-version-text">1.0.2</span>
+      <span id="v" class="panel-version-text">1.0.3</span>
       <button id="btn-github-repo" class="panel-icon-btn" type="button" aria-label="打开 GitHub 仓库"
         data-i18n-aria="header.github.aria" title="打开 GitHub 仓库" data-i18n-title="header.github.aria">
         <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor">
@@ -24013,7 +24013,7 @@
         data-i18n="tokens.title">本机已记录用量</span>
     </div>
     <div class="panel-header-actions">
-      <span id="v-tokens" class="panel-version-text">1.0.2</span>
+      <span id="v-tokens" class="panel-version-text">1.0.3</span>
       <button id="close-tokens" class="panel-icon-btn" type="button" aria-label="收起详情"
         data-i18n-aria="header.close.aria">×</button>
     </div>
@@ -25281,7 +25281,7 @@
     <div style="display:flex;align-items:center;gap:6px">
       <span id="up-pop-title" style="font-weight:600;font-size:12px;color:var(--ag-text-primary)"
         data-i18n="update.title">🚀 检查更新</span>
-      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">1.0.2</span>
+      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">1.0.3</span>
     </div>
     <button id="btn-close-update-pop" class="panel-icon-btn" type="button"
       style="padding:1px 5px;font-size:13px">×</button>
@@ -91719,6 +91719,8 @@ const {
 :host([data-theme="dark"]),
 :host([data-panel-tone="dark"]) {
   --ag-ns-bg-content: var(--background, #181818);
+  --ag-ns-surface: var(--background, #181818);
+  --ag-ns-surface-subtle: var(--secondary, rgba(255, 255, 255, 0.06));
   --ag-ns-bg-card: transparent;
   --ag-ns-bg-card-subtle: rgba(255, 255, 255, 0.02);
   --ag-ns-bg-inset: rgba(255, 255, 255, 0.035);
@@ -91761,6 +91763,8 @@ const {
 :host([data-theme="light"]),
 :host([data-panel-tone="light"]) {
   --ag-ns-bg-content: var(--background, #FFFFFF);
+  --ag-ns-surface: var(--background, #FFFFFF);
+  --ag-ns-surface-subtle: var(--secondary, #EFEFEF);
   --ag-ns-bg-card: transparent;
   --ag-ns-bg-card-subtle: rgba(0, 0, 0, 0.015);
   --ag-ns-bg-inset: rgba(0, 0, 0, 0.03);
@@ -111574,9 +111578,9 @@ function createHostSettingsController(deps = {}) {
   margin: 4px 0 12px;
   padding: 10px 12px 12px;
   border-radius: 12px;
-  border: 1px solid var(--ag-ns-border, rgba(128, 134, 148, 0.22));
-  background: var(--ag-ns-surface, rgba(28, 30, 36, 0.94));
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.16);
+  border: 1px solid var(--ag-ns-border-card, rgba(128, 134, 148, 0.22));
+  background: var(--ag-ns-bg-content, rgba(28, 30, 36, 0.94));
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.14);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
@@ -111604,8 +111608,8 @@ function createHostSettingsController(deps = {}) {
   align-items: center;
   padding: 2px;
   border-radius: 8px;
-  background: var(--ag-ns-surface-subtle, rgba(127, 134, 148, 0.14));
-  border: 1px solid var(--ag-ns-border, rgba(127, 134, 148, 0.16));
+  background: var(--ag-ns-bg-seg-track, rgba(127, 134, 148, 0.14));
+  border: 1px solid var(--ag-ns-border-control, rgba(127, 134, 148, 0.16));
   gap: 2px;
 }
 .ag-tfx-pv-btn {
@@ -111627,7 +111631,7 @@ function createHostSettingsController(deps = {}) {
   color: var(--ag-ns-text-primary);
 }
 .ag-tfx-pv-btn.is-active {
-  background: var(--ag-ns-surface, rgba(255, 255, 255, 0.14));
+  background: var(--ag-ns-bg-seg-active, rgba(255, 255, 255, 0.14));
   color: var(--ag-ns-text-primary);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
 }
@@ -117913,9 +117917,9 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
   margin: 4px 0 12px;
   padding: 10px 12px 12px;
   border-radius: 12px;
-  border: 1px solid var(--ag-ns-border, rgba(128, 134, 148, 0.22));
-  background: var(--ag-ns-surface, rgba(28, 30, 36, 0.94));
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.16);
+  border: 1px solid var(--ag-ns-border-card, rgba(128, 134, 148, 0.22));
+  background: var(--ag-ns-bg-content, rgba(28, 30, 36, 0.94));
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.14);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
@@ -117943,8 +117947,8 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
   align-items: center;
   padding: 2px;
   border-radius: 8px;
-  background: var(--ag-ns-surface-subtle, rgba(127, 134, 148, 0.14));
-  border: 1px solid var(--ag-ns-border, rgba(127, 134, 148, 0.16));
+  background: var(--ag-ns-bg-seg-track, rgba(127, 134, 148, 0.14));
+  border: 1px solid var(--ag-ns-border-control, rgba(127, 134, 148, 0.16));
   gap: 2px;
 }
 .ag-dbg-pv-btn {
@@ -117966,7 +117970,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
   color: var(--ag-ns-text-primary);
 }
 .ag-dbg-pv-btn.is-active {
-  background: var(--ag-ns-surface, rgba(255, 255, 255, 0.14));
+  background: var(--ag-ns-bg-seg-active, rgba(255, 255, 255, 0.14));
   color: var(--ag-ns-text-primary);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
 }
@@ -193767,7 +193771,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: '727c166dbb95db7a',
+    buildId: '6bc56183c493314e',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

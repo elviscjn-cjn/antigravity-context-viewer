@@ -3932,9 +3932,9 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
   margin: 4px 0 12px;
   padding: 10px 12px 12px;
   border-radius: 12px;
-  border: 1px solid var(--ag-ns-border, rgba(128, 134, 148, 0.22));
-  background: var(--ag-ns-surface, rgba(28, 30, 36, 0.94));
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.16);
+  border: 1px solid var(--ag-ns-border-card, rgba(128, 134, 148, 0.22));
+  background: var(--ag-ns-bg-content, rgba(28, 30, 36, 0.94));
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.14);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
@@ -3962,8 +3962,8 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
   align-items: center;
   padding: 2px;
   border-radius: 8px;
-  background: var(--ag-ns-surface-subtle, rgba(127, 134, 148, 0.14));
-  border: 1px solid var(--ag-ns-border, rgba(127, 134, 148, 0.16));
+  background: var(--ag-ns-bg-seg-track, rgba(127, 134, 148, 0.14));
+  border: 1px solid var(--ag-ns-border-control, rgba(127, 134, 148, 0.16));
   gap: 2px;
 }
 .ag-dbg-pv-btn {
@@ -3985,7 +3985,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
   color: var(--ag-ns-text-primary);
 }
 .ag-dbg-pv-btn.is-active {
-  background: var(--ag-ns-surface, rgba(255, 255, 255, 0.14));
+  background: var(--ag-ns-bg-seg-active, rgba(255, 255, 255, 0.14));
   color: var(--ag-ns-text-primary);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
 }
