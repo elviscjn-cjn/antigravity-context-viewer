@@ -3994,5 +3994,8 @@
   "personalInstructions.tooLong": "Hướng dẫn quá dài. Hãy rút ngắn và lưu lại.",
   "personalInstructions.conflict": "Tệp quy tắc đã bị thay đổi. Hãy sao chép bản nháp, hủy và mở lại.",
   "personalInstructions.unavailable": "Không thể truy cập tệp hướng dẫn. Vui lòng thử lại.",
-  "personalInstructions.cleared": "Đã xóa"
+  "personalInstructions.cleared": "Đã xóa",
+  "sidebarAccount.missingAuthBadge": "Thiếu ủy quyền",
+  "sidebarAccount.activeNoBackupBadge": "Chưa sao lưu",
+  "sidebarAccount.confirmSwitchWithoutBackup": "Vẫn chuyển"
 }

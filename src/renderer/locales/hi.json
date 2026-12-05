@@ -3994,5 +3994,8 @@
   "personalInstructions.tooLong": "ये निर्देश बहुत लंबे हैं। इन्हें छोटा करें और फिर से सहेजें।",
   "personalInstructions.conflict": "नियम फ़ाइल बदल गई है। अपना ड्राफ्ट कॉपी करें, रद्द करें और फिर से खोलें।",
   "personalInstructions.unavailable": "निर्देश फ़ाइल तक पहुँच नहीं हो सकी। कृपया पुनः प्रयास करें।",
-  "personalInstructions.cleared": "साफ़ किया गया"
+  "personalInstructions.cleared": "साफ़ किया गया",
+  "sidebarAccount.missingAuthBadge": "प्राधिकरण आवश्यक",
+  "sidebarAccount.activeNoBackupBadge": "बैकअप नहीं",
+  "sidebarAccount.confirmSwitchWithoutBackup": "फिर भी बदलें"
 }

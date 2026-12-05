@@ -3994,5 +3994,8 @@
   "personalInstructions.tooLong": "Deze instructies zijn te lang. Kort ze in en sla opnieuw op.",
   "personalInstructions.conflict": "Het regelbestand is gewijzigd. Kopieer uw concept, annuleer en open opnieuw.",
   "personalInstructions.unavailable": "Geen toegang tot het instructiebestand. Probeer het opnieuw.",
-  "personalInstructions.cleared": "Gewist"
+  "personalInstructions.cleared": "Gewist",
+  "sidebarAccount.missingAuthBadge": "Auth ontbreekt",
+  "sidebarAccount.activeNoBackupBadge": "Niet geback-upt",
+  "sidebarAccount.confirmSwitchWithoutBackup": "Toch wisselen"
 }

@@ -3994,5 +3994,8 @@
   "personalInstructions.tooLong": "指示が長すぎます。短くしてから再度保存してください。",
   "personalInstructions.conflict": "ルールファイルが外部で変更されました。下書きをコピーし、キャンセル後に開き直してください。",
   "personalInstructions.unavailable": "指示ファイルにアクセスできませんでした。もう一度お試しください。",
-  "personalInstructions.cleared": "クリアしました"
+  "personalInstructions.cleared": "クリアしました",
+  "sidebarAccount.missingAuthBadge": "認証不足",
+  "sidebarAccount.activeNoBackupBadge": "資格情報未保存",
+  "sidebarAccount.confirmSwitchWithoutBackup": "このまま切替"
 }

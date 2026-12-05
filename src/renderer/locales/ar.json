@@ -3994,5 +3994,8 @@
   "personalInstructions.tooLong": "التعليمات طويلة جداً. يرجى اختصارها ثم الحفظ مجدداً.",
   "personalInstructions.conflict": "تم تعديل ملف القواعد. انسخ المسودة ثم ألغِ وأعد فتح المحرر.",
   "personalInstructions.unavailable": "تعذر الوصول إلى ملف التعليمات. يرجى المحاولة مجدداً.",
-  "personalInstructions.cleared": "تم المسح"
+  "personalInstructions.cleared": "تم المسح",
+  "sidebarAccount.missingAuthBadge": "ينقص التفويض",
+  "sidebarAccount.activeNoBackupBadge": "غير محفوظ",
+  "sidebarAccount.confirmSwitchWithoutBackup": "التبديل على أي حال"
 }

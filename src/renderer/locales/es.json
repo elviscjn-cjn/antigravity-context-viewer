@@ -3994,5 +3994,8 @@
   "personalInstructions.tooLong": "Las instrucciones son demasiado largas. Acórtalas y vuelve a guardar.",
   "personalInstructions.conflict": "El archivo de reglas ha cambiado. Copia tu borrador, cancela y vuelve a abrir el editor.",
   "personalInstructions.unavailable": "No se pudo acceder al archivo de instrucciones. Inténtalo de nuevo.",
-  "personalInstructions.cleared": "Borrado"
+  "personalInstructions.cleared": "Borrado",
+  "sidebarAccount.missingAuthBadge": "Sin autorización",
+  "sidebarAccount.activeNoBackupBadge": "Sin respaldo",
+  "sidebarAccount.confirmSwitchWithoutBackup": "Cambiar igual"
 }

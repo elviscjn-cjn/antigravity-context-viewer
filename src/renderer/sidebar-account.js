@@ -57,6 +57,7 @@ function createSidebarAccountController(deps = {}) {
   let lastActionFeedback = '';
   let lastActionTone = 'idle';
   let lastActionFeedbackAction = null;
+  let lastActionFeedbackSecondary = null;
   let lastRenderSig = '';
   let lastListSig = '';
   let lastActiveAccountId = null;
@@ -1430,6 +1431,45 @@ ${sharedTierBadgeCss}
 }
 .sa-opt-qtext[data-tone="danger"] { color: var(--sa-danger); }
 .sa-opt-qtext[data-tone="warn"] { color: var(--sa-warn); }
+.sa-opt-auth-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  color: var(--sa-warn);
+  background: color-mix(in srgb, var(--sa-warn) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sa-warn) 34%, transparent);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.sa-opt-reauth-inline {
+  appearance: none;
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--sa-accent-text) 38%, transparent);
+  background: color-mix(in srgb, var(--sa-accent-text) 12%, transparent);
+  color: var(--sa-accent-text);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.sa-opt-reauth-inline:hover {
+  background: color-mix(in srgb, var(--sa-accent-text) 22%, transparent);
+}
+.sa-feedback-actions-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .sa-opt-check {
   width: 16px;
   height: 16px;
@@ -1720,7 +1760,10 @@ ${sharedTierBadgeCss}
     </div>
     <div id="ag-sa-feedback" class="sa-feedback" role="status" aria-live="polite" hidden>
       <span id="ag-sa-feedback-text" class="sa-feedback-text"></span>
-      <button id="ag-sa-feedback-action" class="sa-feedback-action" type="button" hidden></button>
+      <div class="sa-feedback-actions-row">
+        <button id="ag-sa-feedback-action" class="sa-feedback-action" type="button" hidden></button>
+        <button id="ag-sa-feedback-action-secondary" class="sa-feedback-action" type="button" hidden></button>
+      </div>
     </div>
     <div class="sa-divider"></div>
     <div id="ag-sa-footer" class="sa-footer">
@@ -1987,11 +2030,14 @@ ${sharedTierBadgeCss}
     }
   }
 
-  function setFeedback(text, tone = 'idle', action = null) {
+  function setFeedback(text, tone = 'idle', action = null, secondaryAction = null) {
     lastActionFeedback = String(text || '');
     lastActionTone = tone || 'idle';
     lastActionFeedbackAction = (action && typeof action.onClick === 'function' && action.label)
       ? { label: String(action.label), onClick: action.onClick }
+      : null;
+    lastActionFeedbackSecondary = (secondaryAction && typeof secondaryAction.onClick === 'function' && secondaryAction.label)
+      ? { label: String(secondaryAction.label), onClick: secondaryAction.onClick }
       : null;
     render(true);
   }
@@ -2357,7 +2403,7 @@ ${sharedTierBadgeCss}
     }
   }
 
-  async function executeDirectSwitch(acc) {
+  async function executeDirectSwitch(acc, switchOpts = {}) {
     if (!acc || !acc.email || typeof onSwitchAccount !== 'function') return;
     const targetEmail = String(acc.email).trim();
     if (!targetEmail) return;
@@ -2368,9 +2414,30 @@ ${sharedTierBadgeCss}
     switchingEmail = targetEmail.toLowerCase();
     setFeedback(t('sidebarAccount.switchingWait'), 'idle');
     try {
-      const res = await onSwitchAccount(targetEmail);
+      const res = await onSwitchAccount(targetEmail, switchOpts);
       if (res?.cancelled) {
         setFeedback('', 'idle');
+      } else if (res?.requiresConfirm && res?.reason === 'active_account_missing_credential') {
+        const reauthAction = typeof onAddAccount === 'function'
+          ? {
+              label: t('accounts.reauthOAuthBtn'),
+              onClick: () => {
+                void runAddOrReauthAction();
+              }
+            }
+          : null;
+        const confirmSwitchAction = {
+          label: t('sidebarAccount.confirmSwitchWithoutBackup') || t('sidebarAccount.switchConfirmBtn'),
+          onClick: () => {
+            void executeDirectSwitch(acc, { confirmSwitchWithoutBackup: true });
+          }
+        };
+        setFeedback(
+          res.error || t('accounts.missingCredential'),
+          'error',
+          reauthAction || confirmSwitchAction,
+          reauthAction ? confirmSwitchAction : null
+        );
       } else if (res?.pendingRestart || res?.restartPending) {
         setFeedback(res.message || res.error || t('accountsPage.switchOverlayManual'), 'idle');
         setTimeout(() => { if (!disposed && menuOpen) closeMenu(false); }, 650);
@@ -2698,6 +2765,19 @@ ${sharedTierBadgeCss}
               applySidebarPlanBadge(pb, pInfo, matPrefs);
               top.appendChild(pb);
             }
+            const missingCred = !acc.hasRefreshToken;
+            const needsReauthBadge = Boolean(!acc.suspended && (acc.authInvalid || missingCred));
+            if (needsReauthBadge) {
+              const authTag = doc.createElement('span');
+              authTag.className = 'sa-opt-auth-tag';
+              authTag.setAttribute('data-sa-auth-state', acc.authInvalid ? 'auth_invalid' : (acc.isActive ? 'active_no_backup' : 'missing_auth'));
+              authTag.textContent = acc.authInvalid
+                ? t('accounts.reauthRequired')
+                : (acc.isActive
+                  ? (t('sidebarAccount.activeNoBackupBadge') || '未备份凭据')
+                  : (t('sidebarAccount.missingAuthBadge') || '缺少授权'));
+              top.appendChild(authTag);
+            }
 
             const em = doc.createElement('span');
             em.className = 'sa-opt-email';
@@ -2721,6 +2801,26 @@ ${sharedTierBadgeCss}
             qTxt.setAttribute('data-tone', qInfo.tone);
             qTxt.textContent = qInfo.text;
             qRow.appendChild(qTxt);
+            if (needsReauthBadge && !acc.isActive && typeof onAddAccount === 'function') {
+              const reauthInline = doc.createElement('span');
+              reauthInline.className = 'sa-opt-reauth-inline';
+              reauthInline.setAttribute('role', 'button');
+              reauthInline.setAttribute('tabindex', '0');
+              reauthInline.setAttribute('data-sa-reauth-btn', 'true');
+              reauthInline.textContent = t('accounts.reauthOAuthBtn');
+              reauthInline.addEventListener('click', (ev) => {
+                ev?.stopPropagation?.();
+                void runAddOrReauthAction();
+              });
+              reauthInline.addEventListener('keydown', (ev) => {
+                if (ev?.key === 'Enter' || ev?.key === ' ') {
+                  ev.preventDefault?.();
+                  ev.stopPropagation?.();
+                  void runAddOrReauthAction();
+                }
+              });
+              qRow.appendChild(reauthInline);
+            }
 
             info.appendChild(top);
             info.appendChild(em);
@@ -2769,9 +2869,11 @@ ${sharedTierBadgeCss}
       const text = lastActionFeedback || st.feedback || '';
       const tone = lastActionFeedback ? lastActionTone : (st.feedbackTone === 'error' ? 'error' : (st.feedbackTone === 'success' ? 'ok' : 'idle'));
       const act = lastActionFeedback ? lastActionFeedbackAction : null;
+      const actSec = lastActionFeedback ? lastActionFeedbackSecondary : null;
       fbEl.hidden = !text;
       const fbTextEl = getPopEl('ag-sa-feedback-text');
       const fbActEl = getPopEl('ag-sa-feedback-action');
+      const fbActSecEl = getPopEl('ag-sa-feedback-action-secondary');
       if (fbTextEl) {
         fbTextEl.textContent = text;
       } else {
@@ -2784,6 +2886,16 @@ ${sharedTierBadgeCss}
           ? (ev) => {
               ev?.stopPropagation?.();
               act.onClick();
+            }
+          : null;
+      }
+      if (fbActSecEl) {
+        fbActSecEl.hidden = !(text && actSec);
+        fbActSecEl.textContent = (text && actSec) ? actSec.label : '';
+        fbActSecEl.onclick = (text && actSec)
+          ? (ev) => {
+              ev?.stopPropagation?.();
+              actSec.onClick();
             }
           : null;
       }

@@ -3994,5 +3994,8 @@
   "personalInstructions.tooLong": "Bu talimatlar çok uzun. Kısaltıp tekrar kaydedin.",
   "personalInstructions.conflict": "Kural dosyası değiştirilmiş. Taslağınızı kopyalayın, iptal edin ve yeniden açın.",
   "personalInstructions.unavailable": "Talimat dosyasına erişilemedi. Lütfen tekrar deneyin.",
-  "personalInstructions.cleared": "Temizlendi"
+  "personalInstructions.cleared": "Temizlendi",
+  "sidebarAccount.missingAuthBadge": "Yetki eksik",
+  "sidebarAccount.activeNoBackupBadge": "Yedeklenmedi",
+  "sidebarAccount.confirmSwitchWithoutBackup": "Yine de değiştir"
 }

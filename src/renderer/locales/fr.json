@@ -3994,5 +3994,8 @@
   "personalInstructions.tooLong": "Ces instructions sont trop longues. Raccourcissez-les puis réessayez.",
   "personalInstructions.conflict": "Le fichier de règles a été modifié. Copiez votre brouillon, annulez et rouvrez.",
   "personalInstructions.unavailable": "Impossible d’accéder au fichier d’instructions. Veuillez réessayer.",
-  "personalInstructions.cleared": "Effacé"
+  "personalInstructions.cleared": "Effacé",
+  "sidebarAccount.missingAuthBadge": "Autorisation manquante",
+  "sidebarAccount.activeNoBackupBadge": "Non sauvegardé",
+  "sidebarAccount.confirmSwitchWithoutBackup": "Changer quand même"
 }

@@ -3994,5 +3994,8 @@
   "personalInstructions.tooLong": "Te instrukcje są zbyt długie. Skróć je i zapisz ponownie.",
   "personalInstructions.conflict": "Plik reguł został zmieniony. Skopiuj szkic, anuluj i otwórz ponownie.",
   "personalInstructions.unavailable": "Nie można uzyskać dostępu do pliku instrukcji. Spróbuj ponownie.",
-  "personalInstructions.cleared": "Wyczyszczono"
+  "personalInstructions.cleared": "Wyczyszczono",
+  "sidebarAccount.missingAuthBadge": "Brak autoryzacji",
+  "sidebarAccount.activeNoBackupBadge": "Brak kopii",
+  "sidebarAccount.confirmSwitchWithoutBackup": "Przełącz mimo to"
 }

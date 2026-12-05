@@ -3994,5 +3994,8 @@
   "personalInstructions.tooLong": "Instruksi terlalu panjang. Persingkat lalu simpan kembali.",
   "personalInstructions.conflict": "File aturan telah berubah. Salin draf Anda, batalkan, lalu buka ulang.",
   "personalInstructions.unavailable": "Tidak dapat mengakses file instruksi. Silakan coba lagi.",
-  "personalInstructions.cleared": "Dihapus"
+  "personalInstructions.cleared": "Dihapus",
+  "sidebarAccount.missingAuthBadge": "Otorisasi kurang",
+  "sidebarAccount.activeNoBackupBadge": "Belum dicadangkan",
+  "sidebarAccount.confirmSwitchWithoutBackup": "Tetap beralih"
 }

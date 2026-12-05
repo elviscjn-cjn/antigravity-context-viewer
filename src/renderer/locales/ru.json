@@ -3994,5 +3994,8 @@
   "personalInstructions.tooLong": "Инструкции слишком длинные. Сократите их и сохраните снова.",
   "personalInstructions.conflict": "Файл правил был изменён. Скопируйте черновик, отмените и откройте снова.",
   "personalInstructions.unavailable": "Не удалось получить доступ к файлу инструкций. Попробуйте ещё раз.",
-  "personalInstructions.cleared": "Очищено"
+  "personalInstructions.cleared": "Очищено",
+  "sidebarAccount.missingAuthBadge": "Нет авторизации",
+  "sidebarAccount.activeNoBackupBadge": "Нет резервной копии",
+  "sidebarAccount.confirmSwitchWithoutBackup": "Всё равно переключить"
 }

@@ -3994,5 +3994,8 @@
   "personalInstructions.tooLong": "คำสั่งยาวเกินไป โปรดย่อให้สั้นลงแล้วบันทึกอีกครั้ง",
   "personalInstructions.conflict": "ไฟล์กฎมีการเปลี่ยนแปลง โปรดคัดลอกร่าง ยกเลิก แล้วเปิดใหม่",
   "personalInstructions.unavailable": "ไม่สามารถเข้าถึงไฟล์คำสั่งได้ โปรดลองอีกครั้ง",
-  "personalInstructions.cleared": "ล้างแล้ว"
+  "personalInstructions.cleared": "ล้างแล้ว",
+  "sidebarAccount.missingAuthBadge": "ขาดการอนุญาต",
+  "sidebarAccount.activeNoBackupBadge": "ยังไม่ได้สำรอง",
+  "sidebarAccount.confirmSwitchWithoutBackup": "สลับต่อไป"
 }

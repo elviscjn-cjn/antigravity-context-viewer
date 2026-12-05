@@ -3600,6 +3600,10 @@ function createAccountsManager(options = {}) {
             });
             dirty = true;
           }
+          // Issue #201：自动探测录入或活跃同步时，若当前账号仍缺少 refreshToken，尝试从本机客户端凭据安全补存（严格同源邮箱校验）
+          if (tryHydrateActiveAccountCredentialFromClient(store, resolved, null, 'detect_active').hydrated) {
+            dirty = true;
+          }
         }
         if (hostEmail || dbEmail) {
           const nowMs = Date.now();
@@ -5219,6 +5223,8 @@ function createAccountsManager(options = {}) {
           credential: {}
         });
       }
+      // Issue #201：同步宿主活跃账号配额时若该账号缺少可切换凭据，安全尝试从客户端同源凭据补存
+      tryHydrateActiveAccountCredentialFromClient(store, clean, null, 'sync_active_quota');
       const prevSnap = rec.quotaSnapshot || null;
       const prevAtMs = rec.lastQuotaUpdatedAtMs || null;
       recordQuotaComparisonSample(store, clean, prevSnap, prevAtMs, hostQuotaResult.snapshot, nowMs, {
@@ -5508,48 +5514,155 @@ function createAccountsManager(options = {}) {
     return null;
   }
 
+  /**
+   * 尝试为指定活跃账号从本机客户端凭据中提取并补存 refreshToken。
+   * 严格走 extractCredentialFromSnapshot 同源邮箱核验，绝不跨号串存；记录脱敏诊断（不含令牌）。
+   */
+  function tryHydrateActiveAccountCredentialFromClient(store, email, existingSnap = null, stage = 'auto_detect') {
+    const clean = normalizeEmail(email || '');
+    if (!store || !clean) return { hydrated: false, reason: 'invalid_email' };
+    const rec = store.accounts?.[clean];
+    if (!rec) return { hydrated: false, reason: 'account_not_found' };
+    if (rec.credential?.refreshToken) return { hydrated: false, alreadyHasToken: true };
+    try {
+      const snap = existingSnap || (typeof credStore?.captureSnapshot === 'function' ? credStore.captureSnapshot() : null);
+      if (!snap) return { hydrated: false, reason: 'snapshot_unavailable' };
+      const preserved = extractCredentialFromSnapshot(snap, clean);
+      if (!preserved?.refreshToken || preserved.email !== clean) {
+        return { hydrated: false, reason: 'no_verified_same_source_token' };
+      }
+      rec.credential = {
+        accessToken: preserved.accessToken || rec.credential?.accessToken || '',
+        refreshToken: preserved.refreshToken,
+        expiresAt: preserved.expiresAt || rec.credential?.expiresAt || null,
+        idToken: preserved.idToken || rec.credential?.idToken || ''
+      };
+      if (!rec.oauthClientKey) rec.oauthClientKey = 'antigravity_default';
+      rec.authInvalid = false;
+      rec.authError = null;
+      recordDiag(store, {
+        action: 'account_credential_sync',
+        stage: `${stage}_credential_hydrated`,
+        errorCode: null,
+        ok: true,
+        message: `${maskEmail(clean)} 已从本机客户端同源凭据 (${preserved.source}) 自动补存可切换授权`
+      });
+      return { hydrated: true, source: preserved.source };
+    } catch {
+      return { hydrated: false, reason: 'hydrate_error' };
+    }
+  }
+
+  /**
+   * 统一记录切号前置校验及中断失败的脱敏诊断（写 oauth_diagnostics.jsonl + store.lastDiagnostics + autoSwitchStatus.lastError），
+   * 严禁出现任何明文令牌。
+   */
+  function recordSwitchDiagnostic(storeRef, {
+    stage = 'preflight',
+    reason = 'switch_failed',
+    error = '',
+    trigger = 'manual',
+    fromEmail = '',
+    targetEmail = '',
+    ok = false,
+    atMs = Date.now(),
+    persistLastError = true
+  } = {}) {
+    try {
+      const st = storeRef || loadStore();
+      const fromDisp = fromEmail ? maskEmail(fromEmail) : 'none';
+      const toDisp = targetEmail ? maskEmail(targetEmail) : 'unknown';
+      const msg = `[${trigger}] ${fromDisp} -> ${toDisp} | ${reason}: ${error || reason}`;
+      const entry = recordDiag(st, {
+        at: new Date(atMs).toISOString(),
+        action: 'account_switch',
+        stage: String(stage || 'preflight'),
+        errorCode: String(reason || 'switch_failed'),
+        ok: Boolean(ok),
+        message: msg
+      });
+      if (!ok && persistLastError && st && st.autoSwitchStatus && !st.autoSwitchStatus.lastResult?.restartPending) {
+        st.autoSwitchStatus.lastError = sanitizeDiagnosticErrorText(error || reason).slice(0, 300);
+        saveStore(st);
+      } else if (st && storeRef) {
+        saveStore(st);
+      }
+      return entry;
+    } catch {
+      return null;
+    }
+  }
+
   // =========================================================================
   // 真实客户端切号执行引擎 + 生效校验 + 失败回滚
   // =========================================================================
 
   async function switchActiveAccount(targetEmail, opts = {}) {
+    const triggerMode = String(opts.trigger || 'manual');
     const cleanTarget = normalizeEmail(targetEmail);
-    if (!cleanTarget) return { ok: false, error: '目标账号邮箱无效' };
-    if (inFlightSwitch) return { ok: false, error: '已有切号任务正在执行，请勿并发触发', busy: true };
+    if (!cleanTarget) {
+      const errMsg = '目标账号邮箱无效';
+      const diag = recordSwitchDiagnostic(null, { stage: 'preflight_validate', reason: 'invalid_target_email', error: errMsg, trigger: triggerMode });
+      return { ok: false, reason: 'invalid_target_email', error: errMsg, diagnostic: diag };
+    }
+    if (inFlightSwitch) {
+      const errMsg = '已有切号任务正在执行，请勿并发触发';
+      const diag = recordSwitchDiagnostic(null, { stage: 'preflight_concurrency', reason: 'concurrent_in_flight', error: errMsg, trigger: triggerMode, targetEmail: cleanTarget });
+      return { ok: false, reason: 'concurrent_in_flight', error: errMsg, busy: true, diagnostic: diag };
+    }
 
     const execSwitch = async () => {
       const callNowMs = Number.isFinite(Number(opts.nowMs)) ? Number(opts.nowMs) : Date.now();
       const store = loadStore();
+      const currentActive = store.activeAccountEmail || '';
       const targetRec = store.accounts[cleanTarget];
       const pending = store.autoSwitchStatus.lastResult;
       if (pending?.restartPending && !pending?.manualRestartRequired && callNowMs - pending.atMs < 120000) {
-        return { ok: false, busy: true, error: '正在等待客户端重启后验证账号切换' };
+        const errMsg = '正在等待客户端重启后验证账号切换';
+        const diag = recordSwitchDiagnostic(store, { stage: 'preflight_restart_pending', reason: 'restart_pending', error: errMsg, trigger: triggerMode, fromEmail: currentActive, targetEmail: cleanTarget, atMs: callNowMs, persistLastError: false });
+        return { ok: false, busy: true, reason: 'restart_pending', error: errMsg, diagnostic: diag };
       }
-      if (!targetRec) return { ok: false, error: `未在多账号列表中找到 ${cleanTarget}` };
+      if (!targetRec) {
+        const errMsg = `未在多账号列表中找到 ${cleanTarget}`;
+        const diag = recordSwitchDiagnostic(store, { stage: 'preflight_target', reason: 'account_not_found', error: errMsg, trigger: triggerMode, fromEmail: currentActive, targetEmail: cleanTarget, atMs: callNowMs });
+        return { ok: false, reason: 'account_not_found', error: errMsg, diagnostic: diag };
+      }
       if (targetRec.suspended) {
+        const errMsg = `${maskEmail(cleanTarget)} 已被标记停用，请先前往官方支持页核实账号状态`;
+        const diag = recordSwitchDiagnostic(store, { stage: 'preflight_target', reason: 'account_suspended', error: errMsg, trigger: triggerMode, fromEmail: currentActive, targetEmail: cleanTarget, atMs: callNowMs });
         return {
           ok: false,
           suspended: true,
+          reason: 'account_suspended',
           supportUrl: GOOGLE_ANTIGRAVITY_SUPPORT_URL,
-          error: `${maskEmail(cleanTarget)} 已被标记停用，请先前往官方支持页核实账号状态`
+          error: errMsg,
+          diagnostic: diag
         };
       }
       if (!targetRec.credential?.refreshToken) {
+        const errMsg = `${maskEmail(cleanTarget)} 缺少可切换凭据，请点击「立即重新授权」登录 Google，或先在客户端退出后重新登录`;
+        const diag = recordSwitchDiagnostic(store, { stage: 'preflight_credential', reason: 'missing_target_refresh_token', error: errMsg, trigger: triggerMode, fromEmail: currentActive, targetEmail: cleanTarget, atMs: callNowMs });
         return {
           ok: false,
           email: cleanTarget,
+          reason: 'missing_target_refresh_token',
           needsNativeReauth: true,
           needsReauth: true,
-          error: `${maskEmail(cleanTarget)} 缺少可切换凭据，请点击「立即重新授权」登录 Google，或先在客户端退出后重新登录`
+          error: errMsg,
+          diagnostic: diag
         };
       }
       if (targetRec.authInvalid) {
+        const errMsg = `${maskEmail(cleanTarget)} 登录授权已失效，请重新完成 Google 登录授权后再切换`;
+        const diag = recordSwitchDiagnostic(store, { stage: 'preflight_credential', reason: 'target_auth_invalid', error: errMsg, trigger: triggerMode, fromEmail: currentActive, targetEmail: cleanTarget, atMs: callNowMs });
         return {
           ok: false,
           email: cleanTarget,
+          reason: 'target_auth_invalid',
           authInvalid: true,
           needsReauth: true,
-          error: `${maskEmail(cleanTarget)} 登录授权已失效，请重新完成 Google 登录授权后再切换`
+          error: errMsg,
+          diagnostic: diag
         };
       }
 
@@ -5558,11 +5671,14 @@ function createAccountsManager(options = {}) {
         try {
           const busyInfo = await checkHostBusyFn();
           if (busyInfo?.isGenerating) {
+            const errMsg = '检测到当前会话仍在生成中，为避免静默中断已延后切换（请等待本轮生成完成或手动强制切换）。';
+            const diag = recordSwitchDiagnostic(store, { stage: 'preflight_busy', reason: 'generation_in_progress', error: errMsg, trigger: triggerMode, fromEmail: currentActive, targetEmail: cleanTarget, atMs: callNowMs });
             return {
               ok: false,
               deferred: true,
               reason: 'generation_in_progress',
-              error: '检测到当前会话仍在生成中，为避免静默中断已延后切换（请等待本轮生成完成或手动强制切换）。'
+              error: errMsg,
+              diagnostic: diag
             };
           }
         } catch { }
@@ -5570,7 +5686,9 @@ function createAccountsManager(options = {}) {
 
     const lock = acquireSimpleLock(switchLockPath, 25000);
     if (!lock.ok) {
-      return { ok: false, error: '另一 Antigravity 窗口正在执行切号，本窗口已跳过以防并发冲突', busy: true, locked: true };
+      const errMsg = '另一 Antigravity 窗口正在执行切号，本窗口已跳过以防并发冲突';
+      const diag = recordSwitchDiagnostic(store, { stage: 'preflight_lock', reason: 'switch_lock_busy', error: errMsg, trigger: triggerMode, fromEmail: currentActive, targetEmail: cleanTarget, atMs: callNowMs });
+      return { ok: false, reason: 'switch_lock_busy', error: errMsg, busy: true, locked: true, diagnostic: diag };
     }
 
       let preSnap = null;
@@ -5663,6 +5781,7 @@ function createAccountsManager(options = {}) {
         // 4b. 若切换前活跃账号尚未保存 refreshToken（例如仅 client_auto_detected 入列），
         //     在覆盖系统凭据前从 preSnap 自动补存原账号凭据（严格校验邮箱与 Token 归属），避免切走后无法切回
         const normPrevActive = normalizeEmail(preActiveEmail || '');
+        let previousAccountUnrecoverable = false;
         if (normPrevActive && normPrevActive !== cleanTarget) {
           try {
             const preserveStore = loadStore();
@@ -5683,7 +5802,47 @@ function createAccountsManager(options = {}) {
                 if (!prevRec.oauthClientKey) prevRec.oauthClientKey = 'antigravity_default';
                 prevRec.authInvalid = false;
                 prevRec.authError = null;
+                recordDiag(preserveStore, {
+                  at: new Date(callNowMs).toISOString(),
+                  action: 'account_switch',
+                  stage: 'preserve_active_credential_hydrated',
+                  errorCode: null,
+                  ok: true,
+                  message: `[${triggerMode}] 切出前已从 ${preserved.source} 自动补存 ${maskEmail(normPrevActive)} 的可切换授权`
+                });
                 saveStore(preserveStore);
+              } else {
+                previousAccountUnrecoverable = true;
+                const warnMsg = `当前账号 ${maskEmail(normPrevActive)} 未保存可切换凭据，且无法从本机客户端确认同源授权，切出后将无法直接快捷切回，需先通过官方登录重新授权`;
+                const diag = recordSwitchDiagnostic(preserveStore, {
+                  stage: triggerMode === 'auto' ? 'auto_switch_active_unrecoverable' : 'preserve_active_credential_unavailable',
+                  reason: 'active_account_missing_credential',
+                  error: warnMsg,
+                  trigger: triggerMode,
+                  fromEmail: normPrevActive,
+                  targetEmail: cleanTarget,
+                  atMs: callNowMs,
+                  persistLastError: triggerMode !== 'auto'
+                });
+                if (
+                  opts.warnIfActiveUnrecoverable === true &&
+                  triggerMode !== 'auto' &&
+                  opts.confirmSwitchWithoutBackup !== true
+                ) {
+                  return {
+                    ok: false,
+                    requiresConfirm: true,
+                    abortedBeforeWrite: true,
+                    reason: 'active_account_missing_credential',
+                    fromEmail: normPrevActive,
+                    fromEmailMasked: maskEmail(normPrevActive),
+                    targetEmail: cleanTarget,
+                    targetEmailMasked: maskEmail(cleanTarget),
+                    needsReauth: true,
+                    error: warnMsg,
+                    diagnostic: diag
+                  };
+                }
               }
             }
           } catch { }
@@ -7605,6 +7764,8 @@ async function dispatchAccountsAction(mgr, payload = {}, options = {}) {
           deferRestart: Boolean(options.deferRestart),
           canAutoRestart: Boolean(options.canAutoRestart),
           forceWhileBusy: Boolean(payload.forceWhileBusy),
+          warnIfActiveUnrecoverable: Boolean(payload.warnIfActiveUnrecoverable),
+          confirmSwitchWithoutBackup: Boolean(payload.confirmSwitchWithoutBackup),
           ...(payload.verifyTimeoutMs != null ? { verifyTimeoutMs: payload.verifyTimeoutMs } : {})
         })),
         overview: mgr.getOverviewState()

@@ -3994,5 +3994,8 @@
   "personalInstructions.tooLong": "Essas instruções são longas demais. Encurte e salve novamente.",
   "personalInstructions.conflict": "O arquivo de regras foi alterado. Copie seu rascunho, cancele e reabra o editor.",
   "personalInstructions.unavailable": "Não foi possível acessar o arquivo de instruções. Tente novamente.",
-  "personalInstructions.cleared": "Limpo"
+  "personalInstructions.cleared": "Limpo",
+  "sidebarAccount.missingAuthBadge": "Sem autorização",
+  "sidebarAccount.activeNoBackupBadge": "Sem backup",
+  "sidebarAccount.confirmSwitchWithoutBackup": "Trocar mesmo assim"
 }

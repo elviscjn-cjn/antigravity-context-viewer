@@ -3994,5 +3994,8 @@
   "personalInstructions.tooLong": "Diese Anweisungen sind zu lang. Bitte kürzen und erneut speichern.",
   "personalInstructions.conflict": "Die Regeldatei wurde geändert. Kopieren Sie Ihren Entwurf, brechen Sie ab und öffnen Sie sie erneut.",
   "personalInstructions.unavailable": "Auf die Anweisungsdatei konnte nicht zugegriffen werden. Bitte erneut versuchen.",
-  "personalInstructions.cleared": "Gelöscht"
+  "personalInstructions.cleared": "Gelöscht",
+  "sidebarAccount.missingAuthBadge": "Auth fehlt",
+  "sidebarAccount.activeNoBackupBadge": "Nicht gesichert",
+  "sidebarAccount.confirmSwitchWithoutBackup": "Trotzdem wechseln"
 }

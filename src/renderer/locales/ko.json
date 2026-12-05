@@ -3994,5 +3994,8 @@
   "personalInstructions.tooLong": "지침이 너무 깁니다. 줄인 후 다시 저장하세요.",
   "personalInstructions.conflict": "규칙 파일이 외부에서 변경되었습니다. 초안을 복사한 뒤 취소하고 다시 여세요.",
   "personalInstructions.unavailable": "지침 파일에 접근할 수 없습니다. 다시 시도하세요.",
-  "personalInstructions.cleared": "지워짐"
+  "personalInstructions.cleared": "지워짐",
+  "sidebarAccount.missingAuthBadge": "인증 필요",
+  "sidebarAccount.activeNoBackupBadge": "자격증명 미저장",
+  "sidebarAccount.confirmSwitchWithoutBackup": "그대로 전환"
 }

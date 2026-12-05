@@ -38241,8 +38241,33 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
     const out = await performAccountAction('switch', {
       email: cleanEmail,
-      deferRestart: true
+      deferRestart: true,
+      warnIfActiveUnrecoverable: opts.confirmSwitchWithoutBackup ? false : true,
+      confirmSwitchWithoutBackup: Boolean(opts.confirmSwitchWithoutBackup)
     });
+
+    if (out?.requiresConfirm && out?.reason === 'active_account_missing_credential') {
+      const warnMsg = translateBackendText(out.error || t('accounts.missingCredential'));
+      if (opts.source === 'accountsPage') {
+        accountSwitchOverlayCtrl?.show?.({
+          phase: 'error',
+          email: cleanEmail,
+          fromEmail: activeAcc?.email || '',
+          title: t('accountsPage.switchOverlayTitle'),
+          detail: warnMsg,
+          canCancel: true,
+          cancelLabel: t('sidebarAccount.confirmSwitchWithoutBackup') || t('sidebarAccount.switchConfirmBtn'),
+          onCancel: () => {
+            accountSwitchOverlayCtrl?.hide?.();
+            void triggerSmoothAccountSwitch(cleanEmail, { ...opts, confirmSwitchWithoutBackup: true });
+          }
+        });
+      } else {
+        accountSwitchOverlayCtrl?.hide?.();
+      }
+      showNativeSettingsToast(warnMsg);
+      return { ...out, overlayMode: 'requires_confirm' };
+    }
 
     if (out && out.ok === true && out.verifiedEffective === true && !out.restartPending) {
       const doneMsg = translateBackendText(out.message || t('accountsPage.switchOverlayDone'));
@@ -40694,7 +40719,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         };
       },
       syncThemeTarget: (targetNode) => syncHostSettingsThemeAttrs(targetNode),
-      onSwitchAccount: (email) => triggerSmoothAccountSwitch(email, { source: 'sidebar' }),
+      onSwitchAccount: (email, switchOpts) => triggerSmoothAccountSwitch(email, { source: 'sidebar', ...(switchOpts || {}) }),
       onRefreshActive: () => refreshAccountQuotaWithMotion(null, { isActive: true, fromSidebar: true }),
       onAddAccount: () => triggerOAuthAddAccount({ source: 'sidebar' }),
       onOpenAccountsPage: () => openPluginAccountsTab(),

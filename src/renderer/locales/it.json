@@ -3994,5 +3994,8 @@
   "personalInstructions.tooLong": "Le istruzioni sono troppo lunghe. Accorciale e salva di nuovo.",
   "personalInstructions.conflict": "Il file delle regole è stato modificato. Copia la bozza, annulla e riapri.",
   "personalInstructions.unavailable": "Impossibile accedere al file delle istruzioni. Riprova.",
-  "personalInstructions.cleared": "Cancellato"
+  "personalInstructions.cleared": "Cancellato",
+  "sidebarAccount.missingAuthBadge": "Auth mancante",
+  "sidebarAccount.activeNoBackupBadge": "Non salvato",
+  "sidebarAccount.confirmSwitchWithoutBackup": "Cambia comunque"
 }
