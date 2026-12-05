@@ -330,6 +330,7 @@
     uniform float u_dotGlow;
     uniform float u_dotDuration;
     uniform float u_wideMode;
+    uniform vec3  u_baseColor;
 
     // Interleaved Gradient Noise (IGN) 消除深色色带断层
     float ign(vec2 p) {
@@ -392,7 +393,7 @@
     void main() {
       vec2 uv = gl_FragCoord.xy / u_res;
       float aspect = u_res.x / max(u_res.y, 1.0);
-      vec3 col = vec3(0.0784, 0.0784, 0.0824); // 纯中性深炭黑 #141415
+      vec3 col = u_baseColor;
 
       // 1. ENTRANCE: 底部半球点阵脉冲在 dotDuration 内平滑融化为黑蓝渐变待机态
       if (u_wEntrance > 0.001) {
@@ -488,8 +489,10 @@
         float cutoffY = 1.0 - u_auroraDepth;
         float topDrape = smoothstep(cutoffY, 1.0, uv.y + (q.x - 0.5) * 0.14);
         float sideSoft = (1.0 - smoothstep(0.0, 0.42, uv.x) * smoothstep(0.0, 0.42, 1.0 - uv.x)) * smoothstep(cutoffY - 0.12, 0.92, uv.y) * 0.32;
-        float restrained = clamp(topDrape + sideSoft, 0.0, 1.0);
-        float wide = clamp(smoothstep(max(cutoffY - 0.26, 0.02), 0.98, uv.y) * 0.88 + sideSoft * 0.65, 0.0, 1.0);
+        // 底部柔和连续余晖：从顶到底贯穿主会话与输入框/状态行背后，避免中下部硬截断分层
+        float continuousWash = mix(0.18, 0.42, smoothstep(0.0, 0.85, uv.y)) * (0.72 + 0.28 * folds);
+        float restrained = clamp(max(topDrape + sideSoft, continuousWash), 0.0, 1.0);
+        float wide = clamp(max(smoothstep(max(cutoffY - 0.26, 0.02), 0.98, uv.y) * 0.88 + sideSoft * 0.65, continuousWash * 1.18), 0.0, 1.0);
         float mask = mix(restrained, wide, u_wideMode);
 
         float phase = fract((t / 8.0) - uv.x * u_spatialLag + (q.y - 0.5) * 0.08);
@@ -500,15 +503,15 @@
         col += aurora * (0.28 + 0.50 * folds) * mask * 0.60 * u_wThinking * u_intensity;
       }
 
-      // 4. ANSWERING: 纯粹深海蓝 -> 宝蓝 -> 顶缘天蓝高光垂落光瀑
+      // 4. ANSWERING: 纯粹深海蓝 -> 宝蓝 -> 顶缘天蓝高光垂落光瀑（整幅连续衔接至底部输入框与状态行背后）
       if (u_wAnswering > 0.001) {
         float t = u_time * u_speed;
         vec2 p = vec2(uv.x * 1.9, uv.y * 1.1 - t * 0.11);
         float wave = fbm3(p + vec2(t * 0.04, 0.0));
         float silk = smoothstep(0.18, 0.88, wave);
 
-        float topMask = smoothstep(0.42, 1.0, uv.y);
-        float wideMask = smoothstep(0.22, 1.0, uv.y);
+        float topMask = mix(0.24, 1.0, smoothstep(0.0, 0.94, uv.y));
+        float wideMask = mix(0.34, 1.0, smoothstep(0.0, 0.86, uv.y));
         float mask = mix(topMask, wideMask, u_wideMode);
 
         vec3 deepBlue = vec3(0.051, 0.145, 0.431);
@@ -598,9 +601,6 @@
 html.ag-dynbg-active #${DYNAMIC_BG_CANVAS_ID} {
   opacity: 1;
 }
-html.ag-dynbg-active body {
-  background-color: #141415 !important;
-}
 html.ag-dynbg-active [data-ag-dynbg-ancestor="true"] {
   background-color: transparent !important;
   background-image: none !important;
@@ -608,6 +608,11 @@ html.ag-dynbg-active [data-ag-dynbg-ancestor="true"] {
 html.ag-dynbg-active [data-ag-dynbg-surface="true"] {
   background-color: transparent !important;
   background-image: none !important;
+}
+html.ag-dynbg-active [data-ag-dynbg-fade-mask="true"] {
+  background-color: transparent !important;
+  background-image: none !important;
+  opacity: 0 !important;
 }
 html.ag-dynbg-active [data-ag-dynbg-stage-content="true"] {
   position: relative;
@@ -636,10 +641,19 @@ html.ag-dynbg-active.ag-dynbg-ambient-tint .surface-composer,
 html.ag-dynbg-active.ag-dynbg-ambient-tint [data-testid="composer"] {
   border-color: rgba(var(--ag-aurora-rgb, 44, 107, 255), calc(0.14 + var(--ag-aurora-alpha, 0) * 0.22)) !important;
 }
-html.ag-dynbg-active.ag-dynbg-translucent-bubbles [data-bubble-side="user"],
-html.ag-dynbg-active.ag-dynbg-translucent-bubbles [data-message-author-role="user"] > div,
-html.ag-dynbg-active.ag-dynbg-translucent-bubbles [data-testid="user-message"] {
-  background-color: rgba(36, 36, 38, 0.76) !important;
+/* 严格区分原生圆角气泡与整行宽外层消息容器，避免外层容器出现矩形暗底 */
+html.ag-dynbg-active [data-testid="user-message"],
+html.ag-dynbg-active [data-testid="user-input-step"] {
+  background-color: transparent !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html.ag-dynbg-active.ag-dynbg-translucent-bubbles [data-testid="user-message-bubble"],
+html.ag-dynbg-active.ag-dynbg-translucent-bubbles .agy-user-bubble,
+html.ag-dynbg-active.ag-dynbg-translucent-bubbles [data-bubble-side="user"]:not([data-testid="user-message"]),
+html.ag-dynbg-active.ag-dynbg-translucent-bubbles [data-message-author-role="user"] > div:not([data-testid="user-message"]) {
+  background-color: rgba(36, 36, 38, 0.72) !important;
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
@@ -898,12 +912,10 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       if (msgNodes && msgNodes.length > 0) return false;
     } catch { }
     if (findWelcomeLogoElement(doc, stageEl)) return true;
-    if (hostSignal && !hostSignal.route) {
-      try {
-        const hasComposer = Boolean(scope.querySelector?.('.surface-composer, [data-testid="composer"], [contenteditable="true"], textarea'));
-        if (hasComposer) return true;
-      } catch { }
-    }
+    try {
+      const hasComposer = Boolean(scope.querySelector?.('.surface-composer, #antigravity\\.agentSidePanelInputBox, [data-testid="agent-input-box"], [data-testid="composer"], [contenteditable="true"], textarea'));
+      if (hasComposer) return true;
+    } catch { }
     return false;
   }
 
@@ -947,6 +959,18 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     let isLightTheme = false;
     let reducedMotionOverride = null;
     let forcedStateForTest = null;
+
+    // 需求 3：新会话首次发言单次播放状态机（正常结束或中止后释放画布还原真实主题底色）
+    let armedForFirstTurn = false;
+    let playbackPhase = 'idle'; // 'idle' | 'armed' | 'playing' | 'fading' | 'completed'
+    let playingRouteKey = '';
+    const completedRoutes = new Set();
+    let triggerCount = 0;
+    const triggerLog = [];
+    let hostBaseRgb = [20 / 255, 20 / 255, 21 / 255];
+    let hostBaseHex = '#141415';
+    let markedFadeMaskEls = [];
+    let observedLayoutEls = [];
 
     let hostSignal = {
       route: '',
@@ -1013,8 +1037,79 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       }
     }
 
+    function parseCssColorToRgb01(raw) {
+      const s = String(raw || '').trim();
+      if (!s || s === 'transparent' || s === 'rgba(0, 0, 0, 0)') return null;
+      const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(s);
+      if (hex) {
+        const h = hex[1].length === 3
+          ? hex[1].split('').map((c) => c + c).join('')
+          : hex[1];
+        const r = parseInt(h.slice(0, 2), 16);
+        const g = parseInt(h.slice(2, 4), 16);
+        const b = parseInt(h.slice(4, 6), 16);
+        return { rgb01: [r / 255, g / 255, b / 255], hex: `#${h.toLowerCase()}` };
+      }
+      const m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i.exec(s);
+      if (m) {
+        const a = m[4] === undefined ? 1 : Number(m[4]);
+        if (a <= 0.05) return null;
+        const r = Math.max(0, Math.min(255, Math.round(Number(m[1]))));
+        const g = Math.max(0, Math.min(255, Math.round(Number(m[2]))));
+        const b = Math.max(0, Math.min(255, Math.round(Number(m[3]))));
+        const toHex = (n) => n.toString(16).padStart(2, '0');
+        return { rgb01: [r / 255, g / 255, b / 255], hex: `#${toHex(r)}${toHex(g)}${toHex(b)}` };
+      }
+      return null;
+    }
+
+    function captureHostBaseColor(stageEl) {
+      if (!doc || typeof win?.getComputedStyle !== 'function') return;
+      // 仅在未应用透明覆写时读取当前宿主真实主题底色
+      const rootEl = doc.documentElement;
+      if (rootEl?.classList?.contains?.('ag-dynbg-active')) return;
+      const candidates = [];
+      try {
+        if (stageEl) {
+          let cur = stageEl;
+          for (let i = 0; cur && i < 6 && cur !== rootEl; i++) {
+            const bg = win.getComputedStyle(cur)?.backgroundColor;
+            if (bg) candidates.push(bg);
+            cur = cur.parentElement;
+          }
+        }
+        if (doc.body) {
+          const bodyBg = win.getComputedStyle(doc.body)?.backgroundColor;
+          if (bodyBg) candidates.push(bodyBg);
+        }
+        const rootCs = win.getComputedStyle(rootEl);
+        const varBg = rootCs?.getPropertyValue?.('--background')?.trim();
+        if (varBg) candidates.push(varBg);
+      } catch { }
+      for (const c of candidates) {
+        const parsed = parseCssColorToRgb01(c);
+        if (parsed) {
+          // 忽略浅色（避免过渡帧把白色当作深色底）
+          const lum = 0.2126 * parsed.rgb01[0] + 0.7152 * parsed.rgb01[1] + 0.0722 * parsed.rgb01[2];
+          if (lum <= 0.35) {
+            hostBaseRgb = parsed.rgb01;
+            hostBaseHex = parsed.hex;
+            return;
+          }
+        }
+      }
+    }
+
     function isVisuallyActive() {
       return Boolean(started && !disposed && cfg.dynamicBgEnabled && !isLightTheme && !chatViewHidden);
+    }
+
+    function isCanvasRenderActive() {
+      if (!isVisuallyActive()) return false;
+      if (forcedStateForTest && VALID_STATES.includes(forcedStateForTest)) {
+        return forcedStateForTest !== 'done' || getMaxWeight() > DYNAMIC_BG_IDLE_EPSILON;
+      }
+      return playbackPhase === 'playing' || playbackPhase === 'fading';
     }
 
     function stopRaf(reason = 'idle') {
@@ -1054,6 +1149,10 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         try { el?.removeAttribute?.('data-ag-dynbg-chrome'); } catch { }
       }
       markedChromeEls = [];
+      for (const el of markedFadeMaskEls) {
+        try { el?.removeAttribute?.('data-ag-dynbg-fade-mask'); } catch { }
+      }
+      markedFadeMaskEls = [];
       for (const el of markedHeaderEls) {
         try { el?.removeAttribute?.('data-ag-dynbg-header'); } catch { }
       }
@@ -1110,7 +1209,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     }
 
     function syncColorLogo(stageEl, triggerBloom = false) {
-      if (!isVisuallyActive() || !cfg.dynamicBgColorLogo || (activeState !== 'entrance' && activeState !== 'typing')) {
+      if (!isVisuallyActive() || !cfg.dynamicBgColorLogo) {
         restoreColorLogo();
         return;
       }
@@ -1161,7 +1260,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
     function applyDomSurfaceMarks(stageEl) {
       clearDomSurfaceMarks();
-      if (!isVisuallyActive() || !doc) return;
+      if (!isCanvasRenderActive() || !doc) return;
 
       if (stageEl) {
         stageEl.setAttribute?.('data-ag-dynbg-surface', 'true');
@@ -1178,20 +1277,40 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           hops += 1;
         }
 
-        // 向下温和扫描主画布内部大面积背景板，排除输入框、弹窗、气泡与卡片
+        // 向下温和扫描主画布内部大面积背景板、输入区外围全宽包装层及滚动区底部实色渐变遮罩；
+        // 严格排除输入框本体、弹窗、菜单、代码块、原生气泡与左右侧栏/右栏
         const sRect = safeRect(stageEl);
         if (sRect && sRect.width >= 200 && sRect.height >= 160 && typeof stageEl.querySelectorAll === 'function') {
           try {
             const innerDivs = Array.from(stageEl.querySelectorAll('div, main, section') || []);
             for (const d of innerDivs) {
               if (!d || d === stageEl) continue;
-              if (d.closest?.('.surface-composer, #antigravity\\.agentSidePanelInputBox, [data-testid="composer"], [data-testid="agent-input-box"], [role="dialog"], .settings-modal-container, [data-bubble-side], [data-message-author-role], [data-testid="user-message"], #ag-context-meter, [data-aux-pane-focus-scope], [data-side-panel-focus-scope]')) {
+              if (d.closest?.('.surface-composer, .surface-composer-card, #antigravity\\.agentSidePanelInputBox, [data-testid="composer"], [role="dialog"], [role="menu"], [role="listbox"], .settings-modal-container, [data-testid="user-message-bubble"], .agy-user-bubble, pre, code, #ag-context-meter, [data-aux-pane-focus-scope], [data-side-panel-focus-scope]')) {
                 continue;
               }
               const r = safeRect(d);
-              if (!r || r.width < sRect.width * 0.72 || r.height < sRect.height * 0.45) continue;
-              const bg = typeof win?.getComputedStyle === 'function' ? win.getComputedStyle(d).backgroundColor : '';
-              if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') {
+              if (!r) continue;
+              const cs = typeof win?.getComputedStyle === 'function' ? win.getComputedStyle(d) : null;
+              const bg = cs?.backgroundColor || '';
+              const bgImg = cs?.backgroundImage || 'none';
+              const cls = String(d.className || '');
+              const pe = cs?.pointerEvents || '';
+              // 1) 滚动区底部实色渐变淡出遮罩（导致蓝底上横贯黑带/纯黑底上灰杠）
+              const isFadeMask = (pe === 'none' || cls.includes('pointer-events-none'))
+                && bgImg !== 'none'
+                && /gradient/i.test(bgImg)
+                && r.width >= sRect.width * 0.50
+                && r.height > 0 && r.height <= 120;
+              if (isFadeMask) {
+                d.setAttribute?.('data-ag-dynbg-fade-mask', 'true');
+                markedFadeMaskEls.push(d);
+                continue;
+              }
+              // 2) 大面积背景板或包裹底部输入区/状态行的全宽容器（不含输入框卡片本体）
+              const isLargeSurface = r.width >= sRect.width * 0.72 && r.height >= sRect.height * 0.45;
+              const isComposerOuterWrap = r.width >= sRect.width * 0.72 && r.height >= 40 && r.height <= 260
+                && Boolean(d.querySelector?.('#antigravity\\.agentSidePanelInputBox, .surface-composer, [data-testid="agent-input-box"], #ag-composer-status-bar'));
+              if ((isLargeSurface || isComposerOuterWrap) && ((bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') || (bgImg && bgImg !== 'none'))) {
                 d.setAttribute?.('data-ag-dynbg-surface', 'true');
                 markedSurfaceEls.push(d);
               }
@@ -1264,8 +1383,8 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       } catch { }
     }
 
-    function ensureStyleAndCanvas() {
-      if (!doc || !doc.head || !doc.body) return false;
+    function ensureStyleOnly() {
+      if (!doc || !doc.head) return false;
       if (!styleEl || !styleEl.isConnected) {
         styleEl = doc.getElementById?.(DYNAMIC_BG_STYLE_TAG_ID) || null;
         if (!styleEl) {
@@ -1276,6 +1395,12 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           doc.head.appendChild(styleEl);
         }
       }
+      return true;
+    }
+
+    function ensureStyleAndCanvas() {
+      if (!doc || !doc.head || !doc.body) return false;
+      ensureStyleOnly();
       if (!canvasEl || !canvasEl.isConnected) {
         canvasEl = doc.getElementById?.(DYNAMIC_BG_CANVAS_ID) || null;
         if (!canvasEl) {
@@ -1369,7 +1494,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           'u_res', 'u_dpr', 'u_time', 'u_entranceT',
           'u_wEntrance', 'u_wTyping', 'u_wThinking', 'u_wAnswering',
           'u_intensity', 'u_speed', 'u_spatialLag', 'u_auroraDepth',
-          'u_dotPitch', 'u_dotGlow', 'u_dotDuration', 'u_wideMode'
+          'u_dotPitch', 'u_dotGlow', 'u_dotDuration', 'u_wideMode', 'u_baseColor'
         ];
         for (const name of uNames) {
           uniforms[name] = ctx.getUniformLocation(prog, name);
@@ -1434,12 +1559,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       el.addEventListener('webglcontextrestored', onWebGLContextRestored, false);
     }
 
-    function teardownStyleAndCanvas() {
-      stopRaf('disabled');
+    function releaseActiveCanvasSurface(reason = 'idle_done') {
+      stopRaf(reason);
       disconnectResizeObserver();
       clearDomSurfaceMarks();
       clearRootClassesAndVars();
-      restoreColorLogo();
       releaseWebGLResources();
       if (canvasEl) {
         try {
@@ -1449,11 +1573,16 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         } catch { }
         canvasEl = null;
       }
+      lastCanvasBox = { left: -1, top: -1, width: -1, height: -1, dpr: -1 };
+    }
+
+    function teardownStyleAndCanvas() {
+      releaseActiveCanvasSurface('disabled');
+      restoreColorLogo();
       if (styleEl) {
         try { styleEl.remove?.(); } catch { }
         styleEl = null;
       }
-      lastCanvasBox = { left: -1, top: -1, width: -1, height: -1, dpr: -1 };
     }
 
     function disconnectResizeObserver() {
@@ -1466,36 +1595,44 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         resizeObserver = null;
       }
       observedStageEl = null;
+      observedLayoutEls = [];
     }
 
     function ensureStageResizeObserver(stageEl) {
-      if (!isVisuallyActive()) {
+      if (!isCanvasRenderActive()) {
         disconnectResizeObserver();
         return;
       }
-      if (observedStageEl === stageEl && resizeObserver) return;
+      const layoutEls = [stageEl, stageEl?.parentElement, doc?.querySelector?.('[data-testid="aux-pane-split"]'), doc?.querySelector?.('[role="navigation"]')].filter(Boolean);
+      const sameEls = observedStageEl === stageEl && resizeObserver
+        && layoutEls.length === observedLayoutEls.length
+        && layoutEls.every((el, idx) => el === observedLayoutEls[idx]);
+      if (sameEls) return;
       disconnectResizeObserver();
       observedStageEl = stageEl || null;
+      observedLayoutEls = layoutEls;
       const RO = win?.ResizeObserver || (typeof ResizeObserver !== 'undefined' ? ResizeObserver : null);
       if (!RO || !observedStageEl) return;
       try {
         resizeObserver = new RO(() => {
           scheduleBoundsSync();
         });
-        resizeObserver.observe(observedStageEl);
+        for (const el of layoutEls) {
+          try { resizeObserver.observe(el); } catch { }
+        }
       } catch {
         resizeObserver = null;
       }
     }
 
     function scheduleBoundsSync() {
-      if (!isVisuallyActive()) return;
+      if (!isCanvasRenderActive()) return;
       if (boundsThrottleTimer) {
         clearTimeout(boundsThrottleTimer);
       }
       boundsThrottleTimer = setTimeout(() => {
         boundsThrottleTimer = null;
-        if (!isVisuallyActive()) return;
+        if (!isCanvasRenderActive()) return;
         // 静默休眠且无需绘制时跳过冗余边界回流，待下次状态唤醒时同步
         if (activeState === 'done' && rafId === null && getMaxWeight() <= DYNAMIC_BG_IDLE_EPSILON) {
           return;
@@ -1505,7 +1642,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     }
 
     function syncCanvasBoundsNow(force = false) {
-      if (!canvasEl || !isVisuallyActive()) return;
+      if (!canvasEl || !isCanvasRenderActive()) return;
       const dpr = Math.min(Number(win?.devicePixelRatio) || 1, DYNAMIC_BG_MAX_DPR);
       const vw = Number(win?.innerWidth) || 1280;
       const vh = Number(win?.innerHeight) || 800;
@@ -1553,7 +1690,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     function syncRootClasses() {
       const rootEl = doc?.documentElement;
       if (!rootEl || !rootEl.classList) return;
-      const active = isVisuallyActive();
+      const active = isCanvasRenderActive();
       rootEl.classList.toggle('ag-dynbg-active', active);
       rootEl.classList.toggle('ag-dynbg-scope-canvas', active && cfg.dynamicBgScope === 'canvas');
       rootEl.classList.toggle('ag-dynbg-scope-full', active && cfg.dynamicBgScope === 'full');
@@ -1567,6 +1704,28 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       }
     }
 
+    function countUserMessagesInStage(stageEl) {
+      const scope = stageEl || doc;
+      if (!scope || typeof scope.querySelectorAll !== 'function') return 0;
+      try {
+        const msgs = scope.querySelectorAll('[data-testid="user-message"], [data-message-author-role="user"], [data-bubble-side="user"]');
+        return msgs ? msgs.length : 0;
+      } catch {
+        return 0;
+      }
+    }
+
+    function countAssistantMessagesInStage(stageEl) {
+      const scope = stageEl || doc;
+      if (!scope || typeof scope.querySelectorAll !== 'function') return 0;
+      try {
+        const msgs = scope.querySelectorAll('[data-testid="assistant-message"], [data-message-author-role="assistant"], [data-bubble-side="assistant"]');
+        return msgs ? msgs.length : 0;
+      } catch {
+        return 0;
+      }
+    }
+
     function computeDesiredState(stageEl) {
       if (forcedStateForTest && VALID_STATES.includes(forcedStateForTest)) {
         return forcedStateForTest;
@@ -1575,21 +1734,94 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
       const phase = String(hostSignal.phase || 'idle');
       const domThinking = detectDomThinkingIndicator(doc, stageEl);
+      const isGeneratingNow = phase === 'waiting' || phase === 'streaming' || Boolean(hostSignal.isGenerating) || domThinking;
+      const curRoute = String(hostSignal.route || '').trim();
+      const isWelcome = !isGeneratingNow && !(curRoute && completedRoutes.has(curRoute)) && detectEmptyWelcomeSession(doc, stageEl, hostSignal);
 
-      if (phase === 'streaming') {
-        if (domThinking && !(Number(hostSignal.streamingTps) > 0)) {
-          return 'thinking';
+      // 1. 新会话空欢迎页：标记待触发（若上一轮正在播但用户切回新建会话，立刻收束结束）
+      if (isWelcome) {
+        if (playbackPhase === 'playing') {
+          if (playingRouteKey) completedRoutes.add(playingRouteKey);
+          if (triggerLog.length > 0 && !triggerLog[triggerLog.length - 1].endedAtMs) {
+            triggerLog[triggerLog.length - 1].endedAtMs = Date.now();
+            triggerLog[triggerLog.length - 1].endReason = 'route_left';
+          }
+          playbackPhase = 'fading';
         }
-        return 'answering';
+        armedForFirstTurn = true;
+        if (playbackPhase !== 'fading') {
+          playbackPhase = 'armed';
+        }
+        return 'done';
       }
-      if (phase === 'waiting' || hostSignal.isGenerating || domThinking) {
+
+      // 2. 正在首轮播放期间：沿用原有 thinking / answering 节奏；结束后或被中止/切走则平滑退场并释放画布
+      if (playbackPhase === 'playing') {
+        const switchedToOtherHistory = Boolean(
+          curRoute && playingRouteKey && playingRouteKey !== '__new_session__' && curRoute !== playingRouteKey
+        );
+        if (switchedToOtherHistory) {
+          completedRoutes.add(playingRouteKey);
+          completedRoutes.add(curRoute);
+          if (triggerLog.length > 0 && !triggerLog[triggerLog.length - 1].endedAtMs) {
+            triggerLog[triggerLog.length - 1].endedAtMs = Date.now();
+            triggerLog[triggerLog.length - 1].endReason = 'route_switched';
+          }
+          playbackPhase = 'fading';
+          return 'done';
+        }
+        if (curRoute && playingRouteKey === '__new_session__') {
+          playingRouteKey = curRoute;
+        }
+        if (!isGeneratingNow) {
+          if (playingRouteKey && playingRouteKey !== '__new_session__') completedRoutes.add(playingRouteKey);
+          if (curRoute) completedRoutes.add(curRoute);
+          if (triggerLog.length > 0 && !triggerLog[triggerLog.length - 1].endedAtMs) {
+            triggerLog[triggerLog.length - 1].endedAtMs = Date.now();
+            triggerLog[triggerLog.length - 1].endReason = hostSignal.aborted ? 'aborted' : 'normal_done';
+          }
+          playbackPhase = 'fading';
+          return 'done';
+        }
+        if (phase === 'streaming') {
+          if (domThinking && !(Number(hostSignal.streamingTps) > 0)) return 'thinking';
+          return 'answering';
+        }
         return 'thinking';
       }
 
-      const isWelcome = detectEmptyWelcomeSession(doc, stageEl, hostSignal);
-      if (isWelcome) {
-        const hasInput = detectComposerInputText(doc, stageEl);
-        return hasInput ? 'typing' : 'entrance';
+      // 3. 新会话第一次发言触发一次现有动画（历史会话 / 二次发言 / 后续思考均不触发）
+      const userMsgCount = countUserMessagesInStage(stageEl);
+      const isAlreadyCompletedRoute = Boolean(curRoute && completedRoutes.has(curRoute));
+      const isFreshFirstTurn = armedForFirstTurn && !isAlreadyCompletedRoute && userMsgCount <= 1;
+      if (isGeneratingNow && isFreshFirstTurn) {
+        armedForFirstTurn = false;
+        playbackPhase = 'playing';
+        playingRouteKey = curRoute || '__new_session__';
+        triggerCount += 1;
+        triggerLog.push({
+          seq: triggerCount,
+          route: playingRouteKey,
+          startedAtMs: Date.now(),
+          startedIso: new Date().toISOString(),
+          endedAtMs: null,
+          endReason: null
+        });
+        if (phase === 'streaming') {
+          if (domThinking && !(Number(hostSignal.streamingTps) > 0)) return 'thinking';
+          return 'answering';
+        }
+        return 'thinking';
+      }
+
+      // 4. 已存在历史消息的非空会话：视为历史会话，解除 armed 防止后续思考误触发；
+      //    但若刚从欢迎页发出第一条用户消息且尚无助手回复（DOM 先上屏、isGenerating 信号晚数帧到达），保留 armed 等待首轮播放
+      const assistantMsgCount = countAssistantMessagesInStage(stageEl);
+      const isPendingFirstReplyAfterWelcome = armedForFirstTurn && userMsgCount === 1 && assistantMsgCount === 0 && !isAlreadyCompletedRoute;
+      if (userMsgCount >= 1 && !isGeneratingNow && !isPendingFirstReplyAfterWelcome) {
+        if (curRoute) completedRoutes.add(curRoute);
+        armedForFirstTurn = false;
+        if (playbackPhase === 'armed') playbackPhase = 'completed';
       }
       return 'done';
     }
@@ -1622,10 +1854,30 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
       const stageEl = observedStageEl || resolveChatStageElement(doc, getMainStageEl);
       syncWelcomeDimEffect(stageEl);
-      syncColorLogo(stageEl, shouldPulseEntrance);
+      const showWelcomeLogo = isVisuallyActive() && cfg.dynamicBgColorLogo && (
+        activeState === 'entrance'
+        || activeState === 'typing'
+        || (playbackPhase === 'armed' && !forcedStateForTest)
+      );
+      if (showWelcomeLogo) {
+        ensureStyleOnly();
+        syncColorLogo(stageEl, shouldPulseEntrance || opts.forceLogoBloom === true);
+      } else {
+        restoreColorLogo();
+      }
 
-      if (isVisuallyActive()) {
-        maybeWakeRaf();
+      if (isCanvasRenderActive()) {
+        captureHostBaseColor(stageEl);
+        if (ensureStyleAndCanvas()) {
+          syncRootClasses();
+          applyDomSurfaceMarks(stageEl);
+          ensureStageResizeObserver(stageEl);
+          syncCanvasBoundsNow(Boolean(opts.forceBounds) || !canvasEl);
+          maybeWakeRaf();
+        }
+      } else if (activeState === 'done' && getMaxWeight() <= DYNAMIC_BG_IDLE_EPSILON) {
+        if (playbackPhase === 'fading') playbackPhase = 'completed';
+        releaseActiveCanvasSurface('idle_done');
       }
     }
 
@@ -1647,7 +1899,8 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         return;
       }
       if (activeState === 'done' && getMaxTarget() <= DYNAMIC_BG_IDLE_EPSILON && getMaxWeight() <= DYNAMIC_BG_IDLE_EPSILON) {
-        stopRaf('idle_done');
+        if (playbackPhase === 'fading') playbackPhase = 'completed';
+        releaseActiveCanvasSurface('idle_done');
         return;
       }
       if (isReducedMotionNow()) {
@@ -1656,6 +1909,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         weights.typing = targets.typing;
         weights.thinking = targets.thinking;
         weights.answering = targets.answering;
+        if (activeState === 'done' && getMaxWeight() <= DYNAMIC_BG_IDLE_EPSILON) {
+          if (playbackPhase === 'fading') playbackPhase = 'completed';
+          releaseActiveCanvasSurface('idle_done');
+          return;
+        }
         renderSingleFrame(nowMsFn());
         stopRaf('reduced_motion_static');
         return;
@@ -1702,7 +1960,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       if (!ctx2d || !canvasEl) return;
       const w = canvasEl.width;
       const h = canvasEl.height;
-      ctx2d.fillStyle = '#141415';
+      ctx2d.fillStyle = hostBaseHex || '#141415';
       ctx2d.fillRect(0, 0, w, h);
 
       const inten = cfg.dynamicBgIntensity;
@@ -1721,21 +1979,21 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
       if (weights.thinking > 0.002) {
         const rgb = sampleGoogle4JS((nowSec * cfg.dynamicBgSpeed) / 8.0);
-        const topH = h * (cfg.dynamicBgSpread === 'wide' ? 0.78 : Math.max(0.35, cfg.dynamicBgDepth));
-        const g = ctx2d.createLinearGradient(0, 0, 0, topH);
-        g.addColorStop(0, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.min(0.50, weights.thinking * 0.44 * inten).toFixed(3)})`);
-        g.addColorStop(1, 'rgba(20, 20, 21, 0)');
+        const g = ctx2d.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.min(0.52, weights.thinking * 0.44 * inten).toFixed(3)})`);
+        g.addColorStop(0.68, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.min(0.22, weights.thinking * 0.16 * inten).toFixed(3)})`);
+        g.addColorStop(1, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.min(0.14, weights.thinking * 0.10 * inten).toFixed(3)})`);
         ctx2d.fillStyle = g;
-        ctx2d.fillRect(0, 0, w, topH);
+        ctx2d.fillRect(0, 0, w, h);
       }
 
       if (weights.answering > 0.002) {
-        const topH = h * (cfg.dynamicBgSpread === 'wide' ? 0.78 : 0.58);
-        const g = ctx2d.createLinearGradient(0, 0, 0, topH);
-        g.addColorStop(0, `rgba(25, 80, 230, ${Math.min(0.55, weights.answering * 0.48 * inten).toFixed(3)})`);
-        g.addColorStop(1, 'rgba(20, 20, 21, 0)');
+        const g = ctx2d.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, `rgba(25, 80, 230, ${Math.min(0.58, weights.answering * 0.48 * inten).toFixed(3)})`);
+        g.addColorStop(0.68, `rgba(18, 56, 168, ${Math.min(0.28, weights.answering * 0.22 * inten).toFixed(3)})`);
+        g.addColorStop(1, `rgba(13, 37, 110, ${Math.min(0.20, weights.answering * 0.15 * inten).toFixed(3)})`);
         ctx2d.fillStyle = g;
-        ctx2d.fillRect(0, 0, w, topH);
+        ctx2d.fillRect(0, 0, w, h);
       }
     }
 
@@ -1762,6 +2020,9 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         gl.uniform1f(glUniforms.u_dotGlow, cfg.dynamicBgDotGlow);
         gl.uniform1f(glUniforms.u_dotDuration, cfg.dynamicBgDotDuration);
         gl.uniform1f(glUniforms.u_wideMode, cfg.dynamicBgSpread === 'wide' ? 1.0 : 0.0);
+        if (glUniforms.u_baseColor && typeof gl.uniform3f === 'function') {
+          gl.uniform3f(glUniforms.u_baseColor, hostBaseRgb[0], hostBaseRgb[1], hostBaseRgb[2]);
+        }
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       } else if (ctx2d) {
         renderCanvas2DFallback(nowSec);
@@ -1803,9 +2064,10 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         fpsLastMs = nowMs;
       }
 
-      // 关键节能逻辑：done 态全部权重归零后自动停止 rAF 循环
+      // 关键退场与节能逻辑：done 态全部权重归零后停止 rAF、释放画布并还原被覆盖的宿主底色样式
       if (activeState === 'done' && getMaxTarget() <= DYNAMIC_BG_IDLE_EPSILON && getMaxWeight() <= DYNAMIC_BG_IDLE_EPSILON) {
-        stopRaf('idle_done');
+        if (playbackPhase === 'fading') playbackPhase = 'completed';
+        releaseActiveCanvasSurface('idle_done');
         return;
       }
 
@@ -1867,6 +2129,15 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       try { isLightTheme = Boolean(getIsLightTheme()); } catch { isLightTheme = false; }
 
       if (!isVisuallyActive()) {
+        if (playbackPhase === 'playing' || playbackPhase === 'fading') {
+          if (playingRouteKey && playingRouteKey !== '__new_session__') completedRoutes.add(playingRouteKey);
+          if (triggerLog.length > 0 && !triggerLog[triggerLog.length - 1].endedAtMs) {
+            triggerLog[triggerLog.length - 1].endedAtMs = Date.now();
+            triggerLog[triggerLog.length - 1].endReason = isLightTheme ? 'light_theme' : 'hidden_or_disabled';
+          }
+          playbackPhase = 'completed';
+          armedForFirstTurn = false;
+        }
         teardownStyleAndCanvas();
         if (!cfg.dynamicBgEnabled) {
           detachGlobalListeners();
@@ -1875,13 +2146,8 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       }
 
       attachGlobalListeners();
-      if (!ensureStyleAndCanvas()) return;
-
       const stageEl = resolveChatStageElement(doc, getMainStageEl);
-      syncRootClasses();
-      applyDomSurfaceMarks(stageEl);
-      ensureStageResizeObserver(stageEl);
-      syncCanvasBoundsNow(Boolean(opts.forceBounds));
+      captureHostBaseColor(stageEl);
 
       const desired = computeDesiredState(stageEl);
       transitionState(desired, opts);
@@ -1949,14 +2215,15 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         phase: nextSig.phase || hostSignal.phase || 'idle',
         isGenerating: typeof nextSig.isGenerating === 'boolean' ? nextSig.isGenerating : hostSignal.isGenerating,
         streamingTps: Number.isFinite(Number(nextSig.streamingTps)) ? Number(nextSig.streamingTps) : hostSignal.streamingTps,
-        isEmptyWelcome: typeof nextSig.isEmptyWelcome === 'boolean' ? nextSig.isEmptyWelcome : nextSig.isEmptyWelcome
+        isEmptyWelcome: typeof nextSig.isEmptyWelcome === 'boolean' ? nextSig.isEmptyWelcome : nextSig.isEmptyWelcome,
+        aborted: Boolean(nextSig.aborted)
       };
 
       if (disposed || !started || !cfg.dynamicBgEnabled) return activeState;
       if (!isVisuallyActive()) return activeState;
 
       const stageEl = resolveChatStageElement(doc, getMainStageEl);
-      if (stageEl !== observedStageEl) {
+      if (isCanvasRenderActive() && stageEl !== observedStageEl) {
         applyDomSurfaceMarks(stageEl);
         ensureStageResizeObserver(stageEl);
         syncCanvasBoundsNow(true);
@@ -1998,14 +2265,17 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         if (typeof opts.entranceElapsedSec === 'number') {
           entranceStartSec = (nowMsFn() * 0.001) - opts.entranceElapsedSec;
         }
-        transitionState(st, { forceEntrancePulse: st === 'entrance' && typeof opts.entranceElapsedSec !== 'number' });
+        transitionState(st, { forceEntrancePulse: st === 'entrance' && typeof opts.entranceElapsedSec !== 'number', forceBounds: true });
         if (opts.snapWeights === true) {
           weights.entrance = targets.entrance;
           weights.typing = targets.typing;
           weights.thinking = targets.thinking;
           weights.answering = targets.answering;
-          renderSingleFrame(nowMsFn());
-          if (st === 'done') stopRaf('idle_done');
+          if (st === 'done') {
+            releaseActiveCanvasSurface('idle_done');
+          } else {
+            renderSingleFrame(nowMsFn());
+          }
         }
       }
       return activeState;
@@ -2036,6 +2306,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         lastFps,
         rendererMode,
         activeState,
+        playbackPhase,
+        armedForFirstTurn,
+        triggerCount,
+        triggerLog: triggerLog.map((x) => ({ ...x })),
+        hostBaseHex,
         weights: { ...weights },
         targets: { ...targets },
         scope: cfg.dynamicBgScope,
