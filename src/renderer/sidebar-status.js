@@ -209,7 +209,7 @@
     return `
       ${tokenCss}
       ${animCss}
-      /* 左侧会话标题正左侧 14px 常驻动态状态图标（纯合成层，独立布局边界） */
+      /* 左侧会话标题正左侧 14px 常驻动态状态图标（独立 GPU 合成层隔离，避免与思考极光毛玻璃层冲突频闪） */
       .ag-sb-status-icon {
         display: inline-flex;
         align-items: center;
@@ -219,13 +219,18 @@
         margin-right: 6px;
         flex-shrink: 0;
         vertical-align: middle;
-        contain: layout style paint;
+        contain: layout style;
+        isolation: isolate;
+        transform: translateZ(0);
+        backface-visibility: hidden;
         pointer-events: none;
       }
       .ag-sb-status-icon .ag-status-pill-svg {
         width: 14px;
         height: 14px;
         display: block;
+        transform: translateZ(0);
+        shape-rendering: geometricPrecision;
       }
       .ag-sb-status-spacer {
         display: inline-block;
@@ -307,6 +312,17 @@
         border-color: var(--ag-status-pill-accent, #60a5fa);
         box-shadow: 0 0 0 1px var(--ag-status-pill-accent, #60a5fa);
         font-weight: 600;
+      }
+      /* 思考极光毛玻璃期间：纯 CSS 稳定透明毛玻璃并保留各状态原色微光，彻底杜绝动态属性增删引起的乒乓频闪 */
+      html.ag-dynbg-active.ag-dynbg-thinking .ag-sb-filter-chip {
+        background-color: color-mix(in srgb, var(--ag-status-pill-bg, rgba(255, 255, 255, 0.08)) 48%, rgba(255, 255, 255, 0.06)) !important;
+        border-color: color-mix(in srgb, var(--ag-status-pill-border, rgba(255, 255, 255, 0.14)) 68%, rgba(255, 255, 255, 0.16)) !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      }
+      html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light .ag-sb-filter-chip {
+        background-color: color-mix(in srgb, var(--ag-status-pill-bg, rgba(255, 255, 255, 0.56)) 52%, rgba(255, 255, 255, 0.42)) !important;
+        border-color: color-mix(in srgb, var(--ag-status-pill-border, rgba(15, 23, 42, 0.10)) 70%, rgba(15, 23, 42, 0.08)) !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
       }
       .ag-sb-filter-chip.is-attention {
         border-color: rgba(239, 68, 68, 0.42);
@@ -629,6 +645,11 @@
         badge.setAttribute(ICON_ATTR, 'icon');
         badge.setAttribute('data-testid', 'ag-sidebar-status-icon');
         badge.innerHTML = buildSvgSafe(14);
+        // 锚定墙钟相位，即便宿主在思考期局部重绘会话行导致节点重建，进行中旋转弧也能丝滑接续零闪烁
+        try {
+          const spinOffsetSec = ((Date.now() % 3400) / 1000).toFixed(3);
+          badge.style?.setProperty?.('--ag-sb-spin-offset', `-${spinOffsetSec}s`);
+        } catch { }
         insertion.parent.insertBefore(badge, insertion.beforeNode);
       }
 

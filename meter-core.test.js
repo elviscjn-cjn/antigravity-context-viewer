@@ -4198,6 +4198,56 @@ test('resolveWslDistroUncRoot and discoverWslGeminiDirs handle wsl.localhost pre
   }
 });
 
+test('Issue #202 回归：仅探测真正运行中的 WSL 发行版，不访问 Stopped 发行版 UNC 路径避免唤醒 vmmem', async () => {
+  const {
+    parseRunningWslOutput,
+    listRunningWslDistros,
+    discoverWslGeminiDirsAsync
+  } = require('./meter-collector');
+
+  // 1. 解析 UTF-16LE（带 BOM 与 NUL）和 UTF-8 输出，并过滤 docker-desktop
+  const utf16Buf = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('Ubuntu\r\ndocker-desktop\r\nDebian\r\n', 'utf16le')]);
+  const parsedUtf16 = parseRunningWslOutput(utf16Buf);
+  assert.deepEqual(parsedUtf16.map(d => d.name), ['Ubuntu', 'Debian']);
+  assert.deepEqual(parseRunningWslOutput('Ubuntu-24.04\n').map(d => d.name), ['Ubuntu-24.04']);
+  assert.deepEqual(parseRunningWslOutput(''), []);
+
+  // 2. wsl.exe 返回空（所有发行版处于 Stopped）时，listRunningWslDistros 返回空且绝不触发任何 UNC 探测
+  const probedTargets = [];
+  const noRunning = await discoverWslGeminiDirsAsync({
+    platform: 'win32',
+    includeWsl: true,
+    spawnSync: () => ({ status: 0, stdout: Buffer.from('', 'utf8'), stderr: '' }),
+    wslProbeFn: (d) => {
+      probedTargets.push(d.name);
+      return `\\\\wsl.localhost\\${d.name}`;
+    }
+  });
+  assert.deepEqual(noRunning.distros, []);
+  assert.deepEqual(probedTargets, [], '无运行中 WSL 发行版时不得触发任何 UNC 探测');
+
+  // 3. wsl.exe 失败时 fail-closed 不回退 reg.exe 盲扫
+  const failedList = listRunningWslDistros({
+    platform: 'win32',
+    spawnSync: () => ({ status: 1, error: new Error('ENOENT'), stdout: '' })
+  });
+  assert.deepEqual(failedList, []);
+
+  // 4. 仅对 Running 发行版执行探测
+  const runningProbed = [];
+  const withRunning = await discoverWslGeminiDirsAsync({
+    platform: 'win32',
+    includeWsl: true,
+    spawnSync: () => ({ status: 0, stdout: Buffer.from('Ubuntu\n', 'utf8'), stderr: '' }),
+    wslProbeFn: (d) => {
+      runningProbed.push(d.name);
+      return null;
+    }
+  });
+  assert.deepEqual(withRunning.distros, ['Ubuntu']);
+  assert.deepEqual(runningProbed, ['Ubuntu']);
+});
+
 test('collectTokenHistoryAsync aggregates WSL desktop/cli sessions without double-counting or writing into WSL dirs', async () => {
   const { formatLocalDateKey } = require('./meter-collector');
   const fs = require('fs');

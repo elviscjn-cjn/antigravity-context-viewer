@@ -3510,6 +3510,8 @@ const PANEL_I18N = {
   'dynamicBg.ambientTint.desc': { 'zh-CN': '将当前极光主色同步映射到顶栏、激活标签与输入框边缘，形成柔和环境光反射', 'zh-TW': '將目前極光主色同步映射到頂欄、啟用分頁與輸入框邊緣，形成柔和環境光反射', en: 'Reflect the live dominant aurora hue onto headers, active tabs and composer borders' },
   'dynamicBg.translucentBubbles.title': { 'zh-CN': '用户气泡半透毛玻璃', 'zh-TW': '使用者氣泡半透毛玻璃', en: 'Translucent user bubbles' },
   'dynamicBg.translucentBubbles.desc': { 'zh-CN': '为对话中的用户消息气泡应用柔和半透毛玻璃背景，透出后方光学渐变层次', 'zh-TW': '為對話中的使用者訊息氣泡套用柔和半透毛玻璃背景，透出後方光學漸層層次', en: 'Apply subtle frosted translucency to user message bubbles so optical layers breathe behind them' },
+  'dynamicBg.keepInSettings.title': { 'zh-CN': '打开设置时保持动态背景', 'zh-TW': '開啟設定時保持動態背景', en: 'Keep dynamic background in settings' },
+  'dynamicBg.keepInSettings.desc': { 'zh-CN': '打开设置页时思考与生成动画继续在背景运行', 'zh-TW': '開啟設定頁時思考與生成動畫繼續在背景執行', en: 'Keep thinking and generation animations running behind Settings' },
   'dynamicBg.advanced.title': { 'zh-CN': '光学与点阵精调参数', 'zh-TW': '光學與點陣精調參數', en: 'Fine optical and halftone tuning' },
   'dynamicBg.advanced.desc': { 'zh-CN': '展开微调氛围亮度、极光流速、色波相位差、垂落纵深及开场点阵细节', 'zh-TW': '展開微調氛圍亮度、極光流速、色波相位差、垂落縱深及開場點陣細節', en: 'Expand to adjust luminance, aurora speed, wave phase lag, drape depth and opening halftone details' },
   'dynamicBg.advanced.expand': { 'zh-CN': '展开精调', 'zh-TW': '展開精調', en: 'Expand' },

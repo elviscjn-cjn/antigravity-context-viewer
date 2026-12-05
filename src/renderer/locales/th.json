@@ -4028,5 +4028,13 @@
   "dynamicBg.thinkingDuration.untilAnswerEnd": "จนกว่าจะตอบเสร็จ",
   "dynamicBg.thinkingDuration.fixedSeconds": "จำกัดเวลา",
   "dynamicBg.thinkingDurationSec.title": "เวลาจำกัดของออโรรา",
-  "dynamicBg.thinkingDurationSec.desc": "กำหนดเวลาสูงสุดของออโรราขณะคิดตั้งแต่ 3 ถึง 120 วินาที และจะค่อยๆ จางออกก่อนหากรอบนี้จบเร็วกว่า"
+  "dynamicBg.thinkingDurationSec.desc": "กำหนดเวลาสูงสุดของออโรราขณะคิดตั้งแต่ 3 ถึง 120 วินาที และจะค่อยๆ จางออกก่อนหากรอบนี้จบเร็วกว่า",
+  "statusPillUi.pillTitleNone": "คลิกเพื่อเพิ่มสถานะหรือเปิดเมนู",
+  "statusPillUi.noneLabel": "สถานะ",
+  "statusPillUi.autoStatusOn": "ตรวจจับสถานะอัตโนมัติ · เปิด",
+  "statusPillUi.autoStatusOff": "ตรวจจับสถานะอัตโนมัติ · ปิด",
+  "statusPillUi.clearStatusBtn": "ล้างสถานะ",
+  "statusPillUi.clearStatusDone": "ล้างสถานะเซสชันแล้ว",
+  "dynamicBg.keepInSettings.title": "คงพื้นหลังแบบเคลื่อนไหวเมื่อเปิดตั้งค่า",
+  "dynamicBg.keepInSettings.desc": "ให้แอนิเมชันการคิดและการสร้างคำตอบทำงานต่อด้านหลังหน้าการตั้งค่า"
 }

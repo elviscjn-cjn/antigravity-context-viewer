@@ -62,7 +62,7 @@
   };
 
   const SIDEBAR_ROW_SELECTOR = '[data-testid="conversation-row-sidebar"]';
-  const CONVERSATION_SCOPE_SELECTOR = '[data-testid="agent-response"], [data-testid="user-input-step"], [data-testid="conversation-view"], [data-testid="cascade-message"], [data-testid="message-list"]';
+  const CONVERSATION_SCOPE_SELECTOR = '[data-testid="agent-response"], [data-testid="user-input-step"], [data-testid="conversation-view"], [data-testid="cascade-message"], [data-testid="message-list"], [data-testid="assistant-message"], [data-testid="user-message-content"], [data-testid="mcp-tool-step"], [data-markdown-root], [data-role="assistant"], [data-role="user"]';
   const FILE_LINK_SELECTOR = '[data-uri^="file://"], a[href^="file://"], [data-file-path], [data-local-path]';
 
   function getMenuCopy(lang) {
@@ -163,8 +163,8 @@
       }
     }
 
-    // 4. 兼容宿主带 title 或本地路径文本的文件芯片（非 <pre> 代码块内）
-    const chip = el.closest('button, a, [role="link"], [role="button"], span[title]');
+    // 4. 兼容宿主带 title 或本地路径文本的文件芯片与内联 <code> 路径（严格排除 <pre> 围栏代码块）
+    const chip = el.closest('button, a, [role="link"], [role="button"], span[title], code');
     if (chip && !chip.closest('pre')) {
       const titleAttr = String(chip.getAttribute?.('title') || '').trim();
       if (looksLikeLocalPathString(titleAttr)) {

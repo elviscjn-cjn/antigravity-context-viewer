@@ -750,3 +750,104 @@ test('Issue #118/#58 回归: 表格/标题/正文内英语词组（如 Plane Tra
   assert.equal(tRan.nodeValue, '已运行');
   assert.equal(tAnalyzed.nodeValue, '已分析');
 });
+
+test('Issue #203 回归：文档路径与拆分路径 DOM 节点绝不被误汉化，同时保留 UI 按钮 Apps/Docs 正常翻译', () => {
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'i18n', 'zh-CN.json'), 'utf8'));
+  const rtSrc = fs.readFileSync(path.join(ROOT_DIR, 'i18n', 'i18n-runtime.js'), 'utf8');
+  const vm = require('vm');
+
+  const createMockNode = (tag, attrs = {}, parent = null) => {
+    const el = {
+      nodeType: 1,
+      tagName: tag.toUpperCase(),
+      attrs: { ...attrs },
+      className: attrs.class || '',
+      id: attrs.id || '',
+      parentElement: parent,
+      parentNode: parent,
+      childNodes: [],
+      children: [],
+      firstChild: null,
+      nextSibling: null,
+      previousSibling: null,
+      isConnected: true,
+      hasAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k); },
+      getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      closest() { return null; },
+      get textContent() {
+        return this.childNodes.map(c => (c.nodeType === 3 ? (c.nodeValue || '') : (c.textContent || ''))).join('');
+      }
+    };
+    return el;
+  };
+  const appendChild = (parent, child) => {
+    const prev = parent.childNodes[parent.childNodes.length - 1] || null;
+    if (prev) prev.nextSibling = child;
+    child.previousSibling = prev;
+    child.nextSibling = null;
+    child.parentElement = parent;
+    child.parentNode = parent;
+    parent.childNodes.push(child);
+    if (child.nodeType === 1) parent.children.push(child);
+    parent.firstChild = parent.childNodes[0] || null;
+    return child;
+  };
+  const createText = (val) => ({ nodeType: 3, nodeValue: val, parentElement: null, parentNode: null, previousSibling: null, nextSibling: null, isConnected: true });
+
+  const body = createMockNode('body');
+  const rootEl = createMockNode('div', {}, body);
+  appendChild(body, rootEl);
+
+  // 1. 整串路径：Windows 相对反斜杠路径与 POSIX 前导斜杠路径
+  const winPathSpan = createMockNode('span');
+  const tWinPath = createText('xx-admin-ui\\apps');
+  appendChild(winPathSpan, tWinPath);
+  appendChild(rootEl, winPathSpan);
+
+  const posixPathSpan = createMockNode('span');
+  const tPosixPath = createText('/xx-admin-ui/docs/');
+  appendChild(posixPathSpan, tPosixPath);
+  appendChild(rootEl, posixPathSpan);
+
+  // 2. 拆分 DOM 节点路径：<span>xx-admin-ui</span><span>\</span><span>apps</span> 与 <span>/xx-admin-ui/</span><span>docs</span><span>/</span>
+  const splitWinWrap = createMockNode('div');
+  const sW1 = createMockNode('span'); appendChild(sW1, createText('xx-admin-ui'));
+  const sW2 = createMockNode('span'); appendChild(sW2, createText('\\'));
+  const sW3 = createMockNode('span'); const tSplitApps = createText('apps'); appendChild(sW3, tSplitApps);
+  appendChild(splitWinWrap, sW1); appendChild(splitWinWrap, sW2); appendChild(splitWinWrap, sW3);
+  appendChild(rootEl, splitWinWrap);
+
+  const splitPosixWrap = createMockNode('div');
+  const sP1 = createMockNode('span'); appendChild(sP1, createText('/xx-admin-ui/'));
+  const sP2 = createMockNode('span'); const tSplitDocs = createText('docs'); appendChild(sP2, tSplitDocs);
+  const sP3 = createMockNode('span'); appendChild(sP3, createText('/'));
+  appendChild(splitPosixWrap, sP1); appendChild(splitPosixWrap, sP2); appendChild(splitPosixWrap, sP3);
+  appendChild(rootEl, splitPosixWrap);
+
+  // 3. 文件树中孤立全小写目录名（apps / docs）不应被翻译，但大写标题 UI 按钮 Apps / Docs 应正常翻译
+  const folderApps = createMockNode('span'); const tFolderApps = createText('apps'); appendChild(folderApps, tFolderApps); appendChild(rootEl, folderApps);
+  const folderDocs = createMockNode('span'); const tFolderDocs = createText('docs'); appendChild(folderDocs, tFolderDocs); appendChild(rootEl, folderDocs);
+  const uiBtnApps = createMockNode('button'); const tUiApps = createText('Apps'); appendChild(uiBtnApps, tUiApps); appendChild(rootEl, uiBtnApps);
+  const uiBtnDocs = createMockNode('button'); const tUiDocs = createText('Docs'); appendChild(uiBtnDocs, tUiDocs); appendChild(rootEl, uiBtnDocs);
+  const uiKeyTab = createMockNode('span'); const tUiKeyTab = createText('Tab'); appendChild(uiKeyTab, tUiKeyTab); appendChild(rootEl, uiKeyTab);
+
+  const sandbox = {
+    window: null,
+    document: { readyState: 'complete', documentElement: rootEl, body, addEventListener() {}, removeEventListener() {} },
+    __AGY_I18N_DATA__: dict,
+    __AGY_I18N_CONFIG__: { enabled: true, language: 'zh-CN', brandTitle: 'english' }
+  };
+  sandbox.window = sandbox;
+  vm.runInNewContext(rtSrc, sandbox);
+
+  assert.equal(tWinPath.nodeValue, 'xx-admin-ui\\apps');
+  assert.equal(tPosixPath.nodeValue, '/xx-admin-ui/docs/');
+  assert.equal(tSplitApps.nodeValue, 'apps');
+  assert.equal(tSplitDocs.nodeValue, 'docs');
+  assert.equal(tFolderApps.nodeValue, 'apps');
+  assert.equal(tFolderDocs.nodeValue, 'docs');
+  assert.equal(tUiApps.nodeValue, '应用');
+  assert.equal(tUiDocs.nodeValue, '官方文档');
+  assert.equal(tUiKeyTab.nodeValue, 'Tab', '按键提示 Tab 应保持英文 Tab，不得翻成制表符');
+});

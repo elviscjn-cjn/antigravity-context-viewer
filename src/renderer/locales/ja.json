@@ -4028,5 +4028,13 @@
   "dynamicBg.thinkingDuration.untilAnswerEnd": "回答終了まで",
   "dynamicBg.thinkingDuration.fixedSeconds": "時間指定",
   "dynamicBg.thinkingDurationSec.title": "オーロラ制限時間",
-  "dynamicBg.thinkingDurationSec.desc": "思考オーロラの最大表示秒数を 3 から 120 秒の範囲で設定します。先にターンが終了した場合は即座に滑らかに退場します"
+  "dynamicBg.thinkingDurationSec.desc": "思考オーロラの最大表示秒数を 3 から 120 秒の範囲で設定します。先にターンが終了した場合は即座に滑らかに退場します",
+  "statusPillUi.pillTitleNone": "クリックで状態を追加、右クリックでメニュー",
+  "statusPillUi.noneLabel": "状態",
+  "statusPillUi.autoStatusOn": "自動状態検出 · オン",
+  "statusPillUi.autoStatusOff": "自動状態検出 · オフ",
+  "statusPillUi.clearStatusBtn": "状態をクリア",
+  "statusPillUi.clearStatusDone": "セッション状態をクリアしました",
+  "dynamicBg.keepInSettings.title": "設定画面でも動的背景を維持",
+  "dynamicBg.keepInSettings.desc": "設定を開いている間も思考と生成のアニメーションを背景で継続表示します"
 }

@@ -4028,5 +4028,13 @@
   "dynamicBg.thinkingDuration.untilAnswerEnd": "До конца ответа",
   "dynamicBg.thinkingDuration.fixedSeconds": "Заданное время",
   "dynamicBg.thinkingDurationSec.title": "Ограничение времени сияния",
-  "dynamicBg.thinkingDurationSec.desc": "Максимальное время показа сияния от 3 до 120 секунд с досрочным плавным затуханием при завершении шага"
+  "dynamicBg.thinkingDurationSec.desc": "Максимальное время показа сияния от 3 до 120 секунд с досрочным плавным затуханием при завершении шага",
+  "statusPillUi.pillTitleNone": "Нажмите, чтобы задать статус или открыть меню",
+  "statusPillUi.noneLabel": "Статус",
+  "statusPillUi.autoStatusOn": "Автостатус · Вкл",
+  "statusPillUi.autoStatusOff": "Автостатус · Выкл",
+  "statusPillUi.clearStatusBtn": "Очистить статус",
+  "statusPillUi.clearStatusDone": "Статус сессии очищен",
+  "dynamicBg.keepInSettings.title": "Сохранять динамический фон в настройках",
+  "dynamicBg.keepInSettings.desc": "Продолжает показывать анимации размышления и генерации за окном настроек"
 }

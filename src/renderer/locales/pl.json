@@ -4028,5 +4028,13 @@
   "dynamicBg.thinkingDuration.untilAnswerEnd": "Do końca odpowiedzi",
   "dynamicBg.thinkingDuration.fixedSeconds": "Określony czas",
   "dynamicBg.thinkingDurationSec.title": "Stały czas zorzy",
-  "dynamicBg.thinkingDurationSec.desc": "Ustaw maksymalny czas wyświetlania zorzy od 3 do 120 sekund z wcześniejszym płynnym wygaszeniem po zakończeniu tury"
+  "dynamicBg.thinkingDurationSec.desc": "Ustaw maksymalny czas wyświetlania zorzy od 3 do 120 sekund z wcześniejszym płynnym wygaszeniem po zakończeniu tury",
+  "statusPillUi.pillTitleNone": "Kliknij, aby dodać status lub otworzyć menu",
+  "statusPillUi.noneLabel": "Status",
+  "statusPillUi.autoStatusOn": "Autostatus · Włączony",
+  "statusPillUi.autoStatusOff": "Autostatus · Wyłączony",
+  "statusPillUi.clearStatusBtn": "Wyczyść status",
+  "statusPillUi.clearStatusDone": "Status sesji wyczyszczony",
+  "dynamicBg.keepInSettings.title": "Zachowaj dynamiczne tło w ustawieniach",
+  "dynamicBg.keepInSettings.desc": "Utrzymuje animacje myślenia i generowania w tle po otwarciu Ustawień"
 }

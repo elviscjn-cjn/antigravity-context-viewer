@@ -4028,5 +4028,13 @@
   "dynamicBg.thinkingDuration.untilAnswerEnd": "حتى انتهاء الإجابة",
   "dynamicBg.thinkingDuration.fixedSeconds": "مدة محددة",
   "dynamicBg.thinkingDurationSec.title": "المدة المحددة للشفق",
-  "dynamicBg.thinkingDurationSec.desc": "حدد أقصى مدة لبقاء شفق التفكير من 3 إلى 120 ثانية مع التلاشي المبكر إذا انتهت الجولة قبل ذلك"
+  "dynamicBg.thinkingDurationSec.desc": "حدد أقصى مدة لبقاء شفق التفكير من 3 إلى 120 ثانية مع التلاشي المبكر إذا انتهت الجولة قبل ذلك",
+  "statusPillUi.pillTitleNone": "انقر لإضافة حالة الجلسة أو فتح القائمة",
+  "statusPillUi.noneLabel": "الحالة",
+  "statusPillUi.autoStatusOn": "الحالة التلقائية · قيد التشغيل",
+  "statusPillUi.autoStatusOff": "الحالة التلقائية · متوقفة",
+  "statusPillUi.clearStatusBtn": "مسح الحالة",
+  "statusPillUi.clearStatusDone": "تم مسح حالة الجلسة",
+  "dynamicBg.keepInSettings.title": "إبقاء الخلفية الديناميكية في الإعدادات",
+  "dynamicBg.keepInSettings.desc": "يُبقي رسوم التفكير والتوليد تعمل في الخلفية أثناء فتح الإعدادات"
 }

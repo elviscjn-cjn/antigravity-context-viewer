@@ -4028,5 +4028,13 @@
   "dynamicBg.thinkingDuration.untilAnswerEnd": "उत्तर समाप्त होने तक",
   "dynamicBg.thinkingDuration.fixedSeconds": "निश्चित अवधि",
   "dynamicBg.thinkingDurationSec.title": "ऑरोरा निश्चित समय",
-  "dynamicBg.thinkingDurationSec.desc": "थिंकिंग ऑरोरा की अधिकतम अवधि 3 से 120 सेकंड तक सेट करें, दौर पहले पूरा होने पर यह पहले ही धीरे से हट जाएगा"
+  "dynamicBg.thinkingDurationSec.desc": "थिंकिंग ऑरोरा की अधिकतम अवधि 3 से 120 सेकंड तक सेट करें, दौर पहले पूरा होने पर यह पहले ही धीरे से हट जाएगा",
+  "statusPillUi.pillTitleNone": "स्थिति जोड़ने या मेनू खोलने के लिए क्लिक करें",
+  "statusPillUi.noneLabel": "स्थिति",
+  "statusPillUi.autoStatusOn": "ऑटो स्थिति · चालू",
+  "statusPillUi.autoStatusOff": "ऑटो स्थिति · बंद",
+  "statusPillUi.clearStatusBtn": "स्थिति हटाएं",
+  "statusPillUi.clearStatusDone": "सत्र स्थिति हटाई गई",
+  "dynamicBg.keepInSettings.title": "सेटिंग्स में डायनामिक बैकग्राउंड चालू रखें",
+  "dynamicBg.keepInSettings.desc": "सेटिंग्स खुलने पर भी सोचने और जनरेशन एनिमेशन बैकग्राउंड में चलते रहें"
 }

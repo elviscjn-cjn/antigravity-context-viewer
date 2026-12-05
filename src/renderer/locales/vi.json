@@ -4028,5 +4028,13 @@
   "dynamicBg.thinkingDuration.untilAnswerEnd": "Đến khi hết trả lời",
   "dynamicBg.thinkingDuration.fixedSeconds": "Thời lượng giới hạn",
   "dynamicBg.thinkingDurationSec.title": "Thời lượng cố định cực quang",
-  "dynamicBg.thinkingDurationSec.desc": "Đặt số giây hiển thị tối đa cho cực quang từ 3 đến 120 giây, sẽ mờ dần sớm nếu lượt trả lời kết thúc trước"
+  "dynamicBg.thinkingDurationSec.desc": "Đặt số giây hiển thị tối đa cho cực quang từ 3 đến 120 giây, sẽ mờ dần sớm nếu lượt trả lời kết thúc trước",
+  "statusPillUi.pillTitleNone": "Nhấp để thêm trạng thái hoặc mở menu",
+  "statusPillUi.noneLabel": "Trạng thái",
+  "statusPillUi.autoStatusOn": "Trạng thái tự động · Bật",
+  "statusPillUi.autoStatusOff": "Trạng thái tự động · Tắt",
+  "statusPillUi.clearStatusBtn": "Xóa trạng thái",
+  "statusPillUi.clearStatusDone": "Đã xóa trạng thái phiên",
+  "dynamicBg.keepInSettings.title": "Giữ nền động khi mở cài đặt",
+  "dynamicBg.keepInSettings.desc": "Giữ hoạt ảnh suy nghĩ và tạo phản hồi tiếp tục chạy phía sau Cài đặt"
 }

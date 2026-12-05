@@ -924,6 +924,26 @@ function createLiveRequestHandler({
           const restartRequired = mod === 'proxy'
             ? Boolean(runtime.proxyNeedsRestart)
             : (brandOnlyUpdate ? false : Boolean(runtime.chineseNeedsRestart));
+          let liveToggleMessage = '';
+          if (mod === 'proxy' && cfg.modules.proxy.enabled) {
+            if (process.platform === 'darwin' && !disk.proxyReady) {
+              liveToggleMessage = '已保存免 TUN 代理配置；macOS 免改盘模式请完全退出（Cmd+Q）后，通过「Antigravity (No-TUN).app」或 node cli.js live --no-tun 启动以生效';
+            }
+            if (!process.env.NODE_TEST_CONTEXT && process.env.AG_METER_TEST_MODE !== '1') {
+              try {
+                const probe = await Promise.race([
+                  testProxyHealth(cfg.modules.proxy.proxyUrl),
+                  new Promise((resolve) => setTimeout(() => resolve(null), 2200))
+                ]);
+                if (probe && probe.configValid && !probe.proxyReachable) {
+                  const sysHint = probe.detectedSystemProxy && probe.detectedSystemProxy !== cfg.modules.proxy.proxyUrl
+                    ? `（检测到系统代理为 ${probe.detectedSystemProxy}，请核对端口）`
+                    : '（请确认本地代理软件已启动并开放对应端口）';
+                  liveToggleMessage = `${liveToggleMessage ? liveToggleMessage + '；' : ''}注意：当前未检测到 ${cfg.modules.proxy.proxyUrl} 监听${sysHint}`;
+                }
+              } catch { }
+            }
+          }
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({
             ok: true,
@@ -931,7 +951,8 @@ function createLiveRequestHandler({
             data: cfg,
             disk,
             runtime,
-            restartRequired
+            restartRequired,
+            ...(liveToggleMessage ? { message: liveToggleMessage } : {})
           }));
           return;
         }

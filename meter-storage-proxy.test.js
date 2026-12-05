@@ -986,16 +986,17 @@ test('免改盘独立免 TUN 启动器: 环境变量/Chromium 参数构造、防
   });
   assert.equal(spec.proxyUrl, 'socks5h://127.0.0.1:7897');
   assert.equal(spec.chromiumProxyUrl, 'socks5://127.0.0.1:7897');
-  assert.equal(spec.env.HTTP_PROXY, 'socks5h://127.0.0.1:7897');
-  assert.equal(spec.env.HTTPS_PROXY, 'socks5h://127.0.0.1:7897');
-  assert.equal(spec.env.ALL_PROXY, 'socks5h://127.0.0.1:7897');
+  // language_server 严格校验协议白名单 (http/https/socks5)，env 必须将 socks5h 标准化为 socks5
+  assert.equal(spec.env.HTTP_PROXY, 'socks5://127.0.0.1:7897');
+  assert.equal(spec.env.HTTPS_PROXY, 'socks5://127.0.0.1:7897');
+  assert.equal(spec.env.ALL_PROXY, 'socks5://127.0.0.1:7897');
   assert.equal(spec.env.NO_PROXY, 'localhost,127.0.0.1,::1');
   assert.equal(spec.env.NODE_USE_ENV_PROXY, '1');
   assert.equal('ELECTRON_RUN_AS_NODE' in spec.env, false);
   assert.equal(baseEnv.ELECTRON_RUN_AS_NODE, '1');
   assert.deepEqual(spec.args, [
     '--proxy-server=socks5://127.0.0.1:7897',
-    '--proxy-bypass-list=localhost,127.0.0.1,::1',
+    '--proxy-bypass-list=localhost;127.0.0.1;::1',
     '--remote-debugging-port=9222'
   ]);
 
@@ -1080,6 +1081,34 @@ test('免改盘独立免 TUN 启动器: 环境变量/Chromium 参数构造、防
     proxyUrl: 'http://127.0.0.1:7897',
     noProxy: 'localhost'
   }), /控制字符/);
+
+  // 5. 免 TUN 回归防护：DEFAULT_NO_PROXY 不含 <-loopback>、socks5h 转 socks5、系统代理探测与回环绕过兜底
+  const {
+    formatChromiumBypassList,
+    formatEnvNoProxy,
+    detectSystemProxy
+  } = require('./meter-proxy');
+  assert.equal(DEFAULT_NO_PROXY.includes('<-loopback>'), false, 'DEFAULT_NO_PROXY 不得包含反向规则 <-loopback>');
+  assert.equal(DEFAULT_NO_PROXY.includes('<local>'), true);
+  assert.equal(formatChromiumBypassList('10.0.0.0/8,<-loopback>'), '::1;127.0.0.1;localhost;10.0.0.0/8');
+  assert.equal(formatEnvNoProxy('10.0.0.0/8,<-loopback>').includes('<-loopback>'), false);
+  assert.equal(formatEnvNoProxy('10.0.0.0/8,<-loopback>').includes('127.0.0.1'), true);
+
+  const winSys = detectSystemProxy({
+    platform: 'win32',
+    env: {},
+    execFileSync: () => '    ProxyEnable    REG_DWORD    0x1\r\n    ProxyServer    REG_SZ    127.0.0.1:7890\r\n'
+  });
+  assert.equal(winSys.detected, true);
+  assert.equal(winSys.proxyUrl, 'http://127.0.0.1:7890');
+
+  const macSys = detectSystemProxy({
+    platform: 'darwin',
+    env: {},
+    execFileSync: () => '<dictionary> {\n  HTTPEnable : 1\n  HTTPPort : 6152\n  HTTPProxy : 127.0.0.1\n}\n'
+  });
+  assert.equal(macSys.detected, true);
+  assert.equal(macSys.proxyUrl, 'http://127.0.0.1:6152');
 
   // 5. createStandaloneNoTunLauncher 在隔离目录写入启动器与快捷方式（mock PowerShell 调用，不碰真实桌面）
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-notun-launcher-'));

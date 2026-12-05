@@ -162,15 +162,28 @@ test('3. context-menu-hub 精准识别对话区文件链接且不干扰网页链
   const imgNode = makeNode({ tag: 'img', attrs: { src: 'data:image/png;base64,xx' }, parent: agentResp });
   const preNode = makeNode({ tag: 'pre', parent: agentResp });
   const codeLink = makeNode({ tag: 'a', attrs: { href: 'file:///d:/repo/in-pre.js' }, parent: preNode });
+  const preCodePath = makeNode({ tag: 'code', parent: preNode, text: 'D:\\repo\\inside-pre.js' });
+  const inlineCodePath = makeNode({ tag: 'code', parent: agentResp, text: 'D:\\repo\\inline-path.js' });
+  const mdRoot = makeNode({ tag: 'div', attrs: { 'data-markdown-root': 'true' } });
+  const mdFileLink = makeNode({ tag: 'a', attrs: { href: 'file:///Users/demo/project/app.ts#L5' }, parent: mdRoot, text: 'app.ts' });
   const plainSpan = makeNode({ tag: 'span', parent: agentResp, text: '普通回复文本' });
 
   const hitFile = AGContextMenuHub.extractLocalFileTargetFromEvent(fileLink);
   assert.ok(hitFile);
   assert.equal(hitFile.rawUri, 'file:///d:/repo/a.js#L10');
 
+  const hitInlineCode = AGContextMenuHub.extractLocalFileTargetFromEvent(inlineCodePath);
+  assert.ok(hitInlineCode);
+  assert.equal(hitInlineCode.rawUri, 'D:\\repo\\inline-path.js');
+
+  const hitMdLink = AGContextMenuHub.extractLocalFileTargetFromEvent(mdFileLink);
+  assert.ok(hitMdLink);
+  assert.equal(hitMdLink.rawUri, 'file:///Users/demo/project/app.ts#L5');
+
   assert.equal(AGContextMenuHub.extractLocalFileTargetFromEvent(webLink), null);
   assert.equal(AGContextMenuHub.extractLocalFileTargetFromEvent(imgNode), null);
   assert.equal(AGContextMenuHub.extractLocalFileTargetFromEvent(codeLink), null);
+  assert.equal(AGContextMenuHub.extractLocalFileTargetFromEvent(preCodePath), null);
   assert.equal(AGContextMenuHub.extractLocalFileTargetFromEvent(plainSpan), null);
 
   // 解码复制路径

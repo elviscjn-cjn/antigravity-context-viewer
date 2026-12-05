@@ -1,74 +1,57 @@
-# v1.0.3
+# v1.0.4
 
-**简体中文** · [English](#v103-en)
+**简体中文** · [English](#v104-en)
 
 <details open>
 <summary><b>简体中文</b></summary>
 
-### 深浅色开场点阵与全窗口思考极光
+### Issue 与核心问题修复
 
-- 新增深浅色开场点阵动画并自动融入当前主题底色. 触发方式支持仅冷启动或冷启动加每次新建会话. 切换历史会话、切换设置页与返回不补播.
-- 新增全窗口沉浸思考极光. 背景挂载范围可在仅对话主画布与全窗口沉浸穿透间切换，思考期间动态背景覆盖顶栏、输入区、消息区与已展开的左右侧栏并保持文字按钮清晰. 思考动画支持仅每个会话首次思考或每次思考两种模式，提供三种持续时间预设，思考结束、中止或切走切回后自动恢复原生界面并停帧.
-- 修复输入框上方残留黑带与新建空会话闪黑问题.
+- **Issue #161 免 TUN 关闭后加载模型失败修复**. 修复代理绕过列表中反向规则导致本地 `language_server` 回环请求误进代理、环境变量未将 `socks5h://` 统一转为 Go 内核认可的 `socks5://`，以及原生设置页新填代理端口被旧默认值覆盖三个问题. 新增跨平台系统代理自动检测，在端口未监听时直接提示本机真实代理端口，并补充 Windows 含托盘完全退出重启与 macOS 免改盘 `.app` 启动提醒.
+- **Issue #203 汉化误译文档路径与按键提示修复**. 为反斜杠路径如 `xx-admin-ui\apps`、前导斜杠路径如 `/xx-admin-ui/docs/`、拆分 DOM 路径节点以及文件树小写目录名如 `apps` / `docs` 增加防误译保护，保留界面按钮 `Apps` / `Docs` 正常汉化；同时将预测补全按键提示 `Tab` 恢复显示为 `Tab`，不再误译为「制表符」.
+- **Issue #202 Windows 后台唤醒休眠 WSL 修复**. 后台统计前先查询当前正在运行的 WSL 发行版，已停止的发行版直接跳过，不再每 45 秒访问未运行发行版的网络路径唤醒休眠 WSL 与 `vmmem`.
+- **Issue #194 对话文件链接右键定位增强**. 扩展对话正文、工具输出与行内代码中的本地文件路径识别，右键可直接在资源管理器或 Finder 中打开所在位置，同时保留围栏代码块原生右键菜单.
+- **Issue #189 macOS 窗口遮罩释放加固**. 加固常驻内嵌浏览视图在隐藏、切页或失焦时的遮罩与拖拽层释放逻辑并校验视口边界，避免透明捕获层残留拦截点击与快捷键.
+- **延续已合入修复**. 包含此前已合入的 **Issue #201** 账号探测补存刷新凭据与切号前置诊断、**Issue #193** 百 MB 超大账本流式读写防内存溢出，以及 **Issue #144**、**Issue #119** 相关问题修复.
 
-### 打字预测柔光、实时预览卡与模型横向比较
+### 显示细节与交互优化
 
-- 重构打字预测字柔光与 1px 平行细光线，增强浅色主题下的 Google 四色光雾与细光线辨识度，并修复切到全屏设置页或插件页时的流光穿模.
-- 动态背景与打字预测光束设置页新增吸顶实时预览卡，支持深浅色与参数即时预览，同时对齐浅色模式下的预览卡外框表面变量与文字对比度.
-- 优化模型横向比较页双把手时间滑块与预设切换手感，清理鼠标点击后的多余焦点框，将 14 视角深入分析实验室移至顶部并修正无本机实测记录时的空态说明文案.
+- **思考与生成期间全界面透明毛玻璃（深浅双模式）**. 思考与流式生成极光期间，除输入框外，左侧栏新建会话按钮、当前选定会话行、悬停会话行、左上角深浅切换三态滑钮、标题栏会话状态胶囊、左侧栏状态筛选胶囊、右上角主胶囊与打开 IDE / 切换侧面板按钮、对话区用户消息气泡及右下角悬浮计时圆球均自动切换为透明毛玻璃材质，极光退场后无损还原.
+- **左侧栏会话行与图标精细打磨**. 移除已置顶会话行图钉背后的实心黑灰渐变遮罩，时间标签自动左移与图钉清爽并排；指针悬停其他会话行时整行亮起毛玻璃高亮，时间标签平滑让位，完整保留图钉、归档与更多三个点正常显示与点击，鼠标移开零粘连残留；优化侧栏状态筛选胶囊与「进行中」旋转圆弧的合成层与相位对齐，消除思考期图标频闪.
+- **输入框深浅模式质感区分**. 深色模式输入框保持原生实体质感不透明化；浅色模式输入框主体在动态背景激活期间应用轻度微毛玻璃通透质感，且不改动输入框边框.
+- **打开设置时保持动态背景开关**. 在外观 -> 动态光学背景新增默认开启的「打开设置时保持动态背景」开关，等待思考时打开设置页背景动画继续流动不中断，不喜欢常驻可随时一键关闭.
+- **当前会话状态自动化监测与清除状态**. 生成或思考开始自动切为「进行中」，顺利完成自动更新为「待确认」，中止、失败或等待审批确认时自动监测为「已暂停」；下拉菜单新增「自动监测状态」开关与「清除状态」按钮，无需再通过归档移除状态，未设或清除状态后不再强行显示「草稿」，同一轮内手动修改或清除状态不会被自动覆写，新一轮生成自动重新接管.
 
-### macOS 兼容性、免 TUN 与切号稳定性修复
+### 支持平台与致谢
 
-- 修复渲染层 7 处调用未定义 `callLiveHttpRoute` 改为统一走 `postLiveHttpEndpoint` 并对齐 `live-host.js` 路由白名单，恢复免改盘模式下的浅色宿主主题同步、Markdown 与 HTML 会话导出、Finder 文件定位及宿主守护状态查询.
-- 修复 `--force-mac-asar` 安装与还原在 `app.asar.lock` 尚未释放前执行封签导致 `codesign` 校验失败的问题，将互斥锁与临时文件移至 `.app` Bundle 外部状态目录.
-- 修复免改盘切号在 `live-host` 同进程下触发 120 秒假回滚、账号列表把待重启目标误标为当前，以及待手动重启弹窗显示绿色已核实标题的问题. 兼容 macOS 2.38.0 无 `User/` 子目录的 `state.vscdb` 多路径探测与清晰跳过诊断.
-- 恢复 macOS 免 TUN 实时开关反馈与 `proxy:launcher` 生成的 `Antigravity (No-TUN).app` 启动应用，补回 Dock 可固定一键启动器命令 `launcher:install` / `launcher:status` / `launcher:remove` / `launcher:run`，补齐 `autostart` 的 `launchd bootout` 等待卸载与 `Bootstrap failed: 5 (EIO)` 自动重试.
-- 补充 `watch --persistent` 遇到无 CDP 客户端启动时的提示与 macOS 启动引导，LaunchAgent 与启动器脚本自动兜底 `~/.local/bin/node` 与 `node22`. 修复侧边栏上下文汇总按钮重复渲染及 `install-cli` 在 macOS/Linux 的终端提示文案.
-
-### 主线集成与贡献者致谢
-
-- 保留并同步 `origin/main` 已合入的 PR #199 跨项目个人回复指令编辑器、PR #200 深色输入框收窄外晕以及 20 语 README 宣传素材链接更新.
-- 感谢 [@NUTTCHGROUP](https://github.com/NUTTCHGROUP)（Git 署名 `GigabyteZhang`）提交 [PR #199](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/199) 与 [PR #200](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/200).
+- 支持 macOS / Windows / Linux 全平台使用.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
-
-### 验证范围
-
-- **Windows 实测**. 开场点阵、全窗口思考极光、输入框黑带修复、打字预测柔光与平行细光线、模型横向比较、20 语词典检查、全量测试与 6 平台本机打包均在 Windows 11（Antigravity `2.38.0`）上实装验证.
-- **macOS 实测与发布后复验**. 全部 macOS 修复项已在 macOS 27.2.1（Apple Silicon `arm64`，Antigravity `2.38.0`）上基于 `v1.0.2` 修复基线与 `v1.0.3` 候选包完成真机验证. 本次正式版发布后将继续使用公开 `v1.0.3` 资产包做收口复验.
 
 </details>
 
-<details id="v103-en">
+<details id="v104-en">
 <summary><b>English</b></summary>
 
-### Dark & Light Opening Matrix and Full-Window Thinking Aurora
+### Issue Fixes
 
-- Added dark and light opening dot-matrix animations with smooth settle into the host surface. Trigger mode supports cold launch only or cold launch plus every new session without replaying on history switches, settings navigation, or back navigation.
-- Added full-window immersive thinking aurora covering the topbar, composer, messages, and expanded sidebars while keeping text and controls legible. Supports first-turn-only or every-turn thinking modes, three duration presets, and immediate native surface restoration with idle frame stop when thinking ends, aborts, or navigates away.
-- Fixed the residual dark band above the composer and black flash on newly created empty sessions.
+- **Issue #161 No-TUN Proxy Model-Load Fixes**. Fixed inverted loopback bypass rules that routed local `language_server` RPC traffic into the proxy, normalized `socks5h://` to `socks5://` in runtime environment variables for Go `language_server`, and fixed native settings proxy URL input precedence so newly entered ports are not overwritten by stale defaults. Added cross-platform system proxy detection plus clearer Windows full-quit restart and macOS `.app` launcher guidance.
+- **Issue #203 Path Localization & Tab Key Guard**. Protected Windows backslash paths such as `xx-admin-ui\apps`, leading-slash POSIX paths such as `/xx-admin-ui/docs/`, split-DOM path fragments, and standalone lowercase directory names (`apps`, `docs`) while keeping Title Case UI buttons (`Apps`, `Docs`) translated, and restored the prediction key hint so `Tab` stays `Tab` instead of translating to `制表符`.
+- **Issue #202 Prevent Waking Stopped WSL Distros**. Queried `wsl.exe --list --running --quiet` before background scans so stopped WSL distros and `vmmem` are never woken every 45 seconds.
+- **Issue #194 Conversation File-Link Context Menu**. Expanded Markdown, tool-step, and inline `<code>` local path matching so right-clicking opens the item in File Explorer or Finder while preserving native fenced `<pre>` context menus.
+- **Issue #189 macOS Overlay Release Hardening**. Hardened pinned embedded view overlay and drag-shield cleanup with viewport bounds checks on hide, tab switch, and blur so transparent catcher layers do not block clicks or shortcuts.
+- **Included Mainline Fixes**. Includes mainline **Issue #201** credential hydration and preflight diagnostics, **Issue #193** streaming large pricing ledger I/O, and the fixes for **Issue #144** and **Issue #119**.
 
-### Typing Prediction Glow, Live Preview Cards & Model Comparison
+### Visual Polish & Interaction Improvements
 
-- Rebuilt typing prediction soft glow and 1px parallel hairline rays with improved light-theme Google four-color visibility and full-page settings/plugins bleed protection.
-- Added sticky live preview cards to Dynamic Background and Typing Prediction FX settings and aligned light-theme preview card surface tokens for crisp header contrast.
-- Smoothed Model Comparison dual-handle date sliders and preset switching, removed stray click focus rings, moved the 14-perspective Deep Dive Lab to the top, and refined empty-state wording.
+- **Full-Interface Frosted Glass During Thinking & Generation (Dark & Light)**. Applied translucent frosted glass across the New Chat button, active and hovered sidebar rows, top-left theme tri-switch, header session status pill, sidebar status filter chips, top-right morph capsule, Open IDE and side-panel toggle buttons, user message bubbles, and floating radial orb while cleanly restoring on exit.
+- **Sidebar Row & Icon Polish**. Removed solid dark gradient patches behind pinned row icons and shifted trailing timestamps cleanly to the left of the pin; hovering other rows highlights the row in frosted glass while keeping pin, archive, and more buttons visible and clickable with zero sticky hover state; isolated sidebar status icons and phase-locked the spinning in-progress arc to eliminate flicker during thinking.
+- **Theme-Aware Composer Surface**. Kept the Dark-mode composer solid while giving the Light-mode composer body subtle frosted translucency without altering borders.
+- **Keep Dynamic Background in Settings Toggle**. Added a default-on toggle under Appearance -> Dynamic Optical Background so thinking and generation animations keep running smoothly behind Settings and can be turned off anytime.
+- **Auto Session Status & Clear Status**. Automatically sets the active session to In Progress while generating/thinking, Pending Review upon completion, and Paused on interruption or approval prompts, with an in-menu Auto Status toggle and explicit Clear Status action so users no longer need to archive a conversation to remove its status.
 
-### macOS Compatibility, No-TUN & Account Switching Fixes
+### Platforms & Credits
 
-- Replaced 7 undefined `callLiveHttpRoute` calls in the renderer with `postLiveHttpEndpoint` and aligned `live-host.js` route allowlists, restoring light-theme host sync, Markdown/HTML session export, Finder file reveal, and host-guard queries in live mode.
-- Fixed `--force-mac-asar` install and restore `codesign` verification failures caused by sealing `app.asar.lock` inside `.app/Contents/Resources/` by moving lock and temporary files outside the app bundle.
-- Fixed live-host same-PID 120s false account-switch rollback, split active badges, and misleading verified-done modal headers when manual restart is required. Added multi-path `state.vscdb` probing for macOS `2.38.0`.
-- Restored macOS No-TUN live toggle feedback and `Antigravity (No-TUN).app` generation via `proxy:launcher`, restored Dock-pinnable `launcher:install` / `status` / `remove` / `run` commands, added `launchd bootout` wait and `EIO` retry in `autostart`, added missing-CDP hints in `watch --persistent`, added `~/.local/bin/node` fallback, deduplicated `#ag-sidebar-insights-btn`, and localized `install-cli` terminal hints by platform.
-
-### Mainline Integration & Contributors
-
-- Preserved `origin/main` updates including PR #199 cross-project personal reply instructions, PR #200 tightened dark composer halo, and 20-language README promo asset links.
-- Thanks to [@NUTTCHGROUP](https://github.com/NUTTCHGROUP) (`GigabyteZhang`) for [PR #199](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/199) and [PR #200](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/200).
-- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and the antigravity-cn-community contributors.
-
-### Verification Scope
-
-- **Windows**: Opening matrix, full-window thinking aurora, composer band fix, typing prediction glow, model comparison, 20-locale checks, full test suite, and 6-platform local packaging were verified on Windows 11 (Antigravity `2.38.0`).
-- **macOS**: All macOS fixes were verified on physical macOS 27.2.1 (`arm64`, Antigravity `2.38.0`) against the `v1.0.2` verified baseline and `v1.0.3` RC archive, with follow-up verification scheduled against the published `v1.0.3` Release assets.
+- Supports macOS, Windows, and Linux.
+- Chinese UI localization builds on Antigravity-Chinese-Localization. Thanks to aabbWei and the antigravity-cn-community contributors.
 
 </details>

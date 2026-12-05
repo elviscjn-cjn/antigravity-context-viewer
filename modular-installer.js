@@ -128,10 +128,29 @@ try {
   let _chromiumProxy = null;
   let _noProxyChromium = '';
   if (_proxyUrl) {
-    _proxyUrl = _normalizeUrl(_proxyUrl);
-    _chromiumProxy = _proxyUrl.replace(/^socks5h:\\/\\//i, 'socks5://');
-    // Chromium 的 proxy-bypass-list / proxyBypassRules 使用分号分隔，不能沿用 NO_PROXY 的逗号写法
-    _noProxyChromium = String(_noProxy || '').replace(/,/g, ';');
+    // Go language_server 仅支持 http / https / socks5，拒绝 socks5h；统一转为 socks5:// 兼顾 Chromium 与 language_server
+    _proxyUrl = _normalizeUrl(_proxyUrl).replace(/^socks5h:\\/\\//i, 'socks5://');
+    _chromiumProxy = _proxyUrl;
+    const _cleanTokens = String(_noProxy || '')
+      .split(/[,;\\s]+/)
+      .map(s => s.trim())
+      .filter(Boolean)
+      .filter(s => s.toLowerCase() !== '<-loopback>');
+    if (_cleanTokens.length > 0) {
+      const _seenTok = new Set(_cleanTokens.map(s => s.toLowerCase()));
+      for (const _mb of ['localhost', '127.0.0.1', '::1']) {
+        if (!_seenTok.has(_mb)) {
+          _cleanTokens.unshift(_mb);
+          _seenTok.add(_mb);
+        }
+      }
+      _noProxy = _cleanTokens.join(',');
+      // Chromium 的 proxy-bypass-list / proxyBypassRules 使用分号分隔，不能沿用 NO_PROXY 的逗号写法
+      _noProxyChromium = _cleanTokens.join(';');
+    } else {
+      _noProxy = '';
+      _noProxyChromium = '';
+    }
     for (const _k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']) {
       process.env[_k] = _proxyUrl;
     }

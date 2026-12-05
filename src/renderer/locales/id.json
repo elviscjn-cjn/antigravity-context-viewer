@@ -4028,5 +4028,13 @@
   "dynamicBg.thinkingDuration.untilAnswerEnd": "Hingga jawaban selesai",
   "dynamicBg.thinkingDuration.fixedSeconds": "Durasi terbatas",
   "dynamicBg.thinkingDurationSec.title": "Durasi tetap aurora",
-  "dynamicBg.thinkingDurationSec.desc": "Tetapkan batas durasi aurora berpikir dari 3 hingga 120 detik, dan memudar lebih awal jika giliran selesai lebih cepat"
+  "dynamicBg.thinkingDurationSec.desc": "Tetapkan batas durasi aurora berpikir dari 3 hingga 120 detik, dan memudar lebih awal jika giliran selesai lebih cepat",
+  "statusPillUi.pillTitleNone": "Klik untuk menambah status atau buka menu",
+  "statusPillUi.noneLabel": "Status",
+  "statusPillUi.autoStatusOn": "Status otomatis · Aktif",
+  "statusPillUi.autoStatusOff": "Status otomatis · Nonaktif",
+  "statusPillUi.clearStatusBtn": "Hapus status",
+  "statusPillUi.clearStatusDone": "Status sesi dihapus",
+  "dynamicBg.keepInSettings.title": "Pertahankan latar dinamis di pengaturan",
+  "dynamicBg.keepInSettings.desc": "Biarkan animasi berpikir dan generasi tetap berjalan di belakang Pengaturan"
 }

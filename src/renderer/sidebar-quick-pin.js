@@ -85,6 +85,16 @@
         padding-left: 16px;
         background: linear-gradient(to right, transparent 0%, var(--row-bg, var(--sidebar, transparent)) 36%) !important;
       }
+      /* 思考/极光沉浸毛玻璃期间透明化行动作区底色，避免出现实心黑灰贴片 */
+      html.ag-dynbg-active.ag-dynbg-thinking ${ROW_SELECTOR} .agy-row-actions,
+      html.ag-dynbg-active.ag-dynbg-thinking ${ROW_SELECTOR}[data-pinned="true"] .agy-row-actions,
+      html.ag-dynbg-active.ag-dynbg-full-immersive ${ROW_SELECTOR} .agy-row-actions,
+      html.ag-dynbg-active.ag-dynbg-full-immersive ${ROW_SELECTOR}[data-pinned="true"] .agy-row-actions {
+        background: transparent !important;
+        background-color: transparent !important;
+        background-image: none !important;
+        padding-left: 0 !important;
+      }
       ${ROW_SELECTOR}[data-pinned="true"]:not(:hover):not(:focus-within) .agy-row-actions > :not([${QUICK_PIN_ATTR}="true"]) {
         width: 0 !important;
         min-width: 0 !important;
@@ -349,7 +359,29 @@
       }
 
       syncPinButtonState(btn, row);
+      markRowTrailingTimeBadge(row, actionsEl);
       return btn;
+    }
+
+    function markRowTrailingTimeBadge(row, actionsEl) {
+      if (!row || typeof row.querySelectorAll !== 'function') return;
+      try {
+        const candidates = row.querySelectorAll('span, time, div');
+        const timeRe = /^(?:now|刚刚|刚才|\d+\s*(?:s|m|h|d|w|mo|y|秒|分|分钟|小时|天|周|月|年))$/i;
+        for (const el of candidates) {
+          if (!el || el === actionsEl) continue;
+          if (actionsEl && typeof actionsEl.contains === 'function' && actionsEl.contains(el)) continue;
+          if (el.children && el.children.length > 0) continue;
+          const txt = String(el.textContent || '').trim();
+          if (txt && txt.length <= 10 && timeRe.test(txt)) {
+            if (el.getAttribute?.('data-ag-row-time') !== 'true') {
+              el.setAttribute?.('data-ag-row-time', 'true');
+            }
+          } else if (el.getAttribute?.('data-ag-row-time') === 'true') {
+            el.removeAttribute?.('data-ag-row-time');
+          }
+        }
+      } catch { }
     }
 
     function syncAllRows() {

@@ -3,7 +3,139 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const DEFAULT_NO_PROXY = 'localhost,127.0.0.1,::1,127.0.0.0/8,10.0.0.0/8,192.168.0.0/16,172.16.0.0/12,<-loopback>';
+const DEFAULT_NO_PROXY = 'localhost,127.0.0.1,::1,127.0.0.0/8,10.0.0.0/8,192.168.0.0/16,172.16.0.0/12,<local>';
+
+/**
+ * 将 socks5h:// 标准化为 Go language_server 与 Chromium 共同支持的 socks5://。
+ * language_server 二进制严格校验协议白名单 (http / https / socks5)，不接受 socks5h。
+ */
+function normalizeRuntimeProxyUrl(rawUrl) {
+  const normalized = normalizeProxyUrl(rawUrl);
+  if (!normalized) return '';
+  return normalized.replace(/^socks5h:\/\//i, 'socks5://');
+}
+
+/**
+ * 将 NO_PROXY / bypassList 格式化为 Chromium --proxy-bypass-list / proxyBypassRules 规范：
+ * - 统一分号分隔；
+ * - 剔除会禁用本机回环绕过的 <-loopback> 负向规则；
+ * - 确保非空列表始终包含 localhost;127.0.0.1;::1，防止宿主前端连本地 language_server 误入代理导致加载模型失败。
+ */
+function formatChromiumBypassList(rawBypass) {
+  const raw = String(rawBypass ?? '').trim();
+  if (!raw) return '';
+  const tokens = raw
+    .split(/[,;\s]+/)
+    .map(s => s.trim())
+    .filter(Boolean)
+    .filter(s => s.toLowerCase() !== '<-loopback>');
+  const seen = new Set(tokens.map(s => s.toLowerCase()));
+  for (const mustBypass of ['localhost', '127.0.0.1', '::1']) {
+    if (!seen.has(mustBypass)) {
+      tokens.unshift(mustBypass);
+      seen.add(mustBypass);
+    }
+  }
+  return tokens.join(';');
+}
+
+/**
+ * 将 NO_PROXY 规范化为 Node / Go language_server 兼容的逗号分隔列表：
+ * 剔除 Chromium 专用的 <-loopback>，并在非空时保障 localhost,127.0.0.1,::1 始终直连。
+ */
+function formatEnvNoProxy(rawBypass) {
+  const raw = String(rawBypass ?? '').trim();
+  if (!raw) return '';
+  const tokens = raw
+    .split(/[,;\s]+/)
+    .map(s => s.trim())
+    .filter(Boolean)
+    .filter(s => s.toLowerCase() !== '<-loopback>');
+  const seen = new Set(tokens.map(s => s.toLowerCase()));
+  for (const mustBypass of ['localhost', '127.0.0.1', '::1']) {
+    if (!seen.has(mustBypass)) {
+      tokens.unshift(mustBypass);
+      seen.add(mustBypass);
+    }
+  }
+  return tokens.join(',');
+}
+
+/**
+ * 探测当前操作系统已启用的系统代理地址（用于免 TUN 配置辅助提示与端口错配排查，不修改系统配置）。
+ */
+function detectSystemProxy(options = {}) {
+  const platform = options.platform || process.platform;
+  const env = options.env || process.env;
+  const execFileSyncFn = typeof options.execFileSync === 'function'
+    ? options.execFileSync
+    : require('child_process').execFileSync;
+
+  const normalizeCandidate = (raw, fallbackScheme = 'http') => {
+    const s = String(raw || '').trim();
+    if (!s) return null;
+    const withScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(s) ? s : `${fallbackScheme}://${s}`;
+    const checked = parseAndValidateProxyUrl(withScheme);
+    return checked.ok ? normalizeRuntimeProxyUrl(checked.value) : null;
+  };
+
+  try {
+    if (platform === 'win32') {
+      const out = String(execFileSyncFn('reg.exe', [
+        'query',
+        'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'
+      ], { encoding: 'utf8', timeout: 2000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }) || '');
+      const enableMatch = out.match(/^\s*ProxyEnable\s+REG_DWORD\s+(?:0x([0-9a-f]+)|(\d+))/im);
+      const enabled = enableMatch
+        ? (enableMatch[1] ? parseInt(enableMatch[1], 16) : parseInt(enableMatch[2], 10)) === 1
+        : false;
+      const serverMatch = out.match(/^\s*ProxyServer\s+REG_SZ\s+(.+)$/im);
+      if (enabled && serverMatch && serverMatch[1]) {
+        const rawServer = serverMatch[1].trim();
+        if (rawServer.includes('=')) {
+          const pairs = rawServer.split(';').map(x => x.trim()).filter(Boolean);
+          const map = {};
+          for (const pair of pairs) {
+            const eq = pair.indexOf('=');
+            if (eq > 0) map[pair.slice(0, eq).trim().toLowerCase()] = pair.slice(eq + 1).trim();
+          }
+          const picked = map.https || map.http || map.socks || map.socks5 || '';
+          const scheme = (!map.https && !map.http && (map.socks || map.socks5)) ? 'socks5' : 'http';
+          const url = normalizeCandidate(picked, scheme);
+          if (url) return { detected: true, source: 'win32_registry', proxyUrl: url };
+        } else {
+          const url = normalizeCandidate(rawServer, 'http');
+          if (url) return { detected: true, source: 'win32_registry', proxyUrl: url };
+        }
+      }
+    } else if (platform === 'darwin') {
+      const out = String(execFileSyncFn('scutil', ['--proxy'], {
+        encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore']
+      }) || '');
+      const readField = (key) => {
+        const m = out.match(new RegExp(`^\\s*${key}\\s*:\\s*(.+)$`, 'm'));
+        return m ? m[1].trim() : '';
+      };
+      if (readField('HTTPSEnable') === '1' && readField('HTTPSProxy') && readField('HTTPSPort')) {
+        const url = normalizeCandidate(`${readField('HTTPSProxy')}:${readField('HTTPSPort')}`, 'http');
+        if (url) return { detected: true, source: 'darwin_scutil', proxyUrl: url };
+      }
+      if (readField('HTTPEnable') === '1' && readField('HTTPProxy') && readField('HTTPPort')) {
+        const url = normalizeCandidate(`${readField('HTTPProxy')}:${readField('HTTPPort')}`, 'http');
+        if (url) return { detected: true, source: 'darwin_scutil', proxyUrl: url };
+      }
+      if (readField('SOCKSEnable') === '1' && readField('SOCKSProxy') && readField('SOCKSPort')) {
+        const url = normalizeCandidate(`${readField('SOCKSProxy')}:${readField('SOCKSPort')}`, 'socks5');
+        if (url) return { detected: true, source: 'darwin_scutil', proxyUrl: url };
+      }
+    }
+  } catch { }
+
+  const envCand = env.HTTPS_PROXY || env.https_proxy || env.HTTP_PROXY || env.http_proxy || env.ALL_PROXY || env.all_proxy || '';
+  const fromEnv = normalizeCandidate(envCand, 'http');
+  if (fromEnv) return { detected: true, source: 'env', proxyUrl: fromEnv };
+  return { detected: false, source: null, proxyUrl: null };
+}
 
 /**
  * 校验并标准化代理 URL（面板 IPC、CLI、更新器与健康检查统一复用）
@@ -265,23 +397,37 @@ function applyProxyEnvironment(targetEnv = process.env, options = {}) {
     return targetEnv;
   }
 
-  const { httpProxy, allProxy, noProxy } = detected;
+  const runtimeHttpProxy = normalizeRuntimeProxyUrl(detected.httpProxy);
+  const runtimeAllProxy = normalizeRuntimeProxyUrl(detected.allProxy || detected.httpProxy);
+  const effectiveNoProxy = detected.noProxy !== undefined && detected.noProxy !== null
+    ? formatEnvNoProxy(detected.noProxy)
+    : null;
   const override = Boolean(options && options.overrideExisting);
 
-  for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy']) {
-    if (override || !targetEnv[k]) targetEnv[k] = httpProxy;
-  }
-
-  if (allProxy) {
-    for (const k of ['ALL_PROXY', 'all_proxy']) {
-      if (override || !targetEnv[k]) targetEnv[k] = allProxy;
+  // 清除 Windows 大小写混排残留环境变量键（如 Http_Proxy），避免普通对象拷贝后传给 child_process.spawn 遮蔽规范值
+  if (override && targetEnv && targetEnv !== process.env) {
+    const managedLower = new Set(['http_proxy', 'https_proxy', 'all_proxy', 'no_proxy']);
+    for (const existingKey of Object.keys(targetEnv)) {
+      if (managedLower.has(existingKey.toLowerCase()) && existingKey !== existingKey.toUpperCase() && existingKey !== existingKey.toLowerCase()) {
+        delete targetEnv[existingKey];
+      }
     }
   }
 
-  if (noProxy !== undefined && noProxy !== null) {
+  for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy']) {
+    if (override || !targetEnv[k]) targetEnv[k] = runtimeHttpProxy;
+  }
+
+  if (runtimeAllProxy) {
+    for (const k of ['ALL_PROXY', 'all_proxy']) {
+      if (override || !targetEnv[k]) targetEnv[k] = runtimeAllProxy;
+    }
+  }
+
+  if (effectiveNoProxy !== null) {
     for (const k of ['NO_PROXY', 'no_proxy']) {
-      if (noProxy) {
-        if (override || !targetEnv[k]) targetEnv[k] = noProxy;
+      if (effectiveNoProxy) {
+        if (override || !targetEnv[k]) targetEnv[k] = effectiveNoProxy;
       } else if (override) {
         delete targetEnv[k];
       }
@@ -895,16 +1041,18 @@ function buildHostProxyLaunchSpec(options = {}) {
     throw new Error(checked.error || '请提供有效的本地代理地址（例如 http://127.0.0.1:7897）');
   }
   const proxyUrl = assertSingleLineSafe(checked.value, 'proxyUrl');
-  const chromiumProxyUrl = proxyUrl.replace(/^socks5h:\/\//i, 'socks5://');
+  const runtimeProxyUrl = assertSingleLineSafe(normalizeRuntimeProxyUrl(proxyUrl), 'proxyUrl');
+  const chromiumProxyUrl = runtimeProxyUrl;
   const rawBypass = options.noProxy !== undefined && options.noProxy !== null
     ? String(options.noProxy).trim()
     : (detected.noProxy !== undefined && detected.noProxy !== null ? String(detected.noProxy).trim() : DEFAULT_NO_PROXY);
-  const noProxy = assertSingleLineSafe(rawBypass, 'noProxy');
+  const noProxy = assertSingleLineSafe(formatEnvNoProxy(rawBypass), 'noProxy');
+  const chromiumBypass = assertSingleLineSafe(formatChromiumBypassList(rawBypass), 'noProxy');
 
   const env = Object.assign({}, options.baseEnv || process.env);
   delete env.ELECTRON_RUN_AS_NODE;
   for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']) {
-    env[k] = proxyUrl;
+    env[k] = runtimeProxyUrl;
   }
   if (noProxy) {
     env.NO_PROXY = noProxy;
@@ -917,14 +1065,14 @@ function buildHostProxyLaunchSpec(options = {}) {
   env.AG_METER_NO_TUN_LAUNCH = '1';
 
   const args = [`--proxy-server=${chromiumProxyUrl}`];
-  if (noProxy) args.push(`--proxy-bypass-list=${noProxy}`);
+  if (chromiumBypass) args.push(`--proxy-bypass-list=${chromiumBypass}`);
   if (Array.isArray(options.extraArgs)) {
     for (const a of options.extraArgs) {
       if (typeof a === 'string' && a.length > 0) args.push(a);
     }
   }
 
-  return { proxyUrl, chromiumProxyUrl, noProxy, env, args };
+  return { proxyUrl, runtimeProxyUrl, chromiumProxyUrl, noProxy, chromiumBypass, env, args };
 }
 
 function vbsString(val) {
@@ -947,11 +1095,15 @@ function generateWindowsNoTunVbs({ exePath, proxyUrl, noProxy, recoverCliPath = 
   if (!exePath || typeof exePath !== 'string' || !exePath.trim()) {
     throw new Error('缺少 Antigravity.exe 路径');
   }
+  const runtimeProxy = normalizeRuntimeProxyUrl(checked.value);
   const safeExe = vbsString(exePath.trim());
-  const safeProxy = vbsString(checked.value);
-  const safeChromium = vbsString(checked.value.replace(/^socks5h:\/\//i, 'socks5://'));
-  const bypass = noProxy !== undefined && noProxy !== null ? String(noProxy).trim() : DEFAULT_NO_PROXY;
+  const safeProxy = vbsString(runtimeProxy);
+  const safeChromium = vbsString(runtimeProxy);
+  const rawBypass = noProxy !== undefined && noProxy !== null ? String(noProxy).trim() : DEFAULT_NO_PROXY;
+  const bypass = formatEnvNoProxy(rawBypass);
+  const chromiumBypass = formatChromiumBypassList(rawBypass);
   const safeBypass = vbsString(bypass);
+  const safeChromiumBypass = vbsString(chromiumBypass);
   const safeRecoverCli = (typeof recoverCliPath === 'string' && recoverCliPath.trim())
     ? vbsString(recoverCliPath.trim())
     : '';
@@ -969,12 +1121,13 @@ function generateWindowsNoTunVbs({ exePath, proxyUrl, noProxy, recoverCliPath = 
   return [
     'Option Explicit',
     safeRecoverCli
-      ? 'Dim proxyUrl, chromiumProxy, noProxy, exePath, recoverCli, fso, shell, env, cmd, i, arg, delayMs, extraArgs'
-      : 'Dim proxyUrl, chromiumProxy, noProxy, exePath, fso, shell, env, cmd, i, arg, delayMs, extraArgs',
+      ? 'Dim proxyUrl, chromiumProxy, noProxy, chromiumBypass, exePath, recoverCli, fso, shell, env, cmd, i, arg, delayMs, extraArgs'
+      : 'Dim proxyUrl, chromiumProxy, noProxy, chromiumBypass, exePath, fso, shell, env, cmd, i, arg, delayMs, extraArgs',
     'Dim wmi, appProcess',
     `proxyUrl = ${safeProxy}`,
     `chromiumProxy = ${safeChromium}`,
     `noProxy = ${safeBypass}`,
+    `chromiumBypass = ${safeChromiumBypass}`,
     `exePath = ${safeExe}`,
     'Set fso = CreateObject("Scripting.FileSystemObject")',
     'Set shell = CreateObject("WScript.Shell")',
@@ -1019,7 +1172,7 @@ function generateWindowsNoTunVbs({ exePath, proxyUrl, noProxy, recoverCliPath = 
     'env("AG_METER_NO_TUN_LAUNCH") = "1"',
     'env.Remove("ELECTRON_RUN_AS_NODE")',
     'cmd = """" & exePath & """ --proxy-server=""" & chromiumProxy & """"',
-    ...(bypass ? ['cmd = cmd & " --proxy-bypass-list=""" & noProxy & """"'] : []),
+    ...(chromiumBypass ? ['cmd = cmd & " --proxy-bypass-list=""" & chromiumBypass & """"'] : []),
     'cmd = cmd & extraArgs',
     'shell.Run cmd, 1, False',
     ''
@@ -1035,8 +1188,11 @@ function generatePosixNoTunLauncher({ exePath, proxyUrl, noProxy, recoverCliPath
   if (!exePath || typeof exePath !== 'string' || !exePath.trim()) {
     throw new Error('缺少 Antigravity 可执行文件路径');
   }
-  const chromiumProxy = checked.value.replace(/^socks5h:\/\//i, 'socks5://');
-  const bypass = noProxy !== undefined && noProxy !== null ? String(noProxy).trim() : DEFAULT_NO_PROXY;
+  const runtimeProxy = normalizeRuntimeProxyUrl(checked.value);
+  const chromiumProxy = runtimeProxy;
+  const rawBypass = noProxy !== undefined && noProxy !== null ? String(noProxy).trim() : DEFAULT_NO_PROXY;
+  const bypass = formatEnvNoProxy(rawBypass);
+  const chromiumBypass = formatChromiumBypassList(rawBypass);
   const recoverLine = (typeof recoverCliPath === 'string' && recoverCliPath.trim())
     ? `if command -v node >/dev/null 2>&1 && [ -f ${escapePosixSingleQuote(recoverCliPath.trim())} ]; then node ${escapePosixSingleQuote(recoverCliPath.trim())} recover --silent >/dev/null 2>&1 || true; fi`
     : null;
@@ -1052,18 +1208,18 @@ function generatePosixNoTunLauncher({ exePath, proxyUrl, noProxy, recoverCliPath
     '  exit 2',
     'fi',
     ...(recoverLine ? [recoverLine] : []),
-    `export HTTP_PROXY=${escapePosixSingleQuote(checked.value)}`,
-    `export http_proxy=${escapePosixSingleQuote(checked.value)}`,
-    `export HTTPS_PROXY=${escapePosixSingleQuote(checked.value)}`,
-    `export https_proxy=${escapePosixSingleQuote(checked.value)}`,
-    `export ALL_PROXY=${escapePosixSingleQuote(checked.value)}`,
-    `export all_proxy=${escapePosixSingleQuote(checked.value)}`,
+    `export HTTP_PROXY=${escapePosixSingleQuote(runtimeProxy)}`,
+    `export http_proxy=${escapePosixSingleQuote(runtimeProxy)}`,
+    `export HTTPS_PROXY=${escapePosixSingleQuote(runtimeProxy)}`,
+    `export https_proxy=${escapePosixSingleQuote(runtimeProxy)}`,
+    `export ALL_PROXY=${escapePosixSingleQuote(runtimeProxy)}`,
+    `export all_proxy=${escapePosixSingleQuote(runtimeProxy)}`,
     bypass ? `export NO_PROXY=${escapePosixSingleQuote(bypass)}` : 'unset NO_PROXY',
     bypass ? `export no_proxy=${escapePosixSingleQuote(bypass)}` : 'unset no_proxy',
     'export NODE_USE_ENV_PROXY=1',
     'export AG_METER_NO_TUN_LAUNCH=1',
-    bypass
-      ? `exec ${escapePosixSingleQuote(exePath.trim())} --proxy-server=${escapePosixSingleQuote(chromiumProxy)} --proxy-bypass-list=${escapePosixSingleQuote(bypass)} --remote-debugging-port=${escapePosixSingleQuote(String(cdpPort))} "$@"`
+    chromiumBypass
+      ? `exec ${escapePosixSingleQuote(exePath.trim())} --proxy-server=${escapePosixSingleQuote(chromiumProxy)} --proxy-bypass-list=${escapePosixSingleQuote(chromiumBypass)} --remote-debugging-port=${escapePosixSingleQuote(String(cdpPort))} "$@"`
       : `exec ${escapePosixSingleQuote(exePath.trim())} --proxy-server=${escapePosixSingleQuote(chromiumProxy)} --remote-debugging-port=${escapePosixSingleQuote(String(cdpPort))} "$@"`,
     ''
   ];
@@ -1154,9 +1310,9 @@ function createStandaloneNoTunLauncher(options = {}) {
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&apos;');
-    let pkgVer = '1.0.3';
-    try { pkgVer = String(require('./package.json').version || '1.0.3'); } catch { }
-    const bundleVer = String(options.version || pkgVer).trim() || '1.0.3';
+    let pkgVer = '1.0.4';
+    try { pkgVer = String(require('./package.json').version || '1.0.4'); } catch { }
+    const bundleVer = String(options.version || pkgVer).trim() || '1.0.4';
 
     const plistContent = [
       '<?xml version="1.0" encoding="UTF-8"?>',
@@ -1278,6 +1434,10 @@ module.exports = {
   DEFAULT_NO_PROXY,
   redactProxyUrl,
   normalizeProxyUrl,
+  normalizeRuntimeProxyUrl,
+  formatChromiumBypassList,
+  formatEnvNoProxy,
+  detectSystemProxy,
   normalizeBypassListForCompare,
   parseAndValidateProxyUrl,
   matchesNoProxy,

@@ -337,15 +337,126 @@
       localStorage.setItem(STATUS_PILL_STORAGE_KEY, JSON.stringify(Object.fromEntries(entries)));
     } catch { }
   }
-  function readSessionStatusForId(sessionId) {
+  function readExplicitSessionStatusForId(sessionId) {
     const sid = String(sessionId || '').trim();
-    if (!sid) return 'draft';
+    if (!sid) return null;
     const map = readSessionStatusMap();
     const rec = map[sid];
-    const raw = (rec && typeof rec === 'object') ? rec.status : (typeof rec === 'string' ? rec : 'draft');
+    if (!rec) return null;
+    const raw = (rec && typeof rec === 'object') ? rec.status : (typeof rec === 'string' ? rec : '');
+    if (!raw || raw === 'none') return null;
     return (typeof AGStatusPill !== 'undefined' && typeof AGStatusPill.normalizeStatus === 'function')
-      ? AGStatusPill.normalizeStatus(raw)
-      : (raw || 'draft');
+      ? AGStatusPill.normalizeStatus(raw, { allowNone: true })
+      : raw;
+  }
+  function readSessionStatusForId(sessionId) {
+    return readExplicitSessionStatusForId(sessionId) || 'draft';
+  }
+  const AUTO_SESSION_STATUS_STORAGE_KEY = 'ag_session_auto_status_v1';
+  let autoSessionStatusEnabled = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(AUTO_SESSION_STATUS_STORAGE_KEY) : null;
+      if (saved === 'false') return false;
+      if (saved === 'true') return true;
+    } catch { }
+    return true;
+  })();
+  const sessionAutoStatusRuntime = new Map();
+  function setAutoSessionStatusEnabled(enabled) {
+    autoSessionStatusEnabled = Boolean(enabled);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(AUTO_SESSION_STATUS_STORAGE_KEY, autoSessionStatusEnabled ? 'true' : 'false');
+      }
+    } catch { }
+    lastStatusPillSyncSig = '';
+    try { syncSessionStatusPill({ force: true }); } catch { }
+  }
+  function detectHostSessionPausedDom() {
+    try {
+      const scope = (typeof document !== 'undefined' && (document.querySelector?.('[data-testid="conversation-view"]') || document.body)) || null;
+      if (!scope || typeof scope.querySelectorAll !== 'function') return false;
+      // 探测宿主审批/暂停卡片（如等待权限确认、Continue/Resume 暂停态）
+      const buttons = scope.querySelectorAll('button, [role="button"]');
+      for (const b of buttons) {
+        if (!b || b.closest?.('#ag-context-meter, #ag-session-status-pill-host, [role="navigation"], header')) continue;
+        const txt = String(b.textContent || '').trim();
+        const tid = String(b.getAttribute?.('data-testid') || '').toLowerCase();
+        if (tid.includes('resume') || tid.includes('approve-step') || tid.includes('permission-allow')) return true;
+        if (/^(?:Resume|Continue generation|继续生成|恢复生成|允许本次|Allow once|Approve)$/i.test(txt)) return true;
+      }
+    } catch { }
+    return false;
+  }
+  function syncAutoSessionStatusForCurrentRoute(explicitSid = '', explicitSignal = null) {
+    if (!autoSessionStatusEnabled) return null;
+    const sid = String(explicitSid || state.route || '').trim();
+    if (!sid || sid === 'default') return null;
+    const sig = explicitSignal || (typeof buildLiveDynamicBgHostSignal === 'function' ? buildLiveDynamicBgHostSignal(sid) : null);
+    if (!sig) return null;
+
+    let rt = sessionAutoStatusRuntime.get(sid);
+    if (!rt) {
+      rt = { wasRunning: false, manualLock: false, lastAutoStatus: null };
+      sessionAutoStatusRuntime.set(sid, rt);
+    }
+
+    const domRunningFallback = (!explicitSignal && sid === String(state.route || '').trim()) && Boolean(
+      (typeof detectHostStageDomThinking === 'function' && detectHostStageDomThinking())
+      || (typeof detectHostStageStopGeneratingDom === 'function' && detectHostStageStopGeneratingDom())
+    );
+    const isRunningNow = Boolean(sig.isGenerating || sig.isThinking || sig.phase === 'waiting' || sig.phase === 'streaming' || domRunningFallback);
+    const isPausedNow = !isRunningNow && Boolean(sig.aborted || sig.paused || detectHostSessionPausedDom());
+
+    if (isRunningNow) {
+      // 新一轮生成开始：解除上一轮的手动锁定/清除状态，自动置为进行中
+      if (!rt.wasRunning) {
+        rt.manualLock = false;
+      }
+      rt.wasRunning = true;
+      if (!rt.manualLock) {
+        const cur = readExplicitSessionStatusForId(sid);
+        if (cur !== 'in_progress') {
+          writeSessionStatusForId(sid, 'in_progress');
+          rt.lastAutoStatus = 'in_progress';
+          lastStatusPillSyncSig = '';
+          try { sessionStatusPillCtrl?.sync?.({ sessionId: sid, status: 'in_progress', autoEnabled: autoSessionStatusEnabled, animate: true }); } catch { }
+        }
+      }
+      return 'in_progress';
+    }
+
+    if (isPausedNow) {
+      const wasActive = rt.wasRunning;
+      rt.wasRunning = false;
+      if (!rt.manualLock && (wasActive || sig.aborted || sig.paused || readExplicitSessionStatusForId(sid) === 'in_progress')) {
+        const cur = readExplicitSessionStatusForId(sid);
+        if (cur !== 'paused') {
+          writeSessionStatusForId(sid, 'paused');
+          rt.lastAutoStatus = 'paused';
+          lastStatusPillSyncSig = '';
+          try { sessionStatusPillCtrl?.sync?.({ sessionId: sid, status: 'paused', autoEnabled: autoSessionStatusEnabled, animate: true }); } catch { }
+        }
+      }
+      return 'paused';
+    }
+
+    // 刚从生成中顺利结束 -> 自动切换为待确认（in_review）
+    if (rt.wasRunning) {
+      rt.wasRunning = false;
+      if (!rt.manualLock) {
+        const targetNext = sig.failed ? 'paused' : 'in_review';
+        const cur = readExplicitSessionStatusForId(sid);
+        if (cur !== targetNext) {
+          writeSessionStatusForId(sid, targetNext);
+          rt.lastAutoStatus = targetNext;
+          lastStatusPillSyncSig = '';
+          try { sessionStatusPillCtrl?.sync?.({ sessionId: sid, status: targetNext, autoEnabled: autoSessionStatusEnabled, animate: true }); } catch { }
+        }
+        return targetNext;
+      }
+    }
+    return readExplicitSessionStatusForId(sid);
   }
   function notifySessionStatusChanged(sessionId, status) {
     try {
@@ -3385,6 +3496,7 @@
   let activePinnedWcvTabKey = '';
   let activePinnedWcvOwned = false;
   let pinnedWcvVisible = false;
+  let pinnedWcvOverlayTabKey = '';
   let pinnedWcvShowTimer = null;
   let pinnedWcvResizeObserver = null;
   let wcvGuestUnsubscribe = null;
@@ -3751,11 +3863,24 @@
     }
   }
 
+  function releasePinnedWcvDragShield(explicitTabKey = '') {
+    const api = getHostWcvBrowserApi();
+    const targetKey = String(explicitTabKey || pinnedWcvOverlayTabKey || activePinnedWcvTabKey || '').trim();
+    pinnedWcvOverlayTabKey = '';
+    if (!api || !targetKey) return;
+    try {
+      if (typeof api.setOverlayActive === 'function') void api.setOverlayActive(targetKey, false);
+      if (typeof api.setDragOver === 'function') void api.setDragOver(targetKey, false);
+    } catch { }
+  }
+
   function hidePinnedWcvBrowserView({ disposeOwned = false } = {}) {
     if (pinnedWcvShowTimer != null) {
       try { clearTimeout(pinnedWcvShowTimer); } catch { }
       pinnedWcvShowTimer = null;
     }
+    // Issue #189：隐藏或销毁常驻 WCV 浏览器前必须无条件释放 overlay/catcher 拖拽护盾，防止 macOS NSWindow 上滞留透明事件捕获层导致单窗失联
+    releasePinnedWcvDragShield(pinnedWcvOverlayTabKey || activePinnedWcvTabKey);
     const api = getHostWcvBrowserApi();
     if (api && activePinnedWcvTabKey) {
       if (pinnedWcvVisible) {
@@ -3780,10 +3905,13 @@
       return;
     }
     const r = typeof vp.getBoundingClientRect === 'function' ? vp.getBoundingClientRect() : null;
-    if (!r || r.width < 40 || r.height < 40) return;
+    const vw = Number(window?.innerWidth) || 0;
+    const vh = Number(window?.innerHeight) || 0;
+    if (!r || !Number.isFinite(r.left) || !Number.isFinite(r.top) || r.width < 40 || r.height < 40) return;
+    if (vw > 0 && vh > 0 && (r.left < -8 || r.top < -8 || r.width >= vw - 4 || r.height >= vh - 4)) return;
     const boundsCss = {
-      x: Math.round(r.left),
-      y: Math.round(r.top),
+      x: Math.max(0, Math.round(r.left)),
+      y: Math.max(0, Math.round(r.top)),
       width: Math.round(r.width),
       height: Math.round(r.height)
     };
@@ -3802,11 +3930,16 @@
   }
 
   function setPinnedWcvDragShield(dragging) {
+    if (!dragging) {
+      releasePinnedWcvDragShield();
+      return;
+    }
     const api = getHostWcvBrowserApi();
     if (!api || !activePinnedWcvTabKey || !pinnedWcvVisible) return;
+    pinnedWcvOverlayTabKey = activePinnedWcvTabKey;
     try {
-      if (typeof api.setOverlayActive === 'function') void api.setOverlayActive(activePinnedWcvTabKey, Boolean(dragging));
-      else if (typeof api.setDragOver === 'function') void api.setDragOver(activePinnedWcvTabKey, Boolean(dragging));
+      if (typeof api.setOverlayActive === 'function') void api.setOverlayActive(activePinnedWcvTabKey, true);
+      else if (typeof api.setDragOver === 'function') void api.setDragOver(activePinnedWcvTabKey, true);
     } catch { }
   }
 
@@ -16358,6 +16491,7 @@
             streamingTps: dynTps
           };
         dynamicBgCtrl.updateHostSignal(liveSig);
+        try { syncAutoSessionStatusForCurrentRoute(liveSig.route || state.route, liveSig); } catch { }
       }
     } catch { }
 
@@ -34018,15 +34152,21 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   let lastProxyActionFeedback = null;
 
-  async function applyProxyModuleUpdate(enableTarget) {
+  async function applyProxyModuleUpdate(enableTarget, explicitOpts = null) {
     if (isProxyBusy) return false;
     isProxyBusy = true;
     let appliedOk = false;
     const hsRoot = hostSettingsCtrl?.getPageRoot?.();
     const hsProxyInp = hsRoot?.getElementById?.('ag-ns-input-proxyUrl');
-    const rawUrl = String(inputProxyUrl?.value || hsProxyInp?.value || savedProxyUrl || '').trim();
+    const explicitUrl = typeof explicitOpts?.proxyUrl === 'string' ? explicitOpts.proxyUrl.trim() : '';
+    const hsUrlVal = String(hsProxyInp?.value || '').trim();
+    const legacyUrlVal = String(inputProxyUrl?.value || '').trim();
+    const rawUrl = String(explicitUrl || hsUrlVal || legacyUrlVal || savedProxyUrl || '').trim();
+    if (inputProxyUrl && rawUrl && inputProxyUrl.value !== rawUrl) {
+      inputProxyUrl.value = rawUrl;
+    }
     const hsBypassInp = hsRoot?.getElementById?.('ag-ns-input-proxyBypass');
-    const rawBypass = String(inputProxyBypass?.value || hsBypassInp?.value || savedProxyBypass || '').trim();
+    const rawBypass = String(hsBypassInp?.value || inputProxyBypass?.value || savedProxyBypass || '').trim();
     if (btnToggleProxyModule) {
       btnToggleProxyModule.disabled = true;
       btnToggleProxyModule.setAttribute('aria-busy', 'true');
@@ -34053,7 +34193,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         let okText = '';
         if (enableTarget) {
           const msgKey = needRestart ? 'mod.proxy.savedPendingRestart' : 'mod.proxy.savedAlreadyActive';
-          okText = t(msgKey, { url: appliedUrl });
+          okText = res.message && /监听|No-TUN|完全退出|系统代理/.test(String(res.message))
+            ? translateBackendText(res.message)
+            : t(msgKey, { url: appliedUrl });
           showEnhanceResultBox(true, () => okText, { needsHostRestart: needRestart });
         } else {
           const msgKey = needRestart ? 'mod.proxy.disabledPendingRestart' : 'mod.proxy.disabledSaved';
@@ -37881,13 +38023,20 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           || (phNode && phNode.isConnected !== false && !phNode.hidden)
         );
       }
+      const keepInSettings = dynamicBgConfig?.dynamicBgKeepInSettings !== false;
       const hidden = Boolean(
         activeSessionViewTab !== 'chat'
         || fullpageBlocked
         || marketplaceBlocked
         || settingsBlocked
       );
-      dynamicBgCtrl.setChatViewHidden(hidden);
+      const dynamicBgHidden = Boolean(
+        activeSessionViewTab !== 'chat'
+        || fullpageBlocked
+        || marketplaceBlocked
+        || (settingsBlocked && !keepInSettings)
+      );
+      dynamicBgCtrl.setChatViewHidden(dynamicBgHidden);
       try {
         if (typeof composerGlowCtrl !== 'undefined' && composerGlowCtrl && typeof composerGlowCtrl.setChatViewHidden === 'function') {
           composerGlowCtrl.setChatViewHidden(hidden);
@@ -37975,6 +38124,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (dynamicBgCtrl && typeof dynamicBgCtrl.setConfig === 'function') {
       dynamicBgCtrl.setConfig(dynamicBgConfig);
     }
+    try { syncDynamicBgViewVisibility(); } catch { }
     if (opts.broadcast !== false) {
       try {
         dynamicBgChannel?.postMessage?.({ type: 'dynamicBgUpdate', config: dynamicBgConfig });
@@ -40696,10 +40846,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (key === 'proxyEnabled') {
           const hsRoot = hostSettingsCtrl?.getPageRoot?.();
           const proxyInp = hsRoot?.getElementById?.('ag-ns-input-proxyUrl');
-          if (inputProxyUrl && proxyInp && String(proxyInp.value || '').trim()) {
-            inputProxyUrl.value = String(proxyInp.value).trim();
+          const nextProxyUrl = String(proxyInp?.value || '').trim();
+          if (inputProxyUrl && nextProxyUrl) {
+            inputProxyUrl.value = nextProxyUrl;
           }
-          void applyProxyModuleUpdate(Boolean(value)).then(() => syncHostSettingsUi());
+          void applyProxyModuleUpdate(Boolean(value), nextProxyUrl ? { proxyUrl: nextProxyUrl } : null).then(() => syncHostSettingsUi());
           return;
         }
         if (key === 'proxyUrl') {
@@ -40914,9 +41065,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             syncHostSettingsUi();
           });
         } else if (actionName === 'applyProxy') {
-          const urlVal = payload?.proxyUrl ?? inputProxyUrl?.value ?? '';
-          if (inputProxyUrl) inputProxyUrl.value = String(urlVal);
-          void applyProxyModuleUpdate(true).then(() => syncHostSettingsUi());
+          const urlVal = String(payload?.proxyUrl ?? inputProxyUrl?.value ?? '').trim();
+          if (inputProxyUrl && urlVal) inputProxyUrl.value = urlVal;
+          void applyProxyModuleUpdate(true, urlVal ? { proxyUrl: urlVal } : null).then(() => syncHostSettingsUi());
         } else if (actionName === 'copyDiag') {
           const strict = recomputeStrictUpdateState();
           const diagPayload = JSON.stringify({
@@ -46467,10 +46618,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (!mktNow) {
         const fastSid = String(state.route || '').trim();
         if (fastSid && fastSid !== 'default') {
+          try { syncAutoSessionStatusForCurrentRoute(fastSid); } catch { }
           const fastTheme = typeof resolveTheme === 'function' ? resolveTheme() : 'dark';
           const fastLangPref = normalizeSessionStatusPillLang(sessionStatusPillLang);
-          const fastStatus = readSessionStatusForId(fastSid);
-          const fastSig = `${fastSid}|${fastStatus}|${fastTheme}|${fastLangPref}|${currentPanelLanguage}|${lastStatusPillAnchorMode}`;
+          const fastStatus = readExplicitSessionStatusForId(fastSid) || 'none';
+          const fastSig = `${fastSid}|${fastStatus}|${autoSessionStatusEnabled ? '1' : '0'}|${fastTheme}|${fastLangPref}|${currentPanelLanguage}|${lastStatusPillAnchorMode}`;
           const fastAttached = lastStatusPillAnchorMode === 'after-node'
             ? lastStatusPillAnchorTarget.nextElementSibling === pillHostFast
             : pillHostFast.parentElement === lastStatusPillAnchorTarget;
@@ -46490,9 +46642,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       unmountSessionStatusPill();
       return false;
     }
+    try { syncAutoSessionStatusForCurrentRoute(sid); } catch { }
     const themeNow = typeof resolveTheme === 'function' ? resolveTheme() : 'dark';
     const langPrefNow = normalizeSessionStatusPillLang(sessionStatusPillLang);
-    const savedStatus = readSessionStatusForId(sid);
+    const savedStatus = readExplicitSessionStatusForId(sid) || 'none';
 
     let justCreated = false;
     if (!sessionStatusPillCtrl || !sessionStatusPillCtrl.host?.isConnected) {
@@ -46503,9 +46656,28 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         theme: themeNow,
         langPref: langPrefNow,
         pluginLang: currentPanelLanguage,
-        onStatusChange: (nextStatus, changedSid) => {
-          writeSessionStatusForId(changedSid || sid, nextStatus);
+        autoEnabled: autoSessionStatusEnabled,
+        onStatusChange: (nextStatus, changedSid, source) => {
+          const targetId = changedSid || sid;
+          writeSessionStatusForId(targetId, nextStatus);
+          if (source && source !== 'auto') {
+            const rt = sessionAutoStatusRuntime.get(targetId) || { wasRunning: false, manualLock: false, lastAutoStatus: null };
+            rt.manualLock = true;
+            sessionAutoStatusRuntime.set(targetId, rt);
+          }
           lastStatusPillSyncSig = '';
+        },
+        onClearStatus: (changedSid) => {
+          const targetId = changedSid || sid;
+          clearSessionStatusForId(targetId);
+          const rt = sessionAutoStatusRuntime.get(targetId) || { wasRunning: false, manualLock: false, lastAutoStatus: null };
+          rt.manualLock = true;
+          rt.lastAutoStatus = null;
+          sessionAutoStatusRuntime.set(targetId, rt);
+          lastStatusPillSyncSig = '';
+        },
+        onAutoToggle: (enabled) => {
+          setAutoSessionStatusEnabled(enabled);
         },
         onArchive: () => triggerNativeArchiveCurrentConversation()
       });
@@ -46513,7 +46685,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
     const pillHost = sessionStatusPillCtrl.host;
     if (!pillHost) return false;
-    const syncSig = `${sid}|${savedStatus}|${themeNow}|${langPrefNow}|${currentPanelLanguage}|${mountAnchor.mode}`;
+    const syncSig = `${sid}|${savedStatus}|${autoSessionStatusEnabled ? '1' : '0'}|${themeNow}|${langPrefNow}|${currentPanelLanguage}|${mountAnchor.mode}`;
     const anchorAttached = mountAnchor.mode === 'after-node'
       ? mountAnchor.target.nextElementSibling === pillHost
       : pillHost.parentElement === mountAnchor.target;
@@ -46544,6 +46716,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     sessionStatusPillCtrl.sync({
       sessionId: sid,
       status: savedStatus,
+      autoEnabled: autoSessionStatusEnabled,
       theme: themeNow,
       langPref: langPrefNow,
       pluginLang: currentPanelLanguage,
@@ -47746,7 +47919,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (!req) {
       if (cancelCid && /cancel|abort|rpc_cancel/i.test(String(reason)) && typeof dynamicBgPendingByRoute !== 'undefined' && dynamicBgPendingByRoute.has(cancelCid)) {
         dynamicBgPendingByRoute.delete(cancelCid);
-        try { dynamicBgCtrl?.updateHostSignal?.({ route: cancelCid, phase: 'idle', isGenerating: false, aborted: true }); } catch { }
+        const abortSig = { route: cancelCid, phase: 'idle', isGenerating: false, aborted: true };
+        try { dynamicBgCtrl?.updateHostSignal?.(abortSig); } catch { }
+        try { syncAutoSessionStatusForCurrentRoute(cancelCid, abortSig); } catch { }
       }
       return false;
     }
@@ -47756,7 +47931,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       clearLivePendingRequestWait();
       if (/cancel|abort|rpc_cancel/i.test(String(reason))) {
-        try { dynamicBgCtrl?.updateHostSignal?.({ route: cancelCid, phase: 'idle', isGenerating: false, aborted: true }); } catch { }
+        const abortSig = { route: cancelCid, phase: 'idle', isGenerating: false, aborted: true };
+        try { dynamicBgCtrl?.updateHostSignal?.(abortSig); } catch { }
+        try { syncAutoSessionStatusForCurrentRoute(cancelCid, abortSig); } catch { }
       }
       if (!state.disposed && typeof evaluateGenerationExperience === 'function') {
         renderSpeedExperienceInPlace(evaluateGenerationExperience(resolveSpeedEvaluationInput(), currentPanelLanguage));
@@ -52127,16 +52304,18 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             if (!isForegroundAndStillGenerating) {
               dynamicBgPendingByRoute.delete(id);
               if (id !== state.route) {
+                const bgDoneSig = {
+                  route: id,
+                  phase: 'idle',
+                  isGenerating: false,
+                  failed: Boolean(newestPollCall.error),
+                  isBackground: true,
+                  foregroundRoute: String(state.route || '')
+                };
                 try {
-                  dynamicBgCtrl?.updateHostSignal?.({
-                    route: id,
-                    phase: 'idle',
-                    isGenerating: false,
-                    failed: Boolean(newestPollCall.error),
-                    isBackground: true,
-                    foregroundRoute: String(state.route || '')
-                  });
+                  dynamicBgCtrl?.updateHostSignal?.(bgDoneSig);
                 } catch { }
+                try { syncAutoSessionStatusForCurrentRoute(id, bgDoneSig); } catch { }
               }
             }
           } else if (isNewDbgCall && ((newestPollCall.outputTokens || 0) > 0 || newestPollCall.ttftSec != null)) {
@@ -58767,7 +58946,9 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       try { syncSessionStatusPill(); } catch { }
       try {
         if (dynamicBgCtrl && typeof dynamicBgCtrl.updateHostSignal === 'function') {
-          dynamicBgCtrl.updateHostSignal(buildLiveDynamicBgHostSignal(String(id || '')));
+          const liveSigNow = buildLiveDynamicBgHostSignal(String(id || ''));
+          dynamicBgCtrl.updateHostSignal(liveSigNow);
+          try { syncAutoSessionStatusForCurrentRoute(String(id || ''), liveSigNow); } catch { }
         }
       } catch { }
       if (keepAuxOpen && id && activeContextTab === 'session' && !state.timelineLoading) {
@@ -60539,8 +60720,14 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       const targetSid = String(sid || resolveActiveConversationIdForStatusPill() || '').trim();
       clearSessionStatusForId(targetSid);
       syncSessionStatusPill({ force: true });
-      return { sessionId: targetSid };
+      return { sessionId: targetSid, status: readExplicitSessionStatusForId(targetSid), pillState: sessionStatusPillCtrl?.getState?.() || null };
     },
+    syncAutoSessionStatusForTest: (sid, sig) => {
+      const targetSid = String(sid || resolveActiveConversationIdForStatusPill() || '').trim();
+      const res = syncAutoSessionStatusForCurrentRoute(targetSid, sig);
+      return { sessionId: targetSid, status: res, stored: readExplicitSessionStatusForId(targetSid) };
+    },
+    setAutoSessionStatusEnabledForTest: (enabled) => setAutoSessionStatusEnabled(enabled),
     getNextPromptStateForTest: () => ({
       particleRunning: Boolean(nextPromptState?.particleComposer?.isRunning?.()),
       particleText: nextPromptState?.particleText || '',

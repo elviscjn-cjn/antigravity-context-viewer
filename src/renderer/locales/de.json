@@ -4028,5 +4028,13 @@
   "dynamicBg.thinkingDuration.untilAnswerEnd": "Bis Antwort endet",
   "dynamicBg.thinkingDuration.fixedSeconds": "Begrenzte Dauer",
   "dynamicBg.thinkingDurationSec.title": "Feste Aurora-Dauer",
-  "dynamicBg.thinkingDurationSec.desc": "Maximale Verweildauer der Denk-Aurora von 3 bis 120 Sekunden, mit vorzeitigem Ausblenden bei früherem Rundenende"
+  "dynamicBg.thinkingDurationSec.desc": "Maximale Verweildauer der Denk-Aurora von 3 bis 120 Sekunden, mit vorzeitigem Ausblenden bei früherem Rundenende",
+  "statusPillUi.pillTitleNone": "Klicken um Status hinzuzufügen oder Menü zu öffnen",
+  "statusPillUi.noneLabel": "Status",
+  "statusPillUi.autoStatusOn": "Auto-Status · Ein",
+  "statusPillUi.autoStatusOff": "Auto-Status · Aus",
+  "statusPillUi.clearStatusBtn": "Status entfernen",
+  "statusPillUi.clearStatusDone": "Sitzungsstatus entfernt",
+  "dynamicBg.keepInSettings.title": "Dynamischen Hintergrund in Einstellungen behalten",
+  "dynamicBg.keepInSettings.desc": "Lässt Denk- und Generierungsanimationen auch bei geöffneten Einstellungen weiterlaufen"
 }

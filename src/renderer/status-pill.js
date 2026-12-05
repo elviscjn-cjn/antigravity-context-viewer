@@ -54,9 +54,15 @@ const AGStatusPill = (function () {
 
   const UI_COPY = Object.freeze({
     'zh-CN': Object.freeze({
-      pillTitle: '单击切换下一个状态（右键打开菜单）',
-      menuTriggerTitle: '选择会话状态或归档',
+      pillTitle: '单击切换下一个状态，右键打开菜单',
+      pillTitleNone: '点击添加会话状态或展开菜单',
+      menuTriggerTitle: '选择会话状态、清除或归档',
       menuTitle: '会话状态',
+      noneLabel: '状态',
+      autoStatusOn: '自动监测状态 · 已开启',
+      autoStatusOff: '自动监测状态 · 已关闭',
+      clearStatusBtn: '清除状态',
+      clearStatusDone: '已清除会话状态',
       archiveBtn: '归档当前会话',
       archiveDone: '已归档当前会话',
       archiveFail: '未找到宿主归档入口',
@@ -64,9 +70,15 @@ const AGStatusPill = (function () {
       ariaPrefix: '会话状态：'
     }),
     'zh-TW': Object.freeze({
-      pillTitle: '單擊切換下一個狀態（右鍵開啟選單）',
-      menuTriggerTitle: '選擇工作階段狀態或封存',
+      pillTitle: '單擊切換下一個狀態，右鍵開啟選單',
+      pillTitleNone: '點擊新增工作階段狀態或展開選單',
+      menuTriggerTitle: '選擇工作階段狀態、清除或封存',
       menuTitle: '工作階段狀態',
+      noneLabel: '狀態',
+      autoStatusOn: '自動監測狀態 · 已開啟',
+      autoStatusOff: '自動監測狀態 · 已關閉',
+      clearStatusBtn: '清除狀態',
+      clearStatusDone: '已清除工作階段狀態',
       archiveBtn: '封存目前工作階段',
       archiveDone: '已封存目前工作階段',
       archiveFail: '未找到宿主封存入口',
@@ -74,9 +86,15 @@ const AGStatusPill = (function () {
       ariaPrefix: '工作階段狀態：'
     }),
     en: Object.freeze({
-      pillTitle: 'Click to cycle next status (right-click for menu)',
-      menuTriggerTitle: 'Choose status or archive',
+      pillTitle: 'Click to cycle next status, right-click for menu',
+      pillTitleNone: 'Click to add session status or open menu',
+      menuTriggerTitle: 'Choose, clear status or archive',
       menuTitle: 'Session Status',
+      noneLabel: 'Status',
+      autoStatusOn: 'Auto status · On',
+      autoStatusOff: 'Auto status · Off',
+      clearStatusBtn: 'Clear status',
+      clearStatusDone: 'Session status cleared',
       archiveBtn: 'Archive conversation',
       archiveDone: 'Conversation archived',
       archiveFail: 'Native archive action unavailable',
@@ -106,12 +124,16 @@ const AGStatusPill = (function () {
     return UI_COPY[langKey] || UI_COPY['zh-CN'];
   }
 
-  function normalizeStatus(status) {
+  function normalizeStatus(status, opts = {}) {
+    if (opts && opts.allowNone && (status === null || status === '' || status === 'none')) return 'none';
     if (typeof status === 'string' && STATUS_ORDER.includes(status)) return status;
     return 'draft';
   }
 
   function getStatusLabel(status, langKey) {
+    if (status === null || status === '' || status === 'none') {
+      return getPillUiCopy(langKey).noneLabel || 'Status';
+    }
     const norm = normalizeStatus(status);
     const dict = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function')
       ? globalThis.__AG_LOCALIZE_DICT__(langKey, STATUS_LABELS, 'statusPillLabels')
@@ -128,6 +150,9 @@ const AGStatusPill = (function () {
         <g class="ag-status-pill-progress-group">
           <circle class="ag-status-pill-ring ag-status-pill-ring-track" cx="12" cy="12" r="9" stroke-width="1.85"></circle>
           <circle class="ag-status-pill-ring ag-status-pill-ring-arc" cx="12" cy="12" r="9" stroke-width="1.95" stroke-linecap="round"></circle>
+        </g>
+        <g class="ag-status-pill-face ag-status-pill-face-none">
+          <path class="ag-status-pill-stroke" d="M12 8.7V15.3M8.7 12H15.3" stroke-width="1.45" stroke-linecap="round"></path>
         </g>
         <g class="ag-status-pill-face ag-status-pill-face-draft">
           <path class="ag-status-pill-stroke" d="M8.1 11.4C8.45 12.15 9.55 12.15 9.9 11.4" stroke-width="1.45" stroke-linecap="round"></path>
@@ -192,6 +217,12 @@ const AGStatusPill = (function () {
       --ag-status-pill-inverse: #ffffff;
       --ag-status-pill-focus-ring: rgb(167, 139, 250);
     }
+    .ag-status-pill-scope[data-status="none"] {
+      --ag-status-pill-bg: rgba(255, 255, 255, 0.03);
+      --ag-status-pill-text: rgba(212, 212, 216, 0.68);
+      --ag-status-pill-accent: rgba(161, 161, 170, 0.72);
+      --ag-status-pill-border: rgba(255, 255, 255, 0.09);
+    }
     .ag-status-pill-scope[data-status="draft"] {
       --ag-status-pill-bg: rgba(255, 255, 255, 0.06);
       --ag-status-pill-text: #c8c8d0;
@@ -253,6 +284,12 @@ const AGStatusPill = (function () {
     .ag-status-pill-scope[data-theme="light"] {
       --ag-status-pill-hover-overlay: rgba(15, 23, 42, 0.04);
       --ag-status-pill-focus-ring: rgb(124, 58, 237);
+    }
+    .ag-status-pill-scope[data-theme="light"][data-status="none"] {
+      --ag-status-pill-bg: rgba(15, 23, 42, 0.03);
+      --ag-status-pill-text: rgba(63, 63, 70, 0.72);
+      --ag-status-pill-accent: rgba(113, 113, 122, 0.75);
+      --ag-status-pill-border: rgba(15, 23, 42, 0.09);
     }
     .ag-status-pill-scope[data-theme="light"][data-status="draft"] {
       --ag-status-pill-bg: #f3f3f5;
@@ -328,6 +365,7 @@ const AGStatusPill = (function () {
     .ag-status-pill-dot { fill: var(--ag-status-pill-accent); transform-origin: center; transform-box: fill-box; transition: fill 260ms ease; }
     .ag-status-pill-inverse-stroke { fill: none; stroke: var(--ag-status-pill-inverse); }
     .ag-status-pill-inverse-fill { fill: var(--ag-status-pill-inverse); }
+    .ag-status-pill-scope[data-status="none"] .ag-status-pill-ring-dashed,
     .ag-status-pill-scope[data-status="draft"] .ag-status-pill-ring-dashed { opacity: 1; }
     .ag-status-pill-scope[data-status="todo"] .ag-status-pill-ring-solid,
     .ag-status-pill-scope[data-status="canceled"] .ag-status-pill-ring-solid,
@@ -340,6 +378,7 @@ const AGStatusPill = (function () {
     .ag-status-pill-scope[data-status="completed"] .ag-status-pill-ring-fill,
     .ag-status-pill-scope[data-status="shipped"] .ag-status-pill-ring-fill { opacity: 1; }
     .ag-status-pill-face { opacity: 0; pointer-events: none; transform-origin: 12px 12px; transition: opacity 180ms ease; }
+    .ag-status-pill-scope[data-status="none"] .ag-status-pill-face-none,
     .ag-status-pill-scope[data-status="draft"] .ag-status-pill-face-draft,
     .ag-status-pill-scope[data-status="todo"] .ag-status-pill-face-todo,
     .ag-status-pill-scope[data-status="in_progress"] .ag-status-pill-face-in-progress,
@@ -357,7 +396,13 @@ const AGStatusPill = (function () {
     .ag-status-pill-scope[data-animated="true"][data-status="draft"] .ag-status-pill-ring-dashed { animation: ag-status-pill-spin-slow 16s linear infinite; }
     .ag-status-pill-scope[data-animated="true"][data-status="todo"] .ag-status-pill-eye-left,
     .ag-status-pill-scope[data-animated="true"][data-status="todo"] .ag-status-pill-eye-right { animation: ag-status-pill-blink 4.2s ease-in-out infinite; }
-    .ag-status-pill-scope[data-animated="true"][data-status="in_progress"] .ag-status-pill-progress-group { animation: ag-status-pill-spin-medium 3.4s linear infinite; }
+    .ag-status-pill-scope[data-animated="true"][data-status="in_progress"] .ag-status-pill-progress-group {
+      transform-box: view-box;
+      transform-origin: 12px 12px;
+      will-change: transform;
+      animation: ag-status-pill-spin-medium 3.4s linear infinite;
+      animation-delay: var(--ag-sb-spin-offset, 0s);
+    }
     .ag-status-pill-scope[data-animated="true"][data-status="in_review"] .ag-status-pill-review-eyes { animation: ag-status-pill-curious-look 3.2s ease-in-out infinite; }
     .ag-status-pill-scope[data-animated="true"][data-status="completed"] .ag-status-pill-face-completed { animation: ag-status-pill-happy-bob 2.6s ease-in-out infinite; }
     .ag-status-pill-scope[data-animated="true"][data-status="shipped"] .ag-status-pill-face-shipped { animation: ag-status-pill-heart-pulse 2.2s ease-in-out infinite; }
@@ -417,7 +462,23 @@ const AGStatusPill = (function () {
         background-color 240ms ease,
         border-color 240ms ease,
         color 200ms ease,
-        box-shadow 180ms ease;
+        box-shadow 180ms ease,
+        backdrop-filter 280ms ease,
+        -webkit-backdrop-filter 280ms ease;
+    }
+    :host([data-dynbg-thinking="true"]) .ag-status-pill-shell,
+    :host-context(html.ag-dynbg-active.ag-dynbg-thinking) .ag-status-pill-shell {
+      background-color: color-mix(in srgb, var(--ag-status-pill-bg) 48%, rgba(255, 255, 255, 0.06)) !important;
+      border-color: color-mix(in srgb, var(--ag-status-pill-border) 68%, rgba(255, 255, 255, 0.16)) !important;
+      backdrop-filter: blur(14px) saturate(1.28);
+      -webkit-backdrop-filter: blur(14px) saturate(1.28);
+    }
+    :host([data-dynbg-thinking="true"]) .ag-status-pill-scope[data-theme="light"] .ag-status-pill-shell,
+    :host-context(html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light) .ag-status-pill-shell {
+      background-color: color-mix(in srgb, var(--ag-status-pill-bg) 46%, rgba(255, 255, 255, 0.34)) !important;
+      border-color: color-mix(in srgb, var(--ag-status-pill-border) 62%, rgba(15, 23, 42, 0.10)) !important;
+      backdrop-filter: blur(14px) saturate(1.28);
+      -webkit-backdrop-filter: blur(14px) saturate(1.28);
     }
     .ag-status-pill-shell:has(:focus-visible) { box-shadow: 0 0 0 2px var(--ag-status-pill-focus-ring); }
     .ag-status-pill-btn {
@@ -572,6 +633,23 @@ const AGStatusPill = (function () {
     .ag-sp-item[aria-selected="true"] .ag-sp-check { opacity: 1; }
     .ag-sp-sep { height: 1px; margin: 6px 4px; background: rgba(255, 255, 255, 0.09); }
     .ag-sp-menu[data-theme="light"] .ag-sp-sep { background: rgba(15, 23, 42, 0.09); }
+    .ag-sp-auto-btn,
+    .ag-sp-clear-btn {
+      display: flex; align-items: center; gap: 8px; width: 100%;
+      padding: 6.5px 8px; border: 0; border-radius: 8px;
+      background: transparent; color: #d4d4d8; cursor: pointer;
+      font-family: inherit; font-size: 12.5px; font-weight: 500; text-align: left;
+      transition: background-color 120ms ease, opacity 120ms ease, color 120ms ease;
+    }
+    .ag-sp-menu[data-theme="light"] .ag-sp-auto-btn,
+    .ag-sp-menu[data-theme="light"] .ag-sp-clear-btn { color: #3f3f46; }
+    .ag-sp-auto-btn[data-enabled="true"] { color: #93c5fd; }
+    .ag-sp-menu[data-theme="light"] .ag-sp-auto-btn[data-enabled="true"] { color: #2563eb; }
+    .ag-sp-auto-btn:hover,
+    .ag-sp-clear-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
+    .ag-sp-menu[data-theme="light"] .ag-sp-auto-btn:hover,
+    .ag-sp-menu[data-theme="light"] .ag-sp-clear-btn:hover:not(:disabled) { background: rgba(15, 23, 42, 0.06); }
+    .ag-sp-clear-btn:disabled { opacity: 0.42; cursor: default; }
     .ag-sp-archive-btn {
       display: flex; align-items: center; gap: 8px; width: 100%;
       padding: 7px 8px; border: 0; border-radius: 8px;
@@ -631,6 +709,7 @@ const AGStatusPill = (function () {
 
     let currentSessionId = '';
     let currentStatus = 'draft';
+    let currentAutoEnabled = opts.autoEnabled !== false;
     let currentTheme = opts.theme === 'light' ? 'light' : 'dark';
     let currentLangKey = resolvePillLang(opts.langPref, opts.pluginLang);
     let menuOpen = false;
@@ -706,6 +785,8 @@ const AGStatusPill = (function () {
     let menuSr = null;
     let menuCard = null;
     let menuFeedbackEl = null;
+    let menuClearBtn = null;
+    let menuAutoBtn = null;
     let menuRenderedLang = '';
     let lastVisualSig = '';
     let menuOptionEls = [];
@@ -716,6 +797,7 @@ const AGStatusPill = (function () {
 
     function patchMenuSelectionAndTheme() {
       if (!menuCard) return;
+      const copy = getPillUiCopy(currentLangKey);
       if (menuCard.getAttribute('data-theme') !== currentTheme) {
         menuCard.setAttribute('data-theme', currentTheme);
       }
@@ -730,15 +812,24 @@ const AGStatusPill = (function () {
           item.setAttribute('data-theme', currentTheme);
         }
       }
+      if (menuClearBtn) {
+        menuClearBtn.disabled = currentStatus === 'none';
+      }
+      if (menuAutoBtn) {
+        menuAutoBtn.setAttribute('data-enabled', currentAutoEnabled ? 'true' : 'false');
+        menuAutoBtn.setAttribute('aria-checked', currentAutoEnabled ? 'true' : 'false');
+        const lbl = menuAutoBtn.querySelector?.('.ag-sp-auto-label');
+        if (lbl) lbl.textContent = currentAutoEnabled ? copy.autoStatusOn : copy.autoStatusOff;
+      }
     }
 
     function applyStatusVisual(nextStatus, { animate = true } = {}) {
-      const clean = normalizeStatus(nextStatus);
+      const clean = normalizeStatus(nextStatus, { allowNone: true });
       const copy = getPillUiCopy(currentLangKey);
       const nextLabel = getStatusLabel(clean, currentLangKey);
       const motionAllowed = !isReducedMotion();
       const animated = animate && motionAllowed;
-      const visualSig = `${clean}|${currentTheme}|${currentLangKey}|${nextLabel}|${motionAllowed ? '1' : '0'}`;
+      const visualSig = `${clean}|${currentAutoEnabled ? '1' : '0'}|${currentTheme}|${currentLangKey}|${nextLabel}|${motionAllowed ? '1' : '0'}`;
       if (visualSig === lastVisualSig && !animate) {
         return;
       }
@@ -754,7 +845,8 @@ const AGStatusPill = (function () {
       // 日常循环微动效由系统减少动态效果偏好控制；animate:false 仅抑制单次状态切换形变
       const animStr = motionAllowed ? 'true' : 'false';
       if (rootBox.getAttribute('data-animated') !== animStr) rootBox.setAttribute('data-animated', animStr);
-      if (btn.title !== copy.pillTitle) btn.title = copy.pillTitle;
+      const pillTitleNow = clean === 'none' ? (copy.pillTitleNone || copy.pillTitle) : copy.pillTitle;
+      if (btn.title !== pillTitleNow) btn.title = pillTitleNow;
       const nextAria = `${copy.ariaPrefix}${nextLabel}`;
       if (btn.getAttribute('aria-label') !== nextAria) btn.setAttribute('aria-label', nextAria);
       if (caretBtn.title !== copy.menuTriggerTitle) caretBtn.title = copy.menuTriggerTitle;
@@ -882,6 +974,49 @@ const AGStatusPill = (function () {
       sep.className = 'ag-sp-sep';
       menuCard.appendChild(sep);
 
+      const autoBtn = doc.createElement('button');
+      autoBtn.id = 'ag-sp-auto-btn';
+      autoBtn.type = 'button';
+      autoBtn.className = 'ag-sp-auto-btn';
+      autoBtn.setAttribute('role', 'menuitemcheckbox');
+      autoBtn.setAttribute('data-ag-sp-auto', 'true');
+      autoBtn.setAttribute('data-enabled', currentAutoEnabled ? 'true' : 'false');
+      autoBtn.setAttribute('aria-checked', currentAutoEnabled ? 'true' : 'false');
+      autoBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v2M8 12v2M2 8h2M12 8h2M3.8 3.8l1.4 1.4M10.8 10.8l1.4 1.4M12.2 3.8l-1.4 1.4M5.2 10.8l-1.4 1.4"/></svg>';
+      const autoLbl = doc.createElement('span');
+      autoLbl.className = 'ag-sp-auto-label';
+      autoLbl.textContent = currentAutoEnabled ? copy.autoStatusOn : copy.autoStatusOff;
+      autoBtn.appendChild(autoLbl);
+      autoBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation?.();
+        currentAutoEnabled = !currentAutoEnabled;
+        patchMenuSelectionAndTheme();
+        if (typeof opts.onAutoToggle === 'function') {
+          try { opts.onAutoToggle(currentAutoEnabled, currentSessionId); } catch { }
+        }
+      });
+      menuAutoBtn = autoBtn;
+      menuCard.appendChild(autoBtn);
+
+      const clearBtn = doc.createElement('button');
+      clearBtn.id = 'ag-sp-clear-btn';
+      clearBtn.type = 'button';
+      clearBtn.className = 'ag-sp-clear-btn';
+      clearBtn.setAttribute('data-ag-sp-clear', 'true');
+      clearBtn.disabled = currentStatus === 'none';
+      clearBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8"/></svg>';
+      const clearLbl = doc.createElement('span');
+      clearLbl.textContent = copy.clearStatusBtn;
+      clearBtn.appendChild(clearLbl);
+      clearBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation?.();
+        if (clearBtn.disabled) return;
+        clearStatus('menu');
+        closeMenu();
+      });
+      menuClearBtn = clearBtn;
+      menuCard.appendChild(clearBtn);
+
       const archBtn = doc.createElement('button');
       archBtn.id = 'ag-sp-archive-btn';
       archBtn.type = 'button';
@@ -978,7 +1113,8 @@ const AGStatusPill = (function () {
     }
 
     function selectStatus(nextStatus, source = 'api') {
-      const clean = normalizeStatus(nextStatus);
+      const clean = normalizeStatus(nextStatus, { allowNone: true });
+      if (clean === 'none') return clearStatus(source);
       const changed = clean !== currentStatus;
       applyStatusVisual(clean, { animate: true });
       if (changed && typeof opts.onStatusChange === 'function') {
@@ -987,7 +1123,19 @@ const AGStatusPill = (function () {
       return clean;
     }
 
+    function clearStatus(source = 'api') {
+      const hadStatus = currentStatus !== 'none';
+      applyStatusVisual('none', { animate: hadStatus });
+      if (hadStatus && typeof opts.onClearStatus === 'function') {
+        try { opts.onClearStatus(currentSessionId, source); } catch { }
+      }
+      return 'none';
+    }
+
     function cycleNextStatus(source = 'click', delta = 1) {
+      if (currentStatus === 'none') {
+        return selectStatus(STATUS_ORDER[0], source);
+      }
       const idx = STATUS_ORDER.indexOf(currentStatus);
       const step = Number(delta) < 0 ? -1 : 1;
       const next = STATUS_ORDER[(idx + step + STATUS_ORDER.length) % STATUS_ORDER.length];
@@ -1044,16 +1192,21 @@ const AGStatusPill = (function () {
       const nextLangKey = (patch.langPref !== undefined || patch.pluginLang !== undefined)
         ? resolvePillLang(patch.langPref ?? opts.langPref, patch.pluginLang ?? opts.pluginLang)
         : currentLangKey;
-      const nextSt = patch.status !== undefined ? normalizeStatus(patch.status) : currentStatus;
+      const nextAuto = typeof patch.autoEnabled === 'boolean' ? patch.autoEnabled : currentAutoEnabled;
+      const nextSt = patch.status !== undefined
+        ? normalizeStatus(patch.status, { allowNone: true })
+        : currentStatus;
       const unchanged = nextSid === currentSessionId
         && nextTheme === currentTheme
         && nextLangKey === currentLangKey
+        && nextAuto === currentAutoEnabled
         && nextSt === currentStatus
         && lastVisualSig !== '';
       if (unchanged) return;
       currentSessionId = nextSid;
       currentTheme = nextTheme;
       currentLangKey = nextLangKey;
+      currentAutoEnabled = nextAuto;
       const shouldAnim = Boolean(patch.animate && nextSt !== currentStatus);
       applyStatusVisual(nextSt, { animate: shouldAnim });
       if (menuOpen) positionMenu();
@@ -1103,10 +1256,12 @@ const AGStatusPill = (function () {
       openMenu,
       closeMenu,
       selectStatus,
+      clearStatus,
       cycleNextStatus,
       getState: () => ({
         sessionId: currentSessionId,
         status: currentStatus,
+        autoEnabled: currentAutoEnabled,
         theme: currentTheme,
         lang: currentLangKey,
         menuOpen,

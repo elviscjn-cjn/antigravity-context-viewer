@@ -587,7 +587,13 @@ async function testProxyHealth(proxyUrlStr) {
 
     report.proxyReachable = reachable;
     if (!reachable) {
-      report.error = `本地代理端口 (${u.hostname}:${port}) 无法连接，请确认代理软件已启动`;
+      const { detectSystemProxy } = require('./meter-proxy');
+      const sysProxy = detectSystemProxy();
+      report.detectedSystemProxy = sysProxy.detected ? sysProxy.proxyUrl : null;
+      const hint = (sysProxy.detected && sysProxy.proxyUrl && sysProxy.proxyUrl !== parsedCheck.value)
+        ? `（检测到当前系统代理为 ${sysProxy.proxyUrl}，请核对端口是否一致）`
+        : '';
+      report.error = `本地代理端口 (${u.hostname}:${port}) 无法连接，请确认代理软件已启动且端口填写正确${hint}`;
       return report;
     }
   } catch (e) {

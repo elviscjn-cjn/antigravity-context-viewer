@@ -5945,6 +5945,7 @@ const DYNAMIC_BG_DEFAULTS = Object.freeze({
   dynamicBgThinkingDurationSec: 15,
   dynamicBgAmbientTint: true,
   dynamicBgTranslucentBubbles: true,
+  dynamicBgKeepInSettings: true,
   dynamicBgIntensity: 1.0,
   dynamicBgSpeed: 1.0,
   dynamicBgSpatialLag: 0.24,
@@ -5981,6 +5982,7 @@ function sanitizeDynamicBgPrefs(raw) {
     dynamicBgThinkingDurationSec: clampNum(src.dynamicBgThinkingDurationSec, 3, 120, DYNAMIC_BG_DEFAULTS.dynamicBgThinkingDurationSec, 0),
     dynamicBgAmbientTint: typeof src.dynamicBgAmbientTint === 'boolean' ? src.dynamicBgAmbientTint : DYNAMIC_BG_DEFAULTS.dynamicBgAmbientTint,
     dynamicBgTranslucentBubbles: typeof src.dynamicBgTranslucentBubbles === 'boolean' ? src.dynamicBgTranslucentBubbles : DYNAMIC_BG_DEFAULTS.dynamicBgTranslucentBubbles,
+    dynamicBgKeepInSettings: typeof src.dynamicBgKeepInSettings === 'boolean' ? src.dynamicBgKeepInSettings : DYNAMIC_BG_DEFAULTS.dynamicBgKeepInSettings,
     dynamicBgIntensity: clampNum(src.dynamicBgIntensity, 0.4, 1.6, DYNAMIC_BG_DEFAULTS.dynamicBgIntensity, 2),
     dynamicBgSpeed: clampNum(src.dynamicBgSpeed, 0.4, 2.2, DYNAMIC_BG_DEFAULTS.dynamicBgSpeed, 2),
     dynamicBgSpatialLag: clampNum(src.dynamicBgSpatialLag, 0.0, 0.55, DYNAMIC_BG_DEFAULTS.dynamicBgSpatialLag, 2),
@@ -8736,6 +8738,70 @@ function parseLxssRegistryOutput(rawText = '') {
   return distros;
 }
 
+function parseRunningWslOutput(rawOutput) {
+  let text = '';
+  if (Buffer.isBuffer(rawOutput)) {
+    // wsl.exe 在旧版 Windows 上可能无视 WSL_UTF8 输出 UTF-16LE（带或不带 BOM）
+    const hasZeroEven = rawOutput.length >= 2 && (rawOutput[1] === 0 || (rawOutput[0] === 0xff && rawOutput[1] === 0xfe));
+    text = hasZeroEven ? rawOutput.toString('utf16le') : rawOutput.toString('utf8');
+  } else {
+    text = String(rawOutput || '');
+  }
+  text = text.replace(/\u0000/g, '').replace(/^\ufeff/, '');
+  const out = [];
+  const seen = new Set();
+  for (const rawLine of text.split(/\r?\n/)) {
+    const name = rawLine.trim();
+    if (!name || IGNORED_WSL_DISTRO_RE.test(name)) continue;
+    // 排除 wsl.exe 错误提示行（英文或本地化提示通常包含冒号、空格句或横杠参数）
+    if (/\s{2,}|[:：]|--help|wsl\.exe/i.test(name)) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ name, state: 1, running: true, version: null, defaultUid: null });
+  }
+  return out;
+}
+
+/**
+ * 仅查询当前真正处于 Running 状态的 WSL 发行版（Issue #202）。
+ * Windows 上对任何 Stopped 发行版访问 \\wsl.localhost\<distro> 或 \\wsl$\<distro> 都会经 Plan9 重定向器强行唤醒 WSL 与 vmmem；
+ * 因此自动扫描前必须先用 wsl.exe --list --running --quiet 过滤，失败或无运行中发行版时 fail-closed 返回空数组。
+ */
+function listRunningWslDistros(options = {}) {
+  if (Array.isArray(options.wslRunningDistros)) {
+    const out = [];
+    const seen = new Set();
+    for (const item of options.wslRunningDistros) {
+      const rawName = typeof item === 'string' ? item : item?.name;
+      const name = typeof rawName === 'string' ? rawName.trim() : '';
+      if (!name || IGNORED_WSL_DISTRO_RE.test(name)) continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ name, state: 1, running: true, version: null, defaultUid: null });
+    }
+    return out;
+  }
+  if (Array.isArray(options.wslDistros)) {
+    return listRegisteredWslDistros(options);
+  }
+  const platform = options.platform || process.platform;
+  if (platform !== 'win32') return [];
+  const spawnSyncFn = typeof options.spawnSync === 'function' ? options.spawnSync : spawnSync;
+  try {
+    const res = spawnSyncFn('wsl.exe', ['--list', '--running', '--quiet'], {
+      timeout: 2500,
+      windowsHide: true,
+      env: { ...process.env, WSL_UTF8: '1' }
+    });
+    if (res.error || res.status !== 0 || !res.stdout) return [];
+    return parseRunningWslOutput(res.stdout);
+  } catch {
+    return [];
+  }
+}
+
 function listRegisteredWslDistros(options = {}) {
   if (Array.isArray(options.wslDistros)) {
     const out = [];
@@ -8854,7 +8920,7 @@ function discoverWslGeminiDirs(options = {}) {
   const allowAutoDistros = options.includeWsl === true ||
     (platform === 'win32' && !hasExplicitPrimary && process.env.AG_METER_TEST_MODE !== '1');
 
-  const distros = allowAutoDistros ? listRegisteredWslDistros(options) : [];
+  const distros = allowAutoDistros ? listRunningWslDistros(options) : [];
   const discoveredRoots = [];
   const skippedRoots = [];
   for (const d of distros) {
@@ -8919,7 +8985,7 @@ async function discoverWslGeminiDirsAsync(options = {}) {
   const allowAutoDistros = options.includeWsl === true ||
     (platform === 'win32' && !hasExplicitPrimary && process.env.AG_METER_TEST_MODE !== '1');
 
-  const distros = allowAutoDistros ? listRegisteredWslDistros(options) : [];
+  const distros = allowAutoDistros ? listRunningWslDistros(options) : [];
   const timeoutMs = Number.isFinite(Number(options.wslProbeTimeoutMs)) && Number(options.wslProbeTimeoutMs) > 0
     ? Number(options.wslProbeTimeoutMs)
     : 1500;
@@ -15871,6 +15937,8 @@ module.exports = {
   collectTokenHistory,
   collectTokenHistoryAsync,
   parseLxssRegistryOutput,
+  parseRunningWslOutput,
+  listRunningWslDistros,
   listRegisteredWslDistros,
   resolveWslDistroUncRoot,
   collectGeminiDirsFromLinuxRoot,

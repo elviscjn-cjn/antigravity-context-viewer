@@ -4028,5 +4028,13 @@
   "dynamicBg.thinkingDuration.untilAnswerEnd": "Hasta terminar la respuesta",
   "dynamicBg.thinkingDuration.fixedSeconds": "Duración fija",
   "dynamicBg.thinkingDurationSec.title": "Duración fija de aurora",
-  "dynamicBg.thinkingDurationSec.desc": "Define el tiempo máximo de la aurora entre 3 y 120 segundos, desvaneciéndose antes si el turno termina antes"
+  "dynamicBg.thinkingDurationSec.desc": "Define el tiempo máximo de la aurora entre 3 y 120 segundos, desvaneciéndose antes si el turno termina antes",
+  "statusPillUi.pillTitleNone": "Haz clic para agregar estado o abrir el menú",
+  "statusPillUi.noneLabel": "Estado",
+  "statusPillUi.autoStatusOn": "Estado automático · Activado",
+  "statusPillUi.autoStatusOff": "Estado automático · Desactivado",
+  "statusPillUi.clearStatusBtn": "Quitar estado",
+  "statusPillUi.clearStatusDone": "Estado de sesión eliminado",
+  "dynamicBg.keepInSettings.title": "Mantener fondo dinámico en ajustes",
+  "dynamicBg.keepInSettings.desc": "Mantiene las animaciones de pensamiento y generación activas detrás de Ajustes"
 }

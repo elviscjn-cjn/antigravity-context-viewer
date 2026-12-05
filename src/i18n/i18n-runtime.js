@@ -78,12 +78,46 @@
     }).join('+');
   }
 
+  // Issue #203：单段全小写高频源码目录/路径关键词，仅精确大小写命中词典时才允许翻译（如 "Apps"->"应用", "Docs"->"官方文档"），
+  // 禁止通过 lowerDictionary 大小写不敏感兜底误将文件树或路径片段中的 lowercase "apps" / "docs" 翻成中文。
+  var LOWERCASE_PATH_SEGMENT_BLOCKLIST = {
+    apps: 1, app: 1, docs: 1, doc: 1, src: 1, lib: 1, dist: 1, build: 1, bin: 1,
+    pkg: 1, pkgs: 1, tmp: 1, var: 1, etc: 1, opt: 1, home: 1, root: 1,
+    public: 1, assets: 1, scripts: 1, test: 1, tests: 1, spec: 1, specs: 1,
+    config: 1, configs: 1, utils: 1, util: 1, hooks: 1, pages: 1, views: 1,
+    api: 1, web: 1, ui: 1, cli: 1, core: 1, shared: 1, common: 1, types: 1,
+    models: 1, modules: 1, packages: 1, components: 1, services: 1,
+    styles: 1, locales: 1, i18n: 1, server: 1, client: 1, worker: 1,
+    node_modules: 1, vendor: 1, static: 1, media: 1, logs: 1, cache: 1,
+    data: 1, db: 1, migrations: 1, plugins: 1, themes: 1, templates: 1,
+    tools: 1, examples: 1, samples: 1, fixtures: 1, mocks: 1, stubs: 1,
+    admin: 1, portal: 1, desktop: 1, mobile: 1, backend: 1, frontend: 1
+  };
+
   function looksLikeFilePathOrUrl(str) {
-    if (!str || /\s/.test(str)) return false;
-    if (/^(?:https?|wss?|file|vscode|antigravity):\/\//i.test(str)) return true;
-    if (/^[a-zA-Z0-9_.\-@]+\/[a-zA-Z0-9_.\-\/]+$/.test(str)) return true;
-    if (/^[a-zA-Z]:\\[^\s]+$/.test(str)) return true;
-    if (/^[a-zA-Z0-9_\-]+\.(?:js|ts|tsx|jsx|mjs|cjs|json|md|py|sh|bat|ps1|css|html|yml|yaml|asar|exe|png|svg|txt|log)$/i.test(str)) return true;
+    if (!str) return false;
+    var s = String(str).trim();
+    if (!s) return false;
+    if (/^(?:https?|wss?|file|vscode|antigravity):\/\//i.test(s)) return true;
+    // Windows 盘符绝对路径（允许含空格，如 C:\Program Files\...）与 UNC 路径（\\wsl.localhost\...）
+    if (/^[a-zA-Z]:[\\/][^\r\n]+$/.test(s)) return true;
+    if (/^\\\\[^\s\\]+\\[^\r\n]+$/.test(s)) return true;
+    if (/\s/.test(s)) return false;
+    // Windows 相对/根反斜杠路径（如 xx-admin-ui\apps、\apps\web、.\src\docs、..\docs）
+    if (/^(?:\.{1,2}|~)?\\[^\s]+$/.test(s)) return true;
+    if (/^[a-zA-Z0-9_.\-@]+(?:\\[a-zA-Z0-9_.\-@]+)+\\?$/.test(s)) return true;
+    // POSIX 绝对/前导斜杠/点相对/波浪线路径（如 /xx-admin-ui/docs/、/docs/、./apps、../docs、~/docs）
+    if (/^(?:\.{1,2}|~)\/[a-zA-Z0-9_.\-@\/]*$/.test(s)) return true;
+    if (/^\/[a-zA-Z0-9_.\-@][a-zA-Z0-9_.\-@\/]*$/.test(s)) return true;
+    // 常规相对斜杠路径（支持末尾斜杠，如 xx-admin-ui/docs/、src/apps/index.ts；排除纯数字比例如 12/24）
+    if (/^[a-zA-Z0-9_.\-@]+\/[a-zA-Z0-9_.\-@\/]*$/.test(s) && !/^\d+\/\d+$/.test(s)) {
+      var segs = s.replace(/\/+$/, '').split('/').filter(Boolean);
+      // 含末尾斜杠（如 xx-admin-ui/docs/）、3 段及以上（a/b/c）、或含路径特征符号（- _ . @）或全小写目录名均视为路径
+      if (s.endsWith('/') || segs.length >= 3 || /[-_.@]/.test(s) || segs.every(function (seg) { return /^[a-z0-9_.\-]+$/.test(seg); })) {
+        return true;
+      }
+    }
+    if (/^[a-zA-Z0-9_.\-]+\.(?:js|ts|tsx|jsx|mjs|cjs|json|jsonc|md|mdx|py|rb|go|rs|java|kt|swift|c|cc|cpp|h|hpp|cs|php|vue|svelte|astro|sh|zsh|bash|bat|cmd|ps1|css|scss|less|html|htm|xml|svg|yml|yaml|toml|ini|env|lock|asar|exe|dll|so|dylib|png|jpg|jpeg|webp|gif|ico|pdf|txt|log|sql|db|sqlite|csv|proto|graphql)$/i.test(s)) return true;
     return false;
   }
 
@@ -526,6 +560,9 @@
         else trailPunc = matchPunc;
       }
       if (!core) return null;
+      if (core === core.toLowerCase() && hasOwn.call(LOWERCASE_PATH_SEGMENT_BLOCKLIST, core)) {
+        return null;
+      }
       var directCore = lookupLower(core);
       if (directCore !== undefined && directCore !== '') return directCore + trailPunc;
 
@@ -689,9 +726,14 @@
       }
 
       if (lowerDictionary) {
-        var ciHit = lowerDictionary.get(normalized.toLowerCase());
-        if (ciHit !== undefined) {
-          return cacheAndReturn(normalized, ciHit);
+        var lowerKey = normalized.toLowerCase();
+        // Issue #203: 纯全小写高频目录/路径词（如 apps / docs）不做大小写不敏感兜底，防止文件树与路径段被误译；
+        // UI 按钮/标签（如 Apps / Docs）已由上面的 exactDict 精确匹配完成翻译。
+        if (!(normalized === lowerKey && hasOwn.call(LOWERCASE_PATH_SEGMENT_BLOCKLIST, lowerKey))) {
+          var ciHit = lowerDictionary.get(lowerKey);
+          if (ciHit !== undefined) {
+            return cacheAndReturn(normalized, ciHit);
+          }
         }
       }
 
@@ -1088,10 +1130,22 @@
       return true;
     }
     if (cur.getAttribute) {
-      // Issue #147：用户自定义的项目 / 工作区名称（侧栏项目头、顶部面包屑 Project 段）属于用户数据，不按词典翻译
+      // Issue #147 / #203：用户自定义的项目 / 工作区名称及文件路径容器属于用户数据，不按词典翻译
       var tidP = cur.getAttribute('data-testid');
       if (tidP === 'project-header' ||
-          (tidP === 'breadcrumb-segment' && /^Project:/i.test(String(cur.getAttribute('aria-label') || '')))) {
+          (tidP === 'breadcrumb-segment' && /^Project:/i.test(String(cur.getAttribute('aria-label') || ''))) ||
+          (tidP && /(?:file-path|folder-path|path-segment|workspace-path|project-path|file-tree|dir-name|file-name)/i.test(tidP))) {
+        return true;
+      }
+      if (cur.hasAttribute && (cur.hasAttribute('data-uri') || cur.hasAttribute('data-file-path') || cur.hasAttribute('data-local-path'))) {
+        return true;
+      }
+      var hrefVal = cur.getAttribute('href');
+      if (hrefVal && /^file:\/\//i.test(String(hrefVal).trim())) {
+        return true;
+      }
+      var titlePathAttr = cur.getAttribute('title');
+      if (titlePathAttr && looksLikeFilePathOrUrl(titlePathAttr)) {
         return true;
       }
       if (cur.getAttribute('data-testid') === 'user-message-content' ||
@@ -1451,6 +1505,67 @@
     }
   }
 
+  /**
+   * Issue #203：检测被拆分在多个相邻 DOM/文本节点中的文件路径片段（如 <span>xx-admin-ui</span><span>\</span><span>apps</span>
+   * 或 <span>/xx-admin-ui/</span><span>docs</span><span>/</span>），避免子段单词被 UI 词典误替换。
+   */
+  function isSplitFilePathContextNode(node, parent) {
+    if (!node) return false;
+    var rawText = String(node.nodeValue || '');
+    var trimmed = rawText.trim();
+    if (!trimmed || trimmed.length > 160) return false;
+
+    var isInlineSibling = function (sib) {
+      if (!sib) return false;
+      if (sib.nodeType === 3) return true;
+      if (sib.nodeType !== 1) return false;
+      var sTag = sib.tagName ? String(sib.tagName).toUpperCase() : '';
+      return sTag === 'SPAN' || sTag === 'A' || sTag === 'CODE' || sTag === 'B' || sTag === 'EM' || sTag === 'STRONG' || sTag === 'MARK' || sTag === 'SMALL';
+    };
+
+    var hasAdjacentSlash = function (targetNode) {
+      if (!targetNode) return false;
+      var prev = targetNode.previousSibling;
+      if (isInlineSibling(prev)) {
+        var prevTxt = String(prev.textContent || prev.nodeValue || '');
+        if (prevTxt && /[\/\\]$/.test(prevTxt) && !/\s[\/\\]$/.test(prevTxt)) {
+          return true;
+        }
+      }
+      var next = targetNode.nextSibling;
+      if (isInlineSibling(next)) {
+        var nextTxt = String(next.textContent || next.nodeValue || '');
+        if (nextTxt && /^[\/\\]/.test(nextTxt) && !/^[\/\\]\s/.test(nextTxt)) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    if (hasAdjacentSlash(node)) return true;
+
+    if (parent && parent.nodeType === 1) {
+      var pText = String(parent.textContent || '').trim();
+      if (pText && pText.length <= 260 && looksLikeFilePathOrUrl(pText)) {
+        return true;
+      }
+      // 若当前文本节点是内联包裹元素（如 <span>docs</span>）的唯一文本子节点，向上检查一层兄弟与合并文本
+      var pTag = parent.tagName ? String(parent.tagName).toUpperCase() : '';
+      var isInlineWrapper = (pTag === 'SPAN' || pTag === 'A' || pTag === 'B' || pTag === 'EM' || pTag === 'STRONG' || pTag === 'MARK' || pTag === 'DIV');
+      if (isInlineWrapper && (!parent.children || parent.children.length === 0)) {
+        if (hasAdjacentSlash(parent)) return true;
+        var gp = parent.parentElement || parent.parentNode;
+        if (gp && gp.nodeType === 1 && (!doc || (gp !== doc.body && gp !== doc.documentElement))) {
+          var gpText = String(gp.textContent || '').trim();
+          if (gpText && gpText.length <= 260 && looksLikeFilePathOrUrl(gpText)) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
   function translateTextNode(node, parentChecked) {
     if (!node || node.nodeType !== 3) return;
     var parent = node.parentElement || node.parentNode;
@@ -1535,6 +1650,11 @@
     if (trimmed === '.' && node.previousSibling && /[\u4e00-\u9fa5]/.test(node.previousSibling.textContent || '')) {
       node.nodeValue = original.replace('.', '。');
       node._agyOriginal = node.nodeValue;
+      return;
+    }
+
+    if (isSplitFilePathContextNode(node, parent)) {
+      node._agyOriginal = original;
       return;
     }
 

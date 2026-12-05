@@ -56,6 +56,7 @@
     dynamicBgThinkingDurationSec: 15,
     dynamicBgAmbientTint: true,
     dynamicBgTranslucentBubbles: true,
+    dynamicBgKeepInSettings: true,
     dynamicBgIntensity: 1.0,
     dynamicBgSpeed: 1.0,
     dynamicBgSpatialLag: 0.24,
@@ -266,6 +267,16 @@
       'zh-TW': '為對話中的使用者訊息氣泡套用柔和半透毛玻璃背景，透出後方光學漸層層次',
       en: 'Apply subtle frosted translucency to user message bubbles so optical layers breathe behind them'
     }),
+    'dynamicBg.keepInSettings.title': Object.freeze({
+      'zh-CN': '打开设置时保持动态背景',
+      'zh-TW': '開啟設定時保持動態背景',
+      en: 'Keep dynamic background in settings'
+    }),
+    'dynamicBg.keepInSettings.desc': Object.freeze({
+      'zh-CN': '打开设置页时思考与生成动画继续在背景运行',
+      'zh-TW': '開啟設定頁時思考與生成動畫繼續在背景執行',
+      en: 'Keep thinking and generation animations running behind Settings'
+    }),
     'dynamicBg.advanced.title': Object.freeze({
       'zh-CN': '光学与点阵精调参数',
       'zh-TW': '光學與點陣精調參數',
@@ -402,6 +413,7 @@
       dynamicBgThinkingDurationSec: clampNum(src.dynamicBgThinkingDurationSec, DYNAMIC_BG_BOUNDS.dynamicBgThinkingDurationSec.min, DYNAMIC_BG_BOUNDS.dynamicBgThinkingDurationSec.max, DYNAMIC_BG_DEFAULTS.dynamicBgThinkingDurationSec, DYNAMIC_BG_BOUNDS.dynamicBgThinkingDurationSec.decimals),
       dynamicBgAmbientTint: typeof src.dynamicBgAmbientTint === 'boolean' ? src.dynamicBgAmbientTint : DYNAMIC_BG_DEFAULTS.dynamicBgAmbientTint,
       dynamicBgTranslucentBubbles: typeof src.dynamicBgTranslucentBubbles === 'boolean' ? src.dynamicBgTranslucentBubbles : DYNAMIC_BG_DEFAULTS.dynamicBgTranslucentBubbles,
+      dynamicBgKeepInSettings: typeof src.dynamicBgKeepInSettings === 'boolean' ? src.dynamicBgKeepInSettings : DYNAMIC_BG_DEFAULTS.dynamicBgKeepInSettings,
       dynamicBgIntensity: clampNum(src.dynamicBgIntensity, DYNAMIC_BG_BOUNDS.dynamicBgIntensity.min, DYNAMIC_BG_BOUNDS.dynamicBgIntensity.max, DYNAMIC_BG_DEFAULTS.dynamicBgIntensity, DYNAMIC_BG_BOUNDS.dynamicBgIntensity.decimals),
       dynamicBgSpeed: clampNum(src.dynamicBgSpeed, DYNAMIC_BG_BOUNDS.dynamicBgSpeed.min, DYNAMIC_BG_BOUNDS.dynamicBgSpeed.max, DYNAMIC_BG_DEFAULTS.dynamicBgSpeed, DYNAMIC_BG_BOUNDS.dynamicBgSpeed.decimals),
       dynamicBgSpatialLag: clampNum(src.dynamicBgSpatialLag, DYNAMIC_BG_BOUNDS.dynamicBgSpatialLag.min, DYNAMIC_BG_BOUNDS.dynamicBgSpatialLag.max, DYNAMIC_BG_DEFAULTS.dynamicBgSpatialLag, DYNAMIC_BG_BOUNDS.dynamicBgSpatialLag.decimals),
@@ -1180,10 +1192,25 @@ html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] {
   backdrop-filter: blur(12px) saturate(1.18);
   -webkit-backdrop-filter: blur(12px) saturate(1.18);
 }
-html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="composer"] {
-  background-color: rgba(28, 28, 30, 0.64) !important;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+/* 思考期间除了输入框外全部界面元素透明毛玻璃化；深色输入框保持原生实体质感，浅色输入框整体轻微毛玻璃轻透（不改边框） */
+html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"],
+html.ag-dynbg-active.ag-dynbg-light .surface-composer,
+html.ag-dynbg-active.ag-dynbg-light .surface-composer-card,
+html.ag-dynbg-active.ag-dynbg-light [data-testid="composer"],
+html.ag-dynbg-active.ag-dynbg-light [data-testid="agent-input-box"],
+html.ag-dynbg-active.ag-dynbg-light #antigravity\\.agentSidePanelInputBox {
+  background-color: rgba(255, 255, 255, 0.78) !important;
+  backdrop-filter: blur(8px) saturate(1.12) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(1.12) !important;
+}
+html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"] > div[class*="bg-"],
+html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"] > form,
+html.ag-dynbg-active.ag-dynbg-light .surface-composer > div[class*="bg-"],
+html.ag-dynbg-active.ag-dynbg-light .surface-composer > form,
+html.ag-dynbg-active.ag-dynbg-light .surface-composer-card > div[class*="bg-"],
+html.ag-dynbg-active.ag-dynbg-light [data-testid="composer"] > div[class*="bg-"],
+html.ag-dynbg-active.ag-dynbg-light [data-testid="agent-input-box"] > div[class*="bg-"] {
+  background-color: transparent !important;
 }
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] {
   background-color: rgba(255, 255, 255, 0.22) !important;
@@ -1200,10 +1227,167 @@ html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrom
   backdrop-filter: blur(12px) saturate(1.22);
   -webkit-backdrop-filter: blur(12px) saturate(1.22);
 }
-html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="composer"] {
-  background-color: rgba(255, 255, 255, 0.74) !important;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+/* 思考期间所有实体控件、新建会话按钮、当前选中会话行、顶栏/右上角侧边栏按钮统一液态透明毛玻璃（深浅双模式） */
+[data-ag-dynbg-glass] {
+  transition: background-color 320ms ease, border-color 320ms ease, backdrop-filter 320ms ease, -webkit-backdrop-filter 320ms ease, box-shadow 320ms ease;
+}
+html.ag-dynbg-active.ag-dynbg-thinking [data-ag-dynbg-glass="chip"],
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="toggle-aux-sidebar"],
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid*="toggle-side-panel" i],
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid*="toggle-aux-pane" i],
+html.ag-dynbg-active.ag-dynbg-thinking [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"][aria-current="page"],
+html.ag-dynbg-active.ag-dynbg-thinking [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"][data-active="true"],
+html.ag-dynbg-active.ag-dynbg-thinking [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"][aria-selected="true"] {
+  background-color: rgba(255, 255, 255, 0.09) !important;
+  background-image: none !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  backdrop-filter: blur(14px) saturate(1.26) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(1.26) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-ag-dynbg-glass="chip"],
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="toggle-aux-sidebar"],
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid*="toggle-side-panel" i],
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid*="toggle-aux-pane" i],
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"][aria-current="page"],
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"][data-active="true"],
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"][aria-selected="true"] {
+  background-color: rgba(255, 255, 255, 0.44) !important;
+  background-image: none !important;
+  border-color: rgba(15, 23, 42, 0.09) !important;
+  backdrop-filter: blur(14px) saturate(1.28) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(1.28) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65) !important;
+}
+/* 右上角切换侧面板按钮的外层包裹壳在思考期透明化，避免残留实心深灰/纯白背景方框 */
+html.ag-dynbg-active.ag-dynbg-thinking [data-ag-dynbg-glass="aux-toggle-wrap"] {
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+/* 思考期左侧栏会话行悬停/聚焦态：整行透明毛玻璃高亮 + 清除 .agy-row-actions 实心渐变贴片 + 标题右侧柔和透明渐隐，清晰映照图钉/归档/更多三图标 */
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"] {
+  --row-bg: transparent !important;
+}
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover,
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:has(:focus-visible) {
+  background-color: rgba(255, 255, 255, 0.11) !important;
+  background-image: none !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  backdrop-filter: blur(14px) saturate(1.28) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(1.28) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 1px 8px rgba(0, 0, 0, 0.12) !important;
+}
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation-row-sidebar"]:hover,
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation-row-sidebar"]:has(:focus-visible) {
+  background-color: rgba(255, 255, 255, 0.52) !important;
+  background-image: none !important;
+  border-color: rgba(15, 23, 42, 0.10) !important;
+  backdrop-filter: blur(14px) saturate(1.30) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(1.30) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 1px 8px rgba(15, 23, 42, 0.06) !important;
+}
+/* 全窗口沉浸模式下左侧栏外层已启用 backdrop-filter，内部会话行不再叠第二层 backdrop-filter，彻底消除 Chromium 下侧栏旋转状态图标频闪 */
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"],
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"]:hover,
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"]:has(:focus-visible),
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"][data-ag-dynbg-glass="chip"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"] .agy-row-actions,
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"] .agy-row-actions::before,
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"] .agy-row-actions::after,
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"] .agy-row-actions,
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover .agy-row-actions,
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:has(:focus-visible) .agy-row-actions,
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"] .agy-row-actions,
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"][data-pinned="true"] .agy-row-actions,
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"] [class*="bg-gradient-to-l"],
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"] [class*="bg-gradient-to-l"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:has(:focus-visible)) .agy-row-actions,
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:has(:focus-visible)) .agy-row-actions {
+  padding-left: 0 !important;
+}
+/* 思考毛玻璃期已置顶行时间标签左移避让图钉、悬停时平滑让位给图钉/归档/更多三图标，彻底告别黑块遮罩与重叠 */
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:has(:focus-visible)) [data-ag-row-time="true"],
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:has(:focus-visible)) [data-ag-row-time="true"] {
+  margin-right: 26px !important;
+  transition: margin-right 140ms ease, opacity 120ms ease;
+}
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover [data-ag-row-time="true"],
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:has(:focus-visible) [data-ag-row-time="true"],
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"]:hover [data-ag-row-time="true"],
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"]:has(:focus-visible) [data-ag-row-time="true"] {
+  opacity: 0 !important;
+}
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover .agy-row-actions,
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:has(:focus-visible) .agy-row-actions {
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  z-index: 6 !important;
+  color: rgba(248, 250, 252, 0.94) !important;
+}
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation-row-sidebar"]:hover .agy-row-actions,
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation-row-sidebar"]:has(:focus-visible) .agy-row-actions {
+  color: rgba(15, 23, 42, 0.88) !important;
+}
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"] .agy-row-actions button {
+  background-color: transparent !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"] .agy-row-actions button:hover {
+  background-color: rgba(255, 255, 255, 0.16) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+}
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation-row-sidebar"] .agy-row-actions button:hover {
+  background-color: rgba(15, 23, 42, 0.08) !important;
+}
+/* 仅让标题文本叶子节点右侧留白截断以避让图钉/归档/更多三图标，绝不对父容器加 mask-image 误遮 .agy-row-actions */
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover [data-testid="conversation-title"],
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover span.truncate,
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:has(:focus-visible) [data-testid="conversation-title"],
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:has(:focus-visible) span.truncate {
+  padding-right: 76px !important;
+}
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:has(:focus-visible)) [data-testid="conversation-title"],
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:has(:focus-visible)) span.truncate {
+  padding-right: 22px !important;
+}
+html.ag-dynbg-active.ag-dynbg-thinking [data-ag-dynbg-glass="chip-subtle"] {
+  background-color: rgba(255, 255, 255, 0.07) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  backdrop-filter: blur(12px) saturate(1.24) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(1.24) !important;
+}
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-ag-dynbg-glass="chip-subtle"] {
+  background-color: rgba(255, 255, 255, 0.38) !important;
+  border-color: rgba(15, 23, 42, 0.08) !important;
+  backdrop-filter: blur(12px) saturate(1.26) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(1.26) !important;
+}
+html.ag-dynbg-active.ag-dynbg-thinking [data-ag-dynbg-glass="bubble"] {
+  background-color: rgba(28, 30, 38, 0.42) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  backdrop-filter: blur(18px) saturate(1.28) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.28) !important;
+}
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-ag-dynbg-glass="bubble"] {
+  background-color: rgba(255, 255, 255, 0.50) !important;
+  border: 1px solid rgba(15, 23, 42, 0.08) !important;
+  backdrop-filter: blur(18px) saturate(1.28) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.28) !important;
 }
 html.ag-dynbg-active.ag-dynbg-ambient-tint [data-ag-dynbg-header="true"] {
   background-image: linear-gradient(180deg, rgba(var(--ag-aurora-rgb, 44, 107, 255), calc(var(--ag-aurora-alpha, 0) * 0.11)) 0%, rgba(20, 20, 22, 0.22) 100%) !important;
@@ -1235,17 +1419,17 @@ html.ag-dynbg-active.ag-dynbg-translucent-bubbles [data-testid="user-message-bub
 html.ag-dynbg-active.ag-dynbg-translucent-bubbles .agy-user-bubble,
 html.ag-dynbg-active.ag-dynbg-translucent-bubbles [data-bubble-side="user"]:not([data-testid="user-message"]),
 html.ag-dynbg-active.ag-dynbg-translucent-bubbles [data-message-author-role="user"] > div:not([data-testid="user-message"]) {
-  background-color: rgba(36, 36, 38, 0.72) !important;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background-color: rgba(28, 30, 38, 0.44) !important;
+  backdrop-filter: blur(16px) saturate(1.26);
+  -webkit-backdrop-filter: blur(16px) saturate(1.26);
 }
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-translucent-bubbles [data-testid="user-message-bubble"],
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-translucent-bubbles .agy-user-bubble,
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-translucent-bubbles [data-bubble-side="user"]:not([data-testid="user-message"]),
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-translucent-bubbles [data-message-author-role="user"] > div:not([data-testid="user-message"]) {
-  background-color: rgba(236, 241, 248, 0.78) !important;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background-color: rgba(255, 255, 255, 0.50) !important;
+  backdrop-filter: blur(16px) saturate(1.26);
+  -webkit-backdrop-filter: blur(16px) saturate(1.26);
 }
 html.ag-dynbg-light [data-ag-dynbg-color-logo="true"] .ag-dynbg-logo-aura {
   opacity: 0.34;
@@ -1651,6 +1835,8 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     let markedAncestors = [];
     let markedSurfaceEls = [];
     let markedChromeEls = [];
+    let markedGlassEls = [];
+    let nativeOpaqueGlassEls = new WeakSet();
     let markedHeaderEls = [];
     let markedWelcomeDimEl = null;
 
@@ -1942,6 +2128,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         try { el?.removeAttribute?.('data-ag-dynbg-chrome'); } catch { }
       }
       markedChromeEls = [];
+      for (const el of markedGlassEls) {
+        try { el?.removeAttribute?.('data-ag-dynbg-glass'); } catch { }
+      }
+      markedGlassEls = [];
+      nativeOpaqueGlassEls = new WeakSet();
       for (const el of markedFadeMaskEls) {
         try { el?.removeAttribute?.('data-ag-dynbg-fade-mask'); } catch { }
       }
@@ -1962,6 +2153,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       try {
         rootEl.classList?.remove?.(
           'ag-dynbg-active',
+          'ag-dynbg-thinking',
           'ag-dynbg-light',
           'ag-dynbg-scope-canvas',
           'ag-dynbg-scope-full',
@@ -1969,6 +2161,16 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           'ag-dynbg-ambient-tint',
           'ag-dynbg-translucent-bubbles'
         );
+        for (const hostId of [
+          'ag-theme-tri-switch-host',
+          'ag-session-status-pill-host',
+          'ag-om-main-capsule-host',
+          'ag-classic-topbar-strip-host',
+          'ag-context-meter',
+          'ag-context-meter-radial-host'
+        ]) {
+          try { doc?.getElementById?.(hostId)?.removeAttribute?.('data-dynbg-thinking'); } catch { }
+        }
         rootEl.style?.removeProperty?.('--ag-aurora-rgb');
         rootEl.style?.removeProperty?.('--ag-aurora-alpha');
       } catch { }
@@ -2065,6 +2267,28 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       const nextFadeMasks = new Set();
       const nextHeaders = new Set();
       const nextChromes = new Map();
+      const nextGlass = new Map();
+      const isThinkingGlassNow = (
+        activeState === 'thinking'
+        || activeState === 'answering'
+        || weights.thinking > 0.08
+        || weights.answering > 0.08
+        || fullImmersive
+      );
+      const hasOpaqueBgColor = (el) => {
+        if (!el || typeof win?.getComputedStyle !== 'function') return false;
+        try {
+          const bg = String(win.getComputedStyle(el)?.backgroundColor || '').trim().toLowerCase();
+          if (!bg || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)') return false;
+          const m = bg.match(/^rgba?\(([^)]+)\)$/);
+          if (!m) return true;
+          const parts = m[1].replace(/\//g, ' ').split(/[\s,]+/).filter(Boolean);
+          const alpha = parts.length >= 4 ? parseFloat(parts[3]) : 1;
+          return Number.isFinite(alpha) && alpha > 0.08;
+        } catch {
+          return false;
+        }
+      };
 
       if (stageEl) {
         nextSurfaces.add(stageEl);
@@ -2210,11 +2434,208 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             nextChromes.set(tb, 'topbar');
           }
 
-          // 4) 输入区容器（柔和降低背景底色不透明度，文字与按钮保持锐利清晰）
-          const composers = doc.querySelectorAll('.surface-composer, [data-testid="composer"], [data-testid="agent-input-box"]');
+          // 4) 输入区容器（浅色模式轻微毛玻璃轻透，深色模式保持原生实体质感）
+          const composers = doc.querySelectorAll('.surface-composer, .surface-composer-card, [data-testid="composer"], [data-testid="agent-input-box"], #antigravity\\.agentSidePanelInputBox');
           for (const comp of composers) {
             if (!comp || comp.closest?.('#ag-context-meter, [role="dialog"], .settings-modal-container')) continue;
             nextChromes.set(comp, 'composer');
+          }
+        } catch { }
+      }
+
+      // 5) 思考期（深浅双模式、全窗口与画布模式均生效）：除输入框外所有实体按钮、新建会话、当前选中会话行、右上角侧边栏/顶栏按钮、用户提问气泡统一透明毛玻璃化
+      if (isThinkingGlassNow && typeof doc.querySelectorAll === 'function') {
+        try {
+          // 5a. 左侧栏内实体按钮（新建会话等）与当前选中会话行
+          const sidebarRoots = new Set();
+          for (const [chromeEl, chromeRole] of nextChromes.entries()) {
+            if (chromeRole === 'sidebar') sidebarRoots.add(chromeEl);
+          }
+          if (sidebarRoots.size === 0) {
+            const fallbackSidebars = doc.querySelectorAll('[role="navigation"], [data-testid="sidebar"], aside, .bg-sidebar');
+            for (const sb of fallbackSidebars) {
+              if (!sb || sb.closest?.('#ag-context-meter, [data-side-panel-focus-scope], [data-aux-pane-focus-scope], [data-om-aux-stage], [data-side-panel-body]')) continue;
+              sidebarRoots.add(sb);
+            }
+          }
+          const isNodeHoveredNow = (el) => {
+            try {
+              return Boolean(el && typeof el.matches === 'function' && el.matches(':hover'));
+            } catch {
+              return false;
+            }
+          };
+          const hasStaticActiveBgClass = (el) => {
+            const tokens = String(el?.className || '').split(/\s+/).filter(Boolean);
+            for (const tk of tokens) {
+              if (tk.includes(':')) continue; // 严禁把 hover:bg-* / focus:bg-* 误判为常驻选中态
+              if (
+                tk === 'bg-sidebar-accent'
+                || tk === 'bg-accent'
+                || tk === 'bg-secondary'
+                || tk === 'bg-muted'
+                || tk === 'bg-surface-active'
+                || tk === 'bg-surface-selected'
+                || /^bg-\[var\(--(?:sidebar-accent|accent|secondary|muted|surface-active)/i.test(tk)
+              ) {
+                return true;
+              }
+            }
+            return false;
+          };
+          const curRouteNorm = String(hostSignal.route || '').trim();
+          const isSidebarConversationRowSelected = (rowEl) => {
+            if (!rowEl) return false;
+            if (
+              rowEl.getAttribute?.('aria-current') === 'page'
+              || rowEl.getAttribute?.('data-active') === 'true'
+              || rowEl.getAttribute?.('aria-selected') === 'true'
+            ) {
+              return true;
+            }
+            const linkEl = rowEl.querySelector?.('a[href]');
+            if (linkEl) {
+              if (
+                linkEl.getAttribute?.('aria-current') === 'page'
+                || linkEl.getAttribute?.('data-active') === 'true'
+                || linkEl.getAttribute?.('aria-selected') === 'true'
+              ) {
+                return true;
+              }
+              if (curRouteNorm) {
+                const href = String(linkEl.getAttribute?.('href') || '').trim();
+                if (href && (href === curRouteNorm || href.endsWith(`/${curRouteNorm}`) || href.includes(`/c/${curRouteNorm}`))) {
+                  return true;
+                }
+              }
+            }
+            return hasStaticActiveBgClass(rowEl);
+          };
+
+          for (const chromeEl of sidebarRoots) {
+            const sbTargets = chromeEl.querySelectorAll?.('button, a, [role="button"], [data-testid="conversation-row-sidebar"]') || [];
+            for (const node of sbTargets) {
+              if (!node || node.closest?.('[role="dialog"], .settings-modal-container, .ag-sb-filter-wrap, [data-ag-sidebar-filter="bar"]')) continue;
+              if (node.classList?.contains?.('ag-sb-filter-chip')) continue;
+              let insideConversationRow = false;
+              let rowAncestor = node.parentElement;
+              while (rowAncestor && rowAncestor !== chromeEl) {
+                if (rowAncestor.getAttribute?.('data-testid') === 'conversation-row-sidebar') {
+                  insideConversationRow = true;
+                  break;
+                }
+                rowAncestor = rowAncestor.parentElement;
+              }
+              // 严禁对会话行内部子元素（全行遮罩 a / 图钉 / 归档 / 更多三点按钮）打 chip 导致悬停粘连
+              if (insideConversationRow) continue;
+              const nr = safeRect(node);
+              if (nr && (nr.width < 18 || nr.height < 18)) continue;
+
+              // 会话行仅在真正当前选中时才打 chip；悬停高亮完全交由纯 CSS :hover 处理，绝不走 hasOpaqueBgColor 防止扫过残留
+              if (node.getAttribute?.('data-testid') === 'conversation-row-sidebar') {
+                if (isSidebarConversationRowSelected(node)) {
+                  nextGlass.set(node, 'chip');
+                }
+                continue;
+              }
+
+              const isSelectedNav = Boolean(
+                node.getAttribute?.('aria-current') === 'page'
+                || node.getAttribute?.('data-active') === 'true'
+                || node.getAttribute?.('aria-selected') === 'true'
+              );
+              const txt = String(node.textContent || '').trim();
+              const isNewChatBtn = /^(?:new\s+(?:chat|conversation|session)|\+?\s*新建会话|\+?\s*新對話)$/i.test(txt)
+                || Boolean(node.getAttribute?.('data-testid') && /new.*(?:chat|conv|session)/i.test(node.getAttribute('data-testid')));
+              const alreadyOwnGlass = node.getAttribute?.('data-ag-dynbg-glass') === 'chip';
+              let isNativeOpaque = nativeOpaqueGlassEls.has(node);
+              if (!isNativeOpaque && !alreadyOwnGlass && !isNodeHoveredNow(node) && hasOpaqueBgColor(node)) {
+                nativeOpaqueGlassEls.add(node);
+                isNativeOpaque = true;
+              }
+              if (isSelectedNav || isNewChatBtn || hasStaticActiveBgClass(node) || isNativeOpaque) {
+                nextGlass.set(node, 'chip');
+              }
+            }
+          }
+
+          // 5b. 顶栏与会话头部的实体/图标按钮（右上角切换侧面板按钮、打开 IDE、工具按钮、选项卡等）
+          const headerContainers = new Set();
+          const addSafeHeaderContainer = (el) => {
+            if (!el || el === doc.body || el === doc.documentElement) return;
+            if (el.closest?.('#ag-context-meter, [role="dialog"], [role="navigation"], [data-testid="sidebar"], aside, .bg-sidebar')) return;
+            const r = safeRect(el);
+            if (r && (r.height > 96 || r.height < 16)) return;
+            headerContainers.add(el);
+          };
+          for (const h of nextHeaders) addSafeHeaderContainer(h);
+          for (const [chromeEl, chromeRole] of nextChromes.entries()) {
+            if (chromeRole === 'topbar') addSafeHeaderContainer(chromeEl);
+          }
+          const extraHeaders = doc.querySelectorAll('[data-testid="titlebar"], [data-testid="title-menu-bar"], [data-testid="conversation-header"], .conv-header, [class*="@container/titlebar"], header, .agy-shell > div:first-child');
+          for (const eh of extraHeaders) addSafeHeaderContainer(eh);
+          // 补充主胶囊所在顶栏与对话视图前置顶栏（严格限定高度 <= 96px，绝不越界扫到 body/整页壳/侧栏）
+          for (const capId of ['ag-om-main-capsule-host', 'ag-classic-topbar-strip-host']) {
+            const capEl = doc.getElementById?.(capId);
+            if (capEl?.parentElement) addSafeHeaderContainer(capEl.parentElement);
+            if (capEl?.parentElement?.parentElement) addSafeHeaderContainer(capEl.parentElement.parentElement);
+          }
+          if (stageEl?.previousElementSibling) {
+            addSafeHeaderContainer(stageEl.previousElementSibling);
+          }
+          // 直接显式捕获右上角切换侧面板按钮及其直系外包壳
+          const auxToggleBtns = doc.querySelectorAll('[data-testid="toggle-aux-sidebar"], [data-testid*="toggle-side-panel" i], [data-testid*="toggle-aux-pane" i]');
+          for (const atb of auxToggleBtns) {
+            if (!atb || atb.closest?.('#ag-context-meter, [role="dialog"]')) continue;
+            nextGlass.set(atb, 'chip');
+            const p1 = atb.parentElement;
+            if (p1 && p1 !== doc.body && p1 !== doc.documentElement) {
+              const pr1 = safeRect(p1);
+              if (!pr1 || (pr1.width <= 120 && pr1.height <= 64)) {
+                if (!nextGlass.has(p1)) nextGlass.set(p1, 'aux-toggle-wrap');
+              }
+              addSafeHeaderContainer(p1);
+              if (p1.parentElement) addSafeHeaderContainer(p1.parentElement);
+            }
+          }
+          for (const hc of headerContainers) {
+            const hdrBtns = hc.querySelectorAll?.('button, [role="button"], [role="tab"], a') || [];
+            for (const btn of hdrBtns) {
+              if (!btn || btn.closest?.('#ag-context-meter, #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-session-status-pill-host, #ag-theme-tri-switch-host, [role="dialog"], [role="navigation"], [data-testid="sidebar"], aside, .bg-sidebar, [data-testid="conversation-row-sidebar"]')) continue;
+              if (nextGlass.has(btn)) continue;
+              const br = safeRect(btn);
+              if (br && (br.width < 16 || br.height < 16 || br.width > 260)) continue;
+              const isTopRightAction = Boolean(br && win?.innerWidth && br.right >= win.innerWidth - 380 && br.top <= 96);
+              const alreadyOwnBtnGlass = btn.hasAttribute?.('data-ag-dynbg-glass');
+              let isBtnNativeOpaque = nativeOpaqueGlassEls.has(btn);
+              if (!isBtnNativeOpaque && !alreadyOwnBtnGlass && !isNodeHoveredNow(btn) && hasOpaqueBgColor(btn)) {
+                nativeOpaqueGlassEls.add(btn);
+                isBtnNativeOpaque = true;
+              }
+              if (isTopRightAction && br.width <= 140 && br.height <= 42) {
+                nextGlass.set(btn, isBtnNativeOpaque ? 'chip' : 'chip-subtle');
+              } else if (isBtnNativeOpaque) {
+                nextGlass.set(btn, 'chip');
+              }
+            }
+          }
+
+          // 5c. 对话区用户消息圆角气泡（排除输入框与代码块）
+          if (stageEl && typeof stageEl.querySelectorAll === 'function') {
+            const userStepNodes = stageEl.querySelectorAll('[data-testid="user-input-step"], [data-testid="user-message"], [data-message-author-role="user"]');
+            for (const step of userStepNodes) {
+              if (!step) continue;
+              const innerCards = step.querySelectorAll?.('div') || [];
+              for (const card of innerCards) {
+                if (!card || card.closest?.('.surface-composer, .surface-composer-card, [data-testid="composer"], pre, code, button')) continue;
+                const cr = safeRect(card);
+                if (cr && (cr.width < 48 || cr.height < 24)) continue;
+                if (hasOpaqueBgColor(card)) {
+                  nextGlass.set(card, 'bubble');
+                  break;
+                }
+              }
+            }
           }
         } catch { }
       }
@@ -2287,6 +2708,18 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         }
       }
       markedChromeEls = Array.from(nextChromes.keys());
+
+      for (const el of markedGlassEls) {
+        if (!nextGlass.has(el)) {
+          try { el?.removeAttribute?.('data-ag-dynbg-glass'); } catch { }
+        }
+      }
+      for (const [el, kind] of nextGlass.entries()) {
+        if (el.getAttribute?.('data-ag-dynbg-glass') !== kind) {
+          try { el.setAttribute?.('data-ag-dynbg-glass', kind); } catch { }
+        }
+      }
+      markedGlassEls = Array.from(nextGlass.keys());
     }
 
     function syncWelcomeDimEffect(stageEl) {
@@ -2532,13 +2965,39 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       if (!rootEl || !rootEl.classList) return;
       const active = isCanvasRenderActive();
       const fullImmersive = isFullImmersiveThinkingNow();
+      const thinkingNow = active && (
+        activeState === 'thinking'
+        || activeState === 'answering'
+        || weights.thinking > 0.08
+        || weights.answering > 0.08
+        || fullImmersive
+      );
       rootEl.classList.toggle('ag-dynbg-active', active);
+      rootEl.classList.toggle('ag-dynbg-thinking', thinkingNow);
       rootEl.classList.toggle('ag-dynbg-light', Boolean(isLightTheme));
       rootEl.classList.toggle('ag-dynbg-scope-canvas', active && !fullImmersive);
       rootEl.classList.toggle('ag-dynbg-scope-full', active && cfg.dynamicBgScope === 'full');
       rootEl.classList.toggle('ag-dynbg-full-immersive', active && fullImmersive);
       rootEl.classList.toggle('ag-dynbg-ambient-tint', active && cfg.dynamicBgAmbientTint);
       rootEl.classList.toggle('ag-dynbg-translucent-bubbles', active && cfg.dynamicBgTranslucentBubbles);
+      for (const hostId of [
+        'ag-theme-tri-switch-host',
+        'ag-session-status-pill-host',
+        'ag-om-main-capsule-host',
+        'ag-classic-topbar-strip-host',
+        'ag-context-meter',
+        'ag-context-meter-radial-host'
+      ]) {
+        try {
+          const el = doc?.getElementById?.(hostId);
+          if (!el) continue;
+          if (thinkingNow) {
+            if (el.getAttribute('data-dynbg-thinking') !== 'true') el.setAttribute('data-dynbg-thinking', 'true');
+          } else if (el.hasAttribute('data-dynbg-thinking')) {
+            el.removeAttribute('data-dynbg-thinking');
+          }
+        } catch { }
+      }
       if (!active || !cfg.dynamicBgAmbientTint) {
         try {
           rootEl.style?.removeProperty?.('--ag-aurora-rgb');
@@ -4220,6 +4679,16 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         </div>
       </div>
 
+      <div id="ag-dbg-row-keep-in-settings" class="ag-ns-row is-switch-row" data-ag-dbg-switch-row="dynamicBgKeepInSettings" data-ag-dbg-subcontrol-row="true">
+        <div class="ag-ns-row-text">
+          <div id="ag-dbg-title-dynamicBgKeepInSettings" class="ag-ns-row-title" data-i18n="dynamicBg.keepInSettings.title">${tr('dynamicBg.keepInSettings.title')}</div>
+          <div id="ag-dbg-desc-dynamicBgKeepInSettings" class="ag-ns-row-desc" data-i18n="dynamicBg.keepInSettings.desc">${tr('dynamicBg.keepInSettings.desc')}</div>
+        </div>
+        <div class="ag-ns-control">
+          <button type="button" id="ag-dbg-sw-dynamicBgKeepInSettings" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-dbg-switch="dynamicBgKeepInSettings" aria-labelledby="ag-dbg-title-dynamicBgKeepInSettings" aria-describedby="ag-dbg-desc-dynamicBgKeepInSettings"></button>
+        </div>
+      </div>
+
       <div id="ag-dbg-row-advanced-toggle" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="dynamicBg.advanced.title">${tr('dynamicBg.advanced.title')}</div>
@@ -4371,7 +4840,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     const onPatch = typeof handlers.onPatch === 'function' ? handlers.onPatch : () => { };
     const onReset = typeof handlers.onReset === 'function' ? handlers.onReset : () => { };
 
-    const switchKeys = ['dynamicBgEnabled', 'dynamicBgColorLogo', 'dynamicBgAmbientTint', 'dynamicBgTranslucentBubbles'];
+    const switchKeys = ['dynamicBgEnabled', 'dynamicBgColorLogo', 'dynamicBgAmbientTint', 'dynamicBgTranslucentBubbles', 'dynamicBgKeepInSettings'];
     const switchBtns = {};
     const toggleSwitch = (key) => {
       const btn = switchBtns[key];
@@ -4485,6 +4954,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     setSwitch(findInRoot(root, 'ag-dbg-sw-dynamicBgColorLogo'), cfg.dynamicBgColorLogo, disabledSubs);
     setSwitch(findInRoot(root, 'ag-dbg-sw-dynamicBgAmbientTint'), cfg.dynamicBgAmbientTint, disabledSubs);
     setSwitch(findInRoot(root, 'ag-dbg-sw-dynamicBgTranslucentBubbles'), cfg.dynamicBgTranslucentBubbles, disabledSubs);
+    setSwitch(findInRoot(root, 'ag-dbg-sw-dynamicBgKeepInSettings'), cfg.dynamicBgKeepInSettings, disabledSubs);
 
     const subRows = sec.querySelectorAll ? Array.from(sec.querySelectorAll('[data-ag-dbg-subcontrol-row]')) : [];
     for (const row of subRows) {
@@ -4659,6 +5129,16 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         subpage: 'appearance',
         targetId: 'ag-dbg-row-translucent-bubbles',
         keywords: ['translucent bubbles', 'frosted bubble', '用户气泡', '半透毛玻璃']
+      },
+      {
+        id: 'dynamicBg.keepInSettings',
+        label: tx('dynamicBg.keepInSettings.title', '打开设置时保持动态背景'),
+        description: tx('dynamicBg.keepInSettings.desc', ''),
+        sectionTitle,
+        page: 'settings',
+        subpage: 'appearance',
+        targetId: 'ag-dbg-row-keep-in-settings',
+        keywords: ['keep in settings', 'settings background', '打开设置时保持动态背景', '设置页动画', '思考动画常驻']
       },
       {
         id: 'dynamicBg.advanced',

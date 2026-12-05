@@ -4028,5 +4028,13 @@
   "dynamicBg.thinkingDuration.untilAnswerEnd": "До кінця відповіді",
   "dynamicBg.thinkingDuration.fixedSeconds": "Обмежений час",
   "dynamicBg.thinkingDurationSec.title": "Фіксована тривалість сяйва",
-  "dynamicBg.thinkingDurationSec.desc": "Максимальна тривалість показу сяйва від 3 до 120 секунд із дочасним плавним згасанням при завершенні відповіді"
+  "dynamicBg.thinkingDurationSec.desc": "Максимальна тривалість показу сяйва від 3 до 120 секунд із дочасним плавним згасанням при завершенні відповіді",
+  "statusPillUi.pillTitleNone": "Натисніть, щоб додати статус або відкрити меню",
+  "statusPillUi.noneLabel": "Статус",
+  "statusPillUi.autoStatusOn": "Автостатус · Увімк",
+  "statusPillUi.autoStatusOff": "Автостатус · Вимк",
+  "statusPillUi.clearStatusBtn": "Очистити статус",
+  "statusPillUi.clearStatusDone": "Статус сесії очищено",
+  "dynamicBg.keepInSettings.title": "Зберігати динамічний фон у налаштуваннях",
+  "dynamicBg.keepInSettings.desc": "Залишає анімації міркування та генерації активними за вікном налаштувань"
 }

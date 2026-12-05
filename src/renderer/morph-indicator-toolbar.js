@@ -1159,6 +1159,47 @@
       fill: #ffffff;
     }
 
+    /* 思考极光期间右上角主胶囊与工具栏透明毛玻璃化（深浅双模式） */
+    :host([data-dynbg-thinking="true"]) .ag-v2-mtb-root,
+    :host-context(html.ag-dynbg-active.ag-dynbg-thinking) .ag-v2-mtb-root {
+      --ag-mtb-surface: rgba(24, 26, 34, 0.30);
+      --ag-mtb-border: rgba(255, 255, 255, 0.14);
+      --ag-mtb-border-subtle: rgba(255, 255, 255, 0.10);
+      --ag-mtb-tray-bg: rgba(255, 255, 255, 0.08);
+      --ag-mtb-tray-border: rgba(255, 255, 255, 0.14);
+    }
+    :host([data-dynbg-thinking="true"]) .ag-v2-mtb-shell,
+    :host-context(html.ag-dynbg-active.ag-dynbg-thinking) .ag-v2-mtb-shell,
+    :host([data-dynbg-thinking="true"]) .ag-v2-mtb-retract-handle,
+    :host-context(html.ag-dynbg-active.ag-dynbg-thinking) .ag-v2-mtb-retract-handle {
+      background: rgba(24, 26, 34, 0.30) !important;
+      border-color: rgba(255, 255, 255, 0.14) !important;
+      backdrop-filter: blur(16px) saturate(1.28);
+      -webkit-backdrop-filter: blur(16px) saturate(1.28);
+      transition: background-color 280ms ease, border-color 280ms ease, backdrop-filter 280ms ease;
+    }
+    :host([data-theme="light"][data-dynbg-thinking="true"]) .ag-v2-mtb-root,
+    :host([data-panel-tone="light"][data-dynbg-thinking="true"]) .ag-v2-mtb-root,
+    :host-context(html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light) .ag-v2-mtb-root {
+      --ag-mtb-surface: rgba(255, 255, 255, 0.44);
+      --ag-mtb-border: rgba(15, 23, 42, 0.10);
+      --ag-mtb-border-subtle: rgba(15, 23, 42, 0.08);
+      --ag-mtb-tray-bg: rgba(255, 255, 255, 0.38);
+      --ag-mtb-tray-border: rgba(15, 23, 42, 0.09);
+    }
+    :host([data-theme="light"][data-dynbg-thinking="true"]) .ag-v2-mtb-shell,
+    :host([data-panel-tone="light"][data-dynbg-thinking="true"]) .ag-v2-mtb-shell,
+    :host-context(html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light) .ag-v2-mtb-shell,
+    :host([data-theme="light"][data-dynbg-thinking="true"]) .ag-v2-mtb-retract-handle,
+    :host([data-panel-tone="light"][data-dynbg-thinking="true"]) .ag-v2-mtb-retract-handle,
+    :host-context(html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light) .ag-v2-mtb-retract-handle {
+      background: rgba(255, 255, 255, 0.44) !important;
+      border-color: rgba(15, 23, 42, 0.10) !important;
+      backdrop-filter: blur(16px) saturate(1.28);
+      -webkit-backdrop-filter: blur(16px) saturate(1.28);
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    }
+
     @media (max-width: 480px) {
       .ag-v2-mtb-root {
         --ag-mtb-height: 36px;

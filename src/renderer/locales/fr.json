@@ -4028,5 +4028,13 @@
   "dynamicBg.thinkingDuration.untilAnswerEnd": "Jusqu’à la fin de réponse",
   "dynamicBg.thinkingDuration.fixedSeconds": "Durée limitée",
   "dynamicBg.thinkingDurationSec.title": "Durée fixe de l’aurore",
-  "dynamicBg.thinkingDurationSec.desc": "Définissez la durée maximale de l’aurore entre 3 et 120 secondes, avec fondu anticipé si le tour se termine plus tôt"
+  "dynamicBg.thinkingDurationSec.desc": "Définissez la durée maximale de l’aurore entre 3 et 120 secondes, avec fondu anticipé si le tour se termine plus tôt",
+  "statusPillUi.pillTitleNone": "Cliquer pour ajouter un statut ou ouvrir le menu",
+  "statusPillUi.noneLabel": "Statut",
+  "statusPillUi.autoStatusOn": "Statut auto · Activé",
+  "statusPillUi.autoStatusOff": "Statut auto · Désactivé",
+  "statusPillUi.clearStatusBtn": "Effacer le statut",
+  "statusPillUi.clearStatusDone": "Statut de session effacé",
+  "dynamicBg.keepInSettings.title": "Garder le fond dynamique dans les paramètres",
+  "dynamicBg.keepInSettings.desc": "Maintient les animations de réflexion et de génération actives derrière les Paramètres"
 }

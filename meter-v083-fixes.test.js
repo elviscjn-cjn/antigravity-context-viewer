@@ -1957,8 +1957,8 @@ test('代理配置优先隔离不回落旧 proxy.json、强制覆盖污染 env�
     createdSessionHandlers.forEach(fn => fn(fakeDynamicSess));
     await new Promise(r => setImmediate(r));
 
-    assert.equal(sb.process.env.HTTP_PROXY, 'socks5h://127.0.0.1:17898', '必须强行覆写残留的旧环境变量代理');
-    assert.equal(sb.process.env.https_proxy, 'socks5h://127.0.0.1:17898');
+    assert.equal(sb.process.env.HTTP_PROXY, 'socks5://127.0.0.1:17898', '必须强行覆写残留的旧环境变量代理并将 socks5h 映射为 language_server 兼容的 socks5');
+    assert.equal(sb.process.env.https_proxy, 'socks5://127.0.0.1:17898');
     assert.equal(sb.process.env.NODE_USE_ENV_PROXY, '1');
     assert.deepEqual(switches[0], ['proxy-server', 'socks5://127.0.0.1:17898'], 'Chromium 开关应将 socks5h 映射为 socks5');
     assert.ok(sessionCalls.some(c => c.target === 'default' && c.proxyRules === 'socks5://127.0.0.1:17898'));
@@ -1966,7 +1966,7 @@ test('代理配置优先隔离不回落旧 proxy.json、强制覆盖污染 env�
     assert.ok(sessionCalls.some(c => c.target === 'dynamic' && c.proxyRules === 'socks5://127.0.0.1:17898'));
     assert.equal(sb.globalThis.__AG_PROXY_BOOT_INFO__.injectedAtStartup, true);
     assert.equal(sb.globalThis.__AG_PROXY_BOOT_INFO__.active, true);
-    assert.equal(sb.globalThis.__AG_PROXY_BOOT_INFO__.proxyUrl, 'socks5h://127.0.0.1:17898');
+    assert.equal(sb.globalThis.__AG_PROXY_BOOT_INFO__.proxyUrl, 'socks5://127.0.0.1:17898');
 
     // 3. 验证 inspectDiskModules 对新生成 Proxy 代码仍判定 proxyReady=true，且 applyProxyEnvironment({ overrideExisting: true }) 覆盖旧 env
     const pkgDir = path.join(tmpDir, 'pkg');
@@ -1981,8 +1981,8 @@ test('代理配置优先隔离不回落旧 proxy.json、强制覆盖污染 env�
 
     const pollutedEnv = { HTTP_PROXY: 'http://stale:9999', https_proxy: 'http://stale:9999' };
     applyProxyEnvironment(pollutedEnv, { candidates: [unifiedFile], overrideExisting: true });
-    assert.equal(pollutedEnv.HTTP_PROXY, 'socks5h://127.0.0.1:17898');
-    assert.equal(pollutedEnv.https_proxy, 'socks5h://127.0.0.1:17898');
+    assert.equal(pollutedEnv.HTTP_PROXY, 'socks5://127.0.0.1:17898');
+    assert.equal(pollutedEnv.https_proxy, 'socks5://127.0.0.1:17898');
     assert.equal(pollutedEnv.NODE_USE_ENV_PROXY, '1');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

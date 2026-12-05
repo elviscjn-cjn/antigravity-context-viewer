@@ -4028,5 +4028,13 @@
   "dynamicBg.thinkingDuration.untilAnswerEnd": "Tot einde antwoord",
   "dynamicBg.thinkingDuration.fixedSeconds": "Vaste duur",
   "dynamicBg.thinkingDurationSec.title": "Vaste aurora-duur",
-  "dynamicBg.thinkingDurationSec.desc": "Stel de maximale duur van de denk-aurora in van 3 tot 120 seconden, met vervroegde fade-out als de beurt eerder eindigt"
+  "dynamicBg.thinkingDurationSec.desc": "Stel de maximale duur van de denk-aurora in van 3 tot 120 seconden, met vervroegde fade-out als de beurt eerder eindigt",
+  "statusPillUi.pillTitleNone": "Klik om status toe te voegen of menu te openen",
+  "statusPillUi.noneLabel": "Status",
+  "statusPillUi.autoStatusOn": "Autostatus · Aan",
+  "statusPillUi.autoStatusOff": "Autostatus · Uit",
+  "statusPillUi.clearStatusBtn": "Status wissen",
+  "statusPillUi.clearStatusDone": "Sessiestatus gewist",
+  "dynamicBg.keepInSettings.title": "Dynamische achtergrond in instellingen behouden",
+  "dynamicBg.keepInSettings.desc": "Houdt denk- en generatieanimaties op de achtergrond actief tijdens Instellingen"
 }

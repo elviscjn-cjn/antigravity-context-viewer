@@ -4028,5 +4028,13 @@
   "dynamicBg.thinkingDuration.untilAnswerEnd": "답변 종료까지",
   "dynamicBg.thinkingDuration.fixedSeconds": "제한 시간",
   "dynamicBg.thinkingDurationSec.title": "오로라 제한 시간",
-  "dynamicBg.thinkingDurationSec.desc": "사고 오로라 최대 유지 시간을 3초에서 120초 사이로 설정합니다. 턴이 먼저 끝나면 함께 부드럽게 사라집니다"
+  "dynamicBg.thinkingDurationSec.desc": "사고 오로라 최대 유지 시간을 3초에서 120초 사이로 설정합니다. 턴이 먼저 끝나면 함께 부드럽게 사라집니다",
+  "statusPillUi.pillTitleNone": "클릭하여 상태 추가, 우클릭으로 메뉴 열기",
+  "statusPillUi.noneLabel": "상태",
+  "statusPillUi.autoStatusOn": "자동 상태 감지 · 켜짐",
+  "statusPillUi.autoStatusOff": "자동 상태 감지 · 꺼짐",
+  "statusPillUi.clearStatusBtn": "상태 지우기",
+  "statusPillUi.clearStatusDone": "세션 상태를 지웠습니다",
+  "dynamicBg.keepInSettings.title": "설정 열 때 동적 배경 유지",
+  "dynamicBg.keepInSettings.desc": "설정 화면을 열어도 사고 및 생성 애니메이션이 배경에서 계속 재생됩니다"
 }

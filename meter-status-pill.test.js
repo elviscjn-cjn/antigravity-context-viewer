@@ -407,3 +407,77 @@ test('状态胶囊外层焦点环仅响应键盘 :focus-visible（不残留鼠�
   assert.doesNotMatch(stylesSrc, /\.cp-row:focus-within\b/, '同类复用容器 .cp-row 也应改为 :has(:focus-visible)');
   assert.match(stylesSrc, /\.cp-row:has\(:focus-visible\)/);
 });
+
+test('状态胶囊支持无状态态、清除状态选项、自动监测开关及 main.js 自动状态流转接线', () => {
+  const { doc, win } = createDomHarness();
+  const cleared = [];
+  const autoToggled = [];
+  const ctrl = AGStatusPill.createSessionStatusPillController({
+    document: doc,
+    window: win,
+    theme: 'dark',
+    langPref: 'zh',
+    pluginLang: 'zh-CN',
+    onClearStatus: (sid) => cleared.push(sid),
+    onAutoToggle: (enabled) => autoToggled.push(enabled)
+  });
+  doc.body.appendChild(ctrl.host);
+
+  ctrl.sync({
+    sessionId: 'sess-auto-1',
+    status: 'in_progress',
+    autoEnabled: true,
+    theme: 'dark',
+    langPref: 'zh',
+    pluginLang: 'zh-CN'
+  });
+
+  assert.equal(ctrl.getState().status, 'in_progress');
+  assert.equal(ctrl.getState().autoEnabled, true);
+
+  // 打开下拉菜单：9 项标准状态 + 自动监测开关 + 清除状态按钮
+  const caretBtn = ctrl.host.shadowRoot.querySelector('#ag-status-pill-caret-btn');
+  caretBtn.click();
+  const menuShadow = ctrl.getMenuHost().shadowRoot;
+  assert.equal(menuShadow.querySelectorAll('.ag-sp-item').length, 9, '标准状态列表须严格保持 9 项');
+
+  const autoBtn = menuShadow.querySelector('#ag-sp-auto-btn');
+  const clearBtn = menuShadow.querySelector('#ag-sp-clear-btn');
+  assert.ok(autoBtn, '下拉菜单应包含自动监测状态开关按钮');
+  assert.ok(clearBtn, '下拉菜单应包含清除状态按钮');
+  assert.equal(clearBtn.disabled, false);
+
+  // 切换自动监测状态
+  autoBtn.click();
+  assert.deepEqual(autoToggled, [false]);
+  assert.equal(ctrl.getState().autoEnabled, false);
+
+  // 点击清除状态
+  clearBtn.click();
+  assert.deepEqual(cleared, ['sess-auto-1']);
+  assert.equal(ctrl.getState().status, 'none');
+
+  // 重新打开菜单时无状态下清除按钮应置灰禁用
+  caretBtn.click();
+  assert.equal(ctrl.getMenuHost().shadowRoot.querySelector('#ag-sp-clear-btn').disabled, true);
+  ctrl.destroy();
+
+  // 检查全部三语内置文案无禁止括号 & main.js 自动状态机接线完整
+  const bracketRe = /[()（）]/;
+  for (const lang of ['zh-CN', 'zh-TW', 'en']) {
+    for (const [k, v] of Object.entries(AGStatusPill.UI_COPY[lang])) {
+      assert.equal(bracketRe.test(String(v)), false, `statusPill UI_COPY.${lang}.${k} 不得含括号: ${v}`);
+    }
+  }
+  const mainSrc = readUtf8('src/renderer/main.js');
+  assert.match(mainSrc, /ag_session_auto_status_v1/);
+  assert.match(mainSrc, /function readExplicitSessionStatusForId\(/);
+  assert.match(mainSrc, /function syncAutoSessionStatusForCurrentRoute\(/);
+  assert.match(mainSrc, /buildLiveDynamicBgHostSignal\(sid\)/, '自动状态监控必须调用真实的 buildLiveDynamicBgHostSignal');
+  assert.doesNotMatch(mainSrc, /getLiveHostSignalForDynamicBg/, '不得残留不存在的函数名 getLiveHostSignalForDynamicBg');
+  assert.match(mainSrc, /dynamicBgConfig\?\.dynamicBgKeepInSettings !== false/, '打开设置时应按 dynamicBgKeepInSettings 开关决定是否保持动态背景');
+  assert.match(mainSrc, /function detectHostSessionPausedDom\(/);
+  assert.match(mainSrc, /onClearStatus:/);
+  assert.match(mainSrc, /onAutoToggle:/);
+  assert.match(mainSrc, /syncAutoSessionStatusForTest/);
+});

@@ -551,7 +551,35 @@
       .wrap { zoom: ${ZOOM}; position: relative; display: inline-flex; user-select: none; touch-action: none; background: transparent; }
       .track { position: relative; width: ${TRACK_W}px; height: ${TRACK_H}px; border-radius: 44px; background: var(--track-bg);
         box-shadow: var(--track-shadow-in), var(--track-shadow-out); border: 1px solid var(--track-border); cursor: pointer; outline: none; box-sizing: border-box;
-        transition: background-color 180ms ease, border-color 180ms ease; }
+        transition: background-color 280ms ease, border-color 280ms ease, backdrop-filter 280ms ease, -webkit-backdrop-filter 280ms ease, box-shadow 280ms ease; }
+      :host([data-dynbg-thinking="true"]) .track,
+      :host-context(html.ag-dynbg-active.ag-dynbg-thinking) .track {
+        background: rgba(255, 255, 255, 0.09) !important;
+        border-color: rgba(255, 255, 255, 0.18) !important;
+        backdrop-filter: blur(14px) saturate(1.28);
+        -webkit-backdrop-filter: blur(14px) saturate(1.28);
+        box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.24), inset 0 -1px 4px rgba(255, 255, 255, 0.12), 0 6px 20px rgba(0, 0, 0, 0.16) !important;
+      }
+      :host([data-effective="light"][data-dynbg-thinking="true"]) .track,
+      :host-context(html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light) .track {
+        background: rgba(255, 255, 255, 0.42) !important;
+        border-color: rgba(15, 23, 42, 0.12) !important;
+        backdrop-filter: blur(14px) saturate(1.30);
+        -webkit-backdrop-filter: blur(14px) saturate(1.30);
+        box-shadow: inset 0 2px 8px rgba(15, 23, 42, 0.06), inset 0 -1px 4px rgba(255, 255, 255, 0.72), 0 6px 18px rgba(15, 23, 42, 0.08) !important;
+      }
+      :host([data-dynbg-thinking="true"]) .body,
+      :host-context(html.ag-dynbg-active.ag-dynbg-thinking) .body {
+        background: linear-gradient(145deg, rgba(44, 48, 62, 0.56) 0%, rgba(28, 30, 40, 0.48) 100%) !important;
+        backdrop-filter: blur(12px) saturate(1.26);
+        -webkit-backdrop-filter: blur(12px) saturate(1.26);
+      }
+      :host([data-effective="light"][data-dynbg-thinking="true"]) .body,
+      :host-context(html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light) .body {
+        background: linear-gradient(145deg, rgba(255, 255, 255, 0.74) 0%, rgba(244, 247, 252, 0.64) 100%) !important;
+        backdrop-filter: blur(12px) saturate(1.28);
+        -webkit-backdrop-filter: blur(12px) saturate(1.28);
+      }
       .track:focus-visible { box-shadow: var(--track-shadow-in), var(--track-shadow-out), 0 0 0 10px var(--accent-hex); }
       .stop-hints { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); align-items: center; padding: 0 10px; pointer-events: none; z-index: 0; }
       .stop-hint { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--stop-hint-color, rgba(148,163,184,0.72)); opacity: 0.72;

@@ -4028,5 +4028,13 @@
   "dynamicBg.thinkingDuration.untilAnswerEnd": "Yanıt bitene kadar",
   "dynamicBg.thinkingDuration.fixedSeconds": "Belirli süre",
   "dynamicBg.thinkingDurationSec.title": "Sabit aurora süresi",
-  "dynamicBg.thinkingDurationSec.desc": "Düşünme aurorası için 3 ile 120 saniye arasında en fazla kalma süresi belirleyin; tur erken biterse daha önce söner"
+  "dynamicBg.thinkingDurationSec.desc": "Düşünme aurorası için 3 ile 120 saniye arasında en fazla kalma süresi belirleyin; tur erken biterse daha önce söner",
+  "statusPillUi.pillTitleNone": "Durum eklemek veya menüyü açmak için tıklayın",
+  "statusPillUi.noneLabel": "Durum",
+  "statusPillUi.autoStatusOn": "Otomatik durum · Açık",
+  "statusPillUi.autoStatusOff": "Otomatik durum · Kapalı",
+  "statusPillUi.clearStatusBtn": "Durumu temizle",
+  "statusPillUi.clearStatusDone": "Oturum durumu temizlendi",
+  "dynamicBg.keepInSettings.title": "Ayarlarda dinamik arka planı koru",
+  "dynamicBg.keepInSettings.desc": "Ayarlar açıkken düşünme ve üretim animasyonlarının arka planda sürmesini sağlar"
 }

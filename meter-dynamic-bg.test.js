@@ -292,6 +292,7 @@ test('默认关闭策略与 17 项配置边界校验及持久化往返', () => {
   assert.equal(def.dynamicBgThinkingDurationSec, 15);
   assert.equal(def.dynamicBgAmbientTint, true);
   assert.equal(def.dynamicBgTranslucentBubbles, true);
+  assert.equal(def.dynamicBgKeepInSettings, true);
   assert.equal(def.dynamicBgIntensity, 1.0);
   assert.equal(def.dynamicBgSpeed, 1.0);
   assert.equal(def.dynamicBgSpatialLag, 0.24);
@@ -299,7 +300,7 @@ test('默认关闭策略与 17 项配置边界校验及持久化往返', () => {
   assert.equal(def.dynamicBgDotPitch, 8.5);
   assert.equal(def.dynamicBgDotGlow, 1.0);
   assert.equal(def.dynamicBgDotDuration, 2.0);
-  assert.equal(Object.keys(def).length, 17);
+  assert.equal(Object.keys(def).length, 18);
 
   // 越界与非法值清洗
   const clamped = dynamicBgMod.normalizeDynamicBgConfig({
@@ -359,6 +360,7 @@ test('默认关闭策略与 17 项配置边界校验及持久化往返', () => {
         dynamicBgThinkingDurationSec: 45,
         dynamicBgAmbientTint: false,
         dynamicBgTranslucentBubbles: false,
+        dynamicBgKeepInSettings: false,
         dynamicBgIntensity: 1.35,
         dynamicBgSpeed: 1.8,
         dynamicBgSpatialLag: 0.42,
@@ -382,6 +384,7 @@ test('默认关闭策略与 17 项配置边界校验及持久化往返', () => {
     assert.equal(reloaded.dynamicBg.dynamicBgThinkingDurationSec, 45);
     assert.equal(reloaded.dynamicBg.dynamicBgAmbientTint, false);
     assert.equal(reloaded.dynamicBg.dynamicBgTranslucentBubbles, false);
+    assert.equal(reloaded.dynamicBg.dynamicBgKeepInSettings, false);
     assert.equal(reloaded.dynamicBg.dynamicBgIntensity, 1.35);
     assert.equal(reloaded.dynamicBg.dynamicBgSpeed, 1.8);
     assert.equal(reloaded.dynamicBg.dynamicBgSpatialLag, 0.42);
@@ -773,7 +776,7 @@ test('20 语词条完整性、严格零中英文括号、设置页搜索索引�
   // 检查设置页 HTML 与搜索索引条目一一对应
   const html = dynamicBgMod.buildDynamicBgSettingsHtml();
   const entries = dynamicBgMod.buildDynamicBgSearchEntries();
-  assert.equal(entries.length, 19);
+  assert.equal(entries.length, 20);
   for (const item of entries) {
     assert.equal(item.subpage, 'appearance');
     assert.ok(html.includes(`id="${item.targetId}"`), `设置页 HTML 必须包含搜索落点 #${item.targetId}`);
@@ -1351,4 +1354,188 @@ test('思考极光三种持续时间模式、切回剩余时长不重计时、�
     assert.equal(ctrl.getMetrics().triggerLog.at(-1).endReason, 'normal_done');
     ctrl.dispose();
   }
+});
+
+test('思考期除输入框外全元素透明毛玻璃化（深浅模式、6 个 Shadow 宿主同步与退场清理，浅色输入框轻透、深色输入框保持实体）', () => {
+  const env = createMockEnv({ innerWidth: 1440, innerHeight: 900 });
+
+  // 挂载 6 个独立 Shadow DOM 宿主节点
+  const shadowHostIds = [
+    'ag-theme-tri-switch-host',
+    'ag-session-status-pill-host',
+    'ag-om-main-capsule-host',
+    'ag-classic-topbar-strip-host',
+    'ag-context-meter',
+    'ag-context-meter-radial-host'
+  ];
+  const shadowHosts = shadowHostIds.map((id) => {
+    const el = env.doc.createElement('div');
+    el.id = id;
+    env.doc.body.appendChild(el);
+    return el;
+  });
+
+  // 左侧栏：新建会话按钮 + 当前选中会话行
+  const sidebar = env.doc.createElement('aside');
+  sidebar.setAttribute('role', 'navigation');
+  sidebar.__rect = { left: 0, top: 0, width: 240, height: 900, right: 240, bottom: 900 };
+  const newChatBtn = env.doc.createElement('button');
+  newChatBtn.textContent = '+ 新建会话';
+  newChatBtn.style.backgroundColor = 'rgb(42, 43, 48)';
+  newChatBtn.__rect = { left: 12, top: 44, width: 216, height: 34, right: 228, bottom: 78 };
+  const activeRow = env.doc.createElement('div');
+  activeRow.setAttribute('data-testid', 'conversation-row-sidebar');
+  activeRow.setAttribute('aria-current', 'page');
+  activeRow.__rect = { left: 12, top: 180, width: 216, height: 32, right: 228, bottom: 212 };
+  // 侧栏筛选条状态胶囊（含进行中小圆笑脸按钮）与普通固有底色按钮：连续多帧刷新绝不得触发 data-ag-dynbg-glass 乒乓频闪
+  const filterWrap = env.doc.createElement('div');
+  filterWrap.className = 'ag-sb-filter-wrap';
+  filterWrap.setAttribute('data-ag-sidebar-filter', 'bar');
+  const filterChip = env.doc.createElement('button');
+  filterChip.className = 'ag-sb-filter-chip ag-status-pill-scope';
+  filterChip.style.backgroundColor = 'rgba(217, 119, 54, 0.16)';
+  filterChip.__rect = { left: 14, top: 112, width: 44, height: 22, right: 58, bottom: 134 };
+  filterWrap.appendChild(filterChip);
+  const opaqueSideBtn = env.doc.createElement('button');
+  opaqueSideBtn.textContent = '侧栏固定实心按钮';
+  opaqueSideBtn.style.backgroundColor = 'rgb(42, 43, 48)';
+  opaqueSideBtn.__rect = { left: 12, top: 82, width: 216, height: 26, right: 228, bottom: 108 };
+  sidebar.appendChild(newChatBtn);
+  sidebar.appendChild(opaqueSideBtn);
+  sidebar.appendChild(filterWrap);
+  sidebar.appendChild(activeRow);
+  // 模拟 4 个未选中的会话行（即使指针扫过时宿主临时出现非透明背景色，也绝不能被永久打上 data-ag-dynbg-glass="chip"）
+  const hoveredUnselectedRows = [];
+  for (let idx = 0; idx < 4; idx += 1) {
+    const uRow = env.doc.createElement('div');
+    uRow.setAttribute('data-testid', 'conversation-row-sidebar');
+    uRow.style.backgroundColor = 'rgb(45, 46, 54)'; // 模拟悬停瞬时背景色
+    uRow.__rect = { left: 12, top: 220 + idx * 36, width: 216, height: 32, right: 228, bottom: 252 + idx * 36 };
+    const uLink = env.doc.createElement('a');
+    uLink.setAttribute('href', `/c/unselected-${idx}`);
+    uLink.style.backgroundColor = 'rgb(45, 46, 54)';
+    uLink.__rect = { left: 12, top: 220 + idx * 36, width: 216, height: 32, right: 228, bottom: 252 + idx * 36 };
+    uRow.appendChild(uLink);
+    sidebar.appendChild(uRow);
+    hoveredUnselectedRows.push({ row: uRow, link: uLink });
+  }
+  env.doc.body.appendChild(sidebar);
+
+  // 顶栏与右上角按钮（含独立容器中的切换侧面板按钮 toggle-aux-sidebar）
+  const header = env.doc.createElement('header');
+  header.setAttribute('data-testid', 'conversation-header');
+  header.__rect = { left: 240, top: 0, width: 1140, height: 44, right: 1380, bottom: 44 };
+  const topRightBtn = env.doc.createElement('button');
+  topRightBtn.textContent = '打开 IDE';
+  topRightBtn.__rect = { left: 1290, top: 8, width: 84, height: 28, right: 1374, bottom: 36 };
+  header.appendChild(topRightBtn);
+  env.doc.body.appendChild(header);
+
+  const auxToggleWrap = env.doc.createElement('div');
+  auxToggleWrap.__rect = { left: 1388, top: 0, width: 48, height: 44, right: 1436, bottom: 44 };
+  const auxToggleBtn = env.doc.createElement('button');
+  auxToggleBtn.setAttribute('data-testid', 'toggle-aux-sidebar');
+  auxToggleBtn.__rect = { left: 1396, top: 8, width: 32, height: 28, right: 1428, bottom: 36 };
+  auxToggleWrap.appendChild(auxToggleBtn);
+  env.doc.body.appendChild(auxToggleWrap);
+
+  // 对话画布与用户提问圆角气泡 + 输入框
+  const stage = env.doc.createElement('div');
+  stage.setAttribute('data-testid', 'conversation-view');
+  stage.__rect = { left: 240, top: 44, width: 1200, height: 856, right: 1440, bottom: 900 };
+  const userStep = env.doc.createElement('div');
+  userStep.setAttribute('data-testid', 'user-message');
+  const bubble = env.doc.createElement('div');
+  bubble.style.backgroundColor = 'rgb(38, 40, 46)';
+  bubble.__rect = { left: 560, top: 120, width: 420, height: 80, right: 980, bottom: 200 };
+  userStep.appendChild(bubble);
+  stage.appendChild(userStep);
+
+  const composer = env.doc.createElement('div');
+  composer.className = 'surface-composer';
+  composer.style.backgroundColor = 'rgb(28, 28, 32)';
+  composer.__rect = { left: 420, top: 760, width: 720, height: 96, right: 1140, bottom: 856 };
+  stage.appendChild(composer);
+  env.doc.body.appendChild(stage);
+
+  env.win.getComputedStyle = (node) => ({
+    display: node?.style?.display || 'block',
+    visibility: node?.style?.visibility || 'visible',
+    opacity: node?.style?.opacity || '1',
+    backgroundColor: node?.style?.backgroundColor || 'rgba(0, 0, 0, 0)',
+    backgroundImage: 'none',
+    pointerEvents: 'auto'
+  });
+
+  const ctrl = dynamicBgMod.createDynamicBgController({
+    document: env.doc,
+    window: env.win,
+    initialConfig: {
+      dynamicBgEnabled: true,
+      dynamicBgScope: 'full',
+      dynamicBgThinkingMode: 'every'
+    },
+    getIsLightTheme: () => false,
+    getMainStageEl: () => stage
+  });
+  ctrl.start();
+  ctrl.setStateForTest('thinking');
+
+  assert.equal(env.doc.documentElement.classList.contains('ag-dynbg-thinking'), true, '思考期根节点应挂 ag-dynbg-thinking');
+  for (const h of shadowHosts) {
+    assert.equal(h.getAttribute('data-dynbg-thinking'), 'true', `Shadow 宿主 #${h.id} 应同步 data-dynbg-thinking`);
+  }
+  assert.equal(newChatBtn.getAttribute('data-ag-dynbg-glass'), 'chip', '新建会话按钮在思考期应透明毛玻璃化');
+  assert.equal(opaqueSideBtn.getAttribute('data-ag-dynbg-glass'), 'chip', '侧栏固有底色按钮在思考期应稳定保持 chip');
+  assert.equal(filterChip.hasAttribute('data-ag-dynbg-glass'), false, '侧栏状态筛选胶囊由专属 CSS 驱动，绝不得被打上通用 chip 引起颜色乒乓频闪');
+  // 连续触发 6 轮状态同步，验证固有底色按钮永不出现奇数帧加、偶数帧删的乒乓频闪
+  for (let tick = 0; tick < 6; tick += 1) {
+    ctrl.setStateForTest('thinking');
+    assert.equal(opaqueSideBtn.getAttribute('data-ag-dynbg-glass'), 'chip', `第 ${tick + 1} 轮刷新时固有底色按钮必须稳定保持 chip，不得乒乓闪烁`);
+    assert.equal(filterChip.hasAttribute('data-ag-dynbg-glass'), false, `第 ${tick + 1} 轮刷新时状态筛选胶囊不得被打通用 chip`);
+  }
+  assert.equal(activeRow.getAttribute('data-ag-dynbg-glass'), 'chip', '当前选中会话行在思考期应透明毛玻璃化');
+  for (const { row, link } of hoveredUnselectedRows) {
+    assert.equal(row.hasAttribute('data-ag-dynbg-glass'), false, '未选中的会话行即使扫过时出现悬停底色也绝不得粘连 data-ag-dynbg-glass');
+    assert.equal(link.hasAttribute('data-ag-dynbg-glass'), false, '会话行内部链接绝不得被粘连 data-ag-dynbg-glass');
+  }
+  assert.equal(topRightBtn.getAttribute('data-ag-dynbg-glass'), 'chip-subtle', '右上角工具/侧边栏按钮在思考期应透明毛玻璃化');
+  assert.equal(auxToggleBtn.getAttribute('data-ag-dynbg-glass'), 'chip', '右上角切换侧面板按钮 toggle-aux-sidebar 在思考期应透明毛玻璃化');
+  assert.equal(auxToggleWrap.getAttribute('data-ag-dynbg-glass'), 'aux-toggle-wrap', '切换侧面板按钮外包壳在思考期应去实心底');
+  assert.equal(bubble.getAttribute('data-ag-dynbg-glass'), 'bubble', '用户提问气泡在思考期应透明毛玻璃化');
+  assert.equal(composer.hasAttribute('data-ag-dynbg-glass'), false, '输入框本身绝不得打 data-ag-dynbg-glass');
+
+  // 检验注入样式：浅色模式输入框轻透毛玻璃，深色模式输入框无强制透明背景，悬停会话行去实心动作遮罩并带文字渐隐
+  const styleText = env.doc.getElementById(dynamicBgMod.DYNAMIC_BG_STYLE_TAG_ID)?.textContent || '';
+  assert.match(styleText, /html\.ag-dynbg-active\.ag-dynbg-light[\s\S]*?\.surface-composer[\s\S]*?rgba\(255,\s*255,\s*255,\s*0\.78\)/, '浅色输入框应具备轻度透明微毛玻璃规则');
+  assert.doesNotMatch(styleText, /html\.ag-dynbg-active\.ag-dynbg-full-immersive\s+\[data-ag-dynbg-chrome="composer"\]/, '深色输入框不得被强制透明覆盖');
+  assert.match(styleText, /\[data-testid="toggle-aux-sidebar"\]/, '应包含切换侧面板按钮的毛玻璃样式规则');
+  assert.match(styleText, /\[data-testid="conversation-row-sidebar"\]:hover[\s\S]*?backdrop-filter:\s*blur\(14px\)/, '悬停会话行在思考期应具备透明毛玻璃高亮样式');
+  assert.match(styleText, /\[data-testid="conversation-row-sidebar"\]\s+\.agy-row-actions[\s\S]*?background:\s*transparent\s*!important/, '思考期应透明化 .agy-row-actions 消除实心遮罩贴片');
+  assert.doesNotMatch(styleText, /\[data-testid="conversation-row-sidebar"\]:hover\s*>\s*:not\(\.agy-row-actions\)/, '严禁对整行子容器加 mask-image 误遮挡 .agy-row-actions 内的图钉归档更多三图标');
+  assert.match(styleText, /\[data-testid="conversation-row-sidebar"\]:hover\s+\.agy-row-actions[\s\S]*?opacity:\s*1\s*!important[\s\S]*?pointer-events:\s*auto\s*!important/, '思考期悬停会话行必须保持图钉归档更多三图标可见且可点击');
+  assert.match(styleText, /\[data-testid="conversation-row-sidebar"\]:hover\s+span\.truncate[\s\S]*?padding-right:\s*76px\s*!important/, '思考期悬停会话行仅由标题叶子节点右侧留白避让动作图标');
+  assert.match(styleText, /\[data-ag-row-time="true"\][\s\S]*?margin-right:\s*26px\s*!important/, '思考期已置顶行时间标签应左移避让图钉，不靠黑块遮罩');
+
+  // 切换到 answering（回答持续极光期）时仍必须保持 ag-dynbg-thinking 透明毛玻璃，不提前退回黑块
+  ctrl.setStateForTest('answering');
+  assert.equal(env.doc.documentElement.classList.contains('ag-dynbg-thinking'), true, '回答持续极光期间仍应保持 ag-dynbg-thinking 毛玻璃材质');
+  assert.match(styleText, /ag-dynbg-full-immersive \[data-ag-dynbg-chrome="sidebar"\] \[data-testid="conversation-row-sidebar"\][\s\S]*?backdrop-filter:\s*none\s*!important/, '全窗口侧栏已开启毛玻璃时内部会话行不再叠加第二层 backdrop-filter 防止旋转图标频闪');
+  assert.equal(dynamicBgMod.DYNAMIC_BG_DEFAULTS.dynamicBgKeepInSettings, true, '打开设置时保持动态背景开关默认应为开启');
+
+  // 退场后所有思考期属性与玻璃标记必须完全清除
+  ctrl.setStateForTest('done');
+  for (let i = 0; i < 30 && ctrl.getMetrics().rafActive; i++) env.stepRaf(50);
+  assert.equal(env.doc.documentElement.classList.contains('ag-dynbg-thinking'), false, '退场后应移除 ag-dynbg-thinking');
+  for (const h of shadowHosts) {
+    assert.equal(h.hasAttribute('data-dynbg-thinking'), false, `退场后 #${h.id} 应清理 data-dynbg-thinking`);
+  }
+  assert.equal(newChatBtn.hasAttribute('data-ag-dynbg-glass'), false, '退场后新建会话按钮应还原');
+  assert.equal(activeRow.hasAttribute('data-ag-dynbg-glass'), false, '退场后当前选中会话行应还原');
+  assert.equal(topRightBtn.hasAttribute('data-ag-dynbg-glass'), false, '退场后右上角按钮应还原');
+  assert.equal(auxToggleBtn.hasAttribute('data-ag-dynbg-glass'), false, '退场后切换侧面板按钮应还原');
+  assert.equal(auxToggleWrap.hasAttribute('data-ag-dynbg-glass'), false, '退场后切换侧面板外包壳应还原');
+  assert.equal(bubble.hasAttribute('data-ag-dynbg-glass'), false, '退场后用户气泡应还原');
+
+  ctrl.dispose();
 });

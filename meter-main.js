@@ -835,12 +835,29 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
         ? Boolean(runtime.proxyNeedsRestart)
         : (brandOnlyUpdate ? false : Boolean(runtime.chineseNeedsRestart));
       const isEnabledNow = cfg.modules[moduleName].enabled;
+      let proxyReachabilityHint = '';
+      if (moduleName === 'proxy' && isEnabledNow && !process.env.NODE_TEST_CONTEXT && process.env.AG_METER_TEST_MODE !== '1') {
+        try {
+          const { testProxyHealth } = require('./modules-config');
+          const probe = await Promise.race([
+            testProxyHealth(cfg.modules.proxy.proxyUrl),
+            new Promise((resolve) => setTimeout(() => resolve(null), 2200))
+          ]);
+          if (probe && probe.configValid && !probe.proxyReachable) {
+            proxyReachabilityHint = probe.detectedSystemProxy && probe.detectedSystemProxy !== cfg.modules.proxy.proxyUrl
+              ? `；注意：当前未检测到 ${cfg.modules.proxy.proxyUrl} 监听，但检测到系统代理 ${probe.detectedSystemProxy}，关闭 TUN 前请核对端口`
+              : `；注意：当前未检测到 ${cfg.modules.proxy.proxyUrl} 监听，关闭 TUN 前请确认代理软件本地端口已开启`;
+          }
+        } catch { }
+      }
       const msg = brandOnlyUpdate
         ? '已保存并热同步品牌标题设置'
         : (!restartRequired
-          ? '已同步回当前运行状态，无需重启'
+          ? `已同步回当前运行状态，无需重启${proxyReachabilityHint}`
           : (isEnabledNow
-            ? '已更新并保存设置，重启客户端后生效'
+            ? (moduleName === 'proxy'
+              ? `已更新并保存免 TUN 代理设置，请完全退出（含托盘图标）后重新打开客户端生效${proxyReachabilityHint}`
+              : '已更新并保存设置，重启客户端后生效')
             : (moduleName === 'chinese' && cfg.modules.chinese.brandTitle !== 'english')
               ? '已保存品牌标题设置，重启客户端后生效'
               : '已关闭配置，重启客户端后生效'));
