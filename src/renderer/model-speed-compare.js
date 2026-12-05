@@ -6,7 +6,7 @@
  */
 (function (rootScope) {
   const STYLE_ID = 'ag-model-speed-compare-styles';
-  const STYLE_VERSION = '2.0.0';
+  const STYLE_VERSION = '2.1.0';
   const COMPACT_BREAKPOINT_PX = 760;
 
   // 高对比非紫色调色板，避免任何紫色字面量
@@ -165,6 +165,7 @@
       measuredTag: '实测',
       readoutInspectHint: '滑过或拖动指标条可查看对应刻度与数值',
       deepDiveTitle: '深入分析实验室',
+      deepDiveDesc: '多维剖析 14 个交互式速度视角 · 象限分布、首字尾延迟、长文衰减与思考档位缩放',
       deepDiveExpand: '展开 14 视角深入分析',
       deepDiveCollapse: '收起深入分析',
       selectMetricAria: '选择排序或指标',
@@ -502,6 +503,7 @@
       measuredTag: '實測',
       readoutInspectHint: '滑過或拖動指標條可檢視對應刻度與數值',
       deepDiveTitle: '深入分析實驗室',
+      deepDiveDesc: '多維剖析 14 個互動式速度視角 · 象限分布、首字尾延遲、長文衰減與思考檔位縮放',
       deepDiveExpand: '展開 14 視角深入分析',
       deepDiveCollapse: '收起深入分析',
       selectMetricAria: '選擇排序或指標',
@@ -839,6 +841,7 @@
       measuredTag: 'Measured',
       readoutInspectHint: 'Hover or drag across bars to inspect scale and exact readings',
       deepDiveTitle: 'Deep Analysis Lab',
+      deepDiveDesc: 'Explore 14 interactive speed views across quadrants, TTFT tail latency, context scaling and effort tiers',
       deepDiveExpand: 'Show 14-View Deep Analysis',
       deepDiveCollapse: 'Hide Deep Analysis',
       selectMetricAria: 'Select sort or metric',
@@ -2574,6 +2577,11 @@
       line-height: 1.42;
       box-sizing: border-box;
     }
+    .ag-spd-root.is-dragging {
+      user-select: none !important;
+      -webkit-user-select: none !important;
+      touch-action: none !important;
+    }
     .ag-spd-root.is-dragging .ag-spd-bar-fill,
     .ag-spd-root.is-dragging .ag-spd-date-fill,
     .ag-spd-root.is-dragging .ag-spd-date-thumb,
@@ -2582,6 +2590,36 @@
       transition: none !important;
     }
     .ag-spd-root *, .ag-spd-root *::before, .ag-spd-root *::after { box-sizing: border-box; }
+    /* 全页交互控件统一清理鼠标默认焦点框与多余高亮外框，保留贴边 :focus-visible 键盘无障碍聚焦 */
+    .ag-spd-root button,
+    .ag-spd-root [role="slider"],
+    .ag-spd-root [role="button"],
+    .ag-spd-root .ag-spd-bar-track,
+    .ag-spd-root .ag-spd-chip,
+    .ag-spd-root .ag-spd-date-track {
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .ag-spd-root button:focus,
+    .ag-spd-root [role="slider"]:focus,
+    .ag-spd-root .ag-spd-bar-track:focus,
+    .ag-spd-root .ag-spd-select-trigger:focus {
+      outline: none;
+    }
+    .ag-spd-root button:focus:not(:focus-visible),
+    .ag-spd-root [role="slider"]:focus:not(:focus-visible),
+    .ag-spd-root .ag-spd-bar-track:focus:not(:focus-visible),
+    .ag-spd-root .ag-spd-select-trigger:focus:not(:focus-visible) {
+      outline: none;
+      box-shadow: none;
+    }
+    .ag-spd-root button:focus-visible,
+    .ag-spd-root [role="slider"]:focus-visible,
+    .ag-spd-root .ag-spd-bar-track:focus-visible {
+      outline: 2px solid rgba(16, 185, 129, 0.72);
+      outline-offset: -2px;
+    }
     .ag-spd-root[data-theme="light"],
     [data-ag-page-theme="light"] .ag-spd-root {
       --spd-canvas: #F2F2F3;
@@ -2662,6 +2700,7 @@
       gap: 8px;
     }
     .ag-spd-seg {
+      position: relative;
       display: inline-flex;
       align-items: center;
       gap: 2px;
@@ -2669,9 +2708,28 @@
       background: var(--spd-inset);
       border: 1px solid var(--spd-border);
       border-radius: 7px;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
+    }
+    .ag-spd-seg-indicator {
+      position: absolute;
+      left: 0;
+      top: 2px;
+      bottom: 2px;
+      width: 1px;
+      border-radius: 5px;
+      background: var(--spd-tab-bg);
+      border: 1px solid var(--spd-tab-border);
+      box-shadow: var(--spd-tab-shadow);
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0;
+      transform-origin: 0 50%;
+      will-change: transform, opacity;
+      transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
     }
     .ag-spd-seg-btn {
+      position: relative;
+      z-index: 1;
       border: 1px solid transparent;
       background: transparent;
       color: var(--spd-text-sec);
@@ -2682,6 +2740,7 @@
       cursor: pointer;
       white-space: nowrap;
       font-family: inherit;
+      transition: color 160ms ease, opacity 160ms ease;
     }
     .ag-spd-seg-btn:hover { color: var(--spd-text); }
     .ag-spd-seg-btn.is-active {
@@ -2690,6 +2749,11 @@
       color: var(--spd-tab-text);
       box-shadow: var(--spd-tab-shadow);
       font-weight: 600;
+    }
+    .ag-spd-seg.has-indicator .ag-spd-seg-btn.is-active {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
     }
     .ag-spd-btn {
       display: inline-flex;
@@ -2838,8 +2902,9 @@
       white-space: nowrap;
     }
     .ag-spd-chip.is-base {
-      border-color: rgba(16, 185, 129, 0.55);
-      background: rgba(16, 185, 129, 0.1);
+      border-color: var(--spd-border-hover);
+      background: rgba(16, 185, 129, 0.09);
+      box-shadow: inset 2px 0 0 #10B981;
     }
     .ag-spd-dot {
       width: 8px;
@@ -3078,6 +3143,8 @@
     }
     .ag-spd-tooltip {
       position: fixed;
+      left: 0;
+      top: 0;
       pointer-events: none;
       z-index: 80;
       background: var(--spd-card);
@@ -3089,6 +3156,7 @@
       box-shadow: var(--spd-float-shadow);
       max-width: 300px;
       display: none;
+      will-change: transform;
     }
     .ag-spd-tooltip.is-open { display: block; }
     .ag-spd-toast {
@@ -3503,11 +3571,11 @@
     }
     .ag-spd-date-track {
       position: relative;
-      height: 22px;
+      height: 24px;
       display: flex;
       align-items: center;
       cursor: pointer;
-      touch-action: pan-y;
+      touch-action: none;
       user-select: none;
     }
     .ag-spd-date-rail {
@@ -3517,38 +3585,47 @@
       border-radius: 999px;
       background: var(--spd-inset);
       border: 1px solid var(--spd-border);
+      overflow: visible;
     }
     .ag-spd-date-fill {
       position: absolute;
+      left: 0;
       top: -1px;
       bottom: -1px;
+      width: 100%;
       border-radius: 999px;
-      background: linear-gradient(90deg, rgba(16, 185, 129, 0.55), rgba(16, 185, 129, 0.92));
+      background: linear-gradient(90deg, rgba(16, 185, 129, 0.52), rgba(16, 185, 129, 0.92));
       cursor: grab;
-      transition: left 140ms ease, width 140ms ease;
+      transform-origin: 0 50%;
+      will-change: transform;
+      transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
     }
     .ag-spd-date-fill:active { cursor: grabbing; }
     .ag-spd-date-thumb {
       position: absolute;
+      left: 0;
       top: 50%;
       width: 14px;
       height: 14px;
-      margin-left: -7px;
       margin-top: -7px;
       border-radius: 50%;
       background: #10B981;
       border: 2px solid var(--spd-card);
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.42);
       cursor: ew-resize;
       outline: none;
       touch-action: none;
       z-index: 2;
-      transition: left 140ms ease, transform 120ms ease;
+      will-change: transform;
+      transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .ag-spd-date-thumb:hover,
+    .ag-spd-date-thumb:hover {
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.24);
+    }
     .ag-spd-date-thumb:focus-visible {
-      transform: scale(1.16);
-      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.28);
+      outline: 2px solid rgba(16, 185, 129, 0.85);
+      outline-offset: 1px;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.24);
     }
     .ag-spd-date-axis {
       display: flex;
@@ -3604,7 +3681,10 @@
       background: var(--spd-card);
       border: 1px solid var(--spd-border);
     }
-    .ag-spd-hero-row.is-base { border-color: rgba(16, 185, 129, 0.5); }
+    .ag-spd-hero-row.is-base {
+      border-color: var(--spd-border-hover);
+      box-shadow: inset 2px 0 0 rgba(16, 185, 129, 0.72);
+    }
     .ag-spd-hero-row.is-zero { border-style: dashed; opacity: 0.72; }
     .ag-spd-root[data-layout="compact"] .ag-spd-hero-row {
       grid-template-columns: 1fr;
@@ -3648,10 +3728,13 @@
       touch-action: pan-y;
       outline: none;
     }
-    .ag-spd-bar-track:hover,
+    .ag-spd-bar-track:hover {
+      border-color: var(--spd-border-strong);
+    }
     .ag-spd-bar-track:focus-visible {
       border-color: var(--spd-border-strong);
-      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.22);
+      outline: 2px solid rgba(16, 185, 129, 0.65);
+      outline-offset: -2px;
     }
     .ag-spd-bar-grid {
       position: absolute;
@@ -3661,13 +3744,17 @@
     }
     .ag-spd-bar-fill {
       position: relative;
+      width: 100%;
       height: 100%;
       border-radius: 4px;
       opacity: 0.88;
-      transition: width 220ms cubic-bezier(0.2, 0, 0, 1);
+      transform-origin: 0 50%;
+      will-change: transform, opacity;
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
     }
     .ag-spd-bar-cursor {
       position: absolute;
+      left: 0;
       top: 0;
       bottom: 0;
       width: 1.5px;
@@ -3675,6 +3762,8 @@
       opacity: 0;
       pointer-events: none;
       z-index: 2;
+      will-change: transform, opacity;
+      transition: opacity 120ms ease;
     }
     .ag-spd-bar-track.is-inspecting .ag-spd-bar-cursor { opacity: 0.85; }
     .ag-spd-tag {
@@ -3703,13 +3792,96 @@
       border-style: dashed;
       opacity: 0.72;
     }
+    /* 顶部醒目深入分析实验室入口卡与平滑高度展开容器 */
+    .ag-spd-deep-card {
+      border-color: rgba(16, 185, 129, 0.28);
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, var(--spd-surface) 58%);
+    }
+    .ag-spd-root[data-theme="light"] .ag-spd-deep-card,
+    [data-ag-page-theme="light"] .ag-spd-root .ag-spd-deep-card {
+      border-color: rgba(16, 185, 129, 0.30);
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.07) 0%, var(--spd-card) 62%);
+    }
     .ag-spd-deep-bar {
-      padding: 8px 12px;
+      padding: 11px 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .ag-spd-deep-lead {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1 1 280px;
+    }
+    .ag-spd-deep-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.32);
+      color: #10B981;
+    }
+    .ag-spd-deep-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .ag-spd-deep-title-row {
+      display: flex;
+      align-items: center;
       gap: 8px;
       flex-wrap: wrap;
+    }
+    .ag-spd-deep-desc {
+      font-size: 11px;
+      color: var(--spd-text-sec);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ag-spd-deep-cta {
+      padding: 6px 13px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border-radius: 8px;
+      transition: transform 160ms ease, opacity 160ms ease;
+    }
+    .ag-spd-deep-cta:active {
+      transform: scale(0.98);
+    }
+    .ag-spd-deep-cta-caret {
+      width: 13px;
+      height: 13px;
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .ag-spd-deep-cta[aria-expanded="true"] .ag-spd-deep-cta-caret {
+      transform: rotate(180deg);
+    }
+    .ag-spd-deep-collapse {
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      transition: grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
+      margin-top: -9px;
+      pointer-events: none;
+    }
+    .ag-spd-deep-collapse[data-open="true"] {
+      grid-template-rows: 1fr;
+      opacity: 1;
+      margin-top: 0;
+      pointer-events: auto;
+    }
+    .ag-spd-deep-collapse-inner {
+      overflow: hidden;
+      min-height: 0;
     }
     .ag-spd-algo-foot {
       display: flex;
@@ -3724,6 +3896,9 @@
       .ag-spd-bar-fill,
       .ag-spd-date-fill,
       .ag-spd-date-thumb,
+      .ag-spd-seg-indicator,
+      .ag-spd-deep-collapse,
+      .ag-spd-deep-cta-caret,
       .ag-spd-root .ag-ph-select-trigger,
       .ag-spd-root .ag-ph-select-caret,
       .ag-spd-floating-menu,
@@ -3910,11 +4085,15 @@
     rootEl.setAttribute('data-theme', state.theme);
     rootEl.innerHTML = `
       <div class="ag-spd-panel" data-spd-header="true"></div>
+      <div class="ag-spd-panel ag-spd-deep-card" data-spd-deep-shell="true"></div>
+      <div class="ag-spd-deep-collapse" data-spd-deep-collapse="true" data-open="false">
+        <div class="ag-spd-deep-collapse-inner">
+          <div class="ag-spd-workspace" data-spd-workspace="true"></div>
+        </div>
+      </div>
       <div class="ag-spd-panel ag-spd-date-panel" data-spd-date-bar="true"></div>
       <div class="ag-spd-panel ag-spd-dock" data-spd-dock="true"></div>
       <div class="ag-spd-panel ag-spd-hero" data-spd-hero="true"></div>
-      <div class="ag-spd-panel" data-spd-deep-shell="true"></div>
-      <div class="ag-spd-workspace" data-spd-workspace="true"></div>
       <div class="ag-spd-backdrop" data-spd-lib-modal="true">
         <div class="ag-spd-modal" data-spd-lib-box="true"></div>
       </div>
@@ -3925,11 +4104,12 @@
     containerEl.appendChild(rootEl);
 
     const headerEl = rootEl.querySelector('[data-spd-header]');
+    const deepShellEl = rootEl.querySelector('[data-spd-deep-shell]');
+    const deepCollapseEl = rootEl.querySelector('[data-spd-deep-collapse]');
+    const wsEl = rootEl.querySelector('[data-spd-workspace]');
     const dateBarEl = rootEl.querySelector('[data-spd-date-bar]');
     const dockEl = rootEl.querySelector('[data-spd-dock]');
     const heroEl = rootEl.querySelector('[data-spd-hero]');
-    const deepShellEl = rootEl.querySelector('[data-spd-deep-shell]');
-    const wsEl = rootEl.querySelector('[data-spd-workspace]');
     const libBackdropEl = rootEl.querySelector('[data-spd-lib-modal]');
     const libBoxEl = rootEl.querySelector('[data-spd-lib-box]');
     const tooltipEl = rootEl.querySelector('[data-spd-tooltip]');
@@ -4135,7 +4315,7 @@
         const w = rect.width > 0 ? rect.width : 200;
         const ratio = Math.max(0, Math.min(1, (Number(clientX || 0) - rect.left) / w));
         const scaleVal = ratio * maxScale;
-        if (cursorEl) cursorEl.style.left = `${(ratio * 100).toFixed(1)}%`;
+        if (cursorEl) cursorEl.style.transform = `translate3d(${(ratio * w).toFixed(1)}px, 0, 0)`;
         barEl.classList.add('is-inspecting');
         const dec = unit === 's' ? 2 : 1;
         const tipHtml = `
@@ -4611,8 +4791,7 @@
       let y = Number(ev?.clientY || 0) + pad;
       if (x + w > vw - 10) x = Number(ev?.clientX || 0) - w - pad;
       if (y + h > vh - 10) y = Number(ev?.clientY || 0) - h - pad;
-      tooltipEl.style.left = `${Math.max(8, x)}px`;
-      tooltipEl.style.top = `${Math.max(8, y)}px`;
+      tooltipEl.style.transform = `translate3d(${Math.round(Math.max(8, x))}px, ${Math.round(Math.max(8, y))}px, 0)`;
     }
 
     function hideTooltip() {
@@ -4857,43 +5036,150 @@
       return days.length ? days : [today];
     }
 
-    function renderDateBarValuesOnly() {
+    function syncSegmentedIndicator(segEl, immediate = false) {
+      if (!segEl || typeof segEl.querySelector !== 'function') return;
+      const activeBtn = segEl.querySelector('.ag-spd-seg-btn.is-active');
+      let ind = segEl.querySelector('.ag-spd-seg-indicator');
+      if (!activeBtn) {
+        if (ind) ind.style.opacity = '0';
+        return;
+      }
+      const left = Number(activeBtn.offsetLeft || 0);
+      const width = Number(activeBtn.offsetWidth || 0);
+      if (width <= 0) {
+        segEl.classList.remove('has-indicator');
+        if (ind) ind.style.opacity = '0';
+        return;
+      }
+      if (!ind) {
+        ind = doc.createElement('span');
+        ind.className = 'ag-spd-seg-indicator';
+        ind.setAttribute('aria-hidden', 'true');
+        segEl.insertBefore(ind, segEl.firstChild);
+      }
+      segEl.classList.add('has-indicator');
+      if (immediate) {
+        ind.style.transition = 'none';
+      }
+      ind.style.transform = `translate3d(${left.toFixed(1)}px, 0, 0) scaleX(${width.toFixed(1)})`;
+      ind.style.opacity = '1';
+      if (immediate) {
+        try { void ind.offsetWidth; } catch { }
+        ind.style.transition = '';
+      }
+    }
+
+    function syncAllSegmentedIndicators(immediate = false) {
+      rootEl.querySelectorAll('.ag-spd-seg').forEach((seg) => syncSegmentedIndicator(seg, immediate));
+    }
+
+    function renderHeaderBasisOnly() {
+      const basisEl = headerEl?.querySelector('[data-spd-basis]');
+      if (!basisEl) return false;
+      const copy = getCopy();
+      const rateDesc = state.rateMode === 'e2e' ? copy.basisRateE2e : copy.basisRateStream;
+      const rateSampleN = state.rateMode === 'e2e' ? state.meta.e2eRateSamples : state.meta.streamingRateSamples;
+      const excludedBadge = state.meta.excludedNonLocalCount > 0
+        ? `<span class="ag-spd-basis-pill" data-spd-excluded-badge="true">${escHtml(formatTemplate(copy.excludedBadge, { n: state.meta.excludedNonLocalCount }))}</span>`
+        : '';
+      const dedupedBadge = state.meta.dedupedCount > 0
+        ? `<span class="ag-spd-basis-pill" data-spd-deduped-badge="true">${escHtml(formatTemplate(copy.dedupedBadge, { n: state.meta.dedupedCount }))}</span>`
+        : '';
+      const burstBadge = state.meta.burstExcludedCount > 0
+        ? `<span class="ag-spd-basis-pill" data-spd-burst-badge="true">${escHtml(formatTemplate(copy.burstExcludedBadge, { n: state.meta.burstExcludedCount }))}</span>`
+        : '';
+      const missingBadge = state.meta.missingSpeedSamples > 0
+        ? `<span class="ag-spd-basis-pill">${escHtml(copy.basisMissing)} <strong class="ag-spd-mono">${state.meta.missingSpeedSamples}</strong></span>`
+        : '';
+      basisEl.innerHTML = `
+          <span class="ag-spd-tag ag-spd-tag-measured" data-spd-local-only="true">${escHtml(copy.localOnlyBadge)}</span>
+          <span class="ag-spd-basis-pill" data-spd-local-source="true">${escHtml(copy.localSourceLabel)} <strong class="ag-spd-mono">${escHtml(copy.localDesktop)} ${state.meta.filteredDesktopCount} · ${escHtml(copy.localCli)} ${state.meta.filteredCliCount}</strong></span>
+          <span class="ag-spd-basis-pill" data-spd-effective-range="true">${escHtml(copy.dateRangeLabel)} <strong class="ag-spd-mono">${escHtml(state.meta.effectiveStartDate || '—')} → ${escHtml(state.meta.effectiveEndDate || '—')}</strong></span>
+          <span class="ag-spd-basis-pill">${escHtml(copy.basisSamples)} <strong class="ag-spd-mono">${state.meta.validSpeedSamples}</strong> / ${state.meta.filteredRecords}</span>
+          <span class="ag-spd-basis-pill">${escHtml(rateDesc)} <strong class="ag-spd-mono">${rateSampleN}</strong> · ${escHtml(copy.heroTtftN)} <strong class="ag-spd-mono">${state.meta.ttftMeasuredSamples}</strong></span>
+          ${dedupedBadge}
+          ${excludedBadge}
+          ${burstBadge}
+          ${missingBadge}
+      `;
+      return true;
+    }
+
+    function applyDateTrackTransforms(sIdx, eIdx, maxIdx, trackWidthOverride = null) {
+      const railEl = dateBarEl?.querySelector('.ag-spd-date-rail');
+      const fillEl = dateBarEl?.querySelector('[data-spd-date-fill]');
+      const hStart = dateBarEl?.querySelector('[data-spd-date-handle="start"]');
+      const hEnd = dateBarEl?.querySelector('[data-spd-date-handle="end"]');
+      const sFrac = maxIdx > 0 ? Math.max(0, Math.min(1, sIdx / maxIdx)) : 0;
+      const eFrac = maxIdx > 0 ? Math.max(0, Math.min(1, eIdx / maxIdx)) : 1;
+      const spanFrac = Math.max(0, eFrac - sFrac);
+      const railW = Number.isFinite(trackWidthOverride) && trackWidthOverride > 0
+        ? trackWidthOverride
+        : Number(railEl?.clientWidth || railEl?.getBoundingClientRect?.()?.width || 0);
+
+      if (fillEl) {
+        fillEl.style.transform = `translate3d(${(sFrac * 100).toFixed(3)}%, 0, 0) scaleX(${spanFrac.toFixed(5)})`;
+      }
+      if (railW > 0) {
+        if (hStart) {
+          hStart.style.left = '0px';
+          hStart.style.transform = `translate3d(${(sFrac * railW - 7).toFixed(2)}px, 0, 0)`;
+        }
+        if (hEnd) {
+          hEnd.style.left = '0px';
+          hEnd.style.transform = `translate3d(${(eFrac * railW - 7).toFixed(2)}px, 0, 0)`;
+        }
+      } else {
+        // 无布局宽度环境（轻量 Mock DOM）回退百分比定位，不影响实机 GPU 合成
+        if (hStart) hStart.style.left = `${(sFrac * 100).toFixed(2)}%`;
+        if (hEnd) hEnd.style.left = `${(eFrac * 100).toFixed(2)}%`;
+      }
+    }
+
+    function renderDateBarValuesOnly(idxOverride = null, trackWidthOverride = null) {
       const axisDays = getDateAxisDays();
       const maxIdx = Math.max(0, axisDays.length - 1);
-      const effS = state.meta.effectiveStartDate || axisDays[0];
-      const effE = state.meta.effectiveEndDate || axisDays[maxIdx];
-      let sIdx = axisDays.indexOf(effS);
-      if (sIdx < 0) sIdx = 0;
-      let eIdx = axisDays.indexOf(effE);
-      if (eIdx < 0) eIdx = maxIdx;
-      if (sIdx > eIdx) { const t = sIdx; sIdx = eIdx; eIdx = t; }
-      const sPct = maxIdx > 0 ? (sIdx / maxIdx) * 100 : 0;
-      const ePct = maxIdx > 0 ? (eIdx / maxIdx) * 100 : 100;
+      let sIdx;
+      let eIdx;
+      let effS;
+      let effE;
+      if (idxOverride) {
+        sIdx = Math.max(0, Math.min(maxIdx, idxOverride.start));
+        eIdx = Math.max(0, Math.min(maxIdx, idxOverride.end));
+        if (sIdx > eIdx) { const t = sIdx; sIdx = eIdx; eIdx = t; }
+        effS = axisDays[sIdx] || axisDays[0];
+        effE = axisDays[eIdx] || axisDays[maxIdx];
+      } else {
+        effS = state.meta.effectiveStartDate || axisDays[0];
+        effE = state.meta.effectiveEndDate || axisDays[maxIdx];
+        sIdx = axisDays.indexOf(effS);
+        if (sIdx < 0) sIdx = 0;
+        eIdx = axisDays.indexOf(effE);
+        if (eIdx < 0) eIdx = maxIdx;
+        if (sIdx > eIdx) { const t = sIdx; sIdx = eIdx; eIdx = t; }
+      }
 
-      const fillEl = dateBarEl?.querySelector('[data-spd-date-fill]');
+      applyDateTrackTransforms(sIdx, eIdx, maxIdx, trackWidthOverride);
+
       const hStart = dateBarEl?.querySelector('[data-spd-date-handle="start"]');
       const hEnd = dateBarEl?.querySelector('[data-spd-date-handle="end"]');
       const inpS = dateBarEl?.querySelector('[data-spd-date-input="start"]');
       const inpE = dateBarEl?.querySelector('[data-spd-date-input="end"]');
       const readoutEl = dateBarEl?.querySelector('[data-spd-date-readout]');
 
-      if (fillEl) {
-        fillEl.style.left = `${sPct.toFixed(2)}%`;
-        fillEl.style.width = `${Math.max(0, ePct - sPct).toFixed(2)}%`;
-      }
       if (hStart) {
-        hStart.style.left = `${sPct.toFixed(2)}%`;
         hStart.setAttribute('aria-valuenow', String(sIdx));
-        hStart.setAttribute('aria-valuetext', axisDays[sIdx] || effS);
+        hStart.setAttribute('aria-valuetext', effS);
       }
       if (hEnd) {
-        hEnd.style.left = `${ePct.toFixed(2)}%`;
         hEnd.setAttribute('aria-valuenow', String(eIdx));
-        hEnd.setAttribute('aria-valuetext', axisDays[eIdx] || effE);
+        hEnd.setAttribute('aria-valuetext', effE);
       }
-      if (inpS) inpS.value = effS;
-      if (inpE) inpE.value = effE;
+      if (inpS && inpS.value !== effS) inpS.value = effS;
+      if (inpE && inpE.value !== effE) inpE.value = effE;
       if (readoutEl) readoutEl.textContent = `${effS} → ${effE}`;
+      const headerRangeEl = headerEl?.querySelector('[data-spd-effective-range] strong');
+      if (headerRangeEl) headerRangeEl.textContent = `${effS} → ${effE}`;
     }
 
     function renderDateBar() {
@@ -4938,15 +5224,13 @@
         <div class="ag-spd-date-slider-wrap">
           <div class="ag-spd-date-track" data-spd-date-track="true" aria-label="${escHtml(copy.dateSliderAria)}">
             <div class="ag-spd-date-rail">
-              <div class="ag-spd-date-fill" data-spd-date-fill="true" style="left:${sPct.toFixed(2)}%; width:${Math.max(0, ePct - sPct).toFixed(2)}%;"></div>
+              <div class="ag-spd-date-fill" data-spd-date-fill="true" style="transform:translate3d(${sPct.toFixed(3)}%, 0, 0) scaleX(${(Math.max(0, ePct - sPct) / 100).toFixed(5)});"></div>
               <div class="ag-spd-date-thumb" data-spd-date-handle="start" role="slider" tabindex="0"
                 aria-label="${escHtml(copy.dateHandleStart)}"
-                aria-valuemin="0" aria-valuemax="${maxIdx}" aria-valuenow="${sIdx}" aria-valuetext="${escHtml(effS)}"
-                style="left:${sPct.toFixed(2)}%;"></div>
+                aria-valuemin="0" aria-valuemax="${maxIdx}" aria-valuenow="${sIdx}" aria-valuetext="${escHtml(effS)}"></div>
               <div class="ag-spd-date-thumb" data-spd-date-handle="end" role="slider" tabindex="0"
                 aria-label="${escHtml(copy.dateHandleEnd)}"
-                aria-valuemin="0" aria-valuemax="${maxIdx}" aria-valuenow="${eIdx}" aria-valuetext="${escHtml(effE)}"
-                style="left:${ePct.toFixed(2)}%;"></div>
+                aria-valuemin="0" aria-valuemax="${maxIdx}" aria-valuenow="${eIdx}" aria-valuetext="${escHtml(effE)}"></div>
             </div>
           </div>
           <div class="ag-spd-date-axis ag-spd-mono">
@@ -4957,7 +5241,10 @@
         </div>
       `;
 
+      applyDateTrackTransforms(sIdx, eIdx, maxIdx);
+
       const trackEl = dateBarEl.querySelector('[data-spd-date-track]');
+      const railEl = dateBarEl.querySelector('.ag-spd-date-rail');
       const fillEl = dateBarEl.querySelector('[data-spd-date-fill]');
       const hStart = dateBarEl.querySelector('[data-spd-date-handle="start"]');
       const hEnd = dateBarEl.querySelector('[data-spd-date-handle="end"]');
@@ -4970,9 +5257,30 @@
       let dragOrigStart = sIdx;
       let dragOrigEnd = eIdx;
       let dragMoved = false;
+      let dragPointerId = null;
+      let dragCaptureEl = null;
+      let cachedTrackRect = null;
+      let dragRafId = null;
+      let pendingVisualDirty = false;
+      let lastNotifiedPairKey = `${sIdx}:${eIdx}`;
 
-      const clientXToIdx = (clientX) => {
-        const rect = trackEl.getBoundingClientRect ? trackEl.getBoundingClientRect() : { left: 0, width: 400 };
+      const rafFn = (cb) => (win && typeof win.requestAnimationFrame === 'function' ? win.requestAnimationFrame(cb) : setTimeout(cb, 16));
+      const cafFn = (id) => {
+        if (id === null || id === undefined) return;
+        if (win && typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(id);
+        else clearTimeout(id);
+      };
+
+      const cancelDragRaf = () => {
+        if (dragRafId !== null) {
+          cafFn(dragRafId);
+          dragRafId = null;
+        }
+        pendingVisualDirty = false;
+      };
+
+      const clientXToIdx = (clientX, rectOverride = null) => {
+        const rect = rectOverride || cachedTrackRect || (trackEl.getBoundingClientRect ? trackEl.getBoundingClientRect() : { left: 0, width: 400 });
         const w = rect.width > 0 ? rect.width : 400;
         const ratio = Math.max(0, Math.min(1, (Number(clientX || 0) - rect.left) / w));
         return Math.round(ratio * maxIdx);
@@ -4992,76 +5300,138 @@
         );
       };
 
+      const flushDragVisualFrame = () => {
+        dragRafId = null;
+        if (!dateDragging || !pendingVisualDirty) return;
+        pendingVisualDirty = false;
+        const railW = cachedTrackRect?.width > 0 ? cachedTrackRect.width : null;
+        // 拖动期间仅通过 GPU transform 更新手柄与填充条以及日期标签，避免触发全页重排重绘
+        renderDateBarValuesOnly({ start: dragCurStart, end: dragCurEnd }, railW);
+        const pairKey = `${dragCurStart}:${dragCurEnd}`;
+        if (pairKey !== lastNotifiedPairKey) {
+          lastNotifiedPairKey = pairKey;
+          const startYmd = axisDays[dragCurStart] || effS;
+          const endYmd = axisDays[dragCurEnd] || effE;
+          if (onDatePreview) {
+            try {
+              onDatePreview({
+                dateRange: 'custom',
+                customStart: startYmd,
+                customEnd: endYmd,
+                effectiveStartDate: startYmd,
+                effectiveEndDate: endYmd
+              });
+            } catch { }
+          }
+        }
+      };
+
+      const scheduleDragVisualFrame = () => {
+        pendingVisualDirty = true;
+        if (dragRafId === null) {
+          dragRafId = rafFn(flushDragVisualFrame);
+        }
+      };
+
       let dragWinBound = false;
       const unbindDateWin = () => {
+        cancelDragRaf();
+        if (dragCaptureEl && dragPointerId !== null) {
+          try { dragCaptureEl.releasePointerCapture?.(dragPointerId); } catch { }
+        }
+        dragCaptureEl = null;
+        dragPointerId = null;
+        cachedTrackRect = null;
         if (!dragWinBound) return;
         dragWinBound = false;
         win?.removeEventListener?.('pointermove', onMove, true);
         win?.removeEventListener?.('pointerup', onUp, true);
         win?.removeEventListener?.('pointercancel', onUp, true);
-        win?.removeEventListener?.('mousemove', onMove, true);
-        win?.removeEventListener?.('mouseup', onUp, true);
-        activeGlobalListeners = Math.max(0, activeGlobalListeners - 5);
+        activeGlobalListeners = Math.max(0, activeGlobalListeners - 3);
       };
 
-      const beginDrag = (mode, clientX, e) => {
+      const beginDrag = (mode, clientX, e, captureTarget) => {
         if (maxIdx <= 0 || dateDragging) return;
+        if (e?.button !== undefined && e.button !== 0) return;
         e?.preventDefault?.();
         dragMode = mode;
         dateDragging = true;
         dragMoved = false;
         rootEl.classList.add('is-dragging');
+        cachedTrackRect = railEl?.getBoundingClientRect?.() || trackEl.getBoundingClientRect?.() || { left: 0, width: 400 };
+        if (e?.pointerId !== undefined && captureTarget && typeof captureTarget.setPointerCapture === 'function') {
+          try {
+            captureTarget.setPointerCapture(e.pointerId);
+            dragCaptureEl = captureTarget;
+            dragPointerId = e.pointerId;
+          } catch { }
+        }
         const curEffS = state.meta.effectiveStartDate || axisDays[0];
         const curEffE = state.meta.effectiveEndDate || axisDays[maxIdx];
         dragOrigStart = Math.max(0, axisDays.indexOf(curEffS));
         dragOrigEnd = axisDays.indexOf(curEffE) >= 0 ? axisDays.indexOf(curEffE) : maxIdx;
         dragCurStart = dragOrigStart;
         dragCurEnd = dragOrigEnd;
-        dragAnchorIdx = clientXToIdx(clientX);
+        lastNotifiedPairKey = `${dragCurStart}:${dragCurEnd}`;
+        dragAnchorIdx = clientXToIdx(clientX, cachedTrackRect);
         if (!dragWinBound) {
           dragWinBound = true;
           win?.addEventListener?.('pointermove', onMove, true);
           win?.addEventListener?.('pointerup', onUp, true);
           win?.addEventListener?.('pointercancel', onUp, true);
-          win?.addEventListener?.('mousemove', onMove, true);
-          win?.addEventListener?.('mouseup', onUp, true);
-          activeGlobalListeners += 5;
+          activeGlobalListeners += 3;
         }
       };
 
       const onMove = (e) => {
         if (!dateDragging || !dragMode) return;
+        if (dragPointerId !== null && e?.pointerId !== undefined && e.pointerId !== dragPointerId) return;
+        e?.preventDefault?.();
         dragMoved = true;
-        const idx = clientXToIdx(e.clientX);
+        const idx = clientXToIdx(e.clientX, cachedTrackRect);
+        let nextS = dragCurStart;
+        let nextE = dragCurEnd;
         if (dragMode === 'start') {
-          applyIdxPair(Math.min(idx, dragCurEnd), dragCurEnd, true);
+          nextS = Math.max(0, Math.min(idx, dragCurEnd));
         } else if (dragMode === 'end') {
-          applyIdxPair(dragCurStart, Math.max(idx, dragCurStart), true);
+          nextE = Math.min(maxIdx, Math.max(idx, dragCurStart));
         } else if (dragMode === 'range') {
           const span = dragOrigEnd - dragOrigStart;
           const delta = idx - dragAnchorIdx;
-          const nextS = Math.max(0, Math.min(maxIdx - span, dragOrigStart + delta));
-          applyIdxPair(nextS, nextS + span, true);
+          nextS = Math.max(0, Math.min(maxIdx - span, dragOrigStart + delta));
+          nextE = nextS + span;
+        }
+        if (nextS !== dragCurStart || nextE !== dragCurEnd) {
+          dragCurStart = nextS;
+          dragCurEnd = nextE;
+          scheduleDragVisualFrame();
         }
       };
 
-      const onUp = () => {
+      const onUp = (e) => {
+        if (dragPointerId !== null && e?.pointerId !== undefined && e.pointerId !== dragPointerId) return;
+        const wasDragging = dateDragging;
+        const didMove = dragMoved;
+        const finalStart = dragCurStart;
+        const finalEnd = dragCurEnd;
         unbindDateWin();
-        if (!dateDragging) return;
+        if (!wasDragging) return;
         dateDragging = false;
         dragMode = null;
         rootEl.classList.remove('is-dragging');
-        if (dragMoved) {
-          applyIdxPair(dragCurStart, dragCurEnd, false);
+        if (didMove) {
+          // 松手后执行唯一一次完整统计重算与全视图更新
+          applyIdxPair(finalStart, finalEnd, false);
         }
       };
 
-      const onStartDown = (e) => { e.stopPropagation?.(); beginDrag('start', e.clientX, e); };
-      const onEndDown = (e) => { e.stopPropagation?.(); beginDrag('end', e.clientX, e); };
-      const onFillDown = (e) => { e.stopPropagation?.(); beginDrag('range', e.clientX, e); };
+      const onStartDown = (e) => { e.stopPropagation?.(); beginDrag('start', e.clientX, e, hStart); };
+      const onEndDown = (e) => { e.stopPropagation?.(); beginDrag('end', e.clientX, e, hEnd); };
+      const onFillDown = (e) => { e.stopPropagation?.(); beginDrag('range', e.clientX, e, fillEl); };
       const onTrackDown = (e) => {
         if (e.target === hStart || e.target === hEnd || e.target === fillEl) return;
-        const idx = clientXToIdx(e.clientX);
+        const rect = railEl?.getBoundingClientRect?.() || trackEl.getBoundingClientRect?.() || { left: 0, width: 400 };
+        const idx = clientXToIdx(e.clientX, rect);
         const curS = Math.max(0, axisDays.indexOf(state.meta.effectiveStartDate || axisDays[0]));
         const curE = axisDays.indexOf(state.meta.effectiveEndDate || axisDays[maxIdx]);
         const effCurE = curE >= 0 ? curE : maxIdx;
@@ -5103,9 +5473,7 @@
       const onEndKey = onThumbKeyDown('end');
 
       hStart.addEventListener('pointerdown', onStartDown);
-      hStart.addEventListener('mousedown', onStartDown);
       hEnd.addEventListener('pointerdown', onEndDown);
-      hEnd.addEventListener('mousedown', onEndDown);
       fillEl?.addEventListener('pointerdown', onFillDown);
       trackEl.addEventListener('pointerdown', onTrackDown);
       hStart.addEventListener('keydown', onStartKey);
@@ -5114,9 +5482,7 @@
       dateDragCleanup = () => {
         unbindDateWin();
         hStart.removeEventListener('pointerdown', onStartDown);
-        hStart.removeEventListener('mousedown', onStartDown);
         hEnd.removeEventListener('pointerdown', onEndDown);
-        hEnd.removeEventListener('mousedown', onEndDown);
         fillEl?.removeEventListener('pointerdown', onFillDown);
         trackEl.removeEventListener('pointerdown', onTrackDown);
         hStart.removeEventListener('keydown', onStartKey);
@@ -5303,7 +5669,7 @@
                   data-sample-text="${escHtml(`${copy.heroSpeedN} ${r.st.speedN} ${copy.heroSamplesUnit}`)}"
                   data-fill-pct="${speedPct.toFixed(1)}">
                   <div class="ag-spd-bar-grid"></div>
-                  ${r.speedVal !== null ? `<div class="ag-spd-bar-fill" style="width:${speedPct.toFixed(1)}%; background:${r.model.color};"></div>` : ''}
+                  ${r.speedVal !== null ? `<div class="ag-spd-bar-fill" style="transform:scaleX(${(speedPct / 100).toFixed(4)}); background:${r.model.color};"></div>` : ''}
                   <div class="ag-spd-bar-cursor"></div>
                 </div>
               </div>
@@ -5323,7 +5689,7 @@
                   data-sample-text="${escHtml(`${copy.heroTtftN} ${r.st.ttftN} ${copy.heroSamplesUnit}`)}"
                   data-fill-pct="${ttftPct.toFixed(1)}">
                   <div class="ag-spd-bar-grid"></div>
-                  ${r.ttftVal !== null ? `<div class="ag-spd-bar-fill" style="width:${Math.max(r.ttftVal === 0 ? 2 : 0, ttftPct).toFixed(1)}%; background:${r.model.color}; opacity:0.74;"></div>` : ''}
+                  ${r.ttftVal !== null ? `<div class="ag-spd-bar-fill" style="transform:scaleX(${(Math.max(r.ttftVal === 0 ? 2 : 0, ttftPct) / 100).toFixed(4)}); background:${r.model.color}; opacity:0.74;"></div>` : ''}
                   <div class="ag-spd-bar-cursor"></div>
                 </div>
               </div>
@@ -5404,14 +5770,24 @@
         g.views.forEach((vid) => viewItems.push({ value: vid, label: copy.views[vid] }));
       });
 
+      const LAB_ICON_SVG = '<svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h4"/><path d="M9 3v4.8L5.1 14.6A1.8 1.8 0 0 0 6.65 17h6.7a1.8 1.8 0 0 0 1.55-2.4L11 7.8V3"/><path d="M7.2 12.2h5.6"/></svg>';
+      const CTA_CARET_SVG = '<svg class="ag-spd-deep-cta-caret" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.25 6.25L8 10L11.75 6.25"/></svg>';
+
       deepShellEl.innerHTML = `
         <div class="ag-spd-deep-bar">
-          <div style="display:flex; align-items:center; gap:8px;">
-            <strong style="font-size:12px;">${escHtml(copy.deepDiveTitle)}</strong>
-            <span class="ag-spd-mono" style="font-size:10.5px; color:var(--spd-text-muted);">${ALL_VIEW_IDS.length} · ${escHtml(copy.views[state.view] || '')}</span>
+          <div class="ag-spd-deep-lead">
+            <span class="ag-spd-deep-icon" aria-hidden="true">${LAB_ICON_SVG}</span>
+            <div class="ag-spd-deep-copy">
+              <div class="ag-spd-deep-title-row">
+                <strong style="font-size:12.5px; color:var(--spd-text);">${escHtml(copy.deepDiveTitle)}</strong>
+                <span class="ag-spd-basis-pill ag-spd-mono">${ALL_VIEW_IDS.length} · ${escHtml(copy.views[state.view] || '')}</span>
+              </div>
+              <span class="ag-spd-deep-desc">${escHtml(copy.deepDiveDesc || '')}</span>
+            </div>
           </div>
-          <button type="button" class="ag-spd-btn" data-spd-act="toggle-deep-dive" aria-expanded="${state.deepDiveOpen ? 'true' : 'false'}">
-            ${escHtml(state.deepDiveOpen ? copy.deepDiveCollapse : copy.deepDiveExpand)}
+          <button type="button" class="ag-spd-btn ag-spd-btn-accent ag-spd-deep-cta" data-spd-act="toggle-deep-dive" aria-expanded="${state.deepDiveOpen ? 'true' : 'false'}">
+            <span>${escHtml(state.deepDiveOpen ? copy.deepDiveCollapse : copy.deepDiveExpand)}</span>
+            ${CTA_CARET_SVG}
           </button>
         </div>
         ${state.deepDiveOpen ? `
@@ -7505,9 +7881,11 @@
       if (!state.deepDiveOpen) {
         wsEl.innerHTML = '';
         wsEl.hidden = true;
+        deepCollapseEl?.setAttribute('data-open', 'false');
         return;
       }
       wsEl.hidden = false;
+      deepCollapseEl?.setAttribute('data-open', 'true');
       const v = state.view;
       if (v === 'quadrant') renderQuadrant();
       else if (v === 'beeswarm') renderBeeswarm();
@@ -7536,12 +7914,13 @@
       resolveEffectiveLayout();
       ensureValidRefs();
       renderHeader();
+      renderDeepDiveShell();
+      renderWorkspace();
       renderDateBar();
       renderDock();
       renderHeroOverview();
-      renderDeepDiveShell();
-      renderWorkspace();
       attachInteractiveBars();
+      syncAllSegmentedIndicators(true);
       if (state.libOpen) renderLibraryModal();
       if (opts.preservePicker && activePopoverType === 'picker' && activePopoverEl) {
         activePopoverEl.setAttribute('data-theme', state.theme);
@@ -7625,13 +8004,38 @@
 
     function setRateMode(mode) {
       if (mode !== 'streaming' && mode !== 'e2e') return;
+      if (state.rateMode === mode) return;
       state.rateMode = mode;
+      const seg = headerEl?.querySelector('[data-spd-rate-seg]');
+      if (seg) {
+        seg.querySelectorAll('.ag-spd-seg-btn').forEach((b) => {
+          b.classList.toggle('is-active', b.getAttribute('data-val') === mode);
+        });
+        syncSegmentedIndicator(seg, false);
+        renderHeaderBasisOnly();
+        renderHeroOverview();
+        if (state.deepDiveOpen) renderWorkspace();
+        attachInteractiveBars();
+        return;
+      }
       renderAll();
     }
 
     function setStatMode(mode) {
       if (!['p50', 'mean', 'p90', 'efficiency'].includes(mode)) return;
+      if (state.statMode === mode) return;
       state.statMode = mode;
+      const seg = headerEl?.querySelector('[data-spd-stat-seg]');
+      if (seg) {
+        seg.querySelectorAll('.ag-spd-seg-btn').forEach((b) => {
+          b.classList.toggle('is-active', b.getAttribute('data-val') === mode);
+        });
+        syncSegmentedIndicator(seg, false);
+        renderHeroOverview();
+        if (state.deepDiveOpen) renderWorkspace();
+        attachInteractiveBars();
+        return;
+      }
       renderAll();
     }
 
@@ -7821,6 +8225,8 @@
         renderDeepDiveShell();
         attachInteractiveBars();
       }
+      renderDateBarValuesOnly();
+      syncAllSegmentedIndicators(true);
     };
 
     const onKeyDown = (ev) => {
