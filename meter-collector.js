@@ -11556,6 +11556,7 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
     return null;
   };
   const speedRecords = [];
+  const missingSpeedRaw = [];
   for (let index = 0; index < finalCallsEntries.length; index++) {
     if (index > 0 && index % 500 === 0) await new Promise(resolve => setImmediate(resolve));
     const [ledgerKey, call] = finalCallsEntries[index];
@@ -11571,9 +11572,15 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
         c.durationSec = Number(c.ttftSec || 0) + Number(c.streamingSec);
       }
     }
-    if (!isValidSpeedSample(c)) continue;
+    if (!isValidSpeedSample(c)) {
+      missingSpeedRaw.push(c);
+      continue;
+    }
     speedRecords.push({
-      callId: c.callId,
+      callId: c.callId || null,
+      responseId: c.responseId || null,
+      cascadeId: c.cascadeId || null,
+      stepIndex: Number.isInteger(c.stepIndex) && c.stepIndex >= 0 ? c.stepIndex : null,
       source: c.source === 'cli' ? 'cli' : 'desktop',
       accountScopeKey: isValidAccountScopeKey(c.accountScopeKey) ? c.accountScopeKey : null,
       model: c.model,
@@ -11588,11 +11595,11 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
       thinkingTokens: Math.max(0, Number(c.thinkingTokens || 0) || 0),
       responseTokens: c.responseTokens != null ? Math.max(0, Number(c.responseTokens) || 0) : null,
       totalTokens: Number(c.totalTokens || 0) || ((Number(c.inputTokens || 0) || 0) + (Number(c.cacheReadTokens ?? c.cacheTokens ?? 0) || 0) + (Number(c.outputTokens || 0) || 0)),
-      ttftSec: c.ttftSec ?? null,
-      streamingSec: c.streamingSec ?? null,
-      durationSec: c.durationSec,
-      tps: c.tps ?? null,
-      streamingTps: c.streamingTps ?? null,
+      ttftSec: c.ttftSec ?? c.speedArchive?.ttftSec ?? null,
+      streamingSec: c.streamingSec ?? c.speedArchive?.streamingSec ?? null,
+      durationSec: c.durationSec ?? c.speedArchive?.durationSec ?? null,
+      tps: c.tps ?? c.speedArchive?.tps ?? null,
+      streamingTps: c.streamingTps ?? c.speedArchive?.streamingTps ?? null,
       origin: c.origin === 'speed-test' ? 'speed-test' : 'chat',
       status: c.status,
       isEstimated: Boolean(c.isEstimated),
@@ -11601,6 +11608,104 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
       timestamp: getCallSortTimestamp(c) || null
     });
   }
+
+  // 将缺少有效速度字段的本机账本请求去重后按（日期/来源/账号/模型）轻量聚合，供模型横向比较准确还原总请求数且不膨胀 IPC 载荷
+  const speedMissingCallBuckets = (() => {
+    const isSynthId = (id) => {
+      if (!id) return true;
+      const s = String(id).trim();
+      return !s || /#\d+$/.test(s) || /[\\/]/.test(s);
+    };
+    const seenIds = new Set();
+    const seenStepKeys = new Set();
+    const seenSynthStepKeys = new Set();
+    const seenContentSigs = new Set();
+    const seenSynthContentSigs = new Set();
+    const makeContentSig = (src, ts, outTok, inTok) => {
+      if (!ts || !(outTok > 0)) return null;
+      return `${src}|${Math.round(ts / 2000)}|${outTok}|${inTok}`;
+    };
+    const hasContentSig = (set, src, ts, outTok, inTok) => {
+      if (!ts || !(outTok > 0)) return false;
+      const b = Math.round(ts / 2000);
+      return set.has(`${src}|${b}|${outTok}|${inTok}`)
+        || set.has(`${src}|${b - 1}|${outTok}|${inTok}`)
+        || set.has(`${src}|${b + 1}|${outTok}|${inTok}`);
+    };
+    for (const r of speedRecords) {
+      if (r.callId) seenIds.add(String(r.callId).trim());
+      if (r.responseId) seenIds.add(String(r.responseId).trim());
+      const synth = isSynthId(r.callId);
+      if (r.cascadeId && r.stepIndex !== null) {
+        const sk = `${r.source}:${String(r.cascadeId).trim().toLowerCase()}#${r.stepIndex}`;
+        seenStepKeys.add(sk);
+        if (synth) seenSynthStepKeys.add(sk);
+      }
+      const sig = makeContentSig(r.source, r.timestamp, Math.max(0, Number(r.outputTokens || 0) || 0), Math.max(0, Number(r.inputTokens || 0) || 0));
+      if (sig) {
+        seenContentSigs.add(sig);
+        if (synth) seenSynthContentSigs.add(sig);
+      }
+    }
+    const buckets = new Map();
+    for (const c of missingSpeedRaw) {
+      if (!c || typeof c !== 'object') continue;
+      if (c.isDemo === true || c.demo === true || c.simulated === true || c.remote === true || c.imported === true || c.synced === true) continue;
+      const cid = c.callId ? String(c.callId).trim() : '';
+      const rid = c.responseId ? String(c.responseId).trim() : '';
+      const src = c.source === 'cli' ? 'cli' : 'desktop';
+      const cas = c.cascadeId ? String(c.cascadeId).trim().toLowerCase() : '';
+      const stIdx = Number.isInteger(c.stepIndex) && c.stepIndex >= 0 ? c.stepIndex : null;
+      const sk = (cas && stIdx !== null) ? `${src}:${cas}#${stIdx}` : '';
+      const ts = getCallSortTimestamp(c) || null;
+      const outTok = Math.max(0, Number(c.outputTokens || 0) || 0);
+      const inTok = Math.max(0, Number(c.inputTokens || 0) || 0);
+      if ((cid && seenIds.has(cid)) || (rid && seenIds.has(rid))) continue;
+      const synth = isSynthId(cid);
+      if (sk && (synth ? seenStepKeys.has(sk) : seenSynthStepKeys.has(sk))) continue;
+      if (hasContentSig(synth ? seenContentSigs : seenSynthContentSigs, src, ts, outTok, inTok)) continue;
+      if (cid) seenIds.add(cid);
+      if (rid) seenIds.add(rid);
+      if (sk) {
+        seenStepKeys.add(sk);
+        if (synth) seenSynthStepKeys.add(sk);
+      }
+      const sig = makeContentSig(src, ts, outTok, inTok);
+      if (sig) {
+        seenContentSigs.add(sig);
+        if (synth) seenSynthContentSigs.add(sig);
+      }
+      const dateStr = (typeof c.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.date.trim()))
+        ? c.date.trim()
+        : (ts ? formatLocalDateKey(new Date(ts)) : '');
+      const acct = isValidAccountScopeKey(c.accountScopeKey) ? c.accountScopeKey : 'unattributed';
+      const modelExactId = c.modelExactId || resolveStableModelId(c, livePlanStatus?.cascadeModelConfigs || []) || null;
+      const modelKey = c.modelKey || normalizeModelId(modelExactId || c.model || '') || null;
+      const model = c.model || null;
+      const modelLabel = c.modelLabel || c.model || null;
+      const requestedModel = c.requestedModel || null;
+      const effort = c.effort || null;
+      const bk = [dateStr, src, acct, model || '', modelKey || '', modelExactId || '', modelLabel || '', requestedModel || '', effort || ''].join('|');
+      let entry = buckets.get(bk);
+      if (!entry) {
+        entry = {
+          date: dateStr,
+          source: src,
+          accountScopeKey: acct,
+          model,
+          modelKey,
+          modelExactId,
+          modelLabel,
+          requestedModel,
+          effort,
+          count: 0
+        };
+        buckets.set(bk, entry);
+      }
+      entry.count += 1;
+    }
+    return Array.from(buckets.values());
+  })();
 
   const recentRequestLogs = (() => {
     const modelConfigs = Array.isArray(livePlanStatus?.cascadeModelConfigs) ? livePlanStatus.cascadeModelConfigs : [];
@@ -12262,6 +12367,7 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
     quotaUsageAccounting: 'raw_input_cache_output',
     recentModelUsage,
     speedRecords,
+    speedMissingCallBuckets,
     recentRequestLogs,
     crossSessionInsights,
     dynamicPricingCatalog: getDynamicPricingCatalog(),

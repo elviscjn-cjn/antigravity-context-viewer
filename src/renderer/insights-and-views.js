@@ -4532,6 +4532,11 @@
       : (Array.isArray(closureTokenData.speedRecords) && closureTokenData.speedRecords.length
         ? closureTokenData.speedRecords
         : (Array.isArray(rawPayload.speedRecords) ? rawPayload.speedRecords : []));
+    const speedMissingCallBuckets = Array.isArray(extRaw.speedMissingCallBuckets) && extRaw.speedMissingCallBuckets.length
+      ? extRaw.speedMissingCallBuckets
+      : (Array.isArray(closureTokenData.speedMissingCallBuckets) && closureTokenData.speedMissingCallBuckets.length
+        ? closureTokenData.speedMissingCallBuckets
+        : (Array.isArray(rawPayload.speedMissingCallBuckets) ? rawPayload.speedMissingCallBuckets : []));
     const rawSpeedCalls = Array.isArray(extRaw.samples) && extRaw.samples.length
       ? extRaw.samples
       : (Array.isArray(closureTokenData.samples) && closureTokenData.samples.length
@@ -4679,6 +4684,7 @@
       accountScopeApplied: accountScopedDaily ? accountScope : 'all',
       recentRequestLogs: recentLogs,
       speedRecords,
+      speedMissingCallBuckets,
       rawSpeedCalls,
       sessions,
       topTools,
@@ -6919,10 +6925,13 @@
           customEnd: customDateEnd,
           todayStr: ledger.todayStr
         };
+        const hasFullLedgerStreams = (Array.isArray(ledger.rawSpeedCalls) && ledger.rawSpeedCalls.length > 0)
+          || (Array.isArray(ledger.speedRecords) && ledger.speedRecords.length > 0);
         const compareRecords = {
           samples: ledger.rawSpeedCalls,
           speedRecords: ledger.speedRecords,
-          recentRequestLogs: ledger.recentRequestLogs
+          missingCallBuckets: ledger.speedMissingCallBuckets,
+          recentRequestLogs: hasFullLedgerStreams ? [] : ledger.recentRequestLogs
         };
         if (compareMod && typeof compareMod.mount === 'function') {
           if (!modelSpeedCompareHostEl) {

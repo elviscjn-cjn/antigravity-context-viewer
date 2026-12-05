@@ -1331,3 +1331,41 @@ test('16. 插件标准下拉样式对齐（零原生 select、复用 ag-ph-selec
   assert.equal(doc.body.querySelector('[data-spd-select-menu="true"]'), null, 'dispose 后浮层必须 100% 清理');
   assert.equal(dom.getWinListenerCount(), 0, 'dispose 后全局监听必须归零');
 });
+
+test('17. 真实 API callId 同步骤不误并、responseId 交叉去重、429 占位不污染 TTFT 及 missingCallBuckets 零差还原总请求数', () => {
+  const ts = Date.parse('2026-12-01T04:00:00Z');
+  const collected = speedCompareMod.collectSpeedLedgerRecords({
+    speedRecords: [
+      // 1) 同 cascadeId#stepIndex 下两条不同真实 API callId 的独立请求，绝不可误合并
+      { callId: 'realApiCallAAA', source: 'desktop', cascadeId: '11111111-2222-3333-4444-555555555555', stepIndex: 10, model: 'Gemini 4 Hydrogen (High)', effort: 'High', date: '2026-12-01', timestamp: ts, inputTokens: 1000, outputTokens: 800, durationSec: 8.0, ttftSec: 4.0, streamingSec: 4.0, tps: 100, streamingTps: 200, status: 'final' },
+      { callId: 'realApiCallBBB', source: 'desktop', cascadeId: '11111111-2222-3333-4444-555555555555', stepIndex: 10, model: 'Gemini 4 Hydrogen (High)', effort: 'High', date: '2026-12-01', timestamp: ts + 1000, inputTokens: 1000, outputTokens: 800, durationSec: 6.0, ttftSec: 2.0, streamingSec: 4.0, tps: 133.3, streamingTps: 300, status: 'final' },
+      // 2) callId 与另一条的 responseId 交叉匹配 -> 应合并为同一条而非重复计数
+      { callId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee#20', responseId: 'respCrossMatch999', source: 'desktop', cascadeId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', stepIndex: 20, model: 'Gemini 4 Hydrogen (High)', effort: 'High', date: '2026-12-01', timestamp: ts + 5000, inputTokens: 500, outputTokens: 400, durationSec: 5.0, ttftSec: 3.0, streamingSec: 2.0, tps: 80, streamingTps: 200, status: 'final' },
+      { callId: 'respCrossMatch999', source: 'desktop', cascadeId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', stepIndex: 20, model: 'Gemini 4 Hydrogen (High)', effort: 'High', date: '2026-12-01', timestamp: ts + 5000, inputTokens: 500, outputTokens: 400, durationSec: 5.0, ttftSec: 3.0, streamingSec: 2.0, tps: 80, streamingTps: 200, status: 'final' },
+      // 3) 429 额度耗尽失败占位（isEstimated=true, outputTokens=0, ttftSec=0）-> 不污染 TTFT 样本，仍计入 totalCalls 与 missingSpeedCount
+      { callId: '99999999-8888-7777-6666-555555555555#0', source: 'desktop', model: 'Gemini 4 Hydrogen (High)', effort: 'High', date: '2026-12-01', timestamp: ts + 9000, inputTokens: 0, outputTokens: 0, ttftSec: 0, isEstimated: true, status: 'final' }
+    ],
+    missingCallBuckets: [
+      { date: '2026-12-01', source: 'desktop', accountScopeKey: 'unattributed', model: 'Gemini 4 Hydrogen (High)', effort: 'High', count: 5 },
+      { date: '2026-11-01', source: 'desktop', accountScopeKey: 'unattributed', model: 'Gemini 4 Hydrogen (High)', effort: 'High', count: 7 }
+    ]
+  });
+
+  const pool = speedCompareMod.filterAndBuildModelPool(collected, {
+    dateRange: 'custom',
+    customStart: '2026-11-28',
+    customEnd: '2026-12-04',
+    source: 'all',
+    accountScope: 'all',
+    todayStr: '2026-12-05'
+  });
+  assert.equal(pool.models.length, 1);
+  const m = pool.models[0];
+  const st = speedCompareMod.computeModelStats(m, 'streaming');
+  assert.equal(m.totalCalls, 9, '3 条有效独立请求 + 1 条 429 占位 + 5 条窗口内缺速度桶 = 9');
+  assert.equal(m.missingSpeedCount, 6, '1 条 429 占位 + 5 条窗口内缺速度桶 = 6');
+  assert.equal(st.speedN, 3, '2 条不同真实 callId + 1 条交叉去重记录 = 3 个有效速度样本');
+  assert.equal(st.ttftN, 3, '429 占位 ttftSec=0 不得进入有效 TTFT 样本');
+  assert.equal(st.tps.p50, 200, '3 个流式样本 [200, 200, 300] 的中位数应为 200');
+  assert.equal(st.ttft.p50, 3.0, '3 个 TTFT 样本 [2.0, 3.0, 4.0] 的中位数应为 3.0');
+});
