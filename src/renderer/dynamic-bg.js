@@ -25,7 +25,10 @@
 
   const VALID_SCOPES = Object.freeze(['canvas', 'full']);
   const VALID_SPREADS = Object.freeze(['top', 'wide']);
+  const VALID_THINKING_MODES = Object.freeze(['first', 'every']);
   const VALID_STATES = Object.freeze(['entrance', 'typing', 'thinking', 'answering', 'done']);
+  const DYNAMIC_BG_LIVE_POLL_MS = 1200;
+  const DYNAMIC_BG_ENTRANCE_SETTLE_PAD_SEC = 1.05;
 
   const DYNAMIC_BG_BOUNDS = Object.freeze({
     dynamicBgIntensity: Object.freeze({ min: 0.4, max: 1.6, step: 0.05, decimals: 2 }),
@@ -42,6 +45,7 @@
     dynamicBgColorLogo: true,
     dynamicBgScope: 'canvas',
     dynamicBgSpread: 'top',
+    dynamicBgThinkingMode: 'first',
     dynamicBgAmbientTint: true,
     dynamicBgTranslucentBubbles: true,
     dynamicBgIntensity: 1.0,
@@ -70,9 +74,9 @@
       en: 'Enable dynamic optical background'
     }),
     'dynamicBg.enabled.desc': Object.freeze({
-      'zh-CN': '在深色主题下随开场、输入、深度思考与流式回答实时呈现液态光幕，关闭或浅色主题下自动停帧还原原生暗底',
-      'zh-TW': '在深色主題下隨開場、輸入、深度思考與串流回答即時呈現液態光幕，關閉或淺色主題下自動停幀還原原生暗底',
-      en: 'Render reactive liquid optics across welcome, typing, thinking and streaming states in dark theme, automatically pausing and restoring native surfaces when off or in light theme'
+      'zh-CN': '在深浅主题及跟随系统下随开场、输入、深度思考与流式回答实时呈现液态光幕，关闭后自动停帧还原原生界面',
+      'zh-TW': '在深淺主題及跟隨系統下隨開場、輸入、深度思考與串流回答即時呈現液態光幕，關閉後自動停幀還原原生介面',
+      en: 'Render reactive liquid optics across welcome, typing, thinking and streaming states in dark, light and system themes, automatically pausing and restoring native surfaces when off'
     }),
     'dynamicBg.colorLogo.title': Object.freeze({
       'zh-CN': '迎接界面彩色 Logo',
@@ -123,6 +127,61 @@
       'zh-CN': '宽屏环绕扩散',
       'zh-TW': '寬螢幕環繞擴散',
       en: 'Wide Immersion'
+    }),
+    'dynamicBg.thinkingMode.title': Object.freeze({
+      'zh-CN': '思考动画触发方式',
+      'zh-TW': '思考動畫觸發方式',
+      en: 'Thinking animation trigger'
+    }),
+    'dynamicBg.thinkingMode.desc': Object.freeze({
+      'zh-CN': '选择仅在每个会话首次思考时呈现光幕，或在每轮思考期间均呈现，切走再切回仍会无缝恢复进行中的思考画面',
+      'zh-TW': '選擇僅在每個工作階段首次思考時呈現光幕，或在每輪思考期間均呈現，切走再切回仍會無縫恢復進行中的思考畫面',
+      en: 'Choose whether aurora triggers only on the first thinking turn per session or on every thinking turn, seamlessly restoring when switching back mid-turn'
+    }),
+    'dynamicBg.thinkingMode.first': Object.freeze({
+      'zh-CN': '仅每个会话首次思考',
+      'zh-TW': '僅每個工作階段首次思考',
+      en: 'First Thinking Per Session'
+    }),
+    'dynamicBg.thinkingMode.every': Object.freeze({
+      'zh-CN': '每次思考',
+      'zh-TW': '每次思考',
+      en: 'Every Thinking Turn'
+    }),
+    'dynamicBg.preview.title': Object.freeze({
+      'zh-CN': '实时效果预览',
+      'zh-TW': '即時效果預覽',
+      en: 'Live Optical Preview'
+    }),
+    'dynamicBg.preview.entrance': Object.freeze({
+      'zh-CN': '开场点阵',
+      'zh-TW': '開場點陣',
+      en: 'Opening Dots'
+    }),
+    'dynamicBg.preview.thinking': Object.freeze({
+      'zh-CN': '思考',
+      'zh-TW': '思考',
+      en: 'Thinking'
+    }),
+    'dynamicBg.preview.answering': Object.freeze({
+      'zh-CN': '流式回答',
+      'zh-TW': '串流回答',
+      en: 'Streaming'
+    }),
+    'dynamicBg.preview.themeAuto': Object.freeze({
+      'zh-CN': '跟随主题',
+      'zh-TW': '跟隨主題',
+      en: 'Auto Theme'
+    }),
+    'dynamicBg.preview.themeDark': Object.freeze({
+      'zh-CN': '深色',
+      'zh-TW': '深色',
+      en: 'Dark'
+    }),
+    'dynamicBg.preview.themeLight': Object.freeze({
+      'zh-CN': '浅色',
+      'zh-TW': '淺色',
+      en: 'Light'
     }),
     'dynamicBg.ambientTint.title': Object.freeze({
       'zh-CN': '环境玻璃染色',
@@ -274,6 +333,7 @@
       dynamicBgColorLogo: typeof src.dynamicBgColorLogo === 'boolean' ? src.dynamicBgColorLogo : DYNAMIC_BG_DEFAULTS.dynamicBgColorLogo,
       dynamicBgScope: VALID_SCOPES.includes(src.dynamicBgScope) ? src.dynamicBgScope : DYNAMIC_BG_DEFAULTS.dynamicBgScope,
       dynamicBgSpread: VALID_SPREADS.includes(src.dynamicBgSpread) ? src.dynamicBgSpread : DYNAMIC_BG_DEFAULTS.dynamicBgSpread,
+      dynamicBgThinkingMode: VALID_THINKING_MODES.includes(src.dynamicBgThinkingMode) ? src.dynamicBgThinkingMode : DYNAMIC_BG_DEFAULTS.dynamicBgThinkingMode,
       dynamicBgAmbientTint: typeof src.dynamicBgAmbientTint === 'boolean' ? src.dynamicBgAmbientTint : DYNAMIC_BG_DEFAULTS.dynamicBgAmbientTint,
       dynamicBgTranslucentBubbles: typeof src.dynamicBgTranslucentBubbles === 'boolean' ? src.dynamicBgTranslucentBubbles : DYNAMIC_BG_DEFAULTS.dynamicBgTranslucentBubbles,
       dynamicBgIntensity: clampNum(src.dynamicBgIntensity, DYNAMIC_BG_BOUNDS.dynamicBgIntensity.min, DYNAMIC_BG_BOUNDS.dynamicBgIntensity.max, DYNAMIC_BG_DEFAULTS.dynamicBgIntensity, DYNAMIC_BG_BOUNDS.dynamicBgIntensity.decimals),
@@ -331,8 +391,10 @@
     uniform float u_dotDuration;
     uniform float u_wideMode;
     uniform vec3  u_baseColor;
+    uniform vec3  u_lightBaseColor;
+    uniform float u_isLight;
 
-    // Interleaved Gradient Noise (IGN) 消除深色色带断层
+    // Interleaved Gradient Noise (IGN) 消除深浅色渐变色带断层
     float ign(vec2 p) {
       vec3 magic = vec3(0.06711056, 0.00583715, 52.9829189);
       return fract(magic.z * fract(dot(p, magic.xy)));
@@ -390,12 +452,26 @@
       else               return mix(cMagenta, cBlue,    smoothstep(0.75, 1.00, p));
     }
 
+    // 浅色低饱和四色水彩相位波（冰天蓝 -> 薄荷青 -> 奶油琥珀 -> 樱花粉紫）
+    vec3 google4ColorLight(float phase) {
+      float p = fract(phase);
+      vec3 cBlue    = vec3(0.665, 0.830, 1.000);
+      vec3 cMint    = vec3(0.625, 0.945, 0.825);
+      vec3 cAmber   = vec3(1.000, 0.915, 0.655);
+      vec3 cBlossom = vec3(0.968, 0.735, 0.905);
+      if (p < 0.25)      return mix(cBlue,    cMint,    smoothstep(0.00, 0.25, p));
+      else if (p < 0.50) return mix(cMint,    cAmber,   smoothstep(0.25, 0.50, p));
+      else if (p < 0.75) return mix(cAmber,   cBlossom, smoothstep(0.50, 0.75, p));
+      else               return mix(cBlossom, cBlue,    smoothstep(0.75, 1.00, p));
+    }
+
     void main() {
       vec2 uv = gl_FragCoord.xy / u_res;
       float aspect = u_res.x / max(u_res.y, 1.0);
-      vec3 col = u_baseColor;
+      vec3 colDark = u_baseColor;
+      vec3 colLight = u_lightBaseColor;
 
-      // 1. ENTRANCE: 底部半球点阵脉冲在 dotDuration 内平滑融化为黑蓝渐变待机态
+      // 1. ENTRANCE: 底部半球点阵脉冲在 dotDuration 内平滑融化为黑蓝 / 珍珠白冰蓝渐变待机态
       if (u_wEntrance > 0.001) {
         float et = max(u_entranceT, 0.0);
         float dur = max(u_dotDuration, 0.8);
@@ -409,16 +485,8 @@
         float expand = smoothstep(0.0, 0.55, n);
         float rad = mix(0.24, 0.86, expand);
         float dome = exp(-pow(dist / max(rad, 0.16), 1.85) * 2.15);
-        float topKeepDark = 1.0 - smoothstep(0.54, 0.90, uv.y);
-        float energy = dome * topKeepDark;
-
-        vec3 cEmber   = mix(vec3(0.95, 0.36, 0.19), vec3(0.76, 0.22, 0.10), dist);
-        vec3 cMagenta = mix(vec3(0.86, 0.25, 0.58), vec3(0.64, 0.18, 0.62), uv.x);
-        vec3 cIndigo  = mix(vec3(0.30, 0.40, 0.96), vec3(0.13, 0.23, 0.72), dist);
-
-        float tMag = smoothstep(0.12, 0.34, n);
-        float tInd = smoothstep(0.36, 0.68, n);
-        vec3 waveCol = mix(mix(cEmber, cMagenta, tMag), cIndigo, tInd);
+        float topKeepClean = 1.0 - smoothstep(0.54, 0.90, uv.y);
+        float energy = dome * topKeepClean;
 
         float surgeBoost = 1.0 + 0.36 * sin(clamp(n / 0.62, 0.0, 1.0) * 3.14159);
         float dotIn = smoothstep(0.0, 0.12, n);
@@ -434,9 +502,6 @@
         float edgeBlur = mix(1.45, 0.45, dotOut) * u_dpr;
         float dotMask = 1.0 - smoothstep(dotR - edgeBlur, dotR + edgeBlur, length(cell));
 
-        vec3 softDome = waveCol * energy * 0.36 * surgeBoost * burstSoftFade;
-        vec3 dots = mix(waveCol, vec3(0.92, 0.95, 1.0), 0.30) * pow(energy, 0.78) * dotMask * u_dotGlow * 0.60 * surgeBoost * dotIn * dotOut;
-
         float steadyIn = smoothstep(0.46, 1.06, n);
         float driftX = 0.035 * sin(u_time * 0.35);
         float driftY = 0.012 * cos(u_time * 0.28);
@@ -449,28 +514,75 @@
 
         float bottomWash = pow(1.0 - smoothstep(0.0, 0.44, uv.y), 2.25) * 0.34;
         float gradField = clamp(glowMain * 0.84 + glowSub * 0.44 + bottomWash, 0.0, 1.0);
-
-        vec3 cAbyss    = vec3(0.039, 0.071, 0.205);
-        vec3 cNavy     = vec3(0.078, 0.153, 0.415);
-        vec3 cSapphire = vec3(0.145, 0.270, 0.655);
-        vec3 steadyCol = mix(cAbyss, cNavy, smoothstep(0.08, 0.60, gradField));
-        steadyCol = mix(steadyCol, cSapphire, smoothstep(0.50, 0.98, gradField) * 0.70);
         float steadyBreath = 0.94 + 0.06 * sin(u_time * 0.85);
 
-        vec3 blackBlueLayer = steadyCol * gradField * 0.86 * steadyBreath * steadyIn;
+        // 深色开场（100% 保持原深色效果不变）
+        if (u_isLight < 0.999) {
+          vec3 cEmber   = mix(vec3(0.95, 0.36, 0.19), vec3(0.76, 0.22, 0.10), dist);
+          vec3 cMagenta = mix(vec3(0.86, 0.25, 0.58), vec3(0.64, 0.18, 0.62), uv.x);
+          vec3 cIndigo  = mix(vec3(0.30, 0.40, 0.96), vec3(0.13, 0.23, 0.72), dist);
 
-        col += (softDome + dots + blackBlueLayer) * u_wEntrance * u_intensity;
+          float tMag = smoothstep(0.12, 0.34, n);
+          float tInd = smoothstep(0.36, 0.68, n);
+          vec3 waveCol = mix(mix(cEmber, cMagenta, tMag), cIndigo, tInd);
+
+          vec3 softDome = waveCol * energy * 0.36 * surgeBoost * burstSoftFade;
+          vec3 dots = mix(waveCol, vec3(0.92, 0.95, 1.0), 0.30) * pow(energy, 0.78) * dotMask * u_dotGlow * 0.60 * surgeBoost * dotIn * dotOut;
+
+          vec3 cAbyss    = vec3(0.039, 0.071, 0.205);
+          vec3 cNavy     = vec3(0.078, 0.153, 0.415);
+          vec3 cSapphire = vec3(0.145, 0.270, 0.655);
+          vec3 steadyCol = mix(cAbyss, cNavy, smoothstep(0.08, 0.60, gradField));
+          steadyCol = mix(steadyCol, cSapphire, smoothstep(0.50, 0.98, gradField) * 0.70);
+
+          vec3 blackBlueLayer = steadyCol * gradField * 0.86 * steadyBreath * steadyIn;
+          colDark += (softDome + dots + blackBlueLayer) * u_wEntrance * u_intensity;
+        }
+
+        // 浅色开场（青柠黄 -> 翡翠薄荷绿 -> 碧青点阵脉冲，约 2s 融入珍珠白与冰蓝）
+        if (u_isLight > 0.001) {
+          vec3 cLime = mix(vec3(0.83, 0.96, 0.44), vec3(0.66, 0.93, 0.50), dist);
+          vec3 cMint = mix(vec3(0.22, 0.85, 0.54), vec3(0.38, 0.91, 0.68), uv.x);
+          vec3 cSky  = mix(vec3(0.45, 0.76, 1.00), vec3(0.68, 0.86, 1.00), dist);
+
+          float tMint = smoothstep(0.05, 0.28, n);
+          float tSky  = smoothstep(0.42, 0.78, n);
+          vec3 burstCol = mix(mix(cLime, cMint, tMint), cSky, tSky);
+          burstCol = mix(burstCol, vec3(0.80, 0.95, 0.44), smoothstep(0.18, 0.62, dist) * (1.0 - tSky) * 0.58);
+
+          float washAmt = clamp(energy * 0.62 * surgeBoost * burstSoftFade * u_wEntrance * u_intensity, 0.0, 0.84);
+          colLight = mix(colLight, burstCol, washAmt);
+
+          vec3 dotTint = mix(burstCol * 0.90, vec3(0.98, 1.00, 0.96), smoothstep(0.26, 0.76, energy));
+          float dotAmt = clamp(pow(energy, 0.72) * dotMask * u_dotGlow * 0.72 * surgeBoost * dotIn * dotOut * u_wEntrance * u_intensity, 0.0, 0.90);
+          colLight = mix(colLight, dotTint, dotAmt);
+
+          vec3 cIce   = vec3(0.918, 0.958, 1.000);
+          vec3 cBaby  = vec3(0.788, 0.892, 1.000);
+          vec3 cAzure = vec3(0.670, 0.822, 1.000);
+          vec3 steadyLight = mix(cIce, cBaby, smoothstep(0.08, 0.60, gradField));
+          steadyLight = mix(steadyLight, cAzure, smoothstep(0.50, 0.98, gradField) * 0.76);
+
+          float steadyAmt = clamp(gradField * 0.88 * steadyBreath * steadyIn * u_wEntrance * u_intensity, 0.0, 0.92);
+          colLight = mix(colLight, steadyLight, steadyAmt);
+        }
       }
 
-      // 2. TYPING: 丝绒靛蓝呼吸光晕
+      // 2. TYPING: 丝绒靛蓝 / 清透冰天蓝呼吸光晕
       if (u_wTyping > 0.001) {
         vec2 p = uv - vec2(0.5, 0.12);
         p.x *= min(aspect * 0.50, 0.95);
         p.y *= 1.42;
         float halo = exp(-dot(p, p) * 5.0);
         float b = 0.90 + 0.10 * sin(u_time * 1.5);
-        vec3 tCol = mix(vec3(0.11, 0.20, 0.54), vec3(0.17, 0.30, 0.79), halo);
-        col += tCol * halo * 0.42 * b * u_wTyping * u_intensity;
+        if (u_isLight < 0.999) {
+          vec3 tCol = mix(vec3(0.11, 0.20, 0.54), vec3(0.17, 0.30, 0.79), halo);
+          colDark += tCol * halo * 0.42 * b * u_wTyping * u_intensity;
+        }
+        if (u_isLight > 0.001) {
+          vec3 tLight = mix(vec3(0.84, 0.92, 1.00), vec3(0.65, 0.82, 1.00), halo);
+          colLight = mix(colLight, tLight, clamp(halo * 0.78 * b * u_wTyping * u_intensity, 0.0, 0.85));
+        }
       }
 
       // 3. THINKING: 3 层 Simplex FBM 域扭曲液态极光 + 从左向右四色相位波
@@ -489,59 +601,93 @@
         float cutoffY = 1.0 - u_auroraDepth;
         float topDrape = smoothstep(cutoffY, 1.0, uv.y + (q.x - 0.5) * 0.14);
         float sideSoft = (1.0 - smoothstep(0.0, 0.42, uv.x) * smoothstep(0.0, 0.42, 1.0 - uv.x)) * smoothstep(cutoffY - 0.12, 0.92, uv.y) * 0.32;
-        // 底部柔和连续余晖：从顶到底贯穿主会话与输入框/状态行背后，避免中下部硬截断分层
-        float continuousWash = mix(0.18, 0.42, smoothstep(0.0, 0.85, uv.y)) * (0.72 + 0.28 * folds);
-        float restrained = clamp(max(topDrape + sideSoft, continuousWash), 0.0, 1.0);
-        float wide = clamp(max(smoothstep(max(cutoffY - 0.26, 0.02), 0.98, uv.y) * 0.88 + sideSoft * 0.65, continuousWash * 1.18), 0.0, 1.0);
-        float mask = mix(restrained, wide, u_wideMode);
-
         float phase = fract((t / 8.0) - uv.x * u_spatialLag + (q.y - 0.5) * 0.08);
-        vec3 c1 = google4Color(phase);
-        vec3 c2 = google4Color(phase + 0.12);
-        vec3 aurora = mix(c1, c2, folds * 0.5);
 
-        col += aurora * (0.28 + 0.50 * folds) * mask * 0.60 * u_wThinking * u_intensity;
+        if (u_isLight < 0.999) {
+          // 底部柔和连续余晖：保留已验证的深色效果
+          float continuousWash = mix(0.18, 0.42, smoothstep(0.0, 0.85, uv.y)) * (0.72 + 0.28 * folds);
+          float restrained = clamp(max(topDrape + sideSoft, continuousWash), 0.0, 1.0);
+          float wide = clamp(max(smoothstep(max(cutoffY - 0.26, 0.02), 0.98, uv.y) * 0.88 + sideSoft * 0.65, continuousWash * 1.18), 0.0, 1.0);
+          float mask = mix(restrained, wide, u_wideMode);
+          vec3 c1 = google4Color(phase);
+          vec3 c2 = google4Color(phase + 0.12);
+          vec3 aurora = mix(c1, c2, folds * 0.5);
+          colDark += aurora * (0.28 + 0.50 * folds) * mask * 0.60 * u_wThinking * u_intensity;
+        }
+        if (u_isLight > 0.001) {
+          float restrainedL = clamp(topDrape + sideSoft, 0.0, 1.0);
+          float wideL = clamp(smoothstep(max(cutoffY - 0.26, 0.02), 0.98, uv.y) * 0.88 + sideSoft * 0.65, 0.0, 1.0);
+          float maskL = mix(restrainedL, wideL, u_wideMode);
+          vec3 l1 = google4ColorLight(phase);
+          vec3 l2 = google4ColorLight(phase + 0.12);
+          vec3 auroraL = mix(l1, l2, folds * 0.52);
+          float washL = clamp((0.36 + 0.48 * folds) * maskL * 0.76 * u_wThinking * u_intensity, 0.0, 0.86);
+          colLight = mix(colLight, auroraL, washL);
+        }
       }
 
-      // 4. ANSWERING: 纯粹深海蓝 -> 宝蓝 -> 顶缘天蓝高光垂落光瀑（整幅连续衔接至底部输入框与状态行背后）
+      // 4. ANSWERING: 深海蓝宝蓝光瀑 / 浅色冰蓝天蓝冰青光瀑
       if (u_wAnswering > 0.001) {
         float t = u_time * u_speed;
         vec2 p = vec2(uv.x * 1.9, uv.y * 1.1 - t * 0.11);
         float wave = fbm3(p + vec2(t * 0.04, 0.0));
         float silk = smoothstep(0.18, 0.88, wave);
 
-        float topMask = mix(0.24, 1.0, smoothstep(0.0, 0.94, uv.y));
-        float wideMask = mix(0.34, 1.0, smoothstep(0.0, 0.86, uv.y));
-        float mask = mix(topMask, wideMask, u_wideMode);
-
-        vec3 deepBlue = vec3(0.051, 0.145, 0.431);
-        vec3 royal    = vec3(0.098, 0.314, 0.902);
-        vec3 skyCrest = vec3(0.361, 0.659, 1.000);
-
-        vec3 bCol = mix(deepBlue, royal, silk);
-        bCol = mix(bCol, skyCrest, pow(silk, 2.2) * smoothstep(0.72, 1.0, uv.y) * 0.65);
-
-        col += bCol * (0.34 + 0.48 * silk) * mask * 0.72 * u_wAnswering * u_intensity;
+        if (u_isLight < 0.999) {
+          float topMask = mix(0.24, 1.0, smoothstep(0.0, 0.94, uv.y));
+          float wideMask = mix(0.34, 1.0, smoothstep(0.0, 0.86, uv.y));
+          float mask = mix(topMask, wideMask, u_wideMode);
+          vec3 deepBlue = vec3(0.051, 0.145, 0.431);
+          vec3 royal    = vec3(0.098, 0.314, 0.902);
+          vec3 skyCrest = vec3(0.361, 0.659, 1.000);
+          vec3 bCol = mix(deepBlue, royal, silk);
+          bCol = mix(bCol, skyCrest, pow(silk, 2.2) * smoothstep(0.72, 1.0, uv.y) * 0.65);
+          colDark += bCol * (0.34 + 0.48 * silk) * mask * 0.72 * u_wAnswering * u_intensity;
+        }
+        if (u_isLight > 0.001) {
+          float topMaskL = smoothstep(0.42, 1.0, uv.y);
+          float wideMaskL = smoothstep(0.22, 1.0, uv.y);
+          float maskL = mix(topMaskL, wideMaskL, u_wideMode);
+          vec3 lIce  = vec3(0.840, 0.928, 1.000);
+          vec3 lSky  = vec3(0.665, 0.842, 1.000);
+          vec3 lAqua = vec3(0.680, 0.935, 0.985);
+          vec3 bColL = mix(lIce, lSky, silk);
+          bColL = mix(bColL, lAqua, pow(silk, 1.8) * smoothstep(0.65, 1.0, uv.y) * 0.58);
+          float washA = clamp((0.40 + 0.46 * silk) * maskL * 0.78 * u_wAnswering * u_intensity, 0.0, 0.86);
+          colLight = mix(colLight, bColL, washA);
+        }
       }
 
+      vec3 col = mix(colDark, colLight, u_isLight);
       float dither = (ign(gl_FragCoord.xy + fract(u_time) * 19.0) - 0.5) * (1.4 / 255.0);
       col = clamp(col + dither, 0.0, 1.0);
       gl_FragColor = vec4(col, 1.0);
     }
   `;
 
+  const DEFAULT_DARK_BASE_RGB = Object.freeze([20 / 255, 20 / 255, 21 / 255]);
+  const DEFAULT_LIGHT_BASE_RGB = Object.freeze([0.9882, 0.9882, 0.9922]);
+
   /**
-   * 同步计算当前主导极光色 (JS 侧直接推导，避免 GPU readback)
+   * 同步计算当前主导极光色 (JS 侧直接推导，避免 GPU readback，支持深浅双主题)
    */
-  function sampleGoogle4JS(phase) {
+  function sampleGoogle4JS(phase, isLight = false) {
     const p = ((phase % 1) + 1) % 1;
-    const stops = [
-      [28, 88, 245],
-      [17, 143, 85],
-      [194, 135, 27],
-      [163, 42, 111],
-      [28, 88, 245]
-    ];
+    const stops = isLight
+      ? [
+        [66, 148, 255],
+        [34, 198, 134],
+        [245, 168, 36],
+        [232, 96, 178],
+        [66, 148, 255]
+      ]
+      : [
+        [28, 88, 245],
+        [17, 143, 85],
+        [194, 135, 27],
+        [163, 42, 111],
+        [28, 88, 245]
+      ];
     const idx = Math.floor(p * 4);
     const f = (p * 4) - idx;
     const s = f * f * (3 - 2 * f);
@@ -552,6 +698,310 @@
       Math.round(a[1] + (b[1] - a[1]) * s),
       Math.round(a[2] + (b[2] - a[2]) * s)
     ];
+  }
+
+  /**
+   * 共用 Canvas 2D 安全降级渲染器（同时供主运行层与设置页实时预览卡复用）
+   */
+  function renderDynamicBg2D(ctx2d, canvasEl, params) {
+    if (!ctx2d || !canvasEl) return;
+    const w = canvasEl.width;
+    const h = canvasEl.height;
+    const {
+      nowSec = 0,
+      entranceElapsedSec = 0,
+      weights = { entrance: 0, typing: 0, thinking: 0, answering: 0 },
+      cfg = DYNAMIC_BG_DEFAULTS,
+      isLight = false,
+      darkBaseHex = '#141415',
+      lightBaseHex = '#fcfcfd'
+    } = params || {};
+
+    ctx2d.fillStyle = isLight ? (lightBaseHex || '#fcfcfd') : (darkBaseHex || '#141415');
+    ctx2d.fillRect(0, 0, w, h);
+
+    const inten = Number(cfg.dynamicBgIntensity) || 1.0;
+    const dotDur = Math.max(Number(cfg.dynamicBgDotDuration) || 2.0, 0.8);
+    const speed = Number(cfg.dynamicBgSpeed) || 1.0;
+    const depth = Number(cfg.dynamicBgDepth) || 0.56;
+
+    if (weights.entrance > 0.002 || weights.typing > 0.002) {
+      const wBot = Math.max(weights.entrance, weights.typing);
+      const en = Math.min(Math.max(entranceElapsedSec / dotDur, 0), 1);
+      let rgb = isLight ? '120, 178, 255' : '38, 82, 206';
+      if (weights.entrance >= weights.typing) {
+        if (isLight) {
+          if (en < 0.34) rgb = '102, 224, 134';
+          else if (en < 0.68) rgb = '68, 198, 228';
+          else rgb = '138, 192, 255';
+        } else {
+          if (en < 0.32) rgb = '228, 92, 54';
+          else if (en < 0.66) rgb = '188, 66, 148';
+          else rgb = '38, 82, 206';
+        }
+      } else if (isLight) {
+        rgb = '148, 198, 255';
+      }
+      const g = ctx2d.createRadialGradient(w * 0.5, h * 0.96, 8, w * 0.5, h * 0.96, Math.max(w, h) * 0.65);
+      const peakA = Math.min(isLight ? 0.44 : 0.55, wBot * (isLight ? 0.36 : 0.42) * inten);
+      g.addColorStop(0, `rgba(${rgb}, ${peakA.toFixed(3)})`);
+      g.addColorStop(1, isLight ? 'rgba(252, 252, 253, 0)' : 'rgba(20, 20, 21, 0)');
+      ctx2d.fillStyle = g;
+      ctx2d.fillRect(0, 0, w, h);
+    }
+
+    if (weights.thinking > 0.002) {
+      const rgb = sampleGoogle4JS((nowSec * speed) / 8.0, isLight);
+      const reachH = Math.max(h * 0.35, h * Math.min(1, depth + (cfg.dynamicBgSpread === 'wide' ? 0.25 : 0.08)));
+      const g = ctx2d.createLinearGradient(0, 0, 0, isLight ? reachH : h);
+      if (isLight) {
+        g.addColorStop(0, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.min(0.32, weights.thinking * 0.28 * inten).toFixed(3)})`);
+        g.addColorStop(0.65, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.min(0.14, weights.thinking * 0.11 * inten).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(252, 252, 253, 0)');
+      } else {
+        g.addColorStop(0, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.min(0.52, weights.thinking * 0.44 * inten).toFixed(3)})`);
+        g.addColorStop(0.68, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.min(0.22, weights.thinking * 0.16 * inten).toFixed(3)})`);
+        g.addColorStop(1, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.min(0.14, weights.thinking * 0.10 * inten).toFixed(3)})`);
+      }
+      ctx2d.fillStyle = g;
+      ctx2d.fillRect(0, 0, w, h);
+    }
+
+    if (weights.answering > 0.002) {
+      const g = ctx2d.createLinearGradient(0, 0, 0, h);
+      if (isLight) {
+        g.addColorStop(0, `rgba(130, 194, 255, ${Math.min(0.38, weights.answering * 0.34 * inten).toFixed(3)})`);
+        g.addColorStop(0.58, `rgba(168, 224, 252, ${Math.min(0.18, weights.answering * 0.15 * inten).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(252, 252, 253, 0)');
+      } else {
+        g.addColorStop(0, `rgba(25, 80, 230, ${Math.min(0.58, weights.answering * 0.48 * inten).toFixed(3)})`);
+        g.addColorStop(0.68, `rgba(18, 56, 168, ${Math.min(0.28, weights.answering * 0.22 * inten).toFixed(3)})`);
+        g.addColorStop(1, `rgba(13, 37, 110, ${Math.min(0.20, weights.answering * 0.15 * inten).toFixed(3)})`);
+      }
+      ctx2d.fillStyle = g;
+      ctx2d.fillRect(0, 0, w, h);
+    }
+  }
+
+  /**
+   * 共用 WebGL / Canvas 2D 表面渲染引擎（主背景与设置页实时预览卡共用同一着色器与降级路径）
+   */
+  function createDynamicBgSurfaceEngine(canvasEl) {
+    let gl = null;
+    let glProgram = null;
+    let glBuffer = null;
+    let glUniforms = {};
+    let ctx2d = null;
+    let mode = 'idle'; // 'webgl' | '2d' | 'idle'
+    let contextLost = false;
+
+    const release = () => {
+      if (gl) {
+        try {
+          if (glBuffer) gl.deleteBuffer?.(glBuffer);
+          if (glProgram) gl.deleteProgram?.(glProgram);
+        } catch { }
+      }
+      gl = null;
+      glProgram = null;
+      glBuffer = null;
+      glUniforms = {};
+      ctx2d = null;
+      mode = 'idle';
+    };
+
+    const initWebGL = () => {
+      if (!canvasEl || typeof canvasEl.getContext !== 'function') return false;
+      try {
+        const ctx = canvasEl.getContext('webgl', {
+          alpha: false,
+          antialias: false,
+          depth: false,
+          stencil: false,
+          preserveDrawingBuffer: false,
+          powerPreference: 'default'
+        });
+        if (!ctx) return false;
+
+        const compile = (type, src) => {
+          const sh = ctx.createShader(type);
+          if (!sh) return null;
+          ctx.shaderSource(sh, src);
+          ctx.compileShader(sh);
+          if (!ctx.getShaderParameter(sh, ctx.COMPILE_STATUS)) {
+            ctx.deleteShader?.(sh);
+            return null;
+          }
+          return sh;
+        };
+
+        const vs = compile(ctx.VERTEX_SHADER, VERT_SRC);
+        const fs = compile(ctx.FRAGMENT_SHADER, FRAG_SRC);
+        if (!vs || !fs) {
+          if (vs) ctx.deleteShader?.(vs);
+          if (fs) ctx.deleteShader?.(fs);
+          return false;
+        }
+
+        const prog = ctx.createProgram();
+        ctx.attachShader(prog, vs);
+        ctx.attachShader(prog, fs);
+        ctx.linkProgram(prog);
+        ctx.deleteShader?.(vs);
+        ctx.deleteShader?.(fs);
+        if (!ctx.getProgramParameter(prog, ctx.LINK_STATUS)) {
+          ctx.deleteProgram?.(prog);
+          return false;
+        }
+
+        ctx.useProgram(prog);
+        const buf = ctx.createBuffer();
+        ctx.bindBuffer(ctx.ARRAY_BUFFER, buf);
+        ctx.bufferData(ctx.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), ctx.STATIC_DRAW);
+        const loc = ctx.getAttribLocation(prog, 'a_pos');
+        if (loc >= 0) {
+          ctx.enableVertexAttribArray(loc);
+          ctx.vertexAttribPointer(loc, 2, ctx.FLOAT, false, 0, 0);
+        }
+
+        const uniforms = {};
+        const uNames = [
+          'u_res', 'u_dpr', 'u_time', 'u_entranceT',
+          'u_wEntrance', 'u_wTyping', 'u_wThinking', 'u_wAnswering',
+          'u_intensity', 'u_speed', 'u_spatialLag', 'u_auroraDepth',
+          'u_dotPitch', 'u_dotGlow', 'u_dotDuration', 'u_wideMode',
+          'u_baseColor', 'u_lightBaseColor', 'u_isLight'
+        ];
+        for (const name of uNames) {
+          uniforms[name] = ctx.getUniformLocation(prog, name);
+        }
+
+        gl = ctx;
+        glProgram = prog;
+        glBuffer = buf;
+        glUniforms = uniforms;
+        ctx2d = null;
+        mode = 'webgl';
+        contextLost = false;
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    const init = () => {
+      release();
+      if (!canvasEl) return mode;
+      if (!contextLost && initWebGL()) return mode;
+      try {
+        const c2d = typeof canvasEl.getContext === 'function' ? canvasEl.getContext('2d') : null;
+        if (c2d) {
+          ctx2d = c2d;
+          mode = '2d';
+        }
+      } catch {
+        ctx2d = null;
+        mode = 'idle';
+      }
+      return mode;
+    };
+
+    const handleContextLost = (ev) => {
+      try { ev?.preventDefault?.(); } catch { }
+      contextLost = true;
+      gl = null;
+      glProgram = null;
+      glBuffer = null;
+      glUniforms = {};
+      try {
+        ctx2d = canvasEl && typeof canvasEl.getContext === 'function' ? canvasEl.getContext('2d') : null;
+        mode = ctx2d ? '2d' : 'idle';
+      } catch {
+        ctx2d = null;
+        mode = 'idle';
+      }
+      return mode;
+    };
+
+    const handleContextRestored = () => {
+      contextLost = false;
+      return init();
+    };
+
+    const syncViewport = () => {
+      if (mode === 'webgl' && gl && canvasEl) {
+        try { gl.viewport(0, 0, canvasEl.width, canvasEl.height); } catch { }
+      }
+    };
+
+    const renderFrame = (frameParams) => {
+      if (!canvasEl) return false;
+      const {
+        dpr = 1,
+        nowSec = 0,
+        entranceElapsedSec = 0,
+        weights = { entrance: 0, typing: 0, thinking: 0, answering: 0 },
+        cfg = DYNAMIC_BG_DEFAULTS,
+        darkBaseRgb = DEFAULT_DARK_BASE_RGB,
+        lightBaseRgb = DEFAULT_LIGHT_BASE_RGB,
+        darkBaseHex = '#141415',
+        lightBaseHex = '#fcfcfd',
+        themeMix = 0
+      } = frameParams || {};
+
+      if (mode === 'webgl' && gl && glProgram) {
+        gl.uniform2f(glUniforms.u_res, canvasEl.width, canvasEl.height);
+        gl.uniform1f(glUniforms.u_dpr, dpr);
+        gl.uniform1f(glUniforms.u_time, nowSec);
+        gl.uniform1f(glUniforms.u_entranceT, Math.max(0, entranceElapsedSec));
+        gl.uniform1f(glUniforms.u_wEntrance, weights.entrance);
+        gl.uniform1f(glUniforms.u_wTyping, weights.typing);
+        gl.uniform1f(glUniforms.u_wThinking, weights.thinking);
+        gl.uniform1f(glUniforms.u_wAnswering, weights.answering);
+        gl.uniform1f(glUniforms.u_intensity, cfg.dynamicBgIntensity);
+        gl.uniform1f(glUniforms.u_speed, cfg.dynamicBgSpeed);
+        gl.uniform1f(glUniforms.u_spatialLag, cfg.dynamicBgSpatialLag);
+        gl.uniform1f(glUniforms.u_auroraDepth, cfg.dynamicBgDepth);
+        gl.uniform1f(glUniforms.u_dotPitch, cfg.dynamicBgDotPitch);
+        gl.uniform1f(glUniforms.u_dotGlow, cfg.dynamicBgDotGlow);
+        gl.uniform1f(glUniforms.u_dotDuration, cfg.dynamicBgDotDuration);
+        gl.uniform1f(glUniforms.u_wideMode, cfg.dynamicBgSpread === 'wide' ? 1.0 : 0.0);
+        if (glUniforms.u_baseColor && typeof gl.uniform3f === 'function') {
+          gl.uniform3f(glUniforms.u_baseColor, darkBaseRgb[0], darkBaseRgb[1], darkBaseRgb[2]);
+        }
+        if (glUniforms.u_lightBaseColor && typeof gl.uniform3f === 'function') {
+          gl.uniform3f(glUniforms.u_lightBaseColor, lightBaseRgb[0], lightBaseRgb[1], lightBaseRgb[2]);
+        }
+        if (glUniforms.u_isLight) {
+          gl.uniform1f(glUniforms.u_isLight, themeMix);
+        }
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        return true;
+      }
+      if (ctx2d) {
+        renderDynamicBg2D(ctx2d, canvasEl, {
+          nowSec,
+          entranceElapsedSec,
+          weights,
+          cfg,
+          isLight: themeMix >= 0.5,
+          darkBaseHex,
+          lightBaseHex
+        });
+        return true;
+      }
+      return false;
+    };
+
+    return {
+      init,
+      release,
+      syncViewport,
+      renderFrame,
+      handleContextLost,
+      handleContextRestored,
+      getMode: () => mode
+    };
   }
 
   function buildColorLogoMarkup() {
@@ -618,28 +1068,69 @@ html.ag-dynbg-active [data-ag-dynbg-stage-content="true"] {
   position: relative;
   z-index: 1;
 }
-html.ag-dynbg-active.ag-dynbg-scope-full [data-ag-dynbg-chrome="sidebar"] {
+/* 全窗口沉浸模式：仅在真正思考期间启用整窗半透，让极光贯穿顶栏、工具栏、消息区、输入区与左右侧栏 */
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] {
   background-color: rgba(18, 18, 20, 0.42) !important;
   backdrop-filter: blur(22px) saturate(1.15);
   -webkit-backdrop-filter: blur(22px) saturate(1.15);
 }
-html.ag-dynbg-active.ag-dynbg-scope-full [data-ag-dynbg-chrome="sidebar"] .bg-sidebar,
-html.ag-dynbg-active.ag-dynbg-scope-full [data-ag-dynbg-chrome="sidebar-inner"] {
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] {
+  background-color: rgba(18, 18, 20, 0.48) !important;
+  backdrop-filter: blur(20px) saturate(1.12);
+  -webkit-backdrop-filter: blur(20px) saturate(1.12);
+}
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] .bg-sidebar,
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] .bg-sidebar,
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar-inner"] {
   background-color: transparent !important;
 }
-html.ag-dynbg-active.ag-dynbg-scope-full [data-ag-dynbg-chrome="topbar"] {
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] {
   background-color: rgba(19, 19, 21, 0.46) !important;
   backdrop-filter: blur(18px) saturate(1.1);
   -webkit-backdrop-filter: blur(18px) saturate(1.1);
+}
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="composer"] {
+  background-color: rgba(28, 28, 30, 0.62) !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] {
+  background-color: rgba(245, 245, 248, 0.68) !important;
+  backdrop-filter: blur(22px) saturate(1.08);
+  -webkit-backdrop-filter: blur(22px) saturate(1.08);
+}
+html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] {
+  background-color: rgba(245, 245, 248, 0.72) !important;
+  backdrop-filter: blur(20px) saturate(1.08);
+  -webkit-backdrop-filter: blur(20px) saturate(1.08);
+}
+html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] {
+  background-color: rgba(248, 248, 250, 0.70) !important;
+  backdrop-filter: blur(18px) saturate(1.06);
+  -webkit-backdrop-filter: blur(18px) saturate(1.06);
+}
+html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="composer"] {
+  background-color: rgba(255, 255, 255, 0.72) !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 html.ag-dynbg-active.ag-dynbg-ambient-tint [data-ag-dynbg-header="true"] {
   background-image: linear-gradient(180deg, rgba(var(--ag-aurora-rgb, 44, 107, 255), calc(var(--ag-aurora-alpha, 0) * 0.11)) 0%, rgba(20, 20, 22, 0.22) 100%) !important;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
+html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-ambient-tint [data-ag-dynbg-header="true"] {
+  background-image: linear-gradient(180deg, rgba(var(--ag-aurora-rgb, 66, 148, 255), calc(var(--ag-aurora-alpha, 0) * 0.13)) 0%, rgba(255, 255, 255, 0.36) 100%) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
 html.ag-dynbg-active.ag-dynbg-ambient-tint .surface-composer,
 html.ag-dynbg-active.ag-dynbg-ambient-tint [data-testid="composer"] {
   border-color: rgba(var(--ag-aurora-rgb, 44, 107, 255), calc(0.14 + var(--ag-aurora-alpha, 0) * 0.22)) !important;
+}
+html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-ambient-tint .surface-composer,
+html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-ambient-tint [data-testid="composer"] {
+  border-color: rgba(var(--ag-aurora-rgb, 66, 148, 255), calc(0.14 + var(--ag-aurora-alpha, 0) * 0.24)) !important;
 }
 /* 严格区分原生圆角气泡与整行宽外层消息容器，避免外层容器出现矩形暗底 */
 html.ag-dynbg-active [data-testid="user-message"],
@@ -656,6 +1147,20 @@ html.ag-dynbg-active.ag-dynbg-translucent-bubbles [data-message-author-role="use
   background-color: rgba(36, 36, 38, 0.72) !important;
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
+}
+html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-translucent-bubbles [data-testid="user-message-bubble"],
+html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-translucent-bubbles .agy-user-bubble,
+html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-translucent-bubbles [data-bubble-side="user"]:not([data-testid="user-message"]),
+html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-translucent-bubbles [data-message-author-role="user"] > div:not([data-testid="user-message"]) {
+  background-color: rgba(236, 241, 248, 0.78) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+html.ag-dynbg-light [data-ag-dynbg-color-logo="true"] .ag-dynbg-logo-aura {
+  opacity: 0.34;
+}
+html.ag-dynbg-light [data-ag-dynbg-color-logo="true"] .ag-dynbg-logo-svg {
+  filter: drop-shadow(0 8px 18px rgba(38, 132, 255, 0.18));
 }
 html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
   opacity: 0.34 !important;
@@ -923,7 +1428,12 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     const scope = stageEl || doc;
     if (!scope || typeof scope.querySelector !== 'function') return false;
     try {
-      const explicit = scope.querySelector('[data-testid*="thinking" i][data-active="true"], [data-thinking-active="true"], .thinking-shimmer');
+      const explicit = scope.querySelector(
+        '[data-testid*="thinking" i][data-active="true"], ' +
+        '[data-thinking-active="true"], ' +
+        '.thinking-shimmer, ' +
+        '[data-testid="thinking-indicator"]:not([data-complete="true"])'
+      );
       if (explicit) return true;
     } catch { }
     return false;
@@ -937,6 +1447,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     const win = options.window || (typeof window !== 'undefined' ? window : null);
     const getIsLightTheme = typeof options.getIsLightTheme === 'function' ? options.getIsLightTheme : () => false;
     const getMainStageEl = typeof options.getMainStageEl === 'function' ? options.getMainStageEl : null;
+    const getLiveHostSignal = typeof options.getLiveHostSignal === 'function' ? options.getLiveHostSignal : null;
 
     let cfg = normalizeDynamicBgConfig(options.initialConfig || null);
     let started = false;
@@ -944,31 +1455,38 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
     let styleEl = null;
     let canvasEl = null;
-    let gl = null;
-    let ctx2d = null;
-    let glProgram = null;
-    let glBuffer = null;
-    let glUniforms = {};
+    let surfaceEngine = null;
     let rendererMode = 'idle'; // 'webgl' | '2d' | 'idle'
-    let contextLost = false;
 
     let activeState = 'done';
-    let lastNonEmptySession = false;
     let lastRouteKey = '';
     let chatViewHidden = false;
     let isLightTheme = false;
+    try { isLightTheme = Boolean(getIsLightTheme()); } catch { isLightTheme = false; }
+    let themeMix = isLightTheme ? 1.0 : 0.0;
     let reducedMotionOverride = null;
     let forcedStateForTest = null;
 
-    // 需求 3：新会话首次发言单次播放状态机（正常结束或中止后释放画布还原真实主题底色）
-    let armedForFirstTurn = false;
+    // 开场点阵单次/新建触发状态机（冷启动合并一次，主动新建一次，历史会话/挂载刷新不补播）
+    let coldStartHandled = false;
+    let inEmptyWelcomeSession = false;
+    let entranceSettled = false;
+    let entranceTriggerCount = 0;
+    const entranceLog = [];
+    let lastNewSessionTs = 0;
+
+    // 按会话 ID 追踪思考轮次与进行中状态（支持首次/每次模式、切走切回恢复、后台会话隔离）
+    const sessionStates = new Map();
+    const PENDING_NEW_ROUTE = '__pending_new_session__';
     let playbackPhase = 'idle'; // 'idle' | 'armed' | 'playing' | 'fading' | 'completed'
-    let playingRouteKey = '';
-    const completedRoutes = new Set();
+    let resumeFastFade = false;
     let triggerCount = 0;
     const triggerLog = [];
-    let hostBaseRgb = [20 / 255, 20 / 255, 21 / 255];
+
+    let hostBaseRgb = Array.from(DEFAULT_DARK_BASE_RGB);
     let hostBaseHex = '#141415';
+    let hostLightBaseRgb = Array.from(DEFAULT_LIGHT_BASE_RGB);
+    let hostLightBaseHex = '#fcfcfd';
     let markedFadeMaskEls = [];
     let observedLayoutEls = [];
 
@@ -977,7 +1495,10 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       phase: 'idle', // 'idle' | 'waiting' | 'streaming'
       isGenerating: false,
       streamingTps: 0,
-      isEmptyWelcome: undefined
+      isEmptyWelcome: undefined,
+      isThinking: undefined,
+      aborted: false,
+      newSession: false
     };
 
     const weights = { entrance: 0, typing: 0, thinking: 0, answering: 0 };
@@ -992,6 +1513,8 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     let entranceStartSec = nowMsFn() * 0.001;
     let lastFrameMs = nowMsFn();
     let rafId = null;
+    let livePollTimer = null;
+    let colorSchemeMql = null;
     let frameCount = 0;
     let fpsFrames = 0;
     let fpsLastMs = nowMsFn();
@@ -1007,7 +1530,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     let boundsThrottleTimer = null;
     let lastCanvasBox = { left: -1, top: -1, width: -1, height: -1, dpr: -1 };
 
-    // 原始 DOM 状态留痕，确保关闭/卸载时无损还原
+    // 原始 DOM 状态留痕，确保关闭/卸载/进入回答时无损还原
     let markedAncestors = [];
     let markedSurfaceEls = [];
     let markedChromeEls = [];
@@ -1018,6 +1541,42 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     let replacedOrigLogoEl = null;
     let replacedOrigLogoStyle = null;
     let mountedColorLogoEl = null;
+
+    function getOrCreateSessionState(routeKey) {
+      const k = String(routeKey || '').trim() || PENDING_NEW_ROUTE;
+      let st = sessionStates.get(k);
+      if (!st) {
+        st = {
+          thinkingStartedCount: 0,
+          activeRoundAnimating: false,
+          lastPhase: 'idle'
+        };
+        sessionStates.set(k, st);
+      }
+      return st;
+    }
+
+    function migratePendingSessionState(realRoute) {
+      const r = String(realRoute || '').trim();
+      if (!r || !sessionStates.has(PENDING_NEW_ROUTE)) return;
+      const pending = sessionStates.get(PENDING_NEW_ROUTE);
+      sessionStates.delete(PENDING_NEW_ROUTE);
+      const existing = sessionStates.get(r);
+      if (!existing) {
+        sessionStates.set(r, pending);
+      } else {
+        existing.thinkingStartedCount = Math.max(existing.thinkingStartedCount, pending.thinkingStartedCount);
+        existing.activeRoundAnimating = existing.activeRoundAnimating || pending.activeRoundAnimating;
+        if (pending.lastPhase && pending.lastPhase !== 'idle') existing.lastPhase = pending.lastPhase;
+      }
+    }
+
+    function hasAnyActiveAnimatingSession() {
+      for (const st of sessionStates.values()) {
+        if (st && st.activeRoundAnimating) return true;
+      }
+      return false;
+    }
 
     function isReducedMotionNow() {
       if (typeof reducedMotionOverride === 'boolean') return reducedMotionOverride;
@@ -1065,7 +1624,6 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
     function captureHostBaseColor(stageEl) {
       if (!doc || typeof win?.getComputedStyle !== 'function') return;
-      // 仅在未应用透明覆写时读取当前宿主真实主题底色
       const rootEl = doc.documentElement;
       if (rootEl?.classList?.contains?.('ag-dynbg-active')) return;
       const candidates = [];
@@ -1088,20 +1646,28 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       } catch { }
       for (const c of candidates) {
         const parsed = parseCssColorToRgb01(c);
-        if (parsed) {
-          // 忽略浅色（避免过渡帧把白色当作深色底）
-          const lum = 0.2126 * parsed.rgb01[0] + 0.7152 * parsed.rgb01[1] + 0.0722 * parsed.rgb01[2];
-          if (lum <= 0.35) {
-            hostBaseRgb = parsed.rgb01;
-            hostBaseHex = parsed.hex;
-            return;
-          }
+        if (!parsed) continue;
+        const lum = 0.2126 * parsed.rgb01[0] + 0.7152 * parsed.rgb01[1] + 0.0722 * parsed.rgb01[2];
+        if (!isLightTheme && lum <= 0.35) {
+          hostBaseRgb = parsed.rgb01;
+          hostBaseHex = parsed.hex;
+          return;
+        }
+        if (isLightTheme && lum >= 0.78) {
+          hostLightBaseRgb = parsed.rgb01;
+          hostLightBaseHex = parsed.hex;
+          return;
         }
       }
     }
 
     function isVisuallyActive() {
-      return Boolean(started && !disposed && cfg.dynamicBgEnabled && !isLightTheme && !chatViewHidden);
+      return Boolean(started && !disposed && cfg.dynamicBgEnabled && !chatViewHidden);
+    }
+
+    function isFullImmersiveThinkingNow() {
+      if (!isVisuallyActive()) return false;
+      return cfg.dynamicBgScope === 'full' && activeState === 'thinking';
     }
 
     function isCanvasRenderActive() {
@@ -1109,7 +1675,10 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       if (forcedStateForTest && VALID_STATES.includes(forcedStateForTest)) {
         return forcedStateForTest !== 'done' || getMaxWeight() > DYNAMIC_BG_IDLE_EPSILON;
       }
-      return playbackPhase === 'playing' || playbackPhase === 'fading';
+      if (activeState === 'entrance' || activeState === 'typing' || activeState === 'thinking' || activeState === 'answering') {
+        return true;
+      }
+      return getMaxWeight() > DYNAMIC_BG_IDLE_EPSILON;
     }
 
     function stopRaf(reason = 'idle') {
@@ -1131,6 +1700,28 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       if (!reqFn) return;
       pausedReason = '';
       rafId = reqFn(onAnimationFrame);
+    }
+
+    function stopLivePollTimer() {
+      if (livePollTimer !== null) {
+        try { clearInterval(livePollTimer); } catch { }
+        livePollTimer = null;
+      }
+    }
+
+    function ensureLivePollTimer() {
+      if (disposed || !getLiveHostSignal || !isVisuallyActive() || isDocumentHiddenNow() || !hasAnyActiveAnimatingSession()) {
+        stopLivePollTimer();
+        return;
+      }
+      if (livePollTimer !== null) return;
+      livePollTimer = setInterval(() => {
+        if (disposed || !isVisuallyActive() || isDocumentHiddenNow()) {
+          stopLivePollTimer();
+          return;
+        }
+        refreshFromLiveHostSignal('live_poll');
+      }, DYNAMIC_BG_LIVE_POLL_MS);
     }
 
     function clearDomSurfaceMarks() {
@@ -1169,8 +1760,10 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       try {
         rootEl.classList?.remove?.(
           'ag-dynbg-active',
+          'ag-dynbg-light',
           'ag-dynbg-scope-canvas',
           'ag-dynbg-scope-full',
+          'ag-dynbg-full-immersive',
           'ag-dynbg-ambient-tint',
           'ag-dynbg-translucent-bubbles'
         );
@@ -1198,7 +1791,6 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         replacedOrigLogoEl = null;
         replacedOrigLogoStyle = null;
       }
-      // 额外防御：清理任何可能残留的彩色 Logo 节点
       try {
         if (doc && typeof doc.querySelectorAll === 'function') {
           doc.querySelectorAll('[data-ag-dynbg-color-logo="true"]').forEach((n) => {
@@ -1262,12 +1854,13 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       clearDomSurfaceMarks();
       if (!isCanvasRenderActive() || !doc) return;
 
+      const fullImmersive = isFullImmersiveThinkingNow();
+
       if (stageEl) {
         stageEl.setAttribute?.('data-ag-dynbg-surface', 'true');
         stageEl.setAttribute?.('data-ag-dynbg-stage-content', 'true');
         markedSurfaceEls.push(stageEl);
 
-        // 向上透明化到 body 的壳层祖先，使底层 Canvas 顺利透出
         let cur = stageEl.parentElement;
         let hops = 0;
         while (cur && hops < 16 && cur !== doc.body && cur !== doc.documentElement) {
@@ -1277,8 +1870,6 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           hops += 1;
         }
 
-        // 向下温和扫描主画布内部大面积背景板、输入区外围全宽包装层及滚动区底部实色渐变遮罩；
-        // 严格排除输入框本体、弹窗、菜单、代码块、原生气泡与左右侧栏/右栏
         const sRect = safeRect(stageEl);
         if (sRect && sRect.width >= 200 && sRect.height >= 160 && typeof stageEl.querySelectorAll === 'function') {
           try {
@@ -1295,7 +1886,6 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
               const bgImg = cs?.backgroundImage || 'none';
               const cls = String(d.className || '');
               const pe = cs?.pointerEvents || '';
-              // 1) 滚动区底部实色渐变淡出遮罩（导致蓝底上横贯黑带/纯黑底上灰杠）
               const isFadeMask = (pe === 'none' || cls.includes('pointer-events-none'))
                 && bgImg !== 'none'
                 && /gradient/i.test(bgImg)
@@ -1306,7 +1896,6 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
                 markedFadeMaskEls.push(d);
                 continue;
               }
-              // 2) 大面积背景板或包裹底部输入区/状态行的全宽容器（不含输入框卡片本体）
               const isLargeSurface = r.width >= sRect.width * 0.72 && r.height >= sRect.height * 0.45;
               const isComposerOuterWrap = r.width >= sRect.width * 0.72 && r.height >= 40 && r.height <= 260
                 && Boolean(d.querySelector?.('#antigravity\\.agentSidePanelInputBox, .surface-composer, [data-testid="agent-input-box"], #ag-composer-status-bar'));
@@ -1327,8 +1916,10 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         } catch { }
       }
 
-      if (cfg.dynamicBgScope === 'full' && typeof doc.querySelectorAll === 'function') {
+      // 全窗口沉浸模式：仅在真正思考期间透明化顶栏、工具栏、输入区及已展开的左右侧栏
+      if (fullImmersive && typeof doc.querySelectorAll === 'function') {
         try {
+          // 1) 左侧栏
           const sidebars = doc.querySelectorAll('[role="navigation"], [data-testid="sidebar"], aside');
           for (const sb of sidebars) {
             if (
@@ -1338,12 +1929,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             ) continue;
             sb.setAttribute?.('data-ag-dynbg-chrome', 'sidebar');
             markedChromeEls.push(sb);
-            // 若侧栏外层包装容器自带实色背景，一并透明化以让全窗口极光自然穿透
             let sbParent = sb.parentElement;
             let sbHops = 0;
             while (sbParent && sbHops < 3 && sbParent !== doc.body && !String(sbParent.className || '').includes('agy-inset-shell')) {
               const pr = safeRect(sbParent);
-              if (pr && pr.width <= 380) {
+              if (!pr || pr.width <= 420) {
                 sbParent.setAttribute?.('data-ag-dynbg-chrome', 'sidebar-inner');
                 markedChromeEls.push(sbParent);
               }
@@ -1351,7 +1941,19 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
               sbHops += 1;
             }
           }
-          const topbars = Array.from(doc.querySelectorAll('[data-testid="titlebar"], .titlebar, .ag-menubar') || []);
+
+          // 2) 已展开的右侧栏（辅助面板/右分屏壳，仅调背景透明度，保持控件与文字清晰）
+          const rightSidebars = doc.querySelectorAll('[data-aux-pane-focus-scope], [data-side-panel-focus-scope], [data-om-aux-stage], [data-testid="right-sidebar"]');
+          for (const rsb of rightSidebars) {
+            if (!rsb || rsb.closest?.('[role="dialog"], .settings-modal-container')) continue;
+            const rr = safeRect(rsb);
+            if (rr && (rr.width < 40 || rr.height < 80)) continue;
+            rsb.setAttribute?.('data-ag-dynbg-chrome', 'right-sidebar');
+            markedChromeEls.push(rsb);
+          }
+
+          // 3) 顶栏与工具栏
+          const topbars = Array.from(doc.querySelectorAll('[data-testid="titlebar"], [data-testid="title-menu-bar"], .titlebar, .ag-menubar') || []);
           const shellFirst = doc.querySelector?.('.agy-shell > div:first-child');
           if (shellFirst) {
             const sr = safeRect(shellFirst);
@@ -1363,6 +1965,14 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             if (!tb || tb.closest?.('#ag-context-meter')) continue;
             tb.setAttribute?.('data-ag-dynbg-chrome', 'topbar');
             markedChromeEls.push(tb);
+          }
+
+          // 4) 输入区容器（仅柔和降低背景底色不透明度，文字与按钮保持锐利清晰）
+          const composers = doc.querySelectorAll('.surface-composer, [data-testid="composer"], [data-testid="agent-input-box"]');
+          for (const comp of composers) {
+            if (!comp || comp.closest?.('#ag-context-meter, [role="dialog"], .settings-modal-container')) continue;
+            comp.setAttribute?.('data-ag-dynbg-chrome', 'composer');
+            markedChromeEls.push(comp);
           }
         } catch { }
       }
@@ -1421,134 +2031,33 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     }
 
     function releaseWebGLResources() {
-      if (gl) {
-        try {
-          if (glBuffer) gl.deleteBuffer?.(glBuffer);
-          if (glProgram) gl.deleteProgram?.(glProgram);
-        } catch { }
-      }
-      gl = null;
-      glProgram = null;
-      glBuffer = null;
-      glUniforms = {};
-      ctx2d = null;
+      try { surfaceEngine?.release?.(); } catch { }
+      surfaceEngine = null;
       rendererMode = 'idle';
-    }
-
-    function initWebGLContext() {
-      if (!canvasEl || typeof canvasEl.getContext !== 'function') return false;
-      try {
-        const ctx = canvasEl.getContext('webgl', {
-          alpha: false,
-          antialias: false,
-          depth: false,
-          stencil: false,
-          preserveDrawingBuffer: false,
-          powerPreference: 'default'
-        });
-        if (!ctx) return false;
-
-        const compile = (type, src) => {
-          const sh = ctx.createShader(type);
-          if (!sh) return null;
-          ctx.shaderSource(sh, src);
-          ctx.compileShader(sh);
-          if (!ctx.getShaderParameter(sh, ctx.COMPILE_STATUS)) {
-            ctx.deleteShader?.(sh);
-            return null;
-          }
-          return sh;
-        };
-
-        const vs = compile(ctx.VERTEX_SHADER, VERT_SRC);
-        const fs = compile(ctx.FRAGMENT_SHADER, FRAG_SRC);
-        if (!vs || !fs) {
-          if (vs) ctx.deleteShader?.(vs);
-          if (fs) ctx.deleteShader?.(fs);
-          return false;
-        }
-
-        const prog = ctx.createProgram();
-        ctx.attachShader(prog, vs);
-        ctx.attachShader(prog, fs);
-        ctx.linkProgram(prog);
-        ctx.deleteShader?.(vs);
-        ctx.deleteShader?.(fs);
-        if (!ctx.getProgramParameter(prog, ctx.LINK_STATUS)) {
-          ctx.deleteProgram?.(prog);
-          return false;
-        }
-
-        ctx.useProgram(prog);
-        const buf = ctx.createBuffer();
-        ctx.bindBuffer(ctx.ARRAY_BUFFER, buf);
-        ctx.bufferData(ctx.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), ctx.STATIC_DRAW);
-        const loc = ctx.getAttribLocation(prog, 'a_pos');
-        if (loc >= 0) {
-          ctx.enableVertexAttribArray(loc);
-          ctx.vertexAttribPointer(loc, 2, ctx.FLOAT, false, 0, 0);
-        }
-
-        const uniforms = {};
-        const uNames = [
-          'u_res', 'u_dpr', 'u_time', 'u_entranceT',
-          'u_wEntrance', 'u_wTyping', 'u_wThinking', 'u_wAnswering',
-          'u_intensity', 'u_speed', 'u_spatialLag', 'u_auroraDepth',
-          'u_dotPitch', 'u_dotGlow', 'u_dotDuration', 'u_wideMode', 'u_baseColor'
-        ];
-        for (const name of uNames) {
-          uniforms[name] = ctx.getUniformLocation(prog, name);
-        }
-
-        gl = ctx;
-        glProgram = prog;
-        glBuffer = buf;
-        glUniforms = uniforms;
-        ctx2d = null;
-        rendererMode = 'webgl';
-        contextLost = false;
-        return true;
-      } catch {
-        return false;
-      }
     }
 
     function initRendererContext() {
       releaseWebGLResources();
       if (!canvasEl) return;
-      if (!contextLost && initWebGLContext()) return;
-      try {
-        const c2d = typeof canvasEl.getContext === 'function' ? canvasEl.getContext('2d') : null;
-        if (c2d) {
-          ctx2d = c2d;
-          rendererMode = '2d';
-        }
-      } catch {
-        ctx2d = null;
-        rendererMode = 'idle';
-      }
+      surfaceEngine = createDynamicBgSurfaceEngine(canvasEl);
+      rendererMode = surfaceEngine.init();
     }
 
     function onWebGLContextLost(ev) {
-      try { ev?.preventDefault?.(); } catch { }
-      contextLost = true;
-      gl = null;
-      glProgram = null;
-      glBuffer = null;
-      glUniforms = {};
-      try {
-        ctx2d = canvasEl && typeof canvasEl.getContext === 'function' ? canvasEl.getContext('2d') : null;
-        rendererMode = ctx2d ? '2d' : 'idle';
-      } catch {
-        ctx2d = null;
+      if (surfaceEngine) {
+        rendererMode = surfaceEngine.handleContextLost(ev);
+      } else {
         rendererMode = 'idle';
       }
     }
 
     function onWebGLContextRestored() {
-      contextLost = false;
       if (!isVisuallyActive()) return;
-      initRendererContext();
+      if (surfaceEngine) {
+        rendererMode = surfaceEngine.handleContextRestored();
+      } else {
+        initRendererContext();
+      }
       syncCanvasBoundsNow(true);
       maybeWakeRaf();
     }
@@ -1577,6 +2086,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     }
 
     function teardownStyleAndCanvas() {
+      stopLivePollTimer();
       releaseActiveCanvasSurface('disabled');
       restoreColorLogo();
       if (styleEl) {
@@ -1633,11 +2143,13 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       boundsThrottleTimer = setTimeout(() => {
         boundsThrottleTimer = null;
         if (!isCanvasRenderActive()) return;
-        // 静默休眠且无需绘制时跳过冗余边界回流，待下次状态唤醒时同步
         if (activeState === 'done' && rafId === null && getMaxWeight() <= DYNAMIC_BG_IDLE_EPSILON) {
           return;
         }
         syncCanvasBoundsNow(false);
+        if (activeState === 'entrance' && entranceSettled && rafId === null) {
+          renderSingleFrame(nowMsFn());
+        }
       }, DYNAMIC_BG_BOUNDS_DEBOUNCE_MS);
     }
 
@@ -1652,7 +2164,9 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       let width = vw;
       let height = vh;
 
-      if (cfg.dynamicBgScope === 'canvas') {
+      // 普通模式始终裁切在主会话边界；全窗口沉浸仅在真正思考期间铺满全窗，开场点阵仍贴合主画布边界
+      const useFullViewport = isFullImmersiveThinkingNow();
+      if (!useFullViewport) {
         const stageEl = observedStageEl || resolveChatStageElement(doc, getMainStageEl);
         const r = safeRect(stageEl);
         if (r && r.width >= 160 && r.height >= 120) {
@@ -1681,19 +2195,19 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       }
       canvasEl.width = Math.max(1, Math.floor(width * dpr));
       canvasEl.height = Math.max(1, Math.floor(height * dpr));
-
-      if (rendererMode === 'webgl' && gl) {
-        try { gl.viewport(0, 0, canvasEl.width, canvasEl.height); } catch { }
-      }
+      surfaceEngine?.syncViewport?.();
     }
 
     function syncRootClasses() {
       const rootEl = doc?.documentElement;
       if (!rootEl || !rootEl.classList) return;
       const active = isCanvasRenderActive();
+      const fullImmersive = isFullImmersiveThinkingNow();
       rootEl.classList.toggle('ag-dynbg-active', active);
-      rootEl.classList.toggle('ag-dynbg-scope-canvas', active && cfg.dynamicBgScope === 'canvas');
+      rootEl.classList.toggle('ag-dynbg-light', Boolean(isLightTheme));
+      rootEl.classList.toggle('ag-dynbg-scope-canvas', active && !fullImmersive);
       rootEl.classList.toggle('ag-dynbg-scope-full', active && cfg.dynamicBgScope === 'full');
+      rootEl.classList.toggle('ag-dynbg-full-immersive', active && fullImmersive);
       rootEl.classList.toggle('ag-dynbg-ambient-tint', active && cfg.dynamicBgAmbientTint);
       rootEl.classList.toggle('ag-dynbg-translucent-bubbles', active && cfg.dynamicBgTranslucentBubbles);
       if (!active || !cfg.dynamicBgAmbientTint) {
@@ -1715,133 +2229,151 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       }
     }
 
-    function countAssistantMessagesInStage(stageEl) {
-      const scope = stageEl || doc;
-      if (!scope || typeof scope.querySelectorAll !== 'function') return 0;
-      try {
-        const msgs = scope.querySelectorAll('[data-testid="assistant-message"], [data-message-author-role="assistant"], [data-bubble-side="assistant"]');
-        return msgs ? msgs.length : 0;
-      } catch {
-        return 0;
-      }
-    }
-
-    function computeDesiredState(stageEl) {
+    function computeDesiredState(stageEl, opts = {}) {
       if (forcedStateForTest && VALID_STATES.includes(forcedStateForTest)) {
-        return forcedStateForTest;
+        return { state: forcedStateForTest, pulseEntrance: forcedStateForTest === 'entrance' && opts.forceEntrancePulse === true };
       }
-      if (!isVisuallyActive()) return 'done';
+      if (!isVisuallyActive()) return { state: 'done', pulseEntrance: false };
 
       const phase = String(hostSignal.phase || 'idle');
       const domThinking = detectDomThinkingIndicator(doc, stageEl);
-      const isGeneratingNow = phase === 'waiting' || phase === 'streaming' || Boolean(hostSignal.isGenerating) || domThinking;
       const curRoute = String(hostSignal.route || '').trim();
-      const isWelcome = !isGeneratingNow && !(curRoute && completedRoutes.has(curRoute)) && detectEmptyWelcomeSession(doc, stageEl, hostSignal);
-
-      // 1. 新会话空欢迎页：标记待触发（若上一轮正在播但用户切回新建会话，立刻收束结束）
-      if (isWelcome) {
-        if (playbackPhase === 'playing') {
-          if (playingRouteKey) completedRoutes.add(playingRouteKey);
-          if (triggerLog.length > 0 && !triggerLog[triggerLog.length - 1].endedAtMs) {
-            triggerLog[triggerLog.length - 1].endedAtMs = Date.now();
-            triggerLog[triggerLog.length - 1].endReason = 'route_left';
-          }
-          playbackPhase = 'fading';
-        }
-        armedForFirstTurn = true;
-        if (playbackPhase !== 'fading') {
-          playbackPhase = 'armed';
-        }
-        return 'done';
-      }
-
-      // 2. 正在首轮播放期间：沿用原有 thinking / answering 节奏；结束后或被中止/切走则平滑退场并释放画布
-      if (playbackPhase === 'playing') {
-        const switchedToOtherHistory = Boolean(
-          curRoute && playingRouteKey && playingRouteKey !== '__new_session__' && curRoute !== playingRouteKey
-        );
-        if (switchedToOtherHistory) {
-          completedRoutes.add(playingRouteKey);
-          completedRoutes.add(curRoute);
-          if (triggerLog.length > 0 && !triggerLog[triggerLog.length - 1].endedAtMs) {
-            triggerLog[triggerLog.length - 1].endedAtMs = Date.now();
-            triggerLog[triggerLog.length - 1].endReason = 'route_switched';
-          }
-          playbackPhase = 'fading';
-          return 'done';
-        }
-        if (curRoute && playingRouteKey === '__new_session__') {
-          playingRouteKey = curRoute;
-        }
-        if (!isGeneratingNow) {
-          if (playingRouteKey && playingRouteKey !== '__new_session__') completedRoutes.add(playingRouteKey);
-          if (curRoute) completedRoutes.add(curRoute);
-          if (triggerLog.length > 0 && !triggerLog[triggerLog.length - 1].endedAtMs) {
-            triggerLog[triggerLog.length - 1].endedAtMs = Date.now();
-            triggerLog[triggerLog.length - 1].endReason = hostSignal.aborted ? 'aborted' : 'normal_done';
-          }
-          playbackPhase = 'fading';
-          return 'done';
-        }
-        if (phase === 'streaming') {
-          if (domThinking && !(Number(hostSignal.streamingTps) > 0)) return 'thinking';
-          return 'answering';
-        }
-        return 'thinking';
-      }
-
-      // 3. 新会话第一次发言触发一次现有动画（历史会话 / 二次发言 / 后续思考 / 后台其他会话信号均不误触发）
       const userMsgCount = countUserMessagesInStage(stageEl);
-      const isAlreadyCompletedRoute = Boolean(curRoute && completedRoutes.has(curRoute));
-      const hasFirstUserMessageOrExplicitExitWelcome = userMsgCount === 1 || (userMsgCount === 0 && hostSignal.isEmptyWelcome === false && Boolean(curRoute));
-      const isFreshFirstTurn = armedForFirstTurn && !isAlreadyCompletedRoute && hasFirstUserMessageOrExplicitExitWelcome;
-      if (isGeneratingNow && isFreshFirstTurn) {
-        armedForFirstTurn = false;
-        playbackPhase = 'playing';
-        playingRouteKey = curRoute || '__new_session__';
-        triggerCount += 1;
-        triggerLog.push({
-          seq: triggerCount,
-          route: playingRouteKey,
-          startedAtMs: Date.now(),
-          startedIso: new Date().toISOString(),
-          endedAtMs: null,
-          endReason: null
-        });
-        if (phase === 'streaming') {
-          if (domThinking && !(Number(hostSignal.streamingTps) > 0)) return 'thinking';
-          return 'answering';
+
+      // 后台会话严禁染色前台空闲/空欢迎页
+      const rawGenerating = phase === 'waiting' || phase === 'streaming' || Boolean(hostSignal.isGenerating) || domThinking || hostSignal.isThinking === true;
+      const hasForegroundEvidence = userMsgCount > 0 || hostSignal.isEmptyWelcome === false || Boolean(domThinking) || Boolean(curRoute && curRoute === lastRouteKey && !detectEmptyWelcomeSession(doc, stageEl, hostSignal));
+      const isGeneratingNow = rawGenerating && hasForegroundEvidence;
+      const isPureThinking = isGeneratingNow && (
+        hostSignal.isThinking === true
+        || phase === 'waiting'
+        || (phase === 'streaming' && domThinking && !(Number(hostSignal.streamingTps) > 0))
+        || (phase !== 'streaming' && Boolean(hostSignal.isGenerating || domThinking))
+      );
+      const isAnsweringNow = isGeneratingNow && !isPureThinking;
+
+      const isWelcome = !isGeneratingNow && detectEmptyWelcomeSession(doc, stageEl, hostSignal);
+
+      // 1. 空会话欢迎页：冷启动播放一次，主动新建会话播放一次，冷启动落空会话合并为一次
+      if (isWelcome) {
+        const nowTs = Date.now();
+        const explicitNew = Boolean(opts.explicitNewSession || hostSignal.newSession) && (nowTs - lastNewSessionTs > 350);
+        const shouldStartEntrance = !inEmptyWelcomeSession || explicitNew;
+
+        if (shouldStartEntrance) {
+          const reason = !coldStartHandled ? 'cold_start' : 'new_session';
+          coldStartHandled = true;
+          inEmptyWelcomeSession = true;
+          entranceSettled = false;
+          if (explicitNew) lastNewSessionTs = nowTs;
+          entranceTriggerCount += 1;
+          entranceLog.push({
+            seq: entranceTriggerCount,
+            reason,
+            route: curRoute || '__welcome__',
+            ts: nowTs
+          });
+        } else {
+          coldStartHandled = true;
         }
-        return 'thinking';
+        playbackPhase = 'armed';
+        const hasTyping = detectComposerInputText(doc, stageEl);
+        if (hasTyping) {
+          return { state: 'typing', pulseEntrance: false };
+        }
+        return { state: 'entrance', pulseEntrance: shouldStartEntrance };
       }
 
-      // 4. 已存在历史消息的非空会话：视为历史会话，解除 armed 防止后续思考误触发；
-      //    但若刚从欢迎页发出第一条用户消息且尚无助手回复（DOM 先上屏、isGenerating 信号晚数帧到达），保留 armed 等待首轮播放
-      const assistantMsgCount = countAssistantMessagesInStage(stageEl);
-      const isPendingFirstReplyAfterWelcome = armedForFirstTurn && userMsgCount === 1 && assistantMsgCount === 0 && !isAlreadyCompletedRoute;
-      if (userMsgCount >= 1 && !isGeneratingNow && !isPendingFirstReplyAfterWelcome) {
-        if (curRoute) completedRoutes.add(curRoute);
-        armedForFirstTurn = false;
-        if (playbackPhase === 'armed') playbackPhase = 'completed';
+      // 离开空会话欢迎页（进入历史会话或发送消息）
+      coldStartHandled = true;
+      inEmptyWelcomeSession = false;
+      entranceSettled = false;
+
+      if (curRoute) {
+        migratePendingSessionState(curRoute);
       }
-      return 'done';
+      const sessKey = curRoute || PENDING_NEW_ROUTE;
+      const sess = getOrCreateSessionState(sessKey);
+
+      // 2. 真正思考中
+      if (isPureThinking) {
+        if (sess.activeRoundAnimating) {
+          // 同一轮思考中（包括切走再切回、切页返回、窗口还原）：直接保持/恢复思考常态，绝不重复计数
+          playbackPhase = 'playing';
+          sess.lastPhase = 'thinking';
+          return {
+            state: 'thinking',
+            pulseEntrance: false,
+            isResume: Boolean(opts.resumeFromReturn || opts.routeChanged || activeState !== 'thinking')
+          };
+        }
+        // 新的一轮思考：按「仅每个会话首次思考 / 每次思考」决定是否启动动画
+        const allowStart = cfg.dynamicBgThinkingMode === 'every' || sess.thinkingStartedCount === 0;
+        if (allowStart) {
+          sess.thinkingStartedCount += 1;
+          sess.activeRoundAnimating = true;
+          sess.lastPhase = 'thinking';
+          playbackPhase = 'playing';
+          triggerCount += 1;
+          triggerLog.push({
+            seq: triggerCount,
+            route: sessKey,
+            mode: cfg.dynamicBgThinkingMode,
+            startedAtMs: Date.now(),
+            startedIso: new Date().toISOString(),
+            endedAtMs: null,
+            endReason: null
+          });
+          return { state: 'thinking', pulseEntrance: false, isResume: false };
+        }
+        sess.lastPhase = 'thinking';
+        playbackPhase = 'completed';
+        return { state: 'done', pulseEntrance: false };
+      }
+
+      // 3. 流式回答中
+      if (isAnsweringNow) {
+        sess.lastPhase = 'answering';
+        if (sess.activeRoundAnimating) {
+          // 全窗口沉浸模式：仅在真正思考期间透明化整窗，进入回答即恢复原生表面
+          if (cfg.dynamicBgScope === 'full') {
+            playbackPhase = 'fading';
+            return { state: 'done', pulseEntrance: false, restoreNativeForAnswer: true };
+          }
+          playbackPhase = 'playing';
+          return { state: 'answering', pulseEntrance: false };
+        }
+        return { state: 'done', pulseEntrance: false };
+      }
+
+      // 4. 当前前台会话空闲 / 思考结束 / 取消 / 失败
+      if (sess.activeRoundAnimating) {
+        // 仅当当前前台就是这个会话且确实不再生成时才结束该轮；避免切走时误清原会话
+        sess.activeRoundAnimating = false;
+        sess.lastPhase = 'idle';
+        for (let i = triggerLog.length - 1; i >= 0; i--) {
+          if (triggerLog[i].route === sessKey && !triggerLog[i].endedAtMs) {
+            triggerLog[i].endedAtMs = Date.now();
+            triggerLog[i].endReason = hostSignal.aborted ? 'aborted' : 'normal_done';
+            break;
+          }
+        }
+        playbackPhase = 'fading';
+      } else {
+        sess.lastPhase = 'idle';
+        playbackPhase = 'idle';
+      }
+      return {
+        state: 'done',
+        pulseEntrance: false,
+        instantClear: Boolean(opts.routeChanged && !opts.keepFadeOnRouteSwitch)
+      };
     }
 
     function transitionState(nextState, opts = {}) {
       if (!VALID_STATES.includes(nextState)) return;
       const prevState = activeState;
-      const isRouteChanged = Boolean(opts.routeChanged);
-      const shouldPulseEntrance = nextState === 'entrance' && (
-        opts.forceEntrancePulse === true
-        || (prevState !== 'entrance' && prevState !== 'typing')
-        || (isRouteChanged && lastNonEmptySession)
-      );
-
-      if (nextState !== 'entrance' && nextState !== 'typing') {
-        lastNonEmptySession = true;
-      } else if (shouldPulseEntrance) {
-        lastNonEmptySession = false;
-      }
+      const shouldPulseEntrance = nextState === 'entrance' && Boolean(opts.forceEntrancePulse || opts.pulseEntrance);
 
       activeState = nextState;
       targets.entrance = nextState === 'entrance' ? 1 : 0;
@@ -1851,14 +2383,26 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
       if (shouldPulseEntrance) {
         entranceStartSec = nowMsFn() * 0.001;
+        entranceSettled = false;
+      }
+
+      // 切走再切回仍在思考的会话：约 200ms 快速淡入接上常态画面，不重播开场点阵
+      resumeFastFade = Boolean(nextState === 'thinking' && opts.isResume);
+
+      // 切到空闲会话、或全窗口模式进入回答恢复原生界面时立即释放表面覆写
+      if (nextState === 'done' && (opts.instantClear || opts.restoreNativeForAnswer)) {
+        weights.entrance = 0;
+        weights.typing = 0;
+        weights.thinking = 0;
+        weights.answering = 0;
       }
 
       const stageEl = observedStageEl || resolveChatStageElement(doc, getMainStageEl);
       syncWelcomeDimEffect(stageEl);
+
       const showWelcomeLogo = isVisuallyActive() && cfg.dynamicBgColorLogo && (
         activeState === 'entrance'
         || activeState === 'typing'
-        || (playbackPhase === 'armed' && !forcedStateForTest)
       );
       if (showWelcomeLogo) {
         ensureStyleOnly();
@@ -1873,13 +2417,17 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           syncRootClasses();
           applyDomSurfaceMarks(stageEl);
           ensureStageResizeObserver(stageEl);
-          syncCanvasBoundsNow(Boolean(opts.forceBounds) || !canvasEl);
+          const scopeChanged = (prevState === 'thinking') !== (activeState === 'thinking');
+          syncCanvasBoundsNow(Boolean(opts.forceBounds) || scopeChanged || !canvasEl);
           maybeWakeRaf();
         }
       } else if (activeState === 'done' && getMaxWeight() <= DYNAMIC_BG_IDLE_EPSILON) {
         if (playbackPhase === 'fading') playbackPhase = 'completed';
         releaseActiveCanvasSurface('idle_done');
+      } else {
+        syncRootClasses();
       }
+      ensureLivePollTimer();
     }
 
     function getMaxWeight() {
@@ -1890,9 +2438,23 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       return Math.max(targets.entrance, targets.typing, targets.thinking, targets.answering);
     }
 
+    function isThemeMixSettled() {
+      const tgtTheme = isLightTheme ? 1.0 : 0.0;
+      return Math.abs(tgtTheme - themeMix) <= 0.002;
+    }
+
+    function areWeightsSettled() {
+      return (
+        Math.abs(targets.entrance - weights.entrance) <= DYNAMIC_BG_IDLE_EPSILON
+        && Math.abs(targets.typing - weights.typing) <= DYNAMIC_BG_IDLE_EPSILON
+        && Math.abs(targets.thinking - weights.thinking) <= DYNAMIC_BG_IDLE_EPSILON
+        && Math.abs(targets.answering - weights.answering) <= DYNAMIC_BG_IDLE_EPSILON
+      );
+    }
+
     function maybeWakeRaf() {
       if (!isVisuallyActive()) {
-        stopRaf(!cfg.dynamicBgEnabled ? 'disabled' : (isLightTheme ? 'light_theme' : 'view_hidden'));
+        stopRaf(!cfg.dynamicBgEnabled ? 'disabled' : 'view_hidden');
         return;
       }
       if (isDocumentHiddenNow()) {
@@ -1905,7 +2467,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         return;
       }
       if (isReducedMotionNow()) {
-        // 减弱动效下直接落位到目标权重并绘制单帧静态画布，随后停帧
+        themeMix = isLightTheme ? 1.0 : 0.0;
         weights.entrance = targets.entrance;
         weights.typing = targets.typing;
         weights.thinking = targets.thinking;
@@ -1919,6 +2481,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         stopRaf('reduced_motion_static');
         return;
       }
+      // 空会话开场点阵已播完静置、且主题过渡已完成时保持停帧（空闲 0 rAF 回调）
+      if (activeState === 'entrance' && entranceSettled && isThemeMixSettled() && areWeightsSettled() && !forcedStateForTest) {
+        stopRaf('entrance_settled');
+        return;
+      }
       lastFrameMs = nowMsFn();
       scheduleNextRaf();
     }
@@ -1927,14 +2494,21 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       if (!cfg.dynamicBgAmbientTint || !doc?.documentElement?.style) return;
       if (nowMs - lastAmbientUpdateMs < DYNAMIC_BG_AMBIENT_INTERVAL_MS && lastAmbientAlpha >= 0) return;
 
-      let domRGB = [56, 123, 255];
+      const lightNow = themeMix >= 0.5;
+      let domRGB = lightNow ? [68, 152, 255] : [56, 123, 255];
       if (weights.thinking >= weights.answering && weights.thinking > 0.05) {
-        domRGB = sampleGoogle4JS((nowSec * cfg.dynamicBgSpeed) / 8.0);
+        domRGB = sampleGoogle4JS((nowSec * cfg.dynamicBgSpeed) / 8.0, lightNow);
       } else if (weights.entrance > 0.1) {
         const en = Math.min(Math.max((nowSec - entranceStartSec) / Math.max(cfg.dynamicBgDotDuration, 0.8), 0), 1);
-        if (en < 0.32) domRGB = [228, 92, 54];
-        else if (en < 0.66) domRGB = [188, 66, 148];
-        else domRGB = [38, 82, 206];
+        if (lightNow) {
+          if (en < 0.36) domRGB = [46, 204, 128];
+          else if (en < 0.68) domRGB = [68, 186, 232];
+          else domRGB = [82, 154, 252];
+        } else {
+          if (en < 0.32) domRGB = [228, 92, 54];
+          else if (en < 0.66) domRGB = [188, 66, 148];
+          else domRGB = [38, 82, 206];
+        }
       }
       const domAlpha = Math.max(
         weights.thinking,
@@ -1957,84 +2531,30 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       }
     }
 
-    function renderCanvas2DFallback(nowSec) {
-      if (!ctx2d || !canvasEl) return;
-      const w = canvasEl.width;
-      const h = canvasEl.height;
-      ctx2d.fillStyle = hostBaseHex || '#141415';
-      ctx2d.fillRect(0, 0, w, h);
-
-      const inten = cfg.dynamicBgIntensity;
-      if (weights.entrance > 0.002 || weights.typing > 0.002) {
-        const wBot = Math.max(weights.entrance, weights.typing);
-        const en = Math.min(Math.max((nowSec - entranceStartSec) / Math.max(cfg.dynamicBgDotDuration, 0.8), 0), 1);
-        const rgb = (weights.entrance >= weights.typing && en < 0.32)
-          ? '228, 92, 54'
-          : ((weights.entrance >= weights.typing && en < 0.66) ? '188, 66, 148' : '38, 82, 206');
-        const g = ctx2d.createRadialGradient(w * 0.5, h * 0.96, 10, w * 0.5, h * 0.96, Math.max(w, h) * 0.65);
-        g.addColorStop(0, `rgba(${rgb}, ${Math.min(0.55, wBot * 0.42 * inten).toFixed(3)})`);
-        g.addColorStop(1, 'rgba(20, 20, 21, 0)');
-        ctx2d.fillStyle = g;
-        ctx2d.fillRect(0, 0, w, h);
-      }
-
-      if (weights.thinking > 0.002) {
-        const rgb = sampleGoogle4JS((nowSec * cfg.dynamicBgSpeed) / 8.0);
-        const g = ctx2d.createLinearGradient(0, 0, 0, h);
-        g.addColorStop(0, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.min(0.52, weights.thinking * 0.44 * inten).toFixed(3)})`);
-        g.addColorStop(0.68, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.min(0.22, weights.thinking * 0.16 * inten).toFixed(3)})`);
-        g.addColorStop(1, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.min(0.14, weights.thinking * 0.10 * inten).toFixed(3)})`);
-        ctx2d.fillStyle = g;
-        ctx2d.fillRect(0, 0, w, h);
-      }
-
-      if (weights.answering > 0.002) {
-        const g = ctx2d.createLinearGradient(0, 0, 0, h);
-        g.addColorStop(0, `rgba(25, 80, 230, ${Math.min(0.58, weights.answering * 0.48 * inten).toFixed(3)})`);
-        g.addColorStop(0.68, `rgba(18, 56, 168, ${Math.min(0.28, weights.answering * 0.22 * inten).toFixed(3)})`);
-        g.addColorStop(1, `rgba(13, 37, 110, ${Math.min(0.20, weights.answering * 0.15 * inten).toFixed(3)})`);
-        ctx2d.fillStyle = g;
-        ctx2d.fillRect(0, 0, w, h);
-      }
-    }
-
     function renderSingleFrame(nowMs) {
-      if (!canvasEl) return;
+      if (!canvasEl || !surfaceEngine) return;
       const nowSec = nowMs * 0.001;
       updateAmbientTintVars(nowMs, nowSec);
-
-      if (rendererMode === 'webgl' && gl && glProgram) {
-        const dpr = Math.min(Number(win?.devicePixelRatio) || 1, DYNAMIC_BG_MAX_DPR);
-        gl.uniform2f(glUniforms.u_res, canvasEl.width, canvasEl.height);
-        gl.uniform1f(glUniforms.u_dpr, dpr);
-        gl.uniform1f(glUniforms.u_time, nowSec);
-        gl.uniform1f(glUniforms.u_entranceT, Math.max(0, nowSec - entranceStartSec));
-        gl.uniform1f(glUniforms.u_wEntrance, weights.entrance);
-        gl.uniform1f(glUniforms.u_wTyping, weights.typing);
-        gl.uniform1f(glUniforms.u_wThinking, weights.thinking);
-        gl.uniform1f(glUniforms.u_wAnswering, weights.answering);
-        gl.uniform1f(glUniforms.u_intensity, cfg.dynamicBgIntensity);
-        gl.uniform1f(glUniforms.u_speed, cfg.dynamicBgSpeed);
-        gl.uniform1f(glUniforms.u_spatialLag, cfg.dynamicBgSpatialLag);
-        gl.uniform1f(glUniforms.u_auroraDepth, cfg.dynamicBgDepth);
-        gl.uniform1f(glUniforms.u_dotPitch, cfg.dynamicBgDotPitch);
-        gl.uniform1f(glUniforms.u_dotGlow, cfg.dynamicBgDotGlow);
-        gl.uniform1f(glUniforms.u_dotDuration, cfg.dynamicBgDotDuration);
-        gl.uniform1f(glUniforms.u_wideMode, cfg.dynamicBgSpread === 'wide' ? 1.0 : 0.0);
-        if (glUniforms.u_baseColor && typeof gl.uniform3f === 'function') {
-          gl.uniform3f(glUniforms.u_baseColor, hostBaseRgb[0], hostBaseRgb[1], hostBaseRgb[2]);
-        }
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      } else if (ctx2d) {
-        renderCanvas2DFallback(nowSec);
-      }
+      const dpr = Math.min(Number(win?.devicePixelRatio) || 1, DYNAMIC_BG_MAX_DPR);
+      surfaceEngine.renderFrame({
+        dpr,
+        nowSec,
+        entranceElapsedSec: Math.max(0, nowSec - entranceStartSec),
+        weights,
+        cfg,
+        darkBaseRgb: hostBaseRgb,
+        lightBaseRgb: hostLightBaseRgb,
+        darkBaseHex: hostBaseHex,
+        lightBaseHex: hostLightBaseHex,
+        themeMix
+      });
       frameCount += 1;
     }
 
     function onAnimationFrame(nowMs) {
       rafId = null;
       if (disposed || !isVisuallyActive()) {
-        stopRaf(!cfg.dynamicBgEnabled ? 'disabled' : (isLightTheme ? 'light_theme' : 'view_hidden'));
+        stopRaf(!cfg.dynamicBgEnabled ? 'disabled' : 'view_hidden');
         return;
       }
       if (isDocumentHiddenNow()) {
@@ -2045,15 +2565,23 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       const dt = Math.min(Math.max((nowMs - lastFrameMs) / 1000, 0), 0.05);
       lastFrameMs = nowMs;
 
-      // done 态约 1.2s-1.8s 内平滑淡出归零 (fadeOutRate=2.6)
+      // 平滑深浅主题权重插值（零闪烁、零重建 WebGL 上下文）
+      const tgtTheme = isLightTheme ? 1.0 : 0.0;
+      themeMix += (tgtTheme - themeMix) * (1 - Math.exp(-9.0 * dt));
+      if (Math.abs(tgtTheme - themeMix) < 0.001) themeMix = tgtTheme;
+
       const fadeOutRate = activeState === 'done' ? 2.6 : 5.8;
+      const fadeInRate = resumeFastFade ? 14.0 : 6.2; // 切回正在思考会话约 200ms 淡入
       for (const k of ['entrance', 'typing', 'thinking', 'answering']) {
         const tgt = targets[k];
-        const rate = tgt > weights[k] ? 6.2 : fadeOutRate;
+        const rate = tgt > weights[k] ? fadeInRate : fadeOutRate;
         weights[k] += (tgt - weights[k]) * (1 - Math.exp(-rate * dt));
         if (Math.abs(tgt - weights[k]) < DYNAMIC_BG_IDLE_EPSILON) {
           weights[k] = tgt;
         }
+      }
+      if (resumeFastFade && Math.abs(targets.thinking - weights.thinking) <= DYNAMIC_BG_IDLE_EPSILON) {
+        resumeFastFade = false;
       }
 
       renderSingleFrame(nowMs);
@@ -2065,28 +2593,69 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         fpsLastMs = nowMs;
       }
 
-      // 关键退场与节能逻辑：done 态全部权重归零后停止 rAF、释放画布并还原被覆盖的宿主底色样式
+      // 退场节能：done 态全部权重归零后停止 rAF、释放画布并还原宿主原生界面
       if (activeState === 'done' && getMaxTarget() <= DYNAMIC_BG_IDLE_EPSILON && getMaxWeight() <= DYNAMIC_BG_IDLE_EPSILON) {
         if (playbackPhase === 'fading') playbackPhase = 'completed';
         releaseActiveCanvasSurface('idle_done');
         return;
       }
 
+      // 空会话开场点阵融化完毕并稳定至静谧渐变态后自动停帧（空闲 0 rAF 回调）
+      if (activeState === 'entrance' && !forcedStateForTest) {
+        const elapsed = (nowMs * 0.001) - entranceStartSec;
+        const settleAt = Math.max(cfg.dynamicBgDotDuration, 0.8) + DYNAMIC_BG_ENTRANCE_SETTLE_PAD_SEC;
+        if (elapsed >= settleAt && isThemeMixSettled() && areWeightsSettled()) {
+          entranceSettled = true;
+          stopRaf('entrance_settled');
+          return;
+        }
+      }
+
       scheduleNextRaf();
+    }
+
+    function refreshFromLiveHostSignal(reason = 'restore') {
+      if (disposed || !started || !cfg.dynamicBgEnabled || !getLiveHostSignal) return activeState;
+      try {
+        const live = getLiveHostSignal();
+        if (live && typeof live === 'object') {
+          return updateHostSignal(live, { resumeFromReturn: reason !== 'live_poll' });
+        }
+      } catch { }
+      return activeState;
     }
 
     function handleVisibilityChange() {
       if (disposed) return;
       if (isDocumentHiddenNow()) {
         stopRaf('document_hidden');
+        stopLivePollTimer();
       } else if (isVisuallyActive()) {
-        maybeWakeRaf();
+        if (getLiveHostSignal) {
+          refreshFromLiveHostSignal('visibility_restore');
+        } else {
+          syncLifecycle({ resumeFromReturn: true, forceBounds: true });
+        }
+      }
+    }
+
+    function handleWindowFocus() {
+      if (disposed || !isVisuallyActive() || isDocumentHiddenNow()) return;
+      if (getLiveHostSignal) {
+        refreshFromLiveHostSignal('window_focus');
+      } else if (activeState === 'thinking' || hasAnyActiveAnimatingSession()) {
+        syncLifecycle({ resumeFromReturn: true });
       }
     }
 
     function handleWindowResize() {
       if (!isVisuallyActive()) return;
       scheduleBoundsSync();
+    }
+
+    function handleSystemColorSchemeChange() {
+      if (disposed || !started || !cfg.dynamicBgEnabled) return;
+      notifyThemeChange();
     }
 
     function handleComposerInputEvent(ev) {
@@ -2099,7 +2668,6 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       if (hasInput && activeState === 'entrance') {
         transitionState('typing');
       } else if (!hasInput && activeState === 'typing') {
-        // 从打字聚焦回落黑蓝渐变静谧态，不重播开场点阵脉冲
         transitionState('entrance', { forceEntrancePulse: false });
       }
     }
@@ -2112,7 +2680,16 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       doc?.addEventListener?.('input', handleComposerInputEvent, true);
       doc?.addEventListener?.('compositionend', handleComposerInputEvent, true);
       win?.addEventListener?.('resize', handleWindowResize);
+      win?.addEventListener?.('focus', handleWindowFocus);
       win?.addEventListener?.('pagehide', handleVisibilityChange);
+      try {
+        if (typeof win?.matchMedia === 'function') {
+          colorSchemeMql = win.matchMedia('(prefers-color-scheme: light)');
+          colorSchemeMql?.addEventListener?.('change', handleSystemColorSchemeChange);
+        }
+      } catch {
+        colorSchemeMql = null;
+      }
     }
 
     function detachGlobalListeners() {
@@ -2122,26 +2699,28 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       doc?.removeEventListener?.('input', handleComposerInputEvent, true);
       doc?.removeEventListener?.('compositionend', handleComposerInputEvent, true);
       win?.removeEventListener?.('resize', handleWindowResize);
+      win?.removeEventListener?.('focus', handleWindowFocus);
       win?.removeEventListener?.('pagehide', handleVisibilityChange);
+      try { colorSchemeMql?.removeEventListener?.('change', handleSystemColorSchemeChange); } catch { }
+      colorSchemeMql = null;
+      stopLivePollTimer();
     }
 
     function syncLifecycle(opts = {}) {
       if (disposed) return;
+      const prevLight = isLightTheme;
       try { isLightTheme = Boolean(getIsLightTheme()); } catch { isLightTheme = false; }
+      const themeFlipped = prevLight !== isLightTheme;
 
       if (!isVisuallyActive()) {
-        if (playbackPhase === 'playing' || playbackPhase === 'fading') {
-          if (playingRouteKey && playingRouteKey !== '__new_session__') completedRoutes.add(playingRouteKey);
-          if (triggerLog.length > 0 && !triggerLog[triggerLog.length - 1].endedAtMs) {
-            triggerLog[triggerLog.length - 1].endedAtMs = Date.now();
-            triggerLog[triggerLog.length - 1].endReason = isLightTheme ? 'light_theme' : 'hidden_or_disabled';
-          }
-          playbackPhase = 'completed';
-          armedForFirstTurn = false;
-        }
-        teardownStyleAndCanvas();
+        // 切到上下文汇总/插件页/设置页（chatViewHidden）时：释放画布但不清除 sessionStates 中正在思考会话的 activeRoundAnimating
+        stopLivePollTimer();
         if (!cfg.dynamicBgEnabled) {
+          teardownStyleAndCanvas();
           detachGlobalListeners();
+        } else {
+          releaseActiveCanvasSurface('view_hidden');
+          restoreColorLogo();
         }
         return;
       }
@@ -2150,15 +2729,38 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       const stageEl = resolveChatStageElement(doc, getMainStageEl);
       captureHostBaseColor(stageEl);
 
-      const desired = computeDesiredState(stageEl);
-      transitionState(desired, opts);
+      const decision = computeDesiredState(stageEl, opts);
+      transitionState(decision.state, {
+        ...opts,
+        pulseEntrance: decision.pulseEntrance,
+        isResume: decision.isResume,
+        instantClear: decision.instantClear,
+        restoreNativeForAnswer: decision.restoreNativeForAnswer
+      });
+
+      // 主题切换且当前处于已休眠的空会话静谧态时：短时唤醒 rAF 完成 themeMix 平滑过渡，收敛后再停帧
+      if (themeFlipped && isCanvasRenderActive()) {
+        syncRootClasses();
+        maybeWakeRaf();
+      }
     }
 
     function start() {
       if (disposed || started) return;
       started = true;
+      try { isLightTheme = Boolean(getIsLightTheme()); } catch { isLightTheme = false; }
+      themeMix = isLightTheme ? 1.0 : 0.0;
       if (cfg.dynamicBgEnabled) {
-        syncLifecycle({ forceBounds: true, forceEntrancePulse: true });
+        if (getLiveHostSignal) {
+          try {
+            const live = getLiveHostSignal();
+            if (live && typeof live === 'object') {
+              hostSignal = { ...hostSignal, ...live };
+              if (typeof live.route === 'string') lastRouteKey = live.route.trim();
+            }
+          } catch { }
+        }
+        syncLifecycle({ forceBounds: true });
       }
     }
 
@@ -2167,6 +2769,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       const prevPitch = cfg.dynamicBgDotPitch;
       const prevGlow = cfg.dynamicBgDotGlow;
       const prevDur = cfg.dynamicBgDotDuration;
+      const prevScope = cfg.dynamicBgScope;
 
       cfg = normalizeDynamicBgConfig(nextRaw);
       if (disposed || !started) return { ...cfg };
@@ -2181,6 +2784,8 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         weights.typing = 0;
         weights.thinking = 0;
         weights.answering = 0;
+        inEmptyWelcomeSession = false;
+        entranceSettled = false;
         teardownStyleAndCanvas();
         detachGlobalListeners();
         return { ...cfg };
@@ -2192,32 +2797,60 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         || cfg.dynamicBgDotGlow !== prevGlow
         || cfg.dynamicBgDotDuration !== prevDur
       );
+      if (justEnabled) {
+        coldStartHandled = false;
+        inEmptyWelcomeSession = false;
+        entranceSettled = false;
+      }
 
       syncLifecycle({
         forceBounds: true,
-        forceEntrancePulse: justEnabled || (dotParamChanged && activeState === 'entrance')
+        forceEntrancePulse: (dotParamChanged && activeState === 'entrance')
       });
       if (dotParamChanged && activeState === 'entrance') {
         entranceStartSec = nowMsFn() * 0.001;
+        entranceSettled = false;
         maybeWakeRaf();
+      } else if (prevScope !== cfg.dynamicBgScope && isCanvasRenderActive()) {
+        const stageEl = observedStageEl || resolveChatStageElement(doc, getMainStageEl);
+        syncRootClasses();
+        applyDomSurfaceMarks(stageEl);
+        syncCanvasBoundsNow(true);
       }
       return { ...cfg };
     }
 
-    function updateHostSignal(nextSig = {}) {
+    function updateHostSignal(nextSig = {}, internalOpts = {}) {
       if (!nextSig || typeof nextSig !== 'object') return activeState;
+      const sigRoute = typeof nextSig.route === 'string' ? nextSig.route.trim() : '';
+
+      // 后台会话状态上报：绝不染色前台，仅更新该后台会话的轮次结束记录
+      if (nextSig.isBackground === true || (nextSig.foregroundRoute && sigRoute && sigRoute !== String(nextSig.foregroundRoute).trim())) {
+        if (sigRoute && !nextSig.isGenerating && (nextSig.phase === 'idle' || nextSig.aborted)) {
+          const bgSess = sessionStates.get(sigRoute);
+          if (bgSess) {
+            bgSess.activeRoundAnimating = false;
+            bgSess.lastPhase = 'idle';
+          }
+          ensureLivePollTimer();
+        }
+        return activeState;
+      }
+
       const prevRoute = lastRouteKey;
-      const nextRoute = typeof nextSig.route === 'string' ? nextSig.route : hostSignal.route;
+      const nextRoute = typeof nextSig.route === 'string' ? sigRoute : hostSignal.route;
       const routeChanged = nextRoute !== prevRoute;
       lastRouteKey = nextRoute;
 
       hostSignal = {
         route: nextRoute,
-        phase: nextSig.phase || hostSignal.phase || 'idle',
-        isGenerating: typeof nextSig.isGenerating === 'boolean' ? nextSig.isGenerating : hostSignal.isGenerating,
-        streamingTps: Number.isFinite(Number(nextSig.streamingTps)) ? Number(nextSig.streamingTps) : hostSignal.streamingTps,
-        isEmptyWelcome: typeof nextSig.isEmptyWelcome === 'boolean' ? nextSig.isEmptyWelcome : nextSig.isEmptyWelcome,
-        aborted: Boolean(nextSig.aborted)
+        phase: nextSig.phase !== undefined ? (nextSig.phase || 'idle') : (routeChanged ? 'idle' : (hostSignal.phase || 'idle')),
+        isGenerating: typeof nextSig.isGenerating === 'boolean' ? nextSig.isGenerating : (routeChanged ? false : hostSignal.isGenerating),
+        streamingTps: Number.isFinite(Number(nextSig.streamingTps)) ? Number(nextSig.streamingTps) : (routeChanged ? 0 : hostSignal.streamingTps),
+        isEmptyWelcome: typeof nextSig.isEmptyWelcome === 'boolean' ? nextSig.isEmptyWelcome : undefined,
+        isThinking: typeof nextSig.isThinking === 'boolean' ? nextSig.isThinking : undefined,
+        aborted: Boolean(nextSig.aborted),
+        newSession: Boolean(nextSig.newSession)
       };
 
       if (disposed || !started || !cfg.dynamicBgEnabled) return activeState;
@@ -2229,14 +2862,40 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         ensureStageResizeObserver(stageEl);
         syncCanvasBoundsNow(true);
       }
-      const desired = computeDesiredState(stageEl);
-      transitionState(desired, { routeChanged });
+      const decision = computeDesiredState(stageEl, {
+        routeChanged,
+        explicitNewSession: Boolean(nextSig.newSession),
+        resumeFromReturn: Boolean(internalOpts.resumeFromReturn)
+      });
+      transitionState(decision.state, {
+        routeChanged,
+        pulseEntrance: decision.pulseEntrance,
+        isResume: decision.isResume,
+        instantClear: decision.instantClear,
+        restoreNativeForAnswer: decision.restoreNativeForAnswer
+      });
       return activeState;
+    }
+
+    function notifyNewSession() {
+      if (disposed || !started || !cfg.dynamicBgEnabled) return activeState;
+      return updateHostSignal({
+        route: '',
+        phase: 'idle',
+        isGenerating: false,
+        streamingTps: 0,
+        isEmptyWelcome: true,
+        newSession: true
+      });
     }
 
     function notifyThemeChange() {
       if (disposed || !started) return;
-      if (!cfg.dynamicBgEnabled) return;
+      if (!cfg.dynamicBgEnabled) {
+        try { isLightTheme = Boolean(getIsLightTheme()); } catch { isLightTheme = false; }
+        themeMix = isLightTheme ? 1.0 : 0.0;
+        return;
+      }
       syncLifecycle({ forceBounds: true });
     }
 
@@ -2245,7 +2904,13 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       if (nextHidden === chatViewHidden) return;
       chatViewHidden = nextHidden;
       if (disposed || !started || !cfg.dynamicBgEnabled) return;
-      syncLifecycle({ forceBounds: !nextHidden });
+      if (nextHidden) {
+        syncLifecycle({ forceBounds: false });
+      } else if (getLiveHostSignal) {
+        refreshFromLiveHostSignal('view_return');
+      } else {
+        syncLifecycle({ forceBounds: true, resumeFromReturn: true });
+      }
     }
 
     function syncTargets() {
@@ -2266,8 +2931,10 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         if (typeof opts.entranceElapsedSec === 'number') {
           entranceStartSec = (nowMsFn() * 0.001) - opts.entranceElapsedSec;
         }
+        entranceSettled = false;
         transitionState(st, { forceEntrancePulse: st === 'entrance' && typeof opts.entranceElapsedSec !== 'number', forceBounds: true });
         if (opts.snapWeights === true) {
+          themeMix = isLightTheme ? 1.0 : 0.0;
           weights.entrance = targets.entrance;
           weights.typing = targets.typing;
           weights.thinking = targets.thinking;
@@ -2298,20 +2965,31 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     }
 
     function getMetrics() {
+      const curSessKey = String(hostSignal.route || '').trim() || PENDING_NEW_ROUTE;
+      const curSess = sessionStates.get(curSessKey) || null;
       return {
         enabled: cfg.dynamicBgEnabled,
         started,
         disposed,
         rafActive: rafId !== null,
+        livePollActive: livePollTimer !== null,
         frameCount,
         lastFps,
         rendererMode,
         activeState,
         playbackPhase,
-        armedForFirstTurn,
+        armedForFirstTurn: inEmptyWelcomeSession,
+        entranceTriggerCount,
+        entranceSettled,
+        entranceLog: entranceLog.map((x) => ({ ...x })),
+        thinkingMode: cfg.dynamicBgThinkingMode,
         triggerCount,
         triggerLog: triggerLog.map((x) => ({ ...x })),
+        activeSessionAnimating: Boolean(curSess?.activeRoundAnimating),
+        fullImmersiveActive: isFullImmersiveThinkingNow(),
         hostBaseHex,
+        hostLightBaseHex,
+        themeMix,
         weights: { ...weights },
         targets: { ...targets },
         scope: cfg.dynamicBgScope,
@@ -2336,6 +3014,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       started = false;
       detachGlobalListeners();
       teardownStyleAndCanvas();
+      sessionStates.clear();
     }
 
     return {
@@ -2344,6 +3023,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       setConfig,
       getConfig: () => ({ ...cfg }),
       updateHostSignal,
+      notifyNewSession,
       notifyThemeChange,
       setChatViewHidden,
       syncTargets,
@@ -2353,6 +3033,336 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       setReducedMotionForTest,
       simulateContextLostForTest,
       simulateContextRestoredForTest
+    };
+  }
+
+  /* =========================================================================
+   * 设置页实时预览卡控制器（复用同一套 createDynamicBgSurfaceEngine 渲染引擎）
+   * 仅在展开且可见时运行，收起 / 切页 / 滚出视口 / 窗口不可见时立即停帧
+   * ========================================================================= */
+  function createDynamicBgPreviewController(root, opts = {}) {
+    const sec = findInRoot(root, 'ag-ns-sec-dynamic-bg');
+    const advBody = findInRoot(root, 'ag-dbg-advanced-body');
+    const cardEl = findInRoot(root, 'ag-dbg-preview-card');
+    const canvasEl = findInRoot(root, 'ag-dbg-preview-canvas');
+    const stageEl = findInRoot(root, 'ag-dbg-preview-stage');
+    if (!sec || !advBody || !cardEl || !canvasEl) return null;
+
+    const doc = opts.document || cardEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    const win = opts.window || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const nowMsFn = typeof opts.nowMs === 'function'
+      ? opts.nowMs
+      : () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
+    const rafFn = typeof opts.requestAnimationFrame === 'function'
+      ? opts.requestAnimationFrame
+      : (cb) => (win && typeof win.requestAnimationFrame === 'function' ? win.requestAnimationFrame(cb) : setTimeout(() => cb(nowMsFn()), 16));
+    const cafFn = typeof opts.cancelAnimationFrame === 'function'
+      ? opts.cancelAnimationFrame
+      : (id) => {
+        if (win && typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(id);
+        else clearTimeout(id);
+      };
+
+    let cfg = normalizeDynamicBgConfig(opts.initialConfig);
+    let previewMode = 'thinking'; // 'entrance' | 'thinking' | 'answering'
+    let themeMode = 'auto';       // 'auto' | 'dark' | 'light'
+    let hostIsLight = Boolean(opts.isLightTheme);
+    let isIntersecting = true;
+    let disposed = false;
+    let rafId = null;
+    let pausedReason = 'collapsed';
+    let frameCount = 0;
+    let lastFrameMs = 0;
+    let entranceStartSec = nowMsFn() * 0.001;
+    let themeMix = hostIsLight ? 1.0 : 0.0;
+    let weights = { entrance: 0, typing: 0, thinking: 1, answering: 0 };
+    let surfaceEngine = null;
+    let io = null;
+    let mo = null;
+
+    const resolveEffectiveLight = () => {
+      if (themeMode === 'light') return true;
+      if (themeMode === 'dark') return false;
+      return hostIsLight;
+    };
+
+    const isDocumentHiddenNow = () => {
+      try { return Boolean(doc && (doc.hidden === true || doc.visibilityState === 'hidden')); } catch { return false; }
+    };
+
+    const isContainerHiddenNow = () => {
+      if (advBody.hidden || sec.hidden) return true;
+      if (cardEl.isConnected === false) return true;
+      // 检查真实浏览器中父级弹窗是否被隐藏（Mock DOM 无真实布局宽高时宽容放行）
+      if (typeof cardEl.getBoundingClientRect === 'function') {
+        try {
+          const r = cardEl.getBoundingClientRect();
+          if (r && r.width === 0 && r.height === 0 && win && typeof win.getComputedStyle === 'function') {
+            const cs = win.getComputedStyle(cardEl);
+            if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true;
+            const advCs = win.getComputedStyle(advBody);
+            if (advCs && advCs.display === 'none') return true;
+            const secCs = win.getComputedStyle(sec);
+            if (secCs && secCs.display === 'none') return true;
+          }
+        } catch { }
+      }
+      return false;
+    };
+
+    const canRunNow = () => {
+      if (disposed) return { ok: false, reason: 'disposed' };
+      if (advBody.hidden) return { ok: false, reason: 'collapsed' };
+      if (sec.hidden) return { ok: false, reason: 'section_hidden' };
+      if (cardEl.isConnected === false) return { ok: false, reason: 'disconnected' };
+      if (!isIntersecting) return { ok: false, reason: 'out_of_viewport' };
+      if (isDocumentHiddenNow()) return { ok: false, reason: 'document_hidden' };
+      if (isContainerHiddenNow()) return { ok: false, reason: 'not_visible' };
+      return { ok: true, reason: '' };
+    };
+
+    const syncStageAttrs = () => {
+      const effLight = resolveEffectiveLight();
+      stageEl?.setAttribute?.('data-preview-theme', effLight ? 'light' : 'dark');
+      stageEl?.setAttribute?.('data-preview-mode', previewMode);
+      const modeBtns = cardEl.querySelectorAll ? Array.from(cardEl.querySelectorAll('[data-ag-dbg-pv-mode]')) : [];
+      for (const b of modeBtns) {
+        const active = b.getAttribute('data-ag-dbg-pv-mode') === previewMode;
+        b.classList?.toggle?.('is-active', active);
+        b.setAttribute?.('aria-pressed', active ? 'true' : 'false');
+      }
+      const themeBtns = cardEl.querySelectorAll ? Array.from(cardEl.querySelectorAll('[data-ag-dbg-pv-theme]')) : [];
+      for (const b of themeBtns) {
+        const active = b.getAttribute('data-ag-dbg-pv-theme') === themeMode;
+        b.classList?.toggle?.('is-active', active);
+        b.setAttribute?.('aria-pressed', active ? 'true' : 'false');
+      }
+    };
+
+    const syncCanvasSize = () => {
+      const rect = safeRect(stageEl || canvasEl);
+      const cssW = Math.max(220, Math.round(rect?.width || 440));
+      const cssH = Math.max(96, Math.round(rect?.height || 132));
+      const dpr = Math.min(Number(win?.devicePixelRatio) || 1, DYNAMIC_BG_MAX_DPR);
+      const pw = Math.max(1, Math.round(cssW * dpr));
+      const ph = Math.max(1, Math.round(cssH * dpr));
+      if (canvasEl.width !== pw || canvasEl.height !== ph) {
+        canvasEl.width = pw;
+        canvasEl.height = ph;
+        surfaceEngine?.syncViewport?.();
+      }
+      return dpr;
+    };
+
+    const ensureEngine = () => {
+      if (!surfaceEngine) {
+        surfaceEngine = createDynamicBgSurfaceEngine(canvasEl);
+        surfaceEngine.init();
+      } else if (surfaceEngine.getMode() === 'idle') {
+        surfaceEngine.init();
+      }
+    };
+
+    const stopRaf = (reason = 'paused') => {
+      if (rafId !== null) {
+        try { cafFn(rafId); } catch { }
+        rafId = null;
+      }
+      pausedReason = reason;
+    };
+
+    const renderPreviewFrame = (nowMs) => {
+      ensureEngine();
+      const dpr = syncCanvasSize();
+      const nowSec = nowMs * 0.001;
+      const cycleDur = Math.max(cfg.dynamicBgDotDuration, 0.8) + 1.45;
+      let entElapsed = Math.max(0, nowSec - entranceStartSec);
+      if (previewMode === 'entrance' && entElapsed > cycleDur) {
+        entranceStartSec = nowSec;
+        entElapsed = 0;
+      }
+      const rendered = surfaceEngine.renderFrame({
+        dpr,
+        nowSec,
+        entranceElapsedSec: entElapsed,
+        weights,
+        cfg,
+        darkBaseRgb: DEFAULT_DARK_BASE_RGB,
+        lightBaseRgb: DEFAULT_LIGHT_BASE_RGB,
+        darkBaseHex: '#141415',
+        lightBaseHex: '#fcfcfd',
+        themeMix
+      });
+      if (rendered) frameCount += 1;
+    };
+
+    const onFrame = (nowMs) => {
+      rafId = null;
+      const check = canRunNow();
+      if (!check.ok) {
+        stopRaf(check.reason);
+        return;
+      }
+      const dt = Math.min(Math.max((nowMs - lastFrameMs) / 1000, 0), 0.05);
+      lastFrameMs = nowMs;
+
+      const tgtLight = resolveEffectiveLight() ? 1.0 : 0.0;
+      themeMix += (tgtLight - themeMix) * (1 - Math.exp(-10.0 * dt));
+      if (Math.abs(tgtLight - themeMix) < 0.002) themeMix = tgtLight;
+
+      const tgts = {
+        entrance: previewMode === 'entrance' ? 1 : 0,
+        typing: 0,
+        thinking: previewMode === 'thinking' ? 1 : 0,
+        answering: previewMode === 'answering' ? 1 : 0
+      };
+      for (const k of ['entrance', 'typing', 'thinking', 'answering']) {
+        weights[k] += (tgts[k] - weights[k]) * (1 - Math.exp(-10.0 * dt));
+        if (Math.abs(tgts[k] - weights[k]) < 0.002) weights[k] = tgts[k];
+      }
+
+      renderPreviewFrame(nowMs);
+      rafId = rafFn(onFrame);
+    };
+
+    const syncVisibility = () => {
+      const check = canRunNow();
+      if (!check.ok) {
+        stopRaf(check.reason);
+        return false;
+      }
+      pausedReason = '';
+      if (rafId === null) {
+        lastFrameMs = nowMsFn();
+        renderPreviewFrame(lastFrameMs);
+        rafId = rafFn(onFrame);
+      }
+      return true;
+    };
+
+    const setMode = (nextMode) => {
+      if (nextMode !== 'entrance' && nextMode !== 'thinking' && nextMode !== 'answering') return;
+      previewMode = nextMode;
+      if (nextMode === 'entrance') {
+        entranceStartSec = nowMsFn() * 0.001;
+      }
+      syncStageAttrs();
+      if (canRunNow().ok) {
+        renderPreviewFrame(nowMsFn());
+        syncVisibility();
+      }
+    };
+
+    const setThemeMode = (nextTheme) => {
+      if (nextTheme !== 'auto' && nextTheme !== 'dark' && nextTheme !== 'light') return;
+      themeMode = nextTheme;
+      syncStageAttrs();
+      if (canRunNow().ok) {
+        renderPreviewFrame(nowMsFn());
+        syncVisibility();
+      }
+    };
+
+    const setHostLightTheme = (isLight) => {
+      hostIsLight = Boolean(isLight);
+      syncStageAttrs();
+      if (canRunNow().ok) {
+        renderPreviewFrame(nowMsFn());
+      }
+    };
+
+    const setConfig = (nextRaw) => {
+      const prevPitch = cfg.dynamicBgDotPitch;
+      const prevGlow = cfg.dynamicBgDotGlow;
+      const prevDur = cfg.dynamicBgDotDuration;
+      cfg = normalizeDynamicBgConfig(nextRaw);
+      const dotChanged = (
+        cfg.dynamicBgDotPitch !== prevPitch
+        || cfg.dynamicBgDotGlow !== prevGlow
+        || cfg.dynamicBgDotDuration !== prevDur
+      );
+      if (dotChanged && previewMode === 'entrance') {
+        entranceStartSec = nowMsFn() * 0.001;
+      }
+      if (canRunNow().ok) {
+        renderPreviewFrame(nowMsFn());
+        syncVisibility();
+      }
+    };
+
+    const onVisibilityChange = () => { syncVisibility(); };
+    doc?.addEventListener?.('visibilitychange', onVisibilityChange);
+
+    const IO = opts.IntersectionObserver || (typeof win?.IntersectionObserver === 'function' ? win.IntersectionObserver : null);
+    if (IO) {
+      try {
+        io = new IO((entries) => {
+          const hit = Array.isArray(entries) && entries.length > 0 ? entries[entries.length - 1] : null;
+          if (hit) {
+            isIntersecting = Boolean(hit.isIntersecting && (hit.intersectionRatio === undefined || hit.intersectionRatio > 0));
+            syncVisibility();
+          }
+        }, { threshold: 0.02 });
+        io.observe(cardEl);
+      } catch { io = null; }
+    }
+
+    const MO = opts.MutationObserver || (typeof win?.MutationObserver === 'function' ? win.MutationObserver : null);
+    if (MO) {
+      try {
+        mo = new MO(() => { syncVisibility(); });
+        mo.observe(advBody, { attributes: true, attributeFilter: ['hidden', 'style', 'class'] });
+        mo.observe(sec, { attributes: true, attributeFilter: ['hidden', 'style', 'class'] });
+      } catch { mo = null; }
+    }
+
+    const modeBtns = cardEl.querySelectorAll ? Array.from(cardEl.querySelectorAll('[data-ag-dbg-pv-mode]')) : [];
+    for (const btn of modeBtns) {
+      btn.addEventListener?.('click', () => {
+        setMode(btn.getAttribute('data-ag-dbg-pv-mode'));
+      });
+    }
+    const themeBtns = cardEl.querySelectorAll ? Array.from(cardEl.querySelectorAll('[data-ag-dbg-pv-theme]')) : [];
+    for (const btn of themeBtns) {
+      btn.addEventListener?.('click', () => {
+        setThemeMode(btn.getAttribute('data-ag-dbg-pv-theme'));
+      });
+    }
+
+    syncStageAttrs();
+    syncVisibility();
+
+    const dispose = () => {
+      if (disposed) return;
+      disposed = true;
+      stopRaf('disposed');
+      doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
+      try { io?.disconnect?.(); } catch { }
+      try { mo?.disconnect?.(); } catch { }
+      io = null;
+      mo = null;
+      try { surfaceEngine?.release?.(); } catch { }
+      surfaceEngine = null;
+    };
+
+    return {
+      setConfig,
+      setMode,
+      setThemeMode,
+      setHostLightTheme,
+      syncVisibility,
+      setIntersectingForTest: (val) => { isIntersecting = Boolean(val); syncVisibility(); },
+      getMetrics: () => ({
+        rafActive: rafId !== null,
+        pausedReason,
+        frameCount,
+        previewMode,
+        themeMode,
+        effectiveLight: resolveEffectiveLight(),
+        rendererMode: surfaceEngine ? surfaceEngine.getMode() : 'idle',
+        isIntersecting
+      }),
+      dispose
     };
   }
 
@@ -2386,6 +3396,152 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 .ag-dbg-row-disabled {
   opacity: 0.48;
   pointer-events: none;
+}
+.ag-dbg-preview-card {
+  position: sticky;
+  top: 8px;
+  z-index: 4;
+  margin: 4px 0 12px;
+  padding: 10px 12px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--ag-ns-border, rgba(128, 134, 148, 0.22));
+  background: var(--ag-ns-surface, rgba(28, 30, 36, 0.94));
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.16);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.ag-dbg-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+.ag-dbg-preview-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ag-ns-text-primary);
+}
+.ag-dbg-preview-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ag-dbg-pv-group {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--ag-ns-surface-subtle, rgba(127, 134, 148, 0.14));
+  border: 1px solid var(--ag-ns-border, rgba(127, 134, 148, 0.16));
+  gap: 2px;
+}
+.ag-dbg-pv-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ag-ns-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  padding: 5px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.ag-dbg-pv-btn:hover {
+  color: var(--ag-ns-text-primary);
+}
+.ag-dbg-pv-btn.is-active {
+  background: var(--ag-ns-surface, rgba(255, 255, 255, 0.14));
+  color: var(--ag-ns-text-primary);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+.ag-dbg-pv-btn:focus {
+  outline: none;
+}
+.ag-dbg-pv-btn:focus-visible {
+  outline: 2px solid var(--ag-ns-accent, #3274f6);
+  outline-offset: -2px;
+}
+.ag-dbg-pv-reset {
+  padding: 5px 9px;
+  font-size: 11px;
+  border-radius: 7px;
+  min-height: 0;
+}
+.ag-dbg-preview-stage {
+  position: relative;
+  width: 100%;
+  height: 132px;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid rgba(128, 136, 152, 0.22);
+  background: #141415;
+}
+.ag-dbg-preview-stage[data-preview-theme="light"] {
+  background: #fcfcfd;
+}
+.ag-dbg-preview-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.ag-dbg-preview-mock-ui {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 10px 12px;
+  pointer-events: none;
+}
+.ag-dbg-preview-mock-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ag-dbg-preview-mock-pill {
+  height: 7px;
+  width: 68px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+}
+.ag-dbg-preview-stage[data-preview-theme="light"] .ag-dbg-preview-mock-pill {
+  background: rgba(24, 34, 52, 0.14);
+}
+.ag-dbg-preview-mock-bubble {
+  align-self: flex-end;
+  width: 44%;
+  height: 22px;
+  border-radius: 10px;
+  background: rgba(36, 38, 44, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(8px);
+}
+.ag-dbg-preview-stage[data-preview-theme="light"] .ag-dbg-preview-mock-bubble {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(24, 34, 52, 0.08);
+}
+.ag-dbg-preview-mock-composer {
+  width: 78%;
+  align-self: center;
+  height: 24px;
+  border-radius: 8px;
+  background: rgba(24, 26, 30, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(8px);
+}
+.ag-dbg-preview-stage[data-preview-theme="light"] .ag-dbg-preview-mock-composer {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(24, 34, 52, 0.1);
 }
 `;
   }
@@ -2442,6 +3598,19 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         </div>
       </div>
 
+      <div id="ag-dbg-row-thinking-mode" class="ag-ns-row" data-ag-dbg-subcontrol-row="true">
+        <div class="ag-ns-row-text">
+          <div id="ag-dbg-title-dynamicBgThinkingMode" class="ag-ns-row-title" data-i18n="dynamicBg.thinkingMode.title">${tr('dynamicBg.thinkingMode.title')}</div>
+          <div id="ag-dbg-desc-dynamicBgThinkingMode" class="ag-ns-row-desc" data-i18n="dynamicBg.thinkingMode.desc">${tr('dynamicBg.thinkingMode.desc')}</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" data-ag-dbg-seg="dynamicBgThinkingMode" aria-labelledby="ag-dbg-title-dynamicBgThinkingMode">
+            <button type="button" id="ag-dbg-thinking-first" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="first" data-i18n="dynamicBg.thinkingMode.first">${tr('dynamicBg.thinkingMode.first')}</button>
+            <button type="button" id="ag-dbg-thinking-every" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="every" data-i18n="dynamicBg.thinkingMode.every">${tr('dynamicBg.thinkingMode.every')}</button>
+          </div>
+        </div>
+      </div>
+
       <div id="ag-dbg-row-ambient-tint" class="ag-ns-row is-switch-row" data-ag-dbg-switch-row="dynamicBgAmbientTint" data-ag-dbg-subcontrol-row="true">
         <div class="ag-ns-row-text">
           <div id="ag-dbg-title-dynamicBgAmbientTint" class="ag-ns-row-title" data-i18n="dynamicBg.ambientTint.title">${tr('dynamicBg.ambientTint.title')}</div>
@@ -2478,6 +3647,33 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       </div>
 
       <div id="ag-dbg-advanced-body" class="ag-ns-collapse-body" hidden>
+        <div id="ag-dbg-preview-card" class="ag-dbg-preview-card" data-ag-dbg-preview="true">
+          <div class="ag-dbg-preview-bar">
+            <span class="ag-dbg-preview-title" data-i18n="dynamicBg.preview.title">${tr('dynamicBg.preview.title')}</span>
+            <div class="ag-dbg-preview-controls">
+              <div class="ag-dbg-pv-group" role="group" aria-label="${tr('dynamicBg.preview.title')}">
+                <button type="button" id="ag-dbg-pv-mode-entrance" class="ag-dbg-pv-btn" data-ag-dbg-pv-mode="entrance" aria-pressed="false" data-i18n="dynamicBg.preview.entrance">${tr('dynamicBg.preview.entrance')}</button>
+                <button type="button" id="ag-dbg-pv-mode-thinking" class="ag-dbg-pv-btn is-active" data-ag-dbg-pv-mode="thinking" aria-pressed="true" data-i18n="dynamicBg.preview.thinking">${tr('dynamicBg.preview.thinking')}</button>
+                <button type="button" id="ag-dbg-pv-mode-answering" class="ag-dbg-pv-btn" data-ag-dbg-pv-mode="answering" aria-pressed="false" data-i18n="dynamicBg.preview.answering">${tr('dynamicBg.preview.answering')}</button>
+              </div>
+              <div class="ag-dbg-pv-group" role="group">
+                <button type="button" id="ag-dbg-pv-theme-auto" class="ag-dbg-pv-btn is-active" data-ag-dbg-pv-theme="auto" aria-pressed="true" data-i18n="dynamicBg.preview.themeAuto">${tr('dynamicBg.preview.themeAuto')}</button>
+                <button type="button" id="ag-dbg-pv-theme-dark" class="ag-dbg-pv-btn" data-ag-dbg-pv-theme="dark" aria-pressed="false" data-i18n="dynamicBg.preview.themeDark">${tr('dynamicBg.preview.themeDark')}</button>
+                <button type="button" id="ag-dbg-pv-theme-light" class="ag-dbg-pv-btn" data-ag-dbg-pv-theme="light" aria-pressed="false" data-i18n="dynamicBg.preview.themeLight">${tr('dynamicBg.preview.themeLight')}</button>
+              </div>
+              <button type="button" id="ag-dbg-preview-reset" class="ag-ns-btn ag-dbg-pv-reset" data-i18n="dynamicBg.reset.btn">${tr('dynamicBg.reset.btn')}</button>
+            </div>
+          </div>
+          <div id="ag-dbg-preview-stage" class="ag-dbg-preview-stage" data-preview-theme="dark" data-preview-mode="thinking">
+            <canvas id="ag-dbg-preview-canvas" class="ag-dbg-preview-canvas" aria-hidden="true"></canvas>
+            <div class="ag-dbg-preview-mock-ui" aria-hidden="true">
+              <div class="ag-dbg-preview-mock-top"><span class="ag-dbg-preview-mock-pill"></span></div>
+              <div class="ag-dbg-preview-mock-bubble"></div>
+              <div class="ag-dbg-preview-mock-composer"></div>
+            </div>
+          </div>
+        </div>
+
         <div id="ag-dbg-row-intensity" class="ag-ns-row" data-ag-dbg-subcontrol-row="true" style="padding:12px 0;">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="dynamicBg.intensity.title">${tr('dynamicBg.intensity.title')}</div>
@@ -2626,6 +3822,14 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       }
     }
 
+    const previewCtrl = createDynamicBgPreviewController(root, {
+      initialConfig: handlers.initialConfig,
+      isLightTheme: Boolean(handlers.isLightTheme)
+    });
+    if (previewCtrl) {
+      sec.__agDbgPreviewCtrl = previewCtrl;
+    }
+
     const advBtn = findInRoot(root, 'ag-dbg-toggle-advanced');
     const advBody = findInRoot(root, 'ag-dbg-advanced-body');
     const advLbl = findInRoot(root, 'ag-dbg-toggle-advanced-label');
@@ -2639,6 +3843,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           const colTxt = advBtn.getAttribute('data-label-collapse') || '收起精调';
           advLbl.textContent = nextOpen ? colTxt : expTxt;
         }
+        sec.__agDbgPreviewCtrl?.syncVisibility?.();
       });
     }
 
@@ -2647,7 +3852,14 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       const handleInput = () => {
         if (inp.disabled) return;
         const key = inp.getAttribute('data-ag-dbg-slider');
-        if (key) onPatch({ [key]: Number(inp.value) });
+        if (key) {
+          const val = Number(inp.value);
+          if (sec.__agDbgLastCfg) {
+            sec.__agDbgLastCfg = normalizeDynamicBgConfig({ ...sec.__agDbgLastCfg, [key]: val });
+            sec.__agDbgPreviewCtrl?.setConfig?.(sec.__agDbgLastCfg);
+          }
+          onPatch({ [key]: val });
+        }
       };
       inp.addEventListener?.('input', handleInput);
       inp.addEventListener?.('change', handleInput);
@@ -2656,6 +3868,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     const resetBtn = findInRoot(root, 'ag-dbg-btn-reset');
     resetBtn?.addEventListener?.('click', () => {
       if (resetBtn.disabled) return;
+      onReset();
+    });
+    const pvResetBtn = findInRoot(root, 'ag-dbg-preview-reset');
+    pvResetBtn?.addEventListener?.('click', () => {
+      if (pvResetBtn.disabled) return;
       onReset();
     });
   }
@@ -2686,7 +3903,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       row.setAttribute?.('aria-disabled', disabledSubs ? 'true' : 'false');
     }
 
-    for (const segKey of ['dynamicBgScope', 'dynamicBgSpread']) {
+    for (const segKey of ['dynamicBgScope', 'dynamicBgSpread', 'dynamicBgThinkingMode']) {
       const grp = sec.querySelector?.(`[data-ag-dbg-seg="${segKey}"]`);
       if (grp && grp.querySelectorAll) {
         for (const btn of grp.querySelectorAll('button[data-val]')) {
@@ -2719,6 +3936,17 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
     const resetBtn = findInRoot(root, 'ag-dbg-btn-reset');
     if (resetBtn) resetBtn.disabled = disabledSubs;
+    const pvResetBtn = findInRoot(root, 'ag-dbg-preview-reset');
+    if (pvResetBtn) pvResetBtn.disabled = disabledSubs;
+
+    sec.__agDbgLastCfg = cfg;
+    if (sec.__agDbgPreviewCtrl) {
+      if (typeof opts.isLightTheme === 'boolean') {
+        sec.__agDbgPreviewCtrl.setHostLightTheme(opts.isLightTheme);
+      }
+      sec.__agDbgPreviewCtrl.setConfig(cfg);
+      sec.__agDbgPreviewCtrl.syncVisibility();
+    }
 
     const advBtn = findInRoot(root, 'ag-dbg-toggle-advanced');
     const advBody = findInRoot(root, 'ag-dbg-advanced-body');
@@ -2775,6 +4003,16 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         subpage: 'appearance',
         targetId: 'ag-dbg-row-spread',
         keywords: ['spread mode', 'top curtain', 'wide spread', '光幕扩散模式', '顶部克制光幕', '宽屏环绕扩散']
+      },
+      {
+        id: 'dynamicBg.thinkingMode',
+        label: tx('dynamicBg.thinkingMode.title', '思考动画触发方式'),
+        description: tx('dynamicBg.thinkingMode.desc', ''),
+        sectionTitle,
+        page: 'settings',
+        subpage: 'appearance',
+        targetId: 'ag-dbg-row-thinking-mode',
+        keywords: ['thinking mode', 'first thinking', 'every thinking', '思考动画触发方式', '仅每个会话首次思考', '每次思考']
       },
       {
         id: 'dynamicBg.ambientTint',
@@ -2911,10 +4149,13 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     DYNAMIC_BG_I18N,
     VALID_SCOPES,
     VALID_SPREADS,
+    VALID_THINKING_MODES,
     VALID_STATES,
     VERT_SRC,
     FRAG_SRC,
     sampleGoogle4JS,
+    createDynamicBgSurfaceEngine,
+    createDynamicBgPreviewController,
     normalizeDynamicBgConfig,
     createDefaultDynamicBgConfig,
     createDynamicBgController,

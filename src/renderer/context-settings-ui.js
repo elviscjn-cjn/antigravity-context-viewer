@@ -5122,11 +5122,15 @@ svg[hidden] {
     if (cacheDesc && status.cacheDescText) cacheDesc.textContent = status.cacheDescText;
 
     var resolvedT = typeof data.t === 'function' ? data.t : (typeof t === 'function' ? t : undefined);
+    var resolvedLightTheme = typeof data.isLightTheme === 'boolean'
+      ? data.isLightTheme
+      : (settings.activeTheme ? settings.activeTheme !== 'dark' : false);
     var tfxHelper = resolveTypingPredictionFxHelper();
     if (tfxHelper && typeof tfxHelper.renderTypingPredictionSettings === 'function' && settings.typingPredictionFx) {
       tfxHelper.renderTypingPredictionSettings(root, settings.typingPredictionFx, {
         lang: data.lang || settings.panelLanguage || 'zh-CN',
-        t: resolvedT
+        t: resolvedT,
+        isLightTheme: resolvedLightTheme
       });
     }
 
@@ -5134,7 +5138,8 @@ svg[hidden] {
     if (dbgHelper && typeof dbgHelper.renderDynamicBgSettings === 'function' && settings.dynamicBg) {
       dbgHelper.renderDynamicBgSettings(root, settings.dynamicBg, {
         lang: data.lang || settings.panelLanguage || 'zh-CN',
-        t: resolvedT
+        t: resolvedT,
+        isLightTheme: resolvedLightTheme
       });
     }
 

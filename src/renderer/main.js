@@ -13360,7 +13360,9 @@
       if (typeof typingPredictionFxCtrl !== 'undefined' && typingPredictionFxCtrl && typeof typingPredictionFxCtrl.setChatViewHidden === 'function') {
         typingPredictionFxCtrl.setChatViewHidden(activeSessionViewTab !== 'chat');
       }
-      if (typeof dynamicBgCtrl !== 'undefined' && dynamicBgCtrl && typeof dynamicBgCtrl.setChatViewHidden === 'function') {
+      if (typeof syncDynamicBgViewVisibility === 'function') {
+        syncDynamicBgViewVisibility();
+      } else if (typeof dynamicBgCtrl !== 'undefined' && dynamicBgCtrl && typeof dynamicBgCtrl.setChatViewHidden === 'function') {
         dynamicBgCtrl.setChatViewHidden(activeSessionViewTab !== 'chat');
       }
     } catch { }
@@ -16336,12 +16338,18 @@
       if (typeof dynamicBgCtrl !== 'undefined' && dynamicBgCtrl && typeof dynamicBgCtrl.updateHostSignal === 'function') {
         const dynPhase = mode === 'waiting' ? 'waiting' : (mode === 'streaming' ? 'streaming' : 'idle');
         const dynTps = Number(spEval?.streamSpeed ?? spEval?.overallTps ?? state.liveSpeed?.emaTps ?? 0) || 0;
-        dynamicBgCtrl.updateHostSignal({
-          route: String(state.route || ''),
-          phase: dynPhase,
-          isGenerating: mode === 'waiting' || mode === 'streaming',
-          streamingTps: dynTps
-        });
+        const liveSig = typeof buildLiveDynamicBgHostSignal === 'function'
+          ? buildLiveDynamicBgHostSignal(String(state.route || ''), {
+            orbMode: dynPhase,
+            orbTps: dynTps
+          })
+          : {
+            route: String(state.route || ''),
+            phase: dynPhase,
+            isGenerating: mode === 'waiting' || mode === 'streaming',
+            streamingTps: dynTps
+          };
+        dynamicBgCtrl.updateHostSignal(liveSig);
       }
     } catch { }
 
@@ -16501,6 +16509,15 @@
     );
     try {
       setAttrIfChanged(document?.documentElement, 'data-om-fullpage-active', fullpageBlocked ? 'true' : 'false');
+    } catch { }
+    try {
+      if (typeof syncDynamicBgViewVisibility === 'function') {
+        syncDynamicBgViewVisibility({
+          fullpageBlocked,
+          marketplaceBlocked,
+          settingsBlocked
+        });
+      }
     } catch { }
     const orbPosMod = typeof window !== 'undefined' ? window.AGOrbPositioning : null;
     const modalProbe = (orbPosMod && typeof orbPosMod.detectBlockingHostModal === 'function')
@@ -37564,6 +37581,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         dynamicBgColorLogo: true,
         dynamicBgScope: 'canvas',
         dynamicBgSpread: 'top',
+        dynamicBgThinkingMode: 'first',
         dynamicBgAmbientTint: true,
         dynamicBgTranslucentBubbles: true,
         dynamicBgIntensity: 1.0,
@@ -37579,6 +37597,127 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let dynamicBgPersistTimer = null;
   let dynamicBgChannel = null;
   let dynamicBgCtrl = null;
+  // 跨会话记录仍在等待首字/思考中的请求（切走再切回后无缝恢复，绝不因前后台路由切换被误清）
+  const dynamicBgPendingByRoute = new Map();
+  const DYNAMIC_BG_PENDING_TTL_MS = 15 * 60 * 1000;
+
+  function detectHostStageStopGeneratingDom() {
+    if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return false;
+    try {
+      const stageEl = (() => {
+        const panes = typeof discoverVisibleSessionPanes === 'function' ? discoverVisibleSessionPanes() : [];
+        const focused = panes.find((p) => p?.isFocused) || panes[0];
+        return focused?.paneEl || document;
+      })();
+      if (!stageEl || typeof stageEl.querySelector !== 'function') return false;
+      const stopBtn = stageEl.querySelector(
+        'button[aria-label*="Stop generating" i], button[aria-label*="Stop response" i], button[aria-label*="Stop" i][data-testid*="stop"], button[aria-label*="停止生成"], button[aria-label*="停止回复"], [data-testid="stop-button"], [data-testid="composer-stop-button"], [data-testid*="cancel-generation"]'
+      );
+      if (stopBtn && !stopBtn.disabled && !stopBtn.hidden) {
+        const r = typeof stopBtn.getBoundingClientRect === 'function' ? stopBtn.getBoundingClientRect() : null;
+        if (!r || (r.width > 0 && r.height > 0)) return true;
+      }
+    } catch { }
+    return false;
+  }
+
+  function buildLiveDynamicBgHostSignal(routeOverride, hint = {}) {
+    const cid = String(routeOverride !== undefined ? routeOverride : (state.route || '')).trim();
+    const isCurrentRoute = !routeOverride || cid === String(state.route || '').trim();
+    const now = Date.now();
+    const pendingEntry = cid ? dynamicBgPendingByRoute.get(cid) : null;
+    if (pendingEntry && now - Number(pendingEntry.startedAtMs || 0) > DYNAMIC_BG_PENDING_TTL_MS) {
+      dynamicBgPendingByRoute.delete(cid);
+    }
+    const activePending = cid ? dynamicBgPendingByRoute.get(cid) : null;
+
+    let phase = 'idle';
+    let isGenerating = false;
+    let streamingTps = Number(hint.orbTps || 0) || 0;
+
+    if (isCurrentRoute) {
+      const ov = (state.orbOverrideForTest && typeof state.orbOverrideForTest === 'object') ? state.orbOverrideForTest : null;
+      const spEval = state.lastSpeedEval;
+      const isQueuedPending = Boolean(!ov && state.livePendingRequest && state.livePendingRequest.cascadeId === cid && state.livePendingRequest.stage === 'queued');
+      const liveWaiting = Boolean(
+        hint.orbMode === 'waiting'
+        || ov?.phase === 'waiting'
+        || (!ov && !isQueuedPending && (
+          spEval?.phase === 'waiting'
+          || (state.livePendingRequest && state.livePendingRequest.cascadeId === cid)
+        ))
+      );
+      const liveStreaming = Boolean(
+        hint.orbMode === 'streaming'
+        || ov?.phase === 'streaming'
+        || (!ov && (spEval?.phase === 'streaming' || state.liveSpeed?.isActivelyStreaming || state.turnState?.streaming))
+      );
+
+      if (liveWaiting) {
+        phase = 'waiting';
+        isGenerating = true;
+      } else if (liveStreaming) {
+        phase = 'streaming';
+        isGenerating = true;
+        streamingTps = Number(
+          hint.orbTps
+          || spEval?.streamSpeed
+          || spEval?.overallTps
+          || state.liveSpeed?.emaTps
+          || state.latest?.speed?.streamingTps
+          || state.latest?.speed?.tps
+          || 0
+        ) || 0;
+      } else if (activePending && activePending.stage === 'dispatched') {
+        phase = 'waiting';
+        isGenerating = true;
+      } else if (cid && detectHostStageStopGeneratingDom()) {
+        phase = 'waiting';
+        isGenerating = true;
+      }
+    } else if (activePending && activePending.stage === 'dispatched') {
+      phase = 'waiting';
+      isGenerating = true;
+    }
+
+    return {
+      route: cid,
+      phase,
+      isGenerating,
+      streamingTps
+    };
+  }
+
+  function syncDynamicBgViewVisibility(overrides = {}) {
+    if (typeof dynamicBgCtrl === 'undefined' || !dynamicBgCtrl || typeof dynamicBgCtrl.setChatViewHidden !== 'function') return;
+    try {
+      const marketplaceBlocked = overrides.marketplaceBlocked !== undefined
+        ? Boolean(overrides.marketplaceBlocked)
+        : (host.getAttribute?.('data-marketplace-active') === 'true');
+      const settingsBlocked = overrides.settingsBlocked !== undefined
+        ? Boolean(overrides.settingsBlocked)
+        : Boolean(hostSettingsModalOpen || hostSettingsCtrl?.isHostModalOpen?.());
+      let fullpageBlocked = overrides.fullpageBlocked;
+      if (fullpageBlocked === undefined) {
+        const insightsSt = insightsHostCtrl?.getState?.() || null;
+        const dcNode = typeof document?.getElementById === 'function' ? document.getElementById('ag-context-insights-page') : null;
+        const phNode = typeof document?.getElementById === 'function' ? document.getElementById('ag-profile-home-page') : null;
+        fullpageBlocked = Boolean(
+          insightsSt?.pageVisible
+          || insightsSt?.profileVisible
+          || (dcNode && dcNode.isConnected !== false && !dcNode.hidden)
+          || (phNode && phNode.isConnected !== false && !phNode.hidden)
+        );
+      }
+      const hidden = Boolean(
+        activeSessionViewTab !== 'chat'
+        || fullpageBlocked
+        || marketplaceBlocked
+        || settingsBlocked
+      );
+      dynamicBgCtrl.setChatViewHidden(hidden);
+    } catch { }
+  }
 
   function readInitialDynamicBgConfig() {
     try {
@@ -37705,6 +37844,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
   }
 
+  let dynamicBgNewChatClickHandler = null;
   const mountDynamicBgCtrl = () => {
     if (!DYNAMIC_BG_MOD || typeof DYNAMIC_BG_MOD.createDynamicBgController !== 'function') return null;
     try { dynamicBgCtrl?.dispose?.(); } catch { }
@@ -37713,6 +37853,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       window: typeof window !== 'undefined' ? window : null,
       initialConfig: dynamicBgConfig,
       getIsLightTheme: () => isLightWorkspaceThemeNow(),
+      getLiveHostSignal: () => buildLiveDynamicBgHostSignal(),
       getMainStageEl: () => {
         try {
           const panes = typeof discoverVisibleSessionPanes === 'function' ? discoverVisibleSessionPanes() : [];
@@ -37723,7 +37864,20 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
       }
     });
+    if (!dynamicBgNewChatClickHandler && typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      dynamicBgNewChatClickHandler = (ev) => {
+        if (state.disposed || !dynamicBgCtrl) return;
+        const btn = ev?.target?.closest?.(
+          '[data-testid="new-chat-button"], [data-testid*="new-conversation"], button[aria-label*="New Chat" i], button[aria-label*="New Conversation" i], button[aria-label*="新建对话"], button[aria-label*="新建会话"]'
+        );
+        if (btn && !btn.getAttribute?.('data-session-id')) {
+          try { dynamicBgCtrl.notifyNewSession?.(); } catch { }
+        }
+      };
+      document.addEventListener('click', dynamicBgNewChatClickHandler, true);
+    }
     try { dynamicBgCtrl.start(); } catch { }
+    syncDynamicBgViewVisibility();
     return dynamicBgCtrl;
   };
   if (DYNAMIC_BG_MOD && typeof DYNAMIC_BG_MOD.createDynamicBgController === 'function') {
@@ -37733,6 +37887,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         clearTimeout(dynamicBgPersistTimer);
         dynamicBgPersistTimer = null;
       }
+      if (dynamicBgNewChatClickHandler && typeof document !== 'undefined') {
+        try { document.removeEventListener('click', dynamicBgNewChatClickHandler, true); } catch { }
+        dynamicBgNewChatClickHandler = null;
+      }
+      dynamicBgPendingByRoute.clear();
       try { window?.removeEventListener?.('storage', onDynamicBgStorageSync); } catch { }
       try { dynamicBgChannel?.close?.(); } catch { }
       dynamicBgChannel = null;
@@ -46478,7 +46637,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     state.route = nextId;
     resetSessionViewsForConversationSwitch(nextId);
     syncSessionFourViewsHost();
-    try { dynamicBgCtrl?.updateHostSignal?.({ route: String(nextId || '') }); } catch { }
+    try {
+      dynamicBgCtrl?.updateHostSignal?.(
+        typeof buildLiveDynamicBgHostSignal === 'function'
+          ? buildLiveDynamicBgHostSignal(String(nextId || ''))
+          : { route: String(nextId || '') }
+      );
+    } catch { }
     return getSessionFourViewsState();
   }
 
@@ -47327,6 +47492,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         baselineCallId: latestRec?.callId || null,
         baselineCount: state.count || 0
       };
+      if (typeof dynamicBgPendingByRoute !== 'undefined') {
+        dynamicBgPendingByRoute.set(cid, {
+          cascadeId: cid,
+          stage: 'dispatched',
+          startedAtMs: startAt,
+          baselineCallId: latestRec?.callId || null,
+          baselineCount: state.count || 0
+        });
+      }
     }
     startPendingWaitTickTimer();
     // 提交即开逐轮额度任务：轮前基线取提交前最近一次同账号快照（聚焦 / 输入时已补拉）
@@ -47349,6 +47523,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     req.startedAtMs = ts;
     req.baselineCallId = latestRec?.callId || req.baselineCallId || null;
     req.baselineCount = state.count || req.baselineCount || 0;
+    if (typeof dynamicBgPendingByRoute !== 'undefined') {
+      dynamicBgPendingByRoute.set(cid, {
+        cascadeId: cid,
+        stage: 'dispatched',
+        startedAtMs: ts,
+        baselineCallId: req.baselineCallId,
+        baselineCount: req.baselineCount
+      });
+    }
     startPendingWaitTickTimer();
     if (!state.disposed && typeof syncComposerStatusBar === 'function') syncComposerStatusBar();
     if (!state.disposed && typeof syncFloatingOrbState === 'function') syncFloatingOrbState();
@@ -47357,9 +47540,22 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function cancelOrEditQueuedPendingRequest(reason = 'canceled') {
     const req = state.livePendingRequest;
-    if (!req) return false;
+    const cancelCid = req?.cascadeId || state.route || '';
+    if (!req) {
+      if (cancelCid && /cancel|abort|rpc_cancel/i.test(String(reason)) && typeof dynamicBgPendingByRoute !== 'undefined' && dynamicBgPendingByRoute.has(cancelCid)) {
+        dynamicBgPendingByRoute.delete(cancelCid);
+        try { dynamicBgCtrl?.updateHostSignal?.({ route: cancelCid, phase: 'idle', isGenerating: false, aborted: true }); } catch { }
+      }
+      return false;
+    }
     if (req.stage === 'queued' || /cancel|abort|edit|rpc_cancel/i.test(String(reason))) {
+      if (cancelCid && typeof dynamicBgPendingByRoute !== 'undefined') {
+        dynamicBgPendingByRoute.delete(cancelCid);
+      }
       clearLivePendingRequestWait();
+      if (/cancel|abort|rpc_cancel/i.test(String(reason))) {
+        try { dynamicBgCtrl?.updateHostSignal?.({ route: cancelCid, phase: 'idle', isGenerating: false, aborted: true }); } catch { }
+      }
       if (!state.disposed && typeof evaluateGenerationExperience === 'function') {
         renderSpeedExperienceInPlace(evaluateGenerationExperience(resolveSpeedEvaluationInput(), currentPanelLanguage));
       }
@@ -51702,7 +51898,26 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           } else if ((isNewCall && gotFirstToken) || (state.count > (state.livePendingRequest.baselineCount || 0) && gotFirstToken) || newestPollCall.error) {
             state.livePendingRequest.stage = 'first_token';
             state.livePendingRequest.firstTokenAtMs = Date.now();
+            if (typeof dynamicBgPendingByRoute !== 'undefined') dynamicBgPendingByRoute.delete(id);
             clearLivePendingRequestWait();
+          }
+        } else if (typeof dynamicBgPendingByRoute !== 'undefined' && dynamicBgPendingByRoute.has(id)) {
+          const dbgEntry = dynamicBgPendingByRoute.get(id);
+          const isNewDbgCall = newestPollCall.callId !== dbgEntry.baselineCallId;
+          const gotDbgFirstToken = (newestPollCall.outputTokens || 0) > 0 || newestPollCall.ttftSec != null || newestPollCall.status === 'final';
+          if ((isNewDbgCall && gotDbgFirstToken) || (state.count > (dbgEntry.baselineCount || 0) && gotDbgFirstToken) || newestPollCall.error) {
+            dynamicBgPendingByRoute.delete(id);
+            if (id !== state.route) {
+              try {
+                dynamicBgCtrl?.updateHostSignal?.({
+                  route: id,
+                  phase: 'idle',
+                  isGenerating: false,
+                  isBackground: true,
+                  foregroundRoute: String(state.route || '')
+                });
+              } catch { }
+            }
           }
         }
       }
@@ -58315,6 +58530,11 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       syncAuxContextBar();
       try { syncWindowControlsOverlay(); } catch { }
       try { syncSessionStatusPill(); } catch { }
+      try {
+        if (dynamicBgCtrl && typeof dynamicBgCtrl.updateHostSignal === 'function') {
+          dynamicBgCtrl.updateHostSignal(buildLiveDynamicBgHostSignal(String(id || '')));
+        }
+      } catch { }
       if (keepAuxOpen && id && activeContextTab === 'session' && !state.timelineLoading) {
         void fetchSessionTimeline(id, { force: true });
       }
@@ -60007,6 +60227,9 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       resetMetrics: () => (dynamicBgCtrl ? dynamicBgCtrl.resetMetrics() : undefined),
       syncTargets: () => (dynamicBgCtrl ? dynamicBgCtrl.syncTargets() : 0),
       updateHostSignal: (sig) => dynamicBgCtrl?.updateHostSignal?.(sig),
+      notifyNewSession: () => dynamicBgCtrl?.notifyNewSession?.(),
+      setChatViewHidden: (h) => dynamicBgCtrl?.setChatViewHidden?.(h),
+      getLiveHostSignal: (r) => (typeof buildLiveDynamicBgHostSignal === 'function' ? buildLiveDynamicBgHostSignal(r) : null),
       setStateForTest: (st, opts) => dynamicBgCtrl?.setStateForTest?.(st, opts),
       setReducedMotionForTest: (val) => dynamicBgCtrl?.setReducedMotionForTest?.(val),
       simulateContextLostForTest: () => dynamicBgCtrl?.simulateContextLostForTest?.(),
