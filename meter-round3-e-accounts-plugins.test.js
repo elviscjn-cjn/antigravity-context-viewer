@@ -323,6 +323,20 @@ test('第 12 项: plugin.json 规范、logo.png 哈希、隔离注册/卸载三�
   assert.equal(logoBuf.readUInt32BE(20), 512);
   assert.equal(logoSha, '9B4AEF1211E4F37F9E7DB2953D5AA64D98C22C1AFBCDB80628538256771F2E7E');
 
+  // 校验发布打包器 createReleaseZip 对二进制 PNG 保持原样无 UTF-8 转码损坏
+  const { createReleaseZip } = require('./scripts/package-release');
+  const zlib = require('node:zlib');
+  const logoZip = createReleaseZip(['assets/logo.png']);
+  const nameLen = logoZip.readUInt16LE(26);
+  const extraLen = logoZip.readUInt16LE(28);
+  const compSize = logoZip.readUInt32LE(18);
+  const uncompSize = logoZip.readUInt32LE(22);
+  const dataStart = 30 + nameLen + extraLen;
+  const extractedLogo = zlib.inflateRawSync(logoZip.subarray(dataStart, dataStart + compSize));
+  assert.equal(uncompSize, logoBuf.length);
+  assert.equal(extractedLogo.length, logoBuf.length);
+  assert.equal(crypto.createHash('sha256').update(extractedLogo).digest('hex').toUpperCase(), logoSha);
+
   const tmpRoot = makeTempDir('ag-r3e-plugin-');
   try {
     // 1) 受管注册、升级覆盖与卸载清理

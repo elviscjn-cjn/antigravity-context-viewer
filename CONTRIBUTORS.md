@@ -2,6 +2,11 @@
 
 [简体中文](#简体中文) · [English](#english)
 
+## v1.0.2
+
+- [@NUTTCHGROUP](https://github.com/NUTTCHGROUP)（Git 署名 `GigabyteZhang`）· 新增跨项目个人回复指令编辑器与原生 General 设置页持久化接线，并收窄深色模式下聊天输入框外晕与同步设置预览效果. [PR #199](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/199) · [PR #200](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/200)
+- [@larva2333](https://github.com/larva2333) · 定位自动识别账号切走后缺失 `refreshToken` 导致无法快捷切回且缺少脱敏诊断日志的问题，推动补齐凭据补存、切出前警告、快捷菜单缺失授权提示与脱敏诊断记录. [Issue #201](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/201)
+
 ## v1.0.1
 
 - [@wenbaolu6666-design](https://github.com/wenbaolu6666-design) · 适配 Antigravity 2.38.0 右侧辅助栏三层滑动分栏对齐与面板最大化解锁，修复停靠右侧黑洞与半屏锁死/双输入框重叠. [PR #196](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/196) · [Issue #195](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/195)

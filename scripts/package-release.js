@@ -270,7 +270,8 @@ function createReleaseZip(fileList, helperPath) {
       ? path.resolve(helperPath) : path.join(ROOT_DIR, relative);
     if (!fs.existsSync(file)) throw new Error(`缺少必需的发布文件: ${relative}`);
     let raw = fs.readFileSync(file);
-    if (!relative.endsWith('.exe')) {
+    const isBinaryAsset = /\.(?:exe|png|jpe?g|webp|ico|gif|pdf|zip|woff2?|ttf|otf|wasm)$/i.test(relative);
+    if (!isBinaryAsset) {
       const lf = raw.toString('utf8').replace(/\r\n/g, '\n');
       raw = Buffer.from(relative.endsWith('.bat') ? lf.replace(/\n/g, '\r\n') : lf);
     }
@@ -401,5 +402,5 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { main, packagePlatform, ensureWindowsHelper, supportsCscDeterministicFlag };
+module.exports = { main, packagePlatform, createReleaseZip, ensureWindowsHelper, supportsCscDeterministicFlag };
 
