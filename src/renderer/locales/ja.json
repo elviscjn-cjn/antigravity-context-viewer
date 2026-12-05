@@ -3997,5 +3997,8 @@
   "personalInstructions.cleared": "クリアしました",
   "sidebarAccount.missingAuthBadge": "認証不足",
   "sidebarAccount.activeNoBackupBadge": "資格情報未保存",
-  "sidebarAccount.confirmSwitchWithoutBackup": "このまま切替"
+  "sidebarAccount.confirmSwitchWithoutBackup": "このまま切替",
+  "accounts.pendingRestartTag": "再起動待ち",
+  "accounts.manualRestartWatchHint": "（node cli.js watch --persistent で起動すると自動再起動に対応します）",
+  "accountsPage.switchOverlayPendingRestart": "認証情報を書き込みました・再起動で反映"
 }

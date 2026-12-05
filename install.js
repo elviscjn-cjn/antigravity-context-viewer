@@ -15,7 +15,7 @@ const crypto = require('crypto');
 const { loadAsarEngine, builtinAsar, collectUnpackedPaths, getStateDir, getAppDataDir, isIsolatedTestPath, findAsarPath } = require('./asar-engine');
 const { inspectMacAsarIntegrity, resignMacAppBundleIfNeeded, logMacBundleResignResult } = require('./macos-binary-utils');
 const { discoverAntigravityCdp, createCdpClient } = require('./local-api');
-const { loadModulesConfig, saveModulesConfig, acquireFileLock, getHostCoreBuildId } = require('./modules-config');
+const { loadModulesConfig, saveModulesConfig, acquireFileLock, cleanupStaleBundleLockFile, getHostCoreBuildId } = require('./modules-config');
 const {
   TAGS,
   validateSyntax,
@@ -380,8 +380,8 @@ async function install(options = {}) {
     try { previousManifest = JSON.parse(fs.readFileSync(activeManifestPath, 'utf8')); } catch { }
   }
 
-  // 获取目标文件互斥锁，避免并发改写冲突
-  const fileLock = acquireFileLock(installed);
+  // 获取目标文件互斥锁（落在外部 stateDir/locks，避免污染 .app Bundle 封签）
+  const fileLock = acquireFileLock(installed, 6000, { stateDir });
 
   try {
     // 1. 若用户显式传入了 --backup 参数，严格校验其对应关系，不合规立即明确报错，不静默回退
@@ -898,7 +898,7 @@ async function install(options = {}) {
       let installCommitted = false;
       let replacedManifest = false;
       const priorManifestBytes = fs.existsSync(manifestPath) ? fs.readFileSync(manifestPath) : null;
-      const tempReplacement = path.join(path.dirname(installed), `app.asar.tmp_${stamp}`);
+      const tempReplacement = path.join(os.tmpdir(), `ag-context-meter-tmp-${stamp}.asar`);
 
       try {
         // 9. 临时文件写入与校验
@@ -1017,6 +1017,7 @@ async function install(options = {}) {
         manifest.helperSha256 = helperSha;
         manifest.verifiedAt = new Date().toISOString();
 
+        cleanupStaleBundleLockFile(installed);
         const macResign = resignMacAppBundleIfNeeded(installed, macIntegrity, {
           _platform: options._platform,
           _existsSync: options._existsSync,

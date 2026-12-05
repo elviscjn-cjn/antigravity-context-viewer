@@ -3997,5 +3997,8 @@
   "personalInstructions.cleared": "Temizlendi",
   "sidebarAccount.missingAuthBadge": "Yetki eksik",
   "sidebarAccount.activeNoBackupBadge": "Yedeklenmedi",
-  "sidebarAccount.confirmSwitchWithoutBackup": "Yine de değiştir"
+  "sidebarAccount.confirmSwitchWithoutBackup": "Yine de değiştir",
+  "accounts.pendingRestartTag": "Yeniden başlatma gerekli",
+  "accounts.manualRestartWatchHint": " (Otomatik yeniden başlatma için node cli.js watch --persistent kullanın)",
+  "accountsPage.switchOverlayPendingRestart": "Kimlik bilgileri yazıldı · Yeniden başlatma gerekli"
 }

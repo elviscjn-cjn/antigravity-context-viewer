@@ -3997,5 +3997,8 @@
   "personalInstructions.cleared": "Очищено",
   "sidebarAccount.missingAuthBadge": "Нет авторизации",
   "sidebarAccount.activeNoBackupBadge": "Нет резервной копии",
-  "sidebarAccount.confirmSwitchWithoutBackup": "Всё равно переключить"
+  "sidebarAccount.confirmSwitchWithoutBackup": "Всё равно переключить",
+  "accounts.pendingRestartTag": "Требуется перезапуск",
+  "accounts.manualRestartWatchHint": " (Запустите node cli.js watch --persistent для автоматического перезапуска)",
+  "accountsPage.switchOverlayPendingRestart": "Учётные данные записаны · Требуется перезапуск"
 }

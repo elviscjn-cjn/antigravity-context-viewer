@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const { getStateDir, getAppDataDir, isIsolatedTestPath, builtinAsar, collectUnpackedPaths, loadAsarEngine, computeAsarTargetKey, normalizeTargetPathForCompare } = require('./asar-engine');
 const { discoverAntigravityCdp, createCdpClient } = require('./local-api');
 const { inspectMacAsarIntegrity, resignMacAppBundleIfNeeded, logMacBundleResignResult } = require('./macos-binary-utils');
-const { acquireFileLock } = require('./modules-config');
+const { acquireFileLock, cleanupStaleBundleLockFile } = require('./modules-config');
 const {
   TAGS,
   validateSyntax,
@@ -193,8 +193,8 @@ async function restore(options = {}) {
     }
   };
 
-  // 获取目标文件互斥锁，避免并发改写冲突
-  const fileLock = acquireFileLock(targetFile);
+  // 获取目标文件互斥锁（落在外部 stateDir/locks，避免污染 .app Bundle 封签）
+  const fileLock = acquireFileLock(targetFile, 6000, { stateDir: effectiveStateDir });
 
   try {
     const currentInstalledSha = sha(targetFile);
@@ -297,6 +297,7 @@ async function restore(options = {}) {
     const effectivePlatform = options._platform || process.platform;
     const allowMacOverride = Boolean(options.allowIntegrityOverride || process.argv.includes('--force-mac-asar'));
     const finalizeMacBundleResign = () => {
+      cleanupStaleBundleLockFile(targetFile);
       const macResign = resignMacAppBundleIfNeeded(targetFile, macIntegrity, {
         _platform: options._platform,
         _existsSync: options._existsSync,
@@ -473,7 +474,7 @@ async function restore(options = {}) {
             await builtinAsar.createPackageWithOptions(staging, packed, {});
           }
 
-          const tempReplacement = path.join(path.dirname(targetFile), `app.asar.restore_tmp_${stamp}`);
+          const tempReplacement = path.join(os.tmpdir(), `ag-restore-tmp-${stamp}.asar`);
           fs.copyFileSync(packed, tempReplacement);
 
           let restoreCommitted = false;

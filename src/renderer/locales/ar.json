@@ -3997,5 +3997,8 @@
   "personalInstructions.cleared": "تم المسح",
   "sidebarAccount.missingAuthBadge": "ينقص التفويض",
   "sidebarAccount.activeNoBackupBadge": "غير محفوظ",
-  "sidebarAccount.confirmSwitchWithoutBackup": "التبديل على أي حال"
+  "sidebarAccount.confirmSwitchWithoutBackup": "التبديل على أي حال",
+  "accounts.pendingRestartTag": "يتطلب إعادة التشغيل",
+  "accounts.manualRestartWatchHint": " (استخدم node cli.js watch --persistent لدعم إعادة التشغيل التلقائي)",
+  "accountsPage.switchOverlayPendingRestart": "تمت كتابة بيانات الاعتماد · بانتظار إعادة التشغيل"
 }

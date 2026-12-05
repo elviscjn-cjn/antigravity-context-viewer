@@ -200,6 +200,9 @@ const ALLOWED_ROUTES = [
   '/host-guard-action',
   '/host-theme',
   '/host-install-path',
+  '/export-session-meta',
+  '/export-session',
+  '/reveal-local-file',
   '/plugin-state',
   '/shutdown',
   '/restart-host'
@@ -241,6 +244,8 @@ const LIVE_CAPABILITIES = {
   hostGuard: true,
   hostTheme: true,
   hostInstallPath: true,
+  exportSession: true,
+  revealLocalFile: true,
   pluginState: true
 };
 
@@ -389,11 +394,21 @@ function createLiveRequestHandler({
   isHostRestartSupported = null,
   requestHostRestart = null,
   getOpenWindowCount = null,
+  getHostPid = null,
   resolveHostVersion = resolveLiveHostTargetVersion
 }) {
   let activeApplyUpdateCount = 0;
   let deferredShutdownRequested = false;
   const boundCdpPort = parseExplicitPort(cdpPort);
+  const resolveHostPid = () => {
+    if (typeof getHostPid === 'function') {
+      try {
+        const pid = Number(getHostPid());
+        if (Number.isInteger(pid) && pid > 0) return pid;
+      } catch { }
+    }
+    return null;
+  };
   const checkHostRestartSupported = () => {
     if (typeof requestHostRestart !== 'function') return false;
     if (typeof isHostRestartSupported === 'function') {
@@ -497,7 +512,7 @@ function createLiveRequestHandler({
           let recOpts = {};
           try {
             const { getSharedAccountsManager } = require('./meter-accounts');
-            const mgr = getSharedAccountsManager({ origin: reqOrigin });
+            const mgr = getSharedAccountsManager({ origin: reqOrigin, executionMode: 'live-host', getHostProcessPid: resolveHostPid });
             const ov = mgr.getOverviewState();
             const activeEmail = ov?.activeAccountEmail || null;
             const sessions = Array.isArray(ov?.accountSessions) ? ov.accountSessions : [];
@@ -1085,7 +1100,7 @@ function createLiveRequestHandler({
           let syncedAccountsOverview = null;
           try {
             const { getSharedAccountsManager, deriveTrustedAutoSwitchQuotaContext } = require('./meter-accounts');
-            const mgr = getSharedAccountsManager({ origin: targetOrigin });
+            const mgr = getSharedAccountsManager({ origin: targetOrigin, executionMode: 'live-host', getHostProcessPid: resolveHostPid });
             const switchInFlight = Boolean(mgr.isSwitchInFlight?.());
             const isDiscardedOrInvalidIdentity = Boolean(
               resData?.staleDiscarded === true ||
@@ -1207,7 +1222,7 @@ function createLiveRequestHandler({
         if (req.url === '/accounts-overview') {
           const { getSharedAccountsManager } = require('./meter-accounts');
           const targetOrigin = normalizeLoopbackOrigin(request?.origin) || reqOrigin;
-          const mgr = getSharedAccountsManager({ origin: targetOrigin });
+          const mgr = getSharedAccountsManager({ origin: targetOrigin, executionMode: 'live-host', getHostProcessPid: resolveHostPid });
           await mgr.detectCurrentActiveAccount();
           if (typeof mgr.hydrateMissingAvatars === 'function') {
             void mgr.hydrateMissingAvatars({ limit: 4, allowRemoteFetch: false }).catch(() => { });
@@ -1222,7 +1237,7 @@ function createLiveRequestHandler({
         if (req.url === '/accounts-action') {
           const { getSharedAccountsManager, dispatchAccountsAction } = require('./meter-accounts');
           const targetOrigin = normalizeLoopbackOrigin(request?.origin) || reqOrigin;
-          const mgr = getSharedAccountsManager({ origin: targetOrigin });
+          const mgr = getSharedAccountsManager({ origin: targetOrigin, executionMode: 'live-host', getHostProcessPid: resolveHostPid });
           const hostVerNow = typeof resolveHostVersion === 'function' ? resolveHostVersion() : resolveLiveHostTargetVersion();
           const requiresClientRestart = isLiveHostTargetVersionAtLeast(hostVerNow, '2.34.0');
           const hasRestartApi = checkHostRestartSupported();
@@ -1236,6 +1251,8 @@ function createLiveRequestHandler({
             requiresClientRestart,
             canAutoRestart,
             deferRestart,
+            executionMode: 'live-host',
+            hostPid: resolveHostPid(),
             allowManualRestartPending: true,
             persistOnVerifyMismatch: request?.persistOnVerifyMismatch !== false,
             fetchActiveHostSnapshot: async ({ force, manual }) => fetchQuotaSnapshotFromHost({
@@ -1780,7 +1797,8 @@ async function startLiveHost() {
     cdpPort,
     isHostRestartSupported: hasWatchControlBinding ? () => watchCtrlClient.isAvailable() : null,
     requestHostRestart: hasWatchControlBinding ? (payload) => watchCtrlClient.requestRestart(payload) : null,
-    getOpenWindowCount: () => activeWindowCount
+    getOpenWindowCount: () => activeWindowCount,
+    getHostPid: () => watchHostPid
   }));
 
   const persistLiveStamp = (infoObj) => {

@@ -3997,5 +3997,8 @@
   "personalInstructions.cleared": "Cancellato",
   "sidebarAccount.missingAuthBadge": "Auth mancante",
   "sidebarAccount.activeNoBackupBadge": "Non salvato",
-  "sidebarAccount.confirmSwitchWithoutBackup": "Cambia comunque"
+  "sidebarAccount.confirmSwitchWithoutBackup": "Cambia comunque",
+  "accounts.pendingRestartTag": "Riavvio richiesto",
+  "accounts.manualRestartWatchHint": " (Avvia con node cli.js watch --persistent per il riavvio automatico)",
+  "accountsPage.switchOverlayPendingRestart": "Credenziali salvate · Riavvio richiesto"
 }

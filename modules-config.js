@@ -629,20 +629,77 @@ async function testProxyHealth(proxyUrlStr) {
   return report;
 }
 
+function isInsideMacAppBundlePath(targetPath) {
+  return /(?:^|[\\/])[^\\/]+\.app[\\/]Contents(?:[\\/]|$)/i.test(String(targetPath || ''));
+}
+
+function resolveFileLockPath(targetPath, options = {}) {
+  const rawTarget = String(targetPath || '');
+  const resolvedTarget = path.resolve(rawTarget);
+  const explicitLockDir = options && typeof options.lockDir === 'string' && options.lockDir.trim()
+    ? path.resolve(options.lockDir.trim())
+    : '';
+  const explicitStateDir = options && typeof options.stateDir === 'string' && options.stateDir.trim()
+    ? path.resolve(options.stateDir.trim())
+    : '';
+  const useExternalDir = Boolean(explicitLockDir || explicitStateDir || isInsideMacAppBundlePath(resolvedTarget));
+  if (!useExternalDir) {
+    return rawTarget + '.lock';
+  }
+  let lockDir = explicitLockDir || (explicitStateDir ? path.join(explicitStateDir, 'locks') : path.join(getStateDir(), 'locks'));
+  try {
+    fs.mkdirSync(lockDir, { recursive: true });
+  } catch {
+    lockDir = path.join(os.tmpdir(), 'ag-context-meter-locks');
+    fs.mkdirSync(lockDir, { recursive: true });
+  }
+  const keyHash = crypto
+    .createHash('sha256')
+    .update(resolvedTarget.replace(/\\/g, '/').toLowerCase())
+    .digest('hex')
+    .slice(0, 16);
+  const safeBase = path.basename(resolvedTarget).replace(/[^a-zA-Z0-9._-]/g, '_') || 'target';
+  return path.join(lockDir, `${safeBase}-${keyHash}.lock`);
+}
+
+function cleanupStaleBundleLockFile(targetPath) {
+  const legacyLock = String(targetPath || '') + '.lock';
+  if (!legacyLock || !isInsideMacAppBundlePath(targetPath)) return false;
+  try {
+    if (!fs.existsSync(legacyLock)) return false;
+    const pid = parseInt(fs.readFileSync(legacyLock, 'utf8'), 10);
+    let running = false;
+    if (pid && !isNaN(pid) && pid !== process.pid) {
+      running = true;
+      try { process.kill(pid, 0); } catch { running = false; }
+    }
+    if (!running) {
+      fs.unlinkSync(legacyLock);
+      return true;
+    }
+  } catch { }
+  return false;
+}
+
 /**
  * 针对目标文件的跨进程互斥文件锁
+ * 当目标位于 macOS .app Bundle 内或显式传入 stateDir/lockDir 时，将锁文件落在外部状态目录，
+ * 避免在 .app/Contents/Resources/ 内残留 .lock 污染 codesign 封签 (#119-B)。
  */
-function acquireFileLock(targetPath, timeoutMs = 6000) {
-  const lockFile = targetPath + '.lock';
+function acquireFileLock(targetPath, timeoutMs = 6000, options = {}) {
+  const lockFile = resolveFileLockPath(targetPath, options);
   const start = Date.now();
   while (true) {
     try {
       const fd = fs.openSync(lockFile, 'wx');
       fs.writeSync(fd, String(process.pid));
       fs.closeSync(fd);
+      let released = false;
       return {
         lockFile,
         release: () => {
+          if (released) return;
+          released = true;
           try { fs.unlinkSync(lockFile); } catch { }
         }
       };
@@ -931,6 +988,9 @@ module.exports = {
   detectAndMigrateLegacyConfigs,
   testProxyHealth,
   acquireFileLock,
+  resolveFileLockPath,
+  cleanupStaleBundleLockFile,
+  isInsideMacAppBundlePath,
   inspectDiskModules,
   invalidateDiskModulesCache,
   getHostCoreBuildId

@@ -31,6 +31,11 @@ const DEFAULT_DESKTOP_HOST_CAPABILITIES = {
   modules: true,
   restartHost: true,
   hotReload: true,
+  hostGuard: true,
+  hostTheme: true,
+  hostInstallPath: true,
+  exportSession: true,
+  revealLocalFile: true,
   pluginState: true
 };
 
@@ -69,6 +74,10 @@ const HOST_TRANSPORT_ROUTE_CAPABILITY_MAP = {
   '/export-session-meta': 'sessionTimeline',
   '/export-session': 'sessionTimeline',
   '/reveal-local-file': 'scan',
+  '/host-theme': 'hostTheme',
+  '/host-install-path': 'hostInstallPath',
+  '/host-guard-status': 'hostGuard',
+  '/host-guard-action': 'hostGuard',
   '/plugin-state': 'pluginState'
 };
 

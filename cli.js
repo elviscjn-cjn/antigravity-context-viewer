@@ -3662,6 +3662,16 @@ function parseCliArgs(args = []) {
   return { cmd: cmd || 'install', showHelp: false, exitCode: 0, reason: null, unknownArg: null };
 }
 
+function formatCliInstallTerminalHint(platform = process.platform) {
+  if (platform === 'win32') {
+    return '普通 CMD / PowerShell 直接输入 agy 即可在窗口标题栏与状态行实时常驻显示上下文！';
+  }
+  if (platform === 'darwin') {
+    return 'macOS 终端（zsh / bash）直接输入 agy 即可在窗口标题栏与状态行实时常驻显示上下文！';
+  }
+  return '终端（bash / zsh）直接输入 agy 即可在窗口标题栏与状态行实时常驻显示上下文！';
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const parsedArgs = parseCliArgs(args);
@@ -4792,7 +4802,7 @@ async function main() {
     console.log(`Antigravity CLI 常驻监控安装成功:`);
     console.log(`   - 代理入口脚本: ${res.proxyScript} (已备份至 ${path.basename(res.backupPath)})`);
     console.log(`   - 状态行联动: ${res.statusLineConfigured ? `已注入 ${res.settingsPath}` : '未配置'}`);
-    console.log(`   - 终端生效: 普通 CMD / PowerShell 直接输入 agy 即可在窗口标题栏与状态行实时常驻显示上下文！`);
+    console.log(`   - 终端生效: ${formatCliInstallTerminalHint(process.platform)}`);
   } else if (cmd === 'restore-cli' || (cmd === 'restore' && isCliTarget)) {
     const { restoreCliAdapter } = require('./meter-cli-adapter');
     const proxyArg = args.includes('--proxy-script') ? args[args.indexOf('--proxy-script') + 1] : undefined;
@@ -4867,6 +4877,7 @@ module.exports = {
   rollbackPreparedLiveBridge,
   stopLiveBridge,
   buildWin32DetachedBridgePowerShellScript,
+  formatCliInstallTerminalHint,
   launchBridgeViaWin32Wmi,
   runWatchDaemon,
   stopWatchDaemon,

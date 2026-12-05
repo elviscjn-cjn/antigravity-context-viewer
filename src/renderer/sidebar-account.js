@@ -2527,7 +2527,7 @@ ${sharedTierBadgeCss}
         dualQuota.credits ? `${dualQuota.credits.remaining}:${dualQuota.credits.unit}` : ''
       ],
       active: activeAcc ? [activeAcc.accountId || activeAcc.email, activeAcc.name, activeAcc.email, activeAcc.maskedEmail, activeAcc.planLabel || activeAcc.tierName, activeAcc.profilePictureUrl ? activeAcc.profilePictureUrl.slice(0, 48) : '', activeAcc.suspended, activeAcc.authInvalid] : null,
-      list: accounts.map((a) => [a.accountId || a.email, a.isActive, a.name, a.email, a.maskedEmail, a.planLabel || a.tierName, a.profilePictureUrl ? a.profilePictureUrl.slice(0, 48) : '', a.suspended, a.authInvalid, a.lastQuotaUpdatedAtMs, resolveCompactQuotaHint(a).text])
+      list: accounts.map((a) => [a.accountId || a.email, a.isActive, Boolean(a.pendingRestartTarget), a.name, a.email, a.maskedEmail, a.planLabel || a.tierName, a.profilePictureUrl ? a.profilePictureUrl.slice(0, 48) : '', a.suspended, a.authInvalid, a.lastQuotaUpdatedAtMs, resolveCompactQuotaHint(a).text])
     });
     if (!force && sig === lastRenderSig) return;
     lastRenderSig = sig;
@@ -2742,12 +2742,14 @@ ${sharedTierBadgeCss}
           const shouldAnimateCheck = Boolean(opts.animateOpen || switchedAccount);
           for (const acc of accounts) {
             const normAccEmail = String(acc.email || '').trim().toLowerCase();
+            const isPendingRestartThis = Boolean(acc.pendingRestartTarget);
+            const isEffectiveActive = Boolean(acc.isActive && !isPendingRestartThis);
             const isSwitchingThis = Boolean(switchingEmail && normAccEmail && switchingEmail === normAccEmail);
             const btn = doc.createElement('button');
             btn.type = 'button';
-            btn.className = `sa-opt${acc.isActive ? ' is-active' : ''}${acc.suspended ? ' is-suspended' : ''}${isSwitchingThis ? ' is-switching' : ''}`;
+            btn.className = `sa-opt${isEffectiveActive ? ' is-active' : ''}${isPendingRestartThis ? ' is-pending-restart' : ''}${acc.suspended ? ' is-suspended' : ''}${isSwitchingThis ? ' is-switching' : ''}`;
             btn.setAttribute('role', 'menuitemradio');
-            btn.setAttribute('aria-checked', acc.isActive ? 'true' : 'false');
+            btn.setAttribute('aria-checked', isEffectiveActive ? 'true' : 'false');
             btn.setAttribute('data-sa-magnetic', 'true');
             btn.setAttribute('data-account-id', acc.accountId || acc.email || '');
             btn.setAttribute('data-account-email', acc.email || '');
@@ -2773,6 +2775,13 @@ ${sharedTierBadgeCss}
               const pb = doc.createElement('span');
               applySidebarPlanBadge(pb, pInfo, matPrefs);
               top.appendChild(pb);
+            }
+            if (isPendingRestartThis) {
+              const pendTag = doc.createElement('span');
+              pendTag.className = 'sa-opt-auth-tag';
+              pendTag.setAttribute('data-sa-pending-restart', 'true');
+              pendTag.textContent = t('accounts.pendingRestartTag') || '待重启生效';
+              top.appendChild(pendTag);
             }
             const missingCred = !acc.hasRefreshToken;
             const needsReauthBadge = Boolean(!acc.suspended && (acc.authInvalid || missingCred));
@@ -2840,7 +2849,7 @@ ${sharedTierBadgeCss}
             chk.setAttribute('aria-hidden', 'true');
             if (isSwitchingThis) {
               chk.appendChild(createSpinnerSvg(doc));
-            } else if (acc.isActive) {
+            } else if (isEffectiveActive) {
               chk.appendChild(createTickSVG(doc, shouldAnimateCheck && !prefersReducedMotion()));
             }
 
