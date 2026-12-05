@@ -109568,11 +109568,12 @@ function createHostSettingsController(deps = {}) {
     ctx2d.save();
     ctx2d.globalCompositeOperation = isDark ? 'lighter' : 'source-over';
 
-    // 1. 光标焦核柔光晕（四周平滑羽化，左侧无垂直硬起线）
+    // 1. 光标焦核柔光晕（四周平滑羽化，左侧无垂直硬起线；浅色多色板压低纯蓝焦核以免洗淡红/黄/绿层次）
     if (beamAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON) {
       const haloRx = Math.min(cx + pad - 6, Math.max(24, ch * 1.48));
       const haloRy = Math.min(maxSoftRy, ch * 1.24);
-      drawSoftGaussianLobe(ctx2d, cx + 2, cy, Math.max(16, haloRx), Math.max(12, haloRy), pal.haloRGB, 0.25 * intensity * themeScale);
+      const haloAlphaMul = (!isDark && palDef?.isMulti) ? 0.10 : 0.25;
+      drawSoftGaussianLobe(ctx2d, cx + 2, cy, Math.max(16, haloRx), Math.max(12, haloRy), pal.haloRGB, haloAlphaMul * intensity * themeScale);
 
       if (!reducedMotion) {
         // 2. 无硬边体积柔光束（纯多层重叠高斯椭圆，彻底废除梯形多边形与 ctx2d.filter blur）
@@ -109583,28 +109584,27 @@ function createHostSettingsController(deps = {}) {
         const effRange = Math.min(range, maxRightSpace * 1.06);
 
         if (palDef?.isMulti && Array.isArray(pal.slices) && pal.slices.length > 0) {
-          const multiScale = isDark ? themeScale : 0.78;
-          // 浅色白底下将 Google 蓝/红/黄/绿沿水平自然错开铺展，确保多色层次一眼可辨且保持多层高斯零硬边
+          // 浅色白底下将 Google 蓝/红/橙黄/翠绿沿水平错开并提升白底显色系数，确保多色层次一眼可辨且保持高斯零硬边
           const sliceOrder = isDark
             ? pal.slices
             : [
-                { rgb: '66, 133, 244', xFrac: 0.14, yOffset: -0.18, rxMul: 0.24, alpha: 1.05 },
-                { rgb: '234, 67, 53',  xFrac: 0.34, yOffset: 0.14,  rxMul: 0.26, alpha: 1.08 },
-                { rgb: '245, 166, 0',  xFrac: 0.56, yOffset: -0.10, rxMul: 0.28, alpha: 1.04 },
-                { rgb: '52, 168, 83',  xFrac: 0.76, yOffset: 0.12,  rxMul: 0.28, alpha: 1.02 }
+                { rgb: '37, 99, 235',  xFrac: 0.10, yOffset: -0.14, rxMul: 0.20, alpha: 0.92 },
+                { rgb: '234, 67, 53',  xFrac: 0.28, yOffset: 0.12,  rxMul: 0.22, alpha: 1.08 },
+                { rgb: '245, 130, 0',  xFrac: 0.48, yOffset: -0.10, rxMul: 0.24, alpha: 1.05 },
+                { rgb: '16, 163, 74',  xFrac: 0.68, yOffset: 0.10,  rxMul: 0.24, alpha: 0.98 }
               ];
           for (const s of sliceOrder) {
             const bandAlpha = Number(s.alpha) || 0.8;
             if (!isDark && typeof s.xFrac === 'number') {
-              const yDrift = (s.yOffset || 0) * Math.min(ch * 0.44, maxSoftRy * 0.36);
+              const yDrift = (s.yOffset || 0) * Math.min(ch * 0.42, maxSoftRy * 0.34);
               drawSoftGaussianLobe(
                 ctx2d,
                 cx + effRange * s.xFrac,
                 cy + yDrift,
-                Math.max(28, effRange * s.rxMul),
-                clampRy(baseHalfH * 1.02 + fullSpreadY * 0.30),
+                Math.max(26, effRange * s.rxMul),
+                clampRy(baseHalfH * 1.06 + fullSpreadY * 0.32),
                 s.rgb,
-                0.22 * intensity * bandAlpha * multiScale
+                Math.min(0.46, 0.34 * intensity * bandAlpha)
               );
             } else {
               const yDriftNear = (s.yOffset || 0) * Math.min(ch * 0.42, maxSoftRy * 0.32);
@@ -109760,13 +109760,13 @@ function createHostSettingsController(deps = {}) {
         // 极轻 3px 柔晕底线，保证通透而不厚重糊边
         const softGrad = ctx2d.createLinearGradient(lineStartX, yCrisp, lineEndX, yCrisp);
         if (palDef?.isMulti) {
-          const mMul = isDark ? 0.26 : 0.38;
-          softGrad.addColorStop(0.0, 'rgba(66, 133, 244, 0)');
-          softGrad.addColorStop(peakStop, `rgba(66, 133, 244, ${(linePower * mMul).toFixed(3)})`);
-          softGrad.addColorStop(Math.min(0.65, peakStop + 0.22), `rgba(234, 67, 53, ${(linePower * mMul * 0.92).toFixed(3)})`);
-          softGrad.addColorStop(Math.min(0.84, peakStop + 0.44), `rgba(245, 166, 0, ${(linePower * mMul * 0.72).toFixed(3)})`);
-          softGrad.addColorStop(Math.min(0.95, peakStop + 0.62), `rgba(52, 168, 83, ${(linePower * mMul * 0.48).toFixed(3)})`);
-          softGrad.addColorStop(1.0, 'rgba(52, 168, 83, 0)');
+          const mMul = isDark ? 0.26 : 0.62;
+          softGrad.addColorStop(0.0, 'rgba(37, 99, 235, 0)');
+          softGrad.addColorStop(peakStop, `rgba(37, 99, 235, ${Math.min(0.65, linePower * mMul).toFixed(3)})`);
+          softGrad.addColorStop(Math.min(0.54, peakStop + 0.20), `rgba(234, 67, 53, ${Math.min(0.65, linePower * mMul * 1.05).toFixed(3)})`);
+          softGrad.addColorStop(Math.min(0.76, peakStop + 0.42), `rgba(245, 130, 0, ${Math.min(0.60, linePower * mMul * 0.95).toFixed(3)})`);
+          softGrad.addColorStop(Math.min(0.92, peakStop + 0.60), `rgba(16, 163, 74, ${Math.min(0.55, linePower * mMul * 0.80).toFixed(3)})`);
+          softGrad.addColorStop(1.0, 'rgba(16, 163, 74, 0)');
         } else {
           softGrad.addColorStop(0.0, `rgba(${primaryRgb}, 0)`);
           softGrad.addColorStop(peakStop, `rgba(${primaryRgb}, ${(linePower * 0.24).toFixed(3)})`);
@@ -109779,14 +109779,14 @@ function createHostSettingsController(deps = {}) {
         // 严格 1px 主细光线（左淡入 -> 中间偏左亮柔核心 -> 向右自然淡出至 0）
         const crispGrad = ctx2d.createLinearGradient(lineStartX, yCrisp, lineEndX, yCrisp);
         if (palDef?.isMulti) {
-          const boost = isDark ? 1.05 : 1.36;
-          crispGrad.addColorStop(0.0, 'rgba(66, 133, 244, 0)');
-          crispGrad.addColorStop(Math.max(0.05, peakStop * 0.55), `rgba(66, 133, 244, ${Math.min(0.92, linePower * 0.78 * boost).toFixed(3)})`);
-          crispGrad.addColorStop(peakStop, `rgba(66, 133, 244, ${Math.min(0.95, linePower * 1.05 * boost).toFixed(3)})`);
-          crispGrad.addColorStop(Math.min(0.60, peakStop + 0.22), `rgba(234, 67, 53, ${Math.min(0.92, linePower * 0.86 * boost).toFixed(3)})`);
-          crispGrad.addColorStop(Math.min(0.80, peakStop + 0.44), `rgba(245, 166, 0, ${Math.min(0.86, linePower * 0.66 * boost).toFixed(3)})`);
-          crispGrad.addColorStop(Math.min(0.94, peakStop + 0.64), `rgba(52, 168, 83, ${Math.min(0.76, linePower * 0.44 * boost).toFixed(3)})`);
-          crispGrad.addColorStop(1.0, 'rgba(52, 168, 83, 0)');
+          const boost = isDark ? 1.05 : 1.95;
+          crispGrad.addColorStop(0.0, 'rgba(37, 99, 235, 0)');
+          crispGrad.addColorStop(Math.max(0.05, peakStop * 0.55), `rgba(37, 99, 235, ${Math.min(0.92, linePower * 0.80 * boost).toFixed(3)})`);
+          crispGrad.addColorStop(peakStop, `rgba(37, 99, 235, ${Math.min(0.96, linePower * 1.05 * boost).toFixed(3)})`);
+          crispGrad.addColorStop(Math.min(0.54, peakStop + 0.20), `rgba(234, 67, 53, ${Math.min(0.96, linePower * 1.02 * boost).toFixed(3)})`);
+          crispGrad.addColorStop(Math.min(0.76, peakStop + 0.42), `rgba(245, 130, 0, ${Math.min(0.92, linePower * 0.90 * boost).toFixed(3)})`);
+          crispGrad.addColorStop(Math.min(0.92, peakStop + 0.60), `rgba(16, 163, 74, ${Math.min(0.86, linePower * 0.72 * boost).toFixed(3)})`);
+          crispGrad.addColorStop(1.0, 'rgba(16, 163, 74, 0)');
         } else {
           crispGrad.addColorStop(0.0, `rgba(${primaryRgb}, 0)`);
           crispGrad.addColorStop(Math.max(0.05, peakStop * 0.55), `rgba(${primaryRgb}, ${(linePower * 0.68).toFixed(3)})`);
@@ -154042,7 +154042,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       openLibrary: '选择模型库',
       poolEmptyHint: '未勾选任何模型 · 支持多模型横向扩展',
       emptySelectedTitle: '当前对比池为空 · 已选 0 款',
-      emptySelectedDesc: '点击上方精选 Top 7、全选或选择模型库，即可自由添加任意数量模型进行横向对比',
+      emptySelectedDesc: '点击下方精选 Top 7、全选或选择模型库，即可自由添加任意数量模型进行横向对比',
       emptySelectedAction: '加载精选 Top 7',
       insufficientDataTitle: '数据不足',
       insufficientDataDesc: '当前筛选条件下缺少有效速度字段记录 · 请放宽日期、来源或账号范围',
@@ -154380,7 +154380,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       openLibrary: '選擇模型庫',
       poolEmptyHint: '未勾選任何模型 · 支援多模型橫向擴展',
       emptySelectedTitle: '目前對比池為空 · 已選 0 款',
-      emptySelectedDesc: '點擊上方精選 Top 7、全選或選擇模型庫，即可自由新增任意數量模型進行橫向對比',
+      emptySelectedDesc: '點擊下方精選 Top 7、全選或選擇模型庫，即可自由新增任意數量模型進行橫向對比',
       emptySelectedAction: '載入精選 Top 7',
       insufficientDataTitle: '資料不足',
       insufficientDataDesc: '目前篩選條件下缺少有效速度欄位記錄 · 請放寬日期、來源或帳號範圍',
@@ -154718,7 +154718,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       openLibrary: 'Model Library',
       poolEmptyHint: 'No models selected · add any number of models to compare',
       emptySelectedTitle: 'Comparison pool is empty · 0 models selected',
-      emptySelectedDesc: 'Click Top 7, Select All, or Model Library above to compare any number of models',
+      emptySelectedDesc: 'Click Top 7, Select All, or Model Library below to compare any number of models',
       emptySelectedAction: 'Load Top 7',
       insufficientDataTitle: 'Insufficient data',
       insufficientDataDesc: 'No valid speed fields found under the current filters · try widening date, source, or account scope',
@@ -192849,7 +192849,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: '49e4d585cca0c74f',
+    buildId: 'e9d8a508adeea3cd',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
