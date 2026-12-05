@@ -300,6 +300,10 @@ function buildManualCdpRestartGuidance(customPath = null, options = {}) {
   const port = parseExplicitPort(options.port ?? process.env.AG_CDP_PORT) || DEFAULT_MANUAL_CDP_PORT;
   const target = resolveAntigravityHostTarget(customPath, options);
   const cmd = formatManualCdpLaunchCommand(target, port);
+  const effectivePlatform = target?.platform || options.platform || process.platform;
+  const persistHint = effectivePlatform === 'darwin'
+    ? '   或使用带受控重启的免改盘守护：node cli.js watch --persistent --live-only --relaunch（如需改盘免 CDP 端口，请使用 node cli.js install --force-mac-asar，签名将变为 adhoc）'
+    : '   或改用持久化安装（免 CDP 调试端口）：node cli.js install';
   return {
     port,
     command: cmd,
@@ -308,7 +312,7 @@ function buildManualCdpRestartGuidance(customPath = null, options = {}) {
       '   为避免中断当前会话与未保存状态，插件不会自动结束您的客户端进程。',
       '   请手动完全退出 Antigravity（macOS 按 Cmd + Q / Windows 右键托盘退出 / Linux 请完全关闭客户端窗口与进程），然后使用以下命令重新启动：',
       `   ${cmd}`,
-      '   或改用持久化安装（免 CDP 调试端口）：node cli.js install'
+      persistHint
     ]
   };
 }
@@ -2554,6 +2558,21 @@ async function runWatchDaemon(options = {}) {
       if (!hasWindow) {
         if (isPersistent) {
           // 常驻模式：窗口关闭后释放本地桥接但不退出，持续静默等待下一次宿主启动或官方更新
+          if (live && live.running && live.cdpEnabled === false) {
+            if (!cdpRestartPrompted && !warnedMissingCdp) {
+              cdpRestartPrompted = true;
+              cdpPromptCount++;
+              if (!options.silent) {
+                const guidance = buildManualCdpRestartGuidance(options.customPath || null, options);
+                for (const line of guidance.lines) {
+                  console.log(line);
+                }
+              }
+            }
+          } else if (!(live && live.running)) {
+            cdpRestartPrompted = false;
+            warnedMissingCdp = false;
+          }
           if (hostResidentWithoutWindow) {
             consecutiveMisses = 0;
           } else if (windowEverSeen) {

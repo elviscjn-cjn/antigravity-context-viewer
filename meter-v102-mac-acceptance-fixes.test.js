@@ -904,3 +904,65 @@ test('缺陷6 [P2]: install-cli 终端生效提示按 platform 区分，darwin �
   const winHint = formatCliInstallTerminalHint('win32');
   assert.match(winHint, /CMD.*PowerShell/i);
 });
+
+test('收尾补充 [macOS]: buildManualCdpRestartGuidance、watch --persistent 无 CDP 提醒与 LaunchAgent node/PATH 兜底', async () => {
+  const { buildManualCdpRestartGuidance, runWatchDaemon } = require('./cli');
+  const { buildLaunchAgentPlist, findStandaloneNodePath } = require('./autostart');
+
+  // 1. macOS 无 CDP 提示必须给出免改盘 watch --persistent 或 --force-mac-asar，不再误导仅运行 install
+  const macGuide = buildManualCdpRestartGuidance(null, { platform: 'darwin', port: 58321 });
+  const joined = macGuide.lines.join('\n');
+  assert.match(joined, /open -a Antigravity --args --remote-debugging-port=58321/);
+  assert.match(joined, /watch --persistent --live-only --relaunch/);
+  assert.match(joined, /--force-mac-asar/);
+
+  // 2. watch --persistent 遇到从 Dock 打开的无 CDP 客户端时，单次运行周期精确提示 1 次，退出重开后可再次提示
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-v102-watch-persistent-cdp-'));
+  try {
+    let tick = 0;
+    const states = [
+      { running: true, cdpEnabled: false, pageFound: false },
+      { running: true, cdpEnabled: false, pageFound: false },
+      { running: false, cdpEnabled: false, pageFound: false },
+      { running: true, cdpEnabled: false, pageFound: false }
+    ];
+    const res = await runWatchDaemon({
+      persistent: true,
+      liveOnly: true,
+      silent: true,
+      platform: 'darwin',
+      stateDir: tmpDir,
+      maxCycles: 4,
+      pollIntervalMs: 5,
+      allowControlledRestart: false,
+      handleSignals: false,
+      _discoverWindow: async () => states[Math.min(tick++, states.length - 1)]
+    });
+    assert.equal(res.cdpPromptCount, 2, '每次从无到有检测到无 CDP 客户端时应提醒 1 次且连续轮询不刷屏');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // 3. macOS LaunchAgent 透传 options 并在 ~/.local/bin 存在 node22（而 node 断链）时正确兜底，PATH 含 ~/.local/bin
+  const found = findStandaloneNodePath({
+    platform: 'darwin',
+    homeDir: '/Users/tester',
+    env: { PATH: '/usr/bin:/bin' },
+    _existsSync: (p) => p === '/Users/tester/.local/bin/node22'
+  });
+  assert.equal(found, '/Users/tester/.local/bin/node22');
+
+  const plist = buildLaunchAgentPlist({
+    platform: 'darwin',
+    homeDir: '/Users/tester',
+    scriptPath: '/Users/tester/pkg/cli.js',
+    persistent: true,
+    liveOnly: true,
+    _isElectron: true,
+    _execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+    env: { PATH: '/usr/bin:/bin' },
+    _existsSync: (p) => p === '/Users/tester/.local/bin/node22'
+  });
+  assert.match(plist, /<string>\/Users\/tester\/\.local\/bin\/node22<\/string>/);
+  assert.match(plist, /\/Users\/tester\/\.local\/bin/);
+});

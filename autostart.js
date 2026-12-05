@@ -112,7 +112,13 @@ function findStandaloneNodePath(options = {}) {
       }
     } catch {}
   } else {
-    candidates.push('/opt/homebrew/bin/node', '/usr/local/bin/node', '/usr/bin/node');
+    candidates.push(
+      '/opt/homebrew/bin/node',
+      '/usr/local/bin/node',
+      '/usr/bin/node',
+      path.posix.join(homeDir, '.local', 'bin', 'node'),
+      path.posix.join(homeDir, '.local', 'bin', 'node22')
+    );
     const pathEnv = env.PATH || '';
     for (const seg of String(pathEnv).split(':')) {
       const dir = seg.trim();
@@ -181,12 +187,13 @@ function buildWatchArgs(options = {}) {
 }
 
 function buildLaunchAgentPlist(options = {}) {
-  const nodePath = resolveNodePath(options.nodePath);
+  const nodePath = resolveNodePath(options.nodePath, options);
   const args = [nodePath, ...buildWatchArgs(options)];
   const homeDir = options.homeDir || os.homedir();
   const logPath = options.logPath || path.join(homeDir, 'Library', 'Logs', 'antigravity-context-meter.log');
   const label = options.label || LABEL;
-  const envPath = options.envPath || '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin';
+  const localBin = path.posix.join(homeDir, '.local', 'bin');
+  const envPath = options.envPath || `/opt/homebrew/bin:/usr/local/bin:${localBin}:/usr/bin:/bin:/usr/sbin:/sbin`;
   const keepAlive = options.persistent === true || options.keepAlive === true;
 
   return `<?xml version="1.0" encoding="UTF-8"?>
