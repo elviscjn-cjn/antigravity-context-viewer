@@ -38,7 +38,7 @@
 </h3>
 
 <p align="center">
-  <img src="../../assets/promo/hero.webp" alt="Visão geral detalhada de contexto e uso do Antigravity Context Viewer" width="960" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/pt-BR/hero.webp" alt="Visão geral detalhada de contexto e uso do Antigravity Context Viewer" width="960" />
 </p>
 
 ## Recursos principais (Features)
@@ -53,7 +53,7 @@ Combine em layouts prontos ou personalizados a composição de tokens, latência
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-context.webp" alt="Demonstração do Painel de sessão, configurações de contexto por modelo e progresso da compactação" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/pt-BR/feature-context.webp" alt="Demonstração do Painel de sessão, configurações de contexto por modelo e progresso da compactação" width="100%" />
 </td>
 </tr>
 <tr>
@@ -65,7 +65,7 @@ Visualize o uso no Desktop e na CLI por total acumulado, hoje, mês e ano, com m
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-usage-quota.webp" alt="Demonstração da visão de uso pessoal, painel de cotas e comparativo de velocidade" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/pt-BR/feature-usage-quota.webp" alt="Demonstração da visão de uso pessoal, painel de cotas e comparativo de velocidade" width="100%" />
 </td>
 </tr>
 <tr>
@@ -77,7 +77,7 @@ Detalhe por modelo as novas entradas, leituras de cache e taxa de acerto. Estime
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-analytics-cost.webp" alt="Demonstração da análise por modelo, custo de referência de API, requisições em tempo real e cache" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/pt-BR/feature-analytics-cost.webp" alt="Demonstração da análise por modelo, custo de referência de API, requisições em tempo real e cache" width="100%" />
 </td>
 </tr>
 <tr>
@@ -89,7 +89,7 @@ Três gráficos mensais integrados: curva de atividade diária, gráfico de dist
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-monthly-charts.webp" alt="Demonstração dos gráficos mensais: curva diária, distribuição semanal (ridgeline) e mostrador cíclico" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/pt-BR/feature-monthly-charts.webp" alt="Demonstração dos gráficos mensais: curva diária, distribuição semanal (ridgeline) e mostrador cíclico" width="100%" />
 </td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@ Personalize o brilho ambiente de quatro cores no campo de entrada e abra um menu
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-interactions.webp" alt="Demonstração do brilho ambiente de quatro cores, menu rápido radial, ramificação de chat e sugestão de entrada" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/pt-BR/feature-interactions.webp" alt="Demonstração do brilho ambiente de quatro cores, menu rápido radial, ramificação de chat e sugestão de entrada" width="100%" />
 </td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@ Personalize o brilho ambiente de quatro cores no campo de entrada e abra um menu
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-settings.webp" alt="Demonstração das configurações nativas, aparência, cápsulas, gestão multi-conta, compactação e proxy" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/pt-BR/feature-settings.webp" alt="Demonstração das configurações nativas, aparência, cápsulas, gestão multi-conta, compactação e proxy" width="100%" />
 </td>
 </tr>
 </table>
@@ -122,7 +122,7 @@ Personalize o brilho ambiente de quatro cores no campo de entrada e abra um menu
 <summary><b>Expandir para ver a visão geral completa da interface</b></summary>
 <br />
 <p align="center">
-  <img src="../../assets/promo/overview-grid.webp" alt="Visão geral completa das interfaces do Antigravity Context Viewer" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/pt-BR/overview-grid.webp" alt="Visão geral completa das interfaces do Antigravity Context Viewer" width="100%" />
 </p>
 </details>
 

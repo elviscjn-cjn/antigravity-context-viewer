@@ -38,7 +38,7 @@
 </h3>
 
 <p align="center">
-  <img src="../../assets/promo/hero.webp" alt="ภาพรวมบริบทและสถิติการใช้งานโดยละเอียดของ Antigravity Context Viewer" width="960" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/th/hero.webp" alt="ภาพรวมบริบทและสถิติการใช้งานโดยละเอียดของ Antigravity Context Viewer" width="960" />
 </p>
 
 ## ฟีเจอร์หลัก (Features)
@@ -53,7 +53,7 @@
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-context.webp" alt="ตัวอย่างแผงเซสชัน การตั้งค่าบริบทโมเดล และความคืบหน้าการบีบอัด" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/th/feature-context.webp" alt="ตัวอย่างแผงเซสชัน การตั้งค่าบริบทโมเดล และความคืบหน้าการบีบอัด" width="100%" />
 </td>
 </tr>
 <tr>
@@ -65,7 +65,7 @@
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-usage-quota.webp" alt="ตัวอย่างหน้าหลักการใช้งานส่วนตัว แผงโควตาโมเดล และเทียบความเร็ว" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/th/feature-usage-quota.webp" alt="ตัวอย่างหน้าหลักการใช้งานส่วนตัว แผงโควตาโมเดล และเทียบความเร็ว" width="100%" />
 </td>
 </tr>
 <tr>
@@ -77,7 +77,7 @@
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-analytics-cost.webp" alt="ตัวอย่างสถิติแยกตามโมเดล ค่าใช้จ่าย API ประเมิน คำขอเรียลไทม์ และบันทึกแคช" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/th/feature-analytics-cost.webp" alt="ตัวอย่างสถิติแยกตามโมเดล ค่าใช้จ่าย API ประเมิน คำขอเรียลไทม์ และบันทึกแคช" width="100%" />
 </td>
 </tr>
 <tr>
@@ -89,7 +89,7 @@
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-monthly-charts.webp" alt="ตัวอย่างกราฟคลื่นกิจกรรมรายเดือน การกระจายรายสัปดาห์ และหน้าปัดวงรอบรายเดือน" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/th/feature-monthly-charts.webp" alt="ตัวอย่างกราฟคลื่นกิจกรรมรายเดือน การกระจายรายสัปดาห์ และหน้าปัดวงรอบรายเดือน" width="100%" />
 </td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-interactions.webp" alt="ตัวอย่างแสงล้อมรอบช่องพิมพ์ เมนูทางลัดแบบวงกลม การแยกแชท และคำแนะนำประโยคถัดไป" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/th/feature-interactions.webp" alt="ตัวอย่างแสงล้อมรอบช่องพิมพ์ เมนูทางลัดแบบวงกลม การแยกแชท และคำแนะนำประโยคถัดไป" width="100%" />
 </td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@
 
 </td>
 <td width="54%">
-  <img src="../../assets/promo/feature-settings.webp" alt="ตัวอย่างหน้าตั้งค่าเนทีฟ รูปลักษณ์ภาษา แถบด้านบน การจัดการหลายบัญชี กฎการบีบอัด และพร็อกซีในเครื่อง" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/th/feature-settings.webp" alt="ตัวอย่างหน้าตั้งค่าเนทีฟ รูปลักษณ์ภาษา แถบด้านบน การจัดการหลายบัญชี กฎการบีบอัด และพร็อกซีในเครื่อง" width="100%" />
 </td>
 </tr>
 </table>
@@ -122,7 +122,7 @@
 <summary><b>คลิกเพื่อดูภาพรวมอินเทอร์เฟซทุกฟีเจอร์</b></summary>
 <br />
 <p align="center">
-  <img src="../../assets/promo/overview-grid.webp" alt="ภาพรวมอินเทอร์เฟซทั้งหมดของ Antigravity Context Viewer" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/th/overview-grid.webp" alt="ภาพรวมอินเทอร์เฟซทั้งหมดของ Antigravity Context Viewer" width="100%" />
 </p>
 </details>
 

@@ -38,7 +38,7 @@
 </h3>
 
 <p align="center">
-  <img src="assets/promo/hero.webp" alt="Antigravity Context Viewer detailed context and usage overview" width="960" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/en/hero.webp" alt="Antigravity Context Viewer detailed context and usage overview" width="960" />
 </p>
 
 ## Features
@@ -53,7 +53,7 @@ Inspect token composition, latency, trends, and execution traces in one place wi
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-context.webp" alt="Session Panel, per-model context budgets, and compaction progress demo" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/en/feature-context.webp" alt="Session Panel, per-model context budgets, and compaction progress demo" width="100%" />
 </td>
 </tr>
 <tr>
@@ -65,7 +65,7 @@ Track desktop and CLI usage across All-Time, Today, This Month, and This Year wi
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-usage-quota.webp" alt="Usage overview, model quota board, and speed benchmarks demo" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/en/feature-usage-quota.webp" alt="Usage overview, model quota board, and speed benchmarks demo" width="100%" />
 </td>
 </tr>
 <tr>
@@ -77,7 +77,7 @@ Break down fresh input, cache reads, and hit rates by model. Translate recorded 
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-analytics-cost.webp" alt="Per-model analytics, reference API cost, live requests, and cache savings demo" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/en/feature-analytics-cost.webp" alt="Per-model analytics, reference API cost, live requests, and cache savings demo" width="100%" />
 </td>
 </tr>
 <tr>
@@ -89,7 +89,7 @@ Three built-in visual views—Daily Pulse, Weekly Ridgeline, and Monthly Radial 
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-monthly-charts.webp" alt="Daily Pulse, Weekly Ridgeline, and Monthly Radial Dial visualizations demo" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/en/feature-monthly-charts.webp" alt="Daily Pulse, Weekly Ridgeline, and Monthly Radial Dial visualizations demo" width="100%" />
 </td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@ Style the composer with a customizable ambient 4-color glow and trigger a radial
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-interactions.webp" alt="Ambient composer glow, radial quick menu, branch to new chat, and Tab prompt completion demo" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/en/feature-interactions.webp" alt="Ambient composer glow, radial quick menu, branch to new chat, and Tab prompt completion demo" width="100%" />
 </td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@ Nine settings panels integrate directly into Antigravity's native sidebar: appea
 
 </td>
 <td width="54%">
-  <img src="assets/promo/feature-settings.webp" alt="Native settings sidebar, appearance and languages, top-bar capsules, multi-account management, compaction rules, and local proxy demo" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/en/feature-settings.webp" alt="Native settings sidebar, appearance and languages, top-bar capsules, multi-account management, compaction rules, and local proxy demo" width="100%" />
 </td>
 </tr>
 </table>
@@ -122,7 +122,7 @@ Nine settings panels integrate directly into Antigravity's native sidebar: appea
 <summary><b>View full UI overview</b></summary>
 <br />
 <p align="center">
-  <img src="assets/promo/overview-grid.webp" alt="Antigravity Context Viewer full UI overview" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.3/en/overview-grid.webp" alt="Antigravity Context Viewer full UI overview" width="100%" />
 </p>
 </details>
 
