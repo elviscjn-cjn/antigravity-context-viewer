@@ -355,11 +355,14 @@ const {
   scrollbar-gutter: stable;
   background: transparent;
   color: var(--foreground, #ececef);
-  font-family: var(--ag-host-font-family, inherit);
+  font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", var(--ag-host-font-family, system-ui), sans-serif;
   font-size: 13px;
   font-weight: 400;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }

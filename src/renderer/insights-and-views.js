@@ -817,8 +817,11 @@
       background: var(--ag-si-page-bg, var(--background, #151518)) !important;
       opacity: 1 !important;
       color: var(--foreground, #ececef) !important;
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif !important;
+      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif !important;
       -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
       -webkit-app-region: no-drag !important;
       app-region: no-drag !important;
     }
@@ -1700,8 +1703,9 @@
       backdrop-filter: blur(18px) saturate(1.25);
       color: #f4f4f6;
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
       font-size: 12px;
+      -webkit-font-smoothing: antialiased;
       animation: agTsPopIn 140ms cubic-bezier(0.2, 0, 0, 1) both;
     }
     #ag-themed-select-menu[data-theme="light"] {
@@ -2874,36 +2878,42 @@
       outline: none !important;
     }
     .ag-ci-donut-arc {
-      transition: opacity 120ms ease, filter 120ms ease, stroke-width 120ms ease;
+      cursor: pointer;
+      transform-origin: 50px 50px;
+      transition: opacity 160ms ease, filter 180ms ease, stroke-width 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .ag-ci-donut-arc:hover {
-      filter: brightness(1.16);
-      stroke: rgba(255, 255, 255, 0.88);
-      stroke-width: 1.5;
-      stroke-linejoin: round;
+    .ag-ci-donut-arc:hover,
+    .ag-ci-donut-arc.is-active {
+      stroke-width: 10.2;
+      filter: brightness(1.13) drop-shadow(0 0 4px currentColor);
+      transform: scale(1.028);
     }
-    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-donut-arc:hover {
-      stroke: rgba(15, 23, 42, 0.5);
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-donut-arc:hover,
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-donut-arc.is-active {
+      filter: saturate(1.12) drop-shadow(0 1px 3px color-mix(in srgb, currentColor 42%, transparent));
     }
     .ag-ci-donut-arc:focus-visible {
-      filter: brightness(1.16);
-      stroke: var(--ag-chart-outline, #4f8cff);
-      stroke-width: 2;
-      stroke-linejoin: round;
+      stroke-width: 10.6;
+      filter: brightness(1.15) drop-shadow(0 0 4.5px currentColor);
+      transform: scale(1.03);
     }
-    circle[data-ag-chart-hover]:is(:hover, :focus-visible) { stroke-width: 13; }
+    .ag-ci-donut-val,
+    .ag-ci-donut-sub {
+      transition: opacity 140ms ease;
+    }
+    circle[data-ag-chart-hover]:is(:hover, :focus-visible) { stroke-width: 12; }
     #ag-ci-hover-tip {
       position: fixed;
       z-index: 2147483600;
       display: none;
       max-width: min(280px, calc(100vw - 20px));
       padding: 6px 8px;
-      border-radius: 7px;
+      border-radius: 8px;
       border: 1px solid rgba(255, 255, 255, 0.14);
       background: #202024;
       color: #f2f2f4;
       box-shadow: 0 8px 26px rgba(0, 0, 0, 0.42);
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
       font-size: 10.5px;
       line-height: 1.55;
       white-space: pre-line;
@@ -2917,17 +2927,17 @@
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-row { display: flex; align-items: center; gap: 16px; min-height: 136px; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-svg { width: 114px; height: 114px; flex: none; color: var(--ag-ci-text, #f2f2f4); overflow: visible; }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-svg { width: 118px; height: 118px; flex: none; color: var(--ag-ci-text, #f2f2f4); overflow: visible; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-svg circle,
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-svg path { transition: opacity 120ms ease, filter 120ms ease; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-item { transition: opacity 120ms ease; }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-svg path { transition: opacity 160ms ease, filter 180ms ease, stroke-width 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1); }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-item { transition: opacity 150ms ease; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-legend { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-item { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 3px 0; font-size: 10.5px; color: var(--ag-ci-muted, #9b9ba6); border-bottom: 1px dashed color-mix(in srgb, var(--ag-ci-line, rgba(255,255,255,.08)) 75%, transparent); }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-item:last-child { border-bottom: 0; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-item strong { color: var(--ag-ci-text, #f2f2f4); font-size: 10.5px; font-variant-numeric: tabular-nums; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-hit { display: inline-flex; align-items: center; flex: 0 0 auto; max-width: 100%; padding: 1px 4px; margin: -1px -4px; border-radius: 4px; }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-item strong { color: var(--ag-ci-text, #f2f2f4); font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-hit { display: inline-flex; align-items: center; flex: 0 0 auto; max-width: 100%; padding: 1px 4px; margin: -1px -4px; border-radius: 5px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-label { gap: 6px; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-dot { width: 7px; height: 7px; border-radius: 2px; flex: none; }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-dot { width: 7px; height: 7px; border-radius: 999px; flex: none; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-grid-4 { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-tally-card { height: 276px; min-height: 276px; padding: 10px 12px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-tally-head { flex: none; }
@@ -3018,7 +3028,7 @@
       background: #202024;
       color: #f2f2f4;
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42);
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
       font-size: 11px;
     }
     #ag-ci-archive-menu[data-theme="light"] {
@@ -6395,36 +6405,31 @@
       return 1;
     }
 
-    function buildDonutArcPath(cx, cy, rOuter, rInner, startAngle, endAngle) {
+    /**
+     * 构建圆角胶囊环形图中心弧路径（供 stroke-linecap="round" 绘制圆润分段弧）。
+     */
+    function buildDonutStrokeArcPath(cx, cy, r, startAngle, endAngle) {
       const span = endAngle - startAngle;
       if (span >= Math.PI * 2 - 1e-4) {
-        // 单段占满 100% 时拆成两个半圆弧，避免 SVG 弧起终点重合退化
         return [
-          `M ${cx} ${(cy - rOuter).toFixed(3)}`,
-          `A ${rOuter} ${rOuter} 0 1 1 ${cx} ${(cy + rOuter).toFixed(3)}`,
-          `A ${rOuter} ${rOuter} 0 1 1 ${cx} ${(cy - rOuter).toFixed(3)}`,
-          `M ${cx} ${(cy - rInner).toFixed(3)}`,
-          `A ${rInner} ${rInner} 0 1 0 ${cx} ${(cy + rInner).toFixed(3)}`,
-          `A ${rInner} ${rInner} 0 1 0 ${cx} ${(cy - rInner).toFixed(3)}`,
-          'Z'
+          `M ${cx} ${(cy - r).toFixed(3)}`,
+          `A ${r} ${r} 0 1 1 ${cx} ${(cy + r).toFixed(3)}`,
+          `A ${r} ${r} 0 1 1 ${cx} ${(cy - r).toFixed(3)}`
         ].join(' ');
       }
-      const ox1 = cx + rOuter * Math.cos(startAngle);
-      const oy1 = cy + rOuter * Math.sin(startAngle);
-      const ox2 = cx + rOuter * Math.cos(endAngle);
-      const oy2 = cy + rOuter * Math.sin(endAngle);
-      const ix2 = cx + rInner * Math.cos(endAngle);
-      const iy2 = cy + rInner * Math.sin(endAngle);
-      const ix1 = cx + rInner * Math.cos(startAngle);
-      const iy1 = cy + rInner * Math.sin(startAngle);
-      const largeArc = span > Math.PI ? 1 : 0;
-      return [
-        `M ${ox1.toFixed(3)} ${oy1.toFixed(3)}`,
-        `A ${rOuter} ${rOuter} 0 ${largeArc} 1 ${ox2.toFixed(3)} ${oy2.toFixed(3)}`,
-        `L ${ix2.toFixed(3)} ${iy2.toFixed(3)}`,
-        `A ${rInner} ${rInner} 0 ${largeArc} 0 ${ix1.toFixed(3)} ${iy1.toFixed(3)}`,
-        'Z'
-      ].join(' ');
+      let sAng = startAngle;
+      let eAng = endAngle;
+      if (eAng - sAng < 0.004) {
+        const mid = (sAng + eAng) / 2;
+        sAng = mid - 0.002;
+        eAng = mid + 0.002;
+      }
+      const x1 = cx + r * Math.cos(sAng);
+      const y1 = cy + r * Math.sin(sAng);
+      const x2 = cx + r * Math.cos(eAng);
+      const y2 = cy + r * Math.sin(eAng);
+      const largeArc = (eAng - sAng) > Math.PI ? 1 : 0;
+      return `M ${x1.toFixed(3)} ${y1.toFixed(3)} A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(3)} ${y2.toFixed(3)}`;
     }
 
     function createDonutSvg(segments, centerText, centerSub, opts = {}) {
@@ -6438,53 +6443,91 @@
       const focusable = opts.focusable !== false;
       const svg = mkSvg('svg', { class: 'ag-ci-donut-svg', viewBox: '0 0 100 100', role: 'img', 'aria-label': centerText || '--' });
       const r = 38;
-      const rInner = 33;
-      const rOuter = 43;
+      const strokeW = 8.6;
+      // 外层柔润暗底轨
       svg.appendChild(mkSvg('circle', {
         cx: 50, cy: 50, r, fill: 'none',
-        stroke: 'rgba(128,128,128,0.18)', 'stroke-width': 10,
+        stroke: 'rgba(148,163,184,0.13)', 'stroke-width': strokeW,
         'pointer-events': 'none', 'aria-hidden': 'true'
       }));
-      const total = segments.reduce((s, x) => s + Math.max(0, Number(x.value || 0)), 0);
+      // 内圈极细高光装饰环，增加仪表层次感
+      svg.appendChild(mkSvg('circle', {
+        cx: 50, cy: 50, r: 29.8, fill: 'none',
+        stroke: 'rgba(148,163,184,0.20)', 'stroke-width': 0.75,
+        'pointer-events': 'none', 'aria-hidden': 'true'
+      }));
+
+      const activeSegs = (segments || []).filter((x) => Math.max(0, Number(x?.value || 0)) > 0);
+      const total = activeSegs.reduce((s, x) => s + Math.max(0, Number(x.value || 0)), 0);
+      const segCount = activeSegs.length;
+      // 多段时预留半圆端帽半径 + 呼吸净空，让各色圆角弧段错落有致不黏连
+      const capRad = (strokeW / 2) / r;
+      const gapRad = segCount > 1 ? (2.6 / r) : 0;
+      const idealInset = segCount > 1 ? (capRad + gapRad / 2) : 0;
+
       let angle = -Math.PI / 2;
       if (total > 0) {
-        for (const seg of segments) {
+        for (const seg of activeSegs) {
           const v = Math.max(0, Number(seg.value || 0));
-          if (v <= 0) continue;
           const span = (v / total) * Math.PI * 2;
           const endAngle = angle + span;
           const pct = Math.round((v / total) * 100);
+          let drawStart = angle;
+          let drawEnd = endAngle;
+          if (segCount > 1) {
+            if (span > idealInset * 2 + 0.012) {
+              drawStart = angle + idealInset;
+              drawEnd = endAngle - idealInset;
+            } else {
+              const mid = angle + span / 2;
+              const miniHalf = Math.max(0.002, Math.min(0.018, span * 0.12));
+              drawStart = mid - miniHalf;
+              drawEnd = mid + miniHalf;
+            }
+          }
           const arc = mkSvg('path', {
             class: 'ag-ci-donut-arc',
-            d: buildDonutArcPath(50, 50, rOuter, rInner, angle, endAngle),
-            fill: seg.color,
-            'fill-rule': 'evenodd',
-            'pointer-events': 'visibleFill'
+            d: buildDonutStrokeArcPath(50, 50, r, drawStart, drawEnd),
+            fill: 'none',
+            stroke: seg.color,
+            'stroke-width': strokeW,
+            'stroke-linecap': 'round',
+            'pointer-events': 'visibleStroke'
           });
+          arc.style.color = seg.color;
           if (seg.label) arc.setAttribute('data-seg-label', seg.label);
           arc.setAttribute('data-seg-pct', String(pct));
           const valText = typeof seg.formattedValue === 'string' ? seg.formattedValue : formatVal(v);
+          arc.setAttribute('data-seg-val', valText);
           const tipText = `${seg.label || 'Token'}\n${valText} · ${pct}%`;
           setChartHoverDetails(arc, tipText, { focusable });
           svg.appendChild(arc);
           angle = endAngle;
         }
       }
+      const defaultMain = centerText || '--';
+      const defaultSub = centerSub || '';
       const txt = mkSvg('text', {
-        x: 50, y: centerSub ? 47 : 54,
+        class: 'ag-ci-donut-val',
+        x: 50, y: defaultSub ? 47.5 : 54,
         'text-anchor': 'middle', fill: 'currentColor',
-        'font-size': '13', 'font-weight': '700',
+        'font-size': '13.5', 'font-weight': '600',
+        'letter-spacing': '-0.02em',
+        'data-default-text': defaultMain,
         'pointer-events': 'none', 'aria-hidden': 'true'
       });
-      txt.textContent = centerText || '--';
+      txt.textContent = defaultMain;
       svg.appendChild(txt);
-      if (centerSub) {
+      if (defaultSub) {
         const subT = mkSvg('text', {
-          x: 50, y: 62,
-          'text-anchor': 'middle', fill: 'currentColor', opacity: '0.62', 'font-size': '9.5',
+          class: 'ag-ci-donut-sub',
+          x: 50, y: 61.5,
+          'text-anchor': 'middle', fill: 'currentColor', opacity: '0.62',
+          'font-size': '9', 'font-weight': '500',
+          'data-default-text': defaultSub,
           'pointer-events': 'none', 'aria-hidden': 'true'
         });
-        subT.textContent = centerSub;
+        subT.textContent = defaultSub;
         svg.appendChild(subT);
       }
       return svg;
@@ -6495,10 +6538,34 @@
       const arcs = Array.from(svg.querySelectorAll?.('[data-seg-label]') || []);
       const hitTargets = Array.from(legend.querySelectorAll?.('.ag-ci-legend-hit[data-seg-label]') || []);
       const rows = Array.from(legend.querySelectorAll?.('.ag-ci-legend-item[data-seg-row]') || []);
+      const valEl = svg.querySelector?.('.ag-ci-donut-val');
+      const subEl = svg.querySelector?.('.ag-ci-donut-sub');
       if (!arcs.length || !hitTargets.length) return;
       const apply = (label) => {
-        for (const arc of arcs) arc.style.opacity = !label || arc.getAttribute('data-seg-label') === label ? '1' : '0.3';
-        for (const row of rows) row.style.opacity = !label || row.getAttribute('data-seg-row') === label ? '1' : '0.45';
+        let matchedArc = null;
+        for (const arc of arcs) {
+          const isMatch = Boolean(label && arc.getAttribute('data-seg-label') === label);
+          if (isMatch) matchedArc = arc;
+          arc.classList?.toggle?.('is-active', isMatch);
+          arc.style.opacity = !label || isMatch ? '1' : '0.24';
+        }
+        for (const row of rows) row.style.opacity = !label || row.getAttribute('data-seg-row') === label ? '1' : '0.42';
+        if (valEl) {
+          if (matchedArc) {
+            const segVal = matchedArc.getAttribute('data-seg-val') || valEl.getAttribute('data-default-text') || '--';
+            valEl.textContent = segVal;
+          } else {
+            valEl.textContent = valEl.getAttribute('data-default-text') || '--';
+          }
+        }
+        if (subEl) {
+          if (matchedArc) {
+            const pct = matchedArc.getAttribute('data-seg-pct') || '0';
+            subEl.textContent = `${pct}%`;
+          } else {
+            subEl.textContent = subEl.getAttribute('data-default-text') || '';
+          }
+        }
       };
       for (const target of [...arcs, ...hitTargets]) {
         const segLabel = target.getAttribute('data-seg-label') || '';

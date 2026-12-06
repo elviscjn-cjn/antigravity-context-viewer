@@ -78,39 +78,68 @@ function renderTokenBreakdownWidget(tl, activeCall) {
   ];
   const sum = parts.reduce((acc, p) => acc + p.val, 0);
 
-  const r = 30;
+  const r = 31;
+  const strokeW = 8.4;
   const circ = 2 * Math.PI * r;
   const svgNodes = [];
   const track = createSvgEl('circle', {
     cx: '44', cy: '44', r: String(r), fill: 'none',
-    stroke: 'rgba(148,163,184,0.20)', 'stroke-width': '10'
+    stroke: 'rgba(148,163,184,0.14)', 'stroke-width': String(strokeW)
   });
   if (track) svgNodes.push(track);
+  const innerRing = createSvgEl('circle', {
+    cx: '44', cy: '44', r: '23.4', fill: 'none',
+    stroke: 'rgba(148,163,184,0.22)', 'stroke-width': '0.7'
+  });
+  if (innerRing) svgNodes.push(innerRing);
 
-  if (sum > 0) {
+  const activeParts = parts.filter((p) => p.val > 0);
+  if (sum > 0 && activeParts.length > 0) {
+    const multi = activeParts.length > 1;
+    // 多段预留圆角端帽与呼吸净空，避免平头硬拼
+    const trimPx = multi ? (strokeW + 2.4) : 0;
     let offset = 0;
-    for (const p of parts) {
-      if (p.val <= 0) continue;
+    for (const p of activeParts) {
       const ratio = p.val / sum;
-      const len = ratio * circ;
+      const segLen = ratio * circ;
+      const drawLen = multi
+        ? (segLen > trimPx + 0.6 ? segLen - trimPx : 0.4)
+        : segLen;
+      const drawOff = multi
+        ? (segLen > trimPx + 0.6 ? offset + trimPx / 2 : offset + segLen / 2 - 0.2)
+        : offset;
       const arc = createSvgEl('circle', {
+        class: 'ctx-donut-arc',
         cx: '44', cy: '44', r: String(r), fill: 'none',
-        stroke: p.color, 'stroke-width': '10',
-        'stroke-dasharray': `${len.toFixed(2)} ${circ.toFixed(2)}`,
-        'stroke-dashoffset': (-offset).toFixed(2),
+        stroke: p.color, 'stroke-width': String(strokeW),
+        'stroke-linecap': 'round',
+        'stroke-dasharray': `${drawLen.toFixed(2)} ${circ.toFixed(2)}`,
+        'stroke-dashoffset': (-drawOff).toFixed(2),
         transform: 'rotate(-90 44 44)'
       });
-      if (arc) svgNodes.push(arc);
-      offset += len;
+      if (arc) {
+        arc.style.color = p.color;
+        svgNodes.push(arc);
+      }
+      offset += segLen;
     }
   }
   const cTxt = createSvgEl('text', {
-    x: '44', y: '48', 'text-anchor': 'middle',
-    fill: 'var(--ctx-ck-text, #ececef)', 'font-size': '11', 'font-weight': '700'
+    x: '44', y: '43.5', 'text-anchor': 'middle',
+    fill: 'var(--ctx-ck-text, #ececef)', 'font-size': '11.5', 'font-weight': '600',
+    'letter-spacing': '-0.02em'
   });
   if (cTxt) {
     cTxt.textContent = sum > 0 ? short(sum) : '—';
     svgNodes.push(cTxt);
+  }
+  const cSub = createSvgEl('text', {
+    x: '44', y: '54.5', 'text-anchor': 'middle',
+    fill: 'var(--ctx-ck-subtext, #94a3b8)', 'font-size': '7.5', 'font-weight': '500', opacity: '0.78'
+  });
+  if (cSub) {
+    cSub.textContent = 'Token';
+    svgNodes.push(cSub);
   }
   if (typeof donutSvg.replaceChildren === 'function') donutSvg.replaceChildren(...svgNodes);
   else {

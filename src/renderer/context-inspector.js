@@ -379,9 +379,12 @@ function omCtxEnsureStyles(containerEl) {
       padding: 12px 14px 28px;
       background: var(--om-bg);
       color: var(--om-text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
       font-size: 12px;
       line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
       display: flex;
       flex-direction: column;
       gap: 12px;
@@ -1200,6 +1203,7 @@ function omCtxBuildDonutSvg(doc, slices, centerTop, centerBot) {
   svg.setAttribute('class', 'om-ctx-donut-svg');
   svg.setAttribute('viewBox', '0 0 84 84');
   const r = 31;
+  const strokeW = 8;
   const circ = 2 * Math.PI * r;
 
   const track = doc.createElementNS(NS, 'circle');
@@ -1207,48 +1211,68 @@ function omCtxBuildDonutSvg(doc, slices, centerTop, centerBot) {
   track.setAttribute('cy', '42');
   track.setAttribute('r', String(r));
   track.setAttribute('fill', 'none');
-  track.setAttribute('stroke', 'rgba(148, 163, 184, 0.16)');
-  track.setAttribute('stroke-width', '9');
+  track.setAttribute('stroke', 'rgba(148, 163, 184, 0.14)');
+  track.setAttribute('stroke-width', String(strokeW));
   svg.appendChild(track);
 
-  const sum = slices.reduce((s, x) => s + Math.max(0, Number(x.val || 0)), 0);
-  if (sum > 0) {
+  const innerRing = doc.createElementNS(NS, 'circle');
+  innerRing.setAttribute('cx', '42');
+  innerRing.setAttribute('cy', '42');
+  innerRing.setAttribute('r', '23.8');
+  innerRing.setAttribute('fill', 'none');
+  innerRing.setAttribute('stroke', 'rgba(148, 163, 184, 0.20)');
+  innerRing.setAttribute('stroke-width', '0.7');
+  svg.appendChild(innerRing);
+
+  const activeSlices = (slices || []).filter((x) => Math.max(0, Number(x?.val || 0)) > 0);
+  const sum = activeSlices.reduce((s, x) => s + Math.max(0, Number(x.val || 0)), 0);
+  if (sum > 0 && activeSlices.length > 0) {
+    const multi = activeSlices.length > 1;
+    const trimPx = multi ? (strokeW + 2.2) : 0;
     let off = 0;
-    for (const sl of slices) {
+    for (const sl of activeSlices) {
       const v = Math.max(0, Number(sl.val || 0));
-      if (v <= 0) continue;
-      const len = (v / sum) * circ;
+      const segLen = (v / sum) * circ;
+      const drawLen = multi
+        ? (segLen > trimPx + 0.6 ? segLen - trimPx : 0.4)
+        : segLen;
+      const drawOff = multi
+        ? (segLen > trimPx + 0.6 ? off + trimPx / 2 : off + segLen / 2 - 0.2)
+        : off;
       const arc = doc.createElementNS(NS, 'circle');
       arc.setAttribute('cx', '42');
       arc.setAttribute('cy', '42');
       arc.setAttribute('r', String(r));
       arc.setAttribute('fill', 'none');
       arc.setAttribute('stroke', sl.color);
-      arc.setAttribute('stroke-width', '9');
-      arc.setAttribute('stroke-dasharray', `${len.toFixed(2)} ${circ.toFixed(2)}`);
-      arc.setAttribute('stroke-dashoffset', (-off).toFixed(2));
+      arc.setAttribute('stroke-width', String(strokeW));
+      arc.setAttribute('stroke-linecap', 'round');
+      arc.setAttribute('stroke-dasharray', `${drawLen.toFixed(2)} ${circ.toFixed(2)}`);
+      arc.setAttribute('stroke-dashoffset', (-drawOff).toFixed(2));
       arc.setAttribute('transform', 'rotate(-90 42 42)');
       svg.appendChild(arc);
-      off += len;
+      off += segLen;
     }
   }
 
   const t1 = doc.createElementNS(NS, 'text');
   t1.setAttribute('x', '42');
-  t1.setAttribute('y', '40');
+  t1.setAttribute('y', '40.5');
   t1.setAttribute('text-anchor', 'middle');
   t1.setAttribute('fill', 'var(--foreground, #ececef)');
-  t1.setAttribute('font-size', '12');
-  t1.setAttribute('font-weight', '700');
+  t1.setAttribute('font-size', '11.8');
+  t1.setAttribute('font-weight', '600');
+  t1.setAttribute('letter-spacing', '-0.02em');
   t1.textContent = centerTop;
   svg.appendChild(t1);
 
   const t2 = doc.createElementNS(NS, 'text');
   t2.setAttribute('x', '42');
-  t2.setAttribute('y', '53');
+  t2.setAttribute('y', '52.5');
   t2.setAttribute('text-anchor', 'middle');
   t2.setAttribute('fill', 'var(--muted-foreground, #94a3b8)');
-  t2.setAttribute('font-size', '8.5');
+  t2.setAttribute('font-size', '8.2');
+  t2.setAttribute('font-weight', '500');
   t2.textContent = centerBot;
   svg.appendChild(t2);
 

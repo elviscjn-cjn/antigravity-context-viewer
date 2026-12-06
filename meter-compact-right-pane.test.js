@@ -1268,3 +1268,95 @@ test('14. 设置侧栏选中插件项不压暗原生项字色，且全项目所�
     assert.ok(src.includes('data-paid-ring'), `${rel} 必须输出 data-paid-ring 状态属性`);
   }
 });
+
+test('15. 刷新冷却倒计时自动递减归零且卸载零残留，并校验小字号圆润字体与3处圆角分段环形图', async () => {
+  // 1) 真实定时验证冷却从 2s -> 1s -> 0s 自动恢复可点击，不卡死在 2s
+  const { doc, MockMutationObserver } = createMockDom();
+  const prevMO = global.MutationObserver;
+  global.MutationObserver = MockMutationObserver;
+
+  const overview = doc.createElement('div');
+  overview.setAttribute('data-testid', 'overview-panel');
+  const scrollBox = doc.createElement('div');
+  scrollBox.className = 'flex-1 overflow-y-auto';
+  const taskSection = doc.createElement('div');
+  taskSection.textContent = '后台任务 1';
+  scrollBox.appendChild(taskSection);
+  overview.appendChild(scrollBox);
+  doc.body.appendChild(overview);
+
+  const ctxModel = compactMod.buildCompactContextModel({
+    lang: 'zh-CN',
+    theme: 'dark',
+    rpDetail: {
+      sessionId: 'sess-cooldown-test', usedTokens: 120000, usedSource: 'reported',
+      limitTokens: 512000, modelKey: 'gemini-3-pro', recentTurns: []
+    }
+  });
+  const qModel = compactMod.buildCompactQuotaModel({
+    lang: 'zh-CN',
+    accountEmail: 'elvis123@gmail.com',
+    quotaView: {
+      syncState: 'ok', fetchedAtMs: Date.now(), planTierName: 'ULTRA',
+      activePool: { key: 'gemini', title: 'Gemini', buckets: [{ windowKey: '5h', remainingFraction: 0.95 }] }
+    },
+    cooldownRemainSec: 2,
+    refreshing: false
+  });
+
+  const ctrl = compactMod.createCompactRightPaneController({
+    document: doc,
+    cooldownTickIntervalMs: 30
+  });
+  try {
+    const r0 = ctrl.render(ctxModel, qModel, { force: true });
+    assert.equal(r0.mounted, true);
+    let refBtn = doc.querySelector('[data-testid="ag-compact-quota-refresh"]');
+    assert.ok(refBtn, '应渲染底部刷新按钮');
+    assert.equal(refBtn.disabled, true, '冷却 2s 时按钮应禁用');
+    assert.ok(refBtn.textContent.includes('2s'), `初始应显示 2s，实际: ${refBtn.textContent}`);
+    assert.equal(ctrl.getListenerStats().timerCount, 1, '冷却中应激活 1 个倒计时定时器');
+
+    // 等待两次 30ms tick 后自动归零并恢复可点击
+    await new Promise((r) => setTimeout(r, 120));
+    refBtn = doc.querySelector('[data-testid="ag-compact-quota-refresh"]');
+    assert.equal(refBtn.disabled, false, '冷却归零后按钮必须恢复可点击，不能卡死在 2s');
+    assert.equal(refBtn.textContent.includes('2s'), false, `冷却归零后不应再残留 2s，实际: ${refBtn.textContent}`);
+    assert.equal(ctrl.getListenerStats().timerCount, 0, '冷却归零后定时器必须自动清零');
+
+    // 再次进入冷却后立即 unmount/dispose，确保 timerCount 严格归零
+    ctrl.render(ctxModel, { ...qModel, cooldownRemainSec: 3 }, { force: true });
+    assert.equal(ctrl.getListenerStats().timerCount, 1);
+    ctrl.unmount();
+    assert.equal(ctrl.getListenerStats().timerCount, 0, 'unmount 后冷却定时器必须彻底归零');
+  } finally {
+    ctrl.dispose();
+    global.MutationObserver = prevMO;
+  }
+
+  // 2) 精简面板与全项目圆润字体栈及精简面板微缩字号防退化
+  const cpSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/compact-right-pane.js'), 'utf8');
+  assert.ok(cpSrc.includes('"SF Pro Rounded"') && cpSrc.includes('"HarmonyOS Sans SC"'), '精简面板应使用圆润无衬线字体栈');
+  assert.ok(cpSrc.includes('font-size: 12px;') && cpSrc.includes('font-size: 13.5px;'), '精简面板根字号与百分比字号应微缩');
+
+  for (const rel of [
+    'src/renderer/styles.css',
+    'src/renderer/context-settings-ui.js',
+    'src/renderer/insights-and-views.js',
+    'src/renderer/context-inspector.js'
+  ]) {
+    const src = fs.readFileSync(path.join(__dirname, rel), 'utf8');
+    assert.ok(src.includes('"SF Pro Rounded"') && src.includes('"HarmonyOS Sans SC"'), `${rel} 必须使用全项目统一圆润无衬线字体栈`);
+  }
+
+  // 3) 3 处用量统计环形图全部升级为圆角弧端 + 内圈装饰环（不再是平头硬切环）
+  for (const rel of [
+    'src/renderer/insights-and-views.js',
+    'src/renderer/audit-widgets.js',
+    'src/renderer/context-inspector.js'
+  ]) {
+    const src = fs.readFileSync(path.join(__dirname, rel), 'utf8');
+    assert.ok(src.includes("'stroke-linecap', 'round'") || src.includes("'stroke-linecap': 'round'"), `${rel} 环形图必须启用圆角弧端 stroke-linecap="round"`);
+    assert.ok(src.includes('innerRing') || src.includes('r: 29.8'), `${rel} 环形图必须包含内圈细装饰环提升层次感`);
+  }
+});

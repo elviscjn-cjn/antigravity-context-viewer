@@ -1542,7 +1542,11 @@
     :host {
       position: relative;
       z-index: 20;
-      font: 12px/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+      font: 12px/1.42 "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
       -webkit-app-region: no-drag;
       user-select: none;
       display: inline-flex;
@@ -17082,7 +17086,8 @@
       user-select: none;
       touch-action: none;
       pointer-events: auto;
-      font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
       transition: transform 200ms cubic-bezier(0.22, 1.3, 0.36, 1), border-color 200ms ease, background-color 200ms ease, box-shadow 200ms ease;
     }
 
@@ -17384,7 +17389,8 @@
       width: 0;
       height: 0;
       overflow: visible;
-      font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
     }
 
     .ctx-radial-layer[hidden] {
@@ -17760,7 +17766,10 @@
        当前会话 (#pane-ctx-session) Stitch 珍珠白 & 零蓝炭黑双栏驾驶舱作用域视觉
        ========================================================================= */
     #panel:has(#pane-ctx-session:not([hidden])) {
-      font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
     }
 
     #pane-ctx-session {
@@ -17781,8 +17790,10 @@
       padding: 10px 12px 12px;
       border-radius: 0 0 10px 10px;
       color: var(--ctx-ck-text);
-      font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
       font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
     }
 
     :host([data-theme="light"]) #pane-ctx-session {
@@ -17801,7 +17812,7 @@
     }
 
     #ctx-tabs-bar {
-      font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
       background: #1D1D20;
       border-color: #27272A;
     }
@@ -19674,6 +19685,16 @@
 
     #pane-ctx-session .ctx-token-donut-svg {
       flex-shrink: 0;
+      overflow: visible;
+    }
+
+    #pane-ctx-session .ctx-token-donut-svg .ctx-donut-arc {
+      transition: stroke-width 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease, filter 180ms ease;
+    }
+
+    #pane-ctx-session .ctx-token-donut-svg .ctx-donut-arc:hover {
+      stroke-width: 9.8;
+      filter: brightness(1.12) drop-shadow(0 0 3px currentColor);
     }
 
     #pane-ctx-session .ctx-token-breakdown-list {
@@ -92556,11 +92577,14 @@ const {
   scrollbar-gutter: stable;
   background: transparent;
   color: var(--foreground, #ececef);
-  font-family: var(--ag-host-font-family, inherit);
+  font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", var(--ag-host-font-family, system-ui), sans-serif;
   font-size: 13px;
   font-weight: 400;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }
@@ -134117,9 +134141,12 @@ function omCtxEnsureStyles(containerEl) {
       padding: 12px 14px 28px;
       background: var(--om-bg);
       color: var(--om-text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
       font-size: 12px;
       line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
       display: flex;
       flex-direction: column;
       gap: 12px;
@@ -134938,6 +134965,7 @@ function omCtxBuildDonutSvg(doc, slices, centerTop, centerBot) {
   svg.setAttribute('class', 'om-ctx-donut-svg');
   svg.setAttribute('viewBox', '0 0 84 84');
   const r = 31;
+  const strokeW = 8;
   const circ = 2 * Math.PI * r;
 
   const track = doc.createElementNS(NS, 'circle');
@@ -134945,48 +134973,68 @@ function omCtxBuildDonutSvg(doc, slices, centerTop, centerBot) {
   track.setAttribute('cy', '42');
   track.setAttribute('r', String(r));
   track.setAttribute('fill', 'none');
-  track.setAttribute('stroke', 'rgba(148, 163, 184, 0.16)');
-  track.setAttribute('stroke-width', '9');
+  track.setAttribute('stroke', 'rgba(148, 163, 184, 0.14)');
+  track.setAttribute('stroke-width', String(strokeW));
   svg.appendChild(track);
 
-  const sum = slices.reduce((s, x) => s + Math.max(0, Number(x.val || 0)), 0);
-  if (sum > 0) {
+  const innerRing = doc.createElementNS(NS, 'circle');
+  innerRing.setAttribute('cx', '42');
+  innerRing.setAttribute('cy', '42');
+  innerRing.setAttribute('r', '23.8');
+  innerRing.setAttribute('fill', 'none');
+  innerRing.setAttribute('stroke', 'rgba(148, 163, 184, 0.20)');
+  innerRing.setAttribute('stroke-width', '0.7');
+  svg.appendChild(innerRing);
+
+  const activeSlices = (slices || []).filter((x) => Math.max(0, Number(x?.val || 0)) > 0);
+  const sum = activeSlices.reduce((s, x) => s + Math.max(0, Number(x.val || 0)), 0);
+  if (sum > 0 && activeSlices.length > 0) {
+    const multi = activeSlices.length > 1;
+    const trimPx = multi ? (strokeW + 2.2) : 0;
     let off = 0;
-    for (const sl of slices) {
+    for (const sl of activeSlices) {
       const v = Math.max(0, Number(sl.val || 0));
-      if (v <= 0) continue;
-      const len = (v / sum) * circ;
+      const segLen = (v / sum) * circ;
+      const drawLen = multi
+        ? (segLen > trimPx + 0.6 ? segLen - trimPx : 0.4)
+        : segLen;
+      const drawOff = multi
+        ? (segLen > trimPx + 0.6 ? off + trimPx / 2 : off + segLen / 2 - 0.2)
+        : off;
       const arc = doc.createElementNS(NS, 'circle');
       arc.setAttribute('cx', '42');
       arc.setAttribute('cy', '42');
       arc.setAttribute('r', String(r));
       arc.setAttribute('fill', 'none');
       arc.setAttribute('stroke', sl.color);
-      arc.setAttribute('stroke-width', '9');
-      arc.setAttribute('stroke-dasharray', `${len.toFixed(2)} ${circ.toFixed(2)}`);
-      arc.setAttribute('stroke-dashoffset', (-off).toFixed(2));
+      arc.setAttribute('stroke-width', String(strokeW));
+      arc.setAttribute('stroke-linecap', 'round');
+      arc.setAttribute('stroke-dasharray', `${drawLen.toFixed(2)} ${circ.toFixed(2)}`);
+      arc.setAttribute('stroke-dashoffset', (-drawOff).toFixed(2));
       arc.setAttribute('transform', 'rotate(-90 42 42)');
       svg.appendChild(arc);
-      off += len;
+      off += segLen;
     }
   }
 
   const t1 = doc.createElementNS(NS, 'text');
   t1.setAttribute('x', '42');
-  t1.setAttribute('y', '40');
+  t1.setAttribute('y', '40.5');
   t1.setAttribute('text-anchor', 'middle');
   t1.setAttribute('fill', 'var(--foreground, #ececef)');
-  t1.setAttribute('font-size', '12');
-  t1.setAttribute('font-weight', '700');
+  t1.setAttribute('font-size', '11.8');
+  t1.setAttribute('font-weight', '600');
+  t1.setAttribute('letter-spacing', '-0.02em');
   t1.textContent = centerTop;
   svg.appendChild(t1);
 
   const t2 = doc.createElementNS(NS, 'text');
   t2.setAttribute('x', '42');
-  t2.setAttribute('y', '53');
+  t2.setAttribute('y', '52.5');
   t2.setAttribute('text-anchor', 'middle');
   t2.setAttribute('fill', 'var(--muted-foreground, #94a3b8)');
-  t2.setAttribute('font-size', '8.5');
+  t2.setAttribute('font-size', '8.2');
+  t2.setAttribute('font-weight', '500');
   t2.textContent = centerBot;
   svg.appendChild(t2);
 
@@ -140824,39 +140872,68 @@ function renderTokenBreakdownWidget(tl, activeCall) {
   ];
   const sum = parts.reduce((acc, p) => acc + p.val, 0);
 
-  const r = 30;
+  const r = 31;
+  const strokeW = 8.4;
   const circ = 2 * Math.PI * r;
   const svgNodes = [];
   const track = createSvgEl('circle', {
     cx: '44', cy: '44', r: String(r), fill: 'none',
-    stroke: 'rgba(148,163,184,0.20)', 'stroke-width': '10'
+    stroke: 'rgba(148,163,184,0.14)', 'stroke-width': String(strokeW)
   });
   if (track) svgNodes.push(track);
+  const innerRing = createSvgEl('circle', {
+    cx: '44', cy: '44', r: '23.4', fill: 'none',
+    stroke: 'rgba(148,163,184,0.22)', 'stroke-width': '0.7'
+  });
+  if (innerRing) svgNodes.push(innerRing);
 
-  if (sum > 0) {
+  const activeParts = parts.filter((p) => p.val > 0);
+  if (sum > 0 && activeParts.length > 0) {
+    const multi = activeParts.length > 1;
+    // 多段预留圆角端帽与呼吸净空，避免平头硬拼
+    const trimPx = multi ? (strokeW + 2.4) : 0;
     let offset = 0;
-    for (const p of parts) {
-      if (p.val <= 0) continue;
+    for (const p of activeParts) {
       const ratio = p.val / sum;
-      const len = ratio * circ;
+      const segLen = ratio * circ;
+      const drawLen = multi
+        ? (segLen > trimPx + 0.6 ? segLen - trimPx : 0.4)
+        : segLen;
+      const drawOff = multi
+        ? (segLen > trimPx + 0.6 ? offset + trimPx / 2 : offset + segLen / 2 - 0.2)
+        : offset;
       const arc = createSvgEl('circle', {
+        class: 'ctx-donut-arc',
         cx: '44', cy: '44', r: String(r), fill: 'none',
-        stroke: p.color, 'stroke-width': '10',
-        'stroke-dasharray': `${len.toFixed(2)} ${circ.toFixed(2)}`,
-        'stroke-dashoffset': (-offset).toFixed(2),
+        stroke: p.color, 'stroke-width': String(strokeW),
+        'stroke-linecap': 'round',
+        'stroke-dasharray': `${drawLen.toFixed(2)} ${circ.toFixed(2)}`,
+        'stroke-dashoffset': (-drawOff).toFixed(2),
         transform: 'rotate(-90 44 44)'
       });
-      if (arc) svgNodes.push(arc);
-      offset += len;
+      if (arc) {
+        arc.style.color = p.color;
+        svgNodes.push(arc);
+      }
+      offset += segLen;
     }
   }
   const cTxt = createSvgEl('text', {
-    x: '44', y: '48', 'text-anchor': 'middle',
-    fill: 'var(--ctx-ck-text, #ececef)', 'font-size': '11', 'font-weight': '700'
+    x: '44', y: '43.5', 'text-anchor': 'middle',
+    fill: 'var(--ctx-ck-text, #ececef)', 'font-size': '11.5', 'font-weight': '600',
+    'letter-spacing': '-0.02em'
   });
   if (cTxt) {
     cTxt.textContent = sum > 0 ? short(sum) : '—';
     svgNodes.push(cTxt);
+  }
+  const cSub = createSvgEl('text', {
+    x: '44', y: '54.5', 'text-anchor': 'middle',
+    fill: 'var(--ctx-ck-subtext, #94a3b8)', 'font-size': '7.5', 'font-weight': '500', opacity: '0.78'
+  });
+  if (cSub) {
+    cSub.textContent = 'Token';
+    svgNodes.push(cSub);
   }
   if (typeof donutSvg.replaceChildren === 'function') donutSvg.replaceChildren(...svgNodes);
   else {
@@ -168150,8 +168227,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       background: var(--ag-si-page-bg, var(--background, #151518)) !important;
       opacity: 1 !important;
       color: var(--foreground, #ececef) !important;
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif !important;
+      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif !important;
       -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
       -webkit-app-region: no-drag !important;
       app-region: no-drag !important;
     }
@@ -169033,8 +169113,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       backdrop-filter: blur(18px) saturate(1.25);
       color: #f4f4f6;
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
       font-size: 12px;
+      -webkit-font-smoothing: antialiased;
       animation: agTsPopIn 140ms cubic-bezier(0.2, 0, 0, 1) both;
     }
     #ag-themed-select-menu[data-theme="light"] {
@@ -170207,36 +170288,42 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       outline: none !important;
     }
     .ag-ci-donut-arc {
-      transition: opacity 120ms ease, filter 120ms ease, stroke-width 120ms ease;
+      cursor: pointer;
+      transform-origin: 50px 50px;
+      transition: opacity 160ms ease, filter 180ms ease, stroke-width 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .ag-ci-donut-arc:hover {
-      filter: brightness(1.16);
-      stroke: rgba(255, 255, 255, 0.88);
-      stroke-width: 1.5;
-      stroke-linejoin: round;
+    .ag-ci-donut-arc:hover,
+    .ag-ci-donut-arc.is-active {
+      stroke-width: 10.2;
+      filter: brightness(1.13) drop-shadow(0 0 4px currentColor);
+      transform: scale(1.028);
     }
-    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-donut-arc:hover {
-      stroke: rgba(15, 23, 42, 0.5);
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-donut-arc:hover,
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-donut-arc.is-active {
+      filter: saturate(1.12) drop-shadow(0 1px 3px color-mix(in srgb, currentColor 42%, transparent));
     }
     .ag-ci-donut-arc:focus-visible {
-      filter: brightness(1.16);
-      stroke: var(--ag-chart-outline, #4f8cff);
-      stroke-width: 2;
-      stroke-linejoin: round;
+      stroke-width: 10.6;
+      filter: brightness(1.15) drop-shadow(0 0 4.5px currentColor);
+      transform: scale(1.03);
     }
-    circle[data-ag-chart-hover]:is(:hover, :focus-visible) { stroke-width: 13; }
+    .ag-ci-donut-val,
+    .ag-ci-donut-sub {
+      transition: opacity 140ms ease;
+    }
+    circle[data-ag-chart-hover]:is(:hover, :focus-visible) { stroke-width: 12; }
     #ag-ci-hover-tip {
       position: fixed;
       z-index: 2147483600;
       display: none;
       max-width: min(280px, calc(100vw - 20px));
       padding: 6px 8px;
-      border-radius: 7px;
+      border-radius: 8px;
       border: 1px solid rgba(255, 255, 255, 0.14);
       background: #202024;
       color: #f2f2f4;
       box-shadow: 0 8px 26px rgba(0, 0, 0, 0.42);
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
       font-size: 10.5px;
       line-height: 1.55;
       white-space: pre-line;
@@ -170250,17 +170337,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-row { display: flex; align-items: center; gap: 16px; min-height: 136px; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-svg { width: 114px; height: 114px; flex: none; color: var(--ag-ci-text, #f2f2f4); overflow: visible; }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-svg { width: 118px; height: 118px; flex: none; color: var(--ag-ci-text, #f2f2f4); overflow: visible; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-svg circle,
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-svg path { transition: opacity 120ms ease, filter 120ms ease; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-item { transition: opacity 120ms ease; }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-svg path { transition: opacity 160ms ease, filter 180ms ease, stroke-width 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1); }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-item { transition: opacity 150ms ease; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-legend { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-item { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 3px 0; font-size: 10.5px; color: var(--ag-ci-muted, #9b9ba6); border-bottom: 1px dashed color-mix(in srgb, var(--ag-ci-line, rgba(255,255,255,.08)) 75%, transparent); }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-item:last-child { border-bottom: 0; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-item strong { color: var(--ag-ci-text, #f2f2f4); font-size: 10.5px; font-variant-numeric: tabular-nums; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-hit { display: inline-flex; align-items: center; flex: 0 0 auto; max-width: 100%; padding: 1px 4px; margin: -1px -4px; border-radius: 4px; }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-item strong { color: var(--ag-ci-text, #f2f2f4); font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-hit { display: inline-flex; align-items: center; flex: 0 0 auto; max-width: 100%; padding: 1px 4px; margin: -1px -4px; border-radius: 5px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-label { gap: 6px; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-dot { width: 7px; height: 7px; border-radius: 2px; flex: none; }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-dot { width: 7px; height: 7px; border-radius: 999px; flex: none; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-grid-4 { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-tally-card { height: 276px; min-height: 276px; padding: 10px 12px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-tally-head { flex: none; }
@@ -170351,7 +170438,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       background: #202024;
       color: #f2f2f4;
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42);
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
       font-size: 11px;
     }
     #ag-ci-archive-menu[data-theme="light"] {
@@ -173728,36 +173815,31 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       return 1;
     }
 
-    function buildDonutArcPath(cx, cy, rOuter, rInner, startAngle, endAngle) {
+    /**
+     * 构建圆角胶囊环形图中心弧路径（供 stroke-linecap="round" 绘制圆润分段弧）。
+     */
+    function buildDonutStrokeArcPath(cx, cy, r, startAngle, endAngle) {
       const span = endAngle - startAngle;
       if (span >= Math.PI * 2 - 1e-4) {
-        // 单段占满 100% 时拆成两个半圆弧，避免 SVG 弧起终点重合退化
         return [
-          `M ${cx} ${(cy - rOuter).toFixed(3)}`,
-          `A ${rOuter} ${rOuter} 0 1 1 ${cx} ${(cy + rOuter).toFixed(3)}`,
-          `A ${rOuter} ${rOuter} 0 1 1 ${cx} ${(cy - rOuter).toFixed(3)}`,
-          `M ${cx} ${(cy - rInner).toFixed(3)}`,
-          `A ${rInner} ${rInner} 0 1 0 ${cx} ${(cy + rInner).toFixed(3)}`,
-          `A ${rInner} ${rInner} 0 1 0 ${cx} ${(cy - rInner).toFixed(3)}`,
-          'Z'
+          `M ${cx} ${(cy - r).toFixed(3)}`,
+          `A ${r} ${r} 0 1 1 ${cx} ${(cy + r).toFixed(3)}`,
+          `A ${r} ${r} 0 1 1 ${cx} ${(cy - r).toFixed(3)}`
         ].join(' ');
       }
-      const ox1 = cx + rOuter * Math.cos(startAngle);
-      const oy1 = cy + rOuter * Math.sin(startAngle);
-      const ox2 = cx + rOuter * Math.cos(endAngle);
-      const oy2 = cy + rOuter * Math.sin(endAngle);
-      const ix2 = cx + rInner * Math.cos(endAngle);
-      const iy2 = cy + rInner * Math.sin(endAngle);
-      const ix1 = cx + rInner * Math.cos(startAngle);
-      const iy1 = cy + rInner * Math.sin(startAngle);
-      const largeArc = span > Math.PI ? 1 : 0;
-      return [
-        `M ${ox1.toFixed(3)} ${oy1.toFixed(3)}`,
-        `A ${rOuter} ${rOuter} 0 ${largeArc} 1 ${ox2.toFixed(3)} ${oy2.toFixed(3)}`,
-        `L ${ix2.toFixed(3)} ${iy2.toFixed(3)}`,
-        `A ${rInner} ${rInner} 0 ${largeArc} 0 ${ix1.toFixed(3)} ${iy1.toFixed(3)}`,
-        'Z'
-      ].join(' ');
+      let sAng = startAngle;
+      let eAng = endAngle;
+      if (eAng - sAng < 0.004) {
+        const mid = (sAng + eAng) / 2;
+        sAng = mid - 0.002;
+        eAng = mid + 0.002;
+      }
+      const x1 = cx + r * Math.cos(sAng);
+      const y1 = cy + r * Math.sin(sAng);
+      const x2 = cx + r * Math.cos(eAng);
+      const y2 = cy + r * Math.sin(eAng);
+      const largeArc = (eAng - sAng) > Math.PI ? 1 : 0;
+      return `M ${x1.toFixed(3)} ${y1.toFixed(3)} A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(3)} ${y2.toFixed(3)}`;
     }
 
     function createDonutSvg(segments, centerText, centerSub, opts = {}) {
@@ -173771,53 +173853,91 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       const focusable = opts.focusable !== false;
       const svg = mkSvg('svg', { class: 'ag-ci-donut-svg', viewBox: '0 0 100 100', role: 'img', 'aria-label': centerText || '--' });
       const r = 38;
-      const rInner = 33;
-      const rOuter = 43;
+      const strokeW = 8.6;
+      // 外层柔润暗底轨
       svg.appendChild(mkSvg('circle', {
         cx: 50, cy: 50, r, fill: 'none',
-        stroke: 'rgba(128,128,128,0.18)', 'stroke-width': 10,
+        stroke: 'rgba(148,163,184,0.13)', 'stroke-width': strokeW,
         'pointer-events': 'none', 'aria-hidden': 'true'
       }));
-      const total = segments.reduce((s, x) => s + Math.max(0, Number(x.value || 0)), 0);
+      // 内圈极细高光装饰环，增加仪表层次感
+      svg.appendChild(mkSvg('circle', {
+        cx: 50, cy: 50, r: 29.8, fill: 'none',
+        stroke: 'rgba(148,163,184,0.20)', 'stroke-width': 0.75,
+        'pointer-events': 'none', 'aria-hidden': 'true'
+      }));
+
+      const activeSegs = (segments || []).filter((x) => Math.max(0, Number(x?.value || 0)) > 0);
+      const total = activeSegs.reduce((s, x) => s + Math.max(0, Number(x.value || 0)), 0);
+      const segCount = activeSegs.length;
+      // 多段时预留半圆端帽半径 + 呼吸净空，让各色圆角弧段错落有致不黏连
+      const capRad = (strokeW / 2) / r;
+      const gapRad = segCount > 1 ? (2.6 / r) : 0;
+      const idealInset = segCount > 1 ? (capRad + gapRad / 2) : 0;
+
       let angle = -Math.PI / 2;
       if (total > 0) {
-        for (const seg of segments) {
+        for (const seg of activeSegs) {
           const v = Math.max(0, Number(seg.value || 0));
-          if (v <= 0) continue;
           const span = (v / total) * Math.PI * 2;
           const endAngle = angle + span;
           const pct = Math.round((v / total) * 100);
+          let drawStart = angle;
+          let drawEnd = endAngle;
+          if (segCount > 1) {
+            if (span > idealInset * 2 + 0.012) {
+              drawStart = angle + idealInset;
+              drawEnd = endAngle - idealInset;
+            } else {
+              const mid = angle + span / 2;
+              const miniHalf = Math.max(0.002, Math.min(0.018, span * 0.12));
+              drawStart = mid - miniHalf;
+              drawEnd = mid + miniHalf;
+            }
+          }
           const arc = mkSvg('path', {
             class: 'ag-ci-donut-arc',
-            d: buildDonutArcPath(50, 50, rOuter, rInner, angle, endAngle),
-            fill: seg.color,
-            'fill-rule': 'evenodd',
-            'pointer-events': 'visibleFill'
+            d: buildDonutStrokeArcPath(50, 50, r, drawStart, drawEnd),
+            fill: 'none',
+            stroke: seg.color,
+            'stroke-width': strokeW,
+            'stroke-linecap': 'round',
+            'pointer-events': 'visibleStroke'
           });
+          arc.style.color = seg.color;
           if (seg.label) arc.setAttribute('data-seg-label', seg.label);
           arc.setAttribute('data-seg-pct', String(pct));
           const valText = typeof seg.formattedValue === 'string' ? seg.formattedValue : formatVal(v);
+          arc.setAttribute('data-seg-val', valText);
           const tipText = `${seg.label || 'Token'}\n${valText} · ${pct}%`;
           setChartHoverDetails(arc, tipText, { focusable });
           svg.appendChild(arc);
           angle = endAngle;
         }
       }
+      const defaultMain = centerText || '--';
+      const defaultSub = centerSub || '';
       const txt = mkSvg('text', {
-        x: 50, y: centerSub ? 47 : 54,
+        class: 'ag-ci-donut-val',
+        x: 50, y: defaultSub ? 47.5 : 54,
         'text-anchor': 'middle', fill: 'currentColor',
-        'font-size': '13', 'font-weight': '700',
+        'font-size': '13.5', 'font-weight': '600',
+        'letter-spacing': '-0.02em',
+        'data-default-text': defaultMain,
         'pointer-events': 'none', 'aria-hidden': 'true'
       });
-      txt.textContent = centerText || '--';
+      txt.textContent = defaultMain;
       svg.appendChild(txt);
-      if (centerSub) {
+      if (defaultSub) {
         const subT = mkSvg('text', {
-          x: 50, y: 62,
-          'text-anchor': 'middle', fill: 'currentColor', opacity: '0.62', 'font-size': '9.5',
+          class: 'ag-ci-donut-sub',
+          x: 50, y: 61.5,
+          'text-anchor': 'middle', fill: 'currentColor', opacity: '0.62',
+          'font-size': '9', 'font-weight': '500',
+          'data-default-text': defaultSub,
           'pointer-events': 'none', 'aria-hidden': 'true'
         });
-        subT.textContent = centerSub;
+        subT.textContent = defaultSub;
         svg.appendChild(subT);
       }
       return svg;
@@ -173828,10 +173948,34 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       const arcs = Array.from(svg.querySelectorAll?.('[data-seg-label]') || []);
       const hitTargets = Array.from(legend.querySelectorAll?.('.ag-ci-legend-hit[data-seg-label]') || []);
       const rows = Array.from(legend.querySelectorAll?.('.ag-ci-legend-item[data-seg-row]') || []);
+      const valEl = svg.querySelector?.('.ag-ci-donut-val');
+      const subEl = svg.querySelector?.('.ag-ci-donut-sub');
       if (!arcs.length || !hitTargets.length) return;
       const apply = (label) => {
-        for (const arc of arcs) arc.style.opacity = !label || arc.getAttribute('data-seg-label') === label ? '1' : '0.3';
-        for (const row of rows) row.style.opacity = !label || row.getAttribute('data-seg-row') === label ? '1' : '0.45';
+        let matchedArc = null;
+        for (const arc of arcs) {
+          const isMatch = Boolean(label && arc.getAttribute('data-seg-label') === label);
+          if (isMatch) matchedArc = arc;
+          arc.classList?.toggle?.('is-active', isMatch);
+          arc.style.opacity = !label || isMatch ? '1' : '0.24';
+        }
+        for (const row of rows) row.style.opacity = !label || row.getAttribute('data-seg-row') === label ? '1' : '0.42';
+        if (valEl) {
+          if (matchedArc) {
+            const segVal = matchedArc.getAttribute('data-seg-val') || valEl.getAttribute('data-default-text') || '--';
+            valEl.textContent = segVal;
+          } else {
+            valEl.textContent = valEl.getAttribute('data-default-text') || '--';
+          }
+        }
+        if (subEl) {
+          if (matchedArc) {
+            const pct = matchedArc.getAttribute('data-seg-pct') || '0';
+            subEl.textContent = `${pct}%`;
+          } else {
+            subEl.textContent = subEl.getAttribute('data-default-text') || '';
+          }
+        }
       };
       for (const target of [...arcs, ...hitTargets]) {
         const segLabel = target.getAttribute('data-seg-label') || '';
@@ -182491,7 +182635,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       transform: scale(0.985) translateY(0.5px);
     }
     [data-ag-compact-overview="true"] > [data-ag-ov-fused="true"] > button > span:first-child {
-      font-size: 12.5px !important;
+      font-size: 11.5px !important;
       opacity: 1 !important;
       font-weight: 400 !important;
       color: inherit !important;
@@ -182501,7 +182645,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       background: transparent !important;
       padding: 0 !important;
       border-radius: 0 !important;
-      font-size: 12px !important;
+      font-size: 11px !important;
       font-variant-numeric: tabular-nums !important;
       font-weight: 400 !important;
       opacity: 0.85 !important;
@@ -182542,13 +182686,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       width: 100%;
       min-width: 0;
       box-sizing: border-box;
-      padding: 12px 12px 10px;
+      padding: 10px 11px 9px;
       color: var(--ag-cp-text);
       background: var(--ag-cp-bg);
-      font-family: inherit, "Inter", "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
-      font-size: 13px;
-      line-height: 1.45;
+      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+      font-size: 12px;
+      line-height: 1.42;
       -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
       user-select: text;
     }
     #${COMPACT_ROOT_ID}[data-card-layout="true"] {
@@ -182597,7 +182744,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       appearance: none;
       display: inline-flex;
       align-items: center;
-      gap: 5px;
+      gap: 4px;
       padding: 2px 6px;
       margin-left: -6px;
       border: none;
@@ -182605,7 +182752,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       background: transparent;
       color: var(--ag-cp-text);
       font: inherit;
-      font-size: 14px;
+      font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
       outline: none;
@@ -182619,15 +182766,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     }
     #${COMPACT_ROOT_ID} .ag-cp-caret {
       color: var(--ag-cp-muted);
-      font-size: 10px;
+      font-size: 9.5px;
       line-height: 1;
     }
     #${COMPACT_ROOT_ID} .ag-cp-chip {
       display: inline-flex;
       align-items: center;
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 500;
-      padding: 1px 7px;
+      padding: 1px 6px;
       border-radius: 999px;
       border: 1px solid var(--ag-cp-line);
       color: var(--ag-cp-muted);
@@ -182666,7 +182813,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       background: transparent;
       color: var(--ag-cp-text);
       font: inherit;
-      font-size: 12.5px;
+      font-size: 11.5px;
       text-align: left;
       cursor: pointer;
       outline: none;
@@ -182678,7 +182825,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     }
     #${COMPACT_ROOT_ID} .ag-cp-menu-item small {
       display: block;
-      font-size: 11px;
+      font-size: 10px;
       color: var(--ag-cp-muted);
       margin-top: 1px;
     }
@@ -182692,12 +182839,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       align-items: baseline;
       justify-content: space-between;
       gap: 8px;
-      margin-bottom: 7px;
+      margin-bottom: 6px;
       font-variant-numeric: tabular-nums;
     }
     #${COMPACT_ROOT_ID} .ag-cp-usage-pct {
-      font-size: 15px;
+      font-size: 13.5px;
       font-weight: 600;
+      letter-spacing: -0.01em;
       color: var(--ag-cp-text);
       white-space: nowrap;
     }
@@ -182708,7 +182856,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       color: var(--ag-cp-bad);
     }
     #${COMPACT_ROOT_ID} .ag-cp-usage-ratio {
-      font-size: 12.5px;
+      font-size: 11.5px;
       color: var(--ag-cp-muted);
       text-align: right;
       white-space: nowrap;
@@ -182757,9 +182905,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      font-size: 11.5px;
+      font-size: 10.5px;
       color: var(--ag-cp-muted);
-      margin: 5px 0 8px;
+      margin: 4px 0 7px;
       font-variant-numeric: tabular-nums;
     }
     #${COMPACT_ROOT_ID} .ag-cp-cline-row.is-learned {
@@ -182768,10 +182916,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     }
     #${COMPACT_ROOT_ID} .ag-cp-banner {
       border-radius: 7px;
-      padding: 6px 8px;
-      font-size: 11.5px;
-      line-height: 1.45;
-      margin: 0 0 8px;
+      padding: 5px 8px;
+      font-size: 10.8px;
+      line-height: 1.42;
+      margin: 0 0 7px;
     }
     #${COMPACT_ROOT_ID} .ag-cp-banner.is-warn {
       background: var(--ag-cp-warn-bg);
@@ -182794,13 +182942,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     }
     #${COMPACT_ROOT_ID} .ag-cp-row {
       display: grid;
-      grid-template-columns: 10px minmax(0, 1fr) auto 46px;
+      grid-template-columns: 9px minmax(0, 1fr) auto 44px;
       align-items: center;
-      gap: 7px;
-      padding: 4px 6px;
+      gap: 6px;
+      padding: 3.5px 6px;
       margin: 0 -6px;
       border-radius: 6px;
-      font-size: 12.5px;
+      font-size: 11.5px;
       font-variant-numeric: tabular-nums;
       outline: none;
       transition: background-color 110ms ease;
@@ -182896,7 +183044,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       background: transparent;
       color: var(--ag-cp-muted);
       font: inherit;
-      font-size: 12.5px;
+      font-size: 11.5px;
       cursor: pointer;
       outline: none;
       transition: background-color 110ms ease, color 110ms ease;
@@ -182916,7 +183064,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       white-space: nowrap;
     }
     #${COMPACT_ROOT_ID} .ag-cp-inv-count {
-      font-size: 12px;
+      font-size: 11px;
       color: var(--ag-cp-muted);
       font-variant-numeric: tabular-nums;
       flex-shrink: 0;
@@ -182936,7 +183084,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      font-size: 11.5px;
+      font-size: 10.8px;
       color: var(--ag-cp-sub);
       font-variant-numeric: tabular-nums;
     }
@@ -182947,7 +183095,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       white-space: nowrap;
     }
     #${COMPACT_ROOT_ID} .ag-cp-inv-item-meta {
-      font-size: 10.5px;
+      font-size: 10px;
       color: var(--ag-cp-faint);
       margin-left: 5px;
     }
@@ -183015,12 +183163,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       gap: 8px;
     }
     [data-ag-native-popover-compact="true"] .ag-cp-usage-pct {
-      font-size: 13.5px;
+      font-size: 12.5px;
       font-weight: 600;
       color: var(--ag-cp-text);
     }
     [data-ag-native-popover-compact="true"] .ag-cp-usage-ratio {
-      font-size: 12px;
+      font-size: 11.2px;
       color: var(--ag-cp-muted);
     }
     [data-ag-native-popover-compact="true"] .ag-cp-bar-wrap {
@@ -183080,7 +183228,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       padding: 3px 4px;
       margin: 0 -4px;
       border-radius: 5px;
-      font-size: 12px;
+      font-size: 11.2px;
       cursor: pointer;
     }
     [data-ag-native-popover-compact="true"] .ag-cp-row:hover,
@@ -183169,13 +183317,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     }
     #${COMPACT_ROOT_ID} .ag-cp-detail {
       margin: 2px 0 6px 17px;
-      padding: 6px 9px;
+      padding: 5px 8px;
       border-left: 2px solid var(--ag-cp-line);
-      font-size: 11.5px;
+      font-size: 10.8px;
       color: var(--ag-cp-sub);
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 3.5px;
       font-variant-numeric: tabular-nums;
     }
     #${COMPACT_ROOT_ID} .ag-cp-detail-meta {
@@ -183184,7 +183332,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       align-items: center;
       gap: 5px;
       color: var(--ag-cp-muted);
-      font-size: 11px;
+      font-size: 10.2px;
     }
     #${COMPACT_ROOT_ID} .ag-cp-subrow {
       display: grid;
@@ -183218,7 +183366,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       appearance: none;
       display: inline-flex;
       align-items: center;
-      gap: 5px;
+      gap: 4px;
       padding: 2px 5px;
       margin-left: -5px;
       border: none;
@@ -183226,7 +183374,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       background: transparent;
       color: var(--ag-cp-text);
       font: inherit;
-      font-size: 13.5px;
+      font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
     }
@@ -183236,7 +183384,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       outline: none;
     }
     #${COMPACT_ROOT_ID} .ag-cp-acct {
-      font-size: 11.5px;
+      font-size: 10.8px;
       color: var(--ag-cp-muted);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -183251,11 +183399,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       grid-template-columns: minmax(58px, auto) 1fr auto;
       align-items: center;
       gap: 8px;
-      margin: 6px 0;
+      margin: 5px 0;
       font-variant-numeric: tabular-nums;
     }
     #${COMPACT_ROOT_ID} .ag-cp-q-lbl {
-      font-size: 12.5px;
+      font-size: 11.5px;
       color: var(--ag-cp-sub);
       white-space: nowrap;
     }
@@ -183273,7 +183421,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       transition: width 180ms ease;
     }
     #${COMPACT_ROOT_ID} .ag-cp-q-pct {
-      font-size: 12.5px;
+      font-size: 11.5px;
       font-weight: 600;
       text-align: right;
       white-space: nowrap;
@@ -183284,13 +183432,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     #${COMPACT_ROOT_ID} .ag-cp-q-pct.is-unknown { color: var(--ag-cp-muted); font-weight: 400; }
     #${COMPACT_ROOT_ID} .ag-cp-q-sub {
       grid-column: 1 / 4;
-      font-size: 11px;
+      font-size: 10.2px;
       color: var(--ag-cp-faint);
       margin-top: -3px;
       padding-left: 2px;
     }
     #${COMPACT_ROOT_ID} .ag-cp-q-empty {
-      font-size: 12px;
+      font-size: 11.2px;
       color: var(--ag-cp-muted);
       padding: 4px 0;
     }
@@ -183300,10 +183448,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      margin-top: 9px;
-      padding-top: 8px;
+      margin-top: 8px;
+      padding-top: 7px;
       border-top: 1px solid var(--ag-cp-line);
-      font-size: 11px;
+      font-size: 10.5px;
       color: var(--ag-cp-faint);
     }
     #${COMPACT_ROOT_ID} .ag-cp-foot-left {
@@ -183323,13 +183471,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       align-items: center;
       justify-content: center;
       gap: 4px;
-      height: 23px;
+      height: 22px;
       border: 1px solid var(--ag-cp-line);
       background: var(--ag-cp-hover);
-      padding: 0 8px;
+      padding: 0 7px;
       margin: 0;
       font: inherit;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 500;
       color: var(--ag-cp-sub);
       cursor: pointer;
@@ -183413,7 +183561,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       min-height: 26px;
     }
     #${COMPACT_ROOT_ID} .ag-cp-ac-title {
-      font-size: 13px;
+      font-size: 11.8px;
       font-weight: 500;
       color: var(--ag-cp-text);
     }
@@ -183422,15 +183570,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       display: inline-flex;
       align-items: center;
       justify-content: space-between;
-      gap: 6px;
-      height: 26px;
-      padding: 0 9px 0 11px;
+      gap: 5px;
+      height: 24px;
+      padding: 0 8px 0 10px;
       border: none;
       border-radius: 7px;
       background: var(--ag-cp-ac-pill-bg);
       color: var(--ag-cp-text);
       font: inherit;
-      font-size: 12.5px;
+      font-size: 11.5px;
       font-weight: 500;
       cursor: pointer;
       white-space: nowrap;
@@ -183459,10 +183607,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       color: var(--ag-cp-sub);
     }
     #${COMPACT_ROOT_ID} .ag-cp-ac-hint {
-      font-size: 11.5px;
-      line-height: 1.45;
+      font-size: 10.5px;
+      line-height: 1.42;
       color: var(--ag-cp-muted);
-      margin-top: 4px;
+      margin-top: 3px;
     }
     #${COMPACT_ROOT_ID} .ag-cp-ctl-wrap {
       position: relative;
@@ -183473,11 +183621,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      margin-top: 8px;
+      margin-top: 7px;
       padding-top: 2px;
     }
     #${COMPACT_ROOT_ID} .ag-cp-compact-action-hint {
-      font-size: 11.5px;
+      font-size: 10.8px;
       color: var(--ag-cp-muted);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -183492,14 +183640,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      height: 24px;
-      padding: 0 9px;
+      height: 23px;
+      padding: 0 8px;
       border: 1px solid var(--ag-cp-menu-border);
       border-radius: 6px;
       background: var(--ag-cp-hover);
       color: var(--ag-cp-text);
       font: inherit;
-      font-size: 11.5px;
+      font-size: 10.8px;
       font-weight: 500;
       line-height: 1;
       cursor: pointer;
@@ -183549,18 +183697,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     #${COMPACT_ROOT_ID} .ag-cp-ac-opt {
       appearance: none;
       width: 100%;
-      height: 34px;
+      height: 30px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 0 10px;
+      padding: 0 9px;
       border: none;
       border-radius: 8px;
       background: transparent;
       color: var(--ag-cp-text);
       font: inherit;
-      font-size: 13.5px;
+      font-size: 12px;
       text-align: left;
       cursor: pointer;
       outline: none;
@@ -183587,7 +183735,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       min-width: 0;
     }
     #${COMPACT_ROOT_ID} .ag-cp-ac-opt-label {
-      font-size: 13.5px;
+      font-size: 12px;
       font-weight: 400;
       line-height: 1.2;
       white-space: nowrap;
@@ -183597,7 +183745,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       font-weight: 500;
     }
     #${COMPACT_ROOT_ID} .ag-cp-ac-opt-tag {
-      font-size: 12px;
+      font-size: 10.8px;
       color: var(--ag-cp-faint);
       white-space: nowrap;
       overflow: hidden;
@@ -183761,7 +183909,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       background: transparent;
       color: var(--ag-cp-sub);
       font: inherit;
-      font-size: 12px;
+      font-size: 11.5px;
       cursor: pointer;
       outline: none;
       transition: background-color 110ms ease, color 110ms ease;
@@ -183778,7 +183926,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       min-width: 0;
     }
     #${COMPACT_ROOT_ID} .ag-cp-len-badge {
-      font-size: 12px;
+      font-size: 11px;
       color: var(--ag-cp-muted);
       font-weight: 500;
       font-variant-numeric: tabular-nums;
@@ -183866,9 +184014,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       border: 1px solid rgba(255, 255, 255, 0.10);
       background: rgba(255, 255, 255, 0.04);
       color: var(--foreground, #ececee);
-      font-family: inherit, "Inter", "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
-      font-size: 12px;
+      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, sans-serif;
+      font-size: 11.5px;
       line-height: 1.2;
+      -webkit-font-smoothing: antialiased;
       font-variant-numeric: tabular-nums;
       -webkit-app-region: no-drag;
       user-select: none;
@@ -183954,9 +184103,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       border: 1px solid rgba(255, 255, 255, 0.12);
       background: rgba(255, 255, 255, 0.04);
       color: var(--muted-foreground, #b4b4bd);
-      font-family: inherit, "Inter", "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, sans-serif;
       font-size: 11px;
       font-weight: 500;
+      -webkit-font-smoothing: antialiased;
       line-height: 1;
       cursor: pointer;
       white-space: nowrap;
@@ -184038,6 +184188,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     let remountWatchTimer = null;
     const remountBurstTimers = new Set();
     let remountBurstRaf = null;
+    let cooldownTickTimer = null;
 
     // 显式追踪所有全局/容器监听器，确保卸载后严格归零且可审计
     const activeListeners = new Set();
@@ -184053,7 +184204,36 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       activeListeners.clear();
     }
 
+    function clearCooldownTickTimer() {
+      if (cooldownTickTimer) {
+        try { clearTimeout(cooldownTickTimer); } catch { }
+        cooldownTickTimer = null;
+      }
+    }
+
+    function syncCooldownTickTimer(qModel) {
+      clearCooldownTickTimer();
+      if (disposed || !activeDesired) return;
+      const remain = Number(qModel?.cooldownRemainSec || 0);
+      if (!(remain > 0) || qModel?.refreshing) return;
+      const tickMs = Number(opts.cooldownTickIntervalMs) > 0 ? Number(opts.cooldownTickIntervalMs) : 1000;
+      cooldownTickTimer = setTimeout(() => {
+        cooldownTickTimer = null;
+        if (disposed || !activeDesired) return;
+        if (typeof opts.onCooldownTick === 'function') {
+          try { opts.onCooldownTick(); } catch { }
+          return;
+        }
+        if (lastQuotaModel && Number(lastQuotaModel.cooldownRemainSec || 0) > 0) {
+          const nextRemain = Math.max(0, Math.floor(Number(lastQuotaModel.cooldownRemainSec)) - 1);
+          const nextQuota = { ...lastQuotaModel, cooldownRemainSec: nextRemain };
+          render(lastContextModel, nextQuota, { force: true });
+        }
+      }, tickMs);
+    }
+
     function clearRemountTimers() {
+      clearCooldownTickTimer();
       if (remountWatchTimer) {
         try { clearInterval(remountWatchTimer); } catch { }
         remountWatchTimer = null;
@@ -184490,6 +184670,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
 
       const sig = buildRenderSig(ctxModel, qModel);
       if (!renderOpts.force && sig === lastRenderSig && rootEl.childElementCount > 0) {
+        syncCooldownTickTimer(qModel);
         return { mounted: true, rendered: false, skipped: true };
       }
       lastRenderSig = sig;
@@ -185387,6 +185568,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         rootEl.appendChild(frag);
       }
       if (highlightedKey) applyHighlightKey(highlightedKey);
+      syncCooldownTickTimer(qModel);
 
       return { mounted: true, rendered: true, overviewPanel: mountedOverviewEl, scrollContainer: mountedScrollEl };
     }
@@ -185424,7 +185606,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         scrollContainerConnected: Boolean(mountedScrollEl && mountedScrollEl.isConnected),
         observerActive: Boolean(observer),
         trackedListenerCount: activeListeners.size,
-        remountTimerActive: Boolean(remountWatchTimer || remountBurstTimers.size > 0 || remountBurstRaf !== null),
+        remountTimerActive: Boolean(remountWatchTimer || remountBurstTimers.size > 0 || remountBurstRaf !== null || cooldownTickTimer),
         instanceCount: doc?.querySelectorAll ? doc.querySelectorAll(`[data-ag-compact-right-pane="true"]`).length : 0,
         lastContextModel,
         lastQuotaModel
@@ -185442,7 +185624,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         return {
           observerCount: observer ? 1 : 0,
           listenerCount: activeListeners.size,
-          timerCount: (remountWatchTimer ? 1 : 0) + remountBurstTimers.size + (remountBurstRaf !== null ? 1 : 0),
+          timerCount: (remountWatchTimer ? 1 : 0) + remountBurstTimers.size + (remountBurstRaf !== null ? 1 : 0) + (cooldownTickTimer ? 1 : 0),
           mounted: Boolean(rootEl && rootEl.isConnected)
         };
       }
@@ -186676,6 +186858,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
             void syncQuotaFromHost(true, { manual: true, source: 'compact_right_pane' }).finally(() => {
               syncCompactRightPaneAndTopbar({ force: true });
             });
+          }
+        },
+        onCooldownTick: () => {
+          if (!state.disposed && displayMode === 'compact') {
+            syncCompactRightPaneAndTopbar({ force: true });
           }
         },
         onSaveAutoCompact: ({ enabled, threshold, triggerImmediately }) => {
@@ -204809,7 +204996,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: '9624d97d0729d022',
+    buildId: '3ac7fed8f3764104',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

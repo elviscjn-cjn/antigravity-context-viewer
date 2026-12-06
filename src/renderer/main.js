@@ -42700,6 +42700,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             });
           }
         },
+        onCooldownTick: () => {
+          if (!state.disposed && displayMode === 'compact') {
+            syncCompactRightPaneAndTopbar({ force: true });
+          }
+        },
         onSaveAutoCompact: ({ enabled, threshold, triggerImmediately }) => {
           void saveCompactPreferencesOverride({ enabled: Boolean(enabled), threshold: Number(threshold) }).then((res) => {
             if (res?.ok && enabled && triggerImmediately && !hasActiveCompactionOrGeneration()) {
