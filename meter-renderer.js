@@ -177671,9 +177671,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         if (pageCtrl.getState().active) {
           try { pageCtrl.closePage({ viaNativeNav: true }); } catch { }
         }
-        if (profileActive) {
-          try { closeProfileHome({ viaNativeNav: true }); } catch { }
-        }
+        // 仅收起侧栏「详细上下文」导航按钮，不关闭也不阻止用户通过左下角头像打开「个人 Token 用量主页」
         dedupeSidebarInsightsNodes(null, null);
         if (sidebarRowEl && sidebarRowEl.isConnected) {
           try { sidebarRowEl.remove(); } catch { }
@@ -177691,6 +177689,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     function syncMount(nextLang) {
       if (disposed || !doc) return false;
       if (sidebarNavEntryHidden) {
+        // 即使隐藏侧栏导航按钮，仍静默绑定宿主侧栏容器以便打开个人 Token 用量主页时准确计算主内容区几何
+        try {
+          if (!boundSidebarContainer || !boundSidebarContainer.isConnected) {
+            const anchorInfo = findSidebarNavAnchor(doc);
+            if (anchorInfo?.container) bindSidebarContainerClick(anchorInfo.container);
+          }
+        } catch { }
         dedupeSidebarInsightsNodes(null, null);
         if (sidebarRowEl && sidebarRowEl.isConnected) {
           try { sidebarRowEl.remove(); } catch { }
@@ -187327,10 +187332,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       ensureComposerStatusBarMounted?.();
       if (isModeFeatureEnabled('composerStatusBar')) renderComposerStatusBar?.();
     } catch { }
-    try { insightsHostCtrl?.setProfileHomeEnabled?.(showProfileHome); } catch { }
+    // 精简模式预设的 profileHome 仅控制侧栏额外的「详细上下文」导航按钮是否隐藏，
+    // 绝不禁用个人 Token 用量主页本身（左下角头像与菜单直达始终遵循用户的 profileHomeEnabled 总开关）
+    try { insightsHostCtrl?.setProfileHomeEnabled?.(Boolean(profileHomeEnabled)); } catch { }
     try { insightsHostCtrl?.setSidebarNavEntryHidden?.(!showProfileHome); } catch { }
     try {
-      if (showProfileHome) insightsHostCtrl?.syncMount?.(currentPanelLanguage);
+      insightsHostCtrl?.syncMount?.(currentPanelLanguage);
     } catch { }
     if (displayMode === 'compact') {
       try { syncCompactRightPaneAndTopbar({ force: true }); } catch { }
@@ -205337,7 +205344,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: 'bfb282ec67c1facc',
+    buildId: '6e7107615129703a',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

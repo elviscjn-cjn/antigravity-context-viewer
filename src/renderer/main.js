@@ -42826,10 +42826,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       ensureComposerStatusBarMounted?.();
       if (isModeFeatureEnabled('composerStatusBar')) renderComposerStatusBar?.();
     } catch { }
-    try { insightsHostCtrl?.setProfileHomeEnabled?.(showProfileHome); } catch { }
+    // 精简模式预设的 profileHome 仅控制侧栏额外的「详细上下文」导航按钮是否隐藏，
+    // 绝不禁用个人 Token 用量主页本身（左下角头像与菜单直达始终遵循用户的 profileHomeEnabled 总开关）
+    try { insightsHostCtrl?.setProfileHomeEnabled?.(Boolean(profileHomeEnabled)); } catch { }
     try { insightsHostCtrl?.setSidebarNavEntryHidden?.(!showProfileHome); } catch { }
     try {
-      if (showProfileHome) insightsHostCtrl?.syncMount?.(currentPanelLanguage);
+      insightsHostCtrl?.syncMount?.(currentPanelLanguage);
     } catch { }
     if (displayMode === 'compact') {
       try { syncCompactRightPaneAndTopbar({ force: true }); } catch { }

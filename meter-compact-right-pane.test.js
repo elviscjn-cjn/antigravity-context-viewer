@@ -1419,3 +1419,26 @@ test('16. 原生上下文弹窗双向幂等锚定：既不双重上推飘到顶�
   const rectB2 = popper.getBoundingClientRect();
   assert.equal(rectB2.bottom, 810, `重复调用必须保持幂等贴合在 810，实际=${rectB2.bottom}`);
 });
+
+test('17. 精简模式隐藏侧栏入口时绝不禁用或关闭「个人 Token 用量主页」', () => {
+  const mainSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/main.js'), 'utf8');
+  assert.ok(
+    mainSrc.includes('insightsHostCtrl?.setProfileHomeEnabled?.(Boolean(profileHomeEnabled))'),
+    'applyActiveModePresets 必须按用户的 profileHomeEnabled 总开关同步，不得被精简模式预设强行关闭个人主页'
+  );
+  assert.equal(
+    mainSrc.includes('insightsHostCtrl?.setProfileHomeEnabled?.(showProfileHome)'),
+    false,
+    '严禁再将精简模式侧栏显隐状态传给 setProfileHomeEnabled 导致个人 Token 用量主页打不开'
+  );
+
+  const ivSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/insights-and-views.js'), 'utf8');
+  const fnIdx = ivSrc.indexOf('function setSidebarNavEntryHidden(hidden)');
+  assert.ok(fnIdx > 0);
+  const fnBody = ivSrc.slice(fnIdx, fnIdx + 650);
+  assert.equal(
+    fnBody.includes('closeProfileHome('),
+    false,
+    '隐藏侧栏「详细上下文」导航按钮时不得关闭正在打开的个人 Token 用量主页'
+  );
+});

@@ -9973,9 +9973,7 @@
         if (pageCtrl.getState().active) {
           try { pageCtrl.closePage({ viaNativeNav: true }); } catch { }
         }
-        if (profileActive) {
-          try { closeProfileHome({ viaNativeNav: true }); } catch { }
-        }
+        // 仅收起侧栏「详细上下文」导航按钮，不关闭也不阻止用户通过左下角头像打开「个人 Token 用量主页」
         dedupeSidebarInsightsNodes(null, null);
         if (sidebarRowEl && sidebarRowEl.isConnected) {
           try { sidebarRowEl.remove(); } catch { }
@@ -9993,6 +9991,13 @@
     function syncMount(nextLang) {
       if (disposed || !doc) return false;
       if (sidebarNavEntryHidden) {
+        // 即使隐藏侧栏导航按钮，仍静默绑定宿主侧栏容器以便打开个人 Token 用量主页时准确计算主内容区几何
+        try {
+          if (!boundSidebarContainer || !boundSidebarContainer.isConnected) {
+            const anchorInfo = findSidebarNavAnchor(doc);
+            if (anchorInfo?.container) bindSidebarContainerClick(anchorInfo.container);
+          }
+        } catch { }
         dedupeSidebarInsightsNodes(null, null);
         if (sidebarRowEl && sidebarRowEl.isConnected) {
           try { sidebarRowEl.remove(); } catch { }
