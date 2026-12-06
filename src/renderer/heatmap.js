@@ -1535,34 +1535,35 @@
 // =========================================================================
 
 const OM_PROFILE_HM_STYLE_ID = 'ag-om-profile-heatmap-style';
-const OM_PROFILE_HM_STYLE_VER = 'v1.0.7-period-10-views-1';
+const OM_PROFILE_HM_STYLE_VER = 'v1.0.7-period-11-views-2';
 const OM_PROFILE_HM_STORAGE_KEY = 'ag_om_profile_hm_levels_v1';
 const OM_PROFILE_MONTH_PREFS_KEY = 'ag_om_profile_month_prefs_v1';
 const OM_ACTIVITY_SUBVIEW_STORAGE_KEY = 'token_activity_subview_v1';
 
 const OM_ACTIVITY_SUBVIEW_CATALOG = {
   day: [
-    { id: 'daily_1', labelZh: '热力矩阵 + 微柱', labelTw: '熱力矩陣 + 微柱', labelEn: 'Heatmap + Microbars', descZh: '自适应活跃窗口热力矩阵 + 逐日振幅微柱', descTw: '自適應活躍視窗熱力矩陣 + 逐日振幅微柱', descEn: 'Adaptive activity heatmap + daily amplitude microbars' },
-    { id: 'daily_2', labelZh: '四月日历 Bento', labelTw: '四月日曆 Bento', labelEn: '4-Month Calendar', descZh: '四月并排日历 Bento 矩阵（内嵌日期数字）', descTw: '四月並排日曆 Bento 矩陣（內嵌日期數字）', descEn: '4-month calendar Bento cards with date numbers' }
+    { id: 'daily_classic', labelZh: '经典热力图', labelTw: '經典熱力圖', labelEn: 'Classic Heatmap', descZh: '原版左起年度热力图，按天记录每日消耗', descTw: '原版左起年度熱力圖，按天記錄每日消耗', descEn: 'Classic left-aligned yearly daily heatmap' },
+    { id: 'daily_1', labelZh: '近19周热力+柱图', labelTw: '近19週熱力+柱圖', labelEn: '19W Heatmap + Bars', descZh: '近 19 周大格热力图与每日用量柱图', descTw: '近 19 週大格熱力圖與每日用量柱圖', descEn: 'Recent 19-week large heatmap with daily usage bars' },
+    { id: 'daily_2', labelZh: '近四月日历', labelTw: '近四月日曆', labelEn: '4-Month Calendar', descZh: '近 4 个月按日历排布查看每日用量', descTw: '近 4 個月按日曆排布檢視每日用量', descEn: 'Recent 4-month calendar cards with daily numbers' }
   ],
   week: [
-    { id: 'weekly_1', labelZh: '周横向进度榜', labelTw: '週橫向進度榜', labelEn: 'Weekly Progress List', descZh: '周度横向进度榜单 + 内嵌七日色块矩阵', descTw: '週度橫向進度榜單 + 內嵌七日色塊矩陣', descEn: 'Horizontal weekly ranking + embedded 7-day cells' },
-    { id: 'weekly_2', labelZh: '权重光谱 + 16周跑道', labelTw: '權重光譜 + 16週跑道', labelEn: 'Weight Strip + 16W Track', descZh: '周度权重光谱带 + 16周×7日横向跑道矩阵', descTw: '週度權重光譜帶 + 16週×7日橫向跑道矩陣', descEn: 'Weekly weight spectrum + 16-week runway matrix' }
+    { id: 'weekly_1', labelZh: '每周排行', labelTw: '每週排行', labelEn: 'Weekly Ranking', descZh: '按周倒序查看最近 10 周用量进度条与七日热力格', descTw: '按週倒序檢視最近 10 週用量進度條與七日熱力格', descEn: 'Horizontal weekly ranking with 7-day cells' },
+    { id: 'weekly_2', labelZh: '近16周对比', labelTw: '近16週對比', labelEn: '16-Week Breakdown', descZh: '近 16 周占比条与每日热力对比', descTw: '近 16 週佔比條與每日熱力對比', descEn: '16-week share strip and daily heatmap columns' }
   ],
   year: [
-    { id: 'yearly_1', labelZh: '光谱天平 + 季度三联舱', labelTw: '光譜天平 + 季度三聯艙', labelEn: 'Balance Strip + Quarter Trio', descZh: '年度权重光谱天平 + 活跃季度三联深度对比舱', descTw: '年度權重光譜天平 + 活躍季度三聯深度對比艙', descEn: 'Annual weight spectrum + active quarter trio cards' },
-    { id: 'yearly_2', labelZh: '四季度 Bento 预测', labelTw: '四季度 Bento 預測', labelEn: '4-Quarter Bento Forecast', descZh: '四季度 Bento 分组卡片 + 当月底斜纹预测', descTw: '四季度 Bento 分組卡片 + 當月底斜紋預測', descEn: '4-quarter Bento cards + month-end hatched forecast' }
+    { id: 'yearly_1', labelZh: '月度占比+季度详情', labelTw: '月度佔比+季度詳情', labelEn: 'Monthly Share & Quarter', descZh: '全年各月占比条与当前活跃季度逐月对比', descTw: '全年各月佔比條與當前活躍季度逐月對比', descEn: 'Annual monthly share bar and active quarter details' },
+    { id: 'yearly_2', labelZh: '季度月历+月底预估', labelTw: '季度月曆+月底預估', labelEn: 'Quarterly Cards & Estimate', descZh: '按四季度分组查看各月用量与当月底预估', descTw: '按四季度分組檢視各月用量與當月底預估', descEn: '4-quarter breakdown cards with month-end estimate' }
   ],
   all: [
-    { id: 'cum_1', labelZh: '对数贡献光谱', labelTw: '對數貢獻光譜', labelEn: 'Log Contribution Strip', descZh: '对数标尺 + 贡献度不等宽光谱 + 日期锚点折线', descTw: '對數標尺 + 貢獻度不等寬光譜 + 日期錨點折線', descEn: 'Log scale ruler + proportional contribution strip' },
-    { id: 'cum_2', labelZh: '十亿里程碑阶梯', labelTw: '十億里程碑階梯', labelEn: 'Milestone Ladder', descZh: '五阶段自适应里程碑阶梯舱 + 下一关口预测光谱', descTw: '五階段自適應里程碑階梯艙 + 下一關口預測光譜', descEn: '5-stage adaptive milestone ladder + next target forecast' },
-    { id: 'cum_3', labelZh: '多维切片光谱仪', labelTw: '多維切片光譜儀', labelEn: 'Multi-Dim Slicer', descZh: '多维总账切片光谱仪 + 累计水位双层能量轨', descTw: '多維總帳切片光譜儀 + 累計水位雙層能量軌', descEn: 'Multi-dimensional ledger slicer + dual cumulative water track' },
-    { id: 'cum_4', labelZh: '四档强度分仓', labelTw: '四檔強度分倉', labelEn: '4-Tier Intensity Buckets', descZh: '四档算力强度分仓卡片 + 帕累托集中度双轨光谱', descTw: '四檔算力強度分倉卡片 + 柏拉圖集中度雙軌光譜', descEn: '4 intensity buckets + Pareto & timeline dual tracks' }
+    { id: 'cum_1', labelZh: '时间占比条', labelTw: '時間佔比條', labelEn: 'Timeline Share', descZh: '用量刻度尺与各时段占比分布', descTw: '用量刻度尺與各時段佔比分布', descEn: 'Scale ruler and timeline share breakdown' },
+    { id: 'cum_2', labelZh: '阶段里程碑', labelTw: '階段里程碑', labelEn: 'Usage Milestones', descZh: '按总量拆分为 5 个阶段并预估下一目标达成日', descTw: '按總量拆分為 5 個階段並預估下一目標達成日', descEn: '5-stage usage milestones with next target estimate' },
+    { id: 'cum_3', labelZh: '分类占比与趋势', labelTw: '分類佔比與趨勢', labelEn: 'Breakdown & Trend', descZh: '按模型、缓存、月份、周次拆分占比与每日累计进度', descTw: '按模型、快取、月份、週次拆分佔比與每日累計進度', descEn: 'Breakdown by model, cache, month, week with cumulative trend' },
+    { id: 'cum_4', labelZh: '按用量分档', labelTw: '按用量分檔', labelEn: 'Usage Tiers', descZh: '按单日用量高低分 4 档统计与排序分布', descTw: '按單日用量高低分 4 檔統計與排序分布', descEn: '4 usage tiers with ranked and chronological bars' }
   ]
 };
 
 const OM_ACTIVITY_DEFAULT_SUBVIEWS = {
-  day: 'daily_1',
+  day: 'daily_classic',
   week: 'weekly_1',
   year: 'yearly_1',
   all: 'cum_1'
@@ -1770,9 +1771,9 @@ const OM_PROFILE_MONTH_VALID_VIEWS = new Set(['pulse', 'ridgeline', 'dial']);
 const OM_PROFILE_MONTH_VALID_SCALES = new Set(['hybrid', 'linear']);
 
 const OM_PROFILE_MONTH_I18N_FALLBACK = {
-  'profile.month.viewPulse': { 'zh-CN': '脉冲波形', 'zh-TW': '脈衝波形', en: 'Pulse Wave' },
-  'profile.month.viewRidgeline': { 'zh-CN': '周际山脊', 'zh-TW': '週際山脊', en: 'Weekly Ridge' },
-  'profile.month.viewDial': { 'zh-CN': '月相刻盘', 'zh-TW': '月相刻盤', en: 'Lunar Dial' },
+  'profile.month.viewPulse': { 'zh-CN': '每日柱状图', 'zh-TW': '每日柱狀圖', en: 'Daily Bars' },
+  'profile.month.viewRidgeline': { 'zh-CN': '每周趋势', 'zh-TW': '每週趨勢', en: 'Weekly Trend' },
+  'profile.month.viewDial': { 'zh-CN': '环形日历', 'zh-TW': '環形日曆', en: 'Circular Calendar' },
   'profile.month.scaleHybrid': { 'zh-CN': '量级刻度', 'zh-TW': '量級刻度', en: 'Magnitude Scale' },
   'profile.month.scaleLinear': { 'zh-CN': '线性比例', 'zh-TW': '線性比例', en: 'Linear Scale' },
   'profile.month.toggleCumulative': { 'zh-CN': '叠加累计线', 'zh-TW': '疊加累計線', en: 'Cumulative Line' },
@@ -5543,7 +5544,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     lang: omHmResolveLang(opts.lang),
     range: validRanges.includes(opts.range) ? opts.range : 'day',
     subviews: initSubviews,
-    dailyMatrixMode: initNav.dailyMatrixMode === 'full' ? 'full' : 'compact',
     cumSliceDim: ['model', 'cache', 'month', 'week'].includes(initNav.cumSliceDim) ? initNav.cumSliceDim : 'model',
     cumStageIdx: Number.isInteger(Number(initNav.cumStageIdx)) ? Number(initNav.cumStageIdx) : 4,
     cumWaterLockedDate: typeof initNav.cumWaterLockedDate === 'string' ? initNav.cumWaterLockedDate : null,
@@ -6563,8 +6563,119 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       const zeroSpanDays = spanDays.filter(d => !d.isFuture && d.rec.total === 0);
       const activeRatePct = spanDays.length > 0 ? ((activeSpanCount / spanDays.length) * 100).toFixed(1) : '0.0';
 
-      if (activeSubviewId === 'daily_2') {
-        // ---- 子样式 B：四月日历 Bento ----
+      if (activeSubviewId === 'daily_classic') {
+        // ---- 子样式 0：经典热力图（恢复原版左起 52 周 × 7 行网格） ----
+        const dailyShell = doc.createElement('div');
+        dailyShell.className = 'om-hm-daily-shell';
+        dailyShell.setAttribute('data-om-v-daily-classic', 'true');
+        const colsBox = doc.createElement('div');
+        colsBox.className = 'om-hm-grid-cols';
+        colsBox.setAttribute('data-om-hm-grid', 'true');
+        colsBox.setAttribute('data-col-count', '52');
+        const monthsBox = doc.createElement('div');
+        monthsBox.className = 'om-hm-months';
+
+        const list = [];
+        for (let i = 0; i < win.totalDays; i++) {
+          const d = omHmAddDays(win.winStart, i);
+          const key = omHmFormatYmd(d);
+          const isFuture = d.getTime() > win.today.getTime();
+          const rec = ensureDayRecord(key);
+          const isUnactivated = !isFuture && rec.total === 0 && Boolean(win.firstStr && key < win.firstStr);
+          list.push({ date: d, key, rec, isFuture, isToday: key === win.todayKey, isUnactivated });
+        }
+
+        if (st.selectedDate && !list.some(x => x.key === st.selectedDate)) {
+          st.selectedDate = null;
+          st.opts.onSelectDate?.(null, null);
+        }
+
+        const monthMarkers = [];
+        let lastM = -1;
+        let lastCol = -10;
+
+        for (let c = 0; c < 52; c++) {
+          const col = doc.createElement('div');
+          col.className = 'om-hm-week-col';
+          col.setAttribute('data-week-col', String(c));
+          const slice = list.slice(c * 7, (c + 1) * 7);
+          const mNum = slice[0].date.getMonth() + 1;
+          if (mNum !== lastM) {
+            if (c - lastCol >= 3 && 52 - c >= 2) {
+              monthMarkers.push({ month: mNum, colIdx: c });
+              lastCol = c;
+            }
+            lastM = mNum;
+          }
+
+          for (let rIdx = 0; rIdx < 7; rIdx++) {
+            const item = slice[rIdx];
+            const lvl = omHmResolveLvl(item.rec.total);
+            const isSel = st.selectedDate === item.key;
+            const isLinked = Boolean(st.cumLinkedDailyDate && item.key === st.cumLinkedDailyDate);
+            const cell = doc.createElement('button');
+            cell.type = 'button';
+            cell.className = `om-hm-cell${item.isFuture ? ' is-future' : ''}${item.isUnactivated ? ' is-unactivated' : ''}${item.isToday ? ' is-today' : ''}${isLinked ? ' is-cum-linked' : ''}`;
+            cell.setAttribute('data-om-hm-cell', 'true');
+            cell.setAttribute('data-date', item.key);
+            cell.setAttribute('data-level', String(lvl));
+            cell.setAttribute('data-tokens', String(item.rec.total));
+            cell.setAttribute('data-selected', isSel ? 'true' : 'false');
+            cell.setAttribute('data-has-data', item.rec.total > 0 ? 'true' : 'false');
+            cell.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+            const statusSuffix = item.isToday ? copy.todayBadge : (item.key === win.firstStr ? copy.firstUseBadge : '');
+            cell.title = item.rec.total > 0
+              ? `${item.key}${statusSuffix} · ${omHmShortTok(item.rec.total)} Tokens · ${omHmFormatUsd(item.rec.costUSD)}`
+              : `${item.key}${statusSuffix} · ${item.isFuture ? copy.futureTip : (item.isUnactivated ? copy.unactivatedTip : '0 Tokens')}`;
+            cell.setAttribute('data-heat-color', effectiveScale[lvl] || '');
+            cell.addEventListener('click', (ev) => {
+              if (ev && ev.__omHmCellHandled) return;
+              if (ev) ev.__omHmCellHandled = true;
+              syncSelectionInPlace(st.selectedDate === item.key ? null : item.key);
+            });
+            cellByDate.set(item.key, cell);
+            col.appendChild(cell);
+          }
+          colsBox.appendChild(col);
+        }
+
+        monthMarkers.forEach(mm => {
+          const lbl = doc.createElement('span');
+          lbl.className = 'om-hm-month-item';
+          lbl.style.left = `${mm.colIdx * 14}px`;
+          lbl.textContent = st.lang === 'en' ? (shortMonthsEn[mm.month - 1] || String(mm.month)) : `${mm.month}月`;
+          monthsBox.appendChild(lbl);
+        });
+
+        colsBox.addEventListener('click', (ev) => {
+          if (ev && ev.__omHmCellHandled) return;
+          const targetCell = ev?.target?.closest?.('[data-om-hm-cell="true"]');
+          if (!targetCell) return;
+          const dk = targetCell.getAttribute('data-date');
+          if (!dk) return;
+          if (ev) ev.__omHmCellHandled = true;
+          syncSelectionInPlace(st.selectedDate === dk ? null : dk);
+        });
+        const updateHovered = (ev) => {
+          const targetCell = ev?.target?.closest?.('[data-om-hm-cell="true"]');
+          if (!targetCell) return;
+          const dk = targetCell.getAttribute('data-date');
+          if (!dk) return;
+          const d = ensureDayRecord(dk);
+          hoverBar.textContent = `${d.date} · ${omHmShortTok(d.total)} tok · ${omHmFormatUsd(d.costUSD)}`;
+        };
+        const resetHovered = () => { hoverBar.textContent = copy.hoverHint; };
+        colsBox.addEventListener('mouseover', updateHovered);
+        colsBox.addEventListener('focusin', updateHovered);
+        colsBox.addEventListener('mouseleave', resetHovered);
+        colsBox.addEventListener('focusout', resetHovered);
+
+        dailyShell.appendChild(colsBox);
+        dailyShell.appendChild(monthsBox);
+        stageEl.appendChild(dailyShell);
+        renderDayDetailInPlace();
+      } else if (activeSubviewId === 'daily_2') {
+        // ---- 子样式 B：近四月日历 ----
         const endMonthAnchor = new Date(win.activeEnd.getFullYear(), win.activeEnd.getMonth(), 1);
         const months4 = [];
         let max4Tok = 0;
@@ -6761,33 +6872,10 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             : `单日峰值 ${peakDayObj.shortStr} · ${omHmShortTok(peakDayObj.rec.total)}`;
         }
         tbLeft.appendChild(subHint);
-
-        const modeSeg = doc.createElement('div');
-        modeSeg.className = 'om-v-seg';
-        const modeDefs = [
-          ['compact', st.lang === 'en' ? '19W Focus (HD)' : (st.lang === 'zh-TW' ? '聚焦近 19 週 (大格高清)' : '聚焦近 19 周 (大格高清)')],
-          ['full', st.lang === 'en' ? '51W Full Year' : (st.lang === 'zh-TW' ? '全年 51 週全景' : '全年 51 周全景')]
-        ];
-        for (const [mk, mlbl] of modeDefs) {
-          const mb = doc.createElement('button');
-          mb.type = 'button';
-          mb.className = `om-v-seg-btn${st.dailyMatrixMode === mk ? ' is-active' : ''}`;
-          mb.setAttribute('data-om-v-daily-mode', mk);
-          mb.setAttribute('aria-pressed', st.dailyMatrixMode === mk ? 'true' : 'false');
-          mb.textContent = mlbl;
-          mb.addEventListener('click', () => {
-            if (st.dailyMatrixMode === mk) return;
-            st.dailyMatrixMode = mk;
-            notifyNavState();
-            renderAll();
-          });
-          modeSeg.appendChild(mb);
-        }
         topBar.appendChild(tbLeft);
-        topBar.appendChild(modeSeg);
         stageEl.appendChild(topBar);
 
-        const colCount = st.dailyMatrixMode === 'full' ? 51 : 19;
+        const colCount = 19;
         const endWeekMonday = omHmGetMondayOfWeek(win.activeEnd);
         // 聚焦模式下预留 1~2 周右侧未来虚线框或自然收尾，保证当周完整 7 格
         const gridStartMonday = omHmAddDays(endWeekMonday, -(colCount - 1) * 7);
@@ -6852,7 +6940,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         gridArea.appendChild(monthsRow);
 
         const colsBox = doc.createElement('div');
-        colsBox.className = `om-v-d1-cols${st.dailyMatrixMode === 'full' ? ' is-full' : ''}`;
+        colsBox.className = 'om-v-d1-cols';
         colsBox.style.gridTemplateColumns = `repeat(${colCount}, minmax(0, 1fr))`;
         colsBox.setAttribute('data-om-hm-grid', 'true');
         colsBox.setAttribute('data-col-count', String(colCount));
@@ -6987,8 +7075,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         microHdr.className = 'om-v-micro-hdr';
         const mHdrL = doc.createElement('span');
         mHdrL.textContent = st.lang === 'en'
-          ? `Daily Amplitude (${microDays[0]?.shortStr || ''} – ${microDays[microDays.length - 1]?.shortStr || ''} · ${microDays.length}d linear)`
-          : `逐日真实用量振幅轨 (${microDays[0]?.shortStr || ''} – ${microDays[microDays.length - 1]?.shortStr || ''} · ${microDays.length}天线性高度)`;
+          ? `Daily Usage Bars (${microDays[0]?.shortStr || ''} – ${microDays[microDays.length - 1]?.shortStr || ''} · ${microDays.length}d)`
+          : `每日用量柱图 (${microDays[0]?.shortStr || ''} – ${microDays[microDays.length - 1]?.shortStr || ''} · 共 ${microDays.length} 天)`;
         const mHdrR = doc.createElement('span');
         mHdrR.style.color = 'var(--om-v-accent)';
         mHdrR.textContent = peakDayObj
@@ -7179,10 +7267,10 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         topInfo.className = 'om-v-micro-hdr';
         const tL = doc.createElement('span');
         tL.textContent = st.lang === 'en'
-          ? `16-Week Weight Spectrum${peakWkObj ? ` (${peakWkObj.weekCode} ${peakShare}%)` : ''}`
-          : `上半区：16周算力贡献权重光谱${peakWkObj ? ` (${peakWkObj.weekCode} 单周占 ${peakShare}%)` : ''}`;
+          ? `16-Week Usage Share${peakWkObj ? ` (${peakWkObj.weekCode} ${peakShare}%)` : ''}`
+          : `近 16 周用量占比${peakWkObj ? ` (${peakWkObj.weekCode} 单周占 ${peakShare}%)` : ''}`;
         const tR = doc.createElement('span');
-        tR.textContent = st.lang === 'en' ? 'Click spectrum or week column to sync' : '点击光谱或下方周列双向联动';
+        tR.textContent = st.lang === 'en' ? 'Click bar or week column to sync' : '点击上方占比块或下方周列联动查看';
         topInfo.appendChild(tL);
         topInfo.appendChild(tR);
         panel.appendChild(topInfo);
@@ -9381,7 +9469,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const rSub = doc.createElement('div');
         rSub.style.cssText = 'font-size:11px;color:var(--om-hm-muted);margin-top:3px;';
         rSub.textContent = norm.hasFirstUse
-          ? (st.lang === 'en' ? `First active ${norm.earliestDate}` : `首次启用 ${norm.earliestDate} · 活跃主力季度`)
+          ? (st.lang === 'en' ? `First active ${norm.earliestDate}` : `首次启用 ${norm.earliestDate} · 当前活跃季度`)
           : (st.lang === 'en' ? 'Active quarter overview' : '当前季度用量概览');
         rHdrL.appendChild(rTitleRow);
         rHdrL.appendChild(rSub);
@@ -9499,7 +9587,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const selM = monthsData.find(m => m.ym === defaultSelYm) || activeQuarter.months[0];
         yearContainer.appendChild(createDetailBanner({
           title: `${win.targetYear}${st.lang === 'en' ? ' ' : '年 '}${selM.monthName}`,
-          badge: selM.tokens > 0 ? `${activeQuarter.code} 活跃月` : (selM.isFuture ? copy.futureTip : '零用量静默月'),
+          badge: selM.tokens > 0 ? `${activeQuarter.code} 活跃月` : (selM.isFuture ? copy.futureTip : '无用量月份'),
           s1: `${copy.detailTotal}: ${omHmShortTok(selM.tokens)}`,
           s2: `${copy.detailCost}: ${omHmFormatUsd(selM.costUSD)}`,
           s3: st.lang === 'en' ? `Zero past days: ${selM.zeroPastDays}` : `零用量过去日: ${selM.zeroPastDays} 天`,
@@ -9515,8 +9603,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         topHdr.className = 'om-v-micro-hdr';
         const thL = doc.createElement('span');
         thL.textContent = st.lang === 'en'
-          ? `${win.targetYear} Annual Weight Spectrum (YTD ${omHmShortTok(yearTotalTok)}${projectedRemainTok > 0 ? ` · Est. ~${omHmShortTok(projectedYearTok)}` : ''})`
-          : `${win.targetYear} 全年算力权重与收官预测天平 (当前已达成 ${omHmShortTok(yearTotalTok)}${projectedRemainTok > 0 ? ` · 预计收官 ~${omHmShortTok(projectedYearTok)}` : ''})`;
+          ? `${win.targetYear} Monthly Share & Year-End Estimate (YTD ${omHmShortTok(yearTotalTok)}${projectedRemainTok > 0 ? ` · Est. ~${omHmShortTok(projectedYearTok)}` : ''})`
+          : `${win.targetYear} 全年各月用量占比与年底预估 (当前已用 ${omHmShortTok(yearTotalTok)}${projectedRemainTok > 0 ? ` · 预计年底 ~${omHmShortTok(projectedYearTok)}` : ''})`;
         const thR = doc.createElement('span');
         thR.style.color = 'var(--om-hm-text)';
         const qSummaryParts = quarters.filter(q => q.tokens > 0).map(q => `${q.code} ${yearTotalTok > 0 ? ((q.tokens / yearTotalTok) * 100).toFixed(0) : 0}%`);
@@ -9611,12 +9699,12 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         activeQuarter.months.forEach((m, idx) => {
           const isSel = defaultSelYm === m.ym;
           let stageTag;
-          if (m.isFuture) stageTag = st.lang === 'en' ? 'Upcoming' : '待开启';
-          else if (m.isCurrent) stageTag = st.lang === 'en' ? 'In Progress' : '极速冲刺中';
-          else if (m.isPeak) stageTag = st.lang === 'en' ? 'Peak Month' : '主力爆发月';
-          else if (idx === activeMonthIndicesInQ[0]) stageTag = st.lang === 'en' ? 'Ramp-up' : '启航建仓期';
-          else if (m.tokens > 0) stageTag = st.lang === 'en' ? 'Active' : '稳态推进期';
-          else stageTag = st.lang === 'en' ? 'Inactive' : '静默月';
+          if (m.isFuture) stageTag = st.lang === 'en' ? 'Upcoming' : '未开始';
+          else if (m.isCurrent) stageTag = st.lang === 'en' ? 'In Progress' : '进行中';
+          else if (m.isPeak) stageTag = st.lang === 'en' ? 'Peak Month' : '最高月份';
+          else if (idx === activeMonthIndicesInQ[0]) stageTag = st.lang === 'en' ? 'First Month' : '起始月';
+          else if (m.tokens > 0) stageTag = st.lang === 'en' ? 'Active' : '活跃月';
+          else stageTag = st.lang === 'en' ? 'No Usage' : '无用量';
 
           const avgActive = m.activeDays > 0 ? (m.tokens / m.activeDays) : 0;
           const card = doc.createElement('div');
@@ -9772,8 +9860,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           renderCumEmpty();
         } else {
           const { cuts, nextTarget } = omHmComputeAdaptiveMilestones(summary.intervalTotal);
-          const stageNamesZh = ['破冰启动', '稳步提速', '高频巡航', '重度爆发', '极速狂飙'];
-          const stageNamesEn = ['Launch', 'Ramp-up', 'Cruising', 'Burst', 'Overdrive'];
+          const stageNamesZh = ['第 1 阶段', '第 2 阶段', '第 3 阶段', '第 4 阶段', '第 5 阶段'];
+          const stageNamesEn = ['Stage 1', 'Stage 2', 'Stage 3', 'Stage 4', 'Stage 5'];
           const stages = [];
           let prevCut = 0;
           let prevIdx = 0;
@@ -9890,8 +9978,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           midHdr.className = 'om-v-micro-hdr';
           const mL = doc.createElement('span');
           mL.textContent = st.lang === 'en'
-            ? `Next Milestone: ${omHmNiceMilestoneLabel(nextTarget)} (${donePct}% done · ${omHmShortTok(remainToNext)} left${estDaysLeft ? `, est. ${estEtaStr}` : ''})`
-            : `下一里程碑通关进度：${omHmNiceMilestoneLabel(nextTarget)} 关口 (已完成 ${donePct}% · 剩余 ${omHmShortTok(remainToNext)}${estDaysLeft ? ` 按近7日均速预计 ${estEtaStr} 达成` : ''})`;
+            ? `Next Target: ${omHmNiceMilestoneLabel(nextTarget)} (${donePct}% done · ${omHmShortTok(remainToNext)} left${estDaysLeft ? `, est. ${estEtaStr}` : ''})`
+            : `下一目标进度：${omHmNiceMilestoneLabel(nextTarget)} (已完成 ${donePct}% · 剩余 ${omHmShortTok(remainToNext)}${estDaysLeft ? ` · 按近7日均速预计 ${estEtaStr} 达成` : ''})`;
           const mR = doc.createElement('span');
           mR.style.cssText = 'font-weight:700;color:var(--om-hm-text);';
           mR.textContent = `${omHmShortTok(summary.intervalTotal)} / ${omHmNiceMilestoneLabel(nextTarget)}`;
@@ -9936,15 +10024,15 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const baseAvg = stages[0]?.avgTokens || 0;
           const speedRatio = baseAvg > 0 ? (curSt.avgTokens / baseAvg) : 1;
           const noteTxt = st.lang === 'en'
-            ? `Throughput ${speedRatio.toFixed(2)}× vs Stage 1`
+            ? `Daily avg ${speedRatio.toFixed(2)}× vs Stage 1`
             : (curSt.id === 0
-              ? `首阶段建仓基线 · 日均 ${omHmShortTok(curSt.avgTokens)}`
-              : `日均吞吐较首阶段 ${speedRatio >= 1 ? `提升 ${speedRatio.toFixed(1)} 倍` : `为 ${speedRatio.toFixed(2)} 倍`}`);
+              ? `首阶段基准 · 日均 ${omHmShortTok(curSt.avgTokens)}`
+              : `日均用量较首阶段 ${speedRatio >= 1 ? `提升 ${speedRatio.toFixed(1)} 倍` : `为 ${speedRatio.toFixed(2)} 倍`}`);
           rootEl.appendChild(createDetailBanner({
-            title: `${st.lang === 'en' ? 'Stage Focus' : '阶段聚焦'}: ${curSt.range} (${curSt.span})`,
-            badge: `${st.lang === 'en' ? 'Rate' : '日均吞吐'} ${omHmShortTok(curSt.avgTokens)}/d`,
+            title: `${st.lang === 'en' ? 'Selected Stage' : '当前阶段'}: ${curSt.range} (${curSt.span})`,
+            badge: `${st.lang === 'en' ? 'Daily Avg' : '日均用量'} ${omHmShortTok(curSt.avgTokens)}/d`,
             s1: `${st.lang === 'en' ? 'Added' : '阶段增量'}: +${omHmShortTok(curSt.addedTokens)}`,
-            s2: `${st.lang === 'en' ? 'Cost' : '阶段账单'}: ${omHmFormatUsd(curSt.costUSD)}`,
+            s2: `${st.lang === 'en' ? 'Cost' : '阶段费用'}: ${omHmFormatUsd(curSt.costUSD)}`,
             s3: noteTxt,
             isLocked: true
           }));
@@ -9960,15 +10048,15 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const titleSpan = doc.createElement('span');
           titleSpan.style.cssText = 'font-size:12px;font-weight:650;color:var(--om-hm-text);font-variant-numeric:tabular-nums;';
           titleSpan.textContent = st.lang === 'en'
-            ? `${omHmShortTok(summary.intervalTotal)} Multi-Dimensional Ledger Slicer`
-            : `${omHmShortTok(summary.intervalTotal)} 累计总账多维光谱仪`;
+            ? `${omHmShortTok(summary.intervalTotal)} Usage Breakdown`
+            : `${omHmShortTok(summary.intervalTotal)} 累计用量分类占比`;
           const dimSeg = doc.createElement('div');
           dimSeg.className = 'om-v-seg';
           const dimDefs = [
-            ['model', st.lang === 'en' ? 'By Model' : '按模型家族'],
-            ['cache', st.lang === 'en' ? 'Cache / I/O' : '按缓存·输入输出'],
-            ['month', st.lang === 'en' ? 'By Month' : '按月度贡献'],
-            ['week', st.lang === 'en' ? 'By Week' : '按周度主力']
+            ['model', st.lang === 'en' ? 'By Model' : '按模型'],
+            ['cache', st.lang === 'en' ? 'Cache / I/O' : '按缓存与读写'],
+            ['month', st.lang === 'en' ? 'By Month' : '按月份'],
+            ['week', st.lang === 'en' ? 'By Week' : '按周次']
           ];
           for (const [dk, dl] of dimDefs) {
             const db = doc.createElement('button');
@@ -10133,7 +10221,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const sortedWk = Array.from(byWeek.values()).sort((a, b) => b.tokens - a.tokens);
             const top3 = sortedWk.slice(0, 3);
             top3.forEach((w, idx) => {
-              const tag = idx === 0 ? (st.lang === 'en' ? 'Peak' : '峰值周') : (idx === 1 ? (st.lang === 'en' ? 'Burst' : '爆发周') : (st.lang === 'en' ? 'Core' : '主力周'));
+              const tag = idx === 0 ? (st.lang === 'en' ? 'Peak' : '最高周') : (idx === 1 ? (st.lang === 'en' ? '2nd' : '次高周') : (st.lang === 'en' ? 'High' : '高用量周'));
               slices.push({
                 name: `W${String(w.wn).padStart(2, '0')} ${tag}`,
                 tokens: w.tokens,
@@ -10221,8 +10309,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           waterHdr.className = 'om-v-micro-hdr';
           const whL = doc.createElement('span');
           whL.textContent = st.lang === 'en'
-            ? `${waterDays.length}d Dual Cumulative Water Track (bar: cumulative %, bottom: daily delta)`
-            : `${waterDays.length}天双层累计水位轨 (柱高代表截至当日累计水位百分比，底块代表当日增量热力)`;
+            ? `${waterDays.length}d Cumulative Progress & Daily Usage (bar: cumulative %, bottom: daily)`
+            : `${waterDays.length}天每日累计进度与增量分布 (柱高为累计进度，底部色块为当日用量)`;
           const whR = doc.createElement('span');
           whR.style.color = 'var(--om-v-accent)';
           const bannerSlot = doc.createElement('div');
@@ -10230,7 +10318,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const waterBarRefs = new Map();
           const renderWaterFocus = (dayObj, isHover) => {
             const pct = ((dayObj.cumTokens / totalRef) * 100).toFixed(1);
-            whR.textContent = `${dayObj.date} ${st.lang === 'en' ? 'Level' : '水位'} ${pct}%`;
+            whR.textContent = `${dayObj.date} ${st.lang === 'en' ? 'Cumulative' : '累计进度'} ${pct}%`;
             for (const [dk, refs] of waterBarRefs.entries()) {
               const sel = dk === dayObj.date;
               refs.wBar.style.backgroundColor = sel ? '#ffffff' : 'var(--om-v-lvl-3)';
@@ -10239,7 +10327,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             }
             bannerSlot.replaceChildren();
             bannerSlot.appendChild(createDetailBanner({
-              title: `${dayObj.date} · ${st.lang === 'en' ? 'Water Level' : '水位检视'}`,
+              title: `${dayObj.date} · ${st.lang === 'en' ? 'Daily Progress' : '当日进度'}`,
               badge: `${st.lang === 'en' ? 'Cumulative' : '累计达成'} ${pct}%`,
               s1: `${copy.cumDayDelta}: +${omHmShortTok(dayObj.tokens)}`,
               s2: `${copy.cumTotalLbl}: ${omHmShortTok(dayObj.cumTokens)}`,
@@ -10310,10 +10398,10 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const totalRef = Math.max(1, summary.intervalTotal);
           const sumTok = (arr) => arr.reduce((s, x) => s + x.tokens, 0);
           const bucketDefs = [
-            { id: 'burst', name: st.lang === 'en' ? `Peak (≥${omHmShortTok(burstThresh)})` : `爆发峰值日 (≥${omHmShortTok(burstThresh)})`, arr: bGroups.burst, dot: 'var(--om-v-lvl-5)' },
-            { id: 'high', name: st.lang === 'en' ? `High (${omHmShortTok(highThresh)}–${omHmShortTok(burstThresh)})` : `高频主力日 (${omHmShortTok(highThresh)}–${omHmShortTok(burstThresh)})`, arr: bGroups.high, dot: 'var(--om-v-lvl-4)' },
-            { id: 'normal', name: st.lang === 'en' ? `Regular (<${omHmShortTok(highThresh)})` : `常规续航日 (<${omHmShortTok(highThresh)})`, arr: bGroups.normal, dot: 'var(--om-v-lvl-2)' },
-            { id: 'zero', name: st.lang === 'en' ? 'Zero Past Days (0)' : '过去零用量日 (0 tok)', arr: bGroups.zero, dot: 'var(--unused-cell)' }
+            { id: 'burst', name: st.lang === 'en' ? `Peak (≥${omHmShortTok(burstThresh)})` : `高用量峰值日 (≥${omHmShortTok(burstThresh)})`, arr: bGroups.burst, dot: 'var(--om-v-lvl-5)' },
+            { id: 'high', name: st.lang === 'en' ? `High (${omHmShortTok(highThresh)}–${omHmShortTok(burstThresh)})` : `常用主力日 (${omHmShortTok(highThresh)}–${omHmShortTok(burstThresh)})`, arr: bGroups.high, dot: 'var(--om-v-lvl-4)' },
+            { id: 'normal', name: st.lang === 'en' ? `Regular (<${omHmShortTok(highThresh)})` : `日常低用量日 (<${omHmShortTok(highThresh)})`, arr: bGroups.normal, dot: 'var(--om-v-lvl-2)' },
+            { id: 'zero', name: st.lang === 'en' ? 'Zero Usage Days (0)' : '零用量日 (0 tok)', arr: bGroups.zero, dot: 'var(--unused-cell)' }
           ].map(b => {
             const tok = sumTok(b.arr);
             return { ...b, days: b.arr.length, tokens: tok, pct: ((tok / totalRef) * 100).toFixed(1) };
@@ -10378,8 +10466,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const t1Lbl = doc.createElement('div');
           t1Lbl.className = 'om-v-micro-hdr';
           t1Lbl.textContent = st.lang === 'en'
-            ? `Track 1: Pareto Descending Spectrum (Top ${top5N} days = ${top5Share}% of total)`
-            : `轨道一：帕累托单日贡献降序光谱（最左侧 Top ${top5N} 爆发日合计贡献 ${top5Share}% 总量）`;
+            ? `Ranked by Daily Usage (Top ${top5N} days = ${top5Share}% of total)`
+            : `按单日用量从高到低排序（前 ${top5N} 天共占总量 ${top5Share}%）`;
           t1Box.appendChild(t1Lbl);
 
           const baseW = Math.max((sortedDesc[0]?.tokens || 1) * 0.04, 1);
@@ -10411,8 +10499,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const t2Lbl = doc.createElement('div');
           t2Lbl.className = 'om-v-micro-hdr';
           t2Lbl.textContent = st.lang === 'en'
-            ? `Track 2: Chronological Matrix (${t2Days[0]?.shortStr || ''} → ${t2Days[t2Days.length - 1]?.shortStr || ''} · ${t2Days.length} days)`
-            : `轨道二：自然日时间分布映射 (${t2Days[0]?.shortStr || ''} → ${t2Days[t2Days.length - 1]?.shortStr || ''} · 共 ${t2Days.length} 格)`;
+            ? `By Calendar Date (${t2Days[0]?.shortStr || ''} → ${t2Days[t2Days.length - 1]?.shortStr || ''} · ${t2Days.length} days)`
+            : `按日期先后分布 (${t2Days[0]?.shortStr || ''} → ${t2Days[t2Days.length - 1]?.shortStr || ''} · 共 ${t2Days.length} 天)`;
           t2Box.appendChild(t2Lbl);
 
           const t2Grid = doc.createElement('div');
@@ -11515,7 +11603,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       monthColorMode: monthAccentInfo.mode,
       cumLockedKey: st.cumLockedKey,
       subviews: { ...st.subviews },
-      dailyMatrixMode: st.dailyMatrixMode,
       cumSliceDim: st.cumSliceDim,
       heatPreset: getCurrentPresetName(),
       paletteOpen: st.paletteOpen,

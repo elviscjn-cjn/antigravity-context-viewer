@@ -1639,15 +1639,33 @@ test('个人主页 Token 活动五档视图恢复：同一账本与 v0.9.3/meter
 
   const ctrl = renderFn(mount, ledger, { lang: 'zh-CN', theme: 'light', firstUseDate: '2026-11-10', todayStr: '2026-12-03' });
 
-  // 1. 每天视图：默认子样式「热力矩阵 + 微柱」聚焦近 19 周 (19×7=133 格)，可切全年 51 周 (357 格)，单日数值精确
+  // 1. 每天视图：默认恢复原版左起「经典热力图」(52×7=364 格)，同时保留「近19周热力+柱图」(19×7=133 格，已彻底移除 51 周全景切换) 与「近四月日历」
   assert.equal(mount.querySelector('[data-om-profile-heatmap="true"]').getAttribute('data-theme'), 'light');
+  assert.ok(mount.querySelector('[data-om-v-daily-classic="true"]'), '每天默认必须恢复为原版经典热力图');
+  assert.equal(mount.querySelectorAll('[data-om-hm-cell="true"]').length, 364);
+  const c15Classic = mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-15"]');
+  assert.equal(c15Classic.getAttribute('data-tokens'), '65000000');
+  assert.equal(c15Classic.getAttribute('data-level'), '4');
+
+  mount.querySelector('[data-om-v-subview="daily_1"]').click();
   assert.equal(mount.querySelectorAll('[data-om-hm-cell="true"]').length, 133);
+  assert.equal(mount.querySelector('[data-om-v-daily-mode="full"]'), null, '已移除 51 周全景切换按钮');
+  assert.equal(mount.querySelector('[data-om-v-daily-mode="compact"]'), null, '已移除 19/51 周二级切换按钮');
   const c15 = mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-15"]');
   assert.equal(c15.getAttribute('data-tokens'), '65000000');
   assert.equal(c15.getAttribute('data-level'), '4');
-  mount.querySelector('[data-om-v-daily-mode="full"]').click();
-  assert.equal(mount.querySelectorAll('[data-om-hm-cell="true"]').length, 357);
-  mount.querySelector('[data-om-v-daily-mode="compact"]').click();
+
+  // 1b. 校验所有周期子样式按钮名称均通俗直观，不再包含「光谱 / 三联舱 / 天平 / Bento / 帕累托」等晦涩命名
+  const allSubbarText = [];
+  for (const r of ['day', 'week', 'year', 'all']) {
+    ctrl.setRange(r);
+    const bar = mount.querySelector('[data-om-v-subbar="true"]');
+    if (bar) allSubbarText.push(bar.textContent || '');
+  }
+  const mergedSubbarText = allSubbarText.join(' | ');
+  assert.equal(/光谱|三联舱|天平|Bento|帕累托|分仓|跑道/.test(mergedSubbarText), false, `子样式栏不得残留生涩词: ${mergedSubbarText}`);
+  ctrl.setRange('day');
+  ctrl.setSubview('day', 'daily_classic');
 
   // 2. 每周视图：默认子样式「周横向进度榜」倒序最近 10 周 + 点击展开 7 日明细 + 汇总栏总量精确一致
   ctrl.setRange('week');
