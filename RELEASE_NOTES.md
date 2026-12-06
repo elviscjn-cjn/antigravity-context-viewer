@@ -1,57 +1,59 @@
-# v1.0.4
+# v1.0.5
 
-**简体中文** · [English](#v104-en)
+**简体中文** · [English](#v105-en)
 
 <details open>
 <summary><b>简体中文</b></summary>
 
-### Issue 与核心问题修复
+### Issue 与 PR 修复
 
-- **Issue #161 免 TUN 关闭后加载模型失败修复**. 修复代理绕过列表中反向规则导致本地 `language_server` 回环请求误进代理、环境变量未将 `socks5h://` 统一转为 Go 内核认可的 `socks5://`，以及原生设置页新填代理端口被旧默认值覆盖三个问题. 新增跨平台系统代理自动检测，在端口未监听时直接提示本机真实代理端口，并补充 Windows 含托盘完全退出重启与 macOS 免改盘 `.app` 启动提醒.
-- **Issue #203 汉化误译文档路径与按键提示修复**. 为反斜杠路径如 `xx-admin-ui\apps`、前导斜杠路径如 `/xx-admin-ui/docs/`、拆分 DOM 路径节点以及文件树小写目录名如 `apps` / `docs` 增加防误译保护，保留界面按钮 `Apps` / `Docs` 正常汉化；同时将预测补全按键提示 `Tab` 恢复显示为 `Tab`，不再误译为「制表符」.
-- **Issue #202 Windows 后台唤醒休眠 WSL 修复**. 后台统计前先查询当前正在运行的 WSL 发行版，已停止的发行版直接跳过，不再每 45 秒访问未运行发行版的网络路径唤醒休眠 WSL 与 `vmmem`.
-- **Issue #194 对话文件链接右键定位增强**. 扩展对话正文、工具输出与行内代码中的本地文件路径识别，右键可直接在资源管理器或 Finder 中打开所在位置，同时保留围栏代码块原生右键菜单.
-- **Issue #189 macOS 窗口遮罩释放加固**. 加固常驻内嵌浏览视图在隐藏、切页或失焦时的遮罩与拖拽层释放逻辑并校验视口边界，避免透明捕获层残留拦截点击与快捷键.
-- **延续已合入修复**. 包含此前已合入的 **Issue #201** 账号探测补存刷新凭据与切号前置诊断、**Issue #193** 百 MB 超大账本流式读写防内存溢出，以及 **Issue #144**、**Issue #119** 相关问题修复.
+- **合并 PR #205 修复 Issue #204 与 Issue #110**. 感谢 @XiangYu-BD 贡献. 将 `language_server` 写锁探测限定仅在 Windows 执行，避免 macOS 以 `r+` 模式打开官方签名二进制刷新 `ctime` 导致签名缓存失效与进程被系统终止.
+- **修复 Issue #206 切号与刷新额度 15000ms 超时**. 接入统一代理链，未开启免 TUN 时自动继承系统代理与环境变量代理，遇到未监听的失效端口安全回退直连，同时补齐代理环境下的账号头像拉取.
+- **修复 Issue #207 流式生成期间底部输入框偶发错位或悬浮遮挡**. 加固动态背景舞台与预测提示定位逻辑，不覆写宿主原有非 `static` 定位，禁止底栏挂入脱离文档流或消息滚动区容器，并消除滚动区顶部内边距重复叠加.
+- **修复浅色主题动态背景下输入框外层方框**. 区分输入框外层容器与圆角卡片，保持外层直角容器透明，仅对圆角输入框本体应用轻透质感.
+- **修复账号与额度页筛选、翻页与卡片模式失效**. 修复多账号跨页刷新时第 2 页无 DOM 触发列表锁定的问题，恢复 Pro / Ultra 筛选、分页翻页与卡片视图切换，并统一套餐徽章识别口径.
+- **修复打开设置弹窗时顶栏状态与分享隐藏**. 取消打开设置弹窗对顶栏会话状态胶囊与分享按钮的隐藏条件，打开与退出设置全程保持常驻显示.
 
-### 显示细节与交互优化
+### 新增功能
 
-- **思考与生成期间全界面透明毛玻璃（深浅双模式）**. 思考与流式生成极光期间，除输入框外，左侧栏新建会话按钮、当前选定会话行、悬停会话行、左上角深浅切换三态滑钮、标题栏会话状态胶囊、左侧栏状态筛选胶囊、右上角主胶囊与打开 IDE / 切换侧面板按钮、对话区用户消息气泡及右下角悬浮计时圆球均自动切换为透明毛玻璃材质，极光退场后无损还原.
-- **左侧栏会话行与图标精细打磨**. 移除已置顶会话行图钉背后的实心黑灰渐变遮罩，时间标签自动左移与图钉清爽并排；指针悬停其他会话行时整行亮起毛玻璃高亮，时间标签平滑让位，完整保留图钉、归档与更多三个点正常显示与点击，鼠标移开零粘连残留；优化侧栏状态筛选胶囊与「进行中」旋转圆弧的合成层与相位对齐，消除思考期图标频闪.
-- **输入框深浅模式质感区分**. 深色模式输入框保持原生实体质感不透明化；浅色模式输入框主体在动态背景激活期间应用轻度微毛玻璃通透质感，且不改动输入框边框.
-- **打开设置时保持动态背景开关**. 在外观 -> 动态光学背景新增默认开启的「打开设置时保持动态背景」开关，等待思考时打开设置页背景动画继续流动不中断，不喜欢常驻可随时一键关闭.
-- **当前会话状态自动化监测与清除状态**. 生成或思考开始自动切为「进行中」，顺利完成自动更新为「待确认」，中止、失败或等待审批确认时自动监测为「已暂停」；下拉菜单新增「自动监测状态」开关与「清除状态」按钮，无需再通过归档移除状态，未设或清除状态后不再强行显示「草稿」，同一轮内手动修改或清除状态不会被自动覆写，新一轮生成自动重新接管.
+- **原生会话分享与多格式导出**. 采纳留言板 #161 建议，在活动会话新增原生分享入口与每轮助手回复工具栏快捷分享图标，点击中间轮次可自动预选截至该轮导出. 导出弹窗实时跟随客户端强调色与深浅双主题，内置 **PDF 文档 `.pdf`**、**Markdown `.md`** 与 **单文件 HTML `.html`** 三种格式与场景建议，支持自定义角色称呼、9–14pt 字号调节、内置排版模板落款开关、一键复制 Markdown 以及保存后直接打开所在文件夹. 桌面改盘模式支持离屏生成矢量 PDF 落盘，macOS 免改盘模式提供排版打印视图一键另存为 PDF，并同步补全 20 种面板语言.
+- **分享按钮 4 位置预设与文字显示开关**. 可在 **设置 -> 上下文视图 -> 会话 -> 导出当前会话** 下方自由定制分享按钮的外观与停靠位置.
+  - **4 个停靠位置**. 支持 **右上角** 默认紧贴顶栏 `⋮` 按钮左侧、**左上角** 紧贴顶栏状态胶囊右侧、**右下角** 紧贴会话主区右下角并自动避让可见悬浮球、**左下角** 紧贴会话主区左下角.
+  - **纯图标 / 显示文字可选**. 默认关闭「分享按钮显示文字」仅展示简洁分享图标节省界面空间，开启该开关后在右上角、左上角、右下角与左下角 4 个位置均可同时显示图标与「分享」文字.
+- **账号与额度页进度条 Token 用量预估**. 在每条 5h 与 7d 额度进度条下方新增剩余与满额预估 Token 标注，结合实时池容与历史消耗比例动态推算当前可用额度.
 
 ### 支持平台与致谢
 
 - 支持 macOS / Windows / Linux 全平台使用.
+- 感谢 @XiangYu-BD 提交 PR #205，感谢社区成员反馈 Issue #204、#206、#207 与留言板 #161 导出建议.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v104-en">
+<details id="v105-en">
 <summary><b>English</b></summary>
 
-### Issue Fixes
+### Issue & PR Fixes
 
-- **Issue #161 No-TUN Proxy Model-Load Fixes**. Fixed inverted loopback bypass rules that routed local `language_server` RPC traffic into the proxy, normalized `socks5h://` to `socks5://` in runtime environment variables for Go `language_server`, and fixed native settings proxy URL input precedence so newly entered ports are not overwritten by stale defaults. Added cross-platform system proxy detection plus clearer Windows full-quit restart and macOS `.app` launcher guidance.
-- **Issue #203 Path Localization & Tab Key Guard**. Protected Windows backslash paths such as `xx-admin-ui\apps`, leading-slash POSIX paths such as `/xx-admin-ui/docs/`, split-DOM path fragments, and standalone lowercase directory names (`apps`, `docs`) while keeping Title Case UI buttons (`Apps`, `Docs`) translated, and restored the prediction key hint so `Tab` stays `Tab` instead of translating to `制表符`.
-- **Issue #202 Prevent Waking Stopped WSL Distros**. Queried `wsl.exe --list --running --quiet` before background scans so stopped WSL distros and `vmmem` are never woken every 45 seconds.
-- **Issue #194 Conversation File-Link Context Menu**. Expanded Markdown, tool-step, and inline `<code>` local path matching so right-clicking opens the item in File Explorer or Finder while preserving native fenced `<pre>` context menus.
-- **Issue #189 macOS Overlay Release Hardening**. Hardened pinned embedded view overlay and drag-shield cleanup with viewport bounds checks on hide, tab switch, and blur so transparent catcher layers do not block clicks or shortcuts.
-- **Included Mainline Fixes**. Includes mainline **Issue #201** credential hydration and preflight diagnostics, **Issue #193** streaming large pricing ledger I/O, and the fixes for **Issue #144** and **Issue #119**.
+- **Merged PR #205 fixing Issue #204 and Issue #110**. Thanks to @XiangYu-BD. Restricted the `language_server` write-lock probe to Windows only so macOS no longer opens the signed binary in `r+` mode, preventing code-signature cache invalidation and `SIGKILL` crashes on Apple Silicon.
+- **Fixed Issue #206 account refresh and switch 15000ms timeout**. Unified proxy resolution so non-No-TUN users automatically inherit system and environment proxies with safe direct fallback on dead ports, and routed avatar fetches through the same proxy chain.
+- **Fixed Issue #207 bottom composer misplacement during streaming**. Hardened dynamic background and typing-prediction positioning guards so host non-`static` layouts are never overwritten, prevented invalid out-of-flow composer mounts, and made scroll container top insets idempotent.
+- **Fixed Light-theme composer outer box**. Kept the outer rectangular composer wrapper transparent under Light dynamic backgrounds while preserving subtle frosted glass on the rounded composer card.
+- **Fixed Accounts & Quota filter, pagination, and card view lockups**. Resolved stale refresh-motion locks across pages so Pro / Ultra filtering, multi-page navigation, and card mode work reliably with consistent tier badge detection.
+- **Kept header Status and Share persistent while Settings is open**. Stopped hiding the header status pill and share button when the Settings modal opens so both stay visible without flicker.
 
-### Visual Polish & Interaction Improvements
+### New Features
 
-- **Full-Interface Frosted Glass During Thinking & Generation (Dark & Light)**. Applied translucent frosted glass across the New Chat button, active and hovered sidebar rows, top-left theme tri-switch, header session status pill, sidebar status filter chips, top-right morph capsule, Open IDE and side-panel toggle buttons, user message bubbles, and floating radial orb while cleanly restoring on exit.
-- **Sidebar Row & Icon Polish**. Removed solid dark gradient patches behind pinned row icons and shifted trailing timestamps cleanly to the left of the pin; hovering other rows highlights the row in frosted glass while keeping pin, archive, and more buttons visible and clickable with zero sticky hover state; isolated sidebar status icons and phase-locked the spinning in-progress arc to eliminate flicker during thinking.
-- **Theme-Aware Composer Surface**. Kept the Dark-mode composer solid while giving the Light-mode composer body subtle frosted translucency without altering borders.
-- **Keep Dynamic Background in Settings Toggle**. Added a default-on toggle under Appearance -> Dynamic Optical Background so thinking and generation animations keep running smoothly behind Settings and can be turned off anytime.
-- **Auto Session Status & Clear Status**. Automatically sets the active session to In Progress while generating/thinking, Pending Review upon completion, and Paused on interruption or approval prompts, with an in-menu Auto Status toggle and explicit Clear Status action so users no longer need to archive a conversation to remove its status.
+- **Native Conversation Share & Multi-Format Export**. Adopted discussion #161 feedback by adding a native share entry in active conversations and quick per-turn share buttons on assistant toolbars with turn-range prefill. The export modal adapts to the host accent color and light/dark themes, offering **PDF `.pdf`**, **Markdown `.md`**, and **Standalone HTML `.html`** recommendations, custom role labels, 9–14pt typography sizing, optional template branding toggle, one-click Copy Markdown, and Show in Folder after save. Desktop mode renders native vector PDFs offscreen, macOS no-patch mode provides a print-ready view to save as PDF, and all 20 panel locales are updated.
+- **Share Button 4-Position Presets & Label Toggle**. Customize placement and label display under **Settings -> Context Viewer -> Session** right below **Export current conversation**.
+  - **4 dock positions**. Choose **Top right** docked next to the native `⋮` button by default, **Top left** next to the header status pill, **Bottom right** anchored to the lower-right corner of the conversation with automatic floating orb avoidance, or **Bottom left** anchored to the lower-left corner.
+  - **Icon-only or icon with label**. **Show share button label** defaults to off for a compact icon-only button, and turning it on displays the Share text label across all four positions.
+- **Estimated Token Capacity on Accounts & Quota Bars**. Added remaining and full-pool token estimates beneath each 5h and 7d quota progress bar based on live pool capacity and historical usage ratios.
 
 ### Platforms & Credits
 
 - Supports macOS, Windows, and Linux.
+- Thanks to @XiangYu-BD for PR #205 and community contributors for reporting Issues #204, #206, #207, and discussion #161 suggestions.
 - Chinese UI localization builds on Antigravity-Chinese-Localization. Thanks to aabbWei and the antigravity-cn-community contributors.
 
 </details>

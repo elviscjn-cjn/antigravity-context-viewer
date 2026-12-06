@@ -1426,9 +1426,9 @@ function createStandaloneNoTunLauncher(options = {}) {
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&apos;');
-    let pkgVer = '1.0.4';
-    try { pkgVer = String(require('./package.json').version || '1.0.4'); } catch { }
-    const bundleVer = String(options.version || pkgVer).trim() || '1.0.4';
+    let pkgVer = '1.0.5';
+    try { pkgVer = String(require('./package.json').version || '1.0.5'); } catch { }
+    const bundleVer = String(options.version || pkgVer).trim() || '1.0.5';
 
     const plistContent = [
       '<?xml version="1.0" encoding="UTF-8"?>',
