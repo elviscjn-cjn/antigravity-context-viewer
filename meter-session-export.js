@@ -63,11 +63,44 @@ function findTranscriptPath(conversationId, options = {}) {
   return null;
 }
 
+const PROJECT_BRAND_NAME = 'Antigravity Context Viewer';
+const PROJECT_BRAND_URL = 'https://github.com/elviscjn-cjn/antigravity-context-viewer';
+const DEFAULT_EXPORT_ACCENT = '#3274f6';
+let CACHED_PROJECT_VERSION = '';
+try {
+  CACHED_PROJECT_VERSION = String(require('./package.json')?.version || '').trim();
+} catch { }
+
+function normalizeExportFormat(rawFormat) {
+  const f = String(rawFormat || 'md').trim().toLowerCase().replace(/^\.+/, '');
+  if (f === 'html' || f === 'pdf') return f;
+  return 'md';
+}
+
+function normalizeExportAccentColor(rawColor) {
+  const s = String(rawColor || '').trim();
+  if (!s || s.length > 64) return DEFAULT_EXPORT_ACCENT;
+  if (/^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(s)) return s;
+  if (/^(?:rgba?|hsla?|oklch)\(\s*[0-9.%\s,/-]+\)$/i.test(s)) return s;
+  return DEFAULT_EXPORT_ACCENT;
+}
+
+function normalizeExportFontSizePt(rawPt) {
+  const n = Number(rawPt);
+  if (!Number.isFinite(n)) return 11;
+  return Math.max(9, Math.min(14, Math.round(n * 2) / 2));
+}
+
+function normalizeRoleLabel(rawLabel, fallback) {
+  const clean = String(rawLabel || '').replace(/[\r\n\t]+/g, ' ').trim();
+  return clean ? clean.slice(0, 32) : fallback;
+}
+
 /**
  * 清洗导出文件名，兼容 Windows / macOS 路径与文件名规则。
  */
 function sanitizeExportFilename(rawTitle, dateInput = new Date(), ext = 'md') {
-  const cleanExt = String(ext || 'md').toLowerCase().replace(/^\.+/, '') === 'html' ? 'html' : 'md';
+  const cleanExt = normalizeExportFormat(ext);
   const d = dateInput instanceof Date && !Number.isNaN(dateInput.getTime()) ? dateInput : new Date();
   const yyyy = String(d.getFullYear());
   const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -765,6 +798,9 @@ function renderTranscriptMarkdown(parsed, options = {}) {
   const includeAssistant = options.includeAssistant !== false;
   const includeThinking = options.includeThinking === true;
   const includeTools = options.includeTools === true;
+  const includeBranding = options.includeBranding !== false;
+  const userLabel = normalizeRoleLabel(options.userLabel, '用户');
+  const assistantLabel = normalizeRoleLabel(options.assistantLabel, '助手');
   const selectedTurns = sliceTurnsByRange(parsed.turns, options.maxTurn);
   const conversationId = String(options.conversationId || '').trim();
   const exportedAt = formatExportTimestamp(options.exportedAt || new Date().toISOString());
@@ -788,7 +824,7 @@ function renderTranscriptMarkdown(parsed, options = {}) {
     lines.push('');
 
     if (includeUser && (turn.userText || turn.attachments.length > 0)) {
-      lines.push('### 用户');
+      lines.push(`### ${userLabel}`);
       lines.push('');
       if (turn.userText) {
         lines.push(turn.userText);
@@ -842,7 +878,7 @@ function renderTranscriptMarkdown(parsed, options = {}) {
     }
 
     if (includeAssistant && turn.assistantParts.length > 0) {
-      lines.push('### 助手');
+      lines.push(`### ${assistantLabel}`);
       lines.push('');
       for (const part of turn.assistantParts) {
         lines.push(part.markdown);
@@ -863,21 +899,36 @@ function renderTranscriptMarkdown(parsed, options = {}) {
     lines.push('');
   }
 
+  if (includeBranding) {
+    const verSuffix = CACHED_PROJECT_VERSION ? ` v${CACHED_PROJECT_VERSION}` : '';
+    lines.push(`> Exported with [${PROJECT_BRAND_NAME}${verSuffix}](${PROJECT_BRAND_URL})`);
+    lines.push('');
+  }
+
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
 }
 
 /**
- * 生成单文件自包含深浅自适应 HTML 导出文档。
+ * 生成单文件自包含深浅自适应 HTML / PDF 打印出版模板。
  */
 function renderTranscriptHtml(parsed, options = {}) {
   const includeUser = options.includeUser !== false;
   const includeAssistant = options.includeAssistant !== false;
   const includeThinking = options.includeThinking === true;
   const includeTools = options.includeTools === true;
+  const includeBranding = options.includeBranding !== false;
+  const printMode = options.printMode === true;
+  const accentColor = normalizeExportAccentColor(options.accentColor);
+  const fontSizePt = normalizeExportFontSizePt(options.fontSizePt);
+  const userLabel = normalizeRoleLabel(options.userLabel, '用户');
+  const assistantLabel = normalizeRoleLabel(options.assistantLabel, '助手');
+  const pluginVersion = String(options.pluginVersion || CACHED_PROJECT_VERSION || '').trim();
   const selectedTurns = sliceTurnsByRange(parsed.turns, options.maxTurn);
   const conversationId = String(options.conversationId || '').trim();
+  const shortCid = conversationId ? conversationId.slice(0, 12) : '';
   const exportedAt = formatExportTimestamp(options.exportedAt || new Date().toISOString());
   const titleText = parsed.title || 'Antigravity 会话';
+  const detailsOpenAttr = printMode ? ' open' : '';
 
   const turnBlocks = [];
   for (const turn of selectedTurns) {
@@ -895,7 +946,7 @@ function renderTranscriptHtml(parsed, options = {}) {
       const userBodyHtml = turn.userText ? renderMarkdownToHtml(turn.userText) : '';
       innerSections.push(`
         <section class="ag-exp-msg is-user">
-          <div class="ag-exp-role">用户</div>
+          <div class="ag-exp-role is-user"><span class="ag-exp-role-dot"></span>${escapeHtml(userLabel)}</div>
           <div class="ag-exp-body">${userBodyHtml}${attHtml}</div>
         </section>
       `);
@@ -904,7 +955,7 @@ function renderTranscriptHtml(parsed, options = {}) {
     if (includeThinking && turn.thinkingParts.length > 0) {
       const thinkBody = turn.thinkingParts.map((th) => `<div class="ag-exp-think-item">${renderMarkdownToHtml(th.text)}</div>`).join('');
       innerSections.push(`
-        <details class="ag-exp-fold is-thinking">
+        <details class="ag-exp-fold is-thinking"${detailsOpenAttr}>
           <summary>思考过程 · ${turn.thinkingParts.length} 段</summary>
           <div class="ag-exp-fold-body">${thinkBody}</div>
         </details>
@@ -923,7 +974,7 @@ function renderTranscriptHtml(parsed, options = {}) {
         return `<div class="ag-exp-tool-item"><div class="ag-exp-tool-name">工具输出</div><pre class="ag-exp-pre"><code class="ag-exp-code">${escapeHtml(String(ev.output || '').slice(0, 8000))}</code></pre></div>`;
       }).join('');
       innerSections.push(`
-        <details class="ag-exp-fold is-tools">
+        <details class="ag-exp-fold is-tools"${detailsOpenAttr}>
           <summary>工具调用与输出 · ${turn.toolEvents.length} 项</summary>
           <div class="ag-exp-fold-body">${toolBody}</div>
         </details>
@@ -934,7 +985,7 @@ function renderTranscriptHtml(parsed, options = {}) {
       const assistantBody = turn.assistantParts.map((part) => renderMarkdownToHtml(part.markdown)).join('\n');
       innerSections.push(`
         <section class="ag-exp-msg is-assistant">
-          <div class="ag-exp-role">助手</div>
+          <div class="ag-exp-role is-assistant"><span class="ag-exp-role-dot"></span>${escapeHtml(assistantLabel)}</div>
           <div class="ag-exp-body">${assistantBody}</div>
         </section>
       `);
@@ -957,111 +1008,184 @@ function renderTranscriptHtml(parsed, options = {}) {
     `);
   }
 
+  const brandBadgeHtml = includeBranding
+    ? `<a class="ag-exp-brand-pill" href="${PROJECT_BRAND_URL}" target="_blank" rel="noopener noreferrer">
+        <svg class="ag-exp-brand-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M12 7v5l3 2"></path>
+        </svg>
+        <span>${escapeHtml(PROJECT_BRAND_NAME)}</span>${pluginVersion ? `<span class="ag-exp-brand-ver">v${escapeHtml(pluginVersion)}</span>` : ''}
+      </a>`
+    : '';
+
+  const brandFooterHtml = includeBranding
+    ? `<footer class="ag-exp-footer">
+        <div class="ag-exp-footer-line">
+          <span>Exported with</span>
+          <a class="ag-exp-link" href="${PROJECT_BRAND_URL}" target="_blank" rel="noopener noreferrer">${escapeHtml(PROJECT_BRAND_NAME)}${pluginVersion ? ` v${escapeHtml(pluginVersion)}` : ''}</a>
+          <span class="ag-exp-footer-dot">·</span>
+          <span>${selectedTurns.length} / ${parsed.totalTurns} 轮对话</span>
+          <span class="ag-exp-footer-dot">·</span>
+          <span>${escapeHtml(exportedAt)}</span>
+        </div>
+      </footer>`
+    : '';
+
+  const htmlAttrs = printMode ? ' lang="zh-CN" data-theme="light" data-print-mode="true"' : ' lang="zh-CN"';
+  const bodyFontSizeCss = printMode ? `${fontSizePt}pt` : `${Math.round(fontSizePt * 1.333 * 10) / 10}px`;
+
   return `<!DOCTYPE html>
-<html lang="zh-CN">
+<html${htmlAttrs}>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>${escapeHtml(titleText)}</title>
 <style>
+  @page {
+    size: A4;
+    margin: 15mm 14mm 17mm 14mm;
+  }
   :root {
+    --accent: ${accentColor};
+    --accent-soft: color-mix(in srgb, var(--accent) 9%, transparent);
+    --accent-border: color-mix(in srgb, var(--accent) 26%, transparent);
     --bg: #ffffff;
     --surface: #f7f8fa;
     --card: #ffffff;
-    --border: rgba(15, 23, 42, 0.11);
+    --border: rgba(15, 23, 42, 0.10);
     --text: #18181b;
     --muted: #64748b;
-    --user-bg: #f1f5f9;
-    --code-bg: #f4f4f6;
+    --user-bg: color-mix(in srgb, var(--accent) 5%, #f8fafc);
+    --code-bg: #f4f5f7;
     --code-text: #1e293b;
-    --link: #2563eb;
-    --file-bg: rgba(37, 99, 235, 0.08);
-    --file-border: rgba(37, 99, 235, 0.22);
+    --link: var(--accent);
+    --file-bg: color-mix(in srgb, var(--accent) 8%, transparent);
+    --file-border: color-mix(in srgb, var(--accent) 24%, transparent);
     --fold-bg: #f8fafc;
-    --accent: #2563eb;
+    --guide-line: color-mix(in srgb, var(--accent) 28%, rgba(15, 23, 42, 0.14));
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       --bg: #111215;
       --surface: #181a1f;
       --card: #1b1d23;
-      --border: rgba(255, 255, 255, 0.1);
+      --border: rgba(255, 255, 255, 0.10);
       --text: #eceef2;
       --muted: #94a3b8;
-      --user-bg: #222631;
+      --user-bg: color-mix(in srgb, var(--accent) 10%, #1d2028);
       --code-bg: #12141a;
       --code-text: #e2e8f0;
-      --link: #60a5fa;
-      --file-bg: rgba(96, 165, 250, 0.12);
-      --file-border: rgba(96, 165, 250, 0.28);
+      --link: color-mix(in srgb, var(--accent) 72%, #ffffff);
+      --file-bg: color-mix(in srgb, var(--accent) 14%, transparent);
+      --file-border: color-mix(in srgb, var(--accent) 32%, transparent);
       --fold-bg: #16181e;
-      --accent: #60a5fa;
+      --guide-line: color-mix(in srgb, var(--accent) 34%, rgba(255, 255, 255, 0.14));
     }
   }
   :root[data-theme="dark"] {
     --bg: #111215;
     --surface: #181a1f;
     --card: #1b1d23;
-    --border: rgba(255, 255, 255, 0.1);
+    --border: rgba(255, 255, 255, 0.10);
     --text: #eceef2;
     --muted: #94a3b8;
-    --user-bg: #222631;
+    --user-bg: color-mix(in srgb, var(--accent) 10%, #1d2028);
     --code-bg: #12141a;
     --code-text: #e2e8f0;
-    --link: #60a5fa;
-    --file-bg: rgba(96, 165, 250, 0.12);
-    --file-border: rgba(96, 165, 250, 0.28);
+    --link: color-mix(in srgb, var(--accent) 72%, #ffffff);
+    --file-bg: color-mix(in srgb, var(--accent) 14%, transparent);
+    --file-border: color-mix(in srgb, var(--accent) 32%, transparent);
     --fold-bg: #16181e;
-    --accent: #60a5fa;
+    --guide-line: color-mix(in srgb, var(--accent) 34%, rgba(255, 255, 255, 0.14));
   }
   * { box-sizing: border-box; }
+  html, body {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
   body {
     margin: 0;
     background: var(--bg);
     color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
-    line-height: 1.65;
+    font-size: ${bodyFontSizeCss};
+    line-height: 1.68;
     -webkit-font-smoothing: antialiased;
   }
-  .ag-exp-page { max-width: 920px; margin: 0 auto; padding: 28px 20px 64px; }
+  .ag-exp-page { max-width: 880px; margin: 0 auto; padding: 28px 22px 56px; }
   .ag-exp-top {
+    position: relative;
     display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
-    padding-bottom: 18px; border-bottom: 1px solid var(--border); margin-bottom: 24px;
+    padding: 18px 20px 18px 22px;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 14px;
+    background: var(--surface);
+    margin-bottom: 22px;
   }
-  .ag-exp-title { margin: 0 0 8px; font-size: 22px; line-height: 1.3; font-weight: 700; }
-  .ag-exp-meta { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 12.5px; color: var(--muted); }
-  .ag-exp-meta code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+  .ag-exp-top-main { min-width: 0; flex: 1 1 auto; }
+  .ag-exp-top-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex-shrink: 0; }
+  .ag-exp-title { margin: 0 0 8px; font-size: 1.5em; line-height: 1.3; font-weight: 700; letter-spacing: -0.01em; word-break: break-word; }
+  .ag-exp-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.84em; color: var(--muted); }
+  .ag-exp-meta code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.94em; }
+  .ag-exp-brand-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 10px; border-radius: 999px;
+    border: 1px solid var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--link);
+    font-size: 11.5px; font-weight: 600; text-decoration: none; white-space: nowrap;
+  }
+  .ag-exp-brand-ico { width: 13px; height: 13px; flex-shrink: 0; }
+  .ag-exp-brand-ver { opacity: 0.78; font-weight: 500; font-size: 10.5px; }
   .ag-exp-theme-btn {
-    border: 1px solid var(--border); background: var(--surface); color: var(--text);
-    border-radius: 8px; padding: 6px 12px; font-size: 12.5px; cursor: pointer; flex-shrink: 0;
+    border: 1px solid var(--border); background: var(--card); color: var(--text);
+    border-radius: 8px; padding: 5px 11px; font-size: 12px; cursor: pointer; flex-shrink: 0;
   }
   .ag-exp-turn {
     background: var(--card); border: 1px solid var(--border); border-radius: 14px;
-    padding: 18px 20px; margin-bottom: 18px;
+    padding: 16px 20px; margin-bottom: 16px;
   }
   .ag-exp-turn-hdr {
     display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
     padding-bottom: 10px; margin-bottom: 14px; border-bottom: 1px solid var(--border);
-    font-size: 12px; color: var(--muted);
+    font-size: 0.84em; color: var(--muted);
+    break-after: avoid; page-break-after: avoid;
   }
-  .ag-exp-turn-num { font-weight: 600; color: var(--text); }
+  .ag-exp-turn-num { font-weight: 700; color: var(--text); }
   .ag-exp-turn-model {
-    margin-left: auto; padding: 2px 8px; border-radius: 999px;
-    background: var(--surface); border: 1px solid var(--border);
+    margin-left: auto; padding: 2px 9px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--border); font-size: 0.92em;
   }
   .ag-exp-msg { margin-bottom: 14px; }
   .ag-exp-msg:last-child { margin-bottom: 0; }
   .ag-exp-msg.is-user {
-    background: var(--user-bg); border-radius: 10px; padding: 12px 14px;
+    background: var(--user-bg);
+    border: 1px solid var(--accent-border);
+    border-left: 3px solid var(--accent);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .ag-exp-msg.is-assistant .ag-exp-body {
+    border-left: 2px solid var(--guide-line);
+    padding-left: 14px;
   }
   .ag-exp-role {
-    font-size: 11.5px; font-weight: 600; letter-spacing: 0.03em; color: var(--muted);
-    margin-bottom: 6px; text-transform: uppercase;
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 0.8em; font-weight: 700; letter-spacing: 0.02em; color: var(--muted);
+    margin-bottom: 7px;
+    break-after: avoid; page-break-after: avoid;
   }
+  .ag-exp-role-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--muted); display: inline-block;
+  }
+  .ag-exp-role.is-user { color: var(--link); }
+  .ag-exp-role.is-user .ag-exp-role-dot { background: var(--accent); }
+  .ag-exp-role.is-assistant .ag-exp-role-dot { background: color-mix(in srgb, var(--accent) 55%, var(--muted)); }
   .ag-exp-p { margin: 0 0 10px; overflow-wrap: anywhere; }
   .ag-exp-p:last-child { margin-bottom: 0; }
-  .ag-exp-h { margin: 16px 0 8px; line-height: 1.35; }
-  .ag-exp-h1 { font-size: 20px; } .ag-exp-h2 { font-size: 17px; } .ag-exp-h3 { font-size: 15px; }
+  .ag-exp-h { margin: 15px 0 8px; line-height: 1.35; break-after: avoid; page-break-after: avoid; }
+  .ag-exp-h1 { font-size: 1.32em; } .ag-exp-h2 { font-size: 1.16em; } .ag-exp-h3 { font-size: 1.04em; }
   .ag-exp-list { margin: 6px 0 12px; padding-left: 22px; }
   .ag-exp-list li { margin: 4px 0; overflow-wrap: anywhere; }
   .ag-exp-quote {
@@ -1074,62 +1198,90 @@ function renderTranscriptHtml(parsed, options = {}) {
     font-size: 0.88em; padding: 1px 5px; border-radius: 5px;
     background: var(--code-bg); color: var(--code-text); border: 1px solid var(--border);
   }
-  .ag-exp-code-wrap { margin: 10px 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); background: var(--code-bg); }
+  .ag-exp-code-wrap {
+    margin: 10px 0; border-radius: 10px; overflow: hidden;
+    border: 1px solid var(--border); background: var(--code-bg);
+  }
   .ag-exp-code-lang {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 11px; color: var(--muted); padding: 4px 12px; border-bottom: 1px solid var(--border);
+    font-size: 0.78em; color: var(--muted); padding: 4px 12px; border-bottom: 1px solid var(--border);
+    break-after: avoid; page-break-after: avoid;
   }
-  .ag-exp-pre { margin: 0; padding: 12px 14px; overflow-x: auto; font-size: 12.5px; line-height: 1.55; }
-  .ag-exp-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--code-text); white-space: pre; }
+  .ag-exp-pre { margin: 0; padding: 11px 13px; overflow-x: auto; font-size: 0.86em; line-height: 1.55; }
+  .ag-exp-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--code-text); white-space: pre-wrap; word-break: break-word; }
   .ag-exp-link { color: var(--link); text-decoration: underline; text-underline-offset: 2px; word-break: break-all; }
   .ag-exp-file-ref { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 5px; }
   .ag-exp-file-hint {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 11px; color: var(--muted); background: var(--file-bg); border: 1px solid var(--file-border);
+    font-size: 0.78em; color: var(--muted); background: var(--file-bg); border: 1px solid var(--file-border);
     border-radius: 5px; padding: 0 5px; word-break: break-all;
   }
-  .ag-exp-attachments { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .ag-exp-attachments { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; break-inside: avoid; }
   .ag-exp-att-item {
     display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-    font-size: 12px; padding: 6px 10px; border-radius: 8px; background: var(--card); border: 1px solid var(--border);
+    font-size: 0.84em; padding: 6px 10px; border-radius: 8px; background: var(--card); border: 1px solid var(--border);
   }
   .ag-exp-att-tag {
-    font-size: 11px; padding: 1px 6px; border-radius: 999px; background: var(--file-bg); color: var(--link); font-weight: 600;
+    font-size: 0.86em; padding: 1px 6px; border-radius: 999px; background: var(--file-bg); color: var(--link); font-weight: 600;
   }
   .ag-exp-att-path { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); word-break: break-all; }
   .ag-exp-fold {
     margin: 10px 0 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--fold-bg);
   }
   .ag-exp-fold > summary {
-    cursor: pointer; padding: 8px 12px; font-size: 12.5px; font-weight: 600; color: var(--muted); user-select: none;
+    cursor: pointer; padding: 8px 12px; font-size: 0.86em; font-weight: 600; color: var(--muted); user-select: none;
+    break-after: avoid; page-break-after: avoid;
   }
-  .ag-exp-fold-body { padding: 8px 14px 12px; border-top: 1px solid var(--border); font-size: 13px; }
+  .ag-exp-fold-body { padding: 8px 14px 12px; border-top: 1px solid var(--border); font-size: 0.92em; }
   .ag-exp-tool-item { margin-bottom: 10px; }
   .ag-exp-tool-item:last-child { margin-bottom: 0; }
-  .ag-exp-tool-name { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
-  .ag-exp-table-wrap { overflow-x: auto; margin: 10px 0; }
-  .ag-exp-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  .ag-exp-tool-name { font-size: 0.86em; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+  .ag-exp-table-wrap { overflow-x: auto; margin: 10px 0; break-inside: avoid; }
+  .ag-exp-table { border-collapse: collapse; width: 100%; font-size: 0.9em; }
   .ag-exp-table th, .ag-exp-table td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
   .ag-exp-table th { background: var(--surface); font-weight: 600; }
-  .ag-exp-err { margin: 0; padding: 10px 12px; border-radius: 8px; background: rgba(239, 68, 68, 0.1); color: #ef4444; overflow-x: auto; font-size: 12px; }
+  .ag-exp-err { margin: 0; padding: 10px 12px; border-radius: 8px; background: rgba(239, 68, 68, 0.1); color: #ef4444; overflow-x: auto; font-size: 0.86em; }
+  .ag-exp-footer {
+    margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--border);
+    text-align: center; font-size: 0.8em; color: var(--muted);
+    break-inside: avoid; page-break-inside: avoid;
+  }
+  .ag-exp-footer-line { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
+  .ag-exp-footer-dot { opacity: 0.55; }
+  :root[data-print-mode="true"] .ag-exp-page { max-width: none; padding: 0; }
+  :root[data-print-mode="true"] .ag-exp-theme-btn { display: none !important; }
+  :root[data-print-mode="true"] .ag-exp-turn { border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+  @media print {
+    body { background: #ffffff !important; color: #18181b !important; }
+    .ag-exp-page { max-width: none; padding: 0; }
+    .ag-exp-theme-btn { display: none !important; }
+    .ag-exp-top { break-inside: avoid; page-break-inside: avoid; }
+    .ag-exp-msg.is-user { break-inside: avoid; page-break-inside: avoid; }
+    .ag-exp-pre { overflow-x: visible; }
+    .ag-exp-code { white-space: pre-wrap; word-break: break-word; }
+  }
 </style>
 </head>
 <body>
   <main class="ag-exp-page">
     <header class="ag-exp-top">
-      <div>
+      <div class="ag-exp-top-main">
         <h1 class="ag-exp-title">${escapeHtml(titleText)}</h1>
         <div class="ag-exp-meta">
-          ${conversationId ? `<span>会话 ID: <code>${escapeHtml(conversationId)}</code></span>` : ''}
+          ${shortCid ? `<span>会话 ID: <code title="${escapeHtml(conversationId)}">${escapeHtml(shortCid)}</code></span>` : ''}
           <span>导出时间: ${escapeHtml(exportedAt)}</span>
           <span>轮次范围: 第 1 – ${selectedTurns.length} 轮 / 共 ${parsed.totalTurns} 轮</span>
         </div>
       </div>
-      <button type="button" class="ag-exp-theme-btn" id="ag-exp-theme-toggle">切换深浅主题</button>
+      <div class="ag-exp-top-actions">
+        ${brandBadgeHtml}
+        ${printMode ? '' : '<button type="button" class="ag-exp-theme-btn" id="ag-exp-theme-toggle">切换深浅主题</button>'}
+      </div>
     </header>
     ${turnBlocks.join('\n')}
+    ${brandFooterHtml}
   </main>
-  <script>
+  ${printMode ? '' : `<script>
     (function () {
       var btn = document.getElementById('ag-exp-theme-toggle');
       if (!btn) return;
@@ -1144,7 +1296,7 @@ function renderTranscriptHtml(parsed, options = {}) {
         }
       });
     })();
-  </script>
+  </script>`}
 </body>
 </html>
 `;
@@ -1164,6 +1316,7 @@ async function getSessionExportMetaAsync(conversationId, options = {}) {
   }
   const parsed = await parseTranscriptForExportAsync(located.transcriptPath, options);
   const title = parsed.title;
+  const nowDate = new Date();
   return {
     ok: true,
     conversationId: cid,
@@ -1171,13 +1324,14 @@ async function getSessionExportMetaAsync(conversationId, options = {}) {
     totalTurns: parsed.totalTurns,
     totalSteps: parsed.totalSteps,
     transcriptPath: located.transcriptPath,
-    defaultMarkdownFilename: sanitizeExportFilename(title, new Date(), 'md'),
-    defaultHtmlFilename: sanitizeExportFilename(title, new Date(), 'html')
+    defaultMarkdownFilename: sanitizeExportFilename(title, nowDate, 'md'),
+    defaultHtmlFilename: sanitizeExportFilename(title, nowDate, 'html'),
+    defaultPdfFilename: sanitizeExportFilename(title, nowDate, 'pdf')
   };
 }
 
 /**
- * 异步导出指定会话为 Markdown 或单文件 HTML，可选通过保存对话框或指定路径写入磁盘。
+ * 异步导出指定会话为 Markdown、单文件 HTML 或 PDF，可选通过保存对话框或指定路径写入磁盘。
  */
 async function exportSessionTranscriptAsync(payload = {}, options = {}) {
   const startedAt = Date.now();
@@ -1190,7 +1344,7 @@ async function exportSessionTranscriptAsync(payload = {}, options = {}) {
     return { ok: false, error: '未找到该会话的本地原始记录 transcript.jsonl', code: 'TRANSCRIPT_NOT_FOUND' };
   }
 
-  const format = String(payload.format || 'md').trim().toLowerCase() === 'html' ? 'html' : 'md';
+  const format = normalizeExportFormat(payload.format);
   const parsed = await parseTranscriptForExportAsync(located.transcriptPath, {
     ...options,
     sessionTitle: payload.sessionTitle || options.sessionTitle
@@ -1205,15 +1359,109 @@ async function exportSessionTranscriptAsync(payload = {}, options = {}) {
     includeAssistant: payload.includeAssistant !== false,
     includeThinking: payload.includeThinking === true,
     includeTools: payload.includeTools === true,
+    includeBranding: payload.includeBranding !== false,
+    accentColor: payload.accentColor || options.accentColor || DEFAULT_EXPORT_ACCENT,
+    userLabel: payload.userLabel || '',
+    assistantLabel: payload.assistantLabel || '',
+    fontSizePt: payload.fontSizePt,
+    pluginVersion: payload.pluginVersion || options.pluginVersion || CACHED_PROJECT_VERSION,
     maxTurn: payload.maxTurn ? Number(payload.maxTurn) : null,
     exportedAt: payload.exportedAt || new Date().toISOString()
   };
 
+  const suggestedFilename = sanitizeExportFilename(parsed.title, new Date(), format);
+  const exportedTurns = sliceTurnsByRange(parsed.turns, renderOpts.maxTurn).length;
+
+  // PDF 专用分支：支持主进程 Electron 离屏 printToPDF 落盘，以及免改盘 live-host 返回打印版 HTML
+  if (format === 'pdf') {
+    const printHtml = renderTranscriptHtml(parsed, { ...renderOpts, printMode: true });
+    let savedPath = '';
+    let canceled = false;
+
+    if (typeof options.renderPdfBuffer === 'function') {
+      let targetPath = '';
+      if (typeof options.showSaveDialog === 'function') {
+        const defaultDir = options.defaultDir || path.join(os.homedir(), 'Downloads');
+        const dialogRes = await options.showSaveDialog({
+          defaultPath: path.join(defaultDir, suggestedFilename),
+          suggestedFilename,
+          format: 'pdf'
+        });
+        if (dialogRes?.canceled || !dialogRes?.filePath) {
+          canceled = true;
+        } else {
+          targetPath = path.resolve(String(dialogRes.filePath));
+        }
+      } else if (typeof payload.outputPath === 'string' && payload.outputPath.trim()) {
+        targetPath = path.resolve(payload.outputPath.trim());
+      }
+
+      if (canceled) {
+        return {
+          ok: true,
+          canceled: true,
+          conversationId: cid,
+          format: 'pdf',
+          suggestedFilename,
+          totalTurns: parsed.totalTurns,
+          exportedTurns,
+          durationMs: Date.now() - startedAt
+        };
+      }
+
+      const pdfBuffer = await options.renderPdfBuffer({
+        html: printHtml,
+        title: parsed.title,
+        suggestedFilename,
+        pageSize: 'A4'
+      });
+      if (!pdfBuffer || !Buffer.isBuffer(pdfBuffer) || pdfBuffer.length === 0) {
+        return { ok: false, error: 'PDF 渲染输出为空', code: 'PDF_RENDER_EMPTY' };
+      }
+      if (targetPath) {
+        savedPath = targetPath;
+        await fsp.mkdir(path.dirname(savedPath), { recursive: true });
+        await fsp.writeFile(savedPath, pdfBuffer);
+      }
+      return {
+        ok: true,
+        canceled: false,
+        conversationId: cid,
+        title: parsed.title,
+        format: 'pdf',
+        pdfMode: 'native-pdf',
+        suggestedFilename,
+        savedPath: savedPath || null,
+        byteLength: pdfBuffer.length,
+        totalTurns: parsed.totalTurns,
+        exportedTurns,
+        durationMs: Date.now() - startedAt,
+        ...((!savedPath || payload.returnContent === true) ? { pdfBase64: pdfBuffer.toString('base64') } : {})
+      };
+    }
+
+    // 无主进程离屏 PDF 渲染能力时（如免改盘 live-host），返回完整打印出版 HTML 供客户端一键调用系统打印保存 PDF
+    return {
+      ok: true,
+      canceled: false,
+      conversationId: cid,
+      title: parsed.title,
+      format: 'pdf',
+      pdfMode: 'print-html',
+      suggestedFilename,
+      savedPath: null,
+      byteLength: Buffer.byteLength(printHtml, 'utf8'),
+      totalTurns: parsed.totalTurns,
+      exportedTurns,
+      durationMs: Date.now() - startedAt,
+      printHtml,
+      content: printHtml
+    };
+  }
+
   const content = format === 'html'
     ? renderTranscriptHtml(parsed, renderOpts)
     : renderTranscriptMarkdown(parsed, renderOpts);
-  const suggestedFilename = sanitizeExportFilename(parsed.title, new Date(), format);
-  const exportedTurns = sliceTurnsByRange(parsed.turns, renderOpts.maxTurn).length;
 
   let savedPath = '';
   let canceled = false;
@@ -1270,7 +1518,12 @@ async function exportSessionTranscriptAsync(payload = {}, options = {}) {
 }
 
 module.exports = {
+  PROJECT_BRAND_NAME,
+  PROJECT_BRAND_URL,
   isValidConversationId,
+  normalizeExportFormat,
+  normalizeExportAccentColor,
+  normalizeExportFontSizePt,
   resolveDefaultAppDataDirs,
   findTranscriptPath,
   sanitizeExportFilename,

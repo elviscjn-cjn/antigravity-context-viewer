@@ -59,8 +59,8 @@
    * 仅把绝对定位基准交给 syncAlignedInlineGhostGeometry 精确计算。
    */
   const ALIGNED_GHOST_CSS = `
-    .ag-np-inline-host {
-      position: relative !important;
+    .ag-np-inline-host.ag-np-inline-host-relative {
+      position: relative;
     }
     .ag-np-inline-host.ag-np-has-suggestion [class*="placeholder" i]:not(.ag-np-ghost):not(.ag-np-ghost-text),
     .ag-np-inline-host.ag-np-has-suggestion [data-placeholder]:not(.ag-np-ghost)::before,

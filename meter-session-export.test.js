@@ -26,6 +26,7 @@ test('1. 文件名清洗符合跨平台规则并生成标准日期后缀', () =>
     '修复 -超链接-导出-测试-2026-12-05.md'
   );
   assert.equal(sanitizeExportFilename('CON', fixedDate, 'html'), 'antigravity-session-2026-12-05.html');
+  assert.equal(sanitizeExportFilename('测试 PDF 导出', fixedDate, 'pdf'), '测试 PDF 导出-2026-12-05.pdf');
   assert.equal(sanitizeExportFilename('   ', fixedDate, 'md'), 'antigravity-session-2026-12-05.md');
 });
 
@@ -202,4 +203,271 @@ test('5. 渲染层 AGSessionExport 支持弹窗配置与幂等 dispose', () => {
       assert.equal(/[()（）]/.test(v), false, `session-export ${lang}.${k} 不得包含括号: ${v}`);
     }
   }
+});
+
+test('6. PDF 导出全链路：支持内置精美模板、品牌落款开关、强调色同步、Electron 原生落盘与免改盘 print-html 兜底', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-export-pdf-test-'));
+  try {
+    const cid = 'test-pdf-session-2002';
+    const logsDir = path.join(tmpDir, 'brain', cid, '.system_generated', 'logs');
+    fs.mkdirSync(logsDir, { recursive: true });
+    const steps = [
+      { step_index: 1, type: 'USER_INPUT', created_at: '2026-12-06T08:00:00.000Z', content: '<USER_REQUEST>\n整理一份分享文档\n</USER_REQUEST>' },
+      { step_index: 2, type: 'PLANNER_RESPONSE', created_at: '2026-12-06T08:00:05.000Z', model: 'gemini-4-neon', thinking: 'PDF 思考内容', content: '这是支持 **PDF** 排版模板的回答，参考 https://example.com/pdf .' }
+    ];
+    fs.writeFileSync(path.join(logsDir, 'transcript.jsonl'), steps.map((s) => JSON.stringify(s)).join('\n') + '\n', 'utf8');
+
+    const meta = await getSessionExportMetaAsync(cid, { appDataDir: tmpDir });
+    assert.equal(meta.ok, true);
+    assert.ok(meta.defaultPdfFilename.endsWith('.pdf'));
+
+    // 1. Electron 原生离屏 renderPdfBuffer 模式：保存成功落盘真实 PDF 字节并传递品牌与强调色
+    let capturedHtml = '';
+    const outPdfPath = path.join(tmpDir, 'share-out.pdf');
+    const pdfRes = await exportSessionTranscriptAsync(
+      {
+        conversationId: cid,
+        format: 'pdf',
+        includeThinking: true,
+        includeBranding: true,
+        accentColor: '#ec4899',
+        userLabel: 'Elvis',
+        assistantLabel: 'Antigravity AI',
+        fontSizePt: 12,
+        outputPath: outPdfPath
+      },
+      {
+        appDataDir: tmpDir,
+        renderPdfBuffer: async ({ html }) => {
+          capturedHtml = html;
+          return Buffer.from('%PDF-1.4\n%fake-pdf-bytes\n', 'utf8');
+        }
+      }
+    );
+    assert.equal(pdfRes.ok, true);
+    assert.equal(pdfRes.format, 'pdf');
+    assert.equal(pdfRes.pdfMode, 'native-pdf');
+    assert.equal(pdfRes.savedPath, outPdfPath);
+    assert.equal(fs.existsSync(outPdfPath), true);
+    assert.ok(fs.readFileSync(outPdfPath, 'utf8').startsWith('%PDF-1.4'));
+    assert.ok(capturedHtml.includes('--accent: #ec4899;'), 'PDF 模板必须同步宿主强调色');
+    assert.ok(capturedHtml.includes('Antigravity Context Viewer'), '开启品牌模板时必须展示插件标识与落款');
+    assert.ok(capturedHtml.includes('data-print-mode="true"'));
+    assert.ok(capturedHtml.includes('font-size: 12pt;'));
+    assert.ok(capturedHtml.includes('>Elvis</div>'));
+    assert.ok(capturedHtml.includes('>Antigravity AI</div>'));
+    assert.ok(capturedHtml.includes('<details class="ag-exp-fold is-thinking" open>'), 'PDF 打印模式应自动展开勾选的思考过程');
+
+    // 2. 用户取消保存对话框时，绝不触发耗时的 renderPdfBuffer
+    let renderInvokedOnCancel = false;
+    const cancelPdfRes = await exportSessionTranscriptAsync(
+      { conversationId: cid, format: 'pdf' },
+      {
+        appDataDir: tmpDir,
+        showSaveDialog: async () => ({ canceled: true }),
+        renderPdfBuffer: async () => { renderInvokedOnCancel = true; return Buffer.from('%PDF-1.4'); }
+      }
+    );
+    assert.equal(cancelPdfRes.ok, true);
+    assert.equal(cancelPdfRes.canceled, true);
+    assert.equal(renderInvokedOnCancel, false);
+
+    // 3. 免改盘 live-host 模式（无 renderPdfBuffer）返回 print-html 且可关闭品牌模板落款
+    const printFallbackRes = await exportSessionTranscriptAsync(
+      { conversationId: cid, format: 'pdf', includeBranding: false },
+      { appDataDir: tmpDir }
+    );
+    assert.equal(printFallbackRes.ok, true);
+    assert.equal(printFallbackRes.pdfMode, 'print-html');
+    assert.ok(printFallbackRes.printHtml.includes('@page'));
+    assert.equal(printFallbackRes.printHtml.includes('Antigravity Context Viewer'), false, '关闭模板落款开关时不应输出插件标识');
+
+    // 4. Markdown 同样尊重 includeBranding 开关
+    const mdBranded = await exportSessionTranscriptAsync({ conversationId: cid, format: 'md', includeBranding: true }, { appDataDir: tmpDir });
+    const mdClean = await exportSessionTranscriptAsync({ conversationId: cid, format: 'md', includeBranding: false }, { appDataDir: tmpDir });
+    assert.ok(mdBranded.content.includes('Antigravity Context Viewer'));
+    assert.equal(mdClean.content.includes('Antigravity Context Viewer'), false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('7. 原生分享入口与弹窗交互：顶栏/每轮按钮挂载、强调色跟随、三格式建议与幂等清理', () => {
+  const mod = require('./src/renderer/session-export.js');
+  const makeNode = (tag) => {
+    const attrs = new Map();
+    const listeners = new Map();
+    const classes = new Set();
+    const styleProps = new Map();
+    const el = {
+      tagName: String(tag || 'DIV').toUpperCase(),
+      id: '',
+      children: [],
+      parentElement: null,
+      isConnected: true,
+      hidden: false,
+      disabled: false,
+      checked: false,
+      value: '',
+      _text: '',
+      _innerHTML: '',
+      style: {
+        setProperty: (k, v) => styleProps.set(k, String(v)),
+        getPropertyValue: (k) => styleProps.get(k) || ''
+      },
+      classList: {
+        add: (...cs) => cs.forEach((c) => classes.add(c)),
+        remove: (...cs) => cs.forEach((c) => classes.delete(c)),
+        toggle: (c, force) => { if (force === undefined ? !classes.has(c) : force) classes.add(c); else classes.delete(c); },
+        contains: (c) => classes.has(c)
+      },
+      get className() { return Array.from(classes).join(' '); },
+      set className(v) { classes.clear(); String(v || '').split(/\s+/).filter(Boolean).forEach((c) => classes.add(c)); },
+      get textContent() { return el._text; },
+      set textContent(v) { el._text = String(v ?? ''); },
+      get innerHTML() { return el._innerHTML; },
+      set innerHTML(v) { el._innerHTML = String(v ?? ''); },
+      setAttribute: (k, v) => { attrs.set(k, String(v)); if (k === 'id') el.id = String(v); },
+      getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : (k === 'id' ? el.id : null)),
+      removeAttribute: (k) => attrs.delete(k),
+      appendChild: (ch) => {
+        if (ch.parentElement) ch.parentElement.children = ch.parentElement.children.filter((x) => x !== ch);
+        ch.parentElement = el;
+        el.children.push(ch);
+        return ch;
+      },
+      insertBefore: (ch, ref) => {
+        if (ch.parentElement) ch.parentElement.children = ch.parentElement.children.filter((x) => x !== ch);
+        ch.parentElement = el;
+        const idx = el.children.indexOf(ref);
+        if (idx >= 0) el.children.splice(idx, 0, ch);
+        else el.children.push(ch);
+        return ch;
+      },
+      remove: () => {
+        if (el.parentElement) {
+          el.parentElement.children = el.parentElement.children.filter((x) => x !== el);
+          el.parentElement = null;
+        }
+        el.isConnected = false;
+      },
+      contains: (other) => {
+        let cur = other;
+        while (cur) { if (cur === el) return true; cur = cur.parentElement; }
+        return false;
+      },
+      get nextElementSibling() {
+        if (!el.parentElement) return null;
+        const idx = el.parentElement.children.indexOf(el);
+        return idx >= 0 ? (el.parentElement.children[idx + 1] || null) : null;
+      },
+      get firstElementChild() { return el.children[0] || null; },
+      get lastElementChild() { return el.children[el.children.length - 1] || null; },
+      addEventListener: (t, fn) => { if (!listeners.has(t)) listeners.set(t, []); listeners.get(t).push(fn); },
+      removeEventListener: (t, fn) => { if (listeners.has(t)) listeners.set(t, listeners.get(t).filter((x) => x !== fn)); },
+      click: () => { for (const fn of (listeners.get('click') || [])) fn({ target: el, preventDefault() {}, stopPropagation() {} }); },
+      closest: (sel) => {
+        let cur = el;
+        while (cur) {
+          if (sel.includes('data-ag-turn-share-btn') && cur.getAttribute('data-ag-turn-share-btn') === 'true') return cur;
+          cur = cur.parentElement;
+        }
+        return null;
+      },
+      querySelector: (sel) => el.querySelectorAll(sel)[0] || null,
+      querySelectorAll: (sel) => {
+        const out = [];
+        const walk = (node) => {
+          for (const ch of node.children) {
+            const m = (
+              (sel.includes('titlebar-more-actions') && ch.getAttribute('data-testid') === 'titlebar-more-actions')
+              || (sel.includes('cascade-system-message-toolbar') && ch.getAttribute('data-testid') === 'cascade-system-message-toolbar')
+              || (sel.includes('data-ag-turn-share-btn') && ch.getAttribute('data-ag-turn-share-btn') === 'true')
+              || (sel.includes('.ag-topbar-share-label') && ch.classList.contains('ag-topbar-share-label'))
+            );
+            if (m) out.push(ch);
+            walk(ch);
+          }
+        };
+        walk(el);
+        return out;
+      },
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 1080, height: 36, right: 1080, bottom: 36 })
+    };
+    return el;
+  };
+
+  const head = makeNode('head');
+  const body = makeNode('body');
+  const header = makeNode('div');
+  const rightGroup = makeNode('div');
+  const moreBtn = makeNode('button');
+  moreBtn.setAttribute('data-testid', 'titlebar-more-actions');
+  rightGroup.appendChild(moreBtn);
+  header.appendChild(rightGroup);
+  body.appendChild(header);
+
+  const tb1 = makeNode('div');
+  tb1.setAttribute('data-testid', 'cascade-system-message-toolbar');
+  const tb2 = makeNode('div');
+  tb2.setAttribute('data-testid', 'cascade-system-message-toolbar');
+  body.appendChild(tb1);
+  body.appendChild(tb2);
+
+  const doc = {
+    head,
+    body,
+    documentElement: makeNode('html'),
+    createElement: makeNode,
+    getElementById: (id) => {
+      const find = (n) => {
+        if (n.id === id) return n;
+        for (const ch of n.children) { const r = find(ch); if (r) return r; }
+        return null;
+      };
+      return find(head) || find(body);
+    },
+    querySelector: (sel) => body.querySelector(sel),
+    querySelectorAll: (sel) => body.querySelectorAll(sel),
+    addEventListener: () => {},
+    removeEventListener: () => {}
+  };
+
+  let convActive = true;
+  const ctrl = mod.createSessionExportController({
+    document: doc,
+    window: { getComputedStyle: () => ({ getPropertyValue: () => '' }) },
+    lang: 'zh-CN',
+    getAccentColor: () => ({ accent: '#8b5cf6', accentFg: '#ffffff' }),
+    getHeaderElement: () => header,
+    isConversationActive: () => convActive,
+    getActiveSessionId: () => 'conv-share-demo'
+  });
+
+  ctrl.start();
+  const fastSkipped = ctrl.syncShareEntrypoints();
+  assert.equal(fastSkipped.topbarMounted, true);
+  assert.equal(fastSkipped.skipped, true, '会话与锚点未变时应走零回流快速路径');
+  const mounted = ctrl.syncShareEntrypoints({ force: true });
+  assert.equal(mounted.topbarMounted, true, '活动会话顶栏必须挂载原生分享按钮');
+  assert.equal(mounted.turnButtonsMounted, 2, '每轮助手回复工具栏应挂载轻量分享入口');
+
+  const shareBtn = ctrl.getTopbarShareButton();
+  assert.equal(shareBtn.nextElementSibling, moreBtn, '顶栏分享按钮应紧贴原生 ⋮ 按钮左侧');
+  assert.equal(shareBtn.getAttribute('data-ag-ws-owned'), 'true');
+
+  // 切回首页/非活动会话时应立即自动隐藏并清理入口，绝不残留
+  convActive = false;
+  const hiddenRes = ctrl.syncShareEntrypoints();
+  assert.equal(hiddenRes.topbarMounted, false);
+  assert.equal(hiddenRes.turnButtonsMounted, 0);
+  assert.equal(doc.getElementById('ag-topbar-share-btn'), null);
+
+  // 强调色解析兜底验证
+  const pal = mod.resolveHostAccentPalette(doc, {}, () => '#facc15');
+  assert.equal(pal.accent, '#facc15');
+  assert.equal(pal.accentFg, '#111827', '亮色强调色应自动计算深色高对比度前景文字');
+
+  ctrl.dispose();
+  assert.equal(doc.getElementById('ag-session-share-host-styles'), null);
 });

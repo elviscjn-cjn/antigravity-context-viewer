@@ -1148,8 +1148,10 @@ html.ag-dynbg-active [data-ag-dynbg-surface="true"] div.pointer-events-none[styl
   opacity: 0 !important;
 }
 html.ag-dynbg-active [data-ag-dynbg-stage-content="true"] {
-  position: relative;
   z-index: 1;
+}
+html.ag-dynbg-active [data-ag-dynbg-stage-static="true"] {
+  position: relative;
 }
 /* 全窗口沉浸模式：在允许的思考/持续期间启用整窗通透液态毛玻璃，同时保障文字与控件清晰度并支持平滑退场 */
 [data-ag-dynbg-chrome="sidebar"],
@@ -2128,6 +2130,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         try {
           el?.removeAttribute?.('data-ag-dynbg-surface');
           el?.removeAttribute?.('data-ag-dynbg-stage-content');
+          el?.removeAttribute?.('data-ag-dynbg-stage-static');
         } catch { }
       }
       markedSurfaceEls = [];
@@ -2734,7 +2737,10 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           try { el?.removeAttribute?.('data-ag-dynbg-surface'); } catch { }
         }
         if (!nextStageContent.has(el)) {
-          try { el?.removeAttribute?.('data-ag-dynbg-stage-content'); } catch { }
+          try {
+            el?.removeAttribute?.('data-ag-dynbg-stage-content');
+            el?.removeAttribute?.('data-ag-dynbg-stage-static');
+          } catch { }
         }
       }
       for (const el of nextSurfaces) {
@@ -2745,6 +2751,21 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       for (const el of nextStageContent) {
         if (el.getAttribute?.('data-ag-dynbg-stage-content') !== 'true') {
           try { el.setAttribute?.('data-ag-dynbg-stage-content', 'true'); } catch { }
+        }
+        // Issue #207 防护：仅在宿主舞台原本为 static 定位时补 position: relative，绝不覆盖 Tailwind .absolute/.fixed/.sticky 导致底部对话框失锚错位
+        let needsStaticRel = false;
+        try {
+          const posNow = typeof win?.getComputedStyle === 'function' ? String(win.getComputedStyle(el)?.position || '').trim().toLowerCase() : '';
+          needsStaticRel = !posNow || posNow === 'static';
+        } catch {
+          needsStaticRel = false;
+        }
+        if (needsStaticRel) {
+          if (el.getAttribute?.('data-ag-dynbg-stage-static') !== 'true') {
+            try { el.setAttribute?.('data-ag-dynbg-stage-static', 'true'); } catch { }
+          }
+        } else if (el.hasAttribute?.('data-ag-dynbg-stage-static')) {
+          try { el.removeAttribute?.('data-ag-dynbg-stage-static'); } catch { }
         }
       }
       markedSurfaceEls = Array.from(nextSurfaces);

@@ -252,6 +252,7 @@ function createLiteDomEnv() {
     document: doc,
     matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
     getComputedStyle: (node) => ({
+      position: node?.style?.position || 'static',
       display: node?.style?.display || 'block',
       visibility: node?.style?.visibility || 'visible',
       opacity: node?.style?.opacity || '1',
@@ -693,4 +694,62 @@ test('侧栏已置顶仿 Codex 回归：非悬停隐藏图钉，悬停时显示�
   assert.match(css, /\[data-pinned="true"\]:not\(:hover\):not\(:focus-within\)\s+\.agy-row-actions\s*\{[\s\S]*?opacity:\s*0\s*!important/);
   assert.match(css, /\[data-pinned="true"\]:hover\s+\.agy-row-actions[\s\S]*?opacity:\s*1\s*!important/);
   ctrl.dispose();
+});
+
+test('Issue #207 底部对话框防错位防悬浮回归：不覆写宿主非 static 定位、拒绝脱离流锚点、滚动内边距不重复累加', () => {
+  const dynSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/dynamic-bg.js'), 'utf8');
+  const npAlignMod = require('./src/renderer/next-prompt-alignment.js');
+  const npSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/next-prompt.js'), 'utf8');
+  const mainSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/main.js'), 'utf8');
+
+  // 1. dynamic-bg.js 不得对 [data-ag-dynbg-stage-content="true"] 强制 position: relative，仅针对原本为 static 的舞台补位
+  assert.doesNotMatch(
+    dynSrc,
+    /html\.ag-dynbg-active\s+\[data-ag-dynbg-stage-content="true"\]\s*\{\s*position:\s*relative/,
+    'dynamic-bg 不得无条件覆写绝对定位/固定定位舞台的 position'
+  );
+  assert.match(dynSrc, /html\.ag-dynbg-active\s+\[data-ag-dynbg-stage-static="true"\]\s*\{\s*position:\s*relative;/);
+
+  // 2. next-prompt-alignment.js 与 next-prompt.js 不得用 position: relative !important 覆盖宿主定位
+  assert.doesNotMatch(npAlignMod.ALIGNED_GHOST_CSS, /position:\s*relative\s*!important/);
+  assert.doesNotMatch(npSrc, /position:\s*relative\s*!important/);
+
+  // 3. main.js isValidComposerMountHost 拒绝脱离文档流的 absolute/fixed 节点并阻止向上爬入含滚动消息流的容器
+  assert.match(mainSrc, /const COMPOSER_NON_HOST_CONTENT_SELECTOR\s*=.*autoscroll-viewport/);
+  assert.match(mainSrc, /if\s*\(cPos === 'absolute' \|\| cPos === 'fixed'\)\s*\{\s*return false;\s*\}/);
+
+  // 4. main.js applySessionViewsContentInset 记录原始 padding 防止重入叠层 calc，且排除 composer 容器
+  assert.match(mainSrc, /data-om-inset-orig-pt/);
+  assert.match(mainSrc, /k\.closest\?\.\('\.surface-composer, \[data-testid="composer"\], #ag-context-meter'\)/);
+
+  // 5. dynamic-bg 运行时验证：当 stageEl 本身是 position: absolute 时绝不打上 data-ag-dynbg-stage-static，原本为 static 才补位
+  const { doc, win } = createLiteDomEnv();
+  const stage = doc.createElement('div');
+  stage.setAttribute('data-testid', 'conversation-view');
+  stage.style.position = 'absolute';
+  stage.style.backgroundColor = 'rgb(20, 22, 28)';
+  stage.__rect = { left: 260, top: 44, width: 960, height: 760, right: 1220, bottom: 804 };
+  const composer = doc.createElement('div');
+  composer.className = 'surface-composer';
+  composer.__rect = { left: 320, top: 680, width: 840, height: 96, right: 1160, bottom: 776 };
+  stage.appendChild(composer);
+  doc.body.appendChild(stage);
+
+  const bgCtrl = dynamicBgMod.createDynamicBgController({
+    document: doc,
+    window: win,
+    initialConfig: { dynamicBgEnabled: true, dynamicBgScope: 'canvas' },
+    getIsLightTheme: () => false,
+    getMainStageEl: () => stage
+  });
+  bgCtrl.start();
+  bgCtrl.setStateForTest('thinking');
+  assert.equal(stage.getAttribute('data-ag-dynbg-stage-content'), 'true');
+  assert.equal(stage.getAttribute('data-ag-dynbg-stage-static'), null, '本身为 absolute 定位的舞台容器绝不能被强制标记为 static 覆写为 relative');
+
+  stage.style.position = 'static';
+  bgCtrl.syncTargets();
+  assert.equal(stage.getAttribute('data-ag-dynbg-stage-static'), 'true', '原本为 static 定位的舞台容器才应补 position: relative');
+  bgCtrl.dispose();
+  assert.equal(stage.getAttribute('data-ag-dynbg-stage-static'), null, 'dispose 时必须清理 data-ag-dynbg-stage-static');
 });

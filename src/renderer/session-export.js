@@ -1,24 +1,38 @@
 /* global __AG_LOCALIZE_DICT__ */
 /**
- * Antigravity 聊天记录导出前端控制器 (session-export.js)
+ * Antigravity 会话分享与导出前端控制器 (session-export.js)
  *
  * 职责：
- * 1. 提供深浅主题自适应的 Shadow DOM 导出设置弹窗，支持 Markdown 与单文件自包含 HTML 格式。
- * 2. 支持范围选择（全部轮次或截至第 N 轮）与内容勾选项（用户消息、助手回答、思考过程、工具调用与输出）。
- * 3. 异步调用后端从本地 transcript.jsonl 原始源文本导出，优先系统保存对话框，降级支持浏览器原生保存与进度反馈。
- * 4. 暴露幂等 start() / openExportModal() / closeModal() / dispose() 供主渲染层与启停门禁统一管理。
+ * 1. 在活动会话顶部栏原生操作区（紧邻 ⋮ 左侧）与每轮助手回复底部工具栏提供克制原生的「分享 / 导出」入口。
+ * 2. 提供原生质感、深浅自适应且动态跟随宿主强调色 (--ag-host-accent) 的 Shadow DOM 分享导出弹窗。
+ * 3. 支持 PDF 精美排版模板、Markdown 源文本与单文件交互 HTML 三种格式及场景建议，支持角色称呼、字号、
+ *    轮次范围、内容过滤、内置插件模板落款开关与一键复制 Markdown。
+ * 4. 兼容 Electron 改盘模式原生 PDF/文件保存对话框、macOS 免改盘 live-host 系统打印转 PDF 与浏览器下载兜底。
+ * 5. 暴露幂等 start() / syncShareEntrypoints() / openExportModal() / closeModal() / dispose() 统一受启停门禁管理。
  */
 (function (rootScope) {
   'use strict';
 
+  const SHARE_HOST_STYLE_ID = 'ag-session-share-host-styles';
+  const TOPBAR_SHARE_BTN_ID = 'ag-topbar-share-btn';
+  const TURN_SHARE_BTN_ATTR = 'data-ag-turn-share-btn';
+
   const SESSION_EXPORT_I18N = {
     'zh-CN': {
-      modalTitle: '导出会话记录',
+      modalTitle: '分享与导出会话',
+      modalSubtitle: '选择最适合当前场景的分享或归档格式',
       closeAria: '关闭导出窗口',
       sessionLabel: '目标会话',
-      formatLabel: '导出格式',
+      formatLabel: '选择格式与建议',
+      formatPdf: 'PDF 文档',
+      formatPdfBadge: '推荐分享',
+      formatPdfDesc: '自带排版模板，适合直接发微信、邮件、归档或打印阅读',
       formatMd: 'Markdown .md',
+      formatMdBadge: '适合编辑',
+      formatMdDesc: '纯净源文本与完整链接，适合导入 Notion 或 Obsidian 二次编辑',
       formatHtml: '单文件 HTML .html',
+      formatHtmlBadge: '离线交互',
+      formatHtmlDesc: '单文件离线浏览，支持深浅切换与折叠查看思考和工具过程',
       rangeLabel: '轮次范围',
       rangeAll: '全部轮次',
       rangeUntil: '截至指定轮次',
@@ -30,23 +44,47 @@
       optAssistant: '助手回答与超链接',
       optThinking: '思考过程',
       optTools: '工具调用与输出',
+      layoutSectionLabel: '版式与角色',
+      userRoleLabel: '用户称呼',
+      assistantRoleLabel: '助手称呼',
+      userRolePlaceholder: '用户',
+      assistantRolePlaceholder: '助手',
+      fontSizeLabel: '正文字号',
+      brandingTitle: '附带 Antigravity Context Viewer 模板落款',
+      brandingDesc: '在文档版头与页脚展示简洁插件标识与链接，便于分享传播',
       attachmentsHint: '图片与附件仅保留文件名与原始路径引用',
+      copyMdBtn: '复制 Markdown',
+      copyMdSuccess: '已复制当前范围的 Markdown 到剪贴板',
       cancelBtn: '取消',
       exportBtn: '导出并保存',
-      exporting: '正在导出长会话，请稍候…',
+      exportPdfBtn: '导出 PDF',
+      exporting: '正在生成导出文档，请稍候…',
       exportSuccessSaved: '已导出并保存到 {path}',
       exportSuccessDownload: '已生成导出文件 {name}',
+      exportSuccessPrint: '已打开系统打印面板，请选择另存为 PDF',
       exportCanceled: '已取消保存',
       exportFailed: '导出失败：{reason}',
-      noSessionError: '未找到可导出的活动会话'
+      noSessionError: '未找到可导出的活动会话',
+      revealFileBtn: '打开所在文件夹',
+      shareBtnLabel: '分享',
+      shareBtnTitle: '分享或导出当前会话',
+      turnShareTitle: '分享或导出截至此轮的会话'
     },
     'zh-TW': {
-      modalTitle: '匯出工作階段記錄',
+      modalTitle: '分享與匯出工作階段',
+      modalSubtitle: '選擇最適合目前情境的分享或歸檔格式',
       closeAria: '關閉匯出視窗',
       sessionLabel: '目標工作階段',
-      formatLabel: '匯出格式',
+      formatLabel: '選擇格式與建議',
+      formatPdf: 'PDF 文件',
+      formatPdfBadge: '推薦分享',
+      formatPdfDesc: '內建排版範本，適合直接傳送、歸檔或列印閱讀',
       formatMd: 'Markdown .md',
+      formatMdBadge: '適合編輯',
+      formatMdDesc: '純淨原始文字與完整連結，適合匯入筆記工具二次編輯',
       formatHtml: '單檔案 HTML .html',
+      formatHtmlBadge: '離線互動',
+      formatHtmlDesc: '單檔案離線瀏覽，支援深淺切換與摺疊檢視思考與工具過程',
       rangeLabel: '輪次範圍',
       rangeAll: '全部輪次',
       rangeUntil: '截至指定輪次',
@@ -58,23 +96,47 @@
       optAssistant: '助手回答與超連結',
       optThinking: '思考過程',
       optTools: '工具呼叫與輸出',
+      layoutSectionLabel: '版式與角色',
+      userRoleLabel: '使用者稱呼',
+      assistantRoleLabel: '助手稱呼',
+      userRolePlaceholder: '使用者',
+      assistantRolePlaceholder: '助手',
+      fontSizeLabel: '正文字級',
+      brandingTitle: '附帶 Antigravity Context Viewer 範本落款',
+      brandingDesc: '在文件版頭與頁尾展示簡潔外掛標誌與連結，便於分享傳播',
       attachmentsHint: '圖片與附件僅保留檔名與原始路徑參照',
+      copyMdBtn: '複製 Markdown',
+      copyMdSuccess: '已複製目前範圍的 Markdown 至剪貼簿',
       cancelBtn: '取消',
       exportBtn: '匯出並儲存',
-      exporting: '正在匯出長工作階段，請稍候…',
+      exportPdfBtn: '匯出 PDF',
+      exporting: '正在產生匯出文件，請稍候…',
       exportSuccessSaved: '已匯出並儲存至 {path}',
       exportSuccessDownload: '已產生匯出檔案 {name}',
+      exportSuccessPrint: '已開啟系統列印面板，請選擇另存為 PDF',
       exportCanceled: '已取消儲存',
       exportFailed: '匯出失敗：{reason}',
-      noSessionError: '未找到可匯出的作用中工作階段'
+      noSessionError: '未找到可匯出的作用中工作階段',
+      revealFileBtn: '開啟所在資料夾',
+      shareBtnLabel: '分享',
+      shareBtnTitle: '分享或匯出目前工作階段',
+      turnShareTitle: '分享或匯出截至此輪的工作階段'
     },
     en: {
-      modalTitle: 'Export Conversation',
+      modalTitle: 'Share & Export Conversation',
+      modalSubtitle: 'Choose the format that best fits how you want to share or archive',
       closeAria: 'Close export dialog',
       sessionLabel: 'Conversation',
-      formatLabel: 'Format',
+      formatLabel: 'Format & Recommendation',
+      formatPdf: 'PDF Document',
+      formatPdfBadge: 'Best for sharing',
+      formatPdfDesc: 'Print-ready layout ideal for messaging, email, archiving, or reading',
       formatMd: 'Markdown .md',
+      formatMdBadge: 'Best for editing',
+      formatMdDesc: 'Clean source text and links for Notion, Obsidian, or editors',
       formatHtml: 'Standalone HTML .html',
+      formatHtmlBadge: 'Interactive',
+      formatHtmlDesc: 'Single offline page with theme toggle and collapsible steps',
       rangeLabel: 'Turn range',
       rangeAll: 'All turns',
       rangeUntil: 'Up to turn',
@@ -86,17 +148,137 @@
       optAssistant: 'Assistant replies and links',
       optThinking: 'Thinking blocks',
       optTools: 'Tool calls and outputs',
+      layoutSectionLabel: 'Layout & Labels',
+      userRoleLabel: 'Your label',
+      assistantRoleLabel: 'Assistant label',
+      userRolePlaceholder: 'You',
+      assistantRolePlaceholder: 'Assistant',
+      fontSizeLabel: 'Font size',
+      brandingTitle: 'Include Antigravity Context Viewer template credit',
+      brandingDesc: 'Add a clean header badge and footer credit when sharing',
       attachmentsHint: 'Images and attachments are exported as file names and source paths only',
+      copyMdBtn: 'Copy Markdown',
+      copyMdSuccess: 'Copied Markdown to clipboard',
       cancelBtn: 'Cancel',
       exportBtn: 'Export and Save',
-      exporting: 'Exporting conversation…',
+      exportPdfBtn: 'Export PDF',
+      exporting: 'Generating export document…',
       exportSuccessSaved: 'Exported and saved to {path}',
       exportSuccessDownload: 'Generated export file {name}',
+      exportSuccessPrint: 'Print dialog opened. Choose Save as PDF',
       exportCanceled: 'Save canceled',
       exportFailed: 'Export failed: {reason}',
-      noSessionError: 'No active conversation available to export'
+      noSessionError: 'No active conversation available to export',
+      revealFileBtn: 'Show in folder',
+      shareBtnLabel: 'Share',
+      shareBtnTitle: 'Share or export current conversation',
+      turnShareTitle: 'Share or export conversation up to this turn'
     }
   };
+
+  // 经典大厂原生 Share 出框箭头图标
+  const SHARE_ICON_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>';
+  const PDF_ICON_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>';
+  const MD_ICON_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15V9l2.5 3L12 9v6"/><path d="M16 9v6"/><path d="m14 13 2 2 2-2"/></svg>';
+  const HTML_ICON_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>';
+  const COPY_ICON_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+  const FOLDER_ICON_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+
+  const HOST_SHARE_CSS = `
+    #${TOPBAR_SHARE_BTN_ID} {
+      appearance: none;
+      -webkit-app-region: no-drag !important;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 26px;
+      padding: 0 9px;
+      margin: 0 2px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted-foreground, #a1a1aa);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1;
+      white-space: nowrap;
+      flex-shrink: 0;
+      cursor: pointer;
+      outline: none;
+      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 90ms ease;
+    }
+    #${TOPBAR_SHARE_BTN_ID}:hover {
+      background: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 12%, rgba(128, 128, 128, 0.14));
+      border-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 24%, transparent);
+      color: var(--foreground, #f4f4f6);
+    }
+    #${TOPBAR_SHARE_BTN_ID}:active {
+      transform: scale(0.97);
+    }
+    #${TOPBAR_SHARE_BTN_ID}:focus-visible {
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 55%, transparent);
+    }
+    #${TOPBAR_SHARE_BTN_ID} svg {
+      display: block;
+      width: 13.5px;
+      height: 13.5px;
+      flex-shrink: 0;
+    }
+    #${TOPBAR_SHARE_BTN_ID}[data-compact="true"] {
+      width: 26px;
+      padding: 0;
+    }
+    #${TOPBAR_SHARE_BTN_ID}[data-compact="true"] .ag-topbar-share-label {
+      display: none;
+    }
+    @media (max-width: 960px) {
+      #${TOPBAR_SHARE_BTN_ID} {
+        width: 26px;
+        padding: 0;
+      }
+      #${TOPBAR_SHARE_BTN_ID} .ag-topbar-share-label {
+        display: none;
+      }
+    }
+    html.light #${TOPBAR_SHARE_BTN_ID},
+    html[data-theme="light"] #${TOPBAR_SHARE_BTN_ID} {
+      color: var(--muted-foreground, #52525b);
+    }
+    html.light #${TOPBAR_SHARE_BTN_ID}:hover,
+    html[data-theme="light"] #${TOPBAR_SHARE_BTN_ID}:hover {
+      color: var(--foreground, #18181b);
+    }
+    .ag-cm-turn-share-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted-foreground, currentColor);
+      opacity: 0.72;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease;
+    }
+    .ag-cm-turn-share-btn:hover,
+    .ag-cm-turn-share-btn:focus-visible {
+      opacity: 1;
+      color: var(--ag-host-accent, var(--foreground, currentColor));
+      background: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 12%, rgba(128, 128, 128, 0.14));
+      outline: none;
+    }
+    .ag-cm-turn-share-btn svg {
+      display: block;
+      width: 13.5px;
+      height: 13.5px;
+    }
+  `;
 
   function getExportCopy(lang) {
     const norm = String(lang || 'zh-CN');
@@ -116,9 +298,77 @@
     return out;
   }
 
+  function computeContrastTextForColor(rawColor) {
+    const s = String(rawColor || '').trim();
+    let r = 50;
+    let g = 116;
+    let b = 246;
+    const hexM = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (hexM) {
+      let h = hexM[1];
+      if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+      r = parseInt(h.slice(0, 2), 16);
+      g = parseInt(h.slice(2, 4), 16);
+      b = parseInt(h.slice(4, 6), 16);
+    } else {
+      const rgbM = s.match(/^rgba?\(\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)/i);
+      if (rgbM) {
+        r = Number(rgbM[1]);
+        g = Number(rgbM[2]);
+        b = Number(rgbM[3]);
+      } else {
+        return '#ffffff';
+      }
+    }
+    const yiq = ((r * 299) + (g * 587) + (b * 114)) / 1000;
+    return yiq >= 165 ? '#111827' : '#ffffff';
+  }
+
+  function resolveHostAccentPalette(doc, win, customGetter) {
+    let accent = '';
+    let accentFg = '';
+    if (typeof customGetter === 'function') {
+      try {
+        const res = customGetter();
+        if (typeof res === 'string') accent = res.trim();
+        else if (res && typeof res === 'object') {
+          accent = String(res.accent || '').trim();
+          accentFg = String(res.accentFg || '').trim();
+        }
+      } catch { }
+    }
+    if (!accent && doc) {
+      try {
+        const meterHost = doc.getElementById?.('ag-context-meter');
+        const fromMeter = meterHost?.style?.getPropertyValue?.('--ag-host-accent')?.trim()
+          || meterHost?.style?.getPropertyValue?.('--ag-accent')?.trim()
+          || '';
+        if (fromMeter) accent = fromMeter;
+        if (!accentFg) {
+          const fromMeterFg = meterHost?.style?.getPropertyValue?.('--ag-host-accent-fg')?.trim() || '';
+          if (fromMeterFg) accentFg = fromMeterFg;
+        }
+      } catch { }
+    }
+    if (!accent && doc?.documentElement && typeof win?.getComputedStyle === 'function') {
+      try {
+        const cs = win.getComputedStyle(doc.documentElement);
+        accent = String(cs?.getPropertyValue?.('--ag-host-accent') || cs?.getPropertyValue?.('--primary') || '').trim();
+        if (!accentFg) {
+          accentFg = String(cs?.getPropertyValue?.('--ag-host-accent-fg') || cs?.getPropertyValue?.('--primary-foreground') || '').trim();
+        }
+      } catch { }
+    }
+    if (!accent) accent = '#3274f6';
+    if (!accentFg) accentFg = computeContrastTextForColor(accent);
+    return { accent, accentFg };
+  }
+
   const MODAL_CSS = `
     :host {
       all: initial;
+      --se-accent: #3274f6;
+      --se-accent-fg: #ffffff;
       position: fixed;
       inset: 0;
       z-index: 2147483644;
@@ -128,128 +378,295 @@
     * { box-sizing: border-box; }
     .ag-se-backdrop {
       position: fixed; inset: 0;
-      background: rgba(0, 0, 0, 0.52);
+      background: rgba(0, 0, 0, 0.50);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
       display: flex; align-items: center; justify-content: center;
       padding: 16px;
-      animation: agSeFadeIn 140ms ease both;
+      animation: agSeFadeIn 130ms ease both;
     }
     .ag-se-card {
-      width: min(440px, 100%);
-      border-radius: 14px;
-      background: #1b1d22;
+      width: min(492px, 100%);
+      max-height: min(86vh, 720px);
+      display: flex;
+      flex-direction: column;
+      border-radius: 16px;
+      background: #1a1b1f;
       color: #f4f4f6;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      box-shadow: 0 20px 54px rgba(0, 0, 0, 0.56);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.56);
       overflow: hidden;
+      animation: agSePopIn 160ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
     }
     .ag-se-card[data-theme="light"] {
       background: #ffffff;
       color: #18181b;
-      border: 1px solid rgba(15, 23, 42, 0.12);
-      box-shadow: 0 18px 46px rgba(15, 23, 42, 0.16);
+      border: 1px solid rgba(15, 23, 42, 0.11);
+      box-shadow: 0 22px 54px rgba(15, 23, 42, 0.18);
     }
     .ag-se-hdr {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 14px 16px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+      padding: 15px 18px 13px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      flex-shrink: 0;
     }
     .ag-se-card[data-theme="light"] .ag-se-hdr { border-bottom-color: rgba(15, 23, 42, 0.08); }
-    .ag-se-title { font-size: 14.5px; font-weight: 600; }
+    .ag-se-hdr-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .ag-se-hdr-ico {
+      width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: color-mix(in srgb, var(--se-accent) 16%, transparent);
+      color: var(--se-accent);
+      border: 1px solid color-mix(in srgb, var(--se-accent) 28%, transparent);
+    }
+    .ag-se-hdr-text { min-width: 0; }
+    .ag-se-title { font-size: 14.5px; font-weight: 600; line-height: 1.25; }
+    .ag-se-subtitle { margin-top: 2px; font-size: 11.5px; color: #9ca3af; line-height: 1.35; }
+    .ag-se-card[data-theme="light"] .ag-se-subtitle { color: #64748b; }
     .ag-se-close {
-      width: 26px; height: 26px; border: 0; border-radius: 7px;
+      width: 28px; height: 28px; border: 0; border-radius: 8px; flex-shrink: 0;
       background: transparent; color: inherit; cursor: pointer;
-      display: inline-flex; align-items: center; justify-content: center; opacity: 0.72;
+      display: inline-flex; align-items: center; justify-content: center; opacity: 0.68;
+      transition: background-color 120ms ease, opacity 120ms ease;
     }
     .ag-se-close:hover { background: rgba(255, 255, 255, 0.1); opacity: 1; }
     .ag-se-card[data-theme="light"] .ag-se-close:hover { background: rgba(15, 23, 42, 0.06); }
-    .ag-se-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 13px; }
+    .ag-se-body {
+      padding: 14px 18px;
+      display: flex; flex-direction: column; gap: 14px;
+      overflow-y: auto;
+      min-height: 0;
+    }
     .ag-se-session-box {
-      padding: 8px 10px; border-radius: 9px;
-      background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08);
-      font-size: 12px;
+      padding: 9px 12px; border-radius: 10px;
+      background: rgba(255, 255, 255, 0.035); border: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
     }
     .ag-se-card[data-theme="light"] .ag-se-session-box {
       background: #f8fafc; border-color: rgba(15, 23, 42, 0.08);
     }
-    .ag-se-session-name { font-weight: 600; word-break: break-word; }
-    .ag-se-session-meta { margin-top: 3px; color: #9ca3af; font-size: 11.5px; }
+    .ag-se-session-name {
+      font-size: 12.5px; font-weight: 600;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+    }
+    .ag-se-session-meta {
+      font-size: 11.5px; color: #9ca3af; white-space: nowrap; flex-shrink: 0;
+    }
     .ag-se-card[data-theme="light"] .ag-se-session-meta { color: #64748b; }
-    .ag-se-field-label { font-size: 12px; font-weight: 600; margin-bottom: 6px; color: #d4d4d8; }
-    .ag-se-card[data-theme="light"] .ag-se-field-label { color: #3f3f46; }
-    .ag-se-seg {
-      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+    .ag-se-field-label { font-size: 11.5px; font-weight: 600; margin-bottom: 7px; color: #cbd5e1; letter-spacing: 0.01em; }
+    .ag-se-card[data-theme="light"] .ag-se-field-label { color: #475569; }
+    .ag-se-format-list { display: flex; flex-direction: column; gap: 7px; }
+    .ag-se-fmt-card {
+      width: 100%;
+      display: flex; align-items: flex-start; gap: 11px;
+      padding: 10px 12px; border-radius: 11px; text-align: left;
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      background: rgba(255, 255, 255, 0.025);
+      color: inherit; cursor: pointer;
+      transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
     }
-    .ag-se-seg-btn {
-      padding: 7px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 500;
-      border: 1px solid rgba(255, 255, 255, 0.12); background: transparent; color: inherit; cursor: pointer;
+    .ag-se-card[data-theme="light"] .ag-se-fmt-card {
+      border-color: rgba(15, 23, 42, 0.11);
+      background: #ffffff;
     }
-    .ag-se-card[data-theme="light"] .ag-se-seg-btn { border-color: rgba(15, 23, 42, 0.14); }
-    .ag-se-seg-btn.is-active {
-      background: rgba(59, 130, 246, 0.18); border-color: #3b82f6; color: #93c5fd; font-weight: 600;
+    .ag-se-fmt-card:hover {
+      border-color: color-mix(in srgb, var(--se-accent) 44%, rgba(255, 255, 255, 0.18));
+      background: color-mix(in srgb, var(--se-accent) 6%, rgba(255, 255, 255, 0.03));
     }
-    .ag-se-card[data-theme="light"] .ag-se-seg-btn.is-active {
-      background: rgba(37, 99, 235, 0.1); border-color: #2563eb; color: #1d4ed8;
+    .ag-se-card[data-theme="light"] .ag-se-fmt-card:hover {
+      background: color-mix(in srgb, var(--se-accent) 4%, #ffffff);
     }
-    .ag-se-range-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .ag-se-fmt-card.is-active {
+      border-color: var(--se-accent);
+      background: color-mix(in srgb, var(--se-accent) 12%, transparent);
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--se-accent) 30%, transparent);
+    }
+    .ag-se-card[data-theme="light"] .ag-se-fmt-card.is-active {
+      background: color-mix(in srgb, var(--se-accent) 7%, #ffffff);
+    }
+    .ag-se-fmt-ico {
+      width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0; margin-top: 1px;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: rgba(255, 255, 255, 0.06); color: #cbd5e1;
+    }
+    .ag-se-card[data-theme="light"] .ag-se-fmt-ico { background: #f1f5f9; color: #475569; }
+    .ag-se-fmt-card.is-active .ag-se-fmt-ico {
+      background: color-mix(in srgb, var(--se-accent) 18%, transparent);
+      color: var(--se-accent);
+    }
+    .ag-se-fmt-main { flex: 1 1 auto; min-width: 0; }
+    .ag-se-fmt-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .ag-se-fmt-name { font-size: 13px; font-weight: 600; }
+    .ag-se-fmt-badge {
+      font-size: 10.5px; font-weight: 600; padding: 1.5px 7px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08); color: #cbd5e1;
+    }
+    .ag-se-card[data-theme="light"] .ag-se-fmt-badge { background: #f1f5f9; color: #475569; }
+    .ag-se-fmt-card[data-fmt="pdf"] .ag-se-fmt-badge,
+    .ag-se-fmt-card.is-active .ag-se-fmt-badge {
+      background: color-mix(in srgb, var(--se-accent) 18%, transparent);
+      color: var(--se-accent);
+    }
+    .ag-se-fmt-desc { margin-top: 3px; font-size: 11.5px; color: #9ca3af; line-height: 1.4; }
+    .ag-se-card[data-theme="light"] .ag-se-fmt-desc { color: #64748b; }
+    .ag-se-fmt-radio {
+      width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0; margin-top: 3px;
+      border: 1.5px solid rgba(255, 255, 255, 0.25);
+      display: inline-flex; align-items: center; justify-content: center;
+      transition: border-color 140ms ease;
+    }
+    .ag-se-card[data-theme="light"] .ag-se-fmt-radio { border-color: rgba(15, 23, 42, 0.24); }
+    .ag-se-fmt-card.is-active .ag-se-fmt-radio { border-color: var(--se-accent); }
+    .ag-se-fmt-radio::after {
+      content: ""; width: 8px; height: 8px; border-radius: 50%;
+      background: var(--se-accent); transform: scale(0); transition: transform 140ms ease;
+    }
+    .ag-se-fmt-card.is-active .ag-se-fmt-radio::after { transform: scale(1); }
+    .ag-se-range-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .ag-se-radio {
       display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; cursor: pointer;
     }
+    .ag-se-radio input, .ag-se-chk input { accent-color: var(--se-accent); cursor: pointer; }
     .ag-se-num {
-      width: 68px; padding: 4px 7px; border-radius: 7px;
+      width: 66px; padding: 4px 8px; border-radius: 7px;
       border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06);
-      color: inherit; font-size: 12.5px;
+      color: inherit; font-size: 12.5px; outline: none;
     }
-    .ag-se-card[data-theme="light"] .ag-se-num {
-      border-color: rgba(15, 23, 42, 0.18); background: #ffffff;
-    }
-    .ag-se-checks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .ag-se-num:focus, .ag-se-text-input:focus { border-color: var(--se-accent); }
+    .ag-se-card[data-theme="light"] .ag-se-num { border-color: rgba(15, 23, 42, 0.16); background: #ffffff; }
+    .ag-se-checks { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
     .ag-se-chk {
-      display: flex; align-items: center; gap: 7px; font-size: 12.5px; cursor: pointer;
-      padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.035);
+      display: flex; align-items: center; gap: 7px; font-size: 12px; cursor: pointer;
+      padding: 7px 9px; border-radius: 8px; background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.06);
     }
-    .ag-se-card[data-theme="light"] .ag-se-chk { background: #f8fafc; }
-    .ag-se-hint { font-size: 11.5px; color: #9ca3af; line-height: 1.4; }
+    .ag-se-card[data-theme="light"] .ag-se-chk { background: #f8fafc; border-color: rgba(15, 23, 42, 0.07); }
+    .ag-se-layout-box {
+      padding: 10px 12px; border-radius: 10px;
+      background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .ag-se-card[data-theme="light"] .ag-se-layout-box { background: #f8fafc; border-color: rgba(15, 23, 42, 0.08); }
+    .ag-se-layout-box[hidden] { display: none !important; }
+    .ag-se-role-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .ag-se-mini-field { display: flex; flex-direction: column; gap: 4px; }
+    .ag-se-mini-label { font-size: 11px; color: #9ca3af; }
+    .ag-se-card[data-theme="light"] .ag-se-mini-label { color: #64748b; }
+    .ag-se-text-input {
+      width: 100%; padding: 5px 8px; border-radius: 7px; font-size: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.05);
+      color: inherit; outline: none;
+    }
+    .ag-se-card[data-theme="light"] .ag-se-text-input { border-color: rgba(15, 23, 42, 0.14); background: #ffffff; }
+    .ag-se-slider-row { display: flex; align-items: center; gap: 10px; }
+    .ag-se-slider-row input[type="range"] { flex: 1 1 auto; accent-color: var(--se-accent); cursor: pointer; }
+    .ag-se-slider-val { font-size: 11.5px; font-weight: 600; color: var(--se-accent); min-width: 34px; text-align: right; }
+    .ag-se-brand-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 9px 11px; border-radius: 10px;
+      background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08);
+      cursor: pointer;
+    }
+    .ag-se-card[data-theme="light"] .ag-se-brand-row { background: #f8fafc; border-color: rgba(15, 23, 42, 0.08); }
+    .ag-se-brand-text { min-width: 0; }
+    .ag-se-brand-title { font-size: 12px; font-weight: 600; }
+    .ag-se-brand-desc { margin-top: 2px; font-size: 11px; color: #9ca3af; line-height: 1.35; }
+    .ag-se-card[data-theme="light"] .ag-se-brand-desc { color: #64748b; }
+    .ag-se-switch {
+      position: relative; width: 34px; height: 19px; flex-shrink: 0;
+    }
+    .ag-se-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+    .ag-se-switch-track {
+      position: absolute; inset: 0; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.18); transition: background-color 160ms ease;
+    }
+    .ag-se-card[data-theme="light"] .ag-se-switch-track { background: rgba(15, 23, 42, 0.18); }
+    .ag-se-switch-track::after {
+      content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px;
+      border-radius: 50%; background: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+      transition: transform 160ms ease;
+    }
+    .ag-se-switch input:checked + .ag-se-switch-track { background: var(--se-accent); }
+    .ag-se-switch input:checked + .ag-se-switch-track::after { transform: translateX(15px); }
+    .ag-se-hint { font-size: 11px; color: #9ca3af; line-height: 1.4; }
     .ag-se-card[data-theme="light"] .ag-se-hint { color: #64748b; }
-    .ag-se-status {
-      padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 1.45; word-break: break-all;
-      background: rgba(255, 255, 255, 0.06); color: #e4e4e7;
+    .ag-se-status-wrap {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 8px 11px; border-radius: 9px; font-size: 12px; line-height: 1.45; word-break: break-all;
+      background: rgba(255, 255, 255, 0.05); color: #e4e4e7;
     }
-    .ag-se-card[data-theme="light"] .ag-se-status { background: #f1f5f9; color: #334155; }
-    .ag-se-status[data-tone="ok"] { color: #34d399; }
-    .ag-se-card[data-theme="light"] .ag-se-status[data-tone="ok"] { color: #059669; }
-    .ag-se-status[data-tone="err"] { color: #f87171; }
-    .ag-se-card[data-theme="light"] .ag-se-status[data-tone="err"] { color: #dc2626; }
+    .ag-se-status-wrap[hidden] { display: none !important; }
+    .ag-se-card[data-theme="light"] .ag-se-status-wrap { background: #f1f5f9; color: #334155; }
+    .ag-se-status-wrap[data-tone="ok"] { color: #34d399; }
+    .ag-se-card[data-theme="light"] .ag-se-status-wrap[data-tone="ok"] { color: #059669; }
+    .ag-se-status-wrap[data-tone="err"] { color: #f87171; }
+    .ag-se-card[data-theme="light"] .ag-se-status-wrap[data-tone="err"] { color: #dc2626; }
+    .ag-se-reveal-btn {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 600;
+      border: 1px solid color-mix(in srgb, var(--se-accent) 36%, transparent);
+      background: color-mix(in srgb, var(--se-accent) 12%, transparent);
+      color: var(--se-accent); cursor: pointer; flex-shrink: 0;
+    }
+    .ag-se-reveal-btn[hidden] { display: none !important; }
     .ag-se-ftr {
-      display: flex; align-items: center; justify-content: flex-end; gap: 8px;
-      padding: 12px 16px; border-top: 1px solid rgba(255, 255, 255, 0.09);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 12px 18px; border-top: 1px solid rgba(255, 255, 255, 0.08);
+      flex-shrink: 0;
     }
     .ag-se-card[data-theme="light"] .ag-se-ftr { border-top-color: rgba(15, 23, 42, 0.08); }
+    .ag-se-ftr-right { display: inline-flex; align-items: center; gap: 8px; }
     .ag-se-btn {
-      padding: 7px 14px; border-radius: 8px; font-size: 12.5px; font-weight: 500;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      padding: 7px 13px; border-radius: 8px; font-size: 12.5px; font-weight: 500;
       border: 1px solid rgba(255, 255, 255, 0.14); background: transparent; color: inherit; cursor: pointer;
+      transition: background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
     }
-    .ag-se-card[data-theme="light"] .ag-se-btn { border-color: rgba(15, 23, 42, 0.16); }
+    .ag-se-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.07); }
+    .ag-se-card[data-theme="light"] .ag-se-btn { border-color: rgba(15, 23, 42, 0.15); }
+    .ag-se-card[data-theme="light"] .ag-se-btn:hover:not(:disabled) { background: rgba(15, 23, 42, 0.05); }
+    .ag-se-btn.is-ghost { border-color: transparent; color: #a1a1aa; padding: 7px 9px; }
+    .ag-se-card[data-theme="light"] .ag-se-btn.is-ghost { color: #64748b; }
+    .ag-se-btn.is-ghost:hover:not(:disabled) { color: inherit; }
     .ag-se-btn.is-primary {
-      background: #2563eb; border-color: #2563eb; color: #ffffff; font-weight: 600;
+      background: var(--se-accent); border-color: var(--se-accent); color: var(--se-accent-fg); font-weight: 600;
     }
+    .ag-se-btn.is-primary:hover:not(:disabled) { filter: brightness(1.06); }
     .ag-se-btn:disabled { opacity: 0.55; cursor: wait; }
     @keyframes agSeFadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes agSePopIn { from { opacity: 0; transform: translateY(6px) scale(0.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
   `;
 
-  async function saveViaBrowserFallback(win, doc, content, suggestedFilename, format) {
-    const mime = format === 'html' ? 'text/html;charset=utf-8' : 'text/markdown;charset=utf-8';
-    const ext = format === 'html' ? '.html' : '.md';
+  function base64ToUint8Array(b64) {
+    const raw = String(b64 || '').trim();
+    if (typeof Buffer !== 'undefined' && typeof Buffer.from === 'function') {
+      return new Uint8Array(Buffer.from(raw, 'base64'));
+    }
+    const bin = typeof atob === 'function' ? atob(raw) : '';
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  async function saveViaBrowserFallback(win, doc, content, suggestedFilename, format, isBinary = false) {
+    const mime = format === 'pdf'
+      ? 'application/pdf'
+      : (format === 'html' ? 'text/html;charset=utf-8' : 'text/markdown;charset=utf-8');
+    const acceptKey = format === 'pdf'
+      ? 'application/pdf'
+      : (format === 'html' ? 'text/html' : 'text/markdown');
+    const ext = format === 'pdf' ? '.pdf' : (format === 'html' ? '.html' : '.md');
+    const desc = format === 'pdf' ? 'PDF Document' : (format === 'html' ? 'HTML Document' : 'Markdown Document');
+    const dataPayload = isBinary ? base64ToUint8Array(content) : content;
+
     if (win && typeof win.showSaveFilePicker === 'function') {
       try {
         const handle = await win.showSaveFilePicker({
           suggestedName: suggestedFilename,
-          types: [{
-            description: format === 'html' ? 'HTML Document' : 'Markdown Document',
-            accept: { [format === 'html' ? 'text/html' : 'text/markdown']: [ext] }
-          }]
+          types: [{ description: desc, accept: { [acceptKey]: [ext] } }]
         });
         const writable = await handle.createWritable();
-        await writable.write(content);
+        await writable.write(dataPayload);
         await writable.close();
         return { ok: true, canceled: false, savedName: handle.name || suggestedFilename, method: 'file-picker' };
       } catch (err) {
@@ -258,12 +675,11 @@
         }
       }
     }
-    // 标准 Blob 下载回退
     try {
       const BlobCtor = win?.Blob || (typeof Blob !== 'undefined' ? Blob : null);
       const UrlObj = win?.URL || (typeof URL !== 'undefined' ? URL : null);
       if (BlobCtor && UrlObj && typeof UrlObj.createObjectURL === 'function' && doc?.createElement) {
-        const blob = new BlobCtor([content], { type: mime });
+        const blob = new BlobCtor([dataPayload], { type: mime });
         const blobUrl = UrlObj.createObjectURL(blob);
         const a = doc.createElement('a');
         a.href = blobUrl;
@@ -283,6 +699,81 @@
     return { ok: false, error: 'Save API unavailable' };
   }
 
+  async function printHtmlViaHiddenIframe(win, doc, htmlText) {
+    if (!doc || typeof doc.createElement !== 'function') {
+      return { ok: false, error: 'DOM print unavailable' };
+    }
+    return await new Promise((resolve) => {
+      try {
+        const frame = doc.createElement('iframe');
+        frame.setAttribute('data-ag-ws-owned', 'true');
+        frame.setAttribute('aria-hidden', 'true');
+        frame.style.cssText = 'position:fixed;left:-9999px;top:0;width:960px;height:1200px;border:0;opacity:0;pointer-events:none;';
+        let settled = false;
+        const finish = (result) => {
+          if (settled) return;
+          settled = true;
+          setTimeout(() => { try { frame.remove(); } catch { } }, 1500);
+          resolve(result);
+        };
+        const runPrint = () => {
+          try {
+            const fw = frame.contentWindow;
+            if (!fw || typeof fw.print !== 'function') {
+              finish({ ok: false, error: 'Print API unavailable' });
+              return;
+            }
+            fw.focus?.();
+            fw.print();
+            finish({ ok: true, method: 'print-iframe' });
+          } catch (err) {
+            finish({ ok: false, error: err?.message || 'Print failed' });
+          }
+        };
+        frame.onload = () => setTimeout(runPrint, 80);
+        (doc.body || doc.documentElement)?.appendChild?.(frame);
+        if ('srcdoc' in frame) {
+          frame.srcdoc = String(htmlText || '');
+        } else if (frame.contentDocument) {
+          frame.contentDocument.open();
+          frame.contentDocument.write(String(htmlText || ''));
+          frame.contentDocument.close();
+          setTimeout(runPrint, 120);
+        } else {
+          finish({ ok: false, error: 'Print frame unsupported' });
+        }
+        setTimeout(() => {
+          if (!settled) runPrint();
+        }, 650);
+      } catch (err) {
+        resolve({ ok: false, error: err?.message || 'Print failed' });
+      }
+    });
+  }
+
+  async function copyTextToClipboard(win, doc, text) {
+    const str = String(text || '');
+    try {
+      if (win?.navigator?.clipboard && typeof win.navigator.clipboard.writeText === 'function') {
+        await win.navigator.clipboard.writeText(str);
+        return true;
+      }
+    } catch { }
+    try {
+      if (doc && typeof doc.createElement === 'function' && typeof doc.execCommand === 'function') {
+        const ta = doc.createElement('textarea');
+        ta.value = str;
+        ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+        (doc.body || doc.documentElement)?.appendChild?.(ta);
+        ta.select();
+        const ok = Boolean(doc.execCommand('copy'));
+        ta.remove();
+        return ok;
+      }
+    } catch { }
+    return false;
+  }
+
   function createSessionExportController(options = {}) {
     const doc = options.document || (typeof document !== 'undefined' ? document : null);
     const win = options.window || (typeof window !== 'undefined' ? window : null);
@@ -291,6 +782,13 @@
     let started = false;
     let modalHost = null;
     let keydownHandler = null;
+    let topbarShareBtn = null;
+    let lastShareSyncSig = '';
+    let lastShareAnchorParent = null;
+    let lastShareAnchorBefore = null;
+    let lastShareTurnSyncAt = 0;
+    let turnClickBound = false;
+    let turnClickHandler = null;
 
     function resolveThemeNow() {
       if (typeof options.getTheme === 'function') {
@@ -304,6 +802,232 @@
         try { return options.getLang() || currentLang; } catch { }
       }
       return currentLang;
+    }
+
+    function applyAccentToHost(targetHost) {
+      if (!targetHost || !targetHost.style) return '#3274f6';
+      const { accent, accentFg } = resolveHostAccentPalette(doc, win, options.getAccentColor);
+      try {
+        targetHost.style.setProperty('--se-accent', accent);
+        targetHost.style.setProperty('--se-accent-fg', accentFg);
+      } catch { }
+      return accent;
+    }
+
+    function ensureHostShareStyles() {
+      if (!doc || !doc.head || typeof doc.createElement !== 'function') return;
+      if (doc.getElementById?.(SHARE_HOST_STYLE_ID)) return;
+      const st = doc.createElement('style');
+      st.id = SHARE_HOST_STYLE_ID;
+      st.setAttribute('data-ag-ws-owned', 'true');
+      st.textContent = HOST_SHARE_CSS;
+      doc.head.appendChild(st);
+    }
+
+    function removeTopbarShareButton() {
+      if (topbarShareBtn) {
+        try { topbarShareBtn.remove(); } catch { }
+        topbarShareBtn = null;
+      }
+      try {
+        doc?.getElementById?.(TOPBAR_SHARE_BTN_ID)?.remove?.();
+      } catch { }
+    }
+
+    function removeAllTurnShareButtons() {
+      try {
+        for (const n of Array.from(doc?.querySelectorAll?.(`[${TURN_SHARE_BTN_ATTR}="true"]`) || [])) {
+          n?.remove?.();
+        }
+      } catch { }
+    }
+
+    function findTopbarShareMountAnchor() {
+      if (!doc || typeof doc.querySelector !== 'function') return null;
+      let header = null;
+      if (typeof options.getHeaderElement === 'function') {
+        try { header = options.getHeaderElement(); } catch { header = null; }
+      }
+      if (!header || !header.isConnected) {
+        header = doc.querySelector('[class*="@container/titlebar"], [data-testid="conversation-header"], .conv-header');
+      }
+      if (!header || !header.isConnected) return null;
+
+      // 优先锚定在原生「更多操作」⋮ 按钮的紧左侧；若无则锚定在「打开 IDE」按钮左侧
+      const moreBtn = header.querySelector?.('[data-testid="titlebar-more-actions"]');
+      if (moreBtn && moreBtn.isConnected && moreBtn.parentElement) {
+        return { parent: moreBtn.parentElement, beforeNode: moreBtn, header };
+      }
+      const rightGroup = header.querySelector?.(':scope > div.shrink-0') || header.lastElementChild || header;
+      const btns = Array.from(rightGroup?.querySelectorAll?.('button, a, [role="button"]') || []);
+      const openIdeBtn = btns.find((b) => {
+        if (!b || b.getAttribute?.('data-ag-ws-owned') === 'true') return false;
+        const txt = String(b.textContent || '').trim();
+        return txt === 'Open IDE' || txt === '打开 IDE' || txt === 'Install IDE' || txt === '安装 IDE'
+          || txt.includes('Open IDE') || txt.includes('打开 IDE');
+      });
+      if (openIdeBtn && openIdeBtn.parentElement) {
+        const prev = openIdeBtn.previousElementSibling;
+        if (prev && prev.tagName === 'BUTTON' && prev.getAttribute?.('data-ag-ws-owned') !== 'true') {
+          return { parent: prev.parentElement, beforeNode: prev, header };
+        }
+        return { parent: openIdeBtn.parentElement, beforeNode: openIdeBtn, header };
+      }
+      return null;
+    }
+
+    function syncTurnShareButtons(copy, activeSid) {
+      if (!doc || typeof doc.querySelectorAll !== 'function') return 0;
+      const allTbs = Array.from(doc.querySelectorAll('[data-testid="cascade-system-message-toolbar"]') || [])
+        .filter((tb) => tb && tb.isConnected !== false && !(
+          tb.closest?.('[data-testid="side-question-tab-conversation"], [data-side-question], .side-question-container, #ag-context-meter')
+          || tb.getAttribute?.('data-side-question') === 'true'
+        ));
+      if (!allTbs.length) return 0;
+
+      ensureHostShareStyles();
+      let mountedCount = 0;
+      const totalVisible = allTbs.length;
+      for (let i = 0; i < totalVisible; i += 1) {
+        const tb = allTbs[i];
+        const row = tb.firstElementChild || tb;
+        const copyBtn = row.querySelector?.(
+          'button[aria-label="Copy"], button[aria-label="Copied"], button[aria-label="复制"], button[aria-label="已复制"], button[aria-label="複製"], button.agy-button-icon:not([data-ag-turn-ctx-btn]):not([data-ag-turn-more-btn]):not([data-ag-turn-share-btn])'
+        ) || null;
+        const btnContainer = (copyBtn && copyBtn.parentElement && row.contains?.(copyBtn.parentElement)) ? copyBtn.parentElement : row;
+        if (!btnContainer) continue;
+
+        let btn = tb.querySelector?.(`[${TURN_SHARE_BTN_ATTR}="true"]`) || null;
+        if (!btn) {
+          btn = doc.createElement('button');
+          btn.type = 'button';
+          btn.setAttribute(TURN_SHARE_BTN_ATTR, 'true');
+          btn.setAttribute('data-ag-ws-owned', 'true');
+          btn.setAttribute('data-testid', 'ag-turn-share-session');
+          btn.className = copyBtn && copyBtn.className
+            ? `${copyBtn.className} ag-cm-turn-share-btn`
+            : 'ag-cm-turn-share-btn';
+          btn.innerHTML = SHARE_ICON_SVG;
+          btnContainer.appendChild?.(btn);
+        }
+        const turnOrder = i + 1;
+        const isLast = i === totalVisible - 1;
+        btn.setAttribute('data-ag-turn-order', String(turnOrder));
+        btn.setAttribute('data-ag-turn-is-last', isLast ? 'true' : 'false');
+        btn.setAttribute('data-ag-turn-session-id', activeSid || '');
+        const tip = isLast ? copy.shareBtnTitle : copy.turnShareTitle;
+        if (btn.getAttribute('aria-label') !== tip) {
+          btn.setAttribute('aria-label', tip);
+          btn.title = tip;
+        }
+        mountedCount += 1;
+      }
+      return mountedCount;
+    }
+
+    function syncShareEntrypoints(syncOpts = {}) {
+      if (!started || !doc) return { topbarMounted: false, turnButtonsMounted: 0 };
+      const sid = String(typeof options.getActiveSessionId === 'function' ? (options.getActiveSessionId() || '') : '').trim();
+      const convActive = typeof options.isConversationActive === 'function'
+        ? Boolean(options.isConversationActive())
+        : Boolean(sid && sid !== 'default');
+      if (!convActive || !sid || sid === 'default') {
+        lastShareSyncSig = '';
+        lastShareAnchorParent = null;
+        lastShareAnchorBefore = null;
+        removeTopbarShareButton();
+        removeAllTurnShareButtons();
+        return { topbarMounted: false, turnButtonsMounted: 0 };
+      }
+
+      const langNow = resolveLangNow();
+      const syncSig = `${sid}|${langNow}`;
+      const nowMs = Date.now();
+      // 零强制回流快速路径：顶栏分享按钮仍在原位且会话/语言未变时，跳过重复 DOM 查找与属性写操作，保障高频拖拽 0 Layout 抖动
+      if (
+        !syncOpts?.force
+        && topbarShareBtn?.isConnected
+        && lastShareSyncSig === syncSig
+        && lastShareAnchorParent?.isConnected
+        && topbarShareBtn.parentElement === lastShareAnchorParent
+        && (!lastShareAnchorBefore || topbarShareBtn.nextElementSibling === lastShareAnchorBefore)
+        && (nowMs - lastShareTurnSyncAt) < 400
+      ) {
+        return { topbarMounted: true, turnButtonsMounted: -1, skipped: true };
+      }
+
+      const copy = getExportCopy(langNow);
+      let topbarMounted = false;
+      const anchor = findTopbarShareMountAnchor();
+      if (anchor && anchor.parent) {
+        ensureHostShareStyles();
+        if (!topbarShareBtn || !topbarShareBtn.isConnected) {
+          const existing = doc.getElementById?.(TOPBAR_SHARE_BTN_ID);
+          if (existing) existing.remove?.();
+          const btn = doc.createElement('button');
+          btn.id = TOPBAR_SHARE_BTN_ID;
+          btn.type = 'button';
+          btn.setAttribute('data-testid', 'ag-topbar-share-session');
+          btn.setAttribute('data-ag-session-share-btn', 'true');
+          btn.setAttribute('data-ag-ws-owned', 'true');
+          btn.innerHTML = `${SHARE_ICON_SVG}<span class="ag-topbar-share-label"></span>`;
+          btn.addEventListener('click', (ev) => {
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            openExportModal({});
+          });
+          topbarShareBtn = btn;
+        }
+        const labelEl = topbarShareBtn.querySelector?.('.ag-topbar-share-label');
+        if (labelEl && labelEl.textContent !== copy.shareBtnLabel) {
+          labelEl.textContent = copy.shareBtnLabel;
+        }
+        if (topbarShareBtn.getAttribute('aria-label') !== copy.shareBtnTitle) {
+          topbarShareBtn.setAttribute('aria-label', copy.shareBtnTitle);
+          topbarShareBtn.title = copy.shareBtnTitle;
+        }
+        if (topbarShareBtn.parentElement !== anchor.parent || topbarShareBtn.nextElementSibling !== anchor.beforeNode) {
+          try {
+            if (anchor.beforeNode && anchor.beforeNode.parentElement === anchor.parent) {
+              anchor.parent.insertBefore(topbarShareBtn, anchor.beforeNode);
+            } else {
+              anchor.parent.appendChild(topbarShareBtn);
+            }
+          } catch { }
+        }
+        topbarMounted = Boolean(topbarShareBtn && topbarShareBtn.isConnected);
+        lastShareAnchorParent = anchor.parent;
+        lastShareAnchorBefore = anchor.beforeNode || null;
+      } else {
+        lastShareAnchorParent = null;
+        lastShareAnchorBefore = null;
+        removeTopbarShareButton();
+      }
+
+      const turnButtonsMounted = syncTurnShareButtons(copy, sid);
+      lastShareSyncSig = syncSig;
+      lastShareTurnSyncAt = nowMs;
+      return { topbarMounted, turnButtonsMounted };
+    }
+
+    function bindTurnShareDelegation() {
+      if (turnClickBound || !doc || typeof doc.addEventListener !== 'function') return;
+      turnClickBound = true;
+      turnClickHandler = (ev) => {
+        if (!started) return;
+        const btn = ev.target?.closest?.(`[${TURN_SHARE_BTN_ATTR}="true"]`);
+        if (!btn) return;
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        const sid = String(btn.getAttribute?.('data-ag-turn-session-id') || '').trim();
+        const isLast = btn.getAttribute?.('data-ag-turn-is-last') === 'true';
+        const turnOrder = Number(btn.getAttribute?.('data-ag-turn-order') || 0);
+        openExportModal({
+          ...(sid ? { sessionId: sid } : {}),
+          ...(!isLast && Number.isFinite(turnOrder) && turnOrder > 0 ? { initialMaxTurn: turnOrder } : {})
+        });
+      };
+      doc.addEventListener('click', turnClickHandler, true);
     }
 
     function closeModal() {
@@ -329,24 +1053,32 @@
       const fallbackTitle = typeof options.getActiveSessionTitle === 'function' ? options.getActiveSessionTitle() : '';
       const sessionId = String(params.sessionId || fallbackSid || '').trim();
       const sessionTitle = String(params.sessionTitle || fallbackTitle || '').trim();
+      const initialFormatRaw = String(params.initialFormat || 'pdf').trim().toLowerCase();
+      const initialFormat = (initialFormatRaw === 'md' || initialFormatRaw === 'html' || initialFormatRaw === 'pdf') ? initialFormatRaw : 'pdf';
+      const initialMaxTurn = Number(params.initialMaxTurn || 0);
+      const hasInitialCutoff = Number.isFinite(initialMaxTurn) && initialMaxTurn > 0;
 
       modalHost = doc.createElement('div');
       modalHost.id = 'ag-session-export-modal-host';
       modalHost.setAttribute('data-ag-ws-owned', 'true');
+      const currentAccent = applyAccentToHost(modalHost);
       const sr = modalHost.attachShadow ? modalHost.attachShadow({ mode: 'open' }) : modalHost;
       const style = doc.createElement('style');
       style.textContent = MODAL_CSS;
       sr.appendChild(style);
 
       const state = {
-        format: 'md',
-        rangeMode: 'all',
-        maxTurn: 1,
+        format: initialFormat,
+        rangeMode: hasInitialCutoff ? 'until' : 'all',
+        maxTurn: hasInitialCutoff ? Math.floor(initialMaxTurn) : 1,
         totalTurns: 0,
         includeUser: true,
         includeAssistant: true,
         includeThinking: false,
         includeTools: false,
+        includeBranding: true,
+        fontSizePt: 11,
+        lastSavedPath: '',
         busy: false
       };
 
@@ -366,7 +1098,13 @@
 
       card.innerHTML = `
         <div class="ag-se-hdr">
-          <div class="ag-se-title">${copy.modalTitle}</div>
+          <div class="ag-se-hdr-left">
+            <span class="ag-se-hdr-ico">${SHARE_ICON_SVG}</span>
+            <div class="ag-se-hdr-text">
+              <div class="ag-se-title">${copy.modalTitle}</div>
+              <div class="ag-se-subtitle">${copy.modalSubtitle}</div>
+            </div>
+          </div>
           <button type="button" class="ag-se-close" id="ag-se-close" aria-label="${copy.closeAria}">✕</button>
         </div>
         <div class="ag-se-body">
@@ -376,17 +1114,48 @@
           </div>
           <div>
             <div class="ag-se-field-label">${copy.formatLabel}</div>
-            <div class="ag-se-seg">
-              <button type="button" class="ag-se-seg-btn is-active" id="ag-se-fmt-md" data-fmt="md">${copy.formatMd}</button>
-              <button type="button" class="ag-se-seg-btn" id="ag-se-fmt-html" data-fmt="html">${copy.formatHtml}</button>
+            <div class="ag-se-format-list" role="radiogroup" aria-label="${copy.formatLabel}">
+              <button type="button" class="ag-se-fmt-card" id="ag-se-fmt-pdf" data-fmt="pdf" role="radio" aria-checked="false">
+                <span class="ag-se-fmt-ico">${PDF_ICON_SVG}</span>
+                <span class="ag-se-fmt-main">
+                  <span class="ag-se-fmt-head">
+                    <span class="ag-se-fmt-name">${copy.formatPdf}</span>
+                    <span class="ag-se-fmt-badge">${copy.formatPdfBadge}</span>
+                  </span>
+                  <div class="ag-se-fmt-desc">${copy.formatPdfDesc}</div>
+                </span>
+                <span class="ag-se-fmt-radio" aria-hidden="true"></span>
+              </button>
+              <button type="button" class="ag-se-fmt-card" id="ag-se-fmt-md" data-fmt="md" role="radio" aria-checked="false">
+                <span class="ag-se-fmt-ico">${MD_ICON_SVG}</span>
+                <span class="ag-se-fmt-main">
+                  <span class="ag-se-fmt-head">
+                    <span class="ag-se-fmt-name">${copy.formatMd}</span>
+                    <span class="ag-se-fmt-badge">${copy.formatMdBadge}</span>
+                  </span>
+                  <div class="ag-se-fmt-desc">${copy.formatMdDesc}</div>
+                </span>
+                <span class="ag-se-fmt-radio" aria-hidden="true"></span>
+              </button>
+              <button type="button" class="ag-se-fmt-card" id="ag-se-fmt-html" data-fmt="html" role="radio" aria-checked="false">
+                <span class="ag-se-fmt-ico">${HTML_ICON_SVG}</span>
+                <span class="ag-se-fmt-main">
+                  <span class="ag-se-fmt-head">
+                    <span class="ag-se-fmt-name">${copy.formatHtml}</span>
+                    <span class="ag-se-fmt-badge">${copy.formatHtmlBadge}</span>
+                  </span>
+                  <div class="ag-se-fmt-desc">${copy.formatHtmlDesc}</div>
+                </span>
+                <span class="ag-se-fmt-radio" aria-hidden="true"></span>
+              </button>
             </div>
           </div>
           <div>
             <div class="ag-se-field-label">${copy.rangeLabel}</div>
             <div class="ag-se-range-row">
-              <label class="ag-se-radio"><input type="radio" name="ag-se-range" value="all" checked> ${copy.rangeAll}</label>
-              <label class="ag-se-radio"><input type="radio" name="ag-se-range" value="until"> ${copy.rangeUntil}</label>
-              <input type="number" class="ag-se-num" id="ag-se-max-turn" min="1" value="1" disabled>
+              <label class="ag-se-radio"><input type="radio" name="ag-se-range" value="all"${hasInitialCutoff ? '' : ' checked'}> ${copy.rangeAll}</label>
+              <label class="ag-se-radio"><input type="radio" name="ag-se-range" value="until"${hasInitialCutoff ? ' checked' : ''}> ${copy.rangeUntil}</label>
+              <input type="number" class="ag-se-num" id="ag-se-max-turn" min="1" value="${state.maxTurn}"${hasInitialCutoff ? '' : ' disabled'}>
               <span style="font-size:12px;opacity:.75">${copy.turnUnit}</span>
             </div>
           </div>
@@ -399,12 +1168,48 @@
               <label class="ag-se-chk"><input type="checkbox" id="ag-se-chk-tools"> ${copy.optTools}</label>
             </div>
           </div>
+          <div class="ag-se-layout-box" id="ag-se-layout-box">
+            <div class="ag-se-field-label" style="margin-bottom:0">${copy.layoutSectionLabel}</div>
+            <div class="ag-se-role-grid">
+              <label class="ag-se-mini-field">
+                <span class="ag-se-mini-label">${copy.userRoleLabel}</span>
+                <input type="text" class="ag-se-text-input" id="ag-se-user-label" maxlength="32" placeholder="${copy.userRolePlaceholder}">
+              </label>
+              <label class="ag-se-mini-field">
+                <span class="ag-se-mini-label">${copy.assistantRoleLabel}</span>
+                <input type="text" class="ag-se-text-input" id="ag-se-asst-label" maxlength="32" placeholder="${copy.assistantRolePlaceholder}">
+              </label>
+            </div>
+            <div class="ag-se-mini-field">
+              <span class="ag-se-mini-label">${copy.fontSizeLabel}</span>
+              <div class="ag-se-slider-row">
+                <input type="range" id="ag-se-font-size" min="9" max="14" step="0.5" value="11">
+                <span class="ag-se-slider-val" id="ag-se-font-size-val">11pt</span>
+              </div>
+            </div>
+          </div>
+          <label class="ag-se-brand-row">
+            <div class="ag-se-brand-text">
+              <div class="ag-se-brand-title">${copy.brandingTitle}</div>
+              <div class="ag-se-brand-desc">${copy.brandingDesc}</div>
+            </div>
+            <span class="ag-se-switch">
+              <input type="checkbox" id="ag-se-chk-branding" checked>
+              <span class="ag-se-switch-track"></span>
+            </span>
+          </label>
           <div class="ag-se-hint">${copy.attachmentsHint}</div>
-          <div class="ag-se-status" id="ag-se-status" hidden></div>
+          <div class="ag-se-status-wrap" id="ag-se-status-wrap" hidden>
+            <span id="ag-se-status"></span>
+            <button type="button" class="ag-se-reveal-btn" id="ag-se-reveal" hidden>${FOLDER_ICON_SVG}<span>${copy.revealFileBtn}</span></button>
+          </div>
         </div>
         <div class="ag-se-ftr">
-          <button type="button" class="ag-se-btn" id="ag-se-cancel">${copy.cancelBtn}</button>
-          <button type="button" class="ag-se-btn is-primary" id="ag-se-submit" data-testid="ag-export-submit">${copy.exportBtn}</button>
+          <button type="button" class="ag-se-btn is-ghost" id="ag-se-copy-md" data-testid="ag-export-copy-md">${COPY_ICON_SVG}<span>${copy.copyMdBtn}</span></button>
+          <div class="ag-se-ftr-right">
+            <button type="button" class="ag-se-btn" id="ag-se-cancel">${copy.cancelBtn}</button>
+            <button type="button" class="ag-se-btn is-primary" id="ag-se-submit" data-testid="ag-export-submit">${copy.exportPdfBtn}</button>
+          </div>
         </div>
       `;
 
@@ -415,14 +1220,24 @@
       const q = (id) => sr.querySelector(`#${id}`);
       const sNameEl = q('ag-se-sname');
       const sMetaEl = q('ag-se-smeta');
+      const fmtPdfBtn = q('ag-se-fmt-pdf');
       const fmtMdBtn = q('ag-se-fmt-md');
       const fmtHtmlBtn = q('ag-se-fmt-html');
+      const layoutBox = q('ag-se-layout-box');
+      const userLabelInput = q('ag-se-user-label');
+      const asstLabelInput = q('ag-se-asst-label');
+      const fontSizeInput = q('ag-se-font-size');
+      const fontSizeVal = q('ag-se-font-size-val');
+      const chkBranding = q('ag-se-chk-branding');
       const maxTurnInput = q('ag-se-max-turn');
       const chkUser = q('ag-se-chk-user');
       const chkAsst = q('ag-se-chk-asst');
       const chkThink = q('ag-se-chk-think');
       const chkTools = q('ag-se-chk-tools');
+      const statusWrap = q('ag-se-status-wrap');
       const statusEl = q('ag-se-status');
+      const revealBtn = q('ag-se-reveal');
+      const copyMdBtn = q('ag-se-copy-md');
       const submitBtn = q('ag-se-submit');
       const cancelBtn = q('ag-se-cancel');
       const closeBtn = q('ag-se-close');
@@ -431,22 +1246,42 @@
       if (!sessionId) {
         sMetaEl.textContent = copy.noSessionError;
         submitBtn.disabled = true;
+        copyMdBtn.disabled = true;
       }
 
-      const setStatus = (text, tone = 'info') => {
-        if (!statusEl) return;
-        statusEl.hidden = !text;
+      const setStatus = (text, tone = 'info', savedPath = '') => {
+        if (!statusWrap || !statusEl) return;
+        statusWrap.hidden = !text;
         statusEl.textContent = String(text || '');
-        statusEl.setAttribute('data-tone', tone);
+        statusWrap.setAttribute('data-tone', tone);
+        state.lastSavedPath = String(savedPath || '');
+        if (revealBtn) {
+          revealBtn.hidden = !(state.lastSavedPath && typeof options.onRevealFile === 'function');
+        }
       };
 
       const setFormat = (fmt) => {
-        state.format = fmt === 'html' ? 'html' : 'md';
-        fmtMdBtn.classList.toggle('is-active', state.format === 'md');
-        fmtHtmlBtn.classList.toggle('is-active', state.format === 'html');
+        const next = (fmt === 'html' || fmt === 'md' || fmt === 'pdf') ? fmt : 'pdf';
+        state.format = next;
+        for (const [btn, key] of [[fmtPdfBtn, 'pdf'], [fmtMdBtn, 'md'], [fmtHtmlBtn, 'html']]) {
+          const active = next === key;
+          btn?.classList?.toggle?.('is-active', active);
+          btn?.setAttribute?.('aria-checked', active ? 'true' : 'false');
+        }
+        if (layoutBox) layoutBox.hidden = next === 'md';
+        if (submitBtn) submitBtn.textContent = next === 'pdf' ? copy.exportPdfBtn : copy.exportBtn;
       };
+      setFormat(state.format);
+
+      fmtPdfBtn.addEventListener('click', () => setFormat('pdf'));
       fmtMdBtn.addEventListener('click', () => setFormat('md'));
       fmtHtmlBtn.addEventListener('click', () => setFormat('html'));
+
+      fontSizeInput.addEventListener('input', () => {
+        const v = Number(fontSizeInput.value) || 11;
+        state.fontSizePt = v;
+        if (fontSizeVal) fontSizeVal.textContent = `${v}pt`;
+      });
 
       for (const radio of Array.from(sr.querySelectorAll('input[name="ag-se-range"]'))) {
         radio.addEventListener('change', () => {
@@ -454,6 +1289,12 @@
           maxTurnInput.disabled = state.rangeMode !== 'until';
         });
       }
+
+      revealBtn?.addEventListener('click', () => {
+        if (state.lastSavedPath && typeof options.onRevealFile === 'function') {
+          try { options.onRevealFile(state.lastSavedPath); } catch { }
+        }
+      });
 
       closeBtn.addEventListener('click', () => { if (!state.busy) closeModal(); });
       cancelBtn.addEventListener('click', () => { if (!state.busy) closeModal(); });
@@ -467,6 +1308,23 @@
       };
       doc.addEventListener('keydown', keydownHandler, true);
 
+      const buildRequestPayload = (overrideFormat = null, useSaveDialog = true) => ({
+        conversationId: sessionId,
+        sessionTitle: sessionTitle || sNameEl.textContent || '',
+        format: overrideFormat || state.format,
+        maxTurn: state.rangeMode === 'until' ? Math.max(1, Number(maxTurnInput.value) || 1) : null,
+        includeUser: Boolean(chkUser.checked),
+        includeAssistant: Boolean(chkAsst.checked),
+        includeThinking: Boolean(chkThink.checked),
+        includeTools: Boolean(chkTools.checked),
+        includeBranding: Boolean(chkBranding.checked),
+        userLabel: String(userLabelInput?.value || '').trim(),
+        assistantLabel: String(asstLabelInput?.value || '').trim(),
+        fontSizePt: Number(fontSizeInput?.value || state.fontSizePt || 11),
+        accentColor: currentAccent,
+        useSaveDialog
+      });
+
       // 异步拉取会话元数据（真实轮次总数与标题）
       if (sessionId && typeof options.fetchExportMeta === 'function') {
         Promise.resolve(options.fetchExportMeta(sessionId)).then((meta) => {
@@ -477,8 +1335,14 @@
             sMetaEl.textContent = formatStr(copy.totalTurnsInfo, { count: state.totalTurns });
             if (state.totalTurns > 0) {
               maxTurnInput.max = String(state.totalTurns);
-              maxTurnInput.value = String(state.totalTurns);
-              state.maxTurn = state.totalTurns;
+              if (!hasInitialCutoff) {
+                maxTurnInput.value = String(state.totalTurns);
+                state.maxTurn = state.totalTurns;
+              } else {
+                const clamped = Math.min(state.totalTurns, Math.max(1, Math.floor(initialMaxTurn)));
+                maxTurnInput.value = String(clamped);
+                state.maxTurn = clamped;
+              }
             }
           } else {
             sMetaEl.textContent = meta?.error || sessionId;
@@ -490,24 +1354,46 @@
         sMetaEl.textContent = sessionId;
       }
 
+      const setBusy = (busy) => {
+        state.busy = busy;
+        if (submitBtn) submitBtn.disabled = busy || !sessionId;
+        if (copyMdBtn) copyMdBtn.disabled = busy || !sessionId;
+        if (cancelBtn) cancelBtn.disabled = busy;
+      };
+
+      copyMdBtn.addEventListener('click', async () => {
+        if (state.busy || !sessionId) return;
+        setBusy(true);
+        setStatus(copy.exporting, 'info');
+        try {
+          if (typeof options.runExport !== 'function') throw new Error('Export bridge unavailable');
+          const res = await options.runExport({
+            ...buildRequestPayload('md', false),
+            returnContent: true
+          });
+          if (!res || res.ok === false || typeof res.content !== 'string') {
+            setStatus(formatStr(copy.exportFailed, { reason: res?.error || 'Empty export payload' }), 'err');
+          } else {
+            const copied = await copyTextToClipboard(win, doc, res.content);
+            if (copied) {
+              setStatus(copy.copyMdSuccess, 'ok');
+              if (typeof options.onToast === 'function') options.onToast(copy.copyMdSuccess);
+            } else {
+              setStatus(formatStr(copy.exportFailed, { reason: 'Clipboard unavailable' }), 'err');
+            }
+          }
+        } catch (err) {
+          setStatus(formatStr(copy.exportFailed, { reason: err?.message || String(err) }), 'err');
+        } finally {
+          setBusy(false);
+        }
+      });
+
       submitBtn.addEventListener('click', async () => {
         if (state.busy || !sessionId) return;
-        state.busy = true;
-        submitBtn.disabled = true;
-        cancelBtn.disabled = true;
+        setBusy(true);
         setStatus(copy.exporting, 'info');
-
-        const reqPayload = {
-          conversationId: sessionId,
-          sessionTitle: sessionTitle || sNameEl.textContent || '',
-          format: state.format,
-          maxTurn: state.rangeMode === 'until' ? Math.max(1, Number(maxTurnInput.value) || 1) : null,
-          includeUser: Boolean(chkUser.checked),
-          includeAssistant: Boolean(chkAsst.checked),
-          includeThinking: Boolean(chkThink.checked),
-          includeTools: Boolean(chkTools.checked),
-          useSaveDialog: true
-        };
+        const reqPayload = buildRequestPayload(null, true);
 
         try {
           if (typeof options.runExport !== 'function') {
@@ -519,20 +1405,38 @@
           } else if (res.canceled) {
             setStatus(copy.exportCanceled, 'info');
           } else if (res.savedPath) {
-            setStatus(formatStr(copy.exportSuccessSaved, { path: res.savedPath }), 'ok');
-            if (typeof options.onToast === 'function') {
-              options.onToast(formatStr(copy.exportSuccessSaved, { path: res.savedPath }));
-            }
-          } else if (typeof res.content === 'string') {
-            const fname = res.suggestedFilename || `session.${state.format}`;
-            const saved = await saveViaBrowserFallback(win, doc, res.content, fname, state.format);
+            const okMsg = formatStr(copy.exportSuccessSaved, { path: res.savedPath });
+            setStatus(okMsg, 'ok', res.savedPath);
+            if (typeof options.onToast === 'function') options.onToast(okMsg);
+          } else if (state.format === 'pdf' && typeof res.pdfBase64 === 'string' && res.pdfBase64.length > 0) {
+            const fname = res.suggestedFilename || 'session.pdf';
+            const saved = await saveViaBrowserFallback(win, doc, res.pdfBase64, fname, 'pdf', true);
             if (saved.canceled) {
               setStatus(copy.exportCanceled, 'info');
             } else if (saved.ok) {
-              setStatus(formatStr(copy.exportSuccessDownload, { name: saved.savedName || fname }), 'ok');
-              if (typeof options.onToast === 'function') {
-                options.onToast(formatStr(copy.exportSuccessDownload, { name: saved.savedName || fname }));
-              }
+              const okMsg = formatStr(copy.exportSuccessDownload, { name: saved.savedName || fname });
+              setStatus(okMsg, 'ok');
+              if (typeof options.onToast === 'function') options.onToast(okMsg);
+            } else {
+              setStatus(formatStr(copy.exportFailed, { reason: saved.error || 'Save failed' }), 'err');
+            }
+          } else if (state.format === 'pdf' && typeof (res.printHtml || res.content) === 'string') {
+            const printed = await printHtmlViaHiddenIframe(win, doc, res.printHtml || res.content);
+            if (printed.ok) {
+              setStatus(copy.exportSuccessPrint, 'ok');
+              if (typeof options.onToast === 'function') options.onToast(copy.exportSuccessPrint);
+            } else {
+              setStatus(formatStr(copy.exportFailed, { reason: printed.error || 'Print failed' }), 'err');
+            }
+          } else if (typeof res.content === 'string') {
+            const fname = res.suggestedFilename || `session.${state.format}`;
+            const saved = await saveViaBrowserFallback(win, doc, res.content, fname, state.format, false);
+            if (saved.canceled) {
+              setStatus(copy.exportCanceled, 'info');
+            } else if (saved.ok) {
+              const okMsg = formatStr(copy.exportSuccessDownload, { name: saved.savedName || fname });
+              setStatus(okMsg, 'ok');
+              if (typeof options.onToast === 'function') options.onToast(okMsg);
             } else {
               setStatus(formatStr(copy.exportFailed, { reason: saved.error || 'Save failed' }), 'err');
             }
@@ -542,21 +1446,24 @@
         } catch (err) {
           setStatus(formatStr(copy.exportFailed, { reason: err?.message || String(err) }), 'err');
         } finally {
-          state.busy = false;
-          if (submitBtn) submitBtn.disabled = false;
-          if (cancelBtn) cancelBtn.disabled = false;
+          setBusy(false);
         }
       });
 
-      return { ok: true, sessionId };
+      return { ok: true, sessionId, format: state.format };
     }
 
     function start() {
       started = true;
+      bindTurnShareDelegation();
+      syncShareEntrypoints();
     }
 
     function setLang(nextLang) {
-      if (nextLang) currentLang = String(nextLang);
+      if (nextLang) {
+        currentLang = String(nextLang);
+        if (started) syncShareEntrypoints();
+      }
     }
 
     function setTheme(nextTheme) {
@@ -564,28 +1471,45 @@
         currentTheme = nextTheme;
         const card = modalHost?.shadowRoot?.querySelector?.('.ag-se-card');
         if (card) card.setAttribute('data-theme', currentTheme);
+        if (modalHost) applyAccentToHost(modalHost);
       }
+    }
+
+    function syncAccent() {
+      if (modalHost) applyAccentToHost(modalHost);
     }
 
     function dispose() {
       started = false;
       closeModal();
+      removeTopbarShareButton();
+      removeAllTurnShareButtons();
+      if (turnClickBound && turnClickHandler && doc) {
+        try { doc.removeEventListener('click', turnClickHandler, true); } catch { }
+      }
+      turnClickBound = false;
+      turnClickHandler = null;
+      try { doc?.getElementById?.(SHARE_HOST_STYLE_ID)?.remove?.(); } catch { }
     }
 
     return {
       start,
+      syncShareEntrypoints,
       openExportModal,
       closeModal,
       setLang,
       setTheme,
+      syncAccent,
       dispose,
-      isOpen: () => Boolean(modalHost && modalHost.isConnected)
+      isOpen: () => Boolean(modalHost && modalHost.isConnected),
+      getTopbarShareButton: () => topbarShareBtn
     };
   }
 
   const exported = {
     SESSION_EXPORT_I18N,
     getExportCopy,
+    resolveHostAccentPalette,
     createSessionExportController
   };
 

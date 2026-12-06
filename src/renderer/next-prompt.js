@@ -107,8 +107,8 @@
       st.textContent = (alignMod && typeof alignMod.ALIGNED_GHOST_CSS === 'string' && alignMod.ALIGNED_GHOST_CSS.trim())
         ? alignMod.ALIGNED_GHOST_CSS
         : `
-        .ag-np-inline-host {
-          position: relative !important;
+        .ag-np-inline-host.ag-np-inline-host-relative {
+          position: relative;
         }
         .ag-np-inline-host.ag-np-has-suggestion [class*="placeholder" i]:not(.ag-np-ghost):not(.ag-np-ghost-text),
         .ag-np-inline-host.ag-np-has-suggestion [data-placeholder]:not(.ag-np-ghost)::before,
@@ -303,6 +303,7 @@
     }
     if (nextPromptState.anchorHostEl) {
       nextPromptState.anchorHostEl.classList?.remove?.('ag-np-has-suggestion');
+      nextPromptState.anchorHostEl.classList?.remove?.('ag-np-inline-host-relative');
       toggleHostNativePlaceholderNodes(nextPromptState.anchorHostEl, nextPromptState.editorEl, false);
     }
   }
@@ -552,6 +553,17 @@
     ensureNextPromptStyles();
     const anchorParent = editor.parentElement || composer;
     anchorParent.classList?.add?.('ag-np-inline-host');
+    // Issue #207 防护：仅在父容器原本为 static 定位时补 position: relative，严禁覆写宿主的 absolute/fixed/sticky 吸底定位
+    try {
+      const anchorPos = typeof window?.getComputedStyle === 'function'
+        ? String(window.getComputedStyle(anchorParent)?.position || '').trim().toLowerCase()
+        : '';
+      if (!anchorPos || anchorPos === 'static') {
+        anchorParent.classList?.add?.('ag-np-inline-host-relative');
+      } else {
+        anchorParent.classList?.remove?.('ag-np-inline-host-relative');
+      }
+    } catch { }
 
     let ghost = nextPromptState.ghostEl;
     let textSpan = nextPromptState.ghostTextEl;

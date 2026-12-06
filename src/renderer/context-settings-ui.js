@@ -112,8 +112,8 @@ const {
       fileLinkContextMenuTitle: '对话文件链接右键定位',
       fileLinkContextMenuDesc: '右键点击对话中的本地文件链接时提供在资源管理器或 Finder 中显示与复制路径',
       exportSessionTitle: '导出当前会话',
-      exportSessionDesc: '将当前会话原始记录导出为保留超链接的 Markdown 或单文件 HTML',
-      exportSessionBtn: '导出会话'
+      exportSessionDesc: '将当前会话原始记录导出为 PDF 模板文档、保留超链接的 Markdown 或单文件 HTML',
+      exportSessionBtn: '分享与导出'
     }),
     'zh-TW': Object.freeze({
       cliColorTitle: 'CLI 圖示顏色',
@@ -163,8 +163,8 @@ const {
       fileLinkContextMenuTitle: '對話檔案連結右鍵定位',
       fileLinkContextMenuDesc: '右鍵點擊對話中的本地檔案連結時提供在檔案總管或 Finder 中顯示與複製路徑',
       exportSessionTitle: '匯出目前工作階段',
-      exportSessionDesc: '將目前工作階段原始記錄匯出為保留超連結的 Markdown 或單檔案 HTML',
-      exportSessionBtn: '匯出工作階段'
+      exportSessionDesc: '將目前工作階段原始記錄匯出為 PDF 範本文件、保留超連結的 Markdown 或單檔案 HTML',
+      exportSessionBtn: '分享與匯出'
     }),
     en: Object.freeze({
       cliColorTitle: 'CLI icon color',
@@ -214,8 +214,8 @@ const {
       fileLinkContextMenuTitle: 'Right-click local file links to reveal',
       fileLinkContextMenuDesc: 'Show Reveal in File Explorer or Finder and Copy file path when right-clicking local file links in chat',
       exportSessionTitle: 'Export current conversation',
-      exportSessionDesc: 'Export raw conversation history to Markdown or standalone HTML with intact links',
-      exportSessionBtn: 'Export conversation'
+      exportSessionDesc: 'Export raw conversation history to formatted PDF, Markdown, or standalone HTML with intact links',
+      exportSessionBtn: 'Share & Export'
     })
   });
 
@@ -3105,10 +3105,10 @@ svg[hidden] {
       <div id="ag-ns-row-export-session" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-exportSession" class="ag-ns-row-title">导出当前会话</div>
-          <div id="ag-ns-desc-exportSession" class="ag-ns-row-desc">将当前会话原始记录导出为保留超链接的 Markdown 或单文件 HTML</div>
+          <div id="ag-ns-desc-exportSession" class="ag-ns-row-desc">将当前会话原始记录导出为 PDF 模板文档、保留超链接的 Markdown 或单文件 HTML</div>
         </div>
         <div class="ag-ns-control">
-          <button type="button" id="ag-ns-btn-export-session" class="ag-ns-btn" data-ag-ns-action="exportSession">导出会话</button>
+          <button type="button" id="ag-ns-btn-export-session" class="ag-ns-btn" data-ag-ns-action="exportSession">分享与导出</button>
         </div>
       </div>
 

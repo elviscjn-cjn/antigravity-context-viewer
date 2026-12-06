@@ -2091,20 +2091,56 @@ function registerMeterIpcHandlers(ipcMain) {
     if (!url) throw new Error('仅允许本机主聊天窗口');
     try {
       const { exportSessionTranscriptAsync } = require('./meter-session-export');
-      const { dialog } = require('electron');
+      const { dialog, BrowserWindow } = require('electron');
       const targetWin = resolveTargetWindow(event.sender);
       const useDialog = payload?.useSaveDialog !== false && dialog && typeof dialog.showSaveDialog === 'function';
+      const renderPdfBuffer = (typeof BrowserWindow === 'function')
+        ? async ({ html }) => {
+          const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-export-pdf-'));
+          const tmpHtml = path.join(tmpDir, 'export.html');
+          let pdfWin = null;
+          try {
+            fs.writeFileSync(tmpHtml, String(html || ''), 'utf8');
+            pdfWin = new BrowserWindow({
+              show: false,
+              width: 960,
+              height: 1200,
+              backgroundColor: '#ffffff',
+              webPreferences: {
+                sandbox: true,
+                contextIsolation: true,
+                nodeIntegration: false,
+                javascript: false
+              }
+            });
+            await pdfWin.loadFile(tmpHtml);
+            await new Promise((resolve) => setTimeout(resolve, 120));
+            return await pdfWin.webContents.printToPDF({
+              printBackground: true,
+              preferCSSPageSize: true,
+              pageSize: 'A4',
+              margins: { top: 0, bottom: 0, left: 0, right: 0 }
+            });
+          } finally {
+            try { if (pdfWin && !pdfWin.isDestroyed()) pdfWin.destroy(); } catch { }
+            try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { }
+          }
+        }
+        : undefined;
       return await exportSessionTranscriptAsync(payload || {}, {
         showSaveDialog: useDialog ? async ({ defaultPath, format }) => {
-          const filters = format === 'html'
-            ? [{ name: 'HTML Document', extensions: ['html'] }]
-            : [{ name: 'Markdown Document', extensions: ['md'] }];
+          const filters = format === 'pdf'
+            ? [{ name: 'PDF Document', extensions: ['pdf'] }]
+            : (format === 'html'
+              ? [{ name: 'HTML Document', extensions: ['html'] }]
+              : [{ name: 'Markdown Document', extensions: ['md'] }]);
           return await dialog.showSaveDialog(targetWin || undefined, {
             title: '导出会话记录',
             defaultPath,
             filters
           });
-        } : undefined
+        } : undefined,
+        renderPdfBuffer
       });
     } catch (e) {
       return { ok: false, error: e.message };
