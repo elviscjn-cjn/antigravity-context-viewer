@@ -1596,6 +1596,51 @@ svg[hidden] {
   min-width: 0;
   flex: 1 1 240px;
 }
+.ag-ac-avatar-ring {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  padding: 0;
+  flex-shrink: 0;
+}
+.ag-ac-avatar-ring.is-xs {
+  margin-top: 1px;
+}
+.ag-ac-avatar-ring.is-paid-ring {
+  padding: 2px;
+  background: conic-gradient(
+    from 0deg,
+    #6995ff 0deg,
+    #a4a6ff 16deg,
+    #a9a8ff 34deg,
+    #a9a8ff 48deg,
+    #9aa4ff 62deg,
+    #5f92ff 76deg,
+    #3186ff 90deg,
+    #3186ff 344deg,
+    #6995ff 360deg
+  );
+  box-shadow: none;
+}
+.ag-ac-avatar-ring.is-xs.is-paid-ring {
+  padding: 1.75px;
+}
+.ag-ac-avatar-ring-gap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  padding: 0;
+}
+.ag-ac-avatar-ring.is-paid-ring .ag-ac-avatar-ring-gap {
+  padding: 1.5px;
+  background: var(--ag-ns-bg-card, #18181b);
+}
+.ag-ac-avatar-ring.is-xs.is-paid-ring .ag-ac-avatar-ring-gap {
+  padding: 1.25px;
+}
 .ag-ac-avatar {
   width: 36px;
   height: 36px;
@@ -1612,7 +1657,7 @@ svg[hidden] {
   position: relative;
 }
 .ag-ac-avatar.is-sm { width: 28px; height: 28px; flex-basis: 28px; font-size: 11.5px; }
-.ag-ac-avatar.is-xs { width: 24px; height: 24px; flex-basis: 24px; font-size: 10.5px; margin-top: 1px; }
+.ag-ac-avatar.is-xs { width: 24px; height: 24px; flex-basis: 24px; font-size: 10.5px; margin-top: 0; }
 .ag-ac-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ag-ac-hero-meta { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ag-ac-hero-name-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -5753,7 +5798,11 @@ svg[hidden] {
   <!-- 页首：当前账号与 Google 会员等级紧凑身份卡（搜索、筛选、翻页时常驻可见） -->
   <div id="ag-ac-hero-card" class="ag-ac-hero-card">
     <div class="ag-ac-hero-left">
-      <div id="ag-ac-hero-avatar" class="ag-ac-avatar" style="background:#2563eb">?</div>
+      <span id="ag-ac-hero-avatar-ring" class="ag-ac-avatar-ring" data-paid-ring="false">
+        <span class="ag-ac-avatar-ring-gap">
+          <div id="ag-ac-hero-avatar" class="ag-ac-avatar" style="background:#2563eb">?</div>
+        </span>
+      </span>
       <div class="ag-ac-hero-meta">
         <div class="ag-ac-hero-name-row">
           <span id="ag-ac-hero-name" class="ag-ac-hero-name">--</span>
@@ -6181,6 +6230,13 @@ svg[hidden] {
       return { key: 'unknown', badgeText: labels.planUnknown, pillText: labels.planUnknown, cls: 'is-free' };
     }
     return { key: raw.toLowerCase(), badgeText: raw, pillText: raw, cls: '' };
+  }
+
+  function isPaidPlanForAvatarRing(acc, planMeta, tierMeta) {
+    if (!acc) return false;
+    if (tierMeta && typeof tierMeta.isPaid === 'boolean') return tierMeta.isPaid;
+    var k = String(planMeta?.key || '').trim().toLowerCase();
+    return k === 'ultra' || k === 'pro' || k === 'plus';
   }
 
   function resolvePlanFilterKey(acc) {
@@ -7724,6 +7780,7 @@ svg[hidden] {
     };
 
     // 1. 页首当前账号与 Google 会员等级卡片（细粒度脏检查，无变化不重建头像 DOM）
+    var heroAvRing = byId(root, 'ag-ac-hero-avatar-ring');
     var heroAv = byId(root, 'ag-ac-hero-avatar');
     var heroName = byId(root, 'ag-ac-hero-name');
     var heroEmail = byId(root, 'ag-ac-hero-email');
@@ -7732,6 +7789,7 @@ svg[hidden] {
     var heroPlan = byId(root, 'ag-ac-hero-plan-pill');
     var heroPlanMeta = resolvePlanBadgeMeta(activeAcc, labels);
     var heroTierMeta = resolveSharedTierMeta(activeAcc, true);
+    var heroShowPaidRing = isPaidPlanForAvatarRing(activeAcc, heroPlanMeta, heroTierMeta);
     var heroEmailText = activeAcc ? (hideEmail ? (activeAcc.maskedEmail || activeAcc.email || '--') : (activeAcc.email || activeAcc.maskedEmail || '--')) : '--';
     var heroSig = JSON.stringify([
       activeAcc?.accountId || activeAcc?.email || '',
@@ -7740,6 +7798,7 @@ svg[hidden] {
       activeAcc?.profilePictureUrl ? String(activeAcc.profilePictureUrl).slice(0, 64) : '',
       Boolean(activeAcc?.suspended),
       Boolean(activeAcc?.authInvalid),
+      heroShowPaidRing,
       heroTierMeta ? heroTierMeta.visualTier : '',
       heroTierMeta ? heroTierMeta.badgeLabel : heroPlanMeta.pillText,
       sharedPlanUiPrefs?.platinumPreset || '',
@@ -7752,6 +7811,10 @@ svg[hidden] {
     if (heroSig !== localState.lastHeroSig) {
       localState.lastHeroSig = heroSig;
       if (heroAv) fillAvatarBox(doc, heroAv, activeAcc);
+      if (heroAvRing) {
+        heroAvRing.classList?.toggle?.('is-paid-ring', heroShowPaidRing);
+        heroAvRing.setAttribute?.('data-paid-ring', heroShowPaidRing ? 'true' : 'false');
+      }
       if (heroName) heroName.textContent = activeAcc ? (activeAcc.name || heroEmailText) : labels.emptyAccounts;
       if (heroEmail) heroEmail.textContent = heroEmailText;
       if (heroActiveTag) {
@@ -8015,14 +8078,24 @@ svg[hidden] {
             var summary = doc.createElement('div');
             summary.className = 'ag-ac-item-summary';
 
-            // ===== 左区：真实头像 + 邮箱（默认完整，点击复制） + 真实会员等级徽标 + 精简可用模型能力标签 =====
+            // ===== 左区：真实头像（Pro 及以上会员带官方渐变圆环）+ 邮箱（默认完整，点击复制） + 真实会员等级徽标 + 精简可用模型能力标签 =====
             var idCell = doc.createElement('div');
             idCell.className = 'ag-ac-id-cell';
 
+            var planMeta = resolvePlanBadgeMeta(acc, labels);
+            var rowTierMeta = resolveSharedTierMeta(acc, Boolean(acc.isActive));
+            var rowShowPaidRing = isPaidPlanForAvatarRing(acc, planMeta, rowTierMeta);
+            var rowAvRing = doc.createElement('span');
+            rowAvRing.className = 'ag-ac-avatar-ring is-xs' + (rowShowPaidRing ? ' is-paid-ring' : '');
+            rowAvRing.setAttribute('data-paid-ring', rowShowPaidRing ? 'true' : 'false');
+            var rowAvGap = doc.createElement('span');
+            rowAvGap.className = 'ag-ac-avatar-ring-gap';
             var rowAv = doc.createElement('div');
             rowAv.className = 'ag-ac-avatar is-xs';
             fillAvatarBox(doc, rowAv, acc);
-            idCell.appendChild(rowAv);
+            rowAvGap.appendChild(rowAv);
+            rowAvRing.appendChild(rowAvGap);
+            idCell.appendChild(rowAvRing);
 
             var idInfo = doc.createElement('div');
             idInfo.className = 'ag-ac-id-info';
@@ -8054,7 +8127,6 @@ svg[hidden] {
               tagRow.appendChild(pendTag);
             }
 
-            var planMeta = resolvePlanBadgeMeta(acc, labels);
             var pTag = doc.createElement('span');
             applyAccountTierPill(pTag, 'ag-ac-mini-tag', acc, planMeta, Boolean(acc.isActive));
             tagRow.appendChild(pTag);

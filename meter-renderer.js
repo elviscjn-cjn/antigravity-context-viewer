@@ -56280,15 +56280,34 @@ let activeCnyTimerId = null;
       #plan-detail-card[data-tier="free"] .ag-plan-topline { opacity: 0.26; }
       .ag-plan-account-chip { display: inline-flex; align-items: center; gap: 7px; }
       .ag-plan-avatar-ring {
-        width: 20px; height: 20px; border-radius: 50%; padding: 1.5px;
-        background: var(--t-ring, conic-gradient(from 210deg, #3b82f6, #6366f1, #a78bfa, #3b82f6));
-        box-shadow: 0 0 8px var(--t-glow, rgba(99, 102, 241, 0.24));
+        width: 22px; height: 22px; border-radius: 50%; padding: 0;
+        background: transparent;
+        box-shadow: none;
         display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+      }
+      .ag-plan-avatar-ring.is-paid-ring {
+        padding: 1.75px;
+        background: conic-gradient(
+          from 0deg,
+          #6995ff 0deg,
+          #a4a6ff 16deg,
+          #a9a8ff 34deg,
+          #a9a8ff 48deg,
+          #9aa4ff 62deg,
+          #5f92ff 76deg,
+          #3186ff 90deg,
+          #3186ff 344deg,
+          #6995ff 360deg
+        );
+        box-shadow: none;
       }
       .ag-plan-avatar-core {
         width: 100%; height: 100%; border-radius: 50%;
         background: var(--ag-pt-bg-elev, #1e1e20); color: var(--ag-pt-text-1, #f4f4f4);
         display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700;
+      }
+      .ag-plan-avatar-ring.is-paid-ring .ag-plan-avatar-core {
+        box-shadow: 0 0 0 1px var(--ag-pt-bg-elev, #1e1e20);
       }
 
       /* Cross-region and independent currency pills */
@@ -57785,16 +57804,19 @@ let activeCnyTimerId = null;
         }
       }
 
-      // 3. 头像光环同步
+      // 3. 头像光环同步（仅 Pro / Plus / Ultra 付费会员显示同款官方渐变圆环）
       const accDd = getEl('p-det-account');
       if (accDd && isRichDom() && typeof doc?.createElement === 'function' && typeof win?.getComputedStyle === 'function') {
         const emailText = ps.email || accDd.textContent || '—';
+        const tierStr = `${ps.planTierKey || ''} ${ps.tierName || ''} ${ps.tierId || ''}`.toLowerCase();
+        const isPaidPlanAvatar = /ultra|pro|plus/.test(tierStr);
         if (!accDd.querySelector?.('.ag-plan-account-chip')) {
           accDd.innerHTML = '';
           const chip = doc.createElement('span');
           chip.className = 'ag-plan-account-chip';
           const ring = doc.createElement('span');
-          ring.className = 'ag-plan-avatar-ring';
+          ring.className = `ag-plan-avatar-ring${isPaidPlanAvatar ? ' is-paid-ring' : ''}`;
+          ring.setAttribute('data-paid-ring', isPaidPlanAvatar ? 'true' : 'false');
           const coreDot = doc.createElement('span');
           coreDot.className = 'ag-plan-avatar-core';
           coreDot.textContent = (String(emailText).trim()[0] || 'A').toUpperCase();
@@ -57806,6 +57828,11 @@ let activeCnyTimerId = null;
           chip.appendChild(txt);
           accDd.appendChild(chip);
         } else {
+          const ringEl = accDd.querySelector('.ag-plan-avatar-ring');
+          if (ringEl) {
+            ringEl.classList?.toggle?.('is-paid-ring', isPaidPlanAvatar);
+            ringEl.setAttribute?.('data-paid-ring', isPaidPlanAvatar ? 'true' : 'false');
+          }
           const emailSpan = accDd.querySelector('.ag-plan-account-email');
           if (emailSpan) emailSpan.textContent = emailText;
           const coreDot = accDd.querySelector('.ag-plan-avatar-core');
@@ -93770,6 +93797,51 @@ svg[hidden] {
   min-width: 0;
   flex: 1 1 240px;
 }
+.ag-ac-avatar-ring {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  padding: 0;
+  flex-shrink: 0;
+}
+.ag-ac-avatar-ring.is-xs {
+  margin-top: 1px;
+}
+.ag-ac-avatar-ring.is-paid-ring {
+  padding: 2px;
+  background: conic-gradient(
+    from 0deg,
+    #6995ff 0deg,
+    #a4a6ff 16deg,
+    #a9a8ff 34deg,
+    #a9a8ff 48deg,
+    #9aa4ff 62deg,
+    #5f92ff 76deg,
+    #3186ff 90deg,
+    #3186ff 344deg,
+    #6995ff 360deg
+  );
+  box-shadow: none;
+}
+.ag-ac-avatar-ring.is-xs.is-paid-ring {
+  padding: 1.75px;
+}
+.ag-ac-avatar-ring-gap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  padding: 0;
+}
+.ag-ac-avatar-ring.is-paid-ring .ag-ac-avatar-ring-gap {
+  padding: 1.5px;
+  background: var(--ag-ns-bg-card, #18181b);
+}
+.ag-ac-avatar-ring.is-xs.is-paid-ring .ag-ac-avatar-ring-gap {
+  padding: 1.25px;
+}
 .ag-ac-avatar {
   width: 36px;
   height: 36px;
@@ -93786,7 +93858,7 @@ svg[hidden] {
   position: relative;
 }
 .ag-ac-avatar.is-sm { width: 28px; height: 28px; flex-basis: 28px; font-size: 11.5px; }
-.ag-ac-avatar.is-xs { width: 24px; height: 24px; flex-basis: 24px; font-size: 10.5px; margin-top: 1px; }
+.ag-ac-avatar.is-xs { width: 24px; height: 24px; flex-basis: 24px; font-size: 10.5px; margin-top: 0; }
 .ag-ac-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ag-ac-hero-meta { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ag-ac-hero-name-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -97927,7 +97999,11 @@ svg[hidden] {
   <!-- 页首：当前账号与 Google 会员等级紧凑身份卡（搜索、筛选、翻页时常驻可见） -->
   <div id="ag-ac-hero-card" class="ag-ac-hero-card">
     <div class="ag-ac-hero-left">
-      <div id="ag-ac-hero-avatar" class="ag-ac-avatar" style="background:#2563eb">?</div>
+      <span id="ag-ac-hero-avatar-ring" class="ag-ac-avatar-ring" data-paid-ring="false">
+        <span class="ag-ac-avatar-ring-gap">
+          <div id="ag-ac-hero-avatar" class="ag-ac-avatar" style="background:#2563eb">?</div>
+        </span>
+      </span>
       <div class="ag-ac-hero-meta">
         <div class="ag-ac-hero-name-row">
           <span id="ag-ac-hero-name" class="ag-ac-hero-name">--</span>
@@ -98355,6 +98431,13 @@ svg[hidden] {
       return { key: 'unknown', badgeText: labels.planUnknown, pillText: labels.planUnknown, cls: 'is-free' };
     }
     return { key: raw.toLowerCase(), badgeText: raw, pillText: raw, cls: '' };
+  }
+
+  function isPaidPlanForAvatarRing(acc, planMeta, tierMeta) {
+    if (!acc) return false;
+    if (tierMeta && typeof tierMeta.isPaid === 'boolean') return tierMeta.isPaid;
+    var k = String(planMeta?.key || '').trim().toLowerCase();
+    return k === 'ultra' || k === 'pro' || k === 'plus';
   }
 
   function resolvePlanFilterKey(acc) {
@@ -99898,6 +99981,7 @@ svg[hidden] {
     };
 
     // 1. 页首当前账号与 Google 会员等级卡片（细粒度脏检查，无变化不重建头像 DOM）
+    var heroAvRing = byId(root, 'ag-ac-hero-avatar-ring');
     var heroAv = byId(root, 'ag-ac-hero-avatar');
     var heroName = byId(root, 'ag-ac-hero-name');
     var heroEmail = byId(root, 'ag-ac-hero-email');
@@ -99906,6 +99990,7 @@ svg[hidden] {
     var heroPlan = byId(root, 'ag-ac-hero-plan-pill');
     var heroPlanMeta = resolvePlanBadgeMeta(activeAcc, labels);
     var heroTierMeta = resolveSharedTierMeta(activeAcc, true);
+    var heroShowPaidRing = isPaidPlanForAvatarRing(activeAcc, heroPlanMeta, heroTierMeta);
     var heroEmailText = activeAcc ? (hideEmail ? (activeAcc.maskedEmail || activeAcc.email || '--') : (activeAcc.email || activeAcc.maskedEmail || '--')) : '--';
     var heroSig = JSON.stringify([
       activeAcc?.accountId || activeAcc?.email || '',
@@ -99914,6 +99999,7 @@ svg[hidden] {
       activeAcc?.profilePictureUrl ? String(activeAcc.profilePictureUrl).slice(0, 64) : '',
       Boolean(activeAcc?.suspended),
       Boolean(activeAcc?.authInvalid),
+      heroShowPaidRing,
       heroTierMeta ? heroTierMeta.visualTier : '',
       heroTierMeta ? heroTierMeta.badgeLabel : heroPlanMeta.pillText,
       sharedPlanUiPrefs?.platinumPreset || '',
@@ -99926,6 +100012,10 @@ svg[hidden] {
     if (heroSig !== localState.lastHeroSig) {
       localState.lastHeroSig = heroSig;
       if (heroAv) fillAvatarBox(doc, heroAv, activeAcc);
+      if (heroAvRing) {
+        heroAvRing.classList?.toggle?.('is-paid-ring', heroShowPaidRing);
+        heroAvRing.setAttribute?.('data-paid-ring', heroShowPaidRing ? 'true' : 'false');
+      }
       if (heroName) heroName.textContent = activeAcc ? (activeAcc.name || heroEmailText) : labels.emptyAccounts;
       if (heroEmail) heroEmail.textContent = heroEmailText;
       if (heroActiveTag) {
@@ -100189,14 +100279,24 @@ svg[hidden] {
             var summary = doc.createElement('div');
             summary.className = 'ag-ac-item-summary';
 
-            // ===== 左区：真实头像 + 邮箱（默认完整，点击复制） + 真实会员等级徽标 + 精简可用模型能力标签 =====
+            // ===== 左区：真实头像（Pro 及以上会员带官方渐变圆环）+ 邮箱（默认完整，点击复制） + 真实会员等级徽标 + 精简可用模型能力标签 =====
             var idCell = doc.createElement('div');
             idCell.className = 'ag-ac-id-cell';
 
+            var planMeta = resolvePlanBadgeMeta(acc, labels);
+            var rowTierMeta = resolveSharedTierMeta(acc, Boolean(acc.isActive));
+            var rowShowPaidRing = isPaidPlanForAvatarRing(acc, planMeta, rowTierMeta);
+            var rowAvRing = doc.createElement('span');
+            rowAvRing.className = 'ag-ac-avatar-ring is-xs' + (rowShowPaidRing ? ' is-paid-ring' : '');
+            rowAvRing.setAttribute('data-paid-ring', rowShowPaidRing ? 'true' : 'false');
+            var rowAvGap = doc.createElement('span');
+            rowAvGap.className = 'ag-ac-avatar-ring-gap';
             var rowAv = doc.createElement('div');
             rowAv.className = 'ag-ac-avatar is-xs';
             fillAvatarBox(doc, rowAv, acc);
-            idCell.appendChild(rowAv);
+            rowAvGap.appendChild(rowAv);
+            rowAvRing.appendChild(rowAvGap);
+            idCell.appendChild(rowAvRing);
 
             var idInfo = doc.createElement('div');
             idInfo.className = 'ag-ac-id-info';
@@ -100228,7 +100328,6 @@ svg[hidden] {
               tagRow.appendChild(pendTag);
             }
 
-            var planMeta = resolvePlanBadgeMeta(acc, labels);
             var pTag = doc.createElement('span');
             applyAccountTierPill(pTag, 'ag-ac-mini-tag', acc, planMeta, Boolean(acc.isActive));
             tagRow.appendChild(pTag);
@@ -103719,10 +103818,31 @@ function createHostSettingsController(deps = {}) {
       [data-ag-hs-custom-active="true"] button[data-testid^="settings-nav-item-"],
       [data-ag-hs-custom-active="true"] [role="tab"]:not(#${NAV_ID}):not(#${NAV_COMPACT_ID}):not(#${NAV_ACCOUNTS_ID}):not(#${NAV_GLOW_ID}),
       [data-ag-hs-custom-active="true"] [data-ag-hs-muted="true"] {
-        opacity: 0.72;
         background: transparent !important;
         background-color: transparent !important;
         box-shadow: none !important;
+      }
+      [data-ag-hs-custom-active="true"] button[id^="settings-nav-item-"]:not(:hover),
+      [data-ag-hs-custom-active="true"] button[data-testid^="settings-nav-item-"]:not(:hover),
+      [data-ag-hs-custom-active="true"] [role="tab"]:not(#${NAV_ID}):not(#${NAV_COMPACT_ID}):not(#${NAV_ACCOUNTS_ID}):not(#${NAV_GLOW_ID}):not(:hover),
+      [data-ag-hs-custom-active="true"] [data-ag-hs-muted="true"]:not(:hover),
+      [data-ag-hs-custom-active="true"] button[id^="settings-nav-item-"]:not(:hover) *,
+      [data-ag-hs-custom-active="true"] button[data-testid^="settings-nav-item-"]:not(:hover) *,
+      [data-ag-hs-custom-active="true"] [role="tab"]:not(#${NAV_ID}):not(#${NAV_COMPACT_ID}):not(#${NAV_ACCOUNTS_ID}):not(#${NAV_GLOW_ID}):not(:hover) *,
+      [data-ag-hs-custom-active="true"] [data-ag-hs-muted="true"]:not(:hover) * {
+        color: var(--ag-hs-inactive-color, var(--secondary-foreground, inherit)) !important;
+        font-weight: var(--ag-hs-inactive-weight, inherit) !important;
+      }
+      [data-ag-hs-custom-active="true"] button[id^="settings-nav-item-"]:hover,
+      [data-ag-hs-custom-active="true"] button[data-testid^="settings-nav-item-"]:hover,
+      [data-ag-hs-custom-active="true"] [data-ag-hs-muted="true"]:hover {
+        background: var(--sidebar-muted, rgba(128, 128, 128, 0.10)) !important;
+        color: var(--ag-hs-active-color, var(--foreground, inherit)) !important;
+      }
+      [data-ag-hs-custom-active="true"] button[id^="settings-nav-item-"]:hover *,
+      [data-ag-hs-custom-active="true"] button[data-testid^="settings-nav-item-"]:hover *,
+      [data-ag-hs-custom-active="true"] [data-ag-hs-muted="true"]:hover * {
+        color: var(--ag-hs-active-color, var(--foreground, inherit)) !important;
       }
       [data-ag-cm-host-open="true"] [data-ag-cm-split-row="true"] {
         min-height: 0 !important;
@@ -104309,9 +104429,23 @@ function createHostSettingsController(deps = {}) {
           ? navAlign.pickUnselectedNativeNavRef(nativeBtns, anchor)
           : { unselectedRef: anchor, activeRef: null };
         if (picked.unselectedRef) {
-          navAlign.alignHostSettingsNavTypography(picked.unselectedRef, pluginBtns, typeof window !== 'undefined' ? window : null, {
-            activeNativeRefBtn: picked.activeRef
+          const navScope = activeSidebar || activeModal || activeNavList;
+          const isCustomActiveNow = navScope?.getAttribute?.('data-ag-hs-custom-active') === 'true';
+          // 仅在原生项处于真实选中态（未被插件 custom-active 覆盖底色与字色）时采集原生选中高亮色，避免反采被压平的灰字
+          const res = navAlign.alignHostSettingsNavTypography(picked.unselectedRef, pluginBtns, typeof window !== 'undefined' ? window : null, {
+            activeNativeRefBtn: isCustomActiveNow ? null : picked.activeRef
           });
+          if (navScope?.style?.setProperty && res?.metrics) {
+            try {
+              if (res.metrics.color) navScope.style.setProperty('--ag-hs-inactive-color', res.metrics.color);
+              if (res.metrics.fontWeight) navScope.style.setProperty('--ag-hs-inactive-weight', res.metrics.fontWeight);
+              if (!isCustomActiveNow && picked.activeRef && typeof window?.getComputedStyle === 'function') {
+                const actInner = picked.activeRef.querySelector?.('span, div, p') || picked.activeRef;
+                const actCol = window.getComputedStyle(actInner)?.color || window.getComputedStyle(picked.activeRef)?.color || '';
+                if (actCol) navScope.style.setProperty('--ag-hs-active-color', actCol);
+              }
+            } catch { }
+          }
         }
       }
     } catch { }
@@ -104350,6 +104484,10 @@ function createHostSettingsController(deps = {}) {
       if (glowLbl) glowLbl.textContent = t('composerGlow.navLabel');
     }
     const navScope = activeSidebar || activeModal || activeNavList;
+    if (active) {
+      // 在切换为 custom-active 覆盖原生选中样式前，先采集一次原生真实选中态与未选中态字色
+      syncPluginNavTypography();
+    }
     if (navScope) {
       if (active) navScope.setAttribute?.('data-ag-hs-custom-active', 'true');
       else navScope.removeAttribute?.('data-ag-hs-custom-active');
@@ -123822,11 +123960,16 @@ ${sharedTierBadgeCss}
             btn.setAttribute('data-account-id', acc.accountId || acc.email || '');
             btn.setAttribute('data-account-email', acc.email || '');
 
+            const avRing = doc.createElement('span');
+            const avGap = doc.createElement('span');
+            avGap.className = 'sa-avatar-ring-gap';
             const av = doc.createElement('span');
             av.className = 'sa-avatar';
             const avT = doc.createElement('span');
             av.appendChild(avT);
             renderAvatarNode(av, avT, acc);
+            avGap.appendChild(av);
+            avRing.appendChild(avGap);
 
             const info = doc.createElement('span');
             info.className = 'sa-opt-info';
@@ -123839,6 +123982,9 @@ ${sharedTierBadgeCss}
             nm.textContent = acc.name || accDispEmail || '--';
             top.appendChild(nm);
             const pInfo = normalizePlanBadge(acc, acc.isActive ? quotaView : null, acc.isActive ? planStatus : null);
+            const itemShowPaidRing = Boolean(pInfo && pInfo.isPaid);
+            avRing.className = `sa-avatar-ring${itemShowPaidRing ? ' is-paid-ring' : ''}`;
+            avRing.setAttribute('data-paid-ring', itemShowPaidRing ? 'true' : 'false');
             if (pInfo.text) {
               const pb = doc.createElement('span');
               applySidebarPlanBadge(pb, pInfo, matPrefs);
@@ -123921,7 +124067,7 @@ ${sharedTierBadgeCss}
               chk.appendChild(createTickSVG(doc, shouldAnimateCheck && !prefersReducedMotion()));
             }
 
-            btn.appendChild(av);
+            btn.appendChild(avRing);
             btn.appendChild(info);
             btn.appendChild(chk);
 
@@ -204663,7 +204809,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: '0887bbec8cf6b49c',
+    buildId: '9624d97d0729d022',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

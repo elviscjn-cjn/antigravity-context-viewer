@@ -1245,3 +1245,26 @@ test('13. 双模式预设持久化（精简默认保留状态胶囊）与全项�
     assert.ok(src.includes('::-webkit-scrollbar-thumb'), `${rel} 必须定义插件主题化滚动条滑块`);
   }
 });
+
+test('14. 设置侧栏选中插件项不压暗原生项字色，且全项目所有 Pro/Ultra 头像统一佩戴官方会员圆环', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+
+  // 1) host-settings.js 绝不能给原生未选中设置项强压 opacity: 0.72，并须还原原选中原生项字色
+  const hsSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/host-settings.js'), 'utf8');
+  assert.equal(hsSrc.includes('opacity: 0.72'), false, '选中插件设置项时不得压暗其余原生设置项透明度');
+  assert.ok(hsSrc.includes('[data-ag-hs-muted="true"]:not(:hover) *'), '选中插件设置项时原生项及其子文本应还原为原生未选中字色与字重');
+
+  // 2) 全项目所有含头像的模块均包含同源官方蓝+淡薰衣草 is-paid-ring 渐变圆环与 data-paid-ring 合约
+  for (const rel of [
+    'src/renderer/context-settings-ui.js',
+    'src/renderer/sidebar-account.js',
+    'src/renderer/insights-and-views.js',
+    'src/renderer/plan-page-redesign.js'
+  ]) {
+    const src = fs.readFileSync(path.join(__dirname, rel), 'utf8');
+    assert.ok(src.includes('.is-paid-ring'), `${rel} 必须提供付费会员头像圆环样式`);
+    assert.ok(src.includes('#3186ff') && src.includes('#a9a8ff'), `${rel} 必须对齐官方蓝 + 淡薰衣草会员圆环配色`);
+    assert.ok(src.includes('data-paid-ring'), `${rel} 必须输出 data-paid-ring 状态属性`);
+  }
+});

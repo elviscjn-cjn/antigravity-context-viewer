@@ -1680,15 +1680,34 @@
       #plan-detail-card[data-tier="free"] .ag-plan-topline { opacity: 0.26; }
       .ag-plan-account-chip { display: inline-flex; align-items: center; gap: 7px; }
       .ag-plan-avatar-ring {
-        width: 20px; height: 20px; border-radius: 50%; padding: 1.5px;
-        background: var(--t-ring, conic-gradient(from 210deg, #3b82f6, #6366f1, #a78bfa, #3b82f6));
-        box-shadow: 0 0 8px var(--t-glow, rgba(99, 102, 241, 0.24));
+        width: 22px; height: 22px; border-radius: 50%; padding: 0;
+        background: transparent;
+        box-shadow: none;
         display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+      }
+      .ag-plan-avatar-ring.is-paid-ring {
+        padding: 1.75px;
+        background: conic-gradient(
+          from 0deg,
+          #6995ff 0deg,
+          #a4a6ff 16deg,
+          #a9a8ff 34deg,
+          #a9a8ff 48deg,
+          #9aa4ff 62deg,
+          #5f92ff 76deg,
+          #3186ff 90deg,
+          #3186ff 344deg,
+          #6995ff 360deg
+        );
+        box-shadow: none;
       }
       .ag-plan-avatar-core {
         width: 100%; height: 100%; border-radius: 50%;
         background: var(--ag-pt-bg-elev, #1e1e20); color: var(--ag-pt-text-1, #f4f4f4);
         display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700;
+      }
+      .ag-plan-avatar-ring.is-paid-ring .ag-plan-avatar-core {
+        box-shadow: 0 0 0 1px var(--ag-pt-bg-elev, #1e1e20);
       }
 
       /* Cross-region and independent currency pills */
@@ -3185,16 +3204,19 @@
         }
       }
 
-      // 3. 头像光环同步
+      // 3. 头像光环同步（仅 Pro / Plus / Ultra 付费会员显示同款官方渐变圆环）
       const accDd = getEl('p-det-account');
       if (accDd && isRichDom() && typeof doc?.createElement === 'function' && typeof win?.getComputedStyle === 'function') {
         const emailText = ps.email || accDd.textContent || '—';
+        const tierStr = `${ps.planTierKey || ''} ${ps.tierName || ''} ${ps.tierId || ''}`.toLowerCase();
+        const isPaidPlanAvatar = /ultra|pro|plus/.test(tierStr);
         if (!accDd.querySelector?.('.ag-plan-account-chip')) {
           accDd.innerHTML = '';
           const chip = doc.createElement('span');
           chip.className = 'ag-plan-account-chip';
           const ring = doc.createElement('span');
-          ring.className = 'ag-plan-avatar-ring';
+          ring.className = `ag-plan-avatar-ring${isPaidPlanAvatar ? ' is-paid-ring' : ''}`;
+          ring.setAttribute('data-paid-ring', isPaidPlanAvatar ? 'true' : 'false');
           const coreDot = doc.createElement('span');
           coreDot.className = 'ag-plan-avatar-core';
           coreDot.textContent = (String(emailText).trim()[0] || 'A').toUpperCase();
@@ -3206,6 +3228,11 @@
           chip.appendChild(txt);
           accDd.appendChild(chip);
         } else {
+          const ringEl = accDd.querySelector('.ag-plan-avatar-ring');
+          if (ringEl) {
+            ringEl.classList?.toggle?.('is-paid-ring', isPaidPlanAvatar);
+            ringEl.setAttribute?.('data-paid-ring', isPaidPlanAvatar ? 'true' : 'false');
+          }
           const emailSpan = accDd.querySelector('.ag-plan-account-email');
           if (emailSpan) emailSpan.textContent = emailText;
           const coreDot = accDd.querySelector('.ag-plan-avatar-core');

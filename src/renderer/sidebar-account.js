@@ -2846,11 +2846,16 @@ ${sharedTierBadgeCss}
             btn.setAttribute('data-account-id', acc.accountId || acc.email || '');
             btn.setAttribute('data-account-email', acc.email || '');
 
+            const avRing = doc.createElement('span');
+            const avGap = doc.createElement('span');
+            avGap.className = 'sa-avatar-ring-gap';
             const av = doc.createElement('span');
             av.className = 'sa-avatar';
             const avT = doc.createElement('span');
             av.appendChild(avT);
             renderAvatarNode(av, avT, acc);
+            avGap.appendChild(av);
+            avRing.appendChild(avGap);
 
             const info = doc.createElement('span');
             info.className = 'sa-opt-info';
@@ -2863,6 +2868,9 @@ ${sharedTierBadgeCss}
             nm.textContent = acc.name || accDispEmail || '--';
             top.appendChild(nm);
             const pInfo = normalizePlanBadge(acc, acc.isActive ? quotaView : null, acc.isActive ? planStatus : null);
+            const itemShowPaidRing = Boolean(pInfo && pInfo.isPaid);
+            avRing.className = `sa-avatar-ring${itemShowPaidRing ? ' is-paid-ring' : ''}`;
+            avRing.setAttribute('data-paid-ring', itemShowPaidRing ? 'true' : 'false');
             if (pInfo.text) {
               const pb = doc.createElement('span');
               applySidebarPlanBadge(pb, pInfo, matPrefs);
@@ -2945,7 +2953,7 @@ ${sharedTierBadgeCss}
               chk.appendChild(createTickSVG(doc, shouldAnimateCheck && !prefersReducedMotion()));
             }
 
-            btn.appendChild(av);
+            btn.appendChild(avRing);
             btn.appendChild(info);
             btn.appendChild(chk);
 

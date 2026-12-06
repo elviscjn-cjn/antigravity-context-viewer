@@ -873,10 +873,31 @@ function createHostSettingsController(deps = {}) {
       [data-ag-hs-custom-active="true"] button[data-testid^="settings-nav-item-"],
       [data-ag-hs-custom-active="true"] [role="tab"]:not(#${NAV_ID}):not(#${NAV_COMPACT_ID}):not(#${NAV_ACCOUNTS_ID}):not(#${NAV_GLOW_ID}),
       [data-ag-hs-custom-active="true"] [data-ag-hs-muted="true"] {
-        opacity: 0.72;
         background: transparent !important;
         background-color: transparent !important;
         box-shadow: none !important;
+      }
+      [data-ag-hs-custom-active="true"] button[id^="settings-nav-item-"]:not(:hover),
+      [data-ag-hs-custom-active="true"] button[data-testid^="settings-nav-item-"]:not(:hover),
+      [data-ag-hs-custom-active="true"] [role="tab"]:not(#${NAV_ID}):not(#${NAV_COMPACT_ID}):not(#${NAV_ACCOUNTS_ID}):not(#${NAV_GLOW_ID}):not(:hover),
+      [data-ag-hs-custom-active="true"] [data-ag-hs-muted="true"]:not(:hover),
+      [data-ag-hs-custom-active="true"] button[id^="settings-nav-item-"]:not(:hover) *,
+      [data-ag-hs-custom-active="true"] button[data-testid^="settings-nav-item-"]:not(:hover) *,
+      [data-ag-hs-custom-active="true"] [role="tab"]:not(#${NAV_ID}):not(#${NAV_COMPACT_ID}):not(#${NAV_ACCOUNTS_ID}):not(#${NAV_GLOW_ID}):not(:hover) *,
+      [data-ag-hs-custom-active="true"] [data-ag-hs-muted="true"]:not(:hover) * {
+        color: var(--ag-hs-inactive-color, var(--secondary-foreground, inherit)) !important;
+        font-weight: var(--ag-hs-inactive-weight, inherit) !important;
+      }
+      [data-ag-hs-custom-active="true"] button[id^="settings-nav-item-"]:hover,
+      [data-ag-hs-custom-active="true"] button[data-testid^="settings-nav-item-"]:hover,
+      [data-ag-hs-custom-active="true"] [data-ag-hs-muted="true"]:hover {
+        background: var(--sidebar-muted, rgba(128, 128, 128, 0.10)) !important;
+        color: var(--ag-hs-active-color, var(--foreground, inherit)) !important;
+      }
+      [data-ag-hs-custom-active="true"] button[id^="settings-nav-item-"]:hover *,
+      [data-ag-hs-custom-active="true"] button[data-testid^="settings-nav-item-"]:hover *,
+      [data-ag-hs-custom-active="true"] [data-ag-hs-muted="true"]:hover * {
+        color: var(--ag-hs-active-color, var(--foreground, inherit)) !important;
       }
       [data-ag-cm-host-open="true"] [data-ag-cm-split-row="true"] {
         min-height: 0 !important;
@@ -1463,9 +1484,23 @@ function createHostSettingsController(deps = {}) {
           ? navAlign.pickUnselectedNativeNavRef(nativeBtns, anchor)
           : { unselectedRef: anchor, activeRef: null };
         if (picked.unselectedRef) {
-          navAlign.alignHostSettingsNavTypography(picked.unselectedRef, pluginBtns, typeof window !== 'undefined' ? window : null, {
-            activeNativeRefBtn: picked.activeRef
+          const navScope = activeSidebar || activeModal || activeNavList;
+          const isCustomActiveNow = navScope?.getAttribute?.('data-ag-hs-custom-active') === 'true';
+          // 仅在原生项处于真实选中态（未被插件 custom-active 覆盖底色与字色）时采集原生选中高亮色，避免反采被压平的灰字
+          const res = navAlign.alignHostSettingsNavTypography(picked.unselectedRef, pluginBtns, typeof window !== 'undefined' ? window : null, {
+            activeNativeRefBtn: isCustomActiveNow ? null : picked.activeRef
           });
+          if (navScope?.style?.setProperty && res?.metrics) {
+            try {
+              if (res.metrics.color) navScope.style.setProperty('--ag-hs-inactive-color', res.metrics.color);
+              if (res.metrics.fontWeight) navScope.style.setProperty('--ag-hs-inactive-weight', res.metrics.fontWeight);
+              if (!isCustomActiveNow && picked.activeRef && typeof window?.getComputedStyle === 'function') {
+                const actInner = picked.activeRef.querySelector?.('span, div, p') || picked.activeRef;
+                const actCol = window.getComputedStyle(actInner)?.color || window.getComputedStyle(picked.activeRef)?.color || '';
+                if (actCol) navScope.style.setProperty('--ag-hs-active-color', actCol);
+              }
+            } catch { }
+          }
         }
       }
     } catch { }
@@ -1504,6 +1539,10 @@ function createHostSettingsController(deps = {}) {
       if (glowLbl) glowLbl.textContent = t('composerGlow.navLabel');
     }
     const navScope = activeSidebar || activeModal || activeNavList;
+    if (active) {
+      // 在切换为 custom-active 覆盖原生选中样式前，先采集一次原生真实选中态与未选中态字色
+      syncPluginNavTypography();
+    }
     if (navScope) {
       if (active) navScope.setAttribute?.('data-ag-hs-custom-active', 'true');
       else navScope.removeAttribute?.('data-ag-hs-custom-active');
