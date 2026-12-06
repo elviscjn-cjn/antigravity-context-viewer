@@ -77,7 +77,7 @@ Yeni girişleri, önbellek okumalarını ve isabet oranını her model için ayr
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/tr/feature-analytics-cost.webp" alt="Model bazlı analiz, tahmini API maliyeti, canlı istekler ve önbellek kayıtları görünümü" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/tr/feature-analytics-cost.webp?v=2" alt="Model bazlı analiz, tahmini API maliyeti, canlı istekler ve önbellek kayıtları görünümü" width="100%" />
 </td>
 </tr>
 <tr>
@@ -89,7 +89,7 @@ Yeni girişleri, önbellek okumalarını ve isabet oranını her model için ayr
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/tr/feature-monthly-charts.webp" alt="Aylık aktivite dalgası, haftalık dağılım grafiği ve aylık döngü kadranı görünümü" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/tr/feature-monthly-charts.webp?v=2" alt="Aylık aktivite dalgası, haftalık dağılım grafiği ve aylık döngü kadranı görünümü" width="100%" />
 </td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@ Giriş kutusu çevresinde özelleştirilebilir dört renkli ambiyans ışığı 
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/tr/feature-interactions.webp" alt="Dört renkli giriş kutusu ışığı, radyal hızlı menü, yeni sohbete dallanma ve sonraki cümle önerisi görünümü" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/tr/feature-interactions.webp?v=2" alt="Dört renkli giriş kutusu ışığı, radyal hızlı menü, yeni sohbete dallanma ve sonraki cümle önerisi görünümü" width="100%" />
 </td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@ Giriş kutusu çevresinde özelleştirilebilir dört renkli ambiyans ışığı 
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/tr/feature-settings.webp" alt="Yerleşik ayarlar menüsü, görünüm ve dil, üst çubuk, çoklu hesap yönetimi, sıkıştırma kuralları ve yerel proxy görünümü" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/tr/feature-settings.webp?v=2" alt="Yerleşik ayarlar menüsü, görünüm ve dil, üst çubuk, çoklu hesap yönetimi, sıkıştırma kuralları ve yerel proxy görünümü" width="100%" />
 </td>
 </tr>
 </table>
@@ -122,7 +122,7 @@ Giriş kutusu çevresinde özelleştirilebilir dört renkli ambiyans ışığı 
 <summary><b>Tüm özellik arayüzlerinin toplu önizlemesini aç</b></summary>
 <br />
 <p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/tr/overview-grid.webp" alt="Antigravity Context Viewer tüm arayüz genel görünümü" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/tr/overview-grid.webp?v=2" alt="Antigravity Context Viewer tüm arayüz genel görünümü" width="100%" />
 </p>
 </details>
 

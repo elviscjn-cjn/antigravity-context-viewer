@@ -77,7 +77,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/zh-TW/feature-analytics-cost.webp" alt="模型用量拆解、API 參考費用、即時請求與快取紀錄示範" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/zh-TW/feature-analytics-cost.webp?v=2" alt="模型用量拆解、API 參考費用、即時請求與快取紀錄示範" width="100%" />
 </td>
 </tr>
 <tr>
@@ -89,7 +89,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/zh-TW/feature-monthly-charts.webp" alt="月度趨勢視覺化：每日脈衝折線圖、每週分布山脊圖與月度循環刻盤示範" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/zh-TW/feature-monthly-charts.webp?v=2" alt="月度趨勢視覺化：每日脈衝折線圖、每週分布山脊圖與月度循環刻盤示範" width="100%" />
 </td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/zh-TW/feature-interactions.webp" alt="四色輸入框氛圍流光、環形快捷選單、分支到新聊天與下一句輸入建議示範" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/zh-TW/feature-interactions.webp?v=2" alt="四色輸入框氛圍流光、環形快捷選單、分支到新聊天與下一句輸入建議示範" width="100%" />
 </td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/zh-TW/feature-settings.webp" alt="原生設定中心、外觀語系、頂欄膠囊、多帳號管理、壓縮規則與本機代理示範" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/zh-TW/feature-settings.webp?v=2" alt="原生設定中心、外觀語系、頂欄膠囊、多帳號管理、壓縮規則與本機代理示範" width="100%" />
 </td>
 </tr>
 </table>
@@ -122,7 +122,7 @@
 <summary><b>展開檢視完整功能介面總覽</b></summary>
 <br />
 <p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/zh-TW/overview-grid.webp" alt="Antigravity Context Viewer 全套介面總覽" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/zh-TW/overview-grid.webp?v=2" alt="Antigravity Context Viewer 全套介面總覽" width="100%" />
 </p>
 </details>
 

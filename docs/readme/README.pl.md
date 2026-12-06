@@ -77,7 +77,7 @@ Rozbijaj nowe wejścia, odczyty z pamięci podręcznej i współczynnik trafień
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pl/feature-analytics-cost.webp" alt="Podgląd statystyk modeli, szacunkowego kosztu API, żądań na żywo i zapisów cache" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pl/feature-analytics-cost.webp?v=2" alt="Podgląd statystyk modeli, szacunkowego kosztu API, żądań na żywo i zapisów cache" width="100%" />
 </td>
 </tr>
 <tr>
@@ -89,7 +89,7 @@ Trzy wbudowane wizualizacje: miesięczna fala aktywności, tygodniowy wykres roz
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pl/feature-monthly-charts.webp" alt="Podgląd miesięcznej fali aktywności, tygodniowego wykresu rozkładu i tarczy cyklu miesięcznego" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pl/feature-monthly-charts.webp?v=2" alt="Podgląd miesięcznej fali aktywności, tygodniowego wykresu rozkładu i tarczy cyklu miesięcznego" width="100%" />
 </td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@ Skonfiguruj czterokolorową ambientową poświatę wokół pola wpisywania i otw
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pl/feature-interactions.webp" alt="Podgląd czterokolorowej poświaty pola wpisywania, menu radialnego, rozgałęziania czatu i podpowiedzi kolejnego zdania" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pl/feature-interactions.webp?v=2" alt="Podgląd czterokolorowej poświaty pola wpisywania, menu radialnego, rozgałęziania czatu i podpowiedzi kolejnego zdania" width="100%" />
 </td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@ Skonfiguruj czterokolorową ambientową poświatę wokół pola wpisywania i otw
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pl/feature-settings.webp" alt="Podgląd natywnego menu ustawień, wyglądu i języka, górnego paska, obsługi wielu kont, reguł kompresji i lokalnego proxy" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pl/feature-settings.webp?v=2" alt="Podgląd natywnego menu ustawień, wyglądu i języka, górnego paska, obsługi wielu kont, reguł kompresji i lokalnego proxy" width="100%" />
 </td>
 </tr>
 </table>
@@ -122,7 +122,7 @@ Skonfiguruj czterokolorową ambientową poświatę wokół pola wpisywania i otw
 <summary><b>Rozwiń, aby zobaczyć przegląd wszystkich ekranów funkcji</b></summary>
 <br />
 <p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pl/overview-grid.webp" alt="Zbiorczy przegląd interfejsu Antigravity Context Viewer" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pl/overview-grid.webp?v=2" alt="Zbiorczy przegląd interfejsu Antigravity Context Viewer" width="100%" />
 </p>
 </details>
 

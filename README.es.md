@@ -77,7 +77,7 @@ Desglosa la entrada nueva, las lecturas de caché y la tasa de acierto por model
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/es/feature-analytics-cost.webp" alt="Demostración de analítica por modelo, coste de referencia de API, solicitudes en vivo y ahorro en caché" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/es/feature-analytics-cost.webp?v=2" alt="Demostración de analítica por modelo, coste de referencia de API, solicitudes en vivo y ahorro en caché" width="100%" />
 </td>
 </tr>
 <tr>
@@ -89,7 +89,7 @@ Incluye tres vistas integradas: pulso diario, crestas semanales y dial radial me
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/es/feature-monthly-charts.webp" alt="Demostración de pulso diario, crestas semanales y dial radial mensual" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/es/feature-monthly-charts.webp?v=2" alt="Demostración de pulso diario, crestas semanales y dial radial mensual" width="100%" />
 </td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@ Personaliza un efecto de brillo ambiental en cuatro colores para el editor y abr
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/es/feature-interactions.webp" alt="Demostración de brillo ambiental en el editor, menú radial rápido, bifurcación a nuevo chat y sugerencias con Tab" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/es/feature-interactions.webp?v=2" alt="Demostración de brillo ambiental en el editor, menú radial rápido, bifurcación a nuevo chat y sugerencias con Tab" width="100%" />
 </td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@ Nueve categorías de ajustes se integran directamente en la barra lateral nativa
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/es/feature-settings.webp" alt="Demostración de la barra lateral nativa de ajustes, apariencia e idioma, cápsulas superiores, gestión multicuenta, reglas de compresión y proxy local" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/es/feature-settings.webp?v=2" alt="Demostración de la barra lateral nativa de ajustes, apariencia e idioma, cápsulas superiores, gestión multicuenta, reglas de compresión y proxy local" width="100%" />
 </td>
 </tr>
 </table>
@@ -122,7 +122,7 @@ Nueve categorías de ajustes se integran directamente en la barra lateral nativa
 <summary><b>Ver la vista general completa de la interfaz</b></summary>
 <br />
 <p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/es/overview-grid.webp" alt="Vista general completa de la interfaz de Antigravity Context Viewer" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/es/overview-grid.webp?v=2" alt="Vista general completa de la interfaz de Antigravity Context Viewer" width="100%" />
 </p>
 </details>
 

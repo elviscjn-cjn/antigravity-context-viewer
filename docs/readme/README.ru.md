@@ -77,7 +77,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ru/feature-analytics-cost.webp" alt="Аналитика по моделям, ориентировочная стоимость API, живые запросы и кэш" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ru/feature-analytics-cost.webp?v=2" alt="Аналитика по моделям, ориентировочная стоимость API, живые запросы и кэш" width="100%" />
 </td>
 </tr>
 <tr>
@@ -89,7 +89,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ru/feature-monthly-charts.webp" alt="Импульсный график месяца, недельный риджлайн-график и круговая диаграмма активности" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ru/feature-monthly-charts.webp?v=2" alt="Импульсный график месяца, недельный риджлайн-график и круговая диаграмма активности" width="100%" />
 </td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ru/feature-interactions.webp" alt="Атмосферная подсветка поля ввода, радиальное меню, ветвление чата и подсказки по Tab" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ru/feature-interactions.webp?v=2" alt="Атмосферная подсветка поля ввода, радиальное меню, ветвление чата и подсказки по Tab" width="100%" />
 </td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ru/feature-settings.webp" alt="Нативное меню настроек, оформление, верхняя панель, мультиаккаунт, правила сжатия и прокси" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ru/feature-settings.webp?v=2" alt="Нативное меню настроек, оформление, верхняя панель, мультиаккаунт, правила сжатия и прокси" width="100%" />
 </td>
 </tr>
 </table>
@@ -122,7 +122,7 @@
 <summary><b>Показать полный обзор экранов интерфейса</b></summary>
 <br />
 <p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ru/overview-grid.webp" alt="Полный обзор интерфейса Antigravity Context Viewer" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ru/overview-grid.webp?v=2" alt="Полный обзор интерфейса Antigravity Context Viewer" width="100%" />
 </p>
 </details>
 

@@ -77,7 +77,7 @@ Schlüssle neue Eingaben, Cache-Lesezugriffe und Trefferquoten nach Modell auf. 
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/de/feature-analytics-cost.webp" alt="Vorschau von Modell-Analysen, API-Referenzkosten, Echtzeit-Anfragen und Cache-Protokoll" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/de/feature-analytics-cost.webp?v=2" alt="Vorschau von Modell-Analysen, API-Referenzkosten, Echtzeit-Anfragen und Cache-Protokoll" width="100%" />
 </td>
 </tr>
 <tr>
@@ -89,7 +89,7 @@ Drei integrierte Monatsansichten: tägliches Aktivitäts-Wellenprofil, wöchentl
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/de/feature-monthly-charts.webp" alt="Vorschau der Monatsdiagramme: Aktivitäts-Wellenprofil, Wochen-Ridgeline und Monats-Zifferblatt" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/de/feature-monthly-charts.webp?v=2" alt="Vorschau der Monatsdiagramme: Aktivitäts-Wellenprofil, Wochen-Ridgeline und Monats-Zifferblatt" width="100%" />
 </td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@ Passe den vierfarbigen Ambient-Glow rund um das Eingabefeld an und öffne über 
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/de/feature-interactions.webp" alt="Vorschau von Vierfarben-Ambient-Glow, radialem Schnellmenü, Chat-Verzweigung und Eingabevorschlag" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/de/feature-interactions.webp?v=2" alt="Vorschau von Vierfarben-Ambient-Glow, radialem Schnellmenü, Chat-Verzweigung und Eingabevorschlag" width="100%" />
 </td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@ Passe den vierfarbigen Ambient-Glow rund um das Eingabefeld an und öffne über 
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/de/feature-settings.webp" alt="Vorschau der nativen Einstellungen, Erscheinungsbild, Kapseln, Multi-Account-Verwaltung, Komprimierung und Proxy" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/de/feature-settings.webp?v=2" alt="Vorschau der nativen Einstellungen, Erscheinungsbild, Kapseln, Multi-Account-Verwaltung, Komprimierung und Proxy" width="100%" />
 </td>
 </tr>
 </table>
@@ -122,7 +122,7 @@ Passe den vierfarbigen Ambient-Glow rund um das Eingabefeld an und öffne über 
 <summary><b>Aufklappen für die vollständige Oberflächenübersicht</b></summary>
 <br />
 <p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/de/overview-grid.webp" alt="Antigravity Context Viewer – Vollständige Oberflächenübersicht" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/de/overview-grid.webp?v=2" alt="Antigravity Context Viewer – Vollständige Oberflächenübersicht" width="100%" />
 </p>
 </details>
 

@@ -77,7 +77,7 @@ Break down fresh input, cache reads, and hit rates by model. Translate recorded 
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-analytics-cost.webp" alt="Per-model analytics, reference API cost, live requests, and cache savings demo" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-analytics-cost.webp?v=2" alt="Per-model analytics, reference API cost, live requests, and cache savings demo" width="100%" />
 </td>
 </tr>
 <tr>
@@ -89,7 +89,7 @@ Three built-in visual views—Daily Pulse, Weekly Ridgeline, and Monthly Radial 
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-monthly-charts.webp" alt="Daily Pulse, Weekly Ridgeline, and Monthly Radial Dial visualizations demo" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-monthly-charts.webp?v=2" alt="Daily Pulse, Weekly Ridgeline, and Monthly Radial Dial visualizations demo" width="100%" />
 </td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@ Style the composer with a customizable ambient 4-color glow and trigger a radial
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-interactions.webp" alt="Ambient composer glow, radial quick menu, branch to new chat, and Tab prompt completion demo" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-interactions.webp?v=2" alt="Ambient composer glow, radial quick menu, branch to new chat, and Tab prompt completion demo" width="100%" />
 </td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@ Nine settings panels integrate directly into Antigravity's native sidebar: appea
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-settings.webp" alt="Native settings sidebar, appearance and languages, top-bar capsules, multi-account management, compaction rules, and local proxy demo" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-settings.webp?v=2" alt="Native settings sidebar, appearance and languages, top-bar capsules, multi-account management, compaction rules, and local proxy demo" width="100%" />
 </td>
 </tr>
 </table>
@@ -122,7 +122,7 @@ Nine settings panels integrate directly into Antigravity's native sidebar: appea
 <summary><b>View full UI overview</b></summary>
 <br />
 <p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/overview-grid.webp" alt="Antigravity Context Viewer full UI overview" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/overview-grid.webp?v=2" alt="Antigravity Context Viewer full UI overview" width="100%" />
 </p>
 </details>
 

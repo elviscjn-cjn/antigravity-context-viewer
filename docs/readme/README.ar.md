@@ -77,7 +77,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ar/feature-analytics-cost.webp" alt="تحليلات النماذج وتكلفة API التقديرية والطلبات الحية وسجلات الكاش" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ar/feature-analytics-cost.webp?v=2" alt="تحليلات النماذج وتكلفة API التقديرية والطلبات الحية وسجلات الكاش" width="100%" />
 </td>
 </tr>
 <tr>
@@ -89,7 +89,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ar/feature-monthly-charts.webp" alt="مخطط النبض الشهري ومخطط التوزيع الأسبوعي والمخطط الدائري الشهري" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ar/feature-monthly-charts.webp?v=2" alt="مخطط النبض الشهري ومخطط التوزيع الأسبوعي والمخطط الدائري الشهري" width="100%" />
 </td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ar/feature-interactions.webp" alt="الإضاءة المحيطية لمربع الإدخال والقائمة الدائرية والتفرع لمحادثة جديدة واقتراح الجملة التالية عبر Tab" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ar/feature-interactions.webp?v=2" alt="الإضاءة المحيطية لمربع الإدخال والقائمة الدائرية والتفرع لمحادثة جديدة واقتراح الجملة التالية عبر Tab" width="100%" />
 </td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ar/feature-settings.webp" alt="قائمة الإعدادات الأصلية والمظهر واللغة وكبسولات الشريط العلوي وإدارة الحسابات وقواعد الضغط والوكيل" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ar/feature-settings.webp?v=2" alt="قائمة الإعدادات الأصلية والمظهر واللغة وكبسولات الشريط العلوي وإدارة الحسابات وقواعد الضغط والوكيل" width="100%" />
 </td>
 </tr>
 </table>
@@ -122,7 +122,7 @@
 <summary><b>عرض النظرة الشاملة لجميع شاشات الواجهة</b></summary>
 <br />
 <p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ar/overview-grid.webp" alt="النظرة الشاملة الكاملة لواجهات Antigravity Context Viewer" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ar/overview-grid.webp?v=2" alt="النظرة الشاملة الكاملة لواجهات Antigravity Context Viewer" width="100%" />
 </p>
 </details>
 

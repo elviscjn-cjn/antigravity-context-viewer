@@ -77,7 +77,7 @@ Ventilez par modèle les nouveaux tokens d'entrée, les lectures en cache et le 
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/fr/feature-analytics-cost.webp" alt="Aperçu de l'analyse par modèle, du coût API estimatif, des requêtes en direct et du cache" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/fr/feature-analytics-cost.webp?v=2" alt="Aperçu de l'analyse par modèle, du coût API estimatif, des requêtes en direct et du cache" width="100%" />
 </td>
 </tr>
 <tr>
@@ -89,7 +89,7 @@ Trois graphiques mensuels intégrés : courbe d'activité quotidienne, graphique
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/fr/feature-monthly-charts.webp" alt="Aperçu des graphiques mensuels : courbe quotidienne, graphique en crêtes hebdomadaire et cadran cyclique" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/fr/feature-monthly-charts.webp?v=2" alt="Aperçu des graphiques mensuels : courbe quotidienne, graphique en crêtes hebdomadaire et cadran cyclique" width="100%" />
 </td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@ Personnalisez le halo ambiant quadrichrome autour du champ de saisie et ouvrez u
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/fr/feature-interactions.webp" alt="Aperçu du halo ambiant quadrichrome, du menu rapide radial, du branchement de chat et de la suggestion de saisie" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/fr/feature-interactions.webp?v=2" alt="Aperçu du halo ambiant quadrichrome, du menu rapide radial, du branchement de chat et de la suggestion de saisie" width="100%" />
 </td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@ Personnalisez le halo ambiant quadrichrome autour du champ de saisie et ouvrez u
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/fr/feature-settings.webp" alt="Aperçu des paramètres natifs, de l'apparence, des capsules, du multi-comptes, de la compression et du proxy" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/fr/feature-settings.webp?v=2" alt="Aperçu des paramètres natifs, de l'apparence, des capsules, du multi-comptes, de la compression et du proxy" width="100%" />
 </td>
 </tr>
 </table>
@@ -122,7 +122,7 @@ Personnalisez le halo ambiant quadrichrome autour du champ de saisie et ouvrez u
 <summary><b>Déplier pour voir l'aperçu complet de l'interface</b></summary>
 <br />
 <p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/fr/overview-grid.webp" alt="Vue d'ensemble complète des interfaces d'Antigravity Context Viewer" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/fr/overview-grid.webp?v=2" alt="Vue d'ensemble complète des interfaces d'Antigravity Context Viewer" width="100%" />
 </p>
 </details>
 

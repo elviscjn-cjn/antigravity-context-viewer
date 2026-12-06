@@ -77,7 +77,7 @@ Tách bạch đầu vào mới, lượt đọc cache và tỷ lệ trúng cache 
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/vi/feature-analytics-cost.webp" alt="Minh họa phân tích theo mô hình, chi phí API ước tính, yêu cầu thời gian thực và nhật ký cache" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/vi/feature-analytics-cost.webp?v=2" alt="Minh họa phân tích theo mô hình, chi phí API ước tính, yêu cầu thời gian thực và nhật ký cache" width="100%" />
 </td>
 </tr>
 <tr>
@@ -89,7 +89,7 @@ Tích hợp sẵn ba biểu đồ trực quan: Biểu đồ sóng hoạt động
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/vi/feature-monthly-charts.webp" alt="Minh họa biểu đồ sóng hoạt động tháng, phân bố theo tuần và vòng chu kỳ tháng" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/vi/feature-monthly-charts.webp?v=2" alt="Minh họa biểu đồ sóng hoạt động tháng, phân bố theo tuần và vòng chu kỳ tháng" width="100%" />
 </td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@ Tùy chỉnh hiệu ứng ánh sáng viền 4 màu cho ô nhập liệu và mở
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/vi/feature-interactions.webp" alt="Minh họa viền sáng 4 màu ô nhập, menu nhanh dạng vòng, rẽ nhánh hội thoại và gợi ý câu tiếp theo" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/vi/feature-interactions.webp?v=2" alt="Minh họa viền sáng 4 màu ô nhập, menu nhanh dạng vòng, rẽ nhánh hội thoại và gợi ý câu tiếp theo" width="100%" />
 </td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@ Tùy chỉnh hiệu ứng ánh sáng viền 4 màu cho ô nhập liệu và mở
 
 </td>
 <td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/vi/feature-settings.webp" alt="Minh họa cài đặt tích hợp gốc, giao diện ngôn ngữ, thanh trên cùng, quản lý đa tài khoản, quy tắc nén và proxy cục bộ" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/vi/feature-settings.webp?v=2" alt="Minh họa cài đặt tích hợp gốc, giao diện ngôn ngữ, thanh trên cùng, quản lý đa tài khoản, quy tắc nén và proxy cục bộ" width="100%" />
 </td>
 </tr>
 </table>
@@ -122,7 +122,7 @@ Tùy chỉnh hiệu ứng ánh sáng viền 4 màu cho ô nhập liệu và mở
 <summary><b>Xem ảnh tổng quan toàn bộ giao diện tính năng</b></summary>
 <br />
 <p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/vi/overview-grid.webp" alt="Tổng quan toàn bộ giao diện Antigravity Context Viewer" width="100%" />
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/vi/overview-grid.webp?v=2" alt="Tổng quan toàn bộ giao diện Antigravity Context Viewer" width="100%" />
 </p>
 </details>
 
