@@ -45898,9 +45898,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
         lastInsightsHostRoute = curRoute;
         const showProfileHomeNow = isModeFeatureEnabled('profileHome');
-        insightsHostCtrl.setProfileHomeEnabled?.(showProfileHomeNow);
+        // 精简模式预设的 profileHome 仅控制侧栏「详细上下文」导航按钮是否隐藏，
+        // 个人 Token 用量主页本身始终遵循用户的 profileHomeEnabled 总开关，不得在每次 render() 中被精简模式强行禁用
+        insightsHostCtrl.setProfileHomeEnabled?.(Boolean(profileHomeEnabled));
         insightsHostCtrl.setSidebarNavEntryHidden?.(!showProfileHomeNow);
-        if (showProfileHomeNow) insightsHostCtrl.syncMount(langTag);
+        insightsHostCtrl.syncMount(langTag);
         const legacyTokensOverlay = el('panel-tokens');
         if (legacyTokensOverlay && !legacyTokensOverlay.hidden) {
           legacyTokensOverlay.hidden = true;

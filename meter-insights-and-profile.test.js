@@ -1639,38 +1639,46 @@ test('个人主页 Token 活动五档视图恢复：同一账本与 v0.9.3/meter
 
   const ctrl = renderFn(mount, ledger, { lang: 'zh-CN', theme: 'light', firstUseDate: '2026-11-10', todayStr: '2026-12-03' });
 
-  // 1. 每天视图：52 周 × 7 行 = 364 格，浅色主题生效，单日数值精确
+  // 1. 每天视图：默认子样式「热力矩阵 + 微柱」聚焦近 19 周 (19×7=133 格)，可切全年 51 周 (357 格)，单日数值精确
   assert.equal(mount.querySelector('[data-om-profile-heatmap="true"]').getAttribute('data-theme'), 'light');
-  assert.equal(mount.querySelectorAll('[data-om-hm-cell="true"]').length, 364);
+  assert.equal(mount.querySelectorAll('[data-om-hm-cell="true"]').length, 133);
   const c15 = mount.querySelector('[data-om-hm-cell="true"][data-date="2026-11-15"]');
   assert.equal(c15.getAttribute('data-tokens'), '65000000');
   assert.equal(c15.getAttribute('data-level'), '4');
+  mount.querySelector('[data-om-v-daily-mode="full"]').click();
+  assert.equal(mount.querySelectorAll('[data-om-hm-cell="true"]').length, 357);
+  mount.querySelector('[data-om-v-daily-mode="compact"]').click();
 
-  // 2. 每周视图：52 根周柱 + 日期轴 + 首周合计严格等于 87,700,000 + 点击展开 7 日明细
+  // 2. 每周视图：默认子样式「周横向进度榜」倒序最近 10 周 + 点击展开 7 日明细 + 汇总栏总量精确一致
   ctrl.setRange('week');
-  const weekBars = mount.querySelectorAll('[data-om-hm-week-bar="true"]');
-  assert.equal(weekBars.length, 52);
-  assert.equal(weekBars[0].getAttribute('data-week-start'), '2026-11-10');
-  assert.equal(weekBars[0].getAttribute('data-tokens'), String(expectedWeek0));
-  assert.ok(mount.querySelector('[data-om-hm-weekly-axis="true"]').children.length >= 2, '每周视图必须有日期/月份标签');
+  const weekRows = mount.querySelectorAll('[data-om-hm-week-bar="true"]');
+  assert.equal(weekRows.length, 10);
+  const weekWithNov15 = weekRows.find(r => r.getAttribute('data-week-start') === '2026-11-09');
+  assert.ok(weekWithNov15, '应包含 2026-11-09 所在自然周');
+  assert.equal(weekWithNov15.getAttribute('data-tokens'), String(expectedWeek0));
   assert.equal(mount.querySelector('[data-om-hm-summary="true"]').getAttribute('data-summary-tokens'), String(expectedCum.intervalTotal));
-  weekBars[0].click();
-  assert.ok(mount.querySelector('[data-om-hm-week-detail="true"]'), '点击周柱应展开该周 7 日明细');
+  weekWithNov15.click();
+  assert.ok(mount.querySelector('[data-om-hm-week-detail="true"]'), '点击周行应展开该周 7 日明细');
 
-  // 3. 每月视图：12 月脉冲波形 31 天交互节点 + 上月导航切到 11 月 30 天交互节点
+  // 3. 每月视图：12 月脉冲波形 31 天交互节点 + 上月导航切到 11 月 30 天交互节点 + 不显示新子样式栏
   ctrl.setRange('month');
+  assert.equal(mount.querySelector('[data-om-v-subbar="true"]'), null, '每月周期应保持原有月度组件，不显示子样式栏');
   assert.equal(mount.querySelectorAll('[data-om-hm-month-day]').length, 31);
   mount.querySelector('[data-om-hm-nav="prev"]').click();
   assert.equal(mount.querySelectorAll('[data-om-hm-month-day]').length, 30);
 
-  // 4. 今年视图：12 个月气泡 + 点击展开月明细
+  // 4. 今年视图：默认光谱天平 + 活跃季度三联舱（Q4 三个月数值精确）+ 四季度 Bento 预测（覆盖全部 12 个月）
   ctrl.setRange('year');
-  const yearMonths = mount.querySelectorAll('[data-om-hm-year-month]');
-  assert.equal(yearMonths.length, 12);
-  assert.equal(yearMonths[10].getAttribute('data-tokens'), String(4200000 + 18500000 + 65000000 + 12300000));
-  assert.equal(yearMonths[11].getAttribute('data-tokens'), '9800000');
+  const trioMonths = mount.querySelectorAll('[data-om-hm-year-month]');
+  assert.equal(trioMonths.length, 3);
+  const novCard = trioMonths.find(x => x.getAttribute('data-om-hm-year-month') === '2026-11');
+  const decCard = trioMonths.find(x => x.getAttribute('data-om-hm-year-month') === '2026-12');
+  assert.equal(novCard.getAttribute('data-tokens'), String(4200000 + 18500000 + 65000000 + 12300000));
+  assert.equal(decCard.getAttribute('data-tokens'), '9800000');
+  mount.querySelector('[data-om-v-subview="yearly_2"]').click();
+  assert.equal(mount.querySelectorAll('[data-om-hm-year-month]').length, 12);
 
-  // 5. 累计总量视图：专属摘要总量、跨账号对数量级尺与比例时间带与 meter-core 完全一致
+  // 5. 累计总量视图：对数贡献光谱与 meter-core 完全一致 + 4 套子样式切换与持久化校验
   ctrl.setRange('all');
   const cumRoot = mount.querySelector('[data-om-hm-cum="true"]');
   assert.ok(cumRoot);
@@ -1678,16 +1686,57 @@ test('个人主页 Token 活动五档视图恢复：同一账本与 v0.9.3/meter
   const ruler = mount.querySelector('[data-om-hm-cum-ruler="true"]');
   assert.equal(ruler.getAttribute('data-ruler-status'), expectedCum.ruler.status);
   assert.ok(mount.querySelectorAll('[data-om-hm-cum-seg="true"]').length === 5);
+  assert.ok(mount.querySelector('[data-om-v-cum-today="true"]'), 'cum_1 应包含定位到今天按钮');
+  assert.ok(mount.querySelector('[data-om-v-cum-peak="true"]'), 'cum_1 应包含重置峰值按钮');
 
+  // 5b. 切换其余 9 套子样式并验证 localStorage ('token_activity_subview_v1') 持久化 + 四档强度分仓总量严格守恒
+  mount.querySelector('[data-om-v-subview="cum_2"]').click();
+  assert.ok(mount.querySelector('[data-om-v-cum-milestones="true"]'));
+  assert.equal(mount.querySelectorAll('[data-milestone-stage]').length, 5);
+
+  mount.querySelector('[data-om-v-subview="cum_3"]').click();
+  assert.ok(mount.querySelector('[data-om-v-cum-slicer="true"]'));
+  assert.ok(mount.querySelector('[data-om-v-water-track="true"]'));
+  mount.querySelector('[data-om-v-slice-dim="cache"]').click();
+  assert.equal(ctrl.getState().cumSliceDim, 'cache');
+  mount.querySelector('[data-om-v-slice-dim="month"]').click();
+  mount.querySelector('[data-om-v-slice-dim="week"]').click();
+
+  mount.querySelector('[data-om-v-subview="cum_4"]').click();
+  assert.ok(mount.querySelector('[data-om-v-cum-buckets="true"]'));
+  const bucketEls = mount.querySelectorAll('[data-om-v-bucket]');
+  assert.equal(bucketEls.length, 4);
+  const sumBucketTok = bucketEls.reduce((s, b) => s + Number(b.getAttribute('data-bucket-tokens') || 0), 0);
+  const sumBucketDays = bucketEls.reduce((s, b) => s + Number(b.getAttribute('data-bucket-days') || 0), 0);
+  assert.equal(sumBucketTok, expectedCum.intervalTotal, '四档强度分仓 Token 之和必须严格等于区间总计');
+  assert.equal(sumBucketDays, expectedCum.totalDays, '四档强度分仓天数之和必须严格等于区间总天数');
+
+  // 切回每天 -> 四月日历 Bento & 每周 -> 权重光谱+16周跑道，核验 localStorage 持久化
+  ctrl.setRange('day');
+  mount.querySelector('[data-om-v-subview="daily_2"]').click();
+  assert.ok(mount.querySelector('[data-om-v-daily-bento="true"]'));
+  ctrl.setRange('week');
+  mount.querySelector('[data-om-v-subview="weekly_2"]').click();
+  assert.ok(mount.querySelector('[data-om-v-weekly-runway="true"]'));
+  const savedSub = JSON.parse(lsStore.get('token_activity_subview_v1') || '{}');
+  assert.deepEqual(savedSub, { day: 'daily_2', week: 'weekly_2', year: 'yearly_2', all: 'cum_4' });
+
+  // 切回 cum_1 测试零用量空态 + 深色默认未使用格 #1f1f24
+  ctrl.setRange('all');
+  ctrl.setSubview('all', 'cum_1');
   // 6. 5 档色阶自定义持久化保留
   const custom = ['#111111', '#222222', '#333333', '#444444', '#555555'];
   ctrl.setCustomLevels(custom);
   assert.deepEqual(ctrl.getCustomLevels(), custom);
+  ctrl.setCustomLevels(null);
 
-  // 7. 零用量与短历史 (< 7 天) 边界不崩溃
+  // 7. 零用量与短历史 (< 7 天) 边界不崩溃，且深色未自定义时未使用格默认校准为 #1f1f24
   ctrl.update({ firstUseDate: '2026-12-01', todayStr: '2026-12-03', dailyMap: {} }, { firstUseDate: '2026-12-01', todayStr: '2026-12-03', range: 'all', theme: 'dark' });
   assert.ok(mount.querySelector('[data-om-hm-cum-empty="true"]'), '零用量应渲染空态');
-  assert.equal(mount.querySelector('[data-om-profile-heatmap="true"]').getAttribute('data-theme'), 'dark');
+  const wrapDark = mount.querySelector('[data-om-profile-heatmap="true"]');
+  assert.equal(wrapDark.getAttribute('data-theme'), 'dark');
+  assert.equal(wrapDark.style.getPropertyValue('--unused-cell'), '#1f1f24');
+  assert.equal(wrapDark.style.getPropertyValue('--unused-border'), 'rgba(255, 255, 255, 0.038)');
   ctrl.destroy();
 });
 

@@ -1535,9 +1535,213 @@
 // =========================================================================
 
 const OM_PROFILE_HM_STYLE_ID = 'ag-om-profile-heatmap-style';
-const OM_PROFILE_HM_STYLE_VER = 'v0.9.6-month-color-custom-1';
+const OM_PROFILE_HM_STYLE_VER = 'v1.0.7-period-10-views-1';
 const OM_PROFILE_HM_STORAGE_KEY = 'ag_om_profile_hm_levels_v1';
 const OM_PROFILE_MONTH_PREFS_KEY = 'ag_om_profile_month_prefs_v1';
+const OM_ACTIVITY_SUBVIEW_STORAGE_KEY = 'token_activity_subview_v1';
+
+const OM_ACTIVITY_SUBVIEW_CATALOG = {
+  day: [
+    { id: 'daily_1', labelZh: '热力矩阵 + 微柱', labelTw: '熱力矩陣 + 微柱', labelEn: 'Heatmap + Microbars', descZh: '自适应活跃窗口热力矩阵 + 逐日振幅微柱', descTw: '自適應活躍視窗熱力矩陣 + 逐日振幅微柱', descEn: 'Adaptive activity heatmap + daily amplitude microbars' },
+    { id: 'daily_2', labelZh: '四月日历 Bento', labelTw: '四月日曆 Bento', labelEn: '4-Month Calendar', descZh: '四月并排日历 Bento 矩阵（内嵌日期数字）', descTw: '四月並排日曆 Bento 矩陣（內嵌日期數字）', descEn: '4-month calendar Bento cards with date numbers' }
+  ],
+  week: [
+    { id: 'weekly_1', labelZh: '周横向进度榜', labelTw: '週橫向進度榜', labelEn: 'Weekly Progress List', descZh: '周度横向进度榜单 + 内嵌七日色块矩阵', descTw: '週度橫向進度榜單 + 內嵌七日色塊矩陣', descEn: 'Horizontal weekly ranking + embedded 7-day cells' },
+    { id: 'weekly_2', labelZh: '权重光谱 + 16周跑道', labelTw: '權重光譜 + 16週跑道', labelEn: 'Weight Strip + 16W Track', descZh: '周度权重光谱带 + 16周×7日横向跑道矩阵', descTw: '週度權重光譜帶 + 16週×7日橫向跑道矩陣', descEn: 'Weekly weight spectrum + 16-week runway matrix' }
+  ],
+  year: [
+    { id: 'yearly_1', labelZh: '光谱天平 + 季度三联舱', labelTw: '光譜天平 + 季度三聯艙', labelEn: 'Balance Strip + Quarter Trio', descZh: '年度权重光谱天平 + 活跃季度三联深度对比舱', descTw: '年度權重光譜天平 + 活躍季度三聯深度對比艙', descEn: 'Annual weight spectrum + active quarter trio cards' },
+    { id: 'yearly_2', labelZh: '四季度 Bento 预测', labelTw: '四季度 Bento 預測', labelEn: '4-Quarter Bento Forecast', descZh: '四季度 Bento 分组卡片 + 当月底斜纹预测', descTw: '四季度 Bento 分組卡片 + 當月底斜紋預測', descEn: '4-quarter Bento cards + month-end hatched forecast' }
+  ],
+  all: [
+    { id: 'cum_1', labelZh: '对数贡献光谱', labelTw: '對數貢獻光譜', labelEn: 'Log Contribution Strip', descZh: '对数标尺 + 贡献度不等宽光谱 + 日期锚点折线', descTw: '對數標尺 + 貢獻度不等寬光譜 + 日期錨點折線', descEn: 'Log scale ruler + proportional contribution strip' },
+    { id: 'cum_2', labelZh: '十亿里程碑阶梯', labelTw: '十億里程碑階梯', labelEn: 'Milestone Ladder', descZh: '五阶段自适应里程碑阶梯舱 + 下一关口预测光谱', descTw: '五階段自適應里程碑階梯艙 + 下一關口預測光譜', descEn: '5-stage adaptive milestone ladder + next target forecast' },
+    { id: 'cum_3', labelZh: '多维切片光谱仪', labelTw: '多維切片光譜儀', labelEn: 'Multi-Dim Slicer', descZh: '多维总账切片光谱仪 + 累计水位双层能量轨', descTw: '多維總帳切片光譜儀 + 累計水位雙層能量軌', descEn: 'Multi-dimensional ledger slicer + dual cumulative water track' },
+    { id: 'cum_4', labelZh: '四档强度分仓', labelTw: '四檔強度分倉', labelEn: '4-Tier Intensity Buckets', descZh: '四档算力强度分仓卡片 + 帕累托集中度双轨光谱', descTw: '四檔算力強度分倉卡片 + 柏拉圖集中度雙軌光譜', descEn: '4 intensity buckets + Pareto & timeline dual tracks' }
+  ]
+};
+
+const OM_ACTIVITY_DEFAULT_SUBVIEWS = {
+  day: 'daily_1',
+  week: 'weekly_1',
+  year: 'yearly_1',
+  all: 'cum_1'
+};
+
+function omHmLoadActivitySubviews() {
+  const out = { ...OM_ACTIVITY_DEFAULT_SUBVIEWS };
+  try {
+    if (typeof localStorage === 'undefined') return out;
+    const raw = localStorage.getItem(OM_ACTIVITY_SUBVIEW_STORAGE_KEY);
+    if (!raw) return out;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      for (const pk of Object.keys(OM_ACTIVITY_SUBVIEW_CATALOG)) {
+        const cand = parsed[pk];
+        if (typeof cand === 'string' && OM_ACTIVITY_SUBVIEW_CATALOG[pk].some(s => s.id === cand)) {
+          out[pk] = cand;
+        }
+      }
+    }
+  } catch { }
+  return out;
+}
+
+function omHmSaveActivitySubviews(map) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const clean = { ...OM_ACTIVITY_DEFAULT_SUBVIEWS };
+    for (const pk of Object.keys(OM_ACTIVITY_SUBVIEW_CATALOG)) {
+      const cand = map?.[pk];
+      if (typeof cand === 'string' && OM_ACTIVITY_SUBVIEW_CATALOG[pk].some(s => s.id === cand)) {
+        clean[pk] = cand;
+      }
+    }
+    localStorage.setItem(OM_ACTIVITY_SUBVIEW_STORAGE_KEY, JSON.stringify(clean));
+  } catch { }
+}
+
+function omHmGetIsoWeekNum(dt) {
+  const target = new Date(Date.UTC(dt.getFullYear(), dt.getMonth(), dt.getDate()));
+  const dayNum = target.getUTCDay() || 7;
+  target.setUTCDate(target.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(target.getUTCFullYear(), 0, 1));
+  return Math.ceil((((target - yearStart) / 86400000) + 1) / 7);
+}
+
+function omHmGetIsoWeekday(dt) {
+  const d = dt.getDay();
+  return d === 0 ? 7 : d;
+}
+
+function omHmGetMondayOfWeek(dt) {
+  const wd = omHmGetIsoWeekday(dt);
+  return omHmAddDays(dt, -(wd - 1));
+}
+
+/**
+ * 基于当前活跃色阶 [s0, s1, s2, s3, s4] 派生 1~5 档完整主题色组，
+ * 修改色阶预设或逐格自定义颜色时实时同步所有新子视图。
+ */
+function omHmBuildViewThemeVars(effectiveScale, isLight, hasCustomZero) {
+  const s = Array.isArray(effectiveScale) && effectiveScale.length === 5
+    ? effectiveScale
+    : (isLight ? OM_HM_FALLBACK_PRESETS.blue.light : OM_HM_FALLBACK_PRESETS.blue.dark);
+  const interp = typeof interpolateHex === 'function' ? interpolateHex : omHmFallbackInterpolateHex;
+  const unusedHex = hasCustomZero ? s[0] : (isLight ? '#e4e4e7' : '#1f1f24');
+  const unusedBorder = isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.038)';
+  const l1 = s[1];
+  const l2 = interp(s[1], s[2], 0.55);
+  const l3 = s[2];
+  const l4 = s[3];
+  const l5 = s[4];
+  const peakColor = isLight ? interp(s[4], '#000000', 0.14) : interp(s[1], '#ffffff', 0.35);
+  const barGrad = `linear-gradient(90deg, ${l2}, ${l4})`;
+  const peakGrad = isLight
+    ? `linear-gradient(90deg, ${l3}, ${l5})`
+    : `linear-gradient(90deg, ${l4}, ${l1})`;
+  const accent = isLight ? s[3] : s[1];
+  return {
+    unusedHex,
+    unusedBorder,
+    levels: [unusedHex, l1, l2, l3, l4, l5],
+    peakColor,
+    barGrad,
+    peakGrad,
+    accent
+  };
+}
+
+/**
+ * 基于正值样本动态构建 1~5 档分位数映射器；样本较少时自动平滑回退到绝对阈值。
+ */
+function omHmCreateQuantileLevelFn(positiveValues) {
+  const vals = (Array.isArray(positiveValues) ? positiveValues : [])
+    .map(Number)
+    .filter(v => Number.isFinite(v) && v > 0)
+    .sort((a, b) => a - b);
+  if (vals.length < 4) {
+    return (v) => {
+      const n = Number(v || 0);
+      if (!(n > 0)) return 0;
+      const base = omHmResolveLvl(n); // 1..4
+      return Math.max(1, Math.min(5, base + (n >= 150e6 ? 1 : 0)));
+    };
+  }
+  const pick = (q) => vals[Math.min(vals.length - 1, Math.floor(q * (vals.length - 1)))];
+  const q20 = pick(0.2);
+  const q40 = pick(0.4);
+  const q60 = pick(0.6);
+  const q80 = pick(0.8);
+  return (v) => {
+    const n = Number(v || 0);
+    if (!(n > 0)) return 0;
+    if (n <= q20) return 1;
+    if (n <= q40) return 2;
+    if (n <= q60) return 3;
+    if (n <= q80) return 4;
+    return 5;
+  };
+}
+
+/**
+ * 格式化里程碑整数标签（自适应 K / M / B 级）
+ */
+function omHmNiceMilestoneLabel(v) {
+  const n = Number(v || 0);
+  if (n <= 0) return '0';
+  if (n >= 1e9) {
+    const g = n / 1e9;
+    return `${Math.abs(g - Math.round(g)) < 0.01 ? Math.round(g) : Number(g.toFixed(2))}B`;
+  }
+  if (n >= 1e6) {
+    const m = n / 1e6;
+    return `${Math.abs(m - Math.round(m)) < 0.01 ? Math.round(m) : Number(m.toFixed(1))}M`;
+  }
+  if (n >= 1e3) {
+    const k = n / 1e3;
+    return `${Math.abs(k - Math.round(k)) < 0.01 ? Math.round(k) : Number(k.toFixed(1))}K`;
+  }
+  return String(Math.round(n));
+}
+
+/**
+ * 根据总 Token 量级自适应生成 5 个递增里程碑目标 [m1, m2, m3, m4, total] 与下一目标关口 nextTarget。
+ */
+function omHmComputeAdaptiveMilestones(totalTokens) {
+  const T = Math.max(0, Number(totalTokens) || 0);
+  if (T <= 0) return { cuts: [], nextTarget: 1e6 };
+  const presets = [
+    { min: 10e9, cuts: [1e9, 3e9, 6e9, 10e9], step: 5e9 },
+    { min: 5e9, cuts: [500e6, 1.5e9, 3e9, 5e9], step: 2e9 },
+    { min: 2e9, cuts: [200e6, 600e6, 1.2e9, 2e9], step: 1e9 },
+    { min: 1e9, cuts: [100e6, 300e6, 600e6, 1e9], step: 500e6 },
+    { min: 400e6, cuts: [50e6, 150e6, 250e6, 400e6], step: 200e6 },
+    { min: 100e6, cuts: [10e6, 30e6, 60e6, 100e6], step: 50e6 },
+    { min: 10e6, cuts: [1e6, 3e6, 6e6, 10e6], step: 5e6 },
+    { min: 1e6, cuts: [100e3, 300e3, 600e3, 1e6], step: 500e3 },
+    { min: 100e3, cuts: [10e3, 30e3, 60e3, 100e3], step: 50e3 }
+  ];
+  let chosen = presets.find(p => T > p.min * 1.05);
+  let cuts;
+  let nextTarget;
+  if (chosen) {
+    cuts = [...chosen.cuts, T];
+    nextTarget = Math.ceil((T + 1) / chosen.step) * chosen.step;
+    if (nextTarget <= T * 1.05) nextTarget += chosen.step;
+  } else {
+    const step = Math.max(1, Math.pow(10, Math.floor(Math.log10(T))));
+    cuts = [
+      Math.round(T * 0.1),
+      Math.round(T * 0.28),
+      Math.round(T * 0.52),
+      Math.round(T * 0.8),
+      T
+    ];
+    nextTarget = Math.ceil((T * 1.25) / step) * step;
+  }
+  return { cuts, nextTarget };
+}
 
 const OM_HM_FALLBACK_PRESETS = {
   purple: {
@@ -2743,6 +2947,26 @@ function omHmEnsureStyles(containerEl) {
       --om-hm-text: var(--foreground, #ececef);
       --om-hm-muted: var(--muted-foreground, #94a3b8);
       --om-hm-lvl-0: #27272a;
+      --unused-cell: #1f1f24;
+      --unused-border: rgba(255, 255, 255, 0.038);
+      --om-v-panel-bg: #141417;
+      --om-v-subbar-bg: #121215;
+      --om-v-subbar-active: #2b223f;
+      --om-v-subbar-active-border: rgba(192, 132, 252, 0.42);
+      --om-v-subbar-active-text: #f3e8ff;
+      --om-v-card-elev: #202025;
+      --om-v-card-sel: #211d2e;
+      --om-v-future-border: rgba(255, 255, 255, 0.08);
+      --om-v-hairline: rgba(255, 255, 255, 0.06);
+      --om-v-lvl-1: var(--om-hm-lvl-1);
+      --om-v-lvl-2: var(--om-hm-lvl-2);
+      --om-v-lvl-3: var(--om-hm-lvl-2);
+      --om-v-lvl-4: var(--om-hm-lvl-3);
+      --om-v-lvl-5: var(--om-hm-lvl-4);
+      --om-v-accent: var(--om-hm-lvl-1);
+      --om-v-peak: #e9d5ff;
+      --om-v-bar-grad: linear-gradient(90deg, var(--om-v-lvl-2), var(--om-v-lvl-4));
+      --om-v-peak-grad: linear-gradient(90deg, var(--om-v-lvl-4), var(--om-v-lvl-1));
       --om-hm-lvl-1: color-mix(in srgb, var(--om-hm-accent) 42%, #ffffff);
       --om-hm-lvl-2: color-mix(in srgb, var(--om-hm-accent) 72%, #ffffff);
       --om-hm-lvl-3: var(--om-hm-accent);
@@ -2768,7 +2992,7 @@ function omHmEnsureStyles(containerEl) {
       min-width: 0;
       box-sizing: border-box;
       color: var(--om-hm-text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
     }
     .om-hm-wrap[data-theme="light"],
     [data-ag-page-theme="light"] .om-hm-wrap {
@@ -2777,6 +3001,18 @@ function omHmEnsureStyles(containerEl) {
       --om-hm-text: var(--foreground, #18181b);
       --om-hm-muted: var(--muted-foreground, #64748b);
       --om-hm-lvl-0: #e4e4e7;
+      --unused-cell: #e4e4e7;
+      --unused-border: rgba(15, 23, 42, 0.08);
+      --om-v-panel-bg: #f8fafc;
+      --om-v-subbar-bg: #f1f5f9;
+      --om-v-subbar-active: color-mix(in srgb, var(--om-hm-accent) 14%, #ffffff);
+      --om-v-subbar-active-border: color-mix(in srgb, var(--om-hm-accent) 45%, transparent);
+      --om-v-subbar-active-text: #18181b;
+      --om-v-card-elev: #f1f5f9;
+      --om-v-card-sel: color-mix(in srgb, var(--om-hm-accent) 10%, #ffffff);
+      --om-v-future-border: rgba(15, 23, 42, 0.16);
+      --om-v-hairline: rgba(15, 23, 42, 0.08);
+      --om-v-peak: #18181b;
       --om-hm-lvl-1: color-mix(in srgb, var(--om-hm-accent) 26%, #ffffff);
       --om-hm-lvl-2: color-mix(in srgb, var(--om-hm-accent) 52%, #ffffff);
       --om-hm-lvl-3: var(--om-hm-accent);
@@ -4309,6 +4545,896 @@ function omHmEnsureStyles(containerEl) {
       font-size: 11px;
       font-variant-numeric: tabular-nums;
     }
+
+    /* =========================================================================
+       新增：Token 活动 10 套周期子视图样式（子胶囊切换栏 + 三态日格 + 斜纹预测）
+       ========================================================================= */
+    .om-hm-stage.is-v10-active {
+      overflow: visible;
+      padding: 2px 0 2px;
+    }
+    .om-v-subbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px 10px;
+      padding: 5px 10px;
+      border-radius: 10px;
+      background: var(--om-v-subbar-bg);
+      border: 1px solid var(--om-v-hairline);
+    }
+    .om-v-subbar-left {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .om-v-subbar-lbl {
+      font-size: 11px;
+      color: var(--om-hm-muted);
+      margin-right: 2px;
+      white-space: nowrap;
+    }
+    .om-v-subbar-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--om-hm-muted);
+      border-radius: 7px;
+      padding: 3.5px 9px;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+    .om-v-subbar-btn:hover {
+      color: var(--om-hm-text);
+      background: rgba(255, 255, 255, 0.04);
+    }
+    .om-v-subbar-btn.is-active {
+      background: var(--om-v-subbar-active);
+      border-color: var(--om-v-subbar-active-border);
+      color: var(--om-v-subbar-active-text);
+      font-weight: 600;
+    }
+    .om-v-subbar-desc {
+      font-size: 11px;
+      color: var(--om-hm-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 320px;
+    }
+    .om-v-hatch {
+      background-image: repeating-linear-gradient(135deg, rgba(192,132,252,0.28) 0px, rgba(192,132,252,0.28) 4px, rgba(255,255,255,0.03) 4px, rgba(255,255,255,0.03) 8px);
+      border: 1px dashed rgba(192, 132, 252, 0.45);
+    }
+    .om-v-panel {
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--om-v-panel-bg);
+      border: 1px solid var(--om-v-hairline);
+      box-sizing: border-box;
+    }
+    .om-v-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .om-v-topbar-left {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--om-hm-muted);
+    }
+    .om-v-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 10.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      background: color-mix(in srgb, var(--om-v-accent) 18%, transparent);
+      color: var(--om-v-accent);
+      border: 1px solid color-mix(in srgb, var(--om-v-accent) 34%, transparent);
+    }
+    .om-v-seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 8px;
+      background: var(--om-v-card-elev);
+      border: 1px solid var(--om-v-hairline);
+      flex-wrap: wrap;
+    }
+    .om-v-seg-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--om-hm-muted);
+      border-radius: 6px;
+      padding: 3.5px 9px;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 120ms ease, color 120ms ease;
+    }
+    .om-v-seg-btn:hover { color: var(--om-hm-text); }
+    .om-v-seg-btn.is-active {
+      background: var(--om-v-subbar-active);
+      color: var(--om-v-subbar-active-text);
+      font-weight: 600;
+    }
+    .om-v-banner {
+      margin-top: 10px;
+      padding: 8px 12px;
+      border-radius: 9px;
+      background: var(--om-v-card-sel);
+      border: 1px solid color-mix(in srgb, var(--om-v-accent) 26%, var(--om-v-hairline));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .om-v-banner-main {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+    }
+    .om-v-banner-title {
+      font-weight: 650;
+      color: var(--om-hm-text);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .om-v-banner-s1 { color: var(--om-hm-text); font-weight: 500; }
+    .om-v-banner-sub { color: var(--om-hm-muted); }
+    .om-v-banner-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .om-v-mini-btn {
+      appearance: none;
+      border: 1px solid var(--om-v-hairline);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--om-hm-text);
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 11px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .om-hm-wrap[data-theme="light"] .om-v-mini-btn {
+      background: rgba(15, 23, 42, 0.06);
+    }
+    .om-v-mini-btn:hover {
+      border-color: var(--om-v-accent);
+    }
+
+    /* 每天 · 方案 A：热力矩阵 + 微柱 */
+    .om-v-d1-body {
+      display: flex;
+      gap: 10px;
+      align-items: stretch;
+    }
+    .om-v-d1-weekdays {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding-top: 20px;
+      padding-bottom: 2px;
+      font-size: 10px;
+      color: var(--om-hm-muted);
+      flex-shrink: 0;
+      user-select: none;
+    }
+    .om-v-d1-weekdays span {
+      height: 15px;
+      display: flex;
+      align-items: center;
+    }
+    .om-v-d1-grid-area {
+      flex: 1;
+      min-width: 0;
+    }
+    .om-v-d1-months {
+      display: grid;
+      gap: 4px;
+      height: 16px;
+      margin-bottom: 4px;
+      font-size: 10px;
+      color: var(--om-hm-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .om-v-d1-month-cell {
+      overflow: visible;
+      white-space: nowrap;
+      line-height: 16px;
+    }
+    .om-v-d1-cols {
+      display: grid;
+      gap: 5px;
+    }
+    .om-v-d1-cols.is-full {
+      gap: 2.5px;
+    }
+    .om-v-d1-col {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .om-v-d1-cols.is-full .om-v-d1-col {
+      gap: 2.5px;
+    }
+    .om-v-d1-cell {
+      appearance: none;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      max-height: 21px;
+      border-radius: 4px;
+      border: none;
+      padding: 0;
+      margin: 0;
+      position: relative;
+      cursor: pointer;
+      box-sizing: border-box;
+      transition: transform 110ms ease, box-shadow 110ms ease;
+    }
+    .om-v-d1-cols.is-full .om-v-d1-cell {
+      border-radius: 2.5px;
+      max-height: 14px;
+    }
+    .om-v-d1-cell:hover {
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.45);
+      z-index: 4;
+    }
+    .om-v-d1-cell.is-selected,
+    .om-v-d1-cell[data-selected="true"] {
+      box-shadow: 0 0 0 2px var(--om-hm-outline);
+      transform: scale(1.12);
+      z-index: 6;
+    }
+    .om-v-d1-cell.is-future {
+      background: transparent !important;
+      border: 1px dashed var(--om-v-future-border) !important;
+    }
+    .om-v-d1-cell.is-unused {
+      background: var(--unused-cell);
+      border: 1px solid var(--unused-border);
+    }
+    .om-v-peak-inset {
+      position: absolute;
+      inset: 2px;
+      border-radius: 2px;
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      pointer-events: none;
+    }
+    .om-v-zero-dot {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+      color: var(--om-hm-muted);
+      pointer-events: none;
+    }
+    .om-v-micro-wrap {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--om-v-hairline);
+    }
+    .om-v-micro-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10.5px;
+      color: var(--om-hm-muted);
+      margin-bottom: 6px;
+      font-variant-numeric: tabular-nums;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .om-v-micro-bars {
+      height: 38px;
+      display: flex;
+      align-items: flex-end;
+      gap: 2.5px;
+    }
+    .om-v-micro-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      padding: 0;
+      margin: 0;
+      flex: 1;
+      min-width: 2px;
+      height: 100%;
+      display: flex;
+      align-items: flex-end;
+      cursor: pointer;
+    }
+    .om-v-micro-bar {
+      width: 100%;
+      border-radius: 2px 2px 0 0;
+      transition: opacity 110ms ease, filter 110ms ease;
+    }
+    .om-v-micro-bar.is-zero {
+      height: 5px !important;
+      border-radius: 2px;
+      background: var(--unused-cell);
+      border: 1px solid var(--unused-border);
+    }
+
+    /* 每天 · 方案 B：四月日历 Bento */
+    .om-v-d2-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 900px) {
+      .om-v-d2-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 520px) {
+      .om-v-d2-grid { grid-template-columns: 1fr; }
+    }
+    .om-v-d2-card {
+      padding: 11px;
+      border-radius: 12px;
+      background: var(--om-v-panel-bg);
+      border: 1px solid var(--om-v-hairline);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+    }
+    .om-v-d2-card-hdr {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+      padding-bottom: 7px;
+      margin-bottom: 8px;
+      border-bottom: 1px solid var(--om-v-hairline);
+    }
+    .om-v-d2-wkhdr {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 3px;
+      text-align: center;
+      font-size: 9.5px;
+      color: var(--om-hm-muted);
+      margin-bottom: 4px;
+    }
+    .om-v-d2-days {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 3.5px;
+    }
+    .om-v-d2-day {
+      appearance: none;
+      aspect-ratio: 1 / 1;
+      border-radius: 5px;
+      border: none;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-variant-numeric: tabular-nums;
+      position: relative;
+      cursor: pointer;
+      color: var(--om-hm-muted);
+      box-sizing: border-box;
+    }
+    .om-v-d2-day.is-active-day { color: #ffffff; font-weight: 500; }
+    .om-v-d2-day.is-selected {
+      box-shadow: 0 0 0 2px var(--om-hm-outline);
+      transform: scale(1.06);
+      z-index: 4;
+      font-weight: 700;
+    }
+    .om-v-d2-day.is-future {
+      background: transparent !important;
+      border: 1px dashed var(--om-v-future-border) !important;
+      color: var(--om-hm-muted);
+      opacity: 0.65;
+    }
+    .om-v-d2-day.is-unused {
+      background: var(--unused-cell);
+      border: 1px solid var(--unused-border);
+    }
+    .om-v-d2-peak-dot {
+      width: 3.5px;
+      height: 3.5px;
+      border-radius: 99px;
+      background: #ffffff;
+      position: absolute;
+      bottom: 2px;
+    }
+    .om-v-d2-foot {
+      margin-top: 9px;
+      padding-top: 6px;
+      border-top: 1px solid var(--om-v-hairline);
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--om-hm-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 每周 · 方案 A：周横向进度榜 */
+    .om-v-w1-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .om-v-w1-row {
+      display: grid;
+      grid-template-columns: minmax(128px, 2.5fr) auto minmax(110px, 3.6fr) minmax(98px, 1.8fr);
+      align-items: center;
+      gap: 10px 12px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: var(--om-v-panel-bg);
+      border: 1px solid var(--om-v-hairline);
+      cursor: pointer;
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }
+    .om-v-w1-row:hover {
+      background: var(--om-v-card-elev);
+    }
+    .om-v-w1-row.is-selected {
+      background: var(--om-v-card-sel);
+      border-color: color-mix(in srgb, var(--om-v-accent) 45%, transparent);
+    }
+    @media (max-width: 680px) {
+      .om-v-w1-row {
+        grid-template-columns: 1fr auto;
+      }
+    }
+    .om-v-w1-days {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .om-v-w1-cell {
+      width: 15px;
+      height: 15px;
+      border-radius: 3px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 8px;
+      color: #ffffff;
+      box-sizing: border-box;
+    }
+    .om-v-w1-cell.is-future {
+      background: transparent !important;
+      border: 1px dashed var(--om-v-future-border) !important;
+    }
+    .om-v-w1-cell.is-unused {
+      background: var(--unused-cell);
+      border: 1px solid var(--unused-border);
+    }
+    .om-v-w1-track-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .om-v-track {
+      flex: 1;
+      height: 9px;
+      border-radius: 999px;
+      background: var(--unused-cell);
+      border: 1px solid var(--unused-border);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+    }
+    .om-v-track-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--om-v-bar-grad);
+    }
+    .om-v-track-fill.is-peak {
+      background: var(--om-v-peak-grad);
+    }
+    .om-v-w1-wow {
+      width: 44px;
+      text-align: right;
+      font-size: 10.5px;
+      font-variant-numeric: tabular-nums;
+      color: var(--om-hm-muted);
+      flex-shrink: 0;
+    }
+    .om-v-w1-wow.is-up { color: var(--om-v-accent); font-weight: 600; }
+
+    /* 每周 · 方案 B：权重光谱 + 16周跑道 */
+    .om-v-spectrum {
+      height: 28px;
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      padding: 2px;
+      gap: 1.5px;
+      background: var(--om-v-subbar-bg);
+      border: 1px solid var(--om-v-hairline);
+      box-sizing: border-box;
+    }
+    .om-v-spec-seg {
+      appearance: none;
+      border: none;
+      height: 100%;
+      padding: 0 3px;
+      border-radius: 3px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9.5px;
+      font-weight: 600;
+      color: #ffffff;
+      cursor: pointer;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      min-width: 3px;
+      box-sizing: border-box;
+    }
+    .om-v-spec-seg.is-selected {
+      box-shadow: inset 0 0 0 1.5px #ffffff;
+      z-index: 3;
+    }
+    .om-v-w2-runway {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--om-v-hairline);
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+    }
+    .om-v-w2-labels {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-top: 2px;
+      font-size: 10px;
+      color: var(--om-hm-muted);
+      flex-shrink: 0;
+      user-select: none;
+    }
+    .om-v-w2-labels span {
+      height: 16px;
+      display: flex;
+      align-items: center;
+    }
+    .om-v-w2-labels .is-vol {
+      height: 24px;
+      margin-top: 4px;
+      color: var(--om-hm-text);
+      font-weight: 500;
+    }
+    .om-v-w2-cols {
+      flex: 1;
+      min-width: 0;
+      display: grid;
+      grid-template-columns: repeat(16, minmax(0, 1fr));
+      gap: 4px;
+    }
+    .om-v-w2-col {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      padding: 2px;
+      border-radius: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      cursor: pointer;
+      min-width: 0;
+    }
+    .om-v-w2-col:hover {
+      background: rgba(255, 255, 255, 0.035);
+    }
+    .om-v-w2-col.is-selected {
+      background: var(--om-v-card-sel);
+      border-color: color-mix(in srgb, var(--om-v-accent) 52%, transparent);
+    }
+    .om-v-w2-cell {
+      width: 100%;
+      height: 16px;
+      border-radius: 3px;
+      box-sizing: border-box;
+    }
+    .om-v-w2-cell.is-future {
+      background: transparent !important;
+      border: 1px dashed var(--om-v-future-border) !important;
+    }
+    .om-v-w2-cell.is-unused {
+      background: var(--unused-cell);
+      border: 1px solid var(--unused-border);
+    }
+    .om-v-w2-vol-slot {
+      width: 100%;
+      height: 24px;
+      margin-top: 4px;
+      border-radius: 3px;
+      background: var(--unused-cell);
+      border: 1px solid var(--unused-border);
+      display: flex;
+      align-items: flex-end;
+      overflow: hidden;
+      box-sizing: border-box;
+    }
+    .om-v-w2-vol-fill {
+      width: 100%;
+      border-radius: 2px 2px 0 0;
+      background: var(--om-v-bar-grad);
+    }
+    .om-v-w2-vol-fill.is-peak {
+      background: var(--om-v-peak-grad);
+    }
+    .om-v-w2-wk {
+      height: 14px;
+      font-size: 9px;
+      color: var(--om-hm-muted);
+      text-align: center;
+      line-height: 14px;
+      font-variant-numeric: tabular-nums;
+      overflow: hidden;
+    }
+    .om-v-w2-col.is-selected .om-v-w2-wk {
+      color: var(--om-hm-text);
+      font-weight: 700;
+    }
+
+    /* 今年 · 方案 A & B */
+    .om-v-y1-trio {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    @media (max-width: 720px) {
+      .om-v-y1-trio { grid-template-columns: 1fr; }
+    }
+    .om-v-y1-card {
+      padding: 12px 13px;
+      border-radius: 12px;
+      background: var(--om-v-panel-bg);
+      border: 1px solid var(--om-v-hairline);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: border-color 120ms ease, background-color 120ms ease;
+    }
+    .om-v-y1-card:hover { border-color: color-mix(in srgb, var(--om-v-accent) 35%, var(--om-v-hairline)); }
+    .om-v-y1-card.is-selected {
+      background: var(--om-v-card-sel);
+      border-color: color-mix(in srgb, var(--om-v-accent) 52%, transparent);
+    }
+    .om-v-y1-wk-row {
+      display: grid;
+      grid-template-columns: 44px 1fr 48px;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      font-variant-numeric: tabular-nums;
+    }
+    .om-v-y2-grid {
+      display: grid;
+      grid-template-columns: 5fr 7fr;
+      gap: 10px;
+    }
+    @media (max-width: 780px) {
+      .om-v-y2-grid { grid-template-columns: 1fr; }
+    }
+    .om-v-y2-left {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .om-v-y2-qcard {
+      padding: 11px 12px;
+      border-radius: 12px;
+      background: var(--om-v-panel-bg);
+      border: 1px solid var(--om-v-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .om-v-y2-qmonths {
+      display: flex;
+      gap: 5px;
+    }
+    .om-v-y2-mbtn {
+      appearance: none;
+      width: 48px;
+      padding: 7px 4px;
+      border-radius: 7px;
+      font-size: 10.5px;
+      color: var(--om-hm-muted);
+      background: var(--unused-cell);
+      border: 1px solid var(--unused-border);
+      cursor: pointer;
+      text-align: center;
+    }
+    .om-v-y2-mbtn.is-selected {
+      box-shadow: 0 0 0 1.5px var(--om-hm-outline);
+      color: var(--om-hm-text);
+      font-weight: 600;
+    }
+    .om-v-y2-active {
+      padding: 13px 14px;
+      border-radius: 12px;
+      background: var(--om-v-panel-bg);
+      border: 1px solid color-mix(in srgb, var(--om-v-accent) 34%, var(--om-v-hairline));
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .om-v-y2-mrow {
+      padding: 10px 11px;
+      border-radius: 9px;
+      background: var(--om-v-card-elev);
+      border: 1px solid var(--om-v-hairline);
+      cursor: pointer;
+    }
+    .om-v-y2-mrow.is-selected {
+      background: var(--om-v-card-sel);
+      border-color: color-mix(in srgb, var(--om-v-accent) 50%, transparent);
+    }
+
+    /* 累计总量 · 方案 B/C/D */
+    .om-v-c2-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    @media (max-width: 820px) {
+      .om-v-c2-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .om-v-c2-card {
+      appearance: none;
+      text-align: left;
+      padding: 10px 11px;
+      border-radius: 11px;
+      background: var(--om-v-panel-bg);
+      border: 1px solid var(--om-v-hairline);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      cursor: pointer;
+      color: var(--om-hm-text);
+    }
+    .om-v-c2-card.is-selected {
+      background: var(--om-v-card-sel);
+      border-color: color-mix(in srgb, var(--om-v-accent) 55%, transparent);
+    }
+    .om-v-c3-cards {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .om-v-c3-cards.is-cols-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    @media (max-width: 720px) {
+      .om-v-c3-cards, .om-v-c3-cards.is-cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .om-v-c3-card {
+      padding: 9px 10px;
+      border-radius: 8px;
+      background: var(--om-v-card-elev);
+      border: 1px solid var(--om-v-hairline);
+      min-width: 0;
+    }
+    .om-v-c3-water-wrap {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--om-v-hairline);
+    }
+    .om-v-c3-water {
+      height: 58px;
+      display: flex;
+      align-items: flex-end;
+      gap: 2.5px;
+    }
+    .om-v-c3-wcol {
+      appearance: none;
+      border: none;
+      background: transparent;
+      padding: 0;
+      margin: 0;
+      flex: 1;
+      min-width: 2px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 2px;
+      cursor: pointer;
+    }
+    .om-v-c3-wbar-box {
+      width: 100%;
+      flex: 1;
+      display: flex;
+      align-items: flex-end;
+    }
+    .om-v-c3-wbar {
+      width: 100%;
+      border-radius: 2px 2px 0 0;
+    }
+    .om-v-c3-wcell {
+      width: 100%;
+      height: 11px;
+      border-radius: 2px;
+      flex-shrink: 0;
+      box-sizing: border-box;
+    }
+    .om-v-c4-buckets {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    @media (max-width: 720px) {
+      .om-v-c4-buckets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .om-v-c4-bcard {
+      appearance: none;
+      text-align: left;
+      padding: 10px 11px;
+      border-radius: 10px;
+      background: var(--om-v-card-elev);
+      border: 1px solid var(--om-v-hairline);
+      cursor: pointer;
+      color: var(--om-hm-text);
+    }
+    .om-v-c4-bcard.is-active {
+      background: var(--om-v-card-sel);
+      border-color: color-mix(in srgb, var(--om-v-accent) 52%, transparent);
+    }
+    .om-v-c4-timegrid {
+      display: grid;
+      gap: 3px;
+    }
+    .om-v-c4-tcell {
+      appearance: none;
+      border: none;
+      height: 22px;
+      border-radius: 3px;
+      padding: 0;
+      cursor: pointer;
+      box-sizing: border-box;
+    }
+    .om-v-c4-tcell.is-selected {
+      box-shadow: 0 0 0 2px var(--om-hm-outline);
+      z-index: 4;
+    }
   `;
   if (!st.parentNode) target.appendChild(st);
 }
@@ -4373,6 +5499,8 @@ function omHmNormalizePayload(data, opts = {}) {
     dailyInsights,
     dailyModelMap,
     modelMetaByKey,
+    cacheOverview: src.cacheOverview || null,
+    summary: src.summary || null,
     earliestDate: earliestDate || todayStr,
     hasFirstUse: Boolean(earliestDate),
     todayStr
@@ -4402,9 +5530,25 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     : null;
   const initNav = opts.navState && typeof opts.navState === 'object' ? opts.navState : {};
   const initMonthPrefs = omHmLoadMonthPrefs();
+  const initSubviews = omHmLoadActivitySubviews();
+  if (opts.subviews && typeof opts.subviews === 'object') {
+    for (const pk of Object.keys(OM_ACTIVITY_SUBVIEW_CATALOG)) {
+      const cand = opts.subviews[pk];
+      if (typeof cand === 'string' && OM_ACTIVITY_SUBVIEW_CATALOG[pk].some(s => s.id === cand)) {
+        initSubviews[pk] = cand;
+      }
+    }
+  }
   const st = {
     lang: omHmResolveLang(opts.lang),
     range: validRanges.includes(opts.range) ? opts.range : 'day',
+    subviews: initSubviews,
+    dailyMatrixMode: initNav.dailyMatrixMode === 'full' ? 'full' : 'compact',
+    cumSliceDim: ['model', 'cache', 'month', 'week'].includes(initNav.cumSliceDim) ? initNav.cumSliceDim : 'model',
+    cumStageIdx: Number.isInteger(Number(initNav.cumStageIdx)) ? Number(initNav.cumStageIdx) : 4,
+    cumWaterLockedDate: typeof initNav.cumWaterLockedDate === 'string' ? initNav.cumWaterLockedDate : null,
+    cumBucketFilter: ['all', 'burst', 'high', 'normal', 'zero'].includes(initNav.cumBucketFilter) ? initNav.cumBucketFilter : 'all',
+    cumBucketSelectedDate: typeof initNav.cumBucketSelectedDate === 'string' ? initNav.cumBucketSelectedDate : null,
     selectedDate: initSelectedDate,
     selectedWeekStart: typeof initNav.selectedWeekStart === 'string' ? initNav.selectedWeekStart : null,
     selectedMonthKey: typeof initNav.selectedMonthKey === 'string' ? initNav.selectedMonthKey : null,
@@ -4612,6 +5756,17 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       wrap.style.setProperty(`--ag-heat-lvl-${i}`, scale[i]);
       try { containerEl.style?.setProperty?.(`--ag-heat-lvl-${i}`, scale[i]); } catch { }
     }
+    const hasCustomZero = Boolean(getSlotCustomValue('heatLvl0') || getSlotCustomValue('heatLow'));
+    const vt = omHmBuildViewThemeVars(scale, isLight, hasCustomZero);
+    wrap.style.setProperty('--unused-cell', vt.unusedHex);
+    wrap.style.setProperty('--unused-border', vt.unusedBorder);
+    for (let i = 1; i <= 5; i++) {
+      wrap.style.setProperty(`--om-v-lvl-${i}`, vt.levels[i]);
+    }
+    wrap.style.setProperty('--om-v-peak', vt.peakColor);
+    wrap.style.setProperty('--om-v-bar-grad', vt.barGrad);
+    wrap.style.setProperty('--om-v-peak-grad', vt.peakGrad);
+    wrap.style.setProperty('--om-v-accent', vt.accent);
     return scale;
   }
 
@@ -5089,6 +6244,56 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     hdr.appendChild(rangeWrap);
     frag.appendChild(hdr);
 
+    // 1.5 紧凑「视图样式」子胶囊切换栏（仅在 每天/每周/今年/累计总量 渲染；每月原样透传）
+    const activeSubviewList = OM_ACTIVITY_SUBVIEW_CATALOG[st.range] || null;
+    const activeSubviewId = activeSubviewList
+      ? (activeSubviewList.some(s => s.id === st.subviews[st.range]) ? st.subviews[st.range] : activeSubviewList[0].id)
+      : null;
+    if (activeSubviewList && activeSubviewList.length > 1) {
+      const subBar = doc.createElement('div');
+      subBar.className = 'om-v-subbar';
+      subBar.setAttribute('data-om-v-subbar', 'true');
+      subBar.setAttribute('data-period', st.range);
+      subBar.setAttribute('data-active-subview', activeSubviewId);
+
+      const subLeft = doc.createElement('div');
+      subLeft.className = 'om-v-subbar-left';
+      const subLbl = doc.createElement('span');
+      subLbl.className = 'om-v-subbar-lbl';
+      subLbl.textContent = st.lang === 'en' ? 'View Style:' : (st.lang === 'zh-TW' ? '檢視樣式:' : '视图样式:');
+      subLeft.appendChild(subLbl);
+
+      let activeDesc = '';
+      for (const sc of activeSubviewList) {
+        const isAct = sc.id === activeSubviewId;
+        const lbl = st.lang === 'en' ? sc.labelEn : (st.lang === 'zh-TW' ? sc.labelTw : sc.labelZh);
+        const desc = st.lang === 'en' ? sc.descEn : (st.lang === 'zh-TW' ? sc.descTw : sc.descZh);
+        if (isAct) activeDesc = desc;
+        const sBtn = doc.createElement('button');
+        sBtn.type = 'button';
+        sBtn.className = `om-v-subbar-btn${isAct ? ' is-active' : ''}`;
+        sBtn.setAttribute('data-om-v-subview', sc.id);
+        sBtn.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+        sBtn.textContent = lbl;
+        sBtn.addEventListener('click', () => {
+          if (st.subviews[st.range] === sc.id) return;
+          st.subviews[st.range] = sc.id;
+          omHmSaveActivitySubviews(st.subviews);
+          notifyNavState();
+          renderAll();
+        });
+        subLeft.appendChild(sBtn);
+      }
+      subBar.appendChild(subLeft);
+      if (!isNarrow && activeDesc) {
+        const descEl = doc.createElement('span');
+        descEl.className = 'om-v-subbar-desc';
+        descEl.textContent = activeDesc;
+        subBar.appendChild(descEl);
+      }
+      frag.appendChild(subBar);
+    }
+
     // 底部提示栏与原地明细槽位
     const hoverBar = doc.createElement('span');
     hoverBar.className = 'om-hm-meta';
@@ -5223,353 +6428,960 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     };
     st.syncSelectionInPlace = syncSelectionInPlace;
 
-    // 2. 主绘图舞台（每天 / 每周 / 今年 / 累计保持既有视图，每月升级为三视图）
+    // 2. 主绘图舞台（每月保持原有三视图组件；每天/每周/今年/累计总量接入 10 套定稿子视图）
     const stageEl = doc.createElement('div');
-    stageEl.className = `om-hm-stage${st.range === 'all' ? ' is-cum-active' : ''}${st.range === 'month' ? ' is-month-active' : ''}`;
+    stageEl.className = `om-hm-stage${st.range === 'all' ? ' is-cum-active' : ''}${st.range === 'month' ? ' is-month-active' : ''}${st.range !== 'month' ? ' is-v10-active' : ''}`;
     stageEl.setAttribute('data-om-hm-stage', st.range);
+    if (activeSubviewId) stageEl.setAttribute('data-om-v-active-subview', activeSubviewId);
 
-    let summaryDateKeys = [];
+    const hasCustomZeroNow = Boolean(getSlotCustomValue('heatLvl0') || getSlotCustomValue('heatLow'));
+    const viewTheme = omHmBuildViewThemeVars(effectiveScale, isLight, hasCustomZeroNow);
+    const weekdayShortArr = st.lang === 'en'
+      ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+      : (st.lang === 'zh-TW' ? ['週一', '週二', '週三', '週四', '週五', '週六', '週日'] : ['周一', '周二', '周三', '周四', '周五', '周六', '周日']);
+    const weekdayCharArr = st.lang === 'en'
+      ? ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+      : ['一', '二', '三', '四', '五', '六', '日'];
+
+    // 通用动态详情横幅构建器
+    const createDetailBanner = ({ title, badge, s1, s2, s3, isLocked, onClear, extraButtons = [] }) => {
+      const bar = doc.createElement('div');
+      bar.className = 'om-v-banner';
+      bar.setAttribute('data-om-v-banner', 'true');
+      const main = doc.createElement('div');
+      main.className = 'om-v-banner-main';
+      const tEl = doc.createElement('span');
+      tEl.className = 'om-v-banner-title';
+      tEl.textContent = `${isLocked ? '🔒 ' : '✦ '}${title}`;
+      main.appendChild(tEl);
+      if (badge) {
+        const bEl = doc.createElement('span');
+        bEl.className = 'om-v-badge';
+        bEl.textContent = badge;
+        main.appendChild(bEl);
+      }
+      if (s1) {
+        const e1 = doc.createElement('span');
+        e1.className = 'om-v-banner-s1';
+        e1.textContent = s1;
+        main.appendChild(e1);
+      }
+      if (s2) {
+        const e2 = doc.createElement('span');
+        e2.className = 'om-v-banner-sub';
+        e2.textContent = s2;
+        main.appendChild(e2);
+      }
+      if (s3) {
+        const e3 = doc.createElement('span');
+        e3.className = 'om-v-banner-sub';
+        e3.textContent = s3;
+        main.appendChild(e3);
+      }
+      bar.appendChild(main);
+      if ((isLocked && typeof onClear === 'function') || extraButtons.length > 0) {
+        const acts = doc.createElement('div');
+        acts.className = 'om-v-banner-actions';
+        for (const eb of extraButtons) {
+          const b = doc.createElement('button');
+          b.type = 'button';
+          b.className = 'om-v-mini-btn';
+          if (eb.attr) b.setAttribute(eb.attr, 'true');
+          b.textContent = eb.label;
+          b.addEventListener('click', eb.onClick);
+          acts.appendChild(b);
+        }
+        if (isLocked && typeof onClear === 'function') {
+          const clr = doc.createElement('button');
+          clr.type = 'button';
+          clr.className = 'om-v-mini-btn';
+          clr.textContent = st.lang === 'en' ? 'Unlock' : (st.lang === 'zh-TW' ? '取消鎖定' : '取消锁定');
+          clr.addEventListener('click', onClear);
+          acts.appendChild(clr);
+        }
+        bar.appendChild(acts);
+      }
+      return bar;
+    };
+
+    // 预计算当前窗口的活跃跨度逐日数据与分位数映射器
+    const allPositiveInLedger = Object.values(norm.merged).map(r => Number(r?.total || 0)).filter(v => v > 0);
+    const resolveQLevel = omHmCreateQuantileLevelFn(allPositiveInLedger);
     const shortMonthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-    if (st.range === 'day') {
-      // ===== 档位 1：每天（52 周 × 7 行经典网格） =====
-      const dailyShell = doc.createElement('div');
-      dailyShell.className = 'om-hm-daily-shell';
-      const colsBox = doc.createElement('div');
-      colsBox.className = 'om-hm-grid-cols';
-      colsBox.setAttribute('data-om-hm-grid', 'true');
-      colsBox.setAttribute('data-col-count', '52');
-      const monthsBox = doc.createElement('div');
-      monthsBox.className = 'om-hm-months';
+    let summaryDateKeys = [];
 
-      const list = [];
+    if (st.range === 'day') {
+      // ===== 档位 1：每天（2 套子样式：热力矩阵+微柱 / 四月日历 Bento） =====
+      const winDatesAll = [];
       for (let i = 0; i < win.totalDays; i++) {
         const d = omHmAddDays(win.winStart, i);
-        const key = omHmFormatYmd(d);
-        const isFuture = d.getTime() > win.today.getTime();
-        const rec = ensureDayRecord(key);
-        const isUnactivated = !isFuture && rec.total === 0 && Boolean(win.firstStr && key < win.firstStr);
-        list.push({ date: d, key, rec, isFuture, isToday: key === win.todayKey, isUnactivated });
-        summaryDateKeys.push(key);
+        const k = omHmFormatYmd(d);
+        winDatesAll.push(k);
+        summaryDateKeys.push(k);
       }
 
-      if (st.selectedDate && !list.some(x => x.key === st.selectedDate)) {
-        st.selectedDate = null;
-        st.opts.onSelectDate?.(null, null);
+      // 构建活跃跨度序列（firstUseDate -> activeEnd）
+      const spanStartDt = omHmParseYmd(win.firstStr || omHmFormatYmd(win.winStart)) || win.winStart;
+      const spanEndDt = win.activeEnd;
+      const effSpanStart = spanStartDt.getTime() > spanEndDt.getTime() ? spanEndDt : spanStartDt;
+      const spanDays = [];
+      let peakDayObj = null;
+      let spanTotalTok = 0;
+      let spanRunningCum = 0;
+      const spanLen = Math.min(366, Math.max(1, Math.floor((spanEndDt.getTime() - effSpanStart.getTime()) / 86400000) + 1));
+      const actualSpanStart = spanLen >= 366 ? omHmAddDays(spanEndDt, -365) : effSpanStart;
+      for (let i = 0; i < spanLen; i++) {
+        const dt = omHmAddDays(actualSpanStart, i);
+        const dk = omHmFormatYmd(dt);
+        const rec = ensureDayRecord(dk);
+        spanRunningCum += rec.total;
+        spanTotalTok += rec.total;
+        const item = {
+          date: dt,
+          key: dk,
+          shortStr: omHmFormatShortDot(dk),
+          month: dt.getMonth() + 1,
+          day: dt.getDate(),
+          isoWeekday: omHmGetIsoWeekday(dt),
+          rec,
+          qLevel: resolveQLevel(rec.total),
+          baseLevel: omHmResolveLvl(rec.total),
+          cumTokens: spanRunningCum,
+          isFuture: dk > win.todayKey,
+          isToday: dk === win.todayKey,
+          isInActiveSpan: true
+        };
+        spanDays.push(item);
+        if (rec.total > 0 && (!peakDayObj || rec.total > peakDayObj.rec.total)) {
+          peakDayObj = item;
+        }
       }
+      const peakKey = peakDayObj ? peakDayObj.key : '';
+      const peakTokens = peakDayObj ? peakDayObj.rec.total : 1;
+      const activeSpanCount = spanDays.filter(d => d.rec.total > 0).length;
+      const zeroSpanDays = spanDays.filter(d => !d.isFuture && d.rec.total === 0);
+      const activeRatePct = spanDays.length > 0 ? ((activeSpanCount / spanDays.length) * 100).toFixed(1) : '0.0';
 
-      const monthMarkers = [];
-      let lastM = -1;
-      let lastCol = -10;
-
-      for (let c = 0; c < 52; c++) {
-        const col = doc.createElement('div');
-        col.className = 'om-hm-week-col';
-        col.setAttribute('data-week-col', String(c));
-        const slice = list.slice(c * 7, (c + 1) * 7);
-        const mNum = slice[0].date.getMonth() + 1;
-        if (mNum !== lastM) {
-          if (c - lastCol >= 3 && 52 - c >= 2) {
-            monthMarkers.push({ month: mNum, colIdx: c });
-            lastCol = c;
+      if (activeSubviewId === 'daily_2') {
+        // ---- 子样式 B：四月日历 Bento ----
+        const endMonthAnchor = new Date(win.activeEnd.getFullYear(), win.activeEnd.getMonth(), 1);
+        const months4 = [];
+        let max4Tok = 0;
+        let peakMonthIdx = -1;
+        for (let offset = -3; offset <= 0; offset++) {
+          const mStart = new Date(endMonthAnchor.getFullYear(), endMonthAnchor.getMonth() + offset, 1);
+          const y = mStart.getFullYear();
+          const m = mStart.getMonth();
+          const daysInM = new Date(y, m + 1, 0).getDate();
+          const mDays = [];
+          let mTok = 0;
+          let mCost = 0;
+          let mAct = 0;
+          for (let d = 1; d <= daysInM; d++) {
+            const dt = new Date(y, m, d);
+            const dk = omHmFormatYmd(dt);
+            const rec = ensureDayRecord(dk);
+            const isFut = dk > win.todayKey;
+            if (!isFut && rec.total > 0) {
+              mTok += rec.total;
+              mCost += rec.costUSD;
+              mAct += 1;
+            }
+            mDays.push({
+              date: dt,
+              key: dk,
+              day: d,
+              isoWeekday: omHmGetIsoWeekday(dt),
+              rec,
+              qLevel: resolveQLevel(rec.total),
+              baseLevel: omHmResolveLvl(rec.total),
+              isFuture: isFut,
+              isToday: dk === win.todayKey,
+              isPeak: Boolean(peakKey && dk === peakKey)
+            });
           }
-          lastM = mNum;
+          if (mTok > max4Tok) {
+            max4Tok = mTok;
+            peakMonthIdx = months4.length;
+          }
+          months4.push({ y, m: m + 1, daysCount: daysInM, days: mDays, total: mTok, costUSD: mCost, activeCount: mAct });
         }
 
-        for (let rIdx = 0; rIdx < 7; rIdx++) {
-          const item = slice[rIdx];
-          const lvl = omHmResolveLvl(item.rec.total);
-          const isSel = st.selectedDate === item.key;
-          const isLinked = Boolean(st.cumLinkedDailyDate && item.key === st.cumLinkedDailyDate);
-          const cell = doc.createElement('button');
-          cell.type = 'button';
-          cell.className = `om-hm-cell${item.isFuture ? ' is-future' : ''}${item.isUnactivated ? ' is-unactivated' : ''}${item.isToday ? ' is-today' : ''}${isLinked ? ' is-cum-linked' : ''}`;
-          cell.setAttribute('data-om-hm-cell', 'true');
-          cell.setAttribute('data-date', item.key);
-          cell.setAttribute('data-level', String(lvl));
-          cell.setAttribute('data-tokens', String(item.rec.total));
-          cell.setAttribute('data-selected', isSel ? 'true' : 'false');
-          cell.setAttribute('data-has-data', item.rec.total > 0 ? 'true' : 'false');
-          cell.setAttribute('aria-pressed', isSel ? 'true' : 'false');
-          const statusSuffix = item.isToday ? copy.todayBadge : (item.key === win.firstStr ? copy.firstUseBadge : '');
-          cell.title = item.rec.total > 0
-            ? `${item.key}${statusSuffix} · ${omHmShortTok(item.rec.total)} Tokens · ${omHmFormatUsd(item.rec.costUSD)}`
-            : `${item.key}${statusSuffix} · ${item.isFuture ? copy.futureTip : (item.isUnactivated ? copy.unactivatedTip : '0 Tokens')}`;
-          // 统一读取与图例同源的 --om-hm-lvl-0..4 最终色阶，确保每档热力格与图例色值严格一致
-          cell.setAttribute('data-heat-color', effectiveScale[lvl] || '');
-          cell.addEventListener('click', (ev) => {
-            if (ev && ev.__omHmCellHandled) return;
-            if (ev) ev.__omHmCellHandled = true;
-            syncSelectionInPlace(st.selectedDate === item.key ? null : item.key);
+        const gridEl = doc.createElement('div');
+        gridEl.className = 'om-v-d2-grid';
+        gridEl.setAttribute('data-om-hm-grid', 'true');
+        gridEl.setAttribute('data-om-v-daily-bento', 'true');
+
+        const bannerSlot = doc.createElement('div');
+        const focusKeyInit = st.selectedDate || peakKey || win.todayKey;
+        const renderD2Banner = (dk) => {
+          bannerSlot.replaceChildren();
+          const rec = ensureDayRecord(dk);
+          const dt = omHmParseYmd(dk) || win.today;
+          const wdText = weekdayShortArr[omHmGetIsoWeekday(dt) - 1] || '';
+          const isFut = dk > win.todayKey;
+          const badge = (peakKey && dk === peakKey)
+            ? (st.lang === 'en' ? `Peak ${omHmShortTok(rec.total)}` : `单日最高 ${omHmShortTok(rec.total)}`)
+            : (isFut ? copy.futureTip : (rec.total === 0 ? (st.lang === 'en' ? 'Zero Usage' : '0 tok 浅色格') : (st.lang === 'en' ? 'Active Day' : '活跃日')));
+          bannerSlot.appendChild(createDetailBanner({
+            title: `${dk} (${wdText})`,
+            badge,
+            s1: `${copy.detailTotal}: ${omHmShortTok(rec.total)}`,
+            s2: `${copy.detailCost}: ${omHmFormatUsd(rec.costUSD)}`,
+            s3: spanTotalTok > 0 && rec.total > 0 ? `${copy.cumShareLbl} ${((rec.total / spanTotalTok) * 100).toFixed(1)}%` : '',
+            isLocked: Boolean(st.selectedDate),
+            onClear: st.selectedDate ? () => syncSelectionInPlace(null) : null
+          }));
+        };
+
+        months4.forEach((mObj, mIdx) => {
+          const card = doc.createElement('div');
+          card.className = 'om-v-d2-card';
+          const top = doc.createElement('div');
+          const cHdr = doc.createElement('div');
+          cHdr.className = 'om-v-d2-card-hdr';
+          const titleL = doc.createElement('div');
+          titleL.style.cssText = 'display:flex;align-items:center;gap:5px;min-width:0;';
+          const mTitle = doc.createElement('span');
+          mTitle.style.cssText = 'font-size:12px;font-weight:650;color:var(--om-hm-text);white-space:nowrap;';
+          mTitle.textContent = st.lang === 'en' ? `${shortMonthsEn[mObj.m - 1]} ${mObj.y}` : `${mObj.y}年 ${mObj.m}月`;
+          titleL.appendChild(mTitle);
+          if (mIdx === peakMonthIdx && mObj.total > 0) {
+            const pb = doc.createElement('span');
+            pb.className = 'om-v-badge';
+            pb.textContent = st.lang === 'en' ? 'Peak' : '峰值月';
+            titleL.appendChild(pb);
+          }
+          const mVal = doc.createElement('span');
+          mVal.style.cssText = `font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;color:${mObj.total > 0 ? 'var(--om-v-accent)' : 'var(--om-hm-muted)'};`;
+          mVal.textContent = mObj.total > 0 ? omHmShortTok(mObj.total) : (st.lang === 'en' ? 'Unused' : '未使用');
+          cHdr.appendChild(titleL);
+          cHdr.appendChild(mVal);
+          top.appendChild(cHdr);
+
+          const wkRow = doc.createElement('div');
+          wkRow.className = 'om-v-d2-wkhdr';
+          for (const ch of weekdayCharArr) {
+            const s = doc.createElement('span');
+            s.textContent = ch;
+            wkRow.appendChild(s);
+          }
+          top.appendChild(wkRow);
+
+          const daysGrid = doc.createElement('div');
+          daysGrid.className = 'om-v-d2-days';
+          const blanks = mObj.days[0].isoWeekday - 1;
+          for (let b = 0; b < blanks; b++) {
+            const sp = doc.createElement('div');
+            daysGrid.appendChild(sp);
+          }
+          for (const cellItem of mObj.days) {
+            const isSel = st.selectedDate === cellItem.key;
+            const btn = doc.createElement('button');
+            btn.type = 'button';
+            btn.className = `om-v-d2-day${cellItem.isFuture ? ' is-future' : (cellItem.rec.total > 0 ? ' is-active-day' : ' is-unused')}${isSel ? ' is-selected' : ''}`;
+            btn.setAttribute('data-om-hm-cell', 'true');
+            btn.setAttribute('data-date', cellItem.key);
+            btn.setAttribute('data-level', String(cellItem.baseLevel));
+            btn.setAttribute('data-tokens', String(cellItem.rec.total));
+            btn.setAttribute('data-selected', isSel ? 'true' : 'false');
+            btn.setAttribute('data-heat-color', effectiveScale[cellItem.baseLevel] || '');
+            btn.title = `${cellItem.key} · ${cellItem.isFuture ? copy.futureTip : `${omHmShortTok(cellItem.rec.total)} Tokens · ${omHmFormatUsd(cellItem.rec.costUSD)}`}`;
+            if (!cellItem.isFuture && cellItem.rec.total > 0) {
+              btn.style.backgroundColor = `var(--om-v-lvl-${cellItem.qLevel})`;
+            }
+            const numSpan = doc.createElement('span');
+            numSpan.textContent = String(cellItem.day);
+            btn.appendChild(numSpan);
+            if (cellItem.isPeak) {
+              const pd = doc.createElement('span');
+              pd.className = 'om-v-d2-peak-dot';
+              btn.appendChild(pd);
+            }
+            btn.addEventListener('mouseenter', () => {
+              hoverBar.textContent = `${cellItem.key} · ${omHmShortTok(cellItem.rec.total)} tok · ${omHmFormatUsd(cellItem.rec.costUSD)}`;
+              renderD2Banner(cellItem.key);
+            });
+            btn.addEventListener('mouseleave', () => {
+              hoverBar.textContent = copy.hoverHint;
+              renderD2Banner(st.selectedDate || peakKey || win.todayKey);
+            });
+            btn.addEventListener('click', (ev) => {
+              if (ev) ev.__omHmCellHandled = true;
+              const next = st.selectedDate === cellItem.key ? null : cellItem.key;
+              syncSelectionInPlace(next);
+              renderD2Banner(next || peakKey || win.todayKey);
+            });
+            cellByDate.set(cellItem.key, btn);
+            daysGrid.appendChild(btn);
+          }
+          top.appendChild(daysGrid);
+
+          const footRow = doc.createElement('div');
+          footRow.className = 'om-v-d2-foot';
+          const fL = doc.createElement('span');
+          fL.textContent = st.lang === 'en' ? `Active ${mObj.activeCount}/${mObj.daysCount}d` : `活跃 ${mObj.activeCount}/${mObj.daysCount} 天`;
+          const fR = doc.createElement('span');
+          fR.textContent = omHmFormatUsd(mObj.costUSD);
+          footRow.appendChild(fL);
+          footRow.appendChild(fR);
+
+          card.appendChild(top);
+          card.appendChild(footRow);
+          gridEl.appendChild(card);
+        });
+
+        stageEl.appendChild(gridEl);
+        renderD2Banner(focusKeyInit);
+        stageEl.appendChild(bannerSlot);
+        renderDayDetailInPlace();
+      } else {
+        // ---- 子样式 A：热力矩阵 + 微柱（默认） ----
+        const topBar = doc.createElement('div');
+        topBar.className = 'om-v-topbar';
+        const tbLeft = doc.createElement('div');
+        tbLeft.className = 'om-v-topbar-left';
+        const rateBadge = doc.createElement('span');
+        rateBadge.className = 'om-v-badge';
+        rateBadge.setAttribute('data-om-v-active-rate', activeRatePct);
+        rateBadge.textContent = st.lang === 'en'
+          ? `Active ${activeRatePct}% (${activeSpanCount}/${spanDays.length}d)`
+          : `活跃率 ${activeRatePct}% (${activeSpanCount}/${spanDays.length}天)`;
+        tbLeft.appendChild(rateBadge);
+        const subHint = doc.createElement('span');
+        if (zeroSpanDays.length > 0) {
+          const sampleZero = zeroSpanDays[0].shortStr;
+          subHint.textContent = st.lang === 'en'
+            ? `${zeroSpanDays.length} zero-usage past day(s) (e.g. ${sampleZero})`
+            : `活跃期内 ${zeroSpanDays.length} 天零用量（如 ${sampleZero} 浅色实心格）`;
+        } else if (peakDayObj) {
+          subHint.textContent = st.lang === 'en'
+            ? `Peak ${peakDayObj.shortStr} · ${omHmShortTok(peakDayObj.rec.total)}`
+            : `单日峰值 ${peakDayObj.shortStr} · ${omHmShortTok(peakDayObj.rec.total)}`;
+        }
+        tbLeft.appendChild(subHint);
+
+        const modeSeg = doc.createElement('div');
+        modeSeg.className = 'om-v-seg';
+        const modeDefs = [
+          ['compact', st.lang === 'en' ? '19W Focus (HD)' : (st.lang === 'zh-TW' ? '聚焦近 19 週 (大格高清)' : '聚焦近 19 周 (大格高清)')],
+          ['full', st.lang === 'en' ? '51W Full Year' : (st.lang === 'zh-TW' ? '全年 51 週全景' : '全年 51 周全景')]
+        ];
+        for (const [mk, mlbl] of modeDefs) {
+          const mb = doc.createElement('button');
+          mb.type = 'button';
+          mb.className = `om-v-seg-btn${st.dailyMatrixMode === mk ? ' is-active' : ''}`;
+          mb.setAttribute('data-om-v-daily-mode', mk);
+          mb.setAttribute('aria-pressed', st.dailyMatrixMode === mk ? 'true' : 'false');
+          mb.textContent = mlbl;
+          mb.addEventListener('click', () => {
+            if (st.dailyMatrixMode === mk) return;
+            st.dailyMatrixMode = mk;
+            notifyNavState();
+            renderAll();
           });
-          cellByDate.set(item.key, cell);
-          col.appendChild(cell);
+          modeSeg.appendChild(mb);
         }
-        colsBox.appendChild(col);
+        topBar.appendChild(tbLeft);
+        topBar.appendChild(modeSeg);
+        stageEl.appendChild(topBar);
+
+        const colCount = st.dailyMatrixMode === 'full' ? 51 : 19;
+        const endWeekMonday = omHmGetMondayOfWeek(win.activeEnd);
+        // 聚焦模式下预留 1~2 周右侧未来虚线框或自然收尾，保证当周完整 7 格
+        const gridStartMonday = omHmAddDays(endWeekMonday, -(colCount - 1) * 7);
+        const cols = [];
+        let lastM = -1;
+        for (let w = 0; w < colCount; w++) {
+          const cells = [];
+          let mTag = '';
+          for (let r = 0; r < 7; r++) {
+            const dt = omHmAddDays(gridStartMonday, w * 7 + r);
+            const dk = omHmFormatYmd(dt);
+            const rec = ensureDayRecord(dk);
+            const isFut = dk > win.todayKey;
+            const isInSpan = Boolean(win.firstStr && dk >= win.firstStr && dk <= win.todayKey);
+            const mNum = dt.getMonth() + 1;
+            const dayNum = dt.getDate();
+            if ((dayNum <= 7 && mNum !== lastM) || (w === 0 && r === 0)) {
+              mTag = st.lang === 'en' ? (shortMonthsEn[mNum - 1] || String(mNum)) : `${mNum}月`;
+              lastM = mNum;
+            }
+            cells.push({
+              date: dt,
+              key: dk,
+              rec,
+              isFuture: isFut,
+              isToday: dk === win.todayKey,
+              isInActiveSpan: isInSpan,
+              isPeak: Boolean(peakKey && dk === peakKey),
+              qLevel: resolveQLevel(rec.total),
+              baseLevel: omHmResolveLvl(rec.total)
+            });
+          }
+          cols.push({ w, mTag, cells });
+        }
+
+        const panel = doc.createElement('div');
+        panel.className = 'om-v-panel';
+        const bodyRow = doc.createElement('div');
+        bodyRow.className = 'om-v-d1-body';
+
+        const wkCol = doc.createElement('div');
+        wkCol.className = 'om-v-d1-weekdays';
+        for (const wd of weekdayShortArr) {
+          const sp = doc.createElement('span');
+          sp.textContent = wd;
+          wkCol.appendChild(sp);
+        }
+        bodyRow.appendChild(wkCol);
+
+        const gridArea = doc.createElement('div');
+        gridArea.className = 'om-v-d1-grid-area';
+
+        const monthsRow = doc.createElement('div');
+        monthsRow.className = 'om-v-d1-months';
+        monthsRow.style.gridTemplateColumns = `repeat(${colCount}, minmax(0, 1fr))`;
+        for (const c of cols) {
+          const mEl = doc.createElement('div');
+          mEl.className = 'om-v-d1-month-cell';
+          mEl.textContent = c.mTag;
+          monthsRow.appendChild(mEl);
+        }
+        gridArea.appendChild(monthsRow);
+
+        const colsBox = doc.createElement('div');
+        colsBox.className = `om-v-d1-cols${st.dailyMatrixMode === 'full' ? ' is-full' : ''}`;
+        colsBox.style.gridTemplateColumns = `repeat(${colCount}, minmax(0, 1fr))`;
+        colsBox.setAttribute('data-om-hm-grid', 'true');
+        colsBox.setAttribute('data-col-count', String(colCount));
+
+        const bannerSlot = doc.createElement('div');
+        const microBarMap = new Map();
+        const spanLookup = new Map(spanDays.map(x => [x.key, x]));
+
+        const syncMicroHighlight = (focusDate) => {
+          for (const [dk, barEl] of microBarMap.entries()) {
+            const spItem = spanLookup.get(dk);
+            if (!spItem || spItem.rec.total <= 0) continue;
+            barEl.style.backgroundColor = dk === focusDate ? 'var(--om-v-peak)' : `var(--om-v-lvl-${spItem.qLevel})`;
+          }
+        };
+
+        const renderD1Banner = (focusDate, isHoverPreview) => {
+          bannerSlot.replaceChildren();
+          const dk = focusDate || st.selectedDate || peakKey || win.todayKey;
+          const rec = ensureDayRecord(dk);
+          const spItem = spanLookup.get(dk);
+          const isFut = dk > win.todayKey;
+          const qLv = resolveQLevel(rec.total);
+          const badge = (peakKey && dk === peakKey)
+            ? (st.lang === 'en' ? 'Peak Day' : '历史单日峰值')
+            : (isFut ? copy.futureTip : (rec.total === 0 ? (st.lang === 'en' ? 'Zero Usage' : '零用量未使用') : (st.lang === 'en' ? `Active · L${qLv}` : `活跃日 · L${qLv}`)));
+          const s3Text = spItem && spanTotalTok > 0
+            ? (st.lang === 'en'
+              ? `${((rec.total / spanTotalTok) * 100).toFixed(1)}% share · Cum ${omHmShortTok(spItem.cumTokens)}`
+              : `占总量 ${((rec.total / spanTotalTok) * 100).toFixed(1)}% · 截至累计 ${omHmShortTok(spItem.cumTokens)}`)
+            : (st.lang === 'en' ? 'No records in active span' : '未产生记录');
+          bannerSlot.appendChild(createDetailBanner({
+            title: dk,
+            badge,
+            s1: `${copy.detailTotal}: ${omHmShortTok(rec.total)}`,
+            s2: `${copy.detailCost}: ${omHmFormatUsd(rec.costUSD)}`,
+            s3: s3Text,
+            isLocked: Boolean(st.selectedDate && !isHoverPreview),
+            onClear: (st.selectedDate && !isHoverPreview) ? () => {
+              syncSelectionInPlace(null);
+              syncMicroHighlight(peakKey || win.todayKey);
+              renderD1Banner(null, false);
+            } : null
+          }));
+        };
+
+        for (const c of cols) {
+          const colEl = doc.createElement('div');
+          colEl.className = 'om-v-d1-col';
+          for (const cellItem of c.cells) {
+            const isSel = st.selectedDate === cellItem.key;
+            const cell = doc.createElement('button');
+            cell.type = 'button';
+            cell.className = `om-v-d1-cell${cellItem.isFuture ? ' is-future' : (cellItem.rec.total > 0 ? '' : ' is-unused')}${isSel ? ' is-selected' : ''}`;
+            cell.setAttribute('data-om-hm-cell', 'true');
+            cell.setAttribute('data-date', cellItem.key);
+            cell.setAttribute('data-level', String(cellItem.baseLevel));
+            cell.setAttribute('data-tokens', String(cellItem.rec.total));
+            cell.setAttribute('data-selected', isSel ? 'true' : 'false');
+            cell.setAttribute('data-has-data', cellItem.rec.total > 0 ? 'true' : 'false');
+            cell.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+            cell.setAttribute('data-heat-color', effectiveScale[cellItem.baseLevel] || '');
+            cell.title = cellItem.rec.total > 0
+              ? `${cellItem.key} · ${omHmShortTok(cellItem.rec.total)} Tokens · ${omHmFormatUsd(cellItem.rec.costUSD)}`
+              : `${cellItem.key} · ${cellItem.isFuture ? copy.futureTip : '0 Tokens'}`;
+            if (!cellItem.isFuture && cellItem.rec.total > 0) {
+              cell.style.backgroundColor = `var(--om-v-lvl-${cellItem.qLevel})`;
+            }
+            if (cellItem.isPeak) {
+              const inset = doc.createElement('span');
+              inset.className = 'om-v-peak-inset';
+              cell.appendChild(inset);
+            } else if (cellItem.isInActiveSpan && !cellItem.isFuture && cellItem.rec.total === 0) {
+              const dot = doc.createElement('span');
+              dot.className = 'om-v-zero-dot';
+              dot.textContent = '·';
+              cell.appendChild(dot);
+            }
+            cell.addEventListener('click', (ev) => {
+              if (ev && ev.__omHmCellHandled) return;
+              if (ev) ev.__omHmCellHandled = true;
+              const next = st.selectedDate === cellItem.key ? null : cellItem.key;
+              syncSelectionInPlace(next);
+              syncMicroHighlight(next || peakKey || win.todayKey);
+              renderD1Banner(next, false);
+            });
+            cellByDate.set(cellItem.key, cell);
+            colEl.appendChild(cell);
+          }
+          colsBox.appendChild(colEl);
+        }
+
+        // 委托事件（兼容直接 fire(grid, 'mouseover', { target: cell }) 的测试契约）
+        colsBox.addEventListener('mouseover', (ev) => {
+          const targetCell = ev?.target?.closest?.('[data-om-hm-cell="true"]');
+          if (!targetCell) return;
+          const dk = targetCell.getAttribute('data-date');
+          if (!dk) return;
+          const rec = ensureDayRecord(dk);
+          hoverBar.textContent = `${dk} · ${omHmShortTok(rec.total)} tok · ${omHmFormatUsd(rec.costUSD)}`;
+          syncMicroHighlight(dk);
+          renderD1Banner(dk, true);
+        });
+        colsBox.addEventListener('mouseleave', () => {
+          hoverBar.textContent = copy.hoverHint;
+          syncMicroHighlight(st.selectedDate || peakKey || win.todayKey);
+          renderD1Banner(null, false);
+        });
+        colsBox.addEventListener('click', (ev) => {
+          if (ev && ev.__omHmCellHandled) return;
+          const targetCell = ev?.target?.closest?.('[data-om-hm-cell="true"]');
+          if (!targetCell) return;
+          const dk = targetCell.getAttribute('data-date');
+          if (!dk) return;
+          if (ev) ev.__omHmCellHandled = true;
+          const next = st.selectedDate === dk ? null : dk;
+          syncSelectionInPlace(next);
+          syncMicroHighlight(next || peakKey || win.todayKey);
+          renderD1Banner(next, false);
+        });
+
+        gridArea.appendChild(colsBox);
+        bodyRow.appendChild(gridArea);
+        panel.appendChild(bodyRow);
+
+        // 底部逐日真实线性高度振幅微柱（活跃跨度最近最多 90 天，防止超长年份过密）
+        const microDays = spanDays.length > 90 ? spanDays.slice(spanDays.length - 90) : spanDays;
+        const microWrap = doc.createElement('div');
+        microWrap.className = 'om-v-micro-wrap';
+        microWrap.setAttribute('data-om-v-microbars', 'true');
+        const microHdr = doc.createElement('div');
+        microHdr.className = 'om-v-micro-hdr';
+        const mHdrL = doc.createElement('span');
+        mHdrL.textContent = st.lang === 'en'
+          ? `Daily Amplitude (${microDays[0]?.shortStr || ''} – ${microDays[microDays.length - 1]?.shortStr || ''} · ${microDays.length}d linear)`
+          : `逐日真实用量振幅轨 (${microDays[0]?.shortStr || ''} – ${microDays[microDays.length - 1]?.shortStr || ''} · ${microDays.length}天线性高度)`;
+        const mHdrR = doc.createElement('span');
+        mHdrR.style.color = 'var(--om-v-accent)';
+        mHdrR.textContent = peakDayObj
+          ? (st.lang === 'en' ? `Peak ${peakDayObj.shortStr} · ${omHmShortTok(peakDayObj.rec.total)}` : `最高 ${peakDayObj.shortStr} · ${omHmShortTok(peakDayObj.rec.total)}`)
+          : '';
+        microHdr.appendChild(mHdrL);
+        microHdr.appendChild(mHdrR);
+        microWrap.appendChild(microHdr);
+
+        const microBarsEl = doc.createElement('div');
+        microBarsEl.className = 'om-v-micro-bars';
+        const initFocusKey = st.selectedDate || peakKey || win.todayKey;
+        for (const md of microDays) {
+          const btn = doc.createElement('button');
+          btn.type = 'button';
+          btn.className = 'om-v-micro-btn';
+          btn.setAttribute('data-micro-date', md.key);
+          btn.title = `${md.key} · ${omHmShortTok(md.rec.total)} Tokens`;
+          const bar = doc.createElement('div');
+          if (md.rec.total <= 0) {
+            bar.className = 'om-v-micro-bar is-zero';
+          } else {
+            const hPct = Math.max(10, Math.round((md.rec.total / Math.max(1, peakTokens)) * 100));
+            bar.className = 'om-v-micro-bar';
+            bar.style.height = `${hPct}%`;
+            bar.style.backgroundColor = md.key === initFocusKey ? 'var(--om-v-peak)' : `var(--om-v-lvl-${md.qLevel})`;
+          }
+          microBarMap.set(md.key, bar);
+          btn.appendChild(bar);
+          btn.addEventListener('mouseenter', () => {
+            hoverBar.textContent = `${md.key} · ${omHmShortTok(md.rec.total)} tok · ${omHmFormatUsd(md.rec.costUSD)}`;
+            syncMicroHighlight(md.key);
+            renderD1Banner(md.key, true);
+          });
+          btn.addEventListener('mouseleave', () => {
+            hoverBar.textContent = copy.hoverHint;
+            syncMicroHighlight(st.selectedDate || peakKey || win.todayKey);
+            renderD1Banner(null, false);
+          });
+          btn.addEventListener('click', () => {
+            const next = st.selectedDate === md.key ? null : md.key;
+            syncSelectionInPlace(next);
+            syncMicroHighlight(next || peakKey || win.todayKey);
+            renderD1Banner(next, false);
+          });
+          microBarsEl.appendChild(btn);
+        }
+        microWrap.appendChild(microBarsEl);
+        panel.appendChild(microWrap);
+
+        stageEl.appendChild(panel);
+        renderD1Banner(null, false);
+        stageEl.appendChild(bannerSlot);
+        renderDayDetailInPlace();
       }
-
-      monthMarkers.forEach(mm => {
-        const lbl = doc.createElement('span');
-        lbl.className = 'om-hm-month-item';
-        lbl.style.left = `${mm.colIdx * 14}px`;
-        lbl.textContent = st.lang === 'en' ? (shortMonthsEn[mm.month - 1] || String(mm.month)) : `${mm.month}月`;
-        monthsBox.appendChild(lbl);
-      });
-
-      colsBox.addEventListener('click', (ev) => {
-        if (ev && ev.__omHmCellHandled) return;
-        const targetCell = ev?.target?.closest?.('[data-om-hm-cell="true"]');
-        if (!targetCell) return;
-        const dk = targetCell.getAttribute('data-date');
-        if (!dk) return;
-        if (ev) ev.__omHmCellHandled = true;
-        syncSelectionInPlace(st.selectedDate === dk ? null : dk);
-      });
-      const updateHovered = (ev) => {
-        const targetCell = ev?.target?.closest?.('[data-om-hm-cell="true"]');
-        if (!targetCell) return;
-        const dk = targetCell.getAttribute('data-date');
-        if (!dk) return;
-        const d = ensureDayRecord(dk);
-        hoverBar.textContent = `${d.date} · ${omHmShortTok(d.total)} tok · ${omHmFormatUsd(d.costUSD)}`;
-      };
-      const resetHovered = () => { hoverBar.textContent = copy.hoverHint; };
-      colsBox.addEventListener('mouseover', updateHovered);
-      colsBox.addEventListener('focusin', updateHovered);
-      colsBox.addEventListener('mouseleave', resetHovered);
-      colsBox.addEventListener('focusout', resetHovered);
-
-      dailyShell.appendChild(colsBox);
-      dailyShell.appendChild(monthsBox);
-      stageEl.appendChild(dailyShell);
-      renderDayDetailInPlace();
     } else if (st.range === 'week') {
-      // ===== 档位 2：每周（52 周柱状图 + 量级参考线 + 日期轴 + 点击展开周 7 日明细） =====
-      const weeklyWrap = doc.createElement('div');
-      weeklyWrap.className = 'om-hm-weekly-wrap';
-      const box = doc.createElement('div');
-      box.className = 'om-hm-weekly-box';
-      box.setAttribute('data-om-hm-weekly', 'true');
-      const axisBox = doc.createElement('div');
-      axisBox.className = 'om-hm-weekly-axis';
-      axisBox.setAttribute('data-om-hm-weekly-axis', 'true');
+      // ===== 档位 2：每周（2 套子样式：周横向进度榜 / 权重光谱+16周跑道） =====
+      const endWeekMonday = omHmGetMondayOfWeek(win.activeEnd);
+      const weeks16 = [];
+      let maxWeekTok = 0;
+      let peakWeekCode = '';
+      let globalPeakDayKey = '';
+      let globalPeakDayTok = 0;
+      let sum16Tok = 0;
 
-      const todayTs = win.today.getTime();
-      const weeksData = [];
-      let maxWeekTokens = 0;
-
-      for (let c = 0; c < 52; c++) {
-        let sum = 0;
-        let costSum = 0;
-        let activeDays = 0;
-        const weekDays = [];
-        let sDate = null;
-        let eDate = null;
+      for (let w = 0; w < 16; w++) {
+        const mon = omHmAddDays(endWeekMonday, -(15 - w) * 7);
+        const sun = omHmAddDays(mon, 6);
+        const weekNum = omHmGetIsoWeekNum(mon);
+        const weekCode = `W${String(weekNum).padStart(2, '0')}`;
+        const days = [];
+        let wTok = 0;
+        let wCost = 0;
+        let actCnt = 0;
         for (let r = 0; r < 7; r++) {
-          const d = omHmAddDays(win.winStart, c * 7 + r);
-          const k = omHmFormatYmd(d);
-          if (!sDate) sDate = d;
-          eDate = d;
-          summaryDateKeys.push(k);
-          const rec = ensureDayRecord(k);
-          sum += rec.total;
-          costSum += rec.costUSD;
-          if (rec.total > 0) activeDays += 1;
-          weekDays.push({ date: k, rec, isFuture: d.getTime() > todayTs });
+          const dt = omHmAddDays(mon, r);
+          const dk = omHmFormatYmd(dt);
+          summaryDateKeys.push(dk);
+          const rec = ensureDayRecord(dk);
+          const isFut = dk > win.todayKey;
+          if (!isFut && rec.total > 0) {
+            wTok += rec.total;
+            wCost += rec.costUSD;
+            actCnt += 1;
+            if (rec.total > globalPeakDayTok) {
+              globalPeakDayTok = rec.total;
+              globalPeakDayKey = dk;
+            }
+          }
+          days.push({
+            date: dt,
+            key: dk,
+            shortStr: omHmFormatShortDot(dk),
+            rec,
+            qLevel: resolveQLevel(rec.total),
+            isFuture: isFut
+          });
         }
-        const isFutureWeek = Boolean(sDate && sDate.getTime() > todayTs && sum === 0);
-        if (!isFutureWeek && sum > maxWeekTokens) maxWeekTokens = sum;
-        weeksData.push({
-          idx: c,
-          sum,
-          costSum,
-          activeDays,
-          sDate,
-          eDate,
-          startKey: omHmFormatYmd(sDate),
-          endKey: omHmFormatYmd(eDate),
-          days: weekDays,
-          isFutureWeek
+        if (wTok > maxWeekTok) {
+          maxWeekTok = wTok;
+          peakWeekCode = weekCode;
+        }
+        sum16Tok += wTok;
+        weeks16.push({
+          weekCode,
+          weekNum,
+          startKey: omHmFormatYmd(mon),
+          endKey: omHmFormatYmd(sun),
+          rangeLabel: `${omHmFormatShortDot(omHmFormatYmd(mon))} - ${omHmFormatShortDot(omHmFormatYmd(sun))}`,
+          total: wTok,
+          costUSD: wCost,
+          activeDays: actCnt,
+          days,
+          wow: null,
+          isPeakWeek: false
         });
       }
-
-      if (st.selectedWeekStart && !weeksData.some(w => w.startKey === st.selectedWeekStart)) {
-        st.selectedWeekStart = null;
-      }
-
-      const chartPxHeight = 96;
-      const env = typeof core.resolveScaleEnvelope === 'function'
-        ? core.resolveScaleEnvelope(maxWeekTokens, 'weekly')
-        : omHmFallbackResolveScaleEnvelope(maxWeekTokens, 'weekly');
-      box.setAttribute('data-scale-tier', env.tier || '');
-
-      const ticks = Array.isArray(env.refTicks) ? env.refTicks : [];
-      const lastTickVal = ticks.length ? ticks[ticks.length - 1] : 0;
-      const visibleTicks = ticks.length > 3 ? [ticks[0], ticks[ticks.length - 2], lastTickVal] : ticks;
-      visibleTicks.forEach(tickVal => {
-        if (!(tickVal > 0)) return;
-        const tickRes = typeof core.mapBarHeightPx === 'function'
-          ? core.mapBarHeightPx(tickVal, env, chartPxHeight, { minPx: 3.0, scaleKind: 'weekly' })
-          : omHmFallbackMapBarHeightPx(tickVal, env, chartPxHeight, { minPx: 3.0 });
-        const line = doc.createElement('div');
-        line.className = 'om-hm-w-ref-line';
-        line.style.bottom = `${(3 + tickRes.height).toFixed(2)}px`;
-        const lbl = doc.createElement('span');
-        lbl.className = 'om-hm-w-ref-lbl';
-        const isCeilingOverflow = Boolean(env.overflow && tickVal === lastTickVal);
-        lbl.textContent = isCeilingOverflow ? `${omHmCompactTick(tickVal)}+` : omHmCompactTick(tickVal);
-        line.appendChild(lbl);
-        box.appendChild(line);
+      weeks16.forEach((wk, idx) => {
+        wk.isPeakWeek = Boolean(peakWeekCode && wk.weekCode === peakWeekCode && wk.total > 0);
+        const prev = weeks16[idx - 1];
+        if (prev && prev.total > 0 && wk.total > 0) {
+          wk.wow = Math.round(((wk.total - prev.total) / prev.total) * 100);
+        }
       });
 
-      const weekColMap = new Map();
-      const renderWeekDetail = () => {
+      const defaultSelWeek = weeks16.find(w => w.startKey === st.selectedWeekStart)
+        || weeks16.find(w => w.isPeakWeek)
+        || weeks16[weeks16.length - 1];
+      const activeWkStart = st.selectedWeekStart && weeks16.some(w => w.startKey === st.selectedWeekStart)
+        ? st.selectedWeekStart
+        : defaultSelWeek.startKey;
+
+      const renderWeekDetailCard = (wk) => {
         detailSlot.replaceChildren();
-        if (!st.selectedWeekStart) return;
-        const w = weeksData.find(x => x.startKey === st.selectedWeekStart);
-        if (!w) return;
+        if (!wk || !st.selectedWeekStart) return;
         const detail = doc.createElement('section');
         detail.className = 'om-hm-day-detail';
         detail.setAttribute('data-om-hm-week-detail', 'true');
-        detail.setAttribute('data-week-start', w.startKey);
-
+        detail.setAttribute('data-week-start', wk.startKey);
         const dHdr = doc.createElement('div');
         dHdr.className = 'om-hm-detail-hdr';
         const dTitle = doc.createElement('strong');
-        dTitle.textContent = `${copy.weekDetailTitle} · ${w.startKey} – ${w.endKey}`;
+        dTitle.textContent = `${copy.weekDetailTitle} · ${wk.weekCode} (${wk.startKey} – ${wk.endKey})`;
         const closeBtn = doc.createElement('button');
         closeBtn.type = 'button';
         closeBtn.className = 'om-hm-btn';
         closeBtn.textContent = copy.detailClose;
         closeBtn.addEventListener('click', () => {
           st.selectedWeekStart = null;
-          for (const [wk, elBtn] of weekColMap.entries()) elBtn.setAttribute('data-selected', 'false');
           notifyNavState();
-          renderWeekDetail();
+          renderAll();
         });
         dHdr.appendChild(dTitle);
         dHdr.appendChild(closeBtn);
         detail.appendChild(dHdr);
 
-        const statGrid = doc.createElement('div');
-        statGrid.className = 'om-hm-detail-grid';
-        for (const [k, v] of [
-          [copy.detailTotal, omHmShortTok(w.sum)],
-          [copy.detailCost, omHmFormatUsd(w.costSum)],
-          [copy.weekDailyAvg, omHmFormatUsd(w.costSum / 7)],
-          [copy.weekActiveDays, `${w.activeDays} / 7`]
-        ]) {
-          const sb = doc.createElement('div');
-          sb.className = 'om-hm-detail-stat';
-          const ke = doc.createElement('div');
-          ke.className = 'om-hm-detail-k';
-          ke.textContent = k;
-          const ve = doc.createElement('div');
-          ve.className = 'om-hm-detail-v';
-          ve.textContent = v;
-          sb.appendChild(ke);
-          sb.appendChild(ve);
-          statGrid.appendChild(sb);
-        }
-        detail.appendChild(statGrid);
-
-        const listTitle = doc.createElement('div');
-        listTitle.className = 'om-hm-detail-k';
-        listTitle.textContent = copy.weekDaysList;
-        detail.appendChild(listTitle);
-
         const dayGrid = doc.createElement('div');
         dayGrid.className = 'om-hm-cum-week-days';
-        w.days.forEach(dItem => {
+        wk.days.forEach(dItem => {
           const btn = doc.createElement('button');
           btn.type = 'button';
           btn.className = 'om-hm-cum-day-btn';
-          btn.setAttribute('data-day-date', dItem.date);
+          btn.setAttribute('data-day-date', dItem.key);
           const lSpan = doc.createElement('span');
-          lSpan.textContent = dItem.date;
+          lSpan.textContent = dItem.key;
           const rSpan = doc.createElement('span');
-          const pct = w.sum > 0 && dItem.rec.total > 0 ? ` (${((dItem.rec.total / w.sum) * 100).toFixed(0)}%)` : '';
-          rSpan.textContent = dItem.rec.total > 0 ? `${omHmShortTok(dItem.rec.total)}${pct}` : '0';
+          const pct = wk.total > 0 && dItem.rec.total > 0 ? ` (${((dItem.rec.total / wk.total) * 100).toFixed(0)}%)` : '';
+          rSpan.textContent = dItem.isFuture ? copy.futureTip : (dItem.rec.total > 0 ? `${omHmShortTok(dItem.rec.total)}${pct}` : '0');
           btn.appendChild(lSpan);
           btn.appendChild(rSpan);
-          btn.addEventListener('click', () => locateDayInDaily(dItem.date));
+          btn.addEventListener('click', () => locateDayInDaily(dItem.key));
           dayGrid.appendChild(btn);
         });
         detail.appendChild(dayGrid);
         detailSlot.appendChild(detail);
       };
 
-      let lastAxisMonth = -1;
-      let lastAxisIdx = -10;
-      const minWeekGap = isNarrow ? 8 : 4;
+      if (activeSubviewId === 'weekly_2') {
+        // ---- 子样式 B：权重光谱 + 16周跑道 ----
+        const panel = doc.createElement('div');
+        panel.className = 'om-v-panel';
+        panel.setAttribute('data-om-hm-weekly', 'true');
+        panel.setAttribute('data-om-v-weekly-runway', 'true');
 
-      weeksData.forEach((w, idx) => {
-        const col = doc.createElement('button');
-        col.type = 'button';
-        col.className = 'om-hm-w-col';
-        col.setAttribute('data-om-hm-week-bar', 'true');
-        col.setAttribute('data-week-start', w.startKey);
-        col.setAttribute('data-week-end', w.endKey);
-        col.setAttribute('data-tokens', String(w.sum));
-        col.setAttribute('data-active-days', String(w.activeDays));
-        col.setAttribute('data-selected', st.selectedWeekStart === w.startKey ? 'true' : 'false');
-        const rangeLabel = `${omHmFormatDotYmd(w.sDate)} - ${w.eDate.getMonth() + 1}.${w.eDate.getDate()}`;
-        col.title = w.sum > 0
-          ? `${rangeLabel} · ${omHmShortTok(w.sum)} Tokens · ${omHmFormatUsd(w.costSum)}`
-          : `${rangeLabel} · ${w.isFutureWeek ? copy.futureTip : '0 Tokens'}`;
+        const peakWkObj = weeks16.find(w => w.isPeakWeek);
+        const peakShare = sum16Tok > 0 && peakWkObj ? ((peakWkObj.total / sum16Tok) * 100).toFixed(1) : '0.0';
+        const topInfo = doc.createElement('div');
+        topInfo.className = 'om-v-micro-hdr';
+        const tL = doc.createElement('span');
+        tL.textContent = st.lang === 'en'
+          ? `16-Week Weight Spectrum${peakWkObj ? ` (${peakWkObj.weekCode} ${peakShare}%)` : ''}`
+          : `上半区：16周算力贡献权重光谱${peakWkObj ? ` (${peakWkObj.weekCode} 单周占 ${peakShare}%)` : ''}`;
+        const tR = doc.createElement('span');
+        tR.textContent = st.lang === 'en' ? 'Click spectrum or week column to sync' : '点击光谱或下方周列双向联动';
+        topInfo.appendChild(tL);
+        topInfo.appendChild(tR);
+        panel.appendChild(topInfo);
 
-        const fill = doc.createElement('div');
-        if (w.sum <= 0 || w.isFutureWeek) {
-          fill.className = 'om-hm-w-fill is-empty';
-          fill.style.height = '1px';
-        } else {
-          const barRes = typeof core.mapBarHeightPx === 'function'
-            ? core.mapBarHeightPx(w.sum, env, chartPxHeight, { minPx: 3.0, scaleKind: 'weekly' })
-            : omHmFallbackMapBarHeightPx(w.sum, env, chartPxHeight, { minPx: 3.0 });
-          fill.className = `om-hm-w-fill${barRes.overflow ? ' is-overflow' : ''}`;
-          fill.style.height = `${barRes.height.toFixed(2)}px`;
-          const wLvl = omHmResolveWeeklyLvl(w.sum, maxWeekTokens);
-          fill.style.backgroundColor = resolveSeriesColor(w.sum, 'weekly', wLvl);
-        }
-        col.appendChild(fill);
+        const baseAnchor = Math.max(maxWeekTok * 0.045, 1);
+        const weights = weeks16.map(w => (w.total > 0 ? Math.max(w.total, baseAnchor) : baseAnchor));
+        const wSum = weights.reduce((a, b) => a + b, 0) || 1;
+        const wkQLevel = omHmCreateQuantileLevelFn(weeks16.map(w => w.total).filter(v => v > 0));
 
-        const onEnter = () => {
-          hoverBar.textContent = `${rangeLabel} · ${omHmShortTok(w.sum)} tok · ${omHmFormatUsd(w.costSum)} (${w.activeDays}/7)`;
-        };
-        const onLeave = () => { hoverBar.textContent = copy.hoverHintWeek; };
-        col.addEventListener('mouseenter', onEnter);
-        col.addEventListener('focus', onEnter);
-        col.addEventListener('mouseleave', onLeave);
-        col.addEventListener('blur', onLeave);
-        col.addEventListener('click', () => {
-          st.selectedWeekStart = st.selectedWeekStart === w.startKey ? null : w.startKey;
-          for (const [wk, elBtn] of weekColMap.entries()) {
-            elBtn.setAttribute('data-selected', st.selectedWeekStart === wk ? 'true' : 'false');
-          }
-          notifyNavState();
-          renderWeekDetail();
+        const specBar = doc.createElement('div');
+        specBar.className = 'om-v-spectrum';
+        weeks16.forEach((wk, idx) => {
+          const wPct = (weights[idx] / wSum) * 100;
+          const lv = wk.total > 0 ? wkQLevel(wk.total) : 0;
+          const isSel = wk.startKey === activeWkStart;
+          const seg = doc.createElement('button');
+          seg.type = 'button';
+          seg.className = `om-v-spec-seg${isSel ? ' is-selected' : ''}`;
+          seg.setAttribute('data-om-hm-week-bar', 'true');
+          seg.setAttribute('data-week-start', wk.startKey);
+          seg.setAttribute('data-tokens', String(wk.total));
+          seg.style.width = `${wPct.toFixed(3)}%`;
+          seg.style.backgroundColor = lv === 0 ? 'var(--unused-cell)' : `var(--om-v-lvl-${lv})`;
+          if (lv === 0) seg.style.border = '1px solid var(--unused-border)';
+          seg.title = `${wk.weekCode} (${wk.rangeLabel}) · ${omHmShortTok(wk.total)} Tokens`;
+          if (wPct >= 7.5 && wk.total > 0) seg.textContent = wk.weekCode;
+          seg.addEventListener('click', () => {
+            st.selectedWeekStart = st.selectedWeekStart === wk.startKey ? null : wk.startKey;
+            notifyNavState();
+            renderAll();
+          });
+          specBar.appendChild(seg);
         });
-        weekColMap.set(w.startKey, col);
-        box.appendChild(col);
+        panel.appendChild(specBar);
 
-        const mNum = w.sDate.getMonth() + 1;
-        if (idx === 0 || (mNum !== lastAxisMonth && idx - lastAxisIdx >= minWeekGap && 52 - idx >= 2)) {
-          const ax = doc.createElement('span');
-          ax.className = 'om-hm-weekly-axis-lbl';
-          ax.style.left = `${((idx + 0.5) / 52) * 100}%`;
-          ax.textContent = idx === 0
-            ? omHmFormatShortDot(w.startKey)
-            : (st.lang === 'en' ? (shortMonthsEn[mNum - 1] || String(mNum)) : `${mNum}月`);
-          axisBox.appendChild(ax);
-          lastAxisMonth = mNum;
-          lastAxisIdx = idx;
+        const runway = doc.createElement('div');
+        runway.className = 'om-v-w2-runway';
+        const lblCol = doc.createElement('div');
+        lblCol.className = 'om-v-w2-labels';
+        for (const wd of weekdayShortArr) {
+          const s = doc.createElement('span');
+          s.textContent = wd;
+          lblCol.appendChild(s);
         }
-      });
+        const volLbl = doc.createElement('span');
+        volLbl.className = 'is-vol';
+        volLbl.textContent = st.lang === 'en' ? 'Vol' : '周量';
+        lblCol.appendChild(volLbl);
+        const wkSpace = doc.createElement('span');
+        wkSpace.style.height = '14px';
+        lblCol.appendChild(wkSpace);
+        runway.appendChild(lblCol);
 
-      weeklyWrap.appendChild(box);
-      weeklyWrap.appendChild(axisBox);
-      stageEl.appendChild(weeklyWrap);
-      renderWeekDetail();
+        const colsGrid = doc.createElement('div');
+        colsGrid.className = 'om-v-w2-cols';
+        for (const wk of weeks16) {
+          const isSel = wk.startKey === activeWkStart;
+          const colBtn = doc.createElement('button');
+          colBtn.type = 'button';
+          colBtn.className = `om-v-w2-col${isSel ? ' is-selected' : ''}`;
+          colBtn.setAttribute('data-week-col', wk.weekCode);
+          colBtn.title = `${wk.weekCode} (${wk.rangeLabel}) · ${omHmShortTok(wk.total)}`;
+          for (const d of wk.days) {
+            const c = doc.createElement('span');
+            c.className = `om-v-w2-cell${d.isFuture ? ' is-future' : (d.rec.total > 0 ? '' : ' is-unused')}`;
+            if (!d.isFuture && d.rec.total > 0) c.style.backgroundColor = `var(--om-v-lvl-${d.qLevel})`;
+            colBtn.appendChild(c);
+          }
+          const vSlot = doc.createElement('div');
+          vSlot.className = 'om-v-w2-vol-slot';
+          if (wk.total > 0 && maxWeekTok > 0) {
+            const vf = doc.createElement('div');
+            vf.className = `om-v-w2-vol-fill${wk.isPeakWeek ? ' is-peak' : ''}`;
+            vf.style.height = `${Math.max(18, Math.round((wk.total / maxWeekTok) * 100))}%`;
+            vSlot.appendChild(vf);
+          }
+          colBtn.appendChild(vSlot);
+          const wkLbl = doc.createElement('span');
+          wkLbl.className = 'om-v-w2-wk';
+          wkLbl.textContent = wk.weekCode;
+          colBtn.appendChild(wkLbl);
+          colBtn.addEventListener('click', () => {
+            st.selectedWeekStart = st.selectedWeekStart === wk.startKey ? null : wk.startKey;
+            notifyNavState();
+            renderAll();
+          });
+          colsGrid.appendChild(colBtn);
+        }
+        runway.appendChild(colsGrid);
+        panel.appendChild(runway);
+        stageEl.appendChild(panel);
+
+        const selWkObj = weeks16.find(w => w.startKey === activeWkStart) || defaultSelWeek;
+        const shareTxt = sum16Tok > 0 && selWkObj.total > 0
+          ? (st.lang === 'en' ? `${((selWkObj.total / sum16Tok) * 100).toFixed(1)}% of 16W` : `占 16 周 ${((selWkObj.total / sum16Tok) * 100).toFixed(1)}%`)
+          : (st.lang === 'en' ? 'Zero Week' : '浅色未使用周');
+        stageEl.appendChild(createDetailBanner({
+          title: `${selWkObj.weekCode} (${selWkObj.rangeLabel})`,
+          badge: shareTxt,
+          s1: `${copy.detailTotal}: ${omHmShortTok(selWkObj.total)}`,
+          s2: `${copy.detailCost}: ${omHmFormatUsd(selWkObj.costUSD)}`,
+          s3: `${copy.weekActiveDays}: ${selWkObj.activeDays}/7`,
+          isLocked: Boolean(st.selectedWeekStart),
+          onClear: st.selectedWeekStart ? () => { st.selectedWeekStart = null; notifyNavState(); renderAll(); } : null
+        }));
+        renderWeekDetailCard(selWkObj);
+      } else {
+        // ---- 子样式 A：周横向进度榜（默认，倒序展示最近 10 周） ----
+        const rows10 = weeks16.slice(-10).reverse();
+        const maxRowTok = Math.max(1, ...rows10.map(r => r.total));
+        const listEl = doc.createElement('div');
+        listEl.className = 'om-v-w1-list';
+        listEl.setAttribute('data-om-hm-weekly', 'true');
+        listEl.setAttribute('data-om-v-weekly-list', 'true');
+
+        for (const wk of rows10) {
+          const isSel = wk.startKey === activeWkStart;
+          const row = doc.createElement('div');
+          row.className = `om-v-w1-row${isSel ? ' is-selected' : ''}`;
+          row.setAttribute('data-om-hm-week-bar', 'true');
+          row.setAttribute('data-week-start', wk.startKey);
+          row.setAttribute('data-week-end', wk.endKey);
+          row.setAttribute('data-tokens', String(wk.total));
+          row.setAttribute('data-active-days', String(wk.activeDays));
+          row.setAttribute('data-selected', st.selectedWeekStart === wk.startKey ? 'true' : 'false');
+
+          // 区域 1：周次 + 起止短日期
+          const col1 = doc.createElement('div');
+          col1.style.cssText = 'display:flex;align-items:center;gap:8px;min-width:0;';
+          const wCode = doc.createElement('span');
+          wCode.style.cssText = `font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:${wk.total > 0 ? 'var(--om-hm-text)' : 'var(--om-hm-muted)'};`;
+          wCode.textContent = wk.weekCode;
+          const wRng = doc.createElement('span');
+          wRng.style.cssText = 'font-size:11px;color:var(--om-hm-muted);font-variant-numeric:tabular-nums;white-space:nowrap;';
+          wRng.textContent = wk.rangeLabel;
+          col1.appendChild(wCode);
+          col1.appendChild(wRng);
+
+          // 区域 2：内嵌周一~周日 7 枚热力小方格（峰值日内嵌 ★）
+          const col2 = doc.createElement('div');
+          col2.className = 'om-v-w1-days';
+          for (const d of wk.days) {
+            const c = doc.createElement('span');
+            c.className = `om-v-w1-cell${d.isFuture ? ' is-future' : (d.rec.total > 0 ? '' : ' is-unused')}`;
+            c.title = `${d.key} · ${d.isFuture ? copy.futureTip : `${omHmShortTok(d.rec.total)} Tokens`}`;
+            if (!d.isFuture && d.rec.total > 0) c.style.backgroundColor = `var(--om-v-lvl-${d.qLevel})`;
+            if (globalPeakDayKey && d.key === globalPeakDayKey && d.rec.total > 0) c.textContent = '★';
+            col2.appendChild(c);
+          }
+
+          // 区域 3：#1f1f24 底槽比例流光进度条 + 周环比涨跌幅
+          const col3 = doc.createElement('div');
+          col3.className = 'om-v-w1-track-wrap';
+          const track = doc.createElement('div');
+          track.className = 'om-v-track';
+          if (wk.total > 0) {
+            const fill = doc.createElement('div');
+            fill.className = `om-v-track-fill${wk.isPeakWeek ? ' is-peak' : ''}`;
+            fill.style.width = `${Math.max(4, (wk.total / maxRowTok) * 100).toFixed(1)}%`;
+            track.appendChild(fill);
+          }
+          const wowEl = doc.createElement('span');
+          wowEl.className = `om-v-w1-wow${wk.wow !== null && wk.wow >= 0 ? ' is-up' : ''}`;
+          wowEl.textContent = wk.wow !== null ? (wk.wow >= 0 ? `+${wk.wow}%` : `${wk.wow}%`) : '';
+          col3.appendChild(track);
+          col3.appendChild(wowEl);
+
+          // 区域 4：右对齐周累计 Token、美元费用及活跃天数/7天
+          const col4 = doc.createElement('div');
+          col4.style.cssText = 'text-align:right;font-variant-numeric:tabular-nums;';
+          const tokEl = doc.createElement('div');
+          tokEl.style.cssText = `font-size:12px;font-weight:700;color:${wk.total > 0 ? 'var(--om-hm-text)' : 'var(--om-hm-muted)'};`;
+          tokEl.textContent = omHmShortTok(wk.total);
+          const subEl = doc.createElement('div');
+          subEl.style.cssText = 'font-size:10px;color:var(--om-hm-muted);';
+          subEl.textContent = `${omHmFormatUsd(wk.costUSD)} · ${wk.activeDays}/7${st.lang === 'en' ? 'd' : '天'}`;
+          col4.appendChild(tokEl);
+          col4.appendChild(subEl);
+
+          row.appendChild(col1);
+          row.appendChild(col2);
+          row.appendChild(col3);
+          row.appendChild(col4);
+          row.addEventListener('mouseenter', () => {
+            hoverBar.textContent = `${wk.weekCode} (${wk.rangeLabel}) · ${omHmShortTok(wk.total)} tok · ${omHmFormatUsd(wk.costUSD)} (${wk.activeDays}/7)`;
+          });
+          row.addEventListener('mouseleave', () => { hoverBar.textContent = copy.hoverHintWeek; });
+          row.addEventListener('click', () => {
+            st.selectedWeekStart = st.selectedWeekStart === wk.startKey ? null : wk.startKey;
+            notifyNavState();
+            renderAll();
+          });
+          listEl.appendChild(row);
+        }
+
+        stageEl.appendChild(listEl);
+        const selWkObj = weeks16.find(w => w.startKey === st.selectedWeekStart) || null;
+        renderWeekDetailCard(selWkObj);
+      }
     } else if (st.range === 'month') {
       // ===== 档位 3：每月（三态月度视图：脉冲波形 / 周际山脊 / 月相刻盘） =====
       const isMonthNarrow = stageW < 560;
@@ -7276,119 +9088,154 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         renderDayDetailInPlace();
       }
     } else if (st.range === 'year') {
-      // ===== 档位 4：今年（12 个月 SVG 气泡图 + 右侧同心参考环 + 点击展开月明细） =====
-      const box = doc.createElement('div');
-      box.className = 'om-hm-yearly-box';
-      box.setAttribute('data-om-hm-yearly', 'true');
-
-      const W = Math.max(320, stageW - 20);
-      const H = 108;
+      // ===== 档位 4：今年（2 套子样式：光谱天平+活跃季度三联舱 / 四季度 Bento 预测） =====
       const thisYear = win.today.getFullYear();
       const thisMonth = win.today.getMonth();
-      const firstYm = win.firstStr ? win.firstStr.slice(0, 7) : '';
-
       const monthsData = [];
-      let maxMonthTokens = 0;
+      let yearTotalTok = 0;
+      let yearTotalCost = 0;
+      let maxMonthTok = 0;
+      let peakMonthIdx = -1;
 
       for (let m = 0; m < 12; m++) {
         const daysCount = new Date(win.targetYear, m + 1, 0).getDate();
         let mTokens = 0;
         let mCost = 0;
         let mActiveDays = 0;
-        const mDates = [];
+        let mZeroPastDays = 0;
+        let mElapsedDays = 0;
+        let mPeakDay = null;
+        const mDays = [];
         for (let d = 1; d <= daysCount; d++) {
           const dateObj = new Date(win.targetYear, m, d);
           const k = omHmFormatYmd(dateObj);
-          mDates.push(k);
           summaryDateKeys.push(k);
           const rec = ensureDayRecord(k);
-          if (rec.total > 0) {
+          const isFut = k > win.todayKey;
+          if (!isFut) mElapsedDays += 1;
+          if (!isFut && rec.total > 0) {
             mTokens += rec.total;
             mCost += rec.costUSD;
             mActiveDays += 1;
+            if (!mPeakDay || rec.total > mPeakDay.tokens) {
+              mPeakDay = { date: k, shortStr: omHmFormatShortDot(k), tokens: rec.total };
+            }
+          } else if (!isFut && rec.total === 0 && (!win.firstStr || k >= win.firstStr)) {
+            mZeroPastDays += 1;
           }
+          mDays.push({ date: k, day: d, tokens: isFut ? 0 : rec.total, isFuture: isFut });
         }
+        const fiveWeeks = [0, 1, 2, 3, 4]
+          .map((wi) => {
+            const sub = mDays.slice(wi * 7, (wi + 1) * 7);
+            const sumW = sub.reduce((s, x) => s + x.tokens, 0);
+            return {
+              label: st.lang === 'en' ? `W${wi + 1}` : `第${wi + 1}周`,
+              tokens: sumW,
+              allFuture: sub.length > 0 && sub.every(x => x.isFuture)
+            };
+          })
+          .filter((_, wi) => mDays.length > wi * 7);
+
         const isCurrent = (win.targetYear === thisYear && m === thisMonth);
         const isFuture = (win.targetYear > thisYear || (win.targetYear === thisYear && m > thisMonth));
         const ym = `${win.targetYear}-${String(m + 1).padStart(2, '0')}`;
-        const isUnactivated = !isFuture && mTokens === 0 && Boolean(firstYm && ym < firstYm);
-        if (!isFuture && mTokens > maxMonthTokens) maxMonthTokens = mTokens;
+        yearTotalTok += mTokens;
+        yearTotalCost += mCost;
+        if (!isFuture && mTokens > maxMonthTok) {
+          maxMonthTok = mTokens;
+          peakMonthIdx = m;
+        }
         monthsData.push({
           ym,
           monthIndex: m,
+          monthNum: m + 1,
           monthName: st.lang === 'en' ? (shortMonthsEn[m] || String(m + 1)) : `${m + 1}月`,
           tokens: mTokens,
           costUSD: mCost,
           activeDays: mActiveDays,
+          zeroPastDays: mZeroPastDays,
+          elapsedDays: mElapsedDays,
           daysCount,
-          dates: mDates,
+          fiveWeeks,
+          peakDay: mPeakDay,
           isCurrent,
           isFuture,
-          isUnactivated
+          isPeak: false,
+          mom: null
         });
       }
 
-      const env = typeof core.resolveScaleEnvelope === 'function'
-        ? core.resolveScaleEnvelope(maxMonthTokens, 'yearly')
-        : omHmFallbackResolveScaleEnvelope(maxMonthTokens, 'yearly');
-      box.setAttribute('data-scale-tier', env.tier || '');
-
-      const svg = createSvgNode('svg');
-      svg.setAttribute('class', 'om-hm-yearly-svg');
-      svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-      svg.setAttribute('width', String(W));
-      svg.setAttribute('height', String(H));
-
-      const refZoneW = Math.min(72, Math.max(54, Math.round(W * 0.11)));
-      const monthsWidth = Math.max(220, W - refZoneW);
-      const colW = monthsWidth / 12;
-      const cy = 44;
-      const labelY = H - 8;
-
-      const nonFutureTokens = monthsData.filter(x => !x.isFuture).map(x => x.tokens);
-      const allowPeak = typeof core.shouldShowYearlyPeakBadge === 'function'
-        ? core.shouldShowYearlyPeakBadge(nonFutureTokens)
-        : (nonFutureTokens.filter(v => v > 0).length >= 2 && Math.max(0, ...nonFutureTokens) >= 10e6);
-
-      let rawPeakIdx = -1;
-      let peakTokens = 0;
-      monthsData.forEach(item => {
-        if (!item.isFuture && item.tokens > peakTokens) {
-          peakTokens = item.tokens;
-          rawPeakIdx = item.monthIndex;
+      monthsData.forEach((m, idx) => {
+        m.isPeak = Boolean(idx === peakMonthIdx && m.tokens > 0);
+        const prev = monthsData[idx - 1];
+        if (prev && prev.tokens > 0 && m.tokens > 0) {
+          m.mom = Math.round(((m.tokens - prev.tokens) / prev.tokens) * 100);
         }
       });
-      const peakMonthIndex = allowPeak ? rawPeakIdx : -1;
 
-      const refGroup = createSvgNode('g');
-      refGroup.setAttribute('class', 'yearly-ref-rings');
-      const refCx = monthsWidth + refZoneW / 2;
-      const ringsList = Array.isArray(env.refRings) && env.refRings.length ? env.refRings : [env.anchor];
-      ringsList.forEach(ringVal => {
-        const rInfo = typeof core.mapBubbleDiameter === 'function'
-          ? core.mapBubbleDiameter(ringVal, env)
-          : omHmFallbackMapBubbleDiameter(ringVal);
-        const ringCircle = createSvgNode('circle');
-        ringCircle.setAttribute('cx', String(refCx));
-        ringCircle.setAttribute('cy', String(cy));
-        ringCircle.setAttribute('r', rInfo.radius.toFixed(2));
-        ringCircle.setAttribute('fill', 'none');
-        ringCircle.setAttribute('stroke', 'rgba(148,163,184,0.32)');
-        ringCircle.setAttribute('stroke-width', '1');
-        ringCircle.setAttribute('stroke-dasharray', '2,2');
-        refGroup.appendChild(ringCircle);
+      // 计算当前进行中月份的斜纹月底预测（按近 30 日活跃均速，无则近 7 日或当月活跃均速）
+      const curMonthObj = monthsData.find(m => m.isCurrent) || null;
+      let curMonthRemDays = 0;
+      let projectedRemainTok = 0;
+      let paceMethodLabel = '';
+      if (curMonthObj && curMonthObj.daysCount > curMonthObj.elapsedDays) {
+        curMonthRemDays = curMonthObj.daysCount - curMonthObj.elapsedDays;
+        const collectRecentActiveAvg = (lookbackDays) => {
+          let sumT = 0;
+          let cnt = 0;
+          for (let i = 0; i < lookbackDays; i++) {
+            const dk = omHmFormatYmd(omHmAddDays(win.today, -i));
+            const r = ensureDayRecord(dk);
+            if (r.total > 0) { sumT += r.total; cnt += 1; }
+          }
+          return cnt > 0 ? (sumT / cnt) : 0;
+        };
+        const avg30 = collectRecentActiveAvg(30);
+        const avg7 = collectRecentActiveAvg(7);
+        const avgMonth = curMonthObj.activeDays > 0 ? (curMonthObj.tokens / curMonthObj.activeDays) : 0;
+        const dailyPace = avg30 > 0 ? avg30 : (avg7 > 0 ? avg7 : avgMonth);
+        paceMethodLabel = avg30 > 0
+          ? (st.lang === 'en' ? '30d active pace' : '近30日均速')
+          : (avg7 > 0 ? (st.lang === 'en' ? '7d active pace' : '近7日均速') : (st.lang === 'en' ? 'month pace' : '当月均速'));
+        if (dailyPace > 0) {
+          projectedRemainTok = Math.round(dailyPace * curMonthRemDays);
+        }
+      }
+      const projectedYearTok = yearTotalTok + projectedRemainTok;
+
+      // 动态识别活跃季度（总量最高的季度；全 0 时选今日所在季度）
+      const quarters = [0, 1, 2, 3].map((qi) => {
+        const qMonths = monthsData.slice(qi * 3, qi * 3 + 3);
+        const qTok = qMonths.reduce((s, x) => s + x.tokens, 0);
+        const qCost = qMonths.reduce((s, x) => s + x.costUSD, 0);
+        const qLabelCn = ['Q1 · 第一季度', 'Q2 · 第二季度', 'Q3 · 第三季度', 'Q4 · 第四季度'][qi];
+        const qLabelEn = [`Q1 · Quarter 1`, `Q2 · Quarter 2`, `Q3 · Quarter 3`, `Q4 · Quarter 4`][qi];
+        return {
+          qIdx: qi,
+          code: `Q${qi + 1}`,
+          title: st.lang === 'en' ? qLabelEn : qLabelCn,
+          months: qMonths,
+          tokens: qTok,
+          costUSD: qCost
+        };
       });
-      const refCaption = createSvgNode('text');
-      refCaption.setAttribute('x', String(refCx));
-      refCaption.setAttribute('y', String(labelY));
-      refCaption.setAttribute('text-anchor', 'middle');
-      refCaption.setAttribute('font-size', '9.5');
-      refCaption.setAttribute('fill', 'var(--om-hm-muted)');
-      refCaption.textContent = env.label || '';
-      refGroup.appendChild(refCaption);
-      svg.appendChild(refGroup);
+      let activeQIdx = Math.floor(thisMonth / 3);
+      let maxQTok = -1;
+      for (const q of quarters) {
+        if (q.tokens > maxQTok && q.tokens > 0) {
+          maxQTok = q.tokens;
+          activeQIdx = q.qIdx;
+        }
+      }
+      const activeQuarter = quarters[activeQIdx];
+      const monthQLevel = omHmCreateQuantileLevelFn(monthsData.map(m => m.tokens).filter(v => v > 0));
 
-      const renderMonthDetail = () => {
+      const defaultSelYm = (st.selectedMonthKey && monthsData.some(m => m.ym === st.selectedMonthKey))
+        ? st.selectedMonthKey
+        : ((curMonthObj && curMonthObj.tokens > 0) ? curMonthObj.ym : (monthsData[peakMonthIdx]?.ym || activeQuarter.months[2].ym));
+
+      const renderYearMonthDetail = () => {
         detailSlot.replaceChildren();
         if (!st.selectedMonthKey) return;
         const mItem = monthsData.find(x => x.ym === st.selectedMonthKey);
@@ -7397,7 +9244,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         detail.className = 'om-hm-day-detail';
         detail.setAttribute('data-om-hm-month-detail', 'true');
         detail.setAttribute('data-month-key', mItem.ym);
-
         const dHdr = doc.createElement('div');
         dHdr.className = 'om-hm-detail-hdr';
         const dTitle = doc.createElement('strong');
@@ -7427,7 +9273,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         closeBtn.addEventListener('click', () => {
           st.selectedMonthKey = null;
           notifyNavState();
-          renderMonthDetail();
+          renderAll();
         });
         actWrap.appendChild(closeBtn);
         dHdr.appendChild(dTitle);
@@ -7439,7 +9285,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         for (const [k, v] of [
           [copy.detailTotal, omHmShortTok(mItem.tokens)],
           [copy.detailCost, omHmFormatUsd(mItem.costUSD)],
-          [copy.weekDailyAvg, omHmFormatUsd(mItem.costUSD / Math.max(1, mItem.daysCount))],
+          [copy.weekDailyAvg, omHmFormatUsd(mItem.costUSD / Math.max(1, mItem.elapsedDays || mItem.daysCount))],
           [copy.weekActiveDays, `${mItem.activeDays} / ${mItem.daysCount}`]
         ]) {
           const sb = doc.createElement('div');
@@ -7458,117 +9304,408 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         detailSlot.appendChild(detail);
       };
 
-      monthsData.forEach((item, idx) => {
-        const cx = colW * idx + colW / 2;
-        const g = createSvgNode('g');
-        g.setAttribute('class', 'om-hm-yearly-bubble-group');
-        g.setAttribute('data-om-hm-year-month', item.ym);
-        g.setAttribute('data-month', String(item.monthIndex + 1));
-        g.setAttribute('data-tokens', String(item.tokens));
+      const yearContainer = doc.createElement('div');
+      yearContainer.setAttribute('data-om-hm-yearly', 'true');
 
-        const hitRect = createSvgNode('rect');
-        hitRect.setAttribute('x', String(colW * idx));
-        hitRect.setAttribute('y', '0');
-        hitRect.setAttribute('width', String(colW));
-        hitRect.setAttribute('height', String(H));
-        hitRect.setAttribute('fill', 'transparent');
-        g.appendChild(hitRect);
+      if (activeSubviewId === 'yearly_2') {
+        // ---- 子样式 B：四季度 Bento 预测 ----
+        yearContainer.setAttribute('data-om-v-yearly-bento', 'true');
+        const grid = doc.createElement('div');
+        grid.className = 'om-v-y2-grid';
 
-        let radius = 2.5;
-        let fillCol = 'var(--om-hm-lvl-0)';
-        let isOverflow = false;
-        if (item.isFuture) {
-          radius = 8.0;
-          fillCol = 'transparent';
-        } else if (item.tokens > 0) {
-          const bInfo = typeof core.mapBubbleDiameter === 'function'
-            ? core.mapBubbleDiameter(item.tokens, env)
-            : omHmFallbackMapBubbleDiameter(item.tokens);
-          radius = bInfo.radius;
-          isOverflow = Boolean(bInfo.overflow);
-          const mLvl = omHmResolveLvl(item.tokens / 5);
-          fillCol = resolveSeriesColor(item.tokens, 'yearly', Math.max(1, mLvl));
+        const leftCol = doc.createElement('div');
+        leftCol.className = 'om-v-y2-left';
+        const otherQuarters = quarters.filter(q => q.qIdx !== activeQIdx);
+        for (const qItem of otherQuarters) {
+          const qCard = doc.createElement('div');
+          qCard.className = 'om-v-y2-qcard';
+          const info = doc.createElement('div');
+          const qt = doc.createElement('div');
+          qt.style.cssText = 'font-size:12px;font-weight:600;color:var(--om-hm-text);';
+          qt.textContent = qItem.title;
+          const qs = doc.createElement('div');
+          qs.style.cssText = 'font-size:11px;color:var(--om-hm-muted);margin-top:2px;font-variant-numeric:tabular-nums;';
+          qs.textContent = qItem.tokens > 0
+            ? `${omHmShortTok(qItem.tokens)} · ${omHmFormatUsd(qItem.costUSD)}`
+            : (st.lang === 'en' ? '0 tok · Inactive' : '0 tok · 未启用');
+          info.appendChild(qt);
+          info.appendChild(qs);
+
+          const mRow = doc.createElement('div');
+          mRow.className = 'om-v-y2-qmonths';
+          for (const m of qItem.months) {
+            const mb = doc.createElement('button');
+            mb.type = 'button';
+            mb.className = `om-v-y2-mbtn${defaultSelYm === m.ym ? ' is-selected' : ''}`;
+            mb.setAttribute('data-om-hm-year-month', m.ym);
+            mb.setAttribute('data-month', String(m.monthNum));
+            mb.setAttribute('data-tokens', String(m.tokens));
+            if (m.isFuture) {
+              mb.style.background = 'transparent';
+              mb.style.border = '1px dashed var(--om-v-future-border)';
+            } else if (m.tokens > 0) {
+              mb.style.background = `var(--om-v-lvl-${monthQLevel(m.tokens)})`;
+              mb.style.color = '#ffffff';
+              mb.style.border = 'none';
+            }
+            mb.textContent = m.monthName;
+            mb.title = `${m.ym} · ${omHmShortTok(m.tokens)} Tokens`;
+            mb.addEventListener('click', () => {
+              st.selectedMonthKey = st.selectedMonthKey === m.ym ? null : m.ym;
+              notifyNavState();
+              renderAll();
+            });
+            mRow.appendChild(mb);
+          }
+          qCard.appendChild(info);
+          qCard.appendChild(mRow);
+          leftCol.appendChild(qCard);
         }
 
-        if (isOverflow) {
-          const glowRing = createSvgNode('circle');
-          glowRing.setAttribute('cx', String(cx));
-          glowRing.setAttribute('cy', String(cy));
-          glowRing.setAttribute('r', (radius + 2.5).toFixed(2));
-          glowRing.setAttribute('fill', 'none');
-          glowRing.setAttribute('stroke', '#E879F9');
-          glowRing.setAttribute('stroke-width', '2');
-          glowRing.setAttribute('opacity', '0.88');
-          g.appendChild(glowRing);
+        const rightCol = doc.createElement('div');
+        rightCol.className = 'om-v-y2-active';
+        const rHdr = doc.createElement('div');
+        rHdr.style.cssText = 'display:flex;align-items:flex-start;justify-content:space-between;gap:8px;';
+        const rHdrL = doc.createElement('div');
+        const rTitleRow = doc.createElement('div');
+        rTitleRow.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
+        const rTitle = doc.createElement('span');
+        rTitle.style.cssText = 'font-size:13.5px;font-weight:700;color:var(--om-hm-text);';
+        rTitle.textContent = activeQuarter.title;
+        const qSharePct = yearTotalTok > 0 ? ((activeQuarter.tokens / yearTotalTok) * 100).toFixed(1) : '0.0';
+        const rBadge = doc.createElement('span');
+        rBadge.className = 'om-v-badge';
+        rBadge.textContent = st.lang === 'en' ? `${qSharePct}% of year` : `贡献全年 ${qSharePct}% 用量`;
+        rTitleRow.appendChild(rTitle);
+        rTitleRow.appendChild(rBadge);
+        const rSub = doc.createElement('div');
+        rSub.style.cssText = 'font-size:11px;color:var(--om-hm-muted);margin-top:3px;';
+        rSub.textContent = norm.hasFirstUse
+          ? (st.lang === 'en' ? `First active ${norm.earliestDate}` : `首次启用 ${norm.earliestDate} · 活跃主力季度`)
+          : (st.lang === 'en' ? 'Active quarter overview' : '当前季度用量概览');
+        rHdrL.appendChild(rTitleRow);
+        rHdrL.appendChild(rSub);
+
+        const rHdrR = doc.createElement('div');
+        rHdrR.style.cssText = 'text-align:right;font-variant-numeric:tabular-nums;';
+        const rTot = doc.createElement('div');
+        rTot.style.cssText = 'font-size:15px;font-weight:750;color:var(--om-hm-text);';
+        rTot.textContent = omHmShortTok(activeQuarter.tokens);
+        const rCost = doc.createElement('div');
+        rCost.style.cssText = 'font-size:11px;color:var(--om-v-accent);';
+        rCost.textContent = omHmFormatUsd(activeQuarter.costUSD);
+        rHdrR.appendChild(rTot);
+        rHdrR.appendChild(rCost);
+        rHdr.appendChild(rHdrL);
+        rHdr.appendChild(rHdrR);
+        rightCol.appendChild(rHdr);
+
+        const maxQuarterBarScale = Math.max(1, ...activeQuarter.months.map(m => m.tokens + (m.isCurrent ? projectedRemainTok : 0)));
+        const mList = doc.createElement('div');
+        mList.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
+        for (const m of activeQuarter.months) {
+          const mRow = doc.createElement('div');
+          mRow.className = `om-v-y2-mrow${defaultSelYm === m.ym ? ' is-selected' : ''}`;
+          mRow.setAttribute('data-om-hm-year-month', m.ym);
+          mRow.setAttribute('data-month', String(m.monthNum));
+          mRow.setAttribute('data-tokens', String(m.tokens));
+
+          const topLine = doc.createElement('div');
+          topLine.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;margin-bottom:6px;flex-wrap:wrap;font-variant-numeric:tabular-nums;';
+          const tl = doc.createElement('div');
+          tl.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
+          const ml = doc.createElement('strong');
+          ml.style.color = 'var(--om-hm-text)';
+          ml.textContent = m.monthName;
+          const meta = doc.createElement('span');
+          meta.style.cssText = 'font-size:10.5px;color:var(--om-hm-muted);';
+          const mShare = yearTotalTok > 0 ? ((m.tokens / yearTotalTok) * 100).toFixed(1) : '0.0';
+          meta.textContent = st.lang === 'en'
+            ? `Active ${m.activeDays}/${m.daysCount}d · ${mShare}%`
+            : `活跃 ${m.activeDays}/${m.daysCount}天 · 占比 ${mShare}%`;
+          tl.appendChild(ml);
+          tl.appendChild(meta);
+          if (m.mom !== null) {
+            const momB = doc.createElement('span');
+            momB.className = 'om-v-badge';
+            momB.textContent = `${st.lang === 'en' ? 'MoM ' : '环比 '}${m.mom >= 0 ? '+' : ''}${m.mom}%`;
+            tl.appendChild(momB);
+          }
+          const tr = doc.createElement('span');
+          tr.style.cssText = 'font-weight:700;color:var(--om-hm-text);';
+          tr.textContent = `${omHmShortTok(m.tokens)} (${omHmFormatUsd(m.costUSD)})`;
+          topLine.appendChild(tl);
+          topLine.appendChild(tr);
+          mRow.appendChild(topLine);
+
+          const track = doc.createElement('div');
+          track.className = 'om-v-track';
+          track.style.height = '11px';
+          if (m.isFuture) {
+            track.style.background = 'transparent';
+            track.style.border = '1px dashed var(--om-v-future-border)';
+          } else {
+            const barPct = m.tokens > 0 ? Math.max(3, Math.min(100, (m.tokens / maxQuarterBarScale) * 100)) : 0;
+            if (barPct > 0) {
+              const fill = doc.createElement('div');
+              fill.className = `om-v-track-fill${m.isPeak ? ' is-peak' : ''}`;
+              fill.style.width = `${barPct.toFixed(1)}%`;
+              if (m.isCurrent && projectedRemainTok > 0) fill.style.borderRadius = '999px 0 0 999px';
+              track.appendChild(fill);
+            }
+            if (m.isCurrent && projectedRemainTok > 0) {
+              const projPct = Math.max(4, Math.min(100 - barPct, (projectedRemainTok / maxQuarterBarScale) * 100));
+              const hatch = doc.createElement('div');
+              hatch.className = 'om-v-hatch';
+              hatch.style.cssText = `height:100%;width:${projPct.toFixed(1)}%;border-radius:0 999px 999px 0;border-left:none;box-sizing:border-box;`;
+              track.appendChild(hatch);
+            }
+          }
+          mRow.appendChild(track);
+
+          if (m.isCurrent && projectedRemainTok > 0) {
+            const prevM = monthsData[m.monthIndex - 1];
+            const vsPrevTxt = prevM && prevM.tokens > 0
+              ? (st.lang === 'en'
+                ? `First ${m.elapsedDays}d reached ${((m.tokens / prevM.tokens) * 100).toFixed(1)}% of prev month`
+                : `前 ${m.elapsedDays} 天已达上月全月用量的 ${((m.tokens / prevM.tokens) * 100).toFixed(1)}%`)
+              : (st.lang === 'en' ? `${m.elapsedDays}/${m.daysCount} days elapsed` : `已过 ${m.elapsedDays}/${m.daysCount} 天`);
+            const projLine = doc.createElement('div');
+            projLine.style.cssText = 'margin-top:5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:10px;color:var(--om-v-accent);font-variant-numeric:tabular-nums;';
+            const pL = doc.createElement('span');
+            pL.textContent = vsPrevTxt;
+            const pR = doc.createElement('span');
+            pR.textContent = st.lang === 'en'
+              ? `Hatched: ${paceMethodLabel} est. ~${omHmShortTok(m.tokens + projectedRemainTok)}`
+              : `斜纹区：按${paceMethodLabel}预测月底 ~${omHmShortTok(m.tokens + projectedRemainTok)}`;
+            projLine.appendChild(pL);
+            projLine.appendChild(pR);
+            mRow.appendChild(projLine);
+          }
+
+          mRow.addEventListener('click', () => {
+            st.selectedMonthKey = st.selectedMonthKey === m.ym ? null : m.ym;
+            notifyNavState();
+            renderAll();
+          });
+          mList.appendChild(mRow);
+        }
+        rightCol.appendChild(mList);
+
+        grid.appendChild(leftCol);
+        grid.appendChild(rightCol);
+        yearContainer.appendChild(grid);
+
+        const selM = monthsData.find(m => m.ym === defaultSelYm) || activeQuarter.months[0];
+        yearContainer.appendChild(createDetailBanner({
+          title: `${win.targetYear}${st.lang === 'en' ? ' ' : '年 '}${selM.monthName}`,
+          badge: selM.tokens > 0 ? `${activeQuarter.code} 活跃月` : (selM.isFuture ? copy.futureTip : '零用量静默月'),
+          s1: `${copy.detailTotal}: ${omHmShortTok(selM.tokens)}`,
+          s2: `${copy.detailCost}: ${omHmFormatUsd(selM.costUSD)}`,
+          s3: st.lang === 'en' ? `Zero past days: ${selM.zeroPastDays}` : `零用量过去日: ${selM.zeroPastDays} 天`,
+          isLocked: Boolean(st.selectedMonthKey),
+          onClear: st.selectedMonthKey ? () => { st.selectedMonthKey = null; notifyNavState(); renderAll(); } : null
+        }));
+      } else {
+        // ---- 子样式 A：光谱天平 + 活跃季度三联舱（默认） ----
+        yearContainer.setAttribute('data-om-v-yearly-trio', 'true');
+        const topPanel = doc.createElement('div');
+        topPanel.className = 'om-v-panel';
+        const topHdr = doc.createElement('div');
+        topHdr.className = 'om-v-micro-hdr';
+        const thL = doc.createElement('span');
+        thL.textContent = st.lang === 'en'
+          ? `${win.targetYear} Annual Weight Spectrum (YTD ${omHmShortTok(yearTotalTok)}${projectedRemainTok > 0 ? ` · Est. ~${omHmShortTok(projectedYearTok)}` : ''})`
+          : `${win.targetYear} 全年算力权重与收官预测天平 (当前已达成 ${omHmShortTok(yearTotalTok)}${projectedRemainTok > 0 ? ` · 预计收官 ~${omHmShortTok(projectedYearTok)}` : ''})`;
+        const thR = doc.createElement('span');
+        thR.style.color = 'var(--om-hm-text)';
+        const qSummaryParts = quarters.filter(q => q.tokens > 0).map(q => `${q.code} ${yearTotalTok > 0 ? ((q.tokens / yearTotalTok) * 100).toFixed(0) : 0}%`);
+        thR.textContent = qSummaryParts.length ? qSummaryParts.join(' · ') : '0%';
+        topHdr.appendChild(thL);
+        topHdr.appendChild(thR);
+        topPanel.appendChild(topHdr);
+
+        const spec = doc.createElement('div');
+        spec.className = 'om-v-spectrum';
+        spec.style.height = '32px';
+
+        // 将前置连续零用量月浓缩为一个左侧锚点块
+        let firstActiveMIdx = monthsData.findIndex(m => m.tokens > 0);
+        if (firstActiveMIdx === -1) firstActiveMIdx = 12;
+        const hasLeadZero = firstActiveMIdx > 0;
+        const leadWidthPct = hasLeadZero ? (firstActiveMIdx === 12 ? 100 : 12) : 0;
+        const activeWidthBudget = 100 - leadWidthPct;
+        const denomTok = Math.max(1, projectedYearTok);
+
+        if (hasLeadZero) {
+          const leadBtn = doc.createElement('button');
+          leadBtn.type = 'button';
+          leadBtn.className = 'om-v-spec-seg';
+          leadBtn.style.width = `${leadWidthPct}%`;
+          leadBtn.style.backgroundColor = 'var(--unused-cell)';
+          leadBtn.style.border = '1px solid var(--unused-border)';
+          leadBtn.style.color = 'var(--om-hm-muted)';
+          const endM = firstActiveMIdx;
+          leadBtn.textContent = endM === 1
+            ? (st.lang === 'en' ? 'Jan (0)' : '1月 (0)')
+            : (st.lang === 'en' ? `1–${endM}M (0)` : `1–${endM}月 (0)`);
+          leadBtn.addEventListener('click', () => {
+            st.selectedMonthKey = monthsData[endM - 1].ym;
+            notifyNavState();
+            renderAll();
+          });
+          spec.appendChild(leadBtn);
         }
 
-        const circle = createSvgNode('circle');
-        circle.setAttribute('class', 'bubble-main');
-        circle.setAttribute('cx', String(cx));
-        circle.setAttribute('cy', String(cy));
-        circle.setAttribute('r', radius.toFixed(2));
-        circle.setAttribute('data-diameter', (radius * 2).toFixed(2));
-        circle.setAttribute('fill', fillCol);
-        if (item.isUnactivated) circle.setAttribute('opacity', '0.35');
-        circle.setAttribute('stroke', item.isFuture
-          ? (isLight ? '#94a3b8' : '#52525b')
-          : (item.monthIndex === peakMonthIndex ? 'var(--om-hm-text)' : (isLight ? 'rgba(15,23,42,0.12)' : 'rgba(255,255,255,0.14)')));
-        circle.setAttribute('stroke-width', item.monthIndex === peakMonthIndex ? '2' : '1');
-        if (item.isFuture) circle.setAttribute('stroke-dasharray', '2,2');
-        g.appendChild(circle);
+        for (let mIdx = firstActiveMIdx; mIdx < 12; mIdx++) {
+          const m = monthsData[mIdx];
+          if (m.tokens <= 0 && !m.isCurrent) continue;
+          const wPct = Math.max(4, (m.tokens / denomTok) * activeWidthBudget);
+          const lv = m.tokens > 0 ? monthQLevel(m.tokens) : 0;
+          const mBtn = doc.createElement('button');
+          mBtn.type = 'button';
+          mBtn.className = `om-v-spec-seg${defaultSelYm === m.ym ? ' is-selected' : ''}`;
+          mBtn.style.width = `${wPct.toFixed(2)}%`;
+          mBtn.style.backgroundColor = lv === 0 ? 'var(--unused-cell)' : `var(--om-v-lvl-${lv})`;
+          mBtn.title = `${m.ym} · ${omHmShortTok(m.tokens)} Tokens (${omHmFormatUsd(m.costUSD)})`;
+          const mShare = yearTotalTok > 0 ? ((m.tokens / yearTotalTok) * 100).toFixed(1) : '0.0';
+          if (wPct >= 18) mBtn.textContent = `${m.monthName} ${omHmShortTok(m.tokens)} (${mShare}%)`;
+          else if (wPct >= 9) mBtn.textContent = `${m.monthName} ${omHmShortTok(m.tokens)}`;
+          else mBtn.textContent = m.monthName;
+          mBtn.addEventListener('click', () => {
+            st.selectedMonthKey = st.selectedMonthKey === m.ym ? null : m.ym;
+            notifyNavState();
+            renderAll();
+          });
+          spec.appendChild(mBtn);
 
-        if (item.isCurrent) {
-          const activeRing = createSvgNode('circle');
-          activeRing.setAttribute('cx', String(cx));
-          activeRing.setAttribute('cy', String(cy));
-          activeRing.setAttribute('r', (radius + 3.5).toFixed(2));
-          activeRing.setAttribute('fill', 'none');
-          activeRing.setAttribute('stroke', 'var(--om-hm-accent)');
-          activeRing.setAttribute('stroke-width', '1.5');
-          activeRing.setAttribute('stroke-dasharray', '3,3');
-          g.appendChild(activeRing);
+          if (m.isCurrent && projectedRemainTok > 0) {
+            const pWidth = Math.max(6, (projectedRemainTok / denomTok) * activeWidthBudget);
+            const pBtn = doc.createElement('button');
+            pBtn.type = 'button';
+            pBtn.className = 'om-v-spec-seg om-v-hatch';
+            pBtn.style.width = `${pWidth.toFixed(2)}%`;
+            pBtn.style.color = 'var(--om-v-accent)';
+            pBtn.title = `${paceMethodLabel} +${omHmShortTok(projectedRemainTok)}`;
+            pBtn.textContent = st.lang === 'en'
+              ? `${curMonthRemDays}d est. +${omHmShortTok(projectedRemainTok)} ↗`
+              : `${m.monthName}余下${curMonthRemDays}天预计 +${omHmShortTok(projectedRemainTok)} ↗`;
+            pBtn.addEventListener('click', () => {
+              st.selectedMonthKey = m.ym;
+              notifyNavState();
+              renderAll();
+            });
+            spec.appendChild(pBtn);
+          }
         }
+        topPanel.appendChild(spec);
+        yearContainer.appendChild(topPanel);
 
-        if (item.monthIndex === peakMonthIndex && item.tokens > 0) {
-          const peakBadge = createSvgNode('text');
-          peakBadge.setAttribute('x', String(cx));
-          peakBadge.setAttribute('y', String(Math.max(9, cy - radius - 4)));
-          peakBadge.setAttribute('text-anchor', 'middle');
-          peakBadge.setAttribute('font-size', '8.5');
-          peakBadge.setAttribute('font-weight', '600');
-          peakBadge.setAttribute('fill', 'var(--om-hm-accent)');
-          peakBadge.textContent = copy.peakBadge;
-          g.appendChild(peakBadge);
-        }
+        // 下方三联深度对比舱（展示当前活跃季度 3 个月）
+        const trio = doc.createElement('div');
+        trio.className = 'om-v-y1-trio';
+        const maxWeekInTrio = Math.max(1, ...activeQuarter.months.flatMap(m => m.fiveWeeks.map(fw => fw.tokens)));
+        const activeMonthIndicesInQ = activeQuarter.months.map((m, i) => (m.tokens > 0 ? i : -1)).filter(i => i >= 0);
 
-        const text = createSvgNode('text');
-        text.setAttribute('x', String(cx));
-        text.setAttribute('y', String(labelY));
-        text.setAttribute('text-anchor', 'middle');
-        text.setAttribute('font-size', colW < 34 ? '8.5' : '10');
-        text.setAttribute('fill', item.isCurrent ? 'var(--om-hm-text)' : 'var(--om-hm-muted)');
-        text.setAttribute('font-weight', item.isCurrent ? '600' : '400');
-        text.textContent = item.monthName;
-        g.appendChild(text);
+        // 保留其余 9 个月的隐藏数据锚点或仅对活跃季度加 data-om-hm-year-month；为了统计完整性，给 12 个月都在顶部或卡片上保留可查属性
+        activeQuarter.months.forEach((m, idx) => {
+          const isSel = defaultSelYm === m.ym;
+          let stageTag;
+          if (m.isFuture) stageTag = st.lang === 'en' ? 'Upcoming' : '待开启';
+          else if (m.isCurrent) stageTag = st.lang === 'en' ? 'In Progress' : '极速冲刺中';
+          else if (m.isPeak) stageTag = st.lang === 'en' ? 'Peak Month' : '主力爆发月';
+          else if (idx === activeMonthIndicesInQ[0]) stageTag = st.lang === 'en' ? 'Ramp-up' : '启航建仓期';
+          else if (m.tokens > 0) stageTag = st.lang === 'en' ? 'Active' : '稳态推进期';
+          else stageTag = st.lang === 'en' ? 'Inactive' : '静默月';
 
-        g.addEventListener('mouseenter', () => {
-          hoverBar.textContent = `${item.ym} · ${omHmShortTok(item.tokens)} tok · ${omHmFormatUsd(item.costUSD)} (${item.activeDays}/${item.daysCount})`;
+          const avgActive = m.activeDays > 0 ? (m.tokens / m.activeDays) : 0;
+          const card = doc.createElement('div');
+          card.className = `om-v-y1-card${isSel ? ' is-selected' : ''}`;
+          card.setAttribute('data-om-hm-year-month', m.ym);
+          card.setAttribute('data-month', String(m.monthNum));
+          card.setAttribute('data-tokens', String(m.tokens));
+
+          const top = doc.createElement('div');
+          const cHdr = doc.createElement('div');
+          cHdr.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;';
+          const cTitle = doc.createElement('span');
+          cTitle.style.cssText = 'font-size:12px;font-weight:700;color:var(--om-hm-text);';
+          cTitle.textContent = `${m.monthName} · ${stageTag}`;
+          const cBadge = doc.createElement('span');
+          cBadge.className = 'om-v-badge';
+          cBadge.textContent = st.lang === 'en' ? `Avg ${omHmShortTok(avgActive)}` : `活跃日均 ${omHmShortTok(avgActive)}`;
+          cHdr.appendChild(cTitle);
+          cHdr.appendChild(cBadge);
+          top.appendChild(cHdr);
+
+          const bigRow = doc.createElement('div');
+          bigRow.style.cssText = 'display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px;font-variant-numeric:tabular-nums;';
+          const bigVal = doc.createElement('span');
+          bigVal.style.cssText = 'font-size:17px;font-weight:750;color:var(--om-hm-text);';
+          bigVal.textContent = omHmShortTok(m.tokens);
+          const bigCost = doc.createElement('span');
+          bigCost.style.cssText = 'font-size:11.5px;color:var(--om-hm-muted);';
+          bigCost.textContent = omHmFormatUsd(m.costUSD);
+          bigRow.appendChild(bigVal);
+          bigRow.appendChild(bigCost);
+          top.appendChild(bigRow);
+
+          const wksBox = doc.createElement('div');
+          wksBox.style.cssText = 'display:flex;flex-direction:column;gap:5px;';
+          for (const fw of m.fiveWeeks) {
+            const wRow = doc.createElement('div');
+            wRow.className = 'om-v-y1-wk-row';
+            const wLbl = doc.createElement('span');
+            wLbl.style.color = 'var(--om-hm-muted)';
+            wLbl.textContent = fw.label;
+            const wTrack = doc.createElement('div');
+            wTrack.className = 'om-v-track';
+            wTrack.style.height = '7px';
+            if (fw.allFuture) {
+              wTrack.style.background = 'transparent';
+              wTrack.style.border = '1px dashed var(--om-v-future-border)';
+            } else if (fw.tokens > 0) {
+              const wf = doc.createElement('div');
+              wf.className = 'om-v-track-fill';
+              wf.style.width = `${Math.max(4, Math.min(100, Math.round((fw.tokens / maxWeekInTrio) * 100)))}%`;
+              wTrack.appendChild(wf);
+            }
+            const wVal = doc.createElement('span');
+            wVal.style.cssText = `text-align:right;color:${fw.tokens > 0 ? 'var(--om-hm-text)' : 'var(--om-hm-muted)'};`;
+            wVal.textContent = fw.allFuture ? (st.lang === 'en' ? 'Soon' : '待开启') : omHmShortTok(fw.tokens);
+            wRow.appendChild(wLbl);
+            wRow.appendChild(wTrack);
+            wRow.appendChild(wVal);
+            wksBox.appendChild(wRow);
+          }
+          top.appendChild(wksBox);
+
+          const foot = doc.createElement('div');
+          foot.style.cssText = 'margin-top:10px;padding-top:7px;border-top:1px solid var(--om-v-hairline);display:flex;justify-content:space-between;font-size:10.5px;color:var(--om-hm-muted);font-variant-numeric:tabular-nums;';
+          const fL = doc.createElement('span');
+          fL.textContent = st.lang === 'en' ? 'Peak day:' : '月内单日最高:';
+          const fR = doc.createElement('span');
+          fR.style.cssText = 'color:var(--om-hm-text);font-weight:600;';
+          fR.textContent = m.peakDay ? `${m.peakDay.shortStr} · ${omHmShortTok(m.peakDay.tokens)}` : '--';
+          foot.appendChild(fL);
+          foot.appendChild(fR);
+
+          card.appendChild(top);
+          card.appendChild(foot);
+          card.addEventListener('click', () => {
+            st.selectedMonthKey = st.selectedMonthKey === m.ym ? null : m.ym;
+            notifyNavState();
+            renderAll();
+          });
+          trio.appendChild(card);
         });
-        g.addEventListener('mouseleave', () => { hoverBar.textContent = copy.hoverHintYear; });
-        g.addEventListener('click', () => {
-          st.selectedMonthKey = st.selectedMonthKey === item.ym ? null : item.ym;
-          notifyNavState();
-          renderMonthDetail();
-        });
+        yearContainer.appendChild(trio);
+      }
 
-        svg.appendChild(g);
-      });
-
-      box.appendChild(svg);
-      stageEl.appendChild(box);
-      renderMonthDetail();
+      stageEl.appendChild(yearContainer);
+      renderYearMonthDetail();
     } else if (st.range === 'all') {
-      // ===== 档位 5：累计总量（v0.9.3 专属摘要 + 跨账号对数量级尺 + 比例时间带） =====
+      // ===== 档位 5：累计总量（4 套子样式：对数贡献光谱 / 十亿里程碑阶梯 / 多维切片光谱仪 / 四档强度分仓） =====
       const startKey = omHmFormatYmd(win.winStart);
       const endKey = omHmFormatYmd(win.activeEnd);
       const summary = typeof core.computeCumulativeStripSummary === 'function'
@@ -7593,100 +9730,27 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       rootEl.setAttribute('data-total-days', String(summary.totalDays));
       rootEl.setAttribute('data-interval-total', String(summary.intervalTotal));
 
-      // 5.1 顶部专属摘要行
-      const headRow = doc.createElement('div');
-      headRow.className = 'om-hm-cum-head';
-      const headLeft = doc.createElement('div');
-      headLeft.className = 'om-hm-cum-head-left';
-      const totalBig = doc.createElement('span');
-      totalBig.className = 'om-hm-cum-total-big';
-      totalBig.setAttribute('data-om-hm-cum-total', String(summary.intervalTotal));
-      totalBig.textContent = `${omHmShortTok(summary.intervalTotal)} Tokens`;
-      totalBig.title = `${summary.intervalTotal.toLocaleString()} Tokens`;
-
-      const metaText = doc.createElement('span');
-      metaText.className = 'om-hm-meta';
-      const rangeTxt = omHmFmtTpl(copy.cumDaysMeta, {
-        start: omHmFormatShortDot(summary.startDate),
-        end: omHmFormatShortDot(summary.endDate),
-        total: summary.totalDays
-      });
-      const activeTxt = omHmFmtTpl(copy.cumActiveMeta, { active: summary.activeDays, zero: summary.zeroDays });
-      metaText.textContent = summary.totalDays < 7
-        ? `${rangeTxt} · ${omHmFmtTpl(copy.cumRecordShort, { total: summary.totalDays })} · ${activeTxt}`
-        : `${rangeTxt} · ${activeTxt}`;
-      headLeft.appendChild(totalBig);
-      headLeft.appendChild(metaText);
-
-      const headCost = doc.createElement('span');
-      headCost.className = 'om-hm-cum-head-cost';
-      headCost.textContent = omHmFormatUsd(rangeStats.totalCostUSD);
-      headRow.appendChild(headLeft);
-      headRow.appendChild(headCost);
-      rootEl.appendChild(headRow);
-
-      // 5.2 跨账号对数量级尺 (10M / 100M / 1B / 10B / 100B)
-      const rulerCard = doc.createElement('div');
-      rulerCard.className = 'om-hm-cum-ruler-card';
-      rulerCard.setAttribute('data-om-hm-cum-ruler', 'true');
-      rulerCard.setAttribute('data-ruler-status', summary.ruler.status);
-
-      const rulerTop = doc.createElement('div');
-      rulerTop.className = 'om-hm-cum-ruler-top';
-      const rulerLbl = doc.createElement('span');
-      rulerLbl.textContent = copy.cumRulerLabel;
-      const rulerBadge = doc.createElement('span');
-      rulerBadge.className = 'om-hm-cum-ruler-badge';
-      if (summary.ruler.status === 'zero') {
-        rulerBadge.classList.add('is-zero');
-        rulerBadge.textContent = copy.cumZeroVal;
-      } else if (summary.ruler.status === 'below_min') {
-        rulerBadge.classList.add('is-below-min');
-        rulerBadge.textContent = omHmFmtTpl(copy.cumBelowMin, { val: omHmShortTok(summary.intervalTotal) });
-      } else if (summary.ruler.status === 'above_max') {
-        rulerBadge.classList.add('is-above-max');
-        rulerBadge.textContent = omHmFmtTpl(copy.cumAboveMax, { val: omHmShortTok(summary.intervalTotal) });
-      } else {
-        rulerBadge.textContent = omHmShortTok(summary.intervalTotal);
-      }
-      rulerTop.appendChild(rulerLbl);
-      rulerTop.appendChild(rulerBadge);
-      rulerCard.appendChild(rulerTop);
-
-      const rulerWrap = doc.createElement('div');
-      rulerWrap.className = 'om-hm-cum-ruler-track-wrap';
-      const rulerTrack = doc.createElement('div');
-      rulerTrack.className = 'om-hm-cum-ruler-track';
-      rulerWrap.appendChild(rulerTrack);
-
-      (summary.ruler.ticks || []).forEach((tk, idx, arr) => {
-        const tickEl = doc.createElement('div');
-        tickEl.className = 'om-hm-cum-ruler-tick';
-        tickEl.style.left = `${tk.pct}%`;
-        if (idx === 0) tickEl.setAttribute('data-edge', 'start');
-        else if (idx === arr.length - 1) tickEl.setAttribute('data-edge', 'end');
-        if (idx === 1 || idx === 3) tickEl.setAttribute('data-mid', 'true');
-        const tickLbl = doc.createElement('span');
-        tickLbl.className = 'om-hm-cum-ruler-tick-lbl';
-        tickLbl.textContent = tk.label;
-        tickEl.appendChild(tickLbl);
-        rulerWrap.appendChild(tickEl);
+      // 构建带真实费用与分位数色阶的逐日活跃跨度序列
+      let runCum = 0;
+      const spanEntries = summary.dailyEntries.map((de, idx) => {
+        const fullRec = ensureDayRecord(de.date);
+        const tok = Number(de.tokens || fullRec.total || 0);
+        runCum += tok;
+        return {
+          idx,
+          date: de.date,
+          shortStr: omHmFormatShortDot(de.date),
+          tokens: tok,
+          input: fullRec.input || 0,
+          cache: fullRec.cache || 0,
+          output: fullRec.output || 0,
+          costUSD: fullRec.costUSD || 0,
+          cumTokens: runCum,
+          qLevel: resolveQLevel(tok)
+        };
       });
 
-      const marker = doc.createElement('div');
-      marker.className = `om-hm-cum-ruler-marker${summary.ruler.status === 'below_min' ? ' is-below-min' : ''}${summary.ruler.status === 'above_max' ? ' is-above-max' : ''}${summary.ruler.status === 'zero' ? ' is-zero' : ''}`;
-      marker.style.left = `${summary.ruler.pct.toFixed(2)}%`;
-      marker.setAttribute('data-ruler-pct', summary.ruler.pct.toFixed(2));
-      marker.setAttribute('data-ruler-status', summary.ruler.status);
-      const tri = doc.createElement('div');
-      tri.className = 'om-hm-cum-ruler-tri';
-      marker.appendChild(tri);
-      rulerWrap.appendChild(marker);
-      rulerCard.appendChild(rulerWrap);
-      rootEl.appendChild(rulerCard);
-
-      // 5.3 空态或比例时间带
-      if (summary.intervalTotal <= 0) {
+      const renderCumEmpty = () => {
         const emptyBox = doc.createElement('div');
         emptyBox.className = 'om-hm-cum-empty';
         emptyBox.setAttribute('data-om-hm-cum-empty', 'true');
@@ -7699,333 +9763,1129 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         emptyBox.appendChild(et);
         emptyBox.appendChild(es);
         rootEl.appendChild(emptyBox);
-      } else {
-        const stripSection = doc.createElement('div');
-        stripSection.className = 'om-hm-cum-strip-section';
+      };
 
-        const peakChipsRow = doc.createElement('div');
-        peakChipsRow.className = 'om-hm-cum-peak-chips';
-        summary.mergedPeakSpans.forEach(sp => {
-          const chip = doc.createElement('button');
-          chip.type = 'button';
-          chip.className = `om-hm-cum-peak-chip${st.cumLockedKey && sp.itemKeys.includes(st.cumLockedKey) ? ' is-active' : ''}`;
-          const rStr = sp.startDate === sp.endDate
-            ? omHmFormatShortDot(sp.startDate)
-            : `${omHmFormatShortDot(sp.startDate)}–${omHmFormatShortDot(sp.endDate)}`;
-          chip.textContent = omHmFmtTpl(copy.cumPeakSpan, {
-            range: rStr,
-            pct: sp.sharePct >= 10 ? sp.sharePct.toFixed(0) : sp.sharePct.toFixed(1)
-          });
-          chip.addEventListener('click', () => {
-            const firstKey = sp.itemKeys[0];
-            st.cumLockedKey = st.cumLockedKey === firstKey ? null : firstKey;
-            if (summary.grouping === 'weekly') st.cumExpandedWeekKey = st.cumLockedKey;
-            notifyNavState();
-            renderAll();
-          });
-          peakChipsRow.appendChild(chip);
-        });
-        if (summary.grouping === 'weekly') {
-          const grpHint = doc.createElement('span');
-          grpHint.className = 'om-hm-cum-group-hint';
-          grpHint.textContent = omHmFmtTpl(copy.cumWeekGroupHint, { n: summary.segments.length });
-          peakChipsRow.appendChild(grpHint);
+      if (activeSubviewId === 'cum_2') {
+        // ---- 子样式 B：十亿里程碑阶梯 ----
+        rootEl.setAttribute('data-om-v-cum-milestones', 'true');
+        if (summary.intervalTotal <= 0) {
+          renderCumEmpty();
+        } else {
+          const { cuts, nextTarget } = omHmComputeAdaptiveMilestones(summary.intervalTotal);
+          const stageNamesZh = ['破冰启动', '稳步提速', '高频巡航', '重度爆发', '极速狂飙'];
+          const stageNamesEn = ['Launch', 'Ramp-up', 'Cruising', 'Burst', 'Overdrive'];
+          const stages = [];
+          let prevCut = 0;
+          let prevIdx = 0;
+          for (let si = 0; si < cuts.length; si++) {
+            const targetCut = cuts[si];
+            let endIdx = spanEntries.length - 1;
+            if (si < cuts.length - 1) {
+              const found = spanEntries.findIndex((e, idx) => idx >= prevIdx && e.cumTokens >= targetCut);
+              endIdx = found >= 0 ? found : Math.min(spanEntries.length - 1, prevIdx);
+            }
+            const slice = spanEntries.slice(prevIdx, Math.max(prevIdx + 1, endIdx + 1));
+            const sDays = Math.max(1, slice.length);
+            const addedTok = slice.reduce((s, x) => s + x.tokens, 0);
+            const addedCost = slice.reduce((s, x) => s + x.costUSD, 0);
+            const avgTok = addedTok / sDays;
+            const spanLbl = slice.length > 0
+              ? `${slice[0].shortStr} – ${slice[slice.length - 1].shortStr}`
+              : '--';
+            const rangeLbl = `${omHmNiceMilestoneLabel(prevCut)} → ${si === cuts.length - 1 ? omHmShortTok(summary.intervalTotal) : omHmNiceMilestoneLabel(targetCut)}`;
+            stages.push({
+              id: si,
+              range: rangeLbl,
+              tag: st.lang === 'en' ? stageNamesEn[si] : stageNamesZh[si],
+              span: spanLbl,
+              days: sDays,
+              addedTokens: addedTok,
+              costUSD: addedCost,
+              avgTokens: avgTok,
+              level: Math.min(5, si + 1)
+            });
+            prevCut = targetCut;
+            prevIdx = Math.min(spanEntries.length - 1, endIdx + 1);
+          }
+
+          const selIdx = Math.max(0, Math.min(stages.length - 1, st.cumStageIdx));
+          const maxAvgTok = Math.max(1, ...stages.map(s => s.avgTokens));
+
+          const grid = doc.createElement('div');
+          grid.className = 'om-v-c2-grid';
+          for (const stg of stages) {
+            const isSel = stg.id === selIdx;
+            const card = doc.createElement('button');
+            card.type = 'button';
+            card.className = `om-v-c2-card${isSel ? ' is-selected' : ''}`;
+            card.setAttribute('data-milestone-stage', String(stg.id));
+
+            const top = doc.createElement('div');
+            const hdrRow = doc.createElement('div');
+            hdrRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:4px;';
+            const tagEl = doc.createElement('span');
+            tagEl.className = 'om-v-badge';
+            tagEl.textContent = stg.tag;
+            const daysEl = doc.createElement('span');
+            daysEl.style.cssText = 'font-size:10px;color:var(--om-hm-muted);font-variant-numeric:tabular-nums;';
+            daysEl.textContent = `${stg.days}${st.lang === 'en' ? 'd' : '天'}`;
+            hdrRow.appendChild(tagEl);
+            hdrRow.appendChild(daysEl);
+            const rngEl = doc.createElement('div');
+            rngEl.style.cssText = 'font-size:12.5px;font-weight:750;color:var(--om-hm-text);font-variant-numeric:tabular-nums;margin-top:3px;';
+            rngEl.textContent = stg.range;
+            const spanEl = doc.createElement('div');
+            spanEl.style.cssText = 'font-size:10px;color:var(--om-hm-muted);font-variant-numeric:tabular-nums;margin-top:2px;';
+            spanEl.textContent = stg.span;
+            top.appendChild(hdrRow);
+            top.appendChild(rngEl);
+            top.appendChild(spanEl);
+
+            const bot = doc.createElement('div');
+            bot.style.cssText = 'margin-top:10px;padding-top:7px;border-top:1px solid var(--om-v-hairline);';
+            const rLine = doc.createElement('div');
+            rLine.style.cssText = 'display:flex;justify-content:space-between;font-size:10.5px;font-variant-numeric:tabular-nums;margin-bottom:4px;';
+            const rLbl = doc.createElement('span');
+            rLbl.style.color = 'var(--om-hm-muted)';
+            rLbl.textContent = st.lang === 'en' ? 'Daily rate' : '日均速率';
+            const rVal = doc.createElement('span');
+            rVal.style.cssText = `font-weight:700;color:${stg.id === stages.length - 1 ? 'var(--om-v-accent)' : 'var(--om-hm-text)'};`;
+            rVal.textContent = `${omHmShortTok(stg.avgTokens)}/d`;
+            rLine.appendChild(rLbl);
+            rLine.appendChild(rVal);
+            const pTrack = doc.createElement('div');
+            pTrack.className = 'om-v-track';
+            pTrack.style.height = '5px';
+            const pFill = doc.createElement('div');
+            pFill.style.cssText = `height:100%;border-radius:999px;width:${Math.max(8, Math.round((stg.avgTokens / maxAvgTok) * 100))}%;background:var(--om-v-lvl-${stg.level});`;
+            pTrack.appendChild(pFill);
+            bot.appendChild(rLine);
+            bot.appendChild(pTrack);
+
+            card.appendChild(top);
+            card.appendChild(bot);
+            card.addEventListener('click', () => {
+              st.cumStageIdx = stg.id;
+              notifyNavState();
+              renderAll();
+            });
+            grid.appendChild(card);
+          }
+          rootEl.appendChild(grid);
+
+          // 中部：下一目标关口通关光谱条
+          const remainToNext = Math.max(0, nextTarget - summary.intervalTotal);
+          const donePct = nextTarget > 0 ? ((summary.intervalTotal / nextTarget) * 100).toFixed(1) : '100.0';
+          const recent7 = spanEntries.slice(-7);
+          const recent7Active = recent7.filter(x => x.tokens > 0);
+          const pace7 = recent7Active.length > 0
+            ? (recent7Active.reduce((s, x) => s + x.tokens, 0) / recent7Active.length)
+            : (summary.activeDays > 0 ? summary.intervalTotal / summary.activeDays : 0);
+          const estDaysLeft = pace7 > 0 ? Math.max(1, Math.ceil(remainToNext / pace7)) : null;
+          const estEtaStr = estDaysLeft !== null ? omHmFormatShortDot(omHmFormatYmd(omHmAddDays(win.today, estDaysLeft))) : '--';
+
+          const midPanel = doc.createElement('div');
+          midPanel.className = 'om-v-panel';
+          const midHdr = doc.createElement('div');
+          midHdr.className = 'om-v-micro-hdr';
+          const mL = doc.createElement('span');
+          mL.textContent = st.lang === 'en'
+            ? `Next Milestone: ${omHmNiceMilestoneLabel(nextTarget)} (${donePct}% done · ${omHmShortTok(remainToNext)} left${estDaysLeft ? `, est. ${estEtaStr}` : ''})`
+            : `下一里程碑通关进度：${omHmNiceMilestoneLabel(nextTarget)} 关口 (已完成 ${donePct}% · 剩余 ${omHmShortTok(remainToNext)}${estDaysLeft ? ` 按近7日均速预计 ${estEtaStr} 达成` : ''})`;
+          const mR = doc.createElement('span');
+          mR.style.cssText = 'font-weight:700;color:var(--om-hm-text);';
+          mR.textContent = `${omHmShortTok(summary.intervalTotal)} / ${omHmNiceMilestoneLabel(nextTarget)}`;
+          midHdr.appendChild(mL);
+          midHdr.appendChild(mR);
+          midPanel.appendChild(midHdr);
+
+          const progSpec = doc.createElement('div');
+          progSpec.className = 'om-v-spectrum';
+          for (const stg of stages) {
+            const wPct = Math.max(3, (stg.addedTokens / Math.max(1, nextTarget)) * 100);
+            const seg = doc.createElement('button');
+            seg.type = 'button';
+            seg.className = `om-v-spec-seg${stg.id === selIdx ? ' is-selected' : ''}`;
+            seg.style.width = `${wPct.toFixed(2)}%`;
+            seg.style.backgroundColor = `var(--om-v-lvl-${stg.level})`;
+            seg.title = `${stg.range}: +${omHmShortTok(stg.addedTokens)}`;
+            if (wPct >= 10) seg.textContent = stg.range;
+            seg.addEventListener('click', () => {
+              st.cumStageIdx = stg.id;
+              notifyNavState();
+              renderAll();
+            });
+            progSpec.appendChild(seg);
+          }
+          if (remainToNext > 0) {
+            const rPct = Math.max(8, (remainToNext / Math.max(1, nextTarget)) * 100);
+            const hatch = doc.createElement('div');
+            hatch.className = 'om-v-spec-seg om-v-hatch';
+            hatch.style.width = `${rPct.toFixed(2)}%`;
+            hatch.style.color = 'var(--om-v-accent)';
+            hatch.style.cursor = 'default';
+            hatch.textContent = st.lang === 'en'
+              ? `${omHmShortTok(remainToNext)} to ${omHmNiceMilestoneLabel(nextTarget)} ↗`
+              : `距 ${omHmNiceMilestoneLabel(nextTarget)} 差 ${omHmShortTok(remainToNext)} ↗`;
+            progSpec.appendChild(hatch);
+          }
+          midPanel.appendChild(progSpec);
+          rootEl.appendChild(midPanel);
+
+          const curSt = stages[selIdx];
+          const baseAvg = stages[0]?.avgTokens || 0;
+          const speedRatio = baseAvg > 0 ? (curSt.avgTokens / baseAvg) : 1;
+          const noteTxt = st.lang === 'en'
+            ? `Throughput ${speedRatio.toFixed(2)}× vs Stage 1`
+            : (curSt.id === 0
+              ? `首阶段建仓基线 · 日均 ${omHmShortTok(curSt.avgTokens)}`
+              : `日均吞吐较首阶段 ${speedRatio >= 1 ? `提升 ${speedRatio.toFixed(1)} 倍` : `为 ${speedRatio.toFixed(2)} 倍`}`);
+          rootEl.appendChild(createDetailBanner({
+            title: `${st.lang === 'en' ? 'Stage Focus' : '阶段聚焦'}: ${curSt.range} (${curSt.span})`,
+            badge: `${st.lang === 'en' ? 'Rate' : '日均吞吐'} ${omHmShortTok(curSt.avgTokens)}/d`,
+            s1: `${st.lang === 'en' ? 'Added' : '阶段增量'}: +${omHmShortTok(curSt.addedTokens)}`,
+            s2: `${st.lang === 'en' ? 'Cost' : '阶段账单'}: ${omHmFormatUsd(curSt.costUSD)}`,
+            s3: noteTxt,
+            isLocked: true
+          }));
         }
-        stripSection.appendChild(peakChipsRow);
+      } else if (activeSubviewId === 'cum_3') {
+        // ---- 子样式 C：多维切片光谱仪 ----
+        rootEl.setAttribute('data-om-v-cum-slicer', 'true');
+        if (summary.intervalTotal <= 0) {
+          renderCumEmpty();
+        } else {
+          const topBar = doc.createElement('div');
+          topBar.className = 'om-v-topbar';
+          const titleSpan = doc.createElement('span');
+          titleSpan.style.cssText = 'font-size:12px;font-weight:650;color:var(--om-hm-text);font-variant-numeric:tabular-nums;';
+          titleSpan.textContent = st.lang === 'en'
+            ? `${omHmShortTok(summary.intervalTotal)} Multi-Dimensional Ledger Slicer`
+            : `${omHmShortTok(summary.intervalTotal)} 累计总账多维光谱仪`;
+          const dimSeg = doc.createElement('div');
+          dimSeg.className = 'om-v-seg';
+          const dimDefs = [
+            ['model', st.lang === 'en' ? 'By Model' : '按模型家族'],
+            ['cache', st.lang === 'en' ? 'Cache / I/O' : '按缓存·输入输出'],
+            ['month', st.lang === 'en' ? 'By Month' : '按月度贡献'],
+            ['week', st.lang === 'en' ? 'By Week' : '按周度主力']
+          ];
+          for (const [dk, dl] of dimDefs) {
+            const db = doc.createElement('button');
+            db.type = 'button';
+            db.className = `om-v-seg-btn${st.cumSliceDim === dk ? ' is-active' : ''}`;
+            db.setAttribute('data-om-v-slice-dim', dk);
+            db.setAttribute('aria-pressed', st.cumSliceDim === dk ? 'true' : 'false');
+            db.textContent = dl;
+            db.addEventListener('click', () => {
+              if (st.cumSliceDim === dk) return;
+              st.cumSliceDim = dk;
+              notifyNavState();
+              renderAll();
+            });
+            dimSeg.appendChild(db);
+          }
+          topBar.appendChild(titleSpan);
+          topBar.appendChild(dimSeg);
+          rootEl.appendChild(topBar);
 
-        const stripEl = doc.createElement('div');
-        stripEl.className = 'om-hm-cum-strip';
-        stripEl.setAttribute('data-om-hm-cum-strip', 'true');
+          // 按所选维度基于真实账本计算切片
+          const slices = [];
+          const totalRef = Math.max(1, summary.intervalTotal);
+          const pctStr = (v) => `${((v / totalRef) * 100).toFixed(1)}%`;
 
-        const connSvg = createSvgNode('svg');
-        connSvg.setAttribute('class', 'om-hm-cum-connectors-svg');
-        connSvg.setAttribute('viewBox', '0 0 1000 18');
-        connSvg.setAttribute('preserveAspectRatio', 'none');
-
-        const axisRow = doc.createElement('div');
-        axisRow.className = 'om-hm-cum-axis-row';
-        axisRow.setAttribute('data-om-hm-cum-axis', 'true');
-
-        const segPalette = effectiveScale.slice(1);
-
-        const segNodeMap = new Map();
-        const axisNodeMap = new Map();
-        const connNodeMap = new Map();
-
-        const syncCumActive = () => {
-          const focusKey = st.cumHoveredKey || st.cumLockedKey || null;
-          summary.segments.forEach(s => {
-            const se = segNodeMap.get(s.key);
-            const ae = axisNodeMap.get(s.key);
-            const le = connNodeMap.get(s.key);
-            const isAct = Boolean(focusKey && s.key === focusKey);
-            const isDim = Boolean(focusKey && s.key !== focusKey);
-            if (se) {
-              if (isAct) se.classList.add('is-active'); else se.classList.remove('is-active');
-              if (isDim) se.classList.add('is-dimmed'); else se.classList.remove('is-dimmed');
+          if (st.cumSliceDim === 'model') {
+            const byModel = new Map();
+            const dateSet = new Set(summaryDateKeys);
+            for (const [dk, dayModels] of Object.entries(norm.dailyModelMap || {})) {
+              if (!dateSet.has(dk) || !dayModels || typeof dayModels !== 'object') continue;
+              for (const [mk, rec] of Object.entries(dayModels)) {
+                const meta = norm.modelMetaByKey?.[mk];
+                const label = String(meta?.displayName || meta?.label || mk);
+                const inp = Number(rec?.input || 0);
+                const cap = Number(rec?.cache || 0);
+                const out = Number(rec?.output || 0);
+                const tot = Math.max(Number(rec?.total || 0), inp + cap + out);
+                if (tot <= 0) continue;
+                const cur = byModel.get(label) || { name: label, tokens: 0, input: 0, cache: 0 };
+                cur.tokens += tot;
+                cur.input += inp;
+                cur.cache += cap;
+                byModel.set(label, cur);
+              }
             }
-            if (ae) {
-              if (isAct) ae.classList.add('is-active'); else ae.classList.remove('is-active');
+            if (byModel.size === 0 && Array.isArray(norm.cacheOverview?.byModel)) {
+              for (const m of norm.cacheOverview.byModel) {
+                const tot = Number(m.total || (Number(m.input || 0) + Number(m.cache || 0) + Number(m.output || 0)));
+                if (tot > 0) byModel.set(m.model, { name: m.model, tokens: tot, input: Number(m.input || 0), cache: Number(m.cache || 0) });
+              }
             }
-            if (le) {
-              le.setAttribute('class', isAct ? 'om-hm-cum-conn-line is-active' : 'om-hm-cum-conn-line');
+            const sortedM = Array.from(byModel.values()).sort((a, b) => b.tokens - a.tokens);
+            const mSum = sortedM.reduce((s, x) => s + x.tokens, 0) || totalRef;
+            const lvMap = [5, 4, 3, 2];
+            if (sortedM.length === 0) {
+              slices.push({ name: st.lang === 'en' ? 'All Models' : '全量模型合计', tokens: summary.intervalTotal, pct: '100.0%', lv: 4, sub: copy.detailNoModels });
+            } else {
+              const top3 = sortedM.slice(0, 3);
+              top3.forEach((m, idx) => {
+                const den = m.input + m.cache;
+                const hit = den > 0 ? `${((m.cache / den) * 100).toFixed(1)}%` : '--';
+                slices.push({
+                  name: m.name,
+                  tokens: m.tokens,
+                  pct: `${((m.tokens / mSum) * 100).toFixed(1)}%`,
+                  lv: lvMap[idx] || 2,
+                  sub: st.lang === 'en' ? `Cache ${hit}` : `缓存命中 ${hit}`
+                });
+              });
+              if (sortedM.length > 3) {
+                const rest = sortedM.slice(3);
+                const rTok = rest.reduce((s, x) => s + x.tokens, 0);
+                const rInp = rest.reduce((s, x) => s + x.input, 0);
+                const rCap = rest.reduce((s, x) => s + x.cache, 0);
+                const hit = (rInp + rCap) > 0 ? `${((rCap / (rInp + rCap)) * 100).toFixed(1)}%` : '--';
+                slices.push({
+                  name: st.lang === 'en' ? `Others (${rest.length})` : `其余 ${rest.length} 个模型`,
+                  tokens: rTok,
+                  pct: `${((rTok / mSum) * 100).toFixed(1)}%`,
+                  lv: 2,
+                  sub: st.lang === 'en' ? `Cache ${hit}` : `缓存命中 ${hit}`
+                });
+              }
             }
+          } else if (st.cumSliceDim === 'cache') {
+            const sumCache = spanEntries.reduce((s, x) => s + x.cache, 0);
+            const sumInput = spanEntries.reduce((s, x) => s + x.input, 0);
+            const sumOutput = spanEntries.reduce((s, x) => s + x.output, 0);
+            const ioTotal = Math.max(1, sumCache + sumInput + sumOutput);
+            const savedUsd = norm.cacheOverview?.savedUsd != null && norm.cacheOverview.savedUsd > 0
+              ? norm.cacheOverview.savedUsd
+              : (sumCache / 1e6) * (1.25 * 0.9);
+            slices.push({
+              name: st.lang === 'en' ? 'Cache Read' : '累计缓存读取',
+              tokens: sumCache,
+              pct: `${((sumCache / ioTotal) * 100).toFixed(1)}%`,
+              lv: 5,
+              sub: st.lang === 'en' ? `Saved ~${omHmFormatUsd(savedUsd)}` : `节省 ${omHmFormatUsd(savedUsd)}`
+            });
+            slices.push({
+              name: st.lang === 'en' ? 'Uncached Input' : '新增非缓存输入',
+              tokens: sumInput,
+              pct: `${((sumInput / ioTotal) * 100).toFixed(1)}%`,
+              lv: 3,
+              sub: st.lang === 'en' ? 'Prompt input' : '新增上下文输入'
+            });
+            slices.push({
+              name: st.lang === 'en' ? 'Model Output' : '模型推理输出',
+              tokens: sumOutput,
+              pct: `${((sumOutput / ioTotal) * 100).toFixed(1)}%`,
+              lv: 2,
+              sub: st.lang === 'en' ? 'Completion & reasoning' : '代码与推理输出'
+            });
+          } else if (st.cumSliceDim === 'month') {
+            const byMonth = new Map();
+            for (const e of spanEntries) {
+              if (e.tokens <= 0) continue;
+              const ym = e.date.slice(0, 7);
+              const cur = byMonth.get(ym) || { ym, tokens: 0, costUSD: 0 };
+              cur.tokens += e.tokens;
+              cur.costUSD += e.costUSD;
+              byMonth.set(ym, cur);
+            }
+            const sortedMo = Array.from(byMonth.values()).sort((a, b) => b.tokens - a.tokens);
+            const top3 = sortedMo.slice(0, 3);
+            top3.forEach((m, idx) => {
+              const [yy, mm] = m.ym.split('-');
+              slices.push({
+                name: st.lang === 'en' ? `${shortMonthsEn[Number(mm) - 1] || mm} ${yy}` : `${yy}年 ${Number(mm)}月`,
+                tokens: m.tokens,
+                pct: pctStr(m.tokens),
+                lv: [5, 4, 3][idx] || 2,
+                sub: omHmFormatUsd(m.costUSD)
+              });
+            });
+            if (sortedMo.length > 3) {
+              const rest = sortedMo.slice(3);
+              const rTok = rest.reduce((s, x) => s + x.tokens, 0);
+              const rCost = rest.reduce((s, x) => s + x.costUSD, 0);
+              slices.push({
+                name: st.lang === 'en' ? `Other ${rest.length} months` : `其余 ${rest.length} 个月`,
+                tokens: rTok,
+                pct: pctStr(rTok),
+                lv: 2,
+                sub: omHmFormatUsd(rCost)
+              });
+            }
+          } else {
+            const byWeek = new Map();
+            for (const e of spanEntries) {
+              if (e.tokens <= 0) continue;
+              const dt = omHmParseYmd(e.date);
+              if (!dt) continue;
+              const mon = omHmGetMondayOfWeek(dt);
+              const wkKey = omHmFormatYmd(mon);
+              const wn = omHmGetIsoWeekNum(mon);
+              const cur = byWeek.get(wkKey) || { wkKey, wn, sun: omHmFormatYmd(omHmAddDays(mon, 6)), tokens: 0, activeDays: 0 };
+              cur.tokens += e.tokens;
+              cur.activeDays += 1;
+              byWeek.set(wkKey, cur);
+            }
+            const sortedWk = Array.from(byWeek.values()).sort((a, b) => b.tokens - a.tokens);
+            const top3 = sortedWk.slice(0, 3);
+            top3.forEach((w, idx) => {
+              const tag = idx === 0 ? (st.lang === 'en' ? 'Peak' : '峰值周') : (idx === 1 ? (st.lang === 'en' ? 'Burst' : '爆发周') : (st.lang === 'en' ? 'Core' : '主力周'));
+              slices.push({
+                name: `W${String(w.wn).padStart(2, '0')} ${tag}`,
+                tokens: w.tokens,
+                pct: pctStr(w.tokens),
+                lv: [5, 4, 3][idx] || 2,
+                sub: `${omHmFormatShortDot(w.wkKey)}–${omHmFormatShortDot(w.sun)}`
+              });
+            });
+            if (sortedWk.length > 3) {
+              const rest = sortedWk.slice(3);
+              const rTok = rest.reduce((s, x) => s + x.tokens, 0);
+              const rDays = rest.reduce((s, x) => s + x.activeDays, 0);
+              slices.push({
+                name: st.lang === 'en' ? `Other ${rest.length} weeks` : `其余 ${rest.length} 周合计`,
+                tokens: rTok,
+                pct: pctStr(rTok),
+                lv: 2,
+                sub: st.lang === 'en' ? `${rDays} active days` : `${rDays}天活跃`
+              });
+            }
+          }
+
+          const panel = doc.createElement('div');
+          panel.className = 'om-v-panel';
+          panel.style.cssText = 'display:flex;flex-direction:column;gap:10px;';
+
+          const sliceTotal = Math.max(1, slices.reduce((s, x) => s + x.tokens, 0));
+          const spec = doc.createElement('div');
+          spec.className = 'om-v-spectrum';
+          for (const sl of slices) {
+            const w = Math.max(4, (sl.tokens / sliceTotal) * 100);
+            const seg = doc.createElement('div');
+            seg.className = 'om-v-spec-seg';
+            seg.style.width = `${w.toFixed(2)}%`;
+            seg.style.backgroundColor = `var(--om-v-lvl-${sl.lv})`;
+            seg.style.cursor = 'default';
+            seg.title = `${sl.name}: ${omHmShortTok(sl.tokens)} (${sl.pct})`;
+            seg.textContent = w > 14 ? `${sl.name.split(':')[0]} · ${sl.pct}` : sl.pct;
+            spec.appendChild(seg);
+          }
+          panel.appendChild(spec);
+
+          const cardsGrid = doc.createElement('div');
+          cardsGrid.className = `om-v-c3-cards${slices.length === 3 ? ' is-cols-3' : ''}`;
+          for (const sl of slices) {
+            const card = doc.createElement('div');
+            card.className = 'om-v-c3-card';
+            const nRow = doc.createElement('div');
+            nRow.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:11px;color:var(--om-hm-text);';
+            const dot = doc.createElement('span');
+            dot.style.cssText = `width:9px;height:9px;border-radius:2px;flex-shrink:0;background:var(--om-v-lvl-${sl.lv});`;
+            const nTxt = doc.createElement('span');
+            nTxt.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;';
+            nTxt.textContent = sl.name;
+            nTxt.title = sl.name;
+            nRow.appendChild(dot);
+            nRow.appendChild(nTxt);
+
+            const vRow = doc.createElement('div');
+            vRow.style.cssText = 'display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-top:5px;font-variant-numeric:tabular-nums;';
+            const vTok = doc.createElement('span');
+            vTok.style.cssText = 'font-size:13px;font-weight:750;color:var(--om-hm-text);';
+            vTok.textContent = omHmShortTok(sl.tokens);
+            const vSub = doc.createElement('span');
+            vSub.style.cssText = 'font-size:10px;color:var(--om-hm-muted);white-space:nowrap;';
+            vSub.textContent = `${sl.pct} · ${sl.sub}`;
+            vRow.appendChild(vTok);
+            vRow.appendChild(vSub);
+
+            card.appendChild(nRow);
+            card.appendChild(vRow);
+            cardsGrid.appendChild(card);
+          }
+          panel.appendChild(cardsGrid);
+
+          // 下半区：双层累计水位轨
+          const waterDays = spanEntries.length > 90 ? spanEntries.slice(spanEntries.length - 90) : spanEntries;
+          const lockedDay = (st.cumWaterLockedDate && waterDays.find(d => d.date === st.cumWaterLockedDate))
+            || waterDays[waterDays.length - 1];
+
+          const waterWrap = doc.createElement('div');
+          waterWrap.className = 'om-v-c3-water-wrap';
+          waterWrap.setAttribute('data-om-v-water-track', 'true');
+          const waterHdr = doc.createElement('div');
+          waterHdr.className = 'om-v-micro-hdr';
+          const whL = doc.createElement('span');
+          whL.textContent = st.lang === 'en'
+            ? `${waterDays.length}d Dual Cumulative Water Track (bar: cumulative %, bottom: daily delta)`
+            : `${waterDays.length}天双层累计水位轨 (柱高代表截至当日累计水位百分比，底块代表当日增量热力)`;
+          const whR = doc.createElement('span');
+          whR.style.color = 'var(--om-v-accent)';
+          const bannerSlot = doc.createElement('div');
+
+          const waterBarRefs = new Map();
+          const renderWaterFocus = (dayObj, isHover) => {
+            const pct = ((dayObj.cumTokens / totalRef) * 100).toFixed(1);
+            whR.textContent = `${dayObj.date} ${st.lang === 'en' ? 'Level' : '水位'} ${pct}%`;
+            for (const [dk, refs] of waterBarRefs.entries()) {
+              const sel = dk === dayObj.date;
+              refs.wBar.style.backgroundColor = sel ? '#ffffff' : 'var(--om-v-lvl-3)';
+              refs.wBar.style.opacity = sel ? '0.9' : '0.3';
+              refs.wCell.style.boxShadow = sel ? '0 0 0 1.5px var(--om-hm-outline)' : 'none';
+            }
+            bannerSlot.replaceChildren();
+            bannerSlot.appendChild(createDetailBanner({
+              title: `${dayObj.date} · ${st.lang === 'en' ? 'Water Level' : '水位检视'}`,
+              badge: `${st.lang === 'en' ? 'Cumulative' : '累计达成'} ${pct}%`,
+              s1: `${copy.cumDayDelta}: +${omHmShortTok(dayObj.tokens)}`,
+              s2: `${copy.cumTotalLbl}: ${omHmShortTok(dayObj.cumTokens)}`,
+              s3: `${copy.detailCost}: ${omHmFormatUsd(dayObj.costUSD)}`,
+              isLocked: !isHover
+            }));
+          };
+
+          waterHdr.appendChild(whL);
+          waterHdr.appendChild(whR);
+          waterWrap.appendChild(waterHdr);
+
+          const waterTrack = doc.createElement('div');
+          waterTrack.className = 'om-v-c3-water';
+          for (const wd of waterDays) {
+            const colBtn = doc.createElement('button');
+            colBtn.type = 'button';
+            colBtn.className = 'om-v-c3-wcol';
+            colBtn.title = `${wd.date} · +${omHmShortTok(wd.tokens)} · ${copy.cumTotalLbl} ${omHmShortTok(wd.cumTokens)}`;
+            const barBox = doc.createElement('div');
+            barBox.className = 'om-v-c3-wbar-box';
+            const wBar = doc.createElement('div');
+            wBar.className = 'om-v-c3-wbar';
+            wBar.style.height = `${Math.max(8, Math.round((wd.cumTokens / totalRef) * 100))}%`;
+            barBox.appendChild(wBar);
+            const wCell = doc.createElement('div');
+            wCell.className = 'om-v-c3-wcell';
+            wCell.style.backgroundColor = wd.tokens > 0 ? `var(--om-v-lvl-${wd.qLevel})` : 'var(--unused-cell)';
+            if (wd.tokens <= 0) wCell.style.border = '1px solid var(--unused-border)';
+            colBtn.appendChild(barBox);
+            colBtn.appendChild(wCell);
+            waterBarRefs.set(wd.date, { wBar, wCell });
+            colBtn.addEventListener('mouseenter', () => renderWaterFocus(wd, true));
+            colBtn.addEventListener('mouseleave', () => renderWaterFocus(lockedDay, false));
+            colBtn.addEventListener('click', () => {
+              st.cumWaterLockedDate = wd.date;
+              notifyNavState();
+              renderAll();
+            });
+            waterTrack.appendChild(colBtn);
+          }
+          waterWrap.appendChild(waterTrack);
+          panel.appendChild(waterWrap);
+          rootEl.appendChild(panel);
+          renderWaterFocus(lockedDay, false);
+          rootEl.appendChild(bannerSlot);
+        }
+      } else if (activeSubviewId === 'cum_4') {
+        // ---- 子样式 D：四档强度分仓 ----
+        rootEl.setAttribute('data-om-v-cum-buckets', 'true');
+        if (summary.intervalTotal <= 0) {
+          renderCumEmpty();
+        } else {
+          const posVals = spanEntries.map(d => d.tokens).filter(v => v > 0).sort((a, b) => a - b);
+          const pickQ = (q) => posVals.length ? posVals[Math.min(posVals.length - 1, Math.floor(q * (posVals.length - 1)))] : 0;
+          const burstThresh = Math.max(1, pickQ(0.85));
+          const highThresh = Math.max(1, Math.min(burstThresh, pickQ(0.5)));
+
+          const classifyBucket = (tok) => {
+            if (!(tok > 0)) return 'zero';
+            if (tok >= burstThresh) return 'burst';
+            if (tok >= highThresh && highThresh < burstThresh) return 'high';
+            return 'normal';
+          };
+
+          const bGroups = { burst: [], high: [], normal: [], zero: [] };
+          for (const d of spanEntries) bGroups[classifyBucket(d.tokens)].push(d);
+          const totalRef = Math.max(1, summary.intervalTotal);
+          const sumTok = (arr) => arr.reduce((s, x) => s + x.tokens, 0);
+          const bucketDefs = [
+            { id: 'burst', name: st.lang === 'en' ? `Peak (≥${omHmShortTok(burstThresh)})` : `爆发峰值日 (≥${omHmShortTok(burstThresh)})`, arr: bGroups.burst, dot: 'var(--om-v-lvl-5)' },
+            { id: 'high', name: st.lang === 'en' ? `High (${omHmShortTok(highThresh)}–${omHmShortTok(burstThresh)})` : `高频主力日 (${omHmShortTok(highThresh)}–${omHmShortTok(burstThresh)})`, arr: bGroups.high, dot: 'var(--om-v-lvl-4)' },
+            { id: 'normal', name: st.lang === 'en' ? `Regular (<${omHmShortTok(highThresh)})` : `常规续航日 (<${omHmShortTok(highThresh)})`, arr: bGroups.normal, dot: 'var(--om-v-lvl-2)' },
+            { id: 'zero', name: st.lang === 'en' ? 'Zero Past Days (0)' : '过去零用量日 (0 tok)', arr: bGroups.zero, dot: 'var(--unused-cell)' }
+          ].map(b => {
+            const tok = sumTok(b.arr);
+            return { ...b, days: b.arr.length, tokens: tok, pct: ((tok / totalRef) * 100).toFixed(1) };
           });
-        };
 
-        let activeBarIdx = 0;
-        let lastShownLblPct = -999;
-        const totalSegs = summary.segments.length;
+          const bGrid = doc.createElement('div');
+          bGrid.className = 'om-v-c4-buckets';
+          for (const b of bucketDefs) {
+            const isAct = st.cumBucketFilter === b.id;
+            const btn = doc.createElement('button');
+            btn.type = 'button';
+            btn.className = `om-v-c4-bcard${isAct ? ' is-active' : ''}`;
+            btn.setAttribute('data-om-v-bucket', b.id);
+            btn.setAttribute('data-bucket-tokens', String(b.tokens));
+            btn.setAttribute('data-bucket-days', String(b.days));
+            const hRow = doc.createElement('div');
+            hRow.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:11px;color:var(--om-hm-muted);margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+            const dot = doc.createElement('span');
+            dot.style.cssText = `width:9px;height:9px;border-radius:2.5px;flex-shrink:0;background:${b.dot};${b.id === 'zero' ? 'border:1px solid var(--unused-border);' : ''}`;
+            const nm = doc.createElement('span');
+            nm.style.cssText = 'overflow:hidden;text-overflow:ellipsis;';
+            nm.textContent = b.name;
+            hRow.appendChild(dot);
+            hRow.appendChild(nm);
 
-        summary.segments.forEach((seg, sIdx) => {
-          const isAct = Boolean((st.cumHoveredKey || st.cumLockedKey) === seg.key);
-          const dateTitle = seg.startDate === seg.endDate
-            ? seg.startDate
-            : `${seg.startDate} – ${seg.endDate} (${seg.daysCount}d)`;
-          const deltaLbl = summary.grouping === 'weekly' ? copy.cumWeekSum : copy.cumDayDelta;
+            const vRow = doc.createElement('div');
+            vRow.style.cssText = 'display:flex;justify-content:space-between;align-items:baseline;font-variant-numeric:tabular-nums;';
+            const vT = doc.createElement('span');
+            vT.style.cssText = 'font-size:13.5px;font-weight:750;color:var(--om-hm-text);';
+            vT.textContent = omHmShortTok(b.tokens);
+            const vS = doc.createElement('span');
+            vS.style.cssText = 'font-size:10.5px;color:var(--om-v-accent);';
+            vS.textContent = `${b.days}${st.lang === 'en' ? 'd' : '天'} · ${b.pct}%`;
+            vRow.appendChild(vT);
+            vRow.appendChild(vS);
 
-          if (seg.tokens > 0 && seg.stripWidthPct > 0) {
-            const segBtn = doc.createElement('button');
-            segBtn.type = 'button';
-            segBtn.className = `om-hm-cum-seg${seg.isPeak ? ' is-peak' : ''}${isAct ? ' is-active' : ''}`;
-            segBtn.style.width = `${seg.stripWidthPct.toFixed(6)}%`;
-            segBtn.style.backgroundColor = seg.isPeak
-              ? effectiveScale[4]
-              : segPalette[(seg.weekIdx * 2 + (activeBarIdx % 2)) % segPalette.length];
-            segBtn.setAttribute('data-om-hm-cum-seg', 'true');
-            segBtn.setAttribute('data-cum-key', seg.key);
-            segBtn.setAttribute('data-tokens', String(seg.tokens));
-            segBtn.setAttribute('data-width-pct', seg.stripWidthPct.toFixed(4));
-            segBtn.title = `${dateTitle} · ${deltaLbl}: +${omHmShortTok(seg.tokens)} (${seg.sharePct.toFixed(1)}%) · ${copy.cumTotalLbl}: ${omHmShortTok(seg.cumulativeTokens)}`;
+            btn.appendChild(hRow);
+            btn.appendChild(vRow);
+            btn.addEventListener('click', () => {
+              st.cumBucketFilter = st.cumBucketFilter === b.id ? 'all' : b.id;
+              notifyNavState();
+              renderAll();
+            });
+            bGrid.appendChild(btn);
+          }
+          rootEl.appendChild(bGrid);
 
-            if (!isNarrow && seg.stripWidthPct >= 10) {
-              const lbl = doc.createElement('span');
-              lbl.className = 'om-hm-cum-seg-lbl';
-              lbl.textContent = seg.isPeak
-                ? `${omHmFormatShortDot(seg.startDate)} ${seg.sharePct.toFixed(0)}%`
-                : omHmFormatShortDot(seg.startDate);
-              segBtn.appendChild(lbl);
+          const sortedDesc = spanEntries.slice().sort((a, b) => b.tokens - a.tokens);
+          const top5N = Math.min(5, sortedDesc.length);
+          const top5Share = ((sumTok(sortedDesc.slice(0, top5N)) / totalRef) * 100).toFixed(1);
+          const selDay = (st.cumBucketSelectedDate && spanEntries.find(d => d.date === st.cumBucketSelectedDate))
+            || sortedDesc[0]
+            || spanEntries[spanEntries.length - 1];
+          const matchFilter = (d) => st.cumBucketFilter === 'all' || classifyBucket(d.tokens) === st.cumBucketFilter;
+
+          const tracksPanel = doc.createElement('div');
+          tracksPanel.className = 'om-v-panel';
+          tracksPanel.style.cssText = 'display:flex;flex-direction:column;gap:12px;';
+
+          // 轨道一：单日降序帕累托光谱
+          const t1Box = doc.createElement('div');
+          const t1Lbl = doc.createElement('div');
+          t1Lbl.className = 'om-v-micro-hdr';
+          t1Lbl.textContent = st.lang === 'en'
+            ? `Track 1: Pareto Descending Spectrum (Top ${top5N} days = ${top5Share}% of total)`
+            : `轨道一：帕累托单日贡献降序光谱（最左侧 Top ${top5N} 爆发日合计贡献 ${top5Share}% 总量）`;
+          t1Box.appendChild(t1Lbl);
+
+          const baseW = Math.max((sortedDesc[0]?.tokens || 1) * 0.04, 1);
+          const wTotal = sortedDesc.reduce((s, d) => s + Math.max(d.tokens, baseW), 0) || 1;
+          const paretoBar = doc.createElement('div');
+          paretoBar.className = 'om-v-spectrum';
+          for (const d of sortedDesc) {
+            const wPct = (Math.max(d.tokens, baseW) / wTotal) * 100;
+            const seg = doc.createElement('button');
+            seg.type = 'button';
+            seg.className = `om-v-spec-seg${d.date === selDay.date ? ' is-selected' : ''}`;
+            seg.style.width = `${wPct.toFixed(3)}%`;
+            seg.style.backgroundColor = d.tokens > 0 ? `var(--om-v-lvl-${d.qLevel})` : 'var(--unused-cell)';
+            seg.style.opacity = matchFilter(d) ? '1' : '0.15';
+            seg.title = `${d.date} · ${omHmShortTok(d.tokens)} Tokens`;
+            seg.addEventListener('click', () => {
+              st.cumBucketSelectedDate = d.date;
+              notifyNavState();
+              renderAll();
+            });
+            paretoBar.appendChild(seg);
+          }
+          t1Box.appendChild(paretoBar);
+          tracksPanel.appendChild(t1Box);
+
+          // 轨道二：自然日时间分布矩阵
+          const t2Days = spanEntries.length > 90 ? spanEntries.slice(spanEntries.length - 90) : spanEntries;
+          const t2Box = doc.createElement('div');
+          const t2Lbl = doc.createElement('div');
+          t2Lbl.className = 'om-v-micro-hdr';
+          t2Lbl.textContent = st.lang === 'en'
+            ? `Track 2: Chronological Matrix (${t2Days[0]?.shortStr || ''} → ${t2Days[t2Days.length - 1]?.shortStr || ''} · ${t2Days.length} days)`
+            : `轨道二：自然日时间分布映射 (${t2Days[0]?.shortStr || ''} → ${t2Days[t2Days.length - 1]?.shortStr || ''} · 共 ${t2Days.length} 格)`;
+          t2Box.appendChild(t2Lbl);
+
+          const t2Grid = doc.createElement('div');
+          t2Grid.className = 'om-v-c4-timegrid';
+          t2Grid.style.gridTemplateColumns = `repeat(${Math.max(1, t2Days.length)}, minmax(0, 1fr))`;
+          for (const d of t2Days) {
+            const cell = doc.createElement('button');
+            cell.type = 'button';
+            cell.className = `om-v-c4-tcell${d.date === selDay.date ? ' is-selected' : ''}`;
+            cell.style.backgroundColor = d.tokens > 0 ? `var(--om-v-lvl-${d.qLevel})` : 'var(--unused-cell)';
+            if (d.tokens <= 0) cell.style.border = '1px solid var(--unused-border)';
+            cell.style.opacity = matchFilter(d) ? '1' : '0.15';
+            cell.title = `${d.date} · ${omHmShortTok(d.tokens)} Tokens`;
+            cell.addEventListener('click', () => {
+              st.cumBucketSelectedDate = d.date;
+              notifyNavState();
+              renderAll();
+            });
+            t2Grid.appendChild(cell);
+          }
+          t2Box.appendChild(t2Grid);
+          tracksPanel.appendChild(t2Box);
+          rootEl.appendChild(tracksPanel);
+
+          const rankNum = sortedDesc.findIndex(x => x.date === selDay.date) + 1;
+          rootEl.appendChild(createDetailBanner({
+            title: `${st.lang === 'en' ? 'Selected Day' : '选中日'}: ${selDay.date}`,
+            badge: `${st.lang === 'en' ? 'Rank' : '单日排名'} #${rankNum} / ${sortedDesc.length}`,
+            s1: `${copy.detailTotal}: ${omHmShortTok(selDay.tokens)}`,
+            s2: `${copy.cumShareLbl}: ${((selDay.tokens / totalRef) * 100).toFixed(2)}%`,
+            s3: `${copy.detailCost}: ${omHmFormatUsd(selDay.costUSD)}`,
+            isLocked: true,
+            extraButtons: [{
+              label: copy.cumLocateDaily,
+              onClick: () => locateDayInDaily(selDay.date)
+            }]
+          }));
+        }
+      } else {
+        // ---- 子样式 A：对数贡献光谱（默认，保留现款精髓并补齐定位到今天与重置峰值） ----
+        // 5.1 顶部专属摘要行
+        const headRow = doc.createElement('div');
+        headRow.className = 'om-hm-cum-head';
+        const headLeft = doc.createElement('div');
+        headLeft.className = 'om-hm-cum-head-left';
+        const totalBig = doc.createElement('span');
+        totalBig.className = 'om-hm-cum-total-big';
+        totalBig.setAttribute('data-om-hm-cum-total', String(summary.intervalTotal));
+        totalBig.textContent = `${omHmShortTok(summary.intervalTotal)} Tokens`;
+        totalBig.title = `${summary.intervalTotal.toLocaleString()} Tokens`;
+
+        const metaText = doc.createElement('span');
+        metaText.className = 'om-hm-meta';
+        const rangeTxt = omHmFmtTpl(copy.cumDaysMeta, {
+          start: omHmFormatShortDot(summary.startDate),
+          end: omHmFormatShortDot(summary.endDate),
+          total: summary.totalDays
+        });
+        const activeTxt = omHmFmtTpl(copy.cumActiveMeta, { active: summary.activeDays, zero: summary.zeroDays });
+        metaText.textContent = summary.totalDays < 7
+          ? `${rangeTxt} · ${omHmFmtTpl(copy.cumRecordShort, { total: summary.totalDays })} · ${activeTxt}`
+          : `${rangeTxt} · ${activeTxt}`;
+        headLeft.appendChild(totalBig);
+        headLeft.appendChild(metaText);
+
+        const headCost = doc.createElement('span');
+        headCost.className = 'om-hm-cum-head-cost';
+        headCost.textContent = omHmFormatUsd(rangeStats.totalCostUSD);
+        headRow.appendChild(headLeft);
+        headRow.appendChild(headCost);
+        rootEl.appendChild(headRow);
+
+        // 5.2 跨账号对数量级尺 (10M / 100M / 1B / 10B / 100B)
+        const rulerCard = doc.createElement('div');
+        rulerCard.className = 'om-hm-cum-ruler-card';
+        rulerCard.setAttribute('data-om-hm-cum-ruler', 'true');
+        rulerCard.setAttribute('data-ruler-status', summary.ruler.status);
+
+        const rulerTop = doc.createElement('div');
+        rulerTop.className = 'om-hm-cum-ruler-top';
+        const rulerLbl = doc.createElement('span');
+        rulerLbl.textContent = copy.cumRulerLabel;
+        const rulerBadge = doc.createElement('span');
+        rulerBadge.className = 'om-hm-cum-ruler-badge';
+        if (summary.ruler.status === 'zero') {
+          rulerBadge.classList.add('is-zero');
+          rulerBadge.textContent = copy.cumZeroVal;
+        } else if (summary.ruler.status === 'below_min') {
+          rulerBadge.classList.add('is-below-min');
+          rulerBadge.textContent = omHmFmtTpl(copy.cumBelowMin, { val: omHmShortTok(summary.intervalTotal) });
+        } else if (summary.ruler.status === 'above_max') {
+          rulerBadge.classList.add('is-above-max');
+          rulerBadge.textContent = omHmFmtTpl(copy.cumAboveMax, { val: omHmShortTok(summary.intervalTotal) });
+        } else {
+          rulerBadge.textContent = omHmShortTok(summary.intervalTotal);
+        }
+        rulerTop.appendChild(rulerLbl);
+        rulerTop.appendChild(rulerBadge);
+        rulerCard.appendChild(rulerTop);
+
+        const rulerWrap = doc.createElement('div');
+        rulerWrap.className = 'om-hm-cum-ruler-track-wrap';
+        const rulerTrack = doc.createElement('div');
+        rulerTrack.className = 'om-hm-cum-ruler-track';
+        if (summary.intervalTotal > 0 && summary.ruler.pct > 0) {
+          const fillBar = doc.createElement('div');
+          fillBar.style.cssText = `height:100%;width:${Math.min(100, Math.max(0, summary.ruler.pct)).toFixed(2)}%;border-radius:999px;background:var(--om-v-peak-grad);`;
+          rulerTrack.appendChild(fillBar);
+        }
+        rulerWrap.appendChild(rulerTrack);
+
+        (summary.ruler.ticks || []).forEach((tk, idx, arr) => {
+          const tickEl = doc.createElement('div');
+          tickEl.className = 'om-hm-cum-ruler-tick';
+          tickEl.style.left = `${tk.pct}%`;
+          if (idx === 0) tickEl.setAttribute('data-edge', 'start');
+          else if (idx === arr.length - 1) tickEl.setAttribute('data-edge', 'end');
+          if (idx === 1 || idx === 3) tickEl.setAttribute('data-mid', 'true');
+          const tickLbl = doc.createElement('span');
+          tickLbl.className = 'om-hm-cum-ruler-tick-lbl';
+          tickLbl.textContent = tk.label;
+          tickEl.appendChild(tickLbl);
+          rulerWrap.appendChild(tickEl);
+        });
+
+        const marker = doc.createElement('div');
+        marker.className = `om-hm-cum-ruler-marker${summary.ruler.status === 'below_min' ? ' is-below-min' : ''}${summary.ruler.status === 'above_max' ? ' is-above-max' : ''}${summary.ruler.status === 'zero' ? ' is-zero' : ''}`;
+        marker.style.left = `${summary.ruler.pct.toFixed(2)}%`;
+        marker.setAttribute('data-ruler-pct', summary.ruler.pct.toFixed(2));
+        marker.setAttribute('data-ruler-status', summary.ruler.status);
+        const tri = doc.createElement('div');
+        tri.className = 'om-hm-cum-ruler-tri';
+        marker.appendChild(tri);
+        rulerWrap.appendChild(marker);
+        rulerCard.appendChild(rulerWrap);
+        rootEl.appendChild(rulerCard);
+
+        // 5.3 空态或比例时间带
+        if (summary.intervalTotal <= 0) {
+          renderCumEmpty();
+        } else {
+          const stripSection = doc.createElement('div');
+          stripSection.className = 'om-hm-cum-strip-section';
+
+          const peakChipsRow = doc.createElement('div');
+          peakChipsRow.className = 'om-hm-cum-peak-chips';
+          summary.mergedPeakSpans.forEach(sp => {
+            const chip = doc.createElement('button');
+            chip.type = 'button';
+            chip.className = `om-hm-cum-peak-chip${st.cumLockedKey && sp.itemKeys.includes(st.cumLockedKey) ? ' is-active' : ''}`;
+            const rStr = sp.startDate === sp.endDate
+              ? omHmFormatShortDot(sp.startDate)
+              : `${omHmFormatShortDot(sp.startDate)}–${omHmFormatShortDot(sp.endDate)}`;
+            chip.textContent = omHmFmtTpl(copy.cumPeakSpan, {
+              range: rStr,
+              pct: sp.sharePct >= 10 ? sp.sharePct.toFixed(0) : sp.sharePct.toFixed(1)
+            });
+            chip.addEventListener('click', () => {
+              const firstKey = sp.itemKeys[0];
+              st.cumLockedKey = st.cumLockedKey === firstKey ? null : firstKey;
+              if (summary.grouping === 'weekly') st.cumExpandedWeekKey = st.cumLockedKey;
+              notifyNavState();
+              renderAll();
+            });
+            peakChipsRow.appendChild(chip);
+          });
+          const firstZeroSeg = summary.segments.find(s => s.isZero);
+          if (firstZeroSeg) {
+            const zChip = doc.createElement('button');
+            zChip.type = 'button';
+            zChip.className = `om-hm-cum-peak-chip${st.cumLockedKey === firstZeroSeg.key ? ' is-active' : ''}`;
+            zChip.textContent = `${omHmFormatShortDot(firstZeroSeg.startDate)} ${st.lang === 'en' ? 'Zero Day' : '零用量日'}`;
+            zChip.addEventListener('click', () => {
+              st.cumLockedKey = st.cumLockedKey === firstZeroSeg.key ? null : firstZeroSeg.key;
+              notifyNavState();
+              renderAll();
+            });
+            peakChipsRow.appendChild(zChip);
+          }
+          if (summary.grouping === 'weekly') {
+            const grpHint = doc.createElement('span');
+            grpHint.className = 'om-hm-cum-group-hint';
+            grpHint.textContent = omHmFmtTpl(copy.cumWeekGroupHint, { n: summary.segments.length });
+            peakChipsRow.appendChild(grpHint);
+          }
+          stripSection.appendChild(peakChipsRow);
+
+          const stripEl = doc.createElement('div');
+          stripEl.className = 'om-hm-cum-strip';
+          stripEl.setAttribute('data-om-hm-cum-strip', 'true');
+
+          const connSvg = createSvgNode('svg');
+          connSvg.setAttribute('class', 'om-hm-cum-connectors-svg');
+          connSvg.setAttribute('viewBox', '0 0 1000 18');
+          connSvg.setAttribute('preserveAspectRatio', 'none');
+
+          const axisRow = doc.createElement('div');
+          axisRow.className = 'om-hm-cum-axis-row';
+          axisRow.setAttribute('data-om-hm-cum-axis', 'true');
+
+          const segVarPalette = ['var(--om-v-lvl-1)', 'var(--om-v-lvl-2)', 'var(--om-v-lvl-3)', 'var(--om-v-lvl-4)'];
+          const segNodeMap = new Map();
+          const axisNodeMap = new Map();
+          const connNodeMap = new Map();
+
+          const syncCumActive = () => {
+            const focusKey = st.cumHoveredKey || st.cumLockedKey || null;
+            summary.segments.forEach(s => {
+              const se = segNodeMap.get(s.key);
+              const ae = axisNodeMap.get(s.key);
+              const le = connNodeMap.get(s.key);
+              const isAct = Boolean(focusKey && s.key === focusKey);
+              const isDim = Boolean(focusKey && s.key !== focusKey);
+              if (se) {
+                if (isAct) se.classList.add('is-active'); else se.classList.remove('is-active');
+                if (isDim) se.classList.add('is-dimmed'); else se.classList.remove('is-dimmed');
+              }
+              if (ae) {
+                if (isAct) ae.classList.add('is-active'); else ae.classList.remove('is-active');
+              }
+              if (le) {
+                le.setAttribute('class', isAct ? 'om-hm-cum-conn-line is-active' : 'om-hm-cum-conn-line');
+              }
+            });
+          };
+
+          let activeBarIdx = 0;
+          let lastShownLblPct = -999;
+          const totalSegs = summary.segments.length;
+
+          summary.segments.forEach((seg, sIdx) => {
+            const isAct = Boolean((st.cumHoveredKey || st.cumLockedKey) === seg.key);
+            const dateTitle = seg.startDate === seg.endDate
+              ? seg.startDate
+              : `${seg.startDate} – ${seg.endDate} (${seg.daysCount}d)`;
+            const deltaLbl = summary.grouping === 'weekly' ? copy.cumWeekSum : copy.cumDayDelta;
+
+            if (seg.tokens > 0 && seg.stripWidthPct > 0) {
+              const segBtn = doc.createElement('button');
+              segBtn.type = 'button';
+              segBtn.className = `om-hm-cum-seg${seg.isPeak ? ' is-peak' : ''}${isAct ? ' is-active' : ''}`;
+              segBtn.style.width = `${seg.stripWidthPct.toFixed(6)}%`;
+              segBtn.style.backgroundColor = seg.isPeak
+                ? 'var(--om-v-lvl-5)'
+                : segVarPalette[(seg.weekIdx * 2 + (activeBarIdx % 2)) % segVarPalette.length];
+              segBtn.setAttribute('data-om-hm-cum-seg', 'true');
+              segBtn.setAttribute('data-cum-key', seg.key);
+              segBtn.setAttribute('data-tokens', String(seg.tokens));
+              segBtn.setAttribute('data-width-pct', seg.stripWidthPct.toFixed(4));
+              segBtn.title = `${dateTitle} · ${deltaLbl}: +${omHmShortTok(seg.tokens)} (${seg.sharePct.toFixed(1)}%) · ${copy.cumTotalLbl}: ${omHmShortTok(seg.cumulativeTokens)}`;
+
+              if (!isNarrow && seg.stripWidthPct >= 10) {
+                const lbl = doc.createElement('span');
+                lbl.className = 'om-hm-cum-seg-lbl';
+                lbl.textContent = seg.isPeak
+                  ? `${omHmFormatShortDot(seg.startDate)} ${seg.sharePct.toFixed(0)}%`
+                  : omHmFormatShortDot(seg.startDate);
+                segBtn.appendChild(lbl);
+              }
+
+              const onEnter = () => {
+                st.cumHoveredKey = seg.key;
+                syncCumActive();
+                hoverBar.textContent = `${dateTitle} · +${omHmShortTok(seg.tokens)} (${seg.sharePct.toFixed(1)}%) · ${copy.cumTotalLbl} ${omHmShortTok(seg.cumulativeTokens)}`;
+              };
+              const onLeave = () => {
+                if (st.cumHoveredKey === seg.key) st.cumHoveredKey = null;
+                syncCumActive();
+                hoverBar.textContent = copy.hoverHintAll;
+              };
+              segBtn.addEventListener('mouseenter', onEnter);
+              segBtn.addEventListener('focus', onEnter);
+              segBtn.addEventListener('mouseleave', onLeave);
+              segBtn.addEventListener('blur', onLeave);
+              segBtn.addEventListener('click', () => {
+                st.cumLockedKey = st.cumLockedKey === seg.key ? null : seg.key;
+                st.cumExpandedWeekKey = st.cumLockedKey && summary.grouping === 'weekly' ? st.cumLockedKey : null;
+                notifyNavState();
+                renderAll();
+              });
+              stripEl.appendChild(segBtn);
+              segNodeMap.set(seg.key, segBtn);
+              activeBarIdx += 1;
+
+              const connLine = createSvgNode('line');
+              connLine.setAttribute('class', `om-hm-cum-conn-line${isAct ? ' is-active' : ''}`);
+              connLine.setAttribute('x1', (seg.stripCenterPct * 10).toFixed(2));
+              connLine.setAttribute('y1', '0');
+              connLine.setAttribute('x2', (seg.equidistantPct * 10).toFixed(2));
+              connLine.setAttribute('y2', '18');
+              connSvg.appendChild(connLine);
+              connNodeMap.set(seg.key, connLine);
             }
 
-            const onEnter = () => {
+            const slotBtn = doc.createElement('button');
+            slotBtn.type = 'button';
+            slotBtn.className = `om-hm-cum-axis-slot${seg.isZero ? ' is-zero' : ''}${isAct ? ' is-active' : ''}`;
+            slotBtn.style.left = `${seg.equidistantPct.toFixed(4)}%`;
+            slotBtn.setAttribute('data-cum-key', seg.key);
+            if (seg.isZero) slotBtn.setAttribute('data-zero', 'true');
+            slotBtn.title = `${seg.startDate}: ${seg.isZero ? '0 Tokens' : omHmShortTok(seg.tokens)}`;
+
+            if (seg.isZero) {
+              const zm = doc.createElement('span');
+              zm.className = 'om-hm-cum-axis-zero';
+              zm.textContent = '✕';
+              slotBtn.appendChild(zm);
+            } else {
+              const dot = doc.createElement('span');
+              dot.className = `om-hm-cum-axis-dot${seg.isPeak ? ' is-peak' : ''}`;
+              slotBtn.appendChild(dot);
+            }
+
+            const isFirst = sIdx === 0;
+            const isLast = sIdx === totalSegs - 1;
+            const canPlaceMid = !isFirst && !isLast && (seg.equidistantPct - lastShownLblPct >= 14) && (100 - seg.equidistantPct >= 11);
+            if (isFirst || isLast || (canPlaceMid && (seg.isZero || seg.isPeak))) {
+              const lbl = doc.createElement('span');
+              lbl.className = 'om-hm-cum-axis-lbl';
+              lbl.textContent = seg.isZero ? `${omHmFormatShortDot(seg.startDate)}(0)` : omHmFormatShortDot(seg.startDate);
+              slotBtn.appendChild(lbl);
+              lastShownLblPct = seg.equidistantPct;
+            }
+
+            const onAxisEnter = () => {
               st.cumHoveredKey = seg.key;
               syncCumActive();
-              hoverBar.textContent = `${dateTitle} · +${omHmShortTok(seg.tokens)} (${seg.sharePct.toFixed(1)}%) · ${copy.cumTotalLbl} ${omHmShortTok(seg.cumulativeTokens)}`;
+              hoverBar.textContent = `${dateTitle} · ${seg.isZero ? '0 Tokens' : `+${omHmShortTok(seg.tokens)} (${seg.sharePct.toFixed(1)}%)`}`;
             };
-            const onLeave = () => {
+            const onAxisLeave = () => {
               if (st.cumHoveredKey === seg.key) st.cumHoveredKey = null;
               syncCumActive();
               hoverBar.textContent = copy.hoverHintAll;
             };
-            segBtn.addEventListener('mouseenter', onEnter);
-            segBtn.addEventListener('focus', onEnter);
-            segBtn.addEventListener('mouseleave', onLeave);
-            segBtn.addEventListener('blur', onLeave);
-            segBtn.addEventListener('click', () => {
+            slotBtn.addEventListener('mouseenter', onAxisEnter);
+            slotBtn.addEventListener('focus', onAxisEnter);
+            slotBtn.addEventListener('mouseleave', onAxisLeave);
+            slotBtn.addEventListener('blur', onAxisLeave);
+            slotBtn.addEventListener('click', () => {
               st.cumLockedKey = st.cumLockedKey === seg.key ? null : seg.key;
               st.cumExpandedWeekKey = st.cumLockedKey && summary.grouping === 'weekly' ? st.cumLockedKey : null;
               notifyNavState();
               renderAll();
             });
-            stripEl.appendChild(segBtn);
-            segNodeMap.set(seg.key, segBtn);
-            activeBarIdx += 1;
-
-            const connLine = createSvgNode('line');
-            connLine.setAttribute('class', `om-hm-cum-conn-line${isAct ? ' is-active' : ''}`);
-            connLine.setAttribute('x1', (seg.stripCenterPct * 10).toFixed(2));
-            connLine.setAttribute('y1', '0');
-            connLine.setAttribute('x2', (seg.equidistantPct * 10).toFixed(2));
-            connLine.setAttribute('y2', '18');
-            connSvg.appendChild(connLine);
-            connNodeMap.set(seg.key, connLine);
-          }
-
-          const slotBtn = doc.createElement('button');
-          slotBtn.type = 'button';
-          slotBtn.className = `om-hm-cum-axis-slot${seg.isZero ? ' is-zero' : ''}${isAct ? ' is-active' : ''}`;
-          slotBtn.style.left = `${seg.equidistantPct.toFixed(4)}%`;
-          slotBtn.setAttribute('data-cum-key', seg.key);
-          if (seg.isZero) slotBtn.setAttribute('data-zero', 'true');
-          slotBtn.title = `${seg.startDate}: ${seg.isZero ? '0 Tokens' : omHmShortTok(seg.tokens)}`;
-
-          if (seg.isZero) {
-            const zm = doc.createElement('span');
-            zm.className = 'om-hm-cum-axis-zero';
-            zm.textContent = '✕';
-            slotBtn.appendChild(zm);
-          } else {
-            const dot = doc.createElement('span');
-            dot.className = `om-hm-cum-axis-dot${seg.isPeak ? ' is-peak' : ''}`;
-            slotBtn.appendChild(dot);
-          }
-
-          const isFirst = sIdx === 0;
-          const isLast = sIdx === totalSegs - 1;
-          const canPlaceMid = !isFirst && !isLast && (seg.equidistantPct - lastShownLblPct >= 14) && (100 - seg.equidistantPct >= 11);
-          if (isFirst || isLast || (canPlaceMid && (seg.isZero || seg.isPeak))) {
-            const lbl = doc.createElement('span');
-            lbl.className = 'om-hm-cum-axis-lbl';
-            lbl.textContent = seg.isZero ? `${omHmFormatShortDot(seg.startDate)}(0)` : omHmFormatShortDot(seg.startDate);
-            slotBtn.appendChild(lbl);
-            lastShownLblPct = seg.equidistantPct;
-          }
-
-          const onAxisEnter = () => {
-            st.cumHoveredKey = seg.key;
-            syncCumActive();
-            hoverBar.textContent = `${dateTitle} · ${seg.isZero ? '0 Tokens' : `+${omHmShortTok(seg.tokens)} (${seg.sharePct.toFixed(1)}%)`}`;
-          };
-          const onAxisLeave = () => {
-            if (st.cumHoveredKey === seg.key) st.cumHoveredKey = null;
-            syncCumActive();
-            hoverBar.textContent = copy.hoverHintAll;
-          };
-          slotBtn.addEventListener('mouseenter', onAxisEnter);
-          slotBtn.addEventListener('focus', onAxisEnter);
-          slotBtn.addEventListener('mouseleave', onAxisLeave);
-          slotBtn.addEventListener('blur', onAxisLeave);
-          slotBtn.addEventListener('click', () => {
-            st.cumLockedKey = st.cumLockedKey === seg.key ? null : seg.key;
-            st.cumExpandedWeekKey = st.cumLockedKey && summary.grouping === 'weekly' ? st.cumLockedKey : null;
-            notifyNavState();
-            renderAll();
+            axisRow.appendChild(slotBtn);
+            axisNodeMap.set(seg.key, slotBtn);
           });
-          axisRow.appendChild(slotBtn);
-          axisNodeMap.set(seg.key, slotBtn);
-        });
 
-        stripSection.appendChild(stripEl);
-        stripSection.appendChild(connSvg);
-        stripSection.appendChild(axisRow);
-        rootEl.appendChild(stripSection);
+          stripSection.appendChild(stripEl);
+          stripSection.appendChild(connSvg);
+          stripSection.appendChild(axisRow);
+          rootEl.appendChild(stripSection);
 
-        // 5.4 结论行
-        const concRow = doc.createElement('div');
-        concRow.className = `om-hm-cum-conclusion${summary.concentrationOmittedReason === 'insufficient_days' ? ' is-insufficient' : ''}`;
-        const concParts = [];
-        if (summary.concentration) {
-          concParts.push(omHmFmtTpl(copy.cumConcLine, {
-            start: omHmFormatShortDot(summary.concentration.startDate),
-            end: omHmFormatShortDot(summary.concentration.endDate),
-            n: summary.concentration.daysCount,
-            pct: summary.concentration.sharePct.toFixed(1)
-          }));
-        } else if (summary.concentrationOmittedReason === 'insufficient_days') {
-          concParts.push(copy.cumConcInsufficient);
-        }
-        if (summary.grouping === 'weekly' && summary.peakWeek) {
-          concParts.push(omHmFmtTpl(copy.cumPeakWeek, {
-            range: `${omHmFormatShortDot(summary.peakWeek.startDate)}–${omHmFormatShortDot(summary.peakWeek.endDate)}`,
-            val: omHmShortTok(summary.peakWeek.tokens),
-            pct: summary.peakWeek.sharePct.toFixed(1)
-          }));
-        } else if (summary.peakDay) {
-          concParts.push(omHmFmtTpl(copy.cumPeakDay, {
-            date: omHmFormatShortDot(summary.peakDay.date),
-            val: omHmShortTok(summary.peakDay.tokens),
-            pct: summary.peakDay.sharePct.toFixed(1)
-          }));
-        }
-        concRow.textContent = concParts.join(' · ');
-        rootEl.appendChild(concRow);
+          // 5.4 选中日明细栏（含「定位到今天」与「重置峰值」以及「定位到每天」）
+          const peakSeg = summary.segments.reduce((best, cur) => (cur.tokens > (best?.tokens || -1) ? cur : best), summary.segments[0]);
+          const todaySeg = summary.segments.find(s => s.endDate === win.todayKey || s.startDate === win.todayKey) || summary.segments[summary.segments.length - 1];
+          const displaySeg = (st.cumLockedKey && summary.segments.find(s => s.key === st.cumLockedKey)) || peakSeg || todaySeg;
 
-        // 5.5 锁定段检视条（含周展开与联动「定位到每天」）
-        const lockedSeg = st.cumLockedKey ? summary.segments.find(s => s.key === st.cumLockedKey) : null;
-        if (lockedSeg) {
-          const insp = doc.createElement('div');
-          insp.className = 'om-hm-cum-inspector';
-          insp.setAttribute('data-om-hm-cum-inspector', 'true');
+          if (displaySeg) {
+            const insp = doc.createElement('div');
+            insp.className = 'om-hm-cum-inspector';
+            insp.setAttribute('data-om-hm-cum-inspector', 'true');
 
-          const inspTop = doc.createElement('div');
-          inspTop.className = 'om-hm-cum-insp-top';
-          const metrics = doc.createElement('div');
-          metrics.className = 'om-hm-cum-insp-metrics';
-          const titleDate = lockedSeg.startDate === lockedSeg.endDate
-            ? lockedSeg.startDate
-            : `${lockedSeg.startDate} – ${lockedSeg.endDate}`;
-          const deltaLbl = summary.grouping === 'weekly' ? copy.cumWeekSum : copy.cumDayDelta;
-          for (const piece of [
-            { strong: titleDate },
-            { lbl: `${deltaLbl}: `, strong: `+${omHmShortTok(lockedSeg.tokens)}` },
-            { lbl: `${copy.cumShareLbl}: `, strong: `${lockedSeg.sharePct.toFixed(1)}%` },
-            { lbl: `${copy.cumTotalLbl}: `, strong: omHmShortTok(lockedSeg.cumulativeTokens) }
-          ]) {
-            const sp = doc.createElement('span');
-            if (piece.lbl) sp.appendChild(doc.createTextNode(piece.lbl));
-            const stEl = doc.createElement('strong');
-            stEl.textContent = piece.strong;
-            sp.appendChild(stEl);
-            metrics.appendChild(sp);
-          }
+            const inspTop = doc.createElement('div');
+            inspTop.className = 'om-hm-cum-insp-top';
+            const metrics = doc.createElement('div');
+            metrics.className = 'om-hm-cum-insp-metrics';
+            const titleDate = displaySeg.startDate === displaySeg.endDate
+              ? displaySeg.startDate
+              : `${displaySeg.startDate} – ${displaySeg.endDate}`;
+            const deltaLbl = summary.grouping === 'weekly' ? copy.cumWeekSum : copy.cumDayDelta;
+            for (const piece of [
+              { strong: titleDate },
+              { lbl: `${deltaLbl}: `, strong: `+${omHmShortTok(displaySeg.tokens)}` },
+              { lbl: `${copy.cumShareLbl}: `, strong: `${displaySeg.sharePct.toFixed(1)}%` },
+              { lbl: `${copy.cumTotalLbl}: `, strong: omHmShortTok(displaySeg.cumulativeTokens) }
+            ]) {
+              const sp = doc.createElement('span');
+              if (piece.lbl) {
+                const lEl = doc.createElement('span');
+                lEl.textContent = piece.lbl;
+                sp.appendChild(lEl);
+              }
+              const stEl = doc.createElement('strong');
+              stEl.textContent = piece.strong;
+              sp.appendChild(stEl);
+              metrics.appendChild(sp);
+            }
 
-          const actions = doc.createElement('div');
-          actions.className = 'om-hm-cum-insp-actions';
-          if (summary.grouping === 'weekly' && lockedSeg.days.length > 0) {
-            const isExp = st.cumExpandedWeekKey === lockedSeg.key;
-            const expBtn = doc.createElement('button');
-            expBtn.type = 'button';
-            expBtn.className = 'om-hm-btn';
-            expBtn.textContent = isExp ? copy.cumCollapseDays : omHmFmtTpl(copy.cumExpandDays, { n: lockedSeg.days.length });
-            expBtn.addEventListener('click', () => {
-              st.cumExpandedWeekKey = isExp ? null : lockedSeg.key;
-              notifyNavState();
-              renderAll();
+            const actions = doc.createElement('div');
+            actions.className = 'om-hm-cum-insp-actions';
+            if (summary.grouping === 'weekly' && displaySeg.days.length > 0) {
+              const isExp = st.cumExpandedWeekKey === displaySeg.key;
+              const expBtn = doc.createElement('button');
+              expBtn.type = 'button';
+              expBtn.className = 'om-hm-btn';
+              expBtn.textContent = isExp ? copy.cumCollapseDays : omHmFmtTpl(copy.cumExpandDays, { n: displaySeg.days.length });
+              expBtn.addEventListener('click', () => {
+                st.cumLockedKey = displaySeg.key;
+                st.cumExpandedWeekKey = isExp ? null : displaySeg.key;
+                notifyNavState();
+                renderAll();
+              });
+              actions.appendChild(expBtn);
+            }
+
+            if (todaySeg) {
+              const todayBtn = doc.createElement('button');
+              todayBtn.type = 'button';
+              todayBtn.className = 'om-hm-btn';
+              todayBtn.setAttribute('data-om-v-cum-today', 'true');
+              todayBtn.textContent = st.lang === 'en' ? 'Jump to Today' : '定位到今天';
+              todayBtn.addEventListener('click', () => {
+                st.cumLockedKey = todaySeg.key;
+                notifyNavState();
+                renderAll();
+              });
+              actions.appendChild(todayBtn);
+            }
+            if (peakSeg) {
+              const peakBtn = doc.createElement('button');
+              peakBtn.type = 'button';
+              peakBtn.className = 'om-hm-btn';
+              peakBtn.setAttribute('data-om-v-cum-peak', 'true');
+              peakBtn.textContent = st.lang === 'en' ? 'Reset Peak' : '重置峰值';
+              peakBtn.addEventListener('click', () => {
+                st.cumLockedKey = peakSeg.key;
+                notifyNavState();
+                renderAll();
+              });
+              actions.appendChild(peakBtn);
+            }
+
+            const locBtn = doc.createElement('button');
+            locBtn.type = 'button';
+            locBtn.className = 'om-hm-btn';
+            locBtn.setAttribute('data-om-hm-cum-locate', 'true');
+            locBtn.textContent = copy.cumLocateDaily;
+            locBtn.addEventListener('click', () => {
+              const targetDay = displaySeg.days && displaySeg.days.length
+                ? displaySeg.days.slice().sort((a, b) => b.tokens - a.tokens)[0].date
+                : displaySeg.startDate;
+              locateDayInDaily(targetDay);
             });
-            actions.appendChild(expBtn);
+            actions.appendChild(locBtn);
+
+            inspTop.appendChild(metrics);
+            inspTop.appendChild(actions);
+            insp.appendChild(inspTop);
+
+            if (summary.grouping === 'weekly' && st.cumExpandedWeekKey === displaySeg.key && displaySeg.days.length > 0) {
+              const daysList = doc.createElement('div');
+              daysList.className = 'om-hm-cum-week-days';
+              displaySeg.days.forEach(dayObj => {
+                const dayBtn = doc.createElement('button');
+                dayBtn.type = 'button';
+                dayBtn.className = `om-hm-cum-day-btn${st.cumLinkedDailyDate === dayObj.date ? ' is-active' : ''}`;
+                dayBtn.setAttribute('data-day-date', dayObj.date);
+                const lD = doc.createElement('span');
+                lD.textContent = omHmFormatShortDot(dayObj.date);
+                const rD = doc.createElement('span');
+                rD.textContent = dayObj.tokens > 0
+                  ? `${omHmShortTok(dayObj.tokens)} (${dayObj.sharePct.toFixed(1)}%)`
+                  : copy.cumZeroDayBadge;
+                dayBtn.appendChild(lD);
+                dayBtn.appendChild(rD);
+                dayBtn.addEventListener('click', () => locateDayInDaily(dayObj.date));
+                daysList.appendChild(dayBtn);
+              });
+              insp.appendChild(daysList);
+            }
+            rootEl.appendChild(insp);
           }
-
-          const locBtn = doc.createElement('button');
-          locBtn.type = 'button';
-          locBtn.className = 'om-hm-btn';
-          locBtn.setAttribute('data-om-hm-cum-locate', 'true');
-          locBtn.textContent = copy.cumLocateDaily;
-          locBtn.addEventListener('click', () => {
-            const targetDay = lockedSeg.days && lockedSeg.days.length
-              ? lockedSeg.days.slice().sort((a, b) => b.tokens - a.tokens)[0].date
-              : lockedSeg.startDate;
-            locateDayInDaily(targetDay);
-          });
-          actions.appendChild(locBtn);
-
-          const clrBtn = doc.createElement('button');
-          clrBtn.type = 'button';
-          clrBtn.className = 'om-hm-btn';
-          clrBtn.textContent = copy.cumClearLock;
-          clrBtn.addEventListener('click', () => {
-            st.cumLockedKey = null;
-            st.cumExpandedWeekKey = null;
-            notifyNavState();
-            renderAll();
-          });
-          actions.appendChild(clrBtn);
-
-          inspTop.appendChild(metrics);
-          inspTop.appendChild(actions);
-          insp.appendChild(inspTop);
-
-          if (summary.grouping === 'weekly' && st.cumExpandedWeekKey === lockedSeg.key && lockedSeg.days.length > 0) {
-            const daysList = doc.createElement('div');
-            daysList.className = 'om-hm-cum-week-days';
-            lockedSeg.days.forEach(dayObj => {
-              const dayBtn = doc.createElement('button');
-              dayBtn.type = 'button';
-              dayBtn.className = `om-hm-cum-day-btn${st.cumLinkedDailyDate === dayObj.date ? ' is-active' : ''}`;
-              dayBtn.setAttribute('data-day-date', dayObj.date);
-              const lD = doc.createElement('span');
-              lD.textContent = omHmFormatShortDot(dayObj.date);
-              const rD = doc.createElement('span');
-              rD.textContent = dayObj.tokens > 0
-                ? `${omHmShortTok(dayObj.tokens)} (${dayObj.sharePct.toFixed(1)}%)`
-                : copy.cumZeroDayBadge;
-              dayBtn.appendChild(lD);
-              dayBtn.appendChild(rD);
-              dayBtn.addEventListener('click', () => locateDayInDaily(dayObj.date));
-              daysList.appendChild(dayBtn);
-            });
-            insp.appendChild(daysList);
-          }
-          rootEl.appendChild(insp);
         }
       }
 
@@ -8034,7 +10894,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
     frag.appendChild(stageEl);
 
-    // 3. 区间汇总栏（与 v0.9.3 updateSummaryBar 一致；累计视图隐藏重复的总量与费用）
+    // 3. 区间汇总栏（保持原有区间合计 / 预估费用 / 折合每天 / 活跃日均；cum_1 顶部已有总量/费用时避免重复）
     const sumStats = computeRangeStats(summaryDateKeys, norm);
     const sumBar = doc.createElement('div');
     sumBar.className = 'om-hm-summary-bar';
@@ -8056,7 +10916,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       it.appendChild(vEl);
       sumBar.appendChild(it);
     };
-    if (st.range !== 'all') {
+    if (st.range !== 'all' || activeSubviewId !== 'cum_1') {
       addSumItem(copy.summaryTotalPrefix, `${omHmShortTok(sumStats.totalTokens)} Tokens`, 'data-om-hm-sum-tokens');
       addSumItem(copy.summaryCostPrefix, omHmFormatUsd(sumStats.totalCostUSD), 'data-om-hm-sum-cost');
     }
@@ -8566,6 +11426,16 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     renderAll();
   }
 
+  function setSubview(periodKey, subviewId) {
+    if (st.disposed) return;
+    const list = OM_ACTIVITY_SUBVIEW_CATALOG[periodKey];
+    if (!list || !list.some(s => s.id === subviewId)) return;
+    st.subviews[periodKey] = subviewId;
+    omHmSaveActivitySubviews(st.subviews);
+    notifyNavState();
+    renderAll();
+  }
+
   function setLang(nextLang) {
     if (st.disposed) return;
     st.lang = omHmResolveLang(nextLang);
@@ -8644,6 +11514,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       monthAccentColor: monthAccentInfo.color,
       monthColorMode: monthAccentInfo.mode,
       cumLockedKey: st.cumLockedKey,
+      subviews: { ...st.subviews },
+      dailyMatrixMode: st.dailyMatrixMode,
+      cumSliceDim: st.cumSliceDim,
       heatPreset: getCurrentPresetName(),
       paletteOpen: st.paletteOpen,
       effectiveScale: effScale
@@ -8667,6 +11540,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
   const handle = {
     update,
     setRange,
+    setSubview,
     setLang,
     getSelectedDate,
     clearSelection,

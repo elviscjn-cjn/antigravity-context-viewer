@@ -1426,10 +1426,19 @@ test('17. 精简模式隐藏侧栏入口时绝不禁用或关闭「个人 Token 
     mainSrc.includes('insightsHostCtrl?.setProfileHomeEnabled?.(Boolean(profileHomeEnabled))'),
     'applyActiveModePresets 必须按用户的 profileHomeEnabled 总开关同步，不得被精简模式预设强行关闭个人主页'
   );
+  assert.ok(
+    mainSrc.includes('insightsHostCtrl.setProfileHomeEnabled?.(Boolean(profileHomeEnabled))'),
+    '主渲染循环 syncInsightsHost 必须同样按用户的 profileHomeEnabled 总开关同步，防止冷启动或定时 render() 把个人主页重新禁用'
+  );
   assert.equal(
-    mainSrc.includes('insightsHostCtrl?.setProfileHomeEnabled?.(showProfileHome)'),
+    /setProfileHomeEnabled\?\.\(\s*showProfileHome(?:Now)?\s*\)/.test(mainSrc),
     false,
-    '严禁再将精简模式侧栏显隐状态传给 setProfileHomeEnabled 导致个人 Token 用量主页打不开'
+    '严禁任何调用点将精简模式侧栏显隐状态 showProfileHome/showProfileHomeNow 传给 setProfileHomeEnabled 导致个人 Token 用量主页打不开'
+  );
+  assert.equal(
+    mainSrc.includes('if (showProfileHomeNow) insightsHostCtrl.syncMount('),
+    false,
+    '精简模式隐藏侧栏入口时仍须调用 syncMount 静默绑定宿主侧栏容器以正确计算个人主页避让区域'
   );
 
   const ivSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/insights-and-views.js'), 'utf8');

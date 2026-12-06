@@ -9193,6 +9193,8 @@
               dailyInsights: ledger.allDailyMap,
               dailyModelMap: ledger.dailyModelMap,
               modelMetaByKey: ledger.modelMetaByKey,
+              cacheOverview: cache,
+              summary: ledger.summary,
               firstUseDate: ledger.firstUseDate,
               todayStr: ledger.todayStr
             }, {
