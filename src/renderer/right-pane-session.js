@@ -547,9 +547,19 @@
     }
 
     // 决定首屏已用量与统计口径：严格区分宿主报告值与估算值
+    // 关键修复：刚刚完成 /compact 压缩且新的一轮 LLM 请求尚未发出时（latest.compacted === true 且 actual === null），
+    // activeEntry 仍是压缩前旧请求，此时必须优先采用 latest.postCompactEstimate 并诚实标注 estimated，避免压缩后仍卡在压缩前高位。
+    const isPostCompactPendingNextTurn = Boolean(
+      latest?.compacted
+      && toFiniteNonNegNumber(latest?.actual) === null
+      && toFiniteNonNegNumber(latest?.postCompactEstimate) !== null
+    );
     let usedTokens = null;
     let usedSource = 'unavailable';
-    if (activeEntry && activeEntry.record.usedTokens !== null && activeEntry.record.basis !== 'unavailable') {
+    if (isPostCompactPendingNextTurn) {
+      usedTokens = toFiniteNonNegNumber(latest.postCompactEstimate);
+      usedSource = 'estimated';
+    } else if (activeEntry && activeEntry.record.usedTokens !== null && activeEntry.record.basis !== 'unavailable') {
       usedTokens = activeEntry.record.usedTokens;
       usedSource = activeEntry.record.basis;
     } else if (toFiniteNonNegNumber(latest?.actual) !== null) {
@@ -605,6 +615,7 @@
       modelKey: activeEntry?.record?.modelKey || normalizeModelKey({ model: latest?.model }),
       usedTokens,
       usedSource,
+      isPostCompactEstimate: isPostCompactPendingNextTurn,
       limitTokens: effectiveLimit,
       limitSource,
       remainingTokens,
@@ -1250,13 +1261,17 @@
         'padding:6px 10px',
         'border-radius:8px',
         'border:1px solid rgba(128,128,128,0.28)',
-        'background:rgba(50,116,246,0.12)',
+        'background:rgba(50,116,246,0.14)',
         'color:inherit',
         'font-size:12px',
         'font-weight:500',
         'line-height:1.3',
-        'cursor:pointer'
+        'cursor:pointer',
+        'transition:transform 90ms cubic-bezier(0.2,0,0,1), background-color 110ms ease'
       ].join(';');
+      btn.addEventListener('pointerdown', () => { btn.style.transform = 'scale(0.97) translateY(0.5px)'; });
+      btn.addEventListener('pointerup', () => { btn.style.transform = ''; });
+      btn.addEventListener('pointerleave', () => { btn.style.transform = ''; });
       btn.addEventListener('click', (ev) => {
         ev.preventDefault();
         ev.stopPropagation();

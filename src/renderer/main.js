@@ -42736,9 +42736,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         font: inherit;
         font-size: 11.5px;
         cursor: pointer;
+        transition: transform 90ms cubic-bezier(0.2, 0, 0, 1), background-color 110ms ease;
       }
       #ag-compact-full-overlay-bar button:hover {
         background: rgba(255, 255, 255, 0.18);
+      }
+      #ag-compact-full-overlay-bar button:active {
+        transform: scale(0.94) translateY(0.5px);
       }
     `;
     document.head.appendChild(st);
@@ -42788,14 +42792,26 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const bar = document.createElement('div');
         bar.id = 'ag-compact-full-overlay-bar';
         bar.setAttribute('data-testid', 'ag-compact-full-overlay-bar');
+        const titleWrap = document.createElement('span');
+        titleWrap.style.cssText = 'display:inline-flex;align-items:center;gap:8px;min-width:0;';
+        const curTheme = (typeof resolveEffectiveTheme === 'function' ? resolveEffectiveTheme() : (document.documentElement?.style?.colorScheme === 'light' ? 'light' : 'dark'));
+        const logoUri = globalThis.__AGCompactRightPane?.getBrandLogoDataUri?.(curTheme) || '';
+        if (logoUri) {
+          const img = document.createElement('img');
+          img.src = logoUri;
+          img.alt = '';
+          img.style.cssText = 'width:18px;height:18px;border-radius:4px;flex-shrink:0;display:block;';
+          titleWrap.appendChild(img);
+        }
         const txt = document.createElement('span');
         txt.textContent = 'Context Meter 完整面板 · 精简模式保持运行';
+        titleWrap.appendChild(txt);
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.textContent = '✕ 关闭';
         btn.setAttribute('data-testid', 'ag-compact-full-overlay-close');
         btn.addEventListener('click', () => closeCompactFullPanelOverlay());
-        bar.appendChild(txt);
+        bar.appendChild(titleWrap);
         bar.appendChild(btn);
         document.body.appendChild(bar);
         compactFullOverlayCloseBar = bar;
@@ -42812,6 +42828,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     pluginsSubmenuBridgeCtrl = globalThis.__AGCompactRightPane.createPluginsSubmenuBridgeController({
       document,
       getLang: () => currentPanelLanguage,
+      getTheme: () => (typeof resolveEffectiveTheme === 'function' ? resolveEffectiveTheme() : (document.documentElement?.style?.colorScheme === 'light' ? 'light' : 'dark')),
       isFullPanelOpen: () => displayMode === 'full' || compactFullOverlayOpen,
       onToggleFullPanel: () => toggleCompactFullPanelOverlay()
     });

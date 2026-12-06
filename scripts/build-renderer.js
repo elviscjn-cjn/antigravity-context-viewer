@@ -137,7 +137,21 @@ function buildRenderer(options = {}) {
   const insightsAndViews = readOptionalRendererModule('insights-and-views.js');
   const turnBranch = readOptionalRendererModule('turn-branch.js');
   const rightPaneSession = readOptionalRendererModule('right-pane-session.js');
-  const compactRightPane = readOptionalRendererModule('compact-right-pane.js');
+  let compactRightPane = readOptionalRendererModule('compact-right-pane.js');
+  if (compactRightPane) {
+    const readLogoDataUri = (fileName) => {
+      const p1 = path.join(effSrcDir, 'assets', fileName);
+      const p2 = path.join(srcDir, 'assets', fileName);
+      const target = fs.existsSync(p1) ? p1 : (fs.existsSync(p2) ? p2 : null);
+      if (!target) return '';
+      return `data:image/png;base64,${fs.readFileSync(target).toString('base64')}`;
+    };
+    const darkLogoUri = readLogoDataUri('brand-logo-dark-48.png');
+    const lightLogoUri = readLogoDataUri('brand-logo-light-48.png');
+    compactRightPane = compactRightPane
+      .replace("/* @INSERT_BRAND_LOGO_DARK */ ''", () => JSON.stringify(darkLogoUri))
+      .replace("/* @INSERT_BRAND_LOGO_LIGHT */ ''", () => JSON.stringify(lightLogoUri));
+  }
   const ctxBreakdown = readOptionalRendererModule('ctx-breakdown.js');
   const planPageRedesign = readOptionalRendererModule('plan-page-redesign.js');
   const uiFeedback = readOptionalRendererModule('ui-feedback.js');

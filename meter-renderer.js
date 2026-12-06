@@ -178760,9 +178760,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     }
 
     // 决定首屏已用量与统计口径：严格区分宿主报告值与估算值
+    // 关键修复：刚刚完成 /compact 压缩且新的一轮 LLM 请求尚未发出时（latest.compacted === true 且 actual === null），
+    // activeEntry 仍是压缩前旧请求，此时必须优先采用 latest.postCompactEstimate 并诚实标注 estimated，避免压缩后仍卡在压缩前高位。
+    const isPostCompactPendingNextTurn = Boolean(
+      latest?.compacted
+      && toFiniteNonNegNumber(latest?.actual) === null
+      && toFiniteNonNegNumber(latest?.postCompactEstimate) !== null
+    );
     let usedTokens = null;
     let usedSource = 'unavailable';
-    if (activeEntry && activeEntry.record.usedTokens !== null && activeEntry.record.basis !== 'unavailable') {
+    if (isPostCompactPendingNextTurn) {
+      usedTokens = toFiniteNonNegNumber(latest.postCompactEstimate);
+      usedSource = 'estimated';
+    } else if (activeEntry && activeEntry.record.usedTokens !== null && activeEntry.record.basis !== 'unavailable') {
       usedTokens = activeEntry.record.usedTokens;
       usedSource = activeEntry.record.basis;
     } else if (toFiniteNonNegNumber(latest?.actual) !== null) {
@@ -178818,6 +178828,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       modelKey: activeEntry?.record?.modelKey || normalizeModelKey({ model: latest?.model }),
       usedTokens,
       usedSource,
+      isPostCompactEstimate: isPostCompactPendingNextTurn,
       limitTokens: effectiveLimit,
       limitSource,
       remainingTokens,
@@ -179463,13 +179474,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         'padding:6px 10px',
         'border-radius:8px',
         'border:1px solid rgba(128,128,128,0.28)',
-        'background:rgba(50,116,246,0.12)',
+        'background:rgba(50,116,246,0.14)',
         'color:inherit',
         'font-size:12px',
         'font-weight:500',
         'line-height:1.3',
-        'cursor:pointer'
+        'cursor:pointer',
+        'transition:transform 90ms cubic-bezier(0.2,0,0,1), background-color 110ms ease'
       ].join(';');
+      btn.addEventListener('pointerdown', () => { btn.style.transform = 'scale(0.97) translateY(0.5px)'; });
+      btn.addEventListener('pointerup', () => { btn.style.transform = ''; });
+      btn.addEventListener('pointerleave', () => { btn.style.transform = ''; });
       btn.addEventListener('click', (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
@@ -179592,6 +179607,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   const COMPACTION_OBS_STORAGE_KEY = 'ag_compact_line_observations_v1';
   const MAX_OBS_PER_BUCKET = 5;
   const MAX_OBS_BUCKETS = 48;
+
+  // 官方深/浅双主题品牌 Logo（构建时由 build-renderer.js 自动内联 48x48 PNG Data URI）
+  const BRAND_LOGO_DATA_URIS = Object.freeze({
+    dark: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAABIqSURBVGhD3Zh5jJzlfcfTP8D2er3XHO99zzvXzszO7szuzu7M7Oy9XoONDYvXWXM7xmDAwQYfgAgxxTbgCxKOJE0gibHNHQqkaRC0JSQ0R5OippVSVTlUNVVQ0zZR0qpSFT7V84738O5CUuW/PNJXM5qRZj6f5/k91/uhD/2ht/feey908OB9F23fvuOOLVuueGh6+sOPzGbz5t8tU5s//Mhll295dLlMbZ5+ZDabg2x5aNu27XccPHjwIvHfi3l+5/bWW2+ZMzNXnSyXB36ayXQQiyVxHB/bji0TD8taFDsWxFwmRhDvXFwMy8UwRRwMwwl+M5lsp7e376fT01tPvPnmm8Zivg9sBw4c2Fqp1N513QSKYqCqJppmvU/EdyZqEKse3Q6iiBg2chAH2RSx6wk+s5ANE1k3kTWjHlVHkjWiUYVwRMY0HUql8s9uv33fzGLOZdvOnTffls8XA3ABaBg2ur40mm6hLxQRnxk2quEEUUwXxXJRbA/FiSG7Iv65VxHxufjeQbFsFNNCMUwUXYjogYisaEQllXBYor09x/XX37hnMe95bd++O7Z0dBQC+PcDn4WfB5+FnwV3kFUNSZaQVAVF11B0HcUyUTwXNR5HSSSCiPeqH0P1PFTHQbVEB9QlFM1AOSchySqhUJR0OsuePXunF3MH7ZVXXtf6+qr/LuAXA8/HCnJeCc3Cix5XNWRVwegZx5vej7/zIfxdD+FuuxNr45Xog2OohQJqOonqe6gxB8130X0PTSTmojk2mmmiBhJiJLQFEhLFYu/PX3vtNXUx/4emp2dOum48gHo/8A+Cl2UZLV0kecsTdDz+T+Sffpfsc/9C+ws/IvXSP5J48bvEzryO8+kzmA+ewNh/O9q2regbxjDKBcx0HMs0MGwT3bXRrFkJDUXRkGU1mBeC4bLLpo6fB//jH/+4pbu79K6YrEtLZ/GkXQZeUdA7a2Qf+Cb5M/9G5vHvEtt1EuvSGzA3bcO6/gD2wYexP3UK6/kvYbz2Ktqbr6K8+Tzya08SffEE0c/diXTnVoxqHlPXMBwLPZDQ6yOrqIGEmA/5fOFnP/zhD5vnBA4cOLA2lcoGq83i3q+PyGL4ukBQ87qF6rfTft8bdJz5VxL3PIOa7iaypplIYxPRxpZ6WiUkw0POF5En1yJvvxLp3luJfO4eQq8+QMu3ThJ65wTGV+8itmMcy9QxxWhYBmowCkJAIRKR8Lw4e/bsm5gTuPzy6f1iyTy/fOqwS+DP9f7sSiPJMt5V95B7+qckjnwJSXOINDQQbm4k0tpKNBxFiqpIUR0prCK1SEiNIaSGNqSmCJJsEE0liYz3YzxwFdmv30nv2/vpvGUMS1exHAPd0FFVIaEQjcoB08aNl+6dE1i3bv1xsXnMCywDHeTcfmCIZa++4ijxdlLHvkr6zPfRqhcTWbkSLVbCH9qD3XUZmltAkgwirS11qZYmoqFo8FmQiIbUqiA1RIg2RIlvrTHxxk1semMHnReLclIxbR1NV1FUJZhrqmowNjZ5dE5gcvLik0LgfSfrOXixSSmahaxZSIZDVNNRKxMkTn0H9+RzRCSDttWryMycpXoC+g7+ip79P6Fr59tktp4lMXkvbukaNLdINCIH4HJDBGl1FKlZRgpptF0YoX/XMNu/sY3phyeJuTqOo2OaGqoqykgI6IyOjp+YE5iYmDyxUGA5eFkWE0nUpYfjJ3GS7TieR+KKG+n4838gefBhTEnDVDVSlWvo3/UW1QM/YPDenzNy//8wcvQ3DB2Dyv3Qvf+f0YwuwqUMoVuniEwNEy11Iskm4WYV03O44dlNHHj5EnprPo6lYVsauqaiiNVO0xkZGTs2JzA+PnFCnF+WglvBxBbwiUSavnKN6vAEldF1VCbWB6leexMDdx2mfM0N9A2tpW/4IkrlKj19Zfpq66hOXk1t4y5ql+5m5IpDrNv7GkN7v40STtBy6Apa3jlJy18dovUvDwUyUqNEW7PGdUdqPPTGRayfTuOaKq6jYYgyUiR0VWNkaGReYHR07fHlBEStiY2t2F2iNrSWjmIFP9dDLF8iVigT6xnAG1+Pu24TTv8QTr4PJ9eDle7CjOcw3WRwONM1I/hTXREgHt3dfRQyXUh9Bdr2TdN2cgetzx4gfN1FSE0SzWs0PnJXD1/8ixFmrkoSs1V8V8UyVFRFQtM0hoaG5gWGh0ePm+ZCAXOu54vFEtXqGJmOXkYmNjC+4TJGL7mc0U3TjE7NMHLt9Qxvu4Hhy2cY3jDF0MWbGFy7gcGxixkcmWRweC2DQxPUauMM1MaoVIdxvRQdnT0Us93B5BW1L1kuUlgc4gza2nTuur/IS1/pY+Zyj6SnkPAUHFNBUyV0TaNWq80LDA2NHasL1E+WszUvjrQDA2Ok2gtk8yUmN0yx7tItrJ3awuTmGSZnrmLttR9h7dXXsXZ6hompLYxvvJyx9Zcyvu4SxtauZ3xiPWNjFzE6ui7IyMgksVg7uu5RKJRIpXKEQ0oAL0UNwmEd07L47Oe6ePXZDi4ZNcklFNIxBdeS0dVoIDA4MDC/CtVqQ8dM050/GqsmiqJTKlXp6iqTznSTyhRxEjnMdB4rV8DOF7F6+7Bqg5jlKma+gJHJoyWzaLEUupNAM2Nohoequqiqg6LYQQwjhmnGEEeXYrEXWbaIin1CMmhu0Sl0Obz+fJaXPxNntFejkFZp92U8S8IIBFQqlf55gYGBwaOzAnV4I7iU9PcPkcl0k84USWa68NKdRNwEET9JNJkmku8k3NtDOJ8n7CcJuT6thkurYtIa1WkJqbS0KjS3SDQ3R4MIEcvyAwFDd8SxAMeJExH7gWTQ0KizadLhB1/2ee6ISaVDpSejkPElYlb0nIBCpdz34JxApTJwVFwcBHy99nU8L0GpVCPdXiDZ3omXzJHK97Jzz1723XOQ2+/5OLfddx+33X+Y2+69l9vu/hh77rqbPQfuYve+O9h9235279nP7t37uPXWvWLr56abPkoy2YGiWHMC7eksnpecE1i52mD/dRb/8RWDz96m0NsuB8nEJGJmpC6gKpT7FgiUy5UHxWoxL6AFAr29A6TSXSRSHchmjCe/eJrft73yyp8RDqvououh26ST6WC0I5F6CTU2G3zxTo3/fTnMkauj9KTlIBkvimdE0JUomqrQ19v9wHkjMC9gBAKxWIJS7wDJVJ646DXT46uvvb6Y5//dvve9d4J61zUHQ7doT6WCE7AYgXCkvmx/72SI9842suviCL1pmWJSJu1IuHoETY6iKUKgd34EqtXasbqAuP8uECgJgQ7iqRx2LM3A6CRPnDrN0y98ibMvvMjZP32Jsy+J9y9w5rnnOf3Mc5w++wxPnXmap06f5dRsnjrL6TNP8/kvnGJ4ZCKANQ0HQzPIptOYZl2guc2kkNL47yca+c/HmpkqS5TSEp2+TNKWsLUIqhRBVVT6S+dP4hMLBSRJw/eTwRxIJDvwkzkS2QJ2qoOoHUOOJ1GzWfTeLvRiHrU9jRKPIzsuUdMjpFu0KTotYZnmiERTRGJNKEpjc4iwomM5MUzDwtR0OtqFgBMIrGwy2VxV4FQLf//xKIM5id6URM6T8c0ophpFOSdQ6a/M7wODg0MnxTDO7ryzAn19NeKJHH6yg0Smm2T3KLlL7ia/+SidHz5G4eqTFK48QdeWo3ROP0jH+r2kuqskOos4/T0o116EfP0GpO3r67lqEq2QxXRdLMvG1jU6M2ks0yUc0bhgjcnHNinwBYkv71TpjEsU4jJpu14+uhxFjkZQZIVquTp/KxsaGnlIjICArwuo50ZgAD+ewxfzoL1A4dpnqR6FyhGoHF6UI1B9ALpmHiFZ6EJ6eCdN33yQ5q8doflrh4PXpm8dJXx8O1YihutYeIZGIduOZbmEwxoXNhmc2abBpy0+MaWRcqLkXJm4KWGp9fKRIlFkSaFarc6fRoeGhh8W9wCxeYksFIjFs/hJIVCkZ9e3qR6H8hEoH16aynHo3fEy2b4uQs/sp/FbR2l683CQ5jePsObbx2g7uxc34+O7NnFTpzfXjm15tImjdMTg72634ajPzYM6cUsiZUm4muj9CHI0Wr8gSQqVysDJOYHBweFPLCcgltGYn8FP5EikusgNXktp5xv073o7SPmjb1PZ/TaVPd+gsuevKd/4ZfpGpij1dJHdOo726I0oj+1EenQn0cd2Ev3kDTiXVUkmHNIxm3Zbo5xvx7E9/mi1yoYuk98cTvDzfWkGUkrQ854ewVTmez8S3PBkKpXqQwsERj65UCAanRWo4sXaicczpNNddGSL5HNlerpH6esbp9Q3TmVglJHRIUaHBxipFKn1d1Htz1PrTjNQTNHTkyLfnSRTSJDNxsimHHIph7xvkndVap3thFQXRVL5/i0JOJTnyY3x4MwTMyJzpRP0fiRKOBQJrpXlcvUTcwK12tCj4iKzUEAsoz09FTwvTTyeJpvO0teZZ9emDHdvzfCxK3Lcc2WWmckCQ+VeJgaKbK/2c6Q6xJHqANdXOpno8xnpiVEpePTmXbqzDsW0RTFhUvR1Cp5Gf0eaajbGd3fE4d4ufrQjT6erBCuOgNcC+EgdPhwh1FYX6O+vfHJOYGBg8LFZAXGMEM9fhEB3dzkQSMSTpBIpnrxZgadXwqmVvHdqJZxewc8eX8OW8SRX9HTz7sAM1K6F2nW8W5thR2+GsaLNaMFmqNNksMOgljWothtUUgZ9vsZAPsUTmzNwsMhPru9iNCkeJ4YW9HwdPiLgQxHa2iJEIoHAI3MClcrA40IguDaee7AqHl10d/fjuSnifpJ0Is53DrXAiyvhqYZ6TjfAsyvYudHk5q5+GPwIDF5Xz9B29haK9OcsBnIm1VwdvpbRqbXr1NIGZV9jvJDmkfVZnt2YotORCUdDczW/EF6UTiAQqguUSv2Pzgn09w98SlxkZgXEJBb7QiDgpfG9BAk/ztXjBl+/t4W/OdzMdw4187f3N/PZnRLVTp9aNskT3WO8U74syJPdIwylfXqSNoWESSFhUEzodMd1euIaPb5G0dUY7MqSNGVCkTakaDhYbZRoBOncirMYvj4CEj09pcfmBEqlvs/MXdwXjEJnZ5FUKo9jx0nERHyyCY+erENvzqbQbpPy3eCzjniMrO9Risfpi/vkfYcu3yYXM8l4BlkRV6/H0chYCnnPpKM9RVPTmqDWxS4rJuvsahMORQPw2dKpv4YDgWKx+1NzAj09fX+ynIDjxIJbk2UlsO04niPW7xhxzyPuufieQ8y1cW0bz3aI2w5J2yHl2CQdk4St49savq0St1QSIqZG3FDxNZlCJo0iizvwGhRJCsAXl8xsz8/CzwoUCoXPzAkUCj1LRkCUkag1ca3M5YqBxOxNSlw/xfYvLkHiHCPKLTjb6CZWEANL17F0LYitq9iagq3JWIqErchkEwlcx2HlipWEQ2GiEelcr38wvEj9+WjX/Ah0d/ceEpNYQNdTFxCpr0hx0ukcvt+OZccDEcPw0A03ONfrunP+k2zNrD+J0PRzTyPqTyQMVcW1LFJx8RsmK1asZM2apqBH6+UyXzKzZVPPPHxrayhYRru6in88J1CpVLaI84iAnZeYFxAjIbZv8aee5+P7iWCZnU88WLXq8RckVo8r4uE6bvAbLS2tXHDBhaxevSYAX1jrHwQ/KyAet5dK5c1zAps2bdIdx/ul2MAWCywUaWkJ0di4htWrG5ekoWFxVtez+lwaVrNy1SouvHAFK1euoqmphXA4Skjkd4QXaWlpQ9fNX0xNTWlzAqIlEqnP1+8CC6HFq3giXE/9Mzn48ebmNpqbW4M0NYm0/JY0B68CQECKOl6uZBbX++LeF9K+H3/iPHjRent7U4Zh/9fCHl8I/7tFDsptaaR6nYdns7TX5yWWA6/Di6iq9utCoZBczB80z/Nu0bT6KCyFq2cp3PmQ54PWYevA86/L9fz7lc1CePHbjuPcvJj7vKZpxgNikiwnsRR6Hv586PPhzwdfCv/bel68F7+hqur9i3mXbdFodHckIv96YTmJ8li+RD645z8I/vwRWCpQT4TW1rZfhcPhWxdzfmBraGjINze3PtXaGv6lAFo8Gu9f88vJLC2n9xOalRE939TU/IumpqZTDQ0NHYv5/j8ttmLFimsaGhqONzQ0nmpsbDzb2Nh4pqHh903DmVWr6lnw/uyqVQ2nVq1adfyCC1ZcI/57McwfXPs/0EMsqyFNnpoAAAAASUVORK5CYII=",
+    light: "data:image/png;base64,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"
+  });
+
+  function getBrandLogoDataUri(theme = 'dark') {
+    const isLight = String(theme || '').toLowerCase() === 'light';
+    return isLight ? (BRAND_LOGO_DATA_URIS.light || BRAND_LOGO_DATA_URIS.dark || '') : (BRAND_LOGO_DATA_URIS.dark || BRAND_LOGO_DATA_URIS.light || '');
+  }
 
   // Claude 式中性炭灰底与语义配色（深/浅双主题可读）
   const COMPACT_PALETTE = Object.freeze({
@@ -180637,9 +180663,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     const latest = input.latest || null;
     const hostUsage = input.hostContextWindowUsage || null;
 
-    // 1. 分子/分母与口径统一取自 right-pane-session 同源结果
-    let usedTokens = toFiniteNonNeg(rpDetail?.usedTokens);
-    let usedSource = rpDetail?.usedSource || 'unavailable';
+    // 1. 分子/分母与口径统一取自 right-pane-session 同源结果；
+    //    若刚完成 /compact 压缩且尚未产生新一轮实报（actual === null 且 postCompactEstimate 存在），
+    //    强制采用压缩后估算值，确保右栏、顶栏、官方弹窗同步回落且消除过时高占用预警。
+    const isPostCompactEstimate = Boolean(
+      rpDetail?.isPostCompactEstimate
+      || (latest?.compacted && toFiniteNonNeg(latest?.actual) === null && toFiniteNonNeg(latest?.postCompactEstimate) !== null)
+    );
+    let usedTokens = isPostCompactEstimate
+      ? (toFiniteNonNeg(latest?.postCompactEstimate) ?? toFiniteNonNeg(rpDetail?.usedTokens))
+      : toFiniteNonNeg(rpDetail?.usedTokens);
+    let usedSource = isPostCompactEstimate ? 'estimated' : (rpDetail?.usedSource || 'unavailable');
     if (usedTokens === null) {
       if (toFiniteNonNeg(latest?.actual) !== null) {
         usedTokens = toFiniteNonNeg(latest.actual);
@@ -180690,7 +180724,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     let hasReliableToolSourceSplit = false;
     let breakdownSourceKind = 'unavailable';
 
-    const dbGroups = Array.isArray(input.dbContext?.groups) ? input.dbContext.groups : [];
+    const rawDbGroups = Array.isArray(input.dbContext?.groups) ? input.dbContext.groups : [];
+    const dbReportedTotal = toFiniteNonNeg(input.dbContext?.usedTokens) ?? rawDbGroups.reduce((s, g) => s + (toFiniteNonNeg(g?.tokens) ?? 0), 0);
+    // 压缩刚完成且新一轮请求尚未落库时，旧 dbContext 仍停留于压缩前高位（显著大于当前 postCompactEstimate），跳过旧库分段改走压缩后活跃估算
+    const dbContextIsStalePreCompact = Boolean(
+      isPostCompactEstimate
+      && usedTokens !== null
+      && dbReportedTotal > Math.max(usedTokens * 1.2, usedTokens + 15000)
+    );
+    const dbGroups = dbContextIsStalePreCompact ? [] : rawDbGroups;
     if (dbGroups.length > 0) {
       breakdownSourceKind = 'host_db';
       let sawMcpGroup = false;
@@ -181237,8 +181279,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     //    - 分类之和 < 实报总量 => 补充互斥的「未归因」残差行，避免莫名丢失占用
     //    - 分类之和 > 实报总量 => 条段按实报占比缩放以不突破总条长，行内保留原始估算值并标注来源「估算」
     const classifiedSum = rawRows.reduce((s, r) => s + r.rawTokens, 0);
-    const estimateExceedsReported = Boolean(usedSource === 'reported' && usedTokens !== null && classifiedSum > usedTokens);
-    const unaccountedTokens = (usedSource === 'reported' && usedTokens !== null && usedTokens > classifiedSum)
+    const estimateExceedsReported = Boolean(
+      (usedSource === 'reported' || isPostCompactEstimate)
+      && usedTokens !== null
+      && classifiedSum > usedTokens
+    );
+    const unaccountedTokens = ((usedSource === 'reported' || isPostCompactEstimate) && usedTokens !== null && usedTokens > classifiedSum)
       ? Math.round(usedTokens - classifiedSum)
       : 0;
 
@@ -181564,6 +181610,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   // =========================================================================
 
   const COMPACT_PANE_CSS = `
+    @keyframes ag-cp-spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    /* 精简模式下：通过纯 CSS flex order 将上下文面板置顶于概览最上方，原样保留并融合下方原生区块（子智能体/后台任务/已修改文件/上传内容/已使用技能） */
+    [data-ag-compact-overview="true"] {
+      display: flex !important;
+      flex-direction: column !important;
+    }
+    [data-ag-compact-overview="true"] > #${COMPACT_ROOT_ID} {
+      order: -10;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.085);
+      padding-bottom: 12px;
+      margin-bottom: 2px;
+    }
+    [data-ag-compact-overview="true"] > #${COMPACT_ROOT_ID}[data-theme="light"] {
+      border-bottom-color: rgba(24, 24, 27, 0.11);
+    }
+    [data-ag-compact-overview="true"] > :not(#${COMPACT_ROOT_ID}) {
+      order: 0;
+    }
     #${COMPACT_ROOT_ID} {
       --ag-cp-bg: transparent;
       --ag-cp-card-bg: #1e1e20;
@@ -182009,14 +182076,24 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     #${COMPACT_ROOT_ID} .ag-cp-inv-more {
       appearance: none;
       align-self: flex-start;
-      margin-top: 2px;
-      padding: 2px 0;
-      border: none;
-      background: transparent;
+      margin-top: 4px;
+      padding: 3px 9px;
+      border: 1px solid var(--ag-cp-line);
+      border-radius: 6px;
+      background: var(--ag-cp-hover);
       color: var(--ag-cp-accent);
       font: inherit;
       font-size: 11px;
+      font-weight: 500;
       cursor: pointer;
+      transition: transform 90ms cubic-bezier(0.2, 0, 0, 1), background-color 110ms ease, border-color 110ms ease;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-inv-more:hover {
+      border-color: color-mix(in srgb, var(--ag-cp-accent) 45%, transparent);
+      background: color-mix(in srgb, var(--ag-cp-accent) 14%, transparent);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-inv-more:active {
+      transform: scale(0.95) translateY(0.5px);
     }
     [data-ag-native-popover-compact="true"] {
       --ag-cp-hover: rgba(255, 255, 255, 0.06);
@@ -182360,24 +182437,73 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     #${COMPACT_ROOT_ID} .ag-cp-foot-status.is-bad { color: var(--ag-cp-bad); }
     #${COMPACT_ROOT_ID} .ag-cp-link-btn {
       appearance: none;
-      border: none;
-      background: transparent;
-      padding: 1px 3px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      height: 23px;
+      border: 1px solid var(--ag-cp-line);
+      background: var(--ag-cp-hover);
+      padding: 0 8px;
       margin: 0;
       font: inherit;
-      font-size: 11.5px;
-      color: var(--ag-cp-accent);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ag-cp-sub);
       cursor: pointer;
       white-space: nowrap;
-      border-radius: 4px;
+      border-radius: 6px;
+      outline: none;
+      transition: transform 90ms cubic-bezier(0.2, 0, 0, 1), background-color 110ms ease, border-color 110ms ease, color 110ms ease;
     }
-    #${COMPACT_ROOT_ID} .ag-cp-link-btn:hover {
-      text-decoration: underline;
+    #${COMPACT_ROOT_ID} .ag-cp-link-btn:hover:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-link-btn:focus-visible:not(:disabled) {
+      border-color: color-mix(in srgb, var(--ag-cp-accent) 48%, transparent);
+      background: color-mix(in srgb, var(--ag-cp-accent) 14%, transparent);
+      color: var(--ag-cp-text);
+      text-decoration: none;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-link-btn:active:not(:disabled) {
+      transform: scale(0.94) translateY(0.5px);
+      background: color-mix(in srgb, var(--ag-cp-accent) 22%, transparent);
     }
     #${COMPACT_ROOT_ID} .ag-cp-link-btn:disabled {
-      color: var(--ag-cp-faint);
+      opacity: 0.56;
+      color: var(--ag-cp-muted);
       cursor: not-allowed;
       text-decoration: none;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-refresh-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-link-btn.is-spinning .ag-cp-refresh-icon svg {
+      animation: ag-cp-spin 720ms linear infinite;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-link-btn.is-spin-once .ag-cp-refresh-icon svg {
+      animation: ag-cp-spin 520ms cubic-bezier(0.22, 0.8, 0.32, 1) 1;
+    }
+    /* 全精简面板所有交互按键统一物理按压触觉反馈 */
+    #${COMPACT_ROOT_ID} button:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-row.is-interactive {
+      transition: transform 90ms cubic-bezier(0.2, 0, 0, 1), background-color 110ms ease, border-color 110ms ease, color 110ms ease;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ctl-btn:active:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-pill:active:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-ac-trigger:active:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-ac-custom-ok:active:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-seg-tab:active:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-mode-btn:active:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-sec-toggle:active:not(:disabled) {
+      transform: scale(0.95) translateY(0.5px);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-opt:active:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-inv-toggle:active:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-len-toggle:active:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-row.is-interactive:active {
+      transform: scale(0.985);
     }
     #${COMPACT_ROOT_ID} .ag-cp-hdr-right {
       display: inline-flex;
@@ -182916,10 +183042,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-full {
       color: #338ced;
       font-size: 11.5px;
-      padding: 0 5px;
+      padding: 0 7px;
+      background: rgba(51, 140, 237, 0.12);
+      border: 1px solid rgba(51, 140, 237, 0.28);
     }
     #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-full {
       color: #2563eb;
+      background: rgba(37, 99, 235, 0.10);
+      border-color: rgba(37, 99, 235, 0.25);
+    }
+    #${COMPACT_TOPBAR_HOST_ID} button {
+      transition: transform 90ms cubic-bezier(0.2, 0, 0, 1), background-color 110ms ease;
+    }
+    #${COMPACT_TOPBAR_HOST_ID} button:active:not(:disabled) {
+      transform: scale(0.95) translateY(0.5px);
     }
   `;
 
@@ -182953,6 +183089,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       background: rgba(128, 128, 128, 0.16);
       color: var(--foreground, #ececee);
       border-color: rgba(255, 255, 255, 0.22);
+    }
+    #${OVERVIEW_MODE_TOGGLE_ID}:active {
+      transform: scale(0.94) translateY(0.5px);
     }
     #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"] {
       border-color: rgba(24, 24, 27, 0.14);
@@ -183275,13 +183414,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       removeDuplicateInstances(rootEl);
 
       if (needsAttach) {
+        if (mountedScrollEl && mountedScrollEl !== target.scrollContainer) {
+          try { mountedScrollEl.removeAttribute?.('data-ag-compact-overview'); } catch { }
+        }
         target.scrollContainer.appendChild(rootEl);
         mountedScrollEl = target.scrollContainer;
         mountedOverviewEl = target.overviewPanel;
+        try { mountedScrollEl.setAttribute?.('data-ag-compact-overview', 'true'); } catch { }
         attachScrollObserver(mountedScrollEl);
       } else {
         mountedScrollEl = target.scrollContainer;
         mountedOverviewEl = target.overviewPanel;
+        try { mountedScrollEl.setAttribute?.('data-ag-compact-overview', 'true'); } catch { }
         ensureTailOrder();
       }
 
@@ -184207,15 +184351,40 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       footLeft.appendChild(statusSpan);
       footLeft.appendChild(mk('span', '', '·'));
 
-      const refBtn = mk('button', 'ag-cp-link-btn',
-        qModel?.refreshing
-          ? copy.quotaRefreshing
-          : (qModel?.cooldownRemainSec > 0 ? `${copy.quotaCooldown} ${qModel.cooldownRemainSec}s` : copy.quotaRefresh)
-      );
+      const refBtnCls = `ag-cp-link-btn${qModel?.refreshing ? ' is-spinning' : ''}`;
+      const refBtn = mk('button', refBtnCls);
       refBtn.type = 'button';
       refBtn.setAttribute('data-testid', 'ag-compact-quota-refresh');
       refBtn.disabled = Boolean(qModel?.refreshing || qModel?.cooldownRemainSec > 0);
+      const refIconWrap = mk('span', 'ag-cp-refresh-icon');
+      if (typeof doc.createElementNS === 'function') {
+        const rSvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        rSvg.setAttribute('width', '12');
+        rSvg.setAttribute('height', '12');
+        rSvg.setAttribute('viewBox', '0 0 16 16');
+        rSvg.setAttribute('fill', 'none');
+        rSvg.setAttribute('aria-hidden', 'true');
+        const rp = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+        rp.setAttribute('d', 'M13.5 8a5.5 5.5 0 1 1-1.35-3.6M13.5 3.2v2.9h-2.9');
+        rp.setAttribute('stroke', 'currentColor');
+        rp.setAttribute('stroke-width', '1.6');
+        rp.setAttribute('stroke-linecap', 'round');
+        rp.setAttribute('stroke-linejoin', 'round');
+        rSvg.appendChild(rp);
+        refIconWrap.appendChild(rSvg);
+      } else {
+        refIconWrap.textContent = '↻';
+      }
+      refBtn.appendChild(refIconWrap);
+      refBtn.appendChild(mk('span', '',
+        qModel?.refreshing
+          ? copy.quotaRefreshing
+          : (qModel?.cooldownRemainSec > 0 ? `${copy.quotaCooldown} ${qModel.cooldownRemainSec}s` : copy.quotaRefresh)
+      ));
       refBtn.addEventListener('click', () => {
+        refBtn.classList.remove('is-spin-once');
+        void refBtn.offsetWidth;
+        refBtn.classList.add('is-spin-once');
         try { opts.onRefreshQuota?.(); } catch { }
       });
       footLeft.appendChild(refBtn);
@@ -184250,6 +184419,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       acMenuOpen = false;
       highlightedKey = null;
       lastRenderSig = '';
+      if (mountedScrollEl) {
+        try { mountedScrollEl.removeAttribute?.('data-ag-compact-overview'); } catch { }
+      }
       if (rootEl) {
         try { rootEl.remove(); } catch { }
       }
@@ -184935,8 +185107,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       }
 
       const frag = doc.createDocumentFragment();
-      // 精致 15x15 仪表盘图标（与 Swarm 图标等宽对齐）
-      if (typeof doc.createElementNS === 'function') {
+      const themeNow = typeof opts.getTheme === 'function' ? opts.getTheme() : (opts.theme || 'dark');
+      const logoUri = getBrandLogoDataUri(themeNow);
+      if (logoUri) {
+        const img = doc.createElement('img');
+        img.src = logoUri;
+        img.alt = '';
+        img.setAttribute('aria-hidden', 'true');
+        img.style.cssText = 'width:17px;height:17px;border-radius:4px;flex-shrink:0;object-fit:contain;display:block;';
+        frag.appendChild(img);
+      } else if (typeof doc.createElementNS === 'function') {
         const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('width', '15');
         svg.setAttribute('height', '15');
@@ -185031,6 +185211,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     COMPACTION_OBS_STORAGE_KEY,
     COMPACT_PALETTE,
     COMPACT_I18N,
+    BRAND_LOGO_DATA_URIS,
+    getBrandLogoDataUri,
     getCopy,
     formatTokensDisplay,
     formatAutoCompactThresholdTokens,
@@ -185696,9 +185878,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         font: inherit;
         font-size: 11.5px;
         cursor: pointer;
+        transition: transform 90ms cubic-bezier(0.2, 0, 0, 1), background-color 110ms ease;
       }
       #ag-compact-full-overlay-bar button:hover {
         background: rgba(255, 255, 255, 0.18);
+      }
+      #ag-compact-full-overlay-bar button:active {
+        transform: scale(0.94) translateY(0.5px);
       }
     `;
     document.head.appendChild(st);
@@ -185748,14 +185934,26 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         const bar = document.createElement('div');
         bar.id = 'ag-compact-full-overlay-bar';
         bar.setAttribute('data-testid', 'ag-compact-full-overlay-bar');
+        const titleWrap = document.createElement('span');
+        titleWrap.style.cssText = 'display:inline-flex;align-items:center;gap:8px;min-width:0;';
+        const curTheme = (typeof resolveEffectiveTheme === 'function' ? resolveEffectiveTheme() : (document.documentElement?.style?.colorScheme === 'light' ? 'light' : 'dark'));
+        const logoUri = globalThis.__AGCompactRightPane?.getBrandLogoDataUri?.(curTheme) || '';
+        if (logoUri) {
+          const img = document.createElement('img');
+          img.src = logoUri;
+          img.alt = '';
+          img.style.cssText = 'width:18px;height:18px;border-radius:4px;flex-shrink:0;display:block;';
+          titleWrap.appendChild(img);
+        }
         const txt = document.createElement('span');
         txt.textContent = 'Context Meter 完整面板 · 精简模式保持运行';
+        titleWrap.appendChild(txt);
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.textContent = '✕ 关闭';
         btn.setAttribute('data-testid', 'ag-compact-full-overlay-close');
         btn.addEventListener('click', () => closeCompactFullPanelOverlay());
-        bar.appendChild(txt);
+        bar.appendChild(titleWrap);
         bar.appendChild(btn);
         document.body.appendChild(bar);
         compactFullOverlayCloseBar = bar;
@@ -185772,6 +185970,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     pluginsSubmenuBridgeCtrl = globalThis.__AGCompactRightPane.createPluginsSubmenuBridgeController({
       document,
       getLang: () => currentPanelLanguage,
+      getTheme: () => (typeof resolveEffectiveTheme === 'function' ? resolveEffectiveTheme() : (document.documentElement?.style?.colorScheme === 'light' ? 'light' : 'dark')),
       isFullPanelOpen: () => displayMode === 'full' || compactFullOverlayOpen,
       onToggleFullPanel: () => toggleCompactFullPanelOverlay()
     });
@@ -203499,7 +203698,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: '2d2e960efb8cbad8',
+    buildId: '0cd683d47b217f58',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

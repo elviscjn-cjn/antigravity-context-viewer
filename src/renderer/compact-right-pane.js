@@ -38,6 +38,17 @@
   const MAX_OBS_PER_BUCKET = 5;
   const MAX_OBS_BUCKETS = 48;
 
+  // 官方深/浅双主题品牌 Logo（构建时由 build-renderer.js 自动内联 48x48 PNG Data URI）
+  const BRAND_LOGO_DATA_URIS = Object.freeze({
+    dark: /* @INSERT_BRAND_LOGO_DARK */ '',
+    light: /* @INSERT_BRAND_LOGO_LIGHT */ ''
+  });
+
+  function getBrandLogoDataUri(theme = 'dark') {
+    const isLight = String(theme || '').toLowerCase() === 'light';
+    return isLight ? (BRAND_LOGO_DATA_URIS.light || BRAND_LOGO_DATA_URIS.dark || '') : (BRAND_LOGO_DATA_URIS.dark || BRAND_LOGO_DATA_URIS.light || '');
+  }
+
   // Claude 式中性炭灰底与语义配色（深/浅双主题可读）
   const COMPACT_PALETTE = Object.freeze({
     dark: Object.freeze({
@@ -1082,9 +1093,17 @@
     const latest = input.latest || null;
     const hostUsage = input.hostContextWindowUsage || null;
 
-    // 1. 分子/分母与口径统一取自 right-pane-session 同源结果
-    let usedTokens = toFiniteNonNeg(rpDetail?.usedTokens);
-    let usedSource = rpDetail?.usedSource || 'unavailable';
+    // 1. 分子/分母与口径统一取自 right-pane-session 同源结果；
+    //    若刚完成 /compact 压缩且尚未产生新一轮实报（actual === null 且 postCompactEstimate 存在），
+    //    强制采用压缩后估算值，确保右栏、顶栏、官方弹窗同步回落且消除过时高占用预警。
+    const isPostCompactEstimate = Boolean(
+      rpDetail?.isPostCompactEstimate
+      || (latest?.compacted && toFiniteNonNeg(latest?.actual) === null && toFiniteNonNeg(latest?.postCompactEstimate) !== null)
+    );
+    let usedTokens = isPostCompactEstimate
+      ? (toFiniteNonNeg(latest?.postCompactEstimate) ?? toFiniteNonNeg(rpDetail?.usedTokens))
+      : toFiniteNonNeg(rpDetail?.usedTokens);
+    let usedSource = isPostCompactEstimate ? 'estimated' : (rpDetail?.usedSource || 'unavailable');
     if (usedTokens === null) {
       if (toFiniteNonNeg(latest?.actual) !== null) {
         usedTokens = toFiniteNonNeg(latest.actual);
@@ -1135,7 +1154,15 @@
     let hasReliableToolSourceSplit = false;
     let breakdownSourceKind = 'unavailable';
 
-    const dbGroups = Array.isArray(input.dbContext?.groups) ? input.dbContext.groups : [];
+    const rawDbGroups = Array.isArray(input.dbContext?.groups) ? input.dbContext.groups : [];
+    const dbReportedTotal = toFiniteNonNeg(input.dbContext?.usedTokens) ?? rawDbGroups.reduce((s, g) => s + (toFiniteNonNeg(g?.tokens) ?? 0), 0);
+    // 压缩刚完成且新一轮请求尚未落库时，旧 dbContext 仍停留于压缩前高位（显著大于当前 postCompactEstimate），跳过旧库分段改走压缩后活跃估算
+    const dbContextIsStalePreCompact = Boolean(
+      isPostCompactEstimate
+      && usedTokens !== null
+      && dbReportedTotal > Math.max(usedTokens * 1.2, usedTokens + 15000)
+    );
+    const dbGroups = dbContextIsStalePreCompact ? [] : rawDbGroups;
     if (dbGroups.length > 0) {
       breakdownSourceKind = 'host_db';
       let sawMcpGroup = false;
@@ -1682,8 +1709,12 @@
     //    - 分类之和 < 实报总量 => 补充互斥的「未归因」残差行，避免莫名丢失占用
     //    - 分类之和 > 实报总量 => 条段按实报占比缩放以不突破总条长，行内保留原始估算值并标注来源「估算」
     const classifiedSum = rawRows.reduce((s, r) => s + r.rawTokens, 0);
-    const estimateExceedsReported = Boolean(usedSource === 'reported' && usedTokens !== null && classifiedSum > usedTokens);
-    const unaccountedTokens = (usedSource === 'reported' && usedTokens !== null && usedTokens > classifiedSum)
+    const estimateExceedsReported = Boolean(
+      (usedSource === 'reported' || isPostCompactEstimate)
+      && usedTokens !== null
+      && classifiedSum > usedTokens
+    );
+    const unaccountedTokens = ((usedSource === 'reported' || isPostCompactEstimate) && usedTokens !== null && usedTokens > classifiedSum)
       ? Math.round(usedTokens - classifiedSum)
       : 0;
 
@@ -2009,6 +2040,27 @@
   // =========================================================================
 
   const COMPACT_PANE_CSS = `
+    @keyframes ag-cp-spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    /* 精简模式下：通过纯 CSS flex order 将上下文面板置顶于概览最上方，原样保留并融合下方原生区块（子智能体/后台任务/已修改文件/上传内容/已使用技能） */
+    [data-ag-compact-overview="true"] {
+      display: flex !important;
+      flex-direction: column !important;
+    }
+    [data-ag-compact-overview="true"] > #${COMPACT_ROOT_ID} {
+      order: -10;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.085);
+      padding-bottom: 12px;
+      margin-bottom: 2px;
+    }
+    [data-ag-compact-overview="true"] > #${COMPACT_ROOT_ID}[data-theme="light"] {
+      border-bottom-color: rgba(24, 24, 27, 0.11);
+    }
+    [data-ag-compact-overview="true"] > :not(#${COMPACT_ROOT_ID}) {
+      order: 0;
+    }
     #${COMPACT_ROOT_ID} {
       --ag-cp-bg: transparent;
       --ag-cp-card-bg: #1e1e20;
@@ -2454,14 +2506,24 @@
     #${COMPACT_ROOT_ID} .ag-cp-inv-more {
       appearance: none;
       align-self: flex-start;
-      margin-top: 2px;
-      padding: 2px 0;
-      border: none;
-      background: transparent;
+      margin-top: 4px;
+      padding: 3px 9px;
+      border: 1px solid var(--ag-cp-line);
+      border-radius: 6px;
+      background: var(--ag-cp-hover);
       color: var(--ag-cp-accent);
       font: inherit;
       font-size: 11px;
+      font-weight: 500;
       cursor: pointer;
+      transition: transform 90ms cubic-bezier(0.2, 0, 0, 1), background-color 110ms ease, border-color 110ms ease;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-inv-more:hover {
+      border-color: color-mix(in srgb, var(--ag-cp-accent) 45%, transparent);
+      background: color-mix(in srgb, var(--ag-cp-accent) 14%, transparent);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-inv-more:active {
+      transform: scale(0.95) translateY(0.5px);
     }
     [data-ag-native-popover-compact="true"] {
       --ag-cp-hover: rgba(255, 255, 255, 0.06);
@@ -2805,24 +2867,73 @@
     #${COMPACT_ROOT_ID} .ag-cp-foot-status.is-bad { color: var(--ag-cp-bad); }
     #${COMPACT_ROOT_ID} .ag-cp-link-btn {
       appearance: none;
-      border: none;
-      background: transparent;
-      padding: 1px 3px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      height: 23px;
+      border: 1px solid var(--ag-cp-line);
+      background: var(--ag-cp-hover);
+      padding: 0 8px;
       margin: 0;
       font: inherit;
-      font-size: 11.5px;
-      color: var(--ag-cp-accent);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ag-cp-sub);
       cursor: pointer;
       white-space: nowrap;
-      border-radius: 4px;
+      border-radius: 6px;
+      outline: none;
+      transition: transform 90ms cubic-bezier(0.2, 0, 0, 1), background-color 110ms ease, border-color 110ms ease, color 110ms ease;
     }
-    #${COMPACT_ROOT_ID} .ag-cp-link-btn:hover {
-      text-decoration: underline;
+    #${COMPACT_ROOT_ID} .ag-cp-link-btn:hover:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-link-btn:focus-visible:not(:disabled) {
+      border-color: color-mix(in srgb, var(--ag-cp-accent) 48%, transparent);
+      background: color-mix(in srgb, var(--ag-cp-accent) 14%, transparent);
+      color: var(--ag-cp-text);
+      text-decoration: none;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-link-btn:active:not(:disabled) {
+      transform: scale(0.94) translateY(0.5px);
+      background: color-mix(in srgb, var(--ag-cp-accent) 22%, transparent);
     }
     #${COMPACT_ROOT_ID} .ag-cp-link-btn:disabled {
-      color: var(--ag-cp-faint);
+      opacity: 0.56;
+      color: var(--ag-cp-muted);
       cursor: not-allowed;
       text-decoration: none;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-refresh-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-link-btn.is-spinning .ag-cp-refresh-icon svg {
+      animation: ag-cp-spin 720ms linear infinite;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-link-btn.is-spin-once .ag-cp-refresh-icon svg {
+      animation: ag-cp-spin 520ms cubic-bezier(0.22, 0.8, 0.32, 1) 1;
+    }
+    /* 全精简面板所有交互按键统一物理按压触觉反馈 */
+    #${COMPACT_ROOT_ID} button:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-row.is-interactive {
+      transition: transform 90ms cubic-bezier(0.2, 0, 0, 1), background-color 110ms ease, border-color 110ms ease, color 110ms ease;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ctl-btn:active:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-pill:active:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-ac-trigger:active:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-ac-custom-ok:active:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-seg-tab:active:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-mode-btn:active:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-sec-toggle:active:not(:disabled) {
+      transform: scale(0.95) translateY(0.5px);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-opt:active:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-inv-toggle:active:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-len-toggle:active:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-row.is-interactive:active {
+      transform: scale(0.985);
     }
     #${COMPACT_ROOT_ID} .ag-cp-hdr-right {
       display: inline-flex;
@@ -3361,10 +3472,20 @@
     #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-full {
       color: #338ced;
       font-size: 11.5px;
-      padding: 0 5px;
+      padding: 0 7px;
+      background: rgba(51, 140, 237, 0.12);
+      border: 1px solid rgba(51, 140, 237, 0.28);
     }
     #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-full {
       color: #2563eb;
+      background: rgba(37, 99, 235, 0.10);
+      border-color: rgba(37, 99, 235, 0.25);
+    }
+    #${COMPACT_TOPBAR_HOST_ID} button {
+      transition: transform 90ms cubic-bezier(0.2, 0, 0, 1), background-color 110ms ease;
+    }
+    #${COMPACT_TOPBAR_HOST_ID} button:active:not(:disabled) {
+      transform: scale(0.95) translateY(0.5px);
     }
   `;
 
@@ -3398,6 +3519,9 @@
       background: rgba(128, 128, 128, 0.16);
       color: var(--foreground, #ececee);
       border-color: rgba(255, 255, 255, 0.22);
+    }
+    #${OVERVIEW_MODE_TOGGLE_ID}:active {
+      transform: scale(0.94) translateY(0.5px);
     }
     #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"] {
       border-color: rgba(24, 24, 27, 0.14);
@@ -3720,13 +3844,18 @@
       removeDuplicateInstances(rootEl);
 
       if (needsAttach) {
+        if (mountedScrollEl && mountedScrollEl !== target.scrollContainer) {
+          try { mountedScrollEl.removeAttribute?.('data-ag-compact-overview'); } catch { }
+        }
         target.scrollContainer.appendChild(rootEl);
         mountedScrollEl = target.scrollContainer;
         mountedOverviewEl = target.overviewPanel;
+        try { mountedScrollEl.setAttribute?.('data-ag-compact-overview', 'true'); } catch { }
         attachScrollObserver(mountedScrollEl);
       } else {
         mountedScrollEl = target.scrollContainer;
         mountedOverviewEl = target.overviewPanel;
+        try { mountedScrollEl.setAttribute?.('data-ag-compact-overview', 'true'); } catch { }
         ensureTailOrder();
       }
 
@@ -4652,15 +4781,40 @@
       footLeft.appendChild(statusSpan);
       footLeft.appendChild(mk('span', '', '·'));
 
-      const refBtn = mk('button', 'ag-cp-link-btn',
-        qModel?.refreshing
-          ? copy.quotaRefreshing
-          : (qModel?.cooldownRemainSec > 0 ? `${copy.quotaCooldown} ${qModel.cooldownRemainSec}s` : copy.quotaRefresh)
-      );
+      const refBtnCls = `ag-cp-link-btn${qModel?.refreshing ? ' is-spinning' : ''}`;
+      const refBtn = mk('button', refBtnCls);
       refBtn.type = 'button';
       refBtn.setAttribute('data-testid', 'ag-compact-quota-refresh');
       refBtn.disabled = Boolean(qModel?.refreshing || qModel?.cooldownRemainSec > 0);
+      const refIconWrap = mk('span', 'ag-cp-refresh-icon');
+      if (typeof doc.createElementNS === 'function') {
+        const rSvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        rSvg.setAttribute('width', '12');
+        rSvg.setAttribute('height', '12');
+        rSvg.setAttribute('viewBox', '0 0 16 16');
+        rSvg.setAttribute('fill', 'none');
+        rSvg.setAttribute('aria-hidden', 'true');
+        const rp = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+        rp.setAttribute('d', 'M13.5 8a5.5 5.5 0 1 1-1.35-3.6M13.5 3.2v2.9h-2.9');
+        rp.setAttribute('stroke', 'currentColor');
+        rp.setAttribute('stroke-width', '1.6');
+        rp.setAttribute('stroke-linecap', 'round');
+        rp.setAttribute('stroke-linejoin', 'round');
+        rSvg.appendChild(rp);
+        refIconWrap.appendChild(rSvg);
+      } else {
+        refIconWrap.textContent = '↻';
+      }
+      refBtn.appendChild(refIconWrap);
+      refBtn.appendChild(mk('span', '',
+        qModel?.refreshing
+          ? copy.quotaRefreshing
+          : (qModel?.cooldownRemainSec > 0 ? `${copy.quotaCooldown} ${qModel.cooldownRemainSec}s` : copy.quotaRefresh)
+      ));
       refBtn.addEventListener('click', () => {
+        refBtn.classList.remove('is-spin-once');
+        void refBtn.offsetWidth;
+        refBtn.classList.add('is-spin-once');
         try { opts.onRefreshQuota?.(); } catch { }
       });
       footLeft.appendChild(refBtn);
@@ -4695,6 +4849,9 @@
       acMenuOpen = false;
       highlightedKey = null;
       lastRenderSig = '';
+      if (mountedScrollEl) {
+        try { mountedScrollEl.removeAttribute?.('data-ag-compact-overview'); } catch { }
+      }
       if (rootEl) {
         try { rootEl.remove(); } catch { }
       }
@@ -5380,8 +5537,16 @@
       }
 
       const frag = doc.createDocumentFragment();
-      // 精致 15x15 仪表盘图标（与 Swarm 图标等宽对齐）
-      if (typeof doc.createElementNS === 'function') {
+      const themeNow = typeof opts.getTheme === 'function' ? opts.getTheme() : (opts.theme || 'dark');
+      const logoUri = getBrandLogoDataUri(themeNow);
+      if (logoUri) {
+        const img = doc.createElement('img');
+        img.src = logoUri;
+        img.alt = '';
+        img.setAttribute('aria-hidden', 'true');
+        img.style.cssText = 'width:17px;height:17px;border-radius:4px;flex-shrink:0;object-fit:contain;display:block;';
+        frag.appendChild(img);
+      } else if (typeof doc.createElementNS === 'function') {
         const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('width', '15');
         svg.setAttribute('height', '15');
@@ -5476,6 +5641,8 @@
     COMPACTION_OBS_STORAGE_KEY,
     COMPACT_PALETTE,
     COMPACT_I18N,
+    BRAND_LOGO_DATA_URIS,
+    getBrandLogoDataUri,
     getCopy,
     formatTokensDisplay,
     formatAutoCompactThresholdTokens,

@@ -994,3 +994,69 @@ test('10. 官方分段精准拆出 MCP 工具/指令/记忆文件/延迟加载�
   assert.deepEqual(pBridge.getListenerStats(), { listenerCount: 0, timerCount: 0 });
   assert.equal(menu.querySelector('[data-testid="ag-plugins-submenu-context-meter"]'), null);
 });
+
+test('11. 压缩完成后上下文数值立即回落至 postCompactEstimate，概览置顶融合与刷新旋转按钮均生效', () => {
+  const { doc, MockMutationObserver } = createMockDom();
+  const prevMO = global.MutationObserver;
+  global.MutationObserver = MockMutationObserver;
+
+  try {
+    // 1) 压缩刚完成、新请求尚未发出：latest.actual === null, postCompactEstimate === 55000，
+    //    但 activeCall 仍是压缩前 300000、dbContext 仍是压缩前 300000
+    const rpDetail = rpMod.computeRightPaneSessionDetail({
+      sessionId: 'sess-post-compact',
+      latest: { compacted: true, actual: null, postCompactEstimate: 55000, budget: 512000, model: 'Gemini 4 Neon' },
+      calls: [{ callId: 'c-before', stepIndex: 80, contextWindowTokens: 300000, budget: 512000, timestamp: 1796570000000 }],
+      activeCall: { callId: 'c-before', stepIndex: 80, contextWindowTokens: 300000, budget: 512000, timestamp: 1796570000000 }
+    });
+    assert.equal(rpDetail.usedTokens, 55000);
+    assert.equal(rpDetail.usedSource, 'estimated');
+    assert.equal(rpDetail.isPostCompactEstimate, true);
+
+    const ctxModel = compactMod.buildCompactContextModel({
+      lang: 'zh-CN',
+      theme: 'dark',
+      rpDetail,
+      latest: { compacted: true, actual: null, postCompactEstimate: 55000, budget: 512000, model: 'Gemini 4 Neon' },
+      dbContext: {
+        usedTokens: 300000,
+        maxTokens: 512000,
+        groups: [{ label: 'Chat Messages', tokens: 300000, children: [] }]
+      },
+      breakdown: {
+        items: [
+          { key: 'messages', tokens: 40000, count: 4 },
+          { key: 'system', tokens: 15000, count: 1 }
+        ]
+      },
+      compactionLine: { tokens: 300000, source: 'observed', sampleCount: 1, pctOfWindow: 58.6 }
+    });
+    assert.equal(ctxModel.usedTokens, 55000);
+    assert.equal(ctxModel.usedSource, 'estimated');
+    assert.equal(ctxModel.forecast.isNearCompaction, false);
+    assert.equal(ctxModel.forecast.distanceToCompactionTokens, 245000);
+
+    // 2) 概览置顶标记与刷新旋转按钮类
+    const ov = doc.createElement('div');
+    ov.setAttribute('data-testid', 'overview-panel');
+    const sb = doc.createElement('div');
+    sb.className = 'flex flex-col overflow-y-auto w-full flex-grow min-h-0';
+    ov.appendChild(sb);
+    doc.body.appendChild(ov);
+
+    const ctrl = compactMod.createCompactRightPaneController({ document: doc });
+    const qRefreshing = compactMod.buildCompactQuotaModel({ lang: 'zh-CN', quotaView: null, refreshing: true });
+    ctrl.render(ctxModel, qRefreshing, { force: true });
+
+    assert.equal(sb.getAttribute('data-ag-compact-overview'), 'true');
+    const refBtn = doc.querySelector('[data-testid="ag-compact-quota-refresh"]');
+    assert.ok(refBtn && refBtn.classList.contains('is-spinning'));
+    assert.ok(refBtn.querySelector('.ag-cp-refresh-icon'));
+
+    ctrl.unmount();
+    assert.equal(sb.getAttribute('data-ag-compact-overview'), null);
+    ctrl.dispose();
+  } finally {
+    global.MutationObserver = prevMO;
+  }
+});
