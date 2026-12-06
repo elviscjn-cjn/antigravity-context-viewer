@@ -292,11 +292,16 @@
   let displayModeUserMutated = false;
   let compactRightPaneCtrl = null;
   let compactTopbarCtrl = null;
+  let overviewModeToggleCtrl = null;
   let compactLineStore = null;
   let compactReplayOverride = null;
   let lastCompactContextModel = null;
   let lastCompactQuotaModel = null;
   let compactObsPersistTimer = null;
+  let compactManualFeedback = null;
+  let compactManualFeedbackTimer = null;
+  let compactUnlockFeedback = null;
+  let compactUnlockAutoFetched = false;
   let sidebarStatusIconEnabled = (() => {
     try {
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_sidebar_status_icon_enabled') : null;
@@ -64880,11 +64885,26 @@ let activeCnyTimerId = null;
     if (check) check.checked = autoCompactEnabled;
     if (threshold) threshold.value = String(autoCompactThreshold);
     syncHostSettingsUi?.();
+    if (displayMode === 'compact') {
+      try { syncCompactRightPaneAndTopbar(); } catch { }
+    }
   }
 
   function setCompactControlStatus(key) {
     const status = el('compact-settings-status');
-    if (status) status.textContent = t(key);
+    const text = t(key);
+    if (status) status.textContent = text;
+    if (displayMode === 'compact' && key && key !== 'prefs.saved') {
+      const tone = /fail|invalid|unavailable|noModel/i.test(key) ? 'bad' : 'warn';
+      compactManualFeedback = { text, tone };
+      if (compactManualFeedbackTimer) clearTimeout(compactManualFeedbackTimer);
+      compactManualFeedbackTimer = setTimeout(() => {
+        compactManualFeedback = null;
+        compactManualFeedbackTimer = null;
+        if (displayMode === 'compact') try { syncCompactRightPaneAndTopbar(); } catch { }
+      }, 3600);
+      try { syncCompactRightPaneAndTopbar(); } catch { }
+    }
   }
 
   function revokeLocalAutoCompactDispatch(reason = 'disabled') {
@@ -69603,6 +69623,9 @@ let activeCnyTimerId = null;
       }
       if (typeof syncEnhanceInteractiveDisabledState === 'function') {
         syncEnhanceInteractiveDisabledState();
+      }
+      if (displayMode === 'compact') {
+        try { syncCompactRightPaneAndTopbar(); } catch { }
       }
     } catch {
       if (thisSeq !== unlockReqSeq) return;
@@ -179531,6 +179554,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   const COMPACT_STYLE_ID = 'ag-compact-right-pane-style';
   const COMPACT_TOPBAR_HOST_ID = 'ag-compact-topbar-strip-host';
   const COMPACT_TOPBAR_STYLE_ID = 'ag-compact-topbar-strip-style';
+  const OVERVIEW_MODE_TOGGLE_ID = 'ag-overview-mode-toggle-btn';
+  const OVERVIEW_MODE_TOGGLE_STYLE_ID = 'ag-overview-mode-toggle-style';
   const COMPACTION_OBS_STORAGE_KEY = 'ag_compact_line_observations_v1';
   const MAX_OBS_PER_BUCKET = 5;
   const MAX_OBS_BUCKETS = 48;
@@ -179654,7 +179679,31 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       turnCompactingText: '正在自动压缩上下文…',
       turnCompactedBadge: '已压缩',
       turnCompactedReleased: '释放 {val}',
-      turnCompactedHoverHint: '压缩后第一轮的缓存命中率通常会明显下降，这是正常现象。'
+      turnCompactedHoverHint: '压缩后第一轮的缓存命中率通常会明显下降，这是正常现象。',
+      overviewSwitchLabel: '精简',
+      overviewSwitchToCompactTip: '开启右侧概览精简模式',
+      overviewSwitchToFullTip: '当前为精简模式，点击切回完整模式',
+      autoCompactLabel: '自动压缩',
+      autoCompactOff: '关',
+      autoCompactMenuOff: '关闭自动压缩',
+      autoCompactCustomPlaceholder: '50-99',
+      autoCompactApply: '确定',
+      manualCompactBtn: '手动压缩',
+      manualCompactBusy: '压缩中…',
+      manualCompactTitle: '向当前会话发送官方 /compact 命令',
+      ctxLenTitle: '模型上下文长度',
+      ctxLenScopeModel: '当前模型',
+      ctxLenScopeUnified: '全局统一',
+      ctxLenPresetDefault: '默认',
+      ctxLenPresetModelMax: '模型上限',
+      ctxLenPresetModelMaxShort: '上限',
+      ctxLenPresetDynamic: '动态跟随',
+      ctxLenCustomPlaceholder: '自定义 (16K-2M)',
+      ctxLenSave: '保存',
+      ctxLenApplyUnlock: '保存并解锁',
+      ctxLenRestore: '还原底座',
+      ctxLenRestart: '重启生效',
+      ctxLenBusy: '处理中…'
     }),
     'zh-TW': Object.freeze({
       sectionContext: '上下文',
@@ -179732,7 +179781,31 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       turnCompactingText: '正在自動壓縮上下文…',
       turnCompactedBadge: '已壓縮',
       turnCompactedReleased: '釋放 {val}',
-      turnCompactedHoverHint: '壓縮後第一輪的快取命中率通常會明顯下降，這是正常現象。'
+      turnCompactedHoverHint: '壓縮後第一輪的快取命中率通常會明顯下降，這是正常現象。',
+      overviewSwitchLabel: '精簡',
+      overviewSwitchToCompactTip: '開啟右側概覽精簡模式',
+      overviewSwitchToFullTip: '目前為精簡模式，點擊切回完整模式',
+      autoCompactLabel: '自動壓縮',
+      autoCompactOff: '關',
+      autoCompactMenuOff: '關閉自動壓縮',
+      autoCompactCustomPlaceholder: '50-99',
+      autoCompactApply: '確定',
+      manualCompactBtn: '手動壓縮',
+      manualCompactBusy: '壓縮中…',
+      manualCompactTitle: '向目前工作階段發送官方 /compact 指令',
+      ctxLenTitle: '模型上下文長度',
+      ctxLenScopeModel: '目前模型',
+      ctxLenScopeUnified: '全域統一',
+      ctxLenPresetDefault: '預設',
+      ctxLenPresetModelMax: '模型上限',
+      ctxLenPresetModelMaxShort: '上限',
+      ctxLenPresetDynamic: '動態跟隨',
+      ctxLenCustomPlaceholder: '自訂 (16K-2M)',
+      ctxLenSave: '儲存',
+      ctxLenApplyUnlock: '儲存並解鎖',
+      ctxLenRestore: '還原底座',
+      ctxLenRestart: '重啟生效',
+      ctxLenBusy: '處理中…'
     }),
     en: Object.freeze({
       sectionContext: 'Context',
@@ -179810,7 +179883,31 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       turnCompactingText: 'Auto-compacting context…',
       turnCompactedBadge: 'Compacted',
       turnCompactedReleased: 'Freed {val}',
-      turnCompactedHoverHint: 'Cache hit rate typically drops on the first turn after compaction.'
+      turnCompactedHoverHint: 'Cache hit rate typically drops on the first turn after compaction.',
+      overviewSwitchLabel: 'Compact',
+      overviewSwitchToCompactTip: 'Switch to compact Overview mode',
+      overviewSwitchToFullTip: 'Compact mode active, click to restore full mode',
+      autoCompactLabel: 'Auto-compact',
+      autoCompactOff: 'Off',
+      autoCompactMenuOff: 'Disable auto-compact',
+      autoCompactCustomPlaceholder: '50-99',
+      autoCompactApply: 'Set',
+      manualCompactBtn: 'Compact',
+      manualCompactBusy: 'Compacting…',
+      manualCompactTitle: 'Send native /compact command to current session',
+      ctxLenTitle: 'Model context length',
+      ctxLenScopeModel: 'Current model',
+      ctxLenScopeUnified: 'Unified',
+      ctxLenPresetDefault: 'Default',
+      ctxLenPresetModelMax: 'Max',
+      ctxLenPresetModelMaxShort: 'Max',
+      ctxLenPresetDynamic: 'Dynamic',
+      ctxLenCustomPlaceholder: 'Custom (16K-2M)',
+      ctxLenSave: 'Save',
+      ctxLenApplyUnlock: 'Save & unlock',
+      ctxLenRestore: 'Restore',
+      ctxLenRestart: 'Restart',
+      ctxLenBusy: 'Working…'
     })
   });
 
@@ -181533,6 +181630,251 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       cursor: not-allowed;
       text-decoration: none;
     }
+    #${COMPACT_ROOT_ID} .ag-cp-ctl-wrap {
+      position: relative;
+      margin-top: 6px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ctl-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-height: 26px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ctl-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 24px;
+      padding: 0 8px;
+      border: 1px solid var(--ag-cp-line);
+      border-radius: 6px;
+      background: var(--ag-cp-row-hover);
+      color: var(--ag-cp-text);
+      font: inherit;
+      font-size: 11.5px;
+      line-height: 1;
+      cursor: pointer;
+      white-space: nowrap;
+      outline: none;
+      transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ctl-btn:hover:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-ctl-btn:focus-visible:not(:disabled) {
+      border-color: var(--ag-cp-accent);
+      background: var(--ag-cp-hl-bg);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ctl-btn.is-active {
+      border-color: var(--ag-cp-warn);
+      color: var(--ag-cp-warn);
+      background: var(--ag-cp-banner-warn-bg);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ctl-btn.is-primary {
+      border-color: var(--ag-cp-accent);
+      color: var(--ag-cp-accent);
+      background: var(--ag-cp-hl-bg);
+      font-weight: 600;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ctl-btn:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-menu {
+      position: absolute;
+      left: 0;
+      top: 28px;
+      z-index: 25;
+      width: min(244px, 100%);
+      padding: 6px;
+      border-radius: 9px;
+      border: 1px solid var(--ag-cp-menu-border);
+      background: var(--ag-cp-menu-bg);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-menu[hidden] {
+      display: none !important;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-off {
+      appearance: none;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 7px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--ag-cp-text);
+      font: inherit;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-off:hover,
+    #${COMPACT_ROOT_ID} .ag-cp-ac-off.is-selected {
+      background: var(--ag-cp-row-hover);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 4px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-pill {
+      appearance: none;
+      height: 23px;
+      padding: 0 5px;
+      border: 1px solid var(--ag-cp-line);
+      border-radius: 5px;
+      background: transparent;
+      color: var(--ag-cp-text);
+      font: inherit;
+      font-size: 11px;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      outline: none;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-pill:hover:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-pill:focus-visible:not(:disabled) {
+      border-color: var(--ag-cp-accent);
+      background: var(--ag-cp-row-hover);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-pill.is-selected {
+      border-color: var(--ag-cp-accent);
+      background: var(--ag-cp-hl-bg);
+      color: var(--ag-cp-accent);
+      font-weight: 600;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-pill:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-inline-form {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-input {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 23px;
+      padding: 0 6px;
+      border: 1px solid var(--ag-cp-line);
+      border-radius: 5px;
+      background: var(--ag-cp-track);
+      color: var(--ag-cp-text);
+      font: inherit;
+      font-size: 11px;
+      outline: none;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-input:focus {
+      border-color: var(--ag-cp-accent);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-inline-feedback {
+      margin-top: 4px;
+      font-size: 11px;
+      line-height: 1.35;
+      color: var(--ag-cp-muted);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-inline-feedback.is-warn { color: var(--ag-cp-warn); }
+    #${COMPACT_ROOT_ID} .ag-cp-inline-feedback.is-bad { color: var(--ag-cp-bad); }
+    #${COMPACT_ROOT_ID} .ag-cp-inline-feedback.is-ok { color: var(--ag-cp-ok); }
+    #${COMPACT_ROOT_ID} .ag-cp-len-toggle {
+      appearance: none;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 4px;
+      padding: 3px 4px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--ag-cp-muted);
+      font: inherit;
+      font-size: 11.5px;
+      cursor: pointer;
+      outline: none;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-len-toggle:hover,
+    #${COMPACT_ROOT_ID} .ag-cp-len-toggle:focus-visible {
+      background: var(--ag-cp-row-hover);
+      color: var(--ag-cp-text);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-len-badge {
+      font-size: 11px;
+      color: var(--ag-cp-text);
+      font-weight: 500;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 60%;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-len-badge.is-warn { color: var(--ag-cp-warn); }
+    #${COMPACT_ROOT_ID} .ag-cp-len-panel {
+      margin-top: 4px;
+      padding: 7px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--ag-cp-line);
+      background: var(--ag-cp-detail-bg);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-len-panel[hidden] {
+      display: none !important;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-len-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-seg-tabs {
+      display: inline-flex;
+      padding: 1px;
+      border-radius: 6px;
+      border: 1px solid var(--ag-cp-line);
+      background: var(--ag-cp-track);
+      gap: 2px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-seg-tab {
+      appearance: none;
+      border: none;
+      border-radius: 4px;
+      padding: 2px 6px;
+      background: transparent;
+      color: var(--ag-cp-muted);
+      font: inherit;
+      font-size: 10.5px;
+      cursor: pointer;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-seg-tab.is-active {
+      background: var(--ag-cp-hl-bg);
+      color: var(--ag-cp-accent);
+      font-weight: 600;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-len-status {
+      font-size: 10.5px;
+      color: var(--ag-cp-faint);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-len-status.is-warn { color: var(--ag-cp-warn); }
+    #${COMPACT_ROOT_ID} .ag-cp-len-status.is-ok { color: var(--ag-cp-ok); }
+    #${COMPACT_ROOT_ID} .ag-cp-len-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
     @media (prefers-reduced-motion: reduce) {
       #${COMPACT_ROOT_ID} .ag-cp-seg,
       #${COMPACT_ROOT_ID} .ag-cp-q-bar > span {
@@ -181617,6 +181959,72 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     }
   `;
 
+  const OVERVIEW_MODE_TOGGLE_CSS = `
+    #${OVERVIEW_MODE_TOGGLE_ID} {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 24px;
+      padding: 0 7px;
+      margin-right: 4px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--muted-foreground, #b4b4bd);
+      font-family: inherit, "Inter", "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 1;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      outline: none;
+      -webkit-app-region: no-drag;
+      user-select: none;
+      transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
+    }
+    #${OVERVIEW_MODE_TOGGLE_ID}:hover,
+    #${OVERVIEW_MODE_TOGGLE_ID}:focus-visible {
+      background: rgba(128, 128, 128, 0.16);
+      color: var(--foreground, #ececee);
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"] {
+      border-color: rgba(24, 24, 27, 0.14);
+      background: rgba(24, 24, 27, 0.035);
+      color: #52525b;
+    }
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:hover,
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:focus-visible {
+      background: rgba(24, 24, 27, 0.08);
+      color: #18181b;
+      border-color: rgba(24, 24, 27, 0.24);
+    }
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-active="true"] {
+      border-color: rgba(51, 140, 237, 0.45);
+      background: rgba(51, 140, 237, 0.14);
+      color: #60a5fa;
+      font-weight: 600;
+    }
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-active="true"] {
+      border-color: rgba(37, 99, 235, 0.42);
+      background: rgba(37, 99, 235, 0.10);
+      color: #2563eb;
+    }
+    #${OVERVIEW_MODE_TOGGLE_ID} .ag-omt-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 999px;
+      background: currentColor;
+      opacity: 0.6;
+      flex-shrink: 0;
+    }
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-active="true"] .ag-omt-dot {
+      opacity: 1;
+    }
+  `;
+
   // =========================================================================
   // 7. 精简模式右栏控制器（单例挂载、轻观察自愈、交互联动、监听器可审计归零）
   // =========================================================================
@@ -181629,6 +182037,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     let observer = null;
     let disposed = false;
     let menuOpen = false;
+    let acMenuOpen = false;
+    let ctxLenExpanded = false;
+    let ctxLenDraft = null;
     let quotaCollapsed = false;
     const expandedKeys = new Set();
     let highlightedKey = null;
@@ -181725,25 +182136,45 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     }
 
     function onDocPointerDown(ev) {
-      if (!menuOpen || !rootEl) return;
+      if ((!menuOpen && !acMenuOpen) || !rootEl) return;
       const target = ev?.target;
-      if (target && rootEl.contains(target) && target.closest?.('.ag-cp-hdr')) return;
-      menuOpen = false;
-      const menu = rootEl.querySelector?.('.ag-cp-menu');
-      const btn = rootEl.querySelector?.('.ag-cp-mode-btn');
-      if (menu) menu.hidden = true;
-      if (btn) btn.setAttribute('aria-expanded', 'false');
-    }
-
-    function onDocKeyDown(ev) {
-      if (ev?.key === 'Escape' && menuOpen && rootEl) {
+      if (menuOpen && !(target && rootEl.contains(target) && target.closest?.('.ag-cp-hdr'))) {
         menuOpen = false;
         const menu = rootEl.querySelector?.('.ag-cp-menu');
         const btn = rootEl.querySelector?.('.ag-cp-mode-btn');
         if (menu) menu.hidden = true;
-        if (btn) {
-          btn.setAttribute('aria-expanded', 'false');
-          try { btn.focus(); } catch { }
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+      }
+      if (acMenuOpen && !(target && rootEl.contains(target) && target.closest?.('.ag-cp-ctl-wrap'))) {
+        acMenuOpen = false;
+        const acMenu = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-menu"]');
+        const acBtn = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-trigger"]');
+        if (acMenu) acMenu.hidden = true;
+        if (acBtn) acBtn.setAttribute('aria-expanded', 'false');
+      }
+    }
+
+    function onDocKeyDown(ev) {
+      if (ev?.key === 'Escape' && rootEl) {
+        if (menuOpen) {
+          menuOpen = false;
+          const menu = rootEl.querySelector?.('.ag-cp-menu');
+          const btn = rootEl.querySelector?.('.ag-cp-mode-btn');
+          if (menu) menu.hidden = true;
+          if (btn) {
+            btn.setAttribute('aria-expanded', 'false');
+            try { btn.focus(); } catch { }
+          }
+        }
+        if (acMenuOpen) {
+          acMenuOpen = false;
+          const acMenu = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-menu"]');
+          const acBtn = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-trigger"]');
+          if (acMenu) acMenu.hidden = true;
+          if (acBtn) {
+            acBtn.setAttribute('aria-expanded', 'false');
+            try { acBtn.focus(); } catch { }
+          }
         }
       }
     }
@@ -181805,6 +182236,28 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       const rSig = (ctxModel?.rows || []).map(r => `${r.key}:${r.tokens}:${r.count}:${expandedKeys.has(r.key) ? 1 : 0}`).join('|');
       const dSig = (ctxModel?.deferredItems || []).map(d => `${d.key}:${d.tokens}`).join('|');
       const qSig = (qModel?.windows || []).map(w => `${w.windowKey}:${w.pctText}:${w.tone}:${w.resetText}:${w.autoSwitchText}`).join('|');
+      const ctl = ctxModel?.controls || null;
+      const ctlSig = ctl ? [
+        ctl.autoCompact?.enabled ? 1 : 0,
+        ctl.autoCompact?.threshold ?? '',
+        ctl.autoCompact?.busy ? 1 : 0,
+        ctl.manualCompact?.busy ? 1 : 0,
+        ctl.manualCompact?.available ? 1 : 0,
+        ctl.manualCompact?.feedbackText || '',
+        ctl.contextLength?.scope || '',
+        ctl.contextLength?.targetLabel || '',
+        ctl.contextLength?.activeMode || '',
+        ctl.contextLength?.activeLimit ?? '',
+        ctl.contextLength?.modelMaxTokens ?? '',
+        ctl.contextLength?.summaryBadge || '',
+        ctl.contextLength?.baseStatusBadge || '',
+        ctl.contextLength?.baseStatusTone || '',
+        ctl.contextLength?.needsRestart ? 1 : 0,
+        ctl.contextLength?.canRestore ? 1 : 0,
+        ctl.contextLength?.busy ? 1 : 0,
+        ctl.contextLength?.feedbackText || '',
+        ctl.contextLength?.feedbackTone || ''
+      ].join(':') : '';
       return [
         ctxModel?.lang,
         ctxModel?.theme,
@@ -181824,7 +182277,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         qModel?.refreshing ? 1 : 0,
         qModel?.cooldownRemainSec,
         qSig,
+        ctlSig,
         menuOpen ? 1 : 0,
+        acMenuOpen ? 1 : 0,
+        ctxLenExpanded ? 1 : 0,
+        ctxLenDraft ? `${ctxLenDraft.mode}:${ctxLenDraft.limitTokens ?? ''}` : '',
         quotaCollapsed ? 1 : 0
       ].join('||');
     }
@@ -182134,6 +182591,271 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           defUl.appendChild(dLi);
         }
         frag.appendChild(defUl);
+      }
+
+      // 8.5 紧凑操作区：自动压缩可选值 + 手动压缩按钮 + 折叠式模型上下文长度调整
+      const ctl = ctxModel?.controls || null;
+      if (ctl) {
+        const ctlWrap = mk('div', 'ag-cp-ctl-wrap');
+        const ctlRow = mk('div', 'ag-cp-ctl-row');
+
+        const acCfg = ctl.autoCompact || {};
+        const acEnabled = Boolean(acCfg.enabled);
+        const acTh = Number.isFinite(Number(acCfg.threshold)) ? Math.round(Number(acCfg.threshold)) : 85;
+        const acBtn = mk('button', `ag-cp-ctl-btn${acEnabled ? ' is-active' : ''}`);
+        acBtn.type = 'button';
+        acBtn.setAttribute('data-testid', 'ag-compact-autocompact-trigger');
+        acBtn.setAttribute('aria-haspopup', 'menu');
+        acBtn.setAttribute('aria-expanded', acMenuOpen ? 'true' : 'false');
+        acBtn.disabled = Boolean(acCfg.busy);
+        acBtn.appendChild(mk('span', '', `${copy.autoCompactLabel} ${acEnabled ? `${acTh}%` : copy.autoCompactOff}`));
+        acBtn.appendChild(mk('span', 'ag-cp-caret', '▾'));
+        ctlRow.appendChild(acBtn);
+
+        const mcCfg = ctl.manualCompact || {};
+        const mcBtn = mk('button', 'ag-cp-ctl-btn');
+        mcBtn.type = 'button';
+        mcBtn.setAttribute('data-testid', 'ag-compact-manual-btn');
+        mcBtn.title = copy.manualCompactTitle;
+        mcBtn.disabled = Boolean(mcCfg.busy || mcCfg.available === false);
+        mcBtn.textContent = mcCfg.busy ? copy.manualCompactBusy : copy.manualCompactBtn;
+        mcBtn.addEventListener('click', () => {
+          try { opts.onTriggerManualCompact?.(); } catch { }
+        });
+        ctlRow.appendChild(mcBtn);
+        ctlWrap.appendChild(ctlRow);
+
+        const acMenu = mk('div', 'ag-cp-ac-menu');
+        acMenu.setAttribute('data-testid', 'ag-compact-autocompact-menu');
+        acMenu.hidden = !acMenuOpen;
+
+        const offBtn = mk('button', `ag-cp-ac-off${!acEnabled ? ' is-selected' : ''}`);
+        offBtn.type = 'button';
+        offBtn.setAttribute('data-testid', 'ag-compact-autocompact-off');
+        offBtn.appendChild(mk('span', '', copy.autoCompactMenuOff));
+        if (!acEnabled) offBtn.appendChild(mk('span', 'ag-cp-menu-check', '✓'));
+        offBtn.addEventListener('click', () => {
+          acMenuOpen = false;
+          try { opts.onSaveAutoCompact?.({ enabled: false, threshold: acTh }); } catch { }
+          render(lastContextModel, lastQuotaModel, { force: true });
+        });
+        acMenu.appendChild(offBtn);
+
+        const acPresets = [70, 75, 80, 85, 90, 95];
+        const acGrid = mk('div', 'ag-cp-ac-grid');
+        for (const pv of acPresets) {
+          const pBtn = mk('button', `ag-cp-pill${acEnabled && acTh === pv ? ' is-selected' : ''}`, `${pv}%`);
+          pBtn.type = 'button';
+          pBtn.setAttribute('data-testid', `ag-compact-autocompact-${pv}`);
+          pBtn.addEventListener('click', () => {
+            acMenuOpen = false;
+            try { opts.onSaveAutoCompact?.({ enabled: true, threshold: pv }); } catch { }
+            render(lastContextModel, lastQuotaModel, { force: true });
+          });
+          acGrid.appendChild(pBtn);
+        }
+        acMenu.appendChild(acGrid);
+
+        const acForm = mk('div', 'ag-cp-inline-form');
+        const acInp = mk('input', 'ag-cp-input');
+        acInp.type = 'number';
+        acInp.min = '50';
+        acInp.max = '99';
+        acInp.placeholder = copy.autoCompactCustomPlaceholder;
+        acInp.value = String(acTh);
+        acInp.setAttribute('data-testid', 'ag-compact-autocompact-input');
+        const applyCustomAc = () => {
+          const v = Math.round(Number(acInp.value));
+          if (!Number.isInteger(v) || v < 50 || v > 99) return;
+          acMenuOpen = false;
+          try { opts.onSaveAutoCompact?.({ enabled: true, threshold: v }); } catch { }
+          render(lastContextModel, lastQuotaModel, { force: true });
+        };
+        acInp.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter') { ev.preventDefault(); applyCustomAc(); }
+        });
+        const acOkBtn = mk('button', 'ag-cp-pill is-selected', copy.autoCompactApply);
+        acOkBtn.type = 'button';
+        acOkBtn.setAttribute('data-testid', 'ag-compact-autocompact-apply');
+        acOkBtn.addEventListener('click', applyCustomAc);
+        acForm.appendChild(acInp);
+        acForm.appendChild(acOkBtn);
+        acMenu.appendChild(acForm);
+
+        acBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          acMenuOpen = !acMenuOpen;
+          acMenu.hidden = !acMenuOpen;
+          acBtn.setAttribute('aria-expanded', acMenuOpen ? 'true' : 'false');
+        });
+        ctlWrap.appendChild(acMenu);
+
+        if (mcCfg.feedbackText) {
+          const fb = mk('div', `ag-cp-inline-feedback is-${mcCfg.feedbackTone || 'warn'}`, mcCfg.feedbackText);
+          fb.setAttribute('data-testid', 'ag-compact-manual-feedback');
+          ctlWrap.appendChild(fb);
+        }
+
+        const cl = ctl.contextLength || null;
+        if (cl) {
+          const lenToggle = mk('button', 'ag-cp-len-toggle');
+          lenToggle.type = 'button';
+          lenToggle.setAttribute('data-testid', 'ag-compact-ctxlen-toggle');
+          lenToggle.setAttribute('aria-expanded', ctxLenExpanded ? 'true' : 'false');
+          const ltLeft = mk('span', '');
+          ltLeft.appendChild(doc.createTextNode(`${copy.ctxLenTitle} `));
+          ltLeft.appendChild(mk('span', 'ag-cp-caret', ctxLenExpanded ? '▾' : '▸'));
+          lenToggle.appendChild(ltLeft);
+          const ltBadge = mk('span', `ag-cp-len-badge${cl.needsRestart ? ' is-warn' : ''}`, cl.summaryBadge || copy.ctxLenPresetDefault);
+          ltBadge.setAttribute('data-testid', 'ag-compact-ctxlen-badge');
+          lenToggle.appendChild(ltBadge);
+          lenToggle.addEventListener('click', () => {
+            ctxLenExpanded = !ctxLenExpanded;
+            if (!ctxLenExpanded) ctxLenDraft = null;
+            render(lastContextModel, lastQuotaModel, { force: true });
+          });
+          ctlWrap.appendChild(lenToggle);
+
+          if (ctxLenExpanded) {
+            const draft = ctxLenDraft || { mode: cl.activeMode || 'default', limitTokens: cl.activeLimit ?? null };
+            const lenPanel = mk('div', 'ag-cp-len-panel');
+            lenPanel.setAttribute('data-testid', 'ag-compact-ctxlen-panel');
+
+            const lh = mk('div', 'ag-cp-len-head');
+            const tabs = mk('div', 'ag-cp-seg-tabs');
+            const tabModel = mk('button', `ag-cp-seg-tab${cl.scope !== 'unified' ? ' is-active' : ''}`, copy.ctxLenScopeModel);
+            tabModel.type = 'button';
+            tabModel.setAttribute('data-testid', 'ag-compact-ctxlen-scope-model');
+            tabModel.addEventListener('click', () => {
+              ctxLenDraft = null;
+              try { opts.onSetContextScope?.('per_model'); } catch { }
+            });
+            const tabUni = mk('button', `ag-cp-seg-tab${cl.scope === 'unified' ? ' is-active' : ''}`, copy.ctxLenScopeUnified);
+            tabUni.type = 'button';
+            tabUni.setAttribute('data-testid', 'ag-compact-ctxlen-scope-unified');
+            tabUni.addEventListener('click', () => {
+              ctxLenDraft = null;
+              try { opts.onSetContextScope?.('unified'); } catch { }
+            });
+            tabs.appendChild(tabModel);
+            tabs.appendChild(tabUni);
+            lh.appendChild(tabs);
+
+            const stText = cl.baseStatusBadge
+              ? `${cl.targetLabel ? `${cl.targetLabel} · ` : ''}${cl.baseStatusBadge}`
+              : (cl.targetLabel || '');
+            const stNode = mk('span', `ag-cp-len-status${cl.baseStatusTone ? ` is-${cl.baseStatusTone}` : ''}`, stText);
+            stNode.title = stText;
+            lh.appendChild(stNode);
+            lenPanel.appendChild(lh);
+
+            const presets = [
+              { id: 'default', label: copy.ctxLenPresetDefault, mode: 'default', limit: null, disabled: false },
+              { id: '128k', label: '128K', mode: 'fixed', limit: 128000, disabled: false },
+              { id: '256k', label: '256K', mode: 'fixed', limit: 256000, disabled: false },
+              { id: '512k', label: '512K', mode: 'fixed', limit: 512000, disabled: false },
+              {
+                id: 'model_max',
+                label: cl.modelMaxTokens ? `${copy.ctxLenPresetModelMaxShort || copy.ctxLenPresetModelMax} ${Math.round(cl.modelMaxTokens / 1000)}K` : copy.ctxLenPresetModelMax,
+                mode: 'fixed',
+                limit: cl.modelMaxTokens || null,
+                disabled: !(cl.scope !== 'unified' && cl.modelMaxTokens > 0)
+              },
+              { id: 'dynamic', label: copy.ctxLenPresetDynamic, mode: 'dynamic', limit: null, disabled: false }
+            ];
+            const pGrid = mk('div', 'ag-cp-ac-grid');
+            for (const p of presets) {
+              const isSel = (p.mode === 'fixed' && draft.mode === 'fixed' && Number(draft.limitTokens) === Number(p.limit))
+                || (p.mode !== 'fixed' && draft.mode === p.mode);
+              const pb = mk('button', `ag-cp-pill${isSel ? ' is-selected' : ''}`, p.label);
+              pb.type = 'button';
+              pb.disabled = Boolean(p.disabled || cl.busy);
+              pb.setAttribute('data-testid', `ag-compact-ctxlen-preset-${p.id}`);
+              pb.addEventListener('click', () => {
+                ctxLenDraft = { mode: p.mode, limitTokens: p.limit };
+                render(lastContextModel, lastQuotaModel, { force: true });
+              });
+              pGrid.appendChild(pb);
+            }
+            lenPanel.appendChild(pGrid);
+
+            const cForm = mk('div', 'ag-cp-inline-form');
+            const cInp = mk('input', 'ag-cp-input');
+            cInp.type = 'text';
+            cInp.inputMode = 'numeric';
+            cInp.placeholder = copy.ctxLenCustomPlaceholder;
+            cInp.value = (draft.mode === 'fixed' && draft.limitTokens) ? String(draft.limitTokens) : '';
+            cInp.setAttribute('data-testid', 'ag-compact-ctxlen-input');
+            cInp.addEventListener('input', () => {
+              const raw = String(cInp.value || '').replace(/[,\s_]/g, '');
+              const num = Number(raw);
+              ctxLenDraft = { mode: 'fixed', limitTokens: Number.isFinite(num) && num > 0 ? Math.round(num) : null };
+            });
+            cForm.appendChild(cInp);
+            lenPanel.appendChild(cForm);
+
+            const actRow = mk('div', 'ag-cp-len-actions');
+            const resolveSubmitDraft = () => {
+              const raw = String(cInp.value || '').replace(/[,\s_]/g, '');
+              if (draft.mode === 'fixed' && raw) {
+                const n = Number(raw);
+                if (Number.isFinite(n) && n > 0) return { mode: 'fixed', limitTokens: Math.round(n) };
+              }
+              return draft;
+            };
+            const saveBtn = mk('button', 'ag-cp-ctl-btn', cl.busy ? copy.ctxLenBusy : copy.ctxLenSave);
+            saveBtn.type = 'button';
+            saveBtn.disabled = Boolean(cl.busy);
+            saveBtn.setAttribute('data-testid', 'ag-compact-ctxlen-save');
+            saveBtn.addEventListener('click', () => {
+              const d = resolveSubmitDraft();
+              ctxLenDraft = null;
+              try { opts.onSaveContextLength?.({ ...d, applyUnlock: false }); } catch { }
+            });
+            actRow.appendChild(saveBtn);
+
+            const applyBtn = mk('button', 'ag-cp-ctl-btn is-primary', cl.busy ? copy.ctxLenBusy : copy.ctxLenApplyUnlock);
+            applyBtn.type = 'button';
+            applyBtn.disabled = Boolean(cl.busy || cl.applyDisabled);
+            applyBtn.setAttribute('data-testid', 'ag-compact-ctxlen-apply');
+            applyBtn.addEventListener('click', () => {
+              const d = resolveSubmitDraft();
+              ctxLenDraft = null;
+              try { opts.onSaveContextLength?.({ ...d, applyUnlock: true }); } catch { }
+            });
+            actRow.appendChild(applyBtn);
+
+            if (cl.needsRestart && cl.hostSupportsRestart) {
+              const rstBtn = mk('button', 'ag-cp-ctl-btn is-active', copy.ctxLenRestart);
+              rstBtn.type = 'button';
+              rstBtn.setAttribute('data-testid', 'ag-compact-ctxlen-restart');
+              rstBtn.addEventListener('click', () => {
+                try { opts.onRestartHost?.(); } catch { }
+              });
+              actRow.appendChild(rstBtn);
+            } else if (cl.canRestore) {
+              const revBtn = mk('button', 'ag-cp-link-btn', copy.ctxLenRestore);
+              revBtn.type = 'button';
+              revBtn.disabled = Boolean(cl.busy);
+              revBtn.setAttribute('data-testid', 'ag-compact-ctxlen-restore');
+              revBtn.addEventListener('click', () => {
+                ctxLenDraft = null;
+                try { opts.onRestoreContextUnlock?.(); } catch { }
+              });
+              actRow.appendChild(revBtn);
+            }
+            lenPanel.appendChild(actRow);
+
+            if (cl.feedbackText) {
+              const lfb = mk('div', `ag-cp-inline-feedback is-${cl.feedbackTone || 'ok'}`, cl.feedbackText);
+              lfb.setAttribute('data-testid', 'ag-compact-ctxlen-feedback');
+              lenPanel.appendChild(lfb);
+            }
+            ctlWrap.appendChild(lenPanel);
+          }
+        }
+
+        frag.appendChild(ctlWrap);
       }
 
       // 9. 额度区块（单账号脱敏 + 适用额度池 5H / 7D）
@@ -182460,9 +183182,165 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     };
   }
 
+  // =========================================================================
+  // 9. 常驻「精简 / 完整」快捷开关控制器（挂在右上角原生「切换概览面板」按钮旁）
+  // =========================================================================
+
+  /**
+   * 定位主会话顶栏右侧的宿主原生「切换概览面板」按钮，排除插件自有元素与左侧导航栏。
+   */
+  function findOverviewToggleButton(doc) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return null;
+    const candidates = Array.from(doc.querySelectorAll('button, [role="button"]'));
+    for (const btn of candidates) {
+      if (!btn || btn.id === OVERVIEW_MODE_TOGGLE_ID) continue;
+      if (btn.closest?.('[data-ag-ws-owned], #ag-context-meter, #ag-compact-right-pane-root, #ag-compact-topbar-strip-host')) continue;
+      const meta = [
+        btn.getAttribute?.('aria-label') || '',
+        btn.getAttribute?.('title') || '',
+        btn.getAttribute?.('data-testid') || ''
+      ].join(' ');
+      if (!/切换概览面板|切換概覽面板|toggle overview|overview panel|overview-panel-overview-toggle/i.test(meta)) continue;
+      if (typeof btn.getBoundingClientRect === 'function') {
+        const r = btn.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) continue;
+        if (r.left < 220 && r.width > 0) continue;
+      }
+      if (btn.parentElement) return btn;
+    }
+    return null;
+  }
+
+  function createOverviewModeToggleController(opts = {}) {
+    const doc = opts.document || (typeof document !== 'undefined' ? document : null);
+    let btnEl = null;
+    let disposed = false;
+    let lastSig = '';
+    const activeListeners = new Set();
+
+    function ensureStyle() {
+      if (!doc || !doc.head) return;
+      let st = doc.getElementById?.(OVERVIEW_MODE_TOGGLE_STYLE_ID);
+      if (st) {
+        if (st.textContent !== OVERVIEW_MODE_TOGGLE_CSS) st.textContent = OVERVIEW_MODE_TOGGLE_CSS;
+        return;
+      }
+      st = doc.createElement('style');
+      st.id = OVERVIEW_MODE_TOGGLE_STYLE_ID;
+      st.setAttribute('data-ag-ws-owned', 'true');
+      st.textContent = OVERVIEW_MODE_TOGGLE_CSS;
+      doc.head.appendChild(st);
+    }
+
+    function clearListeners() {
+      for (const rec of Array.from(activeListeners)) {
+        try { rec.target.removeEventListener(rec.type, rec.fn, rec.options); } catch { }
+      }
+      activeListeners.clear();
+    }
+
+    function sync(params = {}) {
+      if (disposed || !doc) return { mounted: false };
+      const ovBtn = findOverviewToggleButton(doc);
+      if (!ovBtn || !ovBtn.parentElement) {
+        unmount();
+        return { mounted: false, reason: 'overview_toggle_not_found' };
+      }
+      ensureStyle();
+      const mode = params.displayMode === 'compact' ? 'compact' : 'full';
+      const isCompact = mode === 'compact';
+      const lang = resolveLang(params.lang || 'zh-CN');
+      const copy = getCopy(lang);
+      const theme = params.theme === 'light' ? 'light' : 'dark';
+
+      if (!btnEl) {
+        btnEl = doc.createElement('button');
+        btnEl.id = OVERVIEW_MODE_TOGGLE_ID;
+        btnEl.type = 'button';
+        btnEl.setAttribute('data-ag-overview-mode-toggle', 'true');
+        btnEl.setAttribute('data-ag-ws-owned', 'true');
+        btnEl.setAttribute('data-testid', 'ag-overview-mode-toggle');
+        const onClick = (ev) => {
+          ev?.stopPropagation?.();
+          try { opts.onToggleDisplayMode?.(); } catch { }
+        };
+        btnEl.addEventListener('click', onClick);
+        activeListeners.add({ target: btnEl, type: 'click', fn: onClick });
+      }
+
+      const stale = Array.from(doc.querySelectorAll?.(`[data-ag-overview-mode-toggle="true"], #${OVERVIEW_MODE_TOGGLE_ID}`) || []);
+      for (const n of stale) {
+        if (n && n !== btnEl) {
+          try { n.remove(); } catch { }
+        }
+      }
+
+      if (btnEl.parentElement !== ovBtn.parentElement || btnEl.nextSibling !== ovBtn) {
+        try {
+          ovBtn.parentElement.insertBefore(btnEl, ovBtn);
+        } catch {
+          return { mounted: false };
+        }
+      }
+
+      const sig = `${mode}|${lang}|${theme}`;
+      if (sig === lastSig && btnEl.childElementCount > 0) {
+        return { mounted: true, skipped: true };
+      }
+      lastSig = sig;
+      btnEl.setAttribute('data-theme', theme);
+      btnEl.setAttribute('data-active', isCompact ? 'true' : 'false');
+      btnEl.setAttribute('aria-pressed', isCompact ? 'true' : 'false');
+      const tip = isCompact ? copy.overviewSwitchToFullTip : copy.overviewSwitchToCompactTip;
+      btnEl.title = tip;
+      btnEl.setAttribute('aria-label', tip);
+
+      const dot = doc.createElement('span');
+      dot.className = 'ag-omt-dot';
+      const lbl = doc.createElement('span');
+      lbl.textContent = copy.overviewSwitchLabel;
+      if (typeof btnEl.replaceChildren === 'function') btnEl.replaceChildren(dot, lbl);
+      else { btnEl.innerHTML = ''; btnEl.appendChild(dot); btnEl.appendChild(lbl); }
+
+      return { mounted: true, rendered: true, displayMode: mode };
+    }
+
+    function unmount() {
+      clearListeners();
+      lastSig = '';
+      if (btnEl) {
+        try { btnEl.remove(); } catch { }
+        btnEl = null;
+      }
+      if (doc && typeof doc.querySelectorAll === 'function') {
+        for (const n of Array.from(doc.querySelectorAll(`[data-ag-overview-mode-toggle="true"], #${OVERVIEW_MODE_TOGGLE_ID}`))) {
+          try { n.remove(); } catch { }
+        }
+      }
+    }
+
+    function dispose() {
+      disposed = true;
+      unmount();
+    }
+
+    return {
+      sync,
+      unmount,
+      dispose,
+      getListenerStats() {
+        return {
+          listenerCount: activeListeners.size,
+          mounted: Boolean(btnEl && btnEl.isConnected)
+        };
+      }
+    };
+  }
+
   return {
     COMPACT_ROOT_ID,
     COMPACT_TOPBAR_HOST_ID,
+    OVERVIEW_MODE_TOGGLE_ID,
     COMPACTION_OBS_STORAGE_KEY,
     COMPACT_PALETTE,
     COMPACT_I18N,
@@ -182478,8 +183356,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     buildCompactContextModel,
     buildCompactQuotaModel,
     findOverviewMountTarget,
+    findOverviewToggleButton,
     createCompactRightPaneController,
-    createCompactTopbarController
+    createCompactTopbarController,
+    createOverviewModeToggleController
   };
 });
 
@@ -182617,9 +183497,279 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       nowMs: Date.now()
     });
 
+    if (ctxModel) {
+      ctxModel.controls = compactReplayOverride?.controls !== undefined
+        ? compactReplayOverride.controls
+        : buildCompactControlsSnapshot();
+    }
+
     lastCompactContextModel = ctxModel;
     lastCompactQuotaModel = qModel;
     return { ctxModel, qModel };
+  }
+
+  function resolveCompactActiveProductObj() {
+    try {
+      const products = typeof getKnownModelProducts === 'function' ? getKnownModelProducts() : [];
+      if (!products.length) return null;
+      if (activeSessionProductKey) {
+        const hit = products.find(p => p.productKey === activeSessionProductKey);
+        if (hit) return hit;
+      }
+      const latestModel = String(state.latest?.model || '').trim().toLowerCase();
+      if (latestModel) {
+        const byModel = products.find(p =>
+          String(p.productKey || '').toLowerCase() === latestModel
+          || String(p.productLabel || '').toLowerCase() === latestModel
+          || (Array.isArray(p.members) && p.members.some(m => String(m.modelId || '').toLowerCase() === latestModel))
+        );
+        if (byModel) return byModel;
+      }
+      return typeof getSelectedProductObj === 'function' ? getSelectedProductObj() : products[0];
+    } catch {
+      return null;
+    }
+  }
+
+  function buildCompactControlsSnapshot() {
+    const scope = contextScopeMode === 'unified' ? 'unified' : 'per_model';
+    const prod = scope === 'unified' ? null : resolveCompactActiveProductObj();
+    const cap = (prod && typeof getProductCapabilitySummary === 'function') ? getProductCapabilitySummary(prod) : null;
+    const pref = scope === 'unified'
+      ? (contextUnifiedPreference || null)
+      : (prod && typeof resolveProductPreferenceState === 'function' ? resolveProductPreferenceState(prod).pref : null);
+
+    const activeMode = pref?.mode || 'default';
+    const activeLimit = (activeMode === 'fixed' && pref?.limitTokens) ? Number(pref.limitTokens) : null;
+    const modelMaxTokens = (cap?.runtimePolicy?.policyKnown && cap?.maxAdjustableTokens > 0)
+      ? Number(cap.maxAdjustableTokens)
+      : null;
+
+    const unlockData = currentUnlockStatus || null;
+    const statusInfo = (typeof mapUnlockDisplayStatus === 'function') ? mapUnlockDisplayStatus(unlockData) : { badge: '' };
+    const baseModeDesc = (typeof describeClientModeValue === 'function') ? describeClientModeValue(unlockData) : '';
+    const baseStatusTone = unlockData?.status === 'patched_pending_restart'
+      ? 'warn'
+      : (unlockData?.status === 'patched_loaded' ? 'ok' : '');
+
+    const prefShort = activeMode === 'fixed' && activeLimit
+      ? `${Math.round(activeLimit / 1000)}K`
+      : (activeMode === 'dynamic' ? '动态' : '默认');
+    const summaryBadge = needsRestartAfterApply || unlockData?.status === 'patched_pending_restart'
+      ? `${prefShort} · 待重启`
+      : (baseModeDesc && baseModeDesc !== '恢复客户端默认' && baseModeDesc !== 'Client default'
+        ? `${prefShort} · ${baseModeDesc}`
+        : prefShort);
+
+    const writableStatuses = new Set(['not_patched', 'patched_runtime_unconfirmed', 'patched_pending_restart', 'patched_loaded', 'failed']);
+    const archSupported = !unlockData || (unlockData.isPlatformSupported !== false && (!unlockData.arch || unlockData.arch === 'x86-64' || unlockData.arch === 'arm64'));
+    const applyDisabled = Boolean(unlockData && (!writableStatuses.has(unlockData.status) || !archSupported));
+    const canRestore = Boolean(unlockData && (
+      (unlockData.hasBackup && unlockData.backupValidForCurrentBinary !== false)
+      || unlockData.hasMatchingGate3BSidecar
+      || (unlockData.status && unlockData.status !== 'not_patched' && unlockData.status !== 'unsupported')
+    ));
+
+    return {
+      autoCompact: {
+        enabled: Boolean(autoCompactEnabled),
+        threshold: Number(autoCompactThreshold || 85),
+        busy: Boolean(compactPrefsEditInFlight)
+      },
+      manualCompact: {
+        busy: Boolean(compactSubmitInFlight || hasActiveCompactionOrGeneration()),
+        available: Boolean(state.route && state.scan?.session?.isRemote !== true),
+        feedbackText: compactManualFeedback?.text || '',
+        feedbackTone: compactManualFeedback?.tone || 'warn'
+      },
+      contextLength: {
+        scope,
+        targetLabel: scope === 'unified' ? '' : (prod?.productLabel || state.latest?.model || ''),
+        activeMode,
+        activeLimit,
+        modelMaxTokens,
+        summaryBadge,
+        baseStatusBadge: unlockData ? `${baseModeDesc} (${statusInfo.badge})` : (unlockStatusFetchError ? '未读取底座' : '读取中…'),
+        baseStatusTone,
+        needsRestart: Boolean(needsRestartAfterApply || unlockData?.status === 'patched_pending_restart'),
+        hostSupportsRestart: Boolean(hostSupportsRestart),
+        applyDisabled,
+        canRestore,
+        busy: Boolean(isUnlocking),
+        feedbackText: compactUnlockFeedback?.text || '',
+        feedbackTone: compactUnlockFeedback?.tone || 'ok'
+      }
+    };
+  }
+
+  async function handleCompactSaveContextLength(opts = {}) {
+    if (isUnlocking) return;
+    const mode = ['default', 'fixed', 'dynamic'].includes(opts.mode) ? opts.mode : 'default';
+    const rawLimit = mode === 'fixed' ? opts.limitTokens : null;
+    const scope = contextScopeMode === 'unified' ? 'unified' : 'per_model';
+    const prod = scope === 'unified' ? null : resolveCompactActiveProductObj();
+
+    if (scope !== 'unified' && !prod) {
+      compactUnlockFeedback = { text: t('msg.noModelsDetected'), tone: 'bad' };
+      syncCompactRightPaneAndTopbar({ force: true });
+      return;
+    }
+
+    const val = typeof validateCustomLimitClient === 'function'
+      ? validateCustomLimitClient(rawLimit, mode, prod)
+      : { ok: true, mode, limitTokens: rawLimit ? Number(rawLimit) : null };
+    if (!val.ok) {
+      compactUnlockFeedback = { text: val.error || t('msg.saveFail'), tone: 'bad' };
+      syncCompactRightPaneAndTopbar({ force: true });
+      return;
+    }
+    if (val.exceedsModelLimit && prod) {
+      const cap = typeof getProductCapabilitySummary === 'function' ? getProductCapabilitySummary(prod) : null;
+      const capVal = cap?.modelTheoreticalMaxTokens ?? val.adoptableTokens;
+      compactUnlockFeedback = { text: `超出 ${prod.productLabel} 模型理论上限 (${capVal ? fmt(capVal) : '已知上限'})`, tone: 'bad' };
+      syncCompactRightPaneAndTopbar({ force: true });
+      return;
+    }
+
+    isUnlocking = true;
+    compactUnlockFeedback = { text: t('mod.processing'), tone: 'warn' };
+    syncCompactRightPaneAndTopbar({ force: true });
+    try {
+      let saveRes = null;
+      if (scope === 'unified') {
+        contextUnifiedPreference = {
+          modelId: 'unified',
+          mode: val.mode,
+          limitTokens: val.limitTokens,
+          updatedAt: new Date().toISOString()
+        };
+        saveRes = await saveSettingsPayloadBridge({
+          contextUnifiedPreference,
+          contextScopeMode: 'unified'
+        });
+      } else {
+        const legacyKeys = typeof resolveProductPreferenceState === 'function' ? resolveProductPreferenceState(prod).legacyKeys : [];
+        saveRes = await saveSettingsPayloadBridge({
+          contextPreference: {
+            scope: 'product',
+            productKey: prod.productKey,
+            modelId: prod.productKey,
+            label: prod.productLabel,
+            mode: val.mode,
+            limitTokens: val.limitTokens,
+            clearLegacyKeys: legacyKeys
+          }
+        });
+        if (saveRes?.ok && saveRes.contextPreferences && typeof saveRes.contextPreferences === 'object') {
+          contextPreferencesMap = { ...saveRes.contextPreferences };
+        }
+      }
+      if (!saveRes?.ok) {
+        compactUnlockFeedback = { text: translateBackendText(saveRes?.error) || t('msg.saveFail'), tone: 'bad' };
+        return;
+      }
+      try { syncContextPreferencesCache?.(contextPreferencesMap); } catch { }
+      if (!opts.applyUnlock) {
+        compactUnlockFeedback = { text: '已保存设置，下次发送时应用。', tone: 'ok' };
+        return;
+      }
+
+      const res = await invokeUnlockApi('apply', {
+        mode: 'dynamic',
+        limitTokens: null,
+        serviceLimit: state.latest?.serviceLimit || undefined
+      });
+      if (!res || !res.ok) {
+        compactUnlockFeedback = { text: buildFriendlyWriteError(res?.error), tone: 'bad' };
+        return;
+      }
+      if (res.needsRestart === true) {
+        needsRestartAfterApply = true;
+        compactUnlockFeedback = { text: '底座已解锁，重启客户端后生效。', tone: 'warn' };
+      } else if (res.alreadyMatched) {
+        needsRestartAfterApply = false;
+        compactUnlockFeedback = { text: '底座已处于动态跟随，当前模型长度已保存。', tone: 'ok' };
+      } else {
+        needsRestartAfterApply = false;
+        compactUnlockFeedback = { text: '已应用底座并保存设置。', tone: 'ok' };
+      }
+    } catch (e) {
+      compactUnlockFeedback = { text: buildFriendlyWriteError(e?.message), tone: 'bad' };
+    } finally {
+      isUnlocking = false;
+      try { await refreshUnlockStatus(); } catch { }
+      syncCompactRightPaneAndTopbar({ force: true });
+    }
+  }
+
+  async function handleCompactRestoreContextUnlock() {
+    if (isUnlocking) return;
+    isUnlocking = true;
+    compactUnlockFeedback = { text: t('mod.processing'), tone: 'warn' };
+    syncCompactRightPaneAndTopbar({ force: true });
+    try {
+      const res = await invokeUnlockApi('restore', {});
+      if (!res || !res.ok) {
+        compactUnlockFeedback = { text: buildFriendlyWriteError(res?.error), tone: 'bad' };
+      } else if (res.needsRestart) {
+        needsRestartAfterApply = true;
+        compactUnlockFeedback = { text: '已还原底座默认限制，重启客户端生效。', tone: 'warn' };
+      } else {
+        needsRestartAfterApply = false;
+        compactUnlockFeedback = { text: '已还原底座默认限制。', tone: 'ok' };
+      }
+    } catch (e) {
+      compactUnlockFeedback = { text: buildFriendlyWriteError(e?.message), tone: 'bad' };
+    } finally {
+      isUnlocking = false;
+      try { await refreshUnlockStatus(); } catch { }
+      syncCompactRightPaneAndTopbar({ force: true });
+    }
+  }
+
+  function syncOverviewModeToggle() {
+    if (state.disposed) return { mounted: false };
+    const cpApi = globalThis.__AGCompactRightPane;
+    if (!cpApi || typeof cpApi.createOverviewModeToggleController !== 'function') return { mounted: false };
+    if (!overviewModeToggleCtrl) {
+      overviewModeToggleCtrl = cpApi.createOverviewModeToggleController({
+        document,
+        onToggleDisplayMode: () => {
+          const nextMode = displayMode === 'compact' ? 'full' : 'compact';
+          setDisplayMode(nextMode, { persist: true });
+          if (nextMode === 'compact') {
+            const st = compactRightPaneCtrl?.getState?.();
+            if (!st?.mounted) {
+              try {
+                const ovToggle = cpApi.findOverviewToggleButton?.(document);
+                if (ovToggle && typeof ovToggle.click === 'function') {
+                  ovToggle.click();
+                  setTimeout(() => {
+                    if (displayMode === 'compact' && !state.disposed) {
+                      syncCompactRightPaneAndTopbar({ force: true });
+                    }
+                  }, 180);
+                }
+              } catch { }
+            }
+          }
+        }
+      });
+      const cleanupOmt = () => {
+        try { overviewModeToggleCtrl?.dispose?.(); } catch { }
+        overviewModeToggleCtrl = null;
+      };
+      activeDisposers.add(cleanupOmt);
+      earlyDisposeHooks.push(cleanupOmt);
+    }
+    const themeNow = (typeof resolveTheme === 'function' ? resolveTheme() : (host.getAttribute?.('data-theme') || 'dark')) === 'light'
+      ? 'light'
+      : 'dark';
+    return overviewModeToggleCtrl.sync({
+      displayMode,
+      lang: currentPanelLanguage,
+      theme: themeNow
+    });
   }
 
   function ensureCompactControllers() {
@@ -182635,6 +183785,29 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
               syncCompactRightPaneAndTopbar({ force: true });
             });
           }
+        },
+        onSaveAutoCompact: ({ enabled, threshold }) => {
+          void saveCompactPreferencesOverride({ enabled: Boolean(enabled), threshold: Number(threshold) }).finally(() => {
+            syncCompactRightPaneAndTopbar({ force: true });
+          });
+        },
+        onTriggerManualCompact: () => {
+          void requestOfficialCompact(false, 'compact').finally(() => {
+            syncCompactRightPaneAndTopbar({ force: true });
+          });
+        },
+        onSetContextScope: (nextScope) => {
+          try { setScopeMode?.(nextScope); } catch { }
+          syncCompactRightPaneAndTopbar({ force: true });
+        },
+        onSaveContextLength: (payload) => {
+          void handleCompactSaveContextLength(payload);
+        },
+        onRestoreContextUnlock: () => {
+          void handleCompactRestoreContextUnlock();
+        },
+        onRestartHost: () => {
+          void executeClientRestart?.(false);
         }
       });
       const cleanupRp = () => {
@@ -182680,12 +183853,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
 
   function syncCompactRightPaneAndTopbar(opts = {}) {
     if (state.disposed) return { active: false };
+    try { syncOverviewModeToggle(); } catch { }
     if (displayMode !== 'compact') {
       try { compactRightPaneCtrl?.unmount?.(); } catch { }
       try { compactTopbarCtrl?.unmount?.(); } catch { }
       return { active: false };
     }
     ensureCompactControllers();
+    if (!currentUnlockStatus && !unlockStatusFetchError && !compactUnlockAutoFetched && typeof refreshUnlockStatus === 'function') {
+      compactUnlockAutoFetched = true;
+      void refreshUnlockStatus();
+    }
     const { ctxModel, qModel } = buildLiveCompactModels();
     if (!ctxModel || !qModel) return { active: true, mounted: false };
 
@@ -182740,6 +183918,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       try { render?.(); } catch { }
       try { renderQuotaBoard?.(); } catch { }
       try { renderTurnFooterStats?.(); } catch { }
+      try { syncOverviewModeToggle(); } catch { }
     }
 
     if (!opts.skipHostSettingsSync) {
@@ -183392,6 +184571,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
 
   function syncAuxQuickSwitchAndMorphToolbar() {
     if (wsActiveDragging) return;
+    try { syncOverviewModeToggle(); } catch { }
     if (displayMode === 'compact') {
       try { unmountMainCapsule(); } catch { }
       try { unmountClassicTopbarStrip(); } catch { }
@@ -200452,7 +201632,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: 'addc4c1e57388500',
+    buildId: '8736ad1cfe78edb1',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
@@ -200923,6 +202103,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       displayMode,
       rightPane: compactRightPaneCtrl?.getState?.() || null,
       topbar: compactTopbarCtrl?.getListenerStats?.() || null,
+      overviewModeToggle: overviewModeToggleCtrl?.getListenerStats?.() || null,
       rightPaneListeners: compactRightPaneCtrl?.getListenerStats?.() || null,
       lastContextModel: lastCompactContextModel,
       lastQuotaModel: lastCompactQuotaModel

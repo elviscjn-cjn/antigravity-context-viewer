@@ -292,11 +292,16 @@
   let displayModeUserMutated = false;
   let compactRightPaneCtrl = null;
   let compactTopbarCtrl = null;
+  let overviewModeToggleCtrl = null;
   let compactLineStore = null;
   let compactReplayOverride = null;
   let lastCompactContextModel = null;
   let lastCompactQuotaModel = null;
   let compactObsPersistTimer = null;
+  let compactManualFeedback = null;
+  let compactManualFeedbackTimer = null;
+  let compactUnlockFeedback = null;
+  let compactUnlockAutoFetched = false;
   let sidebarStatusIconEnabled = (() => {
     try {
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_sidebar_status_icon_enabled') : null;
@@ -25223,11 +25228,26 @@
     if (check) check.checked = autoCompactEnabled;
     if (threshold) threshold.value = String(autoCompactThreshold);
     syncHostSettingsUi?.();
+    if (displayMode === 'compact') {
+      try { syncCompactRightPaneAndTopbar(); } catch { }
+    }
   }
 
   function setCompactControlStatus(key) {
     const status = el('compact-settings-status');
-    if (status) status.textContent = t(key);
+    const text = t(key);
+    if (status) status.textContent = text;
+    if (displayMode === 'compact' && key && key !== 'prefs.saved') {
+      const tone = /fail|invalid|unavailable|noModel/i.test(key) ? 'bad' : 'warn';
+      compactManualFeedback = { text, tone };
+      if (compactManualFeedbackTimer) clearTimeout(compactManualFeedbackTimer);
+      compactManualFeedbackTimer = setTimeout(() => {
+        compactManualFeedback = null;
+        compactManualFeedbackTimer = null;
+        if (displayMode === 'compact') try { syncCompactRightPaneAndTopbar(); } catch { }
+      }, 3600);
+      try { syncCompactRightPaneAndTopbar(); } catch { }
+    }
   }
 
   function revokeLocalAutoCompactDispatch(reason = 'disabled') {
@@ -29946,6 +29966,9 @@
       }
       if (typeof syncEnhanceInteractiveDisabledState === 'function') {
         syncEnhanceInteractiveDisabledState();
+      }
+      if (displayMode === 'compact') {
+        try { syncCompactRightPaneAndTopbar(); } catch { }
       }
     } catch {
       if (thisSeq !== unlockReqSeq) return;
@@ -42184,9 +42207,279 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       nowMs: Date.now()
     });
 
+    if (ctxModel) {
+      ctxModel.controls = compactReplayOverride?.controls !== undefined
+        ? compactReplayOverride.controls
+        : buildCompactControlsSnapshot();
+    }
+
     lastCompactContextModel = ctxModel;
     lastCompactQuotaModel = qModel;
     return { ctxModel, qModel };
+  }
+
+  function resolveCompactActiveProductObj() {
+    try {
+      const products = typeof getKnownModelProducts === 'function' ? getKnownModelProducts() : [];
+      if (!products.length) return null;
+      if (activeSessionProductKey) {
+        const hit = products.find(p => p.productKey === activeSessionProductKey);
+        if (hit) return hit;
+      }
+      const latestModel = String(state.latest?.model || '').trim().toLowerCase();
+      if (latestModel) {
+        const byModel = products.find(p =>
+          String(p.productKey || '').toLowerCase() === latestModel
+          || String(p.productLabel || '').toLowerCase() === latestModel
+          || (Array.isArray(p.members) && p.members.some(m => String(m.modelId || '').toLowerCase() === latestModel))
+        );
+        if (byModel) return byModel;
+      }
+      return typeof getSelectedProductObj === 'function' ? getSelectedProductObj() : products[0];
+    } catch {
+      return null;
+    }
+  }
+
+  function buildCompactControlsSnapshot() {
+    const scope = contextScopeMode === 'unified' ? 'unified' : 'per_model';
+    const prod = scope === 'unified' ? null : resolveCompactActiveProductObj();
+    const cap = (prod && typeof getProductCapabilitySummary === 'function') ? getProductCapabilitySummary(prod) : null;
+    const pref = scope === 'unified'
+      ? (contextUnifiedPreference || null)
+      : (prod && typeof resolveProductPreferenceState === 'function' ? resolveProductPreferenceState(prod).pref : null);
+
+    const activeMode = pref?.mode || 'default';
+    const activeLimit = (activeMode === 'fixed' && pref?.limitTokens) ? Number(pref.limitTokens) : null;
+    const modelMaxTokens = (cap?.runtimePolicy?.policyKnown && cap?.maxAdjustableTokens > 0)
+      ? Number(cap.maxAdjustableTokens)
+      : null;
+
+    const unlockData = currentUnlockStatus || null;
+    const statusInfo = (typeof mapUnlockDisplayStatus === 'function') ? mapUnlockDisplayStatus(unlockData) : { badge: '' };
+    const baseModeDesc = (typeof describeClientModeValue === 'function') ? describeClientModeValue(unlockData) : '';
+    const baseStatusTone = unlockData?.status === 'patched_pending_restart'
+      ? 'warn'
+      : (unlockData?.status === 'patched_loaded' ? 'ok' : '');
+
+    const prefShort = activeMode === 'fixed' && activeLimit
+      ? `${Math.round(activeLimit / 1000)}K`
+      : (activeMode === 'dynamic' ? '动态' : '默认');
+    const summaryBadge = needsRestartAfterApply || unlockData?.status === 'patched_pending_restart'
+      ? `${prefShort} · 待重启`
+      : (baseModeDesc && baseModeDesc !== '恢复客户端默认' && baseModeDesc !== 'Client default'
+        ? `${prefShort} · ${baseModeDesc}`
+        : prefShort);
+
+    const writableStatuses = new Set(['not_patched', 'patched_runtime_unconfirmed', 'patched_pending_restart', 'patched_loaded', 'failed']);
+    const archSupported = !unlockData || (unlockData.isPlatformSupported !== false && (!unlockData.arch || unlockData.arch === 'x86-64' || unlockData.arch === 'arm64'));
+    const applyDisabled = Boolean(unlockData && (!writableStatuses.has(unlockData.status) || !archSupported));
+    const canRestore = Boolean(unlockData && (
+      (unlockData.hasBackup && unlockData.backupValidForCurrentBinary !== false)
+      || unlockData.hasMatchingGate3BSidecar
+      || (unlockData.status && unlockData.status !== 'not_patched' && unlockData.status !== 'unsupported')
+    ));
+
+    return {
+      autoCompact: {
+        enabled: Boolean(autoCompactEnabled),
+        threshold: Number(autoCompactThreshold || 85),
+        busy: Boolean(compactPrefsEditInFlight)
+      },
+      manualCompact: {
+        busy: Boolean(compactSubmitInFlight || hasActiveCompactionOrGeneration()),
+        available: Boolean(state.route && state.scan?.session?.isRemote !== true),
+        feedbackText: compactManualFeedback?.text || '',
+        feedbackTone: compactManualFeedback?.tone || 'warn'
+      },
+      contextLength: {
+        scope,
+        targetLabel: scope === 'unified' ? '' : (prod?.productLabel || state.latest?.model || ''),
+        activeMode,
+        activeLimit,
+        modelMaxTokens,
+        summaryBadge,
+        baseStatusBadge: unlockData ? `${baseModeDesc} (${statusInfo.badge})` : (unlockStatusFetchError ? '未读取底座' : '读取中…'),
+        baseStatusTone,
+        needsRestart: Boolean(needsRestartAfterApply || unlockData?.status === 'patched_pending_restart'),
+        hostSupportsRestart: Boolean(hostSupportsRestart),
+        applyDisabled,
+        canRestore,
+        busy: Boolean(isUnlocking),
+        feedbackText: compactUnlockFeedback?.text || '',
+        feedbackTone: compactUnlockFeedback?.tone || 'ok'
+      }
+    };
+  }
+
+  async function handleCompactSaveContextLength(opts = {}) {
+    if (isUnlocking) return;
+    const mode = ['default', 'fixed', 'dynamic'].includes(opts.mode) ? opts.mode : 'default';
+    const rawLimit = mode === 'fixed' ? opts.limitTokens : null;
+    const scope = contextScopeMode === 'unified' ? 'unified' : 'per_model';
+    const prod = scope === 'unified' ? null : resolveCompactActiveProductObj();
+
+    if (scope !== 'unified' && !prod) {
+      compactUnlockFeedback = { text: t('msg.noModelsDetected'), tone: 'bad' };
+      syncCompactRightPaneAndTopbar({ force: true });
+      return;
+    }
+
+    const val = typeof validateCustomLimitClient === 'function'
+      ? validateCustomLimitClient(rawLimit, mode, prod)
+      : { ok: true, mode, limitTokens: rawLimit ? Number(rawLimit) : null };
+    if (!val.ok) {
+      compactUnlockFeedback = { text: val.error || t('msg.saveFail'), tone: 'bad' };
+      syncCompactRightPaneAndTopbar({ force: true });
+      return;
+    }
+    if (val.exceedsModelLimit && prod) {
+      const cap = typeof getProductCapabilitySummary === 'function' ? getProductCapabilitySummary(prod) : null;
+      const capVal = cap?.modelTheoreticalMaxTokens ?? val.adoptableTokens;
+      compactUnlockFeedback = { text: `超出 ${prod.productLabel} 模型理论上限 (${capVal ? fmt(capVal) : '已知上限'})`, tone: 'bad' };
+      syncCompactRightPaneAndTopbar({ force: true });
+      return;
+    }
+
+    isUnlocking = true;
+    compactUnlockFeedback = { text: t('mod.processing'), tone: 'warn' };
+    syncCompactRightPaneAndTopbar({ force: true });
+    try {
+      let saveRes = null;
+      if (scope === 'unified') {
+        contextUnifiedPreference = {
+          modelId: 'unified',
+          mode: val.mode,
+          limitTokens: val.limitTokens,
+          updatedAt: new Date().toISOString()
+        };
+        saveRes = await saveSettingsPayloadBridge({
+          contextUnifiedPreference,
+          contextScopeMode: 'unified'
+        });
+      } else {
+        const legacyKeys = typeof resolveProductPreferenceState === 'function' ? resolveProductPreferenceState(prod).legacyKeys : [];
+        saveRes = await saveSettingsPayloadBridge({
+          contextPreference: {
+            scope: 'product',
+            productKey: prod.productKey,
+            modelId: prod.productKey,
+            label: prod.productLabel,
+            mode: val.mode,
+            limitTokens: val.limitTokens,
+            clearLegacyKeys: legacyKeys
+          }
+        });
+        if (saveRes?.ok && saveRes.contextPreferences && typeof saveRes.contextPreferences === 'object') {
+          contextPreferencesMap = { ...saveRes.contextPreferences };
+        }
+      }
+      if (!saveRes?.ok) {
+        compactUnlockFeedback = { text: translateBackendText(saveRes?.error) || t('msg.saveFail'), tone: 'bad' };
+        return;
+      }
+      try { syncContextPreferencesCache?.(contextPreferencesMap); } catch { }
+      if (!opts.applyUnlock) {
+        compactUnlockFeedback = { text: '已保存设置，下次发送时应用。', tone: 'ok' };
+        return;
+      }
+
+      const res = await invokeUnlockApi('apply', {
+        mode: 'dynamic',
+        limitTokens: null,
+        serviceLimit: state.latest?.serviceLimit || undefined
+      });
+      if (!res || !res.ok) {
+        compactUnlockFeedback = { text: buildFriendlyWriteError(res?.error), tone: 'bad' };
+        return;
+      }
+      if (res.needsRestart === true) {
+        needsRestartAfterApply = true;
+        compactUnlockFeedback = { text: '底座已解锁，重启客户端后生效。', tone: 'warn' };
+      } else if (res.alreadyMatched) {
+        needsRestartAfterApply = false;
+        compactUnlockFeedback = { text: '底座已处于动态跟随，当前模型长度已保存。', tone: 'ok' };
+      } else {
+        needsRestartAfterApply = false;
+        compactUnlockFeedback = { text: '已应用底座并保存设置。', tone: 'ok' };
+      }
+    } catch (e) {
+      compactUnlockFeedback = { text: buildFriendlyWriteError(e?.message), tone: 'bad' };
+    } finally {
+      isUnlocking = false;
+      try { await refreshUnlockStatus(); } catch { }
+      syncCompactRightPaneAndTopbar({ force: true });
+    }
+  }
+
+  async function handleCompactRestoreContextUnlock() {
+    if (isUnlocking) return;
+    isUnlocking = true;
+    compactUnlockFeedback = { text: t('mod.processing'), tone: 'warn' };
+    syncCompactRightPaneAndTopbar({ force: true });
+    try {
+      const res = await invokeUnlockApi('restore', {});
+      if (!res || !res.ok) {
+        compactUnlockFeedback = { text: buildFriendlyWriteError(res?.error), tone: 'bad' };
+      } else if (res.needsRestart) {
+        needsRestartAfterApply = true;
+        compactUnlockFeedback = { text: '已还原底座默认限制，重启客户端生效。', tone: 'warn' };
+      } else {
+        needsRestartAfterApply = false;
+        compactUnlockFeedback = { text: '已还原底座默认限制。', tone: 'ok' };
+      }
+    } catch (e) {
+      compactUnlockFeedback = { text: buildFriendlyWriteError(e?.message), tone: 'bad' };
+    } finally {
+      isUnlocking = false;
+      try { await refreshUnlockStatus(); } catch { }
+      syncCompactRightPaneAndTopbar({ force: true });
+    }
+  }
+
+  function syncOverviewModeToggle() {
+    if (state.disposed) return { mounted: false };
+    const cpApi = globalThis.__AGCompactRightPane;
+    if (!cpApi || typeof cpApi.createOverviewModeToggleController !== 'function') return { mounted: false };
+    if (!overviewModeToggleCtrl) {
+      overviewModeToggleCtrl = cpApi.createOverviewModeToggleController({
+        document,
+        onToggleDisplayMode: () => {
+          const nextMode = displayMode === 'compact' ? 'full' : 'compact';
+          setDisplayMode(nextMode, { persist: true });
+          if (nextMode === 'compact') {
+            const st = compactRightPaneCtrl?.getState?.();
+            if (!st?.mounted) {
+              try {
+                const ovToggle = cpApi.findOverviewToggleButton?.(document);
+                if (ovToggle && typeof ovToggle.click === 'function') {
+                  ovToggle.click();
+                  setTimeout(() => {
+                    if (displayMode === 'compact' && !state.disposed) {
+                      syncCompactRightPaneAndTopbar({ force: true });
+                    }
+                  }, 180);
+                }
+              } catch { }
+            }
+          }
+        }
+      });
+      const cleanupOmt = () => {
+        try { overviewModeToggleCtrl?.dispose?.(); } catch { }
+        overviewModeToggleCtrl = null;
+      };
+      activeDisposers.add(cleanupOmt);
+      earlyDisposeHooks.push(cleanupOmt);
+    }
+    const themeNow = (typeof resolveTheme === 'function' ? resolveTheme() : (host.getAttribute?.('data-theme') || 'dark')) === 'light'
+      ? 'light'
+      : 'dark';
+    return overviewModeToggleCtrl.sync({
+      displayMode,
+      lang: currentPanelLanguage,
+      theme: themeNow
+    });
   }
 
   function ensureCompactControllers() {
@@ -42202,6 +42495,29 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               syncCompactRightPaneAndTopbar({ force: true });
             });
           }
+        },
+        onSaveAutoCompact: ({ enabled, threshold }) => {
+          void saveCompactPreferencesOverride({ enabled: Boolean(enabled), threshold: Number(threshold) }).finally(() => {
+            syncCompactRightPaneAndTopbar({ force: true });
+          });
+        },
+        onTriggerManualCompact: () => {
+          void requestOfficialCompact(false, 'compact').finally(() => {
+            syncCompactRightPaneAndTopbar({ force: true });
+          });
+        },
+        onSetContextScope: (nextScope) => {
+          try { setScopeMode?.(nextScope); } catch { }
+          syncCompactRightPaneAndTopbar({ force: true });
+        },
+        onSaveContextLength: (payload) => {
+          void handleCompactSaveContextLength(payload);
+        },
+        onRestoreContextUnlock: () => {
+          void handleCompactRestoreContextUnlock();
+        },
+        onRestartHost: () => {
+          void executeClientRestart?.(false);
         }
       });
       const cleanupRp = () => {
@@ -42247,12 +42563,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function syncCompactRightPaneAndTopbar(opts = {}) {
     if (state.disposed) return { active: false };
+    try { syncOverviewModeToggle(); } catch { }
     if (displayMode !== 'compact') {
       try { compactRightPaneCtrl?.unmount?.(); } catch { }
       try { compactTopbarCtrl?.unmount?.(); } catch { }
       return { active: false };
     }
     ensureCompactControllers();
+    if (!currentUnlockStatus && !unlockStatusFetchError && !compactUnlockAutoFetched && typeof refreshUnlockStatus === 'function') {
+      compactUnlockAutoFetched = true;
+      void refreshUnlockStatus();
+    }
     const { ctxModel, qModel } = buildLiveCompactModels();
     if (!ctxModel || !qModel) return { active: true, mounted: false };
 
@@ -42307,6 +42628,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       try { render?.(); } catch { }
       try { renderQuotaBoard?.(); } catch { }
       try { renderTurnFooterStats?.(); } catch { }
+      try { syncOverviewModeToggle(); } catch { }
     }
 
     if (!opts.skipHostSettingsSync) {
@@ -42959,6 +43281,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function syncAuxQuickSwitchAndMorphToolbar() {
     if (wsActiveDragging) return;
+    try { syncOverviewModeToggle(); } catch { }
     if (displayMode === 'compact') {
       try { unmountMainCapsule(); } catch { }
       try { unmountClassicTopbarStrip(); } catch { }
@@ -60490,6 +60813,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       displayMode,
       rightPane: compactRightPaneCtrl?.getState?.() || null,
       topbar: compactTopbarCtrl?.getListenerStats?.() || null,
+      overviewModeToggle: overviewModeToggleCtrl?.getListenerStats?.() || null,
       rightPaneListeners: compactRightPaneCtrl?.getListenerStats?.() || null,
       lastContextModel: lastCompactContextModel,
       lastQuotaModel: lastCompactQuotaModel

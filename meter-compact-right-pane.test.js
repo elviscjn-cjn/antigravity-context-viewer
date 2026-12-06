@@ -77,6 +77,14 @@ function createMockDom() {
       const els = this.children.filter(c => c instanceof MockNode);
       return els.length ? els[els.length - 1] : null;
     }
+    get nextSibling() {
+      if (!this.parentElement) return null;
+      const idx = this.parentElement.children.indexOf(this);
+      return idx >= 0 && idx + 1 < this.parentElement.children.length ? this.parentElement.children[idx + 1] : null;
+    }
+    getBoundingClientRect() {
+      return this.hidden ? { left: 0, top: 0, width: 0, height: 0 } : { left: 960, top: 12, width: 28, height: 24 };
+    }
     get textContent() {
       if (!this.children.length) return this._textContent;
       return this.children.map(c => c.textContent ?? c.nodeValue ?? '').join('');
@@ -151,6 +159,7 @@ function createMockDom() {
       return parts.some((p) => {
         if (p.startsWith('#')) return this.id === p.slice(1);
         if (p.startsWith('.')) return this.classList.contains(p.slice(1));
+        if (/^[a-z0-9-]+$/i.test(p)) return this.tagName === p.toUpperCase();
         const m = p.match(/^\[([^=\]]+)(?:="([^"]*)")?\]$/);
         if (m) {
           const val = this.getAttribute(m[1]);
@@ -621,5 +630,141 @@ test('6. collector 持久化 displayMode 与 compactionLineObservations 且不�
     assert.equal(loadedFull.sessionCockpitLayout.widgets[0].id, 'overview-kpi');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('7. 概览旁常驻精简/完整快捷开关：精确挂载在切换概览面板按钮正左侧、双态切换与卸载归零', () => {
+  const { doc } = createMockDom();
+  const headerBar = doc.createElement('div');
+  const openIdeBtn = doc.createElement('button');
+  openIdeBtn.textContent = '打开 IDE';
+  const ovToggleBtn = doc.createElement('button');
+  ovToggleBtn.setAttribute('aria-label', '切换概览面板');
+  headerBar.appendChild(openIdeBtn);
+  headerBar.appendChild(ovToggleBtn);
+  doc.body.appendChild(headerBar);
+
+  let mode = 'full';
+  const ctrl = compactMod.createOverviewModeToggleController({
+    document: doc,
+    onToggleDisplayMode: () => { mode = mode === 'compact' ? 'full' : 'compact'; }
+  });
+
+  // 完整模式下挂载于「切换概览面板」按钮正左侧
+  const r1 = ctrl.sync({ displayMode: mode, lang: 'zh-CN', theme: 'dark' });
+  assert.equal(r1.mounted, true);
+  const toggleBtn = doc.querySelector('[data-testid="ag-overview-mode-toggle"]');
+  assert.ok(toggleBtn);
+  assert.equal(toggleBtn.nextSibling, ovToggleBtn);
+  assert.equal(toggleBtn.getAttribute('data-active'), 'false');
+  assert.equal(toggleBtn.getAttribute('aria-pressed'), 'false');
+
+  // 点击切换到精简模式并同步高亮态
+  toggleBtn.click();
+  assert.equal(mode, 'compact');
+  ctrl.sync({ displayMode: mode, lang: 'zh-CN', theme: 'light' });
+  assert.equal(toggleBtn.getAttribute('data-active'), 'true');
+  assert.equal(toggleBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(toggleBtn.getAttribute('data-theme'), 'light');
+
+  // 重复同步不产生重复实例
+  ctrl.sync({ displayMode: mode, lang: 'zh-CN', theme: 'light' });
+  assert.equal(doc.querySelectorAll('[data-ag-overview-mode-toggle="true"]').length, 1);
+
+  // 卸载后监听与节点全部归零
+  ctrl.dispose();
+  assert.equal(ctrl.getListenerStats().listenerCount, 0);
+  assert.equal(ctrl.getListenerStats().mounted, false);
+  assert.equal(doc.querySelectorAll('[data-ag-overview-mode-toggle="true"]').length, 0);
+});
+
+test('8. 精简右栏新增自动压缩可选值、手动压缩按钮与折叠式模型上下文长度控件', () => {
+  const { doc, MockMutationObserver } = createMockDom();
+  const prevMO = global.MutationObserver;
+  global.MutationObserver = MockMutationObserver;
+
+  try {
+    const overviewPanel = doc.createElement('div');
+    overviewPanel.setAttribute('data-testid', 'overview-panel');
+    const scrollBox = doc.createElement('div');
+    scrollBox.className = 'flex flex-col overflow-y-auto w-full flex-grow min-h-0';
+    overviewPanel.appendChild(scrollBox);
+    doc.body.appendChild(overviewPanel);
+
+    const calls = { autoCompact: [], manual: 0, scope: [], saveCtx: [], restore: 0, restart: 0 };
+    const ctrl = compactMod.createCompactRightPaneController({
+      document: doc,
+      onSaveAutoCompact: (v) => calls.autoCompact.push(v),
+      onTriggerManualCompact: () => { calls.manual += 1; },
+      onSetContextScope: (s) => calls.scope.push(s),
+      onSaveContextLength: (p) => calls.saveCtx.push(p),
+      onRestoreContextUnlock: () => { calls.restore += 1; },
+      onRestartHost: () => { calls.restart += 1; }
+    });
+
+    const ctxModel = compactMod.buildCompactContextModel({
+      lang: 'zh-CN',
+      theme: 'dark',
+      latest: { actual: 180000, budget: 512000, model: 'Gemini 4 Neon' }
+    });
+    ctxModel.controls = {
+      autoCompact: { enabled: false, threshold: 85, busy: false },
+      manualCompact: { busy: false, available: true, feedbackText: '' },
+      contextLength: {
+        scope: 'per_model',
+        targetLabel: 'Gemini 4 Neon',
+        activeMode: 'fixed',
+        activeLimit: 512000,
+        modelMaxTokens: 983040,
+        summaryBadge: '512K · 动态跟随',
+        baseStatusBadge: '动态跟随 (已生效)',
+        baseStatusTone: 'ok',
+        needsRestart: false,
+        hostSupportsRestart: true,
+        applyDisabled: false,
+        canRestore: true,
+        busy: false,
+        feedbackText: ''
+      }
+    };
+    const qModel = compactMod.buildCompactQuotaModel({ lang: 'zh-CN', quotaView: null });
+
+    ctrl.render(ctxModel, qModel, { force: true });
+
+    // 默认折叠状态：自动压缩显示「关」、模型上下文长度默认收起仅单行
+    const acTrigger = doc.querySelector('[data-testid="ag-compact-autocompact-trigger"]');
+    assert.ok(acTrigger && acTrigger.textContent.includes('关'));
+    assert.equal(doc.querySelector('[data-testid="ag-compact-ctxlen-panel"]'), null);
+
+    // 打开自动压缩菜单并选择 80%
+    acTrigger.click();
+    const btn80 = doc.querySelector('[data-testid="ag-compact-autocompact-80"]');
+    assert.ok(btn80);
+    btn80.click();
+    assert.deepEqual(calls.autoCompact[0], { enabled: true, threshold: 80 });
+
+    // 点击手动压缩按钮
+    const manualBtn = doc.querySelector('[data-testid="ag-compact-manual-btn"]');
+    assert.ok(manualBtn);
+    manualBtn.click();
+    assert.equal(calls.manual, 1);
+
+    // 展开模型上下文长度面板，切换预设 256K 并点击「保存并解锁」与「还原底座」
+    const lenToggle = doc.querySelector('[data-testid="ag-compact-ctxlen-toggle"]');
+    lenToggle.click();
+    assert.ok(doc.querySelector('[data-testid="ag-compact-ctxlen-panel"]'));
+    doc.querySelector('[data-testid="ag-compact-ctxlen-preset-256k"]').click();
+    doc.querySelector('[data-testid="ag-compact-ctxlen-apply"]').click();
+    assert.deepEqual(calls.saveCtx[0], { mode: 'fixed', limitTokens: 256000, applyUnlock: true });
+
+    doc.querySelector('[data-testid="ag-compact-ctxlen-restore"]').click();
+    assert.equal(calls.restore, 1);
+
+    doc.querySelector('[data-testid="ag-compact-ctxlen-scope-unified"]').click();
+    assert.deepEqual(calls.scope, ['unified']);
+
+    ctrl.dispose();
+  } finally {
+    global.MutationObserver = prevMO;
   }
 });
