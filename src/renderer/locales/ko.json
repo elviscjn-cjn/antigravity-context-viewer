@@ -4068,5 +4068,11 @@
   "settingsExtra.shareButtonPosBottomRight": "오른쪽 아래",
   "settingsExtra.shareButtonPosBottomLeft": "왼쪽 아래",
   "settingsExtra.shareButtonShowLabelTitle": "공유 버튼 텍스트 표시",
-  "settingsExtra.shareButtonShowLabelDesc": "끄면 공간을 아끼기 위해 아이콘만 표시하고 켜면 공유 텍스트를 함께 표시합니다"
+  "settingsExtra.shareButtonShowLabelDesc": "끄면 공간을 아끼기 위해 아이콘만 표시하고 켜면 공유 텍스트를 함께 표시합니다",
+  "settingsExtra.displayModeTitle": "패널 표시 모드",
+  "settingsExtra.displayModeDesc": "간편 모드는 기본 개요 패널에 컨텍스트와 할당량만 표시하며 전체 모드는 모든 카드와 사용자 배치를 유지합니다",
+  "settingsExtra.displayModeFull": "전체 모드",
+  "settingsExtra.displayModeCompact": "간편 모드",
+  "rightPaneSession.compactModeBtn": "간편",
+  "rightPaneSession.compactModeTitle": "개요 패널 간편 모드로 전환"
 }

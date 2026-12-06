@@ -101,6 +101,10 @@ const {
       rightPaneNativePopoverDesc: '在客户端内置上下文浮层底部增加打开右栏会话详情的入口按钮',
       rightPaneRecentTurnsTitle: '右栏显示近期相邻轮次',
       rightPaneRecentTurnsDesc: '在右栏会话详情首屏展示最近数轮同口径变化、独立缓存读取与消息跳转按钮',
+      displayModeTitle: '面板显示模式',
+      displayModeDesc: '精简模式嵌入原生概览右栏只看上下文与额度，完整模式保留全部卡片与自定义模块排序',
+      displayModeFull: '完整模式',
+      displayModeCompact: '精简模式',
       sidebarStatusIconTitle: '侧栏显示会话状态图标',
       sidebarStatusIconDesc: '在左侧会话标题左侧常驻显示对应状态的动态图标，关闭后立即移除',
       sidebarStatusReserveSpaceTitle: '未设状态保留对齐空位',
@@ -160,6 +164,10 @@ const {
       rightPaneNativePopoverDesc: '在用戶端內建上下文浮層底部增加開啟右欄工作階段詳情的入口按鈕',
       rightPaneRecentTurnsTitle: '右欄顯示近期相鄰輪次',
       rightPaneRecentTurnsDesc: '在右欄工作階段詳情首屏顯示最近數輪同口徑變化、獨立快取讀取與訊息跳轉按鈕',
+      displayModeTitle: '面板顯示模式',
+      displayModeDesc: '精簡模式嵌入原生概覽右欄只看上下文與額度，完整模式保留全部卡片與自訂模組排序',
+      displayModeFull: '完整模式',
+      displayModeCompact: '精簡模式',
       sidebarStatusIconTitle: '側欄顯示工作階段狀態圖示',
       sidebarStatusIconDesc: '在左側工作階段標題左側常駐顯示對應狀態的動態圖示，關閉後立即移除',
       sidebarStatusReserveSpaceTitle: '未設狀態保留對齊空位',
@@ -219,6 +227,10 @@ const {
       rightPaneNativePopoverDesc: 'Add a button inside the client context window popover to open right-pane session details',
       rightPaneRecentTurnsTitle: 'Show recent adjacent turns in right pane',
       rightPaneRecentTurnsDesc: 'Display recent comparable turn deltas, separate cache reads, and message jump buttons on the right-pane first screen',
+      displayModeTitle: 'Panel display mode',
+      displayModeDesc: 'Compact mode embeds context and quota into the native Overview pane; full mode restores all cards and saved layout',
+      displayModeFull: 'Full mode',
+      displayModeCompact: 'Compact mode',
       sidebarStatusIconTitle: 'Show session status icons in sidebar',
       sidebarStatusIconDesc: 'Display animated status icons next to sidebar conversation titles and unmount immediately when turned off',
       sidebarStatusReserveSpaceTitle: 'Reserve space for untagged sessions',
@@ -3164,6 +3176,19 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-ns-row-display-mode" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-displayMode" class="ag-ns-row-title">面板显示模式</div>
+          <div id="ag-ns-desc-displayMode" class="ag-ns-row-desc">精简模式嵌入原生概览右栏只看上下文与额度，完整模式保留全部卡片与自定义模块排序</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-displayMode" aria-describedby="ag-ns-desc-displayMode" data-ag-ns-seg="displayMode">
+            <button type="button" id="ag-ns-btn-display-mode-full" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="full" data-value="full">完整模式</button>
+            <button type="button" id="ag-ns-btn-display-mode-compact" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="compact" data-value="compact">精简模式</button>
+          </div>
+        </div>
+      </div>
+
       <div id="ag-ns-row-right-pane-native-popover-entry" class="ag-ns-row is-switch-row" data-switch-row="rightPaneNativePopoverEntry">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-rightPaneNativePopoverEntry" class="ag-ns-row-title">内置上下文浮层右栏入口</div>
@@ -5050,6 +5075,10 @@ svg[hidden] {
     setTextById('ag-ns-btn-status-pill-lang-auto', extraCopy.statusPillLangAuto);
     setTextById('ag-ns-btn-status-pill-lang-zh', extraCopy.statusPillLangZh);
     setTextById('ag-ns-btn-status-pill-lang-en', extraCopy.statusPillLangEn);
+    setTextById('ag-ns-title-displayMode', extraCopy.displayModeTitle);
+    setTextById('ag-ns-desc-displayMode', extraCopy.displayModeDesc);
+    setTextById('ag-ns-btn-display-mode-full', extraCopy.displayModeFull);
+    setTextById('ag-ns-btn-display-mode-compact', extraCopy.displayModeCompact);
     setTextById('ag-ns-title-rightPaneNativePopoverEntry', extraCopy.rightPaneNativePopoverTitle);
     setTextById('ag-ns-desc-rightPaneNativePopoverEntry', extraCopy.rightPaneNativePopoverDesc);
     setTextById('ag-ns-title-rightPaneShowRecentTurns', extraCopy.rightPaneRecentTurnsTitle);
@@ -9496,6 +9525,14 @@ svg[hidden] {
       subpage: 'session',
       targetId: 'ag-ns-row-right-pane-show-recent-turns',
       keywords: ['right pane', 'turn delta', 'cache read', 'message jump', '本轮变化', '缓存读取', '跳到消息', '近期相邻轮次']
+    });
+    add({
+      id: 'cvSession.displayMode',
+      label: extra.displayModeTitle,
+      description: extra.displayModeDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-display-mode',
+      keywords: ['compact', 'full', 'lite', '精简模式', '完整模式', '显示模式', '概览', 'overview']
     });
     add({
       id: 'cvSession.panelDockMode',

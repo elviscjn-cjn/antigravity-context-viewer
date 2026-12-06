@@ -4068,5 +4068,11 @@
   "settingsExtra.shareButtonPosBottomRight": "Prawy dolny",
   "settingsExtra.shareButtonPosBottomLeft": "Lewy dolny",
   "settingsExtra.shareButtonShowLabelTitle": "Pokaż etykietę przycisku Udostępnij",
-  "settingsExtra.shareButtonShowLabelDesc": "Po wyłączeniu pokazuje samą ikonę dla oszczędności miejsca, a po włączeniu wyświetla także napis Udostępnij"
+  "settingsExtra.shareButtonShowLabelDesc": "Po wyłączeniu pokazuje samą ikonę dla oszczędności miejsca, a po włączeniu wyświetla także napis Udostępnij",
+  "settingsExtra.displayModeTitle": "Tryb wyświetlania panelu",
+  "settingsExtra.displayModeDesc": "Tryb kompaktowy osadza kontekst i limit w natywnym przeglądzie, a tryb pełny zachowuje wszystkie karty i układ",
+  "settingsExtra.displayModeFull": "Tryb pełny",
+  "settingsExtra.displayModeCompact": "Tryb kompaktowy",
+  "rightPaneSession.compactModeBtn": "Kompaktowy",
+  "rightPaneSession.compactModeTitle": "Przełącz na kompaktowy tryb przeglądu"
 }

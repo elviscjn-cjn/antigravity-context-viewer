@@ -4068,5 +4068,11 @@
   "settingsExtra.shareButtonPosBottomRight": "Rechtsonder",
   "settingsExtra.shareButtonPosBottomLeft": "Linksonder",
   "settingsExtra.shareButtonShowLabelTitle": "Tekst bij knop Delen tonen",
-  "settingsExtra.shareButtonShowLabelDesc": "Toont alleen een compact pictogram wanneer uitgeschakeld en toont ook het label Delen wanneer ingeschakeld"
+  "settingsExtra.shareButtonShowLabelDesc": "Toont alleen een compact pictogram wanneer uitgeschakeld en toont ook het label Delen wanneer ingeschakeld",
+  "settingsExtra.displayModeTitle": "Weergavemodus van paneel",
+  "settingsExtra.displayModeDesc": "De compacte modus toont context en quotum in het standaardoverzicht en de volledige modus behoudt alle kaarten en indeling",
+  "settingsExtra.displayModeFull": "Volledige modus",
+  "settingsExtra.displayModeCompact": "Compacte modus",
+  "rightPaneSession.compactModeBtn": "Compact",
+  "rightPaneSession.compactModeTitle": "Overschakelen naar compacte overzichtsmodus"
 }

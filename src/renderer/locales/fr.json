@@ -4068,5 +4068,11 @@
   "settingsExtra.shareButtonPosBottomRight": "Bas droite",
   "settingsExtra.shareButtonPosBottomLeft": "Bas gauche",
   "settingsExtra.shareButtonShowLabelTitle": "Afficher le texte du bouton Partager",
-  "settingsExtra.shareButtonShowLabelDesc": "Affiche uniquement une icône compacte lorsque désactivé, ou affiche aussi le libellé Partager lorsque activé"
+  "settingsExtra.shareButtonShowLabelDesc": "Affiche uniquement une icône compacte lorsque désactivé, ou affiche aussi le libellé Partager lorsque activé",
+  "settingsExtra.displayModeTitle": "Mode d’affichage du panneau",
+  "settingsExtra.displayModeDesc": "Le mode compact intègre le contexte et le quota dans l’aperçu natif tandis que le mode complet conserve toutes les cartes et la disposition",
+  "settingsExtra.displayModeFull": "Mode complet",
+  "settingsExtra.displayModeCompact": "Mode compact",
+  "rightPaneSession.compactModeBtn": "Compact",
+  "rightPaneSession.compactModeTitle": "Passer au mode compact dans l’aperçu"
 }

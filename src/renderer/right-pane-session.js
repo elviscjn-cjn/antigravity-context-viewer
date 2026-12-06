@@ -58,7 +58,9 @@
       nativeEntryAria: '在右侧栏打开 Context Meter 会话详情',
       emptyTurnsHint: '当前会话暂无可对比的相邻请求记录',
       exportBtn: '导出会话',
-      exportTitle: '导出当前会话记录'
+      exportTitle: '导出当前会话记录',
+      compactModeBtn: '精简模式',
+      compactModeTitle: '切换到右侧概览精简模式'
     },
     'zh-TW': {
       sectionTitle: '本輪變化與訊息定位',
@@ -102,7 +104,9 @@
       nativeEntryAria: '在右側欄開啟 Context Meter 工作階段詳情',
       emptyTurnsHint: '目前工作階段暫無可對比的相鄰請求記錄',
       exportBtn: '匯出工作階段',
-      exportTitle: '匯出目前工作階段記錄'
+      exportTitle: '匯出目前工作階段記錄',
+      compactModeBtn: '精簡模式',
+      compactModeTitle: '切換到右側概覽精簡模式'
     },
     en: {
       sectionTitle: 'Turn Delta & Message Jump',
@@ -146,7 +150,9 @@
       nativeEntryAria: 'Open Context Meter session details in the right pane',
       emptyTurnsHint: 'No adjacent request records to compare in this session yet',
       exportBtn: 'Export',
-      exportTitle: 'Export current conversation'
+      exportTitle: 'Export current conversation',
+      compactModeBtn: 'Compact',
+      compactModeTitle: 'Switch to compact Overview mode'
     }
   };
 
@@ -988,6 +994,17 @@
     headRight.style.alignItems = 'center';
     headRight.style.gap = '6px';
     headRight.style.flexShrink = '0';
+
+    if (typeof opts.onSwitchCompactMode === 'function') {
+      const compactBtn = makeEl('button', 'ag-rp-jump-btn ag-rp-compact-btn', copy.compactModeBtn || '精简模式');
+      compactBtn.type = 'button';
+      compactBtn.setAttribute('data-testid', 'ag-rp-switch-compact');
+      compactBtn.title = copy.compactModeTitle || copy.compactModeBtn || '精简模式';
+      compactBtn.addEventListener('click', () => {
+        try { opts.onSwitchCompactMode(); } catch { }
+      });
+      headRight.appendChild(compactBtn);
+    }
 
     if (detail.sessionId) {
       const exportBtn = makeEl('button', 'ag-rp-jump-btn ag-rp-export-btn', copy.exportBtn || '导出会话');

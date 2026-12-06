@@ -4068,5 +4068,11 @@
   "settingsExtra.shareButtonPosBottomRight": "In basso a destra",
   "settingsExtra.shareButtonPosBottomLeft": "In basso a sinistra",
   "settingsExtra.shareButtonShowLabelTitle": "Mostra etichetta pulsante Condividi",
-  "settingsExtra.shareButtonShowLabelDesc": "Mostra solo una semplice icona quando disattivo per risparmiare spazio, oppure anche il testo Condividi quando attivo"
+  "settingsExtra.shareButtonShowLabelDesc": "Mostra solo una semplice icona quando disattivo per risparmiare spazio, oppure anche il testo Condividi quando attivo",
+  "settingsExtra.displayModeTitle": "Modalità di visualizzazione pannello",
+  "settingsExtra.displayModeDesc": "La modalità compatta integra contesto e quota nella panoramica nativa mentre la modalità completa mantiene tutte le schede e il layout",
+  "settingsExtra.displayModeFull": "Modalità completa",
+  "settingsExtra.displayModeCompact": "Modalità compatta",
+  "rightPaneSession.compactModeBtn": "Compatto",
+  "rightPaneSession.compactModeTitle": "Passa alla modalità compatta nella panoramica"
 }

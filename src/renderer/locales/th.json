@@ -4068,5 +4068,11 @@
   "settingsExtra.shareButtonPosBottomRight": "ขวาล่าง",
   "settingsExtra.shareButtonPosBottomLeft": "ซ้ายล่าง",
   "settingsExtra.shareButtonShowLabelTitle": "แสดงข้อความบนปุ่มแชร์",
-  "settingsExtra.shareButtonShowLabelDesc": "เมื่อปิดจะแสดงเฉพาะไอคอนเพื่อประหยัดพื้นที่ และเมื่อเปิดจะแสดงคำว่าแชร์ควบคู่กัน"
+  "settingsExtra.shareButtonShowLabelDesc": "เมื่อปิดจะแสดงเฉพาะไอคอนเพื่อประหยัดพื้นที่ และเมื่อเปิดจะแสดงคำว่าแชร์ควบคู่กัน",
+  "settingsExtra.displayModeTitle": "โหมดการแสดงผลแผง",
+  "settingsExtra.displayModeDesc": "โหมดกระชับฝังบริบทและโควตาไว้ในภาพรวมของแอป ส่วนโหมดเต็มคงการ์ดและการจัดวางทั้งหมดไว้",
+  "settingsExtra.displayModeFull": "โหมดเต็ม",
+  "settingsExtra.displayModeCompact": "โหมดกระชับ",
+  "rightPaneSession.compactModeBtn": "กระชับ",
+  "rightPaneSession.compactModeTitle": "สลับไปยังโหมดภาพรวมแบบกระชับ"
 }

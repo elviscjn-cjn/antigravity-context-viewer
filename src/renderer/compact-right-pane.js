@@ -1,0 +1,2985 @@
+'use strict';
+/**
+ * 右栏精简模式核心模块 (compact-right-pane.js)
+ *
+ * 职责：
+ * 1. 挂载在 Antigravity 原生右侧「概览」([data-testid="overview-panel"]) 自然文档流末尾（原生任务、文件、上传内容之后），
+ *    零固定屏幕坐标、自适应宽窄栏（340px 基准，拖宽自适应）、保证全文档唯一单实例。
+ * 2. 复用 context-inspector.js 七类、ctx-breakdown.js 官方分段与 right-pane-session.js 会话/轮次口径：
+ *    - 用户/助手消息合并展示「消息」，一次展开下钻保留区分；
+ *    - 工具结果与工具定义分开；仅在存在可靠数据来源时拆分 MCP 工具与系统工具，严禁父子重复加总；
+ *    - 实报 / 估算 / 未归因明确标注；延迟加载仅在有数据时单列且不计入已占用；缺字段显未知、真零显零。
+ * 3. 压缩线观测学习（按同模型+同窗口最近最多 5 次确认压缩前观测中位数，标注「观测估算」；
+ *    优先使用可验证宿主阈值；无观测不画线；跨会话/切模型不计入；距压缩线 <= 15% 温和提示；
+ *    最近 5 轮至少 2 次可比正增长才估算剩余轮数）。
+ * 4. 额度区仅展示当前脱敏账号与适用额度池的 5H / 7D，与完整版共用采样与冷却关卡，
+ *    仅在用户实际开启对应自动切号条件时展示实际阈值。
+ * 5. 精简模式专属顶栏平铺直达（只留上下文占用与 5H/7D 余额，含挂载失败兜底切回完整模式入口）。
+ * 6. 完整生命周期清理与监听器审计计数（卸载后全部归零）。
+ */
+(function (rootFactory) {
+  const api = rootFactory();
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+  if (typeof globalThis !== 'undefined') {
+    globalThis.__AGCompactRightPane = api;
+  }
+})(function () {
+  'use strict';
+
+  const COMPACT_ROOT_ID = 'ag-compact-right-pane-root';
+  const COMPACT_STYLE_ID = 'ag-compact-right-pane-style';
+  const COMPACT_TOPBAR_HOST_ID = 'ag-compact-topbar-strip-host';
+  const COMPACT_TOPBAR_STYLE_ID = 'ag-compact-topbar-strip-style';
+  const COMPACTION_OBS_STORAGE_KEY = 'ag_compact_line_observations_v1';
+  const MAX_OBS_PER_BUCKET = 5;
+  const MAX_OBS_BUCKETS = 48;
+
+  // Claude 式中性炭灰底与语义配色（深/浅双主题可读）
+  const COMPACT_PALETTE = Object.freeze({
+    dark: Object.freeze({
+      messages: '#338CED',
+      assistant: '#338CED',
+      user: '#5CA6F8',
+      toolResults: '#E76624',
+      systemTools: '#E76624',
+      mcpTools: '#00A888',
+      tools: '#00A888',
+      system: '#D28E05',
+      injection: '#95959D',
+      skills: '#ACACB4',
+      other: '#82828B',
+      unaccounted: '#686872',
+      deferred: '#5E5E66',
+      free: '#2B2B30',
+      ok: '#2FBF71',
+      warn: '#E0A028',
+      bad: '#E5534B'
+    }),
+    light: Object.freeze({
+      messages: '#2563EB',
+      assistant: '#2563EB',
+      user: '#3B82F6',
+      toolResults: '#D95A1B',
+      systemTools: '#D95A1B',
+      mcpTools: '#008A70',
+      tools: '#008A70',
+      system: '#B57700',
+      injection: '#6B7280',
+      skills: '#828A97',
+      other: '#71717A',
+      unaccounted: '#9CA3AF',
+      deferred: '#94A3B8',
+      free: '#E4E4E7',
+      ok: '#15803D',
+      warn: '#B45309',
+      bad: '#DC2626'
+    })
+  });
+
+  const COMPACT_I18N = Object.freeze({
+    'zh-CN': Object.freeze({
+      sectionContext: '上下文',
+      sectionQuota: '额度',
+      modeCompact: '精简模式',
+      modeCompactDesc: '只看上下文和额度',
+      modeFull: '完整模式',
+      modeFullDesc: '全部卡片、图表、多账号',
+      backToFull: '完整模式',
+      backToFullTitle: '一键切换回完整模式并恢复原有布局',
+      usedPrefix: '已使用',
+      unknown: '未知',
+      chipReported: '实报',
+      chipReportedTip: '数据来自宿主或服务端实际返回用量',
+      chipEstimated: '估算',
+      chipEstimatedTip: '服务端尚未返回实际用量，当前采用本地估算',
+      chipUnknown: '未知',
+      chipUnknownTip: '当前会话尚未采集到有效上下文用量',
+      catMessages: '消息',
+      catAssistant: '助手消息',
+      catUser: '用户消息',
+      catToolResults: '工具结果',
+      catTools: '工具定义',
+      catSystemTools: '系统工具',
+      catMcpTools: 'MCP 工具',
+      catSystem: '系统提示词',
+      catInjection: '注入内容',
+      catSkills: '技能注入',
+      catOther: '其他',
+      catUnaccounted: '未归因',
+      deferredTitle: '延迟加载（未计入已占用）',
+      deferredSuffix: '未计入已占用',
+      distanceToCompaction: '距离自动压缩',
+      availableSpace: '可用空间',
+      compactionLineHost: '压缩线 {val} · 宿主阈值',
+      compactionLineObs: '压缩线 ≈ {val} · 观测估算',
+      compactionLineUnlearned: '压缩线：发生过一次确认压缩后显示',
+      nearCompactionTurns: '约 {n} 轮后自动压缩。较早的工具结果会被概括，重要信息请先让助手记下来。',
+      nearCompactionNoTurns: '即将自动压缩。较早的工具结果会被概括，重要信息请先让助手记下来。',
+      nearHardCapWarn: '已接近窗口上限，尚未学到压缩线，后续请求可能被拒绝。',
+      detailItemsCount: '{n} 项',
+      detailDenomWindow: '分母：窗口上限 {val}',
+      detailDenomUsed: '分母：当前已用 {val}',
+      detailSourceHostDb: '来源：官方分段',
+      detailSourceReported: '来源：宿主实报',
+      detailSourceEstimated: '来源：本地估算',
+      detailSourceUnaccounted: '来源：未归因残差',
+      detailSourceDeferred: '来源：延迟加载',
+      detailRawEstimateHint: '原始估算 {val}',
+      quota5h: '5H',
+      quota7d: '7D',
+      quotaLow: '偏低',
+      quotaCritical: '极低',
+      quotaResetIn: '{t}后重置',
+      quotaResetUnknown: '重置时间未知',
+      quotaAutoSwitchHint: '低于 {pct}% 自动切号',
+      quotaUpdatedAgo: '{t}更新',
+      quotaJustNow: '刚刚',
+      quotaAutoOff: '自动查询已关闭',
+      quotaStale: '数据陈旧',
+      quotaError: '刷新失败',
+      quotaUnauth: '未登录',
+      quotaNoPerm: '无权限',
+      quotaEmpty: '暂无可用额度池',
+      quotaRefresh: '刷新',
+      quotaRefreshing: '刷新中…',
+      quotaCooldown: '冷却中',
+      expandHint: '点击或按回车展开明细',
+      topbarContextLabel: '上下文',
+      topbarFullBtn: '完整',
+      topbarFullTitle: '切回完整模式',
+      turnNearCompactPill: '约 {n} 轮后压缩',
+      turnSoonCompactPill: '即将自动压缩',
+      turnHardCapPill: '已接近窗口上限，可能被拒绝',
+      turnCompactingText: '正在自动压缩上下文…',
+      turnCompactedBadge: '已压缩',
+      turnCompactedReleased: '释放 {val}',
+      turnCompactedHoverHint: '压缩后第一轮的缓存命中率通常会明显下降，这是正常现象。'
+    }),
+    'zh-TW': Object.freeze({
+      sectionContext: '上下文',
+      sectionQuota: '額度',
+      modeCompact: '精簡模式',
+      modeCompactDesc: '只看上下文與額度',
+      modeFull: '完整模式',
+      modeFullDesc: '全部卡片、圖表、多帳號',
+      backToFull: '完整模式',
+      backToFullTitle: '一鍵切換回完整模式並恢復原有版面',
+      usedPrefix: '已使用',
+      unknown: '未知',
+      chipReported: '實報',
+      chipReportedTip: '資料來自宿主或伺服器實際回傳用量',
+      chipEstimated: '估算',
+      chipEstimatedTip: '伺服器尚未回傳實際用量，目前採用本地估算',
+      chipUnknown: '未知',
+      chipUnknownTip: '目前工作階段尚未採集到有效上下文用量',
+      catMessages: '訊息',
+      catAssistant: '助手訊息',
+      catUser: '使用者訊息',
+      catToolResults: '工具結果',
+      catTools: '工具定義',
+      catSystemTools: '系統工具',
+      catMcpTools: 'MCP 工具',
+      catSystem: '系統提示詞',
+      catInjection: '注入內容',
+      catSkills: '技能注入',
+      catOther: '其他',
+      catUnaccounted: '未歸因',
+      deferredTitle: '延遲載入（未計入已佔用）',
+      deferredSuffix: '未計入已佔用',
+      distanceToCompaction: '距離自動壓縮',
+      availableSpace: '可用空間',
+      compactionLineHost: '壓縮線 {val} · 宿主閾值',
+      compactionLineObs: '壓縮線 ≈ {val} · 觀測估算',
+      compactionLineUnlearned: '壓縮線：發生過一次確認壓縮後顯示',
+      nearCompactionTurns: '約 {n} 輪後自動壓縮。較早的工具結果會被概括，重要資訊請先讓助手記下來。',
+      nearCompactionNoTurns: '即將自動壓縮。較早的工具結果會被概括，重要資訊請先讓助手記下來。',
+      nearHardCapWarn: '已接近視窗上限，尚未學到壓縮線，後續請求可能被拒絕。',
+      detailItemsCount: '{n} 項',
+      detailDenomWindow: '分母：視窗上限 {val}',
+      detailDenomUsed: '分母：目前己用 {val}',
+      detailSourceHostDb: '來源：官方分段',
+      detailSourceReported: '來源：宿主實報',
+      detailSourceEstimated: '來源：本地估算',
+      detailSourceUnaccounted: '來源：未歸因殘差',
+      detailSourceDeferred: '來源：延遲載入',
+      detailRawEstimateHint: '原始估算 {val}',
+      quota5h: '5H',
+      quota7d: '7D',
+      quotaLow: '偏低',
+      quotaCritical: '極低',
+      quotaResetIn: '{t}後重設',
+      quotaResetUnknown: '重設時間未知',
+      quotaAutoSwitchHint: '低於 {pct}% 自動切號',
+      quotaUpdatedAgo: '{t}更新',
+      quotaJustNow: '剛剛',
+      quotaAutoOff: '自動查詢已關閉',
+      quotaStale: '資料陳舊',
+      quotaError: '重新整理失敗',
+      quotaUnauth: '未登入',
+      quotaNoPerm: '無權限',
+      quotaEmpty: '暫無可用額度池',
+      quotaRefresh: '重新整理',
+      quotaRefreshing: '重新整理中…',
+      quotaCooldown: '冷卻中',
+      expandHint: '點擊或按 Enter 展開明細',
+      topbarContextLabel: '上下文',
+      topbarFullBtn: '完整',
+      topbarFullTitle: '切回完整模式',
+      turnNearCompactPill: '約 {n} 輪後壓縮',
+      turnSoonCompactPill: '即將自動壓縮',
+      turnHardCapPill: '已接近視窗上限，可能被拒絕',
+      turnCompactingText: '正在自動壓縮上下文…',
+      turnCompactedBadge: '已壓縮',
+      turnCompactedReleased: '釋放 {val}',
+      turnCompactedHoverHint: '壓縮後第一輪的快取命中率通常會明顯下降，這是正常現象。'
+    }),
+    en: Object.freeze({
+      sectionContext: 'Context',
+      sectionQuota: 'Quota',
+      modeCompact: 'Compact mode',
+      modeCompactDesc: 'Context and quota only',
+      modeFull: 'Full mode',
+      modeFullDesc: 'All cards, charts, multi-account',
+      backToFull: 'Full mode',
+      backToFullTitle: 'Switch back to full mode and restore previous layout',
+      usedPrefix: 'Used',
+      unknown: 'Unknown',
+      chipReported: 'Reported',
+      chipReportedTip: 'Actual usage reported by host or server',
+      chipEstimated: 'Estimated',
+      chipEstimatedTip: 'Using local estimate before server reports usage',
+      chipUnknown: 'Unknown',
+      chipUnknownTip: 'No valid context usage sampled yet',
+      catMessages: 'Messages',
+      catAssistant: 'Assistant messages',
+      catUser: 'User messages',
+      catToolResults: 'Tool results',
+      catTools: 'Tool definitions',
+      catSystemTools: 'System tools',
+      catMcpTools: 'MCP tools',
+      catSystem: 'System prompt',
+      catInjection: 'Injected context',
+      catSkills: 'Skills',
+      catOther: 'Other',
+      catUnaccounted: 'Unattributed',
+      deferredTitle: 'Deferred (not counted in used)',
+      deferredSuffix: 'not counted',
+      distanceToCompaction: 'Until auto-compact',
+      availableSpace: 'Available space',
+      compactionLineHost: 'Compact at {val} · Host threshold',
+      compactionLineObs: 'Compact ≈ {val} · Observed',
+      compactionLineUnlearned: 'Compact line: shown after 1 confirmed compaction',
+      nearCompactionTurns: 'Auto-compact in ~{n} turns. Older tool results will be summarized.',
+      nearCompactionNoTurns: 'Auto-compact soon. Older tool results will be summarized.',
+      nearHardCapWarn: 'Near window limit with no learned compact line; requests may be rejected.',
+      detailItemsCount: '{n} items',
+      detailDenomWindow: 'Denominator: window {val}',
+      detailDenomUsed: 'Denominator: used {val}',
+      detailSourceHostDb: 'Source: host breakdown',
+      detailSourceReported: 'Source: host reported',
+      detailSourceEstimated: 'Source: local estimate',
+      detailSourceUnaccounted: 'Source: unattributed residual',
+      detailSourceDeferred: 'Source: deferred load',
+      detailRawEstimateHint: 'Raw estimate {val}',
+      quota5h: '5H',
+      quota7d: '7D',
+      quotaLow: 'Low',
+      quotaCritical: 'Critical',
+      quotaResetIn: 'Resets in {t}',
+      quotaResetUnknown: 'Reset time unknown',
+      quotaAutoSwitchHint: 'Auto-switch below {pct}%',
+      quotaUpdatedAgo: 'Updated {t}',
+      quotaJustNow: 'just now',
+      quotaAutoOff: 'Auto query off',
+      quotaStale: 'Stale',
+      quotaError: 'Refresh failed',
+      quotaUnauth: 'Not signed in',
+      quotaNoPerm: 'No access',
+      quotaEmpty: 'No quota pool available',
+      quotaRefresh: 'Refresh',
+      quotaRefreshing: 'Refreshing…',
+      quotaCooldown: 'Cooldown',
+      expandHint: 'Click or press Enter to expand details',
+      topbarContextLabel: 'Context',
+      topbarFullBtn: 'Full',
+      topbarFullTitle: 'Switch to full mode',
+      turnNearCompactPill: 'Compact in ~{n} turns',
+      turnSoonCompactPill: 'Auto-compact soon',
+      turnHardCapPill: 'Near window cap, may be rejected',
+      turnCompactingText: 'Auto-compacting context…',
+      turnCompactedBadge: 'Compacted',
+      turnCompactedReleased: 'Freed {val}',
+      turnCompactedHoverHint: 'Cache hit rate typically drops on the first turn after compaction.'
+    })
+  });
+
+  function resolveLang(lang) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+      return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang);
+    }
+    const raw = String(lang || 'zh-CN');
+    if (raw === 'zh-TW' || /^zh[-_](tw|hk|mo|hant)/i.test(raw)) return 'zh-TW';
+    if (/^en/i.test(raw)) return 'en';
+    return 'zh-CN';
+  }
+
+  function getCopy(lang) {
+    const norm = resolveLang(lang);
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+      return globalThis.__AG_LOCALIZE_DICT__(norm, COMPACT_I18N, 'compactRightPane');
+    }
+    return COMPACT_I18N[norm] || COMPACT_I18N['zh-CN'];
+  }
+
+  function fmtTpl(tpl, params) {
+    let out = String(tpl || '');
+    if (!params) return out;
+    for (const [k, v] of Object.entries(params)) {
+      out = out.split(`{${k}}`).join(String(v ?? ''));
+    }
+    return out;
+  }
+
+  function toFiniteNonNeg(v) {
+    if (v === null || v === undefined || v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  }
+
+  function toPositive(v) {
+    const n = toFiniteNonNeg(v);
+    return n !== null && n > 0 ? n : null;
+  }
+
+  /**
+   * 数字格式化：缺字段返回「未知」，真零返回 "0"；中文使用万/千分位，英文使用 K/M。
+   */
+  function formatTokensDisplay(val, lang = 'zh-CN', opts = {}) {
+    const n = toFiniteNonNeg(val);
+    const norm = resolveLang(lang);
+    const copy = getCopy(norm);
+    if (n === null) return opts.dashWhenMissing ? '—' : copy.unknown;
+    if (n === 0) return '0';
+    if (norm === 'zh-CN' || norm === 'zh-TW') {
+      const unitWan = norm === 'zh-TW' ? '萬' : '万';
+      const unitYi = norm === 'zh-TW' ? '億' : '亿';
+      if (n >= 1e8) return `${(n / 1e8).toFixed(2).replace(/\.?0+$/, '')}${unitYi}`;
+      if (n >= 1e4) {
+        const wan = n / 1e4;
+        const formatted = wan >= 100 ? Math.round(wan).toString() : wan.toFixed(1);
+        return `${formatted}${unitWan}`;
+      }
+      return Math.round(n).toLocaleString('en-US');
+    }
+    if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 1 : 2).replace(/\.00$/, '').replace(/\.0$/, '')}M`;
+    if (n >= 1e3) return `${(n / 1e3).toFixed(n >= 1e5 ? 0 : 1).replace(/\.0$/, '')}K`;
+    return Math.round(n).toLocaleString('en-US');
+  }
+
+  function formatPctDisplay(pct, opts = {}) {
+    if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) {
+      return opts.dashWhenMissing ? '—' : getCopy(opts.lang).unknown;
+    }
+    const n = Math.max(0, Number(pct));
+    if (n === 0) return opts.zeroWithDecimal ? '0.0%' : '0%';
+    if (opts.decimals === 0) return `${Math.round(n)}%`;
+    return `${n.toFixed(1)}%`;
+  }
+
+  function maskAccountEmail(rawEmail) {
+    const raw = String(rawEmail || '').trim();
+    if (!raw) return '';
+    const at = raw.indexOf('@');
+    const local = at > 0 ? raw.slice(0, at) : raw;
+    if (local.length <= 2) return `${local[0] || '*'}***`;
+    if (local.length <= 5) return `${local.slice(0, 2)}***${local.slice(-1)}`;
+    return `${local.slice(0, 3)}***${local.slice(-3)}`;
+  }
+
+  function formatShortClockHm(tsMs) {
+    const n = Number(tsMs);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    try {
+      const d = new Date(n);
+      if (Number.isNaN(d.getTime())) return '';
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    } catch {
+      return '';
+    }
+  }
+
+  function formatAgeText(fetchedAtMs, nowMs, lang) {
+    const copy = getCopy(lang);
+    const ts = Number(fetchedAtMs);
+    if (!Number.isFinite(ts) || ts <= 0) return copy.unknown;
+    const diffSec = Math.max(0, Math.floor((nowMs - ts) / 1000));
+    const norm = resolveLang(lang);
+    if (diffSec < 60) return copy.quotaJustNow;
+    const mins = Math.floor(diffSec / 60);
+    if (mins < 60) {
+      if (norm === 'en') return `${mins}m ago`;
+      return norm === 'zh-TW' ? `${mins} 分鐘前` : `${mins} 分钟前`;
+    }
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) {
+      if (norm === 'en') return `${hrs}h ago`;
+      return norm === 'zh-TW' ? `${hrs} 小時前` : `${hrs} 小时前`;
+    }
+    const days = Math.floor(hrs / 24);
+    if (norm === 'en') return `${days}d ago`;
+    return `${days} 天前`;
+  }
+
+  function formatResetCountdown(resetAtMs, nowMs, lang, fallbackCountdownText) {
+    const norm = resolveLang(lang);
+    const ts = Number(resetAtMs);
+    if (Number.isFinite(ts) && ts > 0) {
+      const diffMs = Math.max(0, ts - nowMs);
+      const totalMin = Math.ceil(diffMs / 60000);
+      if (totalMin <= 0) {
+        return norm === 'en' ? 'soon' : (norm === 'zh-TW' ? '即將' : '即将');
+      }
+      const days = Math.floor(totalMin / 1440);
+      const hours = Math.floor((totalMin % 1440) / 60);
+      const mins = totalMin % 60;
+      if (days > 0) {
+        if (norm === 'en') return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
+        return hours > 0
+          ? (norm === 'zh-TW' ? `${days} 天 ${hours} 小時` : `${days} 天 ${hours} 小时`)
+          : `${days} 天`;
+      }
+      if (hours > 0) {
+        if (norm === 'en') return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+        const mPad = String(mins).padStart(2, '0');
+        return norm === 'zh-TW' ? `${hours} 小時 ${mPad} 分` : `${hours} 小时 ${mPad} 分`;
+      }
+      if (norm === 'en') return `${mins}m`;
+      return norm === 'zh-TW' ? `${mins} 分鐘` : `${mins} 分钟`;
+    }
+    const fb = String(fallbackCountdownText || '').trim();
+    return fb || '';
+  }
+
+  function normalizeModelKey(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    const base = s.split(/\s*[·•]\s*/)[0].trim();
+    return (base || s).toLowerCase().replace(/\s+/g, ' ');
+  }
+
+  // =========================================================================
+  // 1. 压缩线观测学习与持久化存储（同模型 + 同窗口，最多最近 5 次中位数）
+  // =========================================================================
+
+  function computeMedian(nums) {
+    const arr = (Array.isArray(nums) ? nums : [])
+      .map(Number)
+      .filter(n => Number.isFinite(n) && n > 0)
+      .sort((a, b) => a - b);
+    if (!arr.length) return null;
+    const mid = Math.floor(arr.length / 2);
+    if (arr.length % 2 === 1) return Math.round(arr[mid]);
+    return Math.round((arr[mid - 1] + arr[mid]) / 2);
+  }
+
+  function buildCompactionBucketKey(modelKey, windowTokens) {
+    const mk = normalizeModelKey(modelKey);
+    const wt = toPositive(windowTokens);
+    if (!mk || !wt) return '';
+    return `${mk}::${Math.round(wt)}`;
+  }
+
+  function createCompactionLineStore(opts = {}) {
+    const storageKey = opts.storageKey || COMPACTION_OBS_STORAGE_KEY;
+    const storage = opts.storage !== undefined
+      ? opts.storage
+      : (typeof localStorage !== 'undefined' ? localStorage : null);
+    const onPersist = typeof opts.onPersist === 'function' ? opts.onPersist : null;
+    const buckets = new Map();
+
+    const sanitizeRecord = (rec) => {
+      if (!rec || typeof rec !== 'object') return null;
+      const beforeTokens = toPositive(rec.beforeTokens);
+      const afterTokens = toFiniteNonNeg(rec.afterTokens);
+      const windowTokens = toPositive(rec.windowTokens);
+      const modelKey = normalizeModelKey(rec.modelKey);
+      const sessionId = String(rec.sessionId || '').trim();
+      const eventKey = String(rec.eventKey || '').trim();
+      if (!beforeTokens || afterTokens === null || afterTokens >= beforeTokens || !windowTokens || !modelKey || !sessionId || !eventKey) {
+        return null;
+      }
+      return {
+        eventKey,
+        sessionId,
+        modelKey,
+        windowTokens: Math.round(windowTokens),
+        beforeTokens: Math.round(beforeTokens),
+        afterTokens: Math.round(afterTokens),
+        releasedTokens: Math.max(0, Math.round(beforeTokens - afterTokens)),
+        timestamp: Number.isFinite(Number(rec.timestamp)) && Number(rec.timestamp) > 0 ? Number(rec.timestamp) : Date.now()
+      };
+    };
+
+    const loadObject = (rawObj) => {
+      if (!rawObj || typeof rawObj !== 'object' || Array.isArray(rawObj)) return;
+      const src = rawObj.buckets && typeof rawObj.buckets === 'object' ? rawObj.buckets : rawObj;
+      for (const [bk, list] of Object.entries(src)) {
+        if (!bk || !Array.isArray(list)) continue;
+        const clean = [];
+        const seenEvents = new Set();
+        for (const item of list) {
+          const s = sanitizeRecord(item);
+          if (!s) continue;
+          const expectedKey = buildCompactionBucketKey(s.modelKey, s.windowTokens);
+          if (!expectedKey || seenEvents.has(s.eventKey)) continue;
+          seenEvents.add(s.eventKey);
+          clean.push(s);
+        }
+        if (clean.length) {
+          buckets.set(bk, clean.slice(-MAX_OBS_PER_BUCKET));
+        }
+      }
+    };
+
+    if (opts.initialData) {
+      loadObject(opts.initialData);
+    } else if (storage && typeof storage.getItem === 'function') {
+      try {
+        const raw = storage.getItem(storageKey);
+        if (raw) loadObject(JSON.parse(raw));
+      } catch { }
+    }
+
+    const toJSON = () => {
+      const out = {};
+      for (const [k, v] of buckets.entries()) {
+        out[k] = v.slice(-MAX_OBS_PER_BUCKET);
+      }
+      return { schemaVersion: 1, updatedAt: new Date().toISOString(), buckets: out };
+    };
+
+    const persist = () => {
+      const payload = toJSON();
+      if (storage && typeof storage.setItem === 'function') {
+        try { storage.setItem(storageKey, JSON.stringify(payload)); } catch { }
+      }
+      if (onPersist) {
+        try { onPersist(payload); } catch { }
+      }
+      return payload;
+    };
+
+    /**
+     * 记入一次经实证确认的自动压缩观测：
+     * - 必须同一会话、同模型、同窗口，且确认压缩前后有真实下降（afterTokens < beforeTokens）
+     * - 拒绝跨会话、模型切换、窗口变化或未确认事件
+     * - 同 eventKey 去重，刷新不重复写入
+     */
+    const recordObservation = (obs = {}) => {
+      if (!obs || obs.confirmed !== true) return { recorded: false, reason: 'unconfirmed' };
+      if (obs.modelSwitched === true) return { recorded: false, reason: 'model_switched' };
+      if (obs.crossSession === true) return { recorded: false, reason: 'cross_session' };
+      if (obs.prevSessionId && obs.sessionId && String(obs.prevSessionId).trim() !== String(obs.sessionId).trim()) {
+        return { recorded: false, reason: 'cross_session' };
+      }
+      if (obs.prevModelKey && obs.modelKey && normalizeModelKey(obs.prevModelKey) !== normalizeModelKey(obs.modelKey)) {
+        return { recorded: false, reason: 'model_switched' };
+      }
+      if (obs.prevWindowTokens && obs.windowTokens && Math.round(Number(obs.prevWindowTokens)) !== Math.round(Number(obs.windowTokens))) {
+        return { recorded: false, reason: 'window_changed' };
+      }
+      const clean = sanitizeRecord(obs);
+      if (!clean) return { recorded: false, reason: 'invalid_payload' };
+      const key = buildCompactionBucketKey(clean.modelKey, clean.windowTokens);
+      const list = buckets.get(key) || [];
+      if (list.some(it => it.eventKey === clean.eventKey)) {
+        return { recorded: false, reason: 'duplicate_event', bucketKey: key };
+      }
+      list.push(clean);
+      const trimmed = list.slice(-MAX_OBS_PER_BUCKET);
+      buckets.set(key, trimmed);
+      while (buckets.size > MAX_OBS_BUCKETS) {
+        const oldestKey = buckets.keys().next().value;
+        buckets.delete(oldestKey);
+      }
+      persist();
+      return {
+        recorded: true,
+        bucketKey: key,
+        sampleCount: trimmed.length,
+        medianTokens: computeMedian(trimmed.map(it => it.beforeTokens))
+      };
+    };
+
+    const getObservations = (modelKey, windowTokens) => {
+      const key = buildCompactionBucketKey(modelKey, windowTokens);
+      if (!key) return [];
+      return (buckets.get(key) || []).map(x => ({ ...x }));
+    };
+
+    const getThreshold = ({ modelKey, windowTokens, hostThresholdTokens = null } = {}) => {
+      const wt = toPositive(windowTokens);
+      const hostTh = toPositive(hostThresholdTokens);
+      if (hostTh !== null && (wt === null || hostTh <= wt)) {
+        return {
+          tokens: Math.round(hostTh),
+          source: 'host',
+          sampleCount: 0,
+          samples: [],
+          pctOfWindow: wt ? Math.min(100, (hostTh / wt) * 100) : null
+        };
+      }
+      const list = getObservations(modelKey, wt);
+      if (!list.length) {
+        return {
+          tokens: null,
+          source: 'none',
+          sampleCount: 0,
+          samples: [],
+          pctOfWindow: null
+        };
+      }
+      const med = computeMedian(list.map(it => it.beforeTokens));
+      if (med === null) {
+        return {
+          tokens: null,
+          source: 'none',
+          sampleCount: 0,
+          samples: [],
+          pctOfWindow: null
+        };
+      }
+      const clampedMed = wt ? Math.min(wt, med) : med;
+      return {
+        tokens: clampedMed,
+        source: 'observed_median',
+        sampleCount: list.length,
+        samples: list,
+        pctOfWindow: wt ? Math.min(100, (clampedMed / wt) * 100) : null
+      };
+    };
+
+    const mergeExternalData = (rawObj) => {
+      loadObject(rawObj);
+    };
+
+    return {
+      recordObservation,
+      getObservations,
+      getThreshold,
+      mergeExternalData,
+      toJSON,
+      clear() {
+        buckets.clear();
+        persist();
+      }
+    };
+  }
+
+  // =========================================================================
+  // 2. 压缩预测引擎（明确区分窗口剩余 vs 距自动压缩 + 至少 2 次可比正增长才估轮数）
+  // =========================================================================
+
+  function computeCompactionForecast(input = {}) {
+    const usedTokens = toFiniteNonNeg(input.usedTokens);
+    const limitTokens = toPositive(input.limitTokens);
+    const lineInfo = input.compactionLine && typeof input.compactionLine === 'object'
+      ? input.compactionLine
+      : { tokens: null, source: 'none', sampleCount: 0, pctOfWindow: null };
+    const lineTokens = toPositive(lineInfo.tokens);
+
+    const windowRemainingTokens = (usedTokens !== null && limitTokens !== null)
+      ? Math.max(0, Math.round(limitTokens - usedTokens))
+      : null;
+    const windowRemainingPct = (windowRemainingTokens !== null && limitTokens !== null)
+      ? (windowRemainingTokens / limitTokens) * 100
+      : null;
+
+    const distanceToCompactionTokens = (usedTokens !== null && lineTokens !== null)
+      ? Math.max(0, Math.round(lineTokens - usedTokens))
+      : null;
+    const distanceToCompactionPctOfWindow = (distanceToCompactionTokens !== null && limitTokens !== null)
+      ? (distanceToCompactionTokens / limitTokens) * 100
+      : null;
+    const distanceRatioToLine = (distanceToCompactionTokens !== null && lineTokens !== null && lineTokens > 0)
+      ? (distanceToCompactionTokens / lineTokens)
+      : null;
+
+    // 距压缩线 <= 线值的 15% 时显示温和提示
+    const isNearCompaction = Boolean(
+      lineTokens !== null
+      && usedTokens !== null
+      && distanceRatioToLine !== null
+      && distanceRatioToLine <= 0.15
+    );
+
+    // 尚无压缩线但已用超过窗口 95%
+    const isNearWindowHardCap = Boolean(
+      lineTokens === null
+      && usedTokens !== null
+      && limitTokens !== null
+      && (usedTokens / limitTokens) >= 0.95
+    );
+
+    // 最近 5 轮中提取同会话/同模型/同窗口/同口径的可比正增长；至少 2 次才估剩余轮数
+    const turnsSource = Array.isArray(input.annotatedTurns)
+      ? input.annotatedTurns
+      : (Array.isArray(input.recentTurns) ? input.recentTurns : []);
+    // 若调用方传入的是逆序 recentTurns，按 stepIndex/timestamp 升序取最近 5 条比较记录
+    const ordered = turnsSource.slice().sort((a, b) => {
+      const ra = a?.record || a || {};
+      const rb = b?.record || b || {};
+      const sa = Number.isInteger(ra.stepIndex) ? ra.stepIndex : Number.MAX_SAFE_INTEGER;
+      const sb = Number.isInteger(rb.stepIndex) ? rb.stepIndex : Number.MAX_SAFE_INTEGER;
+      if (sa !== sb) return sa - sb;
+      return (Number(ra.timestamp) || 0) - (Number(rb.timestamp) || 0);
+    });
+    const lastFive = ordered.slice(-5);
+    const positiveDeltas = [];
+    for (const item of lastFive) {
+      const cmp = item?.comparison || item;
+      if (!cmp || cmp.comparable !== true) continue;
+      const d = Number(cmp.delta);
+      if (Number.isFinite(d) && d > 0) {
+        positiveDeltas.push(d);
+      }
+    }
+
+    let avgPositiveGrowth = null;
+    let estimatedTurnsLeft = null;
+    if (positiveDeltas.length >= 2) {
+      avgPositiveGrowth = positiveDeltas.reduce((s, v) => s + v, 0) / positiveDeltas.length;
+      if (distanceToCompactionTokens !== null && avgPositiveGrowth > 0) {
+        estimatedTurnsLeft = distanceToCompactionTokens === 0
+          ? 1
+          : Math.max(1, Math.ceil(distanceToCompactionTokens / avgPositiveGrowth));
+      }
+    }
+
+    return {
+      hasCompactionLine: lineTokens !== null,
+      compactionLineTokens: lineTokens,
+      compactionLineSource: lineInfo.source || 'none',
+      compactionLineSampleCount: Number(lineInfo.sampleCount || 0),
+      compactionLinePctOfWindow: lineTokens !== null && limitTokens !== null
+        ? Math.min(100, (lineTokens / limitTokens) * 100)
+        : (lineInfo.pctOfWindow ?? null),
+      windowRemainingTokens,
+      windowRemainingPct,
+      distanceToCompactionTokens,
+      distanceToCompactionPctOfWindow,
+      distanceRatioToLine,
+      isNearCompaction,
+      isNearWindowHardCap,
+      positiveGrowthSamples: positiveDeltas.length,
+      avgPositiveGrowth: avgPositiveGrowth !== null ? Math.round(avgPositiveGrowth) : null,
+      estimatedTurnsLeft
+    };
+  }
+
+  // =========================================================================
+  // 3. 上下文七类 / 官方分段 / 来源与下钻模型构建（父子不重复加总）
+  // =========================================================================
+
+  function normalizeCategoryKey(rawKey) {
+    const k = String(rawKey || '').trim().toLowerCase();
+    if (k === 'system' || k === 'systemprompt' || k === 'system prompt') return 'system';
+    if (k === 'tools' || k === 'definitions' || k === 'tooldefs' || k === 'tooldefinitions') return 'tools';
+    if (k === 'mcp' || k === 'mcp tools' || k === 'mcptools') return 'mcp';
+    if (k === 'user' || k === 'usermessages') return 'user';
+    if (k === 'assistant' || k === 'thinking') return 'assistant';
+    if (k === 'toolresults' || k === 'tool_result' || k === 'toolcalls') return 'toolResults';
+    if (k === 'skills' || k === 'skill') return 'skills';
+    if (k === 'injection' || k === 'injections' || k === 'summaries' || k === 'rules' || k === 'plugins' || k === 'subagents') return 'injection';
+    return 'other';
+  }
+
+  function classifyDbMessageChild(label) {
+    const raw = String(label || '');
+    const idx = raw.lastIndexOf(': ');
+    const type = String(idx >= 0 ? raw.slice(idx + 2) : raw).trim().toUpperCase();
+    if (type.includes('USER_INPUT') || type.includes('USER')) return 'user';
+    if (type.includes('CHECKPOINT')) return 'injection';
+    if (type.includes('ERROR') || type.includes('TOOL')) return 'toolResults';
+    return 'assistant';
+  }
+
+  function isDeferredGroupLabel(label) {
+    const s = String(label || '').toLowerCase();
+    return /\bdeferred\b|延迟加载|延遲載入|lazy[\s_-]?load/i.test(s);
+  }
+
+  /**
+   * 构建精简模式上下文模型：
+   * - 复用 right-pane-session 的主指标，保证与完整模式同会话同请求分子分母严格一致
+   * - 归并用户/助手消息为「消息」，并在 children 中保留精确区分
+   * - 工具结果与工具定义严格分开；有可靠来源数据时才拆 MCP 工具与系统工具
+   * - 绝不把延迟加载加入已占用；严格防止父子重复加总
+   */
+  function buildCompactContextModel(input = {}) {
+    const lang = resolveLang(input.lang);
+    const copy = getCopy(lang);
+    const theme = input.theme === 'light' ? 'light' : 'dark';
+    const pal = COMPACT_PALETTE[theme];
+
+    const rpDetail = input.rpDetail || null;
+    const latest = input.latest || null;
+    const hostUsage = input.hostContextWindowUsage || null;
+
+    // 1. 分子/分母与口径统一取自 right-pane-session 同源结果
+    let usedTokens = toFiniteNonNeg(rpDetail?.usedTokens);
+    let usedSource = rpDetail?.usedSource || 'unavailable';
+    if (usedTokens === null) {
+      if (toFiniteNonNeg(latest?.actual) !== null) {
+        usedTokens = toFiniteNonNeg(latest.actual);
+        usedSource = 'reported';
+      } else if (toFiniteNonNeg(hostUsage?.used) !== null) {
+        usedTokens = toFiniteNonNeg(hostUsage.used);
+        usedSource = 'reported';
+      } else if (toFiniteNonNeg(latest?.postCompactEstimate) !== null) {
+        usedTokens = toFiniteNonNeg(latest.postCompactEstimate);
+        usedSource = 'estimated';
+      } else if (toFiniteNonNeg(latest?.estimate) !== null) {
+        usedTokens = toFiniteNonNeg(latest.estimate);
+        usedSource = 'estimated';
+      }
+    }
+
+    const limitTokens = toPositive(
+      rpDetail?.limitTokens
+      ?? latest?.budget
+      ?? latest?.serviceLimit
+      ?? hostUsage?.limit
+      ?? input.windowTokens
+    );
+    const usedPct = (usedTokens !== null && limitTokens !== null)
+      ? (usedTokens / limitTokens) * 100
+      : null;
+
+    // 2. 提取明细来源（优先官方 dbContext 分段；否则复用 context-inspector / breakdown 七类）
+    const deferredItems = [];
+    const buckets = {
+      user: { tokens: 0, count: 0, hasData: false, source: 'estimated' },
+      assistant: { tokens: 0, count: 0, hasData: false, source: 'estimated' },
+      toolResults: { tokens: 0, count: 0, hasData: false, source: 'estimated' },
+      systemTools: { tokens: 0, count: 0, hasData: false, source: 'estimated' },
+      mcpTools: { tokens: 0, count: 0, hasData: false, source: 'estimated' },
+      toolsCombined: { tokens: 0, count: 0, hasData: false, source: 'estimated' },
+      system: { tokens: 0, count: 0, hasData: false, source: 'estimated' },
+      injection: { tokens: 0, count: 0, hasData: false, source: 'estimated' },
+      skills: { tokens: 0, count: 0, hasData: false, source: 'estimated' },
+      other: { tokens: 0, count: 0, hasData: false, source: 'estimated' }
+    };
+
+    let hasReliableToolSourceSplit = false;
+    let breakdownSourceKind = 'unavailable';
+
+    const dbGroups = Array.isArray(input.dbContext?.groups) ? input.dbContext.groups : [];
+    if (dbGroups.length > 0) {
+      breakdownSourceKind = 'host_db';
+      let sawMcpGroup = false;
+      let sawSysToolsGroup = false;
+      for (const grp of dbGroups) {
+        if (!grp) continue;
+        const lbl = String(grp.label || '').trim();
+        const tok = toFiniteNonNeg(grp.tokens) ?? 0;
+        const children = Array.isArray(grp.children) ? grp.children : [];
+        if (grp.deferred === true || isDeferredGroupLabel(lbl)) {
+          if (tok > 0) {
+            deferredItems.push({
+              key: `deferred:${lbl.toLowerCase().replace(/\s+/g, '_')}`,
+              label: lbl || copy.deferredTitle,
+              tokens: Math.round(tok),
+              count: children.length || 1,
+              source: 'deferred'
+            });
+          }
+          continue;
+        }
+        const low = lbl.toLowerCase();
+        if (low === 'chat messages' || low === 'messages') {
+          if (children.length > 0) {
+            let sumChild = 0;
+            for (const ch of children) {
+              const ct = toFiniteNonNeg(ch?.tokens) ?? 0;
+              sumChild += ct;
+              const ck = classifyDbMessageChild(ch?.label);
+              buckets[ck].tokens += ct;
+              buckets[ck].count += 1;
+              buckets[ck].hasData = true;
+              buckets[ck].source = 'host_db';
+            }
+            const residual = Math.max(0, tok - sumChild);
+            if (residual > 0) {
+              buckets.assistant.tokens += residual;
+              buckets.assistant.count += 1;
+              buckets.assistant.hasData = true;
+              buckets.assistant.source = 'host_db';
+            }
+          } else {
+            buckets.assistant.tokens += tok;
+            buckets.assistant.count += 1;
+            buckets.assistant.hasData = true;
+            buckets.assistant.source = 'host_db';
+          }
+        } else if (low === 'mcp tools') {
+          sawMcpGroup = true;
+          buckets.mcpTools.tokens += tok;
+          buckets.mcpTools.count += (children.length || (tok > 0 ? 1 : 0));
+          buckets.mcpTools.hasData = true;
+          buckets.mcpTools.source = 'host_db';
+        } else if (low === 'tools' || low === 'system tools') {
+          sawSysToolsGroup = true;
+          buckets.systemTools.tokens += tok;
+          buckets.systemTools.count += (children.length || (tok > 0 ? 1 : 0));
+          buckets.systemTools.hasData = true;
+          buckets.systemTools.source = 'host_db';
+        } else if (low === 'system prompt') {
+          buckets.system.tokens += tok;
+          buckets.system.count += (children.length || (tok > 0 ? 1 : 0));
+          buckets.system.hasData = true;
+          buckets.system.source = 'host_db';
+        } else if (low === 'skills') {
+          buckets.skills.tokens += tok;
+          buckets.skills.count += (children.length || (tok > 0 ? 1 : 0));
+          buckets.skills.hasData = true;
+          buckets.skills.source = 'host_db';
+        } else if (low === 'rules' || low === 'plugins' || low === 'subagents') {
+          buckets.injection.tokens += tok;
+          buckets.injection.count += (children.length || (tok > 0 ? 1 : 0));
+          buckets.injection.hasData = true;
+          buckets.injection.source = 'host_db';
+        } else {
+          buckets.other.tokens += tok;
+          buckets.other.count += (children.length || (tok > 0 ? 1 : 0));
+          buckets.other.hasData = true;
+          buckets.other.source = 'host_db';
+        }
+      }
+      hasReliableToolSourceSplit = sawMcpGroup || (sawSysToolsGroup && sawMcpGroup);
+      if (!hasReliableToolSourceSplit && sawSysToolsGroup) {
+        buckets.toolsCombined.tokens = buckets.systemTools.tokens;
+        buckets.toolsCombined.count = buckets.systemTools.count;
+        buckets.toolsCombined.hasData = buckets.systemTools.hasData;
+        buckets.toolsCombined.source = 'host_db';
+        buckets.systemTools.tokens = 0;
+        buckets.systemTools.count = 0;
+        buckets.systemTools.hasData = false;
+      }
+    } else if (input.breakdown && Array.isArray(input.breakdown.items)) {
+      breakdownSourceKind = input.breakdown.source === 'host_db' ? 'host_db' : 'estimated';
+      // 重要：buildSessionCompositionBreakdown 中 injections/skills 标记了 overlapped: true（与主消息/注入重叠），
+      // 绝不可与父项重复加总！仅当非重叠或采用 context-inspector 已归一化的 7 类项才累加。
+      const rawItems = input.breakdown.items;
+      const hasExplicitSevenCatShape = rawItems.some(it => it?.key === 'toolResults');
+      for (const it of rawItems) {
+        if (!it) continue;
+        // 防止 buildSessionCompositionBreakdown 的 overlapped 子统计重复计入总量
+        if (!hasExplicitSevenCatShape && it.overlapped === true) continue;
+        const tok = toFiniteNonNeg(it.median ?? it.tokens) ?? 0;
+        const cnt = Math.max(0, Number(it.count ?? (Array.isArray(it.entries) ? it.entries.length : 0)) || 0);
+        const rawKey = String(it.key || '');
+        // 在 buildSessionCompositionBreakdown 9 维里，'tools' 是工具调用结果，'definitions' 是工具定义！
+        let nk = normalizeCategoryKey(rawKey);
+        if (!hasExplicitSevenCatShape && rawKey === 'tools') nk = 'toolResults';
+        if (!hasExplicitSevenCatShape && rawKey === 'definitions') nk = 'tools';
+        if (nk === 'tools') {
+          // 检查条目中是否具备可靠 mcp sourceTag 拆分（且不能重复加总）
+          const entries = Array.isArray(it.entries) ? it.entries : [];
+          const mcpEntries = entries.filter(e => String(e?.sourceTag || '').toLowerCase() === 'mcp');
+          if (mcpEntries.length > 0 && entries.length > 0) {
+            const mcpTok = mcpEntries.reduce((s, e) => s + (toFiniteNonNeg(e?.tokens) ?? 0), 0);
+            const boundedMcp = Math.min(tok, mcpTok);
+            const sysTok = Math.max(0, tok - boundedMcp);
+            buckets.mcpTools.tokens += boundedMcp;
+            buckets.mcpTools.count += mcpEntries.length;
+            buckets.mcpTools.hasData = true;
+            buckets.mcpTools.source = breakdownSourceKind;
+            buckets.systemTools.tokens += sysTok;
+            buckets.systemTools.count += Math.max(0, cnt - mcpEntries.length);
+            buckets.systemTools.hasData = true;
+            buckets.systemTools.source = breakdownSourceKind;
+            hasReliableToolSourceSplit = true;
+          } else {
+            buckets.toolsCombined.tokens += tok;
+            buckets.toolsCombined.count += cnt;
+            buckets.toolsCombined.hasData = true;
+            buckets.toolsCombined.source = breakdownSourceKind;
+          }
+        } else if (buckets[nk]) {
+          buckets[nk].tokens += tok;
+          buckets[nk].count += cnt;
+          buckets[nk].hasData = true;
+          buckets[nk].source = breakdownSourceKind;
+        }
+      }
+    }
+
+    // 显式传入的延迟加载项（如有，绝不计入已占用）
+    if (Array.isArray(input.deferredItems)) {
+      for (const df of input.deferredItems) {
+        const tok = toPositive(df?.tokens);
+        if (!tok) continue;
+        deferredItems.push({
+          key: String(df.key || `deferred:${deferredItems.length}`),
+          label: String(df.label || copy.deferredTitle),
+          tokens: Math.round(tok),
+          count: Math.max(1, Number(df.count || 1)),
+          source: 'deferred'
+        });
+      }
+    }
+
+    // 3. 组装严格互斥的展示项：
+    //    - 用户 + 助手归并为「消息」（蓝色），下钻保留「助手消息」与「用户消息」区分
+    //    - 工具结果独立（橙色）
+    //    - 若有可靠拆源：拆出「MCP 工具」（青绿）与「系统工具」（橙偏暖或区分定义），否则单列「工具定义」（青绿）
+    //    - 系统提示词（琥珀）
+    //    - 注入内容、技能注入、其他（中性灰系）
+    const rawRows = [];
+
+    const msgTokens = Math.round(buckets.user.tokens + buckets.assistant.tokens);
+    const msgHasData = buckets.user.hasData || buckets.assistant.hasData;
+    if (msgHasData && msgTokens > 0) {
+      const msgChildren = [];
+      if (buckets.assistant.hasData && buckets.assistant.tokens > 0) {
+        msgChildren.push({
+          key: 'assistant',
+          label: copy.catAssistant,
+          color: pal.assistant,
+          tokens: Math.round(buckets.assistant.tokens),
+          count: buckets.assistant.count,
+          source: buckets.assistant.source
+        });
+      }
+      if (buckets.user.hasData && buckets.user.tokens > 0) {
+        msgChildren.push({
+          key: 'user',
+          label: copy.catUser,
+          color: pal.user,
+          tokens: Math.round(buckets.user.tokens),
+          count: buckets.user.count,
+          source: buckets.user.source
+        });
+      }
+      msgChildren.sort((a, b) => b.tokens - a.tokens);
+      rawRows.push({
+        key: 'messages',
+        label: copy.catMessages,
+        color: pal.messages,
+        rawTokens: msgTokens,
+        count: buckets.user.count + buckets.assistant.count,
+        source: buckets.assistant.source === 'host_db' || buckets.user.source === 'host_db' ? 'host_db' : breakdownSourceKind,
+        children: msgChildren
+      });
+    }
+
+    if (buckets.toolResults.hasData && buckets.toolResults.tokens > 0) {
+      rawRows.push({
+        key: 'toolResults',
+        label: copy.catToolResults,
+        color: pal.toolResults,
+        rawTokens: Math.round(buckets.toolResults.tokens),
+        count: buckets.toolResults.count,
+        source: buckets.toolResults.source,
+        children: []
+      });
+    }
+
+    if (hasReliableToolSourceSplit) {
+      if (buckets.systemTools.tokens > 0) {
+        rawRows.push({
+          key: 'systemTools',
+          label: copy.catSystemTools,
+          color: pal.systemTools,
+          rawTokens: Math.round(buckets.systemTools.tokens),
+          count: buckets.systemTools.count,
+          source: buckets.systemTools.source,
+          children: []
+        });
+      }
+      if (buckets.mcpTools.tokens > 0) {
+        rawRows.push({
+          key: 'mcpTools',
+          label: copy.catMcpTools,
+          color: pal.mcpTools,
+          rawTokens: Math.round(buckets.mcpTools.tokens),
+          count: buckets.mcpTools.count,
+          source: buckets.mcpTools.source,
+          children: []
+        });
+      }
+    } else if (buckets.toolsCombined.hasData && buckets.toolsCombined.tokens > 0) {
+      rawRows.push({
+        key: 'tools',
+        label: copy.catTools,
+        color: pal.tools,
+        rawTokens: Math.round(buckets.toolsCombined.tokens),
+        count: buckets.toolsCombined.count,
+        source: buckets.toolsCombined.source,
+        children: []
+      });
+    }
+
+    if (buckets.system.hasData && buckets.system.tokens > 0) {
+      rawRows.push({
+        key: 'system',
+        label: copy.catSystem,
+        color: pal.system,
+        rawTokens: Math.round(buckets.system.tokens),
+        count: buckets.system.count,
+        source: buckets.system.source,
+        children: []
+      });
+    }
+
+    if (buckets.injection.hasData && buckets.injection.tokens > 0) {
+      rawRows.push({
+        key: 'injection',
+        label: copy.catInjection,
+        color: pal.injection,
+        rawTokens: Math.round(buckets.injection.tokens),
+        count: buckets.injection.count,
+        source: buckets.injection.source,
+        children: []
+      });
+    }
+
+    if (buckets.skills.hasData && buckets.skills.tokens > 0) {
+      rawRows.push({
+        key: 'skills',
+        label: copy.catSkills,
+        color: pal.skills,
+        rawTokens: Math.round(buckets.skills.tokens),
+        count: buckets.skills.count,
+        source: buckets.skills.source,
+        children: []
+      });
+    }
+
+    if (buckets.other.hasData && buckets.other.tokens > 0) {
+      rawRows.push({
+        key: 'other',
+        label: copy.catOther,
+        color: pal.other,
+        rawTokens: Math.round(buckets.other.tokens),
+        count: buckets.other.count,
+        source: buckets.other.source,
+        children: []
+      });
+    }
+
+    // 4. 对账实报总量与分类之和：
+    //    - 分类之和 < 实报总量 => 补充互斥的「未归因」残差行，避免莫名丢失占用
+    //    - 分类之和 > 实报总量 => 条段按实报占比缩放以不突破总条长，行内保留原始估算值并标注来源「估算」
+    const classifiedSum = rawRows.reduce((s, r) => s + r.rawTokens, 0);
+    const estimateExceedsReported = Boolean(usedSource === 'reported' && usedTokens !== null && classifiedSum > usedTokens);
+    const unaccountedTokens = (usedSource === 'reported' && usedTokens !== null && usedTokens > classifiedSum)
+      ? Math.round(usedTokens - classifiedSum)
+      : 0;
+
+    if (unaccountedTokens > 0) {
+      rawRows.push({
+        key: 'unaccounted',
+        label: copy.catUnaccounted,
+        color: pal.unaccounted,
+        rawTokens: unaccountedTokens,
+        count: 0,
+        source: 'unaccounted',
+        children: []
+      });
+    }
+
+    const effectiveUsedForScale = usedTokens !== null ? usedTokens : classifiedSum;
+    const denomTokens = limitTokens || effectiveUsedForScale || null;
+    const denomKind = limitTokens ? 'window' : (effectiveUsedForScale ? 'used' : 'none');
+
+    const rows = rawRows.map((r) => {
+      const scaledTokens = (estimateExceedsReported && classifiedSum > 0 && usedTokens !== null)
+        ? Math.round((r.rawTokens / classifiedSum) * usedTokens)
+        : r.rawTokens;
+      const pctOfDenom = (denomTokens && denomTokens > 0)
+        ? (scaledTokens / denomTokens) * 100
+        : null;
+      const barWidthPct = (limitTokens && limitTokens > 0)
+        ? Math.min(100, (scaledTokens / limitTokens) * 100)
+        : (effectiveUsedForScale > 0 ? Math.min(100, (scaledTokens / effectiveUsedForScale) * 100) : 0);
+      const children = (r.children || []).map((ch) => {
+        const chScaled = (estimateExceedsReported && classifiedSum > 0 && usedTokens !== null)
+          ? Math.round((ch.tokens / classifiedSum) * usedTokens)
+          : ch.tokens;
+        return {
+          ...ch,
+          displayTokens: chScaled,
+          rawTokens: ch.tokens,
+          pctOfDenom: (denomTokens && denomTokens > 0) ? (chScaled / denomTokens) * 100 : null
+        };
+      });
+      return {
+        key: r.key,
+        label: r.label,
+        color: r.color,
+        tokens: scaledTokens,
+        rawTokens: r.rawTokens,
+        isScaledFromEstimate: estimateExceedsReported && r.source !== 'unaccounted',
+        count: r.count,
+        source: r.source,
+        pctOfDenom,
+        barWidthPct,
+        children
+      };
+    });
+
+    rows.sort((a, b) => b.tokens - a.tokens || a.label.localeCompare(b.label));
+
+    // 5. 预测与压缩线
+    const forecast = computeCompactionForecast({
+      usedTokens,
+      limitTokens,
+      compactionLine: input.compactionLine,
+      annotatedTurns: input.annotatedTurns,
+      recentTurns: rpDetail?.recentTurns
+    });
+
+    const latestRec = rpDetail?.latestRecord || null;
+    return {
+      lang,
+      theme,
+      sessionId: rpDetail?.sessionId || input.sessionId || null,
+      shortSessionId: rpDetail?.shortSessionId || '',
+      modelKey: rpDetail?.modelKey || normalizeModelKey(latest?.model),
+      modelDisplay: rpDetail?.modelDisplay || latest?.model || copy.unknown,
+      usedTokens,
+      usedSource,
+      limitTokens,
+      limitSource: rpDetail?.limitSource || (limitTokens ? 'host_window' : 'unavailable'),
+      usedPct,
+      denomTokens,
+      denomKind,
+      estimateExceedsReported,
+      classifiedSum,
+      unaccountedTokens,
+      hasReliableToolSourceSplit,
+      rows,
+      deferredItems,
+      forecast,
+      latestRequestMeta: latestRec ? {
+        callId: latestRec.callId,
+        stepIndex: latestRec.stepIndex,
+        timestamp: latestRec.timestamp,
+        createdAt: latestRec.createdAt,
+        usedTokens: latestRec.usedTokens,
+        windowTokens: latestRec.windowTokens,
+        basis: latestRec.basis
+      } : null
+    };
+  }
+
+  // =========================================================================
+  // 4. 额度区数据归一化（单账号脱敏 + 单适用池 5H/7D + 条件化自动切号阈值）
+  // =========================================================================
+
+  function resolveQuotaTone(pct) {
+    if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) return 'unknown';
+    const n = Number(pct);
+    if (n < 10) return 'bad';
+    if (n < 30) return 'warn';
+    return 'ok';
+  }
+
+  function doesAutoSwitchMatch(autoSwitchConfig, pool, windowKey) {
+    if (!autoSwitchConfig || autoSwitchConfig.enabled !== true) return { matched: false, thresholdPct: null };
+    const normWin = windowKey === 'weekly' || windowKey === '7d' ? 'weekly' : '5h';
+    const poolKey = String(pool?.key || pool?.poolKey || '').toLowerCase();
+    const targets = Array.isArray(autoSwitchConfig.targets) ? autoSwitchConfig.targets : [];
+    for (const tgt of targets) {
+      if (!tgt || tgt.enabled === false) continue;
+      const tWin = (tgt.windowKey === 'weekly' || tgt.windowKey === '7d') ? 'weekly' : '5h';
+      const tPool = String(tgt.poolKey || '').toLowerCase();
+      if (tWin === normWin && (!tPool || !poolKey || tPool === poolKey || poolKey.includes(tPool) || tPool.includes(poolKey))) {
+        const th = toFiniteNonNeg(tgt.thresholdPct ?? autoSwitchConfig.thresholdPct);
+        if (th !== null) return { matched: true, thresholdPct: Math.round(th) };
+      }
+    }
+    // 兼容单目标旧配置
+    if (targets.length === 0) {
+      const cfgWin = (autoSwitchConfig.windowKey === 'weekly' || autoSwitchConfig.windowKey === '7d') ? 'weekly' : '5h';
+      const cfgPool = String(autoSwitchConfig.poolKey || '').toLowerCase();
+      if (cfgWin === normWin && (!cfgPool || !poolKey || cfgPool === poolKey || poolKey.includes(cfgPool))) {
+        const th = toFiniteNonNeg(autoSwitchConfig.thresholdPct);
+        if (th !== null) return { matched: true, thresholdPct: Math.round(th) };
+      }
+    }
+    return { matched: false, thresholdPct: null };
+  }
+
+  function buildCompactQuotaModel(input = {}) {
+    const lang = resolveLang(input.lang);
+    const copy = getCopy(lang);
+    const nowMs = Number.isFinite(Number(input.nowMs)) ? Number(input.nowMs) : Date.now();
+    const view = input.quotaView || null;
+    const autoQuotaEnabled = input.autoQuotaEnabled !== false;
+    const refreshing = input.refreshing === true;
+    const cooldownRemainSec = Math.max(0, Math.ceil(Number(input.cooldownRemainSec || 0)));
+
+    const rawEmail = String(
+      input.accountEmail
+      || view?.accountEmail
+      || view?.email
+      || ''
+    ).trim();
+    const maskedAccount = maskAccountEmail(rawEmail);
+    const planTier = String(input.planTier || view?.planTierName || '').trim().toUpperCase();
+    const accountDisplay = maskedAccount
+      ? (planTier ? `${maskedAccount} · ${planTier}` : maskedAccount)
+      : (planTier || '');
+
+    const syncState = String(view?.syncState || 'unknown');
+    const errorKind = String(view?.errorKind || '').toLowerCase();
+    const isUnauth = Boolean(
+      input.unauthenticated === true
+      || errorKind === 'unauthenticated'
+      || errorKind === 'auth'
+      || errorKind === 'not_logged_in'
+      || syncState === 'unauthenticated'
+    );
+    const isError = !isUnauth && (syncState === 'error' || Boolean(view?.lastError));
+    const isStale = !isUnauth && !isError && syncState === 'stale';
+
+    const pool = view?.activePool || (Array.isArray(view?.pools) ? view.pools[0] : null) || null;
+    const poolTitle = String(pool?.shortTitle || pool?.title || 'Gemini').replace(/\s*(5H|7D|配额|额度|Quota)\s*$/i, '').trim() || 'Gemini';
+
+    const findBucket = (want) => {
+      const list = Array.isArray(pool?.buckets) ? pool.buckets : [];
+      if (want === '5h') {
+        return list.find(b => b && (b.windowKey === '5h' || String(b.windowShort || '').toLowerCase() === '5h')) || null;
+      }
+      return list.find(b => b && (b.windowKey === 'weekly' || b.windowKey === '7d' || String(b.windowShort || '').toLowerCase() === '7d')) || null;
+    };
+
+    const buildWindowRow = (winKey, shortTag) => {
+      const b = findBucket(winKey);
+      const frac = toFiniteNonNeg(b?.remainingFraction);
+      const pct = frac !== null ? Math.min(100, Math.max(0, frac * 100)) : null;
+      const tone = pool?.noPermission ? 'unknown' : resolveQuotaTone(pct);
+      const toneText = tone === 'bad' ? copy.quotaCritical : (tone === 'warn' ? copy.quotaLow : '');
+      const cd = formatResetCountdown(b?.resetAtMs, nowMs, lang, b?.countdownText);
+      const resetText = cd ? fmtTpl(copy.quotaResetIn, { t: cd }) : copy.quotaResetUnknown;
+      const asMatch = doesAutoSwitchMatch(input.autoSwitchConfig, pool, winKey);
+      return {
+        windowKey: winKey,
+        shortTag,
+        label: `${poolTitle} ${shortTag}`,
+        hasData: Boolean(b && pct !== null && !pool?.noPermission),
+        noPermission: Boolean(pool?.noPermission),
+        remainingPct: pct,
+        pctText: pool?.noPermission
+          ? copy.quotaNoPerm
+          : (pct !== null ? `${Math.round(pct)}%` : copy.unknown),
+        tone,
+        toneText,
+        resetText,
+        autoSwitchThresholdPct: asMatch.matched ? asMatch.thresholdPct : null,
+        autoSwitchText: asMatch.matched ? fmtTpl(copy.quotaAutoSwitchHint, { pct: asMatch.thresholdPct }) : ''
+      };
+    };
+
+    const windows = pool ? [buildWindowRow('5h', copy.quota5h), buildWindowRow('weekly', copy.quota7d)] : [];
+    const fetchedAtMs = toPositive(view?.fetchedAtMs);
+
+    let statusText = '';
+    let statusTone = 'normal';
+    if (isUnauth) {
+      statusText = copy.quotaUnauth;
+      statusTone = 'bad';
+    } else if (isError) {
+      statusText = copy.quotaError;
+      statusTone = 'bad';
+    } else if (isStale) {
+      statusText = `${copy.quotaStale}${fetchedAtMs ? ` · ${fmtTpl(copy.quotaUpdatedAgo, { t: formatAgeText(fetchedAtMs, nowMs, lang) })}` : ''}`;
+      statusTone = 'warn';
+    } else if (!autoQuotaEnabled) {
+      statusText = copy.quotaAutoOff;
+      statusTone = 'muted';
+    } else if (fetchedAtMs) {
+      statusText = fmtTpl(copy.quotaUpdatedAgo, { t: formatAgeText(fetchedAtMs, nowMs, lang) });
+    } else {
+      statusText = copy.unknown;
+      statusTone = 'muted';
+    }
+
+    return {
+      lang,
+      accountDisplay,
+      maskedAccount,
+      planTier,
+      poolKey: pool?.key || pool?.poolKey || null,
+      poolTitle,
+      windows,
+      fetchedAtMs,
+      autoQuotaEnabled,
+      syncState,
+      isUnauth,
+      isError,
+      isStale,
+      statusText,
+      statusTone,
+      refreshing,
+      cooldownRemainSec
+    };
+  }
+
+  // =========================================================================
+  // 5. 宿主原生「概览」右栏挂载点定位（自然文档流末尾，零固定坐标）
+  // =========================================================================
+
+  function isVisibleElement(el) {
+    if (!el || el.hidden) return false;
+    try {
+      if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) return false;
+      if (typeof getComputedStyle === 'function') {
+        const cs = getComputedStyle(el);
+        if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+      }
+    } catch { }
+    return true;
+  }
+
+  function findOverviewMountTarget(doc) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return null;
+    const panels = Array.from(doc.querySelectorAll('[data-testid="overview-panel"]'));
+    const visiblePanel = panels.find(isVisibleElement) || panels[0] || null;
+    if (!visiblePanel) return null;
+
+    // 确认是卡片模式还是经典单栏流式模式
+    const overviewCard = visiblePanel.querySelector?.('[data-testid="overview-panel-overview-card"]') || null;
+    const isCardLayout = Boolean(overviewCard || visiblePanel.getAttribute?.('data-layout') === 'cards');
+
+    // 找到 VerticalScrollFade (KJ) 滚动正文容器：原生任务、文件、上传内容全部作为其直接子节点渲染
+    let scrollContainer = null;
+    const directChildren = Array.from(visiblePanel.children || []);
+    for (let i = directChildren.length - 1; i >= 0; i -= 1) {
+      const ch = directChildren[i];
+      if (!ch || ch.getAttribute?.('data-ag-compact-right-pane') === 'true') continue;
+      const cls = String(ch.className || '');
+      if (cls.includes('overflow-y-auto') || ch.hasAttribute?.('data-ag-overview-scroll-container')) {
+        scrollContainer = ch;
+        break;
+      }
+    }
+    if (!scrollContainer) {
+      const rowAnchor = visiblePanel.querySelector?.(
+        '[data-testid="overview-panel-row-review"], [data-testid="overview-panel-row-files"], [data-testid="overview-panel-overview-card"]'
+      );
+      if (rowAnchor) {
+        let p = rowAnchor.parentElement;
+        while (p && p !== visiblePanel) {
+          const cls = String(p.className || '');
+          if (cls.includes('overflow-y-auto')) {
+            scrollContainer = p;
+            break;
+          }
+          p = p.parentElement;
+        }
+      }
+    }
+    if (!scrollContainer) {
+      scrollContainer = visiblePanel;
+    }
+
+    return {
+      overviewPanel: visiblePanel,
+      scrollContainer,
+      isCardLayout
+    };
+  }
+
+  // =========================================================================
+  // 6. 样式定义（Claude 式中性炭灰 + 圆润无衬线 + 深浅主题 + 悬停/键盘聚焦联动）
+  // =========================================================================
+
+  const COMPACT_PANE_CSS = `
+    #${COMPACT_ROOT_ID} {
+      --ag-cp-bg: transparent;
+      --ag-cp-card-bg: #1e1e20;
+      --ag-cp-hover: rgba(255, 255, 255, 0.055);
+      --ag-cp-line: rgba(255, 255, 255, 0.085);
+      --ag-cp-track: #2b2b30;
+      --ag-cp-text: #efefef;
+      --ag-cp-sub: #c8c8ce;
+      --ag-cp-muted: #9b9ba3;
+      --ag-cp-faint: #72727b;
+      --ag-cp-accent: #338ced;
+      --ag-cp-ok: #2fbf71;
+      --ag-cp-warn: #e0a028;
+      --ag-cp-bad: #e5534b;
+      --ag-cp-menu-bg: #26262a;
+      --ag-cp-menu-border: #3a3a40;
+      --ag-cp-menu-active: #35353c;
+      --ag-cp-warn-bg: rgba(224, 160, 40, 0.10);
+      --ag-cp-warn-border: rgba(224, 160, 40, 0.34);
+      --ag-cp-bad-bg: rgba(229, 83, 75, 0.10);
+      --ag-cp-bad-border: rgba(229, 83, 75, 0.36);
+
+      display: block;
+      width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
+      padding: 12px 12px 10px;
+      color: var(--ag-cp-text);
+      background: var(--ag-cp-bg);
+      font-family: inherit, "Inter", "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      user-select: text;
+    }
+    #${COMPACT_ROOT_ID}[data-card-layout="true"] {
+      background: var(--ag-cp-card-bg);
+      border: 1px solid var(--ag-cp-line);
+      border-radius: 14px;
+      padding: 12px 12px 10px;
+      flex-shrink: 0;
+    }
+    #${COMPACT_ROOT_ID}[data-theme="light"] {
+      --ag-cp-card-bg: #ffffff;
+      --ag-cp-hover: rgba(24, 24, 27, 0.055);
+      --ag-cp-line: rgba(24, 24, 27, 0.11);
+      --ag-cp-track: #e4e4e7;
+      --ag-cp-text: #18181b;
+      --ag-cp-sub: #3f3f46;
+      --ag-cp-muted: #63636e;
+      --ag-cp-faint: #7c7c88;
+      --ag-cp-accent: #2563eb;
+      --ag-cp-ok: #15803d;
+      --ag-cp-warn: #b45309;
+      --ag-cp-bad: #dc2626;
+      --ag-cp-menu-bg: #ffffff;
+      --ag-cp-menu-border: #d4d4d8;
+      --ag-cp-menu-active: #f1f5f9;
+      --ag-cp-warn-bg: rgba(180, 83, 9, 0.08);
+      --ag-cp-warn-border: rgba(180, 83, 9, 0.28);
+      --ag-cp-bad-bg: rgba(220, 38, 38, 0.08);
+      --ag-cp-bad-border: rgba(220, 38, 38, 0.28);
+    }
+    #${COMPACT_ROOT_ID} * {
+      box-sizing: border-box;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-hdr {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-mode-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 6px;
+      margin-left: -6px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--ag-cp-text);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      outline: none;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-mode-btn:hover,
+    #${COMPACT_ROOT_ID} .ag-cp-mode-btn:focus-visible {
+      background: var(--ag-cp-hover);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-mode-btn:focus-visible {
+      box-shadow: 0 0 0 1.5px var(--ag-cp-accent);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-caret {
+      color: var(--ag-cp-muted);
+      font-size: 10px;
+      line-height: 1;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-chip {
+      display: inline-flex;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 500;
+      padding: 1px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--ag-cp-line);
+      color: var(--ag-cp-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-chip.is-reported {
+      color: var(--ag-cp-ok);
+      border-color: color-mix(in srgb, var(--ag-cp-ok) 36%, transparent);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-menu {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      width: 204px;
+      padding: 4px;
+      border-radius: 9px;
+      background: var(--ag-cp-menu-bg);
+      border: 1px solid var(--ag-cp-menu-border);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
+      z-index: 30;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-menu[hidden] {
+      display: none !important;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-menu-item {
+      appearance: none;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 8px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--ag-cp-text);
+      font: inherit;
+      font-size: 12.5px;
+      text-align: left;
+      cursor: pointer;
+      outline: none;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-menu-item:hover,
+    #${COMPACT_ROOT_ID} .ag-cp-menu-item:focus-visible,
+    #${COMPACT_ROOT_ID} .ag-cp-menu-item[aria-checked="true"] {
+      background: var(--ag-cp-menu-active);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-menu-item small {
+      display: block;
+      font-size: 11px;
+      color: var(--ag-cp-muted);
+      margin-top: 1px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-menu-check {
+      color: var(--ag-cp-accent);
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-usage {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 7px;
+      font-variant-numeric: tabular-nums;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-usage-pct {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ag-cp-text);
+      white-space: nowrap;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-usage.is-warn .ag-cp-usage-pct {
+      color: var(--ag-cp-warn);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-usage.is-bad .ag-cp-usage-pct {
+      color: var(--ag-cp-bad);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-usage-ratio {
+      font-size: 12.5px;
+      color: var(--ag-cp-muted);
+      text-align: right;
+      white-space: nowrap;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-bar-wrap {
+      position: relative;
+      margin-bottom: 4px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-bar {
+      display: flex;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: var(--ag-cp-track);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-seg {
+      display: block;
+      height: 100%;
+      min-width: 2px;
+      transition: opacity 120ms ease, filter 120ms ease;
+      cursor: pointer;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-seg + .ag-cp-seg {
+      margin-left: 1px;
+    }
+    #${COMPACT_ROOT_ID}[data-hl-key] .ag-cp-seg {
+      opacity: 0.22;
+      filter: saturate(0.5);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-seg.is-hl {
+      opacity: 1 !important;
+      filter: brightness(1.22) saturate(1.15);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.45) inset;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-cline {
+      position: absolute;
+      top: -3px;
+      bottom: -3px;
+      width: 0;
+      border-left: 2px dashed var(--ag-cp-warn);
+      pointer-events: none;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-cline-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--ag-cp-muted);
+      margin: 5px 0 8px;
+      font-variant-numeric: tabular-nums;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-cline-row.is-learned {
+      justify-content: flex-end;
+      color: var(--ag-cp-warn);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-banner {
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-size: 11.5px;
+      line-height: 1.45;
+      margin: 0 0 8px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-banner.is-warn {
+      background: var(--ag-cp-warn-bg);
+      border: 1px solid var(--ag-cp-warn-border);
+      color: var(--ag-cp-warn);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-banner.is-bad {
+      background: var(--ag-cp-bad-bg);
+      border: 1px solid var(--ag-cp-bad-border);
+      color: var(--ag-cp-bad);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-rows {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-row-wrap {
+      margin: 0;
+      padding: 0;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-row {
+      display: grid;
+      grid-template-columns: 10px minmax(0, 1fr) auto 46px;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 6px;
+      margin: 0 -6px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-variant-numeric: tabular-nums;
+      outline: none;
+      transition: background-color 110ms ease;
+    }
+    #${COMPACT_ROOT_ID}[data-wide="true"] .ag-cp-row-wrap + .ag-cp-row-wrap .ag-cp-row {
+      border-top: 1px solid color-mix(in srgb, var(--ag-cp-line) 55%, transparent);
+      border-radius: 0;
+    }
+    #${COMPACT_ROOT_ID}[data-wide="true"] .ag-cp-row:hover,
+    #${COMPACT_ROOT_ID}[data-wide="true"] .ag-cp-row.is-hl {
+      border-radius: 6px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-row-caret {
+      font-size: 10px;
+      color: var(--ag-cp-muted);
+      margin-left: 2px;
+      flex-shrink: 0;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-row.is-interactive {
+      cursor: pointer;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-row:hover,
+    #${COMPACT_ROOT_ID} .ag-cp-row:focus-visible,
+    #${COMPACT_ROOT_ID} .ag-cp-row.is-hl {
+      background: var(--ag-cp-hover);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-row:focus-visible {
+      box-shadow: inset 0 0 0 1px var(--ag-cp-accent);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-sw {
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-sw.is-dashed {
+      background: transparent;
+      border: 1.5px dashed var(--ag-cp-warn);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-sw.is-dashed-muted {
+      background: transparent;
+      border: 1.5px dashed var(--ag-cp-faint);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-name {
+      color: var(--ag-cp-sub);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-name.is-expandable {
+      text-decoration: underline dotted color-mix(in srgb, var(--ag-cp-muted) 55%, transparent);
+      text-underline-offset: 3px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-num {
+      color: var(--ag-cp-muted);
+      text-align: right;
+      white-space: nowrap;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-pct {
+      color: var(--ag-cp-text);
+      text-align: right;
+      white-space: nowrap;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-row.is-meta .ag-cp-name {
+      color: var(--ag-cp-muted);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-row.is-meta .ag-cp-num,
+    #${COMPACT_ROOT_ID} .ag-cp-row.is-meta .ag-cp-pct {
+      color: var(--ag-cp-muted);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-row.is-meta.is-warn .ag-cp-name,
+    #${COMPACT_ROOT_ID} .ag-cp-row.is-meta.is-warn .ag-cp-num,
+    #${COMPACT_ROOT_ID} .ag-cp-row.is-meta.is-warn .ag-cp-pct {
+      color: var(--ag-cp-warn);
+      font-weight: 500;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-detail {
+      margin: 2px 0 6px 17px;
+      padding: 6px 9px;
+      border-left: 2px solid var(--ag-cp-line);
+      font-size: 11.5px;
+      color: var(--ag-cp-sub);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-detail-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      color: var(--ag-cp-muted);
+      font-size: 11px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-subrow {
+      display: grid;
+      grid-template-columns: 8px minmax(0, 1fr) auto 42px;
+      align-items: center;
+      gap: 6px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-subrow-sw {
+      width: 7px;
+      height: 7px;
+      border-radius: 2px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-sep {
+      height: 1px;
+      background: var(--ag-cp-line);
+      margin: 8px 0;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-deferred-hdr {
+      font-size: 11px;
+      color: var(--ag-cp-faint);
+      margin: 0 0 4px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-sec-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 10px 0 6px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-sec-toggle {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 5px;
+      margin-left: -5px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--ag-cp-text);
+      font: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-sec-toggle:hover,
+    #${COMPACT_ROOT_ID} .ag-cp-sec-toggle:focus-visible {
+      background: var(--ag-cp-hover);
+      outline: none;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-acct {
+      font-size: 11.5px;
+      color: var(--ag-cp-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 170px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-list[hidden] {
+      display: none !important;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q {
+      display: grid;
+      grid-template-columns: minmax(58px, auto) 1fr auto;
+      align-items: center;
+      gap: 8px;
+      margin: 6px 0;
+      font-variant-numeric: tabular-nums;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-lbl {
+      font-size: 12.5px;
+      color: var(--ag-cp-sub);
+      white-space: nowrap;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-bar {
+      height: 5px;
+      border-radius: 999px;
+      background: var(--ag-cp-track);
+      overflow: hidden;
+      min-width: 40px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-bar > span {
+      display: block;
+      height: 100%;
+      border-radius: 999px;
+      transition: width 180ms ease;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-pct {
+      font-size: 12.5px;
+      font-weight: 600;
+      text-align: right;
+      white-space: nowrap;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-pct.is-ok { color: var(--ag-cp-ok); }
+    #${COMPACT_ROOT_ID} .ag-cp-q-pct.is-warn { color: var(--ag-cp-warn); }
+    #${COMPACT_ROOT_ID} .ag-cp-q-pct.is-bad { color: var(--ag-cp-bad); }
+    #${COMPACT_ROOT_ID} .ag-cp-q-pct.is-unknown { color: var(--ag-cp-muted); font-weight: 400; }
+    #${COMPACT_ROOT_ID} .ag-cp-q-sub {
+      grid-column: 1 / 4;
+      font-size: 11px;
+      color: var(--ag-cp-faint);
+      margin-top: -3px;
+      padding-left: 2px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-empty {
+      font-size: 12px;
+      color: var(--ag-cp-muted);
+      padding: 4px 0;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-empty.is-bad { color: var(--ag-cp-bad); }
+    #${COMPACT_ROOT_ID} .ag-cp-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 9px;
+      padding-top: 8px;
+      border-top: 1px solid var(--ag-cp-line);
+      font-size: 11px;
+      color: var(--ag-cp-faint);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-foot-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-foot-status.is-warn { color: var(--ag-cp-warn); }
+    #${COMPACT_ROOT_ID} .ag-cp-foot-status.is-bad { color: var(--ag-cp-bad); }
+    #${COMPACT_ROOT_ID} .ag-cp-link-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      padding: 1px 3px;
+      margin: 0;
+      font: inherit;
+      font-size: 11.5px;
+      color: var(--ag-cp-accent);
+      cursor: pointer;
+      white-space: nowrap;
+      border-radius: 4px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-link-btn:hover {
+      text-decoration: underline;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-link-btn:disabled {
+      color: var(--ag-cp-faint);
+      cursor: not-allowed;
+      text-decoration: none;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #${COMPACT_ROOT_ID} .ag-cp-seg,
+      #${COMPACT_ROOT_ID} .ag-cp-q-bar > span {
+        transition: none !important;
+      }
+    }
+  `;
+
+  const COMPACT_TOPBAR_CSS = `
+    #${COMPACT_TOPBAR_HOST_ID} {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-right: 6px;
+      padding: 2px 6px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--foreground, #ececee);
+      font-family: inherit, "Inter", "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+      font-size: 12px;
+      line-height: 1.2;
+      font-variant-numeric: tabular-nums;
+      -webkit-app-region: no-drag;
+      user-select: none;
+      flex-shrink: 0;
+    }
+    #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] {
+      border-color: rgba(24, 24, 27, 0.12);
+      background: rgba(24, 24, 27, 0.04);
+      color: #18181b;
+    }
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 22px;
+      padding: 0 6px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      outline: none;
+    }
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-btn:hover,
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-btn:focus-visible {
+      background: rgba(128, 128, 128, 0.16);
+    }
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-sep {
+      width: 1px;
+      height: 12px;
+      background: rgba(128, 128, 128, 0.28);
+      flex-shrink: 0;
+    }
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: #338ced;
+      flex-shrink: 0;
+    }
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-val {
+      font-weight: 600;
+    }
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-val.is-ok { color: #2fbf71; }
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-val.is-warn { color: #e0a028; }
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-val.is-bad { color: #e5534b; }
+    #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-val.is-ok { color: #15803d; }
+    #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-val.is-warn { color: #b45309; }
+    #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-val.is-bad { color: #dc2626; }
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-full {
+      color: #338ced;
+      font-size: 11.5px;
+      padding: 0 5px;
+    }
+    #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-full {
+      color: #2563eb;
+    }
+  `;
+
+  // =========================================================================
+  // 7. 精简模式右栏控制器（单例挂载、轻观察自愈、交互联动、监听器可审计归零）
+  // =========================================================================
+
+  function createCompactRightPaneController(opts = {}) {
+    const doc = opts.document || (typeof document !== 'undefined' ? document : null);
+    let rootEl = null;
+    let mountedScrollEl = null;
+    let mountedOverviewEl = null;
+    let observer = null;
+    let disposed = false;
+    let menuOpen = false;
+    let quotaCollapsed = false;
+    const expandedKeys = new Set();
+    let highlightedKey = null;
+    let lastRenderSig = '';
+    let lastContextModel = null;
+    let lastQuotaModel = null;
+
+    // 显式追踪所有全局/容器监听器，确保卸载后严格归零且可审计
+    const activeListeners = new Set();
+    function addTrackedListener(target, type, fn, options) {
+      if (!target || typeof target.addEventListener !== 'function') return;
+      target.addEventListener(type, fn, options);
+      activeListeners.add({ target, type, fn, options });
+    }
+    function clearTrackedListeners() {
+      for (const rec of Array.from(activeListeners)) {
+        try { rec.target.removeEventListener(rec.type, rec.fn, rec.options); } catch { }
+      }
+      activeListeners.clear();
+    }
+
+    function ensureStyle() {
+      if (!doc || !doc.head) return;
+      let st = doc.getElementById?.(COMPACT_STYLE_ID);
+      if (st) {
+        if (st.textContent !== COMPACT_PANE_CSS) st.textContent = COMPACT_PANE_CSS;
+        return;
+      }
+      st = doc.createElement('style');
+      st.id = COMPACT_STYLE_ID;
+      st.setAttribute('data-ag-ws-owned', 'true');
+      st.textContent = COMPACT_PANE_CSS;
+      doc.head.appendChild(st);
+    }
+
+    function disconnectObserver() {
+      if (observer) {
+        try { observer.disconnect(); } catch { }
+        observer = null;
+      }
+    }
+
+    function removeDuplicateInstances(keepNode = null) {
+      if (!doc || typeof doc.querySelectorAll !== 'function') return;
+      const nodes = Array.from(doc.querySelectorAll(`[data-ag-compact-right-pane="true"], #${COMPACT_ROOT_ID}`));
+      for (const n of nodes) {
+        if (n && n !== keepNode) {
+          try { n.remove(); } catch { }
+        }
+      }
+    }
+
+    function ensureTailOrder() {
+      if (!mountedScrollEl || !rootEl || rootEl.parentElement !== mountedScrollEl) return;
+      if (mountedScrollEl.lastElementChild !== rootEl) {
+        try { mountedScrollEl.appendChild(rootEl); } catch { }
+      }
+    }
+
+    function attachScrollObserver(scrollEl) {
+      disconnectObserver();
+      if (!scrollEl || typeof MutationObserver !== 'function') return;
+      // 仅观察直接子节点增删（例如宿主新增后台任务/已修改文件/上传内容），不启用 subtree
+      observer = new MutationObserver(() => {
+        if (disposed || !rootEl || !mountedScrollEl) return;
+        if (!rootEl.isConnected) return;
+        ensureTailOrder();
+      });
+      try {
+        observer.observe(scrollEl, { childList: true });
+      } catch {
+        observer = null;
+      }
+    }
+
+    function applyHighlightKey(nextKey) {
+      highlightedKey = nextKey || null;
+      if (!rootEl) return;
+      if (highlightedKey) {
+        rootEl.setAttribute('data-hl-key', highlightedKey);
+      } else {
+        rootEl.removeAttribute('data-hl-key');
+      }
+      const segs = rootEl.querySelectorAll?.('[data-cp-seg-key]') || [];
+      for (const s of segs) {
+        const k = s.getAttribute('data-cp-seg-key');
+        s.classList.toggle('is-hl', Boolean(highlightedKey && k === highlightedKey));
+      }
+      const rows = rootEl.querySelectorAll?.('[data-cp-row-key]') || [];
+      for (const r of rows) {
+        const k = r.getAttribute('data-cp-row-key');
+        r.classList.toggle('is-hl', Boolean(highlightedKey && k === highlightedKey));
+      }
+    }
+
+    function onDocPointerDown(ev) {
+      if (!menuOpen || !rootEl) return;
+      const target = ev?.target;
+      if (target && rootEl.contains(target) && target.closest?.('.ag-cp-hdr')) return;
+      menuOpen = false;
+      const menu = rootEl.querySelector?.('.ag-cp-menu');
+      const btn = rootEl.querySelector?.('.ag-cp-mode-btn');
+      if (menu) menu.hidden = true;
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+
+    function onDocKeyDown(ev) {
+      if (ev?.key === 'Escape' && menuOpen && rootEl) {
+        menuOpen = false;
+        const menu = rootEl.querySelector?.('.ag-cp-menu');
+        const btn = rootEl.querySelector?.('.ag-cp-mode-btn');
+        if (menu) menu.hidden = true;
+        if (btn) {
+          btn.setAttribute('aria-expanded', 'false');
+          try { btn.focus(); } catch { }
+        }
+      }
+    }
+
+    function ensureRootMounted() {
+      if (disposed || !doc) return { mounted: false, reason: 'disposed' };
+      const target = findOverviewMountTarget(doc);
+      if (!target || !target.scrollContainer) {
+        if (rootEl && rootEl.isConnected) {
+          try { rootEl.remove(); } catch { }
+        }
+        disconnectObserver();
+        mountedScrollEl = null;
+        mountedOverviewEl = null;
+        return { mounted: false, reason: 'overview_not_found' };
+      }
+
+      ensureStyle();
+      const needsAttach = !rootEl || !rootEl.isConnected || rootEl.parentElement !== target.scrollContainer;
+      if (!rootEl) {
+        rootEl = doc.createElement('section');
+        rootEl.id = COMPACT_ROOT_ID;
+        rootEl.setAttribute('data-ag-compact-right-pane', 'true');
+        rootEl.setAttribute('data-ag-ws-owned', 'true');
+        rootEl.setAttribute('data-testid', 'ag-compact-right-pane');
+        rootEl.setAttribute('aria-label', 'Context and quota compact view');
+      }
+      rootEl.setAttribute('data-card-layout', target.isCardLayout ? 'true' : 'false');
+
+      removeDuplicateInstances(rootEl);
+
+      if (needsAttach) {
+        target.scrollContainer.appendChild(rootEl);
+        mountedScrollEl = target.scrollContainer;
+        mountedOverviewEl = target.overviewPanel;
+        attachScrollObserver(mountedScrollEl);
+      } else {
+        mountedScrollEl = target.scrollContainer;
+        mountedOverviewEl = target.overviewPanel;
+        ensureTailOrder();
+      }
+
+      if (activeListeners.size === 0) {
+        addTrackedListener(doc, 'pointerdown', onDocPointerDown, true);
+        addTrackedListener(doc, 'keydown', onDocKeyDown, true);
+      }
+      return { mounted: true, overviewPanel: mountedOverviewEl, scrollContainer: mountedScrollEl, isCardLayout: target.isCardLayout };
+    }
+
+    function sourceLabelOf(source, copy) {
+      if (source === 'host_db') return copy.detailSourceHostDb;
+      if (source === 'reported') return copy.detailSourceReported;
+      if (source === 'unaccounted') return copy.detailSourceUnaccounted;
+      if (source === 'deferred') return copy.detailSourceDeferred;
+      return copy.detailSourceEstimated;
+    }
+
+    function buildRenderSig(ctxModel, qModel) {
+      const rSig = (ctxModel?.rows || []).map(r => `${r.key}:${r.tokens}:${r.count}:${expandedKeys.has(r.key) ? 1 : 0}`).join('|');
+      const dSig = (ctxModel?.deferredItems || []).map(d => `${d.key}:${d.tokens}`).join('|');
+      const qSig = (qModel?.windows || []).map(w => `${w.windowKey}:${w.pctText}:${w.tone}:${w.resetText}:${w.autoSwitchText}`).join('|');
+      return [
+        ctxModel?.lang,
+        ctxModel?.theme,
+        ctxModel?.usedTokens,
+        ctxModel?.usedSource,
+        ctxModel?.limitTokens,
+        ctxModel?.forecast?.compactionLineTokens,
+        ctxModel?.forecast?.compactionLineSource,
+        ctxModel?.forecast?.estimatedTurnsLeft,
+        ctxModel?.forecast?.isNearCompaction ? 1 : 0,
+        ctxModel?.forecast?.isNearWindowHardCap ? 1 : 0,
+        rSig,
+        dSig,
+        qModel?.accountDisplay,
+        qModel?.statusText,
+        qModel?.statusTone,
+        qModel?.refreshing ? 1 : 0,
+        qModel?.cooldownRemainSec,
+        qSig,
+        menuOpen ? 1 : 0,
+        quotaCollapsed ? 1 : 0
+      ].join('||');
+    }
+
+    function render(ctxModel, qModel, renderOpts = {}) {
+      if (disposed) return { mounted: false, rendered: false };
+      lastContextModel = ctxModel;
+      lastQuotaModel = qModel;
+
+      const mountRes = ensureRootMounted();
+      if (!mountRes.mounted || !rootEl) {
+        return { mounted: false, rendered: false, reason: mountRes.reason };
+      }
+
+      const lang = resolveLang(ctxModel?.lang || qModel?.lang || 'zh-CN');
+      const copy = getCopy(lang);
+      const theme = ctxModel?.theme === 'light' ? 'light' : 'dark';
+      const pal = COMPACT_PALETTE[theme];
+      rootEl.setAttribute('data-theme', theme);
+      rootEl.setAttribute('data-session-id', ctxModel?.sessionId || '');
+      rootEl.setAttribute('data-used-source', ctxModel?.usedSource || 'unavailable');
+      try {
+        const curW = rootEl.getBoundingClientRect?.().width || 0;
+        rootEl.setAttribute('data-wide', curW >= 420 ? 'true' : 'false');
+      } catch { }
+
+      const sig = buildRenderSig(ctxModel, qModel);
+      if (!renderOpts.force && sig === lastRenderSig && rootEl.childElementCount > 0) {
+        return { mounted: true, rendered: false, skipped: true };
+      }
+      lastRenderSig = sig;
+
+      const mk = (tag, cls, txt) => {
+        const el = doc.createElement(tag);
+        if (cls) el.className = cls;
+        if (txt !== undefined && txt !== null) el.textContent = String(txt);
+        return el;
+      };
+
+      const frag = doc.createDocumentFragment();
+
+      // 1. 头部：上下文 ▾ 模式切换菜单 + 实报/估算/未知胶囊
+      const hdr = mk('div', 'ag-cp-hdr');
+      const modeBtn = mk('button', 'ag-cp-mode-btn');
+      modeBtn.type = 'button';
+      modeBtn.setAttribute('data-testid', 'ag-compact-mode-menu-trigger');
+      modeBtn.setAttribute('aria-haspopup', 'menu');
+      modeBtn.setAttribute('aria-expanded', menuOpen ? 'true' : 'false');
+      modeBtn.appendChild(mk('span', '', copy.sectionContext));
+      modeBtn.appendChild(mk('span', 'ag-cp-caret', '▾'));
+      modeBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        menuOpen = !menuOpen;
+        menuEl.hidden = !menuOpen;
+        modeBtn.setAttribute('aria-expanded', menuOpen ? 'true' : 'false');
+      });
+      hdr.appendChild(modeBtn);
+
+      const chipCls = ctxModel.usedSource === 'reported' ? 'ag-cp-chip is-reported' : 'ag-cp-chip';
+      const chipTxt = ctxModel.usedSource === 'reported'
+        ? copy.chipReported
+        : (ctxModel.usedSource === 'estimated' ? copy.chipEstimated : copy.chipUnknown);
+      const chipTip = ctxModel.usedSource === 'reported'
+        ? copy.chipReportedTip
+        : (ctxModel.usedSource === 'estimated' ? copy.chipEstimatedTip : copy.chipUnknownTip);
+      const chip = mk('span', chipCls, chipTxt);
+      chip.setAttribute('data-testid', 'ag-compact-source-chip');
+      chip.title = chipTip;
+      hdr.appendChild(chip);
+
+      const menuEl = mk('div', 'ag-cp-menu');
+      menuEl.setAttribute('role', 'menu');
+      menuEl.setAttribute('data-testid', 'ag-compact-mode-menu');
+      menuEl.hidden = !menuOpen;
+
+      const itemCompact = mk('button', 'ag-cp-menu-item');
+      itemCompact.type = 'button';
+      itemCompact.setAttribute('role', 'menuitemradio');
+      itemCompact.setAttribute('aria-checked', 'true');
+      itemCompact.setAttribute('data-mode-choice', 'compact');
+      const icText = mk('span', '');
+      icText.appendChild(doc.createTextNode(copy.modeCompact));
+      icText.appendChild(mk('small', '', copy.modeCompactDesc));
+      itemCompact.appendChild(icText);
+      itemCompact.appendChild(mk('span', 'ag-cp-menu-check', '✓'));
+      itemCompact.addEventListener('click', () => {
+        menuOpen = false;
+        menuEl.hidden = true;
+        modeBtn.setAttribute('aria-expanded', 'false');
+        try { opts.onSelectDisplayMode?.('compact'); } catch { }
+      });
+
+      const itemFull = mk('button', 'ag-cp-menu-item');
+      itemFull.type = 'button';
+      itemFull.setAttribute('role', 'menuitemradio');
+      itemFull.setAttribute('aria-checked', 'false');
+      itemFull.setAttribute('data-mode-choice', 'full');
+      const ifText = mk('span', '');
+      ifText.appendChild(doc.createTextNode(copy.modeFull));
+      ifText.appendChild(mk('small', '', copy.modeFullDesc));
+      itemFull.appendChild(ifText);
+      itemFull.appendChild(mk('span', 'ag-cp-menu-check', ''));
+      itemFull.addEventListener('click', () => {
+        menuOpen = false;
+        menuEl.hidden = true;
+        modeBtn.setAttribute('aria-expanded', 'false');
+        try { opts.onSelectDisplayMode?.('full'); } catch { }
+      });
+
+      menuEl.appendChild(itemCompact);
+      menuEl.appendChild(itemFull);
+      hdr.appendChild(menuEl);
+      frag.appendChild(hdr);
+
+      // 2. 已使用 xx.x% + 已用 / 上限
+      const fc = ctxModel.forecast;
+      const usageToneCls = fc.isNearWindowHardCap ? ' is-bad' : (fc.isNearCompaction ? ' is-warn' : '');
+      const usageRow = mk('div', `ag-cp-usage${usageToneCls}`);
+      const pctText = ctxModel.usedPct !== null
+        ? `${copy.usedPrefix} ${formatPctDisplay(ctxModel.usedPct, { lang })}`
+        : `${copy.usedPrefix} ${copy.unknown}`;
+      const usedStr = formatTokensDisplay(ctxModel.usedTokens, lang);
+      const limitStr = formatTokensDisplay(ctxModel.limitTokens, lang);
+      const pctNode = mk('span', 'ag-cp-usage-pct', pctText);
+      pctNode.setAttribute('data-testid', 'ag-compact-used-pct');
+      const ratioNode = mk('span', 'ag-cp-usage-ratio', `${usedStr} / ${limitStr}`);
+      ratioNode.setAttribute('data-testid', 'ag-compact-used-ratio');
+      usageRow.appendChild(pctNode);
+      usageRow.appendChild(ratioNode);
+      frag.appendChild(usageRow);
+
+      // 3. 细分段条 + 可选压缩虚线
+      const barWrap = mk('div', 'ag-cp-bar-wrap');
+      const bar = mk('div', 'ag-cp-bar');
+      bar.setAttribute('role', 'img');
+      bar.setAttribute('aria-label', `${pctText} ${usedStr} / ${limitStr}`);
+      for (const row of ctxModel.rows) {
+        if (!(row.barWidthPct > 0)) continue;
+        const seg = mk('span', 'ag-cp-seg');
+        seg.style.width = `${Math.max(0.4, row.barWidthPct).toFixed(2)}%`;
+        seg.style.backgroundColor = row.color;
+        seg.setAttribute('data-cp-seg-key', row.key);
+        seg.title = `${row.label}: ${formatTokensDisplay(row.tokens, lang)} (${formatPctDisplay(row.pctOfDenom, { lang })})`;
+        seg.addEventListener('mouseenter', () => applyHighlightKey(row.key));
+        seg.addEventListener('mouseleave', () => applyHighlightKey(null));
+        bar.appendChild(seg);
+      }
+      barWrap.appendChild(bar);
+
+      if (fc.hasCompactionLine && fc.compactionLinePctOfWindow !== null) {
+        const cline = mk('div', 'ag-cp-cline');
+        cline.setAttribute('data-testid', 'ag-compact-compaction-line');
+        cline.style.left = `${Math.min(99, Math.max(1, fc.compactionLinePctOfWindow)).toFixed(1)}%`;
+        barWrap.appendChild(cline);
+      }
+      frag.appendChild(barWrap);
+
+      // 4. 压缩线文字标注（无观测不画线）
+      const clineRow = mk('div', `ag-cp-cline-row${fc.hasCompactionLine ? ' is-learned' : ''}`);
+      clineRow.setAttribute('data-testid', 'ag-compact-compaction-caption');
+      if (fc.hasCompactionLine) {
+        const lineValStr = formatTokensDisplay(fc.compactionLineTokens, lang);
+        const tpl = fc.compactionLineSource === 'host' ? copy.compactionLineHost : copy.compactionLineObs;
+        clineRow.appendChild(mk('span', '', `▲ ${fmtTpl(tpl, { val: lineValStr })}`));
+      } else {
+        clineRow.appendChild(mk('span', '', copy.compactionLineUnlearned));
+        clineRow.appendChild(mk('span', '', limitStr));
+      }
+      frag.appendChild(clineRow);
+
+      // 5. 接近压缩或超 95% 温和提示条
+      if (fc.isNearCompaction) {
+        const msg = fc.estimatedTurnsLeft !== null
+          ? fmtTpl(copy.nearCompactionTurns, { n: fc.estimatedTurnsLeft })
+          : copy.nearCompactionNoTurns;
+        const banner = mk('div', 'ag-cp-banner is-warn', msg);
+        banner.setAttribute('data-testid', 'ag-compact-near-banner');
+        frag.appendChild(banner);
+      } else if (fc.isNearWindowHardCap) {
+        const banner = mk('div', 'ag-cp-banner is-bad', copy.nearHardCapWarn);
+        banner.setAttribute('data-testid', 'ag-compact-hardcap-banner');
+        frag.appendChild(banner);
+      }
+
+      // 6. 明细列表（图例与条段一一对应，悬停+键盘聚焦联动，一次展开读数量/分母/来源/子项）
+      const ul = mk('ul', 'ag-cp-rows');
+      for (const row of ctxModel.rows) {
+        const li = mk('li', 'ag-cp-row-wrap');
+        const isExpanded = expandedKeys.has(row.key);
+        const rEl = mk('div', 'ag-cp-row is-interactive');
+        rEl.tabIndex = 0;
+        rEl.setAttribute('role', 'button');
+        rEl.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+        rEl.setAttribute('data-cp-row-key', row.key);
+        rEl.title = copy.expandHint;
+
+        const sw = mk('span', 'ag-cp-sw');
+        sw.style.backgroundColor = row.color;
+        const nameCls = (row.children.length > 0 || row.count > 0 || row.source) ? 'ag-cp-name is-expandable' : 'ag-cp-name';
+        const nameEl = mk('span', nameCls);
+        nameEl.appendChild(mk('span', '', row.label));
+        nameEl.appendChild(mk('span', 'ag-cp-row-caret', isExpanded ? '▾' : '▸'));
+        const numEl = mk('span', 'ag-cp-num', formatTokensDisplay(row.tokens, lang));
+        const pEl = mk('span', 'ag-cp-pct', formatPctDisplay(row.pctOfDenom, { lang, dashWhenMissing: true }));
+
+        rEl.appendChild(sw);
+        rEl.appendChild(nameEl);
+        rEl.appendChild(numEl);
+        rEl.appendChild(pEl);
+
+        const toggleExpand = () => {
+          if (expandedKeys.has(row.key)) expandedKeys.delete(row.key);
+          else expandedKeys.add(row.key);
+          render(lastContextModel, lastQuotaModel, { force: true });
+        };
+        rEl.addEventListener('click', toggleExpand);
+        rEl.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            toggleExpand();
+          }
+        });
+        rEl.addEventListener('mouseenter', () => applyHighlightKey(row.key));
+        rEl.addEventListener('mouseleave', () => applyHighlightKey(null));
+        rEl.addEventListener('focus', () => applyHighlightKey(row.key));
+        rEl.addEventListener('blur', () => applyHighlightKey(null));
+        li.appendChild(rEl);
+
+        if (isExpanded) {
+          const det = mk('div', 'ag-cp-detail');
+          det.setAttribute('data-testid', `ag-compact-detail-${row.key}`);
+          const metaLine = mk('div', 'ag-cp-detail-meta');
+          const metaParts = [];
+          if (row.count > 0) metaParts.push(fmtTpl(copy.detailItemsCount, { n: row.count }));
+          if (ctxModel.denomTokens) {
+            const dTpl = ctxModel.denomKind === 'window' ? copy.detailDenomWindow : copy.detailDenomUsed;
+            metaParts.push(fmtTpl(dTpl, { val: formatTokensDisplay(ctxModel.denomTokens, lang) }));
+          }
+          metaParts.push(sourceLabelOf(row.source, copy));
+          if (row.isScaledFromEstimate && row.rawTokens !== row.tokens) {
+            metaParts.push(fmtTpl(copy.detailRawEstimateHint, { val: formatTokensDisplay(row.rawTokens, lang) }));
+          }
+          metaLine.textContent = metaParts.join(' · ');
+          det.appendChild(metaLine);
+
+          if (row.children && row.children.length > 0) {
+            for (const ch of row.children) {
+              const sub = mk('div', 'ag-cp-subrow');
+              const csw = mk('span', 'ag-cp-subrow-sw');
+              csw.style.backgroundColor = ch.color;
+              sub.appendChild(csw);
+              sub.appendChild(mk('span', '', ch.count > 0 ? `${ch.label} (${ch.count})` : ch.label));
+              sub.appendChild(mk('span', 'ag-cp-num', formatTokensDisplay(ch.displayTokens, lang)));
+              sub.appendChild(mk('span', 'ag-cp-pct', formatPctDisplay(ch.pctOfDenom, { lang, dashWhenMissing: true })));
+              det.appendChild(sub);
+            }
+          }
+          li.appendChild(det);
+        }
+        ul.appendChild(li);
+      }
+      frag.appendChild(ul);
+
+      // 7. 分隔线 + 距离自动压缩 / 可用空间（明确区分）
+      frag.appendChild(mk('div', 'ag-cp-sep'));
+      const metaUl = mk('ul', 'ag-cp-rows');
+
+      const distLi = mk('li', 'ag-cp-row-wrap');
+      const distRow = mk('div', `ag-cp-row is-meta${fc.isNearCompaction ? ' is-warn' : ''}`);
+      distRow.setAttribute('data-testid', 'ag-compact-distance-row');
+      distRow.appendChild(mk('span', `ag-cp-sw ${fc.hasCompactionLine ? 'is-dashed' : 'is-dashed-muted'}`));
+      distRow.appendChild(mk('span', 'ag-cp-name', copy.distanceToCompaction));
+      distRow.appendChild(mk('span', 'ag-cp-num', fc.hasCompactionLine ? formatTokensDisplay(fc.distanceToCompactionTokens, lang, { dashWhenMissing: true }) : '—'));
+      distRow.appendChild(mk('span', 'ag-cp-pct', fc.hasCompactionLine ? formatPctDisplay(fc.distanceToCompactionPctOfWindow, { lang, dashWhenMissing: true }) : '—'));
+      distLi.appendChild(distRow);
+      metaUl.appendChild(distLi);
+
+      const availLi = mk('li', 'ag-cp-row-wrap');
+      const availRow = mk('div', 'ag-cp-row is-meta');
+      availRow.setAttribute('data-testid', 'ag-compact-available-row');
+      const availSw = mk('span', 'ag-cp-sw');
+      availSw.style.backgroundColor = pal.free;
+      availRow.appendChild(availSw);
+      availRow.appendChild(mk('span', 'ag-cp-name', copy.availableSpace));
+      availRow.appendChild(mk('span', 'ag-cp-num', formatTokensDisplay(fc.windowRemainingTokens, lang, { dashWhenMissing: true })));
+      availRow.appendChild(mk('span', 'ag-cp-pct', formatPctDisplay(fc.windowRemainingPct, { lang, dashWhenMissing: true })));
+      availLi.appendChild(availRow);
+      metaUl.appendChild(availLi);
+      frag.appendChild(metaUl);
+
+      // 8. 延迟加载（仅在有数据时单列，绝不计入已占用）
+      if (ctxModel.deferredItems && ctxModel.deferredItems.length > 0) {
+        frag.appendChild(mk('div', 'ag-cp-sep'));
+        frag.appendChild(mk('div', 'ag-cp-deferred-hdr', copy.deferredTitle));
+        const defUl = mk('ul', 'ag-cp-rows');
+        for (const df of ctxModel.deferredItems) {
+          const dLi = mk('li', 'ag-cp-row-wrap');
+          const dRow = mk('div', 'ag-cp-row is-meta');
+          dRow.setAttribute('data-testid', `ag-compact-deferred-${df.key}`);
+          const dSw = mk('span', 'ag-cp-sw');
+          dSw.style.backgroundColor = pal.deferred;
+          dRow.appendChild(dSw);
+          dRow.appendChild(mk('span', 'ag-cp-name', df.label));
+          dRow.appendChild(mk('span', 'ag-cp-num', formatTokensDisplay(df.tokens, lang)));
+          dRow.appendChild(mk('span', 'ag-cp-pct', '—'));
+          dLi.appendChild(dRow);
+          defUl.appendChild(dLi);
+        }
+        frag.appendChild(defUl);
+      }
+
+      // 9. 额度区块（单账号脱敏 + 适用额度池 5H / 7D）
+      frag.appendChild(mk('div', 'ag-cp-sep'));
+      const qHdr = mk('div', 'ag-cp-sec-hdr');
+      const qToggle = mk('button', 'ag-cp-sec-toggle');
+      qToggle.type = 'button';
+      qToggle.setAttribute('aria-expanded', quotaCollapsed ? 'false' : 'true');
+      qToggle.appendChild(mk('span', '', copy.sectionQuota));
+      qToggle.appendChild(mk('span', 'ag-cp-caret', quotaCollapsed ? '▸' : '▾'));
+      qToggle.addEventListener('click', () => {
+        quotaCollapsed = !quotaCollapsed;
+        render(lastContextModel, lastQuotaModel, { force: true });
+      });
+      qHdr.appendChild(qToggle);
+      if (qModel?.accountDisplay) {
+        const acctNode = mk('span', 'ag-cp-acct', qModel.accountDisplay);
+        acctNode.setAttribute('data-testid', 'ag-compact-quota-account');
+        acctNode.title = qModel.accountDisplay;
+        qHdr.appendChild(acctNode);
+      }
+      frag.appendChild(qHdr);
+
+      const qList = mk('div', 'ag-cp-q-list');
+      qList.hidden = quotaCollapsed;
+      if (!qModel || qModel.isUnauth) {
+        qList.appendChild(mk('div', 'ag-cp-q-empty is-bad', copy.quotaUnauth));
+      } else if (!qModel.windows || qModel.windows.length === 0) {
+        qList.appendChild(mk('div', `ag-cp-q-empty${qModel.isError ? ' is-bad' : ''}`, qModel.isError ? copy.quotaError : copy.quotaEmpty));
+      } else {
+        for (const w of qModel.windows) {
+          const row = mk('div', 'ag-cp-q');
+          row.setAttribute('data-testid', `ag-compact-quota-${w.windowKey}`);
+          row.appendChild(mk('span', 'ag-cp-q-lbl', w.label));
+          const barBox = mk('div', 'ag-cp-q-bar');
+          const fill = mk('span', '');
+          fill.style.width = `${w.remainingPct !== null ? Math.min(100, Math.max(0, w.remainingPct)).toFixed(1) : 0}%`;
+          fill.style.backgroundColor = w.tone === 'bad' ? pal.bad : (w.tone === 'warn' ? pal.warn : (w.tone === 'ok' ? pal.ok : pal.other));
+          barBox.appendChild(fill);
+          row.appendChild(barBox);
+
+          const pctLabel = w.toneText ? `${w.pctText} ${w.toneText}` : w.pctText;
+          const pctEl = mk('span', `ag-cp-q-pct is-${w.tone}`, pctLabel);
+          row.appendChild(pctEl);
+
+          const subText = w.autoSwitchText ? `${w.resetText} · ${w.autoSwitchText}` : w.resetText;
+          row.appendChild(mk('span', 'ag-cp-q-sub', subText));
+          qList.appendChild(row);
+        }
+      }
+      frag.appendChild(qList);
+
+      // 10. 底部状态行：更新时间/自动查询状态 · 刷新 | 完整模式 ›
+      const foot = mk('div', 'ag-cp-foot');
+      const footLeft = mk('span', 'ag-cp-foot-left');
+      const statusSpan = mk('span', `ag-cp-foot-status is-${qModel?.statusTone || 'normal'}`, qModel?.statusText || copy.unknown);
+      statusSpan.setAttribute('data-testid', 'ag-compact-quota-status');
+      footLeft.appendChild(statusSpan);
+      footLeft.appendChild(mk('span', '', '·'));
+
+      const refBtn = mk('button', 'ag-cp-link-btn',
+        qModel?.refreshing
+          ? copy.quotaRefreshing
+          : (qModel?.cooldownRemainSec > 0 ? `${copy.quotaCooldown} ${qModel.cooldownRemainSec}s` : copy.quotaRefresh)
+      );
+      refBtn.type = 'button';
+      refBtn.setAttribute('data-testid', 'ag-compact-quota-refresh');
+      refBtn.disabled = Boolean(qModel?.refreshing || qModel?.cooldownRemainSec > 0);
+      refBtn.addEventListener('click', () => {
+        try { opts.onRefreshQuota?.(); } catch { }
+      });
+      footLeft.appendChild(refBtn);
+      foot.appendChild(footLeft);
+
+      const fullBtn = mk('button', 'ag-cp-link-btn', `${copy.backToFull} ›`);
+      fullBtn.type = 'button';
+      fullBtn.setAttribute('data-testid', 'ag-compact-switch-full');
+      fullBtn.title = copy.backToFullTitle;
+      fullBtn.addEventListener('click', () => {
+        try { opts.onSelectDisplayMode?.('full'); } catch { }
+      });
+      foot.appendChild(fullBtn);
+      frag.appendChild(foot);
+
+      if (typeof rootEl.replaceChildren === 'function') {
+        rootEl.replaceChildren(frag);
+      } else {
+        rootEl.innerHTML = '';
+        rootEl.appendChild(frag);
+      }
+      if (highlightedKey) applyHighlightKey(highlightedKey);
+
+      return { mounted: true, rendered: true, overviewPanel: mountedOverviewEl, scrollContainer: mountedScrollEl };
+    }
+
+    function unmount() {
+      disconnectObserver();
+      clearTrackedListeners();
+      menuOpen = false;
+      highlightedKey = null;
+      lastRenderSig = '';
+      if (rootEl) {
+        try { rootEl.remove(); } catch { }
+      }
+      removeDuplicateInstances(null);
+      mountedScrollEl = null;
+      mountedOverviewEl = null;
+    }
+
+    function dispose() {
+      disposed = true;
+      unmount();
+      rootEl = null;
+    }
+
+    function getState() {
+      return {
+        mounted: Boolean(rootEl && rootEl.isConnected),
+        overviewConnected: Boolean(mountedOverviewEl && mountedOverviewEl.isConnected),
+        scrollContainerConnected: Boolean(mountedScrollEl && mountedScrollEl.isConnected),
+        observerActive: Boolean(observer),
+        trackedListenerCount: activeListeners.size,
+        instanceCount: doc?.querySelectorAll ? doc.querySelectorAll(`[data-ag-compact-right-pane="true"]`).length : 0,
+        lastContextModel,
+        lastQuotaModel
+      };
+    }
+
+    return {
+      render,
+      ensureRootMounted,
+      unmount,
+      dispose,
+      getState,
+      getListenerStats() {
+        return {
+          observerCount: observer ? 1 : 0,
+          listenerCount: activeListeners.size,
+          mounted: Boolean(rootEl && rootEl.isConnected)
+        };
+      }
+    };
+  }
+
+  // =========================================================================
+  // 8. 精简模式顶栏平铺直达控制器（只留上下文占用 + 5H/7D 余额 + 切回完整兜底）
+  // =========================================================================
+
+  function createCompactTopbarController(opts = {}) {
+    const doc = opts.document || (typeof document !== 'undefined' ? document : null);
+    let hostEl = null;
+    let disposed = false;
+    let lastSig = '';
+    const activeListeners = new Set();
+
+    function ensureStyle() {
+      if (!doc || !doc.head) return;
+      let st = doc.getElementById?.(COMPACT_TOPBAR_STYLE_ID);
+      if (st) {
+        if (st.textContent !== COMPACT_TOPBAR_CSS) st.textContent = COMPACT_TOPBAR_CSS;
+        return;
+      }
+      st = doc.createElement('style');
+      st.id = COMPACT_TOPBAR_STYLE_ID;
+      st.setAttribute('data-ag-ws-owned', 'true');
+      st.textContent = COMPACT_TOPBAR_CSS;
+      doc.head.appendChild(st);
+    }
+
+    function clearListeners() {
+      for (const rec of Array.from(activeListeners)) {
+        try { rec.target.removeEventListener(rec.type, rec.fn, rec.options); } catch { }
+      }
+      activeListeners.clear();
+    }
+
+    function render(anchorInfo, ctxModel, qModel) {
+      if (disposed || !doc) return { mounted: false };
+      if (!anchorInfo || !anchorInfo.parent) {
+        unmount();
+        return { mounted: false };
+      }
+      ensureStyle();
+      const lang = resolveLang(ctxModel?.lang || qModel?.lang || 'zh-CN');
+      const copy = getCopy(lang);
+      const theme = ctxModel?.theme === 'light' ? 'light' : 'dark';
+
+      if (!hostEl) {
+        hostEl = doc.createElement('div');
+        hostEl.id = COMPACT_TOPBAR_HOST_ID;
+        hostEl.setAttribute('data-ag-compact-topbar', 'true');
+        hostEl.setAttribute('data-ag-ws-owned', 'true');
+        hostEl.setAttribute('data-testid', 'ag-compact-topbar-strip');
+      }
+      hostEl.setAttribute('data-theme', theme);
+
+      // 清理任何重复实例
+      const stale = Array.from(doc.querySelectorAll?.(`[data-ag-compact-topbar="true"], #${COMPACT_TOPBAR_HOST_ID}`) || []);
+      for (const n of stale) {
+        if (n && n !== hostEl) {
+          try { n.remove(); } catch { }
+        }
+      }
+
+      if (!hostEl.isConnected || hostEl.parentElement !== anchorInfo.parent) {
+        try {
+          if (anchorInfo.beforeNode && anchorInfo.beforeNode.parentElement === anchorInfo.parent) {
+            anchorInfo.parent.insertBefore(hostEl, anchorInfo.beforeNode);
+          } else {
+            anchorInfo.parent.appendChild(hostEl);
+          }
+        } catch {
+          return { mounted: false };
+        }
+      }
+
+      const w5 = qModel?.windows?.find?.(w => w.windowKey === '5h') || null;
+      const w7 = qModel?.windows?.find?.(w => w.windowKey === 'weekly') || null;
+      const ctxPctTxt = ctxModel?.usedPct !== null && ctxModel?.usedPct !== undefined
+        ? formatPctDisplay(ctxModel.usedPct, { lang })
+        : copy.unknown;
+      const ctxTone = ctxModel?.forecast?.isNearWindowHardCap
+        ? 'bad'
+        : (ctxModel?.forecast?.isNearCompaction ? 'warn' : 'normal');
+      const q5Txt = w5 ? `${copy.quota5h} ${w5.pctText}` : `${copy.quota5h} ${copy.unknown}`;
+      const q7Txt = w7 ? `${copy.quota7d} ${w7.pctText}` : `${copy.quota7d} ${copy.unknown}`;
+      const q5Tone = w5?.tone || 'unknown';
+      const q7Tone = w7?.tone || 'unknown';
+      const overviewMounted = opts.isRightPaneMounted ? Boolean(opts.isRightPaneMounted()) : true;
+
+      const sig = `${lang}|${theme}|${ctxPctTxt}|${ctxTone}|${q5Txt}|${q5Tone}|${q7Txt}|${q7Tone}|${overviewMounted ? 1 : 0}`;
+      if (sig === lastSig && hostEl.childElementCount > 0) {
+        return { mounted: true, skipped: true };
+      }
+      lastSig = sig;
+      clearListeners();
+
+      const mk = (tag, cls, txt) => {
+        const el = doc.createElement(tag);
+        if (cls) el.className = cls;
+        if (txt !== undefined && txt !== null) el.textContent = String(txt);
+        return el;
+      };
+
+      const frag = doc.createDocumentFragment();
+
+      const ctxBtn = mk('button', 'ag-ctb-btn');
+      ctxBtn.type = 'button';
+      ctxBtn.setAttribute('data-testid', 'ag-compact-topbar-context');
+      ctxBtn.title = `${copy.topbarContextLabel}: ${formatTokensDisplay(ctxModel?.usedTokens, lang)} / ${formatTokensDisplay(ctxModel?.limitTokens, lang)}`;
+      const dot = mk('span', 'ag-ctb-dot');
+      if (ctxTone === 'warn') dot.style.backgroundColor = COMPACT_PALETTE[theme].warn;
+      else if (ctxTone === 'bad') dot.style.backgroundColor = COMPACT_PALETTE[theme].bad;
+      else dot.style.backgroundColor = COMPACT_PALETTE[theme].messages;
+      ctxBtn.appendChild(dot);
+      ctxBtn.appendChild(mk('span', '', copy.topbarContextLabel));
+      ctxBtn.appendChild(mk('span', `ag-ctb-val${ctxTone !== 'normal' ? ` is-${ctxTone}` : ''}`, ctxPctTxt));
+      const onCtxClick = () => { try { opts.onClickContext?.(); } catch { } };
+      ctxBtn.addEventListener('click', onCtxClick);
+      activeListeners.add({ target: ctxBtn, type: 'click', fn: onCtxClick });
+      frag.appendChild(ctxBtn);
+
+      frag.appendChild(mk('span', 'ag-ctb-sep'));
+
+      const quotaBtn = mk('button', 'ag-ctb-btn');
+      quotaBtn.type = 'button';
+      quotaBtn.setAttribute('data-testid', 'ag-compact-topbar-quota');
+      quotaBtn.title = `${qModel?.poolTitle || 'Gemini'} · ${qModel?.statusText || ''}`;
+      quotaBtn.appendChild(mk('span', `ag-ctb-val is-${q5Tone}`, q5Txt));
+      quotaBtn.appendChild(mk('span', '', '·'));
+      quotaBtn.appendChild(mk('span', `ag-ctb-val is-${q7Tone}`, q7Txt));
+      const onQuotaClick = () => { try { opts.onClickQuota?.(); } catch { } };
+      quotaBtn.addEventListener('click', onQuotaClick);
+      activeListeners.add({ target: quotaBtn, type: 'click', fn: onQuotaClick });
+      frag.appendChild(quotaBtn);
+
+      // 当右栏概览未挂载时，顶栏提供显式兜底「完整」入口确保任何场景均可一键恢复完整模式
+      if (!overviewMounted) {
+        frag.appendChild(mk('span', 'ag-ctb-sep'));
+        const fullBtn = mk('button', 'ag-ctb-btn ag-ctb-full', copy.topbarFullBtn);
+        fullBtn.type = 'button';
+        fullBtn.setAttribute('data-testid', 'ag-compact-topbar-switch-full');
+        fullBtn.title = copy.topbarFullTitle;
+        const onFullClick = () => { try { opts.onSwitchToFull?.(); } catch { } };
+        fullBtn.addEventListener('click', onFullClick);
+        activeListeners.add({ target: fullBtn, type: 'click', fn: onFullClick });
+        frag.appendChild(fullBtn);
+      }
+
+      if (typeof hostEl.replaceChildren === 'function') hostEl.replaceChildren(frag);
+      else { hostEl.innerHTML = ''; hostEl.appendChild(frag); }
+      return { mounted: true, rendered: true };
+    }
+
+    function unmount() {
+      clearListeners();
+      lastSig = '';
+      if (hostEl) {
+        try { hostEl.remove(); } catch { }
+      }
+      if (doc && typeof doc.querySelectorAll === 'function') {
+        for (const n of Array.from(doc.querySelectorAll(`[data-ag-compact-topbar="true"], #${COMPACT_TOPBAR_HOST_ID}`))) {
+          try { n.remove(); } catch { }
+        }
+      }
+    }
+
+    function dispose() {
+      disposed = true;
+      unmount();
+      hostEl = null;
+    }
+
+    return {
+      render,
+      unmount,
+      dispose,
+      getListenerStats() {
+        return {
+          listenerCount: activeListeners.size,
+          mounted: Boolean(hostEl && hostEl.isConnected)
+        };
+      }
+    };
+  }
+
+  return {
+    COMPACT_ROOT_ID,
+    COMPACT_TOPBAR_HOST_ID,
+    COMPACTION_OBS_STORAGE_KEY,
+    COMPACT_PALETTE,
+    COMPACT_I18N,
+    getCopy,
+    formatTokensDisplay,
+    formatPctDisplay,
+    maskAccountEmail,
+    formatShortClockHm,
+    computeMedian,
+    buildCompactionBucketKey,
+    createCompactionLineStore,
+    computeCompactionForecast,
+    buildCompactContextModel,
+    buildCompactQuotaModel,
+    findOverviewMountTarget,
+    createCompactRightPaneController,
+    createCompactTopbarController
+  };
+});

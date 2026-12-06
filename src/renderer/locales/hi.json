@@ -4068,5 +4068,11 @@
   "settingsExtra.shareButtonPosBottomRight": "नीचे दाएँ",
   "settingsExtra.shareButtonPosBottomLeft": "नीचे बाएँ",
   "settingsExtra.shareButtonShowLabelTitle": "शेयर बटन टेक्स्ट दिखाएँ",
-  "settingsExtra.shareButtonShowLabelDesc": "बंद रहने पर जगह बचाने के लिए केवल आइकन दिखता है और चालू होने पर शेयर लेबल भी दिखता है"
+  "settingsExtra.shareButtonShowLabelDesc": "बंद रहने पर जगह बचाने के लिए केवल आइकन दिखता है और चालू होने पर शेयर लेबल भी दिखता है",
+  "settingsExtra.displayModeTitle": "पैनल प्रदर्शन मोड",
+  "settingsExtra.displayModeDesc": "कॉम्पैक्ट मोड नेटिव अवलोकन में संदर्भ और कोटा जोड़ता है जबकि पूर्ण मोड सभी कार्ड और कस्टम लेआउट बनाए रखता है",
+  "settingsExtra.displayModeFull": "पूर्ण मोड",
+  "settingsExtra.displayModeCompact": "कॉम्पैक्ट मोड",
+  "rightPaneSession.compactModeBtn": "कॉम्पैक्ट",
+  "rightPaneSession.compactModeTitle": "कॉम्पैक्ट अवलोकन मोड पर स्विच करें"
 }

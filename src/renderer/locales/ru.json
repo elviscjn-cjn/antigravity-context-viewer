@@ -4068,5 +4068,11 @@
   "settingsExtra.shareButtonPosBottomRight": "Справа снизу",
   "settingsExtra.shareButtonPosBottomLeft": "Слева снизу",
   "settingsExtra.shareButtonShowLabelTitle": "Показывать подпись кнопки Поделиться",
-  "settingsExtra.shareButtonShowLabelDesc": "При отключении отображается только компактная иконка, а при включении также показывается текст Поделиться"
+  "settingsExtra.shareButtonShowLabelDesc": "При отключении отображается только компактная иконка, а при включении также показывается текст Поделиться",
+  "settingsExtra.displayModeTitle": "Режим отображения панели",
+  "settingsExtra.displayModeDesc": "Компактный режим встраивает контекст и квоту в нативный обзор, а полный режим сохраняет все карточки и раскладку",
+  "settingsExtra.displayModeFull": "Полный режим",
+  "settingsExtra.displayModeCompact": "Компактный режим",
+  "rightPaneSession.compactModeBtn": "Компактно",
+  "rightPaneSession.compactModeTitle": "Переключить на компактный режим обзора"
 }

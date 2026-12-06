@@ -4068,5 +4068,11 @@
   "settingsExtra.shareButtonPosBottomRight": "右下",
   "settingsExtra.shareButtonPosBottomLeft": "左下",
   "settingsExtra.shareButtonShowLabelTitle": "共有ボタンに文字を表示",
-  "settingsExtra.shareButtonShowLabelDesc": "オフ時はアイコンのみ表示して省スペース化し、オン時は共有ラベルも表示します"
+  "settingsExtra.shareButtonShowLabelDesc": "オフ時はアイコンのみ表示して省スペース化し、オン時は共有ラベルも表示します",
+  "settingsExtra.displayModeTitle": "パネル表示モード",
+  "settingsExtra.displayModeDesc": "コンパクトモードはネイティブ概要欄にコンテキストと残量のみ表示し、フルモードは全カードと配置を保持します",
+  "settingsExtra.displayModeFull": "フルモード",
+  "settingsExtra.displayModeCompact": "コンパクト",
+  "rightPaneSession.compactModeBtn": "コンパクト",
+  "rightPaneSession.compactModeTitle": "右ペイン概要のコンパクトモードに切替"
 }

@@ -4068,5 +4068,11 @@
   "settingsExtra.shareButtonPosBottomRight": "Unten rechts",
   "settingsExtra.shareButtonPosBottomLeft": "Unten links",
   "settingsExtra.shareButtonShowLabelTitle": "Beschriftung der Teilen-Schaltfläche anzeigen",
-  "settingsExtra.shareButtonShowLabelDesc": "Zeigt im ausgeschalteten Zustand platzsparend nur das Symbol an und blendet aktiviert das Teilen-Label ein"
+  "settingsExtra.shareButtonShowLabelDesc": "Zeigt im ausgeschalteten Zustand platzsparend nur das Symbol an und blendet aktiviert das Teilen-Label ein",
+  "settingsExtra.displayModeTitle": "Anzeigemodus des Panels",
+  "settingsExtra.displayModeDesc": "Der Kompaktmodus bettet Kontext und Kontingent in die native Übersicht ein, der Vollmodus behält alle Karten und das Layout bei",
+  "settingsExtra.displayModeFull": "Vollmodus",
+  "settingsExtra.displayModeCompact": "Kompaktmodus",
+  "rightPaneSession.compactModeBtn": "Kompakt",
+  "rightPaneSession.compactModeTitle": "Zum kompakten Übersichtsmodus wechseln"
 }

@@ -4068,5 +4068,11 @@
   "settingsExtra.shareButtonPosBottomRight": "Sağ alt",
   "settingsExtra.shareButtonPosBottomLeft": "Sol alt",
   "settingsExtra.shareButtonShowLabelTitle": "Paylaş düğmesi metnini göster",
-  "settingsExtra.shareButtonShowLabelDesc": "Kapalıyken yer kazanmak için yalnızca sade simge gösterir, açıkken Paylaş etiketini de gösterir"
+  "settingsExtra.shareButtonShowLabelDesc": "Kapalıyken yer kazanmak için yalnızca sade simge gösterir, açıkken Paylaş etiketini de gösterir",
+  "settingsExtra.displayModeTitle": "Panel görünüm modu",
+  "settingsExtra.displayModeDesc": "Kompakt mod bağlam ve kotayı yerel genel bakışa yerleştirir tam mod ise tüm kartları ve düzeni korur",
+  "settingsExtra.displayModeFull": "Tam mod",
+  "settingsExtra.displayModeCompact": "Kompakt mod",
+  "rightPaneSession.compactModeBtn": "Kompakt",
+  "rightPaneSession.compactModeTitle": "Genel bakış kompakt moduna geç"
 }

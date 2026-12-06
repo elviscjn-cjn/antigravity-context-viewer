@@ -4068,5 +4068,11 @@
   "settingsExtra.shareButtonPosBottomRight": "Kanan bawah",
   "settingsExtra.shareButtonPosBottomLeft": "Kiri bawah",
   "settingsExtra.shareButtonShowLabelTitle": "Tampilkan teks tombol Bagikan",
-  "settingsExtra.shareButtonShowLabelDesc": "Hanya menampilkan ikon ringkas saat mati untuk menghemat ruang, atau menampilkan teks Bagikan saat aktif"
+  "settingsExtra.shareButtonShowLabelDesc": "Hanya menampilkan ikon ringkas saat mati untuk menghemat ruang, atau menampilkan teks Bagikan saat aktif",
+  "settingsExtra.displayModeTitle": "Mode tampilan panel",
+  "settingsExtra.displayModeDesc": "Mode ringkas menyematkan konteks dan kuota di ringkasan bawaan sedangkan mode penuh mempertahankan semua kartu dan tata letak",
+  "settingsExtra.displayModeFull": "Mode penuh",
+  "settingsExtra.displayModeCompact": "Mode ringkas",
+  "rightPaneSession.compactModeBtn": "Ringkas",
+  "rightPaneSession.compactModeTitle": "Beralih ke mode ringkas di ringkasan"
 }

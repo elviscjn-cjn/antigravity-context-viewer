@@ -4068,5 +4068,11 @@
   "settingsExtra.shareButtonPosBottomRight": "Inferior direito",
   "settingsExtra.shareButtonPosBottomLeft": "Inferior esquerdo",
   "settingsExtra.shareButtonShowLabelTitle": "Mostrar texto no botão Compartilhar",
-  "settingsExtra.shareButtonShowLabelDesc": "Exibe apenas um ícone limpo quando desativado para economizar espaço, ou mostra o rótulo Compartilhar quando ativado"
+  "settingsExtra.shareButtonShowLabelDesc": "Exibe apenas um ícone limpo quando desativado para economizar espaço, ou mostra o rótulo Compartilhar quando ativado",
+  "settingsExtra.displayModeTitle": "Modo de exibição do painel",
+  "settingsExtra.displayModeDesc": "O modo compacto incorpora contexto e cota na visão geral nativa e o modo completo mantém todos os cartões e o layout",
+  "settingsExtra.displayModeFull": "Modo completo",
+  "settingsExtra.displayModeCompact": "Modo compacto",
+  "rightPaneSession.compactModeBtn": "Compacto",
+  "rightPaneSession.compactModeTitle": "Alternar para o modo compacto na visão geral"
 }

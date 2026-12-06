@@ -9898,8 +9898,45 @@
     }
 
     let lastSyncMountThemeSig = '';
+    let sidebarNavEntryHidden = false;
+    function setSidebarNavEntryHidden(hidden) {
+      const next = Boolean(hidden);
+      sidebarNavEntryHidden = next;
+      if (next) {
+        if (pageCtrl.getState().active) {
+          try { pageCtrl.closePage({ viaNativeNav: true }); } catch { }
+        }
+        if (profileActive) {
+          try { closeProfileHome({ viaNativeNav: true }); } catch { }
+        }
+        dedupeSidebarInsightsNodes(null, null);
+        if (sidebarRowEl && sidebarRowEl.isConnected) {
+          try { sidebarRowEl.remove(); } catch { }
+        }
+        if (sidebarBtnEl && sidebarBtnEl.isConnected) {
+          try { sidebarBtnEl.remove(); } catch { }
+        }
+        sidebarRowEl = null;
+        sidebarBtnEl = null;
+        return true;
+      }
+      return syncMount();
+    }
+
     function syncMount(nextLang) {
       if (disposed || !doc) return false;
+      if (sidebarNavEntryHidden) {
+        dedupeSidebarInsightsNodes(null, null);
+        if (sidebarRowEl && sidebarRowEl.isConnected) {
+          try { sidebarRowEl.remove(); } catch { }
+        }
+        if (sidebarBtnEl && sidebarBtnEl.isConnected) {
+          try { sidebarBtnEl.remove(); } catch { }
+        }
+        sidebarRowEl = null;
+        sidebarBtnEl = null;
+        return false;
+      }
       const existingGlobalBtns = collectAllSidebarInsightsButtons();
       if (existingGlobalBtns.length > 1) {
         dedupeSidebarInsightsNodes(
@@ -10162,6 +10199,7 @@
       syncProfilePlanPriceCard,
       setProfileHomeEnabled,
       getProfileHomeEnabled,
+      setSidebarNavEntryHidden,
       setFilters: (patch) => pageCtrl.setFilters(patch),
       filterSessions: (list) => pageCtrl.filterSessions(list),
       notifyHostRouteChanged,

@@ -4068,5 +4068,11 @@
   "settingsExtra.shareButtonPosBottomRight": "Знизу праворуч",
   "settingsExtra.shareButtonPosBottomLeft": "Знизу ліворуч",
   "settingsExtra.shareButtonShowLabelTitle": "Показувати підпис кнопки Поділитися",
-  "settingsExtra.shareButtonShowLabelDesc": "Коли вимкнено, показується лише охайна іконка для економії місця, а коли увімкнено, також відображається текст Поділитися"
+  "settingsExtra.shareButtonShowLabelDesc": "Коли вимкнено, показується лише охайна іконка для економії місця, а коли увімкнено, також відображається текст Поділитися",
+  "settingsExtra.displayModeTitle": "Режим відображення панелі",
+  "settingsExtra.displayModeDesc": "Компактний режим вбудовує контекст і квоту в нативний огляд, а повний режим зберігає всі картки та макет",
+  "settingsExtra.displayModeFull": "Повний режим",
+  "settingsExtra.displayModeCompact": "Компактний режим",
+  "rightPaneSession.compactModeBtn": "Компактно",
+  "rightPaneSession.compactModeTitle": "Перемкнути на компактний режим огляду"
 }

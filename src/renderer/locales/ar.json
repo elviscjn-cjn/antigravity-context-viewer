@@ -4068,5 +4068,11 @@
   "settingsExtra.shareButtonPosBottomRight": "أسفل اليمين",
   "settingsExtra.shareButtonPosBottomLeft": "أسفل اليسار",
   "settingsExtra.shareButtonShowLabelTitle": "إظهار نص زر المشاركة",
-  "settingsExtra.shareButtonShowLabelDesc": "يعرض أيقونة بسيطة فقط عند الإيقاف لتوفير المساحة ويعرض كلمة مشاركة عند التفعيل"
+  "settingsExtra.shareButtonShowLabelDesc": "يعرض أيقونة بسيطة فقط عند الإيقاف لتوفير المساحة ويعرض كلمة مشاركة عند التفعيل",
+  "settingsExtra.displayModeTitle": "وضع عرض اللوحة",
+  "settingsExtra.displayModeDesc": "يدمج الوضع المضغوط السياق والحصة في النظرة العامة الأصلية ويحافظ الوضع الكامل على جميع البطاقات والتخطيط المخصص",
+  "settingsExtra.displayModeFull": "الوضع الكامل",
+  "settingsExtra.displayModeCompact": "الوضع المضغوط",
+  "rightPaneSession.compactModeBtn": "مضغوط",
+  "rightPaneSession.compactModeTitle": "التبديل إلى وضع النظرة العامة المضغوط"
 }

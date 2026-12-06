@@ -4068,5 +4068,11 @@
   "settingsExtra.shareButtonPosBottomRight": "Dưới phải",
   "settingsExtra.shareButtonPosBottomLeft": "Dưới trái",
   "settingsExtra.shareButtonShowLabelTitle": "Hiển thị chữ trên nút Chia sẻ",
-  "settingsExtra.shareButtonShowLabelDesc": "Khi tắt chỉ hiển thị biểu tượng gọn gàng để tiết kiệm không gian, khi bật sẽ hiện thêm nhãn Chia sẻ"
+  "settingsExtra.shareButtonShowLabelDesc": "Khi tắt chỉ hiển thị biểu tượng gọn gàng để tiết kiệm không gian, khi bật sẽ hiện thêm nhãn Chia sẻ",
+  "settingsExtra.displayModeTitle": "Chế độ hiển thị bảng",
+  "settingsExtra.displayModeDesc": "Chế độ gọn nhúng ngữ cảnh và hạn mức vào tổng quan gốc còn chế độ đầy đủ giữ nguyên mọi thẻ và bố cục",
+  "settingsExtra.displayModeFull": "Chế độ đầy đủ",
+  "settingsExtra.displayModeCompact": "Chế độ gọn",
+  "rightPaneSession.compactModeBtn": "Gọn",
+  "rightPaneSession.compactModeTitle": "Chuyển sang chế độ gọn trong tổng quan"
 }

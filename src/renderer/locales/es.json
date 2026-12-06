@@ -4068,5 +4068,11 @@
   "settingsExtra.shareButtonPosBottomRight": "Abajo derecha",
   "settingsExtra.shareButtonPosBottomLeft": "Abajo izquierda",
   "settingsExtra.shareButtonShowLabelTitle": "Mostrar texto en el botón Compartir",
-  "settingsExtra.shareButtonShowLabelDesc": "Muestra solo un icono limpio al desactivarlo para ahorrar espacio, o también el texto Compartir al activarlo"
+  "settingsExtra.shareButtonShowLabelDesc": "Muestra solo un icono limpio al desactivarlo para ahorrar espacio, o también el texto Compartir al activarlo",
+  "settingsExtra.displayModeTitle": "Modo de visualización del panel",
+  "settingsExtra.displayModeDesc": "El modo compacto integra el contexto y la cuota en la vista general nativa y el modo completo conserva todas las tarjetas y el diseño",
+  "settingsExtra.displayModeFull": "Modo completo",
+  "settingsExtra.displayModeCompact": "Modo compacto",
+  "rightPaneSession.compactModeBtn": "Compacto",
+  "rightPaneSession.compactModeTitle": "Cambiar al modo compacto de vista general"
 }

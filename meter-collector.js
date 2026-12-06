@@ -6168,6 +6168,10 @@ function getPluginSettings(options = {}) {
       : 'top-right',
     shareButtonShowLabel: uiPrefs.shareButtonShowLabel === true,
     themeMode: (uiPrefs.themeMode === 'light' || uiPrefs.themeMode === 'dark') ? uiPrefs.themeMode : 'auto',
+    displayMode: uiPrefs.displayMode === 'compact' ? 'compact' : 'full',
+    compactionLineObservations: (uiPrefs.compactionLineObservations && typeof uiPrefs.compactionLineObservations === 'object' && !Array.isArray(uiPrefs.compactionLineObservations))
+      ? uiPrefs.compactionLineObservations
+      : null,
     auxCoexistMode: uiPrefs.auxCoexistMode === 'split' ? 'split' : 'tab',
     cliAccountEmail: uiPrefs.cliAccountEmail || null,
     accounts: settings.accounts || {},
@@ -6474,6 +6478,15 @@ function savePluginSettings(payload = {}, options = {}) {
       topLevelUiPrefs.themeMode = tm;
     }
   }
+  if (typeof payload.displayMode === 'string') {
+    const dm = payload.displayMode.trim().toLowerCase();
+    if (dm === 'compact' || dm === 'full') {
+      topLevelUiPrefs.displayMode = dm;
+    }
+  }
+  if (payload.compactionLineObservations && typeof payload.compactionLineObservations === 'object' && !Array.isArray(payload.compactionLineObservations)) {
+    topLevelUiPrefs.compactionLineObservations = payload.compactionLineObservations;
+  }
   if (typeof payload.cliAccountEmail === 'string') {
     topLevelUiPrefs.cliAccountEmail = payload.cliAccountEmail.trim() || null;
   } else if (payload.cliAccountEmail === null) {
@@ -6726,6 +6739,16 @@ function savePluginSettings(payload = {}, options = {}) {
       const tmVal = String(incomingUiPrefs.themeMode || '').trim().toLowerCase();
       if (tmVal === 'auto' || tmVal === 'light' || tmVal === 'dark') incomingUiPrefs.themeMode = tmVal;
       else delete incomingUiPrefs.themeMode;
+    }
+    if (incomingUiPrefs.displayMode !== undefined) {
+      const dmVal = String(incomingUiPrefs.displayMode || '').trim().toLowerCase();
+      if (dmVal === 'compact' || dmVal === 'full') incomingUiPrefs.displayMode = dmVal;
+      else delete incomingUiPrefs.displayMode;
+    }
+    if (incomingUiPrefs.compactionLineObservations !== undefined) {
+      if (!incomingUiPrefs.compactionLineObservations || typeof incomingUiPrefs.compactionLineObservations !== 'object' || Array.isArray(incomingUiPrefs.compactionLineObservations)) {
+        delete incomingUiPrefs.compactionLineObservations;
+      }
     }
     if (incomingUiPrefs.auxCoexistMode !== undefined) {
       if (incomingUiPrefs.auxCoexistMode !== 'tab' && incomingUiPrefs.auxCoexistMode !== 'split') {
