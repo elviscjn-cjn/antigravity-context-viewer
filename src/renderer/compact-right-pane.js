@@ -2108,6 +2108,20 @@
       cursor: not-allowed;
       text-decoration: none;
     }
+    #${COMPACT_ROOT_ID} .ag-cp-hdr-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-collapsed-pct {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ag-cp-sub);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ctx-body[hidden] {
+      display: none !important;
+    }
     #${COMPACT_ROOT_ID} .ag-cp-ctl-wrap {
       position: relative;
       margin-top: 6px;
@@ -2514,7 +2528,8 @@
     let mountedOverviewEl = null;
     let observer = null;
     let disposed = false;
-    let menuOpen = false;
+    let activeDesired = false;
+    let contextCollapsed = false;
     let acMenuOpen = false;
     let ctxLenExpanded = false;
     let ctxLenDraft = null;
@@ -2524,6 +2539,9 @@
     let lastRenderSig = '';
     let lastContextModel = null;
     let lastQuotaModel = null;
+    let remountWatchTimer = null;
+    const remountBurstTimers = new Set();
+    let remountBurstRaf = null;
 
     // 显式追踪所有全局/容器监听器，确保卸载后严格归零且可审计
     const activeListeners = new Set();
@@ -2537,6 +2555,97 @@
         try { rec.target.removeEventListener(rec.type, rec.fn, rec.options); } catch { }
       }
       activeListeners.clear();
+    }
+
+    function clearRemountTimers() {
+      if (remountWatchTimer) {
+        try { clearInterval(remountWatchTimer); } catch { }
+        remountWatchTimer = null;
+      }
+      for (const tid of Array.from(remountBurstTimers)) {
+        try { clearTimeout(tid); } catch { }
+      }
+      remountBurstTimers.clear();
+      if (remountBurstRaf !== null && typeof cancelAnimationFrame === 'function') {
+        try { cancelAnimationFrame(remountBurstRaf); } catch { }
+      }
+      remountBurstRaf = null;
+    }
+
+    function stopRemountWatch() {
+      if (remountWatchTimer) {
+        try { clearInterval(remountWatchTimer); } catch { }
+        remountWatchTimer = null;
+      }
+    }
+
+    function tryInstantRemount() {
+      if (disposed || !activeDesired || !lastContextModel) return false;
+      const target = findOverviewMountTarget(doc);
+      if (!target || !target.scrollContainer) {
+        startRemountWatch();
+        return false;
+      }
+      const alreadyGood = Boolean(
+        rootEl
+        && rootEl.isConnected
+        && rootEl.parentElement === target.scrollContainer
+        && rootEl.childElementCount > 0
+      );
+      if (alreadyGood) {
+        ensureTailOrder();
+        stopRemountWatch();
+        return true;
+      }
+      const res = render(lastContextModel, lastQuotaModel, { force: !rootEl || rootEl.childElementCount === 0 });
+      if (res?.mounted) {
+        stopRemountWatch();
+        return true;
+      }
+      startRemountWatch();
+      return false;
+    }
+
+    function startRemountWatch() {
+      if (disposed || !activeDesired || remountWatchTimer) return;
+      remountWatchTimer = setInterval(() => {
+        if (disposed || !activeDesired) {
+          stopRemountWatch();
+          return;
+        }
+        if (rootEl && rootEl.isConnected && mountedScrollEl && mountedScrollEl.isConnected) {
+          stopRemountWatch();
+          return;
+        }
+        tryInstantRemount();
+      }, 180);
+    }
+
+    function scheduleFastRemountBurst() {
+      if (disposed || !activeDesired) return;
+      if (typeof requestAnimationFrame === 'function') {
+        if (remountBurstRaf !== null && typeof cancelAnimationFrame === 'function') {
+          try { cancelAnimationFrame(remountBurstRaf); } catch { }
+        }
+        remountBurstRaf = requestAnimationFrame(() => {
+          remountBurstRaf = null;
+          tryInstantRemount();
+        });
+      }
+      for (const delay of [0, 35, 110, 240, 480, 900]) {
+        const tid = setTimeout(() => {
+          remountBurstTimers.delete(tid);
+          tryInstantRemount();
+        }, delay);
+        remountBurstTimers.add(tid);
+      }
+    }
+
+    function ensureGlobalListeners() {
+      if (!doc || activeListeners.size > 0) return;
+      addTrackedListener(doc, 'pointerdown', onDocPointerDown, true);
+      addTrackedListener(doc, 'click', onDocClick, true);
+      addTrackedListener(doc, 'keydown', onDocKeyDown, true);
     }
 
     function ensureStyle() {
@@ -2614,16 +2723,9 @@
     }
 
     function onDocPointerDown(ev) {
-      if ((!menuOpen && !acMenuOpen) || !rootEl) return;
+      if (!acMenuOpen || !rootEl) return;
       const target = ev?.target;
-      if (menuOpen && !(target && rootEl.contains(target) && target.closest?.('.ag-cp-hdr'))) {
-        menuOpen = false;
-        const menu = rootEl.querySelector?.('.ag-cp-menu');
-        const btn = rootEl.querySelector?.('.ag-cp-mode-btn');
-        if (menu) menu.hidden = true;
-        if (btn) btn.setAttribute('aria-expanded', 'false');
-      }
-      if (acMenuOpen && !(target && rootEl.contains(target) && target.closest?.('.ag-cp-ctl-wrap'))) {
+      if (!(target && rootEl.contains(target) && target.closest?.('.ag-cp-ctl-wrap'))) {
         acMenuOpen = false;
         const acMenu = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-menu"]');
         const acBtn = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-trigger"]');
@@ -2632,28 +2734,35 @@
       }
     }
 
+    function onDocClick(ev) {
+      if (disposed || !activeDesired) return;
+      const target = ev?.target;
+      const btn = target?.closest?.('button, [role="button"]') || null;
+      if (!btn) return;
+      const meta = [
+        btn.getAttribute?.('aria-label') || '',
+        btn.getAttribute?.('title') || '',
+        btn.getAttribute?.('data-testid') || ''
+      ].join(' ');
+      if (/切换概览面板|切換概覽面板|toggle overview|overview panel|overview-panel-overview-toggle|概览|概覽|ag-overview-mode-toggle/i.test(meta)) {
+        scheduleFastRemountBurst();
+      }
+    }
+
     function onDocKeyDown(ev) {
-      if (ev?.key === 'Escape' && rootEl) {
-        if (menuOpen) {
-          menuOpen = false;
-          const menu = rootEl.querySelector?.('.ag-cp-menu');
-          const btn = rootEl.querySelector?.('.ag-cp-mode-btn');
-          if (menu) menu.hidden = true;
-          if (btn) {
-            btn.setAttribute('aria-expanded', 'false');
-            try { btn.focus(); } catch { }
-          }
+      if (ev?.key === 'Escape' && acMenuOpen && rootEl) {
+        acMenuOpen = false;
+        const acMenu = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-menu"]');
+        const acBtn = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-trigger"]');
+        if (acMenu) acMenu.hidden = true;
+        if (acBtn) {
+          acBtn.setAttribute('aria-expanded', 'false');
+          try { acBtn.focus(); } catch { }
         }
-        if (acMenuOpen) {
-          acMenuOpen = false;
-          const acMenu = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-menu"]');
-          const acBtn = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-trigger"]');
-          if (acMenu) acMenu.hidden = true;
-          if (acBtn) {
-            acBtn.setAttribute('aria-expanded', 'false');
-            try { acBtn.focus(); } catch { }
-          }
-        }
+        return;
+      }
+      if (activeDesired && (ev?.ctrlKey || ev?.metaKey || ev?.altKey)) {
+        scheduleFastRemountBurst();
       }
     }
 
@@ -2667,6 +2776,10 @@
         disconnectObserver();
         mountedScrollEl = null;
         mountedOverviewEl = null;
+        if (activeDesired) {
+          ensureGlobalListeners();
+          startRemountWatch();
+        }
         return { mounted: false, reason: 'overview_not_found' };
       }
 
@@ -2695,10 +2808,8 @@
         ensureTailOrder();
       }
 
-      if (activeListeners.size === 0) {
-        addTrackedListener(doc, 'pointerdown', onDocPointerDown, true);
-        addTrackedListener(doc, 'keydown', onDocKeyDown, true);
-      }
+      stopRemountWatch();
+      ensureGlobalListeners();
       return { mounted: true, overviewPanel: mountedOverviewEl, scrollContainer: mountedScrollEl, isCardLayout: target.isCardLayout };
     }
 
@@ -2756,7 +2867,7 @@
         qModel?.cooldownRemainSec,
         qSig,
         ctlSig,
-        menuOpen ? 1 : 0,
+        contextCollapsed ? 1 : 0,
         acMenuOpen ? 1 : 0,
         ctxLenExpanded ? 1 : 0,
         ctxLenDraft ? `${ctxLenDraft.mode}:${ctxLenDraft.limitTokens ?? ''}` : '',
@@ -2766,6 +2877,7 @@
 
     function render(ctxModel, qModel, renderOpts = {}) {
       if (disposed) return { mounted: false, rendered: false };
+      activeDesired = true;
       lastContextModel = ctxModel;
       lastQuotaModel = qModel;
 
@@ -2801,23 +2913,28 @@
 
       const frag = doc.createDocumentFragment();
 
-      // 1. 头部：上下文 ▾ 模式切换菜单 + 实报/估算/未知胶囊
+      // 1. 头部：上下文 ▾/▸ 折叠下拉开关 +（收起时占用百分比摘要）+ 实报/估算/未知胶囊
       const hdr = mk('div', 'ag-cp-hdr');
-      const modeBtn = mk('button', 'ag-cp-mode-btn');
-      modeBtn.type = 'button';
-      modeBtn.setAttribute('data-testid', 'ag-compact-mode-menu-trigger');
-      modeBtn.setAttribute('aria-haspopup', 'menu');
-      modeBtn.setAttribute('aria-expanded', menuOpen ? 'true' : 'false');
-      modeBtn.appendChild(mk('span', '', copy.sectionContext));
-      modeBtn.appendChild(mk('span', 'ag-cp-caret', '▾'));
-      modeBtn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        menuOpen = !menuOpen;
-        menuEl.hidden = !menuOpen;
-        modeBtn.setAttribute('aria-expanded', menuOpen ? 'true' : 'false');
+      const ctxToggleBtn = mk('button', 'ag-cp-mode-btn');
+      ctxToggleBtn.type = 'button';
+      ctxToggleBtn.setAttribute('data-testid', 'ag-compact-context-toggle');
+      ctxToggleBtn.setAttribute('aria-expanded', contextCollapsed ? 'false' : 'true');
+      ctxToggleBtn.appendChild(mk('span', '', copy.sectionContext));
+      ctxToggleBtn.appendChild(mk('span', 'ag-cp-caret', contextCollapsed ? '▸' : '▾'));
+      ctxToggleBtn.addEventListener('click', () => {
+        contextCollapsed = !contextCollapsed;
+        if (contextCollapsed) acMenuOpen = false;
+        render(lastContextModel, lastQuotaModel, { force: true });
       });
-      hdr.appendChild(modeBtn);
+      hdr.appendChild(ctxToggleBtn);
 
+      const hdrRight = mk('div', 'ag-cp-hdr-right');
+      if (contextCollapsed) {
+        const shortPct = ctxModel.usedPct !== null
+          ? formatPctDisplay(ctxModel.usedPct, { lang })
+          : copy.unknown;
+        hdrRight.appendChild(mk('span', 'ag-cp-collapsed-pct', shortPct));
+      }
       const chipCls = ctxModel.usedSource === 'reported' ? 'ag-cp-chip is-reported' : 'ag-cp-chip';
       const chipTxt = ctxModel.usedSource === 'reported'
         ? copy.chipReported
@@ -2828,51 +2945,13 @@
       const chip = mk('span', chipCls, chipTxt);
       chip.setAttribute('data-testid', 'ag-compact-source-chip');
       chip.title = chipTip;
-      hdr.appendChild(chip);
-
-      const menuEl = mk('div', 'ag-cp-menu');
-      menuEl.setAttribute('role', 'menu');
-      menuEl.setAttribute('data-testid', 'ag-compact-mode-menu');
-      menuEl.hidden = !menuOpen;
-
-      const itemCompact = mk('button', 'ag-cp-menu-item');
-      itemCompact.type = 'button';
-      itemCompact.setAttribute('role', 'menuitemradio');
-      itemCompact.setAttribute('aria-checked', 'true');
-      itemCompact.setAttribute('data-mode-choice', 'compact');
-      const icText = mk('span', '');
-      icText.appendChild(doc.createTextNode(copy.modeCompact));
-      icText.appendChild(mk('small', '', copy.modeCompactDesc));
-      itemCompact.appendChild(icText);
-      itemCompact.appendChild(mk('span', 'ag-cp-menu-check', '✓'));
-      itemCompact.addEventListener('click', () => {
-        menuOpen = false;
-        menuEl.hidden = true;
-        modeBtn.setAttribute('aria-expanded', 'false');
-        try { opts.onSelectDisplayMode?.('compact'); } catch { }
-      });
-
-      const itemFull = mk('button', 'ag-cp-menu-item');
-      itemFull.type = 'button';
-      itemFull.setAttribute('role', 'menuitemradio');
-      itemFull.setAttribute('aria-checked', 'false');
-      itemFull.setAttribute('data-mode-choice', 'full');
-      const ifText = mk('span', '');
-      ifText.appendChild(doc.createTextNode(copy.modeFull));
-      ifText.appendChild(mk('small', '', copy.modeFullDesc));
-      itemFull.appendChild(ifText);
-      itemFull.appendChild(mk('span', 'ag-cp-menu-check', ''));
-      itemFull.addEventListener('click', () => {
-        menuOpen = false;
-        menuEl.hidden = true;
-        modeBtn.setAttribute('aria-expanded', 'false');
-        try { opts.onSelectDisplayMode?.('full'); } catch { }
-      });
-
-      menuEl.appendChild(itemCompact);
-      menuEl.appendChild(itemFull);
-      hdr.appendChild(menuEl);
+      hdrRight.appendChild(chip);
+      hdr.appendChild(hdrRight);
       frag.appendChild(hdr);
+
+      const ctxBody = mk('div', 'ag-cp-ctx-body');
+      ctxBody.setAttribute('data-testid', 'ag-compact-context-body');
+      ctxBody.hidden = contextCollapsed;
 
       // 2. 已使用 xx.x% + 已用 / 上限
       const fc = ctxModel.forecast;
@@ -2889,7 +2968,7 @@
       ratioNode.setAttribute('data-testid', 'ag-compact-used-ratio');
       usageRow.appendChild(pctNode);
       usageRow.appendChild(ratioNode);
-      frag.appendChild(usageRow);
+      ctxBody.appendChild(usageRow);
 
       // 3. 细分段条 + 可选压缩虚线
       const barWrap = mk('div', 'ag-cp-bar-wrap');
@@ -2915,7 +2994,7 @@
         cline.style.left = `${Math.min(99, Math.max(1, fc.compactionLinePctOfWindow)).toFixed(1)}%`;
         barWrap.appendChild(cline);
       }
-      frag.appendChild(barWrap);
+      ctxBody.appendChild(barWrap);
 
       // 4. 压缩线文字标注（无观测不画线）
       const clineRow = mk('div', `ag-cp-cline-row${fc.hasCompactionLine ? ' is-learned' : ''}`);
@@ -2928,7 +3007,7 @@
         clineRow.appendChild(mk('span', '', copy.compactionLineUnlearned));
         clineRow.appendChild(mk('span', '', limitStr));
       }
-      frag.appendChild(clineRow);
+      ctxBody.appendChild(clineRow);
 
       // 5. 接近压缩或超 95% 温和提示条
       if (fc.isNearCompaction) {
@@ -2937,11 +3016,11 @@
           : copy.nearCompactionNoTurns;
         const banner = mk('div', 'ag-cp-banner is-warn', msg);
         banner.setAttribute('data-testid', 'ag-compact-near-banner');
-        frag.appendChild(banner);
+        ctxBody.appendChild(banner);
       } else if (fc.isNearWindowHardCap) {
         const banner = mk('div', 'ag-cp-banner is-bad', copy.nearHardCapWarn);
         banner.setAttribute('data-testid', 'ag-compact-hardcap-banner');
-        frag.appendChild(banner);
+        ctxBody.appendChild(banner);
       }
 
       // 6. 明细列表（图例与条段一一对应，悬停+键盘聚焦联动，一次展开读数量/分母/来源/子项）
@@ -3021,10 +3100,10 @@
         }
         ul.appendChild(li);
       }
-      frag.appendChild(ul);
+      ctxBody.appendChild(ul);
 
       // 7. 分隔线 + 距离自动压缩 / 可用空间（明确区分）
-      frag.appendChild(mk('div', 'ag-cp-sep'));
+      ctxBody.appendChild(mk('div', 'ag-cp-sep'));
       const metaUl = mk('ul', 'ag-cp-rows');
 
       const distLi = mk('li', 'ag-cp-row-wrap');
@@ -3048,12 +3127,12 @@
       availRow.appendChild(mk('span', 'ag-cp-pct', formatPctDisplay(fc.windowRemainingPct, { lang, dashWhenMissing: true })));
       availLi.appendChild(availRow);
       metaUl.appendChild(availLi);
-      frag.appendChild(metaUl);
+      ctxBody.appendChild(metaUl);
 
       // 8. 延迟加载（仅在有数据时单列，绝不计入已占用）
       if (ctxModel.deferredItems && ctxModel.deferredItems.length > 0) {
-        frag.appendChild(mk('div', 'ag-cp-sep'));
-        frag.appendChild(mk('div', 'ag-cp-deferred-hdr', copy.deferredTitle));
+        ctxBody.appendChild(mk('div', 'ag-cp-sep'));
+        ctxBody.appendChild(mk('div', 'ag-cp-deferred-hdr', copy.deferredTitle));
         const defUl = mk('ul', 'ag-cp-rows');
         for (const df of ctxModel.deferredItems) {
           const dLi = mk('li', 'ag-cp-row-wrap');
@@ -3068,7 +3147,7 @@
           dLi.appendChild(dRow);
           defUl.appendChild(dLi);
         }
-        frag.appendChild(defUl);
+        ctxBody.appendChild(defUl);
       }
 
       // 8.5 紧凑操作区：自动压缩可选值 + 手动压缩按钮 + 折叠式模型上下文长度调整
@@ -3333,8 +3412,10 @@
           }
         }
 
-        frag.appendChild(ctlWrap);
+        ctxBody.appendChild(ctlWrap);
       }
+
+      frag.appendChild(ctxBody);
 
       // 9. 额度区块（单账号脱敏 + 适用额度池 5H / 7D）
       frag.appendChild(mk('div', 'ag-cp-sep'));
@@ -3430,9 +3511,11 @@
     }
 
     function unmount() {
+      activeDesired = false;
+      clearRemountTimers();
       disconnectObserver();
       clearTrackedListeners();
-      menuOpen = false;
+      acMenuOpen = false;
       highlightedKey = null;
       lastRenderSig = '';
       if (rootEl) {
@@ -3456,6 +3539,7 @@
         scrollContainerConnected: Boolean(mountedScrollEl && mountedScrollEl.isConnected),
         observerActive: Boolean(observer),
         trackedListenerCount: activeListeners.size,
+        remountTimerActive: Boolean(remountWatchTimer || remountBurstTimers.size > 0 || remountBurstRaf !== null),
         instanceCount: doc?.querySelectorAll ? doc.querySelectorAll(`[data-ag-compact-right-pane="true"]`).length : 0,
         lastContextModel,
         lastQuotaModel
@@ -3465,6 +3549,7 @@
     return {
       render,
       ensureRootMounted,
+      nudgeRemount: scheduleFastRemountBurst,
       unmount,
       dispose,
       getState,
@@ -3472,6 +3557,7 @@
         return {
           observerCount: observer ? 1 : 0,
           listenerCount: activeListeners.size,
+          timerCount: (remountWatchTimer ? 1 : 0) + remountBurstTimers.size + (remountBurstRaf !== null ? 1 : 0),
           mounted: Boolean(rootEl && rootEl.isConnected)
         };
       }

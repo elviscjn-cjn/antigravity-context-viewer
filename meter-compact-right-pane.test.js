@@ -573,14 +573,27 @@ test('5. 概览右栏自然文档流挂载、新增任务后保底末尾、单�
     assert.match(detail.textContent, /助手消息/);
     assert.match(detail.textContent, /用户消息/);
 
+    // 折叠与展开上下文下拉栏（不再弹模式菜单）
+    assert.equal(doc.querySelector('[data-testid="ag-compact-mode-menu"]'), null);
+    const ctxToggle = doc.querySelector('[data-testid="ag-compact-context-toggle"]');
+    assert.ok(ctxToggle);
+    assert.equal(ctxToggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(doc.querySelector('[data-testid="ag-compact-context-body"]').hidden, false);
+    ctxToggle.click();
+    assert.equal(doc.querySelector('[data-testid="ag-compact-context-toggle"]').getAttribute('aria-expanded'), 'false');
+    assert.equal(doc.querySelector('[data-testid="ag-compact-context-body"]').hidden, true);
+    doc.querySelector('[data-testid="ag-compact-context-toggle"]').click();
+    assert.equal(doc.querySelector('[data-testid="ag-compact-context-body"]').hidden, false);
+
     // 一键切回完整模式
     doc.querySelector('[data-testid="ag-compact-switch-full"]').click();
     assert.equal(switchedMode, 'full');
 
-    // 卸载后所有观察器与文档监听器严格归零
+    // 卸载后所有观察器、定时器与文档监听器严格归零
     ctrl.unmount();
     assert.equal(ctrl.getListenerStats().observerCount, 0);
     assert.equal(ctrl.getListenerStats().listenerCount, 0);
+    assert.equal(ctrl.getListenerStats().timerCount, 0);
     assert.equal(getActiveObservers(), 0);
     assert.equal(doc.getDocListenerCount(), 0);
     assert.equal(doc.querySelectorAll(`[data-ag-compact-right-pane="true"]`).length, 0);
@@ -764,6 +777,63 @@ test('8. 精简右栏新增自动压缩可选值、手动压缩按钮与折叠�
     assert.deepEqual(calls.scope, ['unified']);
 
     ctrl.dispose();
+  } finally {
+    global.MutationObserver = prevMO;
+  }
+});
+
+test('9. 开关概览面板彻底销毁重建后自动极速重挂，卸载后监听器与定时器全归零', async () => {
+  const { doc, MockMutationObserver } = createMockDom();
+  const prevMO = global.MutationObserver;
+  global.MutationObserver = MockMutationObserver;
+
+  try {
+    const ovBtn = doc.createElement('button');
+    ovBtn.setAttribute('aria-label', '切换概览面板');
+    doc.body.appendChild(ovBtn);
+
+    const makeOverview = () => {
+      const ov = doc.createElement('div');
+      ov.setAttribute('data-testid', 'overview-panel');
+      const sb = doc.createElement('div');
+      sb.className = 'flex flex-col overflow-y-auto w-full flex-grow min-h-0';
+      ov.appendChild(sb);
+      doc.body.appendChild(ov);
+      return { ov, sb };
+    };
+
+    const first = makeOverview();
+    const ctrl = compactMod.createCompactRightPaneController({ document: doc });
+    const ctxModel = compactMod.buildCompactContextModel({
+      lang: 'zh-CN', theme: 'dark',
+      latest: { actual: 120000, budget: 512000, model: 'Gemini 4 Neon' }
+    });
+    const qModel = compactMod.buildCompactQuotaModel({ lang: 'zh-CN', quotaView: null });
+
+    assert.equal(ctrl.render(ctxModel, qModel).mounted, true);
+    assert.equal(first.sb.lastElementChild.id, compactMod.COMPACT_ROOT_ID);
+
+    // 模拟宿主彻底关闭并销毁概览面板
+    first.ov.remove();
+    assert.equal(ctrl.getState().mounted, false);
+
+    // 模拟用户再次点击原生「切换概览面板」按钮并由宿主新建概览 DOM
+    const second = makeOverview();
+    // 模拟文档捕获点击事件
+    const clickList = doc._docListeners.get('click') || [];
+    for (const fn of clickList.slice()) fn({ target: ovBtn });
+
+    await new Promise(r => setTimeout(r, 60));
+    assert.equal(ctrl.getState().mounted, true);
+    assert.equal(ctrl.getState().instanceCount, 1);
+    assert.equal(second.sb.lastElementChild.id, compactMod.COMPACT_ROOT_ID);
+
+    // 卸载后监听器与所有重挂定时器严格归零
+    ctrl.dispose();
+    const stats = ctrl.getListenerStats();
+    assert.equal(stats.observerCount, 0);
+    assert.equal(stats.listenerCount, 0);
+    assert.equal(stats.timerCount, 0);
   } finally {
     global.MutationObserver = prevMO;
   }
