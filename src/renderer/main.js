@@ -42564,7 +42564,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         onClickContext: () => {
           const st = compactRightPaneCtrl?.getState?.();
           if (st?.mounted) {
-            try { document.getElementById(cpApi.COMPACT_ROOT_ID)?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }); } catch { }
+            try {
+              const root = document.getElementById(cpApi.COMPACT_ROOT_ID);
+              const scrollTarget = root?.querySelector?.('[data-testid="ag-compact-part-top"]') || root;
+              scrollTarget?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+            } catch { }
             return;
           }
           // 尝试唤醒宿主原生「概览」按钮；如仍无法挂载，用户可直接点顶栏「完整」兜底切回

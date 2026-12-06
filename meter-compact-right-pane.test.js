@@ -1060,3 +1060,122 @@ test('11. 压缩完成后上下文数值立即回落至 postCompactEstimate，�
     global.MutationObserver = prevMO;
   }
 });
+
+test('12. 概览快捷入口置顶、子智能体/已使用技能融合进精简上下文面板，且侧面板插件菜单同级注入生效', () => {
+  const { doc, MockMutationObserver } = createMockDom();
+  const prevMO = global.MutationObserver;
+  global.MutationObserver = MockMutationObserver;
+
+  try {
+    // 1) 真实概览结构：actions + 子智能体 + 后台任务 + 已使用技能
+    const ov = doc.createElement('div');
+    ov.setAttribute('data-testid', 'overview-panel');
+    const sb = doc.createElement('div');
+    sb.className = 'flex flex-col overflow-y-auto w-full flex-grow min-h-0';
+
+    const actions = doc.createElement('div');
+    const reviewBtn = doc.createElement('button');
+    reviewBtn.setAttribute('data-testid', 'overview-panel-row-review');
+    reviewBtn.textContent = '审查';
+    actions.appendChild(reviewBtn);
+
+    const mkNativeSec = (label, count) => {
+      const box = doc.createElement('div');
+      box.className = 'p-1';
+      const btn = doc.createElement('button');
+      const sp = doc.createElement('span');
+      sp.textContent = label;
+      const cnt = doc.createElement('span');
+      cnt.textContent = String(count);
+      btn.appendChild(sp);
+      btn.appendChild(cnt);
+      box.appendChild(btn);
+      return box;
+    };
+    const subagentsBox = mkNativeSec('子智能体', 12);
+    const tasksBox = mkNativeSec('后台任务', 47);
+    const skillsBox = mkNativeSec('已使用技能', 2);
+
+    sb.appendChild(actions);
+    sb.appendChild(subagentsBox);
+    sb.appendChild(tasksBox);
+    sb.appendChild(skillsBox);
+    ov.appendChild(sb);
+    doc.body.appendChild(ov);
+
+    const ctxModel = compactMod.buildCompactContextModel({
+      lang: 'zh-CN',
+      theme: 'dark',
+      latest: { actual: 180000, budget: 512000, model: 'Gemini 4 Neon' }
+    });
+    const qModel = compactMod.buildCompactQuotaModel({ lang: 'zh-CN', quotaView: null });
+    const ctrl = compactMod.createCompactRightPaneController({ document: doc });
+    ctrl.render(ctxModel, qModel, { force: true });
+
+    // 验证零 DOM 搬迁 + 精确 slot 标记 + split-flow
+    assert.equal(subagentsBox.parentElement, sb);
+    assert.equal(skillsBox.parentElement, sb);
+    assert.equal(actions.getAttribute('data-ag-ov-slot'), 'actions');
+    assert.equal(subagentsBox.getAttribute('data-ag-ov-slot'), 'fused-subagents');
+    assert.equal(skillsBox.getAttribute('data-ag-ov-slot'), 'fused-skills');
+    assert.equal(tasksBox.getAttribute('data-ag-ov-slot'), null);
+    const root = doc.getElementById(compactMod.COMPACT_ROOT_ID);
+    assert.equal(root.getAttribute('data-ag-split-flow'), 'true');
+    assert.ok(root.querySelector('[data-testid="ag-compact-part-top"]'));
+    assert.ok(root.querySelector('[data-testid="ag-compact-part-bottom"]'));
+    assert.equal(sb.getAttribute('data-ag-compact-ctx-collapsed'), 'false');
+
+    // 收起上下文时同步标记折叠态
+    doc.querySelector('[data-testid="ag-compact-context-toggle"]').click();
+    assert.equal(sb.getAttribute('data-ag-compact-ctx-collapsed'), 'true');
+
+    // 卸载后彻底清除所有槽位标记
+    ctrl.unmount();
+    assert.equal(actions.getAttribute('data-ag-ov-slot'), null);
+    assert.equal(subagentsBox.getAttribute('data-ag-ov-slot'), null);
+    assert.equal(skillsBox.getAttribute('data-ag-ov-slot'), null);
+    assert.equal(sb.getAttribute('data-ag-compact-ctx-collapsed'), null);
+    ctrl.dispose();
+
+    // 2) 侧面板新标签页插件按钮（new-tab-card-extensions）触发 role="group" 内 Swarm 同级注入
+    const extBtn = doc.createElement('button');
+    extBtn.setAttribute('data-testid', 'new-tab-card-extensions');
+    extBtn.setAttribute('aria-haspopup', 'menu');
+    extBtn.textContent = '插件';
+    doc.body.appendChild(extBtn);
+
+    const menu = doc.createElement('div');
+    menu.setAttribute('role', 'menu');
+    const grp = doc.createElement('div');
+    grp.setAttribute('role', 'group');
+    const swarmItem = doc.createElement('div');
+    swarmItem.setAttribute('role', 'menuitem');
+    swarmItem.setAttribute('data-testid', 'plugins-submenu-item');
+    swarmItem.setAttribute('data-sidecar-id', 'swarm/swarm_board');
+    swarmItem.className = 'agy-overlay-item !py-1.5 !text-base';
+    grp.appendChild(swarmItem);
+    menu.appendChild(grp);
+    doc.body.appendChild(menu);
+
+    let opened = 0;
+    const bridge = compactMod.createPluginsSubmenuBridgeController({
+      document: doc,
+      getLang: () => 'zh-CN',
+      getTheme: () => 'dark',
+      isFullPanelOpen: () => false,
+      onToggleFullPanel: () => { opened += 1; }
+    });
+    for (const fn of (doc._docListeners.get('click') || []).slice()) {
+      fn({ type: 'click', target: extBtn, preventDefault() {}, stopPropagation() {} });
+    }
+    const injected = grp.querySelector('[data-testid="ag-plugins-submenu-context-meter"]');
+    assert.ok(injected, '侧面板插件菜单 role="group" 内应直接注入 Context Meter 完整面板');
+    assert.ok(injected.className.includes('!text-base'));
+    injected.click();
+    assert.equal(opened, 1);
+    bridge.dispose();
+    assert.equal(grp.querySelector('[data-testid="ag-plugins-submenu-context-meter"]'), null);
+  } finally {
+    global.MutationObserver = prevMO;
+  }
+});

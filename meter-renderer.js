@@ -181614,21 +181614,163 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       from { transform: rotate(0deg); }
       to { transform: rotate(360deg); }
     }
-    /* 精简模式下：通过纯 CSS flex order 将上下文面板置顶于概览最上方，原样保留并融合下方原生区块（子智能体/后台任务/已修改文件/上传内容/已使用技能） */
+    /* 精简模式下：通过纯 CSS flex order 与 display:contents 零 DOM 搬迁实现精准层级排布：
+       1) 顶部原生快捷操作区（审查/文件列表/终端/插件）置顶 (order: -30)
+       2) 精简上下文上半部与 MCP/记忆折叠清单紧接其下 (order: -20)
+       3) 原生「子智能体」「已使用技能」无缝融入精简上下文折叠清单区 (order: -16, -15) 且保留 100% 原生交互
+       4) 精简上下文下半部（模型上下文长度/压缩会话/额度/刷新）承接其后 (order: -10)
+       5) 其余原生工作区区块（后台任务/已修改文件/上传内容）紧跟在精简面板下方 (order: 0) */
     [data-ag-compact-overview="true"] {
       display: flex !important;
       flex-direction: column !important;
     }
-    [data-ag-compact-overview="true"] > #${COMPACT_ROOT_ID} {
-      order: -10;
+    [data-ag-compact-overview="true"] > [data-ag-ov-slot="actions"] {
+      order: -30;
+      border-top: none !important;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.085);
+      padding-bottom: 6px !important;
+    }
+    [data-ag-compact-overview="true"][data-ag-theme="light"] > [data-ag-ov-slot="actions"] {
+      border-bottom-color: rgba(24, 24, 27, 0.11);
+    }
+    [data-ag-compact-overview="true"] > #${COMPACT_ROOT_ID}:not([data-ag-split-flow="true"]) {
+      order: -20;
+      border-top: none !important;
       border-bottom: 1px solid rgba(255, 255, 255, 0.085);
       padding-bottom: 12px;
       margin-bottom: 2px;
     }
-    [data-ag-compact-overview="true"] > #${COMPACT_ROOT_ID}[data-theme="light"] {
+    [data-ag-compact-overview="true"] > #${COMPACT_ROOT_ID}:not([data-ag-split-flow="true"])[data-theme="light"] {
       border-bottom-color: rgba(24, 24, 27, 0.11);
     }
-    [data-ag-compact-overview="true"] > :not(#${COMPACT_ROOT_ID}) {
+    [data-ag-compact-overview="true"] > #${COMPACT_ROOT_ID}[data-ag-split-flow="true"] {
+      display: contents !important;
+      border: none !important;
+      padding: 0 !important;
+      margin: 0 !important;
+    }
+    #${COMPACT_ROOT_ID}[data-ag-split-flow="true"] > .ag-cp-part-top {
+      order: -20;
+      display: block;
+      width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
+      padding: 10px 12px 0;
+      border-top: none !important;
+      color: var(--ag-cp-text);
+      background: var(--ag-cp-bg);
+      font-family: inherit, "Inter", "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      user-select: text;
+    }
+    #${COMPACT_ROOT_ID}[data-ag-split-flow="true"] > .ag-cp-part-bottom {
+      order: -10;
+      display: block;
+      width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
+      padding: 0 12px 12px;
+      border-top: none !important;
+      border-bottom: 1px solid var(--ag-cp-line);
+      margin-bottom: 2px;
+      color: var(--ag-cp-text);
+      background: var(--ag-cp-bg);
+      font-family: inherit, "Inter", "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      user-select: text;
+    }
+    #${COMPACT_ROOT_ID}[data-ag-split-flow="true"] > .ag-cp-part-bottom > .ag-cp-ctx-body-bottom > .ag-cp-sep:first-child {
+      margin: 5px 0 6px;
+    }
+    [data-ag-compact-overview="true"] > [data-ag-ov-slot="fused-subagents"] {
+      order: -16;
+      border-top: none !important;
+      padding: 1px 6px 0 !important;
+      margin: 0 !important;
+    }
+    [data-ag-compact-overview="true"] > [data-ag-ov-slot="fused-skills"] {
+      order: -15;
+      border-top: none !important;
+      padding: 1px 6px 0 !important;
+      margin: 0 !important;
+    }
+    [data-ag-compact-overview="true"][data-ag-compact-ctx-collapsed="true"] > [data-ag-ov-slot="fused-subagents"],
+    [data-ag-compact-overview="true"][data-ag-compact-ctx-collapsed="true"] > [data-ag-ov-slot="fused-skills"] {
+      display: none !important;
+    }
+    [data-ag-compact-overview="true"] > [data-ag-ov-slot="fused-subagents"] > button,
+    [data-ag-compact-overview="true"] > [data-ag-ov-slot="fused-skills"] > button {
+      display: flex !important;
+      align-items: center !important;
+      gap: 6px !important;
+      width: 100% !important;
+      border-radius: 6px !important;
+      padding: 4px 6px !important;
+      min-height: 26px !important;
+      color: #9b9ba3 !important;
+      transition: background-color 110ms ease, color 110ms ease, transform 90ms cubic-bezier(0.2, 0, 0, 1) !important;
+    }
+    [data-ag-compact-overview="true"][data-ag-theme="light"] > [data-ag-ov-slot="fused-subagents"] > button,
+    [data-ag-compact-overview="true"][data-ag-theme="light"] > [data-ag-ov-slot="fused-skills"] > button {
+      color: #63636e !important;
+    }
+    [data-ag-compact-overview="true"] > [data-ag-ov-slot="fused-subagents"] > button::before,
+    [data-ag-compact-overview="true"] > [data-ag-ov-slot="fused-skills"] > button::before {
+      content: "▸";
+      display: inline-block;
+      width: 10px;
+      text-align: center;
+      font-size: 10px;
+      line-height: 1;
+      opacity: 0.72;
+      flex-shrink: 0;
+    }
+    [data-ag-compact-overview="true"] > [data-ag-ov-slot="fused-subagents"] > button[aria-expanded="true"]::before,
+    [data-ag-compact-overview="true"] > [data-ag-ov-slot="fused-skills"] > button[aria-expanded="true"]::before {
+      content: "▾";
+    }
+    [data-ag-compact-overview="true"] > [data-ag-ov-slot="fused-subagents"] > button:hover,
+    [data-ag-compact-overview="true"] > [data-ag-ov-slot="fused-skills"] > button:hover {
+      background: rgba(255, 255, 255, 0.055) !important;
+      color: #efefef !important;
+    }
+    [data-ag-compact-overview="true"][data-ag-theme="light"] > [data-ag-ov-slot="fused-subagents"] > button:hover,
+    [data-ag-compact-overview="true"][data-ag-theme="light"] > [data-ag-ov-slot="fused-skills"] > button:hover {
+      background: rgba(24, 24, 27, 0.055) !important;
+      color: #18181b !important;
+    }
+    [data-ag-compact-overview="true"] > [data-ag-ov-slot="fused-subagents"] > button:active,
+    [data-ag-compact-overview="true"] > [data-ag-ov-slot="fused-skills"] > button:active {
+      transform: scale(0.985) translateY(0.5px);
+    }
+    [data-ag-compact-overview="true"] > [data-ag-ov-slot="fused-subagents"] > button > span:first-child,
+    [data-ag-compact-overview="true"] > [data-ag-ov-slot="fused-skills"] > button > span:first-child {
+      font-size: 12.5px !important;
+      opacity: 1 !important;
+      font-weight: 400 !important;
+      color: inherit !important;
+    }
+    [data-ag-compact-overview="true"] > [data-ag-ov-slot="fused-subagents"] > button > span:nth-of-type(2),
+    [data-ag-compact-overview="true"] > [data-ag-ov-slot="fused-skills"] > button > span:nth-of-type(2) {
+      margin-left: auto !important;
+      background: transparent !important;
+      padding: 0 !important;
+      border-radius: 0 !important;
+      font-size: 12px !important;
+      font-variant-numeric: tabular-nums !important;
+      font-weight: 400 !important;
+      opacity: 0.85 !important;
+      color: inherit !important;
+    }
+    [data-ag-compact-overview="true"] > [data-ag-ov-slot="fused-subagents"] > button > svg,
+    [data-ag-compact-overview="true"] > [data-ag-ov-slot="fused-skills"] > button > svg {
+      display: none !important;
+    }
+    [data-ag-compact-overview="true"] > :not(#${COMPACT_ROOT_ID}):not([data-ag-ov-slot]) {
       order: 0;
     }
     #${COMPACT_ROOT_ID} {
@@ -183293,11 +183435,70 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       }
     }
 
+    function syncOverviewNativeSlots(scrollEl) {
+      if (!scrollEl || !scrollEl.children) return { hasActions: false, fusedCount: 0 };
+      let hasActions = false;
+      let fusedCount = 0;
+      const children = Array.from(scrollEl.children);
+      for (const ch of children) {
+        if (!ch || ch === rootEl || ch.id === COMPACT_ROOT_ID) continue;
+        let slot = null;
+        if (ch.querySelector?.(
+          '[data-testid="overview-panel-row-review"], [data-testid="overview-panel-row-files"], [data-testid="overview-panel-row-terminal"], [data-testid="overview-panel-row-plugins"]'
+        )) {
+          slot = 'actions';
+          hasActions = true;
+        } else {
+          const btn = ch.querySelector?.('button');
+          const firstSpan = btn?.querySelector?.('span');
+          const labelTxt = String(firstSpan?.textContent || btn?.textContent || '')
+            .replace(/\d+/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+          if (/^(子智能体|子代理|子エージェント|Subagents?)$/i.test(labelTxt)) {
+            slot = 'fused-subagents';
+            fusedCount += 1;
+          } else if (/^(已使用技能|已使用的技能|使用済みスキル|Used\s+skills?|Skills?\s+used)$/i.test(labelTxt)) {
+            slot = 'fused-skills';
+            fusedCount += 1;
+          }
+        }
+        try {
+          if (slot) {
+            if (ch.getAttribute?.('data-ag-ov-slot') !== slot) ch.setAttribute('data-ag-ov-slot', slot);
+          } else if (ch.hasAttribute?.('data-ag-ov-slot')) {
+            ch.removeAttribute('data-ag-ov-slot');
+          }
+        } catch { }
+      }
+      const useSplitFlow = Boolean(hasActions && rootEl && rootEl.getAttribute?.('data-card-layout') !== 'true');
+      try {
+        if (rootEl) {
+          if (useSplitFlow) rootEl.setAttribute('data-ag-split-flow', 'true');
+          else rootEl.removeAttribute('data-ag-split-flow');
+        }
+        scrollEl.setAttribute?.('data-ag-compact-ctx-collapsed', contextCollapsed ? 'true' : 'false');
+      } catch { }
+      return { hasActions, fusedCount, useSplitFlow };
+    }
+
+    function clearOverviewNativeSlots(scrollEl) {
+      if (!scrollEl) return;
+      try { scrollEl.removeAttribute?.('data-ag-compact-overview'); } catch { }
+      try { scrollEl.removeAttribute?.('data-ag-compact-ctx-collapsed'); } catch { }
+      try { scrollEl.removeAttribute?.('data-ag-theme'); } catch { }
+      const children = Array.from(scrollEl.children || []);
+      for (const ch of children) {
+        try { ch?.removeAttribute?.('data-ag-ov-slot'); } catch { }
+      }
+    }
+
     function ensureTailOrder() {
       if (!mountedScrollEl || !rootEl || rootEl.parentElement !== mountedScrollEl) return;
       if (mountedScrollEl.lastElementChild !== rootEl) {
         try { mountedScrollEl.appendChild(rootEl); } catch { }
       }
+      syncOverviewNativeSlots(mountedScrollEl);
     }
 
     function attachScrollObserver(scrollEl) {
@@ -183415,12 +183616,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
 
       if (needsAttach) {
         if (mountedScrollEl && mountedScrollEl !== target.scrollContainer) {
-          try { mountedScrollEl.removeAttribute?.('data-ag-compact-overview'); } catch { }
+          clearOverviewNativeSlots(mountedScrollEl);
         }
         target.scrollContainer.appendChild(rootEl);
         mountedScrollEl = target.scrollContainer;
         mountedOverviewEl = target.overviewPanel;
         try { mountedScrollEl.setAttribute?.('data-ag-compact-overview', 'true'); } catch { }
+        syncOverviewNativeSlots(mountedScrollEl);
         attachScrollObserver(mountedScrollEl);
       } else {
         mountedScrollEl = target.scrollContainer;
@@ -183515,10 +183717,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       const theme = ctxModel?.theme === 'light' ? 'light' : 'dark';
       const pal = COMPACT_PALETTE[theme];
       rootEl.setAttribute('data-theme', theme);
+      try { mountedScrollEl?.setAttribute?.('data-ag-theme', theme); } catch { }
+      syncOverviewNativeSlots(mountedScrollEl);
       rootEl.setAttribute('data-session-id', ctxModel?.sessionId || '');
       rootEl.setAttribute('data-used-source', ctxModel?.usedSource || 'unavailable');
       try {
-        const curW = rootEl.getBoundingClientRect?.().width || 0;
+        const curW = (mountedScrollEl?.getBoundingClientRect?.().width || rootEl.getBoundingClientRect?.().width || 0);
         rootEl.setAttribute('data-wide', curW >= 420 ? 'true' : 'false');
       } catch { }
 
@@ -183536,6 +183740,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       };
 
       const frag = doc.createDocumentFragment();
+      const partTop = mk('div', 'ag-cp-part-top');
+      partTop.setAttribute('data-testid', 'ag-compact-part-top');
+      const partBottom = mk('div', 'ag-cp-part-bottom');
+      partBottom.setAttribute('data-testid', 'ag-compact-part-bottom');
 
       // 1. 头部：上下文 ▾/▸ 折叠下拉开关 +（收起时占用百分比摘要）+ 实报/估算/未知胶囊
       const hdr = mk('div', 'ag-cp-hdr');
@@ -183571,7 +183779,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       chip.title = chipTip;
       hdrRight.appendChild(chip);
       hdr.appendChild(hdrRight);
-      frag.appendChild(hdr);
+      partTop.appendChild(hdr);
 
       const ctxBody = mk('div', 'ag-cp-ctx-body');
       ctxBody.setAttribute('data-testid', 'ag-compact-context-body');
@@ -184077,12 +184285,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       }
 
       // 8.5 Claude 式底部扩展区：> 模型上下文长度 折叠行 + 底部「距自动压缩还剩 xxx | 压缩会话」行
+      // 放在下半段容器顶部，使原生融合的「子智能体 / 已使用技能」自然夹在折叠清单与上下文底行之间
+      partTop.appendChild(ctxBody);
+
+      const ctxBottomBody = mk('div', 'ag-cp-ctx-body-bottom');
+      ctxBottomBody.setAttribute('data-testid', 'ag-compact-context-body-controls');
+      ctxBottomBody.hidden = contextCollapsed;
+
       if (ctl) {
         const ctlWrap = mk('div', 'ag-cp-ctl-wrap');
 
         const cl = ctl.contextLength || null;
         if (cl) {
-          ctxBody.appendChild(mk('div', 'ag-cp-sep'));
+          ctxBottomBody.appendChild(mk('div', 'ag-cp-sep'));
           const lenToggle = mk('button', 'ag-cp-len-toggle');
           lenToggle.type = 'button';
           lenToggle.setAttribute('data-testid', 'ag-compact-ctxlen-toggle');
@@ -184288,14 +184503,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           ctlWrap.appendChild(fb);
         }
 
-        ctxBody.appendChild(ctlWrap);
+        ctxBottomBody.appendChild(ctlWrap);
       }
 
-      frag.appendChild(ctxBody);
+      partBottom.appendChild(ctxBottomBody);
 
       // 9. 额度区块（单账号脱敏 + 适用额度池 5H / 7D）
-      frag.appendChild(mk('div', 'ag-cp-sep'));
+      partBottom.appendChild(mk('div', 'ag-cp-sep'));
       const qHdr = mk('div', 'ag-cp-sec-hdr');
+      qHdr.setAttribute('data-testid', 'ag-compact-quota-hdr');
       const qToggle = mk('button', 'ag-cp-sec-toggle');
       qToggle.type = 'button';
       qToggle.setAttribute('aria-expanded', quotaCollapsed ? 'false' : 'true');
@@ -184312,7 +184528,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         acctNode.title = qModel.accountDisplay;
         qHdr.appendChild(acctNode);
       }
-      frag.appendChild(qHdr);
+      partBottom.appendChild(qHdr);
 
       const qList = mk('div', 'ag-cp-q-list');
       qList.hidden = quotaCollapsed;
@@ -184341,7 +184557,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           qList.appendChild(row);
         }
       }
-      frag.appendChild(qList);
+      partBottom.appendChild(qList);
 
       // 10. 底部状态行：更新时间/自动查询状态 · 刷新 | 完整模式 ›
       const foot = mk('div', 'ag-cp-foot');
@@ -184398,7 +184614,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         try { opts.onSelectDisplayMode?.('full'); } catch { }
       });
       foot.appendChild(fullBtn);
-      frag.appendChild(foot);
+      partBottom.appendChild(foot);
+      frag.appendChild(partTop);
+      frag.appendChild(partBottom);
 
       if (typeof rootEl.replaceChildren === 'function') {
         rootEl.replaceChildren(frag);
@@ -184420,9 +184638,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       highlightedKey = null;
       lastRenderSig = '';
       if (mountedScrollEl) {
-        try { mountedScrollEl.removeAttribute?.('data-ag-compact-overview'); } catch { }
+        clearOverviewNativeSlots(mountedScrollEl);
       }
       if (rootEl) {
+        try { rootEl.removeAttribute?.('data-ag-split-flow'); } catch { }
         try { rootEl.remove(); } catch { }
       }
       removeDuplicateInstances(null);
@@ -185066,100 +185285,117 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       activeListeners.add({ target, type, fn, capture });
     };
 
-    const findSwarmPluginsMenu = () => {
-      if (!doc || typeof doc.querySelectorAll !== 'function') return null;
-      const swarmItem = doc.querySelector('[data-testid="plugins-submenu-item"][data-sidecar-id*="swarm" i]')
-        || doc.querySelector('[data-testid="plugins-submenu-item"]');
-      if (!swarmItem) return null;
-      const menu = swarmItem.closest?.('[role="menu"]') || swarmItem.parentElement;
-      return menu ? { menu, templateItem: swarmItem } : null;
+    const findSwarmPluginsMenus = () => {
+      if (!doc || typeof doc.querySelectorAll !== 'function') return [];
+      const items = Array.from(doc.querySelectorAll('[data-testid="plugins-submenu-item"]'));
+      if (items.length === 0) return [];
+      const seen = new Set();
+      const hits = [];
+      for (const item of items) {
+        const container = item.parentElement || item.closest?.('[role="group"], [role="menu"]');
+        if (!container || seen.has(container)) continue;
+        seen.add(container);
+        // 优先取同容器里的 Swarm 项作为样式模板
+        const swarmTpl = container.querySelector?.('[data-testid="plugins-submenu-item"][data-sidecar-id*="swarm" i]') || item;
+        hits.push({ container, templateItem: swarmTpl });
+      }
+      return hits;
     };
 
     const mountIntoPluginsMenu = () => {
       if (disposed || !doc) return false;
-      const hit = findSwarmPluginsMenu();
-      if (!hit || !hit.menu) return false;
+      const hits = findSwarmPluginsMenus();
+      if (!hits.length) return false;
 
       const lang = resolveLang(typeof opts.getLang === 'function' ? opts.getLang() : (opts.lang || 'zh-CN'));
       const copy = getCopy(lang);
       const isOpen = Boolean(typeof opts.isFullPanelOpen === 'function' ? opts.isFullPanelOpen() : false);
-
-      let item = hit.menu.querySelector?.('[data-testid="ag-plugins-submenu-context-meter"]');
-      if (!item) {
-        item = doc.createElement('div');
-        item.setAttribute('role', 'menuitem');
-        item.tabIndex = -1;
-        item.setAttribute('data-testid', 'ag-plugins-submenu-context-meter');
-        item.setAttribute('data-ag-plugins-submenu-entry', 'true');
-        const tplCls = hit.templateItem?.className;
-        item.className = tplCls || 'agy-overlay-item group w-full pr-2 pl-2 text-left cursor-pointer flex items-center rounded-md';
-        item.style.cssText = 'display:flex;align-items:center;gap:8px;min-height:30px;padding:5px 8px;border-radius:6px;cursor:pointer;';
-        item.addEventListener('click', (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          try {
-            // 关闭当前插件弹层
-            doc.dispatchEvent?.(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-          } catch { }
-          try { opts.onToggleFullPanel?.(); } catch { }
-        });
-        hit.menu.appendChild(item);
-      }
-
-      const frag = doc.createDocumentFragment();
       const themeNow = typeof opts.getTheme === 'function' ? opts.getTheme() : (opts.theme || 'dark');
       const logoUri = getBrandLogoDataUri(themeNow);
-      if (logoUri) {
-        const img = doc.createElement('img');
-        img.src = logoUri;
-        img.alt = '';
-        img.setAttribute('aria-hidden', 'true');
-        img.style.cssText = 'width:17px;height:17px;border-radius:4px;flex-shrink:0;object-fit:contain;display:block;';
-        frag.appendChild(img);
-      } else if (typeof doc.createElementNS === 'function') {
-        const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('width', '15');
-        svg.setAttribute('height', '15');
-        svg.setAttribute('viewBox', '0 0 16 16');
-        svg.setAttribute('fill', 'none');
-        svg.style.flexShrink = '0';
-        const p1 = doc.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        p1.setAttribute('cx', '8');
-        p1.setAttribute('cy', '8');
-        p1.setAttribute('r', '6');
-        p1.setAttribute('stroke', '#338CED');
-        p1.setAttribute('stroke-width', '1.6');
-        const p2 = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
-        p2.setAttribute('d', 'M8 8L11.4 5.4');
-        p2.setAttribute('stroke', '#00A888');
-        p2.setAttribute('stroke-width', '1.7');
-        p2.setAttribute('stroke-linecap', 'round');
-        svg.appendChild(p1);
-        svg.appendChild(p2);
-        frag.appendChild(svg);
-      }
-      const lbl = doc.createElement('span');
-      lbl.className = 'truncate';
-      lbl.style.flex = '1 1 auto';
-      lbl.textContent = copy.pluginsMenuLabel;
-      frag.appendChild(lbl);
 
-      if (isOpen) {
-        const badge = doc.createElement('span');
-        badge.textContent = copy.pluginsMenuActive;
-        badge.style.cssText = 'font-size:10.5px;color:#60a5fa;font-weight:500;flex-shrink:0;';
-        frag.appendChild(badge);
-      }
+      let mountedAny = false;
+      for (const hit of hits) {
+        if (!hit?.container) continue;
+        let item = hit.container.querySelector?.('[data-testid="ag-plugins-submenu-context-meter"]');
+        if (!item) {
+          item = doc.createElement('div');
+          item.setAttribute('role', 'menuitem');
+          item.tabIndex = -1;
+          item.setAttribute('data-testid', 'ag-plugins-submenu-context-meter');
+          item.setAttribute('data-ag-plugins-submenu-entry', 'true');
+          const tplCls = hit.templateItem?.className;
+          if (tplCls) {
+            item.className = tplCls;
+            item.style.cssText = 'display:flex;align-items:center;gap:8px;padding-right:10px;cursor:pointer;';
+          } else {
+            item.className = 'agy-overlay-item group w-full pr-2 pl-2 text-left cursor-pointer flex items-center rounded-md';
+            item.style.cssText = 'display:flex;align-items:center;gap:8px;min-height:30px;padding:5px 10px 5px 8px;border-radius:6px;cursor:pointer;';
+          }
+          item.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            try {
+              doc.dispatchEvent?.(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+            } catch { }
+            try { opts.onToggleFullPanel?.(); } catch { }
+          });
+          hit.container.appendChild(item);
+        }
 
-      if (typeof item.replaceChildren === 'function') item.replaceChildren(frag);
-      else { item.textContent = ''; item.appendChild(frag); }
-      return true;
+        const frag = doc.createDocumentFragment();
+        if (logoUri) {
+          const img = doc.createElement('img');
+          img.src = logoUri;
+          img.alt = '';
+          img.setAttribute('aria-hidden', 'true');
+          img.style.cssText = 'width:17px;height:17px;border-radius:4px;flex-shrink:0;object-fit:contain;display:block;';
+          frag.appendChild(img);
+        } else if (typeof doc.createElementNS === 'function') {
+          const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('width', '15');
+          svg.setAttribute('height', '15');
+          svg.setAttribute('viewBox', '0 0 16 16');
+          svg.setAttribute('fill', 'none');
+          svg.style.flexShrink = '0';
+          const p1 = doc.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          p1.setAttribute('cx', '8');
+          p1.setAttribute('cy', '8');
+          p1.setAttribute('r', '6');
+          p1.setAttribute('stroke', '#338CED');
+          p1.setAttribute('stroke-width', '1.6');
+          const p2 = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+          p2.setAttribute('d', 'M8 8L11.4 5.4');
+          p2.setAttribute('stroke', '#00A888');
+          p2.setAttribute('stroke-width', '1.7');
+          p2.setAttribute('stroke-linecap', 'round');
+          svg.appendChild(p1);
+          svg.appendChild(p2);
+          frag.appendChild(svg);
+        }
+        const lbl = doc.createElement('span');
+        lbl.className = 'truncate';
+        lbl.style.flex = '1 1 auto';
+        lbl.textContent = copy.pluginsMenuLabel;
+        frag.appendChild(lbl);
+
+        if (isOpen) {
+          const badge = doc.createElement('span');
+          badge.textContent = copy.pluginsMenuActive;
+          badge.style.cssText = 'font-size:10.5px;color:#60a5fa;font-weight:500;flex-shrink:0;';
+          frag.appendChild(badge);
+        }
+
+        if (typeof item.replaceChildren === 'function') item.replaceChildren(frag);
+        else { item.textContent = ''; item.appendChild(frag); }
+        mountedAny = true;
+      }
+      return mountedAny;
     };
 
     const scheduleProbe = () => {
       if (disposed) return;
       if (mountIntoPluginsMenu()) return;
-      for (const delay of [20, 80, 180, 340]) {
+      for (const delay of [20, 80, 180, 360, 600]) {
         const tid = setTimeout(() => {
           timers.delete(tid);
           mountIntoPluginsMenu();
@@ -185168,11 +185404,25 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       }
     };
 
+    const isPluginsTriggerElement = (target) => {
+      if (!target || typeof target.closest !== 'function') return false;
+      if (target.closest('[data-testid="overview-panel-row-plugins"], [data-testid="new-tab-card-extensions"]')) {
+        return true;
+      }
+      const btn = target.closest('button[aria-haspopup="menu"], [role="menuitem"][aria-haspopup="menu"]');
+      if (btn) {
+        const txt = String(btn.textContent || '').replace(/\s+/g, ' ').trim();
+        if (/^(插件|外掛|Plugins?|Extensions?)$/i.test(txt)) return true;
+      }
+      return false;
+    };
+
     const onTriggerEvent = (ev) => {
       if (disposed) return;
-      const target = ev?.target;
-      if (!target || typeof target.closest !== 'function') return;
-      if (target.closest('[data-testid="overview-panel-row-plugins"]')) {
+      if (ev?.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ' && ev.key !== 'ArrowRight' && ev.key !== 'ArrowDown') {
+        return;
+      }
+      if (isPluginsTriggerElement(ev?.target)) {
         scheduleProbe();
       }
     };
@@ -185181,6 +185431,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       addTracked(doc, 'pointerdown', onTriggerEvent, true);
       addTracked(doc, 'click', onTriggerEvent, true);
       addTracked(doc, 'pointerenter', onTriggerEvent, true);
+      addTracked(doc, 'focusin', onTriggerEvent, true);
+      addTracked(doc, 'keydown', onTriggerEvent, true);
     }
 
     return {
@@ -185706,7 +185958,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         onClickContext: () => {
           const st = compactRightPaneCtrl?.getState?.();
           if (st?.mounted) {
-            try { document.getElementById(cpApi.COMPACT_ROOT_ID)?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }); } catch { }
+            try {
+              const root = document.getElementById(cpApi.COMPACT_ROOT_ID);
+              const scrollTarget = root?.querySelector?.('[data-testid="ag-compact-part-top"]') || root;
+              scrollTarget?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+            } catch { }
             return;
           }
           // 尝试唤醒宿主原生「概览」按钮；如仍无法挂载，用户可直接点顶栏「完整」兜底切回
@@ -203698,7 +203954,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: '0cd683d47b217f58',
+    buildId: '154bda700bd37887',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
