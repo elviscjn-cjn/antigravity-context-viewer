@@ -161,14 +161,19 @@
       overviewSwitchLabel: '精简',
       overviewSwitchToCompactTip: '开启右侧概览精简模式',
       overviewSwitchToFullTip: '当前为精简模式，点击切回完整模式',
-      autoCompactLabel: '自动压缩',
-      autoCompactOff: '关',
+      autoCompactLabel: '自动压缩阈值',
+      autoCompactOff: '关闭',
       autoCompactMenuOff: '关闭自动压缩',
+      autoCompactHintOff: '设置越低越早总结较早消息，消耗上下文越少',
+      autoCompactHintOn: '达到 {pct}% 时自动发送 /compact 总结较早消息',
       autoCompactCustomPlaceholder: '50-99',
       autoCompactApply: '确定',
-      manualCompactBtn: '手动压缩',
+      manualCompactBtn: '压缩会话',
       manualCompactBusy: '压缩中…',
       manualCompactTitle: '向当前会话发送官方 /compact 命令',
+      compactFooterDist: '距自动压缩还剩 {val}',
+      compactFooterAutoPct: '达到 {pct}% 自动压缩',
+      compactFooterFree: '可用空间 {val}',
       ctxLenTitle: '模型上下文长度',
       ctxLenScopeModel: '当前模型',
       ctxLenScopeUnified: '全局统一',
@@ -263,14 +268,19 @@
       overviewSwitchLabel: '精簡',
       overviewSwitchToCompactTip: '開啟右側概覽精簡模式',
       overviewSwitchToFullTip: '目前為精簡模式，點擊切回完整模式',
-      autoCompactLabel: '自動壓縮',
-      autoCompactOff: '關',
+      autoCompactLabel: '自動壓縮閾值',
+      autoCompactOff: '關閉',
       autoCompactMenuOff: '關閉自動壓縮',
+      autoCompactHintOff: '設定越低越早總結較早訊息，消耗上下文越少',
+      autoCompactHintOn: '達到 {pct}% 時自動發送 /compact 總結較早訊息',
       autoCompactCustomPlaceholder: '50-99',
       autoCompactApply: '確定',
-      manualCompactBtn: '手動壓縮',
+      manualCompactBtn: '壓縮工作階段',
       manualCompactBusy: '壓縮中…',
       manualCompactTitle: '向目前工作階段發送官方 /compact 指令',
+      compactFooterDist: '距自動壓縮還剩 {val}',
+      compactFooterAutoPct: '達到 {pct}% 自動壓縮',
+      compactFooterFree: '可用空間 {val}',
       ctxLenTitle: '模型上下文長度',
       ctxLenScopeModel: '目前模型',
       ctxLenScopeUnified: '全域統一',
@@ -365,14 +375,19 @@
       overviewSwitchLabel: 'Compact',
       overviewSwitchToCompactTip: 'Switch to compact Overview mode',
       overviewSwitchToFullTip: 'Compact mode active, click to restore full mode',
-      autoCompactLabel: 'Auto-compact',
+      autoCompactLabel: 'Auto-compact threshold',
       autoCompactOff: 'Off',
       autoCompactMenuOff: 'Disable auto-compact',
+      autoCompactHintOff: 'Lower threshold summarizes earlier messages sooner',
+      autoCompactHintOn: 'Auto-sends /compact at {pct}% context usage',
       autoCompactCustomPlaceholder: '50-99',
       autoCompactApply: 'Set',
       manualCompactBtn: 'Compact',
       manualCompactBusy: 'Compacting…',
       manualCompactTitle: 'Send native /compact command to current session',
+      compactFooterDist: '{val} until auto-compact',
+      compactFooterAutoPct: 'Auto-compact at {pct}%',
+      compactFooterFree: '{val} available',
       ctxLenTitle: 'Model context length',
       ctxLenScopeModel: 'Current model',
       ctxLenScopeUnified: 'Unified',
@@ -1776,7 +1791,7 @@
     #${COMPACT_ROOT_ID} .ag-cp-bar {
       display: flex;
       width: 100%;
-      height: 6px;
+      height: 5px;
       border-radius: 999px;
       overflow: hidden;
       background: var(--ag-cp-track);
@@ -1870,10 +1885,16 @@
       border-radius: 6px;
     }
     #${COMPACT_ROOT_ID} .ag-cp-row-caret {
-      font-size: 10px;
-      color: var(--ag-cp-muted);
+      font-size: 9.5px;
+      color: var(--ag-cp-faint);
+      opacity: 0.45;
       margin-left: 2px;
       flex-shrink: 0;
+      transition: opacity 110ms ease;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-row:hover .ag-cp-row-caret,
+    #${COMPACT_ROOT_ID} .ag-cp-row[aria-expanded="true"] .ag-cp-row-caret {
+      opacity: 0.9;
     }
     #${COMPACT_ROOT_ID} .ag-cp-row.is-interactive {
       cursor: pointer;
@@ -1911,8 +1932,7 @@
       gap: 4px;
     }
     #${COMPACT_ROOT_ID} .ag-cp-name.is-expandable {
-      text-decoration: underline dotted color-mix(in srgb, var(--ag-cp-muted) 55%, transparent);
-      text-underline-offset: 3px;
+      text-decoration: none;
     }
     #${COMPACT_ROOT_ID} .ag-cp-num {
       color: var(--ag-cp-muted);
@@ -2122,16 +2142,83 @@
     #${COMPACT_ROOT_ID} .ag-cp-ctx-body[hidden] {
       display: none !important;
     }
-    #${COMPACT_ROOT_ID} .ag-cp-ctl-wrap {
+    #${COMPACT_ROOT_ID} .ag-cp-ac-box {
       position: relative;
-      margin-top: 6px;
+      margin: 4px 0 8px;
     }
-    #${COMPACT_ROOT_ID} .ag-cp-ctl-row {
+    #${COMPACT_ROOT_ID} .ag-cp-ac-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 6px;
-      min-height: 26px;
+      gap: 8px;
+      min-height: 22px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-title {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ag-cp-sub);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-trigger {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 22px;
+      padding: 0 5px;
+      margin-right: -5px;
+      border: none;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--ag-cp-sub);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      outline: none;
+      transition: background-color 110ms ease, color 110ms ease;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-trigger:hover:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-ac-trigger:focus-visible:not(:disabled) {
+      background: var(--ag-cp-hover);
+      color: var(--ag-cp-text);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-trigger.is-active {
+      color: var(--ag-cp-warn);
+      font-weight: 600;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-trigger:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-hint {
+      font-size: 11px;
+      line-height: 1.4;
+      color: var(--ag-cp-faint);
+      margin-top: 2px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ctl-wrap {
+      position: relative;
+      margin-top: 4px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-compact-action-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 8px;
+      padding-top: 2px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-compact-action-hint {
+      font-size: 11.5px;
+      color: var(--ag-cp-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-compact-action-hint.is-warn {
+      color: var(--ag-cp-warn);
     }
     #${COMPACT_ROOT_ID} .ag-cp-ctl-btn {
       appearance: none;
@@ -2139,50 +2226,52 @@
       align-items: center;
       gap: 4px;
       height: 24px;
-      padding: 0 8px;
-      border: 1px solid var(--ag-cp-line);
+      padding: 0 9px;
+      border: 1px solid var(--ag-cp-menu-border);
       border-radius: 6px;
-      background: var(--ag-cp-row-hover);
+      background: var(--ag-cp-hover);
       color: var(--ag-cp-text);
       font: inherit;
       font-size: 11.5px;
+      font-weight: 500;
       line-height: 1;
       cursor: pointer;
       white-space: nowrap;
+      flex-shrink: 0;
       outline: none;
       transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
     }
     #${COMPACT_ROOT_ID} .ag-cp-ctl-btn:hover:not(:disabled),
     #${COMPACT_ROOT_ID} .ag-cp-ctl-btn:focus-visible:not(:disabled) {
       border-color: var(--ag-cp-accent);
-      background: var(--ag-cp-hl-bg);
+      background: color-mix(in srgb, var(--ag-cp-accent) 14%, transparent);
     }
     #${COMPACT_ROOT_ID} .ag-cp-ctl-btn.is-active {
-      border-color: var(--ag-cp-warn);
+      border-color: var(--ag-cp-warn-border);
       color: var(--ag-cp-warn);
-      background: var(--ag-cp-banner-warn-bg);
+      background: var(--ag-cp-warn-bg);
     }
     #${COMPACT_ROOT_ID} .ag-cp-ctl-btn.is-primary {
-      border-color: var(--ag-cp-accent);
+      border-color: color-mix(in srgb, var(--ag-cp-accent) 55%, transparent);
       color: var(--ag-cp-accent);
-      background: var(--ag-cp-hl-bg);
+      background: color-mix(in srgb, var(--ag-cp-accent) 12%, transparent);
       font-weight: 600;
     }
     #${COMPACT_ROOT_ID} .ag-cp-ctl-btn:disabled {
-      opacity: 0.48;
+      opacity: 0.45;
       cursor: not-allowed;
     }
     #${COMPACT_ROOT_ID} .ag-cp-ac-menu {
       position: absolute;
-      left: 0;
-      top: 28px;
+      right: 0;
+      top: 25px;
       z-index: 25;
-      width: min(244px, 100%);
+      width: min(232px, 100%);
       padding: 6px;
       border-radius: 9px;
       border: 1px solid var(--ag-cp-menu-border);
       background: var(--ag-cp-menu-bg);
-      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36);
       display: flex;
       flex-direction: column;
       gap: 6px;
@@ -2207,7 +2296,7 @@
     }
     #${COMPACT_ROOT_ID} .ag-cp-ac-off:hover,
     #${COMPACT_ROOT_ID} .ag-cp-ac-off.is-selected {
-      background: var(--ag-cp-row-hover);
+      background: var(--ag-cp-menu-active);
     }
     #${COMPACT_ROOT_ID} .ag-cp-ac-grid {
       display: grid;
@@ -2233,11 +2322,11 @@
     #${COMPACT_ROOT_ID} .ag-cp-pill:hover:not(:disabled),
     #${COMPACT_ROOT_ID} .ag-cp-pill:focus-visible:not(:disabled) {
       border-color: var(--ag-cp-accent);
-      background: var(--ag-cp-row-hover);
+      background: var(--ag-cp-hover);
     }
     #${COMPACT_ROOT_ID} .ag-cp-pill.is-selected {
-      border-color: var(--ag-cp-accent);
-      background: var(--ag-cp-hl-bg);
+      border-color: color-mix(in srgb, var(--ag-cp-accent) 60%, transparent);
+      background: color-mix(in srgb, var(--ag-cp-accent) 14%, transparent);
       color: var(--ag-cp-accent);
       font-weight: 600;
     }
@@ -2277,43 +2366,51 @@
     #${COMPACT_ROOT_ID} .ag-cp-inline-feedback.is-ok { color: var(--ag-cp-ok); }
     #${COMPACT_ROOT_ID} .ag-cp-len-toggle {
       appearance: none;
-      width: 100%;
+      width: calc(100% + 12px);
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      margin-top: 4px;
-      padding: 3px 4px;
+      margin: 2px -6px 0;
+      padding: 4px 6px;
       border: none;
       border-radius: 6px;
       background: transparent;
-      color: var(--ag-cp-muted);
+      color: var(--ag-cp-sub);
       font: inherit;
-      font-size: 11.5px;
+      font-size: 12px;
       cursor: pointer;
       outline: none;
+      transition: background-color 110ms ease, color 110ms ease;
     }
     #${COMPACT_ROOT_ID} .ag-cp-len-toggle:hover,
     #${COMPACT_ROOT_ID} .ag-cp-len-toggle:focus-visible {
-      background: var(--ag-cp-row-hover);
+      background: var(--ag-cp-hover);
       color: var(--ag-cp-text);
     }
+    #${COMPACT_ROOT_ID} .ag-cp-len-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
     #${COMPACT_ROOT_ID} .ag-cp-len-badge {
-      font-size: 11px;
-      color: var(--ag-cp-text);
+      font-size: 12px;
+      color: var(--ag-cp-muted);
       font-weight: 500;
+      font-variant-numeric: tabular-nums;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      max-width: 60%;
+      max-width: 56%;
     }
     #${COMPACT_ROOT_ID} .ag-cp-len-badge.is-warn { color: var(--ag-cp-warn); }
     #${COMPACT_ROOT_ID} .ag-cp-len-panel {
-      margin-top: 4px;
-      padding: 7px 8px;
+      margin-top: 5px;
+      padding: 8px;
       border-radius: 8px;
       border: 1px solid var(--ag-cp-line);
-      background: var(--ag-cp-detail-bg);
+      background: var(--ag-cp-card-bg);
       display: flex;
       flex-direction: column;
       gap: 6px;
@@ -2348,7 +2445,7 @@
       cursor: pointer;
     }
     #${COMPACT_ROOT_ID} .ag-cp-seg-tab.is-active {
-      background: var(--ag-cp-hl-bg);
+      background: color-mix(in srgb, var(--ag-cp-accent) 16%, transparent);
       color: var(--ag-cp-accent);
       font-weight: 600;
     }
@@ -2725,7 +2822,7 @@
     function onDocPointerDown(ev) {
       if (!acMenuOpen || !rootEl) return;
       const target = ev?.target;
-      if (!(target && rootEl.contains(target) && target.closest?.('.ag-cp-ctl-wrap'))) {
+      if (!(target && rootEl.contains(target) && target.closest?.('.ag-cp-ac-box'))) {
         acMenuOpen = false;
         const acMenu = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-menu"]');
         const acBtn = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-trigger"]');
@@ -3009,6 +3106,100 @@
       }
       ctxBody.appendChild(clineRow);
 
+      // 4.5 Claude 式「自动压缩阈值」行（紧贴分段条下方：无边框纯文字下拉 + 1 行克制说明）
+      const ctl = ctxModel?.controls || null;
+      if (ctl && ctl.autoCompact) {
+        const acBox = mk('div', 'ag-cp-ac-box');
+        const acRow = mk('div', 'ag-cp-ac-row');
+        const acCfg = ctl.autoCompact;
+        const acEnabled = Boolean(acCfg.enabled);
+        const acTh = Number.isFinite(Number(acCfg.threshold)) ? Math.round(Number(acCfg.threshold)) : 85;
+
+        acRow.appendChild(mk('span', 'ag-cp-ac-title', copy.autoCompactLabel));
+
+        const acBtn = mk('button', `ag-cp-ac-trigger${acEnabled ? ' is-active' : ''}`);
+        acBtn.type = 'button';
+        acBtn.setAttribute('data-testid', 'ag-compact-autocompact-trigger');
+        acBtn.setAttribute('aria-haspopup', 'menu');
+        acBtn.setAttribute('aria-expanded', acMenuOpen ? 'true' : 'false');
+        acBtn.disabled = Boolean(acCfg.busy);
+        acBtn.appendChild(mk('span', '', acEnabled ? `${acTh}%` : copy.autoCompactOff));
+        acBtn.appendChild(mk('span', 'ag-cp-caret', '▾'));
+        acRow.appendChild(acBtn);
+        acBox.appendChild(acRow);
+
+        const hintText = acEnabled
+          ? fmtTpl(copy.autoCompactHintOn, { pct: acTh })
+          : copy.autoCompactHintOff;
+        acBox.appendChild(mk('div', 'ag-cp-ac-hint', hintText));
+
+        const acMenu = mk('div', 'ag-cp-ac-menu');
+        acMenu.setAttribute('data-testid', 'ag-compact-autocompact-menu');
+        acMenu.hidden = !acMenuOpen;
+
+        const offBtn = mk('button', `ag-cp-ac-off${!acEnabled ? ' is-selected' : ''}`);
+        offBtn.type = 'button';
+        offBtn.setAttribute('data-testid', 'ag-compact-autocompact-off');
+        offBtn.appendChild(mk('span', '', copy.autoCompactMenuOff));
+        if (!acEnabled) offBtn.appendChild(mk('span', 'ag-cp-menu-check', '✓'));
+        offBtn.addEventListener('click', () => {
+          acMenuOpen = false;
+          try { opts.onSaveAutoCompact?.({ enabled: false, threshold: acTh }); } catch { }
+          render(lastContextModel, lastQuotaModel, { force: true });
+        });
+        acMenu.appendChild(offBtn);
+
+        const acPresets = [70, 75, 80, 85, 90, 95];
+        const acGrid = mk('div', 'ag-cp-ac-grid');
+        for (const pv of acPresets) {
+          const pBtn = mk('button', `ag-cp-pill${acEnabled && acTh === pv ? ' is-selected' : ''}`, `${pv}%`);
+          pBtn.type = 'button';
+          pBtn.setAttribute('data-testid', `ag-compact-autocompact-${pv}`);
+          pBtn.addEventListener('click', () => {
+            acMenuOpen = false;
+            try { opts.onSaveAutoCompact?.({ enabled: true, threshold: pv }); } catch { }
+            render(lastContextModel, lastQuotaModel, { force: true });
+          });
+          acGrid.appendChild(pBtn);
+        }
+        acMenu.appendChild(acGrid);
+
+        const acForm = mk('div', 'ag-cp-inline-form');
+        const acInp = mk('input', 'ag-cp-input');
+        acInp.type = 'number';
+        acInp.min = '50';
+        acInp.max = '99';
+        acInp.placeholder = copy.autoCompactCustomPlaceholder;
+        acInp.value = String(acTh);
+        acInp.setAttribute('data-testid', 'ag-compact-autocompact-input');
+        const applyCustomAc = () => {
+          const v = Math.round(Number(acInp.value));
+          if (!Number.isInteger(v) || v < 50 || v > 99) return;
+          acMenuOpen = false;
+          try { opts.onSaveAutoCompact?.({ enabled: true, threshold: v }); } catch { }
+          render(lastContextModel, lastQuotaModel, { force: true });
+        };
+        acInp.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter') { ev.preventDefault(); applyCustomAc(); }
+        });
+        const acOkBtn = mk('button', 'ag-cp-pill is-selected', copy.autoCompactApply);
+        acOkBtn.type = 'button';
+        acOkBtn.setAttribute('data-testid', 'ag-compact-autocompact-apply');
+        acOkBtn.addEventListener('click', applyCustomAc);
+        acForm.appendChild(acInp);
+        acForm.appendChild(acOkBtn);
+        acMenu.appendChild(acForm);
+
+        acBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          acMenuOpen = !acMenuOpen;
+          acMenu.hidden = !acMenuOpen;
+          acBtn.setAttribute('aria-expanded', acMenuOpen ? 'true' : 'false');
+        });
+        acBox.appendChild(acMenu);
+        ctxBody.appendChild(acBox);
+      }
+
       // 5. 接近压缩或超 95% 温和提示条
       if (fc.isNearCompaction) {
         const msg = fc.estimatedTurnsLeft !== null
@@ -3150,118 +3341,20 @@
         ctxBody.appendChild(defUl);
       }
 
-      // 8.5 紧凑操作区：自动压缩可选值 + 手动压缩按钮 + 折叠式模型上下文长度调整
-      const ctl = ctxModel?.controls || null;
+      // 8.5 Claude 式底部扩展区：> 模型上下文长度 折叠行 + 底部「距自动压缩还剩 xxx | 压缩会话」行
       if (ctl) {
         const ctlWrap = mk('div', 'ag-cp-ctl-wrap');
-        const ctlRow = mk('div', 'ag-cp-ctl-row');
-
-        const acCfg = ctl.autoCompact || {};
-        const acEnabled = Boolean(acCfg.enabled);
-        const acTh = Number.isFinite(Number(acCfg.threshold)) ? Math.round(Number(acCfg.threshold)) : 85;
-        const acBtn = mk('button', `ag-cp-ctl-btn${acEnabled ? ' is-active' : ''}`);
-        acBtn.type = 'button';
-        acBtn.setAttribute('data-testid', 'ag-compact-autocompact-trigger');
-        acBtn.setAttribute('aria-haspopup', 'menu');
-        acBtn.setAttribute('aria-expanded', acMenuOpen ? 'true' : 'false');
-        acBtn.disabled = Boolean(acCfg.busy);
-        acBtn.appendChild(mk('span', '', `${copy.autoCompactLabel} ${acEnabled ? `${acTh}%` : copy.autoCompactOff}`));
-        acBtn.appendChild(mk('span', 'ag-cp-caret', '▾'));
-        ctlRow.appendChild(acBtn);
-
-        const mcCfg = ctl.manualCompact || {};
-        const mcBtn = mk('button', 'ag-cp-ctl-btn');
-        mcBtn.type = 'button';
-        mcBtn.setAttribute('data-testid', 'ag-compact-manual-btn');
-        mcBtn.title = copy.manualCompactTitle;
-        mcBtn.disabled = Boolean(mcCfg.busy || mcCfg.available === false);
-        mcBtn.textContent = mcCfg.busy ? copy.manualCompactBusy : copy.manualCompactBtn;
-        mcBtn.addEventListener('click', () => {
-          try { opts.onTriggerManualCompact?.(); } catch { }
-        });
-        ctlRow.appendChild(mcBtn);
-        ctlWrap.appendChild(ctlRow);
-
-        const acMenu = mk('div', 'ag-cp-ac-menu');
-        acMenu.setAttribute('data-testid', 'ag-compact-autocompact-menu');
-        acMenu.hidden = !acMenuOpen;
-
-        const offBtn = mk('button', `ag-cp-ac-off${!acEnabled ? ' is-selected' : ''}`);
-        offBtn.type = 'button';
-        offBtn.setAttribute('data-testid', 'ag-compact-autocompact-off');
-        offBtn.appendChild(mk('span', '', copy.autoCompactMenuOff));
-        if (!acEnabled) offBtn.appendChild(mk('span', 'ag-cp-menu-check', '✓'));
-        offBtn.addEventListener('click', () => {
-          acMenuOpen = false;
-          try { opts.onSaveAutoCompact?.({ enabled: false, threshold: acTh }); } catch { }
-          render(lastContextModel, lastQuotaModel, { force: true });
-        });
-        acMenu.appendChild(offBtn);
-
-        const acPresets = [70, 75, 80, 85, 90, 95];
-        const acGrid = mk('div', 'ag-cp-ac-grid');
-        for (const pv of acPresets) {
-          const pBtn = mk('button', `ag-cp-pill${acEnabled && acTh === pv ? ' is-selected' : ''}`, `${pv}%`);
-          pBtn.type = 'button';
-          pBtn.setAttribute('data-testid', `ag-compact-autocompact-${pv}`);
-          pBtn.addEventListener('click', () => {
-            acMenuOpen = false;
-            try { opts.onSaveAutoCompact?.({ enabled: true, threshold: pv }); } catch { }
-            render(lastContextModel, lastQuotaModel, { force: true });
-          });
-          acGrid.appendChild(pBtn);
-        }
-        acMenu.appendChild(acGrid);
-
-        const acForm = mk('div', 'ag-cp-inline-form');
-        const acInp = mk('input', 'ag-cp-input');
-        acInp.type = 'number';
-        acInp.min = '50';
-        acInp.max = '99';
-        acInp.placeholder = copy.autoCompactCustomPlaceholder;
-        acInp.value = String(acTh);
-        acInp.setAttribute('data-testid', 'ag-compact-autocompact-input');
-        const applyCustomAc = () => {
-          const v = Math.round(Number(acInp.value));
-          if (!Number.isInteger(v) || v < 50 || v > 99) return;
-          acMenuOpen = false;
-          try { opts.onSaveAutoCompact?.({ enabled: true, threshold: v }); } catch { }
-          render(lastContextModel, lastQuotaModel, { force: true });
-        };
-        acInp.addEventListener('keydown', (ev) => {
-          if (ev.key === 'Enter') { ev.preventDefault(); applyCustomAc(); }
-        });
-        const acOkBtn = mk('button', 'ag-cp-pill is-selected', copy.autoCompactApply);
-        acOkBtn.type = 'button';
-        acOkBtn.setAttribute('data-testid', 'ag-compact-autocompact-apply');
-        acOkBtn.addEventListener('click', applyCustomAc);
-        acForm.appendChild(acInp);
-        acForm.appendChild(acOkBtn);
-        acMenu.appendChild(acForm);
-
-        acBtn.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          acMenuOpen = !acMenuOpen;
-          acMenu.hidden = !acMenuOpen;
-          acBtn.setAttribute('aria-expanded', acMenuOpen ? 'true' : 'false');
-        });
-        ctlWrap.appendChild(acMenu);
-
-        if (mcCfg.feedbackText) {
-          const fb = mk('div', `ag-cp-inline-feedback is-${mcCfg.feedbackTone || 'warn'}`, mcCfg.feedbackText);
-          fb.setAttribute('data-testid', 'ag-compact-manual-feedback');
-          ctlWrap.appendChild(fb);
-        }
 
         const cl = ctl.contextLength || null;
         if (cl) {
+          ctxBody.appendChild(mk('div', 'ag-cp-sep'));
           const lenToggle = mk('button', 'ag-cp-len-toggle');
           lenToggle.type = 'button';
           lenToggle.setAttribute('data-testid', 'ag-compact-ctxlen-toggle');
           lenToggle.setAttribute('aria-expanded', ctxLenExpanded ? 'true' : 'false');
-          const ltLeft = mk('span', '');
-          ltLeft.appendChild(doc.createTextNode(`${copy.ctxLenTitle} `));
+          const ltLeft = mk('span', 'ag-cp-len-left');
           ltLeft.appendChild(mk('span', 'ag-cp-caret', ctxLenExpanded ? '▾' : '▸'));
+          ltLeft.appendChild(doc.createTextNode(copy.ctxLenTitle));
           lenToggle.appendChild(ltLeft);
           const ltBadge = mk('span', `ag-cp-len-badge${cl.needsRestart ? ' is-warn' : ''}`, cl.summaryBadge || copy.ctxLenPresetDefault);
           ltBadge.setAttribute('data-testid', 'ag-compact-ctxlen-badge');
@@ -3410,6 +3503,40 @@
             }
             ctlWrap.appendChild(lenPanel);
           }
+        }
+
+        // Claude 式上下文底行：左「距自动压缩还剩 xxx」/「可用空间 xxx」，右「压缩会话」按钮
+        const mcCfg = ctl.manualCompact || {};
+        const acCfgForFoot = ctl.autoCompact || {};
+        const actFoot = mk('div', 'ag-cp-compact-action-row');
+        let leftHintText = '';
+        if (fc.hasCompactionLine && fc.distanceToCompactionTokens !== null) {
+          leftHintText = fmtTpl(copy.compactFooterDist, { val: formatTokensDisplay(fc.distanceToCompactionTokens, lang) });
+        } else if (acCfgForFoot.enabled) {
+          leftHintText = fmtTpl(copy.compactFooterAutoPct, { pct: Math.round(Number(acCfgForFoot.threshold || 85)) });
+        } else if (fc.windowRemainingTokens !== null) {
+          leftHintText = fmtTpl(copy.compactFooterFree, { val: formatTokensDisplay(fc.windowRemainingTokens, lang) });
+        }
+        const leftHintEl = mk('span', `ag-cp-compact-action-hint${fc.isNearCompaction ? ' is-warn' : ''}`, leftHintText);
+        leftHintEl.setAttribute('data-testid', 'ag-compact-footer-distance');
+        actFoot.appendChild(leftHintEl);
+
+        const mcBtn = mk('button', 'ag-cp-ctl-btn');
+        mcBtn.type = 'button';
+        mcBtn.setAttribute('data-testid', 'ag-compact-manual-btn');
+        mcBtn.title = copy.manualCompactTitle;
+        mcBtn.disabled = Boolean(mcCfg.busy || mcCfg.available === false);
+        mcBtn.textContent = mcCfg.busy ? copy.manualCompactBusy : copy.manualCompactBtn;
+        mcBtn.addEventListener('click', () => {
+          try { opts.onTriggerManualCompact?.(); } catch { }
+        });
+        actFoot.appendChild(mcBtn);
+        ctlWrap.appendChild(actFoot);
+
+        if (mcCfg.feedbackText) {
+          const fb = mk('div', `ag-cp-inline-feedback is-${mcCfg.feedbackTone || 'warn'}`, mcCfg.feedbackText);
+          fb.setAttribute('data-testid', 'ag-compact-manual-feedback');
+          ctlWrap.appendChild(fb);
         }
 
         ctxBody.appendChild(ctlWrap);
