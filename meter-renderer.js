@@ -46528,7 +46528,7 @@ try {
       const marketplaceActive = typeof opts.marketplaceActive === 'boolean'
         ? opts.marketplaceActive
         : isHostMarketplaceActive();
-      if (displayMode === 'compact' || marketplaceActive || (!showComposerQuotaSummary && !radialBottombarEnabled)) {
+      if (marketplaceActive || (!showComposerQuotaSummary && !radialBottombarEnabled)) {
         csbBar.hidden = true;
         removeAllPaneCloneStatusBars();
         return [];
@@ -63597,6 +63597,10 @@ let activeCnyTimerId = null;
     csbSpeedBtn.addEventListener('click', (e) => {
       e?.stopPropagation?.();
       closeAllCsbMiniCards();
+      if (displayMode === 'compact') {
+        try { compactRightPaneCtrl?.focusSection?.('context'); } catch { }
+        return;
+      }
       const pCtx = el('panel');
       const isCurrentSpeed = pCtx && !pCtx.hidden && activeContextTab === 'speed';
       if (isCurrentSpeed && activeContextAnchorId === 'csb-group-speed') {
@@ -63618,6 +63622,10 @@ let activeCnyTimerId = null;
     csbTokensBtn.addEventListener('click', (e) => {
       e?.stopPropagation?.();
       closeAllCsbMiniCards();
+      if (displayMode === 'compact') {
+        try { compactRightPaneCtrl?.focusSection?.('context'); } catch { }
+        return;
+      }
       openRequestsLivePanel('csb-group-tokens', { toggleWhenSameAnchor: true });
     });
   }
@@ -63629,6 +63637,10 @@ let activeCnyTimerId = null;
     csbStatusBtn.addEventListener('click', (e) => {
       e?.stopPropagation?.();
       closeAllCsbMiniCards();
+      if (displayMode === 'compact') {
+        try { compactRightPaneCtrl?.focusSection?.('context'); } catch { }
+        return;
+      }
       openRequestsLivePanel('csb-group-tokens', { toggleWhenSameAnchor: true });
     });
   }
@@ -63649,6 +63661,10 @@ let activeCnyTimerId = null;
     csbContextBtn.addEventListener('click', (e) => {
       e?.stopPropagation?.();
       closeAllCsbMiniCards();
+      if (displayMode === 'compact') {
+        try { compactRightPaneCtrl?.focusSection?.('context'); } catch { }
+        return;
+      }
       if (radialBottombarEnabled) {
         toggleRadialMenu('bottombar', csbContextBtn);
       } else {
@@ -63664,6 +63680,10 @@ let activeCnyTimerId = null;
     csbQuotaBtn.addEventListener('click', (e) => {
       e?.stopPropagation?.();
       closeAllCsbMiniCards();
+      if (displayMode === 'compact') {
+        try { compactRightPaneCtrl?.focusSection?.('quota'); } catch { }
+        return;
+      }
       const pQuota = el('panel-quota');
       const isCurrentQuota = pQuota && !pQuota.hidden;
       if (isCurrentQuota) {
@@ -179690,7 +179710,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       autoCompactImmediateTag: '将立即压缩',
       autoCompactHintOff: '设置越低，消耗上下文越少，会更早地总结较早的消息。',
       autoCompactHintOn: '达到 {val} ({pct}%) 时自动发送 /compact 总结较早消息。',
-      autoCompactCustomPlaceholder: '50-99',
+      autoCompactCustomLabel: '自定义…',
+      autoCompactCustomRangeHint: '50-99%',
+      autoCompactCustomPlaceholder: '82% 或 42万',
+      autoCompactCustomInvalid: '请输入 50%-99% 或有效 Token',
+      autoCompactCustomPreview: '约 {val} ({pct}%)',
       autoCompactApply: '确定',
       manualCompactBtn: '压缩会话',
       manualCompactBusy: '压缩中…',
@@ -179800,7 +179824,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       autoCompactImmediateTag: '將立即壓縮',
       autoCompactHintOff: '設定越低，消耗上下文越少，會更早地總結較早的訊息。',
       autoCompactHintOn: '達到 {val} ({pct}%) 時自動發送 /compact 總結較早訊息。',
-      autoCompactCustomPlaceholder: '50-99',
+      autoCompactCustomLabel: '自訂…',
+      autoCompactCustomRangeHint: '50-99%',
+      autoCompactCustomPlaceholder: '82% 或 42萬',
+      autoCompactCustomInvalid: '請輸入 50%-99% 或有效 Token',
+      autoCompactCustomPreview: '約 {val} ({pct}%)',
       autoCompactApply: '確定',
       manualCompactBtn: '壓縮工作階段',
       manualCompactBusy: '壓縮中…',
@@ -179910,7 +179938,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       autoCompactImmediateTag: 'Compacts immediately',
       autoCompactHintOff: 'Lower threshold uses less context and summarizes earlier messages sooner.',
       autoCompactHintOn: 'Auto-sends /compact at {val} ({pct}%) to summarize earlier messages.',
-      autoCompactCustomPlaceholder: '50-99',
+      autoCompactCustomLabel: 'Custom…',
+      autoCompactCustomRangeHint: '50-99%',
+      autoCompactCustomPlaceholder: '82% or 400K',
+      autoCompactCustomInvalid: 'Enter 50%-99% or valid tokens',
+      autoCompactCustomPreview: '≈ {val} ({pct}%)',
       autoCompactApply: 'Set',
       manualCompactBtn: 'Compact',
       manualCompactBusy: 'Compacting…',
@@ -180067,6 +180099,48 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     }
     out.sort((a, b) => b.pct - a.pct);
     return out;
+  }
+
+  /**
+   * 解析自定义自动压缩阈值输入：支持百分比（如 "82"、"82%"）及 Token 简写（如 "42万"、"400k"、"0.6m"、"380000"）。
+   * 严格校验最终百分比落在合法区间 50~99。
+   */
+  function parseAutoCompactCustomInput(rawInput, limitTokens) {
+    const text = String(rawInput ?? '').trim().replace(/[,_\s]/g, '');
+    if (!text) return { ok: false, reason: 'empty' };
+    const lim = toPositive(limitTokens);
+
+    const pctMatch = text.match(/^(\d+(?:\.\d+)?)%$/);
+    if (pctMatch) {
+      const pct = Math.round(Number(pctMatch[1]));
+      if (!Number.isInteger(pct) || pct < 50 || pct > 99) return { ok: false, reason: 'range' };
+      return { ok: true, pct, tokens: lim ? Math.round((lim * pct) / 100) : null };
+    }
+
+    const unitMatch = text.match(/^(\d+(?:\.\d+)?)(万|萬|w|k|m)$/i);
+    if (unitMatch) {
+      if (!lim) return { ok: false, reason: 'no_limit' };
+      const num = Number(unitMatch[1]);
+      const unit = unitMatch[2].toLowerCase();
+      const mult = (unit === 'm') ? 1e6 : ((unit === 'k') ? 1e3 : 1e4);
+      const tok = Math.round(num * mult);
+      const pct = Math.round((tok / lim) * 100);
+      if (!Number.isInteger(pct) || pct < 50 || pct > 99) return { ok: false, reason: 'range' };
+      return { ok: true, pct, tokens: tok };
+    }
+
+    const plainNum = Number(text);
+    if (!Number.isFinite(plainNum) || plainNum <= 0) return { ok: false, reason: 'invalid' };
+    if (plainNum <= 100) {
+      const pct = Math.round(plainNum);
+      if (!Number.isInteger(pct) || pct < 50 || pct > 99) return { ok: false, reason: 'range' };
+      return { ok: true, pct, tokens: lim ? Math.round((lim * pct) / 100) : null };
+    }
+    if (!lim) return { ok: false, reason: 'no_limit' };
+    const tok = Math.round(plainNum);
+    const pct = Math.round((tok / lim) * 100);
+    if (!Number.isInteger(pct) || pct < 50 || pct > 99) return { ok: false, reason: 'range' };
+    return { ok: true, pct, tokens: tok };
   }
 
   function formatPctDisplay(pct, opts = {}) {
@@ -181959,6 +182033,77 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       color: var(--ag-cp-ac-check);
       flex-shrink: 0;
     }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-divider {
+      height: 1px;
+      margin: 4px 6px;
+      background: var(--ag-cp-line);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-custom-trigger {
+      color: var(--ag-cp-sub);
+      height: 32px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-custom-trigger .ag-cp-ac-opt-label {
+      font-size: 12.5px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-custom-box {
+      padding: 4px 4px 2px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-custom-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-custom-input {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 28px;
+      padding: 0 8px;
+      border: 1px solid var(--ag-cp-menu-border);
+      border-radius: 7px;
+      background: var(--ag-cp-hover);
+      color: var(--ag-cp-text);
+      font: inherit;
+      font-size: 12px;
+      outline: none;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-custom-input:focus {
+      border-color: var(--ag-cp-ac-check);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-custom-ok {
+      appearance: none;
+      height: 28px;
+      padding: 0 10px;
+      border: none;
+      border-radius: 7px;
+      background: var(--ag-cp-ac-check);
+      color: #ffffff;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      outline: none;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-custom-ok:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-custom-hint {
+      font-size: 11px;
+      line-height: 1.35;
+      color: var(--ag-cp-muted);
+      padding: 0 2px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-custom-hint.is-error {
+      color: var(--ag-cp-bad);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-custom-hint.is-warn {
+      color: var(--ag-cp-warn);
+    }
     #${COMPACT_ROOT_ID} .ag-cp-ac-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -182289,6 +182434,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     let activeDesired = false;
     let contextCollapsed = false;
     let acMenuOpen = false;
+    let acCustomEditing = false;
     let ctxLenExpanded = false;
     let ctxLenDraft = null;
     let quotaCollapsed = false;
@@ -182485,6 +182631,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       const target = ev?.target;
       if (!(target && rootEl.contains(target) && target.closest?.('.ag-cp-ac-box'))) {
         acMenuOpen = false;
+        acCustomEditing = false;
         const acMenu = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-menu"]');
         const acBtn = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-trigger"]');
         if (acMenu) acMenu.hidden = true;
@@ -182510,6 +182657,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     function onDocKeyDown(ev) {
       if (ev?.key === 'Escape' && acMenuOpen && rootEl) {
         acMenuOpen = false;
+        acCustomEditing = false;
         const acMenu = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-menu"]');
         const acBtn = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-trigger"]');
         if (acMenu) acMenu.hidden = true;
@@ -182627,6 +182775,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         ctlSig,
         contextCollapsed ? 1 : 0,
         acMenuOpen ? 1 : 0,
+        acCustomEditing ? 1 : 0,
         ctxLenExpanded ? 1 : 0,
         ctxLenDraft ? `${ctxLenDraft.mode}:${ctxLenDraft.limitTokens ?? ''}` : '',
         quotaCollapsed ? 1 : 0
@@ -182893,16 +183042,119 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
             title: `${activeTokenLabel} (${acTh}%)`,
             onClick: () => {
               acMenuOpen = false;
+              acCustomEditing = false;
               render(lastContextModel, lastQuotaModel, { force: true });
             }
           });
         }
 
+        // 底部分隔线 + 克制「自定义…」入口（点击原地切换为极简输入行，支持百分比或 Token 简写）
+        acMenu.appendChild(mk('div', 'ag-cp-ac-divider'));
+        if (!acCustomEditing) {
+          const customOpenBtn = mk('button', 'ag-cp-ac-opt ag-cp-ac-custom-trigger');
+          customOpenBtn.type = 'button';
+          customOpenBtn.setAttribute('data-testid', 'ag-compact-autocompact-custom-open');
+          const cm = mk('span', 'ag-cp-ac-opt-main');
+          cm.appendChild(mk('span', 'ag-cp-ac-opt-label', copy.autoCompactCustomLabel));
+          customOpenBtn.appendChild(cm);
+          customOpenBtn.appendChild(mk('span', 'ag-cp-ac-opt-tag', copy.autoCompactCustomRangeHint));
+          customOpenBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            acCustomEditing = true;
+            render(lastContextModel, lastQuotaModel, { force: true });
+            try {
+              const inp = rootEl?.querySelector?.('[data-testid="ag-compact-autocompact-input"]');
+              inp?.focus?.();
+              inp?.select?.();
+            } catch { }
+          });
+          acMenu.appendChild(customOpenBtn);
+        } else {
+          const customBox = mk('div', 'ag-cp-ac-custom-box');
+          customBox.setAttribute('data-testid', 'ag-compact-autocompact-custom-box');
+          const customRow = mk('div', 'ag-cp-ac-custom-row');
+          const acInp = mk('input', 'ag-cp-ac-custom-input');
+          acInp.type = 'text';
+          acInp.placeholder = copy.autoCompactCustomPlaceholder;
+          acInp.value = acEnabled ? `${acTh}%` : '';
+          acInp.setAttribute('data-testid', 'ag-compact-autocompact-input');
+          const acOkBtn = mk('button', 'ag-cp-ac-custom-ok', copy.autoCompactApply);
+          acOkBtn.type = 'button';
+          acOkBtn.setAttribute('data-testid', 'ag-compact-autocompact-apply');
+          const customHint = mk('div', 'ag-cp-ac-custom-hint', copy.autoCompactCustomRangeHint);
+          customHint.setAttribute('data-testid', 'ag-compact-autocompact-custom-hint');
+
+          const syncCustomPreview = () => {
+            const raw = String(acInp.value || '').trim();
+            if (!raw) {
+              acOkBtn.disabled = true;
+              customHint.className = 'ag-cp-ac-custom-hint';
+              customHint.textContent = copy.autoCompactCustomRangeHint;
+              return null;
+            }
+            const parsed = parseAutoCompactCustomInput(raw, ctxModel.limitTokens);
+            if (!parsed.ok) {
+              acOkBtn.disabled = true;
+              customHint.className = 'ag-cp-ac-custom-hint is-error';
+              customHint.textContent = copy.autoCompactCustomInvalid;
+              return null;
+            }
+            acOkBtn.disabled = false;
+            const willNow = Boolean(ctxModel.usedPct !== null && ctxModel.usedPct >= parsed.pct);
+            const tokStr = parsed.tokens ? formatAutoCompactThresholdTokens(parsed.tokens, lang) : `${parsed.pct}%`;
+            const basePreview = parsed.tokens
+              ? fmtTpl(copy.autoCompactCustomPreview, { val: tokStr, pct: parsed.pct })
+              : `${parsed.pct}%`;
+            customHint.className = `ag-cp-ac-custom-hint${willNow ? ' is-warn' : ''}`;
+            customHint.textContent = willNow ? `${basePreview} · ${copy.autoCompactImmediateTag}` : basePreview;
+            return { ...parsed, willCompactNow: willNow };
+          };
+
+          const submitCustom = () => {
+            const parsed = syncCustomPreview();
+            if (!parsed) return;
+            acMenuOpen = false;
+            acCustomEditing = false;
+            try {
+              opts.onSaveAutoCompact?.({
+                enabled: true,
+                threshold: parsed.pct,
+                triggerImmediately: Boolean(parsed.willCompactNow)
+              });
+            } catch { }
+            render(lastContextModel, lastQuotaModel, { force: true });
+          };
+
+          acInp.addEventListener('input', syncCustomPreview);
+          acInp.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') { ev.preventDefault(); submitCustom(); }
+            if (ev.key === 'Escape') {
+              ev.preventDefault();
+              ev.stopPropagation();
+              acCustomEditing = false;
+              render(lastContextModel, lastQuotaModel, { force: true });
+            }
+          });
+          acOkBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            submitCustom();
+          });
+
+          customRow.appendChild(acInp);
+          customRow.appendChild(acOkBtn);
+          customBox.appendChild(customRow);
+          customBox.appendChild(customHint);
+          syncCustomPreview();
+          acMenu.appendChild(customBox);
+        }
+
         acBtn.addEventListener('click', (ev) => {
           ev.stopPropagation();
           acMenuOpen = !acMenuOpen;
+          if (!acMenuOpen) acCustomEditing = false;
           acMenu.hidden = !acMenuOpen;
           acBtn.setAttribute('aria-expanded', acMenuOpen ? 'true' : 'false');
+          if (!acMenuOpen) render(lastContextModel, lastQuotaModel, { force: true });
         });
         acBox.appendChild(acMenu);
         ctxBody.appendChild(acBox);
@@ -183761,6 +184013,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     formatTokensDisplay,
     formatAutoCompactThresholdTokens,
     buildAutoCompactPresets,
+    parseAutoCompactCustomInput,
     formatPctDisplay,
     maskAccountEmail,
     formatShortClockHm,
@@ -184315,6 +184568,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       try { unmountSessionStatusPill?.(); } catch { }
       try { syncRadialOrbVisibility?.(); } catch { }
       try { ensureComposerStatusBarMounted?.(); } catch { }
+      try { renderComposerStatusBar?.(); } catch { }
       try { insightsHostCtrl?.setProfileHomeEnabled?.(false); } catch { }
       try { insightsHostCtrl?.setSidebarNavEntryHidden?.(true); } catch { }
       try { nativeAuxTabCtrl?.unmount?.(); } catch { }
@@ -193874,6 +194128,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       setAttrIfChanged(host, 'data-display-mode', 'compact');
       setAttrIfChanged(host, 'data-has-session', state.route ? 'true' : 'false');
       try { syncCompactRightPaneAndTopbar(); } catch { }
+      try { renderComposerStatusBar(); } catch { }
       try { renderTurnFooterStats(); } catch { }
       return;
     }
@@ -202051,7 +202306,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: '17d5b29f5e043dfa',
+    buildId: 'fbd2bbc813e14ad4',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

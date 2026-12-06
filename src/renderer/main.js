@@ -12754,7 +12754,7 @@
       const marketplaceActive = typeof opts.marketplaceActive === 'boolean'
         ? opts.marketplaceActive
         : isHostMarketplaceActive();
-      if (displayMode === 'compact' || marketplaceActive || (!showComposerQuotaSummary && !radialBottombarEnabled)) {
+      if (marketplaceActive || (!showComposerQuotaSummary && !radialBottombarEnabled)) {
         csbBar.hidden = true;
         removeAllPaneCloneStatusBars();
         return [];
@@ -23940,6 +23940,10 @@
     csbSpeedBtn.addEventListener('click', (e) => {
       e?.stopPropagation?.();
       closeAllCsbMiniCards();
+      if (displayMode === 'compact') {
+        try { compactRightPaneCtrl?.focusSection?.('context'); } catch { }
+        return;
+      }
       const pCtx = el('panel');
       const isCurrentSpeed = pCtx && !pCtx.hidden && activeContextTab === 'speed';
       if (isCurrentSpeed && activeContextAnchorId === 'csb-group-speed') {
@@ -23961,6 +23965,10 @@
     csbTokensBtn.addEventListener('click', (e) => {
       e?.stopPropagation?.();
       closeAllCsbMiniCards();
+      if (displayMode === 'compact') {
+        try { compactRightPaneCtrl?.focusSection?.('context'); } catch { }
+        return;
+      }
       openRequestsLivePanel('csb-group-tokens', { toggleWhenSameAnchor: true });
     });
   }
@@ -23972,6 +23980,10 @@
     csbStatusBtn.addEventListener('click', (e) => {
       e?.stopPropagation?.();
       closeAllCsbMiniCards();
+      if (displayMode === 'compact') {
+        try { compactRightPaneCtrl?.focusSection?.('context'); } catch { }
+        return;
+      }
       openRequestsLivePanel('csb-group-tokens', { toggleWhenSameAnchor: true });
     });
   }
@@ -23992,6 +24004,10 @@
     csbContextBtn.addEventListener('click', (e) => {
       e?.stopPropagation?.();
       closeAllCsbMiniCards();
+      if (displayMode === 'compact') {
+        try { compactRightPaneCtrl?.focusSection?.('context'); } catch { }
+        return;
+      }
       if (radialBottombarEnabled) {
         toggleRadialMenu('bottombar', csbContextBtn);
       } else {
@@ -24007,6 +24023,10 @@
     csbQuotaBtn.addEventListener('click', (e) => {
       e?.stopPropagation?.();
       closeAllCsbMiniCards();
+      if (displayMode === 'compact') {
+        try { compactRightPaneCtrl?.focusSection?.('quota'); } catch { }
+        return;
+      }
       const pQuota = el('panel-quota');
       const isCurrentQuota = pQuota && !pQuota.hidden;
       if (isCurrentQuota) {
@@ -42610,6 +42630,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       try { unmountSessionStatusPill?.(); } catch { }
       try { syncRadialOrbVisibility?.(); } catch { }
       try { ensureComposerStatusBarMounted?.(); } catch { }
+      try { renderComposerStatusBar?.(); } catch { }
       try { insightsHostCtrl?.setProfileHomeEnabled?.(false); } catch { }
       try { insightsHostCtrl?.setSidebarNavEntryHidden?.(true); } catch { }
       try { nativeAuxTabCtrl?.unmount?.(); } catch { }
@@ -52169,6 +52190,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       setAttrIfChanged(host, 'data-display-mode', 'compact');
       setAttrIfChanged(host, 'data-has-session', state.route ? 'true' : 'false');
       try { syncCompactRightPaneAndTopbar(); } catch { }
+      try { renderComposerStatusBar(); } catch { }
       try { renderTurnFooterStats(); } catch { }
       return;
     }

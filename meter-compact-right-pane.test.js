@@ -783,6 +783,27 @@ test('8. 精简右栏新增自动压缩可选值、手动压缩按钮与折叠�
       ]
     );
 
+    // 验证自定义阈值解析与下拉内「自定义…」原地输入提交（支持百分比与万/K 简写）
+    assert.deepEqual(compactMod.parseAutoCompactCustomInput('82%', 512000), { ok: true, pct: 82, tokens: 419840 });
+    assert.deepEqual(compactMod.parseAutoCompactCustomInput('42万', 512000), { ok: true, pct: 82, tokens: 420000 });
+    assert.deepEqual(compactMod.parseAutoCompactCustomInput('400k', 512000), { ok: true, pct: 78, tokens: 400000 });
+    assert.equal(compactMod.parseAutoCompactCustomInput('40%', 512000).ok, false);
+    assert.equal(compactMod.parseAutoCompactCustomInput('100', 512000).ok, false);
+    assert.equal(compactMod.parseAutoCompactCustomInput('abc', 512000).ok, false);
+
+    // 在高占用 380K/512K (74.2%) 状态下点开「自定义…」并输入 62% -> triggerImmediately: true
+    doc.querySelector('[data-testid="ag-compact-autocompact-trigger"]').click();
+    const openCustomBtn = doc.querySelector('[data-testid="ag-compact-autocompact-custom-open"]');
+    assert.ok(openCustomBtn);
+    openCustomBtn.click();
+    const customInp = doc.querySelector('[data-testid="ag-compact-autocompact-input"]');
+    const customOk = doc.querySelector('[data-testid="ag-compact-autocompact-apply"]');
+    assert.ok(customInp && customOk);
+    customInp.value = '62%';
+    customInp.dispatchEvent('input');
+    customOk.click();
+    assert.deepEqual(calls.autoCompact[2], { enabled: true, threshold: 62, triggerImmediately: true });
+
     // 点击手动压缩按钮
     const manualBtn = doc.querySelector('[data-testid="ag-compact-manual-btn"]');
     assert.ok(manualBtn);
