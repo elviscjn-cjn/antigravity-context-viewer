@@ -91615,7 +91615,9 @@ const {
   renderComposerGlowPage,
   beginAccountQuotaRefreshMotion,
   completeAccountQuotaRefreshMotion,
+  abortAllAccountQuotaRefreshMotions,
   buildAccountQuotaBarsSpec,
+  buildAccountsTokenCalibrationIndex,
   formatHumanPoolTitle,
   SETTINGS_SUBPAGES,
   resolveSubpageForSection,
@@ -93299,11 +93301,11 @@ svg[hidden] {
 .ag-ac-mini-tag.is-cap-claude { background: rgba(245, 158, 11, 0.12); color: var(--ag-ns-warn); border-color: rgba(245, 158, 11, 0.30); }
 .ag-ac-mini-tag.is-cap-gpt { background: rgba(16, 185, 129, 0.12); color: var(--ag-ns-ok); border-color: rgba(16, 185, 129, 0.30); }
 
-/* 中区：2 列紧凑多池配额胶囊网格 + 底部细进度条 */
+/* 中区：2 列紧凑多池配额胶囊网格 + 中部细进度条 + 下方剩余 Token 预估标注 */
 .ag-ac-pools-cell {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
 }
 .ag-ac-rows.is-cards .ag-ac-pools-cell {
@@ -93311,21 +93313,28 @@ svg[hidden] {
 }
 .ag-ac-pool-capsule {
   position: relative;
-  height: 25px;
+  min-height: 44px;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  justify-content: center;
   gap: 4px;
-  padding: 0 7px 2px;
-  border-radius: 7px;
+  padding: 5px 8px 6px;
+  border-radius: 8px;
   background: var(--ag-ns-bg-inset);
   border: 1px solid var(--ag-ns-border-divider);
   overflow: hidden;
   font-size: 10.5px;
-  line-height: 1;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
   min-width: 0;
   transition: border-color 180ms ease, background-color 180ms ease;
+}
+.ag-ac-pool-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
 }
 .ag-ac-pool-capsule.is-full-row {
   grid-column: 1 / -1;
@@ -93446,11 +93455,10 @@ svg[hidden] {
 }
 
 .ag-ac-pool-track {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2.5px;
+  position: relative;
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
   background: color-mix(in srgb, var(--ag-ns-text-primary) 10%, transparent);
   overflow: hidden;
   pointer-events: none;
@@ -93458,13 +93466,46 @@ svg[hidden] {
 .ag-ac-pool-fill {
   height: 100%;
   width: 0%;
-  border-radius: 0 2px 2px 0;
+  border-radius: 999px;
   background: var(--ag-ns-ok);
   will-change: width;
 }
 .ag-ac-pool-fill[data-tone="warn"] { background: var(--ag-ns-warn); }
 .ag-ac-pool-fill[data-tone="danger"] { background: var(--ag-ns-danger); }
 .ag-ac-pool-fill[data-tone="muted"] { background: transparent; }
+.ag-ac-pool-est {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 13px;
+  padding-top: 1px;
+  font-size: 10px;
+  line-height: 1.25;
+  font-weight: 500;
+  color: var(--ag-ns-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ag-ac-pool-est.is-muted {
+  color: var(--ag-ns-text-muted);
+  opacity: 0.78;
+}
+.ag-ac-pool-est.is-tier-ref {
+  color: var(--ag-ns-text-muted);
+}
+.ag-ac-pool-est-val {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ag-ac-pool-est-tag {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  color: var(--ag-ns-text-muted);
+  opacity: 0.88;
+}
 
 .ag-ac-pool-left {
   position: relative;
@@ -97322,13 +97363,21 @@ svg[hidden] {
   }
 
   function resolvePlanBadgeMeta(acc, labels) {
-    var code = String(acc?.tierCode || '').trim().toUpperCase();
-    var raw = String(acc?.planLabel || acc?.tierName || acc?.tierId || '').trim();
-    var low = raw.toLowerCase();
-    if (code === 'ULTRA' || low.includes('ultra')) return { key: 'ultra', badgeText: 'ULTRA', pillText: 'Google AI Ultra', cls: 'is-ultra' };
-    if (code === 'PRO' || low.includes('pro')) return { key: 'pro', badgeText: 'PRO', pillText: 'Google AI Pro', cls: 'is-pro' };
-    if (code === 'PLUS' || low.includes('plus')) return { key: 'plus', badgeText: 'PLUS', pillText: 'Google AI Plus', cls: 'is-pro' };
-    if (code === 'FREE' || low.includes('free') || low.includes('standard') || low.includes('免费') || low.includes('免費')) {
+    var code = String(acc?.tierCode || acc?.quotaSnapshot?.planStatus?.planTierKey || '').trim().toUpperCase();
+    var rawParts = [
+      acc?.planLabel,
+      acc?.tierName,
+      acc?.tierId,
+      acc?.quotaSnapshot?.planStatus?.tierName,
+      acc?.quotaSnapshot?.planStatus?.tierId,
+      typeof acc?.userTier === 'string' ? acc.userTier : (acc?.userTier?.name || acc?.userTier?.id || '')
+    ].map(function (v) { return String(v || '').trim(); }).filter(Boolean);
+    var raw = rawParts[0] || '';
+    var low = rawParts.join(' ').toLowerCase();
+    if (code.includes('ULTRA') || low.includes('ultra')) return { key: 'ultra', badgeText: 'ULTRA', pillText: 'Google AI Ultra', cls: 'is-ultra' };
+    if (code.includes('PRO') || low.includes('pro')) return { key: 'pro', badgeText: 'PRO', pillText: 'Google AI Pro', cls: 'is-pro' };
+    if (code.includes('PLUS') || low.includes('plus')) return { key: 'plus', badgeText: 'PLUS', pillText: 'Google AI Plus', cls: 'is-pro' };
+    if (code.includes('FREE') || low.includes('free') || low.includes('standard') || low.includes('免费') || low.includes('免費')) {
       return { key: 'free', badgeText: 'FREE', pillText: 'Free', cls: 'is-free' };
     }
     if (!raw || raw === '未知' || /^unknown$/i.test(raw)) {
@@ -97394,6 +97443,265 @@ svg[hidden] {
     if (pct <= 15) return 'danger';
     if (pct <= 40) return 'warn';
     return 'ok';
+  }
+
+  function formatCompactEstTokens(n) {
+    var num = Number(n);
+    if (!Number.isFinite(num) || num < 0) return '';
+    if (num === 0) return '0';
+    if (num >= 1e9) return (num / 1e9).toFixed(num >= 1e10 ? 1 : 2).replace(/\.0+$/, '') + 'B';
+    if (num >= 1e6) return (num / 1e6).toFixed(num >= 1e7 ? 1 : 2).replace(/\.0+$/, '') + 'M';
+    if (num >= 1e3) return (num / 1e3).toFixed(num >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'K';
+    return String(Math.round(num));
+  }
+
+  function normalizeEstWindowKey(winHint, bucket) {
+    var wk = String(bucket?.windowKey || winHint || '').toLowerCase();
+    var ws = String(bucket?.windowShort || '').toLowerCase();
+    var bid = String(bucket?.bucketId || '').toLowerCase();
+    if (wk === '5h' || ws === '5h' || wk.endsWith(':5h') || bid.includes('5h') || bid.includes('hour')) return '5h';
+    if (wk === 'weekly' || wk === '7d' || ws === '7d' || wk.endsWith(':7d') || bid.includes('week') || bid.includes('7d')) return 'weekly';
+    return wk || 'primary';
+  }
+
+  /**
+   * 汇总账号自身校准缓存、活跃实时估算与历史消耗对照区间（rawQuotaIntervals），
+   * 支持按「本机已消耗百分比倒推满额池容 → 乘以当前剩余百分比」计算每个额度条的剩余 Token 预估，
+   * 并为同套餐等级（如 Pro / Ultra / Free）的未校准备用账号提供带明确标签的同套餐参考基线。
+   */
+  function buildAccountsTokenCalibrationIndex(accounts, data) {
+    var byAccount = new Map(); // scopeKey -> Map<poolKey::winKey, { totalTokens, source, samples }>
+    var byTierBuckets = new Map(); // tierKey::poolKey::winKey -> number[]
+    var tierByScope = new Map();
+    var acctList = Array.isArray(accounts) ? accounts : [];
+    var nowMs = Number.isFinite(Number(data?.nowMs)) ? Number(data.nowMs) : Date.now();
+    var CAL_TTL = { '5h': 7 * 86400000, weekly: 21 * 86400000, primary: 14 * 86400000 };
+
+    var putAccountEntry = function (scopeKey, poolKey, winKey, totalTokens, source, samples, priority) {
+      var cleanScope = String(scopeKey || '').trim().toLowerCase();
+      if (!cleanScope || !poolKey) return;
+      var tNum = Number(totalTokens);
+      if (!Number.isFinite(tNum) || tNum < 15000 || tNum > 1e11) return;
+      var subKey = poolKey + '::' + (winKey || 'primary');
+      var accMap = byAccount.get(cleanScope);
+      if (!accMap) {
+        accMap = new Map();
+        byAccount.set(cleanScope, accMap);
+      }
+      var prev = accMap.get(subKey);
+      if (!prev || priority >= prev.priority) {
+        accMap.set(subKey, { totalTokens: Math.round(tNum), source: source, samples: samples || 1, priority: priority });
+      }
+      var tierKey = tierByScope.get(cleanScope);
+      if (tierKey && tierKey !== 'unknown') {
+        var tk = tierKey + '::' + subKey;
+        var arr = byTierBuckets.get(tk);
+        if (!arr) { arr = []; byTierBuckets.set(tk, arr); }
+        arr.push(Math.round(tNum));
+      }
+    };
+
+    for (var ai = 0; ai < acctList.length; ai++) {
+      var a = acctList[ai];
+      if (!a) continue;
+      var sc = String(a.accountScopeKey || a.email || '').trim().toLowerCase();
+      if (!sc) continue;
+      tierByScope.set(sc, resolvePlanFilterKey(a));
+      var pools = Array.isArray(a.quotaSnapshot?.pools) ? a.quotaSnapshot.pools : [];
+      for (var pi = 0; pi < pools.length; pi++) {
+        var pl = pools[pi];
+        var bkts = Array.isArray(pl?.buckets) ? pl.buckets : [];
+        for (var bi = 0; bi < bkts.length; bi++) {
+          var bk = bkts[bi];
+          var te = bk?.tokenEstimate;
+          if (te && Number.isFinite(Number(te.estTotalTokens)) && te.estSource !== 'unreliable_cached') {
+            var wk0 = normalizeEstWindowKey('', bk);
+            putAccountEntry(sc, pl.poolKey, wk0, Number(te.estTotalTokens), te.estSource || 'calibrated', Number(te.sampleCount) || 1, 3);
+          }
+        }
+      }
+    }
+
+    // 1) localStorage 中按账号持久化的校准映射（ag_quota_token_cal_v2_<scope>）
+    var acctCals = data && data.accountCalibrations && typeof data.accountCalibrations === 'object' ? data.accountCalibrations : null;
+    if (acctCals) {
+      Object.keys(acctCals).forEach(function (rawScope) {
+        var calMap = acctCals[rawScope];
+        if (!calMap || typeof calMap !== 'object') return;
+        var cleanScope = String(rawScope || '').trim().toLowerCase();
+        Object.keys(calMap).forEach(function (entryKey) {
+          var entry = calMap[entryKey];
+          if (!entry || typeof entry !== 'object') return;
+          var tot = Number(entry.calibratedTotalTokens);
+          if (!Number.isFinite(tot) || tot < 15000 || tot > 1e11) return;
+          var parts = String(entryKey).split('::');
+          if (parts.length < 3) return;
+          var pKey = parts[1];
+          var wKey = normalizeEstWindowKey(parts[2], null);
+          var calAt = Number(entry.calibratedAt || entry.updatedAt || 0);
+          var ttl = CAL_TTL[wKey] || CAL_TTL.primary;
+          if (calAt > 0 && (nowMs - calAt) > ttl) return;
+          if (entry.externalDivergenceInCycle && entry.source === 'cycle') return;
+          putAccountEntry(cleanScope, pKey, wKey, tot, entry.source || 'cached', Number(entry.sampleCount) || 1, 2);
+        });
+      });
+    }
+
+    // 2) 后端历史消耗对照区间 rawQuotaIntervals：按「区间消耗总 Token ÷ 区间下降百分比」加权倒推满额池容
+    var rawIvs = Array.isArray(data?.rawQuotaIntervals) ? data.rawQuotaIntervals : [];
+    var ivAgg = new Map(); // scope::pool::win -> { sumTokens, sumUsedFrac, count, scope, poolKey, winKey }
+    for (var ii = 0; ii < rawIvs.length; ii++) {
+      var iv = rawIvs[ii];
+      if (!iv || typeof iv !== 'object') continue;
+      if (iv.isReliableContinuous === false || iv.hasSamplingGap === true || iv.splitReason) continue;
+      var dropPp = -Number(iv.deltaPp);
+      var ivTokens = Number(iv.totalTokens);
+      if (!Number.isFinite(dropPp) || dropPp < 2 || dropPp > 100) continue;
+      if (!Number.isFinite(ivTokens) || ivTokens < 2000) continue;
+      var usedFrac = dropPp / 100;
+      var impliedTotal = ivTokens / usedFrac;
+      if (!Number.isFinite(impliedTotal) || impliedTotal < 15000 || impliedTotal > 1e11) continue;
+      var ivScope = String(iv.accountScopeKey || iv.email || '').trim().toLowerCase();
+      var ivPool = String(iv.poolKey || '').trim();
+      if (!ivScope || !ivPool) continue;
+      var ivWin = normalizeEstWindowKey(iv.windowKey || iv.windowShort, null);
+      var aggKey = ivScope + '::' + ivPool + '::' + ivWin;
+      var curAgg = ivAgg.get(aggKey) || { sumTokens: 0, sumUsedFrac: 0, count: 0, scope: ivScope, poolKey: ivPool, winKey: ivWin };
+      curAgg.sumTokens += ivTokens;
+      curAgg.sumUsedFrac += usedFrac;
+      curAgg.count += 1;
+      ivAgg.set(aggKey, curAgg);
+    }
+    ivAgg.forEach(function (agg) {
+      if (agg.sumUsedFrac >= 0.02 && agg.sumTokens >= 2000) {
+        var estTotal = agg.sumTokens / agg.sumUsedFrac;
+        putAccountEntry(agg.scope, agg.poolKey, agg.winKey, estTotal, 'history_interval', agg.count, 1);
+      }
+    });
+
+    // 3) 汇总各套餐等级（如 Pro / Ultra / Free）同池中位数，为同套餐未采样账号提供参考
+    var byTier = new Map();
+    byTierBuckets.forEach(function (arr, tk) {
+      if (!arr.length) return;
+      var sorted = arr.slice().sort(function (x, y) { return x - y; });
+      var mid = Math.floor(sorted.length / 2);
+      var med = sorted.length % 2 === 1 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+      byTier.set(tk, { totalTokens: med, sampleAccounts: sorted.length });
+    });
+
+    return { byAccount: byAccount, byTier: byTier };
+  }
+
+  function resolveAccountBarTokenEstimate(acc, barSpec, bucket, pool, calIndex, lang) {
+    var isEn = String(lang || '').toLowerCase().startsWith('en');
+    var isTw = /^zh[-_](tw|hk|mo|hant)/i.test(String(lang || ''));
+    if (!barSpec || barSpec.isIncomplete || !barSpec.hasVal || barSpec.pct === null || barSpec.pct === undefined) {
+      return null;
+    }
+    if (barSpec.pct <= 0 && !barSpec.assumedReset) {
+      return {
+        text: isEn ? 'Est. 0 left' : (isTw ? '約剩 0 Token' : '约剩 0 Token'),
+        tag: isEn ? 'Exhausted' : (isTw ? '已耗盡' : '已耗尽'),
+        tooltip: isEn ? 'Quota exhausted (0%)' : (isTw ? '額度已耗盡 (0%)' : '额度已耗尽 (0%)'),
+        estRemainingTokens: 0,
+        estTotalTokens: null,
+        source: 'exhausted',
+        isMuted: true,
+        isTierRef: false
+      };
+    }
+
+    var frac = Math.max(0, Math.min(1, Number(barSpec.pct) / 100));
+    var poolKey = String(pool?.poolKey || '').trim();
+    var winKey = normalizeEstWindowKey(barSpec.barKey, bucket);
+    var scopeKey = String(acc?.accountScopeKey || acc?.email || '').trim().toLowerCase();
+    var tierKey = resolvePlanFilterKey(acc);
+
+    // 1. 优先桶内自带实时 tokenEstimate
+    var bEst = bucket?.tokenEstimate;
+    if (bEst && Number.isFinite(Number(bEst.estRemainingTokens)) && bEst.estSource !== 'unreliable_cached' && !barSpec.assumedReset) {
+      var remTok = Math.max(0, Math.round(Number(bEst.estRemainingTokens)));
+      var totTok = Number.isFinite(Number(bEst.estTotalTokens)) ? Math.round(Number(bEst.estTotalTokens)) : null;
+      var remShort = bEst.estRemainingShort || formatCompactEstTokens(remTok);
+      var totShort = totTok ? (bEst.estTotalShort || formatCompactEstTokens(totTok)) : '';
+      return {
+        text: isEn ? ('~' + remShort + ' left') : (isTw ? ('約剩 ' + remShort) : ('约剩 ' + remShort)),
+        tag: totShort ? (isEn ? ('/' + totShort) : ('/ ' + totShort)) : '',
+        tooltip: isEn
+          ? ('Estimated remaining ~' + remShort + ' tokens' + (totShort ? ' (est. pool ' + totShort + ')' : ''))
+          : (isTw
+            ? ('預估剩餘約 ' + remShort + ' Token' + (totShort ? ' · 倒推滿額約 ' + totShort : ''))
+            : ('预估剩余约 ' + remShort + ' Token' + (totShort ? ' · 倒推满额约 ' + totShort : ''))),
+        estRemainingTokens: remTok,
+        estTotalTokens: totTok,
+        source: bEst.estSource || 'bucket',
+        isMuted: false,
+        isTierRef: false
+      };
+    }
+
+    // 2. 该账号自身历史校准或历史消耗对照区间倒推
+    var subKey = poolKey + '::' + winKey;
+    var accEntry = calIndex?.byAccount?.get(scopeKey)?.get(subKey) || null;
+    if (accEntry && Number.isFinite(accEntry.totalTokens) && accEntry.totalTokens > 0) {
+      var remOwn = Math.max(0, Math.round(accEntry.totalTokens * frac));
+      var remOwnShort = formatCompactEstTokens(remOwn);
+      var totOwnShort = formatCompactEstTokens(accEntry.totalTokens);
+      var isHist = accEntry.source === 'history_interval';
+      return {
+        text: isEn ? ('~' + remOwnShort + ' left') : (isTw ? ('約剩 ' + remOwnShort) : ('约剩 ' + remOwnShort)),
+        tag: isEn ? ('/' + totOwnShort) : ('/ ' + totOwnShort),
+        tooltip: isEn
+          ? ('Estimated from local history (' + accEntry.samples + ' samples): ~' + remOwnShort + ' left / ~' + totOwnShort + ' pool')
+          : (isTw
+            ? ('依歷史消耗倒推（' + accEntry.samples + ' 組樣本）：約剩 ' + remOwnShort + ' Token · 滿額約 ' + totOwnShort)
+            : ('基于本号历史消耗倒推（' + accEntry.samples + ' 组样本）：约剩 ' + remOwnShort + ' Token · 满额约 ' + totOwnShort + (isHist ? ' · 历史对照' : ''))),
+        estRemainingTokens: remOwn,
+        estTotalTokens: accEntry.totalTokens,
+        source: accEntry.source,
+        isMuted: false,
+        isTierRef: false
+      };
+    }
+
+    // 3. 同套餐等级（如 Pro / Ultra）其他已校准账号的历史池容参考
+    if (tierKey && tierKey !== 'unknown') {
+      var tierEntry = calIndex?.byTier?.get(tierKey + '::' + subKey) || null;
+      if (tierEntry && Number.isFinite(tierEntry.totalTokens) && tierEntry.totalTokens > 0) {
+        var remTier = Math.max(0, Math.round(tierEntry.totalTokens * frac));
+        var remTierShort = formatCompactEstTokens(remTier);
+        var totTierShort = formatCompactEstTokens(tierEntry.totalTokens);
+        var tierDisp = resolvePlanDisplayName(tierKey, { planUnknown: '' });
+        return {
+          text: isEn ? ('~' + remTierShort + ' left') : (isTw ? ('約剩 ' + remTierShort) : ('约剩 ' + remTierShort)),
+          tag: isEn ? (tierDisp + ' ref') : (isTw ? (tierDisp + ' 參考') : (tierDisp + ' 参考')),
+          tooltip: isEn
+            ? ('Estimated from ' + tierDisp + ' peer history (' + tierEntry.sampleAccounts + ' acct): ~' + remTierShort + ' left / ~' + totTierShort + ' pool')
+            : (isTw
+              ? ('依同級 ' + tierDisp + ' 歷史樣本倒推：約剩 ' + remTierShort + ' Token · 滿額約 ' + totTierShort)
+              : ('基于同级 ' + tierDisp + ' 账号历史消耗倒推：约剩 ' + remTierShort + ' Token · 满额约 ' + totTierShort)),
+          estRemainingTokens: remTier,
+          estTotalTokens: tierEntry.totalTokens,
+          source: 'tier_ref',
+          isMuted: false,
+          isTierRef: true
+        };
+      }
+    }
+
+    // 4. 尚无可用历史消耗样本时不伪造数字
+    return {
+      text: isEn ? 'Est. awaiting history' : (isTw ? '待歷史樣本倒推' : '待历史样本倒推'),
+      tag: '',
+      tooltip: isEn
+        ? 'Will extrapolate remaining tokens once local usage drops quota by >=2%'
+        : (isTw ? '本機產生有效額度消耗樣本後自動倒推剩餘 Token' : '本机产生有效额度消耗样本后自动倒推剩余 Token'),
+      estRemainingTokens: null,
+      estTotalTokens: null,
+      source: 'uncalibrated',
+      isMuted: true,
+      isTierRef: false
+    };
   }
 
   /**
@@ -97490,7 +97798,7 @@ svg[hidden] {
         hasVal = true;
         pct = 100;
       }
-      return {
+      var barObj = {
         barKey: barKey,
         label: labelText,
         pct: pct,
@@ -97506,6 +97814,8 @@ svg[hidden] {
         isArgon: Boolean(opts.isArgon),
         isIncomplete: isInc
       };
+      barObj.tokenEst = resolveAccountBarTokenEstimate(acc, barObj, bucket, pool, bOpts.calIndex || null, bOpts.lang || 'zh-CN');
+      return barObj;
     };
 
     var gemPool = findPool('shared_gemini_main');
@@ -97640,6 +97950,31 @@ svg[hidden] {
       clearTimeout(motion.timerId);
       motion.timerId = null;
     }
+    if (motion.safetyTimerId) {
+      clearTimeout(motion.safetyTimerId);
+      motion.safetyTimerId = null;
+    }
+  }
+
+  function abortAllAccountQuotaRefreshMotions(root) {
+    var container = byId(root, 'ag-ac-root');
+    if (!container) return 0;
+    var localState = container._agAcLocalState;
+    if (!localState) return 0;
+    var cleared = 0;
+    if (localState.refreshMotions && localState.refreshMotions.size > 0) {
+      localState.refreshMotions.forEach(function (m) {
+        cancelMotionTimers(m);
+        cleared += 1;
+      });
+      localState.refreshMotions.clear();
+    }
+    if (localState.refreshingEmails && localState.refreshingEmails.size > 0) {
+      localState.refreshingEmails.clear();
+    }
+    var topBtn = byId(root, 'ag-ac-btn-refresh');
+    if (topBtn) topBtn.classList.remove('is-spinning');
+    return cleared;
   }
 
   function findRowElementByEmail(root, email) {
@@ -97708,24 +98043,35 @@ svg[hidden] {
       prevSnapshots.set(bk, { pct: curPct, tone: curTone, hasVal: hasVal });
     }
 
+    var noAnimatedBars = reduced || !barNodes.length;
     var motion = {
       seq: ((prevMotion && prevMotion.seq) || 0) + 1,
       email: norm,
-      phase: reduced ? 'waiting' : 'draining',
+      // 若目标账号位于其他分页（当前页无 DOM 行）或无配额条，不得停留在 'draining'，必须直接置为 'waiting'，
+      // 避免 completeAccountQuotaRefreshMotion 误挂起并导致 refreshMotions 永久泄漏锁死筛选/翻页/卡片模式
+      phase: noAnimatedBars ? 'waiting' : 'draining',
       reduced: reduced,
       startedAtMs: Date.now(),
-      drainDurationMs: reduced ? 0 : 180,
-      pauseDurationMs: reduced ? 0 : 50,
-      chargeDurationMs: reduced ? 0 : 420,
-      drainDoneAtMs: reduced ? Date.now() : (Date.now() + 180),
+      drainDurationMs: noAnimatedBars ? 0 : 180,
+      pauseDurationMs: noAnimatedBars ? 0 : 50,
+      chargeDurationMs: noAnimatedBars ? 0 : 420,
+      drainDoneAtMs: noAnimatedBars ? Date.now() : (Date.now() + 180),
       rafId: 0,
       timerId: null,
+      safetyTimerId: null,
       prevSnapshots: prevSnapshots,
       pendingResult: null
     };
+    // 25s 安全看门狗兜底：即便上游异常中断漏调 complete，也能自动释放锁避免页面假死
+    motion.safetyTimerId = setTimeout(function () {
+      motion.safetyTimerId = null;
+      if (localState.refreshMotions.get(norm) === motion) {
+        finishMotionCleanup(root, localState, motion);
+      }
+    }, 25000);
     localState.refreshMotions.set(norm, motion);
 
-    if (reduced || !barNodes.length) {
+    if (noAnimatedBars) {
       for (var r = 0; r < barNodes.length; r++) {
         barNodes[r].classList.add('is-recharging-wait');
       }
@@ -97928,10 +98274,17 @@ svg[hidden] {
       });
     }
 
+    var resolveEventEl = function (ev) {
+      var t = ev && ev.target;
+      if (!t) return null;
+      return (t.nodeType === 3 && t.parentElement) ? t.parentElement : t;
+    };
+
     var viewToggle = byId(root, 'ag-ac-view-toggle');
     if (viewToggle) {
       viewToggle.addEventListener('click', function (e) {
-        var btn = e.target && e.target.closest ? e.target.closest('[data-ac-view]') : null;
+        var evEl = resolveEventEl(e);
+        var btn = evEl && evEl.closest ? evEl.closest('[data-ac-view]') : null;
         if (!btn) return;
         var nextView = btn.getAttribute('data-ac-view') === 'cards' ? 'cards' : 'list';
         if (nextView === localState.viewMode) return;
@@ -97952,7 +98305,8 @@ svg[hidden] {
     var filtersEl = byId(root, 'ag-ac-plan-filters');
     if (filtersEl) {
       filtersEl.addEventListener('click', function (e) {
-        var sortBtn = e.target && e.target.closest ? e.target.closest('[data-ac-sort]') : null;
+        var evEl = resolveEventEl(e);
+        var sortBtn = evEl && evEl.closest ? evEl.closest('[data-ac-sort]') : null;
         if (sortBtn) {
           localState.sortByHighQuota = !localState.sortByHighQuota;
           localState.page = 1;
@@ -97961,7 +98315,7 @@ svg[hidden] {
           if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRows: true, forceFilters: true });
           return;
         }
-        var btn = e.target && e.target.closest ? e.target.closest('[data-ac-plan-filter]') : null;
+        var btn = evEl && evEl.closest ? evEl.closest('[data-ac-plan-filter]') : null;
         if (!btn) return;
         localState.planFilter = btn.getAttribute('data-ac-plan-filter') || 'all';
         localState.page = 1;
@@ -98761,13 +99115,21 @@ svg[hidden] {
     var startIdx = (localState.page - 1) * localState.pageSize;
     var pageItems = filtered.slice(startIdx, startIdx + localState.pageSize);
 
-    // 刷新动效中或用户正在按下交互锁定窗口内，延迟整表重绘防止吞掉 click 与引发频闪
+    // 刷新动效中或用户正在按下交互锁定窗口内，延迟自动轮询的整表重绘防止吞掉 click 与引发频闪；
+    // 但用户主动触发的筛选/翻页/卡片切换（opts.forceRows === true）绝不得被后台刷新动效锁死。
+    if (opts.forceRows && localState.refreshMotions.size > 0) {
+      localState.refreshMotions.forEach(function (m) {
+        cancelMotionTimers(m);
+      });
+      localState.refreshMotions.clear();
+    }
     var hasActiveMotion = localState.refreshMotions.size > 0;
     var isPointerLocked = Date.now() < localState.pointerLockUntil && !opts.forceRows && !opts.forceRowEmail;
     if (isPointerLocked) {
       localState.deferredData = data;
     }
 
+    var tokenCalIndex = buildAccountsTokenCalibrationIndex(accounts, data);
     var listHeader = byId(root, 'ag-ac-list-header');
     if (listHeader) listHeader.style.display = localState.viewMode === 'cards' ? 'none' : '';
 
@@ -98776,6 +99138,8 @@ svg[hidden] {
       hideEmail: hideEmail,
       busy: busy,
       page: localState.page,
+      planFilter: localState.planFilter,
+      searchQuery: localState.searchQuery,
       sortByHighQuota: localState.sortByHighQuota,
       directQueryOn: directQueryOn,
       switchingEmail: localState.switchingEmail,
@@ -98786,7 +99150,7 @@ svg[hidden] {
       refreshing: Array.from(localState.refreshingEmails).sort(),
       lang: labels.colActions + '|' + labels.activeUse,
       items: pageItems.map(function (acc) {
-        var bars = buildAccountQuotaBarsSpec(acc, labels, { directQueryEnabled: directQueryOn, nowMs: data.nowMs });
+        var bars = buildAccountQuotaBarsSpec(acc, labels, { directQueryEnabled: directQueryOn, nowMs: data.nowMs, calIndex: tokenCalIndex, lang: data.lang || 'zh-CN' });
         return [
           acc.accountId || acc.accountScopeKey || acc.email,
           acc.email,
@@ -98804,12 +99168,12 @@ svg[hidden] {
           acc.lastQuotaUpdatedAtMs || 0,
           acc.lastQuotaError || '',
           (acc.capabilities || []).join(','),
-          bars.map(function (b) { return b.barKey + ':' + (b.assumedReset ? 'reset' : (b.hasVal ? b.pct : 'u')) + ':' + b.countdownText; }).join('|')
+          bars.map(function (b) { return b.barKey + ':' + (b.assumedReset ? 'reset' : (b.hasVal ? b.pct : 'u')) + ':' + b.countdownText + ':' + (b.tokenEst ? (b.tokenEst.text + '|' + b.tokenEst.tag) : ''); }).join('|')
         ];
       })
     });
 
-    var skipRowsRebuild = (hasActiveMotion && !opts.forceRowEmail)
+    var skipRowsRebuild = (hasActiveMotion && !opts.forceRows && !opts.forceRowEmail)
       || isPointerLocked
       || (!opts.forceRows && !opts.forceRowEmail && rowsSig === localState.lastRowsSig);
 
@@ -98933,7 +99297,7 @@ svg[hidden] {
             // ===== 中区：2 列紧凑多池配额条 =====
             var poolsCell = doc.createElement('div');
             poolsCell.className = 'ag-ac-pools-cell';
-            var bars = buildAccountQuotaBarsSpec(acc, labels, { directQueryEnabled: directQueryOn, nowMs: data.nowMs });
+            var bars = buildAccountQuotaBarsSpec(acc, labels, { directQueryEnabled: directQueryOn, nowMs: data.nowMs, calIndex: tokenCalIndex, lang: data.lang || 'zh-CN' });
 
             if (acc.suspended) {
               var susBanner = doc.createElement('div');
@@ -98964,7 +99328,13 @@ svg[hidden] {
                 capEl.setAttribute('data-bar-tone', bSpec.tone);
                 if (bSpec.isIncomplete) capEl.setAttribute('data-incomplete', 'true');
                 if (bSpec.assumedReset) capEl.setAttribute('data-assumed-reset', 'true');
-                capEl.title = bSpec.label + ' · ' + (bSpec.assumedReset ? (bSpec.displayText || labels.backupAssumedReset || '≈ 已重置') : (bSpec.hasVal ? (bSpec.pct + '%') : labels.quotaUnknown)) + (bSpec.countdownText ? (' · ' + bSpec.countdownText) : '');
+                capEl.title = bSpec.label
+                  + ' · ' + (bSpec.assumedReset ? (bSpec.displayText || labels.backupAssumedReset || '≈ 已重置') : (bSpec.hasVal ? (bSpec.pct + '%') : labels.quotaUnknown))
+                  + (bSpec.countdownText ? (' · ' + bSpec.countdownText) : '')
+                  + (bSpec.tokenEst && bSpec.tokenEst.tooltip ? ('\n' + bSpec.tokenEst.tooltip) : '');
+
+                var topRow = doc.createElement('div');
+                topRow.className = 'ag-ac-pool-top';
 
                 var pLeft = doc.createElement('span');
                 pLeft.className = 'ag-ac-pool-left';
@@ -98975,7 +99345,7 @@ svg[hidden] {
                 pName.className = 'ag-ac-pool-name';
                 pName.textContent = bSpec.label;
                 pLeft.appendChild(pName);
-                capEl.appendChild(pLeft);
+                topRow.appendChild(pLeft);
 
                 var pReset = doc.createElement('span');
                 pReset.className = 'ag-ac-pool-reset' + (bSpec.isSoon ? ' is-soon' : '');
@@ -98987,7 +99357,7 @@ svg[hidden] {
                 } else {
                   pReset.textContent = '—';
                 }
-                capEl.appendChild(pReset);
+                topRow.appendChild(pReset);
 
                 var initPct = lockZero ? 0 : (bSpec.hasVal ? bSpec.pct : 0);
                 var pPct = doc.createElement('span');
@@ -98996,7 +99366,8 @@ svg[hidden] {
                 pPct.textContent = bSpec.assumedReset
                   ? (bSpec.displayText || labels.backupAssumedReset || '≈ 已重置')
                   : (bSpec.hasVal ? (initPct + '%') : labels.quotaUnknown);
-                capEl.appendChild(pPct);
+                topRow.appendChild(pPct);
+                capEl.appendChild(topRow);
 
                 var track = doc.createElement('div');
                 track.className = 'ag-ac-pool-track';
@@ -99006,6 +99377,32 @@ svg[hidden] {
                 fill.style.width = bSpec.hasVal ? (initPct + '%') : '0%';
                 track.appendChild(fill);
                 capEl.appendChild(track);
+
+                if (bSpec.tokenEst) {
+                  var estRow = doc.createElement('div');
+                  estRow.className = 'ag-ac-pool-est'
+                    + (bSpec.tokenEst.isMuted ? ' is-muted' : '')
+                    + (bSpec.tokenEst.isTierRef ? ' is-tier-ref' : '');
+                  estRow.setAttribute('data-ac-token-est', bSpec.tokenEst.source || 'unknown');
+                  if (bSpec.tokenEst.estRemainingTokens != null) {
+                    estRow.setAttribute('data-est-remaining-tokens', String(bSpec.tokenEst.estRemainingTokens));
+                  }
+                  if (bSpec.tokenEst.estTotalTokens != null) {
+                    estRow.setAttribute('data-est-total-tokens', String(bSpec.tokenEst.estTotalTokens));
+                  }
+                  if (bSpec.tokenEst.tooltip) estRow.title = bSpec.tokenEst.tooltip;
+                  var estValSpan = doc.createElement('span');
+                  estValSpan.className = 'ag-ac-pool-est-val';
+                  estValSpan.textContent = bSpec.tokenEst.text;
+                  estRow.appendChild(estValSpan);
+                  if (bSpec.tokenEst.tag) {
+                    var estTagSpan = doc.createElement('span');
+                    estTagSpan.className = 'ag-ac-pool-est-tag';
+                    estTagSpan.textContent = bSpec.tokenEst.tag;
+                    estRow.appendChild(estTagSpan);
+                  }
+                  capEl.appendChild(estRow);
+                }
 
                 poolsCell.appendChild(capEl);
               }
@@ -101414,7 +101811,9 @@ svg[hidden] {
     renderComposerGlowPage,
     beginAccountQuotaRefreshMotion,
     completeAccountQuotaRefreshMotion,
+    abortAllAccountQuotaRefreshMotions,
     buildAccountQuotaBarsSpec,
+    buildAccountsTokenCalibrationIndex,
     formatHumanPoolTitle,
     SETTINGS_SUBPAGES,
     resolveSubpageForSection,
@@ -101439,7 +101838,9 @@ if (typeof module !== 'undefined' && module.exports) {
     renderComposerGlowPage,
     beginAccountQuotaRefreshMotion,
     completeAccountQuotaRefreshMotion,
+    abortAllAccountQuotaRefreshMotions,
     buildAccountQuotaBarsSpec,
+    buildAccountsTokenCalibrationIndex,
     formatHumanPoolTitle,
     SETTINGS_SUBPAGES,
     resolveSubpageForSection,
@@ -101842,7 +102243,11 @@ function createHostSettingsController(deps = {}) {
       refreshAllState.waitResolve = null;
       try { r(); } catch { }
     }
-    syncAccountsTopPillButtons(accountsPageShadow || accountsPageEl, typeof getAccountsPageSnapshot === 'function' ? getAccountsPageSnapshot() : null);
+    const acRoot = accountsPageShadow || accountsPageEl;
+    if (acRoot && typeof abortAllAccountQuotaRefreshMotions === 'function') {
+      try { abortAllAccountQuotaRefreshMotions(acRoot); } catch { }
+    }
+    syncAccountsTopPillButtons(acRoot, typeof getAccountsPageSnapshot === 'function' ? getAccountsPageSnapshot() : null);
     return true;
   }
 
@@ -102020,7 +102425,10 @@ function createHostSettingsController(deps = {}) {
           continue;
         }
 
-        if (acRoot && typeof beginAccountQuotaRefreshMotion === 'function') {
+        const willUseMainAction = !(typeof refreshSingleAccountForAll === 'function')
+          && !(typeof window !== 'undefined' && typeof window?.contextMeterAPI?.accountsAction === 'function')
+          && typeof onAccountsPageAction === 'function';
+        if (!willUseMainAction && acRoot && typeof beginAccountQuotaRefreshMotion === 'function') {
           try { beginAccountQuotaRefreshMotion(acRoot, acc.email); } catch { }
         }
 
@@ -105227,6 +105635,11 @@ function createHostSettingsController(deps = {}) {
       const root = accountsPageShadow || accountsPageEl || null;
       if (!root || typeof completeAccountQuotaRefreshMotion !== 'function') return false;
       return completeAccountQuotaRefreshMotion(root, email, payload);
+    },
+    abortAllAccountsRefreshMotions: () => {
+      const root = accountsPageShadow || accountsPageEl || null;
+      if (!root || typeof abortAllAccountQuotaRefreshMotions !== 'function') return 0;
+      return abortAllAccountQuotaRefreshMotions(root);
     },
     getAccountsMotionStateForTest: (email) => {
       const root = accountsPageShadow || accountsPageEl || null;
@@ -115340,24 +115753,34 @@ html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] {
   backdrop-filter: blur(12px) saturate(1.18);
   -webkit-backdrop-filter: blur(12px) saturate(1.18);
 }
-/* 思考期间除了输入框外全部界面元素透明毛玻璃化；深色输入框保持原生实体质感，浅色输入框整体轻微毛玻璃轻透（不改边框） */
+/* 思考期间除了输入框外全部界面元素透明毛玻璃化；深色输入框保持原生实体质感，浅色仅对真正圆角输入框卡片轻透毛玻璃，严禁对外层直角包装盒刷底色 */
+html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer-outer"],
+html.ag-dynbg-active.ag-dynbg-light .surface-composer:has(#composer-status-bar),
+html.ag-dynbg-active.ag-dynbg-light .surface-composer:has(.ag-csb-pane-clone),
+html.ag-dynbg-active.ag-dynbg-light [data-testid="composer"]:has(#composer-status-bar),
+html.ag-dynbg-active.ag-dynbg-light [data-testid="composer"]:has(.ag-csb-pane-clone),
+html.ag-dynbg-active.ag-dynbg-light [data-testid="agent-input-box"]:has(#composer-status-bar),
+html.ag-dynbg-active.ag-dynbg-light [data-testid="agent-input-box"]:has(.ag-csb-pane-clone),
+html.ag-dynbg-active.ag-dynbg-light #antigravity\\.agentSidePanelInputBox:has(#composer-status-bar),
+html.ag-dynbg-active.ag-dynbg-light #antigravity\\.agentSidePanelInputBox:has(.ag-csb-pane-clone) {
+  background-color: transparent !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
 html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"],
-html.ag-dynbg-active.ag-dynbg-light .surface-composer,
-html.ag-dynbg-active.ag-dynbg-light .surface-composer-card,
-html.ag-dynbg-active.ag-dynbg-light [data-testid="composer"],
-html.ag-dynbg-active.ag-dynbg-light [data-testid="agent-input-box"],
-html.ag-dynbg-active.ag-dynbg-light #antigravity\\.agentSidePanelInputBox {
+html.ag-dynbg-active.ag-dynbg-light .surface-composer-card:not([data-ag-dynbg-chrome="composer-outer"]):not(:has(#composer-status-bar)):not(:has(.ag-csb-pane-clone)),
+html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome="composer-outer"]):not(:has(#composer-status-bar)):not(:has(.ag-csb-pane-clone)):not(:has([data-ag-dynbg-chrome="composer"])) {
   background-color: rgba(255, 255, 255, 0.78) !important;
   backdrop-filter: blur(8px) saturate(1.12) !important;
   -webkit-backdrop-filter: blur(8px) saturate(1.12) !important;
 }
 html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"] > div[class*="bg-"],
 html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"] > form,
-html.ag-dynbg-active.ag-dynbg-light .surface-composer > div[class*="bg-"],
-html.ag-dynbg-active.ag-dynbg-light .surface-composer > form,
-html.ag-dynbg-active.ag-dynbg-light .surface-composer-card > div[class*="bg-"],
-html.ag-dynbg-active.ag-dynbg-light [data-testid="composer"] > div[class*="bg-"],
-html.ag-dynbg-active.ag-dynbg-light [data-testid="agent-input-box"] > div[class*="bg-"] {
+html.ag-dynbg-active.ag-dynbg-light .surface-composer-card:not([data-ag-dynbg-chrome="composer-outer"]) > div[class*="bg-"],
+html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome="composer-outer"]):not(:has(#composer-status-bar)):not(:has(.ag-csb-pane-clone)):not(:has([data-ag-dynbg-chrome="composer"])) > div[class*="bg-"],
+html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome="composer-outer"]):not(:has(#composer-status-bar)):not(:has(.ag-csb-pane-clone)):not(:has([data-ag-dynbg-chrome="composer"])) > form {
   background-color: transparent !important;
 }
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] {
@@ -115463,14 +115886,11 @@ html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-side
 }
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:has(:focus-visible)) .agy-row-actions,
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:has(:focus-visible)) .agy-row-actions {
+  opacity: 0 !important;
+  pointer-events: none !important;
   padding-left: 0 !important;
 }
-/* 思考毛玻璃期已置顶行时间标签左移避让图钉、悬停时平滑让位给图钉/归档/更多三图标，彻底告别黑块遮罩与重叠 */
-html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:has(:focus-visible)) [data-ag-row-time="true"],
-html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:has(:focus-visible)) [data-ag-row-time="true"] {
-  margin-right: 26px !important;
-  transition: margin-right 140ms ease, opacity 120ms ease;
-}
+/* 思考毛玻璃期已置顶行非悬停态不常显图钉、时间标签自然对齐；悬停或聚焦时再隐藏时间标签让位给图钉/归档/更多动作区 */
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover [data-ag-row-time="true"],
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:has(:focus-visible) [data-ag-row-time="true"],
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"]:hover [data-ag-row-time="true"],
@@ -115784,7 +116204,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     const stageRect = safeRect(stageEl);
 
     for (const svg of svgs) {
-      if (!svg || svg.closest?.('[data-ag-dynbg-color-logo="true"], button, form, .surface-composer, [data-testid="composer"], #ag-context-meter, #ag-composer-status-bar, [role="navigation"], header, [role="dialog"]')) {
+      if (!svg || svg.closest?.('[data-ag-dynbg-color-logo="true"], button, form, .surface-composer, [data-testid="composer"], #ag-context-meter, #composer-status-bar, .ag-csb-pane-clone, #ag-composer-status-bar, [role="navigation"], header, [role="dialog"]')) {
         continue;
       }
       const r = safeRect(svg);
@@ -116477,8 +116897,12 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
                 continue;
               }
               const isLargeSurface = r.width >= sRect.width * 0.72 && r.height >= sRect.height * 0.45;
-              const isComposerOuterWrap = r.width >= sRect.width * 0.72 && r.height >= 40 && r.height <= 260
-                && Boolean(d.querySelector?.('#antigravity\\.agentSidePanelInputBox, .surface-composer, [data-testid="agent-input-box"], #ag-composer-status-bar'));
+              const compRad = parseFloat(String(cs?.borderTopLeftRadius || cs?.borderRadius || '0'));
+              const isSquareOuterBox = !(Number.isFinite(compRad) && compRad >= 6);
+              const isComposerOuterWrap = isSquareOuterBox
+                && r.width >= sRect.width * 0.35 && r.height >= 40 && r.height <= 300
+                && Boolean(d.querySelector?.('#antigravity\\.agentSidePanelInputBox, .surface-composer, [data-testid="agent-input-box"], [data-testid="composer"], #composer-status-bar, .ag-csb-pane-clone, #ag-composer-status-bar'))
+                && !d.matches?.('.surface-composer-card');
               const alreadyMarkedSurface = d.getAttribute?.('data-ag-dynbg-surface') === 'true';
               if ((isLargeSurface || isComposerOuterWrap) && (alreadyMarkedSurface || (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') || (bgImg && bgImg !== 'none'))) {
                 nextSurfaces.add(d);
@@ -116582,11 +117006,76 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             nextChromes.set(tb, 'topbar');
           }
 
-          // 4) 输入区容器（浅色模式轻微毛玻璃轻透，深色模式保持原生实体质感）
+          // 4) 全窗口模式顶栏与侧栏收尾（输入区卡片识别提升至全动态背景激活态，确保浅色迎新页也精准隔离外层直角壳）
+        } catch { }
+      }
+
+      // 4b) 精确识别真实圆角输入卡片与其无圆角外层包装盒（防止浅色动态背景给含状态条的外层直角容器刷半透明白方框）
+      if (typeof doc.querySelectorAll === 'function') {
+        try {
+          const getRadiusPx = (el) => {
+            if (!el || typeof win?.getComputedStyle !== 'function') return NaN;
+            try {
+              const cs = win.getComputedStyle(el);
+              if (!cs) return NaN;
+              const raw = String(cs.borderTopLeftRadius || cs.borderRadius || '').trim();
+              if (!raw) return NaN;
+              const v = parseFloat(raw);
+              return Number.isFinite(v) ? v : NaN;
+            } catch {
+              return NaN;
+            }
+          };
+          const containsStatusBar = (el) => Boolean(el?.querySelector?.('#composer-status-bar, .ag-csb-pane-clone'));
+          const findInnerRoundedCard = (rootComp) => {
+            if (!rootComp || typeof rootComp.querySelectorAll !== 'function') return null;
+            const candidates = Array.from(rootComp.querySelectorAll('.surface-composer-card, form, div') || []);
+            for (const ch of candidates) {
+              if (!ch || ch === rootComp || containsStatusBar(ch)) continue;
+              if (ch.closest?.('#composer-status-bar, .ag-csb-pane-clone, #ag-context-meter')) continue;
+              const hasEditor = Boolean(ch.querySelector?.('[contenteditable="true"], textarea, [data-lexical-editor="true"]'));
+              if (!hasEditor) continue;
+              const rad = getRadiusPx(ch);
+              if (ch.classList?.contains?.('surface-composer-card') || (Number.isFinite(rad) && rad >= 6)) {
+                return ch;
+              }
+            }
+            return null;
+          };
           const composers = doc.querySelectorAll('.surface-composer, .surface-composer-card, [data-testid="composer"], [data-testid="agent-input-box"], #antigravity\\.agentSidePanelInputBox');
           for (const comp of composers) {
             if (!comp || comp.closest?.('#ag-context-meter, [role="dialog"], .settings-modal-container')) continue;
-            nextChromes.set(comp, 'composer');
+            const rad = getRadiusPx(comp);
+            const hasStatusBarInside = containsStatusBar(comp);
+            const innerCard = (hasStatusBarInside || (Number.isFinite(rad) && rad < 4))
+              ? findInnerRoundedCard(comp)
+              : null;
+            if (hasStatusBarInside || innerCard) {
+              nextChromes.set(comp, 'composer-outer');
+              nextSurfaces.add(comp);
+              if (innerCard) nextChromes.set(innerCard, 'composer');
+            } else if (!Number.isFinite(rad) || rad >= 4) {
+              nextChromes.set(comp, 'composer');
+            } else {
+              // 明确无圆角且无内层圆角卡片时，宁可保持外层透明也不在输入框背后生成直角方框
+              nextChromes.set(comp, 'composer-outer');
+              nextSurfaces.add(comp);
+            }
+            // 顺手检查包含输入框 + #composer-status-bar 的紧邻无圆角父级包装壳，确保浅色背景下透明无方形底板
+            let wrap = comp.parentElement;
+            let wrapHops = 0;
+            while (wrap && wrapHops < 3 && wrap !== doc.body && wrap !== doc.documentElement && wrap !== stageEl) {
+              if (wrap.querySelector?.('[data-turn-index], [data-bubble-side], [data-testid="user-message"], [data-testid="assistant-message"]')) break;
+              const wr = safeRect(wrap);
+              const wRad = getRadiusPx(wrap);
+              const wSquare = !Number.isFinite(wRad) || wRad < 6;
+              if (wSquare && (!wr || wr.height <= 320) && containsStatusBar(wrap)) {
+                nextSurfaces.add(wrap);
+                if (!nextChromes.has(wrap)) nextChromes.set(wrap, 'composer-outer');
+              }
+              wrap = wrap.parentElement;
+              wrapHops += 1;
+            }
           }
         } catch { }
       }
@@ -120287,6 +120776,61 @@ function createSidebarAccountController(deps = {}) {
   height: 22px;
 }
 
+.sa-avatar-ring {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  padding: 0;
+  flex-shrink: 0;
+  transition: box-shadow 180ms ease, transform 160ms ease;
+}
+.sa-avatar-ring.is-paid-ring {
+  padding: 2px;
+  background: conic-gradient(
+    from 20deg,
+    #9f8cff 0deg,
+    #669df6 52deg,
+    #2b7fff 128deg,
+    #3b82f6 218deg,
+    #60a5fa 285deg,
+    #b89aff 332deg,
+    #9f8cff 360deg
+  );
+  box-shadow: 0 0 10px rgba(66, 133, 244, 0.30), 0 1px 4px rgba(0, 0, 0, 0.22);
+}
+:host([data-theme="light"]) .sa-avatar-ring.is-paid-ring,
+:host([data-panel-tone="light"]) .sa-avatar-ring.is-paid-ring {
+  background: conic-gradient(
+    from 20deg,
+    #8b5cf6 0deg,
+    #4f86f7 52deg,
+    #2563eb 128deg,
+    #3b82f6 218deg,
+    #6366f1 285deg,
+    #a855f7 332deg,
+    #8b5cf6 360deg
+  );
+  box-shadow: 0 0 9px rgba(37, 99, 235, 0.24), 0 1px 4px rgba(15, 23, 42, 0.12);
+}
+.sa-avatar-ring-gap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  padding: 0;
+}
+.sa-avatar-ring.is-paid-ring .sa-avatar-ring-gap {
+  padding: 1.5px;
+  background: var(--sa-ring-border);
+}
+:host([data-compact="true"]) .sa-avatar-ring.is-paid-ring {
+  padding: 1.5px;
+}
+:host([data-compact="true"]) .sa-avatar-ring.is-paid-ring .sa-avatar-ring-gap {
+  padding: 1px;
+}
 .sa-avatar {
   width: 28px;
   height: 28px;
@@ -120301,6 +120845,17 @@ function createSidebarAccountController(deps = {}) {
   color: #ffffff;
   user-select: none;
   transition: box-shadow 160ms ease, transform 160ms ease;
+}
+.sa-avatar-ring.is-paid-ring .sa-avatar.is-profile-link:hover {
+  box-shadow: none;
+}
+.sa-avatar-btn:hover .sa-avatar-ring.is-paid-ring {
+  transform: scale(1.04);
+  box-shadow: 0 0 13px rgba(66, 133, 244, 0.42), 0 2px 6px rgba(0, 0, 0, 0.24);
+}
+:host([data-theme="light"]) .sa-avatar-btn:hover .sa-avatar-ring.is-paid-ring,
+:host([data-panel-tone="light"]) .sa-avatar-btn:hover .sa-avatar-ring.is-paid-ring {
+  box-shadow: 0 0 12px rgba(37, 99, 235, 0.34), 0 2px 6px rgba(15, 23, 42, 0.14);
 }
 .sa-avatar.is-profile-link {
   cursor: pointer;
@@ -120329,6 +120884,7 @@ function createSidebarAccountController(deps = {}) {
   border-radius: 999px;
   background: var(--sa-ok);
   border: 2px solid var(--sa-ring-border);
+  z-index: 2;
 }
 .sa-status-dot[data-tone="danger"] { background: var(--sa-danger); }
 .sa-status-dot[data-tone="warn"] { background: var(--sa-warn); }
@@ -121102,8 +121658,12 @@ ${sharedTierBadgeCss}
 <div id="ag-sa-anchor" class="sa-anchor">
   <div class="sa-row">
   <button id="ag-sa-avatar-btn" class="sa-avatar-btn is-profile-link" type="button" data-om-profile-entry="sidebar-avatar">
-    <span id="ag-sa-avatar" class="sa-avatar is-profile-link" aria-hidden="true">
-      <span id="ag-sa-avatar-text">?</span>
+    <span id="ag-sa-avatar-ring" class="sa-avatar-ring" data-paid-ring="false" aria-hidden="true">
+      <span class="sa-avatar-ring-gap">
+        <span id="ag-sa-avatar" class="sa-avatar is-profile-link" aria-hidden="true">
+          <span id="ag-sa-avatar-text">?</span>
+        </span>
+      </span>
       <span id="ag-sa-status-dot" class="sa-status-dot" data-tone="muted"></span>
     </span>
   </button>
@@ -121945,7 +122505,7 @@ ${sharedTierBadgeCss}
       hasFeedbackAction: Boolean(lastActionFeedbackAction),
       lang: t('sidebarAccount.quickSwitch'),
       uiLang: lastLang,
-      planBadge: [planInfo.text, planInfo.visualTier, planInfo.specKey, matPrefs.platinumPreset, matPrefs.goldPreset],
+      planBadge: [planInfo.text, planInfo.visualTier, planInfo.specKey, Boolean(planInfo.isPaid), matPrefs.platinumPreset, matPrefs.goldPreset],
       dualQuota: [
         dualQuota.hasAny,
         dualQuota.pct5h,
@@ -121964,6 +122524,7 @@ ${sharedTierBadgeCss}
     lastRenderSig = sig;
 
     const trig = shadowRoot.getElementById('ag-sa-trigger');
+    const avatarRingEl = shadowRoot.getElementById('ag-sa-avatar-ring');
     const avatarEl = shadowRoot.getElementById('ag-sa-avatar');
     const avatarTxt = shadowRoot.getElementById('ag-sa-avatar-text');
     const statusDot = shadowRoot.getElementById('ag-sa-status-dot');
@@ -121982,7 +122543,15 @@ ${sharedTierBadgeCss}
     lastPlanInfo = planInfo;
 
     renderAvatarNode(avatarEl, avatarTxt, activeAcc);
+    const showPaidAvatarRing = Boolean(activeAcc && planInfo && planInfo.isPaid);
+    if (avatarRingEl) {
+      avatarRingEl.classList?.toggle?.('is-paid-ring', showPaidAvatarRing);
+      avatarRingEl.setAttribute('data-paid-ring', showPaidAvatarRing ? 'true' : 'false');
+    }
     const avatarBtnEl = shadowRoot.getElementById('ag-sa-avatar-btn');
+    if (avatarBtnEl) {
+      avatarBtnEl.setAttribute('data-paid-ring', showPaidAvatarRing ? 'true' : 'false');
+    }
     if (avatarEl) {
       avatarEl.classList?.toggle?.('is-profile-link', !compactMode);
       avatarEl.setAttribute('aria-hidden', 'true');
@@ -123027,11 +123596,15 @@ if (typeof module !== 'undefined' && module.exports) {
         outline: 1.5px solid var(--ring, currentColor);
         outline-offset: -1.5px;
       }
-      /* 已置顶会话：非悬停且无键盘焦点时仅常显填充图钉，归档与更多按钮无宽度占位，标题零跳动 */
-      ${ROW_SELECTOR}[data-pinned="true"] .agy-row-actions {
+      /* 已置顶会话（仿 Codex 简洁样式）：非悬停且无键盘焦点时不常显图钉，保持列表清爽；悬停或聚焦时展示填充图钉以便点击取消置顶 */
+      ${ROW_SELECTOR}[data-pinned="true"]:not(:hover):not(:focus-within) .agy-row-actions {
+        opacity: 0 !important;
+        pointer-events: none !important;
+      }
+      ${ROW_SELECTOR}[data-pinned="true"]:hover .agy-row-actions,
+      ${ROW_SELECTOR}[data-pinned="true"]:focus-within .agy-row-actions {
         opacity: 1 !important;
-        padding-left: 16px;
-        background: linear-gradient(to right, transparent 0%, var(--row-bg, var(--sidebar, transparent)) 36%) !important;
+        pointer-events: auto !important;
       }
       /* 思考/极光沉浸毛玻璃期间透明化行动作区底色，避免出现实心黑灰贴片 */
       html.ag-dynbg-active.ag-dynbg-thinking ${ROW_SELECTOR} .agy-row-actions,
@@ -123042,26 +123615,6 @@ if (typeof module !== 'undefined' && module.exports) {
         background-color: transparent !important;
         background-image: none !important;
         padding-left: 0 !important;
-      }
-      ${ROW_SELECTOR}[data-pinned="true"]:not(:hover):not(:focus-within) .agy-row-actions > :not([${QUICK_PIN_ATTR}="true"]) {
-        width: 0 !important;
-        min-width: 0 !important;
-        max-width: 0 !important;
-        padding: 0 !important;
-        margin: 0 !important;
-        opacity: 0 !important;
-        overflow: hidden !important;
-        pointer-events: none !important;
-      }
-      ${ROW_SELECTOR}[data-pinned="true"]:not(:hover):not(:focus-within) .agy-row-actions {
-        gap: 0 !important;
-      }
-      ${ROW_SELECTOR}[data-pinned="true"]:not(:hover):not(:focus-within) .agy-shortcut-keycap {
-        opacity: 0 !important;
-        pointer-events: none !important;
-      }
-      ${ROW_SELECTOR}[data-pinned="true"] button[${QUICK_PIN_ATTR}="true"] {
-        opacity: 0.92;
       }
       ${ROW_SELECTOR}[data-pinned="true"]:hover button[${QUICK_PIN_ATTR}="true"],
       ${ROW_SELECTOR}[data-pinned="true"]:focus-within button[${QUICK_PIN_ATTR}="true"] {
@@ -128081,6 +128634,68 @@ if (typeof module !== 'undefined' && module.exports) {
     const toolsAvail = Boolean(accountsUiState.toolsPreview?.available && Number(accountsUiState.toolsPreview?.count || 0) > 0);
     const toolsCount = toolsAvail ? Number(accountsUiState.toolsPreview.count || 0) : 0;
 
+    // 采集每个已登记账号的本地历史校准缓存 + 当前活跃账号实时 tokenEstimate，供账号与额度页在每个进度条下方倒推剩余 Token
+    const accountCalibrations = {};
+    const readAccountCalForScope = (scopeKey) => {
+      const clean = String(scopeKey || '').trim();
+      if (!clean) return null;
+      if (clean === quotaCalibrationScope && quotaCalibrationMap && typeof quotaCalibrationMap === 'object' && Object.keys(quotaCalibrationMap).length > 0) {
+        return quotaCalibrationMap;
+      }
+      try {
+        if (typeof localStorage !== 'undefined') {
+          const raw = localStorage.getItem(`${QUOTA_CAL_STORAGE_PREFIX}${clean}`);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) return parsed;
+          }
+        }
+      } catch { }
+      return null;
+    };
+    const livePoolsByKey = new Map();
+    if (quotaState?.view && Array.isArray(quotaState.view.pools)) {
+      for (const lp of quotaState.view.pools) {
+        if (lp && lp.poolKey) livePoolsByKey.set(lp.poolKey, lp);
+      }
+    }
+    const enrichedAccts = accts.map(a => {
+      if (!a) return a;
+      const scKey = String(a.accountScopeKey || a.email || '').trim().toLowerCase();
+      if (scKey) {
+        const calObj = readAccountCalForScope(a.accountScopeKey || scKey) || readAccountCalForScope(scKey);
+        if (calObj) accountCalibrations[scKey] = calObj;
+      }
+      if (!a.isActive || !a.quotaSnapshot || !Array.isArray(a.quotaSnapshot.pools) || livePoolsByKey.size === 0) {
+        return a;
+      }
+      let patchedAny = false;
+      const nextPools = a.quotaSnapshot.pools.map(pl => {
+        if (!pl || !pl.poolKey || !Array.isArray(pl.buckets)) return pl;
+        const livePl = livePoolsByKey.get(pl.poolKey);
+        if (!livePl || !Array.isArray(livePl.buckets)) return pl;
+        let pChanged = false;
+        const nextBuckets = pl.buckets.map(bk => {
+          if (!bk || bk.tokenEstimate) return bk;
+          const liveBk = livePl.buckets.find(lb => lb && (
+            (bk.bucketId && lb.bucketId === bk.bucketId)
+            || (bk.windowKey && lb.windowKey === bk.windowKey)
+          ));
+          if (liveBk?.tokenEstimate) {
+            pChanged = true;
+            return { ...bk, tokenEstimate: liveBk.tokenEstimate };
+          }
+          return bk;
+        });
+        if (!pChanged) return pl;
+        patchedAny = true;
+        return { ...pl, buckets: nextBuckets };
+      });
+      if (!patchedAny) return a;
+      return { ...a, quotaSnapshot: { ...a.quotaSnapshot, pools: nextPools } };
+    });
+    const enrichedActiveAcc = enrichedAccts.find(a => a && a.isActive) || activeAcc;
+
     return {
       lang: currentPanelLanguage || 'zh-CN',
       nowMs: Date.now(),
@@ -128088,8 +128703,8 @@ if (typeof module !== 'undefined' && module.exports) {
       autoQuotaRefreshIntervalMin: Number(autoQuotaRefreshIntervalMin) || 15,
       perTurnQuotaStatsEnabled: Boolean(perTurnQuotaStatsEnabled),
       directBackupAccountQuotaQueryEnabled: Boolean(directBackupAccountQuotaQueryEnabled),
-      accounts: accts,
-      activeAccount: activeAcc,
+      accounts: enrichedAccts,
+      activeAccount: enrichedActiveAcc,
       planStatus: ANTIGRAVITY_TOKEN_DATA?.planStatus || null,
       planUiPrefs: planPageRedesignCtrl?.getPrefs?.() || ANTIGRAVITY_TOKEN_DATA?.planStatus?.planUiPrefs || null,
       busy: Boolean(accountsUiState.busy),
@@ -128099,6 +128714,8 @@ if (typeof module !== 'undefined' && module.exports) {
       feedbackText: accountsUiState.feedback || '',
       feedbackTone: accountsUiState.feedbackTone || 'idle',
       quotaIntervals: intervals,
+      rawQuotaIntervals: Array.isArray(ov.quotaIntervals) ? ov.quotaIntervals : [],
+      accountCalibrations,
       rules: {
         autoSwitchEnabled: Boolean(asCfg.enabled),
         needAutoQuotaText: t('accounts.needAutoQuotaEnabled'),
@@ -128748,7 +129365,7 @@ if (typeof module !== 'undefined' && module.exports) {
         } else if (actionName === 'addAccount') {
           void triggerOAuthAddAccount({ source: 'accountsPage' });
         } else if (actionName === 'refreshAccount' && payload?.email) {
-          void refreshAccountQuotaWithMotion(payload.email, {
+          return refreshAccountQuotaWithMotion(payload.email, {
             isActive: Boolean(payload.isActive),
             hasRefreshToken: payload.hasRefreshToken
           });
@@ -194730,7 +195347,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: '1d833895686689fa',
+    buildId: '57c941dd7835e33a',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

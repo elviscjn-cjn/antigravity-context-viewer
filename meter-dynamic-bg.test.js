@@ -1515,7 +1515,9 @@ test('思考期除输入框外全元素透明毛玻璃化（深浅模式、6 个
   assert.doesNotMatch(styleText, /\[data-testid="conversation-row-sidebar"\]:hover\s*>\s*:not\(\.agy-row-actions\)/, '严禁对整行子容器加 mask-image 误遮挡 .agy-row-actions 内的图钉归档更多三图标');
   assert.match(styleText, /\[data-testid="conversation-row-sidebar"\]:hover\s+\.agy-row-actions[\s\S]*?opacity:\s*1\s*!important[\s\S]*?pointer-events:\s*auto\s*!important/, '思考期悬停会话行必须保持图钉归档更多三图标可见且可点击');
   assert.match(styleText, /\[data-testid="conversation-row-sidebar"\]:hover\s+span\.truncate[\s\S]*?padding-right:\s*76px\s*!important/, '思考期悬停会话行仅由标题叶子节点右侧留白避让动作图标');
-  assert.match(styleText, /\[data-ag-row-time="true"\][\s\S]*?margin-right:\s*26px\s*!important/, '思考期已置顶行时间标签应左移避让图钉，不靠黑块遮罩');
+  assert.match(styleText, /\[data-pinned="true"\]:not\(:hover\):not\(:has\(:focus-visible\)\)\s+\.agy-row-actions[\s\S]*?opacity:\s*0\s*!important/, '已置顶行非悬停态应隐藏动作区与图钉（仿 Codex 简洁样式）');
+  assert.doesNotMatch(styleText, /\[data-ag-row-time="true"\][\s\S]*?margin-right:\s*26px\s*!important/, '已置顶行非悬停无常驻图钉后不应强行左移时间标签');
+  assert.match(styleText, /html\.ag-dynbg-active\.ag-dynbg-light\s+\[data-ag-dynbg-chrome="composer-outer"\][\s\S]*?background-color:\s*transparent\s*!important/, '浅色模式外层无圆角输入容器必须强制透明，禁止露出直角方形底块');
 
   // 切换到 answering（回答持续极光期）时仍必须保持 ag-dynbg-thinking 透明毛玻璃，不提前退回黑块
   ctrl.setStateForTest('answering');

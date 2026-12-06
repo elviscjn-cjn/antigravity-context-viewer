@@ -856,6 +856,61 @@ function createSidebarAccountController(deps = {}) {
   height: 22px;
 }
 
+.sa-avatar-ring {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  padding: 0;
+  flex-shrink: 0;
+  transition: box-shadow 180ms ease, transform 160ms ease;
+}
+.sa-avatar-ring.is-paid-ring {
+  padding: 2px;
+  background: conic-gradient(
+    from 20deg,
+    #9f8cff 0deg,
+    #669df6 52deg,
+    #2b7fff 128deg,
+    #3b82f6 218deg,
+    #60a5fa 285deg,
+    #b89aff 332deg,
+    #9f8cff 360deg
+  );
+  box-shadow: 0 0 10px rgba(66, 133, 244, 0.30), 0 1px 4px rgba(0, 0, 0, 0.22);
+}
+:host([data-theme="light"]) .sa-avatar-ring.is-paid-ring,
+:host([data-panel-tone="light"]) .sa-avatar-ring.is-paid-ring {
+  background: conic-gradient(
+    from 20deg,
+    #8b5cf6 0deg,
+    #4f86f7 52deg,
+    #2563eb 128deg,
+    #3b82f6 218deg,
+    #6366f1 285deg,
+    #a855f7 332deg,
+    #8b5cf6 360deg
+  );
+  box-shadow: 0 0 9px rgba(37, 99, 235, 0.24), 0 1px 4px rgba(15, 23, 42, 0.12);
+}
+.sa-avatar-ring-gap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  padding: 0;
+}
+.sa-avatar-ring.is-paid-ring .sa-avatar-ring-gap {
+  padding: 1.5px;
+  background: var(--sa-ring-border);
+}
+:host([data-compact="true"]) .sa-avatar-ring.is-paid-ring {
+  padding: 1.5px;
+}
+:host([data-compact="true"]) .sa-avatar-ring.is-paid-ring .sa-avatar-ring-gap {
+  padding: 1px;
+}
 .sa-avatar {
   width: 28px;
   height: 28px;
@@ -870,6 +925,17 @@ function createSidebarAccountController(deps = {}) {
   color: #ffffff;
   user-select: none;
   transition: box-shadow 160ms ease, transform 160ms ease;
+}
+.sa-avatar-ring.is-paid-ring .sa-avatar.is-profile-link:hover {
+  box-shadow: none;
+}
+.sa-avatar-btn:hover .sa-avatar-ring.is-paid-ring {
+  transform: scale(1.04);
+  box-shadow: 0 0 13px rgba(66, 133, 244, 0.42), 0 2px 6px rgba(0, 0, 0, 0.24);
+}
+:host([data-theme="light"]) .sa-avatar-btn:hover .sa-avatar-ring.is-paid-ring,
+:host([data-panel-tone="light"]) .sa-avatar-btn:hover .sa-avatar-ring.is-paid-ring {
+  box-shadow: 0 0 12px rgba(37, 99, 235, 0.34), 0 2px 6px rgba(15, 23, 42, 0.14);
 }
 .sa-avatar.is-profile-link {
   cursor: pointer;
@@ -898,6 +964,7 @@ function createSidebarAccountController(deps = {}) {
   border-radius: 999px;
   background: var(--sa-ok);
   border: 2px solid var(--sa-ring-border);
+  z-index: 2;
 }
 .sa-status-dot[data-tone="danger"] { background: var(--sa-danger); }
 .sa-status-dot[data-tone="warn"] { background: var(--sa-warn); }
@@ -1671,8 +1738,12 @@ ${sharedTierBadgeCss}
 <div id="ag-sa-anchor" class="sa-anchor">
   <div class="sa-row">
   <button id="ag-sa-avatar-btn" class="sa-avatar-btn is-profile-link" type="button" data-om-profile-entry="sidebar-avatar">
-    <span id="ag-sa-avatar" class="sa-avatar is-profile-link" aria-hidden="true">
-      <span id="ag-sa-avatar-text">?</span>
+    <span id="ag-sa-avatar-ring" class="sa-avatar-ring" data-paid-ring="false" aria-hidden="true">
+      <span class="sa-avatar-ring-gap">
+        <span id="ag-sa-avatar" class="sa-avatar is-profile-link" aria-hidden="true">
+          <span id="ag-sa-avatar-text">?</span>
+        </span>
+      </span>
       <span id="ag-sa-status-dot" class="sa-status-dot" data-tone="muted"></span>
     </span>
   </button>
@@ -2514,7 +2585,7 @@ ${sharedTierBadgeCss}
       hasFeedbackAction: Boolean(lastActionFeedbackAction),
       lang: t('sidebarAccount.quickSwitch'),
       uiLang: lastLang,
-      planBadge: [planInfo.text, planInfo.visualTier, planInfo.specKey, matPrefs.platinumPreset, matPrefs.goldPreset],
+      planBadge: [planInfo.text, planInfo.visualTier, planInfo.specKey, Boolean(planInfo.isPaid), matPrefs.platinumPreset, matPrefs.goldPreset],
       dualQuota: [
         dualQuota.hasAny,
         dualQuota.pct5h,
@@ -2533,6 +2604,7 @@ ${sharedTierBadgeCss}
     lastRenderSig = sig;
 
     const trig = shadowRoot.getElementById('ag-sa-trigger');
+    const avatarRingEl = shadowRoot.getElementById('ag-sa-avatar-ring');
     const avatarEl = shadowRoot.getElementById('ag-sa-avatar');
     const avatarTxt = shadowRoot.getElementById('ag-sa-avatar-text');
     const statusDot = shadowRoot.getElementById('ag-sa-status-dot');
@@ -2551,7 +2623,15 @@ ${sharedTierBadgeCss}
     lastPlanInfo = planInfo;
 
     renderAvatarNode(avatarEl, avatarTxt, activeAcc);
+    const showPaidAvatarRing = Boolean(activeAcc && planInfo && planInfo.isPaid);
+    if (avatarRingEl) {
+      avatarRingEl.classList?.toggle?.('is-paid-ring', showPaidAvatarRing);
+      avatarRingEl.setAttribute('data-paid-ring', showPaidAvatarRing ? 'true' : 'false');
+    }
     const avatarBtnEl = shadowRoot.getElementById('ag-sa-avatar-btn');
+    if (avatarBtnEl) {
+      avatarBtnEl.setAttribute('data-paid-ring', showPaidAvatarRing ? 'true' : 'false');
+    }
     if (avatarEl) {
       avatarEl.classList?.toggle?.('is-profile-link', !compactMode);
       avatarEl.setAttribute('aria-hidden', 'true');

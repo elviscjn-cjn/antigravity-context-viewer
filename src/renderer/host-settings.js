@@ -392,7 +392,11 @@ function createHostSettingsController(deps = {}) {
       refreshAllState.waitResolve = null;
       try { r(); } catch { }
     }
-    syncAccountsTopPillButtons(accountsPageShadow || accountsPageEl, typeof getAccountsPageSnapshot === 'function' ? getAccountsPageSnapshot() : null);
+    const acRoot = accountsPageShadow || accountsPageEl;
+    if (acRoot && typeof abortAllAccountQuotaRefreshMotions === 'function') {
+      try { abortAllAccountQuotaRefreshMotions(acRoot); } catch { }
+    }
+    syncAccountsTopPillButtons(acRoot, typeof getAccountsPageSnapshot === 'function' ? getAccountsPageSnapshot() : null);
     return true;
   }
 
@@ -570,7 +574,10 @@ function createHostSettingsController(deps = {}) {
           continue;
         }
 
-        if (acRoot && typeof beginAccountQuotaRefreshMotion === 'function') {
+        const willUseMainAction = !(typeof refreshSingleAccountForAll === 'function')
+          && !(typeof window !== 'undefined' && typeof window?.contextMeterAPI?.accountsAction === 'function')
+          && typeof onAccountsPageAction === 'function';
+        if (!willUseMainAction && acRoot && typeof beginAccountQuotaRefreshMotion === 'function') {
           try { beginAccountQuotaRefreshMotion(acRoot, acc.email); } catch { }
         }
 
@@ -3777,6 +3784,11 @@ function createHostSettingsController(deps = {}) {
       const root = accountsPageShadow || accountsPageEl || null;
       if (!root || typeof completeAccountQuotaRefreshMotion !== 'function') return false;
       return completeAccountQuotaRefreshMotion(root, email, payload);
+    },
+    abortAllAccountsRefreshMotions: () => {
+      const root = accountsPageShadow || accountsPageEl || null;
+      if (!root || typeof abortAllAccountQuotaRefreshMotions !== 'function') return 0;
+      return abortAllAccountQuotaRefreshMotions(root);
     },
     getAccountsMotionStateForTest: (email) => {
       const root = accountsPageShadow || accountsPageEl || null;

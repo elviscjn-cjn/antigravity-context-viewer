@@ -1192,24 +1192,34 @@ html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] {
   backdrop-filter: blur(12px) saturate(1.18);
   -webkit-backdrop-filter: blur(12px) saturate(1.18);
 }
-/* 思考期间除了输入框外全部界面元素透明毛玻璃化；深色输入框保持原生实体质感，浅色输入框整体轻微毛玻璃轻透（不改边框） */
+/* 思考期间除了输入框外全部界面元素透明毛玻璃化；深色输入框保持原生实体质感，浅色仅对真正圆角输入框卡片轻透毛玻璃，严禁对外层直角包装盒刷底色 */
+html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer-outer"],
+html.ag-dynbg-active.ag-dynbg-light .surface-composer:has(#composer-status-bar),
+html.ag-dynbg-active.ag-dynbg-light .surface-composer:has(.ag-csb-pane-clone),
+html.ag-dynbg-active.ag-dynbg-light [data-testid="composer"]:has(#composer-status-bar),
+html.ag-dynbg-active.ag-dynbg-light [data-testid="composer"]:has(.ag-csb-pane-clone),
+html.ag-dynbg-active.ag-dynbg-light [data-testid="agent-input-box"]:has(#composer-status-bar),
+html.ag-dynbg-active.ag-dynbg-light [data-testid="agent-input-box"]:has(.ag-csb-pane-clone),
+html.ag-dynbg-active.ag-dynbg-light #antigravity\\.agentSidePanelInputBox:has(#composer-status-bar),
+html.ag-dynbg-active.ag-dynbg-light #antigravity\\.agentSidePanelInputBox:has(.ag-csb-pane-clone) {
+  background-color: transparent !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
 html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"],
-html.ag-dynbg-active.ag-dynbg-light .surface-composer,
-html.ag-dynbg-active.ag-dynbg-light .surface-composer-card,
-html.ag-dynbg-active.ag-dynbg-light [data-testid="composer"],
-html.ag-dynbg-active.ag-dynbg-light [data-testid="agent-input-box"],
-html.ag-dynbg-active.ag-dynbg-light #antigravity\\.agentSidePanelInputBox {
+html.ag-dynbg-active.ag-dynbg-light .surface-composer-card:not([data-ag-dynbg-chrome="composer-outer"]):not(:has(#composer-status-bar)):not(:has(.ag-csb-pane-clone)),
+html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome="composer-outer"]):not(:has(#composer-status-bar)):not(:has(.ag-csb-pane-clone)):not(:has([data-ag-dynbg-chrome="composer"])) {
   background-color: rgba(255, 255, 255, 0.78) !important;
   backdrop-filter: blur(8px) saturate(1.12) !important;
   -webkit-backdrop-filter: blur(8px) saturate(1.12) !important;
 }
 html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"] > div[class*="bg-"],
 html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"] > form,
-html.ag-dynbg-active.ag-dynbg-light .surface-composer > div[class*="bg-"],
-html.ag-dynbg-active.ag-dynbg-light .surface-composer > form,
-html.ag-dynbg-active.ag-dynbg-light .surface-composer-card > div[class*="bg-"],
-html.ag-dynbg-active.ag-dynbg-light [data-testid="composer"] > div[class*="bg-"],
-html.ag-dynbg-active.ag-dynbg-light [data-testid="agent-input-box"] > div[class*="bg-"] {
+html.ag-dynbg-active.ag-dynbg-light .surface-composer-card:not([data-ag-dynbg-chrome="composer-outer"]) > div[class*="bg-"],
+html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome="composer-outer"]):not(:has(#composer-status-bar)):not(:has(.ag-csb-pane-clone)):not(:has([data-ag-dynbg-chrome="composer"])) > div[class*="bg-"],
+html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome="composer-outer"]):not(:has(#composer-status-bar)):not(:has(.ag-csb-pane-clone)):not(:has([data-ag-dynbg-chrome="composer"])) > form {
   background-color: transparent !important;
 }
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] {
@@ -1315,14 +1325,11 @@ html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-side
 }
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:has(:focus-visible)) .agy-row-actions,
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:has(:focus-visible)) .agy-row-actions {
+  opacity: 0 !important;
+  pointer-events: none !important;
   padding-left: 0 !important;
 }
-/* 思考毛玻璃期已置顶行时间标签左移避让图钉、悬停时平滑让位给图钉/归档/更多三图标，彻底告别黑块遮罩与重叠 */
-html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:has(:focus-visible)) [data-ag-row-time="true"],
-html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:has(:focus-visible)) [data-ag-row-time="true"] {
-  margin-right: 26px !important;
-  transition: margin-right 140ms ease, opacity 120ms ease;
-}
+/* 思考毛玻璃期已置顶行非悬停态不常显图钉、时间标签自然对齐；悬停或聚焦时再隐藏时间标签让位给图钉/归档/更多动作区 */
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover [data-ag-row-time="true"],
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:has(:focus-visible) [data-ag-row-time="true"],
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"]:hover [data-ag-row-time="true"],
@@ -1636,7 +1643,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     const stageRect = safeRect(stageEl);
 
     for (const svg of svgs) {
-      if (!svg || svg.closest?.('[data-ag-dynbg-color-logo="true"], button, form, .surface-composer, [data-testid="composer"], #ag-context-meter, #ag-composer-status-bar, [role="navigation"], header, [role="dialog"]')) {
+      if (!svg || svg.closest?.('[data-ag-dynbg-color-logo="true"], button, form, .surface-composer, [data-testid="composer"], #ag-context-meter, #composer-status-bar, .ag-csb-pane-clone, #ag-composer-status-bar, [role="navigation"], header, [role="dialog"]')) {
         continue;
       }
       const r = safeRect(svg);
@@ -2329,8 +2336,12 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
                 continue;
               }
               const isLargeSurface = r.width >= sRect.width * 0.72 && r.height >= sRect.height * 0.45;
-              const isComposerOuterWrap = r.width >= sRect.width * 0.72 && r.height >= 40 && r.height <= 260
-                && Boolean(d.querySelector?.('#antigravity\\.agentSidePanelInputBox, .surface-composer, [data-testid="agent-input-box"], #ag-composer-status-bar'));
+              const compRad = parseFloat(String(cs?.borderTopLeftRadius || cs?.borderRadius || '0'));
+              const isSquareOuterBox = !(Number.isFinite(compRad) && compRad >= 6);
+              const isComposerOuterWrap = isSquareOuterBox
+                && r.width >= sRect.width * 0.35 && r.height >= 40 && r.height <= 300
+                && Boolean(d.querySelector?.('#antigravity\\.agentSidePanelInputBox, .surface-composer, [data-testid="agent-input-box"], [data-testid="composer"], #composer-status-bar, .ag-csb-pane-clone, #ag-composer-status-bar'))
+                && !d.matches?.('.surface-composer-card');
               const alreadyMarkedSurface = d.getAttribute?.('data-ag-dynbg-surface') === 'true';
               if ((isLargeSurface || isComposerOuterWrap) && (alreadyMarkedSurface || (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') || (bgImg && bgImg !== 'none'))) {
                 nextSurfaces.add(d);
@@ -2434,11 +2445,76 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             nextChromes.set(tb, 'topbar');
           }
 
-          // 4) 输入区容器（浅色模式轻微毛玻璃轻透，深色模式保持原生实体质感）
+          // 4) 全窗口模式顶栏与侧栏收尾（输入区卡片识别提升至全动态背景激活态，确保浅色迎新页也精准隔离外层直角壳）
+        } catch { }
+      }
+
+      // 4b) 精确识别真实圆角输入卡片与其无圆角外层包装盒（防止浅色动态背景给含状态条的外层直角容器刷半透明白方框）
+      if (typeof doc.querySelectorAll === 'function') {
+        try {
+          const getRadiusPx = (el) => {
+            if (!el || typeof win?.getComputedStyle !== 'function') return NaN;
+            try {
+              const cs = win.getComputedStyle(el);
+              if (!cs) return NaN;
+              const raw = String(cs.borderTopLeftRadius || cs.borderRadius || '').trim();
+              if (!raw) return NaN;
+              const v = parseFloat(raw);
+              return Number.isFinite(v) ? v : NaN;
+            } catch {
+              return NaN;
+            }
+          };
+          const containsStatusBar = (el) => Boolean(el?.querySelector?.('#composer-status-bar, .ag-csb-pane-clone'));
+          const findInnerRoundedCard = (rootComp) => {
+            if (!rootComp || typeof rootComp.querySelectorAll !== 'function') return null;
+            const candidates = Array.from(rootComp.querySelectorAll('.surface-composer-card, form, div') || []);
+            for (const ch of candidates) {
+              if (!ch || ch === rootComp || containsStatusBar(ch)) continue;
+              if (ch.closest?.('#composer-status-bar, .ag-csb-pane-clone, #ag-context-meter')) continue;
+              const hasEditor = Boolean(ch.querySelector?.('[contenteditable="true"], textarea, [data-lexical-editor="true"]'));
+              if (!hasEditor) continue;
+              const rad = getRadiusPx(ch);
+              if (ch.classList?.contains?.('surface-composer-card') || (Number.isFinite(rad) && rad >= 6)) {
+                return ch;
+              }
+            }
+            return null;
+          };
           const composers = doc.querySelectorAll('.surface-composer, .surface-composer-card, [data-testid="composer"], [data-testid="agent-input-box"], #antigravity\\.agentSidePanelInputBox');
           for (const comp of composers) {
             if (!comp || comp.closest?.('#ag-context-meter, [role="dialog"], .settings-modal-container')) continue;
-            nextChromes.set(comp, 'composer');
+            const rad = getRadiusPx(comp);
+            const hasStatusBarInside = containsStatusBar(comp);
+            const innerCard = (hasStatusBarInside || (Number.isFinite(rad) && rad < 4))
+              ? findInnerRoundedCard(comp)
+              : null;
+            if (hasStatusBarInside || innerCard) {
+              nextChromes.set(comp, 'composer-outer');
+              nextSurfaces.add(comp);
+              if (innerCard) nextChromes.set(innerCard, 'composer');
+            } else if (!Number.isFinite(rad) || rad >= 4) {
+              nextChromes.set(comp, 'composer');
+            } else {
+              // 明确无圆角且无内层圆角卡片时，宁可保持外层透明也不在输入框背后生成直角方框
+              nextChromes.set(comp, 'composer-outer');
+              nextSurfaces.add(comp);
+            }
+            // 顺手检查包含输入框 + #composer-status-bar 的紧邻无圆角父级包装壳，确保浅色背景下透明无方形底板
+            let wrap = comp.parentElement;
+            let wrapHops = 0;
+            while (wrap && wrapHops < 3 && wrap !== doc.body && wrap !== doc.documentElement && wrap !== stageEl) {
+              if (wrap.querySelector?.('[data-turn-index], [data-bubble-side], [data-testid="user-message"], [data-testid="assistant-message"]')) break;
+              const wr = safeRect(wrap);
+              const wRad = getRadiusPx(wrap);
+              const wSquare = !Number.isFinite(wRad) || wRad < 6;
+              if (wSquare && (!wr || wr.height <= 320) && containsStatusBar(wrap)) {
+                nextSurfaces.add(wrap);
+                if (!nextChromes.has(wrap)) nextChromes.set(wrap, 'composer-outer');
+              }
+              wrap = wrap.parentElement;
+              wrapHops += 1;
+            }
           }
         } catch { }
       }

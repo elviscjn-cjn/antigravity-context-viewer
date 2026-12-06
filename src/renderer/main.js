@@ -39311,6 +39311,68 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const toolsAvail = Boolean(accountsUiState.toolsPreview?.available && Number(accountsUiState.toolsPreview?.count || 0) > 0);
     const toolsCount = toolsAvail ? Number(accountsUiState.toolsPreview.count || 0) : 0;
 
+    // 采集每个已登记账号的本地历史校准缓存 + 当前活跃账号实时 tokenEstimate，供账号与额度页在每个进度条下方倒推剩余 Token
+    const accountCalibrations = {};
+    const readAccountCalForScope = (scopeKey) => {
+      const clean = String(scopeKey || '').trim();
+      if (!clean) return null;
+      if (clean === quotaCalibrationScope && quotaCalibrationMap && typeof quotaCalibrationMap === 'object' && Object.keys(quotaCalibrationMap).length > 0) {
+        return quotaCalibrationMap;
+      }
+      try {
+        if (typeof localStorage !== 'undefined') {
+          const raw = localStorage.getItem(`${QUOTA_CAL_STORAGE_PREFIX}${clean}`);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) return parsed;
+          }
+        }
+      } catch { }
+      return null;
+    };
+    const livePoolsByKey = new Map();
+    if (quotaState?.view && Array.isArray(quotaState.view.pools)) {
+      for (const lp of quotaState.view.pools) {
+        if (lp && lp.poolKey) livePoolsByKey.set(lp.poolKey, lp);
+      }
+    }
+    const enrichedAccts = accts.map(a => {
+      if (!a) return a;
+      const scKey = String(a.accountScopeKey || a.email || '').trim().toLowerCase();
+      if (scKey) {
+        const calObj = readAccountCalForScope(a.accountScopeKey || scKey) || readAccountCalForScope(scKey);
+        if (calObj) accountCalibrations[scKey] = calObj;
+      }
+      if (!a.isActive || !a.quotaSnapshot || !Array.isArray(a.quotaSnapshot.pools) || livePoolsByKey.size === 0) {
+        return a;
+      }
+      let patchedAny = false;
+      const nextPools = a.quotaSnapshot.pools.map(pl => {
+        if (!pl || !pl.poolKey || !Array.isArray(pl.buckets)) return pl;
+        const livePl = livePoolsByKey.get(pl.poolKey);
+        if (!livePl || !Array.isArray(livePl.buckets)) return pl;
+        let pChanged = false;
+        const nextBuckets = pl.buckets.map(bk => {
+          if (!bk || bk.tokenEstimate) return bk;
+          const liveBk = livePl.buckets.find(lb => lb && (
+            (bk.bucketId && lb.bucketId === bk.bucketId)
+            || (bk.windowKey && lb.windowKey === bk.windowKey)
+          ));
+          if (liveBk?.tokenEstimate) {
+            pChanged = true;
+            return { ...bk, tokenEstimate: liveBk.tokenEstimate };
+          }
+          return bk;
+        });
+        if (!pChanged) return pl;
+        patchedAny = true;
+        return { ...pl, buckets: nextBuckets };
+      });
+      if (!patchedAny) return a;
+      return { ...a, quotaSnapshot: { ...a.quotaSnapshot, pools: nextPools } };
+    });
+    const enrichedActiveAcc = enrichedAccts.find(a => a && a.isActive) || activeAcc;
+
     return {
       lang: currentPanelLanguage || 'zh-CN',
       nowMs: Date.now(),
@@ -39318,8 +39380,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       autoQuotaRefreshIntervalMin: Number(autoQuotaRefreshIntervalMin) || 15,
       perTurnQuotaStatsEnabled: Boolean(perTurnQuotaStatsEnabled),
       directBackupAccountQuotaQueryEnabled: Boolean(directBackupAccountQuotaQueryEnabled),
-      accounts: accts,
-      activeAccount: activeAcc,
+      accounts: enrichedAccts,
+      activeAccount: enrichedActiveAcc,
       planStatus: ANTIGRAVITY_TOKEN_DATA?.planStatus || null,
       planUiPrefs: planPageRedesignCtrl?.getPrefs?.() || ANTIGRAVITY_TOKEN_DATA?.planStatus?.planUiPrefs || null,
       busy: Boolean(accountsUiState.busy),
@@ -39329,6 +39391,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       feedbackText: accountsUiState.feedback || '',
       feedbackTone: accountsUiState.feedbackTone || 'idle',
       quotaIntervals: intervals,
+      rawQuotaIntervals: Array.isArray(ov.quotaIntervals) ? ov.quotaIntervals : [],
+      accountCalibrations,
       rules: {
         autoSwitchEnabled: Boolean(asCfg.enabled),
         needAutoQuotaText: t('accounts.needAutoQuotaEnabled'),
@@ -39978,7 +40042,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         } else if (actionName === 'addAccount') {
           void triggerOAuthAddAccount({ source: 'accountsPage' });
         } else if (actionName === 'refreshAccount' && payload?.email) {
-          void refreshAccountQuotaWithMotion(payload.email, {
+          return refreshAccountQuotaWithMotion(payload.email, {
             isActive: Boolean(payload.isActive),
             hasRefreshToken: payload.hasRefreshToken
           });

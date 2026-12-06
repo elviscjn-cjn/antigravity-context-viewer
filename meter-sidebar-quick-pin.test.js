@@ -299,11 +299,13 @@ test('快捷置顶图钉挂载于归档按钮左侧、沿用宿主按钮样式�
   assert.equal(pinA.getAttribute('title'), 'Pin conversation');
   assert.equal(pinB.getAttribute('title'), 'Unpin conversation');
 
-  // 样式规则覆盖悬停/焦点显隐、已置顶常显填充图钉且不挤压标题宽度
+  // 样式规则覆盖悬停/焦点显隐、已置顶会话非悬停隐藏图钉（仿 Codex），悬停/焦点时展示取消图钉
   const styleTag = doc.getElementById(quickPinMod.QUICK_PIN_STYLE_ID);
   assert.ok(styleTag);
   assert.ok(styleTag.textContent.includes(':focus-within .agy-row-actions'));
-  assert.ok(styleTag.textContent.includes('[data-pinned="true"] .agy-row-actions'));
+  assert.ok(styleTag.textContent.includes('[data-pinned="true"]:not(:hover):not(:focus-within) .agy-row-actions'));
+  assert.ok(styleTag.textContent.includes('[data-pinned="true"]:hover .agy-row-actions'));
+  assert.equal(styleTag.textContent.includes('[data-pinned="true"] .agy-row-actions {\n        opacity: 1'), false);
 
   ctrl.dispose();
   assert.equal(doc.querySelectorAll('[data-ag-quick-pin="true"]').length, 0);

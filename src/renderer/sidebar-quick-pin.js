@@ -79,11 +79,15 @@
         outline: 1.5px solid var(--ring, currentColor);
         outline-offset: -1.5px;
       }
-      /* 已置顶会话：非悬停且无键盘焦点时仅常显填充图钉，归档与更多按钮无宽度占位，标题零跳动 */
-      ${ROW_SELECTOR}[data-pinned="true"] .agy-row-actions {
+      /* 已置顶会话（仿 Codex 简洁样式）：非悬停且无键盘焦点时不常显图钉，保持列表清爽；悬停或聚焦时展示填充图钉以便点击取消置顶 */
+      ${ROW_SELECTOR}[data-pinned="true"]:not(:hover):not(:focus-within) .agy-row-actions {
+        opacity: 0 !important;
+        pointer-events: none !important;
+      }
+      ${ROW_SELECTOR}[data-pinned="true"]:hover .agy-row-actions,
+      ${ROW_SELECTOR}[data-pinned="true"]:focus-within .agy-row-actions {
         opacity: 1 !important;
-        padding-left: 16px;
-        background: linear-gradient(to right, transparent 0%, var(--row-bg, var(--sidebar, transparent)) 36%) !important;
+        pointer-events: auto !important;
       }
       /* 思考/极光沉浸毛玻璃期间透明化行动作区底色，避免出现实心黑灰贴片 */
       html.ag-dynbg-active.ag-dynbg-thinking ${ROW_SELECTOR} .agy-row-actions,
@@ -94,26 +98,6 @@
         background-color: transparent !important;
         background-image: none !important;
         padding-left: 0 !important;
-      }
-      ${ROW_SELECTOR}[data-pinned="true"]:not(:hover):not(:focus-within) .agy-row-actions > :not([${QUICK_PIN_ATTR}="true"]) {
-        width: 0 !important;
-        min-width: 0 !important;
-        max-width: 0 !important;
-        padding: 0 !important;
-        margin: 0 !important;
-        opacity: 0 !important;
-        overflow: hidden !important;
-        pointer-events: none !important;
-      }
-      ${ROW_SELECTOR}[data-pinned="true"]:not(:hover):not(:focus-within) .agy-row-actions {
-        gap: 0 !important;
-      }
-      ${ROW_SELECTOR}[data-pinned="true"]:not(:hover):not(:focus-within) .agy-shortcut-keycap {
-        opacity: 0 !important;
-        pointer-events: none !important;
-      }
-      ${ROW_SELECTOR}[data-pinned="true"] button[${QUICK_PIN_ATTR}="true"] {
-        opacity: 0.92;
       }
       ${ROW_SELECTOR}[data-pinned="true"]:hover button[${QUICK_PIN_ATTR}="true"],
       ${ROW_SELECTOR}[data-pinned="true"]:focus-within button[${QUICK_PIN_ATTR}="true"] {
