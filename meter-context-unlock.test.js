@@ -18,6 +18,7 @@ const {
   buildFunctions,
   analyzeBinary,
   analyzeBinaryAsync,
+  checkFileWriteLock,
   getRunningLanguageServerInfoAsync,
   cleanupOldReplacedFiles,
   applyUnlock,
@@ -1097,6 +1098,76 @@ test('agy CLI (128K ecx/edx clamp) 识别、固定/动态互切及无备份 side
     const finalSt = await analyzeBinaryAsync(agyPath, { backupDir, skipProcessCheck: true });
     assert.equal(finalSt.status, 'not_patched');
     assert.equal(finalSt.gate3a.origLimit, 128000);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Issue #204 回归：非 Windows 平台禁止以 r+ 打开二进制探测写锁，Windows 仍保留 EBUSY/EPERM 检测', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-unlock-writelock-'));
+  try {
+    const dummyBin = path.join(tmpDir, 'language_server');
+    fs.writeFileSync(dummyBin, Buffer.from('mock-signed-macho'));
+
+    // 1. macOS / Linux 绝不以 'r+' 打开文件（避免触发 XNU vnode 代码签名缓存失效）
+    for (const plat of ['darwin', 'linux']) {
+      let openCalls = 0;
+      const locked = checkFileWriteLock(dummyBin, {
+        platform: plat,
+        _existsSync: () => true,
+        _openSync: () => {
+          openCalls += 1;
+          return 1;
+        }
+      });
+      assert.equal(locked, false);
+      assert.equal(openCalls, 0, `${plat} 不应调用 fs.openSync(..., 'r+')`);
+    }
+
+    // 2. Windows 完整保留原有写锁探测逻辑
+    let winOpenMode = null;
+    let winClosedFd = null;
+    assert.equal(
+      checkFileWriteLock(dummyBin, {
+        platform: 'win32',
+        _existsSync: () => true,
+        _openSync: (_p, mode) => {
+          winOpenMode = mode;
+          return 42;
+        },
+        _closeSync: (fd) => {
+          winClosedFd = fd;
+        }
+      }),
+      false
+    );
+    assert.equal(winOpenMode, 'r+');
+    assert.equal(winClosedFd, 42);
+
+    for (const code of ['EBUSY', 'EPERM']) {
+      assert.equal(
+        checkFileWriteLock(dummyBin, {
+          platform: 'win32',
+          _existsSync: () => true,
+          _openSync: () => {
+            const err = new Error(code);
+            err.code = code;
+            throw err;
+          }
+        }),
+        true
+      );
+    }
+
+    // 3. 在非 Windows 真机下，被动状态探测不应改写目标文件 ctime
+    if (process.platform !== 'win32') {
+      const beforeCtime = fs.statSync(dummyBin).ctimeMs;
+      await new Promise((r) => setTimeout(r, 20));
+      const procInfo = await getRunningLanguageServerInfoAsync(dummyBin, true);
+      const afterCtime = fs.statSync(dummyBin).ctimeMs;
+      assert.equal(procInfo.locked, false);
+      assert.equal(afterCtime, beforeCtime);
+    }
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

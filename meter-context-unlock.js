@@ -1226,13 +1226,21 @@ let cachedProcAt = 0;
 let inFlightProcQuery = null;
 
 /**
- * 辅助检查文件独占写锁（耗时 < 0.2ms，仅作为辅助信号，不能直接代表进程正在运行）
+ * 辅助检查文件独占写锁（仅 Windows 适用，耗时 < 0.2ms；仅作为辅助信号，不能直接代表进程正在运行）
+ * macOS / Linux 等 POSIX 平台对运行中的可执行文件不存在 Windows 式强制写锁；
+ * 在 Apple Silicon macOS (XNU) 上以 'r+' (O_RDWR) 打开已签名 Mach-O 二进制会刷新 ctime 并使内核
+ * vnode 代码签名缓存失效 (load code signature error 2 / SIGKILL)，因此非 Windows 平台必须直接跳过。
  */
-function checkFileWriteLock(filePath) {
-  if (!filePath || !fs.existsSync(filePath)) return false;
+function checkFileWriteLock(filePath, options = {}) {
+  const platform = options.platform || process.platform;
+  if (platform !== 'win32') return false;
+  const existsSyncFn = typeof options._existsSync === 'function' ? options._existsSync : fs.existsSync;
+  if (!filePath || !existsSyncFn(filePath)) return false;
+  const openSyncFn = typeof options._openSync === 'function' ? options._openSync : fs.openSync;
+  const closeSyncFn = typeof options._closeSync === 'function' ? options._closeSync : fs.closeSync;
   try {
-    const fd = fs.openSync(filePath, 'r+');
-    fs.closeSync(fd);
+    const fd = openSyncFn(filePath, 'r+');
+    closeSyncFn(fd);
     return false;
   } catch (e) {
     return e.code === 'EBUSY' || e.code === 'EPERM';
@@ -3317,6 +3325,7 @@ module.exports = {
   readExternalContextConfig,
   analyzeBinary,
   analyzeBinaryAsync,
+  checkFileWriteLock,
   getRunningLanguageServerInfoAsync,
   cleanupOldReplacedFiles,
   synthesizeAnalysisStatus,
