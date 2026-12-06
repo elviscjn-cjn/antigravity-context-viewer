@@ -34538,6 +34538,9 @@ function restoreAppearancePreferences(prefs) {
   }
   if (['auto', 'light', 'dark'].includes(prefs.themeMode) && prefs.themeMode !== currentThemeMode) {
     currentThemeMode = prefs.themeMode;
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem('ag_theme_mode', currentThemeMode);
+    } catch { }
     applyTheme();
   }
 }
@@ -76093,7 +76096,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_session_status_pill_lang', sessionStatusPillLang); } catch { }
         }
         syncSessionStatusPillControlsUi();
-        syncSessionStatusPill();
+        if (!sessionStatusPillEnabled) unmountSessionStatusPill();
+        else syncSessionStatusPill();
         const savedRpNativeEntry = settingsRes.rightPaneNativePopoverEntry ?? settingsRes.uiPreferences?.rightPaneNativePopoverEntry;
         if (savedRpNativeEntry !== undefined) {
           rightPaneNativePopoverEntry = savedRpNativeEntry !== false;
@@ -196828,7 +196832,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: '098761330337565d',
+    buildId: '99859aff088bb134',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

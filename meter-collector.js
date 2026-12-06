@@ -6163,6 +6163,12 @@ function getPluginSettings(options = {}) {
     sidebarStatusFilterBarEnabled: uiPrefs.sidebarStatusFilterBarEnabled !== false,
     sidebarStatusRememberFilter: uiPrefs.sidebarStatusRememberFilter === true,
     fileLinkContextMenuEnabled: uiPrefs.fileLinkContextMenuEnabled !== false,
+    shareButtonPosition: (uiPrefs.shareButtonPosition === 'top-left' || uiPrefs.shareButtonPosition === 'bottom-right' || uiPrefs.shareButtonPosition === 'bottom-left')
+      ? uiPrefs.shareButtonPosition
+      : 'top-right',
+    shareButtonShowLabel: uiPrefs.shareButtonShowLabel === true,
+    themeMode: (uiPrefs.themeMode === 'light' || uiPrefs.themeMode === 'dark') ? uiPrefs.themeMode : 'auto',
+    auxCoexistMode: uiPrefs.auxCoexistMode === 'split' ? 'split' : 'tab',
     cliAccountEmail: uiPrefs.cliAccountEmail || null,
     accounts: settings.accounts || {},
     updatedAt: settings.updatedAt || '',
@@ -6462,6 +6468,12 @@ function savePluginSettings(payload = {}, options = {}) {
   if (typeof payload.shareButtonShowLabel === 'boolean') {
     topLevelUiPrefs.shareButtonShowLabel = payload.shareButtonShowLabel;
   }
+  if (typeof payload.themeMode === 'string') {
+    const tm = payload.themeMode.trim().toLowerCase();
+    if (tm === 'auto' || tm === 'light' || tm === 'dark') {
+      topLevelUiPrefs.themeMode = tm;
+    }
+  }
   if (typeof payload.cliAccountEmail === 'string') {
     topLevelUiPrefs.cliAccountEmail = payload.cliAccountEmail.trim() || null;
   } else if (payload.cliAccountEmail === null) {
@@ -6469,6 +6481,9 @@ function savePluginSettings(payload = {}, options = {}) {
   }
   if (payload.auxViewTab === 'plugin' || payload.auxViewTab === 'browser' || payload.auxViewTab === 'both') {
     topLevelUiPrefs.auxViewTab = payload.auxViewTab;
+  }
+  if (payload.auxCoexistMode === 'tab' || payload.auxCoexistMode === 'split') {
+    topLevelUiPrefs.auxCoexistMode = payload.auxCoexistMode;
   }
   if (payload.auxOrder === 'plugin-first' || payload.auxOrder === 'browser-first') {
     topLevelUiPrefs.auxOrder = payload.auxOrder;
@@ -6706,6 +6721,16 @@ function savePluginSettings(payload = {}, options = {}) {
     }
     if (incomingUiPrefs.shareButtonShowLabel !== undefined) {
       incomingUiPrefs.shareButtonShowLabel = Boolean(incomingUiPrefs.shareButtonShowLabel);
+    }
+    if (incomingUiPrefs.themeMode !== undefined) {
+      const tmVal = String(incomingUiPrefs.themeMode || '').trim().toLowerCase();
+      if (tmVal === 'auto' || tmVal === 'light' || tmVal === 'dark') incomingUiPrefs.themeMode = tmVal;
+      else delete incomingUiPrefs.themeMode;
+    }
+    if (incomingUiPrefs.auxCoexistMode !== undefined) {
+      if (incomingUiPrefs.auxCoexistMode !== 'tab' && incomingUiPrefs.auxCoexistMode !== 'split') {
+        delete incomingUiPrefs.auxCoexistMode;
+      }
     }
     if (incomingUiPrefs.autoQuotaRefreshIntervalMin !== undefined) {
       const parsedMin = Number(incomingUiPrefs.autoQuotaRefreshIntervalMin);

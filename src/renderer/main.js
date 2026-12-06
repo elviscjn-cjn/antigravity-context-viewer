@@ -36439,7 +36439,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_session_status_pill_lang', sessionStatusPillLang); } catch { }
         }
         syncSessionStatusPillControlsUi();
-        syncSessionStatusPill();
+        if (!sessionStatusPillEnabled) unmountSessionStatusPill();
+        else syncSessionStatusPill();
         const savedRpNativeEntry = settingsRes.rightPaneNativePopoverEntry ?? settingsRes.uiPreferences?.rightPaneNativePopoverEntry;
         if (savedRpNativeEntry !== undefined) {
           rightPaneNativePopoverEntry = savedRpNativeEntry !== false;

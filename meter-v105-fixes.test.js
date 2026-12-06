@@ -836,3 +836,43 @@ test('Issue #208 回归：8 个面板布尔开关顶层提交可持久化到 cus
     try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
   }
 });
+
+test('Issue #208 同源加固：themeMode / auxCoexistMode / shareButton* 顶层平铺提交可持久化并过滤非法值', () => {
+  const { savePluginSettings, getPluginSettings } = require('./meter-collector');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-issue208-extra-'));
+  try {
+    const initial = getPluginSettings({ agDir: tmpDir });
+    assert.equal(initial.ok, true);
+    assert.equal(initial.themeMode, 'auto');
+    assert.equal(initial.auxCoexistMode, 'tab');
+    assert.equal(initial.shareButtonPosition, 'top-right');
+    assert.equal(initial.shareButtonShowLabel, false);
+
+    // 1. 仅提交顶层平铺字段（模拟 colors.js:1229 与 main.js:10506）
+    assert.equal(savePluginSettings({ themeMode: 'dark' }, { agDir: tmpDir }).ok, true);
+    assert.equal(savePluginSettings({ auxViewTab: 'both', auxCoexistMode: 'split' }, { agDir: tmpDir }).ok, true);
+    assert.equal(savePluginSettings({ shareButtonPosition: 'bottom-left', shareButtonShowLabel: true }, { agDir: tmpDir }).ok, true);
+
+    const reloaded = getPluginSettings({ agDir: tmpDir });
+    assert.equal(reloaded.themeMode, 'dark');
+    assert.equal(reloaded.uiPreferences.themeMode, 'dark');
+    assert.equal(reloaded.auxCoexistMode, 'split');
+    assert.equal(reloaded.uiPreferences.auxCoexistMode, 'split');
+    assert.equal(reloaded.shareButtonPosition, 'bottom-left');
+    assert.equal(reloaded.shareButtonShowLabel, true);
+
+    const persistedJson = JSON.parse(fs.readFileSync(path.join(tmpDir, 'custom_plan_v1.json'), 'utf8'));
+    assert.equal(persistedJson.uiPreferences.themeMode, 'dark');
+    assert.equal(persistedJson.uiPreferences.auxCoexistMode, 'split');
+    assert.equal(persistedJson.uiPreferences.shareButtonPosition, 'bottom-left');
+    assert.equal(persistedJson.uiPreferences.shareButtonShowLabel, true);
+
+    // 2. 非法枚举值不得污染已持久化配置
+    assert.equal(savePluginSettings({ themeMode: 'neon', uiPreferences: { themeMode: 'neon', auxCoexistMode: 'invalid' } }, { agDir: tmpDir }).ok, true);
+    const afterInvalid = getPluginSettings({ agDir: tmpDir });
+    assert.equal(afterInvalid.themeMode, 'dark');
+    assert.equal(afterInvalid.auxCoexistMode, 'split');
+  } finally {
+    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+  }
+});

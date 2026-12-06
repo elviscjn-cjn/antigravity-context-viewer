@@ -224,6 +224,9 @@ function restoreAppearancePreferences(prefs) {
   }
   if (['auto', 'light', 'dark'].includes(prefs.themeMode) && prefs.themeMode !== currentThemeMode) {
     currentThemeMode = prefs.themeMode;
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem('ag_theme_mode', currentThemeMode);
+    } catch { }
     applyTheme();
   }
 }
