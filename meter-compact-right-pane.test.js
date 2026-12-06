@@ -1093,12 +1093,16 @@ test('12. 概览快捷入口置顶、子智能体/已使用技能融合进精简
       return box;
     };
     const subagentsBox = mkNativeSec('子智能体', 12);
-    const tasksBox = mkNativeSec('后台任务', 47);
+    const tasksBox = mkNativeSec('后台任务', 50);
+    const filesBox = mkNativeSec('已修改文件', 5);
+    const uploadsBox = mkNativeSec('上传内容', 19);
     const skillsBox = mkNativeSec('已使用技能', 2);
 
     sb.appendChild(actions);
     sb.appendChild(subagentsBox);
     sb.appendChild(tasksBox);
+    sb.appendChild(filesBox);
+    sb.appendChild(uploadsBox);
     sb.appendChild(skillsBox);
     ov.appendChild(sb);
     doc.body.appendChild(ov);
@@ -1112,13 +1116,22 @@ test('12. 概览快捷入口置顶、子智能体/已使用技能融合进精简
     const ctrl = compactMod.createCompactRightPaneController({ document: doc });
     ctrl.render(ctxModel, qModel, { force: true });
 
-    // 验证零 DOM 搬迁 + 精确 slot 标记 + split-flow
+    // 验证零 DOM 搬迁 + 全部 5 项原生区精确融合 slot 标记 + split-flow
     assert.equal(subagentsBox.parentElement, sb);
+    assert.equal(tasksBox.parentElement, sb);
+    assert.equal(filesBox.parentElement, sb);
+    assert.equal(uploadsBox.parentElement, sb);
     assert.equal(skillsBox.parentElement, sb);
     assert.equal(actions.getAttribute('data-ag-ov-slot'), 'actions');
     assert.equal(subagentsBox.getAttribute('data-ag-ov-slot'), 'fused-subagents');
     assert.equal(skillsBox.getAttribute('data-ag-ov-slot'), 'fused-skills');
-    assert.equal(tasksBox.getAttribute('data-ag-ov-slot'), null);
+    assert.equal(tasksBox.getAttribute('data-ag-ov-slot'), 'fused-tasks');
+    assert.equal(filesBox.getAttribute('data-ag-ov-slot'), 'fused-files');
+    assert.equal(uploadsBox.getAttribute('data-ag-ov-slot'), 'fused-uploads');
+    for (const bx of [subagentsBox, skillsBox, tasksBox, filesBox, uploadsBox]) {
+      assert.equal(bx.getAttribute('data-ag-ov-fused'), 'true');
+    }
+    assert.equal(sb.getAttribute('data-ag-ov-has-tail'), 'false');
     const root = doc.getElementById(compactMod.COMPACT_ROOT_ID);
     assert.equal(root.getAttribute('data-ag-split-flow'), 'true');
     assert.ok(root.querySelector('[data-testid="ag-compact-part-top"]'));
@@ -1132,9 +1145,12 @@ test('12. 概览快捷入口置顶、子智能体/已使用技能融合进精简
     // 卸载后彻底清除所有槽位标记
     ctrl.unmount();
     assert.equal(actions.getAttribute('data-ag-ov-slot'), null);
-    assert.equal(subagentsBox.getAttribute('data-ag-ov-slot'), null);
-    assert.equal(skillsBox.getAttribute('data-ag-ov-slot'), null);
+    for (const bx of [subagentsBox, skillsBox, tasksBox, filesBox, uploadsBox]) {
+      assert.equal(bx.getAttribute('data-ag-ov-slot'), null);
+      assert.equal(bx.getAttribute('data-ag-ov-fused'), null);
+    }
     assert.equal(sb.getAttribute('data-ag-compact-ctx-collapsed'), null);
+    assert.equal(sb.getAttribute('data-ag-ov-has-tail'), null);
     ctrl.dispose();
 
     // 2) 侧面板新标签页插件按钮（new-tab-card-extensions）触发 role="group" 内 Swarm 同级注入
