@@ -28,6 +28,7 @@ const {
   requestWithProxyTunnel,
   sanitizeDiagnosticErrorText,
   detectProxyConfig,
+  resolveEffectiveProxyForRequest,
   redactProxyUrl
 } = require('./meter-proxy');
 
@@ -2052,8 +2053,13 @@ async function refreshOAuthAccessToken(refreshToken, customFetch = null, oauthCo
     }, customFetch, proxyConfigOptions);
   } catch (e) {
     const diag = e?.diagnostics || {};
+    const cleanReason = sanitizeDiagnosticErrorText(e);
+    const directTimeoutHint = (diag.proxySource === 'direct' || diag.proxySource === 'direct_fallback')
+      && /请求超时|ETIMEDOUT/i.test(cleanReason)
+      ? '（未检测到可用代理，若使用代理软件请确认已开启系统代理、TUN 或插件免 TUN 代理）'
+      : '';
     throw attachStageErrorMeta(
-      new Error(`刷新 Token 网络失败 (${diag.targetHost || 'oauth2.googleapis.com'}): ${sanitizeDiagnosticErrorText(e)}`),
+      new Error(`刷新 Token 网络失败 (${diag.targetHost || 'oauth2.googleapis.com'}): ${cleanReason}${directTimeoutHint}`),
       'token_refresh',
       diag.targetHost || 'oauth2.googleapis.com',
       null,
@@ -2183,8 +2189,10 @@ async function fetchAvatarDataUriViaNode(rawUrl, customFetch = null, proxyConfig
     }
   }
 
-  // 优先复用系统/插件代理设置，直连或经 HTTPS 隧道下载头像并转为 Data URI，绕过 Electron CSP
-  const proxyCfg = typeof detectProxyConfig === 'function' ? detectProxyConfig(proxyConfigOptions) : null;
+  // 优先复用插件/环境/系统代理设置，直连或经 HTTPS 隧道下载头像并转为 Data URI，绕过 Electron CSP
+  const proxyCfg = typeof resolveEffectiveProxyForRequest === 'function'
+    ? resolveEffectiveProxyForRequest({ proxyConfigOptions })
+    : (typeof detectProxyConfig === 'function' ? detectProxyConfig(proxyConfigOptions) : null);
   const tryFetchDirectOrEnv = async (urlToFetch, redirectsLeft = 3) => {
     if (redirectsLeft < 0) return null;
     let parsed;

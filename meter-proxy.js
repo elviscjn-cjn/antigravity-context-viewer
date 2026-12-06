@@ -61,10 +61,18 @@ function formatEnvNoProxy(rawBypass) {
   return tokens.join(',');
 }
 
+const SYSTEM_PROXY_CACHE_TTL_MS = 5000;
+let cachedSystemProxyEntry = null;
+
 /**
- * 探测当前操作系统已启用的系统代理地址（用于免 TUN 配置辅助提示与端口错配排查，不修改系统配置）。
+ * 探测当前操作系统已启用的系统代理地址（用于免 TUN 配置辅助提示、端口错配排查与自动代理隧道，不修改系统配置）。
  */
 function detectSystemProxy(options = {}) {
+  const isDefaultLiveProbe = !options.platform && !options.env && typeof options.execFileSync !== 'function' && options.bypassCache !== true;
+  if (isDefaultLiveProbe && cachedSystemProxyEntry && (Date.now() - cachedSystemProxyEntry.atMs) < SYSTEM_PROXY_CACHE_TTL_MS) {
+    return { ...cachedSystemProxyEntry.result };
+  }
+
   const platform = options.platform || process.platform;
   const env = options.env || process.env;
   const execFileSyncFn = typeof options.execFileSync === 'function'
@@ -79,6 +87,13 @@ function detectSystemProxy(options = {}) {
     return checked.ok ? normalizeRuntimeProxyUrl(checked.value) : null;
   };
 
+  const cacheAndReturn = (res) => {
+    if (isDefaultLiveProbe) {
+      cachedSystemProxyEntry = { atMs: Date.now(), result: { ...res } };
+    }
+    return res;
+  };
+
   try {
     if (platform === 'win32') {
       const out = String(execFileSyncFn('reg.exe', [
@@ -90,6 +105,8 @@ function detectSystemProxy(options = {}) {
         ? (enableMatch[1] ? parseInt(enableMatch[1], 16) : parseInt(enableMatch[2], 10)) === 1
         : false;
       const serverMatch = out.match(/^\s*ProxyServer\s+REG_SZ\s+(.+)$/im);
+      const overrideMatch = out.match(/^\s*ProxyOverride\s+REG_SZ\s+(.+)$/im);
+      const winNoProxy = overrideMatch && overrideMatch[1] ? formatEnvNoProxy(overrideMatch[1].trim()) : '';
       if (enabled && serverMatch && serverMatch[1]) {
         const rawServer = serverMatch[1].trim();
         if (rawServer.includes('=')) {
@@ -102,10 +119,10 @@ function detectSystemProxy(options = {}) {
           const picked = map.https || map.http || map.socks || map.socks5 || '';
           const scheme = (!map.https && !map.http && (map.socks || map.socks5)) ? 'socks5' : 'http';
           const url = normalizeCandidate(picked, scheme);
-          if (url) return { detected: true, source: 'win32_registry', proxyUrl: url };
+          if (url) return cacheAndReturn({ detected: true, source: 'win32_registry', proxyUrl: url, noProxy: winNoProxy });
         } else {
           const url = normalizeCandidate(rawServer, 'http');
-          if (url) return { detected: true, source: 'win32_registry', proxyUrl: url };
+          if (url) return cacheAndReturn({ detected: true, source: 'win32_registry', proxyUrl: url, noProxy: winNoProxy });
         }
       }
     } else if (platform === 'darwin') {
@@ -116,25 +133,115 @@ function detectSystemProxy(options = {}) {
         const m = out.match(new RegExp(`^\\s*${key}\\s*:\\s*(.+)$`, 'm'));
         return m ? m[1].trim() : '';
       };
+      const macExceptions = [];
+      const excBlock = out.match(/ExceptionsList\s*:\s*<array>\s*\{([\s\S]*?)\}/m);
+      if (excBlock && excBlock[1]) {
+        const itemRe = /^\s*\d+\s*:\s*(.+)$/gm;
+        let mItem;
+        while ((mItem = itemRe.exec(excBlock[1])) !== null) {
+          const val = String(mItem[1] || '').trim();
+          if (val) macExceptions.push(val);
+        }
+      }
+      const macNoProxy = macExceptions.length ? formatEnvNoProxy(macExceptions.join(',')) : '';
       if (readField('HTTPSEnable') === '1' && readField('HTTPSProxy') && readField('HTTPSPort')) {
         const url = normalizeCandidate(`${readField('HTTPSProxy')}:${readField('HTTPSPort')}`, 'http');
-        if (url) return { detected: true, source: 'darwin_scutil', proxyUrl: url };
+        if (url) return cacheAndReturn({ detected: true, source: 'darwin_scutil', proxyUrl: url, noProxy: macNoProxy });
       }
       if (readField('HTTPEnable') === '1' && readField('HTTPProxy') && readField('HTTPPort')) {
         const url = normalizeCandidate(`${readField('HTTPProxy')}:${readField('HTTPPort')}`, 'http');
-        if (url) return { detected: true, source: 'darwin_scutil', proxyUrl: url };
+        if (url) return cacheAndReturn({ detected: true, source: 'darwin_scutil', proxyUrl: url, noProxy: macNoProxy });
       }
       if (readField('SOCKSEnable') === '1' && readField('SOCKSProxy') && readField('SOCKSPort')) {
         const url = normalizeCandidate(`${readField('SOCKSProxy')}:${readField('SOCKSPort')}`, 'socks5');
-        if (url) return { detected: true, source: 'darwin_scutil', proxyUrl: url };
+        if (url) return cacheAndReturn({ detected: true, source: 'darwin_scutil', proxyUrl: url, noProxy: macNoProxy });
       }
     }
   } catch { }
 
   const envCand = env.HTTPS_PROXY || env.https_proxy || env.HTTP_PROXY || env.http_proxy || env.ALL_PROXY || env.all_proxy || '';
   const fromEnv = normalizeCandidate(envCand, 'http');
-  if (fromEnv) return { detected: true, source: 'env', proxyUrl: fromEnv };
-  return { detected: false, source: null, proxyUrl: null };
+  const envNoProxy = String(env.NO_PROXY || env.no_proxy || '').trim();
+  if (fromEnv) return cacheAndReturn({ detected: true, source: 'env', proxyUrl: fromEnv, noProxy: envNoProxy ? formatEnvNoProxy(envNoProxy) : '' });
+  return cacheAndReturn({ detected: false, source: null, proxyUrl: null, noProxy: '' });
+}
+
+/**
+ * 统一解析单次网络请求的有效代理配置：
+ * 优先级：显式 proxyUrl > 插件免 TUN 配置 > 免 TUN 启动器环境 > 进程代理环境变量 > OS 系统代理。
+ * - 显式代理与插件配置为 strict=true（隧道失败直接报错，不静默降级）；
+ * - 自动继承的环境/系统代理为 strict=false（仅在代理端口拒绝连接等不可达故障时安全回退直连，防止残留死系统代理误杀）。
+ */
+function resolveEffectiveProxyForRequest(options = {}) {
+  if (options.useProxy === false) {
+    return { enabled: false, httpProxy: null, noProxy: '', proxySource: 'disabled', strict: false };
+  }
+  const explicitProxy = options.proxyUrl ? normalizeProxyUrl(options.proxyUrl) : '';
+  if (explicitProxy) {
+    return {
+      enabled: true,
+      httpProxy: explicitProxy,
+      noProxy: options.noProxy ?? DEFAULT_NO_PROXY,
+      proxySource: 'explicit_proxy',
+      strict: true
+    };
+  }
+  const pluginCfg = detectProxyConfig(options.proxyConfigOptions || {});
+  if (pluginCfg && pluginCfg.enabled && pluginCfg.httpProxy) {
+    return {
+      enabled: true,
+      httpProxy: pluginCfg.httpProxy,
+      noProxy: pluginCfg.noProxy ?? DEFAULT_NO_PROXY,
+      proxySource: 'plugin_config',
+      strict: true
+    };
+  }
+  if (options.allowSystemProxyFallback === false) {
+    return { enabled: false, httpProxy: null, noProxy: '', proxySource: 'direct', strict: false };
+  }
+  const env = options.env || process.env;
+  const standaloneCfg = readStandaloneProxyEnvironment(env);
+  if (standaloneCfg && standaloneCfg.enabled && standaloneCfg.httpProxy) {
+    return {
+      enabled: true,
+      httpProxy: standaloneCfg.httpProxy,
+      noProxy: standaloneCfg.noProxy || DEFAULT_NO_PROXY,
+      proxySource: 'standalone_no_tun_env',
+      strict: true
+    };
+  }
+  const envCand = env.HTTPS_PROXY || env.https_proxy || env.HTTP_PROXY || env.http_proxy || env.ALL_PROXY || env.all_proxy || '';
+  if (envCand && String(envCand).trim()) {
+    const withScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(String(envCand).trim())
+      ? String(envCand).trim()
+      : `http://${String(envCand).trim()}`;
+    const checked = parseAndValidateProxyUrl(withScheme);
+    if (checked.ok) {
+      const envNoProxy = String(env.NO_PROXY || env.no_proxy || '').trim();
+      return {
+        enabled: true,
+        httpProxy: normalizeRuntimeProxyUrl(checked.value),
+        noProxy: envNoProxy ? formatEnvNoProxy(envNoProxy) : DEFAULT_NO_PROXY,
+        proxySource: 'env_proxy',
+        strict: false
+      };
+    }
+  }
+  const sysProxy = detectSystemProxy(options.systemProxyOptions || {
+    platform: options.platform,
+    env: options.env,
+    execFileSync: options.execFileSync
+  });
+  if (sysProxy && sysProxy.detected && sysProxy.proxyUrl) {
+    return {
+      enabled: true,
+      httpProxy: sysProxy.proxyUrl,
+      noProxy: sysProxy.noProxy || DEFAULT_NO_PROXY,
+      proxySource: sysProxy.source === 'env' ? 'env_proxy' : 'system_proxy',
+      strict: false
+    };
+  }
+  return { enabled: false, httpProxy: null, noProxy: '', proxySource: 'direct', strict: false };
 }
 
 /**
@@ -740,13 +847,7 @@ function requestWithProxyTunnel(urlStr, options = {}) {
       const targetPort = Number(parsedUrl.port) || (isHttps ? 443 : 80);
       const stage = options.stage || 'request';
 
-      const explicitProxy = options.proxyUrl ? normalizeProxyUrl(options.proxyUrl) : '';
-      const proxyInfo = options.useProxy === false
-        ? null
-        : (explicitProxy
-          ? { enabled: true, httpProxy: explicitProxy, noProxy: options.noProxy ?? DEFAULT_NO_PROXY }
-          : detectProxyConfig(options.proxyConfigOptions || {}));
-
+      const proxyInfo = resolveEffectiveProxyForRequest(options);
       const loopback = isLoopbackHost(parsedUrl.hostname);
       const pluginProxyConfigured = Boolean(!loopback && proxyInfo && proxyInfo.enabled && proxyInfo.httpProxy);
       const bypassMatched = loopback
@@ -756,6 +857,7 @@ function requestWithProxyTunnel(urlStr, options = {}) {
         ? parseAndValidateProxyUrl(proxyInfo.httpProxy)
         : null;
       const willUseProxyTunnel = Boolean(pluginProxyConfigured && !bypassMatched);
+      const strictProxyMode = Boolean(proxyInfo && proxyInfo.strict);
 
       const diag = {
         stage,
@@ -763,7 +865,7 @@ function requestWithProxyTunnel(urlStr, options = {}) {
         targetPort,
         proxySource: loopback
           ? 'loopback_direct'
-          : (willUseProxyTunnel ? (explicitProxy ? 'explicit_proxy' : 'plugin_config') : (bypassMatched ? 'plugin_bypass' : (options.useProxy === false ? 'disabled' : 'direct'))),
+          : (willUseProxyTunnel ? (proxyInfo.proxySource || 'plugin_config') : (bypassMatched ? 'plugin_bypass' : (options.useProxy === false ? 'disabled' : 'direct'))),
         proxyProtocol: parsedProxy?.ok ? parsedProxy.protocol : 'direct',
         proxyEndpoint: (pluginProxyConfigured && !bypassMatched) ? redactProxyUrl(proxyInfo.httpProxy) : null,
         bypassMatched,
@@ -854,15 +956,19 @@ function requestWithProxyTunnel(urlStr, options = {}) {
             }
             settled = true;
             diag.durationMs = Date.now() - startMs;
-            const text = Buffer.concat(chunks).toString('utf8');
+            const rawBuf = Buffer.concat(chunks);
+            const text = options.binary ? '' : rawBuf.toString('utf8');
             let json = null;
-            try { json = text ? JSON.parse(text) : null; } catch { }
+            if (!options.binary) {
+              try { json = text ? JSON.parse(text) : null; } catch { }
+            }
             resolve({
               ok: res.statusCode >= 200 && res.statusCode < 300,
               status: res.statusCode,
               headers: res.headers,
               text,
               json,
+              ...(options.binary ? { buffer: rawBuf } : {}),
               diagnostics: { ...diag }
             });
           });
@@ -900,6 +1006,16 @@ function requestWithProxyTunnel(urlStr, options = {}) {
         tunnelPromise.then(
           (socket) => doRequest(socket),
           (err) => {
+            const errMsg = String(err?.message || '');
+            const isLocalProxyUnreachable = !strictProxyMode && /ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|EADDRNOTAVAIL|连接失败|握手完成前意外关闭/i.test(errMsg);
+            if (isLocalProxyUnreachable) {
+              diag.proxyFallbackFrom = diag.proxySource;
+              diag.proxySource = 'direct_fallback';
+              diag.proxyProtocol = 'direct';
+              diag.proxyEndpoint = null;
+              doRequest(null);
+              return;
+            }
             diag.timeoutPhase = 'proxy_tunnel_connect';
             finishReject(err);
           }
@@ -1438,6 +1554,7 @@ module.exports = {
   formatChromiumBypassList,
   formatEnvNoProxy,
   detectSystemProxy,
+  resolveEffectiveProxyForRequest,
   normalizeBypassListForCompare,
   parseAndValidateProxyUrl,
   matchesNoProxy,
