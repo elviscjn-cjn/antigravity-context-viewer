@@ -4060,5 +4060,13 @@
   "sessionExport.revealFileBtn": "Im Ordner anzeigen",
   "sessionExport.shareBtnLabel": "Teilen",
   "sessionExport.shareBtnTitle": "Aktuelle Unterhaltung teilen oder exportieren",
-  "sessionExport.turnShareTitle": "Unterhaltung bis zu diesem Schritt teilen oder exportieren"
+  "sessionExport.turnShareTitle": "Unterhaltung bis zu diesem Schritt teilen oder exportieren",
+  "settingsExtra.shareButtonPositionTitle": "Position der Teilen-Schaltfläche",
+  "settingsExtra.shareButtonPositionDesc": "Wählen Sie die Position der Gespräch-Teilen-Schaltfläche in der Kopfzeile oder in den unteren Gesprächsecken",
+  "settingsExtra.shareButtonPosTopRight": "Oben rechts",
+  "settingsExtra.shareButtonPosTopLeft": "Oben links",
+  "settingsExtra.shareButtonPosBottomRight": "Unten rechts",
+  "settingsExtra.shareButtonPosBottomLeft": "Unten links",
+  "settingsExtra.shareButtonShowLabelTitle": "Beschriftung der Teilen-Schaltfläche anzeigen",
+  "settingsExtra.shareButtonShowLabelDesc": "Zeigt im ausgeschalteten Zustand platzsparend nur das Symbol an und blendet aktiviert das Teilen-Label ein"
 }

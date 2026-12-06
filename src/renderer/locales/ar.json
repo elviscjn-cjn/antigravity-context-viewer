@@ -4060,5 +4060,13 @@
   "sessionExport.revealFileBtn": "إظهار في المجلد",
   "sessionExport.shareBtnLabel": "مشاركة",
   "sessionExport.shareBtnTitle": "مشاركة أو تصدير المحادثة الحالية",
-  "sessionExport.turnShareTitle": "مشاركة أو تصدير المحادثة حتى هذه الجولة"
+  "sessionExport.turnShareTitle": "مشاركة أو تصدير المحادثة حتى هذه الجولة",
+  "settingsExtra.shareButtonPositionTitle": "موضع زر المشاركة",
+  "settingsExtra.shareButtonPositionDesc": "اختر موضع زر مشاركة المحادثة في الشريط العلوي أو في الزوايا السفلية للمحادثة",
+  "settingsExtra.shareButtonPosTopRight": "أعلى اليمين",
+  "settingsExtra.shareButtonPosTopLeft": "أعلى اليسار",
+  "settingsExtra.shareButtonPosBottomRight": "أسفل اليمين",
+  "settingsExtra.shareButtonPosBottomLeft": "أسفل اليسار",
+  "settingsExtra.shareButtonShowLabelTitle": "إظهار نص زر المشاركة",
+  "settingsExtra.shareButtonShowLabelDesc": "يعرض أيقونة بسيطة فقط عند الإيقاف لتوفير المساحة ويعرض كلمة مشاركة عند التفعيل"
 }

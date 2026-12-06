@@ -4060,5 +4060,13 @@
   "sessionExport.revealFileBtn": "Mostra nella cartella",
   "sessionExport.shareBtnLabel": "Condividi",
   "sessionExport.shareBtnTitle": "Condividi o esporta la conversazione corrente",
-  "sessionExport.turnShareTitle": "Condividi o esporta la conversazione fino a questo turno"
+  "sessionExport.turnShareTitle": "Condividi o esporta la conversazione fino a questo turno",
+  "settingsExtra.shareButtonPositionTitle": "Posizione pulsante Condividi",
+  "settingsExtra.shareButtonPositionDesc": "Scegli dove posizionare il pulsante di condivisione della conversazione nella barra superiore o negli angoli inferiori",
+  "settingsExtra.shareButtonPosTopRight": "In alto a destra",
+  "settingsExtra.shareButtonPosTopLeft": "In alto a sinistra",
+  "settingsExtra.shareButtonPosBottomRight": "In basso a destra",
+  "settingsExtra.shareButtonPosBottomLeft": "In basso a sinistra",
+  "settingsExtra.shareButtonShowLabelTitle": "Mostra etichetta pulsante Condividi",
+  "settingsExtra.shareButtonShowLabelDesc": "Mostra solo una semplice icona quando disattivo per risparmiare spazio, oppure anche il testo Condividi quando attivo"
 }

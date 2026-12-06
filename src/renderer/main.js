@@ -313,6 +313,23 @@
       return saved === 'false' ? false : true;
     } catch { return true; }
   })();
+  const VALID_SHARE_BUTTON_POSITIONS = new Set(['top-right', 'top-left', 'bottom-right', 'bottom-left']);
+  function normalizeShareButtonPosition(raw) {
+    const v = String(raw || '').trim().toLowerCase();
+    return VALID_SHARE_BUTTON_POSITIONS.has(v) ? v : 'top-right';
+  }
+  let shareButtonPosition = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_share_button_position') : null;
+      return normalizeShareButtonPosition(saved);
+    } catch { return 'top-right'; }
+  })();
+  let shareButtonShowLabel = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_share_button_show_label') : null;
+      return saved === 'true';
+    } catch { return false; }
+  })();
   let rightPaneNativePopoverBridgeCtrl = null;
   let lastComputedRightPaneSessionDetail = null;
   function readSessionStatusMap() {
@@ -18074,6 +18091,47 @@
       } catch { }
     }
     return next;
+  }
+  function setShareButtonPosition(pos, opts = {}) {
+    const next = normalizeShareButtonPosition(pos);
+    shareButtonPosition = next;
+    try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_share_button_position', next); } catch { }
+    try { sessionExportCtrl?.setShareButtonPrefs?.({ position: next, showLabel: shareButtonShowLabel }); } catch { }
+    try { ensureHostDocked(); } catch { }
+    syncHostSettingsUi();
+    if (opts.persist !== false && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
+      try {
+        void saveSettingsPayloadBridge({
+          shareButtonPosition: next,
+          uiPreferences: { shareButtonPosition: next }
+        });
+      } catch { }
+    }
+    return next;
+  }
+  function setShareButtonShowLabel(show, opts = {}) {
+    const next = Boolean(show);
+    const prev = shareButtonShowLabel;
+    if (opts.persist === false) {
+      shareButtonShowLabel = next;
+      try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_share_button_show_label', next ? 'true' : 'false'); } catch { }
+      try { sessionExportCtrl?.setShareButtonPrefs?.({ position: shareButtonPosition, showLabel: next }); } catch { }
+      syncHostSettingsUi();
+      return next;
+    }
+    return persistBooleanPreferenceToggle({
+      payloadKey: 'shareButtonShowLabel',
+      next,
+      prev,
+      checkboxEl: null,
+      statusId: '',
+      localStorageKey: 'ag_share_button_show_label',
+      onApplyState: (val) => {
+        shareButtonShowLabel = val;
+        try { sessionExportCtrl?.setShareButtonPrefs?.({ position: shareButtonPosition, showLabel: val }); } catch { }
+      },
+      onUiSync: () => { syncHostSettingsUi(); }
+    });
   }
   el('chk-session-status-pill')?.addEventListener('change', (e) => {
     const chk = el('chk-session-status-pill');
@@ -36418,6 +36476,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           fileLinkContextMenuEnabled = savedFileLinkMenu !== false;
           try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_file_link_context_menu_enabled', fileLinkContextMenuEnabled ? 'true' : 'false'); } catch { }
         }
+        const savedShareBtnPos = settingsRes.shareButtonPosition ?? settingsRes.uiPreferences?.shareButtonPosition;
+        if (savedShareBtnPos !== undefined) {
+          shareButtonPosition = normalizeShareButtonPosition(savedShareBtnPos);
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_share_button_position', shareButtonPosition); } catch { }
+        }
+        const savedShareBtnLabel = settingsRes.shareButtonShowLabel ?? settingsRes.uiPreferences?.shareButtonShowLabel;
+        if (savedShareBtnLabel !== undefined) {
+          shareButtonShowLabel = savedShareBtnLabel === true;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_share_button_show_label', shareButtonShowLabel ? 'true' : 'false'); } catch { }
+        }
         try {
           sidebarStatusCtrl?.setConfig?.({
             iconEnabled: sidebarStatusIconEnabled,
@@ -36426,6 +36494,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             rememberFilter: sidebarStatusRememberFilter
           });
           contextMenuHubCtrl?.setConfig?.({ fileLinkContextMenuEnabled });
+          sessionExportCtrl?.setShareButtonPrefs?.({
+            position: shareButtonPosition,
+            showLabel: shareButtonShowLabel
+          });
         } catch { }
         const savedComposerQuota = settingsRes.showComposerQuotaSummary ?? settingsRes.uiPreferences?.showComposerQuotaSummary;
         if (savedComposerQuota !== undefined) {
@@ -37453,9 +37525,31 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         return '';
       },
       getHeaderElement: () => (typeof findMainConversationHeaderElement === 'function' ? findMainConversationHeaderElement() : null),
+      getConversationContainer: () => {
+        try {
+          const anchor = typeof findSessionFourViewsAnchor === 'function' ? findSessionFourViewsAnchor() : null;
+          if (anchor?.convView && anchor.convView.isConnected) return anchor.convView;
+          return document.querySelector?.('[data-testid="conversation-view"]') || null;
+        } catch { return null; }
+      },
+      getRadialOrbRect: () => {
+        try {
+          const orb = el('ctx-radial-orb');
+          if (!orb || orb.hidden) return null;
+          const r = orb.getBoundingClientRect?.();
+          return (r && r.width > 0 && r.height > 0) ? r : null;
+        } catch { return null; }
+      },
+      shareButtonPosition,
+      shareButtonShowLabel,
+      getShareButtonPrefs: () => ({
+        position: normalizeShareButtonPosition(shareButtonPosition),
+        showLabel: Boolean(shareButtonShowLabel)
+      }),
       isConversationActive: () => {
         if (state.disposed || state.pluginSuspended) return false;
-        if (isHostMarketplaceActive() || sessionViewsFullPageActive() || hostSettingsModalOpen) return false;
+        // 打开设置弹窗期间保持分享按钮常驻，不再随设置弹窗闪隐
+        if (isHostMarketplaceActive() || sessionViewsFullPageActive()) return false;
         if (panelDockMode === 'page' && isAnyPanelOpen()) return false;
         try {
           const locCombined = `${String(location?.pathname || '')} ${String(location?.hash || '')}`.toLowerCase();
@@ -40278,6 +40372,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             sidebarStatusFilterBarEnabled: Boolean(sidebarStatusFilterBarEnabled),
             sidebarStatusRememberFilter: Boolean(sidebarStatusRememberFilter),
             fileLinkContextMenuEnabled: Boolean(fileLinkContextMenuEnabled),
+            shareButtonPosition: normalizeShareButtonPosition(shareButtonPosition),
+            shareButtonShowLabel: Boolean(shareButtonShowLabel),
             panelDockMode,
             auxCoexistMode,
             auxLayoutShortcut,
@@ -40345,6 +40441,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               sidebarStatusFilterBarEnabled: buildSwFb('sidebarStatusFilterBarEnabled', sidebarStatusFilterBarEnabled),
               sidebarStatusRememberFilter: buildSwFb('sidebarStatusRememberFilter', sidebarStatusRememberFilter),
               fileLinkContextMenuEnabled: buildSwFb('fileLinkContextMenuEnabled', fileLinkContextMenuEnabled),
+              shareButtonShowLabel: buildSwFb('shareButtonShowLabel', shareButtonShowLabel),
               nextPromptEnabled: buildSwFb('nextPromptEnabled', nextPromptEnabled),
               autoCompactEnabled: {
                 busy: Boolean(compactPrefsEditInFlight || isRehydrateBusy),
@@ -40739,6 +40836,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           });
           return;
         }
+        if (key === 'shareButtonPosition') { setShareButtonPosition(value, { persist: true }); return; }
+        if (key === 'shareButtonShowLabel') { void setShareButtonShowLabel(Boolean(value), { persist: true }); return; }
         if (key === 'cliIconColorMode') { setCliIconColorMode(value, { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'quotaWindowMode') { setQuotaBadgeWindowMode(value, { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'autoHideTopbarOnDock') {
@@ -46621,7 +46720,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function isConversationViewForStatusPill() {
     if (!sessionStatusPillEnabled || state.disposed) return false;
-    if (isHostMarketplaceActive() || sessionViewsFullPageActive() || hostSettingsModalOpen) return false;
+    // 打开设置弹窗期间保持顶栏状态胶囊常驻，退出设置不闪隐重挂
+    if (isHostMarketplaceActive() || sessionViewsFullPageActive()) return false;
     if (panelDockMode === 'page' && isAnyPanelOpen()) return false;
     try {
       const locCombined = `${String(location?.pathname || '')} ${String(location?.hash || '')}`.toLowerCase();
@@ -46740,7 +46840,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       && sessionStatusPillEnabled
       && !state.disposed
       && !sessionViewsFullPageActive()
-      && !hostSettingsModalOpen
       && !(panelDockMode === 'page' && isAnyPanelOpen())
     ) {
       const mktNow = typeof opts?.marketplaceActive === 'boolean'
@@ -46856,6 +46955,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     lastStatusPillSyncSig = syncSig;
     lastStatusPillAnchorTarget = mountAnchor.target;
     lastStatusPillAnchorMode = mountAnchor.mode;
+    if (shareButtonPosition === 'top-left' && !wsActiveDragging) {
+      try { sessionExportCtrl?.syncShareEntrypoints?.({ force: true }); } catch { }
+    }
     return true;
   }
 

@@ -4060,5 +4060,13 @@
   "sessionExport.revealFileBtn": "Afficher dans le dossier",
   "sessionExport.shareBtnLabel": "Partager",
   "sessionExport.shareBtnTitle": "Partager ou exporter la conversation actuelle",
-  "sessionExport.turnShareTitle": "Partager ou exporter jusqu à ce tour"
+  "sessionExport.turnShareTitle": "Partager ou exporter jusqu à ce tour",
+  "settingsExtra.shareButtonPositionTitle": "Position du bouton Partager",
+  "settingsExtra.shareButtonPositionDesc": "Choisissez où placer le bouton de partage de conversation dans la barre supérieure ou aux coins inférieurs",
+  "settingsExtra.shareButtonPosTopRight": "Haut droite",
+  "settingsExtra.shareButtonPosTopLeft": "Haut gauche",
+  "settingsExtra.shareButtonPosBottomRight": "Bas droite",
+  "settingsExtra.shareButtonPosBottomLeft": "Bas gauche",
+  "settingsExtra.shareButtonShowLabelTitle": "Afficher le texte du bouton Partager",
+  "settingsExtra.shareButtonShowLabelDesc": "Affiche uniquement une icône compacte lorsque désactivé, ou affiche aussi le libellé Partager lorsque activé"
 }

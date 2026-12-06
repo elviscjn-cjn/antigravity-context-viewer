@@ -4060,5 +4060,13 @@
   "sessionExport.revealFileBtn": "Toon in map",
   "sessionExport.shareBtnLabel": "Delen",
   "sessionExport.shareBtnTitle": "Huidig gesprek delen of exporteren",
-  "sessionExport.turnShareTitle": "Gesprek tot deze beurt delen of exporteren"
+  "sessionExport.turnShareTitle": "Gesprek tot deze beurt delen of exporteren",
+  "settingsExtra.shareButtonPositionTitle": "Positie van knop Delen",
+  "settingsExtra.shareButtonPositionDesc": "Kies waar de knop voor het delen van het gesprek wordt geplaatst in de bovenbalk of de onderste hoeken",
+  "settingsExtra.shareButtonPosTopRight": "Rechtsboven",
+  "settingsExtra.shareButtonPosTopLeft": "Linksboven",
+  "settingsExtra.shareButtonPosBottomRight": "Rechtsonder",
+  "settingsExtra.shareButtonPosBottomLeft": "Linksonder",
+  "settingsExtra.shareButtonShowLabelTitle": "Tekst bij knop Delen tonen",
+  "settingsExtra.shareButtonShowLabelDesc": "Toont alleen een compact pictogram wanneer uitgeschakeld en toont ook het label Delen wanneer ingeschakeld"
 }

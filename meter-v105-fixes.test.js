@@ -593,12 +593,14 @@ test('浅色主题输入框回归：外层含状态条的无圆角容器打 comp
   ctrl.dispose();
 });
 
-test('左下角头像 Google 会员圆环回归：付费账号显示 is-paid-ring，免费/未登录隐藏圆环，样式含深浅双主题渐变', () => {
+test('左下角与个人主页头像会员圆环回归：付费账号显示 is-paid-ring，免费/未登录隐藏，配色严格对齐官方蓝与右上淡薰衣草且无外光晕', () => {
   const src = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'sidebar-account.js'), 'utf8');
-  assert.match(src, /id="ag-sa-avatar-ring"\s+class="sa-avatar-ring"/, '左下角头像模板必须包含 Google 会员圆环容器');
-  assert.match(src, /\.sa-avatar-ring\.is-paid-ring\s*\{[\s\S]*?conic-gradient\(/, '必须定义付费会员圆环 conic-gradient 样式');
-  assert.match(src, /:host\(\[data-theme="light"\]\)\s+\.sa-avatar-ring\.is-paid-ring/, '必须提供浅色主题专属会员圆环配色');
+  const insightsSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'insights-and-views.js'), 'utf8');
+  assert.match(src, /id="ag-sa-avatar-ring"\s+class="sa-avatar-ring"/, '左下角头像模板必须包含会员圆环容器');
+  assert.match(src, /\.sa-avatar-ring\.is-paid-ring\s*\{[\s\S]*?conic-gradient\([\s\S]*?#a9a8ff[\s\S]*?#3186ff[\s\S]*?box-shadow:\s*none;/, '左下角会员圆环必须采用纯正官方蓝与右上淡薰衣草高光且无糊状外光晕');
+  assert.match(src, /:host\(\[data-theme="light"\]\)\s+\.sa-avatar-ring\.is-paid-ring/, '必须提供浅色主题会员圆环规则');
   assert.match(src, /\.sa-avatar-ring\.is-paid-ring\s+\.sa-avatar-ring-gap/, '必须提供圆环内圈干净间隙');
+  assert.match(insightsSrc, /\.ag-ph-avatar-ring\.is-paid-ring\s*\{[\s\S]*?conic-gradient\([\s\S]*?#a9a8ff[\s\S]*?#3186ff[\s\S]*?box-shadow:\s*none;/, '个人主页大头像圆环必须同步对齐官方配方且无外光晕');
 
   // 验证真实 render() 切换付费与免费账号时 data-paid-ring 状态同步
   const { doc, win } = createLiteDomEnv();
@@ -686,14 +688,26 @@ test('左下角头像 Google 会员圆环回归：付费账号显示 is-paid-rin
   }
 });
 
-test('侧栏已置顶仿 Codex 回归：非悬停隐藏图钉，悬停时显示填充图钉支持取消置顶', () => {
+test('侧栏已置顶图钉回归：非悬停隐藏图钉，悬停显现柔和灰色填充图钉支持取消置顶', () => {
   const { doc, win } = createLiteDomEnv();
   const ctrl = quickPinMod.createSidebarQuickPinController({ document: doc, window: win, lang: 'zh-CN' });
   ctrl.start();
   const css = doc.getElementById(quickPinMod.QUICK_PIN_STYLE_ID)?.textContent || '';
+  assert.match(css, /button\[data-ag-quick-pin="true"\]\s*\{[\s\S]*?color:\s*#83868a\s*!important;/, '图钉默认应使用柔和中性灰而非纯黑');
   assert.match(css, /\[data-pinned="true"\]:not\(:hover\):not\(:focus-within\)\s+\.agy-row-actions\s*\{[\s\S]*?opacity:\s*0\s*!important/);
   assert.match(css, /\[data-pinned="true"\]:hover\s+\.agy-row-actions[\s\S]*?opacity:\s*1\s*!important/);
   ctrl.dispose();
+});
+
+test('打开设置弹窗期间状态胶囊与分享按钮常驻显示，且设置页已暴露分享位置 4 预设与文字开关', () => {
+  const mainSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/main.js'), 'utf8');
+  const nsSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/context-settings-ui.js'), 'utf8');
+  assert.doesNotMatch(mainSrc, /isConversationActive:\s*\(\)\s*=>\s*\{[\s\S]{0,280}hostSettingsModalOpen/, '打开设置弹窗时不得卸载分享按钮');
+  assert.doesNotMatch(mainSrc, /function isConversationViewForStatusPill\(\)\s*\{[\s\S]{0,260}hostSettingsModalOpen/, '打开设置弹窗时不得卸载状态胶囊');
+  assert.doesNotMatch(mainSrc, /&& !sessionViewsFullPageActive\(\)\s*\n\s*&& !hostSettingsModalOpen/, '状态胶囊快速路径不得因打开设置弹窗失活');
+  assert.match(nsSrc, /data-ag-ns-seg="shareButtonPosition"/);
+  assert.match(nsSrc, /data-val="top-right"[\s\S]*?data-val="top-left"[\s\S]*?data-val="bottom-right"[\s\S]*?data-val="bottom-left"/);
+  assert.match(nsSrc, /data-ag-ns-switch="shareButtonShowLabel"/);
 });
 
 test('Issue #207 底部对话框防错位防悬浮回归：不覆写宿主非 static 定位、拒绝脱离流锚点、滚动内边距不重复累加', () => {

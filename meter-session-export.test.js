@@ -381,6 +381,9 @@ test('7. 原生分享入口与弹窗交互：顶栏/每轮按钮挂载、强调�
           for (const ch of node.children) {
             const m = (
               (sel.includes('titlebar-more-actions') && ch.getAttribute('data-testid') === 'titlebar-more-actions')
+              || (sel.includes('ag-session-status-pill-host') && ch.id === 'ag-session-status-pill-host')
+              || (sel.includes('breadcrumb-segment') && ch.getAttribute('data-testid') === 'breadcrumb-segment')
+              || (sel.includes('conversation-view') && ch.getAttribute('data-testid') === 'conversation-view')
               || (sel.includes('cascade-system-message-toolbar') && ch.getAttribute('data-testid') === 'cascade-system-message-toolbar')
               || (sel.includes('data-ag-turn-share-btn') && ch.getAttribute('data-ag-turn-share-btn') === 'true')
               || (sel.includes('.ag-topbar-share-label') && ch.classList.contains('ag-topbar-share-label'))
@@ -453,7 +456,9 @@ test('7. 原生分享入口与弹窗交互：顶栏/每轮按钮挂载、强调�
   assert.equal(mounted.turnButtonsMounted, 2, '每轮助手回复工具栏应挂载轻量分享入口');
 
   const shareBtn = ctrl.getTopbarShareButton();
-  assert.equal(shareBtn.nextElementSibling, moreBtn, '顶栏分享按钮应紧贴原生 ⋮ 按钮左侧');
+  assert.equal(shareBtn.nextElementSibling, moreBtn, '默认右上角分享按钮应紧贴原生 ⋮ 按钮左侧');
+  assert.equal(shareBtn.getAttribute('data-ag-share-pos'), 'top-right');
+  assert.equal(shareBtn.getAttribute('data-show-label'), 'false', '默认应仅显示图标不显示分享文字');
   assert.equal(shareBtn.getAttribute('data-ag-ws-owned'), 'true');
 
   // 切回首页/非活动会话时应立即自动隐藏并清理入口，绝不残留
@@ -470,4 +475,183 @@ test('7. 原生分享入口与弹窗交互：顶栏/每轮按钮挂载、强调�
 
   ctrl.dispose();
   assert.equal(doc.getElementById('ag-session-share-host-styles'), null);
+});
+
+test('8. 分享按钮 4 预设位置切换、文字开关与右下角悬浮球避让回归', () => {
+  const mod = require('./src/renderer/session-export.js');
+  const makeNode = (tag) => {
+    const attrs = new Map();
+    const classes = new Set();
+    const el = {
+      tagName: String(tag || 'DIV').toUpperCase(),
+      id: '',
+      children: [],
+      parentElement: null,
+      isConnected: true,
+      style: { left: '', right: '', top: '', bottom: '', setProperty() {}, getPropertyValue() { return ''; } },
+      classList: {
+        add: (...cs) => cs.forEach((c) => classes.add(c)),
+        remove: (...cs) => cs.forEach((c) => classes.delete(c)),
+        contains: (c) => classes.has(c)
+      },
+      _text: '',
+      _innerHTML: '',
+      get textContent() { return el._text; },
+      set textContent(v) { el._text = String(v ?? ''); },
+      get innerHTML() { return el._innerHTML; },
+      set innerHTML(v) { el._innerHTML = String(v ?? ''); },
+      setAttribute: (k, v) => { attrs.set(k, String(v)); if (k === 'id') el.id = String(v); },
+      getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : (k === 'id' ? el.id : null)),
+      appendChild: (ch) => {
+        if (ch.parentElement) ch.parentElement.children = ch.parentElement.children.filter((x) => x !== ch);
+        ch.parentElement = el;
+        ch.isConnected = true;
+        el.children.push(ch);
+        return ch;
+      },
+      insertBefore: (ch, ref) => {
+        if (ch.parentElement) ch.parentElement.children = ch.parentElement.children.filter((x) => x !== ch);
+        ch.parentElement = el;
+        ch.isConnected = true;
+        const idx = el.children.indexOf(ref);
+        if (idx >= 0) el.children.splice(idx, 0, ch);
+        else el.children.push(ch);
+        return ch;
+      },
+      remove: () => {
+        if (el.parentElement) {
+          el.parentElement.children = el.parentElement.children.filter((x) => x !== el);
+          el.parentElement = null;
+        }
+        el.isConnected = false;
+      },
+      contains: (other) => {
+        let cur = other;
+        while (cur) { if (cur === el) return true; cur = cur.parentElement; }
+        return false;
+      },
+      get nextElementSibling() {
+        if (!el.parentElement) return null;
+        const idx = el.parentElement.children.indexOf(el);
+        return idx >= 0 ? (el.parentElement.children[idx + 1] || null) : null;
+      },
+      get firstElementChild() { return el.children[0] || null; },
+      get lastElementChild() { return el.children[el.children.length - 1] || null; },
+      addEventListener() {},
+      removeEventListener() {},
+      querySelector: (sel) => el.querySelectorAll(sel)[0] || null,
+      querySelectorAll: (sel) => {
+        const out = [];
+        const walk = (node) => {
+          for (const ch of node.children) {
+            const m = (
+              (sel.includes('titlebar-more-actions') && ch.getAttribute('data-testid') === 'titlebar-more-actions')
+              || (sel.includes('ag-session-status-pill-host') && ch.id === 'ag-session-status-pill-host')
+              || (sel.includes('breadcrumb-segment') && ch.getAttribute('data-testid') === 'breadcrumb-segment')
+              || (sel.includes('conversation-view') && ch.getAttribute('data-testid') === 'conversation-view')
+              || (sel.includes('.ag-topbar-share-label') && ch.classList.contains('ag-topbar-share-label'))
+            );
+            if (m) out.push(ch);
+            walk(ch);
+          }
+        };
+        walk(el);
+        return out;
+      },
+      getBoundingClientRect: () => el.__rect || { left: 260, top: 44, width: 960, height: 740, right: 1220, bottom: 784 }
+    };
+    return el;
+  };
+
+  const head = makeNode('head');
+  const body = makeNode('body');
+  const header = makeNode('div');
+  const leftGroup = makeNode('div');
+  const crumb = makeNode('span');
+  crumb.setAttribute('data-testid', 'breadcrumb-segment');
+  const statusPill = makeNode('div');
+  statusPill.id = 'ag-session-status-pill-host';
+  leftGroup.appendChild(crumb);
+  leftGroup.appendChild(statusPill);
+  const rightGroup = makeNode('div');
+  const moreBtn = makeNode('button');
+  moreBtn.setAttribute('data-testid', 'titlebar-more-actions');
+  rightGroup.appendChild(moreBtn);
+  header.appendChild(leftGroup);
+  header.appendChild(rightGroup);
+  body.appendChild(header);
+
+  const convView = makeNode('div');
+  convView.setAttribute('data-testid', 'conversation-view');
+  convView.__rect = { left: 260, top: 44, width: 960, height: 740, right: 1220, bottom: 784 };
+  body.appendChild(convView);
+
+  const doc = {
+    head,
+    body,
+    documentElement: makeNode('html'),
+    createElement: makeNode,
+    getElementById: (id) => {
+      const find = (n) => {
+        if (n.id === id) return n;
+        for (const ch of n.children) { const r = find(ch); if (r) return r; }
+        return null;
+      };
+      return find(head) || find(body);
+    },
+    querySelector: (sel) => body.querySelector(sel),
+    querySelectorAll: (sel) => body.querySelectorAll(sel),
+    addEventListener() {},
+    removeEventListener() {}
+  };
+
+  const ctrl = mod.createSessionExportController({
+    document: doc,
+    window: { innerWidth: 1280, innerHeight: 800, getComputedStyle: () => ({ getPropertyValue: () => '' }) },
+    lang: 'zh-CN',
+    theme: 'light',
+    getHeaderElement: () => header,
+    getConversationContainer: () => convView,
+    getRadialOrbRect: () => ({ left: 1170, top: 730, right: 1212, bottom: 772, width: 42, height: 42 }),
+    isConversationActive: () => true,
+    getActiveSessionId: () => 'conv-pos-demo'
+  });
+
+  ctrl.start();
+  const btn = ctrl.getTopbarShareButton();
+  assert.equal(btn.getAttribute('data-ag-share-pos'), 'top-right');
+  assert.equal(btn.getAttribute('data-show-label'), 'false');
+  assert.equal(btn.getAttribute('data-theme'), 'light');
+  assert.equal(btn.nextElementSibling, moreBtn);
+
+  // 1. 切换至左上角（紧贴状态胶囊右侧）并开启文字显示
+  ctrl.setShareButtonPrefs({ position: 'top-left', showLabel: true });
+  assert.equal(btn.getAttribute('data-ag-share-pos'), 'top-left');
+  assert.equal(btn.getAttribute('data-show-label'), 'true');
+  assert.equal(btn.parentElement, leftGroup);
+  assert.equal(statusPill.nextElementSibling, btn, '左上角模式分享按钮应紧贴状态胶囊右侧');
+
+  // 2. 切换至左下角（会话主区左下角 fixed，不修改 conversation-view）
+  ctrl.setShareButtonPrefs({ position: 'bottom-left', showLabel: false });
+  assert.equal(btn.getAttribute('data-ag-share-pos'), 'bottom-left');
+  assert.equal(btn.getAttribute('data-show-label'), 'false');
+  assert.equal(btn.parentElement, body);
+  assert.equal(btn.style.left, '274px');
+  assert.equal(btn.style.bottom, '30px');
+  assert.equal(convView.style.position, undefined, '底角模式不得篡改宿主 conversation-view 定位');
+
+  // 3. 切换至右下角并验证自动避让可见的右下角悬浮球
+  ctrl.setShareButtonPrefs({ position: 'bottom-right', showLabel: true });
+  assert.equal(btn.getAttribute('data-ag-share-pos'), 'bottom-right');
+  assert.equal(btn.getAttribute('data-show-label'), 'true');
+  assert.equal(btn.style.right, '120px', '右下角遇到悬浮球时应自动向左避让，避免重叠');
+
+  // 4. 切回右上角时清理底角内联坐标并回到原生 ⋮ 左侧
+  ctrl.setShareButtonPrefs({ position: 'top-right', showLabel: false });
+  assert.equal(btn.nextElementSibling, moreBtn);
+  assert.equal(btn.style.left, '');
+  assert.equal(btn.style.right, '');
+  assert.equal(btn.style.bottom, '');
+
+  ctrl.dispose();
 });

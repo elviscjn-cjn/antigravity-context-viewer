@@ -4060,5 +4060,13 @@
   "sessionExport.revealFileBtn": "Mở thư mục chứa tệp",
   "sessionExport.shareBtnLabel": "Chia sẻ",
   "sessionExport.shareBtnTitle": "Chia sẻ hoặc xuất hội thoại hiện tại",
-  "sessionExport.turnShareTitle": "Chia sẻ hoặc xuất hội thoại đến lượt này"
+  "sessionExport.turnShareTitle": "Chia sẻ hoặc xuất hội thoại đến lượt này",
+  "settingsExtra.shareButtonPositionTitle": "Vị trí nút Chia sẻ",
+  "settingsExtra.shareButtonPositionDesc": "Chọn vị trí gắn nút chia sẻ cuộc trò chuyện trên thanh tiêu đề hoặc ở các góc dưới cuộc trò chuyện",
+  "settingsExtra.shareButtonPosTopRight": "Trên phải",
+  "settingsExtra.shareButtonPosTopLeft": "Trên trái",
+  "settingsExtra.shareButtonPosBottomRight": "Dưới phải",
+  "settingsExtra.shareButtonPosBottomLeft": "Dưới trái",
+  "settingsExtra.shareButtonShowLabelTitle": "Hiển thị chữ trên nút Chia sẻ",
+  "settingsExtra.shareButtonShowLabelDesc": "Khi tắt chỉ hiển thị biểu tượng gọn gàng để tiết kiệm không gian, khi bật sẽ hiện thêm nhãn Chia sẻ"
 }

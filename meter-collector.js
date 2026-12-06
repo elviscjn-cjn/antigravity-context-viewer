@@ -6421,6 +6421,15 @@ function savePluginSettings(payload = {}, options = {}) {
   if (typeof payload.nextPromptEnabled === 'boolean') {
     topLevelUiPrefs.nextPromptEnabled = payload.nextPromptEnabled;
   }
+  if (typeof payload.shareButtonPosition === 'string') {
+    const pos = payload.shareButtonPosition.trim().toLowerCase();
+    if (pos === 'top-right' || pos === 'top-left' || pos === 'bottom-right' || pos === 'bottom-left') {
+      topLevelUiPrefs.shareButtonPosition = pos;
+    }
+  }
+  if (typeof payload.shareButtonShowLabel === 'boolean') {
+    topLevelUiPrefs.shareButtonShowLabel = payload.shareButtonShowLabel;
+  }
   if (typeof payload.cliAccountEmail === 'string') {
     topLevelUiPrefs.cliAccountEmail = payload.cliAccountEmail.trim() || null;
   } else if (payload.cliAccountEmail === null) {
@@ -6638,6 +6647,15 @@ function savePluginSettings(payload = {}, options = {}) {
     }
     if (incomingUiPrefs.directBackupAccountQuotaQueryEnabled !== undefined) {
       incomingUiPrefs.directBackupAccountQuotaQueryEnabled = Boolean(incomingUiPrefs.directBackupAccountQuotaQueryEnabled);
+    }
+    if (incomingUiPrefs.shareButtonPosition !== undefined) {
+      const validSharePositions = new Set(['top-right', 'top-left', 'bottom-right', 'bottom-left']);
+      const posVal = String(incomingUiPrefs.shareButtonPosition || '').trim().toLowerCase();
+      if (validSharePositions.has(posVal)) incomingUiPrefs.shareButtonPosition = posVal;
+      else delete incomingUiPrefs.shareButtonPosition;
+    }
+    if (incomingUiPrefs.shareButtonShowLabel !== undefined) {
+      incomingUiPrefs.shareButtonShowLabel = Boolean(incomingUiPrefs.shareButtonShowLabel);
     }
     if (incomingUiPrefs.autoQuotaRefreshIntervalMin !== undefined) {
       const parsedMin = Number(incomingUiPrefs.autoQuotaRefreshIntervalMin);

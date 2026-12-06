@@ -4060,5 +4060,13 @@
   "sessionExport.revealFileBtn": "Tampilkan di folder",
   "sessionExport.shareBtnLabel": "Bagikan",
   "sessionExport.shareBtnTitle": "Bagikan atau ekspor percakapan saat ini",
-  "sessionExport.turnShareTitle": "Bagikan atau ekspor percakapan hingga giliran ini"
+  "sessionExport.turnShareTitle": "Bagikan atau ekspor percakapan hingga giliran ini",
+  "settingsExtra.shareButtonPositionTitle": "Posisi tombol Bagikan",
+  "settingsExtra.shareButtonPositionDesc": "Pilih posisi tombol bagikan percakapan di bilah atas atau di sudut bawah area percakapan",
+  "settingsExtra.shareButtonPosTopRight": "Kanan atas",
+  "settingsExtra.shareButtonPosTopLeft": "Kiri atas",
+  "settingsExtra.shareButtonPosBottomRight": "Kanan bawah",
+  "settingsExtra.shareButtonPosBottomLeft": "Kiri bawah",
+  "settingsExtra.shareButtonShowLabelTitle": "Tampilkan teks tombol Bagikan",
+  "settingsExtra.shareButtonShowLabelDesc": "Hanya menampilkan ikon ringkas saat mati untuk menghemat ruang, atau menampilkan teks Bagikan saat aktif"
 }

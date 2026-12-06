@@ -4060,5 +4060,13 @@
   "sessionExport.revealFileBtn": "フォルダーで表示",
   "sessionExport.shareBtnLabel": "共有",
   "sessionExport.shareBtnTitle": "現在の会話を共有またはエクスポート",
-  "sessionExport.turnShareTitle": "このターンまでの会話を共有またはエクスポート"
+  "sessionExport.turnShareTitle": "このターンまでの会話を共有またはエクスポート",
+  "settingsExtra.shareButtonPositionTitle": "共有ボタンの位置",
+  "settingsExtra.shareButtonPositionDesc": "会話共有ボタンの配置場所を右上、左上の状態カプセル右隣、会話下隅から選択します",
+  "settingsExtra.shareButtonPosTopRight": "右上",
+  "settingsExtra.shareButtonPosTopLeft": "左上",
+  "settingsExtra.shareButtonPosBottomRight": "右下",
+  "settingsExtra.shareButtonPosBottomLeft": "左下",
+  "settingsExtra.shareButtonShowLabelTitle": "共有ボタンに文字を表示",
+  "settingsExtra.shareButtonShowLabelDesc": "オフ時はアイコンのみ表示して省スペース化し、オン時は共有ラベルも表示します"
 }

@@ -59,7 +59,7 @@
       ${ROW_SELECTOR}:hover .agy-row-actions {
         opacity: 1 !important;
       }
-      /* 快捷图钉按钮沿用宿主 24x24 尺寸与前景色，显隐不影响标题容器宽度 */
+      /* 快捷图钉按钮沿用宿主 24x24 尺寸与柔和中性灰配色，显隐不影响标题容器宽度 */
       button[${QUICK_PIN_ATTR}="true"] {
         display: inline-flex;
         align-items: center;
@@ -70,10 +70,15 @@
         border: 0;
         border-radius: 6px;
         background: transparent;
-        color: inherit;
+        color: #83868a !important;
         cursor: pointer;
         flex-shrink: 0;
         transition: color 120ms ease, background-color 120ms ease, opacity 120ms ease;
+      }
+      button[${QUICK_PIN_ATTR}="true"]:hover,
+      button[${QUICK_PIN_ATTR}="true"]:focus-visible {
+        color: var(--foreground, #52525b) !important;
+        background-color: rgba(128, 128, 128, 0.14);
       }
       button[${QUICK_PIN_ATTR}="true"]:focus-visible {
         outline: 1.5px solid var(--ring, currentColor);

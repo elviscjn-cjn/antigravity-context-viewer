@@ -869,30 +869,34 @@ function createSidebarAccountController(deps = {}) {
 .sa-avatar-ring.is-paid-ring {
   padding: 2px;
   background: conic-gradient(
-    from 20deg,
-    #9f8cff 0deg,
-    #669df6 52deg,
-    #2b7fff 128deg,
-    #3b82f6 218deg,
-    #60a5fa 285deg,
-    #b89aff 332deg,
-    #9f8cff 360deg
+    from 0deg,
+    #6995ff 0deg,
+    #a4a6ff 16deg,
+    #a9a8ff 34deg,
+    #a9a8ff 48deg,
+    #9aa4ff 62deg,
+    #5f92ff 76deg,
+    #3186ff 90deg,
+    #3186ff 344deg,
+    #6995ff 360deg
   );
-  box-shadow: 0 0 10px rgba(66, 133, 244, 0.30), 0 1px 4px rgba(0, 0, 0, 0.22);
+  box-shadow: none;
 }
 :host([data-theme="light"]) .sa-avatar-ring.is-paid-ring,
 :host([data-panel-tone="light"]) .sa-avatar-ring.is-paid-ring {
   background: conic-gradient(
-    from 20deg,
-    #8b5cf6 0deg,
-    #4f86f7 52deg,
-    #2563eb 128deg,
-    #3b82f6 218deg,
-    #6366f1 285deg,
-    #a855f7 332deg,
-    #8b5cf6 360deg
+    from 0deg,
+    #6995ff 0deg,
+    #a4a6ff 16deg,
+    #a9a8ff 34deg,
+    #a9a8ff 48deg,
+    #9aa4ff 62deg,
+    #5f92ff 76deg,
+    #3186ff 90deg,
+    #3186ff 344deg,
+    #6995ff 360deg
   );
-  box-shadow: 0 0 9px rgba(37, 99, 235, 0.24), 0 1px 4px rgba(15, 23, 42, 0.12);
+  box-shadow: none;
 }
 .sa-avatar-ring-gap {
   display: inline-flex;
@@ -931,11 +935,11 @@ function createSidebarAccountController(deps = {}) {
 }
 .sa-avatar-btn:hover .sa-avatar-ring.is-paid-ring {
   transform: scale(1.04);
-  box-shadow: 0 0 13px rgba(66, 133, 244, 0.42), 0 2px 6px rgba(0, 0, 0, 0.24);
+  box-shadow: none;
 }
 :host([data-theme="light"]) .sa-avatar-btn:hover .sa-avatar-ring.is-paid-ring,
 :host([data-panel-tone="light"]) .sa-avatar-btn:hover .sa-avatar-ring.is-paid-ring {
-  box-shadow: 0 0 12px rgba(37, 99, 235, 0.34), 0 2px 6px rgba(15, 23, 42, 0.14);
+  box-shadow: none;
 }
 .sa-avatar.is-profile-link {
   cursor: pointer;

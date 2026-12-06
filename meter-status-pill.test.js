@@ -388,7 +388,12 @@ test('main.js、双设置页与构建配置已完整接线状态胶囊（含每�
   assert.match(mainSrc, /ag_session_status_pill_enabled/);
   assert.match(mainSrc, /ag_session_status_pill_lang/);
   assert.match(mainSrc, /function isConversationViewForStatusPill\(\)/);
-  assert.match(mainSrc, /isHostMarketplaceActive\(\) \|\| sessionViewsFullPageActive\(\) \|\| hostSettingsModalOpen/);
+  assert.match(mainSrc, /isHostMarketplaceActive\(\) \|\| sessionViewsFullPageActive\(\)/);
+  assert.doesNotMatch(
+    mainSrc,
+    /function isConversationViewForStatusPill\(\)\s*\{[\s\S]{0,260}hostSettingsModalOpen/,
+    '打开设置弹窗期间状态胶囊应常驻显示，不得被 hostSettingsModalOpen 隐藏'
+  );
   assert.match(mainSrc, /const dangerRe = \/.*删除.*Delete.*Remove/);
   assert.match(mainSrc, /archiveRe\.test\(txt\)/);
   assert.match(tplSrc, /id="chk-session-status-pill"/);

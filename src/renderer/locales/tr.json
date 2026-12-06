@@ -4060,5 +4060,13 @@
   "sessionExport.revealFileBtn": "Klasörde göster",
   "sessionExport.shareBtnLabel": "Paylaş",
   "sessionExport.shareBtnTitle": "Mevcut sohbeti paylaş veya dışa aktar",
-  "sessionExport.turnShareTitle": "Bu tura kadar olan sohbeti paylaş veya dışa aktar"
+  "sessionExport.turnShareTitle": "Bu tura kadar olan sohbeti paylaş veya dışa aktar",
+  "settingsExtra.shareButtonPositionTitle": "Paylaş düğmesi konumu",
+  "settingsExtra.shareButtonPositionDesc": "Sohbet paylaş düğmesinin üst çubukta veya sohbetin alt köşelerinde nerede duracağını seçin",
+  "settingsExtra.shareButtonPosTopRight": "Sağ üst",
+  "settingsExtra.shareButtonPosTopLeft": "Sol üst",
+  "settingsExtra.shareButtonPosBottomRight": "Sağ alt",
+  "settingsExtra.shareButtonPosBottomLeft": "Sol alt",
+  "settingsExtra.shareButtonShowLabelTitle": "Paylaş düğmesi metnini göster",
+  "settingsExtra.shareButtonShowLabelDesc": "Kapalıyken yer kazanmak için yalnızca sade simge gösterir, açıkken Paylaş etiketini de gösterir"
 }

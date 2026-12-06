@@ -4060,5 +4060,13 @@
   "sessionExport.revealFileBtn": "Показати у папці",
   "sessionExport.shareBtnLabel": "Поділитися",
   "sessionExport.shareBtnTitle": "Поділитися або експортувати поточний діалог",
-  "sessionExport.turnShareTitle": "Поділитися або експортувати діалог до цього кроку"
+  "sessionExport.turnShareTitle": "Поділитися або експортувати діалог до цього кроку",
+  "settingsExtra.shareButtonPositionTitle": "Розташування кнопки Поділитися",
+  "settingsExtra.shareButtonPositionDesc": "Оберіть місце закріплення кнопки експорту й поширення розмови у верхній панелі або в нижніх кутах",
+  "settingsExtra.shareButtonPosTopRight": "Зверху праворуч",
+  "settingsExtra.shareButtonPosTopLeft": "Зверху ліворуч",
+  "settingsExtra.shareButtonPosBottomRight": "Знизу праворуч",
+  "settingsExtra.shareButtonPosBottomLeft": "Знизу ліворуч",
+  "settingsExtra.shareButtonShowLabelTitle": "Показувати підпис кнопки Поділитися",
+  "settingsExtra.shareButtonShowLabelDesc": "Коли вимкнено, показується лише охайна іконка для економії місця, а коли увімкнено, також відображається текст Поділитися"
 }

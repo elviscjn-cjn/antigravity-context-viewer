@@ -4060,5 +4060,13 @@
   "sessionExport.revealFileBtn": "Показать в папке",
   "sessionExport.shareBtnLabel": "Поделиться",
   "sessionExport.shareBtnTitle": "Поделиться или экспортировать текущий диалог",
-  "sessionExport.turnShareTitle": "Поделиться или экспортировать диалог до этого шага"
+  "sessionExport.turnShareTitle": "Поделиться или экспортировать диалог до этого шага",
+  "settingsExtra.shareButtonPositionTitle": "Расположение кнопки Поделиться",
+  "settingsExtra.shareButtonPositionDesc": "Выберите расположение кнопки экспорта и публикации диалога в верхней панели или в нижних углах",
+  "settingsExtra.shareButtonPosTopRight": "Справа сверху",
+  "settingsExtra.shareButtonPosTopLeft": "Слева сверху",
+  "settingsExtra.shareButtonPosBottomRight": "Справа снизу",
+  "settingsExtra.shareButtonPosBottomLeft": "Слева снизу",
+  "settingsExtra.shareButtonShowLabelTitle": "Показывать подпись кнопки Поделиться",
+  "settingsExtra.shareButtonShowLabelDesc": "При отключении отображается только компактная иконка, а при включении также показывается текст Поделиться"
 }

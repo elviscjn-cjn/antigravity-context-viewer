@@ -4060,5 +4060,13 @@
   "sessionExport.revealFileBtn": "फ़ोल्डर में दिखाएं",
   "sessionExport.shareBtnLabel": "साझा करें",
   "sessionExport.shareBtnTitle": "वर्तमान बातचीत साझा या निर्यात करें",
-  "sessionExport.turnShareTitle": "इस चरण तक की बातचीत साझा या निर्यात करें"
+  "sessionExport.turnShareTitle": "इस चरण तक की बातचीत साझा या निर्यात करें",
+  "settingsExtra.shareButtonPositionTitle": "शेयर बटन की स्थिति",
+  "settingsExtra.shareButtonPositionDesc": "चुनें कि वार्तालाप शेयर बटन शीर्ष बार में या वार्तालाप के निचले कोनों में कहाँ दिखे",
+  "settingsExtra.shareButtonPosTopRight": "ऊपर दाएँ",
+  "settingsExtra.shareButtonPosTopLeft": "ऊपर बाएँ",
+  "settingsExtra.shareButtonPosBottomRight": "नीचे दाएँ",
+  "settingsExtra.shareButtonPosBottomLeft": "नीचे बाएँ",
+  "settingsExtra.shareButtonShowLabelTitle": "शेयर बटन टेक्स्ट दिखाएँ",
+  "settingsExtra.shareButtonShowLabelDesc": "बंद रहने पर जगह बचाने के लिए केवल आइकन दिखता है और चालू होने पर शेयर लेबल भी दिखता है"
 }

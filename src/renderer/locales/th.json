@@ -4060,5 +4060,13 @@
   "sessionExport.revealFileBtn": "เปิดโฟลเดอร์ไฟล์",
   "sessionExport.shareBtnLabel": "แชร์",
   "sessionExport.shareBtnTitle": "แชร์หรือส่งออกบทสนทนาปัจจุบัน",
-  "sessionExport.turnShareTitle": "แชร์หรือส่งออกบทสนทนาจนถึงรอบนี้"
+  "sessionExport.turnShareTitle": "แชร์หรือส่งออกบทสนทนาจนถึงรอบนี้",
+  "settingsExtra.shareButtonPositionTitle": "ตำแหน่งปุ่มแชร์",
+  "settingsExtra.shareButtonPositionDesc": "เลือกตำแหน่งปุ่มแชร์การสนทนาที่มุมขวาบน มุมซ้ายบนถัดจากป้ายสถานะ หรือมุมล่างของการสนทนา",
+  "settingsExtra.shareButtonPosTopRight": "ขวาบน",
+  "settingsExtra.shareButtonPosTopLeft": "ซ้ายบน",
+  "settingsExtra.shareButtonPosBottomRight": "ขวาล่าง",
+  "settingsExtra.shareButtonPosBottomLeft": "ซ้ายล่าง",
+  "settingsExtra.shareButtonShowLabelTitle": "แสดงข้อความบนปุ่มแชร์",
+  "settingsExtra.shareButtonShowLabelDesc": "เมื่อปิดจะแสดงเฉพาะไอคอนเพื่อประหยัดพื้นที่ และเมื่อเปิดจะแสดงคำว่าแชร์ควบคู่กัน"
 }

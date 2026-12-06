@@ -193,7 +193,8 @@
       justify-content: center;
       gap: 5px;
       height: 26px;
-      padding: 0 9px;
+      width: 26px;
+      padding: 0;
       margin: 0 2px;
       border-radius: 7px;
       border: 1px solid transparent;
@@ -207,12 +208,64 @@
       flex-shrink: 0;
       cursor: pointer;
       outline: none;
-      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 90ms ease;
+      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 90ms ease;
+    }
+    #${TOPBAR_SHARE_BTN_ID} .ag-topbar-share-label {
+      display: none;
+    }
+    #${TOPBAR_SHARE_BTN_ID}[data-show-label="true"] {
+      width: auto;
+      padding: 0 9px;
+    }
+    #${TOPBAR_SHARE_BTN_ID}[data-show-label="true"] .ag-topbar-share-label {
+      display: inline;
+    }
+    #${TOPBAR_SHARE_BTN_ID}[data-ag-share-pos="top-left"] {
+      margin: 0 2px 0 6px;
+    }
+    #${TOPBAR_SHARE_BTN_ID}[data-ag-share-pos="bottom-left"],
+    #${TOPBAR_SHARE_BTN_ID}[data-ag-share-pos="bottom-right"] {
+      position: fixed;
+      z-index: 28;
+      height: 30px;
+      width: 30px;
+      margin: 0;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(24, 24, 27, 0.84);
+      color: #d4d4d8;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+    #${TOPBAR_SHARE_BTN_ID}[data-ag-share-pos="bottom-left"][data-show-label="true"],
+    #${TOPBAR_SHARE_BTN_ID}[data-ag-share-pos="bottom-right"][data-show-label="true"] {
+      width: auto;
+      padding: 0 10px;
+    }
+    #${TOPBAR_SHARE_BTN_ID}[data-theme="light"][data-ag-share-pos="bottom-left"],
+    #${TOPBAR_SHARE_BTN_ID}[data-theme="light"][data-ag-share-pos="bottom-right"] {
+      border-color: rgba(15, 23, 42, 0.12);
+      background: rgba(255, 255, 255, 0.90);
+      color: #3f3f46;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.10);
     }
     #${TOPBAR_SHARE_BTN_ID}:hover {
       background: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 12%, rgba(128, 128, 128, 0.14));
-      border-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 24%, transparent);
+      border-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 28%, transparent);
       color: var(--foreground, #f4f4f6);
+    }
+    #${TOPBAR_SHARE_BTN_ID}[data-ag-share-pos="bottom-left"]:hover,
+    #${TOPBAR_SHARE_BTN_ID}[data-ag-share-pos="bottom-right"]:hover {
+      background: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 14%, rgba(28, 28, 32, 0.94));
+      border-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 46%, rgba(255, 255, 255, 0.16));
+      color: #ffffff;
+    }
+    #${TOPBAR_SHARE_BTN_ID}[data-theme="light"][data-ag-share-pos="bottom-left"]:hover,
+    #${TOPBAR_SHARE_BTN_ID}[data-theme="light"][data-ag-share-pos="bottom-right"]:hover {
+      background: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 9%, #ffffff);
+      border-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 42%, rgba(15, 23, 42, 0.16));
+      color: #18181b;
     }
     #${TOPBAR_SHARE_BTN_ID}:active {
       transform: scale(0.97);
@@ -234,18 +287,22 @@
       display: none;
     }
     @media (max-width: 960px) {
-      #${TOPBAR_SHARE_BTN_ID} {
+      #${TOPBAR_SHARE_BTN_ID}[data-ag-share-pos="top-right"],
+      #${TOPBAR_SHARE_BTN_ID}[data-ag-share-pos="top-left"] {
         width: 26px;
         padding: 0;
       }
-      #${TOPBAR_SHARE_BTN_ID} .ag-topbar-share-label {
+      #${TOPBAR_SHARE_BTN_ID}[data-ag-share-pos="top-right"] .ag-topbar-share-label,
+      #${TOPBAR_SHARE_BTN_ID}[data-ag-share-pos="top-left"] .ag-topbar-share-label {
         display: none;
       }
     }
+    #${TOPBAR_SHARE_BTN_ID}[data-theme="light"],
     html.light #${TOPBAR_SHARE_BTN_ID},
     html[data-theme="light"] #${TOPBAR_SHARE_BTN_ID} {
       color: var(--muted-foreground, #52525b);
     }
+    #${TOPBAR_SHARE_BTN_ID}[data-theme="light"]:hover,
     html.light #${TOPBAR_SHARE_BTN_ID}:hover,
     html[data-theme="light"] #${TOPBAR_SHARE_BTN_ID}:hover {
       color: var(--foreground, #18181b);
@@ -774,11 +831,20 @@
     return false;
   }
 
+  const VALID_SHARE_POSITIONS = new Set(['top-right', 'top-left', 'bottom-right', 'bottom-left']);
+
+  function normalizeShareButtonPosition(raw) {
+    const v = String(raw || '').trim().toLowerCase();
+    return VALID_SHARE_POSITIONS.has(v) ? v : 'top-right';
+  }
+
   function createSessionExportController(options = {}) {
     const doc = options.document || (typeof document !== 'undefined' ? document : null);
     const win = options.window || (typeof window !== 'undefined' ? window : null);
     let currentLang = options.lang || 'zh-CN';
     let currentTheme = options.theme === 'light' ? 'light' : 'dark';
+    let shareButtonPosition = normalizeShareButtonPosition(options.shareButtonPosition);
+    let shareButtonShowLabel = Boolean(options.shareButtonShowLabel === true);
     let started = false;
     let modalHost = null;
     let keydownHandler = null;
@@ -787,6 +853,9 @@
     let lastShareAnchorParent = null;
     let lastShareAnchorBefore = null;
     let lastShareTurnSyncAt = 0;
+    let lastCornerRectSig = '';
+    let resizeRafId = 0;
+    let resizeHandler = null;
     let turnClickBound = false;
     let turnClickHandler = null;
 
@@ -802,6 +871,24 @@
         try { return options.getLang() || currentLang; } catch { }
       }
       return currentLang;
+    }
+
+    function resolveSharePrefsNow() {
+      if (typeof options.getShareButtonPrefs === 'function') {
+        try {
+          const p = options.getShareButtonPrefs();
+          if (p && typeof p === 'object') {
+            return {
+              position: normalizeShareButtonPosition(p.position ?? shareButtonPosition),
+              showLabel: p.showLabel !== undefined ? Boolean(p.showLabel) : shareButtonShowLabel
+            };
+          }
+        } catch { }
+      }
+      return {
+        position: shareButtonPosition,
+        showLabel: shareButtonShowLabel
+      };
     }
 
     function applyAccentToHost(targetHost) {
@@ -842,8 +929,16 @@
       } catch { }
     }
 
-    function findTopbarShareMountAnchor() {
+    function findShareMountAnchor(position) {
       if (!doc || typeof doc.querySelector !== 'function') return null;
+      const pos = normalizeShareButtonPosition(position);
+
+      if (pos === 'bottom-left' || pos === 'bottom-right') {
+        const bodyHost = doc.body || doc.documentElement;
+        if (!bodyHost) return null;
+        return { mode: 'corner', position: pos, parent: bodyHost, beforeNode: null, header: null };
+      }
+
       let header = null;
       if (typeof options.getHeaderElement === 'function') {
         try { header = options.getHeaderElement(); } catch { header = null; }
@@ -853,10 +948,55 @@
       }
       if (!header || !header.isConnected) return null;
 
-      // 优先锚定在原生「更多操作」⋮ 按钮的紧左侧；若无则锚定在「打开 IDE」按钮左侧
+      if (pos === 'top-left') {
+        // 优先紧贴顶栏「状态 / 待确认」胶囊右侧；未开状态胶囊时紧贴面包屑或标题节点右侧
+        const statusPillHost = header.querySelector?.('#ag-session-status-pill-host')
+          || doc.getElementById?.('ag-session-status-pill-host');
+        if (statusPillHost && statusPillHost.isConnected && statusPillHost.parentElement && header.contains?.(statusPillHost)) {
+          return {
+            mode: 'header',
+            position: pos,
+            parent: statusPillHost.parentElement,
+            beforeNode: statusPillHost.nextElementSibling === topbarShareBtn
+              ? topbarShareBtn.nextElementSibling
+              : statusPillHost.nextElementSibling,
+            header
+          };
+        }
+        const segs = Array.from(header.querySelectorAll?.('[data-testid="breadcrumb-segment"]') || [])
+          .filter((n) => n && n.isConnected && n.parentElement);
+        if (segs.length > 0) {
+          const lastSeg = segs[segs.length - 1];
+          return {
+            mode: 'header',
+            position: pos,
+            parent: lastSeg.parentElement,
+            beforeNode: lastSeg.nextElementSibling === topbarShareBtn
+              ? topbarShareBtn.nextElementSibling
+              : lastSeg.nextElementSibling,
+            header
+          };
+        }
+        const titleNode = header.querySelector?.('[data-testid*="title" i], .conv-title, h1, h2');
+        if (titleNode && titleNode.isConnected && titleNode.parentElement) {
+          return {
+            mode: 'header',
+            position: pos,
+            parent: titleNode.parentElement,
+            beforeNode: titleNode.nextElementSibling === topbarShareBtn
+              ? topbarShareBtn.nextElementSibling
+              : titleNode.nextElementSibling,
+            header
+          };
+        }
+        const leftGroup = header.firstElementChild || header;
+        return { mode: 'header', position: pos, parent: leftGroup, beforeNode: null, header };
+      }
+
+      // top-right：优先锚定在原生「更多操作」⋮ 按钮的紧左侧；若无则锚定在「打开 IDE」按钮左侧
       const moreBtn = header.querySelector?.('[data-testid="titlebar-more-actions"]');
       if (moreBtn && moreBtn.isConnected && moreBtn.parentElement) {
-        return { parent: moreBtn.parentElement, beforeNode: moreBtn, header };
+        return { mode: 'header', position: pos, parent: moreBtn.parentElement, beforeNode: moreBtn, header };
       }
       const rightGroup = header.querySelector?.(':scope > div.shrink-0') || header.lastElementChild || header;
       const btns = Array.from(rightGroup?.querySelectorAll?.('button, a, [role="button"]') || []);
@@ -869,11 +1009,70 @@
       if (openIdeBtn && openIdeBtn.parentElement) {
         const prev = openIdeBtn.previousElementSibling;
         if (prev && prev.tagName === 'BUTTON' && prev.getAttribute?.('data-ag-ws-owned') !== 'true') {
-          return { parent: prev.parentElement, beforeNode: prev, header };
+          return { mode: 'header', position: pos, parent: prev.parentElement, beforeNode: prev, header };
         }
-        return { parent: openIdeBtn.parentElement, beforeNode: openIdeBtn, header };
+        return { mode: 'header', position: pos, parent: openIdeBtn.parentElement, beforeNode: openIdeBtn, header };
       }
       return null;
+    }
+
+    function applyCornerCoordinates(btn, pos) {
+      if (!btn || !btn.style) return;
+      if (pos !== 'bottom-left' && pos !== 'bottom-right') {
+        btn.style.left = '';
+        btn.style.right = '';
+        btn.style.top = '';
+        btn.style.bottom = '';
+        lastCornerRectSig = '';
+        return;
+      }
+      const vw = Number(win?.innerWidth || 0) || 1280;
+      const vh = Number(win?.innerHeight || 0) || 800;
+      let convEl = null;
+      if (typeof options.getConversationContainer === 'function') {
+        try { convEl = options.getConversationContainer(); } catch { convEl = null; }
+      }
+      if (!convEl || !convEl.isConnected) {
+        convEl = doc?.querySelector?.('[data-testid="conversation-view"]') || null;
+      }
+      let leftPx = 16;
+      let rightPx = 16;
+      let bottomPx = 14;
+      if (convEl && typeof convEl.getBoundingClientRect === 'function') {
+        try {
+          const r = convEl.getBoundingClientRect();
+          if (r && r.width > 40 && r.height > 40) {
+            leftPx = Math.max(10, Math.round(r.left + 14));
+            rightPx = Math.max(10, Math.round((vw - r.right) + 14));
+            bottomPx = Math.max(12, Math.round((vh - r.bottom) + 14));
+          }
+        } catch { }
+      }
+      if (pos === 'bottom-right' && typeof options.getRadialOrbRect === 'function') {
+        try {
+          const orbRect = options.getRadialOrbRect();
+          if (orbRect && orbRect.width > 0 && orbRect.height > 0) {
+            const btnCenterY = vh - bottomPx - 15;
+            const orbCenterY = (orbRect.top + orbRect.bottom) / 2;
+            const orbRightEdgeDist = vw - orbRect.left;
+            if (Math.abs(btnCenterY - orbCenterY) < 48 && orbRightEdgeDist >= rightPx - 12 && orbRightEdgeDist < rightPx + 96) {
+              rightPx = Math.max(rightPx, Math.round(orbRightEdgeDist + 10));
+            }
+          }
+        } catch { }
+      }
+      const rectSig = `${pos}|${leftPx}|${rightPx}|${bottomPx}`;
+      if (rectSig === lastCornerRectSig) return;
+      lastCornerRectSig = rectSig;
+      btn.style.top = 'auto';
+      btn.style.bottom = `${bottomPx}px`;
+      if (pos === 'bottom-left') {
+        btn.style.left = `${leftPx}px`;
+        btn.style.right = 'auto';
+      } else {
+        btn.style.right = `${rightPx}px`;
+        btn.style.left = 'auto';
+      }
     }
 
     function syncTurnShareButtons(copy, activeSid) {
@@ -935,17 +1134,24 @@
         lastShareSyncSig = '';
         lastShareAnchorParent = null;
         lastShareAnchorBefore = null;
+        lastCornerRectSig = '';
         removeTopbarShareButton();
         removeAllTurnShareButtons();
         return { topbarMounted: false, turnButtonsMounted: 0 };
       }
 
       const langNow = resolveLangNow();
-      const syncSig = `${sid}|${langNow}`;
+      const themeNow = resolveThemeNow();
+      const prefsNow = resolveSharePrefsNow();
+      const posNow = prefsNow.position;
+      const showLabelNow = Boolean(prefsNow.showLabel);
+      const syncSig = `${sid}|${langNow}|${themeNow}|${posNow}|${showLabelNow ? '1' : '0'}`;
       const nowMs = Date.now();
-      // 零强制回流快速路径：顶栏分享按钮仍在原位且会话/语言未变时，跳过重复 DOM 查找与属性写操作，保障高频拖拽 0 Layout 抖动
+      // 零强制回流快速路径：顶栏分享按钮仍在原位且会话/语言/主题/位置/文字开关均未变时，跳过重复 DOM 查找与属性写操作，保障高频拖拽 0 Layout 抖动
       if (
         !syncOpts?.force
+        && posNow !== 'bottom-left'
+        && posNow !== 'bottom-right'
         && topbarShareBtn?.isConnected
         && lastShareSyncSig === syncSig
         && lastShareAnchorParent?.isConnected
@@ -958,7 +1164,7 @@
 
       const copy = getExportCopy(langNow);
       let topbarMounted = false;
-      const anchor = findTopbarShareMountAnchor();
+      const anchor = findShareMountAnchor(posNow);
       if (anchor && anchor.parent) {
         ensureHostShareStyles();
         if (!topbarShareBtn || !topbarShareBtn.isConnected) {
@@ -978,6 +1184,16 @@
           });
           topbarShareBtn = btn;
         }
+        if (topbarShareBtn.getAttribute('data-ag-share-pos') !== posNow) {
+          topbarShareBtn.setAttribute('data-ag-share-pos', posNow);
+        }
+        const labelFlag = showLabelNow ? 'true' : 'false';
+        if (topbarShareBtn.getAttribute('data-show-label') !== labelFlag) {
+          topbarShareBtn.setAttribute('data-show-label', labelFlag);
+        }
+        if (topbarShareBtn.getAttribute('data-theme') !== themeNow) {
+          topbarShareBtn.setAttribute('data-theme', themeNow);
+        }
         const labelEl = topbarShareBtn.querySelector?.('.ag-topbar-share-label');
         if (labelEl && labelEl.textContent !== copy.shareBtnLabel) {
           labelEl.textContent = copy.shareBtnLabel;
@@ -995,12 +1211,14 @@
             }
           } catch { }
         }
+        applyCornerCoordinates(topbarShareBtn, posNow);
         topbarMounted = Boolean(topbarShareBtn && topbarShareBtn.isConnected);
         lastShareAnchorParent = anchor.parent;
         lastShareAnchorBefore = anchor.beforeNode || null;
       } else {
         lastShareAnchorParent = null;
         lastShareAnchorBefore = null;
+        lastCornerRectSig = '';
         removeTopbarShareButton();
       }
 
@@ -1456,7 +1674,40 @@
     function start() {
       started = true;
       bindTurnShareDelegation();
+      if (win && typeof win.addEventListener === 'function' && !resizeHandler) {
+        resizeHandler = () => {
+          const prefs = resolveSharePrefsNow();
+          if (prefs.position !== 'bottom-left' && prefs.position !== 'bottom-right') return;
+          if (!topbarShareBtn || !topbarShareBtn.isConnected) return;
+          if (resizeRafId) return;
+          const schedule = typeof win.requestAnimationFrame === 'function'
+            ? win.requestAnimationFrame.bind(win)
+            : (fn) => setTimeout(fn, 16);
+          resizeRafId = schedule(() => {
+            resizeRafId = 0;
+            lastCornerRectSig = '';
+            if (started && topbarShareBtn && topbarShareBtn.isConnected) {
+              applyCornerCoordinates(topbarShareBtn, resolveSharePrefsNow().position);
+            }
+          });
+        };
+        try { win.addEventListener('resize', resizeHandler, { passive: true }); } catch { }
+      }
       syncShareEntrypoints();
+    }
+
+    function setShareButtonPrefs(patch = {}) {
+      if (!patch || typeof patch !== 'object') return resolveSharePrefsNow();
+      if (patch.position !== undefined) {
+        shareButtonPosition = normalizeShareButtonPosition(patch.position);
+      }
+      if (patch.showLabel !== undefined) {
+        shareButtonShowLabel = Boolean(patch.showLabel);
+      }
+      lastShareSyncSig = '';
+      lastCornerRectSig = '';
+      if (started) syncShareEntrypoints({ force: true });
+      return resolveSharePrefsNow();
     }
 
     function setLang(nextLang) {
@@ -1469,6 +1720,9 @@
     function setTheme(nextTheme) {
       if (nextTheme === 'light' || nextTheme === 'dark') {
         currentTheme = nextTheme;
+        if (topbarShareBtn && topbarShareBtn.isConnected) {
+          topbarShareBtn.setAttribute('data-theme', currentTheme);
+        }
         const card = modalHost?.shadowRoot?.querySelector?.('.ag-se-card');
         if (card) card.setAttribute('data-theme', currentTheme);
         if (modalHost) applyAccentToHost(modalHost);
@@ -1484,6 +1738,14 @@
       closeModal();
       removeTopbarShareButton();
       removeAllTurnShareButtons();
+      if (resizeHandler && win && typeof win.removeEventListener === 'function') {
+        try { win.removeEventListener('resize', resizeHandler); } catch { }
+      }
+      resizeHandler = null;
+      if (resizeRafId && win && typeof win.cancelAnimationFrame === 'function') {
+        try { win.cancelAnimationFrame(resizeRafId); } catch { }
+      }
+      resizeRafId = 0;
       if (turnClickBound && turnClickHandler && doc) {
         try { doc.removeEventListener('click', turnClickHandler, true); } catch { }
       }
@@ -1495,6 +1757,8 @@
     return {
       start,
       syncShareEntrypoints,
+      setShareButtonPrefs,
+      getShareButtonPrefs: resolveSharePrefsNow,
       openExportModal,
       closeModal,
       setLang,
@@ -1508,6 +1772,8 @@
 
   const exported = {
     SESSION_EXPORT_I18N,
+    VALID_SHARE_POSITIONS: Array.from(VALID_SHARE_POSITIONS),
+    normalizeShareButtonPosition,
     getExportCopy,
     resolveHostAccentPalette,
     createSessionExportController

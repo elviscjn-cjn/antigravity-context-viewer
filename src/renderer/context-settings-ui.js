@@ -113,7 +113,15 @@ const {
       fileLinkContextMenuDesc: '右键点击对话中的本地文件链接时提供在资源管理器或 Finder 中显示与复制路径',
       exportSessionTitle: '导出当前会话',
       exportSessionDesc: '将当前会话原始记录导出为 PDF 模板文档、保留超链接的 Markdown 或单文件 HTML',
-      exportSessionBtn: '分享与导出'
+      exportSessionBtn: '分享与导出',
+      shareButtonPositionTitle: '分享按钮位置',
+      shareButtonPositionDesc: '选择会话分享按钮的停靠位置，支持右上角、左上角状态胶囊右侧与会话底角',
+      shareButtonPosTopRight: '右上角',
+      shareButtonPosTopLeft: '左上角',
+      shareButtonPosBottomRight: '右下角',
+      shareButtonPosBottomLeft: '左下角',
+      shareButtonShowLabelTitle: '分享按钮显示文字',
+      shareButtonShowLabelDesc: '关闭时仅显示简洁分享图标节省界面空间，开启后同时展示分享文字'
     }),
     'zh-TW': Object.freeze({
       cliColorTitle: 'CLI 圖示顏色',
@@ -164,7 +172,15 @@ const {
       fileLinkContextMenuDesc: '右鍵點擊對話中的本地檔案連結時提供在檔案總管或 Finder 中顯示與複製路徑',
       exportSessionTitle: '匯出目前工作階段',
       exportSessionDesc: '將目前工作階段原始記錄匯出為 PDF 範本文件、保留超連結的 Markdown 或單檔案 HTML',
-      exportSessionBtn: '分享與匯出'
+      exportSessionBtn: '分享與匯出',
+      shareButtonPositionTitle: '分享按鈕位置',
+      shareButtonPositionDesc: '選擇工作階段分享按鈕的停靠位置，支援右上角、左上角狀態膠囊右側與工作階段底角',
+      shareButtonPosTopRight: '右上角',
+      shareButtonPosTopLeft: '左上角',
+      shareButtonPosBottomRight: '右下角',
+      shareButtonPosBottomLeft: '左下角',
+      shareButtonShowLabelTitle: '分享按鈕顯示文字',
+      shareButtonShowLabelDesc: '關閉時僅顯示簡潔分享圖示節省介面空間，開啟後同時顯示分享文字'
     }),
     en: Object.freeze({
       cliColorTitle: 'CLI icon color',
@@ -215,7 +231,15 @@ const {
       fileLinkContextMenuDesc: 'Show Reveal in File Explorer or Finder and Copy file path when right-clicking local file links in chat',
       exportSessionTitle: 'Export current conversation',
       exportSessionDesc: 'Export raw conversation history to formatted PDF, Markdown, or standalone HTML with intact links',
-      exportSessionBtn: 'Share & Export'
+      exportSessionBtn: 'Share & Export',
+      shareButtonPositionTitle: 'Share button position',
+      shareButtonPositionDesc: 'Choose where the conversation share button docks in the header or conversation corners',
+      shareButtonPosTopRight: 'Top right',
+      shareButtonPosTopLeft: 'Top left',
+      shareButtonPosBottomRight: 'Bottom right',
+      shareButtonPosBottomLeft: 'Bottom left',
+      shareButtonShowLabelTitle: 'Show share button label',
+      shareButtonShowLabelDesc: 'Show only a clean share icon when off to save space, or display the Share label when on'
     })
   });
 
@@ -3112,6 +3136,34 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-ns-row-share-button-position" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-shareButtonPosition" class="ag-ns-row-title">分享按钮位置</div>
+          <div id="ag-ns-desc-shareButtonPosition" class="ag-ns-row-desc">选择会话分享按钮的停靠位置，支持右上角、左上角状态胶囊右侧与会话底角</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-shareButtonPosition" aria-describedby="ag-ns-desc-shareButtonPosition" data-ag-ns-seg="shareButtonPosition">
+            <button type="button" id="ag-ns-btn-share-pos-top-right" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="top-right" data-value="top-right">右上角</button>
+            <button type="button" id="ag-ns-btn-share-pos-top-left" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="top-left" data-value="top-left">左上角</button>
+            <button type="button" id="ag-ns-btn-share-pos-bottom-right" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="bottom-right" data-value="bottom-right">右下角</button>
+            <button type="button" id="ag-ns-btn-share-pos-bottom-left" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="bottom-left" data-value="bottom-left">左下角</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-share-button-show-label" class="ag-ns-row is-switch-row" data-switch-row="shareButtonShowLabel">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-shareButtonShowLabel" class="ag-ns-row-title">分享按钮显示文字</div>
+          <div id="ag-ns-desc-shareButtonShowLabel" class="ag-ns-row-desc">关闭时仅显示简洁分享图标节省界面空间，开启后同时展示分享文字</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-shareButtonShowLabel" class="ag-ns-switch-state" data-ag-ns-sw-status="shareButtonShowLabel" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-shareButtonShowLabel" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="shareButtonShowLabel" aria-labelledby="ag-ns-title-shareButtonShowLabel" aria-describedby="ag-ns-desc-shareButtonShowLabel"></button>
+          </div>
+        </div>
+      </div>
+
       <div id="ag-ns-row-right-pane-native-popover-entry" class="ag-ns-row is-switch-row" data-switch-row="rightPaneNativePopoverEntry">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-rightPaneNativePopoverEntry" class="ag-ns-row-title">内置上下文浮层右栏入口</div>
@@ -5015,6 +5067,14 @@ svg[hidden] {
     setTextById('ag-ns-title-exportSession', extraCopy.exportSessionTitle);
     setTextById('ag-ns-desc-exportSession', extraCopy.exportSessionDesc);
     setTextById('ag-ns-btn-export-session', extraCopy.exportSessionBtn);
+    setTextById('ag-ns-title-shareButtonPosition', extraCopy.shareButtonPositionTitle);
+    setTextById('ag-ns-desc-shareButtonPosition', extraCopy.shareButtonPositionDesc);
+    setTextById('ag-ns-btn-share-pos-top-right', extraCopy.shareButtonPosTopRight);
+    setTextById('ag-ns-btn-share-pos-top-left', extraCopy.shareButtonPosTopLeft);
+    setTextById('ag-ns-btn-share-pos-bottom-right', extraCopy.shareButtonPosBottomRight);
+    setTextById('ag-ns-btn-share-pos-bottom-left', extraCopy.shareButtonPosBottomLeft);
+    setTextById('ag-ns-title-shareButtonShowLabel', extraCopy.shareButtonShowLabelTitle);
+    setTextById('ag-ns-desc-shareButtonShowLabel', extraCopy.shareButtonShowLabelDesc);
     var shortcutInpEl = byId(root, 'ag-ns-input-auxLayoutShortcut');
     if (shortcutInpEl) {
       shortcutInpEl.setAttribute('aria-label', extraCopy.auxLayoutShortcutAria);
@@ -9403,7 +9463,23 @@ svg[hidden] {
       description: extra.exportSessionDesc,
       subpage: 'session',
       targetId: 'ag-ns-row-export-session',
-      keywords: ['export', 'markdown', 'html', 'transcript', '导出会话', '聊天记录导出', '超链接']
+      keywords: ['export', 'markdown', 'html', 'pdf', 'share', 'transcript', '导出会话', '分享', '聊天记录导出', '超链接']
+    });
+    add({
+      id: 'cvSession.shareButtonPosition',
+      label: extra.shareButtonPositionTitle,
+      description: extra.shareButtonPositionDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-share-button-position',
+      keywords: ['share', 'position', 'top right', 'top left', 'bottom right', 'bottom left', '分享按钮位置', '右上角', '左上角', '右下角', '左下角']
+    });
+    add({
+      id: 'cvSession.shareButtonShowLabel',
+      label: extra.shareButtonShowLabelTitle,
+      description: extra.shareButtonShowLabelDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-share-button-show-label',
+      keywords: ['share', 'label', 'icon only', '分享文字', '纯图标', '分享按钮显示文字']
     });
     add({
       id: 'cvSession.rightPaneNativePopoverEntry',

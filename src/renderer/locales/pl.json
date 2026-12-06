@@ -4060,5 +4060,13 @@
   "sessionExport.revealFileBtn": "Pokaż w folderze",
   "sessionExport.shareBtnLabel": "Udostępnij",
   "sessionExport.shareBtnTitle": "Udostępnij lub eksportuj bieżącą rozmowę",
-  "sessionExport.turnShareTitle": "Udostępnij lub eksportuj rozmowę do tej tury"
+  "sessionExport.turnShareTitle": "Udostępnij lub eksportuj rozmowę do tej tury",
+  "settingsExtra.shareButtonPositionTitle": "Położenie przycisku Udostępnij",
+  "settingsExtra.shareButtonPositionDesc": "Wybierz miejsce zakotwiczenia przycisku udostępniania rozmowy w górnym pasku lub w dolnych rogach",
+  "settingsExtra.shareButtonPosTopRight": "Prawy górny",
+  "settingsExtra.shareButtonPosTopLeft": "Lewy górny",
+  "settingsExtra.shareButtonPosBottomRight": "Prawy dolny",
+  "settingsExtra.shareButtonPosBottomLeft": "Lewy dolny",
+  "settingsExtra.shareButtonShowLabelTitle": "Pokaż etykietę przycisku Udostępnij",
+  "settingsExtra.shareButtonShowLabelDesc": "Po wyłączeniu pokazuje samą ikonę dla oszczędności miejsca, a po włączeniu wyświetla także napis Udostępnij"
 }
