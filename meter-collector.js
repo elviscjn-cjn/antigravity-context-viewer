@@ -6155,6 +6155,14 @@ function getPluginSettings(options = {}) {
     showComposerQuotaSummary: uiPrefs.showComposerQuotaSummary === true,
     simplifiedModelPickerEnabled: uiPrefs.simplifiedModelPickerEnabled !== false,
     nextPromptEnabled: uiPrefs.nextPromptEnabled === true,
+    sessionStatusPillEnabled: uiPrefs.sessionStatusPillEnabled !== false,
+    rightPaneNativePopoverEntry: uiPrefs.rightPaneNativePopoverEntry !== false,
+    rightPaneShowRecentTurns: uiPrefs.rightPaneShowRecentTurns !== false,
+    sidebarStatusIconEnabled: uiPrefs.sidebarStatusIconEnabled !== false,
+    sidebarStatusReserveSpace: uiPrefs.sidebarStatusReserveSpace === true,
+    sidebarStatusFilterBarEnabled: uiPrefs.sidebarStatusFilterBarEnabled !== false,
+    sidebarStatusRememberFilter: uiPrefs.sidebarStatusRememberFilter === true,
+    fileLinkContextMenuEnabled: uiPrefs.fileLinkContextMenuEnabled !== false,
     cliAccountEmail: uiPrefs.cliAccountEmail || null,
     accounts: settings.accounts || {},
     updatedAt: settings.updatedAt || '',
@@ -6421,6 +6429,30 @@ function savePluginSettings(payload = {}, options = {}) {
   if (typeof payload.nextPromptEnabled === 'boolean') {
     topLevelUiPrefs.nextPromptEnabled = payload.nextPromptEnabled;
   }
+  if (typeof payload.sessionStatusPillEnabled === 'boolean') {
+    topLevelUiPrefs.sessionStatusPillEnabled = payload.sessionStatusPillEnabled;
+  }
+  if (typeof payload.rightPaneNativePopoverEntry === 'boolean') {
+    topLevelUiPrefs.rightPaneNativePopoverEntry = payload.rightPaneNativePopoverEntry;
+  }
+  if (typeof payload.rightPaneShowRecentTurns === 'boolean') {
+    topLevelUiPrefs.rightPaneShowRecentTurns = payload.rightPaneShowRecentTurns;
+  }
+  if (typeof payload.sidebarStatusIconEnabled === 'boolean') {
+    topLevelUiPrefs.sidebarStatusIconEnabled = payload.sidebarStatusIconEnabled;
+  }
+  if (typeof payload.sidebarStatusReserveSpace === 'boolean') {
+    topLevelUiPrefs.sidebarStatusReserveSpace = payload.sidebarStatusReserveSpace;
+  }
+  if (typeof payload.sidebarStatusFilterBarEnabled === 'boolean') {
+    topLevelUiPrefs.sidebarStatusFilterBarEnabled = payload.sidebarStatusFilterBarEnabled;
+  }
+  if (typeof payload.sidebarStatusRememberFilter === 'boolean') {
+    topLevelUiPrefs.sidebarStatusRememberFilter = payload.sidebarStatusRememberFilter;
+  }
+  if (typeof payload.fileLinkContextMenuEnabled === 'boolean') {
+    topLevelUiPrefs.fileLinkContextMenuEnabled = payload.fileLinkContextMenuEnabled;
+  }
   if (typeof payload.shareButtonPosition === 'string') {
     const pos = payload.shareButtonPosition.trim().toLowerCase();
     if (pos === 'top-right' || pos === 'top-left' || pos === 'bottom-right' || pos === 'bottom-left') {
@@ -6639,11 +6671,29 @@ function savePluginSettings(payload = {}, options = {}) {
     if (incomingUiPrefs.perTurnQuotaStatsEnabled !== undefined) {
       incomingUiPrefs.perTurnQuotaStatsEnabled = Boolean(incomingUiPrefs.perTurnQuotaStatsEnabled);
     }
+    if (incomingUiPrefs.sessionStatusPillEnabled !== undefined) {
+      incomingUiPrefs.sessionStatusPillEnabled = Boolean(incomingUiPrefs.sessionStatusPillEnabled);
+    }
     if (incomingUiPrefs.rightPaneNativePopoverEntry !== undefined) {
       incomingUiPrefs.rightPaneNativePopoverEntry = Boolean(incomingUiPrefs.rightPaneNativePopoverEntry);
     }
     if (incomingUiPrefs.rightPaneShowRecentTurns !== undefined) {
       incomingUiPrefs.rightPaneShowRecentTurns = Boolean(incomingUiPrefs.rightPaneShowRecentTurns);
+    }
+    if (incomingUiPrefs.sidebarStatusIconEnabled !== undefined) {
+      incomingUiPrefs.sidebarStatusIconEnabled = Boolean(incomingUiPrefs.sidebarStatusIconEnabled);
+    }
+    if (incomingUiPrefs.sidebarStatusReserveSpace !== undefined) {
+      incomingUiPrefs.sidebarStatusReserveSpace = Boolean(incomingUiPrefs.sidebarStatusReserveSpace);
+    }
+    if (incomingUiPrefs.sidebarStatusFilterBarEnabled !== undefined) {
+      incomingUiPrefs.sidebarStatusFilterBarEnabled = Boolean(incomingUiPrefs.sidebarStatusFilterBarEnabled);
+    }
+    if (incomingUiPrefs.sidebarStatusRememberFilter !== undefined) {
+      incomingUiPrefs.sidebarStatusRememberFilter = Boolean(incomingUiPrefs.sidebarStatusRememberFilter);
+    }
+    if (incomingUiPrefs.fileLinkContextMenuEnabled !== undefined) {
+      incomingUiPrefs.fileLinkContextMenuEnabled = Boolean(incomingUiPrefs.fileLinkContextMenuEnabled);
     }
     if (incomingUiPrefs.directBackupAccountQuotaQueryEnabled !== undefined) {
       incomingUiPrefs.directBackupAccountQuotaQueryEnabled = Boolean(incomingUiPrefs.directBackupAccountQuotaQueryEnabled);

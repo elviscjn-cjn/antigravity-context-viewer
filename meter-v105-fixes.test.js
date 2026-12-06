@@ -767,3 +767,72 @@ test('Issue #207 底部对话框防错位防悬浮回归：不覆写宿主非 st
   bgCtrl.dispose();
   assert.equal(stage.getAttribute('data-ag-dynbg-stage-static'), null, 'dispose 时必须清理 data-ag-dynbg-stage-static');
 });
+
+test('Issue #208 回归：8 个面板布尔开关顶层提交可持久化到 custom_plan_v1.json 并在重启后读回', () => {
+  const { savePluginSettings, getPluginSettings } = require('./meter-collector');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-issue208-'));
+  const expectedDefaults = {
+    sessionStatusPillEnabled: true,
+    rightPaneNativePopoverEntry: true,
+    rightPaneShowRecentTurns: true,
+    sidebarStatusIconEnabled: true,
+    sidebarStatusReserveSpace: false,
+    sidebarStatusFilterBarEnabled: true,
+    sidebarStatusRememberFilter: false,
+    fileLinkContextMenuEnabled: true
+  };
+  try {
+    // 1. 初始默认值应与前端约定一致
+    const initial = getPluginSettings({ agDir: tmpDir });
+    assert.equal(initial.ok, true);
+    for (const [key, defVal] of Object.entries(expectedDefaults)) {
+      assert.equal(initial[key], defVal, `初始默认值不匹配: ${key}`);
+    }
+
+    // 2. 逐项模拟前端 persistBooleanPreferenceToggle 仅提交顶层平铺字段，确认写入磁盘且可跨读取保留
+    for (const [key, defVal] of Object.entries(expectedDefaults)) {
+      const flipped = !defVal;
+      const saveRes = savePluginSettings({ [key]: flipped }, { agDir: tmpDir });
+      assert.equal(saveRes.ok, true, `保存失败: ${key}`);
+      const reloaded = getPluginSettings({ agDir: tmpDir });
+      assert.equal(reloaded.ok, true);
+      assert.equal(reloaded[key], flipped, `顶层返回值未持久化: ${key}`);
+      assert.equal(reloaded.uiPreferences[key], flipped, `uiPreferences 未持久化: ${key}`);
+    }
+
+    // 3. 校验磁盘上的 custom_plan_v1.json 确实包含所有 8 个字段
+    const persistedJson = JSON.parse(fs.readFileSync(path.join(tmpDir, 'custom_plan_v1.json'), 'utf8'));
+    for (const [key, defVal] of Object.entries(expectedDefaults)) {
+      assert.equal(persistedJson.uiPreferences[key], !defVal, `磁盘配置文件缺失或值错误: ${key}`);
+    }
+
+    // 4. 全部切回原值后同样可正确持久化
+    for (const [key, defVal] of Object.entries(expectedDefaults)) {
+      const restoreRes = savePluginSettings({ [key]: defVal }, { agDir: tmpDir });
+      assert.equal(restoreRes.ok, true);
+      const restored = getPluginSettings({ agDir: tmpDir });
+      assert.equal(restored[key], defVal, `恢复原值未持久化: ${key}`);
+      assert.equal(restored.uiPreferences[key], defVal, `uiPreferences 恢复原值失败: ${key}`);
+    }
+
+    // 5. 静态防回归：src/renderer/main.js 中所有 persistBooleanPreferenceToggle 的 payloadKey 均应被 meter-collector.js 接住
+    const mainSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/main.js'), 'utf8');
+    const collectorSrc = fs.readFileSync(path.join(__dirname, 'meter-collector.js'), 'utf8');
+    const togglePayloadKeys = new Set();
+    const callRe = /persistBooleanPreferenceToggle\(\{[\s\S]{0,400}?payloadKey:\s*['"]([A-Za-z0-9_]+)['"]/g;
+    let m;
+    while ((m = callRe.exec(mainSrc)) !== null) {
+      togglePayloadKeys.add(m[1]);
+    }
+    assert.ok(togglePayloadKeys.size >= 8, '应能扫描到 persistBooleanPreferenceToggle 的 payloadKey');
+    for (const key of togglePayloadKeys) {
+      assert.match(
+        collectorSrc,
+        new RegExp(`payload\\.${key}\\b`),
+        `meter-collector.js 的 savePluginSettings 未处理顶层布尔字段: ${key}`
+      );
+    }
+  } finally {
+    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+  }
+});
