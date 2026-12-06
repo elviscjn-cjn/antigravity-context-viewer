@@ -1451,3 +1451,394 @@ test('17. 精简模式隐藏侧栏入口时绝不禁用或关闭「个人 Token 
     '隐藏侧栏「详细上下文」导航按钮时不得关闭正在打开的个人 Token 用量主页'
   );
 });
+
+test('18. 额度耗尽预测：验收两组数值、7D 窗口、冷启动与超速门槛、零余额、切号/重置/过期快照/缺重置时间', () => {
+  const fixedNow = new Date(2026, 11, 7, 15, 0, 0, 0).getTime(); // 本地 2026-12-07 15:00
+  const HOUR = 3600_000;
+  const MIN = 60_000;
+  const DAY = 86400_000;
+
+  // 验收组 1：5H 已过 3 小时（剩余 2 小时重置），剩余 28%
+  // 推算：used=72%, elapsedRatio=0.6, projectedEndUsedPct=120% > 105%, depleteIn=70m(1小时10分), earlyBy=50m(50分钟)
+  const qCase1 = compactMod.buildCompactQuotaModel({
+    lang: 'zh-CN',
+    accountScopeKey: 'acct_a',
+    accountEmail: 'elvis@example.com',
+    nowMs: fixedNow,
+    quotaView: {
+      accountScopeKey: 'acct_a',
+      syncState: 'fresh',
+      fetchedAtMs: fixedNow - 15_000,
+      pools: [{
+        poolKey: 'shared_gemini_main',
+        title: 'Gemini',
+        buckets: [
+          { windowKey: '5h', remainingFraction: 0.28, resetAtMs: fixedNow + 2 * HOUR },
+          { windowKey: 'weekly', remainingFraction: 0.20, resetAtMs: fixedNow + 3.5 * DAY }
+        ]
+      }]
+    }
+  });
+  const w5Case1 = qCase1.windows[0];
+  assert.equal(w5Case1.forecast.kind, 'over_pace');
+  assert.equal(w5Case1.forecast.inlineText, '按本周期速度，约 1 小时 10 分后用完');
+  assert.equal(w5Case1.forecast.earlyByText, '比重置早 50 分钟');
+  assert.equal(w5Case1.forecast.depleteAtText, '16:10');
+  assert.equal(w5Case1.forecast.resetAtText, '17:00');
+  assert.equal(w5Case1.forecast.hasDetail, true);
+  assert.equal(w5Case1.forecast.projectedEndUsedPct, 120);
+
+  // 7D 窗口超速验证：已过 3.5 天，剩余 20% -> used=80%, projected=160%, 预计 21 小时后用完，比重置早 2 天 15 小时
+  const w7Case1 = qCase1.windows[1];
+  assert.equal(w7Case1.forecast.kind, 'over_pace');
+  assert.equal(w7Case1.forecast.inlineText, '按本周期速度，约 21 小时后用完');
+  assert.equal(w7Case1.forecast.earlyByText, '比重置早 2 天 15 小时');
+  assert.match(w7Case1.forecast.depleteAtText, /^\d{2}-\d{2} \d{2}:\d{2}$/);
+  assert.match(w7Case1.forecast.resetAtText, /^\d{2}-\d{2} \d{2}:\d{2}$/);
+
+  // 验收组 2：5H 已过 4 小时 30 分（剩余 30 分重置），剩余 64%
+  // 推算：used=36%, elapsedRatio=0.9, projectedEndUsedPct=40% <= 105%, projectedEndRemPct=60%
+  const qCase2 = compactMod.buildCompactQuotaModel({
+    lang: 'zh-CN',
+    accountScopeKey: 'acct_a',
+    accountEmail: 'elvis@example.com',
+    nowMs: fixedNow,
+    quotaView: {
+      accountScopeKey: 'acct_a',
+      syncState: 'fresh',
+      fetchedAtMs: fixedNow - 15_000,
+      pools: [{
+        poolKey: 'shared_gemini_main',
+        title: 'Gemini',
+        buckets: [
+          { windowKey: '5h', remainingFraction: 0.64, resetAtMs: fixedNow + 30 * MIN },
+          { windowKey: 'weekly', remainingFraction: 0.85, resetAtMs: fixedNow + 3.5 * DAY }
+        ]
+      }]
+    }
+  });
+  const w5Case2 = qCase2.windows[0];
+  assert.equal(w5Case2.forecast.kind, 'normal_pace');
+  assert.equal(w5Case2.forecast.inlineText, '', '正常速度不得在额度条下方显示提前耗尽提示');
+  assert.equal(w5Case2.forecast.detailSummary, '预计重置时剩余约 60%');
+  assert.equal(w5Case2.forecast.projectedEndRemPct, 60);
+  assert.equal(w5Case2.forecast.resetAtText, '15:30');
+  assert.equal(w5Case2.forecast.hasDetail, true);
+
+  // 7D 正常速度：已过 3.5 天，剩余 85% -> used=15%, projected=30%, 预计重置时剩余约 70%
+  assert.equal(qCase2.windows[1].forecast.kind, 'normal_pace');
+  assert.equal(qCase2.windows[1].forecast.inlineText, '');
+  assert.equal(qCase2.windows[1].forecast.detailSummary, '预计重置时剩余约 70%');
+
+  // 门槛验证 A：推算周期末用量 104%（<= 105%）归入正常速度，不报提前耗尽
+  const fc104 = compactMod.computeCompactQuotaDepletionForecast({
+    lang: 'zh-CN',
+    windowKey: '5h',
+    hasData: true,
+    remainingPct: 48, // used=52%, elapsed=2.5h(0.5) => projected=104%
+    bucket: { windowKey: '5h', resetAtMs: fixedNow + 2.5 * HOUR },
+    nowMs: fixedNow
+  });
+  assert.equal(fc104.kind, 'normal_pace');
+  assert.equal(fc104.inlineText, '');
+
+  // 门槛验证 B：推算超 105% 但预计早于重置不足 1 分钟（~59.8 秒），不报提前耗尽
+  // 构造：windowMs = 20m, elapsed = 16m (ratio=0.8), remaining = 4m, rem = 15.8% (used = 84.2%)
+  // projectedEndUsedPct = 105.25% > 105%, deplete = 3.0024m, early = 0.9976m < 1m
+  const fcUnder1Min = compactMod.computeCompactQuotaDepletionForecast({
+    lang: 'zh-CN',
+    windowKey: '5h',
+    hasData: true,
+    remainingPct: 15.8,
+    bucket: { windowKey: '5h', windowDurationMs: 20 * MIN, resetAtMs: fixedNow + 4 * MIN },
+    nowMs: fixedNow
+  });
+  assert.ok(fcUnder1Min.projectedEndUsedPct > 105);
+  assert.equal(fcUnder1Min.kind, 'normal_pace', '提前耗尽少于 1 分钟不得报提前耗尽');
+  assert.equal(fcUnder1Min.inlineText, '');
+
+  // 冷启动：刚开周期无消耗、已过 3% 且仅用 2% -> 均隐藏预测保留原有额度显示
+  const fcIdle = compactMod.computeCompactQuotaDepletionForecast({
+    lang: 'zh-CN', windowKey: '5h', hasData: true, remainingPct: 100,
+    bucket: { windowKey: '5h', resetAtMs: fixedNow + 5 * HOUR - 30_000 }, nowMs: fixedNow
+  });
+  assert.equal(fcIdle.kind, 'none');
+  const fcCold = compactMod.computeCompactQuotaDepletionForecast({
+    lang: 'zh-CN', windowKey: '5h', hasData: true, remainingPct: 98,
+    bucket: { windowKey: '5h', resetAtMs: fixedNow + 5 * HOUR - 9 * MIN }, nowMs: fixedNow
+  });
+  assert.equal(fcCold.kind, 'none');
+  // 冷启动快速消耗分支：已过 2 分钟且已用 20% (>=15%) -> 允许预测
+  const fcFastBurn = compactMod.computeCompactQuotaDepletionForecast({
+    lang: 'zh-CN', windowKey: '5h', hasData: true, remainingPct: 80,
+    bucket: { windowKey: '5h', resetAtMs: fixedNow + 5 * HOUR - 2 * MIN }, nowMs: fixedNow
+  });
+  assert.equal(fcFastBurn.kind, 'over_pace');
+  assert.match(fcFastBurn.inlineText, /按本周期速度，约 8 分钟后用完/);
+
+  // 零余额：直接显示「已耗尽」，10 格全空
+  const qZero = compactMod.buildCompactQuotaModel({
+    lang: 'zh-CN',
+    accountScopeKey: 'acct_a',
+    nowMs: fixedNow,
+    quotaView: {
+      accountScopeKey: 'acct_a',
+      syncState: 'fresh',
+      fetchedAtMs: fixedNow - 10_000,
+      pools: [{
+        poolKey: 'shared_gemini_main',
+        title: 'Gemini',
+        buckets: [{ windowKey: '5h', remainingFraction: 0, resetAtMs: fixedNow + 2 * HOUR }]
+      }]
+    }
+  });
+  assert.equal(qZero.windows[0].forecast.kind, 'exhausted');
+  assert.equal(qZero.windows[0].forecast.inlineText, '已耗尽');
+  assert.equal(qZero.windows[0].usageTier, 'exhausted');
+  assert.equal(qZero.windows[0].segments.every(s => s.fillPct === 0), true);
+
+  // 缺重置时间：不显示预测，保留原有显示
+  const qNoReset = compactMod.buildCompactQuotaModel({
+    lang: 'zh-CN',
+    nowMs: fixedNow,
+    quotaView: {
+      syncState: 'fresh',
+      fetchedAtMs: fixedNow - 10_000,
+      pools: [{
+        poolKey: 'shared_gemini_main',
+        title: 'Gemini',
+        buckets: [{ windowKey: '5h', remainingFraction: 0.28 }]
+      }]
+    }
+  });
+  assert.equal(qNoReset.windows[0].forecast.kind, 'none');
+  assert.equal(qNoReset.windows[0].forecast.reason, 'missing_reset_time');
+  assert.equal(qNoReset.windows[0].forecast.inlineText, '');
+  assert.equal(qNoReset.windows[0].forecast.hasDetail, false);
+
+  // 快照过期（> 180s 或 syncState='stale'）：清除旧预测
+  const qExpired = compactMod.buildCompactQuotaModel({
+    lang: 'zh-CN',
+    nowMs: fixedNow,
+    staleThresholdMs: 180_000,
+    quotaView: {
+      syncState: 'fresh',
+      fetchedAtMs: fixedNow - 240_000,
+      pools: [{
+        poolKey: 'shared_gemini_main',
+        title: 'Gemini',
+        buckets: [{ windowKey: '5h', remainingFraction: 0.28, resetAtMs: fixedNow + 2 * HOUR }]
+      }]
+    }
+  });
+  assert.equal(qExpired.isStale, true);
+  assert.equal(qExpired.windows[0].forecast.kind, 'stale');
+  assert.equal(qExpired.windows[0].forecast.inlineText, '');
+  assert.equal(qExpired.windows[0].forecast.hasDetail, false);
+
+  // 切号（当前账号与残留 view 账号不一致）：清除旧预测
+  const qSwitched = compactMod.buildCompactQuotaModel({
+    lang: 'zh-CN',
+    accountScopeKey: 'acct_b',
+    accountEmail: 'other@example.com',
+    nowMs: fixedNow,
+    quotaView: {
+      accountScopeKey: 'acct_a',
+      accountEmail: 'elvis@example.com',
+      syncState: 'fresh',
+      fetchedAtMs: fixedNow - 10_000,
+      pools: [{
+        poolKey: 'shared_gemini_main',
+        title: 'Gemini',
+        buckets: [{ windowKey: '5h', remainingFraction: 0.28, resetAtMs: fixedNow + 2 * HOUR }]
+      }]
+    }
+  });
+  assert.equal(qSwitched.accountMismatchWithView, true);
+  assert.equal(qSwitched.windows[0].forecast.inlineText, '');
+  assert.equal(qSwitched.windows[0].forecast.hasDetail, false);
+
+  // 额度重置（resetAtMs 已过 或 推进到全新满额周期）：清除旧预测
+  const qResetPassed = compactMod.buildCompactQuotaModel({
+    lang: 'zh-CN',
+    nowMs: fixedNow,
+    quotaView: {
+      syncState: 'fresh',
+      fetchedAtMs: fixedNow - 10_000,
+      pools: [{
+        poolKey: 'shared_gemini_main',
+        title: 'Gemini',
+        buckets: [{ windowKey: '5h', remainingFraction: 0.28, resetAtMs: fixedNow - 1000 }]
+      }]
+    }
+  });
+  assert.equal(qResetPassed.windows[0].forecast.kind, 'none');
+  assert.equal(qResetPassed.windows[0].forecast.reason, 'reset_passed');
+  assert.equal(qResetPassed.windows[0].forecast.inlineText, '');
+});
+
+test('19. Claude 模型切换同步切池+专属橙色主题（无 GPT 字样）与 10 格 5 档使用率色阶', () => {
+  const fixedNow = new Date(2026, 11, 7, 15, 0, 0, 0).getTime();
+  const HOUR = 3600_000;
+  const dualView = {
+    accountScopeKey: 'acct_ultra',
+    syncState: 'fresh',
+    fetchedAtMs: fixedNow - 10_000,
+    planTierName: '20X ULTRA',
+    pools: [
+      {
+        poolKey: 'shared_gemini_main',
+        title: 'Gemini Models',
+        buckets: [
+          { windowKey: '5h', remainingFraction: 0.95, resetAtMs: fixedNow + 3 * HOUR },
+          { windowKey: 'weekly', remainingFraction: 0.89, resetAtMs: fixedNow + 6 * 86400_000 }
+        ]
+      },
+      {
+        poolKey: 'shared_3p_pool',
+        title: 'Claude / GPT Models',
+        buckets: [
+          { windowKey: '5h', remainingFraction: 0.59, resetAtMs: fixedNow + 2 * HOUR },
+          { windowKey: 'weekly', remainingFraction: 0.18, resetAtMs: fixedNow + 4 * 86400_000 }
+        ]
+      }
+    ]
+  };
+
+  // 切换到 Claude 模型：必须自动选中 Claude 池、标题纯净为 Claude 5H / Claude 7D、无 GPT 字样、采用橙色主题
+  const qClaude = compactMod.buildCompactQuotaModel({
+    lang: 'zh-CN',
+    theme: 'dark',
+    activeModel: { modelId: 'claude-sonnet-4-5', label: 'Claude Sonnet 4.5' },
+    quotaView: dualView,
+    nowMs: fixedNow
+  });
+  assert.equal(qClaude.isClaudePool, true);
+  assert.equal(qClaude.poolTheme, 'claude');
+  assert.equal(qClaude.poolTitle, 'Claude');
+  assert.equal(qClaude.windows[0].label, 'Claude 5H');
+  assert.equal(qClaude.windows[1].label, 'Claude 7D');
+  assert.equal(/gpt/i.test(qClaude.windows[0].label), false);
+  assert.equal(/gpt/i.test(qClaude.windows[1].label), false);
+  assert.equal(qClaude.poolAccentColor, compactMod.COMPACT_QUOTA_TIER_COLORS.claude.dark.accent);
+
+  // 10 格分块精确验证：59% => 5 满格 + 第 6 格 90% + 后 4 空格
+  const segs59 = qClaude.windows[0].segments;
+  assert.equal(segs59.length, 10);
+  assert.deepEqual(segs59.map(s => s.fillPct), [100, 100, 100, 100, 100, 90, 0, 0, 0, 0]);
+
+  // 5 档颜色严格区分（满状态 / 使用 20% / 使用 40% / 使用 50%-60% / 使用 80%+）
+  const samples = [
+    { rem: 100, expectTier: 'full' },      // 满状态
+    { rem: 80, expectTier: 'used_20' },    // 使用 20%
+    { rem: 60, expectTier: 'used_40' },    // 使用 40%
+    { rem: 45, expectTier: 'used_50_60' }, // 使用 55%（50%-60%）
+    { rem: 18, expectTier: 'used_80_plus' } // 使用 82%（快用完了）
+  ];
+  for (const poolTheme of ['gemini', 'claude']) {
+    const colors = new Set();
+    for (const s of samples) {
+      const tier = compactMod.resolveQuotaUsageTier(s.rem);
+      assert.equal(tier, s.expectTier);
+      const hex = compactMod.COMPACT_QUOTA_TIER_COLORS[poolTheme].dark[tier];
+      assert.match(hex, /^#[0-9A-F]{6}$/i);
+      colors.add(hex.toUpperCase());
+    }
+    assert.equal(colors.size, 5, `${poolTheme} 池 5 档使用率颜色必须互不相同`);
+  }
+
+  // 验证 DOM 渲染：10 格、预测文本、悬停/聚焦详情浮层、Claude 橙色顶栏与切号清理
+  const { doc, MockMutationObserver } = createMockDom();
+  const prevMO = global.MutationObserver;
+  global.MutationObserver = MockMutationObserver;
+  try {
+    const overview = doc.createElement('div');
+    overview.setAttribute('data-testid', 'overview-panel');
+    const scrollBox = doc.createElement('div');
+    scrollBox.className = 'flex flex-col overflow-y-auto divide-y divide-border';
+    overview.appendChild(scrollBox);
+    doc.body.appendChild(overview);
+
+    const ctrl = compactMod.createCompactRightPaneController({ document: doc });
+    const ctxModel = compactMod.buildCompactContextModel({
+      lang: 'zh-CN', theme: 'dark', sessionId: 's_fc',
+      latest: { actual: 180000, budget: 512000, model: 'Claude Sonnet 4.5' }
+    });
+
+    // 渲染验收组 1（5H 已过 3h 剩 28%）+ 组 2（另一轮）+ Claude 池
+    const qRender1 = compactMod.buildCompactQuotaModel({
+      lang: 'zh-CN', theme: 'dark', accountScopeKey: 'acct_1', accountEmail: 'elvis@example.com',
+      activeModel: 'Claude Sonnet 4.5', nowMs: fixedNow,
+      quotaView: {
+        accountScopeKey: 'acct_1', syncState: 'fresh', fetchedAtMs: fixedNow - 10_000,
+        pools: [{
+          poolKey: 'shared_3p_pool', title: 'Claude & GPT',
+          buckets: [
+            { windowKey: '5h', remainingFraction: 0.28, resetAtMs: fixedNow + 2 * HOUR },
+            { windowKey: 'weekly', remainingFraction: 0.85, resetAtMs: fixedNow + 3.5 * 86400_000 }
+          ]
+        }]
+      }
+    });
+    ctrl.render(ctxModel, qRender1, { force: true });
+
+    const row5h = doc.querySelector('[data-testid="ag-compact-quota-5h"]');
+    assert.ok(row5h);
+    assert.equal(row5h.getAttribute('tabindex'), '0', '额度行必须支持键盘聚焦');
+    assert.equal(row5h.getAttribute('data-pool-theme'), 'claude');
+    assert.equal(row5h.getAttribute('data-forecast-kind'), 'over_pace');
+    const bar5h = doc.querySelector('[data-testid="ag-compact-quota-bar-5h"]');
+    assert.ok(bar5h);
+    assert.equal(bar5h.children.length, 10, '必须渲染 10 格分块进度条');
+    assert.equal(bar5h.children.filter(c => c.className === 'ag-cp-q-cell').length, 10);
+    // 28% => 前 2 格 100%, 第 3 格 80%, 后 7 格 0%
+    assert.deepEqual(bar5h.children.map(c => c.children[0]?.style?.width), ['100%', '100%', '80%', '0%', '0%', '0%', '0%', '0%', '0%', '0%']);
+    const fc5h = doc.querySelector('[data-testid="ag-compact-quota-forecast-5h"]');
+    assert.ok(fc5h);
+    assert.equal(fc5h.textContent, '按本周期速度，约 1 小时 10 分后用完');
+    const tip5h = doc.querySelector('[data-testid="ag-compact-quota-tip-5h"]');
+    assert.ok(tip5h);
+    assert.match(tip5h.textContent, /16:10/);
+    assert.match(tip5h.textContent, /17:00/);
+    assert.match(tip5h.textContent, /比重置早 50 分钟/);
+
+    // 7D 正常速度：条下无提前耗尽行，但详情浮层包含「预计重置时剩余约 70%」
+    assert.equal(doc.querySelector('[data-testid="ag-compact-quota-forecast-weekly"]'), null);
+    const tip7d = doc.querySelector('[data-testid="ag-compact-quota-tip-weekly"]');
+    assert.ok(tip7d);
+    assert.match(tip7d.textContent, /预计重置时剩余约 70%/);
+
+    // 切号为 stale/无预测新账号时，DOM 中旧预测必须立即消失
+    const qSwitchClean = compactMod.buildCompactQuotaModel({
+      lang: 'zh-CN', theme: 'dark', accountScopeKey: 'acct_2', accountEmail: 'next@example.com',
+      nowMs: fixedNow,
+      quotaView: {
+        accountScopeKey: 'acct_2', syncState: 'stale', fetchedAtMs: fixedNow - 300_000,
+        pools: [{
+          poolKey: 'shared_gemini_main', title: 'Gemini',
+          buckets: [{ windowKey: '5h', remainingFraction: 0.28, resetAtMs: fixedNow + 2 * HOUR }]
+        }]
+      }
+    });
+    ctrl.render(ctxModel, qSwitchClean, { force: true });
+    assert.equal(doc.querySelector('[data-testid="ag-compact-quota-forecast-5h"]'), null);
+    assert.equal(doc.querySelector('[data-testid="ag-compact-quota-tip-5h"]'), null);
+
+    // 顶栏 Claude 橙色同步验证
+    const tbParent = doc.createElement('div');
+    doc.body.appendChild(tbParent);
+    const tbCtrl = compactMod.createCompactTopbarController({ document: doc });
+    tbCtrl.render({ parent: tbParent }, ctxModel, qRender1);
+    const tbQuotaBtn = doc.querySelector('[data-testid="ag-compact-topbar-quota"]');
+    assert.ok(tbQuotaBtn);
+    assert.equal(tbQuotaBtn.getAttribute('data-pool-theme'), 'claude');
+    assert.match(tbQuotaBtn.textContent, /Claude/);
+
+    tbCtrl.dispose();
+    ctrl.dispose();
+    assert.equal(ctrl.getListenerStats().listenerCount, 0);
+    assert.equal(ctrl.getListenerStats().observerCount, 0);
+  } finally {
+    global.MutationObserver = prevMO;
+  }
+});

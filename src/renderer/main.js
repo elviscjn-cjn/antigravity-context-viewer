@@ -42382,13 +42382,33 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       annotatedTurns: rpDetail?.recentTurns || []
     });
 
-    const qView = compactReplayOverride?.quotaView !== undefined
-      ? compactReplayOverride.quotaView
-      : (lastComputedQuotaView || (typeof computeEffectiveQuotaView === 'function' ? computeEffectiveQuotaView(Date.now()) : null));
+    const liveNowMs = Number.isFinite(Number(compactReplayOverride?.nowMs))
+      ? Number(compactReplayOverride.nowMs)
+      : Date.now();
+    let qView = null;
+    if (compactReplayOverride?.quotaView !== undefined) {
+      qView = compactReplayOverride.quotaView;
+    } else if (typeof computeEffectiveQuotaView === 'function') {
+      qView = computeEffectiveQuotaView(liveNowMs);
+      if (qView) lastComputedQuotaView = qView;
+    } else {
+      qView = lastComputedQuotaView;
+    }
+    const liveActiveModel = compactReplayOverride?.activeModel !== undefined
+      ? compactReplayOverride.activeModel
+      : ((typeof getActiveQuotaModelInput === 'function' ? getActiveQuotaModelInput() : null)
+        || (typeof extractHostSelectedModel === 'function' ? extractHostSelectedModel() : null)
+        || modelKeyNow
+        || '');
     const acctEmail = compactReplayOverride?.accountEmail
       ?? quotaState?.accountEmail
       ?? ANTIGRAVITY_TOKEN_DATA?.planStatus?.email
       ?? ANTIGRAVITY_TOKEN_DATA?.accountEmail
+      ?? '';
+    const acctScopeKey = compactReplayOverride?.accountScopeKey
+      ?? quotaState?.accountScopeKey
+      ?? qView?.accountScopeKey
+      ?? acctEmail
       ?? '';
     const planTier = compactReplayOverride?.planTier
       ?? qView?.planTierName
@@ -42400,15 +42420,19 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
     const qModel = cpApi.buildCompactQuotaModel({
       lang: currentPanelLanguage,
+      theme: themeNow,
       quotaView: qView,
+      activeModel: liveActiveModel,
       accountEmail: acctEmail,
+      accountScopeKey: acctScopeKey,
       planTier,
+      staleThresholdMs: typeof QUOTA_STALE_MS === 'number' ? QUOTA_STALE_MS : 180000,
       autoQuotaEnabled: compactReplayOverride?.autoQuotaEnabled !== undefined ? compactReplayOverride.autoQuotaEnabled : autoQuotaRefreshEnabled,
       autoSwitchConfig: asCfgRaw,
       refreshing: Boolean(quotaInFlightPromise),
       cooldownRemainSec: resolveCompactQuotaCooldownRemainSec(),
       unauthenticated: compactReplayOverride?.unauthenticated === true,
-      nowMs: Date.now()
+      nowMs: liveNowMs
     });
 
     if (ctxModel) {
@@ -42776,7 +42800,53 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       activeDisposers.add(cleanupTb);
       earlyDisposeHooks.push(cleanupTb);
     }
+    // 监听宿主模型选择器点击（如输入框左下角切换 Claude / Gemini），变更后实时同步精简额度池
+    if (!compactHostModelWatchBound && typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      compactHostModelWatchBound = true;
+      const modelCheckTimers = new Set();
+      const runHostModelChangeCheck = () => {
+        if (state.disposed || displayMode !== 'compact' || compactReplayOverride) return;
+        try {
+          const picked = typeof extractHostSelectedModel === 'function' ? extractHostSelectedModel() : null;
+          if (!picked || !picked.productKey) return;
+          const changed = picked.productKey !== activeSessionProductKey
+            || (picked.modelId && picked.modelId !== activeSessionModelKey);
+          if (changed && typeof syncContextModelSelectionFromState === 'function') {
+            syncContextModelSelectionFromState();
+            syncCompactRightPaneAndTopbar({ force: true });
+          }
+        } catch { }
+      };
+      const onHostClickCheckModel = (e) => {
+        if (state.disposed || displayMode !== 'compact' || compactReplayOverride) return;
+        const tgt = e?.target;
+        if (tgt && typeof tgt.closest === 'function') {
+          if (tgt.closest('#ag-ctx-meter-host, #ag-compact-right-pane-root, #ag-compact-topbar-host')) return;
+        }
+        for (const delay of [120, 380]) {
+          const tid = setTimeout(() => {
+            modelCheckTimers.delete(tid);
+            runHostModelChangeCheck();
+          }, delay);
+          modelCheckTimers.add(tid);
+        }
+      };
+      document.addEventListener('click', onHostClickCheckModel, true);
+      const cleanupModelWatch = () => {
+        compactHostModelWatchBound = false;
+        try { document.removeEventListener('click', onHostClickCheckModel, true); } catch { }
+        for (const tid of Array.from(modelCheckTimers)) {
+          try { clearTimeout(tid); } catch { }
+        }
+        modelCheckTimers.clear();
+      };
+      activeDisposers.add(cleanupModelWatch);
+      earlyDisposeHooks.push(cleanupModelWatch);
+    }
   }
+
+  let compactHostModelWatchBound = false;
+  let syncCompactHostModelGuard = false;
 
   function syncCompactRightPaneAndTopbar(opts = {}) {
     if (state.disposed) return { active: false };
@@ -42787,6 +42857,21 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       return { active: false };
     }
     ensureCompactControllers();
+    // 精简模式下每次刷新先核对宿主当前选中模型，防止切换 Claude 后仍停留在旧池（带重入守卫防递归）
+    if (!compactReplayOverride && !syncCompactHostModelGuard && typeof extractHostSelectedModel === 'function') {
+      syncCompactHostModelGuard = true;
+      try {
+        const picked = extractHostSelectedModel();
+        if (picked && picked.productKey && (picked.productKey !== activeSessionProductKey || (picked.modelId && picked.modelId !== activeSessionModelKey))) {
+          if (typeof syncContextModelSelectionFromState === 'function') {
+            syncContextModelSelectionFromState();
+          }
+        }
+      } catch { }
+      finally {
+        syncCompactHostModelGuard = false;
+      }
+    }
     if (!currentUnlockStatus && !unlockStatusFetchError && !compactUnlockAutoFetched && typeof refreshUnlockStatus === 'function') {
       compactUnlockAutoFetched = true;
       void refreshUnlockStatus();
@@ -43852,7 +43937,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         } catch { }
 
         const effQuotaView = typeof computeEffectiveQuotaView === 'function' ? computeEffectiveQuotaView(Date.now()) : null;
-        const primaryPool = effQuotaView?.activePool || effQuotaView?.pools?.[0] || null;
+        const primaryPool = effQuotaView?.activePool
+          || effQuotaView?.pools?.find?.(p => p.poolKey === effQuotaView?.currentModel?.poolKey)
+          || effQuotaView?.pools?.[0]
+          || null;
         const b5 = primaryPool?.buckets?.find?.(b => b.windowKey === '5h' || b.windowShort === '5h') || null;
         const b7 = primaryPool?.buckets?.find?.(b => b.windowKey === 'weekly' || b.windowShort === '7d') || null;
         const quotaStatus5h = primaryPool?.noPermission ? 'no_permission' : (effQuotaView?.syncState === 'stale' ? 'stale' : null);
@@ -55362,7 +55450,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         },
         nowMs
       });
-      return applyQuotaBadgeWindowModeToView(attachTokenEstimatesToQuotaView(built, nowMs), core);
+      const builtActivePool = built?.activePool
+        || (built?.currentModel?.poolKey
+          ? (built.pools || []).find(p => p.poolKey === built.currentModel.poolKey)
+          : null)
+        || null;
+      const builtEnriched = built ? {
+        ...built,
+        accountScopeKey: quotaState.accountScopeKey || built.accountScopeKey || null,
+        activePool: builtActivePool
+      } : built;
+      return applyQuotaBadgeWindowModeToView(attachTokenEstimatesToQuotaView(builtEnriched, nowMs), core);
     }
 
     // 2. 基于主进程返回的标准化 snapshot 重新结合当前会话模型与实时 nowMs 刷新视图状态
@@ -55574,6 +55672,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
     const baseOut = attachTokenEstimatesToQuotaView({
       ...base,
+      accountScopeKey: quotaState.accountScopeKey || base.accountScopeKey || null,
+      activePool: matchedPool || null,
       syncState,
       fetchedAtMs: lastOkMs,
       nextRefreshAtMs: quotaState.nextRefreshAtMs,

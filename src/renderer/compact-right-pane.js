@@ -95,6 +95,64 @@
     })
   });
 
+  // 额度 10 格分块进度条 5 档使用率色阶（满状态 / 用 20% / 用 40% / 用 50%-60% / 用 80%+）
+  // 区分 Gemini 常规池与 Claude 专属橙色主题，深浅双主题均保持高辨识度
+  const COMPACT_QUOTA_TIER_COLORS = Object.freeze({
+    gemini: Object.freeze({
+      dark: Object.freeze({
+        full: '#22C55E',
+        used_20: '#2DD4BF',
+        used_40: '#FACC15',
+        used_50_60: '#FB923C',
+        used_80_plus: '#EF4444',
+        exhausted: '#EF4444',
+        unknown: '#686872',
+        accent: '#22C55E'
+      }),
+      light: Object.freeze({
+        full: '#16A34A',
+        used_20: '#0D9488',
+        used_40: '#CA8A04',
+        used_50_60: '#EA580C',
+        used_80_plus: '#DC2626',
+        exhausted: '#DC2626',
+        unknown: '#9CA3AF',
+        accent: '#16A34A'
+      })
+    }),
+    claude: Object.freeze({
+      dark: Object.freeze({
+        full: '#FDBA74',
+        used_20: '#F59E0B',
+        used_40: '#F97316',
+        used_50_60: '#D9480F',
+        used_80_plus: '#F43F5E',
+        exhausted: '#EF4444',
+        unknown: '#686872',
+        accent: '#FB923C'
+      }),
+      light: Object.freeze({
+        full: '#FB923C',
+        used_20: '#D97706',
+        used_40: '#EA580C',
+        used_50_60: '#B93815',
+        used_80_plus: '#E11D48',
+        exhausted: '#DC2626',
+        unknown: '#9CA3AF',
+        accent: '#EA580C'
+      })
+    })
+  });
+
+  // 耗尽预测窗口与防抖动门槛常量（沿用参考实现 QuotaPoolsWidget.js computeQuotaPaceInfo）
+  const QUOTA_5H_WINDOW_MS = 5 * 3600_000;
+  const QUOTA_WEEKLY_WINDOW_MS = 7 * 86400_000;
+  const QUOTA_PACE_WINDOW_TOLERANCE_MS = 5 * 60_000;
+  const QUOTA_PACE_OVERPACE_THRESHOLD_PCT = 105;
+  const QUOTA_PACE_MIN_EARLY_MS = 60_000;
+  const QUOTA_DEFAULT_STALE_MS = 180_000;
+  const QUOTA_SEGMENT_COUNT = 10;
+
   const COMPACT_I18N = Object.freeze({
     'zh-CN': Object.freeze({
       sectionContext: '上下文',
@@ -157,6 +215,15 @@
       quota7d: '7D',
       quotaLow: '偏低',
       quotaCritical: '极低',
+      quotaExhausted: '已耗尽',
+      quotaForecastDepleteInline: '按本周期速度，约 {t}后用完',
+      quotaForecastSafeDetail: '预计重置时剩余约 {pct}%',
+      quotaForecastEarlyBy: '比重置早 {t}',
+      quotaForecastDepleteAtLabel: '预计耗尽',
+      quotaForecastResetAtLabel: '周期重置',
+      quotaForecastEarlyLabel: '提前耗时',
+      quotaForecastTitleOver: '耗尽预测',
+      quotaForecastTitleSafe: '周期预测',
       quotaResetIn: '{t}后重置',
       quotaResetUnknown: '重置时间未知',
       quotaAutoSwitchHint: '低于 {pct}% 自动切号',
@@ -280,6 +347,15 @@
       quota7d: '7D',
       quotaLow: '偏低',
       quotaCritical: '極低',
+      quotaExhausted: '已耗盡',
+      quotaForecastDepleteInline: '按本週期速度，約 {t}後用完',
+      quotaForecastSafeDetail: '預計重設時剩餘約 {pct}%',
+      quotaForecastEarlyBy: '比重設早 {t}',
+      quotaForecastDepleteAtLabel: '預計耗盡',
+      quotaForecastResetAtLabel: '週期重設',
+      quotaForecastEarlyLabel: '提前耗時',
+      quotaForecastTitleOver: '耗盡預測',
+      quotaForecastTitleSafe: '週期預測',
       quotaResetIn: '{t}後重設',
       quotaResetUnknown: '重設時間未知',
       quotaAutoSwitchHint: '低於 {pct}% 自動切號',
@@ -403,6 +479,15 @@
       quota7d: '7D',
       quotaLow: 'Low',
       quotaCritical: 'Critical',
+      quotaExhausted: 'Exhausted',
+      quotaForecastDepleteInline: 'At current pace, runs out in ~{t}',
+      quotaForecastSafeDetail: 'Est. ~{pct}% left at reset',
+      quotaForecastEarlyBy: '{t} before reset',
+      quotaForecastDepleteAtLabel: 'Est. depleted',
+      quotaForecastResetAtLabel: 'Cycle reset',
+      quotaForecastEarlyLabel: 'Earlier by',
+      quotaForecastTitleOver: 'Depletion forecast',
+      quotaForecastTitleSafe: 'Cycle forecast',
       quotaResetIn: 'Resets in {t}',
       quotaResetUnknown: 'Reset time unknown',
       quotaAutoSwitchHint: 'Auto-switch below {pct}%',
@@ -725,6 +810,56 @@
     }
     const fb = String(fallbackCountdownText || '').trim();
     return fb || '';
+  }
+
+  /**
+   * 格式化耗尽预测时长（使用 Math.round 消除浮点除法进位偏差，如 70.0000001 分 -> 1 小时 10 分）
+   */
+  function formatForecastDuration(durationMs, lang) {
+    const ms = Number(durationMs);
+    if (!Number.isFinite(ms) || ms <= 0) return '';
+    const norm = resolveLang(lang);
+    const totalMin = Math.max(1, Math.round(ms / 60_000));
+    const days = Math.floor(totalMin / 1440);
+    const hours = Math.floor((totalMin % 1440) / 60);
+    const mins = totalMin % 60;
+    if (days > 0) {
+      if (norm === 'en') return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
+      if (hours > 0) return norm === 'zh-TW' ? `${days} 天 ${hours} 小時` : `${days} 天 ${hours} 小时`;
+      return `${days} 天`;
+    }
+    if (hours > 0) {
+      if (norm === 'en') return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+      if (mins > 0) return norm === 'zh-TW' ? `${hours} 小時 ${mins} 分` : `${hours} 小时 ${mins} 分`;
+      return norm === 'zh-TW' ? `${hours} 小時` : `${hours} 小时`;
+    }
+    if (norm === 'en') return `${mins}m`;
+    return norm === 'zh-TW' ? `${mins} 分鐘` : `${mins} 分钟`;
+  }
+
+  /**
+   * 格式化本地预计耗尽/重置时刻：同日 HH:MM，跨日 MM-DD HH:MM
+   */
+  function formatLocalForecastTime(tsMs, nowMs, lang) {
+    const ts = Number(tsMs);
+    if (!Number.isFinite(ts) || ts <= 0) return '';
+    try {
+      const target = new Date(ts);
+      const ref = new Date(Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now());
+      if (Number.isNaN(target.getTime())) return '';
+      const hh = String(target.getHours()).padStart(2, '0');
+      const mm = String(target.getMinutes()).padStart(2, '0');
+      const sameDay = !Number.isNaN(ref.getTime())
+        && target.getFullYear() === ref.getFullYear()
+        && target.getMonth() === ref.getMonth()
+        && target.getDate() === ref.getDate();
+      if (sameDay) return `${hh}:${mm}`;
+      const mo = String(target.getMonth() + 1).padStart(2, '0');
+      const da = String(target.getDate()).padStart(2, '0');
+      return `${mo}-${da} ${hh}:${mm}`;
+    } catch {
+      return '';
+    }
   }
 
   function normalizeModelKey(raw) {
@@ -1828,6 +1963,346 @@
     return 'ok';
   }
 
+  /**
+   * 按已用百分比划分 5 档格子进度条状态色阶：
+   * - full: 满状态（已用 <= 5%，剩余 95%~100%）
+   * - used_20: 使用约 20%（已用 5%~35%，剩余 65%~95%）
+   * - used_40: 使用约 40%（已用 35%~50%，剩余 50%~65%）
+   * - used_50_60: 使用 50%~60%（已用 50%~75%，剩余 25%~50%）
+   * - used_80_plus: 使用 >= 80% / 快用完（已用 >= 75%，剩余 > 0% 且 <= 25%）
+   * - exhausted: 零余额（剩余 <= 0%）
+   */
+  function resolveQuotaUsageTier(remainingPct, opts = {}) {
+    if (opts.noPermission || remainingPct === null || remainingPct === undefined || !Number.isFinite(Number(remainingPct))) {
+      return 'unknown';
+    }
+    const rem = Math.max(0, Math.min(100, Number(remainingPct)));
+    if (opts.isExhausted === true || rem <= 0.0001) return 'exhausted';
+    const used = 100 - rem;
+    if (used <= 5) return 'full';
+    if (used < 35) return 'used_20';
+    if (used < 50) return 'used_40';
+    if (used < 75) return 'used_50_60';
+    return 'used_80_plus';
+  }
+
+  /**
+   * 生成 10 格分块进度条每格填充比例（0~1），支持最后部分格按真实小数填充
+   */
+  function buildQuotaSegments(remainingPct, count = QUOTA_SEGMENT_COUNT) {
+    const segCount = Math.max(1, Math.floor(Number(count) || QUOTA_SEGMENT_COUNT));
+    const hasVal = remainingPct !== null && remainingPct !== undefined && Number.isFinite(Number(remainingPct));
+    const rem = hasVal ? Math.max(0, Math.min(100, Number(remainingPct))) : 0;
+    const step = 100 / segCount;
+    const out = [];
+    for (let i = 0; i < segCount; i += 1) {
+      const ratio = hasVal ? Math.max(0, Math.min(1, (rem - i * step) / step)) : 0;
+      out.push({
+        index: i,
+        fillRatio: Number(ratio.toFixed(4)),
+        fillPct: Number((ratio * 100).toFixed(1))
+      });
+    }
+    return out;
+  }
+
+  function extractActiveModelSignal(activeModel) {
+    if (!activeModel) return '';
+    if (typeof activeModel === 'string') return activeModel.trim().toLowerCase();
+    if (typeof activeModel === 'object') {
+      return [
+        activeModel.modelId,
+        activeModel.modelOrAlias?.model,
+        activeModel.productKey,
+        activeModel.productLabel,
+        activeModel.label,
+        activeModel.model,
+        activeModel.vendor
+      ].filter(Boolean).join(' ').trim().toLowerCase();
+    }
+    return String(activeModel).trim().toLowerCase();
+  }
+
+  function isClaudeModelSignal(signalText) {
+    return /\b(claude|anthropic|opus|sonnet|haiku)\b|claude|anthropic|opus|sonnet|haiku/i.test(String(signalText || ''));
+  }
+
+  function isGeminiModelSignal(signalText) {
+    return /gemini|google|neon|pro-high|pro-low|flash/i.test(String(signalText || ''));
+  }
+
+  function isClaudePoolObj(pool) {
+    if (!pool || typeof pool !== 'object') return false;
+    const text = `${pool.key || ''} ${pool.poolKey || ''} ${pool.shortTitle || ''} ${pool.title || ''}`.toLowerCase();
+    if (/shared_3p_pool|3p_pool|\b3p\b|claude|anthropic|opus|sonnet|haiku/.test(text)) return true;
+    const models = Array.isArray(pool.models) ? pool.models : [];
+    return models.some(m => isClaudeModelSignal(`${m?.vendor || ''} ${m?.productKey || ''} ${m?.productLabel || ''} ${m?.label || ''}`));
+  }
+
+  function resolveCompactQuotaPool(view, activeModel) {
+    const pools = Array.isArray(view?.pools) ? view.pools.filter(Boolean) : [];
+    const modelSig = extractActiveModelSignal(activeModel);
+    const curModelSig = extractActiveModelSignal(view?.currentModel);
+    const effectiveSig = modelSig || curModelSig;
+
+    // 1. 当前活跃模型明确指向 Claude：强制匹配 Claude / 3p 额度池
+    if (effectiveSig && isClaudeModelSignal(effectiveSig)) {
+      const claudeFromList = pools.find(isClaudePoolObj);
+      if (claudeFromList) return claudeFromList;
+      if (view?.activePool && isClaudePoolObj(view.activePool)) return view.activePool;
+    }
+
+    // 2. 当前活跃模型明确指向 Gemini：优先匹配非 Claude 的 Gemini 池
+    if (effectiveSig && isGeminiModelSignal(effectiveSig) && !isClaudeModelSignal(effectiveSig)) {
+      const geminiFromList = pools.find(p => !isClaudePoolObj(p) && /gemini/i.test(`${p.key || ''} ${p.poolKey || ''} ${p.title || ''}`));
+      if (geminiFromList) return geminiFromList;
+    }
+
+    // 3. 优先匹配 view.currentModel.poolKey 对应的真实额度池
+    const currentPoolKey = String(view?.currentModel?.poolKey || '').trim().toLowerCase();
+    if (currentPoolKey && pools.length > 0) {
+      const byCurrent = pools.find(p => String(p.poolKey || p.key || '').trim().toLowerCase() === currentPoolKey);
+      if (byCurrent) return byCurrent;
+    }
+
+    // 4. 兜底使用 view.activePool 或 pools[0]
+    return view?.activePool || pools[0] || null;
+  }
+
+  function resolveBucketResetAtMs(bucket) {
+    if (!bucket || typeof bucket !== 'object') return null;
+    const direct = Number(bucket.resetAtMs);
+    if (Number.isFinite(direct) && direct > 0) return direct;
+    const iso = bucket.resetTimeIso || bucket.resetTime || '';
+    if (iso) {
+      const parsed = Date.parse(iso);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+    return null;
+  }
+
+  function resolveBucketWindowMs(bucket, windowKey) {
+    const paceWin = Number(bucket?.pace?.windowDurationMs);
+    if (Number.isFinite(paceWin) && paceWin > 0) return paceWin;
+    const explicitWin = Number(bucket?.windowDurationMs ?? bucket?.windowMs);
+    if (Number.isFinite(explicitWin) && explicitWin > 0) return explicitWin;
+    const norm = String(windowKey || bucket?.windowKey || bucket?.windowShort || '').toLowerCase();
+    if (norm === 'weekly' || norm === '7d') return QUOTA_WEEKLY_WINDOW_MS;
+    if (norm === '5h') return QUOTA_5H_WINDOW_MS;
+    return null;
+  }
+
+  /**
+   * 计算单个额度窗口的耗尽预测（严格沿用 QuotaPoolsWidget.js computeQuotaPaceInfo 的冷启动与超速门槛）：
+   * - 优先复用已有 resetAtMs / pace.windowDurationMs / remainingFraction；
+   * - 切号、快照过期、已过重置时间、缺重置时间、刚开周期或尚无消耗时清除/隐藏预测；
+   * - 零余额直接返回 exhausted（显示「已耗尽」）；
+   * - 满足冷启动门槛后：仅当推算周期末用量 > 105% 且早于重置 >= 1 分钟时显示提前耗尽提示；
+   * - 正常速度仅在悬停/聚焦详情展示「预计重置时剩余约 XX%」。
+   */
+  function computeCompactQuotaDepletionForecast(opts = {}) {
+    const lang = resolveLang(opts.lang);
+    const copy = getCopy(lang);
+    const nowMs = Number.isFinite(Number(opts.nowMs)) ? Number(opts.nowMs) : Date.now();
+    const bucket = opts.bucket || null;
+    const windowKey = opts.windowKey || bucket?.windowKey || '5h';
+    const hasData = opts.hasData === true;
+    const noPermission = opts.noPermission === true;
+    const isUnauth = opts.isUnauth === true;
+    const isError = opts.isError === true;
+    const isStale = opts.isStale === true;
+    const fetchedAtMs = toPositive(opts.fetchedAtMs);
+    const staleThresholdMs = toPositive(opts.staleThresholdMs) || QUOTA_DEFAULT_STALE_MS;
+    const snapshotExpired = Boolean(fetchedAtMs && (nowMs - fetchedAtMs > staleThresholdMs));
+
+    const resetAtMs = resolveBucketResetAtMs(bucket);
+    const windowMs = resolveBucketWindowMs(bucket, windowKey);
+    const resetAtText = (resetAtMs && resetAtMs > nowMs) ? formatLocalForecastTime(resetAtMs, nowMs, lang) : '';
+
+    const emptyResult = (kind, reason) => ({
+      kind,
+      reason,
+      canForecast: false,
+      isOverPace: false,
+      isExhausted: false,
+      hasDetail: false,
+      inlineText: '',
+      detailTitle: '',
+      detailSummary: '',
+      detailRows: [],
+      tooltipText: '',
+      projectedEndUsedPct: null,
+      projectedEndRemPct: null,
+      msToDeplete: null,
+      earlyByMs: null,
+      depleteAtMs: null,
+      depleteAtText: '',
+      resetAtMs: (resetAtMs && resetAtMs > nowMs) ? resetAtMs : null,
+      resetAtText,
+      depleteInText: '',
+      earlyByText: ''
+    });
+
+    if (noPermission || isUnauth || isError) {
+      return emptyResult('none', 'unavailable');
+    }
+    if (isStale || snapshotExpired) {
+      return emptyResult('stale', 'stale_snapshot');
+    }
+    if (!hasData) {
+      return emptyResult('none', 'no_data');
+    }
+
+    const remRaw = opts.remainingPct !== undefined && opts.remainingPct !== null
+      ? Number(opts.remainingPct)
+      : (toFiniteNonNeg(bucket?.remainingFraction) !== null ? Number(bucket.remainingFraction) * 100 : null);
+    if (remRaw === null || !Number.isFinite(remRaw)) {
+      return emptyResult('none', 'no_data');
+    }
+    const safeRem = Math.max(0, Math.min(100, remRaw));
+    const safeUsed = Math.max(0, Math.min(100, 100 - safeRem));
+    const isExhausted = opts.isExhausted === true || bucket?.isExhausted === true || safeRem <= 0.0001;
+
+    // 零余额直接显示「已耗尽」（若重置时间已过则视作待刷新/已重置，不再标耗尽）
+    if (isExhausted) {
+      if (resetAtMs && resetAtMs <= nowMs) {
+        return emptyResult('none', 'reset_passed');
+      }
+      const detailRows = resetAtText ? [{ label: copy.quotaForecastResetAtLabel, value: resetAtText }] : [];
+      const tooltipParts = [copy.quotaExhausted];
+      if (resetAtText) tooltipParts.push(`${copy.quotaForecastResetAtLabel} ${resetAtText}`);
+      return {
+        kind: 'exhausted',
+        reason: 'exhausted',
+        canForecast: false,
+        isOverPace: false,
+        isExhausted: true,
+        hasDetail: detailRows.length > 0,
+        inlineText: copy.quotaExhausted,
+        detailTitle: copy.quotaExhausted,
+        detailSummary: copy.quotaExhausted,
+        detailRows,
+        tooltipText: tooltipParts.join(' · '),
+        projectedEndUsedPct: 100,
+        projectedEndRemPct: 0,
+        msToDeplete: 0,
+        earlyByMs: (resetAtMs && resetAtMs > nowMs) ? (resetAtMs - nowMs) : null,
+        depleteAtMs: nowMs,
+        depleteAtText: '',
+        resetAtMs: (resetAtMs && resetAtMs > nowMs) ? resetAtMs : null,
+        resetAtText,
+        depleteInText: '',
+        earlyByText: ''
+      };
+    }
+
+    if (!resetAtMs || !(windowMs > 0)) {
+      return emptyResult('none', !resetAtMs ? 'missing_reset_time' : 'missing_window');
+    }
+    if (resetAtMs <= nowMs) {
+      return emptyResult('none', 'reset_passed');
+    }
+    const rawRemainingMs = resetAtMs - nowMs;
+    if (rawRemainingMs > windowMs + QUOTA_PACE_WINDOW_TOLERANCE_MS) {
+      return emptyResult('none', 'outside_window');
+    }
+
+    const remainingMs = Math.max(0, Math.min(windowMs, rawRemainingMs));
+    const elapsedMs = windowMs - remainingMs;
+    const elapsedRatio = elapsedMs / windowMs;
+
+    // 刚开周期或未触发消耗的闲置滑动池：保留原有额度显示
+    if (safeUsed < 0.05 && elapsedRatio < 0.02) {
+      return emptyResult('none', 'idle_or_new_cycle');
+    }
+
+    // 沿用 computeQuotaPaceInfo 冷启动门槛
+    const canForecast =
+      safeUsed < 99.95 &&
+      ((elapsedRatio >= 0.05 && safeUsed >= 1) || (elapsedMs >= 60_000 && safeUsed >= 15));
+
+    if (!canForecast || !(elapsedMs > 0)) {
+      return emptyResult('none', 'cold_start');
+    }
+
+    const projectedEndUsedPct = safeUsed / elapsedRatio;
+    const burnRatePerMs = safeUsed / elapsedMs;
+
+    if (
+      projectedEndUsedPct > QUOTA_PACE_OVERPACE_THRESHOLD_PCT &&
+      safeRem > 0 &&
+      burnRatePerMs > 0
+    ) {
+      const estDepleteMs = safeRem / burnRatePerMs;
+      const estEarlyMs = remainingMs - estDepleteMs;
+      if (estEarlyMs >= QUOTA_PACE_MIN_EARLY_MS) {
+        const depleteAtMs = nowMs + estDepleteMs;
+        const depleteInText = formatForecastDuration(estDepleteMs, lang);
+        const earlyByDur = formatForecastDuration(estEarlyMs, lang);
+        const depleteAtText = formatLocalForecastTime(depleteAtMs, nowMs, lang);
+        const inlineText = fmtTpl(copy.quotaForecastDepleteInline, { t: depleteInText });
+        const earlyByText = fmtTpl(copy.quotaForecastEarlyBy, { t: earlyByDur });
+        const detailRows = [
+          { label: copy.quotaForecastDepleteAtLabel, value: depleteAtText },
+          { label: copy.quotaForecastResetAtLabel, value: resetAtText },
+          { label: copy.quotaForecastEarlyLabel, value: earlyByText }
+        ];
+        return {
+          kind: 'over_pace',
+          reason: 'over_pace',
+          canForecast: true,
+          isOverPace: true,
+          isExhausted: false,
+          hasDetail: true,
+          inlineText,
+          detailTitle: copy.quotaForecastTitleOver,
+          detailSummary: inlineText,
+          detailRows,
+          tooltipText: `${inlineText}（${copy.quotaForecastDepleteAtLabel} ${depleteAtText}，${copy.quotaForecastResetAtLabel} ${resetAtText}，${earlyByText}）`,
+          projectedEndUsedPct: Number(projectedEndUsedPct.toFixed(2)),
+          projectedEndRemPct: 0,
+          msToDeplete: Math.round(estDepleteMs),
+          earlyByMs: Math.round(estEarlyMs),
+          depleteAtMs: Math.round(depleteAtMs),
+          depleteAtText,
+          resetAtMs,
+          resetAtText,
+          depleteInText,
+          earlyByText
+        };
+      }
+    }
+
+    // 正常速度：只在悬停/键盘聚焦详情显示「预计重置时剩余约 XX%」，额度条下不打扰
+    const projectedEndRemPct = Math.max(0, Math.min(100, 100 - Math.min(100, projectedEndUsedPct)));
+    const projectedEndRemRounded = Math.round(projectedEndRemPct);
+    const detailSummary = fmtTpl(copy.quotaForecastSafeDetail, { pct: projectedEndRemRounded });
+    const detailRows = resetAtText ? [{ label: copy.quotaForecastResetAtLabel, value: resetAtText }] : [];
+    return {
+      kind: 'normal_pace',
+      reason: 'normal_pace',
+      canForecast: true,
+      isOverPace: false,
+      isExhausted: false,
+      hasDetail: true,
+      inlineText: '',
+      detailTitle: copy.quotaForecastTitleSafe,
+      detailSummary,
+      detailRows,
+      tooltipText: resetAtText ? `${detailSummary}（${copy.quotaForecastResetAtLabel} ${resetAtText}）` : detailSummary,
+      projectedEndUsedPct: Number(projectedEndUsedPct.toFixed(2)),
+      projectedEndRemPct: projectedEndRemRounded,
+      msToDeplete: null,
+      earlyByMs: null,
+      depleteAtMs: null,
+      depleteAtText: '',
+      resetAtMs,
+      resetAtText,
+      depleteInText: '',
+      earlyByText: ''
+    };
+  }
+
   function doesAutoSwitchMatch(autoSwitchConfig, pool, windowKey) {
     if (!autoSwitchConfig || autoSwitchConfig.enabled !== true) return { matched: false, thresholdPct: null };
     const normWin = windowKey === 'weekly' || windowKey === '7d' ? 'weekly' : '5h';
@@ -1856,6 +2331,7 @@
 
   function buildCompactQuotaModel(input = {}) {
     const lang = resolveLang(input.lang);
+    const theme = input.theme === 'light' ? 'light' : 'dark';
     const copy = getCopy(lang);
     const nowMs = Number.isFinite(Number(input.nowMs)) ? Number(input.nowMs) : Date.now();
     const view = input.quotaView || null;
@@ -1869,6 +2345,24 @@
       || view?.email
       || ''
     ).trim();
+    const accountScopeKey = String(
+      input.accountScopeKey
+      || view?.accountScopeKey
+      || rawEmail
+      || ''
+    ).trim();
+    const viewAccountScopeKey = String(view?.accountScopeKey || '').trim();
+    const viewEmail = String(view?.accountEmail || view?.email || '').trim();
+    const prevAccountScopeKey = String(input.prevAccountScopeKey || '').trim();
+    const accountMismatchWithView = Boolean(
+      (input.accountScopeKey && viewAccountScopeKey && String(input.accountScopeKey).trim() !== viewAccountScopeKey)
+      || (input.accountEmail && viewEmail && String(input.accountEmail).trim().toLowerCase() !== viewEmail.toLowerCase())
+    );
+    const accountSwitched = Boolean(
+      accountMismatchWithView
+      || (prevAccountScopeKey && accountScopeKey && prevAccountScopeKey !== accountScopeKey)
+    );
+
     const maskedAccount = maskAccountEmail(rawEmail);
     const planTier = String(input.planTier || view?.planTierName || '').trim().toUpperCase();
     const accountDisplay = maskedAccount
@@ -1877,6 +2371,9 @@
 
     const syncState = String(view?.syncState || 'unknown');
     const errorKind = String(view?.errorKind || '').toLowerCase();
+    const fetchedAtMs = toPositive(view?.fetchedAtMs);
+    const staleThresholdMs = toPositive(input.staleThresholdMs ?? view?.staleThresholdMs) || QUOTA_DEFAULT_STALE_MS;
+    const ageExpired = Boolean(fetchedAtMs && (nowMs - fetchedAtMs > staleThresholdMs));
     const isUnauth = Boolean(
       input.unauthenticated === true
       || errorKind === 'unauthenticated'
@@ -1885,10 +2382,25 @@
       || syncState === 'unauthenticated'
     );
     const isError = !isUnauth && (syncState === 'error' || Boolean(view?.lastError));
-    const isStale = !isUnauth && !isError && syncState === 'stale';
+    const isStale = !isUnauth && !isError && (syncState === 'stale' || ageExpired || accountMismatchWithView);
 
-    const pool = view?.activePool || (Array.isArray(view?.pools) ? view.pools[0] : null) || null;
-    const poolTitle = String(pool?.shortTitle || pool?.title || 'Gemini').replace(/\s*(5H|7D|配额|额度|Quota)\s*$/i, '').trim() || 'Gemini';
+    const activeModelSig = extractActiveModelSignal(input.activeModel ?? view?.currentModel);
+    const pool = resolveCompactQuotaPool(view, input.activeModel);
+    const isClaudePool = Boolean(
+      pool && (
+        isClaudePoolObj(pool)
+        || (isClaudeModelSignal(activeModelSig) && !/gemini/i.test(`${pool.key || ''} ${pool.poolKey || ''} ${pool.title || ''}`))
+      )
+    );
+    const poolTheme = isClaudePool ? 'claude' : 'gemini';
+    const rawPoolTitle = String(pool?.shortTitle || pool?.title || 'Gemini')
+      .replace(/\s*(5H|7D|配额|额度|Quota)\s*$/i, '')
+      .trim() || 'Gemini';
+    // Claude 池统一简洁显示为 Claude（不带 GPT 字样）
+    const poolTitle = isClaudePool ? 'Claude' : rawPoolTitle;
+    const tierPaletteDark = COMPACT_QUOTA_TIER_COLORS[poolTheme].dark;
+    const tierPaletteLight = COMPACT_QUOTA_TIER_COLORS[poolTheme].light;
+    const activeTierPalette = theme === 'light' ? tierPaletteLight : tierPaletteDark;
 
     const findBucket = (want) => {
       const list = Array.isArray(pool?.buckets) ? pool.buckets : [];
@@ -1898,27 +2410,82 @@
       return list.find(b => b && (b.windowKey === 'weekly' || b.windowKey === '7d' || String(b.windowShort || '').toLowerCase() === '7d')) || null;
     };
 
+    const prevWindowCycles = (input.prevWindowCycles && typeof input.prevWindowCycles === 'object') ? input.prevWindowCycles : null;
+
     const buildWindowRow = (winKey, shortTag) => {
       const b = findBucket(winKey);
       const frac = toFiniteNonNeg(b?.remainingFraction);
       const pct = frac !== null ? Math.min(100, Math.max(0, frac * 100)) : null;
+      const usedPct = pct !== null ? Math.max(0, Math.min(100, 100 - pct)) : null;
+      const resetAtMs = resolveBucketResetAtMs(b);
+      const windowMs = resolveBucketWindowMs(b, winKey);
+      const hasData = Boolean(b && pct !== null && !pool?.noPermission && !accountMismatchWithView);
+      const isExhausted = Boolean(hasData && (b?.isExhausted === true || pct <= 0.0001));
       const tone = pool?.noPermission ? 'unknown' : resolveQuotaTone(pct);
-      const toneText = tone === 'bad' ? copy.quotaCritical : (tone === 'warn' ? copy.quotaLow : '');
-      const cd = formatResetCountdown(b?.resetAtMs, nowMs, lang, b?.countdownText);
+      const toneText = isExhausted
+        ? ''
+        : (tone === 'bad' ? copy.quotaCritical : (tone === 'warn' ? copy.quotaLow : ''));
+      const usageTier = resolveQuotaUsageTier(pct, { noPermission: Boolean(pool?.noPermission), isExhausted });
+      const barColors = {
+        dark: tierPaletteDark[usageTier] || tierPaletteDark.unknown,
+        light: tierPaletteLight[usageTier] || tierPaletteLight.unknown
+      };
+      const barColor = activeTierPalette[usageTier] || activeTierPalette.unknown;
+      const segments = buildQuotaSegments(hasData ? pct : null, QUOTA_SEGMENT_COUNT);
+      const cd = formatResetCountdown(resetAtMs, nowMs, lang, b?.countdownText);
       const resetText = cd ? fmtTpl(copy.quotaResetIn, { t: cd }) : copy.quotaResetUnknown;
       const asMatch = doesAutoSwitchMatch(input.autoSwitchConfig, pool, winKey);
+
+      // 检测周期重置（resetAtMs 推进或余量明显回弹）与跨账号切号，确保不沿用旧周期预测
+      const prevWin = (!accountSwitched && prevWindowCycles) ? prevWindowCycles[winKey] : null;
+      const cycleResetDetected = Boolean(
+        prevWin
+        && (
+          (resetAtMs && prevWin.resetAtMs && (resetAtMs - prevWin.resetAtMs) > 60_000)
+          || (pct !== null && prevWin.remainingPct !== null && (pct - prevWin.remainingPct) >= 4)
+        )
+      );
+
+      const forecast = computeCompactQuotaDepletionForecast({
+        bucket: b,
+        windowKey: winKey,
+        remainingPct: pct,
+        hasData,
+        isExhausted,
+        isStale: isStale || accountMismatchWithView,
+        isError,
+        isUnauth,
+        noPermission: Boolean(pool?.noPermission),
+        nowMs,
+        lang,
+        fetchedAtMs,
+        staleThresholdMs
+      });
+
       return {
         windowKey: winKey,
         shortTag,
         label: `${poolTitle} ${shortTag}`,
-        hasData: Boolean(b && pct !== null && !pool?.noPermission),
+        hasData,
         noPermission: Boolean(pool?.noPermission),
+        isExhausted,
+        isClaudePool,
+        poolTheme,
         remainingPct: pct,
+        usedPct,
+        resetAtMs,
+        windowMs,
+        cycleResetDetected,
         pctText: pool?.noPermission
           ? copy.quotaNoPerm
           : (pct !== null ? `${Math.round(pct)}%` : copy.unknown),
         tone,
         toneText,
+        usageTier,
+        barColor,
+        barColors,
+        segments,
+        forecast,
         resetText,
         autoSwitchThresholdPct: asMatch.matched ? asMatch.thresholdPct : null,
         autoSwitchText: asMatch.matched ? fmtTpl(copy.quotaAutoSwitchHint, { pct: asMatch.thresholdPct }) : ''
@@ -1926,7 +2493,6 @@
     };
 
     const windows = pool ? [buildWindowRow('5h', copy.quota5h), buildWindowRow('weekly', copy.quota7d)] : [];
-    const fetchedAtMs = toPositive(view?.fetchedAtMs);
 
     let statusText = '';
     let statusTone = 'normal';
@@ -1951,13 +2517,21 @@
 
     return {
       lang,
+      theme,
+      accountScopeKey,
+      accountSwitched,
+      accountMismatchWithView,
       accountDisplay,
       maskedAccount,
       planTier,
       poolKey: pool?.key || pool?.poolKey || null,
       poolTitle,
+      isClaudePool,
+      poolTheme,
+      poolAccentColor: activeTierPalette.accent,
       windows,
       fetchedAtMs,
+      staleThresholdMs,
       autoQuotaEnabled,
       syncState,
       isUnauth,
@@ -2966,48 +3540,200 @@
     #${COMPACT_ROOT_ID} .ag-cp-q-list[hidden] {
       display: none !important;
     }
+    #${COMPACT_ROOT_ID} .ag-cp-q-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      overflow: visible;
+    }
     #${COMPACT_ROOT_ID} .ag-cp-q {
-      display: grid;
-      grid-template-columns: minmax(58px, auto) 1fr auto;
-      align-items: center;
-      gap: 8px;
-      margin: 5px 0;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin: 0 -6px;
+      padding: 5px 6px;
+      border-radius: 8px;
       font-variant-numeric: tabular-nums;
+      outline: none;
+      transition: background-color 120ms ease, box-shadow 120ms ease;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q:hover,
+    #${COMPACT_ROOT_ID} .ag-cp-q:focus-within {
+      background: var(--ag-cp-hover);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q:focus-visible {
+      background: var(--ag-cp-hover);
+      box-shadow: inset 0 0 0 1px var(--ag-cp-accent);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q[data-pool-theme="claude"]:focus-visible {
+      box-shadow: inset 0 0 0 1px #FB923C;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
     }
     #${COMPACT_ROOT_ID} .ag-cp-q-lbl {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
       font-size: 11.5px;
+      font-weight: 500;
       color: var(--ag-cp-sub);
       white-space: nowrap;
-    }
-    #${COMPACT_ROOT_ID} .ag-cp-q-bar {
-      height: 5px;
-      border-radius: 999px;
-      background: var(--ag-cp-track);
       overflow: hidden;
-      min-width: 40px;
+      text-overflow: ellipsis;
+      min-width: 0;
     }
-    #${COMPACT_ROOT_ID} .ag-cp-q-bar > span {
+    #${COMPACT_ROOT_ID} .ag-cp-q[data-pool-theme="claude"] .ag-cp-q-lbl {
+      color: #FDBA74;
+    }
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-q[data-pool-theme="claude"] .ag-cp-q-lbl {
+      color: #C2410C;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-pool-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      flex-shrink: 0;
+      background: #FB923C;
+      box-shadow: 0 0 0 2px rgba(251, 146, 60, 0.22);
+    }
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-q-pool-dot {
+      background: #EA580C;
+      box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.18);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-cells {
+      display: grid;
+      grid-template-columns: repeat(10, minmax(0, 1fr));
+      gap: 3px;
+      height: 6px;
+      width: 100%;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-cell {
+      position: relative;
       display: block;
       height: 100%;
-      border-radius: 999px;
-      transition: width 180ms ease;
+      border-radius: 2.5px;
+      background: rgba(255, 255, 255, 0.10);
+      overflow: hidden;
+    }
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-q-cell {
+      background: rgba(24, 24, 27, 0.11);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-cell-fill {
+      display: block;
+      height: 100%;
+      border-radius: 2px;
+      transition: width 180ms ease, background-color 180ms ease;
     }
     #${COMPACT_ROOT_ID} .ag-cp-q-pct {
       font-size: 11.5px;
       font-weight: 600;
       text-align: right;
       white-space: nowrap;
+      flex-shrink: 0;
     }
     #${COMPACT_ROOT_ID} .ag-cp-q-pct.is-ok { color: var(--ag-cp-ok); }
     #${COMPACT_ROOT_ID} .ag-cp-q-pct.is-warn { color: var(--ag-cp-warn); }
     #${COMPACT_ROOT_ID} .ag-cp-q-pct.is-bad { color: var(--ag-cp-bad); }
     #${COMPACT_ROOT_ID} .ag-cp-q-pct.is-unknown { color: var(--ag-cp-muted); font-weight: 400; }
+    #${COMPACT_ROOT_ID} .ag-cp-q-forecast {
+      font-size: 10.6px;
+      font-weight: 500;
+      line-height: 1.35;
+      padding-left: 1px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-forecast.is-over-pace {
+      color: #FBBF24;
+    }
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-q-forecast.is-over-pace {
+      color: #B45309;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-forecast.is-exhausted {
+      color: var(--ag-cp-bad);
+      font-weight: 600;
+    }
     #${COMPACT_ROOT_ID} .ag-cp-q-sub {
-      grid-column: 1 / 4;
       font-size: 10.2px;
       color: var(--ag-cp-faint);
-      margin-top: -3px;
-      padding-left: 2px;
+      line-height: 1.3;
+      padding-left: 1px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-tip {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: calc(100% + 6px);
+      z-index: 45;
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--ag-cp-menu-border);
+      background: var(--ag-cp-menu-bg);
+      box-shadow: var(--ag-cp-menu-shadow);
+      color: var(--ag-cp-text);
+      font-size: 10.8px;
+      line-height: 1.45;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(3px);
+      pointer-events: none;
+      transition: opacity 130ms ease, transform 130ms ease, visibility 130ms ease;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q:hover .ag-cp-q-tip,
+    #${COMPACT_ROOT_ID} .ag-cp-q:focus .ag-cp-q-tip,
+    #${COMPACT_ROOT_ID} .ag-cp-q:focus-visible .ag-cp-q-tip,
+    #${COMPACT_ROOT_ID} .ag-cp-q:focus-within .ag-cp-q-tip,
+    #${COMPACT_ROOT_ID} .ag-cp-q.is-tip-open .ag-cp-q-tip {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-tip-title {
+      font-size: 10.2px;
+      font-weight: 600;
+      color: var(--ag-cp-muted);
+      margin-bottom: 3px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-tip-summary {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ag-cp-text);
+      margin-bottom: 5px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-tip-summary.is-over-pace {
+      color: #FBBF24;
+    }
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-q-tip-summary.is-over-pace {
+      color: #B45309;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-tip-summary.is-exhausted {
+      color: var(--ag-cp-bad);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-tip-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      border-top: 1px solid var(--ag-cp-line);
+      padding-top: 4px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-tip-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 10.4px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-tip-k {
+      color: var(--ag-cp-muted);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-tip-v {
+      color: var(--ag-cp-text);
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
     }
     #${COMPACT_ROOT_ID} .ag-cp-q-empty {
       font-size: 11.2px;
@@ -3569,7 +4295,8 @@
     }
     @media (prefers-reduced-motion: reduce) {
       #${COMPACT_ROOT_ID} .ag-cp-seg,
-      #${COMPACT_ROOT_ID} .ag-cp-q-bar > span {
+      #${COMPACT_ROOT_ID} .ag-cp-q-cell-fill,
+      #${COMPACT_ROOT_ID} .ag-cp-q-tip {
         transition: none !important;
       }
     }
@@ -3639,9 +4366,19 @@
     #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-val.is-ok { color: #2fbf71; }
     #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-val.is-warn { color: #e0a028; }
     #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-val.is-bad { color: #e5534b; }
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-val.is-claude { color: #fb923c; }
     #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-val.is-ok { color: #15803d; }
     #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-val.is-warn { color: #b45309; }
     #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-val.is-bad { color: #dc2626; }
+    #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-val.is-claude { color: #ea580c; }
+    #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-pool-tag {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: #fb923c;
+    }
+    #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-pool-tag {
+      color: #ea580c;
+    }
     #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-full {
       color: #338ced;
       font-size: 11.5px;
@@ -3757,6 +4494,8 @@
     let lastRenderSig = '';
     let lastContextModel = null;
     let lastQuotaModel = null;
+    let lastQuotaAccountKey = '';
+    const lastQuotaWindowCycles = new Map();
     let remountWatchTimer = null;
     const remountBurstTimers = new Set();
     let remountBurstRaf = null;
@@ -4162,7 +4901,23 @@
       const rSig = (ctxModel?.rows || []).map(r => `${r.key}:${r.tokens}:${r.count}:${expandedKeys.has(r.key) ? 1 : 0}`).join('|');
       const dSig = (ctxModel?.deferredItems || []).map(d => `${d.key}:${d.tokens}`).join('|');
       const invSig = (ctxModel?.inventoryLists || []).map(it => `${it.key}:${it.count}:${expandedInvKeys.has(it.key) ? 1 : 0}:${expandedInvFullKeys.has(it.key) ? 1 : 0}`).join('|');
-      const qSig = (qModel?.windows || []).map(w => `${w.windowKey}:${w.pctText}:${w.tone}:${w.resetText}:${w.autoSwitchText}`).join('|');
+      const qSig = (qModel?.windows || []).map(w => [
+        w.windowKey,
+        w.label,
+        w.poolTheme || 'gemini',
+        w.pctText,
+        w.tone,
+        w.usageTier || 'unknown',
+        w.barColor || '',
+        w.forecast?.kind || 'none',
+        w.forecast?.inlineText || '',
+        w.forecast?.detailSummary || '',
+        w.forecast?.depleteAtText || '',
+        w.forecast?.resetAtText || '',
+        w.forecast?.earlyByText || '',
+        w.resetText,
+        w.autoSwitchText
+      ].join(':')).join('|');
       const ctl = ctxModel?.controls || null;
       const ctlSig = ctl ? [
         ctl.autoCompact?.enabled ? 1 : 0,
@@ -4200,6 +4955,9 @@
         dSig,
         invSig,
         qModel?.accountDisplay,
+        qModel?.accountScopeKey || '',
+        qModel?.poolKey || '',
+        qModel?.poolTheme || 'gemini',
         qModel?.statusText,
         qModel?.statusTone,
         qModel?.refreshing ? 1 : 0,
@@ -4219,6 +4977,30 @@
       if (disposed) return { mounted: false, rendered: false };
       activeDesired = true;
       lastContextModel = ctxModel;
+
+      // 切号、快照过期或周期重置时立即清理控制器内旧周期状态，确保不保留任何过期/跨账号预测
+      const nextAcctKey = String(qModel?.accountScopeKey || qModel?.accountDisplay || '').trim();
+      if (nextAcctKey !== lastQuotaAccountKey) {
+        lastQuotaWindowCycles.clear();
+        lastQuotaAccountKey = nextAcctKey;
+      }
+      if (!qModel || qModel.isUnauth || qModel.isError || qModel.isStale) {
+        lastQuotaWindowCycles.clear();
+      } else if (Array.isArray(qModel.windows)) {
+        for (const w of qModel.windows) {
+          const cycleKey = `${qModel.poolKey || qModel.poolTheme || 'default'}::${w.windowKey}`;
+          const prev = lastQuotaWindowCycles.get(cycleKey);
+          const resetAdvanced = Boolean(prev?.resetAtMs && w.resetAtMs && (w.resetAtMs - prev.resetAtMs) > 60_000);
+          const remRebounded = Boolean(prev && prev.remainingPct !== null && w.remainingPct !== null && (w.remainingPct - prev.remainingPct) >= 4);
+          if (resetAdvanced || remRebounded) {
+            lastQuotaWindowCycles.delete(cycleKey);
+          }
+          lastQuotaWindowCycles.set(cycleKey, {
+            resetAtMs: w.resetAtMs || null,
+            remainingPct: w.remainingPct !== undefined ? w.remainingPct : null
+          });
+        }
+      }
       lastQuotaModel = qModel;
 
       const mountRes = ensureRootMounted();
@@ -5046,6 +5828,7 @@
       partBottom.appendChild(qHdr);
 
       const qList = mk('div', 'ag-cp-q-list');
+      qList.setAttribute('data-pool-theme', qModel?.poolTheme || 'gemini');
       qList.hidden = quotaCollapsed;
       if (!qModel || qModel.isUnauth) {
         qList.appendChild(mk('div', 'ag-cp-q-empty is-bad', copy.quotaUnauth));
@@ -5055,20 +5838,100 @@
         for (const w of qModel.windows) {
           const row = mk('div', 'ag-cp-q');
           row.setAttribute('data-testid', `ag-compact-quota-${w.windowKey}`);
-          row.appendChild(mk('span', 'ag-cp-q-lbl', w.label));
-          const barBox = mk('div', 'ag-cp-q-bar');
-          const fill = mk('span', '');
-          fill.style.width = `${w.remainingPct !== null ? Math.min(100, Math.max(0, w.remainingPct)).toFixed(1) : 0}%`;
-          fill.style.backgroundColor = w.tone === 'bad' ? pal.bad : (w.tone === 'warn' ? pal.warn : (w.tone === 'ok' ? pal.ok : pal.other));
-          barBox.appendChild(fill);
-          row.appendChild(barBox);
+          row.setAttribute('data-pool-theme', w.poolTheme || qModel.poolTheme || 'gemini');
+          row.setAttribute('data-usage-tier', w.usageTier || 'unknown');
+          row.setAttribute('data-forecast-kind', w.forecast?.kind || 'none');
+          row.setAttribute('tabindex', '0');
+          row.setAttribute('role', 'group');
+
+          const rowAriaParts = [`${w.label} ${w.pctText}`];
+          if (w.forecast?.tooltipText) rowAriaParts.push(w.forecast.tooltipText);
+          else if (w.resetText) rowAriaParts.push(w.resetText);
+          row.setAttribute('aria-label', rowAriaParts.join(' · '));
+          if (w.forecast?.tooltipText) {
+            row.title = w.forecast.tooltipText;
+          } else if (w.resetText) {
+            row.title = `${w.label} · ${w.resetText}`;
+          }
+
+          const head = mk('div', 'ag-cp-q-head');
+          const lbl = mk('span', 'ag-cp-q-lbl');
+          if (w.isClaudePool || qModel.isClaudePool) {
+            const pDot = mk('span', 'ag-cp-q-pool-dot');
+            pDot.setAttribute('aria-hidden', 'true');
+            lbl.appendChild(pDot);
+          }
+          lbl.appendChild(mk('span', '', w.label));
+          head.appendChild(lbl);
 
           const pctLabel = w.toneText ? `${w.pctText} ${w.toneText}` : w.pctText;
           const pctEl = mk('span', `ag-cp-q-pct is-${w.tone}`, pctLabel);
-          row.appendChild(pctEl);
+          const resolvedBarColor = w.barColors
+            ? (w.barColors[theme] || w.barColor)
+            : (w.barColor || (w.tone === 'bad' ? pal.bad : (w.tone === 'warn' ? pal.warn : (w.tone === 'ok' ? pal.ok : pal.other))));
+          if (w.hasData && resolvedBarColor) {
+            pctEl.style.color = resolvedBarColor;
+          }
+          head.appendChild(pctEl);
+          row.appendChild(head);
+
+          // 10 格等宽圆角分块进度条，5 档使用率颜色随余量自动变化
+          const cellsBox = mk('div', 'ag-cp-q-cells');
+          cellsBox.setAttribute('data-testid', `ag-compact-quota-bar-${w.windowKey}`);
+          cellsBox.setAttribute('data-usage-tier', w.usageTier || 'unknown');
+          cellsBox.setAttribute('data-pool-theme', w.poolTheme || qModel.poolTheme || 'gemini');
+          cellsBox.setAttribute('aria-hidden', 'true');
+          const segs = Array.isArray(w.segments) && w.segments.length > 0
+            ? w.segments
+            : buildQuotaSegments(w.hasData ? w.remainingPct : null, QUOTA_SEGMENT_COUNT);
+          for (const seg of segs) {
+            const cell = mk('span', 'ag-cp-q-cell');
+            const fill = mk('span', 'ag-cp-q-cell-fill');
+            fill.style.width = `${seg.fillPct}%`;
+            if (seg.fillPct > 0 && resolvedBarColor) {
+              fill.style.backgroundColor = resolvedBarColor;
+            }
+            cell.appendChild(fill);
+            cellsBox.appendChild(cell);
+          }
+          row.appendChild(cellsBox);
+
+          // 预计提前用完或零余额时，在对应额度条下方直接显示预测/已耗尽提示
+          if (w.forecast?.inlineText) {
+            const fcCls = w.forecast.kind === 'exhausted'
+              ? 'ag-cp-q-forecast is-exhausted'
+              : 'ag-cp-q-forecast is-over-pace';
+            const fcEl = mk('div', fcCls, w.forecast.inlineText);
+            fcEl.setAttribute('data-testid', `ag-compact-quota-forecast-${w.windowKey}`);
+            row.appendChild(fcEl);
+          }
 
           const subText = w.autoSwitchText ? `${w.resetText} · ${w.autoSwitchText}` : w.resetText;
           row.appendChild(mk('span', 'ag-cp-q-sub', subText));
+
+          // 悬停或键盘聚焦详情浮层（超速：本地预计耗尽时刻/重置时刻/提前多久；正常：预计重置时剩余约 XX%）
+          if (w.forecast?.hasDetail) {
+            const tip = mk('div', 'ag-cp-q-tip');
+            tip.setAttribute('role', 'tooltip');
+            tip.setAttribute('data-testid', `ag-compact-quota-tip-${w.windowKey}`);
+            tip.appendChild(mk('div', 'ag-cp-q-tip-title', `${w.label} · ${w.forecast.detailTitle}`));
+            const sumCls = w.forecast.kind === 'over_pace'
+              ? 'ag-cp-q-tip-summary is-over-pace'
+              : (w.forecast.kind === 'exhausted' ? 'ag-cp-q-tip-summary is-exhausted' : 'ag-cp-q-tip-summary');
+            tip.appendChild(mk('div', sumCls, w.forecast.detailSummary));
+            if (Array.isArray(w.forecast.detailRows) && w.forecast.detailRows.length > 0) {
+              const rowsBox = mk('div', 'ag-cp-q-tip-rows');
+              for (const dr of w.forecast.detailRows) {
+                const tr = mk('div', 'ag-cp-q-tip-row');
+                tr.appendChild(mk('span', 'ag-cp-q-tip-k', dr.label));
+                tr.appendChild(mk('span', 'ag-cp-q-tip-v', dr.value));
+                rowsBox.appendChild(tr);
+              }
+              tip.appendChild(rowsBox);
+            }
+            row.appendChild(tip);
+          }
+
           qList.appendChild(row);
         }
       }
@@ -5153,6 +6016,8 @@
       acMenuOpen = false;
       highlightedKey = null;
       lastRenderSig = '';
+      lastQuotaAccountKey = '';
+      lastQuotaWindowCycles.clear();
       if (mountedScrollEl) {
         clearOverviewNativeSlots(mountedScrollEl);
       }
@@ -5285,11 +6150,14 @@
         : (ctxModel?.forecast?.isNearCompaction ? 'warn' : 'normal');
       const q5Txt = w5 ? `${copy.quota5h} ${w5.pctText}` : `${copy.quota5h} ${copy.unknown}`;
       const q7Txt = w7 ? `${copy.quota7d} ${w7.pctText}` : `${copy.quota7d} ${copy.unknown}`;
-      const q5Tone = w5?.tone || 'unknown';
-      const q7Tone = w7?.tone || 'unknown';
+      const isClaudeTop = Boolean(qModel?.isClaudePool);
+      const q5Tone = (isClaudeTop && w5?.tone === 'ok') ? 'claude' : (w5?.tone || 'unknown');
+      const q7Tone = (isClaudeTop && w7?.tone === 'ok') ? 'claude' : (w7?.tone || 'unknown');
+      const q5Color = w5?.hasData ? (w5.barColors?.[theme] || w5.barColor || '') : '';
+      const q7Color = w7?.hasData ? (w7.barColors?.[theme] || w7.barColor || '') : '';
       const overviewMounted = opts.isRightPaneMounted ? Boolean(opts.isRightPaneMounted()) : true;
 
-      const sig = `${lang}|${theme}|${ctxPctTxt}|${ctxTone}|${q5Txt}|${q5Tone}|${q7Txt}|${q7Tone}|${overviewMounted ? 1 : 0}`;
+      const sig = `${lang}|${theme}|${ctxPctTxt}|${ctxTone}|${isClaudeTop ? 'claude' : 'gemini'}|${qModel?.poolTitle || ''}|${q5Txt}|${q5Tone}|${q5Color}|${q7Txt}|${q7Tone}|${q7Color}|${overviewMounted ? 1 : 0}`;
       if (sig === lastSig && hostEl.childElementCount > 0) {
         return { mounted: true, skipped: true };
       }
@@ -5326,10 +6194,22 @@
       const quotaBtn = mk('button', 'ag-ctb-btn');
       quotaBtn.type = 'button';
       quotaBtn.setAttribute('data-testid', 'ag-compact-topbar-quota');
-      quotaBtn.title = `${qModel?.poolTitle || 'Gemini'} · ${qModel?.statusText || ''}`;
-      quotaBtn.appendChild(mk('span', `ag-ctb-val is-${q5Tone}`, q5Txt));
+      quotaBtn.setAttribute('data-pool-theme', isClaudeTop ? 'claude' : 'gemini');
+      const tipExtra = [w5?.forecast?.inlineText, w7?.forecast?.inlineText].filter(Boolean).join(' · ');
+      quotaBtn.title = `${qModel?.poolTitle || 'Gemini'}${tipExtra ? ` · ${tipExtra}` : ''}${qModel?.statusText ? ` · ${qModel.statusText}` : ''}`;
+      if (isClaudeTop) {
+        const cDot = mk('span', 'ag-ctb-dot');
+        cDot.style.backgroundColor = theme === 'light' ? '#EA580C' : '#FB923C';
+        quotaBtn.appendChild(cDot);
+        quotaBtn.appendChild(mk('span', 'ag-ctb-pool-tag', 'Claude'));
+      }
+      const q5ValEl = mk('span', `ag-ctb-val is-${q5Tone}`, q5Txt);
+      if (q5Color) q5ValEl.style.color = q5Color;
+      quotaBtn.appendChild(q5ValEl);
       quotaBtn.appendChild(mk('span', '', '·'));
-      quotaBtn.appendChild(mk('span', `ag-ctb-val is-${q7Tone}`, q7Txt));
+      const q7ValEl = mk('span', `ag-ctb-val is-${q7Tone}`, q7Txt);
+      if (q7Color) q7ValEl.style.color = q7Color;
+      quotaBtn.appendChild(q7ValEl);
       const onQuotaClick = () => { try { opts.onClickQuota?.(); } catch { } };
       quotaBtn.addEventListener('click', onQuotaClick);
       activeListeners.add({ target: quotaBtn, type: 'click', fn: onQuotaClick });
@@ -6006,6 +6886,13 @@
     OVERVIEW_MODE_TOGGLE_ID,
     COMPACTION_OBS_STORAGE_KEY,
     COMPACT_PALETTE,
+    COMPACT_QUOTA_TIER_COLORS,
+    QUOTA_5H_WINDOW_MS,
+    QUOTA_WEEKLY_WINDOW_MS,
+    QUOTA_PACE_WINDOW_TOLERANCE_MS,
+    QUOTA_PACE_OVERPACE_THRESHOLD_PCT,
+    QUOTA_PACE_MIN_EARLY_MS,
+    QUOTA_DEFAULT_STALE_MS,
     COMPACT_I18N,
     BRAND_LOGO_DATA_URIS,
     getBrandLogoDataUri,
@@ -6017,6 +6904,11 @@
     formatPctDisplay,
     maskAccountEmail,
     formatShortClockHm,
+    formatForecastDuration,
+    formatLocalForecastTime,
+    resolveQuotaUsageTier,
+    buildQuotaSegments,
+    computeCompactQuotaDepletionForecast,
     computeMedian,
     buildCompactionBucketKey,
     createCompactionLineStore,
