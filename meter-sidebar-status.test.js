@@ -132,6 +132,14 @@ function createMiniDom() {
       return out;
     }
     querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+    closest(sel) {
+      let cur = this;
+      while (cur) {
+        if (typeof cur.matches === 'function' && cur.matches(sel)) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    }
   }
 
   const doc = {
@@ -336,5 +344,131 @@ test('2. 侧栏动态状态图标：未设状态不占空位、设状态即显�
     for (const [k, v] of Object.entries(AGSidebarStatus.SIDEBAR_STATUS_I18N[lang])) {
       assert.equal(/[()（）]/.test(v), false, `sidebar-status ${lang}.${k} 不得包含括号: ${v}`);
     }
+  }
+});
+
+test('3. 归档会话自动剔除筛选计数，且分组/项目收起时点状态筛选自动展开对应会话并清除后恢复收起态', async () => {
+  const { doc } = createMiniDom();
+  const storage = createMemoryStorage();
+  const win = {
+    addEventListener() {},
+    removeEventListener() {},
+    matchMedia: () => ({ matches: false })
+  };
+
+  // 构建贴近 Antigravity 2.38.0 真实结构的虚拟侧栏容器与 Fiber 数据源
+  const sidebar = doc.createElement('div');
+  sidebar.setAttribute('data-testid', 'conversation-list-sidebar');
+  const inner = doc.createElement('div');
+  sidebar.appendChild(inner);
+  doc.body.appendChild(sidebar);
+
+  // 宿主 Fiber 状态：s1(in_progress) 在已置顶 + 项目A，s2(in_progress) 在项目A，s3_archived(completed) 已归档不在未归档列表中，s4_other(无状态) 在项目B
+  const fiberGroups = [
+    { id: 'proj-a', label: '项目A', kind: 'project', conversationIds: ['s1', 's2'] },
+    { id: 'proj-b', label: '项目B', kind: 'project', conversationIds: ['s4_other'] }
+  ];
+  sidebar.__reactFiber$mock = {
+    memoizedProps: { items: [] },
+    memoizedState: { memoizedState: fiberGroups, next: null },
+    return: null
+  };
+
+  let pinnedExpanded = false;
+  let projectsExpanded = false;
+  let projAExpanded = false;
+  let projBExpanded = false;
+
+  const makeRow = (id, title) => {
+    const wrap = doc.createElement('div');
+    const row = doc.createElement('div');
+    row.setAttribute('data-testid', 'conversation-row-sidebar');
+    row.setAttribute('data-cascade-id', id);
+    const titleSpan = doc.createElement('span');
+    titleSpan.setAttribute('data-testid', 'conversation-title');
+    titleSpan.textContent = title;
+    row.appendChild(titleSpan);
+    wrap.appendChild(row);
+    return wrap;
+  };
+
+  const renderHostSidebar = () => {
+    inner.replaceChildren();
+    const pinnedBtn = doc.createElement('button');
+    pinnedBtn.setAttribute('aria-expanded', pinnedExpanded ? 'true' : 'false');
+    pinnedBtn.textContent = '已置顶';
+    pinnedBtn.addEventListener('click', () => { pinnedExpanded = !pinnedExpanded; renderHostSidebar(); });
+    inner.appendChild(pinnedBtn);
+    if (pinnedExpanded) inner.appendChild(makeRow('s1', '置顶会话一'));
+
+    const projectsBtn = doc.createElement('button');
+    projectsBtn.setAttribute('aria-expanded', projectsExpanded ? 'true' : 'false');
+    projectsBtn.textContent = '项目列表';
+    projectsBtn.addEventListener('click', () => { projectsExpanded = !projectsExpanded; renderHostSidebar(); });
+    inner.appendChild(projectsBtn);
+
+    if (projectsExpanded) {
+      const projABtn = doc.createElement('button');
+      projABtn.setAttribute('data-testid', 'project-header');
+      projABtn.setAttribute('aria-expanded', projAExpanded ? 'true' : 'false');
+      projABtn.textContent = '项目A';
+      projABtn.addEventListener('click', () => { projAExpanded = !projAExpanded; renderHostSidebar(); });
+      inner.appendChild(projABtn);
+      if (projAExpanded) inner.appendChild(makeRow('s2', '项目A进行中会话'));
+
+      const projBBtn = doc.createElement('button');
+      projBBtn.setAttribute('data-testid', 'project-header');
+      projBBtn.setAttribute('aria-expanded', projBExpanded ? 'true' : 'false');
+      projBBtn.textContent = '项目B';
+      projBBtn.addEventListener('click', () => { projBExpanded = !projBExpanded; renderHostSidebar(); });
+      inner.appendChild(projBBtn);
+      if (projBExpanded) inner.appendChild(makeRow('s4_other', '项目B普通会话'));
+    }
+  };
+  renderHostSidebar();
+
+  // s1、s2 为进行中，s3_archived 为已完成（但宿主已将其归档，不在 fiberGroups 中）
+  storage.setItem(AGStatusPill.STATUS_STORAGE_KEY, JSON.stringify({
+    s1: { status: 'in_progress', updatedAt: Date.now() },
+    s2: { status: 'in_progress', updatedAt: Date.now() },
+    s3_archived: { status: 'completed', updatedAt: Date.now() }
+  }));
+
+  const ctrl = AGSidebarStatus.createSidebarStatusController({
+    document: doc,
+    window: win,
+    storage
+  });
+  try {
+    ctrl.start();
+
+    // 1) 即使所有分组初始全折叠（DOM 0 行），筛选条依然正常显示，且已归档的 s3_archived(completed) 绝不计入胶囊
+    const filterBar = ctrl.getFilterBarEl();
+    assert.ok(filterBar && filterBar.hidden === false, '折叠态下有未归档标记会话时筛选条必须正常显示');
+    assert.equal(filterBar.querySelector('[data-testid="ag-sb-filter-chip-completed"]'), null, '已归档会话不得再残留在状态筛选胶囊中');
+    const inProgChip = filterBar.querySelector('[data-testid="ag-sb-filter-chip-in_progress"]');
+    assert.ok(inProgChip && inProgChip.textContent.includes('2'), '未归档进行中计数应为 2');
+
+    // 2) 全收起状态下直接点击「进行中」筛选胶囊 -> 必须自动展开「已置顶」「项目列表」和含匹配会话的「项目A」，不展开无关的「项目B」
+    inProgChip.click();
+    await new Promise((r) => setTimeout(r, 210));
+    assert.equal(pinnedExpanded, true, '筛选激活后收起的「已置顶」必须自动展开');
+    assert.equal(projectsExpanded, true, '筛选激活后收起的「项目列表」必须自动展开');
+    assert.equal(projAExpanded, true, '含目标状态会话的折叠项目「项目A」必须自动展开');
+    assert.equal(projBExpanded, false, '不含目标状态会话的折叠项目「项目B」应保持收起不误炸开');
+
+    const visibleRows = Array.from(doc.querySelectorAll('[data-testid="conversation-row-sidebar"]'))
+      .filter((r) => r.getAttribute('data-ag-sb-filtered-out') !== 'true')
+      .map((r) => r.getAttribute('data-cascade-id'));
+    assert.deepEqual(visibleRows.sort(), ['s1', 's2'], '折叠态点筛选必须立刻显示全部匹配会话，不得空白 0/0');
+
+    // 3) 点击清除筛选 -> 自动按逆序把本次临时展开的分组还原回原收起态
+    ctrl.clearFilter();
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(projAExpanded, false, '清除筛选后临时展开的项目A应恢复收起');
+    assert.equal(pinnedExpanded, false, '清除筛选后临时展开的已置顶应恢复收起');
+    assert.equal(projectsExpanded, false, '清除筛选后临时展开的项目列表应恢复收起');
+  } finally {
+    ctrl.dispose();
   }
 });

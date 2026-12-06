@@ -1360,3 +1360,62 @@ test('15. 刷新冷却倒计时自动递减归零且卸载零残留，并校验�
     assert.ok(src.includes('innerRing') || src.includes('r: 29.8'), `${rel} 环形图必须包含内圈细装饰环提升层次感`);
   }
 });
+
+test('16. 原生上下文弹窗双向幂等锚定：既不双重上推飘到顶部悬空，也不下溢遮挡输入框', () => {
+  const { doc } = createMockDom();
+  doc.defaultView = {
+    innerWidth: 1440,
+    innerHeight: 900,
+    getComputedStyle: (el) => ({
+      position: el.getAttribute('data-radix-popper-content-wrapper') !== null ? 'fixed' : 'static',
+      maxHeight: 'none'
+    })
+  };
+
+  // 构造底部触发圆环（top=820）与 Radix Popper 浮层容器
+  const ind = doc.createElement('button');
+  ind.setAttribute('data-testid', 'context-usage-indicator');
+  ind.getBoundingClientRect = () => ({ left: 960, top: 820, right: 984, bottom: 844, width: 24, height: 24 });
+  doc.body.appendChild(ind);
+
+  const popper = doc.createElement('div');
+  popper.setAttribute('data-radix-popper-content-wrapper', '');
+  const card = doc.createElement('div');
+  const panel = doc.createElement('div');
+  panel.setAttribute('data-testid', 'context-usage-panel');
+  panel.appendChild(doc.createElement('div'));
+  card.appendChild(panel);
+  popper.appendChild(card);
+  doc.body.appendChild(popper);
+
+  const ctxModel = compactMod.buildCompactContextModel({
+    lang: 'zh-CN',
+    theme: 'dark',
+    rpDetail: { sessionId: 's-pop', usedTokens: 286000, usedSource: 'reported', limitTokens: 512000, modelKey: 'gemini-4-neon', recentTurns: [] }
+  });
+
+  // 场景 A：模拟此前被推飞到天花板悬空（top=56, bottom=556，距 safeBottom=810 悬空 254px）且残留旧 marginTop=-220px
+  popper.style.marginTop = '-220px';
+  popper.getBoundingClientRect = () => {
+    const mt = parseFloat(popper.style.marginTop || '0') || 0;
+    return { left: 740, top: 56 + mt, right: 1020, bottom: 556 + mt, width: 280, height: 500 };
+  };
+  compactMod.renderCompactContextIntoNativePopover(panel, ctxModel, { document: doc });
+  const rectA = popper.getBoundingClientRect();
+  assert.equal(rectA.bottom, 810, `飘到顶部时必须双向拉回底边紧贴圆环上方 10px (810)，实际=${rectA.bottom}`);
+  assert.ok(rectA.top >= 52, `顶边不得侵入顶栏，实际=${rectA.top}`);
+
+  // 场景 B：模拟底边下溢遮挡输入框（top=420, bottom=920 > safeBottom=810）
+  popper.getBoundingClientRect = () => {
+    const mt = parseFloat(popper.style.marginTop || '0') || 0;
+    return { left: 740, top: 420 + mt, right: 1020, bottom: 920 + mt, width: 280, height: 500 };
+  };
+  compactMod.renderCompactContextIntoNativePopover(panel, ctxModel, { document: doc });
+  const rectB = popper.getBoundingClientRect();
+  assert.equal(rectB.bottom, 810, `底边下溢时必须精确上收至圆环上方 10px (810)，实际=${rectB.bottom}`);
+
+  // 重复调用幂等（绝不双重叠加推飞）
+  compactMod.renderCompactContextIntoNativePopover(panel, ctxModel, { document: doc });
+  const rectB2 = popper.getBoundingClientRect();
+  assert.equal(rectB2.bottom, 810, `重复调用必须保持幂等贴合在 810，实际=${rectB2.bottom}`);
+});

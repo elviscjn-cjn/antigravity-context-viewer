@@ -2686,8 +2686,10 @@
       --ag-cp-bad: #e5534b;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 5px;
       width: 100%;
+      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
       font-variant-numeric: tabular-nums;
     }
     [data-ag-native-popover-compact="true"][data-theme="light"] {
@@ -2757,10 +2759,33 @@
       pointer-events: none;
     }
     [data-ag-native-popover-compact="true"] .ag-cp-pop-scroll {
-      max-height: 280px;
+      max-height: 215px;
       overflow-y: auto;
-      padding-right: 3px;
+      padding-right: 4px;
       scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+    }
+    [data-ag-native-popover-compact="true"][data-theme="light"] .ag-cp-pop-scroll {
+      scrollbar-color: rgba(24, 24, 27, 0.22) transparent;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-pop-scroll::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-pop-scroll::-webkit-scrollbar-button {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-pop-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-pop-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.22);
+      border-radius: 999px;
+    }
+    [data-ag-native-popover-compact="true"][data-theme="light"] .ag-cp-pop-scroll::-webkit-scrollbar-thumb {
+      background: rgba(24, 24, 27, 0.22);
     }
     [data-ag-native-popover-compact="true"] .ag-cp-rows {
       margin: 0;
@@ -5652,6 +5677,8 @@
           if (expandedSet.has(row.key)) expandedSet.delete(row.key);
           else expandedSet.add(row.key);
           draw();
+          if (typeof requestAnimationFrame === 'function') requestAnimationFrame(repositionPopoverAboveComposer);
+          else repositionPopoverAboveComposer();
         });
         li.appendChild(rEl);
 
@@ -5701,56 +5728,82 @@
       else { wrap.textContent = ''; wrap.appendChild(frag); }
     };
 
-    draw();
-
-    // 主动触发宿主浮层位置重算并做防底边溢位保护，确保下方原生「用量 Gemini / Claude」完整显示在输入框之上
+    // 双向幂等锚点贴合：先清零自身偏移再计算真实偏差，根治与 Radix Popper / Floating UI 双重叠加把弹窗推飞到顶部的问题
     const repositionPopoverAboveComposer = () => {
       try {
+        if (!panelEl.isConnected) return;
         const win = doc.defaultView || (typeof window !== 'undefined' ? window : null);
-        if (win && typeof win.dispatchEvent === 'function' && typeof Event === 'function') {
-          win.dispatchEvent(new Event('resize'));
-        }
-      } catch { }
-      try {
         const ind = doc.querySelector?.('[data-testid="context-usage-indicator"]');
         const indRect = ind?.getBoundingClientRect?.();
-        if (!indRect) return;
-        // 同步放宽原生弹窗内层卡片被宿主锁死的 max-height，避免下方原生「用量 Gemini / Claude」被挤出可视区
+        if (!indRect || (indRect.width === 0 && indRect.height === 0)) return;
+
+        const safeTop = 52;
+        const safeBottom = indRect.top - 10;
+        const availH = Math.max(240, Math.floor(safeBottom - safeTop));
+        const vw = win?.innerWidth || 1280;
+
+        // 1. 寻找真正的浮层定位容器（优先 Radix Popper 外框）并给内层卡片设置安全最大高度
+        let popBox = panelEl.closest?.('[data-radix-popper-content-wrapper]') || null;
         let cur = panelEl;
-        let popBox = panelEl.parentElement;
         for (let i = 0; i < 6 && cur && cur !== doc.body; i++) {
-          const st = doc.defaultView?.getComputedStyle?.(cur);
+          const st = win?.getComputedStyle?.(cur);
           if (st) {
-            if (st.maxHeight && st.maxHeight !== 'none' && parseFloat(st.maxHeight) < 620) {
-              cur.style.maxHeight = 'min(740px, calc(100vh - 110px))';
-            }
-            if ((st.position === 'fixed' || st.position === 'absolute') && cur.getBoundingClientRect().height > 120) {
+            if (!popBox && (st.position === 'fixed' || st.position === 'absolute') && cur.getBoundingClientRect().height > 100) {
               popBox = cur;
-              break;
+            }
+            if (cur !== popBox && st.maxHeight && st.maxHeight !== 'none') {
+              cur.style.maxHeight = `${Math.min(availH, 660)}px`;
+              cur.style.overflowY = 'auto';
             }
           }
           cur = cur.parentElement;
         }
+        if (!popBox || popBox === doc.body) popBox = panelEl.parentElement;
         if (!popBox || popBox === doc.body) return;
+
+        // 给直接内容卡（popBox 第一子元素）加上视口安全高度上限，避免顶入顶部标题栏
+        const innerCard = popBox.firstElementChild || panelEl;
+        if (innerCard && innerCard !== popBox) {
+          innerCard.style.maxHeight = `${Math.min(availH, 660)}px`;
+          innerCard.style.overflowY = 'auto';
+        }
+
+        // 2. 先清零此前自身写入的偏移，以宿主真实布局位置为基准做幂等双向校正
+        popBox.style.marginTop = '';
+        popBox.style.marginLeft = '';
         const boxRect = popBox.getBoundingClientRect();
-        const safeBottom = indRect.top - 10;
-        if (boxRect.bottom > safeBottom) {
-          const overflow = Math.ceil(boxRect.bottom - safeBottom);
-          const prevMargin = parseFloat(popBox.style.marginTop || '0') || 0;
-          const nextShift = prevMargin - overflow;
-          // 防止顶出视口顶部
-          const maxUp = -(Math.max(0, boxRect.top - 12));
-          popBox.style.marginTop = `${Math.max(maxUp, nextShift)}px`;
+        if (!(boxRect.height > 0 && boxRect.width > 0)) return;
+
+        // 垂直方向：底边严格贴合在底部圆环指示器正上方 10px 处，同时顶边绝不侵入顶部标题栏
+        let dy = safeBottom - boxRect.bottom;
+        if (boxRect.top + dy < safeTop) {
+          dy = safeTop - boxRect.top;
+        }
+        if (Math.abs(dy) > 2) {
+          popBox.style.marginTop = `${Math.round(dy)}px`;
+        }
+
+        // 水平方向：若超出左右视口边距则自动拉回视口内，并尽量避免与右侧触发圆环严重错位
+        let dx = 0;
+        if (boxRect.right > vw - 12) {
+          dx = (vw - 12) - boxRect.right;
+        } else if (boxRect.left < 12) {
+          dx = 12 - boxRect.left;
+        }
+        if (Math.abs(dx) > 2) {
+          popBox.style.marginLeft = `${Math.round(dx)}px`;
         }
       } catch { }
     };
+    draw();
     repositionPopoverAboveComposer();
     if (typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(repositionPopoverAboveComposer);
     }
     if (typeof setTimeout === 'function') {
-      setTimeout(repositionPopoverAboveComposer, 320);
-      setTimeout(repositionPopoverAboveComposer, 950);
+      setTimeout(repositionPopoverAboveComposer, 60);
+      setTimeout(repositionPopoverAboveComposer, 220);
+      setTimeout(repositionPopoverAboveComposer, 520);
     }
     return true;
   }

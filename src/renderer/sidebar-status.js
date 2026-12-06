@@ -172,14 +172,16 @@
       }
     };
 
+    const hasKnownHostSource = options.hasHostSource === true || knownUnarchived !== null;
+
     if (knownUnarchived) {
       for (const sid of knownUnarchived) registerSid(sid);
     }
     if (Array.isArray(options.domSessionIds)) {
       for (const sid of options.domSessionIds) registerSid(sid);
     }
-    // 若未提供外部全量列表，则覆盖持久化 map 中所有非归档条目（包含折叠分组里尚未展开到 DOM 的会话）
-    if (!knownUnarchived && statusMap && typeof statusMap === 'object') {
+    // 仅当未接入宿主全量未归档列表时，才兜底读取持久化 map（避免已归档/已删除会话残留在筛选计数中）
+    if (!hasKnownHostSource && statusMap && typeof statusMap === 'object') {
       for (const sid of Object.keys(statusMap)) {
         registerSid(sid);
       }
@@ -197,6 +199,93 @@
     const href = String(link?.getAttribute?.('href') || '');
     const m = href.match(/\/c\/([a-zA-Z0-9_-]+)/);
     return m ? m[1] : '';
+  }
+
+  /**
+   * 从 Antigravity 2.38.0 侧栏容器的 React Fiber 中只读提取全量未归档会话 ID 集合及项目分组映射。
+   * 归档或删除的会话会立即从宿主侧栏分组中移除，因此可精准剔除已归档会话的幽灵计数。
+   * 在非宿主 DOM（如单测）中无 React Fiber 时返回 null，保持完全兼容。
+   */
+  function extractHostSidebarContext(doc) {
+    try {
+      const sb = doc?.querySelector?.('[data-testid="conversation-list-sidebar"]');
+      if (!sb) return null;
+      const fiberKey = Object.keys(sb).find((k) => k.startsWith('__reactFiber'));
+      if (!fiberKey || !sb[fiberKey]) return null;
+
+      let groups = null;
+      let flatItems = null;
+      let f = sb[fiberKey];
+      for (let d = 0; d < 24 && f; d += 1, f = f.return) {
+        const p = f.memoizedProps;
+        if (!flatItems && p && Array.isArray(p.items) && p.items.length > 0 && p.items[0] && typeof p.items[0] === 'object' && 'type' in p.items[0]) {
+          flatItems = p.items;
+        }
+        let st = f.memoizedState;
+        for (let h = 0; h < 30 && st; h += 1, st = st.next) {
+          const v = st.memoizedState;
+          if (!groups && Array.isArray(v) && v.length > 0 && v[0] && typeof v[0] === 'object' && Array.isArray(v[0].conversationIds)) {
+            groups = v;
+            break;
+          }
+        }
+        if (groups && flatItems) break;
+      }
+
+      if (!groups && !flatItems) return null;
+      const unarchivedSet = new Set();
+      const projectGroups = [];
+      if (Array.isArray(groups)) {
+        for (const g of groups) {
+          if (!g || !Array.isArray(g.conversationIds)) continue;
+          const ids = g.conversationIds.map((x) => String(x || '').trim()).filter(Boolean);
+          for (const id of ids) unarchivedSet.add(id);
+          projectGroups.push({
+            id: String(g.id || ''),
+            label: String(g.label || '').trim(),
+            kind: String(g.kind || ''),
+            conversationIds: ids
+          });
+        }
+      }
+      if (Array.isArray(flatItems)) {
+        for (const it of flatItems) {
+          if (!it || it.type !== 'row') continue;
+          const cid = String(it.cascadeId || it.id || '').trim();
+          if (cid) unarchivedSet.add(cid);
+        }
+      }
+      return {
+        unarchivedIds: Array.from(unarchivedSet),
+        projectGroups,
+        hasHostSource: true
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * 识别侧栏内的分组/项目折叠切换按钮（严格排除操作菜单按钮与插件自身按钮）。
+   */
+  function isSidebarCollapsibleToggleButton(btn) {
+    if (!btn || btn.getAttribute?.('aria-expanded') === null) return false;
+    if (btn.closest?.(`[${FILTER_ATTR}]`)) return false;
+    if (btn.closest?.(ROW_SELECTOR)) return false;
+    if (btn.getAttribute?.('aria-haspopup')) return false;
+    const tid = String(btn.getAttribute?.('data-testid') || '');
+    if (/customize-sidebar|add-project|menu|option|action/i.test(tid)) return false;
+    const aria = String(btn.getAttribute?.('aria-label') || '');
+    if (/操作|选项|自定义|新建|option|action|menu|customize|add project/i.test(aria)) return false;
+    const txt = String(btn.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!txt) return false;
+    return true;
+  }
+
+  function getCollapsibleButtonKey(btn) {
+    const tid = String(btn?.getAttribute?.('data-testid') || '').trim();
+    const txt = String(btn?.textContent || '').replace(/\s+/g, ' ').trim();
+    return `${tid}::${txt}`;
   }
 
   function buildSidebarStylesCss() {
@@ -553,6 +642,157 @@
     let unsubscribeQuickPin = null;
     let fallbackObserver = null;
     let fallbackScanTimer = null;
+    // 记录因激活状态筛选而被临时自动展开的折叠分组 key，清除筛选时按逆序恢复原收起态
+    const autoExpandedKeys = [];
+    const autoExpandedKeySet = new Set();
+    const filterExpandTimers = new Set();
+
+    function clearFilterExpandTimers() {
+      for (const tid of Array.from(filterExpandTimers)) {
+        try { clearTimeout(tid); } catch { }
+      }
+      filterExpandTimers.clear();
+    }
+
+    function getSidebarSearchRoot() {
+      return doc?.querySelector?.('[data-testid="conversation-list-sidebar"]') || doc?.body || null;
+    }
+
+    /**
+     * 筛选优先级高于分组折叠：当用户激活状态筛选时，自动展开所有可能包含目标状态会话的收起分组与项目。
+     */
+    function expandCollapsedForActiveFilter(statusMap, hostCtx) {
+      if (!doc || activeStatuses.size === 0) return false;
+      const root = getSidebarSearchRoot();
+      if (!root || typeof root.querySelectorAll !== 'function') return false;
+
+      // 计算当前有哪些未归档会话匹配已选状态，以及它们所属的项目名称集合
+      const matchedIds = new Set();
+      const candidateIds = hostCtx?.hasHostSource
+        ? hostCtx.unarchivedIds
+        : Object.keys(statusMap || {});
+      for (const sid of candidateIds) {
+        const st = getExplicitStatusFromMap(statusMap, sid);
+        if (st && activeStatuses.has(st)) matchedIds.add(sid);
+      }
+
+      const matchedProjectLabels = new Set();
+      const hasProjectGroupInfo = Boolean(hostCtx?.projectGroups?.length);
+      if (hasProjectGroupInfo) {
+        for (const g of hostCtx.projectGroups) {
+          if (g.conversationIds.some((id) => matchedIds.has(id))) {
+            if (g.label) matchedProjectLabels.add(g.label);
+          }
+        }
+      }
+
+      let clickedAny = false;
+      const buttons = Array.from(root.querySelectorAll('button, [role="button"]'));
+      for (const btn of buttons) {
+        if (!isSidebarCollapsibleToggleButton(btn)) continue;
+        if (btn.getAttribute('aria-expanded') !== 'false') continue;
+
+        const isProjectHeader = btn.getAttribute('data-testid') === 'project-header';
+        const txt = String(btn.textContent || '').replace(/\s+/g, ' ').trim();
+        // 对具体项目文件夹：若有宿主项目索引且确定该项目里没有任何匹配会话，则跳过不展开，避免展开无关项目
+        if (isProjectHeader && hasProjectGroupInfo && matchedIds.size > 0 && !matchedProjectLabels.has(txt)) {
+          continue;
+        }
+
+        const key = getCollapsibleButtonKey(btn);
+        if (!autoExpandedKeySet.has(key)) {
+          autoExpandedKeySet.add(key);
+          autoExpandedKeys.push({ key, isProjectHeader });
+        }
+        try {
+          btn.click();
+          clickedAny = true;
+        } catch { }
+      }
+
+      // 若展开后某些分组内仍有「显示其余 N 项」折起按钮，且存在尚未在 DOM 中露出的匹配会话，自动点开显示全部
+      const domVisibleIds = new Set(
+        Array.from(doc.querySelectorAll?.(ROW_SELECTOR) || []).map(extractRowSessionId).filter(Boolean)
+      );
+      const hasHiddenMatched = Array.from(matchedIds).some((id) => !domVisibleIds.has(id));
+      if (hasHiddenMatched) {
+        for (const btn of buttons) {
+          if (btn.closest?.(`[${FILTER_ATTR}]`) || btn.closest?.(ROW_SELECTOR)) continue;
+          const txt = String(btn.textContent || '').replace(/\s+/g, ' ').trim();
+          if (/^显示其余\s*\d+\s*项$|^显示全部$|^Show\s+\d+\s+more$|^Show\s+all$/i.test(txt)) {
+            try {
+              btn.click();
+              clickedAny = true;
+            } catch { }
+          }
+        }
+      }
+      return clickedAny;
+    }
+
+    /**
+     * 取消筛选后，按「先子项目、后顶层分组」的逆序恢复由筛选临时展开的折叠分组。
+     */
+    function restoreAutoExpandedSections() {
+      clearFilterExpandTimers();
+      if (!doc || autoExpandedKeys.length === 0) return;
+      const root = getSidebarSearchRoot();
+      if (!root || typeof root.querySelectorAll !== 'function') {
+        autoExpandedKeys.length = 0;
+        autoExpandedKeySet.clear();
+        return;
+      }
+      // 先折叠子项目头，再折叠顶层分组头（避免先关顶层导致子项目节点销毁而未恢复其自身折叠状态）
+      const ordered = autoExpandedKeys.slice().reverse().sort((a, b) => Number(b.isProjectHeader) - Number(a.isProjectHeader));
+      autoExpandedKeys.length = 0;
+      autoExpandedKeySet.clear();
+
+      const collapsePass = (list) => {
+        const buttons = Array.from(root.querySelectorAll('button, [role="button"]'));
+        const byKey = new Map();
+        for (const btn of buttons) {
+          if (!isSidebarCollapsibleToggleButton(btn)) continue;
+          byKey.set(getCollapsibleButtonKey(btn), btn);
+        }
+        for (const item of list) {
+          const btn = byKey.get(item.key);
+          if (btn && btn.getAttribute('aria-expanded') === 'true') {
+            try { btn.click(); } catch { }
+          }
+        }
+      };
+
+      const projectOnes = ordered.filter((x) => x.isProjectHeader);
+      const sectionOnes = ordered.filter((x) => !x.isProjectHeader);
+      if (projectOnes.length) collapsePass(projectOnes);
+      if (sectionOnes.length) {
+        if (projectOnes.length) {
+          const tid = setTimeout(() => {
+            filterExpandTimers.delete(tid);
+            if (!disposed) collapsePass(sectionOnes);
+          }, 30);
+          filterExpandTimers.add(tid);
+        } else {
+          collapsePass(sectionOnes);
+        }
+      }
+    }
+
+    function scheduleFilterExpansionPass() {
+      clearFilterExpandTimers();
+      if (disposed || !started || activeStatuses.size === 0) return;
+      for (const delay of [0, 45, 160]) {
+        const tid = setTimeout(() => {
+          filterExpandTimers.delete(tid);
+          if (disposed || !started || activeStatuses.size === 0) return;
+          const statusMap = getStatusMap();
+          const hostCtx = extractHostSidebarContext(doc);
+          const expanded = expandCollapsedForActiveFilter(statusMap, hostCtx);
+          if (expanded || delay > 0) syncAll();
+        }, delay);
+        filterExpandTimers.add(tid);
+      }
+    }
 
     // 若用户开启了「记住侧栏状态筛选」，启动时恢复上次筛选态；否则默认不保留
     function restoreSavedFilterIfEnabled() {
@@ -712,13 +952,23 @@
         }
       }
       persistFilterIfEnabled();
-      syncAll();
+      if (activeStatuses.size > 0) {
+        const statusMap = getStatusMap();
+        const hostCtx = extractHostSidebarContext(doc);
+        expandCollapsedForActiveFilter(statusMap, hostCtx);
+        syncAll();
+        scheduleFilterExpansionPass();
+      } else {
+        restoreAutoExpandedSections();
+        syncAll();
+      }
     }
 
     function clearFilter() {
       if (activeStatuses.size === 0) return;
       activeStatuses.clear();
       persistFilterIfEnabled();
+      restoreAutoExpandedSections();
       syncAll();
     }
 
@@ -730,15 +980,20 @@
       lastFilterRenderSig = '';
     }
 
-    function syncFilterBar(rows, statusMap, filterStats, pageHidden, motionAllowed) {
+    function syncFilterBar(rows, statusMap, filterStats, pageHidden, motionAllowed, hostCtx = null) {
       if (!doc || !filterBarEnabled) {
         removeFilterBar();
         return;
       }
       const domSessionIds = rows.map(extractRowSessionId).filter(Boolean);
-      const knownUnarchivedIds = typeof options.getKnownUnarchivedSessionIds === 'function'
+      const externalUnarchived = typeof options.getKnownUnarchivedSessionIds === 'function'
         ? options.getKnownUnarchivedSessionIds()
         : null;
+      const hasExternalUnarchived = Array.isArray(externalUnarchived);
+      const knownUnarchivedIds = hasExternalUnarchived
+        ? externalUnarchived
+        : (hostCtx?.hasHostSource ? hostCtx.unarchivedIds : null);
+      const hasHostSource = hasExternalUnarchived || Boolean(hostCtx?.hasHostSource);
       const archivedSessionIds = typeof options.getArchivedSessionIds === 'function'
         ? options.getArchivedSessionIds()
         : null;
@@ -746,11 +1001,12 @@
       const { counts, totalTagged, needsAttention } = computeStatusCounts(statusMap, {
         domSessionIds,
         knownUnarchivedIds,
-        archivedSessionIds
+        archivedSessionIds,
+        hasHostSource
       });
 
       const hasFilter = activeStatuses.size > 0;
-      // 全部会话均未标状态且未处于筛选态时整条自动隐藏
+      // 全部未归档会话均未标状态且未处于筛选态时整条自动隐藏
       if (totalTagged === 0 && !hasFilter) {
         if (filterWrapEl) filterWrapEl.hidden = true;
         return;
@@ -892,8 +1148,9 @@
         ? rowsOverride
         : Array.from(doc.querySelectorAll?.(ROW_SELECTOR) || []);
       const statusMap = getStatusMap();
+      const hostCtx = extractHostSidebarContext(doc);
       const hasAnyMapEntry = statusMap && typeof statusMap === 'object' && Object.keys(statusMap).length > 0;
-      if (rows.length === 0 && !filterWrapEl && activeStatuses.size === 0) {
+      if (rows.length === 0 && !filterWrapEl && activeStatuses.size === 0 && !hasAnyMapEntry) {
         return { rowCount: 0, visibleCount: 0, activeStatuses: [] };
       }
       const needsStyle = (iconEnabled && (hasAnyMapEntry || reserveEmptySpace))
@@ -915,7 +1172,7 @@
         syncRowIcon(row, statusMap, pageHidden, motionAllowed);
       }
       const filterStats = applyFilterToRows(rows, statusMap);
-      syncFilterBar(rows, statusMap, filterStats, pageHidden, motionAllowed);
+      syncFilterBar(rows, statusMap, filterStats, pageHidden, motionAllowed, hostCtx);
       return {
         rowCount: rows.length,
         visibleCount: filterStats.visibleCount,
@@ -935,6 +1192,26 @@
 
     function onCustomStatusChanged() {
       if (!disposed && started) syncAll();
+    }
+
+    function onWindowFocus() {
+      if (!disposed && started) syncAll();
+    }
+
+    function onDocArchiveActionClick(ev) {
+      if (disposed || !started) return;
+      const target = ev?.target;
+      if (!target || typeof target.closest !== 'function') return;
+      const btn = target.closest('button, [role="menuitem"], [role="option"]');
+      if (!btn || btn.closest?.(`[${FILTER_ATTR}]`)) return;
+      const txt = `${btn.textContent || ''} ${btn.getAttribute?.('aria-label') || ''} ${btn.getAttribute?.('title') || ''}`;
+      if (/归档|歸檔|archive|删除|刪除|delete/i.test(txt)) {
+        const tid = setTimeout(() => {
+          filterExpandTimers.delete(tid);
+          if (!disposed && started) syncAll();
+        }, 360);
+        filterExpandTimers.add(tid);
+      }
     }
 
     function attachSidebarObserver() {
@@ -981,9 +1258,14 @@
       restoreSavedFilterIfEnabled();
       attachSidebarObserver();
       try { doc.addEventListener?.('visibilitychange', onVisibilityChange); } catch { }
+      try { doc.addEventListener?.('click', onDocArchiveActionClick, true); } catch { }
+      try { win?.addEventListener?.('focus', onWindowFocus); } catch { }
       try { win?.addEventListener?.('storage', onStorageEvent); } catch { }
       try { win?.addEventListener?.('ag-session-status-changed', onCustomStatusChanged); } catch { }
       syncAll();
+      if (activeStatuses.size > 0) {
+        scheduleFilterExpansionPass();
+      }
     }
 
     function setConfig(patch = {}) {
@@ -1056,6 +1338,9 @@
       disposed = true;
       started = false;
       activeStatuses.clear();
+      clearFilterExpandTimers();
+      autoExpandedKeys.length = 0;
+      autoExpandedKeySet.clear();
       if (fallbackScanTimer) { clearTimeout(fallbackScanTimer); fallbackScanTimer = null; }
       if (typeof unsubscribeQuickPin === 'function') {
         try { unsubscribeQuickPin(); } catch { }
@@ -1066,6 +1351,8 @@
         fallbackObserver = null;
       }
       try { doc?.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
+      try { doc?.removeEventListener?.('click', onDocArchiveActionClick, true); } catch { }
+      try { win?.removeEventListener?.('focus', onWindowFocus); } catch { }
       try { win?.removeEventListener?.('storage', onStorageEvent); } catch { }
       try { win?.removeEventListener?.('ag-session-status-changed', onCustomStatusChanged); } catch { }
       removeAllInjectedNodes();
@@ -1098,6 +1385,7 @@
     getExplicitStatusFromMap,
     computeStatusCounts,
     extractRowSessionId,
+    extractHostSidebarContext,
     createSidebarStatusController
   };
 
