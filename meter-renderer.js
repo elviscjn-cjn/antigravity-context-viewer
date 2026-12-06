@@ -179684,10 +179684,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       overviewSwitchToCompactTip: '开启右侧概览精简模式',
       overviewSwitchToFullTip: '当前为精简模式，点击切回完整模式',
       autoCompactLabel: '自动压缩阈值',
-      autoCompactOff: '关闭',
-      autoCompactMenuOff: '关闭自动压缩',
-      autoCompactHintOff: '设置越低越早总结较早消息，消耗上下文越少',
-      autoCompactHintOn: '达到 {pct}% 时自动发送 /compact 总结较早消息',
+      autoCompactAuto: '自动',
+      autoCompactOff: '自动',
+      autoCompactMenuOff: '自动',
+      autoCompactImmediateTag: '将立即压缩',
+      autoCompactHintOff: '设置越低，消耗上下文越少，会更早地总结较早的消息。',
+      autoCompactHintOn: '达到 {val} ({pct}%) 时自动发送 /compact 总结较早消息。',
       autoCompactCustomPlaceholder: '50-99',
       autoCompactApply: '确定',
       manualCompactBtn: '压缩会话',
@@ -179695,6 +179697,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       manualCompactTitle: '向当前会话发送官方 /compact 命令',
       compactFooterDist: '距自动压缩还剩 {val}',
       compactFooterAutoPct: '达到 {pct}% 自动压缩',
+      compactFooterReached: '已达自动压缩阈值',
       compactFooterFree: '可用空间 {val}',
       ctxLenTitle: '模型上下文长度',
       ctxLenScopeModel: '当前模型',
@@ -179791,10 +179794,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       overviewSwitchToCompactTip: '開啟右側概覽精簡模式',
       overviewSwitchToFullTip: '目前為精簡模式，點擊切回完整模式',
       autoCompactLabel: '自動壓縮閾值',
-      autoCompactOff: '關閉',
-      autoCompactMenuOff: '關閉自動壓縮',
-      autoCompactHintOff: '設定越低越早總結較早訊息，消耗上下文越少',
-      autoCompactHintOn: '達到 {pct}% 時自動發送 /compact 總結較早訊息',
+      autoCompactAuto: '自動',
+      autoCompactOff: '自動',
+      autoCompactMenuOff: '自動',
+      autoCompactImmediateTag: '將立即壓縮',
+      autoCompactHintOff: '設定越低，消耗上下文越少，會更早地總結較早的訊息。',
+      autoCompactHintOn: '達到 {val} ({pct}%) 時自動發送 /compact 總結較早訊息。',
       autoCompactCustomPlaceholder: '50-99',
       autoCompactApply: '確定',
       manualCompactBtn: '壓縮工作階段',
@@ -179802,6 +179807,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       manualCompactTitle: '向目前工作階段發送官方 /compact 指令',
       compactFooterDist: '距自動壓縮還剩 {val}',
       compactFooterAutoPct: '達到 {pct}% 自動壓縮',
+      compactFooterReached: '已達自動壓縮閾值',
       compactFooterFree: '可用空間 {val}',
       ctxLenTitle: '模型上下文長度',
       ctxLenScopeModel: '目前模型',
@@ -179898,10 +179904,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       overviewSwitchToCompactTip: 'Switch to compact Overview mode',
       overviewSwitchToFullTip: 'Compact mode active, click to restore full mode',
       autoCompactLabel: 'Auto-compact threshold',
-      autoCompactOff: 'Off',
-      autoCompactMenuOff: 'Disable auto-compact',
-      autoCompactHintOff: 'Lower threshold summarizes earlier messages sooner',
-      autoCompactHintOn: 'Auto-sends /compact at {pct}% context usage',
+      autoCompactAuto: 'Auto',
+      autoCompactOff: 'Auto',
+      autoCompactMenuOff: 'Auto',
+      autoCompactImmediateTag: 'Compacts immediately',
+      autoCompactHintOff: 'Lower threshold uses less context and summarizes earlier messages sooner.',
+      autoCompactHintOn: 'Auto-sends /compact at {val} ({pct}%) to summarize earlier messages.',
       autoCompactCustomPlaceholder: '50-99',
       autoCompactApply: 'Set',
       manualCompactBtn: 'Compact',
@@ -179909,6 +179917,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       manualCompactTitle: 'Send native /compact command to current session',
       compactFooterDist: '{val} until auto-compact',
       compactFooterAutoPct: 'Auto-compact at {pct}%',
+      compactFooterReached: 'Auto-compact threshold reached',
       compactFooterFree: '{val} available',
       ctxLenTitle: 'Model context length',
       ctxLenScopeModel: 'Current model',
@@ -179987,6 +179996,77 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 1 : 2).replace(/\.00$/, '').replace(/\.0$/, '')}M`;
     if (n >= 1e3) return `${(n / 1e3).toFixed(n >= 1e5 ? 0 : 1).replace(/\.0$/, '')}K`;
     return Math.round(n).toLocaleString('en-US');
+  }
+
+  /**
+   * 格式化自动压缩阈值下拉中的 Token 刻度（整万不带小数，如 50万 / 40万 / 30万）。
+   */
+  function formatAutoCompactThresholdTokens(val, lang = 'zh-CN') {
+    const n = toPositive(val);
+    if (n === null) return '';
+    const norm = resolveLang(lang);
+    if (norm === 'zh-CN' || norm === 'zh-TW') {
+      const unitWan = norm === 'zh-TW' ? '萬' : '万';
+      if (n >= 1e4) {
+        const wan = n / 1e4;
+        if (Math.abs(wan - Math.round(wan)) < 0.05) return `${Math.round(wan)}${unitWan}`;
+        return `${wan.toFixed(1).replace(/\.0$/, '')}${unitWan}`;
+      }
+      return Math.round(n).toLocaleString('en-US');
+    }
+    if (n >= 1e6) {
+      const m = n / 1e6;
+      if (Math.abs(m - Math.round(m)) < 0.02) return `${Math.round(m)}M`;
+      return `${m.toFixed(1).replace(/\.0$/, '')}M`;
+    }
+    if (n >= 1e3) return `${Math.round(n / 1e3)}K`;
+    return Math.round(n).toLocaleString('en-US');
+  }
+
+  /**
+   * 根据当前模型窗口上限与已用 Token 生成 Claude 风格自动压缩阈值档位（严格落在 50~99% 合法区间）。
+   */
+  function buildAutoCompactPresets(limitTokens, usedTokens, lang = 'zh-CN') {
+    const lim = toPositive(limitTokens);
+    const used = toFiniteNonNeg(usedTokens);
+    const usedPct = (lim && used !== null) ? (used / lim) * 100 : null;
+    if (!lim) {
+      return [95, 85, 75, 60].map((pct) => ({
+        pct,
+        tokens: null,
+        label: `${pct}%`,
+        willCompactNow: false
+      }));
+    }
+    let candidates;
+    if (lim >= 900000) {
+      const top = Math.min(Math.floor((lim * 0.98) / 50000) * 50000, Math.round((lim * 0.95) / 50000) * 50000);
+      candidates = [Math.max(850000, top), 800000, 650000, 500000];
+    } else if (lim >= 450000) {
+      candidates = [480000, 400000, 350000, 300000];
+    } else if (lim >= 240000) {
+      candidates = [240000, 200000, 170000, 140000];
+    } else if (lim >= 150000) {
+      candidates = [180000, 160000, 140000, 110000];
+    } else {
+      candidates = [0.95, 0.80, 0.70, 0.55].map((r) => Math.max(1000, Math.round((lim * r) / 1000) * 1000));
+    }
+    const seenPct = new Set();
+    const out = [];
+    for (const tok of candidates) {
+      if (!(tok > 0 && tok <= lim)) continue;
+      const pct = Math.max(50, Math.min(99, Math.round((tok / lim) * 100)));
+      if (seenPct.has(pct)) continue;
+      seenPct.add(pct);
+      out.push({
+        pct,
+        tokens: tok,
+        label: formatAutoCompactThresholdTokens(tok, lang),
+        willCompactNow: Boolean(usedPct !== null && usedPct >= pct)
+      });
+    }
+    out.sort((a, b) => b.pct - a.pct);
+    return out;
   }
 
   function formatPctDisplay(pct, opts = {}) {
@@ -181126,9 +181206,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       --ag-cp-ok: #2fbf71;
       --ag-cp-warn: #e0a028;
       --ag-cp-bad: #e5534b;
-      --ag-cp-menu-bg: #26262a;
-      --ag-cp-menu-border: #3a3a40;
-      --ag-cp-menu-active: #35353c;
+      --ag-cp-menu-bg: #262628;
+      --ag-cp-menu-border: rgba(255, 255, 255, 0.11);
+      --ag-cp-menu-active: rgba(255, 255, 255, 0.11);
+      --ag-cp-ac-pill-bg: rgba(255, 255, 255, 0.08);
+      --ag-cp-ac-pill-hover: rgba(255, 255, 255, 0.135);
+      --ag-cp-ac-check: #60a5fa;
       --ag-cp-warn-bg: rgba(224, 160, 40, 0.10);
       --ag-cp-warn-border: rgba(224, 160, 40, 0.34);
       --ag-cp-bad-bg: rgba(229, 83, 75, 0.10);
@@ -181168,8 +181251,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       --ag-cp-warn: #b45309;
       --ag-cp-bad: #dc2626;
       --ag-cp-menu-bg: #ffffff;
-      --ag-cp-menu-border: #d4d4d8;
-      --ag-cp-menu-active: #f1f5f9;
+      --ag-cp-menu-border: rgba(24, 24, 27, 0.12);
+      --ag-cp-menu-active: rgba(24, 24, 27, 0.075);
+      --ag-cp-ac-pill-bg: rgba(24, 24, 27, 0.06);
+      --ag-cp-ac-pill-hover: rgba(24, 24, 27, 0.105);
+      --ag-cp-ac-check: #2563eb;
       --ag-cp-warn-bg: rgba(180, 83, 9, 0.08);
       --ag-cp-warn-border: rgba(180, 83, 9, 0.28);
       --ag-cp-bad-bg: rgba(220, 38, 38, 0.08);
@@ -181666,58 +181752,66 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     }
     #${COMPACT_ROOT_ID} .ag-cp-ac-box {
       position: relative;
-      margin: 4px 0 8px;
+      margin: 6px 0 10px;
     }
     #${COMPACT_ROOT_ID} .ag-cp-ac-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      min-height: 22px;
+      min-height: 26px;
     }
     #${COMPACT_ROOT_ID} .ag-cp-ac-title {
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 500;
-      color: var(--ag-cp-sub);
+      color: var(--ag-cp-text);
     }
     #${COMPACT_ROOT_ID} .ag-cp-ac-trigger {
       appearance: none;
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      height: 22px;
-      padding: 0 5px;
-      margin-right: -5px;
+      justify-content: space-between;
+      gap: 6px;
+      height: 26px;
+      padding: 0 9px 0 11px;
       border: none;
-      border-radius: 5px;
-      background: transparent;
-      color: var(--ag-cp-sub);
+      border-radius: 7px;
+      background: var(--ag-cp-ac-pill-bg);
+      color: var(--ag-cp-text);
       font: inherit;
-      font-size: 12px;
+      font-size: 12.5px;
       font-weight: 500;
       cursor: pointer;
       white-space: nowrap;
       outline: none;
-      transition: background-color 110ms ease, color 110ms ease;
+      transition: background-color 120ms ease, color 120ms ease;
     }
     #${COMPACT_ROOT_ID} .ag-cp-ac-trigger:hover:not(:disabled),
-    #${COMPACT_ROOT_ID} .ag-cp-ac-trigger:focus-visible:not(:disabled) {
-      background: var(--ag-cp-hover);
+    #${COMPACT_ROOT_ID} .ag-cp-ac-trigger:focus-visible:not(:disabled),
+    #${COMPACT_ROOT_ID} .ag-cp-ac-trigger[aria-expanded="true"] {
+      background: var(--ag-cp-ac-pill-hover);
       color: var(--ag-cp-text);
-    }
-    #${COMPACT_ROOT_ID} .ag-cp-ac-trigger.is-active {
-      color: var(--ag-cp-warn);
-      font-weight: 600;
     }
     #${COMPACT_ROOT_ID} .ag-cp-ac-trigger:disabled {
       opacity: 0.48;
       cursor: not-allowed;
     }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-chevron {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ag-cp-muted);
+      flex-shrink: 0;
+      transition: transform 140ms ease;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-trigger[aria-expanded="true"] .ag-cp-ac-chevron {
+      color: var(--ag-cp-sub);
+    }
     #${COMPACT_ROOT_ID} .ag-cp-ac-hint {
-      font-size: 11px;
-      line-height: 1.4;
-      color: var(--ag-cp-faint);
-      margin-top: 2px;
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: var(--ag-cp-muted);
+      margin-top: 4px;
     }
     #${COMPACT_ROOT_ID} .ag-cp-ctl-wrap {
       position: relative;
@@ -181786,39 +181880,84 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     #${COMPACT_ROOT_ID} .ag-cp-ac-menu {
       position: absolute;
       right: 0;
-      top: 25px;
-      z-index: 25;
-      width: min(232px, 100%);
+      top: 31px;
+      z-index: 30;
+      width: min(214px, 100%);
       padding: 6px;
-      border-radius: 9px;
+      border-radius: 12px;
       border: 1px solid var(--ag-cp-menu-border);
       background: var(--ag-cp-menu-bg);
-      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.46);
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 2px;
     }
     #${COMPACT_ROOT_ID} .ag-cp-ac-menu[hidden] {
       display: none !important;
     }
-    #${COMPACT_ROOT_ID} .ag-cp-ac-off {
+    #${COMPACT_ROOT_ID} .ag-cp-ac-opt {
       appearance: none;
       width: 100%;
+      height: 34px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 5px 7px;
+      gap: 8px;
+      padding: 0 10px;
       border: none;
-      border-radius: 6px;
+      border-radius: 8px;
       background: transparent;
       color: var(--ag-cp-text);
       font: inherit;
-      font-size: 11.5px;
+      font-size: 13.5px;
+      text-align: left;
       cursor: pointer;
+      outline: none;
+      transition: background-color 110ms ease, color 110ms ease;
     }
-    #${COMPACT_ROOT_ID} .ag-cp-ac-off:hover,
-    #${COMPACT_ROOT_ID} .ag-cp-ac-off.is-selected {
+    #${COMPACT_ROOT_ID} .ag-cp-ac-opt:hover:not(.is-selected),
+    #${COMPACT_ROOT_ID} .ag-cp-ac-opt:focus-visible:not(.is-selected) {
+      background: var(--ag-cp-hover);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-opt.is-selected {
       background: var(--ag-cp-menu-active);
+      color: var(--ag-cp-text);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-opt.is-immediate:not(.is-selected) {
+      color: var(--ag-cp-faint);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-opt.is-immediate:not(.is-selected):hover {
+      color: var(--ag-cp-sub);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-opt-main {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 10px;
+      min-width: 0;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-opt-label {
+      font-size: 13.5px;
+      font-weight: 400;
+      line-height: 1.2;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-opt.is-selected .ag-cp-ac-opt-label {
+      font-weight: 500;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-opt-tag {
+      font-size: 12px;
+      color: var(--ag-cp-faint);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-ac-check {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ag-cp-ac-check);
+      flex-shrink: 0;
     }
     #${COMPACT_ROOT_ID} .ag-cp-ac-grid {
       display: grid;
@@ -182628,89 +182767,136 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       }
       ctxBody.appendChild(clineRow);
 
-      // 4.5 Claude 式「自动压缩阈值」行（紧贴分段条下方：无边框纯文字下拉 + 1 行克制说明）
+      // 4.5 Claude 式「自动压缩阈值」行（紧贴分段条下方：圆角胶囊下拉 + 纵向极简浮层 + 蓝色细对勾 + 将立即压缩标注）
       const ctl = ctxModel?.controls || null;
       if (ctl && ctl.autoCompact) {
+        const makeSvgIcon = (pathD, size, strokeW, fallbackText) => {
+          if (typeof doc.createElementNS !== 'function') return doc.createTextNode(fallbackText);
+          const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('width', String(size));
+          svg.setAttribute('height', String(size));
+          svg.setAttribute('viewBox', '0 0 16 16');
+          svg.setAttribute('fill', 'none');
+          svg.setAttribute('aria-hidden', 'true');
+          const p = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+          p.setAttribute('d', pathD);
+          p.setAttribute('stroke', 'currentColor');
+          p.setAttribute('stroke-width', String(strokeW));
+          p.setAttribute('stroke-linecap', 'round');
+          p.setAttribute('stroke-linejoin', 'round');
+          svg.appendChild(p);
+          return svg;
+        };
+
         const acBox = mk('div', 'ag-cp-ac-box');
         const acRow = mk('div', 'ag-cp-ac-row');
         const acCfg = ctl.autoCompact;
         const acEnabled = Boolean(acCfg.enabled);
         const acTh = Number.isFinite(Number(acCfg.threshold)) ? Math.round(Number(acCfg.threshold)) : 85;
+        const acPresets = buildAutoCompactPresets(ctxModel.limitTokens, ctxModel.usedTokens, lang);
+        const matchedPreset = acEnabled ? acPresets.find((p) => p.pct === acTh) : null;
+        const activeTokenLabel = matchedPreset
+          ? matchedPreset.label
+          : (ctxModel.limitTokens ? formatAutoCompactThresholdTokens(Math.round((ctxModel.limitTokens * acTh) / 100), lang) : `${acTh}%`);
 
         acRow.appendChild(mk('span', 'ag-cp-ac-title', copy.autoCompactLabel));
 
         const acBtn = mk('button', `ag-cp-ac-trigger${acEnabled ? ' is-active' : ''}`);
         acBtn.type = 'button';
         acBtn.setAttribute('data-testid', 'ag-compact-autocompact-trigger');
-        acBtn.setAttribute('aria-haspopup', 'menu');
+        acBtn.setAttribute('aria-haspopup', 'listbox');
         acBtn.setAttribute('aria-expanded', acMenuOpen ? 'true' : 'false');
         acBtn.disabled = Boolean(acCfg.busy);
-        acBtn.appendChild(mk('span', '', acEnabled ? `${acTh}%` : copy.autoCompactOff));
-        acBtn.appendChild(mk('span', 'ag-cp-caret', '▾'));
+        acBtn.title = acEnabled ? `${activeTokenLabel} (${acTh}%)` : copy.autoCompactAuto;
+        acBtn.appendChild(mk('span', '', acEnabled ? activeTokenLabel : copy.autoCompactAuto));
+        const chevWrap = mk('span', 'ag-cp-ac-chevron');
+        chevWrap.appendChild(makeSvgIcon('M4 6L8 10L12 6', 13, 1.5, '⌄'));
+        acBtn.appendChild(chevWrap);
         acRow.appendChild(acBtn);
         acBox.appendChild(acRow);
 
         const hintText = acEnabled
-          ? fmtTpl(copy.autoCompactHintOn, { pct: acTh })
+          ? fmtTpl(copy.autoCompactHintOn, { val: activeTokenLabel, pct: acTh })
           : copy.autoCompactHintOff;
         acBox.appendChild(mk('div', 'ag-cp-ac-hint', hintText));
 
         const acMenu = mk('div', 'ag-cp-ac-menu');
+        acMenu.setAttribute('role', 'listbox');
         acMenu.setAttribute('data-testid', 'ag-compact-autocompact-menu');
         acMenu.hidden = !acMenuOpen;
 
-        const offBtn = mk('button', `ag-cp-ac-off${!acEnabled ? ' is-selected' : ''}`);
-        offBtn.type = 'button';
-        offBtn.setAttribute('data-testid', 'ag-compact-autocompact-off');
-        offBtn.appendChild(mk('span', '', copy.autoCompactMenuOff));
-        if (!acEnabled) offBtn.appendChild(mk('span', 'ag-cp-menu-check', '✓'));
-        offBtn.addEventListener('click', () => {
-          acMenuOpen = false;
-          try { opts.onSaveAutoCompact?.({ enabled: false, threshold: acTh }); } catch { }
-          render(lastContextModel, lastQuotaModel, { force: true });
-        });
-        acMenu.appendChild(offBtn);
-
-        const acPresets = [70, 75, 80, 85, 90, 95];
-        const acGrid = mk('div', 'ag-cp-ac-grid');
-        for (const pv of acPresets) {
-          const pBtn = mk('button', `ag-cp-pill${acEnabled && acTh === pv ? ' is-selected' : ''}`, `${pv}%`);
-          pBtn.type = 'button';
-          pBtn.setAttribute('data-testid', `ag-compact-autocompact-${pv}`);
-          pBtn.addEventListener('click', () => {
-            acMenuOpen = false;
-            try { opts.onSaveAutoCompact?.({ enabled: true, threshold: pv }); } catch { }
-            render(lastContextModel, lastQuotaModel, { force: true });
-          });
-          acGrid.appendChild(pBtn);
-        }
-        acMenu.appendChild(acGrid);
-
-        const acForm = mk('div', 'ag-cp-inline-form');
-        const acInp = mk('input', 'ag-cp-input');
-        acInp.type = 'number';
-        acInp.min = '50';
-        acInp.max = '99';
-        acInp.placeholder = copy.autoCompactCustomPlaceholder;
-        acInp.value = String(acTh);
-        acInp.setAttribute('data-testid', 'ag-compact-autocompact-input');
-        const applyCustomAc = () => {
-          const v = Math.round(Number(acInp.value));
-          if (!Number.isInteger(v) || v < 50 || v > 99) return;
-          acMenuOpen = false;
-          try { opts.onSaveAutoCompact?.({ enabled: true, threshold: v }); } catch { }
-          render(lastContextModel, lastQuotaModel, { force: true });
+        const appendAcOption = ({ testId, label, selected, willCompactNow, title, onClick }) => {
+          const optBtn = mk(
+            'button',
+            `ag-cp-ac-opt${selected ? ' is-selected' : ''}${willCompactNow ? ' is-immediate' : ''}`
+          );
+          optBtn.type = 'button';
+          optBtn.setAttribute('role', 'option');
+          optBtn.setAttribute('aria-selected', selected ? 'true' : 'false');
+          optBtn.setAttribute('data-testid', testId);
+          if (title) optBtn.title = title;
+          const mainSpan = mk('span', 'ag-cp-ac-opt-main');
+          mainSpan.appendChild(mk('span', 'ag-cp-ac-opt-label', label));
+          if (willCompactNow) {
+            mainSpan.appendChild(mk('span', 'ag-cp-ac-opt-tag', copy.autoCompactImmediateTag));
+          }
+          optBtn.appendChild(mainSpan);
+          if (selected) {
+            const chk = mk('span', 'ag-cp-ac-check');
+            chk.appendChild(makeSvgIcon('M3.2 8.4L6.4 11.6L12.8 4.4', 15, 1.8, '✓'));
+            optBtn.appendChild(chk);
+          }
+          optBtn.addEventListener('click', onClick);
+          acMenu.appendChild(optBtn);
         };
-        acInp.addEventListener('keydown', (ev) => {
-          if (ev.key === 'Enter') { ev.preventDefault(); applyCustomAc(); }
+
+        appendAcOption({
+          testId: 'ag-compact-autocompact-off',
+          label: copy.autoCompactAuto,
+          selected: !acEnabled,
+          willCompactNow: false,
+          onClick: () => {
+            acMenuOpen = false;
+            try { opts.onSaveAutoCompact?.({ enabled: false, threshold: acTh, triggerImmediately: false }); } catch { }
+            render(lastContextModel, lastQuotaModel, { force: true });
+          }
         });
-        const acOkBtn = mk('button', 'ag-cp-pill is-selected', copy.autoCompactApply);
-        acOkBtn.type = 'button';
-        acOkBtn.setAttribute('data-testid', 'ag-compact-autocompact-apply');
-        acOkBtn.addEventListener('click', applyCustomAc);
-        acForm.appendChild(acInp);
-        acForm.appendChild(acOkBtn);
-        acMenu.appendChild(acForm);
+
+        for (const preset of acPresets) {
+          appendAcOption({
+            testId: `ag-compact-autocompact-${preset.pct}`,
+            label: preset.label,
+            selected: acEnabled && acTh === preset.pct,
+            willCompactNow: preset.willCompactNow,
+            title: preset.tokens ? `${preset.label} (${preset.pct}%)` : `${preset.pct}%`,
+            onClick: () => {
+              acMenuOpen = false;
+              try {
+                opts.onSaveAutoCompact?.({
+                  enabled: true,
+                  threshold: preset.pct,
+                  triggerImmediately: Boolean(preset.willCompactNow)
+                });
+              } catch { }
+              render(lastContextModel, lastQuotaModel, { force: true });
+            }
+          });
+        }
+
+        if (acEnabled && !matchedPreset) {
+          const customImmediate = Boolean(ctxModel.usedPct !== null && ctxModel.usedPct >= acTh);
+          appendAcOption({
+            testId: `ag-compact-autocompact-custom-${acTh}`,
+            label: activeTokenLabel,
+            selected: true,
+            willCompactNow: customImmediate,
+            title: `${activeTokenLabel} (${acTh}%)`,
+            onClick: () => {
+              acMenuOpen = false;
+              render(lastContextModel, lastQuotaModel, { force: true });
+            }
+          });
+        }
 
         acBtn.addEventListener('click', (ev) => {
           ev.stopPropagation();
@@ -183032,14 +183218,28 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         const acCfgForFoot = ctl.autoCompact || {};
         const actFoot = mk('div', 'ag-cp-compact-action-row');
         let leftHintText = '';
+        let leftHintWarn = Boolean(fc.isNearCompaction);
         if (fc.hasCompactionLine && fc.distanceToCompactionTokens !== null) {
           leftHintText = fmtTpl(copy.compactFooterDist, { val: formatTokensDisplay(fc.distanceToCompactionTokens, lang) });
         } else if (acCfgForFoot.enabled) {
-          leftHintText = fmtTpl(copy.compactFooterAutoPct, { pct: Math.round(Number(acCfgForFoot.threshold || 85)) });
+          const acPct = Math.round(Number(acCfgForFoot.threshold || 85));
+          if (ctxModel.limitTokens && ctxModel.usedTokens !== null) {
+            const targetTok = Math.round((ctxModel.limitTokens * acPct) / 100);
+            const remainTok = targetTok - ctxModel.usedTokens;
+            if (remainTok <= 0) {
+              leftHintText = copy.compactFooterReached;
+              leftHintWarn = true;
+            } else {
+              leftHintText = fmtTpl(copy.compactFooterDist, { val: formatTokensDisplay(remainTok, lang) });
+              if (remainTok <= targetTok * 0.15) leftHintWarn = true;
+            }
+          } else {
+            leftHintText = fmtTpl(copy.compactFooterAutoPct, { pct: acPct });
+          }
         } else if (fc.windowRemainingTokens !== null) {
           leftHintText = fmtTpl(copy.compactFooterFree, { val: formatTokensDisplay(fc.windowRemainingTokens, lang) });
         }
-        const leftHintEl = mk('span', `ag-cp-compact-action-hint${fc.isNearCompaction ? ' is-warn' : ''}`, leftHintText);
+        const leftHintEl = mk('span', `ag-cp-compact-action-hint${leftHintWarn ? ' is-warn' : ''}`, leftHintText);
         leftHintEl.setAttribute('data-testid', 'ag-compact-footer-distance');
         actFoot.appendChild(leftHintEl);
 
@@ -183559,6 +183759,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     COMPACT_I18N,
     getCopy,
     formatTokensDisplay,
+    formatAutoCompactThresholdTokens,
+    buildAutoCompactPresets,
     formatPctDisplay,
     maskAccountEmail,
     formatShortClockHm,
@@ -183999,8 +184201,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
             });
           }
         },
-        onSaveAutoCompact: ({ enabled, threshold }) => {
-          void saveCompactPreferencesOverride({ enabled: Boolean(enabled), threshold: Number(threshold) }).finally(() => {
+        onSaveAutoCompact: ({ enabled, threshold, triggerImmediately }) => {
+          void saveCompactPreferencesOverride({ enabled: Boolean(enabled), threshold: Number(threshold) }).then((res) => {
+            if (res?.ok && enabled && triggerImmediately && !hasActiveCompactionOrGeneration()) {
+              return requestOfficialCompact(false, 'compact');
+            }
+          }).finally(() => {
             syncCompactRightPaneAndTopbar({ force: true });
           });
         },
@@ -201845,7 +202051,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: '08c3eeb51d5ed3e2',
+    buildId: '17d5b29f5e043dfa',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

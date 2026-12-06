@@ -744,17 +744,44 @@ test('8. 精简右栏新增自动压缩可选值、手动压缩按钮与折叠�
 
     ctrl.render(ctxModel, qModel, { force: true });
 
-    // 默认折叠状态：自动压缩显示「关」、模型上下文长度默认收起仅单行
+    // 默认折叠状态：自动压缩显示「自动」、模型上下文长度默认收起仅单行
     const acTrigger = doc.querySelector('[data-testid="ag-compact-autocompact-trigger"]');
-    assert.ok(acTrigger && acTrigger.textContent.includes('关'));
+    assert.ok(acTrigger && acTrigger.textContent.includes('自动'));
     assert.equal(doc.querySelector('[data-testid="ag-compact-ctxlen-panel"]'), null);
 
-    // 打开自动压缩菜单并选择 80%
+    // 打开自动压缩菜单（512K 窗口 -> 48万/40万/35万/30万）并选择 40万 (78%)，当前 180K 不触发立即压缩
     acTrigger.click();
-    const btn80 = doc.querySelector('[data-testid="ag-compact-autocompact-80"]');
-    assert.ok(btn80);
-    btn80.click();
-    assert.deepEqual(calls.autoCompact[0], { enabled: true, threshold: 80 });
+    const btn40w = doc.querySelector('[data-testid="ag-compact-autocompact-78"]');
+    assert.ok(btn40w && btn40w.textContent.includes('40万'));
+    assert.equal(btn40w.textContent.includes('将立即压缩'), false);
+    btn40w.click();
+    assert.deepEqual(calls.autoCompact[0], { enabled: true, threshold: 78, triggerImmediately: false });
+
+    // 当已用 380K / 512K (74.2%) 时，35万 (68%) 与 30万 (59%) 标注「将立即压缩」，点击传 triggerImmediately: true
+    const highCtx = compactMod.buildCompactContextModel({
+      lang: 'zh-CN',
+      theme: 'dark',
+      latest: { actual: 380000, budget: 512000, model: 'Gemini 4 Neon' }
+    });
+    highCtx.controls = ctxModel.controls;
+    ctrl.render(highCtx, qModel, { force: true });
+    doc.querySelector('[data-testid="ag-compact-autocompact-trigger"]').click();
+    const btn35w = doc.querySelector('[data-testid="ag-compact-autocompact-68"]');
+    assert.ok(btn35w && btn35w.textContent.includes('35万') && btn35w.textContent.includes('将立即压缩'));
+    btn35w.click();
+    assert.deepEqual(calls.autoCompact[1], { enabled: true, threshold: 68, triggerImmediately: true });
+
+    // 验证 1M 窗口 76.3万已用下的档位与「将立即压缩」判定
+    const presets1m = compactMod.buildAutoCompactPresets(1000000, 763000, 'zh-CN');
+    assert.deepEqual(
+      presets1m.map(p => ({ label: p.label, pct: p.pct, now: p.willCompactNow })),
+      [
+        { label: '95万', pct: 95, now: false },
+        { label: '80万', pct: 80, now: false },
+        { label: '65万', pct: 65, now: true },
+        { label: '50万', pct: 50, now: true }
+      ]
+    );
 
     // 点击手动压缩按钮
     const manualBtn = doc.querySelector('[data-testid="ag-compact-manual-btn"]');

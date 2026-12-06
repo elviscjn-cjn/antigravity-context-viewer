@@ -42496,8 +42496,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             });
           }
         },
-        onSaveAutoCompact: ({ enabled, threshold }) => {
-          void saveCompactPreferencesOverride({ enabled: Boolean(enabled), threshold: Number(threshold) }).finally(() => {
+        onSaveAutoCompact: ({ enabled, threshold, triggerImmediately }) => {
+          void saveCompactPreferencesOverride({ enabled: Boolean(enabled), threshold: Number(threshold) }).then((res) => {
+            if (res?.ok && enabled && triggerImmediately && !hasActiveCompactionOrGeneration()) {
+              return requestOfficialCompact(false, 'compact');
+            }
+          }).finally(() => {
             syncCompactRightPaneAndTopbar({ force: true });
           });
         },
