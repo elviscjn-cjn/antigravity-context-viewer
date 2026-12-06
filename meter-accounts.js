@@ -235,6 +235,12 @@ function normalizeSubscriptionTierInfo(rawTier) {
   }
   const low = raw.toLowerCase();
   if (low.includes('ultra')) {
+    if (/(?:(?:^|[^0-9])20\s*(?:[x×](?:[^a-z0-9]|$)|倍)|ultra[_\-\s]*20(?:[x×]|[^0-9]|$))/.test(low)) {
+      return { tierCode: 'ULTRA', tierName: 'Google AI Ultra 20x', rawTier: raw };
+    }
+    if (/(?:(?:^|[^0-9])5\s*(?:[x×](?:[^a-z0-9]|$)|倍)|ultra[_\-\s]*5(?:[x×]|[^0-9]|$))/.test(low)) {
+      return { tierCode: 'ULTRA', tierName: 'Google AI Ultra 5x', rawTier: raw };
+    }
     return { tierCode: 'ULTRA', tierName: 'Google AI Ultra', rawTier: raw };
   }
   if (low.includes('pro')) {
@@ -2583,14 +2589,23 @@ async function fetchAccountQuotaViaCloudCode(accessToken, options = {}) {
           projectId = loadRes.json.cloudaicompanionProject.id;
         }
         // 等级提取优先级对齐 Antigravity-Manager：paidTier -> currentTier -> allowedTiers(free-tier/isDefault) -> free-tier
+        // 若 name / description 携带 5x/20x 档位信息一并保留，防止被 id 单独截断丢倍率
+        const pickTierSignal = (tierObj) => {
+          if (!tierObj || typeof tierObj !== 'object') return null;
+          const parts = [tierObj.id, tierObj.name, tierObj.description].filter((v) => typeof v === 'string' && v.trim());
+          if (!parts.length) return null;
+          const joined = parts.join(' ');
+          if (/(?:(?:^|[^0-9])(20|5)\s*(?:[x×](?:[^a-z0-9]|$)|倍)|ultra[_\-\s]*(20|5)(?:[x×]|[^0-9]|$))/i.test(joined)) return joined;
+          return tierObj.id || tierObj.name || null;
+        };
         const paidTier = loadRes.json.paidTier;
         const currentTier = loadRes.json.currentTier;
         const allowedTiers = Array.isArray(loadRes.json.allowedTiers) ? loadRes.json.allowedTiers : [];
         const fallbackAllowed = allowedTiers.find(t => t && (t.id === 'free-tier' || t.isDefault === true));
         rawTierId =
-          (paidTier && (paidTier.id || paidTier.name))
-          || (currentTier && (currentTier.id || currentTier.name))
-          || (fallbackAllowed && (fallbackAllowed.id || fallbackAllowed.name))
+          pickTierSignal(paidTier)
+          || pickTierSignal(currentTier)
+          || pickTierSignal(fallbackAllowed)
           || 'free-tier';
         break;
       } else if (loadRes.status === 401 || loadRes.status === 403) {
@@ -3355,6 +3370,34 @@ function createAccountsManager(options = {}) {
     };
   }
 
+  // 轻量读取 custom_plan_v1.json 中按账号保存的套餐档位覆盖（如 ultra_20x / ultra_5x），
+  // 通过 mtime 缓存避免反复读盘，确保多账号列表、侧栏胶囊、设置页与个人主页跨视图精准一致展示 20x/5x
+  let cachedCustomPlanOverrides = { path: '', mtimeMs: -1, byEmail: Object.create(null) };
+  function readPerAccountPlanTierOverride(emailKey) {
+    const normEmail = normalizeEmail(emailKey);
+    if (!normEmail) return null;
+    try {
+      const baseDir = pluginSettingsDir || process.env.AG_DIR || path.join(homeDir, '.gemini', 'antigravity');
+      const cpPath = path.join(baseDir, 'custom_plan_v1.json');
+      if (!fs.existsSync(cpPath)) return null;
+      const st = fs.statSync(cpPath);
+      if (cachedCustomPlanOverrides.path !== cpPath || cachedCustomPlanOverrides.mtimeMs !== st.mtimeMs) {
+        const rawJson = JSON.parse(fs.readFileSync(cpPath, 'utf8'));
+        const nextMap = Object.create(null);
+        const accountsObj = rawJson && rawJson.accounts && typeof rawJson.accounts === 'object' ? rawJson.accounts : {};
+        for (const [k, v] of Object.entries(accountsObj)) {
+          const nk = normalizeEmail(k || v?.account || v?.email);
+          const ov = typeof v?.planTierOverride === 'string' ? v.planTierOverride.trim().toLowerCase() : '';
+          if (nk && ov && ov !== 'auto') nextMap[nk] = ov;
+        }
+        cachedCustomPlanOverrides = { path: cpPath, mtimeMs: st.mtimeMs, byEmail: nextMap };
+      }
+      return cachedCustomPlanOverrides.byEmail[normEmail] || null;
+    } catch {
+      return null;
+    }
+  }
+
   function sanitizeAccountForView(rec, activeEmail, viewMeta = {}) {
     if (!rec) return null;
     const scopeKey = rec.accountScopeKey || buildAccountScopeKey(rec.email);
@@ -3362,9 +3405,28 @@ function createAccountsManager(options = {}) {
     const pendingTargetNorm = viewMeta.pendingRestartTargetEmail ? normalizeEmail(viewMeta.pendingRestartTargetEmail) : '';
     const isPendingRestartTarget = Boolean(pendingTargetNorm && normRecEmail === pendingTargetNorm);
     const isPendingManualRestart = Boolean(isPendingRestartTarget && viewMeta.pendingManualRestart);
+    const savedPlanOverride = readPerAccountPlanTierOverride(normRecEmail);
     const rawTier = rec.tierName || rec.tierId || rec.quotaSnapshot?.planStatus?.tierName || null;
-    const tierInfo = normalizeSubscriptionTierInfo(rawTier);
+    const tierInfo = normalizeSubscriptionTierInfo(savedPlanOverride || rawTier);
     const tierName = tierInfo.tierName || rawTier || null;
+    const resolvedMultiplier = (() => {
+      const sig = `${savedPlanOverride || ''} ${tierName || ''} ${rawTier || ''}`.toLowerCase();
+      if (sig.includes('ultra') && /(?:(?:^|[^0-9])20\s*(?:[x×](?:[^a-z0-9]|$)|倍)|ultra[_\-\s]*20(?:[x×]|[^0-9]|$))/.test(sig)) return 20;
+      if (sig.includes('ultra') && /(?:(?:^|[^0-9])5\s*(?:[x×](?:[^a-z0-9]|$)|倍)|ultra[_\-\s]*5(?:[x×]|[^0-9]|$))/.test(sig)) return 5;
+      if (tierInfo.tierCode === 'PRO') return 1;
+      return null;
+    })();
+    const resolvedSpecKey = (() => {
+      if (tierInfo.tierCode === 'ULTRA') {
+        if (resolvedMultiplier === 20) return 'ultra_20x';
+        if (resolvedMultiplier === 5) return 'ultra_5x';
+        return 'ultra';
+      }
+      if (tierInfo.tierCode === 'PRO') return 'pro';
+      if (tierInfo.tierCode === 'PLUS') return 'plus';
+      if (tierInfo.tierCode === 'FREE') return 'free';
+      return null;
+    })();
     const normSnap = normalizeSnapshotForView(rec.quotaSnapshot || null);
     // 能力标签一律由最新快照实时推导；快照缺失时才回退到旧缓存，且旧缓存先剔除已下线模型（Argon）
     const derivedCapabilities = deriveAccountCapabilities(normSnap, tierInfo.tierCode);
@@ -3397,6 +3459,9 @@ function createAccountsManager(options = {}) {
       supportUrl: GOOGLE_ANTIGRAVITY_SUPPORT_URL,
       tierId: rec.tierId || null,
       tierCode: tierInfo.tierCode || null,
+      tierSpecKey: resolvedSpecKey,
+      multiplier: resolvedMultiplier,
+      planTierOverride: savedPlanOverride || null,
       tierName,
       planLabel: tierName || null,
       capabilities,

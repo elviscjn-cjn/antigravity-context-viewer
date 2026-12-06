@@ -1535,7 +1535,7 @@
 // =========================================================================
 
 const OM_PROFILE_HM_STYLE_ID = 'ag-om-profile-heatmap-style';
-const OM_PROFILE_HM_STYLE_VER = 'v1.0.7-period-11-views-2';
+const OM_PROFILE_HM_STYLE_VER = 'v1.0.7-period-11-views-3';
 const OM_PROFILE_HM_STORAGE_KEY = 'ag_om_profile_hm_levels_v1';
 const OM_PROFILE_MONTH_PREFS_KEY = 'ag_om_profile_month_prefs_v1';
 const OM_ACTIVITY_SUBVIEW_STORAGE_KEY = 'token_activity_subview_v1';
@@ -2950,15 +2950,15 @@ function omHmEnsureStyles(containerEl) {
       --om-hm-lvl-0: #27272a;
       --unused-cell: #1f1f24;
       --unused-border: rgba(255, 255, 255, 0.038);
-      --om-v-panel-bg: #141417;
-      --om-v-subbar-bg: #121215;
-      --om-v-subbar-active: #2b223f;
-      --om-v-subbar-active-border: rgba(192, 132, 252, 0.42);
-      --om-v-subbar-active-text: #f3e8ff;
-      --om-v-card-elev: #202025;
-      --om-v-card-sel: #211d2e;
-      --om-v-future-border: rgba(255, 255, 255, 0.08);
-      --om-v-hairline: rgba(255, 255, 255, 0.06);
+      --om-v-panel-bg: var(--om-hm-m-inset);
+      --om-v-subbar-bg: transparent;
+      --om-v-subbar-active: var(--om-hm-m-btn-active-bg);
+      --om-v-subbar-active-border: var(--om-hm-accent);
+      --om-v-subbar-active-text: var(--om-hm-text);
+      --om-v-card-elev: var(--om-hm-m-elev);
+      --om-v-card-sel: color-mix(in srgb, var(--om-hm-accent) 11%, var(--om-hm-m-elev));
+      --om-v-future-border: rgba(255, 255, 255, 0.12);
+      --om-v-hairline: var(--om-hm-border);
       --om-v-lvl-1: var(--om-hm-lvl-1);
       --om-v-lvl-2: var(--om-hm-lvl-2);
       --om-v-lvl-3: var(--om-hm-lvl-2);
@@ -3004,15 +3004,15 @@ function omHmEnsureStyles(containerEl) {
       --om-hm-lvl-0: #e4e4e7;
       --unused-cell: #e4e4e7;
       --unused-border: rgba(15, 23, 42, 0.08);
-      --om-v-panel-bg: #f8fafc;
-      --om-v-subbar-bg: #f1f5f9;
-      --om-v-subbar-active: color-mix(in srgb, var(--om-hm-accent) 14%, #ffffff);
-      --om-v-subbar-active-border: color-mix(in srgb, var(--om-hm-accent) 45%, transparent);
-      --om-v-subbar-active-text: #18181b;
-      --om-v-card-elev: #f1f5f9;
-      --om-v-card-sel: color-mix(in srgb, var(--om-hm-accent) 10%, #ffffff);
+      --om-v-panel-bg: var(--om-hm-m-inset);
+      --om-v-subbar-bg: transparent;
+      --om-v-subbar-active: var(--om-hm-m-btn-active-bg);
+      --om-v-subbar-active-border: var(--om-hm-accent);
+      --om-v-subbar-active-text: var(--om-hm-text);
+      --om-v-card-elev: var(--om-hm-m-elev);
+      --om-v-card-sel: color-mix(in srgb, var(--om-hm-accent) 10%, var(--om-hm-m-elev));
       --om-v-future-border: rgba(15, 23, 42, 0.16);
-      --om-v-hairline: rgba(15, 23, 42, 0.08);
+      --om-v-hairline: var(--om-hm-border);
       --om-v-peak: #18181b;
       --om-hm-lvl-1: color-mix(in srgb, var(--om-hm-accent) 26%, #ffffff);
       --om-hm-lvl-2: color-mix(in srgb, var(--om-hm-accent) 52%, #ffffff);
@@ -4560,45 +4560,61 @@ function omHmEnsureStyles(containerEl) {
       justify-content: space-between;
       flex-wrap: wrap;
       gap: 6px 10px;
-      padding: 5px 10px;
-      border-radius: 10px;
-      background: var(--om-v-subbar-bg);
-      border: 1px solid var(--om-v-hairline);
+      padding: 0;
+      background: transparent;
+      border: none;
     }
     .om-v-subbar-left {
-      display: flex;
+      display: inline-flex;
       align-items: center;
       flex-wrap: wrap;
-      gap: 5px;
+      gap: 8px;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .om-v-subbar-pills {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 8px;
+      border: 1px solid var(--om-hm-border);
+      background: var(--om-hm-m-elev);
+      max-width: 100%;
+      flex-wrap: wrap;
     }
     .om-v-subbar-lbl {
       font-size: 11px;
       color: var(--om-hm-muted);
-      margin-right: 2px;
+      margin-right: 0;
       white-space: nowrap;
     }
     .om-v-subbar-btn {
       appearance: none;
       border: 1px solid transparent;
       background: transparent;
-      color: var(--om-hm-muted);
-      border-radius: 7px;
-      padding: 3.5px 9px;
+      color: var(--om-hm-text);
+      opacity: 0.78;
+      border-radius: 6px;
+      padding: 3px 9px;
       font-size: 11.5px;
       font-weight: 500;
+      line-height: 1.35;
       cursor: pointer;
       white-space: nowrap;
-      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, opacity 140ms ease;
     }
     .om-v-subbar-btn:hover {
+      opacity: 1;
       color: var(--om-hm-text);
-      background: rgba(255, 255, 255, 0.04);
     }
     .om-v-subbar-btn.is-active {
-      background: var(--om-v-subbar-active);
-      border-color: var(--om-v-subbar-active-border);
-      color: var(--om-v-subbar-active-text);
+      opacity: 1;
+      background: var(--om-hm-m-btn-active-bg);
+      border-color: var(--om-hm-accent);
+      color: var(--om-hm-text);
       font-weight: 600;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
     }
     .om-v-subbar-desc {
       font-size: 11px;
@@ -4653,28 +4669,33 @@ function omHmEnsureStyles(containerEl) {
       gap: 2px;
       padding: 2px;
       border-radius: 8px;
-      background: var(--om-v-card-elev);
-      border: 1px solid var(--om-v-hairline);
+      background: var(--om-hm-m-elev);
+      border: 1px solid var(--om-hm-border);
       flex-wrap: wrap;
     }
     .om-v-seg-btn {
       appearance: none;
-      border: none;
+      border: 1px solid transparent;
       background: transparent;
-      color: var(--om-hm-muted);
+      color: var(--om-hm-text);
+      opacity: 0.78;
       border-radius: 6px;
-      padding: 3.5px 9px;
+      padding: 3px 9px;
       font-size: 11px;
       font-weight: 500;
+      line-height: 1.35;
       cursor: pointer;
       white-space: nowrap;
-      transition: background-color 120ms ease, color 120ms ease;
+      transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease, opacity 120ms ease;
     }
-    .om-v-seg-btn:hover { color: var(--om-hm-text); }
+    .om-v-seg-btn:hover { opacity: 1; color: var(--om-hm-text); }
     .om-v-seg-btn.is-active {
-      background: var(--om-v-subbar-active);
-      color: var(--om-v-subbar-active-text);
+      opacity: 1;
+      background: var(--om-hm-m-btn-active-bg);
+      border-color: var(--om-hm-accent);
+      color: var(--om-hm-text);
       font-weight: 600;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
     }
     .om-v-banner {
       margin-top: 10px;
@@ -5085,7 +5106,7 @@ function omHmEnsureStyles(containerEl) {
       appearance: none;
       border: none;
       height: 100%;
-      padding: 0 3px;
+      padding: 0 5px;
       border-radius: 3px;
       display: inline-flex;
       align-items: center;
@@ -5099,6 +5120,14 @@ function omHmEnsureStyles(containerEl) {
       text-overflow: ellipsis;
       min-width: 3px;
       box-sizing: border-box;
+    }
+    .om-v-spec-seg-lbl {
+      display: block;
+      max-width: 100%;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .om-v-spec-seg.is-selected {
       box-shadow: inset 0 0 0 1.5px #ffffff;
@@ -6258,10 +6287,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
       const subLeft = doc.createElement('div');
       subLeft.className = 'om-v-subbar-left';
-      const subLbl = doc.createElement('span');
-      subLbl.className = 'om-v-subbar-lbl';
-      subLbl.textContent = st.lang === 'en' ? 'View Style:' : (st.lang === 'zh-TW' ? '檢視樣式:' : '视图样式:');
-      subLeft.appendChild(subLbl);
+      const subPills = doc.createElement('div');
+      subPills.className = 'om-v-subbar-pills';
 
       let activeDesc = '';
       for (const sc of activeSubviewList) {
@@ -6282,8 +6309,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           notifyNavState();
           renderAll();
         });
-        subLeft.appendChild(sBtn);
+        subPills.appendChild(sBtn);
       }
+      subLeft.appendChild(subPills);
       subBar.appendChild(subLeft);
       if (!isNarrow && activeDesc) {
         const descEl = doc.createElement('span');
@@ -10259,7 +10287,19 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             seg.style.backgroundColor = `var(--om-v-lvl-${sl.lv})`;
             seg.style.cursor = 'default';
             seg.title = `${sl.name}: ${omHmShortTok(sl.tokens)} (${sl.pct})`;
-            seg.textContent = w > 14 ? `${sl.name.split(':')[0]} · ${sl.pct}` : sl.pct;
+            const baseLabel = sl.name.split(':')[0];
+            const fullText = `${baseLabel} · ${sl.pct}`;
+            // 按实际文案视觉字符宽估算（中文算 1.8，英文算 1），防止 15% 左右窄段硬塞长模型名被左右裁切
+            let visualUnits = 0;
+            for (const ch of fullText) visualUnits += /[\u4e00-\u9fa5]/.test(ch) ? 1.8 : 1;
+            const segLabel = doc.createElement('span');
+            segLabel.className = 'om-v-spec-seg-lbl';
+            if (w >= Math.max(22, visualUnits * 0.92)) {
+              segLabel.textContent = fullText;
+            } else if (w >= 7) {
+              segLabel.textContent = sl.pct;
+            }
+            if (segLabel.textContent) seg.appendChild(segLabel);
             spec.appendChild(seg);
           }
           panel.appendChild(spec);

@@ -2497,3 +2497,189 @@ test('第三轮第 4 项：个人用量主页 Google 彩色头像圆环区分付
     globalThis.AGPlanPageRedesign = prevRedesign;
   }
 });
+
+test('分账号/分来源模型账本严格隔离（Ultra号绝不混入别号3.8 Flash）、子栏去黑底统一与Ultra 20x底层识别加固', () => {
+  const vm = require('node:vm');
+  const core = require('./meter-core');
+  const accountsMod = require('./meter-accounts');
+  const { doc, win } = createMockDom();
+  const origCreate = doc.createElement.bind(doc);
+  const patchEl = (el) => {
+    const origAppend = el.appendChild.bind(el);
+    el.appendChild = (n) => {
+      if (n && n._isFrag) {
+        const moved = n.children.slice();
+        n.children = [];
+        for (const ch of moved) origAppend(ch);
+        return n;
+      }
+      return origAppend(n);
+    };
+    el.replaceChildren = (...nodes) => {
+      el.children = [];
+      for (const n of nodes) {
+        if (n && n._isFrag) {
+          const moved = n.children.slice();
+          n.children = [];
+          for (const ch of moved) origAppend(ch);
+        } else if (n) origAppend(n);
+      }
+    };
+    el.getRootNode = () => doc;
+    el.getBoundingClientRect = () => ({ width: 720, height: 120, top: 0, left: 0, right: 720, bottom: 120 });
+    return el;
+  };
+  doc.createElement = (tag) => patchEl(origCreate(tag));
+  doc.createElementNS = (_ns, tag) => patchEl(origCreate(tag));
+  doc.createTextNode = (txt) => ({ nodeType: 3, textContent: String(txt || ''), children: [] });
+  doc.createDocumentFragment = () => {
+    const frag = patchEl(origCreate('fragment'));
+    frag._isFrag = true;
+    return frag;
+  };
+  const hmFull = fs.readFileSync(path.join(__dirname, 'src/renderer/heatmap.js'), 'utf8');
+  const hmStart = hmFull.indexOf('const OM_PROFILE_HM_STYLE_ID');
+  const hmSrc = hmFull.slice(hmStart);
+  const lsStore = new Map();
+  const sb = {
+    window: win,
+    document: doc,
+    globalThis: { __AGContextMeterCore: core },
+    console, Math, Date, Map, Set, Number, String, Array, Object, Boolean, RegExp, JSON,
+    parseInt, parseFloat, isFinite, isNaN,
+    localStorage: {
+      getItem: (k) => (lsStore.has(k) ? lsStore.get(k) : null),
+      setItem: (k, v) => lsStore.set(k, String(v)),
+      removeItem: (k) => lsStore.delete(k)
+    }
+  };
+  vm.createContext(sb);
+  vm.runInContext(hmSrc, sb);
+  const renderFn = win.renderProfileHeatmapInto;
+
+  // 1) 构造多账号账本：acct_ultra 仅使用 gemini-4-neon，acct_pro 使用 gemini-3.8-flash
+  const tokenData = {
+    todayStr: '2026-12-07',
+    firstUseDate: '2026-12-01',
+    dailyMapBySource: {
+      all: { '2026-12-05': { total: 500000000, input: 50000000, cache: 430000000, output: 20000000, costUSD: 50 } },
+      desktop: { '2026-12-05': { total: 400000000, input: 40000000, cache: 345000000, output: 15000000, costUSD: 40 } },
+      cli: { '2026-12-05': { total: 100000000, input: 10000000, cache: 85000000, output: 5000000, costUSD: 10 } }
+    },
+    dailyModelMapBySource: {
+      all: {
+        '2026-12-05': {
+          'gemini-4-neon-high': { total: 300000000, input: 30000000, cache: 260000000, output: 10000000 },
+          'gemini-3.8-flash-high': { total: 200000000, input: 20000000, cache: 170000000, output: 10000000 }
+        }
+      },
+      desktop: {
+        '2026-12-05': {
+          'gemini-4-neon-high': { total: 300000000, input: 30000000, cache: 260000000, output: 10000000 },
+          'gemini-3.8-flash-high': { total: 100000000, input: 10000000, cache: 85000000, output: 5000000 }
+        }
+      },
+      cli: {
+        '2026-12-05': {
+          'gemini-3.8-flash-high': { total: 100000000, input: 10000000, cache: 85000000, output: 5000000 }
+        }
+      }
+    },
+    usageByAccount: {
+      acct_ultra: {
+        dailyMapBySource: {
+          all: { '2026-12-05': { total: 300000000, input: 30000000, cache: 260000000, output: 10000000, costUSD: 35 } },
+          desktop: { '2026-12-05': { total: 300000000, input: 30000000, cache: 260000000, output: 10000000, costUSD: 35 } },
+          cli: {}
+        },
+        dailyModelMapBySource: {
+          all: { '2026-12-05': { 'gemini-4-neon-high': { total: 300000000, input: 30000000, cache: 260000000, output: 10000000 } } },
+          desktop: { '2026-12-05': { 'gemini-4-neon-high': { total: 300000000, input: 30000000, cache: 260000000, output: 10000000 } } },
+          cli: {}
+        }
+      },
+      acct_pro: {
+        dailyMapBySource: {
+          all: { '2026-12-05': { total: 200000000, input: 20000000, cache: 170000000, output: 10000000, costUSD: 15 } },
+          desktop: { '2026-12-05': { total: 100000000, input: 10000000, cache: 85000000, output: 5000000, costUSD: 5 } },
+          cli: { '2026-12-05': { total: 100000000, input: 10000000, cache: 85000000, output: 5000000, costUSD: 10 } }
+        },
+        dailyModelMapBySource: {
+          all: { '2026-12-05': { 'gemini-3.8-flash-high': { total: 200000000, input: 20000000, cache: 170000000, output: 10000000 } } },
+          desktop: { '2026-12-05': { 'gemini-3.8-flash-high': { total: 100000000, input: 10000000, cache: 85000000, output: 5000000 } } },
+          cli: { '2026-12-05': { 'gemini-3.8-flash-high': { total: 100000000, input: 10000000, cache: 85000000, output: 5000000 } } }
+        }
+      }
+    },
+    crossSessionInsights: {
+      dailyByAccount: {
+        acct_ultra: { '2026-12-05': { total: 300000000, input: 30000000, cache: 260000000, output: 10000000, costUSD: 35 } },
+        acct_pro: { '2026-12-05': { total: 200000000, input: 20000000, cache: 170000000, output: 10000000, costUSD: 15 } }
+      }
+    }
+  };
+  const accountState = {
+    activeAccount: { accountScopeKey: 'acct_ultra', email: 'ultra@example.com', isActive: true },
+    accounts: [
+      { accountScopeKey: 'acct_ultra', email: 'ultra@example.com', isActive: true },
+      { accountScopeKey: 'acct_pro', email: 'pro@example.com', isActive: false }
+    ]
+  };
+
+  const ultraLedger = insightsMod.resolveUnifiedLedgerSnapshot({ tokenData, accountState }, { accountScope: 'acct_ultra', source: 'all', todayStr: '2026-12-07' });
+  assert.deepEqual(Object.keys(ultraLedger.dailyModelMap['2026-12-05'] || {}), ['gemini-4-neon-high'], 'Ultra 账号模型账本绝不得串入其他账号的 3.8 Flash');
+
+  const ultraCliLedger = insightsMod.resolveUnifiedLedgerSnapshot({ tokenData, accountState }, { accountScope: 'acct_ultra', source: 'cli', todayStr: '2026-12-07' });
+  assert.deepEqual(ultraCliLedger.dailyModelMap, {}, 'Ultra 账号 CLI 来源无数据时必须为空对象，不得回退全局模型账本');
+
+  const allCliLedger = insightsMod.resolveUnifiedLedgerSnapshot({ tokenData, accountState }, { accountScope: 'all', source: 'cli', todayStr: '2026-12-07' });
+  assert.deepEqual(Object.keys(allCliLedger.dailyModelMap['2026-12-05'] || {}), ['gemini-3.8-flash-high'], '全部账号切 CLI 来源时模型账本应严格同步为 CLI 模型');
+
+  // 验证累计总量 -> 分类占比与趋势（cum_3）在 Ultra 账号下完全不出现 3.8 Flash
+  const mount = doc.createElement('div');
+  doc.body.appendChild(mount);
+  const hmCtrl = renderFn(mount, {
+    dailyMap: ultraLedger.allDailyMap,
+    dailyInsights: ultraLedger.allDailyMap,
+    dailyModelMap: ultraLedger.dailyModelMap,
+    firstUseDate: '2026-12-01',
+    todayStr: '2026-12-07'
+  }, { lang: 'zh-CN', theme: 'dark', range: 'all', subviews: { all: 'cum_3' }, firstUseDate: '2026-12-01', todayStr: '2026-12-07' });
+  assert.ok(mount.textContent.includes('gemini-4-neon-high'), 'Ultra 账号分类占比应显示 gemini-4-neon-high');
+  assert.equal(mount.textContent.includes('3.8-flash'), false, 'Ultra 账号分类占比绝不得串显其他账号的 3.8 Flash');
+
+  // 2) 子样式栏 UI 统一：采用通透胶囊组 .om-v-subbar-pills 且不再硬编码死黑底 #121215 / #141417
+  assert.ok(mount.querySelector('.om-v-subbar-pills'), '子样式栏必须使用对齐「每月」的通透胶囊容器 .om-v-subbar-pills');
+  assert.equal(hmSrc.includes('--om-v-subbar-bg: #121215'), false, '不得再给子样式栏铺死黑条 #121215');
+  assert.equal(hmSrc.includes('--om-v-panel-bg: #141417'), false, '不得再给子视图面板铺死黑底 #141417');
+  hmCtrl.destroy();
+
+  // 3) Ultra 20x 底层识别：description / 20倍 / 月度积分量级 / normalizeSubscriptionTierInfo
+  const parsedDesc = core.parseUserPlanStatus({
+    userStatus: {
+      email: 'u@example.com',
+      userTier: { id: 'g1-ultra-tier', name: 'Google AI Ultra', description: 'Google AI Ultra 20倍额度计划' }
+    }
+  });
+  assert.equal(parsedDesc.tierSpecKey, 'ultra_20x');
+  assert.equal(parsedDesc.multiplier, 20);
+
+  const parsedCredits = core.parseUserPlanStatus({
+    userStatus: {
+      email: 'u@example.com',
+      userTier: { id: 'g1-ultra-tier', name: 'Google AI Ultra' },
+      planStatus: { planInfo: { monthlyPromptCredits: 1000000, monthlyFlowCredits: 3000000 } }
+    }
+  });
+  assert.equal(parsedCredits.tierSpecKey, 'ultra_20x');
+  assert.equal(parsedCredits.multiplier, 20);
+
+  assert.deepEqual(
+    accountsMod.normalizeSubscriptionTierInfo('Google AI Ultra 20x'),
+    { tierCode: 'ULTRA', tierName: 'Google AI Ultra 20x', rawTier: 'Google AI Ultra 20x' }
+  );
+  assert.deepEqual(
+    accountsMod.normalizeSubscriptionTierInfo('ultra_20x'),
+    { tierCode: 'ULTRA', tierName: 'Google AI Ultra 20x', rawTier: 'ultra_20x' }
+  );
+});

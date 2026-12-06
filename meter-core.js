@@ -5361,13 +5361,36 @@
     if (/ultra/i.test(rawTierName) || /ultra/i.test(userTier.id || '') || /pro_ultimate|teams_tier_ultra/i.test(rawTeamsTier)) {
       tierKey = 'ultra';
       let detectedMultiplierStr = null;
-      const combinedMeta = `${rawTierName} ${userTier.id || ''} ${rawTeamsTier}`;
-      const multStrMatch = combinedMeta.match(/(?:ultra)?[_\-\s]*(\d+x)\b/i);
+      const combinedMeta = [
+        rawTierName,
+        userTier.id || '',
+        userTier.description || '',
+        planInfo.planName || '',
+        planInfo.tierName || '',
+        planInfo.upgradeSubscriptionUri || '',
+        rawTeamsTier
+      ].filter(Boolean).join(' ');
+      const multStrMatch = combinedMeta.match(/(?:ultra)?[_\-\s]*(\d+)\s*(?:[x×](?:[^a-z0-9]|$)|倍)/i)
+        || combinedMeta.match(/\bultra[_\-\s]*(20|5)(?:[^0-9]|$)/i);
       if (multStrMatch) {
-        detectedMultiplierStr = multStrMatch[1].toLowerCase();
-        if (!multiplier) multiplier = parseInt(detectedMultiplierStr, 10);
+        const parsedM = parseInt(multStrMatch[1], 10);
+        if (Number.isFinite(parsedM) && parsedM > 0) {
+          detectedMultiplierStr = `${parsedM}x`;
+          if (!multiplier) multiplier = parsedM;
+        }
       } else if (multiplier) {
         detectedMultiplierStr = `${multiplier}x`;
+      } else {
+        // 若服务端未直接下发 multiplier 字段，尝试结合月度 Prompt/Flow 积分额度量级精确推断 20x / 5x
+        const mp = Number(planInfo.monthlyPromptCredits);
+        const mf = Number(planInfo.monthlyFlowCredits);
+        if ((Number.isFinite(mp) && mp >= 500000) || (Number.isFinite(mf) && mf >= 2000000)) {
+          multiplier = 20;
+          detectedMultiplierStr = '20x';
+        } else if ((Number.isFinite(mp) && mp >= 200000) || (Number.isFinite(mf) && mf >= 500000)) {
+          multiplier = 5;
+          detectedMultiplierStr = '5x';
+        }
       }
 
       const subTierMatch = rawTierName.match(/ultra\s*([0-9a-zA-Z\-_]+)/i);

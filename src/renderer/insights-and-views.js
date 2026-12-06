@@ -4262,13 +4262,63 @@
       : ((rawCsi && rawCsi.dailyInsights && typeof rawCsi.dailyInsights === 'object') ? rawCsi.dailyInsights : {});
 
     // 合并 dailyMap 与 crossSessionInsights.dailyInsights（优先保留逐日精确 costUSD，保持与主账本 0 误差同口径）
-    // 账号过滤：账号不是 all 时日统计必须改用采集端按账号归属的完整日聚合（含 unattributed），
-    // 否则总量、热力图、费用都不随账号变化（分账号失灵）。来源过滤同时生效时取分来源聚合。
+    // 账号过滤：账号不是 all 时日统计与模型账本必须同步切换至采集端按账号归属的聚合（含 unattributed），
+    // 绝不回退读全账号全局 dailyModelMap，防止切换 Ultra 账号时串出其他账号的 3.8 Flash 等历史模型。
     const acctAggAll = (rawCsi && rawCsi.dailyByAccount && typeof rawCsi.dailyByAccount === 'object') ? rawCsi.dailyByAccount : null;
     const acctAggBySource = (rawCsi && rawCsi.dailyByAccountBySource && typeof rawCsi.dailyByAccountBySource === 'object') ? rawCsi.dailyByAccountBySource : null;
+    const usageByAccountMap = nonEmptyObj(rawPayload.usageByAccount)
+      || nonEmptyObj(closureTokenData.usageByAccount)
+      || nonEmptyObj(rawCsi.usageByAccount)
+      || null;
+    const resolveScopedAccountEntry = (mapObj) => {
+      if (!mapObj || typeof mapObj !== 'object' || accountScope === 'all') return null;
+      if (Object.prototype.hasOwnProperty.call(mapObj, accountScope)) return mapObj[accountScope];
+      const normScope = accountScope.trim().toLowerCase();
+      for (const ac of (Array.isArray(accountInfo.accounts) ? accountInfo.accounts : [])) {
+        if (!ac || typeof ac !== 'object') continue;
+        const emailLow = String(ac.email || '').trim().toLowerCase();
+        const sk = String(ac.accountScopeKey || ac.accountId || '').trim();
+        if ((emailLow && emailLow === normScope) || (sk && sk.toLowerCase() === normScope)) {
+          if (sk && Object.prototype.hasOwnProperty.call(mapObj, sk)) return mapObj[sk];
+          if (emailLow && Object.prototype.hasOwnProperty.call(mapObj, emailLow)) return mapObj[emailLow];
+        }
+      }
+      return null;
+    };
+    const scopedUsageEntry = resolveScopedAccountEntry(usageByAccountMap);
     const accountAggSource = (sourceFilter !== 'all' && acctAggBySource && acctAggBySource[sourceFilter]) ? acctAggBySource[sourceFilter] : acctAggAll;
-    const accountScopedDaily = (accountScope !== 'all' && accountAggSource) ? (accountAggSource[accountScope] || {}) : null;
-    const accountScopeKeys = acctAggAll ? Object.keys(acctAggAll) : [];
+    const accountScopedDailyFromCsi = (accountScope !== 'all' && accountAggSource)
+      ? (resolveScopedAccountEntry(accountAggSource) || {})
+      : null;
+    const accountScopedDailyFromUsage = (accountScope !== 'all' && scopedUsageEntry?.dailyMapBySource)
+      ? ((sourceFilter !== 'all' ? scopedUsageEntry.dailyMapBySource[sourceFilter] : scopedUsageEntry.dailyMapBySource.all) || {})
+      : null;
+    const accountScopedDaily = accountScopedDailyFromCsi || accountScopedDailyFromUsage;
+    const accountScopeKeys = Array.from(new Set([
+      ...(acctAggAll ? Object.keys(acctAggAll) : []),
+      ...(usageByAccountMap ? Object.keys(usageByAccountMap) : [])
+    ]));
+    const globalModelBySource = nonEmptyObj(rawPayload.dailyModelMapBySource)
+      || nonEmptyObj(closureTokenData.dailyModelMapBySource)
+      || null;
+    const effectiveDailyModelMap = (() => {
+      if (accountScope !== 'all') {
+        if (scopedUsageEntry && scopedUsageEntry.dailyModelMapBySource && typeof scopedUsageEntry.dailyModelMapBySource === 'object') {
+          if (sourceFilter !== 'all') return scopedUsageEntry.dailyModelMapBySource[sourceFilter] || {};
+          return scopedUsageEntry.dailyModelMapBySource.all || {};
+        }
+        // 已启用分账号视图但该账号无模型记录时，严格隔离不回退全局模型账本，杜绝跨账号串显
+        if (accountScopedDaily || usageByAccountMap) return {};
+      }
+      if (sourceFilter !== 'all' && globalModelBySource && globalModelBySource[sourceFilter] && typeof globalModelBySource[sourceFilter] === 'object') {
+        return globalModelBySource[sourceFilter];
+      }
+      return nonEmptyObj(rawPayload.dailyModelMapBySource?.all)
+        || nonEmptyObj(rawPayload.dailyModelMap)
+        || nonEmptyObj(closureTokenData.dailyModelMapBySource?.all)
+        || nonEmptyObj(closureTokenData.dailyModelMap)
+        || {};
+    })();
     const effectiveBaseDaily = accountScopedDaily || baseDailyMap;
     const effectiveInsightDaily = accountScopedDaily || rawDailyInsights;
     const mergedDaily = {};
@@ -4687,7 +4737,7 @@
       firstUseDate: rawPayload.firstUseDate || closureTokenData.firstUseDate || rawSum.firstUseDate || null,
       allDailyMap: mergedDaily,
       filteredDailyMap: filteredDaily,
-      dailyModelMap: closureTokenData.dailyModelMap || rawPayload.dailyModelMap || rawPayload.dailyModelMapBySource?.all || {},
+      dailyModelMap: effectiveDailyModelMap,
       modelMetaByKey: closureTokenData.modelMetaByKey || rawPayload.modelMetaByKey || {},
       costEstimate: costEst,
       referenceCost: refCost,

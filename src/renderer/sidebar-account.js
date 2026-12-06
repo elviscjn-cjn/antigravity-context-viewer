@@ -1017,12 +1017,13 @@ function createSidebarAccountController(deps = {}) {
 }
 ${sharedTierBadgeCss}
 .sa-plan.ag-plan-tier-badge {
-  font-size: 9px;
+  font-size: 9.5px;
   font-weight: 800;
-  letter-spacing: 0.03em;
-  padding: 1.5px 6px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  padding: 1.5px 6.5px;
   line-height: 1.25;
-  max-width: 82px;
+  max-width: 112px;
   background: var(--t-badge-bg);
   color: var(--t-badge-fg);
   border: 1px solid var(--t-badge-bd, transparent);
