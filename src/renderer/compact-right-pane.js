@@ -49,6 +49,8 @@
       mcpTools: '#00A888',
       tools: '#00A888',
       system: '#D28E05',
+      mcpInstructions: '#95959D',
+      memoryFiles: '#ACACB4',
       injection: '#95959D',
       skills: '#ACACB4',
       other: '#82828B',
@@ -68,6 +70,8 @@
       mcpTools: '#008A70',
       tools: '#008A70',
       system: '#B57700',
+      mcpInstructions: '#6B7280',
+      memoryFiles: '#828A97',
       injection: '#6B7280',
       skills: '#828A97',
       other: '#71717A',
@@ -105,13 +109,22 @@
       catTools: '工具定义',
       catSystemTools: '系统工具',
       catMcpTools: 'MCP 工具',
+      catMcpInstructions: 'MCP 服务器指令',
+      catMemoryFiles: '记忆文件',
       catSystem: '系统提示词',
       catInjection: '注入内容',
-      catSkills: '技能注入',
+      catSkills: 'Skills',
       catOther: '其他',
       catUnaccounted: '未归因',
       deferredTitle: '延迟加载（未计入已占用）',
+      deferredMcpLabel: 'MCP 工具（延迟加载）',
       deferredSuffix: '未计入已占用',
+      invMcpTools: 'MCP 工具',
+      invMemoryFiles: '记忆文件',
+      invDeferredMcp: 'MCP 工具（延迟加载）',
+      invShowAll: '展开其余 {n} 项',
+      pluginsMenuLabel: 'Context Meter 完整面板',
+      pluginsMenuActive: '已打开',
       distanceToCompaction: '距离自动压缩',
       availableSpace: '可用空间',
       compactionLineHost: '压缩线 {val} · 宿主阈值',
@@ -219,13 +232,22 @@
       catTools: '工具定義',
       catSystemTools: '系統工具',
       catMcpTools: 'MCP 工具',
+      catMcpInstructions: 'MCP 伺服器指令',
+      catMemoryFiles: '記憶檔案',
       catSystem: '系統提示詞',
       catInjection: '注入內容',
-      catSkills: '技能注入',
+      catSkills: 'Skills',
       catOther: '其他',
       catUnaccounted: '未歸因',
       deferredTitle: '延遲載入（未計入已佔用）',
+      deferredMcpLabel: 'MCP 工具（延遲載入）',
       deferredSuffix: '未計入已佔用',
+      invMcpTools: 'MCP 工具',
+      invMemoryFiles: '記憶檔案',
+      invDeferredMcp: 'MCP 工具（延遲載入）',
+      invShowAll: '展開其餘 {n} 項',
+      pluginsMenuLabel: 'Context Meter 完整面板',
+      pluginsMenuActive: '已開啟',
       distanceToCompaction: '距離自動壓縮',
       availableSpace: '可用空間',
       compactionLineHost: '壓縮線 {val} · 宿主閾值',
@@ -333,13 +355,22 @@
       catTools: 'Tool definitions',
       catSystemTools: 'System tools',
       catMcpTools: 'MCP tools',
+      catMcpInstructions: 'MCP instructions',
+      catMemoryFiles: 'Memory files',
       catSystem: 'System prompt',
       catInjection: 'Injected context',
       catSkills: 'Skills',
       catOther: 'Other',
       catUnaccounted: 'Unattributed',
       deferredTitle: 'Deferred (not counted in used)',
+      deferredMcpLabel: 'MCP tools (deferred)',
       deferredSuffix: 'not counted',
+      invMcpTools: 'MCP tools',
+      invMemoryFiles: 'Memory files',
+      invDeferredMcp: 'MCP tools (deferred)',
+      invShowAll: 'Show {n} more',
+      pluginsMenuLabel: 'Context Meter Full Panel',
+      pluginsMenuActive: 'Open',
       distanceToCompaction: 'Until auto-compact',
       availableSpace: 'Available space',
       compactionLineHost: 'Compact at {val} · Host threshold',
@@ -1083,17 +1114,22 @@
 
     // 2. 提取明细来源（优先官方 dbContext 分段；否则复用 context-inspector / breakdown 七类）
     const deferredItems = [];
+    const envInv = input.envInventory && typeof input.envInventory === 'object' ? input.envInventory : null;
+    const loadedMcpNames = new Set();
+    const loadedMcpList = [];
     const buckets = {
-      user: { tokens: 0, count: 0, hasData: false, source: 'estimated' },
-      assistant: { tokens: 0, count: 0, hasData: false, source: 'estimated' },
-      toolResults: { tokens: 0, count: 0, hasData: false, source: 'estimated' },
-      systemTools: { tokens: 0, count: 0, hasData: false, source: 'estimated' },
-      mcpTools: { tokens: 0, count: 0, hasData: false, source: 'estimated' },
-      toolsCombined: { tokens: 0, count: 0, hasData: false, source: 'estimated' },
-      system: { tokens: 0, count: 0, hasData: false, source: 'estimated' },
-      injection: { tokens: 0, count: 0, hasData: false, source: 'estimated' },
-      skills: { tokens: 0, count: 0, hasData: false, source: 'estimated' },
-      other: { tokens: 0, count: 0, hasData: false, source: 'estimated' }
+      user: { tokens: 0, count: 0, hasData: false, source: 'estimated', children: [] },
+      assistant: { tokens: 0, count: 0, hasData: false, source: 'estimated', children: [] },
+      toolResults: { tokens: 0, count: 0, hasData: false, source: 'estimated', children: [] },
+      systemTools: { tokens: 0, count: 0, hasData: false, source: 'estimated', children: [] },
+      mcpTools: { tokens: 0, count: 0, hasData: false, source: 'estimated', children: [] },
+      mcpInstructions: { tokens: 0, count: 0, hasData: false, source: 'estimated', children: [] },
+      memoryFiles: { tokens: 0, count: 0, hasData: false, source: 'estimated', children: [] },
+      toolsCombined: { tokens: 0, count: 0, hasData: false, source: 'estimated', children: [] },
+      system: { tokens: 0, count: 0, hasData: false, source: 'estimated', children: [] },
+      injection: { tokens: 0, count: 0, hasData: false, source: 'estimated', children: [] },
+      skills: { tokens: 0, count: 0, hasData: false, source: 'estimated', children: [] },
+      other: { tokens: 0, count: 0, hasData: false, source: 'estimated', children: [] }
     };
 
     let hasReliableToolSourceSplit = false;
@@ -1104,6 +1140,12 @@
       breakdownSourceKind = 'host_db';
       let sawMcpGroup = false;
       let sawSysToolsGroup = false;
+      const hasToolsMcpChildren = dbGroups.some((g) => {
+        const l = String(g?.label || '').trim().toLowerCase();
+        return (l === 'tools' || l === 'system tools')
+          && Array.isArray(g?.children)
+          && g.children.some((c) => /^mcp_/i.test(String(c?.label || '').trim()));
+      });
       for (const grp of dbGroups) {
         if (!grp) continue;
         const lbl = String(grp.label || '').trim();
@@ -1148,32 +1190,174 @@
             buckets.assistant.source = 'host_db';
           }
         } else if (low === 'mcp tools') {
-          sawMcpGroup = true;
-          buckets.mcpTools.tokens += tok;
-          buckets.mcpTools.count += (children.length || (tok > 0 ? 1 : 0));
-          buckets.mcpTools.hasData = true;
-          buckets.mcpTools.source = 'host_db';
+          // 官方 dbContext 中 "Mcp Tools" 子项若仅为 mcp_servers 清单且 Tools.children 已有 mcp_* 精确定义，
+          // 则将本项精确归入「MCP 服务器指令」，避免与 MCP 工具定义混为一谈或重复计数
+          const onlyServerRoster = children.length > 0
+            && children.every((c) => /^mcp_servers$/i.test(String(c?.label || '').trim()));
+          if (onlyServerRoster && hasToolsMcpChildren) {
+            buckets.mcpInstructions.tokens += tok;
+            buckets.mcpInstructions.count += (envInv?.mcpInstructions?.length || children.length || 1);
+            buckets.mcpInstructions.hasData = true;
+            buckets.mcpInstructions.source = 'host_db';
+            if (Array.isArray(envInv?.mcpInstructions) && envInv.mcpInstructions.length > 0) {
+              for (const ins of envInv.mcpInstructions) {
+                buckets.mcpInstructions.children.push({
+                  key: `mcp_ins:${ins.server}`,
+                  label: ins.name || ins.server,
+                  color: pal.mcpInstructions,
+                  tokens: Math.round(toFiniteNonNeg(ins.estimatedTokens) ?? 0),
+                  count: 0,
+                  source: 'estimated'
+                });
+              }
+            }
+          } else {
+            sawMcpGroup = true;
+            buckets.mcpTools.tokens += tok;
+            buckets.mcpTools.count += (children.length || (tok > 0 ? 1 : 0));
+            buckets.mcpTools.hasData = true;
+            buckets.mcpTools.source = 'host_db';
+            for (const ch of children) {
+              const cn = String(ch?.label || '').trim();
+              const ct = Math.round(toFiniteNonNeg(ch?.tokens) ?? 0);
+              if (cn) {
+                loadedMcpNames.add(cn.toLowerCase());
+                loadedMcpList.push({ name: cn, tokens: ct });
+                buckets.mcpTools.children.push({
+                  key: `mcp:${cn}`,
+                  label: cn,
+                  color: pal.mcpTools,
+                  tokens: ct,
+                  count: 0,
+                  source: 'host_db'
+                });
+              }
+            }
+          }
         } else if (low === 'tools' || low === 'system tools') {
           sawSysToolsGroup = true;
-          buckets.systemTools.tokens += tok;
-          buckets.systemTools.count += (children.length || (tok > 0 ? 1 : 0));
-          buckets.systemTools.hasData = true;
-          buckets.systemTools.source = 'host_db';
+          if (hasToolsMcpChildren && children.length > 0) {
+            let sysSum = 0;
+            let mcpSum = 0;
+            for (const ch of children) {
+              const cn = String(ch?.label || '').trim();
+              const ct = Math.round(toFiniteNonNeg(ch?.tokens) ?? 0);
+              if (/^mcp_/i.test(cn)) {
+                sawMcpGroup = true;
+                mcpSum += ct;
+                buckets.mcpTools.tokens += ct;
+                buckets.mcpTools.count += 1;
+                buckets.mcpTools.hasData = true;
+                buckets.mcpTools.source = 'host_db';
+                loadedMcpNames.add(cn.toLowerCase());
+                loadedMcpList.push({ name: cn, tokens: ct });
+                buckets.mcpTools.children.push({
+                  key: `mcp:${cn}`,
+                  label: cn,
+                  color: pal.mcpTools,
+                  tokens: ct,
+                  count: 0,
+                  source: 'host_db'
+                });
+              } else {
+                sysSum += ct;
+                buckets.systemTools.tokens += ct;
+                buckets.systemTools.count += 1;
+                buckets.systemTools.hasData = true;
+                buckets.systemTools.source = 'host_db';
+                if (cn) {
+                  buckets.systemTools.children.push({
+                    key: `systool:${cn}`,
+                    label: cn,
+                    color: pal.systemTools,
+                    tokens: ct,
+                    count: 0,
+                    source: 'host_db'
+                  });
+                }
+              }
+            }
+            const residual = Math.max(0, tok - sysSum - mcpSum);
+            if (residual > 0) {
+              buckets.systemTools.tokens += residual;
+              buckets.systemTools.hasData = true;
+              buckets.systemTools.source = 'host_db';
+            }
+          } else {
+            buckets.systemTools.tokens += tok;
+            buckets.systemTools.count += (children.length || (tok > 0 ? 1 : 0));
+            buckets.systemTools.hasData = true;
+            buckets.systemTools.source = 'host_db';
+            for (const ch of children) {
+              const cn = String(ch?.label || '').trim();
+              const ct = Math.round(toFiniteNonNeg(ch?.tokens) ?? 0);
+              if (cn) {
+                buckets.systemTools.children.push({
+                  key: `systool:${cn}`,
+                  label: cn,
+                  color: pal.systemTools,
+                  tokens: ct,
+                  count: 0,
+                  source: 'host_db'
+                });
+              }
+            }
+          }
         } else if (low === 'system prompt') {
           buckets.system.tokens += tok;
           buckets.system.count += (children.length || (tok > 0 ? 1 : 0));
           buckets.system.hasData = true;
           buckets.system.source = 'host_db';
+          for (const ch of children) {
+            const cn = String(ch?.label || '').trim();
+            const ct = Math.round(toFiniteNonNeg(ch?.tokens) ?? 0);
+            if (cn) {
+              buckets.system.children.push({
+                key: `sys:${cn}`,
+                label: cn,
+                color: pal.system,
+                tokens: ct,
+                count: 0,
+                source: 'host_db'
+              });
+            }
+          }
         } else if (low === 'skills') {
           buckets.skills.tokens += tok;
-          buckets.skills.count += (children.length || (tok > 0 ? 1 : 0));
+          buckets.skills.count += (envInv?.skillsCount || children.length || (tok > 0 ? 1 : 0));
           buckets.skills.hasData = true;
           buckets.skills.source = 'host_db';
-        } else if (low === 'rules' || low === 'plugins' || low === 'subagents') {
+        } else if (low === 'rules') {
+          // 官方 dbContext 中 "Rules" (user_rules) 即用户的记忆与规则文件
+          buckets.memoryFiles.tokens += tok;
+          buckets.memoryFiles.count += (envInv?.memoryFiles?.length || children.length || (tok > 0 ? 1 : 0));
+          buckets.memoryFiles.hasData = true;
+          buckets.memoryFiles.source = 'host_db';
+          if (Array.isArray(envInv?.memoryFiles) && envInv.memoryFiles.length > 0) {
+            for (const mf of envInv.memoryFiles) {
+              buckets.memoryFiles.children.push({
+                key: `mem:${mf.name}`,
+                label: mf.name,
+                color: pal.memoryFiles,
+                tokens: Math.round(toFiniteNonNeg(mf.estimatedTokens) ?? 0),
+                count: 0,
+                source: 'estimated'
+              });
+            }
+          }
+        } else if (low === 'plugins' || low === 'subagents') {
           buckets.injection.tokens += tok;
           buckets.injection.count += (children.length || (tok > 0 ? 1 : 0));
           buckets.injection.hasData = true;
           buckets.injection.source = 'host_db';
+          buckets.injection.children.push({
+            key: `inj:${low}`,
+            label: lbl,
+            color: pal.injection,
+            tokens: Math.round(tok),
+            count: children.length,
+            source: 'host_db'
+          });
         } else {
           buckets.other.tokens += tok;
           buckets.other.count += (children.length || (tok > 0 ? 1 : 0));
@@ -1187,9 +1371,11 @@
         buckets.toolsCombined.count = buckets.systemTools.count;
         buckets.toolsCombined.hasData = buckets.systemTools.hasData;
         buckets.toolsCombined.source = 'host_db';
+        buckets.toolsCombined.children = buckets.systemTools.children;
         buckets.systemTools.tokens = 0;
         buckets.systemTools.count = 0;
         buckets.systemTools.hasData = false;
+        buckets.systemTools.children = [];
       }
     } else if (input.breakdown && Array.isArray(input.breakdown.items)) {
       breakdownSourceKind = input.breakdown.source === 'host_db' ? 'host_db' : 'estimated';
@@ -1255,6 +1441,76 @@
       }
     }
 
+    // 本机真实未加载 MCP 工具 -> 延迟加载项（不计入已占用）+ 底部 Claude 风格可折叠清单
+    const deferredMcpList = [];
+    if (Array.isArray(envInv?.mcpTools) && envInv.mcpTools.length > 0) {
+      for (const mt of envInv.mcpTools) {
+        const fn = String(mt?.fullName || '').toLowerCase();
+        const shortN = String(mt?.tool || '').toLowerCase();
+        if (fn && loadedMcpNames.has(fn)) continue;
+        if (shortN && loadedMcpNames.has(shortN)) continue;
+        deferredMcpList.push({
+          name: mt.tool || mt.fullName,
+          server: mt.server || '',
+          fullName: mt.fullName || mt.tool || '',
+          tokens: Math.round(toFiniteNonNeg(mt.estimatedTokens) ?? 0)
+        });
+      }
+      const alreadyHasDeferredMcp = deferredItems.some((d) => /mcp/i.test(String(d.key || d.label || '')));
+      if (!alreadyHasDeferredMcp && deferredMcpList.length > 0) {
+        const deferredTokSum = deferredMcpList.reduce((s, x) => s + (x.tokens || 0), 0);
+        if (deferredTokSum > 0) {
+          deferredItems.push({
+            key: 'deferred:mcp_tools',
+            label: copy.deferredMcpLabel,
+            tokens: deferredTokSum,
+            count: deferredMcpList.length,
+            source: 'deferred'
+          });
+        }
+      }
+    }
+
+    const inventoryLists = [];
+    if (loadedMcpList.length > 0) {
+      loadedMcpList.sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name));
+      inventoryLists.push({
+        key: 'mcp_tools',
+        label: copy.invMcpTools,
+        count: loadedMcpList.length,
+        items: loadedMcpList.map((x) => ({
+          name: x.name,
+          meta: '',
+          tokens: x.tokens
+        }))
+      });
+    }
+    if (Array.isArray(envInv?.memoryFiles) && envInv.memoryFiles.length > 0) {
+      inventoryLists.push({
+        key: 'memory_files',
+        label: copy.invMemoryFiles,
+        count: envInv.memoryFiles.length,
+        items: envInv.memoryFiles.map((x) => ({
+          name: x.name,
+          meta: x.scope && x.scope !== 'user' ? x.scope.replace(/^plugin:/, '') : '',
+          tokens: Math.round(toFiniteNonNeg(x.estimatedTokens) ?? 0)
+        }))
+      });
+    }
+    if (deferredMcpList.length > 0) {
+      deferredMcpList.sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name));
+      inventoryLists.push({
+        key: 'deferred_mcp',
+        label: copy.invDeferredMcp,
+        count: deferredMcpList.length,
+        items: deferredMcpList.map((x) => ({
+          name: x.name,
+          meta: x.server,
+          tokens: x.tokens
+        }))
+      });
+    }
+
     // 3. 组装严格互斥的展示项：
     //    - 用户 + 助手归并为「消息」（蓝色），下钻保留「助手消息」与「用户消息」区分
     //    - 工具结果独立（橙色）
@@ -1313,6 +1569,7 @@
 
     if (hasReliableToolSourceSplit) {
       if (buckets.systemTools.tokens > 0) {
+        const sysKids = (buckets.systemTools.children || []).slice().sort((a, b) => b.tokens - a.tokens).slice(0, 12);
         rawRows.push({
           key: 'systemTools',
           label: copy.catSystemTools,
@@ -1320,10 +1577,11 @@
           rawTokens: Math.round(buckets.systemTools.tokens),
           count: buckets.systemTools.count,
           source: buckets.systemTools.source,
-          children: []
+          children: sysKids
         });
       }
       if (buckets.mcpTools.tokens > 0) {
+        const mcpKids = (buckets.mcpTools.children || []).slice().sort((a, b) => b.tokens - a.tokens).slice(0, 12);
         rawRows.push({
           key: 'mcpTools',
           label: copy.catMcpTools,
@@ -1331,10 +1589,11 @@
           rawTokens: Math.round(buckets.mcpTools.tokens),
           count: buckets.mcpTools.count,
           source: buckets.mcpTools.source,
-          children: []
+          children: mcpKids
         });
       }
     } else if (buckets.toolsCombined.hasData && buckets.toolsCombined.tokens > 0) {
+      const combKids = (buckets.toolsCombined.children || []).slice().sort((a, b) => b.tokens - a.tokens).slice(0, 12);
       rawRows.push({
         key: 'tools',
         label: copy.catTools,
@@ -1342,11 +1601,12 @@
         rawTokens: Math.round(buckets.toolsCombined.tokens),
         count: buckets.toolsCombined.count,
         source: buckets.toolsCombined.source,
-        children: []
+        children: combKids
       });
     }
 
     if (buckets.system.hasData && buckets.system.tokens > 0) {
+      const sysPromptKids = (buckets.system.children || []).slice().sort((a, b) => b.tokens - a.tokens);
       rawRows.push({
         key: 'system',
         label: copy.catSystem,
@@ -1354,19 +1614,7 @@
         rawTokens: Math.round(buckets.system.tokens),
         count: buckets.system.count,
         source: buckets.system.source,
-        children: []
-      });
-    }
-
-    if (buckets.injection.hasData && buckets.injection.tokens > 0) {
-      rawRows.push({
-        key: 'injection',
-        label: copy.catInjection,
-        color: pal.injection,
-        rawTokens: Math.round(buckets.injection.tokens),
-        count: buckets.injection.count,
-        source: buckets.injection.source,
-        children: []
+        children: sysPromptKids
       });
     }
 
@@ -1379,6 +1627,42 @@
         count: buckets.skills.count,
         source: buckets.skills.source,
         children: []
+      });
+    }
+
+    if (buckets.mcpInstructions.hasData && buckets.mcpInstructions.tokens > 0) {
+      rawRows.push({
+        key: 'mcpInstructions',
+        label: copy.catMcpInstructions,
+        color: pal.mcpInstructions,
+        rawTokens: Math.round(buckets.mcpInstructions.tokens),
+        count: buckets.mcpInstructions.count,
+        source: buckets.mcpInstructions.source,
+        children: buckets.mcpInstructions.children || []
+      });
+    }
+
+    if (buckets.memoryFiles.hasData && buckets.memoryFiles.tokens > 0) {
+      rawRows.push({
+        key: 'memoryFiles',
+        label: copy.catMemoryFiles,
+        color: pal.memoryFiles,
+        rawTokens: Math.round(buckets.memoryFiles.tokens),
+        count: buckets.memoryFiles.count,
+        source: buckets.memoryFiles.source,
+        children: buckets.memoryFiles.children || []
+      });
+    }
+
+    if (buckets.injection.hasData && buckets.injection.tokens > 0) {
+      rawRows.push({
+        key: 'injection',
+        label: copy.catInjection,
+        color: pal.injection,
+        rawTokens: Math.round(buckets.injection.tokens),
+        count: buckets.injection.count,
+        source: buckets.injection.source,
+        children: buckets.injection.children || []
       });
     }
 
@@ -1487,6 +1771,7 @@
       hasReliableToolSourceSplit,
       rows,
       deferredItems,
+      inventoryLists,
       forecast,
       latestRequestMeta: latestRec ? {
         callId: latestRec.callId,
@@ -2073,6 +2358,277 @@
     }
     #${COMPACT_ROOT_ID} .ag-cp-name.is-expandable {
       text-decoration: none;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-name-text.is-dotted,
+    [data-ag-native-popover-compact="true"] .ag-cp-name-text.is-dotted {
+      border-bottom: 1px dotted rgba(255, 255, 255, 0.34);
+      padding-bottom: 1px;
+    }
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-name-text.is-dotted,
+    [data-ag-native-popover-compact="true"][data-theme="light"] .ag-cp-name-text.is-dotted {
+      border-bottom-color: rgba(24, 24, 27, 0.34);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-row:hover .ag-cp-name-text.is-dotted,
+    [data-ag-native-popover-compact="true"] .ag-cp-row:hover .ag-cp-name-text.is-dotted {
+      border-bottom-color: var(--ag-cp-text);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-inv-wrap {
+      margin-top: 2px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-inv-toggle {
+      appearance: none;
+      width: calc(100% + 12px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 0 -6px;
+      padding: 4px 6px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--ag-cp-muted);
+      font: inherit;
+      font-size: 12.5px;
+      cursor: pointer;
+      outline: none;
+      transition: background-color 110ms ease, color 110ms ease;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-inv-toggle:hover,
+    #${COMPACT_ROOT_ID} .ag-cp-inv-toggle:focus-visible {
+      background: var(--ag-cp-hover);
+      color: var(--ag-cp-text);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-inv-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-inv-count {
+      font-size: 12px;
+      color: var(--ag-cp-muted);
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-inv-list {
+      margin: 2px 0 6px 14px;
+      padding: 4px 8px;
+      border-left: 1px solid var(--ag-cp-line);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      max-height: 180px;
+      overflow-y: auto;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-inv-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--ag-cp-sub);
+      font-variant-numeric: tabular-nums;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-inv-item-name {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-inv-item-meta {
+      font-size: 10.5px;
+      color: var(--ag-cp-faint);
+      margin-left: 5px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-inv-item-tok {
+      color: var(--ag-cp-muted);
+      flex-shrink: 0;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-inv-more {
+      appearance: none;
+      align-self: flex-start;
+      margin-top: 2px;
+      padding: 2px 0;
+      border: none;
+      background: transparent;
+      color: var(--ag-cp-accent);
+      font: inherit;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    [data-ag-native-popover-compact="true"] {
+      --ag-cp-hover: rgba(255, 255, 255, 0.06);
+      --ag-cp-line: rgba(255, 255, 255, 0.09);
+      --ag-cp-track: #2b2b30;
+      --ag-cp-text: #efefef;
+      --ag-cp-sub: #c8c8ce;
+      --ag-cp-muted: #9b9ba3;
+      --ag-cp-faint: #72727b;
+      --ag-cp-accent: #338ced;
+      --ag-cp-ok: #2fbf71;
+      --ag-cp-warn: #e0a028;
+      --ag-cp-bad: #e5534b;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      width: 100%;
+      font-variant-numeric: tabular-nums;
+    }
+    [data-ag-native-popover-compact="true"][data-theme="light"] {
+      --ag-cp-hover: rgba(24, 24, 27, 0.055);
+      --ag-cp-line: rgba(24, 24, 27, 0.11);
+      --ag-cp-track: #e4e4e7;
+      --ag-cp-text: #18181b;
+      --ag-cp-sub: #3f3f46;
+      --ag-cp-muted: #63636e;
+      --ag-cp-faint: #7c7c88;
+      --ag-cp-accent: #2563eb;
+      --ag-cp-ok: #15803d;
+      --ag-cp-warn: #b45309;
+      --ag-cp-bad: #dc2626;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-usage {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-usage-pct {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ag-cp-text);
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-usage-ratio {
+      font-size: 12px;
+      color: var(--ag-cp-muted);
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-bar-wrap {
+      position: relative;
+      margin: 1px 0 2px;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-bar {
+      display: flex;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: var(--ag-cp-track);
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-seg {
+      display: block;
+      height: 100%;
+      min-width: 2px;
+      transition: opacity 110ms ease, filter 110ms ease;
+      cursor: pointer;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-seg + .ag-cp-seg {
+      margin-left: 1px;
+    }
+    [data-ag-native-popover-compact="true"][data-hl-key] .ag-cp-seg {
+      opacity: 0.22;
+      filter: saturate(0.5);
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-seg.is-hl {
+      opacity: 1 !important;
+      filter: brightness(1.22) saturate(1.15);
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-cline {
+      position: absolute;
+      top: -2px;
+      bottom: -2px;
+      width: 0;
+      border-left: 1.5px dashed var(--ag-cp-warn);
+      pointer-events: none;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-pop-scroll {
+      max-height: 280px;
+      overflow-y: auto;
+      padding-right: 3px;
+      scrollbar-width: thin;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-rows {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-row {
+      display: grid;
+      grid-template-columns: 9px minmax(0, 1fr) auto 42px;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 4px;
+      margin: 0 -4px;
+      border-radius: 5px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-row:hover,
+    [data-ag-native-popover-compact="true"] .ag-cp-row.is-hl {
+      background: var(--ag-cp-hover);
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-row.is-meta {
+      cursor: default;
+      color: var(--ag-cp-muted);
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-sw {
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-name {
+      color: var(--ag-cp-sub);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-num {
+      color: var(--ag-cp-muted);
+      text-align: right;
+      white-space: nowrap;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-pct {
+      color: var(--ag-cp-text);
+      text-align: right;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-sep {
+      height: 1px;
+      background: var(--ag-cp-line);
+      margin: 4px 0;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-detail {
+      margin: 2px 0 4px 14px;
+      padding: 4px 6px;
+      border-left: 1px solid var(--ag-cp-line);
+      font-size: 11px;
+      color: var(--ag-cp-muted);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-subrow {
+      display: grid;
+      grid-template-columns: 7px minmax(0, 1fr) auto 40px;
+      align-items: center;
+      gap: 6px;
+      color: var(--ag-cp-sub);
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-subrow-sw {
+      width: 6px;
+      height: 6px;
+      border-radius: 2px;
     }
     #${COMPACT_ROOT_ID} .ag-cp-num {
       color: var(--ag-cp-muted);
@@ -2897,6 +3453,8 @@
     let ctxLenDraft = null;
     let quotaCollapsed = false;
     const expandedKeys = new Set();
+    const expandedInvKeys = new Set();
+    const expandedInvFullKeys = new Set();
     let highlightedKey = null;
     let lastRenderSig = '';
     let lastContextModel = null;
@@ -3188,6 +3746,7 @@
     function buildRenderSig(ctxModel, qModel) {
       const rSig = (ctxModel?.rows || []).map(r => `${r.key}:${r.tokens}:${r.count}:${expandedKeys.has(r.key) ? 1 : 0}`).join('|');
       const dSig = (ctxModel?.deferredItems || []).map(d => `${d.key}:${d.tokens}`).join('|');
+      const invSig = (ctxModel?.inventoryLists || []).map(it => `${it.key}:${it.count}:${expandedInvKeys.has(it.key) ? 1 : 0}:${expandedInvFullKeys.has(it.key) ? 1 : 0}`).join('|');
       const qSig = (qModel?.windows || []).map(w => `${w.windowKey}:${w.pctText}:${w.tone}:${w.resetText}:${w.autoSwitchText}`).join('|');
       const ctl = ctxModel?.controls || null;
       const ctlSig = ctl ? [
@@ -3224,6 +3783,7 @@
         ctxModel?.forecast?.isNearWindowHardCap ? 1 : 0,
         rSig,
         dSig,
+        invSig,
         qModel?.accountDisplay,
         qModel?.statusText,
         qModel?.statusTone,
@@ -3646,10 +4206,17 @@
 
         const sw = mk('span', 'ag-cp-sw');
         sw.style.backgroundColor = row.color;
-        const nameCls = (row.children.length > 0 || row.count > 0 || row.source) ? 'ag-cp-name is-expandable' : 'ag-cp-name';
+        const hasDrill = Boolean(row.children.length > 0 || row.count > 0 || row.source);
+        const isDottedCat = Boolean(
+          row.key === 'mcpTools'
+          || row.key === 'skills'
+          || row.key === 'mcpInstructions'
+          || row.key === 'memoryFiles'
+          || row.children.length > 0
+        );
+        const nameCls = hasDrill ? 'ag-cp-name is-expandable' : 'ag-cp-name';
         const nameEl = mk('span', nameCls);
-        nameEl.appendChild(mk('span', '', row.label));
-        nameEl.appendChild(mk('span', 'ag-cp-row-caret', isExpanded ? '▾' : '▸'));
+        nameEl.appendChild(mk('span', isDottedCat ? 'ag-cp-name-text is-dotted' : 'ag-cp-name-text', row.label));
         const numEl = mk('span', 'ag-cp-num', formatTokensDisplay(row.tokens, lang));
         const pEl = mk('span', 'ag-cp-pct', formatPctDisplay(row.pctOfDenom, { lang, dashWhenMissing: true }));
 
@@ -3738,10 +4305,8 @@
       metaUl.appendChild(availLi);
       ctxBody.appendChild(metaUl);
 
-      // 8. 延迟加载（仅在有数据时单列，绝不计入已占用）
+      // 8. 延迟加载（仅在有数据时单列，绝不计入已占用，1:1 复刻 Claude 样式）
       if (ctxModel.deferredItems && ctxModel.deferredItems.length > 0) {
-        ctxBody.appendChild(mk('div', 'ag-cp-sep'));
-        ctxBody.appendChild(mk('div', 'ag-cp-deferred-hdr', copy.deferredTitle));
         const defUl = mk('ul', 'ag-cp-rows');
         for (const df of ctxModel.deferredItems) {
           const dLi = mk('li', 'ag-cp-row-wrap');
@@ -3757,6 +4322,59 @@
           defUl.appendChild(dLi);
         }
         ctxBody.appendChild(defUl);
+      }
+
+      // 8.2 1:1 复刻 Claude 底部可折叠清单行（> MCP 工具 N / > 记忆文件 N / > MCP 工具（延迟加载） N）
+      if (Array.isArray(ctxModel.inventoryLists) && ctxModel.inventoryLists.length > 0) {
+        ctxBody.appendChild(mk('div', 'ag-cp-sep'));
+        const invWrap = mk('div', 'ag-cp-inv-wrap');
+        for (const inv of ctxModel.inventoryLists) {
+          const isInvOpen = expandedInvKeys.has(inv.key);
+          const tBtn = mk('button', 'ag-cp-inv-toggle');
+          tBtn.type = 'button';
+          tBtn.setAttribute('data-testid', `ag-compact-inv-toggle-${inv.key}`);
+          tBtn.setAttribute('aria-expanded', isInvOpen ? 'true' : 'false');
+          const left = mk('span', 'ag-cp-inv-left');
+          left.appendChild(mk('span', 'ag-cp-caret', isInvOpen ? '▾' : '▸'));
+          left.appendChild(doc.createTextNode(inv.label));
+          tBtn.appendChild(left);
+          tBtn.appendChild(mk('span', 'ag-cp-inv-count', String(inv.count)));
+          tBtn.addEventListener('click', () => {
+            if (expandedInvKeys.has(inv.key)) expandedInvKeys.delete(inv.key);
+            else expandedInvKeys.add(inv.key);
+            render(lastContextModel, lastQuotaModel, { force: true });
+          });
+          invWrap.appendChild(tBtn);
+
+          if (isInvOpen && Array.isArray(inv.items) && inv.items.length > 0) {
+            const listEl = mk('div', 'ag-cp-inv-list');
+            listEl.setAttribute('data-testid', `ag-compact-inv-list-${inv.key}`);
+            const showAll = expandedInvFullKeys.has(inv.key);
+            const maxVisible = showAll ? inv.items.length : 12;
+            const visibleItems = inv.items.slice(0, maxVisible);
+            for (const item of visibleItems) {
+              const rowEl = mk('div', 'ag-cp-inv-item');
+              const nm = mk('span', 'ag-cp-inv-item-name');
+              nm.appendChild(doc.createTextNode(item.name));
+              if (item.meta) nm.appendChild(mk('span', 'ag-cp-inv-item-meta', item.meta));
+              nm.title = item.meta ? `${item.name} (${item.meta})` : item.name;
+              rowEl.appendChild(nm);
+              rowEl.appendChild(mk('span', 'ag-cp-inv-item-tok', item.tokens > 0 ? formatTokensDisplay(item.tokens, lang) : '—'));
+              listEl.appendChild(rowEl);
+            }
+            if (!showAll && inv.items.length > maxVisible) {
+              const moreBtn = mk('button', 'ag-cp-inv-more', fmtTpl(copy.invShowAll, { n: inv.items.length - maxVisible }));
+              moreBtn.type = 'button';
+              moreBtn.addEventListener('click', () => {
+                expandedInvFullKeys.add(inv.key);
+                render(lastContextModel, lastQuotaModel, { force: true });
+              });
+              listEl.appendChild(moreBtn);
+            }
+            invWrap.appendChild(listEl);
+          }
+        }
+        ctxBody.appendChild(invWrap);
       }
 
       // 8.5 Claude 式底部扩展区：> 模型上下文长度 折叠行 + 底部「距自动压缩还剩 xxx | 压缩会话」行
@@ -4460,6 +5078,397 @@
     };
   }
 
+  // =========================================================================
+  // 10. 官方原生上下文弹窗 [data-testid="context-usage-panel"] 精简细分渲染器
+  // =========================================================================
+
+  function renderCompactContextIntoNativePopover(panelEl, ctxModel, opts = {}) {
+    if (!panelEl || !ctxModel) return false;
+    const doc = opts.document || panelEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    if (!doc) return false;
+
+    // 复用 COMPACT_PANE_CSS
+    if (doc.head) {
+      let st = doc.getElementById?.(COMPACT_STYLE_ID);
+      if (!st) {
+        st = doc.createElement('style');
+        st.id = COMPACT_STYLE_ID;
+        st.setAttribute('data-ag-ws-owned', 'true');
+        st.textContent = COMPACT_PANE_CSS;
+        doc.head.appendChild(st);
+      } else if (st.textContent !== COMPACT_PANE_CSS) {
+        st.textContent = COMPACT_PANE_CSS;
+      }
+    }
+
+    // 隐藏宿主原生粗糙的灰白 2 段进度条和 3 行 <dl>，保留标题[0]和我们底部的入口按钮
+    const children = Array.from(panelEl.children || []);
+    for (let i = 1; i < children.length; i++) {
+      const ch = children[i];
+      if (!ch) continue;
+      if (ch.getAttribute?.('data-ag-rp-native-entry') === 'true') continue;
+      if (ch.getAttribute?.('data-ag-native-popover-compact') === 'true') continue;
+      ch.setAttribute('data-ag-native-replaced', 'true');
+      ch.hidden = true;
+    }
+
+    let wrap = panelEl.querySelector?.('[data-ag-native-popover-compact="true"]');
+    if (!wrap) {
+      wrap = doc.createElement('div');
+      wrap.setAttribute('data-ag-native-popover-compact', 'true');
+      wrap.setAttribute('data-testid', 'ag-native-popover-compact-breakdown');
+      const entryBtn = panelEl.querySelector?.('[data-ag-rp-native-entry="true"]');
+      if (entryBtn && entryBtn.parentElement === panelEl) {
+        panelEl.insertBefore(wrap, entryBtn);
+      } else {
+        panelEl.appendChild(wrap);
+      }
+    }
+
+    const lang = resolveLang(ctxModel.lang || 'zh-CN');
+    const copy = getCopy(lang);
+    const theme = ctxModel.theme === 'light' ? 'light' : 'dark';
+    const pal = COMPACT_PALETTE[theme];
+    wrap.setAttribute('data-theme', theme);
+
+    const expandedSet = opts.expandedSet instanceof Set ? opts.expandedSet : new Set();
+    const mk = (tag, cls, txt) => {
+      const el = doc.createElement(tag);
+      if (cls) el.className = cls;
+      if (txt !== undefined && txt !== null) el.textContent = String(txt);
+      return el;
+    };
+
+    const applyHl = (key) => {
+      if (key) wrap.setAttribute('data-hl-key', key);
+      else wrap.removeAttribute('data-hl-key');
+      for (const s of Array.from(wrap.querySelectorAll?.('[data-cp-seg-key]') || [])) {
+        s.classList.toggle('is-hl', Boolean(key && s.getAttribute('data-cp-seg-key') === key));
+      }
+      for (const r of Array.from(wrap.querySelectorAll?.('[data-cp-row-key]') || [])) {
+        r.classList.toggle('is-hl', Boolean(key && r.getAttribute('data-cp-row-key') === key));
+      }
+    };
+
+    const draw = () => {
+      const frag = doc.createDocumentFragment();
+      const fc = ctxModel.forecast || {};
+
+      // 1. 已使用 xx.x% + 已用 / 上限
+      const usageRow = mk('div', 'ag-cp-usage');
+      const pctText = ctxModel.usedPct !== null
+        ? `${copy.usedPrefix} ${formatPctDisplay(ctxModel.usedPct, { lang })}`
+        : `${copy.usedPrefix} ${copy.unknown}`;
+      const usedStr = formatTokensDisplay(ctxModel.usedTokens, lang);
+      const limitStr = formatTokensDisplay(ctxModel.limitTokens, lang);
+      usageRow.appendChild(mk('span', 'ag-cp-usage-pct', pctText));
+      usageRow.appendChild(mk('span', 'ag-cp-usage-ratio', `${usedStr} / ${limitStr}`));
+      frag.appendChild(usageRow);
+
+      // 2. 彩色细分进度条 + 可选压缩线
+      const barWrap = mk('div', 'ag-cp-bar-wrap');
+      const bar = mk('div', 'ag-cp-bar');
+      bar.setAttribute('role', 'img');
+      bar.setAttribute('aria-label', `${pctText} ${usedStr} / ${limitStr}`);
+      for (const row of (ctxModel.rows || [])) {
+        if (!(row.barWidthPct > 0)) continue;
+        const seg = mk('span', 'ag-cp-seg');
+        seg.style.width = `${Math.max(0.4, row.barWidthPct).toFixed(2)}%`;
+        seg.style.backgroundColor = row.color;
+        seg.setAttribute('data-cp-seg-key', row.key);
+        seg.title = `${row.label}: ${formatTokensDisplay(row.tokens, lang)} (${formatPctDisplay(row.pctOfDenom, { lang })})`;
+        seg.addEventListener('mouseenter', () => applyHl(row.key));
+        seg.addEventListener('mouseleave', () => applyHl(null));
+        bar.appendChild(seg);
+      }
+      barWrap.appendChild(bar);
+      if (fc.hasCompactionLine && fc.compactionLinePctOfWindow !== null) {
+        const cline = mk('div', 'ag-cp-cline');
+        cline.style.left = `${Math.min(99, Math.max(1, fc.compactionLinePctOfWindow)).toFixed(1)}%`;
+        barWrap.appendChild(cline);
+      }
+      frag.appendChild(barWrap);
+
+      // 3. 可滚动细分明细区
+      const scrollArea = mk('div', 'ag-cp-pop-scroll');
+      const ul = mk('ul', 'ag-cp-rows');
+      for (const row of (ctxModel.rows || [])) {
+        const li = mk('li', '');
+        const isExp = expandedSet.has(row.key);
+        const rEl = mk('div', 'ag-cp-row');
+        rEl.setAttribute('data-cp-row-key', row.key);
+        const sw = mk('span', 'ag-cp-sw');
+        sw.style.backgroundColor = row.color;
+        const isDotted = Boolean(row.key === 'mcpTools' || row.key === 'skills' || row.key === 'mcpInstructions' || row.key === 'memoryFiles' || (row.children && row.children.length > 0));
+        const nameEl = mk('span', 'ag-cp-name');
+        const txtSpan = mk('span', isDotted ? 'ag-cp-name-text is-dotted' : 'ag-cp-name-text', row.label);
+        txtSpan.setAttribute('data-ag-i18n-ignore', 'true');
+        nameEl.appendChild(txtSpan);
+        rEl.appendChild(sw);
+        rEl.appendChild(nameEl);
+        rEl.appendChild(mk('span', 'ag-cp-num', formatTokensDisplay(row.tokens, lang)));
+        rEl.appendChild(mk('span', 'ag-cp-pct', formatPctDisplay(row.pctOfDenom, { lang, dashWhenMissing: true })));
+        rEl.addEventListener('mouseenter', () => applyHl(row.key));
+        rEl.addEventListener('mouseleave', () => applyHl(null));
+        rEl.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          if (expandedSet.has(row.key)) expandedSet.delete(row.key);
+          else expandedSet.add(row.key);
+          draw();
+        });
+        li.appendChild(rEl);
+
+        if (isExp && row.children && row.children.length > 0) {
+          const det = mk('div', 'ag-cp-detail');
+          for (const ch of row.children.slice(0, 8)) {
+            const sub = mk('div', 'ag-cp-subrow');
+            const csw = mk('span', 'ag-cp-subrow-sw');
+            csw.style.backgroundColor = ch.color || row.color;
+            sub.appendChild(csw);
+            sub.appendChild(mk('span', '', ch.label));
+            sub.appendChild(mk('span', 'ag-cp-num', formatTokensDisplay(ch.displayTokens ?? ch.tokens, lang)));
+            sub.appendChild(mk('span', 'ag-cp-pct', formatPctDisplay(ch.pctOfDenom, { lang, dashWhenMissing: true })));
+            det.appendChild(sub);
+          }
+          li.appendChild(det);
+        }
+        ul.appendChild(li);
+      }
+      scrollArea.appendChild(ul);
+
+      scrollArea.appendChild(mk('div', 'ag-cp-sep'));
+      const metaUl = mk('ul', 'ag-cp-rows');
+      const availRow = mk('div', 'ag-cp-row is-meta');
+      const availSw = mk('span', 'ag-cp-sw');
+      availSw.style.backgroundColor = pal.free;
+      availRow.appendChild(availSw);
+      availRow.appendChild(mk('span', 'ag-cp-name', copy.availableSpace));
+      availRow.appendChild(mk('span', 'ag-cp-num', formatTokensDisplay(fc.windowRemainingTokens, lang, { dashWhenMissing: true })));
+      availRow.appendChild(mk('span', 'ag-cp-pct', formatPctDisplay(fc.windowRemainingPct, { lang, dashWhenMissing: true })));
+      metaUl.appendChild(availRow);
+
+      for (const df of (ctxModel.deferredItems || [])) {
+        const dRow = mk('div', 'ag-cp-row is-meta');
+        const dSw = mk('span', 'ag-cp-sw');
+        dSw.style.backgroundColor = pal.deferred;
+        dRow.appendChild(dSw);
+        dRow.appendChild(mk('span', 'ag-cp-name', df.label));
+        dRow.appendChild(mk('span', 'ag-cp-num', formatTokensDisplay(df.tokens, lang)));
+        dRow.appendChild(mk('span', 'ag-cp-pct', '—'));
+        metaUl.appendChild(dRow);
+      }
+      scrollArea.appendChild(metaUl);
+      frag.appendChild(scrollArea);
+
+      if (typeof wrap.replaceChildren === 'function') wrap.replaceChildren(frag);
+      else { wrap.textContent = ''; wrap.appendChild(frag); }
+    };
+
+    draw();
+
+    // 主动触发宿主浮层位置重算并做防底边溢位保护，确保下方原生「用量 Gemini / Claude」完整显示在输入框之上
+    const repositionPopoverAboveComposer = () => {
+      try {
+        const win = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+        if (win && typeof win.dispatchEvent === 'function' && typeof Event === 'function') {
+          win.dispatchEvent(new Event('resize'));
+        }
+      } catch { }
+      try {
+        const ind = doc.querySelector?.('[data-testid="context-usage-indicator"]');
+        const indRect = ind?.getBoundingClientRect?.();
+        if (!indRect) return;
+        // 同步放宽原生弹窗内层卡片被宿主锁死的 max-height，避免下方原生「用量 Gemini / Claude」被挤出可视区
+        let cur = panelEl;
+        let popBox = panelEl.parentElement;
+        for (let i = 0; i < 6 && cur && cur !== doc.body; i++) {
+          const st = doc.defaultView?.getComputedStyle?.(cur);
+          if (st) {
+            if (st.maxHeight && st.maxHeight !== 'none' && parseFloat(st.maxHeight) < 620) {
+              cur.style.maxHeight = 'min(740px, calc(100vh - 110px))';
+            }
+            if ((st.position === 'fixed' || st.position === 'absolute') && cur.getBoundingClientRect().height > 120) {
+              popBox = cur;
+              break;
+            }
+          }
+          cur = cur.parentElement;
+        }
+        if (!popBox || popBox === doc.body) return;
+        const boxRect = popBox.getBoundingClientRect();
+        const safeBottom = indRect.top - 10;
+        if (boxRect.bottom > safeBottom) {
+          const overflow = Math.ceil(boxRect.bottom - safeBottom);
+          const prevMargin = parseFloat(popBox.style.marginTop || '0') || 0;
+          const nextShift = prevMargin - overflow;
+          // 防止顶出视口顶部
+          const maxUp = -(Math.max(0, boxRect.top - 12));
+          popBox.style.marginTop = `${Math.max(maxUp, nextShift)}px`;
+        }
+      } catch { }
+    };
+    repositionPopoverAboveComposer();
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(repositionPopoverAboveComposer);
+    }
+    if (typeof setTimeout === 'function') {
+      setTimeout(repositionPopoverAboveComposer, 320);
+      setTimeout(repositionPopoverAboveComposer, 950);
+    }
+    return true;
+  }
+
+  // =========================================================================
+  // 11. 原生「插件」子菜单桥（与 Swarm 同级挂载「Context Meter 完整面板」入口）
+  // =========================================================================
+
+  function createPluginsSubmenuBridgeController(opts = {}) {
+    const doc = opts.document || (typeof document !== 'undefined' ? document : null);
+    let disposed = false;
+    const timers = new Set();
+    const activeListeners = new Set();
+
+    const clearTimers = () => {
+      for (const id of timers) clearTimeout(id);
+      timers.clear();
+    };
+
+    const addTracked = (target, type, fn, capture = true) => {
+      if (!target || typeof target.addEventListener !== 'function') return;
+      target.addEventListener(type, fn, capture);
+      activeListeners.add({ target, type, fn, capture });
+    };
+
+    const findSwarmPluginsMenu = () => {
+      if (!doc || typeof doc.querySelectorAll !== 'function') return null;
+      const swarmItem = doc.querySelector('[data-testid="plugins-submenu-item"][data-sidecar-id*="swarm" i]')
+        || doc.querySelector('[data-testid="plugins-submenu-item"]');
+      if (!swarmItem) return null;
+      const menu = swarmItem.closest?.('[role="menu"]') || swarmItem.parentElement;
+      return menu ? { menu, templateItem: swarmItem } : null;
+    };
+
+    const mountIntoPluginsMenu = () => {
+      if (disposed || !doc) return false;
+      const hit = findSwarmPluginsMenu();
+      if (!hit || !hit.menu) return false;
+
+      const lang = resolveLang(typeof opts.getLang === 'function' ? opts.getLang() : (opts.lang || 'zh-CN'));
+      const copy = getCopy(lang);
+      const isOpen = Boolean(typeof opts.isFullPanelOpen === 'function' ? opts.isFullPanelOpen() : false);
+
+      let item = hit.menu.querySelector?.('[data-testid="ag-plugins-submenu-context-meter"]');
+      if (!item) {
+        item = doc.createElement('div');
+        item.setAttribute('role', 'menuitem');
+        item.tabIndex = -1;
+        item.setAttribute('data-testid', 'ag-plugins-submenu-context-meter');
+        item.setAttribute('data-ag-plugins-submenu-entry', 'true');
+        const tplCls = hit.templateItem?.className;
+        item.className = tplCls || 'agy-overlay-item group w-full pr-2 pl-2 text-left cursor-pointer flex items-center rounded-md';
+        item.style.cssText = 'display:flex;align-items:center;gap:8px;min-height:30px;padding:5px 8px;border-radius:6px;cursor:pointer;';
+        item.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          try {
+            // 关闭当前插件弹层
+            doc.dispatchEvent?.(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          } catch { }
+          try { opts.onToggleFullPanel?.(); } catch { }
+        });
+        hit.menu.appendChild(item);
+      }
+
+      const frag = doc.createDocumentFragment();
+      // 精致 15x15 仪表盘图标（与 Swarm 图标等宽对齐）
+      if (typeof doc.createElementNS === 'function') {
+        const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('width', '15');
+        svg.setAttribute('height', '15');
+        svg.setAttribute('viewBox', '0 0 16 16');
+        svg.setAttribute('fill', 'none');
+        svg.style.flexShrink = '0';
+        const p1 = doc.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        p1.setAttribute('cx', '8');
+        p1.setAttribute('cy', '8');
+        p1.setAttribute('r', '6');
+        p1.setAttribute('stroke', '#338CED');
+        p1.setAttribute('stroke-width', '1.6');
+        const p2 = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+        p2.setAttribute('d', 'M8 8L11.4 5.4');
+        p2.setAttribute('stroke', '#00A888');
+        p2.setAttribute('stroke-width', '1.7');
+        p2.setAttribute('stroke-linecap', 'round');
+        svg.appendChild(p1);
+        svg.appendChild(p2);
+        frag.appendChild(svg);
+      }
+      const lbl = doc.createElement('span');
+      lbl.className = 'truncate';
+      lbl.style.flex = '1 1 auto';
+      lbl.textContent = copy.pluginsMenuLabel;
+      frag.appendChild(lbl);
+
+      if (isOpen) {
+        const badge = doc.createElement('span');
+        badge.textContent = copy.pluginsMenuActive;
+        badge.style.cssText = 'font-size:10.5px;color:#60a5fa;font-weight:500;flex-shrink:0;';
+        frag.appendChild(badge);
+      }
+
+      if (typeof item.replaceChildren === 'function') item.replaceChildren(frag);
+      else { item.textContent = ''; item.appendChild(frag); }
+      return true;
+    };
+
+    const scheduleProbe = () => {
+      if (disposed) return;
+      if (mountIntoPluginsMenu()) return;
+      for (const delay of [20, 80, 180, 340]) {
+        const tid = setTimeout(() => {
+          timers.delete(tid);
+          mountIntoPluginsMenu();
+        }, delay);
+        timers.add(tid);
+      }
+    };
+
+    const onTriggerEvent = (ev) => {
+      if (disposed) return;
+      const target = ev?.target;
+      if (!target || typeof target.closest !== 'function') return;
+      if (target.closest('[data-testid="overview-panel-row-plugins"]')) {
+        scheduleProbe();
+      }
+    };
+
+    if (doc) {
+      addTracked(doc, 'pointerdown', onTriggerEvent, true);
+      addTracked(doc, 'click', onTriggerEvent, true);
+      addTracked(doc, 'pointerenter', onTriggerEvent, true);
+    }
+
+    return {
+      syncNow: mountIntoPluginsMenu,
+      dispose() {
+        disposed = true;
+        clearTimers();
+        for (const rec of activeListeners) {
+          try { rec.target.removeEventListener(rec.type, rec.fn, rec.capture); } catch { }
+        }
+        activeListeners.clear();
+        if (doc && typeof doc.querySelectorAll === 'function') {
+          doc.querySelectorAll('[data-ag-plugins-submenu-entry="true"]').forEach((n) => {
+            try { n.remove(); } catch { }
+          });
+        }
+      },
+      getListenerStats() {
+        return { listenerCount: activeListeners.size, timerCount: timers.size };
+      }
+    };
+  }
+
   return {
     COMPACT_ROOT_ID,
     COMPACT_TOPBAR_HOST_ID,
@@ -4485,6 +5494,8 @@
     findOverviewToggleButton,
     createCompactRightPaneController,
     createCompactTopbarController,
-    createOverviewModeToggleController
+    createOverviewModeToggleController,
+    renderCompactContextIntoNativePopover,
+    createPluginsSubmenuBridgeController
   };
 });

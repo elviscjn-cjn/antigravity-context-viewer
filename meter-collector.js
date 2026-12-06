@@ -2412,7 +2412,21 @@ async function collect(origin, id, options = {}) {
         source: a?.source || 'user',
         status: a?.status || 'unknown'
       }));
-      const result = { version: PROJECT_VERSION, conversation: id, cascadeStatus: full.status || null, turnTiming, workspacePath: wsPath || null, latest, preCompactLatest: referenceLatest || null, latestCallId, latestCallRecord, recentGeneratorCalls, generatorCount: count, cascadeModelConfigs: compactCascadeConfigs, modelCapabilitiesById, compactionSummary, latestTurnModelAttribution, orchestratorTelemetry, taskQuotaSnapshots, session: { ...session, media: undefined, attachmentTotal, postCheckpointAttachmentTotal, postCompactActiveTotal, total, attachments, attachmentsDetail, unknownFiles, complete: unknownFiles === 0, scope: '全量可读取历史 + 上传附件 + 当前系统提示与工具定义；不将每轮重复输入累加；非服务端分词结果' }, scannedAt, errors: [] };
+      const dbContext = (() => {
+        try {
+          return readLatestDbContextForConversation(id);
+        } catch {
+          return null;
+        }
+      })();
+      const contextEnvInventory = (() => {
+        try {
+          return collectContextEnvInventory();
+        } catch {
+          return null;
+        }
+      })();
+      const result = { version: PROJECT_VERSION, conversation: id, cascadeStatus: full.status || null, turnTiming, workspacePath: wsPath || null, latest, preCompactLatest: referenceLatest || null, latestCallId, latestCallRecord, recentGeneratorCalls, generatorCount: count, cascadeModelConfigs: compactCascadeConfigs, modelCapabilitiesById, compactionSummary, latestTurnModelAttribution, orchestratorTelemetry, taskQuotaSnapshots, dbContext, contextEnvInventory, session: { ...session, media: undefined, attachmentTotal, postCheckpointAttachmentTotal, postCompactActiveTotal, total, attachments, attachmentsDetail, unknownFiles, complete: unknownFiles === 0, scope: '全量可读取历史 + 上传附件 + 当前系统提示与工具定义；不将每轮重复输入累加；非服务端分词结果' }, scannedAt, errors: [] };
       if (isSuperseded()) {
         const curSup = conversations.get(key);
         if (!curSup || !curSup.taskSeq || curSup.taskSeq <= taskSeq) {
@@ -10143,6 +10157,152 @@ function loadStepModelMapFromSqlite(dbPath) {
   return loadConversationDbMeta(dbPath).stepToModel;
 }
 
+/**
+ * 按会话 ID 读取本地 conversations/<id>.db 中最新官方上下文分段（复用 mtime/size 缓存）。
+ */
+function readLatestDbContextForConversation(cascadeId) {
+  const id = String(cascadeId || '').trim();
+  if (!id || !/^[a-z0-9-]+$/i.test(id)) return null;
+  const geminiRoot = path.join(os.homedir(), '.gemini');
+  const dbPath = path.join(geminiRoot, 'antigravity', 'conversations', `${id}.db`);
+  if (!fs.existsSync(dbPath)) return null;
+  const meta = loadConversationDbMeta(dbPath, id);
+  return meta?.latestContext || null;
+}
+
+let contextEnvInventoryCache = { at: 0, value: null };
+const CONTEXT_ENV_INVENTORY_TTL_MS = 30000;
+
+function estimateFileTokensSimple(bytes) {
+  const n = Number(bytes || 0);
+  if (!(n > 0)) return 0;
+  return Math.max(10, Math.round(n / 3.6));
+}
+
+/**
+ * 扫描本机真实 MCP 工具定义/指令、记忆与规则文件及已安装技能清单（30s TTL 缓存，纯本地只读）。
+ */
+function collectContextEnvInventory(opts = {}) {
+  const now = Date.now();
+  const force = Boolean(opts && opts.force);
+  const geminiRoot = opts?.geminiRoot || path.join(os.homedir(), '.gemini');
+  const agentsRoot = opts?.agentsRoot || path.join(os.homedir(), '.agents');
+  if (!force && !opts?.geminiRoot && contextEnvInventoryCache.value && (now - contextEnvInventoryCache.at) < CONTEXT_ENV_INVENTORY_TTL_MS) {
+    return contextEnvInventoryCache.value;
+  }
+
+  const mcpTools = [];
+  const mcpInstructions = [];
+  const memoryFiles = [];
+  const seenMemoryNames = new Set();
+  const skills = [];
+  const seenSkillNames = new Set();
+
+  // 1. 扫描 ~/.gemini/antigravity/mcp/<server>/*.json 与 instructions.md
+  const mcpBaseDir = path.join(geminiRoot, 'antigravity', 'mcp');
+  try {
+    if (fs.existsSync(mcpBaseDir)) {
+      const serverDirs = fs.readdirSync(mcpBaseDir, { withFileTypes: true }).filter(d => d.isDirectory());
+      for (const sDir of serverDirs) {
+        const serverName = sDir.name;
+        const fullServerDir = path.join(mcpBaseDir, serverName);
+        let files = [];
+        try { files = fs.readdirSync(fullServerDir, { withFileTypes: true }); } catch { continue; }
+        for (const f of files) {
+          if (!f.isFile()) continue;
+          const fullFile = path.join(fullServerDir, f.name);
+          let size = 0;
+          try { size = fs.statSync(fullFile).size; } catch { continue; }
+          if (/\.json$/i.test(f.name)) {
+            const toolShort = f.name.replace(/\.json$/i, '');
+            mcpTools.push({
+              server: serverName,
+              tool: toolShort,
+              fullName: `mcp_${serverName}_${toolShort}`,
+              bytes: size,
+              estimatedTokens: estimateFileTokensSimple(size)
+            });
+          } else if (/^instructions\.md$/i.test(f.name)) {
+            mcpInstructions.push({
+              server: serverName,
+              name: `${serverName}/instructions.md`,
+              bytes: size,
+              estimatedTokens: estimateFileTokensSimple(size)
+            });
+          }
+        }
+      }
+    }
+  } catch { }
+
+  // 2. 扫描全局记忆/规则文件（~/.gemini/config/rules/*.md 与已启用插件 rules/*.md）
+  const scanRulesDir = (dirPath, scopeLabel) => {
+    try {
+      if (!fs.existsSync(dirPath)) return;
+      const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+      for (const ent of entries) {
+        if (!ent.isFile() || !/\.md$/i.test(ent.name)) continue;
+        const fullFile = path.join(dirPath, ent.name);
+        let size = 0;
+        try { size = fs.statSync(fullFile).size; } catch { continue; }
+        const uniqKey = `${scopeLabel}:${ent.name}`;
+        if (seenMemoryNames.has(uniqKey)) continue;
+        seenMemoryNames.add(uniqKey);
+        memoryFiles.push({
+          name: ent.name,
+          scope: scopeLabel,
+          bytes: size,
+          estimatedTokens: estimateFileTokensSimple(size)
+        });
+      }
+    } catch { }
+  };
+  scanRulesDir(path.join(geminiRoot, 'config', 'rules'), 'user');
+  try {
+    const pluginsDir = path.join(geminiRoot, 'config', 'plugins');
+    if (fs.existsSync(pluginsDir)) {
+      for (const pDir of fs.readdirSync(pluginsDir, { withFileTypes: true })) {
+        if (!pDir.isDirectory()) continue;
+        scanRulesDir(path.join(pluginsDir, pDir.name, 'rules'), `plugin:${pDir.name}`);
+      }
+    }
+  } catch { }
+
+  // 3. 扫描已注册技能目录
+  const scanSkillsDir = (dirPath, scopeLabel) => {
+    try {
+      if (!fs.existsSync(dirPath)) return;
+      for (const ent of fs.readdirSync(dirPath, { withFileTypes: true })) {
+        if (!ent.isDirectory()) continue;
+        const skillMd = path.join(dirPath, ent.name, 'SKILL.md');
+        if (!fs.existsSync(skillMd)) continue;
+        if (seenSkillNames.has(ent.name)) continue;
+        seenSkillNames.add(ent.name);
+        skills.push({ name: ent.name, scope: scopeLabel });
+      }
+    } catch { }
+  };
+  scanSkillsDir(path.join(geminiRoot, 'config', 'skills'), 'user');
+  scanSkillsDir(path.join(agentsRoot, 'skills'), 'agents');
+  scanSkillsDir(path.join(geminiRoot, 'antigravity', 'builtin', 'skills'), 'builtin');
+
+  mcpTools.sort((a, b) => b.estimatedTokens - a.estimatedTokens || a.fullName.localeCompare(b.fullName));
+  memoryFiles.sort((a, b) => b.estimatedTokens - a.estimatedTokens || a.name.localeCompare(b.name));
+
+  const value = {
+    scannedAt: now,
+    mcpTools,
+    mcpInstructions,
+    memoryFiles,
+    skillsCount: skills.length,
+    skills: skills.slice(0, 80)
+  };
+  if (!opts?.geminiRoot) {
+    contextEnvInventoryCache = { at: now, value };
+  }
+  return value;
+}
+
 function needsDbLabelEnrichment(rec) {
   if (!rec || !(rec.tot > 0)) return false;
   if (!rec.model) return true;
@@ -14235,6 +14395,7 @@ async function collectSessionTimelineCoreAsync(cascadeId, options = {}) {
     contextChangeEvents,
     contextFromDb: mainDbMeta?.latestContext || null,
     contextByStep: mainDbMeta?.contextByStep || [],
+    contextEnvInventory: (() => { try { return collectContextEnvInventory(); } catch { return null; } })(),
     fileActivities: toolInsights.fileActivities,
     fileActivitySummary: toolInsights.fileActivitySummary,
     commandExecutions: toolInsights.commandExecutions,
@@ -16067,6 +16228,8 @@ module.exports = {
   selectStepContexts,
   extractTrajectoryBlobMeta,
   loadConversationDbMeta,
+  readLatestDbContextForConversation,
+  collectContextEnvInventory,
   loadStepModelMapFromSqlite,
   needsDbLabelEnrichment,
   backfillMissingModelsFromConversationDb,

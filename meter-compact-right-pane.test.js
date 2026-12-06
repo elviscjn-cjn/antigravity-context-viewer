@@ -886,3 +886,111 @@ test('9. 开关概览面板彻底销毁重建后自动极速重挂，卸载后�
     global.MutationObserver = prevMO;
   }
 });
+
+test('10. 官方分段精准拆出 MCP 工具/指令/记忆文件/延迟加载，且官方弹窗与 Swarm 同级插件菜单桥正常挂载卸载', () => {
+  const { doc } = createMockDom();
+
+  // 1) 官方 dbContext + envInventory 精确拆源且不重复加总
+  const dbContext = {
+    usedTokens: 257267,
+    maxTokens: 512000,
+    groups: [
+      { label: 'System Prompt', tokens: 1185, children: [{ label: 'identity', tokens: 99 }, { label: 'guidelines', tokens: 1086 }] },
+      { label: 'Mcp Tools', tokens: 168, children: [{ label: 'mcp_servers', tokens: 168 }] },
+      { label: 'Skills', tokens: 13330, children: [{ label: 'skills', tokens: 13330 }] },
+      { label: 'Rules', tokens: 16087, children: [{ label: 'user_rules', tokens: 16087 }] },
+      {
+        label: 'Tools',
+        tokens: 2000,
+        children: [
+          { label: 'read_file', tokens: 300 },
+          { label: 'run_command', tokens: 700 },
+          { label: 'mcp_agy-fast_fast_batch_search', tokens: 550 },
+          { label: 'mcp_agy-fast_fast_apply_edits', tokens: 450 }
+        ]
+      },
+      { label: 'Chat Messages', tokens: 224497, children: [{ label: '1: USER_INPUT', tokens: 4497 }, { label: '2: PLANNER_RESPONSE', tokens: 220000 }] }
+    ]
+  };
+  const envInventory = {
+    mcpTools: [
+      { server: 'agy-fast_fast', tool: 'batch_search', fullName: 'mcp_agy-fast_fast_batch_search', estimatedTokens: 550 },
+      { server: 'agy-fast_fast', tool: 'apply_edits', fullName: 'mcp_agy-fast_fast_apply_edits', estimatedTokens: 450 },
+      { server: 'chrome_devtools', tool: 'click', fullName: 'mcp_chrome_devtools_click', estimatedTokens: 600 },
+      { server: 'linear_linear', tool: 'list_issues', fullName: 'mcp_linear_linear_list_issues', estimatedTokens: 900 }
+    ],
+    mcpInstructions: [{ server: 'linear_linear', name: 'linear_linear/instructions.md', estimatedTokens: 897 }],
+    memoryFiles: [
+      { name: 'elvis-global-full.md', scope: 'user', estimatedTokens: 5662 },
+      { name: 'AGENTS.md', scope: 'plugin:agy-fast', estimatedTokens: 1821 }
+    ],
+    skillsCount: 101
+  };
+  const model = compactMod.buildCompactContextModel({
+    lang: 'zh-CN',
+    theme: 'dark',
+    latest: { actual: 257267, budget: 512000, model: 'Gemini 4 Neon' },
+    dbContext,
+    envInventory
+  });
+
+  const byKey = Object.fromEntries(model.rows.map(r => [r.key, r]));
+  assert.equal(byKey.systemTools.tokens, 1000);
+  assert.equal(byKey.mcpTools.tokens, 1000);
+  assert.equal(byKey.mcpInstructions.tokens, 168);
+  assert.equal(byKey.memoryFiles.tokens, 16087);
+  assert.equal(byKey.skills.tokens, 13330);
+  // 严格不重复加总：总分类之和 === 257267
+  const sumUsed = model.rows.reduce((s, r) => s + r.tokens, 0);
+  assert.equal(sumUsed, 257267);
+  // 2 个未加载 MCP 工具进入延迟加载（600+900=1500），不计入已占用
+  assert.equal(model.deferredItems.length, 1);
+  assert.equal(model.deferredItems[0].tokens, 1500);
+  assert.deepEqual(model.inventoryLists.map(x => [x.key, x.count]), [
+    ['mcp_tools', 2],
+    ['memory_files', 2],
+    ['deferred_mcp', 2]
+  ]);
+
+  // 2) 官方原生上下文弹窗细分渲染器
+  const pop = doc.createElement('div');
+  pop.setAttribute('data-testid', 'context-usage-panel');
+  pop.appendChild(doc.createElement('div')); // title
+  const oldRow = doc.createElement('div');
+  const oldBar = doc.createElement('div');
+  pop.appendChild(oldRow);
+  pop.appendChild(oldBar);
+  doc.body.appendChild(pop);
+
+  assert.equal(compactMod.renderCompactContextIntoNativePopover(pop, model, { document: doc }), true);
+  assert.equal(oldRow.hidden, true);
+  assert.equal(oldBar.hidden, true);
+  const popWrap = pop.querySelector('[data-ag-native-popover-compact="true"]');
+  assert.ok(popWrap && popWrap.querySelectorAll('.ag-cp-seg').length >= 5);
+
+  // 3) Swarm 同级「插件」子菜单桥
+  const menu = doc.createElement('div');
+  menu.setAttribute('role', 'menu');
+  const swarmItem = doc.createElement('div');
+  swarmItem.setAttribute('role', 'menuitem');
+  swarmItem.setAttribute('data-testid', 'plugins-submenu-item');
+  swarmItem.setAttribute('data-sidecar-id', 'swarm/swarm_board');
+  menu.appendChild(swarmItem);
+  doc.body.appendChild(menu);
+
+  let toggled = 0;
+  const pBridge = compactMod.createPluginsSubmenuBridgeController({
+    document: doc,
+    getLang: () => 'zh-CN',
+    isFullPanelOpen: () => false,
+    onToggleFullPanel: () => { toggled += 1; }
+  });
+  assert.equal(pBridge.syncNow(), true);
+  const cmItem = menu.querySelector('[data-testid="ag-plugins-submenu-context-meter"]');
+  assert.ok(cmItem && cmItem.textContent.includes('Context Meter 完整面板'));
+  cmItem.click();
+  assert.equal(toggled, 1);
+  pBridge.dispose();
+  assert.deepEqual(pBridge.getListenerStats(), { listenerCount: 0, timerCount: 0 });
+  assert.equal(menu.querySelector('[data-testid="ag-plugins-submenu-context-meter"]'), null);
+});

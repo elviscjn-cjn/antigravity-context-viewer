@@ -1212,6 +1212,15 @@
       doc.querySelectorAll('[data-ag-rp-native-entry="true"]').forEach(btn => {
         try { btn.remove(); } catch { }
       });
+      doc.querySelectorAll('[data-ag-native-popover-compact="true"]').forEach(node => {
+        try { node.remove(); } catch { }
+      });
+      doc.querySelectorAll('[data-ag-native-replaced="true"]').forEach(node => {
+        try {
+          node.hidden = false;
+          node.removeAttribute('data-ag-native-replaced');
+        } catch { }
+      });
     };
 
     const mountEntryIntoPanel = () => {
@@ -1223,6 +1232,7 @@
       if (btn) {
         btn.textContent = copy.nativeEntryBtn;
         btn.setAttribute('aria-label', copy.nativeEntryAria);
+        try { opts.onRenderCompactIntoPopover?.(panel); } catch { }
         return true;
       }
       btn = doc.createElement('button');
@@ -1259,6 +1269,7 @@
         try { opts.onOpenRightPane?.(); } catch { }
       });
       panel.appendChild(btn);
+      try { opts.onRenderCompactIntoPopover?.(panel); } catch { }
       return true;
     };
 

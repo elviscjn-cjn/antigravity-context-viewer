@@ -9915,8 +9915,10 @@
       setAuxStateOverlayMode('none');
       restoreAllHostInlineLayoutStyles();
       removeTopbarWorkspaceControls();
-      host.hidden = true;
-      setAttrIfChanged(host, 'data-display-mode', 'compact');
+      if (!compactFullOverlayOpen) {
+        host.hidden = true;
+        setAttrIfChanged(host, 'data-display-mode', 'compact');
+      }
       try { syncCompactRightPaneAndTopbar?.(); } catch { }
       return;
     }
@@ -42172,7 +42174,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         : null);
     const dbContext = compactReplayOverride?.dbContext !== undefined
       ? compactReplayOverride.dbContext
-      : (state.scan?.dbContext || tl?.dbContext || null);
+      : (state.scan?.dbContext || tl?.contextFromDb || tl?.dbContext || null);
+    const envInventory = compactReplayOverride?.envInventory !== undefined
+      ? compactReplayOverride.envInventory
+      : (state.scan?.contextEnvInventory || tl?.contextEnvInventory || null);
 
     const modelKeyNow = rpDetail?.modelKey || d?.model || '';
     const hostTh = compactReplayOverride?.hostThresholdTokens
@@ -42193,6 +42198,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       hostContextWindowUsage: compactReplayOverride?.hostContextWindowUsage ?? state.hostContextWindowUsage,
       breakdown,
       dbContext,
+      envInventory,
       deferredItems: compactReplayOverride?.deferredItems || null,
       compactionLine,
       annotatedTurns: rpDetail?.recentTurns || []
@@ -42641,6 +42647,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     } else {
       try { compactRightPaneCtrl?.unmount?.(); } catch { }
       try { compactTopbarCtrl?.unmount?.(); } catch { }
+      closeCompactFullPanelOverlay();
       host.hidden = false;
       try { syncAuxHostCoexistence?.(); } catch { }
       try { syncAuxQuickSwitchAndMorphToolbar?.(); } catch { }
@@ -42669,12 +42676,168 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return { displayMode, changed };
   }
 
+  // 精简模式下通过原生「插件 -> Context Meter 完整面板」共存弹出完整 12 卡片覆盖层（不破坏精简模式偏好）
+  var compactFullOverlayOpen = false;
+  var compactFullOverlayCloseBar = null;
+  var pluginsSubmenuBridgeCtrl = null;
+  const COMPACT_FULL_OVERLAY_STYLE_ID = 'ag-compact-full-overlay-style';
+
+  function ensureCompactFullOverlayStyles() {
+    if (!document?.head || document.getElementById(COMPACT_FULL_OVERLAY_STYLE_ID)) return;
+    const st = document.createElement('style');
+    st.id = COMPACT_FULL_OVERLAY_STYLE_ID;
+    st.setAttribute('data-ag-ws-owned', 'true');
+    st.textContent = `
+      #ag-context-meter[data-compact-full-overlay="true"] {
+        position: fixed !important;
+        top: 84px !important;
+        right: 16px !important;
+        bottom: 16px !important;
+        left: auto !important;
+        width: min(448px, calc(100vw - 32px)) !important;
+        height: auto !important;
+        max-height: calc(100vh - 100px) !important;
+        z-index: 4800 !important;
+        border-radius: 0 0 14px 14px !important;
+        box-shadow: 0 22px 64px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.14) !important;
+        overflow: hidden !important;
+        display: flex !important;
+        flex-direction: column !important;
+        background: var(--background, #181818) !important;
+      }
+      #ag-compact-full-overlay-bar {
+        position: fixed;
+        top: 48px;
+        right: 16px;
+        width: min(448px, calc(100vw - 32px));
+        z-index: 4810;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        height: 36px;
+        padding: 0 12px 0 14px;
+        border-radius: 14px 14px 0 0;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        background: #222226;
+        color: #efefef;
+        font-size: 12.5px;
+        font-weight: 500;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+      }
+      #ag-compact-full-overlay-bar button {
+        appearance: none;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 7px;
+        padding: 3px 10px;
+        background: rgba(255, 255, 255, 0.09);
+        color: #ffffff;
+        font: inherit;
+        font-size: 11.5px;
+        cursor: pointer;
+      }
+      #ag-compact-full-overlay-bar button:hover {
+        background: rgba(255, 255, 255, 0.18);
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function closeCompactFullPanelOverlay() {
+    compactFullOverlayOpen = false;
+    try { showPanel?.('none'); } catch { }
+    try { host?.removeAttribute?.('data-compact-full-overlay'); } catch { }
+    try { compactFullOverlayCloseBar?.remove?.(); } catch { }
+    compactFullOverlayCloseBar = null;
+    if (displayMode === 'compact') {
+      try { host.hidden = true; } catch { }
+      try { setAttrIfChanged(host, 'data-display-mode', 'compact'); } catch { }
+    }
+    try { pluginsSubmenuBridgeCtrl?.syncNow?.(); } catch { }
+  }
+
+  function toggleCompactFullPanelOverlay(forceNext) {
+    if (displayMode !== 'compact') {
+      // 完整模式下直接确保完整面板可见并聚焦当前会话视图
+      closeCompactFullPanelOverlay();
+      try {
+        host.hidden = false;
+        void openContextSidebarForTurn(state.route || null);
+      } catch { }
+      return true;
+    }
+    const next = typeof forceNext === 'boolean' ? forceNext : !compactFullOverlayOpen;
+    if (!next) {
+      closeCompactFullPanelOverlay();
+      return false;
+    }
+    ensureCompactFullOverlayStyles();
+    compactFullOverlayOpen = true;
+    try {
+      if (host.parentElement !== document.body && document.body) {
+        document.body.appendChild(host);
+      }
+      host.setAttribute('data-compact-full-overlay', 'true');
+      host.setAttribute('data-display-mode', 'full');
+      host.setAttribute('data-dock', 'aux');
+      host.setAttribute('data-aux-view', 'plugin');
+      host.setAttribute('data-aux-collapsed', 'false');
+      host.hidden = false;
+      if (!compactFullOverlayCloseBar && document.body) {
+        const bar = document.createElement('div');
+        bar.id = 'ag-compact-full-overlay-bar';
+        bar.setAttribute('data-testid', 'ag-compact-full-overlay-bar');
+        const txt = document.createElement('span');
+        txt.textContent = 'Context Meter 完整面板 · 精简模式保持运行';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = '✕ 关闭';
+        btn.setAttribute('data-testid', 'ag-compact-full-overlay-close');
+        btn.addEventListener('click', () => closeCompactFullPanelOverlay());
+        bar.appendChild(txt);
+        bar.appendChild(btn);
+        document.body.appendChild(bar);
+        compactFullOverlayCloseBar = bar;
+      }
+    } catch { }
+    try { render?.(); } catch { }
+    try { renderQuotaBoard?.(); } catch { }
+    try { showPanel?.('context'); } catch { }
+    try { pluginsSubmenuBridgeCtrl?.syncNow?.(); } catch { }
+    return true;
+  }
+
+  if (typeof globalThis.__AGCompactRightPane?.createPluginsSubmenuBridgeController === 'function') {
+    pluginsSubmenuBridgeCtrl = globalThis.__AGCompactRightPane.createPluginsSubmenuBridgeController({
+      document,
+      getLang: () => currentPanelLanguage,
+      isFullPanelOpen: () => displayMode === 'full' || compactFullOverlayOpen,
+      onToggleFullPanel: () => toggleCompactFullPanelOverlay()
+    });
+    const disposePluginsBridge = () => {
+      closeCompactFullPanelOverlay();
+      try { pluginsSubmenuBridgeCtrl?.dispose?.(); } catch { }
+      pluginsSubmenuBridgeCtrl = null;
+    };
+    activeDisposers.add(disposePluginsBridge);
+    earlyDisposeHooks.push(disposePluginsBridge);
+  }
+
   if (typeof globalThis.__AGRightPaneSession?.createNativeContextPopoverBridge === 'function') {
     rightPaneNativePopoverBridgeCtrl = globalThis.__AGRightPaneSession.createNativeContextPopoverBridge({
       document,
       enabled: rightPaneNativePopoverEntry,
       getLang: () => currentPanelLanguage,
-      onOpenRightPane: () => { void openContextSidebarForTurn(state.route || null); }
+      onOpenRightPane: () => { void openContextSidebarForTurn(state.route || null); },
+      onRenderCompactIntoPopover: (panelEl) => {
+        try {
+          const { ctxModel } = buildLiveCompactModels();
+          if (ctxModel && typeof globalThis.__AGCompactRightPane?.renderCompactContextIntoNativePopover === 'function') {
+            globalThis.__AGCompactRightPane.renderCompactContextIntoNativePopover(panelEl, ctxModel, { document });
+          }
+        } catch { }
+      }
     });
     activeDisposers.add(() => {
       try { rightPaneNativePopoverBridgeCtrl?.dispose?.(); } catch { }
@@ -52185,7 +52348,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   // 渲染上下文与全局状态（无论在主页 / 还是会话页 /c/<id>，始终保持插件栏挂载与可用）
   function render() {
     if (state.disposed || state.pluginSuspended) return;
-    if (displayMode === 'compact') {
+    if (displayMode === 'compact' && !compactFullOverlayOpen) {
       host.hidden = true;
       setAttrIfChanged(host, 'data-display-mode', 'compact');
       setAttrIfChanged(host, 'data-has-session', state.route ? 'true' : 'false');
@@ -52194,9 +52357,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       try { renderTurnFooterStats(); } catch { }
       return;
     }
+    if (displayMode === 'compact' && compactFullOverlayOpen) {
+      try { syncCompactRightPaneAndTopbar(); } catch { }
+      try { renderComposerStatusBar(); } catch { }
+      try { renderTurnFooterStats(); } catch { }
+    }
     if (host.hidden) host.hidden = false;
     setAttrIfChanged(host, 'data-has-session', state.route ? 'true' : 'false');
-    if (typeof shouldRunHeavyHostLayoutSync === 'function' ? shouldRunHeavyHostLayoutSync() : true) {
+    if (!compactFullOverlayOpen && (typeof shouldRunHeavyHostLayoutSync === 'function' ? shouldRunHeavyHostLayoutSync() : true)) {
       enforceMarketplaceAvoidance();
       const auxNeedsRedock = dockPosition === 'aux' && !dockFallbackReason && (!isRealBrowserDomRuntime() || hostLayoutDomDirty);
       if (!host.isConnected || layoutMeasurementDirty || !lastHostLayoutSignature || auxNeedsRedock) {
@@ -56401,9 +56569,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const viewQuotaBody = el('view-quota');
     const view = computeEffectiveQuotaView(nowMs);
     lastComputedQuotaView = view;
-    if (displayMode === 'compact') {
+    if (displayMode === 'compact' && !compactFullOverlayOpen) {
       try { syncCompactRightPaneAndTopbar(); } catch { }
       return;
+    }
+    if (displayMode === 'compact' && compactFullOverlayOpen) {
+      try { syncCompactRightPaneAndTopbar(); } catch { }
     }
     const currentSig = computeQuotaVisualSignature(view);
     const chargeBarTargets = renderOpts.chargeBars ? [] : null;
