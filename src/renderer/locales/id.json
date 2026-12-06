@@ -4074,5 +4074,22 @@
   "settingsExtra.displayModeFull": "Mode penuh",
   "settingsExtra.displayModeCompact": "Mode ringkas",
   "rightPaneSession.compactModeBtn": "Ringkas",
-  "rightPaneSession.compactModeTitle": "Beralih ke mode ringkas di ringkasan"
+  "rightPaneSession.compactModeTitle": "Beralih ke mode ringkas di ringkasan",
+  "settingsExtra.modePresetsTitle": "Edit prasetel modul mode",
+  "settingsExtra.modePresetsDesc": "Pilih secara terpisah modul yang ditampilkan pada mode ringkas dan mode penuh",
+  "settingsExtra.modePresetsTabCompact": "Prasetel ringkas",
+  "settingsExtra.modePresetsTabFull": "Prasetel penuh",
+  "settingsExtra.modePresetsReset": "Atur ulang bawaan",
+  "settingsExtra.modePresetsItemStatusPill": "Kapsul status sesi",
+  "settingsExtra.modePresetsItemStatusPillDesc": "Lencana status dan arsip cepat di samping judul",
+  "settingsExtra.modePresetsItemComposerBar": "Bilah status bawah",
+  "settingsExtra.modePresetsItemComposerBarDesc": "Putaran, kecepatan, cache hit, dan kuota",
+  "settingsExtra.modePresetsItemTopbarUsage": "Bilah penggunaan atas",
+  "settingsExtra.modePresetsItemTopbarUsageDesc": "Pemakaian konteks dan sisa kuota 5H/7D di tajuk",
+  "settingsExtra.modePresetsItemRadialOrb": "Bola mengambang cepat",
+  "settingsExtra.modePresetsItemRadialOrbDesc": "Pintasan melingkar mengambang",
+  "settingsExtra.modePresetsItemFourViews": "Tab empat tampilan",
+  "settingsExtra.modePresetsItemFourViewsDesc": "Tab Obrolan, Jejak, Konteks, dan Skuad",
+  "settingsExtra.modePresetsItemProfileHome": "Beranda penggunaan pribadi",
+  "settingsExtra.modePresetsItemProfileHomeDesc": "Halaman penggunaan token mandiri dan peta panas"
 }

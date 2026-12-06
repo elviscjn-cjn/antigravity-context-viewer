@@ -1404,8 +1404,16 @@ ${sharedTierBadgeCss}
   overscroll-behavior: contain;
   isolation: isolate;
 }
-.sa-list::-webkit-scrollbar { width: 5px; }
+.sa-list {
+  scrollbar-width: thin;
+  scrollbar-color: var(--sa-border) transparent;
+}
+.sa-list::-webkit-scrollbar { width: 5px; height: 5px; }
+.sa-list::-webkit-scrollbar-button { display: none !important; width: 0 !important; height: 0 !important; }
+.sa-list::-webkit-scrollbar-track,
+.sa-list::-webkit-scrollbar-corner { background: transparent; }
 .sa-list::-webkit-scrollbar-thumb { background: var(--sa-border); border-radius: 999px; }
+.sa-list::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--sa-fg, #e4e4e7) 36%, transparent); }
 
 .sa-hover-pill {
   position: absolute;

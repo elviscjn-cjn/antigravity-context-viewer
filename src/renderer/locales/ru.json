@@ -4074,5 +4074,22 @@
   "settingsExtra.displayModeFull": "Полный режим",
   "settingsExtra.displayModeCompact": "Компактный режим",
   "rightPaneSession.compactModeBtn": "Компактно",
-  "rightPaneSession.compactModeTitle": "Переключить на компактный режим обзора"
+  "rightPaneSession.compactModeTitle": "Переключить на компактный режим обзора",
+  "settingsExtra.modePresetsTitle": "Настройка модулей режимов",
+  "settingsExtra.modePresetsDesc": "Независимо выберите видимые модули для компактного и полного режимов",
+  "settingsExtra.modePresetsTabCompact": "Компактный профиль",
+  "settingsExtra.modePresetsTabFull": "Полный профиль",
+  "settingsExtra.modePresetsReset": "Сбросить",
+  "settingsExtra.modePresetsItemStatusPill": "Капсула статуса сессии",
+  "settingsExtra.modePresetsItemStatusPillDesc": "Значок статуса и быстрая архивация у заголовка",
+  "settingsExtra.modePresetsItemComposerBar": "Нижняя строка состояния",
+  "settingsExtra.modePresetsItemComposerBarDesc": "Ходы, скорость, кэш и квота под полем ввода",
+  "settingsExtra.modePresetsItemTopbarUsage": "Верхняя полоса расхода",
+  "settingsExtra.modePresetsItemTopbarUsageDesc": "Заполнение контекста и остаток 5H/7D сверху",
+  "settingsExtra.modePresetsItemRadialOrb": "Плавающая быстрая сфера",
+  "settingsExtra.modePresetsItemRadialOrbDesc": "Круговое меню быстрых действий",
+  "settingsExtra.modePresetsItemFourViews": "Четыре вкладки сессии",
+  "settingsExtra.modePresetsItemFourViewsDesc": "Вкладки Чата, Трассы, Контекста и Отряда",
+  "settingsExtra.modePresetsItemProfileHome": "Личная страница расхода",
+  "settingsExtra.modePresetsItemProfileHomeDesc": "Отдельная страница токенов и тепловая карта"
 }

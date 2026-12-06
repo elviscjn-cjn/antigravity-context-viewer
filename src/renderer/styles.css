@@ -759,18 +759,30 @@
       border: 0 !important;
     }
 
-    ::-webkit-scrollbar {
-      width: 5px;
-      height: 5px
+    *, *::before, *::after {
+      scrollbar-width: thin;
+      scrollbar-color: var(--ag-scrollbar-thumb) transparent;
     }
 
-    ::-webkit-scrollbar-track {
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px
+    }
+
+    ::-webkit-scrollbar-button {
+      display: none !important;
+      width: 0 !important;
+      height: 0 !important
+    }
+
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
       background: transparent
     }
 
     ::-webkit-scrollbar-thumb {
       background: var(--ag-scrollbar-thumb);
-      border-radius: 3px
+      border-radius: 999px
     }
 
     ::-webkit-scrollbar-thumb:hover {

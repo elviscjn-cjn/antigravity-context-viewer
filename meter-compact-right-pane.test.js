@@ -1195,3 +1195,53 @@ test('12. 概览快捷入口置顶、子智能体/已使用技能融合进精简
     global.MutationObserver = prevMO;
   }
 });
+
+test('13. 双模式预设持久化（精简默认保留状态胶囊）与全项目主题化滚动条防退化', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const collector = require('./meter-collector.js');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-mode-presets-'));
+  try {
+    // 1) 默认值：精简模式默认保留会话状态胶囊与底部状态栏，完整模式全开
+    const init = collector.getPluginSettings({ targetDir: tmpDir });
+    assert.equal(init.displayModePresets.compact.sessionStatusPill, true);
+    assert.equal(init.displayModePresets.compact.composerStatusBar, true);
+    assert.equal(init.displayModePresets.compact.topbarUsage, true);
+    assert.equal(init.displayModePresets.compact.radialOrb, false);
+    assert.equal(init.displayModePresets.full.radialOrb, true);
+
+    // 2) 自定义编辑精简/完整预设并过滤非法键
+    collector.savePluginSettings({
+      displayModePresets: {
+        compact: { radialOrb: true, sessionFourViews: true, unknownJunk: true },
+        full: { profileHome: false }
+      }
+    }, { targetDir: tmpDir });
+    const after = collector.getPluginSettings({ targetDir: tmpDir });
+    assert.equal(after.displayModePresets.compact.sessionStatusPill, true);
+    assert.equal(after.displayModePresets.compact.radialOrb, true);
+    assert.equal(after.displayModePresets.compact.sessionFourViews, true);
+    assert.equal(after.displayModePresets.compact.unknownJunk, undefined);
+    assert.equal(after.displayModePresets.full.profileHome, false);
+    assert.equal(after.displayModePresets.full.sessionStatusPill, true);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // 3) 关键 Shadow DOM 与全局样式必须声明主题化滚动条且禁用原生上下箭头
+  for (const rel of [
+    'src/renderer/session-export.js',
+    'src/renderer/styles.css',
+    'src/renderer/host-settings.js',
+    'src/renderer/context-settings-ui.js',
+    'src/renderer/requests-table.js',
+    'src/renderer/sidebar-account.js',
+    'src/renderer/main.js'
+  ]) {
+    const src = fs.readFileSync(path.join(__dirname, rel), 'utf8');
+    assert.ok(src.includes('::-webkit-scrollbar-button'), `${rel} 必须禁用原生滚动条上下三角箭头`);
+    assert.ok(src.includes('::-webkit-scrollbar-thumb'), `${rel} 必须定义插件主题化滚动条滑块`);
+  }
+});

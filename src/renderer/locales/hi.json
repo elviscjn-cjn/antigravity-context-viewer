@@ -4074,5 +4074,22 @@
   "settingsExtra.displayModeFull": "पूर्ण मोड",
   "settingsExtra.displayModeCompact": "कॉम्पैक्ट मोड",
   "rightPaneSession.compactModeBtn": "कॉम्पैक्ट",
-  "rightPaneSession.compactModeTitle": "कॉम्पैक्ट अवलोकन मोड पर स्विच करें"
+  "rightPaneSession.compactModeTitle": "कॉम्पैक्ट अवलोकन मोड पर स्विच करें",
+  "settingsExtra.modePresetsTitle": "मोड प्रीसेट मॉड्यूल संपादित करें",
+  "settingsExtra.modePresetsDesc": "कॉम्पैक्ट और फुल मोड के लिए अलग-अलग दिखने वाले मॉड्यूल चुनें",
+  "settingsExtra.modePresetsTabCompact": "कॉम्पैक्ट प्रीसेट",
+  "settingsExtra.modePresetsTabFull": "फुल प्रीसेट",
+  "settingsExtra.modePresetsReset": "डिफ़ॉल्ट रीसेट करें",
+  "settingsExtra.modePresetsItemStatusPill": "सत्र स्थिति कैप्सूल",
+  "settingsExtra.modePresetsItemStatusPillDesc": "शीर्षक के पास स्थिति बैज और त्वरित संग्रह",
+  "settingsExtra.modePresetsItemComposerBar": "निचला स्थिति बार",
+  "settingsExtra.modePresetsItemComposerBarDesc": "टर्न, गति, कैश हिट और कोटा सारांश",
+  "settingsExtra.modePresetsItemTopbarUsage": "शीर्ष उपयोग पट्टी",
+  "settingsExtra.modePresetsItemTopbarUsageDesc": "हेडर में संदर्भ उपयोग और शेष कोटा",
+  "settingsExtra.modePresetsItemRadialOrb": "त्वरित फ़्लोटिंग ऑर्ब",
+  "settingsExtra.modePresetsItemRadialOrbDesc": "गोलाकार शॉर्टकट ओवरले",
+  "settingsExtra.modePresetsItemFourViews": "चार-दृश्य टैब",
+  "settingsExtra.modePresetsItemFourViewsDesc": "चैट, ट्रेस, संदर्भ और स्क्वाड टैब",
+  "settingsExtra.modePresetsItemProfileHome": "व्यक्तिगत उपयोग होम",
+  "settingsExtra.modePresetsItemProfileHomeDesc": "अलग टोकन उपयोग पृष्ठ और हीटमैप"
 }

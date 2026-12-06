@@ -4074,5 +4074,22 @@
   "settingsExtra.displayModeFull": "Vollmodus",
   "settingsExtra.displayModeCompact": "Kompaktmodus",
   "rightPaneSession.compactModeBtn": "Kompakt",
-  "rightPaneSession.compactModeTitle": "Zum kompakten Übersichtsmodus wechseln"
+  "rightPaneSession.compactModeTitle": "Zum kompakten Übersichtsmodus wechseln",
+  "settingsExtra.modePresetsTitle": "Modus-Voreinstellungen bearbeiten",
+  "settingsExtra.modePresetsDesc": "Wähle unabhängig für den Kompakt- und Vollmodus aus, welche Module angezeigt werden",
+  "settingsExtra.modePresetsTabCompact": "Kompakt-Vorlage",
+  "settingsExtra.modePresetsTabFull": "Voll-Vorlage",
+  "settingsExtra.modePresetsReset": "Standard wiederherstellen",
+  "settingsExtra.modePresetsItemStatusPill": "Sitzungsstatus-Kapsel",
+  "settingsExtra.modePresetsItemStatusPillDesc": "Statusabzeichen und Schnellarchiv neben dem Titel",
+  "settingsExtra.modePresetsItemComposerBar": "Untere Statusleiste",
+  "settingsExtra.modePresetsItemComposerBarDesc": "Runden, Tempo, Cache-Treffer und Kontingent",
+  "settingsExtra.modePresetsItemTopbarUsage": "Kopfleisten-Verbrauch",
+  "settingsExtra.modePresetsItemTopbarUsageDesc": "Kontextnutzung und 5H/7D-Restkontingent oben",
+  "settingsExtra.modePresetsItemRadialOrb": "Schwebende Schnellkugel",
+  "settingsExtra.modePresetsItemRadialOrbDesc": "Radialer Schnellzugriff auf Funktionen",
+  "settingsExtra.modePresetsItemFourViews": "Vier-Ansichten-Tabs",
+  "settingsExtra.modePresetsItemFourViewsDesc": "Chat-, Trace-, Kontext- und Squad-Tabs",
+  "settingsExtra.modePresetsItemProfileHome": "Persönliche Nutzungsseite",
+  "settingsExtra.modePresetsItemProfileHomeDesc": "Eigene Token-Übersicht und Heatmap"
 }

@@ -4074,5 +4074,22 @@
   "settingsExtra.displayModeFull": "Volledige modus",
   "settingsExtra.displayModeCompact": "Compacte modus",
   "rightPaneSession.compactModeBtn": "Compact",
-  "rightPaneSession.compactModeTitle": "Overschakelen naar compacte overzichtsmodus"
+  "rightPaneSession.compactModeTitle": "Overschakelen naar compacte overzichtsmodus",
+  "settingsExtra.modePresetsTitle": "Modusvoorinstellingen bewerken",
+  "settingsExtra.modePresetsDesc": "Kies afzonderlijk welke modules zichtbaar blijven in de compacte en volledige modus",
+  "settingsExtra.modePresetsTabCompact": "Compact profiel",
+  "settingsExtra.modePresetsTabFull": "Volledig profiel",
+  "settingsExtra.modePresetsReset": "Standaard herstellen",
+  "settingsExtra.modePresetsItemStatusPill": "Sessiestatuspil",
+  "settingsExtra.modePresetsItemStatusPillDesc": "Statusbadge en snel archiveren naast de titel",
+  "settingsExtra.modePresetsItemComposerBar": "Onderste statusbalk",
+  "settingsExtra.modePresetsItemComposerBarDesc": "Rondes, snelheid, cachetreffers en quotum",
+  "settingsExtra.modePresetsItemTopbarUsage": "Bovenste gebruiksbalk",
+  "settingsExtra.modePresetsItemTopbarUsageDesc": "Contextgebruik en 5H/7D-saldo bovenaan",
+  "settingsExtra.modePresetsItemRadialOrb": "Zwevende snelbol",
+  "settingsExtra.modePresetsItemRadialOrbDesc": "Radiale snelkoppelingsbol",
+  "settingsExtra.modePresetsItemFourViews": "Vier weergavetabbladen",
+  "settingsExtra.modePresetsItemFourViewsDesc": "Tabbladen voor Chat, Trace, Context en Squad",
+  "settingsExtra.modePresetsItemProfileHome": "Persoonlijke gebruikspagina",
+  "settingsExtra.modePresetsItemProfileHomeDesc": "Zelfstandige tokenpagina met heatmap"
 }

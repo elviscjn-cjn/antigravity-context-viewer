@@ -4074,5 +4074,22 @@
   "settingsExtra.displayModeFull": "Modalità completa",
   "settingsExtra.displayModeCompact": "Modalità compatta",
   "rightPaneSession.compactModeBtn": "Compatto",
-  "rightPaneSession.compactModeTitle": "Passa alla modalità compatta nella panoramica"
+  "rightPaneSession.compactModeTitle": "Passa alla modalità compatta nella panoramica",
+  "settingsExtra.modePresetsTitle": "Modifica preimpostazioni modalità",
+  "settingsExtra.modePresetsDesc": "Seleziona in modo indipendente quali moduli mostrare in modalità compatta e completa",
+  "settingsExtra.modePresetsTabCompact": "Profilo compatto",
+  "settingsExtra.modePresetsTabFull": "Profilo completo",
+  "settingsExtra.modePresetsReset": "Ripristina predefiniti",
+  "settingsExtra.modePresetsItemStatusPill": "Capsula stato sessione",
+  "settingsExtra.modePresetsItemStatusPillDesc": "Badge stato e archiviazione rapida accanto al titolo",
+  "settingsExtra.modePresetsItemComposerBar": "Barra di stato inferiore",
+  "settingsExtra.modePresetsItemComposerBarDesc": "Turni, velocità, hit cache e quota",
+  "settingsExtra.modePresetsItemTopbarUsage": "Barra uso superiore",
+  "settingsExtra.modePresetsItemTopbarUsageDesc": "Uso contesto e saldo 5H/7D in intestazione",
+  "settingsExtra.modePresetsItemRadialOrb": "Sfera fluttuante rapida",
+  "settingsExtra.modePresetsItemRadialOrbDesc": "Accesso rapido radiale fluttuante",
+  "settingsExtra.modePresetsItemFourViews": "Schede quattro viste",
+  "settingsExtra.modePresetsItemFourViewsDesc": "Schede Chat, Traccia, Contesto e Squadra",
+  "settingsExtra.modePresetsItemProfileHome": "Home utilizzo personale",
+  "settingsExtra.modePresetsItemProfileHomeDesc": "Pagina dedicata ai token e mappa termica"
 }

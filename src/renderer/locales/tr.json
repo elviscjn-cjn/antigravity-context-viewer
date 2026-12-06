@@ -4074,5 +4074,22 @@
   "settingsExtra.displayModeFull": "Tam mod",
   "settingsExtra.displayModeCompact": "Kompakt mod",
   "rightPaneSession.compactModeBtn": "Kompakt",
-  "rightPaneSession.compactModeTitle": "Genel bakış kompakt moduna geç"
+  "rightPaneSession.compactModeTitle": "Genel bakış kompakt moduna geç",
+  "settingsExtra.modePresetsTitle": "Mod ön ayar modüllerini düzenle",
+  "settingsExtra.modePresetsDesc": "Kompakt ve tam modda görünecek yardımcı modülleri ayrı ayrı belirleyin",
+  "settingsExtra.modePresetsTabCompact": "Kompakt ön ayar",
+  "settingsExtra.modePresetsTabFull": "Tam ön ayar",
+  "settingsExtra.modePresetsReset": "Varsayılana dön",
+  "settingsExtra.modePresetsItemStatusPill": "Oturum durum kapsülü",
+  "settingsExtra.modePresetsItemStatusPillDesc": "Başlık yanında durum rozeti ve hızlı arşiv",
+  "settingsExtra.modePresetsItemComposerBar": "Alt durum çubuğu",
+  "settingsExtra.modePresetsItemComposerBarDesc": "Tur, hız, önbellek isabeti ve kota özeti",
+  "settingsExtra.modePresetsItemTopbarUsage": "Üst kullanım çubuğu",
+  "settingsExtra.modePresetsItemTopbarUsageDesc": "Üstte bağlam kullanımı ve 5H/7D bakiyesi",
+  "settingsExtra.modePresetsItemRadialOrb": "Hızlı yüzen küre",
+  "settingsExtra.modePresetsItemRadialOrbDesc": "Dairesel hızlı kısayol küresi",
+  "settingsExtra.modePresetsItemFourViews": "Dört görünüm sekmesi",
+  "settingsExtra.modePresetsItemFourViewsDesc": "Sohbet, İz, Bağlam ve Ekip sekmeleri",
+  "settingsExtra.modePresetsItemProfileHome": "Kişisel kullanım sayfası",
+  "settingsExtra.modePresetsItemProfileHomeDesc": "Bağımsız jeton kullanımı ve ısı haritası"
 }

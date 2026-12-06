@@ -6007,6 +6007,43 @@ function sanitizeDynamicBgPrefs(raw) {
   };
 }
 
+const DEFAULT_DISPLAY_MODE_PRESETS = Object.freeze({
+  compact: Object.freeze({
+    sessionStatusPill: true,
+    composerStatusBar: true,
+    topbarUsage: true,
+    radialOrb: false,
+    sessionFourViews: false,
+    profileHome: false
+  }),
+  full: Object.freeze({
+    sessionStatusPill: true,
+    composerStatusBar: true,
+    topbarUsage: true,
+    radialOrb: true,
+    sessionFourViews: true,
+    profileHome: true
+  })
+});
+
+function normalizeDisplayModePresets(raw) {
+  const out = {
+    compact: { ...DEFAULT_DISPLAY_MODE_PRESETS.compact },
+    full: { ...DEFAULT_DISPLAY_MODE_PRESETS.full }
+  };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const mode of ['compact', 'full']) {
+    const src = raw[mode];
+    if (!src || typeof src !== 'object' || Array.isArray(src)) continue;
+    for (const key of Object.keys(DEFAULT_DISPLAY_MODE_PRESETS[mode])) {
+      if (typeof src[key] === 'boolean') {
+        out[mode][key] = src[key];
+      }
+    }
+  }
+  return out;
+}
+
 function getPluginSettings(options = {}) {
   const targetDir = typeof options === 'string'
     ? options
@@ -6183,6 +6220,7 @@ function getPluginSettings(options = {}) {
     shareButtonShowLabel: uiPrefs.shareButtonShowLabel === true,
     themeMode: (uiPrefs.themeMode === 'light' || uiPrefs.themeMode === 'dark') ? uiPrefs.themeMode : 'auto',
     displayMode: uiPrefs.displayMode === 'compact' ? 'compact' : 'full',
+    displayModePresets: normalizeDisplayModePresets(uiPrefs.displayModePresets),
     compactionLineObservations: (uiPrefs.compactionLineObservations && typeof uiPrefs.compactionLineObservations === 'object' && !Array.isArray(uiPrefs.compactionLineObservations))
       ? uiPrefs.compactionLineObservations
       : null,
@@ -6498,6 +6536,9 @@ function savePluginSettings(payload = {}, options = {}) {
       topLevelUiPrefs.displayMode = dm;
     }
   }
+  if (payload.displayModePresets && typeof payload.displayModePresets === 'object' && !Array.isArray(payload.displayModePresets)) {
+    topLevelUiPrefs.displayModePresets = normalizeDisplayModePresets(payload.displayModePresets);
+  }
   if (payload.compactionLineObservations && typeof payload.compactionLineObservations === 'object' && !Array.isArray(payload.compactionLineObservations)) {
     topLevelUiPrefs.compactionLineObservations = payload.compactionLineObservations;
   }
@@ -6758,6 +6799,25 @@ function savePluginSettings(payload = {}, options = {}) {
       const dmVal = String(incomingUiPrefs.displayMode || '').trim().toLowerCase();
       if (dmVal === 'compact' || dmVal === 'full') incomingUiPrefs.displayMode = dmVal;
       else delete incomingUiPrefs.displayMode;
+    }
+    if (incomingUiPrefs.displayModePresets !== undefined) {
+      if (incomingUiPrefs.displayModePresets && typeof incomingUiPrefs.displayModePresets === 'object' && !Array.isArray(incomingUiPrefs.displayModePresets)) {
+        const prevPresets = normalizeDisplayModePresets(settings.uiPreferences?.displayModePresets);
+        const nextPresets = {
+          compact: { ...prevPresets.compact },
+          full: { ...prevPresets.full }
+        };
+        for (const mode of ['compact', 'full']) {
+          const patch = incomingUiPrefs.displayModePresets[mode];
+          if (!patch || typeof patch !== 'object' || Array.isArray(patch)) continue;
+          for (const key of Object.keys(DEFAULT_DISPLAY_MODE_PRESETS[mode])) {
+            if (typeof patch[key] === 'boolean') nextPresets[mode][key] = patch[key];
+          }
+        }
+        incomingUiPrefs.displayModePresets = nextPresets;
+      } else {
+        delete incomingUiPrefs.displayModePresets;
+      }
     }
     if (incomingUiPrefs.compactionLineObservations !== undefined) {
       if (!incomingUiPrefs.compactionLineObservations || typeof incomingUiPrefs.compactionLineObservations !== 'object' || Array.isArray(incomingUiPrefs.compactionLineObservations)) {

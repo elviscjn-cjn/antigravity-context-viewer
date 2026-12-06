@@ -4074,5 +4074,22 @@
   "settingsExtra.displayModeFull": "Повний режим",
   "settingsExtra.displayModeCompact": "Компактний режим",
   "rightPaneSession.compactModeBtn": "Компактно",
-  "rightPaneSession.compactModeTitle": "Перемкнути на компактний режим огляду"
+  "rightPaneSession.compactModeTitle": "Перемкнути на компактний режим огляду",
+  "settingsExtra.modePresetsTitle": "Редагування модулів режимів",
+  "settingsExtra.modePresetsDesc": "Незалежно оберіть видимі модулі для компактного та повного режимів",
+  "settingsExtra.modePresetsTabCompact": "Компактний профіль",
+  "settingsExtra.modePresetsTabFull": "Повний профіль",
+  "settingsExtra.modePresetsReset": "Скинути",
+  "settingsExtra.modePresetsItemStatusPill": "Капсула статусу сесії",
+  "settingsExtra.modePresetsItemStatusPillDesc": "Значок статусу та швидке архівування біля заголовка",
+  "settingsExtra.modePresetsItemComposerBar": "Нижній рядок стану",
+  "settingsExtra.modePresetsItemComposerBarDesc": "Кроки, швидкість, кеш та квота під полем вводу",
+  "settingsExtra.modePresetsItemTopbarUsage": "Верхня смуга витрат",
+  "settingsExtra.modePresetsItemTopbarUsageDesc": "Використання контексту та залишок 5H/7D зверху",
+  "settingsExtra.modePresetsItemRadialOrb": "Плаваюча швидка сфера",
+  "settingsExtra.modePresetsItemRadialOrbDesc": "Радіальне меню швидкого доступу",
+  "settingsExtra.modePresetsItemFourViews": "Чотири вкладки сесії",
+  "settingsExtra.modePresetsItemFourViewsDesc": "Вкладки Чату, Траси, Контексту та Загону",
+  "settingsExtra.modePresetsItemProfileHome": "Особиста сторінка витрат",
+  "settingsExtra.modePresetsItemProfileHomeDesc": "Окрема сторінка токенів і теплова карта"
 }

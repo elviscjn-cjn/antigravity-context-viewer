@@ -910,6 +910,8 @@ function createHostSettingsController(deps = {}) {
         overflow-y: auto;
         overflow-x: hidden;
         scrollbar-gutter: stable;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(140, 140, 156, 0.30) transparent;
         padding: 0;
         margin: 0;
         background: transparent;
@@ -918,6 +920,44 @@ function createHostSettingsController(deps = {}) {
         -webkit-font-smoothing: antialiased;
         -webkit-app-region: no-drag !important;
         app-region: no-drag !important;
+      }
+      #${PAGE_ID}::-webkit-scrollbar,
+      #${PAGE_COMPACT_ID}::-webkit-scrollbar,
+      #${PAGE_ACCOUNTS_ID}::-webkit-scrollbar,
+      #${PAGE_GLOW_ID}::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      #${PAGE_ID}::-webkit-scrollbar-button,
+      #${PAGE_COMPACT_ID}::-webkit-scrollbar-button,
+      #${PAGE_ACCOUNTS_ID}::-webkit-scrollbar-button,
+      #${PAGE_GLOW_ID}::-webkit-scrollbar-button {
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
+      }
+      #${PAGE_ID}::-webkit-scrollbar-track,
+      #${PAGE_COMPACT_ID}::-webkit-scrollbar-track,
+      #${PAGE_ACCOUNTS_ID}::-webkit-scrollbar-track,
+      #${PAGE_GLOW_ID}::-webkit-scrollbar-track,
+      #${PAGE_ID}::-webkit-scrollbar-corner,
+      #${PAGE_COMPACT_ID}::-webkit-scrollbar-corner,
+      #${PAGE_ACCOUNTS_ID}::-webkit-scrollbar-corner,
+      #${PAGE_GLOW_ID}::-webkit-scrollbar-corner {
+        background: transparent;
+      }
+      #${PAGE_ID}::-webkit-scrollbar-thumb,
+      #${PAGE_COMPACT_ID}::-webkit-scrollbar-thumb,
+      #${PAGE_ACCOUNTS_ID}::-webkit-scrollbar-thumb,
+      #${PAGE_GLOW_ID}::-webkit-scrollbar-thumb {
+        background: rgba(140, 140, 156, 0.30);
+        border-radius: 999px;
+      }
+      #${PAGE_ID}::-webkit-scrollbar-thumb:hover,
+      #${PAGE_COMPACT_ID}::-webkit-scrollbar-thumb:hover,
+      #${PAGE_ACCOUNTS_ID}::-webkit-scrollbar-thumb:hover,
+      #${PAGE_GLOW_ID}::-webkit-scrollbar-thumb:hover {
+        background: rgba(140, 140, 156, 0.48);
       }
       #${PAGE_ID} *,
       #${PAGE_COMPACT_ID} *,

@@ -4074,5 +4074,22 @@
   "settingsExtra.displayModeFull": "Chế độ đầy đủ",
   "settingsExtra.displayModeCompact": "Chế độ gọn",
   "rightPaneSession.compactModeBtn": "Gọn",
-  "rightPaneSession.compactModeTitle": "Chuyển sang chế độ gọn trong tổng quan"
+  "rightPaneSession.compactModeTitle": "Chuyển sang chế độ gọn trong tổng quan",
+  "settingsExtra.modePresetsTitle": "Chỉnh sửa mô-đun chế độ",
+  "settingsExtra.modePresetsDesc": "Tùy chọn độc lập các tiện ích hiển thị cho chế độ gọn và chế độ đầy đủ",
+  "settingsExtra.modePresetsTabCompact": "Cấu hình gọn",
+  "settingsExtra.modePresetsTabFull": "Cấu hình đầy đủ",
+  "settingsExtra.modePresetsReset": "Khôi phục mặc định",
+  "settingsExtra.modePresetsItemStatusPill": "Viên trạng thái phiên",
+  "settingsExtra.modePresetsItemStatusPillDesc": "Huy hiệu trạng thái và lưu trữ nhanh cạnh tiêu đề",
+  "settingsExtra.modePresetsItemComposerBar": "Thanh trạng thái dưới",
+  "settingsExtra.modePresetsItemComposerBarDesc": "Lượt, tốc độ, tỷ lệ bộ nhớ đệm và hạn mức",
+  "settingsExtra.modePresetsItemTopbarUsage": "Thanh tiến độ trên cùng",
+  "settingsExtra.modePresetsItemTopbarUsageDesc": "Mức dùng ngữ cảnh và số dư 5H/7D trên tiêu đề",
+  "settingsExtra.modePresetsItemRadialOrb": "Cầu nổi thao tác nhanh",
+  "settingsExtra.modePresetsItemRadialOrbDesc": "Phím tắt tròn nổi nhanh",
+  "settingsExtra.modePresetsItemFourViews": "Thẻ bốn góc nhìn",
+  "settingsExtra.modePresetsItemFourViewsDesc": "Thẻ Trò chuyện, Dấu vết, Ngữ cảnh và Biệt đội",
+  "settingsExtra.modePresetsItemProfileHome": "Trang dùng cá nhân",
+  "settingsExtra.modePresetsItemProfileHomeDesc": "Trang thống kê token độc lập và bản đồ nhiệt"
 }

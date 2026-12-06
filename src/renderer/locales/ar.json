@@ -4074,5 +4074,22 @@
   "settingsExtra.displayModeFull": "الوضع الكامل",
   "settingsExtra.displayModeCompact": "الوضع المضغوط",
   "rightPaneSession.compactModeBtn": "مضغوط",
-  "rightPaneSession.compactModeTitle": "التبديل إلى وضع النظرة العامة المضغوط"
+  "rightPaneSession.compactModeTitle": "التبديل إلى وضع النظرة العامة المضغوط",
+  "settingsExtra.modePresetsTitle": "تخصيص وحدات أوضاع العرض",
+  "settingsExtra.modePresetsDesc": "اختر الوحدات الظاهرة بشكل مستقل لكل من الوضع المضغوط والوضع الكامل",
+  "settingsExtra.modePresetsTabCompact": "إعداد الوضع المضغوط",
+  "settingsExtra.modePresetsTabFull": "إعداد الوضع الكامل",
+  "settingsExtra.modePresetsReset": "استعادة الافتراضي",
+  "settingsExtra.modePresetsItemStatusPill": "كبسولة حالة الجلسة",
+  "settingsExtra.modePresetsItemStatusPillDesc": "شارة الحالة والأرشفة السريعة بجانب العنوان",
+  "settingsExtra.modePresetsItemComposerBar": "شريط الحالة السفلي",
+  "settingsExtra.modePresetsItemComposerBarDesc": "الجولات والسرعة ونسبة الذاكرة المؤقتة والحصة",
+  "settingsExtra.modePresetsItemTopbarUsage": "شريط الاستخدام العلوي",
+  "settingsExtra.modePresetsItemTopbarUsageDesc": "نسبة السياق ورصيد الحصة في الشريط العلوي",
+  "settingsExtra.modePresetsItemRadialOrb": "الكرة العائمة السريعة",
+  "settingsExtra.modePresetsItemRadialOrbDesc": "قائمة اختصارات دائرية عائمة",
+  "settingsExtra.modePresetsItemFourViews": "علامات العروض الأربعة",
+  "settingsExtra.modePresetsItemFourViewsDesc": "تبويبات المحادثة والتتبع والسياق والفريق",
+  "settingsExtra.modePresetsItemProfileHome": "صفحة الاستخدام الشخصي",
+  "settingsExtra.modePresetsItemProfileHomeDesc": "صفحة مستقلة لاستهلاك الرموز وخريطة النشاط"
 }

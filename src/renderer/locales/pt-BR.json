@@ -4074,5 +4074,22 @@
   "settingsExtra.displayModeFull": "Modo completo",
   "settingsExtra.displayModeCompact": "Modo compacto",
   "rightPaneSession.compactModeBtn": "Compacto",
-  "rightPaneSession.compactModeTitle": "Alternar para o modo compacto na visão geral"
+  "rightPaneSession.compactModeTitle": "Alternar para o modo compacto na visão geral",
+  "settingsExtra.modePresetsTitle": "Editar predefinições de modo",
+  "settingsExtra.modePresetsDesc": "Escolha de forma independente quais módulos exibir no modo compacto e no modo completo",
+  "settingsExtra.modePresetsTabCompact": "Predefinição compacta",
+  "settingsExtra.modePresetsTabFull": "Predefinição completa",
+  "settingsExtra.modePresetsReset": "Restaurar padrão",
+  "settingsExtra.modePresetsItemStatusPill": "Cápsula de status da sessão",
+  "settingsExtra.modePresetsItemStatusPillDesc": "Selo de status e arquivamento rápido ao lado do título",
+  "settingsExtra.modePresetsItemComposerBar": "Barra de status inferior",
+  "settingsExtra.modePresetsItemComposerBarDesc": "Turnos, velocidade, acerto de cache e cota",
+  "settingsExtra.modePresetsItemTopbarUsage": "Barra superior de uso",
+  "settingsExtra.modePresetsItemTopbarUsageDesc": "Uso de contexto e saldo 5H/7D no cabeçalho",
+  "settingsExtra.modePresetsItemRadialOrb": "Orbe flutuante rápido",
+  "settingsExtra.modePresetsItemRadialOrbDesc": "Atalho radial flutuante",
+  "settingsExtra.modePresetsItemFourViews": "Abas de quatro visões",
+  "settingsExtra.modePresetsItemFourViewsDesc": "Abas de Chat, Rastro, Contexto e Esquadrão",
+  "settingsExtra.modePresetsItemProfileHome": "Página de uso pessoal",
+  "settingsExtra.modePresetsItemProfileHomeDesc": "Página dedicada de tokens e mapa de calor"
 }

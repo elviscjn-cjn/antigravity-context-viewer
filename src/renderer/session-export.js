@@ -450,6 +450,7 @@
       border-radius: 16px;
       background: #1a1b1f;
       color: #f4f4f6;
+      color-scheme: dark;
       border: 1px solid rgba(255, 255, 255, 0.11);
       box-shadow: 0 24px 64px rgba(0, 0, 0, 0.56);
       overflow: hidden;
@@ -458,8 +459,52 @@
     .ag-se-card[data-theme="light"] {
       background: #ffffff;
       color: #18181b;
+      color-scheme: light;
       border: 1px solid rgba(15, 23, 42, 0.11);
       box-shadow: 0 22px 54px rgba(15, 23, 42, 0.18);
+    }
+    .ag-se-card,
+    .ag-se-card * {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.20) transparent;
+    }
+    .ag-se-card[data-theme="light"],
+    .ag-se-card[data-theme="light"] * {
+      scrollbar-color: rgba(15, 23, 42, 0.20) transparent;
+    }
+    .ag-se-card ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .ag-se-card ::-webkit-scrollbar-button {
+      display: none !important;
+      width: 0 !important;
+      height: 0 !important;
+    }
+    .ag-se-card ::-webkit-scrollbar-track,
+    .ag-se-card ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    .ag-se-card ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.18);
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background-clip: padding-box;
+    }
+    .ag-se-card ::-webkit-scrollbar-thumb:hover {
+      background: color-mix(in srgb, var(--se-accent, #7c5cff) 55%, rgba(255, 255, 255, 0.32));
+      border: 1px solid transparent;
+      background-clip: padding-box;
+    }
+    .ag-se-card[data-theme="light"] ::-webkit-scrollbar-thumb {
+      background: rgba(15, 23, 42, 0.18);
+      border: 1px solid transparent;
+      background-clip: padding-box;
+    }
+    .ag-se-card[data-theme="light"] ::-webkit-scrollbar-thumb:hover {
+      background: color-mix(in srgb, var(--se-accent, #7c5cff) 52%, rgba(15, 23, 42, 0.34));
+      border: 1px solid transparent;
+      background-clip: padding-box;
     }
     .ag-se-hdr {
       display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
@@ -489,9 +534,10 @@
     .ag-se-close:hover { background: rgba(255, 255, 255, 0.1); opacity: 1; }
     .ag-se-card[data-theme="light"] .ag-se-close:hover { background: rgba(15, 23, 42, 0.06); }
     .ag-se-body {
-      padding: 14px 18px;
+      padding: 14px 12px 14px 18px;
       display: flex; flex-direction: column; gap: 14px;
       overflow-y: auto;
+      scrollbar-gutter: stable;
       min-height: 0;
     }
     .ag-se-session-box {

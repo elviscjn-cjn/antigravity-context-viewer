@@ -4074,5 +4074,22 @@
   "settingsExtra.displayModeFull": "Modo completo",
   "settingsExtra.displayModeCompact": "Modo compacto",
   "rightPaneSession.compactModeBtn": "Compacto",
-  "rightPaneSession.compactModeTitle": "Cambiar al modo compacto de vista general"
+  "rightPaneSession.compactModeTitle": "Cambiar al modo compacto de vista general",
+  "settingsExtra.modePresetsTitle": "Editar ajustes predefinidos de modo",
+  "settingsExtra.modePresetsDesc": "Elige de forma independiente qué módulos mostrar en modo compacto y modo completo",
+  "settingsExtra.modePresetsTabCompact": "Perfil compacto",
+  "settingsExtra.modePresetsTabFull": "Perfil completo",
+  "settingsExtra.modePresetsReset": "Restablecer",
+  "settingsExtra.modePresetsItemStatusPill": "Cápsula de estado de sesión",
+  "settingsExtra.modePresetsItemStatusPillDesc": "Insignia de estado y archivo rápido junto al título",
+  "settingsExtra.modePresetsItemComposerBar": "Barra de estado inferior",
+  "settingsExtra.modePresetsItemComposerBarDesc": "Turnos, velocidad, acierto de caché y cuota",
+  "settingsExtra.modePresetsItemTopbarUsage": "Barra superior de uso",
+  "settingsExtra.modePresetsItemTopbarUsageDesc": "Uso de contexto y saldo 5H/7D en la cabecera",
+  "settingsExtra.modePresetsItemRadialOrb": "Orbe flotante rápido",
+  "settingsExtra.modePresetsItemRadialOrbDesc": "Acceso rápido radial flotante",
+  "settingsExtra.modePresetsItemFourViews": "Pestañas de cuatro vistas",
+  "settingsExtra.modePresetsItemFourViewsDesc": "Pestañas de Chat, Traza, Contexto y Escuadrón",
+  "settingsExtra.modePresetsItemProfileHome": "Inicio de uso personal",
+  "settingsExtra.modePresetsItemProfileHomeDesc": "Página independiente de tokens y mapa de calor"
 }

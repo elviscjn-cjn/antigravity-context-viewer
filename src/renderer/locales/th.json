@@ -4074,5 +4074,22 @@
   "settingsExtra.displayModeFull": "โหมดเต็ม",
   "settingsExtra.displayModeCompact": "โหมดกระชับ",
   "rightPaneSession.compactModeBtn": "กระชับ",
-  "rightPaneSession.compactModeTitle": "สลับไปยังโหมดภาพรวมแบบกระชับ"
+  "rightPaneSession.compactModeTitle": "สลับไปยังโหมดภาพรวมแบบกระชับ",
+  "settingsExtra.modePresetsTitle": "แก้ไขชุดโมดูลของโหมด",
+  "settingsExtra.modePresetsDesc": "เลือกเปิดหรือปิดโมดูลเสริมแยกอิสระสำหรับโหมดย่อและโหมดเต็ม",
+  "settingsExtra.modePresetsTabCompact": "ค่าโหมดย่อ",
+  "settingsExtra.modePresetsTabFull": "ค่าโหมดเต็ม",
+  "settingsExtra.modePresetsReset": "คืนค่าเริ่มต้น",
+  "settingsExtra.modePresetsItemStatusPill": "แคปซูลสถานะเซสชัน",
+  "settingsExtra.modePresetsItemStatusPillDesc": "ป้ายสถานะและเก็บถาวรด่วนข้างชื่อหัวข้อ",
+  "settingsExtra.modePresetsItemComposerBar": "แถบสถานะด้านล่าง",
+  "settingsExtra.modePresetsItemComposerBarDesc": "รอบ ความเร็ว อัตราแคช และโควตา",
+  "settingsExtra.modePresetsItemTopbarUsage": "แถบการใช้งานด้านบน",
+  "settingsExtra.modePresetsItemTopbarUsageDesc": "สัดส่วนบริบทและโควตาคงเหลือบนแถบหัว",
+  "settingsExtra.modePresetsItemRadialOrb": "ลูกบอลลอยทางลัด",
+  "settingsExtra.modePresetsItemRadialOrbDesc": "เมนูลัดแบบวงกลมลอย",
+  "settingsExtra.modePresetsItemFourViews": "แท็บสี่มุมมอง",
+  "settingsExtra.modePresetsItemFourViewsDesc": "แท็บแชต เทรซ บริบท และทีม",
+  "settingsExtra.modePresetsItemProfileHome": "หน้าสรุปการใช้งานส่วนตัว",
+  "settingsExtra.modePresetsItemProfileHomeDesc": "หน้าดูยอดโทเค็นและแผนที่ความร้อนแยก"
 }

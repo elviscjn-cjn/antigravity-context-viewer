@@ -4074,5 +4074,22 @@
   "settingsExtra.displayModeFull": "Tryb pełny",
   "settingsExtra.displayModeCompact": "Tryb kompaktowy",
   "rightPaneSession.compactModeBtn": "Kompaktowy",
-  "rightPaneSession.compactModeTitle": "Przełącz na kompaktowy tryb przeglądu"
+  "rightPaneSession.compactModeTitle": "Przełącz na kompaktowy tryb przeglądu",
+  "settingsExtra.modePresetsTitle": "Edytuj zestawy modułów trybów",
+  "settingsExtra.modePresetsDesc": "Niezależnie wybierz moduły widoczne w trybie kompaktowym i pełnym",
+  "settingsExtra.modePresetsTabCompact": "Profil kompaktowy",
+  "settingsExtra.modePresetsTabFull": "Profil pełny",
+  "settingsExtra.modePresetsReset": "Przywróć domyślne",
+  "settingsExtra.modePresetsItemStatusPill": "Kapsułka statusu sesji",
+  "settingsExtra.modePresetsItemStatusPillDesc": "Odznaka statusu i szybkie archiwum obok tytułu",
+  "settingsExtra.modePresetsItemComposerBar": "Dolny pasek stanu",
+  "settingsExtra.modePresetsItemComposerBarDesc": "Tury, prędkość, trafienia pamięci podręcznej i limit",
+  "settingsExtra.modePresetsItemTopbarUsage": "Górny pasek zużycia",
+  "settingsExtra.modePresetsItemTopbarUsageDesc": "Zużycie kontekstu i saldo 5H/7D w nagłówku",
+  "settingsExtra.modePresetsItemRadialOrb": "Pływająca kula skrótów",
+  "settingsExtra.modePresetsItemRadialOrbDesc": "Okrągłe menu szybkiego dostępu",
+  "settingsExtra.modePresetsItemFourViews": "Karty czterech widoków",
+  "settingsExtra.modePresetsItemFourViewsDesc": "Karty Czat, Ślad, Kontekst i Oddział",
+  "settingsExtra.modePresetsItemProfileHome": "Strona własnego zużycia",
+  "settingsExtra.modePresetsItemProfileHomeDesc": "Niezależna strona tokenów i mapa aktywności"
 }

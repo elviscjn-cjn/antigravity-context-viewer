@@ -4074,5 +4074,22 @@
   "settingsExtra.displayModeFull": "Mode complet",
   "settingsExtra.displayModeCompact": "Mode compact",
   "rightPaneSession.compactModeBtn": "Compact",
-  "rightPaneSession.compactModeTitle": "Passer au mode compact dans l’aperçu"
+  "rightPaneSession.compactModeTitle": "Passer au mode compact dans l’aperçu",
+  "settingsExtra.modePresetsTitle": "Modifier les préréglages de mode",
+  "settingsExtra.modePresetsDesc": "Choisissez indépendamment les modules affichés en mode compact et en mode complet",
+  "settingsExtra.modePresetsTabCompact": "Préréglage compact",
+  "settingsExtra.modePresetsTabFull": "Préréglage complet",
+  "settingsExtra.modePresetsReset": "Réinitialiser",
+  "settingsExtra.modePresetsItemStatusPill": "Pastille d’état de session",
+  "settingsExtra.modePresetsItemStatusPillDesc": "Badge d’état et archivage rapide près du titre",
+  "settingsExtra.modePresetsItemComposerBar": "Barre d’état inférieure",
+  "settingsExtra.modePresetsItemComposerBarDesc": "Tours, vitesse, taux de cache et quota",
+  "settingsExtra.modePresetsItemTopbarUsage": "Barre supérieure d’usage",
+  "settingsExtra.modePresetsItemTopbarUsageDesc": "Contexte utilisé et solde 5H/7D en haut",
+  "settingsExtra.modePresetsItemRadialOrb": "Orbe flottant rapide",
+  "settingsExtra.modePresetsItemRadialOrbDesc": "Raccourci radial flottant",
+  "settingsExtra.modePresetsItemFourViews": "Onglets quatre vues",
+  "settingsExtra.modePresetsItemFourViewsDesc": "Onglets Chat, Trace, Contexte et Escouade",
+  "settingsExtra.modePresetsItemProfileHome": "Accueil d’usage personnel",
+  "settingsExtra.modePresetsItemProfileHomeDesc": "Page dédiée aux jetons et carte thermique"
 }

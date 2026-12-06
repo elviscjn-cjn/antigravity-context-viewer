@@ -4074,5 +4074,22 @@
   "settingsExtra.displayModeFull": "전체 모드",
   "settingsExtra.displayModeCompact": "간편 모드",
   "rightPaneSession.compactModeBtn": "간편",
-  "rightPaneSession.compactModeTitle": "개요 패널 간편 모드로 전환"
+  "rightPaneSession.compactModeTitle": "개요 패널 간편 모드로 전환",
+  "settingsExtra.modePresetsTitle": "모드 프리셋 모듈 편집",
+  "settingsExtra.modePresetsDesc": "컴팩트 모드와 전체 모드에 표시할 보조 모듈을 각각 독립적으로 구성합니다",
+  "settingsExtra.modePresetsTabCompact": "컴팩트 프리셋",
+  "settingsExtra.modePresetsTabFull": "전체 프리셋",
+  "settingsExtra.modePresetsReset": "기본값 복원",
+  "settingsExtra.modePresetsItemStatusPill": "세션 상태 캡슐",
+  "settingsExtra.modePresetsItemStatusPillDesc": "제목 옆 상태 배지 및 빠른 보관",
+  "settingsExtra.modePresetsItemComposerBar": "하단 상태 표시줄",
+  "settingsExtra.modePresetsItemComposerBarDesc": "턴 수, 속도, 캐시 적중률 및 할당량",
+  "settingsExtra.modePresetsItemTopbarUsage": "상단 진행·할당량 바",
+  "settingsExtra.modePresetsItemTopbarUsageDesc": "상단 컨텍스트 사용량 및 5H/7D 잔여량",
+  "settingsExtra.modePresetsItemRadialOrb": "빠른 플로팅 오브",
+  "settingsExtra.modePresetsItemRadialOrbDesc": "원형 단축 메뉴 오버레이",
+  "settingsExtra.modePresetsItemFourViews": "세션 4뷰 전환 탭",
+  "settingsExtra.modePresetsItemFourViewsDesc": "대화, 추적, 컨텍스트, 스쿼드 탭",
+  "settingsExtra.modePresetsItemProfileHome": "개인 사용량 홈",
+  "settingsExtra.modePresetsItemProfileHomeDesc": "독립 토큰 사용량 페이지 및 히트맵"
 }

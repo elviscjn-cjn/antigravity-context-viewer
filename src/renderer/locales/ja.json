@@ -4074,5 +4074,22 @@
   "settingsExtra.displayModeFull": "フルモード",
   "settingsExtra.displayModeCompact": "コンパクト",
   "rightPaneSession.compactModeBtn": "コンパクト",
-  "rightPaneSession.compactModeTitle": "右ペイン概要のコンパクトモードに切替"
+  "rightPaneSession.compactModeTitle": "右ペイン概要のコンパクトモードに切替",
+  "settingsExtra.modePresetsTitle": "モードプリセット項目の編集",
+  "settingsExtra.modePresetsDesc": "コンパクトモードとフルモードごとに表示する補助モジュールを個別に設定できます",
+  "settingsExtra.modePresetsTabCompact": "コンパクト設定",
+  "settingsExtra.modePresetsTabFull": "フル設定",
+  "settingsExtra.modePresetsReset": "既定に戻す",
+  "settingsExtra.modePresetsItemStatusPill": "セッション状態ピル",
+  "settingsExtra.modePresetsItemStatusPillDesc": "タイトル横のステータス表示とクイックアーカイブ",
+  "settingsExtra.modePresetsItemComposerBar": "下部ステータスバー",
+  "settingsExtra.modePresetsItemComposerBarDesc": "ターン数・速度・キャッシュ率・クォータ",
+  "settingsExtra.modePresetsItemTopbarUsage": "上部進捗・クォータバー",
+  "settingsExtra.modePresetsItemTopbarUsageDesc": "ヘッダーのコンテキスト使用率と残量",
+  "settingsExtra.modePresetsItemRadialOrb": "クイックフローティング球",
+  "settingsExtra.modePresetsItemRadialOrbDesc": "リング型ショートカットエントリー",
+  "settingsExtra.modePresetsItemFourViews": "4ビュー切替タブ",
+  "settingsExtra.modePresetsItemFourViewsDesc": "会話・トレース・コンテキスト・編隊タブ",
+  "settingsExtra.modePresetsItemProfileHome": "個人使用量ホーム",
+  "settingsExtra.modePresetsItemProfileHomeDesc": "独立トークン使用量ページとヒートマップ"
 }

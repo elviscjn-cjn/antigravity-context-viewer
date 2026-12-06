@@ -105,6 +105,23 @@ const {
       displayModeDesc: '精简模式嵌入原生概览右栏只看上下文与额度，完整模式保留全部卡片与自定义模块排序',
       displayModeFull: '完整模式',
       displayModeCompact: '精简模式',
+      modePresetsTitle: '编辑模式预设模块',
+      modePresetsDesc: '分别为精简模式与完整模式勾选需要展示的辅助模块，两套配置互不覆盖、切换即生效',
+      modePresetsTabCompact: '精简模式预设',
+      modePresetsTabFull: '完整模式预设',
+      modePresetsReset: '恢复默认',
+      modePresetsItemStatusPill: '会话状态胶囊',
+      modePresetsItemStatusPillDesc: '标题旁表情状态与快捷归档',
+      modePresetsItemComposerBar: '底部状态栏',
+      modePresetsItemComposerBarDesc: '轮次、速度、缓存命中与额度',
+      modePresetsItemTopbarUsage: '顶栏进度/额度条',
+      modePresetsItemTopbarUsageDesc: '顶部上下文占用与 5H/7D 余额',
+      modePresetsItemRadialOrb: '快捷悬浮球',
+      modePresetsItemRadialOrbDesc: '环形快捷功能入口',
+      modePresetsItemFourViews: '会话四视角切换',
+      modePresetsItemFourViewsDesc: '对话、轨迹、上下文、编队页签',
+      modePresetsItemProfileHome: '个人主页与侧栏入口',
+      modePresetsItemProfileHomeDesc: '独立 Token 用量主页与热力图',
       sidebarStatusIconTitle: '侧栏显示会话状态图标',
       sidebarStatusIconDesc: '在左侧会话标题左侧常驻显示对应状态的动态图标，关闭后立即移除',
       sidebarStatusReserveSpaceTitle: '未设状态保留对齐空位',
@@ -168,6 +185,23 @@ const {
       displayModeDesc: '精簡模式嵌入原生概覽右欄只看上下文與額度，完整模式保留全部卡片與自訂模組排序',
       displayModeFull: '完整模式',
       displayModeCompact: '精簡模式',
+      modePresetsTitle: '編輯模式預設模組',
+      modePresetsDesc: '分別為精簡模式與完整模式勾選需要顯示的輔助模組，兩套設定互不覆蓋、切換即生效',
+      modePresetsTabCompact: '精簡模式預設',
+      modePresetsTabFull: '完整模式預設',
+      modePresetsReset: '恢復預設',
+      modePresetsItemStatusPill: '工作階段狀態膠囊',
+      modePresetsItemStatusPillDesc: '標題旁表情狀態與快捷封存',
+      modePresetsItemComposerBar: '底部狀態列',
+      modePresetsItemComposerBarDesc: '輪次、速率、快取命中與額度',
+      modePresetsItemTopbarUsage: '頂欄進度/額度條',
+      modePresetsItemTopbarUsageDesc: '頂部上下文佔用與 5H/7D 餘額',
+      modePresetsItemRadialOrb: '快捷懸浮球',
+      modePresetsItemRadialOrbDesc: '環形快捷功能入口',
+      modePresetsItemFourViews: '工作階段四視角切換',
+      modePresetsItemFourViewsDesc: '對話、軌跡、上下文、編隊頁籤',
+      modePresetsItemProfileHome: '個人主頁與側欄入口',
+      modePresetsItemProfileHomeDesc: '獨立 Token 用量主頁與熱力圖',
       sidebarStatusIconTitle: '側欄顯示工作階段狀態圖示',
       sidebarStatusIconDesc: '在左側工作階段標題左側常駐顯示對應狀態的動態圖示，關閉後立即移除',
       sidebarStatusReserveSpaceTitle: '未設狀態保留對齊空位',
@@ -231,6 +265,23 @@ const {
       displayModeDesc: 'Compact mode embeds context and quota into the native Overview pane; full mode restores all cards and saved layout',
       displayModeFull: 'Full mode',
       displayModeCompact: 'Compact mode',
+      modePresetsTitle: 'Edit mode presets',
+      modePresetsDesc: 'Customize which widgets stay visible in Compact mode and Full mode independently',
+      modePresetsTabCompact: 'Compact preset',
+      modePresetsTabFull: 'Full preset',
+      modePresetsReset: 'Reset defaults',
+      modePresetsItemStatusPill: 'Session status pill',
+      modePresetsItemStatusPillDesc: 'Status badge & quick archive next to title',
+      modePresetsItemComposerBar: 'Composer status bar',
+      modePresetsItemComposerBarDesc: 'Turns, speed, cache hit & quota below input',
+      modePresetsItemTopbarUsage: 'Topbar usage strip',
+      modePresetsItemTopbarUsageDesc: 'Header context usage & 5H/7D balance',
+      modePresetsItemRadialOrb: 'Quick floating orb',
+      modePresetsItemRadialOrbDesc: 'Radial shortcut orb overlay',
+      modePresetsItemFourViews: 'Session four-view tabs',
+      modePresetsItemFourViewsDesc: 'Chat, Trace, Context & Squad tabs',
+      modePresetsItemProfileHome: 'Personal usage home',
+      modePresetsItemProfileHomeDesc: 'Standalone Token Usage page & heatmap',
       sidebarStatusIconTitle: 'Show session status icons in sidebar',
       sidebarStatusIconDesc: 'Display animated status icons next to sidebar conversation titles and unmount immediately when turned off',
       sidebarStatusReserveSpaceTitle: 'Reserve space for untagged sessions',
@@ -411,18 +462,111 @@ const {
   --ag-ns-warn: #D97706;
 }
 
-:host::-webkit-scrollbar { width: 8px; }
-:host::-webkit-scrollbar-track { background: transparent; }
-:host::-webkit-scrollbar-thumb {
-  background: rgba(128, 128, 128, 0.28);
+:host,
+.ag-ns-page,
+.ag-ns-page * {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(128, 128, 138, 0.30) transparent;
+}
+:host::-webkit-scrollbar,
+.ag-ns-page *::-webkit-scrollbar { width: 6px; height: 6px; }
+:host::-webkit-scrollbar-button,
+.ag-ns-page *::-webkit-scrollbar-button { display: none !important; width: 0 !important; height: 0 !important; }
+:host::-webkit-scrollbar-track,
+.ag-ns-page *::-webkit-scrollbar-track { background: transparent; }
+:host::-webkit-scrollbar-corner,
+.ag-ns-page *::-webkit-scrollbar-corner { background: transparent; }
+:host::-webkit-scrollbar-thumb,
+.ag-ns-page *::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 138, 0.30);
   border-radius: 999px;
-  border: 2px solid transparent;
+  border: 1px solid transparent;
   background-clip: padding-box;
 }
-:host::-webkit-scrollbar-thumb:hover {
-  background: rgba(128, 128, 128, 0.45);
-  border: 2px solid transparent;
+:host::-webkit-scrollbar-thumb:hover,
+.ag-ns-page *::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 138, 0.48);
+  border: 1px solid transparent;
   background-clip: padding-box;
+}
+.ag-ns-presets-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+}
+.ag-ns-presets-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ag-ns-presets-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ag-ns-presets-reset {
+  appearance: none;
+  border: 1px solid var(--ag-ns-border);
+  border-radius: 7px;
+  padding: 4px 10px;
+  background: var(--ag-ns-surface-2, rgba(128, 128, 138, 0.08));
+  color: var(--ag-ns-text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 110ms ease, color 110ms ease, transform 90ms cubic-bezier(0.2, 0, 0, 1);
+}
+.ag-ns-presets-reset:hover {
+  background: var(--ag-ns-hover, rgba(128, 128, 138, 0.16));
+  color: var(--ag-ns-text-primary);
+}
+.ag-ns-presets-reset:active {
+  transform: scale(0.95) translateY(0.5px);
+}
+.ag-ns-presets-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 620px) {
+  .ag-ns-presets-grid { grid-template-columns: 1fr; }
+}
+.ag-ns-preset-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--ag-ns-border);
+  background: var(--ag-ns-surface-2, rgba(128, 128, 138, 0.05));
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+.ag-ns-preset-item:hover {
+  border-color: var(--ag-ns-border-strong, rgba(128, 128, 138, 0.28));
+}
+.ag-ns-preset-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ag-ns-preset-name {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ag-ns-text-primary);
+  line-height: 1.3;
+}
+.ag-ns-preset-desc {
+  font-size: 11px;
+  color: var(--ag-ns-text-secondary);
+  line-height: 1.35;
 }
 
 .ag-ns-page,
@@ -3189,6 +3333,66 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-ns-row-mode-presets" class="ag-ns-presets-card" data-testid="ag-ns-mode-presets-editor" data-editing-mode="compact">
+        <div class="ag-ns-presets-head">
+          <div class="ag-ns-row-text">
+            <div id="ag-ns-title-modePresets" class="ag-ns-row-title">编辑模式预设模块</div>
+            <div id="ag-ns-desc-modePresets" class="ag-ns-row-desc">分别为精简模式与完整模式勾选需要展示的辅助模块，两套配置互不覆盖、切换即生效</div>
+          </div>
+          <div class="ag-ns-presets-head-actions">
+            <div class="ag-ns-seg" role="tablist" data-ag-ns-preset-tabs="true">
+              <button type="button" id="ag-ns-preset-tab-compact" class="ag-ns-seg-btn is-active" role="tab" aria-selected="true" data-preset-mode="compact">精简模式预设</button>
+              <button type="button" id="ag-ns-preset-tab-full" class="ag-ns-seg-btn" role="tab" aria-selected="false" data-preset-mode="full">完整模式预设</button>
+            </div>
+            <button type="button" id="ag-ns-btn-mode-presets-reset" class="ag-ns-presets-reset" data-testid="ag-ns-mode-presets-reset">恢复默认</button>
+          </div>
+        </div>
+        <div class="ag-ns-presets-grid" data-ag-ns-preset-grid="true">
+          <div class="ag-ns-preset-item" data-preset-feature="sessionStatusPill">
+            <div class="ag-ns-preset-meta">
+              <span id="ag-ns-preset-name-sessionStatusPill" class="ag-ns-preset-name">会话状态胶囊</span>
+              <span id="ag-ns-preset-desc-sessionStatusPill" class="ag-ns-preset-desc">标题旁表情状态与快捷归档</span>
+            </div>
+            <button type="button" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-preset-sw="sessionStatusPill"></button>
+          </div>
+          <div class="ag-ns-preset-item" data-preset-feature="composerStatusBar">
+            <div class="ag-ns-preset-meta">
+              <span id="ag-ns-preset-name-composerStatusBar" class="ag-ns-preset-name">底部状态栏</span>
+              <span id="ag-ns-preset-desc-composerStatusBar" class="ag-ns-preset-desc">轮次、速度、缓存命中与额度</span>
+            </div>
+            <button type="button" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-preset-sw="composerStatusBar"></button>
+          </div>
+          <div class="ag-ns-preset-item" data-preset-feature="topbarUsage">
+            <div class="ag-ns-preset-meta">
+              <span id="ag-ns-preset-name-topbarUsage" class="ag-ns-preset-name">顶栏进度/额度条</span>
+              <span id="ag-ns-preset-desc-topbarUsage" class="ag-ns-preset-desc">顶部上下文占用与 5H/7D 余额</span>
+            </div>
+            <button type="button" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-preset-sw="topbarUsage"></button>
+          </div>
+          <div class="ag-ns-preset-item" data-preset-feature="radialOrb">
+            <div class="ag-ns-preset-meta">
+              <span id="ag-ns-preset-name-radialOrb" class="ag-ns-preset-name">快捷悬浮球</span>
+              <span id="ag-ns-preset-desc-radialOrb" class="ag-ns-preset-desc">环形快捷功能入口</span>
+            </div>
+            <button type="button" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-preset-sw="radialOrb"></button>
+          </div>
+          <div class="ag-ns-preset-item" data-preset-feature="sessionFourViews">
+            <div class="ag-ns-preset-meta">
+              <span id="ag-ns-preset-name-sessionFourViews" class="ag-ns-preset-name">会话四视角切换</span>
+              <span id="ag-ns-preset-desc-sessionFourViews" class="ag-ns-preset-desc">对话、轨迹、上下文、编队页签</span>
+            </div>
+            <button type="button" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-preset-sw="sessionFourViews"></button>
+          </div>
+          <div class="ag-ns-preset-item" data-preset-feature="profileHome">
+            <div class="ag-ns-preset-meta">
+              <span id="ag-ns-preset-name-profileHome" class="ag-ns-preset-name">个人主页与侧栏入口</span>
+              <span id="ag-ns-preset-desc-profileHome" class="ag-ns-preset-desc">独立 Token 用量主页与热力图</span>
+            </div>
+            <button type="button" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-preset-sw="profileHome"></button>
+          </div>
+        </div>
+      </div>
+
       <div id="ag-ns-row-right-pane-native-popover-entry" class="ag-ns-row is-switch-row" data-switch-row="rightPaneNativePopoverEntry">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-rightPaneNativePopoverEntry" class="ag-ns-row-title">内置上下文浮层右栏入口</div>
@@ -4362,6 +4566,63 @@ svg[hidden] {
       })(segGroups[i]);
     }
 
+    // 双模式预设模块编辑器交互（切换编辑精简/完整预设 + 6项开关实时生效 + 恢复默认）
+    var presetEditor = container.querySelector ? container.querySelector('#ag-ns-row-mode-presets') : null;
+    if (presetEditor) {
+      var presetTabWrap = presetEditor.querySelector('[data-ag-ns-preset-tabs="true"]');
+      if (presetTabWrap) {
+        presetTabWrap.addEventListener('click', function (e) {
+          var tabBtn = e.target && e.target.closest ? e.target.closest('[data-preset-mode]') : null;
+          if (!tabBtn) return;
+          var nextTab = tabBtn.getAttribute('data-preset-mode') === 'full' ? 'full' : 'compact';
+          presetEditor.setAttribute('data-editing-mode', nextTab);
+          presetEditor.setAttribute('data-user-picked-tab', 'true');
+          var allTabs = presetTabWrap.querySelectorAll('[data-preset-mode]');
+          for (var ti = 0; ti < allTabs.length; ti++) {
+            var act = allTabs[ti].getAttribute('data-preset-mode') === nextTab;
+            allTabs[ti].classList.toggle('is-active', act);
+            allTabs[ti].setAttribute('aria-selected', act ? 'true' : 'false');
+          }
+          if (presetEditor._lastPresetsObj) {
+            var curMap = presetEditor._lastPresetsObj[nextTab] || {};
+            var sws = presetEditor.querySelectorAll('[data-ag-ns-preset-sw]');
+            for (var si = 0; si < sws.length; si++) {
+              var fk = sws[si].getAttribute('data-ag-ns-preset-sw');
+              var on = Boolean(curMap[fk]);
+              sws[si].classList.toggle('is-on', on);
+              sws[si].setAttribute('aria-checked', on ? 'true' : 'false');
+            }
+          }
+        });
+      }
+      var presetGrid = presetEditor.querySelector('[data-ag-ns-preset-grid="true"]');
+      if (presetGrid) {
+        presetGrid.addEventListener('click', function (e) {
+          var itemEl = e.target && e.target.closest ? e.target.closest('[data-preset-feature]') : null;
+          if (!itemEl) return;
+          var fk = itemEl.getAttribute('data-preset-feature');
+          var swBtn = itemEl.querySelector('[data-ag-ns-preset-sw]');
+          if (!fk || !swBtn) return;
+          var editMode = presetEditor.getAttribute('data-editing-mode') === 'full' ? 'full' : 'compact';
+          var nextOn = swBtn.getAttribute('aria-checked') !== 'true';
+          swBtn.classList.toggle('is-on', nextOn);
+          swBtn.setAttribute('aria-checked', nextOn ? 'true' : 'false');
+          if (typeof cbs.onChange === 'function') {
+            cbs.onChange('displayModePresetToggle', { mode: editMode, feature: fk, enabled: nextOn }, { sourceEl: swBtn });
+          }
+        });
+      }
+      var presetResetBtn = presetEditor.querySelector('#ag-ns-btn-mode-presets-reset');
+      if (presetResetBtn) {
+        presetResetBtn.addEventListener('click', function () {
+          var editMode = presetEditor.getAttribute('data-editing-mode') === 'full' ? 'full' : 'compact';
+          if (typeof cbs.onChange === 'function') {
+            cbs.onChange('displayModePresetsReset', editMode, { sourceEl: presetResetBtn });
+          }
+        });
+      }
+    }
+
     function hasNonEmptyTextSelection(targetRoot) {
       try {
         if (typeof targetRoot?.getSelection === 'function') {
@@ -5079,6 +5340,47 @@ svg[hidden] {
     setTextById('ag-ns-desc-displayMode', extraCopy.displayModeDesc);
     setTextById('ag-ns-btn-display-mode-full', extraCopy.displayModeFull);
     setTextById('ag-ns-btn-display-mode-compact', extraCopy.displayModeCompact);
+    setTextById('ag-ns-title-modePresets', extraCopy.modePresetsTitle);
+    setTextById('ag-ns-desc-modePresets', extraCopy.modePresetsDesc);
+    setTextById('ag-ns-preset-tab-compact', extraCopy.modePresetsTabCompact);
+    setTextById('ag-ns-preset-tab-full', extraCopy.modePresetsTabFull);
+    setTextById('ag-ns-btn-mode-presets-reset', extraCopy.modePresetsReset);
+    setTextById('ag-ns-preset-name-sessionStatusPill', extraCopy.modePresetsItemStatusPill);
+    setTextById('ag-ns-preset-desc-sessionStatusPill', extraCopy.modePresetsItemStatusPillDesc);
+    setTextById('ag-ns-preset-name-composerStatusBar', extraCopy.modePresetsItemComposerBar);
+    setTextById('ag-ns-preset-desc-composerStatusBar', extraCopy.modePresetsItemComposerBarDesc);
+    setTextById('ag-ns-preset-name-topbarUsage', extraCopy.modePresetsItemTopbarUsage);
+    setTextById('ag-ns-preset-desc-topbarUsage', extraCopy.modePresetsItemTopbarUsageDesc);
+    setTextById('ag-ns-preset-name-radialOrb', extraCopy.modePresetsItemRadialOrb);
+    setTextById('ag-ns-preset-desc-radialOrb', extraCopy.modePresetsItemRadialOrbDesc);
+    setTextById('ag-ns-preset-name-sessionFourViews', extraCopy.modePresetsItemFourViews);
+    setTextById('ag-ns-preset-desc-sessionFourViews', extraCopy.modePresetsItemFourViewsDesc);
+    setTextById('ag-ns-preset-name-profileHome', extraCopy.modePresetsItemProfileHome);
+    setTextById('ag-ns-preset-desc-profileHome', extraCopy.modePresetsItemProfileHomeDesc);
+
+    var presetEditorEl = byId(root, 'ag-ns-row-mode-presets');
+    if (presetEditorEl && settings.displayModePresets && typeof settings.displayModePresets === 'object') {
+      presetEditorEl._lastPresetsObj = settings.displayModePresets;
+      if (presetEditorEl.getAttribute('data-user-picked-tab') !== 'true') {
+        var initEditMode = settings.displayMode === 'compact' ? 'compact' : 'full';
+        presetEditorEl.setAttribute('data-editing-mode', initEditMode);
+      }
+      var curEditMode = presetEditorEl.getAttribute('data-editing-mode') === 'full' ? 'full' : 'compact';
+      var tabBtns = presetEditorEl.querySelectorAll ? presetEditorEl.querySelectorAll('[data-preset-mode]') : [];
+      for (var pti = 0; pti < tabBtns.length; pti++) {
+        var tAct = tabBtns[pti].getAttribute('data-preset-mode') === curEditMode;
+        tabBtns[pti].classList?.toggle?.('is-active', tAct);
+        tabBtns[pti].setAttribute?.('aria-selected', tAct ? 'true' : 'false');
+      }
+      var activeMap = settings.displayModePresets[curEditMode] || {};
+      var pSws = presetEditorEl.querySelectorAll ? presetEditorEl.querySelectorAll('[data-ag-ns-preset-sw]') : [];
+      for (var psi = 0; psi < pSws.length; psi++) {
+        var pKey = pSws[psi].getAttribute('data-ag-ns-preset-sw');
+        var pOn = Boolean(activeMap[pKey]);
+        pSws[psi].classList?.toggle?.('is-on', pOn);
+        pSws[psi].setAttribute?.('aria-checked', pOn ? 'true' : 'false');
+      }
+    }
     setTextById('ag-ns-title-rightPaneNativePopoverEntry', extraCopy.rightPaneNativePopoverTitle);
     setTextById('ag-ns-desc-rightPaneNativePopoverEntry', extraCopy.rightPaneNativePopoverDesc);
     setTextById('ag-ns-title-rightPaneShowRecentTurns', extraCopy.rightPaneRecentTurnsTitle);
