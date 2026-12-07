@@ -1697,6 +1697,33 @@ function createHostSettingsController(deps = {}) {
     return el;
   }
 
+  const WHOLE_PAGE_CONTAINER_IDS = new Set([
+    'ag-ns-root',
+    'ag-cg-root',
+    'ag-cp-root',
+    'ag-ac-root',
+    'panel',
+    'pane-ctx-settings',
+    'ag-cm-settings-workspace',
+    'ag-context-meter'
+  ]);
+
+  function isWholePageHighlightContainer(target, host, root) {
+    if (!target || target === host || target === root) return true;
+    if (target.id && WHOLE_PAGE_CONTAINER_IDS.has(target.id)) return true;
+    if (target.classList?.contains?.('ag-ns-page')) return true;
+    return false;
+  }
+
+  function clearShortcutTargetHighlight() {
+    if (typeof document === 'undefined' || typeof document.dispatchEvent !== 'function' || typeof CustomEvent !== 'function') return;
+    try {
+      document.dispatchEvent(new CustomEvent('ag-settings-target-clear'));
+    } catch {
+      // 精简 DOM 测试环境未实现自定义事件派发时跳过
+    }
+  }
+
   function focusAndScrollTarget(opts = {}) {
     const pageName = opts.page || activeCustomPage || 'settings';
     if (opts.expandTarget) expandTargetContainer(opts.expandTarget);
@@ -1730,20 +1757,29 @@ function createHostSettingsController(deps = {}) {
       } else if (typeof target.scrollIntoView === 'function') {
         target.scrollIntoView({ block: 'center', behavior: 'auto' });
       }
-      if (opts.highlight !== false) {
+      if (opts.highlight === true) {
+        clearShortcutTargetHighlight();
         clearSearchFocusHighlight();
         target.classList?.add?.('ag-ns-search-focus');
         searchFocusEl = target;
         searchFocusTimer = setTimeout(() => {
           clearSearchFocusHighlight();
         }, 3000);
+      } else if (opts.highlightTarget === true) {
+        clearSearchFocusHighlight();
+        if (!isWholePageHighlightContainer(target, host, root) && typeof target.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+          target.dispatchEvent(new CustomEvent('ag-settings-target', { bubbles: true, composed: true }));
+        }
       }
-    } catch { }
+    } catch {
+      // 宿主节点在滚动间隙被卸载时忽略 DOM 异常
+    }
     return true;
   }
 
-  function scrollToSection(sectionId) {
+  function scrollToSection(sectionId, opts = {}) {
     if (!sectionId) return false;
+    const shouldHighlightTarget = opts?.highlightTarget === true;
     const route = typeof resolveSubpageForSection === 'function' ? resolveSubpageForSection(sectionId) : null;
     if (route) {
       if (route.page === 'settings' && route.subpage) {
@@ -1757,14 +1793,16 @@ function createHostSettingsController(deps = {}) {
         page: route.page || 'settings',
         targetId: route.targetId || sectionId,
         expandTarget: route.expandTarget || null,
-        highlight: false
+        highlight: false,
+        highlightTarget: shouldHighlightTarget
       });
     }
     return focusAndScrollTarget({
       page: activeCustomPage || 'settings',
       targetId: sectionId,
       expandTarget: (sectionId === 'ag-ns-colors-body' || sectionId === 'colors') ? 'colors-drawer' : null,
-      highlight: false
+      highlight: false,
+      highlightTarget: shouldHighlightTarget
     });
   }
 
@@ -1990,13 +2028,15 @@ function createHostSettingsController(deps = {}) {
     const focusTargetId = opts?.targetId || resolvedRoute?.targetId || (opts?.section || null);
     const focusSelector = opts?.targetSelector || null;
     const expandTarget = opts?.expandTarget || resolvedRoute?.expandTarget || null;
+    const hasAsyncRefocus = typeof Promise === 'function';
     if (focusTargetId || focusSelector) {
       focusAndScrollTarget({
         page: targetCustomPage,
         targetId: focusTargetId,
         targetSelector: focusSelector,
         expandTarget,
-        highlight: opts?.highlight === true
+        highlight: opts?.highlight === true,
+        highlightTarget: !hasAsyncRefocus && opts?.highlightTarget === true
       });
     } else if (targetCustomPage === 'settings' && pageEl && savedPageScrollTop > 0 && typeof pageEl.scrollTop === 'number') {
       pageEl.scrollTop = savedPageScrollTop;
@@ -2007,7 +2047,7 @@ function createHostSettingsController(deps = {}) {
     } else if (targetCustomPage === 'composer-glow' && glowPageEl && savedGlowPageScrollTop > 0 && typeof glowPageEl.scrollTop === 'number') {
       glowPageEl.scrollTop = savedGlowPageScrollTop;
     }
-    if (typeof Promise === 'function') {
+    if (hasAsyncRefocus) {
       Promise.resolve().then(() => {
         if (!disposed && hostSelected) {
           syncModalMount();
@@ -2018,7 +2058,8 @@ function createHostSettingsController(deps = {}) {
               targetId: focusTargetId,
               targetSelector: focusSelector,
               expandTarget,
-              highlight: opts?.highlight === true
+              highlight: opts?.highlight === true,
+              highlightTarget: opts?.highlightTarget === true
             });
           }
         }
@@ -2130,7 +2171,7 @@ function createHostSettingsController(deps = {}) {
         elNode.addEventListener?.('click', handler);
       }
     };
-    bindAction('ag-cp-btn-open-settings', () => activateHostPage({ page: 'settings', section: 'rehydrate-hook-card' }));
+    bindAction('ag-cp-btn-open-settings', () => activateHostPage({ page: 'settings', section: 'rehydrate-hook-card', highlightTarget: true }));
     bindAction('ag-cp-btn-refresh', () => {
       if (typeof onNativeAction === 'function') onNativeAction('compactionRefresh', null);
     });
@@ -3605,10 +3646,11 @@ function createHostSettingsController(deps = {}) {
   function openHostSettingsPage(opts = {}) {
     if (disposed) return { ok: false, mode: 'fallback', reason: 'controller_disposed' };
     clearPendingOpenWaiter();
+    const targetFocused = Boolean(opts?.section || opts?.targetId || opts?.targetSelector);
     if (syncModalMount()) {
       const ok = activateHostPage(opts);
       if (ok && verifyHostPagePresented()) {
-        return { ok: true, mode: 'host', reason: lastMountDiagnostic };
+        return { ok: true, mode: 'host', reason: lastMountDiagnostic, targetFocused };
       }
       return { ok: false, mode: 'fallback', reason: 'host_page_presentation_failed' };
     }
@@ -3619,7 +3661,7 @@ function createHostSettingsController(deps = {}) {
         if (syncModalMount()) {
           const ok = activateHostPage(opts);
           if (ok && verifyHostPagePresented()) {
-            return { ok: true, mode: 'host', reason: lastMountDiagnostic };
+            return { ok: true, mode: 'host', reason: lastMountDiagnostic, targetFocused };
           }
           return { ok: false, mode: 'fallback', reason: 'host_page_presentation_failed' };
         }
@@ -3632,7 +3674,7 @@ function createHostSettingsController(deps = {}) {
             if (ok && verifyHostPagePresented()) {
               clearPendingOpenWaiter();
               if (typeof opts.onResolved === 'function') {
-                opts.onResolved({ ok: true, mode: 'host', reason: lastMountDiagnostic });
+                opts.onResolved({ ok: true, mode: 'host', reason: lastMountDiagnostic, targetFocused });
               }
               return;
             }

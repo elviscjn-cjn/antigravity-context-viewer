@@ -28140,6 +28140,23 @@
   const SETTINGS_HIGHLIGHT_DURATION_MS = 1900;
   const SETTINGS_HIGHLIGHT_PROPERTY_STYLE_ID = 'ag-settings-highlight-property';
   const VOID_TAG_PATTERN = /^(INPUT|IMG|BR|HR|AREA|BASE|COL|EMBED|LINK|META|SOURCE|TRACK|WBR)$/i;
+  const WHOLE_CONTAINER_HIGHLIGHT_IDS = new Set([
+    'panel',
+    'pane-ctx-settings',
+    'ag-cm-settings-workspace',
+    'ag-context-meter',
+    'ag-ns-root',
+    'ag-cg-root',
+    'ag-cp-root',
+    'ag-ac-root'
+  ]);
+
+  function isWholeContainerTarget(node) {
+    if (!node) return true;
+    if (node.id && WHOLE_CONTAINER_HIGHLIGHT_IDS.has(node.id)) return true;
+    if (node.classList?.contains?.('ag-ns-page')) return true;
+    return false;
+  }
 
   function ensureSettingsHighlightPropertyStyle() {
     if (settingsHighlightPropertyStyle?.isConnected) return;
@@ -28173,7 +28190,7 @@
   }
 
   function highlightSettingsTarget(target) {
-    if (!target?.isConnected || !target.getRootNode) return;
+    if (!target?.isConnected || !target.getRootNode || isWholeContainerTarget(target)) return;
     ensureSettingsHighlightPropertyStyle();
     const root = target.getRootNode();
     let style = settingsHighlightStyles.get(root);
@@ -28227,8 +28244,10 @@
     highlightSettingsTarget(event.composedPath()[0]);
   }
   document.addEventListener('ag-settings-target', onSettingsTarget);
+  document.addEventListener('ag-settings-target-clear', clearSettingsHighlight);
   activeDisposers.add(() => {
     document.removeEventListener('ag-settings-target', onSettingsTarget);
+    document.removeEventListener('ag-settings-target-clear', clearSettingsHighlight);
     clearSettingsHighlight();
     for (const style of settingsHighlightStyles.values()) style.remove();
     settingsHighlightStyles.clear();
@@ -28310,8 +28329,8 @@
       if (opts.openColors) {
         hostSettingsCtrl?.openColorsDrawer?.();
       }
-      if (targetSectionId) {
-        hostSettingsCtrl?.scrollToSection?.(targetSectionId);
+      if (targetSectionId && !mountRes?.targetFocused) {
+        hostSettingsCtrl?.scrollToSection?.(targetSectionId, { highlightTarget: true });
       }
       return { ...settingsRouteState };
     };
@@ -28375,6 +28394,7 @@
       try { insightsHostCtrl?.notifyHostRouteChanged?.(); } catch { }
       const mountRes = hostSettingsCtrl.openHostSettingsPage({
         section: targetSectionId,
+        highlightTarget: Boolean(targetSectionId),
         autoOpenHost: opts.autoOpenHost !== false,
         onResolved: (finalRes) => {
           if (state.disposed || reqSeq !== settingsOpenReqSeq) return;
@@ -42852,7 +42872,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (typeof refreshAutoGuardStatus === 'function') void refreshAutoGuardStatus();
         void refreshHostGuardStatus();
         void refreshHostInstallPathStatus();
-        if (section) hostSettingsCtrl?.scrollToSection?.(section);
       },
       onHostPageDeactivated: () => {
         if (typeof closeColorPicker === 'function') closeColorPicker();
@@ -48521,7 +48540,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       modelLabel: mergedData.modelLabel,
       budget: mergedData.contextBudget,
       onOpenSettings: () => { try { hostSettingsCtrl?.openHostSettingsPage?.({ page: 'settings' }); } catch { } },
-      onOpenBudget: () => { try { hostSettingsCtrl?.openHostSettingsPage?.({ page: 'settings', section: 'budget' }); } catch { } },
+      onOpenBudget: () => { try { hostSettingsCtrl?.openHostSettingsPage?.({ page: 'settings', section: 'budget', highlightTarget: true }); } catch { } },
       onOpenContextDetails: () => { try { openDetailedContextView?.({ trigger: 'session-tab' }); } catch { } },
       onRefresh: () => { try { render(); } catch { } }
     };

@@ -1154,3 +1154,206 @@ test('v0.9.3 实机返工浏览器回归：VX外层包裹导航首点直达零�
     try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { }
   }
 });
+
+test('设置快捷入口跳转宿主设置页高亮目标区块且与搜索高亮及非用户挂载互斥', { timeout: 60000 }, async (t) => {
+  const browser = findBrowserExecutable();
+  if (!browser.path) {
+    t.skip('未检测到本机 Chrome/Edge');
+    return;
+  }
+
+  const coreSource = fs.readFileSync(path.join(__dirname, 'meter-core.js'), 'utf8');
+  const rendererSource = fs.readFileSync(path.join(__dirname, 'meter-renderer.js'), 'utf8');
+  const html = createHostFixtureHtml().replace(
+    '<aside data-testid="settings-sidebar">',
+    '<aside data-testid="settings-sidebar"><input data-testid="settings-search-input" type="search" /><ul data-testid="settings-search-results" role="listbox"></ul>'
+  );
+
+  const server = http.createServer((req, res) => {
+    if (req.url === '/meter-core.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(coreSource);
+      return;
+    }
+    if (req.url === '/meter-renderer.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(rendererSource);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(html);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agcm-shortcut-hl-'));
+  const chromeProc = spawn(browser.path, [
+    '--headless=new',
+    '--disable-gpu',
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--remote-debugging-port=0',
+    `--user-data-dir=${userDataDir}`,
+    '--window-size=1280,840',
+    `http://127.0.0.1:${port}/`
+  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+
+  let cdp = null;
+  try {
+    const wsUrl = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('等待 Chrome DevTools 端口超时')), 15000);
+      let stderrBuf = '';
+      chromeProc.stderr.on('data', (chunk) => {
+        stderrBuf += chunk.toString('utf8');
+        const m = stderrBuf.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+        if (m) {
+          clearTimeout(timer);
+          resolve(m[1]);
+        }
+      });
+      chromeProc.on('exit', (code) => {
+        clearTimeout(timer);
+        reject(new Error(`Chrome 提前退出: ${code}`));
+      });
+    });
+    const listPort = new URL(wsUrl).port;
+    let targetWs = null;
+    for (let i = 0; i < 40; i++) {
+      const resp = await fetch(`http://127.0.0.1:${listPort}/json/list`);
+      const targets = await resp.json();
+      const pageTarget = targets.find((x) => x.type === 'page' && String(x.url || '').startsWith(`http://127.0.0.1:${port}`));
+      if (pageTarget?.webSocketDebuggerUrl) {
+        targetWs = pageTarget.webSocketDebuggerUrl;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.ok(targetWs);
+    cdp = new CdpClient(targetWs);
+    await cdp.connect();
+    await cdp.send('Runtime.enable');
+    await waitForPageReady(cdp, `Boolean(window.__AGContextMeter && document.getElementById('ag-cm-host-settings-nav') && document.getElementById('ag-cm-host-settings-page'))`, 10000);
+
+    const openShortcut = await cdp.evaluate(`(async () => {
+      const res = window.__AGContextMeter.openContextSettingsForTest({ section: 'settings-about-update-card' });
+      await new Promise((r) => setTimeout(r, 420));
+      const hostPage = document.getElementById('ag-cm-host-settings-page');
+      const sr = hostPage?.shadowRoot;
+      const target = sr?.getElementById('ag-ns-sec-update');
+      const rootEl = sr?.getElementById('ag-ns-root');
+      const panelEl = document.getElementById('ag-context-meter')?.shadowRoot?.getElementById('panel');
+      const angle1 = target ? Number.parseFloat(getComputedStyle(target, '::before').getPropertyValue('--ag-settings-angle')) : NaN;
+      await new Promise((r) => setTimeout(r, 450));
+      const angle2 = target ? Number.parseFloat(getComputedStyle(target, '::before').getPropertyValue('--ag-settings-angle')) : NaN;
+      return {
+        mode: res?.mode,
+        targetActive: Boolean(target?.classList.contains('ag-settings-highlight')),
+        targetHasSearchFocus: Boolean(target?.classList.contains('ag-ns-search-focus')),
+        rootActive: Boolean(rootEl?.classList.contains('ag-settings-highlight')),
+        panelActive: Boolean(panelEl?.classList.contains('ag-settings-highlight')),
+        angle1,
+        angle2,
+        headPropCount: document.head.querySelectorAll('#ag-settings-highlight-property').length
+      };
+    })()`);
+    assert.equal(openShortcut.mode, 'host');
+    assert.equal(openShortcut.targetActive, true);
+    assert.equal(openShortcut.targetHasSearchFocus, false);
+    assert.equal(openShortcut.rootActive, false);
+    assert.equal(openShortcut.panelActive, false);
+    assert.equal(openShortcut.headPropCount, 1);
+    assert.ok(Number.isFinite(openShortcut.angle1) && Number.isFinite(openShortcut.angle2) && openShortcut.angle2 > openShortcut.angle1);
+
+    const paletteShortcut = await cdp.evaluate(`(async () => {
+      const meterRoot = document.getElementById('ag-context-meter')?.shadowRoot;
+      const paletteBtn = meterRoot?.getElementById('btn-panel-palette');
+      paletteBtn?.click();
+      await new Promise((r) => setTimeout(r, 320));
+      const sr = document.getElementById('ag-cm-host-settings-page')?.shadowRoot;
+      const colorsEl = sr?.getElementById('ag-ns-colors-body');
+      const updateEl = sr?.getElementById('ag-ns-sec-update');
+      const rootEl = sr?.getElementById('ag-ns-root');
+      return {
+        clicked: Boolean(paletteBtn),
+        colorsVisible: Boolean(colorsEl && !colorsEl.hidden),
+        colorsHighlighted: Boolean(colorsEl?.classList.contains('ag-settings-highlight')),
+        prevCleared: !updateEl?.classList.contains('ag-settings-highlight'),
+        rootHighlighted: Boolean(rootEl?.classList.contains('ag-settings-highlight'))
+      };
+    })()`);
+    assert.equal(paletteShortcut.clicked, true);
+    assert.equal(paletteShortcut.colorsVisible, true);
+    assert.equal(paletteShortcut.colorsHighlighted, true);
+    assert.equal(paletteShortcut.prevCleared, true);
+    assert.equal(paletteShortcut.rootHighlighted, false);
+
+    const searchExclusivity = await cdp.evaluate(`(async () => {
+      const sr = document.getElementById('ag-cm-host-settings-page')?.shadowRoot;
+      const searchInput = document.querySelector('[data-testid="settings-search-input"]');
+      const resultsEl = document.querySelector('[data-testid="settings-search-results"]');
+      searchInput.value = '颜色';
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 200));
+      const items = [...(resultsEl?.querySelectorAll('li[role="option"]') || [])];
+      const colorOption = items.find((li) => (li.getAttribute('data-ag-hs-search-id') || '').includes('color')) || items[0];
+      colorOption?.click();
+      await new Promise((r) => setTimeout(r, 220));
+      searchInput.value = '';
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 120));
+      const searchHighlighted = sr?.querySelectorAll('.ag-ns-search-focus') || [];
+      const shortcutHighlighted = sr?.querySelectorAll('.ag-settings-highlight') || [];
+      const overlapping = [...searchHighlighted].some((node) => node.classList.contains('ag-settings-highlight'));
+      return {
+        matchedCount: items.length,
+        clickedOption: Boolean(colorOption),
+        searchFocusCount: searchHighlighted.length,
+        shortcutHighlightCount: shortcutHighlighted.length,
+        overlapping
+      };
+    })()`);
+    assert.ok(searchExclusivity.matchedCount >= 1);
+    assert.equal(searchExclusivity.clickedOption, true);
+    assert.equal(searchExclusivity.searchFocusCount, 1);
+    assert.equal(searchExclusivity.shortcutHighlightCount, 0);
+    assert.equal(searchExclusivity.overlapping, false);
+
+    const nonUserCheck = await cdp.evaluate(`(async () => {
+      await new Promise((r) => setTimeout(r, 2050));
+      const sr = document.getElementById('ag-cm-host-settings-page')?.shadowRoot;
+      const clearedAfterTimeout = !sr?.querySelector('.ag-settings-highlight');
+      window.__AGContextMeter.syncHostSettingsForTest?.();
+      document.getElementById('ag-cm-host-settings-nav')?.click();
+      await new Promise((r) => setTimeout(r, 180));
+      const anyAfterNonUser = Boolean(sr?.querySelector('.ag-settings-highlight'));
+      return { clearedAfterTimeout, anyAfterNonUser };
+    })()`);
+    assert.equal(nonUserCheck.clearedAfterTimeout, true);
+    assert.equal(nonUserCheck.anyAfterNonUser, false);
+
+    const fallbackCheck = await cdp.evaluate(`(async () => {
+      const res = window.__AGContextMeter.openContextSettingsForTest({
+        section: 'settings-about-update-card',
+        forceFallbackPane: true
+      });
+      await new Promise((r) => setTimeout(r, 220));
+      const meterRoot = document.getElementById('ag-context-meter')?.shadowRoot;
+      const target = meterRoot?.getElementById('settings-about-update-card');
+      const panelEl = meterRoot?.getElementById('panel');
+      return {
+        mode: res?.mode,
+        targetActive: Boolean(target?.classList.contains('ag-settings-highlight')),
+        panelActive: Boolean(panelEl?.classList.contains('ag-settings-highlight'))
+      };
+    })()`);
+    assert.equal(fallbackCheck.mode, 'fallback');
+    assert.equal(fallbackCheck.targetActive, true);
+    assert.equal(fallbackCheck.panelActive, false);
+  } finally {
+    if (cdp) cdp.close();
+    try { chromeProc.kill(); } catch { /* 进程已退出时无需处理 */ }
+    server.close();
+    await new Promise((r) => setTimeout(r, 150));
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { /* 临时目录已清理时无需处理 */ }
+  }
+});

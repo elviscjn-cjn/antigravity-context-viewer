@@ -1640,7 +1640,7 @@ ${sharedTierBadgeCss}
   padding: 20px;
   border: 1px solid var(--sa-border);
   border-radius: 16px;
-  background: var(--sa-quota-card-bg, #19191d);
+  background: #1c1c1f;
   box-shadow: var(--sa-pop-shadow);
   color: var(--sa-text);
   font: inherit;
