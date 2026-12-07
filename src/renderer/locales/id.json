@@ -3670,7 +3670,7 @@
   "presetUpgrade.saveFailedToast": "Gagal menyimpan. Keadaan sebelumnya dipertahankan.",
   "presetUpgrade.deleteFailedToast": "Penghapusan gagal. Preset disimpan.",
   "presetUpgrade.newGroupDefault": "Grup {n}",
-  "presetUpgrade.restoreDefaultModules": "Kembalikan Modul Default",
+  "presetUpgrade.restoreDefaultModules": "Pulihkan modul default",
   "reqSort.triggerAria": "Urutkan permintaan langsung",
   "reqSort.listboxAria": "Pilih urutan pengurutan",
   "reqSort.prefix": "Sortir",

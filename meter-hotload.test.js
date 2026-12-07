@@ -1402,8 +1402,28 @@ test('热加载 10：live-host /runtime-info 返回 hostBuildId 且 cli 同版�
     // 在无真实 Antigravity 环境下验证不复用旧构建后进入拉新流程且不返回 reused: true
     const res = await ensureLiveBridgeIfNeeded(fakeSnapshot, { stateDir: tmpState });
     assert.notEqual(res?.reused, true, '同版本不同 hostBuildId 时绝不能直接复用旧 live-host 内存进程');
+    if (res?.pid && Number(res.pid) !== process.pid) {
+      try { process.kill(Number(res.pid)); } catch { }
+    }
   } finally {
-    fs.rmSync(tmpState, { recursive: true, force: true });
+    try {
+      const stampPath = path.join(tmpState, '.live-session.json');
+      if (fs.existsSync(stampPath)) {
+        const st = JSON.parse(fs.readFileSync(stampPath, 'utf8'));
+        if (st?.pid && Number(st.pid) !== process.pid) {
+          try { process.kill(Number(st.pid)); } catch { }
+        }
+      }
+    } catch { }
+    for (let attempt = 0; attempt < 10; attempt++) {
+      try {
+        fs.rmSync(tmpState, { recursive: true, force: true });
+        break;
+      } catch (err) {
+        if (attempt === 9) throw err;
+        await new Promise(r => setTimeout(r, 80));
+      }
+    }
   }
 });
 

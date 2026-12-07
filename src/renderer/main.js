@@ -23273,6 +23273,7 @@
             const single = resolveSingleCallModelName(lastCall);
             if (single) return { label: single, models: [single], unknownReason: '' };
             const rawMissing = String(lastCall.modelExactId || lastCall.modelRaw || lastCall.model || '').trim();
+            // 全部子调用未返回可靠模型标识时记录明确原因，避免误判归属
             return {
               label: t('quota.unknownModel') || t('common.unknown'),
               models: [],
@@ -50599,8 +50600,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (spBreakdownGrid && breakdownVisible) {
       spBreakdownGrid.replaceChildren();
       const unk = t('session.latestCall.unknownVal');
+      const ptsSep = (currentPanelLanguage === 'zh-CN' || currentPanelLanguage === 'zh-TW' || currentPanelLanguage === 'ja' || currentPanelLanguage === 'ko') ? '' : ' ';
       const eText = evalRes.efficiency?.available
-        ? `${evalRes.efficiency.score} ${t('common.pts')} · ${evalRes.efficiency.tier?.title || evalRes.efficiency.grade}`
+        ? `${evalRes.efficiency.score}${ptsSep}${t('common.pts')} · ${evalRes.efficiency.tier?.title || evalRes.efficiency.grade}`
         : (evalRes.efficiency?.skippedReason === 'insufficient_sample' ? t('session.speed.scoreSkippedSparse') : t('session.speed.scoreSkippedMissing'));
       const stabText = evalRes.stability?.isStable
         ? t('session.speed.stabilityOk', { n: evalRes.stability.chunks, cv: evalRes.stability.intervalCv })
@@ -51309,16 +51311,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }, currentPanelLanguage)
       : null;
 
+    const ptsSep = (currentPanelLanguage === 'zh-CN' || currentPanelLanguage === 'zh-TW' || currentPanelLanguage === 'ja' || currentPanelLanguage === 'ko') ? '' : ' ';
     if (scoreInline) {
       if (callEval && callEval.efficiency?.available) {
         scoreInline.hidden = false;
-        scoreInline.textContent = `${callEval.efficiency.score} ${t('common.pts')} · ${callEval.efficiency.grade}`;
+        scoreInline.textContent = `${callEval.efficiency.score}${ptsSep}${t('common.pts')} · ${callEval.efficiency.grade}`;
         scoreInline.style.color = callEval.efficiency.tier?.color || '';
         scoreInline.style.borderColor = callEval.efficiency.tier?.color || '';
         scoreInline.title = callEval.shortTitle || '';
       } else if (call.eScore != null && call.eGrade) {
         scoreInline.hidden = false;
-        scoreInline.textContent = `${call.eScore} ${t('common.pts')} · ${call.eGrade}`;
+        scoreInline.textContent = `${call.eScore}${ptsSep}${t('common.pts')} · ${call.eGrade}`;
         scoreInline.style.color = callEval?.badge?.color || '';
         scoreInline.style.borderColor = callEval?.badge?.color || '';
       } else {
@@ -51344,7 +51347,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         : (call.attributionConfidence === 'unidentified' ? t('session.latestCall.agentUnknown') : t('session.latestCall.agentMain'));
       const fmtDurOrUnk = (v) => (v !== null && v !== undefined) ? (typeof formatHumanDuration === 'function' ? formatHumanDuration(v, currentPanelLanguage) : `${v}s`) : unk;
       const eDetailVal = callEval?.efficiency?.available
-        ? `${callEval.efficiency.score} ${t('common.pts')} · ${callEval.efficiency.tier?.title || callEval.efficiency.grade}`
+        ? `${callEval.efficiency.score}${ptsSep}${t('common.pts')} · ${callEval.efficiency.tier?.title || callEval.efficiency.grade}`
         : (call.eScore != null ? `${call.eScore} (${call.eGrade || '--'})` : (callEval?.efficiency?.skippedReason === 'insufficient_sample' ? t('session.speed.scoreSkippedSparse') : t('session.speed.scoreSkippedMissing')));
       const rawIdBadge = call.rawPlaceholderId ? ` (${t('session.latestCall.rawIdNote', { id: call.rawPlaceholderId })})` : '';
       const stableIdDisplay = (call.stableModelId && !/^model_placeholder_/i.test(String(call.stableModelId)))

@@ -3670,7 +3670,7 @@
   "presetUpgrade.saveFailedToast": "Lưu không thành công. Trạng thái trước đó được giữ nguyên.",
   "presetUpgrade.deleteFailedToast": "Xóa không thành công. Đặt trước được giữ.",
   "presetUpgrade.newGroupDefault": "Nhóm {n}",
-  "presetUpgrade.restoreDefaultModules": "Khôi phục các mô-đun mặc định",
+  "presetUpgrade.restoreDefaultModules": "Khôi phục mô-đun mặc định",
   "reqSort.triggerAria": "Sắp xếp các yêu cầu trực tiếp",
   "reqSort.listboxAria": "Chọn thứ tự sắp xếp",
   "reqSort.prefix": "Sắp xếp",

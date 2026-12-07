@@ -3670,7 +3670,7 @@
   "presetUpgrade.saveFailedToast": "Salvataggio non riuscito. Stato precedente mantenuto.",
   "presetUpgrade.deleteFailedToast": "Eliminazione non riuscita. Preimpostazione mantenuta.",
   "presetUpgrade.newGroupDefault": "Gruppo {n}",
-  "presetUpgrade.restoreDefaultModules": "Ripristina i moduli predefiniti",
+  "presetUpgrade.restoreDefaultModules": "Ripristina moduli predefiniti",
   "reqSort.triggerAria": "Ordina le richieste in tempo reale",
   "reqSort.listboxAria": "Scegli l'ordinamento",
   "reqSort.prefix": "Ordina",

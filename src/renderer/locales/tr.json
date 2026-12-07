@@ -3670,7 +3670,7 @@
   "presetUpgrade.saveFailedToast": "Kaydetme başarısız oldu. Önceki durum korundu.",
   "presetUpgrade.deleteFailedToast": "Silinemedi. Ön ayar tutuldu.",
   "presetUpgrade.newGroupDefault": "Grup {n}",
-  "presetUpgrade.restoreDefaultModules": "Varsayılan Modülleri Geri Yükle",
+  "presetUpgrade.restoreDefaultModules": "Varsayılan modülleri geri yükle",
   "reqSort.triggerAria": "Canlı istekleri sırala",
   "reqSort.listboxAria": "Sıralama düzenini seçin",
   "reqSort.prefix": "Sırala",

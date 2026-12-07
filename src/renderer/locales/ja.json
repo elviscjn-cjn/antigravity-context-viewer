@@ -3670,7 +3670,7 @@
   "presetUpgrade.saveFailedToast": "保存に失敗しました。以前の状態を保持しています。",
   "presetUpgrade.deleteFailedToast": "削除に失敗しました。プリセットを保持しています。",
   "presetUpgrade.newGroupDefault": "グループ {n}",
-  "presetUpgrade.restoreDefaultModules": "既定モジュールに戻す",
+  "presetUpgrade.restoreDefaultModules": "デフォルトモジュールに戻す",
   "reqSort.triggerAria": "リアルタイムリクエストを並べ替え",
   "reqSort.listboxAria": "並び順を選択",
   "reqSort.prefix": "並び替え",

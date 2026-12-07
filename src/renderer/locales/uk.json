@@ -3670,7 +3670,7 @@
   "presetUpgrade.saveFailedToast": "Не вдалося зберегти. Збережений попередній стан.",
   "presetUpgrade.deleteFailedToast": "Не вдалося видалити. Попереднє налаштування збережено.",
   "presetUpgrade.newGroupDefault": "Група {n}",
-  "presetUpgrade.restoreDefaultModules": "Відновити модулі за замовчуванням",
+  "presetUpgrade.restoreDefaultModules": "Відновити стандартні модулі",
   "reqSort.triggerAria": "Сортувати живі запити",
   "reqSort.listboxAria": "Виберіть порядок сортування",
   "reqSort.prefix": "Сортування",
