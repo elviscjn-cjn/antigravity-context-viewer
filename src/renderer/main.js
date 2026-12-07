@@ -43683,6 +43683,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   /* @INSERT_INSIGHTS_AND_VIEWS_MODULE */
   /* @INSERT_TURN_BRANCH_MODULE */
   /* @INSERT_RIGHT_PANE_SESSION_MODULE */
+  /* @INSERT_CONVERSATION_DETAILS_MODULE */
   /* @INSERT_COMPACT_RIGHT_PANE_MODULE */
 
   function persistCompactionObservationsDebounced(payload) {
@@ -62525,6 +62526,60 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   let pluginToggleGate = null;
+
+  let drawerEstimateCache;
+  const conversationDetails = typeof createConversationDetails === 'function' && createConversationDetails({
+    language: () => currentPanelLanguage,
+    conversation(node) {
+      const explicit = node?.closest('[data-cascade-id]')?.getAttribute('data-cascade-id');
+      if (explicit) return explicit;
+      if (node) {
+        const pane = discoverVisibleSessionPanes().find(p => p.composerEl?.contains(node));
+        if (pane) return pane.sessionId || null;
+      }
+      return state.layout?.focusedIsBlankPane ? null : state.layout?.focusedPaneId || state.route || null;
+    },
+    context(sid) {
+      const pane = sid ? resolveSessionDataForPane(sid) : {};
+      const db = pane.sessionTimeline?.contextFromDb;
+      const latest = pane.latest;
+      const used = db?.usedTokens ?? latest?.actual ?? latest?.postCompactEstimate ?? latest?.estimate ?? pane.tokenUsage?.used;
+      const limit = db?.maxTokens ?? latest?.budget ?? latest?.serviceLimit ?? pane.tokenUsage?.limit;
+      const session = pane.scan?.session;
+      let estimates = [];
+      if (session && !db?.groups?.length) {
+        if (drawerEstimateCache?.session !== session || drawerEstimateCache.latest !== latest || drawerEstimateCache.limit !== limit) {
+          drawerEstimateCache = { session, latest, limit, items:buildSessionCompositionBreakdown(session,latest,{budgetTokens:limit})?.items || [] };
+        }
+        estimates = drawerEstimateCache.items;
+      }
+      return {used,limit,groups:db?.groups,estimates,threshold:autoCompactThreshold,automatic:autoCompactEnabled,
+        canCompact:Boolean(sid && pane.isActiveRoute && !session?.isRemote && !compactSubmitInFlight && !hasActiveCompactionOrGeneration())};
+    },
+    refreshContext(sid) {
+      if (sid && sameRouteId(sid,state.route) && !state.sessionTimeline && !state.timelineLoading) return fetchSessionTimeline(sid);
+    },
+    setThreshold(value) { return saveCompactPreferencesOverride({enabled:value != null,threshold:value ?? autoCompactThreshold}); },
+    compact(sid) { return sid && sameRouteId(sid,state.route) ? requestOfficialCompact(false) : false; },
+    environment(sid) {
+      const scan = sid ? resolveSessionDataForPane(sid).scan : null;
+      return { remote:scan?.session?.isRemote === true, path:scan?.workspacePath || '' };
+    },
+    outputs(sid) {
+      const timeline = sid ? resolveSessionDataForPane(sid).sessionTimeline : null;
+      return (timeline?.fileActivities || []).filter(file => file.writeCount > 0).map(file => file.path).filter(Boolean);
+    },
+    openSettings: () => sidebarAccountCtrl?.triggerNativeSettingsOpen(),
+    async connectors() {
+      const api = window.contextMeterAPI;
+      const { result } = await callBackendWithPriority({
+        ipcCall: api?.getConnectorNames ? () => api.getConnectorNames() : null,
+        liveRoute: '/connector-names', liveBody: {}
+      });
+      return result || { ok: false };
+    }
+  });
+  activeDisposers.add(() => conversationDetails?.dispose?.());
 
   globalThis.__AGContextMeter = {
     buildId: '__AG_RENDER_BUILD_ID__',

@@ -208,6 +208,7 @@ const ALLOWED_ROUTES = [
   '/record-task-quota',
   '/get-settings',
   '/save-settings',
+  '/connector-names',
   '/personal-instructions',
   '/launch-cli',
   '/context-unlock-status',
@@ -1298,6 +1299,12 @@ function createLiveRequestHandler({
           const changed = (resCall && typeof resCall === 'object') ? !!resCall.changed : !!resCall;
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({ ok: true, changed }));
+          return;
+        }
+        if (req.url === '/connector-names') {
+          const result = await require('./meter-storage').getConnectorNames();
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(result));
           return;
         }
         if (req.url === '/personal-instructions') {

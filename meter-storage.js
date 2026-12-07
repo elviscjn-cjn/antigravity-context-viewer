@@ -953,7 +953,21 @@ function personalInstructions(request, home = require('os').homedir()) {
   }
 }
 
+// Expose display names only; never send server commands, arguments or environment.
+async function getConnectorNames(home = require('os').homedir()) {
+  const file = path.join(home, '.gemini', 'config', 'mcp_config.json');
+  try {
+    const data = JSON.parse(await fs.promises.readFile(file, 'utf8'));
+    const servers = data.mcpServers ?? {};
+    if (typeof servers !== 'object' || Array.isArray(servers)) return {ok:false};
+    return {ok:true, connectors:Object.keys(servers)};
+  } catch (error) {
+    return error.code === 'ENOENT' ? {ok:true, connectors:[]} : {ok:false};
+  }
+}
+
 module.exports = {
+  getConnectorNames,
   personalInstructions,
   safeWriteJsonSync,
   safeReadJsonSync,

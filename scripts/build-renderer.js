@@ -238,6 +238,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_MODEL_SPEED_COMPARE_MODULE */', () => modelSpeedCompare)
     .replace('  /* @INSERT_INSIGHTS_AND_VIEWS_MODULE */', () => insightsAndViews)
     .replace('  /* @INSERT_TURN_BRANCH_MODULE */', () => turnBranch)
+    .replace('  /* @INSERT_CONVERSATION_DETAILS_MODULE */', () => readOptionalRendererModule('conversation-details.js'))
     .replace('  /* @INSERT_RIGHT_PANE_SESSION_MODULE */', () => rightPaneSession)
     .replace('  /* @INSERT_COMPACT_RIGHT_PANE_MODULE */', () => compactRightPane)
     .replace('  /* @INSERT_HEATMAP_MODULE */', () => heatmap)
