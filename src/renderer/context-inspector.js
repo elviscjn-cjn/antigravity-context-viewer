@@ -2940,7 +2940,7 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
     filteredItems.sort((a, b) => Number(b.median || 0) - Number(a.median || 0));
   }
 
-  // PR #92：树节点 DOM 只由下列输入决定；签名一致时跳过整树重建，避免清空容器把外层 #panel 滚动位置钳到 0
+  // 树节点 DOM 只由下列输入决定；签名一致时跳过整树重建，避免清空容器导致外层 #panel 滚动位置归零
   let treeSig = '';
   try {
     treeSig = JSON.stringify([

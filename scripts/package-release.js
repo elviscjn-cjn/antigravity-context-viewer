@@ -161,7 +161,7 @@ function normalizeLegacyHelper(file) {
 }
 
 /**
- * 解析并构建 Windows 窗口辅助程序 (Issue #17 构建来源可追溯):
+ * 解析并构建 Windows 窗口辅助程序（构建来源可追溯）:
  * - Windows 本地打包: 强制从 scripts/cli-window-helper.cs 源码编译至系统临时目录，不采信源码目录残留 .exe；编译或源缺失直接报错退出。
  * - CI / 非 Windows 打包: 强制读取本轮 Windows 作业生成的 scripts/cli-window-helper.exe 并核对 .sha256，缺失或校验失败直接报错退出。
  */

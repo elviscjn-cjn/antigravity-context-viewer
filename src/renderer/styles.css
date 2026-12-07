@@ -5071,7 +5071,7 @@
       opacity: 0.35;
     }
 
-    /* 单实体 20 格纯平电池条 (13px 高 · 3px 格缝 · 3.5px 圆角 · 零底条零残光) */
+    /* 单实体 20 格纯平电池条 (13px 高 · 3px 格缝 · 3.5px 圆角) */
     #panel-quota .seg-bar-wrap {
       position: relative;
       width: 100%;
@@ -13120,7 +13120,7 @@
       box-shadow: 0 0 0 2px color-mix(in srgb, var(--ag-host-accent-border, var(--ag-host-accent, var(--primary, #3274f6))) 28%, transparent);
     }
 
-    /* 实时请求统计视图 (PR #55 13 列表格与定价同步) */
+    /* 实时请求统计视图 (13 列表格与定价同步) */
     .req-live-view {
       display: flex;
       flex-direction: column;
@@ -16893,7 +16893,7 @@
       align-items: start;
     }
 
-    /* v0.9.1：2D Skyline 自动紧凑排版接管定位，网格退化为普通相对容器 */
+    /* 2D Skyline 自动紧凑排版接管定位，网格作为普通相对容器 */
     #pane-ctx-session .ctx-cockpit-grid[data-layout-engine="skyline"] {
       display: block;
       min-height: 0;
@@ -16907,7 +16907,7 @@
       transition: none;
     }
 
-    /* 分隔线拖拽期间立即关闭所有卡片与子控件的 CSS 过渡和动画，隔离重排并冻结屏外卡片，根治上下文面板拖拽卡顿 */
+    /* 分隔线拖拽期间关闭卡片与子控件的 CSS 过渡和动画，隔离重排并冻结屏外卡片，减少拖拽卡顿 */
     :host([data-pane-resizing="true"]) #pane-ctx-session .ctx-widget-card,
     :host([data-pane-resizing="true"]) #pane-ctx-session .ctx-widget-card *,
     #panel[data-pane-resizing="true"] #pane-ctx-session .ctx-widget-card,
@@ -17157,7 +17157,7 @@
       contain: layout paint;
     }
 
-    /* v0.9.1：拖动与缩放背后的虚框/定位槽已完全删除，卡片本体即所见即所得 */
+    /* 拖动与缩放直接移动卡片本体，不渲染虚框或占位槽 */
 
     /* 抓起浮起：150ms 短促弹簧，微放大 1.015 + 预设阴影层淡入，禁动画 box-shadow */
     #pane-ctx-session .ctx-widget-card.is-squish-pop {
@@ -17503,7 +17503,7 @@
       }
     }
 
-    /* v0.9.1：拖拽占位槽与缩放定位槽均已完全删除，不再渲染任何中空定框 */
+    /* 不渲染拖拽占位槽与缩放定位槽 */
 
     /* 缩放角标任何交互态都必须是纯透明热区：零色块底框、零边框、零阴影、零 outline */
     #pane-ctx-session .ctx-widget-resize-handle:hover,
@@ -18158,7 +18158,7 @@
       }
     }
 
-    /* 卡内窄态：KPI 摘要与联动胶囊改为纵向满宽，避免挤压截断 */
+    /* 卡内窄态：KPI 摘要与联动胶囊纵向满宽，避免挤压截断 */
     @container ctx-widget (max-width: 360px) {
 
       #pane-ctx-session .ctx-ov-kpi-row,
@@ -18792,7 +18792,7 @@
       overflow: hidden;
     }
 
-    /* Issue #136: Token 详情会话/每轮对话名称防溢出截断，不压相邻列 */
+    /* Token 详情会话与每轮对话名称防溢出截断，不压相邻列 */
     .csi-archive-card .ctx-radar-top {
       display: flex;
       align-items: center;
@@ -19379,7 +19379,7 @@
     }
 
     /* =========================================================================
-       回归 #6-B: 上下文驾驶舱高质感中性暗/浅 UI 重构 + 8 向自由缩放 + 极紧凑自适应
+       上下文驾驶舱中性暗/浅 UI、8 向自由缩放与紧凑自适应
        ========================================================================= */
     #pane-ctx-session {
       --ctx-ck-surface: rgba(255, 255, 255, 0.026);
@@ -19721,7 +19721,7 @@
     }
 
     /* =========================================================================
-       Issue #136: Token 详情每轮对话统计 & 会话档案长名称防溢出窄窗保护
+       Token 详情每轮对话统计与会话档案长名称防溢出窄窗保护
        ========================================================================= */
     .csi-board-card,
     .csi-archive-card {
@@ -20057,7 +20057,7 @@
     @container (max-width: 330px) {
       .dock-aux-context-bar > .panel-header-actions.is-merged-into-aux-bar .panel-version-text { display: none; }
     }
-    /* 并排等窄栏放不下时改为两行：快速切换条一行，版本/语言/GitHub/关闭靠右一行，杜绝裁切与叠压 */
+    /* 并排等窄栏放不下时折为两行：快速切换条一行，版本/语言/GitHub/关闭靠右一行，避免裁切与叠压 */
     .dock-aux-context-bar[data-header-wrap="true"] {
       flex-wrap: wrap;
       row-gap: 4px;

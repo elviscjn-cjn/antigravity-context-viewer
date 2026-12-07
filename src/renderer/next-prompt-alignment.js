@@ -2,13 +2,13 @@
 /**
  * 07 下一句预测内联几何对齐与六色调试开关模块
  *
- * 根治问题（对照主工作树 src/renderer/next-prompt.js:54-74 与实机图）：
+ * 续写提示颜色与对齐约束：
  * 1. 旧 CSS 写了 `inset: 0 !important; padding: 0 !important;`，导致 JS 的 syncInlineGhostGeometry
  *    写入的 top / left / width / paddingTop / paddingLeft 全部被 CSS !important 覆盖，预览文字与真实编辑行错位。
- * 2. 旧颜色默认使用带透明度蓝灰 `rgba(148, 163, 184, 0.62)`（实机采样偏 #6A7380），与宿主中性输入区突兀。
+ * 2. 颜色采用低饱和中性灰系，与宿主输入区协调一致。
  * 3. 本模块提供：
  *    - 去掉冲突 !important 的精确对齐 CSS（默认中性灰 #9A9A9A，浅色自适应，不覆盖宿主原生 placeholder/草稿色）；
- *    - 六色实机对比试验开关（#474747、#9A9A9A、#959595、#7E7E7E、#555555、#868686）与实时 WCAG 对比度计算；
+ *    - 六色对比度可选档（#474747、#9A9A9A、#959595、#7E7E7E、#555555、#868686）与实时 WCAG 对比度计算；
  *    - 亚像素级编辑行几何同步 syncAlignedInlineGhostGeometry，使预览文字与真实输入的起点与基线差 <= 1 CSS px，
  *      且不增高输入框。
  */

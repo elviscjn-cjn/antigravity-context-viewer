@@ -1,6 +1,6 @@
 'use strict';
 /**
- * 宿主更新后常驻守护与自动恢复引擎 (Issue #112)
+ * 宿主更新后常驻守护与自动恢复引擎
  * 职责：
  * 1. 管理一次性启用与停用的常驻守护配置、稳定持久化运行包 (stateDir/live-runtime) 与 Windows 无窗静默启动封装；
  * 2. 提供按安装目标隔离的单实例锁、文件变更去抖稳定观测、同一新版覆盖事件单次处置与安全窗口自动恢复状态机；
@@ -435,7 +435,7 @@ function quoteWinCmdArg(value) {
 }
 
 /**
- * 在用户状态目录生成 Windows 无窗静默 VBScript 启动封装，完全避免登录后或后台重建弹出黑框 (Issue #78)
+ * 在用户状态目录生成 Windows 无窗静默 VBScript 启动封装，避免登录后或后台重建弹出黑框
  */
 function ensureWindowsSilentLauncher(options = {}) {
   const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getStateDir();

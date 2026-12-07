@@ -84,7 +84,7 @@
         outline: 1.5px solid var(--ring, currentColor);
         outline-offset: -1.5px;
       }
-      /* 已置顶会话（仿 Codex 简洁样式）：非悬停且无键盘焦点时不常显图钉，保持列表清爽；悬停或聚焦时展示填充图钉以便点击取消置顶 */
+      /* 已置顶会话样式：非悬停且无键盘焦点时不常显图钉，悬停或聚焦时展示填充图钉以便取消置顶 */
       ${ROW_SELECTOR}[data-pinned="true"]:not(:hover):not(:focus-within) .agy-row-actions {
         opacity: 0 !important;
         pointer-events: none !important;
@@ -152,7 +152,7 @@
 
   /**
    * 触发宿主原生置顶动作：
-   * 1. 优先直接调用 React Fiber 菜单项的原生 onClick（零弹窗、零切会话、原生排序与持久化同步）。
+   * 1. 优先直接调用 React Fiber 菜单项的原生 onClick（不弹菜单、不切会话，保持原生排序与持久化同步）。
    * 2. 兜底路径：静默打开该行 kebab 菜单 -> 点击 conversation-pin-menu-item -> 确保关闭菜单。
    */
   function invokeNativePinAction(row, doc) {

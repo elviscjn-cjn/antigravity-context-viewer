@@ -8,8 +8,8 @@
  * Licensed under the MIT License (详见项目根目录 THIRD_PARTY_NOTICES.md)。
  *
  * 核心保障:
- * 1. 基于 Issue #58 的全祖先链物理隔离: 助手正文、Markdown、代码块、用户输入、思考链正文、终端及工具输出保持原文
- * 2. 支持 Antigravity 2.34.0 设置、Issue #68 权限审批、分屏、Side Question、Orchestrator 与思考深度规则
+ * 1. 全祖先链物理隔离: 助手正文、Markdown、代码块、用户输入、思考链正文、终端及工具输出保持原文
+ * 2. 支持 Antigravity 2.34.0 设置、权限审批、分屏、Side Question、Orchestrator 与思考深度规则
  * 3. 兼容 Node.js vm 沙盒测试与 Electron preload 同步/离线配置门禁，保留品牌三态控制与低频保底扫描
  */
 (function (root) {
@@ -78,7 +78,7 @@
     }).join('+');
   }
 
-  // Issue #203：单段全小写高频源码目录/路径关键词，仅精确大小写命中词典时才允许翻译（如 "Apps"->"应用", "Docs"->"官方文档"），
+  // 单段全小写高频源码目录/路径关键词，仅精确大小写命中词典时才允许翻译（如 "Apps"->"应用", "Docs"->"官方文档"），
   // 阻止通过 lowerDictionary 大小写不敏感兜底误将文件树或路径片段中的 lowercase "apps" / "docs" 翻成中文。
   var LOWERCASE_PATH_SEGMENT_BLOCKLIST = {
     apps: 1, app: 1, docs: 1, doc: 1, src: 1, lib: 1, dist: 1, build: 1, bin: 1,
@@ -206,7 +206,7 @@
         }
       }
 
-      // Issue #68: 终端高危命令 / 沙盒跨区拦截 / 运行时权限审批卡片
+      // 终端高危命令 / 沙盒跨区拦截 / 运行时权限审批卡片
       if (/^Yes,\s+allow downloads from (.+?) for this run$/i.test(trimmed)) {
         return trimmed.replace(/^Yes,\s+allow downloads from (.+?) for this run$/i, '是，本次运行允许从 $1 下载');
       }
@@ -285,7 +285,7 @@
         );
       }
 
-      // Orchestrator 原生保护 + 思考档位组合 (修复 Extra High 拼字问题)
+      // Orchestrator 原生保护 + 思考档位组合（保留 Extra High 完整词组）
       if (/^(Low|Medium|High|Extra\s+High|Extra|Max)\s*·\s*(.+)$/i.test(trimmed)) {
         return trimmed.replace(/^(Low|Medium|High|Extra\s+High|Extra|Max)\s*·\s*(.+)$/i, function (_m, tier, ctx) {
           var tierMap = { low: '低', medium: '中', high: '高', xhigh: '极高', 'extra high': '极高', extra: '极高', max: '最高' };
@@ -727,7 +727,7 @@
 
       if (lowerDictionary) {
         var lowerKey = normalized.toLowerCase();
-        // Issue #203: 纯全小写高频目录/路径词（如 apps / docs）不做大小写不敏感兜底，防止文件树与路径段被误译；
+        // 纯全小写高频目录/路径词（如 apps / docs）不做大小写不敏感兜底，防止文件树与路径段被误译；
         // UI 按钮/标签（如 Apps / Docs）已由上面的 exactDict 精确匹配完成翻译。
         if (!(normalized === lowerKey && hasOwn.call(LOWERCASE_PATH_SEGMENT_BLOCKLIST, lowerKey))) {
           var ciHit = lowerDictionary.get(lowerKey);
@@ -912,7 +912,7 @@
     'Git Diff': 1, 'Git 差异': 1
   };
 
-  // Issue #118：工具执行步骤独立短动作标签白名单（仅允许在非正文/非代码/非思考链/非输入的短标签节点生效）
+  // 工具执行步骤独立短动作标签白名单（仅在非正文/非代码/非思考链/非输入的短标签节点生效）
   var TOOL_STEP_ACTION_EXACT = {
     Ran: 1, Running: 1,
     Analyzed: 1, Analyzing: 1,
@@ -1132,7 +1132,7 @@
       return true;
     }
     if (cur.getAttribute) {
-      // Issue #147 / #203：用户自定义的项目 / 工作区名称及文件路径容器属于用户数据，不按词典翻译
+      // 用户自定义的项目 / 工作区名称及文件路径容器属于用户数据，不按词典翻译
       var tidP = cur.getAttribute('data-testid');
       if (tidP === 'project-header' ||
           (tidP === 'breadcrumb-segment' && /^Project:/i.test(String(cur.getAttribute('aria-label') || ''))) ||
@@ -1223,7 +1223,7 @@
   }
 
   /**
-   * Issue #58: 严密隔离聊天正文、Markdown、代码块、用户输入、思考链正文、终端及工具输出容器，杜绝正文中单词被 UI 词典误替换
+   * 隔离聊天正文、Markdown、代码块、用户输入、思考链正文、终端及工具输出容器，避免正文中单词被 UI 词典误替换
    */
   function isChatOrMarkdownContent(elem) {
     if (!elem || elem.nodeType !== 1) return false;
@@ -1359,7 +1359,7 @@
   ];
 
   /**
-   * PR #90：插件自有节点判定（宿主层 + 顶层径向挂载 + 底栏状态条 + 全页/四视角/侧栏导航）。
+   * 插件自有节点判定（宿主层 + 顶层径向挂载 + 底栏状态条 + 全页/四视角/侧栏导航）。
    * 命中后悬停入口与 MutationObserver 立即返回，不将插件英文 UI 误译为中文。
    */
   function isPluginOwnedNode(el) {
@@ -1385,7 +1385,7 @@
   }
 
   /**
-   * PR #90：受保护正文判定（消息正文 / 代码块 / 工具输出 / 终端输出）。
+   * 受保护正文判定（消息正文 / 代码块 / 工具输出 / 终端输出）。
    * 与 shouldIgnoreElement 共用同一批受保护标记，但这里给悬停入口一个零成本短路。
    */
   function isProtectedContentNode(el) {
@@ -1508,7 +1508,7 @@
   }
 
   /**
-   * Issue #203：检测被拆分在多个相邻 DOM/文本节点中的文件路径片段（如 <span>xx-admin-ui</span><span>\</span><span>apps</span>
+   * 检测被拆分在多个相邻 DOM/文本节点中的文件路径片段（如 <span>xx-admin-ui</span><span>\</span><span>apps</span>
    * 或 <span>/xx-admin-ui/</span><span>docs</span><span>/</span>），避免子段单词被 UI 词典误替换。
    */
   function isSplitFilePathContextNode(node, parent) {
@@ -1712,7 +1712,7 @@
     if (ignoreState === 1) return;
     if (scanId) el._agyScanId = scanId;
 
-    // Issue #118：在受保护的 assistant / mcp-tool-step 作用域内 (ignoreState === 3)，
+    // 在受保护的 assistant / mcp-tool-step 作用域内 (ignoreState === 3)，
     // 严格跳过当前节点自身的文本与属性翻译，仅有限下钻定位独立白名单工具动作标签与安全控制条
     if (ignoreState === 3) {
       var scopedChild = el.firstChild;
@@ -1991,7 +1991,7 @@
       if (isPluginOwnedNode(checkEl)) {
         return;
       }
-      // Issue #118: 状态 3 (assistant / mcp-tool-step 作用域) 仅阻止节点自身文本翻译，
+      // 状态 3 (assistant / mcp-tool-step 作用域) 仅阻止节点自身文本翻译，
       // 仍允许元素节点入队以便下钻翻译动态新增的独立白名单工具动作标签 (Ran/Analyzed/Edited 等)
       if (node.nodeType === 1) {
         if (inspectIgnoreState(checkEl) === 1) return;
@@ -2101,8 +2101,7 @@
       reconnectObserver();
     }
 
-    // 首屏全量翻译后由 MutationObserver 增量处理新增节点。
-    // 不再每 15 秒递归整棵 DOM；长会话及复杂插件页的全树扫描会阻塞主线程数秒。
+    // 首屏全量翻译后由 MutationObserver 增量处理变化节点，避免定时全树扫描阻塞主线程。
   }
 
   function isFloatingElement(el) {
@@ -2177,7 +2176,7 @@
       var onHoverAction = function (e) {
         var target = e && e.target;
         if (!target || target.nodeType !== 1) return;
-        // PR #90：插件自身节点与受保护正文在悬停入口最前面直接返回，
+        // 插件自身节点与受保护正文在悬停入口最前面直接返回，
         // 连节流计时器都不消耗，避免插件面板与正文气泡被反复扫描
         if (isPluginOwnedNode(target)) return;
         if (isProtectedContentNode(target)) return;

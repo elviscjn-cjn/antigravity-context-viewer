@@ -7181,7 +7181,7 @@
       else { wrap.textContent = ''; wrap.appendChild(frag); }
     };
 
-    // 双向幂等锚点贴合：先清零自身偏移再计算真实偏差，根治与 Radix Popper / Floating UI 双重叠加把弹窗推飞到顶部的问题
+    // 双向幂等锚点贴合：先清零自身偏移再计算实际偏差，避免与 Radix Popper / Floating UI 偏移叠加导致弹窗错位
     const repositionPopoverAboveComposer = () => {
       try {
         if (!panelEl.isConnected) return;

@@ -324,7 +324,7 @@ function generateChinesePreloadCode(dictContent, runtimeContent) {
   return `\n${TAGS.CHINESE_START}
 (function() {
   try {
-    // 默认 fail-closed：未确认明确开启时不执行汉化（PR #11 / PR #12）
+    // 默认 fail-closed：未确认明确开启时不执行汉化
     var _i18nConfig = { enabled: false, language: 'en', brandTitle: 'english' };
     var _resolved = false;
     try {

@@ -7,11 +7,11 @@
  *    - 在 `[data-side-panel-strip="true"]` 中以原生风格页签与 Swarm / Browser 并列挂载，不要隐藏宿主顶栏条。
  *    - 支持从 `+` 按钮入口打开：兼容 SidePanelV2 的 `[data-testid="side-panel-new-tab-view"]` 卡片列表与 Classic `[data-testid="aux-panel-plus-dropdown-trigger"]` 下拉菜单。
  *    - 切到 ContextMeter 时仅在 `[data-side-panel-body="true"]` 内通过非破坏性 `visibility: hidden; pointer-events: none; position: absolute; inset: 0;` 遮罩宿主正文子节点：
- *      a) 完整保留 Swarm（Overview / Board / Members / Graph）DOM 树与非零几何尺寸，切回零白板、零重排崩塌；
+ *      a) 保留 Swarm（Overview / Board / Members / Graph）DOM 树与非零几何尺寸，切回不白板不崩塌；
  *      b) 命中宿主 `WcvBrowser` 的 `visibility === "hidden"` 判据，安全退场原生 Browser 叠加层；
  *      c) 严格沿用宿主辅助栏自然宽度，不额外强插中间列挤压主聊天区。
  * 2. 兼容保留原 `createAuxQuickSwitchController` / `computeAuxQuickSwitchTransition` 导出，保障既有单测与降级路径无损运行。
- * 3. 三语可见文案严格零中英文括号；普通按住仅轻微变深不变形；零顶层 ESM export/import。
+ * 3. 三语可见文案不带括号；按住仅轻微变深不变形；无顶层 ESM export/import。
  */
 (function (rootScope) {
   const AUX_QS_STYLE_ID = 'ag-aux-quick-switch-style';
@@ -603,7 +603,7 @@
    * 纯函数状态跃迁：给定当前辅助区视图状态与用户动作，计算下一状态与无损布局指令。
    * - mode: 'browser' | 'plugin' | 'both'
    * - lastSingleMode: 'browser' | 'plugin' (退出并排时直达所选单视图)
-   * - paneOrder: 'plugin-first' | 'browser-first' (仅靠 CSS order 互换，零销毁/零重载 webview)
+   * - paneOrder: 'plugin-first' | 'browser-first' (通过 CSS order 互换，避免销毁或重载 webview)
    */
   function computeAuxQuickSwitchTransition(currentState, action, opts = {}) {
     const prev = {
@@ -734,7 +734,7 @@
    * 右侧辅助面板原生页签栏与 `+` 新建菜单共存控制器。
    * - 将 ContextMeter 接入 `[data-side-panel-strip="true"]` 成为原生并列页签，与 Swarm / Browser 自由切换；
    * - 支持从 `+` 按钮（SidePanelV2 New Tab View 卡片 & Classic Plus Dropdown 菜单）打开 ContextMeter；
-   * - 切换时仅在 `[data-side-panel-body="true"]` 内互斥显隐，对 Swarm / Browser 零销毁、零白板、零挤压主聊天区。
+   * - 切换时在 `[data-side-panel-body="true"]` 内互斥显隐，保留 Swarm / Browser 节点不挤压主聊天区。
    */
   function createNativeAuxTabCoexistenceController(deps = {}) {
     const doc = deps.document || (typeof document !== 'undefined' ? document : null);

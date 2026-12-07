@@ -1569,7 +1569,7 @@
       background: var(--ag-heat-lvl-4, var(--primary, var(--ag-host-accent, #3274f6)));
     }
 
-    /* 个人 Token 用量主页（仿 Codex 居中极简风，自适应深浅主题，支持容器查询防窄屏裁切） */
+    /* 个人 Token 用量主页（居中极简布局，自适应深浅主题，支持容器查询防窄屏裁切） */
     #${PROFILE_HOME_PAGE_ID} .ag-ph-shell {
       width: 100%;
       max-width: 960px;
@@ -4234,7 +4234,7 @@
 
   /**
    * 统一读取本地真实账本（桌面 + CLI 合并数据、会话档案、实时上下文快照、请求日志与账号信息）。
-   * 即使宿主传参中 state.tokenHistory 为空，也能直接从 ANTIGRAVITY_TOKEN_DATA 与实时状态完整打通，根治全 0 空壳。
+   * 当宿主传参中 state.tokenHistory 为空时，回退读取 ANTIGRAVITY_TOKEN_DATA 与实时状态避免空数据展示。
    */
   function resolveUnifiedLedgerSnapshot(deps = {}, filterState = {}) {
     const nonEmptyObj = (o) => (o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).length > 0 ? o : null);
@@ -8721,7 +8721,7 @@
     }
 
     /**
-     * 渲染「个人 Token 用量主页」（仿 Codex 居中极简风，完整承载 12 项功能、左起热力图、全量缓存总览与底部极简洞察）
+     * 渲染「个人 Token 用量主页」（居中极简布局，承载用量概览、左起热力图、全量缓存总览与底部洞察）
      */
     function renderProfileHome() {
       if (!profileEl || !doc || !profileEnabled) return;

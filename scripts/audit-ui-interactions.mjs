@@ -1089,7 +1089,7 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
         }
       }
 
-      // 9.4 Token 面板 #plan-summary-price-badge 与 额度面板 #quota-basis-help（修复的无事件元素）
+      // 9.4 Token 面板 #plan-summary-price-badge 与 额度面板 #quota-basis-help
       {
         document.getElementById('ag-profile-home-page')?.setAttribute('hidden', '');
         document.getElementById('ag-context-insights-page')?.setAttribute('hidden', '');
@@ -1243,7 +1243,7 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
             }
           }
 
-          // 测试账号页整行 .is-switch-row 点击联动（修复的无事件元素）
+          // 测试账号页整行 .is-switch-row 点击联动
           const rowDirect = acRoot.getElementById('ag-ac-row-directBackupAccountQuotaQueryEnabled');
           const titleDirect = acRoot.getElementById('ag-ac-title-directBackupAccountQuotaQueryEnabled');
           if (rowDirect && titleDirect) {

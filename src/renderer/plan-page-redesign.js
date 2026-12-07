@@ -1,5 +1,5 @@
 /**
- * 套餐页优化核心模块（plan-page-redesign.js）
+ * 套餐页核心模块（plan-page-redesign.js）
  *
  * 职责：
  * 1. 全球 105+ 国家/地区目录与纯内联 SVG 圆形矢量国旗引擎（带缓存，无系统 Emoji 国旗）。
@@ -18,7 +18,7 @@
 
   const PLAN_REDESIGN_STYLE_ID = 'ag-plan-page-redesign-styles';
 
-  // ==================== 1. 三语文案（zh-CN / zh-TW / en，零中英文括号） ====================
+  // 1. 三语文案（zh-CN / zh-TW / en，不带括号）
   const PLAN_REDESIGN_I18N = {
     'zh-CN': {
       groups: {
@@ -1213,7 +1213,7 @@
     };
   }
 
-  // ==================== 6. 套餐页优化 CSS（Shadow DOM 隔离，双主题零深海蓝） ====================
+  // 6. 套餐页样式（Shadow DOM 隔离，双主题中性配色）
   function buildPlanRedesignCss() {
     return `
       /* Four-tier material tokens (neutral charcoal dark & pearl white light) */
@@ -3590,7 +3590,7 @@
         });
       }
 
-      // 外部点击关闭改为以 pointerdown 起点判定：凡起点在滚轮卡片内，无论拖出到哪里松手均不误关窗口
+      // 外部点击关闭以 pointerdown 起点判定：起点在滚轮卡片内时，拖出松手不误关窗口
       if (doc && typeof doc.addEventListener === 'function' && !doc._agPlanWheelDocBound) {
         doc._agPlanWheelDocBound = true;
         docPointerDownHandler = (e) => {

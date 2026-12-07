@@ -3829,7 +3829,7 @@ function createAccountsManager(options = {}) {
             });
             dirty = true;
           }
-          // Issue #201：自动探测录入或活跃同步时，若当前账号仍缺少 refreshToken，尝试从本机客户端凭据安全补存（严格同源邮箱校验）
+          // 自动探测录入或活跃同步时，若当前账号缺少 refreshToken，尝试从本机客户端凭据同源邮箱补存
           if (tryHydrateActiveAccountCredentialFromClient(store, resolved, null, 'detect_active').hydrated) {
             dirty = true;
           }
@@ -5552,7 +5552,7 @@ function createAccountsManager(options = {}) {
           credential: {}
         });
       }
-      // Issue #201：同步宿主活跃账号配额时若该账号缺少可切换凭据，安全尝试从客户端同源凭据补存
+      // 同步宿主活跃账号配额时，若该账号缺少可切换凭据，尝试从客户端同源凭据补存
       tryHydrateActiveAccountCredentialFromClient(store, clean, null, 'sync_active_quota');
       const prevSnap = rec.quotaSnapshot || null;
       const prevAtMs = rec.lastQuotaUpdatedAtMs || null;
@@ -6472,7 +6472,7 @@ function createAccountsManager(options = {}) {
             };
           }
 
-          // 若 LS 未在校验时间内确认切换为目标邮箱（PR #96 / Issue #95）：
+          // 若 LS 未在校验时间内确认切换为目标邮箱：
           // Antigravity 2.34+ 的语言服务凭据由 Electron 主进程在启动时经 host bridge 下发，
           // 仅重启语言服务不会加载新凭据 → 手动切号保留已写入凭据并进入待重启态，自动切号维持回滚行为。
           const isAutoTrigger = String(opts.trigger || '').startsWith('auto');

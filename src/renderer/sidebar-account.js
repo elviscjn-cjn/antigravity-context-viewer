@@ -208,7 +208,7 @@ function createSidebarAccountController(deps = {}) {
   }
 
   /**
-   * 复用并增强 PR #180 双窗口配额解析：
+   * 双窗口配额解析：
    * 1. 优先匹配当前聚焦会话模型所属额度池，若缺失再回退至主池并显式标注 isFallbackPool，不冒充当前模型余额；
    * 2. 单周期缺数据时独立保留另一周期有效值，缺失项以 null 表示「未知」；
    * 3. 仅当存在同义可靠实时 credits 来源（非估算）时输出 credits 字段，否则为 null 并在 UI 省略。
@@ -1149,7 +1149,7 @@ ${sharedTierBadgeCss}
 }
 .sa-quota-tip[hidden] { display: none !important; }
 
-/* Codex 风格双弧额度详情卡（顶层 Portal 渲染，靠近圆环、整行悬停反馈、管理用量入口） */
+/* 双弧额度详情卡（顶层 Portal 渲染，靠近圆环、整行悬停反馈、管理用量入口） */
 .sa-quota-card {
   position: fixed;
   z-index: ${POPOVER_Z_INDEX};
@@ -2772,7 +2772,7 @@ ${sharedTierBadgeCss}
         }
         const remain = Math.max(0, Math.min(100, pctVal));
         const used = Math.max(0, 100 - remain);
-        // 复用 PR #180 的分段绘制算法：轨道仅绘 [remain, 100]，杜绝低 DPI 边缘抗锯齿透底
+        // 分段绘制算法：轨道仅绘 [remain, 100]，避免低 DPI 边缘抗锯齿透底
         if (trackNode) {
           if (used <= 0.1) {
             trackNode.setAttribute?.('stroke-dasharray', '0 100');

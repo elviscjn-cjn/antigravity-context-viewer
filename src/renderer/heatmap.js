@@ -1530,7 +1530,7 @@
 
 // =========================================================================
 // 个人 Token 用量主页五档热力图引擎 (renderProfileHeatmapInto)
-// 完整恢复 v0.9.3 每天 / 每周 / 每月 / 今年 / 累计总量 五档视图、导航、统计与交互，
+// 五档视图（每天 / 每周 / 每月 / 今年 / 累计总量）、导航、统计与交互，
 // 并接入当前个人主页账本、浅深色主题变量与 5 档色阶自定义。
 // =========================================================================
 
@@ -4365,7 +4365,7 @@ function omHmEnsureStyles(containerEl) {
       border-color: var(--om-hm-accent);
       background: color-mix(in srgb, var(--om-hm-accent) 14%, var(--om-hm-surface));
     }
-    /* v0.9.3 原版热力图色阶自定义抽屉 */
+    /* 热力图色阶自定义抽屉 */
     .om-hm-palette-editor {
       display: flex;
       flex-direction: column;
@@ -4631,7 +4631,7 @@ function omHmEnsureStyles(containerEl) {
     }
 
     /* =========================================================================
-       新增：Token 活动 10 套周期子视图样式（子胶囊切换栏 + 三态日格 + 斜纹预测）
+       Token 活动 10 套周期子视图样式（子胶囊切换栏 + 三态日格 + 斜纹预测）
        ========================================================================= */
     .om-hm-stage.is-v10-active {
       overflow: visible;
@@ -5622,7 +5622,7 @@ function omHmNormalizePayload(data, opts = {}) {
 
 /**
  * 统一契约：渲染个人主页五档「Token 活动」热力图（每天 / 每周 / 每月 / 今年 / 累计总量），
- * 完整恢复 v0.9.3 五档图形、日期换算、翻页导航、区间合计、跨账号对数量级尺与比例时间带，
+ * 五档图形、日期换算、翻页导航、区间合计、跨账号对数量级尺与比例时间带，
  * 同时保留色阶自定义与原地点击明细交互。
  */
 function renderProfileHeatmapInto(containerEl, data, opts = {}) {
@@ -6080,7 +6080,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
   function computeWindow(norm, copy) {
     const today = omHmParseYmd(norm.todayStr) || new Date();
     const firstDate = omHmParseYmd(norm.earliestDate) || today;
-    const totalDays = 52 * 7; // 与 v0.9.3 computeTimelineWindow 一致：52 周 = 364 天
+    const totalDays = 52 * 7; // computeTimelineWindow 固定窗口：52 周 = 364 天
     const elapsedDays = Math.max(0, Math.floor((today.getTime() - firstDate.getTime()) / 86400000)) + 1;
 
     let winStart;
@@ -11279,7 +11279,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     foot.appendChild(footRight);
     frag.appendChild(foot);
 
-    // 5. v0.9.3 原版热力图调色抽屉（5 档预设 + 5 档逐格独立选色 + 单档/整组恢复 + 「少/多」两端自动插值）
+    // 5. 热力图调色抽屉（5 档预设 + 5 档逐格独立选色 + 单档/整组恢复 + 「少/多」两端自动插值）
     if (st.paletteOpen) {
       const presetMap = getActivePresetMap();
       const activePresetName = getCurrentPresetName();

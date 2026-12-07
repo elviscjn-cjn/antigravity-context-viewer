@@ -945,7 +945,7 @@
   }
 
   /**
-   * 紧凑尾标单周期文案（严格三语零中英文括号，统一 5H/7D 大写）
+   * 紧凑尾标单周期文案（不带括号，统一 5H/7D 大写）
    */
   function formatTaskQuotaWindowCompact(winObj, lang = 'zh-CN') {
     if (!winObj || typeof winObj !== 'object') return '';

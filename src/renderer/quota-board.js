@@ -645,7 +645,7 @@
   }
 
   /**
-   * 悬停与无障碍提示文案 (三语严格零中英文括号)
+   * 悬停与无障碍提示文案 (不带括号)
    */
   function formatExactTotalHoursTooltip(remainSec, remainPct, resetAt) {
     const safe = Math.max(0, Math.floor(Number(remainSec) || 0));
@@ -695,7 +695,7 @@
   }
 
   /**
-   * 根据真实余量与基准时间生成节奏胶囊文案 (三语严格零中英文括号)
+   * 根据真实余量与基准时间生成节奏胶囊文案 (不带括号)
    */
   function qbComputePaceLabel(pct, benchmarkPct, opts = {}) {
     if (opts.noPermission) return t('quota.state.no_permission');

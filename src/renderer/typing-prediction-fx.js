@@ -1751,7 +1751,7 @@
     const cls = String(el.className || '');
     if (PLACEHOLDER_HINT_RE.test(cls)) return true;
     if (el.getAttribute?.('data-placeholder') != null) return true;
-    // 实机探测到的 Lexical 空态占位段落特征：editor 为空时，父级下的绝对定位 <p class="pointer-events-none absolute left-2 right-2 top-2 ...">
+    // Lexical 空态占位段落特征：editor 为空时，父级下的绝对定位 <p class="pointer-events-none absolute left-2 right-2 top-2 ...">
     const editorEmpty = getEditorPlainText(editorEl).trim().length === 0;
     if (editorEmpty && !editorEl.contains?.(el) && String(el.tagName || '').toUpperCase() === 'P') {
       if (/\bpointer-events-none\b/.test(cls) && /\babsolute\b/.test(cls)) {

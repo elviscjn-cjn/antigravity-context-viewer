@@ -123,7 +123,7 @@ function createHostSettingsController(deps = {}) {
     return (ariaTxt && ariaTxt !== 'ns.settings.aria') ? ariaTxt : 'Context Viewer 设置';
   }
 
-  // 账号页顶部药丸升级与三语可见文案，严格零中英文括号
+  // 账号页顶部药丸升级与三语可见文案（不带括号）
   const AC_UPGRADE_I18N = {
     refreshAll: { 'zh-CN': '刷新全部账号', 'zh-TW': '重新整理全部帳號', en: 'Refresh All Accounts' },
     refreshProgress: { 'zh-CN': '正在刷新 {done}/{total}', 'zh-TW': '正在重新整理 {done}/{total}', en: 'Refreshing {done}/{total}' },
@@ -1103,7 +1103,7 @@ function createHostSettingsController(deps = {}) {
     return false;
   }
 
-  // PR #126 & Issue #124: 宿主原生设置分类标签集合与显式设置弹窗信号判定
+  // 宿主原生设置分类标签集合与显式设置弹窗信号判定
   const SETTINGS_CATEGORY_LABEL_RE = /^(?:general|browser|account|models?|appearance|keybindings?|shortcuts?|notifications?|privacy|agent|editor|terminal|mcp|extensions?|plugins?|billing|通用|应用|应用设置|應用|應用設定|浏览器|瀏覽器|账号|帳號|账户|帳戶|模型|外观|外觀|快捷键|快捷鍵|通知|隐私|隱私|代理|编辑器|編輯器|终端|終端|扩展|擴展|插件)$/i;
 
   function hasExplicitSettingsModalSignal(modal, browserBtn, navBtns) {
@@ -1128,7 +1128,7 @@ function createHostSettingsController(deps = {}) {
   }
 
   /**
-   * 严格校验候选模态框是否为真正的宿主设置弹窗，防止把归档通知、普通 [role="dialog"] 确认框或 macOS 归档 toast 误判为 Settings（PR #126 / Issue #124）
+   * 校验候选模态框是否为宿主设置弹窗，防止把归档通知、普通 [role="dialog"] 确认框或 macOS 归档 toast 误判为 Settings
    */
   function isLikelyRealHostSettingsModal(modal) {
     if (!modal || isPluginOwnedNode(modal)) return false;
@@ -1381,7 +1381,7 @@ function createHostSettingsController(deps = {}) {
       const navBtns = getNavButtons(modal);
       if (!browserBtn && navBtns.length === 0) continue;
       const isExplicitSettingsModal = hasExplicitSettingsModalSignal(modal, browserBtn, navBtns);
-      // PR #155：对话搜索 / 快速切换等非设置弹窗不挂载 Context Meter 导航
+      // 对话搜索与快速切换等非设置弹窗不挂载 Context Meter 导航
       if (!isExplicitSettingsModal && isSearchOrPickerDialog(modal)) continue;
       const matchedCategoryBtns = getMatchedSettingsCategoryButtons(navBtns);
       if (!isExplicitSettingsModal && matchedCategoryBtns.length < 2) continue;
@@ -1395,7 +1395,7 @@ function createHostSettingsController(deps = {}) {
           navList = directParent;
         }
       } else {
-        // PR #126 / Issue #124: 不回退到盲选 navBtns[0]，仅使用标准宿主设置分类或带 settings-nav-item-* 标记的锚点
+        // 不回退到盲选 navBtns[0]，仅使用标准宿主设置分类或带 settings-nav-item-* 标记的锚点
         const sampleBtn = matchedCategoryBtns[0]
           || (isExplicitSettingsModal ? navBtns.find((b) => isHostNavTestId(b)) : null);
         if (!sampleBtn) continue;
@@ -3082,7 +3082,7 @@ function createHostSettingsController(deps = {}) {
         li.appendChild(pathSpan);
       }
 
-      // 鼠标左键按下即阻止 input 失焦并直接触发导航，同时保留 click 兜底（含 120ms 防重入去重），根治点不动问题
+      // 鼠标左键按下即阻止 input 失焦并直接触发导航，同时保留 click 兜底（含 120ms 防重入去重）
       li.addEventListener?.('mousedown', (ev) => {
         if (ev && typeof ev.button === 'number' && ev.button !== 0) return;
         ev?.preventDefault?.();

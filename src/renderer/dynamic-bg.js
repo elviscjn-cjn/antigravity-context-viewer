@@ -1309,7 +1309,7 @@ html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation
   -webkit-backdrop-filter: blur(14px) saturate(1.30) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 1px 8px rgba(15, 23, 42, 0.06) !important;
 }
-/* 全窗口沉浸模式下左侧栏外层已启用 backdrop-filter，内部会话行不再叠第二层 backdrop-filter，完全消除 Chromium 下侧栏旋转状态图标频闪 */
+/* 全窗口沉浸模式下左侧栏外层已启用 backdrop-filter，内部会话行跳过第二层 backdrop-filter，避免 Chromium 侧栏图标频闪 */
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"],
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"]:hover,
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"]:has(:focus-visible),
@@ -2765,7 +2765,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         if (el.getAttribute?.('data-ag-dynbg-stage-content') !== 'true') {
           try { el.setAttribute?.('data-ag-dynbg-stage-content', 'true'); } catch { }
         }
-        // Issue #207 防护：仅在宿主舞台原本为 static 定位时补 position: relative，不覆盖 Tailwind .absolute/.fixed/.sticky 导致底部对话框失锚错位
+        // 仅在宿主舞台原本为 static 定位时补 position: relative，避免覆盖 absolute/fixed/sticky 导致底部对话框失锚
         let needsStaticRel = false;
         try {
           const posNow = typeof win?.getComputedStyle === 'function' ? String(win.getComputedStyle(el)?.position || '').trim().toLowerCase() : '';
@@ -3254,7 +3254,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         || Boolean(domThinking)
         || Boolean(curRoute && !detectEmptyWelcomeSession(doc, stageEl, hostSignal));
       const isGeneratingNow = rawGenerating && hasForegroundEvidence && !hostSignal.aborted && !hostSignal.failed;
-      // 只要 DOM 仍显示思考中（如 thinking-collapsible-trigger .animate-shimmer-text）或宿主信号明确为思考/等待，即视为思考中；不再因 thinking token 产生 streamingTps > 0 被提前否决
+      // DOM 仍显示思考中或宿主信号为思考/等待时维持思考态，避免 thinking token 产生流式速率后过早切态
       const isPureThinking = isGeneratingNow && (
         hostSignal.isThinking === true
         || domThinking
@@ -3377,7 +3377,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         sess.lastPhase = 'answering';
         if (sess.activeRoundAnimating) {
           if (cfg.dynamicBgThinkingDurationMode === 'until_thinking_end') {
-            // 默认「直至思考结束」：进入回答后平滑淡出（约 480ms），不再硬切瞬灭
+            // 默认「直至思考结束」：进入回答后平滑淡出（约 480ms）
             sess.activeRoundAnimating = false;
             closeTriggerLogEntry(sessKey, 'thinking_ended');
             clearDurationExpiryTimer();
@@ -3645,7 +3645,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       const dt = Math.min(Math.max((nowMs - lastFrameMs) / 1000, 0), 0.05);
       lastFrameMs = nowMs;
 
-      // 平滑深浅主题权重插值（无闪烁、零重建 WebGL 上下文）
+      // 平滑深浅主题权重插值，保持 WebGL 上下文不重建
       const tgtTheme = isLightTheme ? 1.0 : 0.0;
       themeMix += (tgtTheme - themeMix) * (1 - Math.exp(-9.0 * dt));
       if (Math.abs(tgtTheme - themeMix) < 0.001) themeMix = tgtTheme;

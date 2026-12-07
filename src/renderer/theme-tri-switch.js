@@ -6,7 +6,7 @@
   // 调色板贴合宿主客户端：轨道 / 滑块 / 描边 / 点阵 / 光晕全部取自宿主的菜单行背景与
   //   --background / --foreground / --border / --primary，中间档「跟随系统」直接落在客户端自身背景色上。
   // 整页换肤交给宿主的 View Transition 交叉淡化（main.js 编排），本控件在交叉淡化期间挂起绘制，
-  //   不再逐帧插值整屏色层，避免切换时全屏重绘。
+  //   不逐帧插值整屏色层，避免切换时全屏重绘。
   // =========================================================================
   const AGThemeTriSwitch = (function () {
     const TRACK_W = 372;
@@ -416,16 +416,9 @@
     const SUN = generateSunPoints();
     const SEGMENTS = [pairParticles(MOON, MONITOR, 42), pairParticles(MONITOR, SUN, 42)];
 
-    // =====================================================================
-    // 换肤罩层（main.js 编排）的两处关键修复
-    // 1. 矩形底框根因：旧实现用 clip-path: path(evenodd, 大矩形 + 胶囊矩形扣洞) 从全屏罩层里
-    //    硬边挖出一个矩形洞。切换瞬间洞内仍是切换前的页面底色（实测 RGB(31,31,31) / RGB(244,244,244)），
-    //    洞外已被罩层刷成目标底色，于是胶囊外围闪出一个 71 帧（1.18s）的矩形方框，
-    //    并且每次拖动预览都会重写一次 path 造成整屏 1920x1080 重新裁剪 → 卡顿。
-    //    现在改成「内切椭圆 + 羽化」的软洞遮罩：遮罩由径向渐变生成，几何上不存在任何矩形边，
-    //    且按矩形签名缓存，拖动时不再反复重建。
-    // 2. 罩层底色改为跟随宿主真实底色推出来的目标明度，避免罩层淡出时页面跳色。
-    // =====================================================================
+    // 换肤罩层（main.js 编排）约束：
+    // 1. 使用「内切椭圆 + 羽化」径向渐变软洞遮罩，无矩形边，并按矩形签名缓存避免拖动时重复重建。
+    // 2. 罩层底色按宿主底色推导目标明度，避免淡出时页面跳色。
     const WASH_HOLE_FEATHER_PX = 10;
     // 软洞内透明核心占内切椭圆半径的比例：0..CORE 完全不盖住光斑，CORE..1 羽化过渡，
     // 1 以外（即胶囊圆角矩形之外）罩层完全不透明 —— 于是胶囊外围不存在任何未被罩住的底色，
@@ -501,7 +494,7 @@
       const easeT = easeInOutCubic(t);
       const dot = Array.isArray(dotRgb) ? dotRgb : lerpRGB([255, 255, 255], [24, 24, 30], clamp((p - 0.5) * 2, 0, 1));
       const nightGlowAlpha = Math.max(0, 1 - p * 1.45);
-      // 夜间光晕：逐点 shadowBlur 是这块画布最贵的部分（每个点一次模糊），改成画布整体的 CSS drop-shadow，量化后只在变化时写
+      // 夜间光晕：使用画布整体的 CSS drop-shadow 代替逐点 shadowBlur，量化后仅在变化时写入
       const glowKey = nightGlowAlpha > 0.02 ? Math.round(nightGlowAlpha * 20) : 0;
       const cvs = ctx.canvas;
       if (cvs && cvs.__agGlowKey !== glowKey) {
@@ -830,7 +823,7 @@
 
       const applySwitchAtProgress = (p, opts = {}) => {
         const pal = applyPaletteAt(p, Boolean(opts.force));
-        // 合成线程动画接管期间不再逐帧写 transform，避免与 WAAPI 抢同一属性造成抖动
+        // 合成线程动画接管期间不逐帧写 transform，避免与 WAAPI 争抢同一属性导致抖动
         if (!s.thumbAnim) {
           try { anchor.style.transform = `translate3d(${(clamp(p, 0, 1) * TRAVEL_PX).toFixed(2)}px, 0, 0)`; } catch { }
         }
@@ -853,7 +846,7 @@
         hostEl.setAttribute('data-effective', eff);
       };
 
-      // 按需绘制：流光已改为纯 CSS 合成层 rotate 动画，主线程 rAF 仅在滑块切态动画或拖动期间运行，静止态严格 0 rAF、0 CSS 变量写入。
+      // 按需绘制：流光由 CSS 合成层 rotate 动画驱动，主线程 rAF 仅在滑块切态或拖动期间运行，静止态不占用 rAF 与 CSS 变量写入。
       const frame = (ts) => {
         s.rafId = 0;
         if (s.suspended || !hostEl.isConnected) return;

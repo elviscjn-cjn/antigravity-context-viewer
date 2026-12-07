@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * macOS CI 真机 Mach-O 编译、Apple codesign 重签名/entitlements 保留、原生执行及失败回滚实测脚本。
+ * macOS CI Mach-O 编译、Apple codesign 重签名与 entitlements 保留、执行及失败回滚测试脚本。
  * 仅在 macOS runner 的系统临时隔离目录中运行，不改动宿主机系统文件或真实用户配置。
  */
 const fs = require('fs');
@@ -222,7 +222,7 @@ async function main() {
       return;
     }
 
-    // 2. 在 Apple Silicon (arm64) 真机编译、签名并执行真实 Mach-O 二进制全链路
+    // 2. 在 Apple Silicon (arm64) 环境编译、签名并执行 Mach-O 二进制全链路
     const binPath = path.join(workDir, 'language_server');
     const bakDir = path.join(workDir, 'bak_arm64');
     const enhBakDir = path.join(workDir, 'enh_bak');
@@ -334,7 +334,7 @@ async function main() {
     console.log('[CI][cli status]\n' + (statusRun.stdout || ''));
     assert.equal(statusRun.status, 0);
 
-    // 9. 中文 locale 下真实 /bin/ps 同步/异步进程检测验证（Issue #161）
+    // 9. 中文 locale 下 /bin/ps 同步与异步进程检测验证
     const { listMacProcessesSync, listMacProcessesAsync } = require('../macos-binary-utils');
     const prevLang = process.env.LANG;
     const prevLcAll = process.env.LC_ALL;

@@ -5167,7 +5167,7 @@
           hEnd.style.transform = `translate3d(${(eFrac * railW - 7).toFixed(2)}px, 0, 0)`;
         }
       } else {
-        // 无布局宽度环境（轻量 Mock DOM）回退百分比定位，不影响实机 GPU 合成
+        // 无布局宽度环境（轻量 Mock DOM）回退百分比定位，不影响浏览器 GPU 合成
         if (hStart) hStart.style.left = `${(sFrac * 100).toFixed(2)}%`;
         if (hEnd) hEnd.style.left = `${(eFrac * 100).toFixed(2)}%`;
       }

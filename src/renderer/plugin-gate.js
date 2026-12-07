@@ -2,7 +2,7 @@
  * Antigravity 官方 Plugins 一键关闭 / 一键启用运行期门禁 (src/renderer/plugin-gate.js)
  *
  * 职责：
- * 1. 为所有常驻 UI/监听/轮询模块（含现有模块及 B/C/D/F 新增模块）提供统一的注册、幂等全部卸载（suspendAll）与恢复挂载（resumeAll）入口；
+ * 1. 为所有常驻 UI/监听/轮询模块提供统一的注册、幂等全部卸载（suspendAll）与恢复挂载（resumeAll）入口；
  * 2. 通过轻量只读哨兵轮询后端 /plugin-state 或 contextMeterAPI.getPluginState()，监听 ~/.gemini/config/config.json 中 plugins["context-meter"].enabled；
  * 3. 当 enabled 变为 false 时，几秒内无需重启客户端自动卸载全部已注册 UI 挂载并暂停后台轮询，仅保留单一定时哨兵等待恢复；
  * 4. 当 enabled 变回 true（或字段缺省）时，自动按注册顺序恢复全部挂载；

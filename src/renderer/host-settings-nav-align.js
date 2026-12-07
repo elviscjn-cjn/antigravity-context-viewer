@@ -1,6 +1,6 @@
 'use strict';
 /**
- * 07 宿主 Settings 左栏字体、字重与颜色对齐模块（含回归 #4 修复）
+ * 宿主 Settings 左栏字体、字重与颜色对齐模块
  *
  * 结合 Antigravity 2.35.2 真实宿主 DOM（[data-testid="settings-sidebar"]）：
  * - 官方导航项为纯文本结构（零前缀 SVG 图标）：
@@ -56,7 +56,7 @@
   /**
    * 纯净的宿主设置左栏样式块：
    * - 移除所有高于官方项的 font-weight 加粗覆盖与纯白强覆写
-   * - 纯文本左对齐，零突兀前缀图标
+   * - 纯文本左对齐，不加前缀图标
    * - 未选中态严格贴齐官方未选中色值与不透明度；悬停态同步官方 hover；选中态同步官方高亮背景与前景色
    */
   function buildAlignedHostSettingsNavCss(navIds = HOST_SETTINGS_NAV_IDS) {

@@ -3181,7 +3181,7 @@ const PANEL_I18N = {
   'ns.hostGuard.statusDrift': { 'zh-CN': '配置已关闭但遗留进程', 'zh-TW': '設定已關閉但遺留程序', en: 'Disabled with stale daemon' },
   'quota.unknownModel': { 'zh-CN': '未知模型', 'zh-TW': '未知模型', en: 'Unknown model' },
 
-  // 第 03 批 · 压缩停用反馈、实时压缩进度、双轨口径、速度口径与可读性偏好（严格零中英文括号）
+  // 压缩停用反馈、实时压缩进度、双轨口径、速度口径与可读性偏好（不带括号）
   'ns.autoCompact.title': { 'zh-CN': '达到阈值时自动发送压缩命令', 'zh-TW': '達到閾值時自動發送壓縮命令', en: 'Auto-send compact command at threshold' },
   'ns.autoCompact.desc': { 'zh-CN': '默认关闭 · 独立于压缩后恢复，停用上方恢复卡时会同步关闭此开关', 'zh-TW': '預設關閉 · 獨立於壓縮後恢復，停用上方恢復卡時會同步關閉此開關', en: 'Off by default · Independent from rehydrate; disabling rehydrate also turns this off' },
   'ns.rehydrate.feedbackEnabling': { 'zh-CN': '正在开启压缩后恢复…', 'zh-TW': '正在開啟壓縮後恢復…', en: 'Enabling post-compact rehydrate…' },
@@ -3289,7 +3289,7 @@ const PANEL_I18N = {
   'settings.dock.auxSessionTagLocked': { 'zh-CN': '已锁定', 'zh-TW': '已鎖定', en: 'Locked' },
   'settings.dock.auxSessionTagFocused': { 'zh-CN': '焦点', 'zh-TW': '焦點', en: 'Focused' },
 
-  // 第 01 批 · 同级账号与额度页、底栏账号胶囊、全客户端主题同步、自定义安装路径与开关派生说明（严格零中英文括号）
+  // 同级账号与额度页、底栏账号胶囊、全客户端主题同步、自定义安装路径与开关派生说明（不带括号）
   'ns.shortcuts.title': { 'zh-CN': '账号与数据面板直达', 'zh-TW': '帳號與資料面板直達', en: 'Accounts and Data Shortcuts' },
   'ns.shortcuts.desc': { 'zh-CN': '账号与规则位于左侧同级账号与额度页，模型额度看板与历史用量可由此快速打开', 'zh-TW': '帳號與規則位於左側同級帳號與額度頁，模型額度看板與歷史用量可由此快速開啟', en: 'Accounts live in the sidebar page; open quota board or usage history here' },
   'ns.radialTopbar.disabledHint': { 'zh-CN': '顶栏入口已隐藏', 'zh-TW': '頂欄入口已隱藏', en: 'Topbar entry hidden' },

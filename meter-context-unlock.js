@@ -93,7 +93,7 @@ const X64_CLAMP_VARIANTS = [
     constOpcode: 0xba // mov edx, imm32
   }
 ];
-// populateContextWindowMetadata 前端显示上限门禁 (20B, PR #4 cli_serializer_max_ctx)
+// populateContextWindowMetadata 前端显示上限门禁 (20B, cli_serializer_max_ctx)
 const SERIALIZER_STOCK_X64 = Buffer.from('4889442470488b8c24a80100008908b830000000', 'hex');
 const SERIALIZER_HEAD_X64 = Buffer.from('4889442470c700', 'hex');
 const SERIALIZER_TAIL_X64 = Buffer.from('90909090b830000000', 'hex');
@@ -267,7 +267,7 @@ function detectTargetBinary(customPath, options = {}) {
   const home = os.homedir();
   const candidates = [];
 
-  // 优先复用自定义/已记录的 Antigravity 安装目录（Issue #109 / #116 / #113）
+  // 优先复用自定义或已记录的 Antigravity 安装目录
   try {
     const { resolveAsarTarget, deriveHostResourcesDirFromAsar } = require('./asar-engine');
     const resolvedAsar = resolveAsarTarget(null, { stateDir: options.stateDir });
@@ -521,7 +521,7 @@ function narrowCandidatesByAnchor(hits, anchorOffset, window = 8192) {
 }
 
 /**
- * 检测 Gate 3A 状态（融合 PR #3 的 clamp + default 双站点与 CONST/DYN/ORIG 检测）
+ * 检测 Gate 3A 状态（覆盖 clamp 与 default 双站点及 CONST/DYN/ORIG 状态）
  */
 function checkGate3A(buf, textOff, sym, arch, options = {}) {
   const fnOff = textOff + sym.entryoff;
@@ -935,7 +935,7 @@ function checkGate3B(buf, textVA, textOff, symExp, symSelect, arch) {
 }
 
 /**
- * 检测 Desktop/CLI populateContextWindowMetadata 前端上限返回值门禁 (PR #4 cli_serializer_max_ctx)
+ * 检测 Desktop/CLI populateContextWindowMetadata 前端上限返回值门禁 (cli_serializer_max_ctx)
  * @param {Buffer} buf 目标二进制缓冲区
  * @param {string} arch 架构
  * @returns {{present: boolean, status: string, offset: number|null, limit: number|null}}
@@ -976,7 +976,7 @@ function checkSerializerGate(buf, arch) {
 }
 
 /**
- * 格式化配置同步用上下文标签（与 PR #3 / PR #4 约定一致，不把 dynamic 误标成 983040）
+ * 格式化配置同步用上下文标签（区分 default / fixed / dynamic，不把 dynamic 误标成 983040）
  */
 function formatSyncContextLabel(mode, limitTokens) {
   if (mode === 'default' || !mode) return null;
@@ -1046,7 +1046,7 @@ function syncExternalContextConfigs(mode, limitTokens, options = {}) {
     }
   }
 
-  // PR #3 context-mode.json 状态桥接（与 patch-language_server.py 对齐使用 getStateDir）：
+  // context-mode.json 状态桥接（与 patch-language_server.py 共用 getStateDir）：
   // 清晰记录 mode（default/fixed/dynamic）与数值，不将 dynamic 误写为 983040
   try {
     const stateDir = options.stateDir || (options.homeDir ? path.join(options.homeDir, '.gemini', 'antigravity') : getStateDir());

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * 下一句预测离线 / 实机 A/B 评估脚本 (scripts/eval-next-prompt.js)
+ * 下一句预测离线与在线 A/B 评估脚本 (scripts/eval-next-prompt.js)
  * 用同一模型、同一档位（非推理/极低随机度单句预测）对比：
  *   - Group A (baseline): 仅看上一轮（无历史目标、待办、验证结果与严谨弃权规则）
  *   - Group B (enhanced): 注入最近目标/偏好、task.md 已/未完成状态、验证证据、来源角色标记与留空规则

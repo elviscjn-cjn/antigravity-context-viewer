@@ -456,7 +456,7 @@ async function callCloudCodeGenerateContent(prompts, options = {}) {
     const store = sharedMgr.loadStore?.() || { accounts: {} };
     activeEmailForSave = normalizeEmail(ov.activeAccountEmail || store.activeAccountEmail || '');
     const rec = activeEmailForSave ? store.accounts?.[activeEmailForSave] : null;
-    // PR #143：优先走账号管理器的统一续期（过期或即将过期时刷新并落盘），拿不到再用存量令牌
+    // 优先走账号管理器的统一续期（过期或即将过期时刷新并落盘），拿不到再用存量令牌
     if (activeEmailForSave && rec && typeof sharedMgr.ensureFreshTokenForAccount === 'function') {
       try {
         const freshCred = await sharedMgr.ensureFreshTokenForAccount(activeEmailForSave);

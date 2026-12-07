@@ -394,7 +394,7 @@ function listMacProcessesAsync() {
 }
 
 /**
- * 预检 macOS .app 包的 Info.plist ElectronAsarIntegrity 与 codesign 签名状态（Issue #80）
+ * 预检 macOS .app 包的 Info.plist ElectronAsarIntegrity 与 codesign 签名状态
  * 跨平台纯 Node 实现，支持测试环境注入 _platform/_existsSync/_readFileSync/_execFileSync。
  */
 function inspectMacAsarIntegrity(asarPath, options = {}) {

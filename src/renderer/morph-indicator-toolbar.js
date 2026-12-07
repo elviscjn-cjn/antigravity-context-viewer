@@ -11,12 +11,12 @@
  *      状态组展开「首字沙漏、生成速度、账号入口」，统计组展开「用量、趋势、构成图入口」。
  *    - 选中子项触发真实回调后自动收回并保持该图标/读数；同一时刻最多展开一组，快速切换另一组时立即清除旧收起定时器防抖动吞点击；
  *      组内关闭按钮、Esc、点击外部（Shadow DOM composedPath 安全）均收起；左侧两环与右侧 CLI 始终可点。
- *    - 额度圆环对齐 Issue #107：左键轮切 5H/7D、Alt+左键与右键直达额度大面板并抑制宿主复制菜单；其余图标右键不误切主题。
+ *    - 额度圆环支持左键轮切 5H/7D、Alt+左键与右键直达额度大面板并抑制宿主复制菜单；其余图标右键不切换主题。
  *    - 全量接真实生产数据，零演示随机数与假自增；严格按 scopeKey 隔离，拒绝快切迟到回包覆写；
  *      仅在 ContextMeter 可见时显示，切单 Browser/Swarm 时退场并收起所有展开组。
  * 2. 完整保留底栏五项常驻（buildComposerPermanentFiveMetrics / stripComposerQuotaMoreBadge）
  *    与第二层单任务额度尾标（formatTaskQuotaWindowCompact / formatTurnFooterCompactLine）。
- * 3. 三语可见文案严格零中英文括号；无顶层 ESM export/import；零动态 innerHTML。
+ * 3. 三语可见文案不带括号；无顶层 ESM export/import；不使用动态 innerHTML。
  */
 (function (rootScope) {
   const RING_CIRCUMFERENCE = 53.4071; // 2 * Math.PI * 8.5
@@ -1825,7 +1825,7 @@
 
   /**
    * 1) initMorphToolbarUI(root, callbacks) — 复用原参考签名与 Shadow DOM 安全事件委托，
-   *    额外加固快速切换另一组时取消未完成收起定时器防抖动吞点击、以及额度圆环 Issue #107 右键/Alt 左键交互。
+   *    快速切换另一组时取消未完成收起定时器防抖动吞点击，并处理额度圆环右键与 Alt+左键交互。
    */
   function initMorphToolbarUI(root, callbacks = {}) {
     const st = getOrCreateMorphState(root);
@@ -1937,7 +1937,7 @@
       }
     };
 
-    // Issue #107: 仅额度圆环支持右键打开大面板并抑制宿主复制菜单；其余图标右键不切换主题
+    // 仅额度圆环支持右键打开大面板并抑制宿主复制菜单；其余图标右键不切换主题
     const handleShellContextMenu = (evt) => {
       const target = evt?.target && typeof evt.target.closest === 'function' ? evt.target : null;
       if (!target) return;
@@ -2177,7 +2177,7 @@
       rootEl.setAttribute('data-label-size', data.labelSize);
     }
 
-    // Issue #181：按用户选定的实际像素字号渲染五槽位胶囊读数（tok/s 与 TTFT），无非整数倍 scale 缩放发虚，
+    // 按用户选定的实际像素字号渲染五槽位胶囊读数（tok/s 与 TTFT），避免非整数倍 scale 缩放发虚，
     // 同时动态调整上下堆叠图标尺寸、微文本行高、胶囊高度与槽位宽度，避免调大字号后底部或左右被裁切
     const hasCustomMetricPx = data.metricFontSizePx !== undefined && data.metricFontSizePx !== null && Number.isFinite(Number(data.metricFontSizePx));
     const effectiveMetricPx = hasCustomMetricPx
@@ -2748,7 +2748,7 @@
       // 平铺槽位互斥：本帧显示沙漏还是速度表（自动 / 手动锁定都落到同一个值；空闲沿用上一状态，初始为速度表）
       // 平铺时两者共用一个槽位，必须跟随实时阶段（不受子菜单里的手动锁定影响）：排队 / 等待首字 → 沙漏，输出中 → 速度表
       const livePhaseSlot = (phase === 'waiting' || phase === 'queued') ? 'ttft' : (phase === 'streaming' ? 'tok-speed' : null);
-      // 空闲：显示速度表与上一轮实测速率（展开.html 的收敛态）；只有显式锁定沙漏时空闲才停在沙漏
+      // 空闲：显示速度表与上一轮实测速率；仅显式锁定沙漏时空闲才停在沙漏
       const statusSlot = livePhaseSlot || (statusPinMode === 'ttft' ? 'ttft' : 'tok-speed');
       if (rootEl.getAttribute('data-status-slot') !== statusSlot) rootEl.setAttribute('data-status-slot', statusSlot);
 

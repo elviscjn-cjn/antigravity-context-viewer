@@ -710,7 +710,7 @@ async function launchAntigravityHostWithCdp(target, port, options = {}) {
   const cdpArg = `--remote-debugging-port=${port}`;
   const launchArgs = [cdpArg, ...proxyArgs];
   if (target.platform === 'darwin') {
-    // Issue #111: macOS 上 `open -a --args` 在部分场景会丢失参数或复用已有实例，优先直接拉起可执行二进制
+    // macOS 上 `open -a --args` 在部分场景会丢失参数或复用已有实例，优先直接拉起可执行二进制
     if (target.execPath && fs.existsSync(target.execPath) && options.preferOpenCommand !== true) {
       const child = spawn(target.execPath, launchArgs, {
         detached: true,
@@ -884,7 +884,7 @@ async function waitForLiveWindowReady(cdpOptions = {}, options = {}) {
 }
 
 /**
- * 确保存在可通过 CDP 连接的运行中 Antigravity 主窗口（整合 PR #43，感谢 Nymph-Beta）：
+ * 确保存在可通过 CDP 连接的运行中 Antigravity 主窗口：
  * - 已连接 CDP：直接复用当前窗口
  * - 客户端未启动：自动从正确安装路径带 --remote-debugging-port 启动并等待就绪
  * - 客户端已无端口裸开：先结合 daemon_hub 探测状态，默认输出可执行的正常退出重开指引；
@@ -1024,8 +1024,8 @@ async function ensureLiveWindowAvailable(customPath = null, cdpOptions = {}, opt
 }
 
 /**
- * 复用 v0.8.8 免 CDP 主进程 origin 发现方案：
- * 通过 daemon/hub_*.json 存活语言服务与本地状态探测运行中窗口原点，避免在 v2.33.0 未开 CDP 时误判客户端未启动。
+ * 免 CDP 主进程 origin 发现方案：
+ * 通过 daemon/hub_*.json 存活语言服务与本地状态探测运行中窗口原点，避免客户端未开启 CDP 时误判为未启动。
  */
 function discoverHostOriginsWithoutCdp(options = {}) {
   const isTestEnv = process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test';
@@ -3345,7 +3345,7 @@ async function cmdLive(customPath = null, cdpOptions = {}, options = {}) {
 }
 
 /**
- * 在线检查并执行免改盘热更新或持久化自更新（整合 PR #93，感谢 Nymph-Beta）：
+ * 在线检查并执行热更新或持久化自更新：
  * - --check / --check-only 严格只读不下载安装
  * - 免改盘模式自动校验下载、暂存 live-runtime，并按需平滑热挂载 (--live) 或拉起新版守护 (--watch)
  */
@@ -3551,7 +3551,7 @@ async function cmdUpdate(customPath = null, cdpOptions = {}, options = {}) {
 }
 
 /**
- * macOS Dock / Finder 单击启动并挂载入口 (Issue #119)：
+ * macOS Dock / Finder 单击启动并挂载入口：
  * 1. 确保免改盘常驻守护 `watch --persistent --live-only` 存活（未运行则后台拉起）；
  * 2. 若 Antigravity 已带 CDP（以及 --no-tun 场景下携带代理参数）运行则前置激活并补挂；
  * 3. 若 Antigravity 未运行则以干净环境拉起带 `--remote-debugging-port`（及已保存代理参数）的官方二进制；

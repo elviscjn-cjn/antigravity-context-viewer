@@ -547,7 +547,7 @@
     }
 
     // 决定首屏已用量与统计口径：严格区分宿主报告值与估算值
-    // 关键修复：刚刚完成 /compact 压缩且新的一轮 LLM 请求尚未发出时（latest.compacted === true 且 actual === null），
+    // 刚刚完成 /compact 压缩且新的一轮 LLM 请求尚未发出时（latest.compacted === true 且 actual === null），
     // activeEntry 仍是压缩前旧请求，此时必须优先采用 latest.postCompactEstimate 并诚实标注 estimated，避免压缩后仍卡在压缩前高位。
     const isPostCompactPendingNextTurn = Boolean(
       latest?.compacted

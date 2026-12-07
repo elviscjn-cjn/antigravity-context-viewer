@@ -1671,7 +1671,7 @@ try {
     }, delayMs);
     overlaySyncTimers.push(tid);
   }
-  // 首次加载同步宿主 config.json 强调色种子；窗口聚焦或可见时静默校对（无变更零 DOM 写入，不新增后台轮询）
+  // 首次加载同步宿主 config.json 强调色种子；窗口聚焦或可见时静默校对（无变更跳过 DOM 写入，不额外轮询）
   const initCfgTid = setTimeout(() => {
     if (!state.disposed) void refreshHostAccentFromConfigBridge();
   }, 160);

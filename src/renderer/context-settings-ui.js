@@ -4036,7 +4036,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <!-- 自定义 Antigravity 安装路径（Issue #109 / #116 / #113） -->
+      <!-- 自定义 Antigravity 安装路径 -->
       <div class="ag-ns-row ag-ns-row-stack" id="ag-ns-row-install-path">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div class="ag-ns-row-text">
@@ -4223,7 +4223,7 @@ svg[hidden] {
   }
 
   /**
-   * 原生设置页与同级账号页自定义下拉组件（已落实 Issue #123 完整修复）：
+   * 原生设置页与同级账号页自定义下拉组件：
    * 1. 稳定 menu 节点事件委托 + mousedown 阻止触发器失焦；
    * 2. 基于选项列表签名 + 过滤词缓存，展开期间后台刷新只原地更新选中态，不重建 DOM；
    * 3. 识别旧规则可见空值占位项，即使目标值与首项相同也强制走一次真实 change 进入草稿。
@@ -4918,7 +4918,7 @@ svg[hidden] {
       })(shortcutResetBtns[srIdx]);
     }
 
-    // Issue #181：五槽位胶囊读数字号（8–14px）步进、直输、即时预览与恢复默认
+    // 五槽位胶囊读数字号（8–14px）步进、直输、即时预览与恢复默认
     var syncCapsuleFontButtonsState = function (clampedPx, decBtn, incBtn, resetBtn) {
       if (decBtn) {
         var decDisabled = clampedPx <= 8;
@@ -5034,7 +5034,7 @@ svg[hidden] {
       })(colorInputs[m]);
     }
 
-    // 点击色块卡片或色块按钮唤起与插件主题一致的自定义颜色选取器，不再弹出系统原生浅/灰拾色框
+    // 点击色块卡片或色块按钮唤起与插件主题一致的自定义颜色选取器，避免系统原生浅色拾色框与深色界面割裂
     var colorCards = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-color-pick]') : [];
     for (var cpIdx = 0; cpIdx < colorCards.length; cpIdx++) {
       (function (cardEl) {
@@ -5287,7 +5287,7 @@ svg[hidden] {
       if (proxyInput.value !== settings.proxyUrl) proxyInput.value = settings.proxyUrl;
     }
 
-    // Issue #181：同步五槽位胶囊读数字号控件与预览
+    // 同步五槽位胶囊读数字号控件与预览
     var capFontPxRaw = Number(settings.capsuleMetricFontSize);
     var capFontPx = Number.isFinite(capFontPxRaw) ? Math.max(8, Math.min(14, Math.round(capFontPxRaw))) : 10;
     var capFontInpSync = byId(root, 'ag-ns-input-capsuleMetricFontSize');

@@ -446,7 +446,7 @@ function inspectCustomAsarPath(rawPath, options = {}) {
 }
 
 /**
- * 读取 modules.json 中保存的用户自定义 Antigravity 安装路径（Issue #109 / #116 / #113）
+ * 读取 modules.json 中保存的用户自定义 Antigravity 安装路径
  */
 function getConfiguredCustomAsarPath(options = {}) {
   const rawFs = getRawFs();
@@ -512,7 +512,7 @@ function clearConfiguredCustomAsarPath(options = {}) {
 }
 
 /**
- * 只读读取持久化配置中保存的自定义 Antigravity 安装路径（兼容 modules.json 与 custom_plan_v1.json，PR #137）
+ * 只读读取持久化配置中保存的自定义 Antigravity 安装路径（兼容 modules.json 与 custom_plan_v1.json）
  */
 function getSavedCustomAsarPath(options = {}) {
   const rawFs = getRawFs();
@@ -573,7 +573,7 @@ function collectLinuxOptSubpaths(subPathGroups, options = {}) {
 }
 
 /**
- * 兜底探测运行中的 Antigravity 进程路径、Windows 卸载注册表、macOS ps 或 Linux 进程/PATH/.desktop 入口（PR #137）
+ * 兜底探测运行中的 Antigravity 进程路径、Windows 卸载注册表、macOS ps 或 Linux 进程/PATH/.desktop 入口
  */
 const SYSTEM_ASAR_PROBE_TTL_MS = 60 * 1000;
 const systemAsarProbeCache = new Map();
@@ -601,7 +601,7 @@ function probeInstalledAsarPaths(options = {}) {
   ) {
     return null;
   }
-  // Issue #146：系统探测走同步子进程（PowerShell 最长 2.5s），短时缓存结果，避免同一进程内重复阻塞事件循环
+  // 系统探测走同步子进程（PowerShell 最长 2.5s），短时缓存结果避免同一进程内重复阻塞事件循环
   const probeCacheKey = platform;
   const cachedProbe = systemAsarProbeCache.get(probeCacheKey);
   if (cachedProbe && Date.now() - cachedProbe.at < SYSTEM_ASAR_PROBE_TTL_MS && (!cachedProbe.value || rawFs.existsSync(cachedProbe.value))) {
@@ -772,7 +772,7 @@ function probeWindowsFallbackAsarCandidates(options = {}) {
 }
 
 /**
- * 从配置与安装记录（modules.json / installation.json）读取此前确认的目标路径，供非默认盘 / 自定义路径自动定位（Issue #109 / #116 / #113）
+ * 从配置与安装记录（modules.json / installation.json）读取已保存的目标路径，供非默认盘或自定义路径自动定位
  */
 function readRecordedAsarTargets(options = {}) {
   const rawFs = getRawFs();
@@ -934,7 +934,7 @@ function resolveAsarTarget(customPath = null, options = {}) {
     recordedTargetPath = configuredEntry.asarPath;
   }
 
-  // 兼容 PR #137：读取 custom_plan_v1.json 中保存的 customInstallPath
+  // 读取 custom_plan_v1.json 中保存的 customInstallPath
   if (options.useRecordedManifest !== false && (options.agDir || !options.stateDir)) {
     const legacyCustomAsar = getSavedCustomAsarPath({
       stateDir: effectiveStateDir,
@@ -1092,7 +1092,7 @@ function resolveAsarTarget(customPath = null, options = {}) {
       };
     }
   }
-  // PR #137 兜底：跨平台系统进程 / Windows 卸载注册表 / macOS ps / Linux which 探测
+  // 兜底：跨平台系统进程 / Windows 卸载注册表 / macOS ps / Linux which 探测
   const systemProbed = probeInstalledAsarPaths({ ...options, platform });
   if (systemProbed) {
     candidatesChecked.push({ path: systemProbed, source: 'system_probe' });

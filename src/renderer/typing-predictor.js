@@ -9,7 +9,7 @@
  * 核心职责：
  * 1. 双层实时半句续写（<5ms 本地会话术语与常用开发短语前缀兜底 + AI 轻量上下文续写）。
  * 2. 空框下一句追问预测（助手完成一轮回复或聚焦空输入框时展示追问建议，按 Tab 填入不发送）。
- * 3. 顺滑前缀消解（用户继续敲下匹配字符时直接前端截断前缀保留剩余幽灵字，无闪烁、零重发请求）。
+ * 3. 前缀消解（用户继续敲下匹配字符时直接前端截断前缀保留剩余幽灵字，避免闪烁和重复请求）。
  * 4. Lexical 官方无污染：显示阶段不写入编辑器 DOM 节点树，统一交由 typing-prediction-fx 覆盖层渲染；
  *    按 Tab 采纳时单次原子写入编辑器，保证一次 Ctrl+Z 整句干净撤回。
  * 5. 额度与性能保护：LRU 内存缓存、60s 异常冷却退避、AbortController 在途取消、
@@ -511,7 +511,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     4. 顺滑前缀消解（用户输入与幽灵字头部一致时直接前端截断，无闪烁零重发）
+     4. 前缀消解（用户输入与幽灵字头部一致时直接前端截断，避免闪烁与重复请求）
      ------------------------------------------------------------------------ */
   function consumeMatchingPrefix(currentDraft, baseDraft, currentSuggestion) {
     const cur = String(currentDraft || '');
@@ -1307,7 +1307,7 @@
         return;
       }
 
-      // 顺滑前缀消解：已有幽灵字且用户刚刚敲下的字完全吻合幽灵字开头 -> 无闪烁零重发！
+      // 前缀消解：已有幽灵字且新输入字符匹配幽灵字开头时直接前端截断，避免闪烁与重复请求
       if (activeState.editorEl === editorEl && activeState.suggestion) {
         const consumed = consumeMatchingPrefix(draft, activeState.baseDraft, activeState.suggestion);
         if (consumed.matched) {

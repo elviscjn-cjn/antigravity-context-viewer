@@ -1292,7 +1292,7 @@ const INLINE_IMAGE_DIMS_CACHE = new Map();
 const MAX_INLINE_IMAGE_DIMS_CACHE = 512;
 
 /**
- * 解析并缓存内联 Base64 图片尺寸与字节长度，优先仅解码头部前 128 个字符以降低大图片内存分配（来自 PR #36）
+ * 解析并缓存内联 Base64 图片尺寸与字节长度，优先仅解码头部前 128 个字符以降低大图片内存分配
  */
 function inspectInlineImageMeta(uri, mime, b64) {
   const safeUri = String(uri || '');
@@ -1765,7 +1765,7 @@ async function collect(origin, id, options = {}) {
       let usedIncrementalPath = false;
 
       // 长会话二次及以后轮询优先走真正轻量的 GetAllCascadeTrajectories (~30KB) + 尾部 GeneratorMetadata (~3KB)，
-      // 不要再调用在 2.36.0 上仍会返回 85MB+ 全量步骤的 GetCascadeTrajectory，无变化直接复用缓存，有新增仅按 stepOffset 增量拉取
+      // 避免调用返回全量步骤的 GetCascadeTrajectory，无变化直接复用缓存，有新增按 stepOffset 增量拉取
       if (prevMeta) {
         try {
           let headExpected = null;
@@ -2276,7 +2276,7 @@ async function collect(origin, id, options = {}) {
             return enriched;
           };
           const schedulePostTurnLocalSync = (_closedObs) => {
-            // Issue #164：对话结束后不再单独触发额度查询，只读缓存，避免频繁调用触发风控
+            // 对话结束后只读缓存，不单独触发额度查询，避免频繁请求触发风控
             return;
           };
           if (isRunningNow && typeof sharedTaskQuotaTracker.beginTask === 'function') {
@@ -4383,7 +4383,7 @@ function syncAccountLedgerPartitions(resolvedLedgerPath, callsMap = {}, fsImpl =
       fsImpl.renameSync(tmp, targetFile);
     }
   }
-  // 清理纠偏后已不再包含任何归属记录的陈旧 acct_*.json 分片文件，保证分片目录与主账本 100% 一致
+  // 清理纠偏后已无归属记录的 acct_*.json 分片文件，保持分片目录与主账本一致
   if (typeof fsImpl.readdirSync === 'function' && typeof fsImpl.unlinkSync === 'function') {
     try {
       for (const fName of fsImpl.readdirSync(partDir)) {
@@ -4984,7 +4984,7 @@ function buildRepairAndMigrateLedgerExecutor({
         ? copy.accountScopeKey.trim()
         : null;
 
-      // 保护极近期（3分钟内）实时确认的新增调用，避免在 transcript 落盘前或窗口同步间隙被误清除（不写入修复版本号以便稳定后复核）
+      // 保护近期（3分钟内）实时确认的新增调用，避免在 transcript 落盘前或窗口同步间隙被误清除
       if (!force && isLiveProtectedAttributionRecord(copy)) {
         nextCalls[k] = copy;
         continue;
@@ -6555,7 +6555,7 @@ function savePluginSettings(payload = {}, options = {}) {
   if (typeof payload.speedDisplayMode === 'string' && validSpeedDisplayModes.has(payload.speedDisplayMode)) {
     topLevelUiPrefs.speedDisplayMode = payload.speedDisplayMode;
   }
-  // PR #137 / #109 / #116：自定义 Antigravity 安装路径，保存前必须能解析到真实 app.asar，空串表示清除
+  // 自定义 Antigravity 安装路径，保存前必须能解析到真实 app.asar，空串表示清除
   if (payload.customInstallPath !== undefined) {
     const rawInstallPath = typeof payload.customInstallPath === 'string' ? payload.customInstallPath.trim() : '';
     if (!rawInstallPath) {
@@ -7542,7 +7542,7 @@ async function fetchQuotaSnapshotFromHost(options = {}) {
     ? (prevCachedScope === requiredTtlScope)
     : Boolean(prevCachedScope);
 
-  // Issue #164：统一自动查询额度总开关与全局限速关卡
+  // 统一自动查询额度总开关与全局限速关卡
   // 手动点击刷新（manual === true）永远放行；所有非手动查询必须经由同一关卡判定，阻止绕过。
   const shouldApplyAutoQuotaGate = Boolean(
     !hasStaticFixture
@@ -7845,7 +7845,7 @@ async function fetchQuotaSnapshotFromHost(options = {}) {
           primaryPairErr = err;
         }
 
-        // PR #134 Tier 2: 若主连接失败或未返回额度池，尝试通过同源渲染进程 fetch（自动携带远程会话 Cookie 与浏览器网络栈）
+        // Tier 2: 主连接失败或未返回额度池时，通过同源渲染进程 fetch 获取（携带远程会话 Cookie）
         if ((!userStatusRes || !quotaSummaryRes || !hasUsableQuotaData(userStatusRes, quotaSummaryRes)) && typeof options.rendererRpcFetcher === 'function') {
           try {
             const rendererPair = await options.rendererRpcFetcher(options.origin);
@@ -7863,7 +7863,7 @@ async function fetchQuotaSnapshotFromHost(options = {}) {
           }
         }
 
-        // PR #134 Tier 3: 远程 SSH 窗口无法返回额度时，安全回退至本机宿主 LS（不跨端口透传 Token）
+        // Tier 3: 远程 SSH 窗口无法返回额度时，回退至本机宿主 LS（不跨端口透传 Token）
         if ((!userStatusRes || !quotaSummaryRes || !hasUsableQuotaData(userStatusRes, quotaSummaryRes)) && options.allowHostOriginFallback === true) {
           for (const fbOrigin of collectHostFallbackOrigins(options.origin, options)) {
             try {
@@ -8878,7 +8878,7 @@ function readFdExactRange(fd, offset, length) {
 }
 
 /**
- * 按字节偏移增量读取并结构化解析 JSONL transcript（整合 PR #36 + Issue #77 确定性防撞）：
+ * 按字节偏移增量读取并结构化解析 JSONL transcript：
  * - 通过 size + mtimeMs + ino + 头部 64B + 块尾 32B 锚点校验识别轮换/截断/同大小覆写，失配自动回退全量；
  * - 仅将末尾完整 `\n` 之前的内容提交到 parsedOffset，保障跨字节 UTF-8 多字节字符与无换行尾行安全。
  */
@@ -9164,7 +9164,7 @@ function parseRunningWslOutput(rawOutput) {
 }
 
 /**
- * 仅查询当前真正处于 Running 状态的 WSL 发行版（Issue #202）。
+ * 仅查询当前处于 Running 状态的 WSL 发行版。
  * Windows 上对任何 Stopped 发行版访问 \\wsl.localhost\<distro> 或 \\wsl$\<distro> 都会经 Plan9 重定向器强行唤醒 WSL 与 vmmem；
  * 因此自动扫描前必须先用 wsl.exe --list --running --quiet 过滤，失败或无运行中发行版时 fail-closed 返回空数组。
  */
@@ -11444,7 +11444,7 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
     } catch { }
   }
 
-  // 6. 自动识别套餐、加载归属窗口并先与既有持久化账本对齐，再由联合调用集合计算分来源与分日汇总（修复 Issue #77 删除会话吞用量问题）
+  // 6. 自动识别套餐、加载归属窗口并先与既有持久化账本对齐，再由联合调用集合计算分来源与分日汇总（避免删除会话导致用量缺失）
   const now = new Date();
   const todayKey = formatLocalDateKey(now);
   const monthPrefix = todayKey.slice(0, 7);
@@ -13250,7 +13250,7 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
   } catch { }
 
   const { updatedAt: _collectedAt, ...visibleHistoryRaw } = out;
-  // PR #90：嵌套的 updatedAt（planStatus / rawPlanStatus 每次采集都会刷新）不参与指纹，否则数据未变 revision 也会变化，重复回包判据永远失效
+  // 嵌套的 updatedAt（planStatus / rawPlanStatus 每次采集都会刷新）不参与指纹，避免数据未变时指纹变化导致缓存失效
   const stripVolatile = (o) => (o && typeof o === 'object' && !Array.isArray(o) && o.updatedAt !== undefined ? { ...o, updatedAt: undefined } : o);
   const visibleHistory = {
     ...visibleHistoryRaw,
@@ -13262,7 +13262,7 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
   out.revision = crypto.createHash('sha256')
     .update(String(out.accountKey || '') + '|' + JSON.stringify(visibleHistory))
     .digest('hex')
-    .slice(0, 16); // PR #90：16 位十六进制指纹（覆盖全部可见历史，64 bit 足以判定重复回包）
+    .slice(0, 16); // 16 位十六进制指纹（覆盖全部可见历史，64 bit 用于判定重复回包）
 
   return {
     out,
@@ -13273,7 +13273,7 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
 }
 
 /**
- * PR #90：/token-history 重复回包跳过判据。
+ * /token-history 重复回包跳过判据。
  * revision 是对「全部可见历史」整体做的 SHA-256（不含 updatedAt），因此请求状态、
  * 耗时、缓存命中、模型等任一可见字段变化都会改变 revision；这里只额外拦截两种必须刷新
  * 的情形：强制刷新，以及账号切换（不同账号的 revision 即便碰撞也不能复用）。
@@ -16069,7 +16069,7 @@ function sanitizeUpdateErrorText(raw) {
 }
 
 /**
- * 解压官方更新 zip 安装包（适配 PR #76 / Issue #75，感谢 XiangZheng2283）：
+ * 解压官方更新 zip 安装包：
  * - Windows 优先显式调用 %SystemRoot%\System32\tar.exe (bsdtar)，避免 PATH 中 Git/MSYS2 GNU tar 抢占失败；
  * - 若 System32\tar.exe 不存在或执行失败，先清空半解压目录再回退 PowerShell Expand-Archive（经环境变量安全传参）；
  * - 若全部路径失败则清理半解压目录并返回脱敏错误摘要，确保不完整目录不进入安装流程。
@@ -16471,7 +16471,7 @@ async function applyUpdateAsync(options = {}) {
       } catch { }
     }
 
-    // Phase 2B (Issue #104): 改盘更新执行前执行 macOS 签名与 ElectronAsarIntegrity 前置保护
+    // 改盘更新执行前执行 macOS 签名与 ElectronAsarIntegrity 前置保护
     try {
       let checkAsarPath = recordedInstalledPath;
       if (!checkAsarPath && (effectivePlatform === 'darwin' || options.enforceMacIntegrityCheck === true)) {

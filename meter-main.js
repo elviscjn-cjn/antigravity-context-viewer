@@ -1054,7 +1054,7 @@ function registerMeterIpcHandlers(ipcMain) {
     if (!url) throw new Error('仅允许本机主聊天窗口');
     try {
       const senderAuthOpts = buildSenderOriginAuthOptions(event, url.origin);
-      // PR #134：渲染端 CSRF 解析与跨窗口回环回退，与 #148 的被动捕获凭据并存
+      // 渲染端 CSRF 解析与跨窗口回环回退，与被动捕获凭据并存
       const resolveCsrfToken = createSenderCsrfResolver(event, url.origin);
       const fallbackOrigins = getActiveHubWindowOrigins().filter(o => o !== url.origin);
       return {

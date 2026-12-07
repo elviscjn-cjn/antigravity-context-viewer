@@ -2472,7 +2472,7 @@
   // 来源: https://ai.google.dev/gemini-api/docs/pricing , https://aistudio.google.com/docs/pricing
   //       https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-hydrogen/
   //       https://platform.claude.com/docs/en/about-claude/pricing
-  // 核对日期: 2026-11-16 (合入 PR #9，保留并校验 Gemini 4 Argon / Carbon / Hydrogen 与 Claude 5.5 官方公开费率)
+  // 核对日期: 2026-11-16 (校验 Gemini 4 Argon / Carbon / Hydrogen 与 Claude 5.5 官方公开费率)
   const GEMINI_PRICING_TABLE = {
     'gemini-3.8-flash': [
       {
@@ -3776,7 +3776,7 @@
    * 判定单条记录是否为有效的实测速度样本
    */
   // =========================================================================
-  // Issue #166：统一速度计算函数、短流式自动降级端到端与异常上限防护
+  // 统一速度计算函数、短流式自动降级端到端与异常上限防护
   // =========================================================================
   const MIN_SETTLED_STREAM_SEC = 0.45;
   const MAX_REASONABLE_TPS = 1500;
@@ -3842,7 +3842,7 @@
   }
 
   /**
-   * 全仓库唯一统一速度计算函数（Issue #166）：
+   * 统一速度计算函数：
    * 1) 流式口径下若 streamingSec < 0.45 或 isSettledStream === false，自动改用端到端速度 output / (ttft + streaming) 并标注「端到端」；
    * 2) 端到端速度也算不出来时返回 displayText: '—'；
    * 3) 任何算出的速度 > 1500 tok/s 判为异常，返回 tps: null, displayText: '—', hoverHint: '耗时过短，速度不可靠'，并记一条带原始四值的日志。
@@ -4012,7 +4012,7 @@
     const dur = Number(call.durationSec);
     if (!Number.isFinite(out) || out <= 0) return false;
     if (!Number.isFinite(dur) || dur <= 0) return false;
-    // Issue #166：排除端到端速度超过 1500 tok/s 的异常样本，避免拉高历史平均速度与速度对比页
+    // 排除端到端速度超过 1500 tok/s 的异常样本，避免拉高历史平均速度与速度对比页
     const e2eTps = out / dur;
     if (!Number.isFinite(e2eTps) || e2eTps > MAX_REASONABLE_TPS) return false;
     if (call.tps != null && Number.isFinite(Number(call.tps)) && Number(call.tps) > MAX_REASONABLE_TPS) return false;
@@ -4457,7 +4457,7 @@
         const sampleStream = (Number.isFinite(sTps) && sTps > 0 && !(Number.isFinite(Number(c.streamingSec)) && Number(c.streamingSec) >= MIN_SETTLED_STREAM_SEC))
           ? sTps
           : (out / sSec);
-        // Issue #166：排除 > 1500 tok/s 异常流式样本，防止拉高会话历史均值
+        // 排除 > 1500 tok/s 异常流式样本，防止拉高会话历史均值
         if (Number.isFinite(sampleStream) && sampleStream > 0 && sampleStream <= MAX_REASONABLE_TPS) {
           streamCount += 1;
           totalStreamTokens += out;
@@ -4540,7 +4540,7 @@
   }
 
   /**
-   * PR #130 / #114: 根据速度显示口径（stream/streaming 纯流式 / e2e 端到端）解析会话均速与单步主/辅对照指标
+   * 根据速度显示口径（stream/streaming 纯流式 / e2e 端到端）解析会话均速与单步主/辅对照指标
    */
   function resolveSpeedDisplayMetrics(avgSp, evalRes, mode = 'stream') {
     const normalizedMode = normalizeSpeedDisplayMode(mode);
@@ -4748,7 +4748,7 @@
         durationSec,
         outputTokens,
         inputTokens: inVal,
-        // PR #37：纯流式速率与缓存命中基础字段
+        // 纯流式速率与缓存命中基础字段
         streamingTps: (c.streamingTps != null && Number.isFinite(Number(c.streamingTps)) && Number(c.streamingTps) > 0)
           ? Number(c.streamingTps)
           : (streamingVal != null && streamingVal > 0 && outputTokens > 0 ? Number((outputTokens / streamingVal).toFixed(1)) : null),
@@ -5241,7 +5241,7 @@
       callId,
       source,
       cascadeId,
-      // PR #37：保留 executionId 供同轮费用 / 耗时聚合
+      // 保留 executionId 供同轮费用与耗时聚合
       ...(row.executionId || cm.executionId ? { executionId: String(row.executionId || cm.executionId) } : {}),
       stepIndex,
       ...(reqModelMeta.text ? { requestedModel: reqModelMeta.text } : {}),
@@ -6860,7 +6860,7 @@
   }
 
   /**
-   * 计算 PDF v0.8.8 最终推荐的混合非线性响应 f(V, V_anchor) ∈ [0, 1]
+   * 计算混合非线性响应 f(V, V_anchor) ∈ [0, 1]
    * 公式: f(V) = 0.35 * ((log10(max(c, 10)) - 1) / (log10(Va) - 1)) + 0.65 * (c / Va)^0.42
    * 其中 c = min(V, Va)
    */
@@ -10646,7 +10646,7 @@
   }
 
   /**
-   * PR #132: 对齐 agy CLI 报告总量（input + output），与包含缓存读取的处理总量分开展示
+   * 对齐 agy CLI 报告总量（input + output），与包含缓存读取的处理总量分开展示
    */
   function summarizeCliReportedUsage(calls, cascadeId) {
     const usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, totalTokens: 0 };
@@ -11754,7 +11754,7 @@
     };
 
     const overallCacheSummary = summarizeCacheReadStats(allCalls);
-    // PR #132: agy reports input + output; existing processed totals include cache reads.
+    // agy reports input + output; processed totals include cache reads.
     const cliReportedUsage = options.sessionSource === 'cli' ? summarizeCliReportedUsage(allCalls, cascadeId) : null;
     return {
       cascadeId,
@@ -12119,7 +12119,7 @@
    */
   /**
    * 副轨「缓存结构」：只拆输入侧（新增输入 / 写缓存 / 读缓存），分母 = 同请求实报输入占用，各段合计 100.0%。
-   * - 输出 token 不计入（旧的 computeContextSegments 把输出并进了「新增输入」，且分母是窗口）。
+   * - 输出 token 不计入输入侧缓存结构，分母为同请求实报输入占用。
    * - 写缓存字段缺失时 hasCacheWrite=false，不假装为 0；读写缓存各算各的，不重复计入。
    * - 用最大余数法取整，保证 1 位小数的占比之和恰为 100.0。
    */
@@ -12848,7 +12848,7 @@
       ? Number(Number(input.overallTps).toFixed(1))
       : ((outputTokens !== null && outputTokens > 0 && totalDurationSec !== null && totalDurationSec > 0) ? Number((outputTokens / totalDurationSec).toFixed(1)) : null);
 
-    // Issue #166：统一速度计算函数防护，任何 > 1500 tok/s 速度不透出显示
+    // 统一速度计算函数防护，过滤 > 1500 tok/s 异常速度
     const unifiedStreamCheck = computeUnifiedDisplaySpeed({
       outputTokens,
       ttftSec,
@@ -12925,7 +12925,7 @@
       };
     }
 
-    // 远程/云端对话且本地无轨迹数据（Issue #56）
+    // 远程/云端对话且本地无轨迹数据
     if (phase === 'remote_unavailable') {
       return {
         phase: 'remote_unavailable',
@@ -13564,7 +13564,7 @@
   }
 
   /**
-   * Issue #140: 稳定对齐 DOM 回复工具栏与会话轮次列表。
+   * 稳定对齐 DOM 回复工具栏与会话轮次列表。
    * 当 M > T（例如新回复 B 的工具栏已渲染，但时间线仍滞后在上一轮 A）时，
    * 不将 turns[0] 尾移错挂到最新工具栏；仅保留已有稳定归属或从头部顺序连续匹配的轮次，
    * 尾部未回填的工具栏返回 null，待迟到回填到达后再准确填充对应回复。
@@ -13913,7 +13913,7 @@
   }
 
   // =========================================================================
-  // Issue #164：
+  // 自动查询额度限速与冷却策略
   // 全局统一自动查额度开关、每轮实时统计（60s 最小间隔）、默认阻止插件直查 Google 内部接口
   // =========================================================================
   const VALID_AUTO_QUOTA_INTERVAL_MINUTES = Object.freeze([15, 30, 60]);

@@ -695,7 +695,7 @@
     const effectiveDefaultBudget = currentStrategyDefaultBudget;
 
     // 3. 当前环境下可确认的安全可调上限（与参考卡、最大可用按钮、预设/校验和统一预测一致）：
-    //    虽然局部合并链中请求显式 maxTokenLimit 优先级高于默认基座，但未开启 Dynamic 并经实机确认前，
+    //    虽然局部合并链中请求显式 maxTokenLimit 优先级高于默认基座，但未开启 Dynamic 并经运行时确认前，
     //    下游覆盖与服务端策略限制仍可能将实际预算束缚于 currentClientLimitTokens
     let maxAdjustableTokens = null;
     if (runtimePolicy.policyKnown) {

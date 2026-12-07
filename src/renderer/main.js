@@ -1338,7 +1338,7 @@
       return saved === 'e2e' ? 'e2e' : 'streaming';
     } catch { return 'streaming'; }
   })();
-  // Issue #164：全局自动查询额度总开关与间隔设置（默认开启，15 分钟；可选 15 / 30 / 60 分钟）
+  // 全局自动查询额度总开关与间隔设置（默认开启，15 分钟；可选 15 / 30 / 60 分钟）
   const VALID_AUTO_QUOTA_INTERVAL_MINS = [15, 30, 60];
   let autoQuotaRefreshEnabled = (() => {
     try {
@@ -1552,7 +1552,7 @@
     Object.defineProperty(result, 'persistPromise', { value: persistPromise, enumerable: false });
     return result;
   }
-  // 实时速度显示口径（PR #130 / Issue #114）：streaming = 纯流式，e2e = 端到端含首字；设置页、测试钩子共用同一入口
+  // 实时速度显示口径：streaming = 纯流式，e2e = 端到端含首字；设置页与测试钩子共用同一入口
   function setSpeedDisplayModeUnified(value, opts = {}) {
     const next = value === 'e2e' ? 'e2e' : ((value === 'streaming' || value === 'stream') ? 'streaming' : null);
     if (!next) return speedDisplayMode;
@@ -1594,7 +1594,7 @@
     };
   }
 
-  // PR #130：插件设置页「速度统计口径」分段按钮与当前口径同步（按钮值 stream / e2e，内部 streaming / e2e）
+  // 插件设置页「速度统计口径」分段按钮与当前口径同步（按钮值 stream / e2e，内部 streaming / e2e）
   function syncSpeedDisplayModeUi() {
     const seg = el('speed-mode-segmented');
     if (!seg) return;
@@ -1623,7 +1623,7 @@
       return saved === 'high' ? 'high' : 'standard';
     } catch { return 'standard'; }
   })();
-  // Issue #181：五槽位胶囊读数字号（8–14px，默认 10px），完全独立于底栏与回复尾标字号
+  // 五槽位胶囊读数字号（8–14px，默认 10px），独立于底栏与回复尾标字号
   const DEFAULT_CAPSULE_METRIC_FONT_SIZE = 10;
   function normalizeCapsuleMetricFontSize(raw) {
     const n = Number(raw);
@@ -2126,7 +2126,7 @@
 
   const shadow = host.attachShadow({ mode: 'open' });
   ensureGlobalPluginScrollbarStyles();
-  // 防止点击插件顶栏、额度/上下文/速度/用量入口或右栏面板时抢走宿主分屏窗格焦点并跳回左窗格（PR #79）
+  // 防止点击插件顶栏、额度/上下文/速度/用量入口或右栏面板时抢走宿主分屏窗格焦点并跳回左窗格
   const bindShadowFocusGuard = (rootNode) => {
     if (typeof rootNode?.addEventListener !== 'function') return;
     const EDITABLE_TARGET_SELECTOR = 'input, textarea, select, option, label, [contenteditable]';
@@ -4727,7 +4727,7 @@
       try { clearTimeout(pinnedWcvShowTimer); } catch { }
       pinnedWcvShowTimer = null;
     }
-    // Issue #189：隐藏或销毁常驻 WCV 浏览器前必须无条件释放 overlay/catcher 拖拽护盾，防止 macOS NSWindow 上滞留透明事件捕获层导致单窗失联
+    // 隐藏或销毁常驻 WCV 浏览器前无条件释放 overlay/catcher 拖拽护盾，防止 macOS NSWindow 上滞留透明事件捕获层导致窗口无响应
     releasePinnedWcvDragShield(pinnedWcvOverlayTabKey || activePinnedWcvTabKey);
     const api = getHostWcvBrowserApi();
     if (api && activePinnedWcvTabKey) {
@@ -5521,7 +5521,7 @@
     if (Date.now() - lastExplicitSidePanelToggleAtMs <= 360) return false;
     if (findOpenNativeAuxSidebarOnly()) return false;
     const openBeforeSwitch = getCurrentOpenPanelKind() || auxHiddenPanelBySideClose || 'context';
-    // 第 2 层优先：若原生侧栏仅被宿主改成了 data-side-panel-open="false"/display:none 而内部浏览器 DOM 仍活着，直接原地保活显现（原生浏览器 + 插件 100% 完整保留！）
+    // 第 2 层优先：若原生侧栏仅被宿主改成了 data-side-panel-open="false"/display:none 而内部浏览器 DOM 仍在，直接原地保活显现
     const liveHiddenNative = findHiddenNativeAuxWithLiveContent();
     if (liveHiddenNative && applyForceKeepNativeAux(liveHiddenNative)) {
       pinnedAuxDockActive = false;
@@ -7548,7 +7548,7 @@
     }
     auxHiddenHostNodes.clear();
 
-    // 即使宿主已关闭右侧栏（findAuxSidebarContainer 为 null），仍完全还原所有历史受管节点，根治关闭后幽灵宽占位与浏览器半宽黑洞
+    // 即使宿主已关闭右侧栏（findAuxSidebarContainer 为 null），仍还原所有历史受管节点，避免关闭后残留占位宽度
     const styledSibs = new Set(trackedAuxStyledSiblings);
     if (typeof document?.querySelectorAll === 'function') {
       try {
@@ -10774,7 +10774,7 @@
       }
     }
 
-    // 宿主辅助栏关闭重开自动解除上次折叠态，杜绝 01-47-11.mp4 空白
+    // 宿主辅助栏关闭重开自动解除折叠态，避免重开后出现空白区域
     let reopenedFromCollapsed = false;
     if (auxJustReopened && auxCollapsed && auxViewTab !== 'browser') {
       reopenedFromCollapsed = true;
@@ -11006,7 +11006,7 @@
           }
         }
       } else if (canTriPane) {
-        // 真横向同级三栏共存：原地平滑更新不先拆再建（防浏览器无谓 reflow），严格通过总宽守恒锁死可视工作区边界，零移动/零重载 Webview
+        // 横向同级三栏共存：原地更新不先拆再建（减少浏览器 reflow），按总宽守恒维持工作区边界，避免重载 Webview
         for (const ch of Array.from(auxEl.children || [])) {
           if (ch?.getAttribute?.('data-ag-ws-owned') === 'true' && ch.classList?.contains?.('ag-ws-narrow-banner')) {
             ch.remove?.();
@@ -11105,7 +11105,7 @@
             }
           }
         } else {
-          // 单宿主内容子节点：横向 Flex + order 零重载换位
+          // 单宿主内容子节点：横向 Flex + order 换位，避免重载 Webview
           auxEl.removeAttribute?.('data-ag-aux-grid-mode');
           if (auxEl.style) {
             auxEl.style.display = 'flex';
@@ -11515,7 +11515,7 @@
       const st = document.createElement('style');
       st.id = 'ag-v2-capsule-and-panel-style';
       st.textContent = `
-        /* 详情浮层排版优化：字号调大一号、去掉冗余边框与分隔线、视觉简约克制 */
+        /* 详情浮层排版：紧凑字号与边框 */
         #panel {
           font-size: 13.5px !important;
           line-height: 1.52 !important;
@@ -12812,7 +12812,7 @@
           max-height: 22px !important;
           overflow: hidden !important;
         }
-        /* Issue #171：窄宽 tight 下仍允许自然换行与安全对齐，保留用户选定的放大字号并避免左端绿点与「就绪」被挤出左边界 */
+        /* 窄宽 tight 下允许自然换行与安全对齐，保留放大字号并避免左端绿点与「就绪」被挤出左边界 */
         #composer-status-bar[data-csb-width="tight"] {
           flex-wrap: wrap !important;
           justify-content: safe center !important;
@@ -12926,7 +12926,7 @@
         .ag-cm-fetch-real-quota-tip.is-error {
           color: #f87171 !important;
         }
-        /* Issue #117 / PR #138: 底栏与回复尾标三档字号联动与高对比度模式（浅色高分屏 / 深色主题防裁切） */
+        /* 底栏与回复尾标三档字号联动与高对比度模式（浅色高分屏 / 深色主题防裁切） */
         :root[data-ag-bar-font-scale="compact"] #composer-status-bar,
         #composer-status-bar[data-font-scale="compact"],
         :root[data-ag-bar-font-scale="compact"] .ag-csb-pane-clone,
@@ -13072,7 +13072,7 @@
           }
         }
         if (!comp) continue;
-        // 若初步节点位于横排 flex / 多列 grid 中，按 PR #121 最多向上找 3 层合法纵向外壳
+        // 若初步节点位于横排 flex / 多列 grid 中，最多向上找 3 层合法纵向外壳
         if (!isValidComposerMountHost(comp)) {
           let probe = comp.parentElement;
           let climb = 0;
@@ -13506,7 +13506,7 @@
   }
 
   /**
-   * PR #121 / Issue #207 挂载目标严格校验：
+   * 挂载目标校验：
    * 阻止挂载在横排 flex、多列 grid、脱离文档流的绝对定位或固定定位壳、整个聊天流根容器或弹窗/顶栏内，
    * 避免底栏错挂或干扰宿主底部对话框吸底布局。
    */
@@ -13551,7 +13551,7 @@
         }
       }
     } catch { }
-    // PR #121：容器高度超过窗口 65% 说明爬升到了聊天主栏外层，不是输入框
+    // 容器高度超过窗口 65% 说明已到达聊天主栏外层，不是输入框
     try {
       if (composerEl.tagName !== 'FORM' && typeof composerEl.getBoundingClientRect === 'function' &&
           typeof window !== 'undefined' && Number(window.innerHeight) > 0) {
@@ -13643,7 +13643,7 @@
         }
       }
 
-      // 回退路径：无多窗格发现时保持原有单窗格合法性挂载与 PR #121 守卫，并清理孤立克隆条
+      // 回退路径：无多窗格发现时走单窗格挂载校验，并清理孤立克隆条
       removeAllPaneCloneStatusBars();
       if (
         csbBar.isConnected === true &&
@@ -13806,7 +13806,7 @@
         return;
       }
       if (!auxEl && isWithinSessionSwitchSidePanelGrace()) {
-        // 刚切换到另一会话，宿主按旧会话状态瞬时收起侧栏，正在自动同步新会话的 Toggle Side Panel 或切入常驻承接槽，保活零闪屏
+        // 切换会话时宿主可能瞬时收起侧栏，自动同步新会话侧栏状态或切入常驻承接槽，减少闪屏
         return;
       }
       host.removeAttribute?.('data-aux-pinned-fallback');
@@ -13834,7 +13834,7 @@
           captureAuxPanelScrolls();
           const openBeforeHide = getCurrentOpenPanelKind();
           if (openBeforeHide) auxHiddenPanelBySideClose = openBeforeHide;
-          // 退离停靠态必须 0ms 同步隐藏，完全根治面板淡出期间被切回 flow 变成屏幕中央浮窗鬼影
+          // 退离停靠态需同步隐藏，防止淡出期间切回 flow 模式变成浮窗残留
           if (rendererBootCompleted && isAnyPanelOpen()) {
             showPanel('none', { immediate: true });
           }
@@ -14047,7 +14047,7 @@
   }
 
   function updateFixedFallbackPosition() {
-    // 完全废除 fixed 模式，宿主始终内联锚定，不要设置 top: 6px 飞至最上方标题栏
+    // 始终内联锚定，避免设 top: 6px 偏移到顶部标题栏
     try {
       host.style.removeProperty?.('right');
       host.style.removeProperty?.('top');
@@ -14327,7 +14327,7 @@
   let elevatedStackAncestor = null;
 
   // 四视角覆盖层根节点（fixed、挂在 body 下）平时比宿主抬升层级高 1，以便盖住原生会话区；
-  // 但插件浮层/下拉打开期间必须在它之上，否则横条会压住浮层顶部的控件（实机复现：辅助栏关闭后从胶囊弹出的面板，
+  // 但插件浮层/下拉打开期间需在它之上，避免横条压住浮层顶部的控件（辅助栏关闭后从胶囊弹出的面板，
   // 顶部的语言/GitHub/关闭按钮被「对话/轨迹/上下文/编队」横条盖住、点不到）。所以面板打开时把覆盖层降到抬升层级之下。
   let sessionViewsHostElevated = false;
   // 舞台让位期间，原生窗格里与舞台重叠的有底色容器临时透明，否则舞台会被宿主底色整块盖住；收起时按原值恢复
@@ -15678,7 +15678,7 @@
           }
           return;
         }
-        // 第 3 根隔离线零漏抓保险：若宿主 React 重绘冒出紧贴 auxLeftEdge ±10px 的原生 col-resize 拖条抢在 #dock-aux-resizer 之前，
+        // 隔离线兜底：若宿主 React 重绘出现紧贴 auxLeftEdge ±10px 的原生 col-resize 拖条抢在 #dock-aux-resizer 之前，
         // 首次 pointerdown 当场隐藏漏网原生拖条并启动插件拖拽，避免首次拖不动的问题
         if (ev && ev.isPrimary !== false && (ev.button == null || ev.button === 0) && !wsActiveDragging
           && isPluginWorkspaceLayoutActive() && auxOrder !== 'browser-first'
@@ -16181,7 +16181,7 @@
     ensureHostDocked();
   }
 
-  // 面板关闭再打开、或被宿主重排打断后，恢复上一次的滚动位置（PR #81，对应 #89/#85 的"面板自动回顶"）
+  // 面板关闭再打开、或被宿主重排打断后，恢复滚动位置避免面板自动回顶
   const panelScrollMemory = new Map();
   const panelScrollOpenedAt = new Map();
   function panelScrollIdForTarget(target) {
@@ -16252,7 +16252,7 @@
     if (!opts?.capsulePopover) {
       reenterAuxFromBrowserIfNeeded(target);
     }
-    // PR #83：切页或收起额度看板时立即取消待恢复任务，与 #81 切页滚动记忆互不干扰
+    // 切页或收起额度看板时立即取消待恢复任务，与切页滚动记忆互不干扰
     if (target !== 'quota' && typeof cancelQuotaScrollRestore === 'function') {
       cancelQuotaScrollRestore();
     }
@@ -16407,7 +16407,7 @@
           deferredContextReopenRenderTimer = null;
         }
         if (!isTestEnvShow && hasPopulatedCards && curUiSig === lastRenderedContextSessionUiSig) {
-          // 数据与上次已渲染 Shadow DOM 完全一致：0ms 零重建直接复用，消除重复开关侧栏卡顿
+          // 数据与已渲染 Shadow DOM 一致时直接复用，避免重复开关侧栏时重建卡顿
         } else if (!isTestEnvShow && fromAuxReopen && hasPopulatedCards) {
           // 数据有增量且正在启动侧栏滑入动画：首帧 0ms 亮出缓存视图跑满 GPU 滑入帧，210ms 动画落地后静默增量补刷
           deferredContextReopenRenderTimer = setTimeout(() => {
@@ -17587,7 +17587,7 @@
   function syncQuickMenuStyleUi(opts = {}) {
     quickMenuStyle = deriveLegacyQuickMenuStyle();
     host.setAttribute?.('data-quick-menu-style', quickMenuStyle);
-    // 三开关与顶栏/底栏入口的运行时互斥由 data-radial-modes 汇总，供样式与实机断言共用
+    // 三开关与顶栏/底栏入口的运行时互斥由 data-radial-modes 汇总，供样式与测试读取
     const combos = [
       radialOrbEnabled ? 'orb' : '',
       radialTopbarEnabled ? 'topbar' : '',
@@ -18337,7 +18337,7 @@
     ensureHostDocked();
   });
 
-  // 三栏并排时中右内部唯一分隔线（统一屏幕方向增量 dx = clientX - startX、局部零和守恒、不要牵动左会话、rAF 帧合并极速零回流与松手零回弹）
+  // 三栏并排时中右内部唯一分隔线（屏幕方向增量 dx = clientX - startX、局部和守恒、不牵动左会话、rAF 帧合并防回流回弹）
   {
     const innerResizer = el('dock-aux-inner-resizer');
     if (innerResizer) {
@@ -18529,7 +18529,7 @@
     }
   }
 
-  // 右侧辅助分栏外层左竖线（会话区与上下文插件之间：rAF 帧合并极速零回流、向左拖插件增 Δ 且会话区严格减 Δ，右侧浏览器不动，总宽严锁 W_total）
+  // 右侧辅助分栏外层左竖线（会话区与上下文插件之间：rAF 帧合并防回流，向左拖插件增 Δ 且会话区减 Δ，右侧浏览器不动，总宽守恒）
   {
     const resizer = el('dock-aux-resizer');
     if (resizer) {
@@ -24316,7 +24316,7 @@
     const idx = VALID_QUOTA_WINDOW_MODES.indexOf(quotaBadgeWindowMode);
     const next = VALID_QUOTA_WINDOW_MODES[(idx + 1) % VALID_QUOTA_WINDOW_MODES.length];
     const mode = setQuotaBadgeWindowMode(next, { persist: true });
-    // Issue #164：顶栏徽章轮播不再单独触发额度查询，直接读取缓存切换显示窗口
+    // 顶栏徽章轮播不单独触发额度查询，直接读取缓存切换显示窗口
     return mode;
   }
 
@@ -24611,7 +24611,7 @@
       card.style.bottom = `${Math.round(bottomY)}px`;
       card.style.right = 'auto';
       card.style.maxWidth = `${cardW}px`;
-      // 记录夹紧偏移供实机与单测核对中心偏差
+      // 记录夹紧偏移供核对中心偏差
       card.setAttribute?.('data-csb-clamped', Math.abs(clampedX - idealX) > 0.5 ? 'true' : 'false');
       card.setAttribute?.('data-csb-right-bound', String(Math.round(rightBound)));
       card.hidden = false;
@@ -24947,7 +24947,7 @@
 
   el('theme-toggle')?.addEventListener('click', cycleTheme);
   el('theme-toggle-tokens')?.addEventListener('click', cycleTheme);
-  // Issue #107：移除上下文、Token、速度徽章右键误切主题绑定，交回宿主原生右键行为；
+  // 上下文、Token、速度徽章保留宿主原生右键行为；
   // 切主题仅通过明确的主题按钮与设置入口执行。
 
   // =========================================================================
@@ -31640,7 +31640,7 @@
   const stripTrailingBracket = (text) => String(text || '').replace(/\s*[（(][^（()）]*[)）]\s*$/, '').trim();
 
   /**
-   * 速度对比页专用模型显示名：严格零中英文括号，档位用中点连接
+   * 速度对比页专用模型显示名：不带括号，档位用中点连接
    */
   const speedDisplayName = (group) => {
     if (!group) return '';
@@ -33013,7 +33013,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   });
 
   // -------------------------------------------------------------
-  // 模块 3.5: 系统增强、提示词档位、品牌与推荐配置控制器 (PR #3 / PR #4 融合)
+  // 模块 3.5: 系统增强、提示词档位、品牌与推荐配置控制器
   // -------------------------------------------------------------
   const btnEnhancePresetApply = el('btn-enhance-preset-apply');
   const btnEnhanceRestoreAll = el('btn-enhance-restore-all');
@@ -37093,7 +37093,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     } else {
       dirtyTokenSubviews.requests = true;
       if (Array.isArray(payload.recentRequestLogs)) {
-        // PR #90：实时请求子页未激活时不重建隐藏表格，只同步菜单里的请求计数
+        // 实时请求子页未激活时不重建隐藏表格，只同步菜单里的请求计数
         const oReqVal = el('overflow-requests-val');
         if (oReqVal) {
           try {
@@ -37506,7 +37506,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (typeof savedAuxCollapsed === 'boolean') {
           setAuxCollapsed(savedAuxCollapsed, { persist: false });
         }
-        // 只要本会话内用户已手动拖动提交过分隔线宽度，远端旧设置回包永远不再回灌覆盖当前位置，根治松手后回档
+        // 本会话内用户已手动拖动提交过分隔线宽度时，忽略晚到的远端设置回包，避免松手后回档
         const skipStaleAuxWidth = lastAuxUserCommitAtMs > 0;
         if (!skipStaleAuxWidth) {
           const hardMinTriRestore = getTriPaneHardMinWidth(auxOrder === 'browser-first' ? 1 : 0);
@@ -43077,7 +43077,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     themeWashBgCache = { key, value };
     return value;
   }
-  // 罩层挖洞：内切椭圆 + 羽化软洞遮罩（几何上不存在矩形边），并按矩形签名缓存，拖动时不再逐 pointermove 重建
+  // 罩层挖洞：内切椭圆 + 羽化软洞遮罩（无矩形边），按矩形签名缓存，拖动时跳过重复重建
   function applyThemeWashHole(wash, force = false) {
     if (!wash) return false;
     try {
@@ -43211,7 +43211,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     isThemeTransitionActive = true;
     try { document.documentElement?.setAttribute?.('data-ag-theme-transitioning', 'true'); } catch { }
     return (async () => {
-      // 关键：t=0ms 与滑块滑动并发下发换肤（不再干等 ramp 结束、不 suspend 冻住滑块）
+      // t=0ms 与滑块滑动并发下发换肤，不等待 ramp 结束也不暂停滑块动画
       const applyTask = Promise.resolve().then(() => applyMenuThemeMode(mode)).catch(() => { });
       await waitHostFlip();
       if (run !== themeWashRun) return;
@@ -44447,7 +44447,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return null;
   }
 
-  // 逐轮额度诊断环形记录（开始 / 收尾 / 快照入账），供实机核对与测试钩子读取
+  // 逐轮额度诊断环形记录（开始 / 收尾 / 快照入账），供诊断与测试钩子读取
   const rendererTaskQuotaEvents = [];
   function noteTaskQuotaEvent(kind, data = {}) {
     rendererTaskQuotaEvents.push({ kind, at: Date.now(), ...data });
@@ -45495,7 +45495,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       return buildAnchor(tbBtn, hdr, 'titlebar-fallback');
     }
 
-    // Priority 4 (Issue #172 + 分屏聚焦): 无 Open IDE / Install IDE 按钮时，锚定到目标会话顶栏右侧原生操作按钮组（如 ⋮ / ≡）紧左侧
+    // Priority 4 (分屏聚焦): 无 Open IDE / Install IDE 按钮时，锚定到目标会话顶栏右侧原生操作按钮组（如 ⋮ / ≡）紧左侧
     for (const h of convHeaders) {
       const fallbackBtn = findFallbackHeaderActionButton(h);
       if (fallbackBtn) return buildAnchor(fallbackBtn, h, 'conversation-header-toolbar-fallback', true);
@@ -45754,10 +45754,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   /**
-   * 还原 v0.9.3 原版经典顶栏五项组件：
+   * 经典顶栏五项组件：
    * #badge-quota | #badge | #badge-speed | #badge-tokens | #badge-cli
-   * 复用 v0.9.3 template.html + styles.css + 原版更新函数，仅在「经典」模式下挂载于主会话顶栏锚点，
-   * 与五槽位胶囊完全互斥隔离。
+   * 仅在「经典」模式下挂载于主会话顶栏锚点，
+   * 与五槽位胶囊互斥隔离。
    */
   function mountOrUpdateClassicTopbarStrip(sharedSnapshot) {
     if (topbarUsageStyle !== 'classic' || (displayMode === 'full' && !isModeFeatureEnabled('topbarUsage', 'full')) || state.disposed || isHostMarketplaceActive()) {
@@ -45782,7 +45782,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         ? classicTopbarHostEl.attachShadow({ mode: 'open' })
         : classicTopbarHostEl;
       const st = document.createElement('style');
-      // 迁移自 v0.9.3 src/renderer/styles.css 经典顶栏五项组件局部样式
+      // 经典顶栏五项组件局部样式
       st.textContent = `
         :host {
           display: inline-flex;
@@ -46111,7 +46111,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           color: var(--ag-toolbar-fg-hover, #ececef);
           transition: opacity 180ms ease, transform 260ms cubic-bezier(0.22, 1.25, 0.36, 1);
         }
-        /* v0.9.3 经典顶栏上下文圆环径向展开中心关闭态：原地收缩为 26px 正圆并旋现关闭叉号 */
+        /* 经典顶栏上下文圆环径向展开中心关闭态：原地收缩为 26px 正圆并旋现关闭叉号 */
         #badge.ag-unit-ring[data-radial-open="true"] {
           width: 26px !important;
           min-width: 26px !important;
@@ -46426,7 +46426,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         </button>
       `;
 
-      // 绑定 v0.9.3 原版五项交互（点击、悬停、右键、额度环悬停八项列表、上下文环顶部径向展开）
+      // 绑定经典顶栏五项交互（点击、悬停、右键、额度环悬停八项列表、上下文环顶部径向展开）
       const bQuotaEl = strip.querySelector('#badge-quota');
       const bCtxEl = strip.querySelector('#badge');
       const bSpeedEl = strip.querySelector('#badge-speed');
@@ -46622,7 +46622,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
     }
 
-    // 4. 累计 Token 同步（严格沿用 v0.9.3 #badge-tokens 同口径：ANTIGRAVITY_TOKEN_DATA.summary.grandTotalTokens）
+    // 4. 累计 Token 同步（使用 ANTIGRAVITY_TOKEN_DATA.summary.grandTotalTokens）
     const totalTok = Number(
       ANTIGRAVITY_TOKEN_DATA?.summary?.grandTotalTokens
       || ANTIGRAVITY_TOKEN_DATA?.summary?.totalTokens
@@ -46908,7 +46908,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           } else {
             cycleQuotaBadgeWindowMode?.({ skipRefresh: true });
           }
-          // Issue #164：主胶囊顶栏轮播仅切换展示窗口并读取缓存，不再单独触发额度查询
+          // 主胶囊顶栏轮播仅切换展示窗口并读取缓存，不单独触发额度查询
         } catch { }
       };
       const handleMorphQuotaPanelToggle = () => {
@@ -47188,7 +47188,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
       }
 
-      // 硬红线：完全清除旧版错误注入到辅助栏 ctx-cockpit-toolbar 的四视角文本块
+      // 清理辅助栏 ctx-cockpit-toolbar 中残留的四视角文本块
       try {
         const legacyAuxToolbar = el('ctx-cockpit-toolbar');
         if (legacyAuxToolbar) {
@@ -47547,11 +47547,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     document.head.appendChild(st);
   }
 
-  // ---------------------------------------------------------------------------
-  // 不触发位移覆盖层：四视角条与独立视图区不再插入原生会话列，
-  // 改为挂在 body 下的 fixed 覆盖根上，坐标从原生会话区/会话标题实时量测派生。
+  // 四视角条与独立视图区挂载在 body 下的 fixed 覆盖根上，
+  // 坐标从原生会话区/会话标题实时量测派生，不插入原生会话列，
   // 这样无论宿主用 flex 还是 grid 排布，输入框与底栏都不会被挤下移。
-  // ---------------------------------------------------------------------------
   function ensureSessionTabsOverlayRoot() {
     if (typeof document === 'undefined' || !document.body) return null;
     if (sessionTabsOverlayRootEl && sessionTabsOverlayRootEl.isConnected) return sessionTabsOverlayRootEl;
@@ -49099,7 +49097,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const tm = setTimeout(() => attempt(next), SWARM_MOUNT_RETRY_DELAYS_MS[next] - SWARM_MOUNT_RETRY_DELAYS_MS[idx]);
       swarmMountAttemptTimers.push(tm);
     };
-    attempt(0); // 第一次同步执行，不再延时 90ms
+    attempt(0); // 第一次同步执行，避免额外延时
   }
 
   function restoreNativeSwarmView() {
@@ -50269,7 +50267,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const calls = isMock ? [] : collectSessionCallsForSpeed();
     const raw = summarizeSessionSpeed(calls, fb);
     if (!raw) return null;
-    // Issue #114: 严格统一分子、分母、步数与偏好口径，避免拿累计流式速度配端到端总耗时
+    // 统一分子、分母、步数与偏好口径，避免拿累计流式速度配端到端总耗时
     const wantE2e = speedDisplayMode === 'e2e';
     const useStreaming = !wantE2e && raw.avgStreamTps != null && (raw.totalStreamingSec != null || raw.isFallback);
     const activeTps = useStreaming ? raw.avgStreamTps : (raw.avgOverallTps ?? raw.avgTps);
@@ -50288,7 +50286,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     };
   }
 
-  // PR #130：按「实时速度显示口径」选取会话均速与本步速率的主 / 次口径（纯流式或端到端含首字）
+  // 按「实时速度显示口径」选取会话均速与本步速率的主 / 次口径（纯流式或端到端含首字）
   function resolveSpeedMetricsForUi(evalRes, avgSp) {
     const coreFn = (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterCore?.resolveSpeedDisplayMetrics) || null;
     if (typeof coreFn === 'function') {
@@ -52932,7 +52930,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (typeof renderAgentCollabHubWidget === 'function') renderAgentCollabHubWidget(tl);
     if (typeof renderAuditWidgetsSection === 'function') renderAuditWidgetsSection(tl, breakdown, activeCall);
     lastRenderedContextSessionUiSig = computeContextSessionUiSignature();
-    // PR #92：重建期间清空容器会把外层滚动钳到 0，重建结束后恢复原位置
+    // 重建期间清空容器会把外层滚动钳到 0，重建结束后恢复原位置
     if (pContext && prevScrollTop > 0 && Math.abs((Number(pContext.scrollTop) || 0) - prevScrollTop) > 1) {
       try { pContext.scrollTop = prevScrollTop; } catch { }
     }
@@ -53079,7 +53077,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (emptyEl) emptyEl.hidden = false;
       if (pillEl) pillEl.hidden = true;
       if (svg) {
-        // 已是空图时不再清空（PR #92：避免无变化重建）
+        // 已是空图时跳过清空，避免无变化重建
         if (svg.__agTrendSig !== 'empty') {
           if (typeof svg.replaceChildren === 'function') svg.replaceChildren();
           else svg.innerHTML = '';
@@ -53127,7 +53125,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const plotH = height - padT - padB;
     svg.setAttribute?.('viewBox', `0 0 ${width} ${height}`);
 
-    // PR #92：SVG 节点（含脉冲叠加层）只由下列输入决定；签名一致且已有节点时跳过重建，保留外层 #panel 滚动位置
+    // SVG 节点（含脉冲叠加层）只由下列输入决定；签名一致且已有节点时跳过重建，保留外层 #panel 滚动位置
     let trendSvgSig = '';
     try {
       trendSvgSig = JSON.stringify([
@@ -55528,7 +55526,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   // =========================================================================
   // 模块 5: 模型额度看板—— 顶栏圆环入口、共享池归组、多状态机与定时刷新
-  // Issue #164：默认前台刷新间隔 15 分钟、后台 30 分钟
+  // 默认前台刷新间隔 15 分钟、后台 30 分钟
   // =========================================================================
   const QUOTA_REFRESH_FG_MS = 15 * 60 * 1000;
   const QUOTA_REFRESH_BG_MS = 30 * 60 * 1000;
@@ -56026,7 +56024,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (quotaFeedbackTimer) { clearTimeout(quotaFeedbackTimer); quotaFeedbackTimer = null; }
     if (quotaScanFloorTimer) { clearTimeout(quotaScanFloorTimer); quotaScanFloorTimer = null; }
     if (quotaRefreshDoneTimer) { clearTimeout(quotaRefreshDoneTimer); quotaRefreshDoneTimer = null; }
-    // PR #83：看板滚动恢复属于额度看板生命周期内任务，销毁与切页时必须一并清理
+    // 看板滚动恢复属于额度看板生命周期内任务，销毁与切页时一并清理
     try { clearQuotaScrollRestoreTimers(); } catch { }
     try { quotaBoardCtrl?.destroy?.(); } catch { }
     quotaBoardCtrl = null;
@@ -58047,7 +58045,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   // =========================================================================
-  // PR #83：额度看板双层滚动恢复（支持重绘、内容缩短夹紧与用户主动归顶，桥接 __AGQuotaScrollGuard）
+  // 额度看板双层滚动恢复（支持重绘、内容缩短夹紧与用户主动归顶，桥接 __AGQuotaScrollGuard）
   // =========================================================================
   const QUOTA_SCROLL_RESTORE_STEPS_MS = [0, 400, 1200, 2200];
   const QUOTA_SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ', 'Spacebar']);
@@ -58650,8 +58648,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
 
     if (!state.disposed && panel && !panel.hidden) {
-      // PR #83：把恢复绑定到真实 DOM 更新点（覆盖约 2.2s 的历史回填），
-      // 且不再冻结用户滚动 —— 用户一旦主动滚动立即取消待恢复任务
+      // 把恢复绑定到真实 DOM 更新点（覆盖约 2.2s 的历史回填），
+      // 用户一旦主动滚动立即取消待恢复任务
       armPanelScrollRestoreTimers(scrollPositions);
     }
 
@@ -58878,7 +58876,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (state.disposed) return;
     if (quotaResetTimer) { clearTimeout(quotaResetTimer); quotaResetTimer = null; }
     if (!autoQuotaRefreshEnabled) return;
-    // Issue #164：额度重置时间到了最多补查 1 次，且同样经过统一入口受总开关与全局限速约束
+    // 额度重置时间到了最多补查 1 次，经过统一入口受总开关与全局限速约束
     let soonestFutureMs = null;
     let soonestKey = null;
     let passedKey = null;
@@ -59138,7 +59136,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       : (host.getAttribute('data-window-active') === 'false' || (typeof document !== 'undefined' && Boolean(document.hidden)));
     const gateNowMs = Number.isFinite(Number(meta.nowMs)) ? Number(meta.nowMs) : Date.now();
 
-    // Issue #164：所有非手动额度查询统一经过统一入口 rendererAutoQuotaGate
+    // 所有非手动额度查询统一经过入口 rendererAutoQuotaGate
     // 1) 手动刷新（manual === true）永远放行，不受开关与限速影响；
     // 2) 开关关闭：所有自动查询保持 0 请求，直接使用缓存；
     // 3) 开关开启：全局限速（前台 >= 设定间隔默认 15 分钟，后台 >= 30 分钟），缓存专用来源直接读缓存。
@@ -59317,7 +59315,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               const waitMs = Math.max(1500, Math.min(35000, ((Number(sr.retryInSec) || 15) * 1000) + 500));
               autoSwitchDebounceTimer = setTimeout(() => {
                 autoSwitchDebounceTimer = null;
-                // Issue #164：自动切号防抖回调仍必须经过统一入口，不可绕过开关与限速单独查询
+                // 自动切号防抖回调仍经过统一入口，受开关与限速约束
                 if (!state.disposed && !quotaInFlightEntry && autoQuotaRefreshEnabled) {
                   void syncQuotaFromHost(false, { silent: true, source: 'autoswitch_debounce' });
                 }
@@ -61480,7 +61478,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       return { ok: false, busy: true, enabled: lastConfirmedEnabled };
     }
 
-    // Issue #164：关闭自动查询额度时禁用自动切号开关并提示「需开启自动查询额度」
+    // 关闭自动查询额度时禁用自动切号开关并提示「需开启自动查询额度」
     if (!autoQuotaRefreshEnabled && nextEnabled) {
       if (chk) {
         chk.checked = false;
@@ -63879,7 +63877,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   refreshRegionPresetSelectOptions();
   renderEnhanceSectionUI();
   initComposerAutoGuardIntegration();
-  // PR #122：热重载 / 卸载时移除全局监听与注入的 Auto 预设节点
+  // 热重载或卸载时移除全局监听与注入的 Auto 预设节点
   activeDisposers.add(() => { try { disposeComposerAutoGuardIntegration(); } catch { } });
   void refreshAutoGuardStatus();
   if (typeof initSessionCockpitGrid === 'function') initSessionCockpitGrid();

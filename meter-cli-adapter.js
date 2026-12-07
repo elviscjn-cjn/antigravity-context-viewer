@@ -104,7 +104,7 @@ function isScriptAdapted(content) {
 
 /**
  * 检测文件是否为原生二进制（Mach-O / ELF / PE 或前 4KB 含 NUL 字节），
- * 防止把原生可执行文件当作 UTF-8 脚本读改导致损坏（Issue #144）。
+ * 防止把原生可执行文件当作 UTF-8 脚本读改导致损坏。
  */
 function isLikelyBinaryFile(filePath) {
   try {
@@ -221,7 +221,7 @@ function getShortPath(targetPath) {
   if (process.platform !== 'win32' || !targetPath || !targetPath.includes(' ')) {
     return targetPath;
   }
-  // Issue #146：路径会进入 cmd.exe 命令行解析。只对真实存在的绝对路径、且不含任何 cmd 元字符时才查询 8.3 短名，
+  // 路径会进入 cmd.exe 命令行解析。只对真实存在的绝对路径、且不含任何 cmd 元字符时才查询 8.3 短名，
   // 其余情况直接返回原路径（调用方会回退到 .cmd 引导脚本），杜绝 & | < > ^ % ! " 等字符被 shell 解释执行。
   const rawPath = String(targetPath);
   if (!path.isAbsolute(rawPath) || /["&|<>^%!`\r\n]/.test(rawPath)) return targetPath;
@@ -318,7 +318,7 @@ function installCliAdapter(options = {}) {
   let backupCreated = false;
   const backupPath = options.backupPath || `${resolvedProxy}.bak`;
   if (!fs.existsSync(backupPath)) {
-    // 严格字节级拷贝，杜绝 UTF-8 文本往返破坏原生 Mach-O/ELF 二进制备份（Issue #144）
+    // 按字节拷贝备份，避免 UTF-8 文本往返破坏原生 Mach-O/ELF 二进制
     fs.copyFileSync(resolvedProxy, backupPath);
     backupCreated = true;
   }
@@ -394,7 +394,7 @@ function installCliAdapter(options = {}) {
     };
   }
 
-  // 写入后轻量自检：验证 wrapper 格式与目标有效，或执行调用方/原生 --version 自检，失败立即自动回滚（Issue #144）
+  // 写入后轻量自检：验证 wrapper 格式与目标有效，或执行调用方/原生 --version 自检，失败立即自动回滚
   let selfCheckOk = true;
   let selfCheckError = '';
   try {
@@ -447,7 +447,7 @@ function installCliAdapter(options = {}) {
     fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
     let settingsObj = {};
     if (fs.existsSync(settingsPath)) {
-      // Issue #146：用户 settings.json 解析失败时不能当作空对象覆盖写回（会丢失全部原有配置），直接跳过 statusLine 配置并上报原因
+      // 用户 settings.json 解析失败时不以空对象覆盖写回（避免丢失原有配置），跳过 statusLine 配置并上报原因
       const parsedSettings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
       if (!parsedSettings || typeof parsedSettings !== 'object' || Array.isArray(parsedSettings)) {
         throw new Error('settings.json 顶层不是 JSON 对象');

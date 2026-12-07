@@ -517,7 +517,7 @@ function resolveCliExecutable(customCliPath, options = {}) {
 
   const candidates = [];
   if (env.AG_CLI_PATH) candidates.push({ p: env.AG_CLI_PATH, src: 'env_AG_CLI_PATH' });
-  // 优先从已配置的自定义 Antigravity 安装目录探测内嵌 CLI（Issue #109 / #116 / #113 / PR #137）
+  // 优先从已配置的自定义 Antigravity 安装目录探测内嵌 CLI
   let resolvedInstallRoot = null;
   try {
     const {

@@ -162,7 +162,7 @@ const PROMPT_TIER_META = {
   }
 };
 
-// 会话与章节自动中文命名等长特征表（来自 PR #4 / agy-chinese-title-patch，100% 严格 ASCII 字节等长双向可逆）
+// 会话与章节自动中文命名等长特征表（ASCII 字节等长，可双向还原）
 const CHINESE_TITLE_RULES = [
   {
     id: 'conversation_title',
@@ -1380,7 +1380,7 @@ async function checkLanguageServerRunningAsync(options = {}) {
 }
 
 /**
- * PR #43 / Issue #42：Windows 端语言服务重启必须精确匹配目标可执行文件路径 / PID。
+ * Windows 端语言服务重启必须精确匹配目标可执行文件路径或 PID。
  * 旧实现按映像名直接 taskkill，会把用户其他安装路径（甚至其他产品）的同名进程一起杀掉。
  */
 const WINDOWS_LS_IMAGES = ['language_server.exe', 'language_server_windows_x64.exe', 'agy.exe'];
@@ -1701,7 +1701,7 @@ function saveSavedEnhancePreference(pref, options = {}) {
   }
   try {
     const cfg = loadModulesConfig(options);
-    // Issue #141 防护：配置文件损坏/瞬时读失败时不以默认值覆盖写回，避免意外清空 proxy/chinese 启用状态与 proxyUrl
+    // 配置文件损坏或瞬时读失败时不以默认值覆盖写回，避免意外清空 proxy/chinese 启用状态与 proxyUrl
     if (!cfg || cfg.__configCorrupted) {
       return false;
     }
