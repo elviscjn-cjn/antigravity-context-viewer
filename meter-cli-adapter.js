@@ -174,7 +174,7 @@ function buildAdaptedProxyScript(originalContent, companionScriptPath, binaryPat
     const targetArg = detectedTarget ? shellQuotePosix(detectedTarget) : 'agy';
     return [
       '#!/bin/sh',
-      '# Antigravity Context Meter - Enhanced POSIX Proxy Wrapper with Context Companion',
+      '# Antigravity Context Viewer - Enhanced POSIX Proxy Wrapper with Context Companion',
       ...proxyLines,
       `exec node ${shellQuotePosix(normCompanion)} --run ${targetArg} "$@"`,
       ''
@@ -202,11 +202,11 @@ function buildAdaptedProxyScript(originalContent, companionScriptPath, binaryPat
   // 统一采用纯 ASCII 注释，通过 --run 托管原生 agy 客户端，保持交互与退出码，跨周期刷新标题栏
   return [
     '@echo off',
-    ':: Antigravity Context Meter - Enhanced Proxy Wrapper with Context Companion',
+    ':: Antigravity Context Viewer - Enhanced Proxy Wrapper with Context Companion',
     'setlocal',
     ...proxyLines,
     '',
-    ':: Launch agy client wrapped by Context Meter Companion',
+    ':: Launch agy client wrapped by Context Viewer Companion',
     ':: Preserves interactive TUI, arguments, Ctrl+C handling, and exit code',
     `node "${normCompanion}" --run ${targetBin} %*`,
     'exit /b %errorlevel%',

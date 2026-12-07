@@ -38,15 +38,35 @@ const {
 
 const MAX_GUARD_LOG_BYTES = 512 * 1024;
 const WINDOWS_SILENT_LAUNCHER_NAME = 'host-guard-launcher.vbs';
-const OFFICIAL_PLUGIN_NAME = 'context-meter';
+const OFFICIAL_PLUGIN_NAME = 'context-viewer';
+const LEGACY_OFFICIAL_PLUGIN_NAME = 'context-meter';
 let _officialPluginStateCache = { path: null, sig: null, value: null };
 
 /**
- * 只读读取 Antigravity 官方 ~/.gemini/config/config.json 中 plugins["context-meter"].enabled 状态。
+ * 动态读取当前插件目录内 plugin.json 的 name 字段；
+ * 兼容通过旧版更新留在 context-meter 目录的实例，不写死插件名。
+ */
+function resolveSelfPluginName(pluginRoot = __dirname) {
+  const rootDir = path.resolve(String(pluginRoot || __dirname));
+  try {
+    const manifestPath = path.join(rootDir, 'plugin.json');
+    if (fs.existsSync(manifestPath)) {
+      const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      const manifestName = String(parsed?.name || '').trim();
+      if (manifestName) return manifestName;
+    }
+  } catch { }
+  const base = path.basename(rootDir);
+  if (base === OFFICIAL_PLUGIN_NAME || base === LEGACY_OFFICIAL_PLUGIN_NAME) return base;
+  return OFFICIAL_PLUGIN_NAME;
+}
+
+/**
+ * 只读读取 Antigravity 官方 ~/.gemini/config/config.json 中本插件的 enabled 状态。
  * 不写入该文件；字段缺省或文件不存在/解析失败时默认按 true 兼容。
  */
 function readOfficialPluginEnabledState(options = {}) {
-  const pluginName = String(options.pluginName || OFFICIAL_PLUGIN_NAME).trim() || OFFICIAL_PLUGIN_NAME;
+  const pluginName = String(options.pluginName || resolveSelfPluginName(options.pluginRoot)).trim() || OFFICIAL_PLUGIN_NAME;
   const configPath = options.configPath
     ? path.resolve(String(options.configPath))
     : (process.env.AG_OFFICIAL_CONFIG_PATH
@@ -71,14 +91,23 @@ function readOfficialPluginEnabledState(options = {}) {
     }
     const raw = fs.readFileSync(configPath, 'utf8');
     const parsed = JSON.parse(raw);
-    const entry = parsed && typeof parsed === 'object' && parsed.plugins && typeof parsed.plugins === 'object'
-      ? parsed.plugins[pluginName]
+    const pluginsMap = (parsed && typeof parsed === 'object' && parsed.plugins && typeof parsed.plugins === 'object')
+      ? parsed.plugins
       : null;
+    let effectivePluginName = pluginName;
+    let entry = pluginsMap ? pluginsMap[pluginName] : null;
+    if ((!entry || typeof entry !== 'object' || typeof entry.enabled !== 'boolean') && !options.pluginName && pluginName === OFFICIAL_PLUGIN_NAME && pluginsMap) {
+      const legacyEntry = pluginsMap[LEGACY_OFFICIAL_PLUGIN_NAME];
+      if (legacyEntry && typeof legacyEntry === 'object' && typeof legacyEntry.enabled === 'boolean') {
+        entry = legacyEntry;
+        effectivePluginName = LEGACY_OFFICIAL_PLUGIN_NAME;
+      }
+    }
     const explicit = Boolean(entry && typeof entry === 'object' && typeof entry.enabled === 'boolean');
     const enabled = explicit ? entry.enabled !== false : true;
     const result = {
       ok: true,
-      pluginName,
+      pluginName: effectivePluginName,
       enabled,
       explicit,
       exists: true,
@@ -1729,6 +1758,8 @@ async function refreshActiveTargetGuardAfterInstall(options = {}) {
 module.exports = {
   WINDOWS_SILENT_LAUNCHER_NAME,
   OFFICIAL_PLUGIN_NAME,
+  LEGACY_OFFICIAL_PLUGIN_NAME,
+  resolveSelfPluginName,
   readOfficialPluginEnabledState,
   syncGuardStateAfterInstall,
   refreshActiveTargetGuardAfterInstall,

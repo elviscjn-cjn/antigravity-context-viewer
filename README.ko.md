@@ -143,7 +143,7 @@
 
 - **2.34.0 창 로딩 앵커 (`loadHubWindowUrl`)**: 대응 완료 및 크로스 플랫폼 설치·업그레이드·복원 자동화 테스트를 통과했습니다.
 - **macOS `ElectronAsarIntegrity` 및 앱 번들 서명**: `node cli.js check`로 코드 서명과 ASAR 무결성을 사전 점검합니다. `ElectronAsarIntegrity`가 켜져 있거나 배포자 서명이 있는 `.app`에서는 `install`과 `recover`가 기본적으로 디스크 패치를 차단하고 무변경 모드 **`node cli.js watch`**를 권장합니다. `app.asar`를 수정하면 서명 검증에 실패해 클라이언트나 예약 작업의 `language_server`가 실행되지 않을 수 있습니다.
-- **CDP 무변경 런타임 중국어화 제한**: `watch` / `live --chinese` / `chinese:enable --live` 또는 무변경 모드의 Context Meter 설정 토글을 통한 중국어화는 로컬 루프백 CDP 렌더러 계층에서만 동작하며 `app.asar`와 `language_server`를 수정하지 않습니다. 기본적으로 메인 렌더러 창과 Antigravity 내장 허용 목록 `plugin://` 서브프레임에만 주입됩니다(서드파티 Marketplace UI 플러그인 및 커스텀 MCP App에는 영향을 주지 않음). **Electron 네이티브 상단 메뉴바(File/Edit/View), 시스템 트레이 메뉴, OS 네이티브 대화 상자**는 CDP로 번역할 수 없습니다. 비활성화 후에는 새로고침(`Cmd/Ctrl+R`) 또는 창 재시작으로 원본 영어 DOM을 복원하세요. 공식 서명을 건드리지 않고 완전히 중지·제거하려면 `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable`을 실행합니다.
+- **CDP 무변경 런타임 중국어화 제한**: `watch` / `live --chinese` / `chinese:enable --live` 또는 무변경 모드의 Context Viewer 설정 토글을 통한 중국어화는 로컬 루프백 CDP 렌더러 계층에서만 동작하며 `app.asar`와 `language_server`를 수정하지 않습니다. 기본적으로 메인 렌더러 창과 Antigravity 내장 허용 목록 `plugin://` 서브프레임에만 주입됩니다(서드파티 Marketplace UI 플러그인 및 커스텀 MCP App에는 영향을 주지 않음). **Electron 네이티브 상단 메뉴바(File/Edit/View), 시스템 트레이 메뉴, OS 네이티브 대화 상자**는 CDP로 번역할 수 없습니다. 비활성화 후에는 새로고침(`Cmd/Ctrl+R`) 또는 창 재시작으로 원본 영어 DOM을 복원하세요. 공식 서명을 건드리지 않고 완전히 중지·제거하려면 `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable`을 실행합니다.
 - **실기기 미검증 범위**: 이번 빌드 시점에 macOS 물리 실기기가 없어 macOS의 실제 콜드 스타트, Keychain/TCC 서명 동작 및 실기기 `watch` 상호작용은 커뮤니티 피드백을 통해 확인이 필요합니다. IDE 전용 지원도 계획 중입니다.
 
 </details>

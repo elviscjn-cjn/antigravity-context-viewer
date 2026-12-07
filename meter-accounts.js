@@ -4665,7 +4665,7 @@ function createAccountsManager(options = {}) {
               }
               if (codeParam && stParam === stateStr) {
                 res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', Connection: 'close' });
-                res.end('<html><body><h3>授权回调已接收，正在返回 Antigravity Context Meter…</h3><script>setTimeout(()=>window.close(),1500)</script></body></html>');
+                res.end('<html><body><h3>授权回调已接收，正在返回 Antigravity Context Viewer…</h3><script>setTimeout(()=>window.close(),1500)</script></body></html>');
                 if (!settled) {
                   settled = true;
                   clearTimeout(timer);

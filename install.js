@@ -1313,7 +1313,7 @@ function registerAntigravityPlugin(options = {}) {
   const homeDir = options.homeDir || os.homedir();
   const pluginDirRaw = options.pluginDir
     || process.env.AG_METER_PLUGIN_DIR
-    || path.join(homeDir, '.gemini', 'config', 'plugins', 'context-meter');
+    || path.join(homeDir, '.gemini', 'config', 'plugins', 'context-viewer');
   const pluginDir = path.resolve(String(pluginDirRaw));
 
   if (normalizeDirForCompare(sourceDir, platform) === normalizeDirForCompare(pluginDir, platform)) {

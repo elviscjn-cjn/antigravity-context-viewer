@@ -2958,7 +2958,7 @@ async function startLiveHost() {
     };
     liveSessionInfo = info;
     persistLiveStamp(info);
-    console.log('Context Meter local bridge ready on loopback port ' + info.port);
+    console.log('Context Viewer local bridge ready on loopback port ' + info.port);
   });
 
   let misses = 0;

@@ -33,7 +33,8 @@ const WINDOWS_PROXY_RUNNER_NAME = 'ag-context-meter-launch.mjs';
 const WINDOWS_SHORTCUT_RECORDS_NAME = 'shortcut-records.json';
 const LINUX_PROXY_WRAPPER_NAME = 'antigravity-context-meter-launch.sh';
 const LINUX_DESKTOP_RECORDS_NAME = 'linux-desktop-records.json';
-const MAC_NATIVE_LAUNCHER_NAME = 'Antigravity (Context Meter).app';
+const MAC_NATIVE_LAUNCHER_NAME = 'Antigravity (Context Viewer).app';
+const MAC_LEGACY_NATIVE_LAUNCHER_NAME = 'Antigravity (Context Meter).app';
 const MAC_NATIVE_BUNDLE_ID = 'com.antigravity.context-meter.native-launcher';
 
 function isTestSafetyBlocked(options = {}) {
@@ -507,7 +508,7 @@ function installNativeMacLauncherApp(options = {}) {
     '  <key>CFBundleExecutable</key><string>launch</string>',
     `  <key>CFBundleIdentifier</key><string>${MAC_NATIVE_BUNDLE_ID}</string>`,
     '  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>',
-    '  <key>CFBundleName</key><string>Antigravity (Context Meter)</string>',
+    '  <key>CFBundleName</key><string>Antigravity (Context Viewer)</string>',
     '  <key>CFBundlePackageType</key><string>APPL</string>',
     `  <key>CFBundleShortVersionString</key><string>${bundleVersion}</string>`,
     `  <key>CFBundleVersion</key><string>${bundleVersion}</string>`,
@@ -565,6 +566,14 @@ function installNativeMacLauncherApp(options = {}) {
   if (options.addToDock === true && process.platform === 'darwin') {
     try { addAppToMacDock(appPath); } catch { }
   }
+  // 识别并清理旧名启动器 Antigravity (Context Meter).app
+  const legacyAppPath = path.join(path.dirname(appPath), MAC_LEGACY_NATIVE_LAUNCHER_NAME);
+  if (legacyAppPath !== appPath && fs.existsSync(legacyAppPath)) {
+    if (process.platform === 'darwin') {
+      try { removeAppFromMacDock(legacyAppPath); } catch { }
+    }
+    try { fs.rmSync(legacyAppPath, { recursive: true, force: true }); } catch { }
+  }
 
   return { ok: true, appPath, scriptPath, configPath, execPath, launchArgs };
 }
@@ -577,6 +586,14 @@ function removeNativeMacLauncherApp(options = {}) {
       try { removeAppFromMacDock(appPath); } catch { }
     }
     fs.rmSync(appPath, { recursive: true, force: true });
+    removed = true;
+  }
+  const legacyAppPath = path.join(path.dirname(appPath), MAC_LEGACY_NATIVE_LAUNCHER_NAME);
+  if (legacyAppPath !== appPath && fs.existsSync(legacyAppPath)) {
+    if (process.platform === 'darwin') {
+      try { removeAppFromMacDock(legacyAppPath); } catch { }
+    }
+    fs.rmSync(legacyAppPath, { recursive: true, force: true });
     removed = true;
   }
   // 顺手清理旧版 watch Dock 启动器（如存在）
@@ -1368,6 +1385,7 @@ function inspectLauncherStatus(options = {}) {
 module.exports = {
   REMOTE_DEBUG_FLAG,
   MAC_NATIVE_LAUNCHER_NAME,
+  MAC_LEGACY_NATIVE_LAUNCHER_NAME,
   resolveEffectiveProxyLaunchSpec,
   ensureDebugFlagInArgs,
   stripManagedProxyArgs,

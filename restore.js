@@ -138,26 +138,39 @@ function unregisterAntigravityPlugin(options = {}) {
   const platform = options.platform || process.platform;
   const sourceDir = path.resolve(String(options.sourceDir || __dirname));
   const homeDir = options.homeDir || os.homedir();
-  const pluginDirRaw = options.pluginDir
-    || process.env.AG_METER_PLUGIN_DIR
-    || path.join(homeDir, '.gemini', 'config', 'plugins', 'context-meter');
-  const pluginDir = path.resolve(String(pluginDirRaw));
+  const explicitDir = options.pluginDir || process.env.AG_METER_PLUGIN_DIR;
+  const candidates = explicitDir
+    ? [path.resolve(String(explicitDir))]
+    : [
+      path.join(homeDir, '.gemini', 'config', 'plugins', 'context-viewer'),
+      path.join(homeDir, '.gemini', 'config', 'plugins', 'context-meter')
+    ];
 
-  if (!fs.existsSync(pluginDir)) {
-    return { unregistered: false, skipped: true, reason: 'not_found', pluginDir };
+  const removedDirs = [];
+  let lastProtected = null;
+  for (const pluginDir of candidates) {
+    if (!fs.existsSync(pluginDir)) continue;
+    if (normalizePluginDirCompare(sourceDir, platform) === normalizePluginDirCompare(pluginDir, platform)) {
+      lastProtected = { unregistered: false, protected: true, reason: 'same_dir_protected', pluginDir };
+      continue;
+    }
+    if (fs.existsSync(path.join(pluginDir, '.git')) || fs.existsSync(path.join(pluginDir, 'package.json'))) {
+      lastProtected = { unregistered: false, protected: true, reason: 'repo_protected', pluginDir };
+      continue;
+    }
+    const markerPath = path.join(pluginDir, PLUGIN_MANAGED_MARKER_FILE);
+    if (!fs.existsSync(markerPath)) {
+      lastProtected = { unregistered: false, protected: true, reason: 'unmanaged_protected', pluginDir };
+      continue;
+    }
+    fs.rmSync(pluginDir, { recursive: true, force: true });
+    removedDirs.push(pluginDir);
   }
-  if (normalizePluginDirCompare(sourceDir, platform) === normalizePluginDirCompare(pluginDir, platform)) {
-    return { unregistered: false, protected: true, reason: 'same_dir_protected', pluginDir };
+  if (removedDirs.length > 0) {
+    return { unregistered: true, removed: true, pluginDir: removedDirs[0], removedDirs };
   }
-  if (fs.existsSync(path.join(pluginDir, '.git')) || fs.existsSync(path.join(pluginDir, 'package.json'))) {
-    return { unregistered: false, protected: true, reason: 'repo_protected', pluginDir };
-  }
-  const markerPath = path.join(pluginDir, PLUGIN_MANAGED_MARKER_FILE);
-  if (!fs.existsSync(markerPath)) {
-    return { unregistered: false, protected: true, reason: 'unmanaged_protected', pluginDir };
-  }
-  fs.rmSync(pluginDir, { recursive: true, force: true });
-  return { unregistered: true, removed: true, pluginDir };
+  if (lastProtected) return lastProtected;
+  return { unregistered: false, skipped: true, reason: 'not_found', pluginDir: candidates[0] };
 }
 
 async function restore(options = {}) {

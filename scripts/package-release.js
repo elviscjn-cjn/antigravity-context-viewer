@@ -63,6 +63,7 @@ const COMMON_FILES = [
   'sidecars/panel/sidecar-ui.html',
   'sidecars/panel/sidecar-ui.js',
   'sidecars/panel/sidecar-ui.css',
+  'sidecars/panel/sidecar-i18n.json',
   'i18n/zh-CN.json',
   'i18n/i18n-runtime.js',
   'rehydrate/README.md',
@@ -276,12 +277,19 @@ function createReleaseZip(fileList, helperPath, options = {}) {
   const dosDate = ((2020 - 1980) << 9) | (1 << 5) | 1;
   const rawPrefix = typeof options.entryPrefix === 'string' ? options.entryPrefix.replace(/^\/+|\/+$/g, '') : '';
   const entryPrefix = rawPrefix ? `${rawPrefix}/` : '';
+  const fileOverrides = options.fileOverrides && typeof options.fileOverrides === 'object' ? options.fileOverrides : null;
 
   for (const relative of fileList) {
-    const file = relative === 'scripts/cli-window-helper.exe' && helperPath
-      ? path.resolve(helperPath) : path.join(ROOT_DIR, relative);
-    if (!fs.existsSync(file)) throw new Error(`缺少必需的发布文件: ${relative}`);
-    let raw = fs.readFileSync(file);
+    let raw;
+    if (fileOverrides && Object.prototype.hasOwnProperty.call(fileOverrides, relative)) {
+      const ov = fileOverrides[relative];
+      raw = Buffer.isBuffer(ov) ? ov : Buffer.from(String(ov), 'utf8');
+    } else {
+      const file = relative === 'scripts/cli-window-helper.exe' && helperPath
+        ? path.resolve(helperPath) : path.join(ROOT_DIR, relative);
+      if (!fs.existsSync(file)) throw new Error(`缺少必需的发布文件: ${relative}`);
+      raw = fs.readFileSync(file);
+    }
     const isBinaryAsset = /\.(?:exe|png|jpe?g|webp|ico|gif|pdf|zip|woff2?|ttf|otf|wasm)$/i.test(relative);
     if (!isBinaryAsset) {
       const lf = raw.toString('utf8').replace(/\r\n/g, '\n');
@@ -340,6 +348,25 @@ function packagePlatform(plat, version, options = {}) {
   return { name: zipFilename, path: zipPath, sha256: sha, size: sz };
 }
 
+function packagePluginBundle(version, options = {}) {
+  const targetDistDir = options.distDir ? path.resolve(options.distDir) : DIST_DIR;
+  const zipFilename = `antigravity-context-viewer_${version}_plugin.zip`;
+  const zipPath = path.join(targetDistDir, zipFilename);
+  const { NATIVE_PLUGIN_FILES } = require('../native-plugin-installer');
+  const nativeFileSet = new Set([...NATIVE_PLUGIN_FILES]);
+  if (options.helperPath) {
+    nativeFileSet.add('scripts/cli-window-helper.exe');
+  }
+  const sortedFiles = Array.from(nativeFileSet).sort();
+  fs.mkdirSync(targetDistDir, { recursive: true });
+  const archive = createReleaseZip(sortedFiles, options.helperPath, { entryPrefix: 'context-viewer' });
+  fs.writeFileSync(zipPath, archive);
+  const sz = archive.length;
+  const sha = crypto.createHash('sha256').update(archive).digest('hex');
+  console.log(`Packaged ${zipFilename} (${sz} bytes) - SHA-256: ${sha.slice(0, 16)}...`);
+  return { name: zipFilename, path: zipPath, sha256: sha, size: sz, edition: 'plugin' };
+}
+
 function packageNativePluginBundle(version, options = {}) {
   const targetDistDir = options.distDir ? path.resolve(options.distDir) : DIST_DIR;
   const zipFilename = `antigravity-context-viewer_${version}_native-plugin.zip`;
@@ -350,8 +377,14 @@ function packageNativePluginBundle(version, options = {}) {
     nativeFileSet.add('scripts/cli-window-helper.exe');
   }
   const sortedFiles = Array.from(nativeFileSet).sort();
+  // 旧版（1.0.13）自动更新兼容包：顶层文件夹和 plugin.json 的 name 保持 context-meter，其余内容与新版插件包一致
+  const pluginManifest = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'plugin.json'), 'utf8'));
+  const legacyManifestJson = JSON.stringify({ ...pluginManifest, name: 'context-meter' }, null, 2) + '\n';
   fs.mkdirSync(targetDistDir, { recursive: true });
-  const archive = createReleaseZip(sortedFiles, options.helperPath, { entryPrefix: 'context-meter' });
+  const archive = createReleaseZip(sortedFiles, options.helperPath, {
+    entryPrefix: 'context-meter',
+    fileOverrides: { 'plugin.json': legacyManifestJson }
+  });
   fs.writeFileSync(zipPath, archive);
   const sz = archive.length;
   const sha = crypto.createHash('sha256').update(archive).digest('hex');
@@ -403,7 +436,11 @@ function main(options = {}) {
       results.push(r);
     }
 
-    // 第二版：跨平台插件包（解压至 ~/.gemini/config/plugins/ 目录）
+    // 新版跨平台插件包（顶层 context-viewer/，供手动下载与 1.0.14+ 更新）
+    const pluginRes = packagePluginBundle(version, { distDir: targetDistDir, helperPath: helperInfo.helperPath });
+    results.push(pluginRes);
+
+    // 旧版（1.0.13）自动更新兼容插件包（顶层 context-meter/）
     const nativeRes = packageNativePluginBundle(version, { distDir: targetDistDir, helperPath: helperInfo.helperPath });
     results.push(nativeRes);
 
@@ -438,5 +475,5 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { main, packagePlatform, packageNativePluginBundle, createReleaseZip, ensureWindowsHelper, supportsCscDeterministicFlag };
+module.exports = { main, packagePlatform, packagePluginBundle, packageNativePluginBundle, createReleaseZip, ensureWindowsHelper, supportsCscDeterministicFlag };
 

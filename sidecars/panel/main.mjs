@@ -240,10 +240,12 @@ export async function bootNativeSidecarRuntime(options = {}) {
     runtimeState.mountMode = norm;
     try { savePluginSettings({ nativeMountMode: norm }); } catch { }
     const launcherRes = await syncLauncherConfig({ cdpEnabled: norm === 'dual' });
-    if (norm === 'sidecar-only') {
-      await disposeInjectedMainWindows();
-    } else {
-      void runDualModePollCycle();
+    if (!isTestMode) {
+      if (norm === 'sidecar-only') {
+        await disposeInjectedMainWindows();
+      } else {
+        void runDualModePollCycle();
+      }
     }
     return {
       ok: true,
@@ -727,7 +729,7 @@ if (isDirectExecution) {
   bootNativeSidecarRuntime().then((rt) => {
     runtime = rt;
   }).catch((err) => {
-    console.error('Context Meter Sidecar 启动失败:', err?.message || err);
+    console.error('Context Viewer Sidecar 启动失败:', err?.message || err);
     process.exitCode = 1;
   });
 }

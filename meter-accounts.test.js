@@ -519,11 +519,11 @@ test('UI 整合验证: 英文面板标题 ACM (+ Antigravity Context Meter toolt
 
   const api = sandbox.__AGContextMeter;
   try {
-    // 1. 英文面板标题使用 ACM 且悬停完整名称为 Antigravity Context Meter
+    // 1. 英文面板标题使用 ACM 且悬停完整名称为 Antigravity Context Viewer
     await api.setPanelLanguage('en', { persist: false });
     const titleNode = elements.get('panel-ctx-title-node');
     assert.equal(titleNode.textContent, 'ACM');
-    assert.equal(titleNode.getAttribute('title'), 'Antigravity Context Meter');
+    assert.equal(titleNode.getAttribute('title'), 'Antigravity Context Viewer');
 
     await api.setPanelLanguage('zh-CN', { persist: false });
     assert.equal(titleNode.textContent, '💬 当前会话上下文');

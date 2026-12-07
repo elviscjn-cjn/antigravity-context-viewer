@@ -1016,7 +1016,7 @@ test('10. 官方分段精准拆出 MCP 工具/指令/记忆文件/延迟加载�
   });
   assert.equal(pBridge.syncNow(), true);
   const cmItem = menu.querySelector('[data-testid="ag-plugins-submenu-context-meter"]');
-  assert.ok(cmItem && cmItem.textContent.includes('Context Meter 完整面板'));
+  assert.ok(cmItem && cmItem.textContent.includes('Context Viewer 完整面板'));
   cmItem.click();
   assert.equal(toggled, 1);
   pBridge.dispose();

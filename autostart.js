@@ -19,7 +19,8 @@ const { isIsolatedTestPath } = require('./asar-engine');
 const LABEL = 'com.elviscjn.antigravity-context-meter';
 const WINDOWS_RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 const WINDOWS_VALUE_NAME = 'AntigravityContextMeter';
-const DEFAULT_MAC_LAUNCHER_NAME = 'Antigravity (Context Meter)';
+const DEFAULT_MAC_LAUNCHER_NAME = 'Antigravity (Context Viewer)';
+const LEGACY_MAC_LAUNCHER_NAME = 'Antigravity (Context Meter)';
 const MAC_LAUNCHER_BUNDLE_ID = 'com.elviscjn.antigravity-context-meter.launcher';
 const MAC_LAUNCHER_EXECUTABLE = 'launch-antigravity-meter';
 
@@ -521,7 +522,7 @@ function buildMacLauncherScript(options = {}) {
   const quotedRunArgs = runArgs.map(shellQuotePosix).join(' ');
 
   return `#!/bin/sh
-# Antigravity Context Meter macOS Dock Launcher (Zero-Patch CDP + Watch)
+# Antigravity Context Viewer macOS Dock Launcher (Zero-Patch CDP + Watch)
 set -u
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$HOME/.local/node/bin:/usr/bin:/bin:/usr/sbin:/sbin:\${PATH:-}"
@@ -542,13 +543,13 @@ fi
 
 if [ ! -x "$NODE_BIN" ]; then
   printf '[%s] ERROR: Node.js not found\\n' "$(date '+%Y-%m-%d %H:%M:%S')" >> "$LOG_FILE"
-  /usr/bin/osascript -e 'display alert "Antigravity Context Meter" message "未找到 Node.js (>= 22.4)，请先安装 Node.js 后重试。" as critical' >/dev/null 2>&1 || true
+  /usr/bin/osascript -e 'display alert "Antigravity Context Viewer" message "未找到 Node.js (>= 22.4)，请先安装 Node.js 后重试。" as critical' >/dev/null 2>&1 || true
   exit 1
 fi
 
 if [ ! -f "$CLI_PATH" ]; then
   printf '[%s] ERROR: cli.js not found at %s\\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$CLI_PATH" >> "$LOG_FILE"
-  /usr/bin/osascript -e 'display alert "Antigravity Context Meter" message "未找到插件入口 cli.js，请重新运行 node cli.js launcher:install 生成启动器。" as critical' >/dev/null 2>&1 || true
+  /usr/bin/osascript -e 'display alert "Antigravity Context Viewer" message "未找到插件入口 cli.js，请重新运行 node cli.js launcher:install 生成启动器。" as critical' >/dev/null 2>&1 || true
   exit 1
 fi
 
@@ -736,6 +737,14 @@ function installMacDockLauncher(options = {}) {
   if (options.addToDock === true) {
     dockResult = addAppToMacDock(target.appPath, options);
   }
+  // 若同目录存在旧版名称启动器，安装新版后自动清理旧名 .app 及 Dock 图标
+  if (!options.appName && !options.name) {
+    const legacyAppPath = path.join(path.dirname(target.appPath), `${LEGACY_MAC_LAUNCHER_NAME}.app`);
+    if (legacyAppPath !== target.appPath && fs.existsSync(legacyAppPath)) {
+      try { removeAppFromMacDock(legacyAppPath, options); } catch { }
+      try { fs.rmSync(legacyAppPath, { recursive: true, force: true }); } catch { }
+    }
+  }
 
   return {
     ok: true,
@@ -773,11 +782,26 @@ function removeMacDockLauncher(options = {}) {
   if (existed) {
     fs.rmSync(target.appPath, { recursive: true, force: true });
   }
+  let legacyRemoved = false;
+  if (!options.appName && !options.name) {
+    const legacyAppPath = path.join(path.dirname(target.appPath), `${LEGACY_MAC_LAUNCHER_NAME}.app`);
+    if (legacyAppPath !== target.appPath && fs.existsSync(legacyAppPath)) {
+      if (options.removeFromDock !== false) {
+        try {
+          const legacyDockRes = removeAppFromMacDock(legacyAppPath, options);
+          if (legacyDockRes.removed) dockRemoved = true;
+        } catch { }
+      }
+      fs.rmSync(legacyAppPath, { recursive: true, force: true });
+      legacyRemoved = true;
+    }
+  }
   return {
     ok: true,
     supported: true,
-    existed,
-    removed: existed,
+    existed: existed || legacyRemoved,
+    removed: existed || legacyRemoved,
+    legacyRemoved,
     dockRemoved,
     appPath: target.appPath
   };

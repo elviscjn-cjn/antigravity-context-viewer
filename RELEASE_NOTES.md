@@ -7,8 +7,13 @@
 
 ### 本次提供两个发行版本
 
-- **插件版** `antigravity-context-viewer_1.0.14_native-plugin.zip`. 跨平台通用，解压至 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可，客户端升级后无需重新安装. 支持仅使用右侧辅助栏与 Plugins 面板，也可按需开启主窗口界面挂载.
+- **插件版** `antigravity-context-viewer_1.0.14_plugin.zip`. 跨平台通用，解压后目录名为 `context-viewer`，放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可，客户端升级后无需重新安装. 支持仅使用右侧辅助栏与 Plugins 面板，也可按需开启主窗口界面挂载.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.0.14_native-plugin.zip`. 仅供 v1.0.13 及更早插件版在应用内自动更新使用，手动下载插件版请优先选择上方的 `_plugin.zip`.
 - **标准版** `antigravity-context-viewer_1.0.14_<os>_<arch>.zip`. 保持原有安装与使用方式，适合继续沿用旧版工作流的用户.
+
+### 改名与迁移说明
+
+- **插件目录与产品名称统一为 Context Viewer**. 界面、命令行与文档中不再使用旧名 Context Meter，插件安装文件夹由 `context-meter` 改名为 `context-viewer`（界面显示名仍为 `AGY-Context`）. 运行安装命令或应用内更新时会自动将受管的旧目录安全备份并迁移至 `context-viewer`，原有设置、账号与历史用量数据完整保留.
 
 ### 新功能与改进
 
@@ -32,8 +37,13 @@
 
 ### Two Editions Included
 
-- **Plugin Edition** `antigravity-context-viewer_1.0.14_native-plugin.zip`. Cross-platform bundle that extracts into `~/.gemini/config/plugins/` and activates from Antigravity Customizations / Plugins, surviving client updates. Works in sidebar-only mode or with full main-window UI enabled.
+- **Plugin Edition** `antigravity-context-viewer_1.0.14_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins, surviving client updates. Works in sidebar-only mode or with full main-window UI enabled.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.0.14_native-plugin.zip`. Reserved solely for in-app auto-updates from v1.0.13; for manual downloads, choose `_plugin.zip` above.
 - **Standard Edition** `antigravity-context-viewer_1.0.14_<os>_<arch>.zip`. Preserves the existing installation flow and behavior for users who prefer the classic setup.
+
+### Rename & Migration Notes
+
+- **Unified Product & Plugin Folder Name (`context-viewer`)**. User-facing UI, CLI messages, and documentation now consistently use Context Viewer instead of Context Meter, and the plugin directory is renamed from `context-meter` to `context-viewer` (displayName remains `AGY-Context`). Running `install-plugin` or an in-app update safely migrates managed `context-meter` folders to `context-viewer` while keeping all existing settings, accounts, and usage history intact.
 
 ### New Features & Improvements
 

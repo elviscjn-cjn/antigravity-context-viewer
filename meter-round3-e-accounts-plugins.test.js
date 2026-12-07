@@ -311,7 +311,7 @@ test('第 12 项: plugin.json 规范、logo.png 哈希、隔离注册/卸载三�
   const pluginJson = JSON.parse(fs.readFileSync(path.join(__dirname, 'plugin.json'), 'utf8'));
   const allowedKeys = ['name', 'displayName', 'version', 'description', 'logo', 'homepage', 'repository'];
   assert.deepEqual(Object.keys(pluginJson).sort(), [...allowedKeys].sort());
-  assert.equal(pluginJson.name, 'context-meter');
+  assert.equal(pluginJson.name, 'context-viewer');
   assert.equal(pluginJson.displayName, 'AGY-Context');
   assert.equal(pluginJson.version, pkg.version);
   assert.equal(pluginJson.logo, 'assets/logo.png');

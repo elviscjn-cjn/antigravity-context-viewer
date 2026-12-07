@@ -143,7 +143,7 @@
 
 - **2.34.0 ウィンドウ読み込みアンカー (`loadHubWindowUrl`)**：対応済みで、クロスプラットフォームの導入・更新・復元自動テストを通過しています。
 - **macOS `ElectronAsarIntegrity` とアプリバンドル署名**：`node cli.js check` でコード署名と ASAR 整合性を事前チェックします。`ElectronAsarIntegrity` が有効、または配布元署名付きの `.app` では、`install` と `recover` が既定でディスク改変をブロックし、非改変モード **`node cli.js watch`** を推奨します。`app.asar` を書き換えると署名検証が失敗し、クライアントや定期タスクの `language_server` が起動できなくなる場合があります。
-- **CDP 非改変ランタイム中国語化の制限**：`watch` / `live --chinese` / `chinese:enable --live` または非改変モードの Context Meter 設定トグルによる中国語化は、ローカルループバックの CDP レンダラー層のみで動作し、`app.asar` や `language_server` を変更しません。既定ではメインレンダラーウィンドウと Antigravity 内蔵ホワイトリストの `plugin://` サブフレームのみに注入されます（サードパーティ Marketplace UI プラグインや独自 MCP App には影響しません）。**Electron ネイティブメニューバー（File/Edit/View）、システムトレイメニュー、OS ネイティブダイアログ** は CDP 経由では翻訳できません。無効化後は再読み込み（`Cmd/Ctrl+R`）またはウィンドウ再起動で英語オリジナル DOM に戻ります。公式署名を保ったまま完全に停止・アンインストールするには `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable` を実行してください。
+- **CDP 非改変ランタイム中国語化の制限**：`watch` / `live --chinese` / `chinese:enable --live` または非改変モードの Context Viewer 設定トグルによる中国語化は、ローカルループバックの CDP レンダラー層のみで動作し、`app.asar` や `language_server` を変更しません。既定ではメインレンダラーウィンドウと Antigravity 内蔵ホワイトリストの `plugin://` サブフレームのみに注入されます（サードパーティ Marketplace UI プラグインや独自 MCP App には影響しません）。**Electron ネイティブメニューバー（File/Edit/View）、システムトレイメニュー、OS ネイティブダイアログ** は CDP 経由では翻訳できません。無効化後は再読み込み（`Cmd/Ctrl+R`）またはウィンドウ再起動で英語オリジナル DOM に戻ります。公式署名を保ったまま完全に停止・アンインストールするには `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable` を実行してください。
 - **実機未検証の範囲**：本ビルド作成時に macOS 物理実機がなかったため、macOS でのコールドスタート、Keychain/TCC 署名の挙動、実機での `watch` 動作はコミュニティからのフィードバック待ちです。IDE 専用サポートも計画中です。
 
 </details>

@@ -178,9 +178,11 @@ function stripInlineJsComment(line) {
 
 function scanTextContent(relPath, content, whitelist) {
   const normRelRaw = relPath.replace(/\\/g, '/');
-  const normRel = normRelRaw.startsWith('context-meter/')
-    ? normRelRaw.slice('context-meter/'.length)
-    : normRelRaw;
+  const normRel = normRelRaw.startsWith('context-viewer/')
+    ? normRelRaw.slice('context-viewer/'.length)
+    : (normRelRaw.startsWith('context-meter/')
+      ? normRelRaw.slice('context-meter/'.length)
+      : normRelRaw);
   if (whitelist.fileSet.has(normRel) || whitelist.fileSet.has(normRelRaw)) {
     return { blocking: [], advisory: {} };
   }

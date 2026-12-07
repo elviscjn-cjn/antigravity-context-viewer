@@ -1,5 +1,5 @@
 {
-  "name": "context-meter",
+  "name": "context-viewer",
   "displayName": "AGY-Context",
   "version": "1.0.14",
   "description": "Real-time context window usage, quota forecast, and multi-account switcher for Antigravity.",

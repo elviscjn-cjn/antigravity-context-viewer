@@ -143,7 +143,7 @@
 
 - **2.34.0 視窗載入錨點 (`loadHubWindowUrl`)**：已完成適配，並通過跨平台安裝／升級／還原自動化測試。
 - **macOS `ElectronAsarIntegrity` 與 `.app` 套件簽章**：`node cli.js check` 會預先檢查簽章與 ASAR 完整性。對啟用 `ElectronAsarIntegrity` 或帶有發行方簽章的 `.app`，`install` 與 `recover` 預設攔截改碟寫入並建議改用免改碟模式 **`node cli.js watch`**。改寫 `app.asar` 會破壞簽章驗證，可能導致用戶端或排程任務的 `language_server` 無法啟動。
-- **CDP 免改碟即時中文化限制**：透過 `watch` / `live --chinese` / `chinese:enable --live` 或免改碟模式下 Context Meter 設定開關注入的中文化，完全運行於本機回環 CDP 渲染層，不修改 `app.asar` 與 `language_server`。預設僅套用於主渲染視窗與 Antigravity 內建白名單 `plugin://` 子框架（不影響第三方 Marketplace UI 外掛與自訂 MCP App）；**Electron 原生頂欄選單（File/Edit/View）、系統匣選單與作業系統原生彈窗** 無法透過 CDP 中文化；關閉後需重新整理（`Cmd/Ctrl+R`）或重啟視窗以恢復英文原版 DOM；執行 `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable` 即可完整移除，官方簽章始終保持原樣。
+- **CDP 免改碟即時中文化限制**：透過 `watch` / `live --chinese` / `chinese:enable --live` 或免改碟模式下 Context Viewer 設定開關注入的中文化，完全運行於本機回環 CDP 渲染層，不修改 `app.asar` 與 `language_server`。預設僅套用於主渲染視窗與 Antigravity 內建白名單 `plugin://` 子框架（不影響第三方 Marketplace UI 外掛與自訂 MCP App）；**Electron 原生頂欄選單（File/Edit/View）、系統匣選單與作業系統原生彈窗** 無法透過 CDP 中文化；關閉後需重新整理（`Cmd/Ctrl+R`）或重啟視窗以恢復英文原版 DOM；執行 `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable` 即可完整移除，官方簽章始終保持原樣。
 - **實機未涵蓋範圍**：本版本建置期間無 macOS 實體機，macOS 真實冷啟動、Keychain/TCC 簽章表現與實機 `watch` 互動仍待社群回饋驗證。IDE 專屬支援正在規劃開發中。
 
 </details>

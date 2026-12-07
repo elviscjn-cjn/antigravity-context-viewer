@@ -16264,10 +16264,12 @@ async function applyUpdateAsync(options = {}) {
     let { packageAsset, checksumAsset, targetOs, targetArch } = findReleaseAsset(targetRelease.assets, effectivePlatform, effectiveArch);
     let isNativePluginPackage = false;
     if (preferNativePluginAsset && Array.isArray(targetRelease.assets)) {
+      const pluginAssetName = `antigravity-context-viewer_${targetRelease.version}_plugin.zip`;
       const nativeAssetName = `antigravity-context-viewer_${targetRelease.version}_native-plugin.zip`;
-      const nativeAsset = targetRelease.assets.find(a => a && a.name === nativeAssetName);
-      if (nativeAsset) {
-        packageAsset = nativeAsset;
+      const preferredAsset = targetRelease.assets.find(a => a && a.name === pluginAssetName)
+        || targetRelease.assets.find(a => a && a.name === nativeAssetName);
+      if (preferredAsset) {
+        packageAsset = preferredAsset;
         isNativePluginPackage = true;
       }
     }
@@ -16285,8 +16287,9 @@ async function applyUpdateAsync(options = {}) {
     }
     const standardPackageName = `antigravity-context-viewer_${targetRelease.version}_${targetOs}_${targetArch}.zip`;
     const legacyPackageName = `antigravity-context-viewer_v${targetRelease.version}_${targetOs}_${targetArch}.zip`;
+    const pluginPackageName = `antigravity-context-viewer_${targetRelease.version}_plugin.zip`;
     const nativePluginPackageName = `antigravity-context-viewer_${targetRelease.version}_native-plugin.zip`;
-    const validPackageNames = [standardPackageName, legacyPackageName, nativePluginPackageName];
+    const validPackageNames = [standardPackageName, legacyPackageName, pluginPackageName, nativePluginPackageName];
     if (!validPackageNames.includes(packageAsset.name)) {
       return { ok: false, error: `安装包文件名 (${packageAsset.name}) 不符合官方命名规范 (${standardPackageName})，拒绝安装`, htmlUrl: targetRelease.htmlUrl };
     }
@@ -16384,10 +16387,13 @@ async function applyUpdateAsync(options = {}) {
       };
     }
 
-    const nestedPluginRoot = path.join(extractDir, 'context-meter');
-    const resolvedExtractRoot = (isNativePluginPackage && fs.existsSync(path.join(nestedPluginRoot, 'cli.js')))
-      ? nestedPluginRoot
-      : extractDir;
+    const nestedViewerRoot = path.join(extractDir, 'context-viewer');
+    const nestedLegacyRoot = path.join(extractDir, 'context-meter');
+    const resolvedExtractRoot = (isNativePluginPackage && fs.existsSync(path.join(nestedViewerRoot, 'cli.js')))
+      ? nestedViewerRoot
+      : ((isNativePluginPackage && fs.existsSync(path.join(nestedLegacyRoot, 'cli.js')))
+        ? nestedLegacyRoot
+        : extractDir);
     const cliPath = path.join(resolvedExtractRoot, 'cli.js');
     if (!fs.existsSync(cliPath)) {
       return { ok: false, error: '解压包中缺少 cli.js 安装入口', htmlUrl: targetRelease.htmlUrl };

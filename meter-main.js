@@ -1682,7 +1682,9 @@ function registerMeterIpcHandlers(ipcMain) {
         configPath: typeof opts?.configPath === 'string' ? opts.configPath : undefined
       });
     } catch (e) {
-      return { ok: true, pluginName: 'context-meter', enabled: true, explicit: false, error: e?.message || String(e) };
+      let fallbackName = 'context-viewer';
+      try { fallbackName = require('./host-guard').resolveSelfPluginName(); } catch { }
+      return { ok: true, pluginName: fallbackName, enabled: true, explicit: false, error: e?.message || String(e) };
     }
   });
 

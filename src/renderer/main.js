@@ -27557,7 +27557,6 @@
           } else {
             warnings.push(t('ctxDiag.warnPolicyUnknown'));
           }
-          }
         } else if (w.code === 'exceeds_service_limit') {
           warnings.push(t('models.validation.aboveService', { val: formatKShort(w.serviceLimit) }));
         } else if (w.code === 'below_recommended_floor') {
@@ -42847,7 +42846,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               const href = URL.createObjectURL(blob);
               const a = document.createElement('a');
               a.href = href;
-              a.download = `context-meter-diagnostics-${Date.now()}.json`;
+              a.download = `context-viewer-diagnostics-${Date.now()}.json`;
               document.body?.appendChild?.(a);
               a.click?.();
               a.remove?.();
@@ -63946,7 +63945,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         if (tRes && typeof tRes === 'object') return tRes;
       }
     } catch { }
-    return { ok: true, pluginName: 'context-meter', enabled: true, explicit: false };
+    return { ok: true, pluginName: 'context-viewer', enabled: true, explicit: false };
   }
 
   if (typeof globalThis.AGPluginToggleGate?.createPluginToggleGate === 'function') {

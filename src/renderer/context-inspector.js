@@ -1517,7 +1517,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     verK.className = 'om-ctx-subtle';
     verK.textContent = copy.pluginVersion;
     const verV = doc.createElement('strong');
-    verV.textContent = `Antigravity Context Meter ${snap.version}`;
+    verV.textContent = `Antigravity Context Viewer ${snap.version}`;
     verRow.appendChild(verK);
     verRow.appendChild(verV);
     infoCard.appendChild(verRow);

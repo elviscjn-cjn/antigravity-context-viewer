@@ -3880,7 +3880,7 @@ const CLI_POS_ARG_COMMANDS = new Set(['proxy:set', 'proxy:test', 'proxy:launch',
 function printUsage() {
   console.log(`用法:
   node cli.js install-plugin [--sidecar-only] [--restore-asar] [--no-launcher] [--plugin-dir <dir>]
-                                            安装插件到 ~/.gemini/config/plugins/context-meter
+                                            安装插件到 ~/.gemini/config/plugins/context-viewer
   node cli.js migrate-to-plugin [--plugin-dir <dir>]
                                             安装插件并还原旧版 app.asar 补丁
   node cli.js uninstall-plugin [--keep-launcher] [--plugin-dir <dir>]
@@ -4716,7 +4716,7 @@ async function main() {
     } catch {}
 
     console.log('Antigravity 统一模块状态总览:');
-    console.log('1. 上下文与 Token 监控 (ContextMeter):');
+    console.log('1. 上下文与 Token 监控 (Context Viewer):');
     console.log(`   - 配置状态: ${cfg.modules.meter.enabled ? '已启用' : '已禁用'}`);
     console.log(`   - 磁盘注入: ${asarUtils.includes('installContextMeter') ? '已注入' : '未注入'}`);
 

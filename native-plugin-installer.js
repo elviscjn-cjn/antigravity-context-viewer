@@ -18,8 +18,10 @@ const { disableAutostart, getAutostartStatus } = require('./autostart');
 const { restore, tryHotDispose } = require('./restore');
 const { configureDesktopLaunchEntries, resolveEffectiveProxyLaunchSpec } = require('./launcher-config');
 
-const PLUGIN_FOLDER_NAME = 'context-meter';
+const PLUGIN_FOLDER_NAME = 'context-viewer';
+const LEGACY_PLUGIN_FOLDER_NAME = 'context-meter';
 const NATIVE_PLUGIN_MARKER_FILE = '.context-meter-native-plugin.json';
+const LEGACY_MANAGED_MARKER_FILE = '.managed-by-context-meter';
 
 /**
  * 插件包包含的相对文件清单（跨平台通用）
@@ -39,6 +41,7 @@ const NATIVE_PLUGIN_FILES = [
   'sidecars/panel/sidecar-ui.html',
   'sidecars/panel/sidecar-ui.js',
   'sidecars/panel/sidecar-ui.css',
+  'sidecars/panel/sidecar-i18n.json',
   'cli.js',
   'install.js',
   'restore.js',
@@ -105,6 +108,142 @@ function resolveNativePluginDir(options = {}) {
   return path.join(homeDir, '.gemini', 'config', 'plugins', PLUGIN_FOLDER_NAME);
 }
 
+function resolveLegacyPluginDir(pluginDir, options = {}) {
+  if (options.legacyPluginDir) return path.resolve(String(options.legacyPluginDir));
+  const resolved = path.resolve(String(pluginDir || resolveNativePluginDir(options)));
+  if (path.basename(resolved).toLowerCase() === LEGACY_PLUGIN_FOLDER_NAME) return null;
+  return path.join(path.dirname(resolved), LEGACY_PLUGIN_FOLDER_NAME);
+}
+
+function hasManagedPluginMarker(dirPath) {
+  return fs.existsSync(path.join(dirPath, NATIVE_PLUGIN_MARKER_FILE))
+    || fs.existsSync(path.join(dirPath, LEGACY_MANAGED_MARKER_FILE));
+}
+
+function verifyInstalledPluginIntegrity(pluginDir) {
+  const required = [
+    'plugin.json',
+    'cli.js',
+    'meter-renderer.js',
+    path.join('sidecars', 'panel', 'sidecar.json'),
+    path.join('sidecars', 'panel', 'main.mjs'),
+    NATIVE_PLUGIN_MARKER_FILE
+  ];
+  for (const rel of required) {
+    const full = path.join(pluginDir, rel);
+    if (!fs.existsSync(full) || fs.statSync(full).size <= 0) {
+      throw new Error(`新插件目录校验失败，缺少关键文件: ${rel}`);
+    }
+  }
+  const manifest = JSON.parse(fs.readFileSync(path.join(pluginDir, 'plugin.json'), 'utf8'));
+  if (!manifest || !String(manifest.name || '').trim()) {
+    throw new Error('新插件目录校验失败，plugin.json 缺少有效的 name 字段');
+  }
+  return true;
+}
+
+function moveDirectoryOutOfPlugins(srcDir, destDir, fsOps = {}) {
+  const renameSync = typeof fsOps.renameSync === 'function' ? fsOps.renameSync : fs.renameSync;
+  const cpSync = typeof fsOps.cpSync === 'function' ? fsOps.cpSync : fs.cpSync;
+  const rmSync = typeof fsOps.rmSync === 'function' ? fsOps.rmSync : fs.rmSync;
+  fs.mkdirSync(path.dirname(destDir), { recursive: true });
+  try {
+    renameSync(srcDir, destDir);
+    return { method: 'rename' };
+  } catch (err) {
+    if (err && err.code === 'EXDEV') {
+      cpSync(srcDir, destDir, { recursive: true, force: true });
+      if (!fs.existsSync(path.join(destDir, 'plugin.json'))) {
+        throw new Error('跨卷备份旧插件目录校验失败');
+      }
+      rmSync(srcDir, { recursive: true, force: true });
+      return { method: 'copy_remove' };
+    }
+    throw err;
+  }
+}
+
+function migrateOfficialConfigPluginEntry(configPath, backupDir) {
+  if (!configPath || !fs.existsSync(configPath)) {
+    return { migrated: false, reason: 'config_not_found', originalRaw: null };
+  }
+  const originalRaw = fs.readFileSync(configPath, 'utf8');
+  let parsed;
+  try {
+    parsed = JSON.parse(originalRaw);
+  } catch (err) {
+    throw new Error(`无法解析宿主配置文件 ${configPath}: ${err.message}`);
+  }
+  if (!parsed || typeof parsed !== 'object' || !parsed.plugins || typeof parsed.plugins !== 'object') {
+    return { migrated: false, reason: 'no_plugins_section', originalRaw };
+  }
+  if (!Object.prototype.hasOwnProperty.call(parsed.plugins, LEGACY_PLUGIN_FOLDER_NAME)) {
+    return { migrated: false, reason: 'legacy_entry_absent', originalRaw };
+  }
+  // 备份原始 config.json，仅迁移本插件的启用项（绝不复制或伪造 sidecars 与 projects 记录）
+  if (backupDir) {
+    fs.mkdirSync(backupDir, { recursive: true });
+    fs.writeFileSync(path.join(backupDir, 'config.json.bak'), originalRaw, 'utf8');
+  }
+  const legacyEntry = parsed.plugins[LEGACY_PLUGIN_FOLDER_NAME];
+  const existingNewEntry = parsed.plugins[PLUGIN_FOLDER_NAME];
+  const nextEntry = (existingNewEntry && typeof existingNewEntry === 'object') ? { ...existingNewEntry } : {};
+  if (legacyEntry && typeof legacyEntry === 'object' && typeof legacyEntry.enabled === 'boolean') {
+    nextEntry.enabled = legacyEntry.enabled;
+  }
+  parsed.plugins[PLUGIN_FOLDER_NAME] = nextEntry;
+  delete parsed.plugins[LEGACY_PLUGIN_FOLDER_NAME];
+  fs.writeFileSync(configPath, JSON.stringify(parsed, null, 2) + '\n', 'utf8');
+  return {
+    migrated: true,
+    preservedEnabled: typeof nextEntry.enabled === 'boolean' ? nextEntry.enabled : null,
+    originalRaw
+  };
+}
+
+function rewriteLegacyPluginPathReferences({ legacyPluginDir, newPluginDir, homeDir, stateDir }) {
+  const updatedFiles = [];
+  if (!legacyPluginDir || !newPluginDir) return updatedFiles;
+  const oldNormWin = legacyPluginDir.replace(/\//g, '\\');
+  const newNormWin = newPluginDir.replace(/\//g, '\\');
+  const oldNormPosix = legacyPluginDir.replace(/\\/g, '/');
+  const newNormPosix = newPluginDir.replace(/\\/g, '/');
+  const oldJsonEsc = oldNormWin.replace(/\\/g, '\\\\');
+  const newJsonEsc = newNormWin.replace(/\\/g, '\\\\');
+
+  const candidateFiles = [];
+  if (homeDir) {
+    candidateFiles.push(
+      path.join(homeDir, '.gemini', 'settings.json'),
+      path.join(homeDir, '.gemini', 'antigravity', 'mcp_config.json'),
+      path.join(homeDir, '.gemini', 'config', 'mcp_config.json')
+    );
+  }
+  if (stateDir) {
+    candidateFiles.push(
+      path.join(stateDir, 'launchers', 'launch-config.json'),
+      path.join(stateDir, 'launchers', 'mac-launch-config.json'),
+      path.join(stateDir, 'launchers', 'shortcut-records.json')
+    );
+  }
+
+  for (const filePath of candidateFiles) {
+    try {
+      if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) continue;
+      const raw = fs.readFileSync(filePath, 'utf8');
+      let next = raw;
+      if (next.includes(oldJsonEsc)) next = next.split(oldJsonEsc).join(newJsonEsc);
+      if (next.includes(oldNormWin)) next = next.split(oldNormWin).join(newNormWin);
+      if (next.includes(oldNormPosix)) next = next.split(oldNormPosix).join(newNormPosix);
+      if (next !== raw) {
+        fs.writeFileSync(filePath, next, 'utf8');
+        updatedFiles.push(filePath);
+      }
+    } catch { }
+  }
+  return updatedFiles;
+}
+
 function sameDir(a, b, platform = process.platform) {
   const ra = path.resolve(String(a || ''));
   const rb = path.resolve(String(b || ''));
@@ -116,6 +255,7 @@ function sameDir(a, b, platform = process.platform) {
  */
 function inspectNativeMigrationStatus(options = {}) {
   const pluginDir = resolveNativePluginDir(options);
+  const legacyPluginDir = resolveLegacyPluginDir(pluginDir, options);
   const stateDir = options.stateDir || getStateDir();
   const markerPath = path.join(pluginDir, NATIVE_PLUGIN_MARKER_FILE);
   let installedMarker = null;
@@ -126,6 +266,11 @@ function inspectNativeMigrationStatus(options = {}) {
   } catch { }
   const hasSidecarJson = fs.existsSync(path.join(pluginDir, 'sidecars', 'panel', 'sidecar.json'));
   const hasPluginJson = fs.existsSync(path.join(pluginDir, 'plugin.json'));
+  const legacyPluginPresent = Boolean(
+    legacyPluginDir &&
+    !sameDir(legacyPluginDir, pluginDir, options.platform || process.platform) &&
+    fs.existsSync(path.join(legacyPluginDir, 'plugin.json'))
+  );
 
   let asarPath = null;
   try { asarPath = findAsarPath(options.customPath || null); } catch { }
@@ -153,6 +298,8 @@ function inspectNativeMigrationStatus(options = {}) {
   return {
     ok: true,
     pluginDir,
+    legacyPluginDir,
+    legacyPluginPresent,
     pluginInstalled: Boolean(hasPluginJson && hasSidecarJson),
     installedVersion: installedMarker?.version || null,
     asarPath,
@@ -198,13 +345,22 @@ async function restoreLegacyPatchedAsar(options = {}) {
 }
 
 /**
- * 安装或更新插件至 `~/.gemini/config/plugins/context-meter/`
+ * 安装或更新插件至 `~/.gemini/config/plugins/context-viewer/`
+ * 若检测到受管的旧版 `context-meter` 插件目录，则在校验新目录后安全迁出备份并迁移启用状态；
+ * 任何迁移步骤失败均完整回滚到迁移前状态。
  */
 async function installNativePlugin(options = {}) {
   const sourceDir = path.resolve(String(options.sourceDir || __dirname));
   const pluginDir = resolveNativePluginDir(options);
+  const legacyPluginDir = resolveLegacyPluginDir(pluginDir, options);
   const platform = options.platform || process.platform;
+  const homeDir = options.homeDir || os.homedir();
   const stateDir = options.stateDir || getStateDir();
+  const officialConfigPath = options.configPath
+    ? path.resolve(String(options.configPath))
+    : (process.env.AG_OFFICIAL_CONFIG_PATH
+      ? path.resolve(String(process.env.AG_OFFICIAL_CONFIG_PATH))
+      : path.join(homeDir, '.gemini', 'config', 'config.json'));
 
   if (
     (process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test') &&
@@ -214,50 +370,109 @@ async function installNativePlugin(options = {}) {
     throw new Error(`测试模式禁止写入非隔离原生插件目录: ${pluginDir}`);
   }
 
-  const copiedFiles = [];
-  const skippedMissing = [];
-
-  if (!sameDir(sourceDir, pluginDir, platform)) {
-    fs.mkdirSync(pluginDir, { recursive: true });
-    for (const rel of NATIVE_PLUGIN_FILES) {
-      const srcFile = path.join(sourceDir, rel);
-      if (!fs.existsSync(srcFile)) {
-        skippedMissing.push(rel);
-        continue;
-      }
-      const destFile = path.join(pluginDir, rel);
-      fs.mkdirSync(path.dirname(destFile), { recursive: true });
-      fs.copyFileSync(srcFile, destFile);
-      if (rel.endsWith('.sh') && platform !== 'win32') {
-        try { fs.chmodSync(destFile, 0o755); } catch { }
-      }
-      copiedFiles.push(rel);
+  // 预检同级旧插件目录：仅当存在受管标记且不含 .git 时允许自动迁移，否则中止并提示原因
+  const shouldMigrateLegacy = Boolean(
+    options.skipLegacyFolderMigration !== true &&
+    legacyPluginDir &&
+    !sameDir(legacyPluginDir, pluginDir, platform) &&
+    !sameDir(legacyPluginDir, sourceDir, platform) &&
+    fs.existsSync(legacyPluginDir)
+  );
+  if (shouldMigrateLegacy) {
+    if (fs.existsSync(path.join(legacyPluginDir, '.git'))) {
+      throw new Error(`检测到旧插件目录包含 .git 仓库，已中止迁移安装以防误动源码目录: ${legacyPluginDir}`);
     }
-    // 兼容 Windows 窗口辅助程序（如果源目录存在；若文件正被运行占用则保留既有版本避免中断安装）
-    const winHelperRel = 'scripts/cli-window-helper.exe';
-    const winHelperSrc = path.join(sourceDir, winHelperRel);
-    if (fs.existsSync(winHelperSrc)) {
-      const winHelperDest = path.join(pluginDir, winHelperRel);
-      fs.mkdirSync(path.dirname(winHelperDest), { recursive: true });
-      try {
-        fs.copyFileSync(winHelperSrc, winHelperDest);
-        copiedFiles.push(winHelperRel);
-      } catch (copyErr) {
-        if (!fs.existsSync(winHelperDest)) {
-          throw copyErr;
-        }
-      }
+    if (!hasManagedPluginMarker(legacyPluginDir)) {
+      throw new Error(`检测到旧插件目录缺少受管标记 (${NATIVE_PLUGIN_MARKER_FILE})，拒绝自动移动，请先手动备份并移走: ${legacyPluginDir}`);
     }
   }
 
-  const marker = {
-    managedBy: 'antigravity-context-viewer',
-    edition: 'native-plugin',
-    version: options.version || PROJECT_VERSION,
-    installedAt: new Date().toISOString(),
-    sourceDir
-  };
-  fs.writeFileSync(path.join(pluginDir, NATIVE_PLUGIN_MARKER_FILE), JSON.stringify(marker, null, 2), 'utf8');
+  const targetExistedBefore = fs.existsSync(pluginDir);
+  const copiedFiles = [];
+  const skippedMissing = [];
+  let legacyBackupDir = null;
+  let legacyMoved = false;
+  let configMigration = { migrated: false, originalRaw: null };
+  let rewrittenPathRefs = [];
+
+  try {
+    if (!sameDir(sourceDir, pluginDir, platform)) {
+      fs.mkdirSync(pluginDir, { recursive: true });
+      for (const rel of NATIVE_PLUGIN_FILES) {
+        const srcFile = path.join(sourceDir, rel);
+        if (!fs.existsSync(srcFile)) {
+          skippedMissing.push(rel);
+          continue;
+        }
+        const destFile = path.join(pluginDir, rel);
+        fs.mkdirSync(path.dirname(destFile), { recursive: true });
+        fs.copyFileSync(srcFile, destFile);
+        if (rel.endsWith('.sh') && platform !== 'win32') {
+          try { fs.chmodSync(destFile, 0o755); } catch { }
+        }
+        copiedFiles.push(rel);
+      }
+      // 兼容 Windows 窗口辅助程序（如果源目录存在；若文件正被运行占用则保留既有版本避免中断安装）
+      const winHelperRel = 'scripts/cli-window-helper.exe';
+      const winHelperSrc = path.join(sourceDir, winHelperRel);
+      if (fs.existsSync(winHelperSrc)) {
+        const winHelperDest = path.join(pluginDir, winHelperRel);
+        fs.mkdirSync(path.dirname(winHelperDest), { recursive: true });
+        try {
+          fs.copyFileSync(winHelperSrc, winHelperDest);
+          copiedFiles.push(winHelperRel);
+        } catch (copyErr) {
+          if (!fs.existsSync(winHelperDest)) {
+            throw copyErr;
+          }
+        }
+      }
+    }
+
+    const marker = {
+      managedBy: 'antigravity-context-viewer',
+      edition: 'native-plugin',
+      pluginName: path.basename(pluginDir),
+      version: options.version || PROJECT_VERSION,
+      installedAt: new Date().toISOString(),
+      sourceDir
+    };
+    fs.writeFileSync(path.join(pluginDir, NATIVE_PLUGIN_MARKER_FILE), JSON.stringify(marker, null, 2), 'utf8');
+
+    // 先校验新目录完整性，再迁移旧文件夹到 plugins 目录以外的备份目录
+    if (shouldMigrateLegacy) {
+      verifyInstalledPluginIntegrity(pluginDir);
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const backupBase = options.migrationBackupDir
+        ? path.resolve(String(options.migrationBackupDir))
+        : path.join(stateDir, 'plugin-migration-backups');
+      legacyBackupDir = path.join(backupBase, `${LEGACY_PLUGIN_FOLDER_NAME}-${stamp}`);
+      moveDirectoryOutOfPlugins(legacyPluginDir, legacyBackupDir, options._fsOps);
+      legacyMoved = true;
+
+      configMigration = migrateOfficialConfigPluginEntry(officialConfigPath, path.join(backupBase, `config-${stamp}`));
+      rewrittenPathRefs = rewriteLegacyPluginPathReferences({
+        legacyPluginDir,
+        newPluginDir: pluginDir,
+        homeDir,
+        stateDir
+      });
+    }
+  } catch (err) {
+    // 任意迁移步骤失败时完整回滚至迁移前状态
+    if (configMigration && configMigration.migrated && configMigration.originalRaw !== null) {
+      try { fs.writeFileSync(officialConfigPath, configMigration.originalRaw, 'utf8'); } catch { }
+    }
+    if (legacyMoved && legacyBackupDir && fs.existsSync(legacyBackupDir) && !fs.existsSync(legacyPluginDir)) {
+      try { moveDirectoryOutOfPlugins(legacyBackupDir, legacyPluginDir); } catch { }
+    }
+    if (shouldMigrateLegacy && !targetExistedBefore && fs.existsSync(pluginDir) && !sameDir(sourceDir, pluginDir, platform)) {
+      try { fs.rmSync(pluginDir, { recursive: true, force: true }); } catch { }
+    }
+    throw err;
+  }
+
+  const marker = JSON.parse(fs.readFileSync(path.join(pluginDir, NATIVE_PLUGIN_MARKER_FILE), 'utf8'));
 
   // 停用旧版外置 watch 自启项、停止存活的旧 watch 守护并清理无主 .live-session.json
   let autostartCleaned = false;
@@ -339,6 +554,15 @@ async function installNativePlugin(options = {}) {
     pluginDir,
     copiedCount: copiedFiles.length,
     skippedMissing,
+    legacyMigration: {
+      attempted: shouldMigrateLegacy,
+      migrated: legacyMoved,
+      legacyPluginDir: shouldMigrateLegacy ? legacyPluginDir : null,
+      backupDir: legacyBackupDir,
+      configMigrated: Boolean(configMigration.migrated),
+      preservedEnabled: configMigration.preservedEnabled ?? null,
+      rewrittenPathRefs
+    },
     autostartCleaned,
     legacyWatchStopped,
     asarMigration,
@@ -383,18 +607,27 @@ async function uninstallNativePlugin(options = {}) {
     });
   }
 
+  const legacyPluginDir = resolveLegacyPluginDir(pluginDir, options);
+  const dirsToCheck = [pluginDir];
+  if (!options.pluginDir && legacyPluginDir && !sameDir(legacyPluginDir, pluginDir, platform)) {
+    dirsToCheck.push(legacyPluginDir);
+  }
+
   let removed = false;
+  const removedDirs = [];
   let protectedReason = null;
-  if (fs.existsSync(pluginDir)) {
-    if (sameDir(sourceDir, pluginDir, platform)) {
+  for (const dirTarget of dirsToCheck) {
+    if (!fs.existsSync(dirTarget)) continue;
+    if (sameDir(sourceDir, dirTarget, platform)) {
       protectedReason = 'same_dir_protected';
-    } else if (fs.existsSync(path.join(pluginDir, '.git')) && options.forceRemoveGit !== true) {
+    } else if (fs.existsSync(path.join(dirTarget, '.git')) && options.forceRemoveGit !== true) {
       protectedReason = 'git_repo_protected';
-    } else if (!fs.existsSync(path.join(pluginDir, NATIVE_PLUGIN_MARKER_FILE)) && options.force !== true) {
+    } else if (!hasManagedPluginMarker(dirTarget) && options.force !== true) {
       protectedReason = 'unmanaged_protected';
     } else {
-      fs.rmSync(pluginDir, { recursive: true, force: true });
+      fs.rmSync(dirTarget, { recursive: true, force: true });
       removed = true;
+      removedDirs.push(dirTarget);
     }
   }
 
@@ -402,6 +635,7 @@ async function uninstallNativePlugin(options = {}) {
     ok: true,
     pluginDir,
     removed,
+    removedDirs,
     protectedReason,
     disposedWindows,
     launcherCleaned
@@ -410,9 +644,11 @@ async function uninstallNativePlugin(options = {}) {
 
 module.exports = {
   PLUGIN_FOLDER_NAME,
+  LEGACY_PLUGIN_FOLDER_NAME,
   NATIVE_PLUGIN_MARKER_FILE,
   NATIVE_PLUGIN_FILES,
   resolveNativePluginDir,
+  resolveLegacyPluginDir,
   inspectNativeMigrationStatus,
   restoreLegacyPatchedAsar,
   installNativePlugin,
