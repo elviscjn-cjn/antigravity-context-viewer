@@ -19,6 +19,7 @@ function createSidebarAccountController(deps = {}) {
     onOpenAccountsPage = null,
     onOpenQuotaBoard = null,
     onOpenNativeSettings = null,
+    onSelectLanguage = null,
     onOpenSupportUrl = null,
     onMenuOpen = null,
     onOpenProfileHome = null
@@ -46,6 +47,7 @@ function createSidebarAccountController(deps = {}) {
   let syncTimer = null;
   let closeAnimTimer = null;
   let menuOpen = false;
+  let menuOpener = null;
   let isClosing = false;
   let quotaCardOpen = false;
   let hoveredQuotaArc = null;
@@ -1630,6 +1632,39 @@ ${sharedTierBadgeCss}
   flex-direction: column;
   gap: 2px;
 }
+.sa-language-dialog {
+  box-sizing: border-box;
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100dvh - 40px);
+  margin: auto;
+  padding: 20px;
+  border: 1px solid var(--sa-border);
+  border-radius: 16px;
+  background: #19191d;
+  color: var(--sa-text);
+  font: inherit;
+  pointer-events: auto;
+}
+:host([data-theme="light"]) .sa-language-dialog,
+:host([data-panel-tone="light"]) .sa-language-dialog { background: white; }
+.sa-language-dialog[open] { display: flex; flex-direction: column; gap: 14px; }
+.sa-language-dialog::backdrop { background: rgb(0 0 0 / 40%); }
+.sa-language-head { display: flex; align-items: center; justify-content: space-between; }
+.sa-language-head h2 { margin: 0; font-size: 17px; }
+.sa-language-dialog button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.sa-language-head button { font-size: 22px; padding: 2px 8px; }
+.sa-language-dialog input {
+  box-sizing: border-box; width: 100%; padding: 9px 12px; border-radius: 8px;
+  border: 1px solid var(--sa-border); background: var(--sa-hover); color: inherit; font: inherit;
+}
+.sa-language-dialog :focus-visible { outline: 2px solid var(--sa-accent); outline-offset: -2px; }
+.sa-language-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(205px, 100%), 1fr)); align-content: start; gap: 5px; overflow-y: auto; }
+.sa-language-list button { position: relative; border-radius: 8px; padding: 10px 12px; padding-inline-end: 32px; text-align: start; }
+.sa-language-list button:hover { background: var(--sa-hover); }
+.sa-language-list button[aria-pressed="true"] { background: var(--sa-ring-alpha); }
+.sa-language-list button[aria-pressed="true"]::after { content: '✓'; position: absolute; inset-inline-end: 12px; top: 30%; color: var(--sa-accent); }
+.sa-language-list small { display: block; color: var(--sa-text-sec); margin-top: 2px; }
+.sa-language-dialog [hidden] { display: none; }
 .sa-action {
   position: relative;
   z-index: 10;
@@ -1750,10 +1785,10 @@ ${sharedTierBadgeCss}
     return `
 <div id="ag-sa-anchor" class="sa-anchor">
   <div class="sa-row">
-  <button id="ag-sa-avatar-btn" class="sa-avatar-btn is-profile-link" type="button" data-om-profile-entry="sidebar-avatar">
+  <button id="ag-sa-avatar-btn" class="sa-avatar-btn" type="button" aria-haspopup="menu" aria-expanded="false">
     <span id="ag-sa-avatar-ring" class="sa-avatar-ring" data-paid-ring="false" aria-hidden="true">
       <span class="sa-avatar-ring-gap">
-        <span id="ag-sa-avatar" class="sa-avatar is-profile-link" aria-hidden="true">
+        <span id="ag-sa-avatar" class="sa-avatar" aria-hidden="true">
           <span id="ag-sa-avatar-text">?</span>
         </span>
       </span>
@@ -1876,6 +1911,12 @@ ${sharedTierBadgeCss}
         <span class="sa-action-left">
           <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.2" cy="5.2" r="2.3"/><path d="M2.2 12.8c.4-2.1 2-3.3 4-3.3s3.6 1.2 4 3.3"/><path d="M11 4.5h3M11 7.5h3M11 10.5h2.2"/></svg>
           <span id="ag-sa-lbl-accounts"></span>
+        </span>
+      </button>
+      <button id="ag-sa-act-language" class="sa-action" type="button" role="menuitem" aria-haspopup="dialog">
+        <span class="sa-action-left">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+          <span id="ag-sa-lbl-language"></span>
         </span>
       </button>
       <button id="ag-sa-act-settings" class="sa-action" type="button" role="menuitem">
@@ -2017,6 +2058,7 @@ ${sharedTierBadgeCss}
       clearTimeout(closeAnimTimer);
       closeAnimTimer = null;
     }
+    menuOpener = anchorOverride || shadowRoot.activeElement || shadowRoot.getElementById(compactMode ? 'ag-sa-avatar-btn' : 'ag-sa-trigger');
     menuOpen = true;
     isClosing = false;
     pillReady = false;
@@ -2027,6 +2069,7 @@ ${sharedTierBadgeCss}
     const pop = getPopEl('ag-sa-popover');
     if (anchor) anchor.classList.add('is-open');
     if (trig) trig.setAttribute('aria-expanded', 'true');
+    shadowRoot.getElementById('ag-sa-avatar-btn')?.setAttribute('aria-expanded', 'true');
     if (popoverHostEl && document.body && popoverHostEl.parentElement !== document.body) {
       try { document.body.appendChild(popoverHostEl); } catch { }
     }
@@ -2091,6 +2134,7 @@ ${sharedTierBadgeCss}
     const pill = getPopEl('ag-sa-hover-pill');
     if (anchor) anchor.classList.remove('is-open');
     if (trig) trig.setAttribute('aria-expanded', 'false');
+    shadowRoot.getElementById('ag-sa-avatar-btn')?.setAttribute('aria-expanded', 'false');
     if (pill) pill.style.opacity = '0';
 
     const finishHide = () => {
@@ -2105,9 +2149,7 @@ ${sharedTierBadgeCss}
         popoverHostEl.style.height = '0px';
         popoverHostEl.style.pointerEvents = 'none';
       }
-      if (restoreFocus && trig && typeof trig.focus === 'function') {
-        try { trig.focus({ preventScroll: true }); } catch { trig.focus(); }
-      }
+      if (restoreFocus) menuOpener?.focus?.({ preventScroll: true });
     };
 
     if (immediate || prefersReducedMotion() || !pop || pop.hidden) {
@@ -2645,25 +2687,10 @@ ${sharedTierBadgeCss}
     if (avatarBtnEl) {
       avatarBtnEl.setAttribute('data-paid-ring', showPaidAvatarRing ? 'true' : 'false');
     }
-    if (avatarEl) {
-      avatarEl.classList?.toggle?.('is-profile-link', !compactMode);
-      avatarEl.setAttribute('aria-hidden', 'true');
-    }
     if (avatarBtnEl) {
-      const profileHint = t('sidebarAccount.openProfileHome');
-      avatarBtnEl.classList?.toggle?.('is-profile-link', !compactMode);
-      if (compactMode) {
-        // 紧凑模式：头像按钮承担切号菜单入口
-        avatarBtnEl.setAttribute('aria-label', `${t('sidebarAccount.triggerAria')} ${dispName}`);
-        avatarBtnEl.setAttribute('aria-haspopup', 'menu');
-        avatarBtnEl.title = `${dispName}${planInfo.fullText ? ` · ${planInfo.fullText}` : ''}`;
-        avatarBtnEl.removeAttribute?.('data-om-profile-entry');
-      } else {
-        avatarBtnEl.setAttribute('aria-label', profileHint);
-        avatarBtnEl.removeAttribute?.('aria-haspopup');
-        avatarBtnEl.title = profileHint;
-        avatarBtnEl.setAttribute('data-om-profile-entry', 'sidebar-avatar');
-      }
+      const hint = t('sidebarAccount.triggerAria') + ' ' + dispName;
+      avatarBtnEl.setAttribute('aria-label', hint);
+      avatarBtnEl.title = hint;
     }
     if (statusDot) {
       const dotTone = !activeAcc ? 'muted' : (activeAcc.suspended ? 'danger' : (activeAcc.authInvalid ? 'warn' : 'ok'));
@@ -2774,6 +2801,8 @@ ${sharedTierBadgeCss}
     if (lblRefresh) lblRefresh.textContent = refreshingActive ? t('sidebarAccount.refreshing') : t('sidebarAccount.refreshActive');
     if (lblAdd) lblAdd.textContent = busy ? t('accounts.actionBusy') : t('sidebarAccount.addAccount');
     if (lblAccounts) lblAccounts.textContent = t('accountsPage.navLabel');
+    const languageLabel = getPopEl('ag-sa-lbl-language');
+    if (languageLabel) languageLabel.textContent = t('sidebarAccount.language');
     if (lblSettings) lblSettings.textContent = t('sidebarAccount.settings');
 
     const actRefresh = getPopEl('ag-sa-act-refresh');
@@ -3022,23 +3051,75 @@ ${sharedTierBadgeCss}
     }
   }
 
+  function openLanguagePicker() {
+    if (typeof onSelectLanguage !== 'function') return;
+    const root = popoverShadowRoot || shadowRoot;
+    if (!root || root.querySelector('.sa-language-dialog')) return;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'sa-language-dialog';
+    dialog.setAttribute('aria-labelledby', 'ag-sa-language-title');
+    dialog.innerHTML = '<header class="sa-language-head"><h2 id="ag-sa-language-title"></h2><button type="button">×</button></header><input type="search" autofocus/><div class="sa-language-list"></div><div role="status" hidden></div>';
+    dialog.querySelector('h2').textContent = t('sidebarAccount.chooseLanguage');
+    const close = dialog.querySelector('button');
+    close.setAttribute('aria-label', t('heatmap.detailClose'));
+    close.onclick = () => dialog.close();
+    const search = dialog.querySelector('input');
+    search.placeholder = t('sidebarAccount.searchLanguages');
+    search.setAttribute('aria-label', search.placeholder);
+    const list = dialog.querySelector('.sa-language-list');
+    const empty = dialog.querySelector('[role="status"]');
+    empty.textContent = t('sidebarAccount.noLanguages');
+    const current = getState().lang || lastLang;
+    const english = new Intl.DisplayNames(['en'], { type: 'language' });
+    const local = new Intl.DisplayNames([current], { type: 'language' });
+    const normalize = value => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().trim();
+    const choices = [];
+    for (const { code, label } of globalThis.__AG_PANEL_LANGUAGES__) {
+      if (code !== 'zh-CN' && code !== 'en') continue;
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.setAttribute('aria-pressed', String(current === code));
+      const native = document.createElement('span');
+      native.lang = code;
+      native.textContent = label;
+      const subtitle = document.createElement('small');
+      subtitle.lang = 'en';
+      // Display the script name alongside the native label.
+      const displayCode = code === 'zh-CN' ? 'zh-Hans' : code;
+      subtitle.textContent = english.of(displayCode);
+      option.append(native, subtitle);
+      option.onclick = () => {
+        onSelectLanguage(code);
+        dialog.close();
+      };
+      list.appendChild(option);
+      choices.push({ option, text: normalize([code, displayCode, label, subtitle.textContent, local.of(displayCode)].join(' ')) });
+    }
+    search.oninput = () => {
+      const query = normalize(search.value);
+      for (const { option, text } of choices) option.hidden = !text.includes(query);
+      empty.hidden = choices.some(({ option }) => !option.hidden);
+      list.scrollTop = 0;
+    };
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      closeMenu(true, true);
+    }, { once: true });
+    root.appendChild(dialog);
+    dialog.showModal();
+    search.focus();
+  }
+
   function bindShadowEvents() {
     if (!shadowRoot || shadowRoot.__agSaBound) return;
     shadowRoot.__agSaBound = true;
 
-    // 账号栏是并列的两个独立按钮：
-    //  - 头像按钮：单击只打开当前账号的独立"个人详细用量"页，切号菜单保持关闭；
-    //  - 其余整块（昵称/套餐/邮箱/箭头/留白）：打开原有上拉切号菜单。
-    // 紧凑模式下只剩头像，头像按钮保留打开切号菜单（快切不丢）。两个都是原生 <button>，自带 Enter / Space。
+    // The avatar and account name share the menu in both sidebar layouts.
     const avatarBtn = shadowRoot.getElementById('ag-sa-avatar-btn');
     avatarBtn?.addEventListener('click', (ev) => {
       ev?.stopPropagation?.();
-      if (compactMode) {
-        if (menuOpen) closeMenu(false);
-        else openMenu();
-        return;
-      }
-      triggerProfileHomeOpen('sidebar-avatar');
+      if (menuOpen) closeMenu(false);
+      else openMenu(avatarBtn);
     });
 
     const trig = shadowRoot.getElementById('ag-sa-trigger');
@@ -3224,6 +3305,7 @@ ${sharedTierBadgeCss}
       if (typeof onOpenAccountsPage === 'function') onOpenAccountsPage();
     });
 
+    getPopEl('ag-sa-act-language')?.addEventListener('click', openLanguagePicker);
     getPopEl('ag-sa-act-settings')?.addEventListener('click', (ev) => {
       ev?.stopPropagation?.();
       triggerNativeSettingsOpen();
@@ -3492,7 +3574,7 @@ ${sharedTierBadgeCss}
           closeQuotaCard(true);
           return;
         }
-        if (menuOpen && ev.key === 'Escape') {
+        if (menuOpen && ev.key === 'Escape' && !popQuery('.sa-language-dialog[open]')) {
           ev.preventDefault?.();
           closeMenu(true);
         }

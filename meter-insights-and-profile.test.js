@@ -168,8 +168,8 @@ function createMockDom() {
         if (el.disabled) return;
         const chain = [];
         let cur = el;
-        while (cur) { chain.unshift(cur); cur = cur.parentElement; }
-        const ev = { type: 'click', target: el, stopped: false, preventDefault() {}, stopPropagation() { this.stopped = true; } };
+        while (cur) { chain.unshift(cur); cur = cur.parentElement || cur.host; }
+        const ev = { type: 'click', target: el, composedPath: () => [...chain].reverse(), stopped: false, preventDefault() {}, stopPropagation() { this.stopped = true; } };
         for (const fn of (docListeners.get('click:capture') || [])) fn(ev);
         for (const node of chain) {
           for (const fn of (node._capListeners?.get('click') || [])) fn(ev);
@@ -922,13 +922,14 @@ test('4. 个人 Token 用量主页：核心 5 项数据条 + 从左往右热力�
   ctrl.destroy();
 });
 
-test('5. 左下角账号胶囊：顶层 Portal z-index 2147483646 防遮挡 + 头像直达个人主页 + 折叠态保切号', () => {
+test('5. 左下角账号胶囊：顶层 Portal z-index 2147483646 防遮挡 + 头像打开账号菜单 + 个人用量主页入口', () => {
   // 构造支持 ShadowRoot 的轻量 DOM 环境
   const { doc, win } = createMockDom();
   const attachShadowPoly = (node) => {
     node.attachShadow = () => {
       const sr = doc.createElement('shadow-root');
       sr.activeElement = null;
+      sr.host = node;
       node.shadowRoot = sr;
       return sr;
     };
@@ -1015,33 +1016,18 @@ test('5. 左下角账号胶囊：顶层 Portal z-index 2147483646 防遮挡 + �
     // 兼容检查：通过原 shadowRoot 仍能查到 ag-sa-popover
     assert.ok(ctrl.getShadowRoot().getElementById('ag-sa-popover'));
 
-    // 账号栏是并列的两个独立按钮（用户确认的设计）：
-    // 头像按钮单击只打开当前账号的个人用量页，切号菜单保持关闭；其余整块打开原有上拉切号菜单
     const avatarBtn = ctrl.getShadowRoot().getElementById('ag-sa-avatar-btn');
-    const trigBtn = ctrl.getShadowRoot().getElementById('ag-sa-trigger');
-    assert.ok(avatarBtn && trigBtn && avatarBtn !== trigBtn, '头像与其余整块必须是两个独立元素');
-    assert.ok(!trigBtn.querySelector || !trigBtn.querySelector('#ag-sa-avatar-btn'), '头像按钮不得嵌套在切号按钮里');
     avatarBtn.click();
-    assert.equal(profileOpenedCount, 1, '单击头像必须直达个人用量页');
-    assert.deepEqual(profileSources, ['sidebar-avatar'], '来源标记为 sidebar-avatar，用量页据此默认选中当前账号');
-    assert.equal(ctrl.getStateForTest().menuOpen, false, '点击头像时切号菜单必须保持关闭');
-
-    // 点击其余整块（昵称/套餐/邮箱/箭头/留白）打开原有上拉切号菜单，不跳转用量页
-    trigBtn.click();
     assert.equal(ctrl.getStateForTest().menuOpen, true);
-    assert.equal(profileOpenedCount, 1, '点击其余整块不得打开用量页');
-
-    // 菜单已打开时再点头像：关闭菜单并直达用量页
+    assert.equal(avatarBtn.getAttribute('aria-expanded'), 'true');
+    assert.equal(profileOpenedCount, 0);
     avatarBtn.click();
-    assert.equal(profileOpenedCount, 2);
     assert.equal(ctrl.getStateForTest().menuOpen, false);
-
-    // 菜单顶部的个人用量主页项保持可用
-    trigBtn.click();
+    assert.equal(avatarBtn.getAttribute('aria-expanded'), 'false');
+    avatarBtn.click();
     const profileActBtn = ctrl.getShadowRoot().getElementById('ag-sa-act-profile');
-    assert.ok(profileActBtn, '账号上拉菜单顶部仍提供个人用量主页入口 #ag-sa-act-profile');
     profileActBtn.click();
-    assert.equal(profileOpenedCount, 3);
+    assert.deepEqual(profileSources, ['sidebar-menu']);
     assert.equal(ctrl.getStateForTest().menuOpen, false);
     ctrl.closeMenu(false, true);
 
@@ -1050,7 +1036,7 @@ test('5. 左下角账号胶囊：顶层 Portal z-index 2147483646 防遮挡 + �
     ctrl.render();
     assert.equal(ctrl.getStateForTest().compactMode, true);
     avatarBtn.click();
-    assert.equal(profileOpenedCount, 3, '折叠态点击头像不应劫持切号菜单（用量页计数不变）');
+    assert.equal(profileOpenedCount, 1, '折叠态点击头像不应劫持切号菜单（用量页计数不变）');
     assert.equal(ctrl.getStateForTest().menuOpen, true, '折叠态点击头像应正常打开快捷切号菜单');
 
     ctrl.dispose();
