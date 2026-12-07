@@ -2640,7 +2640,7 @@
       display: none !important;
     }
 
-    /* 03.html 外壳压缩：右侧停靠态合并重复窗格控制条与面板标题壳，让首屏直接露出核心指标 */
+    /* 外壳压缩：右侧停靠态合并重复窗格控制条与面板标题壳，让首屏直接露出核心指标 */
     :host([data-dock="aux"]) #ctx-scope-bar {
       display: none !important;
     }
@@ -7086,7 +7086,7 @@
       color: var(--qb-text-muted);
     }
 
-    /* 单行配额条目 (10.html 原样几何) */
+    /* 单行配额条目几何布局 */
     #panel-quota .quota-row {
       display: flex;
       align-items: center;
@@ -7414,7 +7414,7 @@
       opacity: 0.38;
     }
 
-    /* 右侧 70px 独立圆形重置倒计时表盘 (10.html 原样几何) */
+    /* 右侧 70px 独立圆形重置倒计时表盘 */
     #panel-quota .row-dial-zone {
       flex-shrink: 0;
       display: flex;
@@ -16786,7 +16786,7 @@
       min-width: 0;
     }
 
-    /* 中栏 (440px ~ 679px): 03.html 中宽双列紧凑 Bento */
+    /* 中栏 (440px ~ 679px): 中宽双列紧凑 Bento */
     #panel[data-aux-tier="medium"] .ctx-bento-r2-left,
     #panel[data-aux-tier="medium"] .ctx-bento-r2-right,
     #panel[data-ctx-width-tier="medium"] .ctx-bento-r2-left,
@@ -16806,7 +16806,7 @@
       gap: 6px;
     }
 
-    /* 宽栏 (>=680px): 03.html 宽屏非对称 Bento 大盘（40% / 60%） */
+    /* 宽栏 (>=680px): 宽屏非对称 Bento 大盘（40% / 60%） */
     #panel[data-aux-tier="wide"] .ctx-bento-r2-left,
     #panel[data-aux-tier="wide"] .ctx-bento-r2-right,
     #panel[data-ctx-width-tier="wide"] .ctx-bento-r2-left,
@@ -21538,7 +21538,7 @@
       transition: opacity 160ms ease-in;
     }
 
-    /* 03.html 辅助栏收紧标签栏外边距，首屏直出数据 */
+    /* 辅助栏收紧标签栏外边距，首屏直出数据 */
     :host([data-dock="aux"]) #ctx-tabs-bar {
       margin: 6px 10px 4px !important;
     }
@@ -26346,7 +26346,7 @@
   <div class="pop-det" id="heat-pop-det"></div>
 </div>
 
-<!-- 弹出式面板 3: 模型额度看板 (#panel-quota · 10.html 纯平十阶双池四行看板) -->
+<!-- 弹出式面板 3: 模型额度看板 (#panel-quota · 纯平十阶双池四行看板) -->
 <section id="panel-quota" class="ag-panel ag-panel-flex" hidden aria-label="模型额度看板" data-i18n-aria="quota.panel.aria">
   <div class="panel-header-bar">
     <div class="panel-title">
@@ -148539,11 +148539,11 @@ function initCrossSessionInsightsControls() {
   const QB_DIAL_R = 25.4;
   const QB_DIAL_C = 2 * Math.PI * QB_DIAL_R;
 
-  // 固定生产节奏：沿用 10.html 默认推荐 0.3x 细腻观感
+  // 固定动效节奏：默认 0.3x 细腻观感
   const QB_PROD_SPEED = 0.3;
   const QB_PROD_SPEED_SCALE = 1 / QB_PROD_SPEED;
 
-  // 统一 <=10% 临界红警规范 (直接复用 10.html RED_ALERT_SPEC)
+  // 统一 <=10% 临界红警规范
   const RED_ALERT_HEX = '#EF4444';
   const RED_ALERT_SPEC = Object.freeze({
     step: 1,
@@ -148602,7 +148602,7 @@ function initCrossSessionInsightsControls() {
     pillText: '#93C5FD'
   });
 
-  // 完整四套 10 阶动态色表 (直接复制 10.html POOL_PALETTES，索引 0 为红警，1..9 为 20%..100%)
+  // 完整四套 10 阶动态色表 (索引 0 为红警，1..9 为 20%..100%)
   const POOL_PALETTES = Object.freeze({
     'gemini-7d': Object.freeze({
       id: 'gemini-7d',
@@ -149050,7 +149050,7 @@ function initCrossSessionInsightsControls() {
   }
 
   /**
-   * 解析指定主题行与真实百分比的完整十阶视觉色值 (与 10.html 严格对齐，浅色表面统一按 HSL 单调压深)
+   * 解析指定主题行与真实百分比的完整十阶视觉色值 (浅色表面统一按 HSL 单调压深)
    */
   function resolveDecileSpec(paletteId, pct, opts = {}) {
     const isLight = qbIsLightSurface(opts.boardEl || null, opts);
@@ -149162,7 +149162,7 @@ function initCrossSessionInsightsControls() {
   }
 
   /**
-   * 10.html 总小时与分钟转换 (5 天 4 小时 -> 124:00，7 天整 -> 168:00，4 小时 59 分 -> 04:59)
+   * 总小时与分钟转换 (5 天 4 小时 -> 124:00，7 天整 -> 168:00，4 小时 59 分 -> 04:59)
    */
   function splitDialTotalHours(remainSec) {
     const safe = Math.max(0, Math.floor(Number(remainSec) || 0));
@@ -149407,7 +149407,7 @@ function initCrossSessionInsightsControls() {
   }
 
   /**
-   * 精确按真实池 ID 与窗口键将生产 QuotaView 映射为 10.html 双池四行 + 可选额外真实独立池
+   * 精确按真实池 ID 与窗口键将 QuotaView 映射为双池四行 + 可选额外真实独立池
    * 不要按数组顺序或模型名称猜测归属
    */
   function buildQuotaBoardItemsFromView(view, nowMs, opts = {}) {
@@ -149673,7 +149673,7 @@ function initCrossSessionInsightsControls() {
   let qbInstanceCounter = 0;
 
   /**
-   * 生产级 10.html 模型额度看板控制器
+   * 模型额度看板控制器
    * - 管理纯平双池四行 DOM 复用、色阶模式切换、1 秒实时倒计时对齐与三段式无残留动效状态机
    */
   function createQuotaBoardController(boardEl, options = {}) {
@@ -149683,7 +149683,7 @@ function initCrossSessionInsightsControls() {
     const isReducedMotionFn = typeof options.isReducedMotion === 'function' ? options.isReducedMotion : () => false;
 
     const ctrlState = {
-      colorMode: 'uniform', // 默认首开为 10.html 的「整条随档位变色」
+      colorMode: 'uniform', // 默认首开为整条随档位变色
       surfaceTone: resolveBoardSurfaceTone(boardEl),
       runId: 0,
       phase: 'idle', // idle | drain | scan | pause | refill
@@ -210265,7 +210265,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       }
     }
 
-    // 10.html 主配额看板渲染 (唯一 20 格纯平电池条双池四行主界面，完全取代旧竞争主卡片)
+    // 主配额看板渲染 (20 格纯平电池条双池四行主界面)
     const boardCtrl = ensureQuotaBoardController();
     if (boardCtrl && typeof buildQuotaBoardItemsFromView === 'function') {
       const boardSpec = buildQuotaBoardItemsFromView(view, nowMs, {
@@ -213817,7 +213817,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: 'd3d65a50a4afd3fd',
+    buildId: '292c004f65952a39',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

@@ -58657,7 +58657,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
     }
 
-    // 10.html 主配额看板渲染 (唯一 20 格纯平电池条双池四行主界面，完全取代旧竞争主卡片)
+    // 主配额看板渲染 (20 格纯平电池条双池四行主界面)
     const boardCtrl = ensureQuotaBoardController();
     if (boardCtrl && typeof buildQuotaBoardItemsFromView === 'function') {
       const boardSpec = buildQuotaBoardItemsFromView(view, nowMs, {

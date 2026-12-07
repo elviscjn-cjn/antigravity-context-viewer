@@ -458,7 +458,7 @@
       display: none !important;
     }
 
-    /* 03.html 外壳压缩：右侧停靠态合并重复窗格控制条与面板标题壳，让首屏直接露出核心指标 */
+    /* 外壳压缩：右侧停靠态合并重复窗格控制条与面板标题壳，让首屏直接露出核心指标 */
     :host([data-dock="aux"]) #ctx-scope-bar {
       display: none !important;
     }
@@ -4904,7 +4904,7 @@
       color: var(--qb-text-muted);
     }
 
-    /* 单行配额条目 (10.html 原样几何) */
+    /* 单行配额条目几何布局 */
     #panel-quota .quota-row {
       display: flex;
       align-items: center;
@@ -5232,7 +5232,7 @@
       opacity: 0.38;
     }
 
-    /* 右侧 70px 独立圆形重置倒计时表盘 (10.html 原样几何) */
+    /* 右侧 70px 独立圆形重置倒计时表盘 */
     #panel-quota .row-dial-zone {
       flex-shrink: 0;
       display: flex;
@@ -14604,7 +14604,7 @@
       min-width: 0;
     }
 
-    /* 中栏 (440px ~ 679px): 03.html 中宽双列紧凑 Bento */
+    /* 中栏 (440px ~ 679px): 中宽双列紧凑 Bento */
     #panel[data-aux-tier="medium"] .ctx-bento-r2-left,
     #panel[data-aux-tier="medium"] .ctx-bento-r2-right,
     #panel[data-ctx-width-tier="medium"] .ctx-bento-r2-left,
@@ -14624,7 +14624,7 @@
       gap: 6px;
     }
 
-    /* 宽栏 (>=680px): 03.html 宽屏非对称 Bento 大盘（40% / 60%） */
+    /* 宽栏 (>=680px): 宽屏非对称 Bento 大盘（40% / 60%） */
     #panel[data-aux-tier="wide"] .ctx-bento-r2-left,
     #panel[data-aux-tier="wide"] .ctx-bento-r2-right,
     #panel[data-ctx-width-tier="wide"] .ctx-bento-r2-left,
@@ -19356,7 +19356,7 @@
       transition: opacity 160ms ease-in;
     }
 
-    /* 03.html 辅助栏收紧标签栏外边距，首屏直出数据 */
+    /* 辅助栏收紧标签栏外边距，首屏直出数据 */
     :host([data-dock="aux"]) #ctx-tabs-bar {
       margin: 6px 10px 4px !important;
     }

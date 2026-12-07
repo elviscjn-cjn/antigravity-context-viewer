@@ -11,11 +11,11 @@
   const QB_DIAL_R = 25.4;
   const QB_DIAL_C = 2 * Math.PI * QB_DIAL_R;
 
-  // 固定生产节奏：沿用 10.html 默认推荐 0.3x 细腻观感
+  // 固定动效节奏：默认 0.3x 细腻观感
   const QB_PROD_SPEED = 0.3;
   const QB_PROD_SPEED_SCALE = 1 / QB_PROD_SPEED;
 
-  // 统一 <=10% 临界红警规范 (直接复用 10.html RED_ALERT_SPEC)
+  // 统一 <=10% 临界红警规范
   const RED_ALERT_HEX = '#EF4444';
   const RED_ALERT_SPEC = Object.freeze({
     step: 1,
@@ -74,7 +74,7 @@
     pillText: '#93C5FD'
   });
 
-  // 完整四套 10 阶动态色表 (直接复制 10.html POOL_PALETTES，索引 0 为红警，1..9 为 20%..100%)
+  // 完整四套 10 阶动态色表 (索引 0 为红警，1..9 为 20%..100%)
   const POOL_PALETTES = Object.freeze({
     'gemini-7d': Object.freeze({
       id: 'gemini-7d',
@@ -522,7 +522,7 @@
   }
 
   /**
-   * 解析指定主题行与真实百分比的完整十阶视觉色值 (与 10.html 严格对齐，浅色表面统一按 HSL 单调压深)
+   * 解析指定主题行与真实百分比的完整十阶视觉色值 (浅色表面统一按 HSL 单调压深)
    */
   function resolveDecileSpec(paletteId, pct, opts = {}) {
     const isLight = qbIsLightSurface(opts.boardEl || null, opts);
@@ -634,7 +634,7 @@
   }
 
   /**
-   * 10.html 总小时与分钟转换 (5 天 4 小时 -> 124:00，7 天整 -> 168:00，4 小时 59 分 -> 04:59)
+   * 总小时与分钟转换 (5 天 4 小时 -> 124:00，7 天整 -> 168:00，4 小时 59 分 -> 04:59)
    */
   function splitDialTotalHours(remainSec) {
     const safe = Math.max(0, Math.floor(Number(remainSec) || 0));
@@ -879,7 +879,7 @@
   }
 
   /**
-   * 精确按真实池 ID 与窗口键将生产 QuotaView 映射为 10.html 双池四行 + 可选额外真实独立池
+   * 精确按真实池 ID 与窗口键将 QuotaView 映射为双池四行 + 可选额外真实独立池
    * 不要按数组顺序或模型名称猜测归属
    */
   function buildQuotaBoardItemsFromView(view, nowMs, opts = {}) {
@@ -1145,7 +1145,7 @@
   let qbInstanceCounter = 0;
 
   /**
-   * 生产级 10.html 模型额度看板控制器
+   * 模型额度看板控制器
    * - 管理纯平双池四行 DOM 复用、色阶模式切换、1 秒实时倒计时对齐与三段式无残留动效状态机
    */
   function createQuotaBoardController(boardEl, options = {}) {
@@ -1155,7 +1155,7 @@
     const isReducedMotionFn = typeof options.isReducedMotion === 'function' ? options.isReducedMotion : () => false;
 
     const ctrlState = {
-      colorMode: 'uniform', // 默认首开为 10.html 的「整条随档位变色」
+      colorMode: 'uniform', // 默认首开为整条随档位变色
       surfaceTone: resolveBoardSurfaceTone(boardEl),
       runId: 0,
       phase: 'idle', // idle | drain | scan | pause | refill
