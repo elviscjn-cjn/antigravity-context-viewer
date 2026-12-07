@@ -73,6 +73,16 @@ public class Program {
     [DllImport("user32.dll")] static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int dwProcessId);
     [DllImport("user32.dll")] static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hWnd);
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref uint pvAttribute, int cbAttribute);
+
+    const int DWMWA_USE_IMMERSIVE_DARK_MODE_OLD = 19;
+    const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+    const int DWMWA_BORDER_COLOR = 34;
+    const int DWMWA_CAPTION_COLOR = 35;
+    const uint DWMWA_COLOR_NONE = 0xFFFFFFFE;
+    const uint DWMWA_COLOR_DEFAULT = 0xFFFFFFFF;
 
     [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr CreateToolhelp32Snapshot(uint dwFlags, uint th32ProcessID);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool Process32First(IntPtr hSnapshot, ref PROCESSENTRY32 lppe);
@@ -166,8 +176,77 @@ public class Program {
         } catch {}
     }
 
+    static bool TryParseColorRefArg(string raw, out uint value) {
+        value = DWMWA_COLOR_DEFAULT;
+        if (string.IsNullOrEmpty(raw)) return false;
+        string s = raw.Trim().ToLowerInvariant();
+        if (s == "none") {
+            value = DWMWA_COLOR_NONE;
+            return true;
+        }
+        if (s == "default") {
+            value = DWMWA_COLOR_DEFAULT;
+            return true;
+        }
+        if (s.StartsWith("0x")) {
+            s = s.Substring(2);
+            return uint.TryParse(s, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out value);
+        }
+        return uint.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out value);
+    }
+
+    static int HandleSetDwmFrame(string[] args) {
+        if (args.Length < 3) {
+            Console.WriteLine("{\"ok\":false,\"error\":\"usage: --set-dwm-frame <hwndDec> <dark01> [borderColorRef] [captionColorRef]\"}");
+            return 2;
+        }
+        long hwndVal = 0;
+        if (!long.TryParse(args[1], out hwndVal) || hwndVal <= 0) {
+            Console.WriteLine("{\"ok\":false,\"error\":\"invalid hwnd\"}");
+            return 2;
+        }
+        IntPtr targetHwnd = new IntPtr(hwndVal);
+        if (!IsWindow(targetHwnd)) {
+            Console.WriteLine("{\"ok\":false,\"error\":\"window not found\"}");
+            return 3;
+        }
+        int darkVal = (args[2] == "1" || string.Equals(args[2], "true", StringComparison.OrdinalIgnoreCase)) ? 1 : 0;
+        int darkHr = DwmSetWindowAttribute(targetHwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref darkVal, 4);
+        if (darkHr != 0) {
+            darkHr = DwmSetWindowAttribute(targetHwnd, DWMWA_USE_IMMERSIVE_DARK_MODE_OLD, ref darkVal, 4);
+        }
+        int borderHr = 0;
+        uint borderRef = DWMWA_COLOR_DEFAULT;
+        bool hasBorder = args.Length >= 4 && TryParseColorRefArg(args[3], out borderRef);
+        if (hasBorder) {
+            borderHr = DwmSetWindowAttribute(targetHwnd, DWMWA_BORDER_COLOR, ref borderRef, 4);
+        }
+        int captionHr = 0;
+        uint captionRef = DWMWA_COLOR_DEFAULT;
+        bool hasCaption = args.Length >= 5 && TryParseColorRefArg(args[4], out captionRef);
+        if (hasCaption) {
+            captionHr = DwmSetWindowAttribute(targetHwnd, DWMWA_CAPTION_COLOR, ref captionRef, 4);
+        }
+        bool ok = (darkHr == 0) || (hasBorder && borderHr == 0);
+        Console.WriteLine(string.Format(
+            "{{\"ok\":{0},\"hwnd\":\"0x{1:X}\",\"dark\":{2},\"darkHr\":{3},\"borderApplied\":{4},\"borderHr\":{5},\"captionApplied\":{6},\"captionHr\":{7}}}",
+            ok ? "true" : "false",
+            hwndVal,
+            darkVal,
+            darkHr,
+            hasBorder ? "true" : "false",
+            borderHr,
+            hasCaption ? "true" : "false",
+            captionHr
+        ));
+        return ok ? 0 : 4;
+    }
+
     public static int Main(string[] args) {
         Console.OutputEncoding = Encoding.UTF8;
+        if (args != null && args.Length >= 1 && args[0] == "--set-dwm-frame") {
+            return HandleSetDwmFrame(args);
+        }
         IntPtr prevDpi = SetThreadDpiAwarenessContext((IntPtr)(-4));
 
         string runnerBat = "";

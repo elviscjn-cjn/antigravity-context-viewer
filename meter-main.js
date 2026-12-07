@@ -6,12 +6,14 @@ const { execFile } = require('child_process');
 let ipcMain = null;
 let app = null;
 let Menu = null;
+let nativeTheme = null;
 try {
   const electron = require('electron');
   if (electron && typeof electron === 'object') {
     ipcMain = electron.ipcMain;
     app = electron.app;
     Menu = electron.Menu;
+    nativeTheme = electron.nativeTheme;
   }
 } catch { }
 const {
@@ -1485,17 +1487,28 @@ function registerMeterIpcHandlers(ipcMain) {
       if (!targetWin || targetWin.isDestroyed?.()) return { ok: false };
       if (process.platform === 'win32') {
         try {
-          if (typeof targetWin.setMenuBarVisibility === 'function') targetWin.setMenuBarVisibility(false);
-          targetWin.autoHideMenuBar = true;
+          if (typeof targetWin.setMenuBarVisibility === 'function' && (typeof targetWin.isMenuBarVisible !== 'function' || targetWin.isMenuBarVisible() !== false)) {
+            targetWin.setMenuBarVisibility(false);
+          }
+          if (targetWin.autoHideMenuBar !== true) {
+            targetWin.autoHideMenuBar = true;
+          }
         } catch { }
+        syncWin11WindowFrameBorder(targetWin, {
+          color: typeof options?.color === 'string' ? options.color : '',
+          isDark: typeof options?.isDark === 'boolean' ? options.isDark : undefined,
+          themeMode: typeof options?.themeMode === 'string' ? options.themeMode : undefined
+        });
       }
-      if (typeof targetWin.setTitleBarOverlay !== 'function') return { ok: true };
+      if (isWindowUsingCustomControls(targetWin) || typeof targetWin.setTitleBarOverlay !== 'function') {
+        return { ok: true, customWindowControls: isWindowUsingCustomControls(targetWin) };
+      }
       const patch = {};
       if (options && typeof options.color === 'string') patch.color = options.color;
       if (options && typeof options.symbolColor === 'string') patch.symbolColor = options.symbolColor;
       const rawHeight = options?.height ?? options?.heightCssPx;
       if (options && Number.isFinite(Number(rawHeight)) && Number(rawHeight) >= 24) {
-        // 严格遵循宿主原生 30px 高度规范，防止 WCO 覆盖会话工具栏行
+        // 遵循宿主原生 30px 高度规范，避免 WCO 覆盖会话工具栏行
         patch.height = Math.max(26, Math.min(32, Math.round(Number(rawHeight))));
       } else {
         patch.height = 30;
@@ -1957,7 +1970,18 @@ function registerMeterIpcHandlers(ipcMain) {
       const { readHostThemeConfig, writeHostThemeMode } = require('./local-api');
       const action = String(payload?.action || 'get').trim().toLowerCase();
       if (action === 'set') {
-        return await writeHostThemeMode(payload?.mode, { origin: url.origin });
+        const res = await writeHostThemeMode(payload?.mode, { origin: url.origin });
+        if (res && res.ok && process.platform === 'win32') {
+          try {
+            const targetMode = String(payload?.mode || '').trim().toLowerCase();
+            syncAllOpenWin11WindowFrames({
+              themeMode: targetMode,
+              isDark: targetMode === 'dark' ? true : (targetMode === 'light' ? false : undefined),
+              force: true
+            });
+          } catch { }
+        }
+        return res;
       }
       return readHostThemeConfig();
     } catch (e) {
@@ -2283,12 +2307,213 @@ function countOpenHostWindows() {
 }
 
 
+const DWM_COLOR_NONE = 0xFFFFFFFE;
+const DWM_COLOR_DEFAULT = 0xFFFFFFFF;
+const lastDwmFrameSigByWin = new WeakMap();
+
+function isWindowUsingCustomControls(win) {
+  if (!win) return false;
+  try {
+    const utils = require('./utils');
+    if (typeof utils?.hasCustomWindowControls === 'function') {
+      return Boolean(utils.hasCustomWindowControls(win));
+    }
+  } catch { }
+  return false;
+}
+
+function hexToWin32ColorRef(hexOrKeyword) {
+  const raw = String(hexOrKeyword || '').trim().toLowerCase();
+  if (raw === 'none') return DWM_COLOR_NONE;
+  if (raw === 'default') return DWM_COLOR_DEFAULT;
+  const m = raw.match(/^#([0-9a-f]{6})$/i);
+  if (!m) return null;
+  const r = parseInt(m[1].slice(0, 2), 16);
+  const g = parseInt(m[1].slice(2, 4), 16);
+  const b = parseInt(m[1].slice(4, 6), 16);
+  // Win32 COLORREF 字节序为 0x00BBGGRR
+  return ((b & 0xff) << 16) | ((g & 0xff) << 8) | (r & 0xff);
+}
+
+function isDarkHexColor(hex) {
+  const m = String(hex || '').trim().match(/^#([0-9a-f]{6})$/i);
+  if (!m) return null;
+  const r = parseInt(m[1].slice(0, 2), 16);
+  const g = parseInt(m[1].slice(2, 4), 16);
+  const b = parseInt(m[1].slice(4, 6), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) < 128;
+}
+
+function parseNativeWindowHandleId(win) {
+  try {
+    if (!win || typeof win.getNativeWindowHandle !== 'function') return '';
+    const buf = win.getNativeWindowHandle();
+    if (!Buffer.isBuffer(buf) || buf.length < 4) return '';
+    if (buf.length >= 8 && typeof buf.readBigUInt64LE === 'function') {
+      const val = buf.readBigUInt64LE(0);
+      return val > 0n ? val.toString(10) : '';
+    }
+    const val32 = buf.readUInt32LE(0);
+    return val32 > 0 ? String(val32) : '';
+  } catch {
+    return '';
+  }
+}
+
+function syncNativeThemeSourceForHost(options = {}) {
+  const themeObj = options._nativeTheme || nativeTheme;
+  if (!themeObj || typeof themeObj !== 'object') return null;
+  let mode = String(options.themeMode || '').trim().toLowerCase();
+  if (mode !== 'dark' && mode !== 'light' && mode !== 'auto' && mode !== 'system') {
+    try {
+      const readCfg = options._readHostThemeConfig || require('./local-api').readHostThemeConfig;
+      const cfg = typeof readCfg === 'function' ? readCfg() : null;
+      if (cfg && typeof cfg.mode === 'string') {
+        mode = cfg.mode.trim().toLowerCase();
+      }
+    } catch { }
+  }
+  const targetSource = mode === 'dark'
+    ? 'dark'
+    : (mode === 'light' ? 'light' : (mode === 'auto' || mode === 'system' ? 'system' : null));
+  if (targetSource && themeObj.themeSource !== targetSource) {
+    try { themeObj.themeSource = targetSource; } catch { }
+  }
+  return { mode: mode || 'auto', themeSource: themeObj.themeSource || null };
+}
+
+function resolvePreferredHostDarkState(options = {}) {
+  if (typeof options.isDark === 'boolean') return options.isDark;
+  const fromColor = isDarkHexColor(options.color);
+  if (fromColor !== null) return fromColor;
+  const explicitMode = String(options.themeMode || '').trim().toLowerCase();
+  if (explicitMode === 'dark') return true;
+  if (explicitMode === 'light') return false;
+  try {
+    const readCfg = options._readHostThemeConfig || require('./local-api').readHostThemeConfig;
+    const cfg = typeof readCfg === 'function' ? readCfg() : null;
+    if (cfg?.mode === 'dark') return true;
+    if (cfg?.mode === 'light') return false;
+  } catch { }
+  const themeObj = options._nativeTheme || nativeTheme;
+  if (themeObj && typeof themeObj.shouldUseDarkColors === 'boolean') {
+    return themeObj.shouldUseDarkColors;
+  }
+  return true;
+}
+
+/**
+ * 同步 Windows 11 原生 DWM 深浅框架与外框色，消除系统浅色 + 应用深色组合下
+ * titleBarStyle: 'hidden' 窗口在左、右、底三边露出的亮白 1px 非客户区边框。
+ */
+function syncWin11WindowFrameBorder(win, options = {}) {
+  const platform = options._platform || process.platform;
+  if (platform !== 'win32' || !win || win.isDestroyed?.()) {
+    return { applied: false, skipped: true, reason: 'unsupported_or_destroyed' };
+  }
+  syncNativeThemeSourceForHost(options);
+  const isDark = resolvePreferredHostDarkState(options);
+  const rawColor = String(options.color || '').trim();
+  const surfaceHex = /^#[0-9a-f]{6}$/i.test(rawColor)
+    ? rawColor.toLowerCase()
+    : (isDark ? '#212121' : '#fafafa');
+
+  try {
+    if (typeof win.setBackgroundColor === 'function') {
+      win.setBackgroundColor(surfaceHex);
+    }
+  } catch { }
+
+  const hwndStr = options._hwndStr || parseNativeWindowHandleId(win);
+  if (!hwndStr) {
+    return { applied: false, skipped: true, reason: 'no_hwnd', isDark, surfaceHex };
+  }
+
+  // 深色下将 DWM 边框与外壳底色对齐以消除浅色亮边；浅色下恢复系统默认细边
+  const borderColorRef = isDark
+    ? (hexToWin32ColorRef(surfaceHex) ?? hexToWin32ColorRef('#212121'))
+    : DWM_COLOR_DEFAULT;
+  const captionColorRef = isDark
+    ? (hexToWin32ColorRef(surfaceHex) ?? hexToWin32ColorRef('#212121'))
+    : DWM_COLOR_DEFAULT;
+
+  const sig = `${hwndStr}|${isDark ? 1 : 0}|${borderColorRef}|${captionColorRef}`;
+  if (!options.force && lastDwmFrameSigByWin.get(win) === sig) {
+    return { applied: false, skipped: true, reason: 'unchanged', sig, isDark, surfaceHex };
+  }
+
+  const execFn = options._execFile || execFile;
+  if (process.env.AG_METER_TEST_MODE === '1' && !options._execFile) {
+    lastDwmFrameSigByWin.set(win, sig);
+    return { applied: true, simulated: true, sig, isDark, surfaceHex, borderColorRef, captionColorRef };
+  }
+
+  let helperPath = options._helperPath || '';
+  if (!helperPath) {
+    try {
+      const { resolveHelperExecutable } = require('./meter-cli-launcher');
+      const probed = typeof resolveHelperExecutable === 'function' ? resolveHelperExecutable() : null;
+      helperPath = probed?.ok && probed.helperPath ? probed.helperPath : '';
+    } catch { }
+  }
+  if (!helperPath) {
+    return { applied: false, skipped: true, reason: 'helper_not_found', isDark, surfaceHex };
+  }
+
+  const args = [
+    '--set-dwm-frame',
+    hwndStr,
+    isDark ? '1' : '0',
+    `0x${(borderColorRef >>> 0).toString(16).padStart(8, '0')}`,
+    `0x${(captionColorRef >>> 0).toString(16).padStart(8, '0')}`
+  ];
+  lastDwmFrameSigByWin.set(win, sig);
+  try {
+    execFn(helperPath, args, { windowsHide: true, timeout: 3000 }, (err) => {
+      if (err) {
+        if (lastDwmFrameSigByWin.get(win) === sig) lastDwmFrameSigByWin.delete(win);
+        logDiagnostic('win11_dwm_frame:error', { hwnd: hwndStr, error: err.message });
+      }
+    });
+    return { applied: true, sig, hwnd: hwndStr, isDark, surfaceHex, borderColorRef, captionColorRef, args };
+  } catch (err) {
+    lastDwmFrameSigByWin.delete(win);
+    logDiagnostic('win11_dwm_frame:spawn_error', { hwnd: hwndStr, error: err?.message || String(err) });
+    return { applied: false, error: err?.message || String(err) };
+  }
+}
+
+function syncAllOpenWin11WindowFrames(options = {}) {
+  if ((options._platform || process.platform) !== 'win32') return 0;
+  const seen = new Set();
+  const list = [];
+  const pushWin = (w) => {
+    if (!w || seen.has(w) || w.isDestroyed?.()) return;
+    seen.add(w);
+    list.push(w);
+  };
+  try {
+    const utils = require('./utils');
+    const wins = typeof utils?.getHubWindows === 'function' ? utils.getHubWindows() : [];
+    for (const w of wins) pushWin(w);
+  } catch { }
+  try {
+    const { BrowserWindow, BaseWindow } = require('electron');
+    for (const w of (typeof BrowserWindow?.getAllWindows === 'function' ? BrowserWindow.getAllWindows() : [])) pushWin(w);
+    for (const w of (typeof BaseWindow?.getAllWindows === 'function' ? BaseWindow.getAllWindows() : [])) pushWin(w);
+  } catch { }
+  for (const w of list) {
+    syncWin11WindowFrameBorder(w, options);
+  }
+  return list.length;
+}
+
 function syncWindowOverlayHeight(win) {
   try {
-    if (!win || process.platform === 'darwin' || win.isDestroyed?.() || typeof win.setTitleBarOverlay !== 'function') return;
+    if (!win || process.platform === 'darwin' || win.isDestroyed?.() || isWindowUsingCustomControls(win) || typeof win.setTitleBarOverlay !== 'function') return;
     const wc = getWindowWebContents(win);
     const zf = typeof wc?.getZoomFactor === 'function' ? wc.getZoomFactor() : 1;
-    // 严格遵循宿主原生 30px 默认高度（DEFAULT_TITLE_BAR_OVERLAY_HEIGHT），避免写死 40px 产生右上角大黑块色差
+    // 遵循宿主原生 30px 默认高度（DEFAULT_TITLE_BAR_OVERLAY_HEIGHT），避免右上角高度色差
     const baseH = 30;
     const targetH = Math.max(26, Math.min(48, Math.round(baseH * (Number.isFinite(zf) && zf > 0 ? zf : 1))));
     if (lastOverlayHeightByWin.get(win) === targetH) return;
@@ -2447,13 +2672,20 @@ exports.installContextMeter = function (win) {
       } catch { }
     };
     ensureHiddenMenuBar();
+    syncWin11WindowFrameBorder(win);
     const onWinVisibleOrActive = () => {
       ensureHiddenMenuBar();
+      syncWin11WindowFrameBorder(win);
       void ensureMeterInjected(win, { force: false, softEvent: true });
+    };
+    const onWinUnmaximize = () => {
+      ensureHiddenMenuBar();
+      syncWin11WindowFrameBorder(win, { force: true });
     };
     win.on?.('show', onWinVisibleOrActive);
     win.on?.('restore', onWinVisibleOrActive);
     win.on?.('focus', onWinVisibleOrActive);
+    win.on?.('unmaximize', onWinUnmaximize);
 
     // 托盘常驻与会话保持：点击窗口右上角关闭时，若满足后台常驻与主会话条件，隐藏至托盘而非销毁，避免重新打开丢失会话
     try {
@@ -3191,3 +3423,7 @@ exports.clearCapturedCsrfToken = clearCapturedCsrfToken;
 exports.buildSenderOriginAuthOptions = buildSenderOriginAuthOptions;
 exports.translateMenuTemplate = translateMenuTemplate;
 exports.installNativeMenuTranslation = installNativeMenuTranslation;
+exports.hexToWin32ColorRef = hexToWin32ColorRef;
+exports.parseNativeWindowHandleId = parseNativeWindowHandleId;
+exports.syncNativeThemeSourceForHost = syncNativeThemeSourceForHost;
+exports.syncWin11WindowFrameBorder = syncWin11WindowFrameBorder;

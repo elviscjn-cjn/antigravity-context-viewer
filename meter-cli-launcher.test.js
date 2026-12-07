@@ -716,3 +716,86 @@ test('CLI 启动模块 12 (Issue #109): resolveCliExecutable 支持从自定义 
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Windows 11 DWM 窗口外框暗色同步：COLORREF 换算、nativeTheme 同步、去重缓存与 helper --set-dwm-frame', () => {
+  const meterMain = require('./meter-main');
+  assert.equal(meterMain.hexToWin32ColorRef('#212121'), 0x00212121);
+  assert.equal(meterMain.hexToWin32ColorRef('#123456'), 0x00563412);
+  assert.equal(meterMain.hexToWin32ColorRef('none'), 0xfffffffe);
+  assert.equal(meterMain.hexToWin32ColorRef('default'), 0xffffffff);
+  assert.equal(meterMain.hexToWin32ColorRef('invalid'), null);
+
+  const hwndBuf = Buffer.alloc(8);
+  hwndBuf.writeBigUInt64LE(0x123456n, 0);
+  const bgCalls = [];
+  const fakeWin = {
+    isDestroyed: () => false,
+    getNativeWindowHandle: () => hwndBuf,
+    setBackgroundColor: (c) => bgCalls.push(c)
+  };
+  assert.equal(meterMain.parseNativeWindowHandleId(fakeWin), String(0x123456));
+
+  // nativeTheme.themeSource 仅在显式 dark/light 时覆盖，auto 保持 system
+  const fakeTheme = { themeSource: 'system', shouldUseDarkColors: false };
+  meterMain.syncNativeThemeSourceForHost({ _nativeTheme: fakeTheme, _readHostThemeConfig: () => ({ mode: 'dark' }) });
+  assert.equal(fakeTheme.themeSource, 'dark');
+  meterMain.syncNativeThemeSourceForHost({ _nativeTheme: fakeTheme, _readHostThemeConfig: () => ({ mode: 'auto' }) });
+  assert.equal(fakeTheme.themeSource, 'system');
+  meterMain.syncNativeThemeSourceForHost({ _nativeTheme: fakeTheme, _readHostThemeConfig: () => ({ mode: 'light' }) });
+  assert.equal(fakeTheme.themeSource, 'light');
+
+  // 深色窗口同步：同步 dark=1 + #212121 外框色 + 同参数去重 + 切浅色恢复 default + 非 win32 跳过
+  const execCalls = [];
+  const mockExec = (bin, args, opts, cb) => {
+    execCalls.push({ bin, args, opts });
+    if (typeof cb === 'function') cb(null, '{"ok":true}', '');
+  };
+  const r1 = meterMain.syncWin11WindowFrameBorder(fakeWin, {
+    _platform: 'win32',
+    _nativeTheme: fakeTheme,
+    _readHostThemeConfig: () => ({ mode: 'dark' }),
+    _helperPath: 'C:\\mock\\cli-window-helper.exe',
+    _execFile: mockExec,
+    color: '#212121',
+    isDark: true
+  });
+  assert.equal(r1.applied, true);
+  assert.equal(fakeTheme.themeSource, 'dark');
+  assert.equal(bgCalls[0], '#212121');
+  assert.deepEqual(execCalls[0].args, ['--set-dwm-frame', String(0x123456), '1', '0x00212121', '0x00212121']);
+
+  const rDup = meterMain.syncWin11WindowFrameBorder(fakeWin, {
+    _platform: 'win32',
+    _nativeTheme: fakeTheme,
+    _readHostThemeConfig: () => ({ mode: 'dark' }),
+    _helperPath: 'C:\\mock\\cli-window-helper.exe',
+    _execFile: mockExec,
+    color: '#212121',
+    isDark: true
+  });
+  assert.equal(rDup.skipped, true);
+  assert.equal(rDup.reason, 'unchanged');
+  assert.equal(execCalls.length, 1);
+
+  const rLight = meterMain.syncWin11WindowFrameBorder(fakeWin, {
+    _platform: 'win32',
+    _nativeTheme: fakeTheme,
+    _readHostThemeConfig: () => ({ mode: 'light' }),
+    _helperPath: 'C:\\mock\\cli-window-helper.exe',
+    _execFile: mockExec,
+    color: '#fafafa',
+    isDark: false
+  });
+  assert.equal(rLight.applied, true);
+  assert.equal(fakeTheme.themeSource, 'light');
+  assert.deepEqual(execCalls[1].args, ['--set-dwm-frame', String(0x123456), '0', '0xffffffff', '0xffffffff']);
+
+  const rMac = meterMain.syncWin11WindowFrameBorder(fakeWin, { _platform: 'darwin', _execFile: mockExec });
+  assert.equal(rMac.skipped, true);
+
+  // 验证 cli-window-helper.cs 包含 --set-dwm-frame 与 dwmapi.dll 入口
+  const csSrc = fs.readFileSync(path.join(__dirname, 'scripts', 'cli-window-helper.cs'), 'utf8');
+  assert.match(csSrc, /DwmSetWindowAttribute/);
+  assert.match(csSrc, /--set-dwm-frame/);
+  assert.match(csSrc, /DWMWA_BORDER_COLOR\s*=\s*34/);
+});

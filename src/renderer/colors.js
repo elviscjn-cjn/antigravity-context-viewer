@@ -1569,11 +1569,12 @@ function syncNativeOverlayTheme() {
     if (typeof window === 'undefined') return;
     const { bg, fg } = resolveNativeTitlebarOverlayColors();
     if (!/^#[0-9a-f]{6}$/i.test(bg) || !/^#[0-9a-f]{6}$/i.test(fg)) return;
-    const overlayKey = `${bg}|${fg}|30`;
+    const hostIsDark = getSystemTheme() !== 'light';
+    const overlayKey = `${bg}|${fg}|30|${hostIsDark ? 'dark' : 'light'}`;
     if (overlayKey === lastSyncedOverlayKey) return;
     lastSyncedOverlayKey = overlayKey;
     if (typeof window.contextMeterAPI?.syncOverlay === 'function') {
-      void window.contextMeterAPI.syncOverlay({ color: bg, symbolColor: fg, height: 30, heightCssPx: 30 });
+      void window.contextMeterAPI.syncOverlay({ color: bg, symbolColor: fg, height: 30, heightCssPx: 30, isDark: hostIsDark });
     } else if (typeof window.electronNative?.setTitleBarOverlay === 'function') {
       void window.electronNative.setTitleBarOverlay({ color: bg, symbolColor: fg, height: 30 });
     }
