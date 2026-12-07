@@ -67933,6 +67933,49 @@ let activeCnyTimerId = null;
     if (state.orbLinkedPanel && typeof syncFloatingOrbState === 'function') syncFloatingOrbState();
   }
 
+  let highlightedSetting;
+  let highlightTimer;
+  const settingsHighlightStyles = new Map();
+
+  function clearSettingsHighlight() {
+    clearTimeout(highlightTimer);
+    highlightedSetting?.classList.remove('ag-settings-highlight');
+    highlightedSetting = null;
+  }
+
+  function highlightSettingsTarget(target) {
+    if (!target?.isConnected || !target.getRootNode) return;
+    const root = target.getRootNode();
+    let style = settingsHighlightStyles.get(root);
+    if (!style?.isConnected) {
+      style = document.createElement('style');
+      style.textContent = `.ag-settings-highlight{position:relative;isolation:isolate}
+@property --ag-settings-angle{syntax:'<angle>';inherits:false;initial-value:0deg}
+.ag-settings-highlight::before,.ag-settings-highlight::after{content:'';pointer-events:none;position:absolute;inset:0;border-radius:12px;opacity:0;animation:agSettingsBreathe 1.9s ease-in-out 1}
+.ag-settings-highlight::before{padding:2px;background:conic-gradient(from var(--ag-settings-angle),#4285f4,#34a853,#fbbc04,#ea4335,#4285f4);mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude}.ag-settings-highlight::after{box-shadow:0 0 7px 1px #4285f455,inset 0 0 6px #4285f42e}
+@keyframes agSettingsBreathe{0%{opacity:0;--ag-settings-angle:0deg}46%{opacity:.85;--ag-settings-angle:18deg}100%{opacity:0;--ag-settings-angle:42deg}}
+@media(prefers-reduced-motion:reduce){.ag-settings-highlight::before,.ag-settings-highlight::after{animation:none}.ag-settings-highlight{outline:2px solid #4285f4;outline-offset:-2px}}`;
+      (root.head || root).appendChild(style);
+      settingsHighlightStyles.set(root, style);
+    }
+    clearSettingsHighlight();
+    void target.offsetWidth;
+    target.classList.add('ag-settings-highlight');
+    highlightedSetting = target;
+    highlightTimer = setTimeout(clearSettingsHighlight, 1900);
+  }
+
+  function onSettingsTarget(event) {
+    highlightSettingsTarget(event.composedPath()[0]);
+  }
+  document.addEventListener('ag-settings-target', onSettingsTarget);
+  activeDisposers.add(() => {
+    document.removeEventListener('ag-settings-target', onSettingsTarget);
+    clearSettingsHighlight();
+    for (const style of settingsHighlightStyles.values()) style.remove();
+    settingsHighlightStyles.clear();
+  });
+
   function focusSettingsCardSection(targetId) {
     if (!targetId) return;
     const navGroup = el('settings-quick-nav-group');
@@ -67957,11 +68000,7 @@ let activeCnyTimerId = null;
       }
       setTimeout(() => {
         targetEl.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-        if (targetEl.style) {
-          targetEl.style.transition = 'box-shadow 0.3s ease';
-          targetEl.style.boxShadow = '0 0 0 2px var(--ag-host-accent, var(--primary, #3274f6))';
-          setTimeout(() => { if (targetEl.style) targetEl.style.boxShadow = ''; }, 1400);
-        }
+        highlightSettingsTarget(targetEl);
       }, 60);
     } catch { }
   }
@@ -212467,7 +212506,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: 'a508d71d8704e343',
+    buildId: 'e30b29d961887396',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
