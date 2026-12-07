@@ -231,6 +231,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_MORPH_INDICATOR_TOOLBAR_MODULE */', () => morphIndicatorToolbar)
     .replace('  /* @INSERT_NEXT_PROMPT_ALIGNMENT_MODULE */', () => nextPromptAlignment)
     .replace('  /* @INSERT_NEXT_PROMPT_PARTICLES_MODULE */', () => nextPromptParticles)
+    .replace('  /* @INSERT_PROJECT_MEMORY_MODULE */', () => readOptionalRendererModule('project-memory.js'))
     .replace('  /* @INSERT_THEME_TRI_SWITCH_MODULE */', () => themeTriSwitch)
     .replace('  /* @INSERT_STATUS_PILL_MODULE */', () => statusPill)
     .replace('  /* @INSERT_DAILY_USAGE_COMPARE_MODULE */', () => dailyUsageCompare)

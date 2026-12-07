@@ -200,6 +200,7 @@ const MAX_RECORD_CALLS = 500; // 单批次最大记录数
 const ALLOWED_ROUTES = [
   '/runtime-info',
   '/scan',
+  '/project-memory',
   '/turn-state',
   '/token-history',
   '/session-timeline',
@@ -2346,6 +2347,15 @@ function createLiveRequestHandler({
           : undefined;
         const effectiveSessionFetch = effectiveOrigin && typeof getCdpSessionFetch === 'function' ? getCdpSessionFetch(effectiveOrigin) : undefined;
         const effectiveCsrfResolver = effectiveOrigin && typeof getCdpCsrfTokenResolver === 'function' ? getCdpCsrfTokenResolver(effectiveOrigin) : undefined;
+        if (req.url === '/project-memory') {
+          const local = effectiveOrigin && effectiveOrigin === reqOrigin && !hasCdpBridgeForOrigin?.(effectiveOrigin);
+          const result = local ? await require('./meter-collector').projectMemoryRequest(effectiveOrigin, request, {
+            csrfToken: effectiveCsrfToken, resolveCsrfToken: effectiveCsrfResolver, projectMemoryLocal: true
+          }) : {ok:false, code:'no-project'};
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(result));
+          return;
+        }
         if (req.url === '/turn-state') {
           if (!effectiveOrigin) {
             res.setHeader('Content-Type', 'application/json');

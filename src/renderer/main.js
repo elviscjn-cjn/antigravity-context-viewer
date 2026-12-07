@@ -43390,6 +43390,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   /* @INSERT_NEXT_PROMPT_ALIGNMENT_MODULE */
   /* @INSERT_NEXT_PROMPT_PARTICLES_MODULE */
   /* @INSERT_THEME_TRI_SWITCH_MODULE */
+  /* @INSERT_PROJECT_MEMORY_MODULE */
   /* @INSERT_STATUS_PILL_MODULE */
   /* @INSERT_DAILY_USAGE_COMPARE_MODULE */
 
@@ -62612,6 +62613,23 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   };
   activeDisposers.add(disposeConversationDetailsHook);
   earlyDisposeHooks.push(disposeConversationDetailsHook);
+
+  if (typeof createProjectMemory === 'function') {
+    const memory = createProjectMemory({
+      language: () => currentPanelLanguage,
+      conversation: () => state.layout?.focusedIsBlankPane ? null : state.layout?.focusedPaneId || state.route || null,
+      openSettings: () => sidebarAccountCtrl?.triggerNativeSettingsOpen(),
+      async request(payload) {
+        const api = window.contextMeterAPI;
+        const { result } = await callBackendWithPriority({
+          ipcCall: api?.projectMemory ? () => api.projectMemory(payload) : null,
+          liveRoute: '/project-memory', liveBody: payload
+        });
+        return result;
+      }
+    });
+    activeDisposers.add(() => memory.dispose());
+  }
 
   globalThis.__AGContextMeter = {
     buildId: '__AG_RENDER_BUILD_ID__',

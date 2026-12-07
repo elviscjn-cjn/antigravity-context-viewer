@@ -1639,6 +1639,14 @@ function registerMeterIpcHandlers(ipcMain) {
     return require('./meter-storage').getConnectorNames();
   });
 
+  ipcMain.handle('context-meter:project-memory', async (event, payload) => {
+    const url = isLocalMainFrameSender(event);
+    if (!url || isRemoteSenderSession(event.sender)) return { ok: false, code: 'no-project' };
+    return require('./meter-collector').projectMemoryRequest(url.origin, payload, {
+      ...buildSenderOriginAuthOptions(event, url.origin), resolveCsrfToken: createSenderCsrfResolver(event, url.origin),
+      projectMemoryLocal: true
+    });
+  });
   ipcMain.handle('context-meter:personal-instructions', (event, request) => {
     if (!isLocalMainFrameSender(event)) throw new Error('仅允许本机主聊天窗口');
     return require('./meter-storage').personalInstructions(request);
