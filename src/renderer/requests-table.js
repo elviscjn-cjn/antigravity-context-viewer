@@ -82,20 +82,104 @@
     return `$${Number(v.toFixed(4))}/M`;
   }
 
-  function formatDurationShort(sec) {
+  const RT_FALLBACK_I18N = Object.freeze({
+    'reqTable.filterAria': { 'zh-CN': '状态筛选', 'zh-TW': '狀態篩選', en: 'Status filter' },
+    'reqTable.filterAll': { 'zh-CN': '全部', 'zh-TW': '全部', en: 'All' },
+    'reqTable.filterSuccess': { 'zh-CN': '成功', 'zh-TW': '成功', en: 'Success' },
+    'reqTable.filterError': { 'zh-CN': '异常', 'zh-TW': '異常', en: 'Error' },
+    'reqTable.syncPrice': { 'zh-CN': '同步价格', 'zh-TW': '同步價格', en: 'Sync prices' },
+    'reqTable.syncing': { 'zh-CN': '同步中…', 'zh-TW': '同步中…', en: 'Syncing…' },
+    'reqTable.refresh': { 'zh-CN': '刷新', 'zh-TW': '重新整理', en: 'Refresh' },
+    'reqTable.builtinTable': { 'zh-CN': '内置表', 'zh-TW': '內建表', en: 'Built-in table' },
+    'reqTable.builtinPricing': { 'zh-CN': '内置参考定价', 'zh-TW': '內建參考定價', en: 'Built-in reference pricing' },
+    'reqTable.statusStreaming': { 'zh-CN': '进行中', 'zh-TW': '進行中', en: 'Running' },
+    'reqTable.statusPrefix': { 'zh-CN': '状态：{label}', 'zh-TW': '狀態：{label}', en: 'Status: {label}' },
+    'reqTable.colTime': { 'zh-CN': '时间', 'zh-TW': '時間', en: 'Time' },
+    'reqTable.colSession': { 'zh-CN': '会话', 'zh-TW': '工作階段', en: 'Session' },
+    'reqTable.colModel': { 'zh-CN': '模型', 'zh-TW': '模型', en: 'Model' },
+    'reqTable.colAccount': { 'zh-CN': '账号', 'zh-TW': '帳號', en: 'Account' },
+    'reqTable.colInput': { 'zh-CN': '输入', 'zh-TW': '輸入', en: 'Input' },
+    'reqTable.colCacheHit': { 'zh-CN': '缓存命中', 'zh-TW': '快取命中', en: 'Cache hit' },
+    'reqTable.colOutput': { 'zh-CN': '输出', 'zh-TW': '輸出', en: 'Output' },
+    'reqTable.colCost': { 'zh-CN': '费用', 'zh-TW': '費用', en: 'Cost' },
+    'reqTable.colDuration': { 'zh-CN': '耗时', 'zh-TW': '耗時', en: 'Duration' },
+    'reqTable.emptyFiltered': { 'zh-CN': '当前筛选条件下暂无请求记录', 'zh-TW': '目前篩選條件下暫無請求記錄', en: 'No requests match the current filter' },
+    'reqTable.summaryCount': { 'zh-CN': '{n} 条请求', 'zh-TW': '{n} 條請求', en: '{n} requests' },
+    'reqTable.summaryTotalTok': { 'zh-CN': '总 Token {val}', 'zh-TW': '總 Token {val}', en: 'Total tokens {val}' },
+    'reqTable.summaryAvgHit': { 'zh-CN': '平均缓存命中 {val}', 'zh-TW': '平均快取命中 {val}', en: 'Avg cache hit {val}' },
+    'reqTable.summaryTotalCost': { 'zh-CN': '总费用 {val}', 'zh-TW': '總費用 {val}', en: 'Total cost {val}' },
+    'reqTable.summaryCacheSaved': { 'zh-CN': '缓存节省 {val}', 'zh-TW': '快取節省 {val}', en: 'Cache saved {val}' },
+    'reqTable.secInfo': { 'zh-CN': '请求信息', 'zh-TW': '請求資訊', en: 'Request info' },
+    'reqTable.secTokens': { 'zh-CN': 'Token 明细', 'zh-TW': 'Token 明細', en: 'Token breakdown' },
+    'reqTable.secTiming': { 'zh-CN': '耗时与速度', 'zh-TW': '耗時與速度', en: 'Timing & speed' },
+    'reqTable.secCost': { 'zh-CN': '费用明细', 'zh-TW': '費用明細', en: 'Cost breakdown' },
+    'reqTable.copy': { 'zh-CN': '复制', 'zh-TW': '複製', en: 'Copy' },
+    'reqTable.copied': { 'zh-CN': '已复制', 'zh-TW': '已複製', en: 'Copied' },
+    'reqTable.fullTime': { 'zh-CN': '完整时间', 'zh-TW': '完整時間', en: 'Full timestamp' },
+    'reqTable.source': { 'zh-CN': '来源', 'zh-TW': '來源', en: 'Source' },
+    'reqTable.sourceDesktop': { 'zh-CN': '桌面端', 'zh-TW': '桌面端', en: 'Desktop' },
+    'reqTable.newInput': { 'zh-CN': '新增输入', 'zh-TW': '新增輸入', en: 'New input' },
+    'reqTable.cacheWrite': { 'zh-CN': '缓存写入', 'zh-TW': '快取寫入', en: 'Cache write' },
+    'reqTable.thinking': { 'zh-CN': '思考', 'zh-TW': '思考', en: 'Thinking' },
+    'reqTable.ttft': { 'zh-CN': '首字耗时', 'zh-TW': '首字耗時', en: 'TTFT' },
+    'reqTable.streamDur': { 'zh-CN': '流式耗时', 'zh-TW': '串流耗時', en: 'Stream duration' },
+    'reqTable.totalDur': { 'zh-CN': '总耗时', 'zh-TW': '總耗時', en: 'Total duration' },
+    'reqTable.streamSpeed': { 'zh-CN': '流式速度', 'zh-TW': '串流速度', en: 'Stream speed' },
+    'reqTable.e2eSpeed': { 'zh-CN': '端到端速度', 'zh-TW': '端到端速度', en: 'End-to-end speed' },
+    'reqTable.priceSource': { 'zh-CN': '价格来源', 'zh-TW': '價格來源', en: 'Pricing source' },
+    'reqTable.priceUpdated': { 'zh-CN': '价格更新', 'zh-TW': '價格更新', en: 'Pricing updated' },
+    'reqTable.jumpSession': { 'zh-CN': '跳到这个会话', 'zh-TW': '跳到這個工作階段', en: 'Jump to session' },
+    'reqTable.requestedDiff': { 'zh-CN': '请求 {model}', 'zh-TW': '請求 {model}', en: 'Requested {model}' },
+    'reqTable.inSub': { 'zh-CN': '缓存 {cache} · 新增 {inp}', 'zh-TW': '快取 {cache} · 新增 {inp}', en: 'Cache {cache} · New {inp}' },
+    'reqTable.durSub': { 'zh-CN': '首字 {ttft} · {speed}', 'zh-TW': '首字 {ttft} · {speed}', en: 'TTFT {ttft} · {speed}' },
+    'reqTable.pagerEmpty': { 'zh-CN': '显示 0 / 共 0 条', 'zh-TW': '顯示 0 / 共 0 條', en: 'Showing 0 of 0' },
+    'reqTable.pagerRange': { 'zh-CN': '显示 1-{shown} / 共 {total} 条', 'zh-TW': '顯示 1-{shown} / 共 {total} 條', en: 'Showing 1-{shown} of {total}' },
+    'reqTable.pricingFoot': { 'zh-CN': '价格更新于 {updated} · 来源 {sources}', 'zh-TW': '價格更新於 {updated} · 來源 {sources}', en: 'Prices updated {updated} · Source {sources}' },
+    'reqTable.provisionalTimeTip': { 'zh-CN': '{time} · 未获取到原始请求时间，显示为本地记录时间', 'zh-TW': '{time} · 未取得原始請求時間，顯示為本機記錄時間', en: '{time} · Original timestamp unavailable; showing local record time' },
+    'reqTable.shortDurTip': { 'zh-CN': '耗时过短，速度不可靠', 'zh-TW': '耗時過短，速度不可靠', en: 'Duration too short for reliable speed' },
+    'reqTable.refreshFail': { 'zh-CN': '刷新失败：{err}', 'zh-TW': '重新整理失敗：{err}', en: 'Refresh failed: {err}' },
+    'reqTable.refreshAdded': { 'zh-CN': '已刷新 · 新增 {n} 条', 'zh-TW': '已重新整理 · 新增 {n} 條', en: 'Refreshed · {n} new' },
+    'reqTable.refreshUpToDate': { 'zh-CN': '已经是最新', 'zh-TW': '已經是最新', en: 'Already up to date' },
+    'reqTable.syncFail': { 'zh-CN': '同步价格失败：{err}', 'zh-TW': '同步價格失敗：{err}', en: 'Price sync failed: {err}' },
+    'reqTable.syncDone': { 'zh-CN': '价格表已更新', 'zh-TW': '價格表已更新', en: 'Pricing catalog updated' },
+    'turnHover.reqId': { 'zh-CN': '请求 ID', 'zh-TW': '請求 ID', en: 'Request ID' },
+    'turnHover.cacheRead': { 'zh-CN': '缓存读取', 'zh-TW': '快取讀取', en: 'Cache read' },
+    'common.unknownError': { 'zh-CN': '未知错误', 'zh-TW': '未知錯誤', en: 'Unknown error' },
+    'duration.sec': { 'zh-CN': '{s}秒', 'zh-TW': '{s}秒', en: '{s}s' },
+    'duration.minSec': { 'zh-CN': '{m}分{s}秒', 'zh-TW': '{m}分{s}秒', en: '{m}m {s}s' }
+  });
+
+  function rtTranslate(lang, key, vars = null) {
+    const g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+    const norm = (g && typeof g.__AG_NORMALIZE_PANEL_LANG__ === 'function')
+      ? g.__AG_NORMALIZE_PANEL_LANG__(lang || 'zh-CN')
+      : (lang || 'zh-CN');
+    if (g && typeof g.__AG_T_FOR_LANG__ === 'function') {
+      const hit = g.__AG_T_FOR_LANG__(norm, key, vars);
+      if (hit && hit !== key) return String(hit);
+    }
+    const entry = RT_FALLBACK_I18N[key];
+    let text = entry ? (entry[norm] || entry.en || entry['zh-CN'] || key) : key;
+    if (vars && typeof vars === 'object') {
+      text = String(text).replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : ''));
+    }
+    return text;
+  }
+
+  function formatDurationShort(sec, lang = 'zh-CN') {
     if (sec == null || !Number.isFinite(Number(sec)) || Number(sec) <= 0) return '—';
     const s = Number(sec);
     if (s >= 60) {
       const m = Math.floor(s / 60);
       const rem = Math.round(s % 60);
-      return `${m}分${rem}秒`;
+      return rtTranslate(lang, 'duration.minSec', { m, s: rem });
     }
-    if (s < 10) return `${Number(s.toFixed(1))}秒`;
-    return `${Math.round(s)}秒`;
+    if (s < 10) return rtTranslate(lang, 'duration.sec', { s: Number(s.toFixed(1)) });
+    return rtTranslate(lang, 'duration.sec', { s: Math.round(s) });
   }
 
-  function formatPricingUpdatedShort(isoStr) {
-    if (!isoStr) return '内置表';
+  function formatPricingUpdatedShort(isoStr, lang = 'zh-CN') {
+    if (!isoStr) return rtTranslate(lang, 'reqTable.builtinTable');
     const ts = Date.parse(isoStr);
     if (!Number.isFinite(ts)) return String(isoStr);
     const d = new Date(ts);
@@ -117,7 +201,7 @@
    * - 今天显示 HH:MM:SS，非今天显示 MM-DD HH:MM
    * - provisional 时间前加 "≈"，悬停提示中标明来源
    */
-  function formatTableTime(rec, nowDate = new Date()) {
+  function formatTableTime(rec, nowDate = new Date(), lang = 'zh-CN') {
     const rawTs = Number(rec?.timestamp) || (rec?.created_at ? Date.parse(rec.created_at) : NaN);
     if (!Number.isFinite(rawTs) || rawTs <= 0) {
       return { text: '—', fullText: '—', tooltip: '', isProvisional: false, ts: 0 };
@@ -132,7 +216,7 @@
     const text = isProv ? `≈${base}` : base;
     const fullText = `${ymd} ${hhmmss}`;
     const tooltip = isProv
-      ? `${fullText} · 未获取到原始请求时间，显示为本地记录时间`
+      ? rtTranslate(lang, 'reqTable.provisionalTimeTip', { time: fullText })
       : fullText;
     return { text, fullText, tooltip, isProvisional: isProv, ts: rawTs };
   }
@@ -315,8 +399,9 @@
       } catch { }
     }
     const formatUnified = (res, fallbackVal) => {
+      const spLang = options.lang || 'zh-CN';
       if (res && typeof res === 'object') {
-        if (res.isAnomaly) return { valid: false, tps: null, text: '—', tooltip: res.hoverHint || '耗时过短，速度不可靠', isAnomaly: true };
+        if (res.isAnomaly) return { valid: false, tps: null, text: '—', tooltip: res.hoverHint || rtTranslate(spLang, 'reqTable.shortDurTip'), isAnomaly: true };
         if (res.valid && Number.isFinite(Number(res.tps)) && Number(res.tps) > 0) {
           const val = Number(Number(res.tps).toFixed(1));
           return { valid: true, tps: val, text: `${val} tok/s`, tooltip: res.hoverHint || '', isAnomaly: false };
@@ -341,14 +426,14 @@
     };
   }
 
-  function resolveRecordStatus(rec) {
+  function resolveRecordStatus(rec, lang = 'zh-CN') {
     const out = String(rec?.outcomeStatus || '').toLowerCase();
     const isStreaming = rec?.status === 'streaming' || out === 'streaming';
-    if (isStreaming) return { isError: false, isStreaming: true, label: '进行中', cls: 'is-streaming' };
+    if (isStreaming) return { isError: false, isStreaming: true, label: rtTranslate(lang, 'reqTable.statusStreaming'), cls: 'is-streaming' };
     if (!rec?.error && (!out || out === 'success' || out === 'final')) {
-      return { isError: false, isStreaming: false, label: '成功', cls: 'is-ok' };
+      return { isError: false, isStreaming: false, label: rtTranslate(lang, 'reqTable.filterSuccess'), cls: 'is-ok' };
     }
-    return { isError: true, isStreaming: false, label: '异常', cls: 'is-err' };
+    return { isError: true, isStreaming: false, label: rtTranslate(lang, 'reqTable.filterError'), cls: 'is-err' };
   }
 
   function getRecordKey(rec, idx = 0) {
@@ -996,19 +1081,26 @@
     const actionsEl = doc.createElement('div');
     actionsEl.className = 'rt-actions';
 
+    const rtT = (key, vars = null) => rtTranslate(state.lang, key, vars);
+
     // 全部 / 成功 / 异常 筛选
     const filterSeg = doc.createElement('div');
     filterSeg.className = 'rt-seg';
     filterSeg.setAttribute('role', 'group');
-    filterSeg.setAttribute('aria-label', '状态筛选');
+    filterSeg.setAttribute('aria-label', rtT('reqTable.filterAria'));
+    const FILTER_KEYS = [
+      ['all', 'reqTable.filterAll'],
+      ['success', 'reqTable.filterSuccess'],
+      ['error', 'reqTable.filterError']
+    ];
     const filterBtns = {};
-    for (const [fk, fl] of [['all', '全部'], ['success', '成功'], ['error', '异常']]) {
+    for (const [fk, i18nKey] of FILTER_KEYS) {
       const btn = doc.createElement('button');
       btn.type = 'button';
       btn.className = 'rt-seg-btn';
       btn.setAttribute('data-rt-filter', fk);
       btn.setAttribute('aria-pressed', state.statusFilter === fk ? 'true' : 'false');
-      btn.textContent = fl;
+      btn.textContent = rtT(i18nKey);
       btn.addEventListener('click', () => {
         if (state.statusFilter === fk) return;
         state.statusFilter = fk;
@@ -1044,15 +1136,15 @@
     syncPriceBtn.type = 'button';
     syncPriceBtn.className = 'rt-btn';
     syncPriceBtn.setAttribute('data-rt-action', 'sync-pricing');
-    syncPriceBtn.textContent = '同步价格';
+    syncPriceBtn.textContent = rtT('reqTable.syncPrice');
 
     // 刷新按钮
     const refreshBtn = doc.createElement('button');
     refreshBtn.type = 'button';
     refreshBtn.className = 'rt-btn rt-btn-icon';
     refreshBtn.setAttribute('data-rt-action', 'refresh');
-    refreshBtn.setAttribute('aria-label', '刷新');
-    refreshBtn.title = '刷新';
+    refreshBtn.setAttribute('aria-label', rtT('reqTable.refresh'));
+    refreshBtn.title = rtT('reqTable.refresh');
     const refreshSvg = createRefreshSvg(doc);
     refreshBtn.appendChild(refreshSvg);
 
@@ -1084,21 +1176,23 @@
     const theadEl = doc.createElement('thead');
     const headTr = doc.createElement('tr');
     const COLUMNS = [
-      { key: 'time', label: '时间', num: false },
-      { key: 'session', label: '会话', num: false },
-      { key: 'model', label: '模型', num: false },
-      { key: 'account', label: '账号', num: false },
-      { key: 'input', label: '输入', num: true },
-      { key: 'cacheHit', label: '缓存命中', num: true },
-      { key: 'output', label: '输出', num: true },
-      { key: 'cost', label: '费用', num: true },
-      { key: 'duration', label: '耗时', num: true }
+      { key: 'time', i18nKey: 'reqTable.colTime', num: false },
+      { key: 'session', i18nKey: 'reqTable.colSession', num: false },
+      { key: 'model', i18nKey: 'reqTable.colModel', num: false },
+      { key: 'account', i18nKey: 'reqTable.colAccount', num: false },
+      { key: 'input', i18nKey: 'reqTable.colInput', num: true },
+      { key: 'cacheHit', i18nKey: 'reqTable.colCacheHit', num: true },
+      { key: 'output', i18nKey: 'reqTable.colOutput', num: true },
+      { key: 'cost', i18nKey: 'reqTable.colCost', num: true },
+      { key: 'duration', i18nKey: 'reqTable.colDuration', num: true }
     ];
+    const colHeadEls = {};
     for (const col of COLUMNS) {
       const th = doc.createElement('th');
       th.setAttribute('data-col', col.key);
       if (col.num) th.className = 'is-num';
-      th.textContent = col.label;
+      th.textContent = rtT(col.i18nKey);
+      colHeadEls[col.key] = th;
       headTr.appendChild(th);
     }
     theadEl.appendChild(headTr);
@@ -1112,7 +1206,25 @@
     emptyEl.className = 'rt-empty';
     emptyEl.setAttribute('data-rt-empty', 'true');
     emptyEl.style.display = 'none';
-    emptyEl.textContent = '当前筛选条件下暂无请求记录';
+    emptyEl.textContent = rtT('reqTable.emptyFiltered');
+
+    function applyStaticLang() {
+      const g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+      const isRtl = g && typeof g.__AG_IS_RTL_PANEL_LANG__ === 'function' ? g.__AG_IS_RTL_PANEL_LANG__(state.lang) : false;
+      rootEl.setAttribute('dir', isRtl ? 'rtl' : 'ltr');
+      filterSeg.setAttribute('aria-label', rtT('reqTable.filterAria'));
+      for (const [fk, i18nKey] of FILTER_KEYS) {
+        if (filterBtns[fk]) filterBtns[fk].textContent = rtT(i18nKey);
+      }
+      if (!state.pricingSyncBusy) syncPriceBtn.textContent = rtT('reqTable.syncPrice');
+      else syncPriceBtn.textContent = rtT('reqTable.syncing');
+      refreshBtn.setAttribute('aria-label', rtT('reqTable.refresh'));
+      refreshBtn.title = rtT('reqTable.refresh');
+      for (const col of COLUMNS) {
+        if (colHeadEls[col.key]) colHeadEls[col.key].textContent = rtT(col.i18nKey);
+      }
+      emptyEl.textContent = rtT('reqTable.emptyFiltered');
+    }
 
     scrollWrap.appendChild(tableEl);
     scrollWrap.appendChild(emptyEl);
@@ -1239,8 +1351,8 @@
       const cat = typeof options.getPricingCatalog === 'function' ? options.getPricingCatalog() : null;
       const sources = Array.isArray(cat?.sources) && cat.sources.length
         ? cat.sources.join(' + ')
-        : (cat?.source || '内置参考定价');
-      const updatedText = formatPricingUpdatedShort(cat?.updatedAt);
+        : (cat?.source || rtT('reqTable.builtinPricing'));
+      const updatedText = formatPricingUpdatedShort(cat?.updatedAt, state.lang);
       const sig = `${cat?.updatedAt || ''}|${cat?.modelCount || 0}|${cat?.customCount || 0}|${sources}`;
       return { sources, updatedText, sig, raw: cat };
     }
@@ -1273,7 +1385,7 @@
 
       const statusFiltered = scoped.filter((rec) => {
         if (stFilter === 'all') return true;
-        const st = resolveRecordStatus(rec);
+        const st = resolveRecordStatus(rec, state.lang);
         if (stFilter === 'success') return !st.isError;
         if (stFilter === 'error') return st.isError;
         return true;
@@ -1288,7 +1400,7 @@
       const sortOpts = {
         resolveCost: (r) => getCachedCost(r).costUSD ?? 0,
         resolveSpeed: (r) => {
-          const sp = resolveSpeedPair(r, options);
+          const sp = resolveSpeedPair(r, { ...options, lang: state.lang });
           return sp.e2e.valid ? { e2eSortValue: sp.e2e.tps, endToEndTps: sp.e2e.tps, hasValidE2e: true } : { hasValidE2e: false, unavailable: true };
         }
       };
@@ -1322,11 +1434,11 @@
       const avgHitText = totalInputAll > 0 ? `${Math.round((totalCacheReadAll / totalInputAll) * 100)}%` : '—';
       summaryEl.replaceChildren();
       const items = [
-        [`${rows.length} 条请求`, true],
-        [`总 Token ${formatCompactTokens(totalTokens)}`, false],
-        [`平均缓存命中 ${avgHitText}`, false],
-        [`总费用 ${formatUsd3(totalCost)}`, false],
-        [`缓存节省 ${formatUsd3(totalSaved)}`, false]
+        [rtT('reqTable.summaryCount', { n: rows.length }), true],
+        [rtT('reqTable.summaryTotalTok', { val: formatCompactTokens(totalTokens) }), false],
+        [rtT('reqTable.summaryAvgHit', { val: avgHitText }), false],
+        [rtT('reqTable.summaryTotalCost', { val: formatUsd3(totalCost) }), false],
+        [rtT('reqTable.summaryCacheSaved', { val: formatUsd3(totalSaved) }), false]
       ];
       items.forEach(([txt, strong], idx) => {
         if (idx > 0) {
@@ -1378,12 +1490,12 @@
       };
 
       // 1. 基本信息
-      const secBase = makeSection('请求信息');
+      const secBase = makeSection(rtT('reqTable.secInfo'));
       const idRow = doc.createElement('div');
       idRow.className = 'rt-detail-kv';
       const idK = doc.createElement('span');
       idK.className = 'rt-detail-k';
-      idK.textContent = '请求 ID';
+      idK.textContent = rtT('turnHover.reqId');
       const idWrap = doc.createElement('span');
       idWrap.className = 'rt-detail-id-wrap';
       const reqIdStr = String(rec?.callId || '—');
@@ -1397,15 +1509,15 @@
         copyBtn.type = 'button';
         copyBtn.className = 'rt-copy-btn';
         copyBtn.setAttribute('data-rt-copy-id', reqIdStr);
-        copyBtn.textContent = '复制';
+        copyBtn.textContent = rtT('reqTable.copy');
         copyBtn.addEventListener('click', (ev) => {
           ev.stopPropagation();
           const doCopy = typeof options.copyText === 'function'
             ? () => options.copyText(reqIdStr)
             : () => (win?.navigator?.clipboard?.writeText ? win.navigator.clipboard.writeText(reqIdStr) : Promise.resolve());
           Promise.resolve(doCopy()).then(() => {
-            copyBtn.textContent = '已复制';
-            setTimeout(() => { if (!state.disposed) copyBtn.textContent = '复制'; }, 1500);
+            copyBtn.textContent = rtT('reqTable.copied');
+            setTimeout(() => { if (!state.disposed) copyBtn.textContent = rtT('reqTable.copy'); }, 1500);
           }).catch(() => { });
         });
         idWrap.appendChild(copyBtn);
@@ -1414,63 +1526,63 @@
       idRow.appendChild(idWrap);
       secBase.appendChild(idRow);
 
-      addKv(secBase, '完整时间', timeInfo.isProvisional ? `≈${timeInfo.fullText}` : timeInfo.fullText, timeInfo.tooltip);
-      addKv(secBase, '来源', rec?.source === 'cli' ? 'CLI' : '桌面端');
-      addKv(secBase, '账号', acctInfo.masked, acctInfo.email || acctInfo.masked);
-      addKv(secBase, '会话', getSessionTitle(rec), getSessionTitle(rec));
+      addKv(secBase, rtT('reqTable.fullTime'), timeInfo.isProvisional ? `≈${timeInfo.fullText}` : timeInfo.fullText, timeInfo.tooltip);
+      addKv(secBase, rtT('reqTable.source'), rec?.source === 'cli' ? 'CLI' : rtT('reqTable.sourceDesktop'));
+      addKv(secBase, rtT('reqTable.colAccount'), acctInfo.masked, acctInfo.email || acctInfo.masked);
+      addKv(secBase, rtT('reqTable.colSession'), getSessionTitle(rec), getSessionTitle(rec));
       grid.appendChild(secBase);
 
       // 2. Token 明细
-      const secTok = makeSection('Token 明细');
-      addKv(secTok, '新增输入', formatExactInt(costDetail.inp));
-      addKv(secTok, '缓存读取', formatExactInt(costDetail.cacheRead));
-      addKv(secTok, '缓存写入', costDetail.hasCacheWrite ? formatExactInt(costDetail.cacheWrite) : '—');
-      addKv(secTok, '输出', formatExactInt(costDetail.outp));
+      const secTok = makeSection(rtT('reqTable.secTokens'));
+      addKv(secTok, rtT('reqTable.newInput'), formatExactInt(costDetail.inp));
+      addKv(secTok, rtT('turnHover.cacheRead'), formatExactInt(costDetail.cacheRead));
+      addKv(secTok, rtT('reqTable.cacheWrite'), costDetail.hasCacheWrite ? formatExactInt(costDetail.cacheWrite) : '—');
+      addKv(secTok, rtT('reqTable.colOutput'), formatExactInt(costDetail.outp));
       if (costDetail.thinking > 0) {
-        addKv(secTok, '思考', formatExactInt(costDetail.thinking));
+        addKv(secTok, rtT('reqTable.thinking'), formatExactInt(costDetail.thinking));
       }
       grid.appendChild(secTok);
 
       // 3. 耗时明细
-      const secTime = makeSection('耗时与速度');
-      addKv(secTime, '首字耗时', formatDurationShort(rec?.ttftSec));
-      addKv(secTime, '流式耗时', formatDurationShort(rec?.streamingSec));
-      addKv(secTime, '总耗时', formatDurationShort(rec?.durationSec));
-      addKv(secTime, '流式速度', speedPair.streaming.text, speedPair.streaming.tooltip);
-      addKv(secTime, '端到端速度', speedPair.e2e.text, speedPair.e2e.tooltip);
+      const secTime = makeSection(rtT('reqTable.secTiming'));
+      addKv(secTime, rtT('reqTable.ttft'), formatDurationShort(rec?.ttftSec, state.lang));
+      addKv(secTime, rtT('reqTable.streamDur'), formatDurationShort(rec?.streamingSec, state.lang));
+      addKv(secTime, rtT('reqTable.totalDur'), formatDurationShort(rec?.durationSec, state.lang));
+      addKv(secTime, rtT('reqTable.streamSpeed'), speedPair.streaming.text, speedPair.streaming.tooltip);
+      addKv(secTime, rtT('reqTable.e2eSpeed'), speedPair.e2e.text, speedPair.e2e.tooltip);
       grid.appendChild(secTime);
 
       // 4. 费用明细
-      const secCost = makeSection('费用明细');
+      const secCost = makeSection(rtT('reqTable.secCost'));
       addKv(
         secCost,
-        '新增输入',
+        rtT('reqTable.newInput'),
         costDetail.isPriced && costDetail.inputUnit != null
           ? `${formatUsdUnit(costDetail.inputUnit)} · ${formatUsd3(costDetail.inputCost)}`
           : '—'
       );
       addKv(
         secCost,
-        '缓存读取',
+        rtT('turnHover.cacheRead'),
         costDetail.isPriced && costDetail.cacheUnit != null
           ? `${formatUsdUnit(costDetail.cacheUnit)} · ${formatUsd3(costDetail.cacheCost)}`
           : '—'
       );
       addKv(
         secCost,
-        '输出',
+        rtT('reqTable.colOutput'),
         costDetail.isPriced && costDetail.outputUnit != null
           ? `${formatUsdUnit(costDetail.outputUnit)} · ${formatUsd3(costDetail.outputCost)}`
           : '—'
       );
-      addKv(secCost, '价格来源', pricingMeta.sources);
-      addKv(secCost, '价格更新', pricingMeta.updatedText);
+      addKv(secCost, rtT('reqTable.priceSource'), pricingMeta.sources);
+      addKv(secCost, rtT('reqTable.priceUpdated'), pricingMeta.updatedText);
       grid.appendChild(secCost);
 
       td.appendChild(grid);
 
       // 5. 状态 + 错误原文 + 跳到会话按钮
-      const statusInfo = resolveRecordStatus(rec);
+      const statusInfo = resolveRecordStatus(rec, state.lang);
       if (rec?.error) {
         const errBox = doc.createElement('div');
         errBox.className = 'rt-detail-err';
@@ -1483,7 +1595,7 @@
       detailFooter.className = 'rt-detail-footer';
       const statusPill = doc.createElement('span');
       statusPill.className = `rt-status-pill ${statusInfo.cls}`;
-      statusPill.textContent = `状态：${statusInfo.label}`;
+      statusPill.textContent = rtT('reqTable.statusPrefix', { label: statusInfo.label });
       detailFooter.appendChild(statusPill);
 
       if (rec?.cascadeId) {
@@ -1491,7 +1603,7 @@
         jumpBtn.type = 'button';
         jumpBtn.className = 'rt-btn';
         jumpBtn.setAttribute('data-rt-jump-session', String(rec.cascadeId));
-        jumpBtn.textContent = '跳到这个会话';
+        jumpBtn.textContent = rtT('reqTable.jumpSession');
         jumpBtn.addEventListener('click', (ev) => {
           ev.stopPropagation();
           if (typeof options.onOpenSession === 'function') {
@@ -1514,16 +1626,16 @@
       const rowKey = getRecordKey(rec, idx);
       const tr = doc.createElement('tr');
       const cacheInfo = resolveCacheHitInfo(rec);
-      const statusInfo = resolveRecordStatus(rec);
+      const statusInfo = resolveRecordStatus(rec, state.lang);
       const isExpanded = state.expandedCallId === rowKey;
       tr.className = `rt-row${cacheInfo.isZero ? ' is-cache-zero' : ''}${statusInfo.isError ? ' is-error' : ''}${isExpanded ? ' is-expanded' : ''}`;
       tr.setAttribute('data-rt-row-key', rowKey);
       tr.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
 
-      const timeInfo = formatTableTime(rec, nowDate);
+      const timeInfo = formatTableTime(rec, nowDate, state.lang);
       const modelInfo = resolveModelDisplay(rec, options);
       const acctInfo = getAccountInfo(rec);
-      const speedPair = resolveSpeedPair(rec, options);
+      const speedPair = resolveSpeedPair(rec, { ...options, lang: state.lang });
       const sessionTitle = getSessionTitle(rec);
 
       // 1. 时间
@@ -1592,8 +1704,9 @@
       if (modelInfo.requestedDiffText) {
         const mSub = doc.createElement('div');
         mSub.className = 'rt-cell-sub';
-        mSub.textContent = `请求 ${modelInfo.requestedDiffText}`;
-        mSub.title = `请求 ${modelInfo.requestedDiffText}`;
+        const reqDiffLabel = rtT('reqTable.requestedDiff', { model: modelInfo.requestedDiffText });
+        mSub.textContent = reqDiffLabel;
+        mSub.title = reqDiffLabel;
         mStack.appendChild(mSub);
       }
       tdModel.appendChild(mStack);
@@ -1619,7 +1732,7 @@
       inMain.textContent = formatCompactTokens(totalIn);
       const inSub = doc.createElement('div');
       inSub.className = 'rt-cell-sub';
-      inSub.textContent = `缓存 ${formatCompactTokens(costDetail.cacheRead)} · 新增 ${formatCompactTokens(costDetail.inp)}`;
+      inSub.textContent = rtT('reqTable.inSub', { cache: formatCompactTokens(costDetail.cacheRead), inp: formatCompactTokens(costDetail.inp) });
       inStack.appendChild(inMain);
       inStack.appendChild(inSub);
       tdInput.appendChild(inStack);
@@ -1674,10 +1787,10 @@
       durStack.className = 'rt-cell-stack is-right';
       const durMain = doc.createElement('div');
       durMain.className = 'rt-cell-main';
-      durMain.textContent = formatDurationShort(rec?.durationSec);
+      durMain.textContent = formatDurationShort(rec?.durationSec, state.lang);
       const durSub = doc.createElement('div');
       durSub.className = 'rt-cell-sub';
-      durSub.textContent = `首字 ${formatDurationShort(rec?.ttftSec)} · ${speedPair.e2e.text}`;
+      durSub.textContent = rtT('reqTable.durSub', { ttft: formatDurationShort(rec?.ttftSec, state.lang), speed: speedPair.e2e.text });
       if (speedPair.e2e.tooltip) durSub.title = speedPair.e2e.tooltip;
       durStack.appendChild(durMain);
       durStack.appendChild(durSub);
@@ -1702,11 +1815,11 @@
 
     function updateFooter(shownCount, totalCount, pricingMeta) {
       if (totalCount <= 0) {
-        pagerInfoEl.textContent = '显示 0 / 共 0 条';
+        pagerInfoEl.textContent = rtT('reqTable.pagerEmpty');
       } else {
-        pagerInfoEl.textContent = `显示 1-${shownCount} / 共 ${totalCount} 条`;
+        pagerInfoEl.textContent = rtT('reqTable.pagerRange', { shown: shownCount, total: totalCount });
       }
-      pricingFootEl.textContent = `价格更新于 ${pricingMeta.updatedText} · 来源 ${pricingMeta.sources}`;
+      pricingFootEl.textContent = rtT('reqTable.pricingFoot', { updated: pricingMeta.updatedText, sources: pricingMeta.sources });
     }
 
     function syncFilterButtons() {
@@ -1745,7 +1858,7 @@
       }
       emptyEl.style.display = 'none';
 
-      const metaSig = `${state.statusFilter}|${state.sortBy}|${state.sourceFilter}|${state.accountScope}|${state.expandedCallId || ''}|${state.hiddenCols.join(',')}`;
+      const metaSig = `${state.lang}|${state.statusFilter}|${state.sortBy}|${state.sourceFilter}|${state.accountScope}|${state.expandedCallId || ''}|${state.hiddenCols.join(',')}`;
       const canPrependOnly = !opts.force
         && state.sortBy === 'time_desc'
         && metaSig === latestRenderedMetaSig
@@ -1841,7 +1954,7 @@
         }
         if (state.disposed) return;
         if (res && res.ok === false) {
-          showToast('err', `刷新失败：${res.error || '未知错误'}`);
+          showToast('err', rtT('reqTable.refreshFail', { err: res.error || rtT('common.unknownError') }));
         } else {
           const nextRecs = getRawRecords();
           let added = 0;
@@ -1850,11 +1963,11 @@
           }
           if (typeof res?.addedCount === 'number') added = res.addedCount;
           render({ force: true, preserveScroll: true });
-          showToast('ok', added > 0 ? `已刷新 · 新增 ${added} 条` : '已经是最新');
+          showToast('ok', added > 0 ? rtT('reqTable.refreshAdded', { n: added }) : rtT('reqTable.refreshUpToDate'));
         }
       } catch (err) {
         if (!state.disposed) {
-          showToast('err', `刷新失败：${err?.message || String(err || '未知错误')}`);
+          showToast('err', rtT('reqTable.refreshFail', { err: err?.message || String(err || rtT('common.unknownError')) }));
         }
       } finally {
         state.refreshBusy = false;
@@ -1878,7 +1991,7 @@
       syncPriceBtn.setAttribute('aria-busy', 'true');
       syncPriceBtn.setAttribute('data-ag-fb-loading', 'true');
       syncPriceBtn.classList?.add?.('ag-fb-loading');
-      syncPriceBtn.textContent = '同步中…';
+      syncPriceBtn.textContent = rtT('reqTable.syncing');
       try {
         let res = null;
         if (typeof options.onSyncPricing === 'function') {
@@ -1886,17 +1999,24 @@
         }
         if (state.disposed) return;
         if (res && res.ok === false) {
-          showToast('err', `同步价格失败：${res.error || '未知错误'}`);
+          showToast('err', rtT('reqTable.syncFail', { err: res.error || rtT('common.unknownError') }));
         } else {
           const updatedCount = Number(res?.modelCount ?? res?.updatedModels ?? res?.updatedCount ?? 0);
           // 强制重新计算全部行的费用列与汇总条
           latestPricingSig = '';
           render({ force: true, preserveScroll: true });
-          showToast('ok', updatedCount > 0 ? `价格已同步 · 更新了 ${updatedCount} 个模型` : '价格已是最新');
+          const syncDoneMsg = updatedCount > 0
+            ? (state.lang === 'zh-CN'
+              ? `价格已同步 · 更新了 ${updatedCount} 个模型`
+              : (state.lang === 'zh-TW'
+                ? `價格已同步 · 更新了 ${updatedCount} 個模型`
+                : `${rtT('reqTable.syncDone')} (${updatedCount})`))
+            : rtT('reqTable.refreshUpToDate');
+          showToast('ok', syncDoneMsg);
         }
       } catch (err) {
         if (!state.disposed) {
-          showToast('err', `同步价格失败：${err?.message || String(err || '未知错误')}`);
+          showToast('err', rtT('reqTable.syncFail', { err: err?.message || String(err || rtT('common.unknownError')) }));
         }
       } finally {
         state.pricingSyncBusy = false;
@@ -1905,7 +2025,7 @@
           syncPriceBtn.removeAttribute('aria-busy');
           syncPriceBtn.removeAttribute('data-ag-fb-loading');
           syncPriceBtn.classList?.remove?.('ag-fb-loading');
-          syncPriceBtn.textContent = '同步价格';
+          syncPriceBtn.textContent = rtT('reqTable.syncPrice');
         }
       }
     }
@@ -1928,12 +2048,22 @@
     if (Array.isArray(options.initialRecords)) {
       latestRecords = options.initialRecords.slice();
     }
+    applyStaticLang();
     render({ force: true, preserveScroll: false });
 
     return {
       host: hostEl,
       shadow,
       root: rootEl,
+      setLang(nextLang) {
+        if (state.disposed || !nextLang) return;
+        if (nextLang !== state.lang) {
+          state.lang = nextLang;
+          sortCtrl?.setLang?.(state.lang);
+          applyStaticLang();
+          render({ force: true, preserveScroll: true });
+        }
+      },
       update(next = {}) {
         if (state.disposed) return;
         if (Array.isArray(next.records)) latestRecords = next.records.slice();
@@ -1944,12 +2074,15 @@
           hostEl.setAttribute('data-theme', state.theme);
           rootEl.setAttribute('data-theme', state.theme);
         }
+        let langChanged = false;
         if (next.lang && next.lang !== state.lang) {
           state.lang = next.lang;
           sortCtrl?.setLang?.(state.lang);
+          applyStaticLang();
+          langChanged = true;
         }
         measureWidth();
-        render({ force: Boolean(next.force), preserveScroll: true });
+        render({ force: Boolean(next.force) || langChanged, preserveScroll: true });
       },
       setScope({ source, accountScope } = {}) {
         if (state.disposed) return;

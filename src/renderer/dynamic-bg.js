@@ -430,6 +430,16 @@
   }
 
   function resolveText(key, lang = 'zh-CN', tFn = null) {
+    const g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+    const norm = (g && typeof g.__AG_NORMALIZE_PANEL_LANG__ === 'function')
+      ? g.__AG_NORMALIZE_PANEL_LANG__(lang)
+      : String(lang || 'zh-CN');
+    if (g && typeof g.__AG_T_FOR_LANG__ === 'function' && norm !== 'zh-CN' && norm !== 'zh-TW' && norm !== 'en') {
+      try {
+        const loc = g.__AG_T_FOR_LANG__(norm, key);
+        if (loc && loc !== key) return String(loc);
+      } catch { }
+    }
     if (typeof tFn === 'function') {
       try {
         const res = tFn(key);
@@ -438,8 +448,12 @@
     }
     const entry = DYNAMIC_BG_I18N[key];
     if (!entry) return key;
-    if (lang === 'zh-TW') return entry['zh-TW'] || entry['zh-CN'] || entry.en;
-    if (lang === 'zh-CN' || lang === 'zh') return entry['zh-CN'] || entry.en;
+    if (norm === 'zh-TW') return entry['zh-TW'] || entry['zh-CN'] || entry.en;
+    if (norm === 'zh-CN' || norm === 'zh') return entry['zh-CN'] || entry.en;
+    if (norm === 'en') return entry.en || entry['zh-CN'] || key;
+    if (g && typeof g.__AG_TR__ === 'function') {
+      return g.__AG_TR__(norm, entry['zh-CN'], entry['zh-TW'], entry.en);
+    }
     return entry.en || entry['zh-CN'] || key;
   }
 
@@ -4833,7 +4847,9 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
   }
 
   function buildDynamicBgSettingsHtml(tFn = null) {
-    const tr = (k) => resolveText(k, 'zh-CN', tFn);
+    const g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+    const activeLang = (g && typeof g.__AG_PANEL_LANG__ === 'string') ? g.__AG_PANEL_LANG__ : 'zh-CN';
+    const tr = (k) => resolveText(k, activeLang, tFn);
     return `
   <div id="ag-ns-sec-dynamic-bg" class="ag-ns-group" data-section-id="dynamic-bg-card" data-ag-ns-subpage="appearance" hidden>
     <h2 class="ag-ns-group-title" data-i18n="dynamicBg.group.title">${tr('dynamicBg.group.title')}</h2>

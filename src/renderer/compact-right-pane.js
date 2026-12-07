@@ -4547,6 +4547,8 @@
       top: 44px;
       left: 0;
       z-index: 2147483000;
+      -webkit-app-region: no-drag;
+      app-region: no-drag;
       width: 274px;
       max-width: calc(100vw - 24px);
       padding: 13px 14px 12px;

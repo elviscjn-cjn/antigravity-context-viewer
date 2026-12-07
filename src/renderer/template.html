@@ -203,7 +203,7 @@
 <div id="dock-aux-context-bar" class="dock-aux-context-bar" hidden>
   <span id="dock-aux-session-label" class="dock-aux-session-label sr-only"
     data-i18n="settings.dock.auxUnresolved">当前未解析会话</span>
-  <span id="dock-aux-tier-badge" class="dock-aux-tier-badge sr-only" aria-live="off">窄栏</span>
+  <span id="dock-aux-tier-badge" class="dock-aux-tier-badge sr-only" aria-live="off" data-i18n="dock.auxTier.narrow">窄栏</span>
 </div>
 
 <!-- 弹出式面板 1: 会话上下文与速度监控 (#panel, 450px) -->
@@ -315,7 +315,7 @@
           <button id="btn-ctx-empty-open-mgr" class="ctx-action-pill" type="button"
             data-i18n="session.preset.emptyOpenMgr">打开模块管理</button>
           <button id="btn-ctx-empty-restore-default" class="ctx-action-pill ctx-empty-restore-btn" type="button"
-            data-cockpit-empty-action="restore-default">恢复默认模块</button>
+            data-cockpit-empty-action="restore-default" data-i18n="presetUpgrade.restoreDefaultModules">恢复默认模块</button>
         </div>
       </div>
 
@@ -340,9 +340,9 @@
             </div>
             <div class="ctx-widget-hdr-actions">
               <button class="ctx-widget-ctrl-btn" type="button" data-widget-action="cycle-span" title="切换卡片跨列宽度"
-                data-i18n-title="session.widget.spanTitle">12列</button>
+                data-i18n-title="session.widget.spanTitle" data-i18n="cockpit.ctrl.col12">12列</button>
               <button class="ctx-widget-ctrl-btn" type="button" data-widget-action="cycle-height" title="切换卡片高度预设"
-                data-i18n-title="session.widget.heightTitle">标准</button>
+                data-i18n-title="session.widget.heightTitle" data-i18n="cockpit.ctrl.heightStd">标准</button>
             </div>
           </header>
           <div class="ctx-widget-body ctx-cockpit-unified-card">
@@ -472,9 +472,9 @@
             </div>
             <div class="ctx-widget-hdr-actions">
               <button class="ctx-widget-ctrl-btn" type="button" data-widget-action="cycle-span" title="切换卡片跨列宽度"
-                data-i18n-title="session.widget.spanTitle">6列</button>
+                data-i18n-title="session.widget.spanTitle" data-i18n="cockpit.ctrl.col6">6列</button>
               <button class="ctx-widget-ctrl-btn" type="button" data-widget-action="cycle-height" title="切换卡片高度预设"
-                data-i18n-title="session.widget.heightTitle">标准</button>
+                data-i18n-title="session.widget.heightTitle" data-i18n="cockpit.ctrl.heightStd">标准</button>
             </div>
           </header>
           <div id="ctx-token-breakdown-card" class="ctx-widget-body ctx-token-breakdown-body">
@@ -506,9 +506,9 @@
                 data-i18n="session.speed.mockTag">模拟验证</span>
               <span id="speed-badge" class="key-pill pill-muted" data-i18n="session.speed.pending">待生成</span>
               <button class="ctx-widget-ctrl-btn" type="button" data-widget-action="cycle-span" title="切换卡片跨列宽度"
-                data-i18n-title="session.widget.spanTitle">6列</button>
+                data-i18n-title="session.widget.spanTitle" data-i18n="cockpit.ctrl.col6">6列</button>
               <button class="ctx-widget-ctrl-btn" type="button" data-widget-action="cycle-height" title="切换卡片高度预设"
-                data-i18n-title="session.widget.heightTitle">标准</button>
+                data-i18n-title="session.widget.heightTitle" data-i18n="cockpit.ctrl.heightStd">标准</button>
             </div>
           </header>
           <section id="speed-summary" class="ctx-widget-body ctx-bento-r2-right">
@@ -582,9 +582,9 @@
             </div>
             <div class="ctx-widget-hdr-actions">
               <button class="ctx-widget-ctrl-btn" type="button" data-widget-action="cycle-span" title="切换卡片跨列宽度"
-                data-i18n-title="session.widget.spanTitle">6列</button>
+                data-i18n-title="session.widget.spanTitle" data-i18n="cockpit.ctrl.col6">6列</button>
               <button class="ctx-widget-ctrl-btn" type="button" data-widget-action="cycle-height" title="切换卡片高度预设"
-                data-i18n-title="session.widget.heightTitle">标准</button>
+                data-i18n-title="session.widget.heightTitle" data-i18n="cockpit.ctrl.heightStd">标准</button>
             </div>
           </header>
           <div class="ctx-widget-body ctx-trend-widget-body">
@@ -695,9 +695,9 @@
                   aria-pressed="false" data-i18n="session.inspector.viewSlices">顺序切片视图</button>
               </div>
               <button class="ctx-widget-ctrl-btn" type="button" data-widget-action="cycle-span" title="切换卡片跨列宽度"
-                data-i18n-title="session.widget.spanTitle">6列</button>
+                data-i18n-title="session.widget.spanTitle" data-i18n="cockpit.ctrl.col6">6列</button>
               <button class="ctx-widget-ctrl-btn" type="button" data-widget-action="cycle-height" title="切换卡片高度预设"
-                data-i18n-title="session.widget.heightTitle">标准</button>
+                data-i18n-title="session.widget.heightTitle" data-i18n="cockpit.ctrl.heightStd">标准</button>
             </div>
           </header>
           <div id="ctx-bento-row3" class="ctx-widget-body ctx-cockpit-inspect-group">
@@ -839,9 +839,9 @@
             </div>
             <div class="ctx-widget-hdr-actions">
               <button class="ctx-widget-ctrl-btn" type="button" data-widget-action="cycle-span" title="切换卡片跨列宽度"
-                data-i18n-title="session.widget.spanTitle">12列</button>
+                data-i18n-title="session.widget.spanTitle" data-i18n="cockpit.ctrl.col12">12列</button>
               <button class="ctx-widget-ctrl-btn" type="button" data-widget-action="cycle-height" title="切换卡片高度预设"
-                data-i18n-title="session.widget.heightTitle">标准</button>
+                data-i18n-title="session.widget.heightTitle" data-i18n="cockpit.ctrl.heightStd">标准</button>
             </div>
           </header>
           <div id="ctx-exec-trace-card" class="ctx-widget-body ctx-exec-trace-body">
@@ -896,9 +896,9 @@
             </div>
             <div class="ctx-widget-hdr-actions">
               <button class="ctx-widget-ctrl-btn" type="button" data-widget-action="cycle-span" title="切换卡片跨列宽度"
-                data-i18n-title="session.widget.spanTitle">6列</button>
+                data-i18n-title="session.widget.spanTitle" data-i18n="cockpit.ctrl.col6">6列</button>
               <button class="ctx-widget-ctrl-btn" type="button" data-widget-action="cycle-height" title="切换卡片高度预设"
-                data-i18n-title="session.widget.heightTitle">标准</button>
+                data-i18n-title="session.widget.heightTitle" data-i18n="cockpit.ctrl.heightStd">标准</button>
             </div>
           </header>
           <div id="ctx-events-card" class="ctx-widget-body ctx-events-body">
@@ -921,9 +921,9 @@
             </div>
             <div class="ctx-widget-hdr-actions">
               <button class="ctx-widget-ctrl-btn" type="button" data-widget-action="cycle-span" title="切换卡片跨列宽度"
-                data-i18n-title="session.widget.spanTitle">6列</button>
+                data-i18n-title="session.widget.spanTitle" data-i18n="cockpit.ctrl.col6">6列</button>
               <button class="ctx-widget-ctrl-btn" type="button" data-widget-action="cycle-height" title="切换卡片高度预设"
-                data-i18n-title="session.widget.heightTitle">标准</button>
+                data-i18n-title="session.widget.heightTitle" data-i18n="cockpit.ctrl.heightStd">标准</button>
             </div>
           </header>
           <div id="ctx-file-radar-card" class="ctx-widget-body ctx-file-radar-body">
@@ -961,9 +961,9 @@
             </div>
             <div class="ctx-widget-hdr-actions">
               <button class="ctx-widget-ctrl-btn" type="button" data-widget-action="cycle-span" title="切换卡片跨列宽度"
-                data-i18n-title="session.widget.spanTitle">12列</button>
+                data-i18n-title="session.widget.spanTitle" data-i18n="cockpit.ctrl.col12">12列</button>
               <button class="ctx-widget-ctrl-btn" type="button" data-widget-action="cycle-height" title="切换卡片高度预设"
-                data-i18n-title="session.widget.heightTitle">标准</button>
+                data-i18n-title="session.widget.heightTitle" data-i18n="cockpit.ctrl.heightStd">标准</button>
             </div>
           </header>
           <div id="ctx-cmd-audit-card" class="ctx-widget-body ctx-cmd-audit-split">
@@ -1010,9 +1010,9 @@
             </div>
             <div class="ctx-widget-hdr-actions">
               <button class="ctx-widget-ctrl-btn" type="button" data-widget-action="cycle-span" title="切换卡片跨列宽度"
-                data-i18n-title="session.widget.spanTitle">12列</button>
+                data-i18n-title="session.widget.spanTitle" data-i18n="cockpit.ctrl.col12">12列</button>
               <button class="ctx-widget-ctrl-btn" type="button" data-widget-action="cycle-height" title="切换卡片高度预设"
-                data-i18n-title="session.widget.heightTitle">标准</button>
+                data-i18n-title="session.widget.heightTitle" data-i18n="cockpit.ctrl.heightStd">标准</button>
             </div>
           </header>
           <div id="ctx-agent-collab-card" class="ctx-widget-body ctx-agent-collab-body">
@@ -1208,7 +1208,7 @@
           <div class="ctx-card-efforts-row">
             <span id="ctx-card-efforts-list" class="ctx-card-efforts-list"
               data-i18n="models.card.effortsEmpty">可用档位：—</span>
-            <span id="ctx-card-session-effort" class="ctx-card-session-effort" hidden>当前会话：—</span>
+            <span id="ctx-card-session-effort" class="ctx-card-session-effort" hidden data-i18n="models.card.sessionEffort">当前会话：—</span>
           </div>
         </div>
 
@@ -1527,7 +1527,7 @@
         </div>
         <div class="ctx-speed-filter-group">
           <span class="ctx-speed-filter-label" data-i18n="speed.filter.algo">统计口径</span>
-          <div id="speed-algo-segmented" class="ctx-segmented ctx-speed-seg-algo" role="group" aria-label="统计口径">
+          <div id="speed-algo-segmented" class="ctx-segmented ctx-speed-seg-algo" role="group" aria-label="统计口径" data-i18n-aria="tpl.speedAlgoAria">
             <button id="speed-algo-median" class="ctx-seg-btn active" type="button" data-speed-algo="median"
               data-i18n="speed.algo.median">中位数</button>
             <button id="speed-algo-mean" class="ctx-seg-btn" type="button" data-speed-algo="mean"
@@ -1704,7 +1704,7 @@
                 </div>
                 <div class="ctx-prefs-row-ctl">
                   <div id="panel-dock-mode-segmented" class="ctx-segmented ctx-seg-pill" role="group"
-                    aria-label="面板停靠位置">
+                    aria-label="面板停靠位置" data-i18n-aria="tpl.dockModeAria">
                     <button id="btn-panel-dock-popover" class="ctx-seg-btn active" type="button"
                       data-panel-dock-mode="popover" data-i18n="settings.panelDockMode.popover">顶栏浮层</button>
                     <button id="btn-panel-dock-aux" class="ctx-seg-btn" type="button" data-panel-dock-mode="aux"
@@ -2137,7 +2137,7 @@
               data-i18n="enhance.prompt.plainIntro">
               调整客户端给 AI 的工作说明，让它更重视证据：没读过的文件不猜，没运行的测试不说通过。它不会升级模型底层能力，也不能保证回答永远正确。
             </div>
-            <div id="enhance-tier-current-desc"
+            <div id="enhance-tier-current-desc" data-i18n="tpl.enhanceLoadingDesc"
               style="font-size:11px;line-height:1.5;color:var(--ag-text-secondary);margin-top:4px;">
               当前档位说明加载中…
             </div>
@@ -2231,7 +2231,7 @@
             <div id="enhance-details-body" class="drawer-body" style="display:none;">
               <div class="unlock-panel-content">
                 <div class="unlock-notice">
-                  <div class="unlock-desc" data-i18n="enhance.details.body">方案来源：PR #4 (Jia131313) 与 PR #3 (anyu0804 /
+                  <div class="unlock-desc" data-i18n-html="enhance.details.body">方案来源：PR #4 (Jia131313) 与 PR #3 (anyu0804 /
                     Linux.do @23375)，由本项目进行本地适配、工具契约安全核对与多语言整合。<br><br>
                     <strong>修改目标程序</strong>：仅修改本地桌面端语言服务核心程序内嵌模板表；不改动任何云端模型，亦不影响 CLI 以外的外部环境。<br><br>
                     <strong>三层状态区别</strong>：<br>
@@ -2695,7 +2695,7 @@
         <dd id="p-det-account">—</dd>
         <dt data-i18n="plan.dt.country">账号所在地区</dt>
         <dd style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap">
-          <span id="p-det-country" style="display:none">未知</span>
+          <span id="p-det-country" style="display:none" data-i18n="common.unknown">未知</span>
           <select id="direct-country-select" aria-label="账号所在地区 · 仅本地记录" data-i18n-aria="plan.form.countryLabel"
             style="display:none">
             <option value="未知">🌐 未设置 / 自动</option>
@@ -2741,7 +2741,7 @@
         </dd>
         <dt data-i18n="plan.dt.region">订阅国家</dt>
         <dd style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap">
-          <span id="p-det-region" style="display:none">未知</span>
+          <span id="p-det-region" style="display:none" data-i18n="common.unknown">未知</span>
           <div id="direct-region-wrap" class="ag-dropdown-wrapper" style="flex:1;min-width:0;max-width:270px">
             <div id="direct-region-trigger" class="ag-dropdown-trigger" tabindex="0" title="实际购买或支付订阅所在的国家或地区"
               data-i18n-title="plan.region.title">
@@ -2838,7 +2838,7 @@
 
       <!-- 底部额度倍率条 -->
       <div id="plan-multiplier-bar">
-        <span id="plan-mult-label" class="ag-plan-mult-label">额度倍率</span>
+        <span id="plan-mult-label" class="ag-plan-mult-label" data-i18n="tpl.planMultLabel">额度倍率</span>
         <div class="ag-plan-mult-right">
           <span id="plan-mult-tier-badge" class="ag-pt-tier-badge"></span>
           <span id="plan-mult-val" class="ag-plan-mult-val">1x</span>
@@ -3068,34 +3068,34 @@
             style="width:100%;font-size:11px;padding:4px 6px;box-sizing:border-box;background:var(--ag-bg-input);border:1px solid var(--ag-border-subcard);border-radius:4px;color:var(--ag-text-primary)">
         </div>
         <div class="ag-plan-prefs-box" id="plan-appearance-prefs-box">
-          <div id="plan-prefs-title" style="font-size:10.5px;font-weight:600;color:var(--ag-text-primary)">材质与价格动效偏好</div>
+          <div id="plan-prefs-title" style="font-size:10.5px;font-weight:600;color:var(--ag-text-primary)" data-i18n="tpl.planPrefsTitle">材质与价格动效偏好</div>
           <div class="ag-plan-prefs-row">
-            <span id="plan-prefs-anim-label" class="ag-plan-prefs-lbl">价格胶囊动效</span>
+            <span id="plan-prefs-anim-label" class="ag-plan-prefs-lbl" data-i18n="tpl.planPrefsAnim">价格胶囊动效</span>
             <div class="ag-plan-prefs-seg">
-              <button id="btn-plan-anim-slot" class="switch-pill-btn active" type="button" style="padding:1px 6px;font-size:10px">滚轮老虎机</button>
-              <button id="btn-plan-anim-focus" class="switch-pill-btn" type="button" style="padding:1px 6px;font-size:10px">对焦虚化</button>
-              <button id="btn-plan-anim-count" class="switch-pill-btn" type="button" style="padding:1px 6px;font-size:10px">数字计数</button>
+              <button id="btn-plan-anim-slot" class="switch-pill-btn active" type="button" style="padding:1px 6px;font-size:10px" data-i18n="tpl.planAnimSlot">滚轮老虎机</button>
+              <button id="btn-plan-anim-focus" class="switch-pill-btn" type="button" style="padding:1px 6px;font-size:10px" data-i18n="tpl.planAnimFocus">对焦虚化</button>
+              <button id="btn-plan-anim-count" class="switch-pill-btn" type="button" style="padding:1px 6px;font-size:10px" data-i18n="tpl.planAnimCount">数字计数</button>
             </div>
           </div>
           <div class="ag-plan-prefs-row">
-            <span id="plan-prefs-platinum-label" class="ag-plan-prefs-lbl">5x 白金调性</span>
+            <span id="plan-prefs-platinum-label" class="ag-plan-prefs-lbl" data-i18n="tpl.planPrefsPlat">5x 白金调性</span>
             <div class="ag-plan-prefs-seg">
-              <button id="btn-plan-plat-warm18k" class="switch-pill-btn active" type="button" style="padding:1px 6px;font-size:10px">18K 暖白金</button>
-              <button id="btn-plan-plat-pt950" class="switch-pill-btn" type="button" style="padding:1px 6px;font-size:10px">PT950 珍珠铂</button>
-              <button id="btn-plan-plat-champagnePt" class="switch-pill-btn" type="button" style="padding:1px 6px;font-size:10px">锻打香槟铂</button>
+              <button id="btn-plan-plat-warm18k" class="switch-pill-btn active" type="button" style="padding:1px 6px;font-size:10px" data-i18n="tpl.planPlatWarm18k">18K 暖白金</button>
+              <button id="btn-plan-plat-pt950" class="switch-pill-btn" type="button" style="padding:1px 6px;font-size:10px" data-i18n="tpl.planPlatPt950">PT950 珍珠铂</button>
+              <button id="btn-plan-plat-champagnePt" class="switch-pill-btn" type="button" style="padding:1px 6px;font-size:10px" data-i18n="tpl.planPlatChampagne">锻打香槟铂</button>
             </div>
           </div>
           <div class="ag-plan-prefs-row">
-            <span id="plan-prefs-gold-label" class="ag-plan-prefs-lbl">20x 彩金预设</span>
+            <span id="plan-prefs-gold-label" class="ag-plan-prefs-lbl" data-i18n="tpl.planPrefsGold">20x 彩金预设</span>
             <div class="ag-plan-prefs-seg">
-              <button id="btn-plan-gold-rose" class="switch-pill-btn active" type="button" style="padding:1px 6px;font-size:10px">玫瑰流彩金</button>
-              <button id="btn-plan-gold-champagne" class="switch-pill-btn" type="button" style="padding:1px 6px;font-size:10px">香槟极光金</button>
-              <button id="btn-plan-gold-neon" class="switch-pill-btn" type="button" style="padding:1px 6px;font-size:10px">霓虹钛彩金</button>
+              <button id="btn-plan-gold-rose" class="switch-pill-btn active" type="button" style="padding:1px 6px;font-size:10px" data-i18n="tpl.planGoldRose">玫瑰流彩金</button>
+              <button id="btn-plan-gold-champagne" class="switch-pill-btn" type="button" style="padding:1px 6px;font-size:10px" data-i18n="tpl.planGoldChampagne">香槟极光金</button>
+              <button id="btn-plan-gold-neon" class="switch-pill-btn" type="button" style="padding:1px 6px;font-size:10px" data-i18n="tpl.planGoldNeon">霓虹钛彩金</button>
             </div>
           </div>
           <label style="font-size:10px;color:var(--ag-text-secondary);display:inline-flex;align-items:center;gap:5px;cursor:pointer">
             <input id="chk-plan-price-delta" type="checkbox" checked>
-            <span id="plan-prefs-delta-label">显示涨跌差价浮标</span>
+            <span id="plan-prefs-delta-label" data-i18n="tpl.planPrefsDelta">显示涨跌差价浮标</span>
           </label>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:6px">
@@ -3914,7 +3914,7 @@
       <div class="quota-session-left">
         <span class="quota-session-label" data-i18n="quota.current.label">当前会话模型</span>
         <span id="quota-cur-model" class="quota-session-model">—</span>
-        <span id="quota-cur-status" class="quota-status-lamp" data-lamp="unknown" role="img" aria-label="未知" title="未知"><span class="qs-lamp" aria-hidden="true"></span><span class="qs-pct"></span></span>
+        <span id="quota-cur-status" class="quota-status-lamp" data-lamp="unknown" role="img" aria-label="未知" data-i18n-aria="common.unknown" title="未知" data-i18n-title="common.unknown"><span class="qs-lamp" aria-hidden="true"></span><span class="qs-pct"></span></span>
         <button id="quota-basis-help" class="quota-help-btn" type="button" data-i18n-title="quota.basisNote"
           data-i18n-aria="quota.basisNote" title="百分比与重置时间来自宿主接口；「约剩余 Token」按本机输入+缓存+输出原始 Token 统计。">?</button>
       </div>
@@ -3933,7 +3933,7 @@
     <div id="quota-cur-alert" class="quota-cur-alert" hidden></div>
 
     <!-- 扁平双池四行主配额看板 (含正式双色阶切换) -->
-    <div id="quota-board-panel" class="quota-panel" aria-label="配额明细看板">
+    <div id="quota-board-panel" class="quota-panel" aria-label="配额明细看板" data-i18n-aria="tpl.quotaBoardAria">
       <div class="quota-panel-header">
         <div id="quota-color-mode-segmented" class="ctx-segmented ctx-seg-pill quota-color-mode-segmented" role="group" aria-label="色彩呈现模式" data-i18n-aria="quota.board.colorModeAria">
           <button id="quota-color-mode-uniform" class="ctx-seg-btn active" type="button" data-color-mode="uniform" aria-pressed="true"
@@ -4124,7 +4124,7 @@
     <span id="csb-card-tokens-hit" class="csb-mini-card-val">—</span>
   </div>
   <div class="csb-mini-card-row">
-    <span class="csb-mini-card-label">缓存读写</span>
+    <span class="csb-mini-card-label" data-i18n="composer.card.cacheRw">缓存读写</span>
     <span id="csb-card-tokens-rw" class="csb-mini-card-val">—</span>
   </div>
   <div class="csb-mini-card-hint" data-i18n="composer.card.tokensHint">点击查看实时请求</div>
@@ -4132,11 +4132,11 @@
 
 <div id="csb-card-context" class="ag-mini-float-card csb-mini-card" role="tooltip" aria-hidden="true" hidden>
   <div class="csb-mini-card-row">
-    <span class="csb-mini-card-label">已用 / 上限</span>
+    <span class="csb-mini-card-label" data-i18n="composer.card.contextUsage">已用 / 上限</span>
     <span id="csb-card-context-usage" class="csb-mini-card-val">—</span>
   </div>
   <div class="csb-mini-card-row">
-    <span class="csb-mini-card-label">剩余空间</span>
+    <span class="csb-mini-card-label" data-i18n="composer.card.contextRemain">剩余空间</span>
     <span id="csb-card-context-remain" class="csb-mini-card-val">—</span>
   </div>
   <div id="csb-card-context-hint" class="csb-mini-card-hint" data-i18n="composer.card.contextHint">点击查看当前会话</div>

@@ -235,6 +235,8 @@
         min-width: 196px;
         padding: 5px;
         border-radius: 11px;
+        -webkit-app-region: no-drag;
+        app-region: no-drag;
         background: #1d1e23;
         border: 1px solid rgba(255, 255, 255, 0.12);
         box-shadow: 0 14px 36px rgba(0, 0, 0, 0.56), 0 2px 8px rgba(0, 0, 0, 0.34);

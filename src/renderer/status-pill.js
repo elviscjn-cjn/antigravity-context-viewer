@@ -593,6 +593,8 @@ const AGStatusPill = (function () {
       min-width: 196px;
       padding: 6px;
       border-radius: 12px;
+      -webkit-app-region: no-drag;
+      app-region: no-drag;
       background: #1d1d21;
       border: 1px solid rgba(255, 255, 255, 0.12);
       box-shadow: 0 16px 38px rgba(0, 0, 0, 0.56), 0 2px 8px rgba(0, 0, 0, 0.34);

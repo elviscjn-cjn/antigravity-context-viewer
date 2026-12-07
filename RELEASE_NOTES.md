@@ -14,6 +14,11 @@
 
 - **账号菜单新增 20 种面板语言选择器（#221）**. 在左下角账号上拉菜单中新增「语言」入口，点击可打开模态语言选择框，展示全部 20 种面板语言并勾选当前语言. 支持按语言代码、本地名称与英文名称搜索，选择后立即生效并持久化保存. 适配深色、浅色主题以及阿拉伯语从右到左布局，按 Esc 仅关闭语言选择框和账号菜单并将焦点返回至打开菜单的元素. 侧栏展开态单击头像保持直达个人用量页，折叠态单击头像打开账号菜单.
 - **设置快捷跳转目标新增动态高亮提示（#223）**. 通过快捷入口定位到设置区块或设置项时，为目标元素展示约 1.9 秒的渐变流光描边与柔和呼吸光晕，连续跳转仅高亮最后一个目标并在定时结束后自动清除. 将 `@property` 注册至文档头部以支持 Shadow DOM 内渐变角度平滑旋转，避免覆盖目标元素原有的定位方式与伪元素，系统开启减少动态效果时仅显示静态描边.
+- **多语言与交互细节修复**. 修复精简模式下切换面板语言后个人用量主页未即时刷新的问题. 为语言选择框及全部插件浮层补齐标题栏防拖动与外侧点击关闭交互，放大关闭按钮点击区域. 修正侧栏收起与悬停滑出状态下点击头像的行为，保持卡片完整外观并直达账号菜单. 补齐全部 20 种语言在悬浮卡片、请求记录表、热力图、侧栏面板与设置页中的遗漏译文，并防止客户端界面汉化误改插件外语文字. 将自定义回复指令纳入设置搜索，确保全部插件设置均可按当前语言检索并直达定位.
+
+### 使用提示
+
+- **设置搜索直达**. 自 v1.0.0 起，全部插件设置（含外层设置分类、账号与额度、输入框流光、压缩进度与自定义回复指令）均可在 Antigravity 设置窗口顶部的搜索栏中直接搜索并一键跳转高亮定位.
 
 ### 致谢
 
@@ -34,6 +39,11 @@
 
 - **Added a 20-language picker to the sidebar account menu (#221)**. Added a Language entry inside the bottom-left account menu that opens a searchable modal dialog listing all 20 supported panel languages with the active language marked. Supports searching by language code, native name, and English name, applies and persists changes immediately, and works across dark, light, and Arabic RTL layouts. Pressing Escape closes only the language picker and account menu while restoring focus to the menu opener. Clicking the avatar in the expanded sidebar continues to open the personal usage page directly, while clicking it in the collapsed sidebar opens the account menu.
 - **Added animated destination highlighting for settings shortcuts (#223)**. Jumping to a settings target now highlights the destination element for approximately 1.9 seconds with a rotating gradient border and subtle glow, clearing previous targets on rapid jumps and removing the highlight after expiry. Registered the `@property` angle definition in `document.head` so Shadow DOM targets animate smoothly, preserved existing target positioning and pseudo-elements, and fell back to a static outline when reduced motion is enabled.
+- **Localization and interaction fixes**. Fixed personal usage home not updating immediately after switching panel language in compact mode. Added titlebar drag protection and safe outside-click dismissal to the language dialog and plugin overlays with an enlarged close button hit area. Fixed avatar click behavior when the sidebar is collapsed or peeking on hover so the card stays intact and opens the account menu. Completed missing translations across all 20 languages for hover cards, the requests table, heatmaps, the sidecar panel, and settings, while preventing host Chinese localization from overwriting non-Chinese plugin text. Added custom reply instructions to settings search so every plugin setting can be found and jumped to directly.
+
+### Usage Tips
+
+- **Direct Settings Search**. Available since v1.0.0: every plugin setting (including general categories, Accounts & Quota, Composer Glow, Compaction Progress, and Custom Reply Instructions) can be searched directly in the Antigravity Settings search bar to jump straight to and highlight the destination.
 
 ### Credits
 

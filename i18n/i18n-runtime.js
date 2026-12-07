@@ -843,8 +843,18 @@
     'ag-cm-host-settings-page': 1,
     'ag-cm-host-settings-accounts-nav': 1,
     'ag-cm-host-settings-compact-nav': 1,
+    'ag-cm-host-settings-glow-nav': 1,
+    'ag-cm-host-settings-personal-nav': 1,
     'ag-cm-host-accounts-page': 1,
+    'ag-cm-host-compact-page': 1,
+    'ag-cm-host-glow-page': 1,
+    'ag-cm-host-personal-page': 1,
     'ag-composer-status-bar': 1,
+    'composer-status-bar': 1,
+    'csb-card-speed': 1,
+    'csb-card-tokens': 1,
+    'csb-card-context': 1,
+    'csb-card-quota': 1,
     'token-five-line-card': 1,
     'ag-context-insights-page': 1,
     'ag-profile-home-page': 1,
@@ -852,17 +862,29 @@
     'ag-sidebar-detailed-context-btn': 1,
     'ag-om-session-tabs-root': 1,
     'ag-om-session-views-root': 1,
+    'ag-om-main-capsule-host': 1,
+    'ag-om-compact-right-pane-host': 1,
     'ag-sidebar-account-host': 1,
     'ag-sidebar-account-popover-host': 1,
     'ag-sidebar-account-popover': 1,
+    'ag-sidebar-quota-portal-host': 1,
     'ag-session-status-pill-host': 1,
     'ag-status-pill-menu-host': 1,
     'ag-theme-tri-switch-host': 1,
     'ag-ci-hover-tip': 1,
     'ag-themed-select-menu': 1,
     'ag-ci-archive-menu': 1,
+    'ag-turn-footer-hover-card': 1,
+    'ag-turn-branch-menu': 1,
+    'ag-turn-branch-toast': 1,
+    'ag-context-menu-hub-host': 1,
+    'ag-session-export-modal-host': 1,
+    'ag-pbar-ghost-portal': 1,
+    'ag-mode-toggle-guide': 1,
+    'ag-topbar-ws-controls': 1,
     'cli-launch-toast': 1
   };
+  var PLUGIN_OWNED_ID_PREFIX_RE = /^(?:ag-(?:context-meter|cm-|om-|sidebar-|profile-home|session-|status-pill|theme-tri|ci-|themed-select|turn-|spd-|se-|plan-|pbar-|mode-toggle|composer-|np-|dynbg-|topbar-ws)|csb-card-|composer-status-bar)/;
 
   var PROTECTED_TESTID_PATTERNS = [
     'message-content',
@@ -1109,10 +1131,15 @@
     var tag = cur.tagName ? String(cur.tagName).toUpperCase() : '';
     if (CORE_PROTECTED_TAGS[tag]) return true;
     if (checkInputSelf && (tag === 'INPUT' || tag === 'TEXTAREA')) return true;
-    if (cur.id && PROTECTED_ID_SET[cur.id]) return true;
+    if (cur.id && (PROTECTED_ID_SET[cur.id] || PLUGIN_OWNED_ID_PREFIX_RE.test(cur.id))) return true;
     if (cur.hasAttribute && (
         cur.hasAttribute('data-ag-plugin-i18n') ||
         cur.hasAttribute('data-ag-ws-owned') ||
+        cur.hasAttribute('data-ag-sidebar-account') ||
+        cur.hasAttribute('data-ag-sidebar-account-popover') ||
+        cur.hasAttribute('data-ag-sidebar-quota-portal') ||
+        cur.hasAttribute('data-ag-search-result') ||
+        cur.hasAttribute('data-ag-search-fallback-list') ||
         cur.hasAttribute('data-om-detailed-context-page') ||
         cur.hasAttribute('data-om-profile-home-page') ||
         cur.hasAttribute('data-om-session-tabs-root') ||

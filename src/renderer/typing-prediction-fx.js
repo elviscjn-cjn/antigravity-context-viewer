@@ -844,6 +844,16 @@
   }
 
   function resolveText(key, lang, tFn) {
+    const g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+    const norm = (g && typeof g.__AG_NORMALIZE_PANEL_LANG__ === 'function')
+      ? g.__AG_NORMALIZE_PANEL_LANG__(lang)
+      : String(lang || 'zh-CN');
+    if (g && typeof g.__AG_T_FOR_LANG__ === 'function' && norm !== 'zh-CN' && norm !== 'zh-TW' && norm !== 'en') {
+      try {
+        const loc = g.__AG_T_FOR_LANG__(norm, key);
+        if (loc && loc !== key) return String(loc);
+      } catch { }
+    }
     if (typeof tFn === 'function') {
       try {
         const hit = tFn(key);
@@ -852,8 +862,13 @@
     }
     const entry = TYPING_PREDICTION_FX_I18N[key];
     if (!entry) return key;
-    const normLang = lang === 'zh-TW' ? 'zh-TW' : (lang === 'en' ? 'en' : 'zh-CN');
-    return entry[normLang] || entry['zh-CN'] || entry.en || key;
+    if (norm === 'zh-CN' || norm === 'zh-TW' || norm === 'en') {
+      return entry[norm] || entry.en || entry['zh-CN'] || key;
+    }
+    if (g && typeof g.__AG_TR__ === 'function') {
+      return g.__AG_TR__(norm, entry['zh-CN'], entry['zh-TW'], entry.en);
+    }
+    return entry.en || entry['zh-CN'] || key;
   }
 
   /* ------------------------------------------------------------------------

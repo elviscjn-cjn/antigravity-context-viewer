@@ -34,6 +34,39 @@
 
   let latestSnapshot = null;
   let toastTimer = null;
+  let activeI18n = {};
+  let activeLang = 'zh-CN';
+
+  function st(key, vars = null, fallback = '') {
+    let text = Object.prototype.hasOwnProperty.call(activeI18n, key) ? activeI18n[key] : (fallback || key);
+    if (vars && typeof vars === 'object') {
+      text = String(text).replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : ''));
+    }
+    return String(text);
+  }
+
+  function applyStaticSidecarI18n(snap) {
+    if (snap && snap.i18n && typeof snap.i18n === 'object') {
+      activeI18n = snap.i18n;
+    }
+    if (snap && snap.panelLanguage) {
+      activeLang = String(snap.panelLanguage);
+      document.documentElement.lang = activeLang;
+      document.documentElement.dir = snap.isRtl ? 'rtl' : 'ltr';
+    }
+    for (const node of document.querySelectorAll('[data-i18n]')) {
+      const k = node.getAttribute('data-i18n');
+      if (k && Object.prototype.hasOwnProperty.call(activeI18n, k)) node.textContent = st(k);
+    }
+    for (const node of document.querySelectorAll('[data-i18n-title]')) {
+      const k = node.getAttribute('data-i18n-title');
+      if (k && Object.prototype.hasOwnProperty.call(activeI18n, k)) node.setAttribute('title', st(k));
+    }
+    for (const node of document.querySelectorAll('[data-i18n-placeholder]')) {
+      const k = node.getAttribute('data-i18n-placeholder');
+      if (k && Object.prototype.hasOwnProperty.call(activeI18n, k)) node.setAttribute('placeholder', st(k));
+    }
+  }
 
   function getSidecarToken() {
     try {
@@ -87,7 +120,7 @@
       try {
         await fn();
       } catch (err) {
-        showToast(`操作失败: ${err?.message || err}`);
+        showToast(st('sidecar.opFailed', { err: err?.message || err }, `Error: ${err?.message || err}`));
       } finally {
         btn.disabled = false;
       }
@@ -115,7 +148,7 @@
   function maskEmail(email) {
     const s = String(email || '');
     const at = s.indexOf('@');
-    if (at <= 2) return s || '未登录';
+    if (at <= 2) return s || st('sidecar.notSignedIn', null, 'Not signed in');
     return `${s.slice(0, 2)}***${s.slice(at)}`;
   }
 
@@ -129,7 +162,7 @@
     const used = Number(latest?.inp ?? latest?.contextTokens ?? latest?.usedTokens ?? latest?.totalTokens ?? 0);
     const limit = Number(latest?.cap ?? latest?.contextLimit ?? latest?.maxTokens ?? latest?.windowLimit ?? 0);
     const pct = limit > 0 ? Math.min(100, Math.max(0, (used / limit) * 100)) : 0;
-    els.ctxModel.textContent = latest?.modelLabel || latest?.model || '等待活跃会话';
+    els.ctxModel.textContent = latest?.modelLabel || latest?.model || st('sidecar.waitingSession', null, 'Waiting for active session');
     els.ctxPct.textContent = limit > 0 ? `${pct.toFixed(1)}%` : '--%';
     els.ctxRatio.textContent = limit > 0 ? `${fmtNum(used)} / ${fmtNum(limit)}` : '-- / --';
 
@@ -143,14 +176,14 @@
       const sysToolVal = Number(sessionTotal.tools || sessionTotal.toolOutput || 0);
       const mcpVal = Number(sessionTotal.mcp || 0);
       const sysPromptVal = Number(sessionTotal.system || sessionTotal.systemPrompt || 0);
-      if (msgVal > 0) rawSegs.push({ label: '消息', val: msgVal, color: '#3b82f6' });
-      if (sysToolVal > 0) rawSegs.push({ label: '工具', val: sysToolVal, color: '#f97316' });
+      if (msgVal > 0) rawSegs.push({ label: st('sidecar.segMessages', null, 'Messages'), val: msgVal, color: '#3b82f6' });
+      if (sysToolVal > 0) rawSegs.push({ label: st('sidecar.segTools', null, 'Tools'), val: sysToolVal, color: '#f97316' });
       if (mcpVal > 0) rawSegs.push({ label: 'MCP', val: mcpVal, color: '#14b8a6' });
-      if (sysPromptVal > 0) rawSegs.push({ label: '系统提示', val: sysPromptVal, color: '#eab308' });
+      if (sysPromptVal > 0) rawSegs.push({ label: st('sidecar.segSystem', null, 'System prompt'), val: sysPromptVal, color: '#eab308' });
     }
     const segments = rawSegs.length > 0
       ? rawSegs
-      : (used > 0 ? [{ label: '当前已用', val: used, color: '#3b82f6' }] : []);
+      : (used > 0 ? [{ label: st('sidecar.segUsed', null, 'Used'), val: used, color: '#3b82f6' }] : []);
     const segSum = segments.reduce((acc, s) => acc + s.val, 0);
     const denom = limit > 0 ? Math.max(limit, segSum) : Math.max(1, segSum);
     for (const seg of segments) {
@@ -174,7 +207,7 @@
   function renderQuota(quota) {
     clearChildren(els.quotaRows);
     const view = quota?.snapshot || quota || {};
-    const planLabel = view?.planTierName || quota?.planTierSummary?.label || quota?.planName || quota?.planStatus?.tier || '未知套餐';
+    const planLabel = view?.planTierName || quota?.planTierSummary?.label || quota?.planName || quota?.planStatus?.tier || st('sidecar.unknownPlan', null, 'Unknown plan');
     els.planTag.textContent = String(planLabel);
     const pools = Array.isArray(view?.pools) && view.pools.length
       ? view.pools
@@ -183,7 +216,7 @@
     const flatRows = [];
     for (const pool of pools) {
       if (!pool) continue;
-      const poolTitle = pool.title || pool.label || pool.key || '配额池';
+      const poolTitle = pool.title || pool.label || pool.key || st('sidecar.quotaPool', null, 'Quota pool');
       if (Array.isArray(pool.buckets) && pool.buckets.length > 0) {
         for (const b of pool.buckets) {
           if (!b) continue;
@@ -208,7 +241,7 @@
     if (flatRows.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'ag-sc-muted';
-      empty.textContent = quota?.error ? `读取提示：${quota.error}` : '等待配额快照返回';
+      empty.textContent = quota?.error ? String(quota.error) : st('sidecar.waitingQuota', null, 'Waiting for quota snapshot');
       els.quotaRows.appendChild(empty);
       return;
     }
@@ -244,11 +277,11 @@
       ? accountsRes.accounts
       : (Array.isArray(accountsRes?.data?.accounts) ? accountsRes.data.accounts : []);
     const activeEmail = accountsRes?.activeAccountEmail || accountsRes?.data?.activeAccountEmail || '';
-    els.accCount.textContent = `${list.length} 个账号`;
+    els.accCount.textContent = st('sidecar.accCount', { n: list.length }, `${list.length}`);
     if (list.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'ag-sc-muted';
-      empty.textContent = '尚未检测到已登记账号';
+      empty.textContent = st('sidecar.noAccounts', null, 'No registered accounts detected');
       els.accList.appendChild(empty);
       return;
     }
@@ -260,20 +293,20 @@
       const info = document.createElement('div');
       const titleEl = document.createElement('div');
       titleEl.className = 'ag-sc-row-title';
-      titleEl.textContent = `${maskEmail(email)}${isActive ? ' · 当前' : ''}`;
+      titleEl.textContent = `${maskEmail(email)}${isActive ? ` · ${st('sidecar.current', null, 'Current')}` : ''}`;
       const descEl = document.createElement('div');
       descEl.className = 'ag-sc-row-desc';
-      descEl.textContent = String(acc.planLabel || acc.tier || '已授权');
+      descEl.textContent = String(acc.planLabel || acc.tier || st('sidecar.authorized', null, 'Authorized'));
       info.appendChild(titleEl);
       info.appendChild(descEl);
       item.appendChild(info);
       if (!isActive) {
         const btn = document.createElement('button');
         btn.className = 'ag-sc-btn ag-sc-btn-ghost';
-        btn.textContent = '切换';
+        btn.textContent = st('sidecar.switch', null, 'Switch');
         bindActionButton(btn, async () => {
           const out = await apiPost('/api/invoke', { route: '/accounts-action', body: { action: 'switch', email } });
-          showToast(out?.ok ? `正在切换至 ${maskEmail(email)}` : (out?.error || '切换失败'));
+          showToast(out?.ok ? st('sidecar.switchingTo', { email: maskEmail(email) }, maskEmail(email)) : st('sidecar.opFailed', { err: out?.error || '' }));
           await refreshSnapshot(true);
         });
         item.appendChild(btn);
@@ -291,30 +324,30 @@
     els.versionTag.textContent = `v${snap?.version || '--'}`;
     els.modePill.className = `ag-sc-pill ${isDual ? (cdpOk ? 'ok' : 'warn') : 'ok'}`;
     els.modePill.textContent = isDual
-      ? (cdpOk ? `已挂载 · ${winCnt} 窗` : '待重启生效')
-      : '仅侧栏';
-    els.subtitle.textContent = '上下文与配额监控';
+      ? (cdpOk ? st('sidecar.hostMounted', { n: winCnt }, `Mounted · ${winCnt}`) : st('sidecar.pendingRestart', null, 'Restart required'))
+      : st('sidecar.sidebarOnly', null, 'Sidebar only');
+    els.subtitle.textContent = st('sidecar.subtitle', null, 'Context & quota monitor');
 
-    els.toggleDualBtn.textContent = isDual ? '切换为仅侧栏' : '开启主窗口界面';
+    els.toggleDualBtn.textContent = isDual ? st('sidecar.switchSidebarOnly', null, 'Sidebar only') : st('sidecar.enableHostUi', null, 'Enable main window UI');
     els.dualDesc.textContent = isDual
       ? (cdpOk
-        ? `已挂载主窗口界面（共 ${winCnt} 个窗口）`
-        : '快捷方式已就绪，点击下方「重启客户端」以启用主窗口界面')
-      : '当前仅使用右侧辅助栏与 Plugins 面板';
+        ? st('sidecar.hostMountedDesc', { n: winCnt })
+        : st('sidecar.shortcutReadyDesc'))
+      : st('sidecar.sidebarOnlyDesc');
 
     if (isDual && !cdpOk) {
       els.banner.hidden = false;
       clearChildren(els.banner);
       const bannerTxt = document.createElement('span');
-      bannerTxt.textContent = '当前未开启调试端口，主窗口顶栏与概览面板尚未挂载';
+      bannerTxt.textContent = st('sidecar.noDebugBanner');
       els.banner.appendChild(bannerTxt);
       const quickBtn = document.createElement('button');
       quickBtn.className = 'ag-sc-btn ag-sc-btn-primary';
-      quickBtn.textContent = '重启客户端';
+      quickBtn.textContent = st('sidecar.relaunch');
       bindActionButton(quickBtn, async () => {
-        showToast('正在同步快捷方式并重启 Antigravity...');
+        showToast(st('sidecar.relaunching'));
         const res = await apiPost('/api/relaunch', { cdpEnabled: true });
-        showToast(res?.ok ? '已触发重启，请稍候窗口恢复' : (res?.error || '重启失败'));
+        showToast(res?.ok ? st('sidecar.relaunchTriggered') : st('sidecar.opFailed', { err: res?.error || '' }));
       });
       els.banner.appendChild(quickBtn);
     } else {
@@ -326,14 +359,14 @@
       els.migrationBanner.hidden = false;
       clearChildren(els.migrationBanner);
       const migTxt = document.createElement('span');
-      migTxt.textContent = '检测到旧版补丁文件，可恢复为原始文件';
+      migTxt.textContent = st('sidecar.legacyAsarBanner');
       els.migrationBanner.appendChild(migTxt);
       const cleanBtn = document.createElement('button');
       cleanBtn.className = 'ag-sc-btn';
-      cleanBtn.textContent = '恢复原始 app.asar';
+      cleanBtn.textContent = st('sidecar.restoreAsar');
       bindActionButton(cleanBtn, async () => {
         const res = await apiPost('/api/invoke', { route: '/native-migration-restore-asar', body: {} });
-        showToast(res?.restored ? '已恢复原始 app.asar，重启后生效' : (res?.error || '当前未执行恢复'));
+        showToast(res?.restored ? st('sidecar.pendingRestart') : st('sidecar.opFailed', { err: res?.error || '' }));
         await refreshSnapshot(true);
       });
       els.migrationBanner.appendChild(cleanBtn);
@@ -342,24 +375,24 @@
     }
 
     const proxyMod = snap?.modules?.data?.modules?.proxy || {};
-    els.toggleProxyBtn.textContent = proxyMod.enabled ? '已开启' : '已关闭';
+    els.toggleProxyBtn.textContent = proxyMod.enabled ? st('sidecar.on') : st('sidecar.off');
     if (document.activeElement !== els.proxyUrlInput && proxyMod.proxyUrl) {
       els.proxyUrlInput.value = proxyMod.proxyUrl;
     }
     els.proxyDesc.textContent = proxyMod.enabled
-      ? `已启用本地代理 (${proxyMod.proxyUrl || '默认'})`
-      : '开启后通过启动器传入本地代理地址';
+      ? st('sidecar.localProxyOn', { url: proxyMod.proxyUrl || '127.0.0.1' })
+      : st('sidecar.localProxyDesc');
 
     const cc = snap?.cloudCodeContext || {};
     const ccEnabled = Boolean(cc.savedEnabled || cc.enabled);
-    els.toggleCcBtn.textContent = ccEnabled ? '已开启' : '已关闭';
+    els.toggleCcBtn.textContent = ccEnabled ? st('sidecar.on') : st('sidecar.off');
     const starVal = cc.savedOverrides?.['*'] || cc.overrides?.['*'] || '';
     if (document.activeElement !== els.ccLimitInput && starVal) {
       els.ccLimitInput.value = String(starVal);
     }
     els.ccDesc.textContent = ccEnabled
-      ? `本地代理运行中${cc.port ? ` (127.0.0.1:${cc.port})` : ''} · 已生效 ${cc.rewriteCount || 0} 次`
-      : '通过本地代理动态设置模型上下文上限';
+      ? st('sidecar.ctxProxyRunning', { port: cc.port ? ` (127.0.0.1:${cc.port})` : '', n: cc.rewriteCount || 0 })
+      : st('sidecar.ctxProxyDesc');
   }
 
   async function refreshSnapshot(force = false) {
@@ -369,16 +402,17 @@
         force
       });
       if (!snap || snap.ok === false) {
-        if (force) showToast(`刷新失败: ${snap?.error || '状态异常'}`);
+        if (force) showToast(st('sidecar.opFailed', { err: snap?.error || '' }));
         return;
       }
       latestSnapshot = snap;
+      applyStaticSidecarI18n(snap);
       renderContext(snap.scan);
       renderQuota(snap.quota);
       renderAccounts(snap.accounts);
       renderControls(snap);
     } catch (err) {
-      showToast(`刷新失败: ${err?.message || err}`);
+      showToast(st('sidecar.opFailed', { err: err?.message || err }));
     }
   }
 
@@ -388,7 +422,7 @@
     const curMode = latestSnapshot?.nativeBridgeState?.mountMode === 'sidecar-only' ? 'sidecar-only' : 'dual';
     const nextMode = curMode === 'dual' ? 'sidecar-only' : 'dual';
     const res = await apiPost('/api/mount-mode', { mode: nextMode });
-    showToast(res?.ok ? (nextMode === 'dual' ? '已开启主窗口界面挂载' : '已切换为仅侧栏模式') : (res?.error || '切换失败'));
+    showToast(res?.ok ? (nextMode === 'dual' ? st('sidecar.enableHostUi') : st('sidecar.switchSidebarOnly')) : st('sidecar.opFailed', { err: res?.error || '' }));
     await refreshSnapshot(true);
   });
 
@@ -399,7 +433,7 @@
       route: '/toggle-module',
       body: { name: 'proxy', enable: !cur, opts: { proxyUrl } }
     });
-    showToast(res?.ok ? (res.message || '已更新本地代理配置') : (res?.error || '更新失败'));
+    showToast(res?.ok ? (cur ? st('sidecar.off') : st('sidecar.on')) : st('sidecar.opFailed', { err: res?.error || '' }));
     await refreshSnapshot(true);
   });
 
@@ -410,7 +444,7 @@
       route: '/toggle-module',
       body: { name: 'proxy', enable: cur, opts: { proxyUrl } }
     });
-    showToast(res?.ok ? (res.message || '代理地址已保存') : (res?.error || '地址无效'));
+    showToast(res?.ok ? st('sidecar.saveProxy') : st('sidecar.opFailed', { err: res?.error || '' }));
     await refreshSnapshot(true);
   });
 
@@ -422,33 +456,33 @@
       route: '/cloudcode-context-save',
       body: { enabled: !cur, overrides }
     });
-    showToast(res?.ok ? (!cur ? '已开启上下文上限代理' : '已关闭并恢复默认上游') : (res?.error || '操作失败'));
+    showToast(res?.ok ? (!cur ? st('sidecar.on') : st('sidecar.off')) : st('sidecar.opFailed', { err: res?.error || '' }));
     await refreshSnapshot(true);
   });
 
   bindActionButton(els.saveCcBtn, async () => {
     const lim = Number(els.ccLimitInput.value || 0);
     if (!Number.isSafeInteger(lim) || lim < 32000 || lim > 2000000) {
-      showToast('请输入 32000 至 2000000 之间的上下文上限数值');
+      showToast(st('sidecar.limitRangeErr'));
       return;
     }
     const res = await apiPost('/api/invoke', {
       route: '/cloudcode-context-save',
       body: { enabled: true, overrides: { '*': lim } }
     });
-    showToast(res?.ok ? `已应用全局上下文上限 ${lim}` : (res?.error || '应用失败'));
+    showToast(res?.ok ? st('sidecar.limitApplied', { val: lim }) : st('sidecar.opFailed', { err: res?.error || '' }));
     await refreshSnapshot(true);
   });
 
   bindActionButton(els.syncShortcutBtn, async () => {
     const res = await apiPost('/api/configure-launcher', { cdpEnabled: true });
-    showToast(res?.ok ? `已同步快捷方式（更新 ${res.updated?.length || 0} 项）` : (res?.error || '同步失败'));
+    showToast(res?.ok ? st('sidecar.shortcutSynced', { n: res.updated?.length || 0 }) : st('sidecar.opFailed', { err: res?.error || '' }));
     await refreshSnapshot(true);
   });
 
   bindActionButton(els.relaunchBtn, async () => {
     const res = await apiPost('/api/relaunch', { cdpEnabled: true });
-    showToast(res?.ok ? '正在重启 Antigravity...' : (res?.error || '重启失败'));
+    showToast(res?.ok ? st('sidecar.relaunching') : st('sidecar.opFailed', { err: res?.error || '' }));
   });
 
   void refreshSnapshot(false);

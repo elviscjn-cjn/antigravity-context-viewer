@@ -1689,6 +1689,8 @@
     #ag-themed-select-menu {
       position: fixed;
       z-index: 2147483610;
+      -webkit-app-region: no-drag;
+      app-region: no-drag;
       min-width: 168px;
       max-width: min(320px, calc(100vw - 16px));
       max-height: min(320px, calc(100vh - 24px));
@@ -3022,6 +3024,8 @@
     #ag-ci-archive-menu {
       position: fixed;
       z-index: 2147483600;
+      -webkit-app-region: no-drag;
+      app-region: no-drag;
       min-width: 168px;
       padding: 5px;
       border-radius: 8px;
@@ -5328,9 +5332,15 @@
         const sc = mod.getSpeedCompareCopy(curLang);
         return { overview: sc.tabOverview, compare: sc.tabCompare };
       }
-      if (curLang === 'en') return { overview: 'Usage Overview', compare: 'Model Comparison' };
+      const g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+      if (g && typeof g.__AG_T_FOR_LANG__ === 'function') {
+        const ov = g.__AG_T_FOR_LANG__(curLang, 'common.usageOverview');
+        const cmp = g.__AG_T_FOR_LANG__(curLang, 'common.modelCompare');
+        if (ov !== 'common.usageOverview' && cmp !== 'common.modelCompare') return { overview: ov, compare: cmp };
+      }
+      if (curLang === 'zh-CN') return { overview: '用量总览', compare: '模型横向比较' };
       if (curLang === 'zh-TW') return { overview: '用量總覽', compare: '模型橫向比較' };
-      return { overview: '用量总览', compare: '模型横向比较' };
+      return { overview: 'Usage Overview', compare: 'Model Comparison' };
     };
     const destroyProfilePlanEditor = () => {
       try { profilePlanEditorCtrl?.destroy?.(); } catch { }
@@ -6410,26 +6420,30 @@
       const n = Number(tsMs || 0);
       if (n > 0) {
         const diffMin = Math.max(0, Math.floor((Date.now() - n) / 60000));
-        const cpCopy = typeof globalThis !== 'undefined' ? globalThis.__AGCompactRightPane?.getCopy?.(lang) : null;
+        const g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+        const tLang = (g && typeof g.__AG_T_FOR_LANG__ === 'function') ? g.__AG_T_FOR_LANG__ : null;
+        const cpCopy = g?.__AGCompactRightPane?.getCopy?.(lang) || null;
         if (diffMin < 2) {
-          return cpCopy?.quotaJustNow || (lang === 'zh-CN' ? '刚刚' : (lang === 'zh-TW' ? '剛剛' : 'Just now'));
+          if (cpCopy?.quotaJustNow) return cpCopy.quotaJustNow;
+          if (tLang) { const h = tLang(lang, 'common.justNow'); if (h && h !== 'common.justNow') return h; }
+          return lang === 'zh-CN' ? '刚刚' : (lang === 'zh-TW' ? '剛剛' : 'Just now');
         }
         if (diffMin < 60) {
-          return cpCopy?.timeAgoMin
-            ? String(cpCopy.timeAgoMin).replace('{m}', String(diffMin))
-            : (lang === 'zh-CN' ? `${diffMin} 分钟前` : (lang === 'zh-TW' ? `${diffMin} 分鐘前` : `${diffMin}m ago`));
+          if (cpCopy?.timeAgoMin) return String(cpCopy.timeAgoMin).replace('{m}', String(diffMin));
+          if (tLang) { const h = tLang(lang, 'common.minsAgo', { n: diffMin }); if (h && h !== 'common.minsAgo') return h; }
+          return lang === 'zh-CN' ? `${diffMin} 分钟前` : (lang === 'zh-TW' ? `${diffMin} 分鐘前` : `${diffMin}m ago`);
         }
         const diffH = Math.floor(diffMin / 60);
         if (diffH < 24) {
-          return cpCopy?.timeAgoHour
-            ? String(cpCopy.timeAgoHour).replace('{h}', String(diffH))
-            : (lang === 'zh-CN' ? `${diffH} 小时前` : (lang === 'zh-TW' ? `${diffH} 小時前` : `${diffH}h ago`));
+          if (cpCopy?.timeAgoHour) return String(cpCopy.timeAgoHour).replace('{h}', String(diffH));
+          if (tLang) { const h = tLang(lang, 'common.hoursAgo', { n: diffH }); if (h && h !== 'common.hoursAgo') return h; }
+          return lang === 'zh-CN' ? `${diffH} 小时前` : (lang === 'zh-TW' ? `${diffH} 小時前` : `${diffH}h ago`);
         }
         const diffD = Math.floor(diffH / 24);
         if (diffD < 30) {
-          return cpCopy?.timeAgoDay
-            ? String(cpCopy.timeAgoDay).replace('{d}', String(diffD))
-            : (lang === 'zh-CN' || lang === 'zh-TW' ? `${diffD} 天前` : `${diffD}d ago`);
+          if (cpCopy?.timeAgoDay) return String(cpCopy.timeAgoDay).replace('{d}', String(diffD));
+          if (tLang) { const h = tLang(lang, 'common.daysAgo', { n: diffD }); if (h && h !== 'common.daysAgo') return h; }
+          return (lang === 'zh-CN' || lang === 'zh-TW') ? `${diffD} 天前` : `${diffD}d ago`;
         }
       }
       return String(dateStr || '').slice(5) || '--';
@@ -6469,9 +6483,18 @@
         }
         const firstDt = parseYmdLocal(days[0].date);
         const month = firstDt ? firstDt.getMonth() + 1 : null;
-        const label = month !== null && month !== previousMonth
-          ? (locale === 'en' ? monthNames[month - 1] : `${month}月`)
-          : '';
+        const label = (() => {
+          if (month === null || month === previousMonth) return '';
+          if (locale === 'zh-CN' || locale === 'zh-TW') return `${month}月`;
+          if (locale === 'en') return monthNames[month - 1];
+          try {
+            const g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+            const dateLoc = (g && typeof g.__AG_GET_PANEL_DATE_LOCALE__ === 'function') ? g.__AG_GET_PANEL_DATE_LOCALE__(locale) : locale;
+            return new Intl.DateTimeFormat(dateLoc, { month: 'short' }).format(new Date(2024, month - 1, 15));
+          } catch {
+            return monthNames[month - 1];
+          }
+        })();
         if (month !== null) previousMonth = month;
         columns.push({ days, label });
       }
@@ -7477,9 +7500,12 @@
           if (cell.future) {
             btn.setAttribute('data-future', 'true');
             btn.disabled = true;
-            const futureHint = lang === 'en'
-              ? `${cell.date} · Future date, no records`
-              : (lang === 'zh-TW' ? `${cell.date} · 未來日期，暫無記錄` : `${cell.date} · 未来日期，暂无记录`);
+            const g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+            const futureHint = (g && typeof g.__AG_T_FOR_LANG__ === 'function')
+              ? g.__AG_T_FOR_LANG__(lang, 'common.futureDateHint', { date: cell.date })
+              : (lang === 'zh-CN'
+                ? `${cell.date} · 未来日期，暂无记录`
+                : (lang === 'zh-TW' ? `${cell.date} · 未來日期，暫無記錄` : `${cell.date} · Future date, no records`));
             btn.title = futureHint;
             btn.setAttribute('data-disabled-hint', futureHint);
           } else {
@@ -8254,9 +8280,25 @@
       };
       const regionLabel = (() => {
         if (!rawRegion) return '';
-        if (lang === 'en') {
+        if (typeof localizeRegionDisplayValue === 'function') {
+          const localized = localizeRegionDisplayValue(rawRegion, lang);
+          if (localized) return localized;
+        }
+        if (lang !== 'zh-CN' && lang !== 'zh-TW') {
           const codeMatch = rawRegion.match(/\b([A-Z]{2})\b/);
-          if (codeMatch && regionEnMap[codeMatch[1]]) return regionEnMap[codeMatch[1]];
+          if (codeMatch) {
+            try {
+              const g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+              const dateLoc = (g && typeof g.__AG_GET_PANEL_DATE_LOCALE__ === 'function') ? g.__AG_GET_PANEL_DATE_LOCALE__(lang) : lang;
+              if (typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
+                const dn = new Intl.DisplayNames([dateLoc], { type: 'region' });
+                const iso = codeMatch[1] === 'UK' ? 'GB' : codeMatch[1];
+                const nm = dn.of(iso);
+                if (nm) return `${codeMatch[1]} · ${nm}`;
+              }
+            } catch { }
+            if (regionEnMap[codeMatch[1]]) return regionEnMap[codeMatch[1]];
+          }
           const stripped = rawRegion.replace(/[\u4e00-\u9fa5\u3000-\u303f]+/g, ' ').replace(/\s+/g, ' ').trim();
           return stripped || rawRegion;
         }
@@ -8264,12 +8306,14 @@
       })();
       const rawCycle = String(plan.billingCycle || '').trim();
       const isYearly = /年|year|annual|yr/i.test(rawCycle);
-      const cycleShort = lang === 'en'
-        ? (isYearly ? 'yr' : 'mo')
-        : (isYearly ? '年' : copyText.profilePlanPricePerMonth);
-      const cycle = lang === 'en'
-        ? (isYearly ? 'Yearly' : 'Monthly')
-        : (isYearly ? '年付' : '月付');
+      const gScope = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+      const tLangPlan = (gScope && typeof gScope.__AG_T_FOR_LANG__ === 'function') ? gScope.__AG_T_FOR_LANG__ : null;
+      const cycleShort = isYearly
+        ? ((tLangPlan && tLangPlan(lang, 'common.yearUnit') !== 'common.yearUnit') ? tLangPlan(lang, 'common.yearUnit') : (lang === 'zh-CN' || lang === 'zh-TW' ? '年' : 'yr'))
+        : (copyText.profilePlanPricePerMonth || (lang === 'zh-CN' || lang === 'zh-TW' ? '月' : 'mo'));
+      const cycle = isYearly
+        ? ((tLangPlan && tLangPlan(lang, 'common.yearlyBilling') !== 'common.yearlyBilling') ? tLangPlan(lang, 'common.yearlyBilling') : (lang === 'zh-CN' || lang === 'zh-TW' ? '年付' : 'Yearly'))
+        : ((tLangPlan && tLangPlan(lang, 'common.monthlyBilling') !== 'common.monthlyBilling') ? tLangPlan(lang, 'common.monthlyBilling') : (lang === 'zh-CN' || lang === 'zh-TW' ? '月付' : 'Monthly'));
       const spec = plan.planSpec && typeof plan.planSpec === 'object' ? plan.planSpec : null;
       return {
         core,
@@ -10084,6 +10128,13 @@
 
     function syncMount(nextLang) {
       if (disposed || !doc) return false;
+      const resolvedNextLang = nextLang ? resolveLang(nextLang) : lang;
+      const langChanged = resolvedNextLang !== lang;
+      if (nextLang) {
+        lang = resolvedNextLang;
+        pageCtrl.setFilters({ lang });
+      }
+      registerGlobalViewsBridge();
       if (sidebarNavEntryHidden) {
         // 即使隐藏侧栏导航按钮，仍静默绑定宿主侧栏容器以便打开个人 Token 用量主页时准确计算主内容区几何
         try {
@@ -10101,6 +10152,11 @@
         }
         sidebarRowEl = null;
         sidebarBtnEl = null;
+        if (langChanged) {
+          if (hasOpenFloatingSelect()) closeThemedSelectMenu({ skipPendingRerender: true });
+          if (pageCtrl.getState().active) renderFullPage();
+          if (profileActive) renderProfileHome();
+        }
         return false;
       }
       const existingGlobalBtns = collectAllSidebarInsightsButtons();
@@ -10110,8 +10166,6 @@
           (sidebarRowEl && sidebarRowEl.isConnected) ? sidebarRowEl : null
         );
       }
-      const resolvedNextLang = nextLang ? resolveLang(nextLang) : lang;
-      const langChanged = resolvedNextLang !== lang;
       const themeSigNow = `${doc.body?.className || ''}|${doc.documentElement?.className || ''}|${doc.documentElement?.getAttribute?.('data-theme') || ''}`;
       const hasStaleInlineThemeVar = Boolean(
         sidebarBtnEl?.style?.getPropertyValue?.('--ag-si-active-color')
@@ -10137,16 +10191,12 @@
       }
       const prevAnchorKind = lastAnchor?.anchorKind || '';
       lastSyncMountThemeSig = themeSigNow;
-      if (nextLang) {
-        lang = resolvedNextLang;
-        pageCtrl.setFilters({ lang });
-      }
-      registerGlobalViewsBridge();
       const anchor = findSidebarInsightsAnchor(doc);
       if (!anchor || !anchor.parent) {
         if (langChanged) {
-          if (pageCtrl.getState().active && !hasOpenFloatingSelect()) renderFullPage();
-          if (profileActive && !hasOpenFloatingSelect()) renderProfileHome();
+          if (hasOpenFloatingSelect()) closeThemedSelectMenu({ skipPendingRerender: true });
+          if (pageCtrl.getState().active) renderFullPage();
+          if (profileActive) renderProfileHome();
         }
         return false;
       }

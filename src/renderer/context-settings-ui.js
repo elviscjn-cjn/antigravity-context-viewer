@@ -6214,15 +6214,28 @@ svg[hidden] {
     var now = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
     if (!Number.isFinite(ts) || ts <= 0) return '';
     var diff = Math.max(0, now - ts);
-    var isEn = lang === 'en';
-    var isTw = lang === 'zh-TW';
-    if (diff < 60000) return isEn ? 'Just now' : (isTw ? '剛剛' : '刚刚');
+    var g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+    var tLang = (g && typeof g.__AG_T_FOR_LANG__ === 'function') ? g.__AG_T_FOR_LANG__ : null;
+    var norm = (g && typeof g.__AG_NORMALIZE_PANEL_LANG__ === 'function') ? g.__AG_NORMALIZE_PANEL_LANG__(lang) : String(lang || 'zh-CN');
+    var isZhCn = norm === 'zh-CN';
+    var isZhTw = norm === 'zh-TW';
+    if (diff < 60000) {
+      if (tLang) { var hit0 = tLang(norm, 'common.justNow'); if (hit0 && hit0 !== 'common.justNow') return hit0; }
+      return isZhCn ? '刚刚' : (isZhTw ? '剛剛' : 'Just now');
+    }
     var mins = Math.floor(diff / 60000);
-    if (mins < 60) return isEn ? (mins + ' min ago') : (isTw ? (mins + ' 分鐘前') : (mins + ' 分钟前'));
+    if (mins < 60) {
+      if (tLang) { var hit1 = tLang(norm, 'common.minsAgo', { n: mins }); if (hit1 && hit1 !== 'common.minsAgo') return hit1; }
+      return isZhCn ? (mins + ' 分钟前') : (isZhTw ? (mins + ' 分鐘前') : (mins + 'm ago'));
+    }
     var hrs = Math.floor(mins / 60);
-    if (hrs < 24) return isEn ? (hrs + ' hr ago') : (isTw ? (hrs + ' 小時前') : (hrs + ' 小时前'));
+    if (hrs < 24) {
+      if (tLang) { var hit2 = tLang(norm, 'common.hoursAgo', { n: hrs }); if (hit2 && hit2 !== 'common.hoursAgo') return hit2; }
+      return isZhCn ? (hrs + ' 小时前') : (isZhTw ? (hrs + ' 小時前') : (hrs + 'h ago'));
+    }
     var days = Math.floor(hrs / 24);
-    return isEn ? (days + ' d ago') : (days + ' 天前');
+    if (tLang) { var hit3 = tLang(norm, 'common.daysAgo', { n: days }); if (hit3 && hit3 !== 'common.daysAgo') return hit3; }
+    return (isZhCn || isZhTw) ? (days + ' 天前') : (days + 'd ago');
   }
 
   function formatAccountLastUsed(acc, labels, lang, nowMs, opts) {
@@ -6501,16 +6514,27 @@ svg[hidden] {
   }
 
   function resolveAccountBarTokenEstimate(acc, barSpec, bucket, pool, calIndex, lang) {
-    var isEn = String(lang || '').toLowerCase().startsWith('en');
-    var isTw = /^zh[-_](tw|hk|mo|hant)/i.test(String(lang || ''));
+    var g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+    var norm = (g && typeof g.__AG_NORMALIZE_PANEL_LANG__ === 'function') ? g.__AG_NORMALIZE_PANEL_LANG__(lang) : String(lang || 'zh-CN');
+    var isZhCn = norm === 'zh-CN';
+    var isZhTw = norm === 'zh-TW';
+    var isNonZh = !isZhCn && !isZhTw;
+    var trLocal = function (zhCn, zhTw, en, vars) {
+      if (g && typeof g.__AG_TR__ === 'function') return g.__AG_TR__(norm, zhCn, zhTw, en, vars);
+      var out = isZhCn ? zhCn : (isZhTw ? zhTw : en);
+      if (vars && typeof vars === 'object') {
+        out = String(out).replace(/\{(\w+)\}/g, function (_, k) { return vars[k] !== undefined ? String(vars[k]) : ''; });
+      }
+      return out;
+    };
     if (!barSpec || barSpec.isIncomplete || !barSpec.hasVal || barSpec.pct === null || barSpec.pct === undefined) {
       return null;
     }
     if (barSpec.pct <= 0 && !barSpec.assumedReset) {
       return {
-        text: isEn ? 'Est. 0 left' : (isTw ? '約剩 0 Token' : '约剩 0 Token'),
-        tag: isEn ? 'Exhausted' : (isTw ? '已耗盡' : '已耗尽'),
-        tooltip: isEn ? 'Quota exhausted (0%)' : (isTw ? '額度已耗盡 (0%)' : '额度已耗尽 (0%)'),
+        text: trLocal('约剩 0 Token', '約剩 0 Token', 'Est. 0 left'),
+        tag: trLocal('已耗尽', '已耗盡', 'Exhausted'),
+        tooltip: trLocal('额度已耗尽 (0%)', '額度已耗盡 (0%)', 'Quota exhausted (0%)'),
         estRemainingTokens: 0,
         estTotalTokens: null,
         source: 'exhausted',
@@ -6533,13 +6557,11 @@ svg[hidden] {
       var remShort = bEst.estRemainingShort || formatCompactEstTokens(remTok);
       var totShort = totTok ? (bEst.estTotalShort || formatCompactEstTokens(totTok)) : '';
       return {
-        text: isEn ? ('~' + remShort + ' left') : (isTw ? ('約剩 ' + remShort) : ('约剩 ' + remShort)),
-        tag: totShort ? (isEn ? ('/' + totShort) : ('/ ' + totShort)) : '',
-        tooltip: isEn
-          ? ('Estimated remaining ~' + remShort + ' tokens' + (totShort ? ' (est. pool ' + totShort + ')' : ''))
-          : (isTw
-            ? ('預估剩餘約 ' + remShort + ' Token' + (totShort ? ' · 倒推滿額約 ' + totShort : ''))
-            : ('预估剩余约 ' + remShort + ' Token' + (totShort ? ' · 倒推满额约 ' + totShort : ''))),
+        text: trLocal('约剩 {rem}', '約剩 {rem}', '~{rem} left', { rem: remShort }),
+        tag: totShort ? (isNonZh ? ('/' + totShort) : ('/ ' + totShort)) : '',
+        tooltip: totShort
+          ? trLocal('预估剩余约 {rem} Token · 倒推满额约 {tot}', '預估剩餘約 {rem} Token · 倒推滿額約 {tot}', 'Estimated remaining ~{rem} tokens (est. pool {tot})', { rem: remShort, tot: totShort })
+          : trLocal('预估剩余约 {rem} Token', '預估剩餘約 {rem} Token', 'Estimated remaining ~{rem} tokens', { rem: remShort }),
         estRemainingTokens: remTok,
         estTotalTokens: totTok,
         source: bEst.estSource || 'bucket',
@@ -6557,13 +6579,14 @@ svg[hidden] {
       var totOwnShort = formatCompactEstTokens(accEntry.totalTokens);
       var isHist = accEntry.source === 'history_interval';
       return {
-        text: isEn ? ('~' + remOwnShort + ' left') : (isTw ? ('約剩 ' + remOwnShort) : ('约剩 ' + remOwnShort)),
-        tag: isEn ? ('/' + totOwnShort) : ('/ ' + totOwnShort),
-        tooltip: isEn
-          ? ('Estimated from local history (' + accEntry.samples + ' samples): ~' + remOwnShort + ' left / ~' + totOwnShort + ' pool')
-          : (isTw
-            ? ('依歷史消耗倒推（' + accEntry.samples + ' 組樣本）：約剩 ' + remOwnShort + ' Token · 滿額約 ' + totOwnShort)
-            : ('基于本号历史消耗倒推（' + accEntry.samples + ' 组样本）：约剩 ' + remOwnShort + ' Token · 满额约 ' + totOwnShort + (isHist ? ' · 历史对照' : ''))),
+        text: trLocal('约剩 {rem}', '約剩 {rem}', '~{rem} left', { rem: remOwnShort }),
+        tag: isNonZh ? ('/' + totOwnShort) : ('/ ' + totOwnShort),
+        tooltip: trLocal(
+          '基于本号历史消耗倒推（{n} 组样本）：约剩 {rem} Token · 满额约 {tot}',
+          '依歷史消耗倒推（{n} 組樣本）：約剩 {rem} Token · 滿額約 {tot}',
+          'Estimated from local history ({n} samples): ~{rem} left / ~{tot} pool',
+          { n: accEntry.samples, rem: remOwnShort, tot: totOwnShort }
+        ),
         estRemainingTokens: remOwn,
         estTotalTokens: accEntry.totalTokens,
         source: accEntry.source,
@@ -6581,13 +6604,14 @@ svg[hidden] {
         var totTierShort = formatCompactEstTokens(tierEntry.totalTokens);
         var tierDisp = resolvePlanDisplayName(tierKey, { planUnknown: '' });
         return {
-          text: isEn ? ('~' + remTierShort + ' left') : (isTw ? ('約剩 ' + remTierShort) : ('约剩 ' + remTierShort)),
-          tag: isEn ? (tierDisp + ' ref') : (isTw ? (tierDisp + ' 參考') : (tierDisp + ' 参考')),
-          tooltip: isEn
-            ? ('Estimated from ' + tierDisp + ' peer history (' + tierEntry.sampleAccounts + ' acct): ~' + remTierShort + ' left / ~' + totTierShort + ' pool')
-            : (isTw
-              ? ('依同級 ' + tierDisp + ' 歷史樣本倒推：約剩 ' + remTierShort + ' Token · 滿額約 ' + totTierShort)
-              : ('基于同级 ' + tierDisp + ' 账号历史消耗倒推：约剩 ' + remTierShort + ' Token · 满额约 ' + totTierShort)),
+          text: trLocal('约剩 {rem}', '約剩 {rem}', '~{rem} left', { rem: remTierShort }),
+          tag: trLocal('{tier} 参考', '{tier} 參考', '{tier} ref', { tier: tierDisp }),
+          tooltip: trLocal(
+            '基于同级 {tier} 账号历史消耗倒推：约剩 {rem} Token · 满额约 {tot}',
+            '依同級 {tier} 歷史樣本倒推：約剩 {rem} Token · 滿額約 {tot}',
+            'Estimated from {tier} peer history ({n} acct): ~{rem} left / ~{tot} pool',
+            { tier: tierDisp, n: tierEntry.sampleAccounts, rem: remTierShort, tot: totTierShort }
+          ),
           estRemainingTokens: remTier,
           estTotalTokens: tierEntry.totalTokens,
           source: 'tier_ref',
@@ -6599,11 +6623,13 @@ svg[hidden] {
 
     // 4. 尚无可用历史消耗样本时不伪造数字
     return {
-      text: isEn ? 'Est. awaiting history' : (isTw ? '待歷史樣本倒推' : '待历史样本倒推'),
+      text: trLocal('待历史样本倒推', '待歷史樣本倒推', 'Est. awaiting history'),
       tag: '',
-      tooltip: isEn
-        ? 'Will extrapolate remaining tokens once local usage drops quota by >=2%'
-        : (isTw ? '本機產生有效額度消耗樣本後自動倒推剩餘 Token' : '本机产生有效额度消耗样本后自动倒推剩余 Token'),
+      tooltip: trLocal(
+        '本机产生有效额度消耗样本后自动倒推剩余 Token',
+        '本機產生有效額度消耗樣本後自動倒推剩餘 Token',
+        'Will extrapolate remaining tokens once local usage drops quota by >=2%'
+      ),
       estRemainingTokens: null,
       estTotalTokens: null,
       source: 'uncalibrated',
@@ -10706,6 +10732,19 @@ svg[hidden] {
       targetId: 'ag-cg-row-reset',
       expandTarget: 'cg-advanced',
       keywords: ['reset glow', '恢复默认', '重置流光']
+    });
+
+    // --- 宿主原生页内挂载的插件项：自定义回复指令 ---
+    add({
+      id: 'host.personalInstructions',
+      label: tx('personalInstructions.title', '自定义回复指令'),
+      description: tx('personalInstructions.hint', ''),
+      sectionTitle: tx('personalInstructions.title', '自定义回复指令'),
+      page: 'host-native',
+      subpage: null,
+      targetId: 'ag-personal-instructions',
+      targetSelector: '.ag-personal-instructions',
+      keywords: ['personal instructions', 'custom instructions', 'reply instructions', 'reply language', 'tone', 'format', '自定义回复指令', '回复语言', '语气', '格式', '全局指令']
     });
 
     return items;

@@ -178,17 +178,30 @@ function createHostSettingsController(deps = {}) {
     const entry = AC_UPGRADE_I18N[key];
     if (!entry) return key;
     const lang = detectAccountsUpgradeLang();
+    const mappedVars = vars && typeof vars === 'object' ? { ...vars } : null;
+    if (mappedVars) {
+      if (mappedVars.failed === undefined && mappedVars.fail !== undefined) mappedVars.failed = mappedVars.fail;
+      if (mappedVars.total === undefined && mappedVars.ok !== undefined && mappedVars.failed !== undefined) {
+        mappedVars.total = Number(mappedVars.ok || 0) + Number(mappedVars.failed || 0);
+      }
+      if (mappedVars.email === undefined && mappedVars.target !== undefined) mappedVars.email = mappedVars.target;
+    }
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function') {
+      const i18nKey = `acUpgrade.${key}`;
+      const hit = globalThis.__AG_T_FOR_LANG__(lang, i18nKey, mappedVars);
+      if (hit && hit !== i18nKey) return String(hit);
+    }
     let str = '';
     if (lang === 'zh-CN' || lang === 'zh-TW' || lang === 'en') {
       str = entry[lang] || entry.en || entry['zh-CN'] || key;
     } else if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function') {
-      str = globalThis.__AG_TR__(lang, entry['zh-CN'], entry['zh-TW'], entry.en, vars);
+      str = globalThis.__AG_TR__(lang, entry['zh-CN'], entry['zh-TW'], entry.en, mappedVars);
       return str;
     } else {
       str = entry.en || entry['zh-CN'] || key;
     }
-    if (vars && typeof vars === 'object') {
-      for (const [k, v] of Object.entries(vars)) {
+    if (mappedVars) {
+      for (const [k, v] of Object.entries(mappedVars)) {
         str = str.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v ?? ''));
       }
     }
@@ -726,10 +739,14 @@ function createHostSettingsController(deps = {}) {
     const permissions = pane.querySelector?.('#agent-permissions');
     if (!permissions) return;
     const card = permissions.querySelector('.agy-card') || permissions;
-    if (instructionsRow?.parentElement === card) return;
+    if (instructionsRow?.parentElement === card) {
+      applyStaticTranslations?.(instructionsRow);
+      return;
+    }
     instructionsRow?.remove();
     const row = document.createElement('section');
     instructionsRow = row;
+    row.id = 'ag-personal-instructions';
     row.className = 'ag-personal-instructions';
     row.innerHTML = `<div class="ag-instructions-heading">
       <strong data-i18n="personalInstructions.title"></strong>
@@ -860,7 +877,11 @@ function createHostSettingsController(deps = {}) {
       }`;
     style.textContent = `
       ${alignedNavCss}
-      .ag-personal-instructions { padding: .65rem .8rem; color: inherit; }
+      .ag-personal-instructions { padding: .65rem .8rem; color: inherit; border-radius: .6rem; transition: background-color 220ms ease, box-shadow 220ms ease; }
+      .ag-personal-instructions.ag-ns-search-focus {
+        background: color-mix(in srgb, var(--primary, var(--ag-host-accent, #3274f6)) 14%, transparent);
+        box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--primary, var(--ag-host-accent, #3274f6)) 55%, transparent);
+      }
       .ag-instructions-heading, .ag-instructions-actions { display: flex; align-items: center; gap: .5rem; }
       .ag-instructions-heading { justify-content: space-between; }
       .ag-instructions-heading strong { font-weight: 500; }
@@ -2869,6 +2890,52 @@ function createHostSettingsController(deps = {}) {
     if (!activeSidebar && cachedSidebar && cachedSidebar.isConnected !== false) activeSidebar = cachedSidebar;
     if (!activeContentPane && cachedContentPane && cachedContentPane.isConnected !== false) activeContentPane = cachedContentPane;
     const targetPage = entry.page || 'settings';
+    if (targetPage === 'host-native') {
+      if (hostSelected) deactivateHostPage();
+      const focusHostTarget = () => {
+        if (disposed || mySeq !== searchNavSeq) return false;
+        const pane = activeContentPane || cachedContentPane || activeModal || cachedModal || document;
+        if (!pane || typeof pane.querySelector !== 'function') return false;
+        let targetEl = (entry.targetId && pane.querySelector(`#${entry.targetId}`))
+          || (entry.targetSelector && pane.querySelector(entry.targetSelector))
+          || null;
+        if (!targetEl && activeSidebar) {
+          // 自动切到宿主 Agent / 智能体原生设置分类以挂载自定义回复指令区块
+          const navBtns = Array.from(activeSidebar.querySelectorAll('button[id^="settings-nav-item-"], button[data-testid^="settings-nav-item-"], [role="tab"]') || [])
+            .filter((b) => b.id !== NAV_ID && b.id !== NAV_COMPACT_ID && b.id !== NAV_ACCOUNTS_ID && b.id !== NAV_GLOW_ID);
+          const agentBtn = navBtns.find((b) => /agent|智能体|エージェント|에이전트|agente|агент/i.test(String(b.id || '') + ' ' + String(b.textContent || ''))) || navBtns[0];
+          if (agentBtn && typeof agentBtn.click === 'function') {
+            try { agentBtn.click(); } catch { }
+          }
+          syncPersonalInstructions(pane);
+          targetEl = (entry.targetId && pane.querySelector(`#${entry.targetId}`))
+            || (entry.targetSelector && pane.querySelector(entry.targetSelector))
+            || null;
+        }
+        if (!targetEl) return false;
+        try {
+          if (typeof targetEl.scrollIntoView === 'function') {
+            targetEl.scrollIntoView({ block: 'center', behavior: 'auto' });
+          }
+          clearShortcutTargetHighlight();
+          clearSearchFocusHighlight();
+          targetEl.classList?.add?.('ag-ns-search-focus');
+          searchFocusEl = targetEl;
+          searchFocusTimer = setTimeout(() => {
+            clearSearchFocusHighlight();
+          }, 3000);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      const immediateOk = focusHostTarget();
+      if (!immediateOk) {
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { focusHostTarget(); });
+        setTimeout(() => { focusHostTarget(); }, 100);
+      }
+      return true;
+    }
     if (targetPage === 'profile-billing') {
       const profileOn = typeof isProfileHomeEnabled === 'function' ? Boolean(isProfileHomeEnabled()) : true;
       if (profileOn && typeof onOpenProfileBilling === 'function') {

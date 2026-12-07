@@ -44,6 +44,11 @@ function createSidebarAccountController(deps = {}) {
   let origHiddenByUs = false;
   let observer = null;
   let resizeObserver = null;
+  let observedParentEl = null;
+  let sidebarStateObserver = null;
+  let observedSidebarToggleEl = null;
+  let observedSidebarSheetEl = null;
+  let observedPeekSurfaceEl = null;
   let syncTimer = null;
   let closeAnimTimer = null;
   let menuOpen = false;
@@ -64,6 +69,7 @@ function createSidebarAccountController(deps = {}) {
   let lastListSig = '';
   let lastActiveAccountId = null;
   let compactMode = false;
+  let sidebarCollapsed = false;
   let mountedOk = false;
   let outsideClickHandler = null;
   let keydownHandler = null;
@@ -737,7 +743,7 @@ function createSidebarAccountController(deps = {}) {
   --sa-ring-border: #ffffff;
 }
 *, *::before, *::after { box-sizing: border-box; }
-.sa-anchor { position: relative; width: 100%; }
+.sa-anchor { position: relative; width: 100%; -webkit-app-region: no-drag; app-region: no-drag; }
 
 /* 1. 胶囊触发器手感（保持原尺寸形状 + 按压缩放 + 展开聚焦环 + 双箭头张开） */
 /* 单行胶囊外观由 .sa-row 承担；头像按钮与"其余整块"是并列的两个独立按钮 */
@@ -1153,6 +1159,8 @@ ${sharedTierBadgeCss}
 .sa-quota-card {
   position: fixed;
   z-index: ${POPOVER_Z_INDEX};
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
   width: 248px;
   max-width: calc(100vw - 16px);
   padding: 6px;
@@ -1312,6 +1320,8 @@ ${sharedTierBadgeCss}
   position: fixed;
   width: 274px;
   max-width: calc(100vw - 16px);
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
   border-radius: 12px;
   background: var(--sa-pop-glass);
   box-shadow: 0 0 0 1px var(--sa-pop-ring), var(--sa-pop-shadow);
@@ -1645,16 +1655,49 @@ ${sharedTierBadgeCss}
   color: var(--sa-text);
   font: inherit;
   pointer-events: auto;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+.sa-language-dialog * {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 :host([data-theme="light"]) .sa-language-dialog,
 :host([data-panel-tone="light"]) .sa-language-dialog { background: #ffffff; }
 .sa-language-dialog[open] { display: flex; flex-direction: column; gap: 14px; }
-.sa-language-dialog::backdrop { background: rgb(0 0 0 / 40%); }
+.sa-language-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
 .sa-language-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .sa-language-head h2 { margin: 0; font-size: 17px; }
 .sa-language-dialog button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.sa-language-head button { font-size: 22px; line-height: 1; padding: 2px 8px; border-radius: 6px; }
-.sa-language-head button:hover { background: var(--sa-hover); }
+.sa-language-head button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+  border-radius: 8px;
+  color: var(--sa-text-sec);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.sa-language-head button:hover {
+  background: var(--sa-hover);
+  color: var(--sa-text);
+}
+.sa-language-head button:focus-visible {
+  outline: 2px solid var(--sa-accent);
+  outline-offset: 1px;
+  background: var(--sa-hover);
+  color: var(--sa-text);
+}
 .sa-language-dialog input {
   box-sizing: border-box; width: 100%; padding: 9px 12px; border-radius: 8px;
   border: 1px solid var(--sa-border); background: var(--sa-hover); color: inherit; font: inherit;
@@ -2047,6 +2090,8 @@ ${sharedTierBadgeCss}
           popoverHostEl.style.width = `${Math.round(pRect.width)}px`;
           popoverHostEl.style.height = `${Math.round(pRect.height)}px`;
           popoverHostEl.style.pointerEvents = 'auto';
+          popoverHostEl.style.webkitAppRegion = 'no-drag';
+          popoverHostEl.style.appRegion = 'no-drag';
         }
       }
     } catch { }
@@ -2064,10 +2109,11 @@ ${sharedTierBadgeCss}
       clearTimeout(closeAnimTimer);
       closeAnimTimer = null;
     }
+    const avatarOpensMenu = shouldAvatarOpenMenu();
     menuOpener = openerOverride
       || anchorOverride
       || shadowRoot.activeElement
-      || shadowRoot.getElementById(compactMode ? 'ag-sa-avatar-btn' : 'ag-sa-trigger');
+      || shadowRoot.getElementById(avatarOpensMenu ? 'ag-sa-avatar-btn' : 'ag-sa-trigger');
     menuOpen = true;
     isClosing = false;
     pillReady = false;
@@ -2080,13 +2126,17 @@ ${sharedTierBadgeCss}
     if (anchor) anchor.classList.add('is-open');
     if (trig) trig.setAttribute('aria-expanded', 'true');
     if (avatarBtn) {
-      if (compactMode) avatarBtn.setAttribute('aria-expanded', 'true');
+      if (avatarOpensMenu) avatarBtn.setAttribute('aria-expanded', 'true');
       else avatarBtn.removeAttribute?.('aria-expanded');
     }
     if (popoverHostEl && document.body && popoverHostEl.parentElement !== document.body) {
       try { document.body.appendChild(popoverHostEl); } catch { }
     }
-    if (popoverHostEl) popoverHostEl.hidden = false;
+    if (popoverHostEl) {
+      popoverHostEl.hidden = false;
+      popoverHostEl.style.webkitAppRegion = 'no-drag';
+      popoverHostEl.style.appRegion = 'no-drag';
+    }
     syncTheme();
 
     render(true, { animateOpen: true });
@@ -2116,6 +2166,8 @@ ${sharedTierBadgeCss}
             popoverHostEl.style.width = `${pw}px`;
             popoverHostEl.style.height = `${ph}px`;
             popoverHostEl.style.pointerEvents = 'auto';
+            popoverHostEl.style.webkitAppRegion = 'no-drag';
+            popoverHostEl.style.appRegion = 'no-drag';
           }
         } catch { positionPopover(); }
       } else {
@@ -2146,10 +2198,11 @@ ${sharedTierBadgeCss}
     const avatarBtn = shadowRoot.getElementById('ag-sa-avatar-btn');
     const pop = getPopEl('ag-sa-popover');
     const pill = getPopEl('ag-sa-hover-pill');
+    const avatarOpensMenu = shouldAvatarOpenMenu();
     if (anchor) anchor.classList.remove('is-open');
     if (trig) trig.setAttribute('aria-expanded', 'false');
     if (avatarBtn) {
-      if (compactMode) avatarBtn.setAttribute('aria-expanded', 'false');
+      if (avatarOpensMenu) avatarBtn.setAttribute('aria-expanded', 'false');
       else avatarBtn.removeAttribute?.('aria-expanded');
     }
     if (pill) pill.style.opacity = '0';
@@ -2160,11 +2213,17 @@ ${sharedTierBadgeCss}
         pop.classList.remove('is-open', 'is-closing');
         pop.hidden = true;
       }
-      if (!menuOpen && popoverHostEl) {
+      if (!menuOpen && popoverHostEl && !popQuery('.sa-language-dialog[open]')) {
         popoverHostEl.hidden = true;
+        popoverHostEl.style.left = '0px';
+        popoverHostEl.style.top = '0px';
+        popoverHostEl.style.right = 'auto';
+        popoverHostEl.style.bottom = 'auto';
         popoverHostEl.style.width = '0px';
         popoverHostEl.style.height = '0px';
         popoverHostEl.style.pointerEvents = 'none';
+        popoverHostEl.style.webkitAppRegion = '';
+        popoverHostEl.style.appRegion = '';
       }
       if (restoreFocus && menuOpener && typeof menuOpener.focus === 'function') {
         try {
@@ -2205,22 +2264,95 @@ ${sharedTierBadgeCss}
     if (!hostEl) return false;
     try {
       const parent = hostEl.parentElement;
-      const collapsedAncestor = hostEl.closest?.('[data-collapsed="true"], .is-collapsed, [aria-expanded="false"][data-sidebar]');
-      if (collapsedAncestor) return true;
       const rect = (parent && typeof parent.getBoundingClientRect === 'function')
         ? parent.getBoundingClientRect()
         : hostEl.getBoundingClientRect?.();
       if (rect && rect.width > 0 && rect.width < 126) return true;
+      const narrowAncestor = hostEl.closest?.('[data-sidebar-narrow="true"], .is-narrow-rail');
+      if (narrowAncestor) return true;
     } catch { }
     return false;
   }
 
+  function detectSidebarCollapsed() {
+    if (!hostEl) return false;
+    try {
+      // 悬停临时滑出的侧栏属于收起态，外观保持完整宽度但点击头像弹出账号菜单
+      if (hostEl.closest?.('[data-peek-surface="open"]')) return true;
+      if (hostEl.closest?.('[data-collapsed="true"], .is-collapsed, [aria-expanded="false"][data-sidebar]')) return true;
+      const doc = hostEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
+      if (doc) {
+        const toggleBtn = doc.querySelector?.('[data-testid="sidebar-toggle"]');
+        if (toggleBtn) {
+          const expandedAttr = toggleBtn.getAttribute?.('aria-expanded');
+          if (expandedAttr === 'false') return true;
+          if (expandedAttr === 'true') return detectCompactMode();
+        }
+        const closedSheet = doc.querySelector?.('.agy-sheet[data-sidebar-closed="true"], [data-sidebar-closed="true"]');
+        if (closedSheet) return true;
+      }
+      const splitRoot = hostEl.closest?.('[data-testid="sidebar-split"]');
+      const splitFirst = splitRoot?.children?.[0] || null;
+      if (splitFirst && splitFirst.contains?.(hostEl)) {
+        const sr = splitFirst.getBoundingClientRect?.();
+        if ((sr && sr.width < 126) || splitFirst.style?.width === '0px') return true;
+      }
+    } catch { }
+    return detectCompactMode();
+  }
+
+  function shouldAvatarOpenMenu() {
+    return Boolean(sidebarCollapsed || compactMode);
+  }
+
+  function syncAvatarButtonSemantics(avatarBtnEl, avatarEl) {
+    const useMenu = shouldAvatarOpenMenu();
+    if (avatarEl) {
+      avatarEl.classList?.toggle?.('is-profile-link', !useMenu);
+      avatarEl.setAttribute('aria-hidden', 'true');
+    }
+    if (!avatarBtnEl) return;
+    avatarBtnEl.classList?.toggle?.('is-profile-link', !useMenu);
+    if (useMenu) {
+      const dispName = shadowRoot?.getElementById?.('ag-sa-name')?.textContent || t('sidebarAccount.unsigned');
+      avatarBtnEl.setAttribute('aria-label', `${t('sidebarAccount.triggerAria')} ${dispName}`);
+      avatarBtnEl.setAttribute('aria-haspopup', 'menu');
+      avatarBtnEl.setAttribute('aria-expanded', menuOpen ? 'true' : 'false');
+      avatarBtnEl.title = `${dispName}${lastPlanInfo?.fullText ? ` · ${lastPlanInfo.fullText}` : ''}`;
+      avatarBtnEl.removeAttribute?.('data-om-profile-entry');
+    } else {
+      const profileHint = t('sidebarAccount.openProfileHome');
+      avatarBtnEl.setAttribute('aria-label', profileHint);
+      avatarBtnEl.removeAttribute?.('aria-haspopup');
+      avatarBtnEl.removeAttribute?.('aria-expanded');
+      avatarBtnEl.title = profileHint;
+      avatarBtnEl.setAttribute('data-om-profile-entry', 'sidebar-avatar');
+    }
+  }
+
   function updateCompactAttr() {
     if (!hostEl) return;
-    const next = detectCompactMode();
-    if (next !== compactMode) {
-      compactMode = next;
+    const nextCompact = detectCompactMode();
+    const nextCollapsed = detectSidebarCollapsed();
+    const compactChanged = nextCompact !== compactMode;
+    const collapsedChanged = nextCollapsed !== sidebarCollapsed;
+    if (compactChanged) {
+      compactMode = nextCompact;
       hostEl.setAttribute('data-compact', compactMode ? 'true' : 'false');
+    } else if (!hostEl.hasAttribute?.('data-compact')) {
+      hostEl.setAttribute('data-compact', compactMode ? 'true' : 'false');
+    }
+    if (collapsedChanged) {
+      sidebarCollapsed = nextCollapsed;
+      hostEl.setAttribute('data-sidebar-collapsed', sidebarCollapsed ? 'true' : 'false');
+    } else if (!hostEl.hasAttribute?.('data-sidebar-collapsed')) {
+      hostEl.setAttribute('data-sidebar-collapsed', sidebarCollapsed ? 'true' : 'false');
+    }
+    if ((compactChanged || collapsedChanged) && shadowRoot) {
+      syncAvatarButtonSemantics(
+        shadowRoot.getElementById('ag-sa-avatar-btn'),
+        shadowRoot.getElementById('ag-sa-avatar')
+      );
     }
   }
 
@@ -2302,7 +2434,11 @@ ${sharedTierBadgeCss}
     if (quotaPortalHostEl && document.body && quotaPortalHostEl.parentElement !== document.body) {
       try { document.body.appendChild(quotaPortalHostEl); } catch { }
     }
-    if (quotaPortalHostEl) quotaPortalHostEl.hidden = false;
+    if (quotaPortalHostEl) {
+      quotaPortalHostEl.hidden = false;
+      quotaPortalHostEl.style.webkitAppRegion = 'no-drag';
+      quotaPortalHostEl.style.appRegion = 'no-drag';
+    }
     syncTheme();
     tip.textContent = formatQuotaTipText(nextArc);
     tip.setAttribute('data-arc', nextArc);
@@ -2321,6 +2457,8 @@ ${sharedTierBadgeCss}
     }
     if (!quotaCardOpen && quotaPortalHostEl) {
       quotaPortalHostEl.hidden = true;
+      quotaPortalHostEl.style.webkitAppRegion = '';
+      quotaPortalHostEl.style.appRegion = '';
     }
   }
 
@@ -2464,7 +2602,11 @@ ${sharedTierBadgeCss}
     if (quotaPortalHostEl && document.body && quotaPortalHostEl.parentElement !== document.body) {
       try { document.body.appendChild(quotaPortalHostEl); } catch { }
     }
-    if (quotaPortalHostEl) quotaPortalHostEl.hidden = false;
+    if (quotaPortalHostEl) {
+      quotaPortalHostEl.hidden = false;
+      quotaPortalHostEl.style.webkitAppRegion = 'no-drag';
+      quotaPortalHostEl.style.appRegion = 'no-drag';
+    }
     syncTheme();
     syncQuotaCardContent();
     card.hidden = false;
@@ -2480,6 +2622,8 @@ ${sharedTierBadgeCss}
     if (card) card.hidden = true;
     if (!hoveredQuotaArc && quotaPortalHostEl) {
       quotaPortalHostEl.hidden = true;
+      quotaPortalHostEl.style.webkitAppRegion = '';
+      quotaPortalHostEl.style.appRegion = '';
     }
     if (restoreFocus && ringBtn && typeof ringBtn.focus === 'function') {
       try { ringBtn.focus({ preventScroll: true }); } catch { ringBtn.focus(); }
@@ -2659,6 +2803,7 @@ ${sharedTierBadgeCss}
       busy,
       refreshingActive,
       compactMode,
+      sidebarCollapsed,
       lastActionFeedback,
       lastActionTone,
       hasFeedbackAction: Boolean(lastActionFeedbackAction),
@@ -2711,32 +2856,12 @@ ${sharedTierBadgeCss}
     if (avatarBtnEl) {
       avatarBtnEl.setAttribute('data-paid-ring', showPaidAvatarRing ? 'true' : 'false');
     }
-    if (avatarEl) {
-      avatarEl.classList?.toggle?.('is-profile-link', !compactMode);
-      avatarEl.setAttribute('aria-hidden', 'true');
-    }
-    if (avatarBtnEl) {
-      const profileHint = t('sidebarAccount.openProfileHome');
-      avatarBtnEl.classList?.toggle?.('is-profile-link', !compactMode);
-      if (compactMode) {
-        avatarBtnEl.setAttribute('aria-label', `${t('sidebarAccount.triggerAria')} ${dispName}`);
-        avatarBtnEl.setAttribute('aria-haspopup', 'menu');
-        avatarBtnEl.setAttribute('aria-expanded', menuOpen ? 'true' : 'false');
-        avatarBtnEl.title = `${dispName}${planInfo.fullText ? ` · ${planInfo.fullText}` : ''}`;
-        avatarBtnEl.removeAttribute?.('data-om-profile-entry');
-      } else {
-        avatarBtnEl.setAttribute('aria-label', profileHint);
-        avatarBtnEl.removeAttribute?.('aria-haspopup');
-        avatarBtnEl.removeAttribute?.('aria-expanded');
-        avatarBtnEl.title = profileHint;
-        avatarBtnEl.setAttribute('data-om-profile-entry', 'sidebar-avatar');
-      }
-    }
+    if (nameEl) nameEl.textContent = dispName;
+    syncAvatarButtonSemantics(avatarBtnEl, avatarEl);
     if (statusDot) {
       const dotTone = !activeAcc ? 'muted' : (activeAcc.suspended ? 'danger' : (activeAcc.authInvalid ? 'warn' : 'ok'));
       statusDot.setAttribute('data-tone', dotTone);
     }
-    if (nameEl) nameEl.textContent = dispName;
     if (planEl) {
       planEl.hidden = !planInfo.text;
       applySidebarPlanBadge(planEl, planInfo, matPrefs);
@@ -3118,8 +3243,24 @@ ${sharedTierBadgeCss}
     dialog.innerHTML = '<header class="sa-language-head"><h2 id="ag-sa-language-title"></h2><button type="button">×</button></header><input type="search" autofocus/><div class="sa-language-list"></div><div role="status" hidden></div>';
     dialog.querySelector('h2').textContent = t('sidebarAccount.chooseLanguage');
     const close = dialog.querySelector('button');
+    close.className = 'sa-language-close';
     close.setAttribute('aria-label', t('heatmap.detailClose'));
     close.onclick = () => dialog.close();
+    const isPointOutsideDialog = (ev) => {
+      if (!ev || !Number.isFinite(Number(ev.clientX)) || !Number.isFinite(Number(ev.clientY))) return false;
+      const r = dialog.getBoundingClientRect?.();
+      if (!r || r.width <= 0 || r.height <= 0) return false;
+      return ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+    };
+    let pointerDownOnBackdrop = false;
+    dialog.addEventListener('pointerdown', (ev) => {
+      pointerDownOnBackdrop = ev.target === dialog && isPointOutsideDialog(ev);
+    });
+    dialog.addEventListener('click', (ev) => {
+      const shouldClose = pointerDownOnBackdrop && ev.target === dialog && isPointOutsideDialog(ev);
+      pointerDownOnBackdrop = false;
+      if (shouldClose) dialog.close();
+    });
     const search = dialog.querySelector('input');
     search.placeholder = t('sidebarAccount.searchLanguages');
     search.setAttribute('aria-label', search.placeholder);
@@ -3195,8 +3336,40 @@ ${sharedTierBadgeCss}
         ev.stopPropagation();
       }
     });
+    const popEl = getPopEl('ag-sa-popover');
+    if (popEl) {
+      popEl.classList.remove('is-open', 'is-closing');
+      popEl.hidden = true;
+    }
+    if (popoverHostEl) {
+      if (document.body && popoverHostEl.parentElement !== document.body) {
+        try { document.body.appendChild(popoverHostEl); } catch { }
+      }
+      popoverHostEl.hidden = false;
+      popoverHostEl.style.left = '0px';
+      popoverHostEl.style.top = '0px';
+      popoverHostEl.style.right = '0px';
+      popoverHostEl.style.bottom = '0px';
+      popoverHostEl.style.width = '100vw';
+      popoverHostEl.style.height = '100vh';
+      popoverHostEl.style.pointerEvents = 'auto';
+      popoverHostEl.style.webkitAppRegion = 'no-drag';
+      popoverHostEl.style.appRegion = 'no-drag';
+    }
     dialog.addEventListener('close', () => {
       dialog.remove();
+      if (popoverHostEl) {
+        popoverHostEl.hidden = true;
+        popoverHostEl.style.left = '0px';
+        popoverHostEl.style.top = '0px';
+        popoverHostEl.style.right = 'auto';
+        popoverHostEl.style.bottom = 'auto';
+        popoverHostEl.style.width = '0px';
+        popoverHostEl.style.height = '0px';
+        popoverHostEl.style.pointerEvents = 'none';
+        popoverHostEl.style.webkitAppRegion = '';
+        popoverHostEl.style.appRegion = '';
+      }
       closeMenu(true, true);
     }, { once: true });
     root.appendChild(dialog);
@@ -3211,7 +3384,8 @@ ${sharedTierBadgeCss}
     const avatarBtn = shadowRoot.getElementById('ag-sa-avatar-btn');
     avatarBtn?.addEventListener('click', (ev) => {
       ev?.stopPropagation?.();
-      if (compactMode) {
+      updateCompactAttr();
+      if (shouldAvatarOpenMenu()) {
         if (menuOpen) closeMenu(false);
         else openMenu(null, avatarBtn);
         return;
@@ -3608,17 +3782,52 @@ ${sharedTierBadgeCss}
       restoreNativeSettingsButton(false);
     }
 
-    if (mountedOk && typeof ResizeObserver === 'function' && !resizeObserver && hostEl.parentElement) {
-      try {
-        resizeObserver = new ResizeObserver(() => {
-          if (disposed) return;
-          updateCompactAttr();
-          if (menuOpen) positionPopover();
-          if (quotaCardOpen) positionQuotaCard();
-          if (hoveredQuotaArc) positionQuotaTooltip();
-        });
-        resizeObserver.observe(hostEl.parentElement);
-      } catch { }
+    if (mountedOk && typeof ResizeObserver === 'function' && hostEl.parentElement) {
+      if (!resizeObserver) {
+        try {
+          resizeObserver = new ResizeObserver(() => {
+            if (disposed) return;
+            updateCompactAttr();
+            if (menuOpen) positionPopover();
+            if (quotaCardOpen) positionQuotaCard();
+            if (hoveredQuotaArc) positionQuotaTooltip();
+          });
+        } catch { }
+      }
+      if (resizeObserver && observedParentEl !== hostEl.parentElement) {
+        try {
+          resizeObserver.disconnect();
+          resizeObserver.observe(hostEl.parentElement);
+          observedParentEl = hostEl.parentElement;
+        } catch { }
+      }
+    }
+    if (mountedOk && typeof MutationObserver === 'function' && typeof document !== 'undefined') {
+      const nextToggle = document.querySelector?.('[data-testid="sidebar-toggle"]') || null;
+      const nextSheet = document.querySelector?.('.agy-sheet') || null;
+      const nextPeek = hostEl.closest?.('[data-peek-surface]') || document.querySelector?.('[data-peek-surface]') || null;
+      const targetsChanged = nextToggle !== observedSidebarToggleEl
+        || nextSheet !== observedSidebarSheetEl
+        || nextPeek !== observedPeekSurfaceEl;
+      if (targetsChanged) {
+        try { sidebarStateObserver?.disconnect?.(); } catch { }
+        observedSidebarToggleEl = nextToggle;
+        observedSidebarSheetEl = nextSheet;
+        observedPeekSurfaceEl = nextPeek;
+        if (nextToggle || nextSheet || nextPeek) {
+          if (!sidebarStateObserver) {
+            sidebarStateObserver = new MutationObserver(() => {
+              if (disposed) return;
+              updateCompactAttr();
+            });
+          }
+          try {
+            if (nextToggle) sidebarStateObserver.observe(nextToggle, { attributes: true, attributeFilter: ['aria-expanded'] });
+            if (nextSheet) sidebarStateObserver.observe(nextSheet, { attributes: true, attributeFilter: ['data-sidebar-closed'] });
+            if (nextPeek) sidebarStateObserver.observe(nextPeek, { attributes: true, attributeFilter: ['data-peek-surface'] });
+          } catch { }
+        }
+      }
     }
     return mountedOk;
   }
@@ -3724,6 +3933,12 @@ ${sharedTierBadgeCss}
     observer = null;
     try { resizeObserver?.disconnect?.(); } catch { }
     resizeObserver = null;
+    observedParentEl = null;
+    try { sidebarStateObserver?.disconnect?.(); } catch { }
+    sidebarStateObserver = null;
+    observedSidebarToggleEl = null;
+    observedSidebarSheetEl = null;
+    observedPeekSurfaceEl = null;
     if (outsideClickHandler && typeof document !== 'undefined') {
       try { document.removeEventListener('click', outsideClickHandler, true); } catch { }
       outsideClickHandler = null;
@@ -3781,6 +3996,8 @@ ${sharedTierBadgeCss}
       hoveredQuotaArc,
       dualQuota: lastDualQuota,
       compactMode,
+      sidebarCollapsed,
+      avatarUsesMenu: shouldAvatarOpenMenu(),
       popoverInBodyPortal: Boolean(popoverHostEl && typeof document !== 'undefined' && popoverHostEl.parentElement === document.body),
       quotaPortalInBody: Boolean(quotaPortalHostEl && typeof document !== 'undefined' && quotaPortalHostEl.parentElement === document.body),
       popoverZIndex: POPOVER_Z_INDEX,

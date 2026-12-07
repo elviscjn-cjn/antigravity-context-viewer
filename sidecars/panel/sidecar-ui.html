@@ -14,12 +14,12 @@
         <img class="ag-sc-logo" src="/assets/logo.png" alt="" onerror="this.style.display='none'" />
         <div class="ag-sc-title-wrap">
           <div class="ag-sc-title">AGY-Context</div>
-          <div id="ag-sc-subtitle" class="ag-sc-subtitle">上下文与配额监控</div>
+          <div id="ag-sc-subtitle" class="ag-sc-subtitle" data-i18n="sidecar.subtitle">上下文与配额监控</div>
         </div>
       </div>
       <div class="ag-sc-header-actions">
-        <span id="ag-sc-mode-pill" class="ag-sc-pill">检测中</span>
-        <button id="ag-sc-refresh-btn" class="ag-sc-btn ag-sc-btn-ghost" type="button" title="刷新数据">刷新</button>
+        <span id="ag-sc-mode-pill" class="ag-sc-pill" data-i18n="sidecar.detecting">检测中</span>
+        <button id="ag-sc-refresh-btn" class="ag-sc-btn ag-sc-btn-ghost" type="button" title="刷新数据" data-i18n="sidecar.refresh" data-i18n-title="sidecar.refreshTitle">刷新</button>
       </div>
     </header>
 
@@ -29,7 +29,7 @@
     <main id="ag-sc-grid" class="ag-sc-grid">
       <section class="ag-sc-card" id="ag-sc-context-card">
         <div class="ag-sc-card-hd">
-          <span>上下文窗口</span>
+          <span data-i18n="sidecar.ctxWindow">上下文窗口</span>
           <span id="ag-sc-ctx-model" class="ag-sc-muted">--</span>
         </div>
         <div class="ag-sc-metric-row">
@@ -42,7 +42,7 @@
 
       <section class="ag-sc-card" id="ag-sc-quota-card">
         <div class="ag-sc-card-hd">
-          <span>配额与耗尽预测</span>
+          <span data-i18n="sidecar.quotaForecast">配额与耗尽预测</span>
           <span id="ag-sc-plan-tag" class="ag-sc-muted">--</span>
         </div>
         <div id="ag-sc-quota-rows" class="ag-sc-stack"></div>
@@ -50,53 +50,53 @@
 
       <section class="ag-sc-card" id="ag-sc-accounts-card">
         <div class="ag-sc-card-hd">
-          <span>多账号管理</span>
-          <span id="ag-sc-acc-count" class="ag-sc-muted">0 个</span>
+          <span data-i18n="sidecar.multiAccount">多账号管理</span>
+          <span id="ag-sc-acc-count" class="ag-sc-muted">0</span>
         </div>
         <div id="ag-sc-acc-list" class="ag-sc-stack"></div>
       </section>
 
       <section class="ag-sc-card" id="ag-sc-dual-card">
         <div class="ag-sc-card-hd">
-          <span>显示与启动设置</span>
+          <span data-i18n="sidecar.displayStartup">显示与启动设置</span>
           <span id="ag-sc-version-tag" class="ag-sc-mono">--</span>
         </div>
         <div class="ag-sc-stack">
           <div class="ag-sc-row">
             <div>
-              <div class="ag-sc-row-title">主窗口界面挂载</div>
-              <div class="ag-sc-row-desc" id="ag-sc-dual-desc">在主窗口显示顶栏胶囊、概览面板、侧栏状态与设置页</div>
+              <div class="ag-sc-row-title" data-i18n="sidecar.hostMountTitle">主窗口界面挂载</div>
+              <div class="ag-sc-row-desc" id="ag-sc-dual-desc" data-i18n="sidecar.hostMountDesc">在主窗口显示顶栏胶囊、概览面板、侧栏状态与设置页</div>
             </div>
-            <button id="ag-sc-toggle-dual" class="ag-sc-btn" type="button">切换</button>
+            <button id="ag-sc-toggle-dual" class="ag-sc-btn" type="button" data-i18n="sidecar.switch">切换</button>
           </div>
 
           <div class="ag-sc-row">
             <div>
-              <div class="ag-sc-row-title">本地代理</div>
-              <div class="ag-sc-row-desc" id="ag-sc-proxy-desc">通过启动器传递代理参数</div>
+              <div class="ag-sc-row-title" data-i18n="sidecar.localProxyTitle">本地免 TUN 代理</div>
+              <div class="ag-sc-row-desc" id="ag-sc-proxy-desc" data-i18n="sidecar.localProxyDesc">开启后通过启动器传入本地代理地址</div>
             </div>
-            <button id="ag-sc-toggle-proxy" class="ag-sc-btn" type="button">开启/关闭</button>
+            <button id="ag-sc-toggle-proxy" class="ag-sc-btn" type="button" data-i18n="sidecar.toggleBtn">开启/关闭</button>
           </div>
           <div class="ag-sc-input-row">
             <input id="ag-sc-proxy-url" class="ag-sc-input" type="text" placeholder="http://127.0.0.1:7897" />
-            <button id="ag-sc-save-proxy" class="ag-sc-btn ag-sc-btn-ghost" type="button">保存地址</button>
+            <button id="ag-sc-save-proxy" class="ag-sc-btn ag-sc-btn-ghost" type="button" data-i18n="sidecar.saveProxy">保存代理</button>
           </div>
 
           <div class="ag-sc-row">
             <div>
-              <div class="ag-sc-row-title">模型上下文上限代理</div>
-              <div class="ag-sc-row-desc" id="ag-sc-cc-desc">通过本地代理按模型调整上下文上限</div>
+              <div class="ag-sc-row-title" data-i18n="sidecar.ctxProxyTitle">上下文上限代理</div>
+              <div class="ag-sc-row-desc" id="ag-sc-cc-desc" data-i18n="sidecar.ctxProxyDesc">通过本地代理按模型调整上下文上限</div>
             </div>
-            <button id="ag-sc-toggle-cc" class="ag-sc-btn" type="button">开启/关闭</button>
+            <button id="ag-sc-toggle-cc" class="ag-sc-btn" type="button" data-i18n="sidecar.toggleBtn">开启/关闭</button>
           </div>
           <div class="ag-sc-input-row">
-            <input id="ag-sc-cc-limit" class="ag-sc-input" type="number" min="32000" max="2000000" step="16000" placeholder="全局默认上限，例如 512000" />
-            <button id="ag-sc-save-cc" class="ag-sc-btn ag-sc-btn-ghost" type="button">应用上限</button>
+            <input id="ag-sc-cc-limit" class="ag-sc-input" type="number" min="32000" max="2000000" step="16000" placeholder="全局默认上限，例如 512000" data-i18n-placeholder="sidecar.limitPlaceholder" />
+            <button id="ag-sc-save-cc" class="ag-sc-btn ag-sc-btn-ghost" type="button" data-i18n="sidecar.applyLimit">应用上限</button>
           </div>
 
           <div class="ag-sc-actions-bar">
-            <button id="ag-sc-sync-shortcut" class="ag-sc-btn ag-sc-btn-ghost" type="button">同步快捷方式</button>
-            <button id="ag-sc-relaunch-btn" class="ag-sc-btn ag-sc-btn-primary" type="button">重启客户端</button>
+            <button id="ag-sc-sync-shortcut" class="ag-sc-btn ag-sc-btn-ghost" type="button" data-i18n="sidecar.syncShortcut">同步快捷方式</button>
+            <button id="ag-sc-relaunch-btn" class="ag-sc-btn ag-sc-btn-primary" type="button" data-i18n="sidecar.relaunch">重启客户端</button>
           </div>
           <div id="ag-sc-toast" class="ag-sc-toast" hidden></div>
         </div>

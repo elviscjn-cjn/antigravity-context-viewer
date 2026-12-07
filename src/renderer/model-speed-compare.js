@@ -3133,6 +3133,8 @@
     .ag-spd-backdrop {
       position: fixed;
       inset: 0;
+      -webkit-app-region: no-drag;
+      app-region: no-drag;
       background: rgba(0, 0, 0, 0.6);
       display: none;
       align-items: center;
@@ -3292,6 +3294,8 @@
     .ag-spd-floating-menu {
       position: fixed;
       z-index: 2147483615;
+      -webkit-app-region: no-drag;
+      app-region: no-drag;
       min-width: 168px;
       max-width: min(460px, calc(100vw - 16px));
       max-height: min(360px, calc(100vh - 24px));

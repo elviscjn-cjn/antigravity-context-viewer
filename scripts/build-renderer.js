@@ -249,6 +249,30 @@ function buildRenderer(options = {}) {
   const buildId = require('node:crypto').createHash('sha256').update(output).digest('hex').slice(0, 16);
   output = output.replace('__AG_RENDER_BUILD_ID__', buildId);
   fs.writeFileSync(effTargetFile, output, 'utf8');
+  if (effTargetFile === targetFile) {
+    try {
+      const sidecarI18nPath = path.join(rootDir, 'sidecars', 'panel', 'sidecar-i18n.json');
+      const sidecarDicts = { 'zh-CN': {}, 'zh-TW': {}, en: {} };
+      const sidecarRe = /["'](sidecar\.[a-zA-Z0-9_.-]+)["']:\s*\{\s*['"]zh-CN['"]:\s*("(?:\\.|[^"\\])*"),\s*['"]zh-TW['"]:\s*("(?:\\.|[^"\\])*"),\s*en:\s*("(?:\\.|[^"\\])*")\s*\}/g;
+      let sm;
+      while ((sm = sidecarRe.exec(i18n)) !== null) {
+        const k = sm[1];
+        sidecarDicts['zh-CN'][k] = JSON.parse(sm[2]);
+        sidecarDicts['zh-TW'][k] = JSON.parse(sm[3]);
+        sidecarDicts.en[k] = JSON.parse(sm[4]);
+      }
+      for (const [langCode, bundle] of Object.entries(localeBundlesObj)) {
+        const sub = {};
+        for (const [k, v] of Object.entries(bundle || {})) {
+          if (k.startsWith('sidecar.') && typeof v === 'string') sub[k] = v;
+        }
+        sidecarDicts[langCode] = sub;
+      }
+      if (Object.keys(sidecarDicts['zh-CN']).length > 0 && fs.existsSync(path.dirname(sidecarI18nPath))) {
+        fs.writeFileSync(sidecarI18nPath, JSON.stringify(sidecarDicts, null, 2) + '\n', 'utf8');
+      }
+    } catch { }
+  }
   console.log(`渲染层构建完成: ${effTargetFile} (v${meterVersion}, ${Buffer.byteLength(output, 'utf8')} 字节)`);
 }
 

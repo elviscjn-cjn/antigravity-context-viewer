@@ -429,12 +429,16 @@
       position: fixed;
       inset: 0;
       z-index: 2147483644;
+      -webkit-app-region: no-drag;
+      app-region: no-drag;
       font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
       -webkit-font-smoothing: antialiased;
     }
     * { box-sizing: border-box; }
     .ag-se-backdrop {
       position: fixed; inset: 0;
+      -webkit-app-region: no-drag;
+      app-region: no-drag;
       background: rgba(0, 0, 0, 0.50);
       backdrop-filter: blur(4px);
       -webkit-backdrop-filter: blur(4px);

@@ -93,6 +93,38 @@ function readStaticAsset(filename) {
   return readFileSync(join(PANEL_DIR, filename), 'utf8');
 }
 
+let cachedSidecarI18n = null;
+function loadSidecarI18nDicts() {
+  if (cachedSidecarI18n) return cachedSidecarI18n;
+  try {
+    const p = join(PANEL_DIR, 'sidecar-i18n.json');
+    if (existsSync(p)) {
+      cachedSidecarI18n = JSON.parse(readFileSync(p, 'utf8'));
+      return cachedSidecarI18n;
+    }
+  } catch { }
+  return {};
+}
+
+function resolveSidecarLanguageBundle(settingsObj) {
+  const raw = String(
+    settingsObj?.panelLanguage ||
+    settingsObj?.uiPreferences?.panelLanguage ||
+    'zh-CN'
+  ).trim() || 'zh-CN';
+  const dicts = loadSidecarI18nDicts();
+  const lang = Object.prototype.hasOwnProperty.call(dicts, raw)
+    ? raw
+    : (raw.toLowerCase().startsWith('zh-tw') || raw.toLowerCase().startsWith('zh-hk') ? 'zh-TW' : (raw.toLowerCase().startsWith('zh') ? 'zh-CN' : (dicts[raw.split('-')[0]] ? raw.split('-')[0] : 'en')));
+  const baseEn = dicts.en || {};
+  const target = dicts[lang] || baseEn;
+  return {
+    panelLanguage: lang,
+    isRtl: lang === 'ar',
+    i18n: { ...baseEn, ...target }
+  };
+}
+
 function getCliFlagValue(flag) {
   const idx = process.argv.indexOf(flag);
   if (idx >= 0 && idx + 1 < process.argv.length) return String(process.argv[idx + 1] || '').trim();
@@ -397,15 +429,20 @@ export async function bootNativeSidecarRuntime(options = {}) {
       embeddedHost.invokeLocal('/cloudcode-context-status', {}).catch(e => ({ ok: false, error: e.message })),
       embeddedHost.invokeLocal('/native-migration-status', {}).catch(e => ({ ok: false, error: e.message }))
     ]);
+    const settingsData = settingsRes?.data || settingsRes || null;
+    const langBundle = resolveSidecarLanguageBundle(settingsData);
     return {
       ok: true,
       version: PROJECT_VERSION,
       timestamp: Date.now(),
+      panelLanguage: langBundle.panelLanguage,
+      isRtl: langBundle.isRtl,
+      i18n: langBundle.i18n,
       conversationId: convId || scanRes?.data?.conversation || scanRes?.data?.id || '',
       scan: scanRes?.data || scanRes || null,
       quota: quotaRes?.data || quotaRes || null,
       accounts: accountsRes || null,
-      settings: settingsRes?.data || settingsRes || null,
+      settings: settingsData,
       modules: modulesRes || null,
       cloudCodeContext: cloudCodeRes || null,
       migration: migrationRes || null,

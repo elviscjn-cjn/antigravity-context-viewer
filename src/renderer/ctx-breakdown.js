@@ -40,6 +40,11 @@
   function localizeCategoryLabel(cat, lang) {
     if (!cat || !cat.label) return '';
     const norm = resolveLang(lang);
+    const i18nKey = cat.key ? `ctxBreakdown.${cat.key}` : '';
+    if (i18nKey && typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function') {
+      const hit = globalThis.__AG_T_FOR_LANG__(norm, i18nKey);
+      if (hit && hit !== i18nKey) return hit;
+    }
     if (norm === 'zh-CN' || norm === 'zh-TW' || norm === 'en') return cat.label[norm] || cat.label.en || cat.label['zh-CN'] || '';
     if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function') {
       return globalThis.__AG_TR__(norm, cat.label['zh-CN'], cat.label['zh-TW'], cat.label.en);
@@ -101,11 +106,12 @@
     const groups = rawGroups.map((group) => {
       const meta = groupMetaOf(group?.label);
       const tokens = toTokens(group?.tokens);
+      const localizedLabel = localizeCategoryLabel(meta, langKey);
       return {
         key: meta.key,
         color: meta.color,
-        label: String(group?.label || '').trim() || meta.label[langKey],
-        displayLabel: meta.label[langKey],
+        label: String(group?.label || '').trim() || localizedLabel,
+        displayLabel: localizedLabel,
         tokens,
         pct: used > 0 ? Math.round((tokens / used) * 1000) / 10 : 0,
         children: normalizeChildren(group?.children, tokens)

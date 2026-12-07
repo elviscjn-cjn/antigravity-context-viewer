@@ -149,11 +149,17 @@
             const meta = cell._meta;
             if (!meta) return;
             const d = meta.date;
-            const dateLabel = currentPanelLanguage === 'en'
-              ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-              : (currentPanelLanguage === 'zh-TW'
-                ? `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日`
-                : `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`);
+            const dateLabel = (() => {
+              if (currentPanelLanguage === 'zh-CN') return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+              if (currentPanelLanguage === 'zh-TW') return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日`;
+              if (currentPanelLanguage === 'en') return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+              try {
+                const loc = typeof getPanelDateLocale === 'function' ? getPanelDateLocale(currentPanelLanguage) : currentPanelLanguage;
+                return new Intl.DateTimeFormat(loc, { year: 'numeric', month: 'short', day: 'numeric' }).format(d);
+              } catch {
+                return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+              }
+            })();
             heatPopDate.textContent = `${dateLabel}${meta.isToday ? t('heat.today') : (meta.key === meta.firstStr ? t('heat.firstUse') : '')}`;
             const costInfo = getDailyModelCost(meta.rec, meta.key, activeCostModel, { mode: activeCostMode });
             const costStr = costInfo.costUSD > 0 ? ` · ${formatUsdMetricDisplay(costInfo.costUSD, { detail: true })}` : '';
@@ -237,11 +243,21 @@
     }
 
     const shortMonthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const fmtMonthShort = (m1To12) => {
+      if (currentPanelLanguage === 'zh-CN' || currentPanelLanguage === 'zh-TW') return `${m1To12}月`;
+      if (currentPanelLanguage === 'en') return shortMonthsEn[m1To12 - 1] || `${m1To12}`;
+      try {
+        const loc = typeof getPanelDateLocale === 'function' ? getPanelDateLocale(currentPanelLanguage) : currentPanelLanguage;
+        return new Intl.DateTimeFormat(loc, { month: 'short' }).format(new Date(2024, m1To12 - 1, 15));
+      } catch {
+        return shortMonthsEn[m1To12 - 1] || `${m1To12}`;
+      }
+    };
     monthMarkers.forEach(mm => {
       const lbl = document.createElement('span');
       lbl.className = 'heat-month-item';
       lbl.style.left = `${mm.colIdx * 13}px`;
-      lbl.textContent = currentPanelLanguage === 'en' ? (shortMonthsEn[mm.month - 1] || `${mm.month}`) : `${mm.month}月`;
+      lbl.textContent = fmtMonthShort(mm.month);
       monthsBox.appendChild(lbl);
     });
 
@@ -1037,11 +1053,17 @@
       const showPop = () => {
         const costInfo = getDailyModelCost(rec, k, activeCostModel, { mode: activeCostMode });
         const costStr = costInfo.costUSD > 0 ? ` · ${formatUsdMetricDisplay(costInfo.costUSD, { detail: true })}` : '';
-        const mDateLabel = currentPanelLanguage === 'en'
-          ? `${targetYear}-${String(targetMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-          : (currentPanelLanguage === 'zh-TW'
-            ? `${targetYear} 年 ${targetMonth + 1} 月 ${day} 日`
-            : `${targetYear}年${targetMonth + 1}月${day}日`);
+        const mDateLabel = (() => {
+          if (currentPanelLanguage === 'zh-CN') return `${targetYear}年${targetMonth + 1}月${day}日`;
+          if (currentPanelLanguage === 'zh-TW') return `${targetYear} 年 ${targetMonth + 1} 月 ${day} 日`;
+          if (currentPanelLanguage === 'en') return `${targetYear}-${String(targetMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+          try {
+            const loc = typeof getPanelDateLocale === 'function' ? getPanelDateLocale(currentPanelLanguage) : currentPanelLanguage;
+            return new Intl.DateTimeFormat(loc, { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(targetYear, targetMonth, day));
+          } catch {
+            return `${targetYear}-${String(targetMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+          }
+        })();
         heatPopDate.textContent = `${mDateLabel}${isToday ? t('heat.today') : ''}`;
         heatPopVal.textContent = tokens > 0
           ? `${fmtYi(tokens)} Tokens${costStr}`
@@ -1127,9 +1149,19 @@
         maxMonthTokens = mTokens;
       }
       const shortMonthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const localizedMonth = (() => {
+        if (currentPanelLanguage === 'zh-CN' || currentPanelLanguage === 'zh-TW') return `${m + 1}月`;
+        if (currentPanelLanguage === 'en') return shortMonthsEn[m] || `${m + 1}`;
+        try {
+          const loc = typeof getPanelDateLocale === 'function' ? getPanelDateLocale(currentPanelLanguage) : currentPanelLanguage;
+          return new Intl.DateTimeFormat(loc, { month: 'short' }).format(new Date(targetYear, m, 15));
+        } catch {
+          return shortMonthsEn[m] || `${m + 1}`;
+        }
+      })();
       monthsData.push({
         monthIndex: m,
-        monthName: currentPanelLanguage === 'en' ? (shortMonthsEn[m] || `${m + 1}`) : `${m + 1}月`,
+        monthName: localizedMonth,
         tokens: mTokens,
         dates: mDates,
         isCurrent,
@@ -1320,7 +1352,9 @@
           todayStr: formatLocalYmd(win.today)
         });
         const costStr = costAgg.totalCostUSD > 0 ? ` · ${formatUsdMetricDisplay(costAgg.totalCostUSD, { detail: true })}` : '';
-        const yearMonthLabel = currentPanelLanguage === 'en' ? `${item.monthName} ${targetYear}` : `${targetYear}年${item.monthName}`;
+        const yearMonthLabel = (currentPanelLanguage === 'zh-CN' || currentPanelLanguage === 'zh-TW')
+          ? `${targetYear}年${item.monthName}`
+          : `${item.monthName} ${targetYear}`;
         heatPopDate.textContent = `${yearMonthLabel}${item.isCurrent ? t('heatmap.pop.inProgress') : (item.monthIndex === peakMonthIndex ? t('heatmap.pop.peak') : '')}`;
         heatPopVal.textContent = item.tokens > 0
           ? `${fmtYi(item.tokens)} Tokens${costStr}`
@@ -6548,12 +6582,52 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
     const hasCustomZeroNow = Boolean(getSlotCustomValue('heatLvl0') || getSlotCustomValue('heatLow'));
     const viewTheme = omHmBuildViewThemeVars(effectiveScale, isLight, hasCustomZeroNow);
-    const weekdayShortArr = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW')
-      ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-      : (st.lang === 'zh-TW' ? ['週一', '週二', '週三', '週四', '週五', '週六', '週日'] : ['周一', '周二', '周三', '周四', '周五', '周六', '周日']);
-    const weekdayCharArr = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW')
-      ? ['M', 'T', 'W', 'T', 'F', 'S', 'S']
-      : ['一', '二', '三', '四', '五', '六', '日'];
+    const omHmTr = (key, vars = null, fbZh = '', fbEn = '') => {
+      const g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+      if (g && typeof g.__AG_T_FOR_LANG__ === 'function') {
+        const hit = g.__AG_T_FOR_LANG__(st.lang, key, vars);
+        if (hit && hit !== key) return hit;
+      }
+      const base = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? (fbEn || fbZh) : fbZh;
+      if (vars && typeof vars === 'object') {
+        return String(base).replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined ? String(vars[k]) : ''));
+      }
+      return base;
+    };
+    const omHmDateLocale = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_GET_PANEL_DATE_LOCALE__ === 'function')
+      ? globalThis.__AG_GET_PANEL_DATE_LOCALE__(st.lang)
+      : (st.lang || 'en-US');
+    const omHmFormatMonthShort = (m1To12) => {
+      if (st.lang === 'zh-CN' || st.lang === 'zh-TW') return `${m1To12}月`;
+      if (st.lang === 'en') return shortMonthsEn[m1To12 - 1] || String(m1To12);
+      try {
+        return new Intl.DateTimeFormat(omHmDateLocale, { month: 'short' }).format(new Date(2024, m1To12 - 1, 15));
+      } catch {
+        return shortMonthsEn[m1To12 - 1] || String(m1To12);
+      }
+    };
+    const weekdayShortArr = (() => {
+      if (st.lang === 'zh-CN') return ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+      if (st.lang === 'zh-TW') return ['週一', '週二', '週三', '週四', '週五', '週六', '週日'];
+      if (st.lang === 'en') return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      try {
+        const fmt = new Intl.DateTimeFormat(omHmDateLocale, { weekday: 'short' });
+        // 2024-01-01 is Monday
+        return [0, 1, 2, 3, 4, 5, 6].map((d) => fmt.format(new Date(2024, 0, 1 + d)));
+      } catch {
+        return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      }
+    })();
+    const weekdayCharArr = (() => {
+      if (st.lang === 'zh-CN' || st.lang === 'zh-TW') return ['一', '二', '三', '四', '五', '六', '日'];
+      if (st.lang === 'en') return ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+      try {
+        const fmt = new Intl.DateTimeFormat(omHmDateLocale, { weekday: 'narrow' });
+        return [0, 1, 2, 3, 4, 5, 6].map((d) => fmt.format(new Date(2024, 0, 1 + d)));
+      } catch {
+        return ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+      }
+    })();
 
     // 通用动态详情横幅构建器
     const createDetailBanner = ({ title, badge, s1, s2, s3, isLocked, onClear, extraButtons = [] }) => {
@@ -6607,7 +6681,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const clr = doc.createElement('button');
           clr.type = 'button';
           clr.className = 'om-v-mini-btn';
-          clr.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Unlock' : (st.lang === 'zh-TW' ? '取消鎖定' : '取消锁定');
+          clr.textContent = omHmTr('common.unlock', null, st.lang === 'zh-TW' ? '取消鎖定' : '取消锁定', 'Unlock');
           clr.addEventListener('click', onClear);
           acts.appendChild(clr);
         }
@@ -6755,7 +6829,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const lbl = doc.createElement('span');
           lbl.className = 'om-hm-month-item';
           lbl.style.left = `${mm.colIdx * 14}px`;
-          lbl.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? (shortMonthsEn[mm.month - 1] || String(mm.month)) : `${mm.month}月`;
+          lbl.textContent = omHmFormatMonthShort(mm.month);
           monthsBox.appendChild(lbl);
         });
 
@@ -6845,8 +6919,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const wdText = weekdayShortArr[omHmGetIsoWeekday(dt) - 1] || '';
           const isFut = dk > win.todayKey;
           const badge = (peakKey && dk === peakKey)
-            ? ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `Peak ${omHmShortTok(rec.total)}` : `单日最高 ${omHmShortTok(rec.total)}`)
-            : (isFut ? copy.futureTip : (rec.total === 0 ? ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Zero Usage' : '0 tok 浅色格') : ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Active Day' : '活跃日')));
+            ? omHmTr('common.peakDay', { val: omHmShortTok(rec.total) }, `单日最高 ${omHmShortTok(rec.total)}`, `Peak ${omHmShortTok(rec.total)}`)
+            : (isFut ? copy.futureTip : (rec.total === 0 ? omHmTr('common.zeroUsage', null, '0 tok 浅色格', 'Zero usage') : copy.activeDaysLabel || ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Active Day' : '活跃日')));
           bannerSlot.appendChild(createDetailBanner({
             title: `${dk} (${wdText})`,
             badge,
@@ -6868,7 +6942,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           titleL.style.cssText = 'display:flex;align-items:center;gap:5px;min-width:0;';
           const mTitle = doc.createElement('span');
           mTitle.style.cssText = 'font-size:12px;font-weight:650;color:var(--om-hm-text);white-space:nowrap;';
-          mTitle.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `${shortMonthsEn[mObj.m - 1]} ${mObj.y}` : `${mObj.y}年 ${mObj.m}月`;
+          mTitle.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `${omHmFormatMonthShort(mObj.m)} ${mObj.y}` : `${mObj.y}年 ${mObj.m}月`;
           titleL.appendChild(mTitle);
           if (mIdx === peakMonthIdx && mObj.total > 0) {
             const pb = doc.createElement('span');

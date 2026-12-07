@@ -1540,7 +1540,12 @@
       }
     }
     try { renderQuotaBoard?.(Date.now(), { animate: false }); } catch { }
-    try { renderTurnFooterStats?.(); } catch { }
+    try {
+      renderTurnFooterStats?.();
+      if (turnFooterHoverActiveBadge && turnFooterHoverCardEl) {
+        renderTurnFooterHoverCard(turnFooterHoverActiveBadge);
+      }
+    } catch { }
     try { renderAccountsOverviewSection?.(); } catch { }
     try { syncHostSettingsUi?.(); } catch { }
     const result = {
@@ -4869,15 +4874,15 @@
         });
         return b;
       };
-      const btnBack = mkNavBtn('←', '后退', () => {
+      const btnBack = mkNavBtn('←', t('auxBrowser.back'), () => {
         const api = getHostWcvBrowserApi();
         if (api && activePinnedWcvTabKey && typeof api.control === 'function') void api.control(activePinnedWcvTabKey, 'back');
       });
-      const btnFwd = mkNavBtn('→', '前进', () => {
+      const btnFwd = mkNavBtn('→', t('auxBrowser.forward'), () => {
         const api = getHostWcvBrowserApi();
         if (api && activePinnedWcvTabKey && typeof api.control === 'function') void api.control(activePinnedWcvTabKey, 'forward');
       });
-      const btnReload = mkNavBtn('↻', '刷新', () => {
+      const btnReload = mkNavBtn('↻', t('auxBrowser.reload'), () => {
         const api = getHostWcvBrowserApi();
         if (api && activePinnedWcvTabKey && typeof api.control === 'function') void api.control(activePinnedWcvTabKey, 'reload');
       });
@@ -4895,7 +4900,7 @@
         }
       });
 
-      const btnClose = mkNavBtn('✕', '收起侧边栏', () => {
+      const btnClose = mkNavBtn('✕', t('auxBrowser.collapse'), () => {
         lastExplicitSidePanelToggleAtMs = Date.now();
         auxGlobalSidePanelPin = 'closed';
         pinnedAuxDockActive = false;
@@ -4927,7 +4932,7 @@
       const empty = document.createElement('div');
       empty.className = 'ag-ws-pb-empty';
       empty.setAttribute('data-ag-pinned-brw-empty', 'true');
-      empty.innerHTML = '<div class="ag-ws-pb-empty-title">Browser · 跨会话常驻</div><div class="ag-ws-pb-empty-sub">在上方输入网址回车打开网页，或切回已有对话自动恢复原生侧栏</div>';
+      empty.innerHTML = `<div class="ag-ws-pb-empty-title" data-i18n="auxBrowser.emptyTitle">${t('auxBrowser.emptyTitle')}</div><div class="ag-ws-pb-empty-sub" data-i18n="auxBrowser.emptySub">${t('auxBrowser.emptySub')}</div>`;
       viewport.appendChild(empty);
 
       pane.appendChild(bar);
@@ -17307,7 +17312,7 @@
       mode = 'idle';
       subKind = 'queued';
       tone = 'normal';
-      text = currentPanelLanguage === 'en' ? 'Queue' : '排队';
+      text = t('composer.queueBadge');
       pct = 0;
     } else if (isWaitOverride || isWaitLive) {
       mode = 'waiting';
@@ -21738,7 +21743,7 @@
       const remoteComment = m.isRemoteSpeedUnavailable && primaryData.lastSpeedEval?.comment
         ? ` · ${primaryData.lastSpeedEval.comment}`
         : '';
-      setAttrIfChanged(speedGroupEl, 'data-tooltip', `${speedTextEl?.textContent || '速度与轮步'}${remoteComment}`);
+      setAttrIfChanged(speedGroupEl, 'data-tooltip', `${speedTextEl?.textContent || t('composer.speedAndSteps')}${remoteComment}`);
       if (speedGroupEl.title) speedGroupEl.title = '';
     }
 
@@ -21866,7 +21871,7 @@
       if (m.runtimeStatus.state === 'slow' || m.runtimeStatus.state === 'error' || m.compactCrossModel) {
         if (tflRuntimeNote.hidden) tflRuntimeNote.hidden = false;
         setAttrIfChanged(tflRuntimeNote, 'data-level', m.runtimeStatus.state);
-        const noteText = currentPanelLanguage === 'en' ? m.runtimeLabel : (m.runtimeStatus.detail || m.runtimeLabel);
+        const noteText = (currentPanelLanguage !== 'zh-CN' && currentPanelLanguage !== 'zh-TW') ? m.runtimeLabel : (m.runtimeStatus.detail || m.runtimeLabel);
         if (tflRuntimeNote.textContent !== noteText) tflRuntimeNote.textContent = noteText;
       } else {
         if (!tflRuntimeNote.hidden) tflRuntimeNote.hidden = true;
@@ -22387,26 +22392,26 @@
     if (!winObj) {
       return {
         label: fallbackTag,
-        mainText: '缺样本',
+        mainText: t('turnHover.missingSample'),
         mainTone: 'neutral',
-        snapText: '无本地快照',
-        statusText: '未观测',
+        snapText: t('turnHover.noLocalSnap'),
+        statusText: t('turnHover.stUnobserved'),
         deltaPp: null
       };
     }
     const statusMap = {
-      observed: '观测',
-      observed_zero: '观测',
-      concurrent_ambiguous: '并发估算',
-      pending_sync: '等待同步',
-      reset_crossed: '已重置',
-      rebounded: '已回升',
-      account_switched: '已切号',
-      missing_start: '缺起点',
-      missing_end: '缺终点',
-      stale_snapshot: '快照过期'
+      observed: t('turnHover.stObserved'),
+      observed_zero: t('turnHover.stObserved'),
+      concurrent_ambiguous: t('turnHover.stConcurrent'),
+      pending_sync: t('turnHover.stPendingSync'),
+      reset_crossed: t('turnHover.stResetCrossed'),
+      rebounded: t('turnHover.stRebounded'),
+      account_switched: t('turnHover.stAccountSwitched'),
+      missing_start: t('turnHover.stMissingStart'),
+      missing_end: t('turnHover.stMissingEnd'),
+      stale_snapshot: t('turnHover.stStale')
     };
-    const stText = statusMap[winObj.status] || '未观测';
+    const stText = statusMap[winObj.status] || t('turnHover.stUnobserved');
     const bPct = winObj.before?.remainingPct != null ? `${formatTurnHoverPp(winObj.before.remainingPct)}%` : '—';
     const aPct = winObj.after?.remainingPct != null ? `${formatTurnHoverPp(winObj.after.remainingPct)}%` : '—';
     let mainText = stText;
@@ -22433,24 +22438,24 @@
   }
 
   function formatHoverDiffBadge(curVal, prevVal, unitKind) {
-    if (prevVal == null) return { text: '首轮', cls: '' };
+    if (prevVal == null) return { text: t('turnHover.firstTurn'), cls: '' };
     if (curVal == null || !Number.isFinite(Number(curVal)) || !Number.isFinite(Number(prevVal))) {
-      return { text: '无上轮样本', cls: '' };
+      return { text: t('turnHover.noPrevSample'), cls: '' };
     }
     const diff = Number(curVal) - Number(prevVal);
     if (unitKind === 'pp') {
       const rounded = Math.round(diff * 10) / 10;
-      if (Math.abs(rounded) < 0.05) return { text: '较上轮 持平', cls: '' };
+      if (Math.abs(rounded) < 0.05) return { text: t('turnHover.vsPrevFlat'), cls: '' };
       const absStr = Math.abs(rounded).toFixed(1).replace(/\.0$/, '');
       return rounded > 0
-        ? { text: `较上轮 多${absStr}%`, cls: 'is-more' }
-        : { text: `较上轮 少${absStr}%`, cls: 'is-less' };
+        ? { text: t('turnHover.vsPrevMorePct', { val: absStr }), cls: 'is-more' }
+        : { text: t('turnHover.vsPrevLessPct', { val: absStr }), cls: 'is-less' };
     }
-    if (Math.abs(diff) < 1) return { text: '较上轮 持平', cls: '' };
+    if (Math.abs(diff) < 1) return { text: t('turnHover.vsPrevFlat'), cls: '' };
     const absTok = formatReqCompactTokens(Math.abs(diff));
     return diff > 0
-      ? { text: `较上轮 +${absTok}`, cls: 'is-more' }
-      : { text: `较上轮 -${absTok}`, cls: 'is-less' };
+      ? { text: t('turnHover.vsPrevPlusTok', { val: absTok }), cls: 'is-more' }
+      : { text: t('turnHover.vsPrevMinusTok', { val: absTok }), cls: 'is-less' };
   }
 
   function positionTurnFooterHoverCard(card, badge) {
@@ -22572,12 +22577,12 @@
     if (d.isTurnAggregate && d.callCount > 1) {
       const cntPill = document.createElement('span');
       cntPill.className = 'ag-tfh-pill';
-      cntPill.textContent = `${d.callCount} 次请求`;
+      cntPill.textContent = t('turnHover.reqCount', { n: d.callCount });
       scopeEl.appendChild(cntPill);
     } else if (!d.isMultiCall) {
       const singlePill = document.createElement('span');
       singlePill.className = 'ag-tfh-pill';
-      singlePill.textContent = '共 1 次请求';
+      singlePill.textContent = t('turnHover.singleReq');
       scopeEl.appendChild(singlePill);
     }
     hdr.appendChild(scopeEl);
@@ -22585,7 +22590,7 @@
       const swBtn = document.createElement('button');
       swBtn.type = 'button';
       swBtn.className = 'ag-tfh-switch';
-      swBtn.textContent = d.isTurnAggregate ? '切到本次请求' : '切到本轮汇总';
+      swBtn.textContent = d.isTurnAggregate ? t('turnHover.switchToSingle') : t('turnHover.switchToTurn');
       swBtn.addEventListener('click', (ev) => {
         ev.stopPropagation?.();
         badge.click();
@@ -22605,8 +22610,8 @@
     const qGrid = document.createElement('div');
     qGrid.className = 'ag-tfh-quota-grid';
     for (const [title, qObj, cmp] of [
-      ['5H 额度减少', q5, cmp5],
-      ['7D 周额度减少', q7, cmp7]
+      [t('turnHover.quota5hDrop'), q5, cmp5],
+      [t('turnHover.quota7dDrop'), q7, cmp7]
     ]) {
       const qc = document.createElement('div');
       qc.className = 'ag-tfh-qcard';
@@ -22625,7 +22630,7 @@
 
       const qSnap = document.createElement('div');
       qSnap.className = 'ag-tfh-qsnap';
-      qSnap.textContent = `快照 ${qObj.snapText}`;
+      qSnap.textContent = t('turnHover.snapshot', { val: qObj.snapText });
 
       const cmpEl = document.createElement('span');
       cmpEl.className = 'ag-tfh-cmp' + (cmp.cls ? ` ${cmp.cls}` : '');
@@ -22678,30 +22683,31 @@
       return cell;
     };
 
+    const noPrevTxt = t('turnHover.noPrevSample');
     mGrid.appendChild(buildMCell(
-      'Input',
-      d.prev && cmpIn.text !== '无上轮样本' ? cmpIn.text : '',
+      t('turnHover.input'),
+      d.prev && cmpIn.text !== noPrevTxt ? cmpIn.text : '',
       d.hasCalcUsage ? formatReqCompactTokens(d.totalInput) : '—',
-      d.hasCalcUsage ? `新增 ${formatReqCompactTokens(d.uncachedInput)} · 缓存 ${formatReqCompactTokens(d.cacheRead)}` : '暂无用量明细'
+      d.hasCalcUsage ? t('turnHover.inputBreakdown', { newTok: formatReqCompactTokens(d.uncachedInput), cacheTok: formatReqCompactTokens(d.cacheRead) }) : t('turnHover.noUsageDetail')
     ));
     mGrid.appendChild(buildMCell(
-      'Output',
-      d.prev && cmpOut.text !== '无上轮样本' ? cmpOut.text : '',
+      t('turnHover.output'),
+      d.prev && cmpOut.text !== noPrevTxt ? cmpOut.text : '',
       d.hasCalcUsage ? formatReqCompactTokens(d.output) : '—',
-      d.isTurnAggregate && d.callCount > 1 ? `覆盖 ${d.callCount} 次子调用` : '本次回复输出'
+      d.isTurnAggregate && d.callCount > 1 ? t('turnHover.subCallsCovered', { n: d.callCount }) : t('turnHover.singleReplyOut')
     ));
     mGrid.appendChild(buildMCell(
-      '缓存命中率',
+      t('turnHover.cacheHitRate'),
       '',
       d.hitStr,
-      d.hasCalcUsage ? `读缓存 ${formatReqCompactTokens(d.cacheRead)}` : '无缓存样本',
+      d.hasCalcUsage ? t('turnHover.cacheReadVal', { val: formatReqCompactTokens(d.cacheRead) }) : t('turnHover.noCacheSample'),
       d.rawHitPct
     ));
     mGrid.appendChild(buildMCell(
-      '速度',
+      t('turnHover.speed'),
       '',
       d.tpsStr || '—',
-      d.speedAnomalyHint || (d.tpsStr && d.tpsStr !== '—' ? d.speedMetricTag : '无有效测速')
+      d.speedAnomalyHint || (d.tpsStr && d.tpsStr !== '—' ? d.speedMetricTag : t('turnHover.noValidSpeed'))
     ));
     card.appendChild(mGrid);
 
@@ -22709,10 +22715,10 @@
     foot.className = 'ag-tfh-foot';
     const footSid = String(badge.getAttribute?.('data-ag-pane-session-id') || badge.__paneSessionId || state.route || '');
     const sidebarAlreadyOpen = typeof isContextSidebarShowingSession === 'function' && isContextSidebarShowingSession(footSid);
-    const dblActionText = sidebarAlreadyOpen ? '双击关闭侧边栏' : '双击打开侧边栏';
+    const dblActionText = sidebarAlreadyOpen ? t('turnHover.dblCloseSidebar') : t('turnHover.dblOpenSidebar');
     foot.textContent = d.isMultiCall
-      ? `单击切换本轮汇总 / 本次请求 · ${dblActionText}`
-      : `单击查看详细看板 · ${dblActionText}`;
+      ? t('turnHover.footMulti', { dbl: dblActionText })
+      : t('turnHover.footSingle', { dbl: dblActionText });
     card.appendChild(foot);
 
     positionTurnFooterHoverCard(card, badge);
@@ -23268,9 +23274,9 @@
             if (single) return { label: single, models: [single], unknownReason: '' };
             const rawMissing = String(lastCall.modelExactId || lastCall.modelRaw || lastCall.model || '').trim();
             return {
-              label: t('quota.unknownModel') || '未知模型',
+              label: t('quota.unknownModel') || t('common.unknown'),
               models: [],
-              unknownReason: rawMissing ? `未识别模型 ID: ${rawMissing}` : '该请求未返回可靠模型标识'
+              unknownReason: rawMissing ? t('turnHover.unknownModelId', { id: rawMissing }) : t('turnHover.unknownModelNoId')
             };
           }
           // 本轮汇总：按真实子调用权重归属，避免末尾无模型名的辅助子调用把主模型挤成未知模型
@@ -23290,22 +23296,22 @@
             return {
               label: sortedModels[0],
               models: sortedModels,
-              unknownReason: missingCount > 0 ? `另有 ${missingCount} 条辅助子调用缺模型字段` : ''
+              unknownReason: missingCount > 0 ? t('turnHover.missingSubModels', { n: missingCount }) : ''
             };
           }
           if (sortedModels.length > 1) {
             const lastCallResolved = resolveModelDisplayName(lastCall);
             return {
-              label: `多模型 · ${sortedModels[0]} · ${sortedModels.length}模型`,
+              label: t('turnHover.multiModel', { model: sortedModels[0], n: sortedModels.length }),
               models: sortedModels,
               lastCallModel: lastCallResolved || '',
               unknownReason: ''
             };
           }
           return {
-            label: '未知模型',
+            label: t('quota.unknownModel') || t('common.unknown'),
             models: [],
-            unknownReason: '本轮全部请求均缺少可核验模型标识'
+            unknownReason: t('turnHover.allMissingModels')
           };
         };
         const modelInfo = resolveTurnFooterModelInfo();
@@ -23547,16 +23553,16 @@
         const tipAction = isMultiCall ? t('turnFooter.tipMulti') : t('turnFooter.tipSingle');
         const speedMetricTag = actualSpeedKind === 'e2e' ? t('ns.speedMode.e2e') : t('ns.speedMode.streaming');
         const speedHoverLinePart = footerSpeedRes.isAnomaly
-          ? ` · ${isTurnAggregate ? '末次请求速度' : '速度'}: — · ${speedAnomalyHint}`
-          : (tpsHoverVal ? ` · ${isTurnAggregate ? '末次请求速度' : '速度'}: ${tpsHoverVal} · ${speedMetricTag}` : '');
+          ? ` · ${isTurnAggregate ? t('turnHover.lastCallSpeed') : t('turnHover.speed')}: — · ${speedAnomalyHint}`
+          : (tpsHoverVal ? ` · ${isTurnAggregate ? t('turnHover.lastCallSpeed') : t('turnHover.speed')}: ${tpsHoverVal} · ${speedMetricTag}` : '');
         const modelDetailStr = modelInfo.models.length > 1
-          ? `多模型 · ${modelInfo.models.join(' / ')}${modelInfo.lastCallModel ? ` · 末次请求 ${modelInfo.lastCallModel}` : ''}`
-          : `${mName || '未知模型'}${modelInfo.unknownReason ? ` · ${modelInfo.unknownReason}` : ''}`;
+          ? `${t('turnHover.multiModel', { model: modelInfo.models.join(' / '), n: modelInfo.models.length })}${modelInfo.lastCallModel ? ` · ${t('turnHover.lastCallModel', { model: modelInfo.lastCallModel })}` : ''}`
+          : `${mName || t('quota.unknownModel')}${modelInfo.unknownReason ? ` · ${modelInfo.unknownReason}` : ''}`;
         const titleLines = [
-          `${scopeLabel}${isTurnAggregate ? ` · ${turnCalls.length} 次请求` : ''} · 模型: ${modelDetailStr}`,
-          `${isTurnAggregate ? '末次请求 ID' : '请求 ID'}: ${safeCallId} · 时间: ${reqTimeStr}`,
-          `未缓存输入: ${cs.uncachedInput.toLocaleString()} · 缓存读取: ${cs.cacheRead.toLocaleString()} · 总输入: ${cs.totalInput.toLocaleString()} · 命中 ${hitStr}`,
-          `输出: ${cs.output.toLocaleString()}${speedHoverLinePart}`,
+          `${scopeLabel}${isTurnAggregate ? ` · ${t('turnHover.reqCount', { n: turnCalls.length })}` : ''} · ${t('turnHover.modelLabel')}: ${modelDetailStr}`,
+          `${isTurnAggregate ? t('turnHover.lastReqId') : t('turnHover.reqId')}: ${safeCallId} · ${t('turnHover.timeLabel')}: ${reqTimeStr}`,
+          `${t('turnHover.uncachedInput')}: ${cs.uncachedInput.toLocaleString()} · ${t('turnHover.cacheRead')}: ${cs.cacheRead.toLocaleString()} · ${t('turnHover.totalInput')}: ${cs.totalInput.toLocaleString()} · ${t('turnHover.hitLabel')} ${hitStr}`,
+          `${t('turnHover.output')}: ${cs.output.toLocaleString()}${speedHoverLinePart}`,
           tipAction
         ];
         const nextTitle = titleLines.join('\n');
@@ -27463,12 +27469,12 @@
   }
 
   function formatDiskPolicyText(policy) {
-    if (!policy) return '未知';
-    if (policy.diskMode === 'dynamic') return 'Dynamic 动态跟随';
-    if (policy.diskMode === 'fixed' && policy.diskLimitTokens) return `固定 ${fmt(policy.diskLimitTokens)} tokens`;
-    if (policy.diskMode === 'default') return '默认 256,000 tokens';
-    if (policy.diskMode === 'partial') return '部分异常';
-    return '未知';
+    if (!policy) return t('common.unknown');
+    if (policy.diskMode === 'dynamic') return t('ctxDiag.policyDynamic');
+    if (policy.diskMode === 'fixed' && policy.diskLimitTokens) return t('ctxDiag.policyFixed', { val: fmt(policy.diskLimitTokens) });
+    if (policy.diskMode === 'default') return t('ctxDiag.policyDefault');
+    if (policy.diskMode === 'partial') return t('ctxDiag.policyPartial');
+    return t('common.unknown');
   }
 
   function getProductCapabilitySummary(product) {
@@ -27539,25 +27545,18 @@
       const warnings = [];
       for (const w of ev.warnings) {
         if (w.code === 'exceeds_model_limit') {
-          if (w.adoptableTokens != null) {
-            warnings.push(`超出当前模型理论输入上限 ${fmt(w.maxAllowed)} tokens（依据元数据：总窗口 - 最大输出）；若仍保存 ${fmt(w.limitTokens)}，当前环境预计最高仅可采用 ${fmt(w.adoptableTokens)} tokens。`);
-          } else {
-            warnings.push(`超出当前模型理论输入上限 ${fmt(w.maxAllowed)} tokens（依据元数据：总窗口 - 最大输出）；当前客户端运行策略未确认，实际可采用上限未知。`);
-          }
+          warnings.push(t('ctxDiag.warnExceedsModel', { max: fmt(w.maxAllowed) }));
         } else if (w.code === 'requires_dynamic_unlock') {
           const cap = w.stockCap || 256000;
-          warnings.push(`目标 ${fmt(w.limitTokens)} 超过当前默认限制 ${fmt(cap)}：未开启 Dynamic 动态模式且未实机证实前，语言服务仍可能将其限制在 ${fmt(cap)} tokens（请点击“保存并应用”）。`);
+          warnings.push(t('ctxDiag.warnExceedsDefault', { target: fmt(w.limitTokens), cap: fmt(cap) }));
         } else if (w.code === 'exceeds_fixed_client_limit') {
-          warnings.push(`目标 ${fmt(w.limitTokens)} 超过当前客户端固定限制 ${fmt(w.fixedCap)} tokens：未调整为更高固定值或启用 Dynamic 动态模式前，预计仍将被限制在 ${fmt(w.fixedCap)} tokens。`);
+          warnings.push(t('ctxDiag.warnExceedsFixed', { target: fmt(w.limitTokens), cap: fmt(w.fixedCap) }));
         } else if (w.code === 'unconfirmed_runtime_policy') {
           if (w.runtimeState === 'pending_restart') {
-            warnings.push(`磁盘配置（${formatDiskPolicyText({ diskMode: w.diskMode, diskLimitTokens: w.diskLimitTokens })}）已变更但客户端尚未重启，运行中实际策略待确认，无法预测 ${fmt(w.limitTokens)} 是否会被采用。`);
-          } else if (w.runtimeState === 'runtime_unconfirmed') {
-            warnings.push(`仅读取到磁盘配置，尚未确认运行中进程已加载该策略；${fmt(w.limitTokens)} 实际能否采用需等待进程验证或实机请求确认。`);
-          } else if (w.runtimeState === 'partial') {
-            warnings.push(`检测到客户端处于部分异常状态，运行限制未知，无法预测 ${fmt(w.limitTokens)} 的实际采用结果。`);
+            warnings.push(t('ctxDiag.warnDiskPending'));
           } else {
-            warnings.push(`当前客户端运行策略未知，暂无法预测 ${fmt(w.limitTokens)} 在本机的实际采用上限（需先读取运行策略或实机发送验证）。`);
+            warnings.push(t('ctxDiag.warnPolicyUnknown'));
+          }
           }
         } else if (w.code === 'exceeds_service_limit') {
           warnings.push(t('models.validation.aboveService', { val: formatKShort(w.serviceLimit) }));
@@ -32692,6 +32691,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       syncPersistedPanelLanguageSnapshot(nextLang);
     }
     setPanelLanguageInternal(nextLang);
+    try { if (typeof globalThis !== 'undefined') globalThis.__AG_PANEL_LANG__ = nextLang; } catch { }
     try { syncPanelLanguageButtons(nextLang); } catch { }
     try { applyStaticPanelTranslations(shadow); } catch { }
     try {
@@ -32700,6 +32700,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       if (composerSummary && composerSummary.parentElement !== shadow) {
         applyStaticPanelTranslations(composerSummary);
+      }
+      if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+        for (const extraNode of document.querySelectorAll('#composer-status-bar, [data-ag-composer-status-clone="true"], #csb-card-tokens, #csb-card-context, #csb-card-speed, #csb-card-quota, .ag-ws-pb-empty')) {
+          if (extraNode && extraNode !== shadow) applyStaticPanelTranslations(extraNode);
+        }
       }
       const hsRoot = hostSettingsCtrl?.getPageRoot?.();
       if (hsRoot && hsRoot !== shadow) {
@@ -32756,7 +32761,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
       }
     } catch { }
-    try { renderTurnFooterStats?.(); } catch { }
+    try {
+      renderTurnFooterStats?.();
+      if (turnFooterHoverActiveBadge && turnFooterHoverCardEl) {
+        renderTurnFooterHoverCard(turnFooterHoverActiveBadge);
+      }
+    } catch { }
     try { syncSessionStatusPill?.({ force: true }); } catch { }
     try { sidebarStatusCtrl?.setLang?.(nextLang); } catch { }
     try { contextMenuHubCtrl?.setLang?.(nextLang); } catch { }
@@ -32822,7 +32832,22 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { renderHeaderModelDropdown(); } catch { }
     try { renderModelSettingsTab(); } catch { }
     try { renderSpeedComparisonTab(); } catch { }
-    try { if (currentUnlockStatus) { renderClientStatusBar(); renderCompactSessionCard(); } } catch { }
+    try {
+      if (currentUnlockStatus) {
+        const statusInfo = mapUnlockDisplayStatus(currentUnlockStatus);
+        if (unlockStatusDesc) unlockStatusDesc.textContent = t('models.status.line', { badge: statusInfo.badge, mode: describeClientModeValue(currentUnlockStatus) });
+        if (unlockMetaMode) unlockMetaMode.textContent = `${describeClientModeValue(currentUnlockStatus)} (${statusInfo.badge})`;
+        if (unlockMetaTarget) unlockMetaTarget.textContent = currentUnlockStatus.arch ? t('models.meta.targetDesktopArch', { arch: currentUnlockStatus.arch }) : t('models.meta.targetDesktop');
+        if (unlockMetaArch) unlockMetaArch.textContent = currentUnlockStatus.arch || t('models.meta.archUnknown');
+        if (unlockMetaBackup) {
+          unlockMetaBackup.textContent = currentUnlockStatus.hasBackup
+            ? (currentUnlockStatus.backupStaleReason ? t('models.meta.backupStale') : t('models.meta.backupReady'))
+            : t('models.meta.backupNone');
+        }
+        renderClientStatusBar();
+        renderCompactSessionCard();
+      }
+    } catch { }
     try {
       if (typeof renderPlanDetail === 'function' && ANTIGRAVITY_TOKEN_DATA?.planStatus) {
         renderPlanDetail(ANTIGRAVITY_TOKEN_DATA.planStatus);
@@ -40482,7 +40507,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         title: t('accountsPage.switchOverlayPendingRestart'),
         detail: manualDetailMsg,
         canCancel: true,
-        cancelLabel: currentPanelLanguage === 'en' ? 'OK' : (currentPanelLanguage === 'zh-TW' ? '知道了' : '知道了'),
+        cancelLabel: t('common.ok'),
         onCancel: () => accountSwitchOverlayCtrl?.hide?.(),
         autoDismissMs: 5200
       });
@@ -44146,7 +44171,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       try { restoreAllHostInlineLayoutStyles?.(); } catch { }
       host.hidden = true;
       applyActiveModePresets();
-      try { renderTurnFooterStats?.(); } catch { }
+      try {
+      renderTurnFooterStats?.();
+      if (turnFooterHoverActiveBadge && turnFooterHoverCardEl) {
+        renderTurnFooterHoverCard(turnFooterHoverActiveBadge);
+      }
+    } catch { }
     } else {
       try { compactRightPaneCtrl?.unmount?.(); } catch { }
       try { compactTopbarCtrl?.unmount?.(); } catch { }
@@ -44157,7 +44187,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       applyActiveModePresets();
       try { render?.(); } catch { }
       try { renderQuotaBoard?.(); } catch { }
-      try { renderTurnFooterStats?.(); } catch { }
+      try {
+      renderTurnFooterStats?.();
+      if (turnFooterHoverActiveBadge && turnFooterHoverCardEl) {
+        renderTurnFooterHoverCard(turnFooterHoverActiveBadge);
+      }
+    } catch { }
       try { syncOverviewModeToggle(); } catch { }
     }
 
@@ -44317,17 +44352,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           img.style.cssText = 'width:18px;height:18px;border-radius:4px;flex-shrink:0;display:block;';
           titleWrap.appendChild(img);
         }
-        const langNorm = String(currentPanelLanguage || 'zh-CN').toLowerCase();
-        const isTw = langNorm === 'zh-tw' || langNorm === 'zh-hk';
-        const isZh = langNorm.startsWith('zh');
         const txt = document.createElement('span');
-        txt.textContent = isZh
-          ? (isTw ? 'Context Meter 完整面板 · 精簡模式保持執行' : 'Context Meter 完整面板 · 精简模式保持运行')
-          : 'Context Meter Full Panel · Compact mode active';
+        txt.textContent = t('ledgerNote.fullPanelKeepingCompact');
         titleWrap.appendChild(txt);
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.textContent = isZh ? (isTw ? '✕ 關閉' : '✕ 关闭') : '✕ Close';
+        btn.textContent = `✕ ${t('common.close')}`;
         btn.setAttribute('data-testid', 'ag-compact-full-overlay-close');
         btn.addEventListener('click', () => closeCompactFullPanelOverlay());
         bar.appendChild(titleWrap);
@@ -50507,14 +50537,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         spVal.textContent = evalRes.shortTitle || t('composer.runtime.reason.queued');
         spVal.title = '';
       } else if (evalRes.phase === 'waiting') {
-        spVal.textContent = isEn ? 'Waiting' : '等待首字';
+        spVal.textContent = t('speedEval.waiting');
         spVal.title = '';
       } else if (evalRes.phase === 'remote_unavailable') {
         spVal.textContent = evalRes.shortTitle || '—';
         spVal.title = '';
       } else if (evalRes.isSpeedAnomaly) {
         spVal.textContent = '—';
-        spVal.title = evalRes.speedAnomalyHint || '耗时过短，速度不可靠';
+        spVal.title = evalRes.speedAnomalyHint || t('reqTable.shortDurTip');
       } else if (evalRes.isSampleSparse) {
         spVal.textContent = shortSampleText;
         spVal.title = '';
@@ -50547,10 +50577,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (evalRes.phase === 'final') {
         if (speedMetrics.mode === 'e2e') {
           if (evalRes.streamSpeed != null && (evalRes.overallTps == null || Math.abs(evalRes.overallTps - evalRes.streamSpeed) >= 5)) {
-            avgNote = isEn ? ` (Pure stream ${evalRes.streamSpeed} tok/s)` : (isTw ? `（純串流 ${evalRes.streamSpeed} tok/s）` : `（纯流式 ${evalRes.streamSpeed} tok/s）`);
+            avgNote = t('speedEval.pureStream', { v: evalRes.streamSpeed });
           }
         } else if (evalRes.overallTps != null && (evalRes.isSampleSparse || (evalRes.streamSpeed != null && Math.abs(evalRes.overallTps - evalRes.streamSpeed) >= 5))) {
-          avgNote = isEn ? ` (Overall avg ${evalRes.overallTps} tok/s)` : (isTw ? `（整體均速 ${evalRes.overallTps} tok/s）` : `（整体均速 ${evalRes.overallTps} tok/s）`);
+          avgNote = t('speedEval.overallAvg', { v: evalRes.overallTps });
         }
       }
       const sessionAvgNote = speedMetrics.sessionPrimaryTps != null
@@ -50571,7 +50601,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       spBreakdownGrid.replaceChildren();
       const unk = t('session.latestCall.unknownVal');
       const eText = evalRes.efficiency?.available
-        ? `${evalRes.efficiency.score} ${isEn ? 'pts' : '分'} · ${evalRes.efficiency.tier?.title || evalRes.efficiency.grade}`
+        ? `${evalRes.efficiency.score} ${t('common.pts')} · ${evalRes.efficiency.tier?.title || evalRes.efficiency.grade}`
         : (evalRes.efficiency?.skippedReason === 'insufficient_sample' ? t('session.speed.scoreSkippedSparse') : t('session.speed.scoreSkippedMissing'));
       const stabText = evalRes.stability?.isStable
         ? t('session.speed.stabilityOk', { n: evalRes.stability.chunks, cv: evalRes.stability.intervalCv })
@@ -50617,11 +50647,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           v: avgSp?.avgTps != null ? `${avgSp.avgTps} tok/s` : unk,
           color: null,
           note: avgSp?.avgTps != null
-            ? (isEn
-              ? `${avgSp.count} turn(s) · ${fmt(avgSp.totalOutputTokens)} tok / ${avgSp.totalDurationSec ?? '—'}s`
-              : (isTw
-                ? `共 ${avgSp.count} 輪 · 累計 ${fmt(avgSp.totalOutputTokens)} tok / ${avgSp.totalDurationSec ?? '—'}s`
-                : `共 ${avgSp.count} 轮 · 累计 ${fmt(avgSp.totalOutputTokens)} tok / ${avgSp.totalDurationSec ?? '—'}s`))
+            ? t('speedEval.turnsTotal', { n: avgSp.count, tok: fmt(avgSp.totalOutputTokens), sec: avgSp.totalDurationSec ?? '—' })
             : ''
         },
         { k: t('session.speed.breakdown.stability'), v: stabText, color: evalRes.stability?.isStable ? '#10B981' : null, note: '' }
@@ -51287,13 +51313,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (scoreInline) {
       if (callEval && callEval.efficiency?.available) {
         scoreInline.hidden = false;
-        scoreInline.textContent = `${callEval.efficiency.score}${currentPanelLanguage === 'en' ? ' pts' : '分'} · ${callEval.efficiency.grade}`;
+        scoreInline.textContent = `${callEval.efficiency.score} ${t('common.pts')} · ${callEval.efficiency.grade}`;
         scoreInline.style.color = callEval.efficiency.tier?.color || '';
         scoreInline.style.borderColor = callEval.efficiency.tier?.color || '';
         scoreInline.title = callEval.shortTitle || '';
       } else if (call.eScore != null && call.eGrade) {
         scoreInline.hidden = false;
-        scoreInline.textContent = `${call.eScore}${currentPanelLanguage === 'en' ? ' pts' : '分'} · ${call.eGrade}`;
+        scoreInline.textContent = `${call.eScore} ${t('common.pts')} · ${call.eGrade}`;
         scoreInline.style.color = callEval?.badge?.color || '';
         scoreInline.style.borderColor = callEval?.badge?.color || '';
       } else {
@@ -51319,7 +51345,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         : (call.attributionConfidence === 'unidentified' ? t('session.latestCall.agentUnknown') : t('session.latestCall.agentMain'));
       const fmtDurOrUnk = (v) => (v !== null && v !== undefined) ? (typeof formatHumanDuration === 'function' ? formatHumanDuration(v, currentPanelLanguage) : `${v}s`) : unk;
       const eDetailVal = callEval?.efficiency?.available
-        ? `${callEval.efficiency.score} ${currentPanelLanguage === 'en' ? 'pts' : '分'} · ${callEval.efficiency.tier?.title || callEval.efficiency.grade}`
+        ? `${callEval.efficiency.score} ${t('common.pts')} · ${callEval.efficiency.tier?.title || callEval.efficiency.grade}`
         : (call.eScore != null ? `${call.eScore} (${call.eGrade || '--'})` : (callEval?.efficiency?.skippedReason === 'insufficient_sample' ? t('session.speed.scoreSkippedSparse') : t('session.speed.scoreSkippedMissing')));
       const rawIdBadge = call.rawPlaceholderId ? ` (${t('session.latestCall.rawIdNote', { id: call.rawPlaceholderId })})` : '';
       const stableIdDisplay = (call.stableModelId && !/^model_placeholder_/i.test(String(call.stableModelId)))
@@ -53713,15 +53739,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         } else {
           const inpTxt = call.hasInputCacheFields ? short(call.totalInputTokens) : t('session.latestCall.unknownVal');
           const eTag = (call.eScore != null && call.eGrade)
-            ? (currentPanelLanguage === 'en' ? ` · ${call.eScore}pt(${call.eGrade})` : ` · ${call.eScore}分(${call.eGrade})`)
+            ? ` · ${call.eScore}${t('common.pts')}(${call.eGrade})`
             : '';
-          if (currentPanelLanguage === 'en') {
-            stats.textContent = `${formatCallTimeStr(call)} · In ${inpTxt}/Out ${short(call.outputTokens || 0)} · Cache ${formatCallCachePctText(call)}${eTag} · ${st.text}`;
-          } else if (currentPanelLanguage === 'zh-TW') {
-            stats.textContent = `${formatCallTimeStr(call)} · 入${inpTxt}/出${short(call.outputTokens || 0)} · 緩${formatCallCachePctText(call)}${eTag} · ${st.text}`;
-          } else {
-            stats.textContent = `${formatCallTimeStr(call)} · 入${inpTxt}/出${short(call.outputTokens || 0)} · 缓${formatCallCachePctText(call)}${eTag} · ${st.text}`;
-          }
+          stats.textContent = `${formatCallTimeStr(call)} · ${t('speedEval.inShort')}${inpTxt}/${t('speedEval.outShort')}${short(call.outputTokens || 0)} · ${t('speedEval.cacheShort')}${formatCallCachePctText(call)}${eTag} · ${st.text}`;
         }
 
         row.appendChild(main);
@@ -56360,7 +56380,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   function formatCountdownMsCompact(ms) {
     if (!Number.isFinite(Number(ms))) return t('quota.time.unknown');
     if (ms <= 0) return '0s';
-    const isEn = currentPanelLanguage === 'en';
+    const isZh = currentPanelLanguage === 'zh-CN' || currentPanelLanguage === 'zh-TW';
     const hrUnit = currentPanelLanguage === 'zh-TW' ? '小時' : '小时';
     if (ms >= 60000) {
       // 与 Antigravity 官方客户端倒计时保持一致：>= 60s 时按分钟向下取整
@@ -56368,36 +56388,36 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const d = Math.floor(totalMins / 1440);
       const h = Math.floor((totalMins % 1440) / 60);
       const m = totalMins % 60;
-      if (isEn) {
-        if (d > 0) return `${d}d ${h}h`;
-        if (h > 0) return `${h}h ${m}m`;
-        return `${m}m`;
+      if (isZh) {
+        if (d > 0) return `${d}天${h}${hrUnit}`;
+        if (h > 0) return `${h}${hrUnit}${m}分`;
+        return `${m}分`;
       }
-      if (d > 0) return `${d}天${h}${hrUnit}`;
-      if (h > 0) return `${h}${hrUnit}${m}分`;
-      return `${m}分`;
+      if (d > 0) return `${d}d ${h}h`;
+      if (h > 0) return t('duration.hrMin', { h, m });
+      return t('duration.min', { m });
     }
     const s = Math.max(1, Math.ceil(ms / 1000));
-    return isEn ? `${s}s` : `${s}秒`;
+    return t('duration.sec', { s });
   }
 
   function formatQuotaDialExactDuration(remainingMs) {
     const safeMs = Math.max(0, Number(remainingMs) || 0);
-    const isEn = currentPanelLanguage === 'en';
+    const isZh = currentPanelLanguage === 'zh-CN' || currentPanelLanguage === 'zh-TW';
     const hrUnit = currentPanelLanguage === 'zh-TW' ? '小時' : '小时';
-    if (safeMs <= 0) return isEn ? '0m' : '0分';
+    if (safeMs <= 0) return t('duration.min', { m: 0 });
     if (safeMs < 60000) {
       const sec = Math.max(1, Math.ceil(safeMs / 1000));
-      return isEn ? `${sec}s` : `${sec}秒`;
+      return t('duration.sec', { s: sec });
     }
     const totalMins = Math.floor(safeMs / 60000);
     const totalHours = Math.floor(totalMins / 60);
     const remMins = totalMins % 60;
     const pad2 = v => String(Math.max(0, Math.floor(v))).padStart(2, '0');
     if (totalHours >= 1) {
-      return isEn ? `${totalHours}h ${pad2(remMins)}m` : `${totalHours}${hrUnit}${pad2(remMins)}分`;
+      return isZh ? `${totalHours}${hrUnit}${pad2(remMins)}分` : t('duration.hrMin', { h: totalHours, m: pad2(remMins) });
     }
-    return isEn ? `${remMins}m` : `${remMins}分`;
+    return t('duration.min', { m: remMins });
   }
 
   function formatQuotaDialDisplay(remainingMs, windowKey) {
@@ -58252,9 +58272,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const tipModel = view.currentModel?.productLabel || t('quota.current.unmatched');
       const matchedPoolObj = matchedPoolObjTop;
       const reasonMap = {
-        tighter_window: currentPanelLanguage === 'en' ? 'tightest window' : (currentPanelLanguage === 'zh-TW' ? '最緊縮視窗優先' : '最紧缩窗口优先'),
-        tie_window: currentPanelLanguage === 'en' ? '5h priority on tie' : (currentPanelLanguage === 'zh-TW' ? '同餘量優先短視窗' : '同余量优先短窗口'),
-        single_window: currentPanelLanguage === 'en' ? 'single window' : (currentPanelLanguage === 'zh-TW' ? '單一限額視窗' : '单一限额窗口'),
+        tighter_window: t('speedEval.tightestWindow'),
+        tie_window: t('speedEval.tieWindow'),
+        single_window: t('speedEval.singleWindow'),
         user_5h: t('quota.modeTag.5h'),
         user_weekly: t('quota.modeTag.weekly')
       };
@@ -58285,7 +58305,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         winLines.length ? winLines.join(' | ') : `${t('quota.time.reset')}: ${tipReset}`,
         topbarAsWarn,
         topbarAutoOffHint,
-        `${currentPanelLanguage === 'en' ? 'Updated' : '更新'}: ${updatedStr}`,
+        `${t('common.updated')}: ${updatedStr}`,
         t('settings.quotaBadgeMode.desc')
       ].filter(Boolean).join('\n');
       if (bQuota.title !== nextTitle) bQuota.title = nextTitle;
@@ -60068,9 +60088,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (noteEl) {
       if (activeTokenAccountFilter === 'unattributed') {
         const unAttrTot = Number(payload?.unattributedUsage?.totalTokens ?? ANTIGRAVITY_TOKEN_DATA.rawPayload?.unattributedUsage?.totalTokens ?? 0);
-        noteEl.textContent = isEn
-          ? `Unattributed history (${formatTokensK(unAttrTot)}): offline Desktop/CLI/IDE files without verified email.`
-          : (isTw ? `歷史未歸屬 (${formatTokensK(unAttrTot)})：無帳號依據的舊檔案不計入當前帳號。` : `历史未归属 (${formatTokensK(unAttrTot)}): 无账号依据的旧文件不计入当前账号。`);
+        noteEl.textContent = t('ledgerNote.unattributed', { tok: formatTokensK(unAttrTot) });
       } else if (activeTokenAccountFilter !== 'all') {
         const b = usageMap[activeTokenAccountFilter];
         const bTot = Number(b?.totalTokens || 0);
@@ -60081,12 +60099,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         } else if (kaReqs > 0) {
           noteEl.textContent = t('accounts.filterKeepaliveNote', { reqs: kaReqs, tok: formatTokensK(kaTok) });
         } else {
-          noteEl.textContent = isEn ? 'Isolated account ledger (zero cross-account mixing).' : (isTw ? '單帳號獨立帳本（零跨號混算）。' : '单账号独立账本（零跨号混算）。');
+          noteEl.textContent = t('ledgerNote.isolated');
         }
       } else {
         const attrCount = Object.keys(usageMap).length;
         noteEl.textContent = attrCount > 0
-          ? (isEn ? `${attrCount} attributed account(s) + isolated legacy history.` : (isTw ? `含 ${attrCount} 個已歸屬帳號 + 獨立未歸屬歷史。` : `含 ${attrCount} 个已归属账号 + 独立未归属历史。`))
+          ? t('ledgerNote.attributedPlusLegacy', { n: attrCount })
           : '';
       }
     }
@@ -60155,10 +60173,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
     const thVal = Number.isFinite(Number(cfg?.thresholdPct)) ? Number(cfg.thresholdPct) : 10;
     const isUsed = cfg?.metricMode === 'used_pct';
-    const isEn = currentPanelLanguage === 'en';
     const condText = isUsed
-      ? (isEn ? `Used >= ${thVal}%` : `已用 ≥ ${thVal}%`)
-      : (isEn ? `Remaining <= ${thVal}%` : (currentPanelLanguage === 'zh-TW' ? `剩餘 ≤ ${thVal}%` : `剩余 ≤ ${thVal}%`));
+      ? t('ledgerNote.ruleUsed', { val: thVal })
+      : t('ledgerNote.ruleRem', { val: thVal });
 
     const activeEmail = String(ov?.activeAccountEmail || '').trim().toLowerCase();
     const accts = Array.isArray(ov?.accounts) ? ov.accounts : [];
@@ -60200,7 +60217,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const used = Math.round(usedExact);
         const isHit = isUsed ? (usedExact + 1e-9 >= thVal) : (remExact - 1e-9 <= thVal);
         if (isHit) anyTriggered = true;
-        const pctPart = isEn ? `Used ${used}% / Rem ${rem}%` : (currentPanelLanguage === 'zh-TW' ? `已用 ${used}% · 剩餘 ${rem}%` : `已用 ${used}% · 剩余 ${rem}%`);
+        const pctPart = t('ledgerNote.usedRem', { used, rem });
         itemTexts.push(`${tLabel}: ${pctPart}${isHit ? ` [${triggeredTag}]` : ''}`);
       }
     }
@@ -60235,7 +60252,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         tone: 'warn'
       };
     }
-    const prefixRule = isEn ? `Rule · ${condText}` : (currentPanelLanguage === 'zh-TW' ? `觸發條件 · ${condText}` : `触发条件 · ${condText}`);
+    const prefixRule = t('ledgerNote.rulePrefix', { cond: condText });
     return {
       valid: true,
       available: true,
@@ -61137,8 +61154,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           const card = document.createElement('div');
           card.className = 'quota-compare-card';
           const deltaLabel = iv.deltaPp < 0
-            ? (isEn ? `-${Math.abs(iv.deltaPp)} pp` : (isTw ? `下降 ${Math.abs(iv.deltaPp)} 個百分點` : `下降 ${Math.abs(iv.deltaPp)} 个百分点`))
-            : (iv.deltaPp > 0 ? (isEn ? `+${iv.deltaPp} pp` : (isTw ? `回升 ${iv.deltaPp} 個百分點` : `回升 ${iv.deltaPp} 个百分点`)) : (isEn ? '0 pp' : (isTw ? '無變化' : '无变化')));
+            ? t('ledgerNote.deltaDown', { val: Math.abs(iv.deltaPp) })
+            : (iv.deltaPp > 0 ? t('ledgerNote.deltaUp', { val: iv.deltaPp }) : t('ledgerNote.deltaFlat'));
           const splitText = iv.splitReason
             ? (t(`quota.split.${iv.splitReason}`) !== `quota.split.${iv.splitReason}` ? t(`quota.split.${iv.splitReason}`) : iv.splitReason)
             : '';
@@ -61158,11 +61175,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
           const body = document.createElement('div');
           body.className = 'quota-acct-meta';
-          body.textContent = isEn
-            ? `Account: ${iv.email} · Local reqs: ${iv.requestCount} | Uncached In: ${formatTokensK(iv.uncachedInputTokens)} · Cache Read: ${formatTokensK(iv.cacheReadTokens)} · Out: ${formatTokensK(iv.outputTokens)}${iv.hasSamplingGap ? ' · Sampling gap split' : ''}`
-            : (isTw
-              ? `帳號: ${iv.email} · 本機請求 ${iv.requestCount} 次 | 未快取輸入 ${formatTokensK(iv.uncachedInputTokens)} · 快取讀取 ${formatTokensK(iv.cacheReadTokens)} · 輸出 ${formatTokensK(iv.outputTokens)}${iv.hasSamplingGap ? ' · 含採樣缺口已切分' : ''}`
-              : `账号: ${iv.email} · 本机请求 ${iv.requestCount} 次 | 未缓存输入 ${formatTokensK(iv.uncachedInputTokens)} · 缓存读取 ${formatTokensK(iv.cacheReadTokens)} · 输出 ${formatTokensK(iv.outputTokens)}${iv.hasSamplingGap ? ' · 含采样缺口已切分' : ''}`);
+          body.textContent = t('ledgerNote.acctCompareLine', {
+            email: iv.email,
+            n: iv.requestCount,
+            uncached: formatTokensK(iv.uncachedInputTokens),
+            cache: formatTokensK(iv.cacheReadTokens),
+            out: formatTokensK(iv.outputTokens)
+          });
           card.appendChild(head);
           card.appendChild(body);
           cmpEl.appendChild(card);

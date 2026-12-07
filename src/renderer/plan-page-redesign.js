@@ -1863,6 +1863,8 @@
       .ag-plan-wheel-floating {
         position: fixed;
         z-index: 2147483000;
+        -webkit-app-region: no-drag;
+        app-region: no-drag;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
       }
       .ag-pw-card {
