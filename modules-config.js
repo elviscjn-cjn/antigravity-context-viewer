@@ -693,7 +693,7 @@ function cleanupStaleBundleLockFile(targetPath) {
 /**
  * 针对目标文件的跨进程互斥文件锁
  * 当目标位于 macOS .app Bundle 内或显式传入 stateDir/lockDir 时，将锁文件落在外部状态目录，
- * 避免在 .app/Contents/Resources/ 内残留 .lock 污染 codesign 封签 (#119-B)。
+ * 避免在 .app/Contents/Resources/ 内残留 .lock 污染 codesign 封签。
  */
 function acquireFileLock(targetPath, timeoutMs = 6000, options = {}) {
   const lockFile = resolveFileLockPath(targetPath, options);

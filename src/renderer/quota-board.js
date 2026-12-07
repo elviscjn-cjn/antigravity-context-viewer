@@ -1,5 +1,5 @@
   // =========================================================================
-  // 模型额度看板核心引擎 (直接移植自 10.html · 10 阶动态色表 + ≤10% 红警 + 70px 总小时圆盘 + 三段式无残留动效)
+  // 模型额度看板核心引擎 (10 阶动态色表 + ≤10% 红警 + 70px 总小时圆盘 + 三段式无残留动效)
   // =========================================================================
   const QB_SVG_NS = 'http://www.w3.org/2000/svg';
   const QB_CELL_COUNT = 20;
@@ -718,7 +718,7 @@
   }
 
   /**
-   * 构建 18px 左侧迷你圆环 SVG (直接移植自 10.html buildMiniRingSvg)
+   * 构建 18px 左侧迷你圆环 SVG
    */
   function buildMiniRingSvg() {
     const svg = qbCreateSvgEl('svg', {
@@ -755,7 +755,7 @@
   }
 
   /**
-   * 构建 70px 右侧圆形重置倒计时表盘 (直接移植自 10.html buildCircularDial，带唯一 Shadow DOM SVG gradId)
+   * 构建 70px 右侧圆形重置倒计时表盘 (带唯一 Shadow DOM SVG gradId)
    */
   function buildCircularDial(uidPrefix, rowId, title) {
     const safeId = String(rowId || 'row').replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -1788,7 +1788,7 @@
       scheduleRaf(tick);
     }
 
-    // 阶段 1：退潮归零 (直接移植自 10.html runStage1Drain)
+    // 阶段 1：退潮归零
     function runStage1Drain(runId) {
       return new Promise((resolve) => {
         ctrlState.phase = 'drain';
@@ -1875,7 +1875,7 @@
       });
     }
 
-    // 慢回包等待：纯中性灰单格扫描 + --% 待定 + 圆盘加载环 (直接移植自 10.html runPendingNetworkScan)
+    // 慢回包等待：纯中性灰单格扫描 + --% 待定 + 圆盘加载环
     function startPendingNetworkScan(runId) {
       ctrlState.phase = 'scan';
       boardEl?.setAttribute?.('data-board-phase', 'scan');
@@ -1925,7 +1925,7 @@
       };
     }
 
-    // 全空换气停顿 (直接移植自 10.html runEmptyBreathPause：60ms * speedScale = 200ms)
+    // 全空换气停顿 (60ms * speedScale = 200ms)
     function runEmptyBreathPause(runId) {
       return new Promise((resolve) => {
         ctrlState.phase = 'pause';
@@ -1940,7 +1940,7 @@
       });
     }
 
-    // 阶段 2 & 3：逐格机械上电 + 3 合 1 rAF 锁步 + 4px 基准轨重建 + 70px 圆盘落稳 (直接移植自 10.html runStage2Refill)
+    // 阶段 2 & 3：逐格机械上电 + 3 合 1 rAF 锁步 + 4px 基准轨重建 + 70px 圆盘落稳
     function runStage2Refill(runId, targetItems, opts = {}) {
       return new Promise((resolve) => {
         ctrlState.phase = 'refill';

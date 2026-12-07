@@ -122,7 +122,7 @@ const CORRUPT_KEEP_COUNT = 3;
 const CORRUPT_KEEP_TOTAL_BYTES = 64 * 1024 * 1024;
 
 /**
- * 有界损坏隔离（#154）：同内容只保留一份，按份数和总体积滚动清理。
+ * 有界损坏隔离：同内容只保留一份，按份数和总体积滚动清理。
  * 返回已有或新建的隔离副本路径；超出体积上限的单文件不再复制。
  */
 function quarantineCorruptCopy(fsImpl, resolved, content, options = {}) {

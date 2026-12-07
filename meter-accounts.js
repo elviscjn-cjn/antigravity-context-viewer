@@ -5216,7 +5216,7 @@ function createAccountsManager(options = {}) {
         };
       }
 
-      // 01/02 退避检查：429 限流退避期间保留旧读数与原采样时间，不重复发远端请求
+      // 退避检查：429 限流退避期间保留旧读数与原采样时间，不重复发远端请求
       const activeBackoff = accountRefreshBackoff.get(clean);
       if (activeBackoff && nowMs < activeBackoff.untilMs && opts.explicitVerify !== true && !opts.mockQuotaSnapshot) {
         const retryAfterMs = Math.max(0, activeBackoff.untilMs - nowMs);
@@ -5244,7 +5244,7 @@ function createAccountsManager(options = {}) {
         accountRefreshBackoff.delete(clean);
       }
 
-      // 01/02 同账号在途去重：并发点击合并同一在途刷新，避免并发扫号或堆叠请求
+      // 同账号在途去重：并发点击合并同一在途刷新，避免并发扫号或堆叠请求
       if (inFlightAccountRefresh.has(clean) && opts.explicitVerify !== true && !opts.mockQuotaSnapshot) {
         return inFlightAccountRefresh.get(clean);
       }

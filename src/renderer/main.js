@@ -9807,7 +9807,7 @@
   }
 
   // =========================================================================
-  // P0：右侧内容区空白自愈、四态无闪切换与切换诊断日志引擎
+  // 右侧内容区空白自愈、四态无闪切换与切换诊断日志引擎
   // =========================================================================
   const AUX_MOUNT_MAX_RETRIES = 3;
   const AUX_MOUNT_RETRY_INTERVAL_MS = 200;
@@ -41730,7 +41730,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const draftVals = (autoSwitchDraftDirty || accountsUiState.autoSwitchDraft?.dirty) ? accountsUiState.autoSwitchDraft?.values : null;
         const asCfg = draftVals || ov.autoSwitch || {};
         const selectedSet = new Set((Array.isArray(asCfg.candidates) ? asCfg.candidates : []).map(e => String(e || '').trim().toLowerCase()));
-        // 独立问题 2：纳入全量已登记账号（含当前账号）
+        // 纳入全量已登记账号（含当前账号）
         const allRegisteredAccounts = (ov.accounts || []).filter(a => a && a.email);
         const autoSwitchCandidates = allRegisteredAccounts.map(a => ({
           accountId: a.accountId || a.accountScopeKey || a.email,
@@ -44393,7 +44393,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   earlyDisposeHooks.push(disposeNativePopoverBridge);
 
   // =========================================================================
-  // 02 / 03 / 06 / 07 生产运行时模块装配层（统一生命周期、异常隔离与卸载清理）
+  // 生产运行时模块装配层（统一生命周期、异常隔离与卸载清理）
   // =========================================================================
   let auxQuickSwitchCtrl = null;
   let morphToolbarCtrl = null;
@@ -57999,7 +57999,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
 
     const otherPools = view.pools.filter(p => p.poolKey !== pool.poolKey);
-    // 07 规格：移除底栏其他额度池 +N 徽标，保持 5H/7D 简洁常驻与详情入口可达
+    // 移除底栏其他额度池 +N 徽标，保持 5H/7D 简洁常驻与详情入口可达
     if (typeof window !== 'undefined' && typeof window.AGMorphIndicatorToolbar?.stripComposerQuotaMoreBadge === 'function') {
       try { window.AGMorphIndicatorToolbar.stripComposerQuotaMoreBadge(el('composer-status-bar') || group); } catch { }
     }
@@ -63908,7 +63908,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   } else if (!state.disposed && dockPosition === 'aux' && !dockFallbackReason && auxViewTab !== 'browser' && !auxCollapsed && !isAnyPanelOpen() && isPluginAuxContentExpectedVisible()) {
     try { showPanel('context', { immediate: true }); } catch { }
   }
-  // 第 12 项：官方 Plugins 一键关闭 / 一键启用统一门禁（集中管理全部常驻 UI 与后台轮询的卸载和恢复）
+  // 官方 Plugins 一键关闭 / 一键启用统一门禁（集中管理全部常驻 UI 与后台轮询的卸载和恢复）
   async function fetchOfficialPluginStateBridge() {
     try {
       if (typeof window !== 'undefined' && typeof window.contextMeterAPI?.getPluginState === 'function') {

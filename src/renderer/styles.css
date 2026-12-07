@@ -323,7 +323,7 @@
       pointer-events: none !important;
     }
 
-    /* P0：辅助栏加载骨架与重挂载失败兜底卡片，杜绝纯黑空白 */
+    /* 辅助栏加载骨架与重挂载失败兜底卡片，避免纯黑空白 */
     .ag-om-aux-state-layer {
       position: relative;
       display: flex;
@@ -5414,7 +5414,7 @@
       }
     }
 
-    /* 响应式窄栏重排 (对齐 10.html <=640px 与 400px 窄栏侧边布局，保证三语标题完整不截断) */
+    /* 响应式窄栏重排 (<=640px 与 400px 窄栏侧边布局，保证三语标题完整不截断) */
     @container quota-panel (max-width: 560px) {
       #panel-quota .panel-header-bar {
         flex-wrap: wrap;
@@ -10793,7 +10793,7 @@
       white-space: nowrap
     }
 
-    /* 正向滑动开关（#127 统一规格：40×22 轨道、18px 滑块、无右侧暗边与缺口）：开 = 显示/启用，关 = 隐藏/关闭 */
+    /* 正向滑动开关（40×22 轨道、18px 滑块、无右侧暗边与缺口）：开 = 显示/启用，关 = 隐藏/关闭 */
     .ctx-toggle {
       position: relative;
       display: inline-flex;
@@ -16384,7 +16384,7 @@
       position: relative;
     }
 
-    /* 末尾锁定「新建分组」按钮：对齐 2d.html，拖动期间全程不高亮且永不成为交换目标 */
+    /* 末尾锁定「新建分组」按钮：拖动期间全程不高亮且永不成为交换目标 */
     .ag-preset-add-btn {
       appearance: none;
       display: inline-flex;
@@ -17306,7 +17306,7 @@
       background: rgba(161, 161, 170, 0.22);
     }
 
-    /* 回归 #6：高质感中性卡片层级、8 向小尺寸热区、微缩/扁条/窄柱自适应 */
+    /* 高质感中性卡片层级、8 向小尺寸热区、微缩/扁条/窄柱自适应 */
     #pane-ctx-session .ctx-widget-card {
       border-radius: 10px;
       border: 1px solid var(--ctx-ck-border);
@@ -18938,7 +18938,7 @@
     }
 
     /* =========================================================================
-     * 第 03 批 · 宽屏流体字号、四卡极窄可读、双轨键盘联动与统一过渡节奏
+     * 宽屏流体字号、四卡极窄可读、双轨键盘联动与统一过渡节奏
      * ========================================================================= */
     :host {
       --ag-motion-chip: 120ms;
@@ -19088,7 +19088,7 @@
       will-change: opacity, transform;
     }
 
-    /* 预设胶囊拖拽抬起、独立顶层浮层克隆、原位虚线占位、落位与果冻回弹（严格对齐 2d.html 几何与顶层层叠） */
+    /* 预设胶囊拖拽抬起、独立顶层浮层克隆、原位虚线占位、落位与果冻回弹 */
     :host([data-preset-dragging="true"]),
     :host([data-preset-dragging="true"]) * {
       user-select: none !important;
@@ -19367,7 +19367,7 @@
       user-select: none !important;
     }
 
-    /* 06 预设操作中性圆角胶囊与危险悬停态，按住仅轻微变深不变形 */
+    /* 预设操作中性圆角胶囊与危险悬停态，按住仅轻微变深不变形 */
     .ctx-action-pill:active {
       transform: none !important;
       filter: brightness(0.92);

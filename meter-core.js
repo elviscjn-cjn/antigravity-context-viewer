@@ -4410,7 +4410,7 @@
   }
 
   /**
-   * 汇总当前会话的平均/峰值/最近生成速度（与纯流式口径对齐，同时保留端到端全套指标供 #114/#130 切换）
+   * 汇总当前会话的平均/峰值/最近生成速度（与纯流式口径对齐，同时保留端到端全套指标供口径切换）
    */
   function summarizeSessionSpeed(sessionCalls, fallbackSpeed = null) {
     let count = 0;
@@ -13404,7 +13404,7 @@
   }
 
   /**
-   * 汇总会话已确认压缩完成次数 (#34)：
+   * 汇总会话已确认压缩完成次数：
    * - 按 taskKey / checkpointIndexAfter 去重，严格排除 cancelled / failed / working
    * - 区分完整历史 (full) 与局部裁剪历史 (partial)，检查点数不自动等同成功压缩次数
    */

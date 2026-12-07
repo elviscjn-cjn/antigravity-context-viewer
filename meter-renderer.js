@@ -2500,7 +2500,7 @@
       pointer-events: none !important;
     }
 
-    /* P0：辅助栏加载骨架与重挂载失败兜底卡片，杜绝纯黑空白 */
+    /* 辅助栏加载骨架与重挂载失败兜底卡片，避免纯黑空白 */
     .ag-om-aux-state-layer {
       position: relative;
       display: flex;
@@ -7591,7 +7591,7 @@
       }
     }
 
-    /* 响应式窄栏重排 (对齐 10.html <=640px 与 400px 窄栏侧边布局，保证三语标题完整不截断) */
+    /* 响应式窄栏重排 (<=640px 与 400px 窄栏侧边布局，保证三语标题完整不截断) */
     @container quota-panel (max-width: 560px) {
       #panel-quota .panel-header-bar {
         flex-wrap: wrap;
@@ -12970,7 +12970,7 @@
       white-space: nowrap
     }
 
-    /* 正向滑动开关（#127 统一规格：40×22 轨道、18px 滑块、无右侧暗边与缺口）：开 = 显示/启用，关 = 隐藏/关闭 */
+    /* 正向滑动开关（40×22 轨道、18px 滑块、无右侧暗边与缺口）：开 = 显示/启用，关 = 隐藏/关闭 */
     .ctx-toggle {
       position: relative;
       display: inline-flex;
@@ -18561,7 +18561,7 @@
       position: relative;
     }
 
-    /* 末尾锁定「新建分组」按钮：对齐 2d.html，拖动期间全程不高亮且永不成为交换目标 */
+    /* 末尾锁定「新建分组」按钮：拖动期间全程不高亮且永不成为交换目标 */
     .ag-preset-add-btn {
       appearance: none;
       display: inline-flex;
@@ -19483,7 +19483,7 @@
       background: rgba(161, 161, 170, 0.22);
     }
 
-    /* 回归 #6：高质感中性卡片层级、8 向小尺寸热区、微缩/扁条/窄柱自适应 */
+    /* 高质感中性卡片层级、8 向小尺寸热区、微缩/扁条/窄柱自适应 */
     #pane-ctx-session .ctx-widget-card {
       border-radius: 10px;
       border: 1px solid var(--ctx-ck-border);
@@ -21115,7 +21115,7 @@
     }
 
     /* =========================================================================
-     * 第 03 批 · 宽屏流体字号、四卡极窄可读、双轨键盘联动与统一过渡节奏
+     * 宽屏流体字号、四卡极窄可读、双轨键盘联动与统一过渡节奏
      * ========================================================================= */
     :host {
       --ag-motion-chip: 120ms;
@@ -21265,7 +21265,7 @@
       will-change: opacity, transform;
     }
 
-    /* 预设胶囊拖拽抬起、独立顶层浮层克隆、原位虚线占位、落位与果冻回弹（严格对齐 2d.html 几何与顶层层叠） */
+    /* 预设胶囊拖拽抬起、独立顶层浮层克隆、原位虚线占位、落位与果冻回弹 */
     :host([data-preset-dragging="true"]),
     :host([data-preset-dragging="true"]) * {
       user-select: none !important;
@@ -21544,7 +21544,7 @@
       user-select: none !important;
     }
 
-    /* 06 预设操作中性圆角胶囊与危险悬停态，按住仅轻微变深不变形 */
+    /* 预设操作中性圆角胶囊与危险悬停态，按住仅轻微变深不变形 */
     .ctx-action-pill:active {
       transform: none !important;
       filter: brightness(0.92);
@@ -26399,7 +26399,7 @@
     </div>
     <div id="quota-cur-alert" class="quota-cur-alert" hidden></div>
 
-    <!-- 原样移植自 10.html 的扁平双池四行主配额看板 (含正式双色阶切换) -->
+    <!-- 扁平双池四行主配额看板 (含正式双色阶切换) -->
     <div id="quota-board-panel" class="quota-panel" aria-label="配额明细看板">
       <div class="quota-panel-header">
         <div id="quota-color-mode-segmented" class="ctx-segmented ctx-seg-pill quota-color-mode-segmented" role="group" aria-label="色彩呈现模式" data-i18n-aria="quota.board.colorModeAria">
@@ -43687,7 +43687,7 @@ try {
   }
 
   // =========================================================================
-  // P0：右侧内容区空白自愈、四态无闪切换与切换诊断日志引擎
+  // 右侧内容区空白自愈、四态无闪切换与切换诊断日志引擎
   // =========================================================================
   const AUX_MOUNT_MAX_RETRIES = 3;
   const AUX_MOUNT_RETRY_INTERVAL_MS = 200;
@@ -93414,7 +93414,7 @@ function initSessionCockpitGrid() {
       }
     });
 
-    // 预设条 2D 点对点直接互换拖拽：严格对齐 2d.html 与本轮硬参数
+    // 预设条 2D 点对点直接互换拖拽参数：
     // 5px / 140ms 激活 · 11px / 22% 内缩 · 140ms 冷却 · 250ms FLIP · 3.5deg 低通倾角 · 0.02 拉伸 · 末尾新建分组永不参与交换且不高亮
     const presetTrack = el('ctx-cockpit-presets-track') || toolbar.querySelector?.('.ctx-cockpit-presets');
     const presetShell = el('ctx-cockpit-presets-shell') || presetTrack?.parentElement || null;
@@ -94599,7 +94599,7 @@ function initSessionCockpitGrid() {
       // 脱离文档流跟手浮起
       const skylineEngine = grid.getAttribute?.('data-layout-engine') === 'skyline';
       if (skylineEngine) {
-        // P0：Skyline 下卡片本身就是 position:absolute，抓起时不要切成 fixed。
+        // Skyline 下卡片本身就是 position:absolute，抓起时不要切成 fixed。
         // 切 fixed 会让坐标系突变（含 transform/contain 祖先时更严重），直接导致卡片飞出视口。
         card.style.position = 'absolute';
         card.style.zIndex = '100';
@@ -94884,7 +94884,7 @@ function initSessionCockpitGrid() {
 
     const onPointerMoveDoc = (ev) => {
       if (!activeDrag || ev.pointerId !== activeDrag.pointerId) return;
-      // P0：面板已关闭/隐藏（网格脱离文档或零宽）或主键已松开时，立即中止手势，
+      // 面板已关闭/隐藏（网格脱离文档或零宽）或主键已松开时，立即中止手势，
       // 不允许在面板消失后继续更新尺寸角标与宽高
       const buttonsReleased = ev.pointerType !== 'touch' && ev.buttons === 0;
       if (!gridIsVisible() || buttonsReleased) {
@@ -97187,7 +97187,7 @@ svg[hidden] {
   box-shadow: none;
 }
 
-/* #127 统一布尔开关控件：轨道 40x22、滑块 18px、热区至少 40x24、零右侧暗边/缺口、宿主 Accent 与完整交互态 */
+/* 统一布尔开关控件：轨道 40x22、滑块 18px、热区至少 40x24、零右侧暗边/缺口、宿主 Accent 与完整交互态 */
 .ag-ns-switch-wrap {
   display: inline-flex;
   align-items: center;
@@ -100915,7 +100915,7 @@ svg[hidden] {
       if (labelEl.textContent !== txt) labelEl.textContent = txt;
       trigger.title = txt;
       if (wrap.classList?.contains?.('is-open')) {
-        // #123 展开期间仅在选项或搜索签名实际变化时重建，否则原地更新选中态
+        // 展开期间仅在选项或搜索签名实际变化时重建，否则原地更新选中态
         renderMenuItems(currentFilterKw, false);
       }
     }
@@ -101521,7 +101521,7 @@ svg[hidden] {
       themeOrb.setAttribute('aria-pressed', activeThemeNow === 'dark' ? 'true' : 'false');
     }
 
-    // #127 / #164 派生禁用态：顶栏隐藏禁用顶栏径向、底栏关闭禁用底栏径向、自动查询额度关闭禁用间隔分段
+    // 派生禁用态：顶栏隐藏禁用顶栏径向、底栏关闭禁用底栏径向、自动查询额度关闭禁用间隔分段
     var topbarHidden = settings.topbarMode === 'hidden' || settings.topbarUsageStyle === 'off';
     var composerOff = settings.showComposerBar === false;
     var autoQuotaOff = settings.autoQuotaRefreshEnabled === false;
@@ -103716,7 +103716,7 @@ svg[hidden] {
       });
     }
 
-    // 复用增强下拉与规则输入事件（确保 #123 同步作用于独立账号页规则区）
+    // 复用增强下拉与规则输入事件（同步作用于独立账号页规则区）
     var selects = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-select]') : [];
     for (var k = 0; k < selects.length; k++) {
       (function (sel) {
@@ -127643,7 +127643,7 @@ ${sharedTierBadgeCss}
 .sa-action-left svg { color: var(--sa-text-sec); flex-shrink: 0; }
 .sa-action.is-spinning svg { animation: sa-spin 760ms linear infinite; }
 
-/* 核心微动效 @keyframes（移植自 select_ui） */
+/* 核心微动效 @keyframes */
 @keyframes sa-spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
@@ -137779,7 +137779,7 @@ if (typeof module !== 'undefined' && module.exports) {
         const draftVals = (autoSwitchDraftDirty || accountsUiState.autoSwitchDraft?.dirty) ? accountsUiState.autoSwitchDraft?.values : null;
         const asCfg = draftVals || ov.autoSwitch || {};
         const selectedSet = new Set((Array.isArray(asCfg.candidates) ? asCfg.candidates : []).map(e => String(e || '').trim().toLowerCase()));
-        // 独立问题 2：纳入全量已登记账号（含当前账号）
+        // 纳入全量已登记账号（含当前账号）
         const allRegisteredAccounts = (ov.accounts || []).filter(a => a && a.email);
         const autoSwitchCandidates = allRegisteredAccounts.map(a => ({
           accountId: a.accountId || a.accountScopeKey || a.email,
@@ -147697,7 +147697,7 @@ function initCrossSessionInsightsControls() {
   }
 }
 // =========================================================================
-  // 模型额度看板核心引擎 (直接移植自 10.html · 10 阶动态色表 + ≤10% 红警 + 70px 总小时圆盘 + 三段式无残留动效)
+  // 模型额度看板核心引擎 (10 阶动态色表 + ≤10% 红警 + 70px 总小时圆盘 + 三段式无残留动效)
   // =========================================================================
   const QB_SVG_NS = 'http://www.w3.org/2000/svg';
   const QB_CELL_COUNT = 20;
@@ -148416,7 +148416,7 @@ function initCrossSessionInsightsControls() {
   }
 
   /**
-   * 构建 18px 左侧迷你圆环 SVG (直接移植自 10.html buildMiniRingSvg)
+   * 构建 18px 左侧迷你圆环 SVG
    */
   function buildMiniRingSvg() {
     const svg = qbCreateSvgEl('svg', {
@@ -148453,7 +148453,7 @@ function initCrossSessionInsightsControls() {
   }
 
   /**
-   * 构建 70px 右侧圆形重置倒计时表盘 (直接移植自 10.html buildCircularDial，带唯一 Shadow DOM SVG gradId)
+   * 构建 70px 右侧圆形重置倒计时表盘 (带唯一 Shadow DOM SVG gradId)
    */
   function buildCircularDial(uidPrefix, rowId, title) {
     const safeId = String(rowId || 'row').replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -149486,7 +149486,7 @@ function initCrossSessionInsightsControls() {
       scheduleRaf(tick);
     }
 
-    // 阶段 1：退潮归零 (直接移植自 10.html runStage1Drain)
+    // 阶段 1：退潮归零
     function runStage1Drain(runId) {
       return new Promise((resolve) => {
         ctrlState.phase = 'drain';
@@ -149573,7 +149573,7 @@ function initCrossSessionInsightsControls() {
       });
     }
 
-    // 慢回包等待：纯中性灰单格扫描 + --% 待定 + 圆盘加载环 (直接移植自 10.html runPendingNetworkScan)
+    // 慢回包等待：纯中性灰单格扫描 + --% 待定 + 圆盘加载环
     function startPendingNetworkScan(runId) {
       ctrlState.phase = 'scan';
       boardEl?.setAttribute?.('data-board-phase', 'scan');
@@ -149623,7 +149623,7 @@ function initCrossSessionInsightsControls() {
       };
     }
 
-    // 全空换气停顿 (直接移植自 10.html runEmptyBreathPause：60ms * speedScale = 200ms)
+    // 全空换气停顿 (60ms * speedScale = 200ms)
     function runEmptyBreathPause(runId) {
       return new Promise((resolve) => {
         ctrlState.phase = 'pause';
@@ -149638,7 +149638,7 @@ function initCrossSessionInsightsControls() {
       });
     }
 
-    // 阶段 2 & 3：逐格机械上电 + 3 合 1 rAF 锁步 + 4px 基准轨重建 + 70px 圆盘落稳 (直接移植自 10.html runStage2Refill)
+    // 阶段 2 & 3：逐格机械上电 + 3 合 1 rAF 锁步 + 4px 基准轨重建 + 70px 圆盘落稳
     function runStage2Refill(runId, targetItems, opts = {}) {
       return new Promise((resolve) => {
         ctrlState.phase = 'refill';
@@ -152064,7 +152064,7 @@ function initCrossSessionInsightsControls() {
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));
 'use strict';
 /**
- * 03 + 07 + 右侧辅助面板原生页签共存与快切控制器
+ * 右侧辅助面板原生页签共存与快切控制器
  *
  * 设计约束：
  * 1. 原生标签栏共存（Antigravity 2.35+ SidePanelV2 `Wvd` 与 Classic `q6c`）：
@@ -156675,7 +156675,7 @@ function initCrossSessionInsightsControls() {
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));
 'use strict';
 /**
- * 06 预设全项删除、中性圆角胶囊、无变形 2D Swap、8 向自由缩放防黑洞与四卡同行补齐模块
+ * 预设全项删除、中性圆角胶囊、无变形 2D Swap、8 向自由缩放防黑洞与四卡同行补齐模块
  *
  * 覆盖主工作树 src/renderer/dashboard-grid.js & template.html & styles.css 的剩余实证缺口：
  * 1. 预设操作三项（覆盖保存 / 重命名 / 删除预设 + 取消）统一中性圆角胶囊，去除 ctx-mini-link-btn 亮蓝字与下划线，
@@ -160260,7 +160260,7 @@ function initCrossSessionInsightsControls() {
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));
 'use strict';
 /**
- * 07 下一句预测内联几何对齐与六色调试开关模块
+ * 下一句预测内联几何对齐与六色调试开关模块
  *
  * 续写提示颜色与对齐约束：
  * 1. 旧 CSS 写了 `inset: 0 !important; padding: 0 !important;`，导致 JS 的 syncInlineGhostGeometry
@@ -160581,7 +160581,7 @@ function initCrossSessionInsightsControls() {
 /**
  * 下一句预测 · B 点阵粒子组字（按 Tab 接受建议时播放）
  *
- * 移植自素材「输入框建议ui/a_b.html」的方案 B · 弧线涌入：
+ * 弧线涌入点阵动效：
  * - 输入框底部升起一座由细密圆点组成的「点阵山峰」（主峰 + 左右副峰 + 波纹起伏），峰顶随当前组字位置左右漂移；
  * - 建议文字按词 / 中文语块逐个组字：每个词的粒子从峰顶起飞，沿三次贝塞尔弧线飞向该词真实字形的笔画采样点，
  *   落点吸附成点阵字形并微闪，随后与真实文字融合；真实文字由微模糊凝结为清晰（is-crystallized）；
@@ -161220,7 +161220,6 @@ function initCrossSessionInsightsControls() {
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));
 // =========================================================================
   // 菜单行主题开关：粒子形变日夜开关（深色 · 跟随系统 · 浅色 三档）
-  // 移植自设计素材：
   //   轨道 / 圆角方形滑块 / 纯 GPU 合成层流光边框，
   //   generateMoonPoints / generateSunPoints 圆角方块点阵、initParticles 配对与打散参数、renderParticles 打散曲线。
   // 调色板贴合宿主客户端：轨道 / 滑块 / 描边 / 点阵 / 光晕全部取自宿主的菜单行背景与
@@ -164308,7 +164307,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   });
 'use strict';
 /**
- * 03 悬浮圆球定位、模态层退场与防跳变拖动控制器
+ * 悬浮圆球定位、模态层退场与防跳变拖动控制器
  *
  * 悬浮球定位与拖动约束：
  * 1. 按下拖动时读取圆球当前实际显示坐标（displayPos / DOM rect），避免直接用未避让的 userAnchor 引起首帧跳变。
@@ -173292,9 +173291,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));
 'use strict';
 /**
- * 07 第三层：左栏上下文洞察全页（含回归 #3 完整视觉对齐与主内容区全页路由接管）+ 会话四视角 + Orchestrator 两位小机器人编排分工组件
+ * 左栏上下文洞察全页（含主内容区全页路由接管）+ 会话四视角 + Orchestrator 两位小机器人编排分工组件
  *
- * 规格对齐（07 §9 + 回归 #3）：
+ * 页面结构说明：
  * 1. 左栏上下文洞察入口：
  *    - 锚定宿主左栏 Customizations / 自定义扩展（[data-testid="plugins-button"]）与 Projects 之间；
  *    - 100% 对齐上方官方导航项（新建会话 / 自动化 / 自定义扩展）：补齐同尺寸 16x16 线条图标、常规字重、
@@ -195006,7 +195005,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   earlyDisposeHooks.push(disposeNativePopoverBridge);
 
   // =========================================================================
-  // 02 / 03 / 06 / 07 生产运行时模块装配层（统一生命周期、异常隔离与卸载清理）
+  // 生产运行时模块装配层（统一生命周期、异常隔离与卸载清理）
   // =========================================================================
   let auxQuickSwitchCtrl = null;
   let morphToolbarCtrl = null;
@@ -208612,7 +208611,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     }
 
     const otherPools = view.pools.filter(p => p.poolKey !== pool.poolKey);
-    // 07 规格：移除底栏其他额度池 +N 徽标，保持 5H/7D 简洁常驻与详情入口可达
+    // 移除底栏其他额度池 +N 徽标，保持 5H/7D 简洁常驻与详情入口可达
     if (typeof window !== 'undefined' && typeof window.AGMorphIndicatorToolbar?.stripComposerQuotaMoreBadge === 'function') {
       try { window.AGMorphIndicatorToolbar.stripComposerQuotaMoreBadge(el('composer-status-bar') || group); } catch { }
     }
@@ -212803,7 +212802,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: '55c51ebe1b3c4c21',
+    buildId: 'f6e96ec219f670b5',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
@@ -214521,7 +214520,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   } else if (!state.disposed && dockPosition === 'aux' && !dockFallbackReason && auxViewTab !== 'browser' && !auxCollapsed && !isAnyPanelOpen() && isPluginAuxContentExpectedVisible()) {
     try { showPanel('context', { immediate: true }); } catch { }
   }
-  // 第 12 项：官方 Plugins 一键关闭 / 一键启用统一门禁（集中管理全部常驻 UI 与后台轮询的卸载和恢复）
+  // 官方 Plugins 一键关闭 / 一键启用统一门禁（集中管理全部常驻 UI 与后台轮询的卸载和恢复）
   async function fetchOfficialPluginStateBridge() {
     try {
       if (typeof window !== 'undefined' && typeof window.contextMeterAPI?.getPluginState === 'function') {

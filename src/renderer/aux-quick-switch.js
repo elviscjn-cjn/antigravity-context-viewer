@@ -1,6 +1,6 @@
 'use strict';
 /**
- * 03 + 07 + 右侧辅助面板原生页签共存与快切控制器
+ * 右侧辅助面板原生页签共存与快切控制器
  *
  * 设计约束：
  * 1. 原生标签栏共存（Antigravity 2.35+ SidePanelV2 `Wvd` 与 Classic `q6c`）：

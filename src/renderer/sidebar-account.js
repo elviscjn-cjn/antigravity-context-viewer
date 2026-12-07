@@ -1704,7 +1704,7 @@ ${sharedTierBadgeCss}
 .sa-action-left svg { color: var(--sa-text-sec); flex-shrink: 0; }
 .sa-action.is-spinning svg { animation: sa-spin 760ms linear infinite; }
 
-/* 核心微动效 @keyframes（移植自 select_ui） */
+/* 核心微动效 @keyframes */
 @keyframes sa-spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }

@@ -1257,7 +1257,7 @@ export async function runStage1Verification(opts = {}) {
   let timeOriginInvariant = true;
 
   try {
-    // 先分别截取四态基线截图（第 1 轮完成每态稳定后出图）
+    // 先分别截取四态基线截图（首轮每态稳定后出图）
     for (let round = 1; round <= rounds; round++) {
       for (const mode of modes) {
         await switchAuxFourState(cdp, mode);

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * 07 下一句预测内联几何对齐与六色调试开关模块
+ * 下一句预测内联几何对齐与六色调试开关模块
  *
  * 续写提示颜色与对齐约束：
  * 1. 旧 CSS 写了 `inset: 0 !important; padding: 0 !important;`，导致 JS 的 syncInlineGhostGeometry

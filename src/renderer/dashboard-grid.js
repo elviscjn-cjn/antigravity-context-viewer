@@ -3234,7 +3234,7 @@ function initSessionCockpitGrid() {
       }
     });
 
-    // 预设条 2D 点对点直接互换拖拽：严格对齐 2d.html 与本轮硬参数
+    // 预设条 2D 点对点直接互换拖拽参数：
     // 5px / 140ms 激活 · 11px / 22% 内缩 · 140ms 冷却 · 250ms FLIP · 3.5deg 低通倾角 · 0.02 拉伸 · 末尾新建分组永不参与交换且不高亮
     const presetTrack = el('ctx-cockpit-presets-track') || toolbar.querySelector?.('.ctx-cockpit-presets');
     const presetShell = el('ctx-cockpit-presets-shell') || presetTrack?.parentElement || null;
@@ -4419,7 +4419,7 @@ function initSessionCockpitGrid() {
       // 脱离文档流跟手浮起
       const skylineEngine = grid.getAttribute?.('data-layout-engine') === 'skyline';
       if (skylineEngine) {
-        // P0：Skyline 下卡片本身就是 position:absolute，抓起时不要切成 fixed。
+        // Skyline 下卡片本身就是 position:absolute，抓起时不要切成 fixed。
         // 切 fixed 会让坐标系突变（含 transform/contain 祖先时更严重），直接导致卡片飞出视口。
         card.style.position = 'absolute';
         card.style.zIndex = '100';
@@ -4704,7 +4704,7 @@ function initSessionCockpitGrid() {
 
     const onPointerMoveDoc = (ev) => {
       if (!activeDrag || ev.pointerId !== activeDrag.pointerId) return;
-      // P0：面板已关闭/隐藏（网格脱离文档或零宽）或主键已松开时，立即中止手势，
+      // 面板已关闭/隐藏（网格脱离文档或零宽）或主键已松开时，立即中止手势，
       // 不允许在面板消失后继续更新尺寸角标与宽高
       const buttonsReleased = ev.pointerType !== 'touch' && ev.buttons === 0;
       if (!gridIsVisible() || buttonsReleased) {

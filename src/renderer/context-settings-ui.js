@@ -863,7 +863,7 @@ svg[hidden] {
   box-shadow: none;
 }
 
-/* #127 统一布尔开关控件：轨道 40x22、滑块 18px、热区至少 40x24、零右侧暗边/缺口、宿主 Accent 与完整交互态 */
+/* 统一布尔开关控件：轨道 40x22、滑块 18px、热区至少 40x24、零右侧暗边/缺口、宿主 Accent 与完整交互态 */
 .ag-ns-switch-wrap {
   display: inline-flex;
   align-items: center;
@@ -4591,7 +4591,7 @@ svg[hidden] {
       if (labelEl.textContent !== txt) labelEl.textContent = txt;
       trigger.title = txt;
       if (wrap.classList?.contains?.('is-open')) {
-        // #123 展开期间仅在选项或搜索签名实际变化时重建，否则原地更新选中态
+        // 展开期间仅在选项或搜索签名实际变化时重建，否则原地更新选中态
         renderMenuItems(currentFilterKw, false);
       }
     }
@@ -5197,7 +5197,7 @@ svg[hidden] {
       themeOrb.setAttribute('aria-pressed', activeThemeNow === 'dark' ? 'true' : 'false');
     }
 
-    // #127 / #164 派生禁用态：顶栏隐藏禁用顶栏径向、底栏关闭禁用底栏径向、自动查询额度关闭禁用间隔分段
+    // 派生禁用态：顶栏隐藏禁用顶栏径向、底栏关闭禁用底栏径向、自动查询额度关闭禁用间隔分段
     var topbarHidden = settings.topbarMode === 'hidden' || settings.topbarUsageStyle === 'off';
     var composerOff = settings.showComposerBar === false;
     var autoQuotaOff = settings.autoQuotaRefreshEnabled === false;
@@ -7392,7 +7392,7 @@ svg[hidden] {
       });
     }
 
-    // 复用增强下拉与规则输入事件（确保 #123 同步作用于独立账号页规则区）
+    // 复用增强下拉与规则输入事件（同步作用于独立账号页规则区）
     var selects = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-select]') : [];
     for (var k = 0; k < selects.length; k++) {
       (function (sel) {

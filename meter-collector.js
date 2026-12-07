@@ -5766,7 +5766,7 @@ function sanitizeSessionCockpitLayout(raw, includePresets = true) {
       const customHeightPx = Number.isFinite(rawPx) && rawPx >= 48
         ? Math.max(48, Math.min(1600, Math.round(rawPx)))
         : null;
-      // P1-1 / 回归 #6：宿主侧同样透传自由缩放宽度与 freeRect，避免回灌时丢失
+      // 宿主侧同样透传自由缩放宽度与 freeRect，避免回灌时丢失
       const rawRatio = Number(item.widthRatio);
       const widthRatio = Number.isFinite(rawRatio) && rawRatio > 0 && rawRatio <= 1 ? rawRatio : null;
       const freeRect = sanitizeFreeRect(item.freeRect);
@@ -7340,7 +7340,7 @@ function evaluateSharedAutoQuotaGate(req = {}, opts = {}) {
   });
 }
 
-// 01/02 服务边界：后台/切页/聚焦/回合结束/菜单打开/定时重置等自动来源不要触发远端 forceRefresh，均降级读宿主本地快照
+// 服务边界：后台/切页/聚焦/回合结束/菜单打开/定时重置等自动来源不要触发远端 forceRefresh，均降级读宿主本地快照
 const BLOCKED_REMOTE_FORCE_SOURCES = new Set([
   'auto_poll',
   'bg_poll',
@@ -11930,7 +11930,7 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
   const unionBySource = { desktop: {}, cli: {} };
   for (const [ledgerKey, c] of finalCallsEntries) {
     if (!c) continue;
-    // 无 cascadeId 且未匹配任何扫描会话、亦非 transcript 来源的孤立测试/手动条目不凭空改变日汇总（保持回归兼容）
+    // 无 cascadeId 且未匹配任何扫描会话、亦非 transcript 来源的孤立测试/手动条目不凭空改变日汇总（保持兼容）
     if (!c.cascadeId && !c.fromTranscriptScan && !matchedLedgerKeys.has(ledgerKey)) continue;
     const effDate = resolveLedgerCallDate(ledgerKey, c);
     if (!effDate || !/^\d{4}-\d{2}-\d{2}$/.test(effDate)) continue;
@@ -13257,7 +13257,7 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
     ...(visibleHistoryRaw.planStatus !== undefined ? { planStatus: stripVolatile(visibleHistoryRaw.planStatus) } : {}),
     ...(visibleHistoryRaw.rawPlanStatus !== undefined ? { rawPlanStatus: stripVolatile(visibleHistoryRaw.rawPlanStatus) } : {})
   };
-  // P1-2：账号标识参与 revision，账号一换必然换哈希，从根上消除串号复用 unchanged
+  // 账号标识参与 revision，账号切换后哈希随之变化，避免跨账号复用 unchanged
   out.accountKey = currentAccountKey ? String(currentAccountKey) : null;
   out.revision = crypto.createHash('sha256')
     .update(String(out.accountKey || '') + '|' + JSON.stringify(visibleHistory))

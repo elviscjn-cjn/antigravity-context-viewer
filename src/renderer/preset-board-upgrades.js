@@ -1,6 +1,6 @@
 'use strict';
 /**
- * 06 预设全项删除、中性圆角胶囊、无变形 2D Swap、8 向自由缩放防黑洞与四卡同行补齐模块
+ * 预设全项删除、中性圆角胶囊、无变形 2D Swap、8 向自由缩放防黑洞与四卡同行补齐模块
  *
  * 覆盖主工作树 src/renderer/dashboard-grid.js & template.html & styles.css 的剩余实证缺口：
  * 1. 预设操作三项（覆盖保存 / 重命名 / 删除预设 + 取消）统一中性圆角胶囊，去除 ctx-mini-link-btn 亮蓝字与下划线，
