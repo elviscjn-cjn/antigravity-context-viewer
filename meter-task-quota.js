@@ -1086,7 +1086,7 @@
   function sanitizeQuotaHistoryValue(value, key, depth) {
     if (value === null || value === undefined) return null;
     if (typeof value === 'string') {
-      // 已脱敏账号字段原样保留（accountMasked 自身就带 @ 域名），其余字符串一律过一遍邮箱脱敏
+      // 已脱敏账号字段原样保留（accountMasked 自身就带 @ 域名），其余字符串统一执行邮箱脱敏
       if (key === 'accountMasked' || key === 'accountScopeKey') return value;
       return redactQuotaHistoryString(value);
     }
@@ -1220,7 +1220,7 @@
   }
 
   /**
-   * 磁盘载荷 → { ok, sessions: [{ sessionId, entries }], dropped }；任何异常一律降级为空，不抛出
+   * 磁盘载荷 → { ok, sessions: [{ sessionId, entries }], dropped }；解析异常降级为空，不抛出
    */
   function parseTaskQuotaHistoryPayload(raw) {
     const empty = { ok: false, sessions: [], dropped: 0, reason: null };

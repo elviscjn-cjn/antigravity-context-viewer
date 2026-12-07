@@ -563,6 +563,8 @@ async function createCdpClient(wsUrl, options = {}) {
   const ws = await connectCdpWebSocket(wsUrl, options);
   let seq = 0;
   const pending = new Map();
+  const eventListeners = new Set();
+  const closeListeners = new Set();
 
   ws.addEventListener('message', event => {
     try {
@@ -576,6 +578,10 @@ async function createCdpClient(wsUrl, options = {}) {
         } else {
           item.resolve(msg.result);
         }
+      } else if (msg && !msg.id && msg.method && eventListeners.size > 0) {
+        for (const fn of Array.from(eventListeners)) {
+          try { fn(msg); } catch {}
+        }
       }
     } catch {}
   });
@@ -586,10 +592,25 @@ async function createCdpClient(wsUrl, options = {}) {
       item.reject(new Error('CDP connection closed'));
     }
     pending.clear();
+    for (const fn of Array.from(closeListeners)) {
+      try { fn(); } catch {}
+    }
+    eventListeners.clear();
+    closeListeners.clear();
   });
 
   return {
     ws,
+    onEvent(fn) {
+      if (typeof fn !== 'function') return () => {};
+      eventListeners.add(fn);
+      return () => { eventListeners.delete(fn); };
+    },
+    onClose(fn) {
+      if (typeof fn !== 'function') return () => {};
+      closeListeners.add(fn);
+      return () => { closeListeners.delete(fn); };
+    },
     call(method, params = {}, callTimeoutMs = 8000) {
       return new Promise((resolve, reject) => {
         const id = ++seq;

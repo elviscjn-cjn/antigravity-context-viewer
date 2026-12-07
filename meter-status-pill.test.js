@@ -479,8 +479,10 @@ test('状态胶囊支持无状态态、清除状态选项、自动监测开关�
   const mainSrc = readUtf8('src/renderer/main.js');
   assert.match(mainSrc, /ag_session_auto_status_v1/);
   assert.match(mainSrc, /function readExplicitSessionStatusForId\(/);
+  assert.match(mainSrc, /function evaluateSessionRunningTruth\(/);
+  assert.match(mainSrc, /function readHostLiveTrajectoryState\(/);
   assert.match(mainSrc, /function syncAutoSessionStatusForCurrentRoute\(/);
-  assert.match(mainSrc, /buildLiveDynamicBgHostSignal\(sid\)/, '自动状态监控必须调用真实的 buildLiveDynamicBgHostSignal');
+  assert.doesNotMatch(mainSrc, /syncAutoSessionStatusForCurrentRoute\([^)]*liveSig/, '悬浮球或动态背景派生信号不得再传入自动会话状态机造成闪烁');
   assert.doesNotMatch(mainSrc, /getLiveHostSignalForDynamicBg/, '不得残留不存在的函数名 getLiveHostSignalForDynamicBg');
   assert.match(mainSrc, /dynamicBgConfig\?\.dynamicBgKeepInSettings !== false/, '打开设置时应按 dynamicBgKeepInSettings 开关决定是否保持动态背景');
   assert.match(mainSrc, /function detectHostSessionPausedDom\(/);
@@ -1020,13 +1022,18 @@ test('Issue #212 回归：跨会话切换、回首页、分屏审批、后台结
     h.tick();
     assert.equal(h.getStoredStatus(SID_B), 'in_progress', 'DOM 确实切换到会话 B 后应正常识别其运行态');
 
-    // 5. 场景 4（根因 #3）：前台 B 停在审批按钮（Approve），用户把 B 保持在 paused；后台运行中的 A 结束并触发 bgDoneSig
+    // 5. 非运行态自动清理：完成或停止时清除非手动状态，不再滞留 paused 或 in_review；后台结束的 A 自动清除且不影响前台 B
     paneB.remove();
     paneB = h.buildConversationPane({ sid: SID_B, focused: true, running: false, paused: true });
     h.appShell.appendChild(paneB);
     api.syncSessionStatusPillForTest();
-    assert.equal(h.getStoredStatus(SID_B), 'paused', '前台 B 自身处于审批按钮态时应自动识别为 paused');
+    assert.equal(h.getStoredStatus(SID_B), null, '会话 B 不再处于思考或回答中时，自动状态须自动清除而非滞留 paused');
     assert.equal(api.getSessionStatusPillStateForTest().state?.sessionId, SID_B);
+    assert.equal(api.getSessionStatusPillStateForTest().state?.status, 'none');
+
+    // 手动为 B 选择待确认 -> 后台结束的 A 自动清除状态时，不得影响 B 的手动状态与胶囊绑定
+    api.setSessionStatusForTest('in_review', SID_B, { source: 'manual' });
+    assert.equal(h.getStoredStatus(SID_B), 'in_review');
 
     const bgRes = api.syncAutoSessionStatusForTest(SID_A, {
       route: SID_A,
@@ -1035,11 +1042,33 @@ test('Issue #212 回归：跨会话切换、回首页、分屏审批、后台结
       isBackground: true,
       foregroundRoute: SID_B
     });
-    assert.equal(bgRes.stored, 'in_review', '后台结束的会话 A 须正确转为 in_review，不得被前台审批按钮误标成 paused');
+    assert.equal(bgRes.stored, null, '后台结束的会话 A 不再进行中，自动状态须自动清除，不再挂着待确认');
     assert.equal(api.getSessionStatusPillStateForTest().state?.sessionId, SID_B, '后台会话更新不得劫持前台状态胶囊绑定的会话 ID');
-    assert.equal(api.getSessionStatusPillStateForTest().state?.status, 'paused', '后台会话更新不得篡改前台状态胶囊显示的状态');
+    assert.equal(api.getSessionStatusPillStateForTest().state?.status, 'in_review', '后台会话更新不得篡改前台已手动选定的状态');
 
-    // 6. 场景 5（根因 #3 分屏隔离）：双窗格 /c/A+B?focused=B，左窗格 A 含 Approve，右窗格 B 聚焦无 Approve 且为 in_progress（未手动锁定）
+    // 6. 单会话唯一状态与自动状态全量巡检：大小写不同 UUID 写入自动合并唯一；非运行态自动残留被巡检清除，手动状态不受影响
+    const SID_A_UPPER = SID_A.toUpperCase();
+    api.setSessionStatusForTest('in_progress', SID_A, { source: 'auto' });
+    api.setSessionStatusForTest('completed', SID_A_UPPER, { source: 'manual' });
+    const mapAfterSwitch = api.getSessionStatusPillStateForTest().storedMap;
+    const keysForA = Object.keys(mapAfterSwitch).filter((k) => k.toLowerCase() === SID_A.toLowerCase());
+    assert.equal(keysForA.length, 1, '同一会话切换状态后必须取消先前状态，存储中仅保留 1 个键');
+    assert.equal(mapAfterSwitch[keysForA[0]].status, 'completed');
+    assert.equal(mapAfterSwitch[keysForA[0]].source, 'manual');
+
+    // 模拟历史残留：一个已切走的会话 C 残留自动 in_review，一个历史自动 in_progress，加上手动 completed 的 A 与手动 in_review 的 B
+    const SID_C = '33333333-3333-4333-8333-333333333333';
+    const SID_D = '44444444-4444-4444-8444-444444444444';
+    api.setSessionStatusForTest('in_review', SID_C, { source: 'auto' });
+    api.setSessionStatusForTest('in_progress', SID_D, { source: 'auto' });
+    const recRes = api.reconcileAutoSessionStatusesForTest({ force: true });
+    assert.equal(recRes.changed, true);
+    assert.equal(h.getStoredStatus(SID_C), null, '非运行态自动残留的 in_review 须被巡检自动移除');
+    assert.equal(h.getStoredStatus(SID_D), null, '非运行态且已离开会话的自动 in_progress 须被巡检自动移除');
+    assert.equal(h.getStoredStatus(SID_A), 'completed', '用户手动选定的 completed 状态须保留');
+    assert.equal(h.getStoredStatus(SID_B), 'in_review', '用户手动选定的 in_review 状态须保留');
+
+    // 7. 分屏隔离与快照防复活：同屏分屏切走再切回，过期 streaming 快照不得把手动已完成会话 B 改回 in_progress
     paneB.remove();
     const splitLeftA = h.buildConversationPane({ sid: SID_A, focused: false, running: false, paused: true, left: 240 });
     const splitRightB = h.buildConversationPane({ sid: SID_B, focused: true, running: false, paused: false, left: 820 });
@@ -1049,48 +1078,141 @@ test('Issue #212 回归：跨会话切换、回首页、分屏审批、后台结
     h.loc.search = `?focused=${SID_B}`;
     h.advanceTime(500);
     h.tick();
-    // 保持 B 自动监测未锁定且当前状态为 in_progress，验证不会被非聚焦左窗格 A 的 Approve 按钮标为 paused
-    api.setSessionStatusForTest('in_progress', SID_B);
-    api.syncSessionStatusPillForTest();
-    assert.equal(h.getStoredStatus(SID_B), 'in_progress', '分屏下非聚焦窗格 A 的 Approve 按钮不得污染聚焦窗格 B 的状态');
-
-    // 反向验证：将焦点切到左窗格 A（含 Approve），A 原本处于 in_progress 时应正常被识别为 paused
-    splitRightB.removeAttribute('data-focused');
-    splitLeftA.setAttribute('data-focused', 'true');
-    h.loc.search = `?focused=${SID_A}`;
-    h.advanceTime(500);
-    h.tick();
-    api.setSessionStatusForTest('in_progress', SID_A);
-    api.syncSessionStatusPillForTest();
-    assert.equal(h.getStoredStatus(SID_A), 'paused', '聚焦到含 Approve 按钮的窗格 A 后应正常识别其 paused 状态');
-    assert.equal(h.getStoredStatus(SID_B), 'in_progress', '切焦点到 A 时窗格 B 状态不得受影响');
-
-    // 7. 场景 6（根因 #4 快照隔离）：同屏分屏切走再切回，过期 streaming/waiting 快照阶段不得复活误写自动状态
-    splitLeftA.removeAttribute('data-focused');
-    splitRightB.setAttribute('data-focused', 'true');
-    h.loc.search = `?focused=${SID_B}`;
-    h.advanceTime(500);
-    h.tick();
     api.setComposerStateForTest({
       allTurns: [1],
       sessionCalls: [{ callId: 'c1', inputTokens: 100, outputTokens: 50 }],
       lastSpeedEval: { phase: 'streaming', tps: 188, streamingTps: 188 }
     });
-    // 聚焦从 B 切到 A（触发 saveSessionSnapshotToCache(B)）
     splitRightB.removeAttribute('data-focused');
     splitLeftA.setAttribute('data-focused', 'true');
     h.loc.search = `?focused=${SID_A}`;
     h.advanceTime(500);
     h.tick();
-    // 模拟 B 在离开期间已结束并被标记为 completed
-    api.setSessionStatusForTest('completed', SID_B);
-    // 同屏切回 B（触发恢复 cachedSnap，其 lastSpeedEval 原为 streaming）
+    api.setSessionStatusForTest('completed', SID_B, { source: 'manual' });
     splitLeftA.removeAttribute('data-focused');
     splitRightB.setAttribute('data-focused', 'true');
     h.loc.search = `?focused=${SID_B}`;
     h.advanceTime(500);
     h.tick();
-    assert.equal(h.getStoredStatus(SID_B), 'completed', '同屏切回恢复缓存快照时，过期的 streaming 阶段不得把已完成会话 B 误改回 in_progress');
+    assert.equal(h.getStoredStatus(SID_B), 'completed', '同屏切回恢复缓存快照时，过期的 streaming 阶段不得把手动已完成会话 B 改回 in_progress');
+  } finally {
+    api.dispose();
+  }
+});
+
+test('防乒乓闪变与升级兼容回归：已完成短回复带假阳性速度信号不跳变、升级保留历史手动状态、关闭自动监测不误删', () => {
+  const SID_OK = 'e9410511-1111-4111-8111-111111111111';
+  const SID_BG = 'e9410522-2222-4222-8222-222222222222';
+  const SID_LEGACY_REVIEW = 'e9410533-3333-4333-8333-333333333333';
+  const SID_LEGACY_INPROG = 'e9410544-4444-4444-8444-444444444444';
+  const h = createIssue212RendererSandbox(`/c/${SID_OK}`);
+  const paneOk = h.buildConversationPane({ sid: SID_OK, focused: true, running: false });
+  h.appShell.appendChild(paneOk);
+
+  // 挂载模拟宿主深层 React Fiber + Redux trajectorySummaries store
+  let mockStoreState = {
+    trajectorySummaries: {
+      summaries: {
+        [SID_OK]: { summary: 'Replying With Ok', status: 1 },
+        [SID_BG]: { summary: 'Background Task', status: 1 },
+        [SID_LEGACY_REVIEW]: { summary: 'Legacy Manual Review', status: 1 },
+        [SID_LEGACY_INPROG]: { summary: 'Legacy Stale InProgress', status: 1 }
+      },
+      indexes: { active: {} }
+    }
+  };
+  const mockStore = { getState: () => mockStoreState };
+  // 模拟真实 Antigravity 超过 120 层的深 Fiber 链，验证 512 层查找稳定命中
+  let deepFiber = { memoizedProps: { value: { store: mockStore } }, return: null };
+  for (let i = 0; i < 140; i++) {
+    deepFiber = { memoizedProps: {}, return: deepFiber };
+  }
+  paneOk.__reactFiber$mock = deepFiber;
+
+  // 模拟老版本升级前磁盘/localStorage 中无 source 字段的历史状态
+  h.localStorage.setItem('ag_session_status_map_v1', JSON.stringify({
+    [SID_LEGACY_REVIEW]: { status: 'in_review', updatedAt: 1000 },
+    [SID_LEGACY_INPROG]: { status: 'in_progress', updatedAt: 1000 }
+  }));
+
+  const api = h.boot();
+  try {
+    // 0. 升级巡检验证：保留老版本无 source 的 in_review，仅清理无 source 的非运行态 in_progress
+    api.reconcileAutoSessionStatusesForTest({ force: true });
+    assert.equal(h.getStoredStatus(SID_LEGACY_REVIEW), 'in_review', '老版本无 source 的待确认状态升级后应保留');
+    assert.equal(h.getStoredStatus(SID_LEGACY_INPROG), null, '老版本无 source 的非运行态进行中残留应自动清理');
+
+    // 1. 已完成会话注入假阳性 streaming 速度评估，连续跑 12 拍（每拍 +500ms）验证不会出现「进行中 <-> 状态」闪烁
+    api.setComposerStateForTest({
+      allTurns: [1],
+      sessionCalls: [{ callId: 'ok-1', inputTokens: 80, outputTokens: 2, status: 'streaming' }],
+      lastSpeedEval: { phase: 'streaming', tps: 45, streamingTps: 45 }
+    });
+    const observed = [];
+    for (let i = 0; i < 12; i++) {
+      h.advanceTime(500);
+      h.tick();
+      observed.push({
+        stored: h.getStoredStatus(SID_OK),
+        pill: api.getSessionStatusPillStateForTest().state?.status || null
+      });
+    }
+    assert.equal(observed.every((o) => o.stored === null && o.pill === 'none'), true, `已完成会话不得因假阳性速度信号闪烁进行中: ${JSON.stringify(observed)}`);
+
+    // 2. 宿主 Redux 报告 SID_OK 与后台 SID_BG 开始运行（status=2）-> 稳定标为 in_progress(auto)，连续多拍无闪烁
+    mockStoreState = {
+      trajectorySummaries: {
+        summaries: {
+          [SID_OK]: { summary: 'Replying With Ok', status: 2 },
+          [SID_BG]: { summary: 'Background Task', status: 2 }
+        },
+        indexes: { active: { [SID_OK]: true, [SID_BG]: true } }
+      }
+    };
+    for (let i = 0; i < 6; i++) {
+      h.advanceTime(500);
+      h.tick();
+      assert.equal(h.getStoredStatus(SID_OK), 'in_progress');
+      assert.equal(api.getSessionStatusPillStateForTest().state?.status, 'in_progress');
+    }
+    assert.equal(h.getStoredStatus(SID_BG), 'in_progress', '后台运行中会话应自动同步为进行中');
+
+    // 3. 两个会话任务全部结束（status=1, active={}）-> 自动移除，不残留进行中也不挂待确认
+    mockStoreState = {
+      trajectorySummaries: {
+        summaries: {
+          [SID_OK]: { summary: 'Replying With Ok', status: 1 },
+          [SID_BG]: { summary: 'Background Task', status: 1 }
+        },
+        indexes: { active: {} }
+      }
+    };
+    for (let i = 0; i < 6; i++) {
+      h.advanceTime(500);
+      h.tick();
+    }
+    assert.equal(h.getStoredStatus(SID_OK), null, '前景任务结束后应自动清除进行中状态');
+    assert.equal(h.getStoredStatus(SID_BG), null, '后台任务结束后应自动清除进行中状态');
+    assert.equal(api.getSessionStatusPillStateForTest().state?.status, 'none');
+
+    // 4. 用户手动选择待确认 -> 即使会话处于 IDLE 多拍巡检也稳定保留，手动切换至已完成时立即替换取消先前状态
+    api.setSessionStatusForTest('in_review', SID_OK, { source: 'manual' });
+    for (let i = 0; i < 6; i++) {
+      h.advanceTime(500);
+      h.tick();
+      assert.equal(h.getStoredStatus(SID_OK), 'in_review');
+    }
+    api.setSessionStatusForTest('completed', SID_OK.toUpperCase(), { source: 'manual' });
+    assert.equal(h.getStoredStatus(SID_OK), 'completed');
+    const keysForOk = Object.keys(api.getSessionStatusPillStateForTest().storedMap).filter((k) => k.toLowerCase() === SID_OK);
+    assert.equal(keysForOk.length, 1, '手动切换状态后单会话仅保留唯一状态键');
+
+    // 5. 关闭自动监测后，reconcileAutoSessionStatuses 不应擅自删除已有状态
+    api.setSessionStatusForTest('in_progress', SID_BG, { source: 'auto' });
+    api.setAutoSessionStatusEnabledForTest(false);
+    const disabledRec = api.reconcileAutoSessionStatusesForTest({ force: true });
+    assert.equal(disabledRec.changed, false, '关闭自动监测时巡检不应擅自修改状态表');
+    assert.equal(h.getStoredStatus(SID_BG), 'in_progress');
   } finally {
     api.dispose();
   }

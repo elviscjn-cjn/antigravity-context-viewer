@@ -151,7 +151,7 @@ const sessionTaskQuotaHistory = new Map();
 
 // 逐轮任务额度历史快照落盘（重启后历史轮次仍显示 5H / 7D）
 // 与价格缓存同策略：路径走同一 stateDir，写入复用 meter-storage 的「临时文件 + 原子重命名」、
-// 防抖合并高频刷盘、按会话 / 总条数滚动保留；只存脱敏账号标识，异常一律非致命降级。
+// 防抖合并高频刷盘、按会话 / 总条数滚动保留；只存脱敏账号标识，异常做非致命降级。
 const TASK_QUOTA_HISTORY_SAVE_DEBOUNCE_MS = 1200;
 let taskQuotaHistoryLoadState = 'idle';
 let taskQuotaHistorySaveTimer = null;
@@ -164,7 +164,7 @@ const taskQuotaHistoryWarned = new Set();
 /**
  * 后端检测到新一轮开始（扫描发现 RUNNING）往往比真实提交晚十几秒，而客户端刚重启时任务追踪器里还没有该账号的快照，
  * 结果整轮被记为 missing_start，持久化后重启只剩「缺样本」。这里在 beginTask 之前，用同账号最近一次已完成的额度拉取
- * （渲染层提交前采样也走这条链路）作为基线：只接受开始前 120s 内、且早于本轮开始时刻的结果，更旧的一律不用，宁缺毋滥。
+ * （渲染层提交前采样也走这条链路）作为基线：只接受开始前 120s 内、且早于本轮开始时刻的结果，更旧的忽略不使用。
  */
 const TASK_QUOTA_BASELINE_MAX_AGE_MS = 120 * 1000;
 const TASK_QUOTA_END_SYNC_MAX_MS = 90 * 1000;
@@ -2221,7 +2221,7 @@ async function collect(origin, id, options = {}) {
         ? getSharedQuotaGroupKey(rawTaskQuotaModelId)
         : null;
       let taskQuotaObservation = null;
-      // 首次扫描会话前先把磁盘上的历史轮次快照载入内存（文件缺失 / 损坏一律非致命降级）
+      // 首次扫描会话前先把磁盘上的历史轮次快照载入内存（文件缺失或损坏按非致命降级）
       try { ensureTaskQuotaHistoryLoaded({ stateDir: options && options.stateDir }); } catch { }
       if (sharedTaskQuotaTracker && typeof sharedTaskQuotaTracker.getTaskObservation === 'function') {
         try {
@@ -5218,20 +5218,43 @@ function getSessionStatusStorePath(overridePathOrDir) {
   return path.join(path.dirname(customPlanPath), 'session_status_v1.json');
 }
 
+function normalizeSessionStatusKey(rawId) {
+  const sid = String(rawId || '').trim();
+  if (!sid || sid.length > 160) return '';
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sid)) {
+    return sid.toLowerCase();
+  }
+  return sid;
+}
+
 function sanitizeSessionStatusMap(rawMap) {
   if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap)) return {};
-  const entries = [];
+  const deduped = new Map();
   for (const [rawId, rawVal] of Object.entries(rawMap)) {
-    const sid = String(rawId || '').trim();
-    if (!sid || sid.length > 160) continue;
+    const sid = normalizeSessionStatusKey(rawId);
+    if (!sid) continue;
     const rawStatus = typeof rawVal === 'string'
       ? rawVal.trim()
       : (rawVal && typeof rawVal === 'object' ? String(rawVal.status || '').trim() : '');
     if (!SESSION_STATUS_VALID_VALUES.has(rawStatus)) continue;
     const rawTs = (rawVal && typeof rawVal === 'object') ? Number(rawVal.updatedAt) : NaN;
     const updatedAt = Number.isFinite(rawTs) && rawTs > 0 ? Math.round(rawTs) : 0;
-    entries.push([sid, { status: rawStatus, updatedAt }]);
+    const rawSource = (rawVal && typeof rawVal === 'object' && typeof rawVal.source === 'string')
+      ? rawVal.source.trim().toLowerCase()
+      : '';
+    const source = (rawSource === 'auto' || rawSource === 'manual') ? rawSource : '';
+    const record = source ? { status: rawStatus, updatedAt, source } : { status: rawStatus, updatedAt };
+    const prev = deduped.get(sid);
+    const prevTs = prev ? Number(prev.updatedAt || 0) : -1;
+    if (
+      !prev
+      || updatedAt > prevTs
+      || (updatedAt === prevTs && source === 'manual' && prev.source !== 'manual')
+    ) {
+      deduped.set(sid, record);
+    }
   }
+  const entries = Array.from(deduped.entries());
   if (entries.length > SESSION_STATUS_MAX_ENTRIES) {
     entries.sort((a, b) => Number(a[1].updatedAt || 0) - Number(b[1].updatedAt || 0));
     return Object.fromEntries(entries.slice(entries.length - SESSION_STATUS_MAX_ENTRIES));
@@ -7282,7 +7305,7 @@ function evaluateSharedAutoQuotaGate(req = {}, opts = {}) {
   });
 }
 
-// 01/02 服务边界：后台/切页/聚焦/回合结束/菜单打开/定时重置等自动来源不要触发远端 forceRefresh，一律降级读宿主本地快照
+// 01/02 服务边界：后台/切页/聚焦/回合结束/菜单打开/定时重置等自动来源不要触发远端 forceRefresh，均降级读宿主本地快照
 const BLOCKED_REMOTE_FORCE_SOURCES = new Set([
   'auto_poll',
   'bg_poll',
@@ -7665,7 +7688,7 @@ async function fetchQuotaSnapshotFromHost(options = {}) {
 
   // 在途去重：
   // 1) 仅与当前最新有效在途请求合并，不复用已被新请求超越的旧在途请求；
-  // 2) 非强刷与强刷均必须核对账号作用域：显式指定预期账号时，在途请求账号未知或不匹配一律不得共享；
+  // 2) 非强刷与强刷均必须核对账号作用域：显式指定预期账号时，在途请求账号未知或不匹配不得共享；
   // 3) 强刷仅与同 origin、同账号作用域的在途强刷合并，不复用旧的非强刷后台请求。
   const latestIssuedBefore = quotaFetchSeqByOrigin.get(originScope) || 0;
   const activeEntry = activeQuotaFetchByOrigin.get(originScope) || null;
@@ -7883,7 +7906,7 @@ async function fetchQuotaSnapshotFromHost(options = {}) {
     const scopeUserEntry = cachedUserStatusByOrigin.get(originScope) || null;
     const prevAccountScopeKey = scopeUserEntry?.accountScopeKey || scopeQuotaState?.accountScopeKey || null;
 
-    // 1. 竞态防倒灌：一旦已有更新序号的提交或更新的有效请求发出，迟到响应一律立即丢弃，不删改任何缓存或回写序号
+    // 1. 竞态防倒灌：一旦已有更新序号的提交或更新的有效请求发出，迟到响应直接丢弃，不删改任何缓存或回写序号
     const isStaleSeq = Boolean(
       !hasStaticFixture &&
       !options.agDir &&

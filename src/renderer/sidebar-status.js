@@ -55,6 +55,13 @@
   const DEFAULT_STATUS_ORDER = Object.freeze([
     'draft', 'todo', 'in_progress', 'in_review', 'completed', 'shipped', 'canceled', 'paused', 'blocked'
   ]);
+  const UUID_KEY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  function normalizeSessionIdKey(rawId) {
+    const sid = String(rawId || '').trim();
+    if (!sid || sid.length > 160) return '';
+    return UUID_KEY_RE.test(sid) ? sid.toLowerCase() : sid;
+  }
 
   function getSidebarStatusCopy(lang) {
     const norm = String(lang || 'zh-CN');
@@ -118,11 +125,27 @@
       const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
       if (!store || !mapObj || typeof mapObj !== 'object') return;
       const validSet = new Set(getStatusOrder());
-      const entries = Object.entries(mapObj).filter(([k, v]) => {
-        if (!k || !v) return false;
-        const st = typeof v === 'string' ? v : v.status;
-        return typeof st === 'string' && validSet.has(st);
-      });
+      const deduped = new Map();
+      for (const [k, v] of Object.entries(mapObj)) {
+        const normKey = normalizeSessionIdKey(k);
+        if (!normKey || !v) continue;
+        const st = typeof v === 'string' ? v.trim() : String(v.status || '').trim();
+        if (!st || !validSet.has(st)) continue;
+        const updatedAt = (typeof v === 'object' && Number.isFinite(Number(v.updatedAt))) ? Math.round(Number(v.updatedAt)) : 0;
+        const rawSrc = (typeof v === 'object' && typeof v.source === 'string') ? v.source.trim().toLowerCase() : '';
+        const source = (rawSrc === 'auto' || rawSrc === 'manual') ? rawSrc : '';
+        const rec = source ? { status: st, updatedAt, source } : { status: st, updatedAt };
+        const prev = deduped.get(normKey);
+        const prevTs = prev ? Number(prev.updatedAt || 0) : -1;
+        if (
+          !prev
+          || updatedAt > prevTs
+          || (updatedAt === prevTs && source === 'manual' && prev.source !== 'manual')
+        ) {
+          deduped.set(normKey, rec);
+        }
+      }
+      const entries = Array.from(deduped.entries());
       if (entries.length > 1000) {
         entries.sort((a, b) => Number(a[1]?.updatedAt || 0) - Number(b[1]?.updatedAt || 0));
       }
@@ -131,15 +154,37 @@
   }
 
   /**
-   * 仅返回用户显式设置过的状态；未设置过的会话返回 null（不在侧栏显示图标）。
+   * 仅返回该会话当前唯一显式状态；未设置过的会话返回 null（不在侧栏显示图标）。
    */
-  function getExplicitStatusFromMap(statusMap, sessionId) {
-    const sid = String(sessionId || '').trim();
-    if (!sid || !statusMap || typeof statusMap !== 'object') return null;
-    const rec = statusMap[sid];
+  function getExplicitStatusEntryFromMap(statusMap, sessionId) {
+    const rawSid = String(sessionId || '').trim();
+    const normSid = normalizeSessionIdKey(rawSid);
+    if (!normSid || !statusMap || typeof statusMap !== 'object') return null;
+    let rec = Object.prototype.hasOwnProperty.call(statusMap, normSid)
+      ? statusMap[normSid]
+      : (Object.prototype.hasOwnProperty.call(statusMap, rawSid) ? statusMap[rawSid] : null);
+    if (!rec) {
+      let bestTs = -1;
+      for (const [k, v] of Object.entries(statusMap)) {
+        if (normalizeSessionIdKey(k) !== normSid || !v) continue;
+        const ts = (typeof v === 'object' && Number.isFinite(Number(v.updatedAt))) ? Number(v.updatedAt) : 0;
+        if (!rec || ts >= bestTs) {
+          rec = v;
+          bestTs = ts;
+        }
+      }
+    }
     if (!rec) return null;
     const raw = typeof rec === 'string' ? rec : rec.status;
-    return getStatusOrder().includes(raw) ? raw : null;
+    if (!getStatusOrder().includes(raw)) return null;
+    const updatedAt = (typeof rec === 'object' && Number.isFinite(Number(rec.updatedAt))) ? Number(rec.updatedAt) : 0;
+    const source = (typeof rec === 'object' && (rec.source === 'auto' || rec.source === 'manual')) ? rec.source : '';
+    return { status: raw, updatedAt, source };
+  }
+
+  function getExplicitStatusFromMap(statusMap, sessionId) {
+    const entry = getExplicitStatusEntryFromMap(statusMap, sessionId);
+    return entry ? entry.status : null;
   }
 
   /**
@@ -206,90 +251,182 @@
   }
 
   /**
-   * 从 Antigravity 2.38.0 侧栏容器的 React Fiber 中只读提取全量未归档会话 ID 集合及项目分组映射。
-   * 归档或删除的会话会立即从宿主侧栏分组中移除，因此可剔除已归档会话的幽灵计数。
-   * 在非宿主 DOM（如单测）中无 React Fiber 时返回 null，保持完全兼容。
+   * 从 Antigravity 2.38.0 侧栏容器的 React Fiber 中只读提取全量未归档会话、标题、项目分组、Redux store 与路由器实例。
+   * 归档或删除的会话会从宿主侧栏分组中移除，避免残留无效计数；独立筛选结果面板依赖此只读快照直达会话，不触碰宿主虚拟列表。
+   * 在非宿主 DOM（如单测）中无 React Fiber 时返回 null，保持兼容。
    */
   function extractHostSidebarContext(doc) {
     try {
       const sb = doc?.querySelector?.('[data-testid="conversation-list-sidebar"]');
       if (!sb) return null;
-      const fiberKey = Object.keys(sb).find((k) => k.startsWith('__reactFiber'));
+      const fiberKey = Object.keys(sb).find((k) => k.startsWith('__reactFiber') || k.startsWith('__reactInternalInstance'));
       if (!fiberKey || !sb[fiberKey]) return null;
 
       let groups = null;
       let flatItems = null;
+      let reduxStore = null;
+      let router = null;
+      const inspectProvider = (node) => {
+        if (!node || typeof node !== 'object') return;
+        const ctxVal = node.memoizedProps?.value;
+        if (!reduxStore) {
+          const storeCand = ctxVal?.store || (typeof ctxVal?.getState === 'function' ? ctxVal : null) || node.memoizedProps?.store || null;
+          if (storeCand && typeof storeCand.getState === 'function') {
+            try {
+              const stObj = storeCand.getState();
+              if (stObj && stObj.trajectorySummaries && typeof stObj.trajectorySummaries === 'object') {
+                reduxStore = storeCand;
+              }
+            } catch { }
+          }
+        }
+        if (!router && ctxVal && typeof ctxVal.navigate === 'function' && typeof ctxVal.buildLocation === 'function') {
+          router = ctxVal;
+        }
+      };
+
       let f = sb[fiberKey];
-      for (let d = 0; d < 24 && f; d += 1, f = f.return) {
+      for (let d = 0; d < 512 && f; d += 1, f = f.return) {
         const p = f.memoizedProps;
         if (!flatItems && p && Array.isArray(p.items) && p.items.length > 0 && p.items[0] && typeof p.items[0] === 'object' && 'type' in p.items[0]) {
           flatItems = p.items;
         }
-        let st = f.memoizedState;
-        for (let h = 0; h < 30 && st; h += 1, st = st.next) {
-          const v = st.memoizedState;
-          if (!groups && Array.isArray(v) && v.length > 0 && v[0] && typeof v[0] === 'object' && Array.isArray(v[0].conversationIds)) {
-            groups = v;
-            break;
+        if (d < 48 && !groups) {
+          let st = f.memoizedState;
+          for (let h = 0; h < 30 && st; h += 1, st = st.next) {
+            const v = st.memoizedState;
+            if (Array.isArray(v) && v.length > 0 && v[0] && typeof v[0] === 'object' && Array.isArray(v[0].conversationIds)) {
+              groups = v;
+              break;
+            }
           }
         }
-        if (groups && flatItems) break;
+        inspectProvider(f);
+        if (groups && flatItems && reduxStore && router) break;
       }
 
-      if (!groups && !flatItems) return null;
-      const unarchivedSet = new Set();
+      if (!reduxStore || !router) {
+        const rootEl = doc.getElementById?.('root') || doc.body;
+        if (rootEl) {
+          const containerKey = Object.keys(rootEl).find((k) => k.startsWith('__reactContainer'));
+          const rootFiber = containerKey ? rootEl[containerKey] : null;
+          if (rootFiber) {
+            const queue = [rootFiber];
+            let visited = 0;
+            while (queue.length > 0 && visited < 160 && (!reduxStore || !router)) {
+              const node = queue.shift();
+              visited += 1;
+              inspectProvider(node);
+              if (node.child) queue.push(node.child);
+              if (node.sibling) queue.push(node.sibling);
+            }
+          }
+        }
+      }
+
+      if (!groups && !flatItems && !reduxStore) return null;
+
+      const unarchivedMap = new Map();
       const projectGroups = [];
+      const groupLabelById = new Map();
+      const titleById = new Map();
+      const archivedByStore = new Set();
+      const summaryUnarchivedIds = [];
+
+      if (reduxStore) {
+        try {
+          const summaries = reduxStore.getState()?.trajectorySummaries?.summaries;
+          if (summaries && typeof summaries === 'object') {
+            for (const [rawId, info] of Object.entries(summaries)) {
+              const normId = normalizeSessionIdKey(rawId);
+              if (!normId || !info) continue;
+              if (info.annotations?.archived === true) {
+                archivedByStore.add(normId);
+              } else {
+                summaryUnarchivedIds.push(String(rawId).trim());
+              }
+              const annTitle = String(info.annotations?.title || '').trim();
+              const sumTitle = String(info.summary || '').trim();
+              const bestTitle = annTitle || sumTitle;
+              if (bestTitle) titleById.set(normId, bestTitle);
+            }
+          }
+        } catch { }
+      }
+
+      const addUnarchivedId = (rawId, groupLabel = '') => {
+        const clean = String(rawId || '').trim();
+        const norm = normalizeSessionIdKey(clean);
+        if (!norm || archivedByStore.has(norm)) return;
+        if (!unarchivedMap.has(norm)) unarchivedMap.set(norm, clean);
+        if (groupLabel && !groupLabelById.has(norm)) groupLabelById.set(norm, groupLabel);
+      };
+
       if (Array.isArray(groups)) {
         for (const g of groups) {
           if (!g || !Array.isArray(g.conversationIds)) continue;
+          const label = String(g.label || '').trim();
           const ids = g.conversationIds.map((x) => String(x || '').trim()).filter(Boolean);
-          for (const id of ids) unarchivedSet.add(id);
+          for (const id of ids) addUnarchivedId(id, label);
           projectGroups.push({
             id: String(g.id || ''),
-            label: String(g.label || '').trim(),
+            label,
             kind: String(g.kind || ''),
             conversationIds: ids
           });
         }
       }
       if (Array.isArray(flatItems)) {
+        const folderLabelMap = new Map();
+        for (const it of flatItems) {
+          if (it && it.type === 'header' && it.id) {
+            const fid = String(it.id).startsWith('header-') ? String(it.id).slice(7) : String(it.id);
+            const lbl = String(it.label || it.title || '').trim();
+            if (fid && lbl) folderLabelMap.set(fid, lbl);
+          }
+        }
         for (const it of flatItems) {
           if (!it || it.type !== 'row') continue;
           const cid = String(it.cascadeId || it.id || '').trim();
-          if (cid) unarchivedSet.add(cid);
+          if (!cid) continue;
+          const lbl = folderLabelMap.get(String(it.folderId || it.groupId || '')) || '';
+          addUnarchivedId(cid, lbl);
+          const itemTitle = String(it.title || it.summary || '').trim();
+          const norm = normalizeSessionIdKey(cid);
+          if (itemTitle && norm && !titleById.has(norm)) titleById.set(norm, itemTitle);
         }
       }
+      if (!Array.isArray(groups) && !Array.isArray(flatItems) && summaryUnarchivedIds.length > 0) {
+        for (const cid of summaryUnarchivedIds) addUnarchivedId(cid, '');
+      }
+
+      for (const row of Array.from(sb.querySelectorAll?.(ROW_SELECTOR) || [])) {
+        const cid = extractRowSessionId(row);
+        const norm = normalizeSessionIdKey(cid);
+        if (!norm || titleById.has(norm)) continue;
+        const titleEl = row.querySelector?.('[data-testid="conversation-title"], span.truncate, .truncate');
+        const txt = String(titleEl?.textContent || '').replace(/\s+/g, ' ').trim();
+        if (txt) titleById.set(norm, txt);
+      }
+
+      const hasHostSource = Boolean(
+        unarchivedMap.size > 0
+        || Array.isArray(groups)
+        || Array.isArray(flatItems)
+      );
+
       return {
-        unarchivedIds: Array.from(unarchivedSet),
+        unarchivedIds: Array.from(unarchivedMap.values()),
         projectGroups,
-        hasHostSource: true
+        groupLabelById,
+        titleById,
+        archivedIds: Array.from(archivedByStore),
+        router,
+        hasHostSource
       };
     } catch {
       return null;
     }
-  }
-
-  /**
-   * 识别侧栏内的分组/项目折叠切换按钮（严格排除操作菜单按钮与插件自身按钮）。
-   */
-  function isSidebarCollapsibleToggleButton(btn) {
-    if (!btn || btn.getAttribute?.('aria-expanded') === null) return false;
-    if (btn.closest?.(`[${FILTER_ATTR}]`)) return false;
-    if (btn.closest?.(ROW_SELECTOR)) return false;
-    if (btn.getAttribute?.('aria-haspopup')) return false;
-    const tid = String(btn.getAttribute?.('data-testid') || '');
-    if (/customize-sidebar|add-project|menu|option|action/i.test(tid)) return false;
-    const aria = String(btn.getAttribute?.('aria-label') || '');
-    if (/操作|选项|自定义|新建|option|action|menu|customize|add project/i.test(aria)) return false;
-    const txt = String(btn.textContent || '').replace(/\s+/g, ' ').trim();
-    if (!txt) return false;
-    return true;
-  }
-
-  function getCollapsibleButtonKey(btn) {
-    const tid = String(btn?.getAttribute?.('data-testid') || '').trim();
-    const txt = String(btn?.textContent || '').replace(/\s+/g, ' ').trim();
-    return `${tid}::${txt}`;
   }
 
   function buildSidebarStylesCss() {
@@ -333,24 +470,111 @@
         flex-shrink: 0;
         pointer-events: none;
       }
-      /* 筛选隐藏会话行与空分组（兼容常规流式分组与 2.38.0 @tanstack/react-virtual 虚拟滚动容器，筛选后无空白断层） */
+      /* 传统非虚拟分组 DOM 的筛选隐藏规则 */
       ${ROW_SELECTOR}[data-ag-sb-filtered-out="true"],
-      [data-ag-sb-group-empty="true"],
-      [data-ag-sb-filtered-item="true"] {
+      [data-ag-sb-group-empty="true"] {
         display: none !important;
       }
-      [data-ag-sb-filtering="true"] {
-        height: auto !important;
-        min-height: 0 !important;
+      /* 宿主虚拟列表容器隔离布局：筛选条置顶固定，原虚拟滚动列表保持原有尺寸结构不被压缩或重测 */
+      [data-ag-sb-host-wrap="true"] {
         display: flex !important;
         flex-direction: column !important;
-        gap: 1px !important;
+        position: relative !important;
       }
-      [data-ag-sb-filtering="true"] > * {
-        position: static !important;
-        transform: none !important;
-        top: auto !important;
-        left: auto !important;
+      [data-ag-sb-host-scroll="true"] {
+        flex: 1 1 0% !important;
+        height: auto !important;
+        min-height: 0 !important;
+      }
+      [data-ag-sb-covered="true"] {
+        position: absolute !important;
+        inset: 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+        opacity: 0 !important;
+        z-index: 0 !important;
+      }
+      [data-ag-sb-covered-child="true"] {
+        display: none !important;
+      }
+      /* 独立筛选结果面板（不修改宿主虚拟列表，避免虚拟项尺寸坍塌或吸顶索引越界崩溃） */
+      .ag-sb-filter-results {
+        flex: 1 1 0%;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 2px 8px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        position: relative;
+        z-index: 3;
+        background: transparent;
+      }
+      .ag-sb-filter-results[hidden] {
+        display: none !important;
+      }
+      .ag-sb-result-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        min-height: 32px;
+        padding: 6px 8px;
+        border: 0;
+        border-radius: 7px;
+        background: transparent;
+        color: var(--foreground, #e4e4e7);
+        font-family: inherit;
+        font-size: 13px;
+        line-height: 1.3;
+        text-align: left;
+        cursor: pointer;
+        user-select: none;
+        outline: none;
+        transition: background-color 120ms ease, color 120ms ease;
+      }
+      .ag-sb-result-row:hover {
+        background: var(--sidebar-muted, rgba(255, 255, 255, 0.07));
+      }
+      .ag-sb-result-row[data-selected="true"] {
+        background: var(--sidebar-secondary, rgba(255, 255, 255, 0.11));
+        font-weight: 500;
+      }
+      .ag-sb-filter-results[data-theme="light"] .ag-sb-result-row {
+        color: var(--foreground, #18181b);
+      }
+      .ag-sb-filter-results[data-theme="light"] .ag-sb-result-row:hover {
+        background: var(--sidebar-muted, rgba(15, 23, 42, 0.05));
+      }
+      .ag-sb-filter-results[data-theme="light"] .ag-sb-result-row[data-selected="true"] {
+        background: var(--sidebar-secondary, rgba(15, 23, 42, 0.09));
+      }
+      .ag-sb-result-main {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+      .ag-sb-result-title {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ag-sb-result-group {
+        display: block;
+        font-size: 11px;
+        line-height: 1.2;
+        color: var(--muted-foreground, rgba(161, 161, 170, 0.82));
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ag-sb-filter-results[data-theme="light"] .ag-sb-result-group {
+        color: var(--muted-foreground, rgba(82, 82, 91, 0.78));
       }
       /* 侧栏状态筛选胶囊条（位于「已置顶」上方，紧凑原生风，横向平滑滚动不折行） */
       .ag-sb-filter-wrap {
@@ -358,6 +582,9 @@
         display: flex;
         flex-direction: column;
         gap: 5px;
+        flex-shrink: 0;
+        position: relative;
+        z-index: 4;
         contain: layout style;
         user-select: none;
       }
@@ -527,79 +754,54 @@
   }
 
   /**
-   * 定位侧栏筛选胶囊条的挂载位置：左侧栏会话分组上方（「已置顶」标题之前）。
+   * 定位侧栏筛选胶囊条的挂载位置：
+   * 1. 宿主虚拟列表容器存在有效外层包裹容器时，挂在其外层作为前置兄弟节点，不介入虚拟列表内部滚动计算；
+   * 2. 其余场景（单测或传统嵌套分组）挂在侧栏或已置顶分组之前。
    */
   function findFilterBarAnchor(doc) {
     if (!doc) return null;
-    // 1. 优先命中 2.38.0 原生侧栏滚动容器 [data-testid="conversation-list-sidebar"]，插在其首位（Pinned 上方）
     const sidebarList = doc.querySelector?.('[data-testid="conversation-list-sidebar"]');
     if (sidebarList) {
-      const firstReal = Array.from(sidebarList.children || []).find((ch) => ch.getAttribute?.(FILTER_ATTR) !== 'bar') || null;
-      return { parent: sidebarList, beforeNode: firstReal };
+      if (sidebarList.parentElement && sidebarList.parentElement !== doc.body && sidebarList.parentElement !== doc.documentElement) {
+        return { parent: sidebarList.parentElement, beforeNode: sidebarList, sidebarList, externalToScroll: true };
+      }
+      const firstReal = Array.from(sidebarList.children || []).find(
+        (ch) => ch.getAttribute?.(FILTER_ATTR) !== 'bar' && ch.getAttribute?.(FILTER_ATTR) !== 'results'
+      ) || null;
+      return { parent: sidebarList, beforeNode: firstReal, sidebarList, externalToScroll: false };
     }
-    // 2. 兼容显式分组容器（含单测 DOM）
     const explicit = doc.querySelector?.('[data-testid="sidebar-pinned-section"], [data-testid="pinned-conversations-section"]');
     if (explicit && explicit.parentElement) {
-      return { parent: explicit.parentElement, beforeNode: explicit };
+      return { parent: explicit.parentElement, beforeNode: explicit, sidebarList: null, externalToScroll: false };
     }
     const firstRow = doc.querySelector?.(ROW_SELECTOR);
     if (!firstRow) return null;
-    return firstRow.parentElement ? { parent: firstRow.parentElement, beforeNode: firstRow } : null;
+    return firstRow.parentElement ? { parent: firstRow.parentElement, beforeNode: firstRow, sidebarList: null, externalToScroll: false } : null;
   }
 
   /**
-   * 同步虚拟滚动列表或普通分组容器的空分组隐藏，确保筛选后无空白断层。
+   * 判断当前侧栏是否由宿主虚拟滚动列表或 React Fiber 驱动（应走独立筛选结果面板，避免篡改虚拟列表节点）。
+   */
+  function shouldUseOverlayFilterResults(doc, hostCtx) {
+    const sidebarList = doc?.querySelector?.('[data-testid="conversation-list-sidebar"]');
+    if (!sidebarList) return false;
+    if (hostCtx?.hasHostSource) return true;
+    try {
+      if (sidebarList.querySelector?.('[data-index]')) return true;
+    } catch { }
+    return false;
+  }
+
+  /**
+   * 同步常规嵌套分组容器的空分组隐藏（仅用于非虚拟列表 DOM）。
    */
   function syncEmptyGroupVisibility(doc, rows, hasActiveFilter) {
     if (!doc) return;
     for (const el of Array.from(doc.querySelectorAll?.('[data-ag-sb-group-empty="true"]') || [])) {
       el.removeAttribute('data-ag-sb-group-empty');
     }
-    for (const el of Array.from(doc.querySelectorAll?.('[data-ag-sb-filtered-item="true"]') || [])) {
-      el.removeAttribute('data-ag-sb-filtered-item');
-    }
-    for (const el of Array.from(doc.querySelectorAll?.('[data-ag-sb-filtering="true"]') || [])) {
-      el.removeAttribute('data-ag-sb-filtering');
-    }
     if (!hasActiveFilter || !rows.length) return;
 
-    // 路径 A：2.38.0 原生虚拟列表 [data-testid="conversation-list-sidebar"] > div.relative（直接子项为平铺的分组头与绝对定位行）
-    const sidebarList = doc.querySelector?.('[data-testid="conversation-list-sidebar"]');
-    const virtualInner = sidebarList
-      ? Array.from(sidebarList.children || []).find((ch) => ch.getAttribute?.(FILTER_ATTR) !== 'bar' && ch.querySelector?.(ROW_SELECTOR))
-      : null;
-    if (virtualInner) {
-      virtualInner.setAttribute('data-ag-sb-filtering', 'true');
-      const items = Array.from(virtualInner.children || []);
-      // 第一遍：标记每个平铺项是会话项还是分组头/杂项
-      const meta = items.map((item) => {
-        const row = item.querySelector?.(ROW_SELECTOR) || (item.matches?.(ROW_SELECTOR) ? item : null);
-        if (row) {
-          const visible = row.getAttribute('data-ag-sb-filtered-out') !== 'true';
-          if (!visible) item.setAttribute('data-ag-sb-filtered-item', 'true');
-          return { item, kind: 'row', visible };
-        }
-        return { item, kind: 'header', visible: false };
-      });
-      // 第二遍：若某个分组头之后（直到下一个分组头前）没有任何可见会话，隐藏该空分组头
-      for (let i = 0; i < meta.length; i += 1) {
-        if (meta[i].kind !== 'header') continue;
-        let hasVisibleAfter = false;
-        for (let j = i + 1; j < meta.length; j += 1) {
-          if (meta[j].kind === 'header') break;
-          if (meta[j].kind === 'row' && meta[j].visible) {
-            hasVisibleAfter = true;
-            break;
-          }
-        }
-        if (!hasVisibleAfter) {
-          meta[i].item.setAttribute('data-ag-sb-filtered-item', 'true');
-        }
-      }
-      return;
-    }
-
-    // 路径 B：常规嵌套分组 DOM
     const groupContainers = new Set();
     for (const row of rows) {
       let parent = row.parentElement;
@@ -640,15 +842,15 @@
     let disposed = false;
 
     let activeStatuses = new Set();
+    let activeFilterHadMatches = false;
     let filterWrapEl = null;
+    let resultsPanelEl = null;
     let lastFilterRenderSig = '';
+    let lastResultsRenderSig = '';
     let hasRenderedAnyNode = false;
     let unsubscribeQuickPin = null;
     let fallbackObserver = null;
     let fallbackScanTimer = null;
-    // 记录因激活状态筛选而被临时自动展开的折叠分组 key，清除筛选时按逆序恢复原收起态
-    const autoExpandedKeys = [];
-    const autoExpandedKeySet = new Set();
     const filterExpandTimers = new Set();
 
     function clearFilterExpandTimers() {
@@ -658,144 +860,283 @@
       filterExpandTimers.clear();
     }
 
-    function getSidebarSearchRoot() {
-      return doc?.querySelector?.('[data-testid="conversation-list-sidebar"]') || doc?.body || null;
+    function resolveCurrentActiveRouteId() {
+      try {
+        const pathname = String(win?.location?.pathname || '');
+        const m = pathname.match(/\/c\/([^/?#+]+)/i);
+        return m ? normalizeSessionIdKey(decodeURIComponent(m[1])) : '';
+      } catch {
+        return '';
+      }
     }
 
-    /**
-     * 筛选优先级高于分组折叠：当用户激活状态筛选时，自动展开所有可能包含目标状态会话的收起分组与项目。
-     */
-    function expandCollapsedForActiveFilter(statusMap, hostCtx) {
-      if (!doc || activeStatuses.size === 0) return false;
-      const root = getSidebarSearchRoot();
-      if (!root || typeof root.querySelectorAll !== 'function') return false;
-
-      // 计算当前有哪些未归档会话匹配已选状态，以及它们所属的项目名称集合
-      const matchedIds = new Set();
-      const candidateIds = hostCtx?.hasHostSource
-        ? hostCtx.unarchivedIds
-        : Object.keys(statusMap || {});
-      for (const sid of candidateIds) {
-        const st = getExplicitStatusFromMap(statusMap, sid);
-        if (st && activeStatuses.has(st)) matchedIds.add(sid);
-      }
-
-      const matchedProjectLabels = new Set();
-      const hasProjectGroupInfo = Boolean(hostCtx?.projectGroups?.length);
-      if (hasProjectGroupInfo) {
-        for (const g of hostCtx.projectGroups) {
-          if (g.conversationIds.some((id) => matchedIds.has(id))) {
-            if (g.label) matchedProjectLabels.add(g.label);
+    function navigateToFilteredConversation(sessionId, hostCtx) {
+      const sid = String(sessionId || '').trim();
+      const normSid = normalizeSessionIdKey(sid);
+      if (!sid) return false;
+      try {
+        // 1. 优先复用原侧栏已挂载会话行上的原生链接，避免任何路由不一致
+        const sidebarList = doc?.querySelector?.('[data-testid="conversation-list-sidebar"]');
+        if (sidebarList && typeof sidebarList.querySelectorAll === 'function') {
+          const domRows = Array.from(sidebarList.querySelectorAll(ROW_SELECTOR) || []);
+          const matchedRow = domRows.find((r) => normalizeSessionIdKey(extractRowSessionId(r)) === normSid);
+          const linkEl = matchedRow?.querySelector?.('a[href]');
+          if (linkEl && typeof linkEl.click === 'function') {
+            linkEl.click();
+            return true;
           }
         }
-      }
-
-      let clickedAny = false;
-      const buttons = Array.from(root.querySelectorAll('button, [role="button"]'));
-      for (const btn of buttons) {
-        if (!isSidebarCollapsibleToggleButton(btn)) continue;
-        if (btn.getAttribute('aria-expanded') !== 'false') continue;
-
-        const isProjectHeader = btn.getAttribute('data-testid') === 'project-header';
-        const txt = String(btn.textContent || '').replace(/\s+/g, ' ').trim();
-        // 对具体项目文件夹：若有宿主项目索引且确定该项目里没有任何匹配会话，则跳过不展开，避免展开无关项目
-        if (isProjectHeader && hasProjectGroupInfo && matchedIds.size > 0 && !matchedProjectLabels.has(txt)) {
-          continue;
-        }
-
-        const key = getCollapsibleButtonKey(btn);
-        if (!autoExpandedKeySet.has(key)) {
-          autoExpandedKeySet.add(key);
-          autoExpandedKeys.push({ key, isProjectHeader });
-        }
+      } catch { }
+      const fallbackHistoryPush = () => {
         try {
-          btn.click();
-          clickedAny = true;
-        } catch { }
-      }
-
-      // 若展开后某些分组内仍有「显示其余 N 项」折起按钮，且存在尚未在 DOM 中露出的匹配会话，自动点开显示全部
-      const domVisibleIds = new Set(
-        Array.from(doc.querySelectorAll?.(ROW_SELECTOR) || []).map(extractRowSessionId).filter(Boolean)
-      );
-      const hasHiddenMatched = Array.from(matchedIds).some((id) => !domVisibleIds.has(id));
-      if (hasHiddenMatched) {
-        for (const btn of buttons) {
-          if (btn.closest?.(`[${FILTER_ATTR}]`) || btn.closest?.(ROW_SELECTOR)) continue;
-          const txt = String(btn.textContent || '').replace(/\s+/g, ' ').trim();
-          if (/^显示其余\s*\d+\s*项$|^显示全部$|^Show\s+\d+\s+more$|^Show\s+all$/i.test(txt)) {
-            try {
-              btn.click();
-              clickedAny = true;
-            } catch { }
+          if (win?.history && typeof win.history.pushState === 'function') {
+            const nextPath = `/c/${encodeURIComponent(sid)}`;
+            if (String(win.location?.pathname || '') !== nextPath) {
+              win.history.pushState({}, '', nextPath);
+              if (typeof win.dispatchEvent === 'function') {
+                const evt = typeof PopStateEvent === 'function'
+                  ? new PopStateEvent('popstate')
+                  : (typeof Event === 'function' ? new Event('popstate') : null);
+                if (evt) win.dispatchEvent(evt);
+              }
+            }
+            return true;
           }
+        } catch { }
+        return false;
+      };
+      try {
+        // 2. 折叠分组或虚拟列表视口外的会话：直接调用宿主 TanStack Router 原生 SPA 导航，不触碰虚拟列表状态
+        const router = hostCtx?.router || extractHostSidebarContext(doc)?.router || null;
+        if (router && typeof router.navigate === 'function') {
+          const navRet = router.navigate({ to: '/c/$cascadeId', params: { cascadeId: sid } });
+          if (navRet && typeof navRet.then === 'function') {
+            navRet.catch(() => { fallbackHistoryPush(); });
+          }
+          return true;
+        }
+      } catch { }
+      return fallbackHistoryPush();
+    }
+
+    function clearHostOverlayLayoutMarks() {
+      if (!doc) return;
+      for (const el of Array.from(doc.querySelectorAll?.('[data-ag-sb-host-wrap="true"]') || [])) {
+        el.removeAttribute('data-ag-sb-host-wrap');
+      }
+      for (const el of Array.from(doc.querySelectorAll?.('[data-ag-sb-host-scroll="true"]') || [])) {
+        el.removeAttribute('data-ag-sb-host-scroll');
+      }
+    }
+
+    function clearOverlayResultsPanel({ clearHostMarks = false } = {}) {
+      if (resultsPanelEl) {
+        resultsPanelEl.hidden = true;
+        if (typeof resultsPanelEl.replaceChildren === 'function') {
+          resultsPanelEl.replaceChildren();
+        } else {
+          resultsPanelEl.innerHTML = '';
         }
       }
-      return clickedAny;
+      lastResultsRenderSig = '';
+      if (!doc) return;
+      for (const el of Array.from(doc.querySelectorAll?.('[data-ag-sb-covered="true"]') || [])) {
+        el.removeAttribute('data-ag-sb-covered');
+      }
+      for (const el of Array.from(doc.querySelectorAll?.('[data-ag-sb-covered-child="true"]') || [])) {
+        el.removeAttribute('data-ag-sb-covered-child');
+      }
+      if (clearHostMarks) {
+        clearHostOverlayLayoutMarks();
+      }
+    }
+
+    function removeOverlayResultsPanel() {
+      clearOverlayResultsPanel({ clearHostMarks: true });
+      if (resultsPanelEl) {
+        try { resultsPanelEl.remove(); } catch { }
+        resultsPanelEl = null;
+      }
     }
 
     /**
-     * 取消筛选后，按「先子项目、后顶层分组」的逆序恢复由筛选临时展开的折叠分组。
+     * 在宿主虚拟列表场景下，用独立结果面板展示匹配的唯一会话列表，保持宿主虚拟列表 DOM 与折叠态不被改动。
      */
-    function restoreAutoExpandedSections() {
-      clearFilterExpandTimers();
-      if (!doc || autoExpandedKeys.length === 0) return;
-      const root = getSidebarSearchRoot();
-      if (!root || typeof root.querySelectorAll !== 'function') {
-        autoExpandedKeys.length = 0;
-        autoExpandedKeySet.clear();
-        return;
+    function syncOverlayFilterResults(rows, statusMap, hostCtx, archivedSet, pageHidden, motionAllowed) {
+      const hasFilter = filterBarEnabled && activeStatuses.size > 0;
+      if (!hasFilter) {
+        clearOverlayResultsPanel();
+        return { visibleCount: rows.length, totalCount: rows.length, matchedTotal: 0 };
       }
-      // 先折叠子项目头，再折叠顶层分组头（避免先关顶层导致子项目节点销毁而未恢复其自身折叠状态）
-      const ordered = autoExpandedKeys.slice().reverse().sort((a, b) => Number(b.isProjectHeader) - Number(a.isProjectHeader));
-      autoExpandedKeys.length = 0;
-      autoExpandedKeySet.clear();
 
-      const collapsePass = (list) => {
-        const buttons = Array.from(root.querySelectorAll('button, [role="button"]'));
-        const byKey = new Map();
-        for (const btn of buttons) {
-          if (!isSidebarCollapsibleToggleButton(btn)) continue;
-          byKey.set(getCollapsibleButtonKey(btn), btn);
-        }
-        for (const item of list) {
-          const btn = byKey.get(item.key);
-          if (btn && btn.getAttribute('aria-expanded') === 'true') {
-            try { btn.click(); } catch { }
-          }
-        }
+      const anchor = findFilterBarAnchor(doc);
+      if (!anchor || !anchor.parent) {
+        clearOverlayResultsPanel();
+        return { visibleCount: 0, totalCount: 0, matchedTotal: 0 };
+      }
+
+      // 构建按规范化 ID 去重的全量未归档候选集，确保每个会话仅出现一次
+      const domTitleById = new Map();
+      const candidateOrder = [];
+      const seenNorm = new Set();
+
+      const addCandidate = (rawId) => {
+        const clean = String(rawId || '').trim();
+        const norm = normalizeSessionIdKey(clean);
+        if (!norm || seenNorm.has(norm) || archivedSet.has(norm)) return;
+        seenNorm.add(norm);
+        candidateOrder.push({ rawId: clean, normId: norm });
       };
 
-      const projectOnes = ordered.filter((x) => x.isProjectHeader);
-      const sectionOnes = ordered.filter((x) => !x.isProjectHeader);
-      if (projectOnes.length) collapsePass(projectOnes);
-      if (sectionOnes.length) {
-        if (projectOnes.length) {
-          const tid = setTimeout(() => {
-            filterExpandTimers.delete(tid);
-            if (!disposed) collapsePass(sectionOnes);
-          }, 30);
-          filterExpandTimers.add(tid);
-        } else {
-          collapsePass(sectionOnes);
+      for (const row of rows) {
+        const cid = extractRowSessionId(row);
+        const norm = normalizeSessionIdKey(cid);
+        if (norm && !domTitleById.has(norm)) {
+          const titleEl = row.querySelector?.('[data-testid="conversation-title"], span.truncate, .truncate');
+          const txt = String(titleEl?.textContent || '').replace(/\s+/g, ' ').trim();
+          if (txt) domTitleById.set(norm, txt);
+        }
+        addCandidate(cid);
+      }
+      const externalUnarchived = typeof options.getKnownUnarchivedSessionIds === 'function'
+        ? options.getKnownUnarchivedSessionIds()
+        : null;
+      if (Array.isArray(externalUnarchived)) {
+        for (const sid of externalUnarchived) addCandidate(sid);
+      } else if (hostCtx?.hasHostSource && Array.isArray(hostCtx.unarchivedIds)) {
+        for (const sid of hostCtx.unarchivedIds) addCandidate(sid);
+      }
+
+      const matchedItems = [];
+      for (const cand of candidateOrder) {
+        const entry = getExplicitStatusEntryFromMap(statusMap, cand.rawId);
+        if (!entry || !activeStatuses.has(entry.status)) continue;
+        const title = hostCtx?.titleById?.get?.(cand.normId)
+          || domTitleById.get(cand.normId)
+          || cand.rawId.slice(0, 8);
+        const groupLabel = hostCtx?.groupLabelById?.get?.(cand.normId) || '';
+        matchedItems.push({
+          id: cand.rawId,
+          normId: cand.normId,
+          status: entry.status,
+          updatedAt: entry.updatedAt || 0,
+          title,
+          groupLabel
+        });
+      }
+      matchedItems.sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+
+      if (!resultsPanelEl || !resultsPanelEl.isConnected) {
+        resultsPanelEl = doc.createElement('div');
+        resultsPanelEl.className = 'ag-sb-filter-results';
+        resultsPanelEl.setAttribute(FILTER_ATTR, 'results');
+        resultsPanelEl.setAttribute('data-testid', 'ag-sidebar-status-filter-results');
+        resultsPanelEl.setAttribute('data-ag-ws-owned', 'true');
+        resultsPanelEl.setAttribute('role', 'list');
+        lastResultsRenderSig = '';
+      }
+
+      const insertRef = (filterWrapEl && filterWrapEl.parentElement === anchor.parent)
+        ? (filterWrapEl.nextElementSibling || null)
+        : anchor.beforeNode;
+      if (resultsPanelEl.parentElement !== anchor.parent || resultsPanelEl.nextElementSibling !== insertRef) {
+        if (insertRef && insertRef !== resultsPanelEl) {
+          anchor.parent.insertBefore(resultsPanelEl, insertRef);
+        } else if (resultsPanelEl.parentElement !== anchor.parent) {
+          anchor.parent.appendChild(resultsPanelEl);
         }
       }
-    }
 
-    function scheduleFilterExpansionPass() {
-      clearFilterExpandTimers();
-      if (disposed || !started || activeStatuses.size === 0) return;
-      for (const delay of [0, 45, 160]) {
-        const tid = setTimeout(() => {
-          filterExpandTimers.delete(tid);
-          if (disposed || !started || activeStatuses.size === 0) return;
-          const statusMap = getStatusMap();
-          const hostCtx = extractHostSidebarContext(doc);
-          const expanded = expandCollapsedForActiveFilter(statusMap, hostCtx);
-          if (expanded || delay > 0) syncAll();
-        }, delay);
-        filterExpandTimers.add(tid);
+      if (anchor.sidebarList) {
+        if (anchor.externalToScroll) {
+          anchor.parent.setAttribute('data-ag-sb-host-wrap', 'true');
+          anchor.sidebarList.setAttribute('data-ag-sb-host-scroll', 'true');
+          anchor.sidebarList.setAttribute('data-ag-sb-covered', 'true');
+        } else {
+          for (const ch of Array.from(anchor.sidebarList.children || [])) {
+            if (ch === filterWrapEl || ch === resultsPanelEl) continue;
+            ch.setAttribute('data-ag-sb-covered-child', 'true');
+          }
+        }
       }
+
+      resultsPanelEl.hidden = false;
+      resultsPanelEl.setAttribute('data-theme', currentTheme);
+
+      const activeRouteNorm = resolveCurrentActiveRouteId();
+      const resSig = matchedItems.map((it) => `${it.normId}:${it.status}:${it.title}:${it.groupLabel}`).join('|')
+        + `|route:${activeRouteNorm}|${currentTheme}|${currentLang}|${pageHidden ? '1' : '0'}|${motionAllowed ? '1' : '0'}`;
+      if (resSig !== lastResultsRenderSig) {
+        lastResultsRenderSig = resSig;
+        const copy = getSidebarStatusCopy(currentLang);
+        const nodes = [];
+        for (const it of matchedItems) {
+          const btn = doc.createElement('button');
+          btn.type = 'button';
+          btn.className = 'ag-sb-result-row';
+          btn.setAttribute('data-ag-sb-result-row', 'true');
+          btn.setAttribute('data-cascade-id', it.id);
+          btn.setAttribute('data-status', it.status);
+          btn.setAttribute('data-selected', activeRouteNorm && it.normId === activeRouteNorm ? 'true' : 'false');
+          btn.title = it.groupLabel ? `${it.title} · ${it.groupLabel}` : it.title;
+
+          const ico = doc.createElement('span');
+          ico.className = 'ag-sb-status-icon ag-status-pill-scope';
+          ico.setAttribute(ICON_ATTR, 'icon');
+          ico.setAttribute('data-status', it.status);
+          ico.setAttribute('data-theme', currentTheme);
+          ico.setAttribute('data-animated', motionAllowed ? 'true' : 'false');
+          ico.setAttribute('data-page-hidden', pageHidden ? 'true' : 'false');
+          const stLabel = getStatusLabelSafe(it.status, currentLang);
+          ico.setAttribute('aria-label', formatStr(copy.statusBadgeTitle, { label: stLabel }));
+          ico.innerHTML = buildSvgSafe(14);
+          try {
+            const spinOffsetSec = ((Date.now() % 3400) / 1000).toFixed(3);
+            ico.style?.setProperty?.('--ag-sb-spin-offset', `-${spinOffsetSec}s`);
+          } catch { }
+
+          const mainWrap = doc.createElement('span');
+          mainWrap.className = 'ag-sb-result-main';
+
+          const titleEl = doc.createElement('span');
+          titleEl.className = 'ag-sb-result-title';
+          titleEl.setAttribute('data-testid', 'conversation-title');
+          titleEl.textContent = it.title;
+          mainWrap.appendChild(titleEl);
+
+          if (it.groupLabel) {
+            const grpEl = doc.createElement('span');
+            grpEl.className = 'ag-sb-result-group';
+            grpEl.textContent = it.groupLabel;
+            mainWrap.appendChild(grpEl);
+          }
+
+          btn.appendChild(ico);
+          btn.appendChild(mainWrap);
+          btn.addEventListener('click', (ev) => {
+            ev.stopPropagation?.();
+            navigateToFilteredConversation(it.id, hostCtx);
+            const tid = setTimeout(() => {
+              filterExpandTimers.delete(tid);
+              if (!disposed && started) syncAll();
+            }, 60);
+            filterExpandTimers.add(tid);
+          });
+          nodes.push(btn);
+        }
+        if (typeof resultsPanelEl.replaceChildren === 'function') {
+          resultsPanelEl.replaceChildren(...nodes);
+        } else {
+          resultsPanelEl.innerHTML = '';
+          for (const n of nodes) resultsPanelEl.appendChild(n);
+        }
+      }
+
+      return {
+        visibleCount: matchedItems.length,
+        totalCount: candidateOrder.length,
+        matchedTotal: matchedItems.length
+      };
     }
 
     // 若用户开启了「记住侧栏状态筛选」，启动时优先用磁盘传入的筛选条件恢复，否则回退 localStorage
@@ -840,6 +1181,7 @@
 
     function setSelectedStatuses(statuses, opts = {}) {
       activeStatuses.clear();
+      activeFilterHadMatches = false;
       const valid = new Set(getStatusOrder());
       if (Array.isArray(statuses)) {
         for (const st of statuses) {
@@ -848,10 +1190,8 @@
       }
       persistFilterIfEnabled({ notify: Boolean(opts.persist) });
       if (started && !disposed) {
-        if (activeStatuses.size > 0) {
-          scheduleFilterExpansionPass();
-        } else {
-          restoreAutoExpandedSections();
+        if (activeStatuses.size === 0) {
+          clearOverlayResultsPanel();
         }
         syncAll();
       }
@@ -920,7 +1260,7 @@
         badge.setAttribute(ICON_ATTR, 'icon');
         badge.setAttribute('data-testid', 'ag-sidebar-status-icon');
         badge.innerHTML = buildSvgSafe(14);
-        // 锚定墙钟相位，即便宿主在思考期局部重绘会话行导致节点重建，进行中旋转弧也能丝滑接续无闪烁
+        // 锚定墙钟相位，即便宿主在思考期局部重绘会话行导致节点重建，进行中旋转弧也能连续接续无闪烁
         try {
           const spinOffsetSec = ((Date.now() % 3400) / 1000).toFixed(3);
           badge.style?.setProperty?.('--ag-sb-spin-offset', `-${spinOffsetSec}s`);
@@ -986,24 +1326,20 @@
           for (const s of targets) activeStatuses.add(s);
         }
       }
+      activeFilterHadMatches = false;
       persistFilterIfEnabled();
-      if (activeStatuses.size > 0) {
-        const statusMap = getStatusMap();
-        const hostCtx = extractHostSidebarContext(doc);
-        expandCollapsedForActiveFilter(statusMap, hostCtx);
-        syncAll();
-        scheduleFilterExpansionPass();
-      } else {
-        restoreAutoExpandedSections();
-        syncAll();
+      if (activeStatuses.size === 0) {
+        clearOverlayResultsPanel();
       }
+      syncAll();
     }
 
     function clearFilter() {
       if (activeStatuses.size === 0) return;
       activeStatuses.clear();
+      activeFilterHadMatches = false;
       persistFilterIfEnabled();
-      restoreAutoExpandedSections();
+      clearOverlayResultsPanel();
       syncAll();
     }
 
@@ -1012,10 +1348,11 @@
         try { filterWrapEl.remove(); } catch { }
         filterWrapEl = null;
       }
+      removeOverlayResultsPanel();
       lastFilterRenderSig = '';
     }
 
-    function syncFilterBar(rows, statusMap, filterStats, pageHidden, motionAllowed, hostCtx = null) {
+    function syncFilterBar(rows, statusMap, filterStats, pageHidden, motionAllowed, hostCtx = null, precomputedCounts = null) {
       if (!doc || !filterBarEnabled) {
         removeFilterBar();
         return;
@@ -1032,11 +1369,15 @@
       const archivedSessionIds = typeof options.getArchivedSessionIds === 'function'
         ? options.getArchivedSessionIds()
         : null;
+      const combinedArchivedIds = [
+        ...(Array.isArray(archivedSessionIds) ? archivedSessionIds : []),
+        ...(Array.isArray(hostCtx?.archivedIds) ? hostCtx.archivedIds : [])
+      ];
 
-      const { counts, totalTagged, needsAttention } = computeStatusCounts(statusMap, {
+      const { counts, totalTagged, needsAttention } = precomputedCounts || computeStatusCounts(statusMap, {
         domSessionIds,
         knownUnarchivedIds,
-        archivedSessionIds,
+        archivedSessionIds: combinedArchivedIds,
         hasHostSource
       });
 
@@ -1044,22 +1385,31 @@
       // 全部未归档会话均未标状态且未处于筛选态时整条自动隐藏
       if (totalTagged === 0 && !hasFilter) {
         if (filterWrapEl) filterWrapEl.hidden = true;
+        clearOverlayResultsPanel({ clearHostMarks: true });
         return;
       }
 
       const anchor = findFilterBarAnchor(doc);
       if (!anchor || !anchor.parent) return;
 
+      if (anchor.sidebarList && anchor.externalToScroll) {
+        anchor.parent.setAttribute('data-ag-sb-host-wrap', 'true');
+        anchor.sidebarList.setAttribute('data-ag-sb-host-scroll', 'true');
+      }
+
+      const targetBefore = (resultsPanelEl && resultsPanelEl.parentElement === anchor.parent)
+        ? resultsPanelEl
+        : anchor.beforeNode;
       if (!filterWrapEl || !filterWrapEl.isConnected) {
         filterWrapEl = doc.createElement('div');
         filterWrapEl.className = 'ag-sb-filter-wrap';
         filterWrapEl.setAttribute(FILTER_ATTR, 'bar');
         filterWrapEl.setAttribute('data-testid', 'ag-sidebar-status-filter-bar');
         filterWrapEl.setAttribute('data-ag-ws-owned', 'true');
-        anchor.parent.insertBefore(filterWrapEl, anchor.beforeNode);
+        anchor.parent.insertBefore(filterWrapEl, targetBefore);
         lastFilterRenderSig = '';
-      } else if (filterWrapEl.parentElement !== anchor.parent) {
-        anchor.parent.insertBefore(filterWrapEl, anchor.beforeNode);
+      } else if (filterWrapEl.parentElement !== anchor.parent || (targetBefore && filterWrapEl.nextElementSibling !== targetBefore)) {
+        anchor.parent.insertBefore(filterWrapEl, targetBefore);
       }
       filterWrapEl.hidden = false;
       filterWrapEl.setAttribute('data-theme', currentTheme);
@@ -1210,11 +1560,66 @@
       const pageHidden = isPageHiddenNow();
       const motionAllowed = !isReducedMotionNow();
 
+      const domSessionIds = rows.map(extractRowSessionId).filter(Boolean);
+      const externalUnarchived = typeof options.getKnownUnarchivedSessionIds === 'function'
+        ? options.getKnownUnarchivedSessionIds()
+        : null;
+      const hasExternalUnarchived = Array.isArray(externalUnarchived);
+      const knownUnarchivedIds = hasExternalUnarchived
+        ? externalUnarchived
+        : (hostCtx?.hasHostSource ? hostCtx.unarchivedIds : null);
+      const hasHostSource = hasExternalUnarchived || Boolean(hostCtx?.hasHostSource);
+      const archivedSessionIds = typeof options.getArchivedSessionIds === 'function'
+        ? options.getArchivedSessionIds()
+        : null;
+      const combinedArchivedIds = [
+        ...(Array.isArray(archivedSessionIds) ? archivedSessionIds : []),
+        ...(Array.isArray(hostCtx?.archivedIds) ? hostCtx.archivedIds : [])
+      ];
+      const archivedSet = new Set(combinedArchivedIds.map((x) => normalizeSessionIdKey(x)).filter(Boolean));
+
+      const countRes = computeStatusCounts(statusMap, {
+        domSessionIds,
+        knownUnarchivedIds,
+        archivedSessionIds: combinedArchivedIds,
+        hasHostSource
+      });
+
+      // 当激活筛选曾有匹配项但状态归零（如最后一个进行中会话完成后自动清除状态），自动退出空筛选恢复完整侧栏
+      if (activeStatuses.size > 0) {
+        const selectedCountNow = Array.from(activeStatuses).reduce((sum, s) => sum + (countRes.counts[s] || 0), 0);
+        if (selectedCountNow > 0) {
+          activeFilterHadMatches = true;
+        } else if (activeFilterHadMatches) {
+          activeStatuses.clear();
+          activeFilterHadMatches = false;
+          persistFilterIfEnabled({ notify: false });
+          clearOverlayResultsPanel();
+        }
+      } else {
+        activeFilterHadMatches = false;
+      }
+
       for (const row of rows) {
         syncRowIcon(row, statusMap, pageHidden, motionAllowed);
       }
-      const filterStats = applyFilterToRows(rows, statusMap);
-      syncFilterBar(rows, statusMap, filterStats, pageHidden, motionAllowed, hostCtx);
+
+      const useOverlay = shouldUseOverlayFilterResults(doc, hostCtx);
+      let filterStats;
+      if (useOverlay) {
+        // 清理可能残留的旧行级过滤标记，避免干扰宿主虚拟列表测量
+        for (const row of rows) {
+          if (row.getAttribute?.('data-ag-sb-filtered-out') === 'true') {
+            row.removeAttribute('data-ag-sb-filtered-out');
+          }
+        }
+        filterStats = syncOverlayFilterResults(rows, statusMap, hostCtx, archivedSet, pageHidden, motionAllowed);
+        syncFilterBar(rows, statusMap, filterStats, pageHidden, motionAllowed, hostCtx, countRes);
+      } else {
+        clearOverlayResultsPanel({ clearHostMarks: true });
+        filterStats = applyFilterToRows(rows, statusMap);
+        syncFilterBar(rows, statusMap, filterStats, pageHidden, motionAllowed, hostCtx, countRes);
+      }
       return {
         rowCount: rows.length,
         visibleCount: filterStats.visibleCount,
@@ -1275,8 +1680,9 @@
           let needs = false;
           for (const m of mutations) {
             if (m.type !== 'childList') continue;
+            if (m.target?.closest?.('[data-ag-ws-owned="true"]')) continue;
             const nodes = [...Array.from(m.addedNodes || []), ...Array.from(m.removedNodes || [])];
-            const onlySelf = nodes.every((n) => n?.getAttribute?.(ICON_ATTR) || n?.getAttribute?.(FILTER_ATTR));
+            const onlySelf = nodes.every((n) => n?.getAttribute?.(ICON_ATTR) || n?.getAttribute?.(FILTER_ATTR) || n?.getAttribute?.('data-ag-ws-owned') === 'true');
             if (!onlySelf) {
               needs = true;
               break;
@@ -1305,9 +1711,6 @@
       try { win?.addEventListener?.('storage', onStorageEvent); } catch { }
       try { win?.addEventListener?.('ag-session-status-changed', onCustomStatusChanged); } catch { }
       syncAll();
-      if (activeStatuses.size > 0) {
-        scheduleFilterExpansionPass();
-      }
     }
 
     function setConfig(patch = {}) {
@@ -1325,7 +1728,7 @@
         if (!filterBarEnabled) {
           activeStatuses.clear();
           persistFilterIfEnabled();
-          restoreAutoExpandedSections();
+          clearOverlayResultsPanel();
         }
         changed = true;
       }
@@ -1385,8 +1788,6 @@
       started = false;
       activeStatuses.clear();
       clearFilterExpandTimers();
-      autoExpandedKeys.length = 0;
-      autoExpandedKeySet.clear();
       if (fallbackScanTimer) { clearTimeout(fallbackScanTimer); fallbackScanTimer = null; }
       if (typeof unsubscribeQuickPin === 'function') {
         try { unsubscribeQuickPin(); } catch { }
@@ -1417,6 +1818,7 @@
       setSelectedStatuses,
       getActiveFilterStatuses: () => Array.from(activeStatuses),
       getFilterBarEl: () => filterWrapEl,
+      getFilterResultsEl: () => resultsPanelEl,
       dispose
     };
   }
@@ -1426,9 +1828,11 @@
     NEEDS_ATTENTION_STATUSES,
     STYLE_ID,
     FILTER_STORAGE_KEY,
+    normalizeSessionIdKey,
     getSidebarStatusCopy,
     readStatusMapFromStorage,
     writeStatusMapToStorage,
+    getExplicitStatusEntryFromMap,
     getExplicitStatusFromMap,
     computeStatusCounts,
     extractRowSessionId,

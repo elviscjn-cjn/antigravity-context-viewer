@@ -529,7 +529,7 @@
       ? unlockStatus.runtimeEvidence
       : null;
 
-    // 1. 解析磁盘/配置态策略（读取真实 fixed 固定值，不一律退化为 256,000）
+    // 1. 解析磁盘/配置态策略（读取真实 fixed 固定值，不全部退化为 256,000）
     let diskMode = 'unknown';
     let diskLimitTokens = null;
     const rawConfMode = unlockStatus.configuredMode;

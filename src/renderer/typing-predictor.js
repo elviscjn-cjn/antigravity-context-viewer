@@ -1221,7 +1221,7 @@
           return { ok: true, abstained: true, suggestion: '', latencyMs };
         }
 
-        // 若请求期间用户继续敲字，尝试用顺滑前缀消解无缝衔接！
+        // 若请求期间用户继续敲字，尝试用前缀消解直接衔接
         if (currentDraft !== normPrefix) {
           const consumed = consumeMatchingPrefix(currentDraft, normPrefix, cleaned);
           if (!consumed.matched || !consumed.remaining) {
@@ -1447,7 +1447,7 @@
     };
 
     // 真实 Lexical 编辑器会 preventDefault() 拦截 beforeinput 并自行更新 DOM，
-    // 导致浏览器不再派发原生 input 事件；因此在 beforeinput 后异步检查文本快照变动即可无缝接住！
+    // 导致浏览器不再派发原生 input 事件；因此在 beforeinput 后异步检查文本快照变动即可接住
     const onBeforeInput = (e) => {
       const ed = resolveEditorFromEvent(e);
       if (!ed || isComposing) return;

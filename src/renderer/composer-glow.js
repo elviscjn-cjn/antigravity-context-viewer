@@ -564,7 +564,7 @@
       float aaEdge = max(0.58 / uDpr, mix(1.65, 0.34, sharpNorm));
       float core = 1.0 - smoothstep(max(0.0, coreHalf - aaEdge * 0.35), coreHalf + aaEdge, absD);
 
-      // Layer 1.5: 贴边高光带（从 dCss=0 单调向外衰减，无缝衔接灯丝芯且不照亮输入框内部）
+      // Layer 1.5: 贴边高光带（从 dCss=0 单调向外衰减，紧贴灯丝芯且不照亮输入框内部）
       float rimSpread = mix(3.4, 0.95, sharpNorm);
       float rimInnerSpread = mix(1.4, 0.45, sharpNorm);
       float rim = (dCss >= 0.0)

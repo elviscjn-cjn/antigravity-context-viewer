@@ -347,23 +347,49 @@ test('2. 侧栏动态状态图标：未设状态不占空位、设状态即显�
   }
 });
 
-test('3. 归档会话自动剔除筛选计数，且分组/项目收起时点状态筛选自动展开对应会话并清除后恢复收起态', async () => {
+test('3. 宿主虚拟列表折叠态独立筛选面板：不触碰折叠按钮防黑屏、筛选条防抖重建、右键菜单可用且直达导航', async () => {
   const { doc } = createMiniDom();
   const storage = createMemoryStorage();
   const win = {
+    location: { pathname: '/' },
+    history: { pushState() {} },
     addEventListener() {},
     removeEventListener() {},
     matchMedia: () => ({ matches: false })
   };
 
-  // 构建贴近 Antigravity 2.38.0 真实结构的虚拟侧栏容器与 Fiber 数据源
+  // 构建贴近 Antigravity 2.38.0 真实结构的侧栏包裹层 + 虚拟列表容器 + Fiber/Redux/Router
+  const hostWrap = doc.createElement('div');
   const sidebar = doc.createElement('div');
   sidebar.setAttribute('data-testid', 'conversation-list-sidebar');
   const inner = doc.createElement('div');
   sidebar.appendChild(inner);
-  doc.body.appendChild(sidebar);
+  hostWrap.appendChild(sidebar);
+  doc.body.appendChild(hostWrap);
 
-  // 宿主 Fiber 状态：s1(in_progress) 在已置顶 + 项目A，s2(in_progress) 在项目A，s3_archived(completed) 已归档不在未归档列表中，s4_other(无状态) 在项目B
+  const navigatedCalls = [];
+  const mockRouter = {
+    buildLocation: (loc) => ({ href: `/c/${loc?.params?.cascadeId || ''}` }),
+    navigate: (arg) => {
+      navigatedCalls.push(arg);
+      if (arg?.params?.cascadeId) win.location.pathname = `/c/${arg.params.cascadeId}`;
+    }
+  };
+  const mockStore = {
+    getState: () => ({
+      trajectorySummaries: {
+        summaries: {
+          s1: { summary: '置顶会话一', status: 2 },
+          s2: { summary: '项目A进行中会话', status: 2 },
+          s3_archived: { summary: '已归档会话', annotations: { archived: true }, status: 1 },
+          s4_other: { summary: '项目B普通会话', status: 1 }
+        },
+        indexes: { active: { s1: true, s2: true } }
+      }
+    })
+  };
+
+  // 宿主 Fiber 链：侧栏组件 -> Redux Provider -> Router Provider
   const fiberGroups = [
     { id: 'proj-a', label: '项目A', kind: 'project', conversationIds: ['s1', 's2'] },
     { id: 'proj-b', label: '项目B', kind: 'project', conversationIds: ['s4_other'] }
@@ -371,26 +397,19 @@ test('3. 归档会话自动剔除筛选计数，且分组/项目收起时点状�
   sidebar.__reactFiber$mock = {
     memoizedProps: { items: [] },
     memoizedState: { memoizedState: fiberGroups, next: null },
-    return: null
+    return: {
+      memoizedProps: { value: { store: mockStore } },
+      return: {
+        memoizedProps: { value: mockRouter },
+        return: null
+      }
+    }
   };
 
   let pinnedExpanded = false;
   let projectsExpanded = false;
   let projAExpanded = false;
   let projBExpanded = false;
-
-  const makeRow = (id, title) => {
-    const wrap = doc.createElement('div');
-    const row = doc.createElement('div');
-    row.setAttribute('data-testid', 'conversation-row-sidebar');
-    row.setAttribute('data-cascade-id', id);
-    const titleSpan = doc.createElement('span');
-    titleSpan.setAttribute('data-testid', 'conversation-title');
-    titleSpan.textContent = title;
-    row.appendChild(titleSpan);
-    wrap.appendChild(row);
-    return wrap;
-  };
 
   const renderHostSidebar = () => {
     inner.replaceChildren();
@@ -399,39 +418,20 @@ test('3. 归档会话自动剔除筛选计数，且分组/项目收起时点状�
     pinnedBtn.textContent = '已置顶';
     pinnedBtn.addEventListener('click', () => { pinnedExpanded = !pinnedExpanded; renderHostSidebar(); });
     inner.appendChild(pinnedBtn);
-    if (pinnedExpanded) inner.appendChild(makeRow('s1', '置顶会话一'));
 
     const projectsBtn = doc.createElement('button');
     projectsBtn.setAttribute('aria-expanded', projectsExpanded ? 'true' : 'false');
     projectsBtn.textContent = '项目列表';
     projectsBtn.addEventListener('click', () => { projectsExpanded = !projectsExpanded; renderHostSidebar(); });
     inner.appendChild(projectsBtn);
-
-    if (projectsExpanded) {
-      const projABtn = doc.createElement('button');
-      projABtn.setAttribute('data-testid', 'project-header');
-      projABtn.setAttribute('aria-expanded', projAExpanded ? 'true' : 'false');
-      projABtn.textContent = '项目A';
-      projABtn.addEventListener('click', () => { projAExpanded = !projAExpanded; renderHostSidebar(); });
-      inner.appendChild(projABtn);
-      if (projAExpanded) inner.appendChild(makeRow('s2', '项目A进行中会话'));
-
-      const projBBtn = doc.createElement('button');
-      projBBtn.setAttribute('data-testid', 'project-header');
-      projBBtn.setAttribute('aria-expanded', projBExpanded ? 'true' : 'false');
-      projBBtn.textContent = '项目B';
-      projBBtn.addEventListener('click', () => { projBExpanded = !projBExpanded; renderHostSidebar(); });
-      inner.appendChild(projBBtn);
-      if (projBExpanded) inner.appendChild(makeRow('s4_other', '项目B普通会话'));
-    }
   };
   renderHostSidebar();
 
-  // s1、s2 为进行中，s3_archived 为已完成（但宿主已将其归档，不在 fiberGroups 中）
+  // s1、s2 为进行中，s3_archived 为已完成但已归档
   storage.setItem(AGStatusPill.STATUS_STORAGE_KEY, JSON.stringify({
-    s1: { status: 'in_progress', updatedAt: Date.now() },
-    s2: { status: 'in_progress', updatedAt: Date.now() },
-    s3_archived: { status: 'completed', updatedAt: Date.now() }
+    s1: { status: 'in_progress', updatedAt: 200, source: 'auto' },
+    s2: { status: 'in_progress', updatedAt: 100, source: 'auto' },
+    s3_archived: { status: 'completed', updatedAt: 50, source: 'manual' }
   }));
 
   const ctrl = AGSidebarStatus.createSidebarStatusController({
@@ -442,32 +442,91 @@ test('3. 归档会话自动剔除筛选计数，且分组/项目收起时点状�
   try {
     ctrl.start();
 
-    // 1) 即使所有分组初始全折叠（DOM 0 行），筛选条依然正常显示，且已归档的 s3_archived(completed) 绝不计入胶囊
+    // 1) 筛选条挂载于 sidebar 外层兄弟槽位，不污染虚拟滚动容器；已归档 s3_archived 不计入
     const filterBar = ctrl.getFilterBarEl();
     assert.ok(filterBar && filterBar.hidden === false, '折叠态下有未归档标记会话时筛选条必须正常显示');
+    assert.equal(filterBar.parentElement, hostWrap, '筛选条须挂在虚拟滚动容器外层避免偏移误差');
     assert.equal(filterBar.querySelector('[data-testid="ag-sb-filter-chip-completed"]'), null, '已归档会话不得再残留在状态筛选胶囊中');
     const inProgChip = filterBar.querySelector('[data-testid="ag-sb-filter-chip-in_progress"]');
     assert.ok(inProgChip && inProgChip.textContent.includes('2'), '未归档进行中计数应为 2');
 
-    // 2) 全收起状态下直接点击「进行中」筛选胶囊 -> 必须自动展开「已置顶」「项目列表」和含匹配会话的「项目A」，不展开无关的「项目B」
+    // 2) 全收起状态下直接点击「进行中」筛选 -> 独立结果面板立刻列出 s1、s2，且不触碰宿主任何折叠按钮
     inProgChip.click();
-    await new Promise((r) => setTimeout(r, 210));
-    assert.equal(pinnedExpanded, true, '筛选激活后收起的「已置顶」必须自动展开');
-    assert.equal(projectsExpanded, true, '筛选激活后收起的「项目列表」必须自动展开');
-    assert.equal(projAExpanded, true, '含目标状态会话的折叠项目「项目A」必须自动展开');
-    assert.equal(projBExpanded, false, '不含目标状态会话的折叠项目「项目B」应保持收起不误炸开');
+    assert.equal(pinnedExpanded, false, '不得模拟点击展开宿主折叠分组，避免触发虚拟列表吸顶索引越界黑屏');
+    assert.equal(projectsExpanded, false);
+    assert.equal(projAExpanded, false);
+    assert.equal(projBExpanded, false);
+    assert.equal(sidebar.getAttribute('data-ag-sb-covered'), 'true', '筛选激活时原虚拟列表保持原尺寸退居覆盖层下方');
 
-    const visibleRows = Array.from(doc.querySelectorAll('[data-testid="conversation-row-sidebar"]'))
-      .filter((r) => r.getAttribute('data-ag-sb-filtered-out') !== 'true')
-      .map((r) => r.getAttribute('data-cascade-id'));
-    assert.deepEqual(visibleRows.sort(), ['s1', 's2'], '折叠态点筛选必须立刻显示全部匹配会话，不得空白 0/0');
+    // 验证筛选态下连续无变化 syncAll() 不会重复重建筛选条子节点
+    let filterRebuildCount = 0;
+    const origReplaceChildren = filterBar.replaceChildren.bind(filterBar);
+    filterBar.replaceChildren = (...args) => {
+      filterRebuildCount += 1;
+      return origReplaceChildren(...args);
+    };
+    ctrl.syncAll();
+    ctrl.syncAll();
+    assert.equal(filterRebuildCount, 0, '筛选态无状态变化时 syncAll 不应销毁重建筛选条');
 
-    // 3) 点击清除筛选 -> 自动按逆序把本次临时展开的分组还原回原收起态
+    const resultsEl = ctrl.getFilterResultsEl();
+    assert.ok(resultsEl && resultsEl.hidden === false, '应显示独立筛选结果面板');
+    const resultRows1 = Array.from(resultsEl.querySelectorAll('[data-ag-sb-result-row="true"]'));
+    assert.deepEqual(resultRows1.map((r) => r.getAttribute('data-cascade-id')), ['s1', 's2'], '折叠分组中的匹配会话须按最新排序完整列出且无重复');
+    assert.ok(resultRows1[0].textContent.includes('置顶会话一'), '结果行须展示来自宿主摘要的真实标题');
+
+    // 验证筛选结果行可正常命中 context-menu-hub 右键识别（不被容器 data-ag-ws-owned 误拦截）
+    const fsMod = require('fs');
+    const pathMod = require('path');
+    const vmMod = require('vm');
+    const ctxHubCode = fsMod.readFileSync(pathMod.join(__dirname, 'src/renderer/context-menu-hub.js'), 'utf8');
+    const ctxScope = {};
+    vmMod.runInNewContext(ctxHubCode, ctxScope);
+    const titleSpan = resultRows1[0].querySelector('[data-testid="conversation-title"]') || resultRows1[0];
+    const hitRow = ctxScope.AGContextMenuHub.extractSidebarRowFromEvent(titleSpan);
+    assert.ok(hitRow && hitRow.sessionId === 's1', '独立筛选结果行右键必须命中对应会话 ID');
+
+    // 点击第一条结果 -> 通过宿主 router.navigate 无刷打开 s1
+    resultRows1[0].click();
+    assert.equal(navigatedCalls.length, 1);
+    assert.deepEqual(navigatedCalls[0], { to: '/c/$cascadeId', params: { cascadeId: 's1' } });
+
+    // 3) 将 s1 从「进行中」切换为「待确认」（手动）-> s1 立刻从进行中移除并仅存于待确认，不会双态并存
+    storage.setItem(AGStatusPill.STATUS_STORAGE_KEY, JSON.stringify({
+      s1: { status: 'in_review', updatedAt: 300, source: 'manual' },
+      s2: { status: 'in_progress', updatedAt: 100, source: 'auto' }
+    }));
+    ctrl.refresh();
+    const afterSwitchInProg = Array.from(resultsEl.querySelectorAll('[data-ag-sb-result-row="true"]')).map((r) => r.getAttribute('data-cascade-id'));
+    assert.deepEqual(afterSwitchInProg, ['s2'], 's1 改状态后不得再残留于进行中列表');
+
+    // 接着切换到「待确认」筛选 -> 仅列出 s1，点击可正常打开不黑屏
+    const inReviewChip = filterBar.querySelector('[data-testid="ag-sb-filter-chip-in_review"]');
+    assert.ok(inReviewChip);
+    inReviewChip.click();
+    assert.deepEqual(ctrl.getActiveFilterStatuses(), ['in_review'], '单选切换筛选须替换先前筛选状态');
+    const inReviewRows = Array.from(resultsEl.querySelectorAll('[data-ag-sb-result-row="true"]'));
+    assert.deepEqual(inReviewRows.map((r) => r.getAttribute('data-cascade-id')), ['s1']);
+    inReviewRows[0].click();
+    assert.equal(navigatedCalls.length, 2);
+    assert.deepEqual(navigatedCalls[1], { to: '/c/$cascadeId', params: { cascadeId: 's1' } });
+
+    // 4) 点击清除筛选 -> 卸载结果面板，原侧栏完好恢复且全程未改变宿主折叠态
     ctrl.clearFilter();
-    await new Promise((r) => setTimeout(r, 80));
-    assert.equal(projAExpanded, false, '清除筛选后临时展开的项目A应恢复收起');
-    assert.equal(pinnedExpanded, false, '清除筛选后临时展开的已置顶应恢复收起');
-    assert.equal(projectsExpanded, false, '清除筛选后临时展开的项目列表应恢复收起');
+    assert.equal(resultsEl.hidden, true);
+    assert.equal(sidebar.getAttribute('data-ag-sb-covered'), null);
+    assert.equal(pinnedExpanded, false);
+    assert.equal(projectsExpanded, false);
+
+    // 5) 筛选「进行中」后最后一个进行中会话自动清除状态 -> 自动退出空筛选恢复完整侧栏
+    filterBar.querySelector('[data-testid="ag-sb-filter-chip-in_progress"]').click();
+    assert.deepEqual(ctrl.getActiveFilterStatuses(), ['in_progress']);
+    storage.setItem(AGStatusPill.STATUS_STORAGE_KEY, JSON.stringify({
+      s1: { status: 'in_review', updatedAt: 300, source: 'manual' }
+    }));
+    ctrl.refresh();
+    assert.deepEqual(ctrl.getActiveFilterStatuses(), [], '当前筛选条件匹配归零后应自动退出空筛选恢复完整侧栏');
+    assert.equal(resultsEl.hidden, true);
   } finally {
     ctrl.dispose();
   }
@@ -691,6 +750,101 @@ test('5. Issue #210 回归：5 项用户状态/偏好与首次引导标记跨重
     assert.deepEqual(persistedLog[persistedLog.length - 1], [], '清空筛选须通过 onFilterChange 通知写盘');
     ctrl.setSelectedStatuses(['in_review'], { persist: false });
     assert.deepEqual(ctrl.getActiveFilterStatuses(), ['in_review']);
+  } finally {
+    ctrl.dispose();
+  }
+});
+
+test('6. 单会话唯一状态规范化去重、同时间戳 manual 优先与 reduxStore 降级提取校验', async () => {
+  const collector = require('./meter-collector.js');
+  const rawMap = {
+    'AAAA1111-1111-4111-8111-111111111111': { status: 'in_progress', updatedAt: 100, source: 'auto' },
+    'aaaa1111-1111-4111-8111-111111111111': { status: 'in_review', updatedAt: 250, source: 'manual' },
+    'bbbb2222-2222-4222-8222-222222222222': { status: 'in_progress', updatedAt: 180, source: 'auto' },
+    'cccc3333-3333-4333-8333-333333333333': { status: 'completed', updatedAt: 500, source: 'manual' },
+    'CCCC3333-3333-4333-8333-333333333333': { status: 'in_progress', updatedAt: 500, source: 'auto' }
+  };
+  const sanitized = collector.sanitizeSessionStatusMap(rawMap);
+  assert.deepEqual(Object.keys(sanitized).sort(), [
+    'aaaa1111-1111-4111-8111-111111111111',
+    'bbbb2222-2222-4222-8222-222222222222',
+    'cccc3333-3333-4333-8333-333333333333'
+  ], '同 UUID 大小写重复键须归一化合并为单条唯一状态');
+  assert.equal(sanitized['aaaa1111-1111-4111-8111-111111111111'].status, 'in_review');
+  assert.equal(sanitized['aaaa1111-1111-4111-8111-111111111111'].source, 'manual');
+  assert.equal(sanitized['bbbb2222-2222-4222-8222-222222222222'].source, 'auto');
+  assert.equal(sanitized['cccc3333-3333-4333-8333-333333333333'].status, 'completed', '同时间戳下 manual 优先级高于 auto');
+  assert.equal(sanitized['cccc3333-3333-4333-8333-333333333333'].source, 'manual');
+
+  const countRes = AGSidebarStatus.computeStatusCounts(rawMap, {
+    domSessionIds: [
+      'AAAA1111-1111-4111-8111-111111111111',
+      'bbbb2222-2222-4222-8222-222222222222',
+      'cccc3333-3333-4333-8333-333333333333'
+    ]
+  });
+  assert.equal(countRes.counts.in_review, 1);
+  assert.equal(countRes.counts.in_progress, 1);
+  assert.equal(countRes.counts.completed, 1);
+  assert.equal(countRes.totalTagged, 3, '每个会话在状态统计中至多计入一种状态');
+
+  // 仅命中 reduxStore（无 groups/flatItems）时应从 summaries 降级提取非归档会话，且 router.navigate 异步失败自动回退 History API
+  const { doc } = createMiniDom();
+  const storage = createMemoryStorage();
+  const pushedPaths = [];
+  const win = {
+    location: { pathname: '/' },
+    history: { pushState(_s, _t, u) { pushedPaths.push(u); win.location.pathname = u; } },
+    dispatchEvent() {},
+    addEventListener() {},
+    removeEventListener() {},
+    matchMedia: () => ({ matches: false })
+  };
+  const wrap = doc.createElement('div');
+  const sb = doc.createElement('div');
+  sb.setAttribute('data-testid', 'conversation-list-sidebar');
+  sb.__reactFiber$mock = {
+    memoizedProps: {
+      value: {
+        store: {
+          getState: () => ({
+            trajectorySummaries: {
+              summaries: {
+                rx1: { summary: 'StoreOnly会话', status: 2 },
+                rx2: { summary: '已归档', annotations: { archived: true }, status: 1 }
+              }
+            }
+          })
+        }
+      }
+    },
+    return: {
+      memoizedProps: {
+        value: {
+          buildLocation: () => ({ href: '/c/rx1' }),
+          navigate: () => Promise.reject(new Error('route template changed'))
+        }
+      },
+      return: null
+    }
+  };
+  wrap.appendChild(sb);
+  doc.body.appendChild(wrap);
+  storage.setItem(AGStatusPill.STATUS_STORAGE_KEY, JSON.stringify({
+    rx1: { status: 'in_progress', updatedAt: 100, source: 'auto' },
+    rx2: { status: 'completed', updatedAt: 90, source: 'manual' }
+  }));
+  const ctrl = AGSidebarStatus.createSidebarStatusController({ document: doc, window: win, storage });
+  try {
+    ctrl.start();
+    const chip = ctrl.getFilterBarEl()?.querySelector('[data-testid="ag-sb-filter-chip-in_progress"]');
+    assert.ok(chip && chip.textContent.includes('1'), '仅命中 reduxStore 时也须统计出未归档会话');
+    chip.click();
+    const row = ctrl.getFilterResultsEl()?.querySelector('[data-ag-sb-result-row="true"]');
+    assert.ok(row && row.getAttribute('data-cascade-id') === 'rx1');
+    row.click();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.deepEqual(pushedPaths, ['/c/rx1'], 'router.navigate 异步失败后须回退 History API');
   } finally {
     ctrl.dispose();
   }

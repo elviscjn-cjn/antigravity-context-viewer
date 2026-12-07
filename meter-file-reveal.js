@@ -36,7 +36,7 @@ function parseLocalFileTarget(rawInput, options = {}) {
     hadFileProtocol = true;
     candidate = candidate.replace(/^file:\/\/(?:localhost)?/i, '');
   } else if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(candidate) && !/^[A-Za-z]:[\\/]/.test(candidate)) {
-    // 其它未知非本地 URI scheme 一律拒绝
+    // 其它未知非本地 URI scheme 直接拒绝
     return { ok: false, reason: 'unsupported_protocol', localPath: '' };
   }
 

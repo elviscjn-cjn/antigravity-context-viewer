@@ -559,9 +559,47 @@
     return [];
   })();
 
+  // 无 source 字段的历史记录中，仅将旧版自动写入的 in_progress 视作运行时残留，避免误清老版本手动标注的待确认或已暂停状态
+  const AUTO_DERIVED_SESSION_STATUSES = new Set(['in_progress']);
+  const UUID_STATUS_KEY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  function normalizeSessionStatusId(rawId) {
+    const sid = String(rawId || '').trim();
+    if (!sid || sid.length > 160) return '';
+    return UUID_STATUS_KEY_RE.test(sid) ? sid.toLowerCase() : sid;
+  }
+
+  function isAutoManagedSessionStatusRecord(rec) {
+    if (!rec) return false;
+    if (typeof rec === 'string') return AUTO_DERIVED_SESSION_STATUSES.has(rec);
+    if (typeof rec !== 'object') return false;
+    if (rec.source === 'manual') return false;
+    if (rec.source === 'auto') return true;
+    return AUTO_DERIVED_SESSION_STATUSES.has(String(rec.status || '').trim());
+  }
+
   function normalizeSessionStatusMapEntries(mapObj) {
     if (!mapObj || typeof mapObj !== 'object' || Array.isArray(mapObj)) return {};
-    const entries = Object.entries(mapObj).filter(([k, v]) => k && v && typeof v === 'object' && typeof v.status === 'string');
+    const deduped = new Map();
+    for (const [rawKey, v] of Object.entries(mapObj)) {
+      const sid = normalizeSessionStatusId(rawKey);
+      if (!sid || !v) continue;
+      const rawStatus = typeof v === 'string' ? v.trim() : (typeof v === 'object' ? String(v.status || '').trim() : '');
+      if (!rawStatus) continue;
+      const updatedAt = (typeof v === 'object' && Number.isFinite(Number(v.updatedAt))) ? Math.round(Number(v.updatedAt)) : 0;
+      const rawSource = (typeof v === 'object' && typeof v.source === 'string') ? v.source.trim().toLowerCase() : '';
+      const source = (rawSource === 'auto' || rawSource === 'manual') ? rawSource : '';
+      const nextRec = source ? { status: rawStatus, updatedAt, source } : { status: rawStatus, updatedAt };
+      const prev = deduped.get(sid);
+      if (
+        !prev
+        || updatedAt > Number(prev.updatedAt || 0)
+        || (updatedAt === Number(prev.updatedAt || 0) && source === 'manual' && prev.source !== 'manual')
+      ) {
+        deduped.set(sid, nextRec);
+      }
+    }
+    const entries = Array.from(deduped.entries());
     if (entries.length > STATUS_PILL_MAX_ENTRIES) {
       entries.sort((a, b) => Number(a[1]?.updatedAt || 0) - Number(b[1]?.updatedAt || 0));
       return Object.fromEntries(entries.slice(entries.length - STATUS_PILL_MAX_ENTRIES));
@@ -592,8 +630,9 @@
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            sessionStatusMapCache = parsed;
-            return parsed;
+            const clean = normalizeSessionStatusMapEntries(parsed);
+            sessionStatusMapCache = clean;
+            return clean;
           }
         }
       }
@@ -614,17 +653,29 @@
       }
     } catch { }
   }
-  function readExplicitSessionStatusForId(sessionId) {
-    const sid = String(sessionId || '').trim();
+  function readExplicitSessionStatusEntryForId(sessionId) {
+    const sid = normalizeSessionStatusId(sessionId);
     if (!sid) return null;
     const map = readSessionStatusMap();
-    const rec = map[sid];
+    const rec = map[sid] || map[String(sessionId || '').trim()];
     if (!rec) return null;
     const raw = (rec && typeof rec === 'object') ? rec.status : (typeof rec === 'string' ? rec : '');
     if (!raw || raw === 'none') return null;
-    return (typeof AGStatusPill !== 'undefined' && typeof AGStatusPill.normalizeStatus === 'function')
+    const normStatus = (typeof AGStatusPill !== 'undefined' && typeof AGStatusPill.normalizeStatus === 'function')
       ? AGStatusPill.normalizeStatus(raw, { allowNone: true })
       : raw;
+    if (!normStatus || normStatus === 'none') return null;
+    const source = (rec && typeof rec === 'object' && (rec.source === 'auto' || rec.source === 'manual'))
+      ? rec.source
+      : '';
+    const updatedAt = (rec && typeof rec === 'object' && Number.isFinite(Number(rec.updatedAt)))
+      ? Number(rec.updatedAt)
+      : 0;
+    return { status: normStatus, source, updatedAt };
+  }
+  function readExplicitSessionStatusForId(sessionId) {
+    const entry = readExplicitSessionStatusEntryForId(sessionId);
+    return entry ? entry.status : null;
   }
   function readSessionStatusForId(sessionId) {
     return readExplicitSessionStatusForId(sessionId) || 'draft';
@@ -854,15 +905,341 @@
     if (boundSid && !sameRouteId(boundSid, sid)) return false;
     return true;
   }
+  let cachedHostReduxStore = null;
+  let lastHostStoreMissAtMs = 0;
+
+  function findHostReduxStoreFromDom(forceScan = false) {
+    if (cachedHostReduxStore && typeof cachedHostReduxStore.getState === 'function') {
+      try {
+        const st = cachedHostReduxStore.getState();
+        if (st && st.trajectorySummaries && typeof st.trajectorySummaries === 'object') {
+          return cachedHostReduxStore;
+        }
+      } catch { }
+      cachedHostReduxStore = null;
+    }
+    if (typeof document === 'undefined') return null;
+    const nowScan = Date.now();
+    if (!forceScan && lastHostStoreMissAtMs > 0 && (nowScan - lastHostStoreMissAtMs) < 3500) {
+      return null;
+    }
+
+    const inspectFiberForStore = (fiber) => {
+      if (!fiber || typeof fiber !== 'object') return null;
+      const val = fiber.memoizedProps?.value;
+      const cand = val?.store || (typeof val?.getState === 'function' ? val : null) || fiber.memoizedProps?.store || null;
+      if (cand && typeof cand.getState === 'function') {
+        try {
+          const st = cand.getState();
+          if (st && st.trajectorySummaries && typeof st.trajectorySummaries === 'object') {
+            return cand;
+          }
+        } catch { }
+      }
+      return null;
+    };
+
+    try {
+      const anchors = [
+        document.querySelector?.('[data-testid="conversation-list-sidebar"]'),
+        document.querySelector?.('[data-testid="conversation-view"]'),
+        document.getElementById?.('root')?.firstElementChild,
+        document.body?.firstElementChild
+      ].filter(Boolean);
+      for (const anchor of anchors) {
+        const fiberKey = Object.keys(anchor).find((k) => k.startsWith('__reactFiber') || k.startsWith('__reactInternalInstance'));
+        if (!fiberKey || !anchor[fiberKey]) continue;
+        let cur = anchor[fiberKey];
+        for (let depth = 0; depth < 512 && cur; depth += 1, cur = cur.return) {
+          const found = inspectFiberForStore(cur);
+          if (found) {
+            cachedHostReduxStore = found;
+            return found;
+          }
+        }
+      }
+
+      // 兜底：从 #root 的 __reactContainer$ 浅层向下扫描顶层 Provider
+      const rootEl = document.getElementById?.('root') || document.body;
+      if (rootEl) {
+        const containerKey = Object.keys(rootEl).find((k) => k.startsWith('__reactContainer'));
+        const rootFiber = containerKey ? rootEl[containerKey] : null;
+        if (rootFiber) {
+          const queue = [rootFiber];
+          let visited = 0;
+          while (queue.length > 0 && visited < 160) {
+            const node = queue.shift();
+            visited += 1;
+            const found = inspectFiberForStore(node);
+            if (found) {
+              cachedHostReduxStore = found;
+              lastHostStoreMissAtMs = 0;
+              return found;
+            }
+            if (node.child) queue.push(node.child);
+            if (node.sibling) queue.push(node.sibling);
+          }
+        }
+      }
+    } catch { }
+    lastHostStoreMissAtMs = Date.now();
+    return null;
+  }
+
+  function readHostLiveTrajectoryState() {
+    const empty = {
+      hasHostStore: false,
+      runningIds: new Set(),
+      archivedIds: new Set(),
+      knownIds: new Set()
+    };
+    try {
+      const store = findHostReduxStoreFromDom();
+      if (!store) return empty;
+      const ts = store.getState()?.trajectorySummaries;
+      if (!ts || typeof ts !== 'object') return empty;
+      const runningIds = new Set();
+      const archivedIds = new Set();
+      const knownIds = new Set();
+      const summaries = (ts.summaries && typeof ts.summaries === 'object') ? ts.summaries : {};
+      for (const [rawId, info] of Object.entries(summaries)) {
+        const sid = normalizeSessionStatusId(rawId);
+        if (!sid) continue;
+        knownIds.add(sid);
+        if (info?.annotations?.archived === true) {
+          archivedIds.add(sid);
+          continue;
+        }
+        const stVal = info?.status;
+        if (stVal === 2 || stVal === 4 || stVal === 'RUNNING' || stVal === 'BUSY') {
+          runningIds.add(sid);
+        }
+      }
+      const activeIdx = (ts.indexes?.active && typeof ts.indexes.active === 'object') ? ts.indexes.active : null;
+      if (activeIdx) {
+        for (const rawId of Object.keys(activeIdx)) {
+          const sid = normalizeSessionStatusId(rawId);
+          if (sid && !archivedIds.has(sid)) {
+            knownIds.add(sid);
+            runningIds.add(sid);
+          }
+        }
+      }
+      return { hasHostStore: true, runningIds, archivedIds, knownIds };
+    } catch {
+      return empty;
+    }
+  }
+
+  /**
+   * 统一的会话运行态判定入口（前后台与自动巡检共用同一规则，防止多套判定冲突闪烁）。
+   * 依据：1) 宿主 Redux trajectorySummaries 实时运行态；2) 已对齐前景页的思考/停止按钮 DOM；3) 显式取消或后台结束事件。
+   * 不使用速度估算器 liveSpeed / warming / orbMode 等易对短历史回复误报的派生信号。
+   */
+  function evaluateSessionRunningTruth(rawSid, opts = {}) {
+    const sid = normalizeSessionStatusId(rawSid);
+    if (!sid || sid === 'default') return { decided: false, running: false, archived: false };
+
+    const explicitSignal = opts.explicitSignal || null;
+    if (explicitSignal && typeof explicitSignal === 'object') {
+      if (explicitSignal.routeTransition) {
+        return { decided: false, running: false, archived: false };
+      }
+      const running = Boolean(
+        explicitSignal.isGenerating
+        || explicitSignal.isThinking
+        || explicitSignal.phase === 'waiting'
+        || explicitSignal.phase === 'streaming'
+      );
+      return { decided: true, running, archived: false };
+    }
+
+    const now = Number(opts.nowMs) || Date.now();
+    const activeRoute = normalizeSessionStatusId(state.route || '');
+    const isActiveRoute = Boolean(activeRoute && sid === activeRoute);
+    const hostLive = opts.hostLive || readHostLiveTrajectoryState();
+    const inRouteSettle = Boolean(lastRouteSwitchAtMs > 0 && (now - lastRouteSwitchAtMs) < ROUTE_SWITCH_DOM_SETTLE_MS);
+    const settleTarget = normalizeSessionStatusId(lastRouteSwitchTargetId || '');
+    const isTransitionProtected = Boolean(inRouteSettle && (isActiveRoute || (settleTarget && sid === settleTarget)));
+
+    const domScope = isActiveRoute ? resolveActiveConversationDomScope(sid) : null;
+    if (isActiveRoute && domScope && !domScope.aligned && (domScope.inSettleWindow || domScope.domMismatch || domScope.onHomePage)) {
+      return { decided: false, running: false, archived: false };
+    }
+    if (isTransitionProtected && !hostLive.hasHostStore && !domScope?.aligned) {
+      return { decided: false, running: false, archived: false };
+    }
+
+    const domRunningNow = Boolean(
+      isActiveRoute
+      && domScope?.aligned
+      && (
+        (typeof detectHostStageDomThinking === 'function' && detectHostStageDomThinking(sid))
+        || (typeof detectHostStageStopGeneratingDom === 'function' && detectHostStageStopGeneratingDom(sid))
+      )
+    );
+
+    // 1. 宿主 Redux store 实时运行态（覆盖前后台会话）
+    if (hostLive.hasHostStore) {
+      if (hostLive.archivedIds.has(sid)) {
+        return { decided: true, running: false, archived: true };
+      }
+      if (hostLive.runningIds.has(sid)) {
+        return { decided: true, running: true, archived: false };
+      }
+      if (hostLive.knownIds.has(sid)) {
+        return { decided: true, running: domRunningNow, archived: false };
+      }
+    }
+
+    // 2. 无宿主 store 时：当前前景已对齐会话仅依据真实思考/停止按钮 DOM
+    if (isActiveRoute) {
+      if (domScope?.aligned) {
+        return { decided: true, running: domRunningNow, archived: false };
+      }
+      return { decided: false, running: false, archived: false };
+    }
+
+    // 3. 无宿主 store 的非当前会话兜底：检查未超时且明确的活跃 pending 请求
+    if (typeof dynamicBgPendingByRoute !== 'undefined' && dynamicBgPendingByRoute && typeof dynamicBgPendingByRoute.entries === 'function') {
+      for (const [rawRoute, entry] of Array.from(dynamicBgPendingByRoute.entries())) {
+        if (normalizeSessionStatusId(rawRoute) !== sid) continue;
+        const stale = now - Number(entry?.startedAtMs || 0) > DYNAMIC_BG_PENDING_TTL_MS;
+        if (stale) {
+          dynamicBgPendingByRoute.delete(rawRoute);
+        } else if (entry && (entry.stage === 'dispatched' || entry.stage === 'thinking_or_streaming')) {
+          return { decided: true, running: true, archived: false };
+        }
+      }
+    }
+    if (state.livePendingRequest && state.livePendingRequest.stage !== 'queued') {
+      if (normalizeSessionStatusId(state.livePendingRequest.cascadeId || '') === sid) {
+        return { decided: true, running: true, archived: false };
+      }
+    }
+
+    const rec = opts.record || null;
+    const ageMs = rec ? (now - Number(rec.updatedAt || 0)) : 0;
+    if (opts.force || (rec && rec.status !== 'in_progress') || ageMs >= 2500) {
+      return { decided: true, running: false, archived: false };
+    }
+    return { decided: false, running: false, archived: false };
+  }
+
+  let lastAutoStatusReconcileAtMs = 0;
+
+  function reconcileAutoSessionStatuses(opts = {}) {
+    if (!autoSessionStatusEnabled && opts.allowWhenAutoDisabled !== true) {
+      return { changed: false, removedIds: [], addedIds: [] };
+    }
+    const now = Date.now();
+    if (!opts.force && now - lastAutoStatusReconcileAtMs < 1000) {
+      return { changed: false, removedIds: [], addedIds: [] };
+    }
+    lastAutoStatusReconcileAtMs = now;
+
+    const map = readSessionStatusMap();
+    const hostLive = readHostLiveTrajectoryState();
+    const activeRoute = normalizeSessionStatusId(state.route || '');
+
+    // 为刚发送的消息保留 4s 宽限期，避免 Redux 状态尚未切入 RUNNING 前被提前清理
+    if (hostLive.hasHostStore && typeof dynamicBgPendingByRoute !== 'undefined' && dynamicBgPendingByRoute && typeof dynamicBgPendingByRoute.entries === 'function') {
+      for (const [rawRoute, entry] of Array.from(dynamicBgPendingByRoute.entries())) {
+        const normRoute = normalizeSessionStatusId(rawRoute);
+        const ageMs = now - Number(entry?.startedAtMs || 0);
+        const stale = ageMs > DYNAMIC_BG_PENDING_TTL_MS;
+        if (stale || (ageMs >= 4000 && normRoute && hostLive.knownIds.has(normRoute) && !hostLive.runningIds.has(normRoute))) {
+          dynamicBgPendingByRoute.delete(rawRoute);
+        }
+      }
+    }
+
+    const nextMap = { ...map };
+    const removedIds = [];
+    const addedIds = [];
+    let changed = false;
+
+    for (const [rawKey, rec] of Object.entries(map)) {
+      const sid = normalizeSessionStatusId(rawKey);
+      if (!sid) {
+        delete nextMap[rawKey];
+        changed = true;
+        continue;
+      }
+      if (!isAutoManagedSessionStatusRecord(rec)) continue;
+
+      const verdict = evaluateSessionRunningTruth(sid, { hostLive, nowMs: now, force: Boolean(opts.force), record: rec });
+      if (!verdict.decided) continue;
+
+      if (!verdict.running) {
+        delete nextMap[rawKey];
+        if (sid !== rawKey) delete nextMap[sid];
+        const rt = sessionAutoStatusRuntime.get(sid);
+        if (rt) {
+          rt.wasRunning = false;
+          rt.lastAutoStatus = null;
+        }
+        removedIds.push(sid);
+        changed = true;
+      } else if (rawKey !== sid || rec.status !== 'in_progress' || rec.source !== 'auto') {
+        delete nextMap[rawKey];
+        nextMap[sid] = { status: 'in_progress', updatedAt: Number(rec?.updatedAt || now) || now, source: 'auto' };
+        changed = true;
+      }
+    }
+
+    if (autoSessionStatusEnabled && hostLive.hasHostStore) {
+      for (const runSid of hostLive.runningIds) {
+        if (!runSid || hostLive.archivedIds.has(runSid)) continue;
+        const existing = nextMap[runSid];
+        if (existing && !isAutoManagedSessionStatusRecord(existing)) continue;
+        const rt = sessionAutoStatusRuntime.get(runSid);
+        if (rt?.manualLock) continue;
+        if (!existing || existing.status !== 'in_progress' || existing.source !== 'auto') {
+          nextMap[runSid] = { status: 'in_progress', updatedAt: now, source: 'auto' };
+          const nextRt = rt || { wasRunning: false, manualLock: false, lastAutoStatus: null };
+          nextRt.wasRunning = true;
+          nextRt.lastAutoStatus = 'in_progress';
+          sessionAutoStatusRuntime.set(runSid, nextRt);
+          addedIds.push(runSid);
+          changed = true;
+        }
+      }
+    }
+
+    if (changed) {
+      writeSessionStatusMap(nextMap);
+      notifySessionStatusChanged('', null);
+      if (activeRoute && (removedIds.includes(activeRoute) || addedIds.includes(activeRoute)) && canSyncStatusPillForSession(activeRoute)) {
+        lastStatusPillSyncSig = '';
+        const activeNext = nextMap[activeRoute]?.status || 'none';
+        try {
+          sessionStatusPillCtrl?.sync?.({
+            sessionId: activeRoute,
+            status: activeNext,
+            autoEnabled: autoSessionStatusEnabled,
+            animate: true
+          });
+        } catch { }
+      }
+    }
+    return { changed, removedIds, addedIds };
+  }
+
   function syncAutoSessionStatusForCurrentRoute(explicitSid = '', explicitSignal = null) {
     if (!autoSessionStatusEnabled) return null;
-    const sid = String(explicitSid || state.route || '').trim();
+    const sid = normalizeSessionStatusId(explicitSid || state.route || '');
     if (!sid || sid === 'default') return null;
-    const sig = explicitSignal || (typeof buildLiveDynamicBgHostSignal === 'function' ? buildLiveDynamicBgHostSignal(sid) : null);
-    if (!sig) return null;
-    // 路由切换或 DOM 归属尚未对齐的过渡帧跳过自动状态写入，避免跨会话串改
-    if (sig.routeTransition) {
-      return readExplicitSessionStatusForId(sid);
+
+    // 用户手动选定的状态保持原样，自动监测不覆盖也不自动清除
+    const existingEntry = readExplicitSessionStatusEntryForId(sid);
+    if (existingEntry && !isAutoManagedSessionStatusRecord(existingEntry)) {
+      return existingEntry.status;
+    }
+
+    const verdict = evaluateSessionRunningTruth(sid, { explicitSignal, record: existingEntry });
+    if (!verdict.decided) {
+      return existingEntry ? existingEntry.status : null;
     }
 
     let rt = sessionAutoStatusRuntime.get(sid);
@@ -871,26 +1248,14 @@
       sessionAutoStatusRuntime.set(sid, rt);
     }
 
-    const domScope = !explicitSignal ? resolveActiveConversationDomScope(sid) : null;
-    const canUseDomFallback = Boolean(!explicitSignal && domScope?.aligned);
-    const domRunningFallback = canUseDomFallback && Boolean(
-      (typeof detectHostStageDomThinking === 'function' && detectHostStageDomThinking(sid))
-      || (typeof detectHostStageStopGeneratingDom === 'function' && detectHostStageStopGeneratingDom(sid))
-    );
-    const domPausedFallback = canUseDomFallback && detectHostSessionPausedDom(sid);
-    const isRunningNow = Boolean(sig.isGenerating || sig.isThinking || sig.phase === 'waiting' || sig.phase === 'streaming' || domRunningFallback);
-    const isPausedNow = !isRunningNow && Boolean(sig.aborted || sig.paused || domPausedFallback);
-
-    if (isRunningNow) {
-      // 新一轮生成开始：解除上一轮的手动锁定/清除状态，自动置为进行中
+    if (verdict.running) {
       if (!rt.wasRunning) {
         rt.manualLock = false;
       }
       rt.wasRunning = true;
       if (!rt.manualLock) {
-        const cur = readExplicitSessionStatusForId(sid);
-        if (cur !== 'in_progress') {
-          writeSessionStatusForId(sid, 'in_progress');
+        if (!existingEntry || existingEntry.status !== 'in_progress' || existingEntry.source !== 'auto') {
+          writeSessionStatusForId(sid, 'in_progress', { source: 'auto' });
           rt.lastAutoStatus = 'in_progress';
           if (canSyncStatusPillForSession(sid)) {
             lastStatusPillSyncSig = '';
@@ -901,41 +1266,17 @@
       return 'in_progress';
     }
 
-    if (isPausedNow) {
-      const wasActive = rt.wasRunning;
-      rt.wasRunning = false;
-      if (!rt.manualLock && (wasActive || sig.aborted || sig.paused || readExplicitSessionStatusForId(sid) === 'in_progress')) {
-        const cur = readExplicitSessionStatusForId(sid);
-        if (cur !== 'paused') {
-          writeSessionStatusForId(sid, 'paused');
-          rt.lastAutoStatus = 'paused';
-          if (canSyncStatusPillForSession(sid)) {
-            lastStatusPillSyncSig = '';
-            try { sessionStatusPillCtrl?.sync?.({ sessionId: sid, status: 'paused', autoEnabled: autoSessionStatusEnabled, animate: true }); } catch { }
-          }
-        }
-      }
-      return 'paused';
-    }
-
-    // 刚从生成中顺利结束 -> 自动切换为待确认（in_review）
-    if (rt.wasRunning) {
-      rt.wasRunning = false;
-      if (!rt.manualLock) {
-        const targetNext = sig.failed ? 'paused' : 'in_review';
-        const cur = readExplicitSessionStatusForId(sid);
-        if (cur !== targetNext) {
-          writeSessionStatusForId(sid, targetNext);
-          rt.lastAutoStatus = targetNext;
-          if (canSyncStatusPillForSession(sid)) {
-            lastStatusPillSyncSig = '';
-            try { sessionStatusPillCtrl?.sync?.({ sessionId: sid, status: targetNext, autoEnabled: autoSessionStatusEnabled, animate: true }); } catch { }
-          }
-        }
-        return targetNext;
+    // 未在进行中（无思考也无回答）：自动清除非手动状态；原本已无状态则直接返回，避免重复写入
+    rt.wasRunning = false;
+    rt.lastAutoStatus = null;
+    if (existingEntry && isAutoManagedSessionStatusRecord(existingEntry)) {
+      clearSessionStatusForId(sid);
+      if (canSyncStatusPillForSession(sid)) {
+        lastStatusPillSyncSig = '';
+        try { sessionStatusPillCtrl?.sync?.({ sessionId: sid, status: 'none', autoEnabled: autoSessionStatusEnabled, animate: true }); } catch { }
       }
     }
-    return readExplicitSessionStatusForId(sid);
+    return null;
   }
   function notifySessionStatusChanged(sessionId, status) {
     try {
@@ -949,24 +1290,37 @@
       }
     } catch { }
   }
-  function writeSessionStatusForId(sessionId, status) {
-    const sid = String(sessionId || '').trim();
+  function writeSessionStatusForId(sessionId, status, opts = {}) {
+    const sid = normalizeSessionStatusId(sessionId);
     if (!sid) return 'draft';
     const clean = (typeof AGStatusPill !== 'undefined' && typeof AGStatusPill.normalizeStatus === 'function')
       ? AGStatusPill.normalizeStatus(status)
       : String(status || 'draft');
+    const source = opts.source === 'auto' ? 'auto' : 'manual';
     const map = readSessionStatusMap();
-    map[sid] = { status: clean, updatedAt: Date.now() };
+    // 单会话仅保留唯一状态：写入前移除同规范化 ID 的全部旧键，避免两态并存
+    for (const key of Object.keys(map)) {
+      if (normalizeSessionStatusId(key) === sid) {
+        delete map[key];
+      }
+    }
+    map[sid] = { status: clean, updatedAt: Date.now(), source };
     writeSessionStatusMap(map);
     notifySessionStatusChanged(sid, clean);
     return clean;
   }
   function clearSessionStatusForId(sessionId) {
-    const sid = String(sessionId || '').trim();
+    const sid = normalizeSessionStatusId(sessionId);
     if (!sid) return false;
     const map = readSessionStatusMap();
-    if (Object.prototype.hasOwnProperty.call(map, sid)) {
-      delete map[sid];
+    let removed = false;
+    for (const key of Object.keys(map)) {
+      if (normalizeSessionStatusId(key) === sid) {
+        delete map[key];
+        removed = true;
+      }
+    }
+    if (removed) {
       writeSessionStatusMap(map);
     }
     notifySessionStatusChanged(sid, null);
@@ -1370,7 +1724,7 @@
   let tflCardPinned = false;
   const VALID_TOPBAR_MODES = ['full', 'compact', 'hidden'];
   const VALID_PANEL_DOCK_MODES = ['popover', 'aux', 'page'];
-  // 旧「顶栏入口形态 / 顶栏状态条」已被右上角胶囊取代，设置项已删除：一律按完整显示处理，并清掉历史残留键
+  // 旧「顶栏入口形态 / 顶栏状态条」已被右上角胶囊取代，设置项已删除：按完整显示处理，并清掉历史残留键
   let topbarMode = (() => {
     try {
       if (typeof localStorage !== 'undefined') {
@@ -4115,7 +4469,7 @@
    * Antigravity 2.35+ 仅在焦点窗格拥有真实会话时渲染原生右侧栏；用户点击空白会话 2（输入/搜历史/选项目）时，
    * 若左侧已有其他真实会话正展开客户端原生侧栏（含原生浏览器），则在事件捕获期瞬时屏蔽空白窗格最外层容器上的
    * React 焦点切换回调并在 queueMicrotask 原样复原，确保会话 2 内部输入/下拉/按钮 100% 可用，同时右侧客户端
-   * 原生浏览器与原生侧栏无闪烁、零卸载、原封不动常驻保留。
+   * 原生浏览器与原生侧栏保持挂载、无闪烁常驻保留。
    */
   let blankPaneNativeAuxGuardActive = false;
   let triggerDockAuxOuterResizeFromPoint = null;
@@ -5158,7 +5512,7 @@
 
   /**
    * 激活插件跨会话常驻侧栏承接槽（针对空白新建会话或宿主卸载侧栏且无原生 [◫] 按钮的会话 2/3/4/5）：
-   * 先清空旧原生侧栏残留行内宽度杜绝纯黑死洞，再在同一帧把插件无缝挂载至 workspaceRow 最右侧，0 闪屏、0 退场、0 浮窗鬼影。
+   * 先清空旧原生侧栏残留行内宽度避免黑边，再在同一帧把插件挂载至 workspaceRow 最右侧，避免闪屏或残留浮窗。
    */
   function activatePinnedAuxFallbackDockForSwitch() {
     if (state.disposed || dockPosition !== 'aux' || isHostMarketplaceActive()) return false;
@@ -5197,7 +5551,7 @@
   /**
    * 立即执行一次待处理的跨会话侧栏常驻对齐检查（双向驱动）：
    * 1. 若目标会话 2/3/4/5 支持原生侧栏（顶栏最右上角存在 [◫] 按钮），自动点击打开原生侧栏（连同浏览器一起常驻）；
-   * 2. 若目标会话为空白新建会话或无原生 [◫] 按钮，自动无缝切入插件常驻侧栏槽 #ag-ws-pinned-aux-dock 保持右侧侧边栏不收起。
+   * 2. 若目标会话为空白新建会话或无原生 [◫] 按钮，自动切入插件常驻侧栏槽 #ag-ws-pinned-aux-dock 保持右侧侧边栏不收起。
    */
   function tryExecutePendingSessionSidePanelSync() {
     const task = pendingSessionSwitchPinSync;
@@ -5408,7 +5762,7 @@
         '.ag-ws-host-splitter::before,.ag-ws-sub-splitter::before{content:"";position:absolute;top:0;bottom:0;left:-3px;width:7px;cursor:col-resize;background:transparent;pointer-events:auto;}',
         '.ag-ws-host-splitter:hover,.ag-ws-sub-splitter:hover{background:rgba(255,255,255,0.22);}',
         '.ag-ws-host-splitter.is-resizing,.ag-ws-sub-splitter.is-resizing{background:rgba(255,255,255,0.34);}',
-        /* 跨会话保活原生隐藏侧栏（子 DOM 仍在时零卸载原地保留原生浏览器与插件，解除 hidden/transform/clip 隐藏） */
+        /* 跨会话保活原生隐藏侧栏（子 DOM 仍在时原地保留原生浏览器与插件，解除 hidden/transform/clip 隐藏） */
         '[data-ag-ws-force-keep-open="true"]{display:flex !important;visibility:visible !important;opacity:1 !important;pointer-events:auto !important;transform:none !important;clip-path:none !important;}',
         /* 三层滑动结构定宽对齐与面板最大化解锁 */
         '[data-testid="aux-pane-split"][data-split-three-layer-slide] > div[data-ag-aux-sized="true"] > [data-split-sized]{width:100% !important;}',
@@ -5470,7 +5824,7 @@
 
   /**
    * 判定上下文插件是否处于激活的工作区同级布局接管态：
-   * 未开启插件停靠、处于单浏览器模式、已收起/降级或辅助栏关闭时一律返回 false，确保纯原生多窗 100% 走客户端原生联动。
+   * 未开启插件停靠、处于单浏览器模式、已收起/降级或辅助栏关闭时返回 false，确保原生多窗走客户端默认联动。
    */
   function isPluginWorkspaceLayoutActive() {
     if (state.disposed) return false;
@@ -5619,7 +5973,7 @@
       btnSwap.addEventListener('click', (ev) => {
         ev?.stopPropagation?.();
         ev?.preventDefault?.();
-        // 强制约束：互换按键仅在真正处于「并排」状态时可用，单插件 / 单浏览器 / 收起 / 窄屏降级态一律拦截不可点击
+        // 约束：互换按键仅在真正处于「并排」状态时可用，单插件 / 单浏览器 / 收起 / 窄屏降级态均不可点击
         if (auxViewTab !== 'both' || auxCollapsed || auxAutoDegradedTriPane || btnSwap.disabled) return;
         const nextOrder = auxOrder === 'browser-first' ? 'plugin-first' : 'browser-first';
         setAuxOrder(nextOrder, { persist: true });
@@ -5827,7 +6181,7 @@
   }
 
   /**
-   * 还原宿主会话槽后执行零塌缩自检：
+   * 还原宿主会话槽后执行防塌缩自检：
    * 若真实布局下父容器宽度 >= 240px 而会话槽在还原后失去弹性并塌缩到 < 120px（典型于 react-resizable-panels 等纯内联 flex 容器），
    * 立即恢复弹性 flex 兜底，物理杜绝关闭侧栏或 Split Right 后整页会话归零变空白。
    */
@@ -6933,7 +7287,7 @@
           ls.removeAttribute?.('data-ag-ws-applied-lbasis');
           ls.removeAttribute?.('data-ag-ws-applied-lw');
 
-          // 终极零塌缩防线：确保还原后主会话槽不会在横向 flex 行中跌为 0px
+          // 防塌缩兜底：确保还原后主会话槽不会在横向 flex 行中跌为 0px
           if (!maximizedNow) {
             ensureRestoredFlexSlotNotCollapsed(ls, { origFlex, origGrow, origShrink, origBasis });
           }
@@ -7107,7 +7461,7 @@
   }
 
   /**
-   * 统一全量宿主行内样式清理与还原入口（单浏览器退场 / 宿主关闭侧栏 / 切回浮窗 / dispose 一律调用）：
+   * 统一全量宿主行内样式清理与还原入口（单浏览器退场 / 宿主关闭侧栏 / 切回浮窗 / dispose 均调用）：
    * 完全清空插件在左侧会话、宿主辅助栏外层、浏览器子节点、分隔线上的一切覆盖与自绘节点，保证零黑洞、无残留竖线。
    */
   function restoreAllHostInlineLayoutStyles(auxEl = null, { keepPinnedDock = false, preserveNativeOcclusion = false, sidePanelMaximized = false } = {}) {
@@ -7579,7 +7933,7 @@
   }
 
   /**
-   * 弹性主列铁律：不要向左侧会话区写入固定像素 width / max-width / flex: 0 0 px 死锁！
+   * 弹性主列约束：不要向左侧会话区写入固定像素 width / max-width / flex: 0 0 px 导致宽度锁定
    * 左侧会话区永远以弹性 flex 自动填满剩余 100% 空间，右侧辅助区精确设定钳位后的 auxW：
    * 拉窄辅助栏时左侧会话 0ms 自动补位零黑洞，宿主关闭侧栏瞬间左侧会话 0ms 弹性回满 100% 视口。
    */
@@ -14973,6 +15327,13 @@
           }
           try { if (typeof syncSessionFourViewsHost === 'function') syncSessionFourViewsHost(); } catch { }
         }
+        if (sidebarTouched) {
+          try {
+            if (typeof dynamicBgCtrl !== 'undefined' && dynamicBgCtrl && typeof dynamicBgCtrl.notifyLayoutBoundsChanged === 'function') {
+              dynamicBgCtrl.notifyLayoutBoundsChanged();
+            }
+          } catch { }
+        }
         invalidateHostLayoutSignature();
         scheduleHostDomMutationFlush({ urgent, syncSidebarAccount: sidebarTouched });
       });
@@ -15311,7 +15672,7 @@
           return;
         }
         // 第 3 根隔离线零漏抓保险：若宿主 React 重绘冒出紧贴 auxLeftEdge ±10px 的原生 col-resize 拖条抢在 #dock-aux-resizer 之前，
-        // 首次 pointerdown 当场静默隐藏该漏网原生拖条并直接启动插件 1:1 拖拽，杜绝「第一次拖不动、第二次才拖得动」
+        // 首次 pointerdown 当场隐藏漏网原生拖条并启动插件拖拽，避免首次拖不动的问题
         if (ev && ev.isPrimary !== false && (ev.button == null || ev.button === 0) && !wsActiveDragging
           && isPluginWorkspaceLayoutActive() && auxOrder !== 'browser-first'
           && typeof triggerDockAuxOuterResizeFromPoint === 'function') {
@@ -17020,9 +17381,6 @@
             streamingTps: dynTps
           };
         dynamicBgCtrl.updateHostSignal(liveSig);
-        if (!liveSig?.routeTransition) {
-          try { syncAutoSessionStatusForCurrentRoute(liveSig.route || state.route, liveSig); } catch { }
-        }
       }
     } catch { }
 
@@ -25423,7 +25781,7 @@
       }
     }
 
-    // 铁律 1：已确认的 completed 终态受最高保护，任何迟到的 cancelled / failed / working 回调都不要覆写
+    // 规则 1：已确认的 completed 终态保持不变，迟到的 cancelled / failed / working 回调不覆写
     if (!isNewTask && prev.phase === 'completed') {
       if (nextPhase !== 'completed') {
         return prev;
@@ -37234,21 +37592,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           sidebarStatusRememberFilter = savedSbRemember === true;
           try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_status_remember_filter', sidebarStatusRememberFilter ? 'true' : 'false'); } catch { }
         }
-        // Issue #210: 恢复并平滑迁移 5 项本地状态/偏好（会话状态表、自动监测状态、侧栏筛选条件、隐藏邮箱、额度看板配色）+ 首次切换引导标记
+        // 恢复并迁移本地偏好（会话状态表、自动监测状态、侧栏筛选条件、隐藏邮箱、额度看板配色）与首次切换引导标记
         const diskMigrationPatch = {};
-        if (!sessionStatusMapUserMutated) {
-          const diskStatusMap = (settingsRes.sessionStatusMap && typeof settingsRes.sessionStatusMap === 'object' && !Array.isArray(settingsRes.sessionStatusMap))
-            ? settingsRes.sessionStatusMap
-            : null;
-          if (settingsRes.sessionStatusMapPersisted && diskStatusMap) {
-            writeSessionStatusMap(diskStatusMap, { persist: false, fromSettingsLoad: true });
-          } else {
-            const localStatusMap = readSessionStatusMap();
-            if (localStatusMap && Object.keys(localStatusMap).length > 0) {
-              diskMigrationPatch.sessionStatusMap = normalizeSessionStatusMapEntries(localStatusMap);
-            }
-          }
-        }
         if (!autoSessionStatusUserMutated) {
           if (settingsRes.autoSessionStatusEnabledExplicit === true || typeof settingsRes.uiPreferences?.autoSessionStatusEnabled === 'boolean') {
             const diskAutoStatus = settingsRes.autoSessionStatusEnabled ?? settingsRes.uiPreferences?.autoSessionStatusEnabled;
@@ -37257,9 +37602,31 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             try {
               const localAutoRaw = typeof localStorage !== 'undefined' ? localStorage.getItem(AUTO_SESSION_STATUS_STORAGE_KEY) : null;
               if (localAutoRaw === 'false' || localAutoRaw === 'true') {
+                setAutoSessionStatusEnabled(localAutoRaw === 'true', { persist: false, fromSettingsLoad: true });
                 diskMigrationPatch.autoSessionStatusEnabled = localAutoRaw === 'true';
               }
             } catch { }
+          }
+        }
+        if (!sessionStatusMapUserMutated) {
+          const diskStatusMap = (settingsRes.sessionStatusMap && typeof settingsRes.sessionStatusMap === 'object' && !Array.isArray(settingsRes.sessionStatusMap))
+            ? settingsRes.sessionStatusMap
+            : null;
+          let needsDiskStatusMigration = false;
+          if (settingsRes.sessionStatusMapPersisted && diskStatusMap) {
+            writeSessionStatusMap(diskStatusMap, { persist: false, fromSettingsLoad: true });
+          } else {
+            const localStatusMap = readSessionStatusMap();
+            if (localStatusMap && Object.keys(localStatusMap).length > 0) {
+              writeSessionStatusMap(localStatusMap, { persist: false, fromSettingsLoad: true });
+              needsDiskStatusMigration = true;
+            }
+          }
+          if (autoSessionStatusEnabled) {
+            try { reconcileAutoSessionStatuses({ force: true }); } catch { }
+          }
+          if (needsDiskStatusMigration) {
+            diskMigrationPatch.sessionStatusMap = normalizeSessionStatusMapEntries(readSessionStatusMap());
           }
         }
         if (!sidebarStatusFilterUserMutated) {
@@ -38539,8 +38906,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         return SIDEBAR_STATUS_MOD?.getExplicitStatusFromMap ? SIDEBAR_STATUS_MOD.getExplicitStatusFromMap(map, sid) : null;
       },
       onSetSessionStatus: (sid, nextStatus) => {
-        const targetId = String(sid || '').trim();
-        writeSessionStatusForId(targetId, nextStatus);
+        const targetId = normalizeSessionStatusId(sid);
+        writeSessionStatusForId(targetId, nextStatus, { source: 'manual' });
         if (targetId) {
           const rt = sessionAutoStatusRuntime.get(targetId) || { wasRunning: false, manualLock: false, lastAutoStatus: null };
           rt.manualLock = true;
@@ -38552,10 +38919,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
       },
       onClearSessionStatus: (sid) => {
-        const targetId = String(sid || '').trim();
+        const targetId = normalizeSessionStatusId(sid);
         clearSessionStatusForId(targetId);
         if (targetId) {
-          const rt = sessionAutoStatusRuntime.get(targetId) || { wasRunning: false, manualLock: false, lastAutoStatus: null };
+          const runningNow = Boolean(evaluateSessionRunningTruth(targetId)?.running);
+          const rt = sessionAutoStatusRuntime.get(targetId) || { wasRunning: runningNow, manualLock: false, lastAutoStatus: null };
+          if (runningNow) rt.wasRunning = true;
           rt.manualLock = true;
           rt.lastAutoStatus = null;
           sessionAutoStatusRuntime.set(targetId, rt);
@@ -38848,7 +39217,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let dynamicBgPersistTimer = null;
   let dynamicBgChannel = null;
   let dynamicBgCtrl = null;
-  // 跨会话记录仍在等待首字/思考中的请求（切走再切回后无缝恢复，不因前后台路由切换被误清）
+  // 跨会话记录仍在等待首字/思考中的请求（切走再切回后自动恢复，不因前后台路由切换被误清）
   const dynamicBgPendingByRoute = new Map();
   const DYNAMIC_BG_PENDING_TTL_MS = 15 * 60 * 1000;
 
@@ -42526,7 +42895,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return setPluginThemeMode(mode, { persist: true, syncHost: true, hostFollowSystem: mode === 'auto', source: 'menubar' });
   }
   // 菜单行主题开关的整窗换肤：按钮滑动的同时（t=0ms）立即并发触发宿主与插件换色，
-  // 不冻住滑块（WAAPI 合成线程动画一路丝滑到底），并采用轻薄柔和的合成层色温交叉过渡（峰值 0.42），
+  // 不冻住滑块（WAAPI 合成线程动画保持流畅过渡），并采用轻薄柔和的合成层色温交叉过渡（峰值 0.42），
   // 宿主类名一翻转即刻从当前透明度平滑淡出，重型图表与标题栏回读延后到淡出后异步执行。
   const THEME_WASH_PEAK = 0.42;
   const THEME_WASH_RAMP_MS = 140;
@@ -45237,7 +45606,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         ? classicTopbarHostEl.attachShadow({ mode: 'open' })
         : classicTopbarHostEl;
       const st = document.createElement('style');
-      // 1:1 迁移自 v0.9.3 src/renderer/styles.css 经典顶栏五项组件局部样式
+      // 迁移自 v0.9.3 src/renderer/styles.css 经典顶栏五项组件局部样式
       st.textContent = `
         :host {
           display: inline-flex;
@@ -48985,10 +49354,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         pluginLang: currentPanelLanguage,
         autoEnabled: autoSessionStatusEnabled,
         onStatusChange: (nextStatus, changedSid, source) => {
-          const targetId = String(changedSid || sessionStatusPillCtrl?.getState?.()?.sessionId || resolveActiveConversationIdForStatusPill() || '').trim();
+          const targetId = normalizeSessionStatusId(changedSid || sessionStatusPillCtrl?.getState?.()?.sessionId || resolveActiveConversationIdForStatusPill() || '');
           if (!targetId) return;
-          writeSessionStatusForId(targetId, nextStatus);
-          if (source && source !== 'auto') {
+          const statusSource = source === 'auto' ? 'auto' : 'manual';
+          writeSessionStatusForId(targetId, nextStatus, { source: statusSource });
+          if (statusSource === 'manual') {
             const rt = sessionAutoStatusRuntime.get(targetId) || { wasRunning: false, manualLock: false, lastAutoStatus: null };
             rt.manualLock = true;
             sessionAutoStatusRuntime.set(targetId, rt);
@@ -48996,10 +49366,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           lastStatusPillSyncSig = '';
         },
         onClearStatus: (changedSid) => {
-          const targetId = String(changedSid || sessionStatusPillCtrl?.getState?.()?.sessionId || resolveActiveConversationIdForStatusPill() || '').trim();
+          const targetId = normalizeSessionStatusId(changedSid || sessionStatusPillCtrl?.getState?.()?.sessionId || resolveActiveConversationIdForStatusPill() || '');
           if (!targetId) return;
           clearSessionStatusForId(targetId);
-          const rt = sessionAutoStatusRuntime.get(targetId) || { wasRunning: false, manualLock: false, lastAutoStatus: null };
+          const runningNow = Boolean(evaluateSessionRunningTruth(targetId)?.running);
+          const rt = sessionAutoStatusRuntime.get(targetId) || { wasRunning: runningNow, manualLock: false, lastAutoStatus: null };
+          if (runningNow) rt.wasRunning = true;
           rt.manualLock = true;
           rt.lastAutoStatus = null;
           sessionAutoStatusRuntime.set(targetId, rt);
@@ -58592,7 +58964,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
     // Issue #164：所有非手动额度查询统一经过统一入口 rendererAutoQuotaGate
     // 1) 手动刷新（manual === true）永远放行，不受开关与限速影响；
-    // 2) 开关关闭：所有自动查询一律 0 请求，直接使用缓存；
+    // 2) 开关关闭：所有自动查询保持 0 请求，直接使用缓存；
     // 3) 开关开启：全局限速（前台 >= 设定间隔默认 15 分钟，后台 >= 30 分钟），缓存专用来源直接读缓存。
     if (meta._legacyTestBypass !== true) {
       const allowEmptySwitchRefresh = Boolean(
@@ -58793,7 +59165,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
       if (state.disposed) return null;
 
-      // 竞态防倒灌：切号前旧请求、被更新 generation 抢先提交的旧后台响应、或已取消请求，一律不得覆盖新状态
+      // 竞态防倒灌：切号前旧请求、被更新 generation 抢先提交的旧后台响应、或已取消请求，均不得覆盖新状态
       if (wasAborted || myAccountEpoch !== quotaAccountEpoch || myGen < quotaCommittedGeneration || payload?.staleDiscarded) {
         if (quotaInFlightEntry === entry) {
           quotaState.busy = false;
@@ -61348,9 +61720,9 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         if (dynamicBgCtrl && typeof dynamicBgCtrl.updateHostSignal === 'function') {
           const liveSigNow = buildLiveDynamicBgHostSignal(String(id || ''));
           dynamicBgCtrl.updateHostSignal(liveSigNow);
-          if (liveSigNow && !liveSigNow.routeTransition) {
-            try { syncAutoSessionStatusForCurrentRoute(String(id || ''), liveSigNow); } catch { }
-          }
+        }
+        if (id) {
+          try { syncAutoSessionStatusForCurrentRoute(String(id)); } catch { }
         }
       } catch { }
       if (keepAuxOpen && id && activeContextTab === 'session' && !state.timelineLoading) {
@@ -61369,6 +61741,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     if (!document.hidden && !(typeof isThemeTransitionActive !== 'undefined' && isThemeTransitionActive)) {
       if (id) checkHostDomCompactionSignals();
       try { syncSessionStatusPill({ skipAutoStatus: id !== prevRoute }); } catch { }
+      try { reconcileAutoSessionStatuses(); } catch { }
       try { turnBranchCtrl?.syncToolbars?.(); } catch { }
       if (nextLayout && Array.isArray(nextLayout.panes) && nextLayout.panes.length > 1) {
         syncBackgroundSplitPaneSessions(nextLayout);
@@ -63129,13 +63502,15 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       storedMap: readSessionStatusMap()
     }),
     setSessionStatusPillEnabledForTest: (enabled, opts = {}) => setSessionStatusPillEnabled(enabled, { persist: opts.persist === true }),
+    setAutoSessionStatusEnabledForTest: (enabled, opts = {}) => setAutoSessionStatusEnabled(enabled, { persist: opts.persist === true }),
     setSessionStatusPillLangForTest: (lang, opts = {}) => setSessionStatusPillLang(lang, { persist: opts.persist === true }),
-    setSessionStatusForTest: (status, sid) => {
-      const targetSid = String(sid || resolveActiveConversationIdForStatusPill() || '').trim();
-      const saved = writeSessionStatusForId(targetSid, status);
+    setSessionStatusForTest: (status, sid, opts = {}) => {
+      const targetSid = normalizeSessionStatusId(sid || resolveActiveConversationIdForStatusPill() || '');
+      const saved = writeSessionStatusForId(targetSid, status, opts);
       syncSessionStatusPill();
       return { sessionId: targetSid, status: saved, pillState: sessionStatusPillCtrl?.getState?.() || null };
     },
+    reconcileAutoSessionStatusesForTest: (opts = { force: true }) => reconcileAutoSessionStatuses(opts),
     syncSessionStatusPillForTest: () => syncSessionStatusPill(),
     triggerSessionStatusPillArchiveForTest: () => triggerNativeArchiveCurrentConversation(),
     getSidebarStatusController: () => sidebarStatusCtrl,
@@ -63200,6 +63575,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       clearQuotaTimers();
       if (autoSwitchDebounceTimer) { clearTimeout(autoSwitchDebounceTimer); autoSwitchDebounceTimer = null; }
       if (nsHostToastTimer) { clearTimeout(nsHostToastTimer); nsHostToastTimer = null; }
+      if (sessionStatusPersistTimer) { clearTimeout(sessionStatusPersistTimer); sessionStatusPersistTimer = null; }
       clearInterval(timer);
       sessionSnapshotCache.clear();
       bgPaneSyncLastAt.clear();
@@ -63302,10 +63678,26 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     if (typeof renderTurnFooterStats === 'function') renderTurnFooterStats();
     if (!wsActiveDragging) { try { sessionExportCtrl?.syncShareEntrypoints?.(); } catch { } }
   };
+  const onHostTransportReady = () => {
+    if (state.disposed) return;
+    const needsAccountsRetry = Boolean(
+      accountsUiState?.loadError
+      || accountsUiState?.feedbackTone === 'error'
+      || !accountsUiState?.overview?.accounts?.length
+    );
+    if (needsAccountsRetry && typeof refreshAccountsOverview === 'function') {
+      void refreshAccountsOverview({ silent: true, force: true });
+    }
+    if (typeof syncQuotaFromHost === 'function') {
+      void syncQuotaFromHost(false, { silent: true, source: 'transport_ready' });
+    }
+  };
   try {
     if (typeof window?.addEventListener === 'function') {
       window.addEventListener('resize', onComposerResize);
       activeDisposers.add(() => window?.removeEventListener?.('resize', onComposerResize));
+      window.addEventListener('ag-context-meter:transport-ready', onHostTransportReady);
+      activeDisposers.add(() => window?.removeEventListener?.('ag-context-meter:transport-ready', onHostTransportReady));
     }
   } catch { }
   refreshRegionPresetSelectOptions();

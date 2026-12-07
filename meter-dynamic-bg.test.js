@@ -198,7 +198,7 @@ function createMockElement(tagName, ownerDoc) {
   return el;
 }
 
-function createMockEnv() {
+function createMockEnv(opts = {}) {
   const docListeners = new Map();
   const winListeners = new Map();
   let nowMs = 1000;
@@ -248,9 +248,9 @@ function createMockEnv() {
   }
 
   const win = {
-    innerWidth: 1280,
-    innerHeight: 800,
-    devicePixelRatio: 2.5, // 测试 DPR 上限 1.5 裁剪
+    innerWidth: Number.isFinite(Number(opts?.innerWidth)) ? Number(opts.innerWidth) : 1280,
+    innerHeight: Number.isFinite(Number(opts?.innerHeight)) ? Number(opts.innerHeight) : 800,
+    devicePixelRatio: Number.isFinite(Number(opts?.dpr)) ? Number(opts.dpr) : 2.5, // 默认 2.5 测试 DPR 上限 1.5 裁剪
     performance: { now: () => nowMs },
     ResizeObserver: FakeResizeObserver,
     matchMedia: () => ({ matches: false }),
@@ -1540,4 +1540,100 @@ test('思考期除输入框外全元素透明毛玻璃化（深浅模式、6 个
   assert.equal(bubble.hasAttribute('data-ag-dynbg-glass'), false, '退场后用户气泡应还原');
 
   ctrl.dispose();
+});
+
+test('新会话开关左侧栏无黑边：ResizeObserver 与侧栏切换当帧对齐、过渡逐帧追随、亚像素贴边与隐藏停帧', async () => {
+  const env = createMockEnv({ innerWidth: 1280, innerHeight: 800, dpr: 1.25 });
+  assert.equal(env.win.devicePixelRatio, 1.25, 'createMockEnv 须生效传入的 dpr 参数');
+  const split = env.doc.createElement('div');
+  split.setAttribute('data-testid', 'sidebar-split');
+  const leftSb = env.doc.createElement('aside');
+  leftSb.id = 'host-sidebar';
+  leftSb.__rect = { left: 0, top: 44, width: 260, height: 756 };
+  const stage = env.doc.createElement('div');
+  stage.setAttribute('data-testid', 'conversation-view');
+  stage.__rect = { left: 260, top: 44, width: 1020, height: 756 };
+  const editor = env.doc.createElement('textarea');
+  stage.appendChild(editor);
+  split.appendChild(leftSb);
+  split.appendChild(stage);
+  env.doc.body.appendChild(split);
+
+  const ctrl = dynamicBgMod.createDynamicBgController({
+    document: env.doc,
+    window: env.win,
+    initialConfig: { dynamicBgEnabled: true, dynamicBgDotDuration: 1.0 },
+    getIsLightTheme: () => false,
+    getMainStageEl: () => stage
+  });
+  ctrl.start();
+
+  // 进入 entrance_settled 停帧态
+  for (let i = 0; i < 80 && ctrl.getMetrics().rafActive; i++) {
+    env.stepRaf(50);
+  }
+  assert.equal(ctrl.getMetrics().entranceSettled, true);
+  assert.equal(ctrl.getMetrics().rafActive, false);
+
+  const canvas = env.doc.getElementById(dynamicBgMod.DYNAMIC_BG_CANVAS_ID);
+  assert.ok(canvas);
+  assert.equal(canvas.style.left, '260px');
+  assert.equal(canvas.style.width, '1020px');
+
+  // 1. 模拟点击收起左侧栏：stage 立即变为 left=0, width=1280，触发 ResizeObserver 回调（不等待任何 setTimeout）
+  const framesBeforeCollapse = ctrl.getMetrics().frameCount;
+  leftSb.__rect = { left: 0, top: 44, width: 0, height: 756 };
+  stage.__rect = { left: 0, top: 44, width: 1280, height: 756 };
+  for (const obs of env.observers) {
+    if (!obs.disconnected && typeof obs.cb === 'function') obs.cb([]);
+  }
+  assert.equal(canvas.style.left, '0px', '收起左侧栏当帧画布 left 应立即贴齐 0px，不残留黑边');
+  assert.equal(canvas.style.width, '1280px', '收起左侧栏当帧画布 width 应立即铺满 1280px');
+  assert.equal(canvas.width, Math.floor(1280 * 1.25), '1.25 DPR 下大跨度跳变应同步重建清晰物理缓冲');
+  assert.ok(ctrl.getMetrics().frameCount > framesBeforeCollapse, '尺寸跳变当帧应同步补画一帧');
+
+  // 2. 模拟带过渡动画的展开过程（80 -> 170 -> 260），每帧 CSS 边界都应紧贴无黑边
+  stage.__rect = { left: 80, top: 44, width: 1200, height: 756 };
+  ctrl.notifyLayoutBoundsChanged();
+  assert.equal(canvas.style.left, '80px');
+  assert.equal(canvas.style.width, '1200px');
+
+  stage.__rect = { left: 170, top: 44, width: 1110, height: 756 };
+  env.stepRaf(16);
+  assert.equal(canvas.style.left, '170px', '过渡追帧中画布 left 应逐帧同步');
+  assert.equal(canvas.style.width, '1110px');
+
+  stage.__rect = { left: 260, top: 44, width: 1020, height: 756 };
+  env.stepRaf(16);
+  assert.equal(canvas.style.left, '260px');
+  assert.equal(canvas.style.width, '1020px');
+
+  // 稳定后推进追帧自动停止，rAF 与 boundsChaseRaf 均不常驻
+  for (let i = 0; i < 10; i++) env.stepRaf(16);
+  assert.equal(ctrl.getMetrics().rafActive, false, '过渡稳定后主 rAF 应停止');
+  assert.equal(ctrl.getMetrics().boundsChaseActive, false, '过渡稳定后边界追帧 rAF 应停止');
+  assert.equal(env.rafQueue.size, 0, '稳定后 rAF 队列应为空');
+
+  // 3. 高 DPI 亚像素小数边界：自动外扩并吸附左右底视口边缘，避免 1~2px 杂色露底
+  stage.__rect = { left: 0.4, top: 44.2, width: 1279.2, height: 755.4 };
+  ctrl.notifyLayoutBoundsChanged();
+  assert.equal(canvas.style.left, '0px', '左侧 <=2px 亚像素应吸附至 0px');
+  assert.equal(canvas.style.width, '1280px', '右侧 <=2px 亚像素应吸附至视口右缘 1280px');
+  assert.equal(canvas.style.height, '756px', '底部 <=2px 亚像素应吸附至视口底缘消除杂色细边');
+
+  // 4. 页面切后台隐藏后，清理未触发的 boundsThrottleTimer 且隐藏期间不再绘制新帧
+  env.doc.hidden = true;
+  env.doc.dispatchEvent({ type: 'visibilitychange' });
+  const framesWhenHidden = ctrl.getMetrics().frameCount;
+  await new Promise((r) => setTimeout(r, 70));
+  stage.__rect = { left: 260, top: 44, width: 1020, height: 756 };
+  ctrl.notifyLayoutBoundsChanged();
+  assert.equal(ctrl.getMetrics().frameCount, framesWhenHidden, '页面隐藏期间不应继续触发边界重绘');
+
+  // 5. 校验底层 html/body 防露黑底主题色兜底规则
+  const styleText = env.doc.getElementById(dynamicBgMod.DYNAMIC_BG_STYLE_TAG_ID)?.textContent || '';
+  assert.match(styleText, /html\.ag-dynbg-active,\s*html\.ag-dynbg-active body\s*\{\s*background-color:/);
+
+  ctrl.dispose();
+  assert.equal(env.observers.every((o) => o.disconnected), true, '销毁后所有 ResizeObserver 应干净断开');
 });

@@ -256,7 +256,7 @@ function normalizeSubscriptionTierInfo(rawTier) {
 }
 
 /**
- * 已下线 / 已退役的模型标识：不再作为账号能力标签输出（历史缓存与残留池名一律过滤）
+ * 已下线 / 已退役的模型标识：不再作为账号能力标签输出（历史缓存与残留池名统一过滤）
  * 新增退役模型只需在此追加，无需改动推导逻辑
  */
 const RETIRED_CAPABILITY_MODEL_RE = /\bargon\b/i;
@@ -315,7 +315,7 @@ function sanitizeAccountCapabilities(rawList) {
 /**
  * 从账号真实配额快照中派生精简可用模型能力标签（不要编造或混入反代/优先级概念）
  * - 只认当前账号真实存在且未被禁用（noPermission）的模型；不再据档位或历史池名硬编码任何模型
- * - 已下线模型（Argon）一律不输出，即使快照里还残留该池
+ * - 已下线模型（Argon）不再输出，即使快照里还残留该池
  * - 展示顺序：代表性 Gemini 族 → Claude → GPT → 其余 Gemini 族，最多 4 个
  * @param {Object|null} quotaSnapshot
  * @param {string|null} tierCode 保留签名兼容，不再参与模型推断
@@ -3428,7 +3428,7 @@ function createAccountsManager(options = {}) {
       return null;
     })();
     const normSnap = normalizeSnapshotForView(rec.quotaSnapshot || null);
-    // 能力标签一律由最新快照实时推导；快照缺失时才回退到旧缓存，且旧缓存先剔除已下线模型（Argon）
+    // 能力标签由最新快照实时推导；快照缺失时才回退到旧缓存，且旧缓存先剔除已下线模型（Argon）
     const derivedCapabilities = deriveAccountCapabilities(normSnap, tierInfo.tierCode);
     const capabilities = derivedCapabilities.length
       ? derivedCapabilities
@@ -7734,14 +7734,98 @@ const sharedMgrRuntime = {
   directRequestFn: null,
   resolveCsrfToken: null,
   resolveCsrfTokenOrigin: '',
+  authOrigin: '',
+  sessionFetch: null,
+  getCapturedCsrfToken: null,
+  refreshCapturedCsrfToken: null,
+  onCapturedCsrfRejected: null,
+  rendererRpcFetcher: null,
+  isRemoteSender: false,
+  allowDaemonFallback: undefined,
+  allowHostOriginFallback: false,
+  authByOrigin: new Map(),
   getHostProcessPid: null,
   executionMode: null
 };
 
 function getSharedAccountsManager(opts = {}) {
   const applyRuntimeOpts = (targetRuntime, srcOpts) => {
-    if (srcOpts.origin && typeof srcOpts.origin === 'string') {
-      targetRuntime.currentOrigin = srcOpts.origin.trim();
+    if (!(targetRuntime.authByOrigin instanceof Map)) {
+      targetRuntime.authByOrigin = new Map();
+    }
+    const preserveAuthHooks = srcOpts.preserveAuthHooks === true;
+    const hasExplicitOrigin = Boolean(srcOpts.origin && typeof srcOpts.origin === 'string' && srcOpts.origin.trim());
+    const hasExplicitAuthConfig = Boolean(
+      srcOpts.isRemoteSender !== undefined ||
+      srcOpts.allowDaemonFallback !== undefined ||
+      srcOpts.allowHostOriginFallback !== undefined ||
+      typeof srcOpts.sessionFetch === 'function' ||
+      typeof srcOpts.getCapturedCsrfToken === 'function' ||
+      typeof srcOpts.refreshCapturedCsrfToken === 'function' ||
+      typeof srcOpts.onCapturedCsrfRejected === 'function' ||
+      typeof srcOpts.rendererRpcFetcher === 'function' ||
+      typeof srcOpts.resolveCsrfToken === 'function'
+    );
+    if (!preserveAuthHooks) {
+      if (hasExplicitOrigin) {
+        const cleanOrigin = srcOpts.origin.trim();
+        targetRuntime.currentOrigin = cleanOrigin;
+        targetRuntime.authOrigin = cleanOrigin;
+        const bucket = hasExplicitAuthConfig
+          ? {
+              sessionFetch: typeof srcOpts.sessionFetch === 'function' ? srcOpts.sessionFetch : null,
+              getCapturedCsrfToken: typeof srcOpts.getCapturedCsrfToken === 'function' ? srcOpts.getCapturedCsrfToken : null,
+              refreshCapturedCsrfToken: typeof srcOpts.refreshCapturedCsrfToken === 'function' ? srcOpts.refreshCapturedCsrfToken : null,
+              onCapturedCsrfRejected: typeof srcOpts.onCapturedCsrfRejected === 'function' ? srcOpts.onCapturedCsrfRejected : null,
+              rendererRpcFetcher: typeof srcOpts.rendererRpcFetcher === 'function' ? srcOpts.rendererRpcFetcher : null,
+              resolveCsrfToken: typeof srcOpts.resolveCsrfToken === 'function' ? srcOpts.resolveCsrfToken : null,
+              isRemoteSender: srcOpts.isRemoteSender === true,
+              allowDaemonFallback: srcOpts.allowDaemonFallback,
+              allowHostOriginFallback: srcOpts.allowHostOriginFallback === true
+            }
+          : (targetRuntime.authByOrigin.get(cleanOrigin) || {
+              sessionFetch: null,
+              getCapturedCsrfToken: null,
+              refreshCapturedCsrfToken: null,
+              onCapturedCsrfRejected: null,
+              rendererRpcFetcher: null,
+              resolveCsrfToken: null,
+              isRemoteSender: false,
+              allowDaemonFallback: undefined,
+              allowHostOriginFallback: false
+            });
+        if (hasExplicitAuthConfig) {
+          targetRuntime.authByOrigin.delete(cleanOrigin);
+          targetRuntime.authByOrigin.set(cleanOrigin, bucket);
+          while (targetRuntime.authByOrigin.size > 32) {
+            const oldestKey = targetRuntime.authByOrigin.keys().next().value;
+            targetRuntime.authByOrigin.delete(oldestKey);
+          }
+        }
+        targetRuntime.sessionFetch = bucket.sessionFetch;
+        targetRuntime.getCapturedCsrfToken = bucket.getCapturedCsrfToken;
+        targetRuntime.refreshCapturedCsrfToken = bucket.refreshCapturedCsrfToken;
+        targetRuntime.onCapturedCsrfRejected = bucket.onCapturedCsrfRejected;
+        targetRuntime.rendererRpcFetcher = bucket.rendererRpcFetcher;
+        targetRuntime.resolveCsrfToken = bucket.resolveCsrfToken;
+        targetRuntime.resolveCsrfTokenOrigin = bucket.resolveCsrfToken ? cleanOrigin : '';
+        targetRuntime.isRemoteSender = bucket.isRemoteSender;
+        targetRuntime.allowDaemonFallback = bucket.allowDaemonFallback;
+        targetRuntime.allowHostOriginFallback = bucket.allowHostOriginFallback;
+      } else {
+        if (typeof srcOpts.sessionFetch === 'function') targetRuntime.sessionFetch = srcOpts.sessionFetch;
+        if (typeof srcOpts.getCapturedCsrfToken === 'function') targetRuntime.getCapturedCsrfToken = srcOpts.getCapturedCsrfToken;
+        if (typeof srcOpts.refreshCapturedCsrfToken === 'function') targetRuntime.refreshCapturedCsrfToken = srcOpts.refreshCapturedCsrfToken;
+        if (typeof srcOpts.onCapturedCsrfRejected === 'function') targetRuntime.onCapturedCsrfRejected = srcOpts.onCapturedCsrfRejected;
+        if (typeof srcOpts.rendererRpcFetcher === 'function') targetRuntime.rendererRpcFetcher = srcOpts.rendererRpcFetcher;
+        if (typeof srcOpts.resolveCsrfToken === 'function') {
+          targetRuntime.resolveCsrfToken = srcOpts.resolveCsrfToken;
+          targetRuntime.resolveCsrfTokenOrigin = targetRuntime.currentOrigin;
+        }
+        if (srcOpts.isRemoteSender !== undefined) targetRuntime.isRemoteSender = srcOpts.isRemoteSender === true;
+        if (srcOpts.allowDaemonFallback !== undefined) targetRuntime.allowDaemonFallback = srcOpts.allowDaemonFallback;
+        if (srcOpts.allowHostOriginFallback !== undefined) targetRuntime.allowHostOriginFallback = srcOpts.allowHostOriginFallback === true;
+      }
     }
     if (typeof srcOpts.getLiveOrigins === 'function') {
       targetRuntime.getLiveOrigins = srcOpts.getLiveOrigins;
@@ -7761,12 +7845,6 @@ function getSharedAccountsManager(opts = {}) {
     if (typeof srcOpts.directRequestFn === 'function') {
       targetRuntime.directRequestFn = srcOpts.directRequestFn;
     }
-    if (typeof srcOpts.resolveCsrfToken === 'function') {
-      targetRuntime.resolveCsrfToken = srcOpts.resolveCsrfToken;
-      targetRuntime.resolveCsrfTokenOrigin = (srcOpts.origin && typeof srcOpts.origin === 'string')
-        ? srcOpts.origin.trim()
-        : targetRuntime.currentOrigin;
-    }
     if (typeof srcOpts.getHostProcessPid === 'function') {
       targetRuntime.getHostProcessPid = srcOpts.getHostProcessPid;
     }
@@ -7778,6 +7856,11 @@ function getSharedAccountsManager(opts = {}) {
   const resolvedStateDir = opts.stateDir || opts.storageDir || getStateDir();
   const stateDirDiffers = Boolean(resolvedStateDir && resolvedStateDir !== sharedMgrStateDir);
   if (!sharedAccountsMgr || opts.forceNew || stateDirDiffers) {
+    if (!opts.forceNew && stateDirDiffers) {
+      sharedMgrRuntime.localApi = null;
+      sharedMgrRuntime.directRequestFn = null;
+      sharedMgrRuntime.authByOrigin = new Map();
+    }
     if (!opts.forceNew && resolvedStateDir) sharedMgrStateDir = resolvedStateDir;
     const collector = opts.collector || require('./meter-collector');
     const localRuntime = opts.forceNew
@@ -7791,6 +7874,16 @@ function getSharedAccountsManager(opts = {}) {
           directRequestFn: null,
           resolveCsrfToken: null,
           resolveCsrfTokenOrigin: '',
+          authOrigin: '',
+          sessionFetch: null,
+          getCapturedCsrfToken: null,
+          refreshCapturedCsrfToken: null,
+          onCapturedCsrfRejected: null,
+          rendererRpcFetcher: null,
+          isRemoteSender: false,
+          allowDaemonFallback: undefined,
+          allowHostOriginFallback: false,
+          authByOrigin: new Map(),
           getHostProcessPid: null,
           executionMode: null
         }
@@ -7803,12 +7896,92 @@ function getSharedAccountsManager(opts = {}) {
       getHostProcessPid: opts.getHostProcessPid || (() => (typeof localRuntime.getHostProcessPid === 'function' ? localRuntime.getHostProcessPid() : null)),
       getExecutionMode: () => localRuntime.executionMode || opts.executionMode || null,
       getHostUserStatus: opts.getHostUserStatus || (async (callOpts = {}) => {
-        const localApi = localRuntime.localApi || require('./local-api');
-        const directFn = localRuntime.directRequestFn || requestGetUserStatusDirect;
-        // 严格按非 CDP 优先级收集候选：
-        // 1) Electron 主进程活跃窗口 webContents URL（最新实况）
-        // 2) 最近已确认的 currentOrigin
-        // 3) 同进程 authBootstrap 本机主语言服务与 daemon/(hub|ls)_*.json 后备（校验 pid 存活 + mtimeMs 最新）
+        // 入口即拍下当前请求的不可变认证与 origin 快照，避免跨 await 期间被并发多窗或 record-calls 覆盖
+        const snap = {
+          localApi: localRuntime.localApi || require('./local-api'),
+          directFn: localRuntime.directRequestFn || requestGetUserStatusDirect,
+          getLiveOrigins: localRuntime.getLiveOrigins,
+          currentOrigin: localRuntime.currentOrigin || '',
+          authOrigin: localRuntime.authOrigin || '',
+          sessionFetch: localRuntime.sessionFetch,
+          getCapturedCsrfToken: localRuntime.getCapturedCsrfToken,
+          refreshCapturedCsrfToken: localRuntime.refreshCapturedCsrfToken,
+          onCapturedCsrfRejected: localRuntime.onCapturedCsrfRejected,
+          rendererRpcFetcher: localRuntime.rendererRpcFetcher,
+          resolveCsrfToken: localRuntime.resolveCsrfToken,
+          resolveCsrfTokenOrigin: localRuntime.resolveCsrfTokenOrigin || '',
+          isRemoteSender: localRuntime.isRemoteSender === true,
+          allowDaemonFallback: localRuntime.allowDaemonFallback,
+          allowHostOriginFallback: localRuntime.allowHostOriginFallback === true,
+          daemonDir: localRuntime.daemonDir,
+          homeDir: localRuntime.homeDir,
+          isPidAlive: localRuntime.isPidAlive
+        };
+        const { localApi, directFn } = snap;
+        const extractVerifiedStatus = (raw) => {
+          const us = raw?.userStatus || (raw && typeof raw === 'object' && raw.email ? raw : null);
+          const email = normalizeEmail(raw?.email || us?.email || '');
+          if (!email) return null;
+          return {
+            email,
+            userStatus: us || { email }
+          };
+        };
+        const matchesBoundOrigin = (targetOrigin) => Boolean(
+          targetOrigin &&
+          snap.authOrigin &&
+          (targetOrigin === snap.authOrigin || localApi.isSameLoopbackEndpoint?.(targetOrigin, snap.authOrigin))
+        );
+        const tryOriginCandidate = async (cand) => {
+          const isBound = matchesBoundOrigin(cand.origin);
+          const useBoundRemoteSession = Boolean(isBound && snap.isRemoteSender && typeof snap.sessionFetch === 'function');
+          if (cand.csrfToken && !useBoundRemoteSession) {
+            try {
+              const res = await directFn(cand.origin, cand.csrfToken);
+              const verified = extractVerifiedStatus(res);
+              if (verified) {
+                localRuntime.currentOrigin = cand.origin;
+                return verified;
+              }
+            } catch { }
+          }
+          if (typeof localApi?.connect === 'function') {
+            const connectOpts = { origin: cand.origin };
+            if (isBound) {
+              if (typeof snap.sessionFetch === 'function') connectOpts.sessionFetch = snap.sessionFetch;
+              if (typeof snap.getCapturedCsrfToken === 'function') connectOpts.getCapturedCsrfToken = snap.getCapturedCsrfToken;
+              if (typeof snap.refreshCapturedCsrfToken === 'function') connectOpts.refreshCapturedCsrfToken = snap.refreshCapturedCsrfToken;
+              if (typeof snap.onCapturedCsrfRejected === 'function') connectOpts.onCapturedCsrfRejected = snap.onCapturedCsrfRejected;
+              if (typeof snap.resolveCsrfToken === 'function') connectOpts.resolveCsrfToken = snap.resolveCsrfToken;
+            } else if (typeof snap.resolveCsrfToken === 'function' && snap.resolveCsrfTokenOrigin && cand.origin === snap.resolveCsrfTokenOrigin) {
+              connectOpts.resolveCsrfToken = snap.resolveCsrfToken;
+            }
+            const api = await localApi.connect(connectOpts);
+            if (api?.origin) localRuntime.currentOrigin = api.origin;
+            const u = await api.call('GetUserStatus', {});
+            const verified = extractVerifiedStatus(u);
+            if (verified) return verified;
+          }
+          return null;
+        };
+        const tryRendererRpcFallback = async (targetOrigin) => {
+          if (typeof snap.rendererRpcFetcher !== 'function' || !targetOrigin) return null;
+          try {
+            const pair = await snap.rendererRpcFetcher(targetOrigin);
+            const rawStatus = pair?.userStatusRes || pair?.userStatus || pair || null;
+            const verified = extractVerifiedStatus(rawStatus);
+            if (verified) {
+              localRuntime.currentOrigin = targetOrigin;
+              return verified;
+            }
+          } catch { }
+          return null;
+        };
+
+        // 按非 CDP 优先级收集候选：
+        // 1) 当前触发窗口（优先通过 sessionFetch / 捕获 CSRF / 同源渲染 RPC 穿透远程 SSH 会话）
+        // 2) Electron 主进程活跃窗口 webContents URL
+        // 3) 同进程 authBootstrap 本机主语言服务与 daemon/(hub|ls)_*.json 后备
         const candidates = [];
         const seen = new Set();
         const pushCandidate = (origin, csrfToken = '', fromSource = '') => {
@@ -7822,9 +7995,9 @@ function getSharedAccountsManager(opts = {}) {
         };
 
         let liveOrigins = [];
-        if (typeof localRuntime.getLiveOrigins === 'function') {
+        if (typeof snap.getLiveOrigins === 'function') {
           try {
-            const rawLive = localRuntime.getLiveOrigins();
+            const rawLive = snap.getLiveOrigins();
             if (Array.isArray(rawLive)) liveOrigins = rawLive;
           } catch { }
         }
@@ -7832,60 +8005,66 @@ function getSharedAccountsManager(opts = {}) {
         try {
           if (typeof localApi?.loadHostAuthBootstrap === 'function') {
             bootstrapAuth = localApi.loadHostAuthBootstrap({
-              daemonDir: localRuntime.daemonDir,
-              homeDir: localRuntime.homeDir
+              daemonDir: snap.daemonDir,
+              homeDir: snap.homeDir
             });
           }
         } catch { }
         const hasOwnProcessTarget = Boolean(
-          localRuntime.currentOrigin ||
+          snap.currentOrigin ||
           liveOrigins.length > 0 ||
           (bootstrapAuth?.origin && bootstrapAuth?.csrfToken)
         );
-        // 当已明确拥有当前窗口 origin 或同进程主窗口/authBootstrap 时，不跨进程扫其他客户端的 daemon/hub_*.json，避免双开串号
-        const hubBackups = (hasOwnProcessTarget && localRuntime.daemonDir === undefined && localRuntime.homeDir === undefined)
-          ? []
-          : discoverDaemonHubOrigins({
-            daemonDir: localRuntime.daemonDir,
-            homeDir: localRuntime.homeDir,
-            isPidAlive: localRuntime.isPidAlive
-          });
+        const allowDaemonHubs = Boolean(
+          snap.allowDaemonFallback === true ||
+          snap.isRemoteSender === true ||
+          snap.allowHostOriginFallback === true ||
+          (!hasOwnProcessTarget && snap.allowDaemonFallback !== false) ||
+          snap.daemonDir !== undefined ||
+          snap.homeDir !== undefined
+        );
+        const hubBackups = allowDaemonHubs
+          ? discoverDaemonHubOrigins({
+            daemonDir: snap.daemonDir,
+            homeDir: snap.homeDir,
+            isPidAlive: snap.isPidAlive
+          })
+          : [];
 
-        if (callOpts?.force) {
+        const primaryBoundOrigin = snap.authOrigin || snap.currentOrigin || '';
+        if (callOpts?.force && !snap.isRemoteSender) {
           for (const lo of liveOrigins) pushCandidate(lo, '', 'electron_window');
-          if (localRuntime.currentOrigin) pushCandidate(localRuntime.currentOrigin, '', 'current_origin');
+          if (primaryBoundOrigin) pushCandidate(primaryBoundOrigin, '', 'current_origin');
           if (bootstrapAuth?.origin && bootstrapAuth?.csrfToken) pushCandidate(bootstrapAuth.origin, bootstrapAuth.csrfToken, 'auth_bootstrap');
           for (const hub of hubBackups) pushCandidate(hub.origin, hub.csrfToken, 'daemon_hub');
         } else {
-          if (localRuntime.currentOrigin) pushCandidate(localRuntime.currentOrigin, '', 'current_origin');
+          if (primaryBoundOrigin) pushCandidate(primaryBoundOrigin, '', 'current_origin');
           for (const lo of liveOrigins) pushCandidate(lo, '', 'electron_window');
           if (bootstrapAuth?.origin && bootstrapAuth?.csrfToken) pushCandidate(bootstrapAuth.origin, bootstrapAuth.csrfToken, 'auth_bootstrap');
           for (const hub of hubBackups) pushCandidate(hub.origin, hub.csrfToken, 'daemon_hub');
         }
 
+        let triedRendererRpc = false;
         for (const cand of candidates) {
+          const isBound = matchesBoundOrigin(cand.origin);
+          if (!isBound && !triedRendererRpc && primaryBoundOrigin && typeof snap.rendererRpcFetcher === 'function') {
+            triedRendererRpc = true;
+            const rpcRes = await tryRendererRpcFallback(primaryBoundOrigin);
+            if (rpcRes) return rpcRes;
+          }
           try {
-            if (cand.csrfToken) {
-              try {
-                const res = await directFn(cand.origin, cand.csrfToken);
-                localRuntime.currentOrigin = cand.origin;
-                return res;
-              } catch { }
-            }
-            if (typeof localApi?.connect === 'function') {
-              const connectOpts = { origin: cand.origin };
-              if (typeof localRuntime.resolveCsrfToken === 'function' && localRuntime.resolveCsrfTokenOrigin && cand.origin === localRuntime.resolveCsrfTokenOrigin) {
-                connectOpts.resolveCsrfToken = localRuntime.resolveCsrfToken;
-              }
-              const api = await localApi.connect(connectOpts);
-              if (api?.origin) localRuntime.currentOrigin = api.origin;
-              const u = await api.call('GetUserStatus', {});
-              return {
-                email: u?.userStatus?.email || '',
-                userStatus: u?.userStatus || null
-              };
-            }
+            const res = await tryOriginCandidate(cand);
+            if (res) return res;
           } catch { }
+          if (isBound && !triedRendererRpc && typeof snap.rendererRpcFetcher === 'function') {
+            triedRendererRpc = true;
+            const rpcRes = await tryRendererRpcFallback(cand.origin);
+            if (rpcRes) return rpcRes;
+          }
+        }
+        if (!triedRendererRpc && primaryBoundOrigin && typeof snap.rendererRpcFetcher === 'function') {
+          const rpcRes = await tryRendererRpcFallback(primaryBoundOrigin);
+          if (rpcRes) return rpcRes;
         }
         return null;
       })

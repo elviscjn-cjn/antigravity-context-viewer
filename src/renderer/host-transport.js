@@ -1,6 +1,6 @@
 // =========================================================================
 // 宿主传输层与能力抽象 (Host Transport & Capability Abstraction)
-// 允许同一套渲染层无缝运行于 Electron 桌面端 (IPC)、VS Code Webview (postMessage)
+// 允许同一套渲染层运行于 Electron 桌面端 (IPC)、VS Code Webview (postMessage)
 // 或标准 IDE/浏览器本地 HTTP+SSE 宿主，桌面端默认不修改宿主结构。
 // =========================================================================
 

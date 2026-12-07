@@ -242,6 +242,7 @@ const ALLOWED_ROUTES = [
   '/export-session',
   '/reveal-local-file',
   '/plugin-state',
+  '/attach-cdp-bridge',
   '/shutdown',
   '/restart-host'
 ];
@@ -418,6 +419,515 @@ function createWatchRestartClient({
   };
 }
 
+function isRemoteSshPageTarget(page) {
+  if (!page || typeof page !== 'object') return false;
+  if (page.isRemote === true) return true;
+  const title = typeof page.title === 'string' ? page.title : '';
+  return /\(SSH:/i.test(title);
+}
+
+function isLoopbackDebuggerWsUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
+  try {
+    const u = new URL(rawUrl.trim());
+    return (u.protocol === 'ws:' || u.protocol === 'wss:') && (u.hostname === '127.0.0.1' || u.hostname === 'localhost');
+  } catch {
+    return false;
+  }
+}
+
+function buildCdpTransportBootstrapScript({
+  token = '',
+  origin = '',
+  version = PROJECT_VERSION,
+  capabilities = null,
+  bridgeId = ''
+} = {}) {
+  const safeCaps = capabilities && typeof capabilities === 'object' ? capabilities : { ...LIVE_CAPABILITIES };
+  return `(() => {
+    try {
+      const bridgeId = ${JSON.stringify(String(bridgeId || ''))};
+      const secret = ${JSON.stringify(String(token || ''))};
+      const expectedOrigin = ${JSON.stringify(String(origin || ''))};
+      const caps = Object.assign({
+        embedMode: 'desktop-overlay',
+        nativeTitlebar: true,
+        nativeSettings: true,
+        nextPrompt: true,
+        asarInstall: false,
+        chineseLocalization: true,
+        proxyNoTun: true
+      }, ${JSON.stringify(safeCaps)});
+      const prevPending = window.__agMeterCdpPending;
+      if (prevPending && typeof prevPending.forEach === 'function') {
+        prevPending.forEach((entry) => {
+          try { if (entry.timer) clearTimeout(entry.timer); } catch {}
+          try { entry.reject(new Error('CDP_BRIDGE_REBOUND')); } catch {}
+        });
+        try { prevPending.clear(); } catch {}
+      }
+      const pending = new Map();
+      let seq = 0;
+      window.__agMeterCdpPending = pending;
+      window.__agMeterCdpBridgeId = bridgeId;
+      window.__agMeterCdpRecv = (rawResp) => {
+        try {
+          const resp = typeof rawResp === 'string' ? JSON.parse(rawResp) : rawResp;
+          if (!resp || !resp.reqId || !pending.has(resp.reqId)) return;
+          const item = pending.get(resp.reqId);
+          pending.delete(resp.reqId);
+          if (item.timer) clearTimeout(item.timer);
+          if (item.onAbort && item.signal && typeof item.signal.removeEventListener === 'function') {
+            try { item.signal.removeEventListener('abort', item.onAbort); } catch {}
+          }
+          if (resp.ok === false && resp.httpStatus) {
+            const err = new Error(resp.error || ('HTTP ' + resp.httpStatus));
+            err.httpStatus = resp.httpStatus;
+            err.responseData = resp.data || null;
+            item.reject(err);
+            return;
+          }
+          if (resp.transportError) {
+            item.reject(new Error(resp.transportError));
+            return;
+          }
+          item.resolve(resp.data);
+        } catch {}
+      };
+      window.__AGContextMeterHostTransport = {
+        backendSource: 'live-host',
+        version: ${JSON.stringify(String(version || PROJECT_VERSION))},
+        capabilities: caps,
+        invoke: (routePath, body = {}, opts = {}) => new Promise((resolve, reject) => {
+          if (typeof window.__agMeterCdpSend !== 'function') {
+            return reject(new Error('CDP_BRIDGE_UNAVAILABLE'));
+          }
+          if (opts && opts.signal && opts.signal.aborted) {
+            const abortErr = new Error('The operation was aborted.');
+            abortErr.name = 'AbortError';
+            return reject(abortErr);
+          }
+          const reqId = bridgeId + ':' + (++seq);
+          const timeoutMs = Number.isFinite(Number(opts && opts.timeoutMs)) ? Math.max(1000, Number(opts.timeoutMs)) : 30000;
+          const entry = { resolve, reject, timer: null, signal: opts && opts.signal || null, onAbort: null };
+          entry.timer = setTimeout(() => {
+            if (!pending.has(reqId)) return;
+            pending.delete(reqId);
+            if (entry.onAbort && entry.signal && typeof entry.signal.removeEventListener === 'function') {
+              try { entry.signal.removeEventListener('abort', entry.onAbort); } catch {}
+            }
+            reject(new Error('CDP_BRIDGE_TIMEOUT'));
+          }, timeoutMs);
+          if (entry.signal && typeof entry.signal.addEventListener === 'function') {
+            entry.onAbort = () => {
+              if (!pending.has(reqId)) return;
+              pending.delete(reqId);
+              if (entry.timer) clearTimeout(entry.timer);
+              const abortErr = new Error('The operation was aborted.');
+              abortErr.name = 'AbortError';
+              reject(abortErr);
+            };
+            entry.signal.addEventListener('abort', entry.onAbort, { once: true });
+          }
+          pending.set(reqId, entry);
+          try {
+            window.__agMeterCdpSend(JSON.stringify({
+              reqId,
+              token: secret,
+              routePath: String(routePath || ''),
+              origin: (window.location && window.location.origin) || expectedOrigin,
+              body: body && typeof body === 'object' ? body : {}
+            }));
+          } catch (sendErr) {
+            pending.delete(reqId);
+            if (entry.timer) clearTimeout(entry.timer);
+            if (entry.onAbort && entry.signal && typeof entry.signal.removeEventListener === 'function') {
+              try { entry.signal.removeEventListener('abort', entry.onAbort); } catch {}
+            }
+            reject(sendErr);
+          }
+        })
+      };
+      try {
+        window.dispatchEvent(new CustomEvent('ag-context-meter:transport-ready', {
+          detail: { bridgeId, backendSource: 'live-host', origin: expectedOrigin }
+        }));
+      } catch {}
+      return true;
+    } catch {
+      return false;
+    }
+  })()`;
+}
+
+function buildCdpRendererQuotaRpcScript(expectedOrigin) {
+  return `(async () => {
+    try {
+      if (window.location && window.location.origin !== ${JSON.stringify(String(expectedOrigin || ''))}) return null;
+      if (typeof fetch !== 'function') return null;
+      const cfg = window.__APP_CONFIG__;
+      let csrf = typeof cfg?.csrfToken === 'string' ? cfg.csrfToken.trim() : '';
+      if (!csrf) {
+        for (const store of [window.localStorage, window.sessionStorage]) {
+          try {
+            const v = String(store?.getItem?.('agy_session_csrf_token') || '').trim();
+            if (v) { csrf = v; break; }
+          } catch {}
+        }
+      }
+      const headers = { 'Content-Type': 'application/json', 'Connect-Protocol-Version': '1' };
+      if (csrf) headers['x-codeium-csrf-token'] = csrf;
+      const callRpc = async (method) => {
+        const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 10000) : null;
+        try {
+          const resp = await fetch('/exa.language_server_pb.LanguageServerService/' + method, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers,
+            body: '{}',
+            ...(ctrl ? { signal: ctrl.signal } : {})
+          });
+          if (!resp || !resp.ok) return null;
+          return await resp.json();
+        } catch {
+          return null;
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      };
+      const [userStatusRes, quotaSummaryRes] = await Promise.all([
+        callRpc('GetUserStatus'),
+        callRpc('RetrieveUserQuotaSummary')
+      ]);
+      if (!userStatusRes && !quotaSummaryRes) return null;
+      return { userStatusRes: userStatusRes || null, quotaSummaryRes: quotaSummaryRes || null };
+    } catch {
+      return null;
+    }
+  })()`;
+}
+
+function defaultForwardLocalBridgeRequest(port, secret, routePath, origin, body = {}, timeoutMs = 28000) {
+  return new Promise((resolve) => {
+    try {
+      const net = require('net');
+      const dataStr = JSON.stringify(body || {});
+      const numPort = Number(port);
+      const req = http.request({
+        hostname: '127.0.0.1',
+        port: numPort,
+        path: routePath,
+        method: 'POST',
+        agent: false,
+        createConnection: () => net.connect(numPort, '127.0.0.1'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(dataStr),
+          'Origin': origin,
+          'X-AG-Context-Token': String(secret || '')
+        }
+      }, res => {
+        const chunks = [];
+        res.on('data', c => { chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)); });
+        res.on('end', () => {
+          const raw = chunks.length > 0 ? Buffer.concat(chunks).toString('utf8') : '';
+          let parsed = null;
+          try { parsed = raw ? JSON.parse(raw) : null; } catch { parsed = null; }
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            resolve({ ok: true, httpStatus: res.statusCode, data: parsed });
+          } else {
+            resolve({
+              ok: false,
+              httpStatus: res.statusCode,
+              error: parsed?.error || `HTTP ${res.statusCode}`,
+              data: parsed
+            });
+          }
+        });
+      });
+      req.setTimeout(timeoutMs, () => {
+        req.destroy();
+        resolve({ ok: false, transportError: 'CDP_BRIDGE_FORWARD_TIMEOUT' });
+      });
+      req.on('error', err => resolve({ ok: false, transportError: err?.message || 'CDP_BRIDGE_FORWARD_ERROR' }));
+      req.end(dataStr);
+    } catch (err) {
+      resolve({ ok: false, transportError: err?.message || 'CDP_BRIDGE_FORWARD_ERROR' });
+    }
+  });
+}
+
+function createCdpBridgeManager({
+  secret,
+  getPort,
+  getCapabilities = () => ({ ...LIVE_CAPABILITIES }),
+  forwardLocalRequest = null,
+  createCdpClientFn = createCdpClient,
+  registerOrigin = null
+} = {}) {
+  const bridgesByPageId = new Map();
+  const bridgesByOrigin = new Map();
+  const probedDirectOkByPageId = new Map();
+  const attachingPageIds = new Set();
+  let bridgeSeq = 0;
+
+  const removeBridgeEntry = (pageId, targetEntry = null) => {
+    const existing = bridgesByPageId.get(pageId);
+    if (!existing) return;
+    if (targetEntry && existing !== targetEntry) return;
+    bridgesByPageId.delete(pageId);
+    if (bridgesByOrigin.get(existing.origin) === existing) {
+      bridgesByOrigin.delete(existing.origin);
+      for (const candidate of bridgesByPageId.values()) {
+        if (candidate && candidate.origin === existing.origin) {
+          bridgesByOrigin.set(existing.origin, candidate);
+          break;
+        }
+      }
+    }
+    try { existing.unsubEvent?.(); } catch {}
+    try { existing.unsubClose?.(); } catch {}
+    try { existing.cdp?.close?.(); } catch {}
+  };
+
+  const forwardRequest = (routePath, origin, body) => {
+    if (typeof forwardLocalRequest === 'function') {
+      return forwardLocalRequest(routePath, origin, body);
+    }
+    const port = typeof getPort === 'function' ? Number(getPort()) : 0;
+    if (!port) return Promise.resolve({ ok: false, transportError: 'LIVE_HOST_PORT_UNAVAILABLE' });
+    return defaultForwardLocalBridgeRequest(port, secret, routePath, origin, body);
+  };
+
+  const probePageBlocksDirectLoopback = async (page) => {
+    if (!page || !isLoopbackDebuggerWsUrl(page.webSocketDebuggerUrl)) return false;
+    const port = typeof getPort === 'function' ? Number(getPort()) : 0;
+    if (!port) return false;
+    let cdp = null;
+    try {
+      cdp = await createCdpClientFn(page.webSocketDebuggerUrl, { timeoutMs: 2500 });
+      const res = await cdp.evaluateValue(
+        `(async () => {
+          try {
+            if (window.__AGContextMeterNeedCdpBridge === true) return true;
+            if (document.title && /\\(SSH:/i.test(document.title)) return true;
+            const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+            const t = ctrl ? setTimeout(() => ctrl.abort(), 1500) : null;
+            try {
+              await fetch('http://127.0.0.1:${port}/runtime-info', { method: 'OPTIONS', ...(ctrl ? { signal: ctrl.signal } : {}) });
+              return false;
+            } catch (e) {
+              return Boolean(e && e.name !== 'AbortError');
+            } finally {
+              if (t) clearTimeout(t);
+            }
+          } catch { return false; }
+        })()`,
+        { timeoutMs: 2500 }
+      );
+      return res === true;
+    } catch {
+      return false;
+    } finally {
+      if (cdp) {
+        try { cdp.close(); } catch {}
+      }
+    }
+  };
+
+  const attachPage = async (page, { force = false } = {}) => {
+    if (!page || typeof page !== 'object') return { ok: false, reason: 'invalid_page' };
+    if (!isLoopbackDebuggerWsUrl(page.webSocketDebuggerUrl)) return { ok: false, reason: 'invalid_ws_url' };
+    const pageOrigin = normalizeLoopbackOrigin(page.url);
+    if (!pageOrigin) return { ok: false, reason: 'invalid_origin' };
+    const pageId = String(page.id || page.webSocketDebuggerUrl);
+
+    const existing = bridgesByPageId.get(pageId);
+    if (existing && existing.wsUrl === page.webSocketDebuggerUrl) {
+      try {
+        const currentBridgeId = await existing.cdp.evaluateValue('window.__agMeterCdpBridgeId || ""', { timeoutMs: 1800 });
+        if (!force && currentBridgeId === existing.bridgeId) {
+          existing.origin = pageOrigin;
+          if (!bridgesByOrigin.has(pageOrigin)) {
+            bridgesByOrigin.set(pageOrigin, existing);
+          }
+          if (typeof registerOrigin === 'function') {
+            try { registerOrigin(pageOrigin); } catch {}
+          }
+          return { ok: true, attached: true, reused: true, origin: pageOrigin, bridgeId: existing.bridgeId };
+        }
+        await existing.cdp.call('Runtime.addBinding', { name: '__agMeterCdpSend' }, 3000);
+        await existing.cdp.evaluateValue(buildCdpTransportBootstrapScript({
+          token: secret,
+          origin: pageOrigin,
+          version: PROJECT_VERSION,
+          capabilities: getCapabilities(),
+          bridgeId: existing.bridgeId
+        }), { timeoutMs: 3000 });
+        existing.origin = pageOrigin;
+        bridgesByOrigin.set(pageOrigin, existing);
+        if (typeof registerOrigin === 'function') {
+          try { registerOrigin(pageOrigin); } catch {}
+        }
+        return { ok: true, attached: true, rebound: true, origin: pageOrigin, bridgeId: existing.bridgeId };
+      } catch {
+        removeBridgeEntry(pageId, existing);
+      }
+    }
+
+    if (attachingPageIds.has(pageId)) {
+      return { ok: false, reason: 'attach_in_flight' };
+    }
+    attachingPageIds.add(pageId);
+    let cdp = null;
+    let createdEntry = null;
+    try {
+      cdp = await createCdpClientFn(page.webSocketDebuggerUrl, { timeoutMs: 4000 });
+      const bridgeId = `ag_cdp_${process.pid}_${++bridgeSeq}`;
+      const entry = {
+        pageId,
+        wsUrl: page.webSocketDebuggerUrl,
+        origin: pageOrigin,
+        bridgeId,
+        cdp,
+        unsubEvent: null,
+        unsubClose: null
+      };
+      createdEntry = entry;
+      await cdp.call('Runtime.enable', {}, 3000);
+      await cdp.call('Runtime.addBinding', { name: '__agMeterCdpSend' }, 3000);
+
+      entry.unsubEvent = typeof cdp.onEvent === 'function' ? cdp.onEvent(async (msg) => {
+        try {
+          if (!msg || msg.method !== 'Runtime.bindingCalled') return;
+          const params = msg.params || {};
+          if (params.name !== '__agMeterCdpSend' || typeof params.payload !== 'string') return;
+          if (Buffer.byteLength(params.payload, 'utf8') > MAX_BODY_BYTES + 4096) return;
+          let reqPayload = null;
+          try { reqPayload = JSON.parse(params.payload); } catch { return; }
+          const reqId = typeof reqPayload?.reqId === 'string' ? reqPayload.reqId : '';
+          if (!reqId) return;
+          const respond = async (respObj) => {
+            try {
+              await cdp.evaluate(`window.__agMeterCdpRecv && window.__agMeterCdpRecv(${JSON.stringify({ reqId, ...respObj })})`, { timeoutMs: 4000, awaitPromise: false });
+            } catch {}
+          };
+          if (!timingSafeTokenEqual(reqPayload?.token, secret)) {
+            await respond({ ok: false, httpStatus: 403, error: 'Forbidden' });
+            return;
+          }
+          const routePath = typeof reqPayload?.routePath === 'string' ? reqPayload.routePath.trim() : '';
+          if (!ALLOWED_ROUTES.includes(routePath) || routePath === '/attach-cdp-bridge' || routePath === '/shutdown') {
+            await respond({ ok: false, httpStatus: 403, error: 'Route not allowed' });
+            return;
+          }
+          const reqOrigin = normalizeLoopbackOrigin(reqPayload?.origin) || entry.origin;
+          const res = await forwardRequest(routePath, reqOrigin, reqPayload?.body || {});
+          await respond(res);
+        } catch { }
+      }) : null;
+
+      entry.unsubClose = typeof cdp.onClose === 'function' ? cdp.onClose(() => {
+        removeBridgeEntry(pageId, entry);
+      }) : null;
+
+      bridgesByPageId.set(pageId, entry);
+      bridgesByOrigin.set(pageOrigin, entry);
+      probedDirectOkByPageId.delete(pageId);
+
+      await cdp.evaluateValue(buildCdpTransportBootstrapScript({
+        token: secret,
+        origin: pageOrigin,
+        version: PROJECT_VERSION,
+        capabilities: getCapabilities(),
+        bridgeId
+      }), { timeoutMs: 3000 });
+      if (typeof registerOrigin === 'function') {
+        try { registerOrigin(pageOrigin); } catch {}
+      }
+      return { ok: true, attached: true, origin: pageOrigin, bridgeId };
+    } catch (err) {
+      if (createdEntry) {
+        removeBridgeEntry(pageId, createdEntry);
+      } else if (cdp) {
+        try { cdp.close(); } catch {}
+      }
+      return { ok: false, error: err?.message || String(err) };
+    } finally {
+      attachingPageIds.delete(pageId);
+    }
+  };
+
+  const syncPages = async (pages = []) => {
+    const list = Array.isArray(pages) ? pages : [];
+    const aliveIds = new Set(list.map(p => String(p?.id || p?.webSocketDebuggerUrl || '')).filter(Boolean));
+    for (const id of Array.from(bridgesByPageId.keys())) {
+      if (!aliveIds.has(id)) removeBridgeEntry(id);
+    }
+    for (const id of Array.from(probedDirectOkByPageId.keys())) {
+      if (!aliveIds.has(id)) probedDirectOkByPageId.delete(id);
+    }
+    for (const page of list) {
+      if (!page || !isLoopbackDebuggerWsUrl(page.webSocketDebuggerUrl)) continue;
+      const pageId = String(page.id || page.webSocketDebuggerUrl);
+      if (bridgesByPageId.has(pageId)) {
+        await attachPage(page, { force: false });
+        continue;
+      }
+      if (isRemoteSshPageTarget(page)) {
+        await attachPage(page, { force: false });
+        continue;
+      }
+      if (probedDirectOkByPageId.get(pageId) === page.url) continue;
+      const blocked = await probePageBlocksDirectLoopback(page);
+      if (blocked) {
+        await attachPage(page, { force: false });
+      } else {
+        probedDirectOkByPageId.set(pageId, page.url);
+      }
+    }
+  };
+
+  const getRendererRpcFetcher = (rawOrigin) => {
+    const safeOrigin = normalizeLoopbackOrigin(rawOrigin);
+    if (!safeOrigin) return undefined;
+    const entry = bridgesByOrigin.get(safeOrigin);
+    if (!entry || !entry.cdp || typeof entry.cdp.evaluateValue !== 'function') return undefined;
+    return async (targetOrigin) => {
+      const cleanTarget = normalizeLoopbackOrigin(targetOrigin) || safeOrigin;
+      if (cleanTarget !== safeOrigin) return null;
+      try {
+        const out = await entry.cdp.evaluateValue(buildCdpRendererQuotaRpcScript(safeOrigin), { timeoutMs: 12000 });
+        return (out && typeof out === 'object') ? out : null;
+      } catch {
+        return null;
+      }
+    };
+  };
+
+  const hasBridgeForOrigin = (rawOrigin) => {
+    const safeOrigin = normalizeLoopbackOrigin(rawOrigin);
+    return Boolean(safeOrigin && bridgesByOrigin.has(safeOrigin));
+  };
+
+  const closeAll = () => {
+    for (const id of Array.from(bridgesByPageId.keys())) {
+      removeBridgeEntry(id);
+    }
+    probedDirectOkByPageId.clear();
+  };
+
+  return {
+    attachPage,
+    syncPages,
+    getRendererRpcFetcher,
+    hasBridgeForOrigin,
+    closeAll,
+    getActiveCount: () => bridgesByPageId.size
+  };
+}
+
 function createLiveRequestHandler({
   api,
   secret,
@@ -433,7 +943,10 @@ function createLiveRequestHandler({
   requestHostRestart = null,
   getOpenWindowCount = null,
   getHostPid = null,
-  resolveHostVersion = resolveLiveHostTargetVersion
+  resolveHostVersion = resolveLiveHostTargetVersion,
+  getRendererRpcFetcher = null,
+  hasCdpBridgeForOrigin = null,
+  onAttachCdpBridge = null
 }) {
   let activeApplyUpdateCount = 0;
   let deferredShutdownRequested = false;
@@ -503,7 +1016,13 @@ function createLiveRequestHandler({
     const rawOrigin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
     const reqOrigin = normalizeLoopbackOrigin(rawOrigin) || rawOrigin;
     const allowedSet = resolveAllowedSet();
-    if (!reqOrigin || !allowedSet.has(reqOrigin)) { res.writeHead(403); res.end(); return; }
+    const isLoopbackAttachCtrl = Boolean(
+      req.url === '/attach-cdp-bridge' &&
+      req.method === 'POST' &&
+      normalizeLoopbackOrigin(rawOrigin) &&
+      timingSafeTokenEqual(req.headers['x-ag-context-token'], secret)
+    );
+    if (!isLoopbackAttachCtrl && (!reqOrigin || !allowedSet.has(reqOrigin))) { res.writeHead(403); res.end(); return; }
     res.setHeader('Access-Control-Allow-Origin', reqOrigin);
     res.setHeader('Access-Control-Allow-Private-Network', 'true');
     res.setHeader('Vary', 'Origin');
@@ -550,7 +1069,7 @@ function createLiveRequestHandler({
           let recOpts = {};
           try {
             const { getSharedAccountsManager } = require('./meter-accounts');
-            const mgr = getSharedAccountsManager({ origin: reqOrigin, executionMode: 'live-host', getHostProcessPid: resolveHostPid });
+            const mgr = getSharedAccountsManager({ origin: reqOrigin, executionMode: 'live-host', getHostProcessPid: resolveHostPid, preserveAuthHooks: true });
             const ov = mgr.getOverviewState();
             const activeEmail = ov?.activeAccountEmail || null;
             const sessions = Array.isArray(ov?.accountSessions) ? ov.accountSessions : [];
@@ -1062,6 +1581,17 @@ function createLiveRequestHandler({
           }
           return;
         }
+        if (req.url === '/attach-cdp-bridge') {
+          if (typeof onAttachCdpBridge !== 'function') {
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ ok: false, supported: false, reason: 'cdp_bridge_unavailable' }));
+            return;
+          }
+          const attachRes = await onAttachCdpBridge(request || {});
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(attachRes && typeof attachRes === 'object' ? attachRes : { ok: false, error: 'attach_failed' }));
+          return;
+        }
         if (req.url === '/shutdown') {
           res.setHeader('Content-Type', 'application/json');
           if (activeApplyUpdateCount > 0) {
@@ -1143,6 +1673,8 @@ function createLiveRequestHandler({
             ? request.csrfToken.trim()
             : undefined;
           const fallbackOrigins = Array.from(allowedSet).filter(o => o !== targetOrigin);
+          const rendererRpcFetcher = typeof getRendererRpcFetcher === 'function' ? getRendererRpcFetcher(targetOrigin) : undefined;
+          const isRemoteOrigin = typeof hasCdpBridgeForOrigin === 'function' ? Boolean(hasCdpBridgeForOrigin(targetOrigin)) : false;
           const resData = await fetchQuotaSnapshotFromHost({
             force: request.force === true,
             manual: request.manual === true,
@@ -1157,6 +1689,8 @@ function createLiveRequestHandler({
             currentModel: request.currentModel || null,
             browsePoolKey: request.browsePoolKey || null,
             ...(safeCsrfToken ? { csrfToken: safeCsrfToken } : {}),
+            ...(rendererRpcFetcher ? { rendererRpcFetcher } : {}),
+            allowDaemonFallback: true,
             allowHostOriginFallback: true,
             fallbackOrigins
           });
@@ -1168,7 +1702,16 @@ function createLiveRequestHandler({
           let syncedAccountsOverview = null;
           try {
             const { getSharedAccountsManager, deriveTrustedAutoSwitchQuotaContext } = require('./meter-accounts');
-            const mgr = getSharedAccountsManager({ origin: targetOrigin, executionMode: 'live-host', getHostProcessPid: resolveHostPid });
+            const mgr = getSharedAccountsManager({
+              origin: targetOrigin,
+              getLiveOrigins: () => Array.from(allowedSet),
+              isRemoteSender: isRemoteOrigin,
+              allowDaemonFallback: true,
+              allowHostOriginFallback: true,
+              ...(rendererRpcFetcher ? { rendererRpcFetcher } : {}),
+              executionMode: 'live-host',
+              getHostProcessPid: resolveHostPid
+            });
             const switchInFlight = Boolean(mgr.isSwitchInFlight?.());
             const isDiscardedOrInvalidIdentity = Boolean(
               resData?.staleDiscarded === true ||
@@ -1290,7 +1833,18 @@ function createLiveRequestHandler({
         if (req.url === '/accounts-overview') {
           const { getSharedAccountsManager } = require('./meter-accounts');
           const targetOrigin = normalizeLoopbackOrigin(request?.origin) || reqOrigin;
-          const mgr = getSharedAccountsManager({ origin: targetOrigin, executionMode: 'live-host', getHostProcessPid: resolveHostPid });
+          const rendererRpcFetcher = typeof getRendererRpcFetcher === 'function' ? getRendererRpcFetcher(targetOrigin) : undefined;
+          const isRemoteOrigin = typeof hasCdpBridgeForOrigin === 'function' ? Boolean(hasCdpBridgeForOrigin(targetOrigin)) : false;
+          const mgr = getSharedAccountsManager({
+            origin: targetOrigin,
+            getLiveOrigins: () => Array.from(allowedSet),
+            isRemoteSender: isRemoteOrigin,
+            allowDaemonFallback: true,
+            allowHostOriginFallback: true,
+            ...(rendererRpcFetcher ? { rendererRpcFetcher } : {}),
+            executionMode: 'live-host',
+            getHostProcessPid: resolveHostPid
+          });
           await mgr.detectCurrentActiveAccount();
           if (typeof mgr.hydrateMissingAvatars === 'function') {
             void mgr.hydrateMissingAvatars({ limit: 4, allowRemoteFetch: false }).catch(() => { });
@@ -1305,7 +1859,19 @@ function createLiveRequestHandler({
         if (req.url === '/accounts-action') {
           const { getSharedAccountsManager, dispatchAccountsAction } = require('./meter-accounts');
           const targetOrigin = normalizeLoopbackOrigin(request?.origin) || reqOrigin;
-          const mgr = getSharedAccountsManager({ origin: targetOrigin, executionMode: 'live-host', getHostProcessPid: resolveHostPid });
+          const fallbackOrigins = Array.from(allowedSet).filter(o => o !== targetOrigin);
+          const rendererRpcFetcher = typeof getRendererRpcFetcher === 'function' ? getRendererRpcFetcher(targetOrigin) : undefined;
+          const isRemoteOrigin = typeof hasCdpBridgeForOrigin === 'function' ? Boolean(hasCdpBridgeForOrigin(targetOrigin)) : false;
+          const mgr = getSharedAccountsManager({
+            origin: targetOrigin,
+            getLiveOrigins: () => Array.from(allowedSet),
+            isRemoteSender: isRemoteOrigin,
+            allowDaemonFallback: true,
+            allowHostOriginFallback: true,
+            ...(rendererRpcFetcher ? { rendererRpcFetcher } : {}),
+            executionMode: 'live-host',
+            getHostProcessPid: resolveHostPid
+          });
           const hostVerNow = typeof resolveHostVersion === 'function' ? resolveHostVersion() : resolveLiveHostTargetVersion();
           const requiresClientRestart = isLiveHostTargetVersionAtLeast(hostVerNow, '2.34.0');
           const hasRestartApi = checkHostRestartSupported();
@@ -1323,11 +1889,16 @@ function createLiveRequestHandler({
             hostPid: resolveHostPid(),
             allowManualRestartPending: true,
             persistOnVerifyMismatch: request?.persistOnVerifyMismatch !== false,
-            fetchActiveHostSnapshot: async ({ force, manual }) => fetchQuotaSnapshotFromHost({
+            fetchActiveHostSnapshot: async ({ force, manual, accountScopeKey }) => fetchQuotaSnapshotFromHost({
               origin: targetOrigin,
               force: Boolean(force),
               manual: manual !== false,
-              source: manual !== false ? 'manual_account_refresh' : 'auto_poll'
+              source: manual !== false ? 'manual_account_refresh' : 'auto_poll',
+              allowDaemonFallback: true,
+              allowHostOriginFallback: true,
+              fallbackOrigins,
+              ...(accountScopeKey ? { expectedAccountScopeKey: accountScopeKey } : {}),
+              ...(rendererRpcFetcher ? { rendererRpcFetcher } : {})
             }),
             openWindowCount: resolveOpenWindowCount()
           });
@@ -1794,14 +2365,38 @@ async function startLiveHost() {
       }
     }
     if (!api) {
-      throw lastConnectErr || new Error('Antigravity 本地连接信息尚未就绪，请稍后重试');
+      try {
+        api = await connect(cdpPort ? { port: cdpPort, strictPort: true } : {});
+      } catch {
+        const cdpSnap = await inspectLiveCdpState(cdpPort ? { port: cdpPort, strictPort: true } : {});
+        const hasLiveCdpPage = Boolean(
+          Array.isArray(cdpSnap.pages) && cdpSnap.pages.length > 0
+          && Array.isArray(cdpSnap.origins) && cdpSnap.origins.length > 0
+        );
+        if (hasLiveCdpPage) {
+          currentOrigins = Array.from(new Set([...cdpSnap.origins, ...currentOrigins]));
+          api = { origin: currentOrigins[0], origins: currentOrigins };
+        } else {
+          throw lastConnectErr || new Error('Antigravity 本地连接信息尚未就绪，请稍后重试');
+        }
+      }
     }
     api.origins = currentOrigins.includes(api.origin)
       ? currentOrigins
       : [api.origin, ...currentOrigins];
   } else {
-    api = await connect(cdpPort ? { port: cdpPort, strictPort: true } : {});
-    currentOrigins = Array.isArray(api.origins) && api.origins.length ? api.origins : [api.origin];
+    try {
+      api = await connect(cdpPort ? { port: cdpPort, strictPort: true } : {});
+      currentOrigins = Array.isArray(api.origins) && api.origins.length ? api.origins : [api.origin];
+    } catch (connectErr) {
+      const cdpSnap = await inspectLiveCdpState(cdpPort ? { port: cdpPort, strictPort: true } : {});
+      if (Array.isArray(cdpSnap.origins) && cdpSnap.origins.length > 0) {
+        currentOrigins = cdpSnap.origins;
+        api = { origin: currentOrigins[0], origins: currentOrigins };
+      } else {
+        throw connectErr;
+      }
+    }
   }
   const secret = crypto.randomBytes(32).toString('hex');
   const cliStamp = getCliArgValue('--stamp');
@@ -1828,9 +2423,22 @@ async function startLiveHost() {
   let shuttingDown = false;
   let liveSessionInfo = null;
   const verifiedPageMap = new Map();
+  let cdpBridgeMgr = null;
+  const registerDynamicOrigin = (rawOrigin) => {
+    const norm = normalizeLoopbackOrigin(rawOrigin);
+    if (!norm) return;
+    if (!currentOrigins.includes(norm)) {
+      currentOrigins = [...currentOrigins, norm];
+      if (liveSessionInfo) {
+        liveSessionInfo = { ...liveSessionInfo, origins: currentOrigins };
+        try { persistLiveStamp(liveSessionInfo); } catch { }
+      }
+    }
+  };
   const shutdownGracefully = () => {
     if (shuttingDown) return;
     shuttingDown = true;
+    try { cdpBridgeMgr?.closeAll?.(); } catch { }
     if (checkTimer) {
       clearInterval(checkTimer);
       checkTimer = null;
@@ -1856,6 +2464,16 @@ async function startLiveHost() {
     }
   };
 
+  cdpBridgeMgr = createCdpBridgeManager({
+    secret,
+    getPort: () => server?.address?.()?.port || 0,
+    getCapabilities: () => ({
+      ...LIVE_CAPABILITIES,
+      restartHost: Boolean(hasWatchControlBinding && watchCtrlClient.isAvailable())
+    }),
+    registerOrigin: registerDynamicOrigin
+  });
+
   server = http.createServer(createLiveRequestHandler({
     api,
     secret,
@@ -1866,7 +2484,16 @@ async function startLiveHost() {
     isHostRestartSupported: hasWatchControlBinding ? () => watchCtrlClient.isAvailable() : null,
     requestHostRestart: hasWatchControlBinding ? (payload) => watchCtrlClient.requestRestart(payload) : null,
     getOpenWindowCount: () => activeWindowCount,
-    getHostPid: () => watchHostPid
+    getHostPid: () => watchHostPid,
+    getRendererRpcFetcher: (origin) => cdpBridgeMgr.getRendererRpcFetcher(origin),
+    hasCdpBridgeForOrigin: (origin) => cdpBridgeMgr.hasBridgeForOrigin(origin),
+    onAttachCdpBridge: async (reqBody) => cdpBridgeMgr.attachPage({
+      id: reqBody?.id,
+      url: reqBody?.url,
+      title: reqBody?.title,
+      webSocketDebuggerUrl: reqBody?.webSocketDebuggerUrl,
+      isRemote: reqBody?.isRemote === true
+    }, { force: reqBody?.force === true })
   }));
 
   const persistLiveStamp = (infoObj) => {
@@ -1933,6 +2560,9 @@ async function startLiveHost() {
           if (originsChanged) {
             try { persistLiveStamp(liveSessionInfo); } catch { }
           }
+          try {
+            await cdpBridgeMgr.syncPages(cdpState.pages);
+          } catch { }
           await reinjectMissingCdpPagesIfNeeded(cdpState, liveSessionInfo, {
             stateDir: getStateDir(),
             bundleDir: __dirname,
@@ -1977,6 +2607,10 @@ module.exports = {
   isLiveHostTargetVersionAtLeast,
   buildLiveRuntimeModulesMeta,
   createWatchRestartClient,
+  isRemoteSshPageTarget,
+  buildCdpTransportBootstrapScript,
+  buildCdpRendererQuotaRpcScript,
+  createCdpBridgeManager,
   createLiveRequestHandler,
   discoverCdpPageOrigins,
   parseInitialOriginsEnv,

@@ -4666,3 +4666,276 @@ test('Issue #201 回归: 自动识别凭据补存、A->B->A 切回、无备份�
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('Remote SSH 窗口账号识别：支持 sessionFetch / 同源 rendererRpcFetcher / 跨窗口隔离以及免改盘 CDP Bridge 穿透', async () => {
+  const vm = require('vm');
+  const liveHost = require('./live-host');
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-remote-acct-'));
+  try {
+    // 1. 校验 meter-main.js 账号相关 IPC 均已透传 Remote 会话鉴权与同源 RPC 钩子
+    const mainIpcSrc = fs.readFileSync(path.join(__dirname, 'meter-main.js'), 'utf8');
+    const ovStart = mainIpcSrc.indexOf("ipcMain.handle('context-meter:accounts-overview'");
+    const ovEnd = mainIpcSrc.indexOf("ipcMain.handle('context-meter:accounts-action'", ovStart);
+    const ovBlock = mainIpcSrc.slice(ovStart, ovEnd);
+    assert.match(ovBlock, /buildSenderOriginAuthOptions\(/, 'accounts-overview 须注入 senderAuthOpts(sessionFetch/capturedCsrf)');
+    assert.match(ovBlock, /createSenderQuotaRpcFetcher\(/, 'accounts-overview 须注入 rendererRpcFetcher');
+    assert.match(ovBlock, /isRemoteSender/, 'accounts-overview 须传递 isRemoteSender');
+
+    const actStart = ovEnd;
+    const actEnd = mainIpcSrc.indexOf("ipcMain.handle('context-meter:sync-pricing'", actStart);
+    const actBlock = mainIpcSrc.slice(actStart, actEnd);
+    assert.match(actBlock, /createSenderQuotaRpcFetcher\(/, 'accounts-action 须注入 rendererRpcFetcher');
+    assert.match(actBlock, /allowHostOriginFallback:\s*true/, 'accounts-action 须放开宿主 origin 回退');
+
+    // 2. 校验 getSharedAccountsManager 在 Remote SSH 窗口下的三层识别与跨窗口防泄露
+    const stateDir1 = path.join(tmpRoot, 's1');
+    fs.mkdirSync(stateDir1, { recursive: true });
+    const connectCalls = [];
+    const mockLocalApi = {
+      isSameLoopbackEndpoint: (a, b) => String(a) === String(b),
+      loadHostAuthBootstrap: () => null,
+      connect: async (cOpts) => {
+        connectCalls.push({ ...cOpts });
+        if (cOpts.origin === 'https://127.0.0.1:49901' && typeof cOpts.sessionFetch === 'function') {
+          return {
+            origin: cOpts.origin,
+            call: async (method) => {
+              assert.equal(method, 'GetUserStatus');
+              return { userStatus: { email: 'remote.tier1@example.com', name: 'Remote Tier1', userTier: { id: 'g1-pro-tier', name: 'Pro' } } };
+            }
+          };
+        }
+        throw new Error('ECONNREFUSED');
+      }
+    };
+    const fakeSessionFetch = async () => ({ ok: true });
+    const mgrTier1 = accountsMod.getSharedAccountsManager({
+      forceNew: true,
+      stateDir: stateDir1,
+      origin: 'https://127.0.0.1:49901',
+      isRemoteSender: true,
+      sessionFetch: fakeSessionFetch,
+      allowDaemonFallback: true,
+      allowHostOriginFallback: true,
+      localApi: mockLocalApi
+    });
+    const det1 = await mgrTier1.detectCurrentActiveAccount();
+    assert.equal(det1.email, 'remote.tier1@example.com', 'Tier 1 应经 sessionFetch 识别远端 SSH 账号');
+    assert.equal(connectCalls.length, 1);
+    assert.equal(connectCalls[0].sessionFetch, fakeSessionFetch);
+
+    // 3. Tier 1 失败时自动走 Tier 2 同源 rendererRpcFetcher，且切回本地 origin 时不再携带旧 Remote sessionFetch
+    const stateDir2 = path.join(tmpRoot, 's2');
+    fs.mkdirSync(stateDir2, { recursive: true });
+    const tier2ConnectCalls = [];
+    const tier2LocalApi = {
+      isSameLoopbackEndpoint: (a, b) => String(a) === String(b),
+      loadHostAuthBootstrap: () => null,
+      connect: async (cOpts) => {
+        tier2ConnectCalls.push({ ...cOpts });
+        if (cOpts.origin === 'https://127.0.0.1:49902') {
+          throw new Error('direct connect blocked');
+        }
+        if (cOpts.origin === 'https://127.0.0.1:41000') {
+          return {
+            origin: cOpts.origin,
+            call: async () => ({ userStatus: { email: 'local.win@example.com', name: 'Local Win' } })
+          };
+        }
+        throw new Error('not found');
+      }
+    };
+    const mgrShared = accountsMod.getSharedAccountsManager({
+      stateDir: stateDir2,
+      origin: 'https://127.0.0.1:49902',
+      isRemoteSender: true,
+      sessionFetch: fakeSessionFetch,
+      rendererRpcFetcher: async (orig) => {
+        assert.equal(orig, 'https://127.0.0.1:49902');
+        return {
+          userStatusRes: {
+            userStatus: { email: 'remote.rpc@example.com', name: 'Remote RPC User', userTier: { id: 'g1-ultra-tier', name: 'Ultra' } }
+          }
+        };
+      },
+      getLiveOrigins: () => ['https://127.0.0.1:41000'],
+      allowHostOriginFallback: true,
+      localApi: tier2LocalApi
+    });
+    const det2 = await mgrShared.detectCurrentActiveAccount();
+    assert.equal(det2.email, 'remote.rpc@example.com', 'Tier 2 rendererRpcFetcher 应直接识别远端登录账号');
+    assert.equal(mgrShared.getOverviewState().accounts.length, 1);
+
+    // 切换到本地窗口复用同一个 shared manager：不得泄露上次 Remote 窗口的 sessionFetch
+    tier2ConnectCalls.length = 0;
+    const mgrLocalReuse = accountsMod.getSharedAccountsManager({
+      stateDir: stateDir2,
+      origin: 'https://127.0.0.1:41000',
+      isRemoteSender: false,
+      localApi: tier2LocalApi
+    });
+    const detLocal = await mgrLocalReuse.detectCurrentActiveAccount();
+    assert.equal(detLocal.email, 'local.win@example.com');
+    assert.equal(tier2ConnectCalls[0].sessionFetch, undefined, '切回本地窗口时不得残留旧 Remote 窗口的 sessionFetch');
+
+    // 3b. 并发安全校验：Remote 窗口异步 detectCurrentActiveAccount 挂起期间触发同窗 record-calls 与另一窗口请求，不得冲刷进行中的 Remote 快照
+    let releaseSlowConnect = null;
+    const slowConnectApi = {
+      isSameLoopbackEndpoint: (a, b) => String(a) === String(b),
+      loadHostAuthBootstrap: () => null,
+      connect: async (cOpts) => {
+        if (cOpts.origin === 'https://127.0.0.1:49903') {
+          await new Promise((r) => { releaseSlowConnect = r; });
+          throw new Error('direct connect blocked');
+        }
+        return {
+          origin: cOpts.origin,
+          call: async () => ({ userStatus: { email: 'local.other@example.com' } })
+        };
+      }
+    };
+    const mgrConcurrent = accountsMod.getSharedAccountsManager({
+      stateDir: stateDir2,
+      origin: 'https://127.0.0.1:49903',
+      isRemoteSender: true,
+      sessionFetch: fakeSessionFetch,
+      rendererRpcFetcher: async () => ({
+        userStatusRes: { userStatus: { email: 'remote.concurrent@example.com', name: 'Concurrent Remote' } }
+      }),
+      localApi: slowConnectApi
+    });
+    const pendingRemoteDetect = mgrConcurrent.detectCurrentActiveAccount();
+    await new Promise((r) => setTimeout(r, 10));
+    // 挂起期间插入 record-calls (preserveAuthHooks) 与另一本地窗口调用
+    accountsMod.getSharedAccountsManager({ stateDir: stateDir2, origin: 'https://127.0.0.1:49903', preserveAuthHooks: true });
+    accountsMod.getSharedAccountsManager({ stateDir: stateDir2, origin: 'https://127.0.0.1:41000', isRemoteSender: false, localApi: slowConnectApi });
+    releaseSlowConnect();
+    const concurrentRes = await pendingRemoteDetect;
+    assert.equal(concurrentRes.email, 'remote.concurrent@example.com', '并发窗口切换与 record-calls 不得冲刷进行中 Remote 识别请求的快照');
+
+    // 4. 免改盘 live-host CDP Bridge 端到端测试：页面屏蔽 http://127.0.0.1 fetch 时，经 Runtime.addBinding 完整拿回远端账号概览
+    const remoteOrigin = 'https://127.0.0.1:49988';
+    const secret = 'test-cdp-bridge-secret-123456';
+    const allowedOrigins = new Set([remoteOrigin]);
+    const stateDir3 = path.join(tmpRoot, 's3');
+    fs.mkdirSync(stateDir3, { recursive: true });
+    const prevStateDir = process.env.AG_METER_STATE_DIR;
+    process.env.AG_METER_STATE_DIR = stateDir3;
+
+    let server = null;
+    let bridgeMgr = null;
+    try {
+      const eventHandlers = new Set();
+      const closeHandlers = new Set();
+      const pageWindow = {
+        location: { origin: remoteOrigin },
+        fetch: async () => { throw new TypeError('Failed to fetch'); },
+        dispatchEvent() {}
+      };
+      const pageSandbox = vm.createContext({
+        window: pageWindow,
+        globalThis: pageWindow,
+        CustomEvent: function CustomEvent(type, init) { this.type = type; this.detail = init?.detail; },
+        setTimeout,
+        clearTimeout
+      });
+      pageWindow.window = pageWindow;
+
+      const makeFakeCdpClient = (wsUrl) => {
+        const isPage1 = wsUrl.includes('ssh-page-1');
+        const evSet = isPage1 ? eventHandlers : new Set();
+        const clSet = isPage1 ? closeHandlers : new Set();
+        return {
+          onEvent: (fn) => { evSet.add(fn); return () => evSet.delete(fn); },
+          onClose: (fn) => { clSet.add(fn); return () => clSet.delete(fn); },
+          call: async (method, params) => {
+            if (isPage1 && method === 'Runtime.addBinding' && params?.name === '__agMeterCdpSend') {
+              pageWindow.__agMeterCdpSend = (payloadStr) => {
+                for (const h of Array.from(evSet)) {
+                  void h({ method: 'Runtime.bindingCalled', params: { name: '__agMeterCdpSend', payload: payloadStr } });
+                }
+              };
+            }
+            return {};
+          },
+          evaluate: async (expr) => ({ result: { value: isPage1 ? vm.runInContext(expr, pageSandbox) : true } }),
+          evaluateValue: async (expr) => {
+            if (String(expr).includes('GetUserStatus')) {
+              return {
+                userStatusRes: {
+                  userStatus: { email: 'sunny.remote@example.com', name: '远程中文昵称测试', userTier: { id: 'g1-pro-tier', name: 'Pro' } }
+                },
+                quotaSummaryRes: null
+              };
+            }
+            return isPage1 ? vm.runInContext(expr, pageSandbox) : '';
+          },
+          close: () => {
+            for (const fn of Array.from(clSet)) fn();
+          }
+        };
+      };
+
+      bridgeMgr = liveHost.createCdpBridgeManager({
+        secret,
+        getPort: () => server?.address?.()?.port || 0,
+        createCdpClientFn: async (wsUrl) => makeFakeCdpClient(wsUrl),
+        registerOrigin: (o) => allowedOrigins.add(o)
+      });
+      const handler = liveHost.createLiveRequestHandler({
+        api: { origin: remoteOrigin, origins: [remoteOrigin] },
+        secret,
+        getAllowedOrigins: () => Array.from(allowedOrigins),
+        getRendererRpcFetcher: (o) => bridgeMgr.getRendererRpcFetcher(o),
+        hasCdpBridgeForOrigin: (o) => bridgeMgr.hasBridgeForOrigin(o),
+        onAttachCdpBridge: (body) => bridgeMgr.attachPage(body)
+      });
+      server = http.createServer(handler);
+      await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+      const page1 = {
+        id: 'ssh-page-1',
+        url: `${remoteOrigin}/`,
+        title: 'icml2027 (SSH: gpu-server)',
+        webSocketDebuggerUrl: 'ws://127.0.0.1:9222/devtools/page/ssh-page-1'
+      };
+      const page2 = {
+        id: 'ssh-page-2',
+        url: `${remoteOrigin}/`,
+        title: 'icml2027-2 (SSH: gpu-server)',
+        webSocketDebuggerUrl: 'ws://127.0.0.1:9222/devtools/page/ssh-page-2'
+      };
+      const attachRes = await bridgeMgr.attachPage(page1);
+      assert.equal(attachRes.ok, true);
+      assert.equal(attachRes.attached, true);
+      assert.ok(pageWindow.__AGContextMeterHostTransport && typeof pageWindow.__AGContextMeterHostTransport.invoke === 'function');
+      assert.equal(pageWindow.__AGContextMeterHostTransport.capabilities.embedMode, 'desktop-overlay');
+
+      // 同 origin 挂载第二个 Remote 窗口并关闭后，存活的 page1 仍保留 bridgesByOrigin 与 rendererRpcFetcher
+      const attachRes2 = await bridgeMgr.attachPage(page2);
+      assert.equal(attachRes2.ok, true);
+      await bridgeMgr.syncPages([page1]);
+      assert.equal(bridgeMgr.getActiveCount(), 1);
+      assert.equal(bridgeMgr.hasBridgeForOrigin(remoteOrigin), true, '关闭同 origin 的其中一个窗口后，存活窗口须保持 origin 映射');
+      assert.equal(typeof bridgeMgr.getRendererRpcFetcher(remoteOrigin), 'function');
+
+      // 在模拟浏览器 fetch 100% 抛出 Failed to fetch 的情况下，经 CDP Bridge 拉取 /accounts-overview 应成功识别远端账号与中文昵称
+      const ovRes = await pageWindow.__AGContextMeterHostTransport.invoke('/accounts-overview', {});
+      assert.equal(ovRes.activeAccountEmail, 'sunny.remote@example.com', '免改盘 Remote SSH 窗口经 CDP Bridge 应完整识别远端账号');
+      assert.ok(Array.isArray(ovRes.accounts) && ovRes.accounts.some((a) => a.email === 'sunny.remote@example.com' && a.name === '远程中文昵称测试'));
+
+      // 非法路由通过 CDP Bridge 应返回 403 拒绝
+      await assert.rejects(
+        () => pageWindow.__AGContextMeterHostTransport.invoke('/shutdown', {}),
+        /403|not allowed/i
+      );
+    } finally {
+      bridgeMgr?.closeAll?.();
+      if (server) await new Promise((resolve) => server.close(resolve));
+      if (prevStateDir === undefined) delete process.env.AG_METER_STATE_DIR;
+      else process.env.AG_METER_STATE_DIR = prevStateDir;
+    }
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});

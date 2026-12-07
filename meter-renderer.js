@@ -1,6 +1,6 @@
 (function () {
-  const METER_VERSION = '1.0.10';
-  const METER_DISPLAY_VERSION = '1.0.10';
+  const METER_VERSION = '1.0.11';
+  const METER_DISPLAY_VERSION = '1.0.11';
 
   'use strict';
   const __hasCustomHostTransport = typeof globalThis !== 'undefined'
@@ -559,9 +559,47 @@
     return [];
   })();
 
+  // 无 source 字段的历史记录中，仅将旧版自动写入的 in_progress 视作运行时残留，避免误清老版本手动标注的待确认或已暂停状态
+  const AUTO_DERIVED_SESSION_STATUSES = new Set(['in_progress']);
+  const UUID_STATUS_KEY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  function normalizeSessionStatusId(rawId) {
+    const sid = String(rawId || '').trim();
+    if (!sid || sid.length > 160) return '';
+    return UUID_STATUS_KEY_RE.test(sid) ? sid.toLowerCase() : sid;
+  }
+
+  function isAutoManagedSessionStatusRecord(rec) {
+    if (!rec) return false;
+    if (typeof rec === 'string') return AUTO_DERIVED_SESSION_STATUSES.has(rec);
+    if (typeof rec !== 'object') return false;
+    if (rec.source === 'manual') return false;
+    if (rec.source === 'auto') return true;
+    return AUTO_DERIVED_SESSION_STATUSES.has(String(rec.status || '').trim());
+  }
+
   function normalizeSessionStatusMapEntries(mapObj) {
     if (!mapObj || typeof mapObj !== 'object' || Array.isArray(mapObj)) return {};
-    const entries = Object.entries(mapObj).filter(([k, v]) => k && v && typeof v === 'object' && typeof v.status === 'string');
+    const deduped = new Map();
+    for (const [rawKey, v] of Object.entries(mapObj)) {
+      const sid = normalizeSessionStatusId(rawKey);
+      if (!sid || !v) continue;
+      const rawStatus = typeof v === 'string' ? v.trim() : (typeof v === 'object' ? String(v.status || '').trim() : '');
+      if (!rawStatus) continue;
+      const updatedAt = (typeof v === 'object' && Number.isFinite(Number(v.updatedAt))) ? Math.round(Number(v.updatedAt)) : 0;
+      const rawSource = (typeof v === 'object' && typeof v.source === 'string') ? v.source.trim().toLowerCase() : '';
+      const source = (rawSource === 'auto' || rawSource === 'manual') ? rawSource : '';
+      const nextRec = source ? { status: rawStatus, updatedAt, source } : { status: rawStatus, updatedAt };
+      const prev = deduped.get(sid);
+      if (
+        !prev
+        || updatedAt > Number(prev.updatedAt || 0)
+        || (updatedAt === Number(prev.updatedAt || 0) && source === 'manual' && prev.source !== 'manual')
+      ) {
+        deduped.set(sid, nextRec);
+      }
+    }
+    const entries = Array.from(deduped.entries());
     if (entries.length > STATUS_PILL_MAX_ENTRIES) {
       entries.sort((a, b) => Number(a[1]?.updatedAt || 0) - Number(b[1]?.updatedAt || 0));
       return Object.fromEntries(entries.slice(entries.length - STATUS_PILL_MAX_ENTRIES));
@@ -592,8 +630,9 @@
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            sessionStatusMapCache = parsed;
-            return parsed;
+            const clean = normalizeSessionStatusMapEntries(parsed);
+            sessionStatusMapCache = clean;
+            return clean;
           }
         }
       }
@@ -614,17 +653,29 @@
       }
     } catch { }
   }
-  function readExplicitSessionStatusForId(sessionId) {
-    const sid = String(sessionId || '').trim();
+  function readExplicitSessionStatusEntryForId(sessionId) {
+    const sid = normalizeSessionStatusId(sessionId);
     if (!sid) return null;
     const map = readSessionStatusMap();
-    const rec = map[sid];
+    const rec = map[sid] || map[String(sessionId || '').trim()];
     if (!rec) return null;
     const raw = (rec && typeof rec === 'object') ? rec.status : (typeof rec === 'string' ? rec : '');
     if (!raw || raw === 'none') return null;
-    return (typeof AGStatusPill !== 'undefined' && typeof AGStatusPill.normalizeStatus === 'function')
+    const normStatus = (typeof AGStatusPill !== 'undefined' && typeof AGStatusPill.normalizeStatus === 'function')
       ? AGStatusPill.normalizeStatus(raw, { allowNone: true })
       : raw;
+    if (!normStatus || normStatus === 'none') return null;
+    const source = (rec && typeof rec === 'object' && (rec.source === 'auto' || rec.source === 'manual'))
+      ? rec.source
+      : '';
+    const updatedAt = (rec && typeof rec === 'object' && Number.isFinite(Number(rec.updatedAt)))
+      ? Number(rec.updatedAt)
+      : 0;
+    return { status: normStatus, source, updatedAt };
+  }
+  function readExplicitSessionStatusForId(sessionId) {
+    const entry = readExplicitSessionStatusEntryForId(sessionId);
+    return entry ? entry.status : null;
   }
   function readSessionStatusForId(sessionId) {
     return readExplicitSessionStatusForId(sessionId) || 'draft';
@@ -854,15 +905,341 @@
     if (boundSid && !sameRouteId(boundSid, sid)) return false;
     return true;
   }
+  let cachedHostReduxStore = null;
+  let lastHostStoreMissAtMs = 0;
+
+  function findHostReduxStoreFromDom(forceScan = false) {
+    if (cachedHostReduxStore && typeof cachedHostReduxStore.getState === 'function') {
+      try {
+        const st = cachedHostReduxStore.getState();
+        if (st && st.trajectorySummaries && typeof st.trajectorySummaries === 'object') {
+          return cachedHostReduxStore;
+        }
+      } catch { }
+      cachedHostReduxStore = null;
+    }
+    if (typeof document === 'undefined') return null;
+    const nowScan = Date.now();
+    if (!forceScan && lastHostStoreMissAtMs > 0 && (nowScan - lastHostStoreMissAtMs) < 3500) {
+      return null;
+    }
+
+    const inspectFiberForStore = (fiber) => {
+      if (!fiber || typeof fiber !== 'object') return null;
+      const val = fiber.memoizedProps?.value;
+      const cand = val?.store || (typeof val?.getState === 'function' ? val : null) || fiber.memoizedProps?.store || null;
+      if (cand && typeof cand.getState === 'function') {
+        try {
+          const st = cand.getState();
+          if (st && st.trajectorySummaries && typeof st.trajectorySummaries === 'object') {
+            return cand;
+          }
+        } catch { }
+      }
+      return null;
+    };
+
+    try {
+      const anchors = [
+        document.querySelector?.('[data-testid="conversation-list-sidebar"]'),
+        document.querySelector?.('[data-testid="conversation-view"]'),
+        document.getElementById?.('root')?.firstElementChild,
+        document.body?.firstElementChild
+      ].filter(Boolean);
+      for (const anchor of anchors) {
+        const fiberKey = Object.keys(anchor).find((k) => k.startsWith('__reactFiber') || k.startsWith('__reactInternalInstance'));
+        if (!fiberKey || !anchor[fiberKey]) continue;
+        let cur = anchor[fiberKey];
+        for (let depth = 0; depth < 512 && cur; depth += 1, cur = cur.return) {
+          const found = inspectFiberForStore(cur);
+          if (found) {
+            cachedHostReduxStore = found;
+            return found;
+          }
+        }
+      }
+
+      // 兜底：从 #root 的 __reactContainer$ 浅层向下扫描顶层 Provider
+      const rootEl = document.getElementById?.('root') || document.body;
+      if (rootEl) {
+        const containerKey = Object.keys(rootEl).find((k) => k.startsWith('__reactContainer'));
+        const rootFiber = containerKey ? rootEl[containerKey] : null;
+        if (rootFiber) {
+          const queue = [rootFiber];
+          let visited = 0;
+          while (queue.length > 0 && visited < 160) {
+            const node = queue.shift();
+            visited += 1;
+            const found = inspectFiberForStore(node);
+            if (found) {
+              cachedHostReduxStore = found;
+              lastHostStoreMissAtMs = 0;
+              return found;
+            }
+            if (node.child) queue.push(node.child);
+            if (node.sibling) queue.push(node.sibling);
+          }
+        }
+      }
+    } catch { }
+    lastHostStoreMissAtMs = Date.now();
+    return null;
+  }
+
+  function readHostLiveTrajectoryState() {
+    const empty = {
+      hasHostStore: false,
+      runningIds: new Set(),
+      archivedIds: new Set(),
+      knownIds: new Set()
+    };
+    try {
+      const store = findHostReduxStoreFromDom();
+      if (!store) return empty;
+      const ts = store.getState()?.trajectorySummaries;
+      if (!ts || typeof ts !== 'object') return empty;
+      const runningIds = new Set();
+      const archivedIds = new Set();
+      const knownIds = new Set();
+      const summaries = (ts.summaries && typeof ts.summaries === 'object') ? ts.summaries : {};
+      for (const [rawId, info] of Object.entries(summaries)) {
+        const sid = normalizeSessionStatusId(rawId);
+        if (!sid) continue;
+        knownIds.add(sid);
+        if (info?.annotations?.archived === true) {
+          archivedIds.add(sid);
+          continue;
+        }
+        const stVal = info?.status;
+        if (stVal === 2 || stVal === 4 || stVal === 'RUNNING' || stVal === 'BUSY') {
+          runningIds.add(sid);
+        }
+      }
+      const activeIdx = (ts.indexes?.active && typeof ts.indexes.active === 'object') ? ts.indexes.active : null;
+      if (activeIdx) {
+        for (const rawId of Object.keys(activeIdx)) {
+          const sid = normalizeSessionStatusId(rawId);
+          if (sid && !archivedIds.has(sid)) {
+            knownIds.add(sid);
+            runningIds.add(sid);
+          }
+        }
+      }
+      return { hasHostStore: true, runningIds, archivedIds, knownIds };
+    } catch {
+      return empty;
+    }
+  }
+
+  /**
+   * 统一的会话运行态判定入口（前后台与自动巡检共用同一规则，防止多套判定冲突闪烁）。
+   * 依据：1) 宿主 Redux trajectorySummaries 实时运行态；2) 已对齐前景页的思考/停止按钮 DOM；3) 显式取消或后台结束事件。
+   * 不使用速度估算器 liveSpeed / warming / orbMode 等易对短历史回复误报的派生信号。
+   */
+  function evaluateSessionRunningTruth(rawSid, opts = {}) {
+    const sid = normalizeSessionStatusId(rawSid);
+    if (!sid || sid === 'default') return { decided: false, running: false, archived: false };
+
+    const explicitSignal = opts.explicitSignal || null;
+    if (explicitSignal && typeof explicitSignal === 'object') {
+      if (explicitSignal.routeTransition) {
+        return { decided: false, running: false, archived: false };
+      }
+      const running = Boolean(
+        explicitSignal.isGenerating
+        || explicitSignal.isThinking
+        || explicitSignal.phase === 'waiting'
+        || explicitSignal.phase === 'streaming'
+      );
+      return { decided: true, running, archived: false };
+    }
+
+    const now = Number(opts.nowMs) || Date.now();
+    const activeRoute = normalizeSessionStatusId(state.route || '');
+    const isActiveRoute = Boolean(activeRoute && sid === activeRoute);
+    const hostLive = opts.hostLive || readHostLiveTrajectoryState();
+    const inRouteSettle = Boolean(lastRouteSwitchAtMs > 0 && (now - lastRouteSwitchAtMs) < ROUTE_SWITCH_DOM_SETTLE_MS);
+    const settleTarget = normalizeSessionStatusId(lastRouteSwitchTargetId || '');
+    const isTransitionProtected = Boolean(inRouteSettle && (isActiveRoute || (settleTarget && sid === settleTarget)));
+
+    const domScope = isActiveRoute ? resolveActiveConversationDomScope(sid) : null;
+    if (isActiveRoute && domScope && !domScope.aligned && (domScope.inSettleWindow || domScope.domMismatch || domScope.onHomePage)) {
+      return { decided: false, running: false, archived: false };
+    }
+    if (isTransitionProtected && !hostLive.hasHostStore && !domScope?.aligned) {
+      return { decided: false, running: false, archived: false };
+    }
+
+    const domRunningNow = Boolean(
+      isActiveRoute
+      && domScope?.aligned
+      && (
+        (typeof detectHostStageDomThinking === 'function' && detectHostStageDomThinking(sid))
+        || (typeof detectHostStageStopGeneratingDom === 'function' && detectHostStageStopGeneratingDom(sid))
+      )
+    );
+
+    // 1. 宿主 Redux store 实时运行态（覆盖前后台会话）
+    if (hostLive.hasHostStore) {
+      if (hostLive.archivedIds.has(sid)) {
+        return { decided: true, running: false, archived: true };
+      }
+      if (hostLive.runningIds.has(sid)) {
+        return { decided: true, running: true, archived: false };
+      }
+      if (hostLive.knownIds.has(sid)) {
+        return { decided: true, running: domRunningNow, archived: false };
+      }
+    }
+
+    // 2. 无宿主 store 时：当前前景已对齐会话仅依据真实思考/停止按钮 DOM
+    if (isActiveRoute) {
+      if (domScope?.aligned) {
+        return { decided: true, running: domRunningNow, archived: false };
+      }
+      return { decided: false, running: false, archived: false };
+    }
+
+    // 3. 无宿主 store 的非当前会话兜底：检查未超时且明确的活跃 pending 请求
+    if (typeof dynamicBgPendingByRoute !== 'undefined' && dynamicBgPendingByRoute && typeof dynamicBgPendingByRoute.entries === 'function') {
+      for (const [rawRoute, entry] of Array.from(dynamicBgPendingByRoute.entries())) {
+        if (normalizeSessionStatusId(rawRoute) !== sid) continue;
+        const stale = now - Number(entry?.startedAtMs || 0) > DYNAMIC_BG_PENDING_TTL_MS;
+        if (stale) {
+          dynamicBgPendingByRoute.delete(rawRoute);
+        } else if (entry && (entry.stage === 'dispatched' || entry.stage === 'thinking_or_streaming')) {
+          return { decided: true, running: true, archived: false };
+        }
+      }
+    }
+    if (state.livePendingRequest && state.livePendingRequest.stage !== 'queued') {
+      if (normalizeSessionStatusId(state.livePendingRequest.cascadeId || '') === sid) {
+        return { decided: true, running: true, archived: false };
+      }
+    }
+
+    const rec = opts.record || null;
+    const ageMs = rec ? (now - Number(rec.updatedAt || 0)) : 0;
+    if (opts.force || (rec && rec.status !== 'in_progress') || ageMs >= 2500) {
+      return { decided: true, running: false, archived: false };
+    }
+    return { decided: false, running: false, archived: false };
+  }
+
+  let lastAutoStatusReconcileAtMs = 0;
+
+  function reconcileAutoSessionStatuses(opts = {}) {
+    if (!autoSessionStatusEnabled && opts.allowWhenAutoDisabled !== true) {
+      return { changed: false, removedIds: [], addedIds: [] };
+    }
+    const now = Date.now();
+    if (!opts.force && now - lastAutoStatusReconcileAtMs < 1000) {
+      return { changed: false, removedIds: [], addedIds: [] };
+    }
+    lastAutoStatusReconcileAtMs = now;
+
+    const map = readSessionStatusMap();
+    const hostLive = readHostLiveTrajectoryState();
+    const activeRoute = normalizeSessionStatusId(state.route || '');
+
+    // 为刚发送的消息保留 4s 宽限期，避免 Redux 状态尚未切入 RUNNING 前被提前清理
+    if (hostLive.hasHostStore && typeof dynamicBgPendingByRoute !== 'undefined' && dynamicBgPendingByRoute && typeof dynamicBgPendingByRoute.entries === 'function') {
+      for (const [rawRoute, entry] of Array.from(dynamicBgPendingByRoute.entries())) {
+        const normRoute = normalizeSessionStatusId(rawRoute);
+        const ageMs = now - Number(entry?.startedAtMs || 0);
+        const stale = ageMs > DYNAMIC_BG_PENDING_TTL_MS;
+        if (stale || (ageMs >= 4000 && normRoute && hostLive.knownIds.has(normRoute) && !hostLive.runningIds.has(normRoute))) {
+          dynamicBgPendingByRoute.delete(rawRoute);
+        }
+      }
+    }
+
+    const nextMap = { ...map };
+    const removedIds = [];
+    const addedIds = [];
+    let changed = false;
+
+    for (const [rawKey, rec] of Object.entries(map)) {
+      const sid = normalizeSessionStatusId(rawKey);
+      if (!sid) {
+        delete nextMap[rawKey];
+        changed = true;
+        continue;
+      }
+      if (!isAutoManagedSessionStatusRecord(rec)) continue;
+
+      const verdict = evaluateSessionRunningTruth(sid, { hostLive, nowMs: now, force: Boolean(opts.force), record: rec });
+      if (!verdict.decided) continue;
+
+      if (!verdict.running) {
+        delete nextMap[rawKey];
+        if (sid !== rawKey) delete nextMap[sid];
+        const rt = sessionAutoStatusRuntime.get(sid);
+        if (rt) {
+          rt.wasRunning = false;
+          rt.lastAutoStatus = null;
+        }
+        removedIds.push(sid);
+        changed = true;
+      } else if (rawKey !== sid || rec.status !== 'in_progress' || rec.source !== 'auto') {
+        delete nextMap[rawKey];
+        nextMap[sid] = { status: 'in_progress', updatedAt: Number(rec?.updatedAt || now) || now, source: 'auto' };
+        changed = true;
+      }
+    }
+
+    if (autoSessionStatusEnabled && hostLive.hasHostStore) {
+      for (const runSid of hostLive.runningIds) {
+        if (!runSid || hostLive.archivedIds.has(runSid)) continue;
+        const existing = nextMap[runSid];
+        if (existing && !isAutoManagedSessionStatusRecord(existing)) continue;
+        const rt = sessionAutoStatusRuntime.get(runSid);
+        if (rt?.manualLock) continue;
+        if (!existing || existing.status !== 'in_progress' || existing.source !== 'auto') {
+          nextMap[runSid] = { status: 'in_progress', updatedAt: now, source: 'auto' };
+          const nextRt = rt || { wasRunning: false, manualLock: false, lastAutoStatus: null };
+          nextRt.wasRunning = true;
+          nextRt.lastAutoStatus = 'in_progress';
+          sessionAutoStatusRuntime.set(runSid, nextRt);
+          addedIds.push(runSid);
+          changed = true;
+        }
+      }
+    }
+
+    if (changed) {
+      writeSessionStatusMap(nextMap);
+      notifySessionStatusChanged('', null);
+      if (activeRoute && (removedIds.includes(activeRoute) || addedIds.includes(activeRoute)) && canSyncStatusPillForSession(activeRoute)) {
+        lastStatusPillSyncSig = '';
+        const activeNext = nextMap[activeRoute]?.status || 'none';
+        try {
+          sessionStatusPillCtrl?.sync?.({
+            sessionId: activeRoute,
+            status: activeNext,
+            autoEnabled: autoSessionStatusEnabled,
+            animate: true
+          });
+        } catch { }
+      }
+    }
+    return { changed, removedIds, addedIds };
+  }
+
   function syncAutoSessionStatusForCurrentRoute(explicitSid = '', explicitSignal = null) {
     if (!autoSessionStatusEnabled) return null;
-    const sid = String(explicitSid || state.route || '').trim();
+    const sid = normalizeSessionStatusId(explicitSid || state.route || '');
     if (!sid || sid === 'default') return null;
-    const sig = explicitSignal || (typeof buildLiveDynamicBgHostSignal === 'function' ? buildLiveDynamicBgHostSignal(sid) : null);
-    if (!sig) return null;
-    // 路由切换或 DOM 归属尚未对齐的过渡帧跳过自动状态写入，避免跨会话串改
-    if (sig.routeTransition) {
-      return readExplicitSessionStatusForId(sid);
+
+    // 用户手动选定的状态保持原样，自动监测不覆盖也不自动清除
+    const existingEntry = readExplicitSessionStatusEntryForId(sid);
+    if (existingEntry && !isAutoManagedSessionStatusRecord(existingEntry)) {
+      return existingEntry.status;
+    }
+
+    const verdict = evaluateSessionRunningTruth(sid, { explicitSignal, record: existingEntry });
+    if (!verdict.decided) {
+      return existingEntry ? existingEntry.status : null;
     }
 
     let rt = sessionAutoStatusRuntime.get(sid);
@@ -871,26 +1248,14 @@
       sessionAutoStatusRuntime.set(sid, rt);
     }
 
-    const domScope = !explicitSignal ? resolveActiveConversationDomScope(sid) : null;
-    const canUseDomFallback = Boolean(!explicitSignal && domScope?.aligned);
-    const domRunningFallback = canUseDomFallback && Boolean(
-      (typeof detectHostStageDomThinking === 'function' && detectHostStageDomThinking(sid))
-      || (typeof detectHostStageStopGeneratingDom === 'function' && detectHostStageStopGeneratingDom(sid))
-    );
-    const domPausedFallback = canUseDomFallback && detectHostSessionPausedDom(sid);
-    const isRunningNow = Boolean(sig.isGenerating || sig.isThinking || sig.phase === 'waiting' || sig.phase === 'streaming' || domRunningFallback);
-    const isPausedNow = !isRunningNow && Boolean(sig.aborted || sig.paused || domPausedFallback);
-
-    if (isRunningNow) {
-      // 新一轮生成开始：解除上一轮的手动锁定/清除状态，自动置为进行中
+    if (verdict.running) {
       if (!rt.wasRunning) {
         rt.manualLock = false;
       }
       rt.wasRunning = true;
       if (!rt.manualLock) {
-        const cur = readExplicitSessionStatusForId(sid);
-        if (cur !== 'in_progress') {
-          writeSessionStatusForId(sid, 'in_progress');
+        if (!existingEntry || existingEntry.status !== 'in_progress' || existingEntry.source !== 'auto') {
+          writeSessionStatusForId(sid, 'in_progress', { source: 'auto' });
           rt.lastAutoStatus = 'in_progress';
           if (canSyncStatusPillForSession(sid)) {
             lastStatusPillSyncSig = '';
@@ -901,41 +1266,17 @@
       return 'in_progress';
     }
 
-    if (isPausedNow) {
-      const wasActive = rt.wasRunning;
-      rt.wasRunning = false;
-      if (!rt.manualLock && (wasActive || sig.aborted || sig.paused || readExplicitSessionStatusForId(sid) === 'in_progress')) {
-        const cur = readExplicitSessionStatusForId(sid);
-        if (cur !== 'paused') {
-          writeSessionStatusForId(sid, 'paused');
-          rt.lastAutoStatus = 'paused';
-          if (canSyncStatusPillForSession(sid)) {
-            lastStatusPillSyncSig = '';
-            try { sessionStatusPillCtrl?.sync?.({ sessionId: sid, status: 'paused', autoEnabled: autoSessionStatusEnabled, animate: true }); } catch { }
-          }
-        }
-      }
-      return 'paused';
-    }
-
-    // 刚从生成中顺利结束 -> 自动切换为待确认（in_review）
-    if (rt.wasRunning) {
-      rt.wasRunning = false;
-      if (!rt.manualLock) {
-        const targetNext = sig.failed ? 'paused' : 'in_review';
-        const cur = readExplicitSessionStatusForId(sid);
-        if (cur !== targetNext) {
-          writeSessionStatusForId(sid, targetNext);
-          rt.lastAutoStatus = targetNext;
-          if (canSyncStatusPillForSession(sid)) {
-            lastStatusPillSyncSig = '';
-            try { sessionStatusPillCtrl?.sync?.({ sessionId: sid, status: targetNext, autoEnabled: autoSessionStatusEnabled, animate: true }); } catch { }
-          }
-        }
-        return targetNext;
+    // 未在进行中（无思考也无回答）：自动清除非手动状态；原本已无状态则直接返回，避免重复写入
+    rt.wasRunning = false;
+    rt.lastAutoStatus = null;
+    if (existingEntry && isAutoManagedSessionStatusRecord(existingEntry)) {
+      clearSessionStatusForId(sid);
+      if (canSyncStatusPillForSession(sid)) {
+        lastStatusPillSyncSig = '';
+        try { sessionStatusPillCtrl?.sync?.({ sessionId: sid, status: 'none', autoEnabled: autoSessionStatusEnabled, animate: true }); } catch { }
       }
     }
-    return readExplicitSessionStatusForId(sid);
+    return null;
   }
   function notifySessionStatusChanged(sessionId, status) {
     try {
@@ -949,24 +1290,37 @@
       }
     } catch { }
   }
-  function writeSessionStatusForId(sessionId, status) {
-    const sid = String(sessionId || '').trim();
+  function writeSessionStatusForId(sessionId, status, opts = {}) {
+    const sid = normalizeSessionStatusId(sessionId);
     if (!sid) return 'draft';
     const clean = (typeof AGStatusPill !== 'undefined' && typeof AGStatusPill.normalizeStatus === 'function')
       ? AGStatusPill.normalizeStatus(status)
       : String(status || 'draft');
+    const source = opts.source === 'auto' ? 'auto' : 'manual';
     const map = readSessionStatusMap();
-    map[sid] = { status: clean, updatedAt: Date.now() };
+    // 单会话仅保留唯一状态：写入前移除同规范化 ID 的全部旧键，避免两态并存
+    for (const key of Object.keys(map)) {
+      if (normalizeSessionStatusId(key) === sid) {
+        delete map[key];
+      }
+    }
+    map[sid] = { status: clean, updatedAt: Date.now(), source };
     writeSessionStatusMap(map);
     notifySessionStatusChanged(sid, clean);
     return clean;
   }
   function clearSessionStatusForId(sessionId) {
-    const sid = String(sessionId || '').trim();
+    const sid = normalizeSessionStatusId(sessionId);
     if (!sid) return false;
     const map = readSessionStatusMap();
-    if (Object.prototype.hasOwnProperty.call(map, sid)) {
-      delete map[sid];
+    let removed = false;
+    for (const key of Object.keys(map)) {
+      if (normalizeSessionStatusId(key) === sid) {
+        delete map[key];
+        removed = true;
+      }
+    }
+    if (removed) {
       writeSessionStatusMap(map);
     }
     notifySessionStatusChanged(sid, null);
@@ -1370,7 +1724,7 @@
   let tflCardPinned = false;
   const VALID_TOPBAR_MODES = ['full', 'compact', 'hidden'];
   const VALID_PANEL_DOCK_MODES = ['popover', 'aux', 'page'];
-  // 旧「顶栏入口形态 / 顶栏状态条」已被右上角胶囊取代，设置项已删除：一律按完整显示处理，并清掉历史残留键
+  // 旧「顶栏入口形态 / 顶栏状态条」已被右上角胶囊取代，设置项已删除：按完整显示处理，并清掉历史残留键
   let topbarMode = (() => {
     try {
       if (typeof localStorage !== 'undefined') {
@@ -4399,7 +4753,7 @@
       }
     }
 
-    /* 所有详情与收起面板的丝滑物理展开动画 (匹配一级菜单质感) */
+    /* 详情与收起面板的平滑展开动画 (匹配一级菜单质感) */
     @keyframes agSmoothExpand {
       0% {
         opacity: 0;
@@ -22328,7 +22682,7 @@
         aria-label="Antigravity Context Meter" data-i18n-aria="panel.ctx.fullName">💬 当前会话上下文</span>
     </div>
     <div class="panel-header-actions ctx-header-actions">
-      <span id="v" class="panel-version-text">1.0.10</span>
+      <span id="v" class="panel-version-text">1.0.11</span>
       <button id="btn-github-repo" class="panel-icon-btn" type="button" aria-label="打开 GitHub 仓库"
         data-i18n-aria="header.github.aria" title="打开 GitHub 仓库" data-i18n-title="header.github.aria">
         <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor">
@@ -24692,7 +25046,7 @@
         data-i18n="tokens.title">本机已记录用量</span>
     </div>
     <div class="panel-header-actions">
-      <span id="v-tokens" class="panel-version-text">1.0.10</span>
+      <span id="v-tokens" class="panel-version-text">1.0.11</span>
       <button id="close-tokens" class="panel-icon-btn" type="button" aria-label="收起详情"
         data-i18n-aria="header.close.aria">×</button>
     </div>
@@ -25960,7 +26314,7 @@
     <div style="display:flex;align-items:center;gap:6px">
       <span id="up-pop-title" style="font-weight:600;font-size:12px;color:var(--ag-text-primary)"
         data-i18n="update.title">🚀 检查更新</span>
-      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">1.0.10</span>
+      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">1.0.11</span>
     </div>
     <button id="btn-close-update-pop" class="panel-icon-btn" type="button"
       style="padding:1px 5px;font-size:13px">×</button>
@@ -32165,7 +32519,7 @@ function formatPeriodCalendarLabel(currentPeriod) {
       ? unlockStatus.runtimeEvidence
       : null;
 
-    // 1. 解析磁盘/配置态策略（读取真实 fixed 固定值，不一律退化为 256,000）
+    // 1. 解析磁盘/配置态策略（读取真实 fixed 固定值，不全部退化为 256,000）
     let diskMode = 'unknown';
     let diskLimitTokens = null;
     const rawConfMode = unlockStatus.configuredMode;
@@ -33808,7 +34162,7 @@ function formatPeriodCalendarLabel(currentPeriod) {
   const UUID_STRICT_RE = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 // =========================================================================
 // 宿主传输层与能力抽象 (Host Transport & Capability Abstraction)
-// 允许同一套渲染层无缝运行于 Electron 桌面端 (IPC)、VS Code Webview (postMessage)
+// 允许同一套渲染层运行于 Electron 桌面端 (IPC)、VS Code Webview (postMessage)
 // 或标准 IDE/浏览器本地 HTTP+SSE 宿主，桌面端默认不修改宿主结构。
 // =========================================================================
 
@@ -37978,7 +38332,7 @@ try {
    * Antigravity 2.35+ 仅在焦点窗格拥有真实会话时渲染原生右侧栏；用户点击空白会话 2（输入/搜历史/选项目）时，
    * 若左侧已有其他真实会话正展开客户端原生侧栏（含原生浏览器），则在事件捕获期瞬时屏蔽空白窗格最外层容器上的
    * React 焦点切换回调并在 queueMicrotask 原样复原，确保会话 2 内部输入/下拉/按钮 100% 可用，同时右侧客户端
-   * 原生浏览器与原生侧栏无闪烁、零卸载、原封不动常驻保留。
+   * 原生浏览器与原生侧栏保持挂载、无闪烁常驻保留。
    */
   let blankPaneNativeAuxGuardActive = false;
   let triggerDockAuxOuterResizeFromPoint = null;
@@ -39021,7 +39375,7 @@ try {
 
   /**
    * 激活插件跨会话常驻侧栏承接槽（针对空白新建会话或宿主卸载侧栏且无原生 [◫] 按钮的会话 2/3/4/5）：
-   * 先清空旧原生侧栏残留行内宽度杜绝纯黑死洞，再在同一帧把插件无缝挂载至 workspaceRow 最右侧，0 闪屏、0 退场、0 浮窗鬼影。
+   * 先清空旧原生侧栏残留行内宽度避免黑边，再在同一帧把插件挂载至 workspaceRow 最右侧，避免闪屏或残留浮窗。
    */
   function activatePinnedAuxFallbackDockForSwitch() {
     if (state.disposed || dockPosition !== 'aux' || isHostMarketplaceActive()) return false;
@@ -39060,7 +39414,7 @@ try {
   /**
    * 立即执行一次待处理的跨会话侧栏常驻对齐检查（双向驱动）：
    * 1. 若目标会话 2/3/4/5 支持原生侧栏（顶栏最右上角存在 [◫] 按钮），自动点击打开原生侧栏（连同浏览器一起常驻）；
-   * 2. 若目标会话为空白新建会话或无原生 [◫] 按钮，自动无缝切入插件常驻侧栏槽 #ag-ws-pinned-aux-dock 保持右侧侧边栏不收起。
+   * 2. 若目标会话为空白新建会话或无原生 [◫] 按钮，自动切入插件常驻侧栏槽 #ag-ws-pinned-aux-dock 保持右侧侧边栏不收起。
    */
   function tryExecutePendingSessionSidePanelSync() {
     const task = pendingSessionSwitchPinSync;
@@ -39271,7 +39625,7 @@ try {
         '.ag-ws-host-splitter::before,.ag-ws-sub-splitter::before{content:"";position:absolute;top:0;bottom:0;left:-3px;width:7px;cursor:col-resize;background:transparent;pointer-events:auto;}',
         '.ag-ws-host-splitter:hover,.ag-ws-sub-splitter:hover{background:rgba(255,255,255,0.22);}',
         '.ag-ws-host-splitter.is-resizing,.ag-ws-sub-splitter.is-resizing{background:rgba(255,255,255,0.34);}',
-        /* 跨会话保活原生隐藏侧栏（子 DOM 仍在时零卸载原地保留原生浏览器与插件，解除 hidden/transform/clip 隐藏） */
+        /* 跨会话保活原生隐藏侧栏（子 DOM 仍在时原地保留原生浏览器与插件，解除 hidden/transform/clip 隐藏） */
         '[data-ag-ws-force-keep-open="true"]{display:flex !important;visibility:visible !important;opacity:1 !important;pointer-events:auto !important;transform:none !important;clip-path:none !important;}',
         /* 三层滑动结构定宽对齐与面板最大化解锁 */
         '[data-testid="aux-pane-split"][data-split-three-layer-slide] > div[data-ag-aux-sized="true"] > [data-split-sized]{width:100% !important;}',
@@ -39333,7 +39687,7 @@ try {
 
   /**
    * 判定上下文插件是否处于激活的工作区同级布局接管态：
-   * 未开启插件停靠、处于单浏览器模式、已收起/降级或辅助栏关闭时一律返回 false，确保纯原生多窗 100% 走客户端原生联动。
+   * 未开启插件停靠、处于单浏览器模式、已收起/降级或辅助栏关闭时返回 false，确保原生多窗走客户端默认联动。
    */
   function isPluginWorkspaceLayoutActive() {
     if (state.disposed) return false;
@@ -39482,7 +39836,7 @@ try {
       btnSwap.addEventListener('click', (ev) => {
         ev?.stopPropagation?.();
         ev?.preventDefault?.();
-        // 强制约束：互换按键仅在真正处于「并排」状态时可用，单插件 / 单浏览器 / 收起 / 窄屏降级态一律拦截不可点击
+        // 约束：互换按键仅在真正处于「并排」状态时可用，单插件 / 单浏览器 / 收起 / 窄屏降级态均不可点击
         if (auxViewTab !== 'both' || auxCollapsed || auxAutoDegradedTriPane || btnSwap.disabled) return;
         const nextOrder = auxOrder === 'browser-first' ? 'plugin-first' : 'browser-first';
         setAuxOrder(nextOrder, { persist: true });
@@ -39690,7 +40044,7 @@ try {
   }
 
   /**
-   * 还原宿主会话槽后执行零塌缩自检：
+   * 还原宿主会话槽后执行防塌缩自检：
    * 若真实布局下父容器宽度 >= 240px 而会话槽在还原后失去弹性并塌缩到 < 120px（典型于 react-resizable-panels 等纯内联 flex 容器），
    * 立即恢复弹性 flex 兜底，物理杜绝关闭侧栏或 Split Right 后整页会话归零变空白。
    */
@@ -40796,7 +41150,7 @@ try {
           ls.removeAttribute?.('data-ag-ws-applied-lbasis');
           ls.removeAttribute?.('data-ag-ws-applied-lw');
 
-          // 终极零塌缩防线：确保还原后主会话槽不会在横向 flex 行中跌为 0px
+          // 防塌缩兜底：确保还原后主会话槽不会在横向 flex 行中跌为 0px
           if (!maximizedNow) {
             ensureRestoredFlexSlotNotCollapsed(ls, { origFlex, origGrow, origShrink, origBasis });
           }
@@ -40970,7 +41324,7 @@ try {
   }
 
   /**
-   * 统一全量宿主行内样式清理与还原入口（单浏览器退场 / 宿主关闭侧栏 / 切回浮窗 / dispose 一律调用）：
+   * 统一全量宿主行内样式清理与还原入口（单浏览器退场 / 宿主关闭侧栏 / 切回浮窗 / dispose 均调用）：
    * 完全清空插件在左侧会话、宿主辅助栏外层、浏览器子节点、分隔线上的一切覆盖与自绘节点，保证零黑洞、无残留竖线。
    */
   function restoreAllHostInlineLayoutStyles(auxEl = null, { keepPinnedDock = false, preserveNativeOcclusion = false, sidePanelMaximized = false } = {}) {
@@ -41442,7 +41796,7 @@ try {
   }
 
   /**
-   * 弹性主列铁律：不要向左侧会话区写入固定像素 width / max-width / flex: 0 0 px 死锁！
+   * 弹性主列约束：不要向左侧会话区写入固定像素 width / max-width / flex: 0 0 px 导致宽度锁定
    * 左侧会话区永远以弹性 flex 自动填满剩余 100% 空间，右侧辅助区精确设定钳位后的 auxW：
    * 拉窄辅助栏时左侧会话 0ms 自动补位零黑洞，宿主关闭侧栏瞬间左侧会话 0ms 弹性回满 100% 视口。
    */
@@ -48836,6 +49190,13 @@ try {
           }
           try { if (typeof syncSessionFourViewsHost === 'function') syncSessionFourViewsHost(); } catch { }
         }
+        if (sidebarTouched) {
+          try {
+            if (typeof dynamicBgCtrl !== 'undefined' && dynamicBgCtrl && typeof dynamicBgCtrl.notifyLayoutBoundsChanged === 'function') {
+              dynamicBgCtrl.notifyLayoutBoundsChanged();
+            }
+          } catch { }
+        }
         invalidateHostLayoutSignature();
         scheduleHostDomMutationFlush({ urgent, syncSidebarAccount: sidebarTouched });
       });
@@ -49174,7 +49535,7 @@ try {
           return;
         }
         // 第 3 根隔离线零漏抓保险：若宿主 React 重绘冒出紧贴 auxLeftEdge ±10px 的原生 col-resize 拖条抢在 #dock-aux-resizer 之前，
-        // 首次 pointerdown 当场静默隐藏该漏网原生拖条并直接启动插件 1:1 拖拽，杜绝「第一次拖不动、第二次才拖得动」
+        // 首次 pointerdown 当场隐藏漏网原生拖条并启动插件拖拽，避免首次拖不动的问题
         if (ev && ev.isPrimary !== false && (ev.button == null || ev.button === 0) && !wsActiveDragging
           && isPluginWorkspaceLayoutActive() && auxOrder !== 'browser-first'
           && typeof triggerDockAuxOuterResizeFromPoint === 'function') {
@@ -50883,9 +51244,6 @@ try {
             streamingTps: dynTps
           };
         dynamicBgCtrl.updateHostSignal(liveSig);
-        if (!liveSig?.routeTransition) {
-          try { syncAutoSessionStatusForCurrentRoute(liveSig.route || state.route, liveSig); } catch { }
-        }
       }
     } catch { }
 
@@ -65211,7 +65569,7 @@ let activeCnyTimerId = null;
       }
     }
 
-    // 铁律 1：已确认的 completed 终态受最高保护，任何迟到的 cancelled / failed / working 回调都不要覆写
+    // 规则 1：已确认的 completed 终态保持不变，迟到的 cancelled / failed / working 回调不覆写
     if (!isNewTask && prev.phase === 'completed') {
       if (nextPhase !== 'completed') {
         return prev;
@@ -77022,21 +77380,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           sidebarStatusRememberFilter = savedSbRemember === true;
           try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_status_remember_filter', sidebarStatusRememberFilter ? 'true' : 'false'); } catch { }
         }
-        // Issue #210: 恢复并平滑迁移 5 项本地状态/偏好（会话状态表、自动监测状态、侧栏筛选条件、隐藏邮箱、额度看板配色）+ 首次切换引导标记
+        // 恢复并迁移本地偏好（会话状态表、自动监测状态、侧栏筛选条件、隐藏邮箱、额度看板配色）与首次切换引导标记
         const diskMigrationPatch = {};
-        if (!sessionStatusMapUserMutated) {
-          const diskStatusMap = (settingsRes.sessionStatusMap && typeof settingsRes.sessionStatusMap === 'object' && !Array.isArray(settingsRes.sessionStatusMap))
-            ? settingsRes.sessionStatusMap
-            : null;
-          if (settingsRes.sessionStatusMapPersisted && diskStatusMap) {
-            writeSessionStatusMap(diskStatusMap, { persist: false, fromSettingsLoad: true });
-          } else {
-            const localStatusMap = readSessionStatusMap();
-            if (localStatusMap && Object.keys(localStatusMap).length > 0) {
-              diskMigrationPatch.sessionStatusMap = normalizeSessionStatusMapEntries(localStatusMap);
-            }
-          }
-        }
         if (!autoSessionStatusUserMutated) {
           if (settingsRes.autoSessionStatusEnabledExplicit === true || typeof settingsRes.uiPreferences?.autoSessionStatusEnabled === 'boolean') {
             const diskAutoStatus = settingsRes.autoSessionStatusEnabled ?? settingsRes.uiPreferences?.autoSessionStatusEnabled;
@@ -77045,9 +77390,31 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             try {
               const localAutoRaw = typeof localStorage !== 'undefined' ? localStorage.getItem(AUTO_SESSION_STATUS_STORAGE_KEY) : null;
               if (localAutoRaw === 'false' || localAutoRaw === 'true') {
+                setAutoSessionStatusEnabled(localAutoRaw === 'true', { persist: false, fromSettingsLoad: true });
                 diskMigrationPatch.autoSessionStatusEnabled = localAutoRaw === 'true';
               }
             } catch { }
+          }
+        }
+        if (!sessionStatusMapUserMutated) {
+          const diskStatusMap = (settingsRes.sessionStatusMap && typeof settingsRes.sessionStatusMap === 'object' && !Array.isArray(settingsRes.sessionStatusMap))
+            ? settingsRes.sessionStatusMap
+            : null;
+          let needsDiskStatusMigration = false;
+          if (settingsRes.sessionStatusMapPersisted && diskStatusMap) {
+            writeSessionStatusMap(diskStatusMap, { persist: false, fromSettingsLoad: true });
+          } else {
+            const localStatusMap = readSessionStatusMap();
+            if (localStatusMap && Object.keys(localStatusMap).length > 0) {
+              writeSessionStatusMap(localStatusMap, { persist: false, fromSettingsLoad: true });
+              needsDiskStatusMigration = true;
+            }
+          }
+          if (autoSessionStatusEnabled) {
+            try { reconcileAutoSessionStatuses({ force: true }); } catch { }
+          }
+          if (needsDiskStatusMigration) {
+            diskMigrationPatch.sessionStatusMap = normalizeSessionStatusMapEntries(readSessionStatusMap());
           }
         }
         if (!sidebarStatusFilterUserMutated) {
@@ -109263,7 +109630,7 @@ function createHostSettingsController(deps = {}) {
   }
 
   // =========================================================================
-  // 宿主原生「搜索设置」无缝融合引擎（Antigravity 2.38.0 settings-search-input/results）
+  // 宿主原生「搜索设置」融合引擎（Antigravity 2.38.0 settings-search-input/results）
   // =========================================================================
   function getCurrentSearchIndex() {
     if (typeof buildPluginSettingsSearchIndex !== 'function') return [];
@@ -111097,7 +111464,7 @@ function createHostSettingsController(deps = {}) {
       float aaEdge = max(0.58 / uDpr, mix(1.65, 0.34, sharpNorm));
       float core = 1.0 - smoothstep(max(0.0, coreHalf - aaEdge * 0.35), coreHalf + aaEdge, absD);
 
-      // Layer 1.5: 贴边高光带（从 dCss=0 单调向外衰减，无缝衔接灯丝芯且不照亮输入框内部）
+      // Layer 1.5: 贴边高光带（从 dCss=0 单调向外衰减，紧贴灯丝芯且不照亮输入框内部）
       float rimSpread = mix(3.4, 0.95, sharpNorm);
       float rimInnerSpread = mix(1.4, 0.45, sharpNorm);
       float rim = (dCss >= 0.0)
@@ -119299,7 +119666,7 @@ function createHostSettingsController(deps = {}) {
           return { ok: true, abstained: true, suggestion: '', latencyMs };
         }
 
-        // 若请求期间用户继续敲字，尝试用顺滑前缀消解无缝衔接！
+        // 若请求期间用户继续敲字，尝试用前缀消解直接衔接
         if (currentDraft !== normPrefix) {
           const consumed = consumeMatchingPrefix(currentDraft, normPrefix, cleaned);
           if (!consumed.matched || !consumed.remaining) {
@@ -119525,7 +119892,7 @@ function createHostSettingsController(deps = {}) {
     };
 
     // 真实 Lexical 编辑器会 preventDefault() 拦截 beforeinput 并自行更新 DOM，
-    // 导致浏览器不再派发原生 input 事件；因此在 beforeinput 后异步检查文本快照变动即可无缝接住！
+    // 导致浏览器不再派发原生 input 事件；因此在 beforeinput 后异步检查文本快照变动即可接住
     const onBeforeInput = (e) => {
       const ed = resolveEditorFromEvent(e);
       if (!ed || isComposing) return;
@@ -119825,7 +120192,8 @@ function createHostSettingsController(deps = {}) {
   const DYNAMIC_BG_IDLE_EPSILON = 0.001;
   const DYNAMIC_BG_MAX_DPR = 1.5;
   const DYNAMIC_BG_AMBIENT_INTERVAL_MS = 40;
-  const DYNAMIC_BG_BOUNDS_DEBOUNCE_MS = 180;
+  const DYNAMIC_BG_BOUNDS_DEBOUNCE_MS = 48;
+  const DYNAMIC_BG_BOUNDS_CHASE_MAX_MS = 380;
 
   const VALID_SCOPES = Object.freeze(['canvas', 'full']);
   const VALID_SPREADS = Object.freeze(['top', 'wide']);
@@ -120247,7 +120615,7 @@ function createHostSettingsController(deps = {}) {
   }
 
   /* =========================================================================
-   * WebGL Vertex & Fragment Shader (1:1 光学参数、IGN 抖动与 3 层 Simplex FBM)
+   * WebGL Vertex & Fragment Shader (内置光学参数、IGN 抖动与 3 层 Simplex FBM)
    * ========================================================================= */
   const VERT_SRC = `
     attribute vec2 a_pos;
@@ -120929,6 +121297,14 @@ function createHostSettingsController(deps = {}) {
   display: block;
   opacity: 0;
   transition: opacity 220ms ease;
+}
+html.ag-dynbg-active,
+html.ag-dynbg-active body {
+  background-color: var(--background, #141415);
+}
+html.ag-dynbg-active.ag-dynbg-light,
+html.ag-dynbg-active.ag-dynbg-light body {
+  background-color: var(--background, #fcfcfd);
 }
 html.ag-dynbg-active #${DYNAMIC_BG_CANVAS_ID} {
   opacity: 1;
@@ -121642,6 +122018,10 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     let observedStageEl = null;
     let resizeObserver = null;
     let boundsThrottleTimer = null;
+    let boundsChaseRafId = null;
+    let boundsChaseDeadlineMs = 0;
+    let boundsChaseStableFrames = 0;
+    let lastBufferResizeMs = -1e9;
     let lastCanvasBox = { left: -1, top: -1, width: -1, height: -1, dpr: -1 };
 
     // 原始 DOM 状态留痕，确保关闭/卸载/进入回答时无损还原
@@ -122351,7 +122731,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           const hasStaticActiveBgClass = (el) => {
             const tokens = String(el?.className || '').split(/\s+/).filter(Boolean);
             for (const tk of tokens) {
-              if (tk.includes(':')) continue; // 严禁把 hover:bg-* / focus:bg-* 误判为常驻选中态
+              if (tk.includes(':')) continue; // 避免把 hover:bg-* / focus:bg-* 误判为常驻选中态
               if (
                 tk === 'bg-sidebar-accent'
                 || tk === 'bg-accent'
@@ -122743,11 +123123,24 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       }
     }
 
+    function stopBoundsChase() {
+      if (boundsChaseRafId !== null) {
+        try {
+          if (typeof win?.cancelAnimationFrame === 'function') win.cancelAnimationFrame(boundsChaseRafId);
+          else clearTimeout(boundsChaseRafId);
+        } catch { }
+        boundsChaseRafId = null;
+      }
+      boundsChaseDeadlineMs = 0;
+      boundsChaseStableFrames = 0;
+    }
+
     function disconnectResizeObserver() {
       if (boundsThrottleTimer) {
         clearTimeout(boundsThrottleTimer);
         boundsThrottleTimer = null;
       }
+      stopBoundsChase();
       if (resizeObserver) {
         try { resizeObserver.disconnect?.(); } catch { }
         resizeObserver = null;
@@ -122761,7 +123154,22 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         disconnectResizeObserver();
         return;
       }
-      const layoutEls = [stageEl, stageEl?.parentElement, doc?.querySelector?.('[data-testid="aux-pane-split"]'), doc?.querySelector?.('[role="navigation"]')].filter(Boolean);
+      const rawLayoutEls = [
+        stageEl,
+        stageEl?.parentElement,
+        stageEl?.parentElement?.parentElement,
+        doc?.querySelector?.('[data-testid="sidebar-split"]'),
+        doc?.querySelector?.('[data-testid="sidebar-split"]')?.firstElementChild,
+        doc?.querySelector?.('[data-testid="aux-pane-split"]'),
+        doc?.querySelector?.('[role="navigation"]'),
+        doc?.querySelector?.('aside#host-sidebar, [data-testid="sidebar"], [data-sidebar], .bg-sidebar')
+      ];
+      const layoutEls = [];
+      for (const el of rawLayoutEls) {
+        if (el && el !== doc?.body && el !== doc?.documentElement && !layoutEls.includes(el)) {
+          layoutEls.push(el);
+        }
+      }
       const sameEls = observedStageEl === stageEl && resizeObserver
         && layoutEls.length === observedLayoutEls.length
         && layoutEls.every((el, idx) => el === observedLayoutEls[idx]);
@@ -122773,7 +123181,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       if (!RO || !observedStageEl) return;
       try {
         resizeObserver = new RO(() => {
-          scheduleBoundsSync();
+          handleLiveLayoutBoundsChange(true);
         });
         for (const el of layoutEls) {
           try { resizeObserver.observe(el); } catch { }
@@ -122783,25 +123191,84 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       }
     }
 
-    function scheduleBoundsSync() {
-      if (!isCanvasRenderActive()) return;
+    function startBoundsTransitionChase(durationMs = DYNAMIC_BG_BOUNDS_CHASE_MAX_MS) {
+      if (disposed || !isCanvasRenderActive() || isDocumentHiddenNow()) return;
+      const now = nowMsFn();
+      boundsChaseDeadlineMs = Math.max(boundsChaseDeadlineMs, now + durationMs);
+      boundsChaseStableFrames = 0;
+      if (boundsChaseRafId !== null) return;
+      const scheduleChase = (cb) => (
+        typeof win?.requestAnimationFrame === 'function'
+          ? win.requestAnimationFrame(cb)
+          : setTimeout(() => cb(nowMsFn()), 16)
+      );
+      const step = () => {
+        boundsChaseRafId = null;
+        if (disposed || !isCanvasRenderActive() || isDocumentHiddenNow()) {
+          stopBoundsChase();
+          return;
+        }
+        const changed = syncCanvasBoundsNow(false, { allowDeferredBufferResize: true });
+        if (changed) {
+          boundsChaseStableFrames = 0;
+        } else {
+          boundsChaseStableFrames += 1;
+        }
+        if (boundsChaseStableFrames >= 4 || nowMsFn() >= boundsChaseDeadlineMs) {
+          // 过渡结束前做一次最终清晰物理分辨率对齐
+          syncCanvasBoundsNow(false, { allowDeferredBufferResize: false });
+          stopBoundsChase();
+          return;
+        }
+        boundsChaseRafId = scheduleChase(step);
+      };
+      boundsChaseRafId = scheduleChase(step);
+    }
+
+    function handleLiveLayoutBoundsChange(chaseTransition = false) {
+      if (isDocumentHiddenNow() || !isCanvasRenderActive()) return;
+      if (activeState === 'done' && rafId === null && getMaxWeight() <= DYNAMIC_BG_IDLE_EPSILON) {
+        return;
+      }
+      // 同步即时更新画布 CSS 边界与首帧物理分辨率，避免侧栏收起或展开时出现黑边断层
+      syncCanvasBoundsNow(false, { allowDeferredBufferResize: true });
+      if (chaseTransition) {
+        startBoundsTransitionChase(DYNAMIC_BG_BOUNDS_CHASE_MAX_MS);
+      }
       if (boundsThrottleTimer) {
         clearTimeout(boundsThrottleTimer);
       }
       boundsThrottleTimer = setTimeout(() => {
         boundsThrottleTimer = null;
-        if (!isCanvasRenderActive()) return;
+        if (isDocumentHiddenNow() || !isCanvasRenderActive()) return;
         if (activeState === 'done' && rafId === null && getMaxWeight() <= DYNAMIC_BG_IDLE_EPSILON) {
           return;
         }
-        syncCanvasBoundsNow(false);
-        if (activeState === 'entrance' && entranceSettled && rafId === null) {
+        syncCanvasBoundsNow(false, { allowDeferredBufferResize: false });
+        if (activeState === 'entrance' && entranceSettled && rafId === null && canvasNeedsPaint) {
           renderSingleFrame(nowMsFn());
         }
       }, DYNAMIC_BG_BOUNDS_DEBOUNCE_MS);
     }
 
-    function syncCanvasBoundsNow(force = false) {
+    function scheduleBoundsSync() {
+      handleLiveLayoutBoundsChange(false);
+    }
+
+    function notifyLayoutBoundsChanged() {
+      if (disposed || !started || !cfg.dynamicBgEnabled || isDocumentHiddenNow()) return false;
+      if (!isCanvasRenderActive()) return false;
+      const curStage = resolveChatStageElement(doc, getMainStageEl);
+      const hasDetachedObservedEl = observedLayoutEls.some((el) => el && el.isConnected === false);
+      if (curStage && (curStage !== observedStageEl || hasDetachedObservedEl)) {
+        applyDomSurfaceMarks(curStage);
+        ensureStageResizeObserver(curStage);
+      }
+      handleLiveLayoutBoundsChange(true);
+      return true;
+    }
+
+    function syncCanvasBoundsNow(force = false, opts = {}) {
       if (!canvasEl || !isCanvasRenderActive()) return false;
       const dpr = Math.min(Number(win?.devicePixelRatio) || 1, DYNAMIC_BG_MAX_DPR);
       const vw = Number(win?.innerWidth) || 1280;
@@ -122812,29 +123279,39 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       let width = vw;
       let height = vh;
 
-      // 普通模式始终裁切在主会话边界；全窗口沉浸仅在允许的思考/持续期间铺满全窗，开场点阵仍贴合主画布边界
+      // 普通模式贴合主会话边界；全窗口沉浸仅在允许的思考/持续期间铺满全窗，开场点阵仍贴合主画布边界
       const useFullViewport = isFullImmersiveThinkingNow();
       if (!useFullViewport) {
-        const stageEl = observedStageEl || resolveChatStageElement(doc, getMainStageEl);
+        const liveStage = resolveChatStageElement(doc, getMainStageEl);
+        const stageEl = (liveStage && liveStage.isConnected !== false) ? liveStage : observedStageEl;
         const r = safeRect(stageEl);
         if (r && r.width >= 160 && r.height >= 120) {
-          left = Math.max(0, Math.round(r.left));
-          top = Math.max(0, Math.round(r.top));
-          width = Math.max(1, Math.round(r.width));
-          height = Math.max(1, Math.round(r.height));
+          // 使用外扩取整并在距视口边缘 <=2px 时自动吸附贴边，避免高 DPI 亚像素细缝
+          const rawLeft = Math.max(0, Math.floor(r.left));
+          const rawTop = Math.max(0, Math.floor(r.top));
+          const rawRight = Math.min(vw, Math.ceil(r.left + r.width));
+          const rawBottom = Math.min(vh, Math.ceil(r.top + r.height));
+          left = rawLeft <= 2 ? 0 : rawLeft;
+          top = rawTop <= 2 ? 0 : rawTop;
+          const snappedRight = (vw - rawRight) <= 2 ? vw : rawRight;
+          const snappedBottom = (vh - rawBottom) <= 2 ? vh : rawBottom;
+          width = Math.max(1, snappedRight - left);
+          height = Math.max(1, snappedBottom - top);
         }
       }
 
       const targetW = Math.max(1, Math.floor(width * dpr));
       const targetH = Math.max(1, Math.floor(height * dpr));
-      const boxChanged = Math.abs(left - lastCanvasBox.left) >= 2
-        || Math.abs(top - lastCanvasBox.top) >= 2
-        || Math.abs(width - lastCanvasBox.width) >= 2
-        || Math.abs(height - lastCanvasBox.height) >= 2
+      const boxChanged = Math.abs(left - lastCanvasBox.left) >= 1
+        || Math.abs(top - lastCanvasBox.top) >= 1
+        || Math.abs(width - lastCanvasBox.width) >= 1
+        || Math.abs(height - lastCanvasBox.height) >= 1
         || Math.abs(dpr - lastCanvasBox.dpr) >= 0.05;
       const bufferNeedsResize = canvasEl.width !== targetW || canvasEl.height !== targetH;
 
       if (!force && !boxChanged && !bufferNeedsResize) return false;
+      const prevWidth = lastCanvasBox.width;
+      const prevHeight = lastCanvasBox.height;
       lastCanvasBox = { left, top, width, height, dpr };
 
       if (canvasEl.style) {
@@ -122848,17 +123325,29 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         if (canvasEl.style.height !== nextHeight) canvasEl.style.height = nextHeight;
       }
 
-      // 严格只在物理像素尺寸确实变化时修改 canvas.width / height，阻止同值覆盖清空缓冲区导致停帧闪黑
+      // 仅在物理像素尺寸变化时修改 canvas.width / height，避免同值覆写清空缓冲区；
+      // 连续动画帧内若刚重建过缓冲则先保留 CSS 贴边缩放，尾沿或跳变时再重建并同步补帧
       if (bufferNeedsResize) {
-        canvasEl.width = targetW;
-        canvasEl.height = targetH;
-        canvasNeedsPaint = true;
-        surfaceEngine?.syncViewport?.();
-        // 尺寸变化清空缓冲后立即同步重绘一帧，确保停帧/慢帧下零黑帧
-        renderSingleFrame(nowMsFn());
+        const now = nowMsFn();
+        const isLargeJump = prevWidth <= 0
+          || prevHeight <= 0
+          || Math.abs(width - prevWidth) >= 80
+          || Math.abs(height - prevHeight) >= 80;
+        const canResizeNow = force
+          || !opts.allowDeferredBufferResize
+          || isLargeJump
+          || (now - lastBufferResizeMs) >= DYNAMIC_BG_BOUNDS_DEBOUNCE_MS;
+        if (canResizeNow) {
+          lastBufferResizeMs = now;
+          canvasEl.width = targetW;
+          canvasEl.height = targetH;
+          canvasNeedsPaint = true;
+          surfaceEngine?.syncViewport?.();
+          renderSingleFrame(now);
+        }
         return true;
       }
-      return false;
+      return boxChanged;
     }
 
     function syncRootClasses() {
@@ -123132,7 +123621,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       // 切走再切回仍在思考或回答有效期的会话：约 200ms 快速淡入接上常态画面，不重播开场点阵
       resumeFastFade = Boolean((nextState === 'thinking' || nextState === 'answering') && opts.isResume);
 
-      // 仅切到另一个空闲会话时立即清屏释放，避免把旧会话极光带到新会话；正常退场/思考结束/限定到期一律平滑淡出
+      // 仅切到另一个空闲会话时立即清屏释放，避免把旧会话极光带到新会话；正常退场、思考结束或限定到期均平滑淡出
       if (nextState === 'done' && opts.instantClear) {
         weights.entrance = 0;
         weights.typing = 0;
@@ -123393,6 +123882,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       if (disposed) return;
       if (isDocumentHiddenNow()) {
         stopRaf('document_hidden');
+        stopBoundsChase();
+        if (boundsThrottleTimer) {
+          clearTimeout(boundsThrottleTimer);
+          boundsThrottleTimer = null;
+        }
         stopLivePollTimer();
       } else if (isVisuallyActive()) {
         if (getLiveHostSignal) {
@@ -123414,7 +123908,47 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
     function handleWindowResize() {
       if (!isVisuallyActive()) return;
-      scheduleBoundsSync();
+      handleLiveLayoutBoundsChange(true);
+    }
+
+    function handleLayoutTransitionEvent(ev) {
+      if (!isCanvasRenderActive()) return;
+      const prop = String(ev?.propertyName || '').toLowerCase();
+      if (prop && prop !== 'width' && prop !== 'max-width' && prop !== 'min-width' && prop !== 'flex-basis' && prop !== 'transform' && prop !== 'margin-left' && prop !== 'left' && prop !== 'padding-left') {
+        return;
+      }
+      const tgt = ev?.target;
+      if (!tgt || tgt.nodeType !== 1) return;
+      if (tgt.closest?.('#ag-context-meter, [data-ag-dynamic-bg="true"]')) return;
+      const isLayoutRelated = Boolean(
+        tgt === observedStageEl
+        || (observedStageEl && (tgt.contains?.(observedStageEl) || observedStageEl.contains?.(tgt)))
+        || tgt.matches?.('[data-testid="sidebar-split"], [data-testid="sidebar"], [data-sidebar], [role="navigation"], aside, .bg-sidebar, [data-testid="aux-pane-split"]')
+        || tgt.parentElement?.getAttribute?.('data-testid') === 'sidebar-split'
+      );
+      if (!isLayoutRelated) return;
+      handleLiveLayoutBoundsChange(ev?.type === 'transitionstart' || ev?.type === 'transitionrun');
+    }
+
+    function handleSidebarToggleHotkeyOrClick(ev) {
+      if (isDocumentHiddenNow() || !isCanvasRenderActive()) return;
+      if (ev?.type === 'keydown') {
+        const tgt = ev?.target;
+        const tag = String(tgt?.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tgt?.isContentEditable) return;
+        const key = String(ev.key || '').toLowerCase();
+        if (key === 'b' && (ev.ctrlKey || ev.metaKey) && !ev.altKey) {
+          startBoundsTransitionChase(DYNAMIC_BG_BOUNDS_CHASE_MAX_MS);
+        }
+        return;
+      }
+      const btn = ev?.target?.closest?.('button, [role="button"]');
+      if (!btn || btn.closest?.('#ag-context-meter')) return;
+      const hint = `${btn.getAttribute?.('aria-label') || ''} ${btn.getAttribute?.('title') || ''} ${btn.getAttribute?.('data-testid') || ''}`.toLowerCase();
+      if (/customize-sidebar/.test(hint)) return;
+      if (/sidebar|侧边栏|側邊欄|toggle-left|nav-toggle|aux-sidebar/.test(hint)) {
+        startBoundsTransitionChase(DYNAMIC_BG_BOUNDS_CHASE_MAX_MS);
+      }
     }
 
     function handleSystemColorSchemeChange() {
@@ -123443,6 +123977,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       doc?.addEventListener?.('visibilitychange', handleVisibilityChange);
       doc?.addEventListener?.('input', handleComposerInputEvent, true);
       doc?.addEventListener?.('compositionend', handleComposerInputEvent, true);
+      doc?.addEventListener?.('transitionrun', handleLayoutTransitionEvent, true);
+      doc?.addEventListener?.('transitionstart', handleLayoutTransitionEvent, true);
+      doc?.addEventListener?.('transitionend', handleLayoutTransitionEvent, true);
+      doc?.addEventListener?.('click', handleSidebarToggleHotkeyOrClick, true);
+      doc?.addEventListener?.('keydown', handleSidebarToggleHotkeyOrClick, true);
       win?.addEventListener?.('resize', handleWindowResize);
       win?.addEventListener?.('focus', handleWindowFocus);
       win?.addEventListener?.('pagehide', handleVisibilityChange);
@@ -123462,6 +124001,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       doc?.removeEventListener?.('visibilitychange', handleVisibilityChange);
       doc?.removeEventListener?.('input', handleComposerInputEvent, true);
       doc?.removeEventListener?.('compositionend', handleComposerInputEvent, true);
+      doc?.removeEventListener?.('transitionrun', handleLayoutTransitionEvent, true);
+      doc?.removeEventListener?.('transitionstart', handleLayoutTransitionEvent, true);
+      doc?.removeEventListener?.('transitionend', handleLayoutTransitionEvent, true);
+      doc?.removeEventListener?.('click', handleSidebarToggleHotkeyOrClick, true);
+      doc?.removeEventListener?.('keydown', handleSidebarToggleHotkeyOrClick, true);
       win?.removeEventListener?.('resize', handleWindowResize);
       win?.removeEventListener?.('focus', handleWindowFocus);
       win?.removeEventListener?.('pagehide', handleVisibilityChange);
@@ -123751,6 +124295,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         started,
         disposed,
         rafActive: rafId !== null,
+        boundsChaseActive: boundsChaseRafId !== null,
         livePollActive: livePollTimer !== null,
         frameCount,
         lastFps,
@@ -123809,6 +124354,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       updateHostSignal,
       notifyNewSession,
       notifyThemeChange,
+      notifyLayoutBoundsChanged,
       setChatViewHidden,
       syncTargets,
       getMetrics,
@@ -131171,7 +131717,7 @@ if (typeof module !== 'undefined' && module.exports) {
  * lib/native-ui.js (showFileContextMenu)。
  *
  * 职责：
- * 1. 作为第 6、7、9 项共用的唯一 contextmenu 分发器，避免多模块重复注册冲突。
+ * 1. 作为统一 contextmenu 分发器，避免多模块重复注册冲突。
  * 2. 左侧会话行右键：提供「设置状态 › 9 种状态 / 清除状态」、「导出会话」与「更多原生选项」。
  * 3. 对话区本地文件链接右键：提供「在资源管理器中显示 / 在 Finder 中显示」与「复制文件路径」，
  *    对普通文本、普通网页链接、图片与代码块不做任何拦截，保持宿主原生右键。
@@ -131225,7 +131771,7 @@ if (typeof module !== 'undefined' && module.exports) {
     }
   };
 
-  const SIDEBAR_ROW_SELECTOR = '[data-testid="conversation-row-sidebar"]';
+  const SIDEBAR_ROW_SELECTOR = '[data-testid="conversation-row-sidebar"], [data-ag-sb-result-row="true"]';
   const CONVERSATION_SCOPE_SELECTOR = '[data-testid="agent-response"], [data-testid="user-input-step"], [data-testid="conversation-view"], [data-testid="cascade-message"], [data-testid="message-list"], [data-testid="assistant-message"], [data-testid="user-message-content"], [data-testid="mcp-tool-step"], [data-markdown-root], [data-role="assistant"], [data-role="user"]';
   const FILE_LINK_SELECTOR = '[data-uri^="file://"], a[href^="file://"], [data-file-path], [data-local-path]';
 
@@ -131350,9 +131896,10 @@ if (typeof module !== 'undefined' && module.exports) {
     if (!target || typeof target !== 'object') return null;
     const el = target.nodeType === 1 ? target : target.parentElement;
     if (!el || typeof el.closest !== 'function') return null;
-    if (el.closest('[data-ag-ws-owned="true"]')) return null;
     const row = el.closest(SIDEBAR_ROW_SELECTOR);
     if (!row) return null;
+    const isFilterResultRow = row.getAttribute?.('data-ag-sb-result-row') === 'true';
+    if (!isFilterResultRow && el.closest('[data-ag-ws-owned="true"]')) return null;
     let sessionId = String(row.getAttribute?.('data-cascade-id') || '').trim();
     if (!sessionId) {
       const link = row.querySelector?.('a[href*="/c/"]');
@@ -131936,6 +132483,13 @@ if (typeof module !== 'undefined' && module.exports) {
   const DEFAULT_STATUS_ORDER = Object.freeze([
     'draft', 'todo', 'in_progress', 'in_review', 'completed', 'shipped', 'canceled', 'paused', 'blocked'
   ]);
+  const UUID_KEY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  function normalizeSessionIdKey(rawId) {
+    const sid = String(rawId || '').trim();
+    if (!sid || sid.length > 160) return '';
+    return UUID_KEY_RE.test(sid) ? sid.toLowerCase() : sid;
+  }
 
   function getSidebarStatusCopy(lang) {
     const norm = String(lang || 'zh-CN');
@@ -131999,11 +132553,27 @@ if (typeof module !== 'undefined' && module.exports) {
       const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
       if (!store || !mapObj || typeof mapObj !== 'object') return;
       const validSet = new Set(getStatusOrder());
-      const entries = Object.entries(mapObj).filter(([k, v]) => {
-        if (!k || !v) return false;
-        const st = typeof v === 'string' ? v : v.status;
-        return typeof st === 'string' && validSet.has(st);
-      });
+      const deduped = new Map();
+      for (const [k, v] of Object.entries(mapObj)) {
+        const normKey = normalizeSessionIdKey(k);
+        if (!normKey || !v) continue;
+        const st = typeof v === 'string' ? v.trim() : String(v.status || '').trim();
+        if (!st || !validSet.has(st)) continue;
+        const updatedAt = (typeof v === 'object' && Number.isFinite(Number(v.updatedAt))) ? Math.round(Number(v.updatedAt)) : 0;
+        const rawSrc = (typeof v === 'object' && typeof v.source === 'string') ? v.source.trim().toLowerCase() : '';
+        const source = (rawSrc === 'auto' || rawSrc === 'manual') ? rawSrc : '';
+        const rec = source ? { status: st, updatedAt, source } : { status: st, updatedAt };
+        const prev = deduped.get(normKey);
+        const prevTs = prev ? Number(prev.updatedAt || 0) : -1;
+        if (
+          !prev
+          || updatedAt > prevTs
+          || (updatedAt === prevTs && source === 'manual' && prev.source !== 'manual')
+        ) {
+          deduped.set(normKey, rec);
+        }
+      }
+      const entries = Array.from(deduped.entries());
       if (entries.length > 1000) {
         entries.sort((a, b) => Number(a[1]?.updatedAt || 0) - Number(b[1]?.updatedAt || 0));
       }
@@ -132012,15 +132582,37 @@ if (typeof module !== 'undefined' && module.exports) {
   }
 
   /**
-   * 仅返回用户显式设置过的状态；未设置过的会话返回 null（不在侧栏显示图标）。
+   * 仅返回该会话当前唯一显式状态；未设置过的会话返回 null（不在侧栏显示图标）。
    */
-  function getExplicitStatusFromMap(statusMap, sessionId) {
-    const sid = String(sessionId || '').trim();
-    if (!sid || !statusMap || typeof statusMap !== 'object') return null;
-    const rec = statusMap[sid];
+  function getExplicitStatusEntryFromMap(statusMap, sessionId) {
+    const rawSid = String(sessionId || '').trim();
+    const normSid = normalizeSessionIdKey(rawSid);
+    if (!normSid || !statusMap || typeof statusMap !== 'object') return null;
+    let rec = Object.prototype.hasOwnProperty.call(statusMap, normSid)
+      ? statusMap[normSid]
+      : (Object.prototype.hasOwnProperty.call(statusMap, rawSid) ? statusMap[rawSid] : null);
+    if (!rec) {
+      let bestTs = -1;
+      for (const [k, v] of Object.entries(statusMap)) {
+        if (normalizeSessionIdKey(k) !== normSid || !v) continue;
+        const ts = (typeof v === 'object' && Number.isFinite(Number(v.updatedAt))) ? Number(v.updatedAt) : 0;
+        if (!rec || ts >= bestTs) {
+          rec = v;
+          bestTs = ts;
+        }
+      }
+    }
     if (!rec) return null;
     const raw = typeof rec === 'string' ? rec : rec.status;
-    return getStatusOrder().includes(raw) ? raw : null;
+    if (!getStatusOrder().includes(raw)) return null;
+    const updatedAt = (typeof rec === 'object' && Number.isFinite(Number(rec.updatedAt))) ? Number(rec.updatedAt) : 0;
+    const source = (typeof rec === 'object' && (rec.source === 'auto' || rec.source === 'manual')) ? rec.source : '';
+    return { status: raw, updatedAt, source };
+  }
+
+  function getExplicitStatusFromMap(statusMap, sessionId) {
+    const entry = getExplicitStatusEntryFromMap(statusMap, sessionId);
+    return entry ? entry.status : null;
   }
 
   /**
@@ -132087,90 +132679,182 @@ if (typeof module !== 'undefined' && module.exports) {
   }
 
   /**
-   * 从 Antigravity 2.38.0 侧栏容器的 React Fiber 中只读提取全量未归档会话 ID 集合及项目分组映射。
-   * 归档或删除的会话会立即从宿主侧栏分组中移除，因此可剔除已归档会话的幽灵计数。
-   * 在非宿主 DOM（如单测）中无 React Fiber 时返回 null，保持完全兼容。
+   * 从 Antigravity 2.38.0 侧栏容器的 React Fiber 中只读提取全量未归档会话、标题、项目分组、Redux store 与路由器实例。
+   * 归档或删除的会话会从宿主侧栏分组中移除，避免残留无效计数；独立筛选结果面板依赖此只读快照直达会话，不触碰宿主虚拟列表。
+   * 在非宿主 DOM（如单测）中无 React Fiber 时返回 null，保持兼容。
    */
   function extractHostSidebarContext(doc) {
     try {
       const sb = doc?.querySelector?.('[data-testid="conversation-list-sidebar"]');
       if (!sb) return null;
-      const fiberKey = Object.keys(sb).find((k) => k.startsWith('__reactFiber'));
+      const fiberKey = Object.keys(sb).find((k) => k.startsWith('__reactFiber') || k.startsWith('__reactInternalInstance'));
       if (!fiberKey || !sb[fiberKey]) return null;
 
       let groups = null;
       let flatItems = null;
+      let reduxStore = null;
+      let router = null;
+      const inspectProvider = (node) => {
+        if (!node || typeof node !== 'object') return;
+        const ctxVal = node.memoizedProps?.value;
+        if (!reduxStore) {
+          const storeCand = ctxVal?.store || (typeof ctxVal?.getState === 'function' ? ctxVal : null) || node.memoizedProps?.store || null;
+          if (storeCand && typeof storeCand.getState === 'function') {
+            try {
+              const stObj = storeCand.getState();
+              if (stObj && stObj.trajectorySummaries && typeof stObj.trajectorySummaries === 'object') {
+                reduxStore = storeCand;
+              }
+            } catch { }
+          }
+        }
+        if (!router && ctxVal && typeof ctxVal.navigate === 'function' && typeof ctxVal.buildLocation === 'function') {
+          router = ctxVal;
+        }
+      };
+
       let f = sb[fiberKey];
-      for (let d = 0; d < 24 && f; d += 1, f = f.return) {
+      for (let d = 0; d < 512 && f; d += 1, f = f.return) {
         const p = f.memoizedProps;
         if (!flatItems && p && Array.isArray(p.items) && p.items.length > 0 && p.items[0] && typeof p.items[0] === 'object' && 'type' in p.items[0]) {
           flatItems = p.items;
         }
-        let st = f.memoizedState;
-        for (let h = 0; h < 30 && st; h += 1, st = st.next) {
-          const v = st.memoizedState;
-          if (!groups && Array.isArray(v) && v.length > 0 && v[0] && typeof v[0] === 'object' && Array.isArray(v[0].conversationIds)) {
-            groups = v;
-            break;
+        if (d < 48 && !groups) {
+          let st = f.memoizedState;
+          for (let h = 0; h < 30 && st; h += 1, st = st.next) {
+            const v = st.memoizedState;
+            if (Array.isArray(v) && v.length > 0 && v[0] && typeof v[0] === 'object' && Array.isArray(v[0].conversationIds)) {
+              groups = v;
+              break;
+            }
           }
         }
-        if (groups && flatItems) break;
+        inspectProvider(f);
+        if (groups && flatItems && reduxStore && router) break;
       }
 
-      if (!groups && !flatItems) return null;
-      const unarchivedSet = new Set();
+      if (!reduxStore || !router) {
+        const rootEl = doc.getElementById?.('root') || doc.body;
+        if (rootEl) {
+          const containerKey = Object.keys(rootEl).find((k) => k.startsWith('__reactContainer'));
+          const rootFiber = containerKey ? rootEl[containerKey] : null;
+          if (rootFiber) {
+            const queue = [rootFiber];
+            let visited = 0;
+            while (queue.length > 0 && visited < 160 && (!reduxStore || !router)) {
+              const node = queue.shift();
+              visited += 1;
+              inspectProvider(node);
+              if (node.child) queue.push(node.child);
+              if (node.sibling) queue.push(node.sibling);
+            }
+          }
+        }
+      }
+
+      if (!groups && !flatItems && !reduxStore) return null;
+
+      const unarchivedMap = new Map();
       const projectGroups = [];
+      const groupLabelById = new Map();
+      const titleById = new Map();
+      const archivedByStore = new Set();
+      const summaryUnarchivedIds = [];
+
+      if (reduxStore) {
+        try {
+          const summaries = reduxStore.getState()?.trajectorySummaries?.summaries;
+          if (summaries && typeof summaries === 'object') {
+            for (const [rawId, info] of Object.entries(summaries)) {
+              const normId = normalizeSessionIdKey(rawId);
+              if (!normId || !info) continue;
+              if (info.annotations?.archived === true) {
+                archivedByStore.add(normId);
+              } else {
+                summaryUnarchivedIds.push(String(rawId).trim());
+              }
+              const annTitle = String(info.annotations?.title || '').trim();
+              const sumTitle = String(info.summary || '').trim();
+              const bestTitle = annTitle || sumTitle;
+              if (bestTitle) titleById.set(normId, bestTitle);
+            }
+          }
+        } catch { }
+      }
+
+      const addUnarchivedId = (rawId, groupLabel = '') => {
+        const clean = String(rawId || '').trim();
+        const norm = normalizeSessionIdKey(clean);
+        if (!norm || archivedByStore.has(norm)) return;
+        if (!unarchivedMap.has(norm)) unarchivedMap.set(norm, clean);
+        if (groupLabel && !groupLabelById.has(norm)) groupLabelById.set(norm, groupLabel);
+      };
+
       if (Array.isArray(groups)) {
         for (const g of groups) {
           if (!g || !Array.isArray(g.conversationIds)) continue;
+          const label = String(g.label || '').trim();
           const ids = g.conversationIds.map((x) => String(x || '').trim()).filter(Boolean);
-          for (const id of ids) unarchivedSet.add(id);
+          for (const id of ids) addUnarchivedId(id, label);
           projectGroups.push({
             id: String(g.id || ''),
-            label: String(g.label || '').trim(),
+            label,
             kind: String(g.kind || ''),
             conversationIds: ids
           });
         }
       }
       if (Array.isArray(flatItems)) {
+        const folderLabelMap = new Map();
+        for (const it of flatItems) {
+          if (it && it.type === 'header' && it.id) {
+            const fid = String(it.id).startsWith('header-') ? String(it.id).slice(7) : String(it.id);
+            const lbl = String(it.label || it.title || '').trim();
+            if (fid && lbl) folderLabelMap.set(fid, lbl);
+          }
+        }
         for (const it of flatItems) {
           if (!it || it.type !== 'row') continue;
           const cid = String(it.cascadeId || it.id || '').trim();
-          if (cid) unarchivedSet.add(cid);
+          if (!cid) continue;
+          const lbl = folderLabelMap.get(String(it.folderId || it.groupId || '')) || '';
+          addUnarchivedId(cid, lbl);
+          const itemTitle = String(it.title || it.summary || '').trim();
+          const norm = normalizeSessionIdKey(cid);
+          if (itemTitle && norm && !titleById.has(norm)) titleById.set(norm, itemTitle);
         }
       }
+      if (!Array.isArray(groups) && !Array.isArray(flatItems) && summaryUnarchivedIds.length > 0) {
+        for (const cid of summaryUnarchivedIds) addUnarchivedId(cid, '');
+      }
+
+      for (const row of Array.from(sb.querySelectorAll?.(ROW_SELECTOR) || [])) {
+        const cid = extractRowSessionId(row);
+        const norm = normalizeSessionIdKey(cid);
+        if (!norm || titleById.has(norm)) continue;
+        const titleEl = row.querySelector?.('[data-testid="conversation-title"], span.truncate, .truncate');
+        const txt = String(titleEl?.textContent || '').replace(/\s+/g, ' ').trim();
+        if (txt) titleById.set(norm, txt);
+      }
+
+      const hasHostSource = Boolean(
+        unarchivedMap.size > 0
+        || Array.isArray(groups)
+        || Array.isArray(flatItems)
+      );
+
       return {
-        unarchivedIds: Array.from(unarchivedSet),
+        unarchivedIds: Array.from(unarchivedMap.values()),
         projectGroups,
-        hasHostSource: true
+        groupLabelById,
+        titleById,
+        archivedIds: Array.from(archivedByStore),
+        router,
+        hasHostSource
       };
     } catch {
       return null;
     }
-  }
-
-  /**
-   * 识别侧栏内的分组/项目折叠切换按钮（严格排除操作菜单按钮与插件自身按钮）。
-   */
-  function isSidebarCollapsibleToggleButton(btn) {
-    if (!btn || btn.getAttribute?.('aria-expanded') === null) return false;
-    if (btn.closest?.(`[${FILTER_ATTR}]`)) return false;
-    if (btn.closest?.(ROW_SELECTOR)) return false;
-    if (btn.getAttribute?.('aria-haspopup')) return false;
-    const tid = String(btn.getAttribute?.('data-testid') || '');
-    if (/customize-sidebar|add-project|menu|option|action/i.test(tid)) return false;
-    const aria = String(btn.getAttribute?.('aria-label') || '');
-    if (/操作|选项|自定义|新建|option|action|menu|customize|add project/i.test(aria)) return false;
-    const txt = String(btn.textContent || '').replace(/\s+/g, ' ').trim();
-    if (!txt) return false;
-    return true;
-  }
-
-  function getCollapsibleButtonKey(btn) {
-    const tid = String(btn?.getAttribute?.('data-testid') || '').trim();
-    const txt = String(btn?.textContent || '').replace(/\s+/g, ' ').trim();
-    return `${tid}::${txt}`;
   }
 
   function buildSidebarStylesCss() {
@@ -132214,24 +132898,111 @@ if (typeof module !== 'undefined' && module.exports) {
         flex-shrink: 0;
         pointer-events: none;
       }
-      /* 筛选隐藏会话行与空分组（兼容常规流式分组与 2.38.0 @tanstack/react-virtual 虚拟滚动容器，筛选后无空白断层） */
+      /* 传统非虚拟分组 DOM 的筛选隐藏规则 */
       ${ROW_SELECTOR}[data-ag-sb-filtered-out="true"],
-      [data-ag-sb-group-empty="true"],
-      [data-ag-sb-filtered-item="true"] {
+      [data-ag-sb-group-empty="true"] {
         display: none !important;
       }
-      [data-ag-sb-filtering="true"] {
-        height: auto !important;
-        min-height: 0 !important;
+      /* 宿主虚拟列表容器隔离布局：筛选条置顶固定，原虚拟滚动列表保持原有尺寸结构不被压缩或重测 */
+      [data-ag-sb-host-wrap="true"] {
         display: flex !important;
         flex-direction: column !important;
-        gap: 1px !important;
+        position: relative !important;
       }
-      [data-ag-sb-filtering="true"] > * {
-        position: static !important;
-        transform: none !important;
-        top: auto !important;
-        left: auto !important;
+      [data-ag-sb-host-scroll="true"] {
+        flex: 1 1 0% !important;
+        height: auto !important;
+        min-height: 0 !important;
+      }
+      [data-ag-sb-covered="true"] {
+        position: absolute !important;
+        inset: 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+        opacity: 0 !important;
+        z-index: 0 !important;
+      }
+      [data-ag-sb-covered-child="true"] {
+        display: none !important;
+      }
+      /* 独立筛选结果面板（不修改宿主虚拟列表，避免虚拟项尺寸坍塌或吸顶索引越界崩溃） */
+      .ag-sb-filter-results {
+        flex: 1 1 0%;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 2px 8px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        position: relative;
+        z-index: 3;
+        background: transparent;
+      }
+      .ag-sb-filter-results[hidden] {
+        display: none !important;
+      }
+      .ag-sb-result-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        min-height: 32px;
+        padding: 6px 8px;
+        border: 0;
+        border-radius: 7px;
+        background: transparent;
+        color: var(--foreground, #e4e4e7);
+        font-family: inherit;
+        font-size: 13px;
+        line-height: 1.3;
+        text-align: left;
+        cursor: pointer;
+        user-select: none;
+        outline: none;
+        transition: background-color 120ms ease, color 120ms ease;
+      }
+      .ag-sb-result-row:hover {
+        background: var(--sidebar-muted, rgba(255, 255, 255, 0.07));
+      }
+      .ag-sb-result-row[data-selected="true"] {
+        background: var(--sidebar-secondary, rgba(255, 255, 255, 0.11));
+        font-weight: 500;
+      }
+      .ag-sb-filter-results[data-theme="light"] .ag-sb-result-row {
+        color: var(--foreground, #18181b);
+      }
+      .ag-sb-filter-results[data-theme="light"] .ag-sb-result-row:hover {
+        background: var(--sidebar-muted, rgba(15, 23, 42, 0.05));
+      }
+      .ag-sb-filter-results[data-theme="light"] .ag-sb-result-row[data-selected="true"] {
+        background: var(--sidebar-secondary, rgba(15, 23, 42, 0.09));
+      }
+      .ag-sb-result-main {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+      .ag-sb-result-title {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ag-sb-result-group {
+        display: block;
+        font-size: 11px;
+        line-height: 1.2;
+        color: var(--muted-foreground, rgba(161, 161, 170, 0.82));
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ag-sb-filter-results[data-theme="light"] .ag-sb-result-group {
+        color: var(--muted-foreground, rgba(82, 82, 91, 0.78));
       }
       /* 侧栏状态筛选胶囊条（位于「已置顶」上方，紧凑原生风，横向平滑滚动不折行） */
       .ag-sb-filter-wrap {
@@ -132239,6 +133010,9 @@ if (typeof module !== 'undefined' && module.exports) {
         display: flex;
         flex-direction: column;
         gap: 5px;
+        flex-shrink: 0;
+        position: relative;
+        z-index: 4;
         contain: layout style;
         user-select: none;
       }
@@ -132408,79 +133182,54 @@ if (typeof module !== 'undefined' && module.exports) {
   }
 
   /**
-   * 定位侧栏筛选胶囊条的挂载位置：左侧栏会话分组上方（「已置顶」标题之前）。
+   * 定位侧栏筛选胶囊条的挂载位置：
+   * 1. 宿主虚拟列表容器存在有效外层包裹容器时，挂在其外层作为前置兄弟节点，不介入虚拟列表内部滚动计算；
+   * 2. 其余场景（单测或传统嵌套分组）挂在侧栏或已置顶分组之前。
    */
   function findFilterBarAnchor(doc) {
     if (!doc) return null;
-    // 1. 优先命中 2.38.0 原生侧栏滚动容器 [data-testid="conversation-list-sidebar"]，插在其首位（Pinned 上方）
     const sidebarList = doc.querySelector?.('[data-testid="conversation-list-sidebar"]');
     if (sidebarList) {
-      const firstReal = Array.from(sidebarList.children || []).find((ch) => ch.getAttribute?.(FILTER_ATTR) !== 'bar') || null;
-      return { parent: sidebarList, beforeNode: firstReal };
+      if (sidebarList.parentElement && sidebarList.parentElement !== doc.body && sidebarList.parentElement !== doc.documentElement) {
+        return { parent: sidebarList.parentElement, beforeNode: sidebarList, sidebarList, externalToScroll: true };
+      }
+      const firstReal = Array.from(sidebarList.children || []).find(
+        (ch) => ch.getAttribute?.(FILTER_ATTR) !== 'bar' && ch.getAttribute?.(FILTER_ATTR) !== 'results'
+      ) || null;
+      return { parent: sidebarList, beforeNode: firstReal, sidebarList, externalToScroll: false };
     }
-    // 2. 兼容显式分组容器（含单测 DOM）
     const explicit = doc.querySelector?.('[data-testid="sidebar-pinned-section"], [data-testid="pinned-conversations-section"]');
     if (explicit && explicit.parentElement) {
-      return { parent: explicit.parentElement, beforeNode: explicit };
+      return { parent: explicit.parentElement, beforeNode: explicit, sidebarList: null, externalToScroll: false };
     }
     const firstRow = doc.querySelector?.(ROW_SELECTOR);
     if (!firstRow) return null;
-    return firstRow.parentElement ? { parent: firstRow.parentElement, beforeNode: firstRow } : null;
+    return firstRow.parentElement ? { parent: firstRow.parentElement, beforeNode: firstRow, sidebarList: null, externalToScroll: false } : null;
   }
 
   /**
-   * 同步虚拟滚动列表或普通分组容器的空分组隐藏，确保筛选后无空白断层。
+   * 判断当前侧栏是否由宿主虚拟滚动列表或 React Fiber 驱动（应走独立筛选结果面板，避免篡改虚拟列表节点）。
+   */
+  function shouldUseOverlayFilterResults(doc, hostCtx) {
+    const sidebarList = doc?.querySelector?.('[data-testid="conversation-list-sidebar"]');
+    if (!sidebarList) return false;
+    if (hostCtx?.hasHostSource) return true;
+    try {
+      if (sidebarList.querySelector?.('[data-index]')) return true;
+    } catch { }
+    return false;
+  }
+
+  /**
+   * 同步常规嵌套分组容器的空分组隐藏（仅用于非虚拟列表 DOM）。
    */
   function syncEmptyGroupVisibility(doc, rows, hasActiveFilter) {
     if (!doc) return;
     for (const el of Array.from(doc.querySelectorAll?.('[data-ag-sb-group-empty="true"]') || [])) {
       el.removeAttribute('data-ag-sb-group-empty');
     }
-    for (const el of Array.from(doc.querySelectorAll?.('[data-ag-sb-filtered-item="true"]') || [])) {
-      el.removeAttribute('data-ag-sb-filtered-item');
-    }
-    for (const el of Array.from(doc.querySelectorAll?.('[data-ag-sb-filtering="true"]') || [])) {
-      el.removeAttribute('data-ag-sb-filtering');
-    }
     if (!hasActiveFilter || !rows.length) return;
 
-    // 路径 A：2.38.0 原生虚拟列表 [data-testid="conversation-list-sidebar"] > div.relative（直接子项为平铺的分组头与绝对定位行）
-    const sidebarList = doc.querySelector?.('[data-testid="conversation-list-sidebar"]');
-    const virtualInner = sidebarList
-      ? Array.from(sidebarList.children || []).find((ch) => ch.getAttribute?.(FILTER_ATTR) !== 'bar' && ch.querySelector?.(ROW_SELECTOR))
-      : null;
-    if (virtualInner) {
-      virtualInner.setAttribute('data-ag-sb-filtering', 'true');
-      const items = Array.from(virtualInner.children || []);
-      // 第一遍：标记每个平铺项是会话项还是分组头/杂项
-      const meta = items.map((item) => {
-        const row = item.querySelector?.(ROW_SELECTOR) || (item.matches?.(ROW_SELECTOR) ? item : null);
-        if (row) {
-          const visible = row.getAttribute('data-ag-sb-filtered-out') !== 'true';
-          if (!visible) item.setAttribute('data-ag-sb-filtered-item', 'true');
-          return { item, kind: 'row', visible };
-        }
-        return { item, kind: 'header', visible: false };
-      });
-      // 第二遍：若某个分组头之后（直到下一个分组头前）没有任何可见会话，隐藏该空分组头
-      for (let i = 0; i < meta.length; i += 1) {
-        if (meta[i].kind !== 'header') continue;
-        let hasVisibleAfter = false;
-        for (let j = i + 1; j < meta.length; j += 1) {
-          if (meta[j].kind === 'header') break;
-          if (meta[j].kind === 'row' && meta[j].visible) {
-            hasVisibleAfter = true;
-            break;
-          }
-        }
-        if (!hasVisibleAfter) {
-          meta[i].item.setAttribute('data-ag-sb-filtered-item', 'true');
-        }
-      }
-      return;
-    }
-
-    // 路径 B：常规嵌套分组 DOM
     const groupContainers = new Set();
     for (const row of rows) {
       let parent = row.parentElement;
@@ -132521,15 +133270,15 @@ if (typeof module !== 'undefined' && module.exports) {
     let disposed = false;
 
     let activeStatuses = new Set();
+    let activeFilterHadMatches = false;
     let filterWrapEl = null;
+    let resultsPanelEl = null;
     let lastFilterRenderSig = '';
+    let lastResultsRenderSig = '';
     let hasRenderedAnyNode = false;
     let unsubscribeQuickPin = null;
     let fallbackObserver = null;
     let fallbackScanTimer = null;
-    // 记录因激活状态筛选而被临时自动展开的折叠分组 key，清除筛选时按逆序恢复原收起态
-    const autoExpandedKeys = [];
-    const autoExpandedKeySet = new Set();
     const filterExpandTimers = new Set();
 
     function clearFilterExpandTimers() {
@@ -132539,144 +133288,283 @@ if (typeof module !== 'undefined' && module.exports) {
       filterExpandTimers.clear();
     }
 
-    function getSidebarSearchRoot() {
-      return doc?.querySelector?.('[data-testid="conversation-list-sidebar"]') || doc?.body || null;
+    function resolveCurrentActiveRouteId() {
+      try {
+        const pathname = String(win?.location?.pathname || '');
+        const m = pathname.match(/\/c\/([^/?#+]+)/i);
+        return m ? normalizeSessionIdKey(decodeURIComponent(m[1])) : '';
+      } catch {
+        return '';
+      }
     }
 
-    /**
-     * 筛选优先级高于分组折叠：当用户激活状态筛选时，自动展开所有可能包含目标状态会话的收起分组与项目。
-     */
-    function expandCollapsedForActiveFilter(statusMap, hostCtx) {
-      if (!doc || activeStatuses.size === 0) return false;
-      const root = getSidebarSearchRoot();
-      if (!root || typeof root.querySelectorAll !== 'function') return false;
-
-      // 计算当前有哪些未归档会话匹配已选状态，以及它们所属的项目名称集合
-      const matchedIds = new Set();
-      const candidateIds = hostCtx?.hasHostSource
-        ? hostCtx.unarchivedIds
-        : Object.keys(statusMap || {});
-      for (const sid of candidateIds) {
-        const st = getExplicitStatusFromMap(statusMap, sid);
-        if (st && activeStatuses.has(st)) matchedIds.add(sid);
-      }
-
-      const matchedProjectLabels = new Set();
-      const hasProjectGroupInfo = Boolean(hostCtx?.projectGroups?.length);
-      if (hasProjectGroupInfo) {
-        for (const g of hostCtx.projectGroups) {
-          if (g.conversationIds.some((id) => matchedIds.has(id))) {
-            if (g.label) matchedProjectLabels.add(g.label);
+    function navigateToFilteredConversation(sessionId, hostCtx) {
+      const sid = String(sessionId || '').trim();
+      const normSid = normalizeSessionIdKey(sid);
+      if (!sid) return false;
+      try {
+        // 1. 优先复用原侧栏已挂载会话行上的原生链接，避免任何路由不一致
+        const sidebarList = doc?.querySelector?.('[data-testid="conversation-list-sidebar"]');
+        if (sidebarList && typeof sidebarList.querySelectorAll === 'function') {
+          const domRows = Array.from(sidebarList.querySelectorAll(ROW_SELECTOR) || []);
+          const matchedRow = domRows.find((r) => normalizeSessionIdKey(extractRowSessionId(r)) === normSid);
+          const linkEl = matchedRow?.querySelector?.('a[href]');
+          if (linkEl && typeof linkEl.click === 'function') {
+            linkEl.click();
+            return true;
           }
         }
-      }
-
-      let clickedAny = false;
-      const buttons = Array.from(root.querySelectorAll('button, [role="button"]'));
-      for (const btn of buttons) {
-        if (!isSidebarCollapsibleToggleButton(btn)) continue;
-        if (btn.getAttribute('aria-expanded') !== 'false') continue;
-
-        const isProjectHeader = btn.getAttribute('data-testid') === 'project-header';
-        const txt = String(btn.textContent || '').replace(/\s+/g, ' ').trim();
-        // 对具体项目文件夹：若有宿主项目索引且确定该项目里没有任何匹配会话，则跳过不展开，避免展开无关项目
-        if (isProjectHeader && hasProjectGroupInfo && matchedIds.size > 0 && !matchedProjectLabels.has(txt)) {
-          continue;
-        }
-
-        const key = getCollapsibleButtonKey(btn);
-        if (!autoExpandedKeySet.has(key)) {
-          autoExpandedKeySet.add(key);
-          autoExpandedKeys.push({ key, isProjectHeader });
-        }
+      } catch { }
+      const fallbackHistoryPush = () => {
         try {
-          btn.click();
-          clickedAny = true;
-        } catch { }
-      }
-
-      // 若展开后某些分组内仍有「显示其余 N 项」折起按钮，且存在尚未在 DOM 中露出的匹配会话，自动点开显示全部
-      const domVisibleIds = new Set(
-        Array.from(doc.querySelectorAll?.(ROW_SELECTOR) || []).map(extractRowSessionId).filter(Boolean)
-      );
-      const hasHiddenMatched = Array.from(matchedIds).some((id) => !domVisibleIds.has(id));
-      if (hasHiddenMatched) {
-        for (const btn of buttons) {
-          if (btn.closest?.(`[${FILTER_ATTR}]`) || btn.closest?.(ROW_SELECTOR)) continue;
-          const txt = String(btn.textContent || '').replace(/\s+/g, ' ').trim();
-          if (/^显示其余\s*\d+\s*项$|^显示全部$|^Show\s+\d+\s+more$|^Show\s+all$/i.test(txt)) {
-            try {
-              btn.click();
-              clickedAny = true;
-            } catch { }
+          if (win?.history && typeof win.history.pushState === 'function') {
+            const nextPath = `/c/${encodeURIComponent(sid)}`;
+            if (String(win.location?.pathname || '') !== nextPath) {
+              win.history.pushState({}, '', nextPath);
+              if (typeof win.dispatchEvent === 'function') {
+                const evt = typeof PopStateEvent === 'function'
+                  ? new PopStateEvent('popstate')
+                  : (typeof Event === 'function' ? new Event('popstate') : null);
+                if (evt) win.dispatchEvent(evt);
+              }
+            }
+            return true;
           }
+        } catch { }
+        return false;
+      };
+      try {
+        // 2. 折叠分组或虚拟列表视口外的会话：直接调用宿主 TanStack Router 原生 SPA 导航，不触碰虚拟列表状态
+        const router = hostCtx?.router || extractHostSidebarContext(doc)?.router || null;
+        if (router && typeof router.navigate === 'function') {
+          const navRet = router.navigate({ to: '/c/$cascadeId', params: { cascadeId: sid } });
+          if (navRet && typeof navRet.then === 'function') {
+            navRet.catch(() => { fallbackHistoryPush(); });
+          }
+          return true;
+        }
+      } catch { }
+      return fallbackHistoryPush();
+    }
+
+    function clearHostOverlayLayoutMarks() {
+      if (!doc) return;
+      for (const el of Array.from(doc.querySelectorAll?.('[data-ag-sb-host-wrap="true"]') || [])) {
+        el.removeAttribute('data-ag-sb-host-wrap');
+      }
+      for (const el of Array.from(doc.querySelectorAll?.('[data-ag-sb-host-scroll="true"]') || [])) {
+        el.removeAttribute('data-ag-sb-host-scroll');
+      }
+    }
+
+    function clearOverlayResultsPanel({ clearHostMarks = false } = {}) {
+      if (resultsPanelEl) {
+        resultsPanelEl.hidden = true;
+        if (typeof resultsPanelEl.replaceChildren === 'function') {
+          resultsPanelEl.replaceChildren();
+        } else {
+          resultsPanelEl.innerHTML = '';
         }
       }
-      return clickedAny;
+      lastResultsRenderSig = '';
+      if (!doc) return;
+      for (const el of Array.from(doc.querySelectorAll?.('[data-ag-sb-covered="true"]') || [])) {
+        el.removeAttribute('data-ag-sb-covered');
+      }
+      for (const el of Array.from(doc.querySelectorAll?.('[data-ag-sb-covered-child="true"]') || [])) {
+        el.removeAttribute('data-ag-sb-covered-child');
+      }
+      if (clearHostMarks) {
+        clearHostOverlayLayoutMarks();
+      }
+    }
+
+    function removeOverlayResultsPanel() {
+      clearOverlayResultsPanel({ clearHostMarks: true });
+      if (resultsPanelEl) {
+        try { resultsPanelEl.remove(); } catch { }
+        resultsPanelEl = null;
+      }
     }
 
     /**
-     * 取消筛选后，按「先子项目、后顶层分组」的逆序恢复由筛选临时展开的折叠分组。
+     * 在宿主虚拟列表场景下，用独立结果面板展示匹配的唯一会话列表，保持宿主虚拟列表 DOM 与折叠态不被改动。
      */
-    function restoreAutoExpandedSections() {
-      clearFilterExpandTimers();
-      if (!doc || autoExpandedKeys.length === 0) return;
-      const root = getSidebarSearchRoot();
-      if (!root || typeof root.querySelectorAll !== 'function') {
-        autoExpandedKeys.length = 0;
-        autoExpandedKeySet.clear();
-        return;
+    function syncOverlayFilterResults(rows, statusMap, hostCtx, archivedSet, pageHidden, motionAllowed) {
+      const hasFilter = filterBarEnabled && activeStatuses.size > 0;
+      if (!hasFilter) {
+        clearOverlayResultsPanel();
+        return { visibleCount: rows.length, totalCount: rows.length, matchedTotal: 0 };
       }
-      // 先折叠子项目头，再折叠顶层分组头（避免先关顶层导致子项目节点销毁而未恢复其自身折叠状态）
-      const ordered = autoExpandedKeys.slice().reverse().sort((a, b) => Number(b.isProjectHeader) - Number(a.isProjectHeader));
-      autoExpandedKeys.length = 0;
-      autoExpandedKeySet.clear();
 
-      const collapsePass = (list) => {
-        const buttons = Array.from(root.querySelectorAll('button, [role="button"]'));
-        const byKey = new Map();
-        for (const btn of buttons) {
-          if (!isSidebarCollapsibleToggleButton(btn)) continue;
-          byKey.set(getCollapsibleButtonKey(btn), btn);
-        }
-        for (const item of list) {
-          const btn = byKey.get(item.key);
-          if (btn && btn.getAttribute('aria-expanded') === 'true') {
-            try { btn.click(); } catch { }
-          }
-        }
+      const anchor = findFilterBarAnchor(doc);
+      if (!anchor || !anchor.parent) {
+        clearOverlayResultsPanel();
+        return { visibleCount: 0, totalCount: 0, matchedTotal: 0 };
+      }
+
+      // 构建按规范化 ID 去重的全量未归档候选集，确保每个会话仅出现一次
+      const domTitleById = new Map();
+      const candidateOrder = [];
+      const seenNorm = new Set();
+
+      const addCandidate = (rawId) => {
+        const clean = String(rawId || '').trim();
+        const norm = normalizeSessionIdKey(clean);
+        if (!norm || seenNorm.has(norm) || archivedSet.has(norm)) return;
+        seenNorm.add(norm);
+        candidateOrder.push({ rawId: clean, normId: norm });
       };
 
-      const projectOnes = ordered.filter((x) => x.isProjectHeader);
-      const sectionOnes = ordered.filter((x) => !x.isProjectHeader);
-      if (projectOnes.length) collapsePass(projectOnes);
-      if (sectionOnes.length) {
-        if (projectOnes.length) {
-          const tid = setTimeout(() => {
-            filterExpandTimers.delete(tid);
-            if (!disposed) collapsePass(sectionOnes);
-          }, 30);
-          filterExpandTimers.add(tid);
-        } else {
-          collapsePass(sectionOnes);
+      for (const row of rows) {
+        const cid = extractRowSessionId(row);
+        const norm = normalizeSessionIdKey(cid);
+        if (norm && !domTitleById.has(norm)) {
+          const titleEl = row.querySelector?.('[data-testid="conversation-title"], span.truncate, .truncate');
+          const txt = String(titleEl?.textContent || '').replace(/\s+/g, ' ').trim();
+          if (txt) domTitleById.set(norm, txt);
+        }
+        addCandidate(cid);
+      }
+      const externalUnarchived = typeof options.getKnownUnarchivedSessionIds === 'function'
+        ? options.getKnownUnarchivedSessionIds()
+        : null;
+      if (Array.isArray(externalUnarchived)) {
+        for (const sid of externalUnarchived) addCandidate(sid);
+      } else if (hostCtx?.hasHostSource && Array.isArray(hostCtx.unarchivedIds)) {
+        for (const sid of hostCtx.unarchivedIds) addCandidate(sid);
+      }
+
+      const matchedItems = [];
+      for (const cand of candidateOrder) {
+        const entry = getExplicitStatusEntryFromMap(statusMap, cand.rawId);
+        if (!entry || !activeStatuses.has(entry.status)) continue;
+        const title = hostCtx?.titleById?.get?.(cand.normId)
+          || domTitleById.get(cand.normId)
+          || cand.rawId.slice(0, 8);
+        const groupLabel = hostCtx?.groupLabelById?.get?.(cand.normId) || '';
+        matchedItems.push({
+          id: cand.rawId,
+          normId: cand.normId,
+          status: entry.status,
+          updatedAt: entry.updatedAt || 0,
+          title,
+          groupLabel
+        });
+      }
+      matchedItems.sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+
+      if (!resultsPanelEl || !resultsPanelEl.isConnected) {
+        resultsPanelEl = doc.createElement('div');
+        resultsPanelEl.className = 'ag-sb-filter-results';
+        resultsPanelEl.setAttribute(FILTER_ATTR, 'results');
+        resultsPanelEl.setAttribute('data-testid', 'ag-sidebar-status-filter-results');
+        resultsPanelEl.setAttribute('data-ag-ws-owned', 'true');
+        resultsPanelEl.setAttribute('role', 'list');
+        lastResultsRenderSig = '';
+      }
+
+      const insertRef = (filterWrapEl && filterWrapEl.parentElement === anchor.parent)
+        ? (filterWrapEl.nextElementSibling || null)
+        : anchor.beforeNode;
+      if (resultsPanelEl.parentElement !== anchor.parent || resultsPanelEl.nextElementSibling !== insertRef) {
+        if (insertRef && insertRef !== resultsPanelEl) {
+          anchor.parent.insertBefore(resultsPanelEl, insertRef);
+        } else if (resultsPanelEl.parentElement !== anchor.parent) {
+          anchor.parent.appendChild(resultsPanelEl);
         }
       }
-    }
 
-    function scheduleFilterExpansionPass() {
-      clearFilterExpandTimers();
-      if (disposed || !started || activeStatuses.size === 0) return;
-      for (const delay of [0, 45, 160]) {
-        const tid = setTimeout(() => {
-          filterExpandTimers.delete(tid);
-          if (disposed || !started || activeStatuses.size === 0) return;
-          const statusMap = getStatusMap();
-          const hostCtx = extractHostSidebarContext(doc);
-          const expanded = expandCollapsedForActiveFilter(statusMap, hostCtx);
-          if (expanded || delay > 0) syncAll();
-        }, delay);
-        filterExpandTimers.add(tid);
+      if (anchor.sidebarList) {
+        if (anchor.externalToScroll) {
+          anchor.parent.setAttribute('data-ag-sb-host-wrap', 'true');
+          anchor.sidebarList.setAttribute('data-ag-sb-host-scroll', 'true');
+          anchor.sidebarList.setAttribute('data-ag-sb-covered', 'true');
+        } else {
+          for (const ch of Array.from(anchor.sidebarList.children || [])) {
+            if (ch === filterWrapEl || ch === resultsPanelEl) continue;
+            ch.setAttribute('data-ag-sb-covered-child', 'true');
+          }
+        }
       }
+
+      resultsPanelEl.hidden = false;
+      resultsPanelEl.setAttribute('data-theme', currentTheme);
+
+      const activeRouteNorm = resolveCurrentActiveRouteId();
+      const resSig = matchedItems.map((it) => `${it.normId}:${it.status}:${it.title}:${it.groupLabel}`).join('|')
+        + `|route:${activeRouteNorm}|${currentTheme}|${currentLang}|${pageHidden ? '1' : '0'}|${motionAllowed ? '1' : '0'}`;
+      if (resSig !== lastResultsRenderSig) {
+        lastResultsRenderSig = resSig;
+        const copy = getSidebarStatusCopy(currentLang);
+        const nodes = [];
+        for (const it of matchedItems) {
+          const btn = doc.createElement('button');
+          btn.type = 'button';
+          btn.className = 'ag-sb-result-row';
+          btn.setAttribute('data-ag-sb-result-row', 'true');
+          btn.setAttribute('data-cascade-id', it.id);
+          btn.setAttribute('data-status', it.status);
+          btn.setAttribute('data-selected', activeRouteNorm && it.normId === activeRouteNorm ? 'true' : 'false');
+          btn.title = it.groupLabel ? `${it.title} · ${it.groupLabel}` : it.title;
+
+          const ico = doc.createElement('span');
+          ico.className = 'ag-sb-status-icon ag-status-pill-scope';
+          ico.setAttribute(ICON_ATTR, 'icon');
+          ico.setAttribute('data-status', it.status);
+          ico.setAttribute('data-theme', currentTheme);
+          ico.setAttribute('data-animated', motionAllowed ? 'true' : 'false');
+          ico.setAttribute('data-page-hidden', pageHidden ? 'true' : 'false');
+          const stLabel = getStatusLabelSafe(it.status, currentLang);
+          ico.setAttribute('aria-label', formatStr(copy.statusBadgeTitle, { label: stLabel }));
+          ico.innerHTML = buildSvgSafe(14);
+          try {
+            const spinOffsetSec = ((Date.now() % 3400) / 1000).toFixed(3);
+            ico.style?.setProperty?.('--ag-sb-spin-offset', `-${spinOffsetSec}s`);
+          } catch { }
+
+          const mainWrap = doc.createElement('span');
+          mainWrap.className = 'ag-sb-result-main';
+
+          const titleEl = doc.createElement('span');
+          titleEl.className = 'ag-sb-result-title';
+          titleEl.setAttribute('data-testid', 'conversation-title');
+          titleEl.textContent = it.title;
+          mainWrap.appendChild(titleEl);
+
+          if (it.groupLabel) {
+            const grpEl = doc.createElement('span');
+            grpEl.className = 'ag-sb-result-group';
+            grpEl.textContent = it.groupLabel;
+            mainWrap.appendChild(grpEl);
+          }
+
+          btn.appendChild(ico);
+          btn.appendChild(mainWrap);
+          btn.addEventListener('click', (ev) => {
+            ev.stopPropagation?.();
+            navigateToFilteredConversation(it.id, hostCtx);
+            const tid = setTimeout(() => {
+              filterExpandTimers.delete(tid);
+              if (!disposed && started) syncAll();
+            }, 60);
+            filterExpandTimers.add(tid);
+          });
+          nodes.push(btn);
+        }
+        if (typeof resultsPanelEl.replaceChildren === 'function') {
+          resultsPanelEl.replaceChildren(...nodes);
+        } else {
+          resultsPanelEl.innerHTML = '';
+          for (const n of nodes) resultsPanelEl.appendChild(n);
+        }
+      }
+
+      return {
+        visibleCount: matchedItems.length,
+        totalCount: candidateOrder.length,
+        matchedTotal: matchedItems.length
+      };
     }
 
     // 若用户开启了「记住侧栏状态筛选」，启动时优先用磁盘传入的筛选条件恢复，否则回退 localStorage
@@ -132721,6 +133609,7 @@ if (typeof module !== 'undefined' && module.exports) {
 
     function setSelectedStatuses(statuses, opts = {}) {
       activeStatuses.clear();
+      activeFilterHadMatches = false;
       const valid = new Set(getStatusOrder());
       if (Array.isArray(statuses)) {
         for (const st of statuses) {
@@ -132729,10 +133618,8 @@ if (typeof module !== 'undefined' && module.exports) {
       }
       persistFilterIfEnabled({ notify: Boolean(opts.persist) });
       if (started && !disposed) {
-        if (activeStatuses.size > 0) {
-          scheduleFilterExpansionPass();
-        } else {
-          restoreAutoExpandedSections();
+        if (activeStatuses.size === 0) {
+          clearOverlayResultsPanel();
         }
         syncAll();
       }
@@ -132801,7 +133688,7 @@ if (typeof module !== 'undefined' && module.exports) {
         badge.setAttribute(ICON_ATTR, 'icon');
         badge.setAttribute('data-testid', 'ag-sidebar-status-icon');
         badge.innerHTML = buildSvgSafe(14);
-        // 锚定墙钟相位，即便宿主在思考期局部重绘会话行导致节点重建，进行中旋转弧也能丝滑接续无闪烁
+        // 锚定墙钟相位，即便宿主在思考期局部重绘会话行导致节点重建，进行中旋转弧也能连续接续无闪烁
         try {
           const spinOffsetSec = ((Date.now() % 3400) / 1000).toFixed(3);
           badge.style?.setProperty?.('--ag-sb-spin-offset', `-${spinOffsetSec}s`);
@@ -132867,24 +133754,20 @@ if (typeof module !== 'undefined' && module.exports) {
           for (const s of targets) activeStatuses.add(s);
         }
       }
+      activeFilterHadMatches = false;
       persistFilterIfEnabled();
-      if (activeStatuses.size > 0) {
-        const statusMap = getStatusMap();
-        const hostCtx = extractHostSidebarContext(doc);
-        expandCollapsedForActiveFilter(statusMap, hostCtx);
-        syncAll();
-        scheduleFilterExpansionPass();
-      } else {
-        restoreAutoExpandedSections();
-        syncAll();
+      if (activeStatuses.size === 0) {
+        clearOverlayResultsPanel();
       }
+      syncAll();
     }
 
     function clearFilter() {
       if (activeStatuses.size === 0) return;
       activeStatuses.clear();
+      activeFilterHadMatches = false;
       persistFilterIfEnabled();
-      restoreAutoExpandedSections();
+      clearOverlayResultsPanel();
       syncAll();
     }
 
@@ -132893,10 +133776,11 @@ if (typeof module !== 'undefined' && module.exports) {
         try { filterWrapEl.remove(); } catch { }
         filterWrapEl = null;
       }
+      removeOverlayResultsPanel();
       lastFilterRenderSig = '';
     }
 
-    function syncFilterBar(rows, statusMap, filterStats, pageHidden, motionAllowed, hostCtx = null) {
+    function syncFilterBar(rows, statusMap, filterStats, pageHidden, motionAllowed, hostCtx = null, precomputedCounts = null) {
       if (!doc || !filterBarEnabled) {
         removeFilterBar();
         return;
@@ -132913,11 +133797,15 @@ if (typeof module !== 'undefined' && module.exports) {
       const archivedSessionIds = typeof options.getArchivedSessionIds === 'function'
         ? options.getArchivedSessionIds()
         : null;
+      const combinedArchivedIds = [
+        ...(Array.isArray(archivedSessionIds) ? archivedSessionIds : []),
+        ...(Array.isArray(hostCtx?.archivedIds) ? hostCtx.archivedIds : [])
+      ];
 
-      const { counts, totalTagged, needsAttention } = computeStatusCounts(statusMap, {
+      const { counts, totalTagged, needsAttention } = precomputedCounts || computeStatusCounts(statusMap, {
         domSessionIds,
         knownUnarchivedIds,
-        archivedSessionIds,
+        archivedSessionIds: combinedArchivedIds,
         hasHostSource
       });
 
@@ -132925,22 +133813,31 @@ if (typeof module !== 'undefined' && module.exports) {
       // 全部未归档会话均未标状态且未处于筛选态时整条自动隐藏
       if (totalTagged === 0 && !hasFilter) {
         if (filterWrapEl) filterWrapEl.hidden = true;
+        clearOverlayResultsPanel({ clearHostMarks: true });
         return;
       }
 
       const anchor = findFilterBarAnchor(doc);
       if (!anchor || !anchor.parent) return;
 
+      if (anchor.sidebarList && anchor.externalToScroll) {
+        anchor.parent.setAttribute('data-ag-sb-host-wrap', 'true');
+        anchor.sidebarList.setAttribute('data-ag-sb-host-scroll', 'true');
+      }
+
+      const targetBefore = (resultsPanelEl && resultsPanelEl.parentElement === anchor.parent)
+        ? resultsPanelEl
+        : anchor.beforeNode;
       if (!filterWrapEl || !filterWrapEl.isConnected) {
         filterWrapEl = doc.createElement('div');
         filterWrapEl.className = 'ag-sb-filter-wrap';
         filterWrapEl.setAttribute(FILTER_ATTR, 'bar');
         filterWrapEl.setAttribute('data-testid', 'ag-sidebar-status-filter-bar');
         filterWrapEl.setAttribute('data-ag-ws-owned', 'true');
-        anchor.parent.insertBefore(filterWrapEl, anchor.beforeNode);
+        anchor.parent.insertBefore(filterWrapEl, targetBefore);
         lastFilterRenderSig = '';
-      } else if (filterWrapEl.parentElement !== anchor.parent) {
-        anchor.parent.insertBefore(filterWrapEl, anchor.beforeNode);
+      } else if (filterWrapEl.parentElement !== anchor.parent || (targetBefore && filterWrapEl.nextElementSibling !== targetBefore)) {
+        anchor.parent.insertBefore(filterWrapEl, targetBefore);
       }
       filterWrapEl.hidden = false;
       filterWrapEl.setAttribute('data-theme', currentTheme);
@@ -133091,11 +133988,66 @@ if (typeof module !== 'undefined' && module.exports) {
       const pageHidden = isPageHiddenNow();
       const motionAllowed = !isReducedMotionNow();
 
+      const domSessionIds = rows.map(extractRowSessionId).filter(Boolean);
+      const externalUnarchived = typeof options.getKnownUnarchivedSessionIds === 'function'
+        ? options.getKnownUnarchivedSessionIds()
+        : null;
+      const hasExternalUnarchived = Array.isArray(externalUnarchived);
+      const knownUnarchivedIds = hasExternalUnarchived
+        ? externalUnarchived
+        : (hostCtx?.hasHostSource ? hostCtx.unarchivedIds : null);
+      const hasHostSource = hasExternalUnarchived || Boolean(hostCtx?.hasHostSource);
+      const archivedSessionIds = typeof options.getArchivedSessionIds === 'function'
+        ? options.getArchivedSessionIds()
+        : null;
+      const combinedArchivedIds = [
+        ...(Array.isArray(archivedSessionIds) ? archivedSessionIds : []),
+        ...(Array.isArray(hostCtx?.archivedIds) ? hostCtx.archivedIds : [])
+      ];
+      const archivedSet = new Set(combinedArchivedIds.map((x) => normalizeSessionIdKey(x)).filter(Boolean));
+
+      const countRes = computeStatusCounts(statusMap, {
+        domSessionIds,
+        knownUnarchivedIds,
+        archivedSessionIds: combinedArchivedIds,
+        hasHostSource
+      });
+
+      // 当激活筛选曾有匹配项但状态归零（如最后一个进行中会话完成后自动清除状态），自动退出空筛选恢复完整侧栏
+      if (activeStatuses.size > 0) {
+        const selectedCountNow = Array.from(activeStatuses).reduce((sum, s) => sum + (countRes.counts[s] || 0), 0);
+        if (selectedCountNow > 0) {
+          activeFilterHadMatches = true;
+        } else if (activeFilterHadMatches) {
+          activeStatuses.clear();
+          activeFilterHadMatches = false;
+          persistFilterIfEnabled({ notify: false });
+          clearOverlayResultsPanel();
+        }
+      } else {
+        activeFilterHadMatches = false;
+      }
+
       for (const row of rows) {
         syncRowIcon(row, statusMap, pageHidden, motionAllowed);
       }
-      const filterStats = applyFilterToRows(rows, statusMap);
-      syncFilterBar(rows, statusMap, filterStats, pageHidden, motionAllowed, hostCtx);
+
+      const useOverlay = shouldUseOverlayFilterResults(doc, hostCtx);
+      let filterStats;
+      if (useOverlay) {
+        // 清理可能残留的旧行级过滤标记，避免干扰宿主虚拟列表测量
+        for (const row of rows) {
+          if (row.getAttribute?.('data-ag-sb-filtered-out') === 'true') {
+            row.removeAttribute('data-ag-sb-filtered-out');
+          }
+        }
+        filterStats = syncOverlayFilterResults(rows, statusMap, hostCtx, archivedSet, pageHidden, motionAllowed);
+        syncFilterBar(rows, statusMap, filterStats, pageHidden, motionAllowed, hostCtx, countRes);
+      } else {
+        clearOverlayResultsPanel({ clearHostMarks: true });
+        filterStats = applyFilterToRows(rows, statusMap);
+        syncFilterBar(rows, statusMap, filterStats, pageHidden, motionAllowed, hostCtx, countRes);
+      }
       return {
         rowCount: rows.length,
         visibleCount: filterStats.visibleCount,
@@ -133156,8 +134108,9 @@ if (typeof module !== 'undefined' && module.exports) {
           let needs = false;
           for (const m of mutations) {
             if (m.type !== 'childList') continue;
+            if (m.target?.closest?.('[data-ag-ws-owned="true"]')) continue;
             const nodes = [...Array.from(m.addedNodes || []), ...Array.from(m.removedNodes || [])];
-            const onlySelf = nodes.every((n) => n?.getAttribute?.(ICON_ATTR) || n?.getAttribute?.(FILTER_ATTR));
+            const onlySelf = nodes.every((n) => n?.getAttribute?.(ICON_ATTR) || n?.getAttribute?.(FILTER_ATTR) || n?.getAttribute?.('data-ag-ws-owned') === 'true');
             if (!onlySelf) {
               needs = true;
               break;
@@ -133186,9 +134139,6 @@ if (typeof module !== 'undefined' && module.exports) {
       try { win?.addEventListener?.('storage', onStorageEvent); } catch { }
       try { win?.addEventListener?.('ag-session-status-changed', onCustomStatusChanged); } catch { }
       syncAll();
-      if (activeStatuses.size > 0) {
-        scheduleFilterExpansionPass();
-      }
     }
 
     function setConfig(patch = {}) {
@@ -133206,7 +134156,7 @@ if (typeof module !== 'undefined' && module.exports) {
         if (!filterBarEnabled) {
           activeStatuses.clear();
           persistFilterIfEnabled();
-          restoreAutoExpandedSections();
+          clearOverlayResultsPanel();
         }
         changed = true;
       }
@@ -133266,8 +134216,6 @@ if (typeof module !== 'undefined' && module.exports) {
       started = false;
       activeStatuses.clear();
       clearFilterExpandTimers();
-      autoExpandedKeys.length = 0;
-      autoExpandedKeySet.clear();
       if (fallbackScanTimer) { clearTimeout(fallbackScanTimer); fallbackScanTimer = null; }
       if (typeof unsubscribeQuickPin === 'function') {
         try { unsubscribeQuickPin(); } catch { }
@@ -133298,6 +134246,7 @@ if (typeof module !== 'undefined' && module.exports) {
       setSelectedStatuses,
       getActiveFilterStatuses: () => Array.from(activeStatuses),
       getFilterBarEl: () => filterWrapEl,
+      getFilterResultsEl: () => resultsPanelEl,
       dispose
     };
   }
@@ -133307,9 +134256,11 @@ if (typeof module !== 'undefined' && module.exports) {
     NEEDS_ATTENTION_STATUSES,
     STYLE_ID,
     FILTER_STORAGE_KEY,
+    normalizeSessionIdKey,
     getSidebarStatusCopy,
     readStatusMapFromStorage,
     writeStatusMapToStorage,
+    getExplicitStatusEntryFromMap,
     getExplicitStatusFromMap,
     computeStatusCounts,
     extractRowSessionId,
@@ -133766,8 +134717,8 @@ if (typeof module !== 'undefined' && module.exports) {
         return SIDEBAR_STATUS_MOD?.getExplicitStatusFromMap ? SIDEBAR_STATUS_MOD.getExplicitStatusFromMap(map, sid) : null;
       },
       onSetSessionStatus: (sid, nextStatus) => {
-        const targetId = String(sid || '').trim();
-        writeSessionStatusForId(targetId, nextStatus);
+        const targetId = normalizeSessionStatusId(sid);
+        writeSessionStatusForId(targetId, nextStatus, { source: 'manual' });
         if (targetId) {
           const rt = sessionAutoStatusRuntime.get(targetId) || { wasRunning: false, manualLock: false, lastAutoStatus: null };
           rt.manualLock = true;
@@ -133779,10 +134730,12 @@ if (typeof module !== 'undefined' && module.exports) {
         }
       },
       onClearSessionStatus: (sid) => {
-        const targetId = String(sid || '').trim();
+        const targetId = normalizeSessionStatusId(sid);
         clearSessionStatusForId(targetId);
         if (targetId) {
-          const rt = sessionAutoStatusRuntime.get(targetId) || { wasRunning: false, manualLock: false, lastAutoStatus: null };
+          const runningNow = Boolean(evaluateSessionRunningTruth(targetId)?.running);
+          const rt = sessionAutoStatusRuntime.get(targetId) || { wasRunning: runningNow, manualLock: false, lastAutoStatus: null };
+          if (runningNow) rt.wasRunning = true;
           rt.manualLock = true;
           rt.lastAutoStatus = null;
           sessionAutoStatusRuntime.set(targetId, rt);
@@ -134075,7 +135028,7 @@ if (typeof module !== 'undefined' && module.exports) {
   let dynamicBgPersistTimer = null;
   let dynamicBgChannel = null;
   let dynamicBgCtrl = null;
-  // 跨会话记录仍在等待首字/思考中的请求（切走再切回后无缝恢复，不因前后台路由切换被误清）
+  // 跨会话记录仍在等待首字/思考中的请求（切走再切回后自动恢复，不因前后台路由切换被误清）
   const dynamicBgPendingByRoute = new Map();
   const DYNAMIC_BG_PENDING_TTL_MS = 15 * 60 * 1000;
 
@@ -149750,7 +150703,7 @@ function initCrossSessionInsightsControls() {
   function sanitizeQuotaHistoryValue(value, key, depth) {
     if (value === null || value === undefined) return null;
     if (typeof value === 'string') {
-      // 已脱敏账号字段原样保留（accountMasked 自身就带 @ 域名），其余字符串一律过一遍邮箱脱敏
+      // 已脱敏账号字段原样保留（accountMasked 自身就带 @ 域名），其余字符串统一执行邮箱脱敏
       if (key === 'accountMasked' || key === 'accountScopeKey') return value;
       return redactQuotaHistoryString(value);
     }
@@ -149884,7 +150837,7 @@ function initCrossSessionInsightsControls() {
   }
 
   /**
-   * 磁盘载荷 → { ok, sessions: [{ sessionId, entries }], dropped }；任何异常一律降级为空，不抛出
+   * 磁盘载荷 → { ok, sessions: [{ sessionId, entries }], dropped }；解析异常降级为空，不抛出
    */
   function parseTaskQuotaHistoryPayload(raw) {
     const empty = { ok: false, sessions: [], dropped: 0, reason: null };
@@ -162697,7 +163650,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     return setPluginThemeMode(mode, { persist: true, syncHost: true, hostFollowSystem: mode === 'auto', source: 'menubar' });
   }
   // 菜单行主题开关的整窗换肤：按钮滑动的同时（t=0ms）立即并发触发宿主与插件换色，
-  // 不冻住滑块（WAAPI 合成线程动画一路丝滑到底），并采用轻薄柔和的合成层色温交叉过渡（峰值 0.42），
+  // 不冻住滑块（WAAPI 合成线程动画保持流畅过渡），并采用轻薄柔和的合成层色温交叉过渡（峰值 0.42），
   // 宿主类名一翻转即刻从当前透明度平滑淡出，重型图表与标题栏回读延后到淡出后异步执行。
   const THEME_WASH_PEAK = 0.42;
   const THEME_WASH_RAMP_MS = 140;
@@ -163313,7 +164266,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
 
       if (drag.moved) {
         const { width: vw, height: vh } = getViewport();
-        // 保持指针抓取偏移，连续跟手零跳变
+        // 保持指针抓取偏移，连续跟手不跳变
         const nextPos = clampOrbCoord(
           { x: cx - drag.grabOffsetX, y: cy - drag.grabOffsetY },
           vw,
@@ -171964,7 +172917,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
  *    - 100% 对齐上方官方导航项（新建会话 / 自动化 / 自定义扩展）：补齐同尺寸 16x16 线条图标、常规字重、
  *      文字色、行高、左内边距与悬停/选中胶囊底色（动态采集相邻未选中官方导航项的计算样式，适配深浅主题与宿主版本变化）；
  *    - 点击立刻在主内容区全屏展开完整上下文洞察大盘并互斥清除其余导航高亮；
- *    - 点击任意会话、新建会话、自动化、自定义扩展或设置时单帧无缝切回原生界面，无残留、无双高亮，
+ *    - 点击任意会话、新建会话、自动化、自定义扩展或设置时单帧切回原生界面，无残留、无双高亮，
  *      完整保留原生会话滚动、草稿、焦点与 Browser；打开零新模型请求与远端额度探针。
  * 2. 会话四视角分段切换：「对话 · 轨迹 · 上下文 · 编队」，默认「对话」，按 paneId/sessionId 隔离。
  * 3. Orchestrator 编排分工可视化：左侧规划机器人、右侧执行机器人、真实事件驱动交接箭头与时间线。
@@ -176029,7 +176982,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   }
 
   /**
-   * 方向铁律：严格从左往右排列推进的热力图数据构建器。
+   * 方向约定：按从左往右排列推进的热力图数据构建器。
    * - 第 1 列（index 0）永远代表用户最早有记录的起点所在周（或 52 周窗口的最早周），
    *   随着时间往右自然延展填充，不把当前日期放最右侧导致左侧出现大片空灰格子。
    */
@@ -195035,7 +195988,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         ? classicTopbarHostEl.attachShadow({ mode: 'open' })
         : classicTopbarHostEl;
       const st = document.createElement('style');
-      // 1:1 迁移自 v0.9.3 src/renderer/styles.css 经典顶栏五项组件局部样式
+      // 迁移自 v0.9.3 src/renderer/styles.css 经典顶栏五项组件局部样式
       st.textContent = `
         :host {
           display: inline-flex;
@@ -198783,10 +199736,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         pluginLang: currentPanelLanguage,
         autoEnabled: autoSessionStatusEnabled,
         onStatusChange: (nextStatus, changedSid, source) => {
-          const targetId = String(changedSid || sessionStatusPillCtrl?.getState?.()?.sessionId || resolveActiveConversationIdForStatusPill() || '').trim();
+          const targetId = normalizeSessionStatusId(changedSid || sessionStatusPillCtrl?.getState?.()?.sessionId || resolveActiveConversationIdForStatusPill() || '');
           if (!targetId) return;
-          writeSessionStatusForId(targetId, nextStatus);
-          if (source && source !== 'auto') {
+          const statusSource = source === 'auto' ? 'auto' : 'manual';
+          writeSessionStatusForId(targetId, nextStatus, { source: statusSource });
+          if (statusSource === 'manual') {
             const rt = sessionAutoStatusRuntime.get(targetId) || { wasRunning: false, manualLock: false, lastAutoStatus: null };
             rt.manualLock = true;
             sessionAutoStatusRuntime.set(targetId, rt);
@@ -198794,10 +199748,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           lastStatusPillSyncSig = '';
         },
         onClearStatus: (changedSid) => {
-          const targetId = String(changedSid || sessionStatusPillCtrl?.getState?.()?.sessionId || resolveActiveConversationIdForStatusPill() || '').trim();
+          const targetId = normalizeSessionStatusId(changedSid || sessionStatusPillCtrl?.getState?.()?.sessionId || resolveActiveConversationIdForStatusPill() || '');
           if (!targetId) return;
           clearSessionStatusForId(targetId);
-          const rt = sessionAutoStatusRuntime.get(targetId) || { wasRunning: false, manualLock: false, lastAutoStatus: null };
+          const runningNow = Boolean(evaluateSessionRunningTruth(targetId)?.running);
+          const rt = sessionAutoStatusRuntime.get(targetId) || { wasRunning: runningNow, manualLock: false, lastAutoStatus: null };
+          if (runningNow) rt.wasRunning = true;
           rt.manualLock = true;
           rt.lastAutoStatus = null;
           sessionAutoStatusRuntime.set(targetId, rt);
@@ -208390,7 +209346,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
 
     // Issue #164：所有非手动额度查询统一经过统一入口 rendererAutoQuotaGate
     // 1) 手动刷新（manual === true）永远放行，不受开关与限速影响；
-    // 2) 开关关闭：所有自动查询一律 0 请求，直接使用缓存；
+    // 2) 开关关闭：所有自动查询保持 0 请求，直接使用缓存；
     // 3) 开关开启：全局限速（前台 >= 设定间隔默认 15 分钟，后台 >= 30 分钟），缓存专用来源直接读缓存。
     if (meta._legacyTestBypass !== true) {
       const allowEmptySwitchRefresh = Boolean(
@@ -208591,7 +209547,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
 
       if (state.disposed) return null;
 
-      // 竞态防倒灌：切号前旧请求、被更新 generation 抢先提交的旧后台响应、或已取消请求，一律不得覆盖新状态
+      // 竞态防倒灌：切号前旧请求、被更新 generation 抢先提交的旧后台响应、或已取消请求，均不得覆盖新状态
       if (wasAborted || myAccountEpoch !== quotaAccountEpoch || myGen < quotaCommittedGeneration || payload?.staleDiscarded) {
         if (quotaInFlightEntry === entry) {
           quotaState.busy = false;
@@ -211146,9 +212102,9 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         if (dynamicBgCtrl && typeof dynamicBgCtrl.updateHostSignal === 'function') {
           const liveSigNow = buildLiveDynamicBgHostSignal(String(id || ''));
           dynamicBgCtrl.updateHostSignal(liveSigNow);
-          if (liveSigNow && !liveSigNow.routeTransition) {
-            try { syncAutoSessionStatusForCurrentRoute(String(id || ''), liveSigNow); } catch { }
-          }
+        }
+        if (id) {
+          try { syncAutoSessionStatusForCurrentRoute(String(id)); } catch { }
         }
       } catch { }
       if (keepAuxOpen && id && activeContextTab === 'session' && !state.timelineLoading) {
@@ -211167,6 +212123,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     if (!document.hidden && !(typeof isThemeTransitionActive !== 'undefined' && isThemeTransitionActive)) {
       if (id) checkHostDomCompactionSignals();
       try { syncSessionStatusPill({ skipAutoStatus: id !== prevRoute }); } catch { }
+      try { reconcileAutoSessionStatuses(); } catch { }
       try { turnBranchCtrl?.syncToolbars?.(); } catch { }
       if (nextLayout && Array.isArray(nextLayout.panes) && nextLayout.panes.length > 1) {
         syncBackgroundSplitPaneSessions(nextLayout);
@@ -211441,7 +212398,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: '636da806ab46d21b',
+    buildId: 'ca15489fd46a2426',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
@@ -212927,13 +213884,15 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       storedMap: readSessionStatusMap()
     }),
     setSessionStatusPillEnabledForTest: (enabled, opts = {}) => setSessionStatusPillEnabled(enabled, { persist: opts.persist === true }),
+    setAutoSessionStatusEnabledForTest: (enabled, opts = {}) => setAutoSessionStatusEnabled(enabled, { persist: opts.persist === true }),
     setSessionStatusPillLangForTest: (lang, opts = {}) => setSessionStatusPillLang(lang, { persist: opts.persist === true }),
-    setSessionStatusForTest: (status, sid) => {
-      const targetSid = String(sid || resolveActiveConversationIdForStatusPill() || '').trim();
-      const saved = writeSessionStatusForId(targetSid, status);
+    setSessionStatusForTest: (status, sid, opts = {}) => {
+      const targetSid = normalizeSessionStatusId(sid || resolveActiveConversationIdForStatusPill() || '');
+      const saved = writeSessionStatusForId(targetSid, status, opts);
       syncSessionStatusPill();
       return { sessionId: targetSid, status: saved, pillState: sessionStatusPillCtrl?.getState?.() || null };
     },
+    reconcileAutoSessionStatusesForTest: (opts = { force: true }) => reconcileAutoSessionStatuses(opts),
     syncSessionStatusPillForTest: () => syncSessionStatusPill(),
     triggerSessionStatusPillArchiveForTest: () => triggerNativeArchiveCurrentConversation(),
     getSidebarStatusController: () => sidebarStatusCtrl,
@@ -212998,6 +213957,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       clearQuotaTimers();
       if (autoSwitchDebounceTimer) { clearTimeout(autoSwitchDebounceTimer); autoSwitchDebounceTimer = null; }
       if (nsHostToastTimer) { clearTimeout(nsHostToastTimer); nsHostToastTimer = null; }
+      if (sessionStatusPersistTimer) { clearTimeout(sessionStatusPersistTimer); sessionStatusPersistTimer = null; }
       clearInterval(timer);
       sessionSnapshotCache.clear();
       bgPaneSyncLastAt.clear();
@@ -213100,10 +214060,26 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     if (typeof renderTurnFooterStats === 'function') renderTurnFooterStats();
     if (!wsActiveDragging) { try { sessionExportCtrl?.syncShareEntrypoints?.(); } catch { } }
   };
+  const onHostTransportReady = () => {
+    if (state.disposed) return;
+    const needsAccountsRetry = Boolean(
+      accountsUiState?.loadError
+      || accountsUiState?.feedbackTone === 'error'
+      || !accountsUiState?.overview?.accounts?.length
+    );
+    if (needsAccountsRetry && typeof refreshAccountsOverview === 'function') {
+      void refreshAccountsOverview({ silent: true, force: true });
+    }
+    if (typeof syncQuotaFromHost === 'function') {
+      void syncQuotaFromHost(false, { silent: true, source: 'transport_ready' });
+    }
+  };
   try {
     if (typeof window?.addEventListener === 'function') {
       window.addEventListener('resize', onComposerResize);
       activeDisposers.add(() => window?.removeEventListener?.('resize', onComposerResize));
+      window.addEventListener('ag-context-meter:transport-ready', onHostTransportReady);
+      activeDisposers.add(() => window?.removeEventListener?.('ag-context-meter:transport-ready', onHostTransportReady));
     }
   } catch { }
   refreshRegionPresetSelectOptions();

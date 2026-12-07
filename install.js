@@ -184,7 +184,11 @@ async function tryHotInjectDetailed(options = {}) {
     let liveInfo = options.liveInfo || (fs.existsSync(livePath) ? JSON.parse(fs.readFileSync(livePath, 'utf8')) : null);
     let liveProbeOk = Boolean(options.liveVerified);
     if (liveInfo && !liveProbeOk) {
-      const probe = await probeLiveHostRuntimeInfo(liveInfo, new URL(targets[0].url).origin);
+      const preferredProbeOrigin = liveInfo.origin || (Array.isArray(liveInfo.origins) && liveInfo.origins[0]) || new URL(targets[0].url).origin;
+      let probe = await probeLiveHostRuntimeInfo(liveInfo, preferredProbeOrigin);
+      if ((!probe || !probe.ok) && preferredProbeOrigin !== new URL(targets[0].url).origin) {
+        probe = await probeLiveHostRuntimeInfo(liveInfo, new URL(targets[0].url).origin);
+      }
       if (probe && probe.ok && probe.backendVersion) {
         liveProbeOk = !pkgVersion || probe.backendVersion === pkgVersion;
         liveInfo = {
@@ -227,15 +231,52 @@ async function tryHotInjectDetailed(options = {}) {
         cdpClient = await createCdpClient(target.webSocketDebuggerUrl, { timeoutMs: 5000 });
         const evalExpr = (expression, evalTimeoutMs = 6000) => cdpClient.evaluate(expression, { timeoutMs: evalTimeoutMs });
 
+        const isRemoteTarget = Boolean(target && typeof target.title === 'string' && /\(SSH:/i.test(target.title));
         const liveCoversOrigin = Boolean(
           liveInfo &&
           liveInfo.port &&
           liveInfo.token &&
-          (liveInfo.origin === targetOrigin || (Array.isArray(liveInfo.origins) && liveInfo.origins.includes(targetOrigin)))
+          (isRemoteTarget || liveInfo.origin === targetOrigin || (Array.isArray(liveInfo.origins) && liveInfo.origins.includes(targetOrigin)))
         );
         if (options.clearStaleLiveBridge) {
           await evalExpr('window.__AGContextMeterLive = null;');
         } else if (liveCoversOrigin) {
+          let needsCdpBridge = isRemoteTarget;
+          if (!needsCdpBridge) {
+            try {
+              const probeBlocked = await cdpClient.evaluateValue(
+                `(async () => {
+                  try {
+                    if (document.title && /\\(SSH:/i.test(document.title)) return true;
+                    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+                    const t = ctrl ? setTimeout(() => ctrl.abort(), 1200) : null;
+                    try {
+                      await fetch('http://127.0.0.1:${Number(liveInfo.port)}/runtime-info', { method: 'OPTIONS', ...(ctrl ? { signal: ctrl.signal } : {}) });
+                      return false;
+                    } catch (e) {
+                      return Boolean(e && e.name !== 'AbortError');
+                    } finally {
+                      if (t) clearTimeout(t);
+                    }
+                  } catch { return false; }
+                })()`,
+                { timeoutMs: 2000 }
+              );
+              needsCdpBridge = probeBlocked === true;
+            } catch { }
+          }
+          if (needsCdpBridge) {
+            await evalExpr('window.__AGContextMeterNeedCdpBridge = true;');
+            try {
+              await postLiveHttpJson(liveInfo.port, liveInfo.token, '/attach-cdp-bridge', targetOrigin, {
+                id: target.id || target.webSocketDebuggerUrl,
+                url: target.url,
+                title: target.title || '',
+                webSocketDebuggerUrl: target.webSocketDebuggerUrl,
+                isRemote: true
+              }, 3500);
+            } catch { }
+          }
           await evalExpr('window.__AGContextMeterLive=' + JSON.stringify({
             port: liveInfo.port,
             token: liveInfo.token,

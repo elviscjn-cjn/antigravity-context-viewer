@@ -228,7 +228,7 @@
     }
     // 仅在有明确协议依据的消息（exa.codeium_common_pb.QuotaInfo，普通 proto3 float + json omitempty）中，
     // 若非不可用/已禁用且存在有效 resetTime、同时无其它冲突字段时，才将省略的 remainingFraction 按 0 耗尽处理；
-    // 对于 QuotaSummaryBucket（oneof remaining）或未指明契约的任意缺字段响应，证据不足一律视为未知。
+    // 对于 QuotaSummaryBucket（oneof remaining）或未指明契约的任意缺字段响应，证据不足均视为未知。
     const canInferProto3ScalarZero = options.schemaKind === 'codeium_quota_info' || options.allowProto3ZeroDefault === true;
     const isExplicitlyDisabled = Boolean(options.unavailable || rawQuota.disabled === true);
     const hasResetStr = typeof (rawQuota.resetTime || rawQuota.reset_time) === 'string'
@@ -716,7 +716,7 @@
 
   /**
    * 双轨主轨填充口径：同一请求的实报输入占用（输入 + 写缓存 + 读缓存，不含输出）÷ 宿主上报的可用窗口。
-   * - 只有「实报」且窗口有效时才有比例；估算 / 缺失一律 known=false，不画成 0%（真 0 与未知分开）。
+   * - 只有「实报」且窗口有效时才有比例；估算或缺失置为 known=false，不画成 0%（真 0 与未知分开）。
    * - fillPct 封顶 100 供图形使用；ratioPct 保留实值（可超过 100）供文字使用。
    * - 配置预算、累计 Token、可见估算是另外的口径，不参与此比例。
    */
@@ -3845,7 +3845,7 @@
    * 全仓库唯一统一速度计算函数（Issue #166）：
    * 1) 流式口径下若 streamingSec < 0.45 或 isSettledStream === false，自动改用端到端速度 output / (ttft + streaming) 并标注「端到端」；
    * 2) 端到端速度也算不出来时返回 displayText: '—'；
-   * 3) 任何算出的速度 > 1500 tok/s 一律判为异常，返回 tps: null, displayText: '—', hoverHint: '耗时过短，速度不可靠'，并记一条带原始四值的日志。
+   * 3) 任何算出的速度 > 1500 tok/s 判为异常，返回 tps: null, displayText: '—', hoverHint: '耗时过短，速度不可靠'，并记一条带原始四值的日志。
    */
   function computeUnifiedDisplaySpeed(sample, options = {}) {
     const lang = options.lang || 'zh-CN';
@@ -3997,7 +3997,7 @@
       return buildValid(computedE2eTps, 'e2e', isExplicitShortOrUnsettled);
     }
 
-    // 2c) 合理上限校验：超过 1500 tok/s 一律判异常，显示「—」并悬停提示「耗时过短，速度不可靠」
+    // 2c) 合理上限校验：超过 1500 tok/s 判为异常，显示「—」并悬停提示「耗时过短，速度不可靠」
     if (computedStreamTps > MAX_REASONABLE_TPS) {
       return buildAnomaly(computedStreamTps, 'streaming', false);
     }

@@ -357,21 +357,22 @@ function isLocalMainFrameSender(event) {
 }
 
 async function readRendererCsrfTokenFromSender(sender, expectedOrigin) {
-  if (!sender || sender.isDestroyed?.() || typeof sender.executeJavaScript !== 'function' || !expectedOrigin) {
+  const safeOrigin = normalizeLoopbackOrigin(expectedOrigin);
+  if (!safeOrigin || !sender || sender.isDestroyed?.() || typeof sender.executeJavaScript !== 'function') {
     return null;
   }
   try {
     const curUrl = typeof sender.getURL === 'function' ? String(sender.getURL() || '') : '';
     if (curUrl) {
-      const curOrigin = new URL(curUrl).origin;
-      if (curOrigin !== expectedOrigin) return null;
+      const curOrigin = normalizeLoopbackOrigin(curUrl);
+      if (curOrigin && curOrigin !== safeOrigin) return null;
     }
   } catch {
     return null;
   }
   const script = `(() => {
     try {
-      if (window.location && window.location.origin !== ${JSON.stringify(expectedOrigin)}) return '';
+      if (window.location && window.location.origin !== ${JSON.stringify(safeOrigin)}) return '';
       const cfg = window.__APP_CONFIG__;
       const direct = typeof cfg?.csrfToken === 'string' ? cfg.csrfToken.trim() : '';
       if (direct) return direct;
@@ -387,7 +388,7 @@ async function readRendererCsrfTokenFromSender(sender, expectedOrigin) {
   try {
     const res = await Promise.race([
       sender.executeJavaScript(script, true),
-      new Promise(resolve => setTimeout(() => resolve(''), 1000))
+      new Promise(resolve => setTimeout(() => resolve(''), 600))
     ]);
     const clean = typeof res === 'string' ? res.trim() : '';
     return clean || null;
@@ -609,31 +610,6 @@ function isRemoteSenderSession(sender) {
     if (sender.session && defaultSes && sender.session !== defaultSes) return true;
   } catch { }
   return false;
-}
-
-async function readRendererCsrfTokenFromSender(sender, expectedOrigin) {
-  const safeOrigin = normalizeLoopbackOrigin(expectedOrigin);
-  if (!safeOrigin || !sender || sender.isDestroyed?.() || typeof sender.executeJavaScript !== 'function') {
-    return null;
-  }
-  try {
-    const senderUrl = typeof sender.getURL === 'function' ? sender.getURL() : '';
-    if (senderUrl) {
-      const senderOrigin = normalizeLoopbackOrigin(senderUrl);
-      if (senderOrigin && senderOrigin !== safeOrigin) return null;
-    }
-    const token = await Promise.race([
-      sender.executeJavaScript(
-        '(() => { try { const direct = typeof window.__APP_CONFIG__?.csrfToken === "string" ? window.__APP_CONFIG__.csrfToken.trim() : ""; if (direct) return direct; return String(window.localStorage?.getItem?.("agy_session_csrf_token") || "").trim(); } catch { return ""; } })()',
-        true
-      ),
-      new Promise(resolve => setTimeout(() => resolve(''), 500))
-    ]);
-    const trimmed = typeof token === 'string' ? token.trim() : '';
-    return trimmed || null;
-  } catch {
-    return null;
-  }
 }
 
 function buildSenderOriginAuthOptions(event, origin) {
@@ -1126,7 +1102,7 @@ function registerMeterIpcHandlers(ipcMain) {
       let recOpts = {};
       try {
         const { getSharedAccountsManager } = require('./meter-accounts');
-        const mgr = getSharedAccountsManager({ origin: url.origin, getLiveOrigins: getActiveHubWindowOrigins });
+        const mgr = getSharedAccountsManager({ origin: url.origin, getLiveOrigins: getActiveHubWindowOrigins, preserveAuthHooks: true });
         const ov = mgr.getOverviewState();
         const switchInFlight = Boolean(mgr.isSwitchInFlight?.() || ov?.switchInProgress);
         const activeEmail = !switchInFlight ? (ov?.activeAccountEmail || null) : null;
@@ -1252,7 +1228,12 @@ function registerMeterIpcHandlers(ipcMain) {
         const mgr = getSharedAccountsManager({
           origin: url.origin,
           getLiveOrigins: getActiveHubWindowOrigins,
-          ...(resolveCsrfToken ? { resolveCsrfToken } : {})
+          isRemoteSender,
+          allowDaemonFallback: isRemoteSender,
+          allowHostOriginFallback: true,
+          ...senderAuthOpts,
+          ...(resolveCsrfToken ? { resolveCsrfToken } : {}),
+          ...(rendererRpcFetcher ? { rendererRpcFetcher } : {})
         });
         const switchInFlight = Boolean(mgr.isSwitchInFlight?.());
         const isDiscardedOrInvalidIdentity = Boolean(
@@ -1801,11 +1782,19 @@ function registerMeterIpcHandlers(ipcMain) {
     if (!url) throw new Error('仅允许本机主聊天窗口');
     try {
       const { getSharedAccountsManager } = require('./meter-accounts');
+      const senderAuthOpts = buildSenderOriginAuthOptions(event, url.origin);
       const resolveCsrfToken = createSenderCsrfResolver(event, url.origin);
+      const rendererRpcFetcher = createSenderQuotaRpcFetcher(event, url.origin);
+      const isRemoteSender = isRemoteSenderSession(event?.sender);
       const mgr = getSharedAccountsManager({
         origin: url.origin,
         getLiveOrigins: getActiveHubWindowOrigins,
-        ...(resolveCsrfToken ? { resolveCsrfToken } : {})
+        isRemoteSender,
+        allowDaemonFallback: isRemoteSender,
+        allowHostOriginFallback: true,
+        ...senderAuthOpts,
+        ...(resolveCsrfToken ? { resolveCsrfToken } : {}),
+        ...(rendererRpcFetcher ? { rendererRpcFetcher } : {})
       });
       await mgr.detectCurrentActiveAccount();
       // 仅同步本地已缓存安全 Data URI，不在被动概览读取时发起任何远程头像/OAuth/UserInfo 网络请求
@@ -1829,11 +1818,18 @@ function registerMeterIpcHandlers(ipcMain) {
       const { getSharedAccountsManager, dispatchAccountsAction } = require('./meter-accounts');
       const senderAuthOpts = buildSenderOriginAuthOptions(event, url.origin);
       const resolveCsrfToken = createSenderCsrfResolver(event, url.origin);
+      const rendererRpcFetcher = createSenderQuotaRpcFetcher(event, url.origin);
       const isRemoteSender = isRemoteSenderSession(event?.sender);
+      const fallbackOrigins = getActiveHubWindowOrigins().filter(o => o !== url.origin);
       const mgr = getSharedAccountsManager({
         origin: url.origin,
         getLiveOrigins: getActiveHubWindowOrigins,
-        ...(resolveCsrfToken ? { resolveCsrfToken } : {})
+        isRemoteSender,
+        allowDaemonFallback: isRemoteSender,
+        allowHostOriginFallback: true,
+        ...senderAuthOpts,
+        ...(resolveCsrfToken ? { resolveCsrfToken } : {}),
+        ...(rendererRpcFetcher ? { rendererRpcFetcher } : {})
       });
       const openWindowCount = Math.max(1, getActiveHubWindowOrigins().length);
       const requiresClientRestart = isHostVersionAtLeast('2.34.0');
@@ -1856,9 +1852,12 @@ function registerMeterIpcHandlers(ipcMain) {
           manual: manual !== false,
           source: manual !== false ? 'manual_account_refresh' : 'auto_poll',
           allowDaemonFallback: isRemoteSender,
+          allowHostOriginFallback: true,
+          fallbackOrigins,
           ...(accountScopeKey ? { expectedAccountScopeKey: accountScopeKey } : {}),
           ...senderAuthOpts,
-          ...(resolveCsrfToken ? { resolveCsrfToken } : {})
+          ...(resolveCsrfToken ? { resolveCsrfToken } : {}),
+          ...(rendererRpcFetcher ? { rendererRpcFetcher } : {})
         }),
         openWindowCount
       });
@@ -3099,6 +3098,7 @@ async function tryInAppHotReloadAfterUpdate(updateRes, options = {}) {
     } catch { }
 
     for (const target of activeTargets) {
+      const targetIsRemote = isRemoteSenderSession(target.wc);
       const liveBridgeObj = {
         port: newLiveInfo.port,
         token: newLiveInfo.token,
@@ -3113,7 +3113,7 @@ async function tryInAppHotReloadAfterUpdate(updateRes, options = {}) {
         expectedVersion: targetVer,
         source: 'in-app-update',
         hotInjectedAt: Date.now(),
-        preferLiveHost: true
+        preferLiveHost: !targetIsRemote
       };
       const injectScript = `
 window.__AGContextMeterLive = ${JSON.stringify(liveBridgeObj)};

@@ -7,7 +7,7 @@
  * lib/native-ui.js (showFileContextMenu)。
  *
  * 职责：
- * 1. 作为第 6、7、9 项共用的唯一 contextmenu 分发器，避免多模块重复注册冲突。
+ * 1. 作为统一 contextmenu 分发器，避免多模块重复注册冲突。
  * 2. 左侧会话行右键：提供「设置状态 › 9 种状态 / 清除状态」、「导出会话」与「更多原生选项」。
  * 3. 对话区本地文件链接右键：提供「在资源管理器中显示 / 在 Finder 中显示」与「复制文件路径」，
  *    对普通文本、普通网页链接、图片与代码块不做任何拦截，保持宿主原生右键。
@@ -61,7 +61,7 @@
     }
   };
 
-  const SIDEBAR_ROW_SELECTOR = '[data-testid="conversation-row-sidebar"]';
+  const SIDEBAR_ROW_SELECTOR = '[data-testid="conversation-row-sidebar"], [data-ag-sb-result-row="true"]';
   const CONVERSATION_SCOPE_SELECTOR = '[data-testid="agent-response"], [data-testid="user-input-step"], [data-testid="conversation-view"], [data-testid="cascade-message"], [data-testid="message-list"], [data-testid="assistant-message"], [data-testid="user-message-content"], [data-testid="mcp-tool-step"], [data-markdown-root], [data-role="assistant"], [data-role="user"]';
   const FILE_LINK_SELECTOR = '[data-uri^="file://"], a[href^="file://"], [data-file-path], [data-local-path]';
 
@@ -186,9 +186,10 @@
     if (!target || typeof target !== 'object') return null;
     const el = target.nodeType === 1 ? target : target.parentElement;
     if (!el || typeof el.closest !== 'function') return null;
-    if (el.closest('[data-ag-ws-owned="true"]')) return null;
     const row = el.closest(SIDEBAR_ROW_SELECTOR);
     if (!row) return null;
+    const isFilterResultRow = row.getAttribute?.('data-ag-sb-result-row') === 'true';
+    if (!isFilterResultRow && el.closest('[data-ag-ws-owned="true"]')) return null;
     let sessionId = String(row.getAttribute?.('data-cascade-id') || '').trim();
     if (!sessionId) {
       const link = row.querySelector?.('a[href*="/c/"]');

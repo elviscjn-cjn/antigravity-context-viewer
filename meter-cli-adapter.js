@@ -150,7 +150,7 @@ function shellQuotePosix(val) {
 
 /**
  * 生成增强版代理脚本，按平台区分 Windows .cmd/.bat 与 POSIX #!/bin/sh，
- * 保留原代理设置与退出码，无缝挂接伴随监视。
+ * 保留原代理设置与退出码，直接挂接伴随监视。
  */
 function buildAdaptedProxyScript(originalContent, companionScriptPath, binaryPath, options = {}) {
   const platform = options.platform || process.platform;

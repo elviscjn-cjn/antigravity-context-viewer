@@ -2666,7 +2666,7 @@ function createHostSettingsController(deps = {}) {
   }
 
   // =========================================================================
-  // 宿主原生「搜索设置」无缝融合引擎（Antigravity 2.38.0 settings-search-input/results）
+  // 宿主原生「搜索设置」融合引擎（Antigravity 2.38.0 settings-search-input/results）
   // =========================================================================
   function getCurrentSearchIndex() {
     if (typeof buildPluginSettingsSearchIndex !== 'function') return [];

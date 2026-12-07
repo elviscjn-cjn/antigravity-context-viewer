@@ -21,7 +21,8 @@
   const DYNAMIC_BG_IDLE_EPSILON = 0.001;
   const DYNAMIC_BG_MAX_DPR = 1.5;
   const DYNAMIC_BG_AMBIENT_INTERVAL_MS = 40;
-  const DYNAMIC_BG_BOUNDS_DEBOUNCE_MS = 180;
+  const DYNAMIC_BG_BOUNDS_DEBOUNCE_MS = 48;
+  const DYNAMIC_BG_BOUNDS_CHASE_MAX_MS = 380;
 
   const VALID_SCOPES = Object.freeze(['canvas', 'full']);
   const VALID_SPREADS = Object.freeze(['top', 'wide']);
@@ -443,7 +444,7 @@
   }
 
   /* =========================================================================
-   * WebGL Vertex & Fragment Shader (1:1 光学参数、IGN 抖动与 3 层 Simplex FBM)
+   * WebGL Vertex & Fragment Shader (内置光学参数、IGN 抖动与 3 层 Simplex FBM)
    * ========================================================================= */
   const VERT_SRC = `
     attribute vec2 a_pos;
@@ -1125,6 +1126,14 @@
   display: block;
   opacity: 0;
   transition: opacity 220ms ease;
+}
+html.ag-dynbg-active,
+html.ag-dynbg-active body {
+  background-color: var(--background, #141415);
+}
+html.ag-dynbg-active.ag-dynbg-light,
+html.ag-dynbg-active.ag-dynbg-light body {
+  background-color: var(--background, #fcfcfd);
 }
 html.ag-dynbg-active #${DYNAMIC_BG_CANVAS_ID} {
   opacity: 1;
@@ -1838,6 +1847,10 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     let observedStageEl = null;
     let resizeObserver = null;
     let boundsThrottleTimer = null;
+    let boundsChaseRafId = null;
+    let boundsChaseDeadlineMs = 0;
+    let boundsChaseStableFrames = 0;
+    let lastBufferResizeMs = -1e9;
     let lastCanvasBox = { left: -1, top: -1, width: -1, height: -1, dpr: -1 };
 
     // 原始 DOM 状态留痕，确保关闭/卸载/进入回答时无损还原
@@ -2547,7 +2560,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           const hasStaticActiveBgClass = (el) => {
             const tokens = String(el?.className || '').split(/\s+/).filter(Boolean);
             for (const tk of tokens) {
-              if (tk.includes(':')) continue; // 严禁把 hover:bg-* / focus:bg-* 误判为常驻选中态
+              if (tk.includes(':')) continue; // 避免把 hover:bg-* / focus:bg-* 误判为常驻选中态
               if (
                 tk === 'bg-sidebar-accent'
                 || tk === 'bg-accent'
@@ -2939,11 +2952,24 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       }
     }
 
+    function stopBoundsChase() {
+      if (boundsChaseRafId !== null) {
+        try {
+          if (typeof win?.cancelAnimationFrame === 'function') win.cancelAnimationFrame(boundsChaseRafId);
+          else clearTimeout(boundsChaseRafId);
+        } catch { }
+        boundsChaseRafId = null;
+      }
+      boundsChaseDeadlineMs = 0;
+      boundsChaseStableFrames = 0;
+    }
+
     function disconnectResizeObserver() {
       if (boundsThrottleTimer) {
         clearTimeout(boundsThrottleTimer);
         boundsThrottleTimer = null;
       }
+      stopBoundsChase();
       if (resizeObserver) {
         try { resizeObserver.disconnect?.(); } catch { }
         resizeObserver = null;
@@ -2957,7 +2983,22 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         disconnectResizeObserver();
         return;
       }
-      const layoutEls = [stageEl, stageEl?.parentElement, doc?.querySelector?.('[data-testid="aux-pane-split"]'), doc?.querySelector?.('[role="navigation"]')].filter(Boolean);
+      const rawLayoutEls = [
+        stageEl,
+        stageEl?.parentElement,
+        stageEl?.parentElement?.parentElement,
+        doc?.querySelector?.('[data-testid="sidebar-split"]'),
+        doc?.querySelector?.('[data-testid="sidebar-split"]')?.firstElementChild,
+        doc?.querySelector?.('[data-testid="aux-pane-split"]'),
+        doc?.querySelector?.('[role="navigation"]'),
+        doc?.querySelector?.('aside#host-sidebar, [data-testid="sidebar"], [data-sidebar], .bg-sidebar')
+      ];
+      const layoutEls = [];
+      for (const el of rawLayoutEls) {
+        if (el && el !== doc?.body && el !== doc?.documentElement && !layoutEls.includes(el)) {
+          layoutEls.push(el);
+        }
+      }
       const sameEls = observedStageEl === stageEl && resizeObserver
         && layoutEls.length === observedLayoutEls.length
         && layoutEls.every((el, idx) => el === observedLayoutEls[idx]);
@@ -2969,7 +3010,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       if (!RO || !observedStageEl) return;
       try {
         resizeObserver = new RO(() => {
-          scheduleBoundsSync();
+          handleLiveLayoutBoundsChange(true);
         });
         for (const el of layoutEls) {
           try { resizeObserver.observe(el); } catch { }
@@ -2979,25 +3020,84 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       }
     }
 
-    function scheduleBoundsSync() {
-      if (!isCanvasRenderActive()) return;
+    function startBoundsTransitionChase(durationMs = DYNAMIC_BG_BOUNDS_CHASE_MAX_MS) {
+      if (disposed || !isCanvasRenderActive() || isDocumentHiddenNow()) return;
+      const now = nowMsFn();
+      boundsChaseDeadlineMs = Math.max(boundsChaseDeadlineMs, now + durationMs);
+      boundsChaseStableFrames = 0;
+      if (boundsChaseRafId !== null) return;
+      const scheduleChase = (cb) => (
+        typeof win?.requestAnimationFrame === 'function'
+          ? win.requestAnimationFrame(cb)
+          : setTimeout(() => cb(nowMsFn()), 16)
+      );
+      const step = () => {
+        boundsChaseRafId = null;
+        if (disposed || !isCanvasRenderActive() || isDocumentHiddenNow()) {
+          stopBoundsChase();
+          return;
+        }
+        const changed = syncCanvasBoundsNow(false, { allowDeferredBufferResize: true });
+        if (changed) {
+          boundsChaseStableFrames = 0;
+        } else {
+          boundsChaseStableFrames += 1;
+        }
+        if (boundsChaseStableFrames >= 4 || nowMsFn() >= boundsChaseDeadlineMs) {
+          // 过渡结束前做一次最终清晰物理分辨率对齐
+          syncCanvasBoundsNow(false, { allowDeferredBufferResize: false });
+          stopBoundsChase();
+          return;
+        }
+        boundsChaseRafId = scheduleChase(step);
+      };
+      boundsChaseRafId = scheduleChase(step);
+    }
+
+    function handleLiveLayoutBoundsChange(chaseTransition = false) {
+      if (isDocumentHiddenNow() || !isCanvasRenderActive()) return;
+      if (activeState === 'done' && rafId === null && getMaxWeight() <= DYNAMIC_BG_IDLE_EPSILON) {
+        return;
+      }
+      // 同步即时更新画布 CSS 边界与首帧物理分辨率，避免侧栏收起或展开时出现黑边断层
+      syncCanvasBoundsNow(false, { allowDeferredBufferResize: true });
+      if (chaseTransition) {
+        startBoundsTransitionChase(DYNAMIC_BG_BOUNDS_CHASE_MAX_MS);
+      }
       if (boundsThrottleTimer) {
         clearTimeout(boundsThrottleTimer);
       }
       boundsThrottleTimer = setTimeout(() => {
         boundsThrottleTimer = null;
-        if (!isCanvasRenderActive()) return;
+        if (isDocumentHiddenNow() || !isCanvasRenderActive()) return;
         if (activeState === 'done' && rafId === null && getMaxWeight() <= DYNAMIC_BG_IDLE_EPSILON) {
           return;
         }
-        syncCanvasBoundsNow(false);
-        if (activeState === 'entrance' && entranceSettled && rafId === null) {
+        syncCanvasBoundsNow(false, { allowDeferredBufferResize: false });
+        if (activeState === 'entrance' && entranceSettled && rafId === null && canvasNeedsPaint) {
           renderSingleFrame(nowMsFn());
         }
       }, DYNAMIC_BG_BOUNDS_DEBOUNCE_MS);
     }
 
-    function syncCanvasBoundsNow(force = false) {
+    function scheduleBoundsSync() {
+      handleLiveLayoutBoundsChange(false);
+    }
+
+    function notifyLayoutBoundsChanged() {
+      if (disposed || !started || !cfg.dynamicBgEnabled || isDocumentHiddenNow()) return false;
+      if (!isCanvasRenderActive()) return false;
+      const curStage = resolveChatStageElement(doc, getMainStageEl);
+      const hasDetachedObservedEl = observedLayoutEls.some((el) => el && el.isConnected === false);
+      if (curStage && (curStage !== observedStageEl || hasDetachedObservedEl)) {
+        applyDomSurfaceMarks(curStage);
+        ensureStageResizeObserver(curStage);
+      }
+      handleLiveLayoutBoundsChange(true);
+      return true;
+    }
+
+    function syncCanvasBoundsNow(force = false, opts = {}) {
       if (!canvasEl || !isCanvasRenderActive()) return false;
       const dpr = Math.min(Number(win?.devicePixelRatio) || 1, DYNAMIC_BG_MAX_DPR);
       const vw = Number(win?.innerWidth) || 1280;
@@ -3008,29 +3108,39 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       let width = vw;
       let height = vh;
 
-      // 普通模式始终裁切在主会话边界；全窗口沉浸仅在允许的思考/持续期间铺满全窗，开场点阵仍贴合主画布边界
+      // 普通模式贴合主会话边界；全窗口沉浸仅在允许的思考/持续期间铺满全窗，开场点阵仍贴合主画布边界
       const useFullViewport = isFullImmersiveThinkingNow();
       if (!useFullViewport) {
-        const stageEl = observedStageEl || resolveChatStageElement(doc, getMainStageEl);
+        const liveStage = resolveChatStageElement(doc, getMainStageEl);
+        const stageEl = (liveStage && liveStage.isConnected !== false) ? liveStage : observedStageEl;
         const r = safeRect(stageEl);
         if (r && r.width >= 160 && r.height >= 120) {
-          left = Math.max(0, Math.round(r.left));
-          top = Math.max(0, Math.round(r.top));
-          width = Math.max(1, Math.round(r.width));
-          height = Math.max(1, Math.round(r.height));
+          // 使用外扩取整并在距视口边缘 <=2px 时自动吸附贴边，避免高 DPI 亚像素细缝
+          const rawLeft = Math.max(0, Math.floor(r.left));
+          const rawTop = Math.max(0, Math.floor(r.top));
+          const rawRight = Math.min(vw, Math.ceil(r.left + r.width));
+          const rawBottom = Math.min(vh, Math.ceil(r.top + r.height));
+          left = rawLeft <= 2 ? 0 : rawLeft;
+          top = rawTop <= 2 ? 0 : rawTop;
+          const snappedRight = (vw - rawRight) <= 2 ? vw : rawRight;
+          const snappedBottom = (vh - rawBottom) <= 2 ? vh : rawBottom;
+          width = Math.max(1, snappedRight - left);
+          height = Math.max(1, snappedBottom - top);
         }
       }
 
       const targetW = Math.max(1, Math.floor(width * dpr));
       const targetH = Math.max(1, Math.floor(height * dpr));
-      const boxChanged = Math.abs(left - lastCanvasBox.left) >= 2
-        || Math.abs(top - lastCanvasBox.top) >= 2
-        || Math.abs(width - lastCanvasBox.width) >= 2
-        || Math.abs(height - lastCanvasBox.height) >= 2
+      const boxChanged = Math.abs(left - lastCanvasBox.left) >= 1
+        || Math.abs(top - lastCanvasBox.top) >= 1
+        || Math.abs(width - lastCanvasBox.width) >= 1
+        || Math.abs(height - lastCanvasBox.height) >= 1
         || Math.abs(dpr - lastCanvasBox.dpr) >= 0.05;
       const bufferNeedsResize = canvasEl.width !== targetW || canvasEl.height !== targetH;
 
       if (!force && !boxChanged && !bufferNeedsResize) return false;
+      const prevWidth = lastCanvasBox.width;
+      const prevHeight = lastCanvasBox.height;
       lastCanvasBox = { left, top, width, height, dpr };
 
       if (canvasEl.style) {
@@ -3044,17 +3154,29 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         if (canvasEl.style.height !== nextHeight) canvasEl.style.height = nextHeight;
       }
 
-      // 严格只在物理像素尺寸确实变化时修改 canvas.width / height，阻止同值覆盖清空缓冲区导致停帧闪黑
+      // 仅在物理像素尺寸变化时修改 canvas.width / height，避免同值覆写清空缓冲区；
+      // 连续动画帧内若刚重建过缓冲则先保留 CSS 贴边缩放，尾沿或跳变时再重建并同步补帧
       if (bufferNeedsResize) {
-        canvasEl.width = targetW;
-        canvasEl.height = targetH;
-        canvasNeedsPaint = true;
-        surfaceEngine?.syncViewport?.();
-        // 尺寸变化清空缓冲后立即同步重绘一帧，确保停帧/慢帧下零黑帧
-        renderSingleFrame(nowMsFn());
+        const now = nowMsFn();
+        const isLargeJump = prevWidth <= 0
+          || prevHeight <= 0
+          || Math.abs(width - prevWidth) >= 80
+          || Math.abs(height - prevHeight) >= 80;
+        const canResizeNow = force
+          || !opts.allowDeferredBufferResize
+          || isLargeJump
+          || (now - lastBufferResizeMs) >= DYNAMIC_BG_BOUNDS_DEBOUNCE_MS;
+        if (canResizeNow) {
+          lastBufferResizeMs = now;
+          canvasEl.width = targetW;
+          canvasEl.height = targetH;
+          canvasNeedsPaint = true;
+          surfaceEngine?.syncViewport?.();
+          renderSingleFrame(now);
+        }
         return true;
       }
-      return false;
+      return boxChanged;
     }
 
     function syncRootClasses() {
@@ -3328,7 +3450,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       // 切走再切回仍在思考或回答有效期的会话：约 200ms 快速淡入接上常态画面，不重播开场点阵
       resumeFastFade = Boolean((nextState === 'thinking' || nextState === 'answering') && opts.isResume);
 
-      // 仅切到另一个空闲会话时立即清屏释放，避免把旧会话极光带到新会话；正常退场/思考结束/限定到期一律平滑淡出
+      // 仅切到另一个空闲会话时立即清屏释放，避免把旧会话极光带到新会话；正常退场、思考结束或限定到期均平滑淡出
       if (nextState === 'done' && opts.instantClear) {
         weights.entrance = 0;
         weights.typing = 0;
@@ -3589,6 +3711,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       if (disposed) return;
       if (isDocumentHiddenNow()) {
         stopRaf('document_hidden');
+        stopBoundsChase();
+        if (boundsThrottleTimer) {
+          clearTimeout(boundsThrottleTimer);
+          boundsThrottleTimer = null;
+        }
         stopLivePollTimer();
       } else if (isVisuallyActive()) {
         if (getLiveHostSignal) {
@@ -3610,7 +3737,47 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
     function handleWindowResize() {
       if (!isVisuallyActive()) return;
-      scheduleBoundsSync();
+      handleLiveLayoutBoundsChange(true);
+    }
+
+    function handleLayoutTransitionEvent(ev) {
+      if (!isCanvasRenderActive()) return;
+      const prop = String(ev?.propertyName || '').toLowerCase();
+      if (prop && prop !== 'width' && prop !== 'max-width' && prop !== 'min-width' && prop !== 'flex-basis' && prop !== 'transform' && prop !== 'margin-left' && prop !== 'left' && prop !== 'padding-left') {
+        return;
+      }
+      const tgt = ev?.target;
+      if (!tgt || tgt.nodeType !== 1) return;
+      if (tgt.closest?.('#ag-context-meter, [data-ag-dynamic-bg="true"]')) return;
+      const isLayoutRelated = Boolean(
+        tgt === observedStageEl
+        || (observedStageEl && (tgt.contains?.(observedStageEl) || observedStageEl.contains?.(tgt)))
+        || tgt.matches?.('[data-testid="sidebar-split"], [data-testid="sidebar"], [data-sidebar], [role="navigation"], aside, .bg-sidebar, [data-testid="aux-pane-split"]')
+        || tgt.parentElement?.getAttribute?.('data-testid') === 'sidebar-split'
+      );
+      if (!isLayoutRelated) return;
+      handleLiveLayoutBoundsChange(ev?.type === 'transitionstart' || ev?.type === 'transitionrun');
+    }
+
+    function handleSidebarToggleHotkeyOrClick(ev) {
+      if (isDocumentHiddenNow() || !isCanvasRenderActive()) return;
+      if (ev?.type === 'keydown') {
+        const tgt = ev?.target;
+        const tag = String(tgt?.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tgt?.isContentEditable) return;
+        const key = String(ev.key || '').toLowerCase();
+        if (key === 'b' && (ev.ctrlKey || ev.metaKey) && !ev.altKey) {
+          startBoundsTransitionChase(DYNAMIC_BG_BOUNDS_CHASE_MAX_MS);
+        }
+        return;
+      }
+      const btn = ev?.target?.closest?.('button, [role="button"]');
+      if (!btn || btn.closest?.('#ag-context-meter')) return;
+      const hint = `${btn.getAttribute?.('aria-label') || ''} ${btn.getAttribute?.('title') || ''} ${btn.getAttribute?.('data-testid') || ''}`.toLowerCase();
+      if (/customize-sidebar/.test(hint)) return;
+      if (/sidebar|侧边栏|側邊欄|toggle-left|nav-toggle|aux-sidebar/.test(hint)) {
+        startBoundsTransitionChase(DYNAMIC_BG_BOUNDS_CHASE_MAX_MS);
+      }
     }
 
     function handleSystemColorSchemeChange() {
@@ -3639,6 +3806,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       doc?.addEventListener?.('visibilitychange', handleVisibilityChange);
       doc?.addEventListener?.('input', handleComposerInputEvent, true);
       doc?.addEventListener?.('compositionend', handleComposerInputEvent, true);
+      doc?.addEventListener?.('transitionrun', handleLayoutTransitionEvent, true);
+      doc?.addEventListener?.('transitionstart', handleLayoutTransitionEvent, true);
+      doc?.addEventListener?.('transitionend', handleLayoutTransitionEvent, true);
+      doc?.addEventListener?.('click', handleSidebarToggleHotkeyOrClick, true);
+      doc?.addEventListener?.('keydown', handleSidebarToggleHotkeyOrClick, true);
       win?.addEventListener?.('resize', handleWindowResize);
       win?.addEventListener?.('focus', handleWindowFocus);
       win?.addEventListener?.('pagehide', handleVisibilityChange);
@@ -3658,6 +3830,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       doc?.removeEventListener?.('visibilitychange', handleVisibilityChange);
       doc?.removeEventListener?.('input', handleComposerInputEvent, true);
       doc?.removeEventListener?.('compositionend', handleComposerInputEvent, true);
+      doc?.removeEventListener?.('transitionrun', handleLayoutTransitionEvent, true);
+      doc?.removeEventListener?.('transitionstart', handleLayoutTransitionEvent, true);
+      doc?.removeEventListener?.('transitionend', handleLayoutTransitionEvent, true);
+      doc?.removeEventListener?.('click', handleSidebarToggleHotkeyOrClick, true);
+      doc?.removeEventListener?.('keydown', handleSidebarToggleHotkeyOrClick, true);
       win?.removeEventListener?.('resize', handleWindowResize);
       win?.removeEventListener?.('focus', handleWindowFocus);
       win?.removeEventListener?.('pagehide', handleVisibilityChange);
@@ -3947,6 +4124,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         started,
         disposed,
         rafActive: rafId !== null,
+        boundsChaseActive: boundsChaseRafId !== null,
         livePollActive: livePollTimer !== null,
         frameCount,
         lastFps,
@@ -4005,6 +4183,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       updateHostSignal,
       notifyNewSession,
       notifyThemeChange,
+      notifyLayoutBoundsChanged,
       setChatViewHidden,
       syncTargets,
       getMetrics,

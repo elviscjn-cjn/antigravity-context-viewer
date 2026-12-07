@@ -341,7 +341,7 @@
 
       if (drag.moved) {
         const { width: vw, height: vh } = getViewport();
-        // 保持指针抓取偏移，连续跟手零跳变
+        // 保持指针抓取偏移，连续跟手不跳变
         const nextPos = clampOrbCoord(
           { x: cx - drag.grabOffsetX, y: cy - drag.grabOffsetY },
           vw,
