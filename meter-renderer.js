@@ -556,11 +556,170 @@
     lastStatusPillSyncSig = '';
     try { syncSessionStatusPill({ force: true }); } catch { }
   }
-  function detectHostSessionPausedDom() {
+  const ROUTE_SWITCH_DOM_SETTLE_MS = 400;
+  let lastRouteSwitchAtMs = 0;
+  let lastRouteSwitchTargetId = '';
+
+  function sanitizeSnapshotSpeedEval(evalObj) {
+    if (!evalObj || typeof evalObj !== 'object') return null;
+    const phase = String(evalObj.phase || '').trim().toLowerCase();
+    if (phase === 'waiting' || phase === 'streaming' || phase === 'canceled' || phase === 'failed') {
+      return { ...evalObj, phase: 'idle', isSnapshotStalePhase: true };
+    }
+    return { ...evalObj };
+  }
+
+  function readExplicitDomSessionId(node) {
+    if (!node || typeof node.getAttribute !== 'function') return '';
     try {
-      const scope = (typeof document !== 'undefined' && (document.querySelector?.('[data-testid="conversation-view"]') || document.body)) || null;
-      if (!scope || typeof scope.querySelectorAll !== 'function') return false;
-      // 探测宿主审批/暂停卡片（如等待权限确认、Continue/Resume 暂停态）
+      const direct = String(
+        node.getAttribute('data-cascade-id')
+        || node.getAttribute('data-session-id')
+        || node.getAttribute('data-conversation-id')
+        || ''
+      ).trim();
+      if (direct && direct !== 'default') return direct;
+      if (typeof node.querySelector === 'function') {
+        const inner = node.querySelector('[data-testid="conversation-view"][data-cascade-id], [data-cascade-id], [data-session-id]');
+        if (inner && typeof inner.getAttribute === 'function') {
+          const innerId = String(
+            inner.getAttribute('data-cascade-id')
+            || inner.getAttribute('data-session-id')
+            || inner.getAttribute('data-conversation-id')
+            || ''
+          ).trim();
+          if (innerId && innerId !== 'default') return innerId;
+        }
+      }
+    } catch { }
+    return '';
+  }
+
+  function findVisibleFocusedConversationView() {
+    if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return null;
+    try {
+      const raw = Array.from(document.querySelectorAll('[data-testid="conversation-view"]') || []);
+      const visible = raw.filter((v) => {
+        if (!v || !v.isConnected) return false;
+        if (typeof isNodeInsideAuxOrSystemControls === 'function' && isNodeInsideAuxOrSystemControls(v)) return false;
+        if (v.closest?.('.agy-home')) return false;
+        if (typeof isElementHiddenInTree === 'function' && isElementHiddenInTree(v)) return false;
+        return true;
+      });
+      if (!visible.length) return null;
+      return visible.find((v) => v.getAttribute?.('data-focused') === 'true' || v.getAttribute?.('aria-current') === 'true') || visible[0];
+    } catch {
+      return null;
+    }
+  }
+
+  function isNonConversationLocationPath() {
+    try {
+      const locCombined = `${String(location?.pathname || '')} ${String(location?.hash || '')}`.toLowerCase();
+      if (/(?:^|\/|#)(?:home|landing|welcome|settings|extensions|marketplace|customizations|installed|plugins?)(?:\/|$|\?|#)/i.test(locCombined)) {
+        return true;
+      }
+    } catch { }
+    return false;
+  }
+
+  function resolveActiveConversationDomScope(expectedSid = '') {
+    const sid = String(expectedSid || '').trim();
+    const stateRouteNow = String(state.route || '').trim();
+    const liveLayout = typeof parseConversationLayout === 'function' ? parseConversationLayout() : null;
+    const liveUrlRoute = String((liveLayout && typeof resolveEffectiveRoute === 'function' ? resolveEffectiveRoute(liveLayout, false) : '') || '').trim();
+    const focusedConvView = findVisibleFocusedConversationView();
+    const homeVisible = Boolean(typeof isHostHomePageVisible === 'function' && isHostHomePageVisible());
+    const nonConvPath = isNonConversationLocationPath();
+    const onHomePage = Boolean(nonConvPath || (homeVisible && (!focusedConvView || !liveUrlRoute)));
+
+    let focusedPane = null;
+    try {
+      const panes = typeof discoverVisibleSessionPanes === 'function' ? discoverVisibleSessionPanes() : [];
+      focusedPane = panes.find((p) => p?.isFocused) || panes[0] || null;
+    } catch { }
+
+    const paneElRaw = focusedPane?.paneEl || null;
+    const isConcretePaneEl = Boolean(
+      paneElRaw
+      && paneElRaw !== document
+      && paneElRaw !== document.body
+      && paneElRaw !== document.documentElement
+    );
+    const stageEl = isConcretePaneEl ? paneElRaw : (focusedConvView || null);
+
+    // 仅从真实 DOM 属性读取当前界面归属，避免未同步的 URL 或 state.route 掩盖 DOM 延迟
+    const paneDomId = isConcretePaneEl ? readExplicitDomSessionId(paneElRaw) : '';
+    const convDomId = focusedConvView ? readExplicitDomSessionId(focusedConvView) : '';
+    const explicitDomId = paneDomId || convDomId || '';
+
+    let activeNavDomId = '';
+    try {
+      const activeNavItem = document?.querySelector?.('.left-nav-item.active[data-session-id]');
+      activeNavDomId = String(activeNavItem?.getAttribute?.('data-session-id') || '').trim();
+    } catch { }
+
+    const inSettleWindow = Boolean(
+      lastRouteSwitchAtMs > 0
+      && (Date.now() - lastRouteSwitchAtMs) < ROUTE_SWITCH_DOM_SETTLE_MS
+    );
+
+    if (!sid || sid === 'default') {
+      return {
+        stageEl,
+        focusedPane,
+        focusedConvView,
+        explicitDomId,
+        activeNavDomId,
+        liveUrlRoute,
+        onHomePage,
+        inSettleWindow,
+        domMismatch: false,
+        aligned: false
+      };
+    }
+
+    const routeMatchesState = Boolean(stateRouteNow && sameRouteId(sid, stateRouteNow));
+    const urlConflict = Boolean(liveUrlRoute && !sameRouteId(liveUrlRoute, sid));
+    const explicitDomConflict = Boolean(explicitDomId && !sameRouteId(explicitDomId, sid));
+    const navDomConflict = Boolean(activeNavDomId && !sameRouteId(activeNavDomId, sid));
+    const blockedBySettle = Boolean(inSettleWindow && !(explicitDomId && sameRouteId(explicitDomId, sid)));
+    const domMismatch = Boolean(urlConflict || explicitDomConflict || navDomConflict || !routeMatchesState);
+    const hasConversationContainer = Boolean(stageEl || focusedPane);
+
+    const aligned = Boolean(
+      routeMatchesState
+      && !onHomePage
+      && hasConversationContainer
+      && !urlConflict
+      && !explicitDomConflict
+      && !navDomConflict
+      && !blockedBySettle
+    );
+
+    return {
+      stageEl,
+      focusedPane,
+      focusedConvView,
+      explicitDomId,
+      activeNavDomId,
+      liveUrlRoute,
+      onHomePage,
+      inSettleWindow: blockedBySettle,
+      domMismatch,
+      aligned
+    };
+  }
+
+  function detectHostSessionPausedDom(targetSid = '') {
+    try {
+      const sid = String(targetSid || '').trim();
+      const domScope = resolveActiveConversationDomScope(sid);
+      const scope = domScope?.stageEl || null;
+      if (!scope || scope === document || scope === document.body || scope === document.documentElement) return false;
+      if (sid && !domScope.aligned) return false;
+      if (typeof scope.querySelectorAll !== 'function') return false;
+      // 探测当前聚焦会话窗格内的审批/暂停按钮（如等待权限确认、Continue/Resume 暂停态）
       const buttons = scope.querySelectorAll('button, [role="button"]');
       for (const b of buttons) {
         if (!b || b.closest?.('#ag-context-meter, #ag-session-status-pill-host, [role="navigation"], header')) continue;
@@ -572,12 +731,28 @@
     } catch { }
     return false;
   }
+  function canSyncStatusPillForSession(sid) {
+    if (!sid || !sessionStatusPillCtrl) return false;
+    const stateRouteNow = String(state.route || '').trim();
+    if (!stateRouteNow || !sameRouteId(sid, stateRouteNow)) return false;
+    const activePillSid = typeof resolveActiveConversationIdForStatusPill === 'function'
+      ? String(resolveActiveConversationIdForStatusPill() || '').trim()
+      : '';
+    if (activePillSid && !sameRouteId(activePillSid, sid)) return false;
+    const boundSid = String(sessionStatusPillCtrl?.getState?.()?.sessionId || '').trim();
+    if (boundSid && !sameRouteId(boundSid, sid)) return false;
+    return true;
+  }
   function syncAutoSessionStatusForCurrentRoute(explicitSid = '', explicitSignal = null) {
     if (!autoSessionStatusEnabled) return null;
     const sid = String(explicitSid || state.route || '').trim();
     if (!sid || sid === 'default') return null;
     const sig = explicitSignal || (typeof buildLiveDynamicBgHostSignal === 'function' ? buildLiveDynamicBgHostSignal(sid) : null);
     if (!sig) return null;
+    // 路由切换或 DOM 归属尚未对齐的过渡帧跳过自动状态写入，避免跨会话串改
+    if (sig.routeTransition) {
+      return readExplicitSessionStatusForId(sid);
+    }
 
     let rt = sessionAutoStatusRuntime.get(sid);
     if (!rt) {
@@ -585,12 +760,15 @@
       sessionAutoStatusRuntime.set(sid, rt);
     }
 
-    const domRunningFallback = (!explicitSignal && sid === String(state.route || '').trim()) && Boolean(
-      (typeof detectHostStageDomThinking === 'function' && detectHostStageDomThinking())
-      || (typeof detectHostStageStopGeneratingDom === 'function' && detectHostStageStopGeneratingDom())
+    const domScope = !explicitSignal ? resolveActiveConversationDomScope(sid) : null;
+    const canUseDomFallback = Boolean(!explicitSignal && domScope?.aligned);
+    const domRunningFallback = canUseDomFallback && Boolean(
+      (typeof detectHostStageDomThinking === 'function' && detectHostStageDomThinking(sid))
+      || (typeof detectHostStageStopGeneratingDom === 'function' && detectHostStageStopGeneratingDom(sid))
     );
+    const domPausedFallback = canUseDomFallback && detectHostSessionPausedDom(sid);
     const isRunningNow = Boolean(sig.isGenerating || sig.isThinking || sig.phase === 'waiting' || sig.phase === 'streaming' || domRunningFallback);
-    const isPausedNow = !isRunningNow && Boolean(sig.aborted || sig.paused || detectHostSessionPausedDom());
+    const isPausedNow = !isRunningNow && Boolean(sig.aborted || sig.paused || domPausedFallback);
 
     if (isRunningNow) {
       // 新一轮生成开始：解除上一轮的手动锁定/清除状态，自动置为进行中
@@ -603,8 +781,10 @@
         if (cur !== 'in_progress') {
           writeSessionStatusForId(sid, 'in_progress');
           rt.lastAutoStatus = 'in_progress';
-          lastStatusPillSyncSig = '';
-          try { sessionStatusPillCtrl?.sync?.({ sessionId: sid, status: 'in_progress', autoEnabled: autoSessionStatusEnabled, animate: true }); } catch { }
+          if (canSyncStatusPillForSession(sid)) {
+            lastStatusPillSyncSig = '';
+            try { sessionStatusPillCtrl?.sync?.({ sessionId: sid, status: 'in_progress', autoEnabled: autoSessionStatusEnabled, animate: true }); } catch { }
+          }
         }
       }
       return 'in_progress';
@@ -618,8 +798,10 @@
         if (cur !== 'paused') {
           writeSessionStatusForId(sid, 'paused');
           rt.lastAutoStatus = 'paused';
-          lastStatusPillSyncSig = '';
-          try { sessionStatusPillCtrl?.sync?.({ sessionId: sid, status: 'paused', autoEnabled: autoSessionStatusEnabled, animate: true }); } catch { }
+          if (canSyncStatusPillForSession(sid)) {
+            lastStatusPillSyncSig = '';
+            try { sessionStatusPillCtrl?.sync?.({ sessionId: sid, status: 'paused', autoEnabled: autoSessionStatusEnabled, animate: true }); } catch { }
+          }
         }
       }
       return 'paused';
@@ -634,8 +816,10 @@
         if (cur !== targetNext) {
           writeSessionStatusForId(sid, targetNext);
           rt.lastAutoStatus = targetNext;
-          lastStatusPillSyncSig = '';
-          try { sessionStatusPillCtrl?.sync?.({ sessionId: sid, status: targetNext, autoEnabled: autoSessionStatusEnabled, animate: true }); } catch { }
+          if (canSyncStatusPillForSession(sid)) {
+            lastStatusPillSyncSig = '';
+            try { sessionStatusPillCtrl?.sync?.({ sessionId: sid, status: targetNext, autoEnabled: autoSessionStatusEnabled, animate: true }); } catch { }
+          }
         }
         return targetNext;
       }
@@ -33812,7 +33996,9 @@ function getHostTransportRouteOverride() {
     if (!routeId || (!state.latest && !state.scan && !state.sessionCalls?.length)) return;
     const patch = { sessionCalls: Array.isArray(state.sessionCalls) ? state.sessionCalls.slice() : [] };
     for (const k of SNAPSHOT_STATE_KEYS) {
-      if (state[k] !== undefined) patch[k] = state[k];
+      if (state[k] !== undefined) {
+        patch[k] = k === 'lastSpeedEval' ? sanitizeSnapshotSpeedEval(state[k]) : state[k];
+      }
     }
     sessionSnapshotCache.delete(routeId);
     sessionSnapshotCache.set(routeId, {
@@ -50430,7 +50616,8 @@ try {
 
     const isQueuedPending = Boolean(!ov && state.livePendingRequest && state.livePendingRequest.cascadeId === state.route && state.livePendingRequest.stage === 'queued');
     const isWaitOverride = ov?.phase === 'waiting';
-    const isWaitLive = Boolean(!ov && !isQueuedPending && (spEval?.phase === 'waiting' || (state.livePendingRequest && state.livePendingRequest.cascadeId === state.route)));
+    const liveSpEval = spEval && !spEval.isSnapshotStalePhase ? spEval : null;
+    const isWaitLive = Boolean(!ov && !isQueuedPending && (liveSpEval?.phase === 'waiting' || (state.livePendingRequest && state.livePendingRequest.cascadeId === state.route)));
     if (isQueuedPending && !isWaitOverride) {
       mode = 'idle';
       subKind = 'queued';
@@ -50442,7 +50629,7 @@ try {
       subKind = 'waiting';
       let elapsedSec = 0;
       if (isWaitOverride && ov.elapsedSec != null) elapsedSec = Number(ov.elapsedSec) || 0;
-      else if (spEval?.phase === 'waiting' && spEval.elapsedSec != null) elapsedSec = Number(spEval.elapsedSec) || 0;
+      else if (liveSpEval?.phase === 'waiting' && liveSpEval.elapsedSec != null) elapsedSec = Number(liveSpEval.elapsedSec) || 0;
       else if (state.livePendingRequest?.dispatchedAtMs || state.livePendingRequest?.startedAtMs) {
         const refTs = Number(state.livePendingRequest.dispatchedAtMs || state.livePendingRequest.startedAtMs);
         elapsedSec = Math.max(0, (Date.now() - refTs) / 1000);
@@ -50452,7 +50639,7 @@ try {
       pct = 100;
     } else {
       const isStreamOverride = ov?.phase === 'streaming';
-      const isStreamLive = Boolean(!ov && (spEval?.phase === 'streaming' || state.liveSpeed?.isActivelyStreaming));
+      const isStreamLive = Boolean(!ov && (liveSpEval?.phase === 'streaming' || state.liveSpeed?.isActivelyStreaming));
       if (isStreamOverride || isStreamLive) {
         mode = 'streaming';
         subKind = 'streaming';
@@ -50516,7 +50703,9 @@ try {
             streamingTps: dynTps
           };
         dynamicBgCtrl.updateHostSignal(liveSig);
-        try { syncAutoSessionStatusForCurrentRoute(liveSig.route || state.route, liveSig); } catch { }
+        if (!liveSig?.routeTransition) {
+          try { syncAutoSessionStatusForCurrentRoute(liveSig.route || state.route, liveSig); } catch { }
+        }
       }
     } catch { }
 
@@ -132623,17 +132812,30 @@ if (typeof module !== 'undefined' && module.exports) {
         return SIDEBAR_STATUS_MOD?.getExplicitStatusFromMap ? SIDEBAR_STATUS_MOD.getExplicitStatusFromMap(map, sid) : null;
       },
       onSetSessionStatus: (sid, nextStatus) => {
-        writeSessionStatusForId(sid, nextStatus);
-        if (String(sid || '') === String(resolveActiveConversationIdForStatusPill?.() || '')) {
+        const targetId = String(sid || '').trim();
+        writeSessionStatusForId(targetId, nextStatus);
+        if (targetId) {
+          const rt = sessionAutoStatusRuntime.get(targetId) || { wasRunning: false, manualLock: false, lastAutoStatus: null };
+          rt.manualLock = true;
+          sessionAutoStatusRuntime.set(targetId, rt);
+        }
+        if (targetId && sameRouteId(targetId, resolveActiveConversationIdForStatusPill?.() || '')) {
           lastStatusPillSyncSig = '';
-          syncSessionStatusPill({ force: true });
+          syncSessionStatusPill({ force: true, skipAutoStatus: true });
         }
       },
       onClearSessionStatus: (sid) => {
-        clearSessionStatusForId(sid);
-        if (String(sid || '') === String(resolveActiveConversationIdForStatusPill?.() || '')) {
+        const targetId = String(sid || '').trim();
+        clearSessionStatusForId(targetId);
+        if (targetId) {
+          const rt = sessionAutoStatusRuntime.get(targetId) || { wasRunning: false, manualLock: false, lastAutoStatus: null };
+          rt.manualLock = true;
+          rt.lastAutoStatus = null;
+          sessionAutoStatusRuntime.set(targetId, rt);
+        }
+        if (targetId && sameRouteId(targetId, resolveActiveConversationIdForStatusPill?.() || '')) {
           lastStatusPillSyncSig = '';
-          syncSessionStatusPill({ force: true });
+          syncSessionStatusPill({ force: true, skipAutoStatus: true });
         }
       },
       onExportSession: (info) => {
@@ -132923,19 +133125,27 @@ if (typeof module !== 'undefined' && module.exports) {
   const dynamicBgPendingByRoute = new Map();
   const DYNAMIC_BG_PENDING_TTL_MS = 15 * 60 * 1000;
 
-  function resolveActiveChatStageForDynamicBg() {
+  function resolveActiveChatStageForDynamicBg(targetSid = '') {
     if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return null;
     try {
-      const panes = typeof discoverVisibleSessionPanes === 'function' ? discoverVisibleSessionPanes() : [];
-      const focused = panes.find((p) => p?.isFocused) || panes[0];
-      return focused?.paneEl || document;
-    } catch {
+      const sid = String(targetSid || '').trim();
+      if (sid) {
+        const domScope = resolveActiveConversationDomScope(sid);
+        if (!domScope.aligned) return null;
+        return domScope.stageEl || domScope.focusedPane?.paneEl || null;
+      }
+      const domScope = resolveActiveConversationDomScope('');
+      if (domScope.onHomePage) return null;
+      if (domScope.stageEl) return domScope.stageEl;
+      if (domScope.focusedPane?.paneEl) return domScope.focusedPane.paneEl;
       return document;
+    } catch {
+      return targetSid ? null : document;
     }
   }
 
-  function detectHostStageDomThinking() {
-    const stageEl = resolveActiveChatStageForDynamicBg();
+  function detectHostStageDomThinking(targetSid = '') {
+    const stageEl = resolveActiveChatStageForDynamicBg(targetSid);
     if (!stageEl || typeof stageEl.querySelector !== 'function') return false;
     try {
       const activeTrigger = stageEl.querySelector(
@@ -132962,8 +133172,8 @@ if (typeof module !== 'undefined' && module.exports) {
     return false;
   }
 
-  function detectHostStageStopGeneratingDom() {
-    const stageEl = resolveActiveChatStageForDynamicBg();
+  function detectHostStageStopGeneratingDom(targetSid = '') {
+    const stageEl = resolveActiveChatStageForDynamicBg(targetSid);
     if (!stageEl || typeof stageEl.querySelector !== 'function') return false;
     try {
       const stopBtn = stageEl.querySelector(
@@ -132990,8 +133200,8 @@ if (typeof module !== 'undefined' && module.exports) {
     return false;
   }
 
-  function detectHostStageDomAnswerStarted() {
-    const stageEl = resolveActiveChatStageForDynamicBg();
+  function detectHostStageDomAnswerStarted(targetSid = '') {
+    const stageEl = resolveActiveChatStageForDynamicBg(targetSid);
     if (!stageEl || typeof stageEl.querySelectorAll !== 'function') return false;
     try {
       const responses = Array.from(stageEl.querySelectorAll('[data-testid="agent-response"]') || []);
@@ -133037,13 +133247,24 @@ if (typeof module !== 'undefined' && module.exports) {
 
   function buildLiveDynamicBgHostSignal(routeOverride, hint = {}) {
     const cid = String(routeOverride !== undefined ? routeOverride : (state.route || '')).trim();
-    const isCurrentRoute = !routeOverride || cid === String(state.route || '').trim();
+    const currentStateRoute = String(state.route || '').trim();
+    const isCurrentRoute = Boolean(cid && currentStateRoute && sameRouteId(cid, currentStateRoute));
     const now = Date.now();
     const pendingEntry = cid ? dynamicBgPendingByRoute.get(cid) : null;
     if (pendingEntry && now - Number(pendingEntry.startedAtMs || 0) > DYNAMIC_BG_PENDING_TTL_MS) {
       dynamicBgPendingByRoute.delete(cid);
     }
     const activePending = cid ? dynamicBgPendingByRoute.get(cid) : null;
+
+    const domScope = isCurrentRoute
+      ? resolveActiveConversationDomScope(cid)
+      : { stageEl: null, aligned: false, inSettleWindow: false, domMismatch: false, onHomePage: false };
+    const canReadDomForCid = Boolean(isCurrentRoute && domScope.aligned);
+    const routeTransition = Boolean(
+      isCurrentRoute
+      && !domScope.aligned
+      && (domScope.inSettleWindow || domScope.domMismatch || domScope.onHomePage)
+    );
 
     let phase = 'idle';
     let isGenerating = false;
@@ -133054,10 +133275,11 @@ if (typeof module !== 'undefined' && module.exports) {
 
     if (isCurrentRoute) {
       const ov = (state.orbOverrideForTest && typeof state.orbOverrideForTest === 'object') ? state.orbOverrideForTest : null;
-      const spEval = state.lastSpeedEval;
-      const domThinkingNow = Boolean(cid && detectHostStageDomThinking());
-      const stopBtnActive = Boolean(cid && detectHostStageStopGeneratingDom());
-      const domAnswerStartedNow = Boolean(cid && !domThinkingNow && stopBtnActive && detectHostStageDomAnswerStarted());
+      const rawSpEval = state.lastSpeedEval;
+      const spEval = rawSpEval && !rawSpEval.isSnapshotStalePhase ? rawSpEval : null;
+      const domThinkingNow = Boolean(canReadDomForCid && detectHostStageDomThinking(cid));
+      const stopBtnActive = Boolean(canReadDomForCid && detectHostStageStopGeneratingDom(cid));
+      const domAnswerStartedNow = Boolean(canReadDomForCid && !domThinkingNow && stopBtnActive && detectHostStageDomAnswerStarted(cid));
       const isQueuedPending = Boolean(!ov && state.livePendingRequest && state.livePendingRequest.cascadeId === cid && state.livePendingRequest.stage === 'queued');
       const liveWaiting = Boolean(
         hint.orbMode === 'waiting'
@@ -133073,9 +133295,9 @@ if (typeof module !== 'undefined' && module.exports) {
         || (!ov && (spEval?.phase === 'streaming' || state.liveSpeed?.isActivelyStreaming || state.turnState?.streaming))
       );
 
-      // 优先以宿主真实 DOM 思考/回答状态为准：
-      // 1) DOM 仍在思考 -> 严格保持 thinking，不被首包 thinking token 的 streamingTps 误切
-      // 2) DOM 思考已定格为 Thought for Xs 且仍在生成 -> 立即进入 streaming（回答开始），不被尚未回包的 liveWaiting 拖延退场
+      // 优先以已对齐当前会话的宿主 DOM 思考/回答状态为准：
+      // 1) DOM 仍在思考 -> 保持 thinking，不被首包 thinking token 的 streamingTps 误切
+      // 2) DOM 思考已定格为 Thought for Xs 且仍在生成 -> 立即进入 streaming（回答开始）
       if (domThinkingNow) {
         phase = 'waiting';
         isGenerating = true;
@@ -133119,7 +133341,7 @@ if (typeof module !== 'undefined' && module.exports) {
         isGenerating = true;
         isThinking = false;
       } else {
-        if (activePending && activePending.stage === 'thinking_or_streaming') {
+        if (canReadDomForCid && activePending && activePending.stage === 'thinking_or_streaming') {
           dynamicBgPendingByRoute.delete(cid);
         }
         if (spEval?.phase === 'canceled') aborted = true;
@@ -133138,7 +133360,9 @@ if (typeof module !== 'undefined' && module.exports) {
       isThinking,
       streamingTps,
       aborted,
-      failed
+      failed,
+      domAligned: canReadDomForCid,
+      routeTransition
     };
   }
 
@@ -196660,20 +196884,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   function resolveActiveConversationIdForStatusPill() {
     try {
       const anchor = findSessionFourViewsAnchor();
-      const rk = String(anchor?.routeKey || '').trim();
-      if (rk && rk !== 'default') return rk;
+      const convDomId = anchor?.convView ? readExplicitDomSessionId(anchor.convView) : '';
+      if (convDomId && convDomId !== 'default') return convDomId;
     } catch { }
     try {
       const activeNavItem = document.querySelector?.('.left-nav-item.active[data-session-id]');
       const navId = String(activeNavItem?.getAttribute?.('data-session-id') || '').trim();
       if (navId) return navId;
     } catch { }
+    try {
+      const liveLayout = typeof parseConversationLayout === 'function' ? parseConversationLayout() : null;
+      const liveRoute = String((liveLayout && typeof resolveEffectiveRoute === 'function' ? resolveEffectiveRoute(liveLayout, false) : '') || '').trim();
+      if (liveRoute && liveRoute !== 'default') return liveRoute;
+    } catch { }
+    if (isHostHomePageVisible() && !findVisibleFocusedConversationView()) return '';
+    try {
+      const anchor = findSessionFourViewsAnchor();
+      const rk = String(anchor?.routeKey || '').trim();
+      if (rk && rk !== 'default') return rk;
+    } catch { }
     const stRoute = String(state.route || '').trim();
     if (stRoute && stRoute !== 'default') return stRoute;
-    try {
-      const r = String(route?.() || '').trim();
-      if (r && r !== 'default') return r;
-    } catch { }
     return '';
   }
 
@@ -196717,15 +196948,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     // 打开设置弹窗期间保持顶栏状态胶囊常驻，退出设置不闪隐重挂
     if (isHostMarketplaceActive() || sessionViewsFullPageActive()) return false;
     if (panelDockMode === 'page' && isAnyPanelOpen()) return false;
-    try {
-      const locCombined = `${String(location?.pathname || '')} ${String(location?.hash || '')}`.toLowerCase();
-      if (/(?:^|\/|#)(?:home|landing|welcome|settings|extensions|marketplace|customizations|installed|plugins?)(?:\/|$|\?|#)/i.test(locCombined)) {
-        return false;
-      }
-    } catch { }
+    if (isNonConversationLocationPath()) return false;
+    const anchor = findSessionFourViewsAnchor();
+    const liveLayoutNow = typeof parseConversationLayout === 'function' ? parseConversationLayout() : null;
+    const liveUrlRouteNow = String((liveLayoutNow && typeof resolveEffectiveRoute === 'function' ? resolveEffectiveRoute(liveLayoutNow, false) : '') || '').trim();
+    if (isHostHomePageVisible() && (!anchor?.convView || !liveUrlRouteNow)) return false;
     const sid = resolveActiveConversationIdForStatusPill();
     if (!sid) return false;
-    const anchor = findSessionFourViewsAnchor();
     const header = findMainConversationHeaderElement();
     if (!anchor?.convView && !header) return false;
     const hasBreadcrumbs = Boolean(header?.querySelector?.('[data-testid="breadcrumb-segment"]'));
@@ -196823,50 +197052,57 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       unmountSessionStatusPill();
       return false;
     }
-    // 快速路径：状态胶囊与宿主锚点仍在 DOM 中，且路由/状态/主题/语言/页面形态均未变时直接复用，
-    // 跳过重复的 isHostMarketplaceActive() 与多次 findSessionFourViewsAnchor() 全页查询
+    const mktHint = typeof opts?.marketplaceActive === 'boolean'
+      ? opts.marketplaceActive
+      : resolveMarketplaceActiveCached();
+    if (mktHint || !isConversationViewForStatusPill()) {
+      unmountSessionStatusPill();
+      return false;
+    }
+    const activeSid = resolveActiveConversationIdForStatusPill();
+    if (!activeSid || activeSid === 'default') {
+      unmountSessionStatusPill();
+      return false;
+    }
+    const stateRouteNow = String(state.route || '').trim();
+    const isRouteAligned = Boolean(stateRouteNow && stateRouteNow !== 'default' && sameRouteId(activeSid, stateRouteNow));
+    const pillBoundSid = String(sessionStatusPillCtrl?.getState?.()?.sessionId || '').trim();
+    const allowAutoSyncHere = Boolean(!opts?.skipAutoStatus && isRouteAligned);
+
+    // 快速路径：仅在仍处于会话视图，且当前路由、state.route 与胶囊已绑定会话三者一致时复用现有节点
     const pillHostFast = sessionStatusPillCtrl?.host;
     if (
       !opts?.force
       && pillHostFast?.isConnected
       && lastStatusPillAnchorTarget?.isConnected
       && lastStatusPillAnchorMode
-      && sessionStatusPillEnabled
-      && !state.disposed
-      && !sessionViewsFullPageActive()
-      && !(panelDockMode === 'page' && isAnyPanelOpen())
+      && isRouteAligned
+      && sameRouteId(pillBoundSid, activeSid)
     ) {
-      const mktNow = typeof opts?.marketplaceActive === 'boolean'
-        ? opts.marketplaceActive
-        : resolveMarketplaceActiveCached();
-      if (!mktNow) {
-        const fastSid = String(state.route || '').trim();
-        if (fastSid && fastSid !== 'default') {
-          try { syncAutoSessionStatusForCurrentRoute(fastSid); } catch { }
-          const fastTheme = typeof resolveTheme === 'function' ? resolveTheme() : 'dark';
-          const fastLangPref = normalizeSessionStatusPillLang(sessionStatusPillLang);
-          const fastStatus = readExplicitSessionStatusForId(fastSid) || 'none';
-          const fastSig = `${fastSid}|${fastStatus}|${autoSessionStatusEnabled ? '1' : '0'}|${fastTheme}|${fastLangPref}|${currentPanelLanguage}|${lastStatusPillAnchorMode}`;
-          const fastAttached = lastStatusPillAnchorMode === 'after-node'
-            ? lastStatusPillAnchorTarget.nextElementSibling === pillHostFast
-            : pillHostFast.parentElement === lastStatusPillAnchorTarget;
-          if (fastAttached && fastSig === lastStatusPillSyncSig) {
-            return true;
-          }
-        }
+      if (allowAutoSyncHere) {
+        try { syncAutoSessionStatusForCurrentRoute(activeSid); } catch { }
+      }
+      const fastTheme = typeof resolveTheme === 'function' ? resolveTheme() : 'dark';
+      const fastLangPref = normalizeSessionStatusPillLang(sessionStatusPillLang);
+      const fastStatus = readExplicitSessionStatusForId(activeSid) || 'none';
+      const fastSig = `${activeSid}|${fastStatus}|${autoSessionStatusEnabled ? '1' : '0'}|${fastTheme}|${fastLangPref}|${currentPanelLanguage}|${lastStatusPillAnchorMode}`;
+      const fastAttached = lastStatusPillAnchorMode === 'after-node'
+        ? lastStatusPillAnchorTarget.nextElementSibling === pillHostFast
+        : pillHostFast.parentElement === lastStatusPillAnchorTarget;
+      if (fastAttached && fastSig === lastStatusPillSyncSig) {
+        return true;
       }
     }
-    if (!isConversationViewForStatusPill()) {
-      unmountSessionStatusPill();
-      return false;
-    }
-    const sid = resolveActiveConversationIdForStatusPill();
+
+    const sid = activeSid;
     const mountAnchor = findSessionStatusPillAnchor();
     if (!sid || !mountAnchor || !mountAnchor.target) {
       unmountSessionStatusPill();
       return false;
     }
-    try { syncAutoSessionStatusForCurrentRoute(sid); } catch { }
+    if (allowAutoSyncHere) {
+      try { syncAutoSessionStatusForCurrentRoute(sid); } catch { }
+    }
     const themeNow = typeof resolveTheme === 'function' ? resolveTheme() : 'dark';
     const langPrefNow = normalizeSessionStatusPillLang(sessionStatusPillLang);
     const savedStatus = readExplicitSessionStatusForId(sid) || 'none';
@@ -196882,7 +197118,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         pluginLang: currentPanelLanguage,
         autoEnabled: autoSessionStatusEnabled,
         onStatusChange: (nextStatus, changedSid, source) => {
-          const targetId = changedSid || sid;
+          const targetId = String(changedSid || sessionStatusPillCtrl?.getState?.()?.sessionId || resolveActiveConversationIdForStatusPill() || '').trim();
+          if (!targetId) return;
           writeSessionStatusForId(targetId, nextStatus);
           if (source && source !== 'auto') {
             const rt = sessionAutoStatusRuntime.get(targetId) || { wasRunning: false, manualLock: false, lastAutoStatus: null };
@@ -196892,7 +197129,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           lastStatusPillSyncSig = '';
         },
         onClearStatus: (changedSid) => {
-          const targetId = changedSid || sid;
+          const targetId = String(changedSid || sessionStatusPillCtrl?.getState?.()?.sessionId || resolveActiveConversationIdForStatusPill() || '').trim();
+          if (!targetId) return;
           clearSessionStatusForId(targetId);
           const rt = sessionAutoStatusRuntime.get(targetId) || { wasRunning: false, manualLock: false, lastAutoStatus: null };
           rt.manualLock = true;
@@ -202523,10 +202761,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
             state.livePendingRequest.firstTokenAtMs = Date.now();
             if (typeof dynamicBgPendingByRoute !== 'undefined') {
               const dbgCurr = dynamicBgPendingByRoute.get(id);
+              const domAlignedForPoll = Boolean(id === state.route && resolveActiveConversationDomScope(id).aligned);
               const stillActive = !newestPollCall.error && (
                 newestPollCall.status !== 'final'
-                || (typeof detectHostStageDomThinking === 'function' && detectHostStageDomThinking())
-                || (typeof detectHostStageStopGeneratingDom === 'function' && detectHostStageStopGeneratingDom())
+                || (domAlignedForPoll && typeof detectHostStageDomThinking === 'function' && detectHostStageDomThinking(id))
+                || (domAlignedForPoll && typeof detectHostStageStopGeneratingDom === 'function' && detectHostStageStopGeneratingDom(id))
               );
               if (!stillActive) {
                 dynamicBgPendingByRoute.delete(id);
@@ -202541,9 +202780,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           const isNewDbgCall = newestPollCall.callId !== dbgEntry.baselineCallId;
           const isDbgFinished = newestPollCall.status === 'final' || Boolean(newestPollCall.error);
           if ((isNewDbgCall && isDbgFinished) || (state.count > (dbgEntry.baselineCount || 0) && isDbgFinished)) {
-            const isForegroundAndStillGenerating = (id === state.route) && !newestPollCall.error && (
-              (typeof detectHostStageDomThinking === 'function' && detectHostStageDomThinking())
-              || (typeof detectHostStageStopGeneratingDom === 'function' && detectHostStageStopGeneratingDom())
+            const domAlignedForDbg = Boolean(id === state.route && resolveActiveConversationDomScope(id).aligned);
+            const isForegroundAndStillGenerating = domAlignedForDbg && !newestPollCall.error && (
+              (typeof detectHostStageDomThinking === 'function' && detectHostStageDomThinking(id))
+              || (typeof detectHostStageStopGeneratingDom === 'function' && detectHostStageStopGeneratingDom(id))
             );
             if (!isForegroundAndStillGenerating) {
               dynamicBgPendingByRoute.delete(id);
@@ -209130,8 +209370,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     }
     if (id !== prevRoute) {
       if (prevRoute) saveSessionSnapshotToCache(prevRoute);
+      lastRouteSwitchAtMs = Date.now();
+      lastRouteSwitchTargetId = String(id || '').trim();
       const sameScreenSwitch = isSameScreenSessionSwitch(prevLayout, nextLayout, prevRoute, id);
       const cachedSnap = (sameScreenSwitch && id) ? readSessionSnapshotFromCache(id) : null;
+      const sanitizedSnapPatch = cachedSnap
+        ? {
+          ...cachedSnap.patch,
+          sessionCalls: cachedSnap.patch.sessionCalls.slice(),
+          lastSpeedEval: sanitizeSnapshotSpeedEval(cachedSnap.patch.lastSpeedEval),
+          restoredFromCache: true
+        }
+        : null;
       for (const controller of state.controllers) controller.abort(); state.controllers.clear(); state.generation++;
 if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggestion(true);
       try { typingPredictorCtrl?.notifyRouteChanged?.(); } catch { }
@@ -209170,7 +209420,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         pendingCompactForceScan: false, lastCompactForceScanAt: 0, hostContextWindowUsage: null,
         lastDomCompactingActive: false, lastDomCompactedBannerCount: -1,
         restoredFromCache: false
-      }, cachedSnap ? { ...cachedSnap.patch, sessionCalls: cachedSnap.patch.sessionCalls.slice(), restoredFromCache: true } : null);
+      }, sanitizedSnapPatch);
       lastRenderedTimelineDataSig = '';
       lastTurnFooterTimelineMaxTbByDataSig = { sig: '', maxTb: 0 };
       cachedNativeAuxSidebarAt = 0;
@@ -209206,12 +209456,14 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       }
       syncAuxContextBar();
       try { syncWindowControlsOverlay(); } catch { }
-      try { syncSessionStatusPill(); } catch { }
+      try { syncSessionStatusPill({ skipAutoStatus: true }); } catch { }
       try {
         if (dynamicBgCtrl && typeof dynamicBgCtrl.updateHostSignal === 'function') {
           const liveSigNow = buildLiveDynamicBgHostSignal(String(id || ''));
           dynamicBgCtrl.updateHostSignal(liveSigNow);
-          try { syncAutoSessionStatusForCurrentRoute(String(id || ''), liveSigNow); } catch { }
+          if (liveSigNow && !liveSigNow.routeTransition) {
+            try { syncAutoSessionStatusForCurrentRoute(String(id || ''), liveSigNow); } catch { }
+          }
         }
       } catch { }
       if (keepAuxOpen && id && activeContextTab === 'session' && !state.timelineLoading) {
@@ -209229,7 +209481,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     }
     if (!document.hidden && !(typeof isThemeTransitionActive !== 'undefined' && isThemeTransitionActive)) {
       if (id) checkHostDomCompactionSignals();
-      try { syncSessionStatusPill(); } catch { }
+      try { syncSessionStatusPill({ skipAutoStatus: id !== prevRoute }); } catch { }
       try { turnBranchCtrl?.syncToolbars?.(); } catch { }
       if (nextLayout && Array.isArray(nextLayout.panes) && nextLayout.panes.length > 1) {
         syncBackgroundSplitPaneSessions(nextLayout);
@@ -209504,7 +209756,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: 'a9863d6e75611ee9',
+    buildId: '734dcde394a2e654',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
