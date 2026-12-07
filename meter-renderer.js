@@ -1,6 +1,6 @@
 (function () {
-  const METER_VERSION = '1.0.7';
-  const METER_DISPLAY_VERSION = '1.0.7';
+  const METER_VERSION = '1.0.8';
+  const METER_DISPLAY_VERSION = '1.0.8';
 
   'use strict';
   const __hasCustomHostTransport = typeof globalThis !== 'undefined'
@@ -22176,7 +22176,7 @@
         aria-label="Antigravity Context Meter" data-i18n-aria="panel.ctx.fullName">💬 当前会话上下文</span>
     </div>
     <div class="panel-header-actions ctx-header-actions">
-      <span id="v" class="panel-version-text">1.0.7</span>
+      <span id="v" class="panel-version-text">1.0.8</span>
       <button id="btn-github-repo" class="panel-icon-btn" type="button" aria-label="打开 GitHub 仓库"
         data-i18n-aria="header.github.aria" title="打开 GitHub 仓库" data-i18n-title="header.github.aria">
         <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor">
@@ -24540,7 +24540,7 @@
         data-i18n="tokens.title">本机已记录用量</span>
     </div>
     <div class="panel-header-actions">
-      <span id="v-tokens" class="panel-version-text">1.0.7</span>
+      <span id="v-tokens" class="panel-version-text">1.0.8</span>
       <button id="close-tokens" class="panel-icon-btn" type="button" aria-label="收起详情"
         data-i18n-aria="header.close.aria">×</button>
     </div>
@@ -25808,7 +25808,7 @@
     <div style="display:flex;align-items:center;gap:6px">
       <span id="up-pop-title" style="font-weight:600;font-size:12px;color:var(--ag-text-primary)"
         data-i18n="update.title">🚀 检查更新</span>
-      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">1.0.7</span>
+      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">1.0.8</span>
     </div>
     <button id="btn-close-update-pop" class="panel-icon-btn" type="button"
       style="padding:1px 5px;font-size:13px">×</button>
@@ -209757,7 +209757,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: 'b7d8c6db1fb15fca',
+    buildId: '09be06786cfddfdb',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
