@@ -1873,6 +1873,7 @@ async function collect(origin, id, options = {}) {
                   session.title = prevMeta.title;
                   session.firstUserMessage = prevMeta.firstUserMessage;
                   wsPath = prevMeta.wsPath;
+                  if (!options.sessionFetch || options.projectMemoryLocal === true) captureProjectPreferences(session.memoryScope, session.isRemote, deltaSteps);
                   const deltaCaps = extractObservedModelInfoFromSteps(deltaSteps);
                   stepCapabilities = { ...(prevMeta.stepCapabilities || {}), ...(deltaCaps || {}) };
                   const newAttachments = addedMedia.length
@@ -1959,7 +1960,7 @@ async function collect(origin, id, options = {}) {
         const trajectoryMeta = trajectory.metadata || trajectory.trajectoryMetadata;
         const workspaceUris = Array.isArray(trajectoryMeta?.workspaceUris) ? trajectoryMeta.workspaceUris : [];
         const workspaceEntries = Array.isArray(trajectoryMeta?.workspaces) ? trajectoryMeta.workspaces : [];
-        session.isRemote = full.isRemote === true || trajectory.isRemote === true || trajectoryMeta?.isRemote === true
+        session.isRemote = full.cloud === true || trajectory.cloud === true || full.isRemote === true || trajectory.isRemote === true || trajectoryMeta?.isRemote === true
           || [...workspaceUris, ...workspaceEntries.flatMap(ws => [ws?.workspaceFolderAbsoluteUri, ws?.gitRootAbsoluteUri])]
             .some(uri => typeof uri === 'string' && /^(?:ssh:\/\/|vscode-remote:\/\/ssh-remote\+)/i.test(uri));
         session.locationKind = session.isRemote ? 'remote' : 'local';
@@ -1973,7 +1974,17 @@ async function collect(origin, id, options = {}) {
           const idxMap = loadConversationSummariesIndex([path.join(os.homedir(), '.gemini', 'antigravity')]);
           const sumRow = idxMap.get(String(id || '').toLowerCase());
           if (sumRow?.title) summaryDbTitle = sumRow.title;
+          // SQLite carries the host project identity even for a folderless trajectory.
+          const uriText = sumRow?.workspaceUris?.trim();
+          let uris = [];
+          if (uriText) {
+            try { uris = JSON.parse(uriText); } catch { uris = [uriText]; }
+            if (!Array.isArray(uris)) uris = [uriText];
+          }
+          session.memoryScope = projectMemoryScope(trajectory,{projectId:sumRow?.projectId,workspaceUris:uris,cloud:full.cloud});
         } catch { }
+        if (session.memoryScope === undefined) session.memoryScope = projectMemoryScope(trajectory,{cloud:full.cloud});
+        if (!options.sessionFetch || options.projectMemoryLocal === true) captureProjectPreferences(session.memoryScope, session.isRemote, steps);
         const explicitHostTitle = String(
           full.title
           || trajectory.title
@@ -16630,7 +16641,119 @@ async function applyUpdateAsync(options = {}) {
   }
 }
 
+// A named workspace must resolve to one local folder. Never borrow the last active chat's path.
+function projectMemoryScope(trajectory, summary = {}) {
+  const sources = [trajectory, trajectory?.metadata, trajectory?.trajectoryMetadata, summary, summary.trajectoryMetadata].filter(Boolean);
+  if (sources.some(s => s.isRemote === true || s.cloud === true)) return null;
+  const folders = new Set(), ids = new Set();
+  for (const source of sources) {
+    if (source.projectId) ids.add(source.projectId);
+    const uris = [...(Array.isArray(source.workspaceUris) ? source.workspaceUris : []),
+      ...(source.workspaces || []).map(ws => ws.workspaceFolderAbsoluteUri || ws.gitRootAbsoluteUri)];
+    for (const uri of uris.filter(Boolean)) {
+      const dir = extractWorkspacePathFromUri(uri);
+      try {
+        if (!dir || !fs.statSync(dir).isDirectory()) return null;
+        folders.add(fs.realpathSync(dir));
+      } catch { return null; }
+    }
+  }
+  if (ids.size > 1 || folders.size > 1) return null;
+  if (folders.size) return {kind:'project', path:[...folders][0]};
+  if (ids.has('outside-of-project')) return {kind:'standalone'};
+  return null;
+}
+
+function standaloneMemoryPath() {
+  const root = process.env.AG_DIR || path.join(os.homedir(), '.gemini', 'antigravity');
+  return path.join(root, 'scratch', '.agy-outside-of-project');
+}
+
+function useMemoryScope(scope, request) {
+  if (!scope) return {ok:false, code:'no-project'};
+  const standalone = scope.kind === 'standalone';
+  const folder = standalone ? standaloneMemoryPath() : scope.path;
+  if (standalone) {
+    try {
+      // Keep the rule out of scratch/.agents/rules, which is an ancestor of other projects.
+      for (const dir of [path.dirname(folder),folder]) {
+        const stat = fs.lstatSync(dir, {throwIfNoEntry:false});
+        if (stat && (stat.isSymbolicLink() || !stat.isDirectory())) return {ok:false,code:'conflict'};
+        if (!stat) {
+          if (request.action === 'toggle' && request.enabled === true) fs.mkdirSync(dir,{recursive:true});
+          else return {ok:true, scopeKind:'standalone', enabled:false, notes:[]};
+        }
+      }
+    } catch { return {ok:false,code:'io'}; }
+  }
+  const res = require('./meter-storage').manageProjectMemory(folder, request);
+  return {...res, scopeKind:scope.kind};
+}
+
+async function resolveDraftMemory(origin, draft, options) {
+  if (!normalizeLoopbackOrigin(origin) || !draft || draft.remote !== false) return null;
+  if (draft.kind === 'standalone') return {kind:'standalone'};
+  if (draft.kind !== 'project' || typeof draft.name !== 'string' || !draft.name || draft.name.length > 250) return null;
+  const token = await resolveCollectCsrfToken(origin,null,options);
+  const call = (method, body) => request(origin,method,body,token,null,options);
+  const {projectIds = []} = await call('ListProjects',{});
+  const matches = [];
+  for (const id of projectIds) {
+    const {project} = await call('ReadProject',{id});
+    if (project?.name === draft.name) matches.push(project);
+  }
+  if (matches.length !== 1) return null;
+  const [project] = matches;
+  if (/CLOUD|REMOTE|SSH/i.test(String(project.backendType)) || [2,3].includes(project.backendType)) return null;
+  const resources = project.projectResources?.resources || [];
+  if (resources.length !== 1) return null;
+  const uri = resources[0].folderUri || resources[0].gitFolder?.folderUri;
+  return uri ? projectMemoryScope({workspaceUris:[uri]}) : null;
+}
+
+function captureProjectPreferences(scope, remote, steps) {
+  if (!scope || remote !== false) return;
+  const turns = steps.filter(s => s?.userInput).map(s => ({
+    at: parseStepTimeMs(s, ['createdAt', 'viewableAt']),
+    text: s.userInput.userResponse || (s.userInput.items || []).map(it => it?.text || '').join(' ')
+  }));
+  if (turns.length) useMemoryScope(scope, { action: 'capture', turns, quiet:true });
+}
+
+async function projectMemoryRequest(origin, payload, options) {
+  const memoryAction = ['read','toggle','edit','delete','consolidate'].includes(payload?.action);
+  if (memoryAction && !payload.conversation && payload.draft) {
+    try { return useMemoryScope(await resolveDraftMemory(origin,payload.draft,options),payload); }
+    catch { return {ok:false,code:'no-project'}; }
+  }
+  if (payload?.action === 'standalone-prompt') {
+    // All ordinary sends take the cheap path while standalone memory is disabled.
+    if (!fs.existsSync(path.join(standaloneMemoryPath(),'.agents','rules','agy-project-memory.md'))) return {ok:true};
+    if (!normalizeLoopbackOrigin(origin) || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(payload.conversation || '')) return {ok:true};
+    try {
+      const token = await resolveCollectCsrfToken(origin,null,options);
+      const head = await request(origin,'GetCascadeTrajectory',{cascadeId:payload.conversation,trajectoryVerbosity:0},token,null,options);
+      const trajectory=head?.trajectory;
+      if (!trajectory || (trajectory.cascadeId && trajectory.cascadeId !== payload.conversation) || head.isRemote || head.cloud) return {ok:true};
+      if (projectMemoryScope(trajectory)?.kind !== 'standalone') return {ok:true};
+      const memory = useMemoryScope({kind:'standalone'},{action:'read'});
+      if (!memory.enabled) return {ok:true, notes:[]};
+      const directory = path.join(standaloneMemoryPath(), '.agents', 'project-memory');
+      const marker = path.join(standaloneMemoryPath(), '.agents', 'rules', 'agy-project-memory.md');
+      const guide = require('./meter-storage').AGENT_MEMORY_GUIDE + '\nActive rule: ' + marker + '\nProject memory directory: ' + directory;
+      return {ok:true, guide, notes:memory.notes.filter(n => n.source !== 'agent').map(n => n.text)};
+    } catch { return {ok:true}; }
+  }
+  if (!memoryAction ||
+      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(payload.conversation || '')) return { ok: false, code: 'no-project' };
+  const consolidate=payload.action==='consolidate';
+  const scan = await collect(origin, payload.conversation, consolidate ? {...options, force:true, fullRescan:true} : options);
+  if (scan?.session?.isRemote !== false || scan.conversation !== payload.conversation) return {ok:false,code:'no-project'};
+  return useMemoryScope(scan.session.memoryScope, consolidate ? {action:'read'} : payload);
+}
+
 module.exports = {
+  projectMemoryRequest,
   getInstalledMeterVersion,
   getTokenHistoryResponse,
   shouldSkipTokenHistoryRefresh,
