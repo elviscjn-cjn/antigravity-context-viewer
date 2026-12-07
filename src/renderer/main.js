@@ -42839,6 +42839,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   if (typeof createSidebarAccountController === 'function') {
     sidebarAccountCtrlConfig = {
       t,
+      onSelectLanguage: (code) => applyPanelLanguage(code, { persist: true }),
       getState: () => {
         const ov = accountsUiState.overview || { accounts: [] };
         const accts = Array.isArray(ov.accounts) ? ov.accounts : [];

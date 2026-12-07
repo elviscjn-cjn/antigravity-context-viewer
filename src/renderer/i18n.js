@@ -3576,6 +3576,10 @@ const PANEL_I18N = {
   'accountsPage.importToolsDisabled': { 'zh-CN': '生产环境已停用跨工具凭据导入，请使用宿主原生登录并同步当前账号', 'zh-TW': '正式環境已停用跨工具憑證匯入，請使用宿主原生登入並同步目前帳號', en: 'Cross-tool credential import is disabled; sign in via Antigravity and sync' },
 
   'sidebarAccount.triggerAria': { 'zh-CN': '当前账号菜单', 'zh-TW': '目前帳號選單', en: 'Current account menu' },
+  'sidebarAccount.language': { 'zh-CN': '语言', 'zh-TW': '語言', en: 'Language' },
+  'sidebarAccount.chooseLanguage': { 'zh-CN': '选择您的语言', 'zh-TW': '選擇您的語言', en: 'Choose your language' },
+  'sidebarAccount.searchLanguages': { 'zh-CN': '搜索语言', 'zh-TW': '搜尋語言', en: 'Search languages' },
+  'sidebarAccount.noLanguages': { 'zh-CN': '没有匹配的语言', 'zh-TW': '沒有符合的語言', en: 'No matching languages' },
   'sidebarAccount.quickSwitch': { 'zh-CN': '快捷切号', 'zh-TW': '快速切號', en: 'Quick Switch' },
   'sidebarAccount.refreshActive': { 'zh-CN': '刷新当前账号', 'zh-TW': '重新整理目前帳號', en: 'Refresh Active' },
   'sidebarAccount.refreshing': { 'zh-CN': '正在刷新当前账号配额…', 'zh-TW': '正在重新整理目前帳號配額…', en: 'Refreshing active quota…' },

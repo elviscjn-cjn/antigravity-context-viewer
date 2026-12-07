@@ -637,15 +637,22 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
     await verifyMod.openDetailedContextFullpage(cdp);
     await sleep(450);
 
-    // 切到 English（v1.0.0 面板语言统一走设置与 setPanelLanguage，顶栏不再保留旧分段按钮）
-    const switchedToEn = await cdp.evaluate(`(async () => {
-      const host = document.getElementById('ag-context-meter');
-      if (host?.shadowRoot?.getElementById('btn-top-lang-en')) return false;
-      if (typeof window.__AGContextMeter?.setPanelLanguage !== 'function') return false;
-      await window.__AGContextMeter.setPanelLanguage('en');
-      return window.__AGContextMeter.getPanelLanguage() === 'en';
+    const picker = await cdp.evaluate(`(() => {
+      document.getElementById('host-account-pill').click();
+      const root = document.getElementById('ag-sidebar-account-popover-host').shadowRoot;
+      root.getElementById('ag-sa-act-language').click();
+      const dialog = root.querySelector('dialog:modal');
+      const options = [...dialog.querySelectorAll('.sa-language-list button')];
+      const langs = options.map(button => button.querySelector('span').lang);
+      const current = options.find(button => button.getAttribute('aria-pressed') === 'true')?.querySelector('span').lang;
+      const search = dialog.querySelector('input');
+      search.value = 'English';
+      search.dispatchEvent(new Event('input'));
+      const matches = options.filter(button => !button.hidden);
+      matches[0].click();
+      return { langs, current, matches: matches.length, selected: window.__AGContextMeter.getPanelLanguage() };
     })()`);
-    assert.equal(switchedToEn, true, '应已移除顶栏旧语言按钮并能通过统一入口切到 English');
+    assert.deepEqual(picker, { langs: ['zh-CN', 'en'], current: 'zh-CN', matches: 1, selected: 'en' });
     await sleep(450);
 
     // 强制触发一次宿主中文汉化全页保底扫描，验证隔离盾无任何越界翻译
