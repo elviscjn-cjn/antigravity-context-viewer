@@ -2987,6 +2987,37 @@ function createAccountsManager(options = {}) {
   const accountRefreshStatus = new Map(); // accountScopeKey -> { state, updatedAtMs, lastSuccessAtMs, unchanged, retryAtMs, error, reason }
   let inFlightSwitch = null;
 
+  const OS_CRED_CACHE_TTL_MS = 30000;
+  let osCredCache = { valid: false, fetchedAtMs: 0, value: null };
+
+  function invalidateOsCredentialCache() {
+    osCredCache = { valid: false, fetchedAtMs: 0, value: null };
+  }
+
+  function readOsCredentialCached({ force = false } = {}) {
+    const now = Number(nowFn());
+    if (
+      !force
+      && osCredCache.valid
+      && (now - osCredCache.fetchedAtMs) >= 0
+      && (now - osCredCache.fetchedAtMs) < OS_CRED_CACHE_TTL_MS
+    ) {
+      return osCredCache.value;
+    }
+    const winCred = typeof credStore.readWindowsSystemCredential === 'function'
+      ? credStore.readWindowsSystemCredential()
+      : null;
+    const macCred = typeof credStore.readMacKeychainCredential === 'function'
+      ? credStore.readMacKeychainCredential()
+      : null;
+    const linuxCred = typeof credStore.readLinuxSecretCredential === 'function'
+      ? credStore.readLinuxSecretCredential()
+      : null;
+    const value = winCred || macCred || linuxCred || null;
+    osCredCache = { valid: true, fetchedAtMs: now, value };
+    return value;
+  }
+
   function computeQuotaSnapshotSignature(snap) {
     if (!snap || !Array.isArray(snap.pools)) return '';
     return snap.pools
@@ -3599,21 +3630,30 @@ function createAccountsManager(options = {}) {
       }
     }
     const paths = credStore.getPaths();
+    // 只有客户端没有回应时才读取系统凭据（带 30 秒内存缓存，避免轮询频繁启动 PowerShell）
+    let osEmail = '';
+    if (!hostEmail) {
+      const osCred = readOsCredentialCached();
+      const osIdentity = resolveSameSourceEmail(decodeJwtEmail(osCred?.id_token), osCred?.id_token_email);
+      if (!osIdentity.conflicting && osIdentity.email) {
+        osEmail = osIdentity.email;
+      }
+    }
     let dbEmail = '';
     if (paths.desktopDbPath && fs.existsSync(paths.desktopDbPath)) {
       const items = readStateDbItems(paths.desktopDbPath, ['antigravityUnifiedStateSync.userStatus', 'antigravityUnifiedStateSync.oauthToken']);
       const u = parseUnifiedUserStatusTopicBase64(items['antigravityUnifiedStateSync.userStatus']);
-      if (u?.email) dbEmail = u.email;
-      else {
-        const tok = parseUnifiedOAuthTokenTopicBase64(items['antigravityUnifiedStateSync.oauthToken']);
-        if (tok?.idToken) dbEmail = decodeJwtEmail(tok.idToken);
+      const tok = parseUnifiedOAuthTokenTopicBase64(items['antigravityUnifiedStateSync.oauthToken']);
+      const dbIdentity = resolveSameSourceEmail(decodeJwtEmail(tok?.idToken), u?.email);
+      if (!dbIdentity.conflicting && dbIdentity.email) {
+        dbEmail = dbIdentity.email;
       }
     }
     let gaEmail = '';
     const ga = readJsonSafe(paths.googleAccountsPath, null);
     if (ga?.active) gaEmail = normalizeEmail(ga.active);
 
-    const resolved = hostEmail || dbEmail || gaEmail || null;
+    const resolved = hostEmail || osEmail || dbEmail || gaEmail || null;
     const switchStore = loadStore();
     const pending = switchStore.autoSwitchStatus.lastResult;
     if (pending?.restartPending) {
@@ -3702,6 +3742,7 @@ function createAccountsManager(options = {}) {
               expiresAt: origCred.expiresAt,
               idToken: origCred.idToken
             });
+            invalidateOsCredentialCache();
             rolledBack = Boolean(rb?.ok) || rolledBack;
           } catch { }
         }
@@ -3793,7 +3834,7 @@ function createAccountsManager(options = {}) {
             dirty = true;
           }
         }
-        if (hostEmail || dbEmail) {
+        if (hostEmail || osEmail || dbEmail) {
           const nowMs = Date.now();
           const prevOpen = Array.isArray(store.accountSessions)
             ? store.accountSessions.find(s => s && s.endAtMs == null && normalizeEmail(s.email) === resolved)
@@ -3803,7 +3844,7 @@ function createAccountsManager(options = {}) {
             email: resolved,
             nowMs,
             source: 'desktop',
-            evidence: hostEmail ? 'host_user_status' : 'desktop_state_db'
+            evidence: hostEmail ? 'host_user_status' : (osEmail ? 'os_keyring' : 'desktop_state_db')
           });
           if (!prevOpen || (nowMs - prevVerifiedAt) >= 60000) {
             dirty = true;
@@ -3814,64 +3855,155 @@ function createAccountsManager(options = {}) {
       return {
         email: resolved,
         accountScopeKey: resolved ? buildAccountScopeKey(resolved) : null,
-        sources: { hostEmail: hostEmail || null, dbEmail: dbEmail || null, cliEmail: gaEmail || null }
+        sources: { hostEmail: hostEmail || null, osEmail: osEmail || null, dbEmail: dbEmail || null, cliEmail: gaEmail || null }
       };
     }
 
     /**
-     * 从当前已登录的 Antigravity 客户端抽取账号并保存到 ACM 多账号列表
+     * 从当前已登录的 Antigravity 客户端抽取账号并保存到 ACM 多账号列表。
+     * 按整组同源原则取值：优先核验运行中客户端与系统凭据一致性，不跨来源混拼 token 与邮箱。
      */
     async function importFromCurrentClient() {
-      const paths = credStore.getPaths();
-      const winCred = credStore.readWindowsSystemCredential();
-      const macCred = credStore.readMacKeychainCredential();
-      const linuxCred = typeof credStore.readLinuxSecretCredential === 'function'
-        ? credStore.readLinuxSecretCredential()
-        : null;
-      const osCred = winCred || macCred || linuxCred || null;
-      const dbItems = fs.existsSync(paths.desktopDbPath)
-        ? readStateDbItems(paths.desktopDbPath, ['antigravityUnifiedStateSync.oauthToken', 'antigravityUnifiedStateSync.userStatus'])
-        : {};
-      const dbTok = parseUnifiedOAuthTokenTopicBase64(dbItems['antigravityUnifiedStateSync.oauthToken']);
-      const dbUser = parseUnifiedUserStatusTopicBase64(dbItems['antigravityUnifiedStateSync.userStatus']);
-      const cliCreds = readJsonSafe(paths.oauthCredsPath, null);
-      const ga = readJsonSafe(paths.googleAccountsPath, null);
-
-      let accessToken = osCred?.token?.access_token || dbTok?.accessToken || cliCreds?.access_token || '';
-      const refreshToken = osCred?.token?.refresh_token || dbTok?.refreshToken || cliCreds?.refresh_token || '';
-      const idToken = osCred?.id_token || dbTok?.idToken || cliCreds?.id_token || '';
-      const expiresAt = osCred?.token?.expiry
-        || (dbTok?.expirySeconds ? new Date(dbTok.expirySeconds * 1000).toISOString() : null)
-        || (cliCreds?.expiry_date ? new Date(cliCreds.expiry_date).toISOString() : null);
-
-      if (!refreshToken && !accessToken) {
-        return { ok: false, error: '当前本机未检测到可用 Antigravity 登录凭据' };
-      }
-
-      let email = dbUser?.email || decodeJwtEmail(idToken) || normalizeEmail(osCred?.id_token_email || '') || normalizeEmail(ga?.active || '');
-      let name = dbUser?.name || '';
-      let rawAvatar = decodeJwtPicture(idToken) || '';
+      let hostEmail = '';
+      let hostName = '';
+      let hostAvatar = '';
       if (typeof getHostUserStatusFn === 'function') {
         try {
           const hs = await getHostUserStatusFn();
           const hsUs = hs?.userStatus || hs || {};
-          if (!email) email = normalizeEmail(hsUs?.email || '');
-          if (!name && typeof hsUs?.name === 'string') name = hsUs.name.trim();
+          hostEmail = normalizeEmail(hs?.email || hsUs?.email || '');
+          if (typeof hsUs?.name === 'string') hostName = hsUs.name.trim();
           const hsPic = hsUs?.profilePictureUrl || hsUs?.avatarUrl || hsUs?.photoUrl || hsUs?.picture || '';
-          if (typeof hsPic === 'string' && hsPic.trim()) rawAvatar = hsPic.trim();
+          if (typeof hsPic === 'string' && hsPic.trim()) hostAvatar = hsPic.trim();
         } catch { }
       }
-      if (!email && accessToken && isDirectGoogleInternalApiEnabled()) {
+
+      const paths = credStore.getPaths();
+      const osCred = readOsCredentialCached({ force: true });
+      const desktopDbRows = fs.existsSync(paths.desktopDbPath)
+        ? readStateDbItems(paths.desktopDbPath, ['antigravityUnifiedStateSync.oauthToken', 'antigravityUnifiedStateSync.userStatus'])
+        : {};
+      const oauthCredsRaw = fs.existsSync(paths.oauthCredsPath)
+        ? (() => { try { return fs.readFileSync(paths.oauthCredsPath, 'utf8'); } catch { return null; } })()
+        : null;
+      const googleAccountsRaw = fs.existsSync(paths.googleAccountsPath)
+        ? (() => { try { return fs.readFileSync(paths.googleAccountsPath, 'utf8'); } catch { return null; } })()
+        : null;
+
+      const snap = {
+        winCred: osCred,
+        desktopDbRows,
+        oauthCredsRaw,
+        googleAccountsRaw
+      };
+      const { osSource, dbSource, cliSource, dbUser } = parseSnapshotCredentialSources(snap);
+      const hasAnyToken = Boolean(osSource.hasToken || dbSource.hasToken || cliSource.hasToken);
+      if (!hasAnyToken) {
+        return { ok: false, error: '当前本机未检测到可用 Antigravity 登录凭据' };
+      }
+
+      const tryResolveEmailViaUserInfo = async (sourceObj) => {
+        if (!sourceObj?.accessToken || !isDirectGoogleInternalApiEnabled()) return null;
         try {
-          const info = await fetchGoogleUserInfo(accessToken, customFetch);
-          if (!email) email = info.email;
-          name = name || info.name;
-          if (!rawAvatar && info.picture) rawAvatar = info.picture;
+          const info = await fetchGoogleUserInfo(sourceObj.accessToken, customFetch);
+          const infoEmail = normalizeEmail(info?.email || '');
+          if (infoEmail) {
+            return {
+              email: infoEmail,
+              name: typeof info?.name === 'string' ? info.name.trim() : '',
+              picture: typeof info?.picture === 'string' ? info.picture.trim() : ''
+            };
+          }
         } catch { }
+        return null;
+      };
+
+      let selected = null;
+      let userInfoMeta = null;
+
+      if (hostEmail) {
+        // 运行中客户端有回应：优先核验系统凭据是否与客户端当前账号一致
+        if (osSource.hasToken) {
+          if (osSource.conflicting) {
+            return { ok: false, error: '系统凭据中的账号信息冲突，请在客户端重新登录后再添加' };
+          }
+          if (osSource.email) {
+            if (osSource.email !== hostEmail) {
+              return { ok: false, error: '客户端当前账号与系统凭据不一致，请在客户端重新登录后再添加' };
+            }
+            selected = osSource;
+          } else {
+            userInfoMeta = await tryResolveEmailViaUserInfo(osSource);
+            if (userInfoMeta?.email && userInfoMeta.email !== hostEmail) {
+              return { ok: false, error: '客户端当前账号与系统凭据不一致，请在客户端重新登录后再添加' };
+            }
+            // 运行中客户端已明确回报当前登录邮箱且系统凭据无冲突邮箱，允许以实时宿主身份绑定该组系统凭据（不借用 state.vscdb/google_accounts）
+            selected = { ...osSource, email: userInfoMeta?.email || hostEmail };
+          }
+        } else {
+          // 系统凭据为空时，按同源校验复用 extractCredentialFromSnapshot 匹配客户端邮箱
+          const verified = extractCredentialFromSnapshot(snap, hostEmail);
+          if (verified) {
+            selected = verified;
+          } else {
+            const fallbackSingle = [dbSource, cliSource].find(s => s.hasToken && !s.conflicting && s.email === hostEmail);
+            if (fallbackSingle) {
+              selected = fallbackSingle;
+            } else {
+              const mismatchSource = [dbSource, cliSource].find(s => s.hasToken && !s.conflicting && s.email && s.email !== hostEmail);
+              if (mismatchSource) {
+                return { ok: false, error: '客户端当前账号与系统凭据不一致，请在客户端重新登录后再添加' };
+              }
+              return { ok: false, error: '未找到与客户端当前账号一致的本地凭据，请在客户端重新登录后再添加' };
+            }
+          }
+        }
+      } else {
+        // 客户端没有回应：按同源校验选定单一来源，不跨源借用邮箱，不采用身份冲突的来源
+        if (osSource.hasToken) {
+          if (osSource.conflicting) {
+            return { ok: false, error: '系统凭据中的账号信息冲突，请在客户端重新登录后再添加' };
+          }
+          if (osSource.email) {
+            selected = osSource;
+          } else {
+            userInfoMeta = await tryResolveEmailViaUserInfo(osSource);
+            if (!userInfoMeta?.email) {
+              return { ok: false, error: '系统凭据缺少账号身份信息，请在客户端重新登录后再添加' };
+            }
+            selected = { ...osSource, email: userInfoMeta.email };
+          }
+        } else {
+          const verified = extractCredentialFromSnapshot(snap);
+          if (verified) {
+            selected = verified;
+          } else {
+            const singleValid = [dbSource, cliSource].find(s => s.hasToken && !s.conflicting && s.email);
+            if (singleValid) {
+              selected = singleValid;
+            } else {
+              return { ok: false, error: '本地登录凭据身份冲突或缺少所属邮箱，请在客户端重新登录后再添加' };
+            }
+          }
+        }
       }
+
+      const email = normalizeEmail(selected.email || '');
       if (!email) {
-        return { ok: false, error: '已找到本地登录记录但未能识别所属邮箱，请在宿主原生入口重新登录后同步' };
+        return { ok: false, error: '已找到本地登录记录但未能识别所属邮箱，请在客户端重新登录后再添加' };
       }
+
+      const accessToken = selected.accessToken || '';
+      const refreshToken = selected.refreshToken || '';
+      const idToken = selected.idToken || '';
+      const expiresAt = selected.expiresAt || null;
+
+      let name = (hostEmail && hostEmail === email && hostName)
+        ? hostName
+        : ((selected.source === 'desktop_db' && dbUser?.name) ? dbUser.name : (userInfoMeta?.name || ''));
+      let rawAvatar = (hostEmail && hostEmail === email && hostAvatar)
+        ? hostAvatar
+        : (decodeJwtPicture(idToken) || userInfoMeta?.picture || '');
 
       const cachedAvatar = isSafeDataImageUri(rawAvatar)
         ? writeCachedAvatarDataUri(email, rawAvatar)
@@ -3899,6 +4031,7 @@ function createAccountsManager(options = {}) {
         evidence: 'client_import'
       });
       saveStore(store);
+      invalidateOsCredentialCache();
       return { ok: true, account: sanitizeAccountForView(store.accounts[email], store.activeAccountEmail) };
     }
 
@@ -5627,6 +5760,59 @@ function createAccountsManager(options = {}) {
     return { email: a || b, conflicting: false };
   }
 
+  function parseSnapshotCredentialSources(snap) {
+    const osCred = snap?.winCred || snap?.macCred || snap?.linuxCred || null;
+    const dbRows = snap?.desktopDbRows && typeof snap.desktopDbRows === 'object' ? snap.desktopDbRows : {};
+    const dbTok = parseUnifiedOAuthTokenTopicBase64(dbRows['antigravityUnifiedStateSync.oauthToken']);
+    const dbUser = parseUnifiedUserStatusTopicBase64(dbRows['antigravityUnifiedStateSync.userStatus']);
+    const cliCreds = parseJsonStringSafe(snap?.oauthCredsRaw, null);
+    const ga = parseJsonStringSafe(snap?.googleAccountsRaw, null);
+
+    const osIdentity = resolveSameSourceEmail(decodeJwtEmail(osCred?.id_token), osCred?.id_token_email);
+    const osAccess = osCred?.token?.access_token || '';
+    const osRefresh = osCred?.token?.refresh_token || '';
+    const osSource = {
+      source: 'os_keyring',
+      hasToken: Boolean(osAccess || osRefresh),
+      email: osIdentity.email,
+      conflicting: osIdentity.conflicting,
+      accessToken: osAccess,
+      refreshToken: osRefresh,
+      idToken: osCred?.id_token || '',
+      expiresAt: osCred?.token?.expiry || null
+    };
+
+    const dbIdentity = resolveSameSourceEmail(decodeJwtEmail(dbTok?.idToken), dbUser?.email);
+    const dbAccess = dbTok?.accessToken || '';
+    const dbRefresh = dbTok?.refreshToken || '';
+    const dbSource = {
+      source: 'desktop_db',
+      hasToken: Boolean(dbAccess || dbRefresh),
+      email: dbIdentity.email,
+      conflicting: dbIdentity.conflicting,
+      accessToken: dbAccess,
+      refreshToken: dbRefresh,
+      idToken: dbTok?.idToken || '',
+      expiresAt: dbTok?.expirySeconds ? new Date(dbTok.expirySeconds * 1000).toISOString() : null
+    };
+
+    const cliIdentity = resolveSameSourceEmail(decodeJwtEmail(cliCreds?.id_token), ga?.active);
+    const cliAccess = cliCreds?.access_token || '';
+    const cliRefresh = cliCreds?.refresh_token || '';
+    const cliSource = {
+      source: 'cli_creds',
+      hasToken: Boolean(cliAccess || cliRefresh),
+      email: cliIdentity.email,
+      conflicting: cliIdentity.conflicting,
+      accessToken: cliAccess,
+      refreshToken: cliRefresh,
+      idToken: cliCreds?.id_token || '',
+      expiresAt: cliCreds?.expiry_date ? new Date(cliCreds.expiry_date).toISOString() : null
+    };
+
+    return { osSource, dbSource, cliSource, dbUser };
+  }
+
   /**
    * 从切换前快照提取同源且身份可验证的凭据。
    * 避免跨来源混拼 token 与邮箱（例如桌面数据库显示 A 而系统密钥环属于 C），
@@ -5635,45 +5821,7 @@ function createAccountsManager(options = {}) {
   function extractCredentialFromSnapshot(snap, expectedEmail = '') {
     if (!snap || typeof snap !== 'object') return null;
     const normExpected = normalizeEmail(expectedEmail || '');
-    const osCred = snap.winCred || snap.macCred || snap.linuxCred || null;
-    const dbRows = snap.desktopDbRows && typeof snap.desktopDbRows === 'object' ? snap.desktopDbRows : {};
-    const dbTok = parseUnifiedOAuthTokenTopicBase64(dbRows['antigravityUnifiedStateSync.oauthToken']);
-    const dbUser = parseUnifiedUserStatusTopicBase64(dbRows['antigravityUnifiedStateSync.userStatus']);
-    const cliCreds = parseJsonStringSafe(snap.oauthCredsRaw, null);
-    const ga = parseJsonStringSafe(snap.googleAccountsRaw, null);
-
-    const osIdentity = resolveSameSourceEmail(decodeJwtEmail(osCred?.id_token), osCred?.id_token_email);
-    const osSource = {
-      source: 'os_keyring',
-      email: osIdentity.email,
-      conflicting: osIdentity.conflicting,
-      accessToken: osCred?.token?.access_token || '',
-      refreshToken: osCred?.token?.refresh_token || '',
-      idToken: osCred?.id_token || '',
-      expiresAt: osCred?.token?.expiry || null
-    };
-
-    const dbIdentity = resolveSameSourceEmail(decodeJwtEmail(dbTok?.idToken), dbUser?.email);
-    const dbSource = {
-      source: 'desktop_db',
-      email: dbIdentity.email,
-      conflicting: dbIdentity.conflicting,
-      accessToken: dbTok?.accessToken || '',
-      refreshToken: dbTok?.refreshToken || '',
-      idToken: dbTok?.idToken || '',
-      expiresAt: dbTok?.expirySeconds ? new Date(dbTok.expirySeconds * 1000).toISOString() : null
-    };
-
-    const cliIdentity = resolveSameSourceEmail(decodeJwtEmail(cliCreds?.id_token), ga?.active);
-    const cliSource = {
-      source: 'cli_creds',
-      email: cliIdentity.email,
-      conflicting: cliIdentity.conflicting,
-      accessToken: cliCreds?.access_token || '',
-      refreshToken: cliCreds?.refresh_token || '',
-      idToken: cliCreds?.id_token || '',
-      expiresAt: cliCreds?.expiry_date ? new Date(cliCreds.expiry_date).toISOString() : null
-    };
+    const { osSource, dbSource, cliSource } = parseSnapshotCredentialSources(snap);
 
     // 桌面双源（系统密钥环与 state.vscdb）若报出不同账号，说明处于跨号脏态，均不可作为补存依据
     const desktopIdentityConflict = Boolean(
@@ -6423,6 +6571,7 @@ function createAccountsManager(options = {}) {
             needsReauth: Boolean(e.isAuthInvalid || e.isClientMismatch || e.httpStatus === 401)
           };
         } finally {
+          invalidateOsCredentialCache();
           lock.release();
         }
       };

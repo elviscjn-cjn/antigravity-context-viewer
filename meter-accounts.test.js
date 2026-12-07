@@ -4939,3 +4939,348 @@ test('Remote SSH 窗口账号识别：支持 sessionFetch / 同源 rendererRpcFe
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+// =========================================================================
+// Issue #218 回归测试：添加当前账号同源整组提取 + 活跃账号系统凭据 30 秒缓存
+// =========================================================================
+function createIssue218TestHelpers() {
+  const { DatabaseSync } = require('node:sqlite');
+  const makeJwt = (payloadObj) => {
+    const h = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+    const p = Buffer.from(JSON.stringify(payloadObj)).toString('base64url');
+    return `${h}.${p}.sig`;
+  };
+  const writeStateDb = (dbPath, entries) => {
+    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+    const db = new DatabaseSync(dbPath);
+    try {
+      db.exec('CREATE TABLE IF NOT EXISTS ItemTable (key TEXT PRIMARY KEY, value TEXT)');
+      const stmt = db.prepare('INSERT OR REPLACE INTO ItemTable (key, value) VALUES (?, ?)');
+      for (const [k, v] of Object.entries(entries)) {
+        stmt.run(k, v);
+      }
+    } finally {
+      db.close();
+    }
+  };
+  const makeFixture = ({
+    tmpRoot,
+    subName,
+    dbEntries = null,
+    winCred = null,
+    hostStatus = null,
+    nowRef = { ms: 1_700_000_000_000 }
+  }) => {
+    const stateDir = path.join(tmpRoot, `state-${subName}`);
+    const homeDir = path.join(tmpRoot, `home-${subName}`);
+    const desktopDbPath = path.join(tmpRoot, `appdata-${subName}`, 'Antigravity', 'User', 'globalStorage', 'state.vscdb');
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.mkdirSync(homeDir, { recursive: true });
+    if (dbEntries) writeStateDb(desktopDbPath, dbEntries);
+
+    const baseCredStore = accountsMod.createDefaultSystemCredentialStore({
+      platform: 'win32',
+      homeDir,
+      desktopDbPath,
+      disableOsKeyring: true
+    });
+    let currentWinCred = winCred ? JSON.parse(JSON.stringify(winCred)) : null;
+    let winCredReadCalls = 0;
+    const credStore = {
+      ...baseCredStore,
+      readWindowsSystemCredential() {
+        winCredReadCalls += 1;
+        return currentWinCred ? JSON.parse(JSON.stringify(currentWinCred)) : null;
+      },
+      writeWindowsSystemCredential(payloadObj) {
+        currentWinCred = typeof payloadObj === 'string' ? JSON.parse(payloadObj) : JSON.parse(JSON.stringify(payloadObj));
+        return { ok: true };
+      },
+      readMacKeychainCredential() { return null; },
+      readLinuxSecretCredential() { return null; }
+    };
+    const mgr = accountsMod.createAccountsManager({
+      platform: 'win32',
+      stateDir,
+      homeDir,
+      desktopDbPath,
+      credentialStore: credStore,
+      now: () => nowRef.ms,
+      getHostUserStatus: typeof hostStatus === 'function'
+        ? hostStatus
+        : (hostStatus ? async () => hostStatus : async () => null)
+    });
+    return {
+      mgr,
+      getWinCredReadCalls: () => winCredReadCalls,
+      setWinCred: (next) => { currentWinCred = next ? JSON.parse(JSON.stringify(next)) : null; }
+    };
+  };
+  return { makeJwt, makeFixture };
+}
+
+test('Issue #218 场景 1: state.vscdb 是 A、系统凭据是 B、客户端报 B -> 导入 B，token 全是 B，A 记录字节不变', async () => {
+  const tmpRoot = makeTempDir('acm-issue218-s1-');
+  const { makeJwt, makeFixture } = createIssue218TestHelpers();
+  const futureIso = new Date(Date.now() + 3600000).toISOString();
+  const futureSec = Math.floor((Date.now() + 3600000) / 1000);
+  try {
+    const idTokenA = makeJwt({ email: 'a@example.com', name: 'Old A' });
+    const idTokenB = makeJwt({ email: 'b@example.com', name: 'New B' });
+    const { mgr } = makeFixture({
+      tmpRoot,
+      subName: 's1',
+      dbEntries: {
+        'antigravityUnifiedStateSync.userStatus': accountsMod.buildUnifiedUserStatusTopicBase64({ email: 'a@example.com', name: 'Old A' }),
+        'antigravityUnifiedStateSync.oauthToken': accountsMod.buildUnifiedOAuthTokenTopicBase64({
+          accessToken: 'a-db-access',
+          refreshToken: 'a-db-refresh',
+          idToken: idTokenA,
+          expirySeconds: futureSec
+        })
+      },
+      winCred: {
+        token: { access_token: 'b-os-access', token_type: 'Bearer', refresh_token: 'b-os-refresh', expiry: futureIso },
+        auth_method: 'consumer',
+        id_token_email: 'b@example.com',
+        id_token: idTokenB
+      },
+      hostStatus: { email: 'b@example.com', name: 'New B' }
+    });
+    mgr.addAccountWithCredential({
+      email: 'a@example.com',
+      name: 'Old A',
+      accessToken: 'a-orig-access',
+      refreshToken: 'a-orig-refresh',
+      idToken: idTokenA,
+      expiresAt: futureIso
+    });
+    const beforeARecordRaw = JSON.stringify(mgr.loadStore().accounts['a@example.com']);
+
+    const res = await mgr.importFromCurrentClient();
+    assert.equal(res.ok, true);
+    assert.equal(res.account?.email, 'b@example.com');
+
+    const store = mgr.loadStore();
+    assert.equal(store.activeAccountEmail, 'b@example.com');
+    assert.equal(store.accounts['b@example.com']?.credential?.accessToken, 'b-os-access');
+    assert.equal(store.accounts['b@example.com']?.credential?.refreshToken, 'b-os-refresh');
+    assert.equal(store.accounts['b@example.com']?.credential?.idToken, idTokenB);
+    assert.equal(JSON.stringify(store.accounts['a@example.com']), beforeARecordRaw, '旧账号 A 的记录须保持原样一字不变');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('Issue #218 场景 2: state.vscdb 是 A、系统凭据是 A、客户端报 B -> 拒绝导入，A 和 B 均不写入', async () => {
+  const tmpRoot = makeTempDir('acm-issue218-s2-');
+  const { makeJwt, makeFixture } = createIssue218TestHelpers();
+  const futureIso = new Date(Date.now() + 3600000).toISOString();
+  const futureSec = Math.floor((Date.now() + 3600000) / 1000);
+  try {
+    const idTokenA = makeJwt({ email: 'a@example.com', name: 'Old A' });
+    const { mgr } = makeFixture({
+      tmpRoot,
+      subName: 's2',
+      dbEntries: {
+        'antigravityUnifiedStateSync.userStatus': accountsMod.buildUnifiedUserStatusTopicBase64({ email: 'a@example.com', name: 'Old A' }),
+        'antigravityUnifiedStateSync.oauthToken': accountsMod.buildUnifiedOAuthTokenTopicBase64({
+          accessToken: 'a-db-access',
+          refreshToken: 'a-db-refresh',
+          idToken: idTokenA,
+          expirySeconds: futureSec
+        })
+      },
+      winCred: {
+        token: { access_token: 'a-os-access', token_type: 'Bearer', refresh_token: 'a-os-refresh', expiry: futureIso },
+        auth_method: 'consumer',
+        id_token_email: 'a@example.com',
+        id_token: idTokenA
+      },
+      hostStatus: { email: 'b@example.com', name: 'New B' }
+    });
+
+    const res = await mgr.importFromCurrentClient();
+    assert.equal(res.ok, false);
+    assert.match(String(res.error || ''), /客户端当前账号与系统凭据不一致/);
+
+    const store = mgr.loadStore();
+    assert.equal(store.accounts['a@example.com'], undefined, '拒绝导入时不得写入 A');
+    assert.equal(store.accounts['b@example.com'], undefined, '拒绝导入时不得写入 B');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('Issue #218 场景 3: 客户端无回应、系统凭据是 B 且有 id_token、state.vscdb 是 A -> 导入 B', async () => {
+  const tmpRoot = makeTempDir('acm-issue218-s3-');
+  const { makeJwt, makeFixture } = createIssue218TestHelpers();
+  const futureIso = new Date(Date.now() + 3600000).toISOString();
+  const futureSec = Math.floor((Date.now() + 3600000) / 1000);
+  try {
+    const idTokenA = makeJwt({ email: 'a@example.com', name: 'Old A' });
+    const idTokenB = makeJwt({ email: 'b@example.com', name: 'New B' });
+    const { mgr } = makeFixture({
+      tmpRoot,
+      subName: 's3',
+      dbEntries: {
+        'antigravityUnifiedStateSync.userStatus': accountsMod.buildUnifiedUserStatusTopicBase64({ email: 'a@example.com', name: 'Old A' }),
+        'antigravityUnifiedStateSync.oauthToken': accountsMod.buildUnifiedOAuthTokenTopicBase64({
+          accessToken: 'a-db-access',
+          refreshToken: 'a-db-refresh',
+          idToken: idTokenA,
+          expirySeconds: futureSec
+        })
+      },
+      winCred: {
+        token: { access_token: 'b-os-access', token_type: 'Bearer', refresh_token: 'b-os-refresh', expiry: futureIso },
+        auth_method: 'consumer',
+        id_token: idTokenB
+      },
+      hostStatus: async () => null
+    });
+
+    const res = await mgr.importFromCurrentClient();
+    assert.equal(res.ok, true);
+    assert.equal(res.account?.email, 'b@example.com');
+    const store = mgr.loadStore();
+    assert.equal(store.accounts['b@example.com']?.credential?.accessToken, 'b-os-access');
+    assert.equal(store.accounts['b@example.com']?.credential?.refreshToken, 'b-os-refresh');
+    assert.equal(store.accounts['b@example.com']?.credential?.idToken, idTokenB);
+    assert.equal(store.accounts['a@example.com'], undefined);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('Issue #218 场景 4: 客户端无回应、系统凭据无 id_token 且无 id_token_email、state.vscdb 是 A -> 返回明确错误且不退回导入 A', async () => {
+  const tmpRoot = makeTempDir('acm-issue218-s4-');
+  const { makeJwt, makeFixture } = createIssue218TestHelpers();
+  const futureIso = new Date(Date.now() + 3600000).toISOString();
+  const futureSec = Math.floor((Date.now() + 3600000) / 1000);
+  try {
+    const idTokenA = makeJwt({ email: 'a@example.com', name: 'Old A' });
+    const { mgr } = makeFixture({
+      tmpRoot,
+      subName: 's4',
+      dbEntries: {
+        'antigravityUnifiedStateSync.userStatus': accountsMod.buildUnifiedUserStatusTopicBase64({ email: 'a@example.com', name: 'Old A' }),
+        'antigravityUnifiedStateSync.oauthToken': accountsMod.buildUnifiedOAuthTokenTopicBase64({
+          accessToken: 'a-db-access',
+          refreshToken: 'a-db-refresh',
+          idToken: idTokenA,
+          expirySeconds: futureSec
+        })
+      },
+      winCred: {
+        token: { access_token: 'anon-os-access', token_type: 'Bearer', refresh_token: 'anon-os-refresh', expiry: futureIso },
+        auth_method: 'consumer'
+      },
+      hostStatus: async () => null
+    });
+
+    const res = await mgr.importFromCurrentClient();
+    assert.equal(res.ok, false);
+    assert.match(String(res.error || ''), /重新登录/);
+    const store = mgr.loadStore();
+    assert.equal(store.accounts['a@example.com'], undefined, '不能退回借用 state.vscdb 的旧号 A');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('Issue #218 场景 5: 仅有 state.vscdb 一个来源且自身 token 与邮箱一致 -> 正常导入', async () => {
+  const tmpRoot = makeTempDir('acm-issue218-s5-');
+  const { makeJwt, makeFixture } = createIssue218TestHelpers();
+  const futureSec = Math.floor((Date.now() + 3600000) / 1000);
+  try {
+    const idTokenA = makeJwt({ email: 'legacy-a@example.com', name: 'Legacy A' });
+    const { mgr } = makeFixture({
+      tmpRoot,
+      subName: 's5',
+      dbEntries: {
+        'antigravityUnifiedStateSync.userStatus': accountsMod.buildUnifiedUserStatusTopicBase64({ email: 'legacy-a@example.com', name: 'Legacy A' }),
+        'antigravityUnifiedStateSync.oauthToken': accountsMod.buildUnifiedOAuthTokenTopicBase64({
+          accessToken: 'legacy-a-access',
+          refreshToken: 'legacy-a-refresh',
+          idToken: idTokenA,
+          expirySeconds: futureSec
+        })
+      },
+      winCred: null,
+      hostStatus: async () => null
+    });
+
+    const res = await mgr.importFromCurrentClient();
+    assert.equal(res.ok, true);
+    assert.equal(res.account?.email, 'legacy-a@example.com');
+    const store = mgr.loadStore();
+    assert.equal(store.accounts['legacy-a@example.com']?.credential?.accessToken, 'legacy-a-access');
+    assert.equal(store.accounts['legacy-a@example.com']?.credential?.refreshToken, 'legacy-a-refresh');
+    assert.equal(store.accounts['legacy-a@example.com']?.name, 'Legacy A');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('Issue #218 场景 6: 检测当前账号优先系统凭据 B 于旧 state.vscdb A，且 30 秒内连续检测 10 次仅调用 1 次 readWindowsSystemCredential', async () => {
+  const tmpRoot = makeTempDir('acm-issue218-s6-');
+  const { makeJwt, makeFixture } = createIssue218TestHelpers();
+  const futureIso = new Date(Date.now() + 3600000).toISOString();
+  const nowRef = { ms: 1_700_000_000_000 };
+  try {
+    const idTokenB = makeJwt({ email: 'b@example.com', name: 'New B' });
+    let liveHostEmail = null;
+    const { mgr, getWinCredReadCalls } = makeFixture({
+      tmpRoot,
+      subName: 's6',
+      dbEntries: {
+        'antigravityUnifiedStateSync.userStatus': accountsMod.buildUnifiedUserStatusTopicBase64({ email: 'a@example.com', name: 'Old A' })
+      },
+      winCred: {
+        token: { access_token: 'b-os-access', token_type: 'Bearer', refresh_token: 'b-os-refresh', expiry: futureIso },
+        auth_method: 'consumer',
+        id_token_email: 'b@example.com',
+        id_token: idTokenB
+      },
+      hostStatus: async () => (liveHostEmail ? { email: liveHostEmail } : null),
+      nowRef
+    });
+
+    // 1) 客户端无回应：30 秒内连续检测 10 次，识别为 B 且仅调用 1 次 readWindowsSystemCredential
+    liveHostEmail = null;
+    for (let i = 0; i < 10; i += 1) {
+      nowRef.ms += 2500; // 共推进 25 秒（< 30 秒 TTL）
+      const det = await mgr.detectCurrentActiveAccount();
+      assert.equal(det.email, 'b@example.com');
+      assert.equal(det.sources?.osEmail, 'b@example.com');
+    }
+    assert.equal(getWinCredReadCalls(), 1, '30 秒内连续检测 10 次应仅调用 1 次 readWindowsSystemCredential');
+
+    // 2) 超过 30 秒 TTL 后再次检测才重新读取（第 2 次）
+    nowRef.ms += 31000;
+    const detAfterTtl = await mgr.detectCurrentActiveAccount();
+    assert.equal(detAfterTtl.email, 'b@example.com');
+    assert.equal(getWinCredReadCalls(), 2, '超过 30 秒缓存失效后应重新读取系统凭据');
+
+    // 3) 导入成功后立即清缓存，随后检测触发重新读取（导入强制读 1 次 + 清缓存后检测读 1 次）
+    const imp = await mgr.importFromCurrentClient();
+    assert.equal(imp.ok, true);
+    const callsAfterImport = getWinCredReadCalls();
+    assert.equal(callsAfterImport, 3);
+    const detAfterImport = await mgr.detectCurrentActiveAccount();
+    assert.equal(detAfterImport.email, 'b@example.com');
+    assert.equal(getWinCredReadCalls(), 4, '导入成功后应立即清空系统凭据缓存');
+
+    // 4) 客户端有回应时（即使超过 30 秒缓存过期），连续检测 5 次均不触发 readWindowsSystemCredential
+    liveHostEmail = 'b@example.com';
+    for (let i = 0; i < 5; i += 1) {
+      nowRef.ms += 35000;
+      const liveDetect = await mgr.detectCurrentActiveAccount();
+      assert.equal(liveDetect.email, 'b@example.com');
+    }
+    assert.equal(getWinCredReadCalls(), 4, '客户端有回应时不得触发系统凭据读取');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
