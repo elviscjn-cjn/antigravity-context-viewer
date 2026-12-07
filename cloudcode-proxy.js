@@ -1,0 +1,569 @@
+'use strict';
+
+/**
+ * CloudCode 本地透明反代与上下文窗口覆写模块 (cloudcode-proxy.js)
+ * 职责：
+ * 1. 在 127.0.0.1 随机端口起本地 HTTP 代理，通过 Language Server 的 SetCloudCodeURL RPC 透明转发至上游；
+ * 2. 拦截 `/v1internal:fetchAvailableModels` 响应，按用户配置的模型上下文上限动态改写 `CASCADE_USE_EXPERIMENT_CHECKPOINTER` 实验参数；
+ * 3. 其余请求保持流式透传并复用本地或系统代理隧道，关闭或退出时还原原始上游地址，阻止回环与跨源 SSRF。
+ */
+
+const http = require('http');
+const https = require('https');
+const tls = require('tls');
+const zlib = require('zlib');
+const { connect } = require('./local-api');
+const {
+  resolveEffectiveProxyForRequest,
+  matchesNoProxy,
+  openSocks5Tunnel,
+  openHttpConnectTunnel
+} = require('./meter-proxy');
+
+const DEFAULT_UPSTREAM_CLOUDCODE_URL = 'https://daily-cloudcode-pa.googleapis.com';
+const CHECKPOINTER_KEY = 'CASCADE_USE_EXPERIMENT_CHECKPOINTER';
+const CHECKPOINTER_PREFIX = `${CHECKPOINTER_KEY}/`;
+const MAX_INTERCEPT_BYTES = 16 * 1024 * 1024;
+const HOP_BY_HOP_HEADERS = new Set([
+  'connection',
+  'keep-alive',
+  'proxy-connection',
+  'proxy-authorization',
+  'te',
+  'trailer',
+  'upgrade'
+]);
+
+function isLoopbackHost(hostname) {
+  const clean = String(hostname || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  return clean === '127.0.0.1' || clean === 'localhost' || clean === '::1' || clean === '0.0.0.0';
+}
+
+function isValidUpstreamCloudCodeUrl(rawUrl, { allowHttp = false, allowLoopback = false } = {}) {
+  try {
+    const parsed = new URL(String(rawUrl || '').trim());
+    if (parsed.protocol !== 'https:' && !(allowHttp && parsed.protocol === 'http:')) return false;
+    if (!allowLoopback && isLoopbackHost(parsed.hostname)) return false;
+    return Boolean(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function normalizeContextOverrides(rawRules) {
+  const clean = {};
+  if (!rawRules || typeof rawRules !== 'object' || Array.isArray(rawRules)) return clean;
+  for (const [k, v] of Object.entries(rawRules)) {
+    const key = String(k || '').trim();
+    if (!key || key.length > 140) continue;
+    const num = Number(v);
+    if (Number.isSafeInteger(num) && num >= 32000 && num <= 2000000) {
+      clean[key] = num;
+    }
+  }
+  return clean;
+}
+
+function matchOverrideLimit(rules, candidates = []) {
+  const ruleKeys = Object.keys(rules || {});
+  if (ruleKeys.length === 0) return null;
+  for (const raw of candidates) {
+    const c = String(raw || '').trim();
+    if (!c) continue;
+    if (rules[c]) return rules[c];
+    const lower = c.toLowerCase();
+    for (const rk of ruleKeys) {
+      const rLow = rk.toLowerCase();
+      if (rLow === lower || (rLow.startsWith('model:') && lower.includes(rLow.slice(6)))) {
+        return rules[rk];
+      }
+    }
+  }
+  return rules['*'] || null;
+}
+
+/**
+ * 改写 `/v1internal:fetchAvailableModels` 响应体中的实验性上下文上限配置
+ */
+function rewriteFetchAvailableModelsPayload(rawText, overrides) {
+  const rules = normalizeContextOverrides(overrides);
+  if (Object.keys(rules).length === 0) return { modified: false, text: rawText };
+
+  let data;
+  try {
+    data = JSON.parse(rawText);
+  } catch {
+    return { modified: false, text: rawText };
+  }
+  if (!data || typeof data !== 'object') return { modified: false, text: rawText };
+
+  let modified = false;
+
+  // 1. 改写 models 映射表内的 experimentConfig 配置
+  if (data.models && typeof data.models === 'object') {
+    for (const [modelKey, modelInfo] of Object.entries(data.models)) {
+      if (!modelInfo || typeof modelInfo !== 'object') continue;
+      const limit = matchOverrideLimit(rules, [
+        modelKey,
+        modelInfo.model,
+        modelInfo.modelId,
+        modelInfo.displayName
+      ]);
+      if (!limit) continue;
+      if (modelInfo.experimentConfig && typeof modelInfo.experimentConfig === 'object') {
+        const prevMax = Number(modelInfo.experimentConfig.maxTokens || 0);
+        const prevThreshold = Number(modelInfo.experimentConfig.checkpointThresholdTokens || 0);
+        if (prevMax !== limit || prevThreshold !== limit) {
+          modelInfo.experimentConfig.maxTokens = limit;
+          modelInfo.experimentConfig.checkpointThresholdTokens = limit;
+          modified = true;
+        }
+      }
+    }
+  }
+
+  // 2. 改写顶层或嵌套的 experimentFlags / featureFlags 中的 CASCADE_USE_EXPERIMENT_CHECKPOINTER
+  const patchFlagBucket = (bucket) => {
+    if (!bucket || typeof bucket !== 'object') return;
+    let touchedAnyCheckpointer = false;
+    for (const key of Object.keys(bucket)) {
+      if (key === CHECKPOINTER_KEY || key.startsWith(CHECKPOINTER_PREFIX)) {
+        const suffix = key.startsWith(CHECKPOINTER_PREFIX) ? key.slice(CHECKPOINTER_PREFIX.length) : '*';
+        const limit = matchOverrideLimit(rules, [suffix]);
+        if (!limit) continue;
+        const curVal = bucket[key];
+        if (typeof curVal === 'string') {
+          try {
+            const parsed = JSON.parse(curVal);
+            if (parsed && typeof parsed === 'object') {
+              parsed.maxTokens = limit;
+              parsed.checkpointThreshold = limit;
+              bucket[key] = JSON.stringify(parsed);
+              modified = true;
+              touchedAnyCheckpointer = true;
+            }
+          } catch {
+            bucket[key] = String(limit);
+            modified = true;
+            touchedAnyCheckpointer = true;
+          }
+        } else if (curVal && typeof curVal === 'object') {
+          curVal.maxTokens = limit;
+          curVal.checkpointThreshold = limit;
+          modified = true;
+          touchedAnyCheckpointer = true;
+        } else if (Number.isFinite(Number(curVal))) {
+          bucket[key] = limit;
+          modified = true;
+          touchedAnyCheckpointer = true;
+        }
+      }
+    }
+    for (const [rk, limit] of Object.entries(rules)) {
+      if (rk === '*') continue;
+      const cleanName = rk.startsWith('model:') ? rk.slice(6) : rk;
+      const flagKey = `${CHECKPOINTER_PREFIX}${cleanName}`;
+      if (!Object.prototype.hasOwnProperty.call(bucket, flagKey)) {
+        bucket[flagKey] = JSON.stringify({ maxTokens: limit, checkpointThreshold: limit });
+        modified = true;
+        touchedAnyCheckpointer = true;
+      }
+    }
+    if (rules['*'] && !touchedAnyCheckpointer && !Object.prototype.hasOwnProperty.call(bucket, CHECKPOINTER_KEY)) {
+      bucket[CHECKPOINTER_KEY] = JSON.stringify({ maxTokens: rules['*'], checkpointThreshold: rules['*'] });
+      modified = true;
+    }
+  };
+
+  if (data.experimentFlags && typeof data.experimentFlags === 'object') {
+    patchFlagBucket(data.experimentFlags);
+  }
+  if (data.featureFlags && typeof data.featureFlags === 'object') {
+    patchFlagBucket(data.featureFlags);
+  }
+  if (data.clientConfig && typeof data.clientConfig === 'object' && data.clientConfig.experimentFlags) {
+    patchFlagBucket(data.clientConfig.experimentFlags);
+  }
+
+  return modified ? { modified: true, text: JSON.stringify(data) } : { modified: false, text: rawText };
+}
+
+function decodeContentBuffer(buf, contentEncoding) {
+  const enc = String(contentEncoding || '').trim().toLowerCase();
+  if (!enc || enc === 'identity') return buf;
+  if (enc === 'gzip' || enc === 'x-gzip') return zlib.gunzipSync(buf);
+  if (enc === 'deflate') return zlib.inflateSync(buf);
+  if (enc === 'br' && typeof zlib.brotliDecompressSync === 'function') return zlib.brotliDecompressSync(buf);
+  return null;
+}
+
+function encodeContentBuffer(buf, contentEncoding) {
+  const enc = String(contentEncoding || '').trim().toLowerCase();
+  if (!enc || enc === 'identity') return buf;
+  if (enc === 'gzip' || enc === 'x-gzip') return zlib.gzipSync(buf);
+  if (enc === 'deflate') return zlib.deflateSync(buf);
+  if (enc === 'br' && typeof zlib.brotliCompressSync === 'function') return zlib.brotliCompressSync(buf);
+  return buf;
+}
+
+/**
+ * 为上游连接打开免 TUN 或系统代理隧道（如未配置或目标命中 NO_PROXY 则返回 null 走直连）
+ */
+async function openUpstreamProxySocket(targetUrl, proxyOptions = {}) {
+  if (isLoopbackHost(targetUrl.hostname)) return null;
+  const resolved = resolveEffectiveProxyForRequest(proxyOptions);
+  if (!resolved || !resolved.enabled || !resolved.httpProxy) return null;
+  if (resolved.noProxy && matchesNoProxy(targetUrl.hostname, resolved.noProxy)) return null;
+
+  let proxyParsed;
+  try {
+    proxyParsed = new URL(resolved.httpProxy);
+  } catch {
+    return null;
+  }
+  const targetPort = Number(targetUrl.port) || (targetUrl.protocol === 'https:' ? 443 : 80);
+  const handshakeTimeoutMs = 12000;
+  try {
+    const rawSocket = (proxyParsed.protocol === 'socks5:' || proxyParsed.protocol === 'socks5h:' || proxyParsed.protocol === 'socks:')
+      ? await openSocks5Tunnel(proxyParsed, targetUrl.hostname, targetPort, handshakeTimeoutMs)
+      : await openHttpConnectTunnel(proxyParsed, targetUrl.hostname, targetPort, handshakeTimeoutMs);
+
+    if (targetUrl.protocol === 'https:') {
+      return await new Promise((resolve, reject) => {
+        const tlsSocket = tls.connect({
+          socket: rawSocket,
+          servername: targetUrl.hostname,
+          rejectUnauthorized: true
+        }, () => resolve(tlsSocket));
+        tlsSocket.once('error', (err) => {
+          try { rawSocket.destroy(); } catch { }
+          reject(err);
+        });
+      });
+    }
+    return rawSocket;
+  } catch (err) {
+    if (resolved.strict) throw err;
+    return null;
+  }
+}
+
+function createCloudCodeContextProxy(options = {}) {
+  const allowLoopbackUpstream = Boolean(
+    options.allowLoopbackUpstreamForTest === true &&
+    (process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test' || process.env.NODE_TEST_CONTEXT)
+  );
+  let server = null;
+  let port = 0;
+  let enabled = false;
+  let overrides = normalizeContextOverrides(options.overrides);
+  let upstreamUrl = isValidUpstreamCloudCodeUrl(options.upstreamUrl, {
+    allowHttp: allowLoopbackUpstream,
+    allowLoopback: allowLoopbackUpstream
+  })
+    ? String(options.upstreamUrl).replace(/\/+$/, '')
+    : DEFAULT_UPSTREAM_CLOUDCODE_URL;
+  let lastAppliedAt = null;
+  let lastError = null;
+  let rewriteCount = 0;
+
+  const isTargetModelsPath = (reqUrl) => /\/v1internal:fetchAvailableModels(?:\?|$)/i.test(String(reqUrl || ''));
+
+  const handleRequest = async (clientReq, clientRes) => {
+    // 异步建立上游代理隧道前先暂停可读流，防止 POST 请求体在握手期间丢失
+    clientReq.pause();
+    const rawPath = String(clientReq.url || '/');
+    // 拦截带协议头的完整 URL 或协议相对路径，防止跨源 SSRF 与自环代理
+    if (!rawPath.startsWith('/') || rawPath.startsWith('//')) {
+      clientRes.writeHead(400, { 'Content-Type': 'application/json' });
+      clientRes.end(JSON.stringify({ error: 'invalid_relative_request_path' }));
+      return;
+    }
+
+    let expectedUpstream;
+    let targetUrl;
+    try {
+      expectedUpstream = new URL(upstreamUrl);
+      targetUrl = new URL(rawPath, expectedUpstream);
+    } catch {
+      clientRes.writeHead(400, { 'Content-Type': 'application/json' });
+      clientRes.end(JSON.stringify({ error: 'invalid_upstream_url' }));
+      return;
+    }
+
+    if (targetUrl.origin !== expectedUpstream.origin) {
+      clientRes.writeHead(403, { 'Content-Type': 'application/json' });
+      clientRes.end(JSON.stringify({ error: 'cross_origin_proxy_blocked' }));
+      return;
+    }
+
+    // 防止指向自身监听端口造成递归自环
+    const targetPortNum = Number(targetUrl.port) || (targetUrl.protocol === 'https:' ? 443 : 80);
+    if (isLoopbackHost(targetUrl.hostname) && port > 0 && targetPortNum === port) {
+      clientRes.writeHead(508, { 'Content-Type': 'application/json' });
+      clientRes.end(JSON.stringify({ error: 'proxy_loop_detected' }));
+      return;
+    }
+
+    const isHttps = targetUrl.protocol === 'https:';
+    const reqHeaders = {};
+    for (const [k, v] of Object.entries(clientReq.headers || {})) {
+      const lower = k.toLowerCase();
+      if (HOP_BY_HOP_HEADERS.has(lower) || lower === 'host') continue;
+      reqHeaders[k] = v;
+    }
+    reqHeaders.host = targetUrl.host;
+
+    const shouldIntercept = enabled && Object.keys(overrides).length > 0 && isTargetModelsPath(targetUrl.pathname + targetUrl.search);
+
+    let tunneledSocket = null;
+    try {
+      tunneledSocket = await openUpstreamProxySocket(targetUrl, options.proxyOptions || {});
+    } catch (proxyErr) {
+      lastError = proxyErr.message;
+      if (!clientRes.headersSent) {
+        clientRes.writeHead(502, { 'Content-Type': 'application/json' });
+        clientRes.end(JSON.stringify({ error: 'cloudcode_proxy_tunnel_error', detail: proxyErr.message }));
+      }
+      return;
+    }
+
+    const transport = isHttps ? https : http;
+    const reqOpts = {
+      hostname: targetUrl.hostname,
+      port: targetPortNum,
+      path: `${targetUrl.pathname}${targetUrl.search}`,
+      method: clientReq.method,
+      headers: reqHeaders,
+      ...(tunneledSocket ? { agent: false, createConnection: () => tunneledSocket } : {})
+    };
+
+    const upstreamReq = transport.request(reqOpts, (upstreamRes) => {
+      const outHeaders = {};
+      for (const [k, v] of Object.entries(upstreamRes.headers || {})) {
+        if (!HOP_BY_HOP_HEADERS.has(k.toLowerCase())) outHeaders[k] = v;
+      }
+      if (!shouldIntercept || upstreamRes.statusCode !== 200) {
+        clientRes.writeHead(upstreamRes.statusCode || 502, outHeaders);
+        upstreamRes.pipe(clientRes);
+        return;
+      }
+
+      const chunks = [];
+      let totalBytes = 0;
+      let streamingBypass = false;
+
+      upstreamRes.on('data', (chunk) => {
+        if (streamingBypass) {
+          clientRes.write(chunk);
+          return;
+        }
+        totalBytes += chunk.length;
+        if (totalBytes > MAX_INTERCEPT_BYTES) {
+          streamingBypass = true;
+          clientRes.writeHead(upstreamRes.statusCode || 200, outHeaders);
+          for (const prev of chunks) clientRes.write(prev);
+          chunks.length = 0;
+          clientRes.write(chunk);
+          return;
+        }
+        chunks.push(chunk);
+      });
+
+      upstreamRes.on('end', () => {
+        if (streamingBypass) {
+          clientRes.end();
+          return;
+        }
+        const rawBuf = Buffer.concat(chunks);
+        try {
+          const enc = upstreamRes.headers['content-encoding'];
+          const decoded = decodeContentBuffer(rawBuf, enc);
+          if (!decoded) {
+            clientRes.writeHead(upstreamRes.statusCode || 200, outHeaders);
+            clientRes.end(rawBuf);
+            return;
+          }
+          const rewritten = rewriteFetchAvailableModelsPayload(decoded.toString('utf8'), overrides);
+          if (!rewritten.modified) {
+            clientRes.writeHead(upstreamRes.statusCode || 200, outHeaders);
+            clientRes.end(rawBuf);
+            return;
+          }
+          rewriteCount += 1;
+          const finalBuf = encodeContentBuffer(Buffer.from(rewritten.text, 'utf8'), enc);
+          delete outHeaders['content-length'];
+          delete outHeaders['transfer-encoding'];
+          outHeaders['content-length'] = String(finalBuf.length);
+          clientRes.writeHead(upstreamRes.statusCode || 200, outHeaders);
+          clientRes.end(finalBuf);
+        } catch {
+          clientRes.writeHead(upstreamRes.statusCode || 200, outHeaders);
+          clientRes.end(rawBuf);
+        }
+      });
+
+      upstreamRes.on('error', (resErr) => {
+        lastError = resErr.message;
+        if (!clientRes.headersSent) {
+          clientRes.writeHead(502, { 'Content-Type': 'application/json' });
+          clientRes.end(JSON.stringify({ error: 'cloudcode_proxy_stream_error', detail: resErr.message }));
+        } else {
+          try { clientRes.destroy(resErr); } catch { }
+        }
+      });
+    });
+
+    if (shouldIntercept) {
+      upstreamReq.setTimeout(30000, () => {
+        upstreamReq.destroy(new Error('CloudCode fetchAvailableModels 请求超时'));
+      });
+    }
+
+    upstreamReq.on('error', (err) => {
+      lastError = err.message;
+      if (tunneledSocket && !tunneledSocket.destroyed) {
+        try { tunneledSocket.destroy(); } catch { }
+      }
+      if (!clientRes.headersSent) {
+        clientRes.writeHead(502, { 'Content-Type': 'application/json' });
+        clientRes.end(JSON.stringify({ error: 'cloudcode_proxy_upstream_error', detail: err.message }));
+      }
+    });
+
+    clientReq.on('aborted', () => {
+      try { upstreamReq.destroy(); } catch { }
+    });
+
+    clientReq.pipe(upstreamReq);
+    clientReq.resume();
+  };
+
+  async function callSetCloudCodeUrl(targetUrl, rpcOptions = {}) {
+    if (typeof options.setCloudCodeUrlFn === 'function') {
+      return await options.setCloudCodeUrlFn(targetUrl);
+    }
+    const api = rpcOptions.api || await connect(rpcOptions.connectOptions || {});
+    if (!api || typeof api.rpc !== 'function') {
+      throw new Error('Language Server RPC 通道尚未就绪');
+    }
+    return await api.rpc('SetCloudCodeURL', { cloudCodeUrl: targetUrl });
+  }
+
+  async function start() {
+    if (server && port > 0) return { ok: true, port, localUrl: `http://127.0.0.1:${port}` };
+    return await new Promise((resolve, reject) => {
+      const srv = http.createServer((req, res) => {
+        void handleRequest(req, res);
+      });
+      srv.on('error', reject);
+      srv.listen(0, '127.0.0.1', () => {
+        server = srv;
+        port = srv.address().port;
+        resolve({ ok: true, port, localUrl: `http://127.0.0.1:${port}` });
+      });
+    });
+  }
+
+  async function applyConfig({ enabled: nextEnabled, overrides: nextOverrides, upstreamUrl: nextUpstream, syncLs = true, rpcOptions = {} } = {}) {
+    if (nextOverrides !== undefined) {
+      overrides = normalizeContextOverrides(nextOverrides);
+    }
+    if (nextUpstream && isValidUpstreamCloudCodeUrl(nextUpstream, {
+      allowHttp: allowLoopbackUpstream,
+      allowLoopback: allowLoopbackUpstream
+    })) {
+      upstreamUrl = String(nextUpstream).replace(/\/+$/, '');
+    }
+    enabled = Boolean(nextEnabled);
+
+    if (!enabled) {
+      if (syncLs) {
+        try {
+          await callSetCloudCodeUrl(upstreamUrl, rpcOptions);
+        } catch (err) {
+          lastError = err.message;
+        }
+      }
+      await stop({ restoreUpstream: false });
+      lastAppliedAt = Date.now();
+      return getStatus();
+    }
+
+    const started = await start();
+    lastAppliedAt = Date.now();
+    lastError = null;
+    if (syncLs) {
+      try {
+        await callSetCloudCodeUrl(started.localUrl, rpcOptions);
+      } catch (err) {
+        lastError = err.message;
+        await stop({ restoreUpstream: false });
+        return { ...getStatus(), ok: false, error: err.message };
+      }
+    }
+    return { ...getStatus(), ok: true };
+  }
+
+  async function stop({ restoreUpstream = true, rpcOptions = {} } = {}) {
+    if (restoreUpstream && server && port > 0) {
+      try {
+        await callSetCloudCodeUrl(upstreamUrl, rpcOptions);
+      } catch { }
+    }
+    if (server) {
+      const closing = server;
+      server = null;
+      port = 0;
+      await new Promise((resolve) => {
+        closing.close(() => resolve());
+        if (typeof closing.closeAllConnections === 'function') {
+          try { closing.closeAllConnections(); } catch { }
+        }
+      });
+    }
+    enabled = false;
+    return { ok: true, stopped: true };
+  }
+
+  function getStatus() {
+    return {
+      ok: true,
+      enabled,
+      running: Boolean(server && port > 0),
+      port: port || null,
+      localUrl: port > 0 ? `http://127.0.0.1:${port}` : null,
+      upstreamUrl,
+      overrides: { ...overrides },
+      rewriteCount,
+      lastAppliedAt,
+      lastError
+    };
+  }
+
+  return {
+    start,
+    stop,
+    applyConfig,
+    getStatus
+  };
+}
+
+let sharedProxyInstance = null;
+
+function getSharedCloudCodeProxy(options = {}) {
+  if (!sharedProxyInstance) {
+    sharedProxyInstance = createCloudCodeContextProxy(options);
+  }
+  return sharedProxyInstance;
+}
+
+module.exports = {
+  DEFAULT_UPSTREAM_CLOUDCODE_URL,
+  CHECKPOINTER_KEY,
+  isValidUpstreamCloudCodeUrl,
+  normalizeContextOverrides,
+  rewriteFetchAvailableModelsPayload,
+  createCloudCodeContextProxy,
+  getSharedCloudCodeProxy
+};

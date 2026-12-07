@@ -1,0 +1,1388 @@
+'use strict';
+
+/**
+ * 跨平台启动器与代理参数管理模块 (launcher-config.js)
+ * 职责：
+ * 1. 幂等补齐或清理 `--remote-debugging-port=0` 启动参数；
+ * 2. 代理参数管理：开启代理时通过本地轻量启动包装器注入环境变量与 Chromium 代理参数，并按每条快捷方式独立记录原始目标与参数，关闭时按记录还原；
+ * 3. 提供脱离父进程 Job Object 的跨平台客户端重启控制器（Windows WMI 脱离、macOS 直启二进制、Linux 轮询退出）；
+ * 4. 在测试模式 (AG_METER_TEST_MODE=1 / NODE_ENV=test) 下不触碰宿主机真实快捷方式、注册表与进程。
+ */
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn, spawnSync } = require('child_process');
+const { getStateDir, getAppDataDir, isIsolatedTestPath, findAsarPath } = require('./asar-engine');
+const { loadModulesConfig, PROJECT_VERSION } = require('./modules-config');
+const { normalizeProxyUrl, formatChromiumBypassList, redactProxyUrl } = require('./meter-proxy');
+const {
+  findStandaloneNodePath,
+  removeMacDockLauncher,
+  addAppToMacDock,
+  removeAppFromMacDock
+} = require('./autostart');
+
+const REMOTE_DEBUG_FLAG = '--remote-debugging-port=0';
+const REMOTE_DEBUG_ANY_RE = /(?:^|\s)--remote-debugging-port(?:=|\s|$)/i;
+const REMOTE_DEBUG_MANAGED_RE = /(?:^|\s+)--remote-debugging-port=(?:"0"|'0'|0)(?=\s|$)/gi;
+const PROXY_SERVER_ARG_RE = /(?:^|\s+)--proxy-server=(?:"[^"]*"|'[^']*'|[^\s]+)/gi;
+const PROXY_BYPASS_ARG_RE = /(?:^|\s+)--proxy-bypass-list=(?:"[^"]*"|'[^']*'|[^\s]+)/gi;
+const WINDOWS_PROXY_WRAPPER_NAME = 'ag-context-meter-launch.vbs';
+const WINDOWS_PROXY_RUNNER_NAME = 'ag-context-meter-launch.mjs';
+const WINDOWS_SHORTCUT_RECORDS_NAME = 'shortcut-records.json';
+const LINUX_PROXY_WRAPPER_NAME = 'antigravity-context-meter-launch.sh';
+const LINUX_DESKTOP_RECORDS_NAME = 'linux-desktop-records.json';
+const MAC_NATIVE_LAUNCHER_NAME = 'Antigravity (Context Meter).app';
+const MAC_NATIVE_BUNDLE_ID = 'com.antigravity.context-meter.native-launcher';
+
+function isTestSafetyBlocked(options = {}) {
+  const isTestEnv = process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test';
+  if (!isTestEnv) return false;
+  if (options.allowInTest === true) return false;
+  if (typeof options._runPowerShell === 'function' || typeof options._spawn === 'function') return false;
+  const platform = options.platform || process.platform;
+  // Windows 分支会直接扫描宿主机真实快捷方式与 HKCU\Run，不能仅因 stateDir/homeDir 为临时目录就放行
+  if (platform === 'win32') return true;
+  const home = options.homeDir || '';
+  const state = options.stateDir || '';
+  if (home && isIsolatedTestPath(home)) return false;
+  if (state && isIsolatedTestPath(state)) return false;
+  return true;
+}
+
+function resolveWindowsPowerShellExe(env = process.env, existsFn = fs.existsSync) {
+  const sysRoot = String(env?.SystemRoot || env?.WINDIR || 'C:\\Windows').trim();
+  if (sysRoot) {
+    const full = path.win32.join(sysRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    try {
+      if (existsFn(full)) return full;
+    } catch { }
+  }
+  return 'powershell.exe';
+}
+
+/**
+ * 标准化运行期代理配置（对齐 Go language_server 与 Chromium 双协议规范）
+ */
+function resolveEffectiveProxyLaunchSpec(options = {}) {
+  const stateDir = options.stateDir || getStateDir();
+  const cfg = options.modulesConfig || loadModulesConfig({ stateDir });
+  const proxyCfg = options.proxyConfig || cfg?.modules?.proxy || {};
+  const enabled = proxyCfg.enabled === true;
+  const rawUrl = normalizeProxyUrl(proxyCfg.proxyUrl || proxyCfg.httpProxy || '');
+  const normalizedUrl = rawUrl ? rawUrl.replace(/^socks5h:\/\//i, 'socks5://') : '';
+  const bypassRaw = proxyCfg.bypassList !== undefined && proxyCfg.bypassList !== null
+    ? String(proxyCfg.bypassList)
+    : (proxyCfg.noProxy !== undefined && proxyCfg.noProxy !== null
+      ? String(proxyCfg.noProxy)
+      : 'localhost,127.0.0.1,::1,127.0.0.0/8,10.0.0.0/8,192.168.0.0/16,172.16.0.0/12,<local>');
+  const chromiumBypass = formatChromiumBypassList(bypassRaw);
+  const envNoProxy = chromiumBypass ? chromiumBypass.split(';').filter(Boolean).join(',') : '';
+  const active = Boolean(enabled && normalizedUrl);
+  return {
+    enabled: active,
+    proxyUrl: active ? normalizedUrl : '',
+    redactedProxyUrl: active ? (redactProxyUrl(normalizedUrl) || '') : '',
+    chromiumBypass: active ? chromiumBypass : '',
+    envNoProxy: active ? envNoProxy : ''
+  };
+}
+
+/**
+ * 幂等增删命令行中的 `--remote-debugging-port=0`，保留用户自定义端口与其它参数
+ */
+function ensureDebugFlagInArgs(rawArgs, { enabled = true } = {}) {
+  const current = String(rawArgs ?? '').trim();
+  if (enabled) {
+    if (REMOTE_DEBUG_ANY_RE.test(current)) {
+      return { changed: false, configured: true, alreadyConfigured: true, args: current };
+    }
+    const nextArgs = current ? `${current} ${REMOTE_DEBUG_FLAG}` : REMOTE_DEBUG_FLAG;
+    return { changed: true, configured: true, args: nextArgs };
+  }
+  REMOTE_DEBUG_MANAGED_RE.lastIndex = 0;
+  if (!REMOTE_DEBUG_MANAGED_RE.test(current)) {
+    return { changed: false, configured: REMOTE_DEBUG_ANY_RE.test(current), args: current };
+  }
+  REMOTE_DEBUG_MANAGED_RE.lastIndex = 0;
+  const stripped = current.replace(REMOTE_DEBUG_MANAGED_RE, ' ').replace(/\s{2,}/g, ' ').trim();
+  return {
+    changed: stripped !== current,
+    configured: REMOTE_DEBUG_ANY_RE.test(stripped),
+    removed: stripped !== current,
+    args: stripped
+  };
+}
+
+/**
+ * 剥离由插件写入的代理命令行参数
+ */
+function stripManagedProxyArgs(rawArgs) {
+  return String(rawArgs ?? '')
+    .replace(PROXY_SERVER_ARG_RE, ' ')
+    .replace(PROXY_BYPASS_ARG_RE, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+/**
+ * 构造合并了 CDP 与免 TUN 代理参数的目标启动参数数组
+ */
+function buildDesktopLaunchArgs({ cdpEnabled = true, proxySpec = null, extraArgs = [] } = {}) {
+  const args = [];
+  if (cdpEnabled) {
+    args.push(REMOTE_DEBUG_FLAG);
+  }
+  if (proxySpec && proxySpec.enabled && proxySpec.proxyUrl) {
+    args.push(`--proxy-server=${proxySpec.proxyUrl}`);
+    if (proxySpec.chromiumBypass) {
+      args.push(`--proxy-bypass-list=${proxySpec.chromiumBypass}`);
+    }
+  }
+  for (const item of Array.isArray(extraArgs) ? extraArgs : []) {
+    const clean = String(item || '').trim();
+    if (clean && !args.includes(clean)) args.push(clean);
+  }
+  return args;
+}
+
+/**
+ * 构造合并了免 TUN 代理环境变量的启动环境对象
+ */
+function buildDesktopLaunchEnv(baseEnv = process.env, proxySpec = null) {
+  const env = { ...(baseEnv || {}) };
+  if (proxySpec && proxySpec.enabled && proxySpec.proxyUrl) {
+    for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']) {
+      env[k] = proxySpec.proxyUrl;
+    }
+    if (proxySpec.envNoProxy) {
+      env.NO_PROXY = proxySpec.envNoProxy;
+      env.no_proxy = proxySpec.envNoProxy;
+    }
+    env.NODE_USE_ENV_PROXY = '1';
+    env.AG_METER_NO_TUN_LAUNCH = '1';
+  }
+  return env;
+}
+
+/**
+ * 探测宿主桌面可执行文件路径
+ */
+function resolveDesktopExecutable(options = {}) {
+  const platform = options.platform || process.platform;
+  const homeDir = options.homeDir || os.homedir();
+  const env = options.env || process.env;
+  const existsFn = typeof options._existsSync === 'function' ? options._existsSync : fs.existsSync;
+
+  if (options.execPath && existsFn(options.execPath)) {
+    return path.resolve(options.execPath);
+  }
+
+  let asarPath = null;
+  try { asarPath = findAsarPath(options.customPath || null); } catch { }
+  if (asarPath) {
+    if (platform === 'darwin') {
+      const appBundle = path.resolve(asarPath, '..', '..', '..');
+      const exe = path.join(appBundle, 'Contents', 'MacOS', 'Antigravity');
+      if (existsFn(exe)) return exe;
+      return appBundle;
+    }
+    const installDir = path.resolve(asarPath, '..', '..');
+    const names = platform === 'win32'
+      ? ['Antigravity.exe', 'antigravity.exe']
+      : ['antigravity', 'Antigravity'];
+    for (const n of names) {
+      const cand = path.join(installDir, n);
+      if (existsFn(cand)) return cand;
+    }
+  }
+
+  if (platform === 'win32') {
+    const localApp = env.LOCALAPPDATA || path.win32.join(homeDir, 'AppData', 'Local');
+    const pf = env.ProgramFiles || 'C:\\Program Files';
+    const candidates = [
+      path.win32.join(localApp, 'Programs', 'Antigravity', 'Antigravity.exe'),
+      path.win32.join(localApp, 'Programs', 'antigravity', 'Antigravity.exe'),
+      path.win32.join(pf, 'Antigravity', 'Antigravity.exe')
+    ];
+    for (const cand of candidates) {
+      if (existsFn(cand)) return cand;
+    }
+    return candidates[0];
+  }
+
+  if (platform === 'darwin') {
+    const candidates = [
+      '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+      path.join(homeDir, 'Applications', 'Antigravity.app', 'Contents', 'MacOS', 'Antigravity')
+    ];
+    for (const cand of candidates) {
+      if (existsFn(cand)) return cand;
+    }
+    return candidates[0];
+  }
+
+  const linuxCandidates = [
+    '/usr/bin/antigravity',
+    '/usr/local/bin/antigravity',
+    '/opt/Antigravity/antigravity',
+    path.join(homeDir, '.local', 'bin', 'antigravity')
+  ];
+  for (const cand of linuxCandidates) {
+    if (existsFn(cand)) return cand;
+  }
+  return 'antigravity';
+}
+
+/**
+ * 解析供 Windows VBS 包装器使用的脚本运行时（优先独立 node，缺失时通过 ELECTRON_RUN_AS_NODE=1 复用 Antigravity.exe）
+ */
+function resolveWindowsRunnerRuntime(exePath, options = {}) {
+  if (options.nodePath && fs.existsSync(options.nodePath)) {
+    return { runtimeExe: options.nodePath, useElectronAsNode: false };
+  }
+  if (!process.versions?.electron && process.execPath && fs.existsSync(process.execPath)) {
+    return { runtimeExe: process.execPath, useElectronAsNode: false };
+  }
+  try {
+    const standalone = findStandaloneNodePath({ platform: 'win32' });
+    if (standalone && fs.existsSync(standalone)) {
+      return { runtimeExe: standalone, useElectronAsNode: false };
+    }
+  } catch { }
+  if (exePath) {
+    return { runtimeExe: exePath, useElectronAsNode: true };
+  }
+  return { runtimeExe: 'node.exe', useElectronAsNode: false };
+}
+
+/**
+ * 生成 Windows 无黑窗免 TUN 启动包装器文件（按每条快捷方式独立读取原目标与原参数，防多实例串改）
+ */
+function ensureWindowsProxyLauncherFiles(options = {}) {
+  const stateDir = options.stateDir || getStateDir();
+  const exePath = resolveDesktopExecutable({ ...options, platform: 'win32' });
+  const cdpEnabled = options.cdpEnabled !== false;
+  const proxySpec = options.proxySpec || resolveEffectiveProxyLaunchSpec({ ...options, stateDir });
+  const launcherDir = path.join(stateDir, 'launchers');
+  fs.mkdirSync(launcherDir, { recursive: true });
+
+  const configPath = path.join(launcherDir, 'launch-config.json');
+  const recordsPath = path.join(launcherDir, WINDOWS_SHORTCUT_RECORDS_NAME);
+  const runnerPath = path.join(launcherDir, WINDOWS_PROXY_RUNNER_NAME);
+  const vbsPath = path.join(launcherDir, WINDOWS_PROXY_WRAPPER_NAME);
+
+  const launchConfig = {
+    version: 2,
+    execPath: exePath,
+    cdpEnabled,
+    proxyEnabled: Boolean(proxySpec.enabled),
+    proxyUrl: proxySpec.proxyUrl || '',
+    chromiumBypass: proxySpec.chromiumBypass || '',
+    envNoProxy: proxySpec.envNoProxy || '',
+    updatedAt: new Date().toISOString()
+  };
+  fs.writeFileSync(configPath, JSON.stringify(launchConfig, null, 2), 'utf8');
+  if (!fs.existsSync(recordsPath)) {
+    fs.writeFileSync(recordsPath, '{}\n', 'utf8');
+  }
+
+  const runnerCode = [
+    "import { spawn } from 'node:child_process';",
+    "import { existsSync, readFileSync } from 'node:fs';",
+    "import { dirname, join } from 'node:path';",
+    "import { fileURLToPath } from 'node:url';",
+    '',
+    'function splitArgString(raw) {',
+    '  const out = [];',
+    '  const s = String(raw || "").trim();',
+    '  let cur = "";',
+    '  let quote = "";',
+    '  for (let i = 0; i < s.length; i++) {',
+    '    const ch = s[i];',
+    '    if (quote) {',
+    '      if (ch === quote) { quote = ""; } else { cur += ch; }',
+    '    } else if (ch === "\\"" || ch === "\'") {',
+    '      quote = ch;',
+    '    } else if (/\\s/.test(ch)) {',
+    '      if (cur) { out.push(cur); cur = ""; }',
+    '    } else {',
+    '      cur += ch;',
+    '    }',
+    '  }',
+    '  if (cur) out.push(cur);',
+    '  return out;',
+    '}',
+    '',
+    'const dir = dirname(fileURLToPath(import.meta.url));',
+    "const cfg = JSON.parse(readFileSync(join(dir, 'launch-config.json'), 'utf8'));",
+    "const recPath = join(dir, 'shortcut-records.json');",
+    'let records = {};',
+    'try { if (existsSync(recPath)) records = JSON.parse(readFileSync(recPath, "utf8")) || {}; } catch {}',
+    'const rawArgv = process.argv.slice(2);',
+    'let shortcutId = "";',
+    'const passArgs = [];',
+    'for (const a of rawArgv) {',
+    '  if (a.startsWith("--ag-shortcut-id=")) { shortcutId = a.slice("--ag-shortcut-id=".length).trim(); continue; }',
+    '  passArgs.push(a);',
+    '}',
+    'const rec = (shortcutId && records[shortcutId] && typeof records[shortcutId] === "object") ? records[shortcutId] : null;',
+    'const targetExe = (rec && rec.targetPath) ? rec.targetPath : cfg.execPath;',
+    'const savedArgs = (rec && rec.arguments) ? splitArgString(rec.arguments) : [];',
+    'const combinedBase = [...savedArgs, ...passArgs];',
+    'const args = [...savedArgs];',
+    "if (cfg.cdpEnabled && !combinedBase.some(a => /^--remote-debugging-port(?:=|$)/i.test(a))) {",
+    "  args.push('--remote-debugging-port=0');",
+    '}',
+    'const env = { ...process.env };',
+    'delete env.ELECTRON_RUN_AS_NODE;',
+    'if (cfg.proxyEnabled && cfg.proxyUrl) {',
+    "  for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']) {",
+    '    env[k] = cfg.proxyUrl;',
+    '  }',
+    '  if (cfg.envNoProxy) {',
+    '    env.NO_PROXY = cfg.envNoProxy;',
+    '    env.no_proxy = cfg.envNoProxy;',
+    '  }',
+    "  env.NODE_USE_ENV_PROXY = '1';",
+    "  env.AG_METER_NO_TUN_LAUNCH = '1';",
+    "  if (!combinedBase.some(a => /^--proxy-server=/i.test(a))) args.push('--proxy-server=' + cfg.proxyUrl);",
+    "  if (cfg.chromiumBypass && !combinedBase.some(a => /^--proxy-bypass-list=/i.test(a))) {",
+    "    args.push('--proxy-bypass-list=' + cfg.chromiumBypass);",
+    '  }',
+    '}',
+    'args.push(...passArgs);',
+    'const child = spawn(targetExe, args, { detached: true, stdio: "ignore", env, windowsHide: false, cwd: (rec && rec.workingDirectory) || undefined });',
+    'child.unref();'
+  ].join('\n');
+  fs.writeFileSync(runnerPath, runnerCode, 'utf8');
+
+  const runtimeInfo = resolveWindowsRunnerRuntime(exePath, options);
+  const escVbs = (s) => String(s || '').replace(/"/g, '""');
+  const vbsLines = [
+    'Option Explicit',
+    'Dim shell, args, i, extra, cmd',
+    'Set shell = CreateObject("WScript.Shell")',
+    runtimeInfo.useElectronAsNode ? 'shell.Environment("Process")("ELECTRON_RUN_AS_NODE") = "1"' : '',
+    'extra = ""',
+    'Set args = WScript.Arguments',
+    'For i = 0 To args.Count - 1',
+    '  extra = extra & " """ & Replace(args(i), """", """""") & """"',
+    'Next',
+    `cmd = """${escVbs(runtimeInfo.runtimeExe)}"" ""${escVbs(runnerPath)}""" & extra`,
+    'shell.Run cmd, 0, False'
+  ].filter(Boolean);
+  fs.writeFileSync(vbsPath, vbsLines.join('\r\n') + '\r\n', 'utf8');
+
+  return { launcherDir, configPath, recordsPath, runnerPath, vbsPath, execPath: exePath };
+}
+
+/**
+ * 解析并修补 Windows 注册表 Run / 协议命令行字符串（严格校验可执行叶文件名为 Antigravity.exe）
+ */
+function patchWindowsCommandString(rawValue, { cdpEnabled = true, isProtocol = false } = {}) {
+  const raw = String(rawValue ?? '').trim();
+  if (!raw) return { matched: false, changed: false, configured: false, value: raw };
+  const m = raw.match(/^\s*(?:"([^"]+)"|([^\s"]+))([\s\S]*)$/);
+  if (!m) return { matched: false, changed: false, configured: false, value: raw };
+  const exePath = String(m[1] || m[2] || '').trim();
+  const exeLeaf = exePath.split(/[\\/]/).pop() || '';
+  if (exeLeaf.toLowerCase() !== 'antigravity.exe') {
+    return { matched: false, changed: false, configured: false, value: raw };
+  }
+  const quotedExe = m[1] ? `"${exePath}"` : (/\s/.test(exePath) ? `"${exePath}"` : exePath);
+  const rest = String(m[3] || '').trim();
+  if (cdpEnabled) {
+    if (REMOTE_DEBUG_ANY_RE.test(rest)) {
+      return { matched: true, changed: false, configured: true, value: raw };
+    }
+    const nextValue = isProtocol
+      ? (rest ? `${quotedExe} ${REMOTE_DEBUG_FLAG} ${rest}` : `${quotedExe} ${REMOTE_DEBUG_FLAG}`)
+      : (rest ? `${quotedExe} ${rest} ${REMOTE_DEBUG_FLAG}` : `${quotedExe} ${REMOTE_DEBUG_FLAG}`);
+    return { matched: true, changed: nextValue !== raw, configured: true, value: nextValue };
+  }
+  const stripped = ensureDebugFlagInArgs(rest, { enabled: false });
+  const nextValue = stripped.args ? `${quotedExe} ${stripped.args}` : quotedExe;
+  return { matched: true, changed: nextValue !== raw, configured: stripped.configured, value: nextValue };
+}
+
+/**
+ * 批量过滤并修补 Windows HKCU\Run 键值对映射（直接复用于单元测试与生产校准）
+ */
+function patchWindowsRunRegistryMap(entries = {}, { cdpEnabled = true } = {}) {
+  const updates = [];
+  const configured = [];
+  for (const [name, val] of Object.entries(entries || {})) {
+    const res = patchWindowsCommandString(val, { cdpEnabled });
+    if (!res.matched) continue;
+    if (res.changed) updates.push({ name, value: res.value });
+    if (res.configured) configured.push(name);
+  }
+  return { updates, configured };
+}
+
+/**
+ * 修补 Linux .desktop 文件中的 Exec= 行（按需切换代理包装器并保留原始命令以便还原）
+ */
+function patchLinuxDesktopEntry(content, { cdpEnabled = true, proxySpec = null, wrapperPath = '', originalExec = '', fallbackExec = '/usr/bin/antigravity %U' } = {}) {
+  const lines = String(content || '').split(/\r?\n/);
+  let changed = false;
+  let matchedTarget = false;
+  let capturedOriginalExec = '';
+  const out = lines.map((line) => {
+    if (!/^\s*Exec\s*=/i.test(line)) return line;
+    const eqIdx = line.indexOf('=');
+    const prefix = line.slice(0, eqIdx + 1);
+    const cmd = line.slice(eqIdx + 1).trim();
+    const isTarget = /antigravity/i.test(cmd) || (wrapperPath && cmd.includes(LINUX_PROXY_WRAPPER_NAME));
+    if (!isTarget) return line;
+    matchedTarget = true;
+
+    if (proxySpec && proxySpec.enabled && wrapperPath) {
+      if (!cmd.includes(LINUX_PROXY_WRAPPER_NAME) && !capturedOriginalExec) {
+        capturedOriginalExec = stripManagedProxyArgs(cmd);
+      }
+      const nextLine = `${prefix}"${wrapperPath}" %U`;
+      if (nextLine !== line) changed = true;
+      return nextLine;
+    }
+
+    let cleaned = cmd;
+    if (cleaned.includes(LINUX_PROXY_WRAPPER_NAME)) {
+      cleaned = String(originalExec || fallbackExec || '/usr/bin/antigravity %U').trim();
+    }
+    cleaned = stripManagedProxyArgs(cleaned);
+    const patched = ensureDebugFlagInArgs(cleaned, { enabled: cdpEnabled });
+    const nextLine = `${prefix}${patched.args}`;
+    if (nextLine !== line) changed = true;
+    return nextLine;
+  });
+  return { changed, matchedTarget, capturedOriginalExec, content: out.join('\n') };
+}
+
+/**
+ * macOS 轻量启动器路径与构建（直启 Antigravity 二进制，不拉起外置 watch 守护）
+ */
+function resolveNativeMacLauncherAppPath(options = {}) {
+  const homeDir = options.homeDir || os.homedir();
+  const baseDir = options.macLauncherDir || path.join(homeDir, 'Applications');
+  return path.join(baseDir, MAC_NATIVE_LAUNCHER_NAME);
+}
+
+function installNativeMacLauncherApp(options = {}) {
+  const appPath = resolveNativeMacLauncherAppPath(options);
+  const stateDir = options.stateDir || getStateDir();
+  const execPath = resolveDesktopExecutable({ ...options, platform: 'darwin' });
+  const cdpEnabled = options.cdpEnabled !== false;
+  const proxySpec = options.proxySpec || resolveEffectiveProxyLaunchSpec({ ...options, stateDir });
+
+  const launcherDir = path.join(stateDir, 'launchers');
+  fs.mkdirSync(launcherDir, { recursive: true });
+  const configPath = path.join(launcherDir, 'mac-launch-config.json');
+  fs.writeFileSync(configPath, JSON.stringify({
+    version: 1,
+    execPath,
+    cdpEnabled,
+    proxyEnabled: Boolean(proxySpec.enabled),
+    proxyUrl: proxySpec.proxyUrl || '',
+    chromiumBypass: proxySpec.chromiumBypass || '',
+    envNoProxy: proxySpec.envNoProxy || '',
+    updatedAt: new Date().toISOString()
+  }, null, 2), 'utf8');
+
+  const contentsDir = path.join(appPath, 'Contents');
+  const macOsDir = path.join(contentsDir, 'MacOS');
+  const resourcesDir = path.join(contentsDir, 'Resources');
+  fs.mkdirSync(macOsDir, { recursive: true });
+  fs.mkdirSync(resourcesDir, { recursive: true });
+
+  const bundleVersion = String(options.version || PROJECT_VERSION || '1.0.12').trim();
+  const plist = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+    '<plist version="1.0">',
+    '<dict>',
+    '  <key>CFBundleDevelopmentRegion</key><string>en</string>',
+    '  <key>CFBundleExecutable</key><string>launch</string>',
+    `  <key>CFBundleIdentifier</key><string>${MAC_NATIVE_BUNDLE_ID}</string>`,
+    '  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>',
+    '  <key>CFBundleName</key><string>Antigravity (Context Meter)</string>',
+    '  <key>CFBundlePackageType</key><string>APPL</string>',
+    `  <key>CFBundleShortVersionString</key><string>${bundleVersion}</string>`,
+    `  <key>CFBundleVersion</key><string>${bundleVersion}</string>`,
+    '  <key>CFBundleIconFile</key><string>AppIcon</string>',
+    '  <key>LSUIElement</key><true/>',
+    '</dict>',
+    '</plist>',
+    ''
+  ].join('\n');
+  fs.writeFileSync(path.join(contentsDir, 'Info.plist'), plist, 'utf8');
+
+  const shQuote = (s) => `'${String(s || '').replace(/'/g, `'\\''`)}'`;
+  const launchArgs = buildDesktopLaunchArgs({ cdpEnabled, proxySpec });
+  const envExports = [];
+  if (proxySpec.enabled && proxySpec.proxyUrl) {
+    for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']) {
+      envExports.push(`export ${k}=${shQuote(proxySpec.proxyUrl)}`);
+    }
+    if (proxySpec.envNoProxy) {
+      envExports.push(`export NO_PROXY=${shQuote(proxySpec.envNoProxy)}`);
+      envExports.push(`export no_proxy=${shQuote(proxySpec.envNoProxy)}`);
+    }
+    envExports.push('export NODE_USE_ENV_PROXY=1');
+    envExports.push('export AG_METER_NO_TUN_LAUNCH=1');
+  }
+  const scriptContent = [
+    '#!/bin/sh',
+    'set -e',
+    `TARGET_BIN=${shQuote(execPath)}`,
+    'if [ ! -x "$TARGET_BIN" ]; then',
+    '  TARGET_BIN="/Applications/Antigravity.app/Contents/MacOS/Antigravity"',
+    'fi',
+    ...envExports,
+    `exec "$TARGET_BIN" ${launchArgs.map(shQuote).join(' ')} "$@"`,
+    ''
+  ].join('\n');
+  const scriptPath = path.join(macOsDir, 'launch');
+  fs.writeFileSync(scriptPath, scriptContent, { mode: 0o755 });
+  try { fs.chmodSync(scriptPath, 0o755); } catch { }
+
+  // 尝试复用官方 Antigravity 图标
+  try {
+    const iconCandidates = [
+      path.resolve(path.dirname(execPath), '..', 'Resources', 'AppIcon.icns'),
+      '/Applications/Antigravity.app/Contents/Resources/AppIcon.icns'
+    ];
+    for (const cand of iconCandidates) {
+      if (fs.existsSync(cand)) {
+        fs.copyFileSync(cand, path.join(resourcesDir, 'AppIcon.icns'));
+        break;
+      }
+    }
+  } catch { }
+
+  if (options.addToDock === true && process.platform === 'darwin') {
+    try { addAppToMacDock(appPath); } catch { }
+  }
+
+  return { ok: true, appPath, scriptPath, configPath, execPath, launchArgs };
+}
+
+function removeNativeMacLauncherApp(options = {}) {
+  const appPath = resolveNativeMacLauncherAppPath(options);
+  let removed = false;
+  if (fs.existsSync(appPath)) {
+    if (process.platform === 'darwin') {
+      try { removeAppFromMacDock(appPath); } catch { }
+    }
+    fs.rmSync(appPath, { recursive: true, force: true });
+    removed = true;
+  }
+  // 顺手清理旧版 watch Dock 启动器（如存在）
+  try {
+    removeMacDockLauncher({
+      homeDir: options.homeDir,
+      platform: 'darwin',
+      outDir: options.macLauncherDir,
+      allowNonIsolatedInTest: options.allowInTest === true
+    });
+  } catch { }
+  return { ok: true, removed, appPath };
+}
+
+/**
+ * 构造 Windows 快捷方式批量修补 PowerShell 脚本（通过环境变量传入路径与配置，按每条 .lnk 独立记录原始目标与参数）
+ */
+function buildWindowsShortcutPatchPsScript() {
+  return `
+$ErrorActionPreference = 'Stop'
+$cdpEnable = ($env:AG_LAUNCHER_CDP_ENABLE -eq '1')
+$proxyEnable = ($env:AG_LAUNCHER_PROXY_ENABLE -eq '1')
+$proxyVbs = [string]$env:AG_LAUNCHER_PROXY_VBS
+$recordsPath = [string]$env:AG_LAUNCHER_RECORDS_PATH
+$targetExeFallback = [string]$env:AG_LAUNCHER_TARGET_EXE
+
+$records = @{}
+if ($recordsPath -and (Test-Path -LiteralPath $recordsPath)) {
+  try {
+    $rawJson = Get-Content -LiteralPath $recordsPath -Raw -Encoding UTF8
+    if ($rawJson) {
+      $obj = $rawJson | ConvertFrom-Json
+      if ($obj) {
+        foreach ($prop in $obj.PSObject.Properties) {
+          $records[$prop.Name] = @{
+            lnkPath = [string]$prop.Value.lnkPath
+            targetPath = [string]$prop.Value.targetPath
+            arguments = [string]$prop.Value.arguments
+            workingDirectory = [string]$prop.Value.workingDirectory
+            iconLocation = [string]$prop.Value.iconLocation
+          }
+        }
+      }
+    }
+  } catch {}
+}
+$recordsDirty = $false
+
+function Get-ShortcutId([string]$p) {
+  $sha = [System.Security.Cryptography.SHA1]::Create()
+  $bytes = [System.Text.Encoding]::UTF8.GetBytes($p.ToLowerInvariant())
+  $hash = $sha.ComputeHash($bytes)
+  return ([System.BitConverter]::ToString($hash).Replace('-', '').ToLowerInvariant()).Substring(0, 12)
+}
+
+function Parse-RunCommand([string]$rawVal) {
+  $trimmed = $rawVal.Trim()
+  if (-not $trimmed) { return $null }
+  $m = [regex]::Match($trimmed, '^\\s*(?:"([^"]+)"|([^\\s"]+))([\\s\\S]*)$')
+  if (-not $m.Success) { return $null }
+  $exe = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value }
+  $leaf = [System.IO.Path]::GetFileName($exe)
+  if ($leaf -ine 'Antigravity.exe') { return $null }
+  $quoted = if ($m.Groups[1].Success -or $exe -match '\\s') { '"' + $exe + '"' } else { $exe }
+  return @{ exe = $exe; quoted = $quoted; rest = $m.Groups[3].Value.Trim() }
+}
+
+$updated = New-Object 'System.Collections.Generic.List[string]'
+$configured = New-Object 'System.Collections.Generic.List[string]'
+$readOnly = New-Object 'System.Collections.Generic.List[string]'
+$proxyWrapped = New-Object 'System.Collections.Generic.List[string]'
+$ws = $null
+
+$scanDirs = New-Object 'System.Collections.Generic.List[object]'
+$seenDirs = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+
+function Add-ScanDir([string]$dir, [bool]$isCommon, [bool]$includeSub) {
+  if ([string]::IsNullOrWhiteSpace($dir)) { return }
+  if (-not (Test-Path -LiteralPath $dir -PathType Container)) { return }
+  try { $norm = [System.IO.Path]::GetFullPath($dir).TrimEnd('\\') } catch { return }
+  if ($seenDirs.Add($norm)) {
+    $scanDirs.Add([pscustomobject]@{ Dir = $norm; IsCommon = $isCommon })
+  }
+  if ($includeSub) {
+    foreach ($sub in @(Get-ChildItem -LiteralPath $norm -Directory -ErrorAction SilentlyContinue)) {
+      if ($sub.Name -notmatch '(?i)antigravity') { continue }
+      try { $sn = [System.IO.Path]::GetFullPath($sub.FullName).TrimEnd('\\') } catch { continue }
+      if ($seenDirs.Add($sn)) {
+        $scanDirs.Add([pscustomobject]@{ Dir = $sn; IsCommon = $isCommon })
+      }
+    }
+  }
+}
+
+$zhDesktop = [string]::new([char[]]@(0x684C, 0x9762))
+Add-ScanDir ([Environment]::GetFolderPath('DesktopDirectory')) $false $false
+if ($env:USERPROFILE) {
+  Add-ScanDir (Join-Path $env:USERPROFILE 'Desktop') $false $false
+  Add-ScanDir (Join-Path $env:USERPROFILE $zhDesktop) $false $false
+}
+foreach ($od in @($env:OneDrive, $env:OneDriveConsumer, $env:OneDriveCommercial)) {
+  if ($od) {
+    Add-ScanDir (Join-Path $od 'Desktop') $false $false
+    Add-ScanDir (Join-Path $od $zhDesktop) $false $false
+  }
+}
+Add-ScanDir ([Environment]::GetFolderPath('Programs')) $false $true
+Add-ScanDir ([Environment]::GetFolderPath('StartMenu')) $false $false
+Add-ScanDir ([Environment]::GetFolderPath('Startup')) $false $false
+if ($env:APPDATA) {
+  Add-ScanDir (Join-Path $env:APPDATA 'Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar') $false $false
+}
+Add-ScanDir ([Environment]::GetFolderPath('CommonDesktopDirectory')) $true $false
+Add-ScanDir ([Environment]::GetFolderPath('CommonPrograms')) $true $true
+
+$seenLnk = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($spec in $scanDirs) {
+  foreach ($item in @(Get-ChildItem -LiteralPath ([string]$spec.Dir) -Filter '*.lnk' -File -ErrorAction SilentlyContinue)) {
+    if ($item.Length -lt 32 -or $item.Length -gt 65536) { continue }
+    $lnkPath = [string]$item.FullName
+    if (-not $seenLnk.Add($lnkPath)) { continue }
+    try {
+      $rawBytes = [System.IO.File]::ReadAllBytes($lnkPath)
+      $u16 = [System.Text.Encoding]::Unicode.GetString($rawBytes)
+      $lat = [System.Text.Encoding]::GetEncoding(28591).GetString($rawBytes)
+      $hitsAgy = ($u16.IndexOf('antigravity.exe', [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -or
+                  $lat.IndexOf('antigravity.exe', [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -or
+                  $u16.IndexOf('ag-context-meter-launch.vbs', [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -or
+                  $lat.IndexOf('ag-context-meter-launch.vbs', [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+      if (-not $hitsAgy) { continue }
+      if (-not $ws) { $ws = New-Object -ComObject WScript.Shell }
+      $sc = $ws.CreateShortcut($lnkPath)
+      $target = [string]$sc.TargetPath
+      $leaf = [System.IO.Path]::GetFileName($target)
+      $curArgs = [string]$sc.Arguments
+      $isWrapped = ($leaf -ieq 'wscript.exe' -and $curArgs -match 'ag-context-meter-launch\\.vbs')
+      $isDirect = ($leaf -ieq 'Antigravity.exe')
+      if (-not $isDirect -and -not $isWrapped) { continue }
+
+      $scId = Get-ShortcutId $lnkPath
+
+      if ($proxyEnable -and $proxyVbs) {
+        if ($isDirect) {
+          $origArgsClean = ([regex]::Replace($curArgs, '(?:^|\\s+)--remote-debugging-port=(?:"0"|''0''|0)(?=\\s|$)', ' ')).Trim()
+          $records[$scId] = @{
+            lnkPath = $lnkPath
+            targetPath = $target
+            arguments = $origArgsClean
+            workingDirectory = [string]$sc.WorkingDirectory
+            iconLocation = if ($sc.IconLocation -and $sc.IconLocation -notmatch 'wscript\\.exe') { [string]$sc.IconLocation } else { "$target,0" }
+          }
+          $recordsDirty = $true
+        }
+        $wscriptExe = Join-Path $env:SystemRoot 'System32\\wscript.exe'
+        $savedRec = $records[$scId]
+        $iconLoc = if ($savedRec -and $savedRec.iconLocation) { [string]$savedRec.iconLocation } elseif ($sc.IconLocation -and $sc.IconLocation -notmatch 'wscript\\.exe') { [string]$sc.IconLocation } elseif ($isDirect) { "$target,0" } elseif ($targetExeFallback) { "$targetExeFallback,0" } else { '' }
+        $desiredArgs = "//B //Nologo ""$proxyVbs"" --ag-shortcut-id=$scId"
+        if (-not $isWrapped -or $curArgs.Trim() -ne $desiredArgs) {
+          try {
+            $sc.TargetPath = $wscriptExe
+            $sc.Arguments = $desiredArgs
+            if ($iconLoc) { $sc.IconLocation = $iconLoc }
+            if ($isDirect) { $sc.WorkingDirectory = [System.IO.Path]::GetDirectoryName($target) }
+            $sc.Save()
+            $updated.Add($lnkPath)
+          } catch {
+            $readOnly.Add($lnkPath)
+          }
+        }
+        $configured.Add($lnkPath)
+        $proxyWrapped.Add($lnkPath)
+        continue
+      }
+
+      if ($isWrapped) {
+        $savedRec = $records[$scId]
+        $restoreExe = if ($savedRec -and $savedRec.targetPath) { [string]$savedRec.targetPath } else { '' }
+        if (-not $restoreExe -and $sc.IconLocation) {
+          $iconPart = ($sc.IconLocation -split ',')[0].Trim()
+          if ($iconPart -and (Test-Path -LiteralPath $iconPart)) { $restoreExe = $iconPart }
+        }
+        if (-not $restoreExe) { $restoreExe = $targetExeFallback }
+        if ($restoreExe) {
+          $baseOrigArgs = if ($savedRec -and $savedRec.arguments) { [string]$savedRec.arguments } else { '' }
+          $restoredArgs = if ($cdpEnable) {
+            if ($baseOrigArgs -match '(?:^|\\s)--remote-debugging-port(?:=|\\s|$)') { $baseOrigArgs } else { ($baseOrigArgs + ' --remote-debugging-port=0').Trim() }
+          } else {
+            ([regex]::Replace($baseOrigArgs, '(?:^|\\s+)--remote-debugging-port=(?:"0"|''0''|0)(?=\\s|$)', ' ')).Trim()
+          }
+          try {
+            $sc.TargetPath = $restoreExe
+            $sc.Arguments = $restoredArgs
+            $sc.WorkingDirectory = if ($savedRec -and $savedRec.workingDirectory) { [string]$savedRec.workingDirectory } else { [System.IO.Path]::GetDirectoryName($restoreExe) }
+            $sc.IconLocation = if ($savedRec -and $savedRec.iconLocation) { [string]$savedRec.iconLocation } else { "$restoreExe,0" }
+            $sc.Save()
+            $updated.Add($lnkPath)
+            if ($cdpEnable) { $configured.Add($lnkPath) }
+          } catch {
+            $readOnly.Add($lnkPath)
+          }
+        }
+        continue
+      }
+
+      if ($cdpEnable) {
+        if ($curArgs -match '(?:^|\\s)--remote-debugging-port(?:=|\\s|$)') {
+          $configured.Add($lnkPath)
+          continue
+        }
+        $nextArgs = ($curArgs.Trim() + ' --remote-debugging-port=0').Trim()
+        try {
+          $sc.Arguments = $nextArgs
+          $sc.Save()
+          $updated.Add($lnkPath)
+          $configured.Add($lnkPath)
+        } catch {
+          $readOnly.Add($lnkPath)
+        }
+      } else {
+        $stripped = ([regex]::Replace($curArgs, '(?:^|\\s+)--remote-debugging-port=(?:"0"|''0''|0)(?=\\s|$)', ' ')).Trim()
+        if ($stripped -ne $curArgs.Trim()) {
+          try {
+            $sc.Arguments = $stripped
+            $sc.Save()
+            $updated.Add($lnkPath)
+          } catch {
+            $readOnly.Add($lnkPath)
+          }
+        }
+      }
+    } catch {}
+  }
+}
+
+if ($recordsDirty -and $recordsPath) {
+  try {
+    $records | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $recordsPath -Encoding UTF8
+  } catch {}
+}
+
+$runKey = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'
+if (Test-Path $runKey) {
+  $props = Get-ItemProperty -Path $runKey
+  foreach ($p in $props.PSObject.Properties) {
+    if ($p.Name -like 'PS*') { continue }
+    $val = [string]$p.Value
+    $runRecKey = "HKCU\\Run\\$($p.Name)"
+    $isRunProxyWrapped = ($val -like "*ag-context-meter-launch.vbs*")
+    $parsedRun = Parse-RunCommand $val
+    if (-not $parsedRun -and -not $isRunProxyWrapped) { continue }
+    if ($proxyEnable -and $proxyVbs) {
+      if (-not $isRunProxyWrapped -and -not $records.ContainsKey($runRecKey)) {
+        $records[$runRecKey] = @{ origValue = $val }
+        $recordsDirty = $true
+      }
+      $nextVal = "wscript.exe \`"$proxyVbs\`""
+      if ($val.Trim() -ne $nextVal) {
+        try {
+          Set-ItemProperty -Path $runKey -Name $p.Name -Value $nextVal
+          $updated.Add($runRecKey)
+        } catch {}
+      }
+      $configured.Add($runRecKey)
+      $proxyWrapped.Add($runRecKey)
+      continue
+    }
+    if ($isRunProxyWrapped) {
+      $restoredVal = ''
+      if ($records.ContainsKey($runRecKey) -and $records[$runRecKey].origValue) {
+        $restoredVal = [string]$records[$runRecKey].origValue
+        $records.Remove($runRecKey) | Out-Null
+        $recordsDirty = $true
+      } elseif ($fallbackExe) {
+        $restoredVal = "\`"$fallbackExe\`""
+      }
+      if ($restoredVal) {
+        $parsedRestored = Parse-RunCommand $restoredVal
+        if ($parsedRestored) {
+          $rRest = ([regex]::Replace([string]$parsedRestored.rest, '(?:^|\\s+)--remote-debugging-port=(?:"0"|''0''|0)(?=\\s|$)', ' ')).Trim()
+          $nextVal = if ($cdpEnable) {
+            if ($rRest) { "$($parsedRestored.quoted) $rRest --remote-debugging-port=0" } else { "$($parsedRestored.quoted) --remote-debugging-port=0" }
+          } else {
+            if ($rRest) { "$($parsedRestored.quoted) $rRest" } else { [string]$parsedRestored.quoted }
+          }
+          try {
+            Set-ItemProperty -Path $runKey -Name $p.Name -Value $nextVal
+            $updated.Add($runRecKey)
+          } catch {}
+          if ($cdpEnable) { $configured.Add($runRecKey) }
+        }
+      }
+      continue
+    }
+    $rest = [string]$parsedRun.rest
+    if ($cdpEnable) {
+      if ($rest -notmatch '(?:^|\\s)--remote-debugging-port(?:=|\\s|$)') {
+        $nextVal = if ($rest) { "$($parsedRun.quoted) $rest --remote-debugging-port=0" } else { "$($parsedRun.quoted) --remote-debugging-port=0" }
+        try {
+          Set-ItemProperty -Path $runKey -Name $p.Name -Value $nextVal
+          $updated.Add($runRecKey)
+        } catch {}
+      }
+      $configured.Add($runRecKey)
+    } else {
+      $strippedRest = ([regex]::Replace($rest, '(?:^|\\s+)--remote-debugging-port=(?:"0"|''0''|0)(?=\\s|$)', ' ')).Trim()
+      $nextVal = if ($strippedRest) { "$($parsedRun.quoted) $strippedRest" } else { [string]$parsedRun.quoted }
+      if ($nextVal -ne $val.Trim()) {
+        try {
+          Set-ItemProperty -Path $runKey -Name $p.Name -Value $nextVal
+          $updated.Add($runRecKey)
+        } catch {}
+      }
+    }
+  }
+}
+
+if ($recordsDirty -and $recordsPath) {
+  try {
+    $records | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $recordsPath -Encoding UTF8
+  } catch {}
+}
+
+@{
+  ok = $true
+  updated = @($updated)
+  configured = @($configured)
+  readOnly = @($readOnly)
+  proxyWrapped = @($proxyWrapped)
+} | ConvertTo-Json -Depth 4 -Compress
+`;
+}
+
+/**
+ * 跨平台统一配置桌面端启动入口（调试端口与代理启动器参数）
+ */
+function configureDesktopLaunchEntries(options = {}) {
+  const platform = options.platform || process.platform;
+  const homeDir = options.homeDir || os.homedir();
+  const stateDir = options.stateDir || getStateDir();
+  const cdpEnabled = options.cdpEnabled !== false;
+  const proxySpec = options.proxySpec || resolveEffectiveProxyLaunchSpec({ ...options, stateDir });
+
+  if (isTestSafetyBlocked(options)) {
+    return {
+      ok: true,
+      skipped: true,
+      reason: 'test_mode_isolated',
+      platform,
+      cdpEnabled,
+      proxyEnabled: proxySpec.enabled,
+      updated: [],
+      configured: [],
+      readOnly: []
+    };
+  }
+
+  if (platform === 'win32') {
+    const execPath = resolveDesktopExecutable({ ...options, platform: 'win32' });
+    let vbsPath = '';
+    let recordsPath = path.join(stateDir, 'launchers', WINDOWS_SHORTCUT_RECORDS_NAME);
+    if (proxySpec.enabled) {
+      const files = ensureWindowsProxyLauncherFiles({
+        ...options,
+        stateDir,
+        execPath,
+        cdpEnabled,
+        proxySpec
+      });
+      vbsPath = files.vbsPath;
+      recordsPath = files.recordsPath;
+    }
+
+    const psScript = buildWindowsShortcutPatchPsScript();
+    const psEnv = {
+      ...process.env,
+      AG_LAUNCHER_CDP_ENABLE: cdpEnabled ? '1' : '0',
+      AG_LAUNCHER_PROXY_ENABLE: proxySpec.enabled ? '1' : '0',
+      AG_LAUNCHER_PROXY_VBS: vbsPath,
+      AG_LAUNCHER_RECORDS_PATH: recordsPath,
+      AG_LAUNCHER_TARGET_EXE: execPath
+    };
+
+    let rawOut = '';
+    if (typeof options._runPowerShell === 'function') {
+      rawOut = String(options._runPowerShell(psScript, psEnv) || '').trim();
+    } else {
+      const psExe = resolveWindowsPowerShellExe(psEnv);
+      const res = spawnSync(psExe, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', psScript], {
+        encoding: 'utf8',
+        timeout: 15000,
+        windowsHide: true,
+        env: psEnv
+      });
+      if (res.status !== 0 && !res.stdout) {
+        return {
+          ok: false,
+          platform,
+          cdpEnabled,
+          proxyEnabled: proxySpec.enabled,
+          error: String(res.stderr || res.error?.message || `PowerShell exit ${res.status}`).trim(),
+          updated: [],
+          configured: [],
+          readOnly: []
+        };
+      }
+      rawOut = String(res.stdout || '').trim();
+    }
+
+    try {
+      const parsed = rawOut ? JSON.parse(rawOut) : {};
+      return {
+        ok: true,
+        platform,
+        cdpEnabled,
+        proxyEnabled: proxySpec.enabled,
+        proxyUrl: proxySpec.redactedProxyUrl || null,
+        wrapperPath: vbsPath || null,
+        recordsPath,
+        execPath,
+        updated: Array.isArray(parsed.updated) ? parsed.updated : [],
+        configured: Array.isArray(parsed.configured) ? parsed.configured : [],
+        readOnly: Array.isArray(parsed.readOnly) ? parsed.readOnly : [],
+        proxyWrapped: Array.isArray(parsed.proxyWrapped) ? parsed.proxyWrapped : []
+      };
+    } catch (parseErr) {
+      return {
+        ok: false,
+        platform,
+        cdpEnabled,
+        proxyEnabled: proxySpec.enabled,
+        error: `shortcut_parse_failed: ${parseErr.message}`,
+        updated: [],
+        configured: [],
+        readOnly: []
+      };
+    }
+  }
+
+  if (platform === 'darwin') {
+    const appPath = resolveNativeMacLauncherAppPath({ homeDir, macLauncherDir: options.macLauncherDir });
+    if (!cdpEnabled && !proxySpec.enabled) {
+      const rem = removeNativeMacLauncherApp({
+        homeDir,
+        macLauncherDir: options.macLauncherDir,
+        allowInTest: options.allowInTest === true
+      });
+      return {
+        ok: true,
+        platform,
+        cdpEnabled: false,
+        proxyEnabled: false,
+        appPath: rem.appPath,
+        updated: rem.removed ? [rem.appPath] : [],
+        configured: [],
+        readOnly: []
+      };
+    }
+    try {
+      const res = installNativeMacLauncherApp({
+        ...options,
+        homeDir,
+        stateDir,
+        cdpEnabled,
+        proxySpec
+      });
+      return {
+        ok: Boolean(res?.ok),
+        platform,
+        cdpEnabled,
+        proxyEnabled: proxySpec.enabled,
+        proxyUrl: proxySpec.redactedProxyUrl || null,
+        appPath: res?.appPath || appPath,
+        updated: res?.ok ? [res.appPath || appPath] : [],
+        configured: res?.ok ? [res.appPath || appPath] : [],
+        readOnly: []
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        platform,
+        cdpEnabled,
+        proxyEnabled: proxySpec.enabled,
+        error: err.message,
+        updated: [],
+        configured: [],
+        readOnly: []
+      };
+    }
+  }
+
+  // Linux: 修补用户级 .desktop 启动器与自启项，按需生成代理启动脚本并记录原始 Exec=
+  const updated = [];
+  const configured = [];
+  const launcherDir = path.join(stateDir, 'launchers');
+  const linuxRecordsPath = path.join(launcherDir, LINUX_DESKTOP_RECORDS_NAME);
+  let linuxRecords = {};
+  let linuxRecordsDirty = false;
+  try {
+    if (fs.existsSync(linuxRecordsPath)) {
+      const parsedRec = JSON.parse(fs.readFileSync(linuxRecordsPath, 'utf8'));
+      if (parsedRec && typeof parsedRec === 'object' && !Array.isArray(parsedRec)) linuxRecords = parsedRec;
+    }
+  } catch { }
+  const fallbackLinuxExe = resolveDesktopExecutable({ ...options, platform: 'linux' });
+  const fallbackExecLine = `${fallbackLinuxExe ? `"${fallbackLinuxExe}"` : '/usr/bin/antigravity'} %U`;
+  let wrapperPath = '';
+  if (proxySpec.enabled) {
+    fs.mkdirSync(launcherDir, { recursive: true });
+    wrapperPath = path.join(launcherDir, LINUX_PROXY_WRAPPER_NAME);
+    const exePath = fallbackLinuxExe;
+    const shQuote = (s) => `'${String(s || '').replace(/'/g, `'\\''`)}'`;
+    const scriptLines = [
+      '#!/usr/bin/env sh',
+      `export HTTP_PROXY=${shQuote(proxySpec.proxyUrl)}`,
+      `export HTTPS_PROXY=${shQuote(proxySpec.proxyUrl)}`,
+      `export ALL_PROXY=${shQuote(proxySpec.proxyUrl)}`,
+      `export http_proxy=${shQuote(proxySpec.proxyUrl)}`,
+      `export https_proxy=${shQuote(proxySpec.proxyUrl)}`,
+      `export all_proxy=${shQuote(proxySpec.proxyUrl)}`,
+      proxySpec.envNoProxy ? `export NO_PROXY=${shQuote(proxySpec.envNoProxy)}` : '',
+      proxySpec.envNoProxy ? `export no_proxy=${shQuote(proxySpec.envNoProxy)}` : '',
+      'export NODE_USE_ENV_PROXY=1',
+      'export AG_METER_NO_TUN_LAUNCH=1',
+      `exec ${shQuote(exePath)} ${cdpEnabled ? '--remote-debugging-port=0 ' : ''}--proxy-server=${shQuote(proxySpec.proxyUrl)}${proxySpec.chromiumBypass ? ` --proxy-bypass-list=${shQuote(proxySpec.chromiumBypass)}` : ''} "$@"`
+    ].filter(Boolean).join('\n') + '\n';
+    fs.writeFileSync(wrapperPath, scriptLines, { mode: 0o755 });
+  }
+
+  const desktopDirs = [
+    path.join(homeDir, '.local', 'share', 'applications'),
+    path.join(homeDir, '.config', 'autostart')
+  ];
+  for (const dir of desktopDirs) {
+    if (!fs.existsSync(dir)) continue;
+    try {
+      for (const name of fs.readdirSync(dir)) {
+        if (!/\.desktop$/i.test(name)) continue;
+        const full = path.join(dir, name);
+        const raw = fs.readFileSync(full, 'utf8');
+        if (!/antigravity/i.test(raw) && !raw.includes(LINUX_PROXY_WRAPPER_NAME)) continue;
+        const savedOrig = typeof linuxRecords[full] === 'string' ? linuxRecords[full] : '';
+        const patched = patchLinuxDesktopEntry(raw, {
+          cdpEnabled,
+          proxySpec,
+          wrapperPath,
+          originalExec: savedOrig,
+          fallbackExec: fallbackExecLine
+        });
+        if (proxySpec.enabled && patched.capturedOriginalExec && !savedOrig) {
+          linuxRecords[full] = patched.capturedOriginalExec;
+          linuxRecordsDirty = true;
+        } else if (!proxySpec.enabled && savedOrig && patched.matchedTarget) {
+          delete linuxRecords[full];
+          linuxRecordsDirty = true;
+        }
+        if (patched.changed) {
+          fs.writeFileSync(full, patched.content, 'utf8');
+          updated.push(full);
+        }
+        if (patched.matchedTarget && (cdpEnabled || proxySpec.enabled)) configured.push(full);
+      }
+    } catch { }
+  }
+  if (linuxRecordsDirty) {
+    try {
+      fs.mkdirSync(launcherDir, { recursive: true });
+      fs.writeFileSync(linuxRecordsPath, JSON.stringify(linuxRecords, null, 2), 'utf8');
+    } catch { }
+  }
+
+  return {
+    ok: true,
+    platform,
+    cdpEnabled,
+    proxyEnabled: proxySpec.enabled,
+    proxyUrl: proxySpec.redactedProxyUrl || null,
+    wrapperPath: wrapperPath || null,
+    updated,
+    configured,
+    readOnly: []
+  };
+}
+
+/**
+ * 脱离父进程 Job Object 跨平台重启 Antigravity 桌面端（同时带上 CDP 与免 TUN 代理参数）
+ */
+function relaunchDesktopHost(options = {}) {
+  const platform = options.platform || process.platform;
+  const stateDir = options.stateDir || getStateDir();
+  const appDataDir = getAppDataDir(options);
+  const cdpEnabled = options.cdpEnabled !== false;
+  const proxySpec = options.proxySpec || resolveEffectiveProxyLaunchSpec({ ...options, stateDir });
+  const execPath = resolveDesktopExecutable({ ...options, platform });
+  const launchArgs = buildDesktopLaunchArgs({ cdpEnabled, proxySpec });
+  const launchEnv = buildDesktopLaunchEnv(process.env, proxySpec);
+
+  if (isTestSafetyBlocked(options)) {
+    return {
+      ok: false,
+      blocked: true,
+      reason: 'test_mode_isolated',
+      execPath,
+      launchArgs
+    };
+  }
+
+  const spawnFn = typeof options._spawn === 'function' ? options._spawn : spawn;
+  const portFile = path.join(appDataDir, 'Antigravity', 'DevToolsActivePort');
+
+  if (platform === 'win32') {
+    const launcherDir = path.join(stateDir, 'launchers');
+    fs.mkdirSync(launcherDir, { recursive: true });
+    const jobJsonPath = path.join(launcherDir, 'relaunch-job.json');
+    const jobPsPath = path.join(launcherDir, 'relaunch-worker.ps1');
+    const proxyEnvMap = {};
+    if (proxySpec.enabled && proxySpec.proxyUrl) {
+      for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']) {
+        proxyEnvMap[k] = proxySpec.proxyUrl;
+      }
+      if (proxySpec.envNoProxy) {
+        proxyEnvMap.NO_PROXY = proxySpec.envNoProxy;
+        proxyEnvMap.no_proxy = proxySpec.envNoProxy;
+      }
+      proxyEnvMap.NODE_USE_ENV_PROXY = '1';
+      proxyEnvMap.AG_METER_NO_TUN_LAUNCH = '1';
+    }
+    fs.writeFileSync(jobJsonPath, JSON.stringify({
+      execPath,
+      portFile,
+      args: launchArgs,
+      env: proxyEnvMap,
+      createdAt: Date.now()
+    }, null, 2), 'utf8');
+
+    const workerScript = [
+      'param([string]$JobPath)',
+      'Start-Sleep -Milliseconds 600',
+      'if (-not (Test-Path -LiteralPath $JobPath)) { exit 1 }',
+      '$job = Get-Content -LiteralPath $JobPath -Raw -Encoding UTF8 | ConvertFrom-Json',
+      '$exe = [string]$job.execPath',
+      '$portFile = [string]$job.portFile',
+      '$procs = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -ieq $exe) })',
+      'foreach ($p in $procs) { try { $gp = Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue; if ($gp -and $gp.MainWindowHandle -ne 0) { [void]$gp.CloseMainWindow() } } catch {} }',
+      '$deadline = (Get-Date).AddSeconds(8)',
+      'while ((Get-Date) -lt $deadline) {',
+      '  $alive = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -ieq $exe) })',
+      '  if ($alive.Count -eq 0) { break }',
+      '  Start-Sleep -Milliseconds 250',
+      '}',
+      '$left = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -ieq $exe) })',
+      'foreach ($p in $left) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }',
+      'Start-Sleep -Milliseconds 400',
+      'if ($portFile -and (Test-Path -LiteralPath $portFile)) { Remove-Item -LiteralPath $portFile -Force -ErrorAction SilentlyContinue }',
+      '$psi = New-Object System.Diagnostics.ProcessStartInfo',
+      '$psi.FileName = $exe',
+      '$psi.WorkingDirectory = [System.IO.Path]::GetDirectoryName($exe)',
+      '$psi.UseShellExecute = $false',
+      'if ($job.args -and $job.args.Count -gt 0) {',
+      '  $escaped = @()',
+      '  foreach ($a in $job.args) {',
+      '    $s = [string]$a',
+      `    if ($s -match '[\\s"]') { $escaped += ('"' + $s.Replace('"', '\\"') + '"') } else { $escaped += $s }`,
+      '  }',
+      '  $psi.Arguments = ($escaped -join " ")',
+      '}',
+      'if ($job.env) {',
+      '  foreach ($prop in $job.env.PSObject.Properties) {',
+      '    $psi.EnvironmentVariables[$prop.Name] = [string]$prop.Value',
+      '  }',
+      '}',
+      '[void][System.Diagnostics.Process]::Start($psi)',
+      'Remove-Item -LiteralPath $JobPath -Force -ErrorAction SilentlyContinue'
+    ].join('\r\n') + '\r\n';
+    fs.writeFileSync(jobPsPath, workerScript, 'utf8');
+
+    const psExe = resolveWindowsPowerShellExe(launchEnv);
+    const escPs = (s) => `'${String(s || '').replace(/'/g, "''")}'`;
+    // 经 WMI Win32_Process.Create 创建独立进程以脱离宿主 Job Object，失败时回退直接拉起
+    const detachCmd = [
+      `$cmdLine = '"""' + ${escPs(psExe)} + '""" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File """' + ${escPs(jobPsPath)} + '""" -JobPath """' + ${escPs(jobJsonPath)} + '"""'`,
+      '$cmdLine = $cmdLine.Replace(\'"""\', \'"\')',
+      'try {',
+      '  $startup = New-CimInstance -ClassName Win32_ProcessStartup -Property @{ ShowWindow = [uint16]0 } -ClientOnly',
+      '  $res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmdLine; ProcessStartupInformation = $startup }',
+      '  if ($res.ReturnValue -ne 0) { throw "WMI ReturnValue=$($res.ReturnValue)" }',
+      '} catch {',
+      `  Start-Process -FilePath ${escPs(psExe)} -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',${escPs(jobPsPath)},'-JobPath',${escPs(jobJsonPath)}) -WindowStyle Hidden`,
+      '}'
+    ].join('; ');
+
+    const child = spawnFn(psExe, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', detachCmd], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+      env: launchEnv
+    });
+    if (child && typeof child.unref === 'function') child.unref();
+    return {
+      ok: true,
+      relaunching: true,
+      detachedViaWmi: true,
+      platform,
+      execPath,
+      cdpEnabled,
+      proxyEnabled: proxySpec.enabled,
+      launchArgs
+    };
+  }
+
+  if (platform === 'darwin') {
+    const shQuote = (s) => `'${String(s || '').replace(/'/g, `'\\''`)}'`;
+    const argsStr = launchArgs.map(shQuote).join(' ');
+    const envExports = proxySpec.enabled && proxySpec.proxyUrl
+      ? [
+          `export HTTP_PROXY=${shQuote(proxySpec.proxyUrl)}`,
+          `export HTTPS_PROXY=${shQuote(proxySpec.proxyUrl)}`,
+          `export ALL_PROXY=${shQuote(proxySpec.proxyUrl)}`,
+          `export http_proxy=${shQuote(proxySpec.proxyUrl)}`,
+          `export https_proxy=${shQuote(proxySpec.proxyUrl)}`,
+          `export all_proxy=${shQuote(proxySpec.proxyUrl)}`,
+          proxySpec.envNoProxy ? `export NO_PROXY=${shQuote(proxySpec.envNoProxy)}` : '',
+          proxySpec.envNoProxy ? `export no_proxy=${shQuote(proxySpec.envNoProxy)}` : '',
+          'export NODE_USE_ENV_PROXY=1',
+          'export AG_METER_NO_TUN_LAUNCH=1'
+        ].filter(Boolean).join('; ') + '; '
+      : '';
+    // macOS 直启 Contents/MacOS/Antigravity，保留免 TUN 代理环境变量与 CDP 启动参数（不走 open -a）
+    const directBin = execPath.endsWith('.app')
+      ? path.join(execPath, 'Contents', 'MacOS', 'Antigravity')
+      : execPath;
+    const cmd = [
+      'sleep 0.5',
+      'osascript -e \'tell application "Antigravity" to quit\' >/dev/null 2>&1 || true',
+      `for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do pgrep -f ${shQuote(directBin)} >/dev/null 2>&1 || break; sleep 0.4; done`,
+      `rm -f ${shQuote(portFile)}`,
+      `${envExports}nohup ${shQuote(directBin)}${argsStr ? ` ${argsStr}` : ''} >/dev/null 2>&1 </dev/null &`
+    ].join('; ');
+    const child = spawnFn('/bin/sh', ['-c', cmd], { detached: true, stdio: 'ignore', env: launchEnv });
+    if (child && typeof child.unref === 'function') child.unref();
+    return { ok: true, relaunching: true, platform, execPath: directBin, cdpEnabled, proxyEnabled: proxySpec.enabled, launchArgs };
+  }
+
+  // Linux: 按目标可执行路径发 SIGTERM 并轮询确认进程退出后再拉起
+  const shQuote = (s) => `'${String(s || '').replace(/'/g, `'\\''`)}'`;
+  const argsStr = launchArgs.map(shQuote).join(' ');
+  const cmd = [
+    'sleep 0.5',
+    `pkill -TERM -f ${shQuote(execPath)} >/dev/null 2>&1 || pkill -TERM -x antigravity >/dev/null 2>&1 || true`,
+    `for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do pgrep -f ${shQuote(execPath)} >/dev/null 2>&1 || break; sleep 0.4; done`,
+    `rm -f ${shQuote(portFile)}`,
+    `nohup ${shQuote(execPath)}${argsStr ? ` ${argsStr}` : ''} >/dev/null 2>&1 </dev/null &`
+  ].join('; ');
+  const child = spawnFn('/bin/sh', ['-c', cmd], { detached: true, stdio: 'ignore', env: launchEnv });
+  if (child && typeof child.unref === 'function') child.unref();
+  return { ok: true, relaunching: true, platform, execPath, cdpEnabled, proxyEnabled: proxySpec.enabled, launchArgs };
+}
+
+/**
+ * 读取当前启动器与运行期状态摘要
+ */
+function inspectLauncherStatus(options = {}) {
+  const platform = options.platform || process.platform;
+  const stateDir = options.stateDir || getStateDir();
+  const proxySpec = resolveEffectiveProxyLaunchSpec({ ...options, stateDir });
+  const execPath = resolveDesktopExecutable({ ...options, platform });
+  const portFile = path.join(getAppDataDir(options), 'Antigravity', 'DevToolsActivePort');
+  let devToolsPort = null;
+  try {
+    if (fs.existsSync(portFile)) {
+      const firstLine = fs.readFileSync(portFile, 'utf8').split(/\r?\n/)[0];
+      const n = Number(firstLine);
+      if (Number.isInteger(n) && n > 0 && n <= 65535) devToolsPort = n;
+    }
+  } catch { }
+  return {
+    platform,
+    execPath,
+    devToolsPortFile: portFile,
+    devToolsPort,
+    cdpPortDetected: Boolean(devToolsPort),
+    proxySpec: {
+      enabled: proxySpec.enabled,
+      proxyUrl: proxySpec.redactedProxyUrl || '',
+      chromiumBypass: proxySpec.chromiumBypass || ''
+    }
+  };
+}
+
+module.exports = {
+  REMOTE_DEBUG_FLAG,
+  MAC_NATIVE_LAUNCHER_NAME,
+  resolveEffectiveProxyLaunchSpec,
+  ensureDebugFlagInArgs,
+  stripManagedProxyArgs,
+  buildDesktopLaunchArgs,
+  buildDesktopLaunchEnv,
+  resolveDesktopExecutable,
+  resolveWindowsRunnerRuntime,
+  ensureWindowsProxyLauncherFiles,
+  patchWindowsCommandString,
+  patchWindowsRunRegistryMap,
+  patchLinuxDesktopEntry,
+  resolveNativeMacLauncherAppPath,
+  installNativeMacLauncherApp,
+  removeNativeMacLauncherApp,
+  configureDesktopLaunchEntries,
+  relaunchDesktopHost,
+  inspectLauncherStatus
+};

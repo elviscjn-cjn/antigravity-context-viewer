@@ -1,9 +1,14 @@
 {
   "name": "context-meter",
   "displayName": "AGY-Context",
-  "version": "1.0.11",
-  "description": "查看对话上下文、生成速度与 Token 用量.",
+  "version": "1.0.12",
+  "description": "Real-time context window usage, quota forecast, and multi-account switcher for Antigravity.",
   "logo": "assets/logo.png",
   "homepage": "https://github.com/elviscjn-cjn/antigravity-context-viewer",
-  "repository": "https://github.com/elviscjn-cjn/antigravity-context-viewer"
+  "repository": "https://github.com/elviscjn-cjn/antigravity-context-viewer",
+  "suggestedPrompts": [
+    "Open the AGY-Context panel and inspect current context usage",
+    "Check my 5-hour and weekly quota runway",
+    "Show token consumption breakdown for this session"
+  ]
 }

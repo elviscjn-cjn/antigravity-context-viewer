@@ -6341,6 +6341,11 @@ function getPluginSettings(options = {}) {
       ? uiPrefs.compactionLineObservations
       : null,
     auxCoexistMode: uiPrefs.auxCoexistMode === 'split' ? 'split' : 'tab',
+    nativeMountMode: uiPrefs.nativeMountMode === 'sidecar-only' ? 'sidecar-only' : 'dual',
+    cloudCodeContextProxyEnabled: uiPrefs.cloudCodeContextProxyEnabled === true,
+    cloudCodeContextOverrides: (uiPrefs.cloudCodeContextOverrides && typeof uiPrefs.cloudCodeContextOverrides === 'object' && !Array.isArray(uiPrefs.cloudCodeContextOverrides))
+      ? uiPrefs.cloudCodeContextOverrides
+      : {},
     cliAccountEmail: uiPrefs.cliAccountEmail || null,
     accounts: settings.accounts || {},
     updatedAt: settings.updatedAt || '',
@@ -6878,6 +6883,15 @@ function savePluginSettings(payload = {}, options = {}) {
       Object.assign(topLevelUiPrefs, cleanDbg);
     }
   }
+  if (payload.nativeMountMode !== undefined) {
+    topLevelUiPrefs.nativeMountMode = payload.nativeMountMode;
+  }
+  if (payload.cloudCodeContextProxyEnabled !== undefined) {
+    topLevelUiPrefs.cloudCodeContextProxyEnabled = payload.cloudCodeContextProxyEnabled;
+  }
+  if (payload.cloudCodeContextOverrides !== undefined) {
+    topLevelUiPrefs.cloudCodeContextOverrides = payload.cloudCodeContextOverrides;
+  }
   const incomingUiPrefs = (payload.uiPreferences && typeof payload.uiPreferences === 'object' && !Array.isArray(payload.uiPreferences))
     ? { ...payload.uiPreferences, ...topLevelUiPrefs }
     : (Object.keys(topLevelUiPrefs).length > 0 ? topLevelUiPrefs : null);
@@ -7002,6 +7016,27 @@ function savePluginSettings(payload = {}, options = {}) {
     if (incomingUiPrefs.auxCoexistMode !== undefined) {
       if (incomingUiPrefs.auxCoexistMode !== 'tab' && incomingUiPrefs.auxCoexistMode !== 'split') {
         delete incomingUiPrefs.auxCoexistMode;
+      }
+    }
+    if (incomingUiPrefs.nativeMountMode !== undefined) {
+      incomingUiPrefs.nativeMountMode = incomingUiPrefs.nativeMountMode === 'sidecar-only' ? 'sidecar-only' : 'dual';
+    }
+    if (incomingUiPrefs.cloudCodeContextProxyEnabled !== undefined) {
+      incomingUiPrefs.cloudCodeContextProxyEnabled = Boolean(incomingUiPrefs.cloudCodeContextProxyEnabled);
+    }
+    if (incomingUiPrefs.cloudCodeContextOverrides !== undefined) {
+      if (incomingUiPrefs.cloudCodeContextOverrides && typeof incomingUiPrefs.cloudCodeContextOverrides === 'object' && !Array.isArray(incomingUiPrefs.cloudCodeContextOverrides)) {
+        const cleanOverrides = {};
+        for (const [okKey, okVal] of Object.entries(incomingUiPrefs.cloudCodeContextOverrides)) {
+          const cleanK = String(okKey || '').trim();
+          const numV = Math.round(Number(okVal));
+          if (cleanK && Number.isFinite(numV) && numV >= 32000 && numV <= 2000000) {
+            cleanOverrides[cleanK] = numV;
+          }
+        }
+        incomingUiPrefs.cloudCodeContextOverrides = cleanOverrides;
+      } else {
+        incomingUiPrefs.cloudCodeContextOverrides = {};
       }
     }
     if (incomingUiPrefs.autoQuotaRefreshIntervalMin !== undefined) {
@@ -15625,7 +15660,19 @@ async function resolveAssetsForWebRelease(targetRelease, fetcher, timeout = 8000
 
 async function checkUpdateAsync(options = {}) {
   const runtimeVersion = options.currentVersion || PROJECT_VERSION;
-  const diskVersion = options.liveOnly ? getStagedLiveRuntime(options)?.version : getInstalledMeterVersion(options);
+  let diskVersion = null;
+  if (options.nativePlugin === true) {
+    try {
+      const { inspectNativeMigrationStatus } = require('./native-plugin-installer');
+      diskVersion = inspectNativeMigrationStatus({
+        pluginDir: options.pluginDir,
+        homeDir: options.homeDir,
+        stateDir: options.stateDir
+      })?.installedVersion || null;
+    } catch { }
+  } else {
+    diskVersion = options.liveOnly ? getStagedLiveRuntime(options)?.version : getInstalledMeterVersion(options);
+  }
   const effectiveCurrentVersion = (diskVersion && compareVersions(diskVersion, runtimeVersion) > 0)
     ? diskVersion
     : runtimeVersion;
@@ -15633,7 +15680,7 @@ async function checkUpdateAsync(options = {}) {
   const resolvedAllowBeta = typeof options.allowBetaUpdates === 'boolean'
     ? options.allowBetaUpdates
     : getPluginSettings(options).allowBetaUpdates === true;
-  const cacheKey = JSON.stringify([options.liveOnly === true, runtimeVersion, installedVersion, resolvedAllowBeta]);
+  const cacheKey = JSON.stringify([options.liveOnly === true, options.nativePlugin === true, runtimeVersion, installedVersion, resolvedAllowBeta]);
 
   const now = Date.now();
   const cacheTtl = 6 * 3600 * 1000;
@@ -15768,10 +15815,15 @@ function waitWritableStreamClose(stream) {
 
 const LIVE_RUNTIME_FILES = [
   'package.json',
+  'plugin.json',
+  'mcp_config.json',
   'cli.js',
   'autostart.js',
   'install.js',
   'restore.js',
+  'native-plugin-installer.js',
+  'launcher-config.js',
+  'cloudcode-proxy.js',
   'live-host.js',
   'live-i18n.js',
   'host-recovery.js',
@@ -15802,6 +15854,12 @@ const LIVE_RUNTIME_FILES = [
   'asar-engine.js',
   'modules-config.js',
   'modular-installer.js',
+  'sidecars/panel/sidecar.json',
+  'sidecars/panel/main.mjs',
+  'sidecars/panel/mcp-entry.mjs',
+  'sidecars/panel/sidecar-ui.html',
+  'sidecars/panel/sidecar-ui.js',
+  'sidecars/panel/sidecar-ui.css',
   'rehydrate/rehydrate_after_compact.py',
   'autoguard/auto_guard_hook.js',
   'i18n/zh-CN.json',
@@ -16202,7 +16260,17 @@ async function applyUpdateAsync(options = {}) {
 
     const effectivePlatform = options.platform || options._platform || process.platform;
     const effectiveArch = options.arch || options._arch || process.arch;
-    const { packageAsset, checksumAsset, targetOs, targetArch } = findReleaseAsset(targetRelease.assets, effectivePlatform, effectiveArch);
+    const preferNativePluginAsset = options.nativePlugin === true || options.backendSource === 'native-sidecar';
+    let { packageAsset, checksumAsset, targetOs, targetArch } = findReleaseAsset(targetRelease.assets, effectivePlatform, effectiveArch);
+    let isNativePluginPackage = false;
+    if (preferNativePluginAsset && Array.isArray(targetRelease.assets)) {
+      const nativeAssetName = `antigravity-context-viewer_${targetRelease.version}_native-plugin.zip`;
+      const nativeAsset = targetRelease.assets.find(a => a && a.name === nativeAssetName);
+      if (nativeAsset) {
+        packageAsset = nativeAsset;
+        isNativePluginPackage = true;
+      }
+    }
     if (!packageAsset || !checksumAsset) {
       return {
         ok: false,
@@ -16211,13 +16279,15 @@ async function applyUpdateAsync(options = {}) {
       };
     }
 
-    // 严格验证资产文件名是否符合规范（对齐官方打包脚本，同时向下兼容带 v 前缀）
+    // 严格验证资产文件名是否符合规范（对齐官方打包脚本，同时向下兼容带 v 前缀与 native-plugin 双轨包）
     if (checksumAsset.name !== 'checksums.txt') {
       return { ok: false, error: '校验资产文件名异常，拒绝安装', htmlUrl: targetRelease.htmlUrl };
     }
     const standardPackageName = `antigravity-context-viewer_${targetRelease.version}_${targetOs}_${targetArch}.zip`;
     const legacyPackageName = `antigravity-context-viewer_v${targetRelease.version}_${targetOs}_${targetArch}.zip`;
-    if (packageAsset.name !== standardPackageName && packageAsset.name !== legacyPackageName) {
+    const nativePluginPackageName = `antigravity-context-viewer_${targetRelease.version}_native-plugin.zip`;
+    const validPackageNames = [standardPackageName, legacyPackageName, nativePluginPackageName];
+    if (!validPackageNames.includes(packageAsset.name)) {
       return { ok: false, error: `安装包文件名 (${packageAsset.name}) 不符合官方命名规范 (${standardPackageName})，拒绝安装`, htmlUrl: targetRelease.htmlUrl };
     }
 
@@ -16314,13 +16384,55 @@ async function applyUpdateAsync(options = {}) {
       };
     }
 
-    const cliPath = path.join(extractDir, 'cli.js');
+    const nestedPluginRoot = path.join(extractDir, 'context-meter');
+    const resolvedExtractRoot = (isNativePluginPackage && fs.existsSync(path.join(nestedPluginRoot, 'cli.js')))
+      ? nestedPluginRoot
+      : extractDir;
+    const cliPath = path.join(resolvedExtractRoot, 'cli.js');
     if (!fs.existsSync(cliPath)) {
       return { ok: false, error: '解压包中缺少 cli.js 安装入口', htmlUrl: targetRelease.htmlUrl };
     }
 
+    if (preferNativePluginAsset) {
+      const sidecarManifest = path.join(resolvedExtractRoot, 'sidecars', 'panel', 'sidecar.json');
+      if (!fs.existsSync(sidecarManifest)) {
+        return {
+          ok: false,
+          error: '目标版本未包含插件运行清单 (sidecars/panel/sidecar.json)，已中止覆盖安装以保护当前插件目录',
+          htmlUrl: targetRelease.htmlUrl
+        };
+      }
+      const { installNativePlugin } = require('./native-plugin-installer');
+      const nativeRes = await installNativePlugin({
+        sourceDir: resolvedExtractRoot,
+        pluginDir: options.pluginDir,
+        stateDir: options.stateDir,
+        homeDir: options.homeDir,
+        platform: effectivePlatform,
+        version: targetRelease.version,
+        configureLauncher: false,
+        disableLegacyAutostart: false,
+        allowNonIsolatedInTest: options.allowNonIsolatedInTest
+      });
+      cachedUpdateCheck = null;
+      cachedUpdateCheckAt = 0;
+      return {
+        ok: Boolean(nativeRes && nativeRes.ok),
+        diskInstalled: false,
+        nativePluginUpdated: true,
+        downloaded: true,
+        targetVersion: targetRelease.version,
+        version: targetRelease.version,
+        pluginDir: nativeRes?.pluginDir || null,
+        updateState: 'installed',
+        mode: 'native-plugin',
+        restartRequired: false,
+        replugRequired: true
+      };
+    }
+
     if (options.liveOnly === true) {
-      const staged = await stageLiveUpdate(extractDir, targetRelease.version, options);
+      const staged = await stageLiveUpdate(resolvedExtractRoot, targetRelease.version, options);
       cachedUpdateCheck = null;
       cachedUpdateCheckAt = 0;
       return {

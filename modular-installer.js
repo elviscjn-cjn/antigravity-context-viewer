@@ -295,6 +295,7 @@ function generateMainWorldDecoratorScript() {
       if(wrappedSet)wrappedSet.add(proxy);
       return proxy;
     };
+    globalThis.__JETSKI_LS_CLIENT_DECORATOR__.__agMeterOrigDecorator=prevDec;
   }catch(e){}
 })();`;
 }

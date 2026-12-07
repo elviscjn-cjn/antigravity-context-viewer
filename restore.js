@@ -57,15 +57,63 @@ async function tryHotDispose(options = {}) {
 
     const cdp = await discoverAntigravityCdp(options);
     const targets = Array.isArray(cdp.pages) ? cdp.pages : [];
+    const stateRoot = getStateDir(options);
+    const idStoreFile = path.join(stateRoot, '.new-doc-script-ids.json');
+    let persistedIdMap = {};
+    try {
+      if (fs.existsSync(idStoreFile)) {
+        const parsed = JSON.parse(fs.readFileSync(idStoreFile, 'utf8'));
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) persistedIdMap = parsed;
+      }
+    } catch { }
+    let idMapDirty = false;
     for (const target of targets) {
       let cdpClient = null;
       try {
         cdpClient = await createCdpClient(target.webSocketDebuggerUrl, { timeoutMs: 3000 });
-        await cdpClient.evaluate('window.__AGContextMeter?.dispose()', { timeoutMs: 3000 });
+        try {
+          const idRes = await cdpClient.evaluate('Array.isArray(window.__agMeterNewDocScriptIds) ? window.__agMeterNewDocScriptIds : []', { timeoutMs: 1500 });
+          const pageIds = Array.isArray(idRes?.result?.value) ? idRes.result.value : [];
+          const targetKey = String(target?.id || target?.webSocketDebuggerUrl || 'default');
+          const storedIds = Array.isArray(persistedIdMap[targetKey]) ? persistedIdMap[targetKey] : [];
+          const ids = Array.from(new Set([...pageIds, ...storedIds].map(v => String(v || '')).filter(Boolean)));
+          if (ids.length > 0 && typeof cdpClient.call === 'function') {
+            await cdpClient.call('Page.enable', {}, 1500).catch(() => {});
+            for (const id of ids) {
+              await cdpClient.call('Page.removeScriptToEvaluateOnNewDocument', { identifier: id }, 1500).catch(() => {});
+            }
+          }
+          if (Object.prototype.hasOwnProperty.call(persistedIdMap, targetKey)) {
+            delete persistedIdMap[targetKey];
+            idMapDirty = true;
+          }
+        } catch { }
+        await cdpClient.evaluate(`(() => {
+          try { window.__AGContextMeter?.dispose?.(); } catch {}
+          try {
+            if (window.__JETSKI_LS_CLIENT_DECORATOR__ && window.__JETSKI_LS_CLIENT_DECORATOR__.__agMeterOrigDecorator !== undefined) {
+              window.__JETSKI_LS_CLIENT_DECORATOR__ = window.__JETSKI_LS_CLIENT_DECORATOR__.__agMeterOrigDecorator;
+            }
+          } catch {}
+          try { delete window.__agMeterClientDecoratorBootstrapped; } catch {}
+          try { delete window.__agMeterNewDocScriptIds; } catch {}
+          try { delete window.__AGContextMeterLive; } catch {}
+          try { delete window.__AGContextMeterHostTransport; } catch {}
+          try { delete window.__agMeterCdpBridgeId; } catch {}
+        })()`, { timeoutMs: 3000 });
         await new Promise(r => setTimeout(r, 100));
       } catch {} finally {
         if (cdpClient) { try { cdpClient.close(); } catch {} }
       }
+    }
+    if (idMapDirty) {
+      try {
+        if (Object.keys(persistedIdMap).length === 0) {
+          if (fs.existsSync(idStoreFile)) fs.unlinkSync(idStoreFile);
+        } else {
+          fs.writeFileSync(idStoreFile, JSON.stringify(persistedIdMap, null, 2), 'utf8');
+        }
+      } catch { }
     }
     return targets.length > 0;
   } catch {

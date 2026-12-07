@@ -2693,7 +2693,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           for (const hc of headerContainers) {
             const hdrBtns = hc.querySelectorAll?.('button, [role="button"], [role="tab"], a') || [];
             for (const btn of hdrBtns) {
-              if (!btn || btn.closest?.('#ag-context-meter, #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-session-status-pill-host, #ag-theme-tri-switch-host, [role="dialog"], [role="navigation"], [data-testid="sidebar"], aside, .bg-sidebar, [data-testid="conversation-row-sidebar"]')) continue;
+              if (!btn || btn.closest?.('#ag-context-meter, #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-session-status-pill-host, #ag-theme-tri-switch-host, [data-testid="app-update-button"], [data-testid="manual-update-button"], [role="dialog"], [role="navigation"], [data-testid="sidebar"], aside, .bg-sidebar, [data-testid="conversation-row-sidebar"]')) continue;
               if (nextGlass.has(btn)) continue;
               const br = safeRect(btn);
               if (br && (br.width < 16 || br.height < 16 || br.width > 260)) continue;

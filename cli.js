@@ -3845,7 +3845,7 @@ const CLI_VALUE_FLAGS = new Set([
   '--path', '--backup', '--port', '--proxy-url', '--bypass', '--out', '--name',
   '--mode', '--limit', '--tier', '--title', '--context', '--brand', '--lang',
   '--account', '-a', '--model', '--session', '--cwd', '--interval', '--cli-path',
-  '--ag-dir', '--cli-dir', '--state-dir'
+  '--ag-dir', '--cli-dir', '--state-dir', '--plugin-dir'
 ]);
 
 const CLI_BOOLEAN_FLAGS = new Set([
@@ -3853,11 +3853,13 @@ const CLI_BOOLEAN_FLAGS = new Set([
   '--today', '--week', '--month', '--json', '--compact', '--once', '--dry-run',
   '--clear', '--sync-cli-settings', '--no-open', '--relaunch', '--force-relaunch', '--no-launch', '--force-mac-asar', '--disk-only',
   '--check', '--check-only', '--beta', '--live', '--watch', '--install', '--quiet-no-window', '--silent', '--persistent', '--live-only', '--no-daemon', '--no-autostart', '--chinese', '--no-chinese',
-  '--add-to-dock', '--keep-dock', '--no-relaunch', '--no-tun'
+  '--add-to-dock', '--keep-dock', '--no-relaunch', '--no-tun',
+  '--sidecar-only', '--restore-asar', '--no-launcher', '--keep-launcher'
 ]);
 
 const CLI_KNOWN_COMMANDS = new Set([
-  'install', 'update', 'recover', 'live', 'watch', 'stop-watch', 'restore', 'uninstall',
+  'install', 'install-plugin', 'migrate-to-plugin', 'uninstall-plugin', 'plugin-status',
+  'update', 'recover', 'live', 'watch', 'stop-watch', 'restore', 'uninstall',
   'autostart-status', 'autostart:enable', 'autostart:disable',
   'launcher:install', 'launcher:status', 'launcher:remove', 'launcher:run',
   'guard-status', 'guard:enable', 'guard:disable',
@@ -3877,6 +3879,14 @@ const CLI_POS_ARG_COMMANDS = new Set(['proxy:set', 'proxy:test', 'proxy:launch',
 
 function printUsage() {
   console.log(`用法:
+  node cli.js install-plugin [--sidecar-only] [--restore-asar] [--no-launcher] [--plugin-dir <dir>]
+                                            安装插件到 ~/.gemini/config/plugins/context-meter
+  node cli.js migrate-to-plugin [--plugin-dir <dir>]
+                                            安装插件并还原旧版 app.asar 补丁
+  node cli.js uninstall-plugin [--keep-launcher] [--plugin-dir <dir>]
+                                            卸载插件并剥离受管启动参数
+  node cli.js plugin-status [--plugin-dir <dir>]
+                                            查看插件安装状态、调试端口与代理启动器状态
   node cli.js ui [--port <port>] [--no-open]   启动独立本地可视化看板 (仅监听 127.0.0.1，脱离桌面端独立运行)
   node cli.js statusline                      输出供终端状态行 (agy statusLine) 渲染的紧凑指标单行
   node cli.js install-cli                     适配终端直接敲 agy 即常驻显示本会话上下文 (保留代理、参数与退出码)
@@ -5222,6 +5232,86 @@ async function main() {
         console.log(`     * ${p}`);
       }
     }
+  } else if (cmd === 'install-plugin' || cmd === 'migrate-to-plugin') {
+    const { installNativePlugin } = require('./native-plugin-installer');
+    const parsePluginDirFlag = () => {
+      const idx = args.indexOf('--plugin-dir');
+      if (idx < 0) return undefined;
+      const val = String(args[idx + 1] || '').trim();
+      if (!val || val.startsWith('--')) {
+        throw new Error('--plugin-dir 参数缺少有效的目录路径');
+      }
+      return val;
+    };
+    const pluginDirArg = parsePluginDirFlag();
+    const mountMode = args.includes('--sidecar-only') ? 'sidecar-only' : 'dual';
+    const restoreLegacyAsar = cmd === 'migrate-to-plugin' || args.includes('--restore-asar');
+    const configureLauncher = !args.includes('--no-launcher');
+    const res = await installNativePlugin({
+      sourceDir: __dirname,
+      pluginDir: pluginDirArg,
+      mountMode,
+      restoreLegacyAsar,
+      configureLauncher,
+      _stopWatchDaemon: stopWatchDaemon
+    });
+    console.log(`AGY-Context 插件安装完成 (v${res.version}):`);
+    console.log(`   - 插件目录: ${res.pluginDir}`);
+    console.log(`   - 挂载模式: ${mountMode === 'dual' ? '完整界面（侧栏 + 主窗口）' : '仅侧栏'}`);
+    if (res.autostartCleaned) {
+      console.log(`   - 旧版 watch 自启: 已停用`);
+    }
+    if (res.asarMigration?.restored) {
+      console.log(`   - 旧版 app.asar 迁移: 已还原为原始文件 (${res.asarMigration.asarPath})`);
+    } else if (res.asarMigration?.legacyAsarPatched) {
+      console.log(`   - 提示: 检测到 app.asar 含旧版补丁，可追加 --restore-asar 或在插件侧栏点击「恢复原始 app.asar」`);
+    }
+    if (res.launcherResult) {
+      const updatedCnt = Array.isArray(res.launcherResult.updated) ? res.launcherResult.updated.length : 0;
+      const cfgCnt = Array.isArray(res.launcherResult.configured) ? res.launcherResult.configured.length : 0;
+      console.log(`   - 快捷方式/启动器同步: 已就绪 ${cfgCnt} 处（本次更新 ${updatedCnt} 处）`);
+    }
+    console.log(`   - 下一步: 打开 Antigravity 左侧 Customizations / Plugins -> Installed 启用 AGY-Context，并从桌面快捷方式或侧栏「重启客户端」启动生效.`);
+  } else if (cmd === 'uninstall-plugin') {
+    const { uninstallNativePlugin } = require('./native-plugin-installer');
+    const idx = args.indexOf('--plugin-dir');
+    let pluginDirArg;
+    if (idx >= 0) {
+      const val = String(args[idx + 1] || '').trim();
+      if (!val || val.startsWith('--')) {
+        throw new Error('--plugin-dir 参数缺少有效的目录路径');
+      }
+      pluginDirArg = val;
+    }
+    const res = await uninstallNativePlugin({
+      sourceDir: __dirname,
+      pluginDir: pluginDirArg,
+      cleanLauncher: !args.includes('--keep-launcher'),
+      force: args.includes('--force')
+    });
+    console.log(`AGY-Context 插件卸载完成:`);
+    console.log(`   - 目标目录: ${res.pluginDir}`);
+    console.log(`   - 目录清理: ${res.removed ? '已移除' : (res.protectedReason ? `已跳过 (${res.protectedReason})` : '目录不存在')}`);
+    console.log(`   - 快捷方式清理: ${res.launcherCleaned?.ok ? '已剥离受管启动参数' : '跳过'}`);
+  } else if (cmd === 'plugin-status') {
+    const { inspectNativeMigrationStatus } = require('./native-plugin-installer');
+    const { inspectLauncherStatus } = require('./launcher-config');
+    const idx = args.indexOf('--plugin-dir');
+    let pluginDirArg;
+    if (idx >= 0) {
+      const val = String(args[idx + 1] || '').trim();
+      if (!val || val.startsWith('--')) {
+        throw new Error('--plugin-dir 参数缺少有效的目录路径');
+      }
+      pluginDirArg = val;
+    }
+    const st = inspectNativeMigrationStatus({ pluginDir: pluginDirArg });
+    const lc = inspectLauncherStatus();
+    console.log(`AGY-Context 插件状态:`);
+    console.log(`   - 插件目录: ${st.pluginDir} (${st.pluginInstalled ? `已安装 v${st.installedVersion || 'unknown'}` : '未安装'})`);
+    console.log(`   - 宿主 app.asar 状态: ${st.legacyAsarPatched ? '含旧版补丁（可运行 migrate-to-plugin 恢复）' : '原始文件'}`);
+    console.log(`   - 当前调试端口: ${lc.cdpPortDetected ? `端口 ${lc.devToolsPort}` : '未开启（需通过快捷方式或侧栏重启客户端）'}`);
+    console.log(`   - 本地启动器代理: ${lc.proxySpec?.enabled ? `已启用 (${lc.proxySpec.proxyUrl})` : '未启用'}`);
   } else if (cmd === 'status') {
     await cmdStatus(customPath, cdpOptions);
   } else if (cmd === 'check') {
@@ -5230,13 +5320,6 @@ async function main() {
     printUsage();
     process.exitCode = 1;
   }
-}
-
-if (require.main === module) {
-  main().catch(error => {
-    console.error('执行失败:', error.message);
-    process.exitCode = 1;
-  });
 }
 
 module.exports = {
@@ -5291,3 +5374,10 @@ module.exports = {
   getWatchBundleBuildId,
   tryHotDispose
 };
+
+if (require.main === module) {
+  main().catch(error => {
+    console.error('执行失败:', error.message);
+    process.exitCode = 1;
+  });
+}

@@ -1,6 +1,6 @@
 (function () {
-  const METER_VERSION = '1.0.11';
-  const METER_DISPLAY_VERSION = '1.0.11';
+  const METER_VERSION = '1.0.12';
+  const METER_DISPLAY_VERSION = '1.0.12';
 
   'use strict';
   const __hasCustomHostTransport = typeof globalThis !== 'undefined'
@@ -22682,7 +22682,7 @@
         aria-label="Antigravity Context Meter" data-i18n-aria="panel.ctx.fullName">💬 当前会话上下文</span>
     </div>
     <div class="panel-header-actions ctx-header-actions">
-      <span id="v" class="panel-version-text">1.0.11</span>
+      <span id="v" class="panel-version-text">1.0.12</span>
       <button id="btn-github-repo" class="panel-icon-btn" type="button" aria-label="打开 GitHub 仓库"
         data-i18n-aria="header.github.aria" title="打开 GitHub 仓库" data-i18n-title="header.github.aria">
         <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor">
@@ -25046,7 +25046,7 @@
         data-i18n="tokens.title">本机已记录用量</span>
     </div>
     <div class="panel-header-actions">
-      <span id="v-tokens" class="panel-version-text">1.0.11</span>
+      <span id="v-tokens" class="panel-version-text">1.0.12</span>
       <button id="close-tokens" class="panel-icon-btn" type="button" aria-label="收起详情"
         data-i18n-aria="header.close.aria">×</button>
     </div>
@@ -26314,7 +26314,7 @@
     <div style="display:flex;align-items:center;gap:6px">
       <span id="up-pop-title" style="font-weight:600;font-size:12px;color:var(--ag-text-primary)"
         data-i18n="update.title">🚀 检查更新</span>
-      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">1.0.11</span>
+      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">1.0.12</span>
     </div>
     <button id="btn-close-update-pop" class="panel-icon-btn" type="button"
       style="padding:1px 5px;font-size:13px">×</button>
@@ -34198,6 +34198,10 @@ const DEFAULT_DESKTOP_HOST_CAPABILITIES = {
   hostInstallPath: true,
   exportSession: true,
   revealLocalFile: true,
+  openExternal: true,
+  launcherControl: true,
+  cloudCodeContextProxy: true,
+  nativeMigration: true,
   pluginState: true
 };
 
@@ -34236,6 +34240,15 @@ const HOST_TRANSPORT_ROUTE_CAPABILITY_MAP = {
   '/export-session-meta': 'sessionTimeline',
   '/export-session': 'sessionTimeline',
   '/reveal-local-file': 'scan',
+  '/open-external': 'openExternal',
+  '/launcher-status': 'launcherControl',
+  '/launcher-configure': 'launcherControl',
+  '/launcher-relaunch': 'launcherControl',
+  '/cloudcode-context-status': 'cloudCodeContextProxy',
+  '/cloudcode-context-save': 'cloudCodeContextProxy',
+  '/native-migration-status': 'nativeMigration',
+  '/native-migration-restore-asar': 'nativeMigration',
+  '/native-mount-mode': 'launcherControl',
   '/host-theme': 'hostTheme',
   '/host-install-path': 'hostInstallPath',
   '/host-guard-status': 'hostGuard',
@@ -35103,7 +35116,8 @@ function getHostTransportRouteOverride() {
     const ver = payloadOrRes?.collectorVersion || payloadOrRes?.backendVersion || payloadOrRes?.version || payloadOrRes?.data?.collectorVersion || payloadOrRes?.data?.backendVersion || null;
     if (source === 'live-host') {
       backendStatus.liveHealthy = true;
-      backendStatus.backendSource = 'live-host';
+      const reportedSrc = payloadOrRes?.backendSource || payloadOrRes?.data?.backendSource || (window.__AGContextMeterLive?.nativePlugin ? 'native-sidecar' : '');
+      backendStatus.backendSource = reportedSrc === 'native-sidecar' ? 'native-sidecar' : 'live-host';
       backendStatus.hotReloadFallback = false;
       if (ver) {
         backendStatus.backendVersion = String(ver);
@@ -46174,6 +46188,12 @@ try {
       if (typeof window?.contextMeterAPI?.openExternalUrl === 'function') {
         await window.contextMeterAPI.openExternalUrl(targetUrl);
         return { ...srvRes, openedExternal: true };
+      }
+      if (hasLiveHttpBridge()) {
+        try {
+          const bridgeRes = await callLiveBridgeJson('/open-external', { url: targetUrl });
+          if (bridgeRes && bridgeRes.ok) return { ...srvRes, openedExternal: true };
+        } catch { }
       }
       if (typeof window?.open === 'function') {
         window.open(targetUrl, '_blank');
@@ -72186,6 +72206,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (window.contextMeterAPI?.openExternal) {
         const res = await window.contextMeterAPI.openExternal(UNLOCK_POST_URL);
         if (res && res.ok) opened = true;
+      } else if (hasLiveHttpBridge()) {
+        const res = await callLiveBridgeJson('/open-external', { url: UNLOCK_POST_URL });
+        if (res && res.ok) opened = true;
       }
     } catch { }
 
@@ -73385,6 +73408,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try {
       if (window.contextMeterAPI?.openExternal) {
         const res = await window.contextMeterAPI.openExternal(targetUrl);
+        if (res && res.ok) opened = true;
+      } else if (hasLiveHttpBridge()) {
+        const res = await callLiveBridgeJson('/open-external', { url: targetUrl });
         if (res && res.ok) opened = true;
       }
     } catch { }
@@ -77696,6 +77722,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const url = 'https://github.com/elviscjn-cjn/antigravity-context-viewer' + pathSuffix;
     if (typeof window !== 'undefined' && typeof window.contextMeterAPI?.openExternal === 'function') {
       window.contextMeterAPI.openExternal(url);
+    } else if (hasLiveHttpBridge()) {
+      void callLiveBridgeJson('/open-external', { url }).catch(() => {
+        try { window.open?.(url, '_blank'); } catch { }
+      });
     } else {
       window.open?.(url, '_blank');
     }
@@ -78124,6 +78154,19 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         lastUpdateError = null;
         updateTargetVersion = nextVer;
 
+        const isNativePluginReplugUpdate = Boolean(res.nativePluginUpdated === true || res.replugRequired === true);
+        if (isNativePluginReplugUpdate) {
+          cachedLatestRelease = null;
+          pendingUpdateRestart = true;
+          updateActivatedTarget = false;
+          const strictState = recomputeStrictUpdateState();
+          syncPopoverByStrictStage(strictState, { nextVer, liveInjected: false });
+          syncHostSettingsUi();
+          if (statusEl) {
+            statusEl.textContent = `已更新原生插件至 ${nextDisplayVer}，请在 Plugins 开关重新启用或重启客户端生效`;
+          }
+          return;
+        }
         const isLiveOnlyUpdate = Boolean(
           (res.liveStaged === true || res.diskInstalled === false || res.mode === 'live') &&
           !res.liveInjected
@@ -122864,7 +122907,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           for (const hc of headerContainers) {
             const hdrBtns = hc.querySelectorAll?.('button, [role="button"], [role="tab"], a') || [];
             for (const btn of hdrBtns) {
-              if (!btn || btn.closest?.('#ag-context-meter, #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-session-status-pill-host, #ag-theme-tri-switch-host, [role="dialog"], [role="navigation"], [data-testid="sidebar"], aside, .bg-sidebar, [data-testid="conversation-row-sidebar"]')) continue;
+              if (!btn || btn.closest?.('#ag-context-meter, #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-session-status-pill-host, #ag-theme-tri-switch-host, [data-testid="app-update-button"], [data-testid="manual-update-button"], [role="dialog"], [role="navigation"], [data-testid="sidebar"], aside, .bg-sidebar, [data-testid="conversation-row-sidebar"]')) continue;
               if (nextGlass.has(btn)) continue;
               const br = safeRect(btn);
               if (br && (br.width < 16 || br.height < 16 || br.width > 260)) continue;
@@ -137347,6 +137390,7 @@ if (typeof module !== 'undefined' && module.exports) {
         } else if (actionName === 'openSupport') {
           const url = payload?.url || 'https://antigravity.google/support';
           if (typeof window?.contextMeterAPI?.openExternal === 'function') window.contextMeterAPI.openExternal(url);
+          else if (hasLiveHttpBridge()) void callLiveBridgeJson('/open-external', { url }).catch(() => { try { window.open?.(url, '_blank'); } catch { } });
           else window.open?.(url, '_blank');
         } else if (actionName === 'saveAutoSwitch') {
           void (async () => {
@@ -138648,6 +138692,7 @@ if (typeof module !== 'undefined' && module.exports) {
       onOpenSupportUrl: (url) => {
         const target = url || 'https://antigravity.google/support';
         if (typeof window?.contextMeterAPI?.openExternal === 'function') window.contextMeterAPI.openExternal(target);
+        else if (hasLiveHttpBridge()) void callLiveBridgeJson('/open-external', { url: target }).catch(() => { try { window.open?.(target, '_blank'); } catch { } });
         else window.open?.(target, '_blank');
       },
       onMenuOpen: () => {
@@ -195494,10 +195539,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     if (tag !== 'BUTTON' && role !== 'button') return false;
     if (isNodeInsideAuxOrSystemControls(btn)) return false;
     const testId = String(btn.getAttribute?.('data-testid') || '').toLowerCase();
-    if (testId === 'toggle-aux-sidebar') return false;
+    if (testId === 'toggle-aux-sidebar' || testId === 'app-update-button' || testId === 'manual-update-button') return false;
     if (btn.id === 'ag-wco-spacer' || btn.id === 'ag-context-meter') return false;
     if (btn.getAttribute?.('aria-hidden') === 'true') return false;
-    if (btn.closest?.('[data-ag-ws-owned], [data-om-main-capsule-host], #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-context-meter, #ag-session-status-pill-host, #ag-topbar-ws-controls, #ag-theme-tri-switch-host, #ag-om-session-tabs-host, [aria-hidden="true"], .ag-cs-conv-aura-host, .ag-cs-ripple-host')) {
+    if (btn.closest?.('[data-testid="app-update-button"], [data-testid="manual-update-button"], [data-ag-ws-owned], [data-om-main-capsule-host], #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-context-meter, #ag-session-status-pill-host, #ag-topbar-ws-controls, #ag-theme-tri-switch-host, #ag-om-session-tabs-host, [aria-hidden="true"], .ag-cs-conv-aura-host, .ag-cs-ripple-host')) {
       return false;
     }
     try {
@@ -195511,10 +195556,34 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     if (!headerEl || typeof headerEl.querySelectorAll !== 'function') return null;
     if (isNodeInsideAuxOrSystemControls(headerEl)) return null;
 
-    // 1. 优先宿主显式工具栏容器 [data-testid="pane-titlebar-toolbar"]
+    // 1. 优先宿主显式工具栏容器 [data-testid="pane-titlebar-toolbar"]：
+    // 优先将内层承载按钮组的直系容器作为外层锚点 refNode，避免把插件节点直接插进宿主 React
+    // 条件渲染动态更新按钮（app-update-button / manual-update-button）的同级槽位引发冲突或位移。
     const toolbars = Array.from(headerEl.querySelectorAll('[data-testid="pane-titlebar-toolbar"]'))
       .filter((tb) => !isNodeInsideAuxOrSystemControls(tb));
     for (const tb of toolbars) {
+      const innerGroup = Array.from(tb.children || []).find((ch) => {
+        if (!ch || ch.nodeType !== 1 || ch.hidden) return false;
+        const tag = String(ch.tagName || '').toUpperCase();
+        const role = String(ch.getAttribute?.('role') || '').toLowerCase();
+        if (tag === 'BUTTON' || role === 'button') return false;
+        if (ch.getAttribute?.('aria-hidden') === 'true') return false;
+        if (ch.getAttribute?.('data-ag-ws-owned') != null || ch.getAttribute?.('data-om-main-capsule-host') != null) return false;
+        const chId = String(ch.id || '');
+        if (
+          chId === 'ag-om-main-capsule-host'
+          || chId === 'ag-classic-topbar-strip-host'
+          || chId === 'ag-compact-topbar-strip-host'
+          || chId === 'ag-session-status-pill-host'
+          || chId === 'ag-theme-tri-switch-host'
+          || chId === 'ag-context-meter'
+          || chId.startsWith('ag-')
+        ) return false;
+        const usableNativeBtns = Array.from(ch.querySelectorAll?.('button, [role="button"]') || [])
+          .filter(isUsableNativeHeaderActionButton);
+        return usableNativeBtns.length > 0;
+      });
+      if (innerGroup) return innerGroup;
       const tbBtns = Array.from(tb.querySelectorAll('button, [role="button"]')).filter(isUsableNativeHeaderActionButton);
       if (tbBtns.length > 0) return tbBtns[0];
     }
@@ -212398,7 +212467,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: 'ca15489fd46a2426',
+    buildId: '0014784bfbf06214',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

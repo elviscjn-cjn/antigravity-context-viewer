@@ -36,6 +36,10 @@ const DEFAULT_DESKTOP_HOST_CAPABILITIES = {
   hostInstallPath: true,
   exportSession: true,
   revealLocalFile: true,
+  openExternal: true,
+  launcherControl: true,
+  cloudCodeContextProxy: true,
+  nativeMigration: true,
   pluginState: true
 };
 
@@ -74,6 +78,15 @@ const HOST_TRANSPORT_ROUTE_CAPABILITY_MAP = {
   '/export-session-meta': 'sessionTimeline',
   '/export-session': 'sessionTimeline',
   '/reveal-local-file': 'scan',
+  '/open-external': 'openExternal',
+  '/launcher-status': 'launcherControl',
+  '/launcher-configure': 'launcherControl',
+  '/launcher-relaunch': 'launcherControl',
+  '/cloudcode-context-status': 'cloudCodeContextProxy',
+  '/cloudcode-context-save': 'cloudCodeContextProxy',
+  '/native-migration-status': 'nativeMigration',
+  '/native-migration-restore-asar': 'nativeMigration',
+  '/native-mount-mode': 'launcherControl',
   '/host-theme': 'hostTheme',
   '/host-install-path': 'hostInstallPath',
   '/host-guard-status': 'hostGuard',

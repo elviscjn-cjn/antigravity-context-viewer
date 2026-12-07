@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "host": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/sidecars/panel/mcp-entry.mjs"
+      ],
+      "env": {
+        "CONTEXT_METER_PLUGIN_DATA": "${PLUGIN_DATA}"
+      }
+    }
+  }
+}

@@ -508,9 +508,22 @@ function connectCdpWebSocket(wsUrl, options = {}) {
       socket.write(reqLines.join('\r\n'));
     });
 
+    const pendingChunks = [];
+    let pendingBytes = 0;
+    const flushPendingChunks = () => {
+      if (pendingChunks.length === 0) return;
+      buffer = buffer.length > 0
+        ? Buffer.concat([buffer, ...pendingChunks], buffer.length + pendingBytes)
+        : (pendingChunks.length === 1 ? pendingChunks[0] : Buffer.concat(pendingChunks, pendingBytes));
+      pendingChunks.length = 0;
+      pendingBytes = 0;
+    };
+
     socket.on('data', chunk => {
-      buffer = Buffer.concat([buffer, chunk]);
+      pendingChunks.push(chunk);
+      pendingBytes += chunk.length;
       if (!handshakeDone) {
+        flushPendingChunks();
         const headerEnd = buffer.indexOf('\r\n\r\n');
         if (headerEnd === -1) return;
         const headerText = buffer.subarray(0, headerEnd).toString('utf8');
@@ -531,6 +544,29 @@ function connectCdpWebSocket(wsUrl, options = {}) {
         resolve(wsClient);
         if (buffer.length > 0) processFrames();
       } else {
+        // 如果帧头尚未收齐或已具备可解析载荷再一次性合并，避免大响应下每片 TCP 重复拷贝
+        if (buffer.length === 0 && pendingChunks.length === 1) {
+          buffer = pendingChunks[0];
+          pendingChunks.length = 0;
+          pendingBytes = 0;
+          processFrames();
+          return;
+        }
+        if (buffer.length >= 2) {
+          let expectedLen = buffer[1] & 0x7f;
+          let hdrLen = 2;
+          if (expectedLen === 126 && buffer.length >= 4) {
+            expectedLen = buffer.readUInt16BE(2);
+            hdrLen = 4;
+          } else if (expectedLen === 127 && buffer.length >= 10) {
+            expectedLen = Number(buffer.readBigUInt64BE(2));
+            hdrLen = 10;
+          }
+          if (expectedLen > 0 && buffer.length + pendingBytes < hdrLen + expectedLen) {
+            return;
+          }
+        }
+        flushPendingChunks();
         processFrames();
       }
     });
@@ -839,6 +875,10 @@ function resolveCapturedCsrfForOrigin(rawOrigin, options = {}) {
 function resolveOriginCsrfToken(rawOrigin, options = {}) {
   const safeOrigin = normalizeLoopbackOrigin(rawOrigin);
   if (!safeOrigin) return null;
+  const sidecarEnv = resolveSidecarEnvLsConnection(options);
+  if (sidecarEnv && Array.isArray(sidecarEnv.origins) && sidecarEnv.origins.includes(safeOrigin) && sidecarEnv.csrfToken) {
+    return sidecarEnv.csrfToken;
+  }
   return (
     resolveAuthBootstrapForOrigin(safeOrigin, options) ||
     resolveDaemonHubForOrigin(safeOrigin, options) ||
@@ -940,7 +980,7 @@ async function connectOrigin(rawOrigin, page = null, origins = null, extraMeta =
         }
       } catch {}
     }
-    if (!token && canUseExplicitOriginAuth && typeof mergedMeta.resolveCsrfToken === 'function') {
+    if ((!token || resolveOpts.forceRefresh === true) && canUseExplicitOriginAuth && typeof mergedMeta.resolveCsrfToken === 'function') {
       try {
         const resolvedToken = await mergedMeta.resolveCsrfToken(origin);
         const cleanResolved = typeof resolvedToken === 'string' ? resolvedToken.trim() : '';
@@ -969,39 +1009,60 @@ async function connectOrigin(rawOrigin, page = null, origins = null, extraMeta =
 
   let activeToken = await resolveAuth();
 
+  const callLs = async (method, body) => {
+    const endpoint = `${origin}/exa.language_server_pb.LanguageServerService/${method}`;
+    try {
+      return JSON.parse(await request(endpoint, body, activeToken, 20000, requestOpts));
+    } catch (err) {
+      if (/^HTTP 40[13]\b/.test(String(err?.message || ''))) {
+        if (typeof mergedMeta.onCapturedCsrfRejected === 'function') {
+          try { mergedMeta.onCapturedCsrfRejected(origin); } catch {}
+        }
+        let refreshed = '';
+        try {
+          refreshed = await resolveAuth({ forceRefresh: true });
+        } catch {}
+        if (refreshed && refreshed !== activeToken) {
+          activeToken = refreshed;
+          return JSON.parse(await request(endpoint, body, activeToken, 20000, requestOpts));
+        }
+      }
+      throw err;
+    }
+  };
+
   return {
     origin,
     page,
     ...(mergedMeta.port ? { port: mergedMeta.port } : {}),
     ...(Array.isArray(mergedMeta.pages) ? { pages: mergedMeta.pages } : {}),
     origins: Array.isArray(origins) && origins.length ? origins : [origin],
-    call: async (method, body) => {
-      const endpoint = `${origin}/exa.language_server_pb.LanguageServerService/${method}`;
-      try {
-        return JSON.parse(await request(endpoint, body, activeToken, 20000, requestOpts));
-      } catch (err) {
-        if (/^HTTP 40[13]\b/.test(String(err?.message || ''))) {
-          if (typeof mergedMeta.onCapturedCsrfRejected === 'function') {
-            try { mergedMeta.onCapturedCsrfRejected(origin); } catch {}
-          }
-          let refreshed = '';
-          try {
-            refreshed = await resolveAuth({ forceRefresh: true });
-          } catch {}
-          if (refreshed && refreshed !== activeToken) {
-            activeToken = refreshed;
-            return JSON.parse(await request(endpoint, body, activeToken, 20000, requestOpts));
-          }
-        }
-        throw err;
-      }
-    }
+    call: callLs,
+    rpc: callLs
   };
+}
+
+/**
+ * 解析 Antigravity 原生 Sidecar 环境传入的 ANTIGRAVITY_LS_ADDRESS / ANTIGRAVITY_CSRF_TOKEN
+ */
+function resolveSidecarEnvLsConnection(options = {}) {
+  if (isIsolatedLocalApiOptions(options) && options.useSidecarEnv !== true) return null;
+  const env = options.env || process.env;
+  const rawAddr = String(env?.ANTIGRAVITY_LS_ADDRESS || '').trim();
+  const csrf = String(env?.ANTIGRAVITY_CSRF_TOKEN || '').trim();
+  if (!rawAddr || !csrf || rawAddr === 'test.invalid') return null;
+  const hasProto = /^https?:\/\//i.test(rawAddr);
+  const candidates = hasProto
+    ? [normalizeLoopbackOrigin(rawAddr)].filter(Boolean)
+    : [normalizeLoopbackOrigin(`http://${rawAddr}`), normalizeLoopbackOrigin(`https://${rawAddr}`)].filter(Boolean);
+  if (candidates.length === 0) return null;
+  return { origins: candidates, csrfToken: csrf };
 }
 
 /**
  * 连接到本地 Antigravity LanguageServerService。
  * 支持直接传入已知 `options.origin` 免 CDP/DevToolsActivePort 直连；
+ * 原生 Sidecar 进程优先使用宿主注入的 ANTIGRAVITY_LS_ADDRESS + ANTIGRAVITY_CSRF_TOKEN；
  * 未传 `origin` 时优先通过 CDP 发现运行窗口，无调试端口时安全回退至同进程 authBootstrap 或存活 daemon/hub_*.json。
  */
 async function connect(options = {}) {
@@ -1017,10 +1078,19 @@ async function connect(options = {}) {
     }
     return connectOrigin(explicitOrigin, null, [explicitOrigin], options);
   }
-  // 未显式指定 origin 且未指定显式 CDP 端口时，Electron 主进程内优先使用同进程 authBootstrap，
-  // 防止本机同时运行另一个带 CDP 端口的客户端实例劫持当前进程的语言服务连接
   const hasExplicitPort = Boolean(parseExplicitPort(options?.port ?? process.env.AG_CDP_PORT));
   if (!hasExplicitPort && options?.strictPort !== true) {
+    const sidecarEnv = resolveSidecarEnvLsConnection(options);
+    if (sidecarEnv) {
+      for (const envOrigin of sidecarEnv.origins) {
+        try {
+          return await connectOrigin(envOrigin, null, [envOrigin], {
+            ...options,
+            csrfToken: sidecarEnv.csrfToken
+          });
+        } catch {}
+      }
+    }
     const bootstrapAuth = loadHostAuthBootstrap(options);
     if (bootstrapAuth && bootstrapAuth.origin) {
       try {

@@ -22,6 +22,9 @@ const COMMON_FILES = [
   'cli.js',
   'install.js',
   'restore.js',
+  'native-plugin-installer.js',
+  'launcher-config.js',
+  'cloudcode-proxy.js',
   'live-host.js',
   'live-i18n.js',
   'host-recovery.js',
@@ -53,6 +56,13 @@ const COMMON_FILES = [
   'asar-engine.js',
   'modules-config.js',
   'modular-installer.js',
+  'mcp_config.json',
+  'sidecars/panel/sidecar.json',
+  'sidecars/panel/main.mjs',
+  'sidecars/panel/mcp-entry.mjs',
+  'sidecars/panel/sidecar-ui.html',
+  'sidecars/panel/sidecar-ui.js',
+  'sidecars/panel/sidecar-ui.css',
   'i18n/zh-CN.json',
   'i18n/i18n-runtime.js',
   'rehydrate/README.md',
@@ -259,11 +269,13 @@ function getVersion() {
 
 // Write ZIP metadata directly so timestamps, permissions and entry order do not
 // depend on the checkout filesystem or the OS archive tool.
-function createReleaseZip(fileList, helperPath) {
+function createReleaseZip(fileList, helperPath, options = {}) {
   const localChunks = [];
   const centralChunks = [];
   let localOffset = 0;
   const dosDate = ((2020 - 1980) << 9) | (1 << 5) | 1;
+  const rawPrefix = typeof options.entryPrefix === 'string' ? options.entryPrefix.replace(/^\/+|\/+$/g, '') : '';
+  const entryPrefix = rawPrefix ? `${rawPrefix}/` : '';
 
   for (const relative of fileList) {
     const file = relative === 'scripts/cli-window-helper.exe' && helperPath
@@ -275,7 +287,8 @@ function createReleaseZip(fileList, helperPath) {
       const lf = raw.toString('utf8').replace(/\r\n/g, '\n');
       raw = Buffer.from(relative.endsWith('.bat') ? lf.replace(/\n/g, '\r\n') : lf);
     }
-    const name = Buffer.from(relative, 'utf8');
+    const zipEntryName = `${entryPrefix}${relative}`;
+    const name = Buffer.from(zipEntryName, 'utf8');
     const packed = deflateRawSync(raw, { level: 6 });
     const fields = Buffer.alloc(26);
     fields.writeUInt16LE(20, 0); // Minimum reader version
@@ -327,6 +340,25 @@ function packagePlatform(plat, version, options = {}) {
   return { name: zipFilename, path: zipPath, sha256: sha, size: sz };
 }
 
+function packageNativePluginBundle(version, options = {}) {
+  const targetDistDir = options.distDir ? path.resolve(options.distDir) : DIST_DIR;
+  const zipFilename = `antigravity-context-viewer_${version}_native-plugin.zip`;
+  const zipPath = path.join(targetDistDir, zipFilename);
+  const { NATIVE_PLUGIN_FILES } = require('../native-plugin-installer');
+  const nativeFileSet = new Set([...NATIVE_PLUGIN_FILES]);
+  if (options.helperPath) {
+    nativeFileSet.add('scripts/cli-window-helper.exe');
+  }
+  const sortedFiles = Array.from(nativeFileSet).sort();
+  fs.mkdirSync(targetDistDir, { recursive: true });
+  const archive = createReleaseZip(sortedFiles, options.helperPath, { entryPrefix: 'context-meter' });
+  fs.writeFileSync(zipPath, archive);
+  const sz = archive.length;
+  const sha = crypto.createHash('sha256').update(archive).digest('hex');
+  console.log(`Packaged ${zipFilename} (${sz} bytes) - SHA-256: ${sha.slice(0, 16)}...`);
+  return { name: zipFilename, path: zipPath, sha256: sha, size: sz, edition: 'native-plugin' };
+}
+
 function main(options = {}) {
   const helperInfo = ensureWindowsHelper(options);
   const targetDistDir = options.distDir ? path.resolve(options.distDir) : DIST_DIR;
@@ -371,6 +403,10 @@ function main(options = {}) {
       results.push(r);
     }
 
+    // 第二版：跨平台插件包（解压至 ~/.gemini/config/plugins/ 目录）
+    const nativeRes = packageNativePluginBundle(version, { distDir: targetDistDir, helperPath: helperInfo.helperPath });
+    results.push(nativeRes);
+
     const checksumLines = results.map(r => `${r.sha256}  ${r.name}`).join('\n') + '\n';
     const checksumFile = path.join(targetDistDir, 'checksums.txt');
     fs.writeFileSync(checksumFile, checksumLines, 'utf8');
@@ -402,5 +438,5 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { main, packagePlatform, createReleaseZip, ensureWindowsHelper, supportsCscDeterministicFlag };
+module.exports = { main, packagePlatform, packageNativePluginBundle, createReleaseZip, ensureWindowsHelper, supportsCscDeterministicFlag };
 

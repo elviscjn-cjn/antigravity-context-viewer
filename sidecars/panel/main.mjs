@@ -1,0 +1,696 @@
+#!/usr/bin/env node
+/**
+ * Antigravity Sidecar 插件主入口 (sidecars/panel/main.mjs)
+ * 职责：
+ * 1. 运行在 Antigravity 2.x Sidecar 运行时内（`sidecar_sdk`），提供 `/` (AUX_PANE) 与 `/full` (SIDEBAR) 面板；
+ * 2. 同进程内嵌启动 `live-host` 回环桥接与主窗口 CDP 注入协调器，为主窗口与 Remote SSH 窗口注入界面与 20 语种翻译；
+ * 3. 管理快捷方式调试端口与代理启动参数，并驱动 `SetCloudCodeURL` 本地上下文反代；
+ * 4. 在插件关闭（收到 SIGTERM/SIGINT）或切回「仅侧栏」时，卸载主窗口注入 DOM 并还原上游状态。
+ */
+
+import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const PANEL_DIR = dirname(fileURLToPath(import.meta.url));
+const PLUGIN_ROOT = resolve(PANEL_DIR, '..', '..');
+
+const { getStateDir } = require(join(PLUGIN_ROOT, 'asar-engine.js'));
+const { PROJECT_VERSION } = require(join(PLUGIN_ROOT, 'modules-config.js'));
+const { getPluginSettings, savePluginSettings } = require(join(PLUGIN_ROOT, 'meter-collector.js'));
+const {
+  startEmbeddedLiveHost,
+  inspectLiveCdpState,
+  reinjectMissingCdpPagesIfNeeded
+} = require(join(PLUGIN_ROOT, 'live-host.js'));
+const { injectRuntimeI18nIntoTargets, resolveRuntimeChineseConfig } = require(join(PLUGIN_ROOT, 'live-i18n.js'));
+const { tryHotDispose } = require(join(PLUGIN_ROOT, 'restore.js'));
+const {
+  configureDesktopLaunchEntries,
+  relaunchDesktopHost,
+  resolveEffectiveProxyLaunchSpec,
+  inspectLauncherStatus
+} = require(join(PLUGIN_ROOT, 'launcher-config.js'));
+const { getSharedCloudCodeProxy } = require(join(PLUGIN_ROOT, 'cloudcode-proxy.js'));
+
+const LEASE_FILENAME = '.sidecar-lease.json';
+const POLL_INTERVAL_MS = 2500;
+const LEASE_HEARTBEAT_MS = 3500;
+const STANDALONE_MAX_BODY_BYTES = 1024 * 1024;
+const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
+  '/scan',
+  '/turn-state',
+  '/quota',
+  '/token-history',
+  '/accounts-overview',
+  '/accounts-action',
+  '/get-settings',
+  '/save-settings',
+  '/modules-status',
+  '/toggle-module',
+  '/test-proxy',
+  '/cloudcode-context-status',
+  '/cloudcode-context-save',
+  '/native-migration-status',
+  '/native-migration-restore-asar',
+  '/launcher-status',
+  '/launcher-configure',
+  '/native-mount-mode',
+  '/runtime-info',
+  '/check-update'
+]);
+
+function timingSafeStrEq(a, b) {
+  const sa = Buffer.from(String(a || ''), 'utf8');
+  const sb = Buffer.from(String(b || ''), 'utf8');
+  if (sa.length === 0 || sa.length !== sb.length) return false;
+  return crypto.timingSafeEqual(sa, sb);
+}
+
+function isLoopbackHostHeader(rawHost) {
+  const h = String(rawHost || '').trim().toLowerCase();
+  if (!h) return false;
+  return /^127\.0\.0\.1(?::\d+)?$/.test(h) || /^localhost(?::\d+)?$/.test(h) || /^\[::1\](?::\d+)?$/.test(h);
+}
+
+function isAllowedStandaloneOrigin(rawOrigin) {
+  if (!rawOrigin) return true;
+  try {
+    const u = new URL(String(rawOrigin));
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    return host === '127.0.0.1' || host === 'localhost' || host === '::1';
+  } catch {
+    return false;
+  }
+}
+
+function readStaticAsset(filename) {
+  return readFileSync(join(PANEL_DIR, filename), 'utf8');
+}
+
+function getCliFlagValue(flag) {
+  const idx = process.argv.indexOf(flag);
+  if (idx >= 0 && idx + 1 < process.argv.length) return String(process.argv[idx + 1] || '').trim();
+  const eqPrefix = `${flag}=`;
+  const hit = process.argv.find(a => typeof a === 'string' && a.startsWith(eqPrefix));
+  return hit ? hit.slice(eqPrefix.length).trim() : '';
+}
+
+function resolveSidecarLeasePath() {
+  return join(getStateDir(), LEASE_FILENAME);
+}
+
+function writeSidecarLease(extra = {}) {
+  try {
+    const p = resolveSidecarLeasePath();
+    mkdirSync(dirname(p), { recursive: true });
+    writeFileSync(p, JSON.stringify({
+      pid: process.pid,
+      role: 'sidecar',
+      version: PROJECT_VERSION,
+      pluginRoot: PLUGIN_ROOT,
+      updatedAtMs: Date.now(),
+      ...extra
+    }, null, 2), 'utf8');
+  } catch { }
+}
+
+function removeSidecarLease() {
+  try {
+    const p = resolveSidecarLeasePath();
+    if (!existsSync(p)) return;
+    const raw = JSON.parse(readFileSync(p, 'utf8'));
+    if (raw && Number(raw.pid) === process.pid) {
+      unlinkSync(p);
+    }
+  } catch { }
+}
+
+/**
+ * 创建并启动 Sidecar 运行时（主窗口协调 + 侧栏面板服务）
+ */
+export async function bootNativeSidecarRuntime(options = {}) {
+  const isTestMode = Boolean(
+    options.testMode === true ||
+    process.env.AG_METER_TEST_MODE === '1' ||
+    process.env.NODE_ENV === 'test'
+  );
+  const savedSettings = (() => {
+    try { return getPluginSettings() || {}; } catch { return {}; }
+  })();
+
+  const runtimeState = {
+    mountMode: savedSettings?.nativeMountMode === 'sidecar-only' ? 'sidecar-only' : 'dual',
+    cdpConnected: false,
+    cdpPort: null,
+    injectedWindowCount: 0,
+    totalWindowCount: 0,
+    launcherConfigured: false,
+    lastLauncherSync: null,
+    lastInjectError: null,
+    lastPollAt: null,
+    startedAt: Date.now()
+  };
+
+  const verifiedPageMap = new Map();
+  const cloudCodeProxy = getSharedCloudCodeProxy();
+  let embeddedHost = null;
+  let pollTimer = null;
+  let leaseTimer = null;
+  let pollBusy = false;
+  let shuttingDown = false;
+  let lastChineseSig = '';
+
+  const getNativeBridgeState = () => ({
+    ...runtimeState,
+    version: PROJECT_VERSION,
+    pluginRoot: PLUGIN_ROOT,
+    embeddedPort: embeddedHost?.port || null,
+    cloudCodeProxy: cloudCodeProxy.getStatus()
+  });
+
+  const syncLauncherConfig = async ({ cdpEnabled, proxySpec } = {}) => {
+    const useCdp = cdpEnabled !== undefined ? Boolean(cdpEnabled) : runtimeState.mountMode !== 'sidecar-only';
+    const effProxy = proxySpec || resolveEffectiveProxyLaunchSpec();
+    const res = configureDesktopLaunchEntries({
+      cdpEnabled: useCdp,
+      proxySpec: effProxy,
+      ...(options.launcherOptions || {})
+    });
+    runtimeState.launcherConfigured = Boolean(res?.ok && (useCdp ? (res.configured?.length > 0 || res.skipped) : true));
+    runtimeState.lastLauncherSync = {
+      at: Date.now(),
+      ok: Boolean(res?.ok),
+      cdpEnabled: useCdp,
+      proxyEnabled: Boolean(effProxy?.enabled),
+      updatedCount: Array.isArray(res?.updated) ? res.updated.length : 0,
+      readOnlyCount: Array.isArray(res?.readOnly) ? res.readOnly.length : 0,
+      error: res?.error || null
+    };
+    return res;
+  };
+
+  const disposeInjectedMainWindows = async () => {
+    verifiedPageMap.clear();
+    runtimeState.injectedWindowCount = 0;
+    try {
+      await tryHotDispose({ appDataDir: options.appDataDir });
+    } catch { }
+  };
+
+  const setNativeMountMode = async (nextMode) => {
+    const norm = String(nextMode || '').trim().toLowerCase() === 'sidecar-only' ? 'sidecar-only' : 'dual';
+    runtimeState.mountMode = norm;
+    try { savePluginSettings({ nativeMountMode: norm }); } catch { }
+    const launcherRes = await syncLauncherConfig({ cdpEnabled: norm === 'dual' });
+    if (norm === 'sidecar-only') {
+      await disposeInjectedMainWindows();
+    } else {
+      void runDualModePollCycle();
+    }
+    return {
+      ok: true,
+      mode: norm,
+      mountMode: norm,
+      launcher: launcherRes,
+      nativeBridgeState: getNativeBridgeState()
+    };
+  };
+
+  const triggerRelaunchHost = async (opts = {}) => {
+    const useCdp = opts.cdpEnabled !== undefined ? Boolean(opts.cdpEnabled) : runtimeState.mountMode !== 'sidecar-only';
+    const proxySpec = resolveEffectiveProxyLaunchSpec();
+    await syncLauncherConfig({ cdpEnabled: useCdp, proxySpec });
+    return relaunchDesktopHost({
+      cdpEnabled: useCdp,
+      proxySpec,
+      ...(options.launcherOptions || {})
+    });
+  };
+
+  embeddedHost = await startEmbeddedLiveHost({
+    cdpPort: options.cdpPort || null,
+    getNativeBridgeState,
+    onSetNativeMountMode: setNativeMountMode,
+    onConfigureLauncher: syncLauncherConfig,
+    onRelaunchHost: triggerRelaunchHost,
+    cloudCodeProxy
+  });
+
+  // 自动恢复用户已保存的 CloudCode 上下文窗口反代配置
+  if (!isTestMode && savedSettings?.cloudCodeContextProxyEnabled === true) {
+    try {
+      await cloudCodeProxy.applyConfig({
+        enabled: true,
+        overrides: savedSettings.cloudCodeContextOverrides || {},
+        syncLs: true
+      });
+    } catch { }
+  }
+
+  // 完整挂载模式下首次静默同步快捷方式调试端口与代理参数
+  if (!isTestMode && options.skipAutoLauncherSync !== true) {
+    try {
+      await syncLauncherConfig({ cdpEnabled: runtimeState.mountMode === 'dual' });
+    } catch { }
+  }
+
+  async function runDualModePollCycle() {
+    if (shuttingDown || pollBusy) return;
+    runtimeState.lastPollAt = Date.now();
+    if (runtimeState.mountMode !== 'dual') {
+      runtimeState.cdpConnected = false;
+      runtimeState.injectedWindowCount = 0;
+      return;
+    }
+    pollBusy = true;
+    try {
+      const cdpSnap = await inspectLiveCdpState(
+        options.cdpPort ? { port: options.cdpPort, strictPort: true } : {}
+      );
+      runtimeState.cdpPort = cdpSnap.port || null;
+      const pages = Array.isArray(cdpSnap.pages) ? cdpSnap.pages : [];
+      runtimeState.totalWindowCount = pages.length;
+      runtimeState.cdpConnected = Boolean(cdpSnap.cdpPortAlive || pages.length > 0);
+
+      if (pages.length > 0) {
+        embeddedHost.setWindowCount(pages.length);
+        for (const p of pages) {
+          const m = String(p?.url || '').match(/\/(?:c|cascade|chat)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
+          if (m && m[1]) {
+            runtimeState.lastConversationId = m[1];
+            break;
+          }
+        }
+        for (const o of (cdpSnap.origins || [])) {
+          embeddedHost.registerOrigin(o);
+        }
+        try {
+          await embeddedHost.cdpBridgeMgr.syncPages(pages);
+        } catch { }
+
+        const liveInfo = embeddedHost.getLiveInfo({
+          mountMode: runtimeState.mountMode,
+          ...(cdpSnap.port ? { cdpPort: cdpSnap.port } : {})
+        });
+        const reinjectOut = await reinjectMissingCdpPagesIfNeeded(cdpSnap, liveInfo, {
+          stateDir: getStateDir(),
+          bundleDir: PLUGIN_ROOT,
+          strictPort: Boolean(options.cdpPort),
+          verifiedPageMap
+        });
+        const report = reinjectOut?.report || null;
+        const activeCount = verifiedPageMap.size > 0
+          ? verifiedPageMap.size
+          : Number(report?.injectedCount || 0);
+        runtimeState.injectedWindowCount = Math.min(pages.length, Math.max(0, activeCount));
+        if (reinjectOut?.skippedReason) {
+          runtimeState.lastInjectError = String(reinjectOut.skippedReason);
+        } else if (report && Number(report.failedCount || 0) > 0 && activeCount === 0) {
+          runtimeState.lastInjectError = 'cdp_inject_failed';
+        } else {
+          runtimeState.lastInjectError = null;
+        }
+
+        // 若用户已启用 20 语种宿主翻译，通过 CDP 同步注入到主窗口及内置 plugin:// 子框架（按页面 ID 集合去重）
+        try {
+          const chCfg = resolveRuntimeChineseConfig({ stateDir: getStateDir() });
+          const pageIdsSig = pages.map(p => String(p?.id || p?.webSocketDebuggerUrl || '')).sort().join(',');
+          const sig = `${chCfg.enabled ? 1 : 0}:${chCfg.language}:${chCfg.brandTitle}:${pageIdsSig}`;
+          if (chCfg.shouldInject && sig !== lastChineseSig) {
+            const i18nRes = await injectRuntimeI18nIntoTargets({
+              rootDir: PLUGIN_ROOT,
+              stateDir: getStateDir(),
+              chineseConfig: chCfg,
+              ...(cdpSnap.port ? { port: cdpSnap.port, strictPort: true } : {})
+            });
+            if (i18nRes && i18nRes.ok) {
+              lastChineseSig = sig;
+            }
+          }
+        } catch { }
+      } else {
+        verifiedPageMap.clear();
+        runtimeState.injectedWindowCount = 0;
+      }
+    } catch (err) {
+      runtimeState.cdpConnected = false;
+      runtimeState.lastInjectError = err?.message || 'cdp_unavailable';
+    } finally {
+      pollBusy = false;
+    }
+  }
+
+  /**
+   * 尝试解析当前最活跃的会话 UUID（依次回退：请求参数 -> 环境变量 -> CDP 活跃页 -> 本地 LS 最近轨迹）
+   */
+  async function resolveActiveConversationId(explicitId = '') {
+    const clean = (v) => {
+      const s = String(v || '').trim();
+      return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s) ? s : '';
+    };
+    const direct = clean(explicitId) || clean(process.env.ANTIGRAVITY_CONVERSATION_ID) || clean(runtimeState.lastConversationId);
+    if (direct) return direct;
+    if (isTestMode) return '';
+    try {
+      const { connect } = require(join(PLUGIN_ROOT, 'local-api.js'));
+      const api = await connect({ useSidecarEnv: true });
+      const res = await api.rpc('GetAllCascadeTrajectories', {});
+      const map = res?.trajectorySummaries && typeof res.trajectorySummaries === 'object' ? res.trajectorySummaries : {};
+      let bestId = '';
+      let bestScore = -1;
+      for (const [id, entry] of Object.entries(map)) {
+        if (!clean(id)) continue;
+        const ts = Date.parse(entry?.lastModifiedTime || entry?.updatedAt || '') || 0;
+        const runningBonus = /RUNNING|STREAM|THINK/i.test(String(entry?.status || '')) ? 1e15 : 0;
+        const score = runningBonus + ts + (Number(entry?.stepCount || 0) * 10);
+        if (score > bestScore) {
+          bestScore = score;
+          bestId = id;
+        }
+      }
+      if (bestId) runtimeState.lastConversationId = bestId;
+      return bestId;
+    } catch {
+      return '';
+    }
+  }
+
+  /**
+   * 聚合侧栏面板快照（上下文、额度、账号、设置、挂载状态与迁移状态）
+   */
+  async function buildSidecarSnapshot(reqData = {}) {
+    const convId = await resolveActiveConversationId(reqData?.conversationId);
+    const [scanRes, quotaRes, accountsRes, settingsRes, modulesRes, cloudCodeRes, migrationRes] = await Promise.all([
+      convId
+        ? embeddedHost.invokeLocal('/scan', { id: convId, force: reqData?.force === true }).catch(e => ({ ok: false, error: e.message }))
+        : Promise.resolve({ ok: false, waitingForConversation: true }),
+      embeddedHost.invokeLocal('/quota', { force: reqData?.force === true }).catch(e => ({ ok: false, error: e.message })),
+      embeddedHost.invokeLocal('/accounts-overview', {}).catch(e => ({ ok: false, error: e.message })),
+      embeddedHost.invokeLocal('/get-settings', {}).catch(e => ({ ok: false, error: e.message })),
+      embeddedHost.invokeLocal('/modules-status', {}).catch(e => ({ ok: false, error: e.message })),
+      embeddedHost.invokeLocal('/cloudcode-context-status', {}).catch(e => ({ ok: false, error: e.message })),
+      embeddedHost.invokeLocal('/native-migration-status', {}).catch(e => ({ ok: false, error: e.message }))
+    ]);
+    return {
+      ok: true,
+      version: PROJECT_VERSION,
+      timestamp: Date.now(),
+      conversationId: convId || scanRes?.data?.conversation || scanRes?.data?.id || '',
+      scan: scanRes?.data || scanRes || null,
+      quota: quotaRes?.data || quotaRes || null,
+      accounts: accountsRes || null,
+      settings: settingsRes?.data || settingsRes || null,
+      modules: modulesRes || null,
+      cloudCodeContext: cloudCodeRes || null,
+      migration: migrationRes || null,
+      launcher: inspectLauncherStatus(),
+      nativeBridgeState: getNativeBridgeState()
+    };
+  }
+
+  async function dispatchPanelApi(pathname, payload = {}) {
+    if (pathname === '/api/health') {
+      return {
+        ok: true,
+        version: PROJECT_VERSION,
+        edition: 'native-plugin',
+        pid: process.pid,
+        nativeBridgeState: getNativeBridgeState()
+      };
+    }
+    if (pathname === '/api/snapshot') {
+      return await buildSidecarSnapshot(payload || {});
+    }
+    if (pathname === '/api/invoke') {
+      const route = String(payload?.route || '').trim();
+      if (!route || !ALLOWED_SIDECAR_INVOKE_ROUTES.has(route)) {
+        return { ok: false, error: '当前路由不在 Sidecar 面板允许调用白名单内' };
+      }
+      return await embeddedHost.invokeLocal(route, payload?.body || {});
+    }
+    if (pathname === '/api/mount-mode') {
+      return await setNativeMountMode(payload?.mode);
+    }
+    if (pathname === '/api/relaunch') {
+      return await triggerRelaunchHost(payload || {});
+    }
+    if (pathname === '/api/configure-launcher') {
+      return await syncLauncherConfig({ cdpEnabled: payload?.cdpEnabled !== false });
+    }
+    return { ok: false, error: `未知接口: ${pathname}` };
+  }
+
+  function renderHtmlPage(viewMode = 'aux') {
+    const html = readStaticAsset('sidecar-ui.html');
+    return html.replace('__AG_SIDECAR_VIEW_MODE__', viewMode === 'full' ? 'full' : 'aux');
+  }
+
+  const hasSidecarHostEnv = Boolean(
+    process.env.ANTIGRAVITY_SIDECAR_WEB_PORT &&
+    process.env.ANTIGRAVITY_LS_ADDRESS &&
+    process.env.ANTIGRAVITY_CSRF_TOKEN
+  );
+
+  let webServer = null;
+  let sidecarApp = null;
+  let boundWebPort = null;
+  const standaloneToken = String(options.standaloneToken || process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN || crypto.randomBytes(24).toString('hex'));
+
+  if (hasSidecarHostEnv && options.forceStandalone !== true) {
+    const { SidecarApp, Response } = await import('sidecar_sdk');
+    sidecarApp = new SidecarApp();
+    const noStore = { 'Cache-Control': 'no-store, no-cache, must-revalidate' };
+    sidecarApp.page('/', () => new Response(renderHtmlPage('aux'), { contentType: 'text/html; charset=utf-8', headers: noStore }));
+    sidecarApp.page('/full', () => new Response(renderHtmlPage('full'), { contentType: 'text/html; charset=utf-8', headers: noStore }));
+    sidecarApp.page('/sidecar-ui.js', () => new Response(readStaticAsset('sidecar-ui.js'), { contentType: 'application/javascript; charset=utf-8', headers: noStore }));
+    sidecarApp.page('/sidecar-ui.css', () => new Response(readStaticAsset('sidecar-ui.css'), { contentType: 'text/css; charset=utf-8', headers: noStore }));
+    const logoPath = join(PLUGIN_ROOT, 'assets', 'logo.png');
+    if (existsSync(logoPath)) {
+      sidecarApp.page('/assets/logo.png', () => new Response(readFileSync(logoPath), { contentType: 'image/png', headers: noStore }));
+    }
+
+    sidecarApp.api('/api/health', (data) => dispatchPanelApi('/api/health', data), 'GET');
+    for (const apiPath of ['/api/snapshot', '/api/invoke', '/api/mount-mode', '/api/relaunch', '/api/configure-launcher']) {
+      sidecarApp.api(apiPath, (data) => dispatchPanelApi(apiPath, data), 'POST');
+    }
+    await sidecarApp.run();
+    boundWebPort = Number(process.env.ANTIGRAVITY_SIDECAR_WEB_PORT) || null;
+  } else {
+    const standalonePortRaw = options.standalonePort !== undefined
+      ? Number(options.standalonePort)
+      : Number(getCliFlagValue('--standalone-port') || 0);
+    const listenPort = Number.isInteger(standalonePortRaw) && standalonePortRaw >= 0 && standalonePortRaw <= 65535
+      ? standalonePortRaw
+      : 0;
+    const logoPath = join(PLUGIN_ROOT, 'assets', 'logo.png');
+
+    webServer = createServer(async (req, res) => {
+      if (!isLoopbackHostHeader(req.headers.host)) {
+        res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'Forbidden host' }));
+        return;
+      }
+      if (!isAllowedStandaloneOrigin(req.headers.origin)) {
+        res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'Forbidden origin' }));
+        return;
+      }
+      const parsed = new URL(req.url || '/', 'http://127.0.0.1');
+      if (req.method === 'GET' && parsed.pathname === '/') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY' });
+        res.end(renderHtmlPage('aux'));
+        return;
+      }
+      if (req.method === 'GET' && parsed.pathname === '/full') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY' });
+        res.end(renderHtmlPage('full'));
+        return;
+      }
+      if (req.method === 'GET' && parsed.pathname === '/sidecar-ui.js') {
+        res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(readStaticAsset('sidecar-ui.js'));
+        return;
+      }
+      if (req.method === 'GET' && parsed.pathname === '/sidecar-ui.css') {
+        res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(readStaticAsset('sidecar-ui.css'));
+        return;
+      }
+      if (req.method === 'GET' && parsed.pathname === '/assets/logo.png' && existsSync(logoPath)) {
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
+        res.end(readFileSync(logoPath));
+        return;
+      }
+      if (req.method === 'GET' && parsed.pathname === '/preload.js') {
+        const fetchSite = String(req.headers['sec-fetch-site'] || '').trim().toLowerCase();
+        const referer = String(req.headers.referer || '').trim();
+        if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
+          res.writeHead(403, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end('// forbidden cross-site preload');
+          return;
+        }
+        if (referer && !isAllowedStandaloneOrigin(referer)) {
+          res.writeHead(403, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end('// forbidden cross-origin referer');
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store', 'Cross-Origin-Resource-Policy': 'same-origin' });
+        res.end(`window.__ANTIGRAVITY_SIDECAR_CONFIG__ = { token: ${JSON.stringify(standaloneToken)} };\nwindow.sidecar = window.sidecar || { conversationId: "" };`);
+        return;
+      }
+      if (parsed.pathname.startsWith('/api/')) {
+        // 仅允许通过自定义请求头鉴权，不接受通过 URL Query 传参触发写操作
+        const providedToken = String(req.headers['x-sidecar-token'] || '');
+        if (!timingSafeStrEq(providedToken, standaloneToken)) {
+          res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: false, error: 'Unauthorized sidecar token' }));
+          return;
+        }
+        const isReadOnlyHealth = parsed.pathname === '/api/health' && req.method === 'GET';
+        if (!isReadOnlyHealth && req.method !== 'POST') {
+          res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8', 'Allow': 'POST' });
+          res.end(JSON.stringify({ ok: false, error: 'Method not allowed' }));
+          return;
+        }
+        if (req.method === 'POST') {
+          const ct = String(req.headers['content-type'] || '').toLowerCase();
+          if (ct && !ct.includes('application/json')) {
+            res.writeHead(415, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'Unsupported content-type' }));
+            return;
+          }
+        }
+        const chunks = [];
+        let bodyBytes = 0;
+        let oversized = false;
+        req.on('data', (c) => {
+          bodyBytes += c.length;
+          if (bodyBytes > STANDALONE_MAX_BODY_BYTES) {
+            oversized = true;
+            req.destroy();
+            if (!res.headersSent) {
+              res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8' });
+              res.end(JSON.stringify({ ok: false, error: 'Payload too large' }));
+            }
+            return;
+          }
+          chunks.push(c);
+        });
+        req.on('end', async () => {
+          if (oversized || res.headersSent) return;
+          try {
+            let payload = {};
+            const rawBody = Buffer.concat(chunks).toString('utf8').trim();
+            if (rawBody) Object.assign(payload, JSON.parse(rawBody));
+            const out = await dispatchPanelApi(parsed.pathname, payload);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify(out));
+          } catch (err) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: err?.message || 'sidecar_api_error' }));
+          }
+        });
+        return;
+      }
+      res.writeHead(404);
+      res.end('Not found');
+    });
+
+    await new Promise((resolveListen, rejectListen) => {
+      webServer.on('error', rejectListen);
+      webServer.listen(listenPort, '127.0.0.1', () => {
+        boundWebPort = webServer.address().port;
+        resolveListen();
+      });
+    });
+  }
+
+  if (!isTestMode) {
+    writeSidecarLease({ webPort: boundWebPort, embeddedPort: embeddedHost.port });
+    leaseTimer = setInterval(() => {
+      if (!shuttingDown) writeSidecarLease({ webPort: boundWebPort, embeddedPort: embeddedHost.port });
+    }, LEASE_HEARTBEAT_MS);
+    leaseTimer.unref?.();
+
+    void runDualModePollCycle();
+    pollTimer = setInterval(() => {
+      void runDualModePollCycle();
+    }, POLL_INTERVAL_MS);
+    pollTimer.unref?.();
+  }
+
+  async function shutdown({ disposeWindows = true } = {}) {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    if (leaseTimer) { clearInterval(leaseTimer); leaseTimer = null; }
+    removeSidecarLease();
+    try { await cloudCodeProxy.stop({ restoreUpstream: true }); } catch { }
+    if (disposeWindows && !isTestMode) {
+      await disposeInjectedMainWindows();
+    }
+    try { await embeddedHost?.stop?.(); } catch { }
+    if (sidecarApp) {
+      try { await sidecarApp.close(); } catch { }
+    }
+    if (webServer) {
+      await new Promise((resolveClose) => {
+        try {
+          webServer.close(() => resolveClose());
+          if (typeof webServer.closeAllConnections === 'function') webServer.closeAllConnections();
+        } catch {
+          resolveClose();
+        }
+      });
+    }
+  }
+
+  return {
+    webPort: boundWebPort,
+    embeddedPort: embeddedHost.port,
+    standaloneToken,
+    getNativeBridgeState,
+    setNativeMountMode,
+    dispatchPanelApi,
+    runDualModePollCycle,
+    shutdown
+  };
+}
+
+const isDirectExecution = (() => {
+  if (!process.argv[1]) return false;
+  try {
+    return resolve(fileURLToPath(import.meta.url)).toLowerCase() === resolve(process.argv[1]).toLowerCase();
+  } catch {
+    return false;
+  }
+})();
+
+if (isDirectExecution) {
+  let runtime = null;
+  const handleSignal = async () => {
+    const forceTimer = setTimeout(() => process.exit(0), 2500);
+    forceTimer.unref?.();
+    try {
+      await runtime?.shutdown?.({ disposeWindows: true });
+    } finally {
+      clearTimeout(forceTimer);
+      process.exit(0);
+    }
+  };
+  process.once('SIGTERM', () => { void handleSignal(); });
+  process.once('SIGINT', () => { void handleSignal(); });
+
+  bootNativeSidecarRuntime().then((rt) => {
+    runtime = rt;
+  }).catch((err) => {
+    console.error('Context Meter Sidecar 启动失败:', err?.message || err);
+    process.exitCode = 1;
+  });
+}

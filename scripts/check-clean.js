@@ -39,10 +39,15 @@ const CLI_OUTPUT_FILES = new Set([
   'cli.js',
   'install.js',
   'restore.js',
+  'native-plugin-installer.js',
   'install.bat',
   'uninstall.bat',
   'install.sh',
   'uninstall.sh',
+  'install-plugin.bat',
+  'uninstall-plugin.bat',
+  'install-plugin.sh',
+  'uninstall-plugin.sh',
   'scripts/package-release.js',
   'scripts/build-renderer.js'
 ]);
@@ -87,7 +92,13 @@ const BLOCKING_RULES = [
   {
     id: 'user-visible-exaggeration',
     label: '用户可见文案中的绝对化或夸张用语',
-    regex: /(?:绝不|严禁|彻底|精准|完美|强力|一键搞定|零(?:遗漏|开销|回归|闪烁|阻塞|延迟|卡顿|误差|侵入|依赖|相依|感知|风险|冲突|损耗|失败|丢失|污染|泄漏|泄露|漂移|抖动|中断|报错))/g,
+    regex: /(?:绝不|严禁|彻底|精准|完美|强力|一键搞定|零(?:遗漏|开销|回归|闪烁|阻塞|延迟|卡顿|误差|侵入|入侵|依赖|相依|感知|风险|冲突|损耗|失败|丢失|污染|泄漏|泄露|漂移|抖动|中断|报错|改盘|改\s*app\.asar|工具开销))/g,
+    scope: 'visible'
+  },
+  {
+    id: 'user-visible-self-narration',
+    label: '用户可见文案中的自述型实现标语',
+    regex: /(?:原生免改盘|免改二进制|双栖(?:模式|挂载|已挂载|待带参|主窗口|UI)|一键带参重启)/g,
     scope: 'visible'
   },
   {
@@ -166,8 +177,11 @@ function stripInlineJsComment(line) {
 }
 
 function scanTextContent(relPath, content, whitelist) {
-  const normRel = relPath.replace(/\\/g, '/');
-  if (whitelist.fileSet.has(normRel)) {
+  const normRelRaw = relPath.replace(/\\/g, '/');
+  const normRel = normRelRaw.startsWith('context-meter/')
+    ? normRelRaw.slice('context-meter/'.length)
+    : normRelRaw;
+  if (whitelist.fileSet.has(normRel) || whitelist.fileSet.has(normRelRaw)) {
     return { blocking: [], advisory: {} };
   }
 

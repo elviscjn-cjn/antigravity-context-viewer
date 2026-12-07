@@ -3318,7 +3318,8 @@
     const ver = payloadOrRes?.collectorVersion || payloadOrRes?.backendVersion || payloadOrRes?.version || payloadOrRes?.data?.collectorVersion || payloadOrRes?.data?.backendVersion || null;
     if (source === 'live-host') {
       backendStatus.liveHealthy = true;
-      backendStatus.backendSource = 'live-host';
+      const reportedSrc = payloadOrRes?.backendSource || payloadOrRes?.data?.backendSource || (window.__AGContextMeterLive?.nativePlugin ? 'native-sidecar' : '');
+      backendStatus.backendSource = reportedSrc === 'native-sidecar' ? 'native-sidecar' : 'live-host';
       backendStatus.hotReloadFallback = false;
       if (ver) {
         backendStatus.backendVersion = String(ver);
@@ -12311,6 +12312,12 @@
       if (typeof window?.contextMeterAPI?.openExternalUrl === 'function') {
         await window.contextMeterAPI.openExternalUrl(targetUrl);
         return { ...srvRes, openedExternal: true };
+      }
+      if (hasLiveHttpBridge()) {
+        try {
+          const bridgeRes = await callLiveBridgeJson('/open-external', { url: targetUrl });
+          if (bridgeRes && bridgeRes.ok) return { ...srvRes, openedExternal: true };
+        } catch { }
       }
       if (typeof window?.open === 'function') {
         window.open(targetUrl, '_blank');
@@ -32398,6 +32405,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (window.contextMeterAPI?.openExternal) {
         const res = await window.contextMeterAPI.openExternal(UNLOCK_POST_URL);
         if (res && res.ok) opened = true;
+      } else if (hasLiveHttpBridge()) {
+        const res = await callLiveBridgeJson('/open-external', { url: UNLOCK_POST_URL });
+        if (res && res.ok) opened = true;
       }
     } catch { }
 
@@ -33597,6 +33607,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try {
       if (window.contextMeterAPI?.openExternal) {
         const res = await window.contextMeterAPI.openExternal(targetUrl);
+        if (res && res.ok) opened = true;
+      } else if (hasLiveHttpBridge()) {
+        const res = await callLiveBridgeJson('/open-external', { url: targetUrl });
         if (res && res.ok) opened = true;
       }
     } catch { }
@@ -37908,6 +37921,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const url = 'https://github.com/elviscjn-cjn/antigravity-context-viewer' + pathSuffix;
     if (typeof window !== 'undefined' && typeof window.contextMeterAPI?.openExternal === 'function') {
       window.contextMeterAPI.openExternal(url);
+    } else if (hasLiveHttpBridge()) {
+      void callLiveBridgeJson('/open-external', { url }).catch(() => {
+        try { window.open?.(url, '_blank'); } catch { }
+      });
     } else {
       window.open?.(url, '_blank');
     }
@@ -38336,6 +38353,19 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         lastUpdateError = null;
         updateTargetVersion = nextVer;
 
+        const isNativePluginReplugUpdate = Boolean(res.nativePluginUpdated === true || res.replugRequired === true);
+        if (isNativePluginReplugUpdate) {
+          cachedLatestRelease = null;
+          pendingUpdateRestart = true;
+          updateActivatedTarget = false;
+          const strictState = recomputeStrictUpdateState();
+          syncPopoverByStrictStage(strictState, { nextVer, liveInjected: false });
+          syncHostSettingsUi();
+          if (statusEl) {
+            statusEl.textContent = `已更新原生插件至 ${nextDisplayVer}，请在 Plugins 开关重新启用或重启客户端生效`;
+          }
+          return;
+        }
         const isLiveOnlyUpdate = Boolean(
           (res.liveStaged === true || res.diskInstalled === false || res.mode === 'live') &&
           !res.liveInjected
@@ -41536,6 +41566,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         } else if (actionName === 'openSupport') {
           const url = payload?.url || 'https://antigravity.google/support';
           if (typeof window?.contextMeterAPI?.openExternal === 'function') window.contextMeterAPI.openExternal(url);
+          else if (hasLiveHttpBridge()) void callLiveBridgeJson('/open-external', { url }).catch(() => { try { window.open?.(url, '_blank'); } catch { } });
           else window.open?.(url, '_blank');
         } else if (actionName === 'saveAutoSwitch') {
           void (async () => {
@@ -42837,6 +42868,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       onOpenSupportUrl: (url) => {
         const target = url || 'https://antigravity.google/support';
         if (typeof window?.contextMeterAPI?.openExternal === 'function') window.contextMeterAPI.openExternal(target);
+        else if (hasLiveHttpBridge()) void callLiveBridgeJson('/open-external', { url: target }).catch(() => { try { window.open?.(target, '_blank'); } catch { } });
         else window.open?.(target, '_blank');
       },
       onMenuOpen: () => {
@@ -45112,10 +45144,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (tag !== 'BUTTON' && role !== 'button') return false;
     if (isNodeInsideAuxOrSystemControls(btn)) return false;
     const testId = String(btn.getAttribute?.('data-testid') || '').toLowerCase();
-    if (testId === 'toggle-aux-sidebar') return false;
+    if (testId === 'toggle-aux-sidebar' || testId === 'app-update-button' || testId === 'manual-update-button') return false;
     if (btn.id === 'ag-wco-spacer' || btn.id === 'ag-context-meter') return false;
     if (btn.getAttribute?.('aria-hidden') === 'true') return false;
-    if (btn.closest?.('[data-ag-ws-owned], [data-om-main-capsule-host], #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-context-meter, #ag-session-status-pill-host, #ag-topbar-ws-controls, #ag-theme-tri-switch-host, #ag-om-session-tabs-host, [aria-hidden="true"], .ag-cs-conv-aura-host, .ag-cs-ripple-host')) {
+    if (btn.closest?.('[data-testid="app-update-button"], [data-testid="manual-update-button"], [data-ag-ws-owned], [data-om-main-capsule-host], #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-context-meter, #ag-session-status-pill-host, #ag-topbar-ws-controls, #ag-theme-tri-switch-host, #ag-om-session-tabs-host, [aria-hidden="true"], .ag-cs-conv-aura-host, .ag-cs-ripple-host')) {
       return false;
     }
     try {
@@ -45129,10 +45161,34 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (!headerEl || typeof headerEl.querySelectorAll !== 'function') return null;
     if (isNodeInsideAuxOrSystemControls(headerEl)) return null;
 
-    // 1. 优先宿主显式工具栏容器 [data-testid="pane-titlebar-toolbar"]
+    // 1. 优先宿主显式工具栏容器 [data-testid="pane-titlebar-toolbar"]：
+    // 优先将内层承载按钮组的直系容器作为外层锚点 refNode，避免把插件节点直接插进宿主 React
+    // 条件渲染动态更新按钮（app-update-button / manual-update-button）的同级槽位引发冲突或位移。
     const toolbars = Array.from(headerEl.querySelectorAll('[data-testid="pane-titlebar-toolbar"]'))
       .filter((tb) => !isNodeInsideAuxOrSystemControls(tb));
     for (const tb of toolbars) {
+      const innerGroup = Array.from(tb.children || []).find((ch) => {
+        if (!ch || ch.nodeType !== 1 || ch.hidden) return false;
+        const tag = String(ch.tagName || '').toUpperCase();
+        const role = String(ch.getAttribute?.('role') || '').toLowerCase();
+        if (tag === 'BUTTON' || role === 'button') return false;
+        if (ch.getAttribute?.('aria-hidden') === 'true') return false;
+        if (ch.getAttribute?.('data-ag-ws-owned') != null || ch.getAttribute?.('data-om-main-capsule-host') != null) return false;
+        const chId = String(ch.id || '');
+        if (
+          chId === 'ag-om-main-capsule-host'
+          || chId === 'ag-classic-topbar-strip-host'
+          || chId === 'ag-compact-topbar-strip-host'
+          || chId === 'ag-session-status-pill-host'
+          || chId === 'ag-theme-tri-switch-host'
+          || chId === 'ag-context-meter'
+          || chId.startsWith('ag-')
+        ) return false;
+        const usableNativeBtns = Array.from(ch.querySelectorAll?.('button, [role="button"]') || [])
+          .filter(isUsableNativeHeaderActionButton);
+        return usableNativeBtns.length > 0;
+      });
+      if (innerGroup) return innerGroup;
       const tbBtns = Array.from(tb.querySelectorAll('button, [role="button"]')).filter(isUsableNativeHeaderActionButton);
       if (tbBtns.length > 0) return tbBtns[0];
     }

@@ -1,35 +1,47 @@
-# v1.0.11
+# v1.0.12
 
-**简体中文** · [English](#v1011-en)
+**简体中文** · [English](#v1012-en)
 
 <details open>
 <summary><b>简体中文</b></summary>
 
-### 问题修复与体验优化
+### 本次提供两个发行版本
 
-- **修复 Remote SSH 远程模式下账号与额度无法识别的问题**. 针对 Antigravity 2.38 远程窗口会话隔离策略拦截本地回环请求导致的 `Failed to fetch` 与账号空态，免改盘监视模式新增本地调试通道转发与同源状态查询，直接穿透远程会话安全限制并识别当前远程账号与额度. 同步补全桌面端改盘模式在远程窗口中的账号概览、刷新、导入与并发窗口隔离链路.
-- **重构侧栏会话状态唯一互斥、自动清理与独立筛选面板**. 统一每个会话仅保留唯一状态，切换状态时自动取消先前状态，不再出现同一会话同时存在于两个状态列表中的情况. 改用外置筛选条与独立筛选结果面板并在虚拟列表外安全直达对应会话，消除切换状态筛选后点击会话导致客户端黑屏的问题，同时保留筛选结果行右键菜单. 重写自动状态判断逻辑，仅在会话确实正在思考或回答时自动标记进行中，任务结束、停止或离开后自动清除状态，消除已完成短回复高频闪烁与任务完成后状态滞留，同时完整保留用户手动选定的状态与老版本升级后的既有手动标记.
-- **修复新会话开关左侧栏时画布边缘黑边与细缝**. 改为同帧对齐画布边界、过渡期逐帧追随并在高缩放屏幕下自动吸附边缘，同步补全页面隐藏停帧与底板主题色兜底.
+- **插件版** `antigravity-context-viewer_1.0.12_native-plugin.zip`. 跨平台通用，解压至 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可，客户端升级后无需重新安装. 支持仅使用右侧辅助栏与 Plugins 面板，也可按需开启主窗口界面挂载.
+- **标准版** `antigravity-context-viewer_1.0.12_<os>_<arch>.zip`. 保持原有安装与使用方式，适合继续沿用旧版工作流的用户.
+
+### 新功能与改进
+
+- **新增 Antigravity 插件形态与独立侧栏面板**. 新增 `install-plugin`、`migrate-to-plugin`、`uninstall-plugin`、`plugin-status` 命令及安装脚本，支持从旧版平滑迁移并恢复原始 `app.asar`. 插件可在右侧辅助栏与左侧 Plugins 面板直接查看上下文占用、配额余量、多账号切换与启动设置，支持随时在仅侧栏和主窗口完整界面间切换，并接入独立插件更新检查.
+- **新增启动器参数同步与本地上下文上限代理**. 跨平台同步桌面快捷方式与启动器的调试端口和本地代理参数，支持从面板触发客户端重启. 同步提供本地代理模式按模型调整上下文窗口上限，关闭后恢复默认上游地址.
+- **补全 Remote SSH 窗口的深度会话扫描与轮次状态链路**. 将调试通道同源请求代理扩展至会话扫描、轮次状态、历史用量、额度刷新与多账号接口，修复远程 SSH 窗口下上下文解剖台、双轨结构、附件统计与执行轨迹因访问本地回环端口失败而为空的问题.
+- **修复顶栏胶囊与客户端更新按钮的布局冲突**. 排除右上角更新提示按钮参与插件锚点选择、顶栏玻璃态着色与悬停翻译，避免悬停后更新按钮消失或顶栏图标偏移.
 
 ### 致谢
 
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
-- 感谢社区反馈者 @xiaohaocn 与 @Sunny5250.
+- 感谢在 GitHub Issues 与留言板提供复现信息与排查建议的社区用户.
 
 </details>
 
-<details id="v1011-en">
+<details id="v1012-en">
 <summary><b>English</b></summary>
 
-### Fixes & Improvements
+### Two Editions Included
 
-- **Fixed Account & Quota Detection in Remote SSH Windows**. Added a local DevTools bridge transport and same-origin user status lookup for no-patch watch mode so Remote SSH windows hardened by Antigravity 2.38 bypass blocked loopback HTTP fetches instead of failing with `Failed to fetch` and showing an empty account list. Completed remote session authentication forwarding, same-origin fallback, and multi-window isolation across desktop patched mode account overview and refresh flows.
-- **Rebuilt Sidebar Session Status Exclusivity, Auto-Cleanup & Standalone Filter Panel**. Enforced a single active status per conversation so switching status immediately clears any prior state and never leaves a conversation listed under two filters. Replaced virtual-list DOM mutations with an external filter bar and standalone filter results panel with context menu support and safe router navigation, preventing client black screens when switching filters and opening sessions. Reworked auto-status tracking to mark conversations in progress only while actively thinking or responding, automatically clear finished or idle auto states, eliminate rapid blinking on short completed replies, and preserve manual selections including legacy upgraded records.
-- **Fixed Dark Edge Gap When Toggling the Left Sidebar in New Conversations**. Synchronized dynamic background bounds in the same frame, added transition frame chasing and high-DPI edge snapping, and ensured rendering pauses cleanly when the window is hidden.
+- **Plugin Edition** `antigravity-context-viewer_1.0.12_native-plugin.zip`. Cross-platform bundle that extracts into `~/.gemini/config/plugins/` and activates from Antigravity Customizations / Plugins, surviving client updates. Works in sidebar-only mode or with full main-window UI enabled.
+- **Standard Edition** `antigravity-context-viewer_1.0.12_<os>_<arch>.zip`. Preserves the existing installation flow and behavior for users who prefer the classic setup.
+
+### New Features & Fixes
+
+- **Added Antigravity Plugin Edition and Sidecar Panel**. Introduced `install-plugin`, `migrate-to-plugin`, `uninstall-plugin`, and `plugin-status` commands along with install scripts and optional legacy `app.asar` restoration. Provides context usage, quota status, account switching, and launcher controls inside the auxiliary pane and Plugins sidebar, with instant toggling between sidebar-only and full main-window UI plus dedicated plugin update checks.
+- **Added Cross-Platform Launcher Sync and Local Context Limit Proxy**. Synchronizes debug port and local proxy flags across Windows shortcuts, macOS launcher app, and Linux desktop entries with clean rollback on disable, alongside a local reverse proxy option for adjusting model context limits and restoring the default upstream on exit.
+- **Fixed Deep Session Scan and Turn State in Remote SSH Windows**. Extended same-origin DevTools bridge forwarding to session scan, turn state, token history, quota, and account endpoints, resolving `ECONNREFUSED` failures that left context breakdown and execution traces empty in Remote SSH windows.
+- **Fixed Topbar Capsule Conflict with the Client Update Button**. Isolated `app-update-button` and `manual-update-button` from topbar capsule anchoring, dynamic background styling, and hover translation so the update button remains visible and aligned.
 
 ### Credits
 
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
-- Thanks to community reporters @xiaohaocn and @Sunny5250.
+- Thanks to community users who shared reproduction details and diagnostic feedback.
 
 </details>

@@ -21,6 +21,7 @@ const {
   validateSyntax,
   generateProxyUtilsCode,
   generateMeterUtilsCode,
+  generateMainWorldDecoratorScript,
   generateMeterPreloadCode,
   generateChinesePreloadCode,
   cleanUtilsSource,
@@ -284,6 +285,8 @@ async function tryHotInjectDetailed(options = {}) {
             origins: liveInfo.origins || [liveInfo.origin],
             version: liveInfo.version || pkgVersion || null,
             backendSource: liveInfo.backendSource || 'live-host',
+            nativePlugin: Boolean(liveInfo.nativePlugin || liveInfo.backendSource === 'native-sidecar'),
+            mountMode: liveInfo.mountMode || 'dual',
             capabilities: liveInfo.capabilities || null,
             verified: liveProbeOk
           }));
@@ -292,9 +295,46 @@ async function tryHotInjectDetailed(options = {}) {
           expectedVersion: pkgVersion,
           rendererBuildId: getRendererBuildId(path.join(bundleRoot, 'meter-renderer.js')),
           source: options.source || 'cli',
+          nativePlugin: Boolean(liveInfo && (liveInfo.nativePlugin || liveInfo.backendSource === 'native-sidecar')),
           hotInjectedAt: Date.now(),
           preferLiveHost: Boolean(liveCoversOrigin && (options.preferLiveHost || liveProbeOk))
         }));
+
+        // 通过 CDP 注入主世界冷启动发送拦截装饰器，并跨刷新持久化记录注册 ID 防止堆叠
+        try {
+          const decScript = generateMainWorldDecoratorScript();
+          if (typeof cdpClient.call === 'function') {
+            await cdpClient.call('Page.enable', {}, 2500).catch(() => {});
+            const stateRoot = getStateDir(options);
+            const idStoreFile = path.join(stateRoot, '.new-doc-script-ids.json');
+            const targetKey = String(target?.id || target?.webSocketDebuggerUrl || 'default');
+            let persistedMap = {};
+            try {
+              if (fs.existsSync(idStoreFile)) {
+                const parsed = JSON.parse(fs.readFileSync(idStoreFile, 'utf8'));
+                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) persistedMap = parsed;
+              }
+            } catch { }
+            const prevIds = await evalExpr('Array.isArray(window.__agMeterNewDocScriptIds) ? window.__agMeterNewDocScriptIds : []', 1500).catch(() => null);
+            const pageIds = Array.isArray(prevIds?.result?.value) ? prevIds.result.value : [];
+            const storedIds = Array.isArray(persistedMap[targetKey]) ? persistedMap[targetKey] : [];
+            const oldList = Array.from(new Set([...pageIds, ...storedIds].map(v => String(v || '')).filter(Boolean)));
+            for (const oldId of oldList) {
+              await cdpClient.call('Page.removeScriptToEvaluateOnNewDocument', { identifier: oldId }, 1500).catch(() => {});
+            }
+            const added = await cdpClient.call('Page.addScriptToEvaluateOnNewDocument', { source: decScript }, 2500).catch(() => null);
+            const newId = added?.identifier ? String(added.identifier) : '';
+            if (newId) {
+              await evalExpr(`window.__agMeterNewDocScriptIds = [${JSON.stringify(newId)}];`, 1500).catch(() => {});
+              try {
+                persistedMap[targetKey] = [newId];
+                fs.mkdirSync(stateRoot, { recursive: true });
+                fs.writeFileSync(idStoreFile, JSON.stringify(persistedMap, null, 2), 'utf8');
+              } catch { }
+            }
+          }
+          await evalExpr(decScript, 2500);
+        } catch { }
 
         if (cachedSettings) {
           await evalExpr('window.__AGContextMeterSettings=' + JSON.stringify(cachedSettings));

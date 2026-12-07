@@ -870,7 +870,9 @@
     'user-message',
     'tool-output',
     'command-output',
-    'terminal-output'
+    'terminal-output',
+    'app-update-button',
+    'manual-update-button'
   ];
 
   var PROTECTED_CLASS_SUBSTRS = [
@@ -2179,6 +2181,7 @@
         // 连节流计时器都不消耗，避免插件面板与正文气泡被反复扫描
         if (isPluginOwnedNode(target)) return;
         if (isProtectedContentNode(target)) return;
+        if (target.closest && target.closest('[data-testid="app-update-button"], [data-testid="manual-update-button"]')) return;
         if (target.id && PROTECTED_ID_SET[target.id]) return;
         var now = Date.now ? Date.now() : (+new Date());
         if (now - lastHoverTime < 120) return;
