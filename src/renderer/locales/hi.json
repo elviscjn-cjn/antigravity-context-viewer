@@ -3976,6 +3976,7 @@
   "sidebarStatus.needsAttention": "ध्यान आवश्यक",
   "sidebarStatus.filterBannerPrefix": "स्थिति से फ़िल्टर किया गया",
   "sidebarStatus.filterCountSummary": "{visible}/{total} दिखाया गया",
+  "sidebarStatus.filterHiddenNote": "{hidden} अन्य संकुचित या लोड न हुए समूहों में",
   "sidebarStatus.clearFilter": "साफ़ करें",
   "sidebarStatus.filterBarAria": "सत्र स्थिति के अनुसार वार्तालाप फ़िल्टर करें",
   "sidebarStatus.statusBadgeTitle": "सत्र स्थिति: {label}",

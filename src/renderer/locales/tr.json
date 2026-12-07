@@ -3976,6 +3976,7 @@
   "sidebarStatus.needsAttention": "İlgi bekliyor",
   "sidebarStatus.filterBannerPrefix": "Duruma göre filtrelendi",
   "sidebarStatus.filterCountSummary": "{visible}/{total} gösteriliyor",
+  "sidebarStatus.filterHiddenNote": "daraltılmış veya yüklenmemiş gruplarda {hidden} kayıt daha",
   "sidebarStatus.clearFilter": "Temizle",
   "sidebarStatus.filterBarAria": "Sohbetleri duruma göre filtrele",
   "sidebarStatus.statusBadgeTitle": "Oturum durumu: {label}",

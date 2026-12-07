@@ -3976,6 +3976,7 @@
   "sidebarStatus.needsAttention": "Requiere atención",
   "sidebarStatus.filterBannerPrefix": "Filtrado por estado",
   "sidebarStatus.filterCountSummary": "Mostrando {visible}/{total}",
+  "sidebarStatus.filterHiddenNote": "{hidden} más en grupos contraídos o sin cargar",
   "sidebarStatus.clearFilter": "Limpiar",
   "sidebarStatus.filterBarAria": "Filtrar conversaciones por estado",
   "sidebarStatus.statusBadgeTitle": "Estado de sesión: {label}",

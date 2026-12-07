@@ -3976,6 +3976,7 @@
   "sidebarStatus.needsAttention": "要対応",
   "sidebarStatus.filterBannerPrefix": "状態フィルター中",
   "sidebarStatus.filterCountSummary": "{visible}/{total} 件表示",
+  "sidebarStatus.filterHiddenNote": "折りたたみまたは未読み込みのグループに他 {hidden} 件",
   "sidebarStatus.clearFilter": "解除",
   "sidebarStatus.filterBarAria": "会話の状態で絞り込む",
   "sidebarStatus.statusBadgeTitle": "セッション状態：{label}",

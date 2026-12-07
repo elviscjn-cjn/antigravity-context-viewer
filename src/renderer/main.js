@@ -36037,6 +36037,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
     ANTIGRAVITY_TOKEN_DATA.rawPayload = payload;
     ANTIGRAVITY_TOKEN_DATA.crossSessionInsights = payload.crossSessionInsights || null;
+    try { sidebarStatusCtrl?.refresh?.(); } catch { }
     syncTokenAccountFilterOptions(payload);
 
     // 若选择了指定账号或“历史未归属”，构造隔离的账本视图（全量指标、热力图、按模型与费用同步切换，不泄漏全局总量）
@@ -38226,6 +38227,29 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     activeDisposers.add(disposeSessionExportHook);
     earlyDisposeHooks.push(disposeSessionExportHook);
   }
+  const locallyArchivedSessionIds = new Set();
+  function resolveKnownArchivedSessionIds() {
+    const out = new Set();
+    for (const id of locallyArchivedSessionIds) {
+      const clean = String(id || '').trim();
+      if (clean) out.add(clean);
+    }
+    const csi = state.tokenHistory?.crossSessionInsights || ANTIGRAVITY_TOKEN_DATA?.crossSessionInsights || null;
+    if (Array.isArray(csi?.archivedConversationIds)) {
+      for (const id of csi.archivedConversationIds) {
+        const clean = String(id || '').trim();
+        if (clean) out.add(clean);
+      }
+    }
+    if (Array.isArray(csi?.sessionArchives)) {
+      for (const s of csi.sessionArchives) {
+        if (!s || !s.archived) continue;
+        const clean = String(s.cascadeId || s.id || '').trim();
+        if (clean) out.add(clean);
+      }
+    }
+    return Array.from(out);
+  }
   const mountSidebarStatusCtrl = () => {
     if (!SIDEBAR_STATUS_MOD || typeof SIDEBAR_STATUS_MOD.createSidebarStatusController !== 'function') return null;
     try { sidebarStatusCtrl?.dispose?.(); } catch { }
@@ -38239,6 +38263,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       filterBarEnabled: sidebarStatusFilterBarEnabled,
       rememberFilter: sidebarStatusRememberFilter,
       readStatusMap: () => readSessionStatusMap(),
+      getArchivedSessionIds: () => resolveKnownArchivedSessionIds(),
       getQuickPinController: () => sidebarQuickPinCtrl
     });
     try { sidebarStatusCtrl.start(); } catch { }
@@ -48522,7 +48547,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         } catch { }
         return { ok: false, message: 'Archive menu item not found' };
       }
+      const archivingSid = String(resolveActiveConversationIdForStatusPill() || state.route || '').trim();
       targetItem.click();
+      if (archivingSid && archivingSid !== 'default') {
+        locallyArchivedSessionIds.add(archivingSid);
+        try { sidebarStatusCtrl?.refresh?.(); } catch { }
+        try {
+          const t1 = setTimeout(() => { if (!state.disposed) sidebarStatusCtrl?.refresh?.(); }, 260);
+          const t2 = setTimeout(() => { if (!state.disposed) sidebarStatusCtrl?.refresh?.(); }, 800);
+          activeDisposers.add(() => { try { clearTimeout(t1); clearTimeout(t2); } catch { } });
+        } catch { }
+      }
       return { ok: true, label: String(targetItem.textContent || '').trim() };
     } catch (err) {
       return { ok: false, message: String(err?.message || err || 'Archive failed') };

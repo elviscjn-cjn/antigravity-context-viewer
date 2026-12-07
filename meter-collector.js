@@ -9640,75 +9640,171 @@ function inferWorkspaceTagFromFilePath(filePath) {
 }
 
 const conversationSummariesDbCache = new Map();
+const annotationsPbtxtCache = new Map();
 
 /**
- * 只读加载宿主 conversation_summaries.db，返回按 conversation_id(lowercase) 索引的真实标题与项目工作区映射。
+ * 解析 Antigravity annotations/<conversation_id>.pbtxt 中的 archived 标记。
+ * 先剥离双引号字符串字面量，防止标题正文含 archived:true 导致误判。
+ */
+function parseAnnotationPbtxtArchived(rawText) {
+  if (typeof rawText !== 'string' || !rawText) return null;
+  const stripped = rawText.replace(/"(?:\\.|[^"\\])*"/g, '""');
+  const m = stripped.match(/(?:^|[\s\r\n])archived\s*:\s*(true|false)\b/i);
+  if (!m) return null;
+  return m[1].toLowerCase() === 'true';
+}
+
+/**
+ * 只读扫描 candidateDirs 下的 annotations/*.pbtxt，返回按小写 conversation_id 索引的归档态映射。
+ */
+function loadAnnotationsArchivedIndex(candidateDirs = [], options = {}) {
+  const archivedMap = new Map();
+  const fsApi = options.fs || fs;
+  const annDirs = [];
+  const seenDirs = new Set();
+  const addAnnDir = (dirPath) => {
+    if (!dirPath || typeof dirPath !== 'string') return;
+    const resolved = path.resolve(dirPath);
+    const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+    if (seenDirs.has(key)) return;
+    seenDirs.add(key);
+    annDirs.push(resolved);
+  };
+  if (options.summariesDbPath) {
+    addAnnDir(path.join(path.dirname(path.resolve(options.summariesDbPath)), 'annotations'));
+  }
+  for (const dir of Array.isArray(candidateDirs) ? candidateDirs : []) {
+    if (!dir) continue;
+    addAnnDir(path.join(dir, 'annotations'));
+  }
+
+  for (const annDir of annDirs) {
+    try {
+      if (!fsApi.existsSync(annDir)) continue;
+      const entries = fsApi.readdirSync(annDir);
+      for (const name of entries) {
+        if (!name || !name.toLowerCase().endsWith('.pbtxt')) continue;
+        const cidLower = name.slice(0, -6).trim().toLowerCase();
+        if (!cidLower || archivedMap.has(cidLower)) continue;
+        const fullPath = path.join(annDir, name);
+        try {
+          const st = fsApi.statSync(fullPath);
+          if (!st || !st.isFile() || st.size > 256 * 1024) continue;
+          const sig = `${st.size}:${st.mtimeMs}`;
+          const cached = !options.fs ? annotationsPbtxtCache.get(fullPath) : null;
+          let archivedVal;
+          if (cached && cached.sig === sig) {
+            archivedVal = cached.archived;
+          } else {
+            const text = fsApi.readFileSync(fullPath, 'utf8');
+            archivedVal = parseAnnotationPbtxtArchived(text);
+            if (!options.fs) {
+              annotationsPbtxtCache.set(fullPath, { sig, archived: archivedVal });
+            }
+          }
+          if (archivedVal !== null) {
+            archivedMap.set(cidLower, archivedVal);
+          }
+        } catch { }
+      }
+    } catch { }
+  }
+  return archivedMap;
+}
+
+/**
+ * 只读加载宿主 conversation_summaries.db 与同级 annotations/*.pbtxt，返回按 conversation_id(lowercase) 索引的真实标题、项目与归档映射。
  */
 function loadConversationSummariesIndex(candidateDirs = [], options = {}) {
   const result = new Map();
-  if (options.fs || isFsMonkeyPatched()) return result;
-  const DatabaseSync = getNodeDatabaseSync();
-  if (!DatabaseSync) return result;
+  const annArchivedMap = loadAnnotationsArchivedIndex(candidateDirs, options);
 
-  const dbPaths = [];
-  const seenPaths = new Set();
-  const addDb = (p) => {
-    if (!p || typeof p !== 'string') return;
-    const resolved = path.resolve(p);
-    const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
-    if (seenPaths.has(key)) return;
-    seenPaths.add(key);
-    dbPaths.push(resolved);
-  };
-  if (options.summariesDbPath) addDb(options.summariesDbPath);
-  for (const dir of Array.isArray(candidateDirs) ? candidateDirs : []) {
-    if (!dir) continue;
-    addDb(path.join(dir, 'conversation_summaries.db'));
+  if (!options.fs && !isFsMonkeyPatched()) {
+    const DatabaseSync = getNodeDatabaseSync();
+    if (DatabaseSync) {
+      const dbPaths = [];
+      const seenPaths = new Set();
+      const addDb = (p) => {
+        if (!p || typeof p !== 'string') return;
+        const resolved = path.resolve(p);
+        const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+        if (seenPaths.has(key)) return;
+        seenPaths.add(key);
+        dbPaths.push(resolved);
+      };
+      if (options.summariesDbPath) addDb(options.summariesDbPath);
+      for (const dir of Array.isArray(candidateDirs) ? candidateDirs : []) {
+        if (!dir) continue;
+        addDb(path.join(dir, 'conversation_summaries.db'));
+      }
+
+      for (const dbPath of dbPaths) {
+        try {
+          if (!fs.existsSync(dbPath)) continue;
+          const st = fs.statSync(dbPath);
+          const sig = `${st.size}:${st.mtimeMs}`;
+          const cached = conversationSummariesDbCache.get(dbPath);
+          let rowsMap = null;
+          if (cached && cached.sig === sig && cached.map instanceof Map) {
+            rowsMap = cached.map;
+          } else {
+            rowsMap = new Map();
+            let db = null;
+            try {
+              db = new DatabaseSync(dbPath, { readOnly: true });
+              const rows = db.prepare(
+                'SELECT conversation_id, title, preview, workspace_uris, project_id, step_count, status, killed FROM conversation_summaries'
+              ).all();
+              for (const r of rows) {
+                const cidLower = String(r?.conversation_id || '').trim().toLowerCase();
+                if (!cidLower) continue;
+                const wsTag = extractWorkspaceTagFromRaw(r?.workspace_uris || '');
+                const cleanTitle = typeof r?.title === 'string' ? sanitizeTurnPreviewText(r.title, 80) : '';
+                const cleanPreview = typeof r?.preview === 'string' ? sanitizeTurnPreviewText(r.preview, 120) : '';
+                rowsMap.set(cidLower, {
+                  title: cleanTitle,
+                  preview: cleanPreview,
+                  workspaceTag: wsTag,
+                  workspaceUris: String(r?.workspace_uris || ''),
+                  projectId: String(r?.project_id || ''),
+                  stepCount: Number(r?.step_count || 0),
+                  status: String(r?.status || ''),
+                  archived: Boolean(r?.killed)
+                });
+              }
+              conversationSummariesDbCache.set(dbPath, { sig, map: rowsMap });
+            } finally {
+              try { db?.close?.(); } catch { }
+            }
+          }
+          for (const [k, v] of rowsMap.entries()) {
+            if (!result.has(k)) {
+              const annArchived = annArchivedMap.get(k);
+              result.set(k, annArchived === true ? { ...v, archived: true } : v);
+            }
+          }
+        } catch { }
+      }
+    }
   }
 
-  for (const dbPath of dbPaths) {
-    try {
-      if (!fs.existsSync(dbPath)) continue;
-      const st = fs.statSync(dbPath);
-      const sig = `${st.size}:${st.mtimeMs}`;
-      const cached = conversationSummariesDbCache.get(dbPath);
-      let rowsMap = null;
-      if (cached && cached.sig === sig && cached.map instanceof Map) {
-        rowsMap = cached.map;
-      } else {
-        rowsMap = new Map();
-        let db = null;
-        try {
-          db = new DatabaseSync(dbPath, { readOnly: true });
-          const rows = db.prepare(
-            'SELECT conversation_id, title, preview, workspace_uris, project_id, step_count, status, killed FROM conversation_summaries'
-          ).all();
-          for (const r of rows) {
-            const cidLower = String(r?.conversation_id || '').trim().toLowerCase();
-            if (!cidLower) continue;
-            const wsTag = extractWorkspaceTagFromRaw(r?.workspace_uris || '');
-            const cleanTitle = typeof r?.title === 'string' ? sanitizeTurnPreviewText(r.title, 80) : '';
-            const cleanPreview = typeof r?.preview === 'string' ? sanitizeTurnPreviewText(r.preview, 120) : '';
-            rowsMap.set(cidLower, {
-              title: cleanTitle,
-              preview: cleanPreview,
-              workspaceTag: wsTag,
-              workspaceUris: String(r?.workspace_uris || ''),
-              projectId: String(r?.project_id || ''),
-              stepCount: Number(r?.step_count || 0),
-              status: String(r?.status || ''),
-              archived: Boolean(r?.killed)
-            });
-          }
-          conversationSummariesDbCache.set(dbPath, { sig, map: rowsMap });
-        } finally {
-          try { db?.close?.(); } catch { }
-        }
-      }
-      for (const [k, v] of rowsMap.entries()) {
-        if (!result.has(k)) result.set(k, v);
-      }
-    } catch { }
+  for (const [cidLower, isArchived] of annArchivedMap.entries()) {
+    if (!isArchived) continue;
+    if (result.has(cidLower)) {
+      const existing = result.get(cidLower);
+      if (!existing.archived) result.set(cidLower, { ...existing, archived: true });
+    } else {
+      result.set(cidLower, {
+        title: '',
+        preview: '',
+        workspaceTag: '',
+        workspaceUris: '',
+        projectId: '',
+        stepCount: 0,
+        status: '',
+        archived: true
+      });
+    }
   }
   return result;
 }
@@ -12750,6 +12846,9 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
       commands: crossCmdAgg.size,
       commandRuns: totalCommandRuns
     },
+    archivedConversationIds: Array.from(conversationSummariesIndex.entries())
+      .filter(([, meta]) => Boolean(meta?.archived))
+      .map(([cid]) => cid),
     sessionArchives
   };
 
@@ -16408,5 +16507,8 @@ module.exports = {
   applyContextUnlockAsync,
   restoreContextUnlock,
   restoreContextUnlockAsync,
-  CONTEXT_UNLOCK_AUTHOR
+  CONTEXT_UNLOCK_AUTHOR,
+  parseAnnotationPbtxtArchived,
+  loadAnnotationsArchivedIndex,
+  loadConversationSummariesIndex
 };

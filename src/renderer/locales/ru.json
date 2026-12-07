@@ -3976,6 +3976,7 @@
   "sidebarStatus.needsAttention": "Требует внимания",
   "sidebarStatus.filterBannerPrefix": "Фильтр по статусу",
   "sidebarStatus.filterCountSummary": "Показано {visible}/{total}",
+  "sidebarStatus.filterHiddenNote": "ещё {hidden} в свёрнутых или незагруженных группах",
   "sidebarStatus.clearFilter": "Сбросить",
   "sidebarStatus.filterBarAria": "Фильтрация бесед по статусу",
   "sidebarStatus.statusBadgeTitle": "Статус беседы: {label}",

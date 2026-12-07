@@ -3976,6 +3976,7 @@
   "sidebarStatus.needsAttention": "Handlungsbedarf",
   "sidebarStatus.filterBannerPrefix": "Nach Status gefiltert",
   "sidebarStatus.filterCountSummary": "Anzeige {visible}/{total}",
+  "sidebarStatus.filterHiddenNote": "{hidden} weitere in eingeklappten oder nicht geladenen Gruppen",
   "sidebarStatus.clearFilter": "Zurücksetzen",
   "sidebarStatus.filterBarAria": "Unterhaltungen nach Status filtern",
   "sidebarStatus.statusBadgeTitle": "Sitzungsstatus: {label}",

@@ -20,6 +20,7 @@
       needsAttention: '待我处理',
       filterBannerPrefix: '已按状态筛选',
       filterCountSummary: '显示 {visible}/{total}',
+      filterHiddenNote: '另有 {hidden} 条在折叠或未加载分组中',
       clearFilter: '清除',
       filterBarAria: '按会话状态筛选',
       statusBadgeTitle: '会话状态：{label}'
@@ -28,6 +29,7 @@
       needsAttention: '待我處理',
       filterBannerPrefix: '已依狀態篩選',
       filterCountSummary: '顯示 {visible}/{total}',
+      filterHiddenNote: '另有 {hidden} 條在摺疊或未載入分組中',
       clearFilter: '清除',
       filterBarAria: '依工作階段狀態篩選',
       statusBadgeTitle: '工作階段狀態：{label}'
@@ -36,6 +38,7 @@
       needsAttention: 'Needs attention',
       filterBannerPrefix: 'Filtered by status',
       filterCountSummary: 'Showing {visible}/{total}',
+      filterHiddenNote: '{hidden} more in collapsed or unloaded groups',
       clearFilter: 'Clear',
       filterBarAria: 'Filter conversations by status',
       statusBadgeTitle: 'Session status: {label}'
@@ -151,7 +154,7 @@
 
     const archivedSet = new Set(
       Array.isArray(options.archivedSessionIds)
-        ? options.archivedSessionIds.map((x) => String(x || '').trim()).filter(Boolean)
+        ? options.archivedSessionIds.map((x) => String(x || '').trim().toLowerCase()).filter(Boolean)
         : []
     );
     const knownUnarchived = Array.isArray(options.knownUnarchivedIds) && options.knownUnarchivedIds.length > 0
@@ -163,8 +166,9 @@
 
     const registerSid = (sid) => {
       const cleanSid = String(sid || '').trim();
-      if (!cleanSid || seen.has(cleanSid) || archivedSet.has(cleanSid)) return;
-      seen.add(cleanSid);
+      const lowerSid = cleanSid.toLowerCase();
+      if (!cleanSid || seen.has(lowerSid) || archivedSet.has(lowerSid)) return;
+      seen.add(lowerSid);
       const st = getExplicitStatusFromMap(statusMap, cleanSid);
       if (st && Object.prototype.hasOwnProperty.call(counts, st)) {
         counts[st] += 1;
@@ -1031,7 +1035,11 @@
 
       const activeKey = Array.from(activeStatuses).sort().join(',');
       const countsKey = getStatusOrder().map((k) => `${k}:${counts[k] || 0}`).join(',');
-      const sig = `${countsKey}|att:${needsAttention}|act:${activeKey}|v:${filterStats.visibleCount}/${filterStats.totalCount}|${currentTheme}|${currentLang}|${pageHidden ? '1' : '0'}|${motionAllowed ? '1' : '0'}`;
+      const selectedTotalCount = hasFilter
+        ? Array.from(activeStatuses).reduce((sum, s) => sum + (counts[s] || 0), 0)
+        : 0;
+      const hiddenMatchedCount = hasFilter ? Math.max(0, selectedTotalCount - Number(filterStats.visibleCount || 0)) : 0;
+      const sig = `${countsKey}|att:${needsAttention}|act:${activeKey}|v:${filterStats.visibleCount}/${filterStats.totalCount}|h:${hiddenMatchedCount}|${currentTheme}|${currentLang}|${pageHidden ? '1' : '0'}|${motionAllowed ? '1' : '0'}`;
       if (sig === lastFilterRenderSig) return;
       lastFilterRenderSig = sig;
 
@@ -1114,9 +1122,12 @@
           visible: filterStats.visibleCount,
           total: filterStats.totalCount
         });
+        const hiddenNote = hiddenMatchedCount > 0 && copy.filterHiddenNote
+          ? ` · ${formatStr(copy.filterHiddenNote, { hidden: hiddenMatchedCount })}`
+          : '';
         const txtSpan = doc.createElement('span');
         txtSpan.className = 'ag-sb-filter-banner-text';
-        txtSpan.textContent = `${copy.filterBannerPrefix}: ${selectedLabels} · ${summary}`;
+        txtSpan.textContent = `${copy.filterBannerPrefix}: ${selectedLabels} · ${summary}${hiddenNote}`;
         txtSpan.title = txtSpan.textContent;
 
         const clrBtn = doc.createElement('button');

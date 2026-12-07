@@ -3976,6 +3976,7 @@
   "sidebarStatus.needsAttention": "Cần xử lý",
   "sidebarStatus.filterBannerPrefix": "Đang lọc theo trạng thái",
   "sidebarStatus.filterCountSummary": "Hiển thị {visible}/{total}",
+  "sidebarStatus.filterHiddenNote": "còn {hidden} mục trong nhóm đang thu gọn hoặc chưa tải",
   "sidebarStatus.clearFilter": "Xóa lọc",
   "sidebarStatus.filterBarAria": "Lọc cuộc trò chuyện theo trạng thái",
   "sidebarStatus.statusBadgeTitle": "Trạng thái phiên: {label}",

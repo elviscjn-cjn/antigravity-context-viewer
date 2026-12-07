@@ -3976,6 +3976,7 @@
   "sidebarStatus.needsAttention": "Vereist aandacht",
   "sidebarStatus.filterBannerPrefix": "Gefilterd op status",
   "sidebarStatus.filterCountSummary": "Weergave {visible}/{total}",
+  "sidebarStatus.filterHiddenNote": "{hidden} meer in ingeklapte of niet-geladen groepen",
   "sidebarStatus.clearFilter": "Wissen",
   "sidebarStatus.filterBarAria": "Gesprekken filteren op status",
   "sidebarStatus.statusBadgeTitle": "Sessiestatus: {label}",

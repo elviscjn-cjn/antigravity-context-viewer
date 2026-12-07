@@ -3976,6 +3976,7 @@
   "sidebarStatus.needsAttention": "Потребує уваги",
   "sidebarStatus.filterBannerPrefix": "Фільтр за статусом",
   "sidebarStatus.filterCountSummary": "Показано {visible}/{total}",
+  "sidebarStatus.filterHiddenNote": "ще {hidden} у згорнутих або незавантажених групах",
   "sidebarStatus.clearFilter": "Очистити",
   "sidebarStatus.filterBarAria": "Фільтрувати розмови за статусом",
   "sidebarStatus.statusBadgeTitle": "Статус сесії: {label}",

@@ -3976,6 +3976,7 @@
   "sidebarStatus.needsAttention": "يحتاج انتباهك",
   "sidebarStatus.filterBannerPrefix": "تصفية حسب الحالة",
   "sidebarStatus.filterCountSummary": "عرض {visible}/{total}",
+  "sidebarStatus.filterHiddenNote": "{hidden} إضافية في مجموعات مطوية أو غير محملة",
   "sidebarStatus.clearFilter": "مسح",
   "sidebarStatus.filterBarAria": "تصفية المحادثات حسب الحالة",
   "sidebarStatus.statusBadgeTitle": "حالة الجلسة: {label}",

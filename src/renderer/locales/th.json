@@ -3976,6 +3976,7 @@
   "sidebarStatus.needsAttention": "ต้องตรวจสอบ",
   "sidebarStatus.filterBannerPrefix": "กรองตามสถานะ",
   "sidebarStatus.filterCountSummary": "แสดง {visible}/{total}",
+  "sidebarStatus.filterHiddenNote": "อีก {hidden} รายการอยู่ในกลุ่มที่ยุบหรือยังไม่ได้โหลด",
   "sidebarStatus.clearFilter": "ล้าง",
   "sidebarStatus.filterBarAria": "กรองบทสนทนาตามสถานะ",
   "sidebarStatus.statusBadgeTitle": "สถานะเซสชัน: {label}",

@@ -3976,6 +3976,7 @@
   "sidebarStatus.needsAttention": "Perlu perhatian",
   "sidebarStatus.filterBannerPrefix": "Disaring menurut status",
   "sidebarStatus.filterCountSummary": "Menampilkan {visible}/{total}",
+  "sidebarStatus.filterHiddenNote": "{hidden} lainnya di grup terlipat atau belum dimuat",
   "sidebarStatus.clearFilter": "Hapus",
   "sidebarStatus.filterBarAria": "Saring percakapan menurut status",
   "sidebarStatus.statusBadgeTitle": "Status sesi: {label}",

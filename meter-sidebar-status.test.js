@@ -472,3 +472,103 @@ test('3. 归档会话自动剔除筛选计数，且分组/项目收起时点状�
     ctrl.dispose();
   }
 });
+
+test('4. Issue #211 回归：annotations/*.pbtxt 归档解析、getArchivedSessionIds 剔除与未加载匹配项横幅说明', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { DatabaseSync } = require('node:sqlite');
+  const collector = require('./meter-collector.js');
+
+  // 1) parseAnnotationPbtxtArchived：精准识别 archived:true/false，不被标题字面量误导
+  assert.equal(collector.parseAnnotationPbtxtArchived('title:"普通标题" archived:true archival_status_timestamp:{seconds:1}'), true);
+  assert.equal(collector.parseAnnotationPbtxtArchived('title:"讨论 archived:true 写法" archived:false'), false);
+  assert.equal(collector.parseAnnotationPbtxtArchived('title:"包含 archived:true 的标题" last_user_view_time:{seconds:1}'), null);
+
+  // 2) conversation_summaries.db 中 killed=0 但 annotations/<id>.pbtxt 为 archived:true 时必须合并为 archived=true
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-issue211-ann-'));
+  try {
+    const dbPath = path.join(tmpDir, 'conversation_summaries.db');
+    const annDir = path.join(tmpDir, 'annotations');
+    fs.mkdirSync(annDir, { recursive: true });
+    const db = new DatabaseSync(dbPath);
+    db.exec('CREATE TABLE conversation_summaries (conversation_id TEXT, title TEXT, preview TEXT, workspace_uris TEXT, project_id TEXT, step_count INTEGER, status TEXT, killed INTEGER);');
+    db.prepare('INSERT INTO conversation_summaries VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+      'aaaa1111-1111-4111-8111-111111111111', 'Manual Archived Session', '', '', '', 4, 'idle', 0
+    );
+    db.prepare('INSERT INTO conversation_summaries VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+      'bbbb2222-2222-4222-8222-222222222222', 'Active Session', '', '', '', 2, 'idle', 0
+    );
+    db.close();
+
+    fs.writeFileSync(
+      path.join(annDir, 'aaaa1111-1111-4111-8111-111111111111.pbtxt'),
+      'title:"Manual Archived Session" archived:true last_user_view_time:{seconds:1796200000}\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(annDir, 'cccc3333-3333-4333-8333-333333333333.pbtxt'),
+      'title:"Only In Annotations" archived:true\n',
+      'utf8'
+    );
+
+    const idx = collector.loadConversationSummariesIndex([tmpDir]);
+    assert.equal(idx.get('aaaa1111-1111-4111-8111-111111111111')?.archived, true, 'pbtxt 标记 archived:true 须覆盖 killed=0');
+    assert.equal(idx.get('bbbb2222-2222-4222-8222-222222222222')?.archived, false, '未归档会话应保持 archived=false');
+    assert.equal(idx.get('cccc3333-3333-4333-8333-333333333333')?.archived, true, '仅存在于 annotations 中的归档会话也应被收录');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // 3) computeStatusCounts 大小写不敏感排除 archivedSessionIds，且横幅对未加载匹配项给出无括号说明
+  const { doc } = createMiniDom();
+  const win = { innerWidth: 1280, innerHeight: 800, addEventListener() {}, removeEventListener() {} };
+  const storage = createMemoryStorage();
+  const sidebar = doc.createElement('div');
+  sidebar.setAttribute('data-testid', 'conversation-list-sidebar');
+  const groupWrap = doc.createElement('div');
+  const groupHeader = doc.createElement('div');
+  groupHeader.textContent = '已置顶';
+  const r1 = doc.createElement('div');
+  r1.setAttribute('data-testid', 'conversation-row-sidebar');
+  r1.setAttribute('data-cascade-id', 'sess-visible-1');
+  r1.textContent = 'Visible Session';
+  groupWrap.appendChild(groupHeader);
+  groupWrap.appendChild(r1);
+  sidebar.appendChild(groupWrap);
+  doc.body.appendChild(sidebar);
+
+  storage.setItem(AGStatusPill.STATUS_STORAGE_KEY, JSON.stringify({
+    'sess-visible-1': { status: 'todo', updatedAt: 1 },
+    'sess-hidden-unloaded': { status: 'in_review', updatedAt: 2 },
+    'SESS-ARCHIVED-UPPER': { status: 'blocked', updatedAt: 3 }
+  }));
+
+  const ctrl = AGSidebarStatus.createSidebarStatusController({
+    document: doc,
+    window: win,
+    storage,
+    lang: 'zh-CN',
+    getArchivedSessionIds: () => ['sess-archived-upper']
+  });
+  try {
+    ctrl.start();
+    const filterBar = ctrl.getFilterBarEl();
+    assert.equal(filterBar.querySelector('[data-testid="ag-sb-filter-chip-blocked"]'), null, 'archivedSessionIds 须忽略大小写剔除已归档会话');
+    const attBtn = filterBar.querySelector('[data-testid="ag-sb-filter-needs-attention"]');
+    assert.ok(attBtn && attBtn.textContent.includes('1'), '待我处理应仅统计未归档的 1 条 in_review');
+    attBtn.click();
+    const banner = filterBar.querySelector('[data-testid="ag-sb-filter-banner"]');
+    assert.ok(banner && banner.hidden === false);
+    assert.match(banner.textContent, /显示 0\/1/, '当前 DOM 0 条匹配时应显示 0/1');
+    assert.match(banner.textContent, /另有 1 条在折叠或未加载分组中/, '存在折叠或未加载匹配项时横幅必须提示原因');
+    assert.doesNotMatch(banner.textContent, /[()（）]/, '横幅三语文案不得包含中英文括号');
+  } finally {
+    ctrl.dispose();
+  }
+
+  // 4) main.js 接线核验
+  const mainSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'main.js'), 'utf8');
+  assert.match(mainSrc, /getArchivedSessionIds:\s*\(\)\s*=>\s*resolveKnownArchivedSessionIds\(\)/);
+  assert.match(mainSrc, /locallyArchivedSessionIds\.add\(archivingSid\)/);
+});

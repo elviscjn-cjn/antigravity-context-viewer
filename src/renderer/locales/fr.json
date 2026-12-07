@@ -3976,6 +3976,7 @@
   "sidebarStatus.needsAttention": "À traiter",
   "sidebarStatus.filterBannerPrefix": "Filtré par statut",
   "sidebarStatus.filterCountSummary": "Affichage {visible}/{total}",
+  "sidebarStatus.filterHiddenNote": "{hidden} autres dans des groupes repliés ou non chargés",
   "sidebarStatus.clearFilter": "Effacer",
   "sidebarStatus.filterBarAria": "Filtrer les conversations par statut",
   "sidebarStatus.statusBadgeTitle": "Statut de session : {label}",
