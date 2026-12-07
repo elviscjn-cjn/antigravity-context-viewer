@@ -1842,3 +1842,72 @@ test('19. Claude 模型切换同步切池+专属橙色主题（无 GPT 字样）
     global.MutationObserver = prevMO;
   }
 });
+
+test('20. 发版前代码审查修复回归：切号未知态同步、观测并集合并、局部预设不覆盖、输入框聚焦防抢焦与总开关停用清理', () => {
+  const fixedNow = new Date(2026, 11, 7, 15, 0, 0, 0).getTime();
+
+  // P1 #5: 切号过渡期 accountMismatchWithView=true 时，pctText / remainingPct / usageTier 同步回落未知态
+  const qMis = compactMod.buildCompactQuotaModel({
+    lang: 'zh-CN',
+    accountScopeKey: 'acct_b',
+    accountEmail: 'b@example.com',
+    nowMs: fixedNow,
+    quotaView: {
+      accountScopeKey: 'acct_a',
+      accountEmail: 'a@example.com',
+      syncState: 'fresh',
+      fetchedAtMs: fixedNow - 10_000,
+      pools: [{
+        poolKey: 'shared_gemini_main',
+        title: 'Gemini',
+        buckets: [{ windowKey: '5h', remainingFraction: 0.24, resetAtMs: fixedNow + 2 * 3600_000 }]
+      }]
+    }
+  });
+  assert.equal(qMis.accountMismatchWithView, true);
+  assert.equal(qMis.windows[0].hasData, false);
+  assert.equal(qMis.windows[0].remainingPct, null);
+  assert.equal(qMis.windows[0].pctText, '未知');
+  assert.equal(qMis.windows[0].usageTier, 'unknown');
+  assert.equal(qMis.windows[0].tone, 'unknown');
+
+  // P2 #11: mergeExternalData 不得覆写内存已有新观测，并按 eventKey 去重与遵守 MAX_OBS_BUCKETS 上限
+  const store = compactMod.createCompactionLineStore();
+  store.recordObservation({
+    confirmed: true, sessionId: 's1', modelKey: 'Gemini 4 Neon', windowTokens: 512000,
+    beforeTokens: 440000, afterTokens: 80000, eventKey: 'mem_ev_1', timestamp: fixedNow
+  });
+  store.mergeExternalData({
+    buckets: {
+      'gemini 4 neon::512000': [{
+        sessionId: 's0', modelKey: 'Gemini 4 Neon', windowTokens: 512000,
+        beforeTokens: 410000, afterTokens: 70000, eventKey: 'disk_ev_0', timestamp: fixedNow - 60000
+      }]
+    }
+  });
+  const mergedObs = store.getObservations('Gemini 4 Neon', 512000);
+  assert.equal(mergedObs.length, 2, 'mergeExternalData 必须保留内存与磁盘的并集观测');
+  assert.equal(mergedObs[0].eventKey, 'disk_ev_0');
+  assert.equal(mergedObs[1].eventKey, 'mem_ev_1');
+
+  // P1 #4: collector 顶层 displayModePresets 局部补丁不覆盖另一模式已有定制
+  const collector = require('./meter-collector.js');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-preset-merge-'));
+  try {
+    const r1 = collector.savePluginSettings({ displayModePresets: { compact: { radialOrb: true } } }, { targetDir: tmpDir });
+    assert.equal(r1.ok, true);
+    const r2 = collector.savePluginSettings({ displayModePresets: { full: { profileHome: false } } }, { targetDir: tmpDir });
+    assert.equal(r2.ok, true);
+    const loaded = collector.getPluginSettings({ targetDir: tmpDir });
+    assert.equal(loaded.displayModePresets.compact.radialOrb, true, '局部保存 full 预设时不得把已定制的 compact.radialOrb 刷回默认 false');
+    assert.equal(loaded.displayModePresets.full.profileHome, false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // P1 #1 & #3 & #6: 验证 main.js 总开关停用守卫、pluginToggleGate 精简组件注册、完整模式 topbarUsage 守卫及手动压缩不污染观测
+  const mainSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/main.js'), 'utf8');
+  assert.ok(mainSrc.includes("pluginToggleGate.register('compact-right-pane-suite'"), 'pluginToggleGate 必须接管精简模式组件');
+  assert.ok(mainSrc.includes("rec?.source !== 'plugin_manual'"), '手动 /compact 不得写入自动压缩观测学习');
+  assert.ok(mainSrc.includes("if (featureKey === 'topbarUsage') return topbarUsageStyle !== 'off';"));
+});

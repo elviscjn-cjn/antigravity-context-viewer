@@ -1062,7 +1062,7 @@ async function main() {
 
             if (needScroll) {
               el.scrollIntoView({ behavior: 'smooth', block: ${JSON.stringify(scrollBlock)}, inline: 'nearest' });
-              // 轮询等待平滑滚动彻底停稳 (连续两帧位置变化 < 0.5px)
+              // 轮询等待平滑滚动完全停稳 (连续两帧位置变化 < 0.5px)
               let lastTop = el.getBoundingClientRect().top;
               let stableCount = 0;
               for (let i = 0; i < 18; i++) {

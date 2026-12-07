@@ -107,8 +107,8 @@
   }
 
   /**
-   * 沿真实消息工具栏 DOM 及其 React Fiber 精准定位源会话 ID、该轮最后一步 stepIndex 及完成状态。
-   * 未完成回复或无法确认轮次边界时返回 ok: false，绝不回退到 -1。
+   * 沿真实消息工具栏 DOM 及其 React Fiber 准确定位源会话 ID、该轮最后一步 stepIndex 及完成状态。
+   * 未完成回复或无法确认轮次边界时返回 ok: false，不回退到 -1。
    */
   function resolveTurnTargetFromToolbar(tb, opts = {}) {
     if (!tb) return { ok: false, code: 'no_toolbar' };
@@ -151,7 +151,7 @@
       return { ok: false, code: 'boundary_unknown', sourceCascadeId };
     }
 
-    // 未完成回复拦截：若当前轮为最新轮且宿主处于运行/等待态，或轮内存在运行中 step，禁止分支
+    // 未完成回复拦截：若当前轮为最新轮且宿主处于运行/等待态，或轮内存在运行中 step，阻止分支
     const hostStatus = Number(agentState?.status || 0);
     if ((isLatest === true && (hostStatus === 2 || hostStatus === 4)) || turnSteps.some(isStepIncomplete)) {
       return { ok: false, code: 'incomplete_turn', sourceCascadeId, isLatest: Boolean(isLatest) };
@@ -181,7 +181,7 @@
   /**
    * 结合宿主完整轨迹核对精确分支位置。
    * 若后续存在下一轮 userInput，则对齐到下一轮 userInput 的前一步（完整包含本轮工具调用与尾部隐式步骤）；
-   * 历史轮次找不到下一轮 userInput 时绝不回退到 -1，防止误建到最新一轮。
+   * 历史轮次找不到下一轮 userInput 时不回退到 -1，防止误建到最新一轮。
    */
   async function resolveSafeForkStepIndex(service, target) {
     const baseIdx = target?.lastStepIndex;
@@ -249,7 +249,7 @@
       };
     }
 
-    // 历史轮次未能找到下一轮 userInput：绝不允许回退到 -1。仅当轨迹明确确认 baseIdx 位于末尾之前时才保留精确 baseIdx
+    // 历史轮次未能找到下一轮 userInput：不允许回退到 -1。仅当轨迹明确确认 baseIdx 位于末尾之前时才保留精确 baseIdx
     if (foundBaseStep && maxStepIdx > baseIdx) {
       return {
         forkAtStepIndex: baseIdx,

@@ -269,7 +269,7 @@
       }
       preModalDisplayPos = null;
 
-      // 视口与阻挡物都未变化时，禁止自动更新造成圆球跳位或回弹
+      // 视口与阻挡物都未变化时，阻止自动更新造成圆球跳位或回弹
       if (!opts.forceRecompute && lastLayoutSig && nextLayoutSig === lastLayoutSig) {
         return { visible: true, skippedUnchanged: true, displayPos: { ...displayPos }, userAnchor: { ...userAnchor } };
       }
@@ -437,7 +437,7 @@
     }
 
     function setAnchorFromExternal(anchor, opts = {}) {
-      // 拖动中或刚完成拖动期间，禁止旧配置回包覆盖用户锚点
+      // 拖动中或刚完成拖动期间，阻止旧配置回包覆盖用户锚点
       if (drag && drag.moved) return false;
       const { width: vw, height: vh } = getViewport();
       userAnchor = clampOrbCoord(anchor, vw, vh, orbSize);

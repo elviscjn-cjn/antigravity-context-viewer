@@ -588,7 +588,7 @@
   }
 
   /**
-   * 评估当前布局下是否禁止侧栏强扩宽挤压主聊天区。
+   * 评估当前布局下是否阻止侧栏强扩宽挤压主聊天区。
    */
   function shouldPreserveNativeAuxWidth(info, mainChatWidthPx = null, minSafeChatPx = MIN_MAIN_CHAT_SAFE_WIDTH_PX) {
     if (info?.supported) return true;

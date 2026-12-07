@@ -1129,7 +1129,7 @@ function findAsarPath(customPath, options = {}) {
 }
 
 /**
- * 从源 ASAR 归档收集所有带有 unpacked 标记的 POSIX 相对路径集合，供重打包精确复刻
+ * 从源 ASAR 归档收集所有带有 unpacked 标记的 POSIX 相对路径集合，供重打包按原样保留
  */
 function collectUnpackedPaths(asarLib, archivePath) {
   const unpacked = new Set();

@@ -553,7 +553,7 @@
     ensureNextPromptStyles();
     const anchorParent = editor.parentElement || composer;
     anchorParent.classList?.add?.('ag-np-inline-host');
-    // Issue #207 防护：仅在父容器原本为 static 定位时补 position: relative，严禁覆写宿主的 absolute/fixed/sticky 吸底定位
+    // Issue #207 防护：仅在父容器原本为 static 定位时补 position: relative，避免覆写宿主的 absolute/fixed/sticky 吸底定位
     try {
       const anchorPos = typeof window?.getComputedStyle === 'function'
         ? String(window.getComputedStyle(anchorParent)?.position || '').trim().toLowerCase()

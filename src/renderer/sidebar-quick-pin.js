@@ -7,7 +7,7 @@
  * 2. 未置顶会话使用线框图钉（悬停或键盘焦点进入该行时显现）；已置顶会话常显填充图钉，
  *    并与宿主 data-pinned 属性及原菜单状态双向实时同步。
  * 3. 点击或键盘 Enter / Space 仅切换该会话的置顶状态，优先复用宿主 React Fiber 原生
- *    conversation-pin-menu-item 置顶回调（带菜单兜底），绝不切换当前对话或清空输入框草稿。
+ *    conversation-pin-menu-item 置顶回调（带菜单兜底），不切换当前对话或清空输入框草稿。
  */
 (function (rootScope) {
   'use strict';

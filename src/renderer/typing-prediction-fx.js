@@ -4,7 +4,7 @@
  * 职责：
  * 1. typingPredictionFx 配置默认值、归一化、边界夹紧与 12 套深浅双主题精选光束色板。
  * 2. 宿主聊天输入框发现与 0.0px 只读无侵入光标坐标换算，兼容 Lexical contenteditable 与 textarea、
- *    多行换行、内部滚动与 DPR 缩放，严禁向 data-lexical-editor 内部注入子节点。
+ *    多行换行、内部滚动与 DPR 缩放，避免向 data-lexical-editor 内部注入子节点。
  * 3. Canvas 2D 体积探照光锥、漂浮星尘、柔光光标芯、原生预测字径向渐隐遮罩增强与真实采纳晶化扫光。
  * 4. 中文 IME 组词保护、深浅主题跟随、prefers-reduced-motion 静态降级与零空转 rAF 调度。
  * 5. 独立设置页分组模板、样式、交互绑定、状态渲染与搜索索引辅助导出，降低共享文件侵入面。
@@ -857,7 +857,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     样式注入与深浅主题检测（绝不触碰外圈光环样式节点）
+     样式注入与深浅主题检测（不触碰外圈光环样式节点）
      ------------------------------------------------------------------------ */
   function buildRuntimeStylesText() {
     const pad = TYPING_PREDICTION_FX_CANVAS_PAD;
@@ -937,7 +937,7 @@
         opacity: 0 !important;
         visibility: hidden !important;
       }
-      /* 仅水平方向从光标向右柔和渐暗，彻底去除易在盒上下边缘显形的径向切边与背景框 */
+      /* 仅水平方向从光标向右柔和渐暗，移除易在盒上下边缘显形的径向切边与背景框 */
       [data-ag-typing-fx-ghost="true"] {
         background: transparent !important;
         border: none !important;
@@ -1107,7 +1107,7 @@
 
   /* ------------------------------------------------------------------------
      0.0px 只读无侵入光标坐标测算（Lexical / contenteditable / textarea）
-     绝不向 data-lexical-editor 内部写入任何持久化或临时 DOM 节点
+     不向 data-lexical-editor 内部写入任何持久化或临时 DOM 节点
      ------------------------------------------------------------------------ */
   function readEditorTypography(editorEl, win) {
     let fontSize = 16;
@@ -1403,7 +1403,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     宿主原生预测层只读嗅探（无原生候选时严禁伪造预测内容）
+     宿主原生预测层只读嗅探（无原生候选时避免伪造预测内容）
      ------------------------------------------------------------------------ */
   const NATIVE_PREDICTION_SELECTORS = [
     '[data-lexical-typeahead]',
@@ -1540,7 +1540,7 @@
   /* ------------------------------------------------------------------------
      共享正式渲染函数：正式聊天输入框与设置页实时预览卡共用同一实现
      采用纯多层径向高斯柔光羽化 + 1px 底部平行细光线 + 纤细针尖星尘 + 发光竖芯，
-     彻底去除梯形多边形硬边与矩形裁切盒
+     移除梯形多边形硬边与矩形裁切盒
      ------------------------------------------------------------------------ */
   function createStardustParticle(x, y, speedMul = 1, pal = null) {
     const list = pal?.particles && pal.particles.length ? pal.particles : ['255,255,255'];
@@ -1645,7 +1645,7 @@
       drawSoftGaussianLobe(ctx2d, cx + 2, cy, Math.max(16, haloRx), Math.max(12, haloRy), pal.haloRGB, haloAlphaMul * intensity * themeScale);
 
       if (!reducedMotion) {
-        // 2. 无硬边体积柔光束（纯多层重叠高斯椭圆，彻底废除梯形多边形与 ctx2d.filter blur）
+        // 2. 无硬边体积柔光束（纯多层重叠高斯椭圆，移除梯形多边形与 ctx2d.filter blur）
         const fullSpreadY = Math.tan(halfRad) * range;
         const baseHalfH = ch * 0.58;
         const clampRy = (r) => Math.max(10, Math.min(r, maxSoftRy));
@@ -1922,7 +1922,7 @@
     canvasEl.style.pointerEvents = 'none';
     layerEl.appendChild(canvasEl);
 
-    // 统一只读幽灵字覆盖层：位于 layerEl 内部，绝不写入 Lexical 编辑器 DOM 节点树
+    // 统一只读幽灵字覆盖层：位于 layerEl 内部，不写入 Lexical 编辑器 DOM 节点树
     const ghostOverlayEl = doc.createElement('div');
     ghostOverlayEl.className = 'ag-typing-fx-ghost-overlay';
     ghostOverlayEl.setAttribute('data-ag-typing-fx', 'ghost-overlay');
@@ -1940,7 +1940,7 @@
     ghostOverlayEl.appendChild(ghostTabEl);
     layerEl.appendChild(ghostOverlayEl);
 
-    // 仅挂载至编辑器直接父级，绝不向 data-lexical-editor 内部注入子节点
+    // 仅挂载至编辑器直接父级，不向 data-lexical-editor 内部注入子节点
     hostParent.appendChild(layerEl);
 
     const ctx2d = typeof canvasEl.getContext === 'function' ? canvasEl.getContext('2d') : null;
@@ -2346,7 +2346,7 @@
       const reduced = getReducedMotion();
       const active = shouldEmitBeam();
 
-      // 减弱动效模式：绘制单帧静态柔光后彻底停帧，绝不持续占用 rAF
+      // 减弱动效模式：绘制单帧静态柔光后停止渲染帧，不持续占用 rAF
       if (reduced) {
         particles.length = 0;
         sweepAnim = null;
@@ -2492,7 +2492,7 @@
       }
     }
 
-    /* 事件绑定（只读观察，绝不调用 preventDefault 或修改宿主键盘与草稿） */
+    /* 事件绑定（只读观察，不调用 preventDefault 或修改宿主键盘与草稿） */
     const onFocus = () => {
       isFocused = true;
       refreshPredictionState();
@@ -3019,7 +3019,7 @@
         if (orphanStyle) orphanStyle.remove?.();
       } catch { }
       styleTag = null;
-      // 仅清理属于打字预测光效的独立节点，绝不触碰 [data-ag-composer-glow]
+      // 仅清理属于打字预测光效的独立节点，不触碰 [data-ag-composer-glow]
       try {
         doc?.querySelectorAll?.('[data-ag-typing-fx]').forEach((node) => {
           try { node.remove?.(); } catch { }

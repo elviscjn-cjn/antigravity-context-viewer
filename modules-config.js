@@ -175,7 +175,7 @@ function detectAndMigrateLegacyConfigs(options = {}) {
       ? path.join(home, 'Library', 'Application Support')
       : (process.env.XDG_STATE_HOME || path.join(home, '.local', 'state'));
 
-  // 隔离 stateDir/configPath 且未显式指定 localAppData/homeDir 时，禁止误扫宿主机真实旧配置
+  // 隔离 stateDir/configPath 且未显式指定 localAppData/homeDir 时，阻止误扫宿主机真实旧配置
   const explicitTargetDir = options && typeof options.configPath === 'string' && options.configPath.trim()
     ? path.dirname(path.resolve(options.configPath.trim()))
     : (options && typeof options.stateDir === 'string' && options.stateDir.trim() ? options.stateDir : '');

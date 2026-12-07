@@ -1029,7 +1029,7 @@ ${sharedTierBadgeCss}
   border: 1px solid var(--t-badge-bd, transparent);
   box-shadow: var(--t-inset), 0 1px 6px var(--t-glow);
 }
-/* 双弧模型额度圆环按钮（展开态紧贴套餐徽章右侧，折叠态位于头像上方，对齐 Codex 录屏视觉与交互） */
+/* 双弧模型额度圆环按钮（展开态紧贴套餐徽章右侧，折叠态位于头像上方） */
 .sa-quota-ring-btn {
   appearance: none;
   flex: 0 0 auto;
@@ -2365,7 +2365,7 @@ ${sharedTierBadgeCss}
       let left;
       let bottom;
       if (compactMode) {
-        // 折叠态对照 Codex 录屏：在圆环右侧展开，底部贴齐圆环附近，完全不受窄侧栏 overflow 裁切
+        // 折叠态在圆环右侧展开，底部贴齐圆环附近，避免窄侧栏 overflow 裁切
         left = r && r.width > 0 ? Math.round(r.right + 10) : 56;
         bottom = r && r.height > 0 ? Math.max(8, Math.round(vh - r.bottom)) : 12;
       } else {
@@ -2688,7 +2688,7 @@ ${sharedTierBadgeCss}
       quotaRingEl.setAttribute('data-pool-key', dualQuota.poolKey || '');
       quotaRingEl.setAttribute('data-pool-title', dualQuota.poolTitle || '');
       quotaRingEl.setAttribute('aria-label', qStrings.ringAria);
-      // 移除原生 title，确保分弧悬停只呈现自绘短提示，绝不与浏览器原生 title 重叠
+      // 移除原生 title，确保分弧悬停只呈现自绘短提示，不与浏览器原生 title 重叠
       quotaRingEl.removeAttribute?.('title');
       const applyArc = (fillNode, trackNode, pctVal) => {
         if (pctVal === null) {

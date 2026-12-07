@@ -4017,7 +4017,7 @@ function buildRecordModelCallsLockedExecutor(newCalls = [], options = {}) {
   const resolvedLedgerPath = path.resolve(getPricingLedgerPath(targetDir));
 
   const executeLocked = () => {
-    // 小账本保持持锁失效缓存策略；大账本 (>=2MB) 由 loadPricingLedger 依据 (mtimeMs, size, ino) 精准校验，
+    // 小账本保持持锁失效缓存策略；大账本 (>=2MB) 由 loadPricingLedger 依据 (mtimeMs, size, ino) 准确校验，
     // 跨进程修改自动失效重读，本进程连续入账/重复入账免于每次全量重读百 MB 账本
     const ledgerCacheKey = normalizeLedgerKey(resolvedLedgerPath);
     if (!fsOpt) {
@@ -6250,7 +6250,7 @@ function savePluginSettings(payload = {}, options = {}) {
       settings.lastAccount = 'default';
     }
   } else if (payload.customPlan && typeof payload.customPlan === 'object') {
-    // 账号隔离约束：新账号独立初始化，禁止从默认配置继承以避免跨账号数据污染
+    // 账号隔离约束：新账号独立初始化，阻止从默认配置继承以避免跨账号数据污染
     const prev = settings.accounts[key] || {};
     const inputPlan = payload.customPlan;
     const mergedRaw = {
@@ -6537,7 +6537,7 @@ function savePluginSettings(payload = {}, options = {}) {
     }
   }
   if (payload.displayModePresets && typeof payload.displayModePresets === 'object' && !Array.isArray(payload.displayModePresets)) {
-    topLevelUiPrefs.displayModePresets = normalizeDisplayModePresets(payload.displayModePresets);
+    topLevelUiPrefs.displayModePresets = payload.displayModePresets;
   }
   if (payload.compactionLineObservations && typeof payload.compactionLineObservations === 'object' && !Array.isArray(payload.compactionLineObservations)) {
     topLevelUiPrefs.compactionLineObservations = payload.compactionLineObservations;
@@ -7333,7 +7333,7 @@ async function fetchQuotaSnapshotFromHost(options = {}) {
     : Boolean(prevCachedScope);
 
   // Issue #164：统一自动查询额度总开关与全局限速关卡
-  // 手动点击刷新（manual === true）永远放行；所有非手动查询必须经由同一关卡判定，禁止绕过。
+  // 手动点击刷新（manual === true）永远放行；所有非手动查询必须经由同一关卡判定，阻止绕过。
   const shouldApplyAutoQuotaGate = Boolean(
     !hasStaticFixture
     && options.bypassAutoQuotaGateForTest !== true
@@ -10218,19 +10218,34 @@ function loadStepModelMapFromSqlite(dbPath) {
 }
 
 /**
+ * 推导本地 .gemini 根目录（优先使用调用方显式传入的 geminiRoot/agDir 或环境变量 AG_DIR，最后回退主目录）。
+ */
+function resolveLocalGeminiRoot(opts = {}) {
+  if (opts?.geminiRoot) return path.resolve(opts.geminiRoot);
+  const rawAgDir = opts?.agDir || process.env.AG_DIR || '';
+  if (rawAgDir) {
+    const absAg = path.resolve(rawAgDir);
+    return path.basename(absAg).toLowerCase() === 'antigravity' ? path.dirname(absAg) : absAg;
+  }
+  return path.join(os.homedir(), '.gemini');
+}
+
+/**
  * 按会话 ID 读取本地 conversations/<id>.db 中最新官方上下文分段（复用 mtime/size 缓存）。
  */
-function readLatestDbContextForConversation(cascadeId) {
+function readLatestDbContextForConversation(cascadeId, opts = {}) {
   const id = String(cascadeId || '').trim();
   if (!id || !/^[a-z0-9-]+$/i.test(id)) return null;
-  const geminiRoot = path.join(os.homedir(), '.gemini');
-  const dbPath = path.join(geminiRoot, 'antigravity', 'conversations', `${id}.db`);
+  const rawAgDir = opts?.agDir || process.env.AG_DIR || '';
+  const dbPath = rawAgDir
+    ? path.join(path.resolve(rawAgDir), 'conversations', `${id}.db`)
+    : path.join(resolveLocalGeminiRoot(opts), 'antigravity', 'conversations', `${id}.db`);
   if (!fs.existsSync(dbPath)) return null;
   const meta = loadConversationDbMeta(dbPath, id);
   return meta?.latestContext || null;
 }
 
-let contextEnvInventoryCache = { at: 0, value: null };
+let contextEnvInventoryCache = { at: 0, key: '', value: null };
 const CONTEXT_ENV_INVENTORY_TTL_MS = 30000;
 
 function estimateFileTokensSimple(bytes) {
@@ -10240,14 +10255,16 @@ function estimateFileTokensSimple(bytes) {
 }
 
 /**
- * 扫描本机真实 MCP 工具定义/指令、记忆与规则文件及已安装技能清单（30s TTL 缓存，纯本地只读）。
+ * 扫描本机 MCP 工具定义/指令、记忆与规则文件及已安装技能清单（30s TTL 缓存，纯本地只读）。
  */
 function collectContextEnvInventory(opts = {}) {
   const now = Date.now();
   const force = Boolean(opts && opts.force);
-  const geminiRoot = opts?.geminiRoot || path.join(os.homedir(), '.gemini');
-  const agentsRoot = opts?.agentsRoot || path.join(os.homedir(), '.agents');
-  if (!force && !opts?.geminiRoot && contextEnvInventoryCache.value && (now - contextEnvInventoryCache.at) < CONTEXT_ENV_INVENTORY_TTL_MS) {
+  const geminiRoot = resolveLocalGeminiRoot(opts);
+  const isCustomRoot = Boolean(opts?.geminiRoot || opts?.agDir || process.env.AG_DIR);
+  const agentsRoot = opts?.agentsRoot || (isCustomRoot ? path.join(path.dirname(geminiRoot), '.agents') : path.join(os.homedir(), '.agents'));
+  const cacheKey = `${geminiRoot}::${agentsRoot}`;
+  if (!force && contextEnvInventoryCache.value && contextEnvInventoryCache.key === cacheKey && (now - contextEnvInventoryCache.at) < CONTEXT_ENV_INVENTORY_TTL_MS) {
     return contextEnvInventoryCache.value;
   }
 
@@ -10358,7 +10375,7 @@ function collectContextEnvInventory(opts = {}) {
     skills: skills.slice(0, 80)
   };
   if (!opts?.geminiRoot) {
-    contextEnvInventoryCache = { at: now, value };
+    contextEnvInventoryCache = { at: now, key: cacheKey, value };
   }
   return value;
 }
@@ -11376,7 +11393,7 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
     }
   }
 
-  // Pass 1B: 跨键 stepIndex 对齐（同步骤出现多条调用或回退重发时强制精确三元组+时间窗，禁止宽松合并撞车）
+  // Pass 1B: 跨键 stepIndex 对齐（同步骤出现多条调用或回退重发时强制精确三元组+时间窗，阻止宽松合并撞车）
   const unmatchedLedgerPass2 = [];
   for (const [ledgerKey, c] of unmatchedAfterExactId) {
     const cidKey = String(c.callId || ledgerKey);
@@ -14611,7 +14628,7 @@ function isAllowedDownloadRedirectUrl(targetUrlStr, baseUrlStr = null) {
 }
 
 /**
- * 严格校验资产下载地址是否归属于官方仓库发布路径，禁止路径穿越与外站跳转
+ * 严格校验资产下载地址是否归属于官方仓库发布路径，阻止路径穿越与外站跳转
  */
 function isOfficialAssetDownloadUrl(urlStr, filename, expectedTag = null) {
   if (!urlStr || typeof urlStr !== 'string') return false;

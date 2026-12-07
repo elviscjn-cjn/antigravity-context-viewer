@@ -91,6 +91,12 @@ const BLOCKING_RULES = [
     scope: 'visible'
   },
   {
+    id: 'external-reference-trace',
+    label: '外部同类项目或参考实现残留',
+    regex: /(?:QuotaPoolsWidget|computeQuotaPaceInfo|antigravity-usage-monitor|Antigravity-Manager|沿用参考|参考实现|1:1\s*复刻|Codex\s*录屏)/gi,
+    scope: 'all'
+  },
+  {
     id: 'release-notes-internal-terms',
     label: 'RELEASE_NOTES.md 中的内部实现名词',
     regex: /(?:限速关卡|单测|computeUnifiedDisplaySpeed|runWithFeedback|syncQuotaFromHost|directBackupAccountQuotaQueryEnabled)/g,
@@ -101,8 +107,8 @@ const BLOCKING_RULES = [
 const ADVISORY_RULES = [
   {
     id: 'comment-absolute-words',
-    label: '注释中的绝对化用语',
-    regex: /(?:绝不|严禁|彻底|精准|全面|完美|强力|一键搞定|零(?:遗漏|开销|回归|闪烁|阻塞|延迟|卡顿|误差|侵入|依赖|感知|风险|冲突|损耗|失败|丢失|污染|泄漏|泄露|漂移|抖动|中断|报错))/g
+    label: '注释中的绝对化或禁止类AI用语',
+    regex: /(?:绝不|严禁|禁止|彻底|精准|全面|完美|强力|一键搞定|绝对(?!定位|路径|阈值|时间|值|时刻|坐|像素|偏移|宽度|高度|地址|URL|重置)|零(?:遗漏|开销|回归|闪烁|阻塞|延迟|卡顿|误差|侵入|依赖|感知|风险|冲突|损耗|失败|丢失|污染|泄漏|泄露|漂移|抖动|中断|报错|固定坐标|残留|裁切|重叠))/g
   }
 ];
 
@@ -458,9 +464,16 @@ if (require.main === module) {
   const zipIdx = args.indexOf('--zip');
   if (zipIdx !== -1 && args[zipIdx + 1]) opts.zipPath = args[zipIdx + 1];
   if (args.includes('--no-release')) opts.scanDefaultRelease = false;
+  const outIdx = args.indexOf('--out');
+  const outPath = (outIdx !== -1 && args[outIdx + 1]) ? path.resolve(args[outIdx + 1]) : null;
 
   const report = runCheckClean(opts);
-  console.log(formatReport(report));
+  const formatted = formatReport(report);
+  console.log(formatted);
+  if (outPath) {
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    fs.writeFileSync(outPath, `${formatted}\n`, 'utf8');
+  }
   if (!report.ok) process.exit(1);
 }
 

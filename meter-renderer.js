@@ -1,6 +1,6 @@
 (function () {
-  const METER_VERSION = '1.0.6';
-  const METER_DISPLAY_VERSION = '1.0.6';
+  const METER_VERSION = '1.0.7';
+  const METER_DISPLAY_VERSION = '1.0.7';
 
   'use strict';
   const __hasCustomHostTransport = typeof globalThis !== 'undefined'
@@ -341,6 +341,7 @@
       return presetOn;
     }
     if (!presetOn) return false;
+    if (featureKey === 'topbarUsage') return topbarUsageStyle !== 'off';
     if (featureKey === 'sessionStatusPill') return Boolean(sessionStatusPillEnabled);
     if (featureKey === 'composerStatusBar') return Boolean(showComposerQuotaSummary || radialBottombarEnabled);
     if (featureKey === 'radialOrb') return Boolean(radialOrbEnabled);
@@ -357,20 +358,6 @@
     st.id = styleId;
     st.setAttribute('data-ag-ws-owned', 'true');
     st.textContent = `
-      [data-ag-ws-owned],
-      [data-ag-ws-owned] *,
-      #ag-context-meter,
-      #ag-context-meter *,
-      #ag-compact-right-pane-root,
-      #ag-compact-right-pane-root *,
-      [data-ag-compact-overview="true"],
-      [data-ag-native-popover-compact="true"],
-      [data-ag-native-popover-compact="true"] *,
-      .ag-dropdown-menu,
-      .ag-dropdown-menu * {
-        scrollbar-width: thin;
-        scrollbar-color: rgba(160, 160, 175, 0.28) transparent;
-      }
       [data-ag-ws-owned]::-webkit-scrollbar,
       [data-ag-ws-owned] *::-webkit-scrollbar,
       #ag-context-meter::-webkit-scrollbar,
@@ -451,7 +438,6 @@
     `;
     document.head.appendChild(st);
   }
-  ensureGlobalPluginScrollbarStyles();
   let compactRightPaneCtrl = null;
   let compactTopbarCtrl = null;
   let overviewModeToggleCtrl = null;
@@ -1490,6 +1476,7 @@
   }
 
   const shadow = host.attachShadow({ mode: 'open' });
+  ensureGlobalPluginScrollbarStyles();
   // 防止点击插件顶栏、额度/上下文/速度/用量入口或右栏面板时抢走宿主分屏窗格焦点并跳回左窗格（PR #79）
   const bindShadowFocusGuard = (rootNode) => {
     if (typeof rootNode?.addEventListener !== 'function') return;
@@ -2302,11 +2289,6 @@
       clip: rect(0, 0, 0, 0) !important;
       white-space: nowrap !important;
       border: 0 !important;
-    }
-
-    *, *::before, *::after {
-      scrollbar-width: thin;
-      scrollbar-color: var(--ag-scrollbar-thumb) transparent;
     }
 
     ::-webkit-scrollbar {
@@ -6177,7 +6159,7 @@
     }
 
     /* =========================================================================
-       10.html 原样移植 · 纯平 #181818 双池四行模型额度看板 + 70px 圆盘 + 三段式零残留动效
+       纯平 #181818 双池四行模型额度看板 + 70px 圆盘 + 三段式无残留动效
        ========================================================================= */
     #panel-quota {
       --qb-bg-canvas: #181818;
@@ -22010,7 +21992,7 @@
         aria-label="Antigravity Context Meter" data-i18n-aria="panel.ctx.fullName">💬 当前会话上下文</span>
     </div>
     <div class="panel-header-actions ctx-header-actions">
-      <span id="v" class="panel-version-text">1.0.6</span>
+      <span id="v" class="panel-version-text">1.0.7</span>
       <button id="btn-github-repo" class="panel-icon-btn" type="button" aria-label="打开 GitHub 仓库"
         data-i18n-aria="header.github.aria" title="打开 GitHub 仓库" data-i18n-title="header.github.aria">
         <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor">
@@ -24374,7 +24356,7 @@
         data-i18n="tokens.title">本机已记录用量</span>
     </div>
     <div class="panel-header-actions">
-      <span id="v-tokens" class="panel-version-text">1.0.6</span>
+      <span id="v-tokens" class="panel-version-text">1.0.7</span>
       <button id="close-tokens" class="panel-icon-btn" type="button" aria-label="收起详情"
         data-i18n-aria="header.close.aria">×</button>
     </div>
@@ -25642,7 +25624,7 @@
     <div style="display:flex;align-items:center;gap:6px">
       <span id="up-pop-title" style="font-weight:600;font-size:12px;color:var(--ag-text-primary)"
         data-i18n="update.title">🚀 检查更新</span>
-      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">1.0.6</span>
+      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">1.0.7</span>
     </div>
     <button id="btn-close-update-pop" class="panel-icon-btn" type="button"
       style="padding:1px 5px;font-size:13px">×</button>
@@ -25947,7 +25929,7 @@
  *
  * 职责：
  * 1. 提供全插件统一的交互反馈公共 CSS（悬停手型与亮度、纯 CSS :active 按压反馈、
- *    :focus-visible 焦点框、禁用态灰显与禁止光标、加载态旋转、拖拽态半透明投影、3 秒 Toast）；
+ *    :focus-visible 焦点框、禁用态灰显与禁用光标、加载态旋转、拖拽态半透明投影、3 秒 Toast）；
  * 2. 提供公共异步按钮反馈函数 runWithFeedback(button, asyncFn, opts)，
  *    确保所有异步按钮在 100ms 内进入加载与防重复点击状态，完成后弹出 3 秒自动消失的结果提示，
  *    失败后恢复按钮可点击并写明原因；
@@ -26419,7 +26401,7 @@ if (typeof module !== 'undefined' && module.exports) {
  * 2. 通过轻量只读哨兵轮询后端 /plugin-state 或 contextMeterAPI.getPluginState()，监听 ~/.gemini/config/config.json 中 plugins["context-meter"].enabled；
  * 3. 当 enabled 变为 false 时，几秒内无需重启客户端自动卸载全部已注册 UI 挂载并暂停后台轮询，仅保留单一定时哨兵等待恢复；
  * 4. 当 enabled 变回 true（或字段缺省）时，自动按注册顺序恢复全部挂载；
- * 5. destroy() 用于热重载/彻底卸载时停掉哨兵并清理所有模块。
+ * 5. destroy() 用于热重载/完全卸载时停掉哨兵并清理所有模块。
  */
 (function initPluginToggleGateModule(globalScope) {
   'use strict';
@@ -33052,7 +33034,7 @@ function formatPeriodCalendarLabel(currentPeriod) {
       if (obs.callId && dispatch.baselineCallId && obs.callId === dispatch.baselineCallId) {
         return false;
       }
-      // 若双方均有明确步数基线且未前进，同样禁止仅靠轮询时间戳伪确认
+      // 若双方均有明确步数基线且未前进，同样阻止仅靠轮询时间戳伪确认
       if (dispatch.baselineStepCount >= 0 && obs.stepCount >= 0 && obs.stepCount <= dispatch.baselineStepCount) {
         return false;
       }
@@ -38437,7 +38419,7 @@ try {
 
   /**
    * 三栏并排硬性最小可合法拖达总宽（300px 插件 + 320px 浏览器 + 内分隔线 0/1px = 620/621px）。
-   * 与 computeConservedWorkspaceWidths 保持绝对一致，避免 621..659px 区间松手 2.5s 后回滚。
+   * 与 computeConservedWorkspaceWidths 保持一致，避免 621..659px 区间松手 2.5s 后回滚。
    */
   function getTriPaneHardMinWidth(auxSepW = 0) {
     return WS_MIN_PLUGIN_W + WS_MIN_BROWSER_W + (Number(auxSepW) > 0 ? Math.round(Number(auxSepW)) : 0);
@@ -40623,7 +40605,7 @@ try {
 
   /**
    * 统一全量宿主行内样式清理与还原入口（单浏览器退场 / 宿主关闭侧栏 / 切回浮窗 / dispose 一律调用）：
-   * 完全清空插件在左侧会话、宿主辅助栏外层、浏览器子节点、分隔线上的一切覆盖与自绘节点，保证零黑洞、零残留竖线。
+   * 完全清空插件在左侧会话、宿主辅助栏外层、浏览器子节点、分隔线上的一切覆盖与自绘节点，保证零黑洞、无残留竖线。
    */
   function restoreAllHostInlineLayoutStyles(auxEl = null, { keepPinnedDock = false, preserveNativeOcclusion = false, sidePanelMaximized = false } = {}) {
     stopAuxContainerCloseObserver();
@@ -44121,7 +44103,7 @@ try {
       if (innerResizer) innerResizer.hidden = !canTriPane;
 
       if (showHostBrowser) {
-        // 单浏览器模式：清理还原插件施加的一切宿主行内宽度、隐藏原生分隔线与自绘分隔线，100% 走客户端原生分屏联动，零黑洞零残留竖线
+        // 单浏览器模式：清理还原插件施加的一切宿主行内宽度、隐藏原生分隔线与自绘分隔线，100% 走客户端原生分屏联动，零黑洞无残留竖线
         captureAuxPanelScrolls();
         restoreAllHostInlineLayoutStyles(auxEl);
         syncAuxContainerCloseObserver(auxEl, slotsInfo);
@@ -44545,7 +44527,7 @@ try {
       if (typeof localStorage !== 'undefined') localStorage.setItem('ag_aux_coexist_mode', next);
     } catch { }
     if (next === 'split') {
-      // 先准备新分栏容器并解除 hidden 与 stale native-tab-active，再拆旧 nativeAuxTabCtrl（禁止先拆后建）
+      // 先准备新分栏容器并解除 hidden 与 stale native-tab-active，再拆旧 nativeAuxTabCtrl（阻止先拆后建）
       removeAuxBrowserStandbyAnchor();
       host.hidden = false;
       host.removeAttribute?.('data-aux-native-tab-active');
@@ -45966,7 +45948,7 @@ try {
           max-height: 22px !important;
           overflow: hidden !important;
         }
-        /* Issue #171：窄宽 tight 下仍允许自然换行与安全对齐，保留用户选定的放大字号并彻底杜绝左端绿点与「就绪」被挤出左边界 */
+        /* Issue #171：窄宽 tight 下仍允许自然换行与安全对齐，保留用户选定的放大字号并避免左端绿点与「就绪」被挤出左边界 */
         #composer-status-bar[data-csb-width="tight"] {
           flex-wrap: wrap !important;
           justify-content: safe center !important;
@@ -46661,7 +46643,7 @@ try {
 
   /**
    * PR #121 / Issue #207 挂载目标严格校验：
-   * 禁止挂载在横排 flex、多列 grid、脱离文档流的绝对/固定定位壳、整个聊天流根容器或弹窗/顶栏内，
+   * 阻止挂载在横排 flex、多列 grid、脱离文档流的绝对定位或固定定位壳、整个聊天流根容器或弹窗/顶栏内，
    * 避免底栏错挂或干扰宿主底部对话框吸底布局。
    */
   function isValidComposerMountHost(composerEl) {
@@ -48122,7 +48104,7 @@ try {
       return '';
     }
     const childElCount = typeof node.childElementCount === 'number' ? node.childElementCount : 0;
-    // 紧凑横幅或小节点直接取 textContent；大容器（如切会话新挂载的长对话或长代码块）采用有界浅层采集，严禁触发整棵大 DOM 子树文本拼接
+    // 紧凑横幅或小节点直接取 textContent；大容器（如切会话新挂载的长对话或长代码块）采用有界浅层采集，避免触发整棵大 DOM 子树文本拼接
     if (childElCount <= 4) {
       const raw = String(node.textContent || '');
       return raw.length > maxChars ? raw.slice(0, maxChars) : raw;
@@ -54095,7 +54077,7 @@ function syncAllNativeSelectDropdowns() {
 
 syncAllNativeSelectDropdowns();
 
-// 点击外部自动收起下拉浮层（closeAllDropdowns 同步更新 aria-expanded，路径命中 3D 滚轮浮层时绝不误关）
+// 点击外部自动收起下拉浮层（closeAllDropdowns 同步更新 aria-expanded，路径命中 3D 滚轮浮层时不误关）
 if (typeof document !== 'undefined' && document.addEventListener) {
   document.addEventListener('click', (e) => {
     try {
@@ -58196,7 +58178,7 @@ let activeCnyTimerId = null;
         });
       }
 
-      // 外部点击关闭改为以 pointerdown 起点判定：凡起点在滚轮卡片内，无论拖出到哪里松手均绝不误关窗口
+      // 外部点击关闭改为以 pointerdown 起点判定：凡起点在滚轮卡片内，无论拖出到哪里松手均不误关窗口
       if (doc && typeof doc.addEventListener === 'function' && !doc._agPlanWheelDocBound) {
         doc._agPlanWheelDocBound = true;
         docPointerDownHandler = (e) => {
@@ -60975,7 +60957,7 @@ let activeCnyTimerId = null;
         const callN = Array.isArray(state.sessionCalls) ? state.sessionCalls.length : 0;
         oReq.textContent = callN > 0 ? String(callN) : '--';
       }
-      // 同步额度行、速度行与累计 Token 行（只读已有快照，绝不触发额外额度刷新）
+      // 同步额度行、速度行与累计 Token 行（只读已有快照，不触发额外额度刷新）
       const oQuota = el('overflow-quota-val');
       if (oQuota && lastComputedQuotaView) {
         const qv = lastComputedQuotaView;
@@ -64616,7 +64598,7 @@ let activeCnyTimerId = null;
       effort: normEffort || undefined
     });
 
-    // 多档位配置存在但 UI 未带任何档位标签时（或明确带未知括弧档位时），显示未知档位且禁止偷借任意成员的档位
+    // 多档位配置存在但 UI 未带任何档位标签时（或明确带未知括弧档位时），显示未知档位且阻止偷借任意成员的档位
     const productEfforts = new Set(
       matchedProductConfigs
         .filter(x => x.group?.productKey === g.productKey && x.group?.effort)
@@ -65014,11 +64996,11 @@ let activeCnyTimerId = null;
       checkpointIndexAfter: cpAfter >= 0 ? cpAfter : (rec?.checkpointIndexAfter ?? null),
       progressPct: 100
     }, t(wasMislabelled ? 'compactProgress.stage.correctedCompleted' : 'compactProgress.stage.completed'));
-    // 实证确认自动压缩完成时，按同会话/同模型/同窗口记录压缩前观测值（严格防重复、防切模型/跨会话误记）
+    // 实证确认自动压缩完成时，按同会话/同模型/同窗口记录压缩前观测值（跳过手动触发的 /compact 以免拉低学习线）
     try {
       const obsWindow = opts.budget ?? state.latest?.budget ?? state.latest?.serviceLimit ?? rec?.budget ?? null;
       const obsModel = state.latest?.model || state.sessionCalls?.[state.sessionCalls.length - 1]?.model || '';
-      if (compactLineStore && beforeTok !== null && afterTok !== null && afterTok < beforeTok && obsWindow > 0 && obsModel) {
+      if (compactLineStore && rec?.source !== 'plugin_manual' && beforeTok !== null && afterTok !== null && afterTok < beforeTok && obsWindow > 0 && obsModel) {
         compactLineStore.recordObservation({
           confirmed: true,
           sessionId: routeKey,
@@ -83848,7 +83830,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     };
     st.syncSelectionInPlace = syncSelectionInPlace;
 
-    // 2. 主绘图舞台（每月保持原有三视图组件；每天/每周/今年/累计总量接入 10 套定稿子视图）
+    // 2. 主绘图舞台（每月保持原有三视图组件；每天/每周/今年/累计总量接入 10 套子视图）
     const stageEl = doc.createElement('div');
     stageEl.className = `om-hm-stage${st.range === 'all' ? ' is-cum-active' : ''}${st.range === 'month' ? ' is-month-active' : ''}${st.range !== 'month' ? ' is-v10-active' : ''}`;
     stageEl.setAttribute('data-om-hm-stage', st.range);
@@ -83984,7 +83966,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       const activeRatePct = spanDays.length > 0 ? ((activeSpanCount / spanDays.length) * 100).toFixed(1) : '0.0';
 
       if (activeSubviewId === 'daily_classic') {
-        // ---- 子样式 0：经典热力图（恢复原版左起 52 周 × 7 行网格） ----
+        // ---- 子样式 0：经典热力图（左起 52 周 × 7 行年度网格） ----
         const dailyShell = doc.createElement('div');
         dailyShell.className = 'om-hm-daily-shell';
         dailyShell.setAttribute('data-om-v-daily-classic', 'true');
@@ -87005,9 +86987,11 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         yearContainer.appendChild(grid);
 
         const selM = monthsData.find(m => m.ym === defaultSelYm) || activeQuarter.months[0];
+        const activeMonthBadge = st.lang === 'en' ? `${activeQuarter.code} Active` : `${activeQuarter.code} 活跃月`;
+        const idleMonthBadge = st.lang === 'en' ? 'No usage' : '无用量月份';
         yearContainer.appendChild(createDetailBanner({
           title: `${win.targetYear}${st.lang === 'en' ? ' ' : '年 '}${selM.monthName}`,
-          badge: selM.tokens > 0 ? `${activeQuarter.code} 活跃月` : (selM.isFuture ? copy.futureTip : '无用量月份'),
+          badge: selM.tokens > 0 ? activeMonthBadge : (selM.isFuture ? copy.futureTip : idleMonthBadge),
           s1: `${copy.detailTotal}: ${omHmShortTok(selM.tokens)}`,
           s2: `${copy.detailCost}: ${omHmFormatUsd(selM.costUSD)}`,
           s3: st.lang === 'en' ? `Zero past days: ${selM.zeroPastDays}` : `零用量过去日: ${selM.zeroPastDays} 天`,
@@ -88357,7 +88341,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               peakBtn.type = 'button';
               peakBtn.className = 'om-hm-btn';
               peakBtn.setAttribute('data-om-v-cum-peak', 'true');
-              peakBtn.textContent = st.lang === 'en' ? 'Reset Peak' : '重置峰值';
+              peakBtn.textContent = st.lang === 'en' ? 'Jump to Peak' : '定位峰值';
               peakBtn.addEventListener('click', () => {
                 st.cumLockedKey = peakSeg.key;
                 notifyNavState();
@@ -91070,7 +91054,7 @@ function ensureCockpitAwaitingSizeObserver(grid) {
  * 落地 2D 自由画布 / Skyline 排版：
  * - 自由画布态（存在 freeRect）：准确还原并按容器宽度实时严格钳制每张卡片的 (x, y, w, h)，
  *   支持首行及任意行并排放 2/3/4/5/N 个模块、任意合法长宽比，不强制踢到下一行或越出容器边界。
- * - 预设自动流态（无 freeRect）：严格三阶段批量读写分离，零重叠装箱与同排对齐。
+ * - 预设自动流态（无 freeRect）：严格三阶段批量读写分离，无重叠装箱与同排对齐。
  */
 function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidgetsAudit = null } = {}) {
   const containerW = Math.floor(metrics?.width || 0);
@@ -94772,7 +94756,7 @@ function initSessionCockpitGrid() {
     ensureNextPromptStyles();
     const anchorParent = editor.parentElement || composer;
     anchorParent.classList?.add?.('ag-np-inline-host');
-    // Issue #207 防护：仅在父容器原本为 static 定位时补 position: relative，严禁覆写宿主的 absolute/fixed/sticky 吸底定位
+    // Issue #207 防护：仅在父容器原本为 static 定位时补 position: relative，避免覆写宿主的 absolute/fixed/sticky 吸底定位
     try {
       const anchorPos = typeof window?.getComputedStyle === 'function'
         ? String(window.getComputedStyle(anchorParent)?.position || '').trim().toLowerCase()
@@ -95578,7 +95562,7 @@ const {
   scrollbar-gutter: stable;
   background: transparent;
   color: var(--foreground, #ececef);
-  font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", var(--ag-host-font-family, system-ui), sans-serif;
+  font-family: var(--ag-host-font-family, inherit);
   font-size: 13px;
   font-weight: 400;
   line-height: 1.45;
@@ -95686,6 +95670,10 @@ const {
   --ag-ns-danger: #DC2626;
   --ag-ns-ok: #059669;
   --ag-ns-warn: #D97706;
+}
+
+.ag-ns-page {
+  font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", var(--ag-host-font-family, system-ui), sans-serif;
 }
 
 :host,
@@ -103202,7 +103190,7 @@ svg[hidden] {
     var pageItems = filtered.slice(startIdx, startIdx + localState.pageSize);
 
     // 刷新动效中或用户正在按下交互锁定窗口内，延迟自动轮询的整表重绘防止吞掉 click 与引发频闪；
-    // 但用户主动触发的筛选/翻页/卡片切换（opts.forceRows === true）绝不得被后台刷新动效锁死。
+    // 但用户主动触发的筛选/翻页/卡片切换（opts.forceRows === true）不得被后台刷新动效锁死。
     if (opts.forceRows && localState.refreshMotions.size > 0) {
       localState.refreshMotions.forEach(function (m) {
         cancelMotionTimers(m);
@@ -104775,7 +104763,7 @@ svg[hidden] {
 
   /**
    * 单源生成当前环境全部可用插件设置的原生搜索索引。
-   * 严禁收录任何账号邮箱、代理 URL 值、本机安装路径文本或诊断输出正文。
+   * 避免收录任何账号邮箱、代理 URL 值、本机安装路径文本或诊断输出正文。
    * @param {Object} ctx
    * @returns {Array<Object>}
    */
@@ -108807,7 +108795,7 @@ function createHostSettingsController(deps = {}) {
         });
         return Boolean(res !== false);
       }
-      // 个人主页关闭时绝不静默打开开关，而是定位到已有启用开关并给出清晰提示
+      // 个人主页关闭时不静默打开开关，而是定位到已有启用开关并给出清晰提示
       const fallbackOpts = {
         page: 'settings',
         subpage: 'session',
@@ -112789,7 +112777,7 @@ function createHostSettingsController(deps = {}) {
  * 职责：
  * 1. typingPredictionFx 配置默认值、归一化、边界夹紧与 12 套深浅双主题精选光束色板。
  * 2. 宿主聊天输入框发现与 0.0px 只读无侵入光标坐标换算，兼容 Lexical contenteditable 与 textarea、
- *    多行换行、内部滚动与 DPR 缩放，严禁向 data-lexical-editor 内部注入子节点。
+ *    多行换行、内部滚动与 DPR 缩放，避免向 data-lexical-editor 内部注入子节点。
  * 3. Canvas 2D 体积探照光锥、漂浮星尘、柔光光标芯、原生预测字径向渐隐遮罩增强与真实采纳晶化扫光。
  * 4. 中文 IME 组词保护、深浅主题跟随、prefers-reduced-motion 静态降级与零空转 rAF 调度。
  * 5. 独立设置页分组模板、样式、交互绑定、状态渲染与搜索索引辅助导出，降低共享文件侵入面。
@@ -113642,7 +113630,7 @@ function createHostSettingsController(deps = {}) {
   }
 
   /* ------------------------------------------------------------------------
-     样式注入与深浅主题检测（绝不触碰外圈光环样式节点）
+     样式注入与深浅主题检测（不触碰外圈光环样式节点）
      ------------------------------------------------------------------------ */
   function buildRuntimeStylesText() {
     const pad = TYPING_PREDICTION_FX_CANVAS_PAD;
@@ -113722,7 +113710,7 @@ function createHostSettingsController(deps = {}) {
         opacity: 0 !important;
         visibility: hidden !important;
       }
-      /* 仅水平方向从光标向右柔和渐暗，彻底去除易在盒上下边缘显形的径向切边与背景框 */
+      /* 仅水平方向从光标向右柔和渐暗，移除易在盒上下边缘显形的径向切边与背景框 */
       [data-ag-typing-fx-ghost="true"] {
         background: transparent !important;
         border: none !important;
@@ -113892,7 +113880,7 @@ function createHostSettingsController(deps = {}) {
 
   /* ------------------------------------------------------------------------
      0.0px 只读无侵入光标坐标测算（Lexical / contenteditable / textarea）
-     绝不向 data-lexical-editor 内部写入任何持久化或临时 DOM 节点
+     不向 data-lexical-editor 内部写入任何持久化或临时 DOM 节点
      ------------------------------------------------------------------------ */
   function readEditorTypography(editorEl, win) {
     let fontSize = 16;
@@ -114188,7 +114176,7 @@ function createHostSettingsController(deps = {}) {
   }
 
   /* ------------------------------------------------------------------------
-     宿主原生预测层只读嗅探（无原生候选时严禁伪造预测内容）
+     宿主原生预测层只读嗅探（无原生候选时避免伪造预测内容）
      ------------------------------------------------------------------------ */
   const NATIVE_PREDICTION_SELECTORS = [
     '[data-lexical-typeahead]',
@@ -114325,7 +114313,7 @@ function createHostSettingsController(deps = {}) {
   /* ------------------------------------------------------------------------
      共享正式渲染函数：正式聊天输入框与设置页实时预览卡共用同一实现
      采用纯多层径向高斯柔光羽化 + 1px 底部平行细光线 + 纤细针尖星尘 + 发光竖芯，
-     彻底去除梯形多边形硬边与矩形裁切盒
+     移除梯形多边形硬边与矩形裁切盒
      ------------------------------------------------------------------------ */
   function createStardustParticle(x, y, speedMul = 1, pal = null) {
     const list = pal?.particles && pal.particles.length ? pal.particles : ['255,255,255'];
@@ -114430,7 +114418,7 @@ function createHostSettingsController(deps = {}) {
       drawSoftGaussianLobe(ctx2d, cx + 2, cy, Math.max(16, haloRx), Math.max(12, haloRy), pal.haloRGB, haloAlphaMul * intensity * themeScale);
 
       if (!reducedMotion) {
-        // 2. 无硬边体积柔光束（纯多层重叠高斯椭圆，彻底废除梯形多边形与 ctx2d.filter blur）
+        // 2. 无硬边体积柔光束（纯多层重叠高斯椭圆，移除梯形多边形与 ctx2d.filter blur）
         const fullSpreadY = Math.tan(halfRad) * range;
         const baseHalfH = ch * 0.58;
         const clampRy = (r) => Math.max(10, Math.min(r, maxSoftRy));
@@ -114707,7 +114695,7 @@ function createHostSettingsController(deps = {}) {
     canvasEl.style.pointerEvents = 'none';
     layerEl.appendChild(canvasEl);
 
-    // 统一只读幽灵字覆盖层：位于 layerEl 内部，绝不写入 Lexical 编辑器 DOM 节点树
+    // 统一只读幽灵字覆盖层：位于 layerEl 内部，不写入 Lexical 编辑器 DOM 节点树
     const ghostOverlayEl = doc.createElement('div');
     ghostOverlayEl.className = 'ag-typing-fx-ghost-overlay';
     ghostOverlayEl.setAttribute('data-ag-typing-fx', 'ghost-overlay');
@@ -114725,7 +114713,7 @@ function createHostSettingsController(deps = {}) {
     ghostOverlayEl.appendChild(ghostTabEl);
     layerEl.appendChild(ghostOverlayEl);
 
-    // 仅挂载至编辑器直接父级，绝不向 data-lexical-editor 内部注入子节点
+    // 仅挂载至编辑器直接父级，不向 data-lexical-editor 内部注入子节点
     hostParent.appendChild(layerEl);
 
     const ctx2d = typeof canvasEl.getContext === 'function' ? canvasEl.getContext('2d') : null;
@@ -115131,7 +115119,7 @@ function createHostSettingsController(deps = {}) {
       const reduced = getReducedMotion();
       const active = shouldEmitBeam();
 
-      // 减弱动效模式：绘制单帧静态柔光后彻底停帧，绝不持续占用 rAF
+      // 减弱动效模式：绘制单帧静态柔光后停止渲染帧，不持续占用 rAF
       if (reduced) {
         particles.length = 0;
         sweepAnim = null;
@@ -115277,7 +115265,7 @@ function createHostSettingsController(deps = {}) {
       }
     }
 
-    /* 事件绑定（只读观察，绝不调用 preventDefault 或修改宿主键盘与草稿） */
+    /* 事件绑定（只读观察，不调用 preventDefault 或修改宿主键盘与草稿） */
     const onFocus = () => {
       isFocused = true;
       refreshPredictionState();
@@ -115804,7 +115792,7 @@ function createHostSettingsController(deps = {}) {
         if (orphanStyle) orphanStyle.remove?.();
       } catch { }
       styleTag = null;
-      // 仅清理属于打字预测光效的独立节点，绝不触碰 [data-ag-composer-glow]
+      // 仅清理属于打字预测光效的独立节点，不触碰 [data-ag-composer-glow]
       try {
         doc?.querySelectorAll?.('[data-ag-typing-fx]').forEach((node) => {
           try { node.remove?.(); } catch { }
@@ -117107,11 +117095,11 @@ function createHostSettingsController(deps = {}) {
  * 核心职责：
  * 1. 双层实时半句续写（<5ms 本地会话术语与常用开发短语前缀兜底 + AI 轻量上下文续写）。
  * 2. 空框下一句追问预测（助手完成一轮回复或聚焦空输入框时展示追问建议，按 Tab 填入不发送）。
- * 3. 顺滑前缀消解（用户继续敲下匹配字符时直接前端截断前缀保留剩余幽灵字，零闪烁、零重发请求）。
- * 4. Lexical 官方零污染：显示阶段绝不写入编辑器 DOM 节点树，统一交由 typing-prediction-fx 覆盖层渲染；
+ * 3. 顺滑前缀消解（用户继续敲下匹配字符时直接前端截断前缀保留剩余幽灵字，无闪烁、零重发请求）。
+ * 4. Lexical 官方无污染：显示阶段不写入编辑器 DOM 节点树，统一交由 typing-prediction-fx 覆盖层渲染；
  *    按 Tab 采纳时单次原子写入编辑器，保证一次 Ctrl+Z 整句干净撤回。
  * 5. 额度与性能保护：LRU 内存缓存、60s 异常冷却退避、AbortController 在途取消、
- *    隐藏/失焦/流式回复/中文 IME 组词/原生补全菜单严禁发请求与劫持按键。
+ *    隐藏/失焦/流式回复/中文 IME 组词/原生补全菜单避免发请求与劫持按键。
  * 6. 暴露幂等 start() / mount() / dispose() 生命周期入口，供插件启停门禁统一托管。
  */
 (function (rootScope) {
@@ -117609,7 +117597,7 @@ function createHostSettingsController(deps = {}) {
   }
 
   /* ------------------------------------------------------------------------
-     4. 顺滑前缀消解（用户输入与幽灵字头部一致时直接前端截断，零闪烁零重发）
+     4. 顺滑前缀消解（用户输入与幽灵字头部一致时直接前端截断，无闪烁零重发）
      ------------------------------------------------------------------------ */
   function consumeMatchingPrefix(currentDraft, baseDraft, currentSuggestion) {
     const cur = String(currentDraft || '');
@@ -117747,7 +117735,7 @@ function createHostSettingsController(deps = {}) {
    * 2) 标准 Chromium / Electron 下首选单次 document.execCommand('insertText', false, text)
    *    —— 会触发单次 beforeinput(insertText)，Lexical 将其记录为单条 history 事务，按一次 Ctrl+Z 整句撤回；
    * 3) 若不可用，依次回退单次 beforeinput(insertText) -> ClipboardEvent('paste') -> textarea setRangeText / 文本追加。
-   * 严格保证任一通道成功后立即停止，绝不重复写入。
+   * 严格保证任一通道成功后立即停止，不重复写入。
    */
   function insertTextAtomically(editorEl, text, opts = {}) {
     const insertStr = String(text || '');
@@ -118142,7 +118130,7 @@ function createHostSettingsController(deps = {}) {
       const normPrefix = String(draftPrefix || '');
       const ctxSig = hashStringFast(contextSummary.slice(-420));
       const cacheKey = `${mode}|${routeId}|${ctxSig}|${normPrefix}`;
-      // 同键已在途或当前已展示相同建议时直接复用，绝不被轮询重复触发互相顶掉
+      // 同键已在途或当前已展示相同建议时直接复用，不被轮询重复触发互相顶掉
       if (inFlightController && inFlightKey === cacheKey) {
         return { ok: true, skipped: true, reason: 'already_in_flight' };
       }
@@ -118341,7 +118329,7 @@ function createHostSettingsController(deps = {}) {
         return;
       }
 
-      // 顺滑前缀消解：已有幽灵字且用户刚刚敲下的字完全吻合幽灵字开头 -> 零闪烁零重发！
+      // 顺滑前缀消解：已有幽灵字且用户刚刚敲下的字完全吻合幽灵字开头 -> 无闪烁零重发！
       if (activeState.editorEl === editorEl && activeState.suggestion) {
         const consumed = consumeMatchingPrefix(draft, activeState.baseDraft, activeState.suggestion);
         if (consumed.matched) {
@@ -119953,7 +119941,7 @@ html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] {
   backdrop-filter: blur(12px) saturate(1.18);
   -webkit-backdrop-filter: blur(12px) saturate(1.18);
 }
-/* 思考期间除了输入框外全部界面元素透明毛玻璃化；深色输入框保持原生实体质感，浅色仅对真正圆角输入框卡片轻透毛玻璃，严禁对外层直角包装盒刷底色 */
+/* 思考期间除了输入框外全部界面元素透明毛玻璃化；深色输入框保持原生实体质感，浅色仅对真正圆角输入框卡片轻透毛玻璃，避免对外层直角包装盒刷底色 */
 html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer-outer"],
 html.ag-dynbg-active.ag-dynbg-light .surface-composer:has(#composer-status-bar),
 html.ag-dynbg-active.ag-dynbg-light .surface-composer:has(.ag-csb-pane-clone),
@@ -120059,7 +120047,7 @@ html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation
   -webkit-backdrop-filter: blur(14px) saturate(1.30) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 1px 8px rgba(15, 23, 42, 0.06) !important;
 }
-/* 全窗口沉浸模式下左侧栏外层已启用 backdrop-filter，内部会话行不再叠第二层 backdrop-filter，彻底消除 Chromium 下侧栏旋转状态图标频闪 */
+/* 全窗口沉浸模式下左侧栏外层已启用 backdrop-filter，内部会话行不再叠第二层 backdrop-filter，完全消除 Chromium 下侧栏旋转状态图标频闪 */
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"],
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"]:hover,
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"]:has(:focus-visible),
@@ -120122,7 +120110,7 @@ html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"] 
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation-row-sidebar"] .agy-row-actions button:hover {
   background-color: rgba(15, 23, 42, 0.08) !important;
 }
-/* 仅让标题文本叶子节点右侧留白截断以避让图钉/归档/更多三图标，绝不对父容器加 mask-image 误遮 .agy-row-actions */
+/* 仅让标题文本叶子节点右侧留白截断以避让图钉/归档/更多三图标，不对父容器加 mask-image 误遮 .agy-row-actions */
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover [data-testid="conversation-title"],
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover span.truncate,
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:has(:focus-visible) [data-testid="conversation-title"],
@@ -121207,7 +121195,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             nextChromes.set(tb, 'topbar');
           }
 
-          // 4) 全窗口模式顶栏与侧栏收尾（输入区卡片识别提升至全动态背景激活态，确保浅色迎新页也精准隔离外层直角壳）
+          // 4) 全窗口模式顶栏与侧栏收尾（输入区卡片识别提升至全动态背景激活态，确保浅色迎新页也准确隔离外层直角壳）
         } catch { }
       }
 
@@ -121364,12 +121352,12 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
                 }
                 rowAncestor = rowAncestor.parentElement;
               }
-              // 严禁对会话行内部子元素（全行遮罩 a / 图钉 / 归档 / 更多三点按钮）打 chip 导致悬停粘连
+              // 避免对会话行内部子元素（全行遮罩 a / 图钉 / 归档 / 更多三点按钮）打 chip 导致悬停粘连
               if (insideConversationRow) continue;
               const nr = safeRect(node);
               if (nr && (nr.width < 18 || nr.height < 18)) continue;
 
-              // 会话行仅在真正当前选中时才打 chip；悬停高亮完全交由纯 CSS :hover 处理，绝不走 hasOpaqueBgColor 防止扫过残留
+              // 会话行仅在真正当前选中时才打 chip；悬停高亮完全交由纯 CSS :hover 处理，不走 hasOpaqueBgColor 防止扫过残留
               if (node.getAttribute?.('data-testid') === 'conversation-row-sidebar') {
                 if (isSidebarConversationRowSelected(node)) {
                   nextGlass.set(node, 'chip');
@@ -121412,7 +121400,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           }
           const extraHeaders = doc.querySelectorAll('[data-testid="titlebar"], [data-testid="title-menu-bar"], [data-testid="conversation-header"], .conv-header, [class*="@container/titlebar"], header, .agy-shell > div:first-child');
           for (const eh of extraHeaders) addSafeHeaderContainer(eh);
-          // 补充主胶囊所在顶栏与对话视图前置顶栏（严格限定高度 <= 96px，绝不越界扫到 body/整页壳/侧栏）
+          // 补充主胶囊所在顶栏与对话视图前置顶栏（严格限定高度 <= 96px，不越界扫到 body/整页壳/侧栏）
           for (const capId of ['ag-om-main-capsule-host', 'ag-classic-topbar-strip-host']) {
             const capEl = doc.getElementById?.(capId);
             if (capEl?.parentElement) addSafeHeaderContainer(capEl.parentElement);
@@ -121511,7 +121499,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         if (el.getAttribute?.('data-ag-dynbg-stage-content') !== 'true') {
           try { el.setAttribute?.('data-ag-dynbg-stage-content', 'true'); } catch { }
         }
-        // Issue #207 防护：仅在宿主舞台原本为 static 定位时补 position: relative，绝不覆盖 Tailwind .absolute/.fixed/.sticky 导致底部对话框失锚错位
+        // Issue #207 防护：仅在宿主舞台原本为 static 定位时补 position: relative，不覆盖 Tailwind .absolute/.fixed/.sticky 导致底部对话框失锚错位
         let needsStaticRel = false;
         try {
           const posNow = typeof win?.getComputedStyle === 'function' ? String(win.getComputedStyle(el)?.position || '').trim().toLowerCase() : '';
@@ -121803,7 +121791,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         if (canvasEl.style.height !== nextHeight) canvasEl.style.height = nextHeight;
       }
 
-      // 严格只在物理像素尺寸确实变化时修改 canvas.width / height，禁止同值覆盖清空缓冲区导致停帧闪黑
+      // 严格只在物理像素尺寸确实变化时修改 canvas.width / height，阻止同值覆盖清空缓冲区导致停帧闪黑
       if (bufferNeedsResize) {
         canvasEl.width = targetW;
         canvasEl.height = targetH;
@@ -121884,7 +121872,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       const curRoute = String(hostSignal.route || '').trim();
       const userMsgCount = countUserMessagesInStage(stageEl);
 
-      // 后台会话严禁染色前台空闲/空欢迎页
+      // 后台会话避免染色前台空闲/空欢迎页
       const rawGenerating = phase === 'waiting' || phase === 'streaming' || Boolean(hostSignal.isGenerating) || domThinking || hostSignal.isThinking === true;
       const hasForegroundEvidence = userMsgCount > 0
         || hostSignal.isEmptyWelcome === false
@@ -121902,7 +121890,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
       const isWelcome = !isGeneratingNow && detectEmptyWelcomeSession(doc, stageEl, hostSignal);
 
-      // 1. 空会话欢迎页：按 dynamicBgDotTrigger（仅冷启动 / 冷启动 + 每次新建会话）决定点阵触发；历史会话/切回/切页/重挂载绝不触发
+      // 1. 空会话欢迎页：按 dynamicBgDotTrigger（仅冷启动 / 冷启动 + 每次新建会话）决定点阵触发；历史会话/切回/切页/重挂载不触发
       if (isWelcome) {
         const nowTs = nowMsFn();
         const isColdStart = !coldStartHandled;
@@ -121962,7 +121950,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             sess.lastPhase = 'thinking';
             return { state: 'done', pulseEntrance: false };
           }
-          // 同一轮思考中（包括切走再切回、切页返回、窗口还原）：直接保持/恢复思考常态，绝不重复计数、绝不重计限定时长
+          // 同一轮思考中（包括切走再切回、切页返回、窗口还原）：直接保持/恢复思考常态，不重复计数、不重计限定时长
           playbackPhase = 'playing';
           sess.lastPhase = 'thinking';
           return {
@@ -121972,7 +121960,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           };
         }
         if (sess.roundInProgress && sess.roundExpiredByTimer) {
-          // 同一轮已因限定时长到期退场：在本轮彻底结束前不再重新亮起
+          // 同一轮已因限定时长到期退场：在本轮完全结束前不再重新亮起
           sess.lastPhase = 'thinking';
           playbackPhase = 'completed';
           return { state: 'done', pulseEntrance: false };
@@ -122180,7 +122168,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         stopRaf('reduced_motion_static');
         return;
       }
-      // 空会话开场点阵已播完静置、且主题过渡已完成时保持停帧（空闲 0 rAF 回调）；若画布尚未绘制首帧则先补画一帧绝不留黑
+      // 空会话开场点阵已播完静置、且主题过渡已完成时保持停帧（空闲 0 rAF 回调）；若画布尚未绘制首帧则先补画一帧不留黑
       if (activeState === 'entrance' && entranceSettled && isThemeMixSettled() && areWeightsSettled() && !forcedStateForTest) {
         if (canvasNeedsPaint) {
           renderSingleFrame(nowMsFn());
@@ -122282,7 +122270,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       const dt = Math.min(Math.max((nowMs - lastFrameMs) / 1000, 0), 0.05);
       lastFrameMs = nowMs;
 
-      // 平滑深浅主题权重插值（零闪烁、零重建 WebGL 上下文）
+      // 平滑深浅主题权重插值（无闪烁、零重建 WebGL 上下文）
       const tgtTheme = isLightTheme ? 1.0 : 0.0;
       themeMix += (tgtTheme - themeMix) * (1 - Math.exp(-9.0 * dt));
       if (Math.abs(tgtTheme - themeMix) < 0.001) themeMix = tgtTheme;
@@ -122543,7 +122531,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       if (!nextSig || typeof nextSig !== 'object') return activeState;
       const sigRoute = typeof nextSig.route === 'string' ? nextSig.route.trim() : '';
 
-      // 后台会话状态上报：绝不染色前台，仅更新该后台会话的轮次结束记录
+      // 后台会话状态上报：不染色前台，仅更新该后台会话的轮次结束记录
       if (nextSig.isBackground === true || (nextSig.foregroundRoute && sigRoute && sigRoute !== String(nextSig.foregroundRoute).trim())) {
         if (sigRoute && !nextSig.isGenerating && (nextSig.phase === 'idle' || nextSig.aborted || nextSig.failed)) {
           const bgSess = sessionStates.get(sigRoute);
@@ -122638,7 +122626,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
     function syncTargets() {
       if (disposed || !started || !cfg.dynamicBgEnabled) return 0;
-      // 空会话已停帧静置时若舞台与主题均未变，仅做差量边界检查，绝不重设画布清空像素
+      // 空会话已停帧静置时若舞台与主题均未变，仅做差量边界检查，不重设画布清空像素
       if (isVisuallyActive() && activeState === 'entrance' && entranceSettled && canvasEl && canvasEl.isConnected && !canvasNeedsPaint) {
         const curStage = resolveChatStageElement(doc, getMainStageEl);
         let nextLight = isLightTheme;
@@ -125168,7 +125156,7 @@ ${sharedTierBadgeCss}
   border: 1px solid var(--t-badge-bd, transparent);
   box-shadow: var(--t-inset), 0 1px 6px var(--t-glow);
 }
-/* 双弧模型额度圆环按钮（展开态紧贴套餐徽章右侧，折叠态位于头像上方，对齐 Codex 录屏视觉与交互） */
+/* 双弧模型额度圆环按钮（展开态紧贴套餐徽章右侧，折叠态位于头像上方） */
 .sa-quota-ring-btn {
   appearance: none;
   flex: 0 0 auto;
@@ -126504,7 +126492,7 @@ ${sharedTierBadgeCss}
       let left;
       let bottom;
       if (compactMode) {
-        // 折叠态对照 Codex 录屏：在圆环右侧展开，底部贴齐圆环附近，完全不受窄侧栏 overflow 裁切
+        // 折叠态在圆环右侧展开，底部贴齐圆环附近，避免窄侧栏 overflow 裁切
         left = r && r.width > 0 ? Math.round(r.right + 10) : 56;
         bottom = r && r.height > 0 ? Math.max(8, Math.round(vh - r.bottom)) : 12;
       } else {
@@ -126827,7 +126815,7 @@ ${sharedTierBadgeCss}
       quotaRingEl.setAttribute('data-pool-key', dualQuota.poolKey || '');
       quotaRingEl.setAttribute('data-pool-title', dualQuota.poolTitle || '');
       quotaRingEl.setAttribute('aria-label', qStrings.ringAria);
-      // 移除原生 title，确保分弧悬停只呈现自绘短提示，绝不与浏览器原生 title 重叠
+      // 移除原生 title，确保分弧悬停只呈现自绘短提示，不与浏览器原生 title 重叠
       quotaRingEl.removeAttribute?.('title');
       const applyArc = (fillNode, trackNode, pctVal) => {
         if (pctVal === null) {
@@ -127764,7 +127752,7 @@ if (typeof module !== 'undefined' && module.exports) {
  * 2. 未置顶会话使用线框图钉（悬停或键盘焦点进入该行时显现）；已置顶会话常显填充图钉，
  *    并与宿主 data-pinned 属性及原菜单状态双向实时同步。
  * 3. 点击或键盘 Enter / Space 仅切换该会话的置顶状态，优先复用宿主 React Fiber 原生
- *    conversation-pin-menu-item 置顶回调（带菜单兜底），绝不切换当前对话或清空输入框草稿。
+ *    conversation-pin-menu-item 置顶回调（带菜单兜底），不切换当前对话或清空输入框草稿。
  */
 (function (rootScope) {
   'use strict';
@@ -131033,7 +131021,7 @@ if (typeof module !== 'undefined' && module.exports) {
 
   /**
    * 从 Antigravity 2.38.0 侧栏容器的 React Fiber 中只读提取全量未归档会话 ID 集合及项目分组映射。
-   * 归档或删除的会话会立即从宿主侧栏分组中移除，因此可精准剔除已归档会话的幽灵计数。
+   * 归档或删除的会话会立即从宿主侧栏分组中移除，因此可剔除已归档会话的幽灵计数。
    * 在非宿主 DOM（如单测）中无 React Fiber 时返回 null，保持完全兼容。
    */
   function extractHostSidebarContext(doc) {
@@ -131232,7 +131220,7 @@ if (typeof module !== 'undefined' && module.exports) {
         box-shadow: 0 0 0 1px var(--ag-status-pill-accent, #60a5fa);
         font-weight: 600;
       }
-      /* 思考极光毛玻璃期间：纯 CSS 稳定透明毛玻璃并保留各状态原色微光，彻底杜绝动态属性增删引起的乒乓频闪 */
+      /* 思考极光毛玻璃期间：纯 CSS 稳定透明毛玻璃并保留各状态原色微光，避免动态属性增删引起的乒乓频闪 */
       html.ag-dynbg-active.ag-dynbg-thinking .ag-sb-filter-chip {
         background-color: color-mix(in srgb, var(--ag-status-pill-bg, rgba(255, 255, 255, 0.08)) 48%, rgba(255, 255, 255, 0.06)) !important;
         border-color: color-mix(in srgb, var(--ag-status-pill-border, rgba(255, 255, 255, 0.14)) 68%, rgba(255, 255, 255, 0.16)) !important;
@@ -131715,7 +131703,7 @@ if (typeof module !== 'undefined' && module.exports) {
         badge.setAttribute(ICON_ATTR, 'icon');
         badge.setAttribute('data-testid', 'ag-sidebar-status-icon');
         badge.innerHTML = buildSvgSafe(14);
-        // 锚定墙钟相位，即便宿主在思考期局部重绘会话行导致节点重建，进行中旋转弧也能丝滑接续零闪烁
+        // 锚定墙钟相位，即便宿主在思考期局部重绘会话行导致节点重建，进行中旋转弧也能丝滑接续无闪烁
         try {
           const spinOffsetSec = ((Date.now() % 3400) / 1000).toFixed(3);
           badge.style?.setProperty?.('--ag-sb-spin-offset', `-${spinOffsetSec}s`);
@@ -132110,7 +132098,11 @@ if (typeof module !== 'undefined' && module.exports) {
       }
       if (typeof patch.filterBarEnabled === 'boolean' && patch.filterBarEnabled !== filterBarEnabled) {
         filterBarEnabled = patch.filterBarEnabled;
-        if (!filterBarEnabled) activeStatuses.clear();
+        if (!filterBarEnabled) {
+          activeStatuses.clear();
+          persistFilterIfEnabled();
+          restoreAutoExpandedSections();
+        }
         changed = true;
       }
       if (typeof patch.rememberFilter === 'boolean' && patch.rememberFilter !== rememberFilter) {
@@ -132927,7 +132919,7 @@ if (typeof module !== 'undefined' && module.exports) {
   let dynamicBgPersistTimer = null;
   let dynamicBgChannel = null;
   let dynamicBgCtrl = null;
-  // 跨会话记录仍在等待首字/思考中的请求（切走再切回后无缝恢复，绝不因前后台路由切换被误清）
+  // 跨会话记录仍在等待首字/思考中的请求（切走再切回后无缝恢复，不因前后台路由切换被误清）
   const dynamicBgPendingByRoute = new Map();
   const DYNAMIC_BG_PENDING_TTL_MS = 15 * 60 * 1000;
 
@@ -145154,7 +145146,7 @@ function initCrossSessionInsightsControls() {
   }
 }
 // =========================================================================
-  // 模型额度看板核心引擎 (直接移植自 10.html · 10 阶动态色表 + ≤10% 红警 + 70px 总小时圆盘 + 三段式零残留动效)
+  // 模型额度看板核心引擎 (直接移植自 10.html · 10 阶动态色表 + ≤10% 红警 + 70px 总小时圆盘 + 三段式无残留动效)
   // =========================================================================
   const QB_SVG_NS = 'http://www.w3.org/2000/svg';
   const QB_CELL_COUNT = 20;
@@ -146301,7 +146293,7 @@ function initCrossSessionInsightsControls() {
 
   /**
    * 生产级 10.html 模型额度看板控制器
-   * - 管理纯平双池四行 DOM 复用、色阶模式切换、1 秒实时倒计时对齐与三段式零残留动效状态机
+   * - 管理纯平双池四行 DOM 复用、色阶模式切换、1 秒实时倒计时对齐与三段式无残留动效状态机
    */
   function createQuotaBoardController(boardEl, options = {}) {
     const uidPrefix = String(++qbInstanceCounter);
@@ -150109,7 +150101,7 @@ function initCrossSessionInsightsControls() {
   }
 
   /**
-   * 评估当前布局下是否禁止侧栏强扩宽挤压主聊天区。
+   * 评估当前布局下是否阻止侧栏强扩宽挤压主聊天区。
    */
   function shouldPreserveNativeAuxWidth(info, mainChatWidthPx = null, minSafeChatPx = MIN_MAIN_CHAT_SAFE_WIDTH_PX) {
     if (info?.supported) return true;
@@ -162007,7 +161999,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       }
       preModalDisplayPos = null;
 
-      // 视口与阻挡物都未变化时，禁止自动更新造成圆球跳位或回弹
+      // 视口与阻挡物都未变化时，阻止自动更新造成圆球跳位或回弹
       if (!opts.forceRecompute && lastLayoutSig && nextLayoutSig === lastLayoutSig) {
         return { visible: true, skippedUnchanged: true, displayPos: { ...displayPos }, userAnchor: { ...userAnchor } };
       }
@@ -162175,7 +162167,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     }
 
     function setAnchorFromExternal(anchor, opts = {}) {
-      // 拖动中或刚完成拖动期间，禁止旧配置回包覆盖用户锚点
+      // 拖动中或刚完成拖动期间，阻止旧配置回包覆盖用户锚点
       if (drag && drag.moved) return false;
       const { width: vw, height: vh } = getViewport();
       userAnchor = clampOrbCoord(anchor, vw, vh, orbSize);
@@ -163689,8 +163681,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   /**
    * 标准化单条账本记录：
    * - 同时兼容顶层速度字段与历史归档 speedArchive.* 字段；
-   * - 保留合法实测 0 值，缺失按指标置 null（绝不将 ttftSec 缺失当 0 或用 durationSec 捏造）；
-   * - 整体速度 tps 与纯流式速度 streamingTps 严格分离，绝不互相回填；
+   * - 保留合法实测 0 值，缺失按指标置 null（不将 ttftSec 缺失当 0 或用 durationSec 捏造）；
+   * - 整体速度 tps 与纯流式速度 streamingTps 严格分离，不互相回填；
    * - 瞬时批吐离群（streamingSec < 0.25s 且 streamingTps > 500）仅从纯流式速度排除，不拿 tps 替代。
    */
   function normalizeSpeedCallRecord(rec, opts = {}) {
@@ -163945,7 +163937,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       if (rec.responseId && byRespId.has(rec.responseId)) return byRespId.get(rec.responseId);
       if (rec.responseId && byCallId.has(rec.responseId)) return byCallId.get(rec.responseId);
 
-      // 2) source:cascadeId#stepIndex 匹配：仅当至少一方是合成/无真实 API callId 时才合并，绝不误合并两条不同真实 API callId 的独立请求
+      // 2) source:cascadeId#stepIndex 匹配：仅当至少一方是合成/无真实 API callId 时才合并，不误合并两条不同真实 API callId 的独立请求
       const recIsSynth = isSyntheticCallId(rec.rawCallId);
       if (rec.cascadeId && rec.stepIndex !== null) {
         const sk = `${rec.source}:${rec.cascadeId}#${rec.stepIndex}`;
@@ -173578,7 +173570,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       outline: none !important;
     }
     .ag-ci-donut-arc {
-      cursor: pointer;
+      cursor: default;
       transform-origin: 50px 50px;
       transition: opacity 160ms ease, filter 180ms ease, stroke-width 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
     }
@@ -174962,8 +174954,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       : ((rawCsi && rawCsi.dailyInsights && typeof rawCsi.dailyInsights === 'object') ? rawCsi.dailyInsights : {});
 
     // 合并 dailyMap 与 crossSessionInsights.dailyInsights（优先保留逐日精确 costUSD，保持与主账本 0 误差同口径）
-    // 账号过滤：账号不是 all 时日统计与模型账本必须同步切换至采集端按账号归属的聚合（含 unattributed），
-    // 绝不回退读全账号全局 dailyModelMap，防止切换 Ultra 账号时串出其他账号的 3.8 Flash 等历史模型。
+    // 账号过滤：账号不是 all 时日统计与模型账本同步切换至采集端按账号归属的聚合（含 unattributed），
+    // 不回退读全账号全局 dailyModelMap，防止切换单账号时混入其他账号的历史模型。
     const acctAggAll = (rawCsi && rawCsi.dailyByAccount && typeof rawCsi.dailyByAccount === 'object') ? rawCsi.dailyByAccount : null;
     const acctAggBySource = (rawCsi && rawCsi.dailyByAccountBySource && typeof rawCsi.dailyByAccountBySource === 'object') ? rawCsi.dailyByAccountBySource : null;
     const usageByAccountMap = nonEmptyObj(rawPayload.usageByAccount)
@@ -174988,12 +174980,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     const scopedUsageEntry = resolveScopedAccountEntry(usageByAccountMap);
     const accountAggSource = (sourceFilter !== 'all' && acctAggBySource && acctAggBySource[sourceFilter]) ? acctAggBySource[sourceFilter] : acctAggAll;
     const accountScopedDailyFromCsi = (accountScope !== 'all' && accountAggSource)
-      ? (resolveScopedAccountEntry(accountAggSource) || {})
+      ? nonEmptyObj(resolveScopedAccountEntry(accountAggSource))
       : null;
     const accountScopedDailyFromUsage = (accountScope !== 'all' && scopedUsageEntry?.dailyMapBySource)
-      ? ((sourceFilter !== 'all' ? scopedUsageEntry.dailyMapBySource[sourceFilter] : scopedUsageEntry.dailyMapBySource.all) || {})
+      ? nonEmptyObj(sourceFilter !== 'all' ? scopedUsageEntry.dailyMapBySource[sourceFilter] : scopedUsageEntry.dailyMapBySource.all)
       : null;
-    const accountScopedDaily = accountScopedDailyFromCsi || accountScopedDailyFromUsage;
+    const accountScopedDaily = accountScope !== 'all'
+      ? (accountScopedDailyFromCsi || accountScopedDailyFromUsage || ((accountAggSource || usageByAccountMap) ? {} : null))
+      : null;
     const accountScopeKeys = Array.from(new Set([
       ...(acctAggAll ? Object.keys(acctAggAll) : []),
       ...(usageByAccountMap ? Object.keys(usageByAccountMap) : [])
@@ -175007,7 +175001,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           if (sourceFilter !== 'all') return scopedUsageEntry.dailyModelMapBySource[sourceFilter] || {};
           return scopedUsageEntry.dailyModelMapBySource.all || {};
         }
-        // 已启用分账号视图但该账号无模型记录时，严格隔离不回退全局模型账本，杜绝跨账号串显
+        // 已启用分账号视图但该账号无模型记录时保持隔离，不回退全局模型账本
         if (accountScopedDaily || usageByAccountMap) return {};
       }
       if (sourceFilter !== 'all' && globalModelBySource && globalModelBySource[sourceFilter] && typeof globalModelBySource[sourceFilter] === 'object') {
@@ -175200,13 +175194,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       totalOutput = Number(rawSum.totalOutputTokens || 0);
     }
 
-    const costEst = closureTokenData.costEstimateBySource?.[sourceFilter]
-      || closureTokenData.costEstimate
-      || rawPayload.costEstimate
-      || null;
-    const refCost = closureTokenData.referenceCost?.all || rawPayload.referenceCost?.all || null;
+    const isSingleAccountView = accountScope !== 'all' && Boolean(accountScopedDaily || usageByAccountMap);
+    const costEst = isSingleAccountView
+      ? null
+      : (closureTokenData.costEstimateBySource?.[sourceFilter]
+        || closureTokenData.costEstimate
+        || rawPayload.costEstimate
+        || null);
+    const refCost = isSingleAccountView
+      ? null
+      : (closureTokenData.referenceCost?.all || rawPayload.referenceCost?.all || null);
     let apiCostUSD = totalCostFromDaily;
-    if (!(apiCostUSD > 0) && dateRange === 'all') {
+    if (!(apiCostUSD > 0) && dateRange === 'all' && !isSingleAccountView) {
       apiCostUSD = Number(costEst?.pricedCostUSD || refCost?.totalCostUSD || rawSum.apiCostUSD || 0);
     } else if (!(apiCostUSD > 0) && sessions.length) {
       apiCostUSD = sessions.reduce((acc, s) => acc + Number(s.costUSD || 0), 0);
@@ -175425,9 +175424,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       ? formatDurationCompact(activeTimeMs)
       : (rawSum.activeTimeLabel || (activeDaysCount > 0 ? `${activeDaysCount}d` : '--'));
 
-    // 来源占比（桌面 vs CLI）
-    const desktopDaily = bySource?.desktop || {};
-    const cliDaily = bySource?.cli || {};
+    // 来源占比（桌面 vs CLI，分账号模式下隔离读取当前账号的分来源日统计）
+    const scopedSourceMap = isSingleAccountView
+      ? (scopedUsageEntry?.dailyMapBySource || {
+        desktop: acctAggBySource?.desktop ? (resolveScopedAccountEntry(acctAggBySource.desktop) || {}) : {},
+        cli: acctAggBySource?.cli ? (resolveScopedAccountEntry(acctAggBySource.cli) || {}) : {}
+      })
+      : bySource;
+    const desktopDaily = scopedSourceMap?.desktop || {};
+    const cliDaily = scopedSourceMap?.cli || {};
     const desktopTokens = Object.values(desktopDaily).reduce((s, r) => s + Number(r?.total || 0), 0);
     const cliTokens = Object.values(cliDaily).reduce((s, r) => s + Number(r?.total || 0), 0);
 
@@ -179453,7 +179458,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         return;
       }
 
-      // 套餐设置子页就地增量更新：后台刷新时绝不销毁重建套餐编辑器门户与 3D 滚轮浮层
+      // 套餐设置子页就地增量更新：后台刷新时不销毁重建套餐编辑器门户与 3D 滚轮浮层
       const existingPlanMount = profileSubtab === 'plan'
         && prevSubtab === 'plan'
         && prevLang === lang
@@ -181733,8 +181738,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   }
 
   /**
-   * 沿真实消息工具栏 DOM 及其 React Fiber 精准定位源会话 ID、该轮最后一步 stepIndex 及完成状态。
-   * 未完成回复或无法确认轮次边界时返回 ok: false，绝不回退到 -1。
+   * 沿真实消息工具栏 DOM 及其 React Fiber 准确定位源会话 ID、该轮最后一步 stepIndex 及完成状态。
+   * 未完成回复或无法确认轮次边界时返回 ok: false，不回退到 -1。
    */
   function resolveTurnTargetFromToolbar(tb, opts = {}) {
     if (!tb) return { ok: false, code: 'no_toolbar' };
@@ -181777,7 +181782,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       return { ok: false, code: 'boundary_unknown', sourceCascadeId };
     }
 
-    // 未完成回复拦截：若当前轮为最新轮且宿主处于运行/等待态，或轮内存在运行中 step，禁止分支
+    // 未完成回复拦截：若当前轮为最新轮且宿主处于运行/等待态，或轮内存在运行中 step，阻止分支
     const hostStatus = Number(agentState?.status || 0);
     if ((isLatest === true && (hostStatus === 2 || hostStatus === 4)) || turnSteps.some(isStepIncomplete)) {
       return { ok: false, code: 'incomplete_turn', sourceCascadeId, isLatest: Boolean(isLatest) };
@@ -181807,7 +181812,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   /**
    * 结合宿主完整轨迹核对精确分支位置。
    * 若后续存在下一轮 userInput，则对齐到下一轮 userInput 的前一步（完整包含本轮工具调用与尾部隐式步骤）；
-   * 历史轮次找不到下一轮 userInput 时绝不回退到 -1，防止误建到最新一轮。
+   * 历史轮次找不到下一轮 userInput 时不回退到 -1，防止误建到最新一轮。
    */
   async function resolveSafeForkStepIndex(service, target) {
     const baseIdx = target?.lastStepIndex;
@@ -181875,7 +181880,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       };
     }
 
-    // 历史轮次未能找到下一轮 userInput：绝不允许回退到 -1。仅当轨迹明确确认 baseIdx 位于末尾之前时才保留精确 baseIdx
+    // 历史轮次未能找到下一轮 userInput：不允许回退到 -1。仅当轨迹明确确认 baseIdx 位于末尾之前时才保留精确 baseIdx
     if (foundBaseStep && maxStepIdx > baseIdx) {
       return {
         forkAtStepIndex: baseIdx,
@@ -183804,10 +183809,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
  *
  * 职责：
  * 1. 挂载在 Antigravity 原生右侧「概览」([data-testid="overview-panel"]) 自然文档流末尾（原生任务、文件、上传内容之后），
- *    零固定屏幕坐标、自适应宽窄栏（340px 基准，拖宽自适应）、保证全文档唯一单实例。
+ *    不依赖固定屏幕坐标、自适应宽窄栏（340px 基准，拖宽自适应）、保持全文档唯一单实例。
  * 2. 复用 context-inspector.js 七类、ctx-breakdown.js 官方分段与 right-pane-session.js 会话/轮次口径：
  *    - 用户/助手消息合并展示「消息」，一次展开下钻保留区分；
- *    - 工具结果与工具定义分开；仅在存在可靠数据来源时拆分 MCP 工具与系统工具，严禁父子重复加总；
+ *    - 工具结果与工具定义分开；仅在存在可靠数据来源时拆分 MCP 工具与系统工具，避免父子重复加总；
  *    - 实报 / 估算 / 未归因明确标注；延迟加载仅在有数据时单列且不计入已占用；缺字段显未知、真零显零。
  * 3. 压缩线观测学习（按同模型+同窗口最近最多 5 次确认压缩前观测中位数，标注「观测估算」；
  *    优先使用可验证宿主阈值；无观测不画线；跨会话/切模型不计入；距压缩线 <= 15% 温和提示；
@@ -183849,7 +183854,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     return isLight ? (BRAND_LOGO_DATA_URIS.light || BRAND_LOGO_DATA_URIS.dark || '') : (BRAND_LOGO_DATA_URIS.dark || BRAND_LOGO_DATA_URIS.light || '');
   }
 
-  // Claude 式中性炭灰底与语义配色（深/浅双主题可读）
+  // 中性炭灰底与语义配色（深/浅双主题可读）
   const COMPACT_PALETTE = Object.freeze({
     dark: Object.freeze({
       messages: '#338CED',
@@ -183944,7 +183949,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     })
   });
 
-  // 耗尽预测窗口与防抖动门槛常量（沿用参考实现 QuotaPoolsWidget.js computeQuotaPaceInfo）
+  // 耗尽预测窗口与冷启动/超速门槛常量
   const QUOTA_5H_WINDOW_MS = 5 * 3600_000;
   const QUOTA_WEEKLY_WINDOW_MS = 7 * 86400_000;
   const QUOTA_PACE_WINDOW_TOLERANCE_MS = 5 * 60_000;
@@ -184441,7 +184446,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   }
 
   /**
-   * 根据当前模型窗口上限与已用 Token 生成 Claude 风格自动压缩阈值档位（严格落在 50~99% 合法区间）。
+   * 根据当前模型窗口上限与已用 Token 生成自动压缩阈值档位（落在 50~99% 合法区间）。
    */
   function buildAutoCompactPresets(limitTokens, usedTokens, lang = 'zh-CN') {
     const lim = toPositive(limitTokens);
@@ -184722,24 +184727,26 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       };
     };
 
-    const loadObject = (rawObj) => {
+    const loadObject = (rawObj, optsLoad = {}) => {
       if (!rawObj || typeof rawObj !== 'object' || Array.isArray(rawObj)) return;
       const src = rawObj.buckets && typeof rawObj.buckets === 'object' ? rawObj.buckets : rawObj;
       for (const [bk, list] of Object.entries(src)) {
         if (!bk || !Array.isArray(list)) continue;
-        const clean = [];
-        const seenEvents = new Set();
         for (const item of list) {
           const s = sanitizeRecord(item);
           if (!s) continue;
           const expectedKey = buildCompactionBucketKey(s.modelKey, s.windowTokens);
-          if (!expectedKey || seenEvents.has(s.eventKey)) continue;
-          seenEvents.add(s.eventKey);
-          clean.push(s);
+          if (!expectedKey) continue;
+          const existing = buckets.get(expectedKey) || [];
+          if (existing.some(it => it.eventKey === s.eventKey)) continue;
+          const merged = existing.concat([s]);
+          merged.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+          buckets.set(expectedKey, merged.slice(-MAX_OBS_PER_BUCKET));
         }
-        if (clean.length) {
-          buckets.set(bk, clean.slice(-MAX_OBS_PER_BUCKET));
-        }
+      }
+      while (buckets.size > MAX_OBS_BUCKETS) {
+        const oldestKey = buckets.keys().next().value;
+        buckets.delete(oldestKey);
       }
     };
 
@@ -184862,7 +184869,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     };
 
     const mergeExternalData = (rawObj) => {
-      loadObject(rawObj);
+      loadObject(rawObj, { merge: true });
     };
 
     return {
@@ -185016,7 +185023,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
    * - 复用 right-pane-session 的主指标，保证与完整模式同会话同请求分子分母严格一致
    * - 归并用户/助手消息为「消息」，并在 children 中保留精确区分
    * - 工具结果与工具定义严格分开；有可靠来源数据时才拆 MCP 工具与系统工具
-   * - 绝不把延迟加载加入已占用；严格防止父子重复加总
+   * - 延迟加载单独列示，不计入已占用；防止父子重复加总
    */
   function buildCompactContextModel(input = {}) {
     const lang = resolveLang(input.lang);
@@ -185342,7 +185349,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     } else if (input.breakdown && Array.isArray(input.breakdown.items)) {
       breakdownSourceKind = input.breakdown.source === 'host_db' ? 'host_db' : 'estimated';
       // 重要：buildSessionCompositionBreakdown 中 injections/skills 标记了 overlapped: true（与主消息/注入重叠），
-      // 绝不可与父项重复加总！仅当非重叠或采用 context-inspector 已归一化的 7 类项才累加。
+      // 避免与父项重复加总，仅当非重叠或采用 context-inspector 已归一化的 7 类项才累加。
       const rawItems = input.breakdown.items;
       const hasExplicitSevenCatShape = rawItems.some(it => it?.key === 'toolResults');
       for (const it of rawItems) {
@@ -185388,7 +185395,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       }
     }
 
-    // 显式传入的延迟加载项（如有，绝不计入已占用）
+    // 显式传入的延迟加载项（不计入已占用）
     if (Array.isArray(input.deferredItems)) {
       for (const df of input.deferredItems) {
         const tok = toPositive(df?.tokens);
@@ -185403,7 +185410,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       }
     }
 
-    // 本机真实未加载 MCP 工具 -> 延迟加载项（不计入已占用）+ 底部 Claude 风格可折叠清单
+    // 本机未加载 MCP 工具 -> 延迟加载项（不计入已占用）+ 底部可折叠清单
     const deferredMcpList = [];
     if (Array.isArray(envInv?.mcpTools) && envInv.mcpTools.length > 0) {
       for (const mt of envInv.mcpTools) {
@@ -185893,7 +185900,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   }
 
   /**
-   * 计算单个额度窗口的耗尽预测（严格沿用 QuotaPoolsWidget.js computeQuotaPaceInfo 的冷启动与超速门槛）：
+   * 计算单个额度窗口的耗尽预测（带冷启动与超速门槛）：
    * - 优先复用已有 resetAtMs / pace.windowDurationMs / remainingFraction；
    * - 切号、快照过期、已过重置时间、缺重置时间、刚开周期或尚无消耗时清除/隐藏预测；
    * - 零余额直接返回 exhausted（显示「已耗尽」）；
@@ -186016,7 +186023,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       return emptyResult('none', 'idle_or_new_cycle');
     }
 
-    // 沿用 computeQuotaPaceInfo 冷启动门槛
+    // 防抖动冷启动门槛：已过周期 >= 5% 且已用 >= 1%，或已用 >= 15% 且至少经过 1 分钟
     const canForecast =
       safeUsed < 99.95 &&
       ((elapsedRatio >= 0.05 && safeUsed >= 1) || (elapsedMs >= 60_000 && safeUsed >= 15));
@@ -186216,22 +186223,23 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       const b = findBucket(winKey);
       const frac = toFiniteNonNeg(b?.remainingFraction);
       const pct = frac !== null ? Math.min(100, Math.max(0, frac * 100)) : null;
-      const usedPct = pct !== null ? Math.max(0, Math.min(100, 100 - pct)) : null;
       const resetAtMs = resolveBucketResetAtMs(b);
       const windowMs = resolveBucketWindowMs(b, winKey);
       const hasData = Boolean(b && pct !== null && !pool?.noPermission && !accountMismatchWithView);
-      const isExhausted = Boolean(hasData && (b?.isExhausted === true || pct <= 0.0001));
-      const tone = pool?.noPermission ? 'unknown' : resolveQuotaTone(pct);
+      const effectivePct = hasData ? pct : null;
+      const usedPct = effectivePct !== null ? Math.max(0, Math.min(100, 100 - effectivePct)) : null;
+      const isExhausted = Boolean(hasData && (b?.isExhausted === true || effectivePct <= 0.0001));
+      const tone = pool?.noPermission ? 'unknown' : resolveQuotaTone(effectivePct);
       const toneText = isExhausted
         ? ''
         : (tone === 'bad' ? copy.quotaCritical : (tone === 'warn' ? copy.quotaLow : ''));
-      const usageTier = resolveQuotaUsageTier(pct, { noPermission: Boolean(pool?.noPermission), isExhausted });
+      const usageTier = resolveQuotaUsageTier(effectivePct, { noPermission: Boolean(pool?.noPermission), isExhausted });
       const barColors = {
         dark: tierPaletteDark[usageTier] || tierPaletteDark.unknown,
         light: tierPaletteLight[usageTier] || tierPaletteLight.unknown
       };
       const barColor = activeTierPalette[usageTier] || activeTierPalette.unknown;
-      const segments = buildQuotaSegments(hasData ? pct : null, QUOTA_SEGMENT_COUNT);
+      const segments = buildQuotaSegments(effectivePct, QUOTA_SEGMENT_COUNT);
       const cd = formatResetCountdown(resetAtMs, nowMs, lang, b?.countdownText);
       const resetText = cd ? fmtTpl(copy.quotaResetIn, { t: cd }) : copy.quotaResetUnknown;
       const asMatch = doesAutoSwitchMatch(input.autoSwitchConfig, pool, winKey);
@@ -186242,14 +186250,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         prevWin
         && (
           (resetAtMs && prevWin.resetAtMs && (resetAtMs - prevWin.resetAtMs) > 60_000)
-          || (pct !== null && prevWin.remainingPct !== null && (pct - prevWin.remainingPct) >= 4)
+          || (effectivePct !== null && prevWin.remainingPct !== null && (effectivePct - prevWin.remainingPct) >= 4)
         )
       );
 
       const forecast = computeCompactQuotaDepletionForecast({
         bucket: b,
         windowKey: winKey,
-        remainingPct: pct,
+        remainingPct: effectivePct,
         hasData,
         isExhausted,
         isStale: isStale || accountMismatchWithView,
@@ -186271,14 +186279,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         isExhausted,
         isClaudePool,
         poolTheme,
-        remainingPct: pct,
+        remainingPct: effectivePct,
         usedPct,
         resetAtMs,
         windowMs,
         cycleResetDetected,
         pctText: pool?.noPermission
           ? copy.quotaNoPerm
-          : (pct !== null ? `${Math.round(pct)}%` : copy.unknown),
+          : (effectivePct !== null ? `${Math.round(effectivePct)}%` : copy.unknown),
         tone,
         toneText,
         usageTier,
@@ -186345,7 +186353,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   }
 
   // =========================================================================
-  // 5. 宿主原生「概览」右栏挂载点定位（自然文档流末尾，零固定坐标）
+  // 5. 宿主原生「概览」右栏挂载点定位（自然文档流末尾，不依赖固定屏幕坐标）
   // =========================================================================
 
   function isVisibleElement(el) {
@@ -186410,7 +186418,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   }
 
   // =========================================================================
-  // 6. 样式定义（Claude 式中性炭灰 + 圆润无衬线 + 深浅主题 + 悬停/键盘聚焦联动）
+  // 6. 样式定义（中性炭灰 + 圆润无衬线 + 深浅主题 + 悬停/键盘聚焦联动）
   // =========================================================================
 
   const COMPACT_PANE_CSS = `
@@ -186418,10 +186426,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       from { transform: rotate(0deg); }
       to { transform: rotate(360deg); }
     }
-    /* 精简模式下：通过纯 CSS flex order 与 display:contents 零 DOM 搬迁实现精准层级排布：
+    /* 精简模式下通过 CSS flex order 与 display:contents 保持原 DOM 结构并按层级排布：
        1) 顶部原生快捷操作区（审查/文件列表/终端/插件）置顶 (order: -30)
        2) 精简上下文上半部与 MCP/记忆折叠清单紧接其下 (order: -20)
-       3) 原生「子智能体」「已使用技能」无缝融入精简上下文折叠清单区 (order: -16, -15) 且保留 100% 原生交互
+       3) 原生「子智能体」「已使用技能」融入折叠清单区 (order: -16, -15) 并保留原生交互
        4) 精简上下文下半部（模型上下文长度/压缩会话/额度/刷新）承接其后 (order: -10)
        5) 其余原生工作区区块（后台任务/已修改文件/上传内容）紧跟在精简面板下方 (order: 0) */
     [data-ag-compact-overview="true"] {
@@ -186595,6 +186603,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       --ag-cp-menu-bg: #262628;
       --ag-cp-menu-border: rgba(255, 255, 255, 0.11);
       --ag-cp-menu-active: rgba(255, 255, 255, 0.11);
+      --ag-cp-menu-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
       --ag-cp-ac-pill-bg: rgba(255, 255, 255, 0.08);
       --ag-cp-ac-pill-hover: rgba(255, 255, 255, 0.135);
       --ag-cp-ac-check: #60a5fa;
@@ -186642,6 +186651,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       --ag-cp-menu-bg: #ffffff;
       --ag-cp-menu-border: rgba(24, 24, 27, 0.12);
       --ag-cp-menu-active: rgba(24, 24, 27, 0.075);
+      --ag-cp-menu-shadow: 0 10px 26px rgba(24, 24, 27, 0.14);
       --ag-cp-ac-pill-bg: rgba(24, 24, 27, 0.06);
       --ag-cp-ac-pill-hover: rgba(24, 24, 27, 0.105);
       --ag-cp-ac-check: #2563eb;
@@ -188301,7 +188311,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     let remountBurstRaf = null;
     let cooldownTickTimer = null;
 
-    // 显式追踪所有全局/容器监听器，确保卸载后严格归零且可审计
+    // 显式追踪所有全局/容器监听器，卸载时统一回收
     const activeListeners = new Set();
     function addTrackedListener(target, type, fn, options) {
       if (!target || typeof target.addEventListener !== 'function') return;
@@ -188594,8 +188604,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       if (!acMenuOpen || !rootEl) return;
       const target = ev?.target;
       if (!(target && rootEl.contains(target) && target.closest?.('.ag-cp-ac-box'))) {
+        const wasCustom = acCustomEditing;
         acMenuOpen = false;
         acCustomEditing = false;
+        if (wasCustom) {
+          render(lastContextModel, lastQuotaModel, { force: true });
+          return;
+        }
         const acMenu = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-menu"]');
         const acBtn = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-trigger"]');
         if (acMenu) acMenu.hidden = true;
@@ -188620,8 +188635,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
 
     function onDocKeyDown(ev) {
       if (ev?.key === 'Escape' && acMenuOpen && rootEl) {
+        const wasCustom = acCustomEditing;
         acMenuOpen = false;
         acCustomEditing = false;
+        if (wasCustom) {
+          render(lastContextModel, lastQuotaModel, { force: true });
+          const nextAcBtn = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-trigger"]');
+          if (nextAcBtn) {
+            try { nextAcBtn.focus(); } catch { }
+          }
+          return;
+        }
         const acMenu = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-menu"]');
         const acBtn = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-trigger"]');
         if (acMenu) acMenu.hidden = true;
@@ -188827,6 +188851,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         syncCooldownTickTimer(qModel);
         return { mounted: true, rendered: false, skipped: true };
       }
+      // 输入框编辑期间跳过后台非强制重绘，避免 replaceChildren 抢走键盘焦点
+      if (!renderOpts.force && rootEl.childElementCount > 0) {
+        const activeEl = doc?.activeElement || null;
+        const activeTag = String(activeEl?.tagName || '').toUpperCase();
+        if (activeEl && (activeTag === 'INPUT' || activeTag === 'TEXTAREA') && typeof rootEl.contains === 'function' && rootEl.contains(activeEl)) {
+          syncCooldownTickTimer(qModel);
+          return { mounted: true, rendered: false, skipped: true, reason: 'input_focused' };
+        }
+      }
       lastRenderSig = sig;
 
       const mk = (tag, cls, txt) => {
@@ -188938,7 +188971,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       }
       ctxBody.appendChild(clineRow);
 
-      // 4.5 Claude 式「自动压缩阈值」行（紧贴分段条下方：圆角胶囊下拉 + 纵向极简浮层 + 蓝色细对勾 + 将立即压缩标注）
+      // 4.5 「自动压缩阈值」行（紧贴分段条下方：胶囊下拉 + 纵向浮层 + 对勾 + 将立即压缩标注）
       const ctl = ctxModel?.controls || null;
       if (ctl && ctl.autoCompact) {
         const makeSvgIcon = (pathD, size, strokeW, fallbackText) => {
@@ -189309,7 +189342,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       metaUl.appendChild(availLi);
       ctxBody.appendChild(metaUl);
 
-      // 8. 延迟加载（仅在有数据时单列，绝不计入已占用，1:1 复刻 Claude 样式）
+      // 8. 延迟加载（仅在有数据时单列，不计入已占用）
       if (ctxModel.deferredItems && ctxModel.deferredItems.length > 0) {
         const defUl = mk('ul', 'ag-cp-rows');
         for (const df of ctxModel.deferredItems) {
@@ -189328,7 +189361,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         ctxBody.appendChild(defUl);
       }
 
-      // 8.2 1:1 复刻 Claude 底部可折叠清单行（> MCP 工具 N / > 记忆文件 N / > MCP 工具（延迟加载） N）
+      // 8.2 底部可折叠清单行（> MCP 工具 N / > 记忆文件 N / > MCP 工具（延迟加载） N）
       if (Array.isArray(ctxModel.inventoryLists) && ctxModel.inventoryLists.length > 0) {
         ctxBody.appendChild(mk('div', 'ag-cp-sep'));
         const invWrap = mk('div', 'ag-cp-inv-wrap');
@@ -189381,7 +189414,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         ctxBody.appendChild(invWrap);
       }
 
-      // 8.5 Claude 式底部扩展区：> 模型上下文长度 折叠行 + 底部「距自动压缩还剩 xxx | 压缩会话」行
+      // 8.5 底部扩展区：> 模型上下文长度 折叠行 + 底部「距自动压缩还剩 xxx | 压缩会话」行
       // 放在下半段容器顶部，使原生融合的「子智能体 / 已使用技能」自然夹在折叠清单与上下文底行之间
       partTop.appendChild(ctxBody);
 
@@ -189552,7 +189585,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           }
         }
 
-        // Claude 式上下文底行：左「距自动压缩还剩 xxx」/「可用空间 xxx」，右「压缩会话」按钮
+        // 上下文底行：左「距自动压缩还剩 xxx」/「可用空间 xxx」，右「压缩会话」按钮
         const mcCfg = ctl.manualCompact || {};
         const acCfgForFoot = ctl.autoCompact || {};
         const actFoot = mk('div', 'ag-cp-compact-action-row');
@@ -190122,19 +190155,34 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       activeListeners.clear();
     }
 
+    let lastMissAt = 0;
+
     function sync(params = {}) {
       if (disposed || !doc) return { mounted: false };
-      const ovBtn = findOverviewToggleButton(doc);
-      if (!ovBtn || !ovBtn.parentElement) {
-        unmount();
-        return { mounted: false, reason: 'overview_toggle_not_found' };
-      }
-      ensureStyle();
       const mode = params.displayMode === 'compact' ? 'compact' : 'full';
       const isCompact = mode === 'compact';
       const lang = resolveLang(params.lang || 'zh-CN');
       const copy = getCopy(lang);
       const theme = params.theme === 'light' ? 'light' : 'dark';
+      const sig = `${mode}|${lang}|${theme}`;
+
+      // 已稳定挂载且签名未变化时直接跳过全页按钮查找与布局读取
+      if (btnEl && btnEl.isConnected && btnEl.parentElement && btnEl.nextSibling && sig === lastSig && btnEl.childElementCount > 0) {
+        return { mounted: true, skipped: true };
+      }
+      const nowMs = Date.now();
+      if (!btnEl && !params.force && lastMissAt > 0 && (nowMs - lastMissAt) < 450) {
+        return { mounted: false, skipped: true, reason: 'throttled_miss' };
+      }
+
+      const ovBtn = findOverviewToggleButton(doc);
+      if (!ovBtn || !ovBtn.parentElement) {
+        lastMissAt = nowMs;
+        unmount();
+        return { mounted: false, reason: 'overview_toggle_not_found' };
+      }
+      lastMissAt = 0;
+      ensureStyle();
 
       if (!btnEl) {
         btnEl = doc.createElement('button');
@@ -190166,7 +190214,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         }
       }
 
-      const sig = `${mode}|${lang}|${theme}`;
       if (sig === lastSig && btnEl.childElementCount > 0) {
         return { mounted: true, skipped: true };
       }
@@ -190454,7 +190501,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         const boxRect = popBox.getBoundingClientRect();
         if (!(boxRect.height > 0 && boxRect.width > 0)) return;
 
-        // 垂直方向：底边严格贴合在底部圆环指示器正上方 10px 处，同时顶边绝不侵入顶部标题栏
+        // 垂直方向：底边贴合在底部圆环指示器上方 10px 处，同时顶边不侵入顶部标题栏
         let dy = safeBottom - boxRect.bottom;
         if (boxRect.top + dy < safeTop) {
           dy = safeTop - boxRect.top;
@@ -190481,9 +190528,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       requestAnimationFrame(repositionPopoverAboveComposer);
     }
     if (typeof setTimeout === 'function') {
-      setTimeout(repositionPopoverAboveComposer, 60);
-      setTimeout(repositionPopoverAboveComposer, 220);
-      setTimeout(repositionPopoverAboveComposer, 520);
+      if (Array.isArray(panelEl.__agPopRepositionTimers)) {
+        for (const oldTid of panelEl.__agPopRepositionTimers) {
+          try { clearTimeout(oldTid); } catch { }
+        }
+      }
+      panelEl.__agPopRepositionTimers = [60, 220, 520].map(delay => setTimeout(() => {
+        if (!panelEl.isConnected) return;
+        repositionPopoverAboveComposer();
+      }, delay));
     }
     return true;
   }
@@ -190747,6 +190800,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       onPersist: (payload) => persistCompactionObservationsDebounced(payload)
     });
   }
+  const cleanupCompactAuxTimers = () => {
+    if (compactManualFeedbackTimer) {
+      clearTimeout(compactManualFeedbackTimer);
+      compactManualFeedbackTimer = null;
+    }
+    if (compactObsPersistTimer) {
+      clearTimeout(compactObsPersistTimer);
+      compactObsPersistTimer = null;
+    }
+  };
+  activeDisposers.add(cleanupCompactAuxTimers);
+  earlyDisposeHooks.push(cleanupCompactAuxTimers);
 
   function resolveCompactQuotaCooldownRemainSec() {
     try {
@@ -191302,6 +191367,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
 
   function syncCompactRightPaneAndTopbar(opts = {}) {
     if (state.disposed) return { active: false };
+    if (state.pluginSuspended) {
+      try { compactRightPaneCtrl?.unmount?.(); } catch { }
+      try { compactTopbarCtrl?.unmount?.(); } catch { }
+      try { overviewModeToggleCtrl?.unmount?.(); } catch { }
+      try { closeCompactFullPanelOverlay?.(); } catch { }
+      return { active: false };
+    }
     try { syncOverviewModeToggle(); } catch { }
     if (displayMode !== 'compact') {
       try { compactRightPaneCtrl?.unmount?.(); } catch { }
@@ -191364,7 +191436,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       if (isModeFeatureEnabled('composerStatusBar')) renderComposerStatusBar?.();
     } catch { }
     // 精简模式预设的 profileHome 仅控制侧栏额外的「详细上下文」导航按钮是否隐藏，
-    // 绝不禁用个人 Token 用量主页本身（左下角头像与菜单直达始终遵循用户的 profileHomeEnabled 总开关）
+    // 个人 Token 用量主页本身（左下角头像与菜单直达）始终遵循用户的 profileHomeEnabled 总开关
     try { insightsHostCtrl?.setProfileHomeEnabled?.(Boolean(profileHomeEnabled)); } catch { }
     try { insightsHostCtrl?.setSidebarNavEntryHidden?.(!showProfileHome); } catch { }
     try {
@@ -191396,18 +191468,28 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         [featureKey]: nextVal
       }
     });
-    // 若在完整模式编辑器中开启某模块而其底层开关原为关闭，顺带开启对应底层开关避免用户困惑
+    // 若在完整模式编辑器中开启某模块而其底层开关原为关闭，顺带开启并持久化对应底层开关
+    const extraPersistPatch = {};
     if (m === 'full' && nextVal) {
-      if (featureKey === 'sessionStatusPill' && !sessionStatusPillEnabled) {
+      if (featureKey === 'topbarUsage' && topbarUsageStyle === 'off') {
+        topbarUsageStyle = 'capsule';
+        mainCapsuleEnabled = true;
+        extraPersistPatch.topbarUsageStyle = 'capsule';
+        try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_topbar_usage_style', 'capsule'); } catch { }
+      } else if (featureKey === 'sessionStatusPill' && !sessionStatusPillEnabled) {
         try { void setSessionStatusPillEnabled?.(true, { persist: true }); } catch { }
       } else if (featureKey === 'radialOrb' && !radialOrbEnabled) {
         radialOrbEnabled = true;
+        extraPersistPatch.radialOrbEnabled = true;
+        try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_radial_orb_enabled', '1'); } catch { }
       } else if (featureKey === 'sessionFourViews' && !sessionFourViewsEnabled) {
         try { setSessionFourViewsEnabled?.(true, { persist: true }); } catch { }
       } else if (featureKey === 'profileHome' && !profileHomeEnabled) {
         try { setProfileHomeEnabled?.(true, { persist: true }); } catch { }
       } else if (featureKey === 'composerStatusBar' && !showComposerQuotaSummary && !radialBottombarEnabled) {
         showComposerQuotaSummary = true;
+        extraPersistPatch.showComposerQuotaSummary = true;
+        try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_composer_quota_summary', '1'); } catch { }
       }
     }
     try {
@@ -191418,8 +191500,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     }
     if (opts.persist !== false && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
       void saveSettingsPayloadBridge({
+        ...extraPersistPatch,
         displayModePresets,
-        uiPreferences: { displayModePresets }
+        uiPreferences: { ...extraPersistPatch, displayModePresets }
       });
     }
     return displayModePresets;
@@ -191544,6 +191627,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         font-weight: 500;
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
       }
+      #ag-compact-full-overlay-bar[data-theme="light"] {
+        border-color: rgba(24, 24, 27, 0.14);
+        border-bottom-color: rgba(24, 24, 27, 0.08);
+        background: #f4f4f6;
+        color: #18181b;
+        box-shadow: 0 8px 24px rgba(24, 24, 27, 0.12);
+      }
       #ag-compact-full-overlay-bar button {
         appearance: none;
         border: 1px solid rgba(255, 255, 255, 0.14);
@@ -191556,8 +191646,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         cursor: pointer;
         transition: transform 90ms cubic-bezier(0.2, 0, 0, 1), background-color 110ms ease;
       }
+      #ag-compact-full-overlay-bar[data-theme="light"] button {
+        border-color: rgba(24, 24, 27, 0.16);
+        background: rgba(24, 24, 27, 0.06);
+        color: #18181b;
+      }
       #ag-compact-full-overlay-bar button:hover {
         background: rgba(255, 255, 255, 0.18);
+      }
+      #ag-compact-full-overlay-bar[data-theme="light"] button:hover {
+        background: rgba(24, 24, 27, 0.12);
       }
       #ag-compact-full-overlay-bar button:active {
         transform: scale(0.94) translateY(0.5px);
@@ -191613,6 +191711,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         const titleWrap = document.createElement('span');
         titleWrap.style.cssText = 'display:inline-flex;align-items:center;gap:8px;min-width:0;';
         const curTheme = (typeof resolveEffectiveTheme === 'function' ? resolveEffectiveTheme() : (document.documentElement?.style?.colorScheme === 'light' ? 'light' : 'dark'));
+        bar.setAttribute('data-theme', curTheme === 'light' ? 'light' : 'dark');
         const logoUri = globalThis.__AGCompactRightPane?.getBrandLogoDataUri?.(curTheme) || '';
         if (logoUri) {
           const img = document.createElement('img');
@@ -191621,12 +191720,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           img.style.cssText = 'width:18px;height:18px;border-radius:4px;flex-shrink:0;display:block;';
           titleWrap.appendChild(img);
         }
+        const langNorm = String(currentPanelLanguage || 'zh-CN').toLowerCase();
+        const isTw = langNorm === 'zh-tw' || langNorm === 'zh-hk';
+        const isZh = langNorm.startsWith('zh');
         const txt = document.createElement('span');
-        txt.textContent = 'Context Meter 完整面板 · 精简模式保持运行';
+        txt.textContent = isZh
+          ? (isTw ? 'Context Meter 完整面板 · 精簡模式保持執行' : 'Context Meter 完整面板 · 精简模式保持运行')
+          : 'Context Meter Full Panel · Compact mode active';
         titleWrap.appendChild(txt);
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.textContent = '✕ 关闭';
+        btn.textContent = isZh ? (isTw ? '✕ 關閉' : '✕ 关闭') : '✕ Close';
         btn.setAttribute('data-testid', 'ag-compact-full-overlay-close');
         btn.addEventListener('click', () => closeCompactFullPanelOverlay());
         bar.appendChild(titleWrap);
@@ -191642,7 +191746,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     return true;
   }
 
-  if (typeof globalThis.__AGCompactRightPane?.createPluginsSubmenuBridgeController === 'function') {
+  const mountPluginsSubmenuBridge = () => {
+    if (pluginsSubmenuBridgeCtrl || typeof globalThis.__AGCompactRightPane?.createPluginsSubmenuBridgeController !== 'function') return;
     pluginsSubmenuBridgeCtrl = globalThis.__AGCompactRightPane.createPluginsSubmenuBridgeController({
       document,
       getLang: () => currentPanelLanguage,
@@ -191650,16 +191755,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       isFullPanelOpen: () => displayMode === 'full' || compactFullOverlayOpen,
       onToggleFullPanel: () => toggleCompactFullPanelOverlay()
     });
-    const disposePluginsBridge = () => {
-      closeCompactFullPanelOverlay();
-      try { pluginsSubmenuBridgeCtrl?.dispose?.(); } catch { }
-      pluginsSubmenuBridgeCtrl = null;
-    };
-    activeDisposers.add(disposePluginsBridge);
-    earlyDisposeHooks.push(disposePluginsBridge);
-  }
+  };
+  mountPluginsSubmenuBridge();
+  const disposePluginsBridge = () => {
+    closeCompactFullPanelOverlay();
+    try { pluginsSubmenuBridgeCtrl?.dispose?.(); } catch { }
+    pluginsSubmenuBridgeCtrl = null;
+  };
+  activeDisposers.add(disposePluginsBridge);
+  earlyDisposeHooks.push(disposePluginsBridge);
 
-  if (typeof globalThis.__AGRightPaneSession?.createNativeContextPopoverBridge === 'function') {
+  const nativePopoverExpandedSet = new Set();
+  const mountRightPaneNativePopoverBridge = () => {
+    if (rightPaneNativePopoverBridgeCtrl || typeof globalThis.__AGRightPaneSession?.createNativeContextPopoverBridge !== 'function') return;
     rightPaneNativePopoverBridgeCtrl = globalThis.__AGRightPaneSession.createNativeContextPopoverBridge({
       document,
       enabled: rightPaneNativePopoverEntry,
@@ -191669,22 +191777,23 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         try {
           const { ctxModel } = buildLiveCompactModels();
           if (ctxModel && typeof globalThis.__AGCompactRightPane?.renderCompactContextIntoNativePopover === 'function') {
-            globalThis.__AGCompactRightPane.renderCompactContextIntoNativePopover(panelEl, ctxModel, { document });
+            globalThis.__AGCompactRightPane.renderCompactContextIntoNativePopover(panelEl, ctxModel, {
+              document,
+              expandedSet: nativePopoverExpandedSet
+            });
           }
         } catch { }
       }
     });
-    activeDisposers.add(() => {
-      try { rightPaneNativePopoverBridgeCtrl?.dispose?.(); } catch { }
-      try { globalThis.__AGRightPaneSession?.clearNativeMessageHighlight?.(); } catch { }
-      rightPaneNativePopoverBridgeCtrl = null;
-    });
-    earlyDisposeHooks.push(() => {
-      try { rightPaneNativePopoverBridgeCtrl?.dispose?.(); } catch { }
-      try { globalThis.__AGRightPaneSession?.clearNativeMessageHighlight?.(); } catch { }
-      rightPaneNativePopoverBridgeCtrl = null;
-    });
-  }
+  };
+  mountRightPaneNativePopoverBridge();
+  const disposeNativePopoverBridge = () => {
+    try { rightPaneNativePopoverBridgeCtrl?.dispose?.(); } catch { }
+    try { globalThis.__AGRightPaneSession?.clearNativeMessageHighlight?.(); } catch { }
+    rightPaneNativePopoverBridgeCtrl = null;
+  };
+  activeDisposers.add(disposeNativePopoverBridge);
+  earlyDisposeHooks.push(disposeNativePopoverBridge);
 
   // =========================================================================
   // 02 / 03 / 06 / 07 生产运行时模块装配层（统一生命周期、异常隔离与卸载清理）
@@ -192418,7 +192527,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
             ? isReducedMotionPreferred()
             : Boolean(window?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)
         };
-        if (topbarUsageStyle === 'classic') {
+        if (displayMode === 'full' && !isModeFeatureEnabled('topbarUsage', 'full')) {
+          unmountMainCapsule();
+          unmountClassicTopbarStrip();
+        } else if (topbarUsageStyle === 'classic') {
           unmountMainCapsule();
           mountOrUpdateClassicTopbarStrip(sharedSnapshot);
         } else if (topbarUsageStyle === 'capsule') {
@@ -192485,7 +192597,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       const pointerEvents = String(cs?.pointerEvents || node.style?.pointerEvents || '').toLowerCase();
       if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
       if (pointerEvents === 'none' && !hasExplicitHeaderSemantic) return false;
-      // 第三方绝对/固定定位浮层（例如贴底定位的氛围层、水印层、悬浮工具层）不得冒充会话顶栏
+      // 第三方绝对定位或固定定位浮层（例如贴底定位的氛围层、水印层、悬浮工具层）不得冒充会话顶栏
       if ((pos === 'absolute' || pos === 'fixed') && !hasExplicitHeaderSemantic) {
         const inlineBottom = String(node.style?.bottom || '').trim();
         const inlineTop = String(node.style?.top || '').trim();
@@ -192861,7 +192973,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   }
 
   function unmountClassicTopbarStrip() {
-    // 卸载经典顶栏时彻底清理其关联的浮层与延迟计时器，确保切回五槽位胶囊后零残留
+    // 卸载经典顶栏时清理其关联的浮层与延迟计时器，确保切回五槽位胶囊后无残留
     try {
       if (activePickerAnchorId === CLASSIC_QUOTA_RING_ANCHOR
         || activePickerAnchorId === 'badge-quota'
@@ -192905,8 +193017,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   }
 
   /**
-   * 经典顶栏专属面板打开适配（写在经典组件一侧，绝不修改五槽位胶囊逻辑）：
-   * 辅助栏插件面可见时走原版切换；不可见时以独立浮层精准锚定在经典按钮下方。
+   * 经典顶栏专属面板打开适配（写在经典组件一侧，不修改五槽位胶囊逻辑）：
+   * 辅助栏插件面可见时走原版切换；不可见时以独立浮层准确锚定在经典按钮下方。
    */
   function openClassicAnchoredPanel(kind, anchorId) {
     if (enforceMarketplaceAvoidance()) {
@@ -193027,7 +193139,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
    * 与五槽位胶囊完全互斥隔离。
    */
   function mountOrUpdateClassicTopbarStrip(sharedSnapshot) {
-    if (topbarUsageStyle !== 'classic' || state.disposed || isHostMarketplaceActive()) {
+    if (topbarUsageStyle !== 'classic' || (displayMode === 'full' && !isModeFeatureEnabled('topbarUsage', 'full')) || state.disposed || isHostMarketplaceActive()) {
       unmountClassicTopbarStrip();
       return;
     }
@@ -193635,7 +193747,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         #badge-cli[data-cli-color-mode="custom"] .cli-icon { color: var(--ag-custom-cli-icon, var(--ag-token-accent-default)) !important; }
       `;
 
-      // 1:1 复刻自 v0.9.3 src/renderer/template.html 开头五项 DOM + SVG
+      // 经典顶栏五项 DOM 与 SVG 结构
       const strip = document.createElement('div');
       strip.className = 'ag-classic-strip';
       strip.setAttribute('data-classic-strip', 'true');
@@ -194109,7 +194221,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   }
 
   function mountOrUpdateMainCapsule(mtbMod, sharedSnapshot, langTag, scopeKeyNow) {
-    if (!mainCapsuleEnabled || state.disposed || isHostMarketplaceActive()) {
+    if (!mainCapsuleEnabled || (displayMode === 'full' && !isModeFeatureEnabled('topbarUsage', 'full')) || state.disposed || isHostMarketplaceActive()) {
       unmountMainCapsule();
       return;
     }
@@ -194439,7 +194551,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         lastInsightsHostRoute = curRoute;
         const showProfileHomeNow = isModeFeatureEnabled('profileHome');
         // 精简模式预设的 profileHome 仅控制侧栏「详细上下文」导航按钮是否隐藏，
-        // 个人 Token 用量主页本身始终遵循用户的 profileHomeEnabled 总开关，不得在每次 render() 中被精简模式强行禁用
+        // 个人 Token 用量主页本身始终遵循用户的 profileHomeEnabled 总开关，避免在每次 render() 中被精简模式侧栏显隐误关闭
         insightsHostCtrl.setProfileHomeEnabled?.(Boolean(profileHomeEnabled));
         insightsHostCtrl.setSidebarNavEntryHidden?.(!showProfileHomeNow);
         insightsHostCtrl.syncMount(langTag);
@@ -200237,7 +200349,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     const isTest = (typeof process !== 'undefined' && Boolean(process.env?.NODE_TEST_CONTEXT)) ||
       Boolean(state.forceRenderForTest);
     if (!options?.force && !isTest && (!pContext || pContext.hidden || activeContextTab !== 'session' || isContextSettingsView)) return;
-    // 禁止在 display:none 或 0x0 状态下初始化图表后不再重算：标记延迟等待 ResizeObserver 非零尺寸唤醒
+    // 阻止在 display:none 或 0x0 状态下初始化图表后不再重算：标记延迟等待 ResizeObserver 非零尺寸唤醒
     const isRealDomCard = typeof HTMLElement !== 'undefined' && pContext instanceof HTMLElement;
     if (!isTest && isRealDomCard && (Number(pContext.clientWidth) === 0 || Number(pContext.clientHeight) === 0)) {
       card.setAttribute?.('data-om-deferred-chart', 'true');
@@ -202387,7 +202499,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         state.sessionCostTotal = state.sessionCalls.reduce((sum, c) => sum + (c.isPriced ? (c.costUSD || 0) : 0), 0);
       }
 
-      // 清除等待首字计时器与排队->调度状态流转（禁止用轮询时间戳伪造分块间隔）
+      // 清除等待首字计时器与排队->调度状态流转（阻止用轮询时间戳伪造分块间隔）
       const newestPollCall = state.sessionCalls.length ? state.sessionCalls[state.sessionCalls.length - 1] : null;
       if (newestPollCall) {
         if (state.livePendingRequest && state.livePendingRequest.cascadeId === id) {
@@ -209392,7 +209504,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: 'f43c62a1cc1186db',
+    buildId: 'a9863d6e75611ee9',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
@@ -211243,7 +211355,31 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       }
     });
 
-    // 注册 4：输入框光环、打字预测光效、实时打字预测引擎、下一句预测与动态光学背景（关闭时彻底 dispose，启用时按最新配置重建）
+    // 注册 3.8：精简模式右栏、精简顶栏、概览切换开关、原生插件菜单桥与底部上下文弹窗桥
+    pluginToggleGate.register('compact-right-pane-suite', {
+      order: 38,
+      dispose: () => {
+        try { closeCompactFullPanelOverlay(); } catch { }
+        try { compactRightPaneCtrl?.unmount?.(); } catch { }
+        try { compactTopbarCtrl?.unmount?.(); } catch { }
+        try { overviewModeToggleCtrl?.unmount?.(); } catch { }
+        try { pluginsSubmenuBridgeCtrl?.dispose?.(); } catch { }
+        pluginsSubmenuBridgeCtrl = null;
+        try { rightPaneNativePopoverBridgeCtrl?.dispose?.(); } catch { }
+        try { globalThis.__AGRightPaneSession?.clearNativeMessageHighlight?.(); } catch { }
+        rightPaneNativePopoverBridgeCtrl = null;
+      },
+      mount: () => {
+        try { mountPluginsSubmenuBridge(); } catch { }
+        try { mountRightPaneNativePopoverBridge(); } catch { }
+        try { syncOverviewModeToggle(); } catch { }
+        if (displayMode === 'compact') {
+          try { syncCompactRightPaneAndTopbar({ force: true }); } catch { }
+        }
+      }
+    });
+
+    // 注册 4：输入框光环、打字预测光效、实时打字预测引擎、下一句预测与动态光学背景（关闭时释放资源，启用时按最新配置重建）
     pluginToggleGate.register('visual-fx-and-prediction', {
       order: 40,
       dispose: () => {

@@ -6456,7 +6456,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     };
     st.syncSelectionInPlace = syncSelectionInPlace;
 
-    // 2. 主绘图舞台（每月保持原有三视图组件；每天/每周/今年/累计总量接入 10 套定稿子视图）
+    // 2. 主绘图舞台（每月保持原有三视图组件；每天/每周/今年/累计总量接入 10 套子视图）
     const stageEl = doc.createElement('div');
     stageEl.className = `om-hm-stage${st.range === 'all' ? ' is-cum-active' : ''}${st.range === 'month' ? ' is-month-active' : ''}${st.range !== 'month' ? ' is-v10-active' : ''}`;
     stageEl.setAttribute('data-om-hm-stage', st.range);
@@ -6592,7 +6592,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       const activeRatePct = spanDays.length > 0 ? ((activeSpanCount / spanDays.length) * 100).toFixed(1) : '0.0';
 
       if (activeSubviewId === 'daily_classic') {
-        // ---- 子样式 0：经典热力图（恢复原版左起 52 周 × 7 行网格） ----
+        // ---- 子样式 0：经典热力图（左起 52 周 × 7 行年度网格） ----
         const dailyShell = doc.createElement('div');
         dailyShell.className = 'om-hm-daily-shell';
         dailyShell.setAttribute('data-om-v-daily-classic', 'true');
@@ -9613,9 +9613,11 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         yearContainer.appendChild(grid);
 
         const selM = monthsData.find(m => m.ym === defaultSelYm) || activeQuarter.months[0];
+        const activeMonthBadge = st.lang === 'en' ? `${activeQuarter.code} Active` : `${activeQuarter.code} 活跃月`;
+        const idleMonthBadge = st.lang === 'en' ? 'No usage' : '无用量月份';
         yearContainer.appendChild(createDetailBanner({
           title: `${win.targetYear}${st.lang === 'en' ? ' ' : '年 '}${selM.monthName}`,
-          badge: selM.tokens > 0 ? `${activeQuarter.code} 活跃月` : (selM.isFuture ? copy.futureTip : '无用量月份'),
+          badge: selM.tokens > 0 ? activeMonthBadge : (selM.isFuture ? copy.futureTip : idleMonthBadge),
           s1: `${copy.detailTotal}: ${omHmShortTok(selM.tokens)}`,
           s2: `${copy.detailCost}: ${omHmFormatUsd(selM.costUSD)}`,
           s3: st.lang === 'en' ? `Zero past days: ${selM.zeroPastDays}` : `零用量过去日: ${selM.zeroPastDays} 天`,
@@ -10965,7 +10967,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               peakBtn.type = 'button';
               peakBtn.className = 'om-hm-btn';
               peakBtn.setAttribute('data-om-v-cum-peak', 'true');
-              peakBtn.textContent = st.lang === 'en' ? 'Reset Peak' : '重置峰值';
+              peakBtn.textContent = st.lang === 'en' ? 'Jump to Peak' : '定位峰值';
               peakBtn.addEventListener('click', () => {
                 st.cumLockedKey = peakSeg.key;
                 notifyNavState();

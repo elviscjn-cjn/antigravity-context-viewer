@@ -2878,7 +2878,7 @@
       outline: none !important;
     }
     .ag-ci-donut-arc {
-      cursor: pointer;
+      cursor: default;
       transform-origin: 50px 50px;
       transition: opacity 160ms ease, filter 180ms ease, stroke-width 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
     }
@@ -4262,8 +4262,8 @@
       : ((rawCsi && rawCsi.dailyInsights && typeof rawCsi.dailyInsights === 'object') ? rawCsi.dailyInsights : {});
 
     // 合并 dailyMap 与 crossSessionInsights.dailyInsights（优先保留逐日精确 costUSD，保持与主账本 0 误差同口径）
-    // 账号过滤：账号不是 all 时日统计与模型账本必须同步切换至采集端按账号归属的聚合（含 unattributed），
-    // 绝不回退读全账号全局 dailyModelMap，防止切换 Ultra 账号时串出其他账号的 3.8 Flash 等历史模型。
+    // 账号过滤：账号不是 all 时日统计与模型账本同步切换至采集端按账号归属的聚合（含 unattributed），
+    // 不回退读全账号全局 dailyModelMap，防止切换单账号时混入其他账号的历史模型。
     const acctAggAll = (rawCsi && rawCsi.dailyByAccount && typeof rawCsi.dailyByAccount === 'object') ? rawCsi.dailyByAccount : null;
     const acctAggBySource = (rawCsi && rawCsi.dailyByAccountBySource && typeof rawCsi.dailyByAccountBySource === 'object') ? rawCsi.dailyByAccountBySource : null;
     const usageByAccountMap = nonEmptyObj(rawPayload.usageByAccount)
@@ -4288,12 +4288,14 @@
     const scopedUsageEntry = resolveScopedAccountEntry(usageByAccountMap);
     const accountAggSource = (sourceFilter !== 'all' && acctAggBySource && acctAggBySource[sourceFilter]) ? acctAggBySource[sourceFilter] : acctAggAll;
     const accountScopedDailyFromCsi = (accountScope !== 'all' && accountAggSource)
-      ? (resolveScopedAccountEntry(accountAggSource) || {})
+      ? nonEmptyObj(resolveScopedAccountEntry(accountAggSource))
       : null;
     const accountScopedDailyFromUsage = (accountScope !== 'all' && scopedUsageEntry?.dailyMapBySource)
-      ? ((sourceFilter !== 'all' ? scopedUsageEntry.dailyMapBySource[sourceFilter] : scopedUsageEntry.dailyMapBySource.all) || {})
+      ? nonEmptyObj(sourceFilter !== 'all' ? scopedUsageEntry.dailyMapBySource[sourceFilter] : scopedUsageEntry.dailyMapBySource.all)
       : null;
-    const accountScopedDaily = accountScopedDailyFromCsi || accountScopedDailyFromUsage;
+    const accountScopedDaily = accountScope !== 'all'
+      ? (accountScopedDailyFromCsi || accountScopedDailyFromUsage || ((accountAggSource || usageByAccountMap) ? {} : null))
+      : null;
     const accountScopeKeys = Array.from(new Set([
       ...(acctAggAll ? Object.keys(acctAggAll) : []),
       ...(usageByAccountMap ? Object.keys(usageByAccountMap) : [])
@@ -4307,7 +4309,7 @@
           if (sourceFilter !== 'all') return scopedUsageEntry.dailyModelMapBySource[sourceFilter] || {};
           return scopedUsageEntry.dailyModelMapBySource.all || {};
         }
-        // 已启用分账号视图但该账号无模型记录时，严格隔离不回退全局模型账本，杜绝跨账号串显
+        // 已启用分账号视图但该账号无模型记录时保持隔离，不回退全局模型账本
         if (accountScopedDaily || usageByAccountMap) return {};
       }
       if (sourceFilter !== 'all' && globalModelBySource && globalModelBySource[sourceFilter] && typeof globalModelBySource[sourceFilter] === 'object') {
@@ -4500,13 +4502,18 @@
       totalOutput = Number(rawSum.totalOutputTokens || 0);
     }
 
-    const costEst = closureTokenData.costEstimateBySource?.[sourceFilter]
-      || closureTokenData.costEstimate
-      || rawPayload.costEstimate
-      || null;
-    const refCost = closureTokenData.referenceCost?.all || rawPayload.referenceCost?.all || null;
+    const isSingleAccountView = accountScope !== 'all' && Boolean(accountScopedDaily || usageByAccountMap);
+    const costEst = isSingleAccountView
+      ? null
+      : (closureTokenData.costEstimateBySource?.[sourceFilter]
+        || closureTokenData.costEstimate
+        || rawPayload.costEstimate
+        || null);
+    const refCost = isSingleAccountView
+      ? null
+      : (closureTokenData.referenceCost?.all || rawPayload.referenceCost?.all || null);
     let apiCostUSD = totalCostFromDaily;
-    if (!(apiCostUSD > 0) && dateRange === 'all') {
+    if (!(apiCostUSD > 0) && dateRange === 'all' && !isSingleAccountView) {
       apiCostUSD = Number(costEst?.pricedCostUSD || refCost?.totalCostUSD || rawSum.apiCostUSD || 0);
     } else if (!(apiCostUSD > 0) && sessions.length) {
       apiCostUSD = sessions.reduce((acc, s) => acc + Number(s.costUSD || 0), 0);
@@ -4725,9 +4732,15 @@
       ? formatDurationCompact(activeTimeMs)
       : (rawSum.activeTimeLabel || (activeDaysCount > 0 ? `${activeDaysCount}d` : '--'));
 
-    // 来源占比（桌面 vs CLI）
-    const desktopDaily = bySource?.desktop || {};
-    const cliDaily = bySource?.cli || {};
+    // 来源占比（桌面 vs CLI，分账号模式下隔离读取当前账号的分来源日统计）
+    const scopedSourceMap = isSingleAccountView
+      ? (scopedUsageEntry?.dailyMapBySource || {
+        desktop: acctAggBySource?.desktop ? (resolveScopedAccountEntry(acctAggBySource.desktop) || {}) : {},
+        cli: acctAggBySource?.cli ? (resolveScopedAccountEntry(acctAggBySource.cli) || {}) : {}
+      })
+      : bySource;
+    const desktopDaily = scopedSourceMap?.desktop || {};
+    const cliDaily = scopedSourceMap?.cli || {};
     const desktopTokens = Object.values(desktopDaily).reduce((s, r) => s + Number(r?.total || 0), 0);
     const cliTokens = Object.values(cliDaily).reduce((s, r) => s + Number(r?.total || 0), 0);
 
@@ -8753,7 +8766,7 @@
         return;
       }
 
-      // 套餐设置子页就地增量更新：后台刷新时绝不销毁重建套餐编辑器门户与 3D 滚轮浮层
+      // 套餐设置子页就地增量更新：后台刷新时不销毁重建套餐编辑器门户与 3D 滚轮浮层
       const existingPlanMount = profileSubtab === 'plan'
         && prevSubtab === 'plan'
         && prevLang === lang

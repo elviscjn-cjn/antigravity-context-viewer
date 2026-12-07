@@ -326,7 +326,7 @@ function installCliAdapter(options = {}) {
   let relocatedRealBinary = null;
   let originalContent = '';
   if (isBinaryProxy) {
-    // macOS / Linux 下 agy 本身即为原生二进制：将真实二进制旁置为 agy.real，wrapper 通过 --run 指向 agy.real 绝不递归自身
+    // macOS / Linux 下 agy 本身即为原生二进制：将真实二进制旁置为 agy.real，wrapper 通过 --run 指向 agy.real 不递归自身
     relocatedRealBinary = options.realBinaryPath || `${resolvedProxy}.real`;
     if (!fs.existsSync(relocatedRealBinary)) {
       fs.copyFileSync(resolvedProxy, relocatedRealBinary);

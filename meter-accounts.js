@@ -2546,9 +2546,9 @@ async function fetchAccountQuotaViaCloudCode(accessToken, options = {}) {
     'Content-Type': 'application/json'
   };
 
-  // 参考 Antigravity-Manager (quota.rs)：
-  // 1) loadCodeAssist 按 Daily -> Sandbox -> Prod 顺序提取项目 ID 与权威付费等级；
-  // 2) fetchAvailableModels 与 retrieveUserQuotaSummary 严格按 Daily -> Sandbox，不要回退到 Prod 污染配额（Prod 对耗尽账号误报 100%）。
+  // 端点查询顺序：
+  // 1) loadCodeAssist 按 Daily -> Sandbox -> Prod 顺序提取项目 ID 与付费等级；
+  // 2) fetchAvailableModels 与 retrieveUserQuotaSummary 按 Daily -> Sandbox 查询，避免回退 Prod 导致耗尽账号误报 100%。
   const explicitBaseUrl = options.baseUrl || (options.useDaily === false ? CLOUDCODE_PROD_URL : null);
   const loadEndpoints = explicitBaseUrl
     ? [explicitBaseUrl]
@@ -2588,7 +2588,7 @@ async function fetchAccountQuotaViaCloudCode(accessToken, options = {}) {
         } else if (loadRes.json.cloudaicompanionProject?.id) {
           projectId = loadRes.json.cloudaicompanionProject.id;
         }
-        // 等级提取优先级对齐 Antigravity-Manager：paidTier -> currentTier -> allowedTiers(free-tier/isDefault) -> free-tier
+        // 等级提取优先级：paidTier -> currentTier -> allowedTiers(free-tier/isDefault) -> free-tier
         // 若 name / description 携带 5x/20x 档位信息一并保留，防止被 id 单独截断丢倍率
         const pickTierSignal = (tierObj) => {
           if (!tierObj || typeof tierObj !== 'object') return null;
@@ -3371,7 +3371,7 @@ function createAccountsManager(options = {}) {
   }
 
   // 轻量读取 custom_plan_v1.json 中按账号保存的套餐档位覆盖（如 ultra_20x / ultra_5x），
-  // 通过 mtime 缓存避免反复读盘，确保多账号列表、侧栏胶囊、设置页与个人主页跨视图精准一致展示 20x/5x
+  // 通过 mtime 缓存避免反复读盘，确保多账号列表、侧栏胶囊、设置页与个人主页跨视图一致展示 20x/5x
   let cachedCustomPlanOverrides = { path: '', mtimeMs: -1, byEmail: Object.create(null) };
   function readPerAccountPlanTierOverride(emailKey) {
     const normEmail = normalizeEmail(emailKey);
@@ -3634,7 +3634,7 @@ function createAccountsManager(options = {}) {
         && hostEmail === targetEmailNorm
         && (hostRestartObserved || ((isLiveHostMode || isManualRestartWait) && fromEmailNorm !== targetEmailNorm));
       const newProcessWrongAccount = !isManualRestartWait && hostRestartObserved && Boolean(hostEmail) && hostEmail !== targetEmailNorm && elapsedSinceStartMs >= 25000;
-      // 手动重启等待态（manualRestartRequired: true）绝不触发 120s 超时假回滚；
+      // 手动重启等待态（manualRestartRequired: true）不触发 120s 超时假回滚；
       // 仅在自动重启模式超过 120s 仍未生效时才回滚。
       const timedOut = !isManualRestartWait && elapsedSinceStartMs >= 120000;
       if (!verified && !newProcessWrongAccount && !timedOut) {
@@ -5529,7 +5529,7 @@ function createAccountsManager(options = {}) {
     if (!cfg.targetAccountEmail || !cfg.targetSessionId || !cfg.targetModelId) {
       return { ok: false, action: 'blocked', reason: 'missing_scope_binding', message: '必须明确绑定单一目标账号、隔离会话 ID 与单一模型 ID。' };
     }
-    // 禁止往用户正在活跃生成的会话中注入请求
+    // 阻止往用户正在活跃生成的会话中注入请求
     if (ctx.activeUserSessionId && ctx.activeUserSessionId === cfg.targetSessionId && ctx.isGenerating) {
       return { ok: false, action: 'deferred', reason: 'active_user_session_busy' };
     }
@@ -5629,7 +5629,7 @@ function createAccountsManager(options = {}) {
 
   /**
    * 从切换前快照提取同源且身份可验证的凭据。
-   * 严禁跨来源混拼 token 与邮箱（例如桌面数据库显示 A 而系统密钥环属于 C），
+   * 避免跨来源混拼 token 与邮箱（例如桌面数据库显示 A 而系统密钥环属于 C），
    * 身份不明或同源/桌面双源身份矛盾时返回 null 并跳过补存。
    */
   function extractCredentialFromSnapshot(snap, expectedEmail = '') {
@@ -5704,7 +5704,7 @@ function createAccountsManager(options = {}) {
 
   /**
    * 尝试为指定活跃账号从本机客户端凭据中提取并补存 refreshToken。
-   * 严格走 extractCredentialFromSnapshot 同源邮箱核验，绝不跨号串存；记录脱敏诊断（不含令牌）。
+   * 严格走 extractCredentialFromSnapshot 同源邮箱核验，不跨号串存；记录脱敏诊断（不含令牌）。
    */
   function tryHydrateActiveAccountCredentialFromClient(store, email, existingSnap = null, stage = 'auto_detect') {
     const clean = normalizeEmail(email || '');
@@ -5743,7 +5743,7 @@ function createAccountsManager(options = {}) {
 
   /**
    * 统一记录切号前置校验及中断失败的脱敏诊断（写 oauth_diagnostics.jsonl + store.lastDiagnostics + autoSwitchStatus.lastError），
-   * 严禁出现任何明文令牌。
+   * 避免出现任何明文令牌。
    */
   function recordSwitchDiagnostic(storeRef, {
     stage = 'preflight',
@@ -6365,7 +6365,7 @@ function createAccountsManager(options = {}) {
             : `凭据验证未生效，宿主暂未切换至 ${cleanTarget}${verifiedEmail ? `（当前仍回报 ${verifiedEmail}）` : ''}${rolledBack ? '，已自动回滚原凭据' : ''}。请重载或重启 Antigravity 客户端后重试。`;
           const savedFailStore = finalizeFailureStore({ errMsg: failErrMsg, rolledBack, verifiedEmail, atMs: nowMs });
           if (shouldPersist) {
-            // 禁止把尚未生效的目标账号标为 activeAccountEmail，避免列表与待重启横幅脑裂
+            // 阻止把尚未生效的目标账号标为 activeAccountEmail，避免列表与待重启横幅脑裂
             savedFailStore.activeAccountEmail = preActiveEmail || verifiedEmail || savedFailStore.activeAccountEmail || null;
             savedFailStore.autoSwitchStatus = {
               ...savedFailStore.autoSwitchStatus,

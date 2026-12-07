@@ -341,6 +341,7 @@
       return presetOn;
     }
     if (!presetOn) return false;
+    if (featureKey === 'topbarUsage') return topbarUsageStyle !== 'off';
     if (featureKey === 'sessionStatusPill') return Boolean(sessionStatusPillEnabled);
     if (featureKey === 'composerStatusBar') return Boolean(showComposerQuotaSummary || radialBottombarEnabled);
     if (featureKey === 'radialOrb') return Boolean(radialOrbEnabled);
@@ -357,20 +358,6 @@
     st.id = styleId;
     st.setAttribute('data-ag-ws-owned', 'true');
     st.textContent = `
-      [data-ag-ws-owned],
-      [data-ag-ws-owned] *,
-      #ag-context-meter,
-      #ag-context-meter *,
-      #ag-compact-right-pane-root,
-      #ag-compact-right-pane-root *,
-      [data-ag-compact-overview="true"],
-      [data-ag-native-popover-compact="true"],
-      [data-ag-native-popover-compact="true"] *,
-      .ag-dropdown-menu,
-      .ag-dropdown-menu * {
-        scrollbar-width: thin;
-        scrollbar-color: rgba(160, 160, 175, 0.28) transparent;
-      }
       [data-ag-ws-owned]::-webkit-scrollbar,
       [data-ag-ws-owned] *::-webkit-scrollbar,
       #ag-context-meter::-webkit-scrollbar,
@@ -451,7 +438,6 @@
     `;
     document.head.appendChild(st);
   }
-  ensureGlobalPluginScrollbarStyles();
   let compactRightPaneCtrl = null;
   let compactTopbarCtrl = null;
   let overviewModeToggleCtrl = null;
@@ -1490,6 +1476,7 @@
   }
 
   const shadow = host.attachShadow({ mode: 'open' });
+  ensureGlobalPluginScrollbarStyles();
   // 防止点击插件顶栏、额度/上下文/速度/用量入口或右栏面板时抢走宿主分屏窗格焦点并跳回左窗格（PR #79）
   const bindShadowFocusGuard = (rootNode) => {
     if (typeof rootNode?.addEventListener !== 'function') return;
@@ -4630,7 +4617,7 @@
 
   /**
    * 三栏并排硬性最小可合法拖达总宽（300px 插件 + 320px 浏览器 + 内分隔线 0/1px = 620/621px）。
-   * 与 computeConservedWorkspaceWidths 保持绝对一致，避免 621..659px 区间松手 2.5s 后回滚。
+   * 与 computeConservedWorkspaceWidths 保持一致，避免 621..659px 区间松手 2.5s 后回滚。
    */
   function getTriPaneHardMinWidth(auxSepW = 0) {
     return WS_MIN_PLUGIN_W + WS_MIN_BROWSER_W + (Number(auxSepW) > 0 ? Math.round(Number(auxSepW)) : 0);
@@ -6816,7 +6803,7 @@
 
   /**
    * 统一全量宿主行内样式清理与还原入口（单浏览器退场 / 宿主关闭侧栏 / 切回浮窗 / dispose 一律调用）：
-   * 完全清空插件在左侧会话、宿主辅助栏外层、浏览器子节点、分隔线上的一切覆盖与自绘节点，保证零黑洞、零残留竖线。
+   * 完全清空插件在左侧会话、宿主辅助栏外层、浏览器子节点、分隔线上的一切覆盖与自绘节点，保证零黑洞、无残留竖线。
    */
   function restoreAllHostInlineLayoutStyles(auxEl = null, { keepPinnedDock = false, preserveNativeOcclusion = false, sidePanelMaximized = false } = {}) {
     stopAuxContainerCloseObserver();
@@ -10314,7 +10301,7 @@
       if (innerResizer) innerResizer.hidden = !canTriPane;
 
       if (showHostBrowser) {
-        // 单浏览器模式：清理还原插件施加的一切宿主行内宽度、隐藏原生分隔线与自绘分隔线，100% 走客户端原生分屏联动，零黑洞零残留竖线
+        // 单浏览器模式：清理还原插件施加的一切宿主行内宽度、隐藏原生分隔线与自绘分隔线，100% 走客户端原生分屏联动，零黑洞无残留竖线
         captureAuxPanelScrolls();
         restoreAllHostInlineLayoutStyles(auxEl);
         syncAuxContainerCloseObserver(auxEl, slotsInfo);
@@ -10738,7 +10725,7 @@
       if (typeof localStorage !== 'undefined') localStorage.setItem('ag_aux_coexist_mode', next);
     } catch { }
     if (next === 'split') {
-      // 先准备新分栏容器并解除 hidden 与 stale native-tab-active，再拆旧 nativeAuxTabCtrl（禁止先拆后建）
+      // 先准备新分栏容器并解除 hidden 与 stale native-tab-active，再拆旧 nativeAuxTabCtrl（阻止先拆后建）
       removeAuxBrowserStandbyAnchor();
       host.hidden = false;
       host.removeAttribute?.('data-aux-native-tab-active');
@@ -12159,7 +12146,7 @@
           max-height: 22px !important;
           overflow: hidden !important;
         }
-        /* Issue #171：窄宽 tight 下仍允许自然换行与安全对齐，保留用户选定的放大字号并彻底杜绝左端绿点与「就绪」被挤出左边界 */
+        /* Issue #171：窄宽 tight 下仍允许自然换行与安全对齐，保留用户选定的放大字号并避免左端绿点与「就绪」被挤出左边界 */
         #composer-status-bar[data-csb-width="tight"] {
           flex-wrap: wrap !important;
           justify-content: safe center !important;
@@ -12854,7 +12841,7 @@
 
   /**
    * PR #121 / Issue #207 挂载目标严格校验：
-   * 禁止挂载在横排 flex、多列 grid、脱离文档流的绝对/固定定位壳、整个聊天流根容器或弹窗/顶栏内，
+   * 阻止挂载在横排 flex、多列 grid、脱离文档流的绝对定位或固定定位壳、整个聊天流根容器或弹窗/顶栏内，
    * 避免底栏错挂或干扰宿主底部对话框吸底布局。
    */
   function isValidComposerMountHost(composerEl) {
@@ -14315,7 +14302,7 @@
       return '';
     }
     const childElCount = typeof node.childElementCount === 'number' ? node.childElementCount : 0;
-    // 紧凑横幅或小节点直接取 textContent；大容器（如切会话新挂载的长对话或长代码块）采用有界浅层采集，严禁触发整棵大 DOM 子树文本拼接
+    // 紧凑横幅或小节点直接取 textContent；大容器（如切会话新挂载的长对话或长代码块）采用有界浅层采集，避免触发整棵大 DOM 子树文本拼接
     if (childElCount <= 4) {
       const raw = String(node.textContent || '');
       return raw.length > maxChars ? raw.slice(0, maxChars) : raw;
@@ -21258,7 +21245,7 @@
         const callN = Array.isArray(state.sessionCalls) ? state.sessionCalls.length : 0;
         oReq.textContent = callN > 0 ? String(callN) : '--';
       }
-      // 同步额度行、速度行与累计 Token 行（只读已有快照，绝不触发额外额度刷新）
+      // 同步额度行、速度行与累计 Token 行（只读已有快照，不触发额外额度刷新）
       const oQuota = el('overflow-quota-val');
       if (oQuota && lastComputedQuotaView) {
         const qv = lastComputedQuotaView;
@@ -24899,7 +24886,7 @@
       effort: normEffort || undefined
     });
 
-    // 多档位配置存在但 UI 未带任何档位标签时（或明确带未知括弧档位时），显示未知档位且禁止偷借任意成员的档位
+    // 多档位配置存在但 UI 未带任何档位标签时（或明确带未知括弧档位时），显示未知档位且阻止偷借任意成员的档位
     const productEfforts = new Set(
       matchedProductConfigs
         .filter(x => x.group?.productKey === g.productKey && x.group?.effort)
@@ -25297,11 +25284,11 @@
       checkpointIndexAfter: cpAfter >= 0 ? cpAfter : (rec?.checkpointIndexAfter ?? null),
       progressPct: 100
     }, t(wasMislabelled ? 'compactProgress.stage.correctedCompleted' : 'compactProgress.stage.completed'));
-    // 实证确认自动压缩完成时，按同会话/同模型/同窗口记录压缩前观测值（严格防重复、防切模型/跨会话误记）
+    // 实证确认自动压缩完成时，按同会话/同模型/同窗口记录压缩前观测值（跳过手动触发的 /compact 以免拉低学习线）
     try {
       const obsWindow = opts.budget ?? state.latest?.budget ?? state.latest?.serviceLimit ?? rec?.budget ?? null;
       const obsModel = state.latest?.model || state.sessionCalls?.[state.sessionCalls.length - 1]?.model || '';
-      if (compactLineStore && beforeTok !== null && afterTok !== null && afterTok < beforeTok && obsWindow > 0 && obsModel) {
+      if (compactLineStore && rec?.source !== 'plugin_manual' && beforeTok !== null && afterTok !== null && afterTok < beforeTok && obsWindow > 0 && obsModel) {
         compactLineStore.recordObservation({
           confirmed: true,
           sessionId: routeKey,
@@ -38388,7 +38375,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let dynamicBgPersistTimer = null;
   let dynamicBgChannel = null;
   let dynamicBgCtrl = null;
-  // 跨会话记录仍在等待首字/思考中的请求（切走再切回后无缝恢复，绝不因前后台路由切换被误清）
+  // 跨会话记录仍在等待首字/思考中的请求（切走再切回后无缝恢复，不因前后台路由切换被误清）
   const dynamicBgPendingByRoute = new Map();
   const DYNAMIC_BG_PENDING_TTL_MS = 15 * 60 * 1000;
 
@@ -42295,6 +42282,18 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       onPersist: (payload) => persistCompactionObservationsDebounced(payload)
     });
   }
+  const cleanupCompactAuxTimers = () => {
+    if (compactManualFeedbackTimer) {
+      clearTimeout(compactManualFeedbackTimer);
+      compactManualFeedbackTimer = null;
+    }
+    if (compactObsPersistTimer) {
+      clearTimeout(compactObsPersistTimer);
+      compactObsPersistTimer = null;
+    }
+  };
+  activeDisposers.add(cleanupCompactAuxTimers);
+  earlyDisposeHooks.push(cleanupCompactAuxTimers);
 
   function resolveCompactQuotaCooldownRemainSec() {
     try {
@@ -42850,6 +42849,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function syncCompactRightPaneAndTopbar(opts = {}) {
     if (state.disposed) return { active: false };
+    if (state.pluginSuspended) {
+      try { compactRightPaneCtrl?.unmount?.(); } catch { }
+      try { compactTopbarCtrl?.unmount?.(); } catch { }
+      try { overviewModeToggleCtrl?.unmount?.(); } catch { }
+      try { closeCompactFullPanelOverlay?.(); } catch { }
+      return { active: false };
+    }
     try { syncOverviewModeToggle(); } catch { }
     if (displayMode !== 'compact') {
       try { compactRightPaneCtrl?.unmount?.(); } catch { }
@@ -42912,7 +42918,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (isModeFeatureEnabled('composerStatusBar')) renderComposerStatusBar?.();
     } catch { }
     // 精简模式预设的 profileHome 仅控制侧栏额外的「详细上下文」导航按钮是否隐藏，
-    // 绝不禁用个人 Token 用量主页本身（左下角头像与菜单直达始终遵循用户的 profileHomeEnabled 总开关）
+    // 个人 Token 用量主页本身（左下角头像与菜单直达）始终遵循用户的 profileHomeEnabled 总开关
     try { insightsHostCtrl?.setProfileHomeEnabled?.(Boolean(profileHomeEnabled)); } catch { }
     try { insightsHostCtrl?.setSidebarNavEntryHidden?.(!showProfileHome); } catch { }
     try {
@@ -42944,18 +42950,28 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         [featureKey]: nextVal
       }
     });
-    // 若在完整模式编辑器中开启某模块而其底层开关原为关闭，顺带开启对应底层开关避免用户困惑
+    // 若在完整模式编辑器中开启某模块而其底层开关原为关闭，顺带开启并持久化对应底层开关
+    const extraPersistPatch = {};
     if (m === 'full' && nextVal) {
-      if (featureKey === 'sessionStatusPill' && !sessionStatusPillEnabled) {
+      if (featureKey === 'topbarUsage' && topbarUsageStyle === 'off') {
+        topbarUsageStyle = 'capsule';
+        mainCapsuleEnabled = true;
+        extraPersistPatch.topbarUsageStyle = 'capsule';
+        try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_topbar_usage_style', 'capsule'); } catch { }
+      } else if (featureKey === 'sessionStatusPill' && !sessionStatusPillEnabled) {
         try { void setSessionStatusPillEnabled?.(true, { persist: true }); } catch { }
       } else if (featureKey === 'radialOrb' && !radialOrbEnabled) {
         radialOrbEnabled = true;
+        extraPersistPatch.radialOrbEnabled = true;
+        try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_radial_orb_enabled', '1'); } catch { }
       } else if (featureKey === 'sessionFourViews' && !sessionFourViewsEnabled) {
         try { setSessionFourViewsEnabled?.(true, { persist: true }); } catch { }
       } else if (featureKey === 'profileHome' && !profileHomeEnabled) {
         try { setProfileHomeEnabled?.(true, { persist: true }); } catch { }
       } else if (featureKey === 'composerStatusBar' && !showComposerQuotaSummary && !radialBottombarEnabled) {
         showComposerQuotaSummary = true;
+        extraPersistPatch.showComposerQuotaSummary = true;
+        try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_composer_quota_summary', '1'); } catch { }
       }
     }
     try {
@@ -42966,8 +42982,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
     if (opts.persist !== false && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
       void saveSettingsPayloadBridge({
+        ...extraPersistPatch,
         displayModePresets,
-        uiPreferences: { displayModePresets }
+        uiPreferences: { ...extraPersistPatch, displayModePresets }
       });
     }
     return displayModePresets;
@@ -43092,6 +43109,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         font-weight: 500;
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
       }
+      #ag-compact-full-overlay-bar[data-theme="light"] {
+        border-color: rgba(24, 24, 27, 0.14);
+        border-bottom-color: rgba(24, 24, 27, 0.08);
+        background: #f4f4f6;
+        color: #18181b;
+        box-shadow: 0 8px 24px rgba(24, 24, 27, 0.12);
+      }
       #ag-compact-full-overlay-bar button {
         appearance: none;
         border: 1px solid rgba(255, 255, 255, 0.14);
@@ -43104,8 +43128,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         cursor: pointer;
         transition: transform 90ms cubic-bezier(0.2, 0, 0, 1), background-color 110ms ease;
       }
+      #ag-compact-full-overlay-bar[data-theme="light"] button {
+        border-color: rgba(24, 24, 27, 0.16);
+        background: rgba(24, 24, 27, 0.06);
+        color: #18181b;
+      }
       #ag-compact-full-overlay-bar button:hover {
         background: rgba(255, 255, 255, 0.18);
+      }
+      #ag-compact-full-overlay-bar[data-theme="light"] button:hover {
+        background: rgba(24, 24, 27, 0.12);
       }
       #ag-compact-full-overlay-bar button:active {
         transform: scale(0.94) translateY(0.5px);
@@ -43161,6 +43193,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const titleWrap = document.createElement('span');
         titleWrap.style.cssText = 'display:inline-flex;align-items:center;gap:8px;min-width:0;';
         const curTheme = (typeof resolveEffectiveTheme === 'function' ? resolveEffectiveTheme() : (document.documentElement?.style?.colorScheme === 'light' ? 'light' : 'dark'));
+        bar.setAttribute('data-theme', curTheme === 'light' ? 'light' : 'dark');
         const logoUri = globalThis.__AGCompactRightPane?.getBrandLogoDataUri?.(curTheme) || '';
         if (logoUri) {
           const img = document.createElement('img');
@@ -43169,12 +43202,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           img.style.cssText = 'width:18px;height:18px;border-radius:4px;flex-shrink:0;display:block;';
           titleWrap.appendChild(img);
         }
+        const langNorm = String(currentPanelLanguage || 'zh-CN').toLowerCase();
+        const isTw = langNorm === 'zh-tw' || langNorm === 'zh-hk';
+        const isZh = langNorm.startsWith('zh');
         const txt = document.createElement('span');
-        txt.textContent = 'Context Meter 完整面板 · 精简模式保持运行';
+        txt.textContent = isZh
+          ? (isTw ? 'Context Meter 完整面板 · 精簡模式保持執行' : 'Context Meter 完整面板 · 精简模式保持运行')
+          : 'Context Meter Full Panel · Compact mode active';
         titleWrap.appendChild(txt);
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.textContent = '✕ 关闭';
+        btn.textContent = isZh ? (isTw ? '✕ 關閉' : '✕ 关闭') : '✕ Close';
         btn.setAttribute('data-testid', 'ag-compact-full-overlay-close');
         btn.addEventListener('click', () => closeCompactFullPanelOverlay());
         bar.appendChild(titleWrap);
@@ -43190,7 +43228,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return true;
   }
 
-  if (typeof globalThis.__AGCompactRightPane?.createPluginsSubmenuBridgeController === 'function') {
+  const mountPluginsSubmenuBridge = () => {
+    if (pluginsSubmenuBridgeCtrl || typeof globalThis.__AGCompactRightPane?.createPluginsSubmenuBridgeController !== 'function') return;
     pluginsSubmenuBridgeCtrl = globalThis.__AGCompactRightPane.createPluginsSubmenuBridgeController({
       document,
       getLang: () => currentPanelLanguage,
@@ -43198,16 +43237,19 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       isFullPanelOpen: () => displayMode === 'full' || compactFullOverlayOpen,
       onToggleFullPanel: () => toggleCompactFullPanelOverlay()
     });
-    const disposePluginsBridge = () => {
-      closeCompactFullPanelOverlay();
-      try { pluginsSubmenuBridgeCtrl?.dispose?.(); } catch { }
-      pluginsSubmenuBridgeCtrl = null;
-    };
-    activeDisposers.add(disposePluginsBridge);
-    earlyDisposeHooks.push(disposePluginsBridge);
-  }
+  };
+  mountPluginsSubmenuBridge();
+  const disposePluginsBridge = () => {
+    closeCompactFullPanelOverlay();
+    try { pluginsSubmenuBridgeCtrl?.dispose?.(); } catch { }
+    pluginsSubmenuBridgeCtrl = null;
+  };
+  activeDisposers.add(disposePluginsBridge);
+  earlyDisposeHooks.push(disposePluginsBridge);
 
-  if (typeof globalThis.__AGRightPaneSession?.createNativeContextPopoverBridge === 'function') {
+  const nativePopoverExpandedSet = new Set();
+  const mountRightPaneNativePopoverBridge = () => {
+    if (rightPaneNativePopoverBridgeCtrl || typeof globalThis.__AGRightPaneSession?.createNativeContextPopoverBridge !== 'function') return;
     rightPaneNativePopoverBridgeCtrl = globalThis.__AGRightPaneSession.createNativeContextPopoverBridge({
       document,
       enabled: rightPaneNativePopoverEntry,
@@ -43217,22 +43259,23 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         try {
           const { ctxModel } = buildLiveCompactModels();
           if (ctxModel && typeof globalThis.__AGCompactRightPane?.renderCompactContextIntoNativePopover === 'function') {
-            globalThis.__AGCompactRightPane.renderCompactContextIntoNativePopover(panelEl, ctxModel, { document });
+            globalThis.__AGCompactRightPane.renderCompactContextIntoNativePopover(panelEl, ctxModel, {
+              document,
+              expandedSet: nativePopoverExpandedSet
+            });
           }
         } catch { }
       }
     });
-    activeDisposers.add(() => {
-      try { rightPaneNativePopoverBridgeCtrl?.dispose?.(); } catch { }
-      try { globalThis.__AGRightPaneSession?.clearNativeMessageHighlight?.(); } catch { }
-      rightPaneNativePopoverBridgeCtrl = null;
-    });
-    earlyDisposeHooks.push(() => {
-      try { rightPaneNativePopoverBridgeCtrl?.dispose?.(); } catch { }
-      try { globalThis.__AGRightPaneSession?.clearNativeMessageHighlight?.(); } catch { }
-      rightPaneNativePopoverBridgeCtrl = null;
-    });
-  }
+  };
+  mountRightPaneNativePopoverBridge();
+  const disposeNativePopoverBridge = () => {
+    try { rightPaneNativePopoverBridgeCtrl?.dispose?.(); } catch { }
+    try { globalThis.__AGRightPaneSession?.clearNativeMessageHighlight?.(); } catch { }
+    rightPaneNativePopoverBridgeCtrl = null;
+  };
+  activeDisposers.add(disposeNativePopoverBridge);
+  earlyDisposeHooks.push(disposeNativePopoverBridge);
 
   // =========================================================================
   // 02 / 03 / 06 / 07 生产运行时模块装配层（统一生命周期、异常隔离与卸载清理）
@@ -43966,7 +44009,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             ? isReducedMotionPreferred()
             : Boolean(window?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)
         };
-        if (topbarUsageStyle === 'classic') {
+        if (displayMode === 'full' && !isModeFeatureEnabled('topbarUsage', 'full')) {
+          unmountMainCapsule();
+          unmountClassicTopbarStrip();
+        } else if (topbarUsageStyle === 'classic') {
           unmountMainCapsule();
           mountOrUpdateClassicTopbarStrip(sharedSnapshot);
         } else if (topbarUsageStyle === 'capsule') {
@@ -44033,7 +44079,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const pointerEvents = String(cs?.pointerEvents || node.style?.pointerEvents || '').toLowerCase();
       if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
       if (pointerEvents === 'none' && !hasExplicitHeaderSemantic) return false;
-      // 第三方绝对/固定定位浮层（例如贴底定位的氛围层、水印层、悬浮工具层）不得冒充会话顶栏
+      // 第三方绝对定位或固定定位浮层（例如贴底定位的氛围层、水印层、悬浮工具层）不得冒充会话顶栏
       if ((pos === 'absolute' || pos === 'fixed') && !hasExplicitHeaderSemantic) {
         const inlineBottom = String(node.style?.bottom || '').trim();
         const inlineTop = String(node.style?.top || '').trim();
@@ -44409,7 +44455,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function unmountClassicTopbarStrip() {
-    // 卸载经典顶栏时彻底清理其关联的浮层与延迟计时器，确保切回五槽位胶囊后零残留
+    // 卸载经典顶栏时清理其关联的浮层与延迟计时器，确保切回五槽位胶囊后无残留
     try {
       if (activePickerAnchorId === CLASSIC_QUOTA_RING_ANCHOR
         || activePickerAnchorId === 'badge-quota'
@@ -44453,8 +44499,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   /**
-   * 经典顶栏专属面板打开适配（写在经典组件一侧，绝不修改五槽位胶囊逻辑）：
-   * 辅助栏插件面可见时走原版切换；不可见时以独立浮层精准锚定在经典按钮下方。
+   * 经典顶栏专属面板打开适配（写在经典组件一侧，不修改五槽位胶囊逻辑）：
+   * 辅助栏插件面可见时走原版切换；不可见时以独立浮层准确锚定在经典按钮下方。
    */
   function openClassicAnchoredPanel(kind, anchorId) {
     if (enforceMarketplaceAvoidance()) {
@@ -44575,7 +44621,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
    * 与五槽位胶囊完全互斥隔离。
    */
   function mountOrUpdateClassicTopbarStrip(sharedSnapshot) {
-    if (topbarUsageStyle !== 'classic' || state.disposed || isHostMarketplaceActive()) {
+    if (topbarUsageStyle !== 'classic' || (displayMode === 'full' && !isModeFeatureEnabled('topbarUsage', 'full')) || state.disposed || isHostMarketplaceActive()) {
       unmountClassicTopbarStrip();
       return;
     }
@@ -45183,7 +45229,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         #badge-cli[data-cli-color-mode="custom"] .cli-icon { color: var(--ag-custom-cli-icon, var(--ag-token-accent-default)) !important; }
       `;
 
-      // 1:1 复刻自 v0.9.3 src/renderer/template.html 开头五项 DOM + SVG
+      // 经典顶栏五项 DOM 与 SVG 结构
       const strip = document.createElement('div');
       strip.className = 'ag-classic-strip';
       strip.setAttribute('data-classic-strip', 'true');
@@ -45657,7 +45703,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function mountOrUpdateMainCapsule(mtbMod, sharedSnapshot, langTag, scopeKeyNow) {
-    if (!mainCapsuleEnabled || state.disposed || isHostMarketplaceActive()) {
+    if (!mainCapsuleEnabled || (displayMode === 'full' && !isModeFeatureEnabled('topbarUsage', 'full')) || state.disposed || isHostMarketplaceActive()) {
       unmountMainCapsule();
       return;
     }
@@ -45987,7 +46033,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         lastInsightsHostRoute = curRoute;
         const showProfileHomeNow = isModeFeatureEnabled('profileHome');
         // 精简模式预设的 profileHome 仅控制侧栏「详细上下文」导航按钮是否隐藏，
-        // 个人 Token 用量主页本身始终遵循用户的 profileHomeEnabled 总开关，不得在每次 render() 中被精简模式强行禁用
+        // 个人 Token 用量主页本身始终遵循用户的 profileHomeEnabled 总开关，避免在每次 render() 中被精简模式侧栏显隐误关闭
         insightsHostCtrl.setProfileHomeEnabled?.(Boolean(profileHomeEnabled));
         insightsHostCtrl.setSidebarNavEntryHidden?.(!showProfileHomeNow);
         insightsHostCtrl.syncMount(langTag);
@@ -51785,7 +51831,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const isTest = (typeof process !== 'undefined' && Boolean(process.env?.NODE_TEST_CONTEXT)) ||
       Boolean(state.forceRenderForTest);
     if (!options?.force && !isTest && (!pContext || pContext.hidden || activeContextTab !== 'session' || isContextSettingsView)) return;
-    // 禁止在 display:none 或 0x0 状态下初始化图表后不再重算：标记延迟等待 ResizeObserver 非零尺寸唤醒
+    // 阻止在 display:none 或 0x0 状态下初始化图表后不再重算：标记延迟等待 ResizeObserver 非零尺寸唤醒
     const isRealDomCard = typeof HTMLElement !== 'undefined' && pContext instanceof HTMLElement;
     if (!isTest && isRealDomCard && (Number(pContext.clientWidth) === 0 || Number(pContext.clientHeight) === 0)) {
       card.setAttribute?.('data-om-deferred-chart', 'true');
@@ -53935,7 +53981,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         state.sessionCostTotal = state.sessionCalls.reduce((sum, c) => sum + (c.isPriced ? (c.costUSD || 0) : 0), 0);
       }
 
-      // 清除等待首字计时器与排队->调度状态流转（禁止用轮询时间戳伪造分块间隔）
+      // 清除等待首字计时器与排队->调度状态流转（阻止用轮询时间戳伪造分块间隔）
       const newestPollCall = state.sessionCalls.length ? state.sessionCalls[state.sessionCalls.length - 1] : null;
       if (newestPollCall) {
         if (state.livePendingRequest && state.livePendingRequest.cascadeId === id) {
@@ -62791,7 +62837,31 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       }
     });
 
-    // 注册 4：输入框光环、打字预测光效、实时打字预测引擎、下一句预测与动态光学背景（关闭时彻底 dispose，启用时按最新配置重建）
+    // 注册 3.8：精简模式右栏、精简顶栏、概览切换开关、原生插件菜单桥与底部上下文弹窗桥
+    pluginToggleGate.register('compact-right-pane-suite', {
+      order: 38,
+      dispose: () => {
+        try { closeCompactFullPanelOverlay(); } catch { }
+        try { compactRightPaneCtrl?.unmount?.(); } catch { }
+        try { compactTopbarCtrl?.unmount?.(); } catch { }
+        try { overviewModeToggleCtrl?.unmount?.(); } catch { }
+        try { pluginsSubmenuBridgeCtrl?.dispose?.(); } catch { }
+        pluginsSubmenuBridgeCtrl = null;
+        try { rightPaneNativePopoverBridgeCtrl?.dispose?.(); } catch { }
+        try { globalThis.__AGRightPaneSession?.clearNativeMessageHighlight?.(); } catch { }
+        rightPaneNativePopoverBridgeCtrl = null;
+      },
+      mount: () => {
+        try { mountPluginsSubmenuBridge(); } catch { }
+        try { mountRightPaneNativePopoverBridge(); } catch { }
+        try { syncOverviewModeToggle(); } catch { }
+        if (displayMode === 'compact') {
+          try { syncCompactRightPaneAndTopbar({ force: true }); } catch { }
+        }
+      }
+    });
+
+    // 注册 4：输入框光环、打字预测光效、实时打字预测引擎、下一句预测与动态光学背景（关闭时释放资源，启用时按最新配置重建）
     pluginToggleGate.register('visual-fx-and-prediction', {
       order: 40,
       dispose: () => {

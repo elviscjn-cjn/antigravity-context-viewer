@@ -9,11 +9,11 @@
  * 核心职责：
  * 1. 双层实时半句续写（<5ms 本地会话术语与常用开发短语前缀兜底 + AI 轻量上下文续写）。
  * 2. 空框下一句追问预测（助手完成一轮回复或聚焦空输入框时展示追问建议，按 Tab 填入不发送）。
- * 3. 顺滑前缀消解（用户继续敲下匹配字符时直接前端截断前缀保留剩余幽灵字，零闪烁、零重发请求）。
- * 4. Lexical 官方零污染：显示阶段绝不写入编辑器 DOM 节点树，统一交由 typing-prediction-fx 覆盖层渲染；
+ * 3. 顺滑前缀消解（用户继续敲下匹配字符时直接前端截断前缀保留剩余幽灵字，无闪烁、零重发请求）。
+ * 4. Lexical 官方无污染：显示阶段不写入编辑器 DOM 节点树，统一交由 typing-prediction-fx 覆盖层渲染；
  *    按 Tab 采纳时单次原子写入编辑器，保证一次 Ctrl+Z 整句干净撤回。
  * 5. 额度与性能保护：LRU 内存缓存、60s 异常冷却退避、AbortController 在途取消、
- *    隐藏/失焦/流式回复/中文 IME 组词/原生补全菜单严禁发请求与劫持按键。
+ *    隐藏/失焦/流式回复/中文 IME 组词/原生补全菜单避免发请求与劫持按键。
  * 6. 暴露幂等 start() / mount() / dispose() 生命周期入口，供插件启停门禁统一托管。
  */
 (function (rootScope) {
@@ -511,7 +511,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     4. 顺滑前缀消解（用户输入与幽灵字头部一致时直接前端截断，零闪烁零重发）
+     4. 顺滑前缀消解（用户输入与幽灵字头部一致时直接前端截断，无闪烁零重发）
      ------------------------------------------------------------------------ */
   function consumeMatchingPrefix(currentDraft, baseDraft, currentSuggestion) {
     const cur = String(currentDraft || '');
@@ -649,7 +649,7 @@
    * 2) 标准 Chromium / Electron 下首选单次 document.execCommand('insertText', false, text)
    *    —— 会触发单次 beforeinput(insertText)，Lexical 将其记录为单条 history 事务，按一次 Ctrl+Z 整句撤回；
    * 3) 若不可用，依次回退单次 beforeinput(insertText) -> ClipboardEvent('paste') -> textarea setRangeText / 文本追加。
-   * 严格保证任一通道成功后立即停止，绝不重复写入。
+   * 严格保证任一通道成功后立即停止，不重复写入。
    */
   function insertTextAtomically(editorEl, text, opts = {}) {
     const insertStr = String(text || '');
@@ -1044,7 +1044,7 @@
       const normPrefix = String(draftPrefix || '');
       const ctxSig = hashStringFast(contextSummary.slice(-420));
       const cacheKey = `${mode}|${routeId}|${ctxSig}|${normPrefix}`;
-      // 同键已在途或当前已展示相同建议时直接复用，绝不被轮询重复触发互相顶掉
+      // 同键已在途或当前已展示相同建议时直接复用，不被轮询重复触发互相顶掉
       if (inFlightController && inFlightKey === cacheKey) {
         return { ok: true, skipped: true, reason: 'already_in_flight' };
       }
@@ -1243,7 +1243,7 @@
         return;
       }
 
-      // 顺滑前缀消解：已有幽灵字且用户刚刚敲下的字完全吻合幽灵字开头 -> 零闪烁零重发！
+      // 顺滑前缀消解：已有幽灵字且用户刚刚敲下的字完全吻合幽灵字开头 -> 无闪烁零重发！
       if (activeState.editorEl === editorEl && activeState.suggestion) {
         const consumed = consumeMatchingPrefix(draft, activeState.baseDraft, activeState.suggestion);
         if (consumed.matched) {

@@ -3575,7 +3575,7 @@
         });
       }
 
-      // 外部点击关闭改为以 pointerdown 起点判定：凡起点在滚轮卡片内，无论拖出到哪里松手均绝不误关窗口
+      // 外部点击关闭改为以 pointerdown 起点判定：凡起点在滚轮卡片内，无论拖出到哪里松手均不误关窗口
       if (doc && typeof doc.addEventListener === 'function' && !doc._agPlanWheelDocBound) {
         doc._agPlanWheelDocBound = true;
         docPointerDownHandler = (e) => {

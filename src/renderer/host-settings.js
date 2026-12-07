@@ -2837,7 +2837,7 @@ function createHostSettingsController(deps = {}) {
         });
         return Boolean(res !== false);
       }
-      // 个人主页关闭时绝不静默打开开关，而是定位到已有启用开关并给出清晰提示
+      // 个人主页关闭时不静默打开开关，而是定位到已有启用开关并给出清晰提示
       const fallbackOpts = {
         page: 'settings',
         subpage: 'session',

@@ -1169,7 +1169,7 @@ function registerMeterIpcHandlers(ipcMain) {
     const url = isLocalMainFrameSender(event);
     if (!url) throw new Error('仅允许本机主聊天窗口');
     try {
-      // 严格绑定当前请求窗口的回环 origin 与同源凭据，禁止双开客户端时串连到另一实例的语言服务
+      // 严格绑定当前请求窗口的回环 origin 与同源凭据，阻止双开客户端时串连到另一实例的语言服务
       const senderAuthOpts = buildSenderOriginAuthOptions(event, url.origin);
       const resolveCsrfToken = createSenderCsrfResolver(event, url.origin);
       return await getTokenHistoryResponse({
@@ -1230,7 +1230,7 @@ function registerMeterIpcHandlers(ipcMain) {
         browsePoolKey: typeof options?.browsePoolKey === 'string' ? options.browsePoolKey : null,
         origin: url.origin,
         backendSource: 'electron-ipc',
-        // 本机主窗口禁止跨进程盲扫 daemon/hub_*.json，避免双客户端并发时误连另一实例的语言服务；远程 SSH 会话保持原回退行为
+        // 本机主窗口阻止跨进程盲扫 daemon/hub_*.json，避免双客户端并发时误连另一实例的语言服务；远程 SSH 会话保持原回退行为
         allowDaemonFallback: isRemoteSender,
         ...senderAuthOpts,
         ...(resolveCsrfToken ? { resolveCsrfToken } : {}),

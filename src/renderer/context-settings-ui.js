@@ -355,7 +355,7 @@ const {
   scrollbar-gutter: stable;
   background: transparent;
   color: var(--foreground, #ececef);
-  font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", var(--ag-host-font-family, system-ui), sans-serif;
+  font-family: var(--ag-host-font-family, inherit);
   font-size: 13px;
   font-weight: 400;
   line-height: 1.45;
@@ -463,6 +463,10 @@ const {
   --ag-ns-danger: #DC2626;
   --ag-ns-ok: #059669;
   --ag-ns-warn: #D97706;
+}
+
+.ag-ns-page {
+  font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", var(--ag-host-font-family, system-ui), sans-serif;
 }
 
 :host,
@@ -7979,7 +7983,7 @@ svg[hidden] {
     var pageItems = filtered.slice(startIdx, startIdx + localState.pageSize);
 
     // 刷新动效中或用户正在按下交互锁定窗口内，延迟自动轮询的整表重绘防止吞掉 click 与引发频闪；
-    // 但用户主动触发的筛选/翻页/卡片切换（opts.forceRows === true）绝不得被后台刷新动效锁死。
+    // 但用户主动触发的筛选/翻页/卡片切换（opts.forceRows === true）不得被后台刷新动效锁死。
     if (opts.forceRows && localState.refreshMotions.size > 0) {
       localState.refreshMotions.forEach(function (m) {
         cancelMotionTimers(m);
@@ -9552,7 +9556,7 @@ svg[hidden] {
 
   /**
    * 单源生成当前环境全部可用插件设置的原生搜索索引。
-   * 严禁收录任何账号邮箱、代理 URL 值、本机安装路径文本或诊断输出正文。
+   * 避免收录任何账号邮箱、代理 URL 值、本机安装路径文本或诊断输出正文。
    * @param {Object} ctx
    * @returns {Array<Object>}
    */

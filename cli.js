@@ -2141,7 +2141,7 @@ async function runWatchDaemon(options = {}) {
     while (!stopped && cycles < maxCycles) {
       cycles++;
 
-      // 单一执行方受控重启闭环（仅响应经过鉴权的切号/主动重启请求，绝不影响用户主动退出语义）
+      // 单一执行方受控重启闭环（仅响应经过鉴权的切号/主动重启请求，不影响用户主动退出语义）
       if (controlledRestartState && controlledRestartState.pendingExecution) {
         const reqCtx = controlledRestartState;
         reqCtx.pendingExecution = false;
@@ -2510,7 +2510,7 @@ async function runWatchDaemon(options = {}) {
         }
 
         // Windows 官方更新器 (--force-run) 会在覆写 app.asar 后 1 秒内直接拉起带 --updated 的新版宿主，
-        // 若不处理则用户刚更完看到的窗口彻底掉插件。此处仅在满足 4 重安全门禁时，对刚启动的 --updated 窗口执行一次无感重启恢复。
+        // 若不处理则用户刚更完看到的窗口丢失插件。此处仅在满足 4 重安全门禁时，对刚启动的 --updated 窗口执行一次无感重启恢复。
         const canAttemptFreshUpdateCycle = Boolean(
           effectivePlatform === 'win32'
           && !options.liveOnly

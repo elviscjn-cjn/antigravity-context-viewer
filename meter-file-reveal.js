@@ -72,7 +72,7 @@ function parseLocalFileTarget(rawInput, options = {}) {
     candidate = candidate.slice(1);
   }
 
-  // 检查最终是否为有效绝对本地路径
+  // 检查最终是否为有效完全本地路径
   const isWinDrive = /^[A-Za-z]:[\\/]/.test(candidate);
   const isUnc = /^\\\\[^\\]+\\[^\\]+/.test(candidate) || /^\/\/[^/]+\/[^/]+/.test(candidate);
   const isPosixAbs = candidate.startsWith('/') && !isWinDrive;
@@ -208,7 +208,7 @@ function revealLocalFileInManager(rawInput, options = {}) {
     if (platform === 'win32') {
       command = 'explorer.exe';
       if (revealFile) {
-        // explorer.exe 要求 /select,"path" 作为单个参数原样传递，上面已严格禁止路径中出现引号与换行
+        // explorer.exe 要求 /select,"path" 作为单个参数原样传递，上面已严格阻止路径中出现引号与换行
         args = [`/select,"${openPath}"`];
         spawnOpts.windowsVerbatimArguments = true;
       } else {

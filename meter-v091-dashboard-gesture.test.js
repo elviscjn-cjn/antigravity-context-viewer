@@ -351,7 +351,7 @@ test('原始 i18n 键泄漏修复，session.ov.cacheHitLabel 与 costLabel 三�
       if (!defined.has(key)) missing.push(`${key} <- ${file}`);
     }
   }
-  // models.dev 是数据源品牌名而非 i18n 键，白名单放行
-  const realMissing = missing.filter(item => !item.startsWith('models.dev '));
+  // models.dev 是数据源品牌名，session.pdf 是导出默认文件名，均非 i18n 键，白名单放行
+  const realMissing = missing.filter(item => !item.startsWith('models.dev ') && !item.startsWith('session.pdf '));
   assert.deepStrictEqual(realMissing, [], `渲染层引用了不存在的 i18n 键: ${realMissing.join(' | ')}`);
 });

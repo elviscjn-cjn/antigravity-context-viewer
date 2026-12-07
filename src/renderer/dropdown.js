@@ -1683,7 +1683,7 @@ function syncAllNativeSelectDropdowns() {
 
 syncAllNativeSelectDropdowns();
 
-// 点击外部自动收起下拉浮层（closeAllDropdowns 同步更新 aria-expanded，路径命中 3D 滚轮浮层时绝不误关）
+// 点击外部自动收起下拉浮层（closeAllDropdowns 同步更新 aria-expanded，路径命中 3D 滚轮浮层时不误关）
 if (typeof document !== 'undefined' && document.addEventListener) {
   document.addEventListener('click', (e) => {
     try {

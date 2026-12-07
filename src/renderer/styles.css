@@ -763,11 +763,6 @@
       border: 0 !important;
     }
 
-    *, *::before, *::after {
-      scrollbar-width: thin;
-      scrollbar-color: var(--ag-scrollbar-thumb) transparent;
-    }
-
     ::-webkit-scrollbar {
       width: 6px;
       height: 6px
@@ -4636,7 +4631,7 @@
     }
 
     /* =========================================================================
-       10.html 原样移植 · 纯平 #181818 双池四行模型额度看板 + 70px 圆盘 + 三段式零残留动效
+       纯平 #181818 双池四行模型额度看板 + 70px 圆盘 + 三段式无残留动效
        ========================================================================= */
     #panel-quota {
       --qb-bg-canvas: #181818;

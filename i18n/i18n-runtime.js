@@ -79,7 +79,7 @@
   }
 
   // Issue #203：单段全小写高频源码目录/路径关键词，仅精确大小写命中词典时才允许翻译（如 "Apps"->"应用", "Docs"->"官方文档"），
-  // 禁止通过 lowerDictionary 大小写不敏感兜底误将文件树或路径片段中的 lowercase "apps" / "docs" 翻成中文。
+  // 阻止通过 lowerDictionary 大小写不敏感兜底误将文件树或路径片段中的 lowercase "apps" / "docs" 翻成中文。
   var LOWERCASE_PATH_SEGMENT_BLOCKLIST = {
     apps: 1, app: 1, docs: 1, doc: 1, src: 1, lib: 1, dist: 1, build: 1, bin: 1,
     pkg: 1, pkgs: 1, tmp: 1, var: 1, etc: 1, opt: 1, home: 1, root: 1,
@@ -106,7 +106,7 @@
     // Windows 相对/根反斜杠路径（如 xx-admin-ui\apps、\apps\web、.\src\docs、..\docs）
     if (/^(?:\.{1,2}|~)?\\[^\s]+$/.test(s)) return true;
     if (/^[a-zA-Z0-9_.\-@]+(?:\\[a-zA-Z0-9_.\-@]+)+\\?$/.test(s)) return true;
-    // POSIX 绝对/前导斜杠/点相对/波浪线路径（如 /xx-admin-ui/docs/、/docs/、./apps、../docs、~/docs）
+    // POSIX 根路径/前导斜杠/点相对/波浪线路径（如 /xx-admin-ui/docs/、/docs/、./apps、../docs、~/docs）
     if (/^(?:\.{1,2}|~)\/[a-zA-Z0-9_.\-@\/]*$/.test(s)) return true;
     if (/^\/[a-zA-Z0-9_.\-@][a-zA-Z0-9_.\-@\/]*$/.test(s)) return true;
     // 常规相对斜杠路径（支持末尾斜杠，如 xx-admin-ui/docs/、src/apps/index.ts；排除纯数字比例如 12/24）
@@ -1358,7 +1358,7 @@
 
   /**
    * PR #90：插件自有节点判定（宿主层 + 顶层径向挂载 + 底栏状态条 + 全页/四视角/侧栏导航）。
-   * 命中后悬停入口与 MutationObserver 立即返回，绝不将插件英文 UI 误译为中文。
+   * 命中后悬停入口与 MutationObserver 立即返回，不将插件英文 UI 误译为中文。
    */
   function isPluginOwnedNode(el) {
     if (!el || el.nodeType !== 1) return false;

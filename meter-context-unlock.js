@@ -809,7 +809,7 @@ function checkGate3A(buf, textOff, sym, arch, options = {}) {
     defaultCandidateCount: defHits.length
   };
 
-  // 一致性验证：若 clamp 与 default 状态矛盾，必须报告 partial 状态，禁止盲目覆盖
+  // 一致性验证：若 clamp 与 default 状态矛盾，必须报告 partial 状态，阻止盲目覆盖
   if (hasDefaultSite) {
     if (chosenClamp.state === 'ORIG' && chosenDef.state !== 'ORIG') {
       return { ...baseInfo, status: 'partial', reason: `Gate 3A 部分匹配：clamp 为官方默认 (${origLimit.toLocaleString('en-US')})，但 default 站点为 ${chosenDef.limit.toLocaleString('en-US')}` };
@@ -1188,7 +1188,7 @@ function doesSidecarMatchTarget(sidecar, target, container, gate3b) {
 /**
  * 安全清理因运行中文件占用重命名产生的历史残留文件 (.old_*)
  * 严格只处理 targetDir 目录下且命名匹配 `<targetName>.old_<timestamp>` 的孤立旧文件
- * 绝对不触碰原版备份 (.orig)、当前目标文件及其他无关文件
+ * 完全不触碰原版备份 (.orig)、当前目标文件及其他无关文件
  */
 function cleanupOldReplacedFiles(targetDir, targetFileName, excludePath = null) {
   const cleaned = [];

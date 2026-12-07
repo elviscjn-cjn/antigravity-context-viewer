@@ -43,7 +43,7 @@ let _officialPluginStateCache = { path: null, sig: null, value: null };
 
 /**
  * 只读读取 Antigravity 官方 ~/.gemini/config/config.json 中 plugins["context-meter"].enabled 状态。
- * 绝不写入该文件；字段缺省或文件不存在/解析失败时默认按 true 兼容。
+ * 不写入该文件；字段缺省或文件不存在/解析失败时默认按 true 兼容。
  */
 function readOfficialPluginEnabledState(options = {}) {
   const pluginName = String(options.pluginName || OFFICIAL_PLUGIN_NAME).trim() || OFFICIAL_PLUGIN_NAME;
@@ -772,7 +772,7 @@ async function evaluateGuardTick(ctx = {}) {
   const currentSha = inspected.asarSha256 || `${inspected.hostVersion || 'unknown'}:${fileSig}`;
 
   // 防回退安全门禁：若目标 app.asar 的哈希与 installation.json 记录的最新受管安装哈希完全一致且磁盘已含 meter 补丁，
-  // 说明这是用户/安装器刚刚合法写入的新版构建，绝不允许旧守护进程用旧版 live-runtime 将其回退覆盖！
+  // 说明这是用户/安装器刚刚合法写入的新版构建，不允许旧守护进程用旧版 live-runtime 将其回退覆盖！
   if (inspected.disk?.meter && inspected.asarSha256) {
     try {
       const mp = path.join(stateDir, 'installation.json');
@@ -1656,7 +1656,7 @@ async function refreshHostGuardAfterUpgrade(options = {}) {
 
 /**
  * 安装完成后同步或平稳切换同一 targetKey 下已运行的常驻守护进程（包含未注册开机自启、单独运行 watch --persistent 的守护）。
- * 绝不给未启用 hostGuard 的用户擅自注册开机自启，仅把旧版/异源运行中的同目标守护平滑切换到最新 live-runtime。
+ * 不给未启用 hostGuard 的用户擅自注册开机自启，仅把旧版/异源运行中的同目标守护平滑切换到最新 live-runtime。
  */
 async function refreshActiveTargetGuardAfterInstall(options = {}) {
   const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getStateDir();

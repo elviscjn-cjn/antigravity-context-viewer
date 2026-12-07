@@ -203,7 +203,7 @@
 
   /**
    * 从 Antigravity 2.38.0 侧栏容器的 React Fiber 中只读提取全量未归档会话 ID 集合及项目分组映射。
-   * 归档或删除的会话会立即从宿主侧栏分组中移除，因此可精准剔除已归档会话的幽灵计数。
+   * 归档或删除的会话会立即从宿主侧栏分组中移除，因此可剔除已归档会话的幽灵计数。
    * 在非宿主 DOM（如单测）中无 React Fiber 时返回 null，保持完全兼容。
    */
   function extractHostSidebarContext(doc) {
@@ -402,7 +402,7 @@
         box-shadow: 0 0 0 1px var(--ag-status-pill-accent, #60a5fa);
         font-weight: 600;
       }
-      /* 思考极光毛玻璃期间：纯 CSS 稳定透明毛玻璃并保留各状态原色微光，彻底杜绝动态属性增删引起的乒乓频闪 */
+      /* 思考极光毛玻璃期间：纯 CSS 稳定透明毛玻璃并保留各状态原色微光，避免动态属性增删引起的乒乓频闪 */
       html.ag-dynbg-active.ag-dynbg-thinking .ag-sb-filter-chip {
         background-color: color-mix(in srgb, var(--ag-status-pill-bg, rgba(255, 255, 255, 0.08)) 48%, rgba(255, 255, 255, 0.06)) !important;
         border-color: color-mix(in srgb, var(--ag-status-pill-border, rgba(255, 255, 255, 0.14)) 68%, rgba(255, 255, 255, 0.16)) !important;
@@ -885,7 +885,7 @@
         badge.setAttribute(ICON_ATTR, 'icon');
         badge.setAttribute('data-testid', 'ag-sidebar-status-icon');
         badge.innerHTML = buildSvgSafe(14);
-        // 锚定墙钟相位，即便宿主在思考期局部重绘会话行导致节点重建，进行中旋转弧也能丝滑接续零闪烁
+        // 锚定墙钟相位，即便宿主在思考期局部重绘会话行导致节点重建，进行中旋转弧也能丝滑接续无闪烁
         try {
           const spinOffsetSec = ((Date.now() % 3400) / 1000).toFixed(3);
           badge.style?.setProperty?.('--ag-sb-spin-offset', `-${spinOffsetSec}s`);
@@ -1280,7 +1280,11 @@
       }
       if (typeof patch.filterBarEnabled === 'boolean' && patch.filterBarEnabled !== filterBarEnabled) {
         filterBarEnabled = patch.filterBarEnabled;
-        if (!filterBarEnabled) activeStatuses.clear();
+        if (!filterBarEnabled) {
+          activeStatuses.clear();
+          persistFilterIfEnabled();
+          restoreAutoExpandedSections();
+        }
         changed = true;
       }
       if (typeof patch.rememberFilter === 'boolean' && patch.rememberFilter !== rememberFilter) {

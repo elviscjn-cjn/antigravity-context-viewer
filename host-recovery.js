@@ -135,7 +135,7 @@ function checkHasPriorInstallHistory(stateDir, manifestInfo, disk, targetKey = n
         if (entries.some(name => name.endsWith(`-${targetKey}-base.asar`) && name.startsWith('app-'))) {
           return true;
         }
-        // 多目标场景下若已存在明确的 targetKey，禁止误用其他目标目录的备份判定当前目标曾安装过
+        // 多目标场景下若已存在明确的 targetKey，阻止误用其他目标目录的备份判定当前目标曾安装过
         return false;
       }
       if (entries.some(name => name.endsWith('.asar') && name.startsWith('app-'))) {

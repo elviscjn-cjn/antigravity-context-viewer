@@ -4,10 +4,10 @@
  *
  * 职责：
  * 1. 挂载在 Antigravity 原生右侧「概览」([data-testid="overview-panel"]) 自然文档流末尾（原生任务、文件、上传内容之后），
- *    零固定屏幕坐标、自适应宽窄栏（340px 基准，拖宽自适应）、保证全文档唯一单实例。
+ *    不依赖固定屏幕坐标、自适应宽窄栏（340px 基准，拖宽自适应）、保持全文档唯一单实例。
  * 2. 复用 context-inspector.js 七类、ctx-breakdown.js 官方分段与 right-pane-session.js 会话/轮次口径：
  *    - 用户/助手消息合并展示「消息」，一次展开下钻保留区分；
- *    - 工具结果与工具定义分开；仅在存在可靠数据来源时拆分 MCP 工具与系统工具，严禁父子重复加总；
+ *    - 工具结果与工具定义分开；仅在存在可靠数据来源时拆分 MCP 工具与系统工具，避免父子重复加总；
  *    - 实报 / 估算 / 未归因明确标注；延迟加载仅在有数据时单列且不计入已占用；缺字段显未知、真零显零。
  * 3. 压缩线观测学习（按同模型+同窗口最近最多 5 次确认压缩前观测中位数，标注「观测估算」；
  *    优先使用可验证宿主阈值；无观测不画线；跨会话/切模型不计入；距压缩线 <= 15% 温和提示；
@@ -49,7 +49,7 @@
     return isLight ? (BRAND_LOGO_DATA_URIS.light || BRAND_LOGO_DATA_URIS.dark || '') : (BRAND_LOGO_DATA_URIS.dark || BRAND_LOGO_DATA_URIS.light || '');
   }
 
-  // Claude 式中性炭灰底与语义配色（深/浅双主题可读）
+  // 中性炭灰底与语义配色（深/浅双主题可读）
   const COMPACT_PALETTE = Object.freeze({
     dark: Object.freeze({
       messages: '#338CED',
@@ -144,7 +144,7 @@
     })
   });
 
-  // 耗尽预测窗口与防抖动门槛常量（沿用参考实现 QuotaPoolsWidget.js computeQuotaPaceInfo）
+  // 耗尽预测窗口与冷启动/超速门槛常量
   const QUOTA_5H_WINDOW_MS = 5 * 3600_000;
   const QUOTA_WEEKLY_WINDOW_MS = 7 * 86400_000;
   const QUOTA_PACE_WINDOW_TOLERANCE_MS = 5 * 60_000;
@@ -641,7 +641,7 @@
   }
 
   /**
-   * 根据当前模型窗口上限与已用 Token 生成 Claude 风格自动压缩阈值档位（严格落在 50~99% 合法区间）。
+   * 根据当前模型窗口上限与已用 Token 生成自动压缩阈值档位（落在 50~99% 合法区间）。
    */
   function buildAutoCompactPresets(limitTokens, usedTokens, lang = 'zh-CN') {
     const lim = toPositive(limitTokens);
@@ -922,24 +922,26 @@
       };
     };
 
-    const loadObject = (rawObj) => {
+    const loadObject = (rawObj, optsLoad = {}) => {
       if (!rawObj || typeof rawObj !== 'object' || Array.isArray(rawObj)) return;
       const src = rawObj.buckets && typeof rawObj.buckets === 'object' ? rawObj.buckets : rawObj;
       for (const [bk, list] of Object.entries(src)) {
         if (!bk || !Array.isArray(list)) continue;
-        const clean = [];
-        const seenEvents = new Set();
         for (const item of list) {
           const s = sanitizeRecord(item);
           if (!s) continue;
           const expectedKey = buildCompactionBucketKey(s.modelKey, s.windowTokens);
-          if (!expectedKey || seenEvents.has(s.eventKey)) continue;
-          seenEvents.add(s.eventKey);
-          clean.push(s);
+          if (!expectedKey) continue;
+          const existing = buckets.get(expectedKey) || [];
+          if (existing.some(it => it.eventKey === s.eventKey)) continue;
+          const merged = existing.concat([s]);
+          merged.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+          buckets.set(expectedKey, merged.slice(-MAX_OBS_PER_BUCKET));
         }
-        if (clean.length) {
-          buckets.set(bk, clean.slice(-MAX_OBS_PER_BUCKET));
-        }
+      }
+      while (buckets.size > MAX_OBS_BUCKETS) {
+        const oldestKey = buckets.keys().next().value;
+        buckets.delete(oldestKey);
       }
     };
 
@@ -1062,7 +1064,7 @@
     };
 
     const mergeExternalData = (rawObj) => {
-      loadObject(rawObj);
+      loadObject(rawObj, { merge: true });
     };
 
     return {
@@ -1216,7 +1218,7 @@
    * - 复用 right-pane-session 的主指标，保证与完整模式同会话同请求分子分母严格一致
    * - 归并用户/助手消息为「消息」，并在 children 中保留精确区分
    * - 工具结果与工具定义严格分开；有可靠来源数据时才拆 MCP 工具与系统工具
-   * - 绝不把延迟加载加入已占用；严格防止父子重复加总
+   * - 延迟加载单独列示，不计入已占用；防止父子重复加总
    */
   function buildCompactContextModel(input = {}) {
     const lang = resolveLang(input.lang);
@@ -1542,7 +1544,7 @@
     } else if (input.breakdown && Array.isArray(input.breakdown.items)) {
       breakdownSourceKind = input.breakdown.source === 'host_db' ? 'host_db' : 'estimated';
       // 重要：buildSessionCompositionBreakdown 中 injections/skills 标记了 overlapped: true（与主消息/注入重叠），
-      // 绝不可与父项重复加总！仅当非重叠或采用 context-inspector 已归一化的 7 类项才累加。
+      // 避免与父项重复加总，仅当非重叠或采用 context-inspector 已归一化的 7 类项才累加。
       const rawItems = input.breakdown.items;
       const hasExplicitSevenCatShape = rawItems.some(it => it?.key === 'toolResults');
       for (const it of rawItems) {
@@ -1588,7 +1590,7 @@
       }
     }
 
-    // 显式传入的延迟加载项（如有，绝不计入已占用）
+    // 显式传入的延迟加载项（不计入已占用）
     if (Array.isArray(input.deferredItems)) {
       for (const df of input.deferredItems) {
         const tok = toPositive(df?.tokens);
@@ -1603,7 +1605,7 @@
       }
     }
 
-    // 本机真实未加载 MCP 工具 -> 延迟加载项（不计入已占用）+ 底部 Claude 风格可折叠清单
+    // 本机未加载 MCP 工具 -> 延迟加载项（不计入已占用）+ 底部可折叠清单
     const deferredMcpList = [];
     if (Array.isArray(envInv?.mcpTools) && envInv.mcpTools.length > 0) {
       for (const mt of envInv.mcpTools) {
@@ -2093,7 +2095,7 @@
   }
 
   /**
-   * 计算单个额度窗口的耗尽预测（严格沿用 QuotaPoolsWidget.js computeQuotaPaceInfo 的冷启动与超速门槛）：
+   * 计算单个额度窗口的耗尽预测（带冷启动与超速门槛）：
    * - 优先复用已有 resetAtMs / pace.windowDurationMs / remainingFraction；
    * - 切号、快照过期、已过重置时间、缺重置时间、刚开周期或尚无消耗时清除/隐藏预测；
    * - 零余额直接返回 exhausted（显示「已耗尽」）；
@@ -2216,7 +2218,7 @@
       return emptyResult('none', 'idle_or_new_cycle');
     }
 
-    // 沿用 computeQuotaPaceInfo 冷启动门槛
+    // 防抖动冷启动门槛：已过周期 >= 5% 且已用 >= 1%，或已用 >= 15% 且至少经过 1 分钟
     const canForecast =
       safeUsed < 99.95 &&
       ((elapsedRatio >= 0.05 && safeUsed >= 1) || (elapsedMs >= 60_000 && safeUsed >= 15));
@@ -2416,22 +2418,23 @@
       const b = findBucket(winKey);
       const frac = toFiniteNonNeg(b?.remainingFraction);
       const pct = frac !== null ? Math.min(100, Math.max(0, frac * 100)) : null;
-      const usedPct = pct !== null ? Math.max(0, Math.min(100, 100 - pct)) : null;
       const resetAtMs = resolveBucketResetAtMs(b);
       const windowMs = resolveBucketWindowMs(b, winKey);
       const hasData = Boolean(b && pct !== null && !pool?.noPermission && !accountMismatchWithView);
-      const isExhausted = Boolean(hasData && (b?.isExhausted === true || pct <= 0.0001));
-      const tone = pool?.noPermission ? 'unknown' : resolveQuotaTone(pct);
+      const effectivePct = hasData ? pct : null;
+      const usedPct = effectivePct !== null ? Math.max(0, Math.min(100, 100 - effectivePct)) : null;
+      const isExhausted = Boolean(hasData && (b?.isExhausted === true || effectivePct <= 0.0001));
+      const tone = pool?.noPermission ? 'unknown' : resolveQuotaTone(effectivePct);
       const toneText = isExhausted
         ? ''
         : (tone === 'bad' ? copy.quotaCritical : (tone === 'warn' ? copy.quotaLow : ''));
-      const usageTier = resolveQuotaUsageTier(pct, { noPermission: Boolean(pool?.noPermission), isExhausted });
+      const usageTier = resolveQuotaUsageTier(effectivePct, { noPermission: Boolean(pool?.noPermission), isExhausted });
       const barColors = {
         dark: tierPaletteDark[usageTier] || tierPaletteDark.unknown,
         light: tierPaletteLight[usageTier] || tierPaletteLight.unknown
       };
       const barColor = activeTierPalette[usageTier] || activeTierPalette.unknown;
-      const segments = buildQuotaSegments(hasData ? pct : null, QUOTA_SEGMENT_COUNT);
+      const segments = buildQuotaSegments(effectivePct, QUOTA_SEGMENT_COUNT);
       const cd = formatResetCountdown(resetAtMs, nowMs, lang, b?.countdownText);
       const resetText = cd ? fmtTpl(copy.quotaResetIn, { t: cd }) : copy.quotaResetUnknown;
       const asMatch = doesAutoSwitchMatch(input.autoSwitchConfig, pool, winKey);
@@ -2442,14 +2445,14 @@
         prevWin
         && (
           (resetAtMs && prevWin.resetAtMs && (resetAtMs - prevWin.resetAtMs) > 60_000)
-          || (pct !== null && prevWin.remainingPct !== null && (pct - prevWin.remainingPct) >= 4)
+          || (effectivePct !== null && prevWin.remainingPct !== null && (effectivePct - prevWin.remainingPct) >= 4)
         )
       );
 
       const forecast = computeCompactQuotaDepletionForecast({
         bucket: b,
         windowKey: winKey,
-        remainingPct: pct,
+        remainingPct: effectivePct,
         hasData,
         isExhausted,
         isStale: isStale || accountMismatchWithView,
@@ -2471,14 +2474,14 @@
         isExhausted,
         isClaudePool,
         poolTheme,
-        remainingPct: pct,
+        remainingPct: effectivePct,
         usedPct,
         resetAtMs,
         windowMs,
         cycleResetDetected,
         pctText: pool?.noPermission
           ? copy.quotaNoPerm
-          : (pct !== null ? `${Math.round(pct)}%` : copy.unknown),
+          : (effectivePct !== null ? `${Math.round(effectivePct)}%` : copy.unknown),
         tone,
         toneText,
         usageTier,
@@ -2545,7 +2548,7 @@
   }
 
   // =========================================================================
-  // 5. 宿主原生「概览」右栏挂载点定位（自然文档流末尾，零固定坐标）
+  // 5. 宿主原生「概览」右栏挂载点定位（自然文档流末尾，不依赖固定屏幕坐标）
   // =========================================================================
 
   function isVisibleElement(el) {
@@ -2610,7 +2613,7 @@
   }
 
   // =========================================================================
-  // 6. 样式定义（Claude 式中性炭灰 + 圆润无衬线 + 深浅主题 + 悬停/键盘聚焦联动）
+  // 6. 样式定义（中性炭灰 + 圆润无衬线 + 深浅主题 + 悬停/键盘聚焦联动）
   // =========================================================================
 
   const COMPACT_PANE_CSS = `
@@ -2618,10 +2621,10 @@
       from { transform: rotate(0deg); }
       to { transform: rotate(360deg); }
     }
-    /* 精简模式下：通过纯 CSS flex order 与 display:contents 零 DOM 搬迁实现精准层级排布：
+    /* 精简模式下通过 CSS flex order 与 display:contents 保持原 DOM 结构并按层级排布：
        1) 顶部原生快捷操作区（审查/文件列表/终端/插件）置顶 (order: -30)
        2) 精简上下文上半部与 MCP/记忆折叠清单紧接其下 (order: -20)
-       3) 原生「子智能体」「已使用技能」无缝融入精简上下文折叠清单区 (order: -16, -15) 且保留 100% 原生交互
+       3) 原生「子智能体」「已使用技能」融入折叠清单区 (order: -16, -15) 并保留原生交互
        4) 精简上下文下半部（模型上下文长度/压缩会话/额度/刷新）承接其后 (order: -10)
        5) 其余原生工作区区块（后台任务/已修改文件/上传内容）紧跟在精简面板下方 (order: 0) */
     [data-ag-compact-overview="true"] {
@@ -2795,6 +2798,7 @@
       --ag-cp-menu-bg: #262628;
       --ag-cp-menu-border: rgba(255, 255, 255, 0.11);
       --ag-cp-menu-active: rgba(255, 255, 255, 0.11);
+      --ag-cp-menu-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
       --ag-cp-ac-pill-bg: rgba(255, 255, 255, 0.08);
       --ag-cp-ac-pill-hover: rgba(255, 255, 255, 0.135);
       --ag-cp-ac-check: #60a5fa;
@@ -2842,6 +2846,7 @@
       --ag-cp-menu-bg: #ffffff;
       --ag-cp-menu-border: rgba(24, 24, 27, 0.12);
       --ag-cp-menu-active: rgba(24, 24, 27, 0.075);
+      --ag-cp-menu-shadow: 0 10px 26px rgba(24, 24, 27, 0.14);
       --ag-cp-ac-pill-bg: rgba(24, 24, 27, 0.06);
       --ag-cp-ac-pill-hover: rgba(24, 24, 27, 0.105);
       --ag-cp-ac-check: #2563eb;
@@ -4501,7 +4506,7 @@
     let remountBurstRaf = null;
     let cooldownTickTimer = null;
 
-    // 显式追踪所有全局/容器监听器，确保卸载后严格归零且可审计
+    // 显式追踪所有全局/容器监听器，卸载时统一回收
     const activeListeners = new Set();
     function addTrackedListener(target, type, fn, options) {
       if (!target || typeof target.addEventListener !== 'function') return;
@@ -4794,8 +4799,13 @@
       if (!acMenuOpen || !rootEl) return;
       const target = ev?.target;
       if (!(target && rootEl.contains(target) && target.closest?.('.ag-cp-ac-box'))) {
+        const wasCustom = acCustomEditing;
         acMenuOpen = false;
         acCustomEditing = false;
+        if (wasCustom) {
+          render(lastContextModel, lastQuotaModel, { force: true });
+          return;
+        }
         const acMenu = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-menu"]');
         const acBtn = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-trigger"]');
         if (acMenu) acMenu.hidden = true;
@@ -4820,8 +4830,17 @@
 
     function onDocKeyDown(ev) {
       if (ev?.key === 'Escape' && acMenuOpen && rootEl) {
+        const wasCustom = acCustomEditing;
         acMenuOpen = false;
         acCustomEditing = false;
+        if (wasCustom) {
+          render(lastContextModel, lastQuotaModel, { force: true });
+          const nextAcBtn = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-trigger"]');
+          if (nextAcBtn) {
+            try { nextAcBtn.focus(); } catch { }
+          }
+          return;
+        }
         const acMenu = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-menu"]');
         const acBtn = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-trigger"]');
         if (acMenu) acMenu.hidden = true;
@@ -5027,6 +5046,15 @@
         syncCooldownTickTimer(qModel);
         return { mounted: true, rendered: false, skipped: true };
       }
+      // 输入框编辑期间跳过后台非强制重绘，避免 replaceChildren 抢走键盘焦点
+      if (!renderOpts.force && rootEl.childElementCount > 0) {
+        const activeEl = doc?.activeElement || null;
+        const activeTag = String(activeEl?.tagName || '').toUpperCase();
+        if (activeEl && (activeTag === 'INPUT' || activeTag === 'TEXTAREA') && typeof rootEl.contains === 'function' && rootEl.contains(activeEl)) {
+          syncCooldownTickTimer(qModel);
+          return { mounted: true, rendered: false, skipped: true, reason: 'input_focused' };
+        }
+      }
       lastRenderSig = sig;
 
       const mk = (tag, cls, txt) => {
@@ -5138,7 +5166,7 @@
       }
       ctxBody.appendChild(clineRow);
 
-      // 4.5 Claude 式「自动压缩阈值」行（紧贴分段条下方：圆角胶囊下拉 + 纵向极简浮层 + 蓝色细对勾 + 将立即压缩标注）
+      // 4.5 「自动压缩阈值」行（紧贴分段条下方：胶囊下拉 + 纵向浮层 + 对勾 + 将立即压缩标注）
       const ctl = ctxModel?.controls || null;
       if (ctl && ctl.autoCompact) {
         const makeSvgIcon = (pathD, size, strokeW, fallbackText) => {
@@ -5509,7 +5537,7 @@
       metaUl.appendChild(availLi);
       ctxBody.appendChild(metaUl);
 
-      // 8. 延迟加载（仅在有数据时单列，绝不计入已占用，1:1 复刻 Claude 样式）
+      // 8. 延迟加载（仅在有数据时单列，不计入已占用）
       if (ctxModel.deferredItems && ctxModel.deferredItems.length > 0) {
         const defUl = mk('ul', 'ag-cp-rows');
         for (const df of ctxModel.deferredItems) {
@@ -5528,7 +5556,7 @@
         ctxBody.appendChild(defUl);
       }
 
-      // 8.2 1:1 复刻 Claude 底部可折叠清单行（> MCP 工具 N / > 记忆文件 N / > MCP 工具（延迟加载） N）
+      // 8.2 底部可折叠清单行（> MCP 工具 N / > 记忆文件 N / > MCP 工具（延迟加载） N）
       if (Array.isArray(ctxModel.inventoryLists) && ctxModel.inventoryLists.length > 0) {
         ctxBody.appendChild(mk('div', 'ag-cp-sep'));
         const invWrap = mk('div', 'ag-cp-inv-wrap');
@@ -5581,7 +5609,7 @@
         ctxBody.appendChild(invWrap);
       }
 
-      // 8.5 Claude 式底部扩展区：> 模型上下文长度 折叠行 + 底部「距自动压缩还剩 xxx | 压缩会话」行
+      // 8.5 底部扩展区：> 模型上下文长度 折叠行 + 底部「距自动压缩还剩 xxx | 压缩会话」行
       // 放在下半段容器顶部，使原生融合的「子智能体 / 已使用技能」自然夹在折叠清单与上下文底行之间
       partTop.appendChild(ctxBody);
 
@@ -5752,7 +5780,7 @@
           }
         }
 
-        // Claude 式上下文底行：左「距自动压缩还剩 xxx」/「可用空间 xxx」，右「压缩会话」按钮
+        // 上下文底行：左「距自动压缩还剩 xxx」/「可用空间 xxx」，右「压缩会话」按钮
         const mcCfg = ctl.manualCompact || {};
         const acCfgForFoot = ctl.autoCompact || {};
         const actFoot = mk('div', 'ag-cp-compact-action-row');
@@ -6322,19 +6350,34 @@
       activeListeners.clear();
     }
 
+    let lastMissAt = 0;
+
     function sync(params = {}) {
       if (disposed || !doc) return { mounted: false };
-      const ovBtn = findOverviewToggleButton(doc);
-      if (!ovBtn || !ovBtn.parentElement) {
-        unmount();
-        return { mounted: false, reason: 'overview_toggle_not_found' };
-      }
-      ensureStyle();
       const mode = params.displayMode === 'compact' ? 'compact' : 'full';
       const isCompact = mode === 'compact';
       const lang = resolveLang(params.lang || 'zh-CN');
       const copy = getCopy(lang);
       const theme = params.theme === 'light' ? 'light' : 'dark';
+      const sig = `${mode}|${lang}|${theme}`;
+
+      // 已稳定挂载且签名未变化时直接跳过全页按钮查找与布局读取
+      if (btnEl && btnEl.isConnected && btnEl.parentElement && btnEl.nextSibling && sig === lastSig && btnEl.childElementCount > 0) {
+        return { mounted: true, skipped: true };
+      }
+      const nowMs = Date.now();
+      if (!btnEl && !params.force && lastMissAt > 0 && (nowMs - lastMissAt) < 450) {
+        return { mounted: false, skipped: true, reason: 'throttled_miss' };
+      }
+
+      const ovBtn = findOverviewToggleButton(doc);
+      if (!ovBtn || !ovBtn.parentElement) {
+        lastMissAt = nowMs;
+        unmount();
+        return { mounted: false, reason: 'overview_toggle_not_found' };
+      }
+      lastMissAt = 0;
+      ensureStyle();
 
       if (!btnEl) {
         btnEl = doc.createElement('button');
@@ -6366,7 +6409,6 @@
         }
       }
 
-      const sig = `${mode}|${lang}|${theme}`;
       if (sig === lastSig && btnEl.childElementCount > 0) {
         return { mounted: true, skipped: true };
       }
@@ -6654,7 +6696,7 @@
         const boxRect = popBox.getBoundingClientRect();
         if (!(boxRect.height > 0 && boxRect.width > 0)) return;
 
-        // 垂直方向：底边严格贴合在底部圆环指示器正上方 10px 处，同时顶边绝不侵入顶部标题栏
+        // 垂直方向：底边贴合在底部圆环指示器上方 10px 处，同时顶边不侵入顶部标题栏
         let dy = safeBottom - boxRect.bottom;
         if (boxRect.top + dy < safeTop) {
           dy = safeTop - boxRect.top;
@@ -6681,9 +6723,15 @@
       requestAnimationFrame(repositionPopoverAboveComposer);
     }
     if (typeof setTimeout === 'function') {
-      setTimeout(repositionPopoverAboveComposer, 60);
-      setTimeout(repositionPopoverAboveComposer, 220);
-      setTimeout(repositionPopoverAboveComposer, 520);
+      if (Array.isArray(panelEl.__agPopRepositionTimers)) {
+        for (const oldTid of panelEl.__agPopRepositionTimers) {
+          try { clearTimeout(oldTid); } catch { }
+        }
+      }
+      panelEl.__agPopRepositionTimers = [60, 220, 520].map(delay => setTimeout(() => {
+        if (!panelEl.isConnected) return;
+        repositionPopoverAboveComposer();
+      }, delay));
     }
     return true;
   }

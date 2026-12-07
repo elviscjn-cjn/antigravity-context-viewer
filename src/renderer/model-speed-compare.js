@@ -1460,8 +1460,8 @@
   /**
    * 标准化单条账本记录：
    * - 同时兼容顶层速度字段与历史归档 speedArchive.* 字段；
-   * - 保留合法实测 0 值，缺失按指标置 null（绝不将 ttftSec 缺失当 0 或用 durationSec 捏造）；
-   * - 整体速度 tps 与纯流式速度 streamingTps 严格分离，绝不互相回填；
+   * - 保留合法实测 0 值，缺失按指标置 null（不将 ttftSec 缺失当 0 或用 durationSec 捏造）；
+   * - 整体速度 tps 与纯流式速度 streamingTps 严格分离，不互相回填；
    * - 瞬时批吐离群（streamingSec < 0.25s 且 streamingTps > 500）仅从纯流式速度排除，不拿 tps 替代。
    */
   function normalizeSpeedCallRecord(rec, opts = {}) {
@@ -1716,7 +1716,7 @@
       if (rec.responseId && byRespId.has(rec.responseId)) return byRespId.get(rec.responseId);
       if (rec.responseId && byCallId.has(rec.responseId)) return byCallId.get(rec.responseId);
 
-      // 2) source:cascadeId#stepIndex 匹配：仅当至少一方是合成/无真实 API callId 时才合并，绝不误合并两条不同真实 API callId 的独立请求
+      // 2) source:cascadeId#stepIndex 匹配：仅当至少一方是合成/无真实 API callId 时才合并，不误合并两条不同真实 API callId 的独立请求
       const recIsSynth = isSyntheticCallId(rec.rawCallId);
       if (rec.cascadeId && rec.stepIndex !== null) {
         const sk = `${rec.source}:${rec.cascadeId}#${rec.stepIndex}`;

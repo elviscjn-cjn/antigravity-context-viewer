@@ -1761,7 +1761,7 @@
       if (obs.callId && dispatch.baselineCallId && obs.callId === dispatch.baselineCallId) {
         return false;
       }
-      // 若双方均有明确步数基线且未前进，同样禁止仅靠轮询时间戳伪确认
+      // 若双方均有明确步数基线且未前进，同样阻止仅靠轮询时间戳伪确认
       if (dispatch.baselineStepCount >= 0 && obs.stepCount >= 0 && obs.stepCount <= dispatch.baselineStepCount) {
         return false;
       }

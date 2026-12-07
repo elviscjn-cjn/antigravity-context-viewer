@@ -6,7 +6,7 @@
  * 2. 通过轻量只读哨兵轮询后端 /plugin-state 或 contextMeterAPI.getPluginState()，监听 ~/.gemini/config/config.json 中 plugins["context-meter"].enabled；
  * 3. 当 enabled 变为 false 时，几秒内无需重启客户端自动卸载全部已注册 UI 挂载并暂停后台轮询，仅保留单一定时哨兵等待恢复；
  * 4. 当 enabled 变回 true（或字段缺省）时，自动按注册顺序恢复全部挂载；
- * 5. destroy() 用于热重载/彻底卸载时停掉哨兵并清理所有模块。
+ * 5. destroy() 用于热重载/完全卸载时停掉哨兵并清理所有模块。
  */
 (function initPluginToggleGateModule(globalScope) {
   'use strict';

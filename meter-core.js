@@ -359,7 +359,7 @@
   }
 
   /**
-   * 将账号套餐字段规范化为精确允许匹配的套餐标识集合，禁止宽泛子串误放行受限账号
+   * 将账号套餐字段规范化为精确允许匹配的套餐标识集合，阻止宽泛子串误放行受限账号
    */
   function buildAllowedTierMatchSet(planStatus) {
     if (!planStatus || typeof planStatus !== 'object') return null;
@@ -13914,7 +13914,7 @@
 
   // =========================================================================
   // Issue #164：
-  // 全局统一自动查额度开关、每轮实时统计（60s 最小间隔）、默认禁止插件直查 Google 内部接口
+  // 全局统一自动查额度开关、每轮实时统计（60s 最小间隔）、默认阻止插件直查 Google 内部接口
   // =========================================================================
   const VALID_AUTO_QUOTA_INTERVAL_MINUTES = Object.freeze([15, 30, 60]);
   const DEFAULT_AUTO_QUOTA_ENABLED = true;
@@ -13939,7 +13939,7 @@
   const CACHE_ONLY_AUTO_QUOTA_SOURCE_SET = new Set(CACHE_ONLY_AUTO_QUOTA_SOURCES);
 
   /**
-   * 规范化自动查询额度设置，禁止任何低于 15 分钟的空闲间隔。
+   * 规范化自动查询额度设置，阻止任何低于 15 分钟的空闲间隔。
    */
   function normalizeAutoQuotaSettings(raw = {}) {
     const src = raw && typeof raw === 'object' ? raw : {};

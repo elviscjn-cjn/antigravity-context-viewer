@@ -1194,7 +1194,7 @@ html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] {
   backdrop-filter: blur(12px) saturate(1.18);
   -webkit-backdrop-filter: blur(12px) saturate(1.18);
 }
-/* 思考期间除了输入框外全部界面元素透明毛玻璃化；深色输入框保持原生实体质感，浅色仅对真正圆角输入框卡片轻透毛玻璃，严禁对外层直角包装盒刷底色 */
+/* 思考期间除了输入框外全部界面元素透明毛玻璃化；深色输入框保持原生实体质感，浅色仅对真正圆角输入框卡片轻透毛玻璃，避免对外层直角包装盒刷底色 */
 html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer-outer"],
 html.ag-dynbg-active.ag-dynbg-light .surface-composer:has(#composer-status-bar),
 html.ag-dynbg-active.ag-dynbg-light .surface-composer:has(.ag-csb-pane-clone),
@@ -1300,7 +1300,7 @@ html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation
   -webkit-backdrop-filter: blur(14px) saturate(1.30) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 1px 8px rgba(15, 23, 42, 0.06) !important;
 }
-/* 全窗口沉浸模式下左侧栏外层已启用 backdrop-filter，内部会话行不再叠第二层 backdrop-filter，彻底消除 Chromium 下侧栏旋转状态图标频闪 */
+/* 全窗口沉浸模式下左侧栏外层已启用 backdrop-filter，内部会话行不再叠第二层 backdrop-filter，完全消除 Chromium 下侧栏旋转状态图标频闪 */
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"],
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"]:hover,
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"]:has(:focus-visible),
@@ -1363,7 +1363,7 @@ html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"] 
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation-row-sidebar"] .agy-row-actions button:hover {
   background-color: rgba(15, 23, 42, 0.08) !important;
 }
-/* 仅让标题文本叶子节点右侧留白截断以避让图钉/归档/更多三图标，绝不对父容器加 mask-image 误遮 .agy-row-actions */
+/* 仅让标题文本叶子节点右侧留白截断以避让图钉/归档/更多三图标，不对父容器加 mask-image 误遮 .agy-row-actions */
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover [data-testid="conversation-title"],
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover span.truncate,
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:has(:focus-visible) [data-testid="conversation-title"],
@@ -2448,7 +2448,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             nextChromes.set(tb, 'topbar');
           }
 
-          // 4) 全窗口模式顶栏与侧栏收尾（输入区卡片识别提升至全动态背景激活态，确保浅色迎新页也精准隔离外层直角壳）
+          // 4) 全窗口模式顶栏与侧栏收尾（输入区卡片识别提升至全动态背景激活态，确保浅色迎新页也准确隔离外层直角壳）
         } catch { }
       }
 
@@ -2605,12 +2605,12 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
                 }
                 rowAncestor = rowAncestor.parentElement;
               }
-              // 严禁对会话行内部子元素（全行遮罩 a / 图钉 / 归档 / 更多三点按钮）打 chip 导致悬停粘连
+              // 避免对会话行内部子元素（全行遮罩 a / 图钉 / 归档 / 更多三点按钮）打 chip 导致悬停粘连
               if (insideConversationRow) continue;
               const nr = safeRect(node);
               if (nr && (nr.width < 18 || nr.height < 18)) continue;
 
-              // 会话行仅在真正当前选中时才打 chip；悬停高亮完全交由纯 CSS :hover 处理，绝不走 hasOpaqueBgColor 防止扫过残留
+              // 会话行仅在真正当前选中时才打 chip；悬停高亮完全交由纯 CSS :hover 处理，不走 hasOpaqueBgColor 防止扫过残留
               if (node.getAttribute?.('data-testid') === 'conversation-row-sidebar') {
                 if (isSidebarConversationRowSelected(node)) {
                   nextGlass.set(node, 'chip');
@@ -2653,7 +2653,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           }
           const extraHeaders = doc.querySelectorAll('[data-testid="titlebar"], [data-testid="title-menu-bar"], [data-testid="conversation-header"], .conv-header, [class*="@container/titlebar"], header, .agy-shell > div:first-child');
           for (const eh of extraHeaders) addSafeHeaderContainer(eh);
-          // 补充主胶囊所在顶栏与对话视图前置顶栏（严格限定高度 <= 96px，绝不越界扫到 body/整页壳/侧栏）
+          // 补充主胶囊所在顶栏与对话视图前置顶栏（严格限定高度 <= 96px，不越界扫到 body/整页壳/侧栏）
           for (const capId of ['ag-om-main-capsule-host', 'ag-classic-topbar-strip-host']) {
             const capEl = doc.getElementById?.(capId);
             if (capEl?.parentElement) addSafeHeaderContainer(capEl.parentElement);
@@ -2752,7 +2752,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         if (el.getAttribute?.('data-ag-dynbg-stage-content') !== 'true') {
           try { el.setAttribute?.('data-ag-dynbg-stage-content', 'true'); } catch { }
         }
-        // Issue #207 防护：仅在宿主舞台原本为 static 定位时补 position: relative，绝不覆盖 Tailwind .absolute/.fixed/.sticky 导致底部对话框失锚错位
+        // Issue #207 防护：仅在宿主舞台原本为 static 定位时补 position: relative，不覆盖 Tailwind .absolute/.fixed/.sticky 导致底部对话框失锚错位
         let needsStaticRel = false;
         try {
           const posNow = typeof win?.getComputedStyle === 'function' ? String(win.getComputedStyle(el)?.position || '').trim().toLowerCase() : '';
@@ -3044,7 +3044,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         if (canvasEl.style.height !== nextHeight) canvasEl.style.height = nextHeight;
       }
 
-      // 严格只在物理像素尺寸确实变化时修改 canvas.width / height，禁止同值覆盖清空缓冲区导致停帧闪黑
+      // 严格只在物理像素尺寸确实变化时修改 canvas.width / height，阻止同值覆盖清空缓冲区导致停帧闪黑
       if (bufferNeedsResize) {
         canvasEl.width = targetW;
         canvasEl.height = targetH;
@@ -3125,7 +3125,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       const curRoute = String(hostSignal.route || '').trim();
       const userMsgCount = countUserMessagesInStage(stageEl);
 
-      // 后台会话严禁染色前台空闲/空欢迎页
+      // 后台会话避免染色前台空闲/空欢迎页
       const rawGenerating = phase === 'waiting' || phase === 'streaming' || Boolean(hostSignal.isGenerating) || domThinking || hostSignal.isThinking === true;
       const hasForegroundEvidence = userMsgCount > 0
         || hostSignal.isEmptyWelcome === false
@@ -3143,7 +3143,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
       const isWelcome = !isGeneratingNow && detectEmptyWelcomeSession(doc, stageEl, hostSignal);
 
-      // 1. 空会话欢迎页：按 dynamicBgDotTrigger（仅冷启动 / 冷启动 + 每次新建会话）决定点阵触发；历史会话/切回/切页/重挂载绝不触发
+      // 1. 空会话欢迎页：按 dynamicBgDotTrigger（仅冷启动 / 冷启动 + 每次新建会话）决定点阵触发；历史会话/切回/切页/重挂载不触发
       if (isWelcome) {
         const nowTs = nowMsFn();
         const isColdStart = !coldStartHandled;
@@ -3203,7 +3203,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             sess.lastPhase = 'thinking';
             return { state: 'done', pulseEntrance: false };
           }
-          // 同一轮思考中（包括切走再切回、切页返回、窗口还原）：直接保持/恢复思考常态，绝不重复计数、绝不重计限定时长
+          // 同一轮思考中（包括切走再切回、切页返回、窗口还原）：直接保持/恢复思考常态，不重复计数、不重计限定时长
           playbackPhase = 'playing';
           sess.lastPhase = 'thinking';
           return {
@@ -3213,7 +3213,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           };
         }
         if (sess.roundInProgress && sess.roundExpiredByTimer) {
-          // 同一轮已因限定时长到期退场：在本轮彻底结束前不再重新亮起
+          // 同一轮已因限定时长到期退场：在本轮完全结束前不再重新亮起
           sess.lastPhase = 'thinking';
           playbackPhase = 'completed';
           return { state: 'done', pulseEntrance: false };
@@ -3421,7 +3421,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         stopRaf('reduced_motion_static');
         return;
       }
-      // 空会话开场点阵已播完静置、且主题过渡已完成时保持停帧（空闲 0 rAF 回调）；若画布尚未绘制首帧则先补画一帧绝不留黑
+      // 空会话开场点阵已播完静置、且主题过渡已完成时保持停帧（空闲 0 rAF 回调）；若画布尚未绘制首帧则先补画一帧不留黑
       if (activeState === 'entrance' && entranceSettled && isThemeMixSettled() && areWeightsSettled() && !forcedStateForTest) {
         if (canvasNeedsPaint) {
           renderSingleFrame(nowMsFn());
@@ -3523,7 +3523,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       const dt = Math.min(Math.max((nowMs - lastFrameMs) / 1000, 0), 0.05);
       lastFrameMs = nowMs;
 
-      // 平滑深浅主题权重插值（零闪烁、零重建 WebGL 上下文）
+      // 平滑深浅主题权重插值（无闪烁、零重建 WebGL 上下文）
       const tgtTheme = isLightTheme ? 1.0 : 0.0;
       themeMix += (tgtTheme - themeMix) * (1 - Math.exp(-9.0 * dt));
       if (Math.abs(tgtTheme - themeMix) < 0.001) themeMix = tgtTheme;
@@ -3784,7 +3784,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       if (!nextSig || typeof nextSig !== 'object') return activeState;
       const sigRoute = typeof nextSig.route === 'string' ? nextSig.route.trim() : '';
 
-      // 后台会话状态上报：绝不染色前台，仅更新该后台会话的轮次结束记录
+      // 后台会话状态上报：不染色前台，仅更新该后台会话的轮次结束记录
       if (nextSig.isBackground === true || (nextSig.foregroundRoute && sigRoute && sigRoute !== String(nextSig.foregroundRoute).trim())) {
         if (sigRoute && !nextSig.isGenerating && (nextSig.phase === 'idle' || nextSig.aborted || nextSig.failed)) {
           const bgSess = sessionStates.get(sigRoute);
@@ -3879,7 +3879,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
     function syncTargets() {
       if (disposed || !started || !cfg.dynamicBgEnabled) return 0;
-      // 空会话已停帧静置时若舞台与主题均未变，仅做差量边界检查，绝不重设画布清空像素
+      // 空会话已停帧静置时若舞台与主题均未变，仅做差量边界检查，不重设画布清空像素
       if (isVisuallyActive() && activeState === 'entrance' && entranceSettled && canvasEl && canvasEl.isConnected && !canvasNeedsPaint) {
         const curStage = resolveChatStageElement(doc, getMainStageEl);
         let nextLight = isLightTheme;

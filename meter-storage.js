@@ -84,7 +84,7 @@ function safeWriteJsonSync(targetPath, data, options = {}) {
   try {
     fsImpl.renameSync(tmpPath, resolved);
   } catch (renameErr) {
-    // 替换失败时保留原文件。禁止退回覆盖目标文件，也禁止先删除目标文件再重命名
+    // 替换失败时保留原文件。阻止退回覆盖目标文件，也阻止先删除目标文件再重命名
     // 尝试清理临时文件，但临时文件清理的异常不能覆盖原始 rename 错误
     try {
       if (fsImpl.existsSync(tmpPath)) {
@@ -767,7 +767,7 @@ function readLedgerJsonStreamingSync(targetPath, options = {}) {
 
 /**
  * 流式分块原子写入大型 Map JSON 文件（如 pricing_ledger_v1.json / account_ledgers/*.json）：
- * 每批仅序列化 256 条记录写入临时文件，彻底避免对百 MB 对象执行单次 JSON.stringify
+ * 每批仅序列化 256 条记录写入临时文件，完全避免对百 MB 对象执行单次 JSON.stringify
  * 以及重复两次全量 readFileSync + JSON.parse 造成的 V8 OOM 与写锁超时。
  */
 function writeMapJsonStreamingSync(targetPath, headerFields = {}, mapKey = 'calls', mapObj = {}, options = {}) {

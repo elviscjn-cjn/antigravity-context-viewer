@@ -1991,7 +1991,7 @@ function ensureCockpitAwaitingSizeObserver(grid) {
  * 落地 2D 自由画布 / Skyline 排版：
  * - 自由画布态（存在 freeRect）：准确还原并按容器宽度实时严格钳制每张卡片的 (x, y, w, h)，
  *   支持首行及任意行并排放 2/3/4/5/N 个模块、任意合法长宽比，不强制踢到下一行或越出容器边界。
- * - 预设自动流态（无 freeRect）：严格三阶段批量读写分离，零重叠装箱与同排对齐。
+ * - 预设自动流态（无 freeRect）：严格三阶段批量读写分离，无重叠装箱与同排对齐。
  */
 function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidgetsAudit = null } = {}) {
   const containerW = Math.floor(metrics?.width || 0);
