@@ -5208,6 +5208,84 @@ function getCustomPlanPath(overridePathOrDir) {
   return path.join(home, '.gemini', 'antigravity', 'custom_plan_v1.json');
 }
 
+const SESSION_STATUS_VALID_VALUES = new Set([
+  'draft', 'todo', 'in_progress', 'in_review', 'completed', 'shipped', 'canceled', 'paused', 'blocked'
+]);
+const SESSION_STATUS_MAX_ENTRIES = 1000;
+
+function getSessionStatusStorePath(overridePathOrDir) {
+  const customPlanPath = getCustomPlanPath(overridePathOrDir);
+  return path.join(path.dirname(customPlanPath), 'session_status_v1.json');
+}
+
+function sanitizeSessionStatusMap(rawMap) {
+  if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap)) return {};
+  const entries = [];
+  for (const [rawId, rawVal] of Object.entries(rawMap)) {
+    const sid = String(rawId || '').trim();
+    if (!sid || sid.length > 160) continue;
+    const rawStatus = typeof rawVal === 'string'
+      ? rawVal.trim()
+      : (rawVal && typeof rawVal === 'object' ? String(rawVal.status || '').trim() : '');
+    if (!SESSION_STATUS_VALID_VALUES.has(rawStatus)) continue;
+    const rawTs = (rawVal && typeof rawVal === 'object') ? Number(rawVal.updatedAt) : NaN;
+    const updatedAt = Number.isFinite(rawTs) && rawTs > 0 ? Math.round(rawTs) : 0;
+    entries.push([sid, { status: rawStatus, updatedAt }]);
+  }
+  if (entries.length > SESSION_STATUS_MAX_ENTRIES) {
+    entries.sort((a, b) => Number(a[1].updatedAt || 0) - Number(b[1].updatedAt || 0));
+    return Object.fromEntries(entries.slice(entries.length - SESSION_STATUS_MAX_ENTRIES));
+  }
+  return Object.fromEntries(entries);
+}
+
+function sanitizeSidebarStatusFilter(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of rawList) {
+    const st = String(item || '').trim();
+    if (!SESSION_STATUS_VALID_VALUES.has(st) || seen.has(st)) continue;
+    seen.add(st);
+    out.push(st);
+  }
+  return out;
+}
+
+function loadSessionStatusStore(overridePathOrDir) {
+  const p = getSessionStatusStorePath(overridePathOrDir);
+  try {
+    if (!fs.existsSync(p)) return { exists: false, map: {}, path: p };
+    const readRes = safeReadJsonSync(p, null);
+    if (!readRes.ok || !readRes.data || typeof readRes.data !== 'object' || Array.isArray(readRes.data)) {
+      return { exists: true, map: {}, path: p };
+    }
+    const rawEntries = (readRes.data.entries && typeof readRes.data.entries === 'object' && !Array.isArray(readRes.data.entries))
+      ? readRes.data.entries
+      : readRes.data;
+    return { exists: true, map: sanitizeSessionStatusMap(rawEntries), path: p };
+  } catch {
+    return { exists: false, map: {}, path: p };
+  }
+}
+
+function saveSessionStatusStore(rawMap, overridePathOrDir) {
+  const p = getSessionStatusStorePath(overridePathOrDir);
+  const cleanMap = sanitizeSessionStatusMap(rawMap);
+  const payload = {
+    version: '1.0.0',
+    updatedAt: new Date().toISOString(),
+    entries: cleanMap
+  };
+  const res = safeWriteJsonSync(p, payload, {
+    validate: (data) => data && typeof data === 'object' && data.entries && typeof data.entries === 'object' && !Array.isArray(data.entries)
+  });
+  if (!res.ok) {
+    return { ok: false, error: res.error || '写入会话状态文件失败', path: p, map: cleanMap };
+  }
+  return { ok: true, path: p, map: cleanMap };
+}
+
 function sanitizeAccountPlanEntry(entry, accountKey = 'default') {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
   const out = { ...entry };
@@ -6011,7 +6089,7 @@ const DEFAULT_DISPLAY_MODE_PRESETS = Object.freeze({
   compact: Object.freeze({
     sessionStatusPill: true,
     composerStatusBar: true,
-    topbarUsage: true,
+    topbarUsage: false,
     radialOrb: false,
     sessionFourViews: false,
     profileHome: false
@@ -6137,6 +6215,9 @@ function getPluginSettings(options = {}) {
   const resolvedComposerBarAlign = resolveComposerBarAlign(uiPrefs.composerBarAlign);
   const resolvedFooterContrast = resolveFooterContrast(uiPrefs.footerContrast, uiPrefs.turnFooterHighContrast);
   const resolvedCapsuleMetricFontSize = resolveCapsuleMetricFontSize(uiPrefs.capsuleMetricFontSize);
+  const sessionStatusStore = loadSessionStatusStore(targetDir);
+  const resolvedSidebarStatusFilter = sanitizeSidebarStatusFilter(uiPrefs.sidebarStatusFilter);
+  const resolvedQuotaBoardColorMode = uiPrefs.quotaBoardColorMode === 'progressive' ? 'progressive' : 'uniform';
   return {
     ok: true,
     customPlan,
@@ -6213,6 +6294,18 @@ function getPluginSettings(options = {}) {
     sidebarStatusReserveSpace: uiPrefs.sidebarStatusReserveSpace === true,
     sidebarStatusFilterBarEnabled: uiPrefs.sidebarStatusFilterBarEnabled !== false,
     sidebarStatusRememberFilter: uiPrefs.sidebarStatusRememberFilter === true,
+    sidebarStatusFilter: resolvedSidebarStatusFilter,
+    sidebarStatusFilterExplicit: Array.isArray(uiPrefs.sidebarStatusFilter),
+    sessionStatusMap: sessionStatusStore.map,
+    sessionStatusMapPersisted: sessionStatusStore.exists,
+    autoSessionStatusEnabled: uiPrefs.autoSessionStatusEnabled !== false,
+    autoSessionStatusEnabledExplicit: typeof uiPrefs.autoSessionStatusEnabled === 'boolean',
+    hideAccountEmail: uiPrefs.hideAccountEmail === true,
+    hideAccountEmailExplicit: typeof uiPrefs.hideAccountEmail === 'boolean',
+    quotaBoardColorMode: resolvedQuotaBoardColorMode,
+    quotaBoardColorModeExplicit: uiPrefs.quotaBoardColorMode === 'progressive' || uiPrefs.quotaBoardColorMode === 'uniform',
+    compactModeToggleGuideSeen: uiPrefs.compactModeToggleGuideSeen === true,
+    showTopbarThemeSwitch: uiPrefs.showTopbarThemeSwitch !== false,
     fileLinkContextMenuEnabled: uiPrefs.fileLinkContextMenuEnabled !== false,
     shareButtonPosition: (uiPrefs.shareButtonPosition === 'top-left' || uiPrefs.shareButtonPosition === 'bottom-right' || uiPrefs.shareButtonPosition === 'bottom-left')
       ? uiPrefs.shareButtonPosition
@@ -6539,6 +6632,38 @@ function savePluginSettings(payload = {}, options = {}) {
   if (payload.displayModePresets && typeof payload.displayModePresets === 'object' && !Array.isArray(payload.displayModePresets)) {
     topLevelUiPrefs.displayModePresets = payload.displayModePresets;
   }
+  if (typeof payload.autoSessionStatusEnabled === 'boolean') {
+    topLevelUiPrefs.autoSessionStatusEnabled = payload.autoSessionStatusEnabled;
+  }
+  if (Array.isArray(payload.sidebarStatusFilter)) {
+    topLevelUiPrefs.sidebarStatusFilter = sanitizeSidebarStatusFilter(payload.sidebarStatusFilter);
+  }
+  if (typeof payload.hideAccountEmail === 'boolean') {
+    topLevelUiPrefs.hideAccountEmail = payload.hideAccountEmail;
+  }
+  if (typeof payload.quotaBoardColorMode === 'string') {
+    const qcm = payload.quotaBoardColorMode.trim().toLowerCase();
+    if (qcm === 'uniform' || qcm === 'progressive') {
+      topLevelUiPrefs.quotaBoardColorMode = qcm;
+    }
+  }
+  if (typeof payload.compactModeToggleGuideSeen === 'boolean') {
+    topLevelUiPrefs.compactModeToggleGuideSeen = payload.compactModeToggleGuideSeen;
+  }
+  if (typeof payload.showTopbarThemeSwitch === 'boolean') {
+    topLevelUiPrefs.showTopbarThemeSwitch = payload.showTopbarThemeSwitch;
+  }
+  const incomingSessionStatusMap = (payload.sessionStatusMap && typeof payload.sessionStatusMap === 'object' && !Array.isArray(payload.sessionStatusMap))
+    ? payload.sessionStatusMap
+    : ((payload.uiPreferences?.sessionStatusMap && typeof payload.uiPreferences.sessionStatusMap === 'object' && !Array.isArray(payload.uiPreferences.sessionStatusMap))
+      ? payload.uiPreferences.sessionStatusMap
+      : null);
+  if (incomingSessionStatusMap) {
+    const ssRes = saveSessionStatusStore(incomingSessionStatusMap, targetDir);
+    if (!ssRes.ok) {
+      return { ok: false, error: ssRes.error || '会话状态落盘失败' };
+    }
+  }
   if (payload.compactionLineObservations && typeof payload.compactionLineObservations === 'object' && !Array.isArray(payload.compactionLineObservations)) {
     topLevelUiPrefs.compactionLineObservations = payload.compactionLineObservations;
   }
@@ -6774,6 +6899,33 @@ function savePluginSettings(payload = {}, options = {}) {
     }
     if (incomingUiPrefs.sidebarStatusRememberFilter !== undefined) {
       incomingUiPrefs.sidebarStatusRememberFilter = Boolean(incomingUiPrefs.sidebarStatusRememberFilter);
+    }
+    if (incomingUiPrefs.sessionStatusMap !== undefined) {
+      delete incomingUiPrefs.sessionStatusMap;
+    }
+    if (incomingUiPrefs.autoSessionStatusEnabled !== undefined) {
+      incomingUiPrefs.autoSessionStatusEnabled = Boolean(incomingUiPrefs.autoSessionStatusEnabled);
+    }
+    if (incomingUiPrefs.sidebarStatusFilter !== undefined) {
+      if (Array.isArray(incomingUiPrefs.sidebarStatusFilter)) {
+        incomingUiPrefs.sidebarStatusFilter = sanitizeSidebarStatusFilter(incomingUiPrefs.sidebarStatusFilter);
+      } else {
+        delete incomingUiPrefs.sidebarStatusFilter;
+      }
+    }
+    if (incomingUiPrefs.hideAccountEmail !== undefined) {
+      incomingUiPrefs.hideAccountEmail = Boolean(incomingUiPrefs.hideAccountEmail);
+    }
+    if (incomingUiPrefs.quotaBoardColorMode !== undefined) {
+      const qcmVal = String(incomingUiPrefs.quotaBoardColorMode || '').trim().toLowerCase();
+      if (qcmVal === 'uniform' || qcmVal === 'progressive') incomingUiPrefs.quotaBoardColorMode = qcmVal;
+      else delete incomingUiPrefs.quotaBoardColorMode;
+    }
+    if (incomingUiPrefs.compactModeToggleGuideSeen !== undefined) {
+      incomingUiPrefs.compactModeToggleGuideSeen = Boolean(incomingUiPrefs.compactModeToggleGuideSeen);
+    }
+    if (incomingUiPrefs.showTopbarThemeSwitch !== undefined) {
+      incomingUiPrefs.showTopbarThemeSwitch = Boolean(incomingUiPrefs.showTopbarThemeSwitch);
     }
     if (incomingUiPrefs.fileLinkContextMenuEnabled !== undefined) {
       incomingUiPrefs.fileLinkContextMenuEnabled = Boolean(incomingUiPrefs.fileLinkContextMenuEnabled);
@@ -9789,22 +9941,9 @@ function loadConversationSummariesIndex(candidateDirs = [], options = {}) {
   }
 
   for (const [cidLower, isArchived] of annArchivedMap.entries()) {
-    if (!isArchived) continue;
-    if (result.has(cidLower)) {
-      const existing = result.get(cidLower);
-      if (!existing.archived) result.set(cidLower, { ...existing, archived: true });
-    } else {
-      result.set(cidLower, {
-        title: '',
-        preview: '',
-        workspaceTag: '',
-        workspaceUris: '',
-        projectId: '',
-        stepCount: 0,
-        status: '',
-        archived: true
-      });
-    }
+    if (!isArchived || !result.has(cidLower)) continue;
+    const existing = result.get(cidLower);
+    if (!existing.archived) result.set(cidLower, { ...existing, archived: true });
   }
   return result;
 }
@@ -12846,9 +12985,14 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
       commands: crossCmdAgg.size,
       commandRuns: totalCommandRuns
     },
-    archivedConversationIds: Array.from(conversationSummariesIndex.entries())
-      .filter(([, meta]) => Boolean(meta?.archived))
-      .map(([cid]) => cid),
+    archivedConversationIds: Array.from(new Set([
+      ...Array.from(conversationSummariesIndex.entries())
+        .filter(([, meta]) => Boolean(meta?.archived))
+        .map(([cid]) => cid),
+      ...Array.from(loadAnnotationsArchivedIndex(summaryCandidateDirs, options).entries())
+        .filter(([, isArchived]) => Boolean(isArchived))
+        .map(([cid]) => cid)
+    ])),
     sessionArchives
   };
 
@@ -16510,5 +16654,10 @@ module.exports = {
   CONTEXT_UNLOCK_AUTHOR,
   parseAnnotationPbtxtArchived,
   loadAnnotationsArchivedIndex,
-  loadConversationSummariesIndex
+  loadConversationSummariesIndex,
+  getSessionStatusStorePath,
+  sanitizeSessionStatusMap,
+  sanitizeSidebarStatusFilter,
+  loadSessionStatusStore,
+  saveSessionStatusStore
 };

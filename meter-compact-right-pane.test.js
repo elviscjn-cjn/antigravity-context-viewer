@@ -663,7 +663,7 @@ test('7. 概览旁常驻精简/完整快捷开关：精确挂载在切换概览�
     onToggleDisplayMode: () => { mode = mode === 'compact' ? 'full' : 'compact'; }
   });
 
-  // 完整模式下挂载于「切换概览面板」按钮正左侧
+  // 完整模式下挂载于「切换概览面板」按钮正左侧，且使用纯图标形态（无「精简」文字）
   const r1 = ctrl.sync({ displayMode: mode, lang: 'zh-CN', theme: 'dark' });
   assert.equal(r1.mounted, true);
   const toggleBtn = doc.querySelector('[data-testid="ag-overview-mode-toggle"]');
@@ -671,18 +671,47 @@ test('7. 概览旁常驻精简/完整快捷开关：精确挂载在切换概览�
   assert.equal(toggleBtn.nextSibling, ovToggleBtn);
   assert.equal(toggleBtn.getAttribute('data-active'), 'false');
   assert.equal(toggleBtn.getAttribute('aria-pressed'), 'false');
+  assert.equal(toggleBtn.getAttribute('data-mode-icon'), 'full');
+  assert.equal(String(toggleBtn.textContent || '').includes('精简'), false, '切换按钮应使用纯图标而非文字标签');
+  assert.ok(toggleBtn.title && toggleBtn.getAttribute('aria-label'), '纯图标按钮须提供可读的 tooltip 与 aria-label');
 
-  // 点击切换到精简模式并同步高亮态
+  // 点击切换到精简模式并同步高亮图标态
   toggleBtn.click();
   assert.equal(mode, 'compact');
   ctrl.sync({ displayMode: mode, lang: 'zh-CN', theme: 'light' });
   assert.equal(toggleBtn.getAttribute('data-active'), 'true');
   assert.equal(toggleBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(toggleBtn.getAttribute('data-mode-icon'), 'compact');
   assert.equal(toggleBtn.getAttribute('data-theme'), 'light');
 
   // 重复同步不产生重复实例
   ctrl.sync({ displayMode: mode, lang: 'zh-CN', theme: 'light' });
   assert.equal(doc.querySelectorAll('[data-ag-overview-mode-toggle="true"]').length, 1);
+
+  // 首次进入客户端一次性引导 UI：锚定右上角切换图标，点击「知道了」后关闭且不再重复弹出
+  let dismissCount = 0;
+  const guideCtrl = compactMod.createModeToggleOnboardingGuideController({
+    document: doc,
+    window: { innerWidth: 1280, addEventListener() {}, removeEventListener() {} },
+    getAnchorEl: () => ctrl.getButtonEl(),
+    onDismiss: () => { dismissCount += 1; }
+  });
+  const g1 = guideCtrl.sync({ shouldShow: true, lang: 'zh-CN', theme: 'dark' });
+  assert.equal(g1.visible, true);
+  const guideNode = doc.querySelector('[data-testid="ag-mode-toggle-onboarding-guide"]');
+  assert.ok(guideNode, '首次引导卡片应成功渲染');
+  assert.equal(toggleBtn.getAttribute('data-guide-highlight'), 'true', '引导展示期间目标图标应高亮');
+  const okBtn = guideNode.querySelector('[data-testid="ag-mode-toggle-guide-ok"]');
+  assert.ok(okBtn);
+  okBtn.click();
+  assert.equal(dismissCount, 1);
+  assert.equal(guideCtrl.isDismissed(), true);
+  assert.equal(doc.querySelector('[data-testid="ag-mode-toggle-onboarding-guide"]'), null);
+  assert.equal(toggleBtn.getAttribute('data-guide-highlight'), null);
+  assert.equal(guideCtrl.getListenerStats().listenerCount, 0);
+  const g2 = guideCtrl.sync({ shouldShow: true, lang: 'zh-CN', theme: 'dark' });
+  assert.equal(g2.visible, false, '关闭后同一周期内不得再次弹出');
+  guideCtrl.dispose();
 
   // 卸载后监听与节点全部归零
   ctrl.dispose();
@@ -1204,11 +1233,11 @@ test('13. 双模式预设持久化（精简默认保留状态胶囊）与全项�
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-mode-presets-'));
   try {
-    // 1) 默认值：精简模式默认保留会话状态胶囊与底部状态栏，完整模式全开
+    // 1) 默认值：精简模式默认保留会话状态胶囊与底部状态栏、关闭旧精简顶栏条，完整模式全开
     const init = collector.getPluginSettings({ targetDir: tmpDir });
     assert.equal(init.displayModePresets.compact.sessionStatusPill, true);
     assert.equal(init.displayModePresets.compact.composerStatusBar, true);
-    assert.equal(init.displayModePresets.compact.topbarUsage, true);
+    assert.equal(init.displayModePresets.compact.topbarUsage, false);
     assert.equal(init.displayModePresets.compact.radialOrb, false);
     assert.equal(init.displayModePresets.full.radialOrb, true);
 

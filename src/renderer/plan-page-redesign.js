@@ -227,7 +227,12 @@
   };
 
   function getPlanRedesignCopy(lang) {
-    const norm = String(lang || 'zh-CN');
+    const norm = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function')
+      ? globalThis.__AG_NORMALIZE_PANEL_LANG__(lang || 'zh-CN')
+      : String(lang || 'zh-CN');
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+      return globalThis.__AG_LOCALIZE_DICT__(norm, PLAN_REDESIGN_I18N, 'planRedesign');
+    }
     if (norm === 'zh-CN' || norm === 'zh-TW' || norm === 'en') return PLAN_REDESIGN_I18N[norm];
     if (/^zh[-_](tw|hk|mo|hant)/i.test(norm)) return PLAN_REDESIGN_I18N['zh-TW'];
     if (/^zh/i.test(norm)) return PLAN_REDESIGN_I18N['zh-CN'];

@@ -226,3 +226,65 @@ test('5. 重启语言恢复优先磁盘持久化配置，且设置行布局在�
   vm.runInNewContext(`${snippet}\nthis.__initialLang = currentPanelLanguage;`, sb);
   assert.equal(sb.__initialLang, 'zh-CN', '重启冷启动必须优先使用磁盘保存的上次语言，不得被旧端口 localStorage 覆盖');
 });
+
+test('6. 全渲染层子模块 20 语彻底覆盖：精简上下文、精简图标提示、首次引导 UI 与时间格式化无未翻译残留', () => {
+  const api = loadBuiltI18nRuntime();
+  const { buildSourceCatalog } = require('./scripts/check-locales');
+  const catalog = buildSourceCatalog();
+
+  // 1) 扫描全部 src/renderer/*.js，确保每一个 __AG_LOCALIZE_DICT__ 命名空间都已纳入 check-locales
+  const rendererDir = path.join(ROOT, 'src', 'renderer');
+  for (const f of fs.readdirSync(rendererDir).filter((x) => x.endsWith('.js'))) {
+    const src = fs.readFileSync(path.join(rendererDir, f), 'utf8');
+    for (const m of src.matchAll(/__AG_LOCALIZE_DICT__\([^,]+,\s*([A-Za-z0-9_]+)\s*,\s*['"]([^'"]+)['"]\)/g)) {
+      const ns = m[2];
+      const hasAny = Object.keys(catalog.keyMap).some((k) => k.startsWith(`${ns}.`));
+      assert.equal(hasAny, true, `${f} 中的命名空间 ${ns} 未注册进 scripts/check-locales.js`);
+    }
+  }
+
+  // 2) 在 20 种语言环境下运行 compact-right-pane.js，验证精简上下文、图标提示、首次引导与时间格式化均完整翻译
+  const cpSrc = fs.readFileSync(path.join(rendererDir, 'compact-right-pane.js'), 'utf8');
+  const sbCp = {
+    console,
+    Object,
+    Array,
+    Map,
+    Set,
+    RegExp,
+    String,
+    Number,
+    Boolean,
+    Math,
+    Date,
+    Intl,
+    globalThis: {
+      __AG_NORMALIZE_PANEL_LANG__: api.normalizePanelLanguage,
+      __AG_LOCALIZE_DICT__: api.localizeDictForLang,
+      __AG_IS_RTL_PANEL_LANG__: api.isRtlPanelLanguage,
+      __AG_TR__: api.translateUiPhrase
+    }
+  };
+  sbCp.window = sbCp;
+  vm.runInNewContext(cpSrc, sbCp);
+  const cpApi = sbCp.globalThis.__AGCompactRightPane;
+  assert.ok(cpApi && typeof cpApi.getCopy === 'function');
+
+  for (const [code] of EXPECTED_20_LANGUAGES) {
+    const copy = cpApi.getCopy(code);
+    assert.ok(copy.sectionContext && copy.overviewSwitchToCompactTip && copy.modeGuideTitle && copy.modeGuideGotIt);
+    const durTxt = cpApi.formatForecastDuration(70 * 60 * 1000, code);
+    assert.ok(durTxt && durTxt.length > 0, `[${code}] formatForecastDuration 不可为空`);
+    if (code === 'ja') {
+      assert.equal(/[\u3040-\u30ff]/.test(copy.modeGuideTitle), true, `[ja] 首次引导标题须为地道日语: ${copy.modeGuideTitle}`);
+    } else if (code !== 'zh-CN' && code !== 'zh-TW') {
+      assert.equal(/[\u4e00-\u9fff]/.test(copy.modeGuideTitle), false, `[${code}] 首次引导标题不应残留中文: ${copy.modeGuideTitle}`);
+      assert.equal(/[\u4e00-\u9fff]/.test(durTxt), false, `[${code}] 预测时长不应残留中文: ${durTxt}`);
+    }
+    if (code !== 'en' && code !== 'zh-CN' && code !== 'zh-TW') {
+      assert.notEqual(copy.modeCompact, 'Compact mode', `[${code}] 精简模式标题应已翻译`);
+      assert.notEqual(copy.modeGuideTitle, 'Switch Compact & Full views', `[${code}] 首次引导标题应已翻译`);
+      assert.notEqual(copy.overviewSwitchToCompactTip, 'Switch to compact Overview mode', `[${code}] 切换图标提示应已翻译`);
+    }
+  }
+});

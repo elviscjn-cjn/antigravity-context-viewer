@@ -831,7 +831,7 @@
       heroCallsShort: 'Calls',
       heroSpeedN: 'Speed',
       heroTtftN: 'TTFT',
-      heroSamplesUnit: '',
+      heroSamplesUnit: 'samples',
       heroSingleModelHint: 'Single model tier measured in this window · showing solo benchmark',
       heroEmptyTitle: 'No local measured records in this window',
       heroEmptyDesc: 'Only models actually invoked on this device appear here · drag the date bar or change preset',
@@ -1055,6 +1055,9 @@
   });
 
   function resolveSpeedLang(lang) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+      return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang || 'zh-CN');
+    }
     const raw = String(lang || '').trim().toLowerCase();
     if (raw === 'en' || raw.startsWith('en-')) return 'en';
     if (raw === 'zh-tw' || raw === 'zh_tw' || raw === 'zh-hk' || raw === 'zh-hant') return 'zh-TW';
@@ -1062,7 +1065,11 @@
   }
 
   function getSpeedCompareCopy(lang) {
-    return SPEED_COMPARE_I18N[resolveSpeedLang(lang)] || SPEED_COMPARE_I18N['zh-CN'];
+    const norm = resolveSpeedLang(lang);
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+      return globalThis.__AG_LOCALIZE_DICT__(norm, SPEED_COMPARE_I18N, 'speedCompare');
+    }
+    return SPEED_COMPARE_I18N[norm] || SPEED_COMPARE_I18N['zh-CN'];
   }
 
   function escHtml(str) {

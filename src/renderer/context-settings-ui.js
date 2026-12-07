@@ -86,6 +86,8 @@ const {
       topbarUsageStyleCapsule: '五槽位胶囊',
       topbarUsageStyleClassic: '经典数字条',
       topbarUsageStyleOff: '隐藏',
+      showTopbarThemeSwitchTitle: '左上角明暗主题切换',
+      showTopbarThemeSwitchDesc: '在窗口左上角菜单栏显示浅色、自动、深色快捷切换开关，关闭后隐藏该入口',
       sessionFourViewsTitle: '会话内四视角切换',
       sessionFourViewsDesc: '在主会话标题下方显示对话、轨迹、上下文与 swarm 标签条，关闭后完全回到原生界面',
       profileHomeTitle: '个人 Token 用量主页',
@@ -166,6 +168,8 @@ const {
       topbarUsageStyleCapsule: '五槽位膠囊',
       topbarUsageStyleClassic: '經典數字列',
       topbarUsageStyleOff: '隱藏',
+      showTopbarThemeSwitchTitle: '左上角明暗主題切換',
+      showTopbarThemeSwitchDesc: '在視窗左上角選單列顯示淺色、自動、深色快捷切換開關，關閉後隱藏該入口',
       sessionFourViewsTitle: '工作階段四視角切換',
       sessionFourViewsDesc: '在主工作階段標題下方顯示對話、軌跡、上下文與編隊頁籤列，關閉後完全回到原生介面',
       profileHomeTitle: '個人 Token 用量主頁',
@@ -246,6 +250,8 @@ const {
       topbarUsageStyleCapsule: '5-Slot Capsule',
       topbarUsageStyleClassic: 'Classic Bar',
       topbarUsageStyleOff: 'Hidden',
+      showTopbarThemeSwitchTitle: 'Top-left theme switcher',
+      showTopbarThemeSwitchDesc: 'Show the quick Light, Auto, and Dark theme switcher in the top-left title bar; turn off to hide it',
       sessionFourViewsTitle: 'Session four-view tabs',
       sessionFourViewsDesc: 'Show Chat, Trace, Context and Squad tabs below the session header; turn off to restore native UI',
       profileHomeTitle: 'Personal Token Usage Home',
@@ -3033,6 +3039,17 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-ns-row-show-topbar-theme-switch" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-showTopbarThemeSwitch" class="ag-ns-row-title">左上角明暗主题切换</div>
+          <div id="ag-ns-desc-showTopbarThemeSwitch" class="ag-ns-row-desc">在窗口左上角菜单栏显示浅色、自动、深色快捷切换开关，关闭后隐藏该入口</div>
+        </div>
+        <div class="ag-ns-control">
+          <span class="ag-ns-switch-status" data-ag-ns-sw-status="showTopbarThemeSwitch" hidden></span>
+          <button type="button" class="ag-ns-switch is-on" role="switch" aria-checked="true" aria-labelledby="ag-ns-title-showTopbarThemeSwitch" aria-describedby="ag-ns-desc-showTopbarThemeSwitch" data-ag-ns-switch="showTopbarThemeSwitch"></button>
+        </div>
+      </div>
+
       <div id="ag-ns-row-cli-icon-color" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-cliIconColorMode" class="ag-ns-row-title">CLI 图标颜色</div>
@@ -4361,7 +4378,9 @@ svg[hidden] {
         var lang = getUiLangHint();
         var emptyDiv = doc.createElement('div');
         emptyDiv.className = 'ag-ns-dd-empty';
-        emptyDiv.textContent = lang === 'en' ? 'No matching options' : (lang === 'zh-TW' ? '無符合項目' : '无匹配选项');
+        emptyDiv.textContent = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function')
+          ? globalThis.__AG_TR__(lang, '无匹配选项', '無符合項目', 'No matching options')
+          : (lang === 'zh-CN' ? '无匹配选项' : (lang === 'zh-TW' ? '無符合項目' : 'No matching options'));
         listBox.appendChild(emptyDiv);
         focusIdx = -1;
         return;
@@ -4449,7 +4468,9 @@ svg[hidden] {
         searchInput = doc.createElement('input');
         searchInput.type = 'text';
         searchInput.className = 'ag-ns-dd-search-input';
-        searchInput.placeholder = lang === 'en' ? 'Search...' : (lang === 'zh-TW' ? '搜尋…' : '搜索…');
+        searchInput.placeholder = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function')
+          ? globalThis.__AG_TR__(lang, '搜索…', '搜尋…', 'Search...')
+          : (lang === 'zh-CN' ? '搜索…' : (lang === 'zh-TW' ? '搜尋…' : 'Search...'));
         searchInput.addEventListener('click', function (ev) { ev?.stopPropagation?.(); });
         searchInput.addEventListener('input', function (ev) {
           renderMenuItems(ev.target ? ev.target.value : '', false);
@@ -4645,6 +4666,8 @@ svg[hidden] {
               sws[si].setAttribute('aria-checked', on ? 'true' : 'false');
             }
           }
+          var topbarItemOnTab = presetEditor.querySelector('[data-preset-feature="topbarUsage"]');
+          if (topbarItemOnTab) topbarItemOnTab.hidden = (nextTab === 'compact');
         });
       }
       var presetGrid = presetEditor.querySelector('[data-ag-ns-preset-grid="true"]');
@@ -5377,6 +5400,8 @@ svg[hidden] {
     setTextById('ag-ns-btn-topbar-usage-capsule', extraCopy.topbarUsageStyleCapsule);
     setTextById('ag-ns-btn-topbar-usage-classic', extraCopy.topbarUsageStyleClassic);
     setTextById('ag-ns-btn-topbar-usage-off', extraCopy.topbarUsageStyleOff);
+    setTextById('ag-ns-title-showTopbarThemeSwitch', extraCopy.showTopbarThemeSwitchTitle);
+    setTextById('ag-ns-desc-showTopbarThemeSwitch', extraCopy.showTopbarThemeSwitchDesc);
     setTextById('ag-ns-title-sessionFourViewsEnabled', extraCopy.sessionFourViewsTitle);
     setTextById('ag-ns-desc-sessionFourViewsEnabled', extraCopy.sessionFourViewsDesc);
     setTextById('ag-ns-title-profileHomeEnabled', extraCopy.profileHomeTitle);
@@ -5432,6 +5457,8 @@ svg[hidden] {
         pSws[psi].classList?.toggle?.('is-on', pOn);
         pSws[psi].setAttribute?.('aria-checked', pOn ? 'true' : 'false');
       }
+      var topbarItemSync = presetEditorEl.querySelector ? presetEditorEl.querySelector('[data-preset-feature="topbarUsage"]') : null;
+      if (topbarItemSync) topbarItemSync.hidden = (curEditMode === 'compact');
     }
     setTextById('ag-ns-title-rightPaneNativePopoverEntry', extraCopy.rightPaneNativePopoverTitle);
     setTextById('ag-ns-desc-rightPaneNativePopoverEntry', extraCopy.rightPaneNativePopoverDesc);
@@ -9731,6 +9758,14 @@ svg[hidden] {
       subpage: 'appearance',
       targetId: 'ag-ns-row-client-lang',
       keywords: ['language', 'i18n', '汉化', '中文', 'English', '客户端语言', '界面语言']
+    });
+    add({
+      id: 'appearance.showTopbarThemeSwitch',
+      label: extra.showTopbarThemeSwitchTitle,
+      description: extra.showTopbarThemeSwitchDesc,
+      subpage: 'appearance',
+      targetId: 'ag-ns-row-show-topbar-theme-switch',
+      keywords: ['theme', 'light', 'dark', 'topbar', 'tabs', '明暗', '主题切换', '深浅', '左上角', '隐藏']
     });
     add({
       id: 'appearance.brandTitle',

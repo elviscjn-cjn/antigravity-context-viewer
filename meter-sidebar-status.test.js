@@ -515,7 +515,18 @@ test('4. Issue #211 回归：annotations/*.pbtxt 归档解析、getArchivedSessi
     const idx = collector.loadConversationSummariesIndex([tmpDir]);
     assert.equal(idx.get('aaaa1111-1111-4111-8111-111111111111')?.archived, true, 'pbtxt 标记 archived:true 须覆盖 killed=0');
     assert.equal(idx.get('bbbb2222-2222-4222-8222-222222222222')?.archived, false, '未归档会话应保持 archived=false');
-    assert.equal(idx.get('cccc3333-3333-4333-8333-333333333333')?.archived, true, '仅存在于 annotations 中的归档会话也应被收录');
+    assert.equal(idx.has('cccc3333-3333-4333-8333-333333333333'), false, '无 DB 行的孤儿 annotation 不应凭空构造摘要条目');
+    const annIdx = collector.loadAnnotationsArchivedIndex([tmpDir]);
+    assert.equal(annIdx.get('cccc3333-3333-4333-8333-333333333333'), true, 'annotations 索引应收录所有已归档会话 ID');
+
+    // PR #213 场景：首次加载后再写入新归档标记，下次加载必须实时生效
+    fs.writeFileSync(
+      path.join(annDir, 'bbbb2222-2222-4222-8222-222222222222.pbtxt'),
+      'title:"Active Session" archived: true\n',
+      'utf8'
+    );
+    const idxAfter = collector.loadConversationSummariesIndex([tmpDir]);
+    assert.equal(idxAfter.get('bbbb2222-2222-4222-8222-222222222222')?.archived, true, '首次加载后新归档必须立即被识别');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -571,4 +582,116 @@ test('4. Issue #211 回归：annotations/*.pbtxt 归档解析、getArchivedSessi
   const mainSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'main.js'), 'utf8');
   assert.match(mainSrc, /getArchivedSessionIds:\s*\(\)\s*=>\s*resolveKnownArchivedSessionIds\(\)/);
   assert.match(mainSrc, /locallyArchivedSessionIds\.add\(archivingSid\)/);
+});
+
+test('5. Issue #210 回归：5 项用户状态/偏好与首次引导标记跨重启磁盘持久化（含 session_status_v1.json 独立存储）', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const collector = require('./meter-collector.js');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-issue210-prefs-'));
+  try {
+    const settingsPath = path.join(tmpDir, 'custom_plan_v1.json');
+
+    // 1) 初始默认值
+    const init = collector.getPluginSettings({ settingsPath });
+    assert.equal(init.sessionStatusMapPersisted, false);
+    assert.deepEqual(init.sessionStatusMap, {});
+    assert.equal(init.autoSessionStatusEnabled, true);
+    assert.equal(init.autoSessionStatusEnabledExplicit, false);
+    assert.deepEqual(init.sidebarStatusFilter, []);
+    assert.equal(init.hideAccountEmail, false);
+    assert.equal(init.quotaBoardColorMode, 'uniform');
+    assert.equal(init.compactModeToggleGuideSeen, false);
+    assert.equal(init.showTopbarThemeSwitch, true);
+
+    // 2) 保存全部 5 项偏好 + 首次引导标记 + Issue #215 左上角主题切换开关（同时注入无效状态与超 1000 条记录验证裁剪）
+    const bigStatusMap = {
+      'sess-a': { status: 'in_review', updatedAt: 9999999999 },
+      'sess-b': { status: 'blocked', updatedAt: 9999999998 },
+      'sess-bad': { status: 'not_a_status', updatedAt: 9999999997 }
+    };
+    for (let i = 0; i < 1005; i++) {
+      bigStatusMap[`sess-old-${i}`] = { status: 'todo', updatedAt: i + 1 };
+    }
+    const saveRes = collector.savePluginSettings({
+      sessionStatusMap: bigStatusMap,
+      autoSessionStatusEnabled: false,
+      sidebarStatusFilter: ['in_review', 'blocked', 'invalid_st', 'blocked'],
+      hideAccountEmail: true,
+      quotaBoardColorMode: 'progressive',
+      compactModeToggleGuideSeen: true,
+      showTopbarThemeSwitch: false
+    }, { settingsPath });
+    assert.equal(saveRes.ok, true);
+
+    // 3) 模拟冷重启换端口：脱离 localStorage 直接从磁盘重新读取
+    const reloaded = collector.getPluginSettings({ settingsPath });
+    assert.equal(reloaded.sessionStatusMapPersisted, true);
+    assert.equal(Object.keys(reloaded.sessionStatusMap).length, 1000, '会话状态表上限应提升至 1000 条并按 updatedAt 淘汰最旧');
+    assert.equal(reloaded.sessionStatusMap['sess-a']?.status, 'in_review');
+    assert.equal(reloaded.sessionStatusMap['sess-b']?.status, 'blocked');
+    assert.equal(reloaded.sessionStatusMap['sess-bad'], undefined);
+    assert.equal(reloaded.sessionStatusMap['sess-old-0'], undefined);
+    assert.equal(reloaded.autoSessionStatusEnabled, false);
+    assert.equal(reloaded.autoSessionStatusEnabledExplicit, true);
+    assert.deepEqual(reloaded.sidebarStatusFilter, ['in_review', 'blocked']);
+    assert.equal(reloaded.sidebarStatusFilterExplicit, true);
+    assert.equal(reloaded.hideAccountEmail, true);
+    assert.equal(reloaded.hideAccountEmailExplicit, true);
+    assert.equal(reloaded.quotaBoardColorMode, 'progressive');
+    assert.equal(reloaded.quotaBoardColorModeExplicit, true);
+    assert.equal(reloaded.compactModeToggleGuideSeen, true);
+    assert.equal(reloaded.showTopbarThemeSwitch, false);
+
+    // 3b) Issue #215 前端接线核验
+    const settingsUiSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
+    assert.ok(settingsUiSrc.includes('data-ag-ns-switch="showTopbarThemeSwitch"'), '设置页须提供左上角主题切换显示开关');
+    const mainSrc215 = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'main.js'), 'utf8');
+    assert.ok(mainSrc215.includes('if (!showTopbarThemeSwitch)') && mainSrc215.includes('unmountMenuBarThemeSwitch()'));
+
+    // 4) 核实 sessionStatusMap 独立存在 session_status_v1.json，未把千条字典塞进 custom_plan_v1.json
+    const mainCfg = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    assert.equal(mainCfg.uiPreferences?.sessionStatusMap, undefined);
+    const statusFile = collector.getSessionStatusStorePath(settingsPath);
+    assert.equal(fs.existsSync(statusFile), true);
+    const statusJson = JSON.parse(fs.readFileSync(statusFile, 'utf8'));
+    assert.equal(Object.keys(statusJson.entries || {}).length, 1000);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // 5) 核实 sidebar-status.js 控制器支持磁盘筛选条件恢复与 onFilterChange 回调
+  const { doc } = createMiniDom();
+  const win = { innerWidth: 1280, innerHeight: 800, addEventListener() {}, removeEventListener() {} };
+  const emptyStorage = createMemoryStorage();
+  const sidebar = doc.createElement('div');
+  sidebar.setAttribute('data-testid', 'conversation-list-sidebar');
+  const row = doc.createElement('div');
+  row.setAttribute('data-testid', 'conversation-row-sidebar');
+  row.setAttribute('data-cascade-id', 's-disk-1');
+  row.textContent = 'Disk restored session';
+  sidebar.appendChild(row);
+  doc.body.appendChild(sidebar);
+  const persistedLog = [];
+  const ctrl = AGSidebarStatus.createSidebarStatusController({
+    document: doc,
+    window: win,
+    storage: emptyStorage,
+    rememberFilter: true,
+    initialSelectedStatuses: ['blocked'],
+    readStatusMap: () => ({ 's-disk-1': { status: 'blocked', updatedAt: 100 } }),
+    onFilterChange: (list) => persistedLog.push(list)
+  });
+  try {
+    ctrl.start();
+    assert.deepEqual(ctrl.getActiveFilterStatuses(), ['blocked'], '冷重启换端口空 localStorage 时须由磁盘 initialSelectedStatuses 恢复筛选');
+    ctrl.clearFilter();
+    assert.deepEqual(persistedLog[persistedLog.length - 1], [], '清空筛选须通过 onFilterChange 通知写盘');
+    ctrl.setSelectedStatuses(['in_review'], { persist: false });
+    assert.deepEqual(ctrl.getActiveFilterStatuses(), ['in_review']);
+  } finally {
+    ctrl.dispose();
+  }
 });

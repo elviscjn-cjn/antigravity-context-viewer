@@ -6406,12 +6406,27 @@
       const n = Number(tsMs || 0);
       if (n > 0) {
         const diffMin = Math.max(0, Math.floor((Date.now() - n) / 60000));
-        if (diffMin < 2) return lang === 'en' ? 'Just now' : (lang === 'zh-TW' ? '剛剛' : '刚刚');
-        if (diffMin < 60) return lang === 'en' ? `${diffMin}m ago` : `${diffMin} 分钟前`.replace('分钟前', lang === 'zh-TW' ? '分鐘前' : '分钟前');
+        const cpCopy = typeof globalThis !== 'undefined' ? globalThis.__AGCompactRightPane?.getCopy?.(lang) : null;
+        if (diffMin < 2) {
+          return cpCopy?.quotaJustNow || (lang === 'zh-CN' ? '刚刚' : (lang === 'zh-TW' ? '剛剛' : 'Just now'));
+        }
+        if (diffMin < 60) {
+          return cpCopy?.timeAgoMin
+            ? String(cpCopy.timeAgoMin).replace('{m}', String(diffMin))
+            : (lang === 'zh-CN' ? `${diffMin} 分钟前` : (lang === 'zh-TW' ? `${diffMin} 分鐘前` : `${diffMin}m ago`));
+        }
         const diffH = Math.floor(diffMin / 60);
-        if (diffH < 24) return lang === 'en' ? `${diffH}h ago` : `${diffH} 小时前`.replace('小时前', lang === 'zh-TW' ? '小時前' : '小时前');
+        if (diffH < 24) {
+          return cpCopy?.timeAgoHour
+            ? String(cpCopy.timeAgoHour).replace('{h}', String(diffH))
+            : (lang === 'zh-CN' ? `${diffH} 小时前` : (lang === 'zh-TW' ? `${diffH} 小時前` : `${diffH}h ago`));
+        }
         const diffD = Math.floor(diffH / 24);
-        if (diffD < 30) return lang === 'en' ? `${diffD}d ago` : `${diffD} 天前`;
+        if (diffD < 30) {
+          return cpCopy?.timeAgoDay
+            ? String(cpCopy.timeAgoDay).replace('{d}', String(diffD))
+            : (lang === 'zh-CN' || lang === 'zh-TW' ? `${diffD} 天前` : `${diffD}d ago`);
+        }
       }
       return String(dateStr || '').slice(5) || '--';
     }
@@ -6782,7 +6797,9 @@
       const sidebarReopen = doc.createElement('button');
       sidebarReopen.type = 'button';
       sidebarReopen.className = 'ag-ci-sidebar-reopen';
-      const expandSidebarText = lang === 'en' ? 'Expand sidebar' : (lang === 'zh-TW' ? '展開側邊欄' : '展开侧边栏');
+      const expandSidebarText = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function')
+        ? globalThis.__AG_TR__(lang, '展开侧边栏', '展開側邊欄', 'Expand sidebar')
+        : (lang === 'zh-CN' ? '展开侧边栏' : (lang === 'zh-TW' ? '展開側邊欄' : 'Expand sidebar'));
       sidebarReopen.setAttribute('aria-label', expandSidebarText);
       sidebarReopen.title = expandSidebarText;
       sidebarReopen.textContent = '▤';
@@ -6989,9 +7006,12 @@
           });
         });
         if (typeof runWithFeedback === 'function') {
+          const cpCopyRef = typeof globalThis !== 'undefined' ? globalThis.__AGCompactRightPane?.getCopy?.(lang) : null;
           void runWithFeedback(refreshBtn, doRefresh, {
-            loadingText: lang === 'en' ? 'Refreshing…' : (lang === 'zh-TW' ? '重新整理中…' : '刷新中…'),
-            successText: lang === 'en' ? 'Refreshed' : (lang === 'zh-TW' ? '已重新整理最新資料' : '已刷新最新数据')
+            loadingText: cpCopyRef?.quotaRefreshing || (lang === 'zh-CN' ? '刷新中…' : (lang === 'zh-TW' ? '重新整理中…' : 'Refreshing…')),
+            successText: (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function')
+              ? globalThis.__AG_TR__(lang, '已刷新最新数据', '已重新整理最新資料', 'Refreshed')
+              : (lang === 'zh-CN' ? '已刷新最新数据' : (lang === 'zh-TW' ? '已重新整理最新資料' : 'Refreshed'))
           });
         } else {
           void doRefresh();
@@ -7117,7 +7137,9 @@
           const fallbackCard = doc.createElement('div');
           fallbackCard.className = 'ag-ci-card';
           fallbackCard.setAttribute('data-ag-ci-compare-fallback', 'true');
-          fallbackCard.textContent = lang === 'en' ? 'Insufficient data' : (lang === 'zh-TW' ? '資料不足' : '数据不足');
+          fallbackCard.textContent = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function')
+            ? globalThis.__AG_TR__(lang, '数据不足', '資料不足', 'Insufficient data')
+            : (lang === 'zh-CN' ? '数据不足' : (lang === 'zh-TW' ? '資料不足' : 'Insufficient data'));
           shell.appendChild(fallbackCard);
           pageEl.appendChild(shell);
         }
@@ -7426,7 +7448,7 @@
       heatBody.className = 'ag-ci-heat-body';
       const weekdayCol = doc.createElement('div');
       weekdayCol.className = 'ag-ci-heat-weekdays';
-      const weekdayLabels = lang === 'en' ? ['M', 'T', 'W', 'T', 'F', 'S', 'S'] : ['一', '二', '三', '四', '五', '六', '日'];
+      const weekdayLabels = (lang === 'zh-CN' || lang === 'zh-TW') ? ['一', '二', '三', '四', '五', '六', '日'] : ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
       for (const label of weekdayLabels) {
         const wd = doc.createElement('span');
         wd.className = 'ag-ci-heat-weekday';
@@ -8889,9 +8911,12 @@
           });
         });
         if (typeof runWithFeedback === 'function') {
+          const cpCopyRef = typeof globalThis !== 'undefined' ? globalThis.__AGCompactRightPane?.getCopy?.(lang) : null;
           void runWithFeedback(refreshBtn, doRefresh, {
-            loadingText: lang === 'en' ? 'Refreshing…' : (lang === 'zh-TW' ? '重新整理中…' : '刷新中…'),
-            successText: lang === 'en' ? 'Refreshed' : (lang === 'zh-TW' ? '已重新整理最新資料' : '已刷新最新数据')
+            loadingText: cpCopyRef?.quotaRefreshing || (lang === 'zh-CN' ? '刷新中…' : (lang === 'zh-TW' ? '重新整理中…' : 'Refreshing…')),
+            successText: (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function')
+              ? globalThis.__AG_TR__(lang, '已刷新最新数据', '已重新整理最新資料', 'Refreshed')
+              : (lang === 'zh-CN' ? '已刷新最新数据' : (lang === 'zh-TW' ? '已重新整理最新資料' : 'Refreshed'))
           });
         } else {
           void doRefresh();

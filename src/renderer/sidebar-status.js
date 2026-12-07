@@ -123,10 +123,10 @@
         const st = typeof v === 'string' ? v : v.status;
         return typeof st === 'string' && validSet.has(st);
       });
-      if (entries.length > 500) {
+      if (entries.length > 1000) {
         entries.sort((a, b) => Number(a[1]?.updatedAt || 0) - Number(b[1]?.updatedAt || 0));
       }
-      store.setItem(getStorageKey(), JSON.stringify(Object.fromEntries(entries.slice(-500))));
+      store.setItem(getStorageKey(), JSON.stringify(Object.fromEntries(entries.slice(-1000))));
     } catch { }
   }
 
@@ -798,15 +798,22 @@
       }
     }
 
-    // 若用户开启了「记住侧栏状态筛选」，启动时恢复上次筛选态；否则默认不保留
+    // 若用户开启了「记住侧栏状态筛选」，启动时优先用磁盘传入的筛选条件恢复，否则回退 localStorage
     function restoreSavedFilterIfEnabled() {
       activeStatuses.clear();
-      if (!rememberFilter || !storage) return;
+      if (!rememberFilter) return;
+      const valid = new Set(getStatusOrder());
+      if (Array.isArray(options.initialSelectedStatuses) && options.initialSelectedStatuses.length > 0) {
+        for (const st of options.initialSelectedStatuses) {
+          if (valid.has(st)) activeStatuses.add(st);
+        }
+        if (activeStatuses.size > 0) return;
+      }
+      if (!storage) return;
       try {
         const raw = storage.getItem(FILTER_STORAGE_KEY);
         if (!raw) return;
         const arr = JSON.parse(raw);
-        const valid = new Set(getStatusOrder());
         if (Array.isArray(arr)) {
           for (const st of arr) {
             if (valid.has(st)) activeStatuses.add(st);
@@ -815,15 +822,39 @@
       } catch { }
     }
 
-    function persistFilterIfEnabled() {
-      if (!storage) return;
-      try {
-        if (rememberFilter && activeStatuses.size > 0) {
-          storage.setItem(FILTER_STORAGE_KEY, JSON.stringify(Array.from(activeStatuses)));
-        } else {
-          storage.removeItem(FILTER_STORAGE_KEY);
+    function persistFilterIfEnabled(opts = {}) {
+      const nextList = (rememberFilter && activeStatuses.size > 0) ? Array.from(activeStatuses) : [];
+      if (storage) {
+        try {
+          if (nextList.length > 0) {
+            storage.setItem(FILTER_STORAGE_KEY, JSON.stringify(nextList));
+          } else {
+            storage.removeItem(FILTER_STORAGE_KEY);
+          }
+        } catch { }
+      }
+      if (opts.notify !== false && typeof options.onFilterChange === 'function') {
+        try { options.onFilterChange(nextList); } catch { }
+      }
+    }
+
+    function setSelectedStatuses(statuses, opts = {}) {
+      activeStatuses.clear();
+      const valid = new Set(getStatusOrder());
+      if (Array.isArray(statuses)) {
+        for (const st of statuses) {
+          if (valid.has(st)) activeStatuses.add(st);
         }
-      } catch { }
+      }
+      persistFilterIfEnabled({ notify: Boolean(opts.persist) });
+      if (started && !disposed) {
+        if (activeStatuses.size > 0) {
+          scheduleFilterExpansionPass();
+        } else {
+          restoreAutoExpandedSections();
+        }
+        syncAll();
+      }
     }
 
     function getStatusMap() {
@@ -1383,6 +1414,7 @@
       setTheme,
       toggleStatusSelection,
       clearFilter,
+      setSelectedStatuses,
       getActiveFilterStatuses: () => Array.from(activeStatuses),
       getFilterBarEl: () => filterWrapEl,
       dispose

@@ -1540,6 +1540,89 @@ const OM_PROFILE_HM_STORAGE_KEY = 'ag_om_profile_hm_levels_v1';
 const OM_PROFILE_MONTH_PREFS_KEY = 'ag_om_profile_month_prefs_v1';
 const OM_ACTIVITY_SUBVIEW_STORAGE_KEY = 'token_activity_subview_v1';
 
+const OM_ACTIVITY_SUBVIEW_I18N = {
+  'zh-CN': {
+    daily_classic_label: '经典热力图',
+    daily_classic_desc: '原版左起年度热力图，按天记录每日消耗',
+    daily_1_label: '近19周热力+柱图',
+    daily_1_desc: '近 19 周大格热力图与每日用量柱图',
+    daily_2_label: '近四月日历',
+    daily_2_desc: '近 4 个月按日历排布查看每日用量',
+    weekly_1_label: '每周排行',
+    weekly_1_desc: '按周倒序查看最近 10 周用量进度条与七日热力格',
+    weekly_2_label: '近16周对比',
+    weekly_2_desc: '近 16 周占比条与每日热力对比',
+    yearly_1_label: '月度占比+季度详情',
+    yearly_1_desc: '全年各月占比条与当前活跃季度逐月对比',
+    yearly_2_label: '季度月历+月底预估',
+    yearly_2_desc: '按四季度分组查看各月用量与当月底预估',
+    cum_1_label: '时间占比条',
+    cum_1_desc: '用量刻度尺与各时段占比分布',
+    cum_2_label: '阶段里程碑',
+    cum_2_desc: '按总量拆分为 5 个阶段并预估下一目标达成日',
+    cum_3_label: '分类占比与趋势',
+    cum_3_desc: '按模型、缓存、月份、周次拆分占比与每日累计进度',
+    cum_4_label: '按用量分档',
+    cum_4_desc: '按单日用量高低分 4 档统计与排序分布'
+  },
+  'zh-TW': {
+    daily_classic_label: '經典熱力圖',
+    daily_classic_desc: '原版左起年度熱力圖，按天記錄每日消耗',
+    daily_1_label: '近19週熱力+柱圖',
+    daily_1_desc: '近 19 週大格熱力圖與每日用量柱圖',
+    daily_2_label: '近四月日曆',
+    daily_2_desc: '近 4 個月按日曆排布檢視每日用量',
+    weekly_1_label: '每週排行',
+    weekly_1_desc: '按週倒序檢視最近 10 週用量進度條與七日熱力格',
+    weekly_2_label: '近16週對比',
+    weekly_2_desc: '近 16 週佔比條與每日熱力對比',
+    yearly_1_label: '月度佔比+季度詳情',
+    yearly_1_desc: '全年各月佔比條與當前活躍季度逐月對比',
+    yearly_2_label: '季度月曆+月底預估',
+    yearly_2_desc: '按四季度分組檢視各月用量與當月底預估',
+    cum_1_label: '時間佔比條',
+    cum_1_desc: '用量刻度尺與各時段佔比分布',
+    cum_2_label: '階段里程碑',
+    cum_2_desc: '按總量拆分為 5 個階段並預估下一目標達成日',
+    cum_3_label: '分類佔比與趨勢',
+    cum_3_desc: '按模型、快取、月份、週次拆分佔比與每日累計進度',
+    cum_4_label: '按用量分檔',
+    cum_4_desc: '按單日用量高低分 4 檔統計與排序分布'
+  },
+  en: {
+    daily_classic_label: 'Classic Heatmap',
+    daily_classic_desc: 'Classic left-aligned yearly daily heatmap',
+    daily_1_label: '19W Heatmap + Bars',
+    daily_1_desc: 'Recent 19-week large heatmap with daily usage bars',
+    daily_2_label: '4-Month Calendar',
+    daily_2_desc: 'Recent 4-month calendar cards with daily numbers',
+    weekly_1_label: 'Weekly Ranking',
+    weekly_1_desc: 'Horizontal weekly ranking with 7-day cells',
+    weekly_2_label: '16-Week Breakdown',
+    weekly_2_desc: '16-week share strip and daily heatmap columns',
+    yearly_1_label: 'Monthly Share & Quarter',
+    yearly_1_desc: 'Annual monthly share bar and active quarter details',
+    yearly_2_label: 'Quarterly Cards & Estimate',
+    yearly_2_desc: '4-quarter breakdown cards with month-end estimate',
+    cum_1_label: 'Timeline Share',
+    cum_1_desc: 'Scale ruler and timeline share breakdown',
+    cum_2_label: 'Usage Milestones',
+    cum_2_desc: '5-stage usage milestones with next target estimate',
+    cum_3_label: 'Breakdown & Trend',
+    cum_3_desc: 'Breakdown by model, cache, month, week with cumulative trend',
+    cum_4_label: 'Usage Tiers',
+    cum_4_desc: '4 usage tiers with ranked and chronological bars'
+  }
+};
+
+function omHmGetActivitySubviewCopy(lang) {
+  const norm = omHmResolveLang(lang);
+  if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
+    return globalThis.__AG_LOCALIZE_DICT__(norm, OM_ACTIVITY_SUBVIEW_I18N, 'activitySubview');
+  }
+  return OM_ACTIVITY_SUBVIEW_I18N[norm] || OM_ACTIVITY_SUBVIEW_I18N.en;
+}
+
 const OM_ACTIVITY_SUBVIEW_CATALOG = {
   day: [
     { id: 'daily_classic', labelZh: '经典热力图', labelTw: '經典熱力圖', labelEn: 'Classic Heatmap', descZh: '原版左起年度热力图，按天记录每日消耗', descTw: '原版左起年度熱力圖，按天記錄每日消耗', descEn: 'Classic left-aligned yearly daily heatmap' },
@@ -6291,10 +6374,11 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       subPills.className = 'om-v-subbar-pills';
 
       let activeDesc = '';
+      const subCopy = omHmGetActivitySubviewCopy(st.lang);
       for (const sc of activeSubviewList) {
         const isAct = sc.id === activeSubviewId;
-        const lbl = st.lang === 'en' ? sc.labelEn : (st.lang === 'zh-TW' ? sc.labelTw : sc.labelZh);
-        const desc = st.lang === 'en' ? sc.descEn : (st.lang === 'zh-TW' ? sc.descTw : sc.descZh);
+        const lbl = subCopy[`${sc.id}_label`] || (st.lang === 'zh-TW' ? sc.labelTw : (st.lang === 'zh-CN' ? sc.labelZh : sc.labelEn));
+        const desc = subCopy[`${sc.id}_desc`] || (st.lang === 'zh-TW' ? sc.descTw : (st.lang === 'zh-CN' ? sc.descZh : sc.descEn));
         if (isAct) activeDesc = desc;
         const sBtn = doc.createElement('button');
         sBtn.type = 'button';
@@ -6464,10 +6548,10 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
     const hasCustomZeroNow = Boolean(getSlotCustomValue('heatLvl0') || getSlotCustomValue('heatLow'));
     const viewTheme = omHmBuildViewThemeVars(effectiveScale, isLight, hasCustomZeroNow);
-    const weekdayShortArr = st.lang === 'en'
+    const weekdayShortArr = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW')
       ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
       : (st.lang === 'zh-TW' ? ['週一', '週二', '週三', '週四', '週五', '週六', '週日'] : ['周一', '周二', '周三', '周四', '周五', '周六', '周日']);
-    const weekdayCharArr = st.lang === 'en'
+    const weekdayCharArr = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW')
       ? ['M', 'T', 'W', 'T', 'F', 'S', 'S']
       : ['一', '二', '三', '四', '五', '六', '日'];
 
@@ -6523,7 +6607,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const clr = doc.createElement('button');
           clr.type = 'button';
           clr.className = 'om-v-mini-btn';
-          clr.textContent = st.lang === 'en' ? 'Unlock' : (st.lang === 'zh-TW' ? '取消鎖定' : '取消锁定');
+          clr.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Unlock' : (st.lang === 'zh-TW' ? '取消鎖定' : '取消锁定');
           clr.addEventListener('click', onClear);
           acts.appendChild(clr);
         }
@@ -6671,7 +6755,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const lbl = doc.createElement('span');
           lbl.className = 'om-hm-month-item';
           lbl.style.left = `${mm.colIdx * 14}px`;
-          lbl.textContent = st.lang === 'en' ? (shortMonthsEn[mm.month - 1] || String(mm.month)) : `${mm.month}月`;
+          lbl.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? (shortMonthsEn[mm.month - 1] || String(mm.month)) : `${mm.month}月`;
           monthsBox.appendChild(lbl);
         });
 
@@ -6761,8 +6845,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const wdText = weekdayShortArr[omHmGetIsoWeekday(dt) - 1] || '';
           const isFut = dk > win.todayKey;
           const badge = (peakKey && dk === peakKey)
-            ? (st.lang === 'en' ? `Peak ${omHmShortTok(rec.total)}` : `单日最高 ${omHmShortTok(rec.total)}`)
-            : (isFut ? copy.futureTip : (rec.total === 0 ? (st.lang === 'en' ? 'Zero Usage' : '0 tok 浅色格') : (st.lang === 'en' ? 'Active Day' : '活跃日')));
+            ? ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `Peak ${omHmShortTok(rec.total)}` : `单日最高 ${omHmShortTok(rec.total)}`)
+            : (isFut ? copy.futureTip : (rec.total === 0 ? ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Zero Usage' : '0 tok 浅色格') : ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Active Day' : '活跃日')));
           bannerSlot.appendChild(createDetailBanner({
             title: `${dk} (${wdText})`,
             badge,
@@ -6784,17 +6868,17 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           titleL.style.cssText = 'display:flex;align-items:center;gap:5px;min-width:0;';
           const mTitle = doc.createElement('span');
           mTitle.style.cssText = 'font-size:12px;font-weight:650;color:var(--om-hm-text);white-space:nowrap;';
-          mTitle.textContent = st.lang === 'en' ? `${shortMonthsEn[mObj.m - 1]} ${mObj.y}` : `${mObj.y}年 ${mObj.m}月`;
+          mTitle.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `${shortMonthsEn[mObj.m - 1]} ${mObj.y}` : `${mObj.y}年 ${mObj.m}月`;
           titleL.appendChild(mTitle);
           if (mIdx === peakMonthIdx && mObj.total > 0) {
             const pb = doc.createElement('span');
             pb.className = 'om-v-badge';
-            pb.textContent = st.lang === 'en' ? 'Peak' : '峰值月';
+            pb.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Peak' : '峰值月';
             titleL.appendChild(pb);
           }
           const mVal = doc.createElement('span');
           mVal.style.cssText = `font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;color:${mObj.total > 0 ? 'var(--om-v-accent)' : 'var(--om-hm-muted)'};`;
-          mVal.textContent = mObj.total > 0 ? omHmShortTok(mObj.total) : (st.lang === 'en' ? 'Unused' : '未使用');
+          mVal.textContent = mObj.total > 0 ? omHmShortTok(mObj.total) : ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Unused' : '未使用');
           cHdr.appendChild(titleL);
           cHdr.appendChild(mVal);
           top.appendChild(cHdr);
@@ -6860,7 +6944,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const footRow = doc.createElement('div');
           footRow.className = 'om-v-d2-foot';
           const fL = doc.createElement('span');
-          fL.textContent = st.lang === 'en' ? `Active ${mObj.activeCount}/${mObj.daysCount}d` : `活跃 ${mObj.activeCount}/${mObj.daysCount} 天`;
+          fL.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `Active ${mObj.activeCount}/${mObj.daysCount}d` : `活跃 ${mObj.activeCount}/${mObj.daysCount} 天`;
           const fR = doc.createElement('span');
           fR.textContent = omHmFormatUsd(mObj.costUSD);
           footRow.appendChild(fL);
@@ -6884,18 +6968,18 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const rateBadge = doc.createElement('span');
         rateBadge.className = 'om-v-badge';
         rateBadge.setAttribute('data-om-v-active-rate', activeRatePct);
-        rateBadge.textContent = st.lang === 'en'
+        rateBadge.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW')
           ? `Active ${activeRatePct}% (${activeSpanCount}/${spanDays.length}d)`
           : `活跃率 ${activeRatePct}% (${activeSpanCount}/${spanDays.length}天)`;
         tbLeft.appendChild(rateBadge);
         const subHint = doc.createElement('span');
         if (zeroSpanDays.length > 0) {
           const sampleZero = zeroSpanDays[0].shortStr;
-          subHint.textContent = st.lang === 'en'
+          subHint.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW')
             ? `${zeroSpanDays.length} zero-usage past day(s) (e.g. ${sampleZero})`
             : `活跃期内 ${zeroSpanDays.length} 天零用量（如 ${sampleZero} 浅色实心格）`;
         } else if (peakDayObj) {
-          subHint.textContent = st.lang === 'en'
+          subHint.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW')
             ? `Peak ${peakDayObj.shortStr} · ${omHmShortTok(peakDayObj.rec.total)}`
             : `单日峰值 ${peakDayObj.shortStr} · ${omHmShortTok(peakDayObj.rec.total)}`;
         }
@@ -6921,7 +7005,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const mNum = dt.getMonth() + 1;
             const dayNum = dt.getDate();
             if ((dayNum <= 7 && mNum !== lastM) || (w === 0 && r === 0)) {
-              mTag = st.lang === 'en' ? (shortMonthsEn[mNum - 1] || String(mNum)) : `${mNum}月`;
+              mTag = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? (shortMonthsEn[mNum - 1] || String(mNum)) : `${mNum}月`;
               lastM = mNum;
             }
             cells.push({
@@ -6993,13 +7077,13 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const isFut = dk > win.todayKey;
           const qLv = resolveQLevel(rec.total);
           const badge = (peakKey && dk === peakKey)
-            ? (st.lang === 'en' ? 'Peak Day' : '历史单日峰值')
-            : (isFut ? copy.futureTip : (rec.total === 0 ? (st.lang === 'en' ? 'Zero Usage' : '零用量未使用') : (st.lang === 'en' ? `Active · L${qLv}` : `活跃日 · L${qLv}`)));
+            ? ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Peak Day' : '历史单日峰值')
+            : (isFut ? copy.futureTip : (rec.total === 0 ? ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Zero Usage' : '零用量未使用') : ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `Active · L${qLv}` : `活跃日 · L${qLv}`)));
           const s3Text = spItem && spanTotalTok > 0
-            ? (st.lang === 'en'
+            ? ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW')
               ? `${((rec.total / spanTotalTok) * 100).toFixed(1)}% share · Cum ${omHmShortTok(spItem.cumTokens)}`
               : `占总量 ${((rec.total / spanTotalTok) * 100).toFixed(1)}% · 截至累计 ${omHmShortTok(spItem.cumTokens)}`)
-            : (st.lang === 'en' ? 'No records in active span' : '未产生记录');
+            : ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'No records in active span' : '未产生记录');
           bannerSlot.appendChild(createDetailBanner({
             title: dk,
             badge,
@@ -7102,13 +7186,13 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const microHdr = doc.createElement('div');
         microHdr.className = 'om-v-micro-hdr';
         const mHdrL = doc.createElement('span');
-        mHdrL.textContent = st.lang === 'en'
+        mHdrL.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW')
           ? `Daily Usage Bars (${microDays[0]?.shortStr || ''} – ${microDays[microDays.length - 1]?.shortStr || ''} · ${microDays.length}d)`
           : `每日用量柱图 (${microDays[0]?.shortStr || ''} – ${microDays[microDays.length - 1]?.shortStr || ''} · 共 ${microDays.length} 天)`;
         const mHdrR = doc.createElement('span');
         mHdrR.style.color = 'var(--om-v-accent)';
         mHdrR.textContent = peakDayObj
-          ? (st.lang === 'en' ? `Peak ${peakDayObj.shortStr} · ${omHmShortTok(peakDayObj.rec.total)}` : `最高 ${peakDayObj.shortStr} · ${omHmShortTok(peakDayObj.rec.total)}`)
+          ? ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `Peak ${peakDayObj.shortStr} · ${omHmShortTok(peakDayObj.rec.total)}` : `最高 ${peakDayObj.shortStr} · ${omHmShortTok(peakDayObj.rec.total)}`)
           : '';
         microHdr.appendChild(mHdrL);
         microHdr.appendChild(mHdrR);
@@ -7294,11 +7378,11 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const topInfo = doc.createElement('div');
         topInfo.className = 'om-v-micro-hdr';
         const tL = doc.createElement('span');
-        tL.textContent = st.lang === 'en'
+        tL.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW')
           ? `16-Week Usage Share${peakWkObj ? ` (${peakWkObj.weekCode} ${peakShare}%)` : ''}`
           : `近 16 周用量占比${peakWkObj ? ` (${peakWkObj.weekCode} 单周占 ${peakShare}%)` : ''}`;
         const tR = doc.createElement('span');
-        tR.textContent = st.lang === 'en' ? 'Click bar or week column to sync' : '点击上方占比块或下方周列联动查看';
+        tR.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Click bar or week column to sync' : '点击上方占比块或下方周列联动查看';
         topInfo.appendChild(tL);
         topInfo.appendChild(tR);
         panel.appendChild(topInfo);
@@ -7345,7 +7429,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         }
         const volLbl = doc.createElement('span');
         volLbl.className = 'is-vol';
-        volLbl.textContent = st.lang === 'en' ? 'Vol' : '周量';
+        volLbl.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Vol' : '周量';
         lblCol.appendChild(volLbl);
         const wkSpace = doc.createElement('span');
         wkSpace.style.height = '14px';
@@ -7393,8 +7477,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
         const selWkObj = weeks16.find(w => w.startKey === activeWkStart) || defaultSelWeek;
         const shareTxt = sum16Tok > 0 && selWkObj.total > 0
-          ? (st.lang === 'en' ? `${((selWkObj.total / sum16Tok) * 100).toFixed(1)}% of 16W` : `占 16 周 ${((selWkObj.total / sum16Tok) * 100).toFixed(1)}%`)
-          : (st.lang === 'en' ? 'Zero Week' : '浅色未使用周');
+          ? ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `${((selWkObj.total / sum16Tok) * 100).toFixed(1)}% of 16W` : `占 16 周 ${((selWkObj.total / sum16Tok) * 100).toFixed(1)}%`)
+          : ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Zero Week' : '浅色未使用周');
         stageEl.appendChild(createDetailBanner({
           title: `${selWkObj.weekCode} (${selWkObj.rangeLabel})`,
           badge: shareTxt,
@@ -7474,7 +7558,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           tokEl.textContent = omHmShortTok(wk.total);
           const subEl = doc.createElement('div');
           subEl.style.cssText = 'font-size:10px;color:var(--om-hm-muted);';
-          subEl.textContent = `${omHmFormatUsd(wk.costUSD)} · ${wk.activeDays}/7${st.lang === 'en' ? 'd' : '天'}`;
+          subEl.textContent = `${omHmFormatUsd(wk.costUSD)} · ${wk.activeDays}/7${(st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'd' : '天'}`;
           col4.appendChild(tokEl);
           col4.appendChild(subEl);
 
@@ -8147,7 +8231,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             coreDot.setAttribute('stroke-width', '1.5');
             todayG.appendChild(coreDot);
 
-            const badgeW = st.lang === 'en' ? 30 : 20;
+            const badgeW = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 30 : 20;
             const badgeX = Math.max(pad.left, Math.min(W - pad.right - badgeW, tx - badgeW / 2));
             const badgeG = createSvgNode('g');
             badgeG.setAttribute('transform', `translate(${badgeX.toFixed(1)}, ${(pad.top - 19).toFixed(1)})`);
@@ -9246,7 +9330,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const sub = mDays.slice(wi * 7, (wi + 1) * 7);
             const sumW = sub.reduce((s, x) => s + x.tokens, 0);
             return {
-              label: st.lang === 'en' ? `W${wi + 1}` : `第${wi + 1}周`,
+              label: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `W${wi + 1}` : `第${wi + 1}周`,
               tokens: sumW,
               allFuture: sub.length > 0 && sub.every(x => x.isFuture)
             };
@@ -9266,7 +9350,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           ym,
           monthIndex: m,
           monthNum: m + 1,
-          monthName: st.lang === 'en' ? (shortMonthsEn[m] || String(m + 1)) : `${m + 1}月`,
+          monthName: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? (shortMonthsEn[m] || String(m + 1)) : `${m + 1}月`,
           tokens: mTokens,
           costUSD: mCost,
           activeDays: mActiveDays,
@@ -9312,8 +9396,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const avgMonth = curMonthObj.activeDays > 0 ? (curMonthObj.tokens / curMonthObj.activeDays) : 0;
         const dailyPace = avg30 > 0 ? avg30 : (avg7 > 0 ? avg7 : avgMonth);
         paceMethodLabel = avg30 > 0
-          ? (st.lang === 'en' ? '30d active pace' : '近30日均速')
-          : (avg7 > 0 ? (st.lang === 'en' ? '7d active pace' : '近7日均速') : (st.lang === 'en' ? 'month pace' : '当月均速'));
+          ? ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? '30d active pace' : '近30日均速')
+          : (avg7 > 0 ? ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? '7d active pace' : '近7日均速') : ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'month pace' : '当月均速'));
         if (dailyPace > 0) {
           projectedRemainTok = Math.round(dailyPace * curMonthRemDays);
         }
@@ -9330,7 +9414,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         return {
           qIdx: qi,
           code: `Q${qi + 1}`,
-          title: st.lang === 'en' ? qLabelEn : qLabelCn,
+          title: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? qLabelEn : qLabelCn,
           months: qMonths,
           tokens: qTok,
           costUSD: qCost
@@ -9443,7 +9527,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           qs.style.cssText = 'font-size:11px;color:var(--om-hm-muted);margin-top:2px;font-variant-numeric:tabular-nums;';
           qs.textContent = qItem.tokens > 0
             ? `${omHmShortTok(qItem.tokens)} · ${omHmFormatUsd(qItem.costUSD)}`
-            : (st.lang === 'en' ? '0 tok · Inactive' : '0 tok · 未启用');
+            : ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? '0 tok · Inactive' : '0 tok · 未启用');
           info.appendChild(qt);
           info.appendChild(qs);
 
@@ -9491,14 +9575,14 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const qSharePct = yearTotalTok > 0 ? ((activeQuarter.tokens / yearTotalTok) * 100).toFixed(1) : '0.0';
         const rBadge = doc.createElement('span');
         rBadge.className = 'om-v-badge';
-        rBadge.textContent = st.lang === 'en' ? `${qSharePct}% of year` : `贡献全年 ${qSharePct}% 用量`;
+        rBadge.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `${qSharePct}% of year` : `贡献全年 ${qSharePct}% 用量`;
         rTitleRow.appendChild(rTitle);
         rTitleRow.appendChild(rBadge);
         const rSub = doc.createElement('div');
         rSub.style.cssText = 'font-size:11px;color:var(--om-hm-muted);margin-top:3px;';
         rSub.textContent = norm.hasFirstUse
-          ? (st.lang === 'en' ? `First active ${norm.earliestDate}` : `首次启用 ${norm.earliestDate} · 当前活跃季度`)
-          : (st.lang === 'en' ? 'Active quarter overview' : '当前季度用量概览');
+          ? ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `First active ${norm.earliestDate}` : `首次启用 ${norm.earliestDate} · 当前活跃季度`)
+          : ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Active quarter overview' : '当前季度用量概览');
         rHdrL.appendChild(rTitleRow);
         rHdrL.appendChild(rSub);
 
@@ -9536,7 +9620,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const meta = doc.createElement('span');
           meta.style.cssText = 'font-size:10.5px;color:var(--om-hm-muted);';
           const mShare = yearTotalTok > 0 ? ((m.tokens / yearTotalTok) * 100).toFixed(1) : '0.0';
-          meta.textContent = st.lang === 'en'
+          meta.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW')
             ? `Active ${m.activeDays}/${m.daysCount}d · ${mShare}%`
             : `活跃 ${m.activeDays}/${m.daysCount}天 · 占比 ${mShare}%`;
           tl.appendChild(ml);
@@ -9544,7 +9628,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           if (m.mom !== null) {
             const momB = doc.createElement('span');
             momB.className = 'om-v-badge';
-            momB.textContent = `${st.lang === 'en' ? 'MoM ' : '环比 '}${m.mom >= 0 ? '+' : ''}${m.mom}%`;
+            momB.textContent = `${(st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'MoM ' : '环比 '}${m.mom >= 0 ? '+' : ''}${m.mom}%`;
             tl.appendChild(momB);
           }
           const tr = doc.createElement('span');
@@ -9582,16 +9666,16 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           if (m.isCurrent && projectedRemainTok > 0) {
             const prevM = monthsData[m.monthIndex - 1];
             const vsPrevTxt = prevM && prevM.tokens > 0
-              ? (st.lang === 'en'
+              ? ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW')
                 ? `First ${m.elapsedDays}d reached ${((m.tokens / prevM.tokens) * 100).toFixed(1)}% of prev month`
                 : `前 ${m.elapsedDays} 天已达上月全月用量的 ${((m.tokens / prevM.tokens) * 100).toFixed(1)}%`)
-              : (st.lang === 'en' ? `${m.elapsedDays}/${m.daysCount} days elapsed` : `已过 ${m.elapsedDays}/${m.daysCount} 天`);
+              : ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `${m.elapsedDays}/${m.daysCount} days elapsed` : `已过 ${m.elapsedDays}/${m.daysCount} 天`);
             const projLine = doc.createElement('div');
             projLine.style.cssText = 'margin-top:5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:10px;color:var(--om-v-accent);font-variant-numeric:tabular-nums;';
             const pL = doc.createElement('span');
             pL.textContent = vsPrevTxt;
             const pR = doc.createElement('span');
-            pR.textContent = st.lang === 'en'
+            pR.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW')
               ? `Hatched: ${paceMethodLabel} est. ~${omHmShortTok(m.tokens + projectedRemainTok)}`
               : `斜纹区：按${paceMethodLabel}预测月底 ~${omHmShortTok(m.tokens + projectedRemainTok)}`;
             projLine.appendChild(pL);
@@ -9613,14 +9697,14 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         yearContainer.appendChild(grid);
 
         const selM = monthsData.find(m => m.ym === defaultSelYm) || activeQuarter.months[0];
-        const activeMonthBadge = st.lang === 'en' ? `${activeQuarter.code} Active` : `${activeQuarter.code} 活跃月`;
-        const idleMonthBadge = st.lang === 'en' ? 'No usage' : '无用量月份';
+        const activeMonthBadge = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `${activeQuarter.code} Active` : `${activeQuarter.code} 活跃月`;
+        const idleMonthBadge = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'No usage' : '无用量月份';
         yearContainer.appendChild(createDetailBanner({
-          title: `${win.targetYear}${st.lang === 'en' ? ' ' : '年 '}${selM.monthName}`,
+          title: `${win.targetYear}${(st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? ' ' : '年 '}${selM.monthName}`,
           badge: selM.tokens > 0 ? activeMonthBadge : (selM.isFuture ? copy.futureTip : idleMonthBadge),
           s1: `${copy.detailTotal}: ${omHmShortTok(selM.tokens)}`,
           s2: `${copy.detailCost}: ${omHmFormatUsd(selM.costUSD)}`,
-          s3: st.lang === 'en' ? `Zero past days: ${selM.zeroPastDays}` : `零用量过去日: ${selM.zeroPastDays} 天`,
+          s3: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `Zero past days: ${selM.zeroPastDays}` : `零用量过去日: ${selM.zeroPastDays} 天`,
           isLocked: Boolean(st.selectedMonthKey),
           onClear: st.selectedMonthKey ? () => { st.selectedMonthKey = null; notifyNavState(); renderAll(); } : null
         }));
@@ -9632,7 +9716,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const topHdr = doc.createElement('div');
         topHdr.className = 'om-v-micro-hdr';
         const thL = doc.createElement('span');
-        thL.textContent = st.lang === 'en'
+        thL.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW')
           ? `${win.targetYear} Monthly Share & Year-End Estimate (YTD ${omHmShortTok(yearTotalTok)}${projectedRemainTok > 0 ? ` · Est. ~${omHmShortTok(projectedYearTok)}` : ''})`
           : `${win.targetYear} 全年各月用量占比与年底预估 (当前已用 ${omHmShortTok(yearTotalTok)}${projectedRemainTok > 0 ? ` · 预计年底 ~${omHmShortTok(projectedYearTok)}` : ''})`;
         const thR = doc.createElement('span');
@@ -9665,8 +9749,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           leadBtn.style.color = 'var(--om-hm-muted)';
           const endM = firstActiveMIdx;
           leadBtn.textContent = endM === 1
-            ? (st.lang === 'en' ? 'Jan (0)' : '1月 (0)')
-            : (st.lang === 'en' ? `1–${endM}M (0)` : `1–${endM}月 (0)`);
+            ? ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Jan (0)' : '1月 (0)')
+            : ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `1–${endM}M (0)` : `1–${endM}月 (0)`);
           leadBtn.addEventListener('click', () => {
             st.selectedMonthKey = monthsData[endM - 1].ym;
             notifyNavState();
@@ -9705,7 +9789,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             pBtn.style.width = `${pWidth.toFixed(2)}%`;
             pBtn.style.color = 'var(--om-v-accent)';
             pBtn.title = `${paceMethodLabel} +${omHmShortTok(projectedRemainTok)}`;
-            pBtn.textContent = st.lang === 'en'
+            pBtn.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW')
               ? `${curMonthRemDays}d est. +${omHmShortTok(projectedRemainTok)} ↗`
               : `${m.monthName}余下${curMonthRemDays}天预计 +${omHmShortTok(projectedRemainTok)} ↗`;
             pBtn.addEventListener('click', () => {
@@ -9729,12 +9813,12 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         activeQuarter.months.forEach((m, idx) => {
           const isSel = defaultSelYm === m.ym;
           let stageTag;
-          if (m.isFuture) stageTag = st.lang === 'en' ? 'Upcoming' : '未开始';
-          else if (m.isCurrent) stageTag = st.lang === 'en' ? 'In Progress' : '进行中';
-          else if (m.isPeak) stageTag = st.lang === 'en' ? 'Peak Month' : '最高月份';
-          else if (idx === activeMonthIndicesInQ[0]) stageTag = st.lang === 'en' ? 'First Month' : '起始月';
-          else if (m.tokens > 0) stageTag = st.lang === 'en' ? 'Active' : '活跃月';
-          else stageTag = st.lang === 'en' ? 'No Usage' : '无用量';
+          if (m.isFuture) stageTag = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Upcoming' : '未开始';
+          else if (m.isCurrent) stageTag = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'In Progress' : '进行中';
+          else if (m.isPeak) stageTag = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Peak Month' : '最高月份';
+          else if (idx === activeMonthIndicesInQ[0]) stageTag = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'First Month' : '起始月';
+          else if (m.tokens > 0) stageTag = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Active' : '活跃月';
+          else stageTag = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'No Usage' : '无用量';
 
           const avgActive = m.activeDays > 0 ? (m.tokens / m.activeDays) : 0;
           const card = doc.createElement('div');
@@ -9751,7 +9835,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           cTitle.textContent = `${m.monthName} · ${stageTag}`;
           const cBadge = doc.createElement('span');
           cBadge.className = 'om-v-badge';
-          cBadge.textContent = st.lang === 'en' ? `Avg ${omHmShortTok(avgActive)}` : `活跃日均 ${omHmShortTok(avgActive)}`;
+          cBadge.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `Avg ${omHmShortTok(avgActive)}` : `活跃日均 ${omHmShortTok(avgActive)}`;
           cHdr.appendChild(cTitle);
           cHdr.appendChild(cBadge);
           top.appendChild(cHdr);
@@ -9790,7 +9874,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             }
             const wVal = doc.createElement('span');
             wVal.style.cssText = `text-align:right;color:${fw.tokens > 0 ? 'var(--om-hm-text)' : 'var(--om-hm-muted)'};`;
-            wVal.textContent = fw.allFuture ? (st.lang === 'en' ? 'Soon' : '待开启') : omHmShortTok(fw.tokens);
+            wVal.textContent = fw.allFuture ? ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Soon' : '待开启') : omHmShortTok(fw.tokens);
             wRow.appendChild(wLbl);
             wRow.appendChild(wTrack);
             wRow.appendChild(wVal);
@@ -9801,7 +9885,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const foot = doc.createElement('div');
           foot.style.cssText = 'margin-top:10px;padding-top:7px;border-top:1px solid var(--om-v-hairline);display:flex;justify-content:space-between;font-size:10.5px;color:var(--om-hm-muted);font-variant-numeric:tabular-nums;';
           const fL = doc.createElement('span');
-          fL.textContent = st.lang === 'en' ? 'Peak day:' : '月内单日最高:';
+          fL.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Peak day:' : '月内单日最高:';
           const fR = doc.createElement('span');
           fR.style.cssText = 'color:var(--om-hm-text);font-weight:600;';
           fR.textContent = m.peakDay ? `${m.peakDay.shortStr} · ${omHmShortTok(m.peakDay.tokens)}` : '--';
@@ -9914,7 +9998,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             stages.push({
               id: si,
               range: rangeLbl,
-              tag: st.lang === 'en' ? stageNamesEn[si] : stageNamesZh[si],
+              tag: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? stageNamesEn[si] : stageNamesZh[si],
               span: spanLbl,
               days: sDays,
               addedTokens: addedTok,
@@ -9946,7 +10030,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             tagEl.textContent = stg.tag;
             const daysEl = doc.createElement('span');
             daysEl.style.cssText = 'font-size:10px;color:var(--om-hm-muted);font-variant-numeric:tabular-nums;';
-            daysEl.textContent = `${stg.days}${st.lang === 'en' ? 'd' : '天'}`;
+            daysEl.textContent = `${stg.days}${(st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'd' : '天'}`;
             hdrRow.appendChild(tagEl);
             hdrRow.appendChild(daysEl);
             const rngEl = doc.createElement('div');
@@ -9965,7 +10049,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             rLine.style.cssText = 'display:flex;justify-content:space-between;font-size:10.5px;font-variant-numeric:tabular-nums;margin-bottom:4px;';
             const rLbl = doc.createElement('span');
             rLbl.style.color = 'var(--om-hm-muted)';
-            rLbl.textContent = st.lang === 'en' ? 'Daily rate' : '日均速率';
+            rLbl.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Daily rate' : '日均速率';
             const rVal = doc.createElement('span');
             rVal.style.cssText = `font-weight:700;color:${stg.id === stages.length - 1 ? 'var(--om-v-accent)' : 'var(--om-hm-text)'};`;
             rVal.textContent = `${omHmShortTok(stg.avgTokens)}/d`;
@@ -10007,7 +10091,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const midHdr = doc.createElement('div');
           midHdr.className = 'om-v-micro-hdr';
           const mL = doc.createElement('span');
-          mL.textContent = st.lang === 'en'
+          mL.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW')
             ? `Next Target: ${omHmNiceMilestoneLabel(nextTarget)} (${donePct}% done · ${omHmShortTok(remainToNext)} left${estDaysLeft ? `, est. ${estEtaStr}` : ''})`
             : `下一目标进度：${omHmNiceMilestoneLabel(nextTarget)} (已完成 ${donePct}% · 剩余 ${omHmShortTok(remainToNext)}${estDaysLeft ? ` · 按近7日均速预计 ${estEtaStr} 达成` : ''})`;
           const mR = doc.createElement('span');
@@ -10042,7 +10126,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             hatch.style.width = `${rPct.toFixed(2)}%`;
             hatch.style.color = 'var(--om-v-accent)';
             hatch.style.cursor = 'default';
-            hatch.textContent = st.lang === 'en'
+            hatch.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW')
               ? `${omHmShortTok(remainToNext)} to ${omHmNiceMilestoneLabel(nextTarget)} ↗`
               : `距 ${omHmNiceMilestoneLabel(nextTarget)} 差 ${omHmShortTok(remainToNext)} ↗`;
             progSpec.appendChild(hatch);
@@ -10053,16 +10137,16 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const curSt = stages[selIdx];
           const baseAvg = stages[0]?.avgTokens || 0;
           const speedRatio = baseAvg > 0 ? (curSt.avgTokens / baseAvg) : 1;
-          const noteTxt = st.lang === 'en'
+          const noteTxt = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW')
             ? `Daily avg ${speedRatio.toFixed(2)}× vs Stage 1`
             : (curSt.id === 0
               ? `首阶段基准 · 日均 ${omHmShortTok(curSt.avgTokens)}`
               : `日均用量较首阶段 ${speedRatio >= 1 ? `提升 ${speedRatio.toFixed(1)} 倍` : `为 ${speedRatio.toFixed(2)} 倍`}`);
           rootEl.appendChild(createDetailBanner({
-            title: `${st.lang === 'en' ? 'Selected Stage' : '当前阶段'}: ${curSt.range} (${curSt.span})`,
-            badge: `${st.lang === 'en' ? 'Daily Avg' : '日均用量'} ${omHmShortTok(curSt.avgTokens)}/d`,
-            s1: `${st.lang === 'en' ? 'Added' : '阶段增量'}: +${omHmShortTok(curSt.addedTokens)}`,
-            s2: `${st.lang === 'en' ? 'Cost' : '阶段费用'}: ${omHmFormatUsd(curSt.costUSD)}`,
+            title: `${(st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Selected Stage' : '当前阶段'}: ${curSt.range} (${curSt.span})`,
+            badge: `${(st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Daily Avg' : '日均用量'} ${omHmShortTok(curSt.avgTokens)}/d`,
+            s1: `${(st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Added' : '阶段增量'}: +${omHmShortTok(curSt.addedTokens)}`,
+            s2: `${(st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Cost' : '阶段费用'}: ${omHmFormatUsd(curSt.costUSD)}`,
             s3: noteTxt,
             isLocked: true
           }));
@@ -10077,16 +10161,16 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           topBar.className = 'om-v-topbar';
           const titleSpan = doc.createElement('span');
           titleSpan.style.cssText = 'font-size:12px;font-weight:650;color:var(--om-hm-text);font-variant-numeric:tabular-nums;';
-          titleSpan.textContent = st.lang === 'en'
+          titleSpan.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW')
             ? `${omHmShortTok(summary.intervalTotal)} Usage Breakdown`
             : `${omHmShortTok(summary.intervalTotal)} 累计用量分类占比`;
           const dimSeg = doc.createElement('div');
           dimSeg.className = 'om-v-seg';
           const dimDefs = [
-            ['model', st.lang === 'en' ? 'By Model' : '按模型'],
-            ['cache', st.lang === 'en' ? 'Cache / I/O' : '按缓存与读写'],
-            ['month', st.lang === 'en' ? 'By Month' : '按月份'],
-            ['week', st.lang === 'en' ? 'By Week' : '按周次']
+            ['model', (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'By Model' : '按模型'],
+            ['cache', (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Cache / I/O' : '按缓存与读写'],
+            ['month', (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'By Month' : '按月份'],
+            ['week', (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'By Week' : '按周次']
           ];
           for (const [dk, dl] of dimDefs) {
             const db = doc.createElement('button');
@@ -10142,7 +10226,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const mSum = sortedM.reduce((s, x) => s + x.tokens, 0) || totalRef;
             const lvMap = [5, 4, 3, 2];
             if (sortedM.length === 0) {
-              slices.push({ name: st.lang === 'en' ? 'All Models' : '全量模型合计', tokens: summary.intervalTotal, pct: '100.0%', lv: 4, sub: copy.detailNoModels });
+              slices.push({ name: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'All Models' : '全量模型合计', tokens: summary.intervalTotal, pct: '100.0%', lv: 4, sub: copy.detailNoModels });
             } else {
               const top3 = sortedM.slice(0, 3);
               top3.forEach((m, idx) => {
@@ -10153,7 +10237,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
                   tokens: m.tokens,
                   pct: `${((m.tokens / mSum) * 100).toFixed(1)}%`,
                   lv: lvMap[idx] || 2,
-                  sub: st.lang === 'en' ? `Cache ${hit}` : `缓存命中 ${hit}`
+                  sub: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `Cache ${hit}` : `缓存命中 ${hit}`
                 });
               });
               if (sortedM.length > 3) {
@@ -10163,11 +10247,11 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
                 const rCap = rest.reduce((s, x) => s + x.cache, 0);
                 const hit = (rInp + rCap) > 0 ? `${((rCap / (rInp + rCap)) * 100).toFixed(1)}%` : '--';
                 slices.push({
-                  name: st.lang === 'en' ? `Others (${rest.length})` : `其余 ${rest.length} 个模型`,
+                  name: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `Others (${rest.length})` : `其余 ${rest.length} 个模型`,
                   tokens: rTok,
                   pct: `${((rTok / mSum) * 100).toFixed(1)}%`,
                   lv: 2,
-                  sub: st.lang === 'en' ? `Cache ${hit}` : `缓存命中 ${hit}`
+                  sub: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `Cache ${hit}` : `缓存命中 ${hit}`
                 });
               }
             }
@@ -10180,25 +10264,25 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               ? norm.cacheOverview.savedUsd
               : (sumCache / 1e6) * (1.25 * 0.9);
             slices.push({
-              name: st.lang === 'en' ? 'Cache Read' : '累计缓存读取',
+              name: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Cache Read' : '累计缓存读取',
               tokens: sumCache,
               pct: `${((sumCache / ioTotal) * 100).toFixed(1)}%`,
               lv: 5,
-              sub: st.lang === 'en' ? `Saved ~${omHmFormatUsd(savedUsd)}` : `节省 ${omHmFormatUsd(savedUsd)}`
+              sub: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `Saved ~${omHmFormatUsd(savedUsd)}` : `节省 ${omHmFormatUsd(savedUsd)}`
             });
             slices.push({
-              name: st.lang === 'en' ? 'Uncached Input' : '新增非缓存输入',
+              name: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Uncached Input' : '新增非缓存输入',
               tokens: sumInput,
               pct: `${((sumInput / ioTotal) * 100).toFixed(1)}%`,
               lv: 3,
-              sub: st.lang === 'en' ? 'Prompt input' : '新增上下文输入'
+              sub: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Prompt input' : '新增上下文输入'
             });
             slices.push({
-              name: st.lang === 'en' ? 'Model Output' : '模型推理输出',
+              name: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Model Output' : '模型推理输出',
               tokens: sumOutput,
               pct: `${((sumOutput / ioTotal) * 100).toFixed(1)}%`,
               lv: 2,
-              sub: st.lang === 'en' ? 'Completion & reasoning' : '代码与推理输出'
+              sub: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Completion & reasoning' : '代码与推理输出'
             });
           } else if (st.cumSliceDim === 'month') {
             const byMonth = new Map();
@@ -10215,7 +10299,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             top3.forEach((m, idx) => {
               const [yy, mm] = m.ym.split('-');
               slices.push({
-                name: st.lang === 'en' ? `${shortMonthsEn[Number(mm) - 1] || mm} ${yy}` : `${yy}年 ${Number(mm)}月`,
+                name: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `${shortMonthsEn[Number(mm) - 1] || mm} ${yy}` : `${yy}年 ${Number(mm)}月`,
                 tokens: m.tokens,
                 pct: pctStr(m.tokens),
                 lv: [5, 4, 3][idx] || 2,
@@ -10227,7 +10311,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               const rTok = rest.reduce((s, x) => s + x.tokens, 0);
               const rCost = rest.reduce((s, x) => s + x.costUSD, 0);
               slices.push({
-                name: st.lang === 'en' ? `Other ${rest.length} months` : `其余 ${rest.length} 个月`,
+                name: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `Other ${rest.length} months` : `其余 ${rest.length} 个月`,
                 tokens: rTok,
                 pct: pctStr(rTok),
                 lv: 2,
@@ -10251,7 +10335,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const sortedWk = Array.from(byWeek.values()).sort((a, b) => b.tokens - a.tokens);
             const top3 = sortedWk.slice(0, 3);
             top3.forEach((w, idx) => {
-              const tag = idx === 0 ? (st.lang === 'en' ? 'Peak' : '最高周') : (idx === 1 ? (st.lang === 'en' ? '2nd' : '次高周') : (st.lang === 'en' ? 'High' : '高用量周'));
+              const tag = idx === 0 ? ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Peak' : '最高周') : (idx === 1 ? ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? '2nd' : '次高周') : ((st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'High' : '高用量周'));
               slices.push({
                 name: `W${String(w.wn).padStart(2, '0')} ${tag}`,
                 tokens: w.tokens,
@@ -10265,11 +10349,11 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               const rTok = rest.reduce((s, x) => s + x.tokens, 0);
               const rDays = rest.reduce((s, x) => s + x.activeDays, 0);
               slices.push({
-                name: st.lang === 'en' ? `Other ${rest.length} weeks` : `其余 ${rest.length} 周合计`,
+                name: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `Other ${rest.length} weeks` : `其余 ${rest.length} 周合计`,
                 tokens: rTok,
                 pct: pctStr(rTok),
                 lv: 2,
-                sub: st.lang === 'en' ? `${rDays} active days` : `${rDays}天活跃`
+                sub: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `${rDays} active days` : `${rDays}天活跃`
               });
             }
           }
@@ -10350,7 +10434,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const waterHdr = doc.createElement('div');
           waterHdr.className = 'om-v-micro-hdr';
           const whL = doc.createElement('span');
-          whL.textContent = st.lang === 'en'
+          whL.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW')
             ? `${waterDays.length}d Cumulative Progress & Daily Usage (bar: cumulative %, bottom: daily)`
             : `${waterDays.length}天每日累计进度与增量分布 (柱高为累计进度，底部色块为当日用量)`;
           const whR = doc.createElement('span');
@@ -10360,7 +10444,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const waterBarRefs = new Map();
           const renderWaterFocus = (dayObj, isHover) => {
             const pct = ((dayObj.cumTokens / totalRef) * 100).toFixed(1);
-            whR.textContent = `${dayObj.date} ${st.lang === 'en' ? 'Cumulative' : '累计进度'} ${pct}%`;
+            whR.textContent = `${dayObj.date} ${(st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Cumulative' : '累计进度'} ${pct}%`;
             for (const [dk, refs] of waterBarRefs.entries()) {
               const sel = dk === dayObj.date;
               refs.wBar.style.backgroundColor = sel ? '#ffffff' : 'var(--om-v-lvl-3)';
@@ -10369,8 +10453,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             }
             bannerSlot.replaceChildren();
             bannerSlot.appendChild(createDetailBanner({
-              title: `${dayObj.date} · ${st.lang === 'en' ? 'Daily Progress' : '当日进度'}`,
-              badge: `${st.lang === 'en' ? 'Cumulative' : '累计达成'} ${pct}%`,
+              title: `${dayObj.date} · ${(st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Daily Progress' : '当日进度'}`,
+              badge: `${(st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Cumulative' : '累计达成'} ${pct}%`,
               s1: `${copy.cumDayDelta}: +${omHmShortTok(dayObj.tokens)}`,
               s2: `${copy.cumTotalLbl}: ${omHmShortTok(dayObj.cumTokens)}`,
               s3: `${copy.detailCost}: ${omHmFormatUsd(dayObj.costUSD)}`,
@@ -10440,10 +10524,10 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const totalRef = Math.max(1, summary.intervalTotal);
           const sumTok = (arr) => arr.reduce((s, x) => s + x.tokens, 0);
           const bucketDefs = [
-            { id: 'burst', name: st.lang === 'en' ? `Peak (≥${omHmShortTok(burstThresh)})` : `高用量峰值日 (≥${omHmShortTok(burstThresh)})`, arr: bGroups.burst, dot: 'var(--om-v-lvl-5)' },
-            { id: 'high', name: st.lang === 'en' ? `High (${omHmShortTok(highThresh)}–${omHmShortTok(burstThresh)})` : `常用主力日 (${omHmShortTok(highThresh)}–${omHmShortTok(burstThresh)})`, arr: bGroups.high, dot: 'var(--om-v-lvl-4)' },
-            { id: 'normal', name: st.lang === 'en' ? `Regular (<${omHmShortTok(highThresh)})` : `日常低用量日 (<${omHmShortTok(highThresh)})`, arr: bGroups.normal, dot: 'var(--om-v-lvl-2)' },
-            { id: 'zero', name: st.lang === 'en' ? 'Zero Usage Days (0)' : '零用量日 (0 tok)', arr: bGroups.zero, dot: 'var(--unused-cell)' }
+            { id: 'burst', name: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `Peak (≥${omHmShortTok(burstThresh)})` : `高用量峰值日 (≥${omHmShortTok(burstThresh)})`, arr: bGroups.burst, dot: 'var(--om-v-lvl-5)' },
+            { id: 'high', name: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `High (${omHmShortTok(highThresh)}–${omHmShortTok(burstThresh)})` : `常用主力日 (${omHmShortTok(highThresh)}–${omHmShortTok(burstThresh)})`, arr: bGroups.high, dot: 'var(--om-v-lvl-4)' },
+            { id: 'normal', name: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? `Regular (<${omHmShortTok(highThresh)})` : `日常低用量日 (<${omHmShortTok(highThresh)})`, arr: bGroups.normal, dot: 'var(--om-v-lvl-2)' },
+            { id: 'zero', name: (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Zero Usage Days (0)' : '零用量日 (0 tok)', arr: bGroups.zero, dot: 'var(--unused-cell)' }
           ].map(b => {
             const tok = sumTok(b.arr);
             return { ...b, days: b.arr.length, tokens: tok, pct: ((tok / totalRef) * 100).toFixed(1) };
@@ -10476,7 +10560,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             vT.textContent = omHmShortTok(b.tokens);
             const vS = doc.createElement('span');
             vS.style.cssText = 'font-size:10.5px;color:var(--om-v-accent);';
-            vS.textContent = `${b.days}${st.lang === 'en' ? 'd' : '天'} · ${b.pct}%`;
+            vS.textContent = `${b.days}${(st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'd' : '天'} · ${b.pct}%`;
             vRow.appendChild(vT);
             vRow.appendChild(vS);
 
@@ -10507,7 +10591,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const t1Box = doc.createElement('div');
           const t1Lbl = doc.createElement('div');
           t1Lbl.className = 'om-v-micro-hdr';
-          t1Lbl.textContent = st.lang === 'en'
+          t1Lbl.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW')
             ? `Ranked by Daily Usage (Top ${top5N} days = ${top5Share}% of total)`
             : `按单日用量从高到低排序（前 ${top5N} 天共占总量 ${top5Share}%）`;
           t1Box.appendChild(t1Lbl);
@@ -10540,7 +10624,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const t2Box = doc.createElement('div');
           const t2Lbl = doc.createElement('div');
           t2Lbl.className = 'om-v-micro-hdr';
-          t2Lbl.textContent = st.lang === 'en'
+          t2Lbl.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW')
             ? `By Calendar Date (${t2Days[0]?.shortStr || ''} → ${t2Days[t2Days.length - 1]?.shortStr || ''} · ${t2Days.length} days)`
             : `按日期先后分布 (${t2Days[0]?.shortStr || ''} → ${t2Days[t2Days.length - 1]?.shortStr || ''} · 共 ${t2Days.length} 天)`;
           t2Box.appendChild(t2Lbl);
@@ -10569,8 +10653,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
           const rankNum = sortedDesc.findIndex(x => x.date === selDay.date) + 1;
           rootEl.appendChild(createDetailBanner({
-            title: `${st.lang === 'en' ? 'Selected Day' : '选中日'}: ${selDay.date}`,
-            badge: `${st.lang === 'en' ? 'Rank' : '单日排名'} #${rankNum} / ${sortedDesc.length}`,
+            title: `${(st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Selected Day' : '选中日'}: ${selDay.date}`,
+            badge: `${(st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Rank' : '单日排名'} #${rankNum} / ${sortedDesc.length}`,
             s1: `${copy.detailTotal}: ${omHmShortTok(selDay.tokens)}`,
             s2: `${copy.cumShareLbl}: ${((selDay.tokens / totalRef) * 100).toFixed(2)}%`,
             s3: `${copy.detailCost}: ${omHmFormatUsd(selDay.costUSD)}`,
@@ -10714,7 +10798,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const zChip = doc.createElement('button');
             zChip.type = 'button';
             zChip.className = `om-hm-cum-peak-chip${st.cumLockedKey === firstZeroSeg.key ? ' is-active' : ''}`;
-            zChip.textContent = `${omHmFormatShortDot(firstZeroSeg.startDate)} ${st.lang === 'en' ? 'Zero Day' : '零用量日'}`;
+            zChip.textContent = `${omHmFormatShortDot(firstZeroSeg.startDate)} ${(st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Zero Day' : '零用量日'}`;
             zChip.addEventListener('click', () => {
               st.cumLockedKey = st.cumLockedKey === firstZeroSeg.key ? null : firstZeroSeg.key;
               notifyNavState();
@@ -10954,7 +11038,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               todayBtn.type = 'button';
               todayBtn.className = 'om-hm-btn';
               todayBtn.setAttribute('data-om-v-cum-today', 'true');
-              todayBtn.textContent = st.lang === 'en' ? 'Jump to Today' : '定位到今天';
+              todayBtn.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Jump to Today' : '定位到今天';
               todayBtn.addEventListener('click', () => {
                 st.cumLockedKey = todaySeg.key;
                 notifyNavState();
@@ -10967,7 +11051,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               peakBtn.type = 'button';
               peakBtn.className = 'om-hm-btn';
               peakBtn.setAttribute('data-om-v-cum-peak', 'true');
-              peakBtn.textContent = st.lang === 'en' ? 'Jump to Peak' : '定位峰值';
+              peakBtn.textContent = (st.lang !== 'zh-CN' && st.lang !== 'zh-TW') ? 'Jump to Peak' : '定位峰值';
               peakBtn.addEventListener('click', () => {
                 st.cumLockedKey = peakSeg.key;
                 notifyNavState();

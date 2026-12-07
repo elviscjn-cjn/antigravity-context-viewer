@@ -34,6 +34,8 @@
   const COMPACT_TOPBAR_STYLE_ID = 'ag-compact-topbar-strip-style';
   const OVERVIEW_MODE_TOGGLE_ID = 'ag-overview-mode-toggle-btn';
   const OVERVIEW_MODE_TOGGLE_STYLE_ID = 'ag-overview-mode-toggle-style';
+  const MODE_TOGGLE_GUIDE_ID = 'ag-mode-toggle-onboarding-guide';
+  const MODE_TOGGLE_GUIDE_STYLE_ID = 'ag-mode-toggle-onboarding-guide-style';
   const COMPACTION_OBS_STORAGE_KEY = 'ag_compact_line_observations_v1';
   const MAX_OBS_PER_BUCKET = 5;
   const MAX_OBS_BUCKETS = 48;
@@ -284,7 +286,23 @@
       ctxLenApplyUnlock: '保存并解锁',
       ctxLenRestore: '还原底座',
       ctxLenRestart: '重启生效',
-      ctxLenBusy: '处理中…'
+      ctxLenBusy: '处理中…',
+      ctxLenRestoredRestart: '已还原底座默认限制，重启客户端生效。',
+      ctxLenRestored: '已还原底座默认限制。',
+      timeSoon: '即将',
+      timeAgoMin: '{m} 分钟前',
+      timeAgoHour: '{h} 小时前',
+      timeAgoDay: '{d} 天前',
+      durDayHour: '{d} 天 {h} 小时',
+      durDay: '{d} 天',
+      durHourMin: '{h} 小时 {m} 分',
+      durHour: '{h} 小时',
+      durMin: '{m} 分钟',
+      modeGuideBadge: '新入口',
+      modeGuideTitle: '随时切换精简与完整视图',
+      modeGuideDesc: '点击右上角此图标，可在精简侧栏与完整看板间一键切换。',
+      modeGuideGotIt: '知道了',
+      modeGuideCloseAria: '关闭引导提示'
     }),
     'zh-TW': Object.freeze({
       sectionContext: '上下文',
@@ -416,7 +434,23 @@
       ctxLenApplyUnlock: '儲存並解鎖',
       ctxLenRestore: '還原底座',
       ctxLenRestart: '重啟生效',
-      ctxLenBusy: '處理中…'
+      ctxLenBusy: '處理中…',
+      ctxLenRestoredRestart: '已還原底座預設限制，重啟用戶端生效。',
+      ctxLenRestored: '已還原底座預設限制。',
+      timeSoon: '即將',
+      timeAgoMin: '{m} 分鐘前',
+      timeAgoHour: '{h} 小時前',
+      timeAgoDay: '{d} 天前',
+      durDayHour: '{d} 天 {h} 小時',
+      durDay: '{d} 天',
+      durHourMin: '{h} 小時 {m} 分',
+      durHour: '{h} 小時',
+      durMin: '{m} 分鐘',
+      modeGuideBadge: '新入口',
+      modeGuideTitle: '隨時切換精簡與完整檢視',
+      modeGuideDesc: '點擊右上角此圖示，可在精簡側欄與完整看板間一鍵切換。',
+      modeGuideGotIt: '知道了',
+      modeGuideCloseAria: '關閉引導提示'
     }),
     en: Object.freeze({
       sectionContext: 'Context',
@@ -548,7 +582,23 @@
       ctxLenApplyUnlock: 'Save & unlock',
       ctxLenRestore: 'Restore',
       ctxLenRestart: 'Restart',
-      ctxLenBusy: 'Working…'
+      ctxLenBusy: 'Working…',
+      ctxLenRestoredRestart: 'Restored default host limit. Restart client to apply.',
+      ctxLenRestored: 'Restored default host limit.',
+      timeSoon: 'soon',
+      timeAgoMin: '{m}m ago',
+      timeAgoHour: '{h}h ago',
+      timeAgoDay: '{d}d ago',
+      durDayHour: '{d}d {h}h',
+      durDay: '{d}d',
+      durHourMin: '{h}h {m}m',
+      durHour: '{h}h',
+      durMin: '{m}m',
+      modeGuideBadge: 'New',
+      modeGuideTitle: 'Switch Compact & Full views',
+      modeGuideDesc: 'Click this top-right icon anytime to switch between the compact sidebar and full dashboard.',
+      modeGuideGotIt: 'Got it',
+      modeGuideCloseAria: 'Dismiss tip'
     })
   });
 
@@ -765,48 +815,38 @@
     const ts = Number(fetchedAtMs);
     if (!Number.isFinite(ts) || ts <= 0) return copy.unknown;
     const diffSec = Math.max(0, Math.floor((nowMs - ts) / 1000));
-    const norm = resolveLang(lang);
     if (diffSec < 60) return copy.quotaJustNow;
     const mins = Math.floor(diffSec / 60);
-    if (mins < 60) {
-      if (norm === 'en') return `${mins}m ago`;
-      return norm === 'zh-TW' ? `${mins} 分鐘前` : `${mins} 分钟前`;
-    }
+    if (mins < 60) return fmtTpl(copy.timeAgoMin, { m: mins });
     const hrs = Math.floor(mins / 60);
-    if (hrs < 24) {
-      if (norm === 'en') return `${hrs}h ago`;
-      return norm === 'zh-TW' ? `${hrs} 小時前` : `${hrs} 小时前`;
-    }
+    if (hrs < 24) return fmtTpl(copy.timeAgoHour, { h: hrs });
     const days = Math.floor(hrs / 24);
-    if (norm === 'en') return `${days}d ago`;
-    return `${days} 天前`;
+    return fmtTpl(copy.timeAgoDay, { d: days });
   }
 
   function formatResetCountdown(resetAtMs, nowMs, lang, fallbackCountdownText) {
     const norm = resolveLang(lang);
+    const copy = getCopy(norm);
     const ts = Number(resetAtMs);
     if (Number.isFinite(ts) && ts > 0) {
       const diffMs = Math.max(0, ts - nowMs);
       const totalMin = Math.ceil(diffMs / 60000);
       if (totalMin <= 0) {
-        return norm === 'en' ? 'soon' : (norm === 'zh-TW' ? '即將' : '即将');
+        return copy.timeSoon;
       }
       const days = Math.floor(totalMin / 1440);
       const hours = Math.floor((totalMin % 1440) / 60);
       const mins = totalMin % 60;
       if (days > 0) {
-        if (norm === 'en') return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
-        return hours > 0
-          ? (norm === 'zh-TW' ? `${days} 天 ${hours} 小時` : `${days} 天 ${hours} 小时`)
-          : `${days} 天`;
+        return hours > 0 ? fmtTpl(copy.durDayHour, { d: days, h: hours }) : fmtTpl(copy.durDay, { d: days });
       }
       if (hours > 0) {
-        if (norm === 'en') return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
-        const mPad = String(mins).padStart(2, '0');
-        return norm === 'zh-TW' ? `${hours} 小時 ${mPad} 分` : `${hours} 小时 ${mPad} 分`;
+        if (norm === 'zh-CN' || norm === 'zh-TW') {
+          return fmtTpl(copy.durHourMin, { h: hours, m: String(mins).padStart(2, '0') });
+        }
+        return mins > 0 ? fmtTpl(copy.durHourMin, { h: hours, m: mins }) : fmtTpl(copy.durHour, { h: hours });
       }
-      if (norm === 'en') return `${mins}m`;
-      return norm === 'zh-TW' ? `${mins} 分鐘` : `${mins} 分钟`;
+      return fmtTpl(copy.durMin, { m: mins });
     }
     const fb = String(fallbackCountdownText || '').trim();
     return fb || '';
@@ -818,23 +858,18 @@
   function formatForecastDuration(durationMs, lang) {
     const ms = Number(durationMs);
     if (!Number.isFinite(ms) || ms <= 0) return '';
-    const norm = resolveLang(lang);
+    const copy = getCopy(lang);
     const totalMin = Math.max(1, Math.round(ms / 60_000));
     const days = Math.floor(totalMin / 1440);
     const hours = Math.floor((totalMin % 1440) / 60);
     const mins = totalMin % 60;
     if (days > 0) {
-      if (norm === 'en') return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
-      if (hours > 0) return norm === 'zh-TW' ? `${days} 天 ${hours} 小時` : `${days} 天 ${hours} 小时`;
-      return `${days} 天`;
+      return hours > 0 ? fmtTpl(copy.durDayHour, { d: days, h: hours }) : fmtTpl(copy.durDay, { d: days });
     }
     if (hours > 0) {
-      if (norm === 'en') return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
-      if (mins > 0) return norm === 'zh-TW' ? `${hours} 小時 ${mins} 分` : `${hours} 小时 ${mins} 分`;
-      return norm === 'zh-TW' ? `${hours} 小時` : `${hours} 小时`;
+      return mins > 0 ? fmtTpl(copy.durHourMin, { h: hours, m: mins }) : fmtTpl(copy.durHour, { h: hours });
     }
-    if (norm === 'en') return `${mins}m`;
-    return norm === 'zh-TW' ? `${mins} 分鐘` : `${mins} 分钟`;
+    return fmtTpl(copy.durMin, { m: mins });
   }
 
   /**
@@ -4407,70 +4442,258 @@
   const OVERVIEW_MODE_TOGGLE_CSS = `
     #${OVERVIEW_MODE_TOGGLE_ID} {
       appearance: none;
+      position: relative;
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      height: 24px;
-      padding: 0 7px;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      padding: 0;
       margin-right: 4px;
-      border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(255, 255, 255, 0.04);
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
       color: var(--muted-foreground, #b4b4bd);
-      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, sans-serif;
-      font-size: 11px;
-      font-weight: 500;
-      -webkit-font-smoothing: antialiased;
-      line-height: 1;
       cursor: pointer;
-      white-space: nowrap;
       flex-shrink: 0;
       outline: none;
       -webkit-app-region: no-drag;
       user-select: none;
-      transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms ease, box-shadow 160ms ease;
+    }
+    #${OVERVIEW_MODE_TOGGLE_ID} svg {
+      display: block;
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      pointer-events: none;
     }
     #${OVERVIEW_MODE_TOGGLE_ID}:hover,
     #${OVERVIEW_MODE_TOGGLE_ID}:focus-visible {
-      background: rgba(128, 128, 128, 0.16);
-      color: var(--foreground, #ececee);
-      border-color: rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--foreground, #f4f4f6);
+      border-color: rgba(255, 255, 255, 0.14);
     }
     #${OVERVIEW_MODE_TOGGLE_ID}:active {
-      transform: scale(0.94) translateY(0.5px);
+      transform: scale(0.92);
     }
     #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"] {
-      border-color: rgba(24, 24, 27, 0.14);
-      background: rgba(24, 24, 27, 0.035);
       color: #52525b;
     }
     #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:hover,
     #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"]:focus-visible {
-      background: rgba(24, 24, 27, 0.08);
+      background: rgba(24, 24, 27, 0.07);
       color: #18181b;
-      border-color: rgba(24, 24, 27, 0.24);
+      border-color: rgba(24, 24, 27, 0.14);
     }
     #${OVERVIEW_MODE_TOGGLE_ID}[data-active="true"] {
-      border-color: rgba(51, 140, 237, 0.45);
-      background: rgba(51, 140, 237, 0.14);
-      color: #60a5fa;
-      font-weight: 600;
+      border-color: rgba(96, 165, 250, 0.42);
+      background: rgba(59, 130, 246, 0.16);
+      color: #7cb6ff;
+    }
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-active="true"]:hover,
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-active="true"]:focus-visible {
+      border-color: rgba(96, 165, 250, 0.62);
+      background: rgba(59, 130, 246, 0.24);
+      color: #a5ccff;
     }
     #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-active="true"] {
-      border-color: rgba(37, 99, 235, 0.42);
-      background: rgba(37, 99, 235, 0.10);
+      border-color: rgba(37, 99, 235, 0.36);
+      background: rgba(37, 99, 235, 0.11);
       color: #2563eb;
     }
-    #${OVERVIEW_MODE_TOGGLE_ID} .ag-omt-dot {
-      width: 5px;
-      height: 5px;
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-active="true"]:hover,
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-active="true"]:focus-visible {
+      border-color: rgba(37, 99, 235, 0.54);
+      background: rgba(37, 99, 235, 0.17);
+      color: #1d4ed8;
+    }
+    @keyframes ag-omt-guide-ring {
+      0%, 100% {
+        box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.72), 0 0 0 6px rgba(59, 130, 246, 0.16);
+      }
+      50% {
+        box-shadow: 0 0 0 2.5px rgba(147, 197, 253, 0.92), 0 0 0 9px rgba(59, 130, 246, 0.28);
+      }
+    }
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-guide-highlight="true"] {
+      border-color: rgba(96, 165, 250, 0.85);
+      background: rgba(59, 130, 246, 0.2);
+      color: #93c5fd;
+      animation: ag-omt-guide-ring 1.9s ease-in-out infinite;
+    }
+    #${OVERVIEW_MODE_TOGGLE_ID}[data-theme="light"][data-guide-highlight="true"] {
+      border-color: rgba(37, 99, 235, 0.8);
+      background: rgba(37, 99, 235, 0.14);
+      color: #2563eb;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #${OVERVIEW_MODE_TOGGLE_ID}[data-guide-highlight="true"] {
+        animation: none;
+        box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.8);
+      }
+    }
+  `;
+
+  const MODE_TOGGLE_GUIDE_CSS = `
+    #${MODE_TOGGLE_GUIDE_ID} {
+      position: fixed;
+      top: 44px;
+      left: 0;
+      z-index: 2147483000;
+      width: 274px;
+      max-width: calc(100vw - 24px);
+      padding: 13px 14px 12px;
+      border-radius: 13px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: #232429;
+      color: #f3f4f6;
+      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(96, 165, 250, 0.14);
+      pointer-events: auto;
+      user-select: none;
+      animation: ag-mtguide-in 180ms cubic-bezier(0.2, 0.85, 0.25, 1);
+    }
+    @keyframes ag-mtguide-in {
+      from { opacity: 0; transform: translateY(-5px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    #${MODE_TOGGLE_GUIDE_ID}[data-theme="light"] {
+      border-color: rgba(24, 24, 27, 0.14);
+      background: #ffffff;
+      color: #18181b;
+      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(37, 99, 235, 0.12);
+    }
+    #${MODE_TOGGLE_GUIDE_ID} .ag-mtg-arrow {
+      position: absolute;
+      top: -6px;
+      width: 11px;
+      height: 11px;
+      background: #232429;
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      border-left: 1px solid rgba(255, 255, 255, 0.14);
+      transform: translateX(-50%) rotate(45deg);
+      pointer-events: none;
+    }
+    #${MODE_TOGGLE_GUIDE_ID}[data-theme="light"] .ag-mtg-arrow {
+      background: #ffffff;
+      border-top-color: rgba(24, 24, 27, 0.14);
+      border-left-color: rgba(24, 24, 27, 0.14);
+    }
+    #${MODE_TOGGLE_GUIDE_ID} .ag-mtg-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    #${MODE_TOGGLE_GUIDE_ID} .ag-mtg-head-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    #${MODE_TOGGLE_GUIDE_ID} .ag-mtg-badge {
+      display: inline-flex;
+      align-items: center;
+      height: 18px;
+      padding: 0 6px;
       border-radius: 999px;
-      background: currentColor;
-      opacity: 0.6;
+      background: rgba(59, 130, 246, 0.2);
+      color: #93c5fd;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
       flex-shrink: 0;
     }
-    #${OVERVIEW_MODE_TOGGLE_ID}[data-active="true"] .ag-omt-dot {
-      opacity: 1;
+    #${MODE_TOGGLE_GUIDE_ID}[data-theme="light"] .ag-mtg-badge {
+      background: rgba(37, 99, 235, 0.11);
+      color: #2563eb;
+    }
+    #${MODE_TOGGLE_GUIDE_ID} .ag-mtg-title {
+      font-size: 12.5px;
+      font-weight: 650;
+      line-height: 1.3;
+      color: inherit;
+    }
+    #${MODE_TOGGLE_GUIDE_ID} .ag-mtg-close {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: #9ca3af;
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 110ms ease, color 110ms ease;
+    }
+    #${MODE_TOGGLE_GUIDE_ID} .ag-mtg-close:hover {
+      background: rgba(255, 255, 255, 0.09);
+      color: #f3f4f6;
+    }
+    #${MODE_TOGGLE_GUIDE_ID}[data-theme="light"] .ag-mtg-close {
+      color: #71717a;
+    }
+    #${MODE_TOGGLE_GUIDE_ID}[data-theme="light"] .ag-mtg-close:hover {
+      background: rgba(24, 24, 27, 0.07);
+      color: #18181b;
+    }
+    #${MODE_TOGGLE_GUIDE_ID} .ag-mtg-desc {
+      margin: 0 0 11px;
+      font-size: 11.8px;
+      line-height: 1.5;
+      color: #b4b8c3;
+    }
+    #${MODE_TOGGLE_GUIDE_ID}[data-theme="light"] .ag-mtg-desc {
+      color: #52525b;
+    }
+    #${MODE_TOGGLE_GUIDE_ID} .ag-mtg-foot {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+    }
+    #${MODE_TOGGLE_GUIDE_ID} .ag-mtg-ok {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 26px;
+      padding: 0 12px;
+      border: 1px solid rgba(96, 165, 250, 0.45);
+      border-radius: 7px;
+      background: rgba(59, 130, 246, 0.22);
+      color: #dbeafe;
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 120ms ease, border-color 120ms ease, transform 100ms ease;
+    }
+    #${MODE_TOGGLE_GUIDE_ID} .ag-mtg-ok:hover {
+      background: rgba(59, 130, 246, 0.34);
+      border-color: rgba(147, 197, 253, 0.65);
+    }
+    #${MODE_TOGGLE_GUIDE_ID} .ag-mtg-ok:active {
+      transform: scale(0.95);
+    }
+    #${MODE_TOGGLE_GUIDE_ID}[data-theme="light"] .ag-mtg-ok {
+      border-color: rgba(37, 99, 235, 0.36);
+      background: #2563eb;
+      color: #ffffff;
+    }
+    #${MODE_TOGGLE_GUIDE_ID}[data-theme="light"] .ag-mtg-ok:hover {
+      background: #1d4ed8;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #${MODE_TOGGLE_GUIDE_ID} { animation: none; }
     }
   `;
 
@@ -6419,13 +6642,76 @@
       const tip = isCompact ? copy.overviewSwitchToFullTip : copy.overviewSwitchToCompactTip;
       btnEl.title = tip;
       btnEl.setAttribute('aria-label', tip);
+      btnEl.setAttribute('data-mode-icon', isCompact ? 'compact' : 'full');
 
-      const dot = doc.createElement('span');
-      dot.className = 'ag-omt-dot';
-      const lbl = doc.createElement('span');
-      lbl.textContent = copy.overviewSwitchLabel;
-      if (typeof btnEl.replaceChildren === 'function') btnEl.replaceChildren(dot, lbl);
-      else { btnEl.innerHTML = ''; btnEl.appendChild(dot); btnEl.appendChild(lbl); }
+      const buildModeIconSvg = (compactActive) => {
+        if (typeof doc.createElementNS !== 'function') {
+          const fallback = doc.createElement('span');
+          fallback.textContent = compactActive ? '▣' : '⊞';
+          return fallback;
+        }
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = doc.createElementNS(svgNS, 'svg');
+        svg.setAttribute('width', '16');
+        svg.setAttribute('height', '16');
+        svg.setAttribute('viewBox', '0 0 16 16');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('aria-hidden', 'true');
+        const frame = doc.createElementNS(svgNS, 'rect');
+        frame.setAttribute('x', '1.75');
+        frame.setAttribute('y', '2.5');
+        frame.setAttribute('width', '12.5');
+        frame.setAttribute('height', '11');
+        frame.setAttribute('rx', '2.5');
+        frame.setAttribute('stroke', 'currentColor');
+        frame.setAttribute('stroke-width', '1.35');
+        svg.appendChild(frame);
+        if (compactActive) {
+          // 精简侧栏态：右侧柔光窄面板 + 双细条上下文刻度
+          const sideFill = doc.createElementNS(svgNS, 'rect');
+          sideFill.setAttribute('x', '9.6');
+          sideFill.setAttribute('y', '3.7');
+          sideFill.setAttribute('width', '3.5');
+          sideFill.setAttribute('height', '8.6');
+          sideFill.setAttribute('rx', '1.1');
+          sideFill.setAttribute('fill', 'currentColor');
+          sideFill.setAttribute('fill-opacity', '0.28');
+          svg.appendChild(sideFill);
+
+          const divLine = doc.createElementNS(svgNS, 'path');
+          divLine.setAttribute('d', 'M9.35 2.9V13.1');
+          divLine.setAttribute('stroke', 'currentColor');
+          divLine.setAttribute('stroke-width', '1.25');
+          svg.appendChild(divLine);
+
+          const bars = doc.createElementNS(svgNS, 'path');
+          bars.setAttribute('d', 'M4.2 6.4H7.1M4.2 9.2H6.1M10.75 6.4H12.1M10.75 9.2H12.1');
+          bars.setAttribute('stroke', 'currentColor');
+          bars.setAttribute('stroke-width', '1.3');
+          bars.setAttribute('stroke-linecap', 'round');
+          svg.appendChild(bars);
+        } else {
+          // 完整看板态：四卡片仪表盘网格
+          const grid = doc.createElementNS(svgNS, 'path');
+          grid.setAttribute('d', 'M8 2.9V13.1M2.2 8H13.8');
+          grid.setAttribute('stroke', 'currentColor');
+          grid.setAttribute('stroke-width', '1.2');
+          grid.setAttribute('stroke-opacity', '0.78');
+          svg.appendChild(grid);
+
+          const accentDot = doc.createElementNS(svgNS, 'circle');
+          accentDot.setAttribute('cx', '11.0');
+          accentDot.setAttribute('cy', '5.5');
+          accentDot.setAttribute('r', '1.1');
+          accentDot.setAttribute('fill', 'currentColor');
+          svg.appendChild(accentDot);
+        }
+        return svg;
+      };
+
+      const iconNode = buildModeIconSvg(isCompact);
+      if (typeof btnEl.replaceChildren === 'function') btnEl.replaceChildren(iconNode);
+      else { btnEl.innerHTML = ''; btnEl.appendChild(iconNode); }
 
       return { mounted: true, rendered: true, displayMode: mode };
     }
@@ -6453,10 +6739,249 @@
       sync,
       unmount,
       dispose,
+      getButtonEl: () => (btnEl && btnEl.isConnected ? btnEl : null),
       getListenerStats() {
         return {
           listenerCount: activeListeners.size,
           mounted: Boolean(btnEl && btnEl.isConnected)
+        };
+      }
+    };
+  }
+
+  // =========================================================================
+  // 9.5 更新后首次进入客户端右上角精简/完整切换图标一次性引导控制器
+  // =========================================================================
+
+  function createModeToggleOnboardingGuideController(opts = {}) {
+    const doc = opts.document || (typeof document !== 'undefined' ? document : null);
+    const win = opts.window || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    let guideEl = null;
+    let arrowEl = null;
+    let highlightedAnchorEl = null;
+    let disposed = false;
+    let dismissed = false;
+    let lastSig = '';
+    const activeListeners = new Set();
+
+    function ensureStyle() {
+      if (!doc || !doc.head) return;
+      let st = doc.getElementById?.(MODE_TOGGLE_GUIDE_STYLE_ID);
+      if (st) {
+        if (st.textContent !== MODE_TOGGLE_GUIDE_CSS) st.textContent = MODE_TOGGLE_GUIDE_CSS;
+        return;
+      }
+      st = doc.createElement('style');
+      st.id = MODE_TOGGLE_GUIDE_STYLE_ID;
+      st.setAttribute('data-ag-ws-owned', 'true');
+      st.textContent = MODE_TOGGLE_GUIDE_CSS;
+      doc.head.appendChild(st);
+    }
+
+    function addTracked(target, type, fn, options) {
+      if (!target || typeof target.addEventListener !== 'function') return;
+      target.addEventListener(type, fn, options);
+      activeListeners.add({ target, type, fn, options });
+    }
+
+    function clearListeners() {
+      for (const rec of Array.from(activeListeners)) {
+        try { rec.target.removeEventListener(rec.type, rec.fn, rec.options); } catch { }
+      }
+      activeListeners.clear();
+    }
+
+    function clearAnchorHighlight() {
+      if (highlightedAnchorEl) {
+        try { highlightedAnchorEl.removeAttribute('data-guide-highlight'); } catch { }
+        highlightedAnchorEl = null;
+      }
+    }
+
+    function resolveAnchorEl() {
+      const fromOpt = typeof opts.getAnchorEl === 'function' ? opts.getAnchorEl() : null;
+      const el = fromOpt || doc?.getElementById?.(OVERVIEW_MODE_TOGGLE_ID) || null;
+      if (!el || !el.isConnected) return null;
+      if (typeof el.getBoundingClientRect === 'function') {
+        const r = el.getBoundingClientRect();
+        if (!(r.width > 0 && r.height > 0)) return null;
+      }
+      return el;
+    }
+
+    function positionGuide(anchorEl) {
+      if (!guideEl || !anchorEl || typeof anchorEl.getBoundingClientRect !== 'function') return;
+      const r = anchorEl.getBoundingClientRect();
+      if (!(r.width > 0 && r.height > 0)) return;
+      const vw = Number(win?.innerWidth) || 1280;
+      const guideW = Math.min(274, Math.max(210, vw - 24));
+      guideEl.style.width = `${guideW}px`;
+      const centerX = r.left + r.width / 2;
+      let left = Math.round(centerX - guideW + 28);
+      if (left + guideW > vw - 12) left = vw - 12 - guideW;
+      if (left < 12) left = 12;
+      const top = Math.max(8, Math.round(r.bottom + 10));
+      guideEl.style.left = `${left}px`;
+      guideEl.style.top = `${top}px`;
+      if (arrowEl) {
+        const arrowX = Math.max(18, Math.min(guideW - 18, Math.round(centerX - left)));
+        arrowEl.style.left = `${arrowX}px`;
+      }
+    }
+
+    function unmount() {
+      clearListeners();
+      clearAnchorHighlight();
+      lastSig = '';
+      if (guideEl) {
+        try { guideEl.remove(); } catch { }
+        guideEl = null;
+      }
+      arrowEl = null;
+      if (doc && typeof doc.querySelectorAll === 'function') {
+        for (const n of Array.from(doc.querySelectorAll(`[data-ag-mode-toggle-guide="true"], #${MODE_TOGGLE_GUIDE_ID}`))) {
+          try { n.remove(); } catch { }
+        }
+      }
+    }
+
+    function dismiss(reason = 'user') {
+      if (dismissed) {
+        unmount();
+        return;
+      }
+      dismissed = true;
+      unmount();
+      try { opts.onDismiss?.(reason); } catch { }
+    }
+
+    function sync(params = {}) {
+      if (disposed || dismissed || !doc || !doc.body) {
+        unmount();
+        return { visible: false };
+      }
+      if (params.shouldShow === false) {
+        unmount();
+        return { visible: false };
+      }
+      const anchorEl = resolveAnchorEl();
+      if (!anchorEl) {
+        unmount();
+        return { visible: false, reason: 'anchor_unavailable' };
+      }
+      ensureStyle();
+      const lang = resolveLang(params.lang || 'zh-CN');
+      const copy = getCopy(lang);
+      const theme = params.theme === 'light' ? 'light' : 'dark';
+      const isRtl = typeof globalThis !== 'undefined' && typeof globalThis.__AG_IS_RTL_PANEL_LANG__ === 'function'
+        ? Boolean(globalThis.__AG_IS_RTL_PANEL_LANG__(lang))
+        : lang === 'ar';
+      const sig = `${lang}|${theme}|${isRtl ? 'rtl' : 'ltr'}`;
+
+      if (!guideEl || !guideEl.isConnected) {
+        unmount();
+        guideEl = doc.createElement('div');
+        guideEl.id = MODE_TOGGLE_GUIDE_ID;
+        guideEl.setAttribute('data-ag-mode-toggle-guide', 'true');
+        guideEl.setAttribute('data-ag-ws-owned', 'true');
+        guideEl.setAttribute('data-testid', 'ag-mode-toggle-onboarding-guide');
+        guideEl.setAttribute('role', 'dialog');
+        guideEl.setAttribute('aria-live', 'polite');
+        doc.body.appendChild(guideEl);
+
+        const onReposition = () => {
+          const curAnchor = resolveAnchorEl();
+          if (!curAnchor) {
+            unmount();
+            return;
+          }
+          positionGuide(curAnchor);
+        };
+        const onKeyDown = (ev) => {
+          if (ev?.key === 'Escape') dismiss('escape');
+        };
+        addTracked(win, 'resize', onReposition, { passive: true });
+        addTracked(doc, 'keydown', onKeyDown, true);
+      }
+
+      if (highlightedAnchorEl !== anchorEl) {
+        clearAnchorHighlight();
+        highlightedAnchorEl = anchorEl;
+        try { anchorEl.setAttribute('data-guide-highlight', 'true'); } catch { }
+      }
+
+      if (sig !== lastSig || guideEl.childElementCount === 0) {
+        lastSig = sig;
+        guideEl.setAttribute('data-theme', theme);
+        guideEl.setAttribute('dir', isRtl ? 'rtl' : 'ltr');
+        guideEl.setAttribute('aria-label', copy.modeGuideTitle);
+
+        const mk = (tag, cls, txt) => {
+          const node = doc.createElement(tag);
+          if (cls) node.className = cls;
+          if (txt !== undefined && txt !== null) node.textContent = String(txt);
+          return node;
+        };
+
+        const frag = doc.createDocumentFragment();
+        arrowEl = mk('div', 'ag-mtg-arrow');
+        arrowEl.setAttribute('aria-hidden', 'true');
+        frag.appendChild(arrowEl);
+
+        const head = mk('div', 'ag-mtg-head');
+        const headLeft = mk('div', 'ag-mtg-head-left');
+        headLeft.appendChild(mk('span', 'ag-mtg-badge', copy.modeGuideBadge));
+        headLeft.appendChild(mk('span', 'ag-mtg-title', copy.modeGuideTitle));
+        head.appendChild(headLeft);
+
+        const closeBtn = mk('button', 'ag-mtg-close', '×');
+        closeBtn.type = 'button';
+        closeBtn.setAttribute('data-testid', 'ag-mode-toggle-guide-close');
+        closeBtn.setAttribute('aria-label', copy.modeGuideCloseAria);
+        closeBtn.title = copy.modeGuideCloseAria;
+        closeBtn.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          dismiss('close_button');
+        });
+        head.appendChild(closeBtn);
+        frag.appendChild(head);
+
+        frag.appendChild(mk('p', 'ag-mtg-desc', copy.modeGuideDesc));
+
+        const foot = mk('div', 'ag-mtg-foot');
+        const okBtn = mk('button', 'ag-mtg-ok', copy.modeGuideGotIt);
+        okBtn.type = 'button';
+        okBtn.setAttribute('data-testid', 'ag-mode-toggle-guide-ok');
+        okBtn.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          dismiss('got_it');
+        });
+        foot.appendChild(okBtn);
+        frag.appendChild(foot);
+
+        if (typeof guideEl.replaceChildren === 'function') guideEl.replaceChildren(frag);
+        else { guideEl.innerHTML = ''; guideEl.appendChild(frag); }
+      }
+
+      positionGuide(anchorEl);
+      return { visible: true, lang, theme };
+    }
+
+    function dispose() {
+      disposed = true;
+      unmount();
+    }
+
+    return {
+      sync,
+      dismiss,
+      unmount,
+      dispose,
+      isDismissed: () => dismissed,
+      getListenerStats() {
+        return {
+          listenerCount: activeListeners.size,
+          visible: Boolean(guideEl && guideEl.isConnected)
         };
       }
     };
@@ -6932,6 +7457,7 @@
     COMPACT_ROOT_ID,
     COMPACT_TOPBAR_HOST_ID,
     OVERVIEW_MODE_TOGGLE_ID,
+    MODE_TOGGLE_GUIDE_ID,
     COMPACTION_OBS_STORAGE_KEY,
     COMPACT_PALETTE,
     COMPACT_QUOTA_TIER_COLORS,
@@ -6968,6 +7494,7 @@
     createCompactRightPaneController,
     createCompactTopbarController,
     createOverviewModeToggleController,
+    createModeToggleOnboardingGuideController,
     renderCompactContextIntoNativePopover,
     createPluginsSubmenuBridgeController
   };

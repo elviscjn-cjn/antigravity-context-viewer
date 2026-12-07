@@ -171,7 +171,12 @@ function buildSourceCatalog() {
     ['right-pane-session.js', 'RIGHT_PANE_SESSION_I18N', 'rightPaneSession'],
     ['session-export.js', 'SESSION_EXPORT_I18N', 'sessionExport'],
     ['context-menu-hub.js', 'CONTEXT_MENU_I18N', 'contextMenuHub'],
-    ['sidebar-status.js', 'SIDEBAR_STATUS_I18N', 'sidebarStatus']
+    ['sidebar-status.js', 'SIDEBAR_STATUS_I18N', 'sidebarStatus'],
+    ['compact-right-pane.js', 'COMPACT_I18N', 'compactRightPane'],
+    ['main.js', 'SESSION_FOUR_VIEWS_I18N', 'sessionFourViews'],
+    ['model-speed-compare.js', 'SPEED_COMPARE_I18N', 'speedCompare'],
+    ['plan-page-redesign.js', 'PLAN_REDESIGN_I18N', 'planRedesign'],
+    ['heatmap.js', 'OM_ACTIVITY_SUBVIEW_I18N', 'activitySubview']
   ];
   for (const [file, constName, ns] of submoduleSpecs) {
     const dict = extractConstBlock(file, constName);
