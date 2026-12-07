@@ -109,6 +109,11 @@ const {
     '[data-ag-turn-footer-btn]'
   ];
 
+  const TEXT_INPUT_BASE_SEL = [
+    'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="color"])',
+    'textarea'
+  ];
+
   function prefixSelectors(sels, suffix, scopePrefix = '') {
     return sels.map((s) => `${scopePrefix}${s}${suffix}`).join(',\n');
   }
@@ -131,10 +136,14 @@ const {
       `${scopePrefix}svg circle:active`
     ].join(',\n');
     const focusTargets = prefixSelectors(
-      [...INTERACTIVE_BASE_SEL, 'input', 'textarea'],
+      INTERACTIVE_BASE_SEL,
       ':focus-visible',
       scopePrefix
     );
+    const textInputFocusTargets = [
+      prefixSelectors(TEXT_INPUT_BASE_SEL, ':focus', scopePrefix),
+      prefixSelectors(TEXT_INPUT_BASE_SEL, ':focus-visible', scopePrefix)
+    ].join(',\n');
     const disabledTargets = prefixSelectors(INTERACTIVE_BASE_SEL, ':disabled', scopePrefix)
       + ',\n' + prefixSelectors(INTERACTIVE_BASE_SEL, '[aria-disabled="true"]', scopePrefix);
 
@@ -176,6 +185,11 @@ ${scopePrefix}#quota-basis-help {
 ${focusTargets} {
   outline: 2px solid var(--ag-host-accent, var(--primary, #4f8cff));
   outline-offset: 2px;
+}
+${textInputFocusTargets} {
+  outline: none !important;
+  outline-offset: 0 !important;
+  box-shadow: none !important;
 }
 ${disabledTargets} {
   opacity: 0.45 !important;
@@ -268,7 +282,12 @@ ${scopePrefix}[data-resize-active="true"] {
     '#composer-status-bar ',
     '[data-om-session-views-stage="true"] ',
     '[data-om-session-view] ',
-    '[data-ag-turn-footer="true"] '
+    '[data-ag-turn-footer="true"] ',
+    '#ag-compact-right-pane-root ',
+    '#ag-se-modal ',
+    '.ag-spd-floating-menu ',
+    '.ag-ws-pinned-browser ',
+    '.ag-personal-instructions '
   ];
 
   const AG_UI_FEEDBACK_CSS = buildFeedbackCss('');

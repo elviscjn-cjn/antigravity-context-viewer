@@ -641,7 +641,12 @@ function omCollabEnsureStyles(containerEl) {
       outline: none;
       box-sizing: border-box;
     }
-    .om-collab-input:focus { border-color: var(--om-accent); }
+    .om-collab-input:focus,
+    .om-collab-input:focus-visible {
+      outline: none;
+      box-shadow: none;
+      border-color: var(--om-border);
+    }
     .om-collab-empty {
       padding: 18px 12px;
       text-align: center;

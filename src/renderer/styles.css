@@ -2794,8 +2794,11 @@
       outline: none;
     }
 
-    .ag-dropdown-search-input:focus {
-      border-color: var(--ag-token-accent-default, var(--ag-host-accent, var(--primary, #3274f6)));
+    .ag-dropdown-search-input:focus,
+    .ag-dropdown-search-input:focus-visible {
+      outline: none;
+      box-shadow: none;
+      border-color: var(--ag-border-subcard);
     }
 
     .ag-dropdown-wrapper.is-open .ag-dropdown-menu {
@@ -3283,15 +3286,20 @@
 
     .cp-preset-dot:focus-visible,
     .cp-eyedropper-btn:focus-visible,
-    .cp-copy-btn:focus-visible,
-    .cp-fmt-input:focus-visible {
+    .cp-copy-btn:focus-visible {
       outline: 2px solid var(--ag-host-accent, var(--primary, #3274f6));
       outline-offset: 1px;
     }
 
+    .cp-fmt-input:focus,
+    .cp-fmt-input:focus-visible {
+      outline: none;
+      box-shadow: none;
+    }
+
     .cp-row:has(:focus-visible) {
-      border-color: var(--ag-host-accent, var(--primary, #3274f6));
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 22%, transparent);
+      border-color: var(--ag-border-card);
+      box-shadow: none;
     }
 
     .cp-sv-area {
@@ -7692,7 +7700,7 @@
     }
 
     .ctx-custom-input-wrap:focus-within {
-      border-color: #2563eb
+      border-color: var(--ag-border-subcard)
     }
 
     .ctx-custom-input {
@@ -7705,6 +7713,12 @@
       padding: 5px 0;
       outline: none;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace
+    }
+
+    .ctx-custom-input:focus,
+    .ctx-custom-input:focus-visible {
+      outline: none;
+      box-shadow: none;
     }
 
     .ctx-input-unit {
@@ -9609,7 +9623,7 @@
     }
 
     .ctx-custom-input-wrap:focus-within {
-      border-color: #2563eb
+      border-color: var(--ag-border-subcard)
     }
 
     .ctx-custom-input {
@@ -9622,6 +9636,12 @@
       padding: 5px 0;
       outline: none;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace
+    }
+
+    .ctx-custom-input:focus,
+    .ctx-custom-input:focus-visible {
+      outline: none;
+      box-shadow: none;
     }
 
     .ctx-input-unit {
@@ -10361,8 +10381,11 @@
       outline: none
     }
 
-    .ctx-speed-search:focus {
-      border-color: var(--spd-accent-glow)
+    .ctx-speed-search:focus,
+    .ctx-speed-search:focus-visible {
+      outline: none;
+      box-shadow: none;
+      border-color: var(--spd-border)
     }
 
     .ctx-speed-rank-thead {
@@ -12151,6 +12174,15 @@
       background: var(--ag-bg-card);
       border: 1px solid var(--ag-border-card);
       color: var(--ag-text-primary);
+      outline: none;
+    }
+
+    .tl-filter-input:focus,
+    .tl-filter-input:focus-visible,
+    .unlock-input:focus,
+    .unlock-input:focus-visible {
+      outline: none;
+      box-shadow: none;
     }
 
     .tl-timing-bar {
@@ -12863,15 +12895,15 @@
     .ag-sub-input:focus,
     .ag-sub-input:focus-visible {
       outline: none !important;
-      border-color: var(--ag-host-accent-border, var(--ag-host-accent, var(--primary, #3274f6))) !important;
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--ag-host-accent-border, var(--ag-host-accent, var(--primary, #3274f6))) 28%, transparent) !important;
+      border-color: var(--ag-border-subcard) !important;
+      box-shadow: none !important;
     }
 
     .quota-compact-input:focus,
     .quota-compact-input:focus-visible {
       outline: none;
-      border-color: var(--ag-host-accent-border, var(--ag-host-accent, var(--primary, #3274f6)));
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--ag-host-accent-border, var(--ag-host-accent, var(--primary, #3274f6))) 25%, transparent);
+      border-color: var(--ag-border-card);
+      box-shadow: none;
     }
 
     .ag-datepicker-wrapper {
@@ -16606,6 +16638,15 @@
       border-radius: 6px;
       padding: 4px 6px;
       max-width: 100%;
+      outline: none;
+    }
+
+    .ctx-preset-editor input:focus,
+    .ctx-preset-editor input:focus-visible,
+    .ctx-speed-dates input:focus,
+    .ctx-speed-dates input:focus-visible {
+      outline: none;
+      box-shadow: none;
     }
 
     .ctx-preset-editor[hidden],

@@ -1278,4 +1278,145 @@ test('10. 预测字柔光无矩形硬边、底部 1px 平行细光线出现/淡�
   pv.dispose();
 });
 
+test('11. 回车/Shift+Enter 换行时彩色光标与隐字提示精准落到新行，不再残留于上一行末尾', () => {
+  // 模拟 Lexical 常见换行形态：第 1 行「测试」在 y=20 (top=1029..1049, right=874)，第 2 行在 y=44 (top=1053..1073, left=842)，第 3 行在 y=68 (top=1077..1097, left=842)
+  let charRectResolver = () => [];
+  const env = createFakeDomEnv({
+    dpr: 1.25,
+    rangeRectResolver: (r) => {
+      if (r.collapsed) return [];
+      return charRectResolver(r);
+    }
+  });
+  const dom = buildLiveProbedComposerDom(env);
+  dom.editor._rect = { left: 834, top: 1019, width: 630, height: 96, right: 1464, bottom: 1115 };
+  dom.p._rect = { left: 842, top: 1027, width: 614, height: 72, right: 1456, bottom: 1099 };
+  dom.txtNode.nodeValue = '测试';
+  const br1 = env.doc.createElement('br');
+  br1._rect = { left: 874, top: 1029, width: 0, height: 20, right: 874, bottom: 1049 };
+  const br2 = env.doc.createElement('br');
+  br2._rect = { left: 842, top: 1053, width: 0, height: 20, right: 842, bottom: 1073 };
+  dom.p.appendChild(br1);
+  dom.p.appendChild(br2);
+
+  // 1) Lexical Shift+Enter: <p><span>测试</span><br><br></p> 光标在 (p, 2)
+  const rB1 = env.doc.createRange();
+  rB1.setStart(dom.p, 2);
+  rB1.collapse(true);
+  env.setSelectionRange(rB1);
+  env.doc.activeElement = dom.editor;
+
+  const ctrl = fxMod.createTypingPredictionFxController({
+    document: env.doc,
+    window: env.win,
+    initialConfig: fxMod.createDefaultTypingPredictionFxConfig()
+  });
+  ctrl.start();
+  const sess = ctrl.getSessionForTest(dom.editor);
+  assert.ok(sess);
+
+  const stB1 = sess.getStateForTest();
+  assert.equal(stB1.targetPos.x, 8, 'Shift+Enter 后彩色光标 X 应在第二行行首 8px，不能留在第一行末尾 40px');
+  assert.equal(stB1.targetPos.y, 44, 'Shift+Enter 后彩色光标 Y 应在第二行中心 44px，不能留在第一行 20px');
+
+  // 同步检查隐字提示浮层位置：top 应与第二行顶部对齐，textIndent 为 0px
+  ctrl.setInlinePrediction(dom.editor, { text: '第二行续写', mode: 'inline', source: 'test' });
+  assert.equal(sess.ghostOverlayEl.hidden, false);
+  assert.equal(sess.ghostOverlayEl.style.top, '32.00px', '隐字提示 top 应随光标落至第二行 44 - 12 = 32px');
+  assert.equal(sess.ghostOverlayEl.style.textIndent, '0.00px', '隐字提示 textIndent 在新行行首应为 0px');
+
+  // 2) Lexical 连续两次换行: <p><span>测试</span><br><br><br></p> 光标在第 3 行 (p, 3)
+  const br3 = env.doc.createElement('br');
+  br3._rect = { left: 842, top: 1077, width: 0, height: 20, right: 842, bottom: 1097 };
+  dom.p.appendChild(br3);
+  const rB5 = env.doc.createRange();
+  rB5.setStart(dom.p, 3);
+  rB5.collapse(true);
+  env.setSelectionRange(rB5);
+  dom.editor.dispatchEvent({ type: 'keyup', key: 'Enter' });
+  const stB5 = sess.getStateForTest();
+  assert.equal(stB5.targetPos.x, 8);
+  assert.equal(stB5.targetPos.y, 68, '连续两次换行后光标 Y 应落在第三行 68px');
+
+  // 3) 单 <br> 软换行末尾: <p><span>测试</span><br></p> 光标在 (p, 2)
+  br2.remove();
+  br3.remove();
+  const rB2 = env.doc.createRange();
+  rB2.setStart(dom.p, 2);
+  rB2.collapse(true);
+  env.setSelectionRange(rB2);
+  dom.editor.dispatchEvent({ type: 'input' });
+  const stB2 = sess.getStateForTest();
+  assert.equal(stB2.targetPos.x, 8);
+  assert.equal(stB2.targetPos.y, 44, '单 <br> 行尾换行后应推进到下一行 44px');
+
+  // 4) 第二行已有文本、光标停在第二行行首: <p><span>测试</span><br><span>你好</span></p> @ (p, 2)
+  const span2 = env.doc.createElement('span');
+  const txt2 = env.doc.createTextNode('你好');
+  span2.appendChild(txt2);
+  dom.p.appendChild(span2);
+  charRectResolver = (r) => {
+    if (r.startContainer === txt2 && r.startOffset === 0) {
+      return [{ left: 842, top: 1053, right: 858, bottom: 1073, width: 16, height: 20 }];
+    }
+    if (r.startContainer === dom.txtNode) {
+      return [{ left: 858, top: 1029, right: 874, bottom: 1049, width: 16, height: 20 }];
+    }
+    return [];
+  };
+  const rB3 = env.doc.createRange();
+  rB3.setStart(dom.p, 2);
+  rB3.collapse(true);
+  env.setSelectionRange(rB3);
+  dom.editor.dispatchEvent({ type: 'keyup', key: 'Home' });
+  const stB3 = sess.getStateForTest();
+  assert.equal(stB3.targetPos.x, 8);
+  assert.equal(stB3.targetPos.y, 44, '第二行行首光标应落在第二行首字左缘');
+
+  // 5) 文本节点包含末尾 \n（white-space: pre-wrap）: <span>测试\n</span> @ (text, 3) 与相邻拆出 #text("\n") @ offset=0
+  br1.remove();
+  span2.remove();
+  dom.txtNode.nodeValue = '测试\n';
+  const rD1 = env.doc.createRange();
+  rD1.setStart(dom.txtNode, 3);
+  rD1.collapse(true);
+  env.setSelectionRange(rD1);
+  dom.editor.dispatchEvent({ type: 'input' });
+  const stD1 = sess.getStateForTest();
+  assert.equal(stD1.targetPos.x, 8);
+  assert.equal(stD1.targetPos.y, 44, '文本末尾 \\n 之后光标应推进至第二行行首');
+
+  const splitNlNode = env.doc.createTextNode('\n');
+  dom.span.appendChild(splitNlNode);
+  const rSplit = env.doc.createRange();
+  rSplit.setStart(splitNlNode, 0);
+  rSplit.collapse(true);
+  env.setSelectionRange(rSplit);
+  dom.editor.dispatchEvent({ type: 'input' });
+  const stSplit = sess.getStateForTest();
+  assert.equal(stSplit.targetPos.x, 8);
+  assert.equal(stSplit.targetPos.y, 44, 'insertLineBreak 拆出第二个换行文本节点 offset=0 时仍应落在第二行行首');
+
+  // 6) 硬回车第二段选区落在外层 editorEl (ed, 1): <p>测试</p><p><br></p>
+  splitNlNode.remove();
+  dom.txtNode.nodeValue = '测试';
+  const p2 = env.doc.createElement('p');
+  p2._rect = { left: 842, top: 1051, width: 614, height: 24, right: 1456, bottom: 1075 };
+  const p2Br = env.doc.createElement('br');
+  p2Br._rect = { left: 842, top: 1053, width: 0, height: 20, right: 842, bottom: 1073 };
+  p2.appendChild(p2Br);
+  dom.editor.appendChild(p2);
+  const rC3 = env.doc.createRange();
+  rC3.setStart(dom.editor, 1);
+  rC3.collapse(true);
+  env.setSelectionRange(rC3);
+  dom.editor.dispatchEvent({ type: 'keyup', key: 'ArrowDown' });
+  const stC3 = sess.getStateForTest();
+  assert.equal(stC3.targetPos.x, 8);
+  assert.equal(stC3.targetPos.y, 44, '选区位于外层 editorEl 指向第二段时应落在第二段行首');
+
+  ctrl.dispose();
+});
+
+
 

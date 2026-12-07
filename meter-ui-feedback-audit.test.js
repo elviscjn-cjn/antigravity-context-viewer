@@ -196,3 +196,62 @@ test('原生设置页 CSS :host 块完整且无块外残留，:host([hidden]) �
   }
   assert.equal(depth, 0, '检测到未闭合的花括号 {');
 });
+
+test('全插件所有文本输入框与文本域聚焦态无外圈强调色选定框（无 outline、无强调色 box-shadow 与强调色聚焦边框）', () => {
+  const feedbackCss = uiFeedback.AG_UI_FEEDBACK_CSS;
+  assert.doesNotMatch(
+    feedbackCss,
+    /(?:^|,\s*)(?:input|textarea):focus-visible\s*\{[^}]*outline:\s*2px\s+solid/m,
+    'ui-feedback 公共样式不得将通用 input/textarea 纳入 2px 强调色 outline 规则'
+  );
+  assert.match(
+    feedbackCss,
+    /input:not\(\[type="checkbox"\]\)[^\{]*:focus-visible[\s\S]*?outline:\s*none\s*!important;[\s\S]*?box-shadow:\s*none\s*!important;/,
+    'ui-feedback 公共样式应为文本类输入框提供统一的无选定框兜底规则'
+  );
+  assert.match(
+    feedbackCss,
+    /textarea:focus-visible[\s\S]*?outline:\s*none\s*!important;[\s\S]*?box-shadow:\s*none\s*!important;/,
+    'ui-feedback 公共样式应为 textarea 提供统一的无选定框兜底规则'
+  );
+
+  const rendererDir = path.join(__dirname, 'src', 'renderer');
+  const files = fs.readdirSync(rendererDir).filter((f) => /\.(js|css)$/.test(f)).sort();
+  const inputRuleRe = /([^{}\n]*(?:input(?!\[type=["'](?:checkbox|radio)["']\])|textarea|search|filter-input|unlock-input|fmt-input|px-input|sub-input|compact-input|custom-input|date-input|range-input|pb-url|ag-se-num|ag-se-text-input|ag-cp-input|ag-spd-input|om-collab-input|om-ctx-input|ag-plan-price-inline-input)[^{}\n]*:focus(?:-visible|-within)?[^{}]*)\{([^}]*)\}/gi;
+  const violations = [];
+  let matchedRules = 0;
+
+  for (const file of files) {
+    const src = fs.readFileSync(path.join(rendererDir, file), 'utf8');
+    let m;
+    while ((m = inputRuleRe.exec(src)) !== null) {
+      const sel = m[1].trim().replace(/\s+/g, ' ');
+      // 排除仅针对 checkbox/toggle-track 的选择器
+      if (/\.ctx-toggle-input\b|input\[type=["'](?:checkbox|radio)["']\]/.test(sel)) continue;
+      // 排除搜索结果按钮等非文本输入元素（仅校验实际输入框选择器）
+      if (/\.ag-search-result\b|data-ag-search-result/.test(sel)) continue;
+      matchedRules += 1;
+      const body = m[2].trim().replace(/\s+/g, ' ');
+      const decls = body.split(';').map((s) => s.trim()).filter(Boolean);
+      const hasBadOutline = decls.some((d) => {
+        const kv = d.match(/^outline\s*:\s*(.+)$/i);
+        if (!kv) return false;
+        const val = kv[1].replace(/!important/i, '').trim().toLowerCase();
+        return val !== 'none' && val !== '0' && val !== '0px';
+      });
+      const hasBadShadow = decls.some((d) => {
+        const kv = d.match(/^box-shadow\s*:\s*(.+)$/i);
+        if (!kv) return false;
+        const val = kv[1].replace(/!important/i, '').trim().toLowerCase();
+        return val !== 'none';
+      });
+      const hasAccentBorder = /border-color\s*:\s*[^;]*(?:accent|primary|3274f6|4f8cff|2563eb|10b981|60a5fa|ac-check)/i.test(body);
+      if (hasBadOutline || hasBadShadow || hasAccentBorder) {
+        violations.push({ file, sel, body, hasBadOutline, hasBadShadow, hasAccentBorder });
+      }
+    }
+  }
+
+  assert.ok(matchedRules >= 20, `应覆盖全插件各模块的文本输入框聚焦规则 (actual=${matchedRules})`);
+  assert.deepEqual(violations, [], `以下文本输入框仍存在强调色选定框或外圈聚焦样式: ${JSON.stringify(violations, null, 2)}`);
+});

@@ -591,10 +591,74 @@
     return Boolean(el && String(el.tagName || '').toUpperCase() === 'TEXTAREA');
   }
 
+  const EDITOR_BLOCK_TAGS = new Set(['P', 'DIV', 'LI', 'BLOCKQUOTE', 'PRE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
+
+  function readInlineTokensWithBr(node, out) {
+    if (!node) return;
+    if (node.nodeType === 3) {
+      const s = String(node.nodeValue || '').replace(/\u200B/g, '');
+      if (s.length > 0) out.push(s);
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const tag = String(node.tagName || '').toUpperCase();
+    if (tag === 'BR') {
+      out.push('\n');
+      return;
+    }
+    const kids = node.childNodes || node.children || [];
+    for (let i = 0; i < kids.length; i++) {
+      readInlineTokensWithBr(kids[i], out);
+    }
+  }
+
+  function formatInlineTokens(tokens) {
+    if (!tokens.length) return '';
+    // 仅含单个占位 <br> 的空段落视为 ""
+    if (tokens.length === 1 && tokens[0] === '\n') return '';
+    // Lexical / 浏览器在软换行末尾追加一个 trailing <br> 撑起空行，末尾连续 >=2 个 <br> 去掉最后 1 个占位符
+    let trailingBrCount = 0;
+    for (let i = tokens.length - 1; i >= 0; i--) {
+      if (tokens[i] === '\n') trailingBrCount += 1;
+      else break;
+    }
+    const endIdx = trailingBrCount >= 2 ? (tokens.length - 1) : tokens.length;
+    return tokens.slice(0, endIdx).join('');
+  }
+
   function readEditorText(editorEl) {
     if (!editorEl) return '';
     if (isTextArea(editorEl)) return String(editorEl.value || '');
-    return String(editorEl.textContent || '').replace(/\u200B/g, '');
+    const kids = editorEl.childNodes || editorEl.children || [];
+    if (!kids.length) {
+      return String(editorEl.textContent || '').replace(/\u200B/g, '');
+    }
+    const hasBlockChild = Array.from(kids).some(
+      (k) => k && k.nodeType === 1 && EDITOR_BLOCK_TAGS.has(String(k.tagName || '').toUpperCase())
+    );
+    if (!hasBlockChild) {
+      const tokens = [];
+      for (let i = 0; i < kids.length; i++) {
+        readInlineTokensWithBr(kids[i], tokens);
+      }
+      return formatInlineTokens(tokens);
+    }
+    const blocks = [];
+    for (let i = 0; i < kids.length; i++) {
+      const child = kids[i];
+      if (!child) continue;
+      if (child.nodeType === 1 && EDITOR_BLOCK_TAGS.has(String(child.tagName || '').toUpperCase())) {
+        const tokens = [];
+        readInlineTokensWithBr(child, tokens);
+        blocks.push(formatInlineTokens(tokens));
+      } else {
+        const tokens = [];
+        readInlineTokensWithBr(child, tokens);
+        const txt = formatInlineTokens(tokens);
+        if (txt) blocks.push(txt);
+      }
+    }
+    return blocks.join('\n');
   }
 
   function placeCaretAtEnd(editorEl, doc, win) {
@@ -1448,8 +1512,8 @@
         return;
       }
 
-      if (e.key === 'Enter' && !e.shiftKey) {
-        clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'send_enter' });
+      if (e.key === 'Enter') {
+        clearActiveSuggestion({ abort: true, cancelTimer: true, reason: e.shiftKey ? 'newline_enter' : 'send_enter' });
         return;
       }
 
@@ -1648,6 +1712,7 @@
     predictLocalPrefixCompletion,
     consumeMatchingPrefix,
     createLruCache,
+    readEditorText,
     insertTextAtomically,
     createTypingPredictorController
   });

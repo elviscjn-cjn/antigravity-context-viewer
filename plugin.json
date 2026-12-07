@@ -1,7 +1,7 @@
 {
   "name": "context-meter",
   "displayName": "AGY-Context",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "description": "查看对话上下文、生成速度与 Token 用量.",
   "logo": "assets/logo.png",
   "homepage": "https://github.com/elviscjn-cjn/antigravity-context-viewer",

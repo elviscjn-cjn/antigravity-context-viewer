@@ -1086,6 +1086,11 @@ svg[hidden] {
   text-align: center;
   outline: none;
 }
+.ag-ns-px-input:focus,
+.ag-ns-px-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
 .ag-ns-px-input::-webkit-inner-spin-button,
 .ag-ns-px-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .ag-ns-px-unit {
@@ -1270,7 +1275,12 @@ svg[hidden] {
   font-size: 12px;
   outline: none;
 }
-.ag-ns-dd-search-input:focus { border-color: var(--ag-ns-accent); }
+.ag-ns-dd-search-input:focus,
+.ag-ns-dd-search-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+  border-color: var(--ag-ns-border-control);
+}
 
 .ag-ns-dd-group {
   padding: 6px 9px 3px;
@@ -1333,6 +1343,12 @@ svg[hidden] {
 .ag-ns-input::placeholder { color: var(--ag-ns-text-muted); }
 
 .ag-ns-input:focus,
+.ag-ns-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+  border-color: var(--ag-ns-border-control);
+}
+
 .ag-ns-select:focus,
 .ag-ns-btn:focus-visible,
 .ag-ns-switch:focus-visible,
@@ -1766,7 +1782,12 @@ svg[hidden] {
   font-size: 12.5px;
   outline: none;
 }
-.ag-ac-search-input:focus { border-color: var(--ag-ns-accent); box-shadow: 0 0 0 2px var(--ag-ns-accent-ring); }
+.ag-ac-search-input:focus,
+.ag-ac-search-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+  border-color: var(--ag-ns-border-control);
+}
 .ag-ac-search-icon {
   position: absolute;
   left: 10px;

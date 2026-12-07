@@ -2794,7 +2794,12 @@
       outline: none;
       font-family: inherit;
     }
-    .ag-spd-input:focus { border-color: #10B981; }
+    .ag-spd-input:focus,
+    .ag-spd-input:focus-visible {
+      outline: none;
+      box-shadow: none;
+      border-color: var(--spd-border);
+    }
     /* 分组导航：宽屏双层胶囊，窄屏紧凑下拉 */
     .ag-spd-nav-wide {
       padding: 8px 12px 10px;
@@ -3434,6 +3439,11 @@
       outline: none;
       box-sizing: border-box;
     }
+    .ag-spd-picker-search:focus,
+    .ag-spd-picker-search:focus-visible {
+      outline: none;
+      box-shadow: none;
+    }
     .ag-spd-floating-menu[data-theme="light"] .ag-spd-picker-search {
       border-color: rgba(9, 9, 11, 0.14);
       background: rgba(9, 9, 11, 0.04);
@@ -3569,7 +3579,12 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       outline: none;
     }
-    .ag-spd-date-input:focus { border-color: #10B981; }
+    .ag-spd-date-input:focus,
+    .ag-spd-date-input:focus-visible {
+      outline: none;
+      box-shadow: none;
+      border-color: var(--spd-border);
+    }
     .ag-spd-date-slider-wrap {
       display: flex;
       flex-direction: column;

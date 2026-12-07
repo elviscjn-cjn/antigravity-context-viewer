@@ -1,6 +1,6 @@
 (function () {
-  const METER_VERSION = '1.0.9';
-  const METER_DISPLAY_VERSION = '1.0.9';
+  const METER_VERSION = '1.0.10';
+  const METER_DISPLAY_VERSION = '1.0.10';
 
   'use strict';
   const __hasCustomHostTransport = typeof globalThis !== 'undefined'
@@ -4617,8 +4617,11 @@
       outline: none;
     }
 
-    .ag-dropdown-search-input:focus {
-      border-color: var(--ag-token-accent-default, var(--ag-host-accent, var(--primary, #3274f6)));
+    .ag-dropdown-search-input:focus,
+    .ag-dropdown-search-input:focus-visible {
+      outline: none;
+      box-shadow: none;
+      border-color: var(--ag-border-subcard);
     }
 
     .ag-dropdown-wrapper.is-open .ag-dropdown-menu {
@@ -5106,15 +5109,20 @@
 
     .cp-preset-dot:focus-visible,
     .cp-eyedropper-btn:focus-visible,
-    .cp-copy-btn:focus-visible,
-    .cp-fmt-input:focus-visible {
+    .cp-copy-btn:focus-visible {
       outline: 2px solid var(--ag-host-accent, var(--primary, #3274f6));
       outline-offset: 1px;
     }
 
+    .cp-fmt-input:focus,
+    .cp-fmt-input:focus-visible {
+      outline: none;
+      box-shadow: none;
+    }
+
     .cp-row:has(:focus-visible) {
-      border-color: var(--ag-host-accent, var(--primary, #3274f6));
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 22%, transparent);
+      border-color: var(--ag-border-card);
+      box-shadow: none;
     }
 
     .cp-sv-area {
@@ -9515,7 +9523,7 @@
     }
 
     .ctx-custom-input-wrap:focus-within {
-      border-color: #2563eb
+      border-color: var(--ag-border-subcard)
     }
 
     .ctx-custom-input {
@@ -9528,6 +9536,12 @@
       padding: 5px 0;
       outline: none;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace
+    }
+
+    .ctx-custom-input:focus,
+    .ctx-custom-input:focus-visible {
+      outline: none;
+      box-shadow: none;
     }
 
     .ctx-input-unit {
@@ -11432,7 +11446,7 @@
     }
 
     .ctx-custom-input-wrap:focus-within {
-      border-color: #2563eb
+      border-color: var(--ag-border-subcard)
     }
 
     .ctx-custom-input {
@@ -11445,6 +11459,12 @@
       padding: 5px 0;
       outline: none;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace
+    }
+
+    .ctx-custom-input:focus,
+    .ctx-custom-input:focus-visible {
+      outline: none;
+      box-shadow: none;
     }
 
     .ctx-input-unit {
@@ -12184,8 +12204,11 @@
       outline: none
     }
 
-    .ctx-speed-search:focus {
-      border-color: var(--spd-accent-glow)
+    .ctx-speed-search:focus,
+    .ctx-speed-search:focus-visible {
+      outline: none;
+      box-shadow: none;
+      border-color: var(--spd-border)
     }
 
     .ctx-speed-rank-thead {
@@ -13974,6 +13997,15 @@
       background: var(--ag-bg-card);
       border: 1px solid var(--ag-border-card);
       color: var(--ag-text-primary);
+      outline: none;
+    }
+
+    .tl-filter-input:focus,
+    .tl-filter-input:focus-visible,
+    .unlock-input:focus,
+    .unlock-input:focus-visible {
+      outline: none;
+      box-shadow: none;
     }
 
     .tl-timing-bar {
@@ -14686,15 +14718,15 @@
     .ag-sub-input:focus,
     .ag-sub-input:focus-visible {
       outline: none !important;
-      border-color: var(--ag-host-accent-border, var(--ag-host-accent, var(--primary, #3274f6))) !important;
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--ag-host-accent-border, var(--ag-host-accent, var(--primary, #3274f6))) 28%, transparent) !important;
+      border-color: var(--ag-border-subcard) !important;
+      box-shadow: none !important;
     }
 
     .quota-compact-input:focus,
     .quota-compact-input:focus-visible {
       outline: none;
-      border-color: var(--ag-host-accent-border, var(--ag-host-accent, var(--primary, #3274f6)));
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--ag-host-accent-border, var(--ag-host-accent, var(--primary, #3274f6))) 25%, transparent);
+      border-color: var(--ag-border-card);
+      box-shadow: none;
     }
 
     .ag-datepicker-wrapper {
@@ -18429,6 +18461,15 @@
       border-radius: 6px;
       padding: 4px 6px;
       max-width: 100%;
+      outline: none;
+    }
+
+    .ctx-preset-editor input:focus,
+    .ctx-preset-editor input:focus-visible,
+    .ctx-speed-dates input:focus,
+    .ctx-speed-dates input:focus-visible {
+      outline: none;
+      box-shadow: none;
     }
 
     .ctx-preset-editor[hidden],
@@ -22287,7 +22328,7 @@
         aria-label="Antigravity Context Meter" data-i18n-aria="panel.ctx.fullName">💬 当前会话上下文</span>
     </div>
     <div class="panel-header-actions ctx-header-actions">
-      <span id="v" class="panel-version-text">1.0.9</span>
+      <span id="v" class="panel-version-text">1.0.10</span>
       <button id="btn-github-repo" class="panel-icon-btn" type="button" aria-label="打开 GitHub 仓库"
         data-i18n-aria="header.github.aria" title="打开 GitHub 仓库" data-i18n-title="header.github.aria">
         <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor">
@@ -24651,7 +24692,7 @@
         data-i18n="tokens.title">本机已记录用量</span>
     </div>
     <div class="panel-header-actions">
-      <span id="v-tokens" class="panel-version-text">1.0.9</span>
+      <span id="v-tokens" class="panel-version-text">1.0.10</span>
       <button id="close-tokens" class="panel-icon-btn" type="button" aria-label="收起详情"
         data-i18n-aria="header.close.aria">×</button>
     </div>
@@ -25919,7 +25960,7 @@
     <div style="display:flex;align-items:center;gap:6px">
       <span id="up-pop-title" style="font-weight:600;font-size:12px;color:var(--ag-text-primary)"
         data-i18n="update.title">🚀 检查更新</span>
-      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">1.0.9</span>
+      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">1.0.10</span>
     </div>
     <button id="btn-close-update-pop" class="panel-icon-btn" type="button"
       style="padding:1px 5px;font-size:13px">×</button>
@@ -26330,6 +26371,11 @@ const {
     '[data-ag-turn-footer-btn]'
   ];
 
+  const TEXT_INPUT_BASE_SEL = [
+    'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="color"])',
+    'textarea'
+  ];
+
   function prefixSelectors(sels, suffix, scopePrefix = '') {
     return sels.map((s) => `${scopePrefix}${s}${suffix}`).join(',\n');
   }
@@ -26352,10 +26398,14 @@ const {
       `${scopePrefix}svg circle:active`
     ].join(',\n');
     const focusTargets = prefixSelectors(
-      [...INTERACTIVE_BASE_SEL, 'input', 'textarea'],
+      INTERACTIVE_BASE_SEL,
       ':focus-visible',
       scopePrefix
     );
+    const textInputFocusTargets = [
+      prefixSelectors(TEXT_INPUT_BASE_SEL, ':focus', scopePrefix),
+      prefixSelectors(TEXT_INPUT_BASE_SEL, ':focus-visible', scopePrefix)
+    ].join(',\n');
     const disabledTargets = prefixSelectors(INTERACTIVE_BASE_SEL, ':disabled', scopePrefix)
       + ',\n' + prefixSelectors(INTERACTIVE_BASE_SEL, '[aria-disabled="true"]', scopePrefix);
 
@@ -26397,6 +26447,11 @@ ${scopePrefix}#quota-basis-help {
 ${focusTargets} {
   outline: 2px solid var(--ag-host-accent, var(--primary, #4f8cff));
   outline-offset: 2px;
+}
+${textInputFocusTargets} {
+  outline: none !important;
+  outline-offset: 0 !important;
+  box-shadow: none !important;
 }
 ${disabledTargets} {
   opacity: 0.45 !important;
@@ -26489,7 +26544,12 @@ ${scopePrefix}[data-resize-active="true"] {
     '#composer-status-bar ',
     '[data-om-session-views-stage="true"] ',
     '[data-om-session-view] ',
-    '[data-ag-turn-footer="true"] '
+    '[data-ag-turn-footer="true"] ',
+    '#ag-compact-right-pane-root ',
+    '#ag-se-modal ',
+    '.ag-spd-floating-menu ',
+    '.ag-ws-pinned-browser ',
+    '.ag-personal-instructions '
   ];
 
   const AG_UI_FEEDBACK_CSS = buildFeedbackCss('');
@@ -39230,7 +39290,7 @@ try {
         '.ag-ws-pinned-browser[data-theme="light"] .ag-ws-pb-btn{color:#52525b;}',
         '.ag-ws-pinned-browser[data-theme="light"] .ag-ws-pb-btn:hover{background:rgba(0,0,0,0.06);color:#09090b;}',
         '.ag-ws-pb-url{flex:1 1 auto;min-width:0;height:26px;padding:0 10px;border-radius:6px;border:1px solid rgba(255,255,255,0.12);background:rgba(0,0,0,0.28);color:#f4f4f5;font:12px/1 system-ui,-apple-system,"Segoe UI",sans-serif;outline:none;}',
-        '.ag-ws-pb-url:focus{border-color:var(--ag-host-accent,var(--primary,#3274f6));}',
+        '.ag-ws-pb-url:focus,.ag-ws-pb-url:focus-visible{outline:none;box-shadow:none;}',
         '.ag-ws-pinned-browser[data-theme="light"] .ag-ws-pb-url{border-color:rgba(0,0,0,0.14);background:#ffffff;color:#18181b;}',
         '.ag-ws-pb-viewport{position:relative;flex:1 1 auto;min-height:0;width:100%;overflow:hidden;display:flex;align-items:center;justify-content:center;}',
         '.ag-ws-pb-empty{padding:20px;text-align:center;max-width:280px;color:#71717a;user-select:none;}',
@@ -56652,10 +56712,15 @@ let activeCnyTimerId = null;
       #p-det-price.is-editable:hover { background: var(--t-soft, rgba(96, 165, 250, 0.12)); }
       .ag-plan-price-inline-input {
         width: 104px; height: 24px; padding: 0 7px; border-radius: 5px;
-        border: 1px solid var(--t-accent, #60a5fa);
+        border: 1px solid var(--ag-pt-border-strong, var(--ag-border-subcard, rgba(255, 255, 255, 0.18)));
         background: var(--ag-bg-input, #222224);
         color: var(--ag-text-primary, #f4f4f4);
         font-size: 11.5px; font-variant-numeric: tabular-nums; outline: none;
+      }
+      .ag-plan-price-inline-input:focus,
+      .ag-plan-price-inline-input:focus-visible {
+        outline: none;
+        box-shadow: none;
       }
 
       /* Bottom quota multiplier bar */
@@ -56802,7 +56867,12 @@ let activeCnyTimerId = null;
         border: 1px solid var(--ag-pt-border-strong); background: var(--ag-pt-bg-input);
         color: var(--ag-pt-text-1); font-size: 12px; outline: none; box-sizing: border-box;
       }
-      .ag-pw-search:focus { border-color: var(--t-accent, #60a5fa); }
+      .ag-pw-search:focus,
+      .ag-pw-search:focus-visible {
+        outline: none;
+        box-shadow: none;
+        border-color: var(--ag-pt-border-strong);
+      }
       .ag-pw-chips { display: flex; align-items: center; gap: 5px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
       .ag-pw-chips::-webkit-scrollbar { display: none; }
       .ag-pw-chip {
@@ -96806,6 +96876,11 @@ svg[hidden] {
   text-align: center;
   outline: none;
 }
+.ag-ns-px-input:focus,
+.ag-ns-px-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
 .ag-ns-px-input::-webkit-inner-spin-button,
 .ag-ns-px-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .ag-ns-px-unit {
@@ -96990,7 +97065,12 @@ svg[hidden] {
   font-size: 12px;
   outline: none;
 }
-.ag-ns-dd-search-input:focus { border-color: var(--ag-ns-accent); }
+.ag-ns-dd-search-input:focus,
+.ag-ns-dd-search-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+  border-color: var(--ag-ns-border-control);
+}
 
 .ag-ns-dd-group {
   padding: 6px 9px 3px;
@@ -97053,6 +97133,12 @@ svg[hidden] {
 .ag-ns-input::placeholder { color: var(--ag-ns-text-muted); }
 
 .ag-ns-input:focus,
+.ag-ns-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+  border-color: var(--ag-ns-border-control);
+}
+
 .ag-ns-select:focus,
 .ag-ns-btn:focus-visible,
 .ag-ns-switch:focus-visible,
@@ -97486,7 +97572,12 @@ svg[hidden] {
   font-size: 12.5px;
   outline: none;
 }
-.ag-ac-search-input:focus { border-color: var(--ag-ns-accent); box-shadow: 0 0 0 2px var(--ag-ns-accent-ring); }
+.ag-ac-search-input:focus,
+.ag-ac-search-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+  border-color: var(--ag-ns-border-control);
+}
 .ag-ac-search-icon {
   position: absolute;
   left: 10px;
@@ -107372,7 +107463,8 @@ function createHostSettingsController(deps = {}) {
       .ag-instructions-heading strong { font-weight: 500; }
       .ag-personal-instructions p, .ag-personal-instructions [role=status] { font-size: .875em; color: var(--muted-foreground, currentColor); margin: .2rem 0; }
       .ag-personal-instructions button { font: inherit; color: inherit; border: 0; border-radius: .5rem; background: var(--secondary, rgba(128,128,128,.15)); cursor: pointer; padding: .25rem .7rem; }
-      .ag-personal-instructions textarea { font: inherit; box-sizing: border-box; color: inherit; border: 1px solid var(--border, #aaa); border-radius: .5rem; background: transparent; padding: .6rem; width: 100%; margin-top: .5rem; resize: vertical; }
+      .ag-personal-instructions textarea { font: inherit; box-sizing: border-box; color: inherit; border: 1px solid var(--border, #aaa); border-radius: .5rem; background: transparent; padding: .6rem; width: 100%; margin-top: .5rem; resize: vertical; outline: none; }
+      .ag-personal-instructions textarea:focus, .ag-personal-instructions textarea:focus-visible { outline: none !important; box-shadow: none !important; }
       .ag-instructions-actions { justify-content: end; margin-top: .35rem; }
       .ag-personal-instructions [hidden] { display: none !important; }
       [data-ag-hs-custom-active="true"] button[id^="settings-nav-item-"],
@@ -114437,6 +114529,8 @@ function createHostSettingsController(deps = {}) {
     let paddingTop = 8;
     let paddingRight = 8;
     let paddingBottom = 8;
+    let borderLeft = 0;
+    let borderTop = 0;
     if (win && typeof win.getComputedStyle === 'function' && editorEl) {
       try {
         const cs = win.getComputedStyle(editorEl);
@@ -114448,10 +114542,94 @@ function createHostSettingsController(deps = {}) {
           paddingTop = parseCssPx(cs.paddingTop, 8);
           paddingRight = parseCssPx(cs.paddingRight, 8);
           paddingBottom = parseCssPx(cs.paddingBottom, 8);
+          borderLeft = parseCssPx(cs.borderLeftWidth, 0);
+          borderTop = parseCssPx(cs.borderTopWidth, 0);
         }
       } catch { }
     }
-    return { fontSize, lineHeight, paddingLeft, paddingTop, paddingRight, paddingBottom };
+    return { fontSize, lineHeight, paddingLeft, paddingTop, paddingRight, paddingBottom, borderLeft, borderTop };
+  }
+
+  const BLOCK_TAG_SET = new Set(['P', 'DIV', 'LI', 'BLOCKQUOTE', 'PRE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
+  const INLINE_TAG_SET = new Set(['BR', 'SPAN', 'A', 'STRONG', 'EM', 'B', 'I', 'U', 'S', 'CODE', 'SMALL', 'MARK', 'SUB', 'SUP', 'LABEL']);
+
+  function isBlockLikeElement(el, editorEl, win) {
+    if (!el || el.nodeType !== 1 || el === editorEl) return false;
+    const tag = String(el.tagName || '').toUpperCase();
+    if (INLINE_TAG_SET.has(tag)) return false;
+    if (BLOCK_TAG_SET.has(tag)) return true;
+    if (win && typeof win.getComputedStyle === 'function') {
+      try {
+        const disp = String(win.getComputedStyle(el)?.display || '').toLowerCase();
+        if (disp === 'block' || disp === 'list-item' || disp === 'flex' || disp === 'grid') return true;
+      } catch { }
+    }
+    return false;
+  }
+
+  function findEnclosingBlock(node, editorEl, win) {
+    let cur = node && node.nodeType === 1 ? node : node?.parentElement || null;
+    while (cur && cur !== editorEl) {
+      if (isBlockLikeElement(cur, editorEl, win)) return cur;
+      cur = cur.parentElement || null;
+    }
+    return null;
+  }
+
+  function resolveBlockContentLeft(node, editorEl, overlayRect, typo, scrollLeft, win) {
+    const blockEl = findEnclosingBlock(node, editorEl, win);
+    if (blockEl && typeof blockEl.getBoundingClientRect === 'function') {
+      const br = blockEl.getBoundingClientRect();
+      if (br && (br.width > 0 || br.height > 0 || br.left !== 0)) {
+        return br.left - overlayRect.left;
+      }
+    }
+    return (typo.borderLeft || 0) + typo.paddingLeft - scrollLeft;
+  }
+
+  function resolveNodeLineHeight(node, editorEl, typo, win) {
+    const targetEl = findEnclosingBlock(node, editorEl, win) || (node?.nodeType === 1 ? node : node?.parentElement) || editorEl;
+    if (targetEl && win && typeof win.getComputedStyle === 'function') {
+      try {
+        const cs = win.getComputedStyle(targetEl);
+        const parsed = parseCssPx(cs?.lineHeight, NaN);
+        if (Number.isFinite(parsed) && parsed > 0) return parsed;
+      } catch { }
+    }
+    return typo.lineHeight;
+  }
+
+  function findDeepestFirstContentNode(node) {
+    if (!node) return null;
+    if (node.nodeType === 3) {
+      return String(node.nodeValue || '').length > 0 ? node : null;
+    }
+    if (node.nodeType === 1 && String(node.tagName || '').toUpperCase() === 'BR') {
+      return node;
+    }
+    const kids = node.childNodes || node.children || [];
+    for (let i = 0; i < kids.length; i++) {
+      const hit = findDeepestFirstContentNode(kids[i]);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  function findPreviousSiblingInBlock(node, stopEl) {
+    let cur = node;
+    while (cur && cur !== stopEl) {
+      const parent = cur.parentElement;
+      if (!parent) return null;
+      const kids = parent.childNodes || parent.children || [];
+      let idx = -1;
+      for (let i = 0; i < kids.length; i++) {
+        if (kids[i] === cur) { idx = i; break; }
+      }
+      if (idx > 0) return kids[idx - 1];
+      if (parent === stopEl) return null;
+      cur = parent;
+    }
+    return null;
   }
 
   function findDeepestLastTextNode(node) {
@@ -114497,7 +114675,7 @@ function createHostSettingsController(deps = {}) {
         const tailRange = editorEl.ownerDocument.createRange();
         tailRange.selectNodeContents(editorEl);
         tailRange.setStart(r.endContainer, r.endOffset);
-        const afterText = String(tailRange.toString() || '').replace(/\u200B/g, '');
+        const afterText = String(tailRange.toString() || '').replace(/[\u200B\r\n]/g, '');
         return afterText.length === 0;
       }
     } catch { }
@@ -114600,6 +114778,185 @@ function createHostSettingsController(deps = {}) {
       };
     };
 
+    const rectMetrics = (r) => {
+      const top = Number(r.top);
+      const h = Number(r.height) > 0 ? Number(r.height) : defaultH;
+      const bottom = Number.isFinite(Number(r.bottom)) && Number(r.bottom) > top
+        ? Number(r.bottom)
+        : (top + h);
+      const left = Number(r.left);
+      const right = Number.isFinite(Number(r.right))
+        ? Number(r.right)
+        : (left + Number(r.width || 0));
+      return {
+        left: left - overlayRect.left,
+        right: right - overlayRect.left,
+        top: top - overlayRect.top,
+        bottom: bottom - overlayRect.top,
+        centerY: (top + bottom) / 2 - overlayRect.top,
+        h
+      };
+    };
+
+    const measureCharAt = (textNode, charIdx, edge, source) => {
+      if (!textNode || textNode.nodeType !== 3 || typeof doc?.createRange !== 'function') return null;
+      const str = String(textNode.nodeValue || '');
+      if (charIdx < 0 || charIdx >= str.length) return null;
+      const rng = doc.createRange();
+      rng.setStart(textNode, charIdx);
+      rng.setEnd(textNode, charIdx + 1);
+      const r = pickValidClientRect(rng.getClientRects?.());
+      if (!r) return null;
+      const m = rectMetrics(r);
+      return finalize(edge === 'left' ? m.left : m.right, m.centerY, m.h, source);
+    };
+
+    const measureAfterNewlinesInText = (textNode, endOffset, source) => {
+      const str = String(textNode?.nodeValue || '');
+      const safeEnd = Math.min(Math.max(0, endOffset), str.length);
+      let nlCount = 0;
+      let cursor = safeEnd - 1;
+      while (cursor >= 0 && str[cursor] === '\n') {
+        nlCount += 1;
+        cursor -= 1;
+      }
+      if (nlCount <= 0) return null;
+      const lineH = resolveNodeLineHeight(textNode, editorEl, typo, win);
+      const blockLeft = resolveBlockContentLeft(textNode, editorEl, overlayRect, typo, scrollLeft, win);
+
+      // 若同一文本节点前面有非换行字符，以该字符所在行中心向下推进 nlCount 行
+      if (cursor >= 0) {
+        const anchor = measureCharAt(textNode, cursor, 'right', source);
+        if (anchor) {
+          return finalize(blockLeft, anchor.y + lineH * nlCount, anchor.h, source);
+        }
+      }
+
+      // 若该文本节点从头开始就是换行符，向前查找同块内前驱节点作为锚点行
+      const blockStop = findEnclosingBlock(textNode, editorEl, win) || editorEl;
+      let prevNode = findPreviousSiblingInBlock(textNode, blockStop);
+      let extraNl = nlCount;
+      while (prevNode) {
+        if (prevNode.nodeType === 1 && String(prevNode.tagName || '').toUpperCase() === 'BR') {
+          if (typeof prevNode.getBoundingClientRect === 'function') {
+            const br = prevNode.getBoundingClientRect();
+            if (br && (br.height > 0 || br.width > 0)) {
+              const bm = rectMetrics(br);
+              return finalize(blockLeft, bm.centerY + lineH * extraNl, bm.h, source);
+            }
+          }
+          extraNl += 1;
+          prevNode = findPreviousSiblingInBlock(prevNode, blockStop);
+          continue;
+        }
+        const prevText = findDeepestLastTextNode(prevNode);
+        if (prevText) {
+          const pStr = String(prevText.nodeValue || '');
+          let pCur = pStr.length - 1;
+          while (pCur >= 0 && pStr[pCur] === '\n') {
+            extraNl += 1;
+            pCur -= 1;
+          }
+          if (pCur >= 0) {
+            const anchor = measureCharAt(prevText, pCur, 'right', source);
+            if (anchor) {
+              return finalize(blockLeft, anchor.y + lineH * extraNl, anchor.h, source);
+            }
+          }
+        }
+        prevNode = findPreviousSiblingInBlock(prevNode, blockStop);
+      }
+
+      // 无前驱节点时按块容器首行向下偏移
+      if (blockStop && blockStop !== editorEl && typeof blockStop.getBoundingClientRect === 'function') {
+        const br = blockStop.getBoundingClientRect();
+        if (br && br.height > 0) {
+          let padT = 0;
+          let bdT = 0;
+          if (win && typeof win.getComputedStyle === 'function') {
+            try {
+              const cs = win.getComputedStyle(blockStop);
+              if (cs) {
+                padT = parseCssPx(cs.paddingTop, 0);
+                bdT = parseCssPx(cs.borderTopWidth, 0);
+              }
+            } catch { }
+          }
+          return finalize(blockLeft, br.top + padT + bdT - overlayRect.top + lineH * (0.5 + extraNl), Math.min(defaultH, lineH), source);
+        }
+      }
+      return finalize(blockLeft, (typo.borderTop || 0) + typo.paddingTop - scrollTop + lineH * (0.5 + extraNl), defaultH, source);
+    };
+
+    const measureNodeStart = (node, sourcePrefix) => {
+      if (!node) return null;
+      if (node.nodeType === 1 && String(node.tagName || '').toUpperCase() === 'BR') {
+        if (typeof node.getBoundingClientRect === 'function') {
+          const r = node.getBoundingClientRect();
+          if (r && (r.height > 0 || r.width > 0)) {
+            const m = rectMetrics(r);
+            return finalize(m.left, m.centerY, m.h, `${sourcePrefix}-br-rect`);
+          }
+        }
+        return null;
+      }
+      if (node.nodeType === 3) {
+        const s = String(node.nodeValue || '');
+        if (s.length > 0 && s[0] !== '\n') {
+          return measureCharAt(node, 0, 'left', `${sourcePrefix}-char-range`);
+        }
+        return null;
+      }
+      if (node.nodeType === 1) {
+        const first = findDeepestFirstContentNode(node);
+        if (first) {
+          if (first.nodeType === 3) {
+            const s = String(first.nodeValue || '');
+            if (s.length > 0 && s[0] !== '\n') {
+              const hit = measureCharAt(first, 0, 'left', `${sourcePrefix}-child-text-range`);
+              if (hit) return hit;
+            }
+          } else if (first.nodeType === 1 && String(first.tagName || '').toUpperCase() === 'BR') {
+            if (typeof first.getBoundingClientRect === 'function') {
+              const br = first.getBoundingClientRect();
+              if (br && (br.height > 0 || br.width > 0)) {
+                const m = rectMetrics(br);
+                return finalize(m.left, m.centerY, m.h, `${sourcePrefix}-child-br-rect`);
+              }
+            }
+          }
+        }
+        if (typeof node.getBoundingClientRect === 'function') {
+          const cr = node.getBoundingClientRect();
+          if (cr && cr.height > 0) {
+            const lineH = Math.min(cr.height, resolveNodeLineHeight(node, editorEl, typo, win));
+            let padL = 0;
+            let bdL = 0;
+            let padT = 0;
+            let bdT = 0;
+            if (win && typeof win.getComputedStyle === 'function') {
+              try {
+                const cs = win.getComputedStyle(node);
+                if (cs) {
+                  padL = parseCssPx(cs.paddingLeft, 0);
+                  bdL = parseCssPx(cs.borderLeftWidth, 0);
+                  padT = parseCssPx(cs.paddingTop, 0);
+                  bdT = parseCssPx(cs.borderTopWidth, 0);
+                }
+              } catch { }
+            }
+            return finalize(
+              cr.left + padL + bdL - overlayRect.left,
+              cr.top + padT + bdT + lineH * 0.5 - overlayRect.top,
+              Math.min(defaultH, lineH),
+              `${sourcePrefix}-block-rect`
+            );
+          }
+        }
+      }
+      return null;
+    };
+
     if (sel && sel.rangeCount > 0) {
       try {
         const rawRange = sel.getRangeAt(0);
@@ -114615,97 +114972,160 @@ function createHostSettingsController(deps = {}) {
             caretRange.collapse(true);
           }
 
+          const container = caretRange.startContainer;
+          const offset = Number(caretRange.startOffset) || 0;
+
           // 1. 直接从折叠 Range 的 getClientRects 读取真实视口坐标
           const directRects = typeof caretRange.getClientRects === 'function' ? caretRange.getClientRects() : null;
           const directRect = pickValidClientRect(directRects);
           if (directRect) {
-            const top = Number(directRect.top);
-            const h = Number(directRect.height) > 0 ? Number(directRect.height) : defaultH;
-            const bottom = Number.isFinite(Number(directRect.bottom)) && Number(directRect.bottom) > top
-              ? Number(directRect.bottom)
-              : (top + h);
-            return finalize(
-              Number(directRect.left) - overlayRect.left,
-              (top + bottom) / 2 - overlayRect.top,
-              h,
-              'selection-client-rect'
-            );
+            const m = rectMetrics(directRect);
+            return finalize(m.left, m.centerY, m.h, 'selection-client-rect');
           }
 
-          // 2. 前一字符只读 Range 测距（解决 Lexical 行尾/span 末尾 getClientRects 为空）
-          const container = caretRange.startContainer;
-          const offset = Number(caretRange.startOffset) || 0;
-          if (container && container.nodeType === 3 && offset > 0 && typeof doc?.createRange === 'function') {
-            const prevCharRange = doc.createRange();
-            prevCharRange.setStart(container, offset - 1);
-            prevCharRange.setEnd(container, offset);
-            const charRect = pickValidClientRect(prevCharRange.getClientRects?.());
-            if (charRect) {
-              const top = Number(charRect.top);
-              const h = Number(charRect.height) > 0 ? Number(charRect.height) : defaultH;
-              const bottom = Number.isFinite(Number(charRect.bottom)) && Number(charRect.bottom) > top
-                ? Number(charRect.bottom)
-                : (top + h);
-              const right = Number.isFinite(Number(charRect.right))
-                ? Number(charRect.right)
-                : (Number(charRect.left) + Number(charRect.width || 0));
-              return finalize(
-                right - overlayRect.left,
-                (top + bottom) / 2 - overlayRect.top,
-                h,
-                'prev-char-range'
-              );
+          // 2. 文本节点只读 Range 测距（覆盖行尾、软换行 \n 之后以及 insertLineBreak 拆出的新文本节点 offset=0）
+          if (container && container.nodeType === 3) {
+            const textVal = String(container.nodeValue || '');
+            const safeOffset = Math.min(Math.max(0, offset), textVal.length);
+            if (safeOffset > 0) {
+              if (textVal[safeOffset - 1] === '\n') {
+                // 光标紧跟在 \n 后面：若右侧紧邻非换行字符，优先定位到下一行首字符左缘
+                if (safeOffset < textVal.length && textVal[safeOffset] !== '\n') {
+                  const nextHit = measureCharAt(container, safeOffset, 'left', 'next-char-range');
+                  if (nextHit) return nextHit;
+                }
+                const nlHit = measureAfterNewlinesInText(container, safeOffset, 'newline-text-offset');
+                if (nlHit) return nlHit;
+              } else {
+                const prevHit = measureCharAt(container, safeOffset - 1, 'right', 'prev-char-range');
+                if (prevHit) return prevHit;
+              }
+            } else {
+              // offset === 0：若当前节点以普通字符开头直接测首字符左缘；若为空或 \n（如 execCommand insertLineBreak），回看同块前驱节点
+              if (textVal.length > 0 && textVal[0] !== '\n') {
+                const headHit = measureCharAt(container, 0, 'left', 'next-char-range');
+                if (headHit) return headHit;
+              }
+              const blockStop = findEnclosingBlock(container, editorEl, win) || editorEl;
+              const prevSib = findPreviousSiblingInBlock(container, blockStop);
+              if (prevSib) {
+                if (prevSib.nodeType === 1 && String(prevSib.tagName || '').toUpperCase() === 'BR') {
+                  if (typeof prevSib.getBoundingClientRect === 'function') {
+                    const pr = prevSib.getBoundingClientRect();
+                    if (pr && (pr.height > 0 || pr.width > 0)) {
+                      const pm = rectMetrics(pr);
+                      const lineH = resolveNodeLineHeight(container, editorEl, typo, win);
+                      const blockLeft = resolveBlockContentLeft(container, editorEl, overlayRect, typo, scrollLeft, win);
+                      return finalize(blockLeft, pm.centerY + lineH, pm.h, 'prev-br-newline-offset');
+                    }
+                  }
+                } else {
+                  const prevLastText = findDeepestLastTextNode(prevSib);
+                  if (prevLastText) {
+                    const pStr = String(prevLastText.nodeValue || '');
+                    if (pStr.endsWith('\n')) {
+                      const nlHit = measureAfterNewlinesInText(prevLastText, pStr.length, 'prev-sibling-newline-offset');
+                      if (nlHit) return nlHit;
+                    } else if (pStr.length > 0) {
+                      const hit = measureCharAt(prevLastText, pStr.length - 1, 'right', 'prev-sibling-text-range');
+                      if (hit) return hit;
+                    }
+                  }
+                }
+              }
+              // 同块无前驱节点：落在当前块容器行首
+              if (blockStop && blockStop !== editorEl && typeof blockStop.getBoundingClientRect === 'function') {
+                const cr = blockStop.getBoundingClientRect();
+                if (cr && cr.height > 0) {
+                  const lineH = Math.min(cr.height, resolveNodeLineHeight(blockStop, editorEl, typo, win));
+                  const blockLeft = resolveBlockContentLeft(blockStop, editorEl, overlayRect, typo, scrollLeft, win);
+                  return finalize(blockLeft, cr.top + lineH * 0.5 - overlayRect.top, Math.min(defaultH, lineH), 'block-element-rect');
+                }
+              }
             }
           }
 
-          // 3. 元素节点容器回退（处理 Lexical <p><br></p> 空行、段落末尾或子元素间）
+          // 3. 元素节点容器回退（覆盖 Lexical <p><span>..</span><br><br></p> 软换行、空段 <p><br></p> 及块间选区）
           if (container && container.nodeType === 1) {
             const kids = container.childNodes || container.children || [];
-            if (offset > 0 && kids[offset - 1]) {
-              const prevChild = kids[offset - 1];
-              const lastText = findDeepestLastTextNode(prevChild);
-              if (lastText && typeof doc?.createRange === 'function') {
-                const textLen = String(lastText.nodeValue || '').length;
-                if (textLen > 0) {
-                  const charRange = doc.createRange();
-                  charRange.setStart(lastText, textLen - 1);
-                  charRange.setEnd(lastText, textLen);
-                  const cRect = pickValidClientRect(charRange.getClientRects?.());
-                  if (cRect) {
-                    const top = Number(cRect.top);
-                    const h = Number(cRect.height) > 0 ? Number(cRect.height) : defaultH;
-                    const bottom = Number.isFinite(Number(cRect.bottom)) && Number(cRect.bottom) > top
-                      ? Number(cRect.bottom)
-                      : (top + h);
-                    const right = Number.isFinite(Number(cRect.right))
-                      ? Number(cRect.right)
-                      : (Number(cRect.left) + Number(cRect.width || 0));
-                    return finalize(
-                      right - overlayRect.left,
-                      (top + bottom) / 2 - overlayRect.top,
-                      h,
-                      'prev-child-text-range'
-                    );
+            const prevChild = offset > 0 ? kids[offset - 1] : null;
+            const nextChild = offset < kids.length ? kids[offset] : null;
+
+            // 3.1 光标位于块级子元素起点（如 editorEl 下指向下一段落 <p><br></p>）
+            if (nextChild && isBlockLikeElement(nextChild, editorEl, win)) {
+              const blockHit = measureNodeStart(nextChild, 'next');
+              if (blockHit) return blockHit;
+            }
+
+            // 3.2 光标紧跟在 <br> 之后（如 Lexical Shift+Enter 的 <p><span>测试</span><br><br></p>）
+            if (prevChild && prevChild.nodeType === 1 && String(prevChild.tagName || '').toUpperCase() === 'BR') {
+              // 优先定位到光标紧右侧的下一行节点（trailing <br> 或下一行文本/元素）
+              if (nextChild) {
+                const nextHit = measureNodeStart(nextChild, 'next');
+                if (nextHit) return nextHit;
+              }
+              // 无右侧节点时，区分该 <br> 是空行占位（已在行首）还是行尾换行符（需要推进到下一行行首）
+              if (typeof prevChild.getBoundingClientRect === 'function') {
+                const pr = prevChild.getBoundingClientRect();
+                if (pr && (pr.height > 0 || pr.width > 0)) {
+                  const pm = rectMetrics(pr);
+                  const blockLeft = resolveBlockContentLeft(container, editorEl, overlayRect, typo, scrollLeft, win);
+                  const prevPrev = offset >= 2 ? kids[offset - 2] : null;
+                  const prevPrevIsBr = Boolean(prevPrev && prevPrev.nodeType === 1 && String(prevPrev.tagName || '').toUpperCase() === 'BR');
+                  const brAtLineStart = offset === 1 || prevPrevIsBr || pm.left <= blockLeft + 2;
+                  if (brAtLineStart) {
+                    return finalize(pm.left, pm.centerY, pm.h, 'br-element-rect');
                   }
+                  const lineH = resolveNodeLineHeight(container, editorEl, typo, win);
+                  return finalize(blockLeft, pm.centerY + lineH, pm.h, 'br-newline-offset');
+                }
+              }
+            }
+
+            // 3.3 其余情形且光标前面有节点：先看前驱末尾文本（若以 \n 结尾则落到下一行行首）
+            if (prevChild) {
+              const lastText = findDeepestLastTextNode(prevChild);
+              if (lastText) {
+                const lStr = String(lastText.nodeValue || '');
+                if (lStr.endsWith('\n')) {
+                  if (nextChild) {
+                    const nextHit = measureNodeStart(nextChild, 'next');
+                    if (nextHit) return nextHit;
+                  }
+                  const nlHit = measureAfterNewlinesInText(lastText, lStr.length, 'prev-child-newline-offset');
+                  if (nlHit) return nlHit;
+                } else if (lStr.length > 0) {
+                  const cHit = measureCharAt(lastText, lStr.length - 1, 'right', 'prev-child-text-range');
+                  if (cHit) return cHit;
                 }
               }
               if (typeof prevChild.getBoundingClientRect === 'function') {
                 const pr = prevChild.getBoundingClientRect();
                 if (pr && (pr.height > 0 || pr.width > 0)) {
-                  const isBr = String(prevChild.tagName || '').toUpperCase() === 'BR';
-                  const px = isBr ? (pr.left - overlayRect.left) : ((pr.right ?? (pr.left + pr.width)) - overlayRect.left);
-                  const py = (pr.top + (pr.bottom ?? (pr.top + pr.height))) / 2 - overlayRect.top;
-                  return finalize(px, py, pr.height || defaultH, isBr ? 'br-element-rect' : 'prev-element-rect');
+                  const pm = rectMetrics(pr);
+                  return finalize(pm.right, pm.centerY, pm.h, 'prev-element-rect');
                 }
+              }
+            }
+
+            // 3.4 offset === 0 且段落内有非占位首文本时测首字符左缘；空段 <p><br></p> 保持沿用块容器定位
+            if (offset === 0 && nextChild) {
+              const isSingleBrPlaceholder = kids.length === 1
+                && nextChild.nodeType === 1
+                && String(nextChild.tagName || '').toUpperCase() === 'BR';
+              if (!isSingleBrPlaceholder) {
+                const startHit = measureNodeStart(nextChild, 'start');
+                if (startHit) return startHit;
               }
             }
 
             if (container !== editorEl && typeof container.getBoundingClientRect === 'function') {
               const cr = container.getBoundingClientRect();
               if (cr && cr.height > 0) {
-                const lineH = Math.min(cr.height, typo.lineHeight);
+                const lineH = Math.min(cr.height, resolveNodeLineHeight(container, editorEl, typo, win));
+                const blockLeft = resolveBlockContentLeft(container, editorEl, overlayRect, typo, scrollLeft, win);
                 return finalize(
-                  cr.left - overlayRect.left,
+                  blockLeft,
                   cr.top + lineH * 0.5 - overlayRect.top,
                   Math.min(defaultH, lineH),
                   'block-element-rect'
@@ -114718,8 +115138,8 @@ function createHostSettingsController(deps = {}) {
     }
 
     // 4. 空编辑器 / 无选区时的内边距 + 行高 + scrollTop 精确兜底
-    const x = typo.paddingLeft - scrollLeft;
-    const y = typo.paddingTop + typo.lineHeight * 0.5 - scrollTop;
+    const x = (typo.borderLeft || 0) + typo.paddingLeft - scrollLeft;
+    const y = (typo.borderTop || 0) + typo.paddingTop + typo.lineHeight * 0.5 - scrollTop;
     return finalize(x, y, defaultH, 'padding-lineheight-fallback');
   }
 
@@ -115288,6 +115708,7 @@ function createHostSettingsController(deps = {}) {
     let keystrokeEnergy = 0;
     let sweepAnim = null;
     let rafId = null;
+    let postKeyMeasureRafId = null;
     let staticReducedFrameDrawn = false;
     let overlayW = 0;
     let overlayH = 0;
@@ -115503,7 +115924,7 @@ function createHostSettingsController(deps = {}) {
       const typo = readEditorTypography(editorEl, win);
       const cs = win && typeof win.getComputedStyle === 'function' ? win.getComputedStyle(editorEl) : null;
       const lineHeight = typo.lineHeight || Math.round(typo.fontSize * 1.5);
-      const padLeft = typo.paddingLeft;
+      const padLeft = typo.paddingLeft + (typo.borderLeft || 0);
       const padRight = typo.paddingRight;
       const { theme, isDark } = getThemePalette();
 
@@ -115618,7 +116039,26 @@ function createHostSettingsController(deps = {}) {
       ctx2d.clearRect(-pad, -pad, (overlayW || canvasEl.width || 1) + pad * 2, (overlayH || canvasEl.height || 1) + pad * 2);
     }
 
+    function cancelPostKeyMeasure() {
+      if (postKeyMeasureRafId !== null) {
+        cancelRaf(postKeyMeasureRafId);
+        postKeyMeasureRafId = null;
+      }
+    }
+
+    function schedulePostKeyMeasure() {
+      if (disposed || !isFocused || isGloballyPaused() || getReducedMotion()) return;
+      if (postKeyMeasureRafId !== null) return;
+      postKeyMeasureRafId = scheduleRaf(() => {
+        postKeyMeasureRafId = null;
+        if (disposed || !isFocused) return;
+        measureAndSyncCaret(false);
+        refreshPredictionState();
+      });
+    }
+
     function stopLoop() {
+      cancelPostKeyMeasure();
       if (rafId !== null) {
         cancelRaf(rafId);
         rafId = null;
@@ -115823,6 +116263,7 @@ function createHostSettingsController(deps = {}) {
     const onBlur = () => {
       isFocused = false;
       pendingAccept = null;
+      cancelPostKeyMeasure();
       syncPredictionMaskVars();
       if (getReducedMotion()) {
         staticReducedFrameDrawn = false;
@@ -115872,10 +116313,13 @@ function createHostSettingsController(deps = {}) {
         metrics.imeSuppressedCount += 1;
         return;
       }
+      const key = e?.key;
+      if (key === 'Enter' || key === 'Backspace' || key === 'Delete' || key === 'Home' || key === 'End' || (typeof key === 'string' && key.startsWith('Arrow'))) {
+        schedulePostKeyMeasure();
+      }
       if (!currentPrediction.hasPrediction) return;
       const cfg = getConfig();
       if (!cfg.enabled || !cfg.acceptSweep) return;
-      const key = e?.key;
       const isTabAccept = key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
       const isArrowAccept = key === 'ArrowRight' && Boolean(lastCaretMeasure?.atTextEnd !== false);
       if (isTabAccept || isArrowAccept) {
@@ -118225,10 +118669,74 @@ function createHostSettingsController(deps = {}) {
     return Boolean(el && String(el.tagName || '').toUpperCase() === 'TEXTAREA');
   }
 
+  const EDITOR_BLOCK_TAGS = new Set(['P', 'DIV', 'LI', 'BLOCKQUOTE', 'PRE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
+
+  function readInlineTokensWithBr(node, out) {
+    if (!node) return;
+    if (node.nodeType === 3) {
+      const s = String(node.nodeValue || '').replace(/\u200B/g, '');
+      if (s.length > 0) out.push(s);
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const tag = String(node.tagName || '').toUpperCase();
+    if (tag === 'BR') {
+      out.push('\n');
+      return;
+    }
+    const kids = node.childNodes || node.children || [];
+    for (let i = 0; i < kids.length; i++) {
+      readInlineTokensWithBr(kids[i], out);
+    }
+  }
+
+  function formatInlineTokens(tokens) {
+    if (!tokens.length) return '';
+    // 仅含单个占位 <br> 的空段落视为 ""
+    if (tokens.length === 1 && tokens[0] === '\n') return '';
+    // Lexical / 浏览器在软换行末尾追加一个 trailing <br> 撑起空行，末尾连续 >=2 个 <br> 去掉最后 1 个占位符
+    let trailingBrCount = 0;
+    for (let i = tokens.length - 1; i >= 0; i--) {
+      if (tokens[i] === '\n') trailingBrCount += 1;
+      else break;
+    }
+    const endIdx = trailingBrCount >= 2 ? (tokens.length - 1) : tokens.length;
+    return tokens.slice(0, endIdx).join('');
+  }
+
   function readEditorText(editorEl) {
     if (!editorEl) return '';
     if (isTextArea(editorEl)) return String(editorEl.value || '');
-    return String(editorEl.textContent || '').replace(/\u200B/g, '');
+    const kids = editorEl.childNodes || editorEl.children || [];
+    if (!kids.length) {
+      return String(editorEl.textContent || '').replace(/\u200B/g, '');
+    }
+    const hasBlockChild = Array.from(kids).some(
+      (k) => k && k.nodeType === 1 && EDITOR_BLOCK_TAGS.has(String(k.tagName || '').toUpperCase())
+    );
+    if (!hasBlockChild) {
+      const tokens = [];
+      for (let i = 0; i < kids.length; i++) {
+        readInlineTokensWithBr(kids[i], tokens);
+      }
+      return formatInlineTokens(tokens);
+    }
+    const blocks = [];
+    for (let i = 0; i < kids.length; i++) {
+      const child = kids[i];
+      if (!child) continue;
+      if (child.nodeType === 1 && EDITOR_BLOCK_TAGS.has(String(child.tagName || '').toUpperCase())) {
+        const tokens = [];
+        readInlineTokensWithBr(child, tokens);
+        blocks.push(formatInlineTokens(tokens));
+      } else {
+        const tokens = [];
+        readInlineTokensWithBr(child, tokens);
+        const txt = formatInlineTokens(tokens);
+        if (txt) blocks.push(txt);
+      }
+    }
+    return blocks.join('\n');
   }
 
   function placeCaretAtEnd(editorEl, doc, win) {
@@ -119082,8 +119590,8 @@ function createHostSettingsController(deps = {}) {
         return;
       }
 
-      if (e.key === 'Enter' && !e.shiftKey) {
-        clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'send_enter' });
+      if (e.key === 'Enter') {
+        clearActiveSuggestion({ abort: true, cancelTimer: true, reason: e.shiftKey ? 'newline_enter' : 'send_enter' });
         return;
       }
 
@@ -119282,6 +119790,7 @@ function createHostSettingsController(deps = {}) {
     predictLocalPrefixCompletion,
     consumeMatchingPrefix,
     createLruCache,
+    readEditorText,
     insertTextAtomically,
     createTypingPredictorController
   });
@@ -129450,7 +129959,13 @@ if (typeof module !== 'undefined' && module.exports) {
       border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06);
       color: inherit; font-size: 12.5px; outline: none;
     }
-    .ag-se-num:focus, .ag-se-text-input:focus { border-color: var(--se-accent); }
+    .ag-se-num:focus,
+    .ag-se-num:focus-visible,
+    .ag-se-text-input:focus,
+    .ag-se-text-input:focus-visible {
+      outline: none;
+      box-shadow: none;
+    }
     .ag-se-card[data-theme="light"] .ag-se-num { border-color: rgba(15, 23, 42, 0.16); background: #ffffff; }
     .ag-se-checks { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
     .ag-se-chk {
@@ -138700,7 +139215,12 @@ function omCtxEnsureStyles(containerEl) {
       outline: none;
       box-sizing: border-box;
     }
-    .om-ctx-input:focus { border-color: var(--om-accent); }
+    .om-ctx-input:focus,
+    .om-ctx-input:focus-visible {
+      outline: none;
+      box-shadow: none;
+      border-color: var(--om-border);
+    }
   `;
   target.appendChild(st);
 }
@@ -141470,8 +141990,11 @@ function omTraceEnsureStyles(containerEl) {
       outline: none;
       box-sizing: border-box;
     }
-    .om-trace-search:focus {
-      border-color: var(--om-accent);
+    .om-trace-search:focus,
+    .om-trace-search:focus-visible {
+      outline: none;
+      box-shadow: none;
+      border-color: var(--om-border);
     }
     .om-trace-swimlane-wrap {
       position: relative;
@@ -143355,7 +143878,12 @@ function omCollabEnsureStyles(containerEl) {
       outline: none;
       box-sizing: border-box;
     }
-    .om-collab-input:focus { border-color: var(--om-accent); }
+    .om-collab-input:focus,
+    .om-collab-input:focus-visible {
+      outline: none;
+      box-shadow: none;
+      border-color: var(--om-border);
+    }
     .om-collab-empty {
       padding: 18px 12px;
       text-align: center;
@@ -165729,7 +166257,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       outline: none;
       font-family: inherit;
     }
-    .ag-spd-input:focus { border-color: #10B981; }
+    .ag-spd-input:focus,
+    .ag-spd-input:focus-visible {
+      outline: none;
+      box-shadow: none;
+      border-color: var(--spd-border);
+    }
     /* 分组导航：宽屏双层胶囊，窄屏紧凑下拉 */
     .ag-spd-nav-wide {
       padding: 8px 12px 10px;
@@ -166369,6 +166902,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       outline: none;
       box-sizing: border-box;
     }
+    .ag-spd-picker-search:focus,
+    .ag-spd-picker-search:focus-visible {
+      outline: none;
+      box-shadow: none;
+    }
     .ag-spd-floating-menu[data-theme="light"] .ag-spd-picker-search {
       border-color: rgba(9, 9, 11, 0.14);
       background: rgba(9, 9, 11, 0.04);
@@ -166504,7 +167042,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       outline: none;
     }
-    .ag-spd-date-input:focus { border-color: #10B981; }
+    .ag-spd-date-input:focus,
+    .ag-spd-date-input:focus-visible {
+      outline: none;
+      box-shadow: none;
+      border-color: var(--spd-border);
+    }
     .ag-spd-date-slider-wrap {
       display: flex;
       flex-direction: column;
@@ -174406,7 +174949,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-filter-chip { border: 1px solid color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 45%, transparent); background: color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 10%, transparent); color: color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 82%, #ffffff); border-radius: 999px; padding: 1px 8px; font: inherit; font-size: 9.5px; line-height: 1.6; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-filter-chip { color: color-mix(in srgb, var(--ag-ci-accent, #2563eb) 86%, #000000); }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-search { height: 28px; min-width: 180px; flex: 1 1 210px; max-width: 320px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--ag-ci-line, rgba(255,255,255,.08)); background: var(--ag-ci-surface-2, #202024); color: var(--ag-ci-text, #f2f2f4); font-family: inherit; font-size: 11px; outline: none; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-search:focus { border-color: color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 65%, transparent); }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-search:focus,
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-search:focus-visible { outline: none; box-shadow: none; border-color: var(--ag-ci-line, rgba(255,255,255,.08)); }
     /* 个人用量主页与详细上下文页都只保留页面自身操作，不显示会话顶栏胶囊；使用 html[data-om-fullpage-active="true"] 避免在 body 上触发全文档样式失效。 */
     html[data-om-fullpage-active="true"] #ag-om-main-capsule-host { display: none !important; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-select { height: 28px; padding: 0 7px; border-radius: 7px; border: 1px solid var(--ag-ci-line, rgba(255,255,255,.08)); background: var(--ag-ci-surface-2, #202024); color: var(--ag-ci-text, #f2f2f4); font-family: inherit; font-size: 10.5px; outline: none; }
@@ -174745,10 +175289,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       border-radius: 5px;
       min-width: 108px;
     }
-    .ag-ci-range-input:hover,
-    .ag-ci-range-input:focus {
+    .ag-ci-range-input:hover {
       border-color: rgba(148, 163, 184, 0.4);
+    }
+    .ag-ci-range-input:focus,
+    .ag-ci-range-input:focus-visible {
       outline: none;
+      box-shadow: none;
     }
     .ag-ci-sess-req-list {
       display: flex;
@@ -188683,8 +189230,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       font-size: 12px;
       outline: none;
     }
-    #${COMPACT_ROOT_ID} .ag-cp-ac-custom-input:focus {
-      border-color: var(--ag-cp-ac-check);
+    #${COMPACT_ROOT_ID} .ag-cp-ac-custom-input:focus,
+    #${COMPACT_ROOT_ID} .ag-cp-ac-custom-input:focus-visible {
+      outline: none;
+      box-shadow: none;
+      border-color: var(--ag-cp-menu-border);
     }
     #${COMPACT_ROOT_ID} .ag-cp-ac-custom-ok {
       appearance: none;
@@ -188772,8 +189322,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       font-size: 11px;
       outline: none;
     }
-    #${COMPACT_ROOT_ID} .ag-cp-input:focus {
-      border-color: var(--ag-cp-accent);
+    #${COMPACT_ROOT_ID} .ag-cp-input:focus,
+    #${COMPACT_ROOT_ID} .ag-cp-input:focus-visible {
+      outline: none;
+      box-shadow: none;
+      border-color: var(--ag-cp-line);
     }
     #${COMPACT_ROOT_ID} .ag-cp-inline-feedback {
       margin-top: 4px;
@@ -210888,7 +211441,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: '8cf8af0f224d944a',
+    buildId: '636da806ab46d21b',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

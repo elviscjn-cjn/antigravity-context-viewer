@@ -976,7 +976,12 @@ function omCtxEnsureStyles(containerEl) {
       outline: none;
       box-sizing: border-box;
     }
-    .om-ctx-input:focus { border-color: var(--om-accent); }
+    .om-ctx-input:focus,
+    .om-ctx-input:focus-visible {
+      outline: none;
+      box-shadow: none;
+      border-color: var(--om-border);
+    }
   `;
   target.appendChild(st);
 }

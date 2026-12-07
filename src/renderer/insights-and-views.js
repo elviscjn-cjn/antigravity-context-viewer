@@ -2993,7 +2993,8 @@
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-filter-chip { border: 1px solid color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 45%, transparent); background: color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 10%, transparent); color: color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 82%, #ffffff); border-radius: 999px; padding: 1px 8px; font: inherit; font-size: 9.5px; line-height: 1.6; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-filter-chip { color: color-mix(in srgb, var(--ag-ci-accent, #2563eb) 86%, #000000); }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-search { height: 28px; min-width: 180px; flex: 1 1 210px; max-width: 320px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--ag-ci-line, rgba(255,255,255,.08)); background: var(--ag-ci-surface-2, #202024); color: var(--ag-ci-text, #f2f2f4); font-family: inherit; font-size: 11px; outline: none; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-search:focus { border-color: color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 65%, transparent); }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-search:focus,
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-search:focus-visible { outline: none; box-shadow: none; border-color: var(--ag-ci-line, rgba(255,255,255,.08)); }
     /* 个人用量主页与详细上下文页都只保留页面自身操作，不显示会话顶栏胶囊；使用 html[data-om-fullpage-active="true"] 避免在 body 上触发全文档样式失效。 */
     html[data-om-fullpage-active="true"] #ag-om-main-capsule-host { display: none !important; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-select { height: 28px; padding: 0 7px; border-radius: 7px; border: 1px solid var(--ag-ci-line, rgba(255,255,255,.08)); background: var(--ag-ci-surface-2, #202024); color: var(--ag-ci-text, #f2f2f4); font-family: inherit; font-size: 10.5px; outline: none; }
@@ -3332,10 +3333,13 @@
       border-radius: 5px;
       min-width: 108px;
     }
-    .ag-ci-range-input:hover,
-    .ag-ci-range-input:focus {
+    .ag-ci-range-input:hover {
       border-color: rgba(148, 163, 184, 0.4);
+    }
+    .ag-ci-range-input:focus,
+    .ag-ci-range-input:focus-visible {
       outline: none;
+      box-shadow: none;
     }
     .ag-ci-sess-req-list {
       display: flex;

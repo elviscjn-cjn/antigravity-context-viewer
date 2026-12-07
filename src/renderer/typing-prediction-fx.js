@@ -1116,6 +1116,8 @@
     let paddingTop = 8;
     let paddingRight = 8;
     let paddingBottom = 8;
+    let borderLeft = 0;
+    let borderTop = 0;
     if (win && typeof win.getComputedStyle === 'function' && editorEl) {
       try {
         const cs = win.getComputedStyle(editorEl);
@@ -1127,10 +1129,94 @@
           paddingTop = parseCssPx(cs.paddingTop, 8);
           paddingRight = parseCssPx(cs.paddingRight, 8);
           paddingBottom = parseCssPx(cs.paddingBottom, 8);
+          borderLeft = parseCssPx(cs.borderLeftWidth, 0);
+          borderTop = parseCssPx(cs.borderTopWidth, 0);
         }
       } catch { }
     }
-    return { fontSize, lineHeight, paddingLeft, paddingTop, paddingRight, paddingBottom };
+    return { fontSize, lineHeight, paddingLeft, paddingTop, paddingRight, paddingBottom, borderLeft, borderTop };
+  }
+
+  const BLOCK_TAG_SET = new Set(['P', 'DIV', 'LI', 'BLOCKQUOTE', 'PRE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
+  const INLINE_TAG_SET = new Set(['BR', 'SPAN', 'A', 'STRONG', 'EM', 'B', 'I', 'U', 'S', 'CODE', 'SMALL', 'MARK', 'SUB', 'SUP', 'LABEL']);
+
+  function isBlockLikeElement(el, editorEl, win) {
+    if (!el || el.nodeType !== 1 || el === editorEl) return false;
+    const tag = String(el.tagName || '').toUpperCase();
+    if (INLINE_TAG_SET.has(tag)) return false;
+    if (BLOCK_TAG_SET.has(tag)) return true;
+    if (win && typeof win.getComputedStyle === 'function') {
+      try {
+        const disp = String(win.getComputedStyle(el)?.display || '').toLowerCase();
+        if (disp === 'block' || disp === 'list-item' || disp === 'flex' || disp === 'grid') return true;
+      } catch { }
+    }
+    return false;
+  }
+
+  function findEnclosingBlock(node, editorEl, win) {
+    let cur = node && node.nodeType === 1 ? node : node?.parentElement || null;
+    while (cur && cur !== editorEl) {
+      if (isBlockLikeElement(cur, editorEl, win)) return cur;
+      cur = cur.parentElement || null;
+    }
+    return null;
+  }
+
+  function resolveBlockContentLeft(node, editorEl, overlayRect, typo, scrollLeft, win) {
+    const blockEl = findEnclosingBlock(node, editorEl, win);
+    if (blockEl && typeof blockEl.getBoundingClientRect === 'function') {
+      const br = blockEl.getBoundingClientRect();
+      if (br && (br.width > 0 || br.height > 0 || br.left !== 0)) {
+        return br.left - overlayRect.left;
+      }
+    }
+    return (typo.borderLeft || 0) + typo.paddingLeft - scrollLeft;
+  }
+
+  function resolveNodeLineHeight(node, editorEl, typo, win) {
+    const targetEl = findEnclosingBlock(node, editorEl, win) || (node?.nodeType === 1 ? node : node?.parentElement) || editorEl;
+    if (targetEl && win && typeof win.getComputedStyle === 'function') {
+      try {
+        const cs = win.getComputedStyle(targetEl);
+        const parsed = parseCssPx(cs?.lineHeight, NaN);
+        if (Number.isFinite(parsed) && parsed > 0) return parsed;
+      } catch { }
+    }
+    return typo.lineHeight;
+  }
+
+  function findDeepestFirstContentNode(node) {
+    if (!node) return null;
+    if (node.nodeType === 3) {
+      return String(node.nodeValue || '').length > 0 ? node : null;
+    }
+    if (node.nodeType === 1 && String(node.tagName || '').toUpperCase() === 'BR') {
+      return node;
+    }
+    const kids = node.childNodes || node.children || [];
+    for (let i = 0; i < kids.length; i++) {
+      const hit = findDeepestFirstContentNode(kids[i]);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  function findPreviousSiblingInBlock(node, stopEl) {
+    let cur = node;
+    while (cur && cur !== stopEl) {
+      const parent = cur.parentElement;
+      if (!parent) return null;
+      const kids = parent.childNodes || parent.children || [];
+      let idx = -1;
+      for (let i = 0; i < kids.length; i++) {
+        if (kids[i] === cur) { idx = i; break; }
+      }
+      if (idx > 0) return kids[idx - 1];
+      if (parent === stopEl) return null;
+      cur = parent;
+    }
+    return null;
   }
 
   function findDeepestLastTextNode(node) {
@@ -1176,7 +1262,7 @@
         const tailRange = editorEl.ownerDocument.createRange();
         tailRange.selectNodeContents(editorEl);
         tailRange.setStart(r.endContainer, r.endOffset);
-        const afterText = String(tailRange.toString() || '').replace(/\u200B/g, '');
+        const afterText = String(tailRange.toString() || '').replace(/[\u200B\r\n]/g, '');
         return afterText.length === 0;
       }
     } catch { }
@@ -1279,6 +1365,185 @@
       };
     };
 
+    const rectMetrics = (r) => {
+      const top = Number(r.top);
+      const h = Number(r.height) > 0 ? Number(r.height) : defaultH;
+      const bottom = Number.isFinite(Number(r.bottom)) && Number(r.bottom) > top
+        ? Number(r.bottom)
+        : (top + h);
+      const left = Number(r.left);
+      const right = Number.isFinite(Number(r.right))
+        ? Number(r.right)
+        : (left + Number(r.width || 0));
+      return {
+        left: left - overlayRect.left,
+        right: right - overlayRect.left,
+        top: top - overlayRect.top,
+        bottom: bottom - overlayRect.top,
+        centerY: (top + bottom) / 2 - overlayRect.top,
+        h
+      };
+    };
+
+    const measureCharAt = (textNode, charIdx, edge, source) => {
+      if (!textNode || textNode.nodeType !== 3 || typeof doc?.createRange !== 'function') return null;
+      const str = String(textNode.nodeValue || '');
+      if (charIdx < 0 || charIdx >= str.length) return null;
+      const rng = doc.createRange();
+      rng.setStart(textNode, charIdx);
+      rng.setEnd(textNode, charIdx + 1);
+      const r = pickValidClientRect(rng.getClientRects?.());
+      if (!r) return null;
+      const m = rectMetrics(r);
+      return finalize(edge === 'left' ? m.left : m.right, m.centerY, m.h, source);
+    };
+
+    const measureAfterNewlinesInText = (textNode, endOffset, source) => {
+      const str = String(textNode?.nodeValue || '');
+      const safeEnd = Math.min(Math.max(0, endOffset), str.length);
+      let nlCount = 0;
+      let cursor = safeEnd - 1;
+      while (cursor >= 0 && str[cursor] === '\n') {
+        nlCount += 1;
+        cursor -= 1;
+      }
+      if (nlCount <= 0) return null;
+      const lineH = resolveNodeLineHeight(textNode, editorEl, typo, win);
+      const blockLeft = resolveBlockContentLeft(textNode, editorEl, overlayRect, typo, scrollLeft, win);
+
+      // 若同一文本节点前面有非换行字符，以该字符所在行中心向下推进 nlCount 行
+      if (cursor >= 0) {
+        const anchor = measureCharAt(textNode, cursor, 'right', source);
+        if (anchor) {
+          return finalize(blockLeft, anchor.y + lineH * nlCount, anchor.h, source);
+        }
+      }
+
+      // 若该文本节点从头开始就是换行符，向前查找同块内前驱节点作为锚点行
+      const blockStop = findEnclosingBlock(textNode, editorEl, win) || editorEl;
+      let prevNode = findPreviousSiblingInBlock(textNode, blockStop);
+      let extraNl = nlCount;
+      while (prevNode) {
+        if (prevNode.nodeType === 1 && String(prevNode.tagName || '').toUpperCase() === 'BR') {
+          if (typeof prevNode.getBoundingClientRect === 'function') {
+            const br = prevNode.getBoundingClientRect();
+            if (br && (br.height > 0 || br.width > 0)) {
+              const bm = rectMetrics(br);
+              return finalize(blockLeft, bm.centerY + lineH * extraNl, bm.h, source);
+            }
+          }
+          extraNl += 1;
+          prevNode = findPreviousSiblingInBlock(prevNode, blockStop);
+          continue;
+        }
+        const prevText = findDeepestLastTextNode(prevNode);
+        if (prevText) {
+          const pStr = String(prevText.nodeValue || '');
+          let pCur = pStr.length - 1;
+          while (pCur >= 0 && pStr[pCur] === '\n') {
+            extraNl += 1;
+            pCur -= 1;
+          }
+          if (pCur >= 0) {
+            const anchor = measureCharAt(prevText, pCur, 'right', source);
+            if (anchor) {
+              return finalize(blockLeft, anchor.y + lineH * extraNl, anchor.h, source);
+            }
+          }
+        }
+        prevNode = findPreviousSiblingInBlock(prevNode, blockStop);
+      }
+
+      // 无前驱节点时按块容器首行向下偏移
+      if (blockStop && blockStop !== editorEl && typeof blockStop.getBoundingClientRect === 'function') {
+        const br = blockStop.getBoundingClientRect();
+        if (br && br.height > 0) {
+          let padT = 0;
+          let bdT = 0;
+          if (win && typeof win.getComputedStyle === 'function') {
+            try {
+              const cs = win.getComputedStyle(blockStop);
+              if (cs) {
+                padT = parseCssPx(cs.paddingTop, 0);
+                bdT = parseCssPx(cs.borderTopWidth, 0);
+              }
+            } catch { }
+          }
+          return finalize(blockLeft, br.top + padT + bdT - overlayRect.top + lineH * (0.5 + extraNl), Math.min(defaultH, lineH), source);
+        }
+      }
+      return finalize(blockLeft, (typo.borderTop || 0) + typo.paddingTop - scrollTop + lineH * (0.5 + extraNl), defaultH, source);
+    };
+
+    const measureNodeStart = (node, sourcePrefix) => {
+      if (!node) return null;
+      if (node.nodeType === 1 && String(node.tagName || '').toUpperCase() === 'BR') {
+        if (typeof node.getBoundingClientRect === 'function') {
+          const r = node.getBoundingClientRect();
+          if (r && (r.height > 0 || r.width > 0)) {
+            const m = rectMetrics(r);
+            return finalize(m.left, m.centerY, m.h, `${sourcePrefix}-br-rect`);
+          }
+        }
+        return null;
+      }
+      if (node.nodeType === 3) {
+        const s = String(node.nodeValue || '');
+        if (s.length > 0 && s[0] !== '\n') {
+          return measureCharAt(node, 0, 'left', `${sourcePrefix}-char-range`);
+        }
+        return null;
+      }
+      if (node.nodeType === 1) {
+        const first = findDeepestFirstContentNode(node);
+        if (first) {
+          if (first.nodeType === 3) {
+            const s = String(first.nodeValue || '');
+            if (s.length > 0 && s[0] !== '\n') {
+              const hit = measureCharAt(first, 0, 'left', `${sourcePrefix}-child-text-range`);
+              if (hit) return hit;
+            }
+          } else if (first.nodeType === 1 && String(first.tagName || '').toUpperCase() === 'BR') {
+            if (typeof first.getBoundingClientRect === 'function') {
+              const br = first.getBoundingClientRect();
+              if (br && (br.height > 0 || br.width > 0)) {
+                const m = rectMetrics(br);
+                return finalize(m.left, m.centerY, m.h, `${sourcePrefix}-child-br-rect`);
+              }
+            }
+          }
+        }
+        if (typeof node.getBoundingClientRect === 'function') {
+          const cr = node.getBoundingClientRect();
+          if (cr && cr.height > 0) {
+            const lineH = Math.min(cr.height, resolveNodeLineHeight(node, editorEl, typo, win));
+            let padL = 0;
+            let bdL = 0;
+            let padT = 0;
+            let bdT = 0;
+            if (win && typeof win.getComputedStyle === 'function') {
+              try {
+                const cs = win.getComputedStyle(node);
+                if (cs) {
+                  padL = parseCssPx(cs.paddingLeft, 0);
+                  bdL = parseCssPx(cs.borderLeftWidth, 0);
+                  padT = parseCssPx(cs.paddingTop, 0);
+                  bdT = parseCssPx(cs.borderTopWidth, 0);
+                }
+              } catch { }
+            }
+            return finalize(
+              cr.left + padL + bdL - overlayRect.left,
+              cr.top + padT + bdT + lineH * 0.5 - overlayRect.top,
+              Math.min(defaultH, lineH),
+              `${sourcePrefix}-block-rect`
+            );
+          }
+        }
+      }
+      return null;
+    };
+
     if (sel && sel.rangeCount > 0) {
       try {
         const rawRange = sel.getRangeAt(0);
@@ -1294,97 +1559,160 @@
             caretRange.collapse(true);
           }
 
+          const container = caretRange.startContainer;
+          const offset = Number(caretRange.startOffset) || 0;
+
           // 1. 直接从折叠 Range 的 getClientRects 读取真实视口坐标
           const directRects = typeof caretRange.getClientRects === 'function' ? caretRange.getClientRects() : null;
           const directRect = pickValidClientRect(directRects);
           if (directRect) {
-            const top = Number(directRect.top);
-            const h = Number(directRect.height) > 0 ? Number(directRect.height) : defaultH;
-            const bottom = Number.isFinite(Number(directRect.bottom)) && Number(directRect.bottom) > top
-              ? Number(directRect.bottom)
-              : (top + h);
-            return finalize(
-              Number(directRect.left) - overlayRect.left,
-              (top + bottom) / 2 - overlayRect.top,
-              h,
-              'selection-client-rect'
-            );
+            const m = rectMetrics(directRect);
+            return finalize(m.left, m.centerY, m.h, 'selection-client-rect');
           }
 
-          // 2. 前一字符只读 Range 测距（解决 Lexical 行尾/span 末尾 getClientRects 为空）
-          const container = caretRange.startContainer;
-          const offset = Number(caretRange.startOffset) || 0;
-          if (container && container.nodeType === 3 && offset > 0 && typeof doc?.createRange === 'function') {
-            const prevCharRange = doc.createRange();
-            prevCharRange.setStart(container, offset - 1);
-            prevCharRange.setEnd(container, offset);
-            const charRect = pickValidClientRect(prevCharRange.getClientRects?.());
-            if (charRect) {
-              const top = Number(charRect.top);
-              const h = Number(charRect.height) > 0 ? Number(charRect.height) : defaultH;
-              const bottom = Number.isFinite(Number(charRect.bottom)) && Number(charRect.bottom) > top
-                ? Number(charRect.bottom)
-                : (top + h);
-              const right = Number.isFinite(Number(charRect.right))
-                ? Number(charRect.right)
-                : (Number(charRect.left) + Number(charRect.width || 0));
-              return finalize(
-                right - overlayRect.left,
-                (top + bottom) / 2 - overlayRect.top,
-                h,
-                'prev-char-range'
-              );
+          // 2. 文本节点只读 Range 测距（覆盖行尾、软换行 \n 之后以及 insertLineBreak 拆出的新文本节点 offset=0）
+          if (container && container.nodeType === 3) {
+            const textVal = String(container.nodeValue || '');
+            const safeOffset = Math.min(Math.max(0, offset), textVal.length);
+            if (safeOffset > 0) {
+              if (textVal[safeOffset - 1] === '\n') {
+                // 光标紧跟在 \n 后面：若右侧紧邻非换行字符，优先定位到下一行首字符左缘
+                if (safeOffset < textVal.length && textVal[safeOffset] !== '\n') {
+                  const nextHit = measureCharAt(container, safeOffset, 'left', 'next-char-range');
+                  if (nextHit) return nextHit;
+                }
+                const nlHit = measureAfterNewlinesInText(container, safeOffset, 'newline-text-offset');
+                if (nlHit) return nlHit;
+              } else {
+                const prevHit = measureCharAt(container, safeOffset - 1, 'right', 'prev-char-range');
+                if (prevHit) return prevHit;
+              }
+            } else {
+              // offset === 0：若当前节点以普通字符开头直接测首字符左缘；若为空或 \n（如 execCommand insertLineBreak），回看同块前驱节点
+              if (textVal.length > 0 && textVal[0] !== '\n') {
+                const headHit = measureCharAt(container, 0, 'left', 'next-char-range');
+                if (headHit) return headHit;
+              }
+              const blockStop = findEnclosingBlock(container, editorEl, win) || editorEl;
+              const prevSib = findPreviousSiblingInBlock(container, blockStop);
+              if (prevSib) {
+                if (prevSib.nodeType === 1 && String(prevSib.tagName || '').toUpperCase() === 'BR') {
+                  if (typeof prevSib.getBoundingClientRect === 'function') {
+                    const pr = prevSib.getBoundingClientRect();
+                    if (pr && (pr.height > 0 || pr.width > 0)) {
+                      const pm = rectMetrics(pr);
+                      const lineH = resolveNodeLineHeight(container, editorEl, typo, win);
+                      const blockLeft = resolveBlockContentLeft(container, editorEl, overlayRect, typo, scrollLeft, win);
+                      return finalize(blockLeft, pm.centerY + lineH, pm.h, 'prev-br-newline-offset');
+                    }
+                  }
+                } else {
+                  const prevLastText = findDeepestLastTextNode(prevSib);
+                  if (prevLastText) {
+                    const pStr = String(prevLastText.nodeValue || '');
+                    if (pStr.endsWith('\n')) {
+                      const nlHit = measureAfterNewlinesInText(prevLastText, pStr.length, 'prev-sibling-newline-offset');
+                      if (nlHit) return nlHit;
+                    } else if (pStr.length > 0) {
+                      const hit = measureCharAt(prevLastText, pStr.length - 1, 'right', 'prev-sibling-text-range');
+                      if (hit) return hit;
+                    }
+                  }
+                }
+              }
+              // 同块无前驱节点：落在当前块容器行首
+              if (blockStop && blockStop !== editorEl && typeof blockStop.getBoundingClientRect === 'function') {
+                const cr = blockStop.getBoundingClientRect();
+                if (cr && cr.height > 0) {
+                  const lineH = Math.min(cr.height, resolveNodeLineHeight(blockStop, editorEl, typo, win));
+                  const blockLeft = resolveBlockContentLeft(blockStop, editorEl, overlayRect, typo, scrollLeft, win);
+                  return finalize(blockLeft, cr.top + lineH * 0.5 - overlayRect.top, Math.min(defaultH, lineH), 'block-element-rect');
+                }
+              }
             }
           }
 
-          // 3. 元素节点容器回退（处理 Lexical <p><br></p> 空行、段落末尾或子元素间）
+          // 3. 元素节点容器回退（覆盖 Lexical <p><span>..</span><br><br></p> 软换行、空段 <p><br></p> 及块间选区）
           if (container && container.nodeType === 1) {
             const kids = container.childNodes || container.children || [];
-            if (offset > 0 && kids[offset - 1]) {
-              const prevChild = kids[offset - 1];
-              const lastText = findDeepestLastTextNode(prevChild);
-              if (lastText && typeof doc?.createRange === 'function') {
-                const textLen = String(lastText.nodeValue || '').length;
-                if (textLen > 0) {
-                  const charRange = doc.createRange();
-                  charRange.setStart(lastText, textLen - 1);
-                  charRange.setEnd(lastText, textLen);
-                  const cRect = pickValidClientRect(charRange.getClientRects?.());
-                  if (cRect) {
-                    const top = Number(cRect.top);
-                    const h = Number(cRect.height) > 0 ? Number(cRect.height) : defaultH;
-                    const bottom = Number.isFinite(Number(cRect.bottom)) && Number(cRect.bottom) > top
-                      ? Number(cRect.bottom)
-                      : (top + h);
-                    const right = Number.isFinite(Number(cRect.right))
-                      ? Number(cRect.right)
-                      : (Number(cRect.left) + Number(cRect.width || 0));
-                    return finalize(
-                      right - overlayRect.left,
-                      (top + bottom) / 2 - overlayRect.top,
-                      h,
-                      'prev-child-text-range'
-                    );
+            const prevChild = offset > 0 ? kids[offset - 1] : null;
+            const nextChild = offset < kids.length ? kids[offset] : null;
+
+            // 3.1 光标位于块级子元素起点（如 editorEl 下指向下一段落 <p><br></p>）
+            if (nextChild && isBlockLikeElement(nextChild, editorEl, win)) {
+              const blockHit = measureNodeStart(nextChild, 'next');
+              if (blockHit) return blockHit;
+            }
+
+            // 3.2 光标紧跟在 <br> 之后（如 Lexical Shift+Enter 的 <p><span>测试</span><br><br></p>）
+            if (prevChild && prevChild.nodeType === 1 && String(prevChild.tagName || '').toUpperCase() === 'BR') {
+              // 优先定位到光标紧右侧的下一行节点（trailing <br> 或下一行文本/元素）
+              if (nextChild) {
+                const nextHit = measureNodeStart(nextChild, 'next');
+                if (nextHit) return nextHit;
+              }
+              // 无右侧节点时，区分该 <br> 是空行占位（已在行首）还是行尾换行符（需要推进到下一行行首）
+              if (typeof prevChild.getBoundingClientRect === 'function') {
+                const pr = prevChild.getBoundingClientRect();
+                if (pr && (pr.height > 0 || pr.width > 0)) {
+                  const pm = rectMetrics(pr);
+                  const blockLeft = resolveBlockContentLeft(container, editorEl, overlayRect, typo, scrollLeft, win);
+                  const prevPrev = offset >= 2 ? kids[offset - 2] : null;
+                  const prevPrevIsBr = Boolean(prevPrev && prevPrev.nodeType === 1 && String(prevPrev.tagName || '').toUpperCase() === 'BR');
+                  const brAtLineStart = offset === 1 || prevPrevIsBr || pm.left <= blockLeft + 2;
+                  if (brAtLineStart) {
+                    return finalize(pm.left, pm.centerY, pm.h, 'br-element-rect');
                   }
+                  const lineH = resolveNodeLineHeight(container, editorEl, typo, win);
+                  return finalize(blockLeft, pm.centerY + lineH, pm.h, 'br-newline-offset');
+                }
+              }
+            }
+
+            // 3.3 其余情形且光标前面有节点：先看前驱末尾文本（若以 \n 结尾则落到下一行行首）
+            if (prevChild) {
+              const lastText = findDeepestLastTextNode(prevChild);
+              if (lastText) {
+                const lStr = String(lastText.nodeValue || '');
+                if (lStr.endsWith('\n')) {
+                  if (nextChild) {
+                    const nextHit = measureNodeStart(nextChild, 'next');
+                    if (nextHit) return nextHit;
+                  }
+                  const nlHit = measureAfterNewlinesInText(lastText, lStr.length, 'prev-child-newline-offset');
+                  if (nlHit) return nlHit;
+                } else if (lStr.length > 0) {
+                  const cHit = measureCharAt(lastText, lStr.length - 1, 'right', 'prev-child-text-range');
+                  if (cHit) return cHit;
                 }
               }
               if (typeof prevChild.getBoundingClientRect === 'function') {
                 const pr = prevChild.getBoundingClientRect();
                 if (pr && (pr.height > 0 || pr.width > 0)) {
-                  const isBr = String(prevChild.tagName || '').toUpperCase() === 'BR';
-                  const px = isBr ? (pr.left - overlayRect.left) : ((pr.right ?? (pr.left + pr.width)) - overlayRect.left);
-                  const py = (pr.top + (pr.bottom ?? (pr.top + pr.height))) / 2 - overlayRect.top;
-                  return finalize(px, py, pr.height || defaultH, isBr ? 'br-element-rect' : 'prev-element-rect');
+                  const pm = rectMetrics(pr);
+                  return finalize(pm.right, pm.centerY, pm.h, 'prev-element-rect');
                 }
+              }
+            }
+
+            // 3.4 offset === 0 且段落内有非占位首文本时测首字符左缘；空段 <p><br></p> 保持沿用块容器定位
+            if (offset === 0 && nextChild) {
+              const isSingleBrPlaceholder = kids.length === 1
+                && nextChild.nodeType === 1
+                && String(nextChild.tagName || '').toUpperCase() === 'BR';
+              if (!isSingleBrPlaceholder) {
+                const startHit = measureNodeStart(nextChild, 'start');
+                if (startHit) return startHit;
               }
             }
 
             if (container !== editorEl && typeof container.getBoundingClientRect === 'function') {
               const cr = container.getBoundingClientRect();
               if (cr && cr.height > 0) {
-                const lineH = Math.min(cr.height, typo.lineHeight);
+                const lineH = Math.min(cr.height, resolveNodeLineHeight(container, editorEl, typo, win));
+                const blockLeft = resolveBlockContentLeft(container, editorEl, overlayRect, typo, scrollLeft, win);
                 return finalize(
-                  cr.left - overlayRect.left,
+                  blockLeft,
                   cr.top + lineH * 0.5 - overlayRect.top,
                   Math.min(defaultH, lineH),
                   'block-element-rect'
@@ -1397,8 +1725,8 @@
     }
 
     // 4. 空编辑器 / 无选区时的内边距 + 行高 + scrollTop 精确兜底
-    const x = typo.paddingLeft - scrollLeft;
-    const y = typo.paddingTop + typo.lineHeight * 0.5 - scrollTop;
+    const x = (typo.borderLeft || 0) + typo.paddingLeft - scrollLeft;
+    const y = (typo.borderTop || 0) + typo.paddingTop + typo.lineHeight * 0.5 - scrollTop;
     return finalize(x, y, defaultH, 'padding-lineheight-fallback');
   }
 
@@ -1967,6 +2295,7 @@
     let keystrokeEnergy = 0;
     let sweepAnim = null;
     let rafId = null;
+    let postKeyMeasureRafId = null;
     let staticReducedFrameDrawn = false;
     let overlayW = 0;
     let overlayH = 0;
@@ -2182,7 +2511,7 @@
       const typo = readEditorTypography(editorEl, win);
       const cs = win && typeof win.getComputedStyle === 'function' ? win.getComputedStyle(editorEl) : null;
       const lineHeight = typo.lineHeight || Math.round(typo.fontSize * 1.5);
-      const padLeft = typo.paddingLeft;
+      const padLeft = typo.paddingLeft + (typo.borderLeft || 0);
       const padRight = typo.paddingRight;
       const { theme, isDark } = getThemePalette();
 
@@ -2297,7 +2626,26 @@
       ctx2d.clearRect(-pad, -pad, (overlayW || canvasEl.width || 1) + pad * 2, (overlayH || canvasEl.height || 1) + pad * 2);
     }
 
+    function cancelPostKeyMeasure() {
+      if (postKeyMeasureRafId !== null) {
+        cancelRaf(postKeyMeasureRafId);
+        postKeyMeasureRafId = null;
+      }
+    }
+
+    function schedulePostKeyMeasure() {
+      if (disposed || !isFocused || isGloballyPaused() || getReducedMotion()) return;
+      if (postKeyMeasureRafId !== null) return;
+      postKeyMeasureRafId = scheduleRaf(() => {
+        postKeyMeasureRafId = null;
+        if (disposed || !isFocused) return;
+        measureAndSyncCaret(false);
+        refreshPredictionState();
+      });
+    }
+
     function stopLoop() {
+      cancelPostKeyMeasure();
       if (rafId !== null) {
         cancelRaf(rafId);
         rafId = null;
@@ -2502,6 +2850,7 @@
     const onBlur = () => {
       isFocused = false;
       pendingAccept = null;
+      cancelPostKeyMeasure();
       syncPredictionMaskVars();
       if (getReducedMotion()) {
         staticReducedFrameDrawn = false;
@@ -2551,10 +2900,13 @@
         metrics.imeSuppressedCount += 1;
         return;
       }
+      const key = e?.key;
+      if (key === 'Enter' || key === 'Backspace' || key === 'Delete' || key === 'Home' || key === 'End' || (typeof key === 'string' && key.startsWith('Arrow'))) {
+        schedulePostKeyMeasure();
+      }
       if (!currentPrediction.hasPrediction) return;
       const cfg = getConfig();
       if (!cfg.enabled || !cfg.acceptSweep) return;
-      const key = e?.key;
       const isTabAccept = key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
       const isArrowAccept = key === 'ArrowRight' && Boolean(lastCaretMeasure?.atTextEnd !== false);
       if (isTabAccept || isArrowAccept) {

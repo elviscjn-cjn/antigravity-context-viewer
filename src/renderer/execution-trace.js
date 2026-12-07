@@ -372,8 +372,11 @@ function omTraceEnsureStyles(containerEl) {
       outline: none;
       box-sizing: border-box;
     }
-    .om-trace-search:focus {
-      border-color: var(--om-accent);
+    .om-trace-search:focus,
+    .om-trace-search:focus-visible {
+      outline: none;
+      box-shadow: none;
+      border-color: var(--om-border);
     }
     .om-trace-swimlane-wrap {
       position: relative;

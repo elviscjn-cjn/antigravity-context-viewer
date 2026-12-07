@@ -1179,6 +1179,14 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
             const ok = Boolean(ddWrap?.classList.contains('is-open') && mr && mr.width > 60 && mr.height > 30);
             const hasSel = Boolean(ddMenu?.querySelector('.is-selected, [aria-selected="true"]'));
             record('设置页下拉菜单100ms内弹出可见且有选中标记', ok && hasSel, JSON.stringify({ ok, hasSel, subpageKey }));
+            const ddSearch = ddMenu?.querySelector('.ag-ns-dd-search-input');
+            if (ddSearch) {
+              ddSearch.focus();
+              await sleep(20);
+              const cs = getComputedStyle(ddSearch);
+              const noRing = cs.outlineStyle === 'none' && cs.boxShadow === 'none';
+              record('设置页下拉搜索框聚焦无外圈选定框', noRing, JSON.stringify({ outlineStyle: cs.outlineStyle, outlineWidth: cs.outlineWidth, boxShadow: cs.boxShadow }));
+            }
             document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
             await sleep(30);
             if (openedSubpage) {
@@ -1196,6 +1204,22 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
         const acPg = document.getElementById('ag-cm-host-accounts-page');
         const acRoot = acPg?.shadowRoot;
         if (acRoot) {
+          // 校验设置与账号页文本输入框聚焦无外圈选定框
+          const textInputsToCheck = [
+            ...Array.from(acRoot.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="color"]), textarea'))
+          ];
+          const badFocusInputs = [];
+          for (const inp of textInputsToCheck) {
+            if (inp.disabled) continue;
+            inp.focus();
+            await sleep(10);
+            const cs = getComputedStyle(inp);
+            if (cs.outlineStyle !== 'none' || cs.boxShadow !== 'none') {
+              badFocusInputs.push({ id: inp.id || inp.className, outlineStyle: cs.outlineStyle, outlineWidth: cs.outlineWidth, boxShadow: cs.boxShadow });
+            }
+          }
+          record('账号页所有文本输入框聚焦无外圈选定框', textInputsToCheck.length > 0 && badFocusInputs.length === 0, JSON.stringify({ checked: textInputsToCheck.length, bad: badFocusInputs }));
+
           const titleTxt = (acRoot.getElementById('ag-ac-title-directBackupAccountQuotaQueryEnabled')?.textContent || '').trim();
           const descTxt = (acRoot.getElementById('ag-ac-desc-directBackupAccountQuotaQueryEnabled')?.textContent || '').trim();
           record('总开关改名与说明文案完全一致', titleTxt === '允许插件直接请求 Google 接口（有封号风险）' && descTxt.includes('查询备用账号额度、用 Google 登录添加账号、下一句预测'), titleTxt);

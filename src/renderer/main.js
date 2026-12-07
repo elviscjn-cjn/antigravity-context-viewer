@@ -5427,7 +5427,7 @@
         '.ag-ws-pinned-browser[data-theme="light"] .ag-ws-pb-btn{color:#52525b;}',
         '.ag-ws-pinned-browser[data-theme="light"] .ag-ws-pb-btn:hover{background:rgba(0,0,0,0.06);color:#09090b;}',
         '.ag-ws-pb-url{flex:1 1 auto;min-width:0;height:26px;padding:0 10px;border-radius:6px;border:1px solid rgba(255,255,255,0.12);background:rgba(0,0,0,0.28);color:#f4f4f5;font:12px/1 system-ui,-apple-system,"Segoe UI",sans-serif;outline:none;}',
-        '.ag-ws-pb-url:focus{border-color:var(--ag-host-accent,var(--primary,#3274f6));}',
+        '.ag-ws-pb-url:focus,.ag-ws-pb-url:focus-visible{outline:none;box-shadow:none;}',
         '.ag-ws-pinned-browser[data-theme="light"] .ag-ws-pb-url{border-color:rgba(0,0,0,0.14);background:#ffffff;color:#18181b;}',
         '.ag-ws-pb-viewport{position:relative;flex:1 1 auto;min-height:0;width:100%;overflow:hidden;display:flex;align-items:center;justify-content:center;}',
         '.ag-ws-pb-empty{padding:20px;text-align:center;max-width:280px;color:#71717a;user-select:none;}',

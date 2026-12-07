@@ -796,3 +796,75 @@ test('6. 同键在途请求防轮询重复触发自杀（poll-final 多次触发
   assert.equal(reqCount, 1);
   predictor.dispose();
 });
+
+test('7. readEditorText 还原 <br> 与多段换行，且 Shift+Enter 换行立即清除上一行过期隐字提示', async () => {
+  const env = createMiniDomEnv();
+  const dom = buildComposerDom(env, '');
+
+  // 1) 单空段占位 <p><br></p> 应视为空串
+  dom.p.childNodes = [];
+  dom.p.appendChild(env.doc.createElement('br'));
+  assert.equal(predMod.readEditorText(dom.editor), '', '空段单 <br> 占位符应还原为空串');
+
+  // 2) Lexical Shift+Enter 软换行 <p><span>测试</span><br><br></p> 应还原为 "测试\n"
+  dom.p.childNodes = [];
+  const sp1 = env.doc.createElement('span');
+  sp1.appendChild(env.doc.createTextNode('测试'));
+  dom.p.appendChild(sp1);
+  dom.p.appendChild(env.doc.createElement('br'));
+  dom.p.appendChild(env.doc.createElement('br'));
+  assert.equal(predMod.readEditorText(dom.editor), '测试\n', 'Lexical 软换行双 <br> 应还原为单换行尾');
+
+  // 3) 第二行输入新字 <p><span>测试</span><br><span>帮我</span></p> 应还原为 "测试\n帮我"
+  dom.p.childNodes.pop();
+  const sp2 = env.doc.createElement('span');
+  sp2.appendChild(env.doc.createTextNode('帮我'));
+  dom.p.appendChild(sp2);
+  assert.equal(predMod.readEditorText(dom.editor), '测试\n帮我');
+
+  // 4) 硬回车双段 <p><span>测试</span></p><p><br></p> 应还原为 "测试\n"
+  dom.p.childNodes = [sp1];
+  const p2 = env.doc.createElement('p');
+  p2.appendChild(env.doc.createElement('br'));
+  dom.editor.appendChild(p2);
+  assert.equal(predMod.readEditorText(dom.editor), '测试\n');
+
+  // 5) 已有第一行隐字提示时，按 Shift+Enter 换行应立即清除旧提示，不留在上一行
+  p2.remove();
+  dom.p.childNodes = [];
+  const sp3 = env.doc.createElement('span');
+  const txt3 = env.doc.createTextNode('帮我跑一下');
+  sp3.appendChild(txt3);
+  dom.p.appendChild(sp3);
+  const r3 = env.doc.createRange();
+  r3.setStart(txt3, txt3.nodeValue.length);
+  r3.collapse(true);
+  env.setSelectionRange(r3);
+  env.doc.activeElement = dom.editor;
+
+  const synced = [];
+  const predictor = predMod.createTypingPredictorController({
+    document: env.doc,
+    window: env.win,
+    debounceMs: 300,
+    now: () => env.getNow(),
+    setTimeout: (fn, ms) => env.win.setTimeout(fn, ms),
+    clearTimeout: (id) => env.win.clearTimeout(id),
+    getRouteId: () => 'conv-nl-1',
+    getRecentTurns: () => [],
+    getFxController: () => ({
+      setInlinePrediction(_ed, pred) { synced.push(pred ? pred.text : ''); },
+      getCaretSnapshot: () => ({ x: 40, y: 20, h: 20 })
+    }),
+    requestPrediction: async () => ({ ok: true, suggestion: '检查这段逻辑', model: 'MODEL_PLACEHOLDER_FLASH' })
+  });
+  predictor.start();
+  dom.editor.dispatchEvent({ type: 'input' });
+  assert.ok(predictor.getActiveSuggestion(dom.editor).length > 0, '输入前缀后应立即产生第一行本地隐字提示');
+
+  // 按 Shift+Enter 换行：立即清除上一行过期隐字提示
+  dom.editor.dispatchEvent({ type: 'keydown', key: 'Enter', shiftKey: true });
+  assert.equal(predictor.getActiveSuggestion(dom.editor), '', 'Shift+Enter 换行应立即清除上一行过期隐字提示');
+  assert.equal(synced.at(-1), '', '应同步通知覆盖层清空上一行隐字提示');
+  predictor.dispose();
+});

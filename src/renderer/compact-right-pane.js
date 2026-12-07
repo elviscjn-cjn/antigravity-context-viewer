@@ -4132,8 +4132,11 @@
       font-size: 12px;
       outline: none;
     }
-    #${COMPACT_ROOT_ID} .ag-cp-ac-custom-input:focus {
-      border-color: var(--ag-cp-ac-check);
+    #${COMPACT_ROOT_ID} .ag-cp-ac-custom-input:focus,
+    #${COMPACT_ROOT_ID} .ag-cp-ac-custom-input:focus-visible {
+      outline: none;
+      box-shadow: none;
+      border-color: var(--ag-cp-menu-border);
     }
     #${COMPACT_ROOT_ID} .ag-cp-ac-custom-ok {
       appearance: none;
@@ -4221,8 +4224,11 @@
       font-size: 11px;
       outline: none;
     }
-    #${COMPACT_ROOT_ID} .ag-cp-input:focus {
-      border-color: var(--ag-cp-accent);
+    #${COMPACT_ROOT_ID} .ag-cp-input:focus,
+    #${COMPACT_ROOT_ID} .ag-cp-input:focus-visible {
+      outline: none;
+      box-shadow: none;
+      border-color: var(--ag-cp-line);
     }
     #${COMPACT_ROOT_ID} .ag-cp-inline-feedback {
       margin-top: 4px;

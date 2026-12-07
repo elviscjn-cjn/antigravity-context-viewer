@@ -635,7 +635,13 @@
       border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06);
       color: inherit; font-size: 12.5px; outline: none;
     }
-    .ag-se-num:focus, .ag-se-text-input:focus { border-color: var(--se-accent); }
+    .ag-se-num:focus,
+    .ag-se-num:focus-visible,
+    .ag-se-text-input:focus,
+    .ag-se-text-input:focus-visible {
+      outline: none;
+      box-shadow: none;
+    }
     .ag-se-card[data-theme="light"] .ag-se-num { border-color: rgba(15, 23, 42, 0.16); background: #ffffff; }
     .ag-se-checks { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
     .ag-se-chk {

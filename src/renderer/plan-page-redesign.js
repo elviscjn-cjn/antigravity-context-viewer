@@ -1740,10 +1740,15 @@
       #p-det-price.is-editable:hover { background: var(--t-soft, rgba(96, 165, 250, 0.12)); }
       .ag-plan-price-inline-input {
         width: 104px; height: 24px; padding: 0 7px; border-radius: 5px;
-        border: 1px solid var(--t-accent, #60a5fa);
+        border: 1px solid var(--ag-pt-border-strong, var(--ag-border-subcard, rgba(255, 255, 255, 0.18)));
         background: var(--ag-bg-input, #222224);
         color: var(--ag-text-primary, #f4f4f4);
         font-size: 11.5px; font-variant-numeric: tabular-nums; outline: none;
+      }
+      .ag-plan-price-inline-input:focus,
+      .ag-plan-price-inline-input:focus-visible {
+        outline: none;
+        box-shadow: none;
       }
 
       /* Bottom quota multiplier bar */
@@ -1890,7 +1895,12 @@
         border: 1px solid var(--ag-pt-border-strong); background: var(--ag-pt-bg-input);
         color: var(--ag-pt-text-1); font-size: 12px; outline: none; box-sizing: border-box;
       }
-      .ag-pw-search:focus { border-color: var(--t-accent, #60a5fa); }
+      .ag-pw-search:focus,
+      .ag-pw-search:focus-visible {
+        outline: none;
+        box-shadow: none;
+        border-color: var(--ag-pt-border-strong);
+      }
       .ag-pw-chips { display: flex; align-items: center; gap: 5px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
       .ag-pw-chips::-webkit-scrollbar { display: none; }
       .ag-pw-chip {
