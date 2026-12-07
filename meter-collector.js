@@ -9642,6 +9642,30 @@ function inferWorkspaceTagFromFilePath(filePath) {
 const conversationSummariesDbCache = new Map();
 
 /**
+ * Issue #211：宿主手动归档会话时 conversation_summaries.db 的 killed 仍为 0，
+ * 真正的归档标记写在与数据库同级的 annotations/<conversation_id>.pbtxt（archived:true）。
+ * 只读扫描该目录，返回含 archived:true 的会话 id（小写）集合；目录缺失则返回空集。
+ * 每次调用都重新读取（不进 DB 缓存），避免归档后缓存过期仍把已归档会话算作活跃。
+ */
+function loadArchivedAnnotationIds(dbPath) {
+  const archivedIds = new Set();
+  try {
+    const annotationsDir = path.join(path.dirname(dbPath), 'annotations');
+    if (!fs.existsSync(annotationsDir)) return archivedIds;
+    for (const name of fs.readdirSync(annotationsDir)) {
+      if (!/\.pbtxt$/i.test(name)) continue;
+      const cidLower = name.slice(0, -'.pbtxt'.length).trim().toLowerCase();
+      if (!cidLower) continue;
+      try {
+        const text = fs.readFileSync(path.join(annotationsDir, name), 'utf8');
+        if (/\barchived\s*:\s*true\b/.test(text)) archivedIds.add(cidLower);
+      } catch { /* 单个标注文件损坏/不可读时跳过，不影响其余会话 */ }
+    }
+  } catch { /* annotations 目录不可读时按无手动归档处理 */ }
+  return archivedIds;
+}
+
+/**
  * 只读加载宿主 conversation_summaries.db，返回按 conversation_id(lowercase) 索引的真实标题与项目工作区映射。
  */
 function loadConversationSummariesIndex(candidateDirs = [], options = {}) {
@@ -9705,8 +9729,12 @@ function loadConversationSummariesIndex(candidateDirs = [], options = {}) {
           try { db?.close?.(); } catch { }
         }
       }
+      // Issue #211：DB 的 killed 漏掉手动归档；annotations/*.pbtxt 的 archived:true 每次现读现合，不进缓存。
+      const archivedAnnotationIds = rowsMap.size > 0 ? loadArchivedAnnotationIds(dbPath) : new Set();
       for (const [k, v] of rowsMap.entries()) {
-        if (!result.has(k)) result.set(k, v);
+        if (!result.has(k)) {
+          result.set(k, archivedAnnotationIds.has(k) && !v.archived ? { ...v, archived: true } : v);
+        }
       }
     } catch { }
   }
@@ -16305,6 +16333,7 @@ module.exports = {
   selectStepContexts,
   extractTrajectoryBlobMeta,
   loadConversationDbMeta,
+  loadConversationSummariesIndex,
   readLatestDbContextForConversation,
   collectContextEnvInventory,
   loadStepModelMapFromSqlite,
