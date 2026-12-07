@@ -28133,35 +28133,94 @@
   }
 
   let highlightedSetting;
+  let highlightedSettingOverlay;
   let highlightTimer;
+  let settingsHighlightPropertyStyle;
   const settingsHighlightStyles = new Map();
+  const SETTINGS_HIGHLIGHT_DURATION_MS = 1900;
+  const SETTINGS_HIGHLIGHT_PROPERTY_STYLE_ID = 'ag-settings-highlight-property';
+  const VOID_TAG_PATTERN = /^(INPUT|IMG|BR|HR|AREA|BASE|COL|EMBED|LINK|META|SOURCE|TRACK|WBR)$/i;
+
+  function ensureSettingsHighlightPropertyStyle() {
+    if (settingsHighlightPropertyStyle?.isConnected) return;
+    const head = document.head || document.documentElement;
+    if (!head) return;
+    const existing = document.getElementById(SETTINGS_HIGHLIGHT_PROPERTY_STYLE_ID);
+    if (existing) {
+      settingsHighlightPropertyStyle = existing;
+      return;
+    }
+    // @property 仅在文档级样式表中生效，单独注册在 document.head 以支持 Shadow DOM 内的角度插值
+    const propStyle = document.createElement('style');
+    propStyle.id = SETTINGS_HIGHLIGHT_PROPERTY_STYLE_ID;
+    propStyle.textContent = "@property --ag-settings-angle{syntax:'<angle>';inherits:false;initial-value:0deg}";
+    head.appendChild(propStyle);
+    settingsHighlightPropertyStyle = propStyle;
+  }
 
   function clearSettingsHighlight() {
     clearTimeout(highlightTimer);
-    highlightedSetting?.classList.remove('ag-settings-highlight');
+    if (highlightedSetting) {
+      highlightedSetting.classList.remove(
+        'ag-settings-highlight',
+        'ag-settings-highlight-relative',
+        'ag-settings-highlight-overlay-host'
+      );
+    }
+    highlightedSettingOverlay?.remove();
+    highlightedSettingOverlay = null;
     highlightedSetting = null;
   }
 
   function highlightSettingsTarget(target) {
     if (!target?.isConnected || !target.getRootNode) return;
+    ensureSettingsHighlightPropertyStyle();
     const root = target.getRootNode();
     let style = settingsHighlightStyles.get(root);
     if (!style?.isConnected) {
       style = document.createElement('style');
-      style.textContent = `.ag-settings-highlight{position:relative;isolation:isolate}
-@property --ag-settings-angle{syntax:'<angle>';inherits:false;initial-value:0deg}
-.ag-settings-highlight::before,.ag-settings-highlight::after{content:'';pointer-events:none;position:absolute;inset:0;border-radius:12px;opacity:0;animation:agSettingsBreathe 1.9s ease-in-out 1}
-.ag-settings-highlight::before{padding:2px;background:conic-gradient(from var(--ag-settings-angle),#4285f4,#34a853,#fbbc04,#ea4335,#4285f4);mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude}.ag-settings-highlight::after{box-shadow:0 0 7px 1px #4285f455,inset 0 0 6px #4285f42e}
+      style.textContent = `.ag-settings-highlight{isolation:isolate}
+.ag-settings-highlight-relative{position:relative}
+.ag-settings-highlight:not(.ag-settings-highlight-overlay-host)::before,.ag-settings-highlight:not(.ag-settings-highlight-overlay-host)::after,.ag-settings-highlight-overlay::before,.ag-settings-highlight-overlay::after{content:'';pointer-events:none;position:absolute;inset:0;border-radius:12px;opacity:0;animation:agSettingsBreathe 1.9s ease-in-out 1}
+.ag-settings-highlight:not(.ag-settings-highlight-overlay-host)::before,.ag-settings-highlight-overlay::before{padding:2px;background:conic-gradient(from var(--ag-settings-angle),#4285f4,#34a853,#fbbc04,#ea4335,#4285f4);mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude}
+.ag-settings-highlight:not(.ag-settings-highlight-overlay-host)::after,.ag-settings-highlight-overlay::after{box-shadow:0 0 7px 1px #4285f455,inset 0 0 6px #4285f42e}
+.ag-settings-highlight-overlay{position:absolute;inset:0;pointer-events:none;border-radius:inherit}
 @keyframes agSettingsBreathe{0%{opacity:0;--ag-settings-angle:0deg}46%{opacity:.85;--ag-settings-angle:18deg}100%{opacity:0;--ag-settings-angle:42deg}}
-@media(prefers-reduced-motion:reduce){.ag-settings-highlight::before,.ag-settings-highlight::after{animation:none}.ag-settings-highlight{outline:2px solid #4285f4;outline-offset:-2px}}`;
+@media(prefers-reduced-motion:reduce){.ag-settings-highlight:not(.ag-settings-highlight-overlay-host)::before,.ag-settings-highlight:not(.ag-settings-highlight-overlay-host)::after,.ag-settings-highlight-overlay::before,.ag-settings-highlight-overlay::after{animation:none}.ag-settings-highlight{outline:2px solid #4285f4;outline-offset:-2px}}`;
       (root.head || root).appendChild(style);
       settingsHighlightStyles.set(root, style);
     }
     clearSettingsHighlight();
+    let needsRelative = false;
+    let hasOwnPseudo = false;
+    if (typeof getComputedStyle === 'function') {
+      try {
+        needsRelative = getComputedStyle(target).position === 'static';
+        const beforeContent = getComputedStyle(target, '::before').content;
+        const afterContent = getComputedStyle(target, '::after').content;
+        const isActivePseudo = (val) => Boolean(val && val !== 'none' && val !== 'normal');
+        hasOwnPseudo = isActivePseudo(beforeContent) || isActivePseudo(afterContent);
+      } catch {
+        // 轻量 DOM 环境缺少完整计算样式时保持默认行为
+        needsRelative = false;
+        hasOwnPseudo = false;
+      }
+    }
     void target.offsetWidth;
+    if (needsRelative) target.classList.add('ag-settings-highlight-relative');
     target.classList.add('ag-settings-highlight');
+    if (hasOwnPseudo) {
+      target.classList.add('ag-settings-highlight-overlay-host');
+      if (!VOID_TAG_PATTERN.test(String(target.tagName || ''))) {
+        const overlay = document.createElement('span');
+        overlay.className = 'ag-settings-highlight-overlay';
+        overlay.setAttribute('aria-hidden', 'true');
+        target.appendChild(overlay);
+        highlightedSettingOverlay = overlay;
+      }
+    }
     highlightedSetting = target;
-    highlightTimer = setTimeout(clearSettingsHighlight, 1900);
+    highlightTimer = setTimeout(clearSettingsHighlight, SETTINGS_HIGHLIGHT_DURATION_MS);
   }
 
   function onSettingsTarget(event) {
@@ -28173,6 +28232,8 @@
     clearSettingsHighlight();
     for (const style of settingsHighlightStyles.values()) style.remove();
     settingsHighlightStyles.clear();
+    settingsHighlightPropertyStyle?.remove();
+    settingsHighlightPropertyStyle = null;
   });
 
   function focusSettingsCardSection(targetId) {

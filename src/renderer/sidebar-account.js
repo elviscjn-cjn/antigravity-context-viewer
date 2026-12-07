@@ -1640,29 +1640,35 @@ ${sharedTierBadgeCss}
   padding: 20px;
   border: 1px solid var(--sa-border);
   border-radius: 16px;
-  background: #19191d;
+  background: var(--sa-quota-card-bg, #19191d);
+  box-shadow: var(--sa-pop-shadow);
   color: var(--sa-text);
   font: inherit;
   pointer-events: auto;
 }
 :host([data-theme="light"]) .sa-language-dialog,
-:host([data-panel-tone="light"]) .sa-language-dialog { background: white; }
+:host([data-panel-tone="light"]) .sa-language-dialog { background: #ffffff; }
 .sa-language-dialog[open] { display: flex; flex-direction: column; gap: 14px; }
 .sa-language-dialog::backdrop { background: rgb(0 0 0 / 40%); }
-.sa-language-head { display: flex; align-items: center; justify-content: space-between; }
+.sa-language-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .sa-language-head h2 { margin: 0; font-size: 17px; }
 .sa-language-dialog button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.sa-language-head button { font-size: 22px; padding: 2px 8px; }
+.sa-language-head button { font-size: 22px; line-height: 1; padding: 2px 8px; border-radius: 6px; }
+.sa-language-head button:hover { background: var(--sa-hover); }
 .sa-language-dialog input {
   box-sizing: border-box; width: 100%; padding: 9px 12px; border-radius: 8px;
   border: 1px solid var(--sa-border); background: var(--sa-hover); color: inherit; font: inherit;
 }
+.sa-language-dialog input::placeholder { color: var(--sa-text-muted); }
 .sa-language-dialog :focus-visible { outline: 2px solid var(--sa-accent); outline-offset: -2px; }
 .sa-language-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(205px, 100%), 1fr)); align-content: start; gap: 5px; overflow-y: auto; }
-.sa-language-list button { position: relative; border-radius: 8px; padding: 10px 12px; padding-inline-end: 32px; text-align: start; }
+.sa-language-list button {
+  display: flex; flex-direction: column; align-items: flex-start; width: 100%;
+  position: relative; border-radius: 8px; padding: 10px 12px; padding-inline-end: 32px; text-align: start;
+}
 .sa-language-list button:hover { background: var(--sa-hover); }
 .sa-language-list button[aria-pressed="true"] { background: var(--sa-ring-alpha); }
-.sa-language-list button[aria-pressed="true"]::after { content: '✓'; position: absolute; inset-inline-end: 12px; top: 30%; color: var(--sa-accent); }
+.sa-language-list button[aria-pressed="true"]::after { content: '✓'; position: absolute; inset-inline-end: 12px; top: 50%; transform: translateY(-50%); color: var(--sa-accent); font-weight: 600; }
 .sa-language-list small { display: block; color: var(--sa-text-sec); margin-top: 2px; }
 .sa-language-dialog [hidden] { display: none; }
 .sa-action {
@@ -1785,10 +1791,10 @@ ${sharedTierBadgeCss}
     return `
 <div id="ag-sa-anchor" class="sa-anchor">
   <div class="sa-row">
-  <button id="ag-sa-avatar-btn" class="sa-avatar-btn" type="button" aria-haspopup="menu" aria-expanded="false">
+  <button id="ag-sa-avatar-btn" class="sa-avatar-btn is-profile-link" type="button" data-om-profile-entry="sidebar-avatar">
     <span id="ag-sa-avatar-ring" class="sa-avatar-ring" data-paid-ring="false" aria-hidden="true">
       <span class="sa-avatar-ring-gap">
-        <span id="ag-sa-avatar" class="sa-avatar" aria-hidden="true">
+        <span id="ag-sa-avatar" class="sa-avatar is-profile-link" aria-hidden="true">
           <span id="ag-sa-avatar-text">?</span>
         </span>
       </span>
@@ -2046,7 +2052,7 @@ ${sharedTierBadgeCss}
     } catch { }
   }
 
-  function openMenu(anchorOverride = null) {
+  function openMenu(anchorOverride = null, openerOverride = null) {
     if (disposed) return false;
     if (!shadowRoot) {
       ensureHostCreated();
@@ -2058,7 +2064,10 @@ ${sharedTierBadgeCss}
       clearTimeout(closeAnimTimer);
       closeAnimTimer = null;
     }
-    menuOpener = anchorOverride || shadowRoot.activeElement || shadowRoot.getElementById(compactMode ? 'ag-sa-avatar-btn' : 'ag-sa-trigger');
+    menuOpener = openerOverride
+      || anchorOverride
+      || shadowRoot.activeElement
+      || shadowRoot.getElementById(compactMode ? 'ag-sa-avatar-btn' : 'ag-sa-trigger');
     menuOpen = true;
     isClosing = false;
     pillReady = false;
@@ -2066,10 +2075,14 @@ ${sharedTierBadgeCss}
     try { onMenuOpen?.(); } catch { }
     const anchor = shadowRoot.getElementById('ag-sa-anchor');
     const trig = shadowRoot.getElementById('ag-sa-trigger');
+    const avatarBtn = shadowRoot.getElementById('ag-sa-avatar-btn');
     const pop = getPopEl('ag-sa-popover');
     if (anchor) anchor.classList.add('is-open');
     if (trig) trig.setAttribute('aria-expanded', 'true');
-    shadowRoot.getElementById('ag-sa-avatar-btn')?.setAttribute('aria-expanded', 'true');
+    if (avatarBtn) {
+      if (compactMode) avatarBtn.setAttribute('aria-expanded', 'true');
+      else avatarBtn.removeAttribute?.('aria-expanded');
+    }
     if (popoverHostEl && document.body && popoverHostEl.parentElement !== document.body) {
       try { document.body.appendChild(popoverHostEl); } catch { }
     }
@@ -2130,11 +2143,15 @@ ${sharedTierBadgeCss}
     activeHoverEl = null;
     const anchor = shadowRoot.getElementById('ag-sa-anchor');
     const trig = shadowRoot.getElementById('ag-sa-trigger');
+    const avatarBtn = shadowRoot.getElementById('ag-sa-avatar-btn');
     const pop = getPopEl('ag-sa-popover');
     const pill = getPopEl('ag-sa-hover-pill');
     if (anchor) anchor.classList.remove('is-open');
     if (trig) trig.setAttribute('aria-expanded', 'false');
-    shadowRoot.getElementById('ag-sa-avatar-btn')?.setAttribute('aria-expanded', 'false');
+    if (avatarBtn) {
+      if (compactMode) avatarBtn.setAttribute('aria-expanded', 'false');
+      else avatarBtn.removeAttribute?.('aria-expanded');
+    }
     if (pill) pill.style.opacity = '0';
 
     const finishHide = () => {
@@ -2149,7 +2166,14 @@ ${sharedTierBadgeCss}
         popoverHostEl.style.height = '0px';
         popoverHostEl.style.pointerEvents = 'none';
       }
-      if (restoreFocus) menuOpener?.focus?.({ preventScroll: true });
+      if (restoreFocus && menuOpener && typeof menuOpener.focus === 'function') {
+        try {
+          menuOpener.focus({ preventScroll: true });
+        } catch {
+          // 部分测试环境不支持 preventScroll 选项
+          menuOpener.focus();
+        }
+      }
     };
 
     if (immediate || prefersReducedMotion() || !pop || pop.hidden) {
@@ -2687,10 +2711,26 @@ ${sharedTierBadgeCss}
     if (avatarBtnEl) {
       avatarBtnEl.setAttribute('data-paid-ring', showPaidAvatarRing ? 'true' : 'false');
     }
+    if (avatarEl) {
+      avatarEl.classList?.toggle?.('is-profile-link', !compactMode);
+      avatarEl.setAttribute('aria-hidden', 'true');
+    }
     if (avatarBtnEl) {
-      const hint = t('sidebarAccount.triggerAria') + ' ' + dispName;
-      avatarBtnEl.setAttribute('aria-label', hint);
-      avatarBtnEl.title = hint;
+      const profileHint = t('sidebarAccount.openProfileHome');
+      avatarBtnEl.classList?.toggle?.('is-profile-link', !compactMode);
+      if (compactMode) {
+        avatarBtnEl.setAttribute('aria-label', `${t('sidebarAccount.triggerAria')} ${dispName}`);
+        avatarBtnEl.setAttribute('aria-haspopup', 'menu');
+        avatarBtnEl.setAttribute('aria-expanded', menuOpen ? 'true' : 'false');
+        avatarBtnEl.title = `${dispName}${planInfo.fullText ? ` · ${planInfo.fullText}` : ''}`;
+        avatarBtnEl.removeAttribute?.('data-om-profile-entry');
+      } else {
+        avatarBtnEl.setAttribute('aria-label', profileHint);
+        avatarBtnEl.removeAttribute?.('aria-haspopup');
+        avatarBtnEl.removeAttribute?.('aria-expanded');
+        avatarBtnEl.title = profileHint;
+        avatarBtnEl.setAttribute('data-om-profile-entry', 'sidebar-avatar');
+      }
     }
     if (statusDot) {
       const dotTone = !activeAcc ? 'muted' : (activeAcc.suspended ? 'danger' : (activeAcc.authInvalid ? 'warn' : 'ok'));
@@ -2804,6 +2844,13 @@ ${sharedTierBadgeCss}
     const languageLabel = getPopEl('ag-sa-lbl-language');
     if (languageLabel) languageLabel.textContent = t('sidebarAccount.language');
     if (lblSettings) lblSettings.textContent = t('sidebarAccount.settings');
+    const popNode = getPopEl('ag-sa-popover');
+    if (popNode) {
+      const isRtlMenu = typeof globalThis.__AG_IS_RTL_PANEL_LANG__ === 'function'
+        ? globalThis.__AG_IS_RTL_PANEL_LANG__(lastLang)
+        : lastLang === 'ar';
+      popNode.dir = isRtlMenu ? 'rtl' : 'ltr';
+    }
 
     const actRefresh = getPopEl('ag-sa-act-refresh');
     if (actRefresh) {
@@ -3054,9 +3101,19 @@ ${sharedTierBadgeCss}
   function openLanguagePicker() {
     if (typeof onSelectLanguage !== 'function') return;
     const root = popoverShadowRoot || shadowRoot;
-    if (!root || root.querySelector('.sa-language-dialog')) return;
+    if (!root || root.querySelector('.sa-language-dialog[open]')) return;
+    for (const stale of root.querySelectorAll('.sa-language-dialog:not([open])')) {
+      stale.remove();
+    }
+    syncTheme();
+    const current = getState().lang || lastLang || 'zh-CN';
+    const isRtl = typeof globalThis.__AG_IS_RTL_PANEL_LANG__ === 'function'
+      ? globalThis.__AG_IS_RTL_PANEL_LANG__(current)
+      : current === 'ar';
     const dialog = document.createElement('dialog');
     dialog.className = 'sa-language-dialog';
+    dialog.dir = isRtl ? 'rtl' : 'ltr';
+    dialog.lang = current;
     dialog.setAttribute('aria-labelledby', 'ag-sa-language-title');
     dialog.innerHTML = '<header class="sa-language-head"><h2 id="ag-sa-language-title"></h2><button type="button">×</button></header><input type="search" autofocus/><div class="sa-language-list"></div><div role="status" hidden></div>';
     dialog.querySelector('h2').textContent = t('sidebarAccount.chooseLanguage');
@@ -3069,13 +3126,26 @@ ${sharedTierBadgeCss}
     const list = dialog.querySelector('.sa-language-list');
     const empty = dialog.querySelector('[role="status"]');
     empty.textContent = t('sidebarAccount.noLanguages');
-    const current = getState().lang || lastLang;
-    const english = new Intl.DisplayNames(['en'], { type: 'language' });
-    const local = new Intl.DisplayNames([current], { type: 'language' });
-    const normalize = value => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().trim();
+    let english = null;
+    let local = null;
+    if (typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
+      try {
+        english = new Intl.DisplayNames(['en'], { type: 'language' });
+      } catch {
+        // 环境缺少英文 Intl 数据时回退到自称标签
+        english = null;
+      }
+      try {
+        local = new Intl.DisplayNames([current], { type: 'language' });
+      } catch {
+        // 当前语言标签不被 Intl 识别时仅按代码与英文搜索
+        local = null;
+      }
+    }
+    const normalize = (value) => String(value || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().trim();
+    const languages = Array.isArray(globalThis.__AG_PANEL_LANGUAGES__) ? globalThis.__AG_PANEL_LANGUAGES__ : [];
     const choices = [];
-    for (const { code, label } of globalThis.__AG_PANEL_LANGUAGES__) {
-      if (code !== 'zh-CN' && code !== 'en') continue;
+    for (const { code, label } of languages) {
       const option = document.createElement('button');
       option.type = 'button';
       option.setAttribute('aria-pressed', String(current === code));
@@ -3084,16 +3154,34 @@ ${sharedTierBadgeCss}
       native.textContent = label;
       const subtitle = document.createElement('small');
       subtitle.lang = 'en';
-      // Display the script name alongside the native label.
-      const displayCode = code === 'zh-CN' ? 'zh-Hans' : code;
-      subtitle.textContent = english.of(displayCode);
+      // 映射到书写变体标签，让英文副标题区分简体与繁体中文
+      const displayCode = code === 'zh-CN' ? 'zh-Hans' : (code === 'zh-TW' ? 'zh-Hant' : code);
+      let englishName = label;
+      if (english) {
+        try {
+          englishName = english.of(displayCode) || label;
+        } catch {
+          // 个别语言标签无法解析时保留本地名称
+          englishName = label;
+        }
+      }
+      let localName = '';
+      if (local) {
+        try {
+          localName = local.of(displayCode) || '';
+        } catch {
+          // 本地化显示名缺失时跳过该索引项
+          localName = '';
+        }
+      }
+      subtitle.textContent = englishName;
       option.append(native, subtitle);
       option.onclick = () => {
         onSelectLanguage(code);
         dialog.close();
       };
       list.appendChild(option);
-      choices.push({ option, text: normalize([code, displayCode, label, subtitle.textContent, local.of(displayCode)].join(' ')) });
+      choices.push({ option, text: normalize([code, displayCode, label, englishName, localName].filter(Boolean).join(' ')) });
     }
     search.oninput = () => {
       const query = normalize(search.value);
@@ -3101,6 +3189,12 @@ ${sharedTierBadgeCss}
       empty.hidden = choices.some(({ option }) => !option.hidden);
       list.scrollTop = 0;
     };
+    dialog.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        // 阻止 Escape 继续冒泡到宿主外层弹窗
+        ev.stopPropagation();
+      }
+    });
     dialog.addEventListener('close', () => {
       dialog.remove();
       closeMenu(true, true);
@@ -3114,12 +3208,15 @@ ${sharedTierBadgeCss}
     if (!shadowRoot || shadowRoot.__agSaBound) return;
     shadowRoot.__agSaBound = true;
 
-    // The avatar and account name share the menu in both sidebar layouts.
     const avatarBtn = shadowRoot.getElementById('ag-sa-avatar-btn');
     avatarBtn?.addEventListener('click', (ev) => {
       ev?.stopPropagation?.();
-      if (menuOpen) closeMenu(false);
-      else openMenu(avatarBtn);
+      if (compactMode) {
+        if (menuOpen) closeMenu(false);
+        else openMenu(null, avatarBtn);
+        return;
+      }
+      triggerProfileHomeOpen('sidebar-avatar');
     });
 
     const trig = shadowRoot.getElementById('ag-sa-trigger');
@@ -3127,7 +3224,7 @@ ${sharedTierBadgeCss}
       if (ev?.target?.closest?.('#ag-sa-quota-ring')) return;
       ev?.stopPropagation?.();
       if (menuOpen) closeMenu(false);
-      else openMenu();
+      else openMenu(null, trig);
     });
     trig?.addEventListener('keydown', (ev) => {
       if (ev?.target?.closest?.('#ag-sa-quota-ring')) return;

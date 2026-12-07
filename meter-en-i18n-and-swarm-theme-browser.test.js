@@ -637,8 +637,14 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
     await verifyMod.openDetailedContextFullpage(cdp);
     await sleep(450);
 
-    const picker = await cdp.evaluate(`(() => {
-      document.getElementById('host-account-pill').click();
+    const expectedLangs = [
+      'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt-BR', 'it',
+      'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl'
+    ];
+    const picker = await cdp.evaluate(`(async () => {
+      const tick = () => new Promise(r => setTimeout(r, 40));
+      const pill = document.getElementById('host-account-pill');
+      pill.click();
       const root = document.getElementById('ag-sidebar-account-popover-host').shadowRoot;
       root.getElementById('ag-sa-act-language').click();
       const dialog = root.querySelector('dialog:modal');
@@ -646,13 +652,63 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
       const langs = options.map(button => button.querySelector('span').lang);
       const current = options.find(button => button.getAttribute('aria-pressed') === 'true')?.querySelector('span').lang;
       const search = dialog.querySelector('input');
-      search.value = 'English';
-      search.dispatchEvent(new Event('input'));
-      const matches = options.filter(button => !button.hidden);
-      matches[0].click();
-      return { langs, current, matches: matches.length, selected: window.__AGContextMeter.getPanelLanguage() };
+      const searchMatches = (query) => {
+        search.value = query;
+        search.dispatchEvent(new Event('input'));
+        return options.filter(button => !button.hidden).map(button => button.querySelector('span').lang);
+      };
+      const byCode = searchMatches('ja');
+      const byNative = searchMatches('日本語');
+      const byEnglish = searchMatches('Japanese');
+      options.find(button => button.querySelector('span').lang === 'ja').click();
+      await tick();
+      const selectedJa = window.__AGContextMeter.getPanelLanguage();
+      const persistedJa = localStorage.getItem('ag_panel_language');
+
+      pill.click();
+      root.getElementById('ag-sa-act-language').click();
+      const dialogJa = root.querySelector('dialog:modal');
+      const currentAfterJa = [...dialogJa.querySelectorAll('.sa-language-list button')]
+        .find(button => button.getAttribute('aria-pressed') === 'true')?.querySelector('span').lang;
+      const arBtn = [...dialogJa.querySelectorAll('.sa-language-list button')].find(b => b.querySelector('span').lang === 'ar');
+      arBtn.click();
+      await tick();
+
+      pill.click();
+      root.getElementById('ag-sa-act-language').click();
+      const dialogAr = root.querySelector('dialog:modal');
+      const arDir = dialogAr.dir;
+      const arSearch = dialogAr.querySelector('input');
+      arSearch.value = 'English';
+      arSearch.dispatchEvent(new Event('input'));
+      const enMatches = [...dialogAr.querySelectorAll('.sa-language-list button')].filter(button => !button.hidden);
+      enMatches[0].click();
+      await tick();
+      return {
+        langs,
+        current,
+        byCode,
+        byNative,
+        byEnglish,
+        selectedJa,
+        persistedJa,
+        currentAfterJa,
+        arDir,
+        matches: enMatches.length,
+        selected: window.__AGContextMeter.getPanelLanguage()
+      };
     })()`);
-    assert.deepEqual(picker, { langs: ['zh-CN', 'en'], current: 'zh-CN', matches: 1, selected: 'en' });
+    assert.deepEqual(picker.langs, expectedLangs);
+    assert.equal(picker.current, 'zh-CN');
+    assert.ok(picker.byCode.includes('ja'));
+    assert.deepEqual(picker.byNative, ['ja']);
+    assert.deepEqual(picker.byEnglish, ['ja']);
+    assert.equal(picker.selectedJa, 'ja');
+    assert.equal(picker.persistedJa, 'ja');
+    assert.equal(picker.currentAfterJa, 'ja');
+    assert.equal(picker.arDir, 'rtl');
+    assert.equal(picker.matches, 1);
+    assert.equal(picker.selected, 'en');
     await sleep(450);
 
     // 强制触发一次宿主中文汉化全页保底扫描，验证隔离盾无任何越界翻译

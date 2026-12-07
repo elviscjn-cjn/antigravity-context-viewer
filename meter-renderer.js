@@ -1,6 +1,6 @@
 (function () {
-  const METER_VERSION = '1.0.13';
-  const METER_DISPLAY_VERSION = '1.0.13';
+  const METER_VERSION = '1.0.14';
+  const METER_DISPLAY_VERSION = '1.0.14';
 
   'use strict';
   const __hasCustomHostTransport = typeof globalThis !== 'undefined'
@@ -22682,7 +22682,7 @@
         aria-label="Antigravity Context Meter" data-i18n-aria="panel.ctx.fullName">💬 当前会话上下文</span>
     </div>
     <div class="panel-header-actions ctx-header-actions">
-      <span id="v" class="panel-version-text">1.0.13</span>
+      <span id="v" class="panel-version-text">1.0.14</span>
       <button id="btn-github-repo" class="panel-icon-btn" type="button" aria-label="打开 GitHub 仓库"
         data-i18n-aria="header.github.aria" title="打开 GitHub 仓库" data-i18n-title="header.github.aria">
         <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor">
@@ -25046,7 +25046,7 @@
         data-i18n="tokens.title">本机已记录用量</span>
     </div>
     <div class="panel-header-actions">
-      <span id="v-tokens" class="panel-version-text">1.0.13</span>
+      <span id="v-tokens" class="panel-version-text">1.0.14</span>
       <button id="close-tokens" class="panel-icon-btn" type="button" aria-label="收起详情"
         data-i18n-aria="header.close.aria">×</button>
     </div>
@@ -26314,7 +26314,7 @@
     <div style="display:flex;align-items:center;gap:6px">
       <span id="up-pop-title" style="font-weight:600;font-size:12px;color:var(--ag-text-primary)"
         data-i18n="update.title">🚀 检查更新</span>
-      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">1.0.13</span>
+      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">1.0.14</span>
     </div>
     <button id="btn-close-update-pop" class="panel-icon-btn" type="button"
       style="padding:1px 5px;font-size:13px">×</button>
@@ -67938,35 +67938,94 @@ let activeCnyTimerId = null;
   }
 
   let highlightedSetting;
+  let highlightedSettingOverlay;
   let highlightTimer;
+  let settingsHighlightPropertyStyle;
   const settingsHighlightStyles = new Map();
+  const SETTINGS_HIGHLIGHT_DURATION_MS = 1900;
+  const SETTINGS_HIGHLIGHT_PROPERTY_STYLE_ID = 'ag-settings-highlight-property';
+  const VOID_TAG_PATTERN = /^(INPUT|IMG|BR|HR|AREA|BASE|COL|EMBED|LINK|META|SOURCE|TRACK|WBR)$/i;
+
+  function ensureSettingsHighlightPropertyStyle() {
+    if (settingsHighlightPropertyStyle?.isConnected) return;
+    const head = document.head || document.documentElement;
+    if (!head) return;
+    const existing = document.getElementById(SETTINGS_HIGHLIGHT_PROPERTY_STYLE_ID);
+    if (existing) {
+      settingsHighlightPropertyStyle = existing;
+      return;
+    }
+    // @property 仅在文档级样式表中生效，单独注册在 document.head 以支持 Shadow DOM 内的角度插值
+    const propStyle = document.createElement('style');
+    propStyle.id = SETTINGS_HIGHLIGHT_PROPERTY_STYLE_ID;
+    propStyle.textContent = "@property --ag-settings-angle{syntax:'<angle>';inherits:false;initial-value:0deg}";
+    head.appendChild(propStyle);
+    settingsHighlightPropertyStyle = propStyle;
+  }
 
   function clearSettingsHighlight() {
     clearTimeout(highlightTimer);
-    highlightedSetting?.classList.remove('ag-settings-highlight');
+    if (highlightedSetting) {
+      highlightedSetting.classList.remove(
+        'ag-settings-highlight',
+        'ag-settings-highlight-relative',
+        'ag-settings-highlight-overlay-host'
+      );
+    }
+    highlightedSettingOverlay?.remove();
+    highlightedSettingOverlay = null;
     highlightedSetting = null;
   }
 
   function highlightSettingsTarget(target) {
     if (!target?.isConnected || !target.getRootNode) return;
+    ensureSettingsHighlightPropertyStyle();
     const root = target.getRootNode();
     let style = settingsHighlightStyles.get(root);
     if (!style?.isConnected) {
       style = document.createElement('style');
-      style.textContent = `.ag-settings-highlight{position:relative;isolation:isolate}
-@property --ag-settings-angle{syntax:'<angle>';inherits:false;initial-value:0deg}
-.ag-settings-highlight::before,.ag-settings-highlight::after{content:'';pointer-events:none;position:absolute;inset:0;border-radius:12px;opacity:0;animation:agSettingsBreathe 1.9s ease-in-out 1}
-.ag-settings-highlight::before{padding:2px;background:conic-gradient(from var(--ag-settings-angle),#4285f4,#34a853,#fbbc04,#ea4335,#4285f4);mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude}.ag-settings-highlight::after{box-shadow:0 0 7px 1px #4285f455,inset 0 0 6px #4285f42e}
+      style.textContent = `.ag-settings-highlight{isolation:isolate}
+.ag-settings-highlight-relative{position:relative}
+.ag-settings-highlight:not(.ag-settings-highlight-overlay-host)::before,.ag-settings-highlight:not(.ag-settings-highlight-overlay-host)::after,.ag-settings-highlight-overlay::before,.ag-settings-highlight-overlay::after{content:'';pointer-events:none;position:absolute;inset:0;border-radius:12px;opacity:0;animation:agSettingsBreathe 1.9s ease-in-out 1}
+.ag-settings-highlight:not(.ag-settings-highlight-overlay-host)::before,.ag-settings-highlight-overlay::before{padding:2px;background:conic-gradient(from var(--ag-settings-angle),#4285f4,#34a853,#fbbc04,#ea4335,#4285f4);mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude}
+.ag-settings-highlight:not(.ag-settings-highlight-overlay-host)::after,.ag-settings-highlight-overlay::after{box-shadow:0 0 7px 1px #4285f455,inset 0 0 6px #4285f42e}
+.ag-settings-highlight-overlay{position:absolute;inset:0;pointer-events:none;border-radius:inherit}
 @keyframes agSettingsBreathe{0%{opacity:0;--ag-settings-angle:0deg}46%{opacity:.85;--ag-settings-angle:18deg}100%{opacity:0;--ag-settings-angle:42deg}}
-@media(prefers-reduced-motion:reduce){.ag-settings-highlight::before,.ag-settings-highlight::after{animation:none}.ag-settings-highlight{outline:2px solid #4285f4;outline-offset:-2px}}`;
+@media(prefers-reduced-motion:reduce){.ag-settings-highlight:not(.ag-settings-highlight-overlay-host)::before,.ag-settings-highlight:not(.ag-settings-highlight-overlay-host)::after,.ag-settings-highlight-overlay::before,.ag-settings-highlight-overlay::after{animation:none}.ag-settings-highlight{outline:2px solid #4285f4;outline-offset:-2px}}`;
       (root.head || root).appendChild(style);
       settingsHighlightStyles.set(root, style);
     }
     clearSettingsHighlight();
+    let needsRelative = false;
+    let hasOwnPseudo = false;
+    if (typeof getComputedStyle === 'function') {
+      try {
+        needsRelative = getComputedStyle(target).position === 'static';
+        const beforeContent = getComputedStyle(target, '::before').content;
+        const afterContent = getComputedStyle(target, '::after').content;
+        const isActivePseudo = (val) => Boolean(val && val !== 'none' && val !== 'normal');
+        hasOwnPseudo = isActivePseudo(beforeContent) || isActivePseudo(afterContent);
+      } catch {
+        // 轻量 DOM 环境缺少完整计算样式时保持默认行为
+        needsRelative = false;
+        hasOwnPseudo = false;
+      }
+    }
     void target.offsetWidth;
+    if (needsRelative) target.classList.add('ag-settings-highlight-relative');
     target.classList.add('ag-settings-highlight');
+    if (hasOwnPseudo) {
+      target.classList.add('ag-settings-highlight-overlay-host');
+      if (!VOID_TAG_PATTERN.test(String(target.tagName || ''))) {
+        const overlay = document.createElement('span');
+        overlay.className = 'ag-settings-highlight-overlay';
+        overlay.setAttribute('aria-hidden', 'true');
+        target.appendChild(overlay);
+        highlightedSettingOverlay = overlay;
+      }
+    }
     highlightedSetting = target;
-    highlightTimer = setTimeout(clearSettingsHighlight, 1900);
+    highlightTimer = setTimeout(clearSettingsHighlight, SETTINGS_HIGHLIGHT_DURATION_MS);
   }
 
   function onSettingsTarget(event) {
@@ -67978,6 +68037,8 @@ let activeCnyTimerId = null;
     clearSettingsHighlight();
     for (const style of settingsHighlightStyles.values()) style.remove();
     settingsHighlightStyles.clear();
+    settingsHighlightPropertyStyle?.remove();
+    settingsHighlightPropertyStyle = null;
   });
 
   function focusSettingsCardSection(targetId) {
@@ -127456,29 +127517,35 @@ ${sharedTierBadgeCss}
   padding: 20px;
   border: 1px solid var(--sa-border);
   border-radius: 16px;
-  background: #19191d;
+  background: var(--sa-quota-card-bg, #19191d);
+  box-shadow: var(--sa-pop-shadow);
   color: var(--sa-text);
   font: inherit;
   pointer-events: auto;
 }
 :host([data-theme="light"]) .sa-language-dialog,
-:host([data-panel-tone="light"]) .sa-language-dialog { background: white; }
+:host([data-panel-tone="light"]) .sa-language-dialog { background: #ffffff; }
 .sa-language-dialog[open] { display: flex; flex-direction: column; gap: 14px; }
 .sa-language-dialog::backdrop { background: rgb(0 0 0 / 40%); }
-.sa-language-head { display: flex; align-items: center; justify-content: space-between; }
+.sa-language-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .sa-language-head h2 { margin: 0; font-size: 17px; }
 .sa-language-dialog button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.sa-language-head button { font-size: 22px; padding: 2px 8px; }
+.sa-language-head button { font-size: 22px; line-height: 1; padding: 2px 8px; border-radius: 6px; }
+.sa-language-head button:hover { background: var(--sa-hover); }
 .sa-language-dialog input {
   box-sizing: border-box; width: 100%; padding: 9px 12px; border-radius: 8px;
   border: 1px solid var(--sa-border); background: var(--sa-hover); color: inherit; font: inherit;
 }
+.sa-language-dialog input::placeholder { color: var(--sa-text-muted); }
 .sa-language-dialog :focus-visible { outline: 2px solid var(--sa-accent); outline-offset: -2px; }
 .sa-language-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(205px, 100%), 1fr)); align-content: start; gap: 5px; overflow-y: auto; }
-.sa-language-list button { position: relative; border-radius: 8px; padding: 10px 12px; padding-inline-end: 32px; text-align: start; }
+.sa-language-list button {
+  display: flex; flex-direction: column; align-items: flex-start; width: 100%;
+  position: relative; border-radius: 8px; padding: 10px 12px; padding-inline-end: 32px; text-align: start;
+}
 .sa-language-list button:hover { background: var(--sa-hover); }
 .sa-language-list button[aria-pressed="true"] { background: var(--sa-ring-alpha); }
-.sa-language-list button[aria-pressed="true"]::after { content: '✓'; position: absolute; inset-inline-end: 12px; top: 30%; color: var(--sa-accent); }
+.sa-language-list button[aria-pressed="true"]::after { content: '✓'; position: absolute; inset-inline-end: 12px; top: 50%; transform: translateY(-50%); color: var(--sa-accent); font-weight: 600; }
 .sa-language-list small { display: block; color: var(--sa-text-sec); margin-top: 2px; }
 .sa-language-dialog [hidden] { display: none; }
 .sa-action {
@@ -127601,10 +127668,10 @@ ${sharedTierBadgeCss}
     return `
 <div id="ag-sa-anchor" class="sa-anchor">
   <div class="sa-row">
-  <button id="ag-sa-avatar-btn" class="sa-avatar-btn" type="button" aria-haspopup="menu" aria-expanded="false">
+  <button id="ag-sa-avatar-btn" class="sa-avatar-btn is-profile-link" type="button" data-om-profile-entry="sidebar-avatar">
     <span id="ag-sa-avatar-ring" class="sa-avatar-ring" data-paid-ring="false" aria-hidden="true">
       <span class="sa-avatar-ring-gap">
-        <span id="ag-sa-avatar" class="sa-avatar" aria-hidden="true">
+        <span id="ag-sa-avatar" class="sa-avatar is-profile-link" aria-hidden="true">
           <span id="ag-sa-avatar-text">?</span>
         </span>
       </span>
@@ -127862,7 +127929,7 @@ ${sharedTierBadgeCss}
     } catch { }
   }
 
-  function openMenu(anchorOverride = null) {
+  function openMenu(anchorOverride = null, openerOverride = null) {
     if (disposed) return false;
     if (!shadowRoot) {
       ensureHostCreated();
@@ -127874,7 +127941,10 @@ ${sharedTierBadgeCss}
       clearTimeout(closeAnimTimer);
       closeAnimTimer = null;
     }
-    menuOpener = anchorOverride || shadowRoot.activeElement || shadowRoot.getElementById(compactMode ? 'ag-sa-avatar-btn' : 'ag-sa-trigger');
+    menuOpener = openerOverride
+      || anchorOverride
+      || shadowRoot.activeElement
+      || shadowRoot.getElementById(compactMode ? 'ag-sa-avatar-btn' : 'ag-sa-trigger');
     menuOpen = true;
     isClosing = false;
     pillReady = false;
@@ -127882,10 +127952,14 @@ ${sharedTierBadgeCss}
     try { onMenuOpen?.(); } catch { }
     const anchor = shadowRoot.getElementById('ag-sa-anchor');
     const trig = shadowRoot.getElementById('ag-sa-trigger');
+    const avatarBtn = shadowRoot.getElementById('ag-sa-avatar-btn');
     const pop = getPopEl('ag-sa-popover');
     if (anchor) anchor.classList.add('is-open');
     if (trig) trig.setAttribute('aria-expanded', 'true');
-    shadowRoot.getElementById('ag-sa-avatar-btn')?.setAttribute('aria-expanded', 'true');
+    if (avatarBtn) {
+      if (compactMode) avatarBtn.setAttribute('aria-expanded', 'true');
+      else avatarBtn.removeAttribute?.('aria-expanded');
+    }
     if (popoverHostEl && document.body && popoverHostEl.parentElement !== document.body) {
       try { document.body.appendChild(popoverHostEl); } catch { }
     }
@@ -127946,11 +128020,15 @@ ${sharedTierBadgeCss}
     activeHoverEl = null;
     const anchor = shadowRoot.getElementById('ag-sa-anchor');
     const trig = shadowRoot.getElementById('ag-sa-trigger');
+    const avatarBtn = shadowRoot.getElementById('ag-sa-avatar-btn');
     const pop = getPopEl('ag-sa-popover');
     const pill = getPopEl('ag-sa-hover-pill');
     if (anchor) anchor.classList.remove('is-open');
     if (trig) trig.setAttribute('aria-expanded', 'false');
-    shadowRoot.getElementById('ag-sa-avatar-btn')?.setAttribute('aria-expanded', 'false');
+    if (avatarBtn) {
+      if (compactMode) avatarBtn.setAttribute('aria-expanded', 'false');
+      else avatarBtn.removeAttribute?.('aria-expanded');
+    }
     if (pill) pill.style.opacity = '0';
 
     const finishHide = () => {
@@ -127965,7 +128043,14 @@ ${sharedTierBadgeCss}
         popoverHostEl.style.height = '0px';
         popoverHostEl.style.pointerEvents = 'none';
       }
-      if (restoreFocus) menuOpener?.focus?.({ preventScroll: true });
+      if (restoreFocus && menuOpener && typeof menuOpener.focus === 'function') {
+        try {
+          menuOpener.focus({ preventScroll: true });
+        } catch {
+          // 部分测试环境不支持 preventScroll 选项
+          menuOpener.focus();
+        }
+      }
     };
 
     if (immediate || prefersReducedMotion() || !pop || pop.hidden) {
@@ -128503,10 +128588,26 @@ ${sharedTierBadgeCss}
     if (avatarBtnEl) {
       avatarBtnEl.setAttribute('data-paid-ring', showPaidAvatarRing ? 'true' : 'false');
     }
+    if (avatarEl) {
+      avatarEl.classList?.toggle?.('is-profile-link', !compactMode);
+      avatarEl.setAttribute('aria-hidden', 'true');
+    }
     if (avatarBtnEl) {
-      const hint = t('sidebarAccount.triggerAria') + ' ' + dispName;
-      avatarBtnEl.setAttribute('aria-label', hint);
-      avatarBtnEl.title = hint;
+      const profileHint = t('sidebarAccount.openProfileHome');
+      avatarBtnEl.classList?.toggle?.('is-profile-link', !compactMode);
+      if (compactMode) {
+        avatarBtnEl.setAttribute('aria-label', `${t('sidebarAccount.triggerAria')} ${dispName}`);
+        avatarBtnEl.setAttribute('aria-haspopup', 'menu');
+        avatarBtnEl.setAttribute('aria-expanded', menuOpen ? 'true' : 'false');
+        avatarBtnEl.title = `${dispName}${planInfo.fullText ? ` · ${planInfo.fullText}` : ''}`;
+        avatarBtnEl.removeAttribute?.('data-om-profile-entry');
+      } else {
+        avatarBtnEl.setAttribute('aria-label', profileHint);
+        avatarBtnEl.removeAttribute?.('aria-haspopup');
+        avatarBtnEl.removeAttribute?.('aria-expanded');
+        avatarBtnEl.title = profileHint;
+        avatarBtnEl.setAttribute('data-om-profile-entry', 'sidebar-avatar');
+      }
     }
     if (statusDot) {
       const dotTone = !activeAcc ? 'muted' : (activeAcc.suspended ? 'danger' : (activeAcc.authInvalid ? 'warn' : 'ok'));
@@ -128620,6 +128721,13 @@ ${sharedTierBadgeCss}
     const languageLabel = getPopEl('ag-sa-lbl-language');
     if (languageLabel) languageLabel.textContent = t('sidebarAccount.language');
     if (lblSettings) lblSettings.textContent = t('sidebarAccount.settings');
+    const popNode = getPopEl('ag-sa-popover');
+    if (popNode) {
+      const isRtlMenu = typeof globalThis.__AG_IS_RTL_PANEL_LANG__ === 'function'
+        ? globalThis.__AG_IS_RTL_PANEL_LANG__(lastLang)
+        : lastLang === 'ar';
+      popNode.dir = isRtlMenu ? 'rtl' : 'ltr';
+    }
 
     const actRefresh = getPopEl('ag-sa-act-refresh');
     if (actRefresh) {
@@ -128870,9 +128978,19 @@ ${sharedTierBadgeCss}
   function openLanguagePicker() {
     if (typeof onSelectLanguage !== 'function') return;
     const root = popoverShadowRoot || shadowRoot;
-    if (!root || root.querySelector('.sa-language-dialog')) return;
+    if (!root || root.querySelector('.sa-language-dialog[open]')) return;
+    for (const stale of root.querySelectorAll('.sa-language-dialog:not([open])')) {
+      stale.remove();
+    }
+    syncTheme();
+    const current = getState().lang || lastLang || 'zh-CN';
+    const isRtl = typeof globalThis.__AG_IS_RTL_PANEL_LANG__ === 'function'
+      ? globalThis.__AG_IS_RTL_PANEL_LANG__(current)
+      : current === 'ar';
     const dialog = document.createElement('dialog');
     dialog.className = 'sa-language-dialog';
+    dialog.dir = isRtl ? 'rtl' : 'ltr';
+    dialog.lang = current;
     dialog.setAttribute('aria-labelledby', 'ag-sa-language-title');
     dialog.innerHTML = '<header class="sa-language-head"><h2 id="ag-sa-language-title"></h2><button type="button">×</button></header><input type="search" autofocus/><div class="sa-language-list"></div><div role="status" hidden></div>';
     dialog.querySelector('h2').textContent = t('sidebarAccount.chooseLanguage');
@@ -128885,13 +129003,26 @@ ${sharedTierBadgeCss}
     const list = dialog.querySelector('.sa-language-list');
     const empty = dialog.querySelector('[role="status"]');
     empty.textContent = t('sidebarAccount.noLanguages');
-    const current = getState().lang || lastLang;
-    const english = new Intl.DisplayNames(['en'], { type: 'language' });
-    const local = new Intl.DisplayNames([current], { type: 'language' });
-    const normalize = value => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().trim();
+    let english = null;
+    let local = null;
+    if (typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
+      try {
+        english = new Intl.DisplayNames(['en'], { type: 'language' });
+      } catch {
+        // 环境缺少英文 Intl 数据时回退到自称标签
+        english = null;
+      }
+      try {
+        local = new Intl.DisplayNames([current], { type: 'language' });
+      } catch {
+        // 当前语言标签不被 Intl 识别时仅按代码与英文搜索
+        local = null;
+      }
+    }
+    const normalize = (value) => String(value || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().trim();
+    const languages = Array.isArray(globalThis.__AG_PANEL_LANGUAGES__) ? globalThis.__AG_PANEL_LANGUAGES__ : [];
     const choices = [];
-    for (const { code, label } of globalThis.__AG_PANEL_LANGUAGES__) {
-      if (code !== 'zh-CN' && code !== 'en') continue;
+    for (const { code, label } of languages) {
       const option = document.createElement('button');
       option.type = 'button';
       option.setAttribute('aria-pressed', String(current === code));
@@ -128900,16 +129031,34 @@ ${sharedTierBadgeCss}
       native.textContent = label;
       const subtitle = document.createElement('small');
       subtitle.lang = 'en';
-      // Display the script name alongside the native label.
-      const displayCode = code === 'zh-CN' ? 'zh-Hans' : code;
-      subtitle.textContent = english.of(displayCode);
+      // 映射到书写变体标签，让英文副标题区分简体与繁体中文
+      const displayCode = code === 'zh-CN' ? 'zh-Hans' : (code === 'zh-TW' ? 'zh-Hant' : code);
+      let englishName = label;
+      if (english) {
+        try {
+          englishName = english.of(displayCode) || label;
+        } catch {
+          // 个别语言标签无法解析时保留本地名称
+          englishName = label;
+        }
+      }
+      let localName = '';
+      if (local) {
+        try {
+          localName = local.of(displayCode) || '';
+        } catch {
+          // 本地化显示名缺失时跳过该索引项
+          localName = '';
+        }
+      }
+      subtitle.textContent = englishName;
       option.append(native, subtitle);
       option.onclick = () => {
         onSelectLanguage(code);
         dialog.close();
       };
       list.appendChild(option);
-      choices.push({ option, text: normalize([code, displayCode, label, subtitle.textContent, local.of(displayCode)].join(' ')) });
+      choices.push({ option, text: normalize([code, displayCode, label, englishName, localName].filter(Boolean).join(' ')) });
     }
     search.oninput = () => {
       const query = normalize(search.value);
@@ -128917,6 +129066,12 @@ ${sharedTierBadgeCss}
       empty.hidden = choices.some(({ option }) => !option.hidden);
       list.scrollTop = 0;
     };
+    dialog.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        // 阻止 Escape 继续冒泡到宿主外层弹窗
+        ev.stopPropagation();
+      }
+    });
     dialog.addEventListener('close', () => {
       dialog.remove();
       closeMenu(true, true);
@@ -128930,12 +129085,15 @@ ${sharedTierBadgeCss}
     if (!shadowRoot || shadowRoot.__agSaBound) return;
     shadowRoot.__agSaBound = true;
 
-    // The avatar and account name share the menu in both sidebar layouts.
     const avatarBtn = shadowRoot.getElementById('ag-sa-avatar-btn');
     avatarBtn?.addEventListener('click', (ev) => {
       ev?.stopPropagation?.();
-      if (menuOpen) closeMenu(false);
-      else openMenu(avatarBtn);
+      if (compactMode) {
+        if (menuOpen) closeMenu(false);
+        else openMenu(null, avatarBtn);
+        return;
+      }
+      triggerProfileHomeOpen('sidebar-avatar');
     });
 
     const trig = shadowRoot.getElementById('ag-sa-trigger');
@@ -128943,7 +129101,7 @@ ${sharedTierBadgeCss}
       if (ev?.target?.closest?.('#ag-sa-quota-ring')) return;
       ev?.stopPropagation?.();
       if (menuOpen) closeMenu(false);
-      else openMenu();
+      else openMenu(null, trig);
     });
     trig?.addEventListener('keydown', (ev) => {
       if (ev?.target?.closest?.('#ag-sa-quota-ring')) return;
@@ -212593,7 +212751,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: 'ad0f4847ba4212dd',
+    buildId: '83b3f30e15b32b84',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
