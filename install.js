@@ -1040,55 +1040,74 @@ async function install(options = {}) {
           }
         }
 
-        // 12. 同步部署 CLI 辅助定位程序（仅在 Windows 平台写入 cli-window-helper.exe，不写入 macOS/Linux 应用包）
+        // 12. 同步部署 CLI 辅助定位程序（仅在 Windows 平台且检测到 .NET Framework 4.5+ 可用时写入 cli-window-helper.exe）
         let helperSha = null;
         let builtHelperTempDir = null;
         const effectiveHelperPlatform = options._platform || process.platform;
         if (effectiveHelperPlatform === 'win32') {
+          let netfxReady = true;
           try {
-            const helperCandidates = [
-              path.join(__dirname, 'scripts', 'cli-window-helper.exe'),
-              path.join(__dirname, '..', 'scripts', 'cli-window-helper.exe'),
-              path.join(stateDir, 'cli-window-helper.exe'),
-              path.join(path.dirname(installed), 'bin', 'cli-window-helper.exe')
-            ];
-            let helperSrc = null;
-            if (!options.customAsarPath && !isIsolatedTestPath(installed)) {
-              const csSrc = path.join(__dirname, 'scripts', 'cli-window-helper.cs');
-              if (fs.existsSync(csSrc)) {
-                try {
-                  const { ensureWindowsHelper } = require('./scripts/package-release');
-                  const built = ensureWindowsHelper({ rootDir: __dirname });
-                  if (built?.helperPath && fs.existsSync(built.helperPath)) {
-                    helperSrc = built.helperPath;
-                    builtHelperTempDir = built.tempDir || null;
-                  }
-                } catch { }
+            const { checkNetFramework45Available } = require('./meter-cli-launcher');
+            const netfxCheck = typeof options._checkNetFx === 'function'
+              ? options._checkNetFx()
+              : checkNetFramework45Available({
+                _platform: effectiveHelperPlatform,
+                _queryRegistry: options._queryRegistry,
+                _execFileSync: options._execFileSync,
+                _env: options._env
+              });
+            netfxReady = Boolean(netfxCheck && netfxCheck.available);
+          } catch {
+            netfxReady = false;
+          }
+          if (!netfxReady) {
+            console.log('未检测到可用的 .NET Framework 4.5+ 运行时，已跳过 cli-window-helper.exe 部署（不影响核心功能，CLI 将自动使用标准控制台启动）.');
+          } else {
+            try {
+              const helperCandidates = [
+                path.join(__dirname, 'scripts', 'cli-window-helper.exe'),
+                path.join(__dirname, '..', 'scripts', 'cli-window-helper.exe'),
+                path.join(stateDir, 'cli-window-helper.exe'),
+                path.join(path.dirname(installed), 'bin', 'cli-window-helper.exe')
+              ];
+              let helperSrc = null;
+              if (!options.customAsarPath && !isIsolatedTestPath(installed)) {
+                const csSrc = path.join(__dirname, 'scripts', 'cli-window-helper.cs');
+                if (fs.existsSync(csSrc)) {
+                  try {
+                    const { ensureWindowsHelper } = require('./scripts/package-release');
+                    const built = ensureWindowsHelper({ rootDir: __dirname });
+                    if (built?.helperPath && fs.existsSync(built.helperPath)) {
+                      helperSrc = built.helperPath;
+                      builtHelperTempDir = built.tempDir || null;
+                    }
+                  } catch { }
+                }
               }
-            }
-            if (!helperSrc) {
-              helperSrc = helperCandidates.find(p => fs.existsSync(p));
-            }
-            if (helperSrc) {
-              helperSha = sha(fs.readFileSync(helperSrc));
-              const deployedHelperPath = path.join(stateDir, 'cli-window-helper.exe');
-              if (deployedHelperPath !== helperSrc) {
-                fs.copyFileSync(helperSrc, deployedHelperPath);
+              if (!helperSrc) {
+                helperSrc = helperCandidates.find(p => fs.existsSync(p));
               }
-              const deployedSha = sha(fs.readFileSync(deployedHelperPath));
-              if (deployedSha !== helperSha) {
-                throw new Error(`部署的 helper 哈希不一致 (目标: ${deployedSha}, 源: ${helperSha})`);
+              if (helperSrc) {
+                helperSha = sha(fs.readFileSync(helperSrc));
+                const deployedHelperPath = path.join(stateDir, 'cli-window-helper.exe');
+                if (deployedHelperPath !== helperSrc) {
+                  fs.copyFileSync(helperSrc, deployedHelperPath);
+                }
+                const deployedSha = sha(fs.readFileSync(deployedHelperPath));
+                if (deployedSha !== helperSha) {
+                  throw new Error(`部署的 helper 哈希不一致 (目标: ${deployedSha}, 源: ${helperSha})`);
+                }
+                const resBinDir = path.join(path.dirname(installed), 'bin');
+                if (fs.existsSync(resBinDir)) {
+                  try {
+                    fs.copyFileSync(helperSrc, path.join(resBinDir, 'cli-window-helper.exe'));
+                  } catch { }
+                }
               }
-              const resBinDir = path.join(path.dirname(installed), 'bin');
-              if (fs.existsSync(resBinDir)) {
-                try {
-                  fs.copyFileSync(helperSrc, path.join(resBinDir, 'cli-window-helper.exe'));
-                } catch { }
+            } finally {
+              if (builtHelperTempDir) {
+                try { fs.rmSync(builtHelperTempDir, { recursive: true, force: true }); } catch { }
               }
-            }
-          } finally {
-            if (builtHelperTempDir) {
-              try { fs.rmSync(builtHelperTempDir, { recursive: true, force: true }); } catch { }
             }
           }
         }

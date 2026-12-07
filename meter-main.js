@@ -2308,7 +2308,75 @@ function countOpenHostWindows() {
 
 const DWM_COLOR_NONE = 0xFFFFFFFE;
 const DWM_COLOR_DEFAULT = 0xFFFFFFFF;
-const lastDwmFrameSigByWin = new WeakMap();
+let lastDwmFrameSigByWin = new WeakMap();
+const DWM_CIRCUIT_FILE_NAME = 'dwm-helper-circuit.json';
+let dwmHelperCircuitLoaded = false;
+let dwmHelperCircuitBroken = false;
+let dwmHelperCircuitReason = null;
+let dwmHelperCircuitLogged = false;
+
+function getDwmCircuitFilePath(options = {}) {
+  const dir = options._stateDir || getStateDir();
+  return path.join(dir, DWM_CIRCUIT_FILE_NAME);
+}
+
+function loadPersistedDwmHelperCircuit(options = {}) {
+  if (dwmHelperCircuitLoaded && !options._stateDir) return dwmHelperCircuitBroken;
+  if (!options._stateDir) dwmHelperCircuitLoaded = true;
+  if (options._skipPersistedCircuit === true) return dwmHelperCircuitBroken;
+  try {
+    const fp = getDwmCircuitFilePath(options);
+    if (!fs.existsSync(fp)) return dwmHelperCircuitBroken;
+    const raw = JSON.parse(fs.readFileSync(fp, 'utf8'));
+    if (raw && raw.disabled === true && String(raw.pluginVersion || '') === String(PROJECT_VERSION || '')) {
+      dwmHelperCircuitBroken = true;
+      dwmHelperCircuitReason = String(raw.reason || 'helper_circuit_open');
+    }
+  } catch { }
+  return dwmHelperCircuitBroken;
+}
+
+function tripDwmHelperCircuit(reason, details = {}, options = {}) {
+  const safeReason = String(reason || 'helper_failed');
+  dwmHelperCircuitBroken = true;
+  dwmHelperCircuitReason = safeReason;
+  dwmHelperCircuitLoaded = true;
+  if (!dwmHelperCircuitLogged) {
+    dwmHelperCircuitLogged = true;
+    logDiagnostic('win11_dwm_frame:circuit_open', {
+      reason: safeReason,
+      pluginVersion: PROJECT_VERSION,
+      ...details
+    });
+  }
+  if (options._skipPersistedCircuit !== true) {
+    try {
+      const fp = getDwmCircuitFilePath(options);
+      fs.mkdirSync(path.dirname(fp), { recursive: true });
+      fs.writeFileSync(fp, JSON.stringify({
+        disabled: true,
+        pluginVersion: PROJECT_VERSION,
+        reason: safeReason,
+        error: details?.error ? String(details.error).slice(0, 300) : null,
+        updatedAt: new Date().toISOString()
+      }, null, 2), 'utf8');
+    } catch { }
+  }
+}
+
+function resetWin11DwmHelperStateForTest() {
+  lastDwmFrameSigByWin = new WeakMap();
+  dwmHelperCircuitLoaded = false;
+  dwmHelperCircuitBroken = false;
+  dwmHelperCircuitReason = null;
+  dwmHelperCircuitLogged = false;
+  try {
+    const { resetNetFrameworkCheckCacheForTest } = require('./meter-cli-launcher');
+    if (typeof resetNetFrameworkCheckCacheForTest === 'function') {
+      resetNetFrameworkCheckCacheForTest();
+    }
+  } catch { }
+}
 
 function isWindowUsingCustomControls(win) {
   if (!win) return false;
@@ -2436,15 +2504,72 @@ function syncWin11WindowFrameBorder(win, options = {}) {
     ? (hexToWin32ColorRef(surfaceHex) ?? hexToWin32ColorRef('#212121'))
     : DWM_COLOR_DEFAULT;
 
+  // 若已触发当前进程或当前版本的失败熔断，直接跳过不再启动 helper
+  loadPersistedDwmHelperCircuit(options);
+  if (dwmHelperCircuitBroken) {
+    return {
+      applied: false,
+      skipped: true,
+      circuitBroken: true,
+      reason: dwmHelperCircuitReason || 'helper_circuit_open',
+      isDark,
+      surfaceHex
+    };
+  }
+
   const sig = `${hwndStr}|${isDark ? 1 : 0}|${borderColorRef}|${captionColorRef}`;
   if (!options.force && lastDwmFrameSigByWin.get(win) === sig) {
     return { applied: false, skipped: true, reason: 'unchanged', sig, isDark, surfaceHex };
   }
 
   const execFn = options._execFile || execFile;
-  if (process.env.AG_METER_TEST_MODE === '1' && !options._execFile) {
+  const hasSimulatedEnv = (
+    String(process.env.AG_SIMULATE_NETFX_UNAVAILABLE || '').trim() === '1'
+    || String(process.env.AG_SIMULATE_HELPER_FAIL || '').trim() === '1'
+  );
+  if (
+    process.env.AG_METER_TEST_MODE === '1'
+    && !options._execFile
+    && !options._checkNetFx
+    && !options._queryRegistry
+    && !options._execFileSync
+    && !hasSimulatedEnv
+  ) {
     lastDwmFrameSigByWin.set(win, sig);
     return { applied: true, simulated: true, sig, isDark, surfaceHex, borderColorRef, captionColorRef };
+  }
+
+  // 启动前先只读检查 .NET Framework 4.5+ 是否可用（带进程级缓存），不可用时不启动 helper
+  let netfxStatus = null;
+  try {
+    if (typeof options._checkNetFx === 'function') {
+      netfxStatus = options._checkNetFx();
+    } else {
+      const { checkNetFramework45Available } = require('./meter-cli-launcher');
+      netfxStatus = checkNetFramework45Available({
+        _platform: platform,
+        _queryRegistry: options._queryRegistry,
+        _execFileSync: options._execFileSync,
+        _env: options._env
+      });
+    }
+  } catch {
+    netfxStatus = { available: false, release: null, reason: 'netfx_unavailable' };
+  }
+  if (!netfxStatus || !netfxStatus.available) {
+    tripDwmHelperCircuit('netfx_unavailable', {
+      hwnd: hwndStr,
+      release: netfxStatus?.release ?? null,
+      simulated: Boolean(netfxStatus?.simulated)
+    }, options);
+    return {
+      applied: false,
+      skipped: true,
+      circuitBroken: true,
+      reason: 'netfx_unavailable',
+      isDark,
+      surfaceHex
+    };
   }
 
   let helperPath = options._helperPath || '';
@@ -2467,18 +2592,41 @@ function syncWin11WindowFrameBorder(win, options = {}) {
     `0x${(captionColorRef >>> 0).toString(16).padStart(8, '0')}`
   ];
   lastDwmFrameSigByWin.set(win, sig);
+
+  if (String(process.env.AG_SIMULATE_HELPER_FAIL || '').trim() === '1' && !options._execFile) {
+    tripDwmHelperCircuit('helper_failed', {
+      hwnd: hwndStr,
+      simulated: true,
+      error: 'Simulated cli-window-helper.exe CLR startup failure (0x80131700)'
+    }, options);
+    return {
+      applied: false,
+      circuitBroken: true,
+      reason: 'helper_failed',
+      simulated: true,
+      isDark,
+      surfaceHex
+    };
+  }
+
   try {
     execFn(helperPath, args, { windowsHide: true, timeout: 3000 }, (err) => {
       if (err) {
-        if (lastDwmFrameSigByWin.get(win) === sig) lastDwmFrameSigByWin.delete(win);
-        logDiagnostic('win11_dwm_frame:error', { hwnd: hwndStr, error: err.message });
+        tripDwmHelperCircuit('helper_failed', {
+          hwnd: hwndStr,
+          code: err?.code ?? null,
+          killed: Boolean(err?.killed),
+          error: err?.message || String(err)
+        }, options);
       }
     });
     return { applied: true, sig, hwnd: hwndStr, isDark, surfaceHex, borderColorRef, captionColorRef, args };
   } catch (err) {
-    lastDwmFrameSigByWin.delete(win);
-    logDiagnostic('win11_dwm_frame:spawn_error', { hwnd: hwndStr, error: err?.message || String(err) });
-    return { applied: false, error: err?.message || String(err) };
+    tripDwmHelperCircuit('helper_spawn_error', {
+      hwnd: hwndStr,
+      error: err?.message || String(err)
+    }, options);
+    return { applied: false, circuitBroken: true, reason: 'helper_spawn_error', error: err?.message || String(err) };
   }
 }
 
@@ -3427,3 +3575,4 @@ exports.hexToWin32ColorRef = hexToWin32ColorRef;
 exports.parseNativeWindowHandleId = parseNativeWindowHandleId;
 exports.syncNativeThemeSourceForHost = syncNativeThemeSourceForHost;
 exports.syncWin11WindowFrameBorder = syncWin11WindowFrameBorder;
+exports.resetWin11DwmHelperStateForTest = resetWin11DwmHelperStateForTest;

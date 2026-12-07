@@ -799,3 +799,254 @@ test('Windows 11 DWM 窗口外框暗色同步：COLORREF 换算、nativeTheme �
   assert.match(csSrc, /--set-dwm-frame/);
   assert.match(csSrc, /DWMWA_BORDER_COLOR\s*=\s*34/);
 });
+
+test('Issue #219 场景 1: .NET 可用时首次聚焦调用 helper 1 次，签名未变再次聚焦不重复调用', () => {
+  const meterMain = require('./meter-main');
+  meterMain.resetWin11DwmHelperStateForTest?.();
+  const tmpState = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-219-s1-'));
+  try {
+    const hwndBuf = Buffer.alloc(8);
+    hwndBuf.writeBigUInt64LE(BigInt(0x223344), 0);
+    const fakeWin = {
+      isDestroyed: () => false,
+      getNativeWindowHandle: () => hwndBuf,
+      setBackgroundColor: () => {}
+    };
+    const fakeTheme = { themeSource: 'system', shouldUseDarkColors: true };
+    const execCalls = [];
+    const mockExec = (file, args, opts, cb) => {
+      execCalls.push({ file, args });
+      if (typeof cb === 'function') cb(null, '', '');
+    };
+    const regOk = () => 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\NET Framework Setup\\NDP\\v4\\Full\r\n    Release    REG_DWORD    0x82348\r\n';
+
+    const first = meterMain.syncWin11WindowFrameBorder(fakeWin, {
+      _platform: 'win32',
+      _stateDir: tmpState,
+      _nativeTheme: fakeTheme,
+      _readHostThemeConfig: () => ({ mode: 'dark' }),
+      _helperPath: 'C:\\mock\\cli-window-helper.exe',
+      _queryRegistry: regOk,
+      _execFile: mockExec,
+      color: '#212121',
+      isDark: true
+    });
+    assert.equal(first.applied, true);
+    assert.equal(execCalls.length, 1);
+
+    // 签名不变时再连续聚焦 10 次，不重复调用 helper
+    for (let i = 0; i < 10; i += 1) {
+      const again = meterMain.syncWin11WindowFrameBorder(fakeWin, {
+        _platform: 'win32',
+        _stateDir: tmpState,
+        _nativeTheme: fakeTheme,
+        _readHostThemeConfig: () => ({ mode: 'dark' }),
+        _helperPath: 'C:\\mock\\cli-window-helper.exe',
+        _queryRegistry: regOk,
+        _execFile: mockExec,
+        color: '#212121',
+        isDark: true
+      });
+      assert.equal(again.skipped, true);
+      assert.equal(again.reason, 'unchanged');
+    }
+    assert.equal(execCalls.length, 1);
+  } finally {
+    meterMain.resetWin11DwmHelperStateForTest?.();
+    fs.rmSync(tmpState, { recursive: true, force: true });
+  }
+});
+
+test('Issue #219 场景 2: .NET 不可用时创建窗口、聚焦 20 次、切换 3 次主题，helper 调用次数为 0', () => {
+  const meterMain = require('./meter-main');
+  meterMain.resetWin11DwmHelperStateForTest?.();
+  const tmpState = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-219-s2-'));
+  try {
+    const hwndBuf = Buffer.alloc(8);
+    hwndBuf.writeBigUInt64LE(BigInt(0x334455), 0);
+    const fakeWin = {
+      isDestroyed: () => false,
+      getNativeWindowHandle: () => hwndBuf,
+      setBackgroundColor: () => {}
+    };
+    const fakeTheme = { themeSource: 'system', shouldUseDarkColors: true };
+    const execCalls = [];
+    const mockExec = (file, args, opts, cb) => {
+      execCalls.push({ file, args });
+      if (typeof cb === 'function') cb(null, '', '');
+    };
+    // 模拟精简系统注册表缺失 .NET 4.5+
+    const regMissing = () => { throw new Error('ERROR: The system was unable to find the specified registry key or value.'); };
+
+    // 1. 窗口创建
+    const onCreate = meterMain.syncWin11WindowFrameBorder(fakeWin, {
+      _platform: 'win32',
+      _stateDir: tmpState,
+      _nativeTheme: fakeTheme,
+      _readHostThemeConfig: () => ({ mode: 'dark' }),
+      _helperPath: 'C:\\mock\\cli-window-helper.exe',
+      _queryRegistry: regMissing,
+      _execFile: mockExec,
+      color: '#212121',
+      isDark: true
+    });
+    assert.equal(onCreate.applied, false);
+    assert.equal(onCreate.reason, 'netfx_unavailable');
+
+    // 2. 连续聚焦 20 次
+    for (let i = 0; i < 20; i += 1) {
+      meterMain.syncWin11WindowFrameBorder(fakeWin, {
+        _platform: 'win32',
+        _stateDir: tmpState,
+        _nativeTheme: fakeTheme,
+        _readHostThemeConfig: () => ({ mode: 'dark' }),
+        _helperPath: 'C:\\mock\\cli-window-helper.exe',
+        _queryRegistry: regMissing,
+        _execFile: mockExec,
+        color: '#212121',
+        isDark: true
+      });
+    }
+
+    // 3. 切换 3 次主题（含 force: true）
+    for (const nextDark of [false, true, false]) {
+      const rTheme = meterMain.syncWin11WindowFrameBorder(fakeWin, {
+        _platform: 'win32',
+        _stateDir: tmpState,
+        _nativeTheme: fakeTheme,
+        _readHostThemeConfig: () => ({ mode: nextDark ? 'dark' : 'light' }),
+        _helperPath: 'C:\\mock\\cli-window-helper.exe',
+        _queryRegistry: regMissing,
+        _execFile: mockExec,
+        color: nextDark ? '#212121' : '#fafafa',
+        isDark: nextDark,
+        force: true
+      });
+      assert.equal(rTheme.applied, false);
+      assert.equal(rTheme.reason, 'netfx_unavailable');
+    }
+
+    assert.equal(execCalls.length, 0, '.NET 不可用时 helper 调用次数必须为 0');
+    assert.ok(fs.existsSync(path.join(tmpState, 'dwm-helper-circuit.json')));
+  } finally {
+    meterMain.resetWin11DwmHelperStateForTest?.();
+    fs.rmSync(tmpState, { recursive: true, force: true });
+  }
+});
+
+test('Issue #219 场景 3: helper 第一次调用返回错误后立即熔断，再聚焦 20 次与切换主题调用次数仍为 1', () => {
+  const meterMain = require('./meter-main');
+  meterMain.resetWin11DwmHelperStateForTest?.();
+  const tmpState = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-219-s3-'));
+  try {
+    const hwndBuf = Buffer.alloc(8);
+    hwndBuf.writeBigUInt64LE(BigInt(0x445566), 0);
+    const fakeWin = {
+      isDestroyed: () => false,
+      getNativeWindowHandle: () => hwndBuf,
+      setBackgroundColor: () => {}
+    };
+    const fakeTheme = { themeSource: 'system', shouldUseDarkColors: true };
+    const execCalls = [];
+    const mockExecFail = (file, args, opts, cb) => {
+      execCalls.push({ file, args });
+      const err = new Error('CLR initialization error 0x80131700');
+      err.code = 3221225781;
+      if (typeof cb === 'function') cb(err, '', '');
+    };
+    const regOk = () => 533320;
+
+    // 第一次调用触发失败熔断
+    meterMain.syncWin11WindowFrameBorder(fakeWin, {
+      _platform: 'win32',
+      _stateDir: tmpState,
+      _nativeTheme: fakeTheme,
+      _readHostThemeConfig: () => ({ mode: 'dark' }),
+      _helperPath: 'C:\\mock\\cli-window-helper.exe',
+      _queryRegistry: regOk,
+      _execFile: mockExecFail,
+      color: '#212121',
+      isDark: true
+    });
+    assert.equal(execCalls.length, 1);
+
+    // 再连续聚焦 20 次 + 强制切换主题，不得继续重试 helper
+    for (let i = 0; i < 20; i += 1) {
+      const r = meterMain.syncWin11WindowFrameBorder(fakeWin, {
+        _platform: 'win32',
+        _stateDir: tmpState,
+        _nativeTheme: fakeTheme,
+        _readHostThemeConfig: () => ({ mode: i % 2 === 0 ? 'dark' : 'light' }),
+        _helperPath: 'C:\\mock\\cli-window-helper.exe',
+        _queryRegistry: regOk,
+        _execFile: mockExecFail,
+        color: i % 2 === 0 ? '#212121' : '#fafafa',
+        isDark: i % 2 === 0,
+        force: i % 5 === 0
+      });
+      assert.equal(r.applied, false);
+      assert.equal(r.circuitBroken, true);
+    }
+    assert.equal(execCalls.length, 1, '失败熔断后调用次数必须停留在 1，不能变成 21');
+
+    // 验证持久化文件：模拟新进程启动加载同版本持久化熔断文件，仍不调用 helper
+    meterMain.resetWin11DwmHelperStateForTest?.();
+    const afterRestart = meterMain.syncWin11WindowFrameBorder(fakeWin, {
+      _platform: 'win32',
+      _stateDir: tmpState,
+      _nativeTheme: fakeTheme,
+      _readHostThemeConfig: () => ({ mode: 'dark' }),
+      _helperPath: 'C:\\mock\\cli-window-helper.exe',
+      _queryRegistry: regOk,
+      _execFile: mockExecFail,
+      color: '#212121',
+      isDark: true
+    });
+    assert.equal(afterRestart.applied, false);
+    assert.equal(afterRestart.circuitBroken, true);
+    assert.equal(execCalls.length, 1, '同版本重启加载持久化熔断后不应再次弹出 helper');
+  } finally {
+    meterMain.resetWin11DwmHelperStateForTest?.();
+    fs.rmSync(tmpState, { recursive: true, force: true });
+  }
+});
+
+test('Issue #219 场景 4: CLI 启动在 .NET 不可用时直接走 cmd.exe 兜底，helper 调用次数为 0', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-219-s4-'));
+  try {
+    const fakeCli = path.join(tmpDir, 'agy.cmd');
+    const fakeHelper = path.join(tmpDir, 'cli-window-helper.exe');
+    fs.writeFileSync(fakeCli, '@echo off\r\necho mock cli\r\n', 'utf8');
+    fs.writeFileSync(fakeHelper, 'MZ-mock-helper', 'utf8');
+
+    const helperExecCalls = [];
+    const spawnCalls = [];
+    const res = await launchCliSession({
+      platform: 'win32',
+      cliPath: fakeCli,
+      helperPath: fakeHelper,
+      cwd: tmpDir,
+      stateDir: tmpDir,
+      model: 'gemini-3.8-flash-high',
+      _queryRegistry: () => 378388, // 低于 4.5 阈值 378389
+      _execFile: (file, args, opts, cb) => {
+        helperExecCalls.push({ file, args });
+        if (typeof cb === 'function') cb(null, '{}', '');
+      },
+      _spawn: (cmd, args, opts) => {
+        spawnCalls.push({ cmd, args, opts });
+        return { pid: 43210, unref() {} };
+      }
+    });
+
+    assert.equal(res.ok, true);
+    assert.equal(res.fallback, true);
+    assert.equal(res.netfxUnavailable, true);
+    assert.equal(helperExecCalls.length, 0, '.NET 不可用时不得启动 cli-window-helper.exe');
+    assert.equal(spawnCalls.length, 1);
+    assert.equal(spawnCalls[0].cmd, 'cmd.exe');
+    assert.deepEqual(spawnCalls[0].args.slice(0, 2), ['/d', '/k']);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

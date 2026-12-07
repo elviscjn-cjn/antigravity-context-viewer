@@ -3,8 +3,102 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { fileURLToPath } = require('url');
-const { spawn, spawnSync, execFile } = require('child_process');
+const { spawn, spawnSync, execFile, execFileSync } = require('child_process');
 const { buildCliProxyEnv } = require('./meter-proxy');
+
+const NETFX45_MIN_RELEASE = 378389;
+const NETFX_REG_KEY = 'HKLM\\SOFTWARE\\Microsoft\\NET Framework Setup\\NDP\\v4\\Full';
+let cachedNetFxCheckResult = null;
+
+function resetNetFrameworkCheckCacheForTest() {
+  cachedNetFxCheckResult = null;
+}
+
+/**
+ * 从 `reg.exe query` 输出解析 .NET Framework 4.x Release 整数值（兼容十六进制 0x 与十进制）。
+ */
+function parseNetFxReleaseFromRegOutput(rawOutput) {
+  const text = String(rawOutput || '');
+  const hexMatch = text.match(/\bRelease\s+REG_DWORD\s+0x([0-9a-f]+)/i);
+  if (hexMatch) {
+    const val = parseInt(hexMatch[1], 16);
+    return Number.isFinite(val) ? val : null;
+  }
+  const decMatch = text.match(/\bRelease\s+REG_DWORD\s+(\d+)/i);
+  if (decMatch) {
+    const val = parseInt(decMatch[1], 10);
+    return Number.isFinite(val) ? val : null;
+  }
+  return null;
+}
+
+/**
+ * 只读检查当前 Windows 系统是否具备 .NET Framework 4.5+ 运行时（Release >= 378389）。
+ * 通过 `reg.exe query`（无窗口、短超时）查询并按进程缓存，避免在缺少 CLR 4 的精简系统上触发系统弹窗。
+ */
+function checkNetFramework45Available(options = {}) {
+  const platform = options._platform || process.platform;
+  if (platform !== 'win32') {
+    return { available: false, release: null, reason: 'non_win32' };
+  }
+  const envObj = options._env || process.env;
+  if (String(envObj?.AG_SIMULATE_NETFX_UNAVAILABLE || '').trim() === '1') {
+    return { available: false, release: null, reason: 'netfx_unavailable', simulated: true };
+  }
+
+  const isDefaultProbe = (
+    !options._queryRegistry
+    && !options._execFileSync
+    && !options._platform
+    && !options._env
+    && options._forceRecheck !== true
+  );
+  if (isDefaultProbe && cachedNetFxCheckResult) {
+    return cachedNetFxCheckResult;
+  }
+
+  let release = null;
+  try {
+    let rawOut = '';
+    if (typeof options._queryRegistry === 'function') {
+      const customRes = options._queryRegistry(NETFX_REG_KEY, 'Release');
+      if (typeof customRes === 'number') {
+        release = Number.isFinite(customRes) ? customRes : null;
+      } else if (customRes && typeof customRes === 'object' && customRes.release !== undefined) {
+        const n = Number(customRes.release);
+        release = Number.isFinite(n) ? n : null;
+      } else {
+        rawOut = String(customRes || '');
+      }
+    } else {
+      const execSyncFn = typeof options._execFileSync === 'function' ? options._execFileSync : execFileSync;
+      const sysRoot = String(envObj?.SystemRoot || envObj?.WINDIR || 'C:\\Windows').trim();
+      const regExe = sysRoot ? path.win32.join(sysRoot, 'System32', 'reg.exe') : 'reg.exe';
+      const targetExe = (typeof options._execFileSync === 'function' || fs.existsSync(regExe)) ? regExe : 'reg.exe';
+      rawOut = String(execSyncFn(targetExe, ['query', NETFX_REG_KEY, '/v', 'Release'], {
+        encoding: 'utf8',
+        timeout: 1800,
+        windowsHide: true
+      }) || '');
+    }
+    if (release === null && rawOut) {
+      release = parseNetFxReleaseFromRegOutput(rawOut);
+    }
+  } catch {
+    release = null;
+  }
+
+  const available = Number.isInteger(release) && release >= NETFX45_MIN_RELEASE;
+  const result = {
+    available,
+    release: Number.isInteger(release) ? release : null,
+    reason: available ? 'ok' : 'netfx_unavailable'
+  };
+  if (isDefaultProbe) {
+    cachedNetFxCheckResult = result;
+  }
+  return result;
+}
 
 const windowsTerminalPlacement = `
 using System;
@@ -1006,8 +1100,19 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
       const helperResolution = resolveHelperExecutable(options);
       const helperExe = helperResolution.ok ? helperResolution.helperPath : null;
       const helperSha = helperResolution.helperSha256;
+      const netfxCheck = helperExe
+        ? (typeof options._checkNetFx === 'function'
+          ? options._checkNetFx()
+          : checkNetFramework45Available({
+            _platform: runtimePlatform,
+            _queryRegistry: options._queryRegistry,
+            _execFileSync: options._execFileSync,
+            _env: options._env
+          }))
+        : { available: false, release: null, reason: 'helper_not_found' };
+      const execFileFn = typeof options._execFile === 'function' ? options._execFile : execFile;
 
-      if (helperExe) {
+      if (helperExe && netfxCheck && netfxCheck.available) {
         const helperArgs = ['--cmd', runnerBat, '--cwd', cwd];
         if (resolvedOwnerHwnd && resolvedOwnerHwnd !== '0') {
           helperArgs.push('--owner', resolvedOwnerHwnd);
@@ -1015,7 +1120,7 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
 
         // 纯异步非阻塞调用，不挂起 Electron 主事件循环
         const helperResult = await new Promise((resolve) => {
-          execFile(helperExe, helperArgs, {
+          execFileFn(helperExe, helperArgs, {
             cwd,
             env,
             timeout: 5500,
@@ -1161,7 +1266,7 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
         };
       }
 
-      // 未找到 helper 时的兜底降级方案：纯异步 spawn cmd.exe（不使用 spawnSync 阻塞主进程）
+      // 未找到 helper 或 .NET Framework 4.5+ 不可用时的兜底降级方案：纯异步 spawn cmd.exe（不触发系统弹窗）
       const child = spawnFn('cmd.exe', ['/d', '/k', runnerBat], {
         cwd,
         env,
@@ -1171,6 +1276,7 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
       });
       child.unref();
 
+      const skippedForNetFx = Boolean(helperExe && (!netfxCheck || !netfxCheck.available));
       return {
         ok: true,
         fallback: true,
@@ -1179,7 +1285,10 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
         windowLocated: false,
         isCentered: false,
         isForeground: false,
-        fallbackReason: '未检测到原生定位辅助程序 (cli-window-helper.exe)，已降级启动标准控制台',
+        ...(skippedForNetFx ? { netfxUnavailable: true } : {}),
+        fallbackReason: skippedForNetFx
+          ? '未检测到可用的 .NET Framework 4.5+ 运行时，已跳过辅助定位程序并降级启动标准控制台'
+          : '未检测到原生定位辅助程序 (cli-window-helper.exe)，已降级启动标准控制台',
         pid: child.pid || null,
         probeFile,
         cliPath: cliInfo.cliPath,
@@ -1195,8 +1304,9 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
         runtimeInfo: {
           launcherModulePath: __filename,
           launcherVersion: LAUNCHER_VERSION,
-          helperPath: null,
-          fallback: true
+          helperPath: skippedForNetFx ? helperExe : null,
+          fallback: true,
+          ...(skippedForNetFx ? { netfxUnavailable: true, netfxRelease: netfxCheck?.release ?? null } : {})
         }
       };
     } else if (runtimePlatform === 'darwin') {
@@ -1368,5 +1478,10 @@ module.exports = {
   resolveHelperExecutable,
   resolveCliAccountProfile,
   escapePosixArg,
-  launchCliSession
+  launchCliSession,
+  NETFX45_MIN_RELEASE,
+  NETFX_REG_KEY,
+  parseNetFxReleaseFromRegOutput,
+  checkNetFramework45Available,
+  resetNetFrameworkCheckCacheForTest
 };
