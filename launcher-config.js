@@ -497,7 +497,7 @@ function installNativeMacLauncherApp(options = {}) {
   fs.mkdirSync(macOsDir, { recursive: true });
   fs.mkdirSync(resourcesDir, { recursive: true });
 
-  const bundleVersion = String(options.version || PROJECT_VERSION || '1.0.12').trim();
+  const bundleVersion = String(options.version || PROJECT_VERSION || '1.0.13').trim();
   const plist = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',

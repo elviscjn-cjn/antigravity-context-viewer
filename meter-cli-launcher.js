@@ -42,15 +42,18 @@ function checkNetFramework45Available(options = {}) {
     return { available: false, release: null, reason: 'non_win32' };
   }
   const envObj = options._env || process.env;
-  if (String(envObj?.AG_SIMULATE_NETFX_UNAVAILABLE || '').trim() === '1') {
+  if (
+    String(envObj?.AG_SIMULATE_NETFX_UNAVAILABLE || '').trim() === '1'
+    && (String(envObj?.AG_METER_TEST_MODE || '').trim() === '1' || options._allowSimulate === true)
+  ) {
     return { available: false, release: null, reason: 'netfx_unavailable', simulated: true };
   }
 
   const isDefaultProbe = (
     !options._queryRegistry
     && !options._execFileSync
-    && !options._platform
-    && !options._env
+    && (!options._platform || options._platform === process.platform)
+    && (!options._env || options._env === process.env)
     && options._forceRecheck !== true
   );
   if (isDefaultProbe && cachedNetFxCheckResult) {
@@ -1100,16 +1103,21 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
       const helperResolution = resolveHelperExecutable(options);
       const helperExe = helperResolution.ok ? helperResolution.helperPath : null;
       const helperSha = helperResolution.helperSha256;
-      const netfxCheck = helperExe
-        ? (typeof options._checkNetFx === 'function'
-          ? options._checkNetFx()
-          : checkNetFramework45Available({
-            _platform: runtimePlatform,
-            _queryRegistry: options._queryRegistry,
-            _execFileSync: options._execFileSync,
-            _env: options._env
-          }))
-        : { available: false, release: null, reason: 'helper_not_found' };
+      let netfxCheck = { available: false, release: null, reason: 'helper_not_found' };
+      if (helperExe) {
+        try {
+          netfxCheck = typeof options._checkNetFx === 'function'
+            ? options._checkNetFx()
+            : checkNetFramework45Available({
+              _platform: options._platform,
+              _queryRegistry: options._queryRegistry,
+              _execFileSync: options._execFileSync,
+              _env: options._env
+            });
+        } catch {
+          netfxCheck = { available: false, release: null, reason: 'netfx_unavailable' };
+        }
+      }
       const execFileFn = typeof options._execFile === 'function' ? options._execFile : execFile;
 
       if (helperExe && netfxCheck && netfxCheck.available) {
@@ -1266,7 +1274,7 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
         };
       }
 
-      // 未找到 helper 或 .NET Framework 4.5+ 不可用时的兜底降级方案：纯异步 spawn cmd.exe（不触发系统弹窗）
+      // 未找到 helper 或 .NET Framework 4.5+ 不可用时，直接异步启动 cmd.exe
       const child = spawnFn('cmd.exe', ['/d', '/k', runnerBat], {
         cwd,
         env,
@@ -1287,8 +1295,8 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
         isForeground: false,
         ...(skippedForNetFx ? { netfxUnavailable: true } : {}),
         fallbackReason: skippedForNetFx
-          ? '未检测到可用的 .NET Framework 4.5+ 运行时，已跳过辅助定位程序并降级启动标准控制台'
-          : '未检测到原生定位辅助程序 (cli-window-helper.exe)，已降级启动标准控制台',
+          ? '未检测到可用的 .NET Framework 4.5+ 运行时，已跳过辅助定位程序并改用标准控制台启动'
+          : '未检测到原生定位辅助程序 (cli-window-helper.exe)，已改用标准控制台启动',
         pid: child.pid || null,
         probeFile,
         cliPath: cliInfo.cliPath,

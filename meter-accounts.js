@@ -3897,6 +3897,11 @@ function createAccountsManager(options = {}) {
         googleAccountsRaw
       };
       const { osSource, dbSource, cliSource, dbUser } = parseSnapshotCredentialSources(snap);
+      const desktopIdentityConflict = Boolean(
+        osSource.conflicting
+        || dbSource.conflicting
+        || (osSource.email && dbSource.email && osSource.email !== dbSource.email)
+      );
       const hasAnyToken = Boolean(osSource.hasToken || dbSource.hasToken || cliSource.hasToken);
       if (!hasAnyToken) {
         return { ok: false, error: '当前本机未检测到可用 Antigravity 登录凭据' };
@@ -3946,12 +3951,13 @@ function createAccountsManager(options = {}) {
           if (verified) {
             selected = verified;
           } else {
-            const fallbackSingle = [dbSource, cliSource].find(s => s.hasToken && !s.conflicting && s.email === hostEmail);
+            const candidatePool = desktopIdentityConflict ? [cliSource] : [dbSource, cliSource];
+            const fallbackSingle = candidatePool.find(s => s.hasToken && !s.conflicting && s.email === hostEmail);
             if (fallbackSingle) {
               selected = fallbackSingle;
             } else {
-              const mismatchSource = [dbSource, cliSource].find(s => s.hasToken && !s.conflicting && s.email && s.email !== hostEmail);
-              if (mismatchSource) {
+              const mismatchSource = candidatePool.find(s => s.hasToken && !s.conflicting && s.email && s.email !== hostEmail);
+              if (mismatchSource || desktopIdentityConflict) {
                 return { ok: false, error: '客户端当前账号与系统凭据不一致，请在客户端重新登录后再添加' };
               }
               return { ok: false, error: '未找到与客户端当前账号一致的本地凭据，请在客户端重新登录后再添加' };
@@ -3978,9 +3984,11 @@ function createAccountsManager(options = {}) {
           if (verified) {
             selected = verified;
           } else {
-            const singleValid = [dbSource, cliSource].find(s => s.hasToken && !s.conflicting && s.email);
-            if (singleValid) {
-              selected = singleValid;
+            const candidatePool = desktopIdentityConflict ? [cliSource] : [dbSource, cliSource];
+            const validList = candidatePool.filter(s => s.hasToken && !s.conflicting && s.email);
+            const distinctEmails = new Set(validList.map(s => s.email));
+            if (distinctEmails.size === 1) {
+              selected = validList[0];
             } else {
               return { ok: false, error: '本地登录凭据身份冲突或缺少所属邮箱，请在客户端重新登录后再添加' };
             }

@@ -927,7 +927,7 @@ test('Issue #219 场景 2: .NET 不可用时创建窗口、聚焦 20 次、切�
     }
 
     assert.equal(execCalls.length, 0, '.NET 不可用时 helper 调用次数必须为 0');
-    assert.ok(fs.existsSync(path.join(tmpState, 'dwm-helper-circuit.json')));
+    assert.equal(fs.existsSync(path.join(tmpState, 'dwm-helper-circuit.json')), false, 'netfx_unavailable 不应写入持久化锁死文件，以便补装 .NET 后重启恢复');
   } finally {
     meterMain.resetWin11DwmHelperStateForTest?.();
     fs.rmSync(tmpState, { recursive: true, force: true });
@@ -1011,7 +1011,7 @@ test('Issue #219 场景 3: helper 第一次调用返回错误后立即熔断，�
   }
 });
 
-test('Issue #219 场景 4: CLI 启动在 .NET 不可用时直接走 cmd.exe 兜底，helper 调用次数为 0', async () => {
+test('CLI 启动在 .NET 不可用时直接走 cmd.exe 标准控制台，helper 调用次数为 0', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-219-s4-'));
   try {
     const fakeCli = path.join(tmpDir, 'agy.cmd');
@@ -1048,5 +1048,95 @@ test('Issue #219 场景 4: CLI 启动在 .NET 不可用时直接走 cmd.exe 兜�
     assert.deepEqual(spawnCalls[0].args.slice(0, 2), ['/d', '/k']);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('DWM helper 进程缓存、瞬态关窗退出码 3 与并发单飞锁校验', () => {
+  const { checkNetFramework45Available, resetNetFrameworkCheckCacheForTest } = require('./meter-cli-launcher');
+  const { syncWin11WindowFrameBorder, resetWin11DwmHelperStateForTest } = require('./meter-main');
+  const tmpState = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-219-review-'));
+  try {
+    // 1. 传入当前平台 process.platform 同样命中进程缓存
+    if (process.platform === 'win32') {
+      resetNetFrameworkCheckCacheForTest();
+      const first = checkNetFramework45Available({ _platform: process.platform });
+      const second = checkNetFramework45Available({ _platform: process.platform });
+      assert.strictEqual(first, second, '相同平台参数应命中同一进程缓存对象');
+    }
+
+    // 2. 窗口销毁引发的 exit code 3 不触发永久熔断
+    resetWin11DwmHelperStateForTest();
+    const fakeWin = {
+      isDestroyed: () => false,
+      setBackgroundColor: () => {},
+      getNativeWindowHandle: () => {
+        const b = Buffer.alloc(8);
+        b.writeBigUInt64LE(0x224466n, 0);
+        return b;
+      }
+    };
+    let calls = 0;
+    const transientErr = Object.assign(new Error('window not found'), { code: 3 });
+    syncWin11WindowFrameBorder(fakeWin, {
+      _platform: 'win32',
+      _stateDir: tmpState,
+      _helperPath: 'C:\\mock\\cli-window-helper.exe',
+      _queryRegistry: () => 533320,
+      isDark: true,
+      color: '#212121',
+      _execFile: (_f, _a, _o, cb) => {
+        calls += 1;
+        cb(calls === 1 ? transientErr : null, calls === 1 ? '{"error":"window not found"}' : '{"ok":true}', '');
+      }
+    });
+    const nextRes = syncWin11WindowFrameBorder(fakeWin, {
+      _platform: 'win32',
+      _stateDir: tmpState,
+      _helperPath: 'C:\\mock\\cli-window-helper.exe',
+      _queryRegistry: () => 533320,
+      isDark: true,
+      color: '#212121',
+      _execFile: (_f, _a, _o, cb) => {
+        calls += 1;
+        cb(null, '{"ok":true}', '');
+      }
+    });
+    assert.equal(calls, 2);
+    assert.equal(nextRes.applied, true);
+    assert.equal(fs.existsSync(path.join(tmpState, 'dwm-helper-circuit.json')), false);
+
+    // 3. 首次 helper 尚未返回前并发调用返回 probe_in_flight，不并发多启
+    resetWin11DwmHelperStateForTest();
+    let pendingCb = null;
+    let spawnCount = 0;
+    const rA = syncWin11WindowFrameBorder(fakeWin, {
+      _platform: 'win32',
+      _stateDir: tmpState,
+      _helperPath: 'C:\\mock\\cli-window-helper.exe',
+      _queryRegistry: () => 533320,
+      isDark: true,
+      color: '#212121',
+      _execFile: (_f, _a, _o, cb) => {
+        spawnCount += 1;
+        pendingCb = cb;
+      }
+    });
+    const rB = syncWin11WindowFrameBorder(fakeWin, {
+      _platform: 'win32',
+      _stateDir: tmpState,
+      _helperPath: 'C:\\mock\\cli-window-helper.exe',
+      _queryRegistry: () => 533320,
+      isDark: false,
+      color: '#fafafa',
+      force: true,
+      _execFile: () => { spawnCount += 1; }
+    });
+    assert.equal(rA.applied, true);
+    assert.equal(rB.reason, 'probe_in_flight');
+    assert.equal(spawnCount, 1);
+    if (typeof pendingCb === 'function') pendingCb(null, '{"ok":true}', '');
+  } finally {
+    resetWin11DwmHelperStateForTest();
+    fs.rmSync(tmpState, { recursive: true, force: true });
   }
 });

@@ -1046,12 +1046,12 @@ async function install(options = {}) {
         const effectiveHelperPlatform = options._platform || process.platform;
         if (effectiveHelperPlatform === 'win32') {
           let netfxReady = true;
+          const { checkNetFramework45Available } = require('./meter-cli-launcher');
           try {
-            const { checkNetFramework45Available } = require('./meter-cli-launcher');
             const netfxCheck = typeof options._checkNetFx === 'function'
               ? options._checkNetFx()
               : checkNetFramework45Available({
-                _platform: effectiveHelperPlatform,
+                _platform: options._platform,
                 _queryRegistry: options._queryRegistry,
                 _execFileSync: options._execFileSync,
                 _env: options._env
@@ -1061,7 +1061,13 @@ async function install(options = {}) {
             netfxReady = false;
           }
           if (!netfxReady) {
-            console.log('未检测到可用的 .NET Framework 4.5+ 运行时，已跳过 cli-window-helper.exe 部署（不影响核心功能，CLI 将自动使用标准控制台启动）.');
+            try {
+              const staleHelper = path.join(stateDir, 'cli-window-helper.exe');
+              if (fs.existsSync(staleHelper)) fs.unlinkSync(staleHelper);
+            } catch { }
+            if (!options.silent) {
+              console.log('未检测到可用的 .NET Framework 4.5+ 运行时，已跳过 cli-window-helper.exe 部署，CLI 将自动使用标准控制台启动.');
+            }
           } else {
             try {
               const helperCandidates = [

@@ -5284,3 +5284,38 @@ test('Issue #218 场景 6: 检测当前账号优先系统凭据 B 于旧 state.v
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('桌面双源身份冲突（系统凭据无 token 但邮箱指向 B、state.vscdb 为 A）时拒绝误导入 A', async () => {
+  const tmpRoot = makeTempDir('acm-conflict-');
+  const { makeJwt, makeFixture } = createIssue218TestHelpers();
+  const futureSec = Math.floor((Date.now() + 3600000) / 1000);
+  try {
+    const idTokenA = makeJwt({ email: 'a@example.com', name: 'Old A' });
+    const { mgr } = makeFixture({
+      tmpRoot,
+      subName: 'conflict',
+      dbEntries: {
+        'antigravityUnifiedStateSync.userStatus': accountsMod.buildUnifiedUserStatusTopicBase64({ email: 'a@example.com', name: 'Old A' }),
+        'antigravityUnifiedStateSync.oauthToken': accountsMod.buildUnifiedOAuthTokenTopicBase64({
+          accessToken: 'a-db-access',
+          refreshToken: 'a-db-refresh',
+          idToken: idTokenA,
+          expirySeconds: futureSec
+        })
+      },
+      winCred: {
+        token: {},
+        id_token_email: 'b@example.com',
+        id_token: makeJwt({ email: 'b@example.com' })
+      },
+      hostStatus: null
+    });
+
+    const res = await mgr.importFromCurrentClient();
+    assert.equal(res.ok, false);
+    const list = Object.keys(mgr.loadStore().accounts || {});
+    assert.equal(list.length, 0, '双源身份冲突时不应写入任何旧号记录');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});

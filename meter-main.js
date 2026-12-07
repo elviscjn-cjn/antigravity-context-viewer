@@ -2314,6 +2314,8 @@ let dwmHelperCircuitLoaded = false;
 let dwmHelperCircuitBroken = false;
 let dwmHelperCircuitReason = null;
 let dwmHelperCircuitLogged = false;
+let dwmHelperProbeInFlight = false;
+let dwmHelperVerifiedOnce = false;
 
 function getDwmCircuitFilePath(options = {}) {
   const dir = options._stateDir || getStateDir();
@@ -2321,14 +2323,19 @@ function getDwmCircuitFilePath(options = {}) {
 }
 
 function loadPersistedDwmHelperCircuit(options = {}) {
+  if (options._skipPersistedCircuit === true) return dwmHelperCircuitBroken;
   if (dwmHelperCircuitLoaded && !options._stateDir) return dwmHelperCircuitBroken;
   if (!options._stateDir) dwmHelperCircuitLoaded = true;
-  if (options._skipPersistedCircuit === true) return dwmHelperCircuitBroken;
   try {
     const fp = getDwmCircuitFilePath(options);
     if (!fs.existsSync(fp)) return dwmHelperCircuitBroken;
     const raw = JSON.parse(fs.readFileSync(fp, 'utf8'));
-    if (raw && raw.disabled === true && String(raw.pluginVersion || '') === String(PROJECT_VERSION || '')) {
+    if (
+      raw
+      && raw.disabled === true
+      && raw.reason !== 'netfx_unavailable'
+      && String(raw.pluginVersion || '') === String(PROJECT_VERSION || '')
+    ) {
       dwmHelperCircuitBroken = true;
       dwmHelperCircuitReason = String(raw.reason || 'helper_circuit_open');
     }
@@ -2341,6 +2348,7 @@ function tripDwmHelperCircuit(reason, details = {}, options = {}) {
   dwmHelperCircuitBroken = true;
   dwmHelperCircuitReason = safeReason;
   dwmHelperCircuitLoaded = true;
+  dwmHelperProbeInFlight = false;
   if (!dwmHelperCircuitLogged) {
     dwmHelperCircuitLogged = true;
     logDiagnostic('win11_dwm_frame:circuit_open', {
@@ -2349,7 +2357,13 @@ function tripDwmHelperCircuit(reason, details = {}, options = {}) {
       ...details
     });
   }
-  if (options._skipPersistedCircuit !== true) {
+  // netfx_unavailable 重启后重新检测一次注册表即可，支持补装 .NET 后恢复
+  const shouldPersist = (
+    options._skipPersistedCircuit !== true
+    && safeReason !== 'netfx_unavailable'
+    && (!details?.simulated || Boolean(options._stateDir))
+  );
+  if (shouldPersist) {
     try {
       const fp = getDwmCircuitFilePath(options);
       fs.mkdirSync(path.dirname(fp), { recursive: true });
@@ -2370,6 +2384,8 @@ function resetWin11DwmHelperStateForTest() {
   dwmHelperCircuitBroken = false;
   dwmHelperCircuitReason = null;
   dwmHelperCircuitLogged = false;
+  dwmHelperProbeInFlight = false;
+  dwmHelperVerifiedOnce = false;
   try {
     const { resetNetFrameworkCheckCacheForTest } = require('./meter-cli-launcher');
     if (typeof resetNetFrameworkCheckCacheForTest === 'function') {
@@ -2504,7 +2520,6 @@ function syncWin11WindowFrameBorder(win, options = {}) {
     ? (hexToWin32ColorRef(surfaceHex) ?? hexToWin32ColorRef('#212121'))
     : DWM_COLOR_DEFAULT;
 
-  // 若已触发当前进程或当前版本的失败熔断，直接跳过不再启动 helper
   loadPersistedDwmHelperCircuit(options);
   if (dwmHelperCircuitBroken) {
     return {
@@ -2523,23 +2538,27 @@ function syncWin11WindowFrameBorder(win, options = {}) {
   }
 
   const execFn = options._execFile || execFile;
-  const hasSimulatedEnv = (
-    String(process.env.AG_SIMULATE_NETFX_UNAVAILABLE || '').trim() === '1'
-    || String(process.env.AG_SIMULATE_HELPER_FAIL || '').trim() === '1'
+  const allowSimulated = (
+    process.env.AG_METER_TEST_MODE === '1'
+    || Boolean(options._stateDir)
+    || options._allowSimulate === true
   );
+  const simNetFxUnavailable = allowSimulated && String(process.env.AG_SIMULATE_NETFX_UNAVAILABLE || '').trim() === '1';
+  const simHelperFail = allowSimulated && String(process.env.AG_SIMULATE_HELPER_FAIL || '').trim() === '1';
   if (
     process.env.AG_METER_TEST_MODE === '1'
     && !options._execFile
     && !options._checkNetFx
     && !options._queryRegistry
     && !options._execFileSync
-    && !hasSimulatedEnv
+    && !simNetFxUnavailable
+    && !simHelperFail
   ) {
     lastDwmFrameSigByWin.set(win, sig);
     return { applied: true, simulated: true, sig, isDark, surfaceHex, borderColorRef, captionColorRef };
   }
 
-  // 启动前先只读检查 .NET Framework 4.5+ 是否可用（带进程级缓存），不可用时不启动 helper
+  // 启动前先检查 .NET Framework 4.5+ 可用性，不可用时不启动 helper
   let netfxStatus = null;
   try {
     if (typeof options._checkNetFx === 'function') {
@@ -2547,10 +2566,11 @@ function syncWin11WindowFrameBorder(win, options = {}) {
     } else {
       const { checkNetFramework45Available } = require('./meter-cli-launcher');
       netfxStatus = checkNetFramework45Available({
-        _platform: platform,
+        _platform: options._platform,
         _queryRegistry: options._queryRegistry,
         _execFileSync: options._execFileSync,
-        _env: options._env
+        _env: options._env,
+        _allowSimulate: allowSimulated
       });
     }
   } catch {
@@ -2567,6 +2587,16 @@ function syncWin11WindowFrameBorder(win, options = {}) {
       skipped: true,
       circuitBroken: true,
       reason: 'netfx_unavailable',
+      isDark,
+      surfaceHex
+    };
+  }
+
+  if (!dwmHelperVerifiedOnce && dwmHelperProbeInFlight) {
+    return {
+      applied: false,
+      skipped: true,
+      reason: 'probe_in_flight',
       isDark,
       surfaceHex
     };
@@ -2593,11 +2623,11 @@ function syncWin11WindowFrameBorder(win, options = {}) {
   ];
   lastDwmFrameSigByWin.set(win, sig);
 
-  if (String(process.env.AG_SIMULATE_HELPER_FAIL || '').trim() === '1' && !options._execFile) {
+  if (simHelperFail && !options._execFile) {
     tripDwmHelperCircuit('helper_failed', {
       hwnd: hwndStr,
       simulated: true,
-      error: 'Simulated cli-window-helper.exe CLR startup failure (0x80131700)'
+      error: 'Simulated helper startup failure'
     }, options);
     return {
       applied: false,
@@ -2609,16 +2639,34 @@ function syncWin11WindowFrameBorder(win, options = {}) {
     };
   }
 
+  if (!dwmHelperVerifiedOnce) {
+    dwmHelperProbeInFlight = true;
+  }
+
   try {
-    execFn(helperPath, args, { windowsHide: true, timeout: 3000 }, (err) => {
-      if (err) {
-        tripDwmHelperCircuit('helper_failed', {
-          hwnd: hwndStr,
-          code: err?.code ?? null,
-          killed: Boolean(err?.killed),
-          error: err?.message || String(err)
-        }, options);
+    execFn(helperPath, args, { windowsHide: true, timeout: 3000 }, (err, stdout) => {
+      dwmHelperProbeInFlight = false;
+      if (!err) {
+        dwmHelperVerifiedOnce = true;
+        return;
       }
+      // 窗口刚好关闭导致的 exit code 3 (window not found) 属于瞬态竞争，不触发熔断
+      const outText = String(stdout || '');
+      const isTransientWindowGone = (
+        Boolean(win.isDestroyed?.())
+        || Number(err?.code) === 3
+        || /window not found/i.test(outText)
+      );
+      if (isTransientWindowGone) {
+        try { lastDwmFrameSigByWin.delete(win); } catch { }
+        return;
+      }
+      tripDwmHelperCircuit('helper_failed', {
+        hwnd: hwndStr,
+        code: err?.code ?? null,
+        killed: Boolean(err?.killed),
+        error: err?.message || String(err)
+      }, options);
     });
     return { applied: true, sig, hwnd: hwndStr, isDark, surfaceHex, borderColorRef, captionColorRef, args };
   } catch (err) {
