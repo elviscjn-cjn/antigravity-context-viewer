@@ -414,9 +414,13 @@ ${scopePrefix}[data-resize-active="true"] {
 
     try {
       const res = await asyncFn();
+      const fbT = (key, fb) => (typeof t === 'function' ? t(key) : fb);
+      const fbTrBackend = (msg) => (typeof translateBackendText === 'function' ? translateBackendText(msg) : String(msg || ''));
       if (res && res.ok === false) {
-        const reason = String(res.error || res.message || '操作未完成').trim();
-        const errMsg = opts.errorPrefix ? `${opts.errorPrefix}：${reason}` : reason;
+        const rawReason = String(res.error || res.message || '').trim();
+        const reason = rawReason ? fbTrBackend(rawReason) : fbT('common.actionIncomplete', 'Action not completed');
+        const sep = (opts.errorPrefix && /[\u4e00-\u9fff]/.test(opts.errorPrefix)) ? '：' : ': ';
+        const errMsg = opts.errorPrefix ? `${opts.errorPrefix}${sep}${reason}` : reason;
         if (!opts.silent) toastFn(errMsg, 'err');
         if (typeof opts.onError === 'function') {
           try { opts.onError(res); } catch { }
@@ -432,9 +436,9 @@ ${scopePrefix}[data-resize-active="true"] {
         } else if (typeof opts.successText === 'string' && opts.successText) {
           msg = opts.successText;
         } else if (res && typeof res.message === 'string' && res.message.trim()) {
-          msg = res.message.trim();
+          msg = fbTrBackend(res.message.trim());
         } else {
-          msg = '已完成';
+          msg = fbT('common.done', 'Done');
         }
         if (msg) toastFn(msg, 'ok');
       }
@@ -443,8 +447,10 @@ ${scopePrefix}[data-resize-active="true"] {
       }
       return res === undefined ? { ok: true } : res;
     } catch (err) {
-      const reason = String(err?.message || err || '未知错误').trim();
-      const errMsg = opts.errorPrefix ? `${opts.errorPrefix}：${reason}` : reason;
+      const rawReason = String(err?.message || err || '').trim();
+      const reason = rawReason ? fbTrBackend(rawReason) : fbT('common.unknownError', 'Unknown error');
+      const sep = (opts.errorPrefix && /[\u4e00-\u9fff]/.test(opts.errorPrefix)) ? '：' : ': ';
+      const errMsg = opts.errorPrefix ? `${opts.errorPrefix}${sep}${reason}` : reason;
       if (!opts.silent) toastFn(errMsg, 'err');
       if (typeof opts.onError === 'function') {
         try { opts.onError(err); } catch { }

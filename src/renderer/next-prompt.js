@@ -580,7 +580,7 @@
       kbd.textContent = 'Tab';
       hint.appendChild(kbd);
       const hintLabel = document.createElement('span');
-      hintLabel.textContent = currentPanelLanguage === 'en' ? 'to fill' : '填入';
+      hintLabel.textContent = typeof t === 'function' ? t('nextPrompt.tabToFill') : 'to fill';
       hint.appendChild(hintLabel);
       ghost.appendChild(hint);
       nextPromptState.tabHintEl = hint;

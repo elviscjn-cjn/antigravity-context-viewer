@@ -120,6 +120,27 @@ function hasManagedPluginMarker(dirPath) {
     || fs.existsSync(path.join(dirPath, LEGACY_MANAGED_MARKER_FILE));
 }
 
+function ensurePluginManifestName(pluginDir, expectedName) {
+  if (!expectedName) return;
+  const manifestPath = path.join(pluginDir, 'plugin.json');
+  if (!fs.existsSync(manifestPath)) return;
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  if (!manifest || typeof manifest !== 'object') return;
+  if (manifest.name !== expectedName) {
+    manifest.name = expectedName;
+    fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+  }
+}
+
+function resolveExpectedPluginName(pluginDir, explicitName) {
+  const cleanExplicit = String(explicitName || '').trim();
+  if (cleanExplicit) return cleanExplicit;
+  const base = path.basename(path.resolve(String(pluginDir || ''))).toLowerCase();
+  if (base === LEGACY_PLUGIN_FOLDER_NAME) return LEGACY_PLUGIN_FOLDER_NAME;
+  if (base === PLUGIN_FOLDER_NAME) return PLUGIN_FOLDER_NAME;
+  return null;
+}
+
 function verifyInstalledPluginIntegrity(pluginDir) {
   const required = [
     'plugin.json',
@@ -429,10 +450,13 @@ async function installNativePlugin(options = {}) {
       }
     }
 
+    const expectedPluginName = resolveExpectedPluginName(pluginDir, options.pluginName);
+    ensurePluginManifestName(pluginDir, expectedPluginName);
+
     const marker = {
       managedBy: 'antigravity-context-viewer',
       edition: 'native-plugin',
-      pluginName: path.basename(pluginDir),
+      pluginName: expectedPluginName || path.basename(pluginDir),
       version: options.version || PROJECT_VERSION,
       installedAt: new Date().toISOString(),
       sourceDir
@@ -465,9 +489,20 @@ async function installNativePlugin(options = {}) {
     }
     if (legacyMoved && legacyBackupDir && fs.existsSync(legacyBackupDir) && !fs.existsSync(legacyPluginDir)) {
       try { moveDirectoryOutOfPlugins(legacyBackupDir, legacyPluginDir); } catch { }
+    } else if (!legacyMoved && legacyBackupDir && fs.existsSync(legacyBackupDir)) {
+      try { fs.rmSync(legacyBackupDir, { recursive: true, force: true }); } catch { }
     }
     if (shouldMigrateLegacy && !targetExistedBefore && fs.existsSync(pluginDir) && !sameDir(sourceDir, pluginDir, platform)) {
       try { fs.rmSync(pluginDir, { recursive: true, force: true }); } catch { }
+    }
+    const lockCodes = new Set(['EBUSY', 'EPERM', 'EACCES', 'ENOTEMPTY']);
+    if (shouldMigrateLegacy && err && lockCodes.has(err.code)) {
+      const wrapped = new Error(
+        `旧插件文件夹正被占用，无法迁移 (${err.code}): ${legacyPluginDir}。已完整回滚，请先完全退出 Antigravity 客户端，再重新运行 install-plugin。`
+      );
+      wrapped.code = err.code;
+      wrapped.cause = err;
+      throw wrapped;
     }
     throw err;
   }

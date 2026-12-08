@@ -36,6 +36,52 @@ function getPanelDateLocale(lang = currentPanelLanguage) {
   return PANEL_DATE_LOCALES[norm] || 'en-US';
 }
 
+const AG_PLUGIN_I18N_SKIP_CLASS = 'ag-i18n-skip-editor-instance';
+
+function markPluginOwnedNode(el) {
+  if (!el || el.nodeType !== 1) return el;
+  try { el.setAttribute('data-ag-plugin-i18n', 'true'); } catch { }
+  try { el.classList?.add?.(AG_PLUGIN_I18N_SKIP_CLASS); } catch { }
+  return el;
+}
+
+const RTL_LTR_ISOLATE_RE = new RegExp(
+  [
+    // 日期范围 (YYYY.MM.DD – YYYY.MM.DD, YYYY-MM-DD – YYYY-MM-DD, MM.DD–MM.DD)
+    '(?:\\d{4}[./-]\\d{1,2}[./-]\\d{1,2}|\\d{1,2}[./-]\\d{1,2})\\s*[–—-]\\s*(?:\\d{4}[./-]\\d{1,2}[./-]\\d{1,2}|\\d{1,2}[./-]\\d{1,2})',
+    // 金额 (≈ $123.45, +$5.2, HK$158, NT$650, CA$20, AU$20, S$20, R$99, ¥134.3, €20, £15, ₩29,000, ₹1,950, ₺869.99, ₦28,500)
+    '(?:[≈~+-]\\s*)?(?:US|HK|NT|CA|AU|S|R|RM|Rp)?[$¥€£₩₹₺₽₫฿₦₱]\\s*\\d[\\d,]*(?:\\.\\d+)?(?:\\s*(?:[KMB]|USD|CNY|HKD|TWD|EUR|GBP|JPY|KRW))?(?:\\/(?:mo|yr|M|d))?',
+    // 单个 ISO/点分日期 (2026-12-08, 2026.12.08)
+    '\\b\\d{4}[./-]\\d{1,2}[./-]\\d{1,2}\\b',
+    // 比率/带拉丁单位的数字 (33d, 33 d, 7d, 5H, 7D, 16W, 12/30d, 1.2K, 179.9M, 50%, 120 tok/s)
+    '(?:[≈~+↑↓→-]\\s*)?\\b\\d[\\d,]*(?:\\.\\d+)?(?:\\/\\d[\\d,]*)?\\s*(?:tok\\/s|tokens?|ms|s|m|h|H|d|D|w|W|K|M|B|%|x)\\b',
+    '(?:[≈~+↑↓→-]\\s*)?\\b\\d[\\d,]*(?:\\.\\d+)?%'
+  ].join('|'),
+  'g'
+);
+
+function isolateRtlNumericSegments(text, lang = currentPanelLanguage) {
+  if (typeof text !== 'string' || !text) return text;
+  if (!isRtlPanelLanguage(lang)) return text;
+  const isolatePlain = (plain) => plain.replace(/(\u2066[^\u2069]*\u2069)|([^\u2066]+)/g, (_, already, seg) => {
+    if (already) return already;
+    return seg.replace(RTL_LTR_ISOLATE_RE, (m) => `\u2066${m}\u2069`);
+  });
+  // 若含 HTML 标签，仅隔离标签外部的纯文本片段，避免破坏标签属性
+  if (text.indexOf('<') !== -1 && text.indexOf('>') !== -1) {
+    return text.replace(/(<[^>]+>)|([^<]+)/g, (_, tag, plain) => {
+      if (tag) return tag;
+      return isolatePlain(plain);
+    });
+  }
+  return isolatePlain(text);
+}
+
+if (typeof globalThis !== 'undefined') {
+  globalThis.__AG_MARK_PLUGIN_NODE__ = markPluginOwnedNode;
+  globalThis.__AG_ISOLATE_RTL_TOKENS__ = isolateRtlNumericSegments;
+}
+
 function normalizePanelLanguageExact(lang) {
   if (typeof lang !== 'string') return null;
   const trimmed = lang.trim();
@@ -4025,7 +4071,240 @@ const PANEL_I18N = {
   'sidecar.relaunchTriggered': { 'zh-CN': "已触发重启，请稍候窗口恢复", 'zh-TW': "已觸發重啟，請稍候視窗恢復", en: "Restart triggered; waiting for window" },
   'sidecar.switchingTo': { 'zh-CN': "正在切换至 {email}", 'zh-TW': "正在切換至 {email}", en: "Switching to {email}" },
   'sidecar.shortcutSynced': { 'zh-CN': "已同步快捷方式（更新 {n} 项）", 'zh-TW': "已同步捷徑（更新 {n} 項）", en: "Shortcuts synced ({n} updated)" },
-  'sidecar.opFailed': { 'zh-CN': "操作失败: {err}", 'zh-TW': "操作失敗: {err}", en: "Operation failed: {err}" }
+  'sidecar.opFailed': { 'zh-CN': "操作失败: {err}", 'zh-TW': "操作失敗: {err}", en: "Operation failed: {err}" },
+  'common.close': { 'zh-CN': "关闭", 'zh-TW': "關閉", en: "Close" },
+  'common.other': { 'zh-CN': "其他", 'zh-TW': "其他", en: "Other" },
+  'common.callsUnit': { 'zh-CN': "次调用", 'zh-TW': "次呼叫", en: "calls" },
+  'common.cacheShort': { 'zh-CN': "缓存", 'zh-TW': "快取", en: "Cache" },
+  'common.justNow': { 'zh-CN': "刚刚", 'zh-TW': "剛剛", en: "Just now" },
+  'common.minsAgo': { 'zh-CN': "{n} 分钟前", 'zh-TW': "{n} 分鐘前", en: "{n}m ago" },
+  'common.hoursAgo': { 'zh-CN': "{n} 小时前", 'zh-TW': "{n} 小時前", en: "{n}h ago" },
+  'common.daysAgo': { 'zh-CN': "{n} 天前", 'zh-TW': "{n} 天前", en: "{n}d ago" },
+  'common.noMatchingOptions': { 'zh-CN': "无匹配选项", 'zh-TW': "無符合項目", en: "No matching options" },
+  'common.searchPlaceholder': { 'zh-CN': "搜索…", 'zh-TW': "搜尋…", en: "Search..." },
+  'common.done': { 'zh-CN': "已完成", 'zh-TW': "已完成", en: "Done" },
+  'common.actionIncomplete': { 'zh-CN': "操作未完成", 'zh-TW': "操作未完成", en: "Action not completed" },
+  'common.emptyResponse': { 'zh-CN': "空响应", 'zh-TW': "空回應", en: "Empty response" },
+  'common.updatedAt': { 'zh-CN': "数据时间: {time}", 'zh-TW': "資料時間: {time}", en: "Updated: {time}" },
+  'nextPrompt.tabToFill': { 'zh-CN': "填入", 'zh-TW': "填入", en: "to fill" },
+  'speed.kindE2e': { 'zh-CN': "端到端", 'zh-TW': "端到端", en: "End-to-end" },
+  'speed.kindStreaming': { 'zh-CN': "累计流式", 'zh-TW': "累計串流", en: "Cumulative streaming" },
+  'speed.shortStreamUnreliable': { 'zh-CN': "耗时过短，速度不可靠", 'zh-TW': "耗時過短，速度不可靠", en: "Duration too short; speed unreliable" },
+  'reqLog.provisionalTimeTooltip': { 'zh-CN': "{time} · 未获取到精确请求时间，显示为本地记录时间", 'zh-TW': "{time} · 未取得精確請求時間，顯示為本機記錄時間", en: "{time} · Exact request time unavailable; showing local recorded time" },
+  'reqTable.syncUpdatedCount': { 'zh-CN': "价格已同步 · 更新了 {n} 个模型", 'zh-TW': "價格已同步 · 更新了 {n} 個模型", en: "Prices synced · updated {n} models" },
+  'composer.statusTooltip': { 'zh-CN': "当前会话运行状态", 'zh-TW': "目前工作階段執行狀態", en: "Current session runtime status" },
+  'composer.speedTooltip': { 'zh-CN': "输出速度与会话轮步", 'zh-TW': "輸出速度與工作階段輪步", en: "Output speed & session turns" },
+  'composer.contextTooltipBtn': { 'zh-CN': "上下文详情", 'zh-TW': "上下文詳情", en: "Context details" },
+  'tpl.backToChatAria': { 'zh-CN': "返回聊天", 'zh-TW': "返回聊天", en: "Back to chat" },
+  'tpl.tokensStatTotal': { 'zh-CN': "累计", 'zh-TW': "累計", en: "Total" },
+  'tpl.tokensStatToday': { 'zh-CN': "今日", 'zh-TW': "今日", en: "Today" },
+  'tpl.tokensStatMonth': { 'zh-CN': "本月", 'zh-TW': "本月", en: "Month" },
+  'tpl.tokensStatYear': { 'zh-CN': "本年", 'zh-TW': "本年", en: "Year" },
+  'tpl.heatColorLvl0': { 'zh-CN': "热力图第1档颜色", 'zh-TW': "熱力圖第1檔顏色", en: "Heatmap level 1 color" },
+  'tpl.heatColorLvl1': { 'zh-CN': "热力图第2档颜色", 'zh-TW': "熱力圖第2檔顏色", en: "Heatmap level 2 color" },
+  'tpl.heatColorLvl2': { 'zh-CN': "热力图第3档颜色", 'zh-TW': "熱力圖第3檔顏色", en: "Heatmap level 3 color" },
+  'tpl.heatColorLvl3': { 'zh-CN': "热力图第4档颜色", 'zh-TW': "熱力圖第4檔顏色", en: "Heatmap level 4 color" },
+  'tpl.heatColorLvl4': { 'zh-CN': "热力图第5档颜色", 'zh-TW': "熱力圖第5檔顏色", en: "Heatmap level 5 color" },
+  'tpl.heatColorLow': { 'zh-CN': "热力图少端颜色", 'zh-TW': "熱力圖少端顏色", en: "Heatmap low-end color" },
+  'tpl.heatColorHigh': { 'zh-CN': "热力图多端颜色", 'zh-TW': "熱力圖多端顏色", en: "Heatmap high-end color" },
+  'quota.board.pickColorAria': { 'zh-CN': "选择进度条颜色", 'zh-TW': "選擇進度條顏色", en: "Select progress bar color" },
+  'quota.board.customColorTitle': { 'zh-CN': "自定义进度条颜色 · 双击恢复默认", 'zh-TW': "自訂進度條顏色 · 雙擊恢復預設", en: "Customize bar color · Double-click to reset" },
+  'quota.board.customColorAria': { 'zh-CN': "自定义该进度条颜色", 'zh-TW': "自訂該進度條顏色", en: "Customize this bar color" },
+  'quota.win.5h': { 'zh-CN': "5小时限额", 'zh-TW': "5小時限額", en: "5h Window" },
+  'quota.win.weekly': { 'zh-CN': "每周限额", 'zh-TW': "每週限額", en: "Weekly Window" },
+  'quota.win.daily': { 'zh-CN': "每日限额", 'zh-TW': "每日限額", en: "Daily Window" },
+  'quota.win.primary': { 'zh-CN': "当前主限额", 'zh-TW': "目前主限額", en: "Primary Quota" },
+  'duration.dayHr': { 'zh-CN': "{d}天{h}小时", 'zh-TW': "{d}天{h}小時", en: "{d}d {h}h" },
+  'plan.cycleOpt.freePromo': { 'zh-CN': "免费/赠送", 'zh-TW': "免費/贈送", en: "Free / Promo" },
+  'models.err.requestCancelled': { 'zh-CN': "请求已取消", 'zh-TW': "請求已取消", en: "Request cancelled" },
+  'models.err.sendFailed': { 'zh-CN': "发送失败", 'zh-TW': "發送失敗", en: "Send failed" },
+  'models.err.unifiedModelMax': { 'zh-CN': "统一模式下各模型容量不同，请改为具体整数或切回“按模型分别设置”后选择最大可用。", 'zh-TW': "統一模式下各模型容量不同，請改為具體整數或切回「依模型分別設定」後選擇最大可用。", en: "Model capacities vary in unified mode. Enter an exact integer or switch to Per-Model mode to use Model Max." },
+  'models.err.missingMetadata': { 'zh-CN': "尚未获取到当前模型的上下文窗口与最大输出元数据，暂无法自动计算最大可用预算。", 'zh-TW': "尚未取得目前模型的上下文視窗與最大輸出中繼資料，暫無法自動計算最大可用預算。", en: "Context window and max output metadata are not yet available for this model; cannot calculate Model Max." },
+  'models.err.unknownPolicyMax': { 'zh-CN': "当前客户端运行策略未知或待重启确认，暂无法计算当前环境最大可用上限（模型理论输入上限 {max} tokens）。", 'zh-TW': "目前用戶端執行策略未知或待重啟確認，暫無法計算目前環境最大可用上限（模型理論輸入上限 {max} tokens）。", en: "Client runtime policy is unknown or pending restart; cannot compute the effective max limit (model theoretical input cap: {max} tokens)." },
+  'models.eval.metaUnavailable': { 'zh-CN': "未获取到模型信息", 'zh-TW': "未取得模型資訊", en: "Model metadata unavailable" },
+  'models.eval.noVerify': { 'zh-CN': "尚无本次验证", 'zh-TW': "尚無本次驗證", en: "Not verified in this session" },
+  'models.eval.defaultPassthrough': { 'zh-CN': "默认透传（未附加自定义参数）", 'zh-TW': "預設透傳（未附加自訂參數）", en: "Default passthrough (no override)" },
+  'models.eval.reqIncomplete': { 'zh-CN': "请求未完成", 'zh-TW': "請求未完成", en: "Request incomplete" },
+  'models.eval.sendFailedDetail': { 'zh-CN': "发送失败（{err}）", 'zh-TW': "發送失敗（{err}）", en: "Send failed ({err})" },
+  'models.eval.aborted': { 'zh-CN': "已取消发送", 'zh-TW': "已取消發送", en: "Aborted" },
+  'models.eval.uninjectable': { 'zh-CN': "透传未注入（缺少可靠模型/不支持帧）", 'zh-TW': "透傳未注入（缺少可靠模型/不支援影格）", en: "Passthrough (missing model identity / frame)" },
+  'models.eval.dynamicCleared': { 'zh-CN': "动态跟随（已清除固定数值）", 'zh-TW': "動態跟隨（已清除固定數值）", en: "Dynamic (fixed limit cleared)" },
+  'models.eval.historicalOnly': { 'zh-CN': "仅见历史观测 {budget} tokens{effort}（当前设置尚无本次验证）", 'zh-TW': "僅見歷史觀測 {budget} tokens{effort}（目前設定尚無本次驗證）", en: "Historical only: {budget} tokens{effort} (current setting unverified)" },
+  'models.eval.diagSaved': { 'zh-CN': "已保存目标参数，将在下次发起请求时自动注入并发送。", 'zh-TW': "已儲存目標參數，將在下次發起請求時自動注入並發送。", en: "Saved target limit; it will be injected automatically on the next request." },
+  'models.eval.diagDefaultConfirmed': { 'zh-CN': "本次请求已按客户端默认透传（未附加自定义覆盖），收到新回复确认实际采用 {budget} tokens。", 'zh-TW': "本次請求已依用戶端預設透傳（未附加自訂覆寫），收到新回覆確認實際採用 {budget} tokens。", en: "Passed through as client default (no override); reply confirmed {budget} tokens." },
+  'models.eval.diagDefaultPending': { 'zh-CN': "已恢复/保持客户端默认（不附加覆盖参数），将在下一次发送时生效并验证实际采用值。", 'zh-TW': "已還原/維持用戶端預設（不附加覆寫參數），將在下一次發送時生效並驗證實際採用值。", en: "Client default active (no override); verified on next request." },
+  'models.eval.badgeSendFailed': { 'zh-CN': "发送失败（未确认）", 'zh-TW': "發送失敗（未確認）", en: "Send failed (unconfirmed)" },
+  'models.eval.networkErr': { 'zh-CN': "网络或传输错误", 'zh-TW': "網路或傳輸錯誤", en: "network or transport error" },
+  'models.eval.diagSendFailed': { 'zh-CN': "本次请求发送失败（{err}），因此无法确认实际预算。", 'zh-TW': "本次請求發送失敗（{err}），因此無法確認實際預算。", en: "Request failed ({err}); actual budget could not be confirmed." },
+  'models.eval.badgeAborted': { 'zh-CN': "已取消（未确认）", 'zh-TW': "已取消（未確認）", en: "Aborted (unconfirmed)" },
+  'models.eval.diagAborted': { 'zh-CN': "本次请求在完成前被取消，未收到新回复。", 'zh-TW': "本次請求在完成前被取消，未收到新回覆。", en: "Request was cancelled before a reply was received." },
+  'models.eval.badgeUninjectable': { 'zh-CN': "本次未注入（已透传）", 'zh-TW': "本次未注入（已透傳）", en: "Not injected (passthrough)" },
+  'models.eval.uninjectableReason': { 'zh-CN': "缺少可靠模型身份或协议格式不支持", 'zh-TW': "缺少可靠模型身分或協定格式不支援", en: "missing model identity or unsupported frame" },
+  'models.eval.diagUninjectable': { 'zh-CN': "未能向本次请求自动注入参数（{reason}），已保持原样透传。", 'zh-TW': "未能向本次請求自動注入參數（{reason}），已保持原樣透傳。", en: "Could not inject override ({reason}); passed through unchanged." },
+  'models.eval.diagConfirmedDynamic': { 'zh-CN': "已启用动态跟随模式，本次发送后实测返回预算 {budget} tokens。", 'zh-TW': "已啟用動態跟隨模式，本次發送後實測回傳預算 {budget} tokens。", en: "Dynamic mode active; observed response budget {budget} tokens." },
+  'models.eval.diagConfirmedFixed': { 'zh-CN': "请求实际携带 {sent}，本次发送后服务端返回预算 {budget} tokens，完全吻合。", 'zh-TW': "請求實際攜帶 {sent}，本次發送後伺服器端回傳預算 {budget} tokens，完全吻合。", en: "Sent {sent}; server confirmed {budget} tokens." },
+  'models.eval.badgeClamped': { 'zh-CN': "受模型上限限制", 'zh-TW': "受模型上限限制", en: "Clamped by model cap" },
+  'models.eval.diagClamped': { 'zh-CN': "请求携带 {sent} tokens，受已知模型/服务端上限（{cap} tokens）限制，实际采用 {budget} tokens。", 'zh-TW': "請求攜帶 {sent} tokens，受已知模型/伺服器端上限（{cap} tokens）限制，實際採用 {budget} tokens。", en: "Sent {sent} tokens, clamped to {budget} tokens by known cap ({cap} tokens)." },
+  'models.eval.diagMismatch': { 'zh-CN': "目标设置（{target} tokens）与发送后实际观测预算（{budget} tokens）不一致，原因待确认。", 'zh-TW': "目標設定（{target} tokens）與發送後實際觀測預算（{budget} tokens）不一致，原因待確認。", en: "Target ({target} tokens) differs from observed budget ({budget} tokens)." },
+  'models.eval.unavailSuffix': { 'zh-CN': "（模型可用性说明：{reason}）", 'zh-TW': "（模型可用性說明：{reason}）", en: " ({reason})" },
+  'models.eval.badgeTimeout': { 'zh-CN': "确认超时（未观测到新回复）", 'zh-TW': "確認逾時（未觀測到新回覆）", en: "Timed out (unconfirmed)" },
+  'models.eval.diagTimeoutDefault': { 'zh-CN': "已按客户端默认透传发送请求，但超过 {sec} 秒未观测到新回复中的预算回传。", 'zh-TW': "已依用戶端預設透傳發送請求，但超過 {sec} 秒未觀測到新回覆中的預算回傳。", en: "Sent with client default, but no budget confirmation arrived within {sec}s." },
+  'models.eval.diagTimeoutOverride': { 'zh-CN': "已在请求中携带设置（{setting}），但超过 {sec} 秒未观测到新回复中的预算回传。", 'zh-TW': "已在請求中攜帶設定（{setting}），但超過 {sec} 秒未觀測到新回覆中的預算回傳。", en: "Sent override ({setting}), but no reply arrived within {sec}s." },
+  'models.eval.badgeDefaultDispatched': { 'zh-CN': "已默认透传，等待确认", 'zh-TW': "已預設透傳，等待確認", en: "Passthrough sent; awaiting confirm" },
+  'models.eval.diagDispatchedDefault': { 'zh-CN': "已按客户端默认透传发出请求（未附加覆盖参数），等待收到新回复以确认服务端实际预算。", 'zh-TW': "已依用戶端預設透傳發出請求（未附加覆寫參數），等待收到新回覆以確認伺服器端實際預算。", en: "Sent with client default (no override); awaiting reply to confirm allocated budget." },
+  'models.eval.diagDispatchedOverride': { 'zh-CN': "已在本次请求中成功注入参数（{setting}），等待收到新回复以确认实际分配预算。", 'zh-TW': "已在本次請求中成功注入參數（{setting}），等待收到新回覆以確認實際分配預算。", en: "Injected ({setting}); awaiting reply to confirm budget." },
+  'models.eval.diagPending': { 'zh-CN': "已保存目标设置（{target}），下一次在对应模型发起发送时将自动注入。", 'zh-TW': "已儲存目標設定（{target}），下一次在對應模型發起發送時將自動注入。", en: "Saved ({target}); will be injected on the next request for this model." },
+  'models.cap.windowUnknown': { 'zh-CN': "未知（待获取元数据）", 'zh-TW': "未知（待取得中繼資料）", en: "Unknown (metadata pending)" },
+  'models.cap.srcCatalog': { 'zh-CN': "GetAvailableModels 目录", 'zh-TW': "GetAvailableModels 目錄", en: "GetAvailableModels Catalog" },
+  'models.cap.srcStep': { 'zh-CN': "会话 Step ModelInfo", 'zh-TW': "工作階段 Step ModelInfo", en: "Session Step ModelInfo" },
+  'models.cap.sourcePrefix': { 'zh-CN': "来源：{src}", 'zh-TW': "來源：{src}", en: "Source: {src}" },
+  'models.cap.noMetadataNote': { 'zh-CN': "尚未获取到当前账号/步骤的模型窗口与最大输出元数据（不按模型名称推测上限）。", 'zh-TW': "尚未取得目前帳號/步驟的模型視窗與最大輸出中繼資料（不依模型名稱推測上限）。", en: "Window & max output metadata not received for current account/step (never inferred from name)." },
+  'models.cap.tierVarianceNote': { 'zh-CN': "注意：该模型不同力度档位报告了不同容量/最大输出，可调上限取安全交集，详情见下方「档位能力」。", 'zh-TW': "注意：該模型不同力度檔位回報了不同容量/最大輸出，可調上限取安全交集，詳情見下方「檔位能力」。", en: "Note: effort tiers report varying window/output caps; adjustable limit uses safe intersection (see Tier Capabilities below)." },
+  'models.cap.diskMismatchNote': { 'zh-CN': "磁盘配置与运行中进程尚未确认一致：以下预测与默认预算均按未确认处理，请勿当作已实机生效。", 'zh-TW': "磁碟設定與執行中程序尚未確認一致：以下預測與預設預算均依未確認處理，請勿當作已實機生效。", en: "Disk config and running process not yet verified consistent: projections are treated as unconfirmed." },
+  'models.proj.clampedModelMax': { 'zh-CN': "受模型上限限制 -> 预计 {tokens}（最大可用）", 'zh-TW': "受模型上限限制 -> 預計 {tokens}（最大可用）", en: "Capped by model max -> ~{tokens}" },
+  'models.proj.exceedsPolicy': { 'zh-CN': "超出当前客户端限制 -> 预计仅保底 {tokens}（策略上限 {limit}）", 'zh-TW': "超出目前用戶端限制 -> 預計僅保底 {tokens}（策略上限 {limit}）", en: "Exceeds policy -> ~{tokens} (limit {limit})" },
+  'models.proj.clampedPolicy': { 'zh-CN': "受当前客户端限制 -> 预计 {tokens}（策略上限 {limit}）", 'zh-TW': "受目前用戶端限制 -> 預計 {tokens}（策略上限 {limit}）", en: "Capped by policy -> ~{tokens} (limit {limit})" },
+  'models.proj.pendingRestart': { 'zh-CN': "待验证（磁盘已改，客户端未重启）", 'zh-TW': "待重啟確認（磁碟已改）", en: "Pending restart (disk updated)" },
+  'models.proj.runtimeUnconfirmed': { 'zh-CN': "待验证（运行中进程未确认）", 'zh-TW': "待驗證（執行中程序未確認）", en: "Pending (runtime unconfirmed)" },
+  'models.proj.unknownCap': { 'zh-CN': "模型上限未知", 'zh-TW': "模型上限未知", en: "Model cap unknown" },
+  'models.proj.clientDefault': { 'zh-CN': "预计 {tokens} tokens（当前策略默认）", 'zh-TW': "預計 {tokens} tokens（目前策略預設）", en: "~{tokens} tokens (Policy default)" },
+  'models.proj.dynamicFollow': { 'zh-CN': "预计 {tokens} tokens（Dynamic 默认）", 'zh-TW': "預計 {tokens} tokens（Dynamic 預設）", en: "~{tokens} tokens (Dynamic default)" },
+  'models.proj.estimated': { 'zh-CN': "预计 {tokens} tokens", 'zh-TW': "預計 {tokens} tokens", en: "~{tokens} tokens" },
+  'models.hint.notice': { 'zh-CN': "模型提示：{text}", 'zh-TW': "模型提示：{text}", en: "Model notice: {text}" },
+  'models.hint.unavailable': { 'zh-CN': "不可用原因：{text}", 'zh-TW': "不可用原因：{text}", en: "Unavailable: {text}" },
+  'models.hint.partialUnavailable': { 'zh-CN': "部分档位受限：{text}", 'zh-TW': "部分檔位受限：{text}", en: "Partial tier limit: {text}" },
+  'models.preset.disabledUnifiedMax': { 'zh-CN': "统一模式下各模型最大可用上限不同，请切换到按模型分别设置或填写具体数值。", 'zh-TW': "統一模式下各模型最大可用上限不同，請切換為依模型個別設定或填寫具體數值。", en: "Max capacity varies per model in unified mode. Switch to Per-Model or enter a specific number." },
+  'models.preset.disabledUnknownCap': { 'zh-CN': "尚未获取到该模型的上下文窗口与最大输出元数据，无法计算最大可用值。", 'zh-TW': "尚未取得此模型的上下文視窗與最大輸出中繼資料，無法計算最大可用值。", en: "Context window and max output metadata not loaded yet for this model." },
+  'models.preset.disabledUnknownPolicy': { 'zh-CN': "当前客户端运行策略未知或待重启确认，暂无法确定当前环境最大可用上限。", 'zh-TW': "目前用戶端執行策略未知或待重啟確認，暫無法確定目前環境最大可用上限。", en: "Client runtime policy is unknown or pending restart; environment max cannot be verified yet." },
+  'models.preset.disabledExceedsMax': { 'zh-CN': "预设 {preset} 超出当前模型理论输入上限 {max}（总窗口 - 最大输出）。", 'zh-TW': "預設 {preset} 超出目前模型理論輸入上限 {max}（總視窗 - 最大輸出）。", en: "Preset {preset} exceeds model theoretical input cap {max} (window - max output)." },
+  'insightsDyn.tabOverview': { 'zh-CN': "用量总览", 'zh-TW': "用量總覽", en: "Usage Overview" },
+  'insightsDyn.tabCompare': { 'zh-CN': "模型横向比较", 'zh-TW': "模型橫向比較", en: "Model Comparison" },
+  'insightsDyn.expandSidebar': { 'zh-CN': "展开侧边栏", 'zh-TW': "展開側邊欄", en: "Expand sidebar" },
+  'insightsDyn.refreshing': { 'zh-CN': "刷新中…", 'zh-TW': "重新整理中…", en: "Refreshing…" },
+  'insightsDyn.refreshed': { 'zh-CN': "已刷新最新数据", 'zh-TW': "已重新整理最新資料", en: "Refreshed" },
+  'insightsDyn.insufficientData': { 'zh-CN': "数据不足", 'zh-TW': "資料不足", en: "Insufficient data" },
+  'insightsDyn.futureDateTip': { 'zh-CN': "{date} · 未来日期，暂无记录", 'zh-TW': "{date} · 未來日期，暫無記錄", en: "{date} · Future date, no records" },
+  'hmDyn.peak': { 'zh-CN': "峰值月", 'zh-TW': "峰值月", en: "Peak" },
+  'hmDyn.unused': { 'zh-CN': "未使用", 'zh-TW': "未使用", en: "Unused" },
+  'hmDyn.activeRatio': { 'zh-CN': "活跃 {active}/{total}天", 'zh-TW': "活躍 {active}/{total}天", en: "Active {active}/{total}d" },
+  'hmDyn.peakDay': { 'zh-CN': "历史单日峰值", 'zh-TW': "歷史單日峰值", en: "Peak Day" },
+  'hmDyn.zeroUsage': { 'zh-CN': "零用量未使用", 'zh-TW': "零用量未使用", en: "Zero Usage" },
+  'hmDyn.noRecords': { 'zh-CN': "未产生记录", 'zh-TW': "未產生記錄", en: "No records in active span" },
+  'hmDyn.peakSummary': { 'zh-CN': "最高 {date} · {val}", 'zh-TW': "最高 {date} · {val}", en: "Peak {date} · {val}" },
+  'hmDyn.clickSyncHint': { 'zh-CN': "点击上方占比块或下方周列联动查看", 'zh-TW': "點擊上方占比塊或下方周列聯動查看", en: "Click bar or week column to sync" },
+  'hmDyn.weekVol': { 'zh-CN': "周量", 'zh-TW': "週量", en: "Vol" },
+  'hmDyn.pctOf16w': { 'zh-CN': "占 16 周 {pct}%", 'zh-TW': "佔 16 週 {pct}%", en: "{pct}% of 16W" },
+  'hmDyn.zeroWeek': { 'zh-CN': "浅色未使用周", 'zh-TW': "淺色未使用週", en: "Zero Week" },
+  'hmDyn.pace30d': { 'zh-CN': "近30日均速", 'zh-TW': "近30日均速", en: "30d active pace" },
+  'hmDyn.pace7d': { 'zh-CN': "近7日均速", 'zh-TW': "近7日均速", en: "7d active pace" },
+  'hmDyn.paceMonth': { 'zh-CN': "月内均速", 'zh-TW': "月內均速", en: "Month pace" },
+  'hmDyn.inactive0': { 'zh-CN': "0 tok · 未启用", 'zh-TW': "0 tok · 未啟用", en: "0 tok · Inactive" },
+  'hmDyn.pctOfYear': { 'zh-CN': "贡献全年 {pct}% 用量", 'zh-TW': "貢獻全年 {pct}% 用量", en: "{pct}% of year" },
+  'hmDyn.firstActiveQ': { 'zh-CN': "首次启用 {date} · 当前活跃季度", 'zh-TW': "首次啟用 {date} · 目前活躍季度", en: "First active {date}" },
+  'hmDyn.activeQOverview': { 'zh-CN': "当前季度用量概览", 'zh-TW': "目前季度用量概覽", en: "Active quarter overview" },
+  'hmDyn.momPrefix': { 'zh-CN': "环比 ", 'zh-TW': "環比 ", en: "MoM " },
+  'hmDyn.daysElapsed': { 'zh-CN': "已过 {elapsed}/{total} 天", 'zh-TW': "已過 {elapsed}/{total} 天", en: "{elapsed}/{total} days elapsed" },
+  'hmDyn.activeMonth': { 'zh-CN': "{q} 活跃月", 'zh-TW': "{q} 活躍月", en: "{q} Active" },
+  'hmDyn.idleMonth': { 'zh-CN': "无用量月份", 'zh-TW': "無用量月份", en: "No usage" },
+  'hmDyn.zeroPastDays': { 'zh-CN': "零用量过去日: {n} 天", 'zh-TW': "零用量過去日: {n} 天", en: "Zero past days: {n}" },
+  'hmDyn.upcoming': { 'zh-CN': "未开始", 'zh-TW': "未開始", en: "Upcoming" },
+  'hmDyn.inProgress': { 'zh-CN': "进行中", 'zh-TW': "進行中", en: "In Progress" },
+  'hmDyn.peakMonth': { 'zh-CN': "最高月份", 'zh-TW': "最高月份", en: "Peak Month" },
+  'hmDyn.firstMonth': { 'zh-CN': "起始月", 'zh-TW': "起始月", en: "First Month" },
+  'hmDyn.activeShort': { 'zh-CN': "活跃月", 'zh-TW': "活躍月", en: "Active" },
+  'hmDyn.noUsageShort': { 'zh-CN': "无用量", 'zh-TW': "無用量", en: "No Usage" },
+  'hmDyn.avgActive': { 'zh-CN': "活跃日均 {val}", 'zh-TW': "活躍日均 {val}", en: "Avg {val}" },
+  'hmDyn.soon': { 'zh-CN': "待开启", 'zh-TW': "待開啟", en: "Soon" },
+  'hmDyn.peakDayColon': { 'zh-CN': "月内单日最高:", 'zh-TW': "月內單日最高:", en: "Peak day:" },
+  'hmDyn.dailyRate': { 'zh-CN': "日均速率", 'zh-TW': "日均速率", en: "Daily rate" },
+  'hmDyn.selectedStage': { 'zh-CN': "当前阶段", 'zh-TW': "目前階段", en: "Selected Stage" },
+  'hmDyn.dailyAvg': { 'zh-CN': "日均用量", 'zh-TW': "日均用量", en: "Daily Avg" },
+  'hmDyn.added': { 'zh-CN': "阶段增量", 'zh-TW': "階段增量", en: "Added" },
+  'hmDyn.cost': { 'zh-CN': "阶段费用", 'zh-TW': "階段費用", en: "Cost" },
+  'hmDyn.byModel': { 'zh-CN': "按模型", 'zh-TW': "依模型", en: "By Model" },
+  'hmDyn.byCache': { 'zh-CN': "按缓存与读写", 'zh-TW': "依快取與讀寫", en: "Cache / I/O" },
+  'hmDyn.byMonth': { 'zh-CN': "按月份", 'zh-TW': "依月份", en: "By Month" },
+  'hmDyn.byWeek': { 'zh-CN': "按周次", 'zh-TW': "依週次", en: "By Week" },
+  'hmDyn.allModels': { 'zh-CN': "全量模型合计", 'zh-TW': "全量模型合計", en: "All Models" },
+  'hmDyn.cacheHitSub': { 'zh-CN': "缓存命中 {hit}", 'zh-TW': "快取命中 {hit}", en: "Cache {hit}" },
+  'hmDyn.othersModels': { 'zh-CN': "其余 {n} 个模型", 'zh-TW': "其餘 {n} 個模型", en: "Others ({n})" },
+  'hmDyn.cacheReadTotal': { 'zh-CN': "累计缓存读取", 'zh-TW': "累計快取讀取", en: "Cache Read" },
+  'hmDyn.savedCost': { 'zh-CN': "节省 {val}", 'zh-TW': "節省 {val}", en: "Saved ~{val}" },
+  'hmDyn.uncachedInput': { 'zh-CN': "新增非缓存输入", 'zh-TW': "新增非快取輸入", en: "Uncached Input" },
+  'hmDyn.promptInputSub': { 'zh-CN': "新增上下文输入", 'zh-TW': "新增上下文輸入", en: "Prompt input" },
+  'hmDyn.modelOutput': { 'zh-CN': "模型推理输出", 'zh-TW': "模型推理輸出", en: "Model Output" },
+  'hmDyn.completionSub': { 'zh-CN': "代码与推理输出", 'zh-TW': "程式碼與推理輸出", en: "Completion & reasoning" },
+  'hmDyn.otherMonths': { 'zh-CN': "其余 {n} 个月", 'zh-TW': "其餘 {n} 個月", en: "Other {n} months" },
+  'hmDyn.peakWeek': { 'zh-CN': "最高周", 'zh-TW': "最高週", en: "Peak" },
+  'hmDyn.runnerUpWeek': { 'zh-CN': "次高周", 'zh-TW': "次高週", en: "2nd" },
+  'hmDyn.otherWeeks': { 'zh-CN': "其余 {n} 周合计", 'zh-TW': "其餘 {n} 週合計", en: "Other {n} weeks" },
+  'hmDyn.activeDaysCount': { 'zh-CN': "{n}天活跃", 'zh-TW': "{n}天活躍", en: "{n} active days" },
+  'hmDyn.cumulative': { 'zh-CN': "累计进度", 'zh-TW': "累計進度", en: "Cumulative" },
+  'hmDyn.dailyProgress': { 'zh-CN': "当日进度", 'zh-TW': "當日進度", en: "Daily Progress" },
+  'hmDyn.tierBurst': { 'zh-CN': "高用量峰值日 (≥{val})", 'zh-TW': "高用量峰值日 (≥{val})", en: "Peak (≥{val})" },
+  'hmDyn.tierHigh': { 'zh-CN': "常用主力日 ({low}–{high})", 'zh-TW': "常用主力日 ({low}–{high})", en: "High ({low}–{high})" },
+  'hmDyn.tierNormal': { 'zh-CN': "日常低用量日 (<{val})", 'zh-TW': "日常低用量日 (<{val})", en: "Regular (<{val})" },
+  'hmDyn.tierZero': { 'zh-CN': "零用量日 (0 tok)", 'zh-TW': "零用量日 (0 tok)", en: "Zero Usage Days (0)" },
+  'hmDyn.selectedDay': { 'zh-CN': "选中日", 'zh-TW': "選中日", en: "Selected Day" },
+  'hmDyn.rank': { 'zh-CN': "单日排名", 'zh-TW': "單日排名", en: "Rank" },
+  'hmDyn.zeroDayChip': { 'zh-CN': "零用量日", 'zh-TW': "零用量日", en: "Zero Day" },
+  'hmDyn.jumpToday': { 'zh-CN': "定位到今天", 'zh-TW': "定位到今天", en: "Jump to Today" },
+  'hmDyn.jumpPeak': { 'zh-CN': "定位峰值", 'zh-TW': "定位峰值", en: "Jump to Peak" },
+  'hmDyn.unlock': { 'zh-CN': "取消锁定", 'zh-TW': "取消鎖定", en: "Unlock" },
+  'hmDyn.zeroCellShort': { 'zh-CN': "0 tok 浅色格", 'zh-TW': "0 tok 淺色格", en: "Zero usage" },
+  'ns.riskBadge': { 'zh-CN': "风险提示", 'zh-TW': "風險提示", en: "Risk notice" },
+  'accounts.planUnknown': { 'zh-CN': "套餐未知", 'zh-TW': "方案未知", en: "Unknown plan" },
+  'accountsPage.filterAria': { 'zh-CN': "按套餐筛选", 'zh-TW': "依方案篩選", en: "Filter by plan" },
+  'accountsPage.cmdCopied': { 'zh-CN': "已复制命令 · {cmd}", 'zh-TW': "已複製指令 · {cmd}", en: "Command copied · {cmd}" },
+  'models.mode.dynamic': { 'zh-CN': "动态", 'zh-TW': "動態", en: "Dynamic" },
+  'models.mode.default': { 'zh-CN': "默认", 'zh-TW': "預設", en: "Default" },
+  'models.notice.unifiedClampedModel': { 'zh-CN': "部分模型低于统一值：{list} 预计仅采用各自最大可用上限", 'zh-TW': "部分模型低於統一值：{list} 預計僅採用各自最大可用上限", en: "Some models have lower caps ({list}) and will use their own max limit" },
+  'models.notice.unifiedClampedClient': { 'zh-CN': "当前客户端限制为 {limit} tokens，超限模型预计仅保底 {list}", 'zh-TW': "目前用戶端限制為 {limit} tokens，超限模型預計僅保底 {list}", en: "Current client limit is {limit} tokens; capped models will fall back to {list}" },
+  'models.notice.unifiedUnconfirmed': { 'zh-CN': "当前客户端运行策略尚未确认/待重启，统一值能否实机采用需后续发送请求验证", 'zh-TW': "目前用戶端執行策略尚未確認/待重啟，統一值能否實機採用需後續發送請求驗證", en: "Client runtime policy is unconfirmed or pending restart; verify unified limit on the next request" },
+  'models.notice.unifiedSaved': { 'zh-CN': "已保存统一目标 {limit} tokens。注意：{details}。", 'zh-TW': "已儲存統一目標 {limit} tokens。注意：{details}。", en: "Saved unified target {limit} tokens. Note: {details}." },
+  'models.notice.capLabel': { 'zh-CN': "上限 {val}", 'zh-TW': "上限 {val}", en: "cap {val}" },
+  'models.err.knownModelCap': { 'zh-CN': "已知模型理论上限", 'zh-TW': "已知模型理論上限", en: "known model theoretical cap" },
+  'models.err.exceedsModelMax': { 'zh-CN': "输入 {val} 超出 {model} 模型理论输入上限 {cap}（依据元数据：总窗口 - 最大输出）。请修改为 <= {cap} 或重新选择合法档位，系统不会静默改写数值。", 'zh-TW': "輸入 {val} 超出 {model} 模型理論輸入上限 {cap}（依中繼資料：總視窗 - 最大輸出）。請修改為 <= {cap} 或重新選擇合法檔位，系統不會靜默改寫數值。", en: "Input {val} exceeds {model} theoretical input cap {cap} (total window minus max output). Set <= {cap} or pick a valid preset; the value will not be silently altered." },
+  'models.notice.baseAlreadyDynamic': { 'zh-CN': "底座引擎已处于动态跟随状态。当前模型设置已保存，下一次发送时尝试应用。", 'zh-TW': "底座引擎已處於動態跟隨狀態。目前模型設定已儲存，下一次發送時嘗試套用。", en: "Base engine is already in Dynamic mode. Model settings saved and will apply on the next request." },
+  'models.notice.baseAppliedSaved': { 'zh-CN': "已应用底座配置。当前模型设置已保存，下一次发送时尝试应用。", 'zh-TW': "已套用底座設定。目前模型設定已儲存，下一次發送時嘗試套用。", en: "Base configuration applied. Model settings saved and will apply on the next request." },
+  'models.compact.baseUnloaded': { 'zh-CN': "未读取底座", 'zh-TW': "未讀取底座", en: "Base status unavailable" },
+  'models.compact.loading': { 'zh-CN': "读取中…", 'zh-TW': "讀取中…", en: "Loading…" },
+  'models.compact.exceedsMax': { 'zh-CN': "超出 {model} 模型理论上限 ({cap})", 'zh-TW': "超出 {model} 模型理論上限 ({cap})", en: "Exceeds {model} theoretical cap ({cap})" },
+  'models.compact.savedNextSend': { 'zh-CN': "已保存设置，下次发送时应用。", 'zh-TW': "已儲存設定，下次發送時套用。", en: "Settings saved; will apply on next send." },
+  'models.compact.unlockedRestart': { 'zh-CN': "底座已解锁，重启客户端后生效。", 'zh-TW': "底座已解鎖，重啟用戶端後生效。", en: "Base unlocked; restart client to take effect." },
+  'models.compact.alreadyDynamicSaved': { 'zh-CN': "底座已处于动态跟随，当前模型长度已保存。", 'zh-TW': "底座已處於動態跟隨，目前模型長度已儲存。", en: "Base already in Dynamic mode; model limit saved." },
+  'models.compact.appliedSaved': { 'zh-CN': "已应用底座并保存设置。", 'zh-TW': "已套用底座並儲存設定。", en: "Base applied and settings saved." },
+  'accounts.usedPct': { 'zh-CN': "已用 {pct}%", 'zh-TW': "已用 {pct}%", en: "{pct}% used" },
+  'accounts.remainingPct': { 'zh-CN': "剩余 {pct}%", 'zh-TW': "剩餘 {pct}%", en: "{pct}% left" },
+  'accounts.importing': { 'zh-CN': "导入中…", 'zh-TW': "匯入中…", en: "Importing…" },
+  'accounts.importFailed': { 'zh-CN': "导入失败", 'zh-TW': "匯入失敗", en: "Import failed" },
+  'accounts.autoSwitchRestarting': { 'zh-CN': "已触发自动切号，正在重启客户端", 'zh-TW': "已觸發自動切號，正在重啟用戶端", en: "Auto-switch triggered; restarting client" },
+  'accounts.autoSwitchFailed': { 'zh-CN': "自动切号失败，已停止自动切换", 'zh-TW': "自動切號失敗，已停止自動切換", en: "Auto-switch failed; automatic switching paused" },
+  'accounts.quotaFetchFailed': { 'zh-CN': "请求模型额度失败", 'zh-TW': "請求模型額度失敗", en: "Failed to fetch model quota" },
+  'accounts.refreshFailed': { 'zh-CN': "刷新失败", 'zh-TW': "重新整理失敗", en: "Refresh failed" },
+  'csi.sessionsCount': { 'zh-CN': "{count} 会话", 'zh-TW': "{count} 工作階段", en: "{count} sessions" },
+  'csi.requestsCount': { 'zh-CN': "{count} 请求", 'zh-TW': "{count} 請求", en: "{count} requests" },
+  'sidebarAccount.quota5h': { 'zh-CN': "5 小时额度", 'zh-TW': "5 小時額度", en: "5h Quota" },
+  'sidebarAccount.quotaWeekly': { 'zh-CN': "每周额度", 'zh-TW': "每週額度", en: "Weekly Quota" },
+  'sidebarAccount.quotaCredits': { 'zh-CN': "可用点数", 'zh-TW': "可用點數", en: "Available Credits" },
+  'sidebarAccount.manageUsage': { 'zh-CN': "管理用量", 'zh-TW': "管理用量", en: "Manage Usage" },
+  'ns.capsuleFont.minHint': { 'zh-CN': "已达最小字号 8px", 'zh-TW': "已達最小字號 8px", en: "Minimum font size reached (8px)" },
+  'ns.capsuleFont.decTitle': { 'zh-CN': "减小五槽位胶囊读数字号", 'zh-TW': "減小五槽位膠囊讀數字號", en: "Decrease capsule metric font size" },
+  'ns.capsuleFont.maxHint': { 'zh-CN': "已达最大字号 14px", 'zh-TW': "已達最大字號 14px", en: "Maximum font size reached (14px)" },
+  'ns.capsuleFont.incTitle': { 'zh-CN': "增大五槽位胶囊读数字号", 'zh-TW': "增大五槽位膠囊讀數字號", en: "Increase capsule metric font size" },
+  'ns.capsuleFont.defaultHint': { 'zh-CN': "当前已是默认字号 10px", 'zh-TW': "目前已是預設字號 10px", en: "Already at default font size (10px)" },
+  'ns.capsuleFont.resetTitle': { 'zh-CN': "恢复默认（10px）", 'zh-TW': "恢復預設（10px）", en: "Reset to default (10px)" },
+  'ns.installPath.busyHint': { 'zh-CN': "正在处理路径设置，请稍候", 'zh-TW': "正在處理路徑設定，請稍候", en: "Updating path setting, please wait" },
+  'ns.installPath.autoHint': { 'zh-CN': "当前已使用自动探测路径，无需恢复", 'zh-TW': "目前已使用自動偵測路徑，無需恢復", en: "Already using auto-detected path" },
+  'ns.rehydrate.busyHint': { 'zh-CN': "正在检测或应用状态，请稍候", 'zh-TW': "正在偵測或套用狀態，請稍候", en: "Checking or applying status, please wait" },
+  'ns.rehydrate.alreadyOnHint': { 'zh-CN': "当前已开启，无需重复开启", 'zh-TW': "目前已開啟，無需重複開啟", en: "Already enabled" },
+  'ns.rehydrate.alreadyOffHint': { 'zh-CN': "当前未开启，无需停用", 'zh-TW': "目前未開啟，無需停用", en: "Already disabled" },
+  'update.nativeUpdatedRestart': { 'zh-CN': "已更新原生插件至 {ver}，请在 Plugins 开关重新启用或重启客户端生效", 'zh-TW': "已更新原生外掛至 {ver}，請在 Plugins 開關重新啟用或重啟用戶端生效", en: "Native plugin updated to {ver}. Re-enable it in Plugins or restart the client to take effect" },
+  'diag.backendNotReady': { 'zh-CN': "后台尚未就绪", 'zh-TW': "背景服務尚未就緒", en: "Backend is not ready yet" },
+  'diag.readTimeout': { 'zh-CN': "读取超时", 'zh-TW': "讀取逾時", en: "Request timed out" },
+  'diag.restartForAttachments': { 'zh-CN': "完整重启 Antigravity 后启用附件扫描", 'zh-TW': "完整重啟 Antigravity 後啟用附件掃描", en: "Fully restart Antigravity to enable attachment scanning" },
+  'diag.scanInvalidResult': { 'zh-CN': "扫描未返回有效结果", 'zh-TW': "掃描未回傳有效結果", en: "Scan returned no valid result" },
+  'models.poolDefaultTitle': { 'zh-CN': "模型配额池", 'zh-TW': "模型配額池", en: "Model quota pool" }
 };
 
 function tForLang(lang, key, vars = null) {
@@ -4045,6 +4324,9 @@ function tForLang(lang, key, vars = null) {
   }
   if (vars && typeof vars === 'object') {
     text = String(text).replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : ''));
+  }
+  if (isRtlPanelLanguage(norm)) {
+    text = isolateRtlNumericSegments(text, norm);
   }
   return text;
 }
@@ -4086,6 +4368,10 @@ function applyStaticPanelTranslations(rootNode = shadow) {
   for (const node of rootNode.querySelectorAll('[data-i18n-label]')) {
     const key = node.getAttribute('data-i18n-label');
     if (key) node.setAttribute('label', t(key));
+  }
+  for (const node of rootNode.querySelectorAll('[data-i18n-tooltip]')) {
+    const key = node.getAttribute('data-i18n-tooltip');
+    if (key) node.setAttribute('data-tooltip', t(key));
   }
 }
 
@@ -4150,7 +4436,46 @@ const BACKEND_EXACT_TRANSLATIONS = {
   '无效的提示词档位参数': { 'zh-TW': '無效的提示詞檔位參數', en: 'Invalid prompt tier parameter' },
   '无效的中文标题补丁参数': { 'zh-TW': '無效的中文標題修補參數', en: 'Invalid Chinese title patch parameter' },
   '无效的上下文模式参数': { 'zh-TW': '無效的上下文模式參數', en: 'Invalid context mode parameter' },
-  '指定的目标文件不存在': { 'zh-TW': '指定的目標檔案不存在', en: 'Target file does not exist' }
+  '指定的目标文件不存在': { 'zh-TW': '指定的目標檔案不存在', en: 'Target file does not exist' },
+  '模型理论输入上限 = maxTokens - maxOutputTokens（动态默认按 max(maxOutputTokens, 40,000) 预留）': {
+    'zh-TW': '模型理論輸入上限 = maxTokens - maxOutputTokens（動態預設依 max(maxOutputTokens, 40,000) 預留）',
+    en: 'Model theoretical input cap = maxTokens - maxOutputTokens (Dynamic reserves max(maxOutputTokens, 40,000) by default)'
+  },
+  'IDE 仅返回总窗口但缺少 maxOutputTokens，无法推导模型理论输入上限': {
+    'zh-TW': 'IDE 僅回傳總視窗但缺少 maxOutputTokens，無法推導模型理論輸入上限',
+    en: 'IDE returned total window without maxOutputTokens; cannot derive theoretical input cap'
+  },
+  '磁盘配置已变更但运行中的客户端尚未重启，当前运行策略与可采纳上限待确认': {
+    'zh-TW': '磁碟設定已變更但執行中的用戶端尚未重啟，目前執行策略與可採納上限待確認',
+    en: 'Disk configuration changed but client has not restarted yet; active policy and limit pending confirmation'
+  },
+  '仅检测到磁盘配置，尚未确认运行中进程已加载该策略': {
+    'zh-TW': '僅偵測到磁碟設定，尚未確認執行中程序已載入該策略',
+    en: 'Disk configuration detected, but running process has not been confirmed to load this policy'
+  },
+  '检测到当前环境处于部分异常状态，运行策略上限未知': {
+    'zh-TW': '偵測到目前環境處於部分異常狀態，執行策略上限未知',
+    en: 'Partial or inconsistent environment state detected; runtime policy limit unknown'
+  },
+  '尚未获取或无法确认当前客户端运行策略，默认预算及目标采纳范围标为未知': {
+    'zh-TW': '尚未取得或無法確認目前用戶端執行策略，預設預算及目標採納範圍標為未知',
+    en: 'Client runtime policy unavailable or unconfirmed; default budget and adjustable range marked unknown'
+  },
+  '当前客户端运行于默认 256,000 tokens 限制': {
+    'zh-TW': '目前用戶端執行於預設 256,000 tokens 限制',
+    en: 'Client is running with the default 256,000 tokens limit'
+  },
+  '当前客户端已开启 Dynamic 动态跟随，按模型自身上限裁剪': {
+    'zh-TW': '目前用戶端已開啟 Dynamic 動態跟隨，依模型自身上限裁剪',
+    en: 'Client has Dynamic mode enabled; clipped to each model cap'
+  },
+  '请求发送失败': { 'zh-TW': '請求發送失敗', en: 'Request send failed' },
+  '无法确定当前回复的轮次边界': { 'zh-TW': '無法確定目前回覆的輪次邊界', en: 'Unable to determine the turn boundary for this reply' },
+  '轨迹数据为空，无法安全确认历史轮次边界': { 'zh-TW': '軌跡資料為空，無法安全確認歷史輪次邊界', en: 'Trajectory data is empty; cannot verify historical turn boundary' },
+  '历史轮次边界与宿主轨迹不一致，已取消分支以防误建到最新一轮': { 'zh-TW': '歷史輪次邊界與宿主軌跡不一致，已取消分支以防誤建到最新一輪', en: 'Turn boundary mismatch with host trajectory; branching cancelled for safety' },
+  '当前路由不在 Sidecar 面板允许调用白名单内': { 'zh-TW': '目前路由不在 Sidecar 面板允許呼叫白名單內', en: 'Route is not in the Sidecar panel allowlist' },
+  '当前 IDE 宿主模式不支持该桌面端专属功能': { 'zh-TW': '目前 IDE 宿主模式不支援此桌面端專屬功能', en: 'This desktop-only feature is not supported in IDE host mode' },
+  '独立看板服务未就绪': { 'zh-TW': '獨立看板服務未就緒', en: 'Standalone dashboard service is not ready' }
 };
 
 function localizeBillingCycleLabel(cycle) {
@@ -4159,9 +4484,7 @@ function localizeBillingCycleLabel(cycle) {
   if (c === '月付' || c === '月繳' || c === 'Monthly' || c === 'monthly') return t('plan.cycleOpt.monthly');
   if (c === '年付' || c === '年繳' || c === 'Yearly' || c === 'yearly') return t('plan.cycleOpt.yearly');
   if (c === '免费/赠送' || c === '随套餐赠送/免费' || c === 'Free / Promo' || c === 'free') {
-    if (currentPanelLanguage === 'zh-CN') return '免费/赠送';
-    if (currentPanelLanguage === 'zh-TW') return '免費/贈送';
-    return 'Free / Promo';
+    return t('plan.cycleOpt.freePromo');
   }
   if (c === '随套餐包含' || c === 'Included in bundle') return t('plan.cycleOpt.included');
   if (c === '单次' || c === '單次' || c === 'One-time' || c === 'one_time') return t('plan.cycle.oneTime');
@@ -4218,115 +4541,146 @@ function translateBackendText(text) {
     }
   }
 
+  // 模式化翻译：思考 token 摘要与未知模型标识、额度重置倒计时
+  if (trimmed === '未知模型') return t('quota.unknownModel');
+  if (trimmed === '无外显思考') return t('reqTable.thinking') + ': 0';
+  const thinkTokMatch = trimmed.match(/^思考\s+(\d+)\s+tok$/);
+  if (thinkTokMatch) {
+    return `${t('reqTable.thinking')} ${thinkTokMatch[1]} tok`;
+  }
+  const dayHrMatch = trimmed.match(/^(\d+)\s*天\s*(\d+)\s*小时$/);
+  if (dayHrMatch) {
+    return t('duration.dayHr', { d: dayHrMatch[1], h: dayHrMatch[2] });
+  }
+  const hrMinMatch = trimmed.match(/^(\d+)\s*小时\s*(\d+)\s*分$/);
+  if (hrMinMatch) {
+    return t('duration.hrMin', { h: hrMinMatch[1], m: hrMinMatch[2] });
+  }
+
+  // 模式化翻译：客户端固定限制说明
+  const fixedLimitMatch = trimmed.match(/^当前客户端运行于固定限制\s+([0-9,]+)\s+tokens$/);
+  if (fixedLimitMatch) {
+    if (currentPanelLanguage === 'zh-TW') {
+      return `目前用戶端執行於固定限制 ${fixedLimitMatch[1]} tokens`;
+    }
+    return `Client is running with a fixed limit of ${fixedLimitMatch[1]} tokens`;
+  }
+
   // 模式化翻译：ASAR 未注入模块提示（兼容任意模块名称）
   const asarMissingMatch = trimmed.match(/^当前客户端磁盘\s*ASAR\s*未注入(.+?)组件（或组件不完整）。/);
   if (asarMissingMatch) {
     const modRaw = asarMissingMatch[1].trim();
-    if (currentPanelLanguage === 'en') {
-      const modEn = modRaw === '汉化'
-        ? 'Localization'
-        : (modRaw === '免 TUN 代理' ? 'TUN-free proxy' : modRaw);
-      return `${modEn} module is missing or incomplete in Antigravity app.asar. Because the running client locks its files, completely quit Antigravity and run install.bat from the package directory.`;
+    if (currentPanelLanguage === 'zh-TW') {
+      const modTw = modRaw === '汉化' ? '漢化' : modRaw;
+      return `目前用戶端磁碟 ASAR 尚未注入${modTw}元件（或元件不完整）。由於用戶端執行中受系統檔案保護，請完全結束 Antigravity 用戶端後，在安裝包目錄執行 install.bat 完成注入。`;
     }
-    const modTw = modRaw === '汉化' ? '漢化' : modRaw;
-    return `目前用戶端磁碟 ASAR 尚未注入${modTw}元件（或元件不完整）。由於用戶端執行中受系統檔案保護，請完全結束 Antigravity 用戶端後，在安裝包目錄執行 install.bat 完成注入。`;
+    const modEn = modRaw === '汉化'
+      ? 'Localization'
+      : (modRaw === '免 TUN 代理' ? 'TUN-free proxy' : modRaw);
+    return `${modEn} module is missing or incomplete in Antigravity app.asar. Because the running client locks its files, completely quit Antigravity and run install.bat from the package directory.`;
   }
 
   // 模式化翻译：本地代理端口无法连接
   const proxyUnreachMatch = trimmed.match(/^本地代理端口\s*\((.+?)\)\s*无法连接，请确认代理软件已启动$/);
   if (proxyUnreachMatch) {
-    return currentPanelLanguage === 'en'
-      ? `Local proxy port (${proxyUnreachMatch[1]}) is unreachable; ensure your proxy client is running`
-      : `本機代理連接埠 (${proxyUnreachMatch[1]}) 無法連線，請確認代理軟體已啟動`;
+    return currentPanelLanguage === 'zh-TW'
+      ? `本機代理連接埠 (${proxyUnreachMatch[1]}) 無法連線，請確認代理軟體已啟動`
+      : `Local proxy port (${proxyUnreachMatch[1]}) is unreachable; ensure your proxy client is running`;
   }
 
   // 模式化翻译：文件被运行中后台服务锁定
   const fileLockSwapMatch = trimmed.match(/^文件正被运行中的后台服务锁定且重命名替换失败（可点击「重启客户端」或退出后重试）[:：]\s*(.+)$/);
   if (fileLockSwapMatch) {
-    return currentPanelLanguage === 'en'
-      ? `Target binary is locked by a running background service and atomic swap failed (click Restart Antigravity or quit and retry): ${translateBackendText(fileLockSwapMatch[1])}`
-      : `檔案正被執行中的背景服務鎖定且重新命名取代失敗（可點擊「重啟用戶端」或結束後重試）：${translateBackendText(fileLockSwapMatch[1])}`;
+    return currentPanelLanguage === 'zh-TW'
+      ? `檔案正被執行中的背景服務鎖定且重新命名取代失敗（可點擊「重啟用戶端」或結束後重試）：${translateBackendText(fileLockSwapMatch[1])}`
+      : `Target binary is locked by a running background service and atomic swap failed (click Restart Antigravity or quit and retry): ${translateBackendText(fileLockSwapMatch[1])}`;
   }
 
   // 模式化翻译：上下文长度超限
   const ctxRangeMatch = trimmed.match(/^上下文长度超出工程可写范围\s*\((.+?)\)$/);
   if (ctxRangeMatch) {
-    return currentPanelLanguage === 'en'
-      ? `Context limit out of supported range (${ctxRangeMatch[1]})`
-      : `上下文長度超出工程可寫範圍 (${ctxRangeMatch[1]})`;
+    return currentPanelLanguage === 'zh-TW'
+      ? `上下文長度超出工程可寫範圍 (${ctxRangeMatch[1]})`
+      : `Context limit out of supported range (${ctxRangeMatch[1]})`;
   }
 
   // 模式化翻译：文件名/目标被占用或锁定
   const inUseMatch = trimmed.match(/^(.+?)\s*被占用$/);
   if (inUseMatch) {
-    return currentPanelLanguage === 'en' ? `${inUseMatch[1]} is in use` : `${inUseMatch[1]} 正被佔用`;
+    return currentPanelLanguage === 'zh-TW' ? `${inUseMatch[1]} 正被佔用` : `${inUseMatch[1]} is in use`;
   }
   const lockedMatch = trimmed.match(/^(.+?)\s*被锁定$/);
   if (lockedMatch) {
-    return currentPanelLanguage === 'en' ? `${lockedMatch[1]} is locked` : `${lockedMatch[1]} 已被鎖定`;
+    return currentPanelLanguage === 'zh-TW' ? `${lockedMatch[1]} 已被鎖定` : `${lockedMatch[1]} is locked`;
   }
   const colonMatch = trimmed.match(/^([^:：]{2,40})[:：]\s*(.+)$/);
   if (colonMatch) {
     const prefix = colonMatch[1].trim();
     const rest = colonMatch[2].trim();
     const prefixHit = BACKEND_EXACT_TRANSLATIONS[prefix];
-    if (prefixHit && prefixHit[currentPanelLanguage]) {
-      const sep = currentPanelLanguage === 'en' ? ': ' : '：';
-      return `${prefixHit[currentPanelLanguage]}${sep}${translateBackendText(rest)}`;
+    if (prefixHit) {
+      const translatedPrefix = prefixHit[currentPanelLanguage]
+        || (currentPanelLanguage !== 'zh-CN' && currentPanelLanguage !== 'zh-TW' && prefixHit.en
+          ? (lookupLocaleBundleValue(currentPanelLanguage, null, prefixHit.en) || prefixHit.en)
+          : null);
+      if (translatedPrefix) {
+        const sep = currentPanelLanguage === 'zh-TW' ? '：' : ': ';
+        return `${translatedPrefix}${sep}${translateBackendText(rest)}`;
+      }
     }
   }
   // 模式化翻译：账号切换成功、验证未生效/回滚、刷新额度与客户端限制明细
   const switchOkMatch = trimmed.match(/^已切换至\s+(\S+?)，语言服务已重启并通过 GetUserStatus 核验生效。$/);
   if (switchOkMatch) {
-    return currentPanelLanguage === 'en'
-      ? `Switched to ${switchOkMatch[1]}; language server restarted and verified via GetUserStatus.`
-      : `已切換至 ${switchOkMatch[1]}，語言服務已重啟並通過 GetUserStatus 核驗生效。`;
+    return currentPanelLanguage === 'zh-TW'
+      ? `已切換至 ${switchOkMatch[1]}，語言服務已重啟並通過 GetUserStatus 核驗生效。`
+      : `Switched to ${switchOkMatch[1]}; language server restarted and verified via GetUserStatus.`;
   }
   const switchCredMatch = trimmed.match(/^已写入\s+(\S+?)\s+凭据并通过生效校验（部分桌面扩展若仍显示旧缓存，建议重载窗口）。$/);
   if (switchCredMatch) {
-    return currentPanelLanguage === 'en'
-      ? `Credentials for ${switchCredMatch[1]} applied and verified (reload window if extensions still cache previous state).`
-      : `已寫入 ${switchCredMatch[1]} 憑據並通過生效校驗（部分桌面擴充若仍顯示舊快取，建議重載視窗）。`;
+    return currentPanelLanguage === 'zh-TW'
+      ? `已寫入 ${switchCredMatch[1]} 憑據並通過生效校驗（部分桌面擴充若仍顯示舊快取，建議重載視窗）。`
+      : `Credentials for ${switchCredMatch[1]} applied and verified (reload window if extensions still cache previous state).`;
   }
   const switchFailMatch = trimmed.match(/^凭据验证未生效，宿主暂未切换至\s+(\S+?)(?:（当前仍回报\s+(.+?)）)?(，已自动回滚原凭据)?。请重载或重启 Antigravity 客户端后重试。$/);
   if (switchFailMatch) {
     const targetEm = switchFailMatch[1];
     const obsEm = switchFailMatch[2];
     const hasRb = Boolean(switchFailMatch[3]);
-    if (currentPanelLanguage === 'en') {
-      return `Credential verification failed: host has not switched to ${targetEm}${obsEm ? ` (still reports ${obsEm})` : ''}${hasRb ? '; rolled back automatically' : ''}. Reload or restart Antigravity and retry.`;
+    if (currentPanelLanguage === 'zh-TW') {
+      return `憑據驗證未生效，宿主暫未切換至 ${targetEm}${obsEm ? `（目前仍回報 ${obsEm}）` : ''}${hasRb ? '，已自動回滾原憑據' : ''}。請重載或重啟 Antigravity 用戶端後重試。`;
     }
-    return `憑據驗證未生效，宿主暫未切換至 ${targetEm}${obsEm ? `（目前仍回報 ${obsEm}）` : ''}${hasRb ? '，已自動回滾原憑據' : ''}。請重載或重啟 Antigravity 用戶端後重試。`;
+    return `Credential verification failed: host has not switched to ${targetEm}${obsEm ? ` (still reports ${obsEm})` : ''}${hasRb ? '; rolled back automatically' : ''}. Reload or restart Antigravity and retry.`;
   }
   const refreshAllMatch = trimmed.match(/^已刷新全部\s+(\d+)\s+个账号最新额度快照。$/);
   if (refreshAllMatch) {
-    return currentPanelLanguage === 'en'
-      ? `Refreshed latest quota snapshots for all ${refreshAllMatch[1]} account(s).`
-      : `已重新整理全部 ${refreshAllMatch[1]} 個帳號最新額度快照。`;
+    return currentPanelLanguage === 'zh-TW'
+      ? `已重新整理全部 ${refreshAllMatch[1]} 個帳號最新額度快照。`
+      : `Refreshed latest quota snapshots for all ${refreshAllMatch[1]} account(s).`;
   }
   const refreshOneMatch = trimmed.match(/^已刷新\s+(\S+?)\s+最新额度快照。$/);
   if (refreshOneMatch) {
-    return currentPanelLanguage === 'en'
-      ? `Refreshed latest quota snapshot for ${refreshOneMatch[1]}.`
-      : `已重新整理 ${refreshOneMatch[1]} 最新額度快照。`;
+    return currentPanelLanguage === 'zh-TW'
+      ? `已重新整理 ${refreshOneMatch[1]} 最新額度快照。`
+      : `Refreshed latest quota snapshot for ${refreshOneMatch[1]}.`;
   }
   const quotaRefreshPartialMatch = trimmed.match(/^额度刷新部分或全部失败（成功\s+(\d+)\s+\/\s+失败\s+(\d+)）：(.+)$/);
   if (quotaRefreshPartialMatch) {
     const [, okN, failN, detail] = quotaRefreshPartialMatch;
     const translatedDetail = translateBackendText(detail);
-    return currentPanelLanguage === 'en'
-      ? `Quota refresh failed (${okN} ok / ${failN} failed): ${translatedDetail}`
-      : `額度重新整理部分或全部失敗（成功 ${okN} / 失敗 ${failN}）：${translatedDetail}`;
+    return currentPanelLanguage === 'zh-TW'
+      ? `額度重新整理部分或全部失敗（成功 ${okN} / 失敗 ${failN}）：${translatedDetail}`
+      : `Quota refresh failed (${okN} ok / ${failN} failed): ${translatedDetail}`;
   }
   if (trimmed === '用 Google 登录添加账号需要开启「允许插件直接请求 Google 接口（有封号风险）」。也可以先在 Antigravity 里登录这个账号，再点「导入当前账号」，不需要开启。') {
-    return currentPanelLanguage === 'en'
-      ? 'Adding an account with Google sign-in requires enabling "Allow plugin to query Google APIs directly (account ban risk)". Alternatively, sign in to that account in Antigravity first and click "Import Current" without enabling it.'
-      : '用 Google 登入新增帳號需要開啟「允許外掛直接請求 Google 介面（有封號風險）」。也可以先在 Antigravity 裡登入這個帳號，再點「匯入目前帳號」，不需要開啟。';
+    return currentPanelLanguage === 'zh-TW'
+      ? '用 Google 登入新增帳號需要開啟「允許外掛直接請求 Google 介面（有封號風險）」。也可以先在 Antigravity 裡登入這個帳號，再點「匯入目前帳號」，不需要開啟。'
+      : 'Adding an account with Google sign-in requires enabling "Allow plugin to query Google APIs directly (account ban risk)". Alternatively, sign in to that account in Antigravity first and click "Import Current" without enabling it.';
   }
   if (trimmed === '需要开启「允许插件直接请求 Google 接口（有封号风险）」，或者切换到该账号') {
-    return currentPanelLanguage === 'en'
-      ? 'Requires enabling "Allow plugin to query Google APIs directly (account ban risk)", or switching to that account.'
-      : '需要開啟「允許外掛直接請求 Google 介面（有封號風險）」，或者切換到該帳號';
+    return currentPanelLanguage === 'zh-TW'
+      ? '需要開啟「允許外掛直接請求 Google 介面（有封號風險）」，或者切換到該帳號'
+      : 'Requires enabling "Allow plugin to query Google APIs directly (account ban risk)", or switching to that account.';
   }
   const refreshTokenMatch = trimmed.match(/^刷新 Token 失败 \(HTTP (\d+)(?::\s*([^)]+))?\)\s*[:：，,]\s*(.+)$/)
     || trimmed.match(/^刷新 Token 失败 \(HTTP (\d+)\)\s*[:：，,]\s*(.+)$/);
@@ -4393,7 +4747,7 @@ function localizePlanTierName(name) {
 
 function formatVendorLabel(vendor) {
   if (!vendor || vendor === '其他' || vendor === 'Other') {
-    return currentPanelLanguage === 'en' ? 'Other' : '其他';
+    return t('common.other');
   }
   return vendor;
 }
@@ -4474,8 +4828,9 @@ function formatUsdMetricDisplay(usdAmount, options = {}) {
   const prefix = options.withPrefix === false ? '' : '≈ ';
   const usdStr = `${prefix}$${safeUsd.toFixed(2)}`;
   const lang = options.lang || currentPanelLanguage;
-  if (lang === 'en') {
-    return usdStr;
+  if (lang === 'zh-CN') {
+    const cny = convertCurrencyUi(safeUsd, 'USD', 'CNY') ?? (safeUsd * 6.72);
+    return `${usdStr} (¥${cny.toFixed(2)})`;
   }
   if (lang === 'zh-TW') {
     const hkd = convertCurrencyUi(safeUsd, 'USD', 'HKD') ?? (safeUsd * 7.84);
@@ -4486,31 +4841,39 @@ function formatUsdMetricDisplay(usdAmount, options = {}) {
     }
     return `${usdStr} (HK$${formatCompactRefNum(hkd, 'HKD')} / NT$${formatCompactRefNum(twd, 'TWD')})`;
   }
-  const cny = convertCurrencyUi(safeUsd, 'USD', 'CNY') ?? (safeUsd * 6.72);
-  return `${usdStr} (¥${cny.toFixed(2)})`;
+  return isRtlPanelLanguage(lang) ? isolateRtlNumericSegments(usdStr, lang) : usdStr;
+}
+
+function formatCostCardUsd(usdAmount, options = {}) {
+  const num = Number(usdAmount || 0);
+  const safeUsd = Number.isFinite(num) ? num : 0;
+  const lang = options.lang || currentPanelLanguage;
+  if (lang === 'zh-TW') {
+    return formatUsdMetricDisplay(safeUsd, { withPrefix: options.withApprox !== false, detail: options.detail !== false, lang });
+  }
+  const out = options.withApprox === false
+    ? `$${safeUsd.toFixed(2)}`
+    : tForLang(lang, 'cost.refApprox', { val: safeUsd.toFixed(2) });
+  return isRtlPanelLanguage(lang) ? isolateRtlNumericSegments(out, lang) : out;
 }
 
 function formatUsdMetricTooltip(usdAmount) {
   const num = Number(usdAmount || 0);
   const safeUsd = Number.isFinite(num) ? num : 0;
-  if (currentPanelLanguage === 'en') {
-    return `USD $${safeUsd.toFixed(2)}`;
+  if (currentPanelLanguage === 'zh-CN') {
+    const cny = convertCurrencyUi(safeUsd, 'USD', 'CNY') ?? (safeUsd * 6.72);
+    return `USD $${safeUsd.toFixed(2)} · CNY ¥${cny.toFixed(2)}`;
   }
-  const hkd = convertCurrencyUi(safeUsd, 'USD', 'HKD') ?? (safeUsd * 7.84);
-  const twd = convertCurrencyUi(safeUsd, 'USD', 'TWD') ?? (safeUsd * 32.0);
-  const cny = convertCurrencyUi(safeUsd, 'USD', 'CNY') ?? (safeUsd * 6.72);
   if (currentPanelLanguage === 'zh-TW') {
+    const hkd = convertCurrencyUi(safeUsd, 'USD', 'HKD') ?? (safeUsd * 7.84);
+    const twd = convertCurrencyUi(safeUsd, 'USD', 'TWD') ?? (safeUsd * 32.0);
+    const cny = convertCurrencyUi(safeUsd, 'USD', 'CNY') ?? (safeUsd * 6.72);
     return `USD $${safeUsd.toFixed(2)} · HKD HK$${hkd.toFixed(1)} · TWD NT$${Math.round(twd)} · CNY ¥${cny.toFixed(2)}`;
   }
-  return `USD $${safeUsd.toFixed(2)} · CNY ¥${cny.toFixed(2)}`;
+  const out = `USD $${safeUsd.toFixed(2)}`;
+  return isRtlPanelLanguage(currentPanelLanguage) ? isolateRtlNumericSegments(out, currentPanelLanguage) : out;
 }
 
-/**
- * 统一格式化订阅价格的辅助换算文本（不含外层括号）：
- * - en: 默认 USD 返回 ''；非 USD 返回 "approx. $X.XX USD"（或带 /mo）
- * - zh-CN: CNY 返回 ''；非 CNY 返回 "折合 ≈ ¥X.X CNY" / "≈ ¥X.X CNY"
- * - zh-TW: detail=true 时返回完整四币种（跳过自身）对照；紧凑模式返回紧凑多币参考
- */
 function formatSubscriptionSecondaryConversion(amount, currency, regionQuery = null, options = {}) {
   if (amount === null || amount === undefined || Number.isNaN(Number(amount)) || Number(amount) === 0) return '';
   let cur = String(currency || 'USD').trim().toUpperCase();
@@ -4518,11 +4881,12 @@ function formatSubscriptionSecondaryConversion(amount, currency, regionQuery = n
   const lang = options.lang || currentPanelLanguage;
   const suffixMo = options.perMonth ? t('plan.summary.perMonth') : '';
 
-  if (lang === 'en') {
+  if (lang !== 'zh-CN' && lang !== 'zh-TW') {
     if (cur === 'USD') return '';
     const usd = convertCurrencyUi(amount, cur, 'USD', regionQuery);
     if (usd === null) return '';
-    return `approx. $${usd.toFixed(2)} USD${suffixMo}`;
+    const raw = lang === 'en' ? `approx. $${usd.toFixed(2)} USD${suffixMo}` : `≈ $${usd.toFixed(2)} USD${suffixMo}`;
+    return isRtlPanelLanguage(lang) ? isolateRtlNumericSegments(raw, lang) : raw;
   }
 
   if (lang === 'zh-TW') {

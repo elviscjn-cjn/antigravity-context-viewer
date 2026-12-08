@@ -15,7 +15,7 @@
 
 <!-- 独立页面模式返回按钮 -->
 <button id="btn-dock-page-back" class="ag-unit ag-dock-page-back" type="button" hidden aria-label="返回聊天"
-  title="退出独立页面，返回常规聊天" data-i18n-title="settings.dock.exitPageTitle">
+  data-i18n-aria="tpl.backToChatAria" title="退出独立页面，返回常规聊天" data-i18n-title="settings.dock.exitPageTitle">
   <span class="ag-icon" aria-hidden="true">←</span>
   <span data-i18n="settings.dock.exitPage">返回聊天</span>
 </button>
@@ -23,10 +23,10 @@
 
 
 <!-- CLI 启动反馈提示气泡 -->
-<div id="cli-launch-toast" hidden role="status" aria-live="polite"></div>
+<div id="cli-launch-toast" class="ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true" hidden role="status" aria-live="polite"></div>
 
 <!-- 上下文圆环悬停/聚焦信息气泡（三层结构） -->
-<div id="context-tooltip" role="tooltip" data-visible="false" data-placement="bottom">
+<div id="context-tooltip" class="ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true" role="tooltip" data-visible="false" data-placement="bottom">
   <div id="ctx-tip-title" class="ctx-tip-title" data-i18n="tip.title.default">上下文窗口：</div>
   <div id="ctx-tip-pct" class="ctx-tip-pct" data-i18n="tip.pct.notReady">数据尚未就绪</div>
   <div id="ctx-tip-detail" class="ctx-tip-detail" data-i18n="tip.detail.loading">正在读取当前会话上下文用量…</div>
@@ -3397,7 +3397,7 @@
       <div class="token-stat-cards" id="token-stat-cards">
         <div class="t-card">
           <div class="t-card-lbl"><span data-i18n="tokens.card.total">累计处理 Token</span><span
-              style="color:var(--ag-custom-token-accent,var(--ag-token-accent-default))">Total</span></div>
+              data-i18n="tpl.tokensStatTotal" style="color:var(--ag-custom-token-accent,var(--ag-token-accent-default))">Total</span></div>
           <div style="font-size:9.5px;color:var(--ag-text-muted);margin:-2px 0 4px"
             data-i18n="tokens.card.includeCache">含缓存读取</div>
           <div class="t-card-val" id="t-total-val">--</div>
@@ -3407,14 +3407,14 @@
         </div>
         <div class="t-card">
           <div class="t-card-lbl"><span data-i18n="tokens.card.today">今日使用</span><span
-              style="color:var(--ag-custom-token-accent,#0284c7)">Today</span></div>
+              data-i18n="tpl.tokensStatToday" style="color:var(--ag-custom-token-accent,#0284c7)">Today</span></div>
           <div class="t-card-val" id="t-today-val">--</div>
           <div class="t-card-sub" id="t-today-sub" data-i18n="common.loading">读取中...</div>
-          <div class="t-card-cost" id="t-today-cost">≈ $0.00 (¥0.00)</div>
+          <div class="t-card-cost" id="t-today-cost" data-i18n="tokens.card.costPlaceholder">≈ $0.00 (¥0.00)</div>
         </div>
         <div class="t-card">
           <div class="t-card-lbl"><span data-i18n="tokens.card.month">本月使用</span><span
-              style="color:var(--ag-custom-token-accent,var(--ag-token-accent-default))">Month</span></div>
+              data-i18n="tpl.tokensStatMonth" style="color:var(--ag-custom-token-accent,var(--ag-token-accent-default))">Month</span></div>
           <div class="t-card-val" id="t-month-val">--</div>
           <div class="t-card-sub" id="t-month-sub" data-i18n="common.loading">读取中...</div>
           <div class="t-card-cost" id="t-month-cost" data-i18n="tokens.card.costPlaceholder">≈ $0.00 (¥0.00) · 日均 $0.00
@@ -3422,7 +3422,7 @@
         </div>
         <div class="t-card">
           <div class="t-card-lbl"><span data-i18n="tokens.card.year">年度使用</span><span
-              style="color:var(--ag-custom-token-accent,var(--ag-token-accent-default))">Year</span></div>
+              data-i18n="tpl.tokensStatYear" style="color:var(--ag-custom-token-accent,var(--ag-token-accent-default))">Year</span></div>
           <div class="t-card-val" id="t-year-val">--</div>
           <div class="t-card-sub" id="t-year-sub" data-i18n="common.loading">读取中...</div>
           <div class="t-card-cost" id="t-year-cost" data-i18n="tokens.card.costPlaceholder">≈ $0.00 (¥0.00) · 日均 $0.00
@@ -3950,15 +3950,15 @@
 <!-- 输入栏紧凑状态条 (Composer Status Bar) 与 5 行悬停/固定详情卡 -->
 <div id="composer-status-bar" class="composer-status-bar" data-dock="composer" hidden>
   <!-- 组 0: 会话 4 态实时运行状态点（悬停预览，点击固定详情卡） -->
-  <button id="csb-group-status" class="csb-pill csb-runtime-pill" type="button" aria-haspopup="dialog"
-    aria-expanded="false" data-runtime-state="idle" data-tooltip="当前会话运行状态">
+  <button id="csb-group-status" class="csb-pill csb-runtime-pill ag-i18n-skip-editor-instance" type="button" aria-haspopup="dialog"
+    aria-expanded="false" data-runtime-state="idle" data-ag-plugin-i18n="true" data-tooltip="当前会话运行状态" data-i18n-tooltip="composer.statusTooltip">
     <span id="csb-runtime-dot" class="csb-status-dot is-idle" aria-hidden="true"></span>
-    <span id="csb-runtime-text" class="csb-text" data-i18n="composer.runtime.idle">就绪</span>
+    <span id="csb-runtime-text" class="csb-text ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true" data-i18n="composer.runtime.idle">就绪</span>
   </button>
 
   <!-- 组 1: 轮次/步数与速度 (悬停查看详情) -->
-  <button id="csb-group-speed" class="csb-pill csb-speed-pill" type="button" aria-label="Speed & turn details"
-    data-i18n-aria="composer.speedAria" data-tooltip="输出速度与会话轮步">
+  <button id="csb-group-speed" class="csb-pill csb-speed-pill ag-i18n-skip-editor-instance" type="button" aria-label="Speed & turn details"
+    data-i18n-aria="composer.speedAria" data-ag-plugin-i18n="true" data-tooltip="输出速度与会话轮步" data-i18n-tooltip="composer.speedTooltip">
     <svg class="csb-svg-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
       stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <circle cx="12" cy="13" r="8"></circle>
@@ -3966,22 +3966,22 @@
       <path d="M10 2h4"></path>
       <path d="M12 2v2"></path>
     </svg>
-    <span id="csb-speed-text" class="csb-text">—</span>
+    <span id="csb-speed-text" class="csb-text ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true">—</span>
   </button>
 
   <!-- 组 2: Token 用量与缓存命中率胶囊 (悬停预览 + 单击直达实时请求) -->
-  <div id="csb-group-tokens" class="csb-pill csb-tokens-pill" tabindex="0" role="button" aria-haspopup="dialog"
-    aria-expanded="false" aria-label="Token usage & cache stats" data-i18n-aria="composer.tokensAria">
+  <div id="csb-group-tokens" class="csb-pill csb-tokens-pill ag-i18n-skip-editor-instance" tabindex="0" role="button" aria-haspopup="dialog"
+    aria-expanded="false" aria-label="Token usage & cache stats" data-i18n-aria="composer.tokensAria" data-ag-plugin-i18n="true">
     <svg class="csb-svg-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
       stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <ellipse cx="12" cy="5" rx="8" ry="3"></ellipse>
       <path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"></path>
       <path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"></path>
     </svg>
-    <span id="csb-tokens-text" class="csb-text">—</span>
+    <span id="csb-tokens-text" class="csb-text ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true">—</span>
 
     <!-- 正上方 5 行卡片（居中锚定、含上下文分段进度条与阈值告警） -->
-    <div id="token-five-line-card" class="token-five-line-card" role="dialog" aria-label="Token usage & cache breakdown"
+    <div id="token-five-line-card" class="token-five-line-card ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true" role="dialog" aria-label="Token usage & cache breakdown"
       data-i18n-aria="composer.cardAria" hidden>
       <div class="tfl-row tfl-hdr">
         <span class="tfl-label" data-i18n="composer.card.tokenUsage">Token Usage</span>
@@ -4023,8 +4023,8 @@
   </div>
 
   <!-- 组 3: 上下文小圆环与百分比 (悬停显示已用/上限/剩余) -->
-  <button id="csb-group-context" class="csb-pill csb-context-pill" type="button" aria-label="Context details"
-    data-i18n-aria="composer.contextAria" data-tooltip="上下文详情">
+  <button id="csb-group-context" class="csb-pill csb-context-pill ag-i18n-skip-editor-instance" type="button" aria-label="Context details"
+    data-i18n-aria="composer.contextAria" data-ag-plugin-i18n="true" data-tooltip="上下文详情" data-i18n-tooltip="composer.contextTooltipBtn">
     <span class="csb-ring-morph-wrap">
       <svg id="csb-context-svg" class="csb-svg-icon csb-ring-svg" width="13" height="13" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -4038,12 +4038,12 @@
         <line x1="5" y1="12" x2="19" y2="12"></line>
       </svg>
     </span>
-    <span id="csb-context-text" class="csb-text">—</span>
+    <span id="csb-context-text" class="csb-text ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true">—</span>
   </button>
 
   <!-- 组 4: 输入框下方模型额度与消耗节奏双显摘要 -->
-  <button id="csb-group-quota" class="csb-pill csb-quota-pill" type="button" aria-label="当前模型池额度与消耗节奏摘要"
-    data-i18n-aria="composer.quotaAria" hidden>
+  <button id="csb-group-quota" class="csb-pill csb-quota-pill ag-i18n-skip-editor-instance" type="button" aria-label="当前模型池额度与消耗节奏摘要"
+    data-i18n-aria="composer.quotaAria" data-ag-plugin-i18n="true" hidden>
     <span id="csb-quota-5h" class="csb-quota-win" hidden>
       <svg id="csb-quota-svg-5h" class="csb-quota-svg" width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
         <circle class="csb-quota-track" cx="8" cy="8" r="5.5" fill="none" stroke-width="2"></circle>
@@ -4080,8 +4080,8 @@
   </button>
 
   <!-- 组 5: 今日用量与昨日同一时刻对比（Token · 5H 已耗 · 7D 已耗） -->
-  <button id="csb-group-daily" class="csb-pill csb-daily-pill" type="button" aria-haspopup="dialog" hidden
-    aria-label="今日用量与昨日同一时刻对比" data-i18n-aria="composer.daily.aria">
+  <button id="csb-group-daily" class="csb-pill csb-daily-pill ag-i18n-skip-editor-instance" type="button" aria-haspopup="dialog" hidden
+    aria-label="今日用量与昨日同一时刻对比" data-i18n-aria="composer.daily.aria" data-ag-plugin-i18n="true">
     <svg class="csb-svg-icon" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor"
       stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
       <rect x="2.5" y="3" width="11" height="10.5" rx="2"></rect>
@@ -4089,16 +4089,16 @@
       <line x1="5.5" y1="1.8" x2="5.5" y2="4"></line>
       <line x1="10.5" y1="1.8" x2="10.5" y2="4"></line>
     </svg>
-    <span id="csb-daily-text" class="csb-text">—</span>
+    <span id="csb-daily-text" class="csb-text ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true">—</span>
   </button>
 </div>
 
-<div id="csb-card-daily" class="ag-mini-float-card csb-mini-card csb-mini-card--quota" role="tooltip" aria-hidden="true" hidden>
-  <div id="csb-card-daily-body" class="csb-daily-body"></div>
+<div id="csb-card-daily" class="ag-mini-float-card csb-mini-card csb-mini-card--quota ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true" role="tooltip" aria-hidden="true" hidden>
+  <div id="csb-card-daily-body" class="csb-daily-body ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true"></div>
 </div>
 
 <!-- 底栏四组悬停缩略信息卡 (顶层 fixed 定位，居中对齐，不带括号) -->
-<div id="csb-card-speed" class="ag-mini-float-card csb-mini-card" role="tooltip" aria-hidden="true" hidden>
+<div id="csb-card-speed" class="ag-mini-float-card csb-mini-card ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true" role="tooltip" aria-hidden="true" hidden>
   <div class="csb-mini-card-row">
     <span class="csb-mini-card-label" data-i18n="composer.card.speedOutput">输出速度</span>
     <span id="csb-card-speed-val" class="csb-mini-card-val">—</span>
@@ -4114,7 +4114,7 @@
   <div class="csb-mini-card-hint" data-i18n="composer.card.speedHint">点击查看速度对比</div>
 </div>
 
-<div id="csb-card-tokens" class="ag-mini-float-card csb-mini-card" role="tooltip" aria-hidden="true" hidden>
+<div id="csb-card-tokens" class="ag-mini-float-card csb-mini-card ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true" role="tooltip" aria-hidden="true" hidden>
   <div class="csb-mini-card-row">
     <span class="csb-mini-card-label" data-i18n="composer.card.tokenUsage">Token 用量</span>
     <span id="csb-card-tokens-total" class="csb-mini-card-val">—</span>
@@ -4130,7 +4130,7 @@
   <div class="csb-mini-card-hint" data-i18n="composer.card.tokensHint">点击查看实时请求</div>
 </div>
 
-<div id="csb-card-context" class="ag-mini-float-card csb-mini-card" role="tooltip" aria-hidden="true" hidden>
+<div id="csb-card-context" class="ag-mini-float-card csb-mini-card ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true" role="tooltip" aria-hidden="true" hidden>
   <div class="csb-mini-card-row">
     <span class="csb-mini-card-label" data-i18n="composer.card.contextUsage">已用 / 上限</span>
     <span id="csb-card-context-usage" class="csb-mini-card-val">—</span>
@@ -4142,7 +4142,7 @@
   <div id="csb-card-context-hint" class="csb-mini-card-hint" data-i18n="composer.card.contextHint">点击查看当前会话</div>
 </div>
 
-<div id="csb-card-quota" class="ag-mini-float-card csb-mini-card csb-mini-card--quota" role="tooltip" aria-hidden="true" hidden>
-  <div id="csb-card-quota-grid" class="csb-quota-grid" role="table"></div>
+<div id="csb-card-quota" class="ag-mini-float-card csb-mini-card csb-mini-card--quota ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true" role="tooltip" aria-hidden="true" hidden>
+  <div id="csb-card-quota-grid" class="csb-quota-grid ag-i18n-skip-editor-instance" data-ag-plugin-i18n="true" role="table"></div>
   <div class="csb-mini-card-hint" data-i18n="composer.card.quotaHint">点击查看模型额度</div>
 </div>

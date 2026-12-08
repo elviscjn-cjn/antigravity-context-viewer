@@ -65,9 +65,12 @@ function renderTrendStepQuickbar(pt, timelineSrc) {
     return;
   }
 
+  const loadedVal = quick.loaded
+    ? (typeof translateBackendText === 'function' ? translateBackendText(quick.loaded) : quick.loaded)
+    : '—';
   const rows = [
     { keyLabel: t('session.trend.quickIntent'), val: quick.intent || '—' },
-    { keyLabel: t('session.trend.quickLoaded'), val: quick.loaded || '—' },
+    { keyLabel: t('session.trend.quickLoaded'), val: loadedVal },
     { keyLabel: t('session.trend.quickAction'), val: quick.action || '—' }
   ];
   for (const r of rows) {

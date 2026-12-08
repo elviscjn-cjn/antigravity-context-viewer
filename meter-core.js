@@ -3785,7 +3785,7 @@
   const speedAnomalyLoggedKeys = new Set();
 
   function getSpeedAnomalyHoverHint(lang = 'zh-CN') {
-    if (lang === 'en') return 'Duration too short, speed unreliable';
+    if (lang !== 'zh-CN' && lang !== 'zh-TW') return 'Duration too short, speed unreliable';
     if (lang === 'zh-TW') return '耗時過短，速度不可靠';
     return SPEED_ANOMALY_HOVER_HINT;
   }
@@ -3849,7 +3849,7 @@
    */
   function computeUnifiedDisplaySpeed(sample, options = {}) {
     const lang = options.lang || 'zh-CN';
-    const isEn = lang === 'en';
+    const isEn = lang !== 'zh-CN' && lang !== 'zh-TW';
     const isTw = lang === 'zh-TW';
     const requestedMode = normalizeSpeedDisplayMode(options.mode || 'streaming');
     const decimals = Number.isInteger(options.decimals) ? Math.max(0, Math.min(2, options.decimals)) : 1;
@@ -12197,7 +12197,7 @@
     if (sec === null || sec === undefined || sec === '') return '—';
     const n = Number(sec);
     if (!Number.isFinite(n) || n < 0) return '—';
-    const isEn = lang === 'en';
+    const isEn = lang !== 'zh-CN' && lang !== 'zh-TW';
     const isTw = lang === 'zh-TW';
     if (n >= 3600) {
       const totalMin = Math.round(n / 60);
@@ -12224,7 +12224,7 @@
 
   function pickI18nText(obj, lang) {
     if (!obj || typeof obj !== 'object') return String(obj || '');
-    if (lang === 'en') return obj.en ?? obj['zh-CN'] ?? '';
+    if (lang !== 'zh-CN' && lang !== 'zh-TW') return obj.en ?? obj['zh-CN'] ?? '';
     if (lang === 'zh-TW') return obj['zh-TW'] ?? obj['zh-CN'] ?? '';
     return obj['zh-CN'] ?? '';
   }
@@ -12816,7 +12816,7 @@
    * 严格执行：左闭右开区间、TTFT > 30s 木桶优先警示、样本不足与缺失兜底、真实间隔方差平稳判定、防错因/重连承诺。
    */
   function evaluateGenerationExperience(rawInput = {}, lang = 'zh-CN') {
-    const isEn = lang === 'en';
+    const isEn = lang !== 'zh-CN' && lang !== 'zh-TW';
     const isTw = lang === 'zh-TW';
     const input = rawInput && typeof rawInput === 'object' ? rawInput : {};
     const outcome = String(input.outcomeStatus || input.status || '').toLowerCase();
@@ -14394,7 +14394,7 @@
     const now = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
     if (!Number.isFinite(ts) || ts <= 0) return '';
     const diffMs = Math.max(0, now - ts);
-    const isEn = lang === 'en';
+    const isEn = lang !== 'zh-CN' && lang !== 'zh-TW';
     const isTw = lang === 'zh-TW';
     if (diffMs < 60000) {
       return isEn ? 'Just now' : (isTw ? '剛剛' : '刚刚');

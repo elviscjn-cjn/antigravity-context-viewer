@@ -211,7 +211,8 @@
     if (typeof document === 'undefined' || !document.body) return;
     const input = document.createElement('input');
     input.type = 'color';
-    input.setAttribute('aria-label', '选择进度条颜色');
+    input.setAttribute('aria-label', typeof t === 'function' ? t('quota.board.pickColorAria') : 'Select progress bar color');
+    if (typeof globalThis.__AG_MARK_PLUGIN_NODE__ === 'function') globalThis.__AG_MARK_PLUGIN_NODE__(input);
     input.style.position = 'fixed';
     input.style.width = '1px';
     input.style.height = '1px';
@@ -1562,8 +1563,8 @@
 
       const colorDot = qbCreateEl('button', 'row-color-dot');
       colorDot.type = 'button';
-      colorDot.title = '自定义进度条颜色 · 双击恢复默认';
-      colorDot.setAttribute('aria-label', '自定义该进度条颜色');
+      colorDot.title = typeof t === 'function' ? t('quota.board.customColorTitle') : 'Customize bar color';
+      colorDot.setAttribute('aria-label', typeof t === 'function' ? t('quota.board.customColorAria') : 'Customize this bar color');
       const openPick = () => {
         const slotKey = POOL_SLOT_BY_PALETTE[item.paletteId];
         if (slotKey && typeof openColorPicker === 'function') {

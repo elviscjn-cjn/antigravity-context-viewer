@@ -1335,6 +1335,8 @@
       modalHost = doc.createElement('div');
       modalHost.id = 'ag-session-export-modal-host';
       modalHost.setAttribute('data-ag-ws-owned', 'true');
+      modalHost.setAttribute('data-ag-plugin-i18n', 'true');
+      modalHost.classList?.add?.('ag-i18n-skip-editor-instance');
       const currentAccent = applyAccentToHost(modalHost);
       const sr = modalHost.attachShadow ? modalHost.attachShadow({ mode: 'open' }) : modalHost;
       const style = doc.createElement('style');

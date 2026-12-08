@@ -469,7 +469,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
     if (pathname === '/api/invoke') {
       const route = String(payload?.route || '').trim();
       if (!route || !ALLOWED_SIDECAR_INVOKE_ROUTES.has(route)) {
-        return { ok: false, error: '当前路由不在 Sidecar 面板允许调用白名单内' };
+        return { ok: false, error: 'Route is not in the Sidecar panel allowlist' };
       }
       return await embeddedHost.invokeLocal(route, payload?.body || {});
     }
@@ -482,7 +482,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
     if (pathname === '/api/configure-launcher') {
       return await syncLauncherConfig({ cdpEnabled: payload?.cdpEnabled !== false });
     }
-    return { ok: false, error: `未知接口: ${pathname}` };
+    return { ok: false, error: `Unknown endpoint: ${pathname}` };
   }
 
   function renderHtmlPage(viewMode = 'aux') {

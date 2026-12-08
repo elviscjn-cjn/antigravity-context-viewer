@@ -13728,7 +13728,11 @@
     }
 
     /* 额度浮卡：每个池两行（7D / 5H），四列对齐：池名 · 窗口 · 剩余 · 距重置 */
-    .csb-mini-card--quota { width: 268px; }
+    .csb-mini-card--quota {
+      width: max-content;
+      min-width: 268px;
+      max-width: min(440px, calc(100vw - 24px));
+    }
     .csb-quota-grid {
       display: grid;
       grid-template-columns: auto auto auto 1fr;

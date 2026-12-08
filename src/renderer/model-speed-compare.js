@@ -4583,6 +4583,8 @@
         optBtns.push(opt);
       });
 
+      menu.setAttribute('data-ag-plugin-i18n', 'true');
+      menu.classList?.add?.('ag-i18n-skip-editor-instance');
       menu.appendChild(list);
       doc.body.appendChild(menu);
       activePopoverEl = menu;
@@ -4727,6 +4729,8 @@
         <div class="ag-spd-picker-groups" data-spd-picker-groups="true"></div>
       `;
 
+      menu.setAttribute('data-ag-plugin-i18n', 'true');
+      menu.classList?.add?.('ag-i18n-skip-editor-instance');
       doc.body.appendChild(menu);
       activePopoverEl = menu;
       renderModelPickerBody(menu);

@@ -2165,7 +2165,7 @@ function createHostSettingsController(deps = {}) {
       : ':host { display: block; width: 100%; height: 100%; overflow-y: auto; }';
     const htmlText = typeof buildCompactionProgressPageHtml === 'function'
       ? buildCompactionProgressPageHtml()
-      : '<section id="ag-cp-root" class="ag-ns-page"><h1>压缩进度</h1></section>';
+      : `<section id="ag-cp-root" class="ag-ns-page"><h1>${t('compactProgress.navLabel')}</h1></section>`;
 
     const styleEl = document.createElement('style');
     styleEl.id = 'ag-cm-hs-compact-style';
@@ -2238,7 +2238,7 @@ function createHostSettingsController(deps = {}) {
       : ':host { display: block; width: 100%; height: 100%; overflow-y: auto; }';
     const htmlText = typeof buildHostAccountsPageHtml === 'function'
       ? buildHostAccountsPageHtml()
-      : '<section id="ag-ac-root" class="ag-ns-page"><h1>账号与额度</h1></section>';
+      : `<section id="ag-ac-root" class="ag-ns-page"><h1>${t('accountsPage.navLabel')}</h1></section>`;
 
     const styleEl = document.createElement('style');
     styleEl.id = 'ag-cm-hs-accounts-style';
@@ -2317,7 +2317,7 @@ function createHostSettingsController(deps = {}) {
       : ':host { display: block; width: 100%; height: 100%; overflow-y: auto; }';
     const htmlText = typeof buildComposerGlowPageHtml === 'function'
       ? buildComposerGlowPageHtml()
-      : '<section id="ag-cg-root" class="ag-ns-page"><h1>输入框流光</h1></section>';
+      : `<section id="ag-cg-root" class="ag-ns-page"><h1>${t('composerGlow.navLabel')}</h1></section>`;
 
     const styleEl = document.createElement('style');
     styleEl.id = 'ag-cm-hs-glow-style';

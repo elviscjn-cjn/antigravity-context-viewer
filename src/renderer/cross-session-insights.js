@@ -311,8 +311,8 @@ function renderCrossSessionInsightsSection() {
       sessionsCount = data.sessionArchives.length;
     }
     const items = [
-      `${sessionsCount} 会话`,
-      `${totalCalls} 请求`,
+      t('csi.sessionsCount', { count: sessionsCount }),
+      t('csi.requestsCount', { count: totalCalls }),
       `${short(totalTok)} tok`,
       ...(totalCost > 0 ? [`$${totalCost.toFixed(2)}`] : [])
     ];
@@ -427,15 +427,8 @@ function renderCrossSessionInsightsSection() {
       const foot = document.createElement('div');
       foot.className = 'csi-archive-foot';
       foot.style.cssText = 'display:flex;justify-content:space-between;gap:6px;font-size:10.5px;color:var(--ag-text-secondary);font-variant-numeric:tabular-nums;min-width:0;max-width:100%;overflow:hidden;';
-      const langCode = typeof currentPanelLanguage !== 'undefined'
-        ? currentPanelLanguage
-        : (typeof currentLang !== 'undefined' ? currentLang : 'zh-CN');
-      const cacheLbl = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function')
-        ? globalThis.__AG_TR__(langCode, '缓存', '快取', 'Cache')
-        : (langCode === 'en' ? 'Cache' : (langCode === 'zh-TW' ? '快取' : '缓存'));
-      const callsLbl = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function')
-        ? globalThis.__AG_TR__(langCode, '次调用', '次呼叫', 'calls')
-        : (langCode === 'en' ? 'calls' : (langCode === 'zh-TW' ? '次呼叫' : '次调用'));
+      const cacheLbl = typeof t === 'function' ? t('common.cacheShort') : 'Cache';
+      const callsLbl = typeof t === 'function' ? t('common.callsUnit') : 'calls';
       const leftF = document.createElement('span');
       leftF.textContent = `${short(sa.totalTokens || 0)} · ${cacheLbl} ${sa.cacheReadPct ?? 0}%`;
       const rightF = document.createElement('span');

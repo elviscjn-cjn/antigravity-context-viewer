@@ -1710,12 +1710,14 @@ function createLiveRequestHandler({
           return;
         }
         if (req.url === '/check-update') {
+          const nativeState = typeof getNativeBridgeState === 'function' ? getNativeBridgeState() : null;
           const result = await checkUpdateAsync({
             force: request?.force === true,
             allowBetaUpdates: typeof request?.allowBetaUpdates === 'boolean' ? request.allowBetaUpdates : undefined,
             currentVersion: PROJECT_VERSION,
             liveOnly: true,
-            nativePlugin: Boolean(nativeSidecarMode)
+            nativePlugin: Boolean(nativeSidecarMode),
+            ...(nativeSidecarMode ? { runningPluginDir: nativeState?.pluginRoot || rootDir || __dirname } : {})
           });
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify(result));
@@ -1781,6 +1783,7 @@ function createLiveRequestHandler({
           activeApplyUpdateCount += 1;
           let result;
           try {
+            const nativeState = typeof getNativeBridgeState === 'function' ? getNativeBridgeState() : null;
             result = await _applyUpdateAsync({
               ...(request || {}),
               version: typeof request?.version === 'string' ? request.version : undefined,
@@ -1789,7 +1792,8 @@ function createLiveRequestHandler({
               currentVersion: PROJECT_VERSION,
               backendSource: effectiveBackendSource,
               nativePlugin: Boolean(nativeSidecarMode || request?.nativePlugin === true),
-              bundleDir: process.env.AG_BUNDLE_SOURCE_DIR || __dirname,
+              ...(nativeSidecarMode ? { runningPluginDir: nativeState?.pluginRoot || rootDir || __dirname } : {}),
+              bundleDir: process.env.AG_BUNDLE_SOURCE_DIR || rootDir || __dirname,
               callerLiveHostPid: process.pid,
               liveOnly: request?.liveOnly !== undefined ? request.liveOnly === true : true
             });

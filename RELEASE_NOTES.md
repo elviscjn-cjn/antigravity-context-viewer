@@ -8,12 +8,14 @@
 ### 本次提供两个发行版本
 
 - **插件版** `antigravity-context-viewer_1.0.14_plugin.zip`. 跨平台通用，解压后目录名为 `context-viewer`，放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可，客户端升级后无需重新安装. 支持仅使用右侧辅助栏与 Plugins 面板，也可按需开启主窗口界面挂载.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.0.14_native-plugin.zip`. 仅供 v1.0.13 及更早插件版在应用内自动更新使用，手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.0.14_native-plugin.zip`. 供 v1.0.13 及留在 `context-meter` 文件夹的插件版应用内自动更新使用，手动下载插件版请优先选择上方的 `_plugin.zip`.
 - **标准版** `antigravity-context-viewer_1.0.14_<os>_<arch>.zip`. 保持原有安装与使用方式，适合继续沿用旧版工作流的用户.
 
 ### 改名与迁移说明
 
-- **插件目录与产品名称统一为 Context Viewer**. 界面、命令行与文档中不再使用旧名 Context Meter，插件安装文件夹由 `context-meter` 改名为 `context-viewer`（界面显示名仍为 `AGY-Context`）. 运行安装命令或应用内更新时会自动将受管的旧目录安全备份并迁移至 `context-viewer`，原有设置、账号与历史用量数据完整保留.
+- **插件目录与产品名称统一为 Context Viewer**. 界面、命令行与文档中不再使用旧名 Context Meter，新安装插件的文件夹名改为 `context-viewer`（界面显示名仍为 `AGY-Context`）.
+- **旧版应用内自动更新说明**. 通过应用内自动更新升级后，插件会继续留在原 `context-meter` 文件夹内运行，后续应用内更新也在原文件夹内完成，功能、设置、账号与历史用量不受影响.
+- **手动迁移到新文件夹**. 如需将旧文件夹换成 `context-viewer`，请先完全退出 Antigravity 客户端，再下载上方的 `_plugin.zip` 解压后运行 `install-plugin` 自动备份并迁移. 请勿直接把 `context-viewer` 文件夹复制到 `plugins` 目录与旧 `context-meter` 文件夹并存.
 
 ### 新功能与改进
 
@@ -38,12 +40,14 @@
 ### Two Editions Included
 
 - **Plugin Edition** `antigravity-context-viewer_1.0.14_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins, surviving client updates. Works in sidebar-only mode or with full main-window UI enabled.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.0.14_native-plugin.zip`. Reserved solely for in-app auto-updates from v1.0.13; for manual downloads, choose `_plugin.zip` above.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.0.14_native-plugin.zip`. Used for in-app auto-updates from v1.0.13 and plugins remaining in the `context-meter` folder; for manual downloads, choose `_plugin.zip` above.
 - **Standard Edition** `antigravity-context-viewer_1.0.14_<os>_<arch>.zip`. Preserves the existing installation flow and behavior for users who prefer the classic setup.
 
 ### Rename & Migration Notes
 
-- **Unified Product & Plugin Folder Name (`context-viewer`)**. User-facing UI, CLI messages, and documentation now consistently use Context Viewer instead of Context Meter, and the plugin directory is renamed from `context-meter` to `context-viewer` (displayName remains `AGY-Context`). Running `install-plugin` or an in-app update safely migrates managed `context-meter` folders to `context-viewer` while keeping all existing settings, accounts, and usage history intact.
+- **Unified Product & Plugin Folder Name (`context-viewer`)**. User-facing UI, CLI messages, and documentation now consistently use Context Viewer instead of Context Meter, and fresh plugin installs use the `context-viewer` folder (displayName remains `AGY-Context`).
+- **In-App Auto-Updates from Legacy Folder**. Updating from inside the app keeps the plugin in its original `context-meter` folder, and future in-app updates continue updating in place with all features, settings, accounts, and usage history unaffected.
+- **Switching to the New Folder**. To migrate to `context-viewer`, quit Antigravity completely first, then extract `_plugin.zip` and run `install-plugin` to safely back up and migrate. Do not copy `context-viewer` directly into `plugins/` alongside an existing `context-meter` folder.
 
 ### New Features & Improvements
 

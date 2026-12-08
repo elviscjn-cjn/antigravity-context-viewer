@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawn, spawnSync } = require('node:child_process');
 
 const ROOT = __dirname;
 
@@ -301,7 +301,7 @@ test('旧文件夹安全迁移与回滚: 受管校验、保留停用状态、不
     );
     assert.equal(fs.existsSync(s2Legacy), true);
 
-    // 场景 3: 移动旧目录被占用 (EBUSY) -> 必须完整回滚，不能留下双份插件
+    // 场景 3: 移动旧目录被占用 (EBUSY) -> 必须完整回滚，不能留下双份插件，且给出退出客户端重试提示
     const s3Home = path.join(tmpBase, 's3-home');
     const s3Legacy = path.join(s3Home, '.gemini', 'config', 'plugins', 'context-meter');
     const s3New = path.join(s3Home, '.gemini', 'config', 'plugins', 'context-viewer');
@@ -320,7 +320,7 @@ test('旧文件夹安全迁移与回滚: 受管校验、保留停用状态、不
           renameSync: () => { const e = new Error('EBUSY: resource busy'); e.code = 'EBUSY'; throw e; }
         }
       }),
-      /EBUSY/
+      /EBUSY[\s\S]*完全退出 Antigravity/
     );
     assert.equal(fs.existsSync(s3Legacy), true, '失败回滚后旧目录必须保持原样');
     assert.equal(fs.existsSync(s3New), false, '失败回滚后不得遗留新创建的 context-viewer 形成双份插件');
@@ -394,6 +394,233 @@ test('旧文件夹安全迁移与回滚: 受管校验、保留停用状态、不
     const unreg = restoreMod.unregisterAntigravityPlugin({ sourceDir: ROOT, homeDir: s4Home });
     assert.equal(unreg.removed, true);
     assert.equal(fs.existsSync(s4Legacy), false);
+  } finally {
+    fs.rmSync(tmpBase, { recursive: true, force: true });
+  }
+});
+
+test('应用内原地更新实测: 子进程 cwd 占用 context-meter/sidecars/panel 与 context-viewer/sidecars/panel 均成功更新到 1.0.15', async () => {
+  const installer = require(path.join(ROOT, 'native-plugin-installer.js'));
+  const packMod = require(path.join(ROOT, 'scripts', 'package-release.js'));
+  const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-inplace-update-'));
+
+  const runSubprocessInPlaceUpdate = ({
+    installedDir,
+    homeDir,
+    stateDir,
+    targetVersion,
+    assetsList,
+    pluginZipPath,
+    legacyZipPath,
+    checksumTxt
+  }) => {
+    const runnerScript = path.join(tmpBase, `runner-${path.basename(installedDir)}-${targetVersion}.js`);
+    const panelCwd = path.join(installedDir, 'sidecars', 'panel');
+    fs.writeFileSync(runnerScript, `
+const fs = require('node:fs');
+const path = require('node:path');
+const collector = require(${JSON.stringify(path.join(installedDir, 'meter-collector.js'))});
+const targetVer = ${JSON.stringify(targetVersion)};
+const checksumUrl = 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v' + targetVer + '/checksums.txt';
+const pluginUrl = 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v' + targetVer + '/antigravity-context-viewer_' + targetVer + '_plugin.zip';
+const legacyUrl = 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v' + targetVer + '/antigravity-context-viewer_' + targetVer + '_native-plugin.zip';
+const checksumTxt = ${JSON.stringify(checksumTxt)};
+const pluginBuf = ${pluginZipPath ? `fs.readFileSync(${JSON.stringify(pluginZipPath)})` : 'null'};
+const legacyBuf = ${legacyZipPath ? `fs.readFileSync(${JSON.stringify(legacyZipPath)})` : 'null'};
+const releaseAssets = ${JSON.stringify(assetsList)};
+const downloaded = [];
+const fetcher = async (url, opts = {}) => {
+  downloaded.push(url);
+  if (url === checksumUrl && opts.streamTo) { opts.streamTo.end(Buffer.from(checksumTxt, 'utf8')); return; }
+  if (url === pluginUrl && opts.streamTo && pluginBuf) { opts.streamTo.end(pluginBuf); return; }
+  if (url === legacyUrl && opts.streamTo && legacyBuf) { opts.streamTo.end(legacyBuf); return; }
+  if (String(url).includes('/releases')) {
+    return JSON.stringify([{
+      tag_name: 'v' + targetVer,
+      name: 'v' + targetVer,
+      prerelease: false,
+      draft: false,
+      published_at: '2026-12-09T00:00:00Z',
+      html_url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/tag/v' + targetVer,
+      assets: releaseAssets
+    }]);
+  }
+  throw new Error('Unexpected URL: ' + url);
+};
+(async () => {
+  const res = await collector.applyUpdateAsync({
+    nativePlugin: true,
+    version: targetVer,
+    currentVersion: '1.0.14',
+    homeDir: ${JSON.stringify(homeDir)},
+    stateDir: ${JSON.stringify(stateDir)},
+    allowNonIsolatedInTest: true,
+    _requestGithubUrl: fetcher
+  });
+  process.stdout.write(JSON.stringify({ cwd: process.cwd(), downloaded, res }));
+})().catch((err) => {
+  process.stderr.write(String(err && err.stack || err));
+  process.exit(1);
+});
+`, 'utf8');
+
+    const child = spawnSync(process.execPath, [runnerScript], {
+      cwd: panelCwd,
+      encoding: 'utf8',
+      timeout: 30000
+    });
+    assert.equal(child.status, 0, `子进程更新失败: ${child.stderr || child.stdout}`);
+    return JSON.parse(child.stdout);
+  };
+
+  try {
+    // 构造模拟 1.0.15 插件包与兼容包（修改临时副本中的版本号，使用现有打包工具生成）
+    const dist1015 = path.join(tmpBase, 'dist-1015');
+    const plugin1015 = packMod.packagePluginBundle('1.0.15', { distDir: dist1015 });
+    const legacy1015 = packMod.packageNativePluginBundle('1.0.15', { distDir: dist1015 });
+    const checksum1015 = `${plugin1015.sha256}  ${plugin1015.name}\n${legacy1015.sha256}  ${legacy1015.name}\n`;
+    const base1015Url = 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v1.0.15';
+    const assets1015Both = [
+      { name: 'checksums.txt', browser_download_url: `${base1015Url}/checksums.txt` },
+      { name: plugin1015.name, browser_download_url: `${base1015Url}/${plugin1015.name}` },
+      { name: legacy1015.name, browser_download_url: `${base1015Url}/${legacy1015.name}` }
+    ];
+
+    // 1. 插件运行在 context-meter（cwd = context-meter/sidecars/panel）-> 原地更新，用 _native-plugin.zip，不建 context-viewer，不改 config.json
+    const homeLegacy = path.join(tmpBase, 'home-legacy');
+    const stateLegacy = path.join(tmpBase, 'state-legacy');
+    const pluginsLegacyDir = path.join(homeLegacy, '.gemini', 'config', 'plugins');
+    const legacyInstalledDir = path.join(pluginsLegacyDir, 'context-meter');
+    const configLegacyPath = path.join(homeLegacy, '.gemini', 'config', 'config.json');
+    fs.mkdirSync(stateLegacy, { recursive: true });
+    await installer.installNativePlugin({
+      sourceDir: ROOT,
+      pluginDir: legacyInstalledDir,
+      pluginName: 'context-meter',
+      skipLegacyFolderMigration: true,
+      homeDir: homeLegacy,
+      stateDir: stateLegacy,
+      version: '1.0.14',
+      configureLauncher: false,
+      disableLegacyAutostart: false,
+      allowNonIsolatedInTest: true
+    });
+    const origConfigRaw = JSON.stringify({ plugins: { 'context-meter': { enabled: true } } }, null, 2);
+    fs.writeFileSync(configLegacyPath, origConfigRaw, 'utf8');
+
+    const outLegacy = runSubprocessInPlaceUpdate({
+      installedDir: legacyInstalledDir,
+      homeDir: homeLegacy,
+      stateDir: stateLegacy,
+      targetVersion: '1.0.15',
+      assetsList: assets1015Both,
+      pluginZipPath: plugin1015.path,
+      legacyZipPath: legacy1015.path,
+      checksumTxt: checksum1015
+    });
+
+    assert.equal(outLegacy.res.ok, true, `context-meter 子进程原地更新应成功: ${JSON.stringify(outLegacy)}`);
+    assert.ok(outLegacy.downloaded.some(u => u.endsWith('_native-plugin.zip')), 'context-meter 运行时应下载 _native-plugin.zip');
+    assert.ok(!outLegacy.downloaded.some(u => u.endsWith('_plugin.zip')), '存在 _native-plugin.zip 时 context-meter 不应下载 _plugin.zip');
+    assert.deepEqual(fs.readdirSync(pluginsLegacyDir), ['context-meter'], 'plugins 目录必须只保留一份 context-meter，不得创建 context-viewer');
+    const legacyManifestAfter = JSON.parse(fs.readFileSync(path.join(legacyInstalledDir, 'plugin.json'), 'utf8'));
+    assert.equal(legacyManifestAfter.name, 'context-meter', '原地更新后 plugin.json 的 name 必须保持 context-meter');
+    const legacyMarkerAfter = JSON.parse(fs.readFileSync(path.join(legacyInstalledDir, installer.NATIVE_PLUGIN_MARKER_FILE), 'utf8'));
+    assert.equal(legacyMarkerAfter.version, '1.0.15');
+    assert.equal(fs.readFileSync(configLegacyPath, 'utf8'), origConfigRaw, '应用内原地更新不得修改 config.json 里的插件名');
+
+    // 2. 插件运行在 context-viewer（cwd = context-viewer/sidecars/panel）-> 优先使用 _plugin.zip，且仅有 _native-plugin.zip 时也能更新并保持 name=context-viewer
+    const homeViewer = path.join(tmpBase, 'home-viewer');
+    const stateViewer = path.join(tmpBase, 'state-viewer');
+    const pluginsViewerDir = path.join(homeViewer, '.gemini', 'config', 'plugins');
+    const viewerInstalledDir = path.join(pluginsViewerDir, 'context-viewer');
+    fs.mkdirSync(stateViewer, { recursive: true });
+    await installer.installNativePlugin({
+      sourceDir: ROOT,
+      pluginDir: viewerInstalledDir,
+      pluginName: 'context-viewer',
+      skipLegacyFolderMigration: true,
+      homeDir: homeViewer,
+      stateDir: stateViewer,
+      version: '1.0.14',
+      configureLauncher: false,
+      disableLegacyAutostart: false,
+      allowNonIsolatedInTest: true
+    });
+
+    const outViewerBoth = runSubprocessInPlaceUpdate({
+      installedDir: viewerInstalledDir,
+      homeDir: homeViewer,
+      stateDir: stateViewer,
+      targetVersion: '1.0.15',
+      assetsList: assets1015Both,
+      pluginZipPath: plugin1015.path,
+      legacyZipPath: legacy1015.path,
+      checksumTxt: checksum1015
+    });
+    assert.equal(outViewerBoth.res.ok, true, `context-viewer 子进程更新应成功: ${JSON.stringify(outViewerBoth)}`);
+    assert.ok(outViewerBoth.downloaded.some(u => u.endsWith('_plugin.zip')), 'context-viewer 运行时应优先下载 _plugin.zip');
+    assert.ok(!outViewerBoth.downloaded.some(u => u.endsWith('_native-plugin.zip')), '存在 _plugin.zip 时 context-viewer 不应回退下载 _native-plugin.zip');
+    assert.deepEqual(fs.readdirSync(pluginsViewerDir), ['context-viewer'], 'plugins 目录必须只有一份 context-viewer');
+    const viewerManifest1 = JSON.parse(fs.readFileSync(path.join(viewerInstalledDir, 'plugin.json'), 'utf8'));
+    assert.equal(viewerManifest1.name, 'context-viewer');
+
+    // 2b. 仅提供 _native-plugin.zip 时，context-viewer 也能回退更新成功且 name 仍保持 context-viewer
+    const dist1016 = path.join(tmpBase, 'dist-1016');
+    const legacy1016 = packMod.packageNativePluginBundle('1.0.16', { distDir: dist1016 });
+    const checksum1016 = `${legacy1016.sha256}  ${legacy1016.name}\n`;
+    const base1016Url = 'https://github.com/elviscjn-cjn/antigravity-context-viewer/releases/download/v1.0.16';
+    const outViewerFallback = runSubprocessInPlaceUpdate({
+      installedDir: viewerInstalledDir,
+      homeDir: homeViewer,
+      stateDir: stateViewer,
+      targetVersion: '1.0.16',
+      assetsList: [
+        { name: 'checksums.txt', browser_download_url: `${base1016Url}/checksums.txt` },
+        { name: legacy1016.name, browser_download_url: `${base1016Url}/${legacy1016.name}` }
+      ],
+      pluginZipPath: null,
+      legacyZipPath: legacy1016.path,
+      checksumTxt: checksum1016
+    });
+    assert.equal(outViewerFallback.res.ok, true, `context-viewer 仅有 _native-plugin.zip 时应回退更新成功: ${JSON.stringify(outViewerFallback)}`);
+    assert.ok(outViewerFallback.downloaded.some(u => u.endsWith('_native-plugin.zip')));
+    assert.deepEqual(fs.readdirSync(pluginsViewerDir), ['context-viewer']);
+    const viewerManifest2 = JSON.parse(fs.readFileSync(path.join(viewerInstalledDir, 'plugin.json'), 'utf8'));
+    assert.equal(viewerManifest2.name, 'context-viewer', '使用 _native-plugin.zip 回退更新后 name 仍须为 context-viewer');
+    const viewerMarker2 = JSON.parse(fs.readFileSync(path.join(viewerInstalledDir, installer.NATIVE_PLUGIN_MARKER_FILE), 'utf8'));
+    assert.equal(viewerMarker2.version, '1.0.16');
+
+    // 3. Windows 下真实子进程占用 context-meter/sidecars/panel 时执行 install-plugin 迁移 -> 完整回滚且提示退出 Antigravity
+    if (process.platform === 'win32') {
+      const holder = spawn(process.execPath, ['-e', 'process.stdout.write("READY\\n"); setInterval(() => {}, 10000);'], {
+        cwd: path.join(legacyInstalledDir, 'sidecars', 'panel'),
+        stdio: ['ignore', 'pipe', 'ignore']
+      });
+      try {
+        await new Promise((resolveReady, rejectReady) => {
+          const t = setTimeout(() => rejectReady(new Error('holder start timeout')), 5000);
+          holder.stdout.once('data', () => { clearTimeout(t); resolveReady(); });
+          holder.once('error', (e) => { clearTimeout(t); rejectReady(e); });
+        });
+        await assert.rejects(
+          () => installer.installNativePlugin({
+            sourceDir: ROOT,
+            homeDir: homeLegacy,
+            stateDir: stateLegacy,
+            configureLauncher: false,
+            disableLegacyAutostart: false,
+            allowNonIsolatedInTest: true
+          }),
+          /完全退出 Antigravity/
+        );
+        assert.deepEqual(fs.readdirSync(pluginsLegacyDir), ['context-meter'], '占用回滚后 plugins 目录不得残留 context-viewer');
+        assert.equal(fs.readFileSync(configLegacyPath, 'utf8'), origConfigRaw, '占用回滚后 config.json 必须保持原样');
+      } finally {
+        holder.kill();
+        await new Promise((r) => holder.once('close', r));
+      }
+    }
   } finally {
     fs.rmSync(tmpBase, { recursive: true, force: true });
   }

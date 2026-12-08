@@ -15658,6 +15658,50 @@ async function resolveAssetsForWebRelease(targetRelease, fetcher, timeout = 8000
   return Object.assign({}, targetRelease, { assets: parsedAssets });
 }
 
+function isInstalledNativePluginFolder(dirPath) {
+  if (!dirPath) return false;
+  try {
+    const resolved = path.resolve(String(dirPath));
+    if (fs.existsSync(path.join(resolved, '.git'))) return false;
+    if (!fs.existsSync(path.join(resolved, 'plugin.json'))) return false;
+    if (!fs.existsSync(path.join(resolved, 'sidecars', 'panel', 'sidecar.json'))) return false;
+    const base = path.basename(resolved).toLowerCase();
+    const parentBase = path.basename(path.dirname(resolved)).toLowerCase();
+    if ((base === 'context-meter' || base === 'context-viewer') && parentBase === 'plugins') {
+      return true;
+    }
+    return fs.existsSync(path.join(resolved, '.context-meter-native-plugin.json'))
+      || fs.existsSync(path.join(resolved, '.managed-by-context-meter'));
+  } catch {
+    return false;
+  }
+}
+
+function resolveRunningNativePluginDir(options = {}) {
+  const { resolveNativePluginDir } = require('./native-plugin-installer');
+  if (options.pluginDir) return path.resolve(String(options.pluginDir));
+  if (process.env.AG_METER_PLUGIN_DIR && String(process.env.AG_METER_PLUGIN_DIR).trim()) {
+    return path.resolve(String(process.env.AG_METER_PLUGIN_DIR).trim());
+  }
+  const candidates = [];
+  if (options.runningPluginDir) candidates.push(options.runningPluginDir);
+  if (options.bundleDir) candidates.push(options.bundleDir);
+  candidates.push(__dirname);
+  try {
+    const cwd = process.cwd();
+    if (path.basename(cwd).toLowerCase() === 'panel' && path.basename(path.dirname(cwd)).toLowerCase() === 'sidecars') {
+      candidates.push(path.resolve(cwd, '..', '..'));
+    }
+    candidates.push(cwd);
+  } catch { }
+  for (const cand of candidates) {
+    if (isInstalledNativePluginFolder(cand)) {
+      return path.resolve(String(cand));
+    }
+  }
+  return resolveNativePluginDir({ homeDir: options.homeDir });
+}
+
 async function checkUpdateAsync(options = {}) {
   const runtimeVersion = options.currentVersion || PROJECT_VERSION;
   let diskVersion = null;
@@ -15665,7 +15709,7 @@ async function checkUpdateAsync(options = {}) {
     try {
       const { inspectNativeMigrationStatus } = require('./native-plugin-installer');
       diskVersion = inspectNativeMigrationStatus({
-        pluginDir: options.pluginDir,
+        pluginDir: resolveRunningNativePluginDir(options),
         homeDir: options.homeDir,
         stateDir: options.stateDir
       })?.installedVersion || null;
@@ -16261,13 +16305,20 @@ async function applyUpdateAsync(options = {}) {
     const effectivePlatform = options.platform || options._platform || process.platform;
     const effectiveArch = options.arch || options._arch || process.arch;
     const preferNativePluginAsset = options.nativePlugin === true || options.backendSource === 'native-sidecar';
+    const targetNativePluginDir = preferNativePluginAsset ? resolveRunningNativePluginDir(options) : null;
+    const isLegacyNativeFolder = Boolean(
+      targetNativePluginDir && path.basename(targetNativePluginDir).toLowerCase() === 'context-meter'
+    );
     let { packageAsset, checksumAsset, targetOs, targetArch } = findReleaseAsset(targetRelease.assets, effectivePlatform, effectiveArch);
     let isNativePluginPackage = false;
     if (preferNativePluginAsset && Array.isArray(targetRelease.assets)) {
       const pluginAssetName = `antigravity-context-viewer_${targetRelease.version}_plugin.zip`;
       const nativeAssetName = `antigravity-context-viewer_${targetRelease.version}_native-plugin.zip`;
-      const preferredAsset = targetRelease.assets.find(a => a && a.name === pluginAssetName)
-        || targetRelease.assets.find(a => a && a.name === nativeAssetName);
+      const preferredAsset = isLegacyNativeFolder
+        ? (targetRelease.assets.find(a => a && a.name === nativeAssetName)
+          || targetRelease.assets.find(a => a && a.name === pluginAssetName))
+        : (targetRelease.assets.find(a => a && a.name === pluginAssetName)
+          || targetRelease.assets.find(a => a && a.name === nativeAssetName));
       if (preferredAsset) {
         packageAsset = preferredAsset;
         isNativePluginPackage = true;
@@ -16411,7 +16462,9 @@ async function applyUpdateAsync(options = {}) {
       const { installNativePlugin } = require('./native-plugin-installer');
       const nativeRes = await installNativePlugin({
         sourceDir: resolvedExtractRoot,
-        pluginDir: options.pluginDir,
+        pluginDir: targetNativePluginDir,
+        pluginName: isLegacyNativeFolder ? 'context-meter' : 'context-viewer',
+        skipLegacyFolderMigration: true,
         stateDir: options.stateDir,
         homeDir: options.homeDir,
         platform: effectivePlatform,

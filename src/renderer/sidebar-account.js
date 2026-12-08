@@ -1886,28 +1886,28 @@ ${sharedTierBadgeCss}
   <div class="sa-quota-card-rows">
     <div id="ag-sa-quota-row-5h" class="sa-quota-card-row" data-window="5h">
       <div class="sa-quota-card-row-left">
-        <span id="ag-sa-quota-lbl-5h" class="sa-quota-card-label">5 小时额度</span>
+        <span id="ag-sa-quota-lbl-5h" class="sa-quota-card-label">${t('sidebarAccount.quota5h')}</span>
         <span id="ag-sa-quota-reset-5h" class="sa-quota-card-reset" hidden></span>
       </div>
       <span id="ag-sa-quota-val-5h" class="sa-quota-card-val">--</span>
     </div>
     <div id="ag-sa-quota-row-week" class="sa-quota-card-row" data-window="weekly">
       <div class="sa-quota-card-row-left">
-        <span id="ag-sa-quota-lbl-week" class="sa-quota-card-label">每周额度</span>
+        <span id="ag-sa-quota-lbl-week" class="sa-quota-card-label">${t('sidebarAccount.quotaWeekly')}</span>
         <span id="ag-sa-quota-reset-week" class="sa-quota-card-reset" hidden></span>
       </div>
       <span id="ag-sa-quota-val-week" class="sa-quota-card-val">--</span>
     </div>
     <div id="ag-sa-quota-row-credits" class="sa-quota-card-row" data-window="credits" hidden>
       <div class="sa-quota-card-row-left">
-        <span id="ag-sa-quota-lbl-credits" class="sa-quota-card-label">可用点数</span>
+        <span id="ag-sa-quota-lbl-credits" class="sa-quota-card-label">${t('sidebarAccount.quotaCredits')}</span>
       </div>
       <span id="ag-sa-quota-val-credits" class="sa-quota-card-val">--</span>
     </div>
   </div>
   <div class="sa-quota-card-sep" aria-hidden="true"></div>
   <button id="ag-sa-quota-manage-btn" class="sa-quota-card-action" type="button">
-    <span id="ag-sa-quota-manage-lbl">管理用量</span>
+    <span id="ag-sa-quota-manage-lbl">${t('sidebarAccount.manageUsage')}</span>
   </button>
 </div>`.trim();
   }
@@ -2507,7 +2507,8 @@ ${sharedTierBadgeCss}
     }
     if (lbl5h) lbl5h.textContent = s.row5hTitle;
     if (reset5h) {
-      const rTxt = dq.reset5h || dq.reset5hTime || '';
+      const raw5h = dq.reset5h || dq.reset5hTime || '';
+      const rTxt = raw5h && typeof translateBackendText === 'function' ? translateBackendText(raw5h) : raw5h;
       reset5h.textContent = rTxt ? `${s.resetPrefix}${rTxt}` : '';
       reset5h.hidden = !rTxt;
     }
@@ -2525,7 +2526,8 @@ ${sharedTierBadgeCss}
     }
     if (lblWk) lblWk.textContent = s.rowWeeklyTitle;
     if (resetWk) {
-      const rTxt = dq.resetWeekly || dq.resetWeeklyTime || '';
+      const rawWk = dq.resetWeekly || dq.resetWeeklyTime || '';
+      const rTxt = rawWk && typeof translateBackendText === 'function' ? translateBackendText(rawWk) : rawWk;
       resetWk.textContent = rTxt ? `${s.resetPrefix}${rTxt}` : '';
       resetWk.hidden = !rTxt;
     }
@@ -3244,7 +3246,7 @@ ${sharedTierBadgeCss}
     dialog.querySelector('h2').textContent = t('sidebarAccount.chooseLanguage');
     const close = dialog.querySelector('button');
     close.className = 'sa-language-close';
-    close.setAttribute('aria-label', t('heatmap.detailClose'));
+    close.setAttribute('aria-label', t('common.close'));
     close.onclick = () => dialog.close();
     const isPointOutsideDialog = (ev) => {
       if (!ev || !Number.isFinite(Number(ev.clientX)) || !Number.isFinite(Number(ev.clientY))) return false;
@@ -3672,6 +3674,7 @@ ${sharedTierBadgeCss}
     const popHost = document.createElement('div');
     popHost.id = POPOVER_HOST_ID;
     popHost.setAttribute('data-ag-sidebar-account-popover', 'true');
+    if (typeof globalThis.__AG_MARK_PLUGIN_NODE__ === 'function') globalThis.__AG_MARK_PLUGIN_NODE__(popHost);
     popHost.setAttribute('data-om-account-popover', 'true');
     popHost.hidden = true;
     popHost.style.cssText = `position:fixed;inset:0;width:0;height:0;overflow:visible;pointer-events:none;z-index:${POPOVER_Z_INDEX};`;

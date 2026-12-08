@@ -6892,6 +6892,8 @@
         guideEl.id = MODE_TOGGLE_GUIDE_ID;
         guideEl.setAttribute('data-ag-mode-toggle-guide', 'true');
         guideEl.setAttribute('data-ag-ws-owned', 'true');
+        guideEl.setAttribute('data-ag-plugin-i18n', 'true');
+        guideEl.classList?.add?.('ag-i18n-skip-editor-instance');
         guideEl.setAttribute('data-testid', 'ag-mode-toggle-onboarding-guide');
         guideEl.setAttribute('role', 'dialog');
         guideEl.setAttribute('aria-live', 'polite');

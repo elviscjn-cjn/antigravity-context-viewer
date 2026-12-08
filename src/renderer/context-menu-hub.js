@@ -387,6 +387,8 @@
       menuHost = doc.createElement('div');
       menuHost.id = 'ag-context-menu-hub-host';
       menuHost.setAttribute('data-ag-ws-owned', 'true');
+      menuHost.setAttribute('data-ag-plugin-i18n', 'true');
+      menuHost.classList?.add?.('ag-i18n-skip-editor-instance');
       const sr = menuHost.attachShadow ? menuHost.attachShadow({ mode: 'open' }) : menuHost;
       const st = doc.createElement('style');
       st.textContent = buildMenuCss();

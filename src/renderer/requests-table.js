@@ -142,6 +142,7 @@
     'reqTable.refreshUpToDate': { 'zh-CN': '已经是最新', 'zh-TW': '已經是最新', en: 'Already up to date' },
     'reqTable.syncFail': { 'zh-CN': '同步价格失败：{err}', 'zh-TW': '同步價格失敗：{err}', en: 'Price sync failed: {err}' },
     'reqTable.syncDone': { 'zh-CN': '价格表已更新', 'zh-TW': '價格表已更新', en: 'Pricing catalog updated' },
+    'reqTable.syncUpdatedCount': { 'zh-CN': '价格已同步 · 更新了 {n} 个模型', 'zh-TW': '價格已同步 · 更新了 {n} 個模型', en: 'Prices synced · updated {n} models' },
     'turnHover.reqId': { 'zh-CN': '请求 ID', 'zh-TW': '請求 ID', en: 'Request ID' },
     'turnHover.cacheRead': { 'zh-CN': '缓存读取', 'zh-TW': '快取讀取', en: 'Cache read' },
     'common.unknownError': { 'zh-CN': '未知错误', 'zh-TW': '未知錯誤', en: 'Unknown error' },
@@ -2006,11 +2007,7 @@
           latestPricingSig = '';
           render({ force: true, preserveScroll: true });
           const syncDoneMsg = updatedCount > 0
-            ? (state.lang === 'zh-CN'
-              ? `价格已同步 · 更新了 ${updatedCount} 个模型`
-              : (state.lang === 'zh-TW'
-                ? `價格已同步 · 更新了 ${updatedCount} 個模型`
-                : `${rtT('reqTable.syncDone')} (${updatedCount})`))
+            ? rtT('reqTable.syncUpdatedCount', { n: updatedCount })
             : rtT('reqTable.refreshUpToDate');
           showToast('ok', syncDoneMsg);
         }

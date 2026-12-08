@@ -51,6 +51,23 @@ const {
     return null;
   }
 
+  function nsT(key, vars, fallback) {
+    if (typeof t === 'function') {
+      var res = t(key, vars);
+      if (res && res !== key) return res;
+    }
+    var g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+    if (g && typeof g.__AG_T__ === 'function') {
+      var res2 = g.__AG_T__(key, vars);
+      if (res2 && res2 !== key) return res2;
+    }
+    var fb = typeof fallback === 'string' ? fallback : key;
+    if (vars && typeof vars === 'object') {
+      return fb.replace(/\{(\w+)\}/g, function (_, k) { return vars[k] !== undefined ? String(vars[k]) : ''; });
+    }
+    return fb;
+  }
+
   function byId(root, id) {
     if (!root || !id) return null;
     if (typeof root.getElementById === 'function') {
@@ -4113,7 +4130,7 @@ svg[hidden] {
     <div class="ag-ac-modal-card">
       <h3 id="ag-ns-dq-confirm-title" class="ag-ac-modal-title">
         <span data-i18n="ns.directBackupQuota.confirmTitle">确认开启「允许插件直接请求 Google 接口（有封号风险）」？</span>
-        <span class="ag-ac-modal-badge-risk">风险提示</span>
+        <span class="ag-ac-modal-badge-risk" data-i18n="ns.riskBadge">风险提示</span>
       </h3>
       <p id="ag-ns-dq-confirm-body" class="ag-ac-modal-body" data-i18n="ns.directBackupQuota.confirmNextPromptBody">下一句预测会使用当前账号的额度直接请求 Google 模型接口，需要先开启「允许插件直接请求 Google 接口（有封号风险）」。Google 曾告知其他第三方工具，这类请求可能导致账号被标记或受限。确认后将同时开启这两个开关；取消则两个都保持关闭。</p>
       <div class="ag-ac-modal-actions">
@@ -4399,9 +4416,8 @@ svg[hidden] {
         var lang = getUiLangHint();
         var emptyDiv = doc.createElement('div');
         emptyDiv.className = 'ag-ns-dd-empty';
-        emptyDiv.textContent = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function')
-          ? globalThis.__AG_TR__(lang, '无匹配选项', '無符合項目', 'No matching options')
-          : (lang === 'zh-CN' ? '无匹配选项' : (lang === 'zh-TW' ? '無符合項目' : 'No matching options'));
+        var tFnEmpty = typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function' ? globalThis.__AG_T_FOR_LANG__ : null;
+        emptyDiv.textContent = tFnEmpty ? tFnEmpty(lang, 'common.noMatchingOptions') : 'No matching options';
         listBox.appendChild(emptyDiv);
         focusIdx = -1;
         return;
@@ -4489,9 +4505,8 @@ svg[hidden] {
         searchInput = doc.createElement('input');
         searchInput.type = 'text';
         searchInput.className = 'ag-ns-dd-search-input';
-        searchInput.placeholder = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function')
-          ? globalThis.__AG_TR__(lang, '搜索…', '搜尋…', 'Search...')
-          : (lang === 'zh-CN' ? '搜索…' : (lang === 'zh-TW' ? '搜尋…' : 'Search...'));
+        var tFnSearch = typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function' ? globalThis.__AG_T_FOR_LANG__ : null;
+        searchInput.placeholder = tFnSearch ? tFnSearch(lang, 'common.searchPlaceholder') : 'Search...';
         searchInput.addEventListener('click', function (ev) { ev?.stopPropagation?.(); });
         searchInput.addEventListener('input', function (ev) {
           renderMenuItems(ev.target ? ev.target.value : '', false);
@@ -4924,33 +4939,36 @@ svg[hidden] {
         var decDisabled = clampedPx <= 8;
         decBtn.disabled = decDisabled;
         if (decDisabled) {
-          decBtn.setAttribute('data-disabled-hint', '已达最小字号 8px');
-          decBtn.title = '已达最小字号 8px';
+          var decMinHint = nsT('ns.capsuleFont.minHint', null, 'Minimum font size reached (8px)');
+          decBtn.setAttribute('data-disabled-hint', decMinHint);
+          decBtn.title = decMinHint;
         } else {
           decBtn.removeAttribute('data-disabled-hint');
-          decBtn.title = '减小五槽位胶囊读数字号';
+          decBtn.title = nsT('ns.capsuleFont.decTitle', null, 'Decrease capsule metric font size');
         }
       }
       if (incBtn) {
         var incDisabled = clampedPx >= 14;
         incBtn.disabled = incDisabled;
         if (incDisabled) {
-          incBtn.setAttribute('data-disabled-hint', '已达最大字号 14px');
-          incBtn.title = '已达最大字号 14px';
+          var incMaxHint = nsT('ns.capsuleFont.maxHint', null, 'Maximum font size reached (14px)');
+          incBtn.setAttribute('data-disabled-hint', incMaxHint);
+          incBtn.title = incMaxHint;
         } else {
           incBtn.removeAttribute('data-disabled-hint');
-          incBtn.title = '增大五槽位胶囊读数字号';
+          incBtn.title = nsT('ns.capsuleFont.incTitle', null, 'Increase capsule metric font size');
         }
       }
       if (resetBtn) {
         var resetDisabled = clampedPx === 10;
         resetBtn.disabled = resetDisabled;
         if (resetDisabled) {
-          resetBtn.setAttribute('data-disabled-hint', '当前已是默认字号 10px');
-          resetBtn.title = '当前已是默认字号 10px';
+          var resetDefHint = nsT('ns.capsuleFont.defaultHint', null, 'Already at default font size (10px)');
+          resetBtn.setAttribute('data-disabled-hint', resetDefHint);
+          resetBtn.title = resetDefHint;
         } else {
           resetBtn.removeAttribute('data-disabled-hint');
-          resetBtn.title = '恢复默认（10px）';
+          resetBtn.title = nsT('ns.capsuleFont.resetTitle', null, 'Reset to default (10px)');
         }
       }
     };
@@ -5308,9 +5326,9 @@ svg[hidden] {
         btn.title = enTitle;
       }
     };
-    applyDisabledStateSync(capFontDecSync, capFontPx <= 8, '已达最小字号 8px', '减小五槽位胶囊读数字号');
-    applyDisabledStateSync(capFontIncSync, capFontPx >= 14, '已达最大字号 14px', '增大五槽位胶囊读数字号');
-    applyDisabledStateSync(capFontResetSync, capFontPx === 10, '当前已是默认字号 10px', '恢复默认（10px）');
+    applyDisabledStateSync(capFontDecSync, capFontPx <= 8, nsT('ns.capsuleFont.minHint', null, 'Minimum font size reached (8px)'), nsT('ns.capsuleFont.decTitle', null, 'Decrease capsule metric font size'));
+    applyDisabledStateSync(capFontIncSync, capFontPx >= 14, nsT('ns.capsuleFont.maxHint', null, 'Maximum font size reached (14px)'), nsT('ns.capsuleFont.incTitle', null, 'Increase capsule metric font size'));
+    applyDisabledStateSync(capFontResetSync, capFontPx === 10, nsT('ns.capsuleFont.defaultHint', null, 'Already at default font size (10px)'), nsT('ns.capsuleFont.resetTitle', null, 'Reset to default (10px)'));
     var capFontPreviewSync = byId(root, 'ag-ns-capsule-font-preview');
     if (capFontPreviewSync && capFontPreviewSync.style) {
       capFontPreviewSync.style.setProperty('--ag-ns-cap-preview-px', capFontPx + 'px');
@@ -5354,7 +5372,9 @@ svg[hidden] {
       var clearDis = Boolean(status.hostInstallBusy || !status.hasCustomInstallPath);
       clearInstallBtn.disabled = clearDis;
       if (clearDis) {
-        var clearHint = status.hostInstallBusy ? '正在处理路径设置，请稍候' : '当前已使用自动探测路径，无需恢复';
+        var clearHint = status.hostInstallBusy
+          ? nsT('ns.installPath.busyHint', null, 'Updating path setting, please wait')
+          : nsT('ns.installPath.autoHint', null, 'Already using auto-detected path');
         clearInstallBtn.title = clearHint;
         clearInstallBtn.setAttribute('data-disabled-hint', clearHint);
       } else {
@@ -5562,7 +5582,9 @@ svg[hidden] {
       btnRehydrateEn.disabled = enDis;
       if (status.rehydrateEnableBtnText) btnRehydrateEn.textContent = status.rehydrateEnableBtnText;
       if (enDis) {
-        var enHint = status.rehydrateBusy ? '正在检测或应用状态，请稍候' : '当前已开启，无需重复开启';
+        var enHint = status.rehydrateBusy
+          ? nsT('ns.rehydrate.busyHint', null, 'Checking or applying status, please wait')
+          : nsT('ns.rehydrate.alreadyOnHint', null, 'Already enabled');
         btnRehydrateEn.title = enHint;
         btnRehydrateEn.setAttribute('data-disabled-hint', enHint);
       } else {
@@ -5575,7 +5597,9 @@ svg[hidden] {
       btnRehydrateDis.disabled = disDis;
       if (status.rehydrateDisableBtnText) btnRehydrateDis.textContent = status.rehydrateDisableBtnText;
       if (disDis) {
-        var disHint = status.rehydrateBusy ? '正在检测或应用状态，请稍候' : '当前未开启，无需停用';
+        var disHint = status.rehydrateBusy
+          ? nsT('ns.rehydrate.busyHint', null, 'Checking or applying status, please wait')
+          : nsT('ns.rehydrate.alreadyOffHint', null, 'Already disabled');
         btnRehydrateDis.title = disHint;
         btnRehydrateDis.setAttribute('data-disabled-hint', disHint);
       } else {
@@ -5867,7 +5891,7 @@ svg[hidden] {
         <div id="ag-ac-hero-email" class="ag-ac-hero-email">--</div>
       </div>
     </div>
-    <div id="ag-ac-hero-plan-pill" class="ag-ac-plan-pill">套餐未知</div>
+    <div id="ag-ac-hero-plan-pill" class="ag-ac-plan-pill">—</div>
   </div>
 
   <!-- 页头与真实操作按钮区 -->
@@ -5900,7 +5924,7 @@ svg[hidden] {
       <svg class="ag-ac-search-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4 13.8 13.8"/></svg>
       <input type="search" id="ag-ac-search" class="ag-ac-search-input" data-i18n-placeholder="accountsPage.searchPlaceholder" placeholder="搜索账号名、邮箱或备注" autocomplete="off" />
     </div>
-    <div id="ag-ac-plan-filters" class="ag-ac-filter-pills" role="tablist" aria-label="按套餐筛选"></div>
+    <div id="ag-ac-plan-filters" class="ag-ac-filter-pills" role="tablist" aria-label="按套餐筛选" data-i18n-aria="accountsPage.filterAria"></div>
     <button type="button" id="ag-ac-btn-hide-email" class="ag-ns-btn" aria-pressed="false" data-ag-ac-toggle-hide-email="true" title="隐藏邮箱">
       <svg id="ag-ac-eye-icon" class="ag-ac-eye-open" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8s2.4-4 6.5-4 6.5 4 6.5 4-2.4 4-6.5 4-6.5-4-6.5-4Z"/><circle cx="8" cy="8" r="1.9"/></svg>
       <span id="ag-ac-btn-hide-email-lbl" data-i18n="accountsPage.hideEmail">隐藏邮箱</span>
@@ -6085,7 +6109,7 @@ svg[hidden] {
     <div class="ag-ac-modal-card">
       <h3 id="ag-ac-dq-confirm-title" class="ag-ac-modal-title">
         <span data-i18n="ns.directBackupQuota.confirmTitle">确认开启「允许插件直接请求 Google 接口（有封号风险）」？</span>
-        <span class="ag-ac-modal-badge-risk">风险提示</span>
+        <span class="ag-ac-modal-badge-risk" data-i18n="ns.riskBadge">风险提示</span>
       </h3>
       <p id="ag-ac-dq-confirm-body" class="ag-ac-modal-body" data-i18n="ns.directBackupQuota.confirmBody">开启后，插件会自己请求 Google 的接口（cloudcode-pa.googleapis.com / oauth2.googleapis.com），用于：查询备用账号额度、用 Google 登录添加账号、下一句预测。Google 曾告知其他第三方工具，这类请求可能导致账号被标记或受限。开启后仍受全局频率限制约束，是否确认承担风险并开启？</p>
       <div class="ag-ac-modal-actions">
@@ -6209,6 +6233,12 @@ svg[hidden] {
     return false;
   }
 
+  const REL_AGE_OFFLINE_DICT = Object.freeze({
+    'zh-CN': Object.freeze({ justNow: '刚刚', minsAgo: '{n} 分钟前', hoursAgo: '{n} 小时前', daysAgo: '{n} 天前' }),
+    'zh-TW': Object.freeze({ justNow: '剛剛', minsAgo: '{n} 分鐘前', hoursAgo: '{n} 小時前', daysAgo: '{n} 天前' }),
+    en: Object.freeze({ justNow: 'Just now', minsAgo: '{n}m ago', hoursAgo: '{n}h ago', daysAgo: '{n}d ago' })
+  });
+
   function formatRelativeQuotaAge(tsMs, nowMs, lang) {
     var ts = Number(tsMs);
     var now = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
@@ -6217,25 +6247,24 @@ svg[hidden] {
     var g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
     var tLang = (g && typeof g.__AG_T_FOR_LANG__ === 'function') ? g.__AG_T_FOR_LANG__ : null;
     var norm = (g && typeof g.__AG_NORMALIZE_PANEL_LANG__ === 'function') ? g.__AG_NORMALIZE_PANEL_LANG__(lang) : String(lang || 'zh-CN');
-    var isZhCn = norm === 'zh-CN';
-    var isZhTw = norm === 'zh-TW';
+    var offline = REL_AGE_OFFLINE_DICT[norm] || REL_AGE_OFFLINE_DICT.en;
     if (diff < 60000) {
       if (tLang) { var hit0 = tLang(norm, 'common.justNow'); if (hit0 && hit0 !== 'common.justNow') return hit0; }
-      return isZhCn ? '刚刚' : (isZhTw ? '剛剛' : 'Just now');
+      return offline.justNow;
     }
     var mins = Math.floor(diff / 60000);
     if (mins < 60) {
       if (tLang) { var hit1 = tLang(norm, 'common.minsAgo', { n: mins }); if (hit1 && hit1 !== 'common.minsAgo') return hit1; }
-      return isZhCn ? (mins + ' 分钟前') : (isZhTw ? (mins + ' 分鐘前') : (mins + 'm ago'));
+      return offline.minsAgo.replace('{n}', String(mins));
     }
     var hrs = Math.floor(mins / 60);
     if (hrs < 24) {
       if (tLang) { var hit2 = tLang(norm, 'common.hoursAgo', { n: hrs }); if (hit2 && hit2 !== 'common.hoursAgo') return hit2; }
-      return isZhCn ? (hrs + ' 小时前') : (isZhTw ? (hrs + ' 小時前') : (hrs + 'h ago'));
+      return offline.hoursAgo.replace('{n}', String(hrs));
     }
     var days = Math.floor(hrs / 24);
     if (tLang) { var hit3 = tLang(norm, 'common.daysAgo', { n: days }); if (hit3 && hit3 !== 'common.daysAgo') return hit3; }
-    return (isZhCn || isZhTw) ? (days + ' 天前') : (days + 'd ago');
+    return offline.daysAgo.replace('{n}', String(days));
   }
 
   function formatAccountLastUsed(acc, labels, lang, nowMs, opts) {
@@ -6516,12 +6545,9 @@ svg[hidden] {
   function resolveAccountBarTokenEstimate(acc, barSpec, bucket, pool, calIndex, lang) {
     var g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
     var norm = (g && typeof g.__AG_NORMALIZE_PANEL_LANG__ === 'function') ? g.__AG_NORMALIZE_PANEL_LANG__(lang) : String(lang || 'zh-CN');
-    var isZhCn = norm === 'zh-CN';
-    var isZhTw = norm === 'zh-TW';
-    var isNonZh = !isZhCn && !isZhTw;
     var trLocal = function (zhCn, zhTw, en, vars) {
       if (g && typeof g.__AG_TR__ === 'function') return g.__AG_TR__(norm, zhCn, zhTw, en, vars);
-      var out = isZhCn ? zhCn : (isZhTw ? zhTw : en);
+      var out = ({ 'zh-CN': zhCn, 'zh-TW': zhTw, en: en })[norm] || en;
       if (vars && typeof vars === 'object') {
         out = String(out).replace(/\{(\w+)\}/g, function (_, k) { return vars[k] !== undefined ? String(vars[k]) : ''; });
       }
@@ -6558,7 +6584,7 @@ svg[hidden] {
       var totShort = totTok ? (bEst.estTotalShort || formatCompactEstTokens(totTok)) : '';
       return {
         text: trLocal('约剩 {rem}', '約剩 {rem}', '~{rem} left', { rem: remShort }),
-        tag: totShort ? (isNonZh ? ('/' + totShort) : ('/ ' + totShort)) : '',
+        tag: totShort ? ('/ ' + totShort) : '',
         tooltip: totShort
           ? trLocal('预估剩余约 {rem} Token · 倒推满额约 {tot}', '預估剩餘約 {rem} Token · 倒推滿額約 {tot}', 'Estimated remaining ~{rem} tokens (est. pool {tot})', { rem: remShort, tot: totShort })
           : trLocal('预估剩余约 {rem} Token', '預估剩餘約 {rem} Token', 'Estimated remaining ~{rem} tokens', { rem: remShort }),
@@ -6580,7 +6606,7 @@ svg[hidden] {
       var isHist = accEntry.source === 'history_interval';
       return {
         text: trLocal('约剩 {rem}', '約剩 {rem}', '~{rem} left', { rem: remOwnShort }),
-        tag: isNonZh ? ('/' + totOwnShort) : ('/ ' + totOwnShort),
+        tag: '/ ' + totOwnShort,
         tooltip: trLocal(
           '基于本号历史消耗倒推（{n} 组样本）：约剩 {rem} Token · 满额约 {tot}',
           '依歷史消耗倒推（{n} 組樣本）：約剩 {rem} Token · 滿額約 {tot}',
@@ -6936,7 +6962,7 @@ svg[hidden] {
     }
     if (pctEl) {
       pctEl.setAttribute('data-tone', hasVal ? tone : 'muted');
-      pctEl.textContent = hasVal ? (Math.round(safePct) + '%') : (labelFallback || '未知');
+      pctEl.textContent = hasVal ? (Math.round(safePct) + '%') : (labelFallback || nsT('speed.unknown', null, 'Unknown'));
     }
     barEl.classList.toggle('is-exhausted', Boolean(hasVal && Math.round(safePct) === 0));
   }
@@ -7646,7 +7672,7 @@ svg[hidden] {
         var cmdStr = String(cmdTextEl?.textContent || '').trim();
         if (cmdStr) {
           try { navigator?.clipboard?.writeText?.(cmdStr); } catch { }
-          showToast(root, '已复制命令 · ' + cmdStr);
+          showToast(root, nsT('accountsPage.cmdCopied', { cmd: cmdStr }, 'Command copied · ' + cmdStr));
         }
       });
     }

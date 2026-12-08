@@ -382,6 +382,8 @@
         toastEl = doc.getElementById?.(TOAST_ID) || doc.createElement('div');
         toastEl.id = TOAST_ID;
         toastEl.setAttribute('data-ag-ws-owned', 'true');
+        toastEl.setAttribute('data-ag-plugin-i18n', 'true');
+        toastEl.classList?.add?.('ag-i18n-skip-editor-instance');
         toastEl.setAttribute('role', 'status');
         if (!toastEl.parentElement) doc.body.appendChild(toastEl);
       }
@@ -586,6 +588,8 @@
         menuEl.id = MENU_ID;
         menuEl.setAttribute('role', 'menu');
         menuEl.setAttribute('data-ag-ws-owned', 'true');
+        menuEl.setAttribute('data-ag-plugin-i18n', 'true');
+        menuEl.classList?.add?.('ag-i18n-skip-editor-instance');
         if (!menuEl.parentElement) doc.body.appendChild(menuEl);
       }
 

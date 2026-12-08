@@ -1592,7 +1592,7 @@
       displayText: '—',
       compactText: '',
       actualKind: mode === 'e2e' ? 'e2e' : 'streaming',
-      kindLabel: mode === 'e2e' ? '端到端' : '累计流式',
+      kindLabel: mode === 'e2e' ? t('speed.kindE2e') : t('speed.kindStreaming'),
       degradedToE2e: false,
       isAnomaly: false,
       hoverHint: ''
@@ -1705,6 +1705,7 @@
       }
       const csb = typeof el === 'function' ? el('composer-status-bar') : null;
       if (csb) {
+        if (typeof markPluginOwnedNode === 'function') markPluginOwnedNode(csb);
         setAttrIfChanged(csb, 'data-font-scale', barFontScale);
         setAttrIfChanged(csb, 'data-align', composerBarAlign);
         setAttrIfChanged(csb, 'data-contrast', footerContrast);
@@ -2129,6 +2130,7 @@
     };
   }
 
+  if (typeof markPluginOwnedNode === 'function') markPluginOwnedNode(host);
   const shadow = host.attachShadow({ mode: 'open' });
   ensureGlobalPluginScrollbarStyles();
   // 防止点击插件顶栏、额度/上下文/速度/用量入口或右栏面板时抢走宿主分屏窗格焦点并跳回左窗格
@@ -13436,6 +13438,7 @@
   function createPaneCloneStatusBar(paneKey, sessionId) {
     const bar = document.createElement('div');
     bar.className = 'composer-status-bar ag-csb-pane-clone';
+    if (typeof markPluginOwnedNode === 'function') markPluginOwnedNode(bar);
     bar.setAttribute('data-ag-csb-pane-key', paneKey);
     bar.setAttribute('data-ag-csb-session-id', sessionId || '');
     bar.setAttribute('data-ag-csb-role', 'pane-clone');
@@ -13444,6 +13447,7 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `csb-pill ${extraClass || ''}`.trim();
+      if (typeof markPluginOwnedNode === 'function') markPluginOwnedNode(btn);
       btn.setAttribute('data-csb-group', role);
       btn.addEventListener('click', (ev) => {
         ev?.stopPropagation?.();
@@ -19758,16 +19762,22 @@
       ? resolvePlanSpecKey(ps.tierKey, ps.multiplier, (ps.planTierOverride && ps.planTierOverride !== 'auto') ? ps.planTierOverride : ps.tierName)
       : (ps.tierKey || 'pro');
     const specObj = ps.planSpec || (typeof getPlanTierSpec === 'function' ? getPlanTierSpec(resolvedSpecKey) : null);
-    const specLangSuffix = currentPanelLanguage === 'en' ? 'En' : (currentPanelLanguage === 'zh-TW' ? 'Tw' : 'Zh');
+    const trSpecText = (zh, tw, en) => {
+      if (!zh && !en) return '';
+      if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function') {
+        return globalThis.__AG_TR__(currentPanelLanguage, zh || en, tw || zh || en, en || zh);
+      }
+      return en || zh || '';
+    };
     if (specsEl) {
       if (specObj) {
         const items = [];
-        const winText = specObj[`windowDesc${specLangSuffix}`] || specObj.windowDescZh;
+        const winText = trSpecText(specObj.windowDescZh, specObj.windowDescTw, specObj.windowDescEn);
         if (winText) items.push(winText);
         if (specObj.storage) items.push(t('plan.specs.storage', { val: specObj.storage }));
-        const flowText = specObj[`flowOfficial${specLangSuffix}`] || specObj.flowOfficialZh;
+        const flowText = trSpecText(specObj.flowOfficialZh, specObj.flowOfficialTw, specObj.flowOfficialEn);
         if (flowText) items.push(flowText);
-        const ccText = specObj[`cloudCredits${specLangSuffix}`] || specObj.cloudCreditsZh;
+        const ccText = trSpecText(specObj.cloudCreditsZh, specObj.cloudCreditsTw, specObj.cloudCreditsEn);
         if (ccText) items.push(ccText);
         specsEl.textContent = items.join(' · ') || '—';
       } else {
@@ -19850,9 +19860,8 @@
       }
     }
     if (pFlow && effFlow) {
-      const officialFlowExtra = specObj?.[`flowOfficial${specLangSuffix}`]
+      const officialFlowExtra = trSpecText(specObj?.flowOfficialZh, specObj?.flowOfficialTw, specObj?.flowOfficialEn)
         || effFlow.officialText
-        || specObj?.flowOfficialZh
         || '';
       renderCreditCell(pFlow, effFlow, ps.flowCredits, officialFlowExtra);
     }
@@ -20019,30 +20028,24 @@
     const parts = String(dateStr || '').split('-').map(Number);
     if (parts.length !== 3 || parts.some(n => !Number.isFinite(n))) return dateStr || '';
     const [y, m, d] = parts;
-    if (currentPanelLanguage === 'en') {
-      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      return `${months[m - 1] || m} ${d}`;
-    }
+    try {
+      const loc = typeof getPanelDateLocale === 'function' ? getPanelDateLocale(currentPanelLanguage) : currentPanelLanguage;
+      if (typeof Intl !== 'undefined' && typeof Intl.DateTimeFormat === 'function') {
+        const dt = new Date(Date.UTC(y, m - 1, d));
+        const formatted = new Intl.DateTimeFormat(loc, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(dt);
+        return typeof isolateRtlNumericSegments === 'function' ? isolateRtlNumericSegments(formatted, currentPanelLanguage) : formatted;
+      }
+    } catch { }
     return `${m}/${String(d).padStart(2, '0')}`;
   }
 
   function formatModelRangeLabel(startStr, endStr) {
     const sp = String(startStr || '').split('-').map(Number);
     const ep = String(endStr || '').split('-').map(Number);
-    if (sp.length !== 3 || ep.length !== 3) return `${startStr} – ${endStr}`;
-    if (currentPanelLanguage === 'en') {
-      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      if (sp[0] === ep[0] && sp[1] === ep[1]) {
-        return `${months[sp[1] - 1]} ${sp[2]} – ${ep[2]}, ${ep[0]}`;
-      }
-      if (sp[0] === ep[0]) {
-        return `${months[sp[1] - 1]} ${sp[2]} – ${months[ep[1] - 1]} ${ep[2]}, ${ep[0]}`;
-      }
-      return `${months[sp[1] - 1]} ${sp[2]}, ${sp[0]} – ${months[ep[1] - 1]} ${ep[2]}, ${ep[0]}`;
-    }
-    return sp[0] === ep[0]
+    const rawRange = (sp.length === 3 && ep.length === 3 && sp[0] === ep[0])
       ? `${startStr} – ${String(ep[1]).padStart(2, '0')}-${String(ep[2]).padStart(2, '0')}`
       : `${startStr} – ${endStr}`;
+    return typeof isolateRtlNumericSegments === 'function' ? isolateRtlNumericSegments(rawRange, currentPanelLanguage) : rawRange;
   }
 
   function setClassFlag(node, cls, active) {
@@ -20527,7 +20530,7 @@
       if (unifiedE2e.isAnomaly) {
         return {
           text: '—',
-          tooltip: unifiedE2e.hoverHint || '耗时过短，速度不可靠',
+          tooltip: unifiedE2e.hoverHint || t('speed.shortStreamUnreliable'),
           calculable: false,
           rawSpeed: null,
           e2eSortValue: null,
@@ -20697,7 +20700,7 @@
     const isProv = Boolean(rec?.dateIsProvisional === true || rec?.dateSource === 'provisional');
     return {
       text: isProv ? `≈${hhmmss}` : hhmmss,
-      tooltip: isProv ? `${ymd} ${hhmmss} · 未获取到精确请求时间，显示为本地记录时间` : `${ymd} ${hhmmss}`,
+      tooltip: isProv ? t('reqLog.provisionalTimeTooltip', { time: `${ymd} ${hhmmss}` }) : `${ymd} ${hhmmss}`,
       dateKey: ymd
     };
   }
@@ -21522,16 +21525,16 @@
     const speedStr = hasSpeedVal
       ? `${Number(speedCandidate).toFixed(0)} tok/s`
       : (isRemoteSpeedUnavailable
-        ? (data.lastSpeedEval?.badge?.text || '远程对话')
+        ? (data.lastSpeedEval?.badge?.text || t('composer.remoteChat'))
         : (isPendingQueued ? t('composer.speedQueued') : (isPendingWait ? t('composer.speedWaiting') : '—')));
 
-    const speedDisplayText = (data.loading && turnsCount === 0 && stepsCount === 0)
+    const speedDisplayText = isolateRtlNumericSegments((data.loading && turnsCount === 0 && stepsCount === 0)
       ? t('badge.reading')
       : t('composer.speedTurns', {
         turns: hasTurnsData ? turnsCount : '—',
         steps: hasStepsData ? stepsCount : '—',
         speed: speedStr
-      });
+      }));
 
     // 2. 会话 Token 用量与缓存命中率（保留真实 0%，缺失显示 —）
     const csSummary = computeSessionCacheHitSummarySafe(paneCalls);
@@ -21568,7 +21571,7 @@
     const usedTok = rawUsed !== null && rawUsed !== undefined && Number.isFinite(Number(rawUsed)) && Number(rawUsed) >= 0 ? Number(rawUsed) : null;
     const rawLimit = paneLatest?.budget ?? paneStats?.limitTokens ?? data.tokenUsage?.limit ?? null;
     const limitTok = rawLimit !== null && rawLimit !== undefined && Number.isFinite(Number(rawLimit)) && Number(rawLimit) > 0 ? Number(rawLimit) : null;
-    const limitSource = data.customContextLimit ? '用户设置' : (limitTok !== null ? '设置' : '—');
+    const limitSource = data.customContextLimit ? t('composer.limitSrcUser') : (limitTok !== null ? t('composer.limitSrcSetting') : '—');
     const pct = usedTok !== null && limitTok !== null ? Math.min(100, Math.max(0, Math.round((usedTok / limitTok) * 100))) : null;
     const pctText = pct !== null ? `${pct}%` : '--%';
     const limitStr = limitTok !== null ? `${formatReqCompactTokens(limitTok)} · ${limitSource}` : '—';
@@ -21578,7 +21581,7 @@
         limit: limitStr,
         remaining: formatReqCompactTokens(Math.max(0, limitTok - usedTok))
       })
-      : `上下文 · ${usedTok !== null ? formatReqCompactTokens(usedTok) : '—'} / ${limitTok !== null ? formatReqCompactTokens(limitTok) : '—'}`;
+      : `${t('composer.ctxLabel')} · ${usedTok !== null ? formatReqCompactTokens(usedTok) : '—'} / ${limitTok !== null ? formatReqCompactTokens(limitTok) : '—'}`;
 
     // 4. 4 态运行状态机
     const isCompactingNow = Boolean(data.compacting && (!data.sessionId || sameRouteId(data.compacting.cascadeId, data.sessionId)));
@@ -21618,7 +21621,7 @@
           isUserCanceled: isUserCancel,
           isOffline: isOfflineNow
         })
-        : { state: 'idle', reasonCode: 'ready', label: '就绪', detail: '' });
+        : { state: 'idle', reasonCode: 'ready', label: t('composer.runtime.reason.ready'), detail: '' });
 
     const RUNTIME_REASON_I18N = {
       ready: 'composer.runtime.reason.ready',
@@ -21871,7 +21874,7 @@
       if (m.runtimeStatus.state === 'slow' || m.runtimeStatus.state === 'error' || m.compactCrossModel) {
         if (tflRuntimeNote.hidden) tflRuntimeNote.hidden = false;
         setAttrIfChanged(tflRuntimeNote, 'data-level', m.runtimeStatus.state);
-        const noteText = (currentPanelLanguage !== 'zh-CN' && currentPanelLanguage !== 'zh-TW') ? m.runtimeLabel : (m.runtimeStatus.detail || m.runtimeLabel);
+        const noteText = m.runtimeStatus.detail ? translateBackendText(m.runtimeStatus.detail) : m.runtimeLabel;
         if (tflRuntimeNote.textContent !== noteText) tflRuntimeNote.textContent = noteText;
       } else {
         if (!tflRuntimeNote.hidden) tflRuntimeNote.hidden = true;
@@ -21912,7 +21915,7 @@
         const tl = state.sessionTimeline;
         const turnN = Array.isArray(tl?.turns) ? tl.turns.length : 0;
         const callN = Array.isArray(state.sessionCalls) ? state.sessionCalls.length : 0;
-        oDetail.textContent = turnN > 0 ? `${turnN}轮` : (callN > 0 ? `${callN}次` : '--');
+        oDetail.textContent = turnN > 0 ? t('composer.turnsShort', { n: turnN }) : (callN > 0 ? t('composer.callsShort', { n: callN }) : '--');
       }
       const oCache = el('overflow-cache-val');
       if (oCache) {
@@ -22543,6 +22546,7 @@
       card = document.createElement('div');
       card.id = TURN_FOOTER_HOVER_CARD_ID;
       card.setAttribute('role', 'tooltip');
+      if (typeof markPluginOwnedNode === 'function') markPluginOwnedNode(card);
       card.addEventListener('pointerenter', () => {
         if (turnFooterHoverHideTimer) {
           try { clearTimeout(turnFooterHoverHideTimer); } catch { }
@@ -22556,6 +22560,7 @@
     }
     turnFooterHoverCardEl = card;
     card.setAttribute('data-theme', resolveTurnFooterHoverTheme());
+    card.dir = isRtlPanelLanguage(currentPanelLanguage) ? 'rtl' : 'ltr';
 
     const d = badge.__hoverCardData;
     const q5 = d.q5;
@@ -22604,7 +22609,7 @@
 
     const sub = document.createElement('div');
     sub.className = 'ag-tfh-sub';
-    sub.textContent = `${d.modelDetailStr} · ${d.reqTimeStr}`;
+    sub.textContent = isolateRtlNumericSegments(`${d.modelDetailStr} · ${d.reqTimeStr}`);
     card.appendChild(sub);
 
     const qGrid = document.createElement('div');
@@ -22626,7 +22631,7 @@
 
       const qVal = document.createElement('div');
       qVal.className = 'ag-tfh-qval' + (qObj.mainTone === 'cost' ? ' is-cost' : (qObj.mainTone === 'zero' ? ' is-zero' : ''));
-      qVal.textContent = qObj.mainText;
+      qVal.textContent = isolateRtlNumericSegments(qObj.mainText);
 
       const qSnap = document.createElement('div');
       qSnap.className = 'ag-tfh-qsnap';
@@ -22662,13 +22667,13 @@
       }
       const val = document.createElement('div');
       val.className = 'ag-tfh-mval';
-      val.textContent = valText;
+      val.textContent = isolateRtlNumericSegments(valText);
       cell.appendChild(lbl);
       cell.appendChild(val);
       if (subText) {
         const s = document.createElement('div');
         s.className = 'ag-tfh-msub';
-        s.textContent = subText;
+        s.textContent = isolateRtlNumericSegments(subText);
         cell.appendChild(s);
       }
       if (barPct != null && Number.isFinite(Number(barPct))) {
@@ -23377,7 +23382,12 @@
         } else {
           footerParts = tpsStr ? [inCompact, tpsStr] : [inCompact, hitStr];
         }
-        const text = footerParts.filter(Boolean).join(' · ');
+        const isRtlTurnFooter = isRtlPanelLanguage(currentPanelLanguage);
+        const fmtTurnFooterSeg = (seg) => {
+          const isolated = isolateRtlNumericSegments(seg);
+          return isRtlTurnFooter ? `\u2068${isolated}\u2069` : isolated;
+        };
+        const text = footerParts.filter(Boolean).map(fmtTurnFooterSeg).join(' · ');
 
         let badge = row.querySelector?.('.ag-cm-turn-footer') || null;
         if (badge && badge.__agInstanceId !== turnFooterInstanceId) {
@@ -23464,7 +23474,7 @@
           ? (Object.values(curQuotaObs.windows).find(w => w && w.reconcileBlockedHint)?.reconcileBlockedHint || '')
           : '';
         if (hasEstimatedQuota && taskQuotaCompact) {
-          const baseText = footerParts.filter(p => p && p !== taskQuotaCompact).join(' · ');
+          const baseText = footerParts.filter(p => p && p !== taskQuotaCompact).map(fmtTurnFooterSeg).join(' · ');
           const renderedSig = `${baseText}||EST||${taskQuotaCompact}||${needsRealFetchBtn ? '1' : '0'}||${blockedHintText}`;
           if (badge.getAttribute('data-est-render-sig') !== renderedSig) {
             badge.setAttribute('data-est-render-sig', renderedSig);
@@ -24594,7 +24604,10 @@
       let rightBound = available;
       // 辅助栏左侧空间放不下整张浮卡时，回退到视口右缘，靠顶层 z-index 保证不被盖住
       if (rightBound - 8 < 120) rightBound = screenW - 8;
-      const declaredW = card.classList?.contains?.('csb-mini-card--quota') ? 268 : 228;
+      const isQuotaCard = Boolean(card.classList?.contains?.('csb-mini-card--quota'));
+      if (isQuotaCard) card.style.maxWidth = '';
+      const measuredQuotaW = isQuotaCard ? Math.ceil(card.scrollWidth || card.getBoundingClientRect?.().width || 268) : 228;
+      const declaredW = isQuotaCard ? Math.max(268, Math.min(420, measuredQuotaW + 4)) : 228;
       const cardW = Math.min(declaredW, Math.max(0, rightBound - 16));
       const idealX = anchorCenter - cardW / 2;
       const clampMin = 8;
@@ -24650,7 +24663,7 @@
         ?? null;
       const hasSpeedVal = speedCandidate !== null && speedCandidate !== undefined && Number.isFinite(Number(speedCandidate)) && Number(speedCandidate) >= 0;
       const remoteSpeedText = !hasSpeedVal && state.lastSpeedEval?.phase === 'remote_unavailable'
-        ? (state.lastSpeedEval?.badge?.text || '远程对话')
+        ? (state.lastSpeedEval?.badge?.text || t('composer.remoteChat'))
         : '—';
       if (speedValEl) speedValEl.textContent = hasSpeedVal ? `${Number(speedCandidate).toFixed(0)} tok/s` : remoteSpeedText;
       const ttftCandidate = state.lastSpeedEval?.ttftSec ?? state.liveSpeed?.ttftSec ?? state.latest?.speed?.ttftSec ?? null;
@@ -27131,7 +27144,7 @@
       const isAbort = err?.name === 'AbortError' || /abort|cancel/i.test(errMsg);
       budgetTracker.updateDispatchStatus(dispatchId, {
         status: isAbort ? 'aborted' : 'send_failed',
-        errorMessage: errMsg || (isAbort ? '请求已取消' : '发送失败')
+        errorMessage: errMsg || (isAbort ? t('models.err.requestCancelled') : t('models.err.sendFailed'))
       });
       refreshBudgetUiAfterDispatch();
     }
@@ -27518,15 +27531,15 @@
     const capSummary = targetProd ? getProductCapabilitySummary(targetProd) : null;
     if (modeOverride === 'model_max') {
       if (contextScopeMode === 'unified') {
-        return { ok: false, error: '统一模式下各模型容量不同，请改为具体整数或切回“按模型分别设置”后选择最大可用。' };
+        return { ok: false, error: t('models.err.unifiedModelMax') };
       }
       if (!capSummary || capSummary.modelTheoreticalMaxTokens == null) {
-        return { ok: false, error: '尚未获取到当前模型的上下文窗口与最大输出元数据，暂无法自动计算最大可用预算。' };
+        return { ok: false, error: t('models.err.missingMetadata') };
       }
       if (!capSummary.runtimePolicy?.policyKnown || capSummary.maxAdjustableTokens == null) {
         return {
           ok: false,
-          error: `当前客户端运行策略未知或待重启确认，暂无法计算当前环境最大可用上限（模型理论输入上限 ${fmt(capSummary.modelTheoreticalMaxTokens)} tokens）。`
+          error: t('models.err.unknownPolicyMax', { max: fmt(capSummary.modelTheoreticalMaxTokens) })
         };
       }
       rawInput = capSummary.maxAdjustableTokens;
@@ -29312,14 +29325,12 @@
   }
 
   function evaluateModelContextStatus(product) {
-    const isEnEval = currentPanelLanguage === 'en';
-    const isTwEval = currentPanelLanguage === 'zh-TW';
     if (!product) {
       return {
         status: 'unconfirmed',
-        badge: t('panel.ctx.currentModelUnconfirmed') || (isEnEval ? 'Unconfirmed' : (isTwEval ? '待確認' : '待确认')),
+        badge: t('panel.ctx.currentModelUnconfirmed'),
         pillClass: 'pill-muted',
-        diagnosis: isEnEval ? 'Model metadata unavailable' : (isTwEval ? '未取得模型資訊' : '未获取到模型信息'),
+        diagnosis: t('models.eval.metaUnavailable'),
         targetText: '—',
         requestText: '—',
         observedText: '—',
@@ -29334,14 +29345,11 @@
     const targetLimit = (targetMode === 'fixed') ? Number(activePref?.limitTokens) : null;
     const capSummary = getProductCapabilitySummary(product);
 
-    let targetText = t('status.savedDefault') || (isEnEval ? 'Client Default' : (isTwEval ? '還原用戶端預設' : '恢复客户端默认'));
+    let targetText = t('status.savedDefault');
     if (targetMode === 'dynamic') {
-      targetText = t('models.preset.dynamic') || (isEnEval ? 'Dynamic' : (isTwEval ? '動態跟隨' : '动态跟随'));
+      targetText = t('models.preset.dynamic');
     } else if (targetMode === 'fixed' && targetLimit) {
-      targetText = (targetLimit === 512000) ? `512K (512,000 tokens)` : `${formatKShort(targetLimit)} (${fmt(targetLimit)} tokens)`;
-      if (!isEnEval) {
-        targetText = (targetLimit === 512000) ? '512K（512,000 tokens）' : `${formatKShort(targetLimit)}（${fmt(targetLimit)} tokens）`;
-      }
+      targetText = (targetLimit === 512000) ? '512K (512,000 tokens)' : `${formatKShort(targetLimit)} (${fmt(targetLimit)} tokens)`;
     }
 
     const activeConvId = state.activeConversationId || state.conversationId || state.route || null;
@@ -29366,24 +29374,22 @@
     const obs = evalCore.observation;
     const obsBudget = Number(obs?.budget || 0);
 
-    const noVerifyText = isEnEval ? 'Not verified in this session' : (isTwEval ? '尚無本次驗證' : '尚无本次验证');
+    const noVerifyText = t('models.eval.noVerify');
     let requestText = dispatched
-      ? (isEnEval ? 'Default passthrough (no override)' : (isTwEval ? '預設透傳（未附加自訂參數）' : '默认透传（未附加自定义参数）'))
+      ? t('models.eval.defaultPassthrough')
       : noVerifyText;
     if (dispatched) {
       if (dispatched.status === 'send_failed') {
-        const errPart = dispatched.errorMessage ? translateBackendText(dispatched.errorMessage) : (isEnEval ? 'Request incomplete' : (isTwEval ? '請求未完成' : '请求未完成'));
-        requestText = isEnEval ? `Send failed (${errPart})` : (isTwEval ? `發送失敗（${errPart}）` : `发送失败（${dispatched.errorMessage || '请求未完成'}）`);
+        const errPart = dispatched.errorMessage ? translateBackendText(dispatched.errorMessage) : t('models.eval.reqIncomplete');
+        requestText = t('models.eval.sendFailedDetail', { err: errPart });
       } else if (dispatched.status === 'aborted') {
-        requestText = isEnEval ? 'Aborted' : (isTwEval ? '已取消發送' : '已取消发送');
+        requestText = t('models.eval.aborted');
       } else if (dispatched.status === 'uninjectable') {
-        requestText = isEnEval ? 'Passthrough (missing model identity / frame)' : (isTwEval ? '透傳未注入（缺少可靠模型/不支援影格）' : '透传未注入（缺少可靠模型/不支持帧）');
+        requestText = t('models.eval.uninjectable');
       } else if (dispatched.sentMode === 'fixed' && dispatched.sentLimitTokens) {
-        requestText = isEnEval
-          ? `${formatKShort(dispatched.sentLimitTokens)} (${fmt(dispatched.sentLimitTokens)} tokens)`
-          : `${formatKShort(dispatched.sentLimitTokens)}（${fmt(dispatched.sentLimitTokens)} tokens）`;
+        requestText = `${formatKShort(dispatched.sentLimitTokens)} (${fmt(dispatched.sentLimitTokens)} tokens)`;
       } else if (dispatched.sentMode === 'dynamic') {
-        requestText = isEnEval ? 'Dynamic (fixed limit cleared)' : (isTwEval ? '動態跟隨（已清除固定數值）' : '动态跟随（已清除固定数值）');
+        requestText = t('models.eval.dynamicCleared');
       }
       if (dispatched.timestamp) {
         requestText += ` · ${formatMonthDayTime(dispatched.timestamp)}`;
@@ -29401,109 +29407,87 @@
     if (obsBudget > 0 && statusUsesExistingObs(evalCore.status, evalCore.diagnosisCode)) {
       const effTxt = obs.effort ? ` · ${formatEffortZh(obs.effort)}` : '';
       const tTxt = obs.ts ? ` · ${formatMonthDayTime(obs.ts)}` : '';
-      observedText = isEnEval
-        ? `${formatKShort(obsBudget)} (${fmt(obsBudget)} tokens)${effTxt}${tTxt}`
-        : `${formatKShort(obsBudget)}（${fmt(obsBudget)} tokens）${effTxt}${tTxt}`;
+      observedText = `${formatKShort(obsBudget)} (${fmt(obsBudget)} tokens)${effTxt}${tTxt}`;
     } else if (obsBudget > 0) {
       const effTxt = obs.effort ? ` · ${formatEffortZh(obs.effort)}` : '';
-      observedText = isEnEval
-        ? `Historical only: ${fmt(obsBudget)} tokens${effTxt} (current setting unverified)`
-        : (isTwEval
-          ? `僅見歷史觀測 ${fmt(obsBudget)} tokens${effTxt}（目前設定尚無本次驗證）`
-          : `仅见历史观测 ${fmt(obsBudget)} tokens${effTxt}（当前设置尚无本次验证）`);
+      observedText = t('models.eval.historicalOnly', { budget: fmt(obsBudget), effort: effTxt });
     }
 
     const convoId = evalCore.convoId || activeConvId || '—';
 
     let status = evalCore.status;
-    let badge = t('models.status.savedPendingDispatch') || '已保存，下一次发送时尝试应用';
+    let badge = t('models.status.savedPendingDispatch');
     let pillClass = 'pill-muted';
-    let diagnosis = isEnEval
-      ? 'Saved target limit; it will be injected automatically on the next request.'
-      : (isTwEval
-        ? '已儲存目標參數，將在下次發起請求時自動注入並發送。'
-        : '已保存目标参数，将在下次发起请求时自动注入并发送。');
+    let diagnosis = t('models.eval.diagSaved');
 
     if (status === 'default') {
       if (evalCore.diagnosisCode === 'default_confirmed') {
-        badge = t('status.savedDefault') || '使用模型默认值';
+        badge = t('status.savedDefault');
         pillClass = 'pill-good';
-        diagnosis = isEnEval
-          ? `Passed through as client default (no override); reply confirmed ${fmt(obsBudget)} tokens.`
-          : (isTwEval
-            ? `本次請求已依用戶端預設透傳（未附加自訂覆寫），收到新回覆確認實際採用 ${fmt(obsBudget)} tokens。`
-            : `本次请求已按客户端默认透传（未附加自定义覆盖），收到新回复确认实际采用 ${fmt(obsBudget)} tokens。`);
+        diagnosis = t('models.eval.diagDefaultConfirmed', { budget: fmt(obsBudget) });
       } else {
-        badge = t('status.savedDefault') || '使用模型默认值';
+        badge = t('status.savedDefault');
         pillClass = 'pill-muted';
-        diagnosis = isEnEval
-          ? 'Client default active (no override); verified on next request.'
-          : (isTwEval
-            ? '已還原/維持用戶端預設（不附加覆寫參數），將在下一次發送時生效並驗證實際採用值。'
-            : '已恢复/保持客户端默认（不附加覆盖参数），将在下一次发送时生效并验证实际采用值。');
+        diagnosis = t('models.eval.diagDefaultPending');
       }
     } else if (status === 'send_failed') {
-      badge = isEnEval ? 'Send failed (unconfirmed)' : (isTwEval ? '發送失敗（未確認）' : '发送失败（未确认）');
+      badge = t('models.eval.badgeSendFailed');
       pillClass = 'pill-bad';
-      const errMsg = evalCore.errorMessage ? translateBackendText(evalCore.errorMessage) : (isEnEval ? 'network or transport error' : (isTwEval ? '網路或傳輸錯誤' : '网络或传输错误'));
-      diagnosis = isEnEval
-        ? `Request failed (${errMsg}); actual budget could not be confirmed.`
-        : (isTwEval ? `本次請求發送失敗（${errMsg}），因此無法確認實際預算。` : `本次请求发送失败（${evalCore.errorMessage || '网络或传输错误'}），因此无法确认实际预算。`);
+      const errMsg = evalCore.errorMessage ? translateBackendText(evalCore.errorMessage) : t('models.eval.networkErr');
+      diagnosis = t('models.eval.diagSendFailed', { err: errMsg });
     } else if (status === 'aborted') {
-      badge = isEnEval ? 'Aborted (unconfirmed)' : (isTwEval ? '已取消（未確認）' : '已取消（未确认）');
+      badge = t('models.eval.badgeAborted');
       pillClass = 'pill-muted';
-      diagnosis = isEnEval ? 'Request was cancelled before a reply was received.' : (isTwEval ? '本次請求在完成前被取消，未收到新回覆。' : '本次请求在完成前被取消，未收到新回复。');
+      diagnosis = t('models.eval.diagAborted');
     } else if (status === 'uninjectable') {
-      badge = isEnEval ? 'Not injected (passthrough)' : (isTwEval ? '本次未注入（已透傳）' : '本次未注入（已透传）');
+      badge = t('models.eval.badgeUninjectable');
       pillClass = 'pill-warn';
-      const reasonTxt = evalCore.diagnosisCode || (isEnEval ? 'missing model identity or unsupported frame' : (isTwEval ? '缺少可靠模型身分或協定格式不支援' : '缺少可靠模型身份或协议格式不支持'));
-      diagnosis = isEnEval
-        ? `Could not inject override (${reasonTxt}); passed through unchanged.`
-        : (isTwEval ? `未能向本次請求自動注入參數（${reasonTxt}），已保持原樣透傳。` : `未能向本次请求自动注入参数（${evalCore.diagnosisCode || '缺少可靠模型身份或协议格式不支持'}），已保持原样透传。`);
+      const reasonTxt = evalCore.diagnosisCode || t('models.eval.uninjectableReason');
+      diagnosis = t('models.eval.diagUninjectable', { reason: reasonTxt });
     } else if (status === 'confirmed') {
-      badge = t('models.status.confirmed') || '实际预算已确认';
+      badge = t('models.status.confirmed');
       pillClass = 'pill-good';
       diagnosis = targetMode === 'dynamic'
-        ? (isEnEval ? `Dynamic mode active; observed response budget ${fmt(obsBudget)} tokens.` : (isTwEval ? `已啟用動態跟隨模式，本次發送後實測回傳預算 ${fmt(obsBudget)} tokens。` : `已启用动态跟随模式，本次发送后实测返回预算 ${fmt(obsBudget)} tokens。`))
-        : (isEnEval ? `Sent ${fmt(dispatched?.sentLimitTokens || targetLimit)}; server confirmed ${fmt(obsBudget)} tokens.` : (isTwEval ? `請求實際攜帶 ${fmt(dispatched?.sentLimitTokens || targetLimit)}，本次發送後伺服器端回傳預算 ${fmt(obsBudget)} tokens，完全吻合。` : `请求实际携带 ${fmt(dispatched?.sentLimitTokens || targetLimit)}，本次发送后服务端返回预算 ${fmt(obsBudget)} tokens，完全吻合。`));
+        ? t('models.eval.diagConfirmedDynamic', { budget: fmt(obsBudget) })
+        : t('models.eval.diagConfirmedFixed', { sent: fmt(dispatched?.sentLimitTokens || targetLimit), budget: fmt(obsBudget) });
     } else if (status === 'clamped_by_model_limit') {
-      badge = isEnEval ? 'Clamped by model cap' : (isTwEval ? '受模型上限限制' : '受模型上限限制');
+      badge = t('models.eval.badgeClamped');
       pillClass = 'pill-warn';
-      diagnosis = isEnEval
-        ? `Sent ${fmt(dispatched?.sentLimitTokens || targetLimit)} tokens, clamped to ${fmt(obsBudget)} tokens by known cap (${fmt(evalCore.knownCap)} tokens).`
-        : (isTwEval ? `請求攜帶 ${fmt(dispatched?.sentLimitTokens || targetLimit)} tokens，受已知模型/伺服器端上限（${fmt(evalCore.knownCap)} tokens）限制，實際採用 ${fmt(obsBudget)} tokens。` : `请求携带 ${fmt(dispatched?.sentLimitTokens || targetLimit)} tokens，受已知模型/服务端上限（${fmt(evalCore.knownCap)} tokens）限制，实际采用 ${fmt(obsBudget)} tokens。`);
+      diagnosis = t('models.eval.diagClamped', {
+        sent: fmt(dispatched?.sentLimitTokens || targetLimit),
+        cap: fmt(evalCore.knownCap),
+        budget: fmt(obsBudget)
+      });
     } else if (status === 'mismatch') {
-      badge = t('models.status.mismatch') || '未生效：目标值与观测值不一致';
+      badge = t('models.status.mismatch');
       pillClass = 'pill-bad';
-      let detail = isEnEval
-        ? `Target (${fmt(targetLimit)} tokens) differs from observed budget (${fmt(obsBudget)} tokens).`
-        : (isTwEval ? `目標設定（${fmt(targetLimit)} tokens）與發送後實際觀測預算（${fmt(obsBudget)} tokens）不一致，原因待確認。` : `目标设置（${fmt(targetLimit)} tokens）与发送后实际观测预算（${fmt(obsBudget)} tokens）不一致，原因待确认。`);
+      let detail = t('models.eval.diagMismatch', { target: fmt(targetLimit), budget: fmt(obsBudget) });
       if (product.unavailable && product.unavailabilityReason) {
-        detail += isEnEval ? ` (${product.unavailabilityReason})` : `（模型可用性說明：${product.unavailabilityReason}）`;
+        detail += t('models.eval.unavailSuffix', { reason: product.unavailabilityReason });
       }
       diagnosis = detail;
     } else if (status === 'timeout_unconfirmed') {
-      badge = isEnEval ? 'Timed out (unconfirmed)' : (isTwEval ? '確認逾時（未觀測到新回覆）' : '确认超时（未观测到新回复）');
+      badge = t('models.eval.badgeTimeout');
       pillClass = 'pill-warn';
       const secWait = Math.round(CTX_CONFIRM_TIMEOUT_MS / 1000);
+      const settingDisp = dispatched?.sentLimitTokens ? `${fmt(dispatched.sentLimitTokens)} tokens` : t('models.preset.dynamic');
       diagnosis = targetMode === 'default'
-        ? (isEnEval ? `Sent with client default, but no budget confirmation arrived within ${secWait}s.` : (isTwEval ? `已依用戶端預設透傳發送請求，但超過 ${secWait} 秒未觀測到新回覆中的預算回傳。` : `已按客户端默认透传发送请求，但超过 ${Math.round(CTX_CONFIRM_TIMEOUT_MS / 1000)} 秒未观测到新回复中的预算回传。`))
-        : (isEnEval ? `Sent override (${dispatched?.sentLimitTokens ? `${fmt(dispatched.sentLimitTokens)} tokens` : 'Dynamic'}), but no reply arrived within ${secWait}s.` : (isTwEval ? `已在請求中攜帶設定（${dispatched?.sentLimitTokens ? `${fmt(dispatched.sentLimitTokens)} tokens` : '動態跟隨'}），但超過 ${secWait} 秒未觀測到新回覆中的預算回傳。` : `已在请求中携带设置（${dispatched?.sentLimitTokens ? `${fmt(dispatched.sentLimitTokens)} tokens` : '动态跟随'}），但超过 ${Math.round(CTX_CONFIRM_TIMEOUT_MS / 1000)} 秒未观测到新回复中的预算回传。`));
+        ? t('models.eval.diagTimeoutDefault', { sec: secWait })
+        : t('models.eval.diagTimeoutOverride', { setting: settingDisp, sec: secWait });
     } else if (status === 'dispatched_pending_confirm') {
       badge = targetMode === 'default'
-        ? (isEnEval ? 'Passthrough sent; awaiting confirm' : (isTwEval ? '已預設透傳，等待確認' : '已默认透传，等待确认'))
-        : (t('models.status.dispatchedPendingConfirm') || '已发送设置，等待确认');
+        ? t('models.eval.badgeDefaultDispatched')
+        : t('models.status.dispatchedPendingConfirm');
       pillClass = 'pill-warn';
+      const settingDisp = dispatched?.sentLimitTokens ? `${fmt(dispatched.sentLimitTokens)} tokens` : t('models.preset.dynamic');
       diagnosis = targetMode === 'default'
-        ? (isEnEval ? 'Sent with client default (no override); awaiting reply to confirm allocated budget.' : (isTwEval ? '已依用戶端預設透傳發出請求（未附加覆寫參數），等待收到新回覆以確認伺服器端實際預算。' : '已按客户端默认透传发出请求（未附加覆盖参数），等待收到新回复以确认服务端实际预算。'))
-        : (isEnEval ? `Injected (${dispatched?.sentLimitTokens ? `${fmt(dispatched.sentLimitTokens)} tokens` : 'Dynamic'}); awaiting reply to confirm budget.` : (isTwEval ? `已在本次請求中成功注入參數（${dispatched?.sentLimitTokens ? `${fmt(dispatched.sentLimitTokens)} tokens` : '動態跟隨'}），等待收到新回覆以確認實際分配預算。` : `已在本次请求中成功注入参数（${dispatched?.sentLimitTokens ? `${fmt(dispatched.sentLimitTokens)} tokens` : '动态跟随'}），等待收到新回复以确认实际分配预算。`));
+        ? t('models.eval.diagDispatchedDefault')
+        : t('models.eval.diagDispatchedOverride', { setting: settingDisp });
     } else {
       status = 'saved_pending_dispatch';
-      badge = t('models.status.savedPendingDispatch') || '已保存，下一次发送时尝试应用';
+      badge = t('models.status.savedPendingDispatch');
       pillClass = 'pill-muted';
-      diagnosis = isEnEval
-        ? `Saved (${targetText}); will be injected on the next request for this model.`
-        : (isTwEval ? `已儲存目標設定（${targetText}），下一次在對應模型發起發送時將自動注入。` : `已保存目标设置（${targetText}），下一次在对应模型发起发送时将自动注入。`);
+      diagnosis = t('models.eval.diagPending', { target: targetText });
     }
 
     return {
@@ -29624,10 +29608,10 @@
     const capSummary = getProductCapabilitySummary(product);
     const runtimePolicy = capSummary?.runtimePolicy || resolveRuntimeUnlockPolicyClient();
     if (ctxCapWindowEl) {
-      ctxCapWindowEl.textContent = capSummary?.maxTokens ? `${fmt(capSummary.maxTokens)} tokens` : '未知（待获取元数据）';
+      ctxCapWindowEl.textContent = capSummary?.maxTokens ? `${fmt(capSummary.maxTokens)} tokens` : t('models.cap.windowUnknown');
     }
     if (ctxCapOutputEl) {
-      ctxCapOutputEl.textContent = capSummary?.maxOutputTokens != null ? `${fmt(capSummary.maxOutputTokens)} tokens` : '未知';
+      ctxCapOutputEl.textContent = capSummary?.maxOutputTokens != null ? `${fmt(capSummary.maxOutputTokens)} tokens` : t('speed.unknown');
     }
     if (ctxCapModelMaxEl) {
       ctxCapModelMaxEl.textContent = capSummary?.modelTheoreticalMaxTokens != null
@@ -29684,40 +29668,28 @@
       if (capSummary?.sources?.length) {
         const srcText = capSummary.sources.map(s => (
           s === 'get_available_models'
-            ? (currentPanelLanguage === 'en' ? 'GetAvailableModels Catalog' : (currentPanelLanguage === 'zh-TW' ? 'GetAvailableModels 目錄' : 'GetAvailableModels 目录'))
+            ? t('models.cap.srcCatalog')
             : (s === 'step_model_info'
-              ? (currentPanelLanguage === 'en' ? 'Session Step ModelInfo' : (currentPanelLanguage === 'zh-TW' ? '工作階段 Step ModelInfo' : '会话 Step ModelInfo'))
+              ? t('models.cap.srcStep')
               : s)
         )).join(' + ');
-        parts.push(currentPanelLanguage === 'en' ? `Source: ${srcText}` : `来源：${srcText}`);
+        parts.push(t('models.cap.sourcePrefix', { src: srcText }));
       }
       if (capSummary?.formulaNote) {
         parts.push(typeof translateBackendText === 'function' ? translateBackendText(capSummary.formulaNote) : capSummary.formulaNote);
       } else {
-        parts.push(currentPanelLanguage === 'en'
-          ? 'Window & max output metadata not received for current account/step (never inferred from name).'
-          : (currentPanelLanguage === 'zh-TW'
-            ? '尚未取得目前帳號/步驟的模型視窗與最大輸出中繼資料（不依模型名稱推測上限）。'
-            : '尚未获取到当前账号/步骤的模型窗口与最大输出元数据（不按模型名称推测上限）。'));
+        parts.push(t('models.cap.noMetadataNote'));
       }
       if (capSummary?.policyNote) {
         parts.push(typeof translateBackendText === 'function' ? translateBackendText(capSummary.policyNote) : capSummary.policyNote);
       }
       if (capSummary?.hasTierVariance) {
-        parts.push(currentPanelLanguage === 'en'
-          ? 'Note: effort tiers report varying window/output caps; adjustable limit uses safe intersection (see Tier Capabilities below).'
-          : (currentPanelLanguage === 'zh-TW'
-            ? '注意：該模型不同力度檔位回報了不同容量/最大輸出，可調上限取安全交集，詳情見下方「檔位能力」。'
-            : '注意：该模型不同力度档位报告了不同容量/最大输出，可调上限取安全交集，详情见下方「档位能力」。'));
+        parts.push(t('models.cap.tierVarianceNote'));
       }
       if (runtimePolicy?.diskVsRuntimeMismatch) {
-        parts.push(currentPanelLanguage === 'en'
-          ? 'Disk config and running process not yet verified consistent: projections are treated as unconfirmed.'
-          : (currentPanelLanguage === 'zh-TW'
-            ? '磁碟設定與執行中程序尚未確認一致：以下預測與預設預算均依未確認處理，請勿當作已實機生效。'
-            : '磁盘配置与运行中进程尚未确认一致：以下预测与默认预算均按未确认处理，请勿当作已实机生效。'));
+        parts.push(t('models.cap.diskMismatchNote'));
       }
-      ctxCapFormulaEl.textContent = parts.join(currentPanelLanguage === 'en' ? '; ' : '；');
+      ctxCapFormulaEl.textContent = parts.join('; ');
     }
     if (ctxRefSavedEl) {
       const targetSavedLabel = getContextScopeMode() === 'unified'
@@ -29741,8 +29713,6 @@
           titleDiv.className = 'ctx-unified-proj-title';
           titleDiv.textContent = t('models.unified.projTitle');
           const rowNodes = [titleDiv];
-          const isEnProj = currentPanelLanguage === 'en';
-          const isTwProj = currentPanelLanguage === 'zh-TW';
           for (const pr of projections.slice(0, 8)) {
             const row = document.createElement('div');
             const isWarnRow = pr.outcome === 'clamped_to_model_max' || pr.outcome === 'exceeds_client_policy' || pr.outcome === 'clamped_by_client_policy' || pr.outcome === 'pending_restart_unconfirmed' || pr.outcome === 'partial_policy_unconfirmed' || pr.outcome === 'runtime_unconfirmed';
@@ -29751,27 +29721,27 @@
             lbl.textContent = pr.productLabel;
             const val = document.createElement('strong');
             if (pr.outcome === 'clamped_to_model_max') {
-              val.textContent = isEnProj ? `Capped by model max -> ~${fmt(pr.projectedTokens)}` : (isTwProj ? `受模型上限限制 -> 預計 ${fmt(pr.projectedTokens)}（最大可用）` : `受模型上限限制 -> 预计 ${fmt(pr.projectedTokens)}（最大可用）`);
+              val.textContent = t('models.proj.clampedModelMax', { tokens: fmt(pr.projectedTokens) });
             } else if (pr.outcome === 'exceeds_client_policy') {
-              val.textContent = isEnProj ? `Exceeds policy -> ~${fmt(pr.projectedTokens)} (limit ${fmt(pr.clientLimitTokens)})` : `超出当前客户端限制 -> 预计仅保底 ${fmt(pr.projectedTokens)}（策略上限 ${fmt(pr.clientLimitTokens)}）`;
+              val.textContent = t('models.proj.exceedsPolicy', { tokens: fmt(pr.projectedTokens), limit: fmt(pr.clientLimitTokens) });
             } else if (pr.outcome === 'clamped_by_client_policy') {
-              val.textContent = isEnProj ? `Capped by policy -> ~${fmt(pr.projectedTokens)} (limit ${fmt(pr.clientLimitTokens)})` : `受当前客户端限制 -> 预计 ${fmt(pr.projectedTokens)}（策略上限 ${fmt(pr.clientLimitTokens)}）`;
+              val.textContent = t('models.proj.clampedPolicy', { tokens: fmt(pr.projectedTokens), limit: fmt(pr.clientLimitTokens) });
             } else if (pr.outcome === 'pending_restart_unconfirmed') {
-              val.textContent = isEnProj ? 'Pending restart (disk updated)' : (isTwProj ? '待重啟確認（磁碟已改）' : '待验证（磁盘已改，客户端未重启）');
+              val.textContent = t('models.proj.pendingRestart');
             } else if (pr.outcome === 'runtime_unconfirmed') {
-              val.textContent = isEnProj ? 'Pending (runtime unconfirmed)' : (isTwProj ? '待驗證（執行中程序未確認）' : '待验证（运行中进程未确认）');
+              val.textContent = t('models.proj.runtimeUnconfirmed');
             } else if (pr.outcome === 'partial_policy_unconfirmed') {
               val.textContent = t('models.cap.policyPartial');
             } else if (pr.outcome === 'unknown_policy') {
               val.textContent = t('models.cap.policyUnknown');
             } else if (pr.outcome === 'unknown_cap') {
-              val.textContent = isEnProj ? 'Model cap unknown' : '模型上限未知';
+              val.textContent = t('models.proj.unknownCap');
             } else if (pr.outcome === 'client_default' && pr.projectedTokens != null) {
-              val.textContent = isEnProj ? `~${fmt(pr.projectedTokens)} tokens (Policy default)` : `预计 ${fmt(pr.projectedTokens)} tokens（当前策略默认）`;
+              val.textContent = t('models.proj.clientDefault', { tokens: fmt(pr.projectedTokens) });
             } else if (pr.outcome === 'dynamic_follow' && pr.projectedTokens != null) {
-              val.textContent = isEnProj ? `~${fmt(pr.projectedTokens)} tokens (Dynamic default)` : `预计 ${fmt(pr.projectedTokens)} tokens（Dynamic 默认）`;
+              val.textContent = t('models.proj.dynamicFollow', { tokens: fmt(pr.projectedTokens) });
             } else if (pr.projectedTokens != null) {
-              val.textContent = isEnProj ? `~${fmt(pr.projectedTokens)} tokens` : `预计 ${fmt(pr.projectedTokens)} tokens`;
+              val.textContent = t('models.proj.estimated', { tokens: fmt(pr.projectedTokens) });
             } else {
               val.textContent = t('models.summary.pendingConfirm');
             }
@@ -29951,12 +29921,12 @@
       const hints = [];
       if (product.notice) {
         const nText = typeof product.notice === 'string' ? product.notice : (product.notice.message || JSON.stringify(product.notice));
-        hints.push(`模型提示：${nText}`);
+        hints.push(t('models.hint.notice', { text: nText }));
       }
       if (product.unavailable && product.unavailabilityReason) {
-        hints.push(`不可用原因：${product.unavailabilityReason}`);
+        hints.push(t('models.hint.unavailable', { text: product.unavailabilityReason }));
       } else if (product.partialUnavailable && product.unavailabilityReason) {
-        hints.push(`部分档位受限：${product.unavailabilityReason}`);
+        hints.push(t('models.hint.partialUnavailable', { text: product.unavailabilityReason }));
       }
       if (
         currentUnlockStatus?.configuredMode === 'fixed' &&
@@ -30066,38 +30036,20 @@
 
       let disabled = false;
       let disableReason = '';
-      const isEnPre = currentPanelLanguage === 'en';
-      const isTwPre = currentPanelLanguage === 'zh-TW';
       if (bMode === 'model_max') {
         if (isUnified) {
           disabled = true;
-          disableReason = isEnPre
-            ? 'Max capacity varies per model in unified mode. Switch to Per-Model or enter a specific number.'
-            : (isTwPre
-              ? '統一模式下各模型最大可用上限不同，請切換為依模型個別設定或填寫具體數值。'
-              : '统一模式下各模型最大可用上限不同，请切换到按模型分别设置或填写具体数值。');
+          disableReason = t('models.preset.disabledUnifiedMax');
         } else if (knownModelMax == null) {
           disabled = true;
-          disableReason = isEnPre
-            ? 'Context window and max output metadata not loaded yet for this model.'
-            : (isTwPre
-              ? '尚未取得此模型的上下文視窗與最大輸出中繼資料，無法計算最大可用值。'
-              : '尚未获取到该模型的上下文窗口与最大输出元数据，无法计算最大可用值。');
+          disableReason = t('models.preset.disabledUnknownCap');
         } else if (!policyKnown || knownEnvMax == null) {
           disabled = true;
-          disableReason = isEnPre
-            ? 'Client runtime policy is unknown or pending restart; environment max cannot be verified yet.'
-            : (isTwPre
-              ? '目前用戶端執行策略未知或待重啟確認，暫無法確定目前環境最大可用上限。'
-              : '当前客户端运行策略未知或待重启确认，暂无法确定当前环境最大可用上限。');
+          disableReason = t('models.preset.disabledUnknownPolicy');
         }
       } else if (bMode === 'fixed' && bLim && knownModelMax != null && bLim > knownModelMax) {
         disabled = true;
-        disableReason = isEnPre
-          ? `Preset ${fmt(bLim)} exceeds model theoretical input cap ${fmt(knownModelMax)} (window - max output).`
-          : (isTwPre
-            ? `預設 ${fmt(bLim)} 超出目前模型理論輸入上限 ${fmt(knownModelMax)}（總視窗 - 最大輸出）。`
-            : `预设 ${fmt(bLim)} 超出当前模型理论输入上限 ${fmt(knownModelMax)}（总窗口 - 最大输出）。`);
+        disableReason = t('models.preset.disabledExceedsMax', { preset: fmt(bLim), max: fmt(knownModelMax) });
       }
 
       if ('disabled' in btn) btn.disabled = disabled;
@@ -30485,16 +30437,18 @@
         const unconfirmed = projs.filter(p => p.outcome === 'pending_restart_unconfirmed' || p.outcome === 'runtime_unconfirmed' || p.outcome === 'partial_policy_unconfirmed' || p.outcome === 'unknown_policy');
         const msgParts = [];
         if (clampedModel.length > 0) {
-          msgParts.push(`部分模型低于统一值：${clampedModel.map(c => `${c.productLabel}(上限 ${fmt(c.projectedTokens)})`).join('、')} 预计仅采用各自最大可用上限`);
+          const listStr = clampedModel.map(c => `${c.productLabel}(${t('models.notice.capLabel', { val: fmt(c.projectedTokens) })})`).join(', ');
+          msgParts.push(t('models.notice.unifiedClampedModel', { list: listStr }));
         }
         if (clampedClient.length > 0) {
-          msgParts.push(`当前客户端限制为 ${fmt(clampedClient[0].clientLimitTokens)} tokens，超限模型预计仅保底 ${clampedClient.map(c => `${c.productLabel}(${fmt(c.projectedTokens)})`).join('、')}`);
+          const listStr = clampedClient.map(c => `${c.productLabel}(${fmt(c.projectedTokens)})`).join(', ');
+          msgParts.push(t('models.notice.unifiedClampedClient', { limit: fmt(clampedClient[0].clientLimitTokens), list: listStr }));
         }
         if (unconfirmed.length > 0) {
-          msgParts.push('当前客户端运行策略尚未确认/待重启，统一值能否实机采用需后续发送请求验证');
+          msgParts.push(t('models.notice.unifiedUnconfirmed'));
         }
         if (msgParts.length > 0) {
-          notice = `已保存统一目标 ${fmt(val.limitTokens)} tokens。注意：${msgParts.join('；')}。`;
+          notice = t('models.notice.unifiedSaved', { limit: fmt(val.limitTokens), details: msgParts.join('; ') });
         }
       }
       return { ok: true, prod: null, val, notice };
@@ -30516,10 +30470,10 @@
       updateValidationMessageUI();
       const capSummary = getProductCapabilitySummary(prod);
       const modelMaxCap = capSummary?.modelTheoreticalMaxTokens ?? val.adoptableTokens;
-      const capText = modelMaxCap != null ? `${fmt(modelMaxCap)} tokens` : '已知模型理论上限';
+      const capText = modelMaxCap != null ? `${fmt(modelMaxCap)} tokens` : t('models.err.knownModelCap');
       return {
         ok: false,
-        error: `输入 ${fmt(val.limitTokens)} 超出 ${prod.productLabel} 模型理论输入上限 ${capText}（依据元数据：总窗口 - 最大输出）。请修改为 <= ${capText} 或重新选择合法档位，系统不会静默改写数值。`
+        error: t('models.err.exceedsModelMax', { val: fmt(val.limitTokens), model: prod.productLabel, cap: capText })
       };
     }
     const legacyKeys = resolveProductPreferenceState(prod).legacyKeys;
@@ -30995,10 +30949,10 @@
         showUnlockResultBox(true, t('msg.appliedRestart'), { needsRestart: true });
       } else if (res.alreadyMatched) {
         needsRestartAfterApply = false;
-        showUnlockResultBox(true, '底座引擎已处于动态跟随状态。当前模型设置已保存，下一次发送时尝试应用。');
+        showUnlockResultBox(true, t('models.notice.baseAlreadyDynamic'));
       } else {
         needsRestartAfterApply = false;
-        showUnlockResultBox(true, '已应用底座配置。当前模型设置已保存，下一次发送时尝试应用。');
+        showUnlockResultBox(true, t('models.notice.baseAppliedSaved'));
       }
     } catch (e) {
       needsRestartAfterApply = false;
@@ -32702,7 +32656,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         applyStaticPanelTranslations(composerSummary);
       }
       if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
-        for (const extraNode of document.querySelectorAll('#composer-status-bar, [data-ag-composer-status-clone="true"], #csb-card-tokens, #csb-card-context, #csb-card-speed, #csb-card-quota, .ag-ws-pb-empty')) {
+        for (const extraNode of document.querySelectorAll('#composer-status-bar, .ag-csb-pane-clone, [data-ag-composer-status-clone="true"], #token-five-line-card, #csb-card-daily, #csb-card-tokens, #csb-card-context, #csb-card-speed, #csb-card-quota, .ag-ws-pb-empty')) {
           if (extraNode && extraNode !== shadow) applyStaticPanelTranslations(extraNode);
         }
       }
@@ -32765,6 +32719,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       renderTurnFooterStats?.();
       if (turnFooterHoverActiveBadge && turnFooterHoverCardEl) {
         renderTurnFooterHoverCard(turnFooterHoverActiveBadge);
+      } else if (turnFooterHoverCardEl) {
+        turnFooterHoverCardEl.replaceChildren?.();
+        turnFooterHoverCardEl.dir = isRtlPanelLanguage(nextLang) ? 'rtl' : 'ltr';
       }
     } catch { }
     try { syncSessionStatusPill?.({ force: true }); } catch { }
@@ -32774,10 +32731,20 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { sidebarQuickPinCtrl?.setLang?.(nextLang); } catch { }
     try { rightPaneNativePopoverBridgeCtrl?.setLang?.(nextLang); } catch { }
     try { syncOverviewModeToggle?.(); } catch { }
-    try { if (displayMode === 'compact') syncCompactRightPaneAndTopbar?.({ force: true }); } catch { }
+    try { syncCompactRightPaneAndTopbar?.({ force: true }); } catch { }
     try { window?.AGPresetBoardUpgrades?.setLang?.(nextLang); } catch { }
     try { reqSortDropdownCtrl?.setLang?.(nextLang); } catch { }
     try { sidebarAccountCtrl?.render?.(true); } catch { }
+    try {
+      const dailyCardBody = el('csb-card-daily-body');
+      if (dailyCardBody && dailyCardBody.closest?.('#csb-card-daily')?.hidden) {
+        dailyCardBody.replaceChildren?.();
+      }
+      const quotaCardGrid = el('csb-card-quota-grid');
+      if (quotaCardGrid && quotaCardGrid.closest?.('#csb-card-quota')?.hidden) {
+        quotaCardGrid.replaceChildren?.();
+      }
+    } catch { }
     try {
       if (auxLightFallbackHost?.shadowRoot) {
         applyStaticPanelTranslations(auxLightFallbackHost.shadowRoot);
@@ -32908,9 +32875,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       renderPricingSyncUiState();
       updatePricingSyncButtonTooltip();
       renderComposerStatusBar();
-      if (activeTokenView === 'requests') {
-        renderRequestsLiveView({ force: true });
-      }
+      renderRequestsLiveView({ force: true });
     } catch { }
 
     if (persistPromise) {
@@ -35824,9 +35789,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       apiCost = Number(effectiveRef.totalCostUSD || 0);
       if (grandVal) {
         if (apiCost > 0) {
-          grandVal.textContent = currentPanelLanguage === 'zh-CN'
-            ? t('cost.approx', { val: apiCost.toFixed(2) })
-            : formatUsdMetricDisplay(apiCost, { detail: currentPanelLanguage === 'zh-TW' });
+          grandVal.textContent = formatCostCardUsd(apiCost, { withApprox: true, detail: true });
           grandVal.title = formatUsdMetricTooltip(apiCost);
         } else if (curTotal > 0 && curIn === 0 && curCa === 0 && curOut === 0) {
           grandVal.textContent = t('cost.notReady');
@@ -35863,9 +35826,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const h = curHybrid.hybrid || {};
       apiCost = Number(h.combinedTotalUSD || effectiveRef.totalCostUSD || 0);
       if (grandVal) {
-        grandVal.textContent = currentPanelLanguage === 'zh-CN'
-          ? t('cost.approx', { val: apiCost.toFixed(2) })
-          : formatUsdMetricDisplay(apiCost, { detail: currentPanelLanguage === 'zh-TW' });
+        grandVal.textContent = formatCostCardUsd(apiCost, { withApprox: true, detail: true });
         grandVal.title = `${t('cost.hybridSub', { known: Number(h.knownCostUSD || 0).toFixed(2), res: Number(h.unpricedResidualCostUSD || 0).toFixed(2) })} | ${formatUsdMetricTooltip(apiCost)}`;
       }
       if (grandSub) {
@@ -35904,9 +35865,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           grandVal.textContent = '<$0.01';
           grandVal.title = `$${apiCost.toFixed(6)}`;
         } else {
-          grandVal.textContent = currentPanelLanguage === 'zh-TW'
-            ? formatUsdMetricDisplay(apiCost, { withPrefix: false, detail: true })
-            : `$${apiCost.toFixed(2)}`;
+          grandVal.textContent = formatCostCardUsd(apiCost, { withApprox: false, detail: true });
           grandVal.title = formatUsdMetricTooltip(apiCost);
         }
       }
@@ -36036,9 +35995,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const refGrand = el('ref-cost-grand-val');
     if (refGrand) {
       const refNum = Number(curRef.totalCostUSD || 0);
-      refGrand.textContent = currentPanelLanguage === 'zh-TW'
-        ? formatUsdMetricDisplay(refNum, { detail: true })
-        : t('cost.refApprox', { val: refNum.toFixed(2) });
+      refGrand.textContent = formatCostCardUsd(refNum, { withApprox: true, detail: true });
     }
   }
 
@@ -36509,10 +36466,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   function formatZhYmd(ymd) {
     const d = parseLocalYmd(ymd);
     if (!d) return ymd || '—';
-    if (currentPanelLanguage === 'en') {
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    }
-    return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+    try {
+      const loc = typeof getPanelDateLocale === 'function' ? getPanelDateLocale(currentPanelLanguage) : currentPanelLanguage;
+      if (typeof Intl !== 'undefined' && typeof Intl.DateTimeFormat === 'function') {
+        const formatted = new Intl.DateTimeFormat(loc, { year: 'numeric', month: 'long', day: 'numeric' }).format(d);
+        return typeof isolateRtlNumericSegments === 'function' ? isolateRtlNumericSegments(formatted, currentPanelLanguage) : formatted;
+      }
+    } catch { }
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
   function addDays(baseDate, deltaDays) {
@@ -36588,7 +36549,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const firstMonthKey = firstY * 12 + firstM;
       canPrev = targetMonthKey > firstMonthKey;
       canNext = heatMonthOffset < 0;
-      if (rangeEl) rangeEl.textContent = t('tokens.range.month', { y: targetY, m: currentPanelLanguage === 'en' ? String(targetM + 1).padStart(2, '0') : (targetM + 1) });
+      if (rangeEl) rangeEl.textContent = t('tokens.range.month', { y: targetY, m: String(targetM + 1).padStart(2, '0') });
     } else if (activeHeatView === 'yearly') {
       const thisY = today.getFullYear();
       const targetY = thisY + heatYearOffset;
@@ -38507,7 +38468,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           syncPopoverByStrictStage(strictState, { nextVer, liveInjected: false });
           syncHostSettingsUi();
           if (statusEl) {
-            statusEl.textContent = `已更新原生插件至 ${nextDisplayVer}，请在 Plugins 开关重新启用或重启客户端生效`;
+            statusEl.textContent = t('update.nativeUpdatedRestart', { ver: nextDisplayVer });
           }
           return;
         }
@@ -40928,7 +40889,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const eTime = iv.endAtMs ? new Date(iv.endAtMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--';
       const humanPoolTitle = typeof formatHumanPoolTitle === 'function'
         ? formatHumanPoolTitle(iv.poolKey, iv.poolTitle)
-        : (iv.poolTitle || '模型配额池');
+        : (iv.poolTitle || t('models.poolDefaultTitle'));
       const ivEmailDisp = maskOn ? (iv.maskedEmail || iv.email || '--') : (iv.email || iv.maskedEmail || '--');
       return {
         titleLine: `${humanPoolTitle} · ${winStr} · ${iv.startRemainingPct}% → ${iv.endRemainingPct}% · ${sTime}–${eTime}`,
@@ -41673,16 +41634,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           const acRoot = hostSettingsCtrl?.getAccountsPageRoot?.();
           const impBtn = acRoot?.getElementById?.('ag-ac-btn-import-current') || acRoot?.querySelector?.('#ag-ac-btn-import-current') || null;
           void runWithFeedback(impBtn, () => performAccountAction('import_current'), {
-            loadingText: '导入中…',
+            loadingText: t('accounts.importing'),
             successText: (out) => translateBackendText(out?.message || t('accounts.actionDone')),
-            errorPrefix: '导入失败',
+            errorPrefix: t('accounts.importFailed'),
             showToast: (msg) => showNativeSettingsToast(msg)
           });
         } else if (actionName === 'importTools') {
           void runWithFeedback(hostSettingsCtrl?.getAccountsPageRoot?.()?.querySelector?.('[data-ag-ac-action="importTools"]') || null, () => performAccountAction('import_tools'), {
-            loadingText: '导入中…',
+            loadingText: t('accounts.importing'),
             successText: (out) => translateBackendText(out?.message || t('accounts.actionDone')),
-            errorPrefix: '导入失败',
+            errorPrefix: t('accounts.importFailed'),
             showToast: (msg) => showNativeSettingsToast(msg)
           });
         } else if (actionName === 'addAccount') {
@@ -43583,10 +43544,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
     const prefShort = activeMode === 'fixed' && activeLimit
       ? `${Math.round(activeLimit / 1000)}K`
-      : (activeMode === 'dynamic' ? '动态' : '默认');
+      : (activeMode === 'dynamic' ? t('models.mode.dynamic') : t('models.mode.default'));
     const summaryBadge = needsRestartAfterApply || unlockData?.status === 'patched_pending_restart'
-      ? `${prefShort} · 待重启`
-      : (baseModeDesc && baseModeDesc !== '恢复客户端默认' && baseModeDesc !== 'Client default'
+      ? `${prefShort} · ${t('models.status.pendingRestart')}`
+      : (baseModeDesc && baseModeDesc !== t('models.mode.default') && baseModeDesc !== 'Client default'
         ? `${prefShort} · ${baseModeDesc}`
         : prefShort);
 
@@ -43618,7 +43579,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         activeLimit,
         modelMaxTokens,
         summaryBadge,
-        baseStatusBadge: unlockData ? `${baseModeDesc} (${statusInfo.badge})` : (unlockStatusFetchError ? '未读取底座' : '读取中…'),
+        baseStatusBadge: unlockData ? `${baseModeDesc} (${statusInfo.badge})` : (unlockStatusFetchError ? t('models.compact.baseUnloaded') : t('models.compact.loading')),
         baseStatusTone,
         needsRestart: Boolean(needsRestartAfterApply || unlockData?.status === 'patched_pending_restart'),
         hostSupportsRestart: Boolean(hostSupportsRestart),
@@ -43655,7 +43616,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (val.exceedsModelLimit && prod) {
       const cap = typeof getProductCapabilitySummary === 'function' ? getProductCapabilitySummary(prod) : null;
       const capVal = cap?.modelTheoreticalMaxTokens ?? val.adoptableTokens;
-      compactUnlockFeedback = { text: `超出 ${prod.productLabel} 模型理论上限 (${capVal ? fmt(capVal) : '已知上限'})`, tone: 'bad' };
+      compactUnlockFeedback = { text: t('models.compact.exceedsMax', { model: prod.productLabel, cap: capVal ? fmt(capVal) : t('models.err.knownModelCap') }), tone: 'bad' };
       syncCompactRightPaneAndTopbar({ force: true });
       return;
     }
@@ -43699,7 +43660,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       try { syncContextPreferencesCache?.(contextPreferencesMap); } catch { }
       if (!opts.applyUnlock) {
-        compactUnlockFeedback = { text: '已保存设置，下次发送时应用。', tone: 'ok' };
+        compactUnlockFeedback = { text: t('models.compact.savedNextSend'), tone: 'ok' };
         return;
       }
 
@@ -43714,13 +43675,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       if (res.needsRestart === true) {
         needsRestartAfterApply = true;
-        compactUnlockFeedback = { text: '底座已解锁，重启客户端后生效。', tone: 'warn' };
+        compactUnlockFeedback = { text: t('models.compact.unlockedRestart'), tone: 'warn' };
       } else if (res.alreadyMatched) {
         needsRestartAfterApply = false;
-        compactUnlockFeedback = { text: '底座已处于动态跟随，当前模型长度已保存。', tone: 'ok' };
+        compactUnlockFeedback = { text: t('models.compact.alreadyDynamicSaved'), tone: 'ok' };
       } else {
         needsRestartAfterApply = false;
-        compactUnlockFeedback = { text: '已应用底座并保存设置。', tone: 'ok' };
+        compactUnlockFeedback = { text: t('models.compact.appliedSaved'), tone: 'ok' };
       }
     } catch (e) {
       compactUnlockFeedback = { text: buildFriendlyWriteError(e?.message), tone: 'bad' };
@@ -44676,7 +44637,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const tokPart = `${t('composer.daily.today')} ${formatReqCompactTokens(cmp.today.tokens)}${cmp.delta.tokens != null ? ` ${fmtDailyDelta(cmp.delta.tokens, 'tok')}` : ''}`;
     const q5Part = `5H ${fmtDailyPp(cmp.today.q5, cmp.today.estimated)}${cmp.delta.q5 != null ? ` ${fmtDailyDelta(cmp.delta.q5)}` : ''}`;
     const q7Part = `7D ${fmtDailyPp(cmp.today.q7, cmp.today.estimated)}${cmp.delta.q7 != null ? ` ${fmtDailyDelta(cmp.delta.q7)}` : ''}`;
-    const text = `${tokPart} · ${q5Part} · ${q7Part}`;
+    const text = isolateRtlNumericSegments(`${tokPart} · ${q5Part} · ${q7Part}`);
     if (textEl.textContent !== text) textEl.textContent = text;
     pill.setAttribute('aria-label', `${t('composer.daily.aria')} · ${text}`);
   }
@@ -47592,7 +47553,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     root.id = 'ag-om-session-tabs-root';
     root.setAttribute('data-om-session-tabs-root', 'true');
     root.setAttribute('data-ag-ws-owned', 'true');
-    root.setAttribute('data-ag-plugin-i18n', 'true');
+    if (typeof markPluginOwnedNode === 'function') markPluginOwnedNode(root);
+    else root.setAttribute('data-ag-plugin-i18n', 'true');
     root.style.cssText = `position:fixed;inset:0;pointer-events:none;contain:layout style;z-index:${CONTEXT_PANEL_STACK_LEVEL + 1};`;
     document.body.appendChild(root);
     sessionTabsOverlayRootEl = root;
@@ -47611,7 +47573,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     root.id = 'ag-om-session-views-root';
     root.setAttribute('data-om-session-views-root', 'true');
     root.setAttribute('data-ag-ws-owned', 'true');
-    root.setAttribute('data-ag-plugin-i18n', 'true');
+    if (typeof markPluginOwnedNode === 'function') markPluginOwnedNode(root);
+    else root.setAttribute('data-ag-plugin-i18n', 'true');
     root.style.zIndex = String(CONTEXT_PANEL_STACK_LEVEL + 1);
     document.body.appendChild(root);
     sessionViewsOverlayRootEl = root;
@@ -49694,7 +49657,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       bar.id = 'ag-om-session-tabs';
       bar.setAttribute('data-om-session-tabs', 'true');
       bar.setAttribute('data-ag-ws-owned', 'true');
-      bar.setAttribute('data-ag-plugin-i18n', 'true');
+      if (typeof markPluginOwnedNode === 'function') markPluginOwnedNode(bar);
+      else bar.setAttribute('data-ag-plugin-i18n', 'true');
 
       const tablist = document.createElement('div');
       tablist.className = 'om-st-tablist';
@@ -50385,8 +50349,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function renderSpeedExperienceInPlace(evalRes) {
     if (!evalRes) return;
-    const isEn = currentPanelLanguage === 'en';
-    const isTw = currentPanelLanguage === 'zh-TW';
     const activeColor = evalRes.badge?.color || '';
     const avgSp = getSessionAverageSpeed(evalRes);
 
@@ -53009,7 +52971,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const deltaStr = pt.deltaTokens != null
       ? `${pt.deltaTokens > 0 ? '+' : ''}${short(pt.deltaTokens)}`
       : '—';
-    const modelStr = pt.modelLabel ? ` · ${pt.modelLabel}` : '';
+    const modelDisp = pt.modelLabel
+      ? (typeof translateBackendText === 'function' ? translateBackendText(pt.modelLabel) : pt.modelLabel)
+      : '';
+    const modelStr = modelDisp ? ` · ${modelDisp}` : '';
     const estMark = pt.isEstimated ? ` [${t('session.trend.basisEstimate')}]` : '';
     return t('session.trend.inspectFmt', {
       label: pt.label || `#${(pt.index || 0) + 1}`,
@@ -54391,7 +54356,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           if (spBadge) { spBadge.textContent = state.requestBusy ? t('speed.pill.calc') : t('speed.pill.idle'); spBadge.className = 'key-pill pill-muted'; }
           if (spVal) {
             spVal.textContent = '—';
-            spVal.title = fallbackUnifiedSp?.isAnomaly ? (fallbackUnifiedSp.hoverHint || '耗时过短，速度不可靠') : '';
+            spVal.title = fallbackUnifiedSp?.isAnomaly ? (fallbackUnifiedSp.hoverHint || t('speed.shortStreamUnreliable')) : '';
           }
           if (spDur) spDur.textContent = '—';
           if (spTtft) spTtft.textContent = '—';
@@ -54992,7 +54957,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const controller = new AbortController(); state.controllers.add(controller);
     const timeout = setTimeout(() => controller.abort(), 12000);
     try {
-      const csrf = getRendererCsrfToken(); if (!csrf) throw new Error('后台尚未就绪');
+      const csrf = getRendererCsrfToken(); if (!csrf) throw new Error(t('diag.backendNotReady'));
       const fromCache = Boolean(state.restoredFromCache);
       const prevCount = state.count || 0;
       let offset = Math.max(0, prevCount - 3);
@@ -55292,7 +55257,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         void maybeRequestNextPromptPrediction({ routeId: id, source: 'poll-final' });
       }
       if (state.historyDrawerOpen || (showTurnFooterStats && state.sessionTimeline)) scheduleLatestCallRefresh({ allowTimelineRefresh: true });
-    } catch (e) { if (generation === state.generation && !state.disposed) state.requestError = e.name === 'AbortError' ? '读取超时' : e.message; }
+    } catch (e) { if (generation === state.generation && !state.disposed) state.requestError = e.name === 'AbortError' ? t('diag.readTimeout') : e.message; }
     finally {
       clearTimeout(timeout);
       state.controllers.delete(controller);
@@ -55324,7 +55289,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       let result;
       const hasIpcScan = typeof window !== 'undefined' && typeof window.contextMeterAPI?.scan === 'function';
       if (!hasIpcScan && !hasLiveHttpBridge()) {
-        throw new Error('完整重启 Antigravity 后启用附件扫描');
+        throw new Error(t('diag.restartForAttachments'));
       }
       const controller = new AbortController();
       activeScanController = controller;
@@ -55347,7 +55312,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (generation !== state.generation || state.disposed || myScanSeq !== activeScanSeq || !sameRouteId(id, state.route)) return;
       if (result?.data?.abortedStale) return;
       if (result?.data?.conversation && UUID_STRICT_RE.test(String(result.data.conversation)) && !sameRouteId(result.data.conversation, state.route)) return;
-      if (!result?.ok) throw new Error(result?.error || '扫描未返回有效结果');
+      if (!result?.ok) throw new Error(result?.error || t('diag.scanInvalidResult'));
       state.scan = result.data; state.scanError = '';
       // 每次扫描结果都校对一次渲染端逐轮额度任务：生成结束即收尾（短回复可能在两次额度快照之间就完成）
       try { syncRendererTaskQuotaLifecycle(state.route); } catch { }
@@ -56382,20 +56347,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   function formatCountdownMsCompact(ms) {
     if (!Number.isFinite(Number(ms))) return t('quota.time.unknown');
     if (ms <= 0) return '0s';
-    const isZh = currentPanelLanguage === 'zh-CN' || currentPanelLanguage === 'zh-TW';
-    const hrUnit = currentPanelLanguage === 'zh-TW' ? '小時' : '小时';
     if (ms >= 60000) {
       // 与 Antigravity 官方客户端倒计时保持一致：>= 60s 时按分钟向下取整
       const totalMins = Math.floor(ms / 60000);
       const d = Math.floor(totalMins / 1440);
       const h = Math.floor((totalMins % 1440) / 60);
       const m = totalMins % 60;
-      if (isZh) {
-        if (d > 0) return `${d}天${h}${hrUnit}`;
-        if (h > 0) return `${h}${hrUnit}${m}分`;
-        return `${m}分`;
-      }
-      if (d > 0) return `${d}d ${h}h`;
+      if (d > 0) return t('duration.dayHr', { d, h });
       if (h > 0) return t('duration.hrMin', { h, m });
       return t('duration.min', { m });
     }
@@ -56405,8 +56363,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function formatQuotaDialExactDuration(remainingMs) {
     const safeMs = Math.max(0, Number(remainingMs) || 0);
-    const isZh = currentPanelLanguage === 'zh-CN' || currentPanelLanguage === 'zh-TW';
-    const hrUnit = currentPanelLanguage === 'zh-TW' ? '小時' : '小时';
     if (safeMs <= 0) return t('duration.min', { m: 0 });
     if (safeMs < 60000) {
       const sec = Math.max(1, Math.ceil(safeMs / 1000));
@@ -56417,7 +56373,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const remMins = totalMins % 60;
     const pad2 = v => String(Math.max(0, Math.floor(v))).padStart(2, '0');
     if (totalHours >= 1) {
-      return isZh ? `${totalHours}${hrUnit}${pad2(remMins)}分` : t('duration.hrMin', { h: totalHours, m: pad2(remMins) });
+      return t('duration.hrMin', { h: totalHours, m: pad2(remMins) });
     }
     return t('duration.min', { m: remMins });
   }
@@ -56502,19 +56458,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function formatQuotaWindowTitle(bucket) {
     if (!bucket) return '';
-    if (currentPanelLanguage === 'en') {
-      if (bucket.windowKey === '5h') return '5h Window';
-      if (bucket.windowKey === 'weekly') return 'Weekly Window';
-      if (bucket.windowKey === 'daily') return 'Daily Window';
-      return 'Primary Quota';
-    }
-    if (currentPanelLanguage === 'zh-TW') {
-      if (bucket.windowKey === '5h') return '5小時限額';
-      if (bucket.windowKey === 'weekly') return '每週限額';
-      if (bucket.windowKey === 'daily') return '每日限額';
-      return '目前主限額';
-    }
-    return bucket.windowLabel || '周期限额';
+    if (bucket.windowKey === '5h') return t('quota.win.5h');
+    if (bucket.windowKey === 'weekly') return t('quota.win.weekly');
+    if (bucket.windowKey === 'daily') return t('quota.win.daily');
+    return t('quota.win.primary');
   }
 
   function getActiveQuotaModelInput() {
@@ -58042,7 +57989,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const autoOffHint = !autoQuotaRefreshEnabled ? t('quota.autoOffClickRefresh') : '';
     const composerAgeLabel = formatQuotaAgeLabel(view.fetchedAtMs || quotaState.lastSuccessAtMs || quotaState.lastFetchedAtMs, nowMs);
     const composerAgeLine = composerAgeLabel
-      ? `${currentPanelLanguage === 'en' ? 'Updated' : '数据时间'}: ${composerAgeLabel}`
+      ? t('common.updatedAt', { time: composerAgeLabel })
       : '';
     if (altWarnEl && autoSwitchTopbarWarn && altWarnEl.hidden) {
       setQuotaHiddenIfChanged(altWarnEl, false);
@@ -59325,11 +59272,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             const sr = resObj.accountSyncResult;
             if (sr.action === 'restart_pending') {
               autoSwitchWaitingIdle = false;
-              accountsUiState.feedback = sr.switchResult?.message || '已触发自动切号，正在重启客户端';
+              accountsUiState.feedback = translateBackendText(sr.switchResult?.message) || t('accounts.autoSwitchRestarting');
               accountsUiState.feedbackTone = 'info';
             } else if (sr.action === 'switch_failed_halted') {
               autoSwitchWaitingIdle = false;
-              accountsUiState.feedback = sr.error || '自动切号失败，已停止自动切换';
+              accountsUiState.feedback = translateBackendText(sr.error) || t('accounts.autoSwitchFailed');
               accountsUiState.feedbackTone = 'error';
             } else if (sr.action === 'pending_debounce') {
               autoSwitchWaitingIdle = false;
@@ -59353,7 +59300,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (e?.name === 'AbortError' || myAbortController?.signal?.aborted) {
           wasAborted = true;
         } else {
-          rpcErr = e?.message || '请求模型额度失败';
+          rpcErr = e?.message || t('accounts.quotaFetchFailed');
         }
       } finally {
         if (quotaAbortController === myAbortController) quotaAbortController = null;
@@ -59490,7 +59437,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             }
           } else {
             quotaState.dataFreshness = payload.dataFreshness || null;
-            quotaState.error = payload.error || '刷新失败';
+            quotaState.error = translateBackendText(payload.error) || t('accounts.refreshFailed');
             quotaState.errorKind = payload.errorKind || 'network';
             quotaState.consecutiveErrors += 1;
             if (payload.snapshot && !quotaState.snapshot && !isIdentityRejected) {
@@ -60047,8 +59994,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const sel = el('token-account-select');
     const noteEl = el('token-account-scope-note');
     if (!sel) return;
-    const isEn = currentPanelLanguage === 'en';
-    const isTw = currentPanelLanguage === 'zh-TW';
     const ov = accountsUiState.overview;
     const acctList = Array.isArray(ov?.accounts) ? ov.accounts : [];
     const usageMap = payload?.usageByAccount || ANTIGRAVITY_TOKEN_DATA.rawPayload?.usageByAccount || {};
@@ -60330,6 +60275,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (!autoSwitchFloatingNoticeEl || !autoSwitchFloatingNoticeEl.isConnected) {
           const box = document.createElement('div');
           box.id = 'ag-cm-autoswitch-toast';
+          if (typeof markPluginOwnedNode === 'function') markPluginOwnedNode(box);
           box.setAttribute('role', 'status');
           box.setAttribute('aria-live', 'polite');
           if (box.style) {
@@ -60379,7 +60325,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const usedDisp = Number.isFinite(Number(meta.displayUsedPct))
       ? Number(meta.displayUsedPct)
       : (Number.isFinite(Number(meta.currentUsedPct)) ? Math.round(Number(meta.currentUsedPct)) : '--');
-    const metricStr = isUsed ? `已用 ${usedDisp}%` : `剩余 ${remDisp}%`;
+    const metricStr = isUsed ? t('accounts.usedPct', { pct: usedDisp }) : t('accounts.remainingPct', { pct: remDisp });
     const msg = t('accounts.preRestartNotice', {
       target: targetLabel,
       metric: metricStr,
@@ -60712,8 +60658,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
       }
     };
-    const isEn = currentPanelLanguage === 'en';
-    const isTw = currentPanelLanguage === 'zh-TW';
 
     // 1. 探测到本机 Tools / Cockpit Tools 账号时展示导入按钮
     const toolsPreviewAvail = Boolean(accountsUiState.toolsPreview?.available && Number(accountsUiState.toolsPreview?.count || 0) > 0);

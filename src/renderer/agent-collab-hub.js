@@ -1884,10 +1884,7 @@ function renderAgentCollabHubWidget(tl) {
       const meta = document.createElement('div');
       meta.style.cssText = 'display:flex;justify-content:space-between;font-size:10.5px;color:var(--ctx-ck-subtext);';
       const durTxt = ag.durationSec != null ? ` · ${ag.durationSec}s` : '';
-      const langCode = typeof currentPanelLanguage !== 'undefined'
-        ? currentPanelLanguage
-        : (typeof currentLang !== 'undefined' ? currentLang : 'zh-CN');
-      const callsUnit = langCode === 'en' ? 'calls' : (langCode === 'zh-TW' ? '次呼叫' : '次调用');
+      const callsUnit = typeof t === 'function' ? t('common.callsUnit') : 'calls';
       meta.textContent = `${short(ag.totalTokens)} Token · ${ag.callCount} ${callsUnit}${durTxt}`;
 
       card.appendChild(top);

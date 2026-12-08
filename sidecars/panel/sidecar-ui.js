@@ -109,7 +109,7 @@
     if (!res.ok) {
       return { ok: false, error: (data && data.error) || `HTTP ${res.status}` };
     }
-    return data || { ok: false, error: '空响应' };
+    return data || { ok: false, error: st('common.emptyResponse', null, 'Empty response') };
   }
 
   function bindActionButton(btn, fn) {

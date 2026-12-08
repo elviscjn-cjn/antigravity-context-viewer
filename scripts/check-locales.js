@@ -202,7 +202,31 @@ function buildSourceCatalog() {
     ['Left {h}h {m}m {s}s · {d}d {rh}h · Elapsed {elapsed}% · Left {rem}%{tail}', '剩余 {h}小时{m}分{s}秒 · {d}天{rh}小时 · 已过 {elapsed}% · 剩余 {rem}%{tail}'],
     ['Left {h}h {m}m {s}s · Elapsed {elapsed}% · Left {rem}%{tail}', '剩余 {h}小时{m}分{s}秒 · 已过 {elapsed}% · 剩余 {rem}%{tail}'],
     ['Cache', '缓存'],
-    ['calls', '次调用']
+    ['calls', '次调用'],
+    ['Est. 0 left', '约剩 0 Token'],
+    ['Exhausted', '已耗尽'],
+    ['Quota exhausted (0%)', '额度已耗尽 (0%)'],
+    ['~{rem} left', '约剩 {rem}'],
+    ['Estimated remaining ~{rem} tokens (est. pool {tot})', '预估剩余约 {rem} Token · 倒推满额约 {tot}'],
+    ['Estimated remaining ~{rem} tokens', '预估剩余约 {rem} Token'],
+    ['Estimated from local history ({n} samples): ~{rem} left / ~{tot} pool', '基于本号历史消耗倒推（{n} 组样本）：约剩 {rem} Token · 满额约 {tot}'],
+    ['{tier} ref', '{tier} 参考'],
+    ['Estimated from {tier} peer history ({n} acct): ~{rem} left / ~{tot} pool', '基于同级 {tier} 账号历史消耗倒推：约剩 {rem} Token · 满额约 {tot}'],
+    ['Est. awaiting history', '待历史样本倒推'],
+    ['Will extrapolate remaining tokens once local usage drops quota by >=2%', '本机产生有效额度消耗样本后自动倒推剩余 Token'],
+    ['Weekly baseline refresh', '每周基础刷新'],
+    ['Flow 50/day', 'Flow 50/天'],
+    ['Enhanced tier window', '基础提升窗口'],
+    ['Flow 50/day + 200/mo', 'Flow 50/天 + 200/月'],
+    ['1x · 5h+7d window', '1x · 5h+7d 窗口'],
+    ['Official +1,000/mo', '官方 +1,000/月'],
+    ['$10/mo Cloud Credits', '$10/月 Cloud Credits'],
+    ['5x Pro window', '5x Pro 窗口'],
+    ['Official +10,000/mo', '官方 +10,000/月'],
+    ['$40/mo Cloud Credits', '$40/月 Cloud Credits'],
+    ['20x Pro window', '20x Pro 窗口'],
+    ['Official +25,000/mo', '官方 +25,000/月'],
+    ['$100/mo Cloud Credits', '$100/月 Cloud Credits']
   ]) {
     addPhrase(en, zh);
   }
