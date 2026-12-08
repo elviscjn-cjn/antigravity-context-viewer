@@ -3852,7 +3852,7 @@ const CLI_BOOLEAN_FLAGS = new Set([
   '--force', '--all', '--cli', '--no-cli-sync', '--no-sync', '--previous', '--in-place', '--no-shortcut',
   '--today', '--week', '--month', '--json', '--compact', '--once', '--dry-run',
   '--clear', '--sync-cli-settings', '--no-open', '--relaunch', '--force-relaunch', '--no-launch', '--force-mac-asar', '--disk-only',
-  '--check', '--check-only', '--beta', '--live', '--watch', '--install', '--quiet-no-window', '--silent', '--persistent', '--live-only', '--no-daemon', '--no-autostart', '--chinese', '--no-chinese',
+  '--check', '--check-only', '--beta', '--live', '--watch', '--install', '--quiet-no-window', '--silent', '--persistent', '--live-only', '--no-daemon', '--no-autostart', '--chinese', '--no-chinese', '--keep-alive', '--force',
   '--add-to-dock', '--keep-dock', '--no-relaunch', '--no-tun',
   '--sidecar-only', '--restore-asar', '--no-launcher', '--keep-launcher'
 ]);
@@ -3908,7 +3908,7 @@ function printUsage() {
   node cli.js guard:enable [--path <app.asar>] [--port <port>] [--live-only]  一次性启用宿主更新常驻守护与静默登录自启
   node cli.js guard:disable [--path <app.asar>]  停用宿主更新常驻守护并清理登录自启与后台进程
   node cli.js autostart-status              查看登录自启状态 · macOS LaunchAgent 与 Windows Run 键
-  node cli.js autostart:enable [--port <port>]   写入登录自启项，登录后自动执行 watch 免改盘挂载
+  node cli.js autostart:enable [--port <port>] [--live-only] [--no-launch] [--relaunch] [--chinese] [--keep-alive] [--force]  写入登录自启项，登录后自动执行 watch 免改盘挂载
   node cli.js autostart:disable             移除登录自启项 · 不影响当前正在运行的 watch
   node cli.js launcher:install [--port <port>] [--add-to-dock]  生成 macOS Dock/Finder 一键启动挂载入口 (.app)
   node cli.js launcher:status [--json]      查看 macOS Dock 启动器安装与固定状态
@@ -4334,13 +4334,22 @@ async function main() {
     const { getAutostartStatus, enableAutostart, disableAutostart } = require('./autostart');
     const isPersistent = args.includes('--persistent');
     const isLiveOnly = args.includes('--live-only');
+    const isKeepAlive = args.includes('--keep-alive');
+    const isForce = args.includes('--force');
+    const chineseOpt = args.includes('--chinese') ? true : (args.includes('--no-chinese') ? false : undefined);
     const autostartOptions = {
       port: cdpOptions.port,
       persistent: isPersistent,
       noLaunch: isPersistent || isNoLaunch,
+      relaunch: isRelaunch,
+      keepAlive: isKeepAlive,
+      chinese: chineseOpt,
+      detectChinese: chineseOpt === undefined,
       silent: isPersistent || args.includes('--silent'),
       liveOnly: isLiveOnly,
-      customPath: customPath || undefined
+      force: isForce,
+      customPath: customPath || undefined,
+      stateDir: cdpOptions.stateDir || undefined
     };
     if (cmd === 'autostart:enable') {
       const res = await enableAutostart(autostartOptions);

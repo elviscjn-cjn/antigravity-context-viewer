@@ -152,3 +152,218 @@ test('autostart 7: Windows 未写入时启用会调用 reg add 携带 /f', async
   assert.ok(addCall.includes('/f'));
   assert.ok(addCall.includes('C:\\node.exe C:\\tools\\cli.js watch --port 58322'));
 });
+
+test('autostart 8: Node 查找优先当前运行 Node(排除 Electron)，其次 PATH，最后固定路径，且严格校验可执行与 >= 22.4', () => {
+  const { findStandaloneNodePath, resolveNodePath } = require('./autostart');
+
+  // 1) 当前运行的是 nvm Node v24.14.0，即使 /usr/local/bin/node 和 /opt/homebrew/bin/node 都存在也优先当前 Node
+  const nvmNode = '/Users/dev/.nvm/versions/node/v24.14.0/bin/node';
+  const pickedCurrent = resolveNodePath(null, {
+    platform: 'darwin',
+    homeDir: '/Users/dev',
+    _isElectron: false,
+    _execPath: nvmNode,
+    env: { PATH: '/Users/dev/.volta/bin:/usr/local/bin:/usr/bin' },
+    _existsSync: (p) => [nvmNode, '/Users/dev/.volta/bin/node', '/opt/homebrew/bin/node', '/usr/local/bin/node'].includes(p),
+    _probeNodeVersion: (p) => (p === nvmNode ? 'v24.14.0\n' : 'v17.9.0\n')
+  });
+  assert.equal(pickedCurrent, nvmNode);
+
+  // 2) 在 Electron 进程内跳过 execPath，按 PATH -> 固定路径顺序过滤损坏或 <22.4 的候选
+  const brokenBrew = '/usr/local/bin/node';
+  const oldNode18 = '/Users/dev/.old/bin/node';
+  const goodVolta = '/Users/dev/.volta/bin/node';
+  const pickedFromPath = findStandaloneNodePath({
+    platform: 'darwin',
+    homeDir: '/Users/dev',
+    _isElectron: true,
+    _execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+    env: { PATH: '/Users/dev/.old/bin:/Users/dev/.volta/bin:/usr/local/bin' },
+    _existsSync: (p) => [oldNode18, goodVolta, brokenBrew, '/opt/homebrew/bin/node'].includes(p),
+    _execFileSync: (bin, args) => {
+      assert.deepEqual(args, ['-v']);
+      if (bin === oldNode18) return 'v18.20.4\n';
+      if (bin === brokenBrew) throw new Error('dyld: Library not loaded');
+      if (bin === goodVolta) return 'v22.4.0\n';
+      if (bin === '/opt/homebrew/bin/node') return 'v22.11.0\n';
+      throw new Error('ENOENT');
+    }
+  });
+  assert.equal(pickedFromPath, goodVolta);
+
+  // 3) PATH 中无有效 Node（损坏或低于 22.4）时，才回退到固定路径中的可用版本
+  const pickedFixed = findStandaloneNodePath({
+    platform: 'darwin',
+    homeDir: '/Users/dev',
+    _isElectron: true,
+    _execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+    env: { PATH: '/Users/dev/.broken/bin:/usr/bin' },
+    _existsSync: (p) => ['/Users/dev/.broken/bin/node', '/usr/local/bin/node', '/opt/homebrew/bin/node'].includes(p),
+    _execFileSync: (bin) => {
+      if (bin === '/Users/dev/.broken/bin/node') throw new Error('dyld error');
+      if (bin === '/opt/homebrew/bin/node') return 'v22.3.9\n';
+      if (bin === '/usr/local/bin/node') return 'v22.14.0\n';
+      throw new Error('ENOENT');
+    }
+  });
+  assert.equal(pickedFixed, '/usr/local/bin/node');
+
+  // 4) 所有候选均低于 22.4 或无法运行时返回 null
+  const noneValid = findStandaloneNodePath({
+    platform: 'darwin',
+    homeDir: '/Users/dev',
+    _isElectron: true,
+    _execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+    env: { PATH: '/usr/local/bin' },
+    _existsSync: (p) => p === '/usr/local/bin/node',
+    _execFileSync: () => 'v22.3.0\n'
+  });
+  assert.equal(noneValid, null);
+});
+
+test('autostart 9: macOS 启动器重装仅清理插件旧入口保留用户文件，不使用 codesign --deep', () => {
+  const { installMacDockLauncher } = require('./autostart');
+  const { installNativeMacLauncherApp } = require('./launcher-config');
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-mac-clean-sign-'));
+  try {
+    const appDir = path.join(tmpHome, 'Applications');
+    const appPath = path.join(appDir, 'Antigravity (Context Viewer).app');
+    const macosDir = path.join(appPath, 'Contents', 'MacOS');
+    const codeSigDir = path.join(appPath, 'Contents', '_CodeSignature');
+    fs.mkdirSync(macosDir, { recursive: true });
+    fs.mkdirSync(codeSigDir, { recursive: true });
+
+    // 先由 install-plugin 写入旧入口 launch 与旧签名，再放一个用户自定义文件
+    const legacyEntry = path.join(macosDir, 'launch');
+    const userFile = path.join(macosDir, 'my-user-note.txt');
+    fs.writeFileSync(legacyEntry, '#!/bin/sh\necho legacy\n', 'utf8');
+    fs.writeFileSync(userFile, 'keep me', 'utf8');
+    fs.writeFileSync(path.join(codeSigDir, 'CodeResources'), '<plist/>', 'utf8');
+
+    const signCalls = [];
+    const execStub = (file, args) => {
+      signCalls.push([file, ...args]);
+      if (file === 'codesign') {
+        assert.equal(fs.existsSync(legacyEntry), false, '签名前必须已清理插件旧入口 launch');
+        assert.equal(fs.existsSync(userFile), true, '绝不能删除用户文件');
+        assert.equal(args.includes('--deep'), false, '单入口壳包签名不需要 --deep');
+      }
+      return '';
+    };
+
+    const res = installMacDockLauncher({
+      platform: 'darwin',
+      homeDir: tmpHome,
+      outDir: appDir,
+      nodePath: '/Users/dev/.nvm/versions/node/v24.14.0/bin/node',
+      scriptPath: path.join(tmpHome, 'cli.js'),
+      exec: execStub
+    });
+    assert.equal(res.ok, true);
+    assert.equal(res.signed, true);
+    assert.deepEqual(res.cleanedEntries, ['launch']);
+    assert.equal(fs.existsSync(legacyEntry), false);
+    assert.equal(fs.existsSync(path.join(macosDir, 'launch-antigravity-meter')), true);
+    assert.equal(fs.existsSync(userFile), true);
+    assert.ok(signCalls.some((c) => c[0] === 'codesign' && c.includes('--force') && c.includes('--sign')));
+
+    // 反向场景：再运行 installNativeMacLauncherApp，应清理 launch-antigravity-meter 并保留用户文件
+    const nativeSignCalls = [];
+    const nativeRes = installNativeMacLauncherApp({
+      platform: 'darwin',
+      homeDir: tmpHome,
+      stateDir: path.join(tmpHome, 'state'),
+      macLauncherDir: appDir,
+      cdpEnabled: true,
+      proxySpec: { enabled: false },
+      allowInTest: true,
+      _execFileSync: (file, args) => {
+        nativeSignCalls.push([file, ...args]);
+        return '';
+      }
+    });
+    assert.equal(nativeRes.ok, true);
+    assert.equal(fs.existsSync(path.join(macosDir, 'launch-antigravity-meter')), false);
+    assert.equal(fs.existsSync(path.join(macosDir, 'launch')), true);
+    assert.equal(fs.existsSync(userFile), true);
+    assert.ok(nativeSignCalls.some((c) => c[0] === 'codesign' && !c.includes('--deep')));
+  } finally {
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
+});
+
+test('autostart 10: 支持 --no-launch/--relaunch/--chinese 与可选 KeepAlive，且简体中文启用时自动带上 --chinese', async () => {
+  const { saveModulesConfig } = require('./modules-config');
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-autostart-i230-'));
+  const stateDir = path.join(tmpHome, 'state');
+  try {
+    // 默认 KeepAlive 为 false，不破坏原有行为
+    const defaultPlist = buildLaunchAgentPlist({
+      nodePath: '/Users/dev/.nvm/versions/node/v24.14.0/bin/node',
+      scriptPath: '/opt/app/cli.js',
+      homeDir: tmpHome
+    });
+    assert.match(defaultPlist, /<key>KeepAlive<\/key>\s*<false\/>/);
+    assert.match(defaultPlist, /\/Users\/dev\/\.nvm\/versions\/node\/v24\.14\.0\/bin/);
+
+    // 显式透传 --live-only --no-launch --relaunch --chinese 与 keepAlive
+    const singleIconPlist = buildLaunchAgentPlist({
+      nodePath: '/Users/dev/.nvm/versions/node/v24.14.0/bin/node',
+      scriptPath: '/opt/app/cli.js',
+      homeDir: tmpHome,
+      liveOnly: true,
+      noLaunch: true,
+      relaunch: true,
+      chinese: true,
+      keepAlive: true
+    });
+    assert.match(singleIconPlist, /<key>KeepAlive<\/key>\s*<true\/>/);
+    assert.match(singleIconPlist, /<key>ThrottleInterval<\/key>\s*<integer>10<\/integer>/);
+    const args = readLaunchAgentProgramArguments(singleIconPlist);
+    assert.ok(args.includes('--live-only'));
+    assert.ok(args.includes('--no-launch'));
+    assert.ok(args.includes('--relaunch'));
+    assert.ok(args.includes('--chinese'));
+
+    // 持久化开启简体中文后，enableAutostart 不显式传 chinese 也自动附带 --chinese
+    saveModulesConfig({
+      modules: {
+        chinese: { enabled: true, language: 'zh-CN', brandTitle: 'english' }
+      }
+    }, { stateDir });
+
+    const { exec } = makeExecStub();
+    const res = await enableAutostart({
+      platform: 'darwin',
+      homeDir: tmpHome,
+      stateDir,
+      exec,
+      nodePath: '/Users/dev/.nvm/versions/node/v24.14.0/bin/node',
+      scriptPath: path.join(tmpHome, 'cli.js'),
+      liveOnly: true,
+      noLaunch: true,
+      relaunch: true,
+      keepAlive: true
+    });
+    assert.equal(res.ok, true);
+    assert.match(res.command, /--no-launch/);
+    assert.match(res.command, /--relaunch/);
+    assert.match(res.command, /--chinese/);
+
+    // 若显式传入 chinese: false (--no-chinese)，则覆盖自动检测不带 --chinese
+    const resOff = await enableAutostart({
+      platform: 'darwin',
+      homeDir: tmpHome,
+      stateDir,
+      exec,
+      force: true,
+      chinese: false,
+      nodePath: '/Users/dev/.nvm/versions/node/v24.14.0/bin/node',
+      scriptPath: path.join(tmpHome, 'cli.js')
+    });
+    assert.equal(resOff.ok, true);
+    assert.doesNotMatch(resOff.command, /--chinese/);
+  } finally {
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
+});

@@ -23,6 +23,13 @@ const DEFAULT_MAC_LAUNCHER_NAME = 'Antigravity (Context Viewer)';
 const LEGACY_MAC_LAUNCHER_NAME = 'Antigravity (Context Meter)';
 const MAC_LAUNCHER_BUNDLE_ID = 'com.elviscjn.antigravity-context-meter.launcher';
 const MAC_LAUNCHER_EXECUTABLE = 'launch-antigravity-meter';
+const MANAGED_MAC_LAUNCHER_ENTRIES = Object.freeze([
+  'launch',
+  MAC_LAUNCHER_EXECUTABLE,
+  'launch-antigravity-no-tun'
+]);
+const MIN_NODE_MAJOR = 22;
+const MIN_NODE_MINOR = 4;
 
 function assertAutostartWriteIsolated(target, options = {}) {
   if (process.env.AG_METER_TEST_MODE !== '1' || options.allowNonIsolatedInTest === true) return;
@@ -77,14 +84,148 @@ function isElectronExecutable(execPath) {
 }
 
 /**
- * 在不拉起子进程的前提下，从 PATH 与常见安装目录检索独立可用的 Node.js 可执行文件。
+ * 解析 Node.js 版本字符串（如 "v24.14.0" 或 "22.4.0"）并校验是否满足最低版本 >= 22.4.0。
+ */
+function parseNodeVersion(raw) {
+  const m = String(raw || '').trim().match(/^v?(\d+)\.(\d+)(?:\.(\d+))?/);
+  if (!m) return null;
+  return {
+    major: Number(m[1]),
+    minor: Number(m[2]),
+    patch: Number(m[3] || 0)
+  };
+}
+
+function isSupportedNodeVersion(raw) {
+  const ver = parseNodeVersion(raw);
+  if (!ver) return false;
+  if (ver.major > MIN_NODE_MAJOR) return true;
+  if (ver.major < MIN_NODE_MAJOR) return false;
+  return ver.minor >= MIN_NODE_MINOR;
+}
+
+function isUsableNodeBinary(candidate, options = {}) {
+  if (!candidate || isElectronExecutable(candidate)) return false;
+  const hasCustomProbe = typeof options._probeNodeVersion === 'function';
+  const hasCustomExec = typeof options._execFileSync === 'function';
+  if (hasCustomProbe) {
+    try {
+      return isSupportedNodeVersion(options._probeNodeVersion(candidate));
+    } catch {
+      return false;
+    }
+  }
+  if (hasCustomExec) {
+    try {
+      const out = options._execFileSync(candidate, ['-v'], {
+        encoding: 'utf8',
+        timeout: 3000,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true
+      });
+      return isSupportedNodeVersion(out);
+    } catch {
+      return false;
+    }
+  }
+  const hasCustomExistsOnly = typeof options._existsSync === 'function';
+  const currentExec = options._execPath || process.execPath;
+  const isElectronRuntime = options._isElectron !== undefined
+    ? Boolean(options._isElectron)
+    : Boolean((process.versions && process.versions.electron) || isElectronExecutable(currentExec));
+  if (!isElectronRuntime && currentExec && candidate === currentExec && process.version) {
+    return isSupportedNodeVersion(process.version);
+  }
+  if (hasCustomExistsOnly && !fs.existsSync(candidate)) {
+    return true;
+  }
+  try {
+    const out = execFileSync(candidate, ['-v'], {
+      encoding: 'utf8',
+      timeout: 3000,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true
+    });
+    return isSupportedNodeVersion(out);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 清理 macOS 启动器 .app/Contents/MacOS/ 下由插件生成的旧入口文件，绝不删除用户文件。
+ */
+function cleanupManagedMacLauncherEntries(macosDir, keepEntryName) {
+  const removed = [];
+  if (!macosDir || !fs.existsSync(macosDir)) return removed;
+  for (const name of MANAGED_MAC_LAUNCHER_ENTRIES) {
+    if (name === keepEntryName) continue;
+    const entryPath = path.join(macosDir, name);
+    try {
+      if (fs.existsSync(entryPath) && fs.lstatSync(entryPath).isFile()) {
+        fs.unlinkSync(entryPath);
+        removed.push(name);
+      }
+    } catch { }
+  }
+  return removed;
+}
+
+/**
+ * 判断当前是否已持久化启用简体中文客户端配置。
+ */
+function isSimplifiedChineseEnabled(options = {}) {
+  if (typeof options.chinese === 'boolean') return options.chinese;
+  if (options.autoDetectChinese === false) return false;
+  if (options.modulesConfig && typeof options.modulesConfig === 'object') {
+    const zh = options.modulesConfig.modules?.chinese || options.modulesConfig.chinese;
+    return Boolean(zh && zh.enabled === true && (!zh.language || zh.language === 'zh-CN'));
+  }
+  const hasExplicitSource = Boolean(options.stateDir || options.configPath || options.detectChinese === true);
+  if (!hasExplicitSource) return false;
+  if (process.env.AG_METER_TEST_MODE === '1' && !options.stateDir && !options.configPath && options.allowGlobalConfigInTest !== true) {
+    return false;
+  }
+  try {
+    const { getModulesConfigPath, loadModulesConfig } = require('./modules-config');
+    const cfgOpts = {
+      stateDir: options.stateDir,
+      configPath: options.configPath
+    };
+    if (!cfgOpts.stateDir && !cfgOpts.configPath && options.homeDir && options.homeDir !== os.homedir()) {
+      cfgOpts.stateDir = path.join(options.homeDir, '.antigravity-context-meter');
+    }
+    const cfgPath = getModulesConfigPath(cfgOpts);
+    if (!fs.existsSync(cfgPath)) return false;
+    const loaded = loadModulesConfig(cfgOpts);
+    const zh = loaded?.modules?.chinese;
+    return Boolean(zh && zh.enabled === true && (!zh.language || zh.language === 'zh-CN'));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 按优先级检索独立可用的 Node.js（>= 22.4.0）：
+ * 1. 当前运行的 Node（排除 Electron）
+ * 2. env.PATH
+ * 3. 常见固定安装目录
+ * 每个候选均校验可执行且版本 >= 22.4.0。
  */
 function findStandaloneNodePath(options = {}) {
   const platform = options.platform || process.platform;
   const env = options.env || process.env;
   const existsSyncFn = typeof options._existsSync === 'function' ? options._existsSync : fs.existsSync;
   const homeDir = options.homeDir || os.homedir();
+  const execPath = options._execPath || process.execPath;
+  const isElectronRuntime = options._isElectron !== undefined
+    ? Boolean(options._isElectron)
+    : Boolean((process.versions && process.versions.electron) || isElectronExecutable(execPath));
   const candidates = [];
+
+  if (!isElectronRuntime && execPath && !isElectronExecutable(execPath)) {
+    candidates.push(execPath);
+  }
 
   if (platform === 'win32') {
     const pathEnv = env.PATH || env.Path || '';
@@ -106,7 +247,6 @@ function findStandaloneNodePath(options = {}) {
       path.win32.join(homeDir, 'scoop', 'shims', 'node.exe'),
       path.win32.join(homeDir, '.cache', 'codex-runtimes', 'codex-primary-runtime', 'dependencies', 'node', 'bin', 'node.exe')
     );
-    // 兼容 Codex 独立节点运行时目录
     const codexRuntimesDir = path.win32.join(localAppData, 'OpenAI', 'Codex', 'runtimes', 'cua_node');
     try {
       if (existsSyncFn(codexRuntimesDir) && typeof options._existsSync !== 'function') {
@@ -116,6 +256,11 @@ function findStandaloneNodePath(options = {}) {
       }
     } catch {}
   } else {
+    const pathEnv = env.PATH || '';
+    for (const seg of String(pathEnv).split(':')) {
+      const dir = seg.trim();
+      if (dir) candidates.push(path.posix.join(dir, 'node'));
+    }
     candidates.push(
       '/opt/homebrew/bin/node',
       '/usr/local/bin/node',
@@ -123,11 +268,6 @@ function findStandaloneNodePath(options = {}) {
       path.posix.join(homeDir, '.local', 'bin', 'node'),
       path.posix.join(homeDir, '.local', 'bin', 'node22')
     );
-    const pathEnv = env.PATH || '';
-    for (const seg of String(pathEnv).split(':')) {
-      const dir = seg.trim();
-      if (dir) candidates.push(path.posix.join(dir, 'node'));
-    }
   }
 
   const seen = new Set();
@@ -137,7 +277,9 @@ function findStandaloneNodePath(options = {}) {
     if (seen.has(key)) continue;
     seen.add(key);
     try {
-      if (existsSyncFn(candidate)) return candidate;
+      if (existsSyncFn(candidate) && isUsableNodeBinary(candidate, options)) {
+        return candidate;
+      }
     } catch {}
   }
   return null;
@@ -145,31 +287,9 @@ function findStandaloneNodePath(options = {}) {
 
 function resolveNodePath(nodePath, options = {}) {
   if (nodePath) return nodePath;
-  const platform = options.platform || process.platform;
   const execPath = options._execPath || process.execPath;
-  const isElectronRuntime = options._isElectron !== undefined
-    ? Boolean(options._isElectron)
-    : Boolean((process.versions && process.versions.electron) || isElectronExecutable(execPath));
-
-  // Homebrew / 系统包管理的 symbol 路径比 Cellar 内的版本化真实路径更耐升级
-  if (platform === 'darwin') {
-    const existsSyncFn = typeof options._existsSync === 'function' ? options._existsSync : fs.existsSync;
-    for (const candidate of ['/opt/homebrew/bin/node', '/usr/local/bin/node']) {
-      try {
-        if (existsSyncFn(candidate)) return candidate;
-      } catch {
-        // 权限异常时回退
-      }
-    }
-  }
-
-  // 在 Electron 宿主主进程内（如用户通过设置页开启守护）优先寻找独立 Node.js，
-  // 避免将宿主 Antigravity.exe 作为守护进程导致无 ELECTRON_RUN_AS_NODE 假活或在官方更新时被安装器强杀
-  if (isElectronRuntime) {
-    const standalone = findStandaloneNodePath(options);
-    if (standalone) return standalone;
-  }
-
+  const standalone = findStandaloneNodePath(options);
+  if (standalone) return standalone;
   return execPath;
 }
 
@@ -182,8 +302,10 @@ function buildWatchArgs(options = {}) {
   const args = [scriptPath, 'watch'];
   if (options.persistent) args.push('--persistent');
   if (options.noLaunch) args.push('--no-launch');
+  if (options.relaunch) args.push('--relaunch');
   if (options.silent) args.push('--silent');
   if (options.liveOnly) args.push('--live-only');
+  if (isSimplifiedChineseEnabled(options)) args.push('--chinese');
   if (options.customPath) args.push('--path', String(options.customPath));
   if (options.stateDir) args.push('--state-dir', String(options.stateDir));
   if (options.port) args.push('--port', String(options.port));
@@ -197,7 +319,11 @@ function buildLaunchAgentPlist(options = {}) {
   const logPath = options.logPath || path.join(homeDir, 'Library', 'Logs', 'antigravity-context-meter.log');
   const label = options.label || LABEL;
   const localBin = path.posix.join(homeDir, '.local', 'bin');
-  const envPath = options.envPath || `/opt/homebrew/bin:/usr/local/bin:${localBin}:/usr/bin:/bin:/usr/sbin:/sbin`;
+  const baseEnvPath = options.envPath || `/opt/homebrew/bin:/usr/local/bin:${localBin}:/usr/bin:/bin:/usr/sbin:/sbin`;
+  const nodeDir = nodePath && nodePath.includes('/') ? path.posix.dirname(nodePath) : '';
+  const envPath = (nodeDir && !baseEnvPath.split(':').includes(nodeDir))
+    ? `${nodeDir}:${baseEnvPath}`
+    : baseEnvPath;
   const keepAlive = options.persistent === true || options.keepAlive === true;
 
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -344,20 +470,21 @@ async function waitForLaunchAgentUnloaded(exec, domainTarget, options = {}) {
 }
 
 async function enableAutostart(options = {}) {
-  const target = resolveAutostartTarget(options);
-  assertAutostartWriteIsolated(target, options);
-  const exec = options.exec || defaultExec;
-  const status = getAutostartStatus(options);
+  const effectiveOptions = options.detectChinese === undefined ? { ...options, detectChinese: true } : options;
+  const target = resolveAutostartTarget(effectiveOptions);
+  assertAutostartWriteIsolated(target, effectiveOptions);
+  const exec = effectiveOptions.exec || defaultExec;
+  const status = getAutostartStatus(effectiveOptions);
   if (!status.supported) {
     return { ok: false, action: 'unsupported', ...status };
   }
-  if (status.enabled && !options.force) {
+  if (status.enabled && !effectiveOptions.force) {
     return { ok: true, action: 'already_enabled', ...status };
   }
 
   if (target.kind === 'launchagent') {
     fs.mkdirSync(target.dir, { recursive: true });
-    const plist = buildLaunchAgentPlist(options);
+    const plist = buildLaunchAgentPlist(effectiveOptions);
     fs.writeFileSync(target.file, plist, 'utf8');
     const uid = typeof process.getuid === 'function' ? process.getuid() : null;
     const domain = `gui/${uid}`;
@@ -413,10 +540,10 @@ async function enableAutostart(options = {}) {
 
   // Windows Run 键
   exec('reg', [
-    'add', WINDOWS_RUN_KEY, '/v', WINDOWS_VALUE_NAME, '/t', 'REG_SZ', '/d', buildWindowsRunCommand(options), '/f'
+    'add', WINDOWS_RUN_KEY, '/v', WINDOWS_VALUE_NAME, '/t', 'REG_SZ', '/d', buildWindowsRunCommand(effectiveOptions), '/f'
   ]);
   invalidateWindowsAutostartCache();
-  return { ok: true, action: status.enabled ? 'updated' : 'enabled', ...getAutostartStatus({ ...options, bypassCache: true }) };
+  return { ok: true, action: status.enabled ? 'updated' : 'enabled', ...getAutostartStatus({ ...effectiveOptions, bypassCache: true }) };
 }
 
 async function disableAutostart(options = {}) {
@@ -530,6 +657,7 @@ function buildMacLauncherInfoPlist(options = {}) {
 
 function buildMacLauncherScript(options = {}) {
   const nodePath = resolveNodePath(options.nodePath, options);
+  const nodeDir = nodePath && nodePath.includes('/') ? path.posix.dirname(nodePath) : '';
   const cliPath = resolveScriptPath(options.scriptPath);
   const homeDir = options.homeDir || os.homedir();
   const logPath = options.logPath || path.join(homeDir, 'Library', 'Logs', 'antigravity-context-meter-launcher.log');
@@ -538,28 +666,45 @@ function buildMacLauncherScript(options = {}) {
   if (options.asarPath) runArgs.push('--path', String(options.asarPath));
   if (options.noRelaunch === true) runArgs.push('--no-relaunch');
   const quotedRunArgs = runArgs.map(shellQuotePosix).join(' ');
+  const pathPrefix = nodeDir ? `${nodeDir}:` : '';
 
   return `#!/bin/sh
 # Antigravity Context Viewer macOS Dock Launcher (Zero-Patch CDP + Watch)
 set -u
 
-export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$HOME/.local/node/bin:/usr/bin:/bin:/usr/sbin:/sbin:\${PATH:-}"
+export PATH="${pathPrefix}\${PATH:-}:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$HOME/.local/node/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 LOG_FILE=${shellQuotePosix(logPath)}
 mkdir -p "$(dirname "$LOG_FILE")" 2>/dev/null || true
 
 CLI_PATH=${shellQuotePosix(cliPath)}
 NODE_BIN=${shellQuotePosix(nodePath)}
 
-if [ ! -x "$NODE_BIN" ]; then
-  for cand in /opt/homebrew/bin/node /usr/local/bin/node "$HOME/.local/bin/node" "$HOME/.local/bin/node22" "$HOME/.local/node/bin/node" "$(command -v node 2>/dev/null || true)"; do
-    if [ -n "$cand" ] && [ -x "$cand" ]; then
+is_valid_node() {
+  cand="$1"
+  [ -n "$cand" ] && [ -x "$cand" ] || return 1
+  ver=$("$cand" -v 2>/dev/null) || return 1
+  ver=\${ver#v}
+  major=\${ver%%.*}
+  rest=\${ver#*.}
+  minor=\${rest%%.*}
+  case "$major$minor" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  [ "$major" -gt 22 ] || { [ "$major" -eq 22 ] && [ "$minor" -ge 4 ]; }
+}
+
+if ! is_valid_node "$NODE_BIN"; then
+  NODE_BIN=""
+  PATH_NODE=$(command -v node 2>/dev/null || true)
+  for cand in "$PATH_NODE" /opt/homebrew/bin/node /usr/local/bin/node /usr/bin/node "$HOME/.local/bin/node" "$HOME/.local/bin/node22" "$HOME/.local/node/bin/node"; do
+    if is_valid_node "$cand"; then
       NODE_BIN="$cand"
       break
     fi
   done
 fi
 
-if [ ! -x "$NODE_BIN" ]; then
+if [ -z "$NODE_BIN" ] || [ ! -x "$NODE_BIN" ]; then
   printf '[%s] ERROR: Node.js not found\\n' "$(date '+%Y-%m-%d %H:%M:%S')" >> "$LOG_FILE"
   /usr/bin/osascript -e 'display alert "Antigravity Context Viewer" message "未找到 Node.js (>= 22.4)，请先安装 Node.js 后重试。" as critical' >/dev/null 2>&1 || true
   exit 1
@@ -713,6 +858,13 @@ function installMacDockLauncher(options = {}) {
   fs.mkdirSync(target.macosDir, { recursive: true });
   fs.mkdirSync(target.resourcesDir, { recursive: true });
 
+  // 重新生成启动器前仅清理插件自建的旧入口文件（如 launch），保留用户文件避免 codesign 子组件冲突
+  const cleanedEntries = cleanupManagedMacLauncherEntries(target.macosDir, MAC_LAUNCHER_EXECUTABLE);
+  const codeSigDir = path.join(target.contentsDir, '_CodeSignature');
+  try {
+    if (fs.existsSync(codeSigDir)) fs.rmSync(codeSigDir, { recursive: true, force: true });
+  } catch { }
+
   const plistContent = buildMacLauncherInfoPlist(options);
   const scriptContent = buildMacLauncherScript(options);
   fs.writeFileSync(target.plistPath, plistContent, 'utf8');
@@ -774,6 +926,7 @@ function installMacDockLauncher(options = {}) {
     execPath: target.execPath,
     plistPath: target.plistPath,
     iconCopied,
+    cleanedEntries,
     signed,
     signWarning,
     inDock: Boolean(dockResult.added || dockResult.alreadyInDock),
@@ -832,8 +985,14 @@ module.exports = {
   DEFAULT_MAC_LAUNCHER_NAME,
   MAC_LAUNCHER_BUNDLE_ID,
   MAC_LAUNCHER_EXECUTABLE,
+  MANAGED_MAC_LAUNCHER_ENTRIES,
   resolveAutostartTarget,
   isElectronExecutable,
+  parseNodeVersion,
+  isSupportedNodeVersion,
+  isUsableNodeBinary,
+  cleanupManagedMacLauncherEntries,
+  isSimplifiedChineseEnabled,
   findStandaloneNodePath,
   resolveNodePath,
   buildWatchArgs,

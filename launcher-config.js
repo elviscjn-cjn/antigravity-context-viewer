@@ -20,7 +20,8 @@ const {
   findStandaloneNodePath,
   removeMacDockLauncher,
   addAppToMacDock,
-  removeAppFromMacDock
+  removeAppFromMacDock,
+  cleanupManagedMacLauncherEntries
 } = require('./autostart');
 
 const REMOTE_DEBUG_FLAG = '--remote-debugging-port=0';
@@ -587,6 +588,12 @@ function installNativeMacLauncherApp(options = {}) {
     ''
   ].join('\n');
   const scriptPath = path.join(macOsDir, 'launch');
+  // 清理插件之前生成的其他旧入口文件（如 launch-antigravity-meter），绝不删除用户文件
+  cleanupManagedMacLauncherEntries(macOsDir, 'launch');
+  const codeSigDir = path.join(contentsDir, '_CodeSignature');
+  try {
+    if (fs.existsSync(codeSigDir)) fs.rmSync(codeSigDir, { recursive: true, force: true });
+  } catch { }
   fs.writeFileSync(scriptPath, scriptContent, { mode: 0o755 });
   try { fs.chmodSync(scriptPath, 0o755); } catch { }
 
@@ -603,6 +610,12 @@ function installNativeMacLauncherApp(options = {}) {
       }
     }
   } catch { }
+
+  if (options.sign !== false && (process.platform === 'darwin' || typeof options._execFileSync === 'function')) {
+    const execSign = options._execFileSync || ((file, args, opts) => spawnSync(file, args, opts));
+    try { execSign('xattr', ['-dr', 'com.apple.quarantine', appPath], { stdio: 'ignore', timeout: 5000, windowsHide: true }); } catch { }
+    try { execSign('codesign', ['--force', '--sign', '-', appPath], { stdio: 'ignore', timeout: 10000, windowsHide: true }); } catch { }
+  }
 
   if (options.addToDock === true && process.platform === 'darwin') {
     try { addAppToMacDock(appPath); } catch { }
