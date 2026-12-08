@@ -4671,7 +4671,7 @@
   "activitySubview.cum_4_label": "사용량 구간 분포",
   "activitySubview.cum_4_desc": "일일 사용량 기준 4개 구간 순위 및 시계열 막대",
   "settingsExtra.sidebarContextMenuModeTitle": "사이드바 대화 우클릭 메뉴",
-  "settingsExtra.sidebarContextMenuModeDesc": "향상 모드는 플러그인 빠른 메뉴를 열고, 호환 모드는 기본 메뉴와 다중 선택을 유지하면서 상태 설정과 대화 내보내기를 추가하며, 기본 모드는 호스트 원래 메뉴만 사용합니다",
+  "settingsExtra.sidebarContextMenuModeDesc": "향상은 플러그인 메뉴, 호환은 기본 메뉴에 상태와 내보내기 추가, 기본은 호스트 메뉴만 유지",
   "settingsExtra.sidebarContextMenuModeEnhanced": "향상 모드",
   "settingsExtra.sidebarContextMenuModeCompat": "호환 모드",
   "settingsExtra.sidebarContextMenuModeNative": "기본 모드"

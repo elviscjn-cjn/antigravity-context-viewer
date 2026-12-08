@@ -4671,7 +4671,7 @@
   "activitySubview.cum_4_label": "Niveles de uso",
   "activitySubview.cum_4_desc": "4 niveles de uso con barras ordenadas y cronológicas",
   "settingsExtra.sidebarContextMenuModeTitle": "Menú contextual de chats en la barra lateral",
-  "settingsExtra.sidebarContextMenuModeDesc": "Mejorado abre el menú rápido del complemento, Compatible conserva el menú nativo y la selección múltiple añadiendo Definir estado y Exportar conversación, Nativo restaura el menú original",
+  "settingsExtra.sidebarContextMenuModeDesc": "Mejorado usa menú del plugin, Compatible añade estado y exportar al nativo, Nativo deja el original",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Mejorado",
   "settingsExtra.sidebarContextMenuModeCompat": "Compatible",
   "settingsExtra.sidebarContextMenuModeNative": "Nativo"

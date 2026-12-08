@@ -4671,7 +4671,7 @@
   "activitySubview.cum_4_label": "Faixas de uso",
   "activitySubview.cum_4_desc": "4 faixas de uso com barras ranqueadas e cronológicas",
   "settingsExtra.sidebarContextMenuModeTitle": "Menu de contexto das conversas na barra lateral",
-  "settingsExtra.sidebarContextMenuModeDesc": "Aprimorado abre o menu rápido do plugin, Compatível mantém o menu nativo e a seleção múltipla adicionando Definir status e Exportar conversa, Nativo restaura o menu original",
+  "settingsExtra.sidebarContextMenuModeDesc": "Aprimorado usa menu do plugin, Compatível adiciona status e exportar ao nativo, Nativo mantém menu original",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Aprimorado",
   "settingsExtra.sidebarContextMenuModeCompat": "Compatível",
   "settingsExtra.sidebarContextMenuModeNative": "Nativo"

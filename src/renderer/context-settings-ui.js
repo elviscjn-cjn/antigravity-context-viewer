@@ -135,7 +135,7 @@ const {
       fileLinkContextMenuTitle: '对话文件链接右键定位',
       fileLinkContextMenuDesc: '右键点击对话中的本地文件链接时提供在资源管理器或 Finder 中显示与复制路径',
       sidebarContextMenuModeTitle: '侧栏会话右键菜单',
-      sidebarContextMenuModeDesc: '增强模式直接弹出插件快捷菜单，兼容模式保留原生菜单与多选并追加设置状态与导出会话，原始模式完全使用宿主原生菜单且仅在对话顶部标题旁设置状态',
+      sidebarContextMenuModeDesc: '增强用插件菜单，兼容在原生菜单追加状态与导出，原始仅保留原生菜单',
       sidebarContextMenuModeEnhanced: '增强模式',
       sidebarContextMenuModeCompat: '兼容模式',
       sidebarContextMenuModeNative: '原始模式',
@@ -222,7 +222,7 @@ const {
       fileLinkContextMenuTitle: '對話檔案連結右鍵定位',
       fileLinkContextMenuDesc: '右鍵點擊對話中的本地檔案連結時提供在檔案總管或 Finder 中顯示與複製路徑',
       sidebarContextMenuModeTitle: '側欄工作階段右鍵選單',
-      sidebarContextMenuModeDesc: '增強模式直接彈出外掛捷徑選單，相容模式保留原生選單與多選並追加設定狀態與匯出工作階段，原始模式完全使用宿主原生選單且僅在對話頂部標題旁設定狀態',
+      sidebarContextMenuModeDesc: '增強用外掛選單，相容在原生選單追加狀態與匯出，原始僅保留原生選單',
       sidebarContextMenuModeEnhanced: '增強模式',
       sidebarContextMenuModeCompat: '相容模式',
       sidebarContextMenuModeNative: '原始模式',
@@ -309,7 +309,7 @@ const {
       fileLinkContextMenuTitle: 'Right-click local file links to reveal',
       fileLinkContextMenuDesc: 'Show Reveal in File Explorer or Finder and Copy file path when right-clicking local file links in chat',
       sidebarContextMenuModeTitle: 'Sidebar conversation right-click menu',
-      sidebarContextMenuModeDesc: 'Enhanced opens the plugin quick menu, Compatible keeps the native menu and multi-select while appending Set status and Export conversation, Native restores the unmodified host menu',
+      sidebarContextMenuModeDesc: 'Enhanced uses plugin menu, Compatible adds status & export to native menu, Native keeps host menu',
       sidebarContextMenuModeEnhanced: 'Enhanced',
       sidebarContextMenuModeCompat: 'Compatible',
       sidebarContextMenuModeNative: 'Native',
@@ -3390,7 +3390,7 @@ svg[hidden] {
       <div id="ag-ns-row-sidebar-context-menu-mode" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-sidebarContextMenuMode" class="ag-ns-row-title">侧栏会话右键菜单</div>
-          <div id="ag-ns-desc-sidebarContextMenuMode" class="ag-ns-row-desc">增强模式直接弹出插件快捷菜单，兼容模式保留原生菜单与多选并追加设置状态与导出会话，原始模式完全使用宿主原生菜单且仅在对话顶部标题旁设置状态</div>
+          <div id="ag-ns-desc-sidebarContextMenuMode" class="ag-ns-row-desc">增强用插件菜单，兼容在原生菜单追加状态与导出，原始仅保留原生菜单</div>
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-sidebarContextMenuMode" aria-describedby="ag-ns-desc-sidebarContextMenuMode" data-ag-ns-seg="sidebarContextMenuMode">

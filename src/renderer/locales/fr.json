@@ -4671,7 +4671,7 @@
   "activitySubview.cum_4_label": "Niveaux d'utilisation",
   "activitySubview.cum_4_desc": "4 niveaux d'utilisation avec barres classées et chronologiques",
   "settingsExtra.sidebarContextMenuModeTitle": "Menu contextuel des discussions latérales",
-  "settingsExtra.sidebarContextMenuModeDesc": "Amélioré ouvre le menu rapide du module, Compatible conserve le menu natif et la sélection multiple en ajoutant Définir le statut et Exporter, Natif rétablit le menu d origine",
+  "settingsExtra.sidebarContextMenuModeDesc": "Amélioré utilise le menu du plugin, Compatible ajoute statut et export au natif, Natif garde le menu hôte",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Amélioré",
   "settingsExtra.sidebarContextMenuModeCompat": "Compatible",
   "settingsExtra.sidebarContextMenuModeNative": "Natif"

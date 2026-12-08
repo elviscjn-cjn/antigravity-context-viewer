@@ -4671,7 +4671,7 @@
   "activitySubview.cum_4_label": "فئات الاستخدام",
   "activitySubview.cum_4_desc": "4 فئات للاستخدام اليومي بأعمدة مرتّبة وزمنية",
   "settingsExtra.sidebarContextMenuModeTitle": "قائمة النقر بزر الفأرة الأيمن لمحادثات الشريط الجانبي",
-  "settingsExtra.sidebarContextMenuModeDesc": "الوضع المحسن يفتح قائمة الإضافة السريعة، وضع التوافق يحتفظ بالقائمة الأصلية والتحديد المتعدد مع إضافة تعيين الحالة وتصدير المحادثة، الوضع الأصلي يستخدم قائمة التطبيق الأصلية فقط",
+  "settingsExtra.sidebarContextMenuModeDesc": "المحسن يستخدم قائمة الإضافة، التوافق يضيف الحالة والتصدير للأصلية، الأصلي يحتفظ بقائمة التطبيق",
   "settingsExtra.sidebarContextMenuModeEnhanced": "الوضع المحسن",
   "settingsExtra.sidebarContextMenuModeCompat": "وضع التوافق",
   "settingsExtra.sidebarContextMenuModeNative": "الوضع الأصلي"

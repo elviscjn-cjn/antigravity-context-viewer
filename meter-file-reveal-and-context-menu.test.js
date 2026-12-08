@@ -438,16 +438,19 @@ test('4. sidebarContextMenuMode 支持增强模式、兼容模式与原始模式
   assert.equal(rCompat.stopped, false);
   const nativeMenu = makeEl('div', { role: 'menu' });
   const nativeMultiSelectItem = makeEl('button', { role: 'menuitem' });
+  nativeMultiSelectItem.className = 'native-menu-item';
   nativeMultiSelectItem.textContent = 'Select multiple';
   nativeMenu.appendChild(nativeMultiSelectItem);
   doc.body.appendChild(nativeMenu);
 
-  const injectedGroup = nativeMenu.querySelector('[data-ag-cm-compat-injected="true"]');
-  assert.ok(injectedGroup, '兼容模式应向原生菜单追加插件菜单组');
   const compatStatusBtn = nativeMenu.querySelector('[data-testid="ag-cm-compat-set-status"]');
   const compatExportBtn = nativeMenu.querySelector('[data-testid="ag-cm-compat-export-session"]');
-  assert.ok(compatStatusBtn);
-  assert.ok(compatExportBtn);
+  assert.ok(compatStatusBtn, '兼容模式应向原生菜单追加设置状态项');
+  assert.ok(compatExportBtn, '兼容模式应向原生菜单追加导出会话项');
+  assert.equal(compatStatusBtn.parentElement, nativeMenu, '设置状态项应直接平级追加在原生菜单内');
+  assert.equal(compatExportBtn.parentElement, nativeMenu, '导出会话项应直接平级追加在原生菜单内');
+  assert.equal(compatStatusBtn.className, 'native-menu-item', '应复用原生菜单项样式类');
+  assert.equal(compatExportBtn.className, 'native-menu-item', '应复用原生菜单项样式类');
 
   // 点击设置状态打开子菜单并选择状态
   compatStatusBtn.click();

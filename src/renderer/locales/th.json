@@ -4671,7 +4671,7 @@
   "activitySubview.cum_4_label": "ระดับปริมาณการใช้งาน",
   "activitySubview.cum_4_desc": "แบ่ง 4 ระดับการใช้งานรายวันพร้อมแท่งเรียงอันดับและเรียงตามเวลา",
   "settingsExtra.sidebarContextMenuModeTitle": "เมนูคลิกขวาบทสนทนาในแถบด้านข้าง",
-  "settingsExtra.sidebarContextMenuModeDesc": "โหมดเสริมเปิดเมนูด่วนของปลั๊กอิน โหมดเข้ากันได้คงเมนูเดิมและการเลือกหลายรายการพร้อมเพิ่มตั้งสถานะและส่งออกบทสนทนา โหมดเดิมใช้เมนูของแอปเท่านั้น",
+  "settingsExtra.sidebarContextMenuModeDesc": "โหมดเสริมใช้เมนูปลั๊กอิน โหมดเข้ากันได้เพิ่มสถานะและส่งออกในเมนูเดิม โหมดเดิมใช้เมนูแอปเท่านั้น",
   "settingsExtra.sidebarContextMenuModeEnhanced": "โหมดเสริม",
   "settingsExtra.sidebarContextMenuModeCompat": "โหมดเข้ากันได้",
   "settingsExtra.sidebarContextMenuModeNative": "โหมดเดิม"

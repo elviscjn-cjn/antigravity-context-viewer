@@ -4671,7 +4671,7 @@
   "activitySubview.cum_4_label": "उपयोग स्तर",
   "activitySubview.cum_4_desc": "रैंक किए गए और कालानुक्रमिक बार के साथ 4 उपयोग स्तर",
   "settingsExtra.sidebarContextMenuModeTitle": "साइडबार संवाद राइट-क्लिक मेनू",
-  "settingsExtra.sidebarContextMenuModeDesc": "उन्नत मोड प्लगइन का त्वरित मेनू खोलता है, संगत मोड मूल मेनू और बहु-चयन रखते हुए स्थिति सेट करें व संवाद निर्यात जोड़ता है, मूल मोड केवल होस्ट मेनू दिखाता है",
+  "settingsExtra.sidebarContextMenuModeDesc": "उन्नत प्लगइन मेनू, संगत मूल मेनू में स्थिति व निर्यात जोड़ता है, मूल केवल होस्ट मेनू रखता है",
   "settingsExtra.sidebarContextMenuModeEnhanced": "उन्नत",
   "settingsExtra.sidebarContextMenuModeCompat": "संगत",
   "settingsExtra.sidebarContextMenuModeNative": "मूल"

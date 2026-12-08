@@ -4671,7 +4671,7 @@
   "activitySubview.cum_4_label": "Verbruiksniveaus",
   "activitySubview.cum_4_desc": "4 verbruiksniveaus met gerangschikte en chronologische balken",
   "settingsExtra.sidebarContextMenuModeTitle": "Contextmenu voor zijbalkgesprekken",
-  "settingsExtra.sidebarContextMenuModeDesc": "Uitgebreid opent het snelle pluginmenu, Compatibel behoudt het oorspronkelijke menu en meervoudige selectie met Status instellen en Exporteren, Origineel herstelt alleen het hostmenu",
+  "settingsExtra.sidebarContextMenuModeDesc": "Uitgebreid gebruikt pluginmenu, Compatibel voegt status en export toe aan origineel menu, Origineel houdt hostmenu",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Uitgebreid",
   "settingsExtra.sidebarContextMenuModeCompat": "Compatibel",
   "settingsExtra.sidebarContextMenuModeNative": "Origineel"

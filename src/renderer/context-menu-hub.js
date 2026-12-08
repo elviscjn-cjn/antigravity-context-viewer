@@ -63,7 +63,6 @@
 
   const SIDEBAR_ROW_SELECTOR = '[data-testid="conversation-row-sidebar"], [data-ag-sb-result-row="true"]';
   const NATIVE_MENU_SELECTOR = '[role="menu"], [data-radix-menu-content]';
-  const COMPAT_STYLE_ID = 'ag-cm-compat-style';
   const SIDEBAR_CONTEXT_MENU_MODES = Object.freeze(['enhanced', 'compat', 'native']);
   const VALID_SIDEBAR_CONTEXT_MENU_MODES = new Set(SIDEBAR_CONTEXT_MENU_MODES);
 
@@ -293,63 +292,6 @@
     `;
   }
 
-  function buildCompatNativeStyleCss() {
-    return `
-      .ag-cm-compat-group {
-        display: flex;
-        flex-direction: column;
-        padding-top: 2px;
-      }
-      .ag-cm-compat-sep {
-        height: 1px;
-        margin: 4px 6px;
-        background: rgba(128, 128, 140, 0.24);
-      }
-      .ag-cm-compat-item {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        width: 100%;
-        padding: 6px 8px;
-        border: 0;
-        border-radius: 6px;
-        background: transparent;
-        color: inherit;
-        cursor: pointer;
-        font-family: inherit;
-        font-size: 12.5px;
-        font-weight: 500;
-        line-height: 1.3;
-        text-align: left;
-        user-select: none;
-        transition: background-color 110ms ease;
-      }
-      .ag-cm-compat-item:hover,
-      .ag-cm-compat-item:focus-visible {
-        background: rgba(128, 128, 140, 0.16);
-        outline: none;
-      }
-      .ag-cm-compat-item-icon {
-        width: 15px;
-        height: 15px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-        opacity: 0.85;
-      }
-      .ag-cm-compat-item-label {
-        flex: 1;
-        white-space: nowrap;
-      }
-      .ag-cm-compat-item-arrow {
-        opacity: 0.6;
-        font-size: 11px;
-        margin-left: 8px;
-      }
-    `;
-  }
-
   function clampPosition(x, y, width, height, win) {
     const vw = win?.innerWidth || 1280;
     const vh = win?.innerHeight || 800;
@@ -549,14 +491,6 @@
       activeCompatTrigger = null;
     }
 
-    function ensureCompatStyleInjected() {
-      if (!doc || !doc.head || doc.getElementById?.(COMPAT_STYLE_ID)) return;
-      const styleEl = doc.createElement('style');
-      styleEl.id = COMPAT_STYLE_ID;
-      styleEl.textContent = buildCompatNativeStyleCss();
-      doc.head.appendChild(styleEl);
-    }
-
     function dismissNativeMenu(nativeMenu) {
       try {
         const KeyEv = win?.KeyboardEvent || (typeof KeyboardEvent !== 'undefined' ? KeyboardEvent : null);
@@ -743,19 +677,44 @@
       if (!nativeMenu || !doc) return false;
       if (nativeMenu.querySelector?.('[data-ag-cm-compat-injected="true"]')) return true;
 
-      ensureCompatStyleInjected();
       const lang = getLangNow();
       const copy = getMenuCopy(lang);
       const theme = getThemeNow();
 
-      const group = doc.createElement('div');
-      group.className = 'ag-cm-compat-group';
-      group.setAttribute('data-ag-cm-compat-injected', 'true');
-      group.setAttribute('data-ag-ws-owned', 'true');
+      const sampleItem = nativeMenu.querySelector?.('[role="menuitem"]');
+      const sampleSep = nativeMenu.querySelector?.('[role="separator"]');
+      const nativeItemClass = typeof sampleItem?.className === 'string' ? sampleItem.className.trim() : '';
+      const nativeSepClass = typeof sampleSep?.className === 'string' ? sampleSep.className.trim() : '';
+
+      const applyFallbackItemStyle = (el) => {
+        if (nativeItemClass) {
+          el.className = nativeItemClass;
+          return;
+        }
+        el.style.display = 'flex';
+        el.style.alignItems = 'center';
+        el.style.gap = '8px';
+        el.style.width = '100%';
+        el.style.padding = '6px 8px';
+        el.style.border = '0';
+        el.style.borderRadius = '6px';
+        el.style.background = 'transparent';
+        el.style.color = 'inherit';
+        el.style.cursor = 'pointer';
+        el.style.font = 'inherit';
+        el.style.textAlign = 'left';
+      };
 
       const sep = doc.createElement('div');
-      sep.className = 'ag-cm-compat-sep';
       sep.setAttribute('role', 'separator');
+      sep.setAttribute('data-ag-cm-compat-injected', 'true');
+      if (nativeSepClass) {
+        sep.className = nativeSepClass;
+      } else {
+        sep.style.height = '1px';
+        sep.style.margin = '4px 6px';
+        sep.style.background = 'rgba(128, 128, 140, 0.24)';
+      }
 
       const openCompatSubmenu = (triggerEl) => {
         if (menuHost && activeCompatTrigger === triggerEl) return;
@@ -782,11 +741,12 @@
 
       const statusTrigger = doc.createElement('button');
       statusTrigger.type = 'button';
-      statusTrigger.className = 'ag-cm-compat-item';
+      applyFallbackItemStyle(statusTrigger);
       statusTrigger.setAttribute('role', 'menuitem');
       statusTrigger.setAttribute('aria-haspopup', 'menu');
+      statusTrigger.setAttribute('data-ag-cm-compat-injected', 'true');
       statusTrigger.setAttribute('data-testid', 'ag-cm-compat-set-status');
-      statusTrigger.innerHTML = `<span class="ag-cm-compat-item-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9 14c.8 1 2 1.5 3 1.5s2.2-.5 3-1.5" stroke-linecap="round"/><circle cx="9.2" cy="10" r="1" fill="currentColor"/><circle cx="14.8" cy="10" r="1" fill="currentColor"/></svg></span><span class="ag-cm-compat-item-label"></span><span class="ag-cm-compat-item-arrow">›</span>`;
+      statusTrigger.innerHTML = `<span class="ag-cm-compat-item-icon" style="display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;flex-shrink:0;opacity:0.85;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9 14c.8 1 2 1.5 3 1.5s2.2-.5 3-1.5" stroke-linecap="round"/><circle cx="9.2" cy="10" r="1" fill="currentColor"/><circle cx="14.8" cy="10" r="1" fill="currentColor"/></svg></span><span class="ag-cm-compat-item-label" style="flex:1;white-space:nowrap;"></span><span style="opacity:0.6;font-size:11px;margin-left:8px;">›</span>`;
       statusTrigger.querySelector('.ag-cm-compat-item-label').textContent = copy.setStatus;
       statusTrigger.addEventListener('mouseenter', () => openCompatSubmenu(statusTrigger));
       statusTrigger.addEventListener('click', (ev) => {
@@ -802,10 +762,11 @@
 
       const exportBtn = doc.createElement('button');
       exportBtn.type = 'button';
-      exportBtn.className = 'ag-cm-compat-item';
+      applyFallbackItemStyle(exportBtn);
       exportBtn.setAttribute('role', 'menuitem');
+      exportBtn.setAttribute('data-ag-cm-compat-injected', 'true');
       exportBtn.setAttribute('data-testid', 'ag-cm-compat-export-session');
-      exportBtn.innerHTML = `<span class="ag-cm-compat-item-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span><span class="ag-cm-compat-item-label"></span>`;
+      exportBtn.innerHTML = `<span class="ag-cm-compat-item-icon" style="display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;flex-shrink:0;opacity:0.85;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span><span class="ag-cm-compat-item-label" style="flex:1;white-space:nowrap;"></span>`;
       exportBtn.querySelector('.ag-cm-compat-item-label').textContent = copy.exportSession;
       exportBtn.addEventListener('mouseenter', () => {
         if (menuHost) {
@@ -824,15 +785,14 @@
         }
       });
 
-      group.appendChild(sep);
-      group.appendChild(statusTrigger);
-      group.appendChild(exportBtn);
-      nativeMenu.appendChild(group);
+      nativeMenu.appendChild(sep);
+      nativeMenu.appendChild(statusTrigger);
+      nativeMenu.appendChild(exportBtn);
 
       // 宿主原生菜单关闭或移入其他原生项时自动收起状态子菜单
       const onNativeHover = (ev) => {
         const t = ev?.target;
-        if (!t || !group.contains?.(t)) {
+        if (!t || (!statusTrigger.contains?.(t) && !exportBtn.contains?.(t))) {
           if (menuHost) {
             closeMenu();
             activeCompatTrigger = null;

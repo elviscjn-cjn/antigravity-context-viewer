@@ -4671,7 +4671,7 @@
   "activitySubview.cum_4_label": "使用量ランク分布",
   "activitySubview.cum_4_desc": "1日の使用量に応じた4段階ランクの順位別・時系列バー",
   "settingsExtra.sidebarContextMenuModeTitle": "サイドバー会話の右クリックメニュー",
-  "settingsExtra.sidebarContextMenuModeDesc": "拡張モードはプラグイン専用メニューを開き、互換モードはネイティブメニューと複数選択を保ちつつステータス設定と会話エクスポートを追加、ネイティブは元のメニューのみ表示します",
+  "settingsExtra.sidebarContextMenuModeDesc": "拡張はプラグインメニュー、互換はネイティブメニューにステータスとエクスポートを追加、ネイティブは元のメニューのみ",
   "settingsExtra.sidebarContextMenuModeEnhanced": "拡張モード",
   "settingsExtra.sidebarContextMenuModeCompat": "互換モード",
   "settingsExtra.sidebarContextMenuModeNative": "ネイティブ"

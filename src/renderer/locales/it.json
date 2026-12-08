@@ -4671,7 +4671,7 @@
   "activitySubview.cum_4_label": "Fasce di utilizzo",
   "activitySubview.cum_4_desc": "4 fasce di utilizzo con barre ordinate e cronologiche",
   "settingsExtra.sidebarContextMenuModeTitle": "Menu contestuale chat barra laterale",
-  "settingsExtra.sidebarContextMenuModeDesc": "Avanzata apre il menu rapido del plugin, Compatibile mantiene il menu nativo e la selezione multipla aggiungendo Imposta stato ed Esporta chat, Nativa ripristina il menu originale",
+  "settingsExtra.sidebarContextMenuModeDesc": "Avanzata usa menu plugin, Compatibile aggiunge stato ed esporta al menu nativo, Nativa tiene il menu host",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Avanzata",
   "settingsExtra.sidebarContextMenuModeCompat": "Compatibile",
   "settingsExtra.sidebarContextMenuModeNative": "Nativa"

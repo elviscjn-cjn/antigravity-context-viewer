@@ -4671,7 +4671,7 @@
   "activitySubview.cum_4_label": "Уровни нагрузки",
   "activitySubview.cum_4_desc": "4 уровня дневного расхода с рейтинговыми и хронологическими столбцами",
   "settingsExtra.sidebarContextMenuModeTitle": "Контекстное меню чатов в боковой панели",
-  "settingsExtra.sidebarContextMenuModeDesc": "Расширенный открывает быстрое меню плагина, Совместимый сохраняет исходное меню и множественный выбор с добавлением статуса и экспорта, Исходный оставляет только системное меню",
+  "settingsExtra.sidebarContextMenuModeDesc": "Расширенный — меню плагина, Совместимый добавляет статус и экспорт в исходное, Исходный — только меню клиента",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Расширенный",
   "settingsExtra.sidebarContextMenuModeCompat": "Совместимый",
   "settingsExtra.sidebarContextMenuModeNative": "Исходный"

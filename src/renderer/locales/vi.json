@@ -4671,7 +4671,7 @@
   "activitySubview.cum_4_label": "Phân bậc mức dùng",
   "activitySubview.cum_4_desc": "4 bậc mức dùng với cột xếp hạng và cột theo thời gian",
   "settingsExtra.sidebarContextMenuModeTitle": "Menu chuột phải hội thoại thanh bên",
-  "settingsExtra.sidebarContextMenuModeDesc": "Nâng cao mở menu nhanh của tiện ích, Tương thích giữ menu gốc cùng chọn nhiều và thêm Đặt trạng thái với Xuất hội thoại, Gốc chỉ dùng menu mặc định của ứng dụng",
+  "settingsExtra.sidebarContextMenuModeDesc": "Nâng cao dùng menu tiện ích, Tương thích thêm trạng thái và xuất vào menu gốc, Gốc giữ menu ứng dụng",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Nâng cao",
   "settingsExtra.sidebarContextMenuModeCompat": "Tương thích",
   "settingsExtra.sidebarContextMenuModeNative": "Gốc"
